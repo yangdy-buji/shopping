@@ -19,6 +19,14 @@ public class ChatSessionRepository {
                     + " followup_mailed_at, buyer_seen_at, buyer_seen_seq, offline_mail_seq, offline_mailed_at, closed_at,"
                     + " close_reason, reopen_until, anonymized_at, version, created_at, updated_at";
 
+    /**
+     * 某员工接待的会话：正在接待，或已关闭且最后接待人是他。参数：员工 id 三次。
+     * 先按 idx_chat_event_actor 收窄，再核对最后一次。
+     */
+    public static final String SERVED_BY = "((status = 'HUMAN_ACTIVE' AND agent_id = ?) OR (status = 'CLOSED'"
+            + " AND id IN (SELECT a.session_id FROM chat_event a WHERE a.actor_type = 'AGENT' AND a.actor_id = ?)"
+            + " AND ? = (" + ChatMessageRepository.LAST_AGENT.formatted("chat_session.id") + ")))";
+
     private final JdbcClient jdbc;
 
     public ChatSessionRepository(JdbcClient jdbc) {

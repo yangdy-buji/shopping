@@ -1,4 +1,4 @@
-import { chatApi, eventsUrl, isFinal, type ChatMessage, type ChatSession } from "./chatApi";
+import { chatApi, eventsUrl, isFinal, pollEvery, type ChatMessage, type ChatSession } from "./chatApi";
 
 /** 后端一次最多给的条数；取满说明还有。 */
 const PAGE = 200;
@@ -182,7 +182,7 @@ export class ChatFeed {
       this.connect();
       return;
     }
-    this.later(() => void this.poll(), this.closedSession ? CLOSED_POLL_MS : POLL_MS);
+    this.later(() => void this.poll(), pollEvery(this.closedSession ? CLOSED_POLL_MS : POLL_MS));
   }
 
   private later(fn: () => void, ms: number): void {

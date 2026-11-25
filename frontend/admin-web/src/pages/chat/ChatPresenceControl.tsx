@@ -4,7 +4,7 @@ import { App, Badge, Select, Tooltip } from "antd";
 import { useEffect } from "react";
 import { Link } from "react-router";
 import { t } from "../../i18n";
-import { chatApi, DESK_KEY, DESK_POLL_MS, PRESENCE, PRESENCE_KEY, unreadCount, type ChatOverview } from "./chatApi";
+import { chatApi, DESK_KEY, DESK_POLL_MS, pollEvery, PRESENCE, PRESENCE_KEY, unreadCount, type ChatOverview } from "./chatApi";
 
 const HEARTBEAT_MS = 30_000;
 
@@ -19,26 +19,28 @@ export function useChatPresence(enabled: boolean) {
   });
 }
 
-/** 坐席台各队列（5 秒一次）。 */
+/** 坐席台各队列（5 秒一次；标签页在后台 15 秒一次，回到前台立即取）。 */
 export function useChatDesk(enabled: boolean) {
   return useQuery<ChatOverview>({
     queryKey: DESK_KEY,
     queryFn: chatApi.desk,
     enabled,
     staleTime: 0,
-    refetchInterval: DESK_POLL_MS,
+    refetchInterval: () => pollEvery(DESK_POLL_MS),
     refetchIntervalInBackground: true,
   });
 }
+
+const plainTitle = () => document.title.replace(/^\(\d+\) /, "");
 
 /** 标签页标题前的未读数；没有未读或离开时恢复原标题。 */
 function useUnreadTitle(count: number) {
   useEffect(() => {
     if (!count) return;
-    const original = document.title;
-    document.title = `(${count}) ${original}`;
+    document.title = `(${count}) ${plainTitle()}`;
     return () => {
-      document.title = original;
+      // 只去掉自己加的前缀：期间别处改过标题也不会被改回旧的
+      document.title = plainTitle();
     };
   }, [count]);
 }
@@ -56,6 +58,13 @@ export function ChatPresenceControl() {
   const desk = useChatDesk(serving);
   const unread = serving ? unreadCount(desk.data) : 0;
   useUnreadTitle(unread);
+  useEffect(() => {
+    if (!serving) return;
+    // 关页面不等 90 秒：约 35 秒后按离线；刷新、还开着别的标签页时下一次心跳就恢复
+    const onHide = () => void chatApi.leave().catch(() => undefined);
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, [serving]);
   if (!presence.data?.enabled) return null;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>

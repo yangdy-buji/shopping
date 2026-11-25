@@ -125,6 +125,9 @@ final class ChatAdminDtos {
 
     record ChatDeskTranscript(List<ChatDeskMessage> items, ChatDeskSession session) {}
 
+    /** @param messageCount 买家、AI、坐席说的话的条数（不含系统消息） */
+    record ChatOpportunityChat(ChatDeskSession session, int messageCount) {}
+
     /** @param items 这个队列最靠前的若干条 */
     record ChatDeskQueue(List<ChatDeskSession> items, long total) {}
 

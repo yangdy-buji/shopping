@@ -77,7 +77,7 @@ class ChatDeskAdminController {
     /** 每个队列最多带回的会话数。 */
     private static final int QUEUE_SIZE = 50;
 
-    private static final int TRANSCRIPT_LIMIT = 200;
+    static final int TRANSCRIPT_LIMIT = 200;
     private static final int LISTING_PAGES = 5;
     private static final int KEYWORD_MAX = 100;
 
@@ -173,9 +173,8 @@ class ChatDeskAdminController {
      * 原文：序号大于 after（升序，最多 200 条）。坐席台首屏、断线补齐、SSE 不可用时的轮询都用它；AI 与商机侧（T14、T8）也读它。
      * 看自己没接待过的会话写审计 chat:transcript:view。
      *
-     * <p>接点：只有商机权限（b2b:opportunity）的员工按“会话属于其可见商机”读原文，要用 b2b 的商机可见性判定。合并 T7 / T8 时另加一个接口
-     * （例如 /b2b/opportunities/{no}/transcript：先经 b2b 判定可见、再核对 {@code sessions.byOpportunity(no)} 含该会话、再走
-     * {@link ChatAdminSupport#openTranscript}），不要把 b2b:opportunity 直接加进这里的权限：那样任何业务员都能读任意会话。
+     * <p>只有商机权限的员工按商机看，走 {@link ChatOpportunityAdminController}。不要把 b2b:opportunity 加进这里的权限（任一即可）：那样任何业务员
+     * 都能读任意会话。
      */
     @Operation(operationId = "chatTranscript", summary = "会话原文（序号大于 after，最多 200 条）与会话")
     @GetMapping("/sessions/{id}/transcript")
@@ -187,11 +186,7 @@ class ChatDeskAdminController {
             HttpServletRequest http) {
         long sid = sessionId(id);
         support.openTranscript(http, sid);
-        List<ChatDeskMessage> items =
-                support.messages(sessions.messages(sid, after, Math.clamp(limit, 1, TRANSCRIPT_LIMIT)));
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(new ChatDeskTranscript(items, support.dto(support.find(sid), Auth.admin(http))));
+        return support.transcript(http, sid, after, Math.clamp(limit, 1, TRANSCRIPT_LIMIT));
     }
 
     @Operation(

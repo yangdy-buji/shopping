@@ -6,6 +6,7 @@ import com.yuanyuan.chat.api.ChatError;
 import com.yuanyuan.chat.api.ChatMessageView;
 import com.yuanyuan.chat.api.ChatSessionQueryApi;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
@@ -16,6 +17,7 @@ import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.user.api.StaffSessionQuery;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskMessage;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskSession;
+import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskTranscript;
 import com.yuanyuan.web.admin.trade.AdminIdempotency;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -26,15 +28,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
 /**
  * 坐席台接口的公共部分：权限、开关、写操作（幂等 + 审计）、看原文的审计、员工名字。
  *
  * <p>不把领域调用包进外层事务：接起要先在自己的事务里做读时判定（被拒也不回滚），外层事务里先有一致性读还会让接待上限按旧快照判。
- * 处理留痕由 {@code chat_event} 与业务同事务写；后台审计在领域调用成功之后单独写。
+ * 处理留痕由 {@code chat_event} 与业务同事务写；后台审计在领域调用成功之后单独写，写不上只告警：业务已经生效，
+ * 返回失败会释放幂等键，客户端重试就变成 409。看原文相反，审计写不上就不给看。
  */
 @Component
 class ChatAdminSupport {
@@ -45,6 +54,12 @@ class ChatAdminSupport {
 
     /** 同一员工看同一会话，这个窗口内只记一条（轮询与重连不刷屏）。 */
     static final Duration VIEW_WINDOW = Duration.ofMinutes(10);
+
+    private static final int VIEWED_MAX = 10_000;
+    private static final Logger log = LoggerFactory.getLogger(ChatAdminSupport.class);
+
+    private final Set<String> viewed = ConcurrentHashMap.newKeySet();
+    private final AtomicLong viewedWindow = new AtomicLong();
 
     private final ChatAgentApi agents;
     private final ChatSessionQueryApi sessions;
@@ -129,12 +144,33 @@ class ChatAdminSupport {
                 ChatDeskSession.class,
                 () -> {
                     call.run();
-                    record(http, me, action, TARGET, Long.toString(sessionId), detail);
+                    recordDone(http, me, action, TARGET, Long.toString(sessionId), detail);
                     return dto(find(sessionId), me);
                 });
     }
 
-    void record(
+    /** 已生效的写操作的审计：写不上打 ERROR（日志告警），不影响结果。 */
+    void recordDone(
+            HttpServletRequest http,
+            SessionPrincipal me,
+            String action,
+            String targetType,
+            String targetId,
+            Map<String, Object> detail) {
+        try {
+            record(http, me, action, targetType, targetId, detail);
+        } catch (RuntimeException e) {
+            log.error(
+                    "chat admin audit not written: action={} target={} staff={} detail={}",
+                    action,
+                    targetId,
+                    me.accountId(),
+                    detail,
+                    e);
+        }
+    }
+
+    private void record(
             HttpServletRequest http,
             SessionPrincipal me,
             String action,
@@ -156,29 +192,49 @@ class ChatAdminSupport {
 
     /** 看原文：会话不存在 404；看自己没接待过的先写审计（写不上就不给看）。 */
     ChatAgentSessionView openTranscript(HttpServletRequest http, long sessionId) {
+        return openTranscript(http, sessionId, null);
+    }
+
+    /** @param opportunityNo 从哪条商机看的；不是从商机看为 null */
+    ChatAgentSessionView openTranscript(HttpServletRequest http, long sessionId, String opportunityNo) {
         SessionPrincipal me = Auth.admin(http);
         ChatAgentSessionView v = find(sessionId);
-        if (!sessions.served(sessionId, me.accountId())) {
+        long window = clock.instant().getEpochSecond() / VIEW_WINDOW.toSeconds();
+        String viewKey = "chat-tv:" + me.accountId() + ":" + sessionId + ":" + window;
+        if (!viewed.contains(viewKey) && !sessions.served(sessionId, me.accountId())) {
             audit.record(new AuditApi.AuditRecordCommand(
-                    "chat-tv:" + me.accountId() + ":" + sessionId + ":"
-                            + clock.instant().getEpochSecond() / VIEW_WINDOW.toSeconds(),
+                    viewKey,
                     SessionPrincipal.ADMIN,
                     me.accountId(),
                     MerchantApi.SELF_SELLER_ID,
                     VIEW_ACTION,
                     TARGET,
                     Long.toString(sessionId),
-                    Map.of("sessionNo", v.sessionNo()),
+                    opportunityNo == null
+                            ? Map.of("sessionNo", v.sessionNo())
+                            : Map.of("sessionNo", v.sessionNo(), "opportunityNo", opportunityNo),
                     null,
                     http.getRemoteAddr()));
+            remember(window, viewKey);
         }
         return v;
+    }
+
+    /** 已写过的窗口记在本进程，轮询不必每次撞库里的唯一键；换窗口或太多就清空（最多多撞一次）。 */
+    private void remember(long window, String viewKey) {
+        if (viewedWindow.getAndSet(window) != window || viewed.size() >= VIEWED_MAX) {
+            viewed.clear();
+        }
+        viewed.add(viewKey);
     }
 
     /** 在请求线程之外复核：登录会话还在、还是同一名员工、还有看会话的权限、开关还开着。 */
     BooleanSupplier stillAllowed(HttpServletRequest http) {
         long accountId = Auth.admin(http).accountId();
         HttpSession s = http.getSession(false);
+        if (s == null) {
+            throw new BizException(CommonError.COMMON_UNAUTHENTICATED);
+        }
         String id = s.getId();
         return () -> enabled()
                 && staffSessions
@@ -189,7 +245,15 @@ class ChatAdminSupport {
                         .isPresent();
     }
 
-    List<ChatDeskMessage> messages(List<ChatMessageView> list) {
+    /** 原文与会话；调用前须先 {@link #openTranscript}。 */
+    ResponseEntity<ChatDeskTranscript> transcript(HttpServletRequest http, long sessionId, int after, int limit) {
+        List<ChatDeskMessage> items = messages(sessions.messages(sessionId, after, limit));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new ChatDeskTranscript(items, dto(find(sessionId), Auth.admin(http))));
+    }
+
+    private List<ChatDeskMessage> messages(List<ChatMessageView> list) {
         Names names = names();
         return list.stream().map(names::message).toList();
     }

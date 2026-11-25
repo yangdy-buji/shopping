@@ -3715,6 +3715,89 @@
         ]
       }
     },
+    "/api/admin/v1/b2b/opportunities/{no}/chats": {
+      "get": {
+        "operationId": "b2bOpportunityChats",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "no",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChatOpportunityChat"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "这条商机的原始对话（含并进来的、询盘关联的），新的在前；不含正文",
+        "tags": [
+          "admin-chat"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/opportunities/{no}/chats/{sessionId}/transcript": {
+      "get": {
+        "operationId": "b2bOpportunityChatTranscript",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "no",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatDeskTranscript"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "这条商机的一个对话的原文（序号大于 after，最多 200 条）",
+        "tags": [
+          "admin-chat"
+        ]
+      }
+    },
     "/api/admin/v1/b2b/opportunities/{no}/claim": {
       "post": {
         "operationId": "b2bClaimOpportunity",
@@ -5228,6 +5311,20 @@
           }
         },
         "summary": "坐席心跳（不改状态），返回自己的状态与接待数",
+        "tags": [
+          "admin-chat"
+        ]
+      }
+    },
+    "/api/admin/v1/chat/presence/leave": {
+      "post": {
+        "operationId": "chatPresenceLeave",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "后台页面关闭：约 35 秒后按离线；期间有心跳（刷新、别的标签页）即恢复",
         "tags": [
           "admin-chat"
         ]
@@ -30591,6 +30688,18 @@
               "AWAY",
               "OFFLINE"
             ]
+          }
+        }
+      },
+      "ChatOpportunityChat": {
+        "type": "object",
+        "properties": {
+          "messageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "session": {
+            "$ref": "#/components/schemas/ChatDeskSession"
           }
         }
       },

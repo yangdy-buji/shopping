@@ -1,21 +1,34 @@
 package com.yuanyuan.app.b2b;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atMost;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 
 import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
+import com.yuanyuan.b2b.api.B2bViewer;
+import com.yuanyuan.b2b.api.InquiryApi;
+import com.yuanyuan.b2b.api.InquirySource;
+import com.yuanyuan.b2b.api.InquiryType;
+import com.yuanyuan.b2b.api.OpportunityAdminApi;
+import com.yuanyuan.b2b.api.SubmitInquiryCommand;
 import com.yuanyuan.chat.api.ChatBuyerApi;
 import com.yuanyuan.chat.api.ChatBuyerApi.OpenCommand;
 import com.yuanyuan.chat.api.ChatBuyerApi.Opened;
 import com.yuanyuan.chat.api.ChatBuyerApi.SendCommand;
 import com.yuanyuan.chat.api.ChatCaller;
 import com.yuanyuan.chat.api.ChatContactDirectory;
+import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.common.web.auth.SessionLogin;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.config.application.DbFeatureFlags;
 import com.yuanyuan.user.api.AdminAccountApi;
 import com.yuanyuan.user.api.AdminAccountApi.CreateAccountCommand;
+import com.yuanyuan.user.api.AuditApi;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -47,9 +60,12 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -94,6 +110,7 @@ class ChatDeskHttpIntegrationTest {
         }
 
         @Bean
+        @Primary
         ChatContactDirectory deskContacts() {
             return id -> id == 777001L
                     ? Optional.of(new ChatContactDirectory.ContactAddress(
@@ -125,6 +142,25 @@ class ChatDeskHttpIntegrationTest {
             return "ok";
         }
 
+        /** 改会话里的权限而不换会话。 */
+        @PublicEndpoint
+        @PostMapping("/api/admin/v1/it-desk-probe/permissions")
+        String permissions(@RequestParam Set<String> permissions, HttpServletRequest http) {
+            SessionPrincipal p = Auth.admin(http);
+            SessionLogin.bind(
+                    http,
+                    new SessionPrincipal(
+                            p.accountType(),
+                            p.accountId(),
+                            p.sellerId(),
+                            p.displayName(),
+                            permissions,
+                            p.authenticatedAt(),
+                            p.absoluteExpiresAt(),
+                            p.authSessionId()));
+            return "ok";
+        }
+
         @PublicEndpoint
         @PostMapping("/api/admin/v1/it-desk-probe/logout")
         String logout(HttpServletRequest http) {
@@ -153,6 +189,18 @@ class ChatDeskHttpIntegrationTest {
 
     @Autowired
     StringRedisTemplate redis;
+
+    @Autowired
+    InquiryApi inquiries;
+
+    @Autowired
+    OpportunityAdminApi opportunities;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    @MockitoSpyBean
+    AuditApi audit;
 
     final HttpClient http = HttpClient.newHttpClient();
     final List<SseClient> streams = new ArrayList<>();
@@ -529,10 +577,23 @@ class ChatDeskHttpIntegrationTest {
         Staff streamer = agent("Streamer");
         assertThat(streamer.stream(v.session(), 0).next("message").data()).contains("secret price");
         assertThat(audits("chat:transcript:view", v.session(), streamer.id)).isBetween(1L, 2L);
-        // 接待过的人（转走、结束之后也算）不记
+        // 结束后最后接待的人不记
         ok(server.act(v.session(), "end"));
         ok(server.get(SESSIONS + "/" + v.session() + "/transcript"));
         assertThat(audits("chat:transcript:view", v.session(), server.id)).isZero();
+        // 转走之后、重开由别人接待之后要记；历史列表同一口径
+        Staff next = agent("Next").online();
+        ok(server.act(v.session(), "takeover"));
+        ok(server.post(SESSIONS + "/" + v.session() + "/transfer", Map.of("agentId", Long.toString(next.id))));
+        assertThat(ids(ok(server.get(SESSIONS)).get("items"))).doesNotContain(Long.toString(v.session()));
+        assertThat(ids(ok(next.get(SESSIONS)).get("items"))).contains(Long.toString(v.session()));
+        ok(server.get(SESSIONS + "/" + v.session() + "/transcript"));
+        assertThat(audits("chat:transcript:view", v.session(), server.id)).isBetween(1L, 2L);
+        ok(next.act(v.session(), "end"));
+        assertThat(ids(ok(next.get(SESSIONS + "?status=CLOSED")).get("items"))).contains(Long.toString(v.session()));
+        assertThat(ids(ok(server.get(SESSIONS)).get("items"))).doesNotContain(Long.toString(v.session()));
+        ok(next.get(SESSIONS + "/" + v.session() + "/transcript"));
+        assertThat(audits("chat:transcript:view", v.session(), next.id)).isZero();
         // 不存在的会话不留审计
         error(other.get(SESSIONS + "/42/transcript"), 404, "CHAT_NOT_FOUND");
         assertThat(audits("chat:transcript:view", 42, other.id)).isZero();
@@ -541,6 +602,229 @@ class ChatDeskHttpIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isZero();
+    }
+
+    /** 轮询不每次撞库里的唯一键。 */
+    @Test
+    void repeatedReadsInAWindowWriteTheAuditOnce() throws Exception {
+        Staff other = agent("Other");
+        Visitor v = visitor();
+        say(v, "hello");
+        for (int i = 0; i < 6; i++) {
+            ok(other.get(SESSIONS + "/" + v.session() + "/transcript?after=" + i));
+        }
+        verify(audit, atMost(2))
+                .record(argThat(c -> c != null
+                        && "chat:transcript:view".equals(c.action())
+                        && Long.toString(v.session()).equals(c.targetId())));
+    }
+
+    @Test
+    void withoutAnAuditRowNobodyReadsTheTranscript() throws Exception {
+        Staff other = agent("Other");
+        Visitor v = visitor();
+        say(v, "my secret price is 12");
+        doThrow(new IllegalStateException("audit down"))
+                .when(audit)
+                .record(argThat(c -> c != null && "chat:transcript:view".equals(c.action())));
+        HttpResponse<String> page = other.get(SESSIONS + "/" + v.session() + "/transcript");
+        assertThat(page.statusCode()).isEqualTo(500);
+        assertThat(page.body()).doesNotContain("secret price");
+        HttpResponse<String> stream = other.get(SESSIONS + "/" + v.session() + "/events");
+        assertThat(stream.statusCode()).isEqualTo(500);
+        assertThat(stream.body()).doesNotContain("secret price");
+        reset(audit);
+        assertThat(other.get(SESSIONS + "/" + v.session() + "/transcript").body())
+                .contains("secret price");
+        assertThat(audits("chat:transcript:view", v.session(), other.id)).isBetween(1L, 2L);
+    }
+
+    /** 已生效的操作不因审计写不上而报错：否则幂等键被释放，重试得到 409。 */
+    @Test
+    void aFailedAuditDoesNotUndoOrHideAnActionThatHappened() throws Exception {
+        Staff a = agent("A").online();
+        Visitor v = visitor();
+        say(v, "hello");
+        doThrow(new IllegalStateException("audit down"))
+                .when(audit)
+                .record(argThat(c -> c != null && c.action().startsWith("chat:session-")));
+        for (String action : List.of("accept", "end")) {
+            String path = SESSIONS + "/" + v.session() + "/" + action;
+            String key = UUID.randomUUID().toString();
+            JsonNode first = ok(a.post(path, null, "Idempotency-Key", key));
+            assertThat(ok(a.post(path, null, "Idempotency-Key", key))).isEqualTo(first);
+        }
+        reset(audit);
+        assertThat(ok(a.get(SESSIONS + "/" + v.session()))
+                        .get("session")
+                        .get("status")
+                        .asString())
+                .isEqualTo("CLOSED");
+        assertThat(audits("chat:session-accept", v.session(), a.id)).isZero();
+    }
+
+    // ---------------------------------------------------------------- 按商机看
+
+    static SubmitInquiryCommand inquiry(String email, Long chatSessionId) {
+        return new SubmitInquiryCommand(
+                UUID.randomUUID().toString(),
+                InquirySource.CHAT,
+                InquiryType.WHOLESALE,
+                "Acme " + email,
+                "Jane Buyer",
+                email,
+                null,
+                "United States",
+                null,
+                null,
+                null,
+                List.of(),
+                List.of(),
+                "en",
+                null,
+                Map.of(),
+                "2026-11",
+                null,
+                chatSessionId,
+                "198.51.100.7");
+    }
+
+    String opportunity(Staff owner, Long chatSessionId) {
+        String no = inquiries
+                .submit(inquiry(UUID.randomUUID().toString().substring(0, 12) + "@corp.example", chatSessionId))
+                .opportunityNo();
+        jdbc.sql("UPDATE b2b_opportunity SET owner_id = ? WHERE opportunity_no = ?")
+                .params(owner.id, no)
+                .update();
+        return no;
+    }
+
+    int version(String no) {
+        return jdbc.sql("SELECT version FROM b2b_opportunity WHERE opportunity_no = ?")
+                .param(no)
+                .query(Integer.class)
+                .single();
+    }
+
+    static List<String> chatIds(JsonNode list) {
+        return StreamSupport.stream(list.spliterator(), false)
+                .map(n -> n.get("session").get("id").asString())
+                .toList();
+    }
+
+    @Test
+    void opportunityStaffReadTheChatsOfOpportunitiesTheyCanSeeOnly() throws Exception {
+        Staff owner = new Staff("Owner", "b2b:opportunity");
+        Staff other = new Staff("Other", "b2b:opportunity");
+        Staff lead = new Staff("Lead", "b2b:opportunity-lead");
+        Staff agent = agent("Agent").online();
+        Visitor v = visitor();
+        say(v, "I need 5000 badges");
+        ok(agent.act(v.session(), "accept"));
+        ok(agent.say(v.session(), "client-0001", "Sure"));
+        String no = opportunity(owner, v.session());
+        Visitor stranger = visitor();
+        say(stranger, "unrelated secret");
+        String chats = "/api/admin/v1/b2b/opportunities/" + no + "/chats";
+
+        HttpResponse<String> listed = owner.get(chats);
+        JsonNode list = ok(listed);
+        assertThat(chatIds(list)).containsExactly(Long.toString(v.session()));
+        // 系统消息不算：买家 1 + 坐席 1
+        assertThat(list.get(0).get("messageCount").asInt()).isEqualTo(2);
+        assertThat(list.get(0).get("session").get("actions")).isEmpty();
+        assertThat(listed.body()).doesNotContain("5000 badges");
+        assertThat(audits("chat:transcript:view", v.session(), owner.id)).isZero();
+
+        HttpResponse<String> read = owner.get(chats + "/" + v.session() + "/transcript?after=0");
+        JsonNode page = ok(read);
+        assertThat(read.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(page.get("items").get(0).get("text").asString()).isEqualTo("I need 5000 badges");
+        int seq = page.get("items").get(0).get("seq").asInt();
+        assertThat(ok(owner.get(chats + "/" + v.session() + "/transcript?after=" + seq))
+                        .get("items")
+                        .get(0)
+                        .get("seq")
+                        .asInt())
+                .isGreaterThan(seq);
+        assertThat(audits("chat:transcript:view", v.session(), owner.id)).isBetween(1L, 2L);
+        assertThat(jdbc.sql(
+                                "SELECT detail FROM operation_log WHERE action = 'chat:transcript:view' AND account_id = ? LIMIT 1")
+                        .param(owner.id)
+                        .query(String.class)
+                        .single())
+                .contains(no);
+        assertThat(chatIds(ok(lead.get(chats)))).containsExactly(Long.toString(v.session()));
+
+        // 看不到的商机、别人的会话号、不存在的、不是数字：同样 404，不留审计
+        error(other.get(chats), 404, "B2B_NOT_FOUND");
+        error(other.get(chats + "/" + v.session() + "/transcript"), 404, "B2B_NOT_FOUND");
+        for (String id : List.of(Long.toString(stranger.session()), "42", "x", "99999999999999999999")) {
+            error(owner.get(chats + "/" + id + "/transcript"), 404, "B2B_NOT_FOUND");
+        }
+        error(owner.get("/api/admin/v1/b2b/opportunities/OP-NOPE/chats"), 404, "B2B_NOT_FOUND");
+        assertThat(audits("chat:transcript:view", v.session(), other.id)).isZero();
+        assertThat(audits("chat:transcript:view", stranger.session(), owner.id)).isZero();
+        // 商机权限进不了坐席台的接口；坐席权限也进不了这里
+        error(owner.get(SESSIONS + "/" + v.session() + "/transcript"), 403, "COMMON_FORBIDDEN");
+        error(agent.get(chats), 403, "COMMON_FORBIDDEN");
+        // 转给别人后立即看不到
+        jdbc.sql("UPDATE b2b_opportunity SET owner_id = ? WHERE opportunity_no = ?")
+                .params(other.id, no)
+                .update();
+        error(owner.get(chats + "/" + v.session() + "/transcript"), 404, "B2B_NOT_FOUND");
+        ok(other.get(chats + "/" + v.session() + "/transcript"));
+        // 没有对话的商机
+        assertThat(ok(owner.get("/api/admin/v1/b2b/opportunities/" + opportunity(owner, null) + "/chats")))
+                .isEmpty();
+    }
+
+    @Test
+    void mergedOpportunitiesBringTheirChatsAlong() throws Exception {
+        Staff owner = new Staff("Owner", "b2b:opportunity");
+        Staff lead = new Staff("Lead", "b2b:opportunity-lead");
+        Visitor a = visitor();
+        Visitor b = visitor();
+        say(a, "from a");
+        say(b, "from b");
+        String keep = opportunity(owner, a.session());
+        String source = opportunity(lead, b.session());
+        String chats = "/api/admin/v1/b2b/opportunities/" + keep + "/chats";
+        error(owner.get(chats + "/" + b.session() + "/transcript"), 404, "B2B_NOT_FOUND");
+        tx.executeWithoutResult(s -> opportunities.merge(keep, version(keep), source, new B2bViewer(lead.id, true)));
+        assertThat(chatIds(ok(owner.get(chats))))
+                .containsExactlyInAnyOrder(Long.toString(a.session()), Long.toString(b.session()));
+        assertThat(ok(owner.get(chats + "/" + b.session() + "/transcript"))
+                        .get("items")
+                        .get(0)
+                        .get("text")
+                        .asString())
+                .isEqualTo("from b");
+        assertThat(audits("chat:transcript:view", b.session(), owner.id)).isBetween(1L, 2L);
+    }
+
+    // ---------------------------------------------------------------- 离开页面
+
+    @Test
+    void leavingThePageShortensTheOnlineTimeButAHeartbeatBringsItBack() throws Exception {
+        Staff a = agent("A").online();
+        assertThat(a.post(CHAT + "/presence/leave", null).statusCode()).isEqualTo(204);
+        // 还在宽限期：刷新页面不闪成离线
+        assertThat(ok(a.get(CHAT + "/agents")).size()).isEqualTo(1);
+        jdbc.sql("UPDATE chat_agent_presence SET heartbeat_at = heartbeat_at - INTERVAL 36 SECOND WHERE agent_id = ?")
+                .param(a.id)
+                .update();
+        assertThat(ok(a.get(CHAT + "/agents")).size()).isZero();
+        // 重复离开不会把心跳拨晚
+        a.post(CHAT + "/presence/leave", null);
+        assertThat(ok(a.get(CHAT + "/agents")).size()).isZero();
+        // 重新打开页面：状态还在
+        assertThat(ok(a.post(CHAT + "/presence/heartbeat", null)).get("status").asString())
+                .isEqualTo("ONLINE");
+        assertThat(new Staff("M", "chat:manage")
+                        .post(CHAT + "/presence/leave", null)
+                        .statusCode())
+                .isEqualTo(403);
     }
 
     // ---------------------------------------------------------------- 并发、上限、离线、转交
@@ -763,6 +1047,15 @@ class ChatDeskHttpIntegrationTest {
         assertThat(s2.next("(end)")).isEqualTo(SseClient.END);
         assertThat(fired.get(SESSIONS + "/" + v.session() + "/events").statusCode())
                 .isEqualTo(401);
+        // 权限被撤销而会话还在
+        Staff demoted = agent("Demoted");
+        SseClient s4 = demoted.stream(v.session(), 0);
+        assertThat(s4.next("message").name()).isEqualTo("message");
+        assertThat(demoted.post("/api/admin/v1/it-desk-probe/permissions?permissions=b2b:listing", null)
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(s4.next("(end)")).isEqualTo(SseClient.END);
+        error(demoted.get(SESSIONS + "/" + v.session() + "/transcript"), 403, "COMMON_FORBIDDEN");
         // 没有变化的照常活着：多次复核之后还能收到新消息
         Staff stays = agent("Stays");
         SseClient s3 = stays.stream(v.session(), 0);

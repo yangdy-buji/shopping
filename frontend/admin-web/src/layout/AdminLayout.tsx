@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { MENU, filterMenu, hasPermission, requiredPermission, withPassportConsole, type MenuNode } from "../menu";
 import { adminApi } from "../api";
+import { chatApi, PRESENCE_KEY, type ChatPresence } from "../pages/chat/chatApi";
 import { ChatPresenceControl } from "../pages/chat/ChatPresenceControl";
 import { PresenceControl } from "../pages/cs/PresenceControl";
 import { ForbiddenPage } from "../pages/ResultPages";
@@ -82,6 +83,12 @@ export function AdminLayout() {
   }
 
   const logout = async () => {
+    // 正在接待的先置离线：不让买家对着已登出的坐席等心跳超时（尽力而为，失败照常登出）
+    const presence = queryClient.getQueryData<ChatPresence>(PRESENCE_KEY);
+    if (presence?.status === "ONLINE" || presence?.status === "AWAY") {
+      await chatApi.setPresence("OFFLINE").catch(() => undefined);
+    }
+    queryClient.removeQueries({ queryKey: PRESENCE_KEY });
     // 经 Passport 登录的会话：删本地会话后跳 Passport 结束会话（退出 Passport 登录态），再回到登录页
     if (session.data?.authMode === "PASSPORT") {
       const r = await adminApi.passportLogout().catch(() => undefined);

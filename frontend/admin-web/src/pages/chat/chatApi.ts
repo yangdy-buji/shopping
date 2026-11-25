@@ -14,12 +14,14 @@ export type ChatPresence = S["ChatMyPresence"];
 export type ChatAgent = S["ChatPresenceItem"];
 export type ChatSettings = S["ChatSettingsItem"];
 export type ChatBusinessHours = S["ChatBusinessHoursItem"];
+export type OpportunityChat = S["ChatOpportunityChat"];
 export type ChatAction = NonNullable<ChatSession["actions"]>[number];
 export type ChatStatus = NonNullable<ChatSession["status"]>;
 export type PresenceStatus = NonNullable<ChatPresence["status"]>;
 export type QueueKey = "waiting" | "mine" | "followup" | "ai" | "message";
 
 const base = "/api/admin/v1/chat";
+const opp = (no: string) => `/api/admin/v1/b2b/opportunities/${encodeURIComponent(no)}`;
 const one = (id: string) => `${base}/sessions/${encodeURIComponent(id)}`;
 
 export const eventsUrl = (id: string, after: number) => `${one(id)}/events?after=${after}`;
@@ -56,8 +58,14 @@ export const chatApi = {
   transfer: (id: string, agentId: string, key: string) =>
     request<ChatSession>(`${one(id)}/transfer`, { method: "POST", body: { agentId }, idempotencyKey: key }),
   clearFollowup: (id: string, key: string) => request<ChatSession>(`${one(id)}/followup/clear`, { method: "POST", idempotencyKey: key }),
+  /** 商机的原始对话（只要商机权限）。 */
+  opportunityChats: (no: string) => request<OpportunityChat[]>(`${opp(no)}/chats`),
+  opportunityTranscript: (no: string, id: string, after: number) =>
+    request<ChatTranscript>(`${opp(no)}/chats/${encodeURIComponent(id)}/transcript?after=${after}`),
   agents: () => request<ChatAgent[]>(`${base}/agents`),
   heartbeat: () => request<ChatPresence>(`${base}/presence/heartbeat`, { method: "POST" }),
+  /** 页面关闭时告知（keepalive：页面卸载后请求照发；sendBeacon 带不了 CSRF 头）。 */
+  leave: () => request<void>(`${base}/presence/leave`, { method: "POST", keepalive: true }),
   setPresence: (status: string) => request<ChatPresence>(`${base}/presence`, { method: "PUT", body: { status } }),
   settings: () => request<ChatSettings>(`${base}/settings`),
   saveSettings: (hours: ChatBusinessHours | null, version: number, key: string) =>
@@ -85,6 +93,9 @@ export const isConflict = (e: unknown) => e instanceof ApiError && e.code === "C
 export const DESK_KEY = ["chat-desk"] as const;
 export const PRESENCE_KEY = ["chat-presence"] as const;
 export const DESK_POLL_MS = 5_000;
+/** 标签页在后台时的轮询间隔。 */
+export const HIDDEN_POLL_MS = 15_000;
+export const pollEvery = (ms: number) => (document.visibilityState === "hidden" ? Math.max(ms, HIDDEN_POLL_MS) : ms);
 
 /** 需要坐席马上看的数量：排队的 + 我接待的会话里买家的话还没回的。 */
 export function unreadCount(desk?: ChatOverview): number {

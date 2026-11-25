@@ -3,7 +3,9 @@ package com.yuanyuan.chat.api;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** 会话查询（调用方 web-admin、b2b）。列表不含正文；看自己没接待过的会话原文由接口层写审计 {@code chat:transcript:view}。 */
@@ -23,7 +25,10 @@ public interface ChatSessionQueryApi {
     /** 原文（含 SYSTEM，按中文渲染）；序号大于 after，升序，最多 200 条。 */
     List<ChatMessageView> messages(long sessionId, int after, int limit);
 
-    /** 该员工是否正在接待或接待过这个会话。 */
+    /** 各会话里买家、AI、坐席说的话的条数（不含系统消息）；没有的不在结果里。 */
+    Map<Long, Integer> messageCounts(Collection<Long> sessionIds);
+
+    /** 该员工是否正在接待这个会话，或会话已关闭且最后接待人是他（历史列表的“我的”同一口径）。转走、被 AI 接回、重开由别人接待后不再算。 */
     boolean served(long sessionId, long agentId);
 
     List<SessionEvent> events(long sessionId);
@@ -45,7 +50,7 @@ public interface ChatSessionQueryApi {
     }
 
     /**
-     * @param agentId 正在接待，或发过消息的员工
+     * @param agentId 该员工接待的，口径同 {@link #served}
      * @param from 最后活动时间不早于；null 不限
      * @param to 最后活动时间早于；null 不限
      */

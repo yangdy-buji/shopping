@@ -24,54 +24,15 @@ import {
   time,
   useChatPerms,
   type ChatAction,
-  type ChatMessage,
   type ChatSession,
 } from "./chatApi";
+import { MessageBubble, type MessageView } from "./MessageBubble";
 import { newer, useChatFeed } from "./useChatFeed";
 
 export const TEXT_MAX = 4000;
 
 /** 还没发出去的内容：换会话再回来还在。 */
 export type Drafts = Map<string, string>;
-
-type View = "original" | "translation";
-
-/** 译文（步 4 填）：取中文，没有就显示原文。 */
-const shown = (m: ChatMessage, view: View) => (view === "translation" ? (m.translations?.zh ?? m.text) : m.text);
-
-function Bubble({ m, view, staffId }: { m: ChatMessage; view: View; staffId?: string }) {
-  if (m.sender === "SYSTEM") {
-    return (
-      <div style={{ textAlign: "center", margin: "8px 0" }}>
-        <Typography.Text type="secondary">{m.text}</Typography.Text>
-      </div>
-    );
-  }
-  const buyer = m.sender === "BUYER";
-  const who = m.sender === "AGENT" ? (m.agentId === staffId ? t("我") : (m.agentName ?? t("坐席"))) : label(SENDER, m.sender);
-  const missing = view === "translation" && !m.translations?.zh && m.language !== "zh";
-  return (
-    <div style={{ display: "flex", justifyContent: buyer ? "flex-start" : "flex-end", margin: "8px 0" }}>
-      <div style={{ maxWidth: "75%" }}>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {who} · {time(m.createdAt)}
-          {missing ? ` · ${t("暂无译文")}` : ""}
-        </Typography.Text>
-        <div
-          style={{
-            background: buyer ? "#f5f5f5" : "#e6f4ff",
-            borderRadius: 8,
-            padding: "8px 12px",
-            whiteSpace: "pre-wrap",
-            overflowWrap: "anywhere",
-          }}
-        >
-          {shown(m, view) || <Typography.Text type="secondary">{t("（内容已清除）")}</Typography.Text>}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function TransferModal({ staffId, onPick, onClose }: { staffId?: string; onPick: (agentId: string) => Promise<boolean>; onClose: () => void }) {
   const agents = useQuery({ queryKey: ["chat-agents"], queryFn: chatApi.agents, staleTime: 0 });
@@ -208,7 +169,7 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
   const attempt = useAttempt();
   const [busy, setBusy] = useState<ChatAction>();
   const [transferring, setTransferring] = useState(false);
-  const [view, setView] = useState<View>("original");
+  const [view, setView] = useState<MessageView>("original");
   const [text, setText] = useState(() => drafts.get(id) ?? "");
   const [sending, setSending] = useState(false);
   const pending = useRef<{ clientMessageId: string; text: string }>(undefined);
@@ -343,7 +304,7 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
                 {t("清除待跟进")}
               </Button>
             ) : null}
-            <Segmented<View>
+            <Segmented<MessageView>
               value={view}
               onChange={setView}
               options={[
@@ -364,7 +325,7 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
           style={{ height: "52vh", overflowY: "auto", border: "1px solid #f0f0f0", borderRadius: 8, padding: 12, background: "#fff" }}
         >
           {feed.messages.length ? (
-            feed.messages.map((m) => <Bubble key={m.seq} m={m} view={view} staffId={perms.staffId} />)
+            feed.messages.map((m) => <MessageBubble key={m.seq} m={m} view={view} staffId={perms.staffId} />)
           ) : feed.mode === "loading" ? (
             <Spin />
           ) : (

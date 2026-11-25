@@ -14,11 +14,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 坐席的在线状态（设计 22-B2B 贸易站 §6.2）：手动切换，后台页面每 30 秒心跳，90 秒没有按离线。不审计。 */
@@ -50,6 +52,14 @@ class ChatPresenceAdminController {
             support.requireEnabled();
         }
         return mine(presence.setStatus(Auth.admin(http).accountId(), req.status()));
+    }
+
+    @Operation(operationId = "chatPresenceLeave", summary = "后台页面关闭：约 35 秒后按离线；期间有心跳（刷新、别的标签页）即恢复")
+    @PostMapping("/presence/leave")
+    @RequirePermission(Permissions.CHAT_AGENT)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void leave(HttpServletRequest http) {
+        presence.leave(Auth.admin(http).accountId());
     }
 
     @Operation(operationId = "chatAgents", summary = "此刻在线或暂离的坐席（转交用）")

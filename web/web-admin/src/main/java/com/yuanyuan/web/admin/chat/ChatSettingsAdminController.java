@@ -53,7 +53,7 @@ class ChatSettingsAdminController {
         return support.idempotent(http, "chat:settings-save", idempotencyKey, req, ChatSettingsItem.class, () -> {
             int version = presence.saveBusinessHours(
                     req.hours() == null ? null : req.hours().toApi(), req.version(), me.accountId());
-            support.record(
+            support.recordDone(
                     http,
                     me,
                     "chat:settings-save",

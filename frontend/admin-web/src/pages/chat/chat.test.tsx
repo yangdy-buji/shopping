@@ -300,7 +300,7 @@ describe("历史会话", () => {
 });
 
 describe("接待状态", () => {
-  it("每 30 秒心跳（标签页在后台也跳），在线时 5 秒取队列并把未读数放进标题，离开时恢复", async () => {
+  it("每 30 秒心跳（标签页在后台也跳），后台时队列降到 15 秒一次，未读数放进标题，离开时恢复", async () => {
     vi.useFakeTimers();
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     serve(presence(), desk({ waiting: queue(session()), mine: queue({ ...MINE, unansweredSince: "2026-11-24T10:00:00Z" }, { ...MINE, id: "8" }) }));
@@ -309,7 +309,8 @@ describe("接待状态", () => {
     expect(document.title).toBe("(2) VS Mall");
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(sent("POST", `${BASE}/presence/heartbeat`)).toHaveLength(3);
-    expect(sent("GET", `${BASE}/desk`).length).toBeGreaterThanOrEqual(12);
+    expect(sent("GET", `${BASE}/desk`).length).toBeGreaterThanOrEqual(4);
+    expect(sent("GET", `${BASE}/desk`).length).toBeLessThanOrEqual(6);
     unmount();
     expect(document.title).toBe("VS Mall");
   });
@@ -325,6 +326,40 @@ describe("接待状态", () => {
     serve({ method: "PUT", path: `${BASE}/presence`, status: 503, body: { code: "CHAT_DISABLED", message: "在线聊天暂不可用。" } }, presence(), desk());
     await pick("接待状态", "暂离");
     expect(await screen.findByText("在线聊天暂不可用。")).toBeTruthy();
+  });
+
+  it("前台 5 秒取一次队列；别处改了标题，恢复时不改回旧的", async () => {
+    vi.useFakeTimers();
+    serve(presence(), desk({ waiting: queue(session()) }));
+    const { unmount } = renderPage(<ChatPresenceControl />);
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(document.title).toBe("(1) VS Mall");
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(sent("GET", `${BASE}/desk`).length).toBeGreaterThanOrEqual(6);
+    document.title = "(1) 别的标题";
+    unmount();
+    expect(document.title).toBe("别的标题");
+  });
+
+  it("关页面时告知后端（在线才发），请求在卸载后照发", async () => {
+    serve(presence(), desk(), { method: "POST", path: `${BASE}/presence/leave`, status: 204 });
+    renderPage(<ChatPresenceControl />);
+    await waitFor(() => expect(sent("GET", `${BASE}/desk`).length).toBeGreaterThan(0));
+    fireEvent(window, new Event("pagehide"));
+    await waitFor(() => expect(sent("POST", `${BASE}/presence/leave`)).toHaveLength(1));
+    const call = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/presence/leave"))!;
+    expect(call[1]?.keepalive).toBe(true);
+    expect(new Headers(call[1]?.headers).get("X-XSRF-TOKEN")).toBeTruthy();
+    cleanup();
+    fireEvent(window, new Event("pagehide"));
+    expect(sent("POST", `${BASE}/presence/leave`)).toHaveLength(1);
+
+    calls.length = 0;
+    serve(presence("OFFLINE"));
+    renderPage(<ChatPresenceControl />);
+    expect(await screen.findByText("离线")).toBeTruthy();
+    fireEvent(window, new Event("pagehide"));
+    expect(sent("POST", `${BASE}/presence/leave`)).toHaveLength(0);
   });
 
   it("开关关着不显示", async () => {

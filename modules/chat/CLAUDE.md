@@ -21,7 +21,7 @@
 - 归属（`ChatCaller`）：会话绑定了联系人只认同一联系人的登录；匿名只认访客令牌（库里只存 HMAC）自己的、没绑定的会话，已绑定联系人的令牌匿名时等于没有。每个请求先 `ChatBuyerApi.identify`：登录后首次带来的令牌在这里绑定并换发。越权、不存在、已匿名化一律 `CHAT_NOT_FOUND`。写路径锁行后再核一次归属。
 - 已登录建会话先锁 `chat_contact_lock`，再锁访客行。
 - 不依赖 b2b（询盘、商机由 b2b 依赖 chat 的事件与接口），也不依赖 channel-open：建会话的人机验证由 web-b2b 先调 `b2b.api`。开关 `chat.enabled` 由接口层判（关着 404）。
-- 正文、译文、总结一律 `SecretCipher` 密文；`masked_text` 是掩码文，只用它搜索。日志、事件、指标不出现明文；看没接待过的会话原文由接口层写审计 `chat:transcript:view`（`ChatSessionQueryApi.served`）。
+- 正文、译文、总结一律 `SecretCipher` 密文；`masked_text` 是掩码文，只用它搜索。日志、事件、指标不出现明文；看不是自己接待的会话原文由接口层写审计 `chat:transcript:view`（`ChatSessionQueryApi.served`：正在接待，或已关闭且最后接待人是自己；历史列表的“我的”同一口径，SQL 在 `ChatSessionRepository.SERVED_BY`）。
 - 坐席能做的事由 `ChatAgentApi.actions` 给（`ChatRoutingPolicy.agentActions`，与执行同一套 `decide`），页面不自己判。`ChatAgentApi` 的调用不要包进外层事务：接起先单独提交读时判定，接待上限要在锁到坐席行之后才读（外层先有一致性读就是旧快照）。
 - 订阅 `events.b2b`（`B2bEventListener`）：`ContactAnonymized` 清名下会话与事件带的会话号；`InquirySubmitted` 补挂商机号。建会话、绑定在 `chat_contact_lock` 内复核 `ChatContactDirectory.find` 有效，匿名化先拿同一把锁。
 - `ChatActivity`：已登录或有商机的会话每个 UTC 日首次往来发一次（列 `activity_on`）。
