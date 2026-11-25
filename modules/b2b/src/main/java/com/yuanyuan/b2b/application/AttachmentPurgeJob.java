@@ -26,11 +26,24 @@ class AttachmentPurgeJob {
     @Scheduled(cron = "0 17 * * * *")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT15M")
     public void run() {
+        RuntimeException failed = null;
         try {
             service.purge();
-        } finally {
-            // 前一步出错也要做，各管各的
+        } catch (RuntimeException e) {
+            failed = e;
+        }
+        // 前一步出错也要做，各管各的；都出错时两个都留下
+        try {
             anonymizer.purgePending();
+        } catch (RuntimeException e) {
+            if (failed == null) {
+                failed = e;
+            } else {
+                failed.addSuppressed(e);
+            }
+        }
+        if (failed != null) {
+            throw failed;
         }
         heartbeat.success(NAME);
     }
