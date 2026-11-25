@@ -327,7 +327,7 @@ class B2bBuyerHttpIntegrationTest {
         assertThat(in.setCookie("SHOP_B2B_SID"))
                 .contains("HttpOnly")
                 .contains("SameSite=Lax")
-                .contains("Max-Age=2592000")
+                .contains("Max-Age=7776000")
                 .doesNotContain("Domain");
         assertThat(b.get("/config").json().get("signedIn").asBoolean()).isTrue();
 

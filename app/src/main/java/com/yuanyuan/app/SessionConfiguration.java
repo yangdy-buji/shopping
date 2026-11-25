@@ -27,8 +27,8 @@ public class SessionConfiguration {
     /** B2B 贸易站采购商（设计 22-B2B 贸易站 §5.1）。 */
     static final String B2B_COOKIE = "SHOP_B2B_SID";
 
-    /** 关掉浏览器再开仍是登录状态（邮件链接登录，没有密码可再输）；登出与会话失效时照常清除。买家、员工仍是会话 Cookie。 */
-    static final Duration B2B_COOKIE_AGE = Duration.ofDays(30);
+    /** 关掉浏览器再开仍是登录状态，与会话绝对期限 90 天一致，空闲 30 天由服务端判（邮件链接登录，没有密码可再输）；登出与会话失效时照常清除。买家、员工仍是会话 Cookie。 */
+    static final Duration B2B_COOKIE_AGE = Duration.ofDays(90);
 
     @Bean
     HttpSessionIdResolver httpSessionIdResolver(@Value("${shop.security.secure-cookies:true}") boolean secure) {

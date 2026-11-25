@@ -68,13 +68,13 @@ class SessionConfigurationTest {
                 .doesNotContain("Domain");
     }
 
-    /** 只有 B2B 的 Cookie 持久（30 天），失效时清除；买家、员工仍是会话 Cookie。 */
+    /** 只有 B2B 的 Cookie 持久（90 天），失效时清除；买家、员工仍是会话 Cookie。 */
     @Test
     void onlyTheB2bCookieOutlivesTheBrowser() {
         var resolver = new SessionConfiguration().httpSessionIdResolver(true);
         MockHttpServletResponse b2b = new MockHttpServletResponse();
         resolver.setSessionId(get("/api/b2b/v1/me"), b2b, "sid");
-        assertThat(b2b.getHeader("Set-Cookie")).contains("Max-Age=2592000");
+        assertThat(b2b.getHeader("Set-Cookie")).contains("Max-Age=7776000");
         MockHttpServletResponse out = new MockHttpServletResponse();
         resolver.expireSession(get("/api/b2b/v1/me"), out);
         assertThat(out.getHeader("Set-Cookie")).startsWith("SHOP_B2B_SID=;").contains("Max-Age=0");

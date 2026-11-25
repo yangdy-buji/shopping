@@ -23,7 +23,7 @@
 - 询盘的幂等调用方是固定值 `b2b-inquiry`、指纹与领域同一组字段（不含 turnstileToken、website、来源页、UTM）：换网络、登录后、刷新页面后重试同一个 Key 都回同一号，不再过人机验证。领域 `requestId` 就是 Key 本身。
 - 按邮箱的计数放在人机验证之后，免得不花成本占满别人的次数。上限 `b2b.limit.inquiry-email-daily`、`b2b.limit.login-link-email-daily`（V202612229471，缺省 20）；其余限频键 `web.rate.b2b-*` 不开放。
 - 请求 DTO 不加 Bean Validation：长度与格式由 b2b 领域校验，错误形状是 details.field。返回与会话里不放多余的个人信息（会话主体的 displayName 为 null）。
-- 登录：`SessionLogin.logout` 再 `rotate` 再 `bind`（旧会话属性不残留），空闲 30 天、绝对 90 天，Cookie 持久 30 天（`SessionConfiguration.B2B_COOKIE_AGE`，登录时起算、不随访问顺延）；令牌无效不动现有会话。
+- 登录：`SessionLogin.logout` 再 `rotate` 再 `bind`（旧会话属性不残留），空闲 30 天、绝对 90 天，Cookie 持久 90 天（`SessionConfiguration.B2B_COOKIE_AGE`，登录时起算、不随访问顺延）；令牌无效不动现有会话。
 - 上传：先按 `getSize()` 判 `b2b.upload.max-bytes` 再读进内存；`getBytes` 到落库之间最多 4 个并发（`Semaphore`，等 3 秒，拿不到 429 + Retry-After）。其余 `/api/b2b/**` 请求体上限 256KB（`BodyLimitFilter`，没声明长度的也挡），413。
 - 413 由 `B2bUploadController` 映射（ErrorCategory 没有 413）；multipart 延迟解析（`resolve-lazily`），先判开关、限频再读请求体。12MB 上限只给上传接口，其他路径超过 1MB 的 multipart 由 app 的 `MultipartScopeFilter` 拒绝。
 - 报价经 `b2b.api.BuyerQuoteApi`（可选注入，没有实现时列表为空、PDF 404）。PDF 接口不声明 `produces`；错误体一律 application/json（站点 Function 只放行 JSON、PDF、事件流）。

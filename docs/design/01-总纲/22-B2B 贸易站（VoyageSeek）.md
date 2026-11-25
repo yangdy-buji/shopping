@@ -261,7 +261,7 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 
 - 只接受带正确 `X-Edge-Key` 的请求（两把密钥轮换），客户端 IP 取 `X-Edge-Client-IP`，只在密钥正确时信任。网关 `b2b-api.{base}` 只放行 `/api/b2b/**`。
 - Cookie 鉴权的写请求校验 Origin + CSRF 令牌，沿用现有 `CsrfFilter` 机制。
-- 开关关着的接口 404，先于登录校验；错误体一律 application/json；上传超限 413 `B2B_UPLOAD_TOO_LARGE`，multipart 12 MB 上限只给 `/uploads`，其余请求体上限 256 KB（413）；同时处理的上传最多 4 个，占满 429。会话空闲 30 天、绝对 90 天，Cookie 持久 30 天，每次请求核对联系人状态。
+- 开关关着的接口 404，先于登录校验；错误体一律 application/json；上传超限 413 `B2B_UPLOAD_TOO_LARGE`，multipart 12 MB 上限只给 `/uploads`，其余请求体上限 256 KB（413）；同时处理的上传最多 4 个，占满 429。会话空闲 30 天、绝对 90 天，Cookie 持久 90 天，每次请求核对联系人状态。
 - 错误码前缀 `B2B_`、`CHAT_`，文案走资源 key，按 `Accept-Language` 出中英文。
 - 事件（shop-events）：`events.b2b.InquirySubmitted`、`OpportunityCreated`、`OpportunityStatusChanged`、`QuoteSent`、`ListingPublished`；`events.chat.ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`。事件不带联系方式与正文。
 - 邮件模板（en、zh）：询盘确认、登录链接、报价已发送、坐席回复而买家已离线；内部：新商机、跟进到期、留言待处理。发件域 voyageseekllc.com，回信到 partners@。
