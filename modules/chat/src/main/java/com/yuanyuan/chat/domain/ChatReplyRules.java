@@ -179,7 +179,8 @@ public final class ChatReplyRules {
 
     // ---------------------------------------------------------------- 链接
 
-    private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9\\-]+(?:\\.[A-Za-z0-9\\-]+)+");
+    private static final Pattern EMAIL =
+            Pattern.compile("[A-Za-z0-9._%+\\-]{1,64}@[A-Za-z0-9\\-]{1,63}(?:\\.[A-Za-z0-9\\-]{1,63}){1,6}");
 
     private static final Pattern MARKDOWN_LINK = Pattern.compile("!?\\[([^\\]\\n]{0,200})]\\((?:[^)\\n]{0,500})\\)");
 
@@ -187,7 +188,7 @@ public final class ChatReplyRules {
             Pattern.compile("(?i)\\b(?:https?|ftp)://[^\\s<>\"，。；、）)]+|\\bwww\\.[^\\s<>\"，。；、）)]+");
 
     private static final Pattern DOMAIN =
-            Pattern.compile("(?i)(?<![\\w@.-])(?:[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?\\.)+"
+            Pattern.compile("(?i)(?<![\\w@.-])(?:[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?\\.){1,6}"
                     + "(?:com|cn|net|org|cc|io|co|shop|store|biz|info|top|xyz|site|online|us|uk|de|eu|ru|me|app|dev|link|ly|gg)"
                     + "(?![\\w@-])(?:/[^\\s<>\"，。；、）)]*)?");
 
@@ -345,11 +346,11 @@ public final class ChatReplyRules {
 
     // ---- 数
 
-    private static final String D = "(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?";
+    private static final String D = "(?:\\d{1,3}(?:,\\d{3}){1,4}|\\d{1,12})(?:\\.\\d{1,6})?";
     private static final String EW = "(?:a hundred|one hundred|hundred|a thousand|one thousand|thousand|a dozen|half a|"
             + "twenty[- ]five|thirty[- ]five|forty[- ]five|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|"
             + "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)";
-    private static final String ZW = "[零〇一二两三四五六七八九十百千万半]+";
+    private static final String ZW = "[零〇一二两三四五六七八九十百千万半]{1,8}";
     private static final String N = "(?:" + D + "|\\b" + EW + "\\b|(?<!第)" + ZW + ")";
 
     private static String number(String raw) {
