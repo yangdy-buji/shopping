@@ -94,11 +94,27 @@ class B2bReportController {
 
     /** AI 解决率 = aiResolved / aiAnswered；转人工率 = handedOff / aiSessions。 */
     record B2bReportChats(
-            long sessions, long aiSessions, long aiAnswered, long aiResolved, long handedOff, long messagesLeft) {
+            long sessions,
+            long aiSessions,
+            long aiAnswered,
+            long aiResolved,
+            long handedOff,
+            long messagesLeft,
+            long reviewFlagged,
+            long reviewNoVerdict,
+            long fixedReplies) {
 
         static B2bReportChats of(ChatStats s) {
             return new B2bReportChats(
-                    s.sessions(), s.aiSessions(), s.aiAnswered(), s.aiResolved(), s.handedOff(), s.messagesLeft());
+                    s.sessions(),
+                    s.aiSessions(),
+                    s.aiAnswered(),
+                    s.aiResolved(),
+                    s.handedOff(),
+                    s.messagesLeft(),
+                    s.reviewFlagged(),
+                    s.reviewNoVerdict(),
+                    s.fixedReplies());
         }
     }
 

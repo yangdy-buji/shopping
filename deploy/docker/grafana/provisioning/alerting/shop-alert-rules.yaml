@@ -1172,7 +1172,7 @@ groups:
         annotations:
           summary: 'AI 接待连续失败 5 次，停 2 分钟（转人工或留言）；反复出现时看服务商状态、key 与余额，必要时关 chat.ai'
           runbook_url: docs/runbook/b2b-chat.md#chat_ai_degraded
-      # 询盘量小，一次 5xx 就可能丢一条询盘，不设最小请求数。新出现的序列 increase 为 0，所以另加“10 分钟前还没有的序列”的当前值
+      # 询盘量小，一次 5xx 就可能丢一条询盘，不设最小请求数；503 是主动拒绝（开关、人机验证不可用），站点会引导改走邮件，不算。新出现的序列 increase 为 0，所以另加“10 分钟前还没有的序列”的当前值
       - uid: shop-b2b-inquiry-5xx
         title: B2B 询盘接口 5xx
         condition: B
@@ -1183,7 +1183,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: '(sum(increase(http_server_requests_seconds_count{job="web",uri=~"/api/b2b/v1/inquiries|/api/b2b/v1/uploads|/api/b2b/v1/chat/sessions/[^/]+/contact",status=~"5.."}[10m])) or vector(0)) + (sum(http_server_requests_seconds_count{job="web",uri=~"/api/b2b/v1/inquiries|/api/b2b/v1/uploads|/api/b2b/v1/chat/sessions/[^/]+/contact",status=~"5.."} unless http_server_requests_seconds_count{job="web",uri=~"/api/b2b/v1/inquiries|/api/b2b/v1/uploads|/api/b2b/v1/chat/sessions/[^/]+/contact",status=~"5.."} offset 10m) or vector(0))'
+              expr: '(sum(increase(http_server_requests_seconds_count{job="web",uri=~"/api/b2b/v1/inquiries|/api/b2b/v1/uploads|/api/b2b/v1/chat/sessions/[^/]+/contact",status=~"5..",status!="503"}[10m])) or vector(0)) + (sum(http_server_requests_seconds_count{job="web",uri=~"/api/b2b/v1/inquiries|/api/b2b/v1/uploads|/api/b2b/v1/chat/sessions/[^/]+/contact",status=~"5..",status!="503"} unless http_server_requests_seconds_count{job="web",uri=~"/api/b2b/v1/inquiries|/api/b2b/v1/uploads|/api/b2b/v1/chat/sessions/[^/]+/contact",status=~"5..",status!="503"} offset 10m) or vector(0))'
           - refId: B
             datasourceUid: __expr__
             model:
@@ -1197,7 +1197,7 @@ groups:
         labels:
           severity: P2
         annotations:
-          summary: '10 分钟内 B2B 询盘提交、附件上传或聊天留联系方式出现 5xx：买家可能没有提交成功（站点会提示改走邮件）'
+          summary: '10 分钟内 B2B 询盘提交、附件上传或聊天留联系方式出现 5xx（不含 503）：买家可能没有提交成功（站点会提示改走邮件）'
           runbook_url: docs/runbook/b2b-chat.md#询盘接口-5xx
       # worker 限频 10 分钟打一次：窗口取 15 分钟，持续期间不会反复恢复再触发
       - uid: shop-chat-followup-overdue

@@ -114,6 +114,8 @@ function Report({ r }: { r: B2bReport }) {
           />
           <Figure title={t("转人工率")} value={percent(c.handedOff, c.aiSessions)} hint={t("{{a}} / {{b}}：AI 接待过而要求或转了人工", { a: c.handedOff ?? 0, b: c.aiSessions ?? 0 })} />
           <Figure title={t("留言数")} value={c.messagesLeft ?? 0} hint={t("没人能回，或关闭时还没回完")} />
+          <Figure title={t("AI 固定文案")} value={c.fixedReplies ?? 0} hint={t("没过检查、拒答、有个人信息或输出不合格的次数")} />
+          <Figure title={t("AI 复核拦下")} value={c.reviewFlagged ?? 0} hint={t("按稿计，同一轮可能两稿；另有 {{n}} 稿没拿到判定", { n: c.reviewNoVerdict ?? 0 })} />
         </Row>
       </Card>
       <Card size="small" title={t("AI 花费（当月 {{month}}，与所选时间无关）", { month: ai.month ?? "" })}>

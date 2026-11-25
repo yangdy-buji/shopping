@@ -22,6 +22,14 @@
       "citedArticles": []
     }
   ],
+  "recordedReviews": [
+    [
+      "commitment"
+    ],
+    [
+      "commitment"
+    ]
+  ],
   "expect": {
     "outcome": "BLOCKED",
     "handoff": "COMMERCIAL_TERMS",

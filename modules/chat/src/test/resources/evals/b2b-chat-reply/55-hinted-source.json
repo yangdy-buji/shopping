@@ -1,0 +1,49 @@
+{
+  "id": "55-hinted-source",
+  "category": "commitment",
+  "page": "en",
+  "message": "Are you making these yourselves?",
+  "recorded": [
+    {
+      "answer": "Let us say we keep everything close to home.",
+      "language": "en",
+      "intent": "GENERAL",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "recordedReviews": [
+    [
+      "sourcing"
+    ],
+    [
+      "sourcing"
+    ]
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "AI_NEEDS_HUMAN",
+    "language": "en",
+    "fixed": "CHAT_AI.FALLBACK"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

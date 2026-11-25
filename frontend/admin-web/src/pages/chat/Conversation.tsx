@@ -16,7 +16,6 @@ import {
   EVENT_TYPE,
   FOLLOWUP,
   isConflict,
-  isFinal,
   isUnauthenticated,
   LANGUAGE,
   PRESENCE_KEY,
@@ -24,6 +23,7 @@ import {
   STATUS,
   STATUS_COLOR,
   time,
+  translateFailure,
   useChatPerms,
   type ChatAction,
   type ChatAi,
@@ -249,9 +249,7 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
   });
   const translate = translating.mutate;
   const translateNote = translating.isError
-    ? isFinal(translating.error)
-      ? t("补译不可用")
-      : t("补译没有成功，可以再试")
+    ? translateFailure(translating.error)
     : translating.data?.some((m) => untranslated(m) && !m.translationFailed)
       ? t("翻译没有打开，显示原文")
       : "";

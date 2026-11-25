@@ -348,6 +348,11 @@ describe("在线接待：AI、翻译与总结", () => {
     expect(screen.queryByText(/补译没有成功/)).toBeNull();
   });
 
+  it("补译太频繁：说明还要等多久", async () => {
+    open(AI, [buyerSays], { ...TRANSLATE, status: 429, body: { code: "COMMON_RATE_LIMITED", message: "x", details: { retryAfterSeconds: 7 } } });
+    expect(await screen.findByText(/刚补译过，7 秒后可以再试/)).toBeTruthy();
+  });
+
   it("不需要译的（中文、坐席的话）不补译", async () => {
     open(AI, [{ ...buyerSays, language: "zh", text: "你好" }, { ...buyerSays, seq: 2, sender: "AGENT", text: "您好" }]);
     expect(await screen.findByText("你好")).toBeTruthy();

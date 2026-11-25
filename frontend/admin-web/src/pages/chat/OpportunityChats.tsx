@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { label } from "../../dict";
 import { t } from "../../i18n";
 import { LoadError } from "../b2b/LoadError";
-import { chatApi, isFinal, STATUS, STATUS_COLOR, time, useChatPerms, type ChatMessage, type OpportunityChat } from "./chatApi";
+import { chatApi, isFinal, STATUS, STATUS_COLOR, time, translateFailure, useChatPerms, type ChatMessage, type OpportunityChat } from "./chatApi";
 import { MessageBubble, scrollToSeq, untranslated, type MessageView } from "./MessageBubble";
 
 const PAGE = 200;
@@ -88,8 +88,8 @@ export function OpportunityChatDrawer({ no, sessionId, seq, onClose }: { no: str
       const bySeq = new Map(items.map((m) => [m.seq, m]));
       qc.setQueryData<ChatMessage[]>(key, (old) => old?.map((m) => bySeq.get(m.seq) ?? m));
       if (items.some((m) => untranslated(m) && !m.translationFailed)) setNote(t("翻译没有打开，显示原文"));
-    } catch {
-      setNote(t("补译没有成功，可以再试"));
+    } catch (e) {
+      setNote(translateFailure(e));
     } finally {
       setTranslating(false);
     }

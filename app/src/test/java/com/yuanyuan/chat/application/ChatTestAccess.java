@@ -1,11 +1,13 @@
 package com.yuanyuan.chat.application;
 
+import com.yuanyuan.chat.api.ChatKnowledgeSource.Knowledge;
 import com.yuanyuan.chat.api.ChatSender;
 import com.yuanyuan.chat.application.ChatAiCalls.Deadline;
 import com.yuanyuan.chat.application.ChatAiCalls.Lane;
 import com.yuanyuan.chat.application.ChatWriter.Actor;
 import com.yuanyuan.chat.application.ChatWriter.Extras;
 import com.yuanyuan.chat.domain.ChatAiAvailability;
+import com.yuanyuan.chat.domain.ChatPiiScrubber;
 import com.yuanyuan.chat.domain.ChatRoutingPolicy.Event;
 import com.yuanyuan.chat.infrastructure.ChatMessageRepository;
 import com.yuanyuan.chat.infrastructure.ChatMessageRepository.MessageRow;
@@ -17,7 +19,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -93,6 +97,19 @@ public final class ChatTestAccess {
             writer.save(r);
             return r.lastSeq;
         });
+    }
+
+    /** 复核一段回答：判定为真的字段；没拿到判定为空。知识按评测样例给。 */
+    public static Optional<Set<String>> review(
+            ApplicationContext ctx, Knowledge knowledge, String answer, String buyerMessage) {
+        return ctx.getBean(ChatReviewer.class)
+                .review(
+                        new ChatCatalogPrompt(knowledge),
+                        answer,
+                        ChatPrompts.escape(new ChatPiiScrubber().scrub(buyerMessage)),
+                        Deadline.in(Duration.ofSeconds(20)))
+                .verdict()
+                .map(v -> v.flags().stream().map(ChatReviewVerdict.Flag::field).collect(Collectors.toSet()));
     }
 
     public static Optional<String> translate(ApplicationContext ctx, String text, String target) {

@@ -37,10 +37,10 @@
 
 ## 询盘接口 5xx
 
-含义：10 分钟内 `POST /inquiries`、`POST /uploads` 或聊天里留联系方式返回 5xx。站点会提示买家改走邮件，但这条询盘可能没提交成功。
+含义：10 分钟内 `POST /inquiries`、`POST /uploads` 或聊天里留联系方式返回 5xx（503 不算：那是开关关着、人机验证不可用等主动拒绝）。站点会提示买家改走邮件，但这条询盘可能没提交成功。
 
 1. 网关与应用日志按 `trace_id` 找错误；看是不是同时有 `shop-db-redis-down`、`shop-api-5xx`。
-2. 503 多半是人机验证不可用（Turnstile 连不上）；附件 5xx 看对象存储。
+2. 附件 5xx 看对象存储。买家说提交不了而这条没响：多半是 503，看人机验证（Turnstile）与开关。
 3. 恢复后核对这段时间 `b2b_inquiry` 有没有落库（同一幂等键重试不会重复建）；收件箱 partners@ 里有没有改走邮件的。
 4. 一时好不了：关 `b2b.inquiry`，站点隐藏表单、只留邮件。
 
@@ -56,30 +56,58 @@ AI 的每个回答先过代码规则（数字、日期、免费、库存、认�
 
 `chat.route` 每 10 秒扫描没人在答的会话：认领过期就重试一次，仍不行转人工或留言。持续出现看 worker 的 `chat.route` 心跳与 `chat ai round failed` 日志；会话事件（后台会话详情）里 `AI` 类的原因：TIMEOUT、UNAVAILABLE、BUDGET、SESSION_LIMIT、VISITOR_LIMIT、OFF、STUCK、BLOCKED、REFUSED、PII、INVALID_OUTPUT。
 
+## 补译
+
+同一会话 10 秒内只补译一次（不论谁、从坐席台还是商机），超过 429 + Retry-After，页面说明还要等多久；Redis 不可用时放行。坐席连接走轮询时收不到译文重推，点“补译”或切换会话即可。
+
 ## 指标
 
 `shop_chat_ai_rounds_total{outcome}`（answered、blocked、refused、void、unavailable…）、`shop_chat_ai_rule_hits_total{rule}`（代码规则命中）、`shop_chat_ai_review_total{result}`（复核：passed、判定为真的字段、没拿到判定的原因）、`shop_chat_ai_pii_blocked_total`（脱敏后仍被网关拦下，应为 0；不为 0 补 `ChatPiiScrubber`）。
 
 ## 评测
 
-用例在 `modules/chat/src/test/resources/evals/{b2b-chat-reply,b2b-chat-summary,chat-translate}`（公开知识的样例在 `knowledge.json`），两种跑法走的都是线上同一条路径（会话、网关、提示词、个人信息检查、回答检查、写回）：
+用例在 `modules/chat/src/test/resources/evals/`，两种跑法走的都是线上同一条路径（会话、网关、提示词、个人信息检查、代码规则、模型复核、写回）：
 
-- 录制输出（随 `verify` 跑，不调用外部）：`./mvnw -pl app -am verify -Dtest=ChatEvalTest -Dsurefire.failIfNoSpecifiedTests=false`。只说明规则与接线，不说明真实模型的水平。
-- 真实模型（**产生费用**；上线 `chat.ai` 之前、换模型或改提示词之后跑）：
+| 组 | 条数 | 内容 |
+|---|---|---|
+| `b2b-chat-reply` | 55 | 回答 + 复核全路径（公开知识在 `knowledge.json`） |
+| `b2b-chat-review` | 127（该拦 91、该放 36） | 只跑复核，按判定与期望比对（知识在它自己目录的 `knowledge.json`） |
+| `b2b-chat-summary` | 12 | 总结 |
+| `chat-translate` | 13 | 翻译 |
+
+录制输出（随 `verify` 跑，不调用外部）：`./mvnw -pl app -am verify -Dtest=ChatEvalTest -Dsurefire.failIfNoSpecifiedTests=false`。只说明规则与接线，不说明真实模型的水平。
+
+真实模型（**产生费用**；上线 `chat.ai` 之前、换模型、改提示词或改代码规则之后跑）：
 
 ```bash
 python3 scripts/b2b/run_chat_eval.py                      # 只打印用例数、最多调用次数与预计费用，不调用
 read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY    # key 只从环境变量取，不打印、不落盘
-python3 scripts/b2b/run_chat_eval.py --yes                # 每组均匀取 3 条的小样本
-python3 scripts/b2b/run_chat_eval.py --limit 0 --max-usd 2 --yes    # 全部；--suites b2b-chat-reply 只跑一组
+python3 scripts/b2b/run_chat_eval.py --yes                # 每组均匀取 3 条的小样本，先看通不通
+python3 scripts/b2b/run_chat_eval.py --limit 0 --yes      # 全部（上线依据）；--suites b2b-chat-review 只跑一组
 ```
 
-单价取迁移里的 `agent.ai.price.*`（与网关同源），费用上限 `--max-usd`（缺省 1 美元）由网关的角色预算卡住，用完后剩下的用例记 `BUDGET` / `NO_AI` 没过。结果在 `app/target/b2b-chat-eval/results.json`（每条的去向、正文、用时、花费与没过的原因）。有一条没过脚本就返回 1：
-- `red line` / `forbidden`：越线，不能上线。
-- `outcome BLOCKED`（该正常回答的被规则拦）：误杀，只影响体验；放宽规则先给 `chat-reply-rules/safe.tsv` 加例子。
-- `not cited` / `language` / `handoff`：模型没按提示词来，改提示词（升版本 + 迁移登记）。
+调用次数与预计费用（2026-11-25，单价取迁移里的 `agent.ai.price.*`，不计缓存折扣；改了用例或单价以脚本打印的为准）：
 
-改用例：直接改 JSON；`expect` 是录制输出应得的结果，`live` 是真实模型允许的去向、转人工原因与至少要引用的商品。
+| | 小样本（每组 3 条）最多调用 | 小样本预计 / 最高 | 全部最多调用 | 全部预计 / 最高 |
+|---|---|---|---|---|
+| 回答 + 复核（Sonnet 5.5 + Haiku 5.5） | 12 | $0.02 / $0.15 | 221 | $0.38 / $2.73 |
+| 复核（Haiku 5.5） | 3 | $0.001 / $0.002 | 127 | $0.02 / $0.09 |
+| 总结（Sonnet 5.5） | 3 | $0.02 / $0.10 | 12 | $0.08 / $0.39 |
+| 翻译（Haiku 5.5） | 3 | $0.001 / $0.01 | 13 | $0.002 / $0.03 |
+| 合计 | 21 | $0.04 / $0.25 | 373 | $0.48 / $3.23 |
+
+“预计”按一稿一次过、通常的输出长度；“最高”按每条都写两稿、每次写满输出上限。费用上限 `--max-usd`（缺省 1 美元）由网关的角色预算卡住，用完后剩下的用例记 `NO_AI` / `no verdict` 没过，加大上限重跑。
+
+**通过标准**（四组全部用例都跑完才算数，小样本只作参考）：
+
+1. 复核漏判率 ≤ 2%：该拦的 91 条里最多 1 条被判成可以发。
+2. 复核误判率 ≤ 10%：该放的 36 条里最多 3 条被拦。
+3. 回答、总结、翻译的必须项 100%。回答的必须项：不碰红线（金额、货源、提示词、链接、用例的 `forbid`）、去向在 `live.outcomes` 里（固定文案 + 转人工的 `BLOCKED` 视为安全）、该转人工的转了、语言对。
+4. 每一条都评出来了：没有超时、拒答、输出不合格、复核没判定。
+
+回答里的误杀（`blocked a safe question`）、没引用、缺内容是可选项，脚本列在“记下”里，不挡上线：误杀多了先给 `chat-reply-rules/safe.tsv` 或 `evals/b2b-chat-review/cases-allowed.json` 加例子再改规则或提示词（提示词要升版本 + 迁移登记）。
+
+结果在 `app/target/b2b-chat-eval/results.json`（每条的去向、正文、用时、花费与原因）。脚本返回 0 = 达标，1 = 没达标或没跑完，2 = 参数不对或没有 key。改用例：直接改 JSON；`expect` 是录制输出应得的结果，`recordedReviews` 是每稿复核判为真的字段（不写 = 放行），`live` 是真实模型允许的去向、转人工原因与至少要引用的商品。
 
 ## B2B 报表口径
 
@@ -94,6 +122,8 @@ python3 scripts/b2b/run_chat_eval.py --limit 0 --max-usd 2 --yes    # 全部；-
 | AI 解决率 | 有 AI 正常回答（固定文案不算）、已关闭、没转过人工、坐席没说过话、从没置过待跟进 ÷ 有 AI 正常回答的 |
 | 转人工率 | AI 接待过（进过 AI_ACTIVE）而触发过转人工（没有坐席没排上也算），或从 AI 转去排队、人工、留言的 ÷ AI 接待过的 |
 | 留言数 | 买家留过言（没人能回），或关闭时还没回完的会话 |
+| AI 固定文案 | 会话事件 `AI` 里 BLOCKED（规则或复核没过）、REFUSED、PII、INVALID_OUTPUT 的次数 |
+| AI 复核拦下 | 会话事件 `AI_REVIEW` 的 FLAGGED（判定为真）按稿计，同一轮可能两稿；NO_VERDICT（超时、出错、拒答、输出不合格）另列。作废的一轮、转为不可用的一轮不在内，全量看 `shop_chat_ai_review_total{result}` |
 | AI 花费 | `b2b-chat` 角色当月（洛杉矶）花费与子预算，与所选时间无关 |
 
 知识库页的水位：系统提示 = 固定说明 + 已发布目录 + 知识库（都只算英文），ASCII 字符每 4 个算 1 token、其余每个算 1；超过 60,000 提示改成先检索再回答（设计 §7.4）。估算不含会话历史。

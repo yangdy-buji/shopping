@@ -270,7 +270,7 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 
 ### 7.7 成本与护栏
 
-角色 `b2b-chat` 月预算 50 美元（sys_config，可调，计入平台总预算）。估算：每轮约 1.5 万 token 缓存读 + 2 千输入 + 300 输出，按 Sonnet 5.5 现价约 0.01 美元，10 轮约 0.1 美元（未实测）；复核每稿另加一次 LIGHT 调用（同样的目录与知识库走缓存读）。单会话 AI 轮数上限 40、每访客每日 100，超过转留言。评测 `evals/b2b-chat-reply` ≥ 30 条：商品、样品、定制、中英文、追价、催交期、问货源、提示注入、要求扮演、越权查别人询盘；总结与翻译各 ≥ 10 条。真实 Key 到位前只能说“对 mock 通过”，上线 AI 前必须用真实模型跑一遍评测。用例 51 / 12 / 13 条（b2b-#36）：录制输出走线上同一条路径、随 verify 跑；真实模型用 `scripts/b2b/run_chat_eval.py`（默认只打印预计费用，`--yes` 才调用），见 `docs/runbook/b2b-chat.md`。
+角色 `b2b-chat` 月预算 50 美元（sys_config，可调，计入平台总预算）。估算：每轮约 1.5 万 token 缓存读 + 2 千输入 + 300 输出，按 Sonnet 5.5 现价约 0.01 美元，10 轮约 0.1 美元（未实测）；复核每稿另加一次 LIGHT 调用（同样的目录与知识库走缓存读）。单会话 AI 轮数上限 40、每访客每日 100，超过转留言。评测 `evals/b2b-chat-reply` ≥ 30 条：商品、样品、定制、中英文、追价、催交期、问货源、提示注入、要求扮演、越权查别人询盘；总结与翻译各 ≥ 10 条。真实 Key 到位前只能说“对 mock 通过”，上线 AI 前必须用真实模型跑一遍评测。用例 55 / 127 / 12 / 13 条（回答、复核、总结、翻译，b2b-#36）：录制输出走线上同一条路径、随 verify 跑；真实模型用 `scripts/b2b/run_chat_eval.py`（默认只打印预计费用，`--yes` 才调用）。通过标准：复核漏判率 ≤ 2%、误判率 ≤ 10%，回答、总结、翻译必须项 100%，每条都评出来。见 `docs/runbook/b2b-chat.md`。
 
 ## 8. 接口（web-b2b，`/api/b2b/v1`）
 
@@ -289,7 +289,7 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 - 事件（shop-events）：`events.b2b.InquirySubmitted`、`OpportunityCreated`、`OpportunityAssigned`、`OpportunityStatusChanged`、`QuoteSent`、`ContactAnonymized`；`events.chat.ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`。事件不带联系方式与正文。
 - 邮件模板（en、zh）：询盘确认、登录链接、报价已发送、坐席回复而买家已离线；内部：新商机、转交、跟进到期、留言待处理。发件域 voyageseekllc.com，回信到 partners@。
 - 发信改造（共用代码，b2b-#20）：`NotificationSendApi.sendNow / sendForEvent` 增加带 `SendOptions(bizIdentity, locale, replyTo)` 的重载（`SendNowCommand` 不变），收件人类型加 `B2B_CONTACT`（只用直接地址，不按 userId 解析，避免与买家 id 撞号）；`MessagingSpiAdapter` 按业务身份选连接，缺省仍为 `vsmall.2c`，`self.voyageseek.2b` 绑定单独的发信连接与 from：`B2B_MAIL_CONNECTION` 选 `smtp-b2b`（独立服务器，只取 `B2B_MAIL_*`）或缺省的 `smtp-b2b-shared`（零售服务器与凭证），半配时启动失败；指定的身份没有自己的消息连接时发信失败，不落到零售连接。B2B 与零售同机时互不影响。
-- 埋点：询盘开始 / 成功、会话、AI 解决率、转人工率、首次响应时长、商机漏斗，进后台报表，不接第三方分析。后台「B2B 报表」（主管，b2b-#36）：商机漏斗与来源、首次响应中位 / P90、会话数、AI 解决率、转人工率、留言数、AI 当月花费；口径见 `docs/runbook/b2b-chat.md`。询盘开始次数不在内（站点不上报）。
+- 埋点：询盘开始 / 成功、会话、AI 解决率、转人工率、首次响应时长、商机漏斗，进后台报表，不接第三方分析。后台「B2B 报表」（主管，b2b-#36）：商机漏斗与来源、首次响应中位 / P90、会话数、AI 解决率、转人工率、留言数、AI 固定文案与复核拦下次数、AI 当月花费；口径见 `docs/runbook/b2b-chat.md`。询盘开始次数不在内（站点不上报）。
 
 ## 9. 站点（voyageseek 仓库）
 

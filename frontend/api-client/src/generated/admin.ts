@@ -11324,9 +11324,15 @@ export interface components {
             /** Format: int64 */
             aiSessions?: number;
             /** Format: int64 */
+            fixedReplies?: number;
+            /** Format: int64 */
             handedOff?: number;
             /** Format: int64 */
             messagesLeft?: number;
+            /** Format: int64 */
+            reviewFlagged?: number;
+            /** Format: int64 */
+            reviewNoVerdict?: number;
             /** Format: int64 */
             sessions?: number;
         };

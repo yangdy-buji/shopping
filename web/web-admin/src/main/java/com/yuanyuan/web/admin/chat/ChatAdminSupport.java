@@ -69,6 +69,7 @@ class ChatAdminSupport {
     private final ChatAgentApi agents;
     private final ChatSessionQueryApi sessions;
     private final ChatTranslationApi translations;
+    private final ChatTranslateLimiter translateLimiter;
     private final JsonMapper json;
     private final AdminAccountApi accounts;
     private final AuditApi audit;
@@ -81,6 +82,7 @@ class ChatAdminSupport {
             ChatAgentApi agents,
             ChatSessionQueryApi sessions,
             ChatTranslationApi translations,
+            ChatTranslateLimiter translateLimiter,
             JsonMapper json,
             AdminAccountApi accounts,
             AuditApi audit,
@@ -91,6 +93,7 @@ class ChatAdminSupport {
         this.agents = agents;
         this.sessions = sessions;
         this.translations = translations;
+        this.translateLimiter = translateLimiter;
         this.json = json;
         this.accounts = accounts;
         this.audit = audit;
@@ -273,8 +276,9 @@ class ChatAdminSupport {
                         .toList()));
     }
 
-    /** 补译（调模型，不在事务里）；调用前须先 {@link #openTranscript}。 */
+    /** 补译（调模型，不在事务里；同一会话 10 秒一次）；调用前须先 {@link #openTranscript}。 */
     ResponseEntity<ChatDeskMessages> translate(long sessionId) {
+        translateLimiter.check(sessionId);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(new ChatDeskMessages(messages(translations.translateRecent(sessionId))));

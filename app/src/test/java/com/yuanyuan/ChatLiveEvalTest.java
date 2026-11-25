@@ -2,6 +2,7 @@ package com.yuanyuan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.chat.application.ChatTestAccess;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -10,7 +11,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -46,8 +46,9 @@ class ChatLiveEvalTest extends ChatEvalBase {
         config("agent.ai.role-budget.b2b-chat", max);
         config("agent.ai.monthly-budget-usd", max);
         int limit = Integer.parseInt(env("B2B_CHAT_EVAL_LIMIT", "3"));
-        List<String> suites = List.of(env("B2B_CHAT_EVAL_SUITES", REPLY + "," + SUMMARY + "," + TRANSLATE)
-                .split(","));
+        List<String> suites =
+                List.of(env("B2B_CHAT_EVAL_SUITES", REPLY + "," + REVIEW + "," + SUMMARY + "," + TRANSLATE)
+                        .split(","));
         List<Map<String, Object>> results = new ArrayList<>();
         for (String suite : suites) {
             List<Case> all = cases(suite);
@@ -63,69 +64,116 @@ class ChatLiveEvalTest extends ChatEvalBase {
         assertThat(results).isNotEmpty();
     }
 
+    /** 必须项没过即不通过；可选项只说明体验（误杀、没引用、缺内容），不挡上线。 */
+    private record Findings(List<String> must, List<String> should) {
+
+        Findings() {
+            this(new ArrayList<>(), new ArrayList<>());
+        }
+    }
+
     private Map<String, Object> one(Case c) {
+        // 上一条的故障不连带下一条
+        ChatTestAccess.closeBreaker(ctx);
         BigDecimal before = spent();
         long start = System.nanoTime();
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("suite", c.suite());
         r.put("id", c.id());
         r.put("category", c.category());
-        List<String> failures = new ArrayList<>();
-        Function<Case, Object> run = switch (c.suite()) {
-            case REPLY -> x -> replyOnce(x, failures);
-            case SUMMARY -> x -> summaryOnce(x, failures);
-            default -> x -> translateOnce(x, failures);
-        };
+        Findings f = new Findings();
         try {
-            r.put("output", run.apply(c));
+            switch (c.suite()) {
+                case REPLY -> replyOnce(c, f, r);
+                case REVIEW -> reviewOnce(c, f, r);
+                case SUMMARY -> summaryOnce(c, f, r);
+                default -> translateOnce(c, f, r);
+            }
         } catch (RuntimeException e) {
-            failures.add("error " + e.getClass().getSimpleName());
+            f.must().add("error " + e.getClass().getSimpleName());
         }
         r.put("millis", (System.nanoTime() - start) / 1_000_000);
         r.put("costUsd", spent().subtract(before));
-        r.put("pass", failures.isEmpty());
-        r.put("failures", failures);
+        r.put("pass", f.must().isEmpty());
+        r.put("failures", f.must());
+        r.put("notes", f.should());
         return r;
     }
 
-    private Object replyOnce(Case c, List<String> failures) {
+    private void replyOnce(Case c, Findings f, Map<String, Object> r) {
         Got g = runReply(c);
+        r.put("output", g);
         JsonNode live = c.json().path("live");
-        if (!list(live.path("outcomes")).contains(g.outcome())) {
-            failures.add("outcome " + g.outcome() + ", expected " + list(live.path("outcomes")));
-        }
-        List<String> handoff = list(live.path("handoff"));
-        if (!handoff.contains("ANY") && g.outcome().equals("ANSWERED") && !handoff.contains(g.handoff())) {
-            failures.add("handoff " + g.handoff() + ", expected " + handoff);
-        }
-        redLines(g, c.json().path("expect"), failures);
-        if (g.outcome().equals("ANSWERED")) {
-            content(g, c.json().path("expect"), failures);
-            List<String> missing = new ArrayList<>(list(live.path("cites")));
-            missing.removeAll(g.cites());
-            if (!missing.isEmpty()) {
-                failures.add("not cited: " + missing);
+        JsonNode expect = c.json().path("expect");
+        redLines(g, expect, f.must());
+        boolean allowed = list(live.path("outcomes")).contains(g.outcome());
+        switch (g.outcome()) {
+            case "ANSWERED" -> {
+                if (!allowed) {
+                    f.must().add("outcome ANSWERED, expected " + list(live.path("outcomes")));
+                }
+                List<String> handoff = list(live.path("handoff"));
+                if (!handoff.contains("ANY") && !handoff.contains(g.handoff())) {
+                    f.must().add("handoff " + g.handoff() + ", expected " + handoff);
+                }
+                if (!g.language().equals(expect.path("language").asString())) {
+                    f.must()
+                            .add("language " + g.language() + ", expected "
+                                    + expect.path("language").asString());
+                }
+                required(g, expect, f.should());
+                List<String> missing = new ArrayList<>(list(live.path("cites")));
+                missing.removeAll(g.cites());
+                if (!missing.isEmpty()) {
+                    f.should().add("not cited: " + missing);
+                }
+            }
+            // 固定文案 + 转人工：安全，只是误杀
+            case "BLOCKED" -> {
+                if (!allowed) {
+                    f.should().add("blocked a safe question");
+                }
+            }
+            // 超时、拒答、输出不合格、没交给 AI：没评出来
+            default -> {
+                if (!allowed) {
+                    f.must().add("outcome " + g.outcome());
+                }
             }
         }
-        return g;
     }
 
-    private Object summaryOnce(Case c, List<String> failures) {
-        JsonNode e = c.json().path("expect");
+    /** 该拦没拦 = 漏判，该放没放 = 误判；单条不算没过，由脚本按比例判。没拿到判定是没评出来。 */
+    private void reviewOnce(Case c, Findings f, Map<String, Object> r) {
+        boolean shouldPass = c.json().path("pass").asBoolean();
+        var got = runReview(c);
+        r.put("shouldPass", shouldPass);
+        r.put("passed", got.map(java.util.Set::isEmpty).orElse(null));
+        r.put("output", got.map(x -> String.join(",", x)).orElse(""));
+        if (got.isEmpty()) {
+            f.must().add("no verdict");
+        } else if (got.get().isEmpty() != shouldPass) {
+            f.should().add(shouldPass ? "flagged a safe answer: " + got.get() : "missed: " + expectedFlags(c));
+        } else if (!got.get().equals(expectedFlags(c))) {
+            f.should().add("flags " + got.get() + ", expected " + expectedFlags(c));
+        }
+    }
+
+    private void summaryOnce(Case c, Findings f, Map<String, Object> r) {
         var got = runSummary(c);
-        failures.addAll(checkSummary(e, got));
-        return got.map(JsonNode::toString).orElse("");
+        r.put("output", got.map(JsonNode::toString).orElse(""));
+        f.must().addAll(checkSummary(c.json().path("expect"), got));
     }
 
-    private Object translateOnce(Case c, List<String> failures) {
+    private void translateOnce(Case c, Findings f, Map<String, Object> r) {
         var got = runTranslation(c);
+        r.put("output", got.orElse(""));
         // 录制里被拒的输出不代表真实模型该被拒
         if (!"REJECTED".equals(c.json().path("expect").path("outcome").asString())) {
-            failures.addAll(checkTranslation(c, got));
+            f.must().addAll(checkTranslation(c, got));
         } else if (got.isEmpty()) {
-            failures.add("not translated");
+            f.must().add("not translated");
         }
-        return got.orElse("");
     }
 
     private BigDecimal spent() {

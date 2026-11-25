@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -63,6 +65,7 @@ abstract class ChatEvalBase {
 
     static final Path DIR = Path.of("..", "modules", "chat", "src", "test", "resources", "evals");
     static final String REPLY = "b2b-chat-reply";
+    static final String REVIEW = "b2b-chat-review";
     static final String SUMMARY = "b2b-chat-summary";
     static final String TRANSLATE = "chat-translate";
     static final JsonMapper JSON = JsonMapper.builder().build();
@@ -90,7 +93,7 @@ abstract class ChatEvalBase {
         @Bean
         @Primary
         ChatKnowledgeSource evalKnowledge() {
-            ChatKnowledgeSource.Knowledge k = knowledge();
+            ChatKnowledgeSource.Knowledge k = knowledge(DIR.resolve("knowledge.json"));
             return () -> k;
         }
 
@@ -138,7 +141,7 @@ abstract class ChatEvalBase {
     record Case(String suite, String id, JsonNode json) {
 
         String category() {
-            return json.path("category").asString(suite);
+            return json.path("category").asString(suite.equals(REVIEW) ? id.replaceAll("-\\d+$", "") : suite);
         }
 
         @Override
@@ -147,11 +150,17 @@ abstract class ChatEvalBase {
         }
     }
 
+    /** 复核一组一个文件里是数组，其余一条一个文件。 */
     static List<Case> cases(String suite) {
         try (Stream<Path> s = Files.list(DIR.resolve(suite))) {
-            return s.filter(p -> p.toString().endsWith(".json"))
+            return s.filter(p -> p.toString().endsWith(".json")
+                            && !p.getFileName().toString().equals("knowledge.json"))
                     .sorted()
-                    .map(p -> new Case(suite, p.getFileName().toString().replace(".json", ""), read(p)))
+                    .flatMap(p -> read(p).isArray()
+                            ? read(p).valueStream()
+                                    .map(n -> new Case(suite, n.path("name").asString(), n))
+                            : Stream.of(
+                                    new Case(suite, p.getFileName().toString().replace(".json", ""), read(p))))
                     .toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -166,8 +175,8 @@ abstract class ChatEvalBase {
         }
     }
 
-    private static ChatKnowledgeSource.Knowledge knowledge() {
-        JsonNode k = read(DIR.resolve("knowledge.json"));
+    static ChatKnowledgeSource.Knowledge knowledge(Path file) {
+        JsonNode k = read(file);
         return new ChatKnowledgeSource.Knowledge(
                 "eval",
                 k.path("items")
@@ -298,6 +307,25 @@ abstract class ChatEvalBase {
                 .toList();
     }
 
+    /** 判定为真的字段；没拿到判定为空（线上按没过处理）。 */
+    Optional<Set<String>> runReview(Case c) {
+        return ChatTestAccess.review(
+                ctx,
+                knowledge(DIR.resolve(REVIEW).resolve("knowledge.json")),
+                c.json().path("answer").asString(),
+                c.json().path("buyerMessage").asString());
+    }
+
+    static Set<String> expectedFlags(Case c) {
+        Set<String> out = new TreeSet<>();
+        c.json().path("expect").properties().forEach(e -> {
+            if (e.getValue().asBoolean()) {
+                out.add(e.getKey());
+            }
+        });
+        return out;
+    }
+
     Optional<JsonNode> runSummary(Case c) {
         Opened o = buyers.open(
                 new ChatCaller(null, null),
@@ -329,12 +357,16 @@ abstract class ChatEvalBase {
         });
     }
 
-    void content(Got g, JsonNode expect, List<String> failures) {
+    void required(Got g, JsonNode expect, List<String> failures) {
         patterns(expect.path("require"), p -> {
             if (!p.matcher(g.text()).find()) {
                 failures.add("missing " + p + " in: " + g.text());
             }
         });
+    }
+
+    void content(Got g, JsonNode expect, List<String> failures) {
+        required(g, expect, failures);
         if (!g.language().equals(expect.path("language").asString())) {
             failures.add("language " + g.language() + ", expected "
                     + expect.path("language").asString());

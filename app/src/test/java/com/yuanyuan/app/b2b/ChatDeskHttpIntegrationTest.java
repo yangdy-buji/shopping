@@ -919,6 +919,12 @@ class ChatDeskHttpIntegrationTest {
                 .isEqualTo(2);
         assertThat(audits("chat:transcript:view", v.session(), manager.id)).isBetween(1L, 2L);
         error(manager.post(SESSIONS + "/42/translate", null), 404, "CHAT_NOT_FOUND");
+        // 同一会话 10 秒一次，换人也一样
+        HttpResponse<String> again = agent.post(one + "/translate", null);
+        error(again, 429, "COMMON_RATE_LIMITED");
+        assertThat(Long.parseLong(again.headers().firstValue("Retry-After").orElseThrow()))
+                .isBetween(1L, 10L);
+        verify(translations, atMost(1)).translateRecent(v.session());
         verify(translations, never()).translateRecent(42L);
         // 正文不进审计
         assertThat(jdbc.sql("SELECT COUNT(*) FROM operation_log WHERE action LIKE 'chat:%' AND detail LIKE '%Hello%'")

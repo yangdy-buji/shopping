@@ -226,7 +226,25 @@ class ChatAiResponder {
             ChatHandoffReason handoff,
             boolean unresolved,
             boolean newTopic,
-            String outcome) {}
+            String outcome,
+            Reviews reviews) {
+
+        Reply with(Reviews r) {
+            return new Reply(text, extras, handoff, unresolved, newTopic, outcome, r);
+        }
+    }
+
+    /** 这一轮里复核拦下的稿数：判定为真的、没拿到判定的（后台报表按会话事件统计）。 */
+    private record Reviews(int flagged, int noVerdict) {
+
+        static final Reviews NONE = new Reviews(0, 0);
+
+        Reviews blocked(Review review) {
+            return review.verdict().isPresent()
+                    ? new Reviews(flagged + 1, noVerdict)
+                    : new Reviews(flagged, noVerdict + 1);
+        }
+    }
 
     private record Input(
             String message,
@@ -301,6 +319,7 @@ class ChatAiResponder {
         int invalid = 0;
         // 上一稿没过检查；true = 只因承诺性说法
         Boolean commercial = null;
+        Reviews reviews = Reviews.NONE;
         String language = in.language();
         for (int attempt = 0; attempt < 2; attempt++) {
             if (attempt > 0 && deadline.left() < RETRY_MIN.toNanos()) {
@@ -323,7 +342,8 @@ class ChatAiResponder {
             if (call.outcome() == AiOutcome.REFUSED) {
                 breaker.success(Use.REPLY);
                 count("refused");
-                return fixedReply("FALLBACK", language, ChatHandoffReason.AI_NEEDS_HUMAN, "REFUSED");
+                return fixedReply("FALLBACK", language, ChatHandoffReason.AI_NEEDS_HUMAN, "REFUSED")
+                        .with(reviews);
             }
             JsonNode out = call.ok() ? parse(call.text()) : null;
             if (out == null) {
@@ -350,6 +370,7 @@ class ChatAiResponder {
             }
             Review review = reviewer.review(kb, checked.text(), in.message(), deadline);
             if (!review.passed()) {
+                reviews = reviews.blocked(review);
                 commercial = review.onlyCommercial();
                 if (!review.retry()) {
                     break;
@@ -360,16 +381,17 @@ class ChatAiResponder {
                 feedback = REVIEW_FEEDBACK;
                 continue;
             }
-            return reply(in, kb, out, checked, buyerLanguage, facts, deadline);
+            return reply(in, kb, out, checked, buyerLanguage, facts, deadline).with(reviews);
         }
         if (commercial == null) {
             // 两次都不合法：模型或接口的问题
             breaker.failure(Use.REPLY, "INVALID_OUTPUT x" + invalid);
             return fixedReply("FALLBACK", language, ChatHandoffReason.AI_NEEDS_HUMAN, "INVALID_OUTPUT");
         }
-        return commercial
+        Reply blocked = commercial
                 ? fixedReply("NEEDS_CONFIRMATION", language, ChatHandoffReason.COMMERCIAL_TERMS, "BLOCKED")
                 : fixedReply("FALLBACK", language, ChatHandoffReason.AI_NEEDS_HUMAN, "BLOCKED");
+        return blocked.with(reviews);
     }
 
     /**
@@ -422,7 +444,8 @@ class ChatAiResponder {
                 handoff(in, out),
                 unresolved,
                 "NEW_TOPIC".equals(state),
-                "ANSWERED");
+                "ANSWERED",
+                Reviews.NONE);
     }
 
     /** 译文里不许出现原文没有的数字：译完不再过规则，这一条兜底。 */
@@ -599,6 +622,12 @@ class ChatAiResponder {
                 fail(r, "OFF");
                 return "unavailable";
             }
+            for (int i = 0; i < reply.reviews().flagged(); i++) {
+                writer.event(r, "AI_REVIEW", "FLAGGED", Actor.AI);
+            }
+            for (int i = 0; i < reply.reviews().noVerdict(); i++) {
+                writer.event(r, "AI_REVIEW", "NO_VERDICT", Actor.AI);
+            }
             writer.append(r, ChatSender.AI, null, null, reply.text(), reply.extras());
             ChatHandoffReason handoff = reply.handoff();
             boolean cited = !reply.extras().citations().isEmpty();
@@ -630,7 +659,14 @@ class ChatAiResponder {
 
     private Reply fixedReply(String key, String language, ChatHandoffReason handoff, String outcome) {
         String text = texts.text("CHAT_AI." + key, List.of(), key, ChatViews.locale(language));
-        return new Reply(text, new Extras(language, Map.of(), null, List.of(), false), handoff, false, false, outcome);
+        return new Reply(
+                text,
+                new Extras(language, Map.of(), null, List.of(), false),
+                handoff,
+                false,
+                false,
+                outcome,
+                Reviews.NONE);
     }
 
     /** AI 不可用：系统消息 + 转人工或留言。没有认领成功时（开关、轮数）只核对会话状态。 */

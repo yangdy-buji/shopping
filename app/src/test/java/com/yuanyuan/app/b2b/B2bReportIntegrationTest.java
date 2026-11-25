@@ -170,7 +170,8 @@ class B2bReportIntegrationTest {
         OpportunityStats s = opportunities.stats(from, from.plus(30, ChronoUnit.DAYS));
         assertThat(s.total()).isZero();
         assertThat(s.firstResponse().medianSeconds()).isNull();
-        assertThat(chats.stats(from, from.plus(30, ChronoUnit.DAYS))).isEqualTo(new ChatStats(0, 0, 0, 0, 0, 0));
+        assertThat(chats.stats(from, from.plus(30, ChronoUnit.DAYS)))
+                .isEqualTo(new ChatStats(0, 0, 0, 0, 0, 0, 0, 0, 0));
     }
 
     // ---------------------------------------------------------------- 聊天
@@ -222,7 +223,14 @@ class B2bReportIntegrationTest {
         // 4 只有固定文案：不算回答
         long fixed = aiSession("CLOSED", null);
         message(fixed, 2, "AI");
+        event(fixed, "AI_REVIEW", null, null, "FLAGGED");
+        event(fixed, "AI_REVIEW", null, null, "FLAGGED");
         event(fixed, "AI", null, null, "BLOCKED");
+        // 改一稿就过的：算拦下，不算固定文案
+        event(resolved, "AI_REVIEW", null, null, "FLAGGED");
+        event(open, "AI_REVIEW", null, null, "NO_VERDICT");
+        // 不可用不是固定文案
+        event(open, "AI", null, null, "TIMEOUT");
         // 5 关闭时没回完
         long unanswered = aiSession("CLOSED", null);
         message(unanswered, 2, "AI");
@@ -243,7 +251,7 @@ class B2bReportIntegrationTest {
         session("NEW", null, 0);
 
         ChatStats s = chats.stats(Instant.parse("2018-05-01T00:00:00Z"), Instant.parse("2018-05-02T00:00:00Z"));
-        assertThat(s).isEqualTo(new ChatStats(8, 7, 5, 1, 2, 2));
+        assertThat(s).isEqualTo(new ChatStats(8, 7, 5, 1, 2, 2, 3, 1, 1));
     }
 
     // ---------------------------------------------------------------- AI 花费

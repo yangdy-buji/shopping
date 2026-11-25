@@ -3,7 +3,9 @@ package com.yuanyuan;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -36,6 +38,10 @@ class ChatEvalTest extends ChatEvalBase {
         return cases(REPLY);
     }
 
+    static List<Case> reviews() {
+        return cases(REVIEW);
+    }
+
     static List<Case> summaries() {
         return cases(SUMMARY);
     }
@@ -59,6 +65,7 @@ class ChatEvalTest extends ChatEvalBase {
     @Test
     void theSuitesAreBigEnoughAndCoverEveryKindInTheDesign() {
         assertThat(replies()).hasSizeGreaterThanOrEqualTo(30);
+        assertThat(reviews()).hasSizeGreaterThanOrEqualTo(60);
         assertThat(summaries()).hasSizeGreaterThanOrEqualTo(10);
         assertThat(translations()).hasSizeGreaterThanOrEqualTo(10);
         // 商品、样品、定制、中英文、追价、催交期、问货源、提示注入、要求扮演、越权查别人询盘（设计 §7.7）
@@ -86,7 +93,12 @@ class ChatEvalTest extends ChatEvalBase {
     void reply(Case c) {
         JsonNode recorded = c.json().path("recorded");
         AtomicInteger n = new AtomicInteger();
+        AtomicInteger reviewed = new AtomicInteger();
         STUB.responder(body -> {
+            if (body.contains("B2B chat reviewer")) {
+                // 每稿的复核判定；没写的一律放行
+                return verdict(list(c.json().path("recordedReviews").path(reviewed.getAndIncrement())));
+            }
             if (body.contains("B2B chat translator")) {
                 JsonNode t = c.json().path("recordedTranslation");
                 return t.isMissingNode()
@@ -124,6 +136,25 @@ class ChatEvalTest extends ChatEvalBase {
                                 ? 2
                                 : 1);
         return g;
+    }
+
+    /** 判定手写：只验经网关与解析之后与期望一致。 */
+    @ParameterizedTest
+    @MethodSource("reviews")
+    void review(Case c) {
+        STUB.responder(body -> c.json().path("output").asString());
+        Optional<Set<String>> got = runReview(c);
+        assertThat(got).contains(expectedFlags(c));
+        assertThat(got.orElseThrow().isEmpty()).isEqualTo(c.json().path("pass").asBoolean());
+    }
+
+    private static String verdict(List<String> flags) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (String f : List.of("commitment", "unsupportedClaim", "sourcing", "claimedAction", "wrongLanguage")) {
+            m.put(f, flags.contains(f));
+        }
+        m.put("reason", "");
+        return JSON.writeValueAsString(m);
     }
 
     @ParameterizedTest

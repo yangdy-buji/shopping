@@ -114,7 +114,7 @@ staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加�
 | shop-supply-wallet-low | P2 | 供应商余额只够 < 3 天平均采购（`shop_supply_wallet_days_left`，平台 SPI S9） | [供应商余额与资金对账](incidents.md#供应商余额与资金对账) |
 | shop-supply-recon-diff | P2 | 供应商余额流水对账有次日复核仍不平的差异（`shop_supply_recon_open_diffs`） | 同上 |
 | shop-b2b-site-publish-failed / -unavailable / -drift | P2 | B2B 站点发布失败、不可用而召回待下架、站点漂移（LogQL） | [b2b-site](b2b-site.md) |
-| shop-b2b-inquiry-5xx | P2 | 10 分钟内询盘提交、附件上传、聊天留联系方式有 5xx（不设最小请求数） | [询盘接口 5xx](b2b-chat.md#询盘接口-5xx) |
+| shop-b2b-inquiry-5xx | P2 | 10 分钟内询盘提交、附件上传、聊天留联系方式有 5xx（503 不算；不设最小请求数） | [询盘接口 5xx](b2b-chat.md#询盘接口-5xx) |
 | shop-chat-ai-degraded | P2 | 10 分钟内聊天 AI（回答或翻译）连续 5 次失败而停用（LogQL） | [CHAT_AI_DEGRADED](b2b-chat.md#chat_ai_degraded) |
 | shop-chat-ai-budget | P2 | 聊天 AI 的角色预算或 AI 总预算本月用完（LogQL） | [CHAT_AI_BUDGET_EXHAUSTED](b2b-chat.md#chat_ai_budget_exhausted) |
 | shop-chat-followup-overdue | P3 | 有会话置待跟进超过 30 分钟（LogQL） | [CHAT_FOLLOWUP_OVERDUE](b2b-chat.md#chat_followup_overdue) |

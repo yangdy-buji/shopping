@@ -102,7 +102,9 @@ class ChatAiAdmin implements ChatAiAdminApi {
         if (settings.aiOn() && usage.month(ChatAiCalls.ROLE).exhausted()) {
             return AiOff.BUDGET;
         }
-        return settings.aiOn() && breaker.open(Use.REPLY) ? AiOff.DEGRADED : AiOff.DISABLED;
+        return settings.aiOn() && (breaker.open(Use.REPLY) || breaker.open(Use.REVIEW))
+                ? AiOff.DEGRADED
+                : AiOff.DISABLED;
     }
 
     @Override

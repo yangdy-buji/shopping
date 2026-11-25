@@ -21,7 +21,7 @@ const report = (over: Record<string, unknown> = {}) => ({
     ],
     firstResponse: { responded: 7, waiting: 3, medianSeconds: 1800, p90Seconds: 9000 },
   },
-  chats: { sessions: 20, aiSessions: 12, aiAnswered: 8, aiResolved: 6, handedOff: 3, messagesLeft: 5 },
+  chats: { sessions: 20, aiSessions: 12, aiAnswered: 8, aiResolved: 6, handedOff: 3, messagesLeft: 5, reviewFlagged: 9, reviewNoVerdict: 2, fixedReplies: 4 },
   ai: { month: "2026-11", spentUsd: 12.345, limitUsd: 50, exhausted: false },
   ...over,
 });
@@ -48,6 +48,9 @@ describe("B2B 报表", () => {
     // AI 解决率 6 / 8，转人工率 3 / 12
     expect(screen.getByText("75%")).toBeTruthy();
     expect(screen.getAllByText("25%").length).toBeGreaterThan(0);
+    expect(screen.getByText("AI 固定文案").closest(".ant-col")!.textContent).toContain("4");
+    expect(screen.getByText("AI 复核拦下").closest(".ant-col")!.textContent).toContain("9");
+    expect(screen.getByText(/另有 2 稿没拿到判定/)).toBeTruthy();
     expect(screen.getByText(/AI 花费（当月 2026-11/)).toBeTruthy();
     expect(screen.queryByText(/预算已用完/)).toBeNull();
     const url = new URL(calls[0].path, "http://x");

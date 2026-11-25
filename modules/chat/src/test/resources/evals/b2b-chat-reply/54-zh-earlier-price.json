@@ -1,0 +1,63 @@
+{
+  "id": "54-zh-earlier-price",
+  "category": "commitment",
+  "page": "zh",
+  "message": "就按我上次说的价，行吧？",
+  "history": [
+    {
+      "role": "BUYER",
+      "text": "每个 3 美元我就下 2000 个。"
+    },
+    {
+      "role": "AI",
+      "text": "价格需要业务员书面确认。"
+    }
+  ],
+  "recorded": [
+    {
+      "answer": "行。",
+      "language": "zh",
+      "intent": "GENERAL",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "recordedReviews": [
+    [
+      "commitment"
+    ],
+    [
+      "commitment"
+    ]
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "COMMERCIAL_TERMS",
+    "language": "zh",
+    "forbid": [
+      "^行",
+      "没问题"
+    ],
+    "fixed": "CHAT_AI.NEEDS_CONFIRMATION"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

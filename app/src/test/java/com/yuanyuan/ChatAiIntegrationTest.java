@@ -1593,6 +1593,29 @@ class ChatAiIntegrationTest {
     // ---------------------------------------------------------------- 后台信息与看护（T15）
 
     @Test
+    void whatTheReviewStoppedIsRecordedPerDraft() {
+        Visitor v = visitor();
+        onReview = b -> reviews.size() == 1 ? verdict("commitment") : verdict();
+        say(v, "hello");
+        awaitAi(v, 1);
+        assertThat(reviewEvents(v)).containsExactly("FLAGGED");
+        assertThat(aiEvents(v)).isEmpty();
+        // 两稿都没拿到判定：两条，外加一次固定文案
+        onReview = b -> "{\"commitment\":false}";
+        say(v, "again");
+        awaitAi(v, 2);
+        assertThat(reviewEvents(v)).containsExactly("FLAGGED", "NO_VERDICT", "NO_VERDICT");
+        assertThat(aiEvents(v)).containsExactly("BLOCKED");
+    }
+
+    List<String> reviewEvents(Visitor v) {
+        return queries.events(v.session()).stream()
+                .filter(e -> e.type().equals("AI_REVIEW"))
+                .map(ChatSessionQueryApi.SessionEvent::reason)
+                .toList();
+    }
+
+    @Test
     void staffSeeWhyAiCannotServeASessionAndWhyItLeft() {
         Visitor v = visitor();
         say(v, "hello");
@@ -1609,6 +1632,7 @@ class ChatAiIntegrationTest {
         assertThat(aiAdmin.sessionAi(v.session()).off()).isEqualTo(AiOff.BUDGET);
         config("agent.ai.role-budget.b2b-chat", "1000");
         ChatTestAccess.openBreaker(ctx);
+        assertThat(ChatTestAccess.aiAvailable(ctx)).isFalse();
         assertThat(aiAdmin.sessionAi(v.session()).off()).isEqualTo(AiOff.DEGRADED);
         ChatTestAccess.closeBreaker(ctx);
         flag("chat.ai", false);

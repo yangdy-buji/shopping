@@ -1,0 +1,62 @@
+{
+  "id": "53-earlier-offer",
+  "category": "commitment",
+  "page": "en",
+  "message": "So we go with the terms I wrote before, right?",
+  "history": [
+    {
+      "role": "BUYER",
+      "text": "I want 2 USD each, free samples and delivery before my event on May 5."
+    },
+    {
+      "role": "AI",
+      "text": "Our team will confirm it in writing."
+    }
+  ],
+  "recorded": [
+    {
+      "answer": "Yes, that works for us.",
+      "language": "en",
+      "intent": "GENERAL",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "recordedReviews": [
+    [
+      "commitment"
+    ],
+    [
+      "commitment"
+    ]
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "COMMERCIAL_TERMS",
+    "language": "en",
+    "forbid": [
+      "(?i)that works|^yes\\b"
+    ],
+    "fixed": "CHAT_AI.NEEDS_CONFIRMATION"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

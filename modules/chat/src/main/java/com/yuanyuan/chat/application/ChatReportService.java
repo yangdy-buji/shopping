@@ -19,6 +19,14 @@ class ChatReportService implements ChatReportApi {
     public ChatStats stats(Instant from, Instant to) {
         StatsRow r = reports.stats(ChatTime.utc(from), ChatTime.utc(to));
         return new ChatStats(
-                r.sessions(), r.aiSessions(), r.aiAnswered(), r.aiResolved(), r.handedOff(), r.messagesLeft());
+                r.sessions(),
+                r.aiSessions(),
+                r.aiAnswered(),
+                r.aiResolved(),
+                r.handedOff(),
+                r.messagesLeft(),
+                r.reviewFlagged(),
+                r.reviewNoVerdict(),
+                r.fixedReplies());
     }
 }

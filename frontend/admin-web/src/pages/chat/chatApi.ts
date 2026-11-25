@@ -102,6 +102,12 @@ export const isUnauthenticated = (e: unknown) => e instanceof ApiError && e.isUn
 export const isFinal = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
 export const isConflict = (e: unknown) => e instanceof ApiError && e.code === "CHAT_CONFLICT";
 
+/** 补译没有成功的说明：限频时说还要等多久。 */
+export function translateFailure(e: unknown): string {
+  if (e instanceof ApiError && e.status === 429) return t("刚补译过，{{n}} 秒后可以再试", { n: Number(e.details?.retryAfterSeconds ?? 10) });
+  return isFinal(e) ? t("补译不可用") : t("补译没有成功，可以再试");
+}
+
 export const DESK_KEY = ["chat-desk"] as const;
 export const PRESENCE_KEY = ["chat-presence"] as const;
 export const DESK_POLL_MS = 5_000;
@@ -148,6 +154,7 @@ export const EVENT_TYPE: Record<string, string> = {
   CONTACT: t("联系方式"),
   ANONYMIZED: t("已匿名化"),
   AI: t("AI 一轮没有正常回答"),
+  AI_REVIEW: t("AI 回答复核"),
 };
 export const EVENT_REASON: Record<string, string> = {
   BUYER_MESSAGE: t("买家发消息"),
@@ -178,6 +185,8 @@ export const EVENT_REASON: Record<string, string> = {
   STUCK: t("AI 一直没有回答"),
   ERROR: t("AI 处理出错"),
   BLOCKED: t("回答没过检查，已换固定文案"),
+  FLAGGED: t("复核拦下一稿"),
+  NO_VERDICT: t("复核没拿到判定，按没过处理"),
   REFUSED: t("模型拒答，已换固定文案"),
   PII: t("内容里有个人信息，没有调用 AI"),
   INVALID_OUTPUT: t("AI 输出不合格，已换固定文案"),

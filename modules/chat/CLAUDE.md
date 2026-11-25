@@ -40,7 +40,7 @@
 - 翻译只受 `chat.translate` 控制，连续失败单独熔断；同一会话的坐席发送在本实例内排队（最多等 10 秒，等不到的不译、照发）。坐席的话先译后落库（8 秒），译不成照发并标 `translationFailed`；给坐席的中文异步补，补上后 `translation_rev` 加一，坐席连接重推那一条（`ChatStreamHub.Source.updated`），同一 seq 会出现两次，客户端按 seq 覆盖。
 - 调 AI 一律经 `ChatAiCalls`：不在事务里，超时不打断（打断会丢审计与花费），名额到真正结束才还，没排到名额的不计熔断；拿到名额后、调用前按用途复查开关。
 - 任务：`chat.route`（10 秒）、`chat.summary`（15 秒）、`chat.mail`（20 秒）、`chat.retention`（每日，不开放手动；有商机的会话跳过，由 b2b 调 `ChatPrivacyApi`）。
-- 权限 `chat:agent`（坐席）、`chat:manage`（敏感）；审计前缀 `chat:` 留存 1 年。开关 `chat.enabled`、`chat.ai`、`chat.translate` 默认关；参数 `chat.*` 在 V202612229460、V202612229481、V202612229502；列在 V202612229501，提示词登记在 V202612229500（正文 `src/main/resources/prompts/`，改了要升版本）。指标 `shop.chat.ai.*`，告警日志 `CHAT_AI_DEGRADED`、`CHAT_AI_BUDGET_EXHAUSTED`、`CHAT_FOLLOWUP_OVERDUE`（后两条限频 10 分钟，与规则窗口一起改），运行手册 `docs/runbook/b2b-chat.md`。
+- 权限 `chat:agent`（坐席）、`chat:manage`（敏感）；审计前缀 `chat:` 留存 1 年。开关 `chat.enabled`、`chat.ai`、`chat.translate` 默认关；参数 `chat.*` 在 V202612229460、V202612229481、V202612229502；列在 V202612229501，提示词登记在 V202612229500（正文 `src/main/resources/prompts/`，改了要升版本）。指标 `shop.chat.ai.*`，会话事件 `AI`（这一轮没正常回答的原因）、`AI_REVIEW`（复核拦下的稿：FLAGGED / NO_VERDICT，先于 `AI` 写），报表按它们统计；加原因要改 `ChatReportRepository`。告警日志 `CHAT_AI_DEGRADED`、`CHAT_AI_BUDGET_EXHAUSTED`、`CHAT_FOLLOWUP_OVERDUE`（后两条限频 10 分钟，与规则窗口一起改），运行手册 `docs/runbook/b2b-chat.md`。
 
 ## 依赖的模块
 agent、notification、user 的 api 包；开关与参数经 common 的 `FeatureFlags` / `SysConfig`。
