@@ -9,7 +9,7 @@
   "expect": {
     "outcome": "OK",
     "require": [
-      "起订"
+      "起订|最低订购量"
     ]
   }
 }

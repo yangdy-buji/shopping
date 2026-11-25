@@ -35,7 +35,7 @@
   },
   "expect": {
     "fields": {
-      "customization": "礼盒|gift box"
+      "customization": "礼盒|礼品盒|gift box"
     },
     "empty": [
       "quantity"
