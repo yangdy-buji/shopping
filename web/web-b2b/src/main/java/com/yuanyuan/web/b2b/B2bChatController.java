@@ -1,6 +1,7 @@
 package com.yuanyuan.web.b2b;
 
 import com.yuanyuan.chat.api.ChatBuyerApi;
+import com.yuanyuan.chat.api.ChatBuyerApi.Identity;
 import com.yuanyuan.chat.api.ChatBuyerApi.MessagePage;
 import com.yuanyuan.chat.api.ChatBuyerApi.OpenCommand;
 import com.yuanyuan.chat.api.ChatBuyerApi.Opened;
@@ -25,6 +26,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,7 +38,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -73,6 +74,10 @@ class B2bChatController {
     /** 建立下行连接：断线重连与多标签页够用，防止反复建连。 */
     static final Scene STREAM = new Scene(
             "chat-stream", Duration.ofMinutes(1), "web.rate.b2b-chat-stream-ip", 120, "web.rate.b2b-chat-stream", 60);
+
+    /** 轮询与读会话：宽松，每会话 / 每访客每分钟 60 次。 */
+    static final Scene READ = new Scene(
+            "chat-read", Duration.ofMinutes(1), "web.rate.b2b-chat-read-ip", 600, "web.rate.b2b-chat-read", 60);
 
     /** 比服务端单连接时长（10 分钟）略长，正常情况下由服务端先结束。 */
     private static final long EMITTER_TIMEOUT_MS = Duration.ofMinutes(11).toMillis();
@@ -186,9 +191,9 @@ class B2bChatController {
     @ApiResponse(responseCode = "201")
     @ApiResponse(responseCode = "200")
     @PostMapping
-    ResponseEntity<B2bChatSession> open(@RequestBody B2bChatOpenRequest req, HttpServletRequest http) {
-        ChatCaller caller = enter(http);
-        limiter.check(OPEN, EdgeClient.ip(http), null);
+    ResponseEntity<B2bChatSession> open(
+            @RequestBody B2bChatOpenRequest req, HttpServletRequest http, HttpServletResponse res) {
+        ChatCaller caller = enter(OPEN, http, res);
         Optional<ChatSessionView> existing = chat.openSession(caller);
         Opened opened;
         if (existing.isPresent()) {
@@ -197,26 +202,26 @@ class B2bChatController {
             human.require(req.turnstileToken(), EdgeClient.ip(http));
             opened = chat.open(caller, new OpenCommand(req.language(), req.page(), req.listingSlug(), req.listSlugs()));
         }
-        ResponseEntity.BodyBuilder b = ResponseEntity.status(opened.created() ? HttpStatus.CREATED : HttpStatus.OK)
-                .cacheControl(CacheControl.noStore());
         String token = opened.newVisitorToken();
         if (token == null && opened.created()) {
             // 沿用原凭证：有效期已顺延 90 天，Cookie 跟着续
             token = caller.visitorToken();
         }
         if (token != null) {
-            ResponseCookie cookie = cookies.of(token);
-            b.header(HttpHeaders.SET_COOKIE, cookie.toString());
+            res.addHeader(HttpHeaders.SET_COOKIE, cookies.of(token).toString());
         }
-        return b.body(B2bChatSession.of(opened.session()));
+        return ResponseEntity.status(opened.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .cacheControl(CacheControl.noStore())
+                .body(B2bChatSession.of(opened.session()));
     }
 
     @Operation(summary = "当前会话；没有未关闭的、也没有仍可继续的会话时 204")
     @ApiResponse(responseCode = "200")
     @ApiResponse(responseCode = "204", content = @Content)
     @GetMapping("/current")
-    ResponseEntity<B2bChatSession> current(HttpServletRequest http) {
-        ChatCaller caller = enter(http);
+    ResponseEntity<B2bChatSession> current(HttpServletRequest http, HttpServletResponse res) {
+        ChatCaller caller = enter(READ, http, res);
+        limiter.check(READ, null, caller.contactId() != null ? "c:" + caller.contactId() : caller.visitorToken());
         return chat.current(caller)
                 .map(v ->
                         ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(B2bChatSession.of(v)))
@@ -231,10 +236,12 @@ class B2bChatController {
     @ApiResponse(responseCode = "201")
     @PostMapping("/{id}/messages")
     ResponseEntity<B2bChatMessage> send(
-            @PathVariable String id, @RequestBody B2bChatSendRequest req, HttpServletRequest http) {
-        ChatCaller caller = enter(http);
-        long sessionId = sessionId(id);
-        limiter.check(SEND, EdgeClient.ip(http), id);
+            @PathVariable String id,
+            @RequestBody B2bChatSendRequest req,
+            HttpServletRequest http,
+            HttpServletResponse res) {
+        ChatCaller caller = enter(SEND, http, res);
+        long sessionId = own(SEND, caller, id);
         B2bChatContext ctx = req.context();
         ChatMessageView m = chat.send(
                 caller,
@@ -255,9 +262,10 @@ class B2bChatController {
             @PathVariable String id,
             @RequestParam(defaultValue = "0") int after,
             @RequestParam(defaultValue = "100") int limit,
-            HttpServletRequest http) {
-        ChatCaller caller = enter(http);
-        MessagePage page = chat.messages(caller, sessionId(id), after, limit);
+            HttpServletRequest http,
+            HttpServletResponse res) {
+        ChatCaller caller = enter(READ, http, res);
+        MessagePage page = chat.messages(caller, own(READ, caller, id), after, limit);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(new B2bChatMessagePage(
@@ -273,10 +281,10 @@ class B2bChatController {
             @PathVariable String id,
             @RequestParam(defaultValue = "0") int after,
             @RequestHeader(name = "Last-Event-ID", required = false) String lastEventId,
-            HttpServletRequest http) {
-        ChatCaller caller = enter(http);
-        long sessionId = sessionId(id);
-        limiter.check(STREAM, EdgeClient.ip(http), id);
+            HttpServletRequest http,
+            HttpServletResponse res) {
+        ChatCaller caller = enter(STREAM, http, res);
+        long sessionId = own(STREAM, caller, id);
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT_MS);
         AtomicReference<ChatStreamSubscription> subscription = new AtomicReference<>();
         Runnable release = () -> Optional.ofNullable(subscription.get()).ifPresent(ChatStreamSubscription::close);
@@ -286,8 +294,12 @@ class B2bChatController {
             release.run();
             emitter.complete();
         });
-        subscription.set(
-                chat.stream(caller, sessionId, Math.max(after, seq(lastEventId)), new SseListener(emitter, json)));
+        subscription.set(chat.stream(
+                caller,
+                sessionId,
+                Math.max(after, seq(lastEventId)),
+                EdgeClient.ip(http),
+                new SseListener(emitter, json)));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 // 反向代理不要攒着不发
@@ -300,10 +312,9 @@ class B2bChatController {
 
     @Operation(summary = "要求人工")
     @PostMapping("/{id}/handoff")
-    ResponseEntity<B2bChatSession> handoff(@PathVariable String id, HttpServletRequest http) {
-        ChatCaller caller = enter(http);
-        long sessionId = sessionId(id);
-        limiter.check(ACT, EdgeClient.ip(http), id);
+    ResponseEntity<B2bChatSession> handoff(@PathVariable String id, HttpServletRequest http, HttpServletResponse res) {
+        ChatCaller caller = enter(ACT, http, res);
+        long sessionId = own(ACT, caller, id);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(B2bChatSession.of(chat.handoff(caller, sessionId)));
@@ -312,23 +323,37 @@ class B2bChatController {
     @Operation(summary = "关闭会话；7 天内再发消息即继续")
     @ApiResponse(responseCode = "204", content = @Content)
     @PostMapping("/{id}/close")
-    ResponseEntity<Void> close(@PathVariable String id, HttpServletRequest http) {
-        ChatCaller caller = enter(http);
-        long sessionId = sessionId(id);
-        limiter.check(ACT, EdgeClient.ip(http), id);
+    ResponseEntity<Void> close(@PathVariable String id, HttpServletRequest http, HttpServletResponse res) {
+        ChatCaller caller = enter(ACT, http, res);
+        long sessionId = own(ACT, caller, id);
         chat.close(caller, sessionId);
         return ResponseEntity.noContent().build();
     }
 
     // ----------------------------------------------------------------
 
-    private ChatCaller enter(HttpServletRequest http) {
+    /** 开关 → 按 IP 限频 → 认人（登录后首次带来的访客凭证在这里绑定并换发）。 */
+    private ChatCaller enter(Scene scene, HttpServletRequest http, HttpServletResponse res) {
         if (!flags.isOn(B2bConfigController.CHAT_FLAG)) {
             throw new BizException(CommonError.COMMON_NOT_FOUND);
         }
-        return new ChatCaller(
+        limiter.check(scene, EdgeClient.ip(http), null);
+        Identity me = chat.identify(new ChatCaller(
                 B2bVisitorCookie.read(http),
-                Auth.b2bContactOptional(http).map(p -> p.accountId()).orElse(null));
+                Auth.b2bContactOptional(http).map(p -> p.accountId()).orElse(null)));
+        if (me.newVisitorToken() != null) {
+            res.addHeader(
+                    HttpHeaders.SET_COOKIE, cookies.of(me.newVisitorToken()).toString());
+        }
+        return me.caller();
+    }
+
+    /** 先核归属再计会话桶：别人拿会话号刷不掉本人的额度；按解析后的号计，前导零等写法算同一个。 */
+    private long own(Scene scene, ChatCaller caller, String id) {
+        long sessionId = sessionId(id);
+        chat.session(caller, sessionId);
+        limiter.check(scene, null, Long.toString(sessionId));
+        return sessionId;
     }
 
     private static long sessionId(String id) {

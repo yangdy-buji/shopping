@@ -37,6 +37,7 @@ class ChatRoutingPolicyTest {
                 true,
                 false,
                 false,
+                false,
                 null,
                 1,
                 5);
@@ -54,6 +55,7 @@ class ChatRoutingPolicyTest {
                 i.reopenable(),
                 i.unanswered(),
                 i.messageSaved(),
+                i.handoffRepeated(),
                 submitted,
                 cardRound,
                 rounds,
@@ -71,6 +73,7 @@ class ChatRoutingPolicyTest {
                 reopenable,
                 unanswered,
                 i.messageSaved(),
+                i.handoffRepeated(),
                 i.contactSubmitted(),
                 i.cardRound(),
                 i.buyerRounds(),
@@ -292,10 +295,45 @@ class ChatRoutingPolicyTest {
         assertThat(empty.showCard()).isTrue();
     }
 
+    /** 没有新消息又点一次人工：没有坐席就什么都不重复；有坐席照样进队列。 */
+    @Test
+    void askingAgainWithoutANewMessageIsSilentUnlessAnAgentIsFree() {
+        for (ChatSessionStatus s : List.of(AI_ACTIVE, MESSAGE_ONLY)) {
+            Decision again = ChatRoutingPolicy.decide(repeated(input(s, Event.HANDOFF, s == AI_ACTIVE, false)));
+            assertThat(again.allowed()).isTrue();
+            assertThat(again.to()).isEqualTo(s);
+            assertThat(again.system()).isEmpty();
+            assertThat(again.handoffRequested() || again.showCard() || again.leaveMessage())
+                    .isFalse();
+            Decision free = ChatRoutingPolicy.decide(repeated(input(s, Event.HANDOFF, s == AI_ACTIVE, true)));
+            assertThat(free.to()).isEqualTo(WAITING_HUMAN);
+            assertThat(free.handoffRequested()).isTrue();
+        }
+    }
+
+    static Input repeated(Input i) {
+        return new Input(
+                i.status(),
+                i.event(),
+                i.handoff(),
+                i.aiAvailable(),
+                i.agentAvailable(),
+                i.autoHeld(),
+                i.reopenable(),
+                i.unanswered(),
+                i.messageSaved(),
+                true,
+                i.contactSubmitted(),
+                i.cardRound(),
+                i.buyerRounds(),
+                i.cardGap());
+    }
+
     @Test
     void theSavedNoticeIsNotRepeatedForEveryMessage() {
         Input i = input(MESSAGE_ONLY, Event.BUYER_MESSAGE, false, false);
-        Input again = new Input(i.status(), i.event(), null, false, false, false, true, true, true, false, 1, 2, 5);
+        Input again =
+                new Input(i.status(), i.event(), null, false, false, false, true, true, true, false, false, 1, 2, 5);
         Decision d = ChatRoutingPolicy.decide(again);
         assertThat(d.system()).isEmpty();
         assertThat(d.leaveMessage()).isTrue();

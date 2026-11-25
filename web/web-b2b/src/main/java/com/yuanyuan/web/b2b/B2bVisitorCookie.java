@@ -37,6 +37,11 @@ class B2bVisitorCookie {
         return cookie(token, TTL);
     }
 
+    /** 登出时清掉（共用电脑）：凭证在登录时已绑定联系人，留着也只有同一联系人登录才认。 */
+    ResponseCookie clear() {
+        return cookie("", Duration.ZERO);
+    }
+
     private ResponseCookie cookie(String value, Duration ttl) {
         return ResponseCookie.from(NAME, value)
                 .httpOnly(true)

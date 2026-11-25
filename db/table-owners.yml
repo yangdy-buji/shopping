@@ -366,6 +366,7 @@ b2b:
   - b2b_import_item
 chat:
   - chat_visitor
+  - chat_contact_lock
   - chat_session
   - chat_message
   - chat_event

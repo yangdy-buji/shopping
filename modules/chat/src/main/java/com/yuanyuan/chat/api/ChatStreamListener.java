@@ -11,6 +11,11 @@ public interface ChatStreamListener<S> {
 
     void onPing() throws IOException;
 
-    /** 正常结束（到时长上限、停机、开关关闭、会话不再可读）；断开时不调用。 */
+    /** 每 30 秒问一次观看者还能不能看（登录、权限等接口层知道的条件）；false 即结束。会话归属与开关由 chat 自己复核。 */
+    default boolean allowed() {
+        return true;
+    }
+
+    /** 结束（到时长上限、停机、开关关闭、不再可读、断开或出错），总会调用且只调用一次。 */
     void onEnd();
 }

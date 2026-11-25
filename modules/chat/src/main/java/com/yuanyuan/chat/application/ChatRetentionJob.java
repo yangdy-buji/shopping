@@ -13,8 +13,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 聊天留存（设计 22-B2B 贸易站 §6.4）：没有商机、没有登录的会话最后往来 90 天后整条删除；有商机或已登录的 24 个月后匿名化；
- * 过期的访客凭证删除。匿名化过的会话没有个人数据，长期保留作统计。
+ * 聊天留存（设计 22-B2B 贸易站 §6.4）：没有商机、没有登录的会话最后往来 90 天后整条删除；登录过而没有商机的 24 个月后匿名化；
+ * 有商机的随商机，由 b2b 的留存任务调 {@code ChatPrivacyApi}，这里跳过。过期的访客凭证删除。匿名化过的会话没有个人数据，长期保留作统计。
  */
 @Component
 @Profile("worker")
@@ -56,7 +56,7 @@ class ChatRetentionJob {
             }
         }
         for (int i = 0; i < MAX_ROUNDS; i++) {
-            List<Long> ids = privacy.retainedBefore(retained, BATCH);
+            List<Long> ids = privacy.contactOnlyBefore(retained, BATCH);
             if (each(ids, id -> privacy.anonymizeExpired(id, retained)) < BATCH) {
                 break;
             }

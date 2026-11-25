@@ -9,7 +9,13 @@ import java.util.Optional;
  */
 public interface ChatBuyerApi {
 
-    /** 调用方未关闭的会话。访客没绑定联系人而请求已登录时，顺带绑定该访客没有归属的会话。 */
+    /**
+     * 每个请求先调：已登录而访客凭证还没绑定联系人时，绑定它与它名下没有归属的会话，并换发凭证（旧的立即作废）。
+     * 返回之后各方法要用的调用方；newVisitorToken 非空时接口层写进 Cookie。
+     */
+    Identity identify(ChatCaller caller);
+
+    /** 调用方未关闭的会话。 */
     Optional<ChatSessionView> openSession(ChatCaller caller);
 
     /** 未关闭的会话；没有则取最近一次关闭、还能继续的会话。 */
@@ -26,9 +32,18 @@ public interface ChatBuyerApi {
     /** 序号大于 after 的消息（升序，最多 100 条）与会话；记为买家在线。 */
     MessagePage messages(ChatCaller caller, long sessionId, int after, int limit);
 
-    /** 下行连接：先推会话，再推序号大于 after 的消息，之后按序补齐。同一访客在同一会话超过 5 条抛 COMMON_RATE_LIMITED。 */
+    /**
+     * 下行连接：先推会话，再推序号大于 after 的消息，之后按序补齐。同一访客在同一会话超过 5 条、同一 IP 超过 20 条或总额用尽抛
+     * COMMON_RATE_LIMITED。每 30 秒复核归属。
+     *
+     * @param clientIp 只用于计并发，不落库
+     */
     ChatStreamSubscription stream(
-            ChatCaller caller, long sessionId, int after, ChatStreamListener<ChatSessionView> listener);
+            ChatCaller caller,
+            long sessionId,
+            int after,
+            String clientIp,
+            ChatStreamListener<ChatSessionView> listener);
 
     ChatSessionView handoff(ChatCaller caller, long sessionId);
 
@@ -45,6 +60,15 @@ public interface ChatBuyerApi {
      * @param listSlugs 选品清单，最多 30 个
      */
     record OpenCommand(String language, String page, String listingSlug, List<String> listSlugs) {}
+
+    /** @param newVisitorToken 换发的访客令牌；没有换发为 null */
+    record Identity(ChatCaller caller, String newVisitorToken) {
+
+        @Override
+        public String toString() {
+            return "Identity[caller=" + caller + "]";
+        }
+    }
 
     /** @param newVisitorToken 新发的访客令牌，接口层写进 Cookie；沿用原访客为 null */
     record Opened(ChatSessionView session, boolean created, String newVisitorToken) {

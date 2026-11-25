@@ -12,6 +12,7 @@ import com.yuanyuan.chat.api.ChatSessionView;
 import com.yuanyuan.chat.api.ChatStreamListener;
 import com.yuanyuan.chat.api.ChatStreamSubscription;
 import com.yuanyuan.chat.application.ChatStreamHub.Frame;
+import com.yuanyuan.chat.application.ChatStreamHub.Lane;
 import com.yuanyuan.chat.application.ChatStreamHub.Source;
 import com.yuanyuan.chat.application.ChatWriter.Actor;
 import com.yuanyuan.chat.domain.ChatIdentity;
@@ -32,8 +33,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 买家侧聊天。归属：访客凭证对上会话的访客，或已登录联系人就是会话绑定的联系人；访客凭证已绑定别的联系人时，
- * 换人登录后不再认这个凭证（同一台电脑不会看到上一个人的会话）。
+ * 买家侧聊天。归属见 {@link ChatCaller}：会话绑定了联系人就只认同一联系人的登录，访客凭证只对没绑定的会话有效；
+ * 登录时（{@link #identify}）绑定并换发凭证，登出后旧凭证、新凭证匿名都读不到。
  */
 @Service
 class ChatBuyerService implements ChatBuyerApi {
@@ -82,21 +83,40 @@ class ChatBuyerService implements ChatBuyerApi {
 
     @Override
     @Transactional
-    public Optional<ChatSessionView> openSession(ChatCaller caller) {
-        VisitorRow v = bind(visitor(caller, false), caller);
-        return sessions.latest(v == null ? null : v.id(), caller.contactId(), true, time.now())
-                .map(views::buyer);
+    public Identity identify(ChatCaller caller) {
+        if (caller.contactId() == null) {
+            return new Identity(caller, null);
+        }
+        VisitorRow seen = visitor(caller, false);
+        if (seen == null || seen.contactId() != null) {
+            return new Identity(caller, null);
+        }
+        // 锁住再看一次：并发请求里只有一个换发；晚到的带旧凭证，按联系人照样能读
+        VisitorRow v = visitor(caller, true);
+        if (v == null || v.contactId() != null) {
+            return new Identity(caller, null);
+        }
+        LocalDateTime now = time.now();
+        String token = secrets.newVisitorToken();
+        visitors.bind(v.id(), caller.contactId(), secrets.visitorHash(token), now.plus(VISITOR_TTL), now);
+        sessions.bindVisitorSessions(v.id(), caller.contactId(), now);
+        return new Identity(new ChatCaller(token, caller.contactId()), token);
     }
 
     @Override
-    @Transactional
+    public Optional<ChatSessionView> openSession(ChatCaller caller) {
+        return latest(caller, true).map(views::buyer);
+    }
+
+    @Override
     public Optional<ChatSessionView> current(ChatCaller caller) {
-        VisitorRow v = bind(visitor(caller, false), caller);
-        Long visitorId = v == null ? null : v.id();
-        LocalDateTime now = time.now();
-        return sessions.latest(visitorId, caller.contactId(), true, now)
-                .or(() -> sessions.latest(visitorId, caller.contactId(), false, now))
-                .map(views::buyer);
+        return latest(caller, true).or(() -> latest(caller, false)).map(views::buyer);
+    }
+
+    private Optional<ChatSessionRow> latest(ChatCaller caller, boolean open) {
+        VisitorRow v = caller.contactId() == null ? visitor(caller, false) : null;
+        return sessions.latest(v == null ? null : v.id(), caller.contactId(), open, time.now())
+                .map(route::settled);
     }
 
     @Override
@@ -105,14 +125,17 @@ class ChatBuyerService implements ChatBuyerApi {
         String language = ChatTexts.language(cmd.language());
         List<String> slugs = ChatTexts.slugs(cmd.listSlugs());
         LocalDateTime now = time.now();
-        // 锁访客行：同一浏览器两个标签页同时打开只建一条
-        VisitorRow v = bind(visitor(caller, true), caller);
-        Optional<ChatSessionRow> existing = sessions.latest(v == null ? null : v.id(), caller.contactId(), true, now);
-        if (v != null) {
-            visitors.extend(v.id(), now.plus(VISITOR_TTL), now);
+        // 串行：已登录按联系人（可能没有访客凭证），再锁访客行；同一浏览器或同一联系人同时打开只建一条
+        if (caller.contactId() != null) {
+            sessions.lockContact(caller.contactId(), now);
         }
+        VisitorRow v = visitor(caller, true);
+        Optional<ChatSessionRow> existing = sessions.latest(v == null ? null : v.id(), caller.contactId(), true, now);
         if (existing.isPresent()) {
             return new Opened(views.buyer(existing.get()), false, null);
+        }
+        if (v != null) {
+            visitors.extend(v.id(), now.plus(VISITOR_TTL), now);
         }
         String token = null;
         long visitorId;
@@ -141,9 +164,8 @@ class ChatBuyerService implements ChatBuyerApi {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public ChatSessionView session(ChatCaller caller, long sessionId) {
-        return views.buyer(owned(caller, sessionId));
+        return views.buyer(route.settled(owned(caller, sessionId)));
     }
 
     // ---------------------------------------------------------------- 消息
@@ -153,8 +175,7 @@ class ChatBuyerService implements ChatBuyerApi {
     public ChatMessageView send(ChatCaller caller, long sessionId, SendCommand cmd) {
         String clientId = ChatTexts.clientMessageId(cmd.clientMessageId());
         String text = ChatTexts.text(cmd.text());
-        owned(caller, sessionId);
-        ChatSessionRow r = writer.lock(sessionId);
+        ChatSessionRow r = lockOwned(caller, sessionId);
         Optional<MessageRow> sent = messages.findByClientId(sessionId, ChatSender.BUYER.name(), clientId);
         if (sent.isPresent()) {
             return views.buyerMessage(sent.get(), r.language);
@@ -173,9 +194,8 @@ class ChatBuyerService implements ChatBuyerApi {
     }
 
     @Override
-    @Transactional
     public MessagePage messages(ChatCaller caller, long sessionId, int after, int limit) {
-        ChatSessionRow r = owned(caller, sessionId);
+        ChatSessionRow r = route.settled(owned(caller, sessionId));
         int from = Math.max(0, after);
         List<MessageRow> rows = messages.after(sessionId, from, Math.clamp(limit, 1, PAGE_LIMIT));
         // 客户端带上的序号是它确实收到的；这次返回的要等下一次请求才算
@@ -185,13 +205,19 @@ class ChatBuyerService implements ChatBuyerApi {
 
     @Override
     public ChatStreamSubscription stream(
-            ChatCaller caller, long sessionId, int after, ChatStreamListener<ChatSessionView> listener) {
+            ChatCaller caller,
+            long sessionId,
+            int after,
+            String clientIp,
+            ChatStreamListener<ChatSessionView> listener) {
         ChatSessionRow r = owned(caller, sessionId);
         // 名额按归属算，不看 Cookie 原值：换 Cookie 绕不过上限
         String viewer = caller.contactId() != null ? "c:" + caller.contactId() : "v:" + r.visitorId;
         return hub.open(
                 sessionId,
+                Lane.BUYER,
                 viewer,
+                clientIp,
                 after,
                 new Source<>() {
                     @Override
@@ -200,8 +226,17 @@ class ChatBuyerService implements ChatBuyerApi {
                             return Optional.empty();
                         }
                         return sessions.find(sessionId)
+                                .map(route::settled)
                                 .filter(s -> s.anonymizedAt == null)
                                 .map(s -> frame(s, seq));
+                    }
+
+                    @Override
+                    public boolean allowed() {
+                        return settings.enabled()
+                                && sessions.find(sessionId)
+                                        .filter(s -> isOwner(caller, s))
+                                        .isPresent();
                     }
 
                     @Override
@@ -228,8 +263,7 @@ class ChatBuyerService implements ChatBuyerApi {
     @Override
     @Transactional
     public ChatSessionView handoff(ChatCaller caller, long sessionId) {
-        owned(caller, sessionId);
-        ChatSessionRow r = writer.lock(sessionId);
+        ChatSessionRow r = lockOwned(caller, sessionId);
         boolean settled = route.settleOverdue(r);
         ChatSessionStatus before = ChatSessionStatus.valueOf(r.status);
         if (before == ChatSessionStatus.WAITING_HUMAN || before == ChatSessionStatus.HUMAN_ACTIVE) {
@@ -246,8 +280,7 @@ class ChatBuyerService implements ChatBuyerApi {
     @Override
     @Transactional
     public void close(ChatCaller caller, long sessionId) {
-        owned(caller, sessionId);
-        ChatSessionRow r = writer.lock(sessionId);
+        ChatSessionRow r = lockOwned(caller, sessionId);
         if (r.closed()) {
             return;
         }
@@ -273,44 +306,44 @@ class ChatBuyerService implements ChatBuyerApi {
 
     // ---------------------------------------------------------------- 归属
 
+    /** 已绑定联系人的凭证只有同一联系人登录时才认；匿名按没有凭证处理。 */
     private VisitorRow visitor(ChatCaller caller, boolean lock) {
         String hash = secrets.visitorHash(caller.visitorToken());
         if (hash == null) {
             return null;
         }
         return visitors.find(hash, time.now(), lock)
-                .filter(v -> caller.contactId() == null
-                        || v.contactId() == null
-                        || v.contactId().equals(caller.contactId()))
+                .filter(v -> v.contactId() == null || v.contactId().equals(caller.contactId()))
                 .orElse(null);
     }
 
-    /** 登录后绑定：访客没有联系人就绑定，并把它没有归属的会话一起绑定。 */
-    private VisitorRow bind(VisitorRow v, ChatCaller caller) {
-        if (v == null || caller.contactId() == null) {
-            return v;
-        }
-        LocalDateTime now = time.now();
-        if (v.contactId() == null && !visitors.bind(v.id(), caller.contactId(), now)) {
-            // 同时被另一个联系人绑定了：不认这个凭证
-            return null;
-        }
-        sessions.bindVisitorSessions(v.id(), caller.contactId(), now);
-        return new VisitorRow(v.id(), caller.contactId(), v.expiresAt());
+    private ChatSessionRow owned(ChatCaller caller, long sessionId) {
+        return sessions.find(sessionId)
+                .filter(r -> isOwner(caller, r))
+                .orElseThrow(() -> new BizException(ChatError.CHAT_NOT_FOUND));
     }
 
-    private ChatSessionRow owned(ChatCaller caller, long sessionId) {
-        ChatSessionRow r = sessions.find(sessionId)
-                .filter(s -> s.anonymizedAt == null)
-                .orElseThrow(() -> new BizException(ChatError.CHAT_NOT_FOUND));
-        if (caller.contactId() != null && caller.contactId().equals(r.contactId)) {
-            return r;
-        }
-        VisitorRow v = r.visitorId == null ? null : visitor(caller, false);
-        boolean mine = v != null && v.id() == r.visitorId && (r.contactId == null || caller.contactId() == null);
-        if (!mine) {
+    /** 锁行后再核一次归属：核对与加锁之间可能刚好被别的请求绑定。 */
+    private ChatSessionRow lockOwned(ChatCaller caller, long sessionId) {
+        owned(caller, sessionId);
+        ChatSessionRow r = writer.lock(sessionId);
+        if (!isOwner(caller, r)) {
             throw new BizException(ChatError.CHAT_NOT_FOUND);
         }
         return r;
+    }
+
+    private boolean isOwner(ChatCaller caller, ChatSessionRow r) {
+        if (r.anonymizedAt != null) {
+            return false;
+        }
+        if (caller.contactId() != null || r.contactId != null) {
+            return caller.contactId() != null && caller.contactId().equals(r.contactId);
+        }
+        if (r.visitorId == null) {
+            return false;
+        }
+        VisitorRow v = visitor(caller, false);
+        return v != null && v.id() == r.visitorId;
     }
 }

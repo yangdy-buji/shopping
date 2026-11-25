@@ -61,6 +61,21 @@ class ChatRoute {
         return false;
     }
 
+    /** 读时判定：到期的先处理（锁行复核），返回最新的行。读接口、下行连接与接起前调用。 */
+    ChatSessionRow settled(ChatSessionRow r) {
+        if (!waitOver(r) && !agentGone(r)) {
+            return r;
+        }
+        tx.executeWithoutResult(s -> sessions.lock(r.id)
+                .filter(x -> x.anonymizedAt == null)
+                .ifPresent(x -> {
+                    if (settleOverdue(x)) {
+                        writer.save(x);
+                    }
+                }));
+        return sessions.find(r.id).orElse(r);
+    }
+
     /** 一轮扫描。 */
     void runOnce() {
         LocalDateTime now = time.now();

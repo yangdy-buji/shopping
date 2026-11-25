@@ -16,20 +16,21 @@
 
 ## 关键规则
 - 写消息先 `ChatWriter.lock`（SELECT … FOR UPDATE）再取 seq，买家、坐席、AI、系统消息都走 `ChatWriter.append`，否则 seq 顺序不等于提交顺序，断线补齐会漏。改完用 `save` 写回并在提交后唤醒。
-- 路由只经 `ChatWriter.route` → `ChatRoutingPolicy`；首条买家消息才路由。截止时间以表字段为准：`chat.route` 扫表，写消息与转人工时先 `ChatRoute.settleOverdue` 读时判定。
-- 下行：提交后本机唤醒 + Redis 频道 `shop:chat:wake`（只带会话号，虚拟线程里发），没有唤醒也每 3 秒按 seq 读库；配置 `shop.chat.stream.{poll,ping,max-life,seen-every,per-viewer,total}`。停机时先于 Web 容器断开。
-- 归属：访客令牌（库里只存 HMAC）或登录联系人；越权、不存在、已匿名化一律 `CHAT_NOT_FOUND`。
+- 路由只经 `ChatWriter.route` → `ChatRoutingPolicy`；首条买家消息才路由。截止时间以表字段为准：`chat.route` 扫表，写路径持锁用 `ChatRoute.settleOverdue`，读接口、SSE、接起用 `ChatRoute.settled` 读时判定。
+- 下行：提交后本机唤醒 + Redis 频道 `shop:chat:wake`（只带会话号，虚拟线程里发），没有唤醒也每 3 秒按 seq 读库；配置 `shop.chat.stream.{poll,ping,max-life,seen-every,check-every,per-viewer,per-ip,buyer-total,staff-total,db-reads}`。同一会话同一 Lane 同一进度的连接合并成一次读（晚到的归下一批，不会拿到唤醒之前的快照）；每 30 秒复核 `Source.allowed` 与 `ChatStreamListener.allowed`；`onEnd` 总会调用。停机时先于 Web 容器断开。
+- 归属（`ChatCaller`）：会话绑定了联系人只认同一联系人的登录；匿名只认访客令牌（库里只存 HMAC）自己的、没绑定的会话，已绑定联系人的令牌匿名时等于没有。每个请求先 `ChatBuyerApi.identify`：登录后首次带来的令牌在这里绑定并换发。越权、不存在、已匿名化一律 `CHAT_NOT_FOUND`。写路径锁行后再核一次归属。
+- 已登录建会话先锁 `chat_contact_lock`，再锁访客行。
 - 不依赖 b2b（询盘、商机由 b2b 依赖 chat 的事件与接口），也不依赖 channel-open：建会话的人机验证由 web-b2b 先调 `b2b.api`。开关 `chat.enabled` 由接口层判（关着 404）。
 - 正文、译文、总结一律 `SecretCipher` 密文；`masked_text` 是掩码文，只用它搜索。日志、事件、指标不出现明文；看没接待过的会话原文由接口层写审计 `chat:transcript:view`（`ChatSessionQueryApi.served`）。
 - 邮件不在请求与事务里发：库列登记，`chat.mail` 条件更新认领后发。
-- 任务：`chat.route`（10 秒）、`chat.mail`（20 秒）、`chat.retention`（每日，不开放手动）。
+- 任务：`chat.route`（10 秒）、`chat.mail`（20 秒）、`chat.retention`（每日，不开放手动；有商机的会话跳过，由 b2b 调 `ChatPrivacyApi`）。
 - 权限 `chat:agent`（坐席）、`chat:manage`（敏感）；审计前缀 `chat:` 留存 1 年。开关 `chat.enabled`、`chat.ai`、`chat.translate` 默认关；参数 `chat.*` 在 V202612229460、V202612229481。
 
 ## 依赖的模块
 notification、user 的 api 包（步 4 加 agent）；开关与参数经 common 的 `FeatureFlags` / `SysConfig`。
 
 ## 归属的表
-`chat_visitor`、`chat_session`、`chat_message`、`chat_event`、`chat_summary`、`chat_agent_presence`、`chat_setting`。
+`chat_visitor`、`chat_contact_lock`、`chat_session`、`chat_message`、`chat_event`、`chat_summary`、`chat_agent_presence`、`chat_setting`。
 
 ## 测试
 单测 `ChatRoutingPolicyTest`（路由全表与不变式）、`ChatStreamHubTest`、`ChatBusinessHoursTest`；app `ChatIntegrationTest`（真实 MySQL 与 Mailpit）、`B2bChatHttpIntegrationTest`（真实 HTTP 与 SSE）、`B2bChatRedisDownIntegrationTest`（Redis 停掉）。

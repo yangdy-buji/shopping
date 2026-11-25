@@ -161,6 +161,7 @@ class ChatWriter {
                 r.reopenUntil != null && r.reopenUntil.isAfter(now),
                 r.unanswered(),
                 r.needsFollowup,
+                r.handoffRound != null && r.handoffRound == r.buyerMsgCount,
                 r.contactSubmitted,
                 r.cardRound,
                 r.buyerMsgCount,
@@ -185,6 +186,9 @@ class ChatWriter {
         }
         if (wasClosed || event == Event.HANDOFF) {
             r.lastActivityAt = now;
+        }
+        if (event == Event.HANDOFF) {
+            r.handoffRound = r.buyerMsgCount;
         }
         d.system().forEach(code -> system(r, code));
         if (d.showCard()) {

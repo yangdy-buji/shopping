@@ -32,6 +32,8 @@ class ChatMails {
     /** 只管最近的坐席回复：停机很久后恢复，不给早就过去的对话补发。 */
     private static final Duration OFFLINE_LOOKBACK = Duration.ofDays(2);
 
+    private static final Duration WARN_EVERY = Duration.ofMinutes(10);
+
     private final ChatSessionRepository sessions;
     private final ChatStaff staff;
     private final ObjectProvider<ChatContactDirectory> contacts;
@@ -40,6 +42,7 @@ class ChatMails {
     private final ChatTime time;
     private final String adminBaseUrl;
     private final String publicUrl;
+    private volatile long lastNobodyWarn;
 
     ChatMails(
             ChatSessionRepository sessions,
@@ -70,7 +73,13 @@ class ChatMails {
         }
         List<ChatStaff.Staff> to = staff.mailTo();
         if (to.isEmpty()) {
-            log.warn("chat messages are waiting but no staff can be notified: sessions={}", due.size());
+            // 不认领：有了坐席再发；每 10 分钟提醒一次
+            long at = System.nanoTime();
+            if (lastNobodyWarn == 0 || at - lastNobodyWarn >= WARN_EVERY.toNanos()) {
+                lastNobodyWarn = at;
+                log.warn("chat messages are waiting but no staff can be notified: sessions={}", due.size());
+            }
+            return;
         }
         for (ChatSessionRow r : due) {
             if (!sessions.claimFollowupMail(r.id, r.followupMailDue, now)) {

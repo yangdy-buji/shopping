@@ -11,7 +11,7 @@ class ChatSettings {
 
     static final String ENABLED_FLAG = "chat.enabled";
 
-    /** 有商机或已登录的会话随商机的留存月数（归 b2b 的参数）。 */
+    /** 登录过而没有商机的会话的留存月数（归 b2b 的参数，与商机同值）。 */
     private static final String RETENTION_MONTHS_PARAM = "b2b.retention-months";
 
     /** 发给采购商的邮件的回信地址（归 b2b 的参数，V202612229465）。 */

@@ -45,6 +45,7 @@ public final class ChatRoutingPolicy {
      * @param reopenable 已关闭会话还能继续
      * @param unanswered 有买家消息还没有任何回复
      * @param messageSaved 已告知过“留言已保存”且还没处理
+     * @param handoffRepeated 上次转人工之后没有新的买家消息
      * @param contactSubmitted 已提交联系方式
      * @param cardRound 上次弹卡片时的买家消息数；没弹过为 null
      * @param buyerRounds 现在的买家消息数
@@ -60,6 +61,7 @@ public final class ChatRoutingPolicy {
             boolean reopenable,
             boolean unanswered,
             boolean messageSaved,
+            boolean handoffRepeated,
             boolean contactSubmitted,
             Integer cardRound,
             int buyerRounds,
@@ -90,7 +92,11 @@ public final class ChatRoutingPolicy {
     public static Decision decide(Input in) {
         return switch (in.event()) {
             case BUYER_MESSAGE -> buyerMessage(in);
-            case HANDOFF -> handoff(in);
+            case HANDOFF -> {
+                Decision d = handoff(in);
+                // 没有新消息又点一次、去向也没变：不重复提示、不重复发事件
+                yield d.allowed() && in.handoffRepeated() && d.to() == in.status() ? stay(in) : d;
+            }
             case WAIT_TIMEOUT -> waitTimeout(in);
             case AGENT_ACCEPT ->
                 in.status() == ChatSessionStatus.WAITING_HUMAN

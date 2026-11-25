@@ -14,7 +14,7 @@ public class ChatSessionRepository {
     private static final String COLS =
             "id, biz_code, visitor_id, contact_id, status, language, page, listing_slug, list_slugs, agent_id, agent_name,"
                     + " last_seq, buyer_msg_count, last_buyer_seq, last_agent_seq, last_reply_seq, last_buyer_at, last_agent_at,"
-                    + " last_activity_at, unanswered_since, wait_deadline_at, auto_hold_until, unresolved_count, card_round,"
+                    + " last_activity_at, unanswered_since, wait_deadline_at, auto_hold_until, unresolved_count, handoff_round, card_round,"
                     + " contact_submitted, opportunity_no, needs_followup, followup_reason, followup_at, followup_mail_due,"
                     + " followup_mailed_at, buyer_seen_at, buyer_seen_seq, offline_mail_seq, offline_mailed_at, closed_at,"
                     + " close_reason, reopen_until, anonymized_at, version, created_at, updated_at";
@@ -67,7 +67,7 @@ public class ChatSessionRepository {
                                 + " list_slugs = ?, agent_id = ?, agent_name = ?, last_seq = ?, buyer_msg_count = ?,"
                                 + " last_buyer_seq = ?, last_agent_seq = ?, last_reply_seq = ?, last_buyer_at = ?,"
                                 + " last_agent_at = ?, last_activity_at = ?, unanswered_since = ?, wait_deadline_at = ?,"
-                                + " auto_hold_until = ?, unresolved_count = ?, card_round = ?, contact_submitted = ?,"
+                                + " auto_hold_until = ?, unresolved_count = ?, handoff_round = ?, card_round = ?, contact_submitted = ?,"
                                 + " opportunity_no = ?, needs_followup = ?, followup_reason = ?, followup_at = ?,"
                                 + " followup_mail_due = ?, closed_at = ?, close_reason = ?, reopen_until = ?, anonymized_at = ?,"
                                 + " version = version + 1, updated_at = ? WHERE id = ? AND version = ?")
@@ -92,6 +92,7 @@ public class ChatSessionRepository {
                         r.waitDeadlineAt,
                         r.autoHoldUntil,
                         r.unresolvedCount,
+                        r.handoffRound,
                         r.cardRound,
                         r.contactSubmitted,
                         r.opportunityNo,
@@ -113,25 +114,17 @@ public class ChatSessionRepository {
 
     // ---------------------------------------------------------------- 归属
 
-    /** 访客或联系人最近的会话；已登录时，访客的会话只取没绑定联系人或绑定的就是该联系人的。open 为 false 取已关闭而仍可继续的。 */
+    /** 调用方最近的会话：已登录只按联系人，匿名只取该访客还没绑定联系人的。open 为 false 取已关闭而仍可继续的。 */
     public Optional<ChatSessionRow> latest(Long visitorId, Long contactId, boolean open, LocalDateTime now) {
-        List<String> owner = new ArrayList<>();
         List<Object> params = new ArrayList<>();
-        if (visitorId != null) {
-            if (contactId == null) {
-                owner.add("visitor_id = ?");
-                params.add(visitorId);
-            } else {
-                owner.add("(visitor_id = ? AND (contact_id IS NULL OR contact_id = ?))");
-                params.add(visitorId);
-                params.add(contactId);
-            }
-        }
+        String owner;
         if (contactId != null) {
-            owner.add("contact_id = ?");
+            owner = "contact_id = ?";
             params.add(contactId);
-        }
-        if (owner.isEmpty()) {
+        } else if (visitorId != null) {
+            owner = "visitor_id = ? AND contact_id IS NULL";
+            params.add(visitorId);
+        } else {
             return Optional.empty();
         }
         String state = "status <> 'CLOSED'";
@@ -139,11 +132,25 @@ public class ChatSessionRepository {
             state = "status = 'CLOSED' AND reopen_until > ?";
             params.add(now);
         }
-        return jdbc.sql("SELECT " + COLS + " FROM chat_session WHERE (" + String.join(" OR ", owner) + ") AND " + state
+        return jdbc.sql("SELECT " + COLS + " FROM chat_session WHERE " + owner + " AND " + state
                         + " AND anonymized_at IS NULL ORDER BY last_activity_at DESC, id DESC LIMIT 1")
                 .params(params)
                 .query(ChatSessionRow.class)
                 .optional();
+    }
+
+    /** 同一联系人的建会话串行（持有到事务结束）；行已存在时同样拿到行锁。 */
+    public void lockContact(long contactId, LocalDateTime now) {
+        jdbc.sql("INSERT INTO chat_contact_lock (contact_id, created_at) VALUES (?, ?)"
+                        + " ON DUPLICATE KEY UPDATE contact_id = contact_id")
+                .params(contactId, now)
+                .update();
+    }
+
+    public void deleteContactLock(long contactId) {
+        jdbc.sql("DELETE FROM chat_contact_lock WHERE contact_id = ?")
+                .param(contactId)
+                .update();
     }
 
     public int bindVisitorSessions(long visitorId, long contactId, LocalDateTime now) {
@@ -153,12 +160,9 @@ public class ChatSessionRepository {
                 .update();
     }
 
-    /** 联系人名下的会话，以及这些访客还没绑定联系人的会话。 */
-    public List<Long> idsOfContact(long contactId, List<Long> visitorIds) {
-        return jdbc.sql("SELECT id FROM chat_session WHERE anonymized_at IS NULL AND (contact_id = :c"
-                        + " OR (contact_id IS NULL AND visitor_id IN (:v)))")
-                .param("c", contactId)
-                .param("v", visitorIds.isEmpty() ? List.of(-1L) : visitorIds)
+    public List<Long> idsOfContact(long contactId) {
+        return jdbc.sql("SELECT id FROM chat_session WHERE contact_id = ? AND anonymized_at IS NULL")
+                .param(contactId)
                 .query(Long.class)
                 .list();
     }
@@ -260,11 +264,10 @@ public class ChatSessionRepository {
                 .list();
     }
 
-    /** 有商机或有联系人、还没匿名化的会话。 */
-    public List<Long> retainedBefore(LocalDateTime cutoff, int limit) {
-        return jdbc.sql("SELECT id FROM chat_session WHERE anonymized_at IS NULL"
-                        + " AND (opportunity_no IS NOT NULL OR contact_id IS NOT NULL) AND last_activity_at < ?"
-                        + " ORDER BY last_activity_at LIMIT ?")
+    /** 登录过、没有商机、还没匿名化的会话；有商机的随商机，由 b2b 调匿名化接口。 */
+    public List<Long> contactOnlyBefore(LocalDateTime cutoff, int limit) {
+        return jdbc.sql("SELECT id FROM chat_session WHERE anonymized_at IS NULL AND opportunity_no IS NULL"
+                        + " AND contact_id IS NOT NULL AND last_activity_at < ? ORDER BY last_activity_at LIMIT ?")
                 .params(cutoff, limit)
                 .query(Long.class)
                 .list();

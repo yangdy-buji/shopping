@@ -17,6 +17,12 @@ CREATE TABLE chat_visitor (
   KEY idx_chat_visitor_expires (expires_at)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '聊天访客';
 
+CREATE TABLE chat_contact_lock (
+  contact_id   BIGINT       NOT NULL COMMENT '采购商联系人 id',
+  created_at   DATETIME(3)  NOT NULL,
+  PRIMARY KEY (contact_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '联系人建会话的锁行：已登录而没有访客凭证的并发建会话靠它串行';
+
 CREATE TABLE chat_session (
   id                  BIGINT       NOT NULL COMMENT '雪花 id',
   biz_code            VARCHAR(64)  NOT NULL COMMENT '业务身份',
@@ -41,6 +47,7 @@ CREATE TABLE chat_session (
   wait_deadline_at    DATETIME(3)  NULL COMMENT '等待坐席的截止时间',
   auto_hold_until     DATETIME(3)  NULL COMMENT '转人工超时后，这之前不再自动转人工',
   unresolved_count    INT          NOT NULL DEFAULT 0 COMMENT '买家连续表示没解决的次数',
+  handoff_round       INT          NULL COMMENT '最近一次转人工时的买家消息数；没有新消息就不重复提示',
   card_round          INT          NULL COMMENT '最近一次弹联系方式卡片时的买家消息数',
   contact_submitted   TINYINT      NOT NULL DEFAULT 0,
   opportunity_no      VARCHAR(32)  NULL COMMENT '由本会话生成的商机号',

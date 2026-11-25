@@ -63,6 +63,7 @@ import tools.jackson.databind.json.JsonMapper;
             // 轮询设得很长：能及时收到说明唤醒有效
             "shop.chat.stream.poll=PT1M",
             "shop.chat.stream.ping=PT0.3S",
+            "shop.chat.stream.check-every=PT0.5S",
             "shop.chat.stream.max-life=PT4S"
         })
 @ActiveProfiles({"web", "test"})
@@ -212,7 +213,7 @@ class B2bChatHttpIntegrationTest {
         for (int i = 0; i + 1 < headers.length; i += 2) {
             r.header(headers[i], headers[i + 1]);
         }
-        return http.send(r.build(), HttpResponse.BodyHandlers.ofString());
+        return keep(b, http.send(r.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
     HttpResponse<String> post(Browser b, String path, Object body) throws Exception {
@@ -222,8 +223,13 @@ class B2bChatHttpIntegrationTest {
                         .POST(HttpRequest.BodyPublishers.ofString(body == null ? "" : json.writeValueAsString(body)))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
+        return keep(b, r);
+    }
+
+    /** 像浏览器一样收下 Cookie（Max-Age=0 即删除）。 */
+    static <T> HttpResponse<T> keep(Browser b, HttpResponse<T> r) {
         for (String c : r.headers().allValues("Set-Cookie")) {
-            String value = c.substring(c.indexOf('=') + 1, c.indexOf(';'));
+            String value = c.contains("Max-Age=0;") ? null : c.substring(c.indexOf('=') + 1, c.indexOf(';'));
             if (c.startsWith("SHOP_B2B_VID=")) {
                 b.vid = value;
             } else if (c.startsWith("SHOP_B2B_SID=")) {
@@ -255,6 +261,7 @@ class B2bChatHttpIntegrationTest {
             r.header(headers[i], headers[i + 1]);
         }
         SseClient c = SseClient.open(http, r.build());
+        keep(b, c.response);
         streams.add(c);
         return c;
     }
@@ -297,6 +304,15 @@ class B2bChatHttpIntegrationTest {
         // 已建立的连接到下一次读时正常结束
         redis.convertAndSend("shop:chat:wake", id);
         assertThat(live.next("(end)")).isEqualTo(SseClient.END);
+        // 开着的时候重新连上，再中途关：连接随即结束，远早于单连接时长（4 秒）
+        flag(true);
+        SseClient second = stream(b, id, 0);
+        assertThat(second.next().name()).isEqualTo("session");
+        long at = System.nanoTime();
+        flag(false);
+        redis.convertAndSend("shop:chat:wake", id);
+        assertThat(second.next("(end)")).isEqualTo(SseClient.END);
+        assertThat(Duration.ofNanos(System.nanoTime() - at)).isLessThan(Duration.ofSeconds(2));
     }
 
     // ---------------------------------------------------------------- 会话与 Cookie
@@ -372,6 +388,27 @@ class B2bChatHttpIntegrationTest {
                 post(b, CHAT + "/" + id + "/messages", new SendBody("client-msg-2", "x".repeat(4001)));
         assertThat(tooLong.statusCode()).isEqualTo(400);
         assertThat(body(tooLong).get("details").get("field").asString()).isEqualTo("text");
+    }
+
+    /** 会话桶在核对归属之后：别人拿会话号刷不掉本人的额度；前导零等写法算同一个会话。 */
+    @Test
+    void strangersCannotUseUpTheOwnersAllowance() throws Exception {
+        Browser mine = new Browser();
+        String id = open(mine);
+        Browser other = new Browser();
+        for (int i = 0; i < 25; i++) {
+            assertThat(say(other, id, "x").statusCode()).isEqualTo(404);
+        }
+        assertThat(say(mine, id, "x").statusCode()).isEqualTo(201);
+        assertThat(say(mine, "0" + id, "x").statusCode()).isIn(201, 404);
+        redis.delete(redis.keys("b2b:rl:chat-read:ip:*"));
+        int limited = 0;
+        for (int i = 0; i < 65; i++) {
+            if (get(mine, CHAT + "/" + id + "/messages?after=1").statusCode() == 429) {
+                limited++;
+            }
+        }
+        assertThat(limited).isBetween(1, 10);
     }
 
     @Test
@@ -514,11 +551,25 @@ class B2bChatHttpIntegrationTest {
     // ---------------------------------------------------------------- 登录与异步分发
 
     @Test
-    void signingInBindsTheVisitorAndOtherBuyersOfTheSameBrowserSeeNothing() throws Exception {
+    void signingInReplacesTheCookieAndSigningOutLeavesNothingReadable() throws Exception {
         Browser b = new Browser();
         String id = open(b);
+        String old = b.vid;
+        SseClient anonymousTab = stream(b, id, 0);
+        assertThat(anonymousTab.next().name()).isEqualTo("session");
         login(b, 4242001L, 3600);
-        assertThat(body(get(b, CHAT + "/current")).get("id").asString()).isEqualTo(id);
+        long at = System.nanoTime();
+        HttpResponse<String> first = get(b, CHAT + "/" + id + "/messages");
+        assertThat(first.statusCode()).isEqualTo(200);
+        // 绑定前的匿名连接在下一次复核时结束（远早于单连接时长），由客户端带新凭证重连
+        assertThat(anonymousTab.next("(end)")).isEqualTo(SseClient.END);
+        assertThat(Duration.ofNanos(System.nanoTime() - at)).isLessThan(Duration.ofMillis(2500));
+        assertThat(first.headers().allValues("Set-Cookie"))
+                .anySatisfy(c -> assertThat(c).startsWith("SHOP_B2B_VID=").contains("HttpOnly"));
+        assertThat(b.vid).hasSize(43).isNotEqualTo(old);
+        assertThat(get(b, CHAT + "/current").headers().allValues("Set-Cookie"))
+                .as("只换发一次")
+                .noneMatch(c -> c.startsWith("SHOP_B2B_VID="));
         assertThat(jdbc.sql("SELECT contact_id FROM chat_session WHERE id = ?")
                         .param(Long.parseLong(id))
                         .query(Long.class)
@@ -527,9 +578,31 @@ class B2bChatHttpIntegrationTest {
         Browser phone = new Browser();
         login(phone, 4242001L, 3600);
         assertThat(get(phone, CHAT + "/" + id + "/messages").statusCode()).isEqualTo(200);
-        login(b, 4242002L, 3600);
-        assertThat(get(b, CHAT + "/" + id + "/messages").statusCode()).isEqualTo(404);
+
+        // 旧凭证匿名 404
+        Browser thief = new Browser();
+        thief.vid = old;
+        assertThat(get(thief, CHAT + "/" + id + "/messages").statusCode()).isEqualTo(404);
+        // 登出后当前会话 204，带着换发后的凭证也读不到；匿名新会话不归前一人
+        post(b, "/api/b2b/v1/it-chat-probe/logout", null);
+        b.sid = null;
         assertThat(get(b, CHAT + "/current").statusCode()).isEqualTo(204);
+        assertThat(get(b, CHAT + "/" + id + "/messages").statusCode()).isEqualTo(404);
+        String replaced = b.vid;
+        String fresh = open(b);
+        assertThat(b.vid).isNotEqualTo(replaced);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM chat_session WHERE id = ? AND contact_id IS NULL")
+                        .param(Long.parseLong(fresh))
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        assertThat(get(phone, CHAT + "/" + fresh + "/messages").statusCode()).isEqualTo(404);
+        // 换人登录
+        Browser shared = new Browser();
+        shared.vid = replaced;
+        login(shared, 4242002L, 3600);
+        assertThat(get(shared, CHAT + "/" + id + "/messages").statusCode()).isEqualTo(404);
+        assertThat(get(shared, CHAT + "/current").statusCode()).isEqualTo(204);
     }
 
     void login(Browser b, long contactId, long seconds) throws Exception {
@@ -561,11 +634,11 @@ class B2bChatHttpIntegrationTest {
             }
             assertThat(guarded.next()).isEqualTo(SseClient.END);
             assertThat(chat.next("(end)")).isEqualTo(SseClient.END);
-            // 失效之后新的请求按匿名处理：须登录的 401，聊天仍按访客可用
+            // 失效之后新的请求按匿名处理：须登录的 401；会话已绑定联系人，匿名读不到
             assertThat(get(b, "/api/b2b/v1/it-chat-probe/sse", "Accept", "text/event-stream")
                             .statusCode())
                     .isEqualTo(401);
-            assertThat(get(b, CHAT + "/" + id + "/messages").statusCode()).isEqualTo(200);
+            assertThat(get(b, CHAT + "/" + id + "/messages").statusCode()).isEqualTo(404);
         }
         assertThat(output.getAll()).doesNotContain("unexpected error").doesNotContain("Failure in @ExceptionHandler");
         assertThat(output.getAll().lines().filter(l -> l.contains("\"ERROR\"") || l.contains(" ERROR ")))

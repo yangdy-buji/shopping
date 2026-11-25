@@ -28,6 +28,7 @@ public class ChatSessionRow {
     public LocalDateTime waitDeadlineAt;
     public LocalDateTime autoHoldUntil;
     public int unresolvedCount;
+    public Integer handoffRound;
     public Integer cardRound;
     public boolean contactSubmitted;
     public String opportunityNo;

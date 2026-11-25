@@ -11,7 +11,8 @@
 - `B2bRateLimiter`（Redis 固定窗口，Redis 不可用放行）、`B2bIdempotency`（`caller(request)`：联系人 `b2b:{id}`，匿名 `v:{IP 的 HMAC}`；限频键同样用 `SecurityKeys.hmacKey`）
 - `B2bConfigController`：`GET /api/b2b/v1/config`，no-store；`humanOnline`、`businessHours` 取自 `ChatPresenceApi`（聊天没开放时为 false / null）
 - `B2bChatController`：`/api/b2b/v1/chat/sessions/**`（步 3）；开关 `chat.enabled` 关着一律 404；SSE 用 `SseEmitter` 接 `ChatBuyerApi.stream`，`X-Accel-Buffering: no`。`POST …/contact` 等 b2b 询盘接口合入后加
-- `B2bVisitorCookie`（`SHOP_B2B_VID`，HttpOnly、Lax、90 天，Secure 跟随 `shop.security.secure-cookies`）；`HumanChecks`（取端口 `HumanCheck` 的实现；没有实现而 Turnstile 已启用时拒绝，不放行）
+  - 每个聊天接口：开关 → 按 IP 限频 → `identify`（可能换发 Cookie）→ 核归属 → 按会话限频（解析后的号）
+- `B2bVisitorCookie`（`SHOP_B2B_VID`，HttpOnly、Lax、90 天，Secure 跟随 `shop.security.secure-cookies`；`clear()` 给登出用）；`HumanChecks`（取端口 `HumanCheck` 的实现；没有实现而 Turnstile 已启用时拒绝，不放行）
 
 ## 规则
 - 会话 Cookie `SHOP_B2B_SID`，主体 `SessionPrincipal.B2B_CONTACT`；须登录的接口标 `@B2bContactOnly`，取联系人用 `Auth.b2bContact` / `b2bContactOptional`。买家与员工会话在这里等于没登录，越权一律 404。

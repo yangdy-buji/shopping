@@ -239,9 +239,9 @@ class ChatIntegrationTest {
 
     // ---------------------------------------------------------------- 辅助
 
-    record Visitor(String token, long session) {
+    record Visitor(String token, long session, Long contact) {
         ChatCaller caller() {
-            return new ChatCaller(token, null);
+            return new ChatCaller(token, contact);
         }
 
         ChatCaller as(Long contactId) {
@@ -249,9 +249,21 @@ class ChatIntegrationTest {
         }
     }
 
+    /** 登录：绑定并换发凭证。 */
+    Visitor signIn(Visitor v, long contactId) {
+        String token = buyers.identify(v.as(contactId)).newVisitorToken();
+        assertThat(token).isNotNull().isNotEqualTo(v.token());
+        return new Visitor(token, v.session(), contactId);
+    }
+
+    /** 登出：同一个凭证，匿名。 */
+    static Visitor signOut(Visitor v) {
+        return new Visitor(v.token(), v.session(), null);
+    }
+
     Visitor visitor() {
         Opened o = buyers.open(new ChatCaller(null, null), open("en"));
-        return new Visitor(o.newVisitorToken(), o.session().id());
+        return new Visitor(o.newVisitorToken(), o.session().id(), null);
     }
 
     static OpenCommand open(String language) {
@@ -450,6 +462,90 @@ class ChatIntegrationTest {
         assertThat(transcript(v)).containsSubsequence("AGENT_LEFT", "NO_AGENT", "MESSAGE_SAVED");
     }
 
+    @Test
+    void askingForAPersonTwiceWithoutANewMessageIsNotRepeated() {
+        ai.on = true;
+        Visitor v = visitor();
+        say(v, "hello");
+        for (int i = 0; i < 3; i++) {
+            buyers.handoff(v.caller(), v.session());
+        }
+        assertThat(transcript(v)).containsExactly("BUYER", "NO_AGENT");
+        assertThat(published.of(ChatHandoffRequested.class, v.session())).hasSize(1);
+        assertThat(session(v).showContactCard()).isTrue();
+        say(v, "again");
+        buyers.handoff(v.caller(), v.session());
+        assertThat(transcript(v)).containsExactly("BUYER", "NO_AGENT", "BUYER", "NO_AGENT");
+        online();
+        assertThat(buyers.handoff(v.caller(), v.session()).status()).isEqualTo(ChatSessionStatus.WAITING_HUMAN);
+    }
+
+    /** 读时判定：任务还没跑到，读会话、读消息、当前会话看到的都是到期后的状态；接起同样。 */
+    @Test
+    void readsAndAcceptSettleWhatIsOverdue() {
+        Agent a = online();
+        for (int i = 0; i < 4; i++) {
+            Visitor v = visitor();
+            say(v, "hello");
+            back(v, "wait_deadline_at", 61);
+            switch (i) {
+                case 0 -> assertThat(session(v).status()).isEqualTo(ChatSessionStatus.MESSAGE_ONLY);
+                case 1 ->
+                    assertThat(buyers.messages(v.caller(), v.session(), 1, 10).items())
+                            .extracting(ChatMessageView::systemCode)
+                            .contains(ChatSystemCode.NO_AGENT);
+                case 2 ->
+                    assertThat(buyers.current(v.caller()).orElseThrow().status())
+                            .isEqualTo(ChatSessionStatus.MESSAGE_ONLY);
+                default -> failsWith(ChatError.CHAT_CONFLICT, () -> agents.accept(v.session(), a.id()));
+            }
+            // 接起被拒也不回滚到期处理
+            assertThat(row(v).get("status")).isEqualTo("MESSAGE_ONLY");
+        }
+    }
+
+    /** 接起、等待超时、买家关闭同时发生：结果是其中一种合法顺序，序号连续，状态与留痕一致。 */
+    @Test
+    void acceptTimeoutAndBuyerCloseTogetherLeaveAConsistentSession() throws Exception {
+        Agent a = online();
+        for (int round = 0; round < 10; round++) {
+            Visitor v = visitor();
+            say(v, "hello");
+            back(v, "wait_deadline_at", 61);
+            var work = new java.util.concurrent.ConcurrentLinkedQueue<Runnable>(List.of(
+                    () -> agents.accept(v.session(), a.id()),
+                    () -> agents.takeOver(v.session(), a.id()),
+                    route::runOnce,
+                    () -> buyers.close(v.caller(), v.session())));
+            parallel(4, () -> {
+                try {
+                    work.poll().run();
+                } catch (BizException e) {
+                    assertThat(e.code()).isIn("CHAT_CONFLICT", "CHAT_AGENT_FULL");
+                }
+                return null;
+            });
+            List<ChatMessageView> all =
+                    buyers.messages(v.caller(), v.session(), 0, 100).items();
+            assertThat(all)
+                    .extracting(ChatMessageView::seq)
+                    .isEqualTo(IntStream.rangeClosed(1, all.size()).boxed().toList());
+            List<ChatSessionQueryApi.SessionEvent> changes = queries.events(v.session()).stream()
+                    .filter(e -> e.type().equals("STATUS"))
+                    .toList();
+            for (int i = 1; i < changes.size(); i++) {
+                assertThat(changes.get(i).from()).isEqualTo(changes.get(i - 1).to());
+            }
+            Map<String, Object> r = row(v);
+            assertThat(r.get("status")).isEqualTo(changes.getLast().to().name());
+            assertThat(r.get("agent_id") != null).isEqualTo("HUMAN_ACTIVE".equals(r.get("status")));
+            assertThat(r.get("wait_deadline_at") != null).isEqualTo("WAITING_HUMAN".equals(r.get("status")));
+            if ("HUMAN_ACTIVE".equals(r.get("status"))) {
+                agents.end(v.session(), a.id());
+            }
+        }
+    }
+
     /** 要求人工时发现接待的坐席已离线：换到队列，系统消息与序号一起落库。 */
     @Test
     void askingForAPersonSettlesAnAbsentAgentFirst() {
@@ -548,7 +644,9 @@ class ChatIntegrationTest {
                     assertThat(m.agentId()).as("员工 id 不给买家").isNull();
                 });
 
-        // 转交
+        // 转交：目标的问题用目标的文案
+        Agent away = agent();
+        failsWith(ChatError.CHAT_TARGET_OFFLINE, () -> agents.transfer(v.session(), a.id(), away.id()));
         failsWith(ChatError.CHAT_CONFLICT, () -> agents.transfer(v.session(), b.id(), a.id()));
         agents.transfer(v.session(), a.id(), b.id());
         failsWith(ChatError.CHAT_CONFLICT, () -> agents.send(v.session(), a.id(), "client-0002", "x"));
@@ -727,7 +825,7 @@ class ChatIntegrationTest {
             failsWith(ChatError.CHAT_NOT_FOUND, () -> buyers.send(c, mine.session(), msg("x")));
             failsWith(ChatError.CHAT_NOT_FOUND, () -> buyers.handoff(c, mine.session()));
             failsWith(ChatError.CHAT_NOT_FOUND, () -> buyers.close(c, mine.session()));
-            failsWith(ChatError.CHAT_NOT_FOUND, () -> buyers.stream(c, mine.session(), 0, null));
+            failsWith(ChatError.CHAT_NOT_FOUND, () -> buyers.stream(c, mine.session(), 0, null, null));
         }
         failsWith(ChatError.CHAT_NOT_FOUND, () -> buyers.session(mine.caller(), 1L));
         // 过期的访客凭证
@@ -739,28 +837,71 @@ class ChatIntegrationTest {
     }
 
     @Test
-    void signingInBindsTheBrowsersSessionsToTheContact() {
+    void signingInBindsTheBrowsersSessionsAndReplacesTheCredential() {
         long contact = System.nanoTime();
         long stranger = contact + 1;
         Visitor v = visitor();
         say(v, "hello");
-        assertThat(buyers.current(v.as(contact)).orElseThrow().id()).isEqualTo(v.session());
+        Visitor in = signIn(v, contact);
         assertThat(row(v).get("contact_id")).isEqualTo(contact);
+        assertThat(session(in).id()).isEqualTo(v.session());
+        assertThat(buyers.identify(in.caller()).newVisitorToken()).as("只换发一次").isNull();
 
-        // 换一台设备也能看到；同一浏览器登出后仍可用
+        // 旧凭证作废：匿名 404
+        failsWith(ChatError.CHAT_NOT_FOUND, () -> session(v));
+        assertThat(buyers.current(v.caller())).isEmpty();
+        // 换一台设备、没有凭证也能看到
         ChatCaller otherDevice = new ChatCaller(null, contact);
         assertThat(buyers.openSession(otherDevice).orElseThrow().id()).isEqualTo(v.session());
         assertThat(buyers.session(otherDevice, v.session()).id()).isEqualTo(v.session());
         assertThat(buyers.open(otherDevice, open("en")).created()).isFalse();
-        assertThat(session(v).id()).isEqualTo(v.session());
 
-        // 同一浏览器换人登录：看不到，也不会改绑
-        assertThat(buyers.current(v.as(stranger))).isEmpty();
-        failsWith(ChatError.CHAT_NOT_FOUND, () -> buyers.session(v.as(stranger), v.session()));
-        Opened fresh = buyers.open(v.as(stranger), open("en"));
+        // 登出后带着新凭证：等于没有凭证
+        Visitor out = signOut(in);
+        assertThat(buyers.current(out.caller())).isEmpty();
+        assertThat(buyers.openSession(out.caller())).isEmpty();
+        failsWith(ChatError.CHAT_NOT_FOUND, () -> session(out));
+        failsWith(ChatError.CHAT_NOT_FOUND, () -> say(out, "x"));
+        // 登出后的匿名新会话不归前一人，也看不到前一人的
+        Opened fresh = buyers.open(out.caller(), open("en"));
         assertThat(fresh.created()).isTrue();
-        assertThat(fresh.newVisitorToken()).isNotNull().isNotEqualTo(v.token());
+        assertThat(fresh.newVisitorToken()).isNotNull().isNotEqualTo(in.token());
+        Visitor anonymous = new Visitor(fresh.newVisitorToken(), fresh.session().id(), null);
+        say(anonymous, "someone else");
+        assertThat(row(anonymous).get("contact_id")).isNull();
+        failsWith(ChatError.CHAT_NOT_FOUND, () -> buyers.session(otherDevice, anonymous.session()));
+
+        // 同一浏览器换人登录：前一人的看不到，也不会改绑
+        Visitor other = new Visitor(in.token(), v.session(), stranger);
+        assertThat(buyers.identify(other.caller()).newVisitorToken()).isNull();
+        assertThat(buyers.current(other.caller())).isEmpty();
+        failsWith(ChatError.CHAT_NOT_FOUND, () -> session(other));
+        Opened theirs = buyers.open(other.caller(), open("en"));
+        assertThat(theirs.created()).isTrue();
+        assertThat(theirs.newVisitorToken()).isNotNull();
         assertThat(row(v).get("contact_id")).isEqualTo(contact);
+    }
+
+    /** 已登录而没有访客凭证（换设备、清了 Cookie）同时打开：只建一条。 */
+    @Test
+    void oneContactOpeningOnSeveralDevicesAtOnceGetsOneSession() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            ChatCaller c = new ChatCaller(null, System.nanoTime());
+            List<Long> ids =
+                    parallel(6, () -> buyers.open(c, open("en")).session().id());
+            assertThat(Set.copyOf(ids)).hasSize(1);
+        }
+    }
+
+    /** 并发首个登录请求：只换发一次。 */
+    @Test
+    void concurrentFirstRequestsAfterSigningInReplaceTheCredentialOnce() throws Exception {
+        Visitor v = visitor();
+        long contact = System.nanoTime();
+        List<String> tokens =
+                parallel(6, () -> String.valueOf(buyers.identify(v.as(contact)).newVisitorToken()));
+        assertThat(tokens).filteredOn(t -> !"null".equals(t)).hasSize(1);
+        assertThat(buyers.session(v.as(contact), v.session()).id()).isEqualTo(v.session());
     }
 
     // ---------------------------------------------------------------- 密文
@@ -802,7 +943,7 @@ class ChatIntegrationTest {
     @Test
     void systemMessagesFollowTheSessionLanguage() {
         Opened o = buyers.open(new ChatCaller(null, null), open("zh"));
-        Visitor v = new Visitor(o.newVisitorToken(), o.session().id());
+        Visitor v = new Visitor(o.newVisitorToken(), o.session().id(), null);
         say(v, "你好");
         ChatMessageView zh =
                 buyers.messages(v.caller(), v.session(), 1, 1).items().getFirst();
@@ -896,13 +1037,24 @@ class ChatIntegrationTest {
     }
 
     @Test
+    void withNobodyToNotifyTheMailWaitsInsteadOfBeingDropped() throws Exception {
+        Visitor v = visitor();
+        say(v, "hello");
+        mails.sendPending();
+        assertThat(row(v).get("followup_mail_due")).isNotNull();
+        assertThat(row(v).get("followup_mailed_at")).isNull();
+        Agent a = agent();
+        mails.sendPending();
+        assertThat(mailsTo(a.email())).hasSize(1);
+    }
+
+    @Test
     void aReplyToABuyerWhoLeftIsMailedOnceToAVerifiedContact() throws Exception {
         Agent a = online();
         long contact = System.nanoTime();
         String email = "buyer." + contact + "@acme-example.com";
         contacts.addresses.put(contact, new ChatContactDirectory.ContactAddress(email, "zh-CN", "Jane", true));
-        Visitor v = visitor();
-        buyers.current(v.as(contact));
+        Visitor v = signIn(visitor(), contact);
         say(v, "hello");
         agents.accept(v.session(), a.id());
         agents.send(v.session(), a.id(), "reply-0001", "SECRETWORD answer");
@@ -929,7 +1081,7 @@ class ChatIntegrationTest {
         // 买家回来看过了就不发
         agents.send(v.session(), a.id(), "reply-0003", "third");
         int seq = session(v).lastSeq();
-        buyers.messages(v.as(contact), v.session(), seq, 10);
+        buyers.messages(v.caller(), v.session(), seq, 10);
         back(v, "buyer_seen_at", 301);
         back(v, "offline_mailed_at", 1801);
         mails.sendOffline();
@@ -942,8 +1094,7 @@ class ChatIntegrationTest {
         long contact = System.nanoTime();
         String email = "buyer." + contact + "@acme-example.com";
         contacts.addresses.put(contact, new ChatContactDirectory.ContactAddress(email, "en-US", "Jane", false));
-        Visitor v = visitor();
-        buyers.current(v.as(contact));
+        Visitor v = signIn(visitor(), contact);
         say(v, "hello");
         agents.accept(v.session(), a.id());
         agents.send(v.session(), a.id(), "reply-0001", "answer");
@@ -965,24 +1116,23 @@ class ChatIntegrationTest {
     @Test
     void anonymizingAContactClearsTheirConversationsAndCredentials() {
         long contact = System.nanoTime();
-        Visitor v = visitor();
-        buyers.current(v.as(contact));
+        Visitor v = signIn(visitor(), contact);
         say(v, "my secret SECRETWORD");
         jdbc.sql("INSERT INTO chat_summary (id, session_id, version_no, upto_seq, content_cipher, created_at)"
                         + " VALUES (?, ?, 1, 1, ?, UTC_TIMESTAMP(3))")
                 .params(System.nanoTime(), v.session(), cipher.encrypt("{}".getBytes(StandardCharsets.UTF_8)))
                 .update();
-        // 登出后在同一浏览器又开了一条没有归属的会话
+        // 关掉后又开了一条
         buyers.close(v.caller(), v.session());
-        long second = buyers.open(v.caller(), open("en")).session().id();
-        Visitor unbound = new Visitor(v.token(), second);
-        say(unbound, "second");
+        Visitor second = new Visitor(
+                v.token(), buyers.open(v.caller(), open("en")).session().id(), contact);
+        say(second, "second");
         Visitor bystander = visitor();
         say(bystander, "other");
 
         assertThat(privacyApi.anonymizeContact(contact)).isEqualTo(2);
         assertThat(privacyApi.anonymizeContact(contact)).isZero();
-        for (Visitor x : List.of(v, unbound)) {
+        for (Visitor x : List.of(v, second)) {
             Map<String, Object> r = row(x);
             assertThat(r.get("status")).isEqualTo("CLOSED");
             for (String c : List.of("contact_id", "visitor_id", "page", "listing_slug", "list_slugs", "agent_name")) {
@@ -996,7 +1146,7 @@ class ChatIntegrationTest {
                     .isZero();
             assertThat(count("chat_message", x.session())).as("条数保留作统计").isPositive();
             failsWith(ChatError.CHAT_NOT_FOUND, () -> session(x));
-            failsWith(ChatError.CHAT_NOT_FOUND, () -> buyers.session(x.as(contact), x.session()));
+            failsWith(ChatError.CHAT_NOT_FOUND, () -> buyers.session(new ChatCaller(null, contact), x.session()));
             failsWith(ChatError.CHAT_NOT_FOUND, () -> agents.takeOver(x.session(), 1L));
         }
         assertThat(queries.latestSummary(v.session())).isEmpty();
@@ -1010,7 +1160,7 @@ class ChatIntegrationTest {
     }
 
     @Test
-    void retentionDeletesAnonymousSessionsAfter90DaysAndAnonymizesTheRestAfter24Months() {
+    void retentionDeletesAnonymousSessionsAfter90DaysAndLeavesOpportunitiesToB2b() {
         ChatRetentionJob job = new ChatRetentionJob(privacy, settings, time, null);
         Visitor young = visitor();
         Visitor old = visitor();
@@ -1031,12 +1181,10 @@ class ChatIntegrationTest {
                 .update();
         // 匿名化后没有联系人与商机，不能被当成匿名会话删掉：留作统计
         long contact = System.nanoTime();
-        Visitor signedIn = visitor();
-        buyers.current(signedIn.as(contact));
+        Visitor signedIn = signIn(visitor(), contact);
         say(signedIn, "text");
         back(signedIn, "last_activity_at", 735L * 86_400);
-        Visitor erased = visitor();
-        buyers.current(erased.as(contact + 1));
+        Visitor erased = signIn(visitor(), contact + 1);
         say(erased, "text");
         privacyApi.anonymizeContact(contact + 1);
         back(erased, "last_activity_at", 91L * 86_400);
@@ -1056,7 +1204,8 @@ class ChatIntegrationTest {
                         .single())
                 .isZero();
         assertThat(row(withOpportunity).get("anonymized_at")).isNull();
-        assertThat(row(ancient).get("anonymized_at")).isNotNull();
+        // 有商机的随商机，由 b2b 调匿名化接口
+        assertThat(row(ancient).get("anonymized_at")).isNull();
         for (Visitor v : List.of(signedIn, erased)) {
             assertThat(row(v).get("anonymized_at")).isNotNull();
             assertThat(row(v).get("contact_id")).isNull();

@@ -42,13 +42,12 @@ class ChatPrivacy implements ChatPrivacyApi {
     @Override
     public int anonymizeContact(long contactId) {
         // 先作废凭证：之后没人能再往这些会话里写或建新会话
-        List<Long> visitorIds = tx.execute(s -> {
-            List<Long> ids = visitors.idsOfContact(contactId);
+        tx.executeWithoutResult(s -> {
             visitors.deleteOfContact(contactId);
-            return ids;
+            sessions.deleteContactLock(contactId);
         });
         int n = 0;
-        for (Long id : sessions.idsOfContact(contactId, visitorIds)) {
+        for (Long id : sessions.idsOfContact(contactId)) {
             if (anonymizeSession(id)) {
                 n++;
             }
@@ -109,10 +108,10 @@ class ChatPrivacy implements ChatPrivacyApi {
                 .orElse(false)));
     }
 
-    /** 到期的有商机 / 有联系人的会话匿名化；锁行后复核。 */
+    /** 到期的登录过而没有商机的会话匿名化；锁行后复核（刚提交了联系方式的随商机，不在这里处理）。 */
     boolean anonymizeExpired(long sessionId, LocalDateTime cutoff) {
         return Boolean.TRUE.equals(tx.execute(s -> sessions.lock(sessionId)
-                .filter(r -> r.anonymizedAt == null && r.lastActivityAt.isBefore(cutoff))
+                .filter(r -> r.anonymizedAt == null && r.opportunityNo == null && r.lastActivityAt.isBefore(cutoff))
                 .map(r -> {
                     anonymize(r);
                     return true;
@@ -124,8 +123,8 @@ class ChatPrivacy implements ChatPrivacyApi {
         return sessions.anonymousBefore(cutoff, limit);
     }
 
-    List<Long> retainedBefore(LocalDateTime cutoff, int limit) {
-        return sessions.retainedBefore(cutoff, limit);
+    List<Long> contactOnlyBefore(LocalDateTime cutoff, int limit) {
+        return sessions.contactOnlyBefore(cutoff, limit);
     }
 
     void deleteExpiredVisitors(LocalDateTime now, int limit) {

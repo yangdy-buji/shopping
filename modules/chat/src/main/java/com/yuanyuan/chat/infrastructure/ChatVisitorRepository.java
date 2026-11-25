@@ -1,7 +1,6 @@
 package com.yuanyuan.chat.infrastructure;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -33,10 +32,11 @@ public class ChatVisitorRepository {
                 .update();
     }
 
-    /** 只绑定还没有联系人的。 */
-    public boolean bind(long id, long contactId, LocalDateTime now) {
-        return jdbc.sql("UPDATE chat_visitor SET contact_id = ?, updated_at = ? WHERE id = ? AND contact_id IS NULL")
-                        .params(contactId, now, id)
+    /** 绑定联系人并换发令牌：旧哈希立即作废。只绑定还没有联系人的。 */
+    public boolean bind(long id, long contactId, String newTokenHash, LocalDateTime expiresAt, LocalDateTime now) {
+        return jdbc.sql("UPDATE chat_visitor SET contact_id = ?, token_hash = ?, expires_at = ?, updated_at = ?"
+                                + " WHERE id = ? AND contact_id IS NULL")
+                        .params(contactId, newTokenHash, expiresAt, now, id)
                         .update()
                 == 1;
     }
@@ -45,13 +45,6 @@ public class ChatVisitorRepository {
         jdbc.sql("UPDATE chat_visitor SET expires_at = ?, updated_at = ? WHERE id = ?")
                 .params(expiresAt, now, id)
                 .update();
-    }
-
-    public List<Long> idsOfContact(long contactId) {
-        return jdbc.sql("SELECT id FROM chat_visitor WHERE contact_id = ?")
-                .param(contactId)
-                .query(Long.class)
-                .list();
     }
 
     /** 作废该联系人的访客凭证。 */
