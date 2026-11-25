@@ -152,8 +152,13 @@ class B2bOpportunityIntegrationTest {
         final List<Long> ids = new CopyOnWriteArrayList<>();
 
         @TransactionalEventListener
-        void on(ContactAnonymized e) {
+        public void on(ContactAnonymized e) {
             ids.add(e.contactId());
+        }
+
+        /** bean 会被代理，字段只能经方法读。 */
+        public List<Long> received() {
+            return ids;
         }
     }
 
@@ -1103,7 +1108,7 @@ class B2bOpportunityIntegrationTest {
         assertThat(tx(() -> privacy.anonymize(c.contactId())).alreadyAnonymized())
                 .isTrue();
         assertThat(privacy.purgeFiles(c.contactId())).isZero();
-        assertThat(anonymized.ids).filteredOn(id -> id == c.contactId()).hasSize(2);
+        assertThat(anonymized.received()).filteredOn(id -> id == c.contactId()).hasSize(2);
         // 同一邮箱再来是新联系人
         assertThat(of(inquiries.submit(form(email, b -> {})), email).contactId())
                 .isNotEqualTo(c.contactId());
