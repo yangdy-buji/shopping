@@ -648,7 +648,7 @@ class ChatAiIntegrationTest {
         say(v, "how much?");
         assertThat(awaitAi(v, 1).getFirst().text()).startsWith("Pricing depends");
         assertThat(replies).hasSize(2);
-        assertThat(lastUser(replies.getLast())).contains("previous draft was rejected (money;
+        assertThat(lastUser(replies.getLast())).contains("previous draft was rejected (money");
     }
 
     @Test
