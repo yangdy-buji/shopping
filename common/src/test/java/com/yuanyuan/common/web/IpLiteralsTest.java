@@ -29,10 +29,21 @@ class IpLiteralsTest {
                 "[2001:db8::1]",
                 "fe80::1%eth0",
                 "203.0.113.7, 198.51.100.1",
-                "2001:db8:::1"
+                "2001:db8:::1",
+                ".:1",
+                "..:x",
+                "..:1"
             })
     void rejectsAnythingElse(String value) {
         assertThat(IpLiterals.canonical(value)).isEmpty();
+    }
+
+    /** 首字符不是十六进制位或冒号的，getByName 会当主机名查 DNS，必须在形状上就拦下。 */
+    @ParameterizedTest
+    @ValueSource(strings = {".:1", "..:x", "..:1", ".1:", "g::1"})
+    void neverReachesNameResolution(String value) {
+        assertThat(TrustedProxyFilter.IPV6.matcher(value).matches()).isFalse();
+        assertThat(TrustedProxyFilter.literal(value)).isNull();
     }
 
     @Test

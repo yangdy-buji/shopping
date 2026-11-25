@@ -1,11 +1,15 @@
 package com.yuanyuan.web.b2b;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -97,17 +101,35 @@ class EdgeKeyFilterTest {
         }
     }
 
+    /** 配得不合规：照常启动，整组密钥作废（合规的那把也不能用），只停 B2B；ERROR 日志不带密钥值。 */
     @Test
-    void badConfigurationFailsFastWithoutLeakingTheKey() {
+    void badConfigurationMakesOnlyB2bUnavailableWithoutLeakingTheKey() throws Exception {
         String weak = "s".repeat(31);
-        assertThatThrownBy(() -> filter(A, weak))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("32")
-                .hasMessageNotContaining(weak);
-        assertThatThrownBy(() -> filter(A, B, "c".repeat(32)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("at most 2")
-                .hasMessageNotContaining(A);
+        for (String[] keys : List.of(new String[] {A, weak}, new String[] {A, B, "c".repeat(32)})) {
+            Logger logger = (Logger) LoggerFactory.getLogger(EdgeKeyFilter.class);
+            ListAppender<ILoggingEvent> appender = new ListAppender<>();
+            appender.start();
+            logger.addAppender(appender);
+            EdgeKeyFilter f;
+            try {
+                f = filter(keys);
+            } finally {
+                logger.detachAppender(appender);
+            }
+            assertThat(appender.list).singleElement().satisfies(e -> {
+                assertThat(e.getLevel()).isEqualTo(Level.ERROR);
+                assertThat(e.getFormattedMessage()).contains("B2B_EDGE_KEYS").doesNotContain(keys);
+            });
+            for (String key : keys) {
+                for (String uri : SPELLINGS) {
+                    Result r = run(f, uri, key);
+                    assertThat(r.passed()).as(uri).isFalse();
+                    assertThat(r.response().getStatus()).as(uri).isEqualTo(503);
+                    assertThat(r.response().getContentAsString()).contains("B2B_EDGE_UNAVAILABLE");
+                }
+            }
+            assertThat(run(f, "/api/buyer/v1/cart", null).passed()).isTrue();
+        }
     }
 
     // ---------------------------------------------------------------- 来源 IP

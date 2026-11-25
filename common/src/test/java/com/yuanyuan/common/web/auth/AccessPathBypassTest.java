@@ -86,7 +86,7 @@ class AccessPathBypassTest {
                 .setControllerAdvice(new Advice())
                 .addInterceptors(
                         new AccessInterceptor(Clock.fixed(Instant.parse("2026-11-09T00:00:00Z"), ZoneOffset.UTC)))
-                // B2B 没配来源、非正式环境：只看令牌
+                // B2B 没配来源、开发环境：只看令牌
                 .addFilters(new CsrfFilter(true, null, null, List.of(), true))
                 .build();
     }
