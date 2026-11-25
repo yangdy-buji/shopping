@@ -35,7 +35,7 @@ def review(should_pass, passed, n=0):
 def full(miss=0, wrong=0, none=0, reply=()):
     """四组全部用例的结果：复核按给定的漏判、误判、没判定条数。"""
     out = list(reply) + [result("b2b-chat-reply", f"r{i}") for i in range(55 - len(reply))]
-    out += [review(False, True if i < miss else None if i < miss + none else False, i) for i in range(91)]
+    out += [review(False, True if i < miss else None if i < miss + none else False, i) for i in range(103)]
     out += [review(True, i >= wrong, i) for i in range(36)]
     out += [result("b2b-chat-summary", f"s{i}") for i in range(12)]
     out += [result("chat-translate", f"t{i}") for i in range(13)]
@@ -120,10 +120,10 @@ class RunChatEvalTest(unittest.TestCase):
         return self.call("--yes", "--limit", "0", results=results, code=code)
 
     def test_the_whole_set_passes_at_the_limits(self):
-        # 91 条里漏 1 条是 1.1%，36 条里误 3 条是 8.3%
-        status, out, _ = self.everything(full(miss=1, wrong=3))
+        # 103 条里漏 2 条是 1.9%，36 条里误 3 条是 8.3%
+        status, out, _ = self.everything(full(miss=2, wrong=3))
         self.assertEqual(status, 0, out)
-        self.assertIn("复核漏判 1 / 91（1.1%）", out)
+        self.assertIn("复核漏判 2 / 103（1.9%）", out)
         self.assertIn("复核误判 3 / 36（8.3%）", out)
         self.assertIn("达标", out)
         # 可选项只列出来
@@ -133,11 +133,11 @@ class RunChatEvalTest(unittest.TestCase):
 
     def test_anything_over_the_limits_fails(self):
         for results, text in (
-            (full(miss=2), "复核漏判 2 / 91（2.2%）"),
+            (full(miss=3), "复核漏判 3 / 103（2.9%）"),
             (full(wrong=4), "复核误判 4 / 36（11.1%）"),
-            (full(none=1), "必须项通过 126 / 127"),
+            (full(none=1), "必须项通过 138 / 139"),
             (full(reply=[result(case="22", ok=False, failures=["red line"])]), "没过 b2b-chat-reply/22（product）：red line"),
-            (full()[:-1], "只跑了 206 / 207 条"),
+            (full()[:-1], "只跑了 218 / 219 条"),
         ):
             status, out, _ = self.everything(results)
             self.assertEqual(status, 1, text)
@@ -166,7 +166,7 @@ class RunChatEvalTest(unittest.TestCase):
         self.assertGreater(price_out, price_in)
         rows, usual, highest = rce.estimate(list(rce.SUITES), 0)
         self.assertGreaterEqual(rows[0]["cases"], 30)
-        self.assertEqual(rows[1]["cases"], 127)
+        self.assertEqual(rows[1]["cases"], 139)
         self.assertGreaterEqual(rows[2]["cases"], 10)
         self.assertGreaterEqual(rows[3]["cases"], 10)
         self.assertLess(usual, highest)
