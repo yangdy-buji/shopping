@@ -57,6 +57,7 @@
 - 发信上限：确认信同一联系人 24 小时 5 封（`ContactTokens.CONFIRMS_PER_DAY`，按令牌数；令牌由询盘号推出，补投不多签）、内部新商机信与升 SALES 通知合计 10 封，超过只在时间线记 EMAIL skipped。
 - `requestLink` 同步部分不查库（防枚举），后台是自己的有界线程池，满了丢弃；令牌原文只在邮件里，不进事件、日志。登录链接用 `sendNow`，确认信与员工信用 `sendForEvent`，都带业务身份；采购商的带 `b2b.reply-to`。
 - 附件：先写对象再落库、落库失败删对象；清理先认领（`purge_at`，认领后不能再引用）再删对象再删行。对象键前缀 `b2b/attachment/` 不在 `ObjectStorage.PUBLIC_PREFIXES`，只能经 `AttachmentApi.read` 取。
+- 报表统计 `api.OpportunityReportApi`（`OpportunityReportRepository`，只读；漏斗按状态记录算到过哪一段，口径见 `docs/runbook/b2b-chat.md`）。
 - 买家看报价经 `api.BuyerQuoteApi`（T6 定义，T7 实现；web-b2b 可选注入）：只有 SENT、发给本人的。
 - 报价按 `b2b_quote.contact_id` 可见：同一会话并入的商机可能有两个邮箱的询盘。合并商机时要把询盘的 `opportunity_id` 一起改指保留的一条。
 - 后台商机（步 2 T7，b2b-#30）：`api.OpportunityAdminApi`、`QuoteAdminApi`、`BuyerQuoteApi`、`AssignRuleApi`、`ContactPrivacyApi`，查看人 `B2bViewer`。可见范围与动作只在 `OpportunityAccess` + `OpportunityActionPolicy`（归属 `Ownership`）判，列表 SQL 条件与它一致；写方法 `MANDATORY` 事务、先锁商机行再判版本；`createManual` 自己开新事务。

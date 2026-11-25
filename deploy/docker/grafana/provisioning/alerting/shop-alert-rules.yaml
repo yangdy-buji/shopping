@@ -1172,3 +1172,86 @@ groups:
         annotations:
           summary: 'AI 接待连续失败 5 次，停 2 分钟（转人工或留言）；反复出现时看服务商状态、key 与余额，必要时关 chat.ai'
           runbook_url: docs/runbook/b2b-chat.md#chat_ai_degraded
+      # 询盘量小，一次 5xx 就可能丢一条询盘，不设最小请求数。新出现的序列 increase 为 0，所以另加“10 分钟前还没有的序列”的当前值
+      - uid: shop-b2b-inquiry-5xx
+        title: B2B 询盘接口 5xx
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(sum(increase(http_server_requests_seconds_count{job="web",uri=~"/api/b2b/v1/inquiries|/api/b2b/v1/uploads|/api/b2b/v1/chat/sessions/[^/]+/contact",status=~"5.."}[10m])) or vector(0)) + (sum(http_server_requests_seconds_count{job="web",uri=~"/api/b2b/v1/inquiries|/api/b2b/v1/uploads|/api/b2b/v1/chat/sessions/[^/]+/contact",status=~"5.."} unless http_server_requests_seconds_count{job="web",uri=~"/api/b2b/v1/inquiries|/api/b2b/v1/uploads|/api/b2b/v1/chat/sessions/[^/]+/contact",status=~"5.."} offset 10m) or vector(0))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '10 分钟内 B2B 询盘提交、附件上传或聊天留联系方式出现 5xx：买家可能没有提交成功（站点会提示改走邮件）'
+          runbook_url: docs/runbook/b2b-chat.md#询盘接口-5xx
+      # worker 限频 10 分钟打一次：窗口取 15 分钟，持续期间不会反复恢复再触发
+      - uid: shop-chat-followup-overdue
+        title: 在线聊天待处理超过 30 分钟
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              instant: true
+              queryType: instant
+              expr: 'sum(count_over_time({service="worker"} |= "CHAT_FOLLOWUP_OVERDUE" [15m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P3
+        annotations:
+          summary: '有聊天留言或没回完的会话置待跟进超过 30 分钟没人处理'
+          runbook_url: docs/runbook/b2b-chat.md#chat_followup_overdue
+      # 预算用完后路由不再调 AI，调用次数里看不到，所以按 worker 看护的日志；限频同上
+      - uid: shop-chat-ai-budget
+        title: 聊天 AI 预算用完
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              instant: true
+              queryType: instant
+              expr: 'sum(count_over_time({service="worker"} |= "CHAT_AI_BUDGET_EXHAUSTED" [15m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: 'b2b-chat 角色预算或 AI 总预算本月已用完，AI 接待、总结与翻译都停了（买家转人工或留言）'
+          runbook_url: docs/runbook/b2b-chat.md#chat_ai_budget_exhausted

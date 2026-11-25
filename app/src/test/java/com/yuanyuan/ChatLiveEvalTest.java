@@ -50,7 +50,11 @@ class ChatLiveEvalTest extends ChatEvalBase {
                 .split(","));
         List<Map<String, Object>> results = new ArrayList<>();
         for (String suite : suites) {
-            for (Case c : cases(suite).stream().limit(limit).toList()) {
+            List<Case> all = cases(suite);
+            int n = Math.min(limit, all.size());
+            for (int i = 0; i < n; i++) {
+                // 均匀取，小样本也覆盖各类
+                Case c = all.get(i * all.size() / n);
                 results.add(one(c));
                 Files.createDirectories(OUT.getParent());
                 Files.writeString(OUT, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(results));

@@ -14,6 +14,7 @@ import com.yuanyuan.chat.api.ChatMessageView.Citation;
 import com.yuanyuan.chat.api.ChatSender;
 import com.yuanyuan.chat.api.ChatSessionQueryApi;
 import com.yuanyuan.chat.api.ChatSessionQueryApi.Summary;
+import com.yuanyuan.chat.api.ChatSessionStatus;
 import com.yuanyuan.chat.application.ChatTestAccess;
 import com.yuanyuan.chat.application.ChatTestAccess.Said;
 import com.yuanyuan.common.i18n.ShopMessages;
@@ -228,10 +229,9 @@ abstract class ChatEvalBase {
         sysConfig.invalidate();
     }
 
-    /** @param outcome ANSWERED，或会话事件 AI 的原因（BLOCKED、REFUSED、TIMEOUT …） */
+    /** @param outcome ANSWERED，或会话事件 AI 的原因（BLOCKED、REFUSED、TIMEOUT …）；没交给 AI 为 NO_AI */
     record Got(String outcome, String handoff, String text, String original, String language, List<String> cites) {}
 
-    /** @param fixedOutcomes AI 给出消息时的非正常去向 */
     Got runReply(Case c) {
         JsonNode j = c.json();
         Opened o = buyers.open(
@@ -253,12 +253,12 @@ abstract class ChatEvalBase {
                                 UUID.randomUUID().toString(), j.path("message").asString(), null, null))
                 .seq();
         await().atMost(Duration.ofSeconds(90))
-                .until(() -> answer(id, seq).isPresent() || !events(id).isEmpty());
+                .until(() -> answer(id, seq).isPresent() || !events(id).isEmpty() || noAi(id));
         // AI 消息与事件同一事务写；AI 不可用时只有事件
         List<String> events = events(id);
         Optional<ChatMessageView> m = answer(id, seq);
         return new Got(
-                events.isEmpty() ? "ANSWERED" : events.getLast(),
+                !events.isEmpty() ? events.getLast() : m.isPresent() ? "ANSWERED" : "NO_AI",
                 handoffs.all.stream()
                         .filter(e -> e.bizNo().equals(Long.toString(id)))
                         .map(ChatHandoffRequested::reason)
@@ -274,6 +274,13 @@ abstract class ChatEvalBase {
         return queries.messages(session, after, 50).stream()
                 .filter(m -> m.sender() == ChatSender.AI)
                 .findFirst();
+    }
+
+    /** 根本没交给 AI（预算用完、开关关着、熔断）。 */
+    private boolean noAi(long session) {
+        return queries.find(session)
+                .filter(v -> v.status() == ChatSessionStatus.MESSAGE_ONLY)
+                .isPresent();
     }
 
     private List<String> events(long session) {

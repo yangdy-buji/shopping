@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 指标 | 应用 `/actuator/prometheus`（管理端口 8081） | Micrometer：HTTP（按 SLO 阈值分桶）、JVM、Hikari、任务心跳、事件积压、依赖健康、业务计数。OTel 代理只导出链路（`OTEL_METRICS_EXPORTER=none`） |
 | 采集 | `deploy/docker/alloy/config.alloy` | alloy 发现本 compose 项目（`SHOP_COMPOSE_PROJECT`）的 web / worker 容器，每 15 秒抓取，remote write 到 lgtm 内的 Prometheus；`job` = web / worker |
-| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，37 条，PromQL（`shop-policy-static-fallback` 一条为 LogQL，买家站日志）；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
+| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，46 条，PromQL（`shop-policy-static-fallback` 与 B2B 站点、聊天 AI / 待处理的几条为 LogQL）；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
 | 联系点与通知策略 | `deploy/docker/grafana/provisioning/alerting/shop-contact-points.yaml` | `shop-email`（邮件，默认）、`shop-email-webhook`（邮件 + webhook，配置了 webhook 时）、`shop-webhook`（只 webhook）；按 severity 分路由与重复间隔；旧联系点 `shop-mailpit` 由 provisioning 删除 |
 | 看板 | `deploy/docker/grafana/dashboards/*.json` | `shop / 交易健康`（业务漏斗、下单与支付、错误率、p95、事件与任务心跳）、`shop / 应用资源`（依赖健康、JVM、CPU、连接池、重启） |
 
@@ -113,6 +113,11 @@ staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加�
 | shop-restart-loop | P2 | 30 分钟内重启 ≥ 2 次（疑似 OOM） | 同上 |
 | shop-supply-wallet-low | P2 | 供应商余额只够 < 3 天平均采购（`shop_supply_wallet_days_left`，平台 SPI S9） | [供应商余额与资金对账](incidents.md#供应商余额与资金对账) |
 | shop-supply-recon-diff | P2 | 供应商余额流水对账有次日复核仍不平的差异（`shop_supply_recon_open_diffs`） | 同上 |
+| shop-b2b-site-publish-failed / -unavailable / -drift | P2 | B2B 站点发布失败、不可用而召回待下架、站点漂移（LogQL） | [b2b-site](b2b-site.md) |
+| shop-b2b-inquiry-5xx | P2 | 10 分钟内询盘提交、附件上传、聊天留联系方式有 5xx（不设最小请求数） | [询盘接口 5xx](b2b-chat.md#询盘接口-5xx) |
+| shop-chat-ai-degraded | P2 | 10 分钟内聊天 AI（回答或翻译）连续 5 次失败而停用（LogQL） | [CHAT_AI_DEGRADED](b2b-chat.md#chat_ai_degraded) |
+| shop-chat-ai-budget | P2 | 聊天 AI 的角色预算或 AI 总预算本月用完（LogQL） | [CHAT_AI_BUDGET_EXHAUSTED](b2b-chat.md#chat_ai_budget_exhausted) |
+| shop-chat-followup-overdue | P3 | 有会话置待跟进超过 30 分钟（LogQL） | [CHAT_FOLLOWUP_OVERDUE](b2b-chat.md#chat_followup_overdue) |
 | shop-db-pool-pending | P3 | 有请求等待数据库连接，持续 5 分钟 | [数据库故障](incidents.md#数据库故障) |
 
 拒付率口径：卡组织与 Stripe 按自然月、以当月拒付数 / 当月交易数计；告警用 24 小时滑动窗口的开立数 / 支付成功数近似，目的是尽早发现激增，月度拒付率以 Stripe Dashboard 为准。表达式已用 promtool 单元测试验证（1% → P2、0.5% → 不告警、低量 10 笔 → 两条均告警、高量 10 笔 / 2400 笔 → 只 P2）。
