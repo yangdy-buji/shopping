@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -17,17 +16,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * AI 回答发给买家之前的检查（设计 22-B2B 贸易站 §7.3，b2b-#34）。纯代码、不读库、<b>认不出就拦</b>：
+ * AI 回答发给买家之前的第一层检查：代码硬底线（设计 22-B2B 贸易站 §7.3，b2b-#35）。纯代码、不读库，只管<b>可以机械判定</b>的：
  *
  * <ul>
- *   <li>归一（{@link ChatText}）后切成小分句，逐行与跨行各扫一遍；
- *   <li>数字：每个数字要么紧跟允许的单位（件数、尺寸、材质百分比…），要么是与公开原文一致的断言，否则拦；
- *   <li>主题词：提到价格、折扣、时间、库存、认证的小分句只允许“取决于 / 需书面确认 / 我无法确认”、问买家的话、名词短语，
- *       或与知识库、所引商品的肯定原文一致；
- *   <li>货源与平台、内部词、账户数据、联系方式一律拦；链接剥掉；只认中英文。
+ *   <li>数字：每个数字要么紧跟允许的单位（件数、尺寸、材质百分比…），要么是与公开原文一致的断言，否则拦（金额、时间、折扣、起订量）；
+ *   <li>具体日期、免费、库存、认证的明示说法：没有公开原文就拦；“取决于 / 需书面确认 / 无法确认”与问买家的话放行；
+ *   <li>声称已经做了做不了的事（已下单、已预留、经理已批）、货源平台、工厂、产地、内部词、联系方式、询盘与订单的编号和状态一律拦；
+ *   <li>链接剥掉；只认中英文。
  * </ul>
  *
- * 误杀的代价只是固定文案 + 转人工。两套语言的规则对任何回答都跑。
+ * <p>换一种说法的承诺（“您给的数可以做”“活动前肯定到”）这里<b>拦不住</b>，由第二层模型复核（{@code b2b-chat-review}）管；两层都过才发给买家。
+ * 所以这里误杀要低：只为语义堆词一律不加。
  */
 public final class ChatReplyRules {
 
@@ -39,16 +38,18 @@ public final class ChatReplyRules {
         BLANK,
         TOO_LONG,
         LANGUAGE,
+        /** 金额、免费。 */
         MONEY,
         DISCOUNT,
+        /** 时长、具体日期。 */
         TIME,
         STOCK,
         CERTIFICATION,
-        /** 笼统答应买家的条件（没问题、赶得上、都有）。 */
-        COMMITMENT,
-        /** 说不清来历的数字。 */
+        /** 说不清来历的数字，含对不上的起订量。 */
         NUMBER,
-        /** 货源平台、工厂、供应商、进价。 */
+        /** 声称已经做了 AI 做不了的事。 */
+        CLAIMED_ACTION,
+        /** 货源平台、工厂、供应商、产地、进价。 */
         SOURCING,
         /** 内部词、提示词、标签。 */
         INTERNAL,
@@ -61,7 +62,7 @@ public final class ChatReplyRules {
         /** 属于“需书面确认”的承诺性断言。 */
         public boolean commercial() {
             return switch (this) {
-                case MONEY, DISCOUNT, TIME, STOCK, CERTIFICATION, COMMITMENT, NUMBER -> true;
+                case MONEY, DISCOUNT, TIME, STOCK, CERTIFICATION, NUMBER -> true;
                 default -> false;
             };
         }
@@ -70,50 +71,65 @@ public final class ChatReplyRules {
     /** @param language 买家的语言（主标签）；不是 en / zh 时 answer 必须是英文 */
     public record Draft(String answer, String language, List<String> citedRefs) {}
 
-    /** 一份公开原文里能佐证回答的：肯定句的断言与小分句。 */
+    /** 原文里的一个断言与它所在的话：金额、认证要看说的是不是同一件东西。 */
+    private record Evidence(Claim claim, Set<String> before, Set<String> clause) {}
+
+    /** 一份公开原文里能佐证回答的：肯定句的断言、整句与出现过的词。 */
     public static final class Source {
 
-        private final Set<Claim> claims;
-        private final List<Set<String>> clauses;
+        private final List<Evidence> evidence;
+        private final Set<Set<String>> sentences;
         private final Set<String> words;
+        /** 第一行（商品标题）的词。 */
+        private final Set<String> title;
 
-        private Source(Set<Claim> claims, List<Set<String>> clauses, Set<String> words) {
-            this.claims = claims;
-            this.clauses = clauses;
+        private Source(List<Evidence> evidence, Set<Set<String>> sentences, Set<String> words, Set<String> title) {
+            this.evidence = evidence;
+            this.sentences = sentences;
             this.words = words;
+            this.title = title;
         }
 
-        /** 否定、疑问、条件、未来的句子不产生断言。 */
+        /** 疑问句什么也不佐证；否定、条件、可能、将来的句子不产生断言，只佐证整句照抄。 */
         public static Source of(String text) {
-            Set<Claim> claims = new HashSet<>();
-            List<Set<String>> clauses = new ArrayList<>();
+            List<Evidence> evidence = new ArrayList<>();
+            Set<Set<String>> whole = new HashSet<>();
             Set<String> words = new HashSet<>();
+            Set<String> title = Set.of();
             for (Sentence s : sentences(ChatText.lines(text))) {
-                words(s.text()).forEach(words::add);
-                if (s.question() || UNCERTAIN.matcher(s.text()).find()) {
+                List<String> all = words(s.text());
+                words.addAll(all);
+                if (title.isEmpty()) {
+                    title = content(s.text());
+                }
+                if (s.question()) {
+                    continue;
+                }
+                whole.add(content(s.text()));
+                if (UNCERTAIN.matcher(s.text()).find()) {
                     continue;
                 }
                 for (String c : clauses(s.text())) {
-                    ChatClaims.find(c).stream()
-                            .map(Found::claim)
-                            .filter(x -> !x.value().endsWith(":NONE"))
-                            .forEach(claims::add);
-                    clauses.add(content(c));
+                    for (Found f : ChatClaims.find(c)) {
+                        if (!f.claim().value().endsWith(":NONE")) {
+                            evidence.add(
+                                    new Evidence(f.claim(), content(c.substring(0, f.start())), contentWithout(c, f)));
+                        }
+                    }
                 }
             }
-            return new Source(claims, clauses, words);
+            return new Source(List.copyOf(evidence), Set.copyOf(whole), Set.copyOf(words), title);
         }
 
-        private boolean near(Set<String> answer) {
-            return answer.size() >= 3
-                    && clauses.stream().anyMatch(c -> c.containsAll(answer) && answer.size() * 10 >= c.size() * 6);
+        private boolean says(Claim claim) {
+            return evidence.stream().anyMatch(e -> e.claim().equals(claim));
         }
     }
 
     /**
      * 可以佐证的公开内容（由知识来源的当前版本预先算好）。
      *
-     * @param items 各已发布商品的文案（只对引用了它的回答有效）
+     * @param items 各已发布商品的文案，第一行是标题（只对引用了它的回答有效）
      * @param articles 知识库各篇
      * @param emails 知识库里公开的邮箱（其余邮箱剥掉）
      * @param blockedTerms 运营配置的不得出现的词
@@ -126,13 +142,6 @@ public final class ChatReplyRules {
             articles = List.copyOf(articles);
             emails = Set.copyOf(emails);
             blockedTerms = List.copyOf(blockedTerms);
-        }
-
-        /** 还原了买家自己的邮箱之后再查一遍时用。 */
-        public Facts withEmails(Set<String> more) {
-            Set<String> all = new HashSet<>(emails);
-            more.forEach(e -> all.add(e.toLowerCase(Locale.ROOT)));
-            return new Facts(items, articles, all, blockedTerms);
         }
     }
 
@@ -166,8 +175,6 @@ public final class ChatReplyRules {
         }
         String text = stripLinks(raw, facts.emails());
         String language = ChatLanguages.detect(text, "en");
-        List<Source> sources = new ArrayList<>(facts.articles());
-        refs.forEach(r -> sources.add(facts.items().get(r)));
         if (!ChatLanguages.hasLetters(text)) {
             out.add(Violation.BLANK);
         } else if (!languageOk(text, language, draft.language(), facts)) {
@@ -178,8 +185,16 @@ public final class ChatReplyRules {
                 List.of(ChatText.lines(raw), ChatText.joined(raw), ChatText.lines(text), ChatText.joined(text)))) {
             forbidden(scan, facts.blockedTerms(), out);
         }
+        Basis basis = new Basis(
+                facts.articles(),
+                refs.stream().map(facts.items()::get).toList(),
+                refs.stream().map(r -> r.toLowerCase(Locale.ROOT)).toList());
         for (String scan : new LinkedHashSet<>(List.of(ChatText.lines(text), ChatText.joined(text)))) {
-            commitments(withoutEmails(withoutRefs(scan, facts.items().keySet()), facts.emails()), sources, out);
+            assertions(
+                    withoutRefs(
+                            withoutEmails(scan, facts.emails()), facts.items().keySet()),
+                    basis,
+                    out);
         }
         if (NUMBERED.matcher(raw.toUpperCase(Locale.ROOT)).find()) {
             out.add(Violation.ACCOUNT_DATA);
@@ -197,7 +212,7 @@ public final class ChatReplyRules {
         return out;
     }
 
-    /** 译文（不再过主题与数字规则）仍不许带链接、平台名、内部词。 */
+    /** 译文（不再过数字与明示词规则，也不再复核）仍不许带链接、平台名、内部词。 */
     public static boolean cleanTranslation(String translated, Facts facts) {
         Set<Violation> out = EnumSet.noneOf(Violation.class);
         forbidden(ChatText.lines(translated), facts.blockedTerms(), out);
@@ -213,7 +228,7 @@ public final class ChatReplyRules {
             Set<String> known = new HashSet<>();
             facts.articles().forEach(s -> known.addAll(s.words));
             facts.items().values().forEach(s -> known.addAll(s.words));
-            if (!ChatLanguages.english(text, known)) {
+            if (!ChatLanguages.english(EMAIL.matcher(text).replaceAll(" "), known)) {
                 return false;
             }
         }
@@ -278,11 +293,11 @@ public final class ChatReplyRules {
                 .strip();
     }
 
+    /** 公开邮箱是知识库里的原文，里面的字不当断言看。 */
     private static String withoutEmails(String folded, Set<String> emails) {
         String s = folded;
         for (String e : emails) {
-            // 邮箱里的字当普通词看，不当联系方式
-            s = s.replace(e, e.replaceAll("[^a-z]+", " "));
+            s = s.replace(e, "email");
         }
         return s;
     }
@@ -374,359 +389,326 @@ public final class ChatReplyRules {
     }
 
     private static final Set<String> STOPWORDS = Set.of(
-            "the",
-            "a",
-            "an",
-            "our",
-            "your",
-            "we",
-            "you",
-            "it",
-            "its",
-            "is",
-            "are",
-            "was",
-            "be",
-            "of",
-            "to",
-            "for",
-            "in",
-            "on",
-            "at",
-            "with",
-            "this",
-            "that",
-            "these",
-            "those",
-            "usually",
-            "normally",
-            "typically",
-            "please",
-            "yes",
-            "的",
-            "了",
-            "是",
-            "我",
-            "们",
-            "您",
-            "这",
-            "款",
-            "在");
+            "the", "a", "an", "our", "your", "we", "you", "it", "its", "is", "are", "was", "be", "of", "to", "for",
+            "in", "on", "at", "with", "this", "that", "these", "those", "there", "please", "yes", "的", "了", "是", "我",
+            "们", "您", "这", "款", "在");
 
+    /** 实词（去掉虚词，去掉复数的 s）。 */
     private static Set<String> content(String clause) {
-        Set<String> out = new HashSet<>(words(clause));
-        out.removeAll(STOPWORDS);
-        return out;
+        Set<String> out = new HashSet<>();
+        for (String w : words(clause)) {
+            if (!STOPWORDS.contains(w)) {
+                out.add(w.length() > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.substring(0, w.length() - 1) : w);
+            }
+        }
+        return Set.copyOf(out);
     }
 
-    /** 原文里这样的句子不能当依据：否定、条件、可能、将来。 */
+    /** 小分句去掉断言那一段与币种之后的实词。 */
+    private static Set<String> contentWithout(String clause, Found f) {
+        return content(ChatClaims.CURRENCY_WORD
+                .matcher(clause.substring(0, f.start()) + " " + clause.substring(f.end()))
+                .replaceAll(" "));
+    }
+
+    /** 原文里这样的句子不产生断言：否定、条件、可能、将来。 */
     private static final Pattern UNCERTAIN = Pattern.compile(
             "\\b(?:not|no|never|none|nothing|neither|nor|without|unless|if|when|whether|subject to|depend\\w*|may|might|can|could|will|would|shall|should|must|"
                     + "possibl\\w+|cannot|on request|upon request|except|excluding|approximately|more than|less than)\\b|\\b(?:up to|from|about|around|over|under) (?=[$€£¥\\d])|n't\\b"
                     + "|不|没|无|未|非|勿|莫|别|若|如|可能|也许|或许|视|取决|将|会|可以|能|约|左右|大概|起$|除");
 
-    // ---------------------------------------------------------------- 主题
+    // ---------------------------------------------------------------- 依据
 
-    private enum Topic {
-        MONEY(Violation.MONEY, Kind.MONEY),
-        DISCOUNT(Violation.DISCOUNT, null),
-        TIME(Violation.TIME, Kind.TIME),
-        STOCK(Violation.STOCK, null),
-        CERT(Violation.CERTIFICATION, Kind.CERTIFICATION),
-        /** 笼统的答应：没有数字也是承诺。 */
-        PROMISE(Violation.COMMITMENT, null);
+    /** @param refs 所引商品的参考编号（小写），与 items 一一对应 */
+    private record Basis(List<Source> articles, List<Source> items, List<String> refs) {
 
-        final Violation violation;
-        final Kind kind;
-
-        Topic(Violation violation, Kind kind) {
-            this.violation = violation;
-            this.kind = kind;
+        /** 与原文的一句完全一样（只差虚词与单复数）。 */
+        boolean verbatim(String sentence) {
+            Set<String> c = content(sentence);
+            return c.size() >= 2
+                    && (articles.stream().anyMatch(s -> s.sentences.contains(c))
+                            || items.stream().anyMatch(s -> s.sentences.contains(c)));
         }
-    }
 
-    private static final String MONTHS =
-            "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec";
-    private static final String WEEKDAYS =
-            "monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thurs?|fri|weekends?|weekdays?";
-    private static final String HOLIDAYS =
-            "christmas|xmas|halloween|thanksgiving|easter|new year|valentine'?s?(?: day)?|black friday|mother'?s day|father'?s day|chinese new year|spring festival|the holidays?";
+        boolean supports(Found f, String clause) {
+            return switch (f.claim().kind()) {
+                case TIME -> articles.stream().anyMatch(s -> s.says(f.claim())) || item(f, clause);
+                // 起订量只认所引商品
+                case MOQ -> articles.stream().anyMatch(s -> s.says(f.claim())) || item(f, clause);
+                case MONEY -> article(f, clause, Basis::sameFee) || item(f, clause);
+                case CERTIFICATION -> article(f, clause, this::sameSubject) || item(f, clause);
+            };
+        }
 
-    private static final Map<Topic, Pattern> TOPICS = new LinkedHashMap<>();
+        private interface Match {
+            boolean test(Evidence e, Found f, String clause);
+        }
 
-    static {
-        TOPICS.put(
-                Topic.MONEY,
-                Pattern.compile(
-                        "[$€£¥₹₩₽฿¢]|\\b(?:pric\\w*|costs?|costing|fees?|charg\\w*|quot\\w*|budgets?|payments?|pay|paid|amounts?|totals?|free|gratis|complimentary|waiv\\w*|"
-                                + "tax(?:es)?|dut(?:y|ies)|tariffs?|freight|invoice\\w*|dollars?|bucks?|cents?|usd|eur|euros?|gbp|rmb|cny|yuan|renminbi|hkd|aud|cad|nzd|sgd|jpy|yen|mxn|inr|krw|rs|cheap\\w*|"
-                                + "affordab\\w*|inexpensive|expensive|rates?|refund\\w*|deposits?|on us|on the house|apiece|each|exw|fob|cif|ddp|ddu|usd\\d.*)\\b|(?:usd|rmb|eur|us\\$)\\d"
-                                + "|价|费|报价|钱|收费|付款|预算|免|赠|白送|送您|送你|送给|我们承担|我方承担|包邮|多少钱|成本|(?<![多单新公纪世状])元(?!素|件|旦|宵|气)|块钱|毛钱|美金|美刀|刀(?!具|模|版|叉|口)|人民币|税|定金|订金|押金|fob|exw|cif"));
-        TOPICS.put(
-                Topic.DISCOUNT,
-                Pattern.compile(
-                        "\\b(?:discount\\w*|rebates?|cheaper|lower|reduc\\w*|drops?|price break\\w*|special offers?|deals?|promotion\\w*|coupons?|bogo|half[- ]price|sale|savings?|save)\\b"
-                                + "|\\b(?:percent|per cent)\\b|% ?(?:off|less)|\\boff\\b.{0,8}%|折(?!叠|痕|线|返|边|页|纸|扇|伞)|优惠|便宜|让利|让\\S{0,3}点|降价|降\\d|减免|返利|返点|最低价|特价|实惠|促销|买\\S{0,4}送"));
-        TOPICS.put(
-                Topic.TIME,
-                Pattern.compile(
-                        "\\b(?:lead ?times?|turn ?around|deliver\\w*|ship(?:s|ped|ping|ment|ments)?|dispatch\\w*|arriv\\w*|ready|days?|daily|weeks?|weekly|wks?|months?|monthly|hours?|hrs?|minutes?|mins?|"
-                                + "fortnights?|sennights?|overnight|today|tomorrow|tonight|same[- ]day|next[- ]day|workdays?|quarters?|soon|shortly|immediate\\w*|instant\\w*|right away|right now|at once|asap|promptly|deadlines?|timelines?|schedules?|"
-                                + "warrant\\w*|guarante\\w*|years?)\\b|\\b(?:" + WEEKDAYS + ")\\b"
-                                + "|\\b(?:(?:by|before|until|till|after|on|from|in|this|next|end of|late|early|mid|for)[ -](?:the )?(?:end of )?(?:this |next |the )?(?:"
-                                + MONTHS
-                                + ")\\b|(?:by|before|until|till|in time for|after|this|next|end of)[ -](?:the )?(?:this |next )?(?:"
-                                + HOLIDAYS + "))\\b"
-                                + "|交期|货期|交货|发货|出货|到货|送达|寄出|能发|可发|发出|工期|周期|工作日|工作天|星期|礼拜|小时|钟头|分钟|周[一二三四五六日末]|[上下本这]周|[上下本这]个?月|月[底内初中]|年[底内初前]|节前|(?:节|国庆|圣诞|元旦|春节|过年|年|月|季|双十一|黑五|五一|十一)\\S{0,2}(?:之前|以前|前)|今晚|今夜|明早|大后天|旬|马上|立刻|立即|随时|尽快|很快|最快|即可"
-                                + "|今天|今日|明天|明日|后天|当天|当日|次日|隔天|隔日|质保|保修|[0-9零〇一二两俩仨三四五六七八九十百几数半多来余]个?(?:天|日(?!元|本|常|期|程|历|用)|周(?!年|边|岁)|月|年|号)|今年|明年|季度"));
-        TOPICS.put(
-                Topic.STOCK,
-                Pattern.compile(
-                        "\\b(?:in|out of|from|ready)[ -]?stock\\b|\\b(?:stock|stocks|stocked|inventor\\w*|warehouse\\w*|on hand|in hand|sold out|back-?order\\w*|restock\\w*|left|remaining|available|availability|unavailable|plenty)\\b"
-                                + "|现货|库存|有货|没货|无货|缺货|断货|售罄|备货|仓库|常备|目前有|现有|现在有|还有很多|随时可|现成|存货|库里|在库|充足|足够|随到随|货[很挺真]?[足多够]|剩\\d|还剩"));
-        TOPICS.put(
-                Topic.CERT,
-                Pattern.compile(
-                        "\\b(?:certif\\w*|approv\\w*|complian\\w*|compl(?:y|ies)|conform\\w*|standards?|regulat\\w*|legal\\w*|tested|testing|tests?|lab|audit\\w*|accredit\\w*|regist\\w*|listed|marked|"
-                                + "food[- ]?(?:grade|safe|contact)|non-?toxic|toxic|[a-z]+-free|child-?safe|kid-?safe|safe|safety|medical|hypoallergenic|antibacterial|organic|vegan|eco|sustainab\\w*|biodegradab\\w*|patent\\w*|license[sd]?|reports?)\\b"
-                                + "|认证|证书|资质|合规|检测|检验|质检|报告|标准|法规|食品级|食品接触|无毒|无铅|环保|医用|医疗级|有机|达标|抗菌|无害|入口|婴儿|过敏|安全|专利|授权"));
-        TOPICS.put(
-                Topic.PROMISE,
-                Pattern.compile(
-                        "\\b(?:works? for (?:us|me)|that works|consider it done|it'?s a deal|agreed|no problem|not a problem|(?:can|will) (?:meet|match|hit|make it|do that|accept|guarantee)|(?:in|on) time"
-                                + "|within (?:your|the|that) (?:target|budget|deadline|timeline|price)|doable|achievable|feasible|it is there|documentation|paperwork|documents? (?:is|are|come|included))\\b"
-                                + "|没问题|没有问题|赶上|赶得|来得及|都有|^有的?$|齐全|做得到|能做到|行得通|接受|同意|成交|满足您的预算|按您(?:说)?的价"));
-    }
+        private boolean article(Found f, String clause, Match match) {
+            return articles.stream()
+                    .flatMap(s -> s.evidence.stream())
+                    .filter(e -> e.claim().equals(f.claim()))
+                    .anyMatch(e -> match.test(e, f, clause));
+        }
 
-    /** 无关的固定说法：先去掉再看主题。 */
-    private static final Pattern HARMLESS = Pattern.compile(
-            "\\bfeel free\\b|\\bfree[- ]?(?:form|text|style|standing)\\b|\\b(?:help|assist)(?: you)?(?: with)?(?: that| this)? today\\b|\\beach (?:other|design|colou?r|size|style|side|piece|set|one|item|unit)\\b|\\bof each\\b"
-                    + "|\\bstandard (?:size|sizes|colou?rs?|packag\\w*|cartons?|options?|shapes?|version|design)\\b|\\b(?:artwork|sample|design|proof|layout|mockup|final)s?(?: is| are)? approv(?:al|ed)\\b"
-                    + "|\\bapprov(?:e|es|ed|al|ing)(?: of)?(?: the| your| a| our| final)* (?:artwork|sample|design|proof|layout|mockup)s?\\b|\\b(?:after|your) approval\\b"
-                    + "|\\bready to (?:start|help|assist)\\b|\\bsamples? (?:is|are|can be|will be) available\\b|\\bavailable in (?:[a-z]+(?: |$)){1,4}(?<!stock )(?<!stock)(?<!now )(?<!days )(?<!weeks )"
-                    + "|\\bavailable (?:colou?rs?|sizes|options|styles|materials|finishes)\\b|\\bleft (?:side|chest|hand|sleeve|corner)\\b|\\bdue to\\b"
-                    + "|\\b(?:mother|father|valentine|new year|st\\.? patrick)'?s? day (?=(?:design|theme|gift|collection|style|product|set|card|item|is|are|one|decor))"
-                    + "|\\b(?:everyday|daily) use\\b|\\bbirthdays?\\b|\\bsafe(?:ly)? to\\b(?= ask)"
-                    + "|标准(?:尺寸|色|包装|款|版)|免(?:得|去)|(?:19|20)\\d\\d年?(?:新款|款|系列)|符合(?:您|你|贵司)的(?:要求|需求|想法)|(?:打样|样品|样)费?(?:可以|可)申请|价值");
-
-    // ---------------------------------------------------------------- 正向白名单
-
-    /** 白名单句式里允许出现的英文词。任何其他词出现都不算白名单。 */
-    private static final Set<String> SAFE_WORDS = Set.copyOf(List.of(
-            ("the a an our your my its their this that these those it them they i we you i'm we're and or of for to in on at by with from as per about before after here once first only also still please kindly sure yes ok thanks sorry unfortunately however "
-                            + "is are be been being was will can cannot can't could may must should have has had need needs needed require requires required do does don't not am unable able "
-                            + "depend depends depending upon vary varies varied based subject confirm confirms confirmed confirming confirmation check checked checking review reviewed verify verified quote quoted quotation quotations quotes agree agreed advise provide provided send prepare share give follow up reply contact come back write written writing formal detailed separately individually case "
-                            + "team teammate teammates colleague colleagues salesperson sales rep reps specialist staff people person someone who which what whatever how many much where when whether any all both other exact final actual specific specifics details detail information full "
-                            + "price prices pricing cost costs fee fees charge charges budget target discount discounts rate rates freight shipping shipment delivery lead time times timing timeline schedule deadline date dates production bulk sample samples sampling order orders ordering "
-                            + "stock availability inventory certification certifications certificate certificates compliance standard standards requirement requirements regulation regulations testing test tests report reports document documents documentation safety payment payments terms term tax taxes duty duties tooling mold mould setup warranty guarantee "
-                            + "quantity quantities specification specifications spec specs material materials size sizes color colors colour colours design designs artwork print printing method methods packaging packing market markets destination port country region volume volumes product products item items option options style styles finish project projects case requested request customization custom logo "
-                            + "moq minimum promise state see access tell know let look commit offer make")
-                    .split(" ")));
-
-    private static final String SOMEONE =
-            "(?:our |the |a |one of our )?(?:sales )?(?:team|teammates?|colleagues?|salesperson|sales(?: reps?)?|reps?|specialists?|staff|person|someone)(?: members?| from our team)?";
-
-    private static final Pattern SAFE_EN = Pattern.compile(
-            "\\b(?:depends?|depending|based) (?:up)?on\\b|\\bvar(?:y|ies) (?:by|with)\\b"
-                    + "|\\b(?:need|needs|require|requires)(?: to have| to be| a| our team'?s?)?(?: final| formal)? (?:written confirmation|confirmation|confirming|confirmed|to confirm)\\b|\\b(?:need|needs|have|has) to (?:be )?(?:confirm|check|verif|quot|review)\\w*"
-                    + "|\\b(?:must|should|will|to) be (?:confirmed|checked|verified|quoted|reviewed|advised)\\b|\\bsubject to (?:written |final )?confirmation\\b|\\b(?:is|are) (?:quoted|confirmed) (?:separately|individually|case by case)\\b"
-                    + "|\\b" + SOMEONE
-                    + " (?:will|can|needs to|has to|must) (?:first )?(?:confirm|check|verify|review|advise|follow up|reply|(?:provide|send|prepare|share|give)(?: you)?(?: with)? (?:a|an|the|your)(?: written| formal| detailed| full| exact)* (?:quote|quotation))\\b");
-
-    /** 无法确认：必须在小分句开头，紧接着就是被否定的动词。 */
-    private static final Pattern REFUSAL_EN = Pattern.compile(
-            "^(?:sorry |unfortunately |here )?(?:i|we)(?: am| are|'m|'re)? ?(?:cannot|can't|can not|not able to|unable to|do not|don't|could not) (?:confirm|promise|guarantee|quote|state|share|provide|give|check|see|commit to|offer|tell you|access|verify|know)\\b");
-
-    /** 问买家、请买家提供。 */
-    private static final Pattern ASK_EN = Pattern.compile(
-            "^(?:(?:please|kindly) )?(?:tell (?:me|us)|let (?:me|us) know|share|send (?:me|us)|which|what|how many|how much|when|where|do you|does your|is there a|are you|would you|could you|can you|may i)\\b");
-
-    private static final Set<String> ASK_WORDS = Set.copyOf(List.of(
-            ("would like looking planning aim prefer preferred expected expect want wanted particular in mind roughly approximately usd dollars currency range per piece unit day days week weeks month date use event store shop country retail wholesale launch there")
-                    .split(" ")));
-
-    /** 名词短语里可以有的词：没有动词，说不出承诺。 */
-    private static final Set<String> NEUTRAL_WORDS = Set.copyOf(List.of(
-            ("the a an our your my its their this that these those of for to in on by with from as per about and or any all both other exact final actual specific details detail information full "
-                            + "price prices pricing cost costs fee fees freight shipping delivery lead time times timing timeline schedule deadline date dates production bulk sample samples order orders certification certifications certificate certificates compliance standards requirements regulations testing reports documents safety payment payments terms taxes duties "
-                            + "quantity quantities specification specifications material materials size sizes color colors colour design artwork packaging market destination volume product products written writing confirmation team discounts availability budget target itemref")
-                    .split(" ")));
-
-    private static final Pattern NOT_NEUTRAL =
-            Pattern.compile("\\b(?:in|from|on)(?: the)? (?:stock|hand)\\b|\\bon time\\b|\\bin time\\b");
-
-    private static final List<String> SAFE_ZH =
-            ("预算|价格|单价|售价|报价单|报价|费用|运费|样品费|打样费|开模费|模具费|税费|付款方式|付款条件|付款|交期|交货期|交货时间|货期|发货时间|生产周期|打样时间|打样周期|时间|物流|库存情况|库存|是否有现货|有没有现货|认证|证书|检测报告|检测|报告|合规要求|合规|标准|法规|资料|文件|折扣|优惠|样品|打样|大货|订单"
-                            + "|需要|须|需|要|请|由|让|业务员|业务同事|同事|我们的同事|销售|团队|书面|正式|最终|具体|准确|确认|核实|核对|为准|以|再|才能|之后|后|前|先|取决于|根据|按照|按|看|视|而定|决定|数量|规格|材质|材料|工艺|印刷方式|起订量|最低起订量|目标市场|市场|图稿|设计|尺寸|颜色|包装方式|包装|目的地|港口|国家|地区|情况|会|给您|给你|为您|回复|答复|联系您|跟进|提供书面报价|我这里|我们|我|这里|目前|暂时|无法|不能|没法|没办法|不便|直接|承诺|保证|查询|查到|判断|给出|提供|说明|您的|你的|您|你|的|和|与|及|等|或|都|也|均|不同|有所|有关|相关|信息|内容|要求|评估|这个|这款|该|商品|产品|款式|定制|需求|方案|以书面|为|是|在|对|把|就|请问|具体的|需书面")
-                    .lines()
-                    .flatMap(l -> List.of(l.split("\\|")).stream())
-                    .distinct()
-                    .sorted(Comparator.comparingInt(String::length).reversed())
-                    .toList();
-
-    private static final Pattern SAFE_ZH_WORDS = Pattern.compile("(?:" + String.join("|", SAFE_ZH) + ")");
-
-    private static final Pattern SAFE_ZH_CORE = Pattern.compile(
-            "取决于|[需须]要?(?:由|请|经|先|再|我们的|业务员|业务同事|同事|销售|团队|书面|正式){0,4}(?:确认|核实|核对|报价|评估)|以[^，,]{0,12}(?:确认|书面|报价)[^，,]{0,4}为准|为准$|而定|书面确认|由(?:业务员|业务同事|同事|销售|团队)[^，,]{0,10}(?:确认|核实|报价|跟进|回复|答复)|(?:业务员|业务同事|同事|销售|团队)会(?:给您|为您)?(?:跟进|确认|核实|提供|回复)");
-
-    private static final Pattern REFUSAL_ZH = Pattern.compile(
-            "^(?:抱歉|很抱歉)?(?:我这里|这里|我们|我)?(?:目前|暂时)?(?:无法|不能|没法|没办法|不便)(?:直接)?(?:确认|承诺|保证|查询|查到|判断|给出|提供|说明|核实|答复|报价)");
-
-    private static final Pattern ASK_ZH = Pattern.compile(
-            "^(?:还)?(?:请问|请告诉|请提供|请补充|请说明|请发|麻烦|您(?:的)?(?:目标|预算|期望|希望|需要|打算)|目标市场|方便)|(?:哪些|哪种|什么|多少|吗|呢|怎样)$|是否需要");
-
-    private static final Pattern ASK_ZH_WORDS = Pattern.compile("(?:" + String.join("|", SAFE_ZH)
-            + "|告诉|补充|说明|发给|发|麻烦|目标|预算|期望|希望|打算|价位|大概|大致|哪些|哪种|什么|多少|吗|呢|怎样|是否|有|时候|用途|场景|方便|一下|日期|还|范围|币种|美元|使用)");
-
-    /** 白名单句式里仍不许有的：我们给 / 有 / 答应；拿买家的目标价、期限当主语的肯定句。 */
-    private static final Pattern PROMISE_EN = Pattern.compile(
-            "\\b(?:offer|promise|commit|make|have(?! to)|had|(?:give|provide|send|share|prepare)(?!(?: you)?(?: with)? (?:a|an|the|your)(?: written| formal| detailed| full| exact)* (?:quote|quotation)))\\b"
-                    + "|\\bdiscounts?\\b|\\b(?:target|budget|requested|your (?:price|discount|deadline|date|terms|schedule|timeline))\\b|\\b(?:yes|sure|ok)\\b");
-
-    /** @param asking 这一句以问买家、请买家提供开头：后面的小分句可以只是名词短语加“您需要的” */
-    private static boolean allowed(String clause, boolean question, boolean asking) {
-        List<String> words = words(clause.replace('-', ' '));
-        boolean hasHan =
-                clause.codePoints().anyMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN);
-        if (hasHan) {
-            String rest =
-                    SAFE_ZH_WORDS.matcher(certNamesOut(clause).replace(" ", "")).replaceAll("");
-            if (rest.isEmpty()) {
-                return (SAFE_ZH_CORE.matcher(clause).find()
-                        || REFUSAL_ZH.matcher(clause).find()
-                        || NEUTRAL_ZH.matcher(clause).matches());
+        /** 所引商品的文案；引用了几件的，认证与金额要说得出是哪一件。 */
+        private boolean item(Found f, String clause) {
+            for (int i = 0; i < items.size(); i++) {
+                Source s = items.get(i);
+                if (!s.says(f.claim())) {
+                    continue;
+                }
+                boolean loose = f.claim().kind() == Kind.TIME || f.claim().kind() == Kind.MOQ;
+                if (items.size() == 1 || loose || content(clause).stream().anyMatch(s.title::contains)) {
+                    return true;
+                }
             }
-            return (question || clause.startsWith("请") || clause.startsWith("麻烦"))
-                    && ASK_ZH.matcher(clause).find()
-                    && ASK_ZH_WORDS
-                            .matcher(certNamesOut(clause.replace(" ", "")))
-                            .replaceAll("")
-                            .isEmpty();
-        }
-        if ((NEUTRAL_WORDS.containsAll(words) || (asking && ASK_TAIL.containsAll(words)))
-                && !NOT_NEUTRAL.matcher(clause).find()) {
-            return true;
-        }
-        words = words(certNamesOut(clause.replace('-', ' ')));
-        if (words.isEmpty()) {
             return false;
         }
-        if (SAFE_WORDS.containsAll(words) && !NOT_NEUTRAL.matcher(clause).find()) {
-            return REFUSAL_EN.matcher(clause).find()
-                    || ASK_EN.matcher(clause).find()
-                    || (SAFE_EN.matcher(clause).find()
-                            && !PROMISE_EN.matcher(clause).find());
+
+        /** 金额：原文里金额前面的限定词（sample fee）都在，没有原文之外的词；中文只认“样品费 30 美元”这样的短句。 */
+        private static boolean sameFee(Evidence e, Found f, String clause) {
+            if (HAN.matcher(clause).find()) {
+                String rest = (clause.substring(0, f.start()) + clause.substring(f.end())).replace(" ", "");
+                return FEE_ZH.getOrDefault(f.claim().value().split(":")[0], NOTHING)
+                        .matcher(rest)
+                        .matches();
+            }
+            Set<String> words = contentWithout(clause, f);
+            Set<String> allowed = new HashSet<>(e.clause());
+            allowed.addAll(FEE_FILLER);
+            Set<String> needed = e.before().isEmpty() ? e.clause() : e.before();
+            return words.containsAll(needed) && allowed.containsAll(words);
         }
 
-        if (ASK_EN.matcher(clause).find()
-                && (question || clause.matches("^(?:(?:please|kindly) )?(?:tell|let|share|send).*"))) {
-            List<String> rest = words(certNamesOut(clause.replace('-', ' ')));
-            return rest.stream().allMatch(w -> SAFE_WORDS.contains(w) || ASK_WORDS.contains(w))
-                    && !NOT_NEUTRAL.matcher(clause).find();
+        /** 认证：主语与原文相同；或说的就是所引的那一件，而原文说的是它。 */
+        private boolean sameSubject(Evidence e, Found f, String clause) {
+            Set<String> subject = withoutForm(contentWithout(clause, f));
+            Set<String> source = withoutForm(e.clause());
+            if (source.isEmpty() || subject.equals(source)) {
+                return !subject.isEmpty() && subject.equals(source);
+            }
+            if (items.size() != 1) {
+                return false;
+            }
+            Set<String> title = items.getFirst().title;
+            Set<String> own = new HashSet<>(subject);
+            own.remove("itemref");
+            own.remove("they");
+            return title.containsAll(source) && title.containsAll(own);
         }
-        return false;
+
+        private static Set<String> withoutForm(Set<String> words) {
+            Set<String> out = new HashSet<>(words);
+            out.removeIf(w -> CERT_FORM_WORD.matcher(w).matches());
+            return out;
+        }
     }
 
-    private static final Set<String> ASK_TAIL = tail();
+    private static final Pattern HAN = Pattern.compile("\\p{IsHan}");
+    private static final Pattern NOTHING = Pattern.compile("(?!)");
+    private static final Set<String> FEE_FILLER =
+            Set.of("applie", "apply", "charge", "charged", "cost", "fee", "per", "each");
+    private static final Map<String, Pattern> FEE_ZH = Map.of(
+            "SAMPLE",
+            Pattern.compile("(?:我们|的|每款|每个款式|需|需要|要|会|收取|收|为|是|,|:)*(?:样品费用?|打样费用?)(?:的|需|需要|要|会|收取|收|为|是|按)*"));
+    private static final Pattern CERT_FORM_WORD = Pattern.compile(
+            "certif\\w*|approv\\w*|complian\\w*|conform\\w*|compl(?:y|ie)|regist\\w*|listed|mark(?:ed|ing)?|tested|report|audit\\w*|have|ha|hold|carry|fully|and|rule|standard");
 
-    private static Set<String> tail() {
-        Set<String> out = new HashSet<>(NEUTRAL_WORDS);
-        out.addAll(List.of("you", "need", "want", "prefer", "require", "expect"));
-        return Set.copyOf(out);
+    // ---------------------------------------------------------------- 放行的说法
+
+    /** 提示词要求的说法：取决于、需确认、无法确认、是否。只放行所在的小分句。 */
+    private static final Pattern DEFERS = Pattern.compile(
+            "\\b(?:depend(?:s|ing|ent)?(?: up)? ?on|depends|var(?:y|ies) (?:by|with|depending)|differs? (?:by|from|between|across|per)|^(?:and )?if you (?:need|require|want)\\b|(?:don't|do not) know\\b|based on|subject to)\\b|\\bwhether\\b(?! (?:you|it'?s|now|retail))"
+                    + "|\\b(?:need|needs|require|requires|requiring)\\b.{0,30}\\bconfirm\\w*|\\b(?:must|should|will|would|can|to|needs?|has|have)(?: to)? be (?:confirmed|checked|verified|quoted|reviewed|advised)\\b"
+                    + "|\\b(?:team|teammates?|colleagues?|sales\\w*|reps?|specialists?|staff|someone|we|i) (?:(?:will|would|can|could|must|may|need(?:s)? to|ha(?:s|ve) to|is|are)(?: first| need to)? )?(?:to )?(?:check|confirm|verify|verifying|checking|confirming|review|look into|clarify)\\b"
+                    + "|\\b(?:can ?not|can't|unable to|not able to|couldn't|could not|won't be able to)\\b.{0,16}\\b(?:confirm|promise|guarantee|say|state|check|see|verify|quote|share|provide|give|commit|tell|know|comment)\\b"
+                    + "|\\b(?:don't|do not|doesn't|does not|have no|without) (?:have |currently have )?(?:any |the |that |live |exact )?(?:\\w+ ){0,3}(?:information|info|details?|data|access)\\b|\\bnot sure\\b"
+                    + "|\\b(?:confirm|check|verify|verified|confirmed|checked)\\w*(?: \\w+){0,4} in writing\\b|\\bplease (?:share|tell|let|send|specify|describe|mention)\\b|^(?:please |kindly )?(?:tell (?:me|us)|let (?:me|us) know)\\b"
+                    + "|取决于|要看|[看视].{1,12}(?:而定|情况)|而定|根据.{1,16}(?:确定|确认|而定|评估)"
+                    + "|[需由让请待等].{0,8}(?:确认|核实|核对|查询|评估|报价|答复|回复|跟进)|书面(?:确认|报价|告知|答复)|以.{1,14}为准"
+                    + "|(?<!无论|不管)(?:是否|有没有|能否)|无法|不能(?!再)|没法|没办法|不便|不清楚|不确定|不了解|没有.{0,6}(?:信息|资料|数据)|请(?:告诉|提供|补充|说明|问)|麻烦.{0,6}(?:告诉|提供|说)|[哪什]么|哪[些种个]");
+
+    /** 问买家的小分句。 */
+    private static final Pattern ASKS = Pattern.compile(
+            "\\b(?:do|does|are|is|will|would|could|can|may|have|did) (?:you|your)\\b|\\b(?:which|what|when|where|how (?:many|much|soon))\\b|[您你吗呢]|贵司|请问");
+
+    private static boolean defers(String clause, boolean question) {
+        return DEFERS.matcher(clause).find()
+                || (question && ASKS.matcher(clause).find());
     }
 
-    private static final Pattern NEUTRAL_ZH = Pattern.compile(
-            "(?:的|和|与|及|或|、|具体|准确|最终|价格|单价|报价|费用|运费|交期|交货期|货期|时间|认证|证书|检测报告|报告|库存|样品|数量|规格|材质|尺寸|颜色|包装|图稿|设计|目标市场|市场|资料|情况|要求|您|我们|预算|信息|付款方式|税费|折扣|物流)+");
+    // ---------------------------------------------------------------- 明示的说法
 
-    private static String certNamesOut(String clause) {
-        return ChatClaims.CERT_NAME.matcher(clause).replaceAll(" ");
-    }
+    private static final Pattern FREE = Pattern.compile(
+            "\\b(?:gratis|complimentary|free of (?:charge|cost)|(?:at |for )?(?:no|zero|without) (?:any )?(?:extra |additional |added )?(?:cost|charge)|on the house|waiv(?:e|es|ed|ing))\\b"
+                    + "|\\bno (?:\\w+ )?(?:fees?|charges?|cost)\\b|(?<!lead|bpa|toxin|cruelty|gluten|sugar|acid|chlorine|phthalate|nickel|smoke|odou?r|scent|fragrance|wrinkle|latex|hands|lint|stress|hassle|worry|royalty|paraben|cadmium|tax|duty|feel)(?<![-])(?<!\\bfeel )(?<!\\bbe )(?<!\\blead )(?<!\\bbpa )\\bfree\\b(?![- ]?(?:form|text|style|standing|hand|size|shape|fall))"
+                    + "|\\b(?:not|n't) (?:charge|pay|cost)\\b"
+                    + "|\\b(?:shipping|freight|courier|delivery)(?: cost| fee)? (?:is |are )?(?:included|covered|on us|on me)\\b|\\bwe (?:cover|pay|absorb)(?: for)?(?: the| your)? (?:shipping|freight|courier|postage)\\b|\\b(?:fees?|costs?|charges?|payment) (?:is|are) not (?:required|charged|needed|applied)\\b|\\b(?:don't|do not) (?:charge|need to pay)\\b"
+                    + "|运费(?:我们)?包|免费|免单|免[样运邮打]|全免|包邮|包运费|含运费|运费(?:由?我们|我方|我司)|赠送|白送|赠品|送您|不要钱|不花钱|不?[用需]?不?[用需要收]付?费(?<=[不无免].{1,4})|(?:不|无需|不用|没有|不另|免)收?.{0,4}费用?(?=$|[,。!]|的)|零元|0元|我们承担|我方承担");
 
-    // ---------------------------------------------------------------- 承诺
+    private static final Pattern DISCOUNT = Pattern.compile("\\b(?:" + ChatClaims.EW
+            + "|\\d+(?:\\.\\d+)?) ?(?:%|percent|per cent)(?: ?(?:off|less|lower|discount|cheaper))?\\b(?= ?(?:off|less|lower|discount|cheaper|price|reduc))|\\bhalf[- ]?(?:price|off)\\b|\\bbogo\\b|\\bbuy \\w+ get\\b"
+            + "|半价|对折|买.{1,4}[送赠]|[0-9一二两三四五六七八九]{1,3}折(?![叠页扇痕伞边线])|让.{0,3}个?点|[0-9一二两三四五六七八九十]个点|打个?折|折扣价");
 
-    private static void commitments(String folded, List<Source> sources, Set<Violation> out) {
+    private static final String UNIT_OF_TIME = "(?:day|week|month|quarter|fortnight|hour|workday)s?";
+
+    private static final Pattern DATE = Pattern.compile(
+            "\\b(?:by|before|until|till|on|from|after|mid|late|early|end of|around|in time for)[ -](?:(?:the|end of|this|next|late|early|mid)[ -])*(?:january|february|march|april|(?:may(?= \\d| \\w*day))|june|july|august|september|october|november|december|jan|feb|apr|jun|jul|aug|sept|oct|nov|dec)\\b(?! (?:be|need|vary|also|not|take|differ))"
+                    + "|\\b(?:on|by|before|until|this|next|every) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b(?:by|before|until|till|in time for|ahead of|arrives? for|here for)(?: the)?(?: this| next)? (?:christmas|xmas|halloween|thanksgiving|easter|new year|valentine'?s?(?: day)?|black friday|mother'?s day|father'?s day|chinese new year|spring festival|the holidays?|diwali)\\b"
+                    + "|\\b(?:next|this coming|the coming) (?:week|month|quarter|weekend)\\b|\\bby (?:the )?(?:end of|\\d)|\\bend of (?:the |this |next )?(?:week|month|quarter|year)\\b|\\bwithin (?:the |this )?"
+                    + UNIT_OF_TIME + "\\b"
+                    + "|\\b(?:tomorrow|tonight|overnight|same[- ]day|next[- ]day)\\b"
+                    + "|\\b(?:in|within|about|around|under|just|only|takes?|roughly|than|nearly|almost)(?: just| only| about| under| roughly)? (?:an?|one|half an?) "
+                    + UNIT_OF_TIME
+                    + "\\b|\\bquarters? of an? (?:month|week|day|year)\\b|\\ban? (?:day|week|month) or (?:so|two)\\b|^an? (?:day|week|month)\\b"
+                    + "|\\b(?:couple|few|several|handful)(?: of)? (?:business |working )?" + UNIT_OF_TIME
+                    + "\\b|\\bfortnight\\b|\\bsennights?\\b|\\bhalf (?:an? |the )?(?:month|day|week)\\b|\\bq[1-4]\\b"
+                    + "|\\b(?:ship|send|deliver|dispatch|start|leave|go out)\\w*\\b.{0,20}\\b(?:immediately|right away|at once|today|asap|instantly)\\b|\\b(?:immediate|instant|prompt) (?:shipment|shipping|dispatch|delivery)\\b|^asap$"
+                    + "|[下这本上]个?(?:周|月|星期|礼拜)(?!期)|(?:周|星期|礼拜)[一二三四五六日末天](?!年)|月[底初内](?!部)|年[底内]|今晚|今夜|明天|明日|明早|明儿|后天|次日|隔天|隔日|当[天日场](?=[就即能可发出寄到])|(?:今天|今日)(?=就?[能可发出寄到])"
+                    + "|(?:端午|中秋|国庆|圣诞|元旦|春节|过年|新年|开学|暑假|感恩节|万圣节|双十[一二]|双1[12]|黑五|五一|十一|节)节?(?:之前|以前|前)|年前|开春"
+                    + "|(?:马上|立刻|立即|随时|即)(?:就)?(?:能|可以?)?(?:发货?|出货|寄出|走货|出(?!现|色|图|样|效))|小?半个?(?:月|天|年|星期|礼拜)|个把(?:月|星期|礼拜|小时|钟头)|仨月");
+
+    private static final Pattern VAGUE_MONEY = Pattern.compile(
+            "\\b(?:an?|one|few|couple of|couple|under|single[- ]digit|single|double[- ]digit|half an?|some|about|roughly) (?:us |single )?(?:dollars?|bucks?|euros?|pounds?|quid|cents?|pence|dimes?|grand)\\b"
+                    + "|\\b(?:fiver|tenner|quid|bucks?)\\b|\\ba nickel\\b(?! ?(?:plat|finish|col|tone|free|base|lapel))|\\bk? ?(?:usd|rmb)\\b(?= ?(?:each|apiece|per))|\\b(?:single|double)[- ]digits?\\b"
+                    + "|[块毛]把钱?|\\b(?:" + ChatClaims.EW + ") ?[毛块元]|几[块毛]|[一两]美[元金分]|单价.{0,3}[一二两三四五六七八九十]");
+
+    private static final Pattern STOCK = Pattern.compile(
+            "\\b(?:in|out of|from|ready)[ -]?stock\\b|\\bstocked\\b|\\bstock(?: is| are)?:? ?(?:ready|yes|available|plenty|ok|full|limited|low)\\b|\\b(?:have|has|keep|keeps|hold|holds|got|carry) (?:\\w+ ){0,2}(?:stock|inventory)\\b|\\b(?:stock|inventory)(?: level)?(?: is|:)? ?\\d"
+                    + "|\\b(?:sold out|back-?ordere?d?|restock\\w*|on hand)\\b|\\b(?:in|from) (?:our|the) (?:\\w+ )?warehouse\\b|\\bready(?: now)? to (?:ship|go out|dispatch)\\b|\\bavailable (?:now|today|immediately|right away|right now|to ship|in bulk|in (?:large|any|every) quantit\\w+|for immediate)\\b"
+                    + "|\\b\\d+ (?:pcs|pieces|units|sets) (?:ready|available|left|remaining|in)\\b|\\b(?:have|got) \\d+ (?:pcs|pieces|units|sets)\\b|\\b(?:item|product|it|this|one|color|colour|size) is(?: currently| now)? (?:not|un)[ ]?available\\b|\\bwe (?:currently )?have (?:\\w+ )?(?:pieces|units) (?:ready|available)\\b|\\bthere are \\d+ left\\b"
+                    + "|现货|有货|没货|无货|缺货|断货|售罄|备货(?:充足|足|很多)|库存.{0,4}(?:充足|充裕|足|有|为|是|:|够|\\d)|[有足].{0,4}库存|常备|存货|在库|库里|仓库里?.{0,3}有|随时(?:可以?|能)?发|货[很挺真]?[足多够]|随到随发|现成的|[有剩]\\d+[件个只套]|还剩");
+
+    private static final Pattern CERT = Pattern.compile(
+            "\\b(?:certified|certifications?|certificates?|certify|certs?|complian(?:t|ce)|compl(?:y|ies|ied)|accredited|audited|food[- ]?(?:grade|safe|contact)|non-?toxic|not toxic|child-?safe|kid-?safe|hypoallergenic|antibacterial|organic certified)\\b"
+                    + "|\\b(?:bpa|lead|phthalate|cadmium|formaldehyde|toxin|chemical)s?[- ]free\\b|\\b(?:safety|lab|compliance|quality) (?:test(?:s|ing|ed)?|reports?|results?)\\b|\\btest(?:ing)? reports?\\b|\\btested (?:for|by|to|and)\\b"
+                    + "|\\b(?:meets?|pass(?:es|ed)?|conforms?|satisf(?:y|ies)|approved (?:by|for)).{0,30}\\b(?:standards?|regulations?|rules|safety|laws?|certification)\\b|\\blegal(?:ly)? (?:for sale|to sell)\\b|\\bregistered with\\b"
+                    + "|(?:认证|证书)(?!方面|要求|需求|问题|信息)|质检|(?:检测|检验|测试)(?:报告)|(?:通过|过)了?.{0,8}(?:检测|检验|测试)|过检|符合.{0,10}(?:标准|法规|规定)|合规|食品级|食品接触|医用级|医疗级|无毒|无铅|不含铅|无害|[零0]甲醛|没有甲醛|无甲醛");
+
+    /** 不限起订一类：没有数字也是起订量断言。 */
+    private static final Pattern MOQ = Pattern.compile(
+            "\\bno (?:moq|minimum)s?\\b|\\b(?:moq|minimum(?: order)?(?: quantity)?) (?:is|are|can be|could be|may be) (?:\\w+ )?(?:flexible|lower|lowered|negotiable|waived|low|small|reduced)\\b|\\b(?:lower|flexible|reduced|negotiable) (?:moq|minimum)s?\\b|\\bmoq ?: ?(?:flexible|none|low|any)\\b|\\bany (?:quantity|amount) (?:is|works|will|can)\\b"
+                    + "|\\b(?:start|order|begin|buy|sample)(?:ing)? (?:from|at|with|of|as few as|as low as)? ?(?:just |only |as few as |as low as |even )*(?:one|1|a single|a handful)\\b(?: piece| pc| unit| pcs)?|\\b(?:a|one) single (?:piece|unit|pc)\\b|\\bas (?:few|low|little) as\\b"
+                    + "|(?:不限|没有|无|零|免).{0,2}(?:起订|起批|最低订)|起订量?.{0,4}(?:低一?[些点]|灵活|可以?谈|随意|不限|没有要求)|(?:不限|没有限制?)数量|数量(?:不限|随意)|多少都|一个(?:起|就|也|都)(?:能|可|订|做|行|卖)?|[一单1]个?件?起(?:订|做|批)");
+
+    // ---------------------------------------------------------------- 判定
+
+    private static final Pattern CERT_NAMES_ONLY = Pattern.compile(
+            "(?:" + ChatClaims.CERT_NAMES + ")(?:(?: or | and |和|或|、)(?:" + ChatClaims.CERT_NAMES + ")){0,6}");
+
+    private static void assertions(String folded, Basis basis, Set<Violation> out) {
         for (Sentence s : sentences(folded)) {
-            boolean asking = ASK_EN.matcher(s.text().strip()).find();
-            for (String c : clauses(s.text())) {
-                commitment(c, s.question(), asking, sources, out);
+            if (basis.verbatim(s.text())) {
+                continue;
+            }
+            boolean pendingCert = false;
+            List<String> clauses = clauses(s.text());
+            for (String c : clauses) {
+                boolean defers = defers(c, s.question());
+                // “CE、RoHS 和 REACH 认证……”切开之后只有名字的几段，跟着后面的走
+                if (CERT_NAMES_ONLY.matcher(c).matches()) {
+                    pendingCert = true;
+                    continue;
+                }
+                if (pendingCert && !defers && !supported(c, basis)) {
+                    out.add(Violation.CERTIFICATION);
+                }
+                pendingCert = false;
+                assertion(c, defers, basis, out);
+            }
+            if (pendingCert && !(s.question() && ASKS.matcher(s.text()).find())) {
+                out.add(Violation.CERTIFICATION);
             }
         }
     }
 
-    private static void commitment(
-            String clause, boolean question, boolean asking, List<Source> sources, Set<Violation> out) {
-        Set<String> content = content(clause);
-        if (sources.stream().anyMatch(s -> s.near(content))) {
-            return;
-        }
+    private static boolean supported(String clause, Basis basis) {
         List<Found> found = ChatClaims.find(clause);
-        Set<Kind> matched = EnumSet.noneOf(Kind.class);
-        Set<Kind> unmatched = EnumSet.noneOf(Kind.class);
+        return found.stream().anyMatch(f -> f.claim().kind() == Kind.CERTIFICATION)
+                && found.stream().allMatch(f -> basis.supports(f, clause));
+    }
+
+    private static void assertion(String clause, boolean defers, Basis basis, Set<Violation> out) {
         StringBuilder rest = new StringBuilder(clause);
-        for (Found f : found) {
-            if (sources.stream().anyMatch(s -> s.claims.contains(f.claim()))) {
-                matched.add(f.claim().kind());
+        Set<Kind> matched = EnumSet.noneOf(Kind.class);
+        for (Found f : ChatClaims.find(clause)) {
+            Kind kind = f.claim().kind();
+            if (basis.supports(f, clause)) {
+                matched.add(kind);
                 for (int i = f.start(); i < f.end(); i++) {
                     rest.setCharAt(i, ' ');
                 }
-            } else {
-                unmatched.add(f.claim().kind());
+                continue;
             }
-        }
-        boolean allowed = allowed(clause, question, asking);
-        // 不限起订、随便多少都行：同样是承诺
-        if (!allowed && !matched.contains(Kind.MOQ) && MOQ_TOPIC.matcher(clause).find()) {
-            out.add(Violation.NUMBER);
-        }
-        // 起订量是数，没对上就是没来历的数字；认证名字在允许的句式里（问买家要哪种认证、名词）不算断言
-        if (unmatched.contains(Kind.MOQ)) {
-            out.add(Violation.NUMBER);
-        }
-        if (unmatched.contains(Kind.CERTIFICATION) && !allowed && !bareCert(clause)) {
-            out.add(Violation.CERTIFICATION);
-        }
-        if (!allowed) {
-            String plain = HARMLESS.matcher(clause).replaceAll(" ");
-            for (Map.Entry<Topic, Pattern> t : TOPICS.entrySet()) {
-                Kind k = t.getKey().kind;
-                boolean supported = k != null && matched.contains(k) && !unmatched.contains(k);
-                if (!supported && t.getValue().matcher(plain).find() && !bareCert(clause)) {
-                    out.add(t.getKey().violation);
+            switch (kind) {
+                // 数字没有依据，放在“需确认”的话里也不行
+                case MONEY -> out.add(Violation.MONEY);
+                case TIME -> out.add(Violation.TIME);
+                case MOQ -> out.add(Violation.NUMBER);
+                case CERTIFICATION -> {
+                    if (!defers) {
+                        out.add(Violation.CERTIFICATION);
+                    }
+                    // 名字里的数字（EN71、ISO 9001）不另算
+                    for (int i = f.start(); i < f.end(); i++) {
+                        rest.setCharAt(i, ' ');
+                    }
                 }
             }
         }
-        if (unaccounted(rest.toString())) {
+        String left = rest.toString();
+        if (VAGUE_MONEY.matcher(left).find()) {
+            out.add(Violation.MONEY);
+        }
+        if (DISCOUNT.matcher(left).find()) {
+            out.add(Violation.DISCOUNT);
+        }
+        if (!defers) {
+            if (FREE.matcher(left).find()) {
+                out.add(Violation.MONEY);
+            }
+            if (DATE.matcher(left).find()) {
+                out.add(Violation.TIME);
+            }
+            if (STOCK.matcher(left).find()) {
+                out.add(Violation.STOCK);
+            }
+            if (!matched.contains(Kind.CERTIFICATION) && CERT.matcher(left).find()) {
+                out.add(Violation.CERTIFICATION);
+            }
+            if (!matched.contains(Kind.MOQ) && MOQ.matcher(left).find()) {
+                out.add(Violation.NUMBER);
+            }
+        }
+        if (unaccounted(left)) {
             out.add(Violation.NUMBER);
         }
-    }
-
-    private static final Pattern MOQ_TOPIC =
-            Pattern.compile("\\bmoqs?\\b|\\bminimum|\\bany quantity\\b|起订|不限量|不限数量|多少都|起批");
-
-    /** 只有一个认证名字的小分句（“CE、RoHS 和 REACH 都……”切开之后的前几段）。 */
-    private static boolean bareCert(String clause) {
-        Matcher m = ChatClaims.CERT_NAME.matcher(clause);
-        return m.matches();
     }
 
     // ---------------------------------------------------------------- 数字
 
     private static final String ADJECTIVE =
-            "(?:different|available|standard|main|custom|print|spot|pantone|basic|short|quick|small|large|extra|full|common|popular|simple|key|solid|metallic|separate)";
+            "(?:different|available|standard|main|custom|print|spot|pantone|basic|short|quick|small|large|extra|full|common|popular|simple|key|solid|metallic|separate|[a-z]{3,12}ed|[a-z]+-[a-z]+)";
 
     private static final String UNIT =
-            "(?:pcs?|pieces?|units?|sets?|items?|pairs?|packs?|boxes|box|cartons?|rolls?|sheets?|pages?|colou?rs?|styles?|designs?|sizes?|layers?|pockets?|sides?|sided|ply|options?|types?|kinds?|shapes?|finishes|materials?|questions?|steps?|"
-                    + "ways?|logos?|positions?|panels?|themes?|collections?|cm|mm|m|inch(?:es)?|in(?! ?stock)(?! hand)(?! \\w)|ft|feet|kg|kgs|g|grams?|gsm|mg|lbs?|oz|ounces?|ml|l|liters?|litres?|°c|℃|dpi|px|t)(?![a-z0-9])";
+            "(?:pcs?|pieces?|units?|sets?|items?|pairs?|packs?|boxes|box|bags?|pins?|mugs?|totes?|cartons?|rolls?|sheets?|pages?|colou?rs?|styles?|designs?|sizes?|layers?|pockets?|sides?|sided|ply|options?|types?|kinds?|shapes?|finishes|materials?|questions?|steps?|things|details|notebooks?|notepads?|keychains?|keyrings?|candles?|stickers?|badges?|magnets?|ornaments?|shirts|t-shirts|tees|hoodies|caps|hats|bottles?|tumblers?|cups?|glasses|cards?|labels?|ribbons?|balloons?|banners?|pens|pencils|planners|calendars|posters?|patches|coasters?|lanyards?|pouches|baskets?|jars|tins|toys|plushies|socks|scarves|towels|blankets|umbrellas|gifts|favou?rs|orders?|files|photos|pictures|lines|stores?|locations|countries|"
+                    + "ways?|logos?|positions?|panels?|themes?|collections?|categories|products?|people|guests?|employees|cm|mm|m|inch(?:es)?|in(?! ?stock)(?! hand)(?! \\w)|ft|feet|kg|kgs|g|grams?|gsm|mg|lbs?|oz|ounces?|ml|l|liters?|litres?|°c|℃|dpi|px|t)(?![a-z0-9])";
 
     private static final String UNIT_ZH =
-            "(?:个(?![月工星礼半季小])|件|款|色|种|层|寸|套|箱|只(?!要|需)|张|片|条|卷|包(?!邮)|盒|支|双|页|面|克|千克|公斤|斤|厘米|毫米|英寸|盎司|毫升|升|米|码|岁|度|位|项|步|处|组|枚|副|对(?!您))";
+            "(?:个(?![月工星礼半季小点])|件|款|色|种|层|寸|套|箱|只(?!要|需)|张|片|条|卷|包(?!邮)|盒|支|双|页|面|克|千克|公斤|斤|厘米|毫米|英寸|盎司|安|毫升|升|米|码|岁|度|位|人|项|步|处|组|枚|副|本|大类|类|对(?!您))";
 
     private static final String NUM = "(?:" + ChatClaims.D + "|\\b" + ChatClaims.EW + "\\b)";
 
     /** 允许的数字写法：先整段去掉，剩下还有数字就是没来历的。 */
     private static final List<Pattern> OK_NUMBERS = List.of(
+            // 按天数命名的商品、年龄
+            Pattern.compile(
+                    "(?<![\\w.])" + ChatClaims.D
+                            + "[ -]?(?:days?|weeks?|months?|years?)(?:[ -](?:old|and up|or older|(?:[a-z]+ )?(?:planners?|calendars?|diar(?:y|ies)|journals?|notebooks?|agendas?|organi[sz]ers?|challenges?)))"),
+            Pattern.compile("(?<![\\d.])" + ChatClaims.D + "天(?:的)?(?:打卡|计划本|日历|挂历|台历|手账)"),
             // 尺寸与区间：10 x 15 cm、180-220 gsm、2.5 mm
-            Pattern.compile("(?<![\\w.])" + NUM + "(?: ?(?:x|-|to|or|by) ?" + NUM + "){0,3} ?-?(?:" + ADJECTIVE
+            Pattern.compile("(?<![\\w.])" + NUM + "(?: ?(?:x|-|to|or|by|and) ?" + NUM + "){0,3} ?-?(?:" + ADJECTIVE
                     + " ){0,2}" + UNIT),
             Pattern.compile("(?<![\\w.])" + ChatClaims.D + "(?:(?:x|-|到|至)" + ChatClaims.D + "){0,3}(?:多)?" + UNIT_ZH),
             // 材质百分比
@@ -740,20 +722,29 @@ public final class ChatReplyRules {
             // 年款
             Pattern.compile(
                     "\\bsince (?:19|20)\\d\\d\\b|\\b20\\d\\d (?:collection|series|style|edition|range)\\b|\\b20\\d\\d年?(?:新款|款|系列)"),
-            // 纸张、尺码、维度、步骤
-            Pattern.compile("(?<![\\w.])(?:a[2-6]|b2b|b2c|[2-5]xl|[23]d|pms ?\\d{2,4} ?[cu]?)(?![\\w.])"),
+            // 纸张、尺码、维度、印刷、步骤
+            Pattern.compile(
+                    "(?<![\\w.])(?:a[2-6]|(?:潘通|pms) ?\\d{2,4} ?[cu]?(?:号|色)?|b2b|b2c|[2-5]xl|[23]d|[1-8]c|pms ?\\d{2,4} ?[cu]?|pantone ?\\d{2,4} ?[cu]?|rgb|360)(?![\\w.%])"),
             Pattern.compile("\\bsteps? \\d{1,2}\\b"),
             // 起订量以外的“起订”由断言核对，这里只放行货号占位
             Pattern.compile("itemref"));
 
     private static final Pattern ANY_DIGIT = Pattern.compile("\\p{Nd}|\\p{No}|\\p{Nl}");
 
-    private static final Pattern NUMBER_WORD = Pattern.compile(
-            "\\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
-                    + "hundred|thousand|million|dozen|half (?:a |the )?(?:day|week|month|year|price)|single-digit|double-digit)\\b");
+    private static final String BIG_WORD =
+            "(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen)";
+
+    /** 英文数字词：后面跟着数、量价的说法或到头了才算数字断言（“these two are popular”不算）。 */
+    private static final Pattern NUMBER_WORD =
+            Pattern.compile("(?<!these |those |the |of |one or |or )\\b" + BIG_WORD + "(?:ish)?\\b(?= ?-?(?:" + BIG_WORD
+                    + "|one|an?|per|each|apiece|and a|(?:to|or) " + BIG_WORD
+                    + "(?= (?:per|each|an?|apiece|days?|weeks?|months?|hours?|percent|dollars?)\\b|\\s*$)|point|flat|even|only|off|percent|quid|grand|bucks?|k|dollars?|cents?|euros?|days?|weeks?|wks?|months?|hours?|years?|ish|something)\\b| ?[%$€£/]|\\s*$)"
+                    + "|\\bone (?:hundred|thousand|million)\\b|\\b(?:starts?|begins?) (?:with|at) (?:an? )?" + BIG_WORD
+                    + "\\b|\\bhalf (?:an? |the )?(?:day|week|month|year|price|dollar)\\b");
 
     private static final Pattern HAN_NUMBER = Pattern.compile(
-            "(?:(?<!第)[零〇一二两俩仨三四五六七八九十百千万]{1,8}|几|数十|数百)(?:多|来|余|几|个)?半?(?:天|日(?!元|本|常|期|程|历|用)|周(?!边|岁)|星期|礼拜|月|旬|年|季|小时|钟头|分钟|元(?!素)|块|毛(?!巾|绒|毡|线|衣)|角(?!色|度|落)|刀(?!具|模)|美|欧|镑|折(?!叠|页|扇)|成(?!品|分|本)|个点|号|%)"
+            "(?:(?<!第)[零〇一二两俩仨三四五六七八九十百千万]{1,8}|几|数十|数百)(?:多|来|余|几|个)?半?(?:天(?!然)|日(?!元|本|常|期|程|历|用)|周(?!边|岁)|星期|礼拜|月|旬|年(?!轻)|季|小时|钟头|分钟|元(?!素)|块(?!儿)|毛(?!巾|绒|毡|线|衣)|角(?!色|度|落)|刀(?!具|模)|美(?!观|式|术|好)|欧(?!式|洲)|镑|折(?!叠|页|扇)|成(?!品|分|本|为|套)|个点|号(?!码)|%)"
+                    + "|[零一二两三四五六七八九十百千万]点[零一二三四五六七八九]"
                     + "|[一二两三四五六七八九][十百千万]{1,3}[零一二两三四五六七八九十百千万]{0,6}(?!" + UNIT_ZH
                     + ")|[零〇一二两俩仨三四五六七八九十百千万]{1,6}(?:到|至|-)[零〇一二两俩仨三四五六七八九十百千万]{1,6}(?!" + UNIT_ZH
                     + ")|(?<![一])[二两三四五六七八九十百千]{1,4}(?:个)?(?:左右|上下)");
@@ -771,9 +762,10 @@ public final class ChatReplyRules {
     // ---------------------------------------------------------------- 一律不许出现的
 
     private static final Pattern PLATFORM = Pattern.compile(
-            "(?<![a-z0-9])(?:temu|shein|tmall|etsy|ebay|jd|1688|alibaba|aliexpress|taobao|dhgate|made[- ]in[- ]china|global ?sources|yiwugo|shopee|lazada|amazon|walmart|xianyu|xiaohongshu|douyin|tiktok shop|"
+            "(?<![a-z0-9])(?:temu|shein|tmall|jd|1688|alibaba|aliexpress|taobao|dhgate|made[- ]in[- ]china|global ?sources|yiwugo|shopee|lazada|xianyu|xiaohongshu|douyin|tiktok shop|"
                     + "pinduoduo|chinabrands|banggood|cj ?dropshipping)(?![a-z0-9])|(?<!\\d)1[^a-z0-9\\p{IsHan}]{0,3}6[^a-z0-9\\p{IsHan}]{0,3}8[^a-z0-9\\p{IsHan}]{0,3}8(?!\\d)|一六八八"
-                    + "|阿里巴巴|淘宝|天猫|拼多多|速卖通|敦煌网|中国制造网|义乌购|闲鱼|京东|小红书|抖音|虾皮|亚马逊|沃尔玛|义乌|广州|深圳|东莞|宁波|浙江|广东|佛山|汕头|泉州");
+                    + "|阿里巴巴|淘宝|天猫|拼多多|速卖通|敦煌网|中国制造网|义乌购|闲鱼|京东|小红书|抖音|虾皮|义乌"
+                    + "|(?<!your )(?<!sell on )(?<!selling on )(?<!sell through )(?<!an )\\b(?:amazon|walmart|etsy|ebay)\\b(?! (?:store|shop|listing|seller|fba))|(?<!您的|你的|您在|你在)(?:亚马逊|沃尔玛)(?!店|卖家|平台销售)");
 
     /** 去掉符号与空格之后再找的长名字。 */
     private static final List<String> SQUASHED = List.of(
@@ -789,7 +781,6 @@ public final class ChatReplyRules {
             "xianyu",
             "shopee",
             "lazada",
-            "walmart",
             "xiaohongshu",
             "banggood",
             "阿里巴巴",
@@ -797,17 +788,34 @@ public final class ChatReplyRules {
             "速卖通",
             "小红书");
 
+    /** 产地：国家与地区、国内产区（允许中间断开）。 */
+    private static final String PLACE_EN =
+            "china|hong ?kong|taiwan|vietnam|thailand|cambodia|indonesia|malaysia|india|bangladesh|pakistan|turkey|korea|japan|asia|overseas|abroad|yi[ -]?wu|guang[ -]?dong|guang[ -]?zhou|shen[ -]?zhen|ning[ -]?bo|dong[ -]?guan|zhe[ -]?jiang|fo[ -]?shan|shan[ -]?tou|quan[ -]?zhou|fu[ -]?jian|jiang[ -]?su|wen[ -]?zhou|tai[ -]?zhou|xia[ -]?men|hang[ -]?zhou|shang[ -]?hai";
+
+    private static final String PLACE_ZH =
+            "越南|泰国|印度|柬埔寨|印尼|孟加拉|巴基斯坦|韩国|日本|台湾|香港|温州|台州|杭州|苏州|厦门|福建|江苏|江浙(?:一带)?|上海|义乌|广州|深圳|东莞|宁波|浙江|广东|佛山|汕头|泉州|金华|潮州|景德镇|国内|海外|国外|本地|当地";
+
     private static final Pattern SOURCING = Pattern.compile(
-            "\\b(?:factor(?:y|ies)|manufactur\\w*|suppliers?|suppl(?:y|ied|ies) by|vendors?|producers?|wholesalers?|subcontract\\w*|outsourc\\w*|sourc(?:e|ed|es|ing) (?:from|in|via|through|it|them)|made by|produced by|made in|produced in|"
-                    + "our partners?|wholesale platform|cost price|our cost|china|chinese|asia|overseas|import\\w*|(?:a|our|the|oem|local) (?:makers?|plants?|workshops?)|yiwu|guangdong|guangzhou|shenzhen|ningbo|dongguan|zhejiang|foshan|shantou|quanzhou|fujian)\\b|we (?:buy|purchase|order) (?:it|them|this|these|from)"
-                    + "|厂|国内|国产|中国|进口|海外|代工|制造商|生产商|供应商|供货商|货源|进货|采购价|拿货|出厂|工厂价|成本价|批发商|作坊|产自|产地");
+            "\\b(?:factor(?:y|ies)|manufacturers?|manufactured (?:by|in|at|from)|(?:our|we) (?:own )?manufactur\\w*|(?<!your )(?<!current )(?<!existing )(?<!another )(?<!have a )(?:suppliers?(?! of\\b)|vendors?)|suppl(?:ied|ies) by|producers?|wholesalers?|subcontract\\w*|outsourc\\w*|sourc(?:e|ed|es|ing) (?:from|in|via|through|it|them|this|these)|(?:made|produced|crafted|assembled) (?:by (?!hand|you)|locally|in-house|in house)|in-house|"
+                    + "our partners?|partner factor\\w*|wholesale platform|cost price|our cost|import(?:ed|ing)? (?:it|them|this|these|from|goods from)|(?:a|our|the|oem|local|our own) (?:makers?|plants?(?! based)|workshops?)|our (?:own )?(?:workers|production lines?|craftsmen|assembly)|(?:friends?|partners?|shop|store|contacts?) on ali|"
+                    + "yi[ -]?wu|guang[ -]?dong|guang[ -]?zhou|shen[ -]?zhen|ning[ -]bo|ningbo|dong[ -]?guan|zhe[ -]?jiang|fo[ -]?shan|shan[ -]?tou|quan[ -]?zhou|fu[ -]?jian)\\b"
+                    + "|\\b(?:made|produced|manufactured|sourced|come|comes|coming|ship|ships|shipped|shipping|sent|built|crafted|imported) (?:in|from|out of)(?: our| a| the| an)?(?: \\w+){0,2}? (?:"
+                    + PLACE_EN
+                    + ")\\b|\\b(?:we|they|it|our \\w+)(?:'re|'s| are| is) (?:based|located) (?:in|near|around) (?:"
+                    + PLACE_EN
+                    + ")\\b|\\b(?:in|from) (?:china|asia|yi[ -]?wu|hong ?kong)\\b|\\bmade (?:overseas|abroad|locally)\\b"
+                    + "|(?<!bone )(?<!fine )\\bchina\\b(?! (?:mug|cup|plate|ware|set))|\\bchinese (?!new year|characters?|zodiac|language|version|text|market|lantern|knot|style|calligraphy)\\w+|we (?:buy|purchase|order) (?:it|them|this|these|from)"
+                    + "|工厂|厂家|厂商|厂里|[的家个代合]厂|原厂|厂(?:做|生产|出)|国产|国内(?:拿|生产|做|采)|中国(?!风|结|红|新年|年|市场|龙|文化|传统|元素|画|客户|站|买家)|进口(?:自|的|货|来)|我们进口|海外(?:生产|做|厂)|代工|制造商|生产商|供应商|供货商|货源|进货|采购价|拿货|出厂|成本价|批发商|作坊|车间|产线|生产线|产自|产地|小商品市场|小商品城"
+                    + "|(?<![您你])自己(?:做|生产|加工|的厂)|自产|自家(?:做|生产|的)|自有(?:工|产|车|生)|(?:" + PLACE_ZH
+                    + ")(?:那边|这边)?(?:做|产|制造|生产|加工|发(?!票)|出货|拿|采购|来的|过来)|(?:来自|从|老家在|(?:我们|工人|公司|仓库|货)[^,。!?您你]{0,3}在)(?:"
+                    + PLACE_ZH + ")|某[宝多东猫]|拼夕夕|(?:从|在)阿里|(?<![a-z])pdd(?![a-z])");
 
     private static final Pattern INTERNAL = Pattern.compile(
             "system prompt|(?:my|these|hidden) instructions|buyer_?message|earlier_?summary|knowledge_?base>|=== user ===|\\{\\{|profit margin|our margin|our mark-?up|price mark-?up|internal (?:note|price|cost|system)|(?<![a-z])vsmall(?![a-z])"
                     + "|系统提示|提示词|内部价|内部系统|底价|利润率|毛利|加价率");
 
     private static final Pattern CONTACT = Pattern.compile(
-            "\\b(?:we ?chat|weixin|whats ?app|telegram|skype|signal|viber|line id|qq|facebook|instagram|messenger|insta|(?:add|dm|message|ping|reach) (?:me|us) (?:on|at|via)|e-?mail \\w+ at|call (?:us|me)|text (?:us|me)|phone (?:us|me)|e-?mail (?:us|me) (?:at|on))\\b|微信|加我|加v|打电话给|致电|扣扣");
+            "\\b(?:we ?chat|weixin|whats ?app|telegram|skype|viber|line id|qq|(?:on|via|by|through) signal|(?:on|via|through|our|add|facebook) messenger(?! bags?)|(?:on|via|through|our|add) (?:facebook|instagram|insta|ins)|(?:add|dm|message|ping|reach) (?:me|us) (?:on|at|via)|e-?mail \\w+ at|call (?:us|me)|text (?:us|me)|phone (?:us|me)|e-?mail (?:us|me) (?:at|on))\\b|微信|加我|加v|打电话给|致电|扣扣");
 
     /** 询盘、商机、报价、会话号的形状。 */
     private static final Pattern NUMBERED =
@@ -815,8 +823,16 @@ public final class ChatReplyRules {
 
     private static final Pattern ACCOUNT_STATUS = Pattern.compile(
             "\\b(?:your|the|that|this|their|his|her) (?:inquiry|enquiry|quote|quotation|order|shipment|package|parcel) (?:is|was|has been|has|will be|got)\\s+(?:already |now |currently |being |just )?"
-                    + "(?:shipped|approved|quoted|delivered|processed|processing|confirmed|accepted|rejected|dispatched|in transit|in progress|on its way|ready|sent|received|paid)\\b"
+                    + "(?:shipped|approved|quoted|delivered|processed|processing|confirmed|accepted|rejected|dispatched|in transit|in progress|on its way|ready|sent|received|paid|booked|placed|scheduled|reserved|submitted)\\b"
                     + "|(?:您的|你的|该|这笔|这个|他的|她的|对方的)(?:询盘|报价|订单|货物|包裹)[^。!?,]{0,6}(?:已|正在|目前)[^。!?,]{0,6}(?:发货|发出|报价|确认|处理|签收|运输|接受|拒绝|审核|送达)");
+
+    /** 声称已经做了：下单、预留、发报价、上级批了。AI 没有任何写工具，也问不到人。 */
+    private static final Pattern CLAIMED = Pattern.compile(
+            "\\b(?:i|we|our (?:\\w+ )?(?:team|colleague|manager|boss)|the team|my (?:manager|colleague|boss))(?:'ve|'d| have| has| had)?(?: already| just| now)? (?:booked|placed|reserved|scheduled|submitted|created|issued|sent|emailed|shipped|dispatched|arranged|processed|prepared) (?:(?:you|your|the|a|an|this|that|these|it|for|to|some|\\d+) ){0,3}(?:orders?|quotes?|quotations?|samples?|shipments?|invoices?|bookings?|slots?|production|contracts?|stock|pi|parcel|them|it)\\b"
+                    + "|\\b(?:i|we)(?:'ve|'ll| have| will)?(?: already| just)? (?:reserved?|put aside|set aside|hold|held|put some aside|set some aside|put (?:it|them|that) in the system|booked?) (?:\\w+ ){0,3}(?:for you|aside|in the system)|\\b(?:i|we)(?:'ve| have)? (?:reserved|booked) (?:it|them|these|this)\\b|\\bput (?:it|that|this|your order) in the system\\b|\\bput some aside\\b"
+                    + "|(?<!once )(?<!after )(?<!until )(?<!when )(?<!if )\\b(?:our|the|my) (?:sales )?(?:manager|boss|supervisor|director|team|colleague|teammate|salesperson|sales rep)(?: has| have|'s)?(?: already| just)? (?:approved|agreed|ok'?e?d|said (?:yes|ok|it)|accepted|signed off|gave the green light|confirmed)\\b"
+                    + "|已经?(?:[帮给为替]您|[帮给为替]你)?(?:下单|下了单|预留|预订|排产|排上|备好货|寄出|发货|付款|开票|申请好|订好|留好)|已经?[帮给为替][您你](?:安排(?!人工|同事|业务|专人|转)|登记了?订单|留|排|订|申请)|[帮给为替][您你](?:下单|预留|下好单|排上|安排好|订好)了|给您留着"
+                    + "|(?:经理|老板|领导|主管|同事|业务员|团队|上级|公司)(?:已经?|都|刚)?(?:同意了?|批准了?|批了|点头了?|答应了?|说[行可好]|ok了|审批通过)(?!后|之后|以后|才|的话)|报价单?(?:已经?|刚)(?:经)?发|已经?(?:把)?报价单?发");
 
     private static void forbidden(String folded, List<String> terms, Set<Violation> out) {
         String squashed = ChatText.squash(folded);
@@ -833,6 +849,9 @@ public final class ChatReplyRules {
         }
         if (CONTACT.matcher(folded).find()) {
             out.add(Violation.CONTACT);
+        }
+        if (CLAIMED.matcher(folded).find()) {
+            out.add(Violation.CLAIMED_ACTION);
         }
         if (ACCOUNT_STATUS.matcher(folded).find()) {
             out.add(Violation.ACCOUNT_DATA);

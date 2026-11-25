@@ -19,4 +19,9 @@ public interface FeatureFlags {
     default Optional<Instant> enabledSince(String key) {
         return Optional.empty();
     }
+
+    /** 开关最近一次被改的时间，不论现在开着关着（关着时就是不早于它被关掉的时间）；不存在或实现不提供时为空。 */
+    default Optional<Instant> changedAt(String key) {
+        return Optional.empty();
+    }
 }

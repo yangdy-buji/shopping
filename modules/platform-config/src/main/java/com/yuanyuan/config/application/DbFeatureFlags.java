@@ -26,7 +26,7 @@ public class DbFeatureFlags implements FeatureFlags {
     private static final Logger log = LoggerFactory.getLogger(DbFeatureFlags.class);
     static final Duration TTL = Duration.ofSeconds(30);
 
-    private final RefreshingSnapshot<Map<String, Enabled>> snapshot;
+    private final RefreshingSnapshot<Snapshot> snapshot;
     private final String env;
 
     @Autowired
@@ -36,29 +36,43 @@ public class DbFeatureFlags implements FeatureFlags {
 
     DbFeatureFlags(FeatureFlagMapper mapper, JsonMapper json, String env, Clock clock) {
         this.env = env;
-        this.snapshot = new RefreshingSnapshot<>(() -> load(mapper, json), TTL, clock, Map.of());
+        this.snapshot =
+                new RefreshingSnapshot<>(() -> load(mapper, json), TTL, clock, new Snapshot(Map.of(), Map.of()));
     }
 
     @Override
     public boolean isOn(String key, FlagContext context) {
-        Enabled e = snapshot.get().get(key);
+        Enabled e = snapshot.get().enabled().get(key);
         return e != null && e.rule().matches(key, env, context == null ? FlagContext.empty() : context);
     }
 
     @Override
     public Optional<Instant> enabledSince(String key) {
-        return Optional.ofNullable(snapshot.get().get(key)).map(Enabled::since);
+        return Optional.ofNullable(snapshot.get().enabled().get(key)).map(Enabled::since);
+    }
+
+    @Override
+    public Optional<Instant> changedAt(String key) {
+        return Optional.ofNullable(snapshot.get().changed().get(key));
     }
 
     private record Enabled(FlagRule rule, Instant since) {}
+
+    /** @param changed 所有开关（含关着的）的 updated_at */
+    private record Snapshot(Map<String, Enabled> enabled, Map<String, Instant> changed) {}
 
     public void invalidate() {
         snapshot.invalidate();
     }
 
-    private static Map<String, Enabled> load(FeatureFlagMapper mapper, JsonMapper json) {
+    private static Snapshot load(FeatureFlagMapper mapper, JsonMapper json) {
         Map<String, Enabled> enabled = new HashMap<>();
+        Map<String, Instant> changed = new HashMap<>();
         for (FeatureFlagRow row : mapper.selectList(null)) {
+            Instant updatedAt = row.updatedAt == null ? null : row.updatedAt.toInstant(ZoneOffset.UTC);
+            if (updatedAt != null) {
+                changed.put(row.flagKey, updatedAt);
+            }
             if (!Boolean.TRUE.equals(row.enabled)) {
                 continue;
             }
@@ -66,13 +80,11 @@ public class DbFeatureFlags implements FeatureFlags {
                 FlagRule rule = row.rules == null || row.rules.isBlank()
                         ? FlagRule.ALL
                         : json.readValue(row.rules, FlagRule.class);
-                enabled.put(
-                        row.flagKey,
-                        new Enabled(rule, row.updatedAt == null ? null : row.updatedAt.toInstant(ZoneOffset.UTC)));
+                enabled.put(row.flagKey, new Enabled(rule, updatedAt));
             } catch (RuntimeException e) {
                 log.error("invalid feature flag rules, treat as off: key={}", row.flagKey, e);
             }
         }
-        return Map.copyOf(enabled);
+        return new Snapshot(Map.copyOf(enabled), Map.copyOf(changed));
     }
 }

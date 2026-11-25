@@ -1,5 +1,9 @@
 package com.yuanyuan.chat.domain;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
@@ -13,20 +17,33 @@ public final class ChatLanguages {
 
     private static final Pattern WORD = Pattern.compile("[\\p{L}']+");
 
-    /** 英文虚词与常见词：短句至少命中一个。 */
-    private static final Set<String> ENGLISH = Set.copyOf(List.of(
-            ("the a an and or to of for in on at with is are was were be been we you your yours our ours us it its this that these those can could will would may might must should please yes not have has had do does did "
-                            + "what which who when where why how i my me if as by from they them their there any some more most many much here thanks thank hello hi hey sure welcome okay ok great sorry happy glad per both each every all also only "
-                            + "about into than then so but because while before after up out over under between through just very too now first normally usually typically takes take days weeks working orders prices sizes shipping delivery available quantity depends need needs want let tell know help make made get give choose ask share send")
+    /** 英文词表（常用词 + 礼品、印刷、包装用词，{@code chat/english-words.txt}）；屈折变化另外还原。 */
+    private static final Set<String> ENGLISH = words();
+
+    /** 其他拉丁语言的虚词与询价常用词：算非英文词，短句里出现一个、长文里出现两个就不算英文。 */
+    private static final Set<String> FOREIGN = Set.copyOf(List.of(
+            ("el la las del que para con una por es su sus nosotros podemos puede le les des du et pour avec est sont vous nous votre der das und fur mit ist sind wir sie ihr nicht il di sono possiamo os um uma voce bir icin het een voor och "
+                            + "gracias merci danke bonjour hola si ola obrigado oui en dias dia entrega livraison jours jour disponible disponibile verfugbar versand kostenlos gratuite gratuit muestras muestra garantia certificado certifie precio prix preis envio hoy "
+                            + "semana semanas semaines wochen tage tagen meses mois anos ans jahre stuck pieza piezas peca pecas prezzo consegna giorni gratuito campione amostra amostras pronta lieferung muster muestrario descuento remise rabatt sconto desconto existencias magasin lager "
+                            + "fabrica usine fabrik proveedor fournisseur lieferant barato diez quince veinte treinta dix quinze vingt trente zehn zwanzig bis unos "
+                            + "kami semua siap kirim untuk anda yang dan ito agad iyo mga kunnen snel leveren klar tak takk claro esta estan listo listos listas vi har alt pa som jag ich nein ja nao muito bom molto anche siamo")
                     .split(" ")));
 
-    /** 一票否决的非英文词：其他拉丁语言的虚词与询价常用词。 */
-    private static final Set<String> FOREIGN = Set.copyOf(List.of(
-            ("el la los las de del que para con una por es su sus nosotros podemos puede le les des du et pour avec est sont vous nous votre der das und fur mit ist sind wir sie ihr nicht il di sono possiamo os um uma voce ve bir icin het een voor och "
-                            + "gracias merci danke bonjour hola si ola obrigado oui en dias dia entrega livraison jours jour disponible disponibile verfugbar versand kostenlos gratis gratuite gratuit muestras muestra garantia certificado certifie precio prix preis envio hoy "
-                            + "semana semanas semaines wochen tage tagen mes meses mois anos ans jahre stuck pieza piezas peca pecas prezzo consegna giorni gratuito campione amostra amostras pronta lieferung muster muestrario descuento remise rabatt sconto desconto existencias magasin lager "
-                            + "fabrica usine fabrik proveedor fournisseur lieferant barato diez quince veinte treinta dix quinze vingt trente zehn zwanzig und bis unos")
-                    .split(" ")));
+    /** 整段至少百分之这么多的词认得是英文。 */
+    private static final int TEXT_PERCENT = 75;
+
+    private static final int SENTENCE_PERCENT = 50;
+    private static final int SHORT = 5;
+
+    private static Set<String> words() {
+        try (InputStream in = ChatLanguages.class.getResourceAsStream("/chat/english-words.txt")) {
+            return Set.copyOf(List.of(new String(in.readAllBytes(), StandardCharsets.UTF_8)
+                    .strip()
+                    .split("\\s+")));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     private ChatLanguages() {}
 
@@ -102,41 +119,76 @@ public final class ChatLanguages {
     }
 
     /**
-     * 能不能按英文规则检查。任何一句出现其他语言的常用词、或带变音符号的词（不在 known 里）就不算；每一句至少命中一个英文常用词，
-     * 或全部由 known（目录、知识库里出现过的词）组成。宁可误判成不是英文。
+     * 能不能按英文规则检查：认得的英文词（词表、已知词）占全文四分之三以上，且每一句过半；带变音符号的、其他语言常用的词算不认得。
+     * 全大写的缩写与单个字母不计。短句里夹一个其他语言的常用词也不算英文。
      */
     public static boolean english(String text, Set<String> known) {
         if (!"en".equals(detect(text, "en"))) {
             return false;
         }
-        for (String sentence : text.toLowerCase(Locale.ROOT).replace('’', '\'').split("[!?;\\n]|\\.(?=\\s|$)")) {
-            boolean hit = false;
-            boolean unknown = false;
+        int all = 0;
+        int good = 0;
+        int foreign = 0;
+        for (String sentence : text.replace('’', '\'').split("[!?;\\n]|\\.(?=\\s|$)")) {
+            int n = 0;
+            int ok = 0;
             var m = WORD.matcher(sentence);
             while (m.find()) {
-                String w = m.group();
-                if (ENGLISH.contains(w)) {
-                    hit = true;
+                String raw = m.group();
+                if (raw.length() == 1 || raw.chars().allMatch(Character::isUpperCase)) {
                     continue;
                 }
+                String w = raw.toLowerCase(Locale.ROOT).replaceAll("^'+|'+$", "");
+                if (w.isEmpty()) {
+                    continue;
+                }
+                n++;
                 if (known.contains(w)) {
-                    continue;
-                }
-                String plain = Normalizer.normalize(w, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
-                if (!plain.equals(w) || FOREIGN.contains(plain) || !w.chars().allMatch(c -> c < 128)) {
-                    return false;
-                }
-                if (w.contains("'")) {
-                    hit = true;
-                } else {
-                    unknown = true;
+                    ok++;
+                } else if (FOREIGN.contains(
+                        Normalizer.normalize(w, Normalizer.Form.NFD).replaceAll("\\p{M}", ""))) {
+                    foreign++;
+                } else if (isEnglish(w)) {
+                    ok++;
                 }
             }
-            if (unknown && !hit) {
+            if (n >= SHORT - 1 && ok * 100 < n * SENTENCE_PERCENT) {
                 return false;
             }
+            all += n;
+            good += ok;
         }
-        return true;
+        if (foreign >= 2 || (foreign > 0 && all <= SHORT)) {
+            return false;
+        }
+        return good * 100 >= all * (all <= SHORT ? SENTENCE_PERCENT : TEXT_PERCENT);
+    }
+
+    private static boolean isEnglish(String w) {
+        if (ENGLISH.contains(w)) {
+            return true;
+        }
+        if (w.length() < 4) {
+            return false;
+        }
+        if (w.endsWith("'s")) {
+            return isEnglish(w.substring(0, w.length() - 2));
+        }
+        if (w.endsWith("ies") || w.endsWith("ied")) {
+            return ENGLISH.contains(w.substring(0, w.length() - 3) + "y");
+        }
+        for (String suffix : List.of("s", "es", "ed", "ing", "ly", "er", "ers", "est", "able")) {
+            if (w.endsWith(suffix) && w.length() - suffix.length() >= 3) {
+                String stem = w.substring(0, w.length() - suffix.length());
+                if (ENGLISH.contains(stem)
+                        || ENGLISH.contains(stem + "e")
+                        || (stem.charAt(stem.length() - 1) == stem.charAt(stem.length() - 2)
+                                && ENGLISH.contains(stem.substring(0, stem.length() - 1)))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** 模型给的语言代码取主标签（zh-CN → zh）；不成形的返回 fallback。 */

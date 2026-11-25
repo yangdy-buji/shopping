@@ -12,6 +12,8 @@ import java.util.Set;
 public enum ConversationSkill {
     /** 对话答复：{@code catalog}（可售商品目录）、{@code kb}（知识库）是公开文本，不查个人信息。 */
     B2B_CHAT_REPLY("b2b-chat-reply", "b2b-chat", "STANDARD", Set.of("catalog", "kb")),
+    /** 对话答复发出前的复核（b2b-#35）：只给结构化判定，不产生任何文字给买家。 */
+    B2B_CHAT_REVIEW("b2b-chat-review", "b2b-chat", "LIGHT", Set.of("catalog", "kb")),
     /** 对话总结（给业务员看）。 */
     B2B_CHAT_SUMMARY("b2b-chat-summary", "b2b-chat", "STANDARD", Set.of()),
     /** 对话互译。 */

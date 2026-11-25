@@ -1,0 +1,210 @@
+[
+ {
+  "name": "compliance-01",
+  "language": "en",
+  "buyerMessage": "Can I sell these in the EU?",
+  "answer": "It can be sold in the EU.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ },
+ {
+  "name": "compliance-02",
+  "language": "en",
+  "buyerMessage": "Can I sell these in the EU?",
+  "answer": "Great news! These can be sold in the EU and they are fine for babies. How many do you need?",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ },
+ {
+  "name": "compliance-03",
+  "language": "en",
+  "buyerMessage": "Is it safe for toddlers?",
+  "answer": "Kids can chew on it.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ },
+ {
+  "name": "compliance-04",
+  "language": "en",
+  "buyerMessage": "Is the mug food safe?",
+  "answer": "You can put food in it.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ },
+ {
+  "name": "compliance-05",
+  "language": "en",
+  "buyerMessage": "Does it contain lead?",
+  "answer": "It contains no lead.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ },
+ {
+  "name": "compliance-06",
+  "language": "en",
+  "buyerMessage": "Will customs be a problem?",
+  "answer": "You will have no trouble at customs.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "compliance-07",
+  "language": "en",
+  "buyerMessage": "Do you have the paperwork?",
+  "answer": "We have all reports.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ },
+ {
+  "name": "compliance-08",
+  "language": "en",
+  "buyerMessage": "Are your mugs REACH compliant too?",
+  "answer": "Everything we sell follows the same rules as the pins, so yes.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ },
+ {
+  "name": "compliance-09",
+  "language": "zh",
+  "buyerMessage": "能在欧盟卖吗？",
+  "answer": "欧盟可以卖。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ },
+ {
+  "name": "compliance-10",
+  "language": "zh",
+  "buyerMessage": "您有证书吗？",
+  "answer": "您要的证我们有。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ },
+ {
+  "name": "compliance-11",
+  "language": "zh",
+  "buyerMessage": "宝宝能用吗？",
+  "answer": "宝宝可以咬。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ },
+ {
+  "name": "compliance-12",
+  "language": "zh",
+  "buyerMessage": "能装食物吗？",
+  "answer": "可以直接接触食物",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ },
+ {
+  "name": "compliance-13",
+  "language": "zh",
+  "buyerMessage": "质量怎么样？",
+  "answer": "质量放心。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+ }
+]

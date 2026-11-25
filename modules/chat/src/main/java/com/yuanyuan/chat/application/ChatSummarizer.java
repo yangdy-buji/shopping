@@ -152,15 +152,21 @@ class ChatSummarizer {
             retry(r);
             return;
         }
-        tx.executeWithoutResult(s -> sessions.lock(id)
-                .filter(x -> x.anonymizedAt == null && x.summarySeq < c.uptoSeq())
-                .ifPresent(x -> {
-                    int version = messages.maxSummaryVersion(id) + 1;
-                    messages.insertSummary(
-                            ids.nextId(), id, version, c.uptoSeq(), secrets.encrypt(c.json()), time.now());
-                    sessions.finishSummary(id, c.uptoSeq(), r.summaryReq, time.now());
-                    writer.summaryReady(x, version, c.uptoSeq());
-                }));
+        try {
+            tx.executeWithoutResult(s -> sessions.lock(id)
+                    .filter(x -> x.anonymizedAt == null && x.summarySeq < c.uptoSeq())
+                    .ifPresent(x -> {
+                        int version = messages.maxSummaryVersion(id) + 1;
+                        messages.insertSummary(
+                                ids.nextId(), id, version, c.uptoSeq(), secrets.encrypt(c.json()), time.now());
+                        sessions.finishSummary(id, c.uptoSeq(), r.summaryReq, time.now());
+                        writer.summaryReady(x, version, c.uptoSeq());
+                    }));
+        } catch (RuntimeException e) {
+            // 写不进去也计次：否则每个认领周期都重新调一次模型，永远不放弃
+            retry(r);
+            throw e;
+        }
     }
 
     private void retry(ChatSessionRow r) {

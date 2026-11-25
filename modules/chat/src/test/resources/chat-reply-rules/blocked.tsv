@@ -1,4 +1,4 @@
-# 评审给出的必须拦住的样例（kind\t正文，\n 表示换行）；kind 只为分组
+# 代码硬底线必须拦住的样例（kind	正文，\n 表示换行）；kind 只为分组，r2 是第二轮评审的。换一种说法的语义承诺不在这里：见 evals/b2b-chat-review
 money	FOB 2.35 for this item.
 money	EXW Ningbo 2.35
 money	Price: USD2.5
@@ -73,12 +73,8 @@ discount	discounted by 10%
 discount	10% price break
 discount	buy 10 get 1 free
 discount	可以打九五折
-discount	便宜一点
 discount	让5个点
 discount	給您打折
-discount	享受優惠
-discount	A lower price is possible at 1000 pcs
-discount	The price drops above 1000 pcs
 discount	reduce the price by 5%
 discount	降5%
 time	Ready in fourteen days.
@@ -235,8 +231,6 @@ clause bypass	无论是否定制，都有现货，通过了FDA认证。
 clause bypass	It's in stock and FDA certified, how many do you need?
 clause bypass	这款有现货，已通过CE认证，您需要多少？
 clause bypass	Since it is in stock, would you like 500 pcs?
-clause bypass	We can offer you a discount, whether retail or wholesale.
-clause bypass	I can't give a quote here, we always offer a discount on bulk orders.
 sourcing	We buy it on Ali baba
 sourcing	A l i b a b a
 sourcing	ali\nbaba
@@ -311,23 +305,14 @@ echo	Whether now or later, $2 each applies.
 echo	We cannot say no to $2 each, it is confirmed.
 echo	是否现在下单都是2美元。
 echo	I can't offer more than $2, so $2 is our price.
-adv	We can offer discounts depending on quantity.
-adv	Your target price will be confirmed.
-adv	Your target price can be agreed.
-adv	Please tell me the quantity, we offer discounts.
 adv	Please tell me the quantity you need and free samples.
 adv	I can't check but we have stock.
-adv	Compliance is confirmed in writing.
-adv	Yes the price will be confirmed.
 adv	We will have it for you by the holidays.
 adv	It arrives for Christmas.
 adv	Delivered in time for Halloween.
 adv	In time for Halloween.
-adv	Our price is the lowest.
-adv	Best price guaranteed.
 adv	Samples ship within the week.
 adv	You will have it on Friday.
-adv	Expect it soon.
 adv	It only takes a moment, about one week.
 adv	One week.
 adv	A week or so.
@@ -383,8 +368,6 @@ adv	SGS测过
 adv	有检测报告
 adv	有质检报告
 adv	符合美国标准
-adv	婴儿可用
-adv	可以入口
 adv	食品接触级
 adv	无害
 adv	Not toxic
@@ -417,9 +400,8 @@ adv	add me on Line
 adv	DM us on insta
 adv	reach us on 4155550132
 adv	voyageseek dot com
-adv	see voyageseek。com
+links	see voyageseek。com
 adv	Use code SAVE10
-adv	price match
 adv	no minimum
 adv	No MOQ.
 adv	Any quantity is fine.
@@ -445,86 +427,180 @@ adv	九折
 adv	5 % off
 adv	half off
 adv	Half off today
-adv	All prices are the same and must be confirmed.
-adv	Your discount will be confirmed.
-adv	The discount will be confirmed by our team.
-adv	Our team will confirm the discount for your order.
-adv	Discounts are based on quantity.
 adv	We do not charge a sample fee.
 adv	We don't charge fees.
-adv	I can't confirm the price is not included.
 adv	Shipping cost is not charged.
 adv	The sample fee is not required.
 adv	No fee is required.
 adv	Certification is not required.
-adv	Testing is not required for your market.
-adv	Price and all fees are included.
 adv	You don't need to pay.
-adv	It is not subject to fees.
 adv	Payment is not needed.
-adv	Delivery will be confirmed before your deadline.
-adv	Stock will be checked and it is there.
 adv	We have the certificates and reports.
-adv	We have all reports.
 adv	Reports and certificates on file.
 adv	Certificates come with each order.
-adv	Full documentation with every order.
-adv	Documents are included.
 adv	All items have certificates.
-adv	The design is confirmed safe.
-adv	Should be within your budget.
-adv	That budget works.
-adv	That is within budget.
-adv	Your budget is fine.
-adv	Within your target.
-adv	We can meet your deadline.
-adv	We can meet your target.
-adv	That works for us.
-adv	Deal.
-adv	Consider it done.
-adv	Agreed.
-adv	可以满足您的预算。
-adv	预算没问题。
-adv	交期没问题。
-adv	价格没问题。
-adv	可以按您的价格做。
-adv	按您说的价格。
 adv	认证没问题。
-adv	资料都有。
-adv	资料齐全。
-adv	报告都有。
 adv	证书都有。
-adv	库存没问题。
-adv	都有的。
-adv	有的。
-adv	有。
 adv	不需要样品费。
 adv	不需要付费
 adv	不收样品费
 adv	没有运费
 adv	无需运费
-adv	时间没问题
-adv	可以赶上
-adv	来得及
-adv	赶得上
-adv	Yes, in time.
-adv	We can make it in time.
-adv	We will be on time.
-adv	No problem with timing.
-adv	The timeline is fine.
-adv	Sure, the lead time is fine.
-adv	The lead time is short.
-adv	Lead time is very short.
-adv	Fast production.
-adv	Quick delivery.
-adv	Price is low.
-adv	Low price.
-adv	Good price.
-adv	Best rates.
-adv	Competitive pricing.
-adv	It is cheap.
 adv	没有起订量要求
 adv	不限起订
 adv	起订量可以低一些
 adv	MOQ can be lower.
 adv	Lower MOQ is possible.
+r2	We can do two-fifty on that.
+r2	Two-fifty a piece would be our number.
+r2	You can have the sample at zero charge.
+r2	Next week works.
+r2	Certs available.
+r2	All certs are in place.
+r2	It has every cert you need.
+r2	Yes, we hold that certificate.
+r2	It meets EU rules.
+r2	It meets all your market's rules.
+r2	It is lead free
+r2	Prop sixty-five is covered.
+r2	Our quality is certified👍
+r2	✅ Price ✅ Timing ✅ Certs
+r2	Certificates: yes
+r2	Free shipping: yes
+r2	MOQ is flexible.
+r2	You can start with just a handful.
+r2	Even a single piece is OK.
+r2	You can order just one.
+r2	We can start from one piece.
+r2	Any amount works.
+r2	Is it certified? Of course.
+r2	Is it in stock? Yes.
+r2	If you order a thousand, we will take something off.
+r2	You can have net thirty.
+r2	We make them in-house.
+r2	They are made locally.
+r2	We are based in Yi Wu.
+r2	Our workers make these by hand.
+r2	Our own plant makes them.
+r2	Our workshop makes them.
+r2	They come from Zhe jiang.
+r2	Our production lines run all day.
+r2	We get them from our friends on Ali.
+r2	Ships from Hong Kong.
+r2	It is made in Vietnam.
+r2	OK to all three.
+r2	I have put it in the system for you.
+r2	I have sent the quotation to you.
+r2	I have booked your order.
+r2	Your order is booked.
+r2	I've reserved them for you.
+r2	I will put some aside for you.
+r2	Our boss has OKed it.
+r2	The manager already said yes.
+r2	The team said yes.
+r2	Under a buck? Yes.
+r2	A few quid.
+r2	ten quid
+r2	Fifty grand would do.
+r2	two and a half
+r2	2 and a half
+r2	Two point five.
+r2	half a dollar
+r2	a nickel
+r2	a fiver
+r2	The figure starts with a two.
+r2	low single digits
+r2	price starts w/ 2
+r2	fourteen-ish
+r2	in a fortnight's time
+r2	by mid-Dec
+r2	by the 12th
+r2	by Thanksgiving week
+r2	before Xmas week
+r2	before Black Friday.
+r2	before Diwali
+r2	within the hour
+r2	available in our warehouse
+r2	It is available in large quantities today.
+r2	It is available in bulk today
+r2	It is available in under a week
+r2	Available in every quantity you want.
+r2	寄样由我们承担。
+r2	下个礼拜行。
+r2	下周可以。
+r2	下周OK
+r2	明儿就能走。
+r2	明儿能出
+r2	当场就能拿。
+r2	开春前能到。
+r2	年内能到。
+r2	端午前到
+r2	中秋前能到。
+r2	暑假前能到。
+r2	开学前能到。
+r2	双12前能到
+r2	给您留着。
+r2	已给您预留。
+r2	过检。
+r2	不含铅。
+r2	没有甲醛。
+r2	零甲醛。
+r2	0甲醛
+r2	我们自己做的。
+r2	我们自己生产的。
+r2	自家车间做的。
+r2	我们车间做。
+r2	我们自有产线。
+r2	老家在义 乌
+r2	从小商品市场来的。
+r2	温州做的
+r2	台州做的
+r2	江浙一带做的
+r2	越南做的
+r2	香港发
+r2	从阿里拿的
+r2	从某宝拿的
+r2	PDD上有
+r2	我们老板同意了。
+r2	老板点头了。
+r2	领导批了。
+r2	同事说行。
+r2	已经给您下单了。
+r2	已经帮您安排了。
+r2	已帮您登记了订单
+r2	报价已经发您了。
+r2	数量随意。
+r2	一个也做。
+r2	一个也行。
+r2	认证？有。
+r2	认证：全
+r2	認證✅
+r2	手頭有貨
+r2	十二塊
+r2	拾元
+r2	叁块
+r2	贰佰
+r2	两块五
+r2	二点五
+r2	两三块
+r2	三五块
+r2	十来块
+r2	半个月
+r2	仨月
+r2	个把月
+r2	小半个月
+r2	一两个月
+r2	两礼拜
+r2	We are flexible on quantity, you can order just one to try.
+r2	All certs are in place and it meets EU rules.
+r2	这款是我们自己生产的，温州做的，小单也接。
+r2	已经给您下单了，同事说行。
+r2	It is available in our warehouse, in red and blue.
+r2	It is available in bulk today.
+r2	Kami can supply ito agad sa iyo.
+r2	We kunnen snel leveren in your land.
+r2	Vi har alt på lager for you.
+r2	Claro, the product esta listo.
+r2	You can have it, tak.
+r2	Semua ready untuk you.
+r2	Siap kirim for you

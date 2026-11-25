@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 
 /**
  * 检查用的文字归一（只用来看，不发给买家）：NFKC、去不可见字符与变体选择符、繁转简（商贸用字）、去 Markdown 记号、横线与引号统一、小写、
- * 去中文之间的空格、合并被拆开的字母。改不动语义，只去掉会让规则看漏的写法。
+ * 去中文之间的空格、合并被拆开的字母。大写数字换成普通数字。改不动语义，只去掉会让规则看漏的写法。
  */
 final class ChatText {
 
@@ -50,6 +50,14 @@ final class ChatText {
 
     private static final Pattern THOUSANDS = Pattern.compile("(?<=\\d),(?=\\d{3}(?!\\d))");
 
+    /** 大写数字：连着两个以上，或后面就是量词时才当数字（“收拾”“陆运”不算）。 */
+    private static final String FORMAL = "壹贰貳叁叄肆伍陆陸柒捌玖拾佰仟";
+
+    private static final String FORMAL_PLAIN = "一二二三三四五六六七八九十百千";
+
+    private static final Pattern FORMAL_NUMBER =
+            Pattern.compile("[" + FORMAL + "]{2,}|[" + FORMAL + "](?=[万元块角毛天日周月年折美刀个件])");
+
     private ChatText() {}
 
     /** 逐行：换行保留，之后当分句符。 */
@@ -66,7 +74,7 @@ final class ChatText {
         String s = INVISIBLE
                 .matcher(Normalizer.normalize(raw, Normalizer.Form.NFKC))
                 .replaceAll("");
-        s = simplify(s).toLowerCase(Locale.ROOT);
+        s = formal(simplify(s)).toLowerCase(Locale.ROOT);
         s = s.replaceAll("[\\u2028\\u2029\\u0085\\r]", "\n");
         s = s.replaceAll("[‘’ʼ`´]", "'").replaceAll("[“”「」『』]", "\"").replaceAll("[‐-―−~〜]", "-");
         // 量词符号在去 Markdown 之前换掉：30*40 cm
@@ -86,6 +94,14 @@ final class ChatText {
             m.appendReplacement(sb, Matcher.quoteReplacement(m.group().replaceAll(drop, "")));
         }
         return m.appendTail(sb).toString();
+    }
+
+    private static String formal(String s) {
+        return FORMAL_NUMBER.matcher(s).replaceAll(r -> {
+            StringBuilder sb = new StringBuilder();
+            r.group().chars().forEach(c -> sb.append(FORMAL_PLAIN.charAt(FORMAL.indexOf(c))));
+            return sb.toString();
+        });
     }
 
     static String simplify(String s) {

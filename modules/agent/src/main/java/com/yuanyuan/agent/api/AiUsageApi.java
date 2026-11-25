@@ -2,7 +2,7 @@ package com.yuanyuan.agent.api;
 
 import java.math.BigDecimal;
 
-/** AI 花费的只读查询（后台报表与告警；B2B 步 4 b2b-#35）。 */
+/** AI 花费的只读查询（后台报表与告警；B2B 步 4 b2b-#36）。 */
 public interface AiUsageApi {
 
     /** 该角色本业务月（America/Los_Angeles）的花费；没有花费过为 0。 */
