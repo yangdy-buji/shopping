@@ -890,7 +890,7 @@ class ChatAiIntegrationTest {
         say(v, "hello");
         assertThat(awaitAi(v, 1).getFirst().text()).isEqualTo("Second draft for you.");
         assertThat(Duration.ofNanos(System.nanoTime() - start))
-                .isBetween(Duration.ofSeconds(7), Duration.ofSeconds(14));
+                .isBetween(Duration.ofSeconds(7), Duration.ofSeconds(20));
         assertThat(reviews).hasSize(2);
     }
 

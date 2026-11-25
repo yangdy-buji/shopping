@@ -737,7 +737,8 @@ public final class ChatReplyRules {
     /** 英文数字词：后面跟着数、量价的说法或到头了才算数字断言（“these two are popular”不算）。 */
     private static final Pattern NUMBER_WORD =
             Pattern.compile("(?<!these |those |the |of |one or |or )\\b" + BIG_WORD + "(?:ish)?\\b(?= ?-?(?:" + BIG_WORD
-                    + "|one|an?|per|each|apiece|and a|(?:to|or) " + BIG_WORD + "(?= (?:per|each|an?|apiece|days?|weeks?|months?|hours?|percent|dollars?)\\b|\\s*$)|point|flat|even|only|off|percent|quid|grand|bucks?|k|dollars?|cents?|euros?|days?|weeks?|wks?|months?|hours?|years?|ish|something)\\b| ?[%$€£/]|\\s*$)"
+                    + "|one|an?|per|each|apiece|and a|(?:to|or) " + BIG_WORD
+                    + "(?= (?:per|each|an?|apiece|days?|weeks?|months?|hours?|percent|dollars?)\\b|\\s*$)|point|flat|even|only|off|percent|quid|grand|bucks?|k|dollars?|cents?|euros?|days?|weeks?|wks?|months?|hours?|years?|ish|something)\\b| ?[%$€£/]|\\s*$)"
                     + "|\\bone (?:hundred|thousand|million)\\b|\\b(?:starts?|begins?) (?:with|at) (?:an? )?" + BIG_WORD
                     + "\\b|\\bhalf (?:an? |the )?(?:day|week|month|year|price|dollar)\\b");
 
