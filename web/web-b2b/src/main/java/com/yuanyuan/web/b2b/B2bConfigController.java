@@ -13,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -42,6 +43,7 @@ class B2bConfigController {
     private final ChatPresenceApi presence;
     private final ChatAiApi ai;
     private final long reachableTtlNanos;
+    private final ReentrantLock refreshing = new ReentrantLock();
     private volatile Reachable reachable;
 
     B2bConfigController(
@@ -69,12 +71,20 @@ class B2bConfigController {
         if (fresh(r)) {
             return r;
         }
-        synchronized (this) {
+        if (r == null) {
+            refreshing.lock();
+        } else if (!refreshing.tryLock()) {
+            // 有人在刷新：库慢的时候不排队，先给上一次的
+            return r;
+        }
+        try {
             if (!fresh(reachable)) {
                 reachable = new Reachable(
                         presence.humanOnline(), B2bBusinessHours.of(presence.businessHours()), System.nanoTime());
             }
             return reachable;
+        } finally {
+            refreshing.unlock();
         }
     }
 

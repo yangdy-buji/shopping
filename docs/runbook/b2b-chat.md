@@ -34,7 +34,8 @@
 2. 看是不是正常用量：`agt_ai_call` 按 skill（`b2b-chat-reply`、`b2b-chat-review`、`b2b-chat-summary`、`chat-translate`）与小时汇总；异常集中先看是不是有人刷（`chat.ai.visitor-daily`、黑名单）。
    - **按 IP 看**：当日各来源的轮数在 Redis `shop:chat:ai-ip:{UTC 日}:{HMAC}`（`redis-cli --scan --pattern 'shop:chat:ai-ip:2026-11-25:*'` 逐个 `GET`，取最大的几个），键里只有 HMAC，还原不出 IP；某个会话的来源是 `shop:chat:ai-ip:session:{会话号}` 的值，可据此看哪些会话同源。要找到真实 IP 看网关 / Cloudflare 日志里同一时段 `POST /chat/sessions/*/messages` 最多的来源。
    - 会话事件 `AI` 原因 `IP_LIMIT` 就是按来源到了上限。一个来源占大头：调小 `chat.ai.ip-daily`（后台「参数与功能开关」，立即生效；0 = 不限）并在 Cloudflare 封该来源；来源分散但量大：先关 `chat.ai`。公司出口 IP 共用的正常买家被误限（当日转留言）：调大，已限的会话到 UTC 零点恢复。
-   - Redis 不可用时不限（日志 `chat ai ip quota unavailable`），此时只剩会话与访客上限、建会话限频。
+   - 站点没转来可信的 `X-Edge-Client-IP` 时不按来源计（WARN `CHAT_AI_SOURCE_UNKNOWN`，10 分钟一条）：看站点 Function 与边缘密钥；轮换 `shop.security.hmac-key` 后键值全变，计数从零开始。
+   - Redis 不可用时不限（日志 `chat ai ip quota unavailable`，10 分钟一条），此时只剩会话与访客上限、建会话限频。
 3. 要继续用：后台「参数与功能开关」调 `agent.ai.role-budget.b2b-chat` 或 `agent.ai.monthly-budget-usd`，立即生效；不用就关 `chat.ai`，告警随之停。
 
 ## CHAT_FOLLOWUP_OVERDUE

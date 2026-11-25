@@ -4,7 +4,7 @@ import { label } from "../../dict";
 import { t } from "../../i18n";
 import { ActionModal } from "./ActionModal";
 import { TextField } from "./OpportunityActions";
-import { useAttempt } from "./b2bApi";
+import { useAttempt, useB2bPerms } from "./b2bApi";
 import { ADOPTABLE, COMPANY_LIMITS, companyApi, type CompanyDetailData } from "./companyApi";
 import { DIFF_FIELD, LANGUAGE, oppApi, type ContactReveal } from "./opportunityApi";
 import { HIDE_PLAIN_AFTER_MS, useHiddenTimeout } from "./useHiddenTimeout";
@@ -82,6 +82,9 @@ export function CorrectContactModal({ contact, reload, ...p }: CompanyModalProps
   const [phone, setPhone] = useState("");
   const [clearPhone, setClearPhone] = useState(false);
   const [language, setLanguage] = useState(contact.language);
+  const [reason, setReason] = useState("");
+  const { canContact } = useB2bPerms();
+  const touchesContact = !!name.trim() || !!phone.trim() || clearPhone;
   const dirty = !!name.trim() || !!phone.trim() || clearPhone || language !== contact.language;
   return (
     <ActionModal
@@ -91,11 +94,12 @@ export function CorrectContactModal({ contact, reload, ...p }: CompanyModalProps
       version={contact.version}
       reload={reload}
       goneText={GONE()}
-      disabled={!dirty}
-      dirty={dirty}
+      disabled={!dirty || (touchesContact && !reason.trim())}
+      dirty={dirty || !!reason.trim()}
       run={(version) => {
         const body = {
           version,
+          reason: touchesContact ? reason.trim() : undefined,
           name: orNull(name),
           phone: clearPhone ? "" : orNull(phone),
           language: language !== contact.language ? language : undefined,
@@ -108,22 +112,28 @@ export function CorrectContactModal({ contact, reload, ...p }: CompanyModalProps
       }}
     >
       <Typography.Paragraph type="secondary">{t("不填的不改；操作会记录操作人与改了哪些项。")}</Typography.Paragraph>
+      {!canContact && <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t("改姓名、电话需要“联系方式”权限，这里只能改语言。")} />}
       <Form layout="vertical" component="div">
-        <Form.Item label={t("姓名")} extra={t("现在：{{text}}", { text: contact.name || "—" })}>
-          <Input aria-label={t("姓名")} value={name} maxLength={COMPANY_LIMITS.contactName} autoComplete="off" onChange={(e) => setName(e.target.value)} />
-        </Form.Item>
-        <Form.Item label={t("电话")} extra={t("现在：{{text}}", { text: contact.phone || "—" })}>
-          <Space.Compact block>
-            <Input aria-label={t("电话")} value={phone} disabled={clearPhone} maxLength={COMPANY_LIMITS.phone} autoComplete="off" onChange={(e) => setPhone(e.target.value)} />
-          </Space.Compact>
-          <Checkbox checked={clearPhone} onChange={(e) => setClearPhone(e.target.checked)}>
-            {t("清掉电话")}
-          </Checkbox>
-        </Form.Item>
+        {canContact && (
+          <>
+            <Form.Item label={t("姓名")} extra={t("现在：{{text}}", { text: contact.name || "—" })}>
+              <Input aria-label={t("姓名")} value={name} maxLength={COMPANY_LIMITS.contactName} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+            </Form.Item>
+            <Form.Item label={t("电话")} extra={t("现在：{{text}}", { text: contact.phone || "—" })}>
+              <Space.Compact block>
+                <Input aria-label={t("电话")} value={phone} disabled={clearPhone} maxLength={COMPANY_LIMITS.phone} autoComplete="off" onChange={(e) => setPhone(e.target.value)} />
+              </Space.Compact>
+              <Checkbox checked={clearPhone} onChange={(e) => setClearPhone(e.target.checked)}>
+                {t("清掉电话")}
+              </Checkbox>
+            </Form.Item>
+          </>
+        )}
         <Form.Item label={t("语言")}>
           <Select aria-label={t("语言")} value={language} options={Object.entries(LANGUAGE).map(([value, l]) => ({ value, label: l }))} onChange={setLanguage} />
         </Form.Item>
       </Form>
+      {touchesContact && <TextField label={t("更正理由")} required value={reason} onChange={setReason} max={COMPANY_LIMITS.reason} hint={t("不要在理由里写客户的姓名、邮箱或电话")} />}
     </ActionModal>
   );
 }
@@ -133,6 +143,8 @@ export function CorrectEmailModal({ contact, email: prefilled, reload, ...p }: C
   const { message } = App.useApp();
   const attempt = useAttempt();
   const [email, setEmail] = useState(prefilled ?? "");
+  // 明文邮箱：离开页面 10 分钟就收起
+  useHiddenTimeout(HIDE_PLAIN_AFTER_MS, p.onClose);
   const [reason, setReason] = useState("");
   const valid = /^\S+@\S+\.\S+$/.test(email.trim());
   return (
@@ -159,7 +171,7 @@ export function CorrectEmailModal({ contact, email: prefilled, reload, ...p }: C
         type="warning"
         showIcon
         style={{ marginBottom: 12 }}
-        message={t("旧邮箱登录的会话与发过的链接立即失效，联系人回到“未验证”，验证链接会发到新邮箱。历史询盘与报价会归新邮箱可见，请先确认是本人。")}
+        message={t("旧邮箱登录的会话与发过的链接立即失效，联系人回到“未验证”，验证链接会发到新邮箱；旧邮箱验证过的会收到更正通知。历史询盘与报价会归新邮箱可见，请先确认是本人。7 天内主管可以撤销。")}
       />
       <Form layout="vertical" component="div">
         <Form.Item label={t("新邮箱")} required extra={t("现在：{{text}}", { text: contact.email || "—" })}>
@@ -167,6 +179,37 @@ export function CorrectEmailModal({ contact, email: prefilled, reload, ...p }: C
         </Form.Item>
       </Form>
       <TextField label={t("更正理由")} required value={reason} onChange={setReason} max={COMPANY_LIMITS.reason} hint={t("不要在理由里写客户的姓名、邮箱或电话")} />
+    </ActionModal>
+  );
+}
+
+/** 撤销最近一次邮箱更正（主管且有联系方式权限，7 天内）：恢复旧邮箱与更正前的状态。 */
+export function RevertEmailModal({ contact, reload, ...p }: CompanyModalProps & { contact: ContactRef; reload: () => Promise<number | undefined> }) {
+  const { message } = App.useApp();
+  const attempt = useAttempt();
+  const [reason, setReason] = useState("");
+  return (
+    <ActionModal
+      {...p}
+      title={t("撤销邮箱更正")}
+      okText={t("确认撤销")}
+      danger
+      version={contact.version}
+      reload={reload}
+      goneText={GONE()}
+      disabled={!reason.trim()}
+      dirty={!!reason.trim()}
+      run={(version) => {
+        const body = { version, reason: reason.trim() };
+        return attempt("revert", body, (key) => companyApi.revertEmail(contact.contactId!, body, key));
+      }}
+      onDone={() => {
+        message.success(t("已恢复旧邮箱"));
+        p.onDone();
+      }}
+    >
+      <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={t("恢复更正前的邮箱与验证状态；新邮箱登录的会话与发过的链接立即失效。")} />
+      <TextField label={t("撤销理由")} required value={reason} onChange={setReason} max={COMPANY_LIMITS.reason} hint={t("不要在理由里写客户的姓名、邮箱或电话")} />
     </ActionModal>
   );
 }
@@ -225,7 +268,7 @@ export function AdoptDiffModal({ contact, inquiryNo, opportunityNo, diffFields, 
       disabled={picked.length === 0}
       dirty={picked.length > 0}
       run={(version) => {
-        const body = { version, inquiryNo, fields: picked };
+        const body = { version, inquiryNo, fields: picked, reason: reason.trim() };
         return attempt("adopt", body, (key) => companyApi.adopt(contact.contactId!, body, key));
       }}
       onDone={() => {

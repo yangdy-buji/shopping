@@ -7,7 +7,7 @@
 
 ## 包结构
 - `EdgeKeyFilter`（注册在 `B2bWebConfiguration`，order +20：TrustedProxyFilter、安全头之后，会话与 CSRF 之前）：`X-Edge-Key` 与 `shop.b2b.edge-keys`（`B2B_EDGE_KEYS`，逗号分隔最多 2 把，每把至少 32 字符）常量时间比较；没配或不合规（启动打 ERROR `B2B_EDGE_KEYS_INVALID`，整组作废，不影响零售启动）503 `B2B_EDGE_UNAVAILABLE`，不匹配 404
-- `EdgeClient.ip`：本模块取来源 IP 的唯一入口；只有密钥正确时才信 `X-Edge-Client-IP`，且必须恰好一个合法 IP
+- `EdgeClient.ip`：本模块取来源 IP 的唯一入口（按来源计 AI 轮数用 `trustedIp`，取不到可信的不计）；只有密钥正确时才信 `X-Edge-Client-IP`，且必须恰好一个合法 IP
 - `B2bRateLimiter`（Redis 固定窗口，Redis 不可用放行）、`B2bIdempotency`（`caller(request)`：联系人 `b2b:{id}`，匿名 `v:{IP 的 HMAC}`；限频键同样用 `SecurityKeys.hmacKey`）
 - `B2bConfigController`：`GET /api/b2b/v1/config`，no-store；`signedIn`、`turnstileSiteKey`（`B2bGuardApi.siteKey`）；`humanOnline`、`businessHours` 取自 `ChatPresenceApi`（聊天没开放时为 false / null），进程内缓存 5 秒（`shop.b2b.config-cache`，测试设 0），开关不缓存
 - `B2bAccess`（MVC 拦截器，顺序 -100，早于 common 的 AccessInterceptor）：`@B2bFeature` 的开关关着 → 404（先于 401）；带采购商会话的请求核对 `ContactApi.sessionValid`（联系人 ACTIVE、会话代次一致，`B2bSessions`），不是就作废会话、按未登录继续；响应 no-store；异步分发（SSE 收尾）直接放行

@@ -97,14 +97,15 @@ public class CompanyRepository {
             String status,
             int version,
             LocalDateTime lastActivityAt,
-            String opportunityNo,
-            boolean owned) {
+            String opportunityNo) {
 
         @Override
         public String toString() {
             return "ContactItemRow[" + id + "]";
         }
     }
+
+    public record OwnerRow(Long ownerId, String status) {}
 
     public record OpportunityRow(
             long id,
@@ -120,6 +121,7 @@ public class CompanyRepository {
     public record InquiryRow(
             String inquiryNo,
             String opportunityNo,
+            Long ownerId,
             long contactId,
             String source,
             String type,
@@ -248,14 +250,58 @@ public class CompanyRepository {
                 .list();
     }
 
-    /** 有没有由 staffId 负责的。 */
-    public boolean owns(long companyId, long staffId) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM b2b_opportunity o WHERE o.id IN (" + OF_COMPANY
-                        + ") AND o.merged_into IS NULL AND o.owner_id = :staff)")
-                .param("company", companyId)
-                .param("staff", staffId)
-                .query(Boolean.class)
-                .single();
+    /**
+     * 公司涉及的、没被合并的商机的负责人与状态。
+     *
+     * @param locking 当前读：先询盘后商机，与提交询盘的写入顺序一致
+     */
+    public List<OwnerRow> ownersOfCompany(long companyId, boolean locking) {
+        if (!locking) {
+            return jdbc.sql("SELECT o.owner_id, o.status FROM b2b_opportunity o WHERE o.id IN (" + OF_COMPANY
+                            + ") AND o.merged_into IS NULL")
+                    .param("company", companyId)
+                    .query(OwnerRow.class)
+                    .list();
+        }
+        Set<Long> ids = new TreeSet<>();
+        ids.addAll(longs("SELECT opportunity_id FROM b2b_inquiry WHERE company_id = ? FOR SHARE", companyId));
+        ids.addAll(longs(
+                "SELECT i.opportunity_id FROM b2b_contact c JOIN b2b_inquiry i ON i.contact_id = c.id"
+                        + " WHERE c.company_id = ? FOR SHARE OF i",
+                companyId));
+        ids.addAll(longs("SELECT id FROM b2b_opportunity WHERE company_id = ? FOR SHARE", companyId));
+        return ownersLocking(ids);
+    }
+
+    /** 联系人涉及的、没被合并的商机的负责人与状态。 */
+    public List<OwnerRow> ownersOfContact(long contactId, boolean locking) {
+        if (!locking) {
+            return jdbc.sql(
+                            "SELECT o.owner_id, o.status FROM b2b_opportunity o WHERE o.merged_into IS NULL AND o.id IN ("
+                                    + "SELECT opportunity_id FROM b2b_inquiry WHERE contact_id = :contact"
+                                    + " UNION SELECT id FROM b2b_opportunity WHERE contact_id = :contact)")
+                    .param("contact", contactId)
+                    .query(OwnerRow.class)
+                    .list();
+        }
+        Set<Long> ids = new TreeSet<>();
+        ids.addAll(longs("SELECT opportunity_id FROM b2b_inquiry WHERE contact_id = ? FOR SHARE", contactId));
+        ids.addAll(longs("SELECT id FROM b2b_opportunity WHERE contact_id = ? FOR SHARE", contactId));
+        return ownersLocking(ids);
+    }
+
+    private List<OwnerRow> ownersLocking(Set<Long> ids) {
+        return ids.isEmpty()
+                ? List.of()
+                : jdbc.sql("SELECT owner_id, status FROM b2b_opportunity WHERE id IN (:ids) AND merged_into IS NULL"
+                                + " ORDER BY id FOR SHARE")
+                        .param("ids", ids)
+                        .query(OwnerRow.class)
+                        .list();
+    }
+
+    private List<Long> longs(String sql, long id) {
+        return jdbc.sql(sql).param(id).query(Long.class).list();
     }
 
     /** 现在的联系人里看得到的（主管含已匿名化的），先来的在前。 */
@@ -265,9 +311,7 @@ public class CompanyRepository {
                         + " (SELECT o.opportunity_no FROM b2b_inquiry i JOIN b2b_opportunity o ON o.id = i.opportunity_id"
                         + " WHERE i.contact_id = c.id AND " + VISIBLE
                         + " ORDER BY i.created_at DESC, i.id DESC LIMIT 1)"
-                        + " AS opportunity_no,"
-                        + " EXISTS (SELECT 1 FROM b2b_inquiry i JOIN b2b_opportunity o ON o.id = i.opportunity_id"
-                        + " WHERE i.contact_id = c.id AND o.merged_into IS NULL AND o.owner_id = :staff) AS owned"
+                        + " AS opportunity_no"
                         + " FROM b2b_contact c WHERE c.company_id = :company AND (:lead OR " + CONTACT_VISIBLE
                         + ") ORDER BY c.id")
                 .param("company", companyId)
@@ -279,12 +323,14 @@ public class CompanyRepository {
 
     /** 看得到的商机里，本公司或本公司现在的联系人的询盘，新的在前。 */
     public List<InquiryRow> inquiries(long companyId, boolean lead, long staffId, int limit) {
-        return jdbc.sql("SELECT i.inquiry_no, o.opportunity_no, i.contact_id, i.source, i.type, i.submitted_signed_in,"
-                        + " i.contact_diff_cipher, i.created_at FROM b2b_inquiry i"
-                        + " JOIN b2b_opportunity o ON o.id = i.opportunity_id WHERE i.id IN ("
-                        + "SELECT id FROM b2b_inquiry WHERE company_id = :company UNION SELECT q.id FROM b2b_contact c"
-                        + " JOIN b2b_inquiry q ON q.contact_id = c.id WHERE c.company_id = :company) AND " + VISIBLE
-                        + " ORDER BY i.created_at DESC, i.id DESC LIMIT :limit")
+        return jdbc.sql(
+                        "SELECT i.inquiry_no, o.opportunity_no, o.owner_id, i.contact_id, i.source, i.type, i.submitted_signed_in,"
+                                + " i.contact_diff_cipher, i.created_at FROM b2b_inquiry i"
+                                + " JOIN b2b_opportunity o ON o.id = i.opportunity_id WHERE i.id IN ("
+                                + "SELECT id FROM b2b_inquiry WHERE company_id = :company UNION SELECT q.id FROM b2b_contact c"
+                                + " JOIN b2b_inquiry q ON q.contact_id = c.id WHERE c.company_id = :company) AND "
+                                + VISIBLE
+                                + " ORDER BY i.created_at DESC, i.id DESC LIMIT :limit")
                 .param("company", companyId)
                 .param("lead", lead)
                 .param("staff", staffId)
@@ -293,25 +339,7 @@ public class CompanyRepository {
                 .list();
     }
 
-    // ---------- 联系人的归属 ----------
-
-    public boolean contactVisible(long contactId, long staffId) {
-        return jdbc.sql("SELECT COUNT(*) FROM b2b_contact c WHERE c.id = :id AND " + CONTACT_VISIBLE)
-                        .param("id", contactId)
-                        .param("lead", false)
-                        .param("staff", staffId)
-                        .query(Long.class)
-                        .single()
-                > 0;
-    }
-
-    public boolean contactOwned(long contactId, long staffId) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM b2b_inquiry i JOIN b2b_opportunity o ON o.id = i.opportunity_id"
-                        + " WHERE i.contact_id = ? AND o.merged_into IS NULL AND o.owner_id = ?)")
-                .params(contactId, staffId)
-                .query(Boolean.class)
-                .single();
-    }
+    // ---------- 联系人 ----------
 
     /** 联系人的询盘所在的商机（被合并的询盘已改指保留的一条）。调用方已锁联系人，与合并串行。 */
     public Set<Long> opportunitiesOfContact(long contactId) {
@@ -339,9 +367,10 @@ public class CompanyRepository {
                 .list();
     }
 
-    /** 负责人（这条询盘所在、没被合并的商机的）；没有这条商机为空。 */
+    /** 负责人（这条询盘所在、没被合并的商机的；当前读），未分派为 0；没有这条商机为空。 */
     public Optional<Long> ownerOf(long opportunityId) {
-        return jdbc.sql("SELECT COALESCE(owner_id, 0) FROM b2b_opportunity WHERE id = ? AND merged_into IS NULL")
+        return jdbc.sql(
+                        "SELECT COALESCE(owner_id, 0) FROM b2b_opportunity WHERE id = ? AND merged_into IS NULL FOR SHARE")
                 .param(opportunityId)
                 .query(Long.class)
                 .optional();

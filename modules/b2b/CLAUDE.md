@@ -67,6 +67,8 @@
 - 报价金额只在 `QuoteMath` 算；发送后锁定；PDF 由 `QuotePdfRenderer` 当场生成，字体 `resources/fonts/`（`scripts/b2b/make_quote_font.py` 再生成），字体对象不能跨文档复用，渲染不占数据库连接。
 - 匿名化 `ContactAnonymizer`：库里清干净（事务）→ 删附件对象（事务外）。规模备注（`b2b_company.scale_note`）只要公司里有人匿名化就清。新增存联系人或访客文字的列要在 `ContactPrivacyRepository` 里清，`B2bOpportunityIntegrationTest#anonymizingLeavesNoPersonalDataAnywhere` 扫全表守着。已引用附件 `purge_at` 非空 = 已匿名化、读不到。
 - 采购商（波 E，b2b-#37）：`api.CompanyAdminApi`（`application.CompanyService`、`infrastructure.CompanyRepository`），写方法 `MANDATORY`，先判可见与归属再按 公司 → 联系人 → 询盘行 加锁。换公司名的口径只在 `ContactCompanies`（本人改资料与采纳差异共用）；差异的判定只在 `ContactDiff`（提交、采纳、清理共用）。
+- 公司与联系人的可见、能不能改只在 `ContactAccess` 判（展示与执行共用；执行在加锁后用当前读再判一次）。
+- 邮箱更正记录 `b2b_contact_email_change`（旧邮箱密文，30 天由 `b2b.retention` 删、匿名化即删）：通知旧地址与主管撤销（7 天）都靠它，别处不要留旧邮箱。联系人改挂走要调 `ContactCompanies.released`。
 - 会话代次 `b2b_contact.session_epoch`：更正邮箱加一；接口层核对会话用 `ContactApi.sessionValid`，不要只用 `isActive`（新邮箱验证后会又是 ACTIVE）。发链接的邮箱只用 `ContactTokens.Issued.emailCipher`（签发时锁住的），不用之前读到的。作废令牌用 `ContactRepository.voidTokens`，不要删 INQUIRY_CONFIRM 的行（补投会重插同一个令牌）。
 - 任务 `b2b.follow-remind`（每 10 分钟，先发后记，requestId 按“商机 + 这次到期”）、`b2b.retention`（每天）。
 - 员工按本地角色判定（PASSPORT 模式下本地角色表冻结，同 agent 经营日报）。
@@ -80,6 +82,6 @@
 
 ## 归属的表
 `db/table-owners.yml`（module: b2b）：b2b_category、b2b_category_rel、b2b_listing、b2b_listing_product、b2b_listing_media、b2b_redirect、b2b_kb_article、b2b_kb_version、b2b_publish_run、b2b_publish_run_product、b2b_import_item（V202612229445，导入记录）、b2b_publish_request（V202612229430；`b2b_listing.request_id` 在 V202612229435；发布记录的 `snapshot_version`、`request_generation` 与 `b2b_publish_request.generation` 在 V202612229442；复审的列与 b2b_publish_run_product 在 V202612229443，参数说明在 config 的 V202612229444）。身份、开关、参数与标签在 config 的 V202612229431；角色在 user 的 V202612229432。
-步 2（V202612229463）：b2b_company、b2b_contact、b2b_contact_token、b2b_inquiry、b2b_inquiry_item、b2b_attachment、b2b_opportunity、b2b_opportunity_event、b2b_assign_rule、b2b_sales_rotation、b2b_quote、b2b_quote_line。T7 的 V202612229466 放宽单价到 4 位小数、加 `buyer_company`；模板 B2B_STAFF_ASSIGNED 在 notification 的 V202612229468。个人数据清单在 user 的 V202612229464，`b2b.reply-to` 在 config 的 V202612229465。
+步 2（V202612229463）：b2b_company、b2b_contact、b2b_contact_token、b2b_contact_email_change（V202612229509）、b2b_inquiry、b2b_inquiry_item、b2b_attachment、b2b_opportunity、b2b_opportunity_event、b2b_assign_rule、b2b_sales_rotation、b2b_quote、b2b_quote_line。T7 的 V202612229466 放宽单价到 4 位小数、加 `buyer_company`；模板 B2B_STAFF_ASSIGNED 在 notification 的 V202612229468。个人数据清单在 user 的 V202612229464，`b2b.reply-to` 在 config 的 V202612229465。
 - 聊天（步 3 接线，b2b-#32）：`ChatContacts` 实现 `chat.api.ChatContactDirectory`；`ChatEventListener` 订阅 `events.chat`（`ChatActivity` 顺延联系人与商机的最后往来，`ChatHandoffRequested` / `ChatSessionClosed` 有商机的记时间线 `CHAT`，`ChatSummaryReady` 记 `CHAT_SUMMARY`（版本号、覆盖序号），无正文）；匿名化发 `ContactAnonymized` 带本人询盘与商机关联的会话号，聊天据此清会话。依赖 `chat :: api`。
 - AI 接待的知识（步 4，b2b-#34）：`B2bChatKnowledge implements ChatKnowledgeSource`，与站点快照同一套判定（`SnapshotReader` + `SnapshotBuilder`），英文精简字段，没有价格、库存、货源；版本 = 内容哈希，缓存 60 秒（召回的商品最多 60 秒后 AI 不再提）。

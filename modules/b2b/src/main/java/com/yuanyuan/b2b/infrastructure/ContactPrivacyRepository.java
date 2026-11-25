@@ -115,6 +115,10 @@ public class ContactPrivacyRepository {
         jdbc.sql("DELETE FROM b2b_contact_token WHERE contact_id = ?")
                 .param(contactId)
                 .update();
+        // 更正邮箱的短留存记录里有旧邮箱
+        jdbc.sql("DELETE FROM b2b_contact_email_change WHERE contact_id = ?")
+                .param(contactId)
+                .update();
     }
 
     public int clearInquiries(long contactId, LocalDateTime now) {
@@ -176,17 +180,21 @@ public class ContactPrivacyRepository {
 
     /** 没有其他未匿名的联系人在用这家公司（本人的公司或询盘上记的）。调用方已锁公司行。 */
     public boolean companyUnused(long companyId) {
-        long contacts = jdbc.sql(
-                        "SELECT COUNT(*) FROM b2b_contact WHERE company_id = ? AND status <> 'ANONYMIZED' FOR SHARE")
-                .param(companyId)
-                .query(Long.class)
-                .single();
+        long contacts = companyContacts(companyId);
         long inquiries = jdbc.sql("SELECT COUNT(*) FROM b2b_inquiry i JOIN b2b_contact c ON c.id = i.contact_id"
                         + " WHERE i.company_id = ? AND c.status <> 'ANONYMIZED' FOR SHARE")
                 .param(companyId)
                 .query(Long.class)
                 .single();
         return contacts == 0 && inquiries == 0;
+    }
+
+    /** 公司现在的、未匿名化的联系人数（当前读）。 */
+    public long companyContacts(long companyId) {
+        return jdbc.sql("SELECT COUNT(*) FROM b2b_contact WHERE company_id = ? AND status <> 'ANONYMIZED' FOR SHARE")
+                .param(companyId)
+                .query(Long.class)
+                .single();
     }
 
     public int clearCompany(long id, LocalDateTime now) {

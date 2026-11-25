@@ -2,6 +2,7 @@ package com.yuanyuan.b2b.application;
 
 import com.yuanyuan.b2b.api.B2bError;
 import com.yuanyuan.b2b.domain.CompanyDedup;
+import com.yuanyuan.b2b.infrastructure.ContactPrivacyRepository;
 import com.yuanyuan.b2b.infrastructure.ContactRepository;
 import com.yuanyuan.b2b.infrastructure.ContactRepository.ContactRow;
 import com.yuanyuan.common.BizException;
@@ -20,8 +21,10 @@ class ContactCompanies {
     private final ContactRepository repo;
     private final B2bSecrets secrets;
     private final IdGenerator ids;
+    private final ContactPrivacyRepository privacy;
 
-    ContactCompanies(ContactRepository repo, B2bSecrets secrets, IdGenerator ids) {
+    ContactCompanies(ContactRepository repo, B2bSecrets secrets, IdGenerator ids, ContactPrivacyRepository privacy) {
+        this.privacy = privacy;
         this.repo = repo;
         this.secrets = secrets;
         this.ids = ids;
@@ -46,6 +49,20 @@ class ContactCompanies {
             throw new BizException(B2bError.B2B_CONFLICT);
         }
         return new Change(name, key, other);
+    }
+
+    /**
+     * 联系人已改挂走（联系人行已更新）：原公司没有人了就清规模备注；连询盘也没有别人的就整家清——之后的留存、匿名化都走不到它。
+     */
+    void released(long companyId, LocalDateTime now) {
+        if (privacy.companyContacts(companyId) > 0) {
+            return;
+        }
+        if (privacy.companyUnused(companyId)) {
+            privacy.clearCompany(companyId, now);
+        } else {
+            privacy.clearScaleNote(companyId, now);
+        }
     }
 
     /** 返回联系人应挂的公司。调用方已锁公司与联系人行。 */

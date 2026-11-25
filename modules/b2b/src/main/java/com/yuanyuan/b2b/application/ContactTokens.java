@@ -111,11 +111,14 @@ class ContactTokens {
         return !publicUrl.isEmpty();
     }
 
-    /** 更正邮箱后的验证链接：只给还没验证的；不看冷却（事件补投时再签一个，发信按事件去重）。 */
+    /** 更正邮箱后的验证链接：只给还没验证、邮箱还是这一个的；不看冷却（事件补投时再签一个，发信按每次更正去重）。 */
     @Transactional
-    public Optional<Issued> issueVerification(long contactId) {
+    public Optional<Issued> issueVerification(long contactId, String emailHash) {
         ContactRow c = repo.lock(contactId).orElse(null);
-        if (c == null || c.emailCipher() == null || !"UNVERIFIED".equals(c.status())) {
+        if (c == null
+                || c.emailCipher() == null
+                || !"UNVERIFIED".equals(c.status())
+                || !secrets.emailHash(secrets.decrypt(c.emailCipher())).equals(emailHash)) {
             return Optional.empty();
         }
         return Optional.of(insert(c, LOGIN, now()));

@@ -21,12 +21,15 @@ class ContactService implements ContactApi {
     private final ContactRepository repo;
     private final B2bSecrets secrets;
     private final ContactCompanies companies;
+    private final ContactDiffs diffs;
     private final Clock clock;
 
-    ContactService(ContactRepository repo, B2bSecrets secrets, ContactCompanies companies, Clock clock) {
+    ContactService(
+            ContactRepository repo, B2bSecrets secrets, ContactCompanies companies, ContactDiffs diffs, Clock clock) {
         this.repo = repo;
         this.secrets = secrets;
         this.companies = companies;
+        this.diffs = diffs;
         this.clock = clock;
     }
 
@@ -84,7 +87,12 @@ class ContactService implements ContactApi {
                 == 0) {
             throw new BizException(B2bError.B2B_NOT_FOUND);
         }
-        return new ContactProfile(c.id(), name, secrets.decrypt(c.emailCipher()), phone, company, market, language);
+        if (companyId != c.companyId()) {
+            companies.released(c.companyId(), now);
+        }
+        String email = secrets.decrypt(c.emailCipher());
+        diffs.prune(c.id(), new ContactDiff.Profile(name, email, phone, company), now);
+        return new ContactProfile(c.id(), name, email, phone, company, market, language);
     }
 
     private static ContactRow active(Optional<ContactRow> c) {

@@ -367,6 +367,7 @@ b2b:
   - b2b_company
   - b2b_contact
   - b2b_contact_token
+  - b2b_contact_email_change
   - b2b_inquiry
   - b2b_inquiry_item
   - b2b_attachment

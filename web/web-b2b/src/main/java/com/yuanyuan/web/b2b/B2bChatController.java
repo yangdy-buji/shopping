@@ -40,6 +40,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -100,6 +101,9 @@ class B2bChatController {
 
     private static final Logger log = LoggerFactory.getLogger(B2bChatController.class);
 
+    private static final Duration WARN_EVERY = Duration.ofMinutes(10);
+
+    private final AtomicLong sourceWarnedAt = new AtomicLong();
     private final ChatBuyerApi chat;
     private final InquiryApi inquiries;
     private final ContactApi contacts;
@@ -304,7 +308,7 @@ class B2bChatController {
                         req.text(),
                         ctx == null ? null : ctx.page(),
                         ctx == null ? null : ctx.listingSlug(),
-                        EdgeClient.ip(http)));
+                        aiSource(http)));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(B2bChatMessage.of(m));
@@ -479,6 +483,21 @@ class B2bChatController {
     }
 
     // ----------------------------------------------------------------
+
+    /** AI 轮数按来源计的 IP；取不到可信的不计（只剩会话与访客上限），站点转发头出问题时要看得到。 */
+    private String aiSource(HttpServletRequest http) {
+        Optional<String> ip = EdgeClient.trustedIp(http);
+        if (ip.isEmpty()) {
+            long now = System.nanoTime();
+            long last = sourceWarnedAt.get();
+            if ((last == 0 || now - last >= WARN_EVERY.toNanos()) && sourceWarnedAt.compareAndSet(last, now)) {
+                log.warn(
+                        "CHAT_AI_SOURCE_UNKNOWN: no trusted {} header, AI turns are not limited by address",
+                        EdgeClient.HEADER);
+            }
+        }
+        return ip.orElse(null);
+    }
 
     /** 按 IP 限频 → 认人（登录后首次带来的访客凭证在这里绑定并换发）。开关由 {@link B2bAccess} 判。 */
     private ChatCaller enter(Scene scene, HttpServletRequest http, HttpServletResponse res) {

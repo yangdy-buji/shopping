@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { calls, lastDialog, renderPage } from "../../test-utils";
+import { calls, lastDialog, pick, renderPage } from "../../test-utils";
 import { CompaniesPage } from "./CompaniesPage";
 import { CompanyDetail } from "./CompanyDetail";
 import { OpportunityDetail } from "./OpportunityDetail";
@@ -34,6 +34,7 @@ const inquiry = (over: Record<string, unknown> = {}) => ({
   type: "WHOLESALE",
   signedIn: false,
   diffFields: ["phone", "email"],
+  adoptable: true,
   createdAt: "2026-11-24T10:05:00Z",
   ...over,
 });
@@ -142,10 +143,10 @@ describe("采购商详情", () => {
     expect(screen.getByText("邮箱已验证")).toBeTruthy();
   });
 
-  it("只有未分派的商机：不能改，提示先领取；没有 b2b:contact 的不能处理差异", async () => {
+  it("只能查看：提示原因；没有 b2b:contact 的不能处理差异", async () => {
     stub(["b2b:opportunity"], (m, p) => (isDetail(m, p) ? { body: detail({ editable: false, contacts: [contact({ editable: false, verified: false })] }) } : undefined));
     openDetail();
-    expect(await screen.findByText("相关商机还没有负责人，领取后才能改资料。")).toBeTruthy();
+    expect(await screen.findByText("只能查看：还没有自己负责的商机（先领取），或同事有进行中的商机（由主管改）。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "改公司资料" })).toBeNull();
     expect(screen.queryByRole("button", { name: /更正联系人|处理差异/ })).toBeNull();
     expect(screen.getByText("邮箱未验证")).toBeTruthy();
@@ -208,18 +209,75 @@ describe("采购商详情", () => {
     const dialog = await lastDialog();
     expect((within(dialog).getByRole("button", { name: /保\s*存/ }) as HTMLButtonElement).disabled).toBe(true);
     type(dialog, "姓名", "Jane");
+    expect((within(dialog).getByRole("button", { name: /保\s*存/ }) as HTMLButtonElement).disabled).toBe(true);
+    type(dialog, "更正理由", "客户来电");
     ok(dialog, /保\s*存/);
     await waitFor(() => expect(sent("PUT", `${B}/contacts/61`)).toHaveLength(1));
-    expect(sent("PUT", `${B}/contacts/61`)[0].body).toEqual({ version: 3, name: "Jane" });
+    expect(sent("PUT", `${B}/contacts/61`)[0].body).toEqual({ version: 3, name: "Jane", reason: "客户来电" });
     cleanup();
     calls.length = 0;
     openDetail();
     fireEvent.click(await screen.findByRole("button", { name: "更正联系人 J***" }));
     const again = await lastDialog();
     fireEvent.click(within(again).getByLabelText("清掉电话"));
+    type(again, "更正理由", "客户要求");
     ok(again, /保\s*存/);
     await waitFor(() => expect(sent("PUT", `${B}/contacts/61`)).toHaveLength(1));
-    expect(sent("PUT", `${B}/contacts/61`)[0].body).toEqual({ version: 3, phone: "" });
+    expect(sent("PUT", `${B}/contacts/61`)[0].body).toEqual({ version: 3, phone: "", reason: "客户要求" });
+  });
+
+  it("没有 b2b:contact：只能改语言，不用理由", async () => {
+    stub(["b2b:opportunity"], (m, p) => (isDetail(m, p) ? { body: detail() } : m === "PUT" ? { body: { contactId: "61", changed: ["language"] } } : undefined));
+    openDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "更正联系人 J***" }));
+    const dialog = await lastDialog();
+    expect(within(dialog).queryByLabelText("姓名")).toBeNull();
+    await pick("语言", "中文", dialog);
+    ok(dialog, /保\s*存/);
+    await waitFor(() => expect(sent("PUT", `${B}/contacts/61`)).toHaveLength(1));
+    expect(sent("PUT", `${B}/contacts/61`)[0].body).toEqual({ version: 3, language: "zh" });
+  });
+
+  it("处理差异按询盘所在商机的归属显示，不看联系人能不能改", async () => {
+    stub(SALES, (m, p) => (isDetail(m, p) ? { body: detail({ inquiries: [inquiry({ adoptable: false }), inquiry({ inquiryNo: "IQ-0002" })] }) } : undefined));
+    openDetail();
+    await screen.findByRole("button", { name: "处理差异 IQ-0002" });
+    expect(screen.queryByRole("button", { name: "处理差异 IQ-0001" })).toBeNull();
+  });
+
+  it("撤销邮箱更正：只有主管、在期限内才有；理由必填", async () => {
+    stub(LEAD, (m, p) => (isDetail(m, p) ? { body: detail({ contacts: [contact({ emailRevertableUntil: "2026-12-01T00:00:00Z" })] }) } : m === "POST" && p.endsWith("/email/revert") ? { body: { contactId: "61", changed: ["email"] } } : undefined));
+    openDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "撤销邮箱更正 J***" }));
+    const dialog = await lastDialog();
+    expect((within(dialog).getByRole("button", { name: "确认撤销" }) as HTMLButtonElement).disabled).toBe(true);
+    type(dialog, "撤销理由", "改错人了");
+    ok(dialog, /确认撤销/);
+    await waitFor(() => expect(sent("POST", `${B}/contacts/61/email/revert`)).toHaveLength(1));
+    expect(sent("POST", `${B}/contacts/61/email/revert`)[0].body).toEqual({ version: 3, reason: "改错人了" });
+    cleanup();
+    stub(LEAD, (m, p) => (isDetail(m, p) ? { body: detail() } : undefined));
+    openDetail();
+    await screen.findByRole("button", { name: "更正邮箱 J***" });
+    expect(screen.queryByRole("button", { name: /撤销邮箱更正/ })).toBeNull();
+  });
+
+  it("页面隐藏满 10 分钟：更正邮箱里的明文收起", async () => {
+    stub(LEAD, (m, p) => (isDetail(m, p) ? { body: detail() } : undefined));
+    openDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "更正邮箱 J***" }));
+    const dialog = await lastDialog();
+    type(dialog, "新邮箱", "new@acme.test");
+    let hidden = true;
+    vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    const now = vi.spyOn(Date, "now");
+    const start = Date.now();
+    now.mockReturnValue(start);
+    fireEvent(document, new Event("visibilitychange"));
+    hidden = false;
+    now.mockReturnValue(start + 10 * 60_000);
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(screen.queryByLabelText("新邮箱")).toBeNull());
   });
 
   it("主管更正邮箱：理由必填，已被占用显示后端文案", async () => {
@@ -260,7 +318,7 @@ describe("采购商详情", () => {
     fireEvent.click(phone);
     ok(dialog, /采纳所选/);
     await waitFor(() => expect(sent("POST", `${B}/contacts/61/adopt-diff`)).toHaveLength(1));
-    expect(sent("POST", `${B}/contacts/61/adopt-diff`)[0].body).toEqual({ version: 3, inquiryNo: "IQ-0001", fields: ["phone"] });
+    expect(sent("POST", `${B}/contacts/61/adopt-diff`)[0].body).toEqual({ version: 3, inquiryNo: "IQ-0001", fields: ["phone"], reason: "核对电话" });
     cleanup();
     openDetail();
     fireEvent.click(await screen.findByRole("button", { name: "处理差异 IQ-0001" }));

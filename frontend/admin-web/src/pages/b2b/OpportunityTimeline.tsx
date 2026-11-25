@@ -36,7 +36,7 @@ const ASSIGNED_BY: Record<string, string> = {
 const CHAT_ACTION: Record<string, string> = { HANDOFF: t("需要人工接待"), CLOSED: t("会话已关闭") };
 const QUOTE_ACTION: Record<string, string> = { CREATED: t("建草稿"), SENT: t("已发送给买家"), DELETED: t("删除草稿") };
 
-const CONTACT_ACTION: Record<string, string> = { PROFILE: t("更正"), EMAIL: t("更正邮箱，等新邮箱验证"), ADOPT: t("采纳询盘里填写的内容") };
+const CONTACT_ACTION: Record<string, string> = { PROFILE: t("更正"), EMAIL: t("更正邮箱，等新邮箱验证"), EMAIL_REVERT: t("撤销邮箱更正"), ADOPT: t("采纳询盘里填写的内容") };
 const CONTACT_FIELD: Record<string, string> = { ...DIFF_FIELD, name: t("姓名"), language: t("语言") };
 
 function summary(e: TimelineItem): ReactNode {
@@ -57,7 +57,7 @@ function summary(e: TimelineItem): ReactNode {
     case "MERGED":
       return m.into ? t("已合并到 {{no}}", { no: m.into }) : t("并入 {{no}}", { no: m.from ?? "" });
     case "CONTACT":
-      return m.action === "EMAIL" ? label(CONTACT_ACTION, m.action) : `${label(CONTACT_ACTION, m.action)}：${(m.fields ?? "").split(",").map((f) => label(CONTACT_FIELD, f)).join("、")}`;
+      return m.action === "EMAIL" || m.action === "EMAIL_REVERT" ? label(CONTACT_ACTION, m.action) : `${label(CONTACT_ACTION, m.action)}：${(m.fields ?? "").split(",").map((f) => label(CONTACT_FIELD, f)).join("、")}`;
     case "CHAT":
       return label(CHAT_ACTION, m.action);
     case "CHAT_SUMMARY":

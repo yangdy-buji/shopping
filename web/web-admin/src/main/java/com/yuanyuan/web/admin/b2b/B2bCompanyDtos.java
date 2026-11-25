@@ -86,7 +86,8 @@ final class B2bCompanyDtos {
             String language,
             Instant lastActivityAt,
             String opportunityNo,
-            boolean editable) {
+            boolean editable,
+            Instant emailRevertableUntil) {
         static B2bCompanyContact of(CompanyAdminApi.ContactItem c) {
             return new B2bCompanyContact(
                     String.valueOf(c.contactId()),
@@ -100,7 +101,8 @@ final class B2bCompanyDtos {
                     c.language(),
                     c.lastActivityAt(),
                     c.opportunityNo(),
-                    c.editable());
+                    c.editable(),
+                    c.emailRevertableUntil());
         }
     }
 
@@ -134,6 +136,7 @@ final class B2bCompanyDtos {
             InquiryType type,
             boolean signedIn,
             List<String> diffFields,
+            boolean adoptable,
             Instant createdAt) {
         static B2bCompanyInquiry of(CompanyAdminApi.InquiryItem i) {
             return new B2bCompanyInquiry(
@@ -144,6 +147,7 @@ final class B2bCompanyDtos {
                     i.type(),
                     i.signedIn(),
                     i.diffFields(),
+                    i.adoptable(),
                     i.createdAt());
         }
     }
@@ -162,12 +166,13 @@ final class B2bCompanyDtos {
         }
     }
 
-    /** null = 不改；phone 空串 = 清掉。 */
+    /** null = 不改；phone 空串 = 清掉。改姓名或电话须有 b2b:contact 并填理由，只改语言不用。 */
     record B2bContactCorrectRequest(
             @NotNull Integer version,
             @Size(max = 80) String name,
             @Size(max = 40) String phone,
-            String language) {
+            String language,
+            @Size(max = 255) String reason) {
 
         @Override
         public String toString() {
@@ -186,11 +191,16 @@ final class B2bCompanyDtos {
         }
     }
 
+    record B2bContactEmailRevertRequest(
+            @NotNull Integer version,
+            @NotBlank @Size(max = 255) String reason) {}
+
     /** @param fields contactName / phone / company；邮箱走更正邮箱 */
     record B2bContactAdoptRequest(
             @NotNull Integer version,
             @NotBlank String inquiryNo,
-            @NotEmpty List<String> fields) {}
+            @NotEmpty List<String> fields,
+            @NotBlank @Size(max = 255) String reason) {}
 
     /** 写操作都只回号与改了的字段名，页面重新取详情。 */
     record B2bCompanyAck(String companyId, List<String> changed) {}

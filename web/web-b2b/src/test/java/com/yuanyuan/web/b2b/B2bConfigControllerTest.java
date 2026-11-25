@@ -21,6 +21,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -118,6 +123,32 @@ class B2bConfigControllerTest {
         expired.config(http);
         expired.config(http);
         verify(presence, times(3)).humanOnline();
+    }
+
+    /** 库慢的时候不排队：有人在刷新，其余的先拿上一次的。 */
+    @Test
+    void whileOneRequestRefreshesTheOthersGetThePreviousAnswer() throws Exception {
+        ChatPresenceApi presence = mock(ChatPresenceApi.class);
+        when(presence.humanOnline()).thenReturn(true);
+        B2bConfigController c = controller((key, ctx) -> key.equals("chat.enabled"), presence, Duration.ZERO);
+        assertThat(c.config(new MockHttpServletRequest()).getBody().humanOnline())
+                .isTrue();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(presence.humanOnline()).thenAnswer(i -> {
+            entered.countDown();
+            release.await(20, TimeUnit.SECONDS);
+            return false;
+        });
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<Boolean> slow = pool.submit(
+                    () -> c.config(new MockHttpServletRequest()).getBody().humanOnline());
+            assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(c.config(new MockHttpServletRequest()).getBody().humanOnline())
+                    .isTrue();
+            release.countDown();
+            assertThat(slow.get(10, TimeUnit.SECONDS)).isFalse();
+        }
     }
 
     private static B2bConfigController controller(FeatureFlags flags, ChatPresenceApi presence, Duration ttl) {

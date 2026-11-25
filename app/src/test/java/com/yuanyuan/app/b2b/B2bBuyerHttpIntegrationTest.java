@@ -563,7 +563,7 @@ class B2bBuyerHttpIntegrationTest {
         assertThat(busy.browser().get("/me").status()).isEqualTo(401);
 
         Browser owner = new Browser();
-        Reply in = owner.post("/auth/consume", Map.of("token", token(mailTo(fresh, "sign-in"))));
+        Reply in = owner.post("/auth/consume", Map.of("token", token(mailTo(fresh, "verify your email"))));
         assertThat(in.status()).as(in.text()).isEqualTo(200);
         assertThat(owner.get("/me").json().get("email").asString()).isEqualTo(fresh);
         // 期间一个请求都没发过的旧浏览器

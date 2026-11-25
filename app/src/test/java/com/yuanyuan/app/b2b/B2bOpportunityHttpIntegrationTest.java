@@ -321,9 +321,9 @@ class B2bOpportunityHttpIntegrationTest {
                 "{\"version\":0,\"name\":\"Acme Gifts\",\"website\":\"acme.example.com\",\"scaleNote\":\"20 stores\"}";
         String fresh = "fresh." + uid() + "@fresh-" + uid() + ".com";
         String email = json.writeValueAsString(Map.of("version", cv, "email", fresh, "reason", "客户来信 " + fresh));
-        String adopt =
-                json.writeValueAsString(Map.of("version", cv, "inquiryNo", c.inquiryNo(), "fields", List.of("phone")));
-        String correct = "{\"version\":" + cv + ",\"name\":\"Corrected Person\"}";
+        String adopt = json.writeValueAsString(
+                Map.of("version", cv, "inquiryNo", c.inquiryNo(), "fields", List.of("phone"), "reason", "核对"));
+        String correct = "{\"version\":" + cv + ",\"name\":\"Corrected Person\",\"reason\":\"来电核对\"}";
         for (String[] x : List.of(
                 new String[] {"GET", B2B + "/companies/" + company, null},
                 new String[] {"PUT", B2B + "/companies/" + company, save},
@@ -367,7 +367,26 @@ class B2bOpportunityHttpIntegrationTest {
         assertThat(d.get("website").asString()).isEqualTo("https://acme.example.com");
         assertThat(d.toString()).doesNotContain(c.email());
 
-        // 改联系人
+        // 改联系人：姓名、电话要 b2b:contact 与理由，只改语言不用
+        assertThat(sales.send(
+                                "PUT",
+                                B2B + "/contacts/" + contact,
+                                "{\"version\":" + cv + ",\"name\":\"Corrected Person\"}")
+                        .statusCode())
+                .isEqualTo(400);
+        for (String field : List.of("\"name\":\"X\"", "\"phone\":\"\"")) {
+            assertThat(noContact
+                            .send(
+                                    "PUT",
+                                    B2B + "/contacts/" + contact,
+                                    "{\"version\":" + cv + "," + field + ",\"reason\":\"x\"}")
+                            .statusCode())
+                    .isEqualTo(403);
+        }
+        assertThat(auditsOf("b2b:contact:update", contact)).isZero();
+        Case languageOnly = inquiry();
+        assertOk(noContact.send(
+                "PUT", B2B + "/contacts/" + languageOnly.contactId(), "{\"version\":0,\"language\":\"zh\"}"));
         ack = body(sales.send("PUT", B2B + "/contacts/" + contact, correct));
         assertThat(ack.toString()).doesNotContain("Corrected Person").contains("name");
         assertThat(auditsOf("b2b:contact:update", contact)).isEqualTo(1);
@@ -388,6 +407,25 @@ class B2bOpportunityHttpIntegrationTest {
         assertThat(done.body()).doesNotContain(fresh);
         assertOk(lead.send("POST", emailUrl, right, "Idempotency-Key", emailKey));
         assertThat(auditsOf("b2b:contact:email", contact)).isEqualTo(1);
+        // 撤销：同样的权限与理由，审计不带邮箱与哈希
+        String revertUrl = emailUrl + "/revert";
+        String revert = "{\"version\":" + (now + 1) + ",\"reason\":\"改错了\"}";
+        for (Browser b : List.of(cs, contactOnly, other, sales, noContact)) {
+            assertThat(b.send("POST", revertUrl, revert).statusCode()).isEqualTo(403);
+        }
+        assertThat(lead.send("POST", revertUrl, "{\"version\":" + (now + 1) + "}")
+                        .statusCode())
+                .isEqualTo(400);
+        JsonNode shown =
+                body(lead.get(B2B + "/companies/" + company)).get("contacts").get(0);
+        assertThat(shown.get("emailRevertableUntil").isNull()).isFalse();
+        assertOk(lead.send("POST", revertUrl, revert));
+        assertThat(auditsOf("b2b:contact:email-revert", contact)).isEqualTo(1);
+        assertError(
+                lead.send("POST", revertUrl, "{\"version\":" + (now + 2) + ",\"reason\":\"再来\"}"),
+                422,
+                "B2B_ACTION_NOT_ALLOWED");
+        now += 1;
         Case taken = inquiry();
         assertError(
                 lead.send(
@@ -406,14 +444,22 @@ class B2bOpportunityHttpIntegrationTest {
                     .doesNotContain(c.email())
                     .doesNotContain("Corrected Person")
                     .doesNotContain("20 stores")
-                    .doesNotContain("acme.example.com");
+                    .doesNotContain("acme.example.com")
+                    .doesNotContainPattern("[0-9a-f]{64}");
         }
         assertError(
                 lead.send(
                         "POST",
                         B2B + "/contacts/" + contact + "/adopt-diff",
-                        json.writeValueAsString(
-                                Map.of("version", now + 1, "inquiryNo", c.inquiryNo(), "fields", List.of("email")))),
+                        json.writeValueAsString(Map.of(
+                                "version",
+                                now + 1,
+                                "inquiryNo",
+                                c.inquiryNo(),
+                                "fields",
+                                List.of("email"),
+                                "reason",
+                                "核对"))),
                 400,
                 "COMMON_INVALID_ARGUMENT");
     }

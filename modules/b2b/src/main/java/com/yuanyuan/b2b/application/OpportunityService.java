@@ -81,6 +81,7 @@ class OpportunityService implements OpportunityAdminApi {
     private final InquiryRepository inquiries;
     private final InquiryService inquiryService;
     private final ContactRepository contacts;
+    private final ContactAccess contactAccess;
     private final AttachmentRepository attachments;
     private final QuoteRepository quotes;
     private final QuoteService quoteService;
@@ -98,6 +99,7 @@ class OpportunityService implements OpportunityAdminApi {
             InquiryRepository inquiries,
             InquiryService inquiryService,
             ContactRepository contacts,
+            ContactAccess contactAccess,
             AttachmentRepository attachments,
             QuoteRepository quotes,
             QuoteService quoteService,
@@ -113,6 +115,7 @@ class OpportunityService implements OpportunityAdminApi {
         this.inquiries = inquiries;
         this.inquiryService = inquiryService;
         this.contacts = contacts;
+        this.contactAccess = contactAccess;
         this.attachments = attachments;
         this.quotes = quotes;
         this.quoteService = quoteService;
@@ -217,7 +220,7 @@ class OpportunityService implements OpportunityAdminApi {
                 instant(o.createdAt()),
                 actions,
                 canMove ? OpportunityActionPolicy.targets(status, viewer.lead()) : List.of(),
-                contactCards(o, rows),
+                contactCards(o, rows, viewer),
                 inquiryCards(rows),
                 timeline(o.id(), names),
                 quoteService.views(o, actions.contains(OpportunityAction.QUOTE)),
@@ -233,7 +236,7 @@ class OpportunityService implements OpportunityAdminApi {
                         : List.of());
     }
 
-    private List<ContactCard> contactCards(Row o, List<InquiryRow> rows) {
+    private List<ContactCard> contactCards(Row o, List<InquiryRow> rows, B2bViewer viewer) {
         Set<Long> contactIds = new LinkedHashSet<>();
         contactIds.add(o.contactId());
         rows.forEach(r -> contactIds.add(r.contactId()));
@@ -246,6 +249,7 @@ class OpportunityService implements OpportunityAdminApi {
                             id == o.contactId(),
                             c.active(),
                             anonymized(c),
+                            !anonymized(c) && contactAccess.contactEditable(id, viewer),
                             PiiMasker.mask(secrets.decrypt(c.nameCipher()), PiiType.NAME),
                             PiiMasker.mask(secrets.decrypt(c.emailCipher()), PiiType.EMAIL),
                             PiiMasker.mask(secrets.decrypt(c.phoneCipher()), PiiType.PHONE),

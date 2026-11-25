@@ -66,5 +66,6 @@ export const companyApi = {
   save: (id: string, body: CompanySave, key?: string) => put<S["B2bCompanyAck"]>(`${base}/companies/${encodeURIComponent(id)}`, body, key),
   correct: (id: string, body: S["B2bContactCorrectRequest"], key?: string) => put<S["B2bContactAck"]>(contact(id), body, key),
   correctEmail: (id: string, body: S["B2bContactEmailRequest"], key?: string) => post<S["B2bContactAck"]>(`${contact(id)}/email`, body, key),
+  revertEmail: (id: string, body: S["B2bContactEmailRevertRequest"], key?: string) => post<S["B2bContactAck"]>(`${contact(id)}/email/revert`, body, key),
   adopt: (id: string, body: S["B2bContactAdoptRequest"], key?: string) => post<S["B2bContactAck"]>(`${contact(id)}/adopt-diff`, body, key),
 };

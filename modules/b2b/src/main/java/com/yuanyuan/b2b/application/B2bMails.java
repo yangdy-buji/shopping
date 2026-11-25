@@ -51,17 +51,31 @@ class B2bMails {
                 buyer(language));
     }
 
-    /** 更正邮箱后给新邮箱的验证链接（与登录链接同一封）；事件监听器用，每个事件一封。 */
-    void emailChanged(long contactId, String email, String language, String eventId, String url) {
+    /** 更正邮箱后给新邮箱的验证链接；事件监听器用，每次更正一封。 */
+    void emailVerify(long contactId, String email, String language, long changeId, String url) {
         sender.sendForEvent(
                 new SendNowCommand(
-                        "b2b-email-changed:" + eventId,
-                        "B2B_LOGIN_LINK",
+                        "b2b-email-verify:" + changeId,
+                        "B2B_EMAIL_VERIFY",
                         EMAIL,
                         CONTACT,
                         contactId,
                         email,
-                        Map.of("loginUrl", url)),
+                        Map.of("verifyUrl", url)),
+                buyer(language));
+    }
+
+    /** 更正邮箱后给旧邮箱的通知（不含新邮箱）；事件监听器用，每次更正一封。 */
+    void emailChanged(long contactId, String oldEmail, String language, long changeId) {
+        sender.sendForEvent(
+                new SendNowCommand(
+                        "b2b-email-changed:" + changeId,
+                        "B2B_EMAIL_CHANGED",
+                        EMAIL,
+                        CONTACT,
+                        contactId,
+                        oldEmail,
+                        Map.of()),
                 buyer(language));
     }
 

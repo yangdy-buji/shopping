@@ -8,10 +8,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 /**
@@ -25,10 +28,21 @@ class RedisChatAiIpQuota implements ChatAiIpQuota {
 
     private static final Logger log = LoggerFactory.getLogger(RedisChatAiIpQuota.class);
     private static final Duration TTL = Duration.ofDays(2);
+    private static final Duration WARN_EVERY = Duration.ofMinutes(10);
+
+    /** 计数与过期一次做完：中间断开也不会留下不过期的键。 */
+    private static final DefaultRedisScript<Long> COUNT = new DefaultRedisScript<>("""
+            local n = redis.call('INCR', KEYS[1])
+            if n == 1 then
+              redis.call('EXPIRE', KEYS[1], ARGV[1])
+            end
+            return n
+            """, Long.class);
 
     private final ObjectProvider<StringRedisTemplate> redis;
     private final ObjectProvider<SecurityKeys> keys;
     private final Clock clock;
+    private final AtomicLong warnedAt = new AtomicLong();
 
     RedisChatAiIpQuota(ObjectProvider<StringRedisTemplate> redis, ObjectProvider<SecurityKeys> keys, Clock clock) {
         this.redis = redis;
@@ -63,10 +77,7 @@ class RedisChatAiIpQuota implements ChatAiIpQuota {
                 return true;
             }
             String key = PREFIX + LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC) + ":" + hash;
-            Long n = t.opsForValue().increment(key);
-            if (n != null && n == 1L) {
-                t.expire(key, TTL);
-            }
+            Long n = t.execute(COUNT, List.of(key), Long.toString(TTL.toSeconds()));
             return n == null || n <= max;
         } catch (RuntimeException e) {
             unavailable(e);
@@ -74,7 +85,12 @@ class RedisChatAiIpQuota implements ChatAiIpQuota {
         }
     }
 
-    private static void unavailable(RuntimeException e) {
+    private void unavailable(RuntimeException e) {
+        long now = System.nanoTime();
+        long last = warnedAt.get();
+        if ((last != 0 && now - last < WARN_EVERY.toNanos()) || !warnedAt.compareAndSet(last, now)) {
+            return;
+        }
         log.warn("chat ai ip quota unavailable, allowed: cause={}", e.getClass().getSimpleName());
     }
 }

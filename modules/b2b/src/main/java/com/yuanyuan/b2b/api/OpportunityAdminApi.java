@@ -158,6 +158,7 @@ public interface OpportunityAdminApi {
     /**
      * @param primary 商机的主联系人（报价默认发给他）
      * @param verified 打开过邮件链接（ACTIVE）；false 时页面提示“邮箱未验证”
+     * @param editable 查看人能改这位联系人的资料（主管，或有自己负责的、没有别人负责的未关闭商机）
      */
     record ContactCard(
             long contactId,
@@ -165,6 +166,7 @@ public interface OpportunityAdminApi {
             boolean primary,
             boolean verified,
             boolean anonymized,
+            boolean editable,
             String name,
             String email,
             String phone,

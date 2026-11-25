@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { label } from "../../dict";
 import { t } from "../../i18n";
-import { AdoptDiffModal, CorrectContactModal, CorrectEmailModal, EditCompanyModal } from "./CompanyActions";
+import { AdoptDiffModal, CorrectContactModal, CorrectEmailModal, EditCompanyModal, RevertEmailModal } from "./CompanyActions";
 import { LoadError } from "./LoadError";
 import { AnonymizeModal } from "./OpportunityActions";
 import { WebsiteLink } from "./WebsiteLink";
@@ -17,7 +17,7 @@ const opp = (no?: string) => `/b2b/opportunities/${no}`;
 
 type Dialog =
   | { kind: "company" }
-  | { kind: "correct" | "anonymize"; contact: CompanyContact }
+  | { kind: "correct" | "anonymize" | "revert"; contact: CompanyContact }
   | { kind: "email"; contact: CompanyContact; email?: string }
   | { kind: "adopt"; contact: CompanyContact; inquiry: CompanyInquiry };
 
@@ -88,7 +88,7 @@ export function CompanyDetail({ id }: { id: string }) {
       }
     >
       {q.isError && !lost && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
-      {!d.anonymized && !d.editable && <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t("相关商机还没有负责人，领取后才能改资料。")} />}
+      {!d.anonymized && !d.editable && <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t("只能查看：还没有自己负责的商机（先领取），或同事有进行中的商机（由主管改）。")} />}
       <Descriptions size="small" column={{ xs: 1, sm: 2 }}>
         <Descriptions.Item label={t("国家 / 市场")}>{d.market || "—"}</Descriptions.Item>
         <Descriptions.Item label={t("网站")}>
@@ -133,6 +133,11 @@ export function CompanyDetail({ id }: { id: string }) {
                   {canCorrectEmail && (
                     <Button size="small" aria-label={t("更正邮箱 {{name}}", { name: c.name ?? "" })} onClick={() => setDialog({ kind: "email", contact: c })}>
                       {t("更正邮箱")}
+                    </Button>
+                  )}
+                  {canCorrectEmail && c.emailRevertableUntil && (
+                    <Button size="small" aria-label={t("撤销邮箱更正 {{name}}", { name: c.name ?? "" })} title={t("{{time}} 前可撤销", { time: time(c.emailRevertableUntil) })} onClick={() => setDialog({ kind: "revert", contact: c })}>
+                      {t("撤销邮箱更正")}
                     </Button>
                   )}
                   {canCorrectEmail && c.opportunityNo && (
@@ -197,7 +202,7 @@ export function CompanyDetail({ id }: { id: string }) {
               return (
                 <Space wrap>
                   <Typography.Text type="warning">{i.diffFields.map((f) => label(DIFF_FIELD, f)).join("、")}</Typography.Text>
-                  {c?.editable && perms.canContact && (
+                  {c && i.adoptable && perms.canContact && (
                     <Button size="small" aria-label={t("处理差异 {{no}}", { no: i.inquiryNo ?? "" })} onClick={() => setDialog({ kind: "adopt", contact: c, inquiry: i })}>
                       {t("处理差异")}
                     </Button>
@@ -213,6 +218,7 @@ export function CompanyDetail({ id }: { id: string }) {
       {dialog?.kind === "company" && <EditCompanyModal {...modal} company={d} reload={async () => (await fetchLatest())?.version} />}
       {dialog?.kind === "correct" && <CorrectContactModal {...modal} contact={dialog.contact} reload={reloadContact(dialog.contact.contactId)} />}
       {dialog?.kind === "email" && <CorrectEmailModal {...modal} contact={dialog.contact} email={dialog.email} reload={reloadContact(dialog.contact.contactId)} />}
+      {dialog?.kind === "revert" && <RevertEmailModal {...modal} contact={dialog.contact} reload={reloadContact(dialog.contact.contactId)} />}
       {dialog?.kind === "adopt" && (
         <AdoptDiffModal
           {...modal}

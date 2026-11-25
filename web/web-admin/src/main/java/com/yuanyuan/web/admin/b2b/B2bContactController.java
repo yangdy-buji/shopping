@@ -17,6 +17,7 @@ import com.yuanyuan.web.admin.b2b.B2bCompanyDtos.B2bContactAck;
 import com.yuanyuan.web.admin.b2b.B2bCompanyDtos.B2bContactAdoptRequest;
 import com.yuanyuan.web.admin.b2b.B2bCompanyDtos.B2bContactCorrectRequest;
 import com.yuanyuan.web.admin.b2b.B2bCompanyDtos.B2bContactEmailRequest;
+import com.yuanyuan.web.admin.b2b.B2bCompanyDtos.B2bContactEmailRevertRequest;
 import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bAnonymizeRequest;
 import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bAnonymized;
 import com.yuanyuan.web.admin.trade.AdminIdempotency;
@@ -63,7 +64,7 @@ class B2bContactController {
 
     @Operation(
             operationId = "b2bCorrectContact",
-            summary = "更正联系人的姓名、电话、语言（不给的不改；主管，或涉及的商机由自己负责；审计 b2b:contact:update）")
+            summary = "更正联系人的姓名、电话、语言（不给的不改；改姓名、电话须有 b2b:contact 并填理由；主管，或有自己负责的、没有别人负责的未关闭商机；审计 b2b:contact:update）")
     @PutMapping("/{contactId}")
     @RequirePermission({Permissions.B2B_OPPORTUNITY, Permissions.B2B_OPPORTUNITY_LEAD})
     B2bContactAck correct(
@@ -73,6 +74,11 @@ class B2bContactController {
             HttpServletRequest http) {
         B2bViewer viewer = support.viewer(http);
         long id = id(contactId);
+        boolean contact = req.name() != null || req.phone() != null;
+        if (contact) {
+            B2bAdminSupport.requirePermission(http, Permissions.B2B_CONTACT);
+        }
+        String reason = contact ? B2bAdminSupport.reason(req.reason()) : null;
         return idempotency.run(
                 "admin:" + viewer.staffId(),
                 "b2b.admin.contact.update",
@@ -82,12 +88,15 @@ class B2bContactController {
                 () -> {
                     Map<String, Object> detail = new LinkedHashMap<>();
                     detail.put("version", req.version());
-                    Set<String> changed = support.audited(http, "b2b:contact:update", TARGET, x -> id, detail, () -> {
-                        Set<String> c = companies.correctContact(
-                                id, new ContactEdit(req.version(), req.name(), req.phone(), req.language()), viewer);
-                        detail.put("fields", List.copyOf(c));
-                        return c;
-                    });
+                    Set<String> changed =
+                            support.audited(http, "b2b:contact:update", TARGET, x -> id, detail, reason, () -> {
+                                Set<String> c = companies.correctContact(
+                                        id,
+                                        new ContactEdit(req.version(), req.name(), req.phone(), req.language()),
+                                        viewer);
+                                detail.put("fields", List.copyOf(c));
+                                return c;
+                            });
                     return new B2bContactAck(contactId, List.copyOf(changed));
                 });
     }
@@ -95,7 +104,7 @@ class B2bContactController {
     @Operation(
             operationId = "b2bCorrectContactEmail",
             summary = "更正联系人邮箱（须同时有 b2b:opportunity-lead 与 b2b:contact；理由必填，审计 b2b:contact:email）："
-                    + "旧邮箱登录的会话与发过的链接立即失效，状态回未验证，给新邮箱发验证链接；新邮箱是别的联系人的 409 B2B_EMAIL_TAKEN")
+                    + "旧邮箱登录的会话与发过的链接立即失效，状态回未验证，给新邮箱发验证链接、给验证过的旧邮箱发通知；新邮箱是别的联系人的 409 B2B_EMAIL_TAKEN")
     @PostMapping("/{contactId}/email")
     @RequirePermission(Permissions.B2B_OPPORTUNITY_LEAD)
     B2bContactAck correctEmail(
@@ -130,8 +139,45 @@ class B2bContactController {
     }
 
     @Operation(
+            operationId = "b2bRevertContactEmail",
+            summary = "撤销 7 天内最近一次邮箱更正（须同时有 b2b:opportunity-lead 与 b2b:contact；理由必填，审计 b2b:contact:email-revert）："
+                    + "恢复旧邮箱与更正前的状态，新邮箱登录的会话与链接立即失效")
+    @PostMapping("/{contactId}/email/revert")
+    @RequirePermission(Permissions.B2B_OPPORTUNITY_LEAD)
+    B2bContactAck revertEmail(
+            @PathVariable String contactId,
+            @Valid @RequestBody B2bContactEmailRevertRequest req,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest http) {
+        B2bAdminSupport.requirePermission(http, Permissions.B2B_CONTACT);
+        B2bViewer viewer = support.viewer(http);
+        long id = id(contactId);
+        String reason = B2bAdminSupport.reason(req.reason());
+        return idempotency.run(
+                "admin:" + viewer.staffId(),
+                "b2b.admin.contact.email-revert",
+                idempotencyKey,
+                Map.of("id", contactId, "body", req),
+                B2bContactAck.class,
+                () -> {
+                    support.audited(
+                            http,
+                            "b2b:contact:email-revert",
+                            TARGET,
+                            x -> id,
+                            Map.of("version", req.version(), "fields", List.of("email")),
+                            reason,
+                            () -> {
+                                companies.revertEmail(id, req.version(), viewer);
+                                return Boolean.TRUE;
+                            });
+                    return new B2bContactAck(contactId, List.of("email"));
+                });
+    }
+
+    @Operation(
             operationId = "b2bAdoptContactDiff",
-            summary = "把询盘里填的姓名、电话、公司采纳到联系人资料（须有 b2b:contact 与商机权限；审计 b2b:contact:adopt）")
+            summary = "把询盘里填的姓名、电话、公司采纳到联系人资料（须有 b2b:contact 与商机权限，理由必填；审计 b2b:contact:adopt）")
     @PostMapping("/{contactId}/adopt-diff")
     @RequirePermission(Permissions.B2B_CONTACT)
     B2bContactAck adopt(
@@ -141,6 +187,7 @@ class B2bContactController {
             HttpServletRequest http) {
         B2bViewer viewer = support.viewer(http);
         long id = id(contactId);
+        String reason = B2bAdminSupport.reason(req.reason());
         Set<ContactDiffField> fields = EnumSet.noneOf(ContactDiffField.class);
         for (String f : req.fields()) {
             fields.add(ContactDiffField.of(f)
@@ -162,6 +209,7 @@ class B2bContactController {
                             TARGET,
                             x -> id,
                             Map.of("inquiryNo", req.inquiryNo(), "version", req.version(), "fields", req.fields()),
+                            reason,
                             () -> companies.adoptDiff(id, req.version(), req.inquiryNo(), fields, viewer));
                     return new B2bContactAck(contactId, List.copyOf(changed));
                 });
