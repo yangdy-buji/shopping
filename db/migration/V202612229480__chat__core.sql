@@ -68,6 +68,7 @@ CREATE TABLE chat_session (
   KEY idx_chat_session_followup (needs_followup, followup_at),
   KEY idx_chat_session_followup_mail (followup_mail_due),
   KEY idx_chat_session_opportunity (opportunity_no),
+  KEY idx_chat_session_agent_at (last_agent_at),
   KEY idx_chat_session_retention (anonymized_at, last_activity_at)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '聊天会话';
 

@@ -44,6 +44,7 @@ public final class ChatRoutingPolicy {
      * @param autoHeld 在“转人工超时后不再自动转”的期限内
      * @param reopenable 已关闭会话还能继续
      * @param unanswered 有买家消息还没有任何回复
+     * @param messageSaved 已告知过“留言已保存”且还没处理
      * @param contactSubmitted 已提交联系方式
      * @param cardRound 上次弹卡片时的买家消息数；没弹过为 null
      * @param buyerRounds 现在的买家消息数
@@ -58,6 +59,7 @@ public final class ChatRoutingPolicy {
             boolean autoHeld,
             boolean reopenable,
             boolean unanswered,
+            boolean messageSaved,
             boolean contactSubmitted,
             Integer cardRound,
             int buyerRounds,
@@ -107,8 +109,7 @@ public final class ChatRoutingPolicy {
     private static Decision buyerMessage(Input in) {
         return switch (in.status()) {
             case NEW -> route(in, List.of(), true);
-            case CLOSED ->
-                in.reopenable() ? route(in, List.of(ChatSystemCode.REOPENED), true) : refuse(in);
+            case CLOSED -> in.reopenable() ? route(in, List.of(ChatSystemCode.REOPENED), true) : refuse(in);
             case WAITING_HUMAN, HUMAN_ACTIVE -> stay(in);
             // AI 能答就由它答；不能答时按“不可用”处理
             case AI_ACTIVE -> in.aiAvailable() ? stay(in) : aiFailed(in);
@@ -118,7 +119,7 @@ public final class ChatRoutingPolicy {
                         : new Decision(
                                 true,
                                 ChatSessionStatus.MESSAGE_ONLY,
-                                List.of(ChatSystemCode.MESSAGE_SAVED),
+                                in.messageSaved() ? List.of() : List.of(ChatSystemCode.MESSAGE_SAVED),
                                 cardDue(in),
                                 false,
                                 false,
@@ -278,10 +279,7 @@ public final class ChatRoutingPolicy {
                     false);
         }
         return messageOnly(
-                in,
-                List.of(ChatSystemCode.AI_UNAVAILABLE),
-                in.unanswered() || in.event() == Event.BUYER_MESSAGE,
-                true);
+                in, List.of(ChatSystemCode.AI_UNAVAILABLE), in.unanswered() || in.event() == Event.BUYER_MESSAGE, true);
     }
 
     private static Decision close(Input in) {
@@ -299,12 +297,12 @@ public final class ChatRoutingPolicy {
 
     /** 没提交过，且没弹过或已隔够轮数。 */
     private static boolean cardDue(Input in) {
-        return !in.contactSubmitted()
-                && (in.cardRound() == null || in.buyerRounds() - in.cardRound() >= in.cardGap());
+        return !in.contactSubmitted() && (in.cardRound() == null || in.buyerRounds() - in.cardRound() >= in.cardGap());
     }
 
     /** “没解决”计数：买家表示没解决加一；AI 给出有引用的回答或买家换话题清零；其他不变。 */
-    public static int unresolvedCount(int current, boolean buyerUnresolved, boolean answeredWithCitation, boolean topicChanged) {
+    public static int unresolvedCount(
+            int current, boolean buyerUnresolved, boolean answeredWithCitation, boolean topicChanged) {
         int base = answeredWithCitation || topicChanged ? 0 : current;
         return buyerUnresolved ? base + 1 : base;
     }

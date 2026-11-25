@@ -32,7 +32,10 @@ public final class ChatBusinessHours {
 
     /** 时区与日期存在、每天最多一段、开始早于结束、至少一天。 */
     public static boolean valid(BusinessHoursSetting s) {
-        if (s.timezone() == null || s.days().isEmpty() || s.days().size() > 7 || s.holidays().size() > 200) {
+        if (s.timezone() == null
+                || s.days().isEmpty()
+                || s.days().size() > 7
+                || s.holidays().size() > 200) {
             return false;
         }
         try {
@@ -70,7 +73,8 @@ public final class ChatBusinessHours {
                 if (DAYS.get(d.day()) != date.getDayOfWeek()) {
                     continue;
                 }
-                Instant open = date.atTime(LocalTime.parse(d.open())).atZone(zone).toInstant();
+                Instant open =
+                        date.atTime(LocalTime.parse(d.open())).atZone(zone).toInstant();
                 Instant close =
                         date.atTime(LocalTime.parse(d.close())).atZone(zone).toInstant();
                 if (now.isBefore(open)) {

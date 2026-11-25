@@ -36,12 +36,14 @@ class ChatRoutingPolicyTest {
                 true,
                 true,
                 false,
+                false,
                 null,
                 1,
                 5);
     }
 
-    static Input with(Input i, ChatHandoffReason reason, boolean held, boolean submitted, Integer cardRound, int rounds) {
+    static Input with(
+            Input i, ChatHandoffReason reason, boolean held, boolean submitted, Integer cardRound, int rounds) {
         return new Input(
                 i.status(),
                 i.event(),
@@ -51,6 +53,7 @@ class ChatRoutingPolicyTest {
                 held,
                 i.reopenable(),
                 i.unanswered(),
+                i.messageSaved(),
                 submitted,
                 cardRound,
                 rounds,
@@ -67,6 +70,7 @@ class ChatRoutingPolicyTest {
                 i.autoHeld(),
                 reopenable,
                 unanswered,
+                i.messageSaved(),
                 i.contactSubmitted(),
                 i.cardRound(),
                 i.buyerRounds(),
@@ -182,7 +186,8 @@ class ChatRoutingPolicyTest {
                     if (!d.allowed()) {
                         assertThat(d.to()).isEqualTo(s);
                         assertThat(d.system()).isEmpty();
-                        assertThat(d.handoffRequested() || d.showCard() || d.leaveMessage()).isFalse();
+                        assertThat(d.handoffRequested() || d.showCard() || d.leaveMessage())
+                                .isFalse();
                         continue;
                     }
                     if (d.to() == AI_ACTIVE) {
@@ -247,8 +252,7 @@ class ChatRoutingPolicyTest {
         assertThat(ChatRoutingPolicy.decide(with(ai, r, false, true, null, 1)).showCard())
                 .isFalse();
         // 排上队就不弹
-        assertThat(ChatRoutingPolicy.decide(with(
-                                input(AI_ACTIVE, Event.HANDOFF, true, true), r, false, false, null, 1))
+        assertThat(ChatRoutingPolicy.decide(with(input(AI_ACTIVE, Event.HANDOFF, true, true), r, false, false, null, 1))
                         .showCard())
                 .isFalse();
         // 只收留言时同样按轮数
@@ -286,6 +290,15 @@ class ChatRoutingPolicyTest {
         Decision empty = ChatRoutingPolicy.decide(flags(input(NEW, Event.HANDOFF, false, false), true, false));
         assertThat(empty.leaveMessage()).isFalse();
         assertThat(empty.showCard()).isTrue();
+    }
+
+    @Test
+    void theSavedNoticeIsNotRepeatedForEveryMessage() {
+        Input i = input(MESSAGE_ONLY, Event.BUYER_MESSAGE, false, false);
+        Input again = new Input(i.status(), i.event(), null, false, false, false, true, true, true, false, 1, 2, 5);
+        Decision d = ChatRoutingPolicy.decide(again);
+        assertThat(d.system()).isEmpty();
+        assertThat(d.leaveMessage()).isTrue();
     }
 
     @Test

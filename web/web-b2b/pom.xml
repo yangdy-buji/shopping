@@ -27,6 +27,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>b2b</artifactId>
     </dependency>
+    <!-- chat :: api：聊天会话与消息、在线状态与接待时间 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>chat</artifactId>
+    </dependency>
     <dependency>
       <groupId>io.swagger.core.v3</groupId>
       <artifactId>swagger-annotations-jakarta</artifactId>

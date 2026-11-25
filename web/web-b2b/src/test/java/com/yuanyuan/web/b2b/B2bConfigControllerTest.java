@@ -1,9 +1,16 @@
 package com.yuanyuan.web.b2b;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.yuanyuan.chat.api.ChatPresenceApi;
+import com.yuanyuan.chat.api.ChatPresenceApi.BusinessHoursView;
+import com.yuanyuan.chat.api.ChatPresenceApi.DayHours;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -15,7 +22,15 @@ class B2bConfigControllerTest {
     static ResponseEntity<B2bConfigController.B2bConfigView> call(Set<String> on, Map<String, String> params) {
         FeatureFlags flags = (key, ctx) -> on.contains(key);
         SysConfig config = key -> Optional.ofNullable(params.get(key));
-        return new B2bConfigController(flags, config).config();
+        return call(flags, config, false, null);
+    }
+
+    static ResponseEntity<B2bConfigController.B2bConfigView> call(
+            FeatureFlags flags, SysConfig config, boolean online, BusinessHoursView hours) {
+        ChatPresenceApi presence = mock(ChatPresenceApi.class);
+        when(presence.humanOnline()).thenReturn(online);
+        when(presence.businessHours()).thenReturn(hours);
+        return new B2bConfigController(flags, config, presence).config();
     }
 
     @Test
@@ -45,6 +60,24 @@ class B2bConfigControllerTest {
         assertThat(v.consentVersion()).isEqualTo("2027-01");
         assertThat(v.uploadMaxBytes()).isEqualTo(1_048_576L);
         assertThat(v.uploadMaxFiles()).isEqualTo(2);
+    }
+
+    @Test
+    void humanStateAndHoursComeFromChatOnlyWhenItIsOn() {
+        Instant next = Instant.parse("2026-11-30T01:00:00Z");
+        BusinessHoursView hours =
+                new BusinessHoursView("Asia/Shanghai", List.of(new DayHours("MON", "09:00", "18:00")), next);
+        var on = call((k, c) -> k.equals("chat.enabled"), k -> Optional.empty(), true, hours)
+                .getBody();
+        assertThat(on.humanOnline()).isTrue();
+        assertThat(on.businessHours())
+                .isEqualTo(new B2bConfigController.B2bBusinessHours(
+                        "Asia/Shanghai",
+                        List.of(new B2bConfigController.B2bBusinessDay("MON", "09:00", "18:00")),
+                        next));
+        var off = call((k, c) -> false, k -> Optional.empty(), true, hours).getBody();
+        assertThat(off.humanOnline()).isFalse();
+        assertThat(off.businessHours()).isNull();
     }
 
     @Test
