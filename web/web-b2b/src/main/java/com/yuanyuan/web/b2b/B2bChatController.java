@@ -393,27 +393,30 @@ class B2bChatController {
                 B2bChatContactReceipt.class,
                 () -> {
                     SubmitInquiryCommand cmd = contactCommand(key, req, caller, sessionId, ip);
-                    InquiryReceipt done = inquiries.findReplay(cmd).orElse(null);
-                    if (done == null) {
-                        limitContact(caller.contactId(), ip);
-                        guard.requireHuman(req.turnstileToken(), ip);
-                        String email = B2bArguments.emailSubject(req.email());
-                        guard.assess(RiskScene.B2B_INQUIRY, email, ip);
-                        limiter.check(
-                                B2bInquiryController.INQUIRY_EMAIL,
-                                null,
-                                caller.contactId() == null ? email : B2bArguments.contactSubject(caller.contactId()));
-                        done = inquiries.submit(cmd);
+                    InquiryReceipt replay = inquiries.findReplay(cmd).orElse(null);
+                    if (replay != null) {
+                        // 重放只补没挂上的：其间可能又提交过、挂了新的商机
+                        attach(() -> chat.attachOpportunityIfAbsent(sessionId, replay.opportunityNo()), sessionId);
+                        return new B2bChatContactReceipt(replay.inquiryNo());
                     }
-                    attach(sessionId, done);
+                    limitContact(caller.contactId(), ip);
+                    guard.requireHuman(req.turnstileToken(), ip);
+                    String email = B2bArguments.emailSubject(req.email());
+                    guard.assess(RiskScene.B2B_INQUIRY, email, ip);
+                    limiter.check(
+                            B2bInquiryController.INQUIRY_EMAIL,
+                            null,
+                            caller.contactId() == null ? email : B2bArguments.contactSubject(caller.contactId()));
+                    InquiryReceipt done = inquiries.submit(cmd);
+                    attach(() -> chat.attachOpportunity(sessionId, done.opportunityNo()), sessionId);
                     return new B2bChatContactReceipt(done.inquiryNo());
                 });
     }
 
     /** 询盘已落库；这一步没成由 InquirySubmitted 事件补挂，不让买家重交。 */
-    private void attach(long sessionId, InquiryReceipt receipt) {
+    private static void attach(Runnable link, long sessionId) {
         try {
-            chat.attachOpportunity(sessionId, receipt.opportunityNo());
+            link.run();
         } catch (RuntimeException e) {
             log.warn(
                     "chat session not linked to its opportunity yet, the event will: session={} cause={}",

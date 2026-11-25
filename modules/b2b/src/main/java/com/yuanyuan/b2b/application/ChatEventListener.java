@@ -18,7 +18,10 @@ import java.util.TreeMap;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
-/** 聊天往来：顺延联系人与商机的最后往来；有商机的会话把转人工、关闭、总结新版本记进时间线（不带正文，正文经 chat.api 取）。 */
+/**
+ * 聊天往来：顺延联系人与商机的最后往来；有商机的会话把转人工、关闭（同一会话同一动作每小时最多一条）、总结新版本（每版一条）记进时间线，
+ * 不带正文，正文经 chat.api 取。
+ */
 @Component("b2bChatEventListener")
 class ChatEventListener {
 
@@ -56,7 +59,6 @@ class ChatEventListener {
     @ApplicationModuleListener
     void on(ChatHandoffRequested e) {
         timeline(
-                TYPE,
                 e.eventId(),
                 e.bizNo(),
                 e.occurredAt(),
@@ -67,7 +69,6 @@ class ChatEventListener {
     @ApplicationModuleListener
     void on(ChatSessionClosed e) {
         timeline(
-                TYPE,
                 e.eventId(),
                 e.bizNo(),
                 e.occurredAt(),
@@ -77,33 +78,35 @@ class ChatEventListener {
 
     @ApplicationModuleListener
     void on(ChatSummaryReady e) {
-        timeline(
-                SUMMARY_TYPE,
-                e.eventId(),
-                e.bizNo(),
-                e.occurredAt(),
-                e.opportunityNo(),
-                Map.of("versionNo", String.valueOf(e.versionNo()), "uptoSeq", String.valueOf(e.uptoSeq())));
+        if (e.opportunityNo() == null || !guard.firstTime(e.eventId(), CONSUMER)) {
+            return;
+        }
+        Map<String, String> meta =
+                Map.of("versionNo", String.valueOf(e.versionNo()), "uptoSeq", String.valueOf(e.uptoSeq()));
+        kept(e.opportunityNo())
+                .ifPresent(o -> opportunities.insertEventOnce(
+                        ids.nextId(),
+                        o.id(),
+                        SUMMARY_TYPE,
+                        Long.parseLong(e.bizNo()),
+                        B2bJson.JSON.writeValueAsString(new TreeMap<>(meta)),
+                        utc(e.occurredAt())));
     }
 
     private void timeline(
-            String type, String eventId, String sessionId, Instant at, String opportunityNo, Map<String, String> meta) {
+            String eventId, String sessionId, Instant at, String opportunityNo, Map<String, String> meta) {
         if (opportunityNo == null || !guard.firstTime(eventId, CONSUMER)) {
             return;
         }
+        LocalDateTime time = utc(at);
         kept(opportunityNo)
-                .ifPresent(o -> opportunities.insertEvent(
+                .ifPresent(o -> opportunities.insertChatEventHourly(
                         ids.nextId(),
                         o.id(),
-                        type,
-                        "SYSTEM",
-                        null,
                         Long.parseLong(sessionId),
-                        null,
-                        null,
+                        meta.get("action"),
                         B2bJson.JSON.writeValueAsString(new TreeMap<>(meta)),
-                        null,
-                        utc(at)));
+                        time));
     }
 
     /** 被合并过的跟到保留的一条。 */
@@ -111,7 +114,8 @@ class ChatEventListener {
         if (opportunityNo == null) {
             return Optional.empty();
         }
-        Optional<OpportunityRow> o = opportunities.findByNo(opportunityNo);
+        // 每一条都锁住再看 mergedInto：读到之后、写之前可能刚被合并
+        Optional<OpportunityRow> o = opportunities.findByNo(opportunityNo).flatMap(x -> opportunities.lock(x.id()));
         for (int i = 0; i < MAX_MERGE_HOPS && o.isPresent() && o.get().mergedInto() != null; i++) {
             o = opportunities.lock(o.get().mergedInto());
         }

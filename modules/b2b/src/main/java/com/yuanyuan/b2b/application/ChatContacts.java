@@ -25,6 +25,11 @@ class ChatContacts implements ChatContactDirectory {
                 .map(this::address);
     }
 
+    @Override
+    public boolean valid(long contactId) {
+        return contacts.status(contactId).filter(s -> !"ANONYMIZED".equals(s)).isPresent();
+    }
+
     private ContactAddress address(ContactRow c) {
         return new ContactAddress(
                 secrets.decrypt(c.emailCipher()),

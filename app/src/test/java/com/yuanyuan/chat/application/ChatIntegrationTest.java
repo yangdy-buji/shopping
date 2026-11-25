@@ -7,7 +7,6 @@ import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
 import com.yuanyuan.chat.api.ChatAgentApi;
 import com.yuanyuan.chat.api.ChatAgentSessionView;
-import com.yuanyuan.chat.api.ChatBuyerApi;
 import com.yuanyuan.chat.api.ChatBuyerApi.OpenCommand;
 import com.yuanyuan.chat.api.ChatBuyerApi.Opened;
 import com.yuanyuan.chat.api.ChatBuyerApi.SendCommand;
@@ -185,7 +184,7 @@ class ChatIntegrationTest {
     }
 
     @Autowired
-    ChatBuyerApi buyers;
+    ChatBuyerService buyers;
 
     @Autowired
     ChatAgentApi agents;
@@ -904,6 +903,114 @@ class ChatIntegrationTest {
         }
     }
 
+    /** 写消息、查当前会话、建会话都不算在线；读消息才算。 */
+    @Test
+    void onlyStreamsAndReadingMessagesCountAsOnline() {
+        Visitor v = visitor();
+        say(v, "hello");
+        buyers.current(v.caller());
+        session(v);
+        assertThat(row(v).get("buyer_seen_at")).isNull();
+        assertThat(queries.find(v.session()).orElseThrow().buyerOnline()).isFalse();
+        buyers.messages(v.caller(), v.session(), 1, 10);
+        assertThat(row(v).get("buyer_seen_seq")).isEqualTo(1);
+        assertThat(queries.find(v.session()).orElseThrow().buyerOnline()).isTrue();
+    }
+
+    @Test
+    void forgettingTheBrowserRevokesTheCredentialAndKeepsTheSessionForStaff() {
+        Visitor v = visitor();
+        say(v, "hello");
+        buyers.forget(v.token());
+        buyers.forget(v.token());
+        buyers.forget(null);
+        failsWith(ChatError.CHAT_NOT_FOUND, () -> session(v));
+        assertThat(queries.messages(v.session(), 0, 10)).isNotEmpty();
+        // 已登录：凭证作废，登录仍能看自己的会话
+        long contact = System.nanoTime();
+        Visitor in = signIn(visitor(), contact);
+        buyers.forget(in.token());
+        assertThat(session(in).id()).isEqualTo(in.session());
+        assertThat(buyers.open(in.caller(), open("en")).created()).isFalse();
+    }
+
+    /** 会话里由别的联系人提交过询盘：登录绑定时跳过；本人提交的照绑；不止一人的也跳过。 */
+    @Test
+    void bindingSkipsSessionsLinkedToSomeoneElse() {
+        long me = System.nanoTime();
+        Visitor mine = visitor();
+        buyers.inquirySubmitted(mine.session(), me, "OPM");
+        signIn(mine, me);
+        assertThat(row(mine).get("contact_id")).isEqualTo(me);
+        Visitor theirs = visitor();
+        buyers.inquirySubmitted(theirs.session(), me + 1, "OPT");
+        signIn(theirs, me + 2);
+        assertThat(row(theirs).get("contact_id")).isNull();
+        Visitor both = visitor();
+        buyers.inquirySubmitted(both.session(), me + 3, "OPB");
+        buyers.inquirySubmitted(both.session(), me + 4, "OPB");
+        assertThat(row(both).get("linked_contact_id")).isEqualTo(0L);
+        signIn(both, me + 3);
+        assertThat(row(both).get("contact_id")).isNull();
+    }
+
+    /** 事件补挂只在空时写：不回退到旧商机，处理过的待跟进不再冒出来；直接挂接可以换到新商机。 */
+    @Test
+    void theEventOnlyFillsAnEmptyOpportunity() {
+        Agent a = agent();
+        Visitor v = visitor();
+        say(v, "hello");
+        buyers.inquirySubmitted(v.session(), 7L, "OPE1");
+        assertThat(row(v).get("opportunity_no")).isEqualTo("OPE1");
+        agents.clearFollowup(v.session(), a.id());
+        buyers.inquirySubmitted(v.session(), 7L, "OPE1");
+        buyers.attachOpportunityIfAbsent(v.session(), "OPE1");
+        assertThat(row(v).get("needs_followup")).isEqualTo(0);
+        buyers.attachOpportunity(v.session(), "OPE2");
+        assertThat(row(v).get("opportunity_no")).isEqualTo("OPE2");
+        assertThat(row(v).get("needs_followup")).isEqualTo(1);
+        buyers.inquirySubmitted(v.session(), 7L, "OPE1");
+        buyers.attachOpportunityIfAbsent(v.session(), "OPE1");
+        assertThat(row(v).get("opportunity_no")).isEqualTo("OPE2");
+    }
+
+    /** 绑定与写消息、路由、关闭同时发生：不死锁；绑定后匿名写一律 404。 */
+    @Test
+    void bindingWhileWritingNeverDeadlocks() throws Exception {
+        for (int round = 0; round < 15; round++) {
+            Visitor v = visitor();
+            say(v, "hello");
+            long contact = System.nanoTime();
+            var work = new java.util.concurrent.ConcurrentLinkedQueue<Runnable>(List.of(
+                    () -> buyers.identify(v.as(contact)),
+                    () -> say(v, "a"),
+                    () -> say(v, "b"),
+                    () -> buyers.messages(v.caller(), v.session(), 0, 10),
+                    () -> buyers.close(v.caller(), v.session()),
+                    () -> buyers.open(v.caller(), open("en"))));
+            parallel(6, () -> {
+                try {
+                    work.poll().run();
+                } catch (BizException e) {
+                    assertThat(e.code()).isEqualTo("CHAT_NOT_FOUND");
+                }
+                return null;
+            });
+            assertThat(row(v).get("contact_id")).isEqualTo(contact);
+        }
+    }
+
+    @Test
+    void neverChattedContactsLeaveNoLockRow() {
+        long contact = System.nanoTime();
+        assertThat(privacyApi.anonymizeContact(contact)).isZero();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM chat_contact_lock WHERE contact_id = ?")
+                        .param(contact)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+    }
+
     /** 已失效（匿名化）的联系人：不再绑定、不再建会话。 */
     @Test
     void anInvalidContactCannotBindOrOpen() {
@@ -1137,9 +1244,15 @@ class ChatIntegrationTest {
         say(v, "hello");
         agents.accept(v.session(), a.id());
         agents.send(v.session(), a.id(), "reply-0001", "SECRETWORD answer");
+        // 在线只认连接与 GET messages：读一次消息算在线
+        buyers.messages(v.caller(), v.session(), 1, 10);
         mails.sendOffline();
         assertThat(mailsTo(email)).as("买家刚刚还在").isEmpty();
         back(v, "buyer_seen_at", 301);
+        // 收起面板时查当前会话不算在线、不算已读
+        for (int i = 0; i < 3; i++) {
+            buyers.current(v.caller());
+        }
         mails.sendOffline();
         mails.sendOffline();
         assertThat(mailsTo(email)).hasSize(1);
@@ -1176,6 +1289,7 @@ class ChatIntegrationTest {
         Visitor v = signIn(visitor(), contact);
         say(v, "hello");
         agents.accept(v.session(), a.id());
+        buyers.messages(v.caller(), v.session(), 1, 10);
         agents.send(v.session(), a.id(), "reply-0001", "answer");
         back(v, "buyer_seen_at", 301);
         mails.sendOffline();

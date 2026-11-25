@@ -615,7 +615,12 @@ class InquiryService implements InquiryApi {
         parts.add(f.quantityNote());
         parts.add(f.message());
         parts.add(f.productNote());
-        parts.add(f.slugs());
+        if (f.source() == InquirySource.CHAT) {
+            // 商品是会话带入的，随页面变，不算买家填的内容
+            parts.add(f.chatSessionId());
+        } else {
+            parts.add(f.slugs());
+        }
         parts.add(f.uploadTokens());
         return secrets.fingerprint(B2bJson.JSON.writeValueAsString(parts));
     }
