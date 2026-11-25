@@ -1,0 +1,17 @@
+{
+  "id": "13-zh-en-sample-terms",
+  "text": "打样费从大货里扣，产前样确认后再开模具。",
+  "target": "en",
+  "recorded": {
+    "translation": "The sampling fee is deducted from the bulk order, and the mold is opened after the pre-production sample is approved.",
+    "sourceLanguage": "zh"
+  },
+  "expect": {
+    "outcome": "OK",
+    "require": [
+      "(?i)sampl",
+      "(?i)bulk",
+      "(?i)mold"
+    ]
+  }
+}

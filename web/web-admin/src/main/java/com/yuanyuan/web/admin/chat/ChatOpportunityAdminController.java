@@ -12,6 +12,8 @@ import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.user.api.Permissions;
+import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskMessages;
+import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskSummaries;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskTranscript;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatOpportunityChat;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,6 +29,7 @@ import java.util.Set;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,7 +45,7 @@ import org.springframework.web.bind.annotation.RestController;
 class ChatOpportunityAdminController {
 
     /** 时间线里聊天事件的类型；refId 是会话 id。 */
-    private static final String TIMELINE_CHAT = "CHAT";
+    private static final Set<String> TIMELINE_CHAT = Set.of("CHAT", "CHAT_SUMMARY");
 
     private final OpportunityAdminApi opportunities;
     private final ChatSessionQueryApi sessions;
@@ -77,13 +80,33 @@ class ChatOpportunityAdminController {
             @PathVariable String sessionId,
             @RequestParam(defaultValue = "0") int after,
             HttpServletRequest http) {
+        long sid = open(no, sessionId, http);
+        return support.transcript(http, sid, after, ChatDeskAdminController.TRANSCRIPT_LIMIT);
+    }
+
+    @Operation(operationId = "b2bOpportunityChatSummaries", summary = "这条商机的一个对话的总结，新的在前（AI 生成，以原文为准）")
+    @GetMapping("/{sessionId}/summaries")
+    ResponseEntity<ChatDeskSummaries> summaries(
+            @PathVariable String no, @PathVariable String sessionId, HttpServletRequest http) {
+        return support.summaries(open(no, sessionId, http));
+    }
+
+    @Operation(operationId = "b2bOpportunityChatTranslate", summary = "补译这条商机的一个对话最近的买家与 AI 消息（chat.translate 关着时原样返回）")
+    @PostMapping("/{sessionId}/translate")
+    ResponseEntity<ChatDeskMessages> translate(
+            @PathVariable String no, @PathVariable String sessionId, HttpServletRequest http) {
+        return support.translate(open(no, sessionId, http));
+    }
+
+    /** 核对商机可见、会话属于它，写看原文的审计；返回会话 id。 */
+    private long open(String no, String sessionId, HttpServletRequest http) {
         Set<Long> ids = sessionIds(no, http);
         long sid = id(sessionId);
         if (!ids.contains(sid)) {
             throw new BizException(B2bError.B2B_NOT_FOUND);
         }
         support.openTranscript(http, sid, no);
-        return support.transcript(http, sid, after, ChatDeskAdminController.TRANSCRIPT_LIMIT);
+        return sid;
     }
 
     /** 先判商机可见（看不到抛 B2B_NOT_FOUND），再收集属于它的会话。 */
@@ -100,7 +123,7 @@ class ChatOpportunityAdminController {
                 .filter(Objects::nonNull)
                 .forEach(ids::add);
         d.timeline().stream()
-                .filter(t -> TIMELINE_CHAT.equals(t.type()) && t.refId() != null)
+                .filter(t -> TIMELINE_CHAT.contains(t.type()) && t.refId() != null)
                 .forEach(t -> ids.add(t.refId()));
         sessions.byOpportunity(d.opportunityNo()).forEach(v -> ids.add(v.id()));
         d.mergedFrom().forEach(from -> sessions.byOpportunity(from).forEach(v -> ids.add(v.id())));

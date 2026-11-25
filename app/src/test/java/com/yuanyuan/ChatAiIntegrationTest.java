@@ -4,8 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.yuanyuan.chat.api.ChatAgentApi;
 import com.yuanyuan.chat.api.ChatAgentSessionView;
+import com.yuanyuan.chat.api.ChatAiAdminApi;
+import com.yuanyuan.chat.api.ChatAiAdminApi.AiOff;
 import com.yuanyuan.chat.api.ChatBuyerApi;
 import com.yuanyuan.chat.api.ChatBuyerApi.OpenCommand;
 import com.yuanyuan.chat.api.ChatBuyerApi.Opened;
@@ -36,7 +42,11 @@ import com.yuanyuan.events.chat.ChatSummaryReady;
 import com.yuanyuan.user.api.AdminAccountApi;
 import com.yuanyuan.user.api.AdminAccountApi.CreateAccountCommand;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,6 +63,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -167,6 +178,9 @@ class ChatAiIntegrationTest {
 
     @Autowired
     ChatTranslationApi translations;
+
+    @Autowired
+    ChatAiAdminApi aiAdmin;
 
     @Autowired
     ChatPrivacyApi privacy;
@@ -1355,5 +1369,123 @@ class ChatAiIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isZero();
+    }
+
+    // ---------------------------------------------------------------- 后台信息与看护（T15）
+
+    @Test
+    void staffSeeWhyAiCannotServeASessionAndWhyItLeft() {
+        Visitor v = visitor();
+        say(v, "hello");
+        awaitAi(v, 1);
+        assertThat(aiAdmin.sessionAi(v.session()).off()).isNull();
+        assertThat(aiAdmin.sessionAi(v.session()).handoffReason()).isNull();
+        assertThat(aiAdmin.promptSize().itemCount()).isEqualTo(2);
+        assertThat(aiAdmin.promptSize().over()).isFalse();
+
+        config("chat.ai.session-turns", "1");
+        assertThat(aiAdmin.sessionAi(v.session()).off()).isEqualTo(AiOff.SESSION_LIMIT);
+        config("chat.ai.session-turns", "40");
+        config("agent.ai.role-budget.b2b-chat", "0");
+        assertThat(aiAdmin.sessionAi(v.session()).off()).isEqualTo(AiOff.BUDGET);
+        config("agent.ai.role-budget.b2b-chat", "1000");
+        ChatTestAccess.openBreaker(ctx);
+        assertThat(aiAdmin.sessionAi(v.session()).off()).isEqualTo(AiOff.DEGRADED);
+        ChatTestAccess.closeBreaker(ctx);
+        flag("chat.ai", false);
+        assertThat(aiAdmin.sessionAi(v.session()).off()).isEqualTo(AiOff.DISABLED);
+        flag("chat.ai", true);
+
+        // 超时转留言：说明是 AI 不可用、那一轮超时
+        config("chat.ai.timeout-seconds", "1");
+        CountDownLatch g = gate();
+        onReply = b -> {
+            pass(g);
+            return answer("late");
+        };
+        say(v, "are you there?");
+        awaitStatus(v, ChatSessionStatus.MESSAGE_ONLY);
+        assertThat(aiAdmin.sessionAi(v.session())).satisfies(a -> {
+            assertThat(a.handoffReason()).isEqualTo("AI_FAILED");
+            assertThat(a.handoffCause()).isEqualTo("TIMEOUT");
+            assertThat(a.handoffAt()).isNotNull();
+        });
+        assertThatThrownBy(() -> aiAdmin.sessionAi(42L))
+                .satisfies(e -> assertThat(code(e)).isEqualTo("CHAT_NOT_FOUND"));
+    }
+
+    @Test
+    void overdueFollowupsAndAnExhaustedBudgetAreReportedOncePerTenMinutes() {
+        // 控制台输出是异步的：直接收 logger
+        Logger logger = (Logger) LoggerFactory.getLogger("com.yuanyuan.chat.application.ChatWatch");
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            jdbc.sql("UPDATE chat_session SET needs_followup = 0").update();
+            flag("chat.ai", false);
+            Visitor v = visitor();
+            say(v, "anyone?");
+            awaitStatus(v, ChatSessionStatus.MESSAGE_ONLY);
+            Instant now = Instant.now();
+            ChatTestAccess.watch(ctx, Clock.fixed(now.plus(Duration.ofMinutes(20)), ZoneOffset.UTC))
+                    .run();
+            assertThat(logs.list).isEmpty();
+            // 又来一条留言会顺延 followup_at，但从第一条起算
+            jdbc.sql("UPDATE chat_session SET followup_at = UTC_TIMESTAMP(3) + INTERVAL 25 MINUTE WHERE id = ?")
+                    .param(v.session())
+                    .update();
+            MutableClock clock = new MutableClock(now.plus(Duration.ofMinutes(31)));
+            Runnable watch = ChatTestAccess.watch(ctx, clock);
+            watch.run();
+            assertThat(reported(logs)).containsExactly("CHAT_FOLLOWUP_OVERDUE 1 chat session(s)");
+            clock.now = clock.now.plus(Duration.ofMinutes(5));
+            watch.run();
+            assertThat(logs.list).hasSize(1);
+            clock.now = clock.now.plus(Duration.ofMinutes(6));
+            watch.run();
+            assertThat(logs.list).hasSize(2);
+
+            // 预算：AI 开着才报
+            logs.list.clear();
+            config("agent.ai.role-budget.b2b-chat", "0");
+            ChatTestAccess.watch(ctx, Clock.fixed(now, ZoneOffset.UTC)).run();
+            assertThat(logs.list).isEmpty();
+            flag("chat.ai", true);
+            ChatTestAccess.watch(ctx, Clock.fixed(now, ZoneOffset.UTC)).run();
+            assertThat(reported(logs)).containsExactly("CHAT_AI_BUDGET_EXHAUSTED ROLE:b2b-chat is");
+        } finally {
+            logger.detachAppender(logs);
+        }
+    }
+
+    private static List<String> reported(ListAppender<ILoggingEvent> logs) {
+        return logs.list.stream()
+                .filter(e -> e.getLevel() == Level.ERROR)
+                .map(e -> e.getFormattedMessage().replaceAll("(session\\(s\\)|b2b-chat is).*", "$1"))
+                .toList();
+    }
+
+    static final class MutableClock extends Clock {
+        Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 }

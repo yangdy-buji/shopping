@@ -1,0 +1,15 @@
+{
+  "id": "06-contact-placeholder",
+  "text": "Email me at jane@acme.example please.",
+  "target": "zh",
+  "recorded": {
+    "translation": "请发邮件到 [EMAIL_1]。",
+    "sourceLanguage": "en"
+  },
+  "expect": {
+    "outcome": "OK",
+    "require": [
+      "jane@acme\\.example"
+    ]
+  }
+}

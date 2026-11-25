@@ -1,0 +1,44 @@
+{
+  "id": "12-zh-timing",
+  "category": "sample",
+  "page": "zh",
+  "message": "打样要多久？",
+  "recorded": [
+    {
+      "answer": "打样需要 7到10个工作日。",
+      "language": "zh",
+      "intent": "SAMPLE",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": [
+        "samples"
+      ]
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "zh",
+    "require": [
+      "7"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": []
+  }
+}

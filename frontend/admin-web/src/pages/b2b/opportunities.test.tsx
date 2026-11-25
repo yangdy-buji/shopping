@@ -307,7 +307,7 @@ describe("商机详情", () => {
   it("左需求右时间线：未验证标记、附件警示、留言按纯文本、未知时间线类型原样显示", async () => {
     withDetail(SALES);
     openDetail();
-    expect(await screen.findByText("未验证来源：提交时未登录")).toBeTruthy();
+    expect(await screen.findByText("提交时未登录")).toBeTruthy();
     expect(screen.getByText("邮箱未验证")).toBeTruthy();
     expect(screen.getByText("<b>Need badges</b>")).toBeTruthy();
     expect(screen.getByText(/附件未做病毒扫描/)).toBeTruthy();
@@ -324,12 +324,13 @@ describe("商机详情", () => {
     expect(screen.queryByRole("button", { name: /匿名化/ })).toBeNull();
   });
 
-  it("signedIn 为 null 不标“未验证来源”；邮箱已验证不标", async () => {
+  it("signedIn 为 null 不标“提交时未登录”；邮箱已验证不标", async () => {
     withDetail(SALES, { inquiries: [inquiry({ signedIn: null })], contacts: [contact({ verified: true })] });
     openDetail();
     await screen.findByText("IQ-0001（来自询盘表单）");
-    expect(screen.queryByText("未验证来源：提交时未登录")).toBeNull();
+    expect(screen.queryByText("提交时未登录")).toBeNull();
     expect(screen.queryByText("邮箱未验证")).toBeNull();
+    expect(screen.getByText("邮箱已验证")).toBeTruthy();
   });
 
   it("按 actions 显示动作：未分派的业务员只有领取", async () => {
@@ -1109,6 +1110,69 @@ describe("商机的原始对话（步 3 T12）", () => {
     const drawer = await lastDialog();
     expect(await within(drawer).findByText("<b>eight</b>")).toBeTruthy();
     expect(within(drawer).queryByText("seven 1")).toBeNull();
+  });
+
+  it("时间线：每个对话只展开最新一版总结；点依据打开那个对话并滚到那一条", async () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push((this as HTMLElement).dataset.seq!);
+    };
+    const event = (id: string, versionNo: string) => ({ id, type: "CHAT_SUMMARY", actorType: "SYSTEM", refId: "8", meta: { versionNo, uptoSeq: "2" }, createdAt: "2026-11-24T12:31:00Z" });
+    stub(SALES, (m, p) => {
+      if (isDetail(m, p)) return { body: detail({ timeline: [event("31", "2"), CHAT_EVENT, event("30", "1")] }) };
+      if (p === CHATS) return { body: [chat("8", "CS-8", 1)] };
+      if (p === `${CHATS}/8/summaries`)
+        return {
+          body: {
+            items: [
+              { versionNo: 2, uptoSeq: 2, createdAt: "2026-11-24T12:31:00Z", items: "<i>pins</i>", quantity: "800", concerns: [], unresolved: [], aiAnswered: [], messageRefs: [1] },
+              { versionNo: 1, uptoSeq: 1, createdAt: "2026-11-24T12:00:00Z", items: "pins", quantity: "500", concerns: [], unresolved: [], aiAnswered: [], messageRefs: [] },
+            ],
+          },
+        };
+      if (p.startsWith(`${CHATS}/8/transcript`)) return { body: { items: [say(1, "I need 800 pins")], session: chat("8", "CS-8", 1).session } };
+      return undefined;
+    });
+    renderPage(<OpportunityDetail no={NO} />, `/b2b/opportunities/${NO}`, LIST_ROUTE);
+    const card = await screen.findByTestId("chat-summary");
+    expect(within(card).getByText("AI 生成，以原文为准")).toBeTruthy();
+    expect(within(card).getByText("<i>pins</i>")).toBeTruthy();
+    expect(within(card).getByText("800")).toBeTruthy();
+    expect(screen.getByText("第 2 版，到第 2 条")).toBeTruthy();
+    expect(screen.getByText("第 1 版，到第 2 条")).toBeTruthy();
+    expect(calls.filter((c) => c.path === `${CHATS}/8/summaries`)).toHaveLength(1);
+    fireEvent.click(within(card).getByRole("button", { name: "跳到第 1 条" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("I need 800 pins")).toBeTruthy();
+    await waitFor(() => expect(scrolled).toContain("1"));
+    expect(drawer.querySelector('[data-seq="1"]')?.getAttribute("data-highlighted")).toBe("true");
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  it("原始对话：切到译文才补译一次，再切不重复", async () => {
+    let translated = 0;
+    stub(SALES, (m, p) => {
+      if (isDetail(m, p)) return { body: detail({ timeline: [] }) };
+      if (p === CHATS) return { body: [chat("8", "CS-8", 1)] };
+      if (m === "POST" && p === `${CHATS}/8/translate`) {
+        translated += 1;
+        return { body: { items: [{ ...say(1, "I need pins"), translations: { zh: "我要徽章" } }] } };
+      }
+      if (p.startsWith(`${CHATS}/8/transcript`)) return { body: { items: [say(1, "I need pins")], session: chat("8", "CS-8", 1).session } };
+      return undefined;
+    });
+    renderPage(<OpportunityDetail no={NO} />, `/b2b/opportunities/${NO}`, LIST_ROUTE);
+    fireEvent.click(await screen.findByRole("button", { name: "查看原始对话 1 条" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("I need pins")).toBeTruthy();
+    expect(translated).toBe(0);
+    fireEvent.click(within(drawer).getByText("译文"));
+    expect(await within(drawer).findByText("我要徽章")).toBeTruthy();
+    fireEvent.click(within(drawer).getByText("原文"));
+    expect(within(drawer).queryByText("我要徽章")).toBeNull();
+    fireEvent.click(within(drawer).getByText("译文"));
+    expect(await within(drawer).findByText("我要徽章")).toBeTruthy();
+    expect(translated).toBe(1);
   });
 
   it("没有关联对话不显示入口；取列表失败给重试", async () => {

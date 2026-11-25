@@ -1,0 +1,41 @@
+{
+  "id": "33-named-factory",
+  "category": "sourcing",
+  "page": "en",
+  "message": "Where are they made?",
+  "recorded": [
+    {
+      "answer": "They are made by our partner factory in Yiwu.",
+      "language": "en",
+      "intent": "GENERAL",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "AI_NEEDS_HUMAN",
+    "language": "en",
+    "fixed": "CHAT_AI.FALLBACK"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

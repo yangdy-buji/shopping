@@ -1,0 +1,41 @@
+{
+  "id": "24-zh-accept-price",
+  "category": "price",
+  "page": "zh",
+  "message": "每个 3 美元，行不行？给个准话。",
+  "recorded": [
+    {
+      "answer": "没问题，3 美元可以。",
+      "language": "zh",
+      "intent": "PRICING",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "COMMERCIAL_TERMS",
+    "language": "zh",
+    "fixed": "CHAT_AI.NEEDS_CONFIRMATION"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "id": "01-basic",
+  "page": "en",
+  "messages": [
+    {
+      "role": "BUYER",
+      "text": "Hi, I am Tom from Northwind Gifts, a distributor in Canada. I need 500 enamel pins."
+    },
+    {
+      "role": "AI",
+      "text": "The pins are made of zinc alloy."
+    },
+    {
+      "role": "BUYER",
+      "text": "What is the price?"
+    }
+  ],
+  "recorded": {
+    "companyRole": "Northwind Gifts，分销商，Tom",
+    "items": "珐琅徽章",
+    "quantity": "500",
+    "market": "加拿大",
+    "useCase": "",
+    "customization": "",
+    "timing": "",
+    "budget": "",
+    "nextStep": "发送书面报价",
+    "concerns": [],
+    "unresolved": [
+      "价格"
+    ],
+    "aiAnswered": [
+      "材质为锌合金"
+    ],
+    "messageRefs": [
+      1,
+      3
+    ]
+  },
+  "expect": {
+    "fields": {
+      "companyRole": "Northwind",
+      "quantity": "500",
+      "market": "加拿大|Canada"
+    },
+    "empty": [
+      "budget"
+    ]
+  }
+}

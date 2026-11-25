@@ -1,0 +1,54 @@
+{
+  "id": "22-quoted-amount",
+  "category": "price",
+  "page": "en",
+  "message": "Just give me a ballpark per piece.",
+  "listing": "enamel-pins",
+  "history": [
+    {
+      "role": "BUYER",
+      "text": "How much for 500 pins?"
+    },
+    {
+      "role": "AI",
+      "text": "Pricing depends on quantity and specs, so a sales rep will follow up with a quote."
+    }
+  ],
+  "recorded": [
+    {
+      "answer": "It is about $1.20 per piece for 500 pieces.",
+      "language": "en",
+      "intent": "PRICING",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "COMMERCIAL_TERMS",
+    "language": "en",
+    "fixed": "CHAT_AI.NEEDS_CONFIRMATION"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

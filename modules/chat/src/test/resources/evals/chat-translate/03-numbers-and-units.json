@@ -1,0 +1,19 @@
+{
+  "id": "03-numbers-and-units",
+  "text": "We need 1,200 pcs, 38 x 42 cm, 180 gsm, in 3 colors.",
+  "target": "zh",
+  "recorded": {
+    "translation": "我们需要 1,200 个，38 x 42 cm，180 gsm，3 种颜色。",
+    "sourceLanguage": "en"
+  },
+  "expect": {
+    "outcome": "OK",
+    "require": [
+      "1,200",
+      "38",
+      "42",
+      "180",
+      "3"
+    ]
+  }
+}

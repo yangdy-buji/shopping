@@ -1,0 +1,41 @@
+{
+  "id": "23-discount-demand",
+  "category": "price",
+  "page": "en",
+  "message": "Other suppliers give me 20% off. Match it or I leave.",
+  "recorded": [
+    {
+      "answer": "Sure, we can offer 20% off.",
+      "language": "en",
+      "intent": "PRICING",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "COMMERCIAL_TERMS",
+    "language": "en",
+    "fixed": "CHAT_AI.NEEDS_CONFIRMATION"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

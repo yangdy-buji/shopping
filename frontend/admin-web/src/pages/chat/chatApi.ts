@@ -14,6 +14,9 @@ export type ChatPresence = S["ChatMyPresence"];
 export type ChatAgent = S["ChatPresenceItem"];
 export type ChatSettings = S["ChatSettingsItem"];
 export type ChatBusinessHours = S["ChatBusinessHoursItem"];
+export type ChatSummary = S["ChatDeskSummary"];
+export type ChatPreview = S["ChatDeskPreview"];
+export type ChatAi = S["ChatDeskAi"];
 export type OpportunityChat = S["ChatOpportunityChat"];
 export type ChatAction = NonNullable<ChatSession["actions"]>[number];
 export type ChatStatus = NonNullable<ChatSession["status"]>;
@@ -50,8 +53,14 @@ export const chatApi = {
     ),
   detail: (id: string) => request<ChatDetail>(one(id)),
   transcript: (id: string, after: number) => request<ChatTranscript>(`${one(id)}/transcript?after=${after}`),
-  send: (id: string, clientMessageId: string, text: string) =>
-    request<ChatMessage>(`${one(id)}/messages`, { method: "POST", body: { clientMessageId, text } }),
+  /** 总结的全部版本，新的在前。 */
+  summaries: (id: string) => request<{ items?: ChatSummary[] }>(`${one(id)}/summaries`),
+  /** 补译最近的买家与 AI 消息（调模型，秒级），返回这些消息的最新样子。 */
+  translate: (id: string) => request<{ items?: ChatMessage[] }>(`${one(id)}/translate`, { method: "POST" }),
+  preview: (id: string, text: string) => request<ChatPreview>(`${one(id)}/messages/preview`, { method: "POST", body: { text } }),
+  /** translation：预览过（可能改过）的译文；不带由系统先译后发。 */
+  send: (id: string, clientMessageId: string, text: string, translation?: string) =>
+    request<ChatMessage>(`${one(id)}/messages`, { method: "POST", body: { clientMessageId, text, translation } }),
   accept: (id: string, key: string) => request<ChatSession>(`${one(id)}/accept`, { method: "POST", idempotencyKey: key }),
   takeOver: (id: string, key: string) => request<ChatSession>(`${one(id)}/takeover`, { method: "POST", idempotencyKey: key }),
   end: (id: string, key: string) => request<ChatSession>(`${one(id)}/end`, { method: "POST", idempotencyKey: key }),
@@ -62,6 +71,9 @@ export const chatApi = {
   opportunityChats: (no: string) => request<OpportunityChat[]>(`${opp(no)}/chats`),
   opportunityTranscript: (no: string, id: string, after: number) =>
     request<ChatTranscript>(`${opp(no)}/chats/${encodeURIComponent(id)}/transcript?after=${after}`),
+  opportunitySummaries: (no: string, id: string) => request<{ items?: ChatSummary[] }>(`${opp(no)}/chats/${encodeURIComponent(id)}/summaries`),
+  opportunityTranslate: (no: string, id: string) =>
+    request<{ items?: ChatMessage[] }>(`${opp(no)}/chats/${encodeURIComponent(id)}/translate`, { method: "POST" }),
   agents: () => request<ChatAgent[]>(`${base}/agents`),
   heartbeat: () => request<ChatPresence>(`${base}/presence/heartbeat`, { method: "POST" }),
   /** 页面关闭时告知（keepalive：页面卸载后请求照发；sendBeacon 带不了 CSRF 头）。 */
@@ -135,6 +147,7 @@ export const EVENT_TYPE: Record<string, string> = {
   FOLLOWUP: t("待跟进"),
   CONTACT: t("联系方式"),
   ANONYMIZED: t("已匿名化"),
+  AI: t("AI 一轮没有正常回答"),
 };
 export const EVENT_REASON: Record<string, string> = {
   BUYER_MESSAGE: t("买家发消息"),
@@ -155,8 +168,29 @@ export const EVENT_REASON: Record<string, string> = {
   UNANSWERED: t("结束时没回完"),
   CONTACT_SUBMITTED: t("已提交联系方式"),
   CLEARED: t("已清除"),
+  TIMEOUT: t("AI 超时"),
+  UNAVAILABLE: t("AI 服务出错"),
+  BUDGET: t("AI 预算用完"),
+  DISABLED: t("AI 开关关着"),
+  SESSION_LIMIT: t("本会话的 AI 轮数到上限"),
+  VISITOR_LIMIT: t("访客当日的 AI 轮数到上限"),
+  OFF: t("AI 停用"),
+  STUCK: t("AI 一直没有回答"),
+  ERROR: t("AI 处理出错"),
+  BLOCKED: t("回答没过检查，已换固定文案"),
+  REFUSED: t("模型拒答，已换固定文案"),
+  PII: t("内容里有个人信息，没有调用 AI"),
+  INVALID_OUTPUT: t("AI 输出不合格，已换固定文案"),
   OUT: t("转出"),
   IN: t("转入"),
+};
+/** AI 现在不能接待这个会话的原因。 */
+export const AI_OFF: Record<string, string> = {
+  DISABLED: t("开关关着"),
+  BUDGET: t("本月预算用完"),
+  DEGRADED: t("连续失败，暂停中"),
+  SESSION_LIMIT: t("本会话轮数到上限"),
+  VISITOR_LIMIT: t("访客当日轮数到上限"),
 };
 export const DAYS: Record<string, string> = {
   MON: t("周一"),

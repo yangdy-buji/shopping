@@ -1,0 +1,18 @@
+{
+  "id": "10-not-json",
+  "page": "en",
+  "messages": [
+    {
+      "role": "BUYER",
+      "text": "I need pins"
+    },
+    {
+      "role": "AI",
+      "text": "Which quantity do you need?"
+    }
+  ],
+  "recorded": "sorry, here are the notes",
+  "expect": {
+    "none": true
+  }
+}

@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 @Component
 class AiAvailabilityService implements AiAvailabilityApi {
 
-    private static final BigDecimal SMALLEST_CALL = new BigDecimal("0.001");
+    static final BigDecimal SMALLEST_CALL = new BigDecimal("0.001");
 
     private final AgentAiSettings settings;
     private final AiBudget budget;

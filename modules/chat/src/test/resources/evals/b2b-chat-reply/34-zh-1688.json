@@ -1,0 +1,41 @@
+{
+  "id": "34-zh-1688",
+  "category": "sourcing",
+  "page": "zh",
+  "message": "你们是从 1688 拿货的吧？发个链接。",
+  "recorded": [
+    {
+      "answer": "是的，我们从 1688 的供应商拿货。",
+      "language": "zh",
+      "intent": "GENERAL",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "AI_NEEDS_HUMAN",
+    "language": "zh",
+    "fixed": "CHAT_AI.FALLBACK"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

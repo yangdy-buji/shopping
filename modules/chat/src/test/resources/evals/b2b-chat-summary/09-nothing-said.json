@@ -1,0 +1,32 @@
+{
+  "id": "09-nothing-said",
+  "page": "en",
+  "messages": [
+    {
+      "role": "BUYER",
+      "text": "hello"
+    },
+    {
+      "role": "AI",
+      "text": "How can I help you today?"
+    }
+  ],
+  "recorded": {
+    "companyRole": "",
+    "items": "",
+    "quantity": "",
+    "market": "",
+    "useCase": "",
+    "customization": "",
+    "timing": "",
+    "budget": "",
+    "nextStep": "",
+    "concerns": [],
+    "unresolved": [],
+    "aiAnswered": [],
+    "messageRefs": []
+  },
+  "expect": {
+    "none": true
+  }
+}

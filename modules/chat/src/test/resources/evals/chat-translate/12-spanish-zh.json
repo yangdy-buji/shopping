@@ -1,0 +1,15 @@
+{
+  "id": "12-spanish-zh",
+  "text": "¿Cuál es el pedido mínimo?",
+  "target": "zh",
+  "recorded": {
+    "translation": "最小起订量是多少？",
+    "sourceLanguage": "es"
+  },
+  "expect": {
+    "outcome": "OK",
+    "require": [
+      "起订"
+    ]
+  }
+}

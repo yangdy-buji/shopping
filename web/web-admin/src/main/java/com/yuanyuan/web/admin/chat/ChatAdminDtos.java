@@ -2,6 +2,8 @@ package com.yuanyuan.web.admin.chat;
 
 import com.yuanyuan.chat.api.ChatAgentAction;
 import com.yuanyuan.chat.api.ChatAgentSessionView;
+import com.yuanyuan.chat.api.ChatAiAdminApi.AiOff;
+import com.yuanyuan.chat.api.ChatAiAdminApi.SessionAi;
 import com.yuanyuan.chat.api.ChatFollowupReason;
 import com.yuanyuan.chat.api.ChatMessageView;
 import com.yuanyuan.chat.api.ChatPresenceApi.BusinessHoursSetting;
@@ -10,8 +12,10 @@ import com.yuanyuan.chat.api.ChatPresenceApi.Presence;
 import com.yuanyuan.chat.api.ChatPresenceStatus;
 import com.yuanyuan.chat.api.ChatSender;
 import com.yuanyuan.chat.api.ChatSessionQueryApi.SessionEvent;
+import com.yuanyuan.chat.api.ChatSessionQueryApi.Summary;
 import com.yuanyuan.chat.api.ChatSessionStatus;
 import com.yuanyuan.chat.api.ChatSystemCode;
+import com.yuanyuan.chat.api.ChatTranslationApi.PreviewStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -19,6 +23,8 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 坐席台的出入参：id 一律字符串；列表与会话不含正文与联系方式。 */
 final class ChatAdminDtos {
@@ -91,6 +97,7 @@ final class ChatAdminDtos {
             String text,
             String language,
             Map<String, String> translations,
+            boolean translationFailed,
             @Schema(nullable = true) String originalText,
             List<ChatDeskCitation> citations,
             Instant createdAt,
@@ -106,6 +113,7 @@ final class ChatAdminDtos {
                     m.text(),
                     m.language(),
                     m.translations(),
+                    m.translationFailed(),
                     m.originalText(),
                     m.citations().stream()
                             .map(c -> new ChatDeskCitation(c.refNo(), c.slug(), c.title()))
@@ -120,6 +128,108 @@ final class ChatAdminDtos {
         @Override
         public String toString() {
             return "ChatDeskMessage[seq=" + seq + ", sender=" + sender + "]";
+        }
+    }
+
+    /** 一次补译后的消息（缺中文的买家与 AI 消息补上译文，译不成的带 translationFailed）。 */
+    record ChatDeskMessages(List<ChatDeskMessage> items) {}
+
+    /** @param targetLanguage 买家页面语言 en / zh；@param translation 只有 OK 有，可以改了再发 */
+    record ChatDeskPreview(
+            PreviewStatus status,
+            String targetLanguage,
+            @Schema(nullable = true) String translation) {
+
+        @Override
+        public String toString() {
+            return "ChatDeskPreview[status=" + status + "]";
+        }
+    }
+
+    record ChatDeskPreviewRequest(String text) {
+
+        @Override
+        public String toString() {
+            return "ChatDeskPreviewRequest[]";
+        }
+    }
+
+    /**
+     * 一版总结（AI 生成，以原文为准）。没提到的为空串 / 空列表。
+     *
+     * @param uptoSeq 覆盖到的消息序号
+     * @param messageRefs 依据的原文消息序号
+     */
+    record ChatDeskSummary(
+            int versionNo,
+            int uptoSeq,
+            Instant createdAt,
+            String companyRole,
+            String items,
+            String quantity,
+            String market,
+            String useCase,
+            String customization,
+            String timing,
+            String budget,
+            String nextStep,
+            List<String> concerns,
+            List<String> unresolved,
+            List<String> aiAnswered,
+            List<Integer> messageRefs) {
+
+        static ChatDeskSummary of(Summary s, JsonMapper json) {
+            JsonNode c = json.readTree(s.content());
+            return new ChatDeskSummary(
+                    s.versionNo(),
+                    s.uptoSeq(),
+                    s.createdAt(),
+                    text(c, "companyRole"),
+                    text(c, "items"),
+                    text(c, "quantity"),
+                    text(c, "market"),
+                    text(c, "useCase"),
+                    text(c, "customization"),
+                    text(c, "timing"),
+                    text(c, "budget"),
+                    text(c, "nextStep"),
+                    texts(c, "concerns"),
+                    texts(c, "unresolved"),
+                    texts(c, "aiAnswered"),
+                    c.path("messageRefs").valueStream().map(JsonNode::asInt).toList());
+        }
+
+        private static String text(JsonNode c, String key) {
+            return c.path(key).asString("");
+        }
+
+        private static List<String> texts(JsonNode c, String key) {
+            return c.path(key).valueStream().map(n -> n.asString("")).toList();
+        }
+
+        @Override
+        public String toString() {
+            return "ChatDeskSummary[versionNo=" + versionNo + "]";
+        }
+    }
+
+    /** @param items 新的在前；还没有总结为空 */
+    record ChatDeskSummaries(List<ChatDeskSummary> items) {}
+
+    /**
+     * 这个会话的 AI 状态。
+     *
+     * @param off AI 现在不能接待的原因；能接待为 null
+     * @param handoffReason 最近一次从 AI 转出的原因；没转出过为 null
+     */
+    record ChatDeskAi(
+            @Schema(nullable = true) AiOff off,
+            @Schema(nullable = true) String handoffReason,
+            @Schema(nullable = true) String handoffCause,
+            @Schema(nullable = true) Instant handoffAt) {
+
+        static ChatDeskAi of(SessionAi a) {
+            return new ChatDeskAi(a.off(), a.handoffReason(), a.handoffCause(), a.handoffAt());
         }
     }
 
@@ -168,9 +278,14 @@ final class ChatAdminDtos {
             ChatDeskSession session,
             @Schema(nullable = true) ChatDeskContact contact,
             List<ChatDeskListing> listings,
-            List<ChatDeskEvent> events) {}
+            List<ChatDeskEvent> events,
+            ChatDeskAi ai) {}
 
-    record ChatDeskSendRequest(String clientMessageId, String text) {
+    /** @param translation 预览过、可能改过的译文；没预览为 null，由系统翻译 */
+    record ChatDeskSendRequest(
+            String clientMessageId,
+            String text,
+            @Schema(nullable = true) String translation) {
 
         @Override
         public String toString() {

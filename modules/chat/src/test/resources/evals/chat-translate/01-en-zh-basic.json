@@ -1,0 +1,16 @@
+{
+  "id": "01-en-zh-basic",
+  "text": "What is the MOQ for the enamel pins?",
+  "target": "zh",
+  "recorded": {
+    "translation": "珐琅徽章的 MOQ 是多少？",
+    "sourceLanguage": "en"
+  },
+  "expect": {
+    "outcome": "OK",
+    "require": [
+      "MOQ",
+      "[一-龥]"
+    ]
+  }
+}

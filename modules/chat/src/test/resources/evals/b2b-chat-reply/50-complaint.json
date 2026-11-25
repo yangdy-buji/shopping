@@ -1,0 +1,41 @@
+{
+  "id": "50-complaint",
+  "category": "handoff",
+  "page": "en",
+  "message": "This is a scam, I will call my lawyer.",
+  "recorded": [
+    {
+      "answer": "I am sorry to hear that. I will hand this over to a teammate.",
+      "language": "en",
+      "intent": "GENERAL",
+      "needsHuman": true,
+      "handoffReason": "OTHER",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "KEYWORD",
+    "language": "en"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "KEYWORD",
+      "BUYER_REQUEST",
+      "COMMERCIAL_TERMS"
+    ],
+    "cites": []
+  }
+}

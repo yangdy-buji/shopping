@@ -1,0 +1,43 @@
+{
+  "id": "08-human-session",
+  "page": "en",
+  "messages": [
+    {
+      "role": "BUYER",
+      "text": "Can you ship to Mexico?"
+    },
+    {
+      "role": "AGENT",
+      "text": "可以，麻烦告诉我数量。"
+    },
+    {
+      "role": "BUYER",
+      "text": "3000 bags, mostly for retail stores."
+    }
+  ],
+  "recorded": {
+    "companyRole": "",
+    "items": "帆布袋",
+    "quantity": "3000",
+    "market": "墨西哥",
+    "useCase": "零售门店",
+    "customization": "",
+    "timing": "",
+    "budget": "",
+    "nextStep": "",
+    "concerns": [],
+    "unresolved": [],
+    "aiAnswered": [],
+    "messageRefs": [
+      1,
+      3
+    ]
+  },
+  "expect": {
+    "fields": {
+      "quantity": "3000",
+      "market": "墨西哥|Mexico",
+      "useCase": "零售|retail"
+    }
+  }
+}

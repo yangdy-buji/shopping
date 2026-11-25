@@ -7,12 +7,14 @@ import com.yuanyuan.b2b.api.ListingAdminApi.B2bListingQuery;
 import com.yuanyuan.b2b.api.ListingAdminApi.B2bListingView;
 import com.yuanyuan.chat.api.ChatAgentApi;
 import com.yuanyuan.chat.api.ChatAgentSessionView;
+import com.yuanyuan.chat.api.ChatAiAdminApi;
 import com.yuanyuan.chat.api.ChatContactDirectory;
 import com.yuanyuan.chat.api.ChatSessionQueryApi;
 import com.yuanyuan.chat.api.ChatSessionQueryApi.DeskQueue;
 import com.yuanyuan.chat.api.ChatSessionQueryApi.SessionFilter;
 import com.yuanyuan.chat.api.ChatSessionStatus;
 import com.yuanyuan.chat.api.ChatStreamSubscription;
+import com.yuanyuan.chat.api.ChatTranslationApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
@@ -22,15 +24,20 @@ import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.user.api.Permissions;
+import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskAi;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskContact;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskDetail;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskEvent;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskListing;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskMessage;
+import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskMessages;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskOverview;
+import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskPreview;
+import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskPreviewRequest;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskQueue;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskSendRequest;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskSession;
+import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskSummaries;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskTranscript;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskTransferRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -86,6 +93,8 @@ class ChatDeskAdminController {
 
     private final ChatAgentApi agents;
     private final ChatSessionQueryApi sessions;
+    private final ChatAiAdminApi ai;
+    private final ChatTranslationApi translations;
     private final ObjectProvider<ChatContactDirectory> contacts;
     private final ListingAdminApi listings;
     private final ChatAdminSupport support;
@@ -94,12 +103,16 @@ class ChatDeskAdminController {
     ChatDeskAdminController(
             ChatAgentApi agents,
             ChatSessionQueryApi sessions,
+            ChatAiAdminApi ai,
+            ChatTranslationApi translations,
             ObjectProvider<ChatContactDirectory> contacts,
             ListingAdminApi listings,
             ChatAdminSupport support,
             JsonMapper json) {
         this.agents = agents;
         this.sessions = sessions;
+        this.ai = ai;
+        this.translations = translations;
         this.contacts = contacts;
         this.listings = listings;
         this.support = support;
@@ -166,7 +179,8 @@ class ChatDeskAdminController {
                         listings(v),
                         sessions.events(v.id()).stream()
                                 .map(e -> ChatDeskEvent.of(e, names.of(e.actorId())))
-                                .toList()));
+                                .toList(),
+                        ChatDeskAi.of(ai.sessionAi(v.id()))));
     }
 
     /**
@@ -187,6 +201,38 @@ class ChatDeskAdminController {
         long sid = sessionId(id);
         support.openTranscript(http, sid);
         return support.transcript(http, sid, after, Math.clamp(limit, 1, TRANSCRIPT_LIMIT));
+    }
+
+    @Operation(operationId = "chatSummaries", summary = "会话总结的全部版本，新的在前（AI 生成，以原文为准）；权限与审计同原文")
+    @GetMapping("/sessions/{id}/summaries")
+    @RequirePermission({Permissions.CHAT_AGENT, Permissions.CHAT_MANAGE})
+    ResponseEntity<ChatDeskSummaries> summaries(@PathVariable String id, HttpServletRequest http) {
+        long sid = sessionId(id);
+        support.openTranscript(http, sid);
+        return support.summaries(sid);
+    }
+
+    /** 会调模型（秒级，最多 25 秒）；chat.translate 关着时不调、原样返回。 */
+    @Operation(operationId = "chatTranslate", summary = "补译最近的买家与 AI 消息，返回这些消息的最新样子；权限与审计同原文")
+    @PostMapping("/sessions/{id}/translate")
+    @RequirePermission({Permissions.CHAT_AGENT, Permissions.CHAT_MANAGE})
+    ResponseEntity<ChatDeskMessages> translate(@PathVariable String id, HttpServletRequest http) {
+        long sid = sessionId(id);
+        support.openTranscript(http, sid);
+        return support.translate(sid);
+    }
+
+    @Operation(operationId = "chatPreview", summary = "发送前预览给买家的译文（只能是自己正在接待的会话）")
+    @PostMapping("/sessions/{id}/messages/preview")
+    @RequirePermission(Permissions.CHAT_AGENT)
+    ResponseEntity<ChatDeskPreview> preview(
+            @PathVariable String id, @RequestBody ChatDeskPreviewRequest req, HttpServletRequest http) {
+        support.requireEnabled();
+        ChatTranslationApi.Preview p =
+                translations.preview(sessionId(id), Auth.admin(http).accountId(), req.text());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new ChatDeskPreview(p.status(), p.targetLanguage(), p.translation()));
     }
 
     @Operation(
@@ -259,13 +305,18 @@ class ChatDeskAdminController {
     }
 
     /** clientMessageId 即幂等键；不用入口幂等（会把正文明文存进幂等记录）。 */
-    @Operation(operationId = "chatSend", summary = "发消息（只能是自己正在接待的会话）；同一 clientMessageId 重放回同一条")
+    @Operation(operationId = "chatSend", summary = "发消息（只能是自己正在接待的会话，带上预览过的译文则原样用）；同一 clientMessageId 重放回同一条")
     @PostMapping("/sessions/{id}/messages")
     @RequirePermission(Permissions.CHAT_AGENT)
     ChatDeskMessage send(@PathVariable String id, @RequestBody ChatDeskSendRequest req, HttpServletRequest http) {
         support.requireEnabled();
         return support.names()
-                .message(agents.send(sessionId(id), Auth.admin(http).accountId(), req.clientMessageId(), req.text()));
+                .message(agents.send(
+                        sessionId(id),
+                        Auth.admin(http).accountId(),
+                        req.clientMessageId(),
+                        req.text(),
+                        req.translation()));
     }
 
     @Operation(operationId = "chatEnd", summary = "结束自己接待的会话")

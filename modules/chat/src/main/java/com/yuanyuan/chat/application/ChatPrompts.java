@@ -3,6 +3,10 @@ package com.yuanyuan.chat.application;
 import com.yuanyuan.agent.api.AiCallCommand;
 import com.yuanyuan.agent.api.AiTurn;
 import com.yuanyuan.agent.api.PiiMode;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -104,6 +108,18 @@ final class ChatPrompts {
                 List.of(),
                 PiiMode.CONVERSATION,
                 Set.of());
+    }
+
+    /** 回答提示词的固定部分（系统与用户两段，占位符没替换）；只用来估大小。 */
+    static String replyInstructions() {
+        try (InputStream in = ChatPrompts.class.getResourceAsStream("/prompts/b2b-chat-reply/v" + VERSION + ".md")) {
+            if (in == null) {
+                throw new IllegalStateException("prompt b2b-chat-reply v" + VERSION + " not found");
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** 买家与坐席写的文字跳不出提示词里的标签。 */

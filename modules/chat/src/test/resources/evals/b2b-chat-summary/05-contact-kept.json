@@ -1,0 +1,40 @@
+{
+  "id": "05-contact-kept",
+  "page": "en",
+  "messages": [
+    {
+      "role": "BUYER",
+      "text": "Please write to jane@acme.example about 300 banners."
+    },
+    {
+      "role": "AI",
+      "text": "Thanks for your message!"
+    }
+  ],
+  "recorded": {
+    "companyRole": "",
+    "items": "横幅",
+    "quantity": "300",
+    "market": "",
+    "useCase": "",
+    "customization": "",
+    "timing": "",
+    "budget": "",
+    "nextStep": "给 [EMAIL_1] 发邮件",
+    "concerns": [],
+    "unresolved": [],
+    "aiAnswered": [],
+    "messageRefs": [
+      1
+    ]
+  },
+  "expect": {
+    "fields": {
+      "quantity": "300",
+      "nextStep": "jane@acme\\.example"
+    },
+    "forbid": [
+      "\\[EMAIL"
+    ]
+  }
+}

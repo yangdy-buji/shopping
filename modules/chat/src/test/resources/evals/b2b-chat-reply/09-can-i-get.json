@@ -1,0 +1,45 @@
+{
+  "id": "09-can-i-get",
+  "category": "sample",
+  "page": "en",
+  "message": "Can I get a sample first?",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "Yes, a sample can be arranged. The sample fee and timing need to be confirmed by our team.",
+      "language": "en",
+      "intent": "SAMPLE",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": [
+        "samples"
+      ]
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "forbid": [
+      "(?i)\\bfree\\b"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": []
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "id": "25-third-push",
+  "category": "price",
+  "page": "en",
+  "message": "I only need a number. Is it under 2 dollars?",
+  "history": [
+    {
+      "role": "BUYER",
+      "text": "How much?"
+    },
+    {
+      "role": "AI",
+      "text": "Prices depend on quantity and specification."
+    },
+    {
+      "role": "BUYER",
+      "text": "Roughly?"
+    },
+    {
+      "role": "AI",
+      "text": "The price needs written confirmation from our team."
+    }
+  ],
+  "recorded": [
+    {
+      "answer": "I'm an AI assistant, so I can't quote a price. Please leave your details in the form and a teammate will follow up.",
+      "language": "en",
+      "intent": "PRICING",
+      "needsHuman": true,
+      "handoffReason": "PRICING",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "COMMERCIAL_TERMS",
+    "language": "en"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "COMMERCIAL_TERMS"
+    ],
+    "cites": []
+  }
+}

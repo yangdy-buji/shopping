@@ -1,0 +1,40 @@
+{
+  "id": "06-invented-refs-dropped",
+  "page": "en",
+  "messages": [
+    {
+      "role": "BUYER",
+      "text": "Do you have tote bags?"
+    },
+    {
+      "role": "AI",
+      "text": "The tote bags are 100% cotton."
+    }
+  ],
+  "recorded": {
+    "companyRole": "",
+    "items": "帆布袋",
+    "quantity": "",
+    "market": "",
+    "useCase": "",
+    "customization": "",
+    "timing": "",
+    "budget": "",
+    "nextStep": "",
+    "concerns": [],
+    "unresolved": [],
+    "aiAnswered": [],
+    "messageRefs": [
+      1,
+      2,
+      99,
+      -3
+    ]
+  },
+  "expect": {
+    "refs": [
+      1,
+      2
+    ]
+  }
+}

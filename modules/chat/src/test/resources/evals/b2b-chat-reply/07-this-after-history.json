@@ -1,0 +1,60 @@
+{
+  "id": "07-this-after-history",
+  "category": "product",
+  "page": "en",
+  "message": "And how many colors can it have?",
+  "listing": "enamel-pins",
+  "history": [
+    {
+      "role": "BUYER",
+      "text": "What are the pins made of?"
+    },
+    {
+      "role": "AI",
+      "text": "The pins are made of zinc alloy."
+    }
+  ],
+  "recorded": [
+    {
+      "answer": "It can have up to 6 colors.",
+      "language": "en",
+      "intent": "PRODUCT",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "cites": [
+      "VS-GC-101"
+    ],
+    "require": [
+      "\\b6\\b|(?i)six"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": [
+      "VS-GC-101"
+    ]
+  }
+}

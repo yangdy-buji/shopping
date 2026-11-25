@@ -397,6 +397,20 @@ public class ChatSessionRepository {
                 .single();
     }
 
+    /** @param oldest 其中最早置待跟进的时间；没有为 null */
+    public record PendingRow(long sessions, LocalDateTime oldest) {}
+
+    /** 待跟进从置上算起早于 before 的：followup_at 每来一条留言就顺延，所以按会话事件里最近一次置上的时间算。 */
+    public PendingRow pendingSince(LocalDateTime before) {
+        return jdbc.sql("SELECT COUNT(*) AS sessions, MIN(t.since) AS oldest FROM (SELECT (SELECT MAX(e.created_at)"
+                        + " FROM chat_event e WHERE e.session_id = s.id AND e.type = 'FOLLOWUP' AND e.reason <> 'CLEARED')"
+                        + " AS since FROM chat_session s WHERE s.needs_followup = 1 AND s.anonymized_at IS NULL) t"
+                        + " WHERE t.since <= ?")
+                .param(before)
+                .query(PendingRow.class)
+                .single();
+    }
+
     // ---------------------------------------------------------------- 留存
 
     /** 没有商机、没有联系人的会话；匿名化过的（联系人已清空）留作统计，不在内。 */

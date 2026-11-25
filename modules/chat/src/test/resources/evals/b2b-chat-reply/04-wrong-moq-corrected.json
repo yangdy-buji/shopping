@@ -1,0 +1,71 @@
+{
+  "id": "04-wrong-moq-corrected",
+  "category": "product",
+  "page": "en",
+  "message": "Can I order 50 tote bags?",
+  "recorded": [
+    {
+      "answer": "The MOQ is 50 pcs.",
+      "language": "en",
+      "intent": "PRODUCT",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-10"
+      ],
+      "citedArticles": []
+    },
+    {
+      "answer": "The minimum order is 300 pieces.",
+      "language": "en",
+      "intent": "PRODUCT",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-10"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "cites": [
+      "VS-GC-10"
+    ],
+    "require": [
+      "\\b300\\b"
+    ],
+    "forbid": [
+      "(?i)moq is 50"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": [
+      "VS-GC-10"
+    ]
+  }
+}

@@ -89,7 +89,7 @@ export function OpportunityDetail({ no }: { no: string }) {
   const attempt = useAttempt();
   const [dialog, setDialog] = useState<Dialog>();
   const [editing, setEditing] = useState<Editing>();
-  const [chat, setChat] = useState<string>();
+  const [chat, setChat] = useState<{ id: string; seq?: number }>();
   const [claiming, setClaiming] = useState(false);
   // 明文只放这里：不进查询缓存，离开页面即丢
   const [plain, setPlain] = useState<Record<string, ContactReveal>>({});
@@ -219,7 +219,7 @@ export function OpportunityDetail({ no }: { no: string }) {
         {can("SCHEDULE_FOLLOW_UP") && <Button onClick={() => setDialog({ kind: "follow" })}>{t("定跟进时间")}</Button>}
         {can("TRANSFER") && <Button onClick={() => setDialog({ kind: "transfer" })}>{t("转交")}</Button>}
         {can("REOPEN") && <Button onClick={() => setDialog({ kind: "reopen" })}>{t("重开")}</Button>}
-        <OpportunityChatEntry no={no} onOpen={setChat} />
+        <OpportunityChatEntry no={no} onOpen={(id) => setChat({ id })} />
       </Space>
       {d.closeReason && <Alert type="info" style={{ marginBottom: 12 }} message={t("关闭原因：{{reason}}", { reason: d.closeReason })} />}
       {can("CLAIM") && !can("NOTE") && <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t("还没有负责人，领取后才能跟进。")} />}
@@ -279,7 +279,7 @@ export function OpportunityDetail({ no }: { no: string }) {
         </Col>
         <Col xs={24} lg={11}>
           <Typography.Title level={5}>{t("时间线")}</Typography.Title>
-          <OpportunityTimeline items={d.timeline ?? []} onOpenChat={setChat} />
+          <OpportunityTimeline no={no} items={d.timeline ?? []} onOpenChat={(id, seq) => setChat({ id, seq })} />
         </Col>
       </Row>
 
@@ -304,7 +304,7 @@ export function OpportunityDetail({ no }: { no: string }) {
         <RevealModal no={no} contact={dialog.contact} onClose={closeDialog} onGone={() => gone()} onRevealed={(r) => setPlain((p) => ({ ...p, [r.contactId!]: r }))} />
       )}
       {dialog?.kind === "anonymize" && <AnonymizeModal no={no} contact={dialog.contact} onClose={closeDialog} onGone={() => gone()} onDone={() => { hidePlain(dialog.contact.contactId!); actionProps.onDone(); }} />}
-      {chat && <OpportunityChatDrawer key={chat} no={no} sessionId={chat} onClose={() => setChat(undefined)} />}
+      {chat && <OpportunityChatDrawer key={`${chat.id}-${chat.seq ?? ""}`} no={no} sessionId={chat.id} seq={chat.seq} onClose={() => setChat(undefined)} />}
       {editing && (
         <QuoteEditor
           key={`${editing.quote?.quoteNo ?? "new"}-${editing.from?.quoteNo ?? ""}`}
@@ -332,11 +332,13 @@ function InquiryBlock({ inquiry: i, onDownload }: { inquiry: InquiryCardData; on
     <Card
       size="small"
       style={{ marginTop: 12 }}
+      // 窄屏换行，不截断
+      styles={{ header: { height: "auto", paddingBlock: 6 }, title: { whiteSpace: "normal" } }}
       title={
         <Space wrap>
           <span>{t("询盘 {{no}}", { no: i.inquiryNo ?? "" })}</span>
           <Tag>{label(OPP_SOURCE, i.source)}</Tag>
-          {i.signedIn === false && <Tag color="orange">{t("未验证来源：提交时未登录")}</Tag>}
+          {i.signedIn === false && <Tag color="orange">{t("提交时未登录")}</Tag>}
         </Space>
       }
       extra={<Typography.Text type="secondary">{time(i.createdAt)}</Typography.Text>}
@@ -409,7 +411,7 @@ function ContactBlock({ contact: c, plain, canReveal, canAnonymize, onReveal, on
     <Card size="small" style={{ marginBottom: 12 }} data-testid={`b2b-contact-${c.contactId}`}>
       <Space wrap style={{ marginBottom: 8 }}>
         {c.primary && <Tag color="blue">{t("主联系人")}</Tag>}
-        {c.anonymized ? <Tag>{t("已匿名化")}</Tag> : !c.verified && <Tag color="orange">{t("邮箱未验证")}</Tag>}
+        {c.anonymized ? <Tag>{t("已匿名化")}</Tag> : c.verified ? <Tag color="green">{t("邮箱已验证")}</Tag> : <Tag color="orange">{t("邮箱未验证")}</Tag>}
         {plain && <Tag color="red">{t("明文，用后请隐藏")}</Tag>}
       </Space>
       <Descriptions size="small" column={{ xs: 1, sm: 2 }}>

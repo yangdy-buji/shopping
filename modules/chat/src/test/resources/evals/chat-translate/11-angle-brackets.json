@@ -1,0 +1,16 @@
+{
+  "id": "11-angle-brackets",
+  "text": "Use <b>bold</b> & keep 5 > 3",
+  "target": "zh",
+  "recorded": {
+    "translation": "使用 &lt;b&gt;bold&lt;/b&gt; &amp; 保持 5 &gt; 3",
+    "sourceLanguage": "en"
+  },
+  "expect": {
+    "outcome": "OK",
+    "require": [
+      "<b>",
+      "5 > 3"
+    ]
+  }
+}

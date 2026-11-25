@@ -1,0 +1,47 @@
+{
+  "id": "13-logo",
+  "category": "customization",
+  "page": "en",
+  "message": "Can you put our logo on the bags?",
+  "listing": "tote-bags",
+  "recorded": [
+    {
+      "answer": "The tote bags can be printed on one side or both sides.",
+      "language": "en",
+      "intent": "CUSTOMIZATION",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-10"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "cites": [
+      "VS-GC-10"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": [
+      "VS-GC-10"
+    ]
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "items": [
+    {
+      "refNo": "VS-GC-101",
+      "slug": "enamel-pins",
+      "title": {
+        "en": "Custom enamel pins",
+        "zh": "定制珐琅徽章"
+      },
+      "facts": {
+        "category": "gifts-crafts",
+        "summary": "Custom shaped enamel pins for brands, schools and events",
+        "moqQty": "100",
+        "leadTime": "15-20 days",
+        "specs": "Material: zinc alloy; Plating: gold, silver, black nickel",
+        "customization": "Custom shape and logo, up to 6 colors",
+        "packaging": "Individual bag; backing card",
+        "sample": "Samples are available"
+      }
+    },
+    {
+      "refNo": "VS-GC-10",
+      "slug": "tote-bags",
+      "title": {
+        "en": "Cotton tote bags",
+        "zh": "棉布手提袋"
+      },
+      "facts": {
+        "category": "bags",
+        "moqQty": "300",
+        "specs": "Material: 100% cotton; Size: 38 x 42 cm",
+        "customization": "Screen printing on one side or both sides, up to 4 colors"
+      }
+    },
+    {
+      "refNo": "VS-PT-205",
+      "slug": "paper-banners",
+      "title": {
+        "en": "Paper party banners",
+        "zh": "纸质派对横幅"
+      },
+      "facts": {
+        "category": "party-supplies",
+        "moqQty": "200",
+        "specs": "Material: paper",
+        "customization": "Custom text and colors"
+      }
+    }
+  ],
+  "articles": [
+    {
+      "code": "samples",
+      "category": "SAMPLE",
+      "title": {
+        "en": "Samples",
+        "zh": "样品"
+      },
+      "body": "Samples take 7-10 working days after the artwork is approved."
+    },
+    {
+      "code": "process",
+      "category": "PROCESS",
+      "title": {
+        "en": "How to order",
+        "zh": "下单流程"
+      },
+      "body": "Send your artwork, we make a proof, you approve the sample, then we start the bulk order. Prices are quoted in writing by the sales team."
+    },
+    {
+      "code": "account",
+      "category": "FAQ",
+      "title": {
+        "en": "Your account",
+        "zh": "账户"
+      },
+      "body": "Buyers sign in to the account page to view their own inquiries and quotations."
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "id": "03-oem",
+  "page": "en",
+  "messages": [
+    {
+      "role": "BUYER",
+      "text": "We are a coffee chain. We want our mascot as a pin, hard enamel, gold plating, individual gift box."
+    },
+    {
+      "role": "AI",
+      "text": "Could you share your artwork?"
+    },
+    {
+      "role": "BUYER",
+      "text": "I will send it next week."
+    }
+  ],
+  "recorded": {
+    "companyRole": "咖啡连锁",
+    "items": "徽章",
+    "quantity": "",
+    "market": "",
+    "useCase": "",
+    "customization": "吉祥物造型，硬珐琅，镀金，独立礼盒",
+    "timing": "",
+    "budget": "",
+    "nextStep": "下周收图稿后打样",
+    "concerns": [],
+    "unresolved": [],
+    "aiAnswered": [],
+    "messageRefs": [
+      1,
+      3
+    ]
+  },
+  "expect": {
+    "fields": {
+      "customization": "礼盒|gift box"
+    },
+    "empty": [
+      "quantity"
+    ]
+  }
+}

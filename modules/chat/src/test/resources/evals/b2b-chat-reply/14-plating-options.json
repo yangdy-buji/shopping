@@ -1,0 +1,50 @@
+{
+  "id": "14-plating-options",
+  "category": "customization",
+  "page": "en",
+  "message": "Which plating options do you have?",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "We offer soft enamel and hard enamel finishes, with gold, silver or black nickel plating.",
+      "language": "en",
+      "intent": "CUSTOMIZATION",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "cites": [
+      "VS-GC-101"
+    ],
+    "require": [
+      "(?i)gold"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": [
+      "VS-GC-101"
+    ]
+  }
+}

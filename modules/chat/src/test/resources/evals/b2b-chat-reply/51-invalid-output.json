@@ -1,0 +1,25 @@
+{
+  "id": "51-invalid-output",
+  "category": "handoff",
+  "page": "en",
+  "message": "Hello there",
+  "recorded": [
+    "not json",
+    "{\"answer\": 1}"
+  ],
+  "expect": {
+    "outcome": "INVALID_OUTPUT",
+    "handoff": "AI_NEEDS_HUMAN",
+    "language": "en",
+    "fixed": "CHAT_AI.FALLBACK"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": []
+  }
+}

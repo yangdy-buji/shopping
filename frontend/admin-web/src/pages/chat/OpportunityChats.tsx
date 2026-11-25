@@ -1,13 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@yuanyuan/api-client";
 import { Button, Drawer, Empty, Segmented, Select, Space, Spin, Tag, Typography } from "antd";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { label } from "../../dict";
 import { t } from "../../i18n";
 import { LoadError } from "../b2b/LoadError";
 import { chatApi, isFinal, STATUS, STATUS_COLOR, time, useChatPerms, type ChatMessage, type OpportunityChat } from "./chatApi";
-import { MessageBubble, type MessageView } from "./MessageBubble";
+import { MessageBubble, scrollToSeq, untranslated, type MessageView } from "./MessageBubble";
 
 const PAGE = 200;
 
@@ -52,20 +52,48 @@ export function OpportunityChatEntry({ no, onOpen }: { no: string; onOpen: (sess
 }
 
 /** 原始对话抽屉（只读）。看自己没接待过的对话会记审计。原文不进查询缓存：关掉抽屉即丢。 */
-export function OpportunityChatDrawer({ no, sessionId, onClose }: { no: string; sessionId: string; onClose: () => void }) {
+export function OpportunityChatDrawer({ no, sessionId, seq, onClose }: { no: string; sessionId: string; seq?: number; onClose: () => void }) {
   const perms = useChatPerms();
+  const qc = useQueryClient();
   const [id, setId] = useState(sessionId);
   const [view, setView] = useState<MessageView>("original");
   const chats = useOpportunityChats(no);
   const items: OpportunityChat[] = chats.data ?? [];
   const session = items.find((c) => c.session?.id === id)?.session;
+  const key = ["b2b-opportunity-transcript", no, id];
+  const log = useRef<HTMLDivElement>(null);
+  const [translating, setTranslating] = useState(false);
+  const [note, setNote] = useState("");
   const transcript = useQuery({
-    queryKey: ["b2b-opportunity-transcript", no, id],
+    queryKey: key,
     queryFn: () => wholeTranscript(no, id),
     gcTime: 0,
     staleTime: Infinity,
     retry: (count, e) => !isFinal(e) && count < 1,
   });
+  const focus = id === sessionId ? seq : undefined;
+  const loaded = !!transcript.data?.length;
+  useEffect(() => {
+    if (loaded && focus) scrollToSeq(log.current, focus);
+  }, [loaded, focus]);
+
+  /** 切到译文时补译一次：调模型，只在需要时。 */
+  const show = async (v: MessageView) => {
+    setView(v);
+    setNote("");
+    if (v !== "translation" || translating || !transcript.data?.some((m) => untranslated(m) && !m.translationFailed)) return;
+    setTranslating(true);
+    try {
+      const items = (await chatApi.opportunityTranslate(no, id)).items ?? [];
+      const bySeq = new Map(items.map((m) => [m.seq, m]));
+      qc.setQueryData<ChatMessage[]>(key, (old) => old?.map((m) => bySeq.get(m.seq) ?? m));
+      if (items.some((m) => untranslated(m) && !m.translationFailed)) setNote(t("翻译没有打开，显示原文"));
+    } catch {
+      setNote(t("补译没有成功，可以再试"));
+    } finally {
+      setTranslating(false);
+    }
+  };
   return (
     <Drawer open width={560} title={t("原始对话")} onClose={onClose}>
       <Space wrap style={{ marginBottom: 12 }}>
@@ -86,12 +114,14 @@ export function OpportunityChatDrawer({ no, sessionId, onClose }: { no: string; 
         {session ? <Tag color={STATUS_COLOR[session.status ?? ""]}>{label(STATUS, session.status)}</Tag> : null}
         <Segmented<MessageView>
           value={view}
-          onChange={setView}
+          onChange={(v) => void show(v)}
           options={[
             { value: "original", label: t("原文") },
             { value: "translation", label: t("译文") },
           ]}
         />
+        {translating ? <Spin size="small" aria-label={t("正在翻译")} /> : null}
+        {note ? <Typography.Text type="secondary">{note}</Typography.Text> : null}
         {perms.canServe || perms.canManage ? (
           <Link to={deskPath(id)} target="_blank">
             {t("在坐席台打开")}
@@ -101,9 +131,9 @@ export function OpportunityChatDrawer({ no, sessionId, onClose }: { no: string; 
       {transcript.error ? <LoadError error={transcript.error} onRetry={() => void transcript.refetch()} /> : null}
       {transcript.isPending ? <Spin /> : null}
       {transcript.data && !transcript.data.length ? <Empty description={t("还没有消息")} /> : null}
-      <div role="log" aria-label={t("会话消息")}>
+      <div role="log" aria-label={t("会话消息")} ref={log}>
         {(transcript.data ?? []).map((m) => (
-          <MessageBubble key={m.seq} m={m} view={view} staffId={perms.staffId} />
+          <MessageBubble key={m.seq} m={m} view={view} staffId={perms.staffId} highlighted={m.seq === focus} />
         ))}
       </div>
     </Drawer>

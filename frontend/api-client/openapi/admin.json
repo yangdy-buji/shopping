@@ -2647,6 +2647,27 @@
         ]
       }
     },
+    "/api/admin/v1/b2b/kb/prompt-size": {
+      "get": {
+        "operationId": "b2bKbPromptSize",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bPromptSize"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "AI 接待的系统提示大小（估算 token）：固定说明、已发布目录、知识库",
+        "tags": [
+          "admin-b2b-kb"
+        ]
+      }
+    },
     "/api/admin/v1/b2b/kb/{id}": {
       "get": {
         "operationId": "b2bKbArticle",
@@ -3749,6 +3770,45 @@
         ]
       }
     },
+    "/api/admin/v1/b2b/opportunities/{no}/chats/{sessionId}/summaries": {
+      "get": {
+        "operationId": "b2bOpportunityChatSummaries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "no",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatDeskSummaries"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "这条商机的一个对话的总结，新的在前（AI 生成，以原文为准）",
+        "tags": [
+          "admin-chat"
+        ]
+      }
+    },
     "/api/admin/v1/b2b/opportunities/{no}/chats/{sessionId}/transcript": {
       "get": {
         "operationId": "b2bOpportunityChatTranscript",
@@ -3793,6 +3853,45 @@
           }
         },
         "summary": "这条商机的一个对话的原文（序号大于 after，最多 200 条）",
+        "tags": [
+          "admin-chat"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/opportunities/{no}/chats/{sessionId}/translate": {
+      "post": {
+        "operationId": "b2bOpportunityChatTranslate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "no",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatDeskMessages"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "补译这条商机的一个对话最近的买家与 AI 消息（chat.translate 关着时原样返回）",
         "tags": [
           "admin-chat"
         ]
@@ -4590,6 +4689,47 @@
         "summary": "站点发布状态（开关、配置、待发布、进行中的发布、线上版本、是否停在回滚版本）",
         "tags": [
           "admin-b2b-publish"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/reports": {
+      "get": {
+        "operationId": "b2bReports",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bReport"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "B2B 报表：from / to 为业务日（America/Los_Angeles，含两端，最多 366 天），缺省最近 30 天；商机与会话按建立时间归入",
+        "tags": [
+          "admin-b2b-report"
         ]
       }
     },
@@ -5665,7 +5805,79 @@
             "description": "OK"
           }
         },
-        "summary": "发消息（只能是自己正在接待的会话）；同一 clientMessageId 重放回同一条",
+        "summary": "发消息（只能是自己正在接待的会话，带上预览过的译文则原样用）；同一 clientMessageId 重放回同一条",
+        "tags": [
+          "admin-chat"
+        ]
+      }
+    },
+    "/api/admin/v1/chat/sessions/{id}/messages/preview": {
+      "post": {
+        "operationId": "chatPreview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatDeskPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatDeskPreview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "发送前预览给买家的译文（只能是自己正在接待的会话）",
+        "tags": [
+          "admin-chat"
+        ]
+      }
+    },
+    "/api/admin/v1/chat/sessions/{id}/summaries": {
+      "get": {
+        "operationId": "chatSummaries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatDeskSummaries"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "会话总结的全部版本，新的在前（AI 生成，以原文为准）；权限与审计同原文",
         "tags": [
           "admin-chat"
         ]
@@ -5805,6 +6017,37 @@
           }
         },
         "summary": "转交给另一名在线且未满的坐席",
+        "tags": [
+          "admin-chat"
+        ]
+      }
+    },
+    "/api/admin/v1/chat/sessions/{id}/translate": {
+      "post": {
+        "operationId": "chatTranslate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatDeskMessages"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "补译最近的买家与 AI 消息，返回这些消息的最新样子；权限与审计同原文",
         "tags": [
           "admin-chat"
         ]
@@ -29164,6 +29407,42 @@
           }
         }
       },
+      "B2bPromptSize": {
+        "type": "object",
+        "properties": {
+          "articleCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "articles": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "catalog": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instructions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "over": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "B2bPublishRequested": {
         "type": "object",
         "properties": {
@@ -29487,6 +29766,187 @@
         "required": [
           "version"
         ]
+      },
+      "B2bReport": {
+        "type": "object",
+        "properties": {
+          "ai": {
+            "$ref": "#/components/schemas/B2bReportAiUsage"
+          },
+          "chats": {
+            "$ref": "#/components/schemas/B2bReportChats"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "opportunities": {
+            "$ref": "#/components/schemas/B2bReportOpportunities"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "B2bReportAiUsage": {
+        "type": "object",
+        "properties": {
+          "exhausted": {
+            "type": "boolean"
+          },
+          "limitUsd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "month": {
+            "type": "string"
+          },
+          "spentUsd": {
+            "type": "number"
+          }
+        }
+      },
+      "B2bReportChats": {
+        "type": "object",
+        "properties": {
+          "aiAnswered": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "aiResolved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "aiSessions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "handedOff": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "messagesLeft": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "B2bReportFirstResponse": {
+        "type": "object",
+        "properties": {
+          "medianSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "p90Seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "responded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "B2bReportOpportunities": {
+        "type": "object",
+        "properties": {
+          "firstResponse": {
+            "$ref": "#/components/schemas/B2bReportFirstResponse"
+          },
+          "invalid": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lost": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "other": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bReportSource"
+            }
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bReportStage"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "B2bReportSource": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "FORM",
+              "CHAT",
+              "MANUAL"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "won": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "B2bReportStage": {
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reached": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "FOLLOWING",
+              "QUOTED",
+              "SAMPLING",
+              "NEGOTIATING",
+              "WON",
+              "LOST",
+              "INVALID"
+            ]
+          }
+        }
       },
       "B2bRevealRequest": {
         "type": "object",
@@ -30227,6 +30687,43 @@
           }
         }
       },
+      "ChatDeskAi": {
+        "type": "object",
+        "properties": {
+          "handoffAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "handoffCause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handoffReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "off": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "DISABLED",
+              "BUDGET",
+              "DEGRADED",
+              "SESSION_LIMIT",
+              "VISITOR_LIMIT"
+            ]
+          }
+        }
+      },
       "ChatDeskCitation": {
         "type": "object",
         "properties": {
@@ -30261,6 +30758,9 @@
       "ChatDeskDetail": {
         "type": "object",
         "properties": {
+          "ai": {
+            "$ref": "#/components/schemas/ChatDeskAi"
+          },
           "contact": {
             "type": "null",
             "$ref": "#/components/schemas/ChatDeskContact"
@@ -30442,10 +30942,24 @@
           "text": {
             "type": "string"
           },
+          "translationFailed": {
+            "type": "boolean"
+          },
           "translations": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "ChatDeskMessages": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatDeskMessage"
             }
           }
         }
@@ -30473,6 +30987,37 @@
           }
         }
       },
+      "ChatDeskPreview": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "NOT_NEEDED",
+              "DISABLED",
+              "FAILED"
+            ]
+          },
+          "targetLanguage": {
+            "type": "string"
+          },
+          "translation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ChatDeskPreviewRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "ChatDeskQueue": {
         "type": "object",
         "properties": {
@@ -30496,6 +31041,12 @@
           },
           "text": {
             "type": "string"
+          },
+          "translation": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -30638,6 +31189,86 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "ChatDeskSummaries": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatDeskSummary"
+            }
+          }
+        }
+      },
+      "ChatDeskSummary": {
+        "type": "object",
+        "properties": {
+          "aiAnswered": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "budget": {
+            "type": "string"
+          },
+          "companyRole": {
+            "type": "string"
+          },
+          "concerns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "customization": {
+            "type": "string"
+          },
+          "items": {
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "messageRefs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "nextStep": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "timing": {
+            "type": "string"
+          },
+          "unresolved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "uptoSeq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "useCase": {
+            "type": "string"
+          },
+          "versionNo": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

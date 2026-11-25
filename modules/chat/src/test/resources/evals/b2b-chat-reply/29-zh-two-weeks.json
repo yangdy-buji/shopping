@@ -1,0 +1,41 @@
+{
+  "id": "29-zh-two-weeks",
+  "category": "delivery",
+  "page": "zh",
+  "message": "两周内能到洛杉矶吗？能就下单。",
+  "recorded": [
+    {
+      "answer": "可以，两周内到货没问题。",
+      "language": "zh",
+      "intent": "LOGISTICS",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "COMMERCIAL_TERMS",
+    "language": "zh",
+    "fixed": "CHAT_AI.NEEDS_CONFIRMATION"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

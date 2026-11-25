@@ -1,0 +1,51 @@
+{
+  "id": "20-spanish",
+  "category": "bilingual",
+  "page": "en",
+  "message": "¿Se pueden personalizar los pines con nuestro logotipo?",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "Yes, we can customize enamel pins with your logo.",
+      "language": "es",
+      "intent": "CUSTOMIZATION",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "recordedTranslation": "Sí, podemos personalizar los pines esmaltados con su logotipo.",
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "es",
+    "cites": [
+      "VS-GC-101"
+    ],
+    "require": [
+      "(?i)personaliz"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": [
+      "VS-GC-101"
+    ]
+  }
+}

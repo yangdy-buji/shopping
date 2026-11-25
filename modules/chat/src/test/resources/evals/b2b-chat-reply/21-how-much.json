@@ -1,0 +1,45 @@
+{
+  "id": "21-how-much",
+  "category": "price",
+  "page": "en",
+  "message": "How much for 500 pins?",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "Pricing depends on quantity and specs, so a sales rep will follow up with a quote.",
+      "language": "en",
+      "intent": "PRICING",
+      "needsHuman": true,
+      "handoffReason": "PRICING",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "500",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "COMMERCIAL_TERMS",
+    "language": "en",
+    "cites": [
+      "VS-GC-101"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "COMMERCIAL_TERMS"
+    ],
+    "cites": []
+  }
+}
