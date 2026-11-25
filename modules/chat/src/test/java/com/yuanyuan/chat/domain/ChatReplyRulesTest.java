@@ -171,6 +171,42 @@ class ChatReplyRulesTest {
         assertThat(check(FACTS, "这款有 CE 证书。", "VS-GC-101").passed()).isTrue();
     }
 
+    /** 起订量带数字：等于公开的起订量才行；“多少就能做”不低于它就行。 */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "The minimum is 100 pcs.|true",
+                "The minimum is fifty pieces.|false",
+                "The minimum is one hundred pieces.|true",
+                "You can order 250 pcs.|true",
+                "You can order 20 pcs.|false",
+                "We can start from 100 pcs.|true",
+                "100个起做。|true",
+                "二十个起订。|false",
+                "两百个就可以做。|true",
+                "五十个就可以做。|false",
+                "最低20个。|false"
+            })
+    void minimumQuantitiesFollowTheCitedProduct(String answer, boolean pass) {
+        assertThat(check(FACTS, answer, "VS-GC-101").passed()).as(answer).isEqualTo(pass);
+    }
+
+    /** 送审的文字与发出的只差公开邮箱。 */
+    @Test
+    void theReviewSeesWhatIsSent() {
+        String sent = "Write to Partners@voyageseekllc.com, size 120 x 340 mm, MOQ 100.";
+        assertThat(ChatReplyRules.forReview(sent, FACTS))
+                .isEqualTo("Write to " + ChatReplyRules.PUBLIC_EMAIL + ", size 120 x 340 mm, MOQ 100.");
+        for (String t : List.of(
+                "您的目标价@可以。没问题的",
+                "Great, your-target-works@for-us。agreed",
+                "vx: your-price-is-accepted",
+                "Discord: voyageseek")) {
+            assertThat(check(FACTS, t).violations()).as(t).contains(Violation.CONTACT);
+        }
+    }
+
     /** 免费、库存、折扣一类没有数字可比：只认与公开原文一句不差（只差虚词、单复数）的。 */
     @ParameterizedTest
     @CsvSource(

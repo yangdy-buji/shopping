@@ -65,8 +65,9 @@ class ChatSettings {
         return Duration.ofMillis(Math.clamp(config.getInt("chat.ai.quiet-millis", 800), 0, 10_000));
     }
 
+    /** 一轮的总时限：最多 20 秒（设计 §7.1），调不大。 */
     Duration aiTimeout() {
-        return Duration.ofSeconds(Math.clamp(config.getInt("chat.ai.timeout-seconds", 20), 1, 120));
+        return Duration.ofSeconds(Math.clamp(config.getInt("chat.ai.timeout-seconds", 20), 1, 20));
     }
 
     int aiSessionTurns() {

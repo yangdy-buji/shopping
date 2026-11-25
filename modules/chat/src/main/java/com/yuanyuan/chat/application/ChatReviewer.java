@@ -8,9 +8,10 @@ import com.yuanyuan.chat.application.ChatAiCalls.Deadline;
 import com.yuanyuan.chat.application.ChatAiCalls.Failure;
 import com.yuanyuan.chat.application.ChatAiCalls.Lane;
 import com.yuanyuan.chat.application.ChatAiCalls.Purpose;
-import com.yuanyuan.chat.domain.ChatPiiScrubber;
+import com.yuanyuan.chat.domain.ChatReplyRules;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -27,6 +28,12 @@ class ChatReviewer {
     private static final Logger log = LoggerFactory.getLogger(ChatReviewer.class);
 
     static final Duration TIMEOUT = Duration.ofSeconds(8);
+
+    /** 剩下不到这么久就不发起了：多半等不到，白花钱，还会被算成服务商的故障。 */
+    private static final Duration MIN_LEFT = Duration.ofSeconds(2);
+
+    /** 买家的话只送最后这么多字：只供理解指代。 */
+    private static final int MESSAGE_MAX = 2000;
 
     private final ChatAiCalls calls;
     private final ChatAiBreaker breaker;
@@ -78,14 +85,18 @@ class ChatReviewer {
         if (breaker.open(Use.REVIEW)) {
             return none("breaker", false);
         }
-        // 回答里可能有知识库公开的邮箱，网关不认公开邮箱：换成占位符再送
-        String text = ChatPrompts.escape(new ChatPiiScrubber().scrub(answer));
+        if (round.left() < MIN_LEFT.toNanos()) {
+            return none("no_time", false);
+        }
+        // 复核看到的就是要发出去的：只把知识库公开的邮箱换成固定词（网关不认公开邮箱）。其余联系方式的形状第一层已经拦下，不在这里脱敏
+        String text = ChatPrompts.escape(ChatReplyRules.forReview(answer, kb.facts(List.of())));
+        String asked = message.length() > MESSAGE_MAX ? message.substring(message.length() - MESSAGE_MAX) : message;
         AiCallResult result;
         try {
             result = calls.call(
                     Purpose.REVIEW,
                     Lane.REPLY,
-                    ChatPrompts.review(kb.catalog(), kb.kb(), message, text),
+                    ChatPrompts.review(kb.catalog(), kb.kb(), asked, text),
                     round.atMost(TIMEOUT));
         } catch (AiFailed e) {
             Failure f = e.failure();

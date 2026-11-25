@@ -86,7 +86,7 @@ class ChatAiCalls {
             this.queued = queued;
         }
 
-        /** 没排到名额就到时限了：模型没有被调用，不算它的故障（不计熔断）。 */
+        /** 没排到名额就到时限了（或开始时就已到时限）：模型没有被调用，不算它的故障（不计熔断）。 */
         boolean queued() {
             return queued;
         }
@@ -118,6 +118,9 @@ class ChatAiCalls {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("AI must not be called inside a transaction");
         }
+        if (deadline.left() <= 0) {
+            throw new AiFailed(Failure.TIMEOUT, true);
+        }
         Semaphore slots = lane == Lane.REPLY ? replies : background;
         try {
             if (!slots.tryAcquire(Math.max(0, deadline.left()), TimeUnit.NANOSECONDS)) {
@@ -126,6 +129,10 @@ class ChatAiCalls {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new AiFailed(Failure.TIMEOUT);
+        }
+        if (deadline.left() <= 0) {
+            slots.release();
+            throw new AiFailed(Failure.TIMEOUT, true);
         }
         if (!(purpose == Purpose.TRANSLATE ? settings.translateOn() : settings.aiOn())) {
             slots.release();

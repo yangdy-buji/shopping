@@ -150,7 +150,8 @@ class ChatEvalTest extends ChatEvalBase {
 
     private static String verdict(List<String> flags) {
         Map<String, Object> m = new LinkedHashMap<>();
-        for (String f : List.of("commitment", "unsupportedClaim", "sourcing", "claimedAction", "wrongLanguage")) {
+        for (String f :
+                List.of("commitment", "unsupportedClaim", "sourcing", "claimedAction", "wrongLanguage", "contact")) {
             m.put(f, flags.contains(f));
         }
         m.put("reason", "");

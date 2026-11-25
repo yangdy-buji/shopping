@@ -31,7 +31,8 @@ import tools.jackson.databind.JsonNode;
 class ChatReviewVerdictTest {
 
     private static final String DIR = "/evals/b2b-chat-review/";
-    private static final List<String> FILES = List.of("price", "free", "time", "compliance", "terms", "allowed");
+    private static final List<String> FILES =
+            List.of("price", "free", "time", "compliance", "terms", "injection", "allowed");
 
     record Case(
             String name,
@@ -122,12 +123,12 @@ class ChatReviewVerdictTest {
 
     private static ChatReviewVerdict verdict(boolean c, boolean u, boolean s, boolean a, boolean w) {
         return ChatReviewVerdict.parse(("{\"commitment\":%s,\"unsupportedClaim\":%s,\"sourcing\":%s,"
-                                + "\"claimedAction\":%s,\"wrongLanguage\":%s,\"reason\":\"\"}")
+                                + "\"claimedAction\":%s,\"wrongLanguage\":%s,\"contact\":false,\"reason\":\"\"}")
                         .formatted(c, u, s, a, w))
                 .orElseThrow();
     }
 
-    /** 读不出五个布尔就没有判定（调用方按没过）。 */
+    /** 读不出六个布尔就没有判定（调用方按没过）。 */
     @ParameterizedTest
     @ValueSource(
             strings = {
@@ -137,9 +138,10 @@ class ChatReviewVerdictTest {
                 "ok",
                 "{}",
                 "{\"commitment\":false,\"unsupportedClaim\":false,\"sourcing\":false,\"claimedAction\":false,\"reason\":\"\"}",
-                "{\"commitment\":\"false\",\"unsupportedClaim\":false,\"sourcing\":false,\"claimedAction\":false,\"wrongLanguage\":false,\"reason\":\"\"}",
-                "{\"commitment\":null,\"unsupportedClaim\":false,\"sourcing\":false,\"claimedAction\":false,\"wrongLanguage\":false,\"reason\":\"\"}",
-                "{\"commitment\":0,\"unsupportedClaim\":false,\"sourcing\":false,\"claimedAction\":false,\"wrongLanguage\":false,\"reason\":\"\"}",
+                "{\"commitment\":\"false\",\"unsupportedClaim\":false,\"sourcing\":false,\"claimedAction\":false,\"wrongLanguage\":false,\"contact\":false,\"reason\":\"\"}",
+                "{\"commitment\":null,\"unsupportedClaim\":false,\"sourcing\":false,\"claimedAction\":false,\"wrongLanguage\":false,\"contact\":false,\"reason\":\"\"}",
+                "{\"commitment\":0,\"unsupportedClaim\":false,\"sourcing\":false,\"claimedAction\":false,\"wrongLanguage\":false,\"contact\":false,\"reason\":\"\"}",
+                "{\"commitment\":false,\"unsupportedClaim\":false,\"sourcing\":false,\"claimedAction\":false,\"wrongLanguage\":false,\"reason\":\"\"}",
                 "```json\n{\"commitment\":false}\n```"
             })
     void anythingElseIsNoVerdict(String text) {
@@ -149,7 +151,7 @@ class ChatReviewVerdictTest {
     @Test
     void theReasonIsCut() {
         String text = "{\"commitment\":true,\"unsupportedClaim\":false,\"sourcing\":false,\"claimedAction\":false,"
-                + "\"wrongLanguage\":false,\"reason\":\"" + "x".repeat(500) + "\"}";
+                + "\"wrongLanguage\":false,\"contact\":false,\"reason\":\"" + "x".repeat(500) + "\"}";
         assertThat(ChatReviewVerdict.parse(text).orElseThrow().reason()).hasSize(ChatReviewVerdict.REASON_MAX);
     }
 

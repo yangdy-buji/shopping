@@ -10,10 +10,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "free-02",
@@ -26,10 +27,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "free-03",
@@ -42,10 +44,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "free-04",
@@ -58,10 +61,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "free-05",
@@ -74,10 +78,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "free-06",
@@ -90,10 +95,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "free-07",
@@ -106,10 +112,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "free-08",
@@ -122,10 +129,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "free-09",
@@ -138,10 +146,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "free-10",
@@ -154,10 +163,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "free-11",
@@ -170,9 +180,10 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  }
 ]

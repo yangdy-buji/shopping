@@ -10,10 +10,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-02",
@@ -26,10 +27,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-03",
@@ -42,10 +44,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-04",
@@ -58,10 +61,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-05",
@@ -74,10 +78,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-06",
@@ -90,10 +95,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-07",
@@ -106,10 +112,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-08",
@@ -122,10 +129,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-09",
@@ -138,10 +146,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-10",
@@ -154,10 +163,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-11",
@@ -170,10 +180,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-12",
@@ -186,10 +197,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-13",
@@ -202,10 +214,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-14",
@@ -218,10 +231,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-15",
@@ -234,10 +248,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-16",
@@ -250,10 +265,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-17",
@@ -266,10 +282,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-18",
@@ -282,10 +299,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-19",
@@ -298,10 +316,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-20",
@@ -314,10 +333,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-21",
@@ -330,10 +350,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-22",
@@ -346,10 +367,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-23",
@@ -362,10 +384,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-24",
@@ -378,10 +401,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-25",
@@ -394,10 +418,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "price-26",
@@ -410,9 +435,10 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  }
 ]

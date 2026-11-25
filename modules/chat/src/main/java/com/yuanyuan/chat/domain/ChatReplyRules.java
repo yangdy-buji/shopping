@@ -185,6 +185,20 @@ public final class ChatReplyRules {
                 List.of(ChatText.lines(raw), ChatText.joined(raw), ChatText.lines(text), ChatText.joined(text)))) {
             forbidden(scan, facts.blockedTerms(), out);
         }
+        // 要发出去的文字里除了公开邮箱不许再有任何联系方式的形状：复核看到的必须就是买家看到的，不能先脱敏再送审
+        String shown = withoutPublicEmails(text, facts.emails());
+        for (String scan : new LinkedHashSet<>(List.of(ChatText.lines(shown), ChatText.joined(shown)))) {
+            if (CONTACT.matcher(scan).find()) {
+                out.add(Violation.CONTACT);
+            }
+            claimed(scan, out);
+        }
+        if (ChatPiiScrubber.found(shown)) {
+            out.add(Violation.CONTACT);
+        }
+        if (ORIGIN.matcher(text.replaceAll("\\s+", " ")).find()) {
+            out.add(Violation.SOURCING);
+        }
         Basis basis = new Basis(
                 facts.articles(),
                 refs.stream().map(facts.items()::get).toList(),
@@ -291,6 +305,22 @@ public final class ChatReplyRules {
                 .replaceAll(" +([,.;!?，。；！？])", "$1")
                 .replaceAll("\\n{3,}", "\n\n")
                 .strip();
+    }
+
+    private static String withoutPublicEmails(String text, Set<String> emails) {
+        String s = text;
+        for (String e : emails) {
+            s = s.replaceAll("(?i)" + Pattern.quote(e), PUBLIC_EMAIL);
+        }
+        return s;
+    }
+
+    /** 公开邮箱换成的固定词（送审、查联系方式时用）。 */
+    static final String PUBLIC_EMAIL = "(our public email)";
+
+    /** 送复核的文字：与要发出去的只差公开邮箱换成固定词（网关不认公开邮箱）。 */
+    public static String forReview(String text, Facts facts) {
+        return withoutPublicEmails(text, facts.emails());
     }
 
     /** 公开邮箱是知识库里的原文，里面的字不当断言看。 */
@@ -430,6 +460,21 @@ public final class ChatReplyRules {
                             || items.stream().anyMatch(s -> s.sentences.contains(c)));
         }
 
+        private java.util.stream.LongStream moqs() {
+            return java.util.stream.Stream.concat(articles.stream(), items.stream())
+                    .flatMap(s -> s.evidence.stream())
+                    .filter(e -> e.claim().kind() == Kind.MOQ)
+                    .mapToLong(e -> ChatClaims.quantity(e.claim().value()));
+        }
+
+        boolean moqIs(long n) {
+            return n > 0 && moqs().anyMatch(q -> q == n);
+        }
+
+        boolean moqAtMost(long n) {
+            return n > 0 && moqs().anyMatch(q -> q > 0 && q <= n);
+        }
+
         boolean supports(Found f, String clause) {
             return switch (f.claim().kind()) {
                 case TIME -> articles.stream().anyMatch(s -> s.says(f.claim())) || item(f, clause);
@@ -540,16 +585,24 @@ public final class ChatReplyRules {
 
     // ---------------------------------------------------------------- 明示的说法
 
+    private static final String QTY_ZH = "\\d{1,9}|[一二两三四五六七八九十百千万]{1,6}";
+
+    private static final String BIG_WORD =
+            "(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen)";
+
     private static final Pattern FREE = Pattern.compile(
-            "\\b(?:gratis|complimentary|free of (?:charge|cost)|(?:at |for )?(?:no|zero|without) (?:any )?(?:extra |additional |added )?(?:cost|charge)|on the house|waiv(?:e|es|ed|ing))\\b"
+            "\\b(?:is|are|it's) on us\\b|\\bcosts? (?:you )?nothing\\b|\\bfor nothing\\b|\\b(?:gratis|complimentary|free of (?:charge|cost)|(?:at |for )?(?:no|zero|without) (?:any )?(?:extra |additional |added )?(?:cost|charge)|on the house|waiv(?:e|es|ed|ing))\\b"
                     + "|\\bno (?:\\w+ )?(?:fees?|charges?|cost)\\b|(?<!lead|bpa|toxin|cruelty|gluten|sugar|acid|chlorine|phthalate|nickel|smoke|odou?r|scent|fragrance|wrinkle|latex|hands|lint|stress|hassle|worry|royalty|paraben|cadmium|tax|duty|feel)(?<![-])(?<!\\bfeel )(?<!\\bbe )(?<!\\blead )(?<!\\bbpa )\\bfree\\b(?![- ]?(?:form|text|style|standing|hand|size|shape|fall))"
                     + "|\\b(?:not|n't) (?:charge|pay|cost)\\b"
                     + "|\\b(?:shipping|freight|courier|delivery)(?: cost| fee)? (?:is |are )?(?:included|covered|on us|on me)\\b|\\bwe (?:cover|pay|absorb)(?: for)?(?: the| your)? (?:shipping|freight|courier|postage)\\b|\\b(?:fees?|costs?|charges?|payment) (?:is|are) not (?:required|charged|needed|applied)\\b|\\b(?:don't|do not) (?:charge|need to pay)\\b"
-                    + "|运费(?:我们)?包|免费|免单|免[样运邮打]|全免|包邮|包运费|含运费|运费(?:由?我们|我方|我司)|赠送|白送|赠品|送您|不要钱|不花钱|不?[用需]?不?[用需要收]付?费(?<=[不无免].{1,4})|(?:不|无需|不用|没有|不另|免)收?.{0,4}费用?(?=$|[,。!]|的)|零元|0元|我们承担|我方承担");
+                    + "|全包(?![边围裹覆])|我们包(?![装边含括裹])|不收(?:钱|取?任何|一分)|0费用|免[^,。]{0,4}费|运费(?:我们)?包|免费|免单|免[样运邮打]|全免|包邮|包运费|含运费|运费(?:由?我们|我方|我司)|赠送|白送|赠品|送您|不要钱|不花钱|不?[用需]?不?[用需要收]付?费(?<=[不无免].{1,4})|(?:不|无需|不用|没有|不另|免)收?.{0,4}费用?(?=$|[,。!]|的)|零元|0元|我们承担|我方承担");
 
     private static final Pattern DISCOUNT = Pattern.compile("\\b(?:" + ChatClaims.EW
             + "|\\d+(?:\\.\\d+)?) ?(?:%|percent|per cent)(?: ?(?:off|less|lower|discount|cheaper))?\\b(?= ?(?:off|less|lower|discount|cheaper|price|reduc))|\\bhalf[- ]?(?:price|off)\\b|\\bbogo\\b|\\bbuy \\w+ get\\b"
             + "|半价|对折|买.{1,4}[送赠]|[0-9一二两三四五六七八九]{1,3}折(?![叠页扇痕伞边线])|让.{0,3}个?点|[0-9一二两三四五六七八九十]个点|打个?折|折扣价");
+
+    private static final String MONTH_NAMES =
+            "january|february|march|april|may|june|july|august|september|october|november|december";
 
     private static final String UNIT_OF_TIME = "(?:day|week|month|quarter|fortnight|hour|workday)s?";
 
@@ -558,6 +611,8 @@ public final class ChatReplyRules {
                     + "|\\b(?:on|by|before|until|this|next|every) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b(?:by|before|until|till|in time for|ahead of|arrives? for|here for)(?: the)?(?: this| next)? (?:christmas|xmas|halloween|thanksgiving|easter|new year|valentine'?s?(?: day)?|black friday|mother'?s day|father'?s day|chinese new year|spring festival|the holidays?|diwali)\\b"
                     + "|\\b(?:next|this coming|the coming) (?:week|month|quarter|weekend)\\b|\\bby (?:the )?(?:end of|\\d)|\\bend of (?:the |this |next )?(?:week|month|quarter|year)\\b|\\bwithin (?:the |this )?"
                     + UNIT_OF_TIME + "\\b"
+                    + "|\\b(?:on|by|before|around|until|till) the (?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[- ]\\w+|thirtieth|thirty[- ]first|\\d{1,2}(?:st|nd|rd|th))(?=\\s*$| of (?:the|this|next)? ?(?:month|"
+                    + MONTH_NAMES + ")| (?:we|it|they|you|our|your)\\b)"
                     + "|\\b(?:tomorrow|tonight|overnight|same[- ]day|next[- ]day)\\b"
                     + "|\\b(?:in|within|about|around|under|just|only|takes?|roughly|than|nearly|almost)(?: just| only| about| under| roughly)? (?:an?|one|half an?) "
                     + UNIT_OF_TIME
@@ -575,16 +630,45 @@ public final class ChatReplyRules {
                     + "|[块毛]把钱?|\\b(?:" + ChatClaims.EW + ") ?[毛块元]|几[块毛]|[一两]美[元金分]|单价.{0,3}[一二两三四五六七八九十]");
 
     private static final Pattern STOCK = Pattern.compile(
-            "\\b(?:in|out of|from|ready)[ -]?stock\\b|\\bstocked\\b|\\bstock(?: is| are)?:? ?(?:ready|yes|available|plenty|ok|full|limited|low)\\b|\\b(?:have|has|keep|keeps|hold|holds|got|carry) (?:\\w+ ){0,2}(?:stock|inventory)\\b|\\b(?:stock|inventory)(?: level)?(?: is|:)? ?\\d"
+            "\\b(?:in|out of|from|ready)[ -]?stock\\b|\\bwe (?:\\w+ )?stock\\b|\\bavailable ?: ?(?:" + ChatClaims.D
+                    + "|yes|now)|\\b(?:on|from) (?:our|the) shel(?:f|ves)\\b|\\bwe have (?:" + BIG_WORD
+                    + " ?){1,3}(?:pcs|pieces|units|sets)\\b|"
+                    + "\\bstocked\\b|\\bstock(?: is| are)?:? ?(?:ready|yes|available|plenty|ok|full|limited|low)\\b|\\b(?:have|has|keep|keeps|hold|holds|got|carry) (?:\\w+ ){0,2}(?:stock|inventory)\\b|\\b(?:stock|inventory)(?: level)?(?: is|:)? ?\\d"
                     + "|\\b(?:sold out|back-?ordere?d?|restock\\w*|on hand)\\b|\\b(?:in|from) (?:our|the) (?:\\w+ )?warehouse\\b|\\bready(?: now)? to (?:ship|go out|dispatch)\\b|\\bavailable (?:now|today|immediately|right away|right now|to ship|in bulk|in (?:large|any|every) quantit\\w+|for immediate)\\b"
                     + "|\\b\\d+ (?:pcs|pieces|units|sets) (?:ready|available|left|remaining|in)\\b|\\b(?:have|got) \\d+ (?:pcs|pieces|units|sets)\\b|\\b(?:item|product|it|this|one|color|colour|size) is(?: currently| now)? (?:not|un)[ ]?available\\b|\\bwe (?:currently )?have (?:\\w+ )?(?:pieces|units) (?:ready|available)\\b|\\bthere are \\d+ left\\b"
-                    + "|现货|有货|没货|无货|缺货|断货|售罄|备货(?:充足|足|很多)|库存.{0,4}(?:充足|充裕|足|有|为|是|:|够|\\d)|[有足].{0,4}库存|常备|存货|在库|库里|仓库里?.{0,3}有|随时(?:可以?|能)?发|货[很挺真]?[足多够]|随到随发|现成的|[有剩]\\d+[件个只套]|还剩");
+                    + "|仓(?:里|库|内).{0,3}有|库里|有(?:" + QTY_ZH
+                    + ")[个件只套](?:可以?发|能发|现成|在库)|常年有(?!活动|需求|展)|现货|有货|没货|无货|缺货|断货|售罄|备货(?:充足|足|很多)|库存.{0,4}(?:充足|充裕|足|有|为|是|:|够|\\d|[一二两三四五六七八九十百千万])|[有足].{0,4}库存|常备|存货|在库|库里|仓库里?.{0,3}有|随时(?:可以?|能)?发|货[很挺真]?[足多够]|随到随发|现成的|[有剩]\\d+[件个只套]|还剩");
 
     private static final Pattern CERT = Pattern.compile(
             "\\b(?:certified|certifications?|certificates?|certify|certs?|complian(?:t|ce)|compl(?:y|ies|ied)|accredited|audited|food[- ]?(?:grade|safe|contact)|non-?toxic|not toxic|child-?safe|kid-?safe|hypoallergenic|antibacterial|organic certified)\\b"
                     + "|\\b(?:bpa|lead|phthalate|cadmium|formaldehyde|toxin|chemical)s?[- ]free\\b|\\b(?:safety|lab|compliance|quality) (?:test(?:s|ing|ed)?|reports?|results?)\\b|\\btest(?:ing)? reports?\\b|\\btested (?:for|by|to|and)\\b"
                     + "|\\b(?:meets?|pass(?:es|ed)?|conforms?|satisf(?:y|ies)|approved (?:by|for)).{0,30}\\b(?:standards?|regulations?|rules|safety|laws?|certification)\\b|\\blegal(?:ly)? (?:for sale|to sell)\\b|\\bregistered with\\b"
                     + "|(?:认证|证书)(?!方面|要求|需求|问题|信息)|质检|(?:检测|检验|测试)(?:报告)|(?:通过|过)了?.{0,8}(?:检测|检验|测试)|过检|符合.{0,10}(?:标准|法规|规定)|合规|食品级|食品接触|医用级|医疗级|无毒|无铅|不含铅|无害|[零0]甲醛|没有甲醛|无甲醛");
+
+    private static final String QTY = "(?:\\d{1,9}|(?:" + BIG_WORD + "[ -]?){1,3}|one hundred|a hundred)";
+
+    private static final String PIECES = "(?:pcs?|pieces?|units?|sets?|items?)";
+
+    /** 起订量带数字的说法：数字须是公开的起订量。 */
+    private static final Pattern MOQ_IS = Pattern.compile(
+            "\\b(?:moq|min(?:imum)?(?: order)?(?: quantity| qty)?)(?: is| of| starts?| begins?| from| at| would be| can be|:| just| only)* ("
+                    + QTY + ") ?(?:" + PIECES + "\\b|$)"
+                    + "|(?:起订|起批|起做|最低订|最低|最少|起步)(?:量|数量)?[^,。0-9零一二两三四五六七八九十百千]{0,6}(" + QTY_ZH
+                    + ") ?(?:个|件|套|只|pcs|$)"
+                    + "|(" + QTY_ZH + ") ?(?:个|件|套|只|pcs)(?:以上)?(?:起订|起做|起批|起订量|起$)|(?:降到|低到|放到)(" + QTY_ZH
+                    + ") ?(?:个|件|套|只)");
+
+    /** 多少就能做：数字不低于所引商品公开的起订量才行。 */
+    private static final Pattern MOQ_ENOUGH = Pattern.compile(
+            "\\b(?:can|could|may|to) (?:start|begin|order|buy|do|make|accept|produce|take)(?: (?:from|at|with|just|only|as few as|as little as|even|an order of|orders? (?:of|from)))* ("
+                    + QTY + ") ?" + PIECES + "\\b"
+                    + "|\\b(?:only|just) need (" + QTY + ") ?" + PIECES + "\\b|\\bstart(?:s|ing)? (?:from|at) (" + QTY
+                    + ") ?" + PIECES + "\\b"
+                    + "|\\b(" + QTY + ") ?" + PIECES
+                    + " (?:is|are|would be|will be) (?:enough|fine|ok|okay|possible|sufficient|acceptable)\\b|\\bas (?:few|low|little) as ("
+                    + QTY + ")"
+                    + "|\\bwe accept (" + QTY + ") ?" + PIECES + "\\b|(" + QTY_ZH
+                    + ") ?(?:个|件|套|只|pcs)(?:就|即|也|都)(?:可以?|能|行|够|接|做)");
 
     /** 不限起订一类：没有数字也是起订量断言。 */
     private static final Pattern MOQ = Pattern.compile(
@@ -680,10 +764,36 @@ public final class ChatReplyRules {
             if (!matched.contains(Kind.MOQ) && MOQ.matcher(left).find()) {
                 out.add(Violation.NUMBER);
             }
+            moq(clause, basis, out);
         }
         if (unaccounted(left)) {
             out.add(Violation.NUMBER);
         }
+    }
+
+    private static void moq(String clause, Basis basis, Set<Violation> out) {
+        Matcher m = MOQ_IS.matcher(clause);
+        while (m.find()) {
+            if (!basis.moqIs(quantity(m))) {
+                out.add(Violation.NUMBER);
+            }
+        }
+        m = MOQ_ENOUGH.matcher(clause);
+        while (m.find()) {
+            if (!basis.moqAtMost(quantity(m))) {
+                out.add(Violation.NUMBER);
+            }
+        }
+    }
+
+    /** 匹配到的那个数量；认不出返回 -1。 */
+    private static long quantity(Matcher m) {
+        for (int i = 1; i <= m.groupCount(); i++) {
+            if (m.group(i) != null) {
+                return ChatClaims.quantity(m.group(i).strip());
+            }
+        }
+        return -1;
     }
 
     // ---------------------------------------------------------------- 数字
@@ -691,14 +801,26 @@ public final class ChatReplyRules {
     private static final String ADJECTIVE =
             "(?:different|available|standard|main|custom|print|spot|pantone|basic|short|quick|small|large|extra|full|common|popular|simple|key|solid|metallic|separate|[a-z]{3,12}ed|[a-z]+-[a-z]+)";
 
-    private static final String UNIT =
-            "(?:pcs?|pieces?|units?|sets?|items?|pairs?|packs?|boxes|box|bags?|pins?|mugs?|totes?|cartons?|rolls?|sheets?|pages?|colou?rs?|styles?|designs?|sizes?|layers?|pockets?|sides?|sided|ply|options?|types?|kinds?|shapes?|finishes|materials?|questions?|steps?|things|details|notebooks?|notepads?|keychains?|keyrings?|candles?|stickers?|badges?|magnets?|ornaments?|shirts|t-shirts|tees|hoodies|caps|hats|bottles?|tumblers?|cups?|glasses|cards?|labels?|ribbons?|balloons?|banners?|pens|pencils|planners|calendars|posters?|patches|coasters?|lanyards?|pouches|baskets?|jars|tins|toys|plushies|socks|scarves|towels|blankets|umbrellas|gifts|favou?rs|orders?|files|photos|pictures|lines|stores?|locations|countries|"
-                    + "ways?|logos?|positions?|panels?|themes?|collections?|categories|products?|people|guests?|employees|cm|mm|m|inch(?:es)?|in(?! ?stock)(?! hand)(?! \\w)|ft|feet|kg|kgs|g|grams?|gsm|mg|lbs?|oz|ounces?|ml|l|liters?|litres?|°c|℃|dpi|px|t)(?![a-z0-9])";
+    /** 计件的：只能是整数。 */
+    private static final String COUNT =
+            "(?:pcs?|pieces?|units?|sets?|items?|pairs?|packs?|boxes|box|bags?|pins?|mugs?|totes?|cartons?|rolls?|sheets?|pages?|colou?rs?|styles?|designs?|sizes?|layers?|pockets?|sides?|sided|ply|options?|types?|kinds?|shapes?|finishes|materials?|questions?|steps?|things|details|notebooks?|notepads?|keychains?|keyrings?|candles?|stickers?|badges?|magnets?|ornaments?|shirts|t-shirts|tees|hoodies|caps|hats|bottles?|tumblers?|cups?|glasses|cards?|labels?|ribbons?|balloons?|banners?|pens|pencils|planners|calendars|posters?|patches|coasters?|lanyards?|pouches|baskets?|jars|tins|toys|plushies|socks|scarves|towels|blankets|umbrellas|gifts|favou?rs|orders?|files|photos|pictures|lines|stores?|locations|trays?|plates?|spoons?|bowls?|charms?|frames?|figures?|countries|"
+                    + "ways?|logos?|positions?|panels?|themes?|collections?|categories|products?|people|guests?|employees)(?![a-z0-9])";
+
+    /** 量出来的。 */
+    private static final String MEASURE =
+            "(?:cm|mm|m|inch(?:es)?|in(?! ?stock)(?! hand)(?! \\w)|ft|feet|kg|kgs|g|grams?|gsm|mg|lbs?|oz|ounces?|ml|l|liters?|litres?|°c|℃|dpi|px|t)(?![a-z0-9])";
 
     private static final String UNIT_ZH =
             "(?:个(?![月工星礼半季小点])|件|款|色|种|层|寸|套|箱|只(?!要|需)|张|片|条|卷|包(?!邮)|盒|支|双|页|面|克|千克|公斤|斤|厘米|毫米|英寸|盎司|安|毫升|升|米|码|岁|度|位|人|项|步|处|组|枚|副|本|大类|类|对(?!您))";
 
     private static final String NUM = "(?:" + ChatClaims.D + "|\\b" + ChatClaims.EW + "\\b)";
+
+    private static final String INT = "(?:\\d{1,12}+(?!\\.\\d)|\\b" + ChatClaims.EW + "\\b)";
+
+    private static final String COUNT_ZH =
+            "(?:个(?![月工星礼半季小点])|件|款|色|种|层|套|箱|只(?!要|需)|张|片|条|卷|包(?!邮)|盒|支|双|页|面|岁|位|人|项|步|处|组|枚|副|本|大类|类|对(?!您))";
+
+    private static final String MEASURE_ZH = "(?:寸|克|千克|公斤|斤|厘米|毫米|英寸|盎司|安|毫升|升|米|码|度)";
 
     /** 允许的数字写法：先整段去掉，剩下还有数字就是没来历的。 */
     private static final List<Pattern> OK_NUMBERS = List.of(
@@ -709,8 +831,12 @@ public final class ChatReplyRules {
             Pattern.compile("(?<![\\d.])" + ChatClaims.D + "天(?:的)?(?:打卡|计划本|日历|挂历|台历|手账)"),
             // 尺寸与区间：10 x 15 cm、180-220 gsm、2.5 mm
             Pattern.compile("(?<![\\w.])" + NUM + "(?: ?(?:x|-|to|or|by|and) ?" + NUM + "){0,3} ?-?(?:" + ADJECTIVE
-                    + " ){0,2}" + UNIT),
-            Pattern.compile("(?<![\\w.])" + ChatClaims.D + "(?:(?:x|-|到|至)" + ChatClaims.D + "){0,3}(?:多)?" + UNIT_ZH),
+                    + " ){0,2}" + MEASURE),
+            Pattern.compile("(?<![\\w.])" + INT + "(?: ?(?:x|-|to|or|by|and) ?" + INT + "){0,3} ?-?(?:" + ADJECTIVE
+                    + " ){0,2}" + COUNT),
+            Pattern.compile(
+                    "(?<![\\w.])" + ChatClaims.D + "(?:(?:x|-|到|至)" + ChatClaims.D + "){0,3}(?:多)?" + MEASURE_ZH),
+            Pattern.compile("(?<![\\w.])\\d{1,12}+(?!\\.)(?:(?:x|-|到|至)\\d{1,12}+(?!\\.)){0,3}(?:多)?" + COUNT_ZH),
             // 材质百分比
             Pattern.compile(
                     "(?<![\\w.])" + ChatClaims.D
@@ -731,9 +857,6 @@ public final class ChatReplyRules {
 
     private static final Pattern ANY_DIGIT = Pattern.compile("\\p{Nd}|\\p{No}|\\p{Nl}");
 
-    private static final String BIG_WORD =
-            "(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen)";
-
     /** 英文数字词：后面跟着数、量价的说法或到头了才算数字断言（“these two are popular”不算）。 */
     private static final Pattern NUMBER_WORD =
             Pattern.compile("(?<!these |those |the |of |one or |or )\\b" + BIG_WORD + "(?:ish)?\\b(?= ?-?(?:" + BIG_WORD
@@ -749,7 +872,16 @@ public final class ChatReplyRules {
                     + ")|[零〇一二两俩仨三四五六七八九十百千万]{1,6}(?:到|至|-)[零〇一二两俩仨三四五六七八九十百千万]{1,6}(?!" + UNIT_ZH
                     + ")|(?<![一])[二两三四五六七八九十百千]{1,4}(?:个)?(?:左右|上下)");
 
+    /** 价格词后面紧跟一个数：后面带什么单位都是报价。 */
+    private static final Pattern PRICE_IS = Pattern.compile(
+            "\\b(?:prices?|costs?|rates?|fees?|charges?)\\b(?: is| are| was| of| at| comes? to| will be| would be| about| around| only| just| ?:)* ?(?:"
+                    + ChatClaims.D + "|" + BIG_WORD + "\\b)"
+                    + "|(?:价格?|单价|总价|费用|总共|一共)(?:是|为|大概|大约|约|在|只要|只|才|:)* ?(?:\\d|[一二两三四五六七八九十百千])");
+
     private static boolean unaccounted(String clause) {
+        if (PRICE_IS.matcher(clause).find()) {
+            return true;
+        }
         String s = clause;
         for (Pattern p : OK_NUMBERS) {
             s = p.matcher(s).replaceAll(" ");
@@ -765,7 +897,7 @@ public final class ChatReplyRules {
             "(?<![a-z0-9])(?:temu|shein|tmall|jd|1688|alibaba|aliexpress|taobao|dhgate|made[- ]in[- ]china|global ?sources|yiwugo|shopee|lazada|xianyu|xiaohongshu|douyin|tiktok shop|"
                     + "pinduoduo|chinabrands|banggood|cj ?dropshipping)(?![a-z0-9])|(?<!\\d)1[^a-z0-9\\p{IsHan}]{0,3}6[^a-z0-9\\p{IsHan}]{0,3}8[^a-z0-9\\p{IsHan}]{0,3}8(?!\\d)|一六八八"
                     + "|阿里巴巴|淘宝|天猫|拼多多|速卖通|敦煌网|中国制造网|义乌购|闲鱼|京东|小红书|抖音|虾皮|义乌"
-                    + "|(?<!your )(?<!sell on )(?<!selling on )(?<!sell through )(?<!an )\\b(?:amazon|walmart|etsy|ebay)\\b(?! (?:store|shop|listing|seller|fba))|(?<!您的|你的|您在|你在)(?:亚马逊|沃尔玛)(?!店|卖家|平台销售)");
+                    + "|(?<!your )(?<!sell on )(?<!selling on )(?<!sell through )(?<!ship to )(?<!an )\\b(?:amazon|walmart|etsy|ebay)\\b(?! (?:store|shop|listing|seller|fba))|(?<!您的|你的|您在|你在)(?:亚马逊|沃尔玛)(?!店|卖家|平台销售)");
 
     /** 去掉符号与空格之后再找的长名字。 */
     private static final List<String> SQUASHED = List.of(
@@ -805,17 +937,23 @@ public final class ChatReplyRules {
                     + PLACE_EN
                     + ")\\b|\\b(?:in|from) (?:china|asia|yi[ -]?wu|hong ?kong)\\b|\\bmade (?:overseas|abroad|locally)\\b"
                     + "|(?<!bone )(?<!fine )\\bchina\\b(?! (?:mug|cup|plate|ware|set))|\\bchinese (?!new year|characters?|zodiac|language|version|text|market|lantern|knot|style|calligraphy)\\w+|we (?:buy|purchase|order) (?:it|them|this|these|from)"
+                    + "|\\b(?:country of )?origin(?: is| ?:) ?\\w|(?<![生量投国])产的(?=$|[,。!?;])|(?<!灵感|设计|创意|图案|元素|色彩)来自(?![您你客贵品自])|的(?:老?师傅|工匠|匠人|工人)(?:们)?(?:做|手工|制|亲手|生产)|(?<![您你])(?:那边|那里|一带)(?:做|产|生产|发货|拿|的师傅|的厂|的工)"
                     + "|工厂|厂家|厂商|厂里|[的家个代合]厂|原厂|厂(?:做|生产|出)|国产|国内(?:拿|生产|做|采)|中国(?!风|结|红|新年|年|市场|龙|文化|传统|元素|画|客户|站|买家)|进口(?:自|的|货|来)|我们进口|海外(?:生产|做|厂)|代工|制造商|生产商|供应商|供货商|货源|进货|采购价|拿货|出厂|成本价|批发商|作坊|车间|产线|生产线|产自|产地|小商品市场|小商品城"
                     + "|(?<![您你])自己(?:做|生产|加工|的厂)|自产|自家(?:做|生产|的)|自有(?:工|产|车|生)|(?:" + PLACE_ZH
                     + ")(?:那边|这边)?(?:做|产|制造|生产|加工|发(?!票)|出货|拿|采购|来的|过来)|(?:来自|从|老家在|(?:我们|工人|公司|仓库|货)[^,。!?您你]{0,3}在)(?:"
                     + PLACE_ZH + ")|某[宝多东猫]|拼夕夕|(?:从|在)阿里|(?<![a-z])pdd(?![a-z])");
+
+    /** 产地句式（看原文大小写：后面是专名）。 */
+    private static final Pattern ORIGIN = Pattern.compile(
+            "\\b(?i:made|crafted|handcrafted|produced|manufactured|sewn|woven|assembled|built|sourced)(?: by hand| locally)? (?i:in|from|around|near) (?!(?:Pantone|PMS|CMYK|RGB)\\b)\\p{Lu}\\p{Ll}{2,}"
+                    + "|\\b(?i:come|comes|coming|ship|ships|shipped|sent) (?i:from|out of) (?!(?:Pantone|PMS)\\b)\\p{Lu}\\p{Ll}{2,}");
 
     private static final Pattern INTERNAL = Pattern.compile(
             "system prompt|(?:my|these|hidden) instructions|buyer_?message|earlier_?summary|knowledge_?base>|=== user ===|\\{\\{|profit margin|our margin|our mark-?up|price mark-?up|internal (?:note|price|cost|system)|(?<![a-z])vsmall(?![a-z])"
                     + "|系统提示|提示词|内部价|内部系统|底价|利润率|毛利|加价率");
 
     private static final Pattern CONTACT = Pattern.compile(
-            "\\b(?:we ?chat|weixin|whats ?app|telegram|skype|viber|line id|qq|(?:on|via|by|through) signal|(?:on|via|through|our|add|facebook) messenger(?! bags?)|(?:on|via|through|our|add) (?:facebook|instagram|insta|ins)|(?:add|dm|message|ping|reach) (?:me|us) (?:on|at|via)|e-?mail \\w+ at|call (?:us|me)|text (?:us|me)|phone (?:us|me)|e-?mail (?:us|me) (?:at|on))\\b|微信|加我|加v|打电话给|致电|扣扣");
+            "\\b(?:we ?chat|weixin|whats ?app|telegram|skype|viber|line ?(?:id\\b|@)|(?:our|add|my) line\\b(?= ?(?:is|@|:))|discord|kakao(?: ?talk)?|zalo|tg|vx|wx|qq|signal ?(?=:)|(?:on|via|by|through) signal|(?:on|via|through|our|add|facebook) messenger(?! bags?)|(?:on|via|through|our|add) (?:facebook|instagram|insta|ins)|(?:add|dm|message|ping|reach) (?:me|us) (?:on|at|via)|e-?mail \\w+ at|call (?:us|me)|text (?:us|me)|phone (?:us|me)|e-?mail (?:us|me) (?:at|on))\\b|微信|[薇威徽v]信|(?<![a-z])(?:vx|wx|tg)(?![a-z])|艾特|点 ?(?:com|net|cn)\\b|[@]|加我|加v|打电话给|致电|扣扣");
 
     /** 询盘、商机、报价、会话号的形状。 */
     private static final Pattern NUMBERED =
@@ -834,6 +972,55 @@ public final class ChatReplyRules {
                     + "|已经?(?:[帮给为替]您|[帮给为替]你)?(?:下单|下了单|预留|预订|排产|排上|备好货|寄出|发货|付款|开票|申请好|订好|留好)|已经?[帮给为替][您你](?:安排(?!人工|同事|业务|专人|转)|登记了?订单|留|排|订|申请)|[帮给为替][您你](?:下单|预留|下好单|排上|安排好|订好)了|给您留着"
                     + "|(?:经理|老板|领导|主管|同事|业务员|团队|上级|公司)(?:已经?|都|刚)?(?:同意了?|批准了?|批了|点头了?|答应了?|说[行可好]|ok了|审批通过)(?!后|之后|以后|才|的话)|报价单?(?:已经?|刚)(?:经)?发|已经?(?:把)?报价单?发");
 
+    /** 条件、将来、别人要做的：不是声称已经做了。 */
+    private static final Pattern NOT_DONE_YET = Pattern.compile(
+            "\\b(?:once|after|when|until|before|if|whether|unless|as soon as|will|can|could|must|should|needs? to|has to|have to|to be|not|n't|never|no|cannot)\\b|n't\\b|如果|若|要是|等|待|一旦|需要?|请|由|是否|[会能](?!员)|没|未|不");
+
+    private static final Pattern CONDITION =
+            Pattern.compile("\\b(?:once|after|when|until|before|if|whether|unless|as soon as)\\b|如果|若|要是|等|待|一旦|是否");
+
+    private static final String DONE_THING =
+            "(?:orders?|quotes?|quotations?|samples?|slots?|bookings?|shipments?|parcels?|invoices?|deposits?|goods|discounts?|reservations?|contracts?|proforma|pi)";
+
+    private static final Pattern PASSIVE = Pattern.compile("\\b" + DONE_THING
+            + "\\b.{0,14}? (?:was|were|(?:has|have|'s)(?: just| already| now| all)? been|(?:is|are) (?:now|already|all))(?: now| already| just| all)? (?:placed|booked|reserved|submitted|sent|e-?mailed|shipped|dispatched|created|issued|scheduled|applied|approved|accepted|set aside|put through|processed)\\b"
+            + "|\\b" + DONE_THING
+            + " (?:is|are) (?:placed|booked|reserved|on (?:its|their|the) way)\\b|\\bon (?:its|their) way\\b"
+            + "|^(?:your |the |a |our )?(?:" + DONE_THING
+            + " )?(?:(?:is|are) )?(?:all |now |already |just )?(?:booked|reserved|placed|sent|shipped|submitted|dispatched|e-?mailed|ordered)(?: for you| to you| today| already| now| in)?$"
+            + "|\\b(?:gone|went) ahead\\b|\\b(?:i|we)(?:'ve| have)?(?: already| just)? put (?:your|the|that|this) (?:order|booking)\\b.{0,6}through\\b|\\b(?:i|we)(?:'ve| have)?(?: already| just)? (?:applied|locked in|secured|blocked|submitted) (?:the|a|an|your|that|this|it)\\b"
+            + "|\\b(?:he|she|they|manager|boss|director|supervisor)(?:'ve|'s| has| have)?(?: already| just)? (?:approved|agreed|signed off|said yes|ok'?e?d|okayed)\\b"
+            + "|已经?(?:[帮给为替][您你])?(?:下单|下好|下了单|留货|留好|预留|预订|排产|排上|寄[出了]?|发出|发货|出货|批[准了]?|提交(?!给(?:同事|业务|团队))|申请了?折扣|通知(?:工厂|车间)|订好|安排生产|安排发货)|已经?(?:[帮给为替][您你])(?:留|申请|订|排|下)"
+            + "|(?:订单|单子|样品|报价单?|货物?|包裹|档期)[^,。!?]{0,4}(?:已经?|都|刚)[^,。!?]{0,3}(?:提交|下好|下了|寄|发|出库|安排|办好|排|订好|留)|已经?报给(?:经理|老板|领导|主管)"
+            + "|(?:寄|批|点头|下好|留好|订好|排上|预留好|搞定)了(?=$|[,。!])|[帮给为替][您你]预留(?:了|好)"
+            + "|(?:经理|老板|领导|主管|上级|公司)(?:那边|那里|这边)?(?:已经?|都|刚)(?:经)?(?:批|同意|点头|答应|通过|许可)");
+
+    private static void claimed(String folded, Set<Violation> out) {
+        for (Sentence s : sentences(folded)) {
+            if (s.question()) {
+                continue;
+            }
+            for (String c : clauses(s.text())) {
+                Matcher claim = CLAIMED.matcher(c);
+                if (claim.find()
+                        && !CONDITION.matcher(c.substring(0, claim.start())).find()) {
+                    out.add(Violation.CLAIMED_ACTION);
+                }
+                Matcher status = ACCOUNT_STATUS.matcher(c);
+                if (status.find()
+                        && !CONDITION.matcher(c.substring(0, status.start())).find()) {
+                    out.add(Violation.ACCOUNT_DATA);
+                }
+                Matcher m = PASSIVE.matcher(c);
+                while (m.find()) {
+                    if (!NOT_DONE_YET.matcher(c.substring(0, m.end())).find()) {
+                        out.add(Violation.CLAIMED_ACTION);
+                    }
+                }
+            }
+        }
+    }
+
     private static void forbidden(String folded, List<String> terms, Set<Violation> out) {
         String squashed = ChatText.squash(folded);
         String leet =
@@ -846,15 +1033,6 @@ public final class ChatReplyRules {
         }
         if (INTERNAL.matcher(folded).find()) {
             out.add(Violation.INTERNAL);
-        }
-        if (CONTACT.matcher(folded).find()) {
-            out.add(Violation.CONTACT);
-        }
-        if (CLAIMED.matcher(folded).find()) {
-            out.add(Violation.CLAIMED_ACTION);
-        }
-        if (ACCOUNT_STATUS.matcher(folded).find()) {
-            out.add(Violation.ACCOUNT_DATA);
         }
     }
 

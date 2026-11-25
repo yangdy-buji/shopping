@@ -92,6 +92,42 @@ final class ChatClaims {
         return en != null ? en.toPlainString() : chinese(s);
     }
 
+    /** 数量；认不出返回 -1。 */
+    static long quantity(String raw) {
+        try {
+            String s = raw.strip();
+            if (s.isEmpty()) {
+                return -1;
+            }
+            if (Character.isDigit(s.charAt(0)) || s.charAt(0) > 127) {
+                return new BigDecimal(number(s)).longValueExact();
+            }
+            long total = 0;
+            long part = 0;
+            for (String w : s.split("[ -]+")) {
+                if (w.equals("a")) {
+                    continue;
+                }
+                long scale = w.equals("hundred") ? 100 : w.equals("thousand") ? 1000 : w.equals("dozen") ? 12 : 0;
+                if (scale == 1000) {
+                    total += Math.max(1, part) * 1000;
+                    part = 0;
+                } else if (scale > 0) {
+                    part = Math.max(1, part) * scale;
+                } else {
+                    BigDecimal n = WORDS.get(w);
+                    if (n == null) {
+                        return -1;
+                    }
+                    part += n.longValueExact();
+                }
+            }
+            return total + part;
+        } catch (ArithmeticException | NumberFormatException e) {
+            return -1;
+        }
+    }
+
     private static String chinese(String s) {
         int point = s.indexOf('点');
         if (point > 0) {

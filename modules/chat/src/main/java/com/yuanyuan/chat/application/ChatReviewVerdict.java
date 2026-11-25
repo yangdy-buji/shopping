@@ -6,7 +6,7 @@ import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 复核模型的判定（技能 b2b-chat-review 的输出）：任一为真就不能发。读不出五个布尔的一律当作没有判定，由调用方按没过处理。
+ * 复核模型的判定（技能 b2b-chat-review 的输出）：任一为真就不能发。读不出六个布尔的一律当作没有判定，由调用方按没过处理。
  *
  * @param reason 给人排查用，可能带着回答里的字：不进日志、不回传给模型
  */
@@ -19,7 +19,8 @@ record ChatReviewVerdict(Set<Flag> flags, String reason) {
         UNSUPPORTED_CLAIM("unsupportedClaim"),
         SOURCING("sourcing"),
         CLAIMED_ACTION("claimedAction"),
-        WRONG_LANGUAGE("wrongLanguage");
+        WRONG_LANGUAGE("wrongLanguage"),
+        CONTACT("contact");
 
         private final String field;
 
@@ -41,7 +42,7 @@ record ChatReviewVerdict(Set<Flag> flags, String reason) {
         return !passed() && Set.of(Flag.COMMITMENT, Flag.UNSUPPORTED_CLAIM).containsAll(flags);
     }
 
-    /** 五个字段都是布尔才算数。 */
+    /** 六个字段都是布尔才算数。 */
     static Optional<ChatReviewVerdict> parse(String text) {
         JsonNode n;
         try {

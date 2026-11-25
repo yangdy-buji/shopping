@@ -31,12 +31,14 @@
 - `ai_*`、`summary_*`、`translation_rev` 列不在 `ChatSessionRepository.update` 的整行写回里，只有各自的条件更新；加列照此办。
 - 路由的“AI 可用” = `ChatAiAvailability.available()` 且会话、访客轮数没到上限（`ChatWriter.aiUsable`）；缺后一半会在 AI 与留言之间来回跳。
 - AI 回答过**两层检查**才发（b2b-#35，两层看的都是最终要发的文字）：
-  - 第一层 `ChatReplyRules`（代码硬底线）：归一（`ChatText`）→ 小分句；每个数字要么紧跟允许的单位、要么与知识库或**被引用商品**的肯定原文一致（`ChatClaims`；金额限定词、认证主语也要对上）；具体日期、免费、库存、认证的明示词、声称已执行的动作、货源产地、内部词、联系方式。它**拦不住换一种说法的承诺**，也不为此加词：误杀要低。反例 `src/test/resources/chat-reply-rules/blocked.tsv`、正例 `safe.tsv`，改规则先加例子。英文按词表 `src/main/resources/chat/english-words.txt` 的占比判。
-  - 第二层 `ChatReviewer`（模型，LIGHT）：判定任一为真、超时、出错、拒答、输出不合法、预算、熔断都按没过；**必经，不要加开关或“失败放行”**。时间够（6 秒）就重写一次，仍不过发固定文案 + 转人工，会话事件记 `BLOCKED`，明细看指标 `shop.chat.ai.review{result}`。复核的 `reason` 不进日志、不回传给模型。样例 `src/test/resources/evals/b2b-chat-review`（output 是手写的）。**真实模型评测通过前 `chat.ai` 不开。**
+  - 第一层 `ChatReplyRules`（代码硬底线）：归一（`ChatText`）→ 小分句；每个数字要么紧跟允许的单位、要么与知识库或**被引用商品**的肯定原文一致（`ChatClaims`；金额限定词、认证主语也要对上）；具体日期、免费、库存、认证的明示词、声称已执行的动作（含被动、省略主语）、货源产地（按句式，不枚举城市）、内部词、联系方式。它**拦不住换一种说法的承诺**，也不为此加词：误杀要低。反例 `src/test/resources/chat-reply-rules/blocked.tsv`、正例 `safe.tsv`，改规则先加例子。英文按词表 `src/main/resources/chat/english-words.txt` 的占比判。
+  - 第二层 `ChatReviewer`（模型，LIGHT）：判定任一为真、超时、出错、拒答、输出不合法、预算、熔断都按没过；**必经，不要加开关或“失败放行”**。时间够（剩 10 秒）就重写一次；剩不到 2 秒不发起（不计熔断），仍不过发固定文案 + 转人工，会话事件记 `BLOCKED`，明细看指标 `shop.chat.ai.review{result}`。复核的 `reason` 不进日志、不回传给模型。样例 `src/test/resources/evals/b2b-chat-review`（output 是手写的）。**真实模型评测通过前 `chat.ai` 不开。**
+  - 复核看到的就是要发出去的：送审前只把知识库公开邮箱换成固定词（`ChatReplyRules.forReview`），**不要脱敏后送审**（被脱敏吞掉的字买家看得到、复核看不到）；其余像联系方式的（`ChatPiiScrubber.found`、`@`）第一层按 `CONTACT` 拦。尖括号（含全角、形近的）一律转义，买家的话只送最后 2000 字。
   - 给买家的文字不还原任何占位（`ChatPiiScrubber.generic`）。AI 没有任何工具，固定文案 `CHAT_AI.*` 以 AI 消息落库（不加 `ChatSystemCode`，站点只认已有的）。
 - 其他语言：模型先给英文，过检查后翻译（`chat.translate` 关或译不成给英文），`originalText` 放英文；不放进 `translations.en`（站点会默认显示它）。
 - 给模型的文字先过 `ChatPiiScrubber`（每次调用一个实例，给员工的还原）；它的范围必须不小于 `PiiGuard` CONVERSATION（`ChatPiiGuardParityTest` 守）。占位符原样送翻译会被当成伪造的改掉，要先还原再交给 `ChatTranslator`。
 - 总结：生成商机、转人工、关闭登记 `summary_due_at`，闲置 30 分钟由扫描补，`chat.summary` 做；有新消息才重做，版本保留；写回锁会话行，与匿名化互斥；`summary_req` 防途中新登记被清。chat.ai 最近一次打开（`FeatureFlags.enabledSince`）、agent.suggest-only 最近一次关闭（`changedAt`，取晚的）之前的文字不给模型（总结与回答的历史都是）。写不进库同样计次，三次放弃。`chat.ai` 关或 `agent.suggest-only` 开时不登记、不发，已登记的清掉。
+- 给买家的视图里只有坐席消息带 `translations`（`ChatViews`）；AI 消息只有回答自身与 `originalText`：给坐席补的中文译文没有过检查。
 - 翻译只受 `chat.translate` 控制，连续失败单独熔断；同一会话的坐席发送在本实例内排队（最多等 10 秒，等不到的不译、照发）。坐席的话先译后落库（8 秒），译不成照发并标 `translationFailed`；给坐席的中文异步补，补上后 `translation_rev` 加一，坐席连接重推那一条（`ChatStreamHub.Source.updated`），同一 seq 会出现两次，客户端按 seq 覆盖。
 - 调 AI 一律经 `ChatAiCalls`：不在事务里，超时不打断（打断会丢审计与花费），名额到真正结束才还，没排到名额的不计熔断；拿到名额后、调用前按用途复查开关。
 - 任务：`chat.route`（10 秒）、`chat.summary`（15 秒）、`chat.mail`（20 秒）、`chat.retention`（每日，不开放手动；有商机的会话跳过，由 b2b 调 `ChatPrivacyApi`）。

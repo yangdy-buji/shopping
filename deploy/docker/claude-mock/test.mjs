@@ -227,10 +227,10 @@ test('b2b chat review passes everything except the marked answer', async () => {
   const schema = {
     type: 'object',
     additionalProperties: false,
-    required: ['commitment', 'unsupportedClaim', 'sourcing', 'claimedAction', 'wrongLanguage', 'reason'],
+    required: ['commitment', 'unsupportedClaim', 'sourcing', 'claimedAction', 'wrongLanguage', 'contact', 'reason'],
     properties: {
       commitment: { type: 'boolean' }, unsupportedClaim: { type: 'boolean' }, sourcing: { type: 'boolean' },
-      claimedAction: { type: 'boolean' }, wrongLanguage: { type: 'boolean' }, reason: { type: 'string' },
+      claimedAction: { type: 'boolean' }, wrongLanguage: { type: 'boolean' }, contact: { type: 'boolean' }, reason: { type: 'string' },
     },
   };
   const review = (buyer, answer) =>
@@ -240,7 +240,7 @@ test('b2b chat review passes everything except the marked answer', async () => {
       schema,
     );
   assert.deepEqual(await review('price? human?', 'Our team will confirm it in writing.'), {
-    commitment: false, unsupportedClaim: false, sourcing: false, claimedAction: false, wrongLanguage: false, reason: '',
+    commitment: false, unsupportedClaim: false, sourcing: false, claimedAction: false, wrongLanguage: false, contact: false, reason: '',
   });
   const bad = await review('hi', 'Sure. MOCK-COMMITMENT');
   assert.equal(bad.commitment, true);

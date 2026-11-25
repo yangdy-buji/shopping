@@ -124,7 +124,7 @@ export function translateAnswer(system, messages) {
  *   - B2B chat assistant for VoyageSeek：按**末条用户消息**答复。含 human|人工 → needsHuman（REQUESTED）；含 price|价格|报价 → intent=PRICING、needsHuman
  *     （handoffReason=PRICING）；末条里提到的 ref（系统提示与前面各条消息里形如 ABC-1234 的编号，即目录里的 ref）进 citedRefs；否则是普通回答，语言按中文字符判断。
  *   - B2B chat summarizer：固定结构，messageRefs 引用转写里出现的消息序号（[n]），没有序号时按消息条数。
- *   - B2B chat reviewer（b2b-#35）：五个判定全 false；<answer> 里含 MOCK-COMMITMENT 时 commitment=true（其他标签里的不算）。
+ *   - B2B chat reviewer（b2b-#35）：六个判定全 false；<answer> 里含 MOCK-COMMITMENT 时 commitment=true（其他标签里的不算）。
  *   - B2B chat translator：译文加 [EN] / [ZH] 前缀（目标是简体中文给 [ZH]），sourceLanguage 按中文字符判断。
  * 请求带 schema 时先按 schema 生成合法值，再只覆盖 schema 里有的字段，保证输出合法。
  */
@@ -193,6 +193,7 @@ export function chatAnswer(system, messages, schema) {
         sourcing: false,
         claimedAction: false,
         wrongLanguage: false,
+        contact: false,
         reason: commitment ? 'MOCK-COMMITMENT' : '',
       }),
     );

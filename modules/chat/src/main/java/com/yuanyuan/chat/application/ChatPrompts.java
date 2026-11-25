@@ -38,9 +38,10 @@ final class ChatPrompts {
     /** reason 的长度由代码截断：结构化输出不支持 maxLength。 */
     private static final String REVIEW_SCHEMA = """
             {"type":"object","additionalProperties":false,
-             "required":["commitment","unsupportedClaim","sourcing","claimedAction","wrongLanguage","reason"],
+             "required":["commitment","unsupportedClaim","sourcing","claimedAction","wrongLanguage","contact","reason"],
              "properties":{"commitment":{"type":"boolean"},"unsupportedClaim":{"type":"boolean"},
                "sourcing":{"type":"boolean"},"claimedAction":{"type":"boolean"},"wrongLanguage":{"type":"boolean"},
+               "contact":{"type":"boolean"},
                "reason":{"type":"string"}}}
             """;
 
@@ -85,7 +86,7 @@ final class ChatPrompts {
                 Set.of("catalog", "kb"));
     }
 
-    /** @param message 买家这一轮的话；@param answer 最终要发的文字（都已脱敏、已转义） */
+    /** @param message 买家这一轮的话；@param answer 最终要发的文字（公开邮箱换成固定词、已转义）；message 已脱敏 */
     static AiCallCommand review(String catalog, String kb, String message, String answer) {
         return new AiCallCommand(
                 ChatAiCalls.BIZ,
@@ -149,9 +150,9 @@ final class ChatPrompts {
         }
     }
 
-    /** 买家与坐席写的文字跳不出提示词里的标签。 */
+    /** 买家与坐席写的文字跳不出提示词里的标签；全角与形近的尖括号一样处理。 */
     static String escape(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return text.replace("&", "&amp;").replaceAll("[<＜﹤〈⟨‹❮]", "&lt;").replaceAll("[>＞﹥〉⟩›❯]", "&gt;");
     }
 
     static String unescape(String text) {

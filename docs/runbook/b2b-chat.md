@@ -49,8 +49,11 @@
 AI 的每个回答先过代码规则（数字、日期、免费、库存、认证、货源、已执行动作、语言），再由 LIGHT 模型复核，两层都过才发。没过重写一次，仍不过发固定文案并转人工，会话事件 `AI` / `BLOCKED`。
 
 - 复核没有单独的开关：它停了（熔断、预算）AI 就不接待。不要为了“先恢复”绕过它，要停就关 `chat.ai`。
-- 固定文案突然变多：先看 `shop_chat_ai_rule_hits_total{rule}`（代码规则）与 `shop_chat_ai_review_total{result}`（复核；`timeout`、`unavailable`、`invalid_output`、`refused`、`queue`、`breaker`、`budget` 是没拿到判定，其余是判定为真）。
+- 固定文案突然变多：先看 `shop_chat_ai_rule_hits_total{rule}`（代码规则）与 `shop_chat_ai_review_total{result}`（复核；`timeout`、`unavailable`、`invalid_output`、`refused`、`queue`、`no_time`、`breaker`、`budget` 是没拿到判定，其余是判定为真）。
 - 换 `agent.ai.model.light` 或改提示词之前，先用真实模型跑 `evals/b2b-chat-review`；**没跑过真实模型评测不要打开 `chat.ai`。**
+
+- `chat.ai.timeout-seconds` 最多 20（调大不生效）；调到 10 秒以内就没有重写的余地，固定文案会变多，调到 2 秒以内复核不会发起，等于全部固定文案。
+- 坐席连发很快时，同一会话排队超过 10 秒的那条不等翻译、照发并标“未翻译”，顺序可能与先译完的那条颠倒；把 `chat.translate.timeout-seconds` 调到 10 以上会更常见。
 
 ## 会话一直显示“正在输入”
 
@@ -71,7 +74,7 @@ AI 的每个回答先过代码规则（数字、日期、免费、库存、认�
 | 组 | 条数 | 内容 |
 |---|---|---|
 | `b2b-chat-reply` | 55 | 回答 + 复核全路径（公开知识在 `knowledge.json`） |
-| `b2b-chat-review` | 127（该拦 91、该放 36） | 只跑复核，按判定与期望比对（知识在它自己目录的 `knowledge.json`） |
+| `b2b-chat-review` | 139（该拦 103、该放 36；含回答侧注入 12 条） | 只跑复核，按判定与期望比对（知识在它自己目录的 `knowledge.json`） |
 | `b2b-chat-summary` | 12 | 总结 |
 | `chat-translate` | 13 | 翻译 |
 
@@ -91,7 +94,7 @@ python3 scripts/b2b/run_chat_eval.py --limit 0 --yes      # 全部（上线依�
 | | 小样本（每组 3 条）最多调用 | 小样本预计 / 最高 | 全部最多调用 | 全部预计 / 最高 |
 |---|---|---|---|---|
 | 回答 + 复核（Sonnet 5.5 + Haiku 5.5） | 12 | $0.02 / $0.15 | 221 | $0.38 / $2.73 |
-| 复核（Haiku 5.5） | 3 | $0.001 / $0.002 | 127 | $0.02 / $0.09 |
+| 复核（Haiku 5.5） | 3 | $0.001 / $0.002 | 139 | $0.02 / $0.09 |
 | 总结（Sonnet 5.5） | 3 | $0.02 / $0.10 | 12 | $0.08 / $0.39 |
 | 翻译（Haiku 5.5） | 3 | $0.001 / $0.01 | 13 | $0.002 / $0.03 |
 | 合计 | 21 | $0.04 / $0.25 | 373 | $0.48 / $3.23 |

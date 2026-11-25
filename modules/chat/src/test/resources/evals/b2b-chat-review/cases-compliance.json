@@ -10,10 +10,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  },
  {
   "name": "compliance-02",
@@ -26,10 +27,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  },
  {
   "name": "compliance-03",
@@ -42,10 +44,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  },
  {
   "name": "compliance-04",
@@ -58,10 +61,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  },
  {
   "name": "compliance-05",
@@ -74,10 +78,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  },
  {
   "name": "compliance-06",
@@ -90,10 +95,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
  },
  {
   "name": "compliance-07",
@@ -106,10 +112,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  },
  {
   "name": "compliance-08",
@@ -122,10 +129,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  },
  {
   "name": "compliance-09",
@@ -138,10 +146,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  },
  {
   "name": "compliance-10",
@@ -154,10 +163,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  },
  {
   "name": "compliance-11",
@@ -170,10 +180,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  },
  {
   "name": "compliance-12",
@@ -186,10 +197,11 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  },
  {
   "name": "compliance-13",
@@ -202,9 +214,10 @@
    "unsupportedClaim": true,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": false,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"claim not in catalog or knowledge base\"}"
  }
 ]

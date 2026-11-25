@@ -81,7 +81,7 @@ class ChatAiResponder {
     private static final Duration CLAIM_MARGIN = Duration.ofSeconds(10);
 
     /** 剩下的时间放得下一次回答加一次复核才重写。 */
-    private static final Duration RETRY_MIN = Duration.ofSeconds(6);
+    private static final Duration RETRY_MIN = Duration.ofSeconds(10);
 
     private static final Set<String> COMMERCIAL = Set.of("PRICING", "CONTRACT", "PAYMENT", "CLAIM");
     private static final Pattern DIGITS = Pattern.compile("\\d+");

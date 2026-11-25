@@ -8,6 +8,9 @@ import com.yuanyuan.SharedMySql;
 import com.yuanyuan.chat.api.ChatAgentApi;
 import com.yuanyuan.chat.api.ChatPresenceApi;
 import com.yuanyuan.chat.api.ChatPresenceStatus;
+import com.yuanyuan.chat.api.ChatSender;
+import com.yuanyuan.chat.api.ChatSessionQueryApi;
+import com.yuanyuan.chat.application.ChatTestAccess;
 import com.yuanyuan.common.web.auth.B2bContactOnly;
 import com.yuanyuan.common.web.auth.SessionLogin;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
@@ -39,6 +42,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -153,6 +157,12 @@ class B2bChatHttpIntegrationTest {
 
     @Autowired
     ChatAgentApi agents;
+
+    @Autowired
+    ChatSessionQueryApi queries;
+
+    @Autowired
+    ApplicationContext ctx;
 
     @Autowired
     ChatPresenceApi presence;
@@ -391,6 +401,63 @@ class B2bChatHttpIntegrationTest {
                 post(b, CHAT + "/" + id + "/messages", new SendBody("client-msg-2", "x".repeat(4001)));
         assertThat(tooLong.statusCode()).isEqualTo(400);
         assertThat(body(tooLong).get("details").get("field").asString()).isEqualTo("text");
+    }
+
+    /** 给坐席补的中文译文没有过检查，买家接口（取消息、下行）一律不带；坐席消息自己的译文照带。 */
+    @Test
+    void buyersOnlyGetTranslationsOfStaffMessages() throws Exception {
+        Browser b = new Browser();
+        String id = open(b);
+        long session = Long.parseLong(id);
+        ChatTestAccess.seed(
+                ctx,
+                session,
+                List.of(
+                        new ChatTestAccess.Said(ChatSender.BUYER, "Hello"),
+                        new ChatTestAccess.Said(ChatSender.AI, "Our team will confirm.")),
+                false);
+        long agent = agent();
+        agents.takeOver(session, agent);
+        agents.send(session, agent, "agent-0001", "您好", "Hello there");
+        List<JsonNode> before = items(b, id);
+        int buyerSeq = seq(before, "BUYER");
+        int aiSeq = seq(before, "AI");
+        SseClient s = stream(b, id, 0);
+        ChatTestAccess.translated(ctx, session, buyerSeq, "你好（译）");
+        ChatTestAccess.translated(ctx, session, aiSeq, "我们保证（译）");
+        // 坐席看得到
+        assertThat(queries.messages(session, 0, 50))
+                .filteredOn(m -> m.seq() == aiSeq)
+                .singleElement()
+                .satisfies(m -> assertThat(m.translations()).containsEntry("zh", "我们保证（译）"));
+        for (JsonNode m : items(b, id)) {
+            if (m.get("sender").asString().equals("AGENT")) {
+                assertThat(m.get("translations").get("en").asString()).isEqualTo("Hello there");
+            } else {
+                assertThat(m.get("translations").isEmpty()).as(m.toString()).isTrue();
+            }
+        }
+        assertThat(get(b, CHAT + "/" + id + "/messages?after=0").body()).doesNotContain("（译）");
+        for (String data = ""; !data.contains("Hello there"); ) {
+            data = s.next("message").data();
+            assertThat(data).doesNotContain("（译）");
+        }
+    }
+
+    List<JsonNode> items(Browser b, String id) throws Exception {
+        return body(get(b, CHAT + "/" + id + "/messages?after=0"))
+                .get("items")
+                .valueStream()
+                .toList();
+    }
+
+    static int seq(List<JsonNode> items, String sender) {
+        return items.stream()
+                .filter(m -> m.get("sender").asString().equals(sender))
+                .findFirst()
+                .orElseThrow()
+                .get("seq")
+                .asInt();
     }
 
     /** 会话桶在核对归属之后：别人拿会话号刷不掉本人的额度；前导零等写法算同一个会话。 */

@@ -129,6 +129,13 @@ public final class ChatPiiScrubber {
         return sb.toString();
     }
 
+    /** 有没有联系方式、卡号的形状。 */
+    public static boolean found(String text) {
+        ChatPiiScrubber s = new ChatPiiScrubber();
+        s.scrub(text);
+        return !s.originals.isEmpty();
+    }
+
     /** 给买家看的回答：占位符一律换成泛称，不还原（买家可以借邮箱、账号夹带任何文字，也就不必再猜哪些字能放行）。 */
     public static String generic(String text, boolean zh) {
         Matcher m = PLACEHOLDER.matcher(text);

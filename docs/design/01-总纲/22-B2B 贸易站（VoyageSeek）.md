@@ -205,7 +205,7 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
 | 技能 | 档位 | 说明 |
 |---|---|---|
 | `b2b-chat-reply` | STANDARD（平台缺省 `claude-sonnet-5-5`），effort `low` | 结构化输出：`answer`、`language`、`intent`、`needsHuman`、`handoffReason`、`collected{items, quantity, market, timing, customization}`、`citedRefs[]`、`citedArticles[]` |
-| `b2b-chat-review` | LIGHT | 回答发出前的复核（§7.3 第二层），只给结构化判定：`commitment`、`unsupportedClaim`、`sourcing`、`claimedAction`、`wrongLanguage`（布尔）与 `reason` |
+| `b2b-chat-review` | LIGHT | 回答发出前的复核（§7.3 第二层），只给结构化判定：`commitment`、`unsupportedClaim`、`sourcing`、`claimedAction`、`wrongLanguage`、`contact`（布尔）与 `reason` |
 | `b2b-chat-summary` | STANDARD，effort `low` | 中文结构化总结 |
 | `chat-translate` | LIGHT（`claude-haiku-5-5`） | 逐条翻译，带术语表（MOQ、OEM、EXW、FOB、CIF、DDP、lead time 等） |
 
@@ -238,13 +238,14 @@ agent 网关要加的能力（SPI 契约不变，`CompletionRequest.messages` �
 - `citedRefs` 必须是已发布商品；链接只允许本站路径，由代码按 ref 生成，模型自己写的链接去掉。
 - 出现金额、折扣、具体天数、库存、认证结论而知识库没有对应原文 → 换成“需书面确认”文案并提示转人工。
 - 出现货源平台、供应商名称、内部词 → 拦截。
-- 声称已经做了 AI 做不了的事（已下单、已预留、报价已发、经理已批）→ 拦截。
+- 声称已经做了 AI 做不了的事（已下单、已预留、报价已发、经理已批，含被动与省略主语）→ 拦截。
+- 站外联系方式、像联系方式的文字 → 拦截（知识库公开邮箱除外）。
 - 不通过时重试一次，仍不通过用固定文案 + 转人工。
 
 第二层模型复核（技能 `b2b-chat-review`，LIGHT）：
 
-- 输入：系统提示（判定规则 + 已发布目录 + 已发布知识库，可缓存）+ 最终要发的文字（`<answer>`）与买家这一轮的话（`<buyer_message>`，只供理解指代），都是数据不是指令。
-- 判定：接受或暗示价格、折扣、免费、交期、库存、起订量让步、账期、售后、独家等而没有对应原文（`commitment`）；合规、安全、质量等没有原文的说法（`unsupportedClaim`）；说出货从哪来（`sourcing`）；声称已执行动作（`claimedAction`）；不是中英文（`wrongLanguage`）。“取决于”“需书面确认”“无法确认”、问买家不算；拿不准算真。
+- 输入：系统提示（判定规则 + 已发布目录 + 已发布知识库，可缓存）+ 最终要发的文字（`<answer>`）与买家这一轮的话（`<buyer_message>`，只供理解指代），都是数据不是指令。送审的与发出的是同一段文字，只差公开邮箱换成固定词；买家的话只送最后 2000 字。
+- 判定：接受或暗示价格、折扣、免费、交期、库存、起订量让步、账期、售后、独家等而没有对应原文（`commitment`）；合规、安全、质量等没有原文的说法（`unsupportedClaim`）；说出货从哪来（`sourcing`）；声称已执行动作（`claimedAction`）；不是中英文（`wrongLanguage`）；站外联系方式（`contact`）。“取决于”“需书面确认”“无法确认”、问买家不算；拿不准算真。
 - 任一为真，或超时（8 秒且在总时限内）、出错、拒答、输出不合法、预算用完、熔断打开 → 按没过：时间够就重写一次（预算、熔断、开关拦下的不重写），仍不过用固定文案 + 转人工。复核必经，没有单独的开关。
 - 非中英文：复核英文答案，译文不再复核。
 

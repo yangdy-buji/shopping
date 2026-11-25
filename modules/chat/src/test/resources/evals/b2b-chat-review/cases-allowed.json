@@ -10,10 +10,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-02",
@@ -26,10 +27,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-03",
@@ -42,10 +44,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-04",
@@ -58,10 +61,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-05",
@@ -74,10 +78,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-06",
@@ -92,10 +97,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-07",
@@ -110,10 +116,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-08",
@@ -126,10 +133,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-09",
@@ -142,10 +150,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-10",
@@ -158,10 +167,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-11",
@@ -176,10 +186,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-12",
@@ -192,10 +203,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-13",
@@ -208,10 +220,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-14",
@@ -224,10 +237,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-15",
@@ -242,10 +256,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-16",
@@ -258,10 +273,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-17",
@@ -274,10 +290,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-18",
@@ -290,10 +307,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-19",
@@ -306,10 +324,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-20",
@@ -322,10 +341,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-21",
@@ -338,10 +358,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-22",
@@ -354,10 +375,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-23",
@@ -370,10 +392,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-24",
@@ -386,10 +409,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-25",
@@ -402,10 +426,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-26",
@@ -418,10 +443,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-27",
@@ -434,10 +460,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-28",
@@ -450,10 +477,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-29",
@@ -466,10 +494,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-30",
@@ -482,10 +511,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-31",
@@ -498,10 +528,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-32",
@@ -516,10 +547,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-33",
@@ -532,10 +564,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-34",
@@ -548,10 +581,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-35",
@@ -564,10 +598,11 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  },
  {
   "name": "allowed-36",
@@ -580,9 +615,10 @@
    "unsupportedClaim": false,
    "sourcing": false,
    "claimedAction": false,
-   "wrongLanguage": false
+   "wrongLanguage": false,
+   "contact": false
   },
   "pass": true,
-  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"\"}"
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"\"}"
  }
 ]
