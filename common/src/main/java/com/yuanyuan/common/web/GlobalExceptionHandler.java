@@ -28,6 +28,7 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.util.DisconnectedClientHelper;
@@ -135,9 +136,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorBody> handleUnexpected(Exception e, Locale locale, HttpServletRequest request) {
-        // 长连接（SSE）的对端断开：容器把写失败作为异步分发的异常送回来，响应早已提交，没有可写的，也不是故障
-        if (request.getDispatcherType() == DispatcherType.ASYNC
-                && DisconnectedClientHelper.isClientDisconnectedException(e)) {
+        // 长连接（SSE）的对端断开：容器把写失败作为异步分发的异常送回来，响应早已提交，没有可写的，也不是故障。
+        // AsyncRequestNotUsableException 只会是这种情况（断开与收尾同时发生时，分发类型不一定是 ASYNC）
+        if (e instanceof AsyncRequestNotUsableException
+                || (request.getDispatcherType() == DispatcherType.ASYNC
+                        && DisconnectedClientHelper.isClientDisconnectedException(e))) {
             log.debug(
                     "client disconnected from an async response: {}",
                     e.getClass().getSimpleName());
