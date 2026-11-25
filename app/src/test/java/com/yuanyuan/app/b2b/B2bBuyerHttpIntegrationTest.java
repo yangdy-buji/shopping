@@ -5,7 +5,9 @@ import static org.awaitility.Awaitility.await;
 
 import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
+import com.yuanyuan.b2b.api.B2bViewer;
 import com.yuanyuan.b2b.api.BuyerQuoteApi;
+import com.yuanyuan.b2b.api.CompanyAdminApi;
 import com.yuanyuan.channel.open.api.HumanVerificationApi;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.storage.ObjectStorage;
@@ -71,6 +73,8 @@ import org.springframework.session.Session;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
@@ -237,6 +241,12 @@ class B2bBuyerHttpIntegrationTest {
             return Optional.ofNullable(pdfs.get(contactId + "/" + quoteNo));
         }
     }
+
+    @Autowired
+    CompanyAdminApi companies;
+
+    @Autowired
+    PlatformTransactionManager txManager;
 
     @LocalServerPort
     int port;
@@ -521,6 +531,45 @@ class B2bBuyerHttpIntegrationTest {
         assertThat(r.json().get("code").asString()).isEqualTo("COMMON_UNAUTHENTICATED");
         // 同时没有了会话的上传要人机验证
         assertThat(b.browser().upload("a.pdf", pdf(), null).status()).isEqualTo(422);
+    }
+
+    /** 后台更正邮箱（b2b-#37）：旧会话立即失效，新邮箱验证、联系人重新 ACTIVE 之后也不复活。 */
+    @Test
+    void correctingTheEmailEndsOldSessionsForGood() throws Exception {
+        Buyer idle = signedIn();
+        Buyer busy = new Buyer(new Browser(), idle.email(), idle.inquiryNo(), idle.contactId());
+        // 同一联系人的第二个浏览器
+        busy.browser().get("/config");
+        assertThat(busy.browser()
+                        .post("/auth/link", Map.of("email", idle.email(), "language", "en", "turnstileToken", human()))
+                        .status())
+                .isEqualTo(202);
+        assertThat(busy.browser()
+                        .post("/auth/consume", Map.of("token", token(mailTo(idle.email(), "sign-in"))))
+                        .status())
+                .isEqualTo(200);
+        assertThat(busy.browser().get("/me").status()).isEqualTo(200);
+
+        String fresh = email();
+        int version = jdbc.sql("SELECT version FROM b2b_contact WHERE id = ?")
+                .param(idle.contactId())
+                .query(Integer.class)
+                .single();
+        new TransactionTemplate(txManager)
+                .executeWithoutResult(
+                        x -> companies.correctEmail(idle.contactId(), version, fresh, new B2bViewer(1L, true)));
+        assertThat(busy.browser().get("/config").json().get("signedIn").asBoolean())
+                .isFalse();
+        assertThat(busy.browser().get("/me").status()).isEqualTo(401);
+
+        Browser owner = new Browser();
+        Reply in = owner.post("/auth/consume", Map.of("token", token(mailTo(fresh, "sign-in"))));
+        assertThat(in.status()).as(in.text()).isEqualTo(200);
+        assertThat(owner.get("/me").json().get("email").asString()).isEqualTo(fresh);
+        // 期间一个请求都没发过的旧浏览器
+        assertThat(idle.browser().get("/me").status()).isEqualTo(401);
+        assertThat(busy.browser().get("/me").status()).isEqualTo(401);
+        assertThat(owner.get("/me").status()).isEqualTo(200);
     }
 
     // ---------------------------------------------------------------- 登录链接

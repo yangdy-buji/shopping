@@ -51,6 +51,20 @@ class B2bMails {
                 buyer(language));
     }
 
+    /** 更正邮箱后给新邮箱的验证链接（与登录链接同一封）；事件监听器用，每个事件一封。 */
+    void emailChanged(long contactId, String email, String language, String eventId, String url) {
+        sender.sendForEvent(
+                new SendNowCommand(
+                        "b2b-email-changed:" + eventId,
+                        "B2B_LOGIN_LINK",
+                        EMAIL,
+                        CONTACT,
+                        contactId,
+                        email,
+                        Map.of("loginUrl", url)),
+                buyer(language));
+    }
+
     /** 事件监听器用：没发成抛出，由补投重试。items 只来自目录标题。 */
     void inquiryConfirm(
             long contactId, String email, String language, long inquiryId, String inquiryNo, String items, String url) {

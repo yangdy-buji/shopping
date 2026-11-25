@@ -200,6 +200,7 @@ class OpportunityService implements OpportunityAdminApi {
                 OpportunityQueue.valueOf(o.queue()),
                 InquiryType.valueOf(o.type()),
                 InquirySource.valueOf(o.source()),
+                o.companyId(),
                 blankToNull(v.companyName()),
                 o.market(),
                 o.categoryId(),
@@ -241,6 +242,7 @@ class OpportunityService implements OpportunityAdminApi {
             contacts.find(id)
                     .ifPresent(c -> out.add(new ContactCard(
                             id,
+                            c.version(),
                             id == o.contactId(),
                             c.active(),
                             anonymized(c),
@@ -747,8 +749,7 @@ class OpportunityService implements OpportunityAdminApi {
     }
 
     private Map<String, String> diff(InquiryRow r) {
-        String json = secrets.decrypt(r.contactDiffCipher());
-        return json == null ? Map.of() : B2bJson.JSON.readValue(json, STRINGS);
+        return ContactDiff.read(secrets.decrypt(r.contactDiffCipher()));
     }
 
     private static Map<String, String> strings(String json) {

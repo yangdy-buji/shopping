@@ -8,7 +8,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
-/** 聊天的开关与参数（feature_flag {@code chat.*}，sys_config {@code chat.*}；V202612229460、V202612229481）。 */
+/** 聊天的开关与参数（feature_flag {@code chat.*}，sys_config {@code chat.*}；V202612229460、V202612229481、V202612229502、V202612229503）。 */
 @Component
 class ChatSettings {
 
@@ -76,6 +76,11 @@ class ChatSettings {
 
     int aiVisitorDaily() {
         return Math.max(0, config.getInt("chat.ai.visitor-daily", 100));
+    }
+
+    /** 同一来源 IP 每个 UTC 日的 AI 轮数上限；0 = 不限（与 visitor-daily 不同，它的 0 是一轮都不给）。 */
+    int aiIpDaily() {
+        return Math.max(0, config.getInt("chat.ai.ip-daily", 200));
     }
 
     /** AI 回答里不得出现的词（内置词表之外），换行分隔。 */

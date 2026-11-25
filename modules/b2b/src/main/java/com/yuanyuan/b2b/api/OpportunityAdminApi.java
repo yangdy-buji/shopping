@@ -126,6 +126,7 @@ public interface OpportunityAdminApi {
             OpportunityQueue queue,
             InquiryType type,
             InquirySource source,
+            long companyId,
             String company,
             String market,
             Long categoryId,
@@ -160,6 +161,7 @@ public interface OpportunityAdminApi {
      */
     record ContactCard(
             long contactId,
+            int version,
             boolean primary,
             boolean verified,
             boolean anonymized,

@@ -181,6 +181,7 @@ export const EVENT_REASON: Record<string, string> = {
   DISABLED: t("AI 开关关着"),
   SESSION_LIMIT: t("本会话的 AI 轮数到上限"),
   VISITOR_LIMIT: t("访客当日的 AI 轮数到上限"),
+  IP_LIMIT: t("同一来源 IP 当日的 AI 轮数到上限"),
   OFF: t("AI 停用"),
   STUCK: t("AI 一直没有回答"),
   ERROR: t("AI 处理出错"),
@@ -199,7 +200,7 @@ export const AI_OFF: Record<string, string> = {
   BUDGET: t("本月预算用完"),
   DEGRADED: t("连续失败，暂停中"),
   SESSION_LIMIT: t("本会话轮数到上限"),
-  VISITOR_LIMIT: t("访客当日轮数到上限"),
+  VISITOR_LIMIT: t("访客或来源 IP 当日轮数到上限"),
 };
 export const DAYS: Record<string, string> = {
   MON: t("周一"),

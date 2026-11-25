@@ -96,6 +96,7 @@ class ChatAiResponder {
     private final ChatReviewer reviewer;
     private final ChatTranslator translator;
     private final ChatSettings settings;
+    private final ChatAiIpQuota ipQuota;
     private final ChatSecrets secrets;
     private final ShopMessages texts;
     private final ChatTime time;
@@ -114,6 +115,7 @@ class ChatAiResponder {
             ChatReviewer reviewer,
             ChatTranslator translator,
             ChatSettings settings,
+            ChatAiIpQuota ipQuota,
             ChatSecrets secrets,
             ShopMessages texts,
             ChatTime time,
@@ -129,6 +131,7 @@ class ChatAiResponder {
         this.reviewer = reviewer;
         this.translator = translator;
         this.settings = settings;
+        this.ipQuota = ipQuota;
         this.secrets = secrets;
         this.texts = texts;
         this.time = time;
@@ -199,6 +202,12 @@ class ChatAiResponder {
         }
         if (visitorLimited(r)) {
             unavailable(claim, "VISITOR_LIMIT", true);
+            return;
+        }
+        int ipDaily = settings.aiIpDaily();
+        if (ipDaily > 0 && !ipQuota.count(r.id, ipDaily)) {
+            // 换访客凭证绕不过：清 Cookie 就是新访客
+            unavailable(claim, "IP_LIMIT", true);
             return;
         }
         answer(claim, Deadline.in(settings.aiTimeout()));

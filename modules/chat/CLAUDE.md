@@ -30,6 +30,7 @@
 - AI 接待（§7，b2b-#34）：触发只在 `ChatWriter.save`——AI_ACTIVE 且有没回的买家消息就在提交后起虚拟线程（买家消息、等待超时、坐席离线都覆盖），安静 `chat.ai.quiet-millis` 再认领。认领是条件更新（`ai_claim_seq` / `ai_claim_try`），更新的买家消息可以取代旧认领。写回前锁行复核：仍 AI_ACTIVE、没有更新的买家消息、认领还是自己的、开关仍开，否则作废。触发丢了由 `chat.route` 扫描补，试够两次转不可用。
 - `ai_*`、`summary_*`、`translation_rev` 列不在 `ChatSessionRepository.update` 的整行写回里，只有各自的条件更新；加列照此办。
 - 路由的“AI 可用” = `ChatAiAvailability.available()` 且会话、访客轮数没到上限（`ChatWriter.aiUsable`）；缺后一半会在 AI 与留言之间来回跳。
+- 按来源 IP 的每日 AI 轮数（b2b-#38）：`ChatAiIpQuota`（Redis `shop:chat:ai-ip:*`，只有 HMAC，两天过期，故障放行），`chat.ai.ip-daily` 0 = 不限。IP 随 `SendCommand.clientIp` 进来，在事务之前记到会话，AI 那一轮按会话取；不要落库、不要进日志。
 - AI 回答过**两层检查**才发（b2b-#35，两层看的都是最终要发的文字）：
   - 第一层 `ChatReplyRules`（代码硬底线）：归一（`ChatText`）→ 小分句；每个数字要么紧跟允许的单位、要么与知识库或**被引用商品**的肯定原文一致（`ChatClaims`；金额限定词、认证主语也要对上）；具体日期、免费、库存、认证的明示词、声称已执行的动作（含被动、省略主语）、货源产地（按句式，不枚举城市）、内部词、联系方式。它**拦不住换一种说法的承诺**，也不为此加词：误杀要低。反例 `src/test/resources/chat-reply-rules/blocked.tsv`、正例 `safe.tsv`，改规则先加例子。英文按词表 `src/main/resources/chat/english-words.txt` 的占比判。
   - 第二层 `ChatReviewer`（模型，LIGHT）：判定任一为真、超时、出错、拒答、输出不合法、预算、熔断都按没过；**必经，不要加开关或“失败放行”**。时间够（剩 10 秒）就重写一次；剩不到 2 秒不发起（不计熔断），仍不过发固定文案 + 转人工，会话事件记 `BLOCKED`，明细看指标 `shop.chat.ai.review{result}`。复核的 `reason` 不进日志、不回传给模型。样例 `src/test/resources/evals/b2b-chat-review`（output 是手写的）。**真实模型评测通过前 `chat.ai` 不开。**
@@ -42,7 +43,7 @@
 - 翻译只受 `chat.translate` 控制，连续失败单独熔断；同一会话的坐席发送在本实例内排队（最多等 10 秒，等不到的不译、照发）。坐席的话先译后落库（8 秒），译不成照发并标 `translationFailed`；给坐席的中文异步补，补上后 `translation_rev` 加一，坐席连接重推那一条（`ChatStreamHub.Source.updated`），同一 seq 会出现两次，客户端按 seq 覆盖。
 - 调 AI 一律经 `ChatAiCalls`：不在事务里，超时不打断（打断会丢审计与花费），名额到真正结束才还，没排到名额的不计熔断；拿到名额后、调用前按用途复查开关。
 - 任务：`chat.route`（10 秒）、`chat.summary`（15 秒）、`chat.mail`（20 秒）、`chat.retention`（每日，不开放手动；有商机的会话跳过，由 b2b 调 `ChatPrivacyApi`）。
-- 权限 `chat:agent`（坐席）、`chat:manage`（敏感）；审计前缀 `chat:` 留存 1 年。开关 `chat.enabled`、`chat.ai`、`chat.translate` 默认关；参数 `chat.*` 在 V202612229460、V202612229481、V202612229502；列在 V202612229501，提示词登记在 V202612229500（正文 `src/main/resources/prompts/`，改了要升版本）。指标 `shop.chat.ai.*`，会话事件 `AI`（这一轮没正常回答的原因）、`AI_REVIEW`（复核拦下的稿：FLAGGED / NO_VERDICT，先于 `AI` 写），报表按它们统计；加原因要改 `ChatReportRepository`。告警日志 `CHAT_AI_DEGRADED`、`CHAT_AI_BUDGET_EXHAUSTED`、`CHAT_FOLLOWUP_OVERDUE`（后两条限频 10 分钟，与规则窗口一起改），运行手册 `docs/runbook/b2b-chat.md`。
+- 权限 `chat:agent`（坐席）、`chat:manage`（敏感）；审计前缀 `chat:` 留存 1 年。开关 `chat.enabled`、`chat.ai`、`chat.translate` 默认关；参数 `chat.*` 在 V202612229460、V202612229481、V202612229502、V202612229503；列在 V202612229501，提示词登记在 V202612229500（正文 `src/main/resources/prompts/`，改了要升版本）。指标 `shop.chat.ai.*`，会话事件 `AI`（这一轮没正常回答的原因）、`AI_REVIEW`（复核拦下的稿：FLAGGED / NO_VERDICT，先于 `AI` 写），报表按它们统计；加原因要改 `ChatReportRepository`。告警日志 `CHAT_AI_DEGRADED`、`CHAT_AI_BUDGET_EXHAUSTED`、`CHAT_FOLLOWUP_OVERDUE`（后两条限频 10 分钟，与规则窗口一起改），运行手册 `docs/runbook/b2b-chat.md`。
 
 ## 依赖的模块
 agent、notification、user 的 api 包；开关与参数经 common 的 `FeatureFlags` / `SysConfig`。

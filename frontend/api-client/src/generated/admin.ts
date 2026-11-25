@@ -1046,6 +1046,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/b2b/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 采购商公司列表（业务员只看自己可见商机涉及的公司，主管全部；不含已匿名化的） */
+        get: operations["b2bCompanies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/companies/{companyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 采购商公司详情：联系人（掩码）、看得到的商机与询盘 */
+        get: operations["b2bCompany"];
+        /** 改公司资料（名称、市场、网站、规模备注；主管，或涉及的商机由自己负责） */
+        put: operations["b2bUpdateCompany"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/contacts/{contactId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 更正联系人的姓名、电话、语言（不给的不改；主管，或涉及的商机由自己负责；审计 b2b:contact:update） */
+        put: operations["b2bCorrectContact"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/contacts/{contactId}/adopt-diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 把询盘里填的姓名、电话、公司采纳到联系人资料（须有 b2b:contact 与商机权限；审计 b2b:contact:adopt） */
+        post: operations["b2bAdoptContactDiff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/b2b/contacts/{contactId}/anonymize": {
         parameters: {
             query?: never;
@@ -1057,6 +1126,23 @@ export interface paths {
         put?: never;
         /** 匿名化联系人（不可逆；须同时有 b2b:opportunity-lead 与 b2b:contact；理由必填，审计 b2b:contact:anonymize；可重跑） */
         post: operations["b2bAnonymizeContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/contacts/{contactId}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 更正联系人邮箱（须同时有 b2b:opportunity-lead 与 b2b:contact；理由必填，审计 b2b:contact:email）：旧邮箱登录的会话与发过的链接立即失效，状态回未验证，给新邮箱发验证链接；新邮箱是别的联系人的 409 B2B_EMAIL_TAKEN */
+        post: operations["b2bCorrectContactEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10770,6 +10856,103 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        B2bCompanyAck: {
+            changed?: string[];
+            companyId?: string;
+        };
+        B2bCompanyContact: {
+            anonymized?: boolean;
+            contactId?: string;
+            editable?: boolean;
+            email?: string;
+            language?: string;
+            /** Format: date-time */
+            lastActivityAt?: string;
+            market?: string;
+            name?: string;
+            opportunityNo?: string;
+            phone?: string;
+            verified?: boolean;
+            /** Format: int32 */
+            version?: number;
+        };
+        B2bCompanyDetail: {
+            anonymized?: boolean;
+            companyId?: string;
+            contacts?: components["schemas"]["B2bCompanyContact"][];
+            /** Format: date-time */
+            createdAt?: string;
+            editable?: boolean;
+            inquiries?: components["schemas"]["B2bCompanyInquiry"][];
+            market?: string;
+            name?: string;
+            opportunities?: components["schemas"]["B2bCompanyOpportunity"][];
+            scaleNote?: string;
+            /** Format: int32 */
+            version?: number;
+            website?: string;
+        };
+        B2bCompanyInquiry: {
+            contactId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            diffFields?: string[];
+            inquiryNo?: string;
+            opportunityNo?: string;
+            signedIn?: boolean;
+            /** @enum {string} */
+            source?: "FORM" | "CHAT" | "MANUAL";
+            /** @enum {string} */
+            type?: "WHOLESALE" | "CUSTOM_OEM" | "RETAIL_CHANNEL" | "DISTRIBUTION" | "SUPPLIER_BRAND" | "OTHER";
+        };
+        B2bCompanyItem: {
+            companyId?: string;
+            /** Format: int64 */
+            contactCount?: number;
+            /** Format: date-time */
+            lastActivityAt?: string;
+            market?: string;
+            name?: string;
+            /** Format: int64 */
+            opportunityCount?: number;
+            scaleNote?: string;
+            /** Format: int32 */
+            version?: number;
+            website?: string;
+        };
+        B2bCompanyOpportunity: {
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            lastActivityAt?: string;
+            market?: string;
+            opportunityNo?: string;
+            owner?: components["schemas"]["B2bStaff"];
+            /** @enum {string} */
+            queue?: "SALES" | "OTHER";
+            /** @enum {string} */
+            status?: "NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID";
+            /** @enum {string} */
+            type?: "WHOLESALE" | "CUSTOM_OEM" | "RETAIL_CHANNEL" | "DISTRIBUTION" | "SUPPLIER_BRAND" | "OTHER";
+        };
+        B2bCompanySaveRequest: {
+            market?: string;
+            name: string;
+            scaleNote?: string;
+            /** Format: int32 */
+            version: number;
+            website?: string;
+        };
+        B2bContactAck: {
+            changed?: string[];
+            contactId?: string;
+        };
+        B2bContactAdoptRequest: {
+            fields: string[];
+            inquiryNo: string;
+            /** Format: int32 */
+            version: number;
+        };
         B2bContactCard: {
             anonymized?: boolean;
             company?: string;
@@ -10781,6 +10964,21 @@ export interface components {
             phone?: string;
             primary?: boolean;
             verified?: boolean;
+            /** Format: int32 */
+            version?: number;
+        };
+        B2bContactCorrectRequest: {
+            language?: string;
+            name?: string;
+            phone?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        B2bContactEmailRequest: {
+            email: string;
+            reason: string;
+            /** Format: int32 */
+            version: number;
         };
         B2bContactReveal: {
             company?: string;
@@ -11107,6 +11305,7 @@ export interface components {
             /** Format: date-time */
             closedAt?: string;
             company?: string;
+            companyId?: string;
             contacts?: components["schemas"]["B2bContactCard"][];
             /** Format: date-time */
             createdAt?: string;
@@ -14247,6 +14446,15 @@ export interface components {
         };
         PageResultAuditItem: {
             items?: components["schemas"]["AuditItem"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultB2bCompanyItem: {
+            items?: components["schemas"]["B2bCompanyItem"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -19913,6 +20121,140 @@ export interface operations {
             };
         };
     };
+    b2bCompanies: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                market?: string;
+                openOnly?: boolean;
+                mine?: boolean;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultB2bCompanyItem"];
+                };
+            };
+        };
+    };
+    b2bCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                companyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bCompanyDetail"];
+                };
+            };
+        };
+    };
+    b2bUpdateCompany: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                companyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bCompanySaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bCompanyAck"];
+                };
+            };
+        };
+    };
+    b2bCorrectContact: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                contactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bContactCorrectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bContactAck"];
+                };
+            };
+        };
+    };
+    b2bAdoptContactDiff: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                contactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bContactAdoptRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bContactAck"];
+                };
+            };
+        };
+    };
     b2bAnonymizeContact: {
         parameters: {
             query?: never;
@@ -19935,6 +20277,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["B2bAnonymized"];
+                };
+            };
+        };
+    };
+    b2bCorrectContactEmail: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                contactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bContactEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bContactAck"];
                 };
             };
         };

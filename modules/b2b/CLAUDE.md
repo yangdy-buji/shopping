@@ -65,7 +65,9 @@
 - 负责人（可见范围、列表、导出）一律按保留的一条算（`OpportunityAdminRepository.OWNER`），不要直接用被合并那条的 `owner_id`。
 - `merged_into` 永远直接指向最后保留的一条（再合并时改指）；报价不跟着改 `opportunity_id`（草稿除外），查报价按“整组”（`COALESCE(merged_into, id)`）。
 - 报价金额只在 `QuoteMath` 算；发送后锁定；PDF 由 `QuotePdfRenderer` 当场生成，字体 `resources/fonts/`（`scripts/b2b/make_quote_font.py` 再生成），字体对象不能跨文档复用，渲染不占数据库连接。
-- 匿名化 `ContactAnonymizer`：库里清干净（事务）→ 删附件对象（事务外）。新增存联系人或访客文字的列要在 `ContactPrivacyRepository` 里清，`B2bOpportunityIntegrationTest#anonymizingLeavesNoPersonalDataAnywhere` 扫全表守着。已引用附件 `purge_at` 非空 = 已匿名化、读不到。
+- 匿名化 `ContactAnonymizer`：库里清干净（事务）→ 删附件对象（事务外）。规模备注（`b2b_company.scale_note`）只要公司里有人匿名化就清。新增存联系人或访客文字的列要在 `ContactPrivacyRepository` 里清，`B2bOpportunityIntegrationTest#anonymizingLeavesNoPersonalDataAnywhere` 扫全表守着。已引用附件 `purge_at` 非空 = 已匿名化、读不到。
+- 采购商（波 E，b2b-#37）：`api.CompanyAdminApi`（`application.CompanyService`、`infrastructure.CompanyRepository`），写方法 `MANDATORY`，先判可见与归属再按 公司 → 联系人 → 询盘行 加锁。换公司名的口径只在 `ContactCompanies`（本人改资料与采纳差异共用）；差异的判定只在 `ContactDiff`（提交、采纳、清理共用）。
+- 会话代次 `b2b_contact.session_epoch`：更正邮箱加一；接口层核对会话用 `ContactApi.sessionValid`，不要只用 `isActive`（新邮箱验证后会又是 ACTIVE）。发链接的邮箱只用 `ContactTokens.Issued.emailCipher`（签发时锁住的），不用之前读到的。作废令牌用 `ContactRepository.voidTokens`，不要删 INQUIRY_CONFIRM 的行（补投会重插同一个令牌）。
 - 任务 `b2b.follow-remind`（每 10 分钟，先发后记，requestId 按“商机 + 这次到期”）、`b2b.retention`（每天）。
 - 员工按本地角色判定（PASSPORT 模式下本地角色表冻结，同 agent 经营日报）。
 - 商品标签 `plat.b2b`（ext_definition，targets PRODUCT，买家不可见）。AI 绑定在 `biz.identities."[2b]"`（provider claude、connection anthropic-main）。

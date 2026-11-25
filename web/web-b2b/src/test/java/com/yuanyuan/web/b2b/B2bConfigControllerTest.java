@@ -2,6 +2,8 @@ package com.yuanyuan.web.b2b;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.yuanyuan.b2b.api.B2bGuardApi;
@@ -12,7 +14,9 @@ import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,7 +44,8 @@ class B2bConfigControllerTest {
                         mock(B2bGuardApi.class),
                         new B2bVisitor(flags),
                         presence,
-                        () -> flags.isOn("chat.ai"))
+                        () -> flags.isOn("chat.ai"),
+                        Duration.ofSeconds(5))
                 .config(new MockHttpServletRequest());
     }
 
@@ -91,6 +96,41 @@ class B2bConfigControllerTest {
         assertThat(off.businessHours()).isNull();
     }
 
+    /** 站点每个页面都调 /config：人工状态与接待时间本进程留一会儿；开关不缓存。 */
+    @Test
+    void humanStateIsCachedButTheSwitchIsNot() {
+        ChatPresenceApi presence = mock(ChatPresenceApi.class);
+        when(presence.humanOnline()).thenReturn(true);
+        Set<String> on = new HashSet<>(Set.of("chat.enabled"));
+        FeatureFlags flags = (key, ctx) -> on.contains(key);
+        B2bConfigController cached = controller(flags, presence, Duration.ofMinutes(1));
+        MockHttpServletRequest http = new MockHttpServletRequest();
+        assertThat(cached.config(http).getBody().humanOnline()).isTrue();
+        when(presence.humanOnline()).thenReturn(false);
+        assertThat(cached.config(http).getBody().humanOnline()).isTrue();
+        verify(presence, times(1)).humanOnline();
+        verify(presence, times(1)).businessHours();
+        on.clear();
+        assertThat(cached.config(http).getBody().humanOnline()).isFalse();
+
+        on.add("chat.enabled");
+        B2bConfigController expired = controller(flags, presence, Duration.ZERO);
+        expired.config(http);
+        expired.config(http);
+        verify(presence, times(3)).humanOnline();
+    }
+
+    private static B2bConfigController controller(FeatureFlags flags, ChatPresenceApi presence, Duration ttl) {
+        return new B2bConfigController(
+                flags,
+                key -> Optional.empty(),
+                mock(B2bGuardApi.class),
+                new B2bVisitor(flags),
+                presence,
+                () -> false,
+                ttl);
+    }
+
     @Test
     void aiNeedsChat() {
         assertThat(call(Set.of("chat.ai"), Map.of()).getBody().aiEnabled()).isFalse();
@@ -120,7 +160,8 @@ class B2bConfigControllerTest {
                         guard,
                         new B2bVisitor(on),
                         mock(ChatPresenceApi.class),
-                        () -> false)
+                        () -> false,
+                        Duration.ofSeconds(5))
                 .config(http)
                 .getBody();
         assertThat(v.turnstileSiteKey()).isEqualTo("site-key");
@@ -133,7 +174,8 @@ class B2bConfigControllerTest {
                                 guard,
                                 new B2bVisitor(off),
                                 mock(ChatPresenceApi.class),
-                                () -> false)
+                                () -> false,
+                                Duration.ofSeconds(5))
                         .config(http)
                         .getBody()
                         .signedIn())
@@ -157,7 +199,8 @@ class B2bConfigControllerTest {
                                 guard,
                                 new B2bVisitor(on),
                                 mock(ChatPresenceApi.class),
-                                () -> false)
+                                () -> false,
+                                Duration.ofSeconds(5))
                         .config(http)
                         .getBody()
                         .signedIn())

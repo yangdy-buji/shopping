@@ -308,6 +308,116 @@ class B2bOpportunityHttpIntegrationTest {
         assertThat(auditsOf("b2b:opportunity:merge", keep.no())).isEqualTo(1);
     }
 
+    /** 波 E：采购商公司与联系人更正。 */
+    @Test
+    void companyAndContactEndpointsCheckPermissionsAuditAndReturnNoPersonalData() throws Exception {
+        Case c = inquiry();
+        Browser other = colleague();
+        JsonNode opp = body(sales.get(OPP + "/" + c.no()));
+        String company = opp.get("companyId").asString();
+        String contact = String.valueOf(c.contactId());
+        int cv = opp.get("contacts").get(0).get("version").asInt();
+        String save =
+                "{\"version\":0,\"name\":\"Acme Gifts\",\"website\":\"acme.example.com\",\"scaleNote\":\"20 stores\"}";
+        String fresh = "fresh." + uid() + "@fresh-" + uid() + ".com";
+        String email = json.writeValueAsString(Map.of("version", cv, "email", fresh, "reason", "客户来信 " + fresh));
+        String adopt =
+                json.writeValueAsString(Map.of("version", cv, "inquiryNo", c.inquiryNo(), "fields", List.of("phone")));
+        String correct = "{\"version\":" + cv + ",\"name\":\"Corrected Person\"}";
+        for (String[] x : List.of(
+                new String[] {"GET", B2B + "/companies/" + company, null},
+                new String[] {"PUT", B2B + "/companies/" + company, save},
+                new String[] {"PUT", B2B + "/contacts/" + contact, correct},
+                new String[] {"POST", B2B + "/contacts/" + contact + "/adopt-diff", adopt})) {
+            assertThat(call(cs, x).statusCode()).as("cs " + x[1]).isEqualTo(403);
+            assertThat(call(contactOnly, x).statusCode()).as("contact " + x[1]).isEqualTo(403);
+            assertThat(call(other, x).statusCode()).as("colleague " + x[1]).isEqualTo(404);
+        }
+        // 更正邮箱：主管且有 b2b:contact
+        String emailUrl = B2B + "/contacts/" + contact + "/email";
+        for (Browser b : List.of(cs, contactOnly, other, sales)) {
+            assertThat(b.send("POST", emailUrl, email).statusCode()).isEqualTo(403);
+        }
+        JsonNode leadOnly = body(admin.send(
+                "POST",
+                "/api/admin/v1/system/roles",
+                json.writeValueAsString(Map.of(
+                        "name", "lead without contact " + uid(), "permissions", List.of("b2b:opportunity-lead")))));
+        Browser noContact = signIn(created(roleId(leadOnly), "leadonly"));
+        assertThat(noContact.send("POST", emailUrl, email).statusCode()).isEqualTo(403);
+        assertThat(noContact
+                        .send("POST", B2B + "/contacts/" + contact + "/adopt-diff", adopt)
+                        .statusCode())
+                .isEqualTo(403);
+        assertThat(body(other.get(B2B + "/companies?size=100")).toString()).doesNotContain("\"" + company + "\"");
+        assertThat(cs.get(B2B + "/companies").statusCode()).isEqualTo(403);
+        assertThat(body(sales.get(B2B + "/companies?size=100")).toString()).contains("\"" + company + "\"");
+        assertThat(sales.get(B2B + "/companies/abc").statusCode()).isEqualTo(404);
+        assertThat(auditsOf("b2b:contact:email", contact)).isZero();
+        assertThat(auditsOf("b2b:company:update", company)).isZero();
+
+        // 改公司：幂等、审计只有字段名
+        String key = UUID.randomUUID().toString();
+        JsonNode ack = body(sales.send("PUT", B2B + "/companies/" + company, save, "Idempotency-Key", key));
+        assertThat(ack.get("changed").toString()).contains("website", "scaleNote");
+        assertOk(sales.send("PUT", B2B + "/companies/" + company, save, "Idempotency-Key", key));
+        assertThat(auditsOf("b2b:company:update", company)).isEqualTo(1);
+        assertError(sales.send("PUT", B2B + "/companies/" + company, save), 409, "B2B_CONFLICT");
+        JsonNode d = body(sales.get(B2B + "/companies/" + company));
+        assertThat(d.get("website").asString()).isEqualTo("https://acme.example.com");
+        assertThat(d.toString()).doesNotContain(c.email());
+
+        // 改联系人
+        ack = body(sales.send("PUT", B2B + "/contacts/" + contact, correct));
+        assertThat(ack.toString()).doesNotContain("Corrected Person").contains("name");
+        assertThat(auditsOf("b2b:contact:update", contact)).isEqualTo(1);
+        assertError(sales.send("PUT", B2B + "/contacts/" + contact, correct), 409, "B2B_CONFLICT");
+
+        // 更正邮箱：理由必填、里面的邮箱掩掉；重试同一个 Key 只做一次
+        int now = cv + 1;
+        assertThat(lead.send(
+                                "POST",
+                                emailUrl,
+                                json.writeValueAsString(Map.of("version", now, "email", fresh, "reason", " ")))
+                        .statusCode())
+                .isEqualTo(400);
+        String right = json.writeValueAsString(Map.of("version", now, "email", fresh, "reason", "客户来信 " + fresh));
+        String emailKey = UUID.randomUUID().toString();
+        HttpResponse<String> done = lead.send("POST", emailUrl, right, "Idempotency-Key", emailKey);
+        assertOk(done);
+        assertThat(done.body()).doesNotContain(fresh);
+        assertOk(lead.send("POST", emailUrl, right, "Idempotency-Key", emailKey));
+        assertThat(auditsOf("b2b:contact:email", contact)).isEqualTo(1);
+        Case taken = inquiry();
+        assertError(
+                lead.send(
+                        "POST",
+                        emailUrl,
+                        json.writeValueAsString(Map.of("version", now + 1, "email", taken.email(), "reason", "x"))),
+                409,
+                "B2B_EMAIL_TAKEN");
+        for (Map<String, Object> a : jdbc.sql(
+                        "SELECT reason, detail FROM operation_log WHERE target_id IN (?, ?) AND action LIKE 'b2b:%'")
+                .params(contact, company)
+                .query()
+                .listOfRows()) {
+            assertThat(String.valueOf(a))
+                    .doesNotContain(fresh)
+                    .doesNotContain(c.email())
+                    .doesNotContain("Corrected Person")
+                    .doesNotContain("20 stores")
+                    .doesNotContain("acme.example.com");
+        }
+        assertError(
+                lead.send(
+                        "POST",
+                        B2B + "/contacts/" + contact + "/adopt-diff",
+                        json.writeValueAsString(
+                                Map.of("version", now + 1, "inquiryNo", c.inquiryNo(), "fields", List.of("email")))),
+                400,
+                "COMMON_INVALID_ARGUMENT");
+    }
+
     @Test
     void manualCreationReturnsTheSameOpportunityOnRetry() throws Exception {
         Map<String, Object> req = new LinkedHashMap<>();

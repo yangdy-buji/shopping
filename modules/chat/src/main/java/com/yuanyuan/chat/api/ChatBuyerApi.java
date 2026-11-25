@@ -96,8 +96,14 @@ public interface ChatBuyerApi {
      * @param text 1–4000 字
      * @param page 发消息时所在页面；null 不更新
      * @param listingSlug 发消息时的商品；page 为 null 时忽略
+     * @param clientIp 来源 IP，只用于按来源限 AI 轮数（只存 HMAC，不落库）；null 不计
      */
-    record SendCommand(String clientMessageId, String text, String page, String listingSlug) {
+    record SendCommand(String clientMessageId, String text, String page, String listingSlug, String clientIp) {
+
+        /** 没有来源 IP 的。 */
+        public SendCommand(String clientMessageId, String text, String page, String listingSlug) {
+            this(clientMessageId, text, page, listingSlug, null);
+        }
 
         @Override
         public String toString() {
