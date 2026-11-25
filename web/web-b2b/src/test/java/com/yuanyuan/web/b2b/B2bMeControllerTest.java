@@ -33,11 +33,13 @@ class B2bMeControllerTest {
     final ObjectProvider<BuyerQuoteApi> none = mock(ObjectProvider.class);
 
     final InquiryApi inquiries = mock(InquiryApi.class);
+    boolean chatOn = true;
+
     /** 缺省：会话归本人。 */
     final ChatBuyerApi chat = mock(ChatBuyerApi.class);
 
-    final B2bMeController me =
-            new B2bMeController(mock(ContactApi.class), inquiries, none, mock(B2bRateLimiter.class), chat);
+    final B2bMeController me = new B2bMeController(
+            mock(ContactApi.class), inquiries, none, mock(B2bRateLimiter.class), chat, (key, ctx) -> chatOn);
 
     @Test
     void withoutAQuoteImplementationThereAreNoQuotes() {
@@ -66,6 +68,10 @@ class B2bMeControllerTest {
         var d = me.inquiry("IQ1", http);
         assertThat(d.quotes()).isEmpty();
         assertThat(d.chatSessionId()).isEqualTo("9007199254740993");
+        // 聊天关着：不给
+        chatOn = false;
+        assertThat(me.inquiry("IQ1", http).chatSessionId()).isNull();
+        chatOn = true;
         // 会话不归本人（或已匿名化）：不给
         when(chat.session(any(), anyLong())).thenThrow(new BizException(ChatError.CHAT_NOT_FOUND));
         assertThat(me.inquiry("IQ1", http).chatSessionId()).isNull();

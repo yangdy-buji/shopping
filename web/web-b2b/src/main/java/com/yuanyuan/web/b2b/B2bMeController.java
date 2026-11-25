@@ -18,6 +18,7 @@ import com.yuanyuan.chat.api.ChatCaller;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.B2bContactOnly;
 import io.swagger.v3.oas.annotations.Operation;
@@ -77,18 +78,21 @@ class B2bMeController {
     private final ObjectProvider<BuyerQuoteApi> quotes;
     private final B2bRateLimiter limiter;
     private final ChatBuyerApi chat;
+    private final FeatureFlags flags;
 
     B2bMeController(
             ContactApi contacts,
             InquiryApi inquiries,
             ObjectProvider<BuyerQuoteApi> quotes,
             B2bRateLimiter limiter,
-            ChatBuyerApi chat) {
+            ChatBuyerApi chat,
+            FeatureFlags flags) {
         this.contacts = contacts;
         this.inquiries = inquiries;
         this.quotes = quotes;
         this.limiter = limiter;
         this.chat = chat;
+        this.flags = flags;
     }
 
     record MyProfile(
@@ -249,9 +253,9 @@ class B2bMeController {
                 ownChat(id, q.chatSessionId()));
     }
 
-    /** 会话还在、且归本人才给：提交时的会话可能属于没登录的别人，也可能已匿名化。 */
+    /** 聊天开着、会话还在、且归本人才给：提交时的会话可能属于没登录的别人，也可能已匿名化。 */
     private String ownChat(long contactId, Long sessionId) {
-        if (sessionId == null) {
+        if (sessionId == null || !flags.isOn(B2bConfigController.CHAT_FLAG)) {
             return null;
         }
         try {

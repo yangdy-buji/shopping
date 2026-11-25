@@ -126,7 +126,9 @@ class ContactAnonymizer implements ContactPrivacyApi {
                 String.valueOf(contactId),
                 clock.instant(),
                 contactId,
-                repo.chatSessionIds(contactId),
+                // 留存到期：会话里还有别人（未匿名）的询盘就留给那位到期时清；人工的照清
+                idleSince == null ? repo.chatSessionIds(contactId) : repo.chatSessionIdsWithoutOthers(contactId),
+                idleSince == null ? ContactAnonymized.MANUAL : ContactAnonymized.RETENTION,
                 B2bIdentity.CODE));
         return new AnonymizeResult(OpportunityService.anonymized(c), opportunities.size(), inquiries, attachments);
     }

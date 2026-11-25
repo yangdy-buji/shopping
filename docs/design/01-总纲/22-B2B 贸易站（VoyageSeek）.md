@@ -261,7 +261,7 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 | `POST /inquiries`、`POST /uploads` | 提交询盘、上传附件 |
 | `POST /auth/link`、`POST /auth/consume`、`POST /auth/logout` | 邮件链接登录 |
 | `GET /me`、`PUT /me`、`GET /me/inquiries`、`GET /me/inquiries/{no}`、`GET /me/quotes/{no}/pdf` | 买家账户 |
-| `POST /chat/sessions`、`GET /chat/sessions/current`、`POST /chat/sessions/{id}/messages`、`GET …/messages`、`GET …/events`、`POST …/handoff`、`POST …/contact`、`POST …/close` | 聊天 |
+| `POST /chat/sessions`、`GET /chat/sessions/current`、`POST /chat/sessions/{id}/messages`、`GET …/messages`、`GET …/events`、`POST …/handoff`、`POST …/contact`、`POST …/close`、`POST /chat/forget` | 聊天（`forget` 作废访客凭证、清 Cookie，共用电脑用；b2b-#32） |
 
 - 只接受带正确 `X-Edge-Key` 的请求（两把密钥轮换），客户端 IP 取 `X-Edge-Client-IP`，只在密钥正确时信任。网关 `b2b-api.{base}` 只放行 `/api/b2b/**`。
 - Cookie 鉴权的写请求校验 Origin + CSRF 令牌，沿用现有 `CsrfFilter` 机制。

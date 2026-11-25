@@ -9,6 +9,7 @@ import com.yuanyuan.chat.infrastructure.ChatSessionRow;
 import com.yuanyuan.chat.infrastructure.ChatVisitorRepository;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -43,26 +44,62 @@ class ChatPrivacy implements ChatPrivacyApi {
 
     @Override
     public int anonymizeContact(long contactId) {
-        // 先拿联系人锁并作废凭证：进行中的建会话 / 绑定要么已提交（下面看得到），要么拿到锁后发现联系人已失效而放弃
-        sessions.ensureContactLock(contactId, time.now());
-        tx.executeWithoutResult(s -> {
-            sessions.lockContact(contactId);
-            visitors.deleteOfContact(contactId);
-        });
+        return anonymizeContact(contactId, null);
+    }
+
+    /**
+     * @param onlyOwnOr null = 名下全清；非空（留存到期）= 由别的联系人提交过询盘、又不在这个集合里的，只解除归属
+     */
+    int anonymizeContact(long contactId, Set<Long> onlyOwnOr) {
+        // 没有锁行 = 从没聊过天（建会话、绑定之前一定先建锁行，之后的会看到联系人已失效）
+        if (sessions.hasContactLock(contactId)) {
+            // 先拿联系人锁并作废凭证：进行中的建会话 / 绑定要么已提交（下面看得到），要么拿到锁后发现联系人已失效而放弃
+            tx.executeWithoutResult(s -> {
+                sessions.lockContact(contactId);
+                visitors.deleteOfContact(contactId);
+            });
+        }
         int n = 0;
+        RuntimeException failed = null;
         for (int round = 0; round < ROUNDS; round++) {
-            // 匿名化期间又冒出来的再补一轮
+            // 匿名化期间又冒出来的、上一轮没成的，再补一轮
             List<Long> ids = sessions.idsOfContact(contactId);
             if (ids.isEmpty()) {
-                break;
+                return n;
             }
+            failed = null;
             for (Long id : ids) {
-                if (anonymizeSession(id)) {
-                    n++;
+                try {
+                    if (clearOwned(id, contactId, onlyOwnOr)) {
+                        n++;
+                    }
+                } catch (RuntimeException e) {
+                    failed = e;
                 }
             }
         }
+        if (failed != null) {
+            throw failed;
+        }
         return n;
+    }
+
+    private boolean clearOwned(long sessionId, long contactId, Set<Long> onlyOwnOr) {
+        if (onlyOwnOr == null || onlyOwnOr.contains(sessionId)) {
+            return anonymizeSession(sessionId);
+        }
+        return Boolean.TRUE.equals(tx.execute(s -> sessions.lock(sessionId)
+                .filter(r -> r.anonymizedAt == null)
+                .map(r -> {
+                    if (r.linkedContactId == null || r.linkedContactId == contactId) {
+                        anonymize(r);
+                        return true;
+                    }
+                    r.contactId = null;
+                    writer.save(r);
+                    return false;
+                })
+                .orElse(false)));
     }
 
     @Override
@@ -86,6 +123,7 @@ class ChatPrivacy implements ChatPrivacyApi {
         }
         r.visitorId = null;
         r.contactId = null;
+        r.linkedContactId = null;
         r.page = null;
         r.listingSlug = null;
         r.listSlugs = null;

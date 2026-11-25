@@ -1,6 +1,7 @@
 package com.yuanyuan.b2b.infrastructure;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -143,6 +144,29 @@ public class OpportunityRepository {
                         + " SELECT ?, ?, ?, 'SYSTEM', ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM b2b_opportunity_event"
                         + " WHERE opportunity_id = ? AND type = ? AND ref_id = ? AND JSON_CONTAINS(meta, ?))")
                 .params(id, opportunityId, type, refId, meta, now, opportunityId, type, refId, meta)
+                .update();
+    }
+
+    /** 聊天时间线：同一会话同一动作每个整点小时只记一条（调用方已锁商机行）。 */
+    public void insertChatEventHourly(
+            long id, long opportunityId, long sessionId, String action, String meta, LocalDateTime at) {
+        LocalDateTime hour = at.truncatedTo(ChronoUnit.HOURS);
+        jdbc.sql(
+                        "INSERT INTO b2b_opportunity_event (id, opportunity_id, type, actor_type, ref_id, meta, created_at)"
+                                + " SELECT ?, ?, 'CHAT', 'SYSTEM', ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM"
+                                + " b2b_opportunity_event WHERE opportunity_id = ? AND type = 'CHAT' AND ref_id = ?"
+                                + " AND JSON_UNQUOTE(JSON_EXTRACT(meta, '$.action')) = ? AND created_at >= ? AND created_at < ?)")
+                .params(
+                        id,
+                        opportunityId,
+                        sessionId,
+                        meta,
+                        at,
+                        opportunityId,
+                        sessionId,
+                        action,
+                        hour,
+                        hour.plusHours(1))
                 .update();
     }
 

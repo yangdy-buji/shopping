@@ -7,7 +7,6 @@ import com.yuanyuan.b2b.api.InquirySource;
 import com.yuanyuan.b2b.api.InquiryType;
 import com.yuanyuan.b2b.api.SubmitInquiryCommand;
 import com.yuanyuan.chat.api.ChatBuyerApi;
-import com.yuanyuan.chat.api.ChatSessionView;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.user.api.RiskApi.RiskScene;
 import io.micrometer.core.instrument.Counter;
@@ -197,10 +196,7 @@ class B2bInquiryController {
             return null;
         }
         try {
-            return chat.current(chatCaller.of(http, res))
-                    .filter(s -> s.lastSeq() > 0)
-                    .map(ChatSessionView::id)
-                    .orElse(null);
+            return chat.recentConversation(chatCaller.of(http, res)).orElse(null);
         } catch (RuntimeException e) {
             log.warn(
                     "b2b inquiry not linked to a chat session: cause={}",
