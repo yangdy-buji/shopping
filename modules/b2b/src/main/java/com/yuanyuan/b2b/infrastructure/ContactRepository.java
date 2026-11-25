@@ -65,12 +65,16 @@ public class ContactRepository {
                 .update();
     }
 
-    /** 调用方事务内锁住公司行，返回它的联系人数（当前读）。 */
-    public long lockCompanyAndCountContacts(long companyId) {
-        jdbc.sql("SELECT id FROM b2b_company WHERE id = ? FOR UPDATE")
+    /** 锁住公司行，返回当前的去重键（没有去重键为空串）；公司不存在为空。加锁顺序：公司（多个按 id 升序）→ 联系人 → 令牌。 */
+    public Optional<String> lockCompany(long companyId) {
+        return jdbc.sql("SELECT COALESCE(dedup_key, '') FROM b2b_company WHERE id = ? FOR UPDATE")
                 .param(companyId)
-                .query(Long.class)
+                .query(String.class)
                 .optional();
+    }
+
+    /** 公司的联系人数（当前读，调用方已 {@link #lockCompany}）。 */
+    public long countContacts(long companyId) {
         return jdbc.sql("SELECT COUNT(*) FROM b2b_contact WHERE company_id = ? FOR SHARE")
                 .param(companyId)
                 .query(Long.class)
@@ -184,10 +188,29 @@ public class ContactRepository {
                 .optional();
     }
 
-    /** 一次性消费：条件更新，影响 1 行才算数。 */
+    /** 该用途在 since 之后签发的个数（当前读，调用方已锁联系人行）。 */
+    public long countIssuedSince(long contactId, String purpose, LocalDateTime since) {
+        return jdbc.sql(
+                        "SELECT COUNT(*) FROM b2b_contact_token WHERE contact_id = ? AND purpose = ? AND created_at >= ?"
+                                + " FOR SHARE")
+                .params(contactId, purpose, since)
+                .query(Long.class)
+                .single();
+    }
+
+    /** 已签过的同一个令牌：没用掉且首次签发在 issuedAfter 之后的延长；返回它在不在（用掉的、太早的也算在）。 */
+    public boolean extendToken(String tokenHash, LocalDateTime expiresAt, LocalDateTime issuedAfter) {
+        jdbc.sql("UPDATE b2b_contact_token SET expires_at = ? WHERE token_hash = ? AND used_at IS NULL"
+                        + " AND created_at >= ?")
+                .params(expiresAt, tokenHash, issuedAfter)
+                .update();
+        return contactOfToken(tokenHash).isPresent();
+    }
+
+    /** 一次性消费：条件更新，影响 1 行才算数；只认能登录的用途。调用方已锁联系人行。 */
     public int consumeToken(String tokenHash, LocalDateTime now) {
-        return jdbc.sql("UPDATE b2b_contact_token SET used_at = ?"
-                        + " WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
+        return jdbc.sql("UPDATE b2b_contact_token SET used_at = ? WHERE token_hash = ? AND used_at IS NULL"
+                        + " AND expires_at > ? AND purpose IN ('LOGIN', 'INQUIRY_CONFIRM')")
                 .params(now, tokenHash, now)
                 .update();
     }

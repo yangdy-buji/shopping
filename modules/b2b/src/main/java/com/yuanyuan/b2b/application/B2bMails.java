@@ -66,16 +66,9 @@ class B2bMails {
                 buyer(language));
     }
 
-    void newOpportunity(long staffId, String email, long opportunityId, Map<String, String> variables) {
+    void newOpportunity(long staffId, String email, String requestId, Map<String, String> variables) {
         sender.sendForEvent(
-                new SendNowCommand(
-                        "b2b-opp:" + opportunityId,
-                        "B2B_STAFF_NEW_OPPORTUNITY",
-                        EMAIL,
-                        ADMIN,
-                        staffId,
-                        email,
-                        variables),
+                new SendNowCommand(requestId, "B2B_STAFF_NEW_OPPORTUNITY", EMAIL, ADMIN, staffId, email, variables),
                 SendOptions.of(B2bIdentity.CODE, "en-US"));
     }
 

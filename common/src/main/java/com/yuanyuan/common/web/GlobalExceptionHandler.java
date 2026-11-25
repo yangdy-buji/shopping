@@ -14,8 +14,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
@@ -27,6 +31,8 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 全部 web 模块共用的异常处理：BizException → 错误体 + HTTP 状态码（“API 与鉴权规范”§3），其余异常 → 500 只返回 traceId。
+ *
+ * <p>错误体一律 application/json，不参与内容协商：只接受 PDF 或事件流的请求出错时同样拿到错误体（B2B 站点只放行 JSON，步 2 T6）。
  *
  * <p>提示文案 I18N（设计变更 iteration-4 #230–#232）：错误体 message 按请求 Locale（Accept-Language，支持列表外回退 en-US）从资源文件解析，
  * 回退链见 {@link ShopMessages#text(BizException, Locale)}；日志只记 code 与 key，不记本地化后的文本。
@@ -52,7 +58,8 @@ public class GlobalExceptionHandler {
         } else {
             log.info("biz error code={} key={} category={}", e.code(), e.messageKey(), e.category());
         }
-        ResponseEntity.BodyBuilder builder = ResponseEntity.status(e.category().httpStatus());
+        ResponseEntity.BodyBuilder builder =
+                ResponseEntity.status(e.category().httpStatus()).contentType(MediaType.APPLICATION_JSON);
         if (e.category() == ErrorCategory.RATE_LIMITED && e.details().get("retryAfterSeconds") != null) {
             builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(e.details().get("retryAfterSeconds")));
         }
@@ -103,9 +110,24 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ErrorBody> handleMethod(HttpRequestMethodNotSupportedException e, Locale locale) {
         return ResponseEntity.status(405)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(new ErrorBody(
                         METHOD_NOT_ALLOWED,
                         messages.text(METHOD_NOT_ALLOWED, List.of(), "Method not allowed.", locale),
+                        null,
+                        traceId()));
+    }
+
+    /** 请求体类型不支持 415，要的响应类型给不了 406：都是调用方的问题，不算服务端错误。 */
+    @ExceptionHandler({HttpMediaTypeNotSupportedException.class, HttpMediaTypeNotAcceptableException.class})
+    public ResponseEntity<ErrorBody> handleMediaType(HttpMediaTypeException e, Locale locale) {
+        log.info("media type rejected: {}", e.getClass().getSimpleName());
+        CommonError code = CommonError.COMMON_INVALID_ARGUMENT;
+        return ResponseEntity.status(e instanceof HttpMediaTypeNotAcceptableException ? 406 : 415)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new ErrorBody(
+                        code.code(),
+                        messages.text(code.code() + ".malformed", List.of(), code.defaultMessage(), locale),
                         null,
                         traceId()));
     }
@@ -122,6 +144,7 @@ public class GlobalExceptionHandler {
         String key = variant == null ? code.code() : code.code() + "." + variant;
         String message = messages.text(key, List.of(), code.defaultMessage(), locale);
         return ResponseEntity.status(code.category().httpStatus())
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(new ErrorBody(code.code(), message, details, traceId()));
     }
 
@@ -129,7 +152,7 @@ public class GlobalExceptionHandler {
      * 当前请求的 traceId：优先取 OpenTelemetry 当前 Span（Java Agent 桥接 API）；
      * agent 只把 trace_id 写进日志事件的 MDC 而非线程 MDC，故 MDC 仅作兜底。
      */
-    static String traceId() {
+    public static String traceId() {
         SpanContext ctx = Span.current().getSpanContext();
         if (ctx.isValid()) {
             return ctx.getTraceId();

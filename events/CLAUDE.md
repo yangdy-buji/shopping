@@ -96,4 +96,4 @@
 - `events.fulfillment.ReturnToSenderReceived`：直发包裹由轨迹自动登记发出，warehouseId 为供应商虚拟仓
 
 ## B2B 步 2（设计 22-B2B 贸易站 §8）
-- `events.b2b`：InquirySubmitted、OpportunityCreated、OpportunityAssigned、OpportunityStatusChanged、QuoteSent、ContactAnonymized（bizCode 在末位，self.voyageseek.2b）；不带联系方式、公司名、留言、原因与金额
+- `events.b2b`：InquirySubmitted、OpportunityCreated、OpportunityMovedToSales、OpportunityAssigned、OpportunityStatusChanged、QuoteSent、ContactAnonymized（bizCode 在末位，self.voyageseek.2b）；不带联系方式、公司名、留言、原因与金额

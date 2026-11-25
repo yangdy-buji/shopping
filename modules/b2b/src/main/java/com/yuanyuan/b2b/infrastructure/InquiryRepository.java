@@ -34,6 +34,7 @@ public class InquiryRepository {
             String sourcePage,
             String utm,
             Long chatSessionId,
+            boolean submittedSignedIn,
             String consentVersion) {}
 
     public record ItemRow(
@@ -50,6 +51,7 @@ public class InquiryRepository {
             byte[] productNoteCipher,
             String language,
             Long chatSessionId,
+            boolean submittedSignedIn,
             long contactId,
             long opportunityId,
             String opportunityStatus,
@@ -66,7 +68,7 @@ public class InquiryRepository {
 
     private static final String MINE =
             "SELECT i.id, i.inquiry_no, i.type, i.market, i.quantity_note_cipher, i.message_cipher,"
-                    + " i.product_note_cipher, i.language, i.chat_session_id, i.contact_id, i.opportunity_id,"
+                    + " i.product_note_cipher, i.language, i.chat_session_id, i.submitted_signed_in, i.contact_id, i.opportunity_id,"
                     + " o.status AS opportunity_status, i.created_at"
                     + " FROM b2b_inquiry i JOIN b2b_opportunity o ON o.id = i.opportunity_id";
 
@@ -89,8 +91,8 @@ public class InquiryRepository {
         jdbc.sql(
                         "INSERT INTO b2b_inquiry (id, inquiry_no, request_id, request_fingerprint, contact_id, company_id,"
                                 + " opportunity_id, source, type, market, quantity_note_cipher, message_cipher, product_note_cipher,"
-                                + " contact_diff_cipher, language, source_page, utm, chat_session_id, consent_version, consent_at,"
-                                + " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                                + " contact_diff_cipher, language, source_page, utm, chat_session_id, submitted_signed_in, consent_version, consent_at,"
+                                + " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(
                         q.id(),
                         q.inquiryNo(),
@@ -110,6 +112,7 @@ public class InquiryRepository {
                         q.sourcePage(),
                         q.utm(),
                         q.chatSessionId(),
+                        q.submittedSignedIn() ? 1 : 0,
                         q.consentVersion(),
                         q.consentVersion() == null ? null : now,
                         now,

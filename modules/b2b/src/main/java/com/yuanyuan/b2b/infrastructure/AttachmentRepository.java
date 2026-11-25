@@ -93,17 +93,20 @@ public class AttachmentRepository {
                 .optional();
     }
 
-    public List<PurgeRow> purgeable(LocalDateTime uploadedBefore, int limit) {
+    /** 没处理过的在前；删对象失败过的按次数退避（1、2、4 … 24 小时）再试，不挡后面的。 */
+    public List<PurgeRow> purgeable(LocalDateTime uploadedBefore, LocalDateTime now, int limit) {
         return jdbc.sql("SELECT id, object_key FROM b2b_attachment WHERE inquiry_id IS NULL AND created_at < ?"
-                        + " ORDER BY created_at, id LIMIT ?")
-                .params(uploadedBefore, limit)
+                        + " AND (purge_at IS NULL OR purge_at <= ? - INTERVAL LEAST(24, POW(2, LEAST(purge_attempts, 10) - 1)) HOUR)"
+                        + " ORDER BY purge_at IS NOT NULL, purge_at, created_at, id LIMIT ?")
+                .params(uploadedBefore, now, limit)
                 .query(PurgeRow.class)
                 .list();
     }
 
     /** 认领：之后不能再被引用。删对象失败的下一轮可以再认领。 */
     public int claimPurge(long id, LocalDateTime now) {
-        return jdbc.sql("UPDATE b2b_attachment SET purge_at = ? WHERE id = ? AND inquiry_id IS NULL")
+        return jdbc.sql(
+                        "UPDATE b2b_attachment SET purge_at = ?, purge_attempts = purge_attempts + 1 WHERE id = ? AND inquiry_id IS NULL")
                 .params(now, id)
                 .update();
     }

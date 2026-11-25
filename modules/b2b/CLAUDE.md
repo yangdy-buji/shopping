@@ -13,7 +13,7 @@
 - 站点发布：`api.SitePublishApi`（请求、回滚、状态、记录）；`domain`：`SnapshotModel`（字段顺序即 JSON 顺序）、`SnapshotRules`（schema 管不到的规则）、`SiteImages`、`SiteStorage`（站点桶端口）、`PublishFailure`；`application`：`SnapshotReader`（一个 REPEATABLE READ 只读事务读完）、`SnapshotBuilder`（纯计算）、`SnapshotJson`（规范化 JSON 与哈希）、`SnapshotValidator`、`SitePublisher`（worker 一轮）、`SiteLiveChecker`、`SitePublishService`、两个任务；`infrastructure`：`R2SiteStorage`、`SiteBuildInfoClient`、`PublishRunRepository`
 - 初始导入（b2b-#8、#9）：`api.ListingImportApi`（`importCatalog`、`knownImages`）、`application.CatalogImporter`（每个商品 / 类目 / 文章各自一个事务，预演只读）、`infrastructure.ImportItemRepository`（表 `b2b_import_item`）；入口 web-admin `B2bImportController`（`/api/admin/v1/b2b/import`），脚本 `scripts/b2b/import_site_catalog.py`，运行说明 `docs/runbook/b2b-import.md`。重跑与“后台人工改过”用内容哈希判定，不用版本号（发布也会升版本）；内容没变不写库、不升版本、不标待发布；slug 更新时沿用库里的；只写草稿；输入里的价格、库存、供应商、货源链接不读取。
 
-- 采购商与询盘（步 2 T5，b2b-#28）：`api.B2bGuardApi`（人机验证与风控）、`InquiryApi`（提交 = 公司 + 联系人 + 询盘 + 附件引用 + 商机一个事务；采购商查自己的）、`ContactAuthApi`（邮件链接）、`ContactApi`（本人资料、会话是否还有效）、`AttachmentApi`；`domain`：`OpportunityActionPolicy`（状态迁移与可用动作的唯一判定，展示与执行共用）、`CompanyDedup`、`FreeMailDomains`、`AttachmentSniffer`、`AttachmentNames`、`B2bIdentity`；`application`：`InquiryService`、`OpportunityAssigner`、`StaffDirectory`、`ContactTokens`、`LoginLinkSender`、`InquiryMailListener` / `OpportunityMailListener`、`AttachmentService` + `AttachmentPurgeJob`、`B2bSecrets`（加解密与 HMAC）、`B2bFields`（清洗与长度）
+- 采购商与询盘（步 2 T5，b2b-#28）：`api.B2bGuardApi`（人机验证与风控）、`InquiryApi`（提交 = 公司 + 联系人 + 询盘 + 附件引用 + 商机一个事务；采购商查自己的）、`ContactAuthApi`（邮件链接）、`ContactApi`（本人资料、会话是否还有效）、`AttachmentApi`；`domain`：`OpportunityActionPolicy`（状态迁移与可用动作的唯一判定，展示与执行共用）、`CompanyDedup`、`FreeMailDomains`、`AttachmentSniffer` + `OfficeZip`、`AttachmentNames`、`B2bIdentity`；`application`：`InquiryService`、`OpportunityAssigner`、`StaffDirectory`、`ContactTokens`、`LoginLinkSender`、`InquiryMailListener` / `OpportunityMailListener`、`AttachmentService` + `AttachmentPurgeJob`、`B2bSecrets`（加解密与 HMAC）、`B2bFields`（清洗与长度）
 
 ## 关键规则
 - 价格、库存、供应商、货源链接不得出现在 `b2b_listing`、快照与站点仓库的任何内容里。
@@ -52,10 +52,12 @@
 - 权限：`b2b:listing`、`b2b:publish`（敏感）、`b2b:kb`；预置角色 32「B2B 业务员」（listing）、33「B2B 主管」（listing、publish、kb）；审计前缀 `b2b:` 留存 1 年。
 - 步 2 起：`b2b:opportunity`、`b2b:opportunity-lead`（敏感）、`b2b:contact`（敏感）；角色 32 追加 opportunity、contact、`chat:agent`，33 追加全部（V202612229461）。开关 `b2b.inquiry`、`b2b.account` 默认关，参数在 V202612229460。站点接口在 web-b2b。
 - 联系方式与访客写的文字只以 `SecretCipher` 密文落库；索引用 `B2bSecrets` 的 HMAC（按用途加前缀）。事件、日志、时间线 meta、内部邮件都不带；发信地址只在发信的监听器 / 后台线程里解密。
-- `InquiryService.submit` 自己开新事务，并发靠唯一键（request_id、email_hash、dedup_key、chat_session_id）：`DuplicateKeyException` 整个事务回滚重来，不要在外层事务里调。加锁顺序：公司、联系人 → 同会话的商机 → 附件 → 轮转锁行（`b2b_sales_rotation` 的 staff_id = 0，最后）。员工名单在事务外先读。
+- `InquiryService.submit` 自己开新事务，并发靠唯一键（request_id、email_hash、dedup_key、chat_session_id）：`DuplicateKeyException` 整个事务回滚重来，不要在外层事务里调。加锁顺序（全模块）：公司（按 id 升序）→ 联系人 → 令牌 / 同会话的商机 → 附件 → 轮转锁行（`b2b_sales_rotation` 的 staff_id = 0，最后）。员工名单在事务外先读。
 - 已有联系人（含未验证）的资料不被表单覆盖，差异密文记在 `b2b_inquiry.contact_diff_cipher`；确认信只发到登记的邮箱，正文只有询盘号、目录标题与链接，不放提交者写的文字。
-- `requestLink` 同步部分不查库（防枚举）；令牌原文只在邮件里，不进事件、日志。登录链接用 `sendNow`，确认信与员工信用 `sendForEvent`，都带业务身份；采购商的带 `b2b.reply-to`。
+- 发信上限：确认信同一联系人 24 小时 5 封（`ContactTokens.CONFIRMS_PER_DAY`，按令牌数；令牌由询盘号推出，补投不多签）、内部新商机信与升 SALES 通知合计 10 封，超过只在时间线记 EMAIL skipped。
+- `requestLink` 同步部分不查库（防枚举），后台是自己的有界线程池，满了丢弃；令牌原文只在邮件里，不进事件、日志。登录链接用 `sendNow`，确认信与员工信用 `sendForEvent`，都带业务身份；采购商的带 `b2b.reply-to`。
 - 附件：先写对象再落库、落库失败删对象；清理先认领（`purge_at`，认领后不能再引用）再删对象再删行。对象键前缀 `b2b/attachment/` 不在 `ObjectStorage.PUBLIC_PREFIXES`，只能经 `AttachmentApi.read` 取。
+- 买家看报价经 `api.BuyerQuoteApi`（T6 定义，T7 实现；web-b2b 可选注入）：只有 SENT、发给本人的。
 - 报价按 `b2b_quote.contact_id` 可见：同一会话并入的商机可能有两个邮箱的询盘。合并商机时要把询盘的 `opportunity_id` 一起改指保留的一条。
 - 后台商机（步 2 T7，b2b-#30）：`api.OpportunityAdminApi`、`QuoteAdminApi`、`BuyerQuoteApi`、`AssignRuleApi`、`ContactPrivacyApi`，查看人 `B2bViewer`。可见范围与动作只在 `OpportunityAccess` + `OpportunityActionPolicy`（归属 `Ownership`）判，列表 SQL 条件与它一致；写方法 `MANDATORY` 事务、先锁商机行再判版本；`createManual` 自己开新事务。
 - 加锁顺序：公司 → 联系人 → 原商机 → 保留商机 → 报价。死锁在合并与匿名化里转成 `B2B_CONFLICT`。

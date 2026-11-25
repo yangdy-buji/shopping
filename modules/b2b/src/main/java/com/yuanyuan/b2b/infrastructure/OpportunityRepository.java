@@ -1,6 +1,8 @@
 package com.yuanyuan.b2b.infrastructure;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -92,6 +94,56 @@ public class OpportunityRepository {
                 .param(opportunityNo)
                 .query(OpportunityRow.class)
                 .optional();
+    }
+
+    /** 同一会话的询盘所在、没被合并的商机（含没占用会话号的），新的在前。当前读并锁行，调用方已锁会话原来的那条。 */
+    public List<OpportunityRow> lockByInquiryChat(long chatSessionId) {
+        // 分两步：锁定读不作用于子查询，写成一条会读到事务开始时的快照
+        List<Long> ids = jdbc.sql("SELECT opportunity_id FROM b2b_inquiry WHERE chat_session_id = ? FOR SHARE")
+                .param(chatSessionId)
+                .query(Long.class)
+                .list();
+        return ids.isEmpty()
+                ? List.of()
+                : jdbc.sql("SELECT " + COLS + " FROM b2b_opportunity WHERE id IN (:ids) AND merged_into IS NULL"
+                                + " ORDER BY created_at DESC, id DESC FOR UPDATE")
+                        .param("ids", new HashSet<>(ids))
+                        .query(OpportunityRow.class)
+                        .list();
+    }
+
+    /** OTHER 队列升为 SALES（销售类询盘并进来）；已有负责人、类目的不动。不在 OTHER 队列返回 0。 */
+    public int moveToSales(long id, String type, Long ownerId, Long categoryId, LocalDateTime now) {
+        return jdbc.sql("UPDATE b2b_opportunity SET queue = 'SALES', type = ?, owner_id = COALESCE(owner_id, ?),"
+                        + " category_id = COALESCE(category_id, ?), version = version + 1, updated_at = ?"
+                        + " WHERE id = ? AND queue = 'OTHER'")
+                .params(type, ownerId, categoryId, now, id)
+                .update();
+    }
+
+    /** 该联系人在这段时间（含两端）该发的内部信数：新商机与升队列各算一封。 */
+    public long mailsOfContact(long contactId, LocalDateTime from, LocalDateTime to) {
+        long created = jdbc.sql(
+                        "SELECT COUNT(*) FROM b2b_opportunity WHERE contact_id = ? AND created_at BETWEEN ? AND ?")
+                .params(contactId, from, to)
+                .query(Long.class)
+                .single();
+        long moved = jdbc.sql(
+                        "SELECT COUNT(*) FROM b2b_opportunity_event e JOIN b2b_opportunity o ON o.id = e.opportunity_id"
+                                + " WHERE o.contact_id = ? AND e.type = 'QUEUE' AND e.created_at BETWEEN ? AND ?")
+                .params(contactId, from, to)
+                .query(Long.class)
+                .single();
+        return created + moved;
+    }
+
+    /** 同一类、同一对象只记一次（监听器补投时不重复）。 */
+    public void insertEventOnce(long id, long opportunityId, String type, long refId, String meta, LocalDateTime now) {
+        jdbc.sql("INSERT INTO b2b_opportunity_event (id, opportunity_id, type, actor_type, ref_id, meta, created_at)"
+                        + " SELECT ?, ?, ?, 'SYSTEM', ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM b2b_opportunity_event"
+                        + " WHERE opportunity_id = ? AND type = ? AND ref_id = ? AND JSON_CONTAINS(meta, ?))")
+                .params(id, opportunityId, type, refId, meta, now, opportunityId, type, refId, meta)
+                .update();
     }
 
     /** 记一次往来（不升版本：不与后台正在编辑的人冲突）。 */

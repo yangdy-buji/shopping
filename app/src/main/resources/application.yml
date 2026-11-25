@@ -41,6 +41,13 @@ spring:
     validate-on-migrate: true
   jackson:
     time-zone: UTC
+  servlet:
+    # 只有 B2B 站点上传附件用 multipart（/api/b2b/v1/uploads，步 2 T6）：上限 12MB（网关与站点 Function 同值，附件本身另按 b2b.upload.max-bytes）。
+    # 其他路径超过 1MB 的 multipart 由 MultipartScopeFilter 拒绝，不因这里放大。延迟解析：先判开关与限频再读请求体
+    multipart:
+      max-file-size: 12MB
+      max-request-size: 12MB
+      resolve-lazily: true
   session:
     # 服务端会话；indexed 仓库支持按主体名查询与删除（会话列表、远程登出、员工停用）
     timeout: 30m
@@ -85,6 +92,9 @@ server:
   # 再交给 Spring 的 ForwardedHeaderFilter 推导 scheme / host（迭代 4 #120，自查 U-02）。native（Tomcat RemoteIpValve）在
   # 有 X-Forwarded-Proto 无端口头时把端口重置为 80 / 443，会破坏 staging 9000 / 9001 的重定向地址
   forward-headers-strategy: none
+  tomcat:
+    # 没读完请求体就拒绝（404、413、429）的上传，读完丢弃再关连接，否则客户端收到连接重置而不是错误体；与 multipart 上限同值
+    max-swallow-size: 12MB
   error:
     include-stacktrace: never
     include-message: never

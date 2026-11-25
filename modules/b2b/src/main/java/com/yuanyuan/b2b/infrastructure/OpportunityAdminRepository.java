@@ -274,8 +274,7 @@ public class OpportunityAdminRepository {
     }
 
     public List<InquiryRow> inquiries(long opportunityId) {
-        // submitted_signed_in（提交时是否已登录）由 T5 的 V202612229470 加列：合并时把 NULL 换成 submitted_signed_in
-        return jdbc.sql("SELECT id, inquiry_no, contact_id, source, type, NULL AS submitted_signed_in, market,"
+        return jdbc.sql("SELECT id, inquiry_no, contact_id, source, type, submitted_signed_in, market,"
                         + " quantity_note_cipher, message_cipher, product_note_cipher, contact_diff_cipher, language,"
                         + " source_page, utm, chat_session_id, created_at FROM b2b_inquiry WHERE opportunity_id = ?"
                         + " ORDER BY created_at, id")

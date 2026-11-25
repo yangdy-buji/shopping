@@ -259,6 +259,10 @@ class B2bWebHttpIntegrationTest {
 
     @Test
     void sessionsOfTheThreeAreasAreNotInterchangeable() throws Exception {
+        // 带会话的请求核对联系人是 ACTIVE（步 2 T6），探针登录的 5 号须存在
+        jdbc.sql("INSERT INTO b2b_contact (id, company_id, language, status, last_activity_at, created_at, updated_at)"
+                        + " VALUES (5, 1, 'en', 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .update();
         String contact = login(B2B, "SHOP_B2B_SID");
         String buyer = login("/api/buyer/v1", "SHOP_SID");
         String staff = login("/api/admin/v1", "SHOP_ADMIN_SID");
