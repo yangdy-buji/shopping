@@ -364,6 +364,18 @@ b2b:
   - b2b_publish_run_product
   - b2b_publish_request
   - b2b_import_item
+  - b2b_company
+  - b2b_contact
+  - b2b_contact_token
+  - b2b_inquiry
+  - b2b_inquiry_item
+  - b2b_attachment
+  - b2b_opportunity
+  - b2b_opportunity_event
+  - b2b_assign_rule
+  - b2b_sales_rotation
+  - b2b_quote
+  - b2b_quote_line
 selection:
   - sel_source_config
   - sel_signal

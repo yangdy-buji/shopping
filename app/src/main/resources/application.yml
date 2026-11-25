@@ -192,6 +192,8 @@ shop:
       secret-key: ${B2B_SITE_S3_SECRET_KEY:}
     # 站点地址，发布后读 {site-url}/build-info.json 确认上线
     site-url: ${B2B_SITE_URL:}
+    # 给采购商的邮件链接（登录、确认）用的站点地址；为空用 site-url
+    public-url: ${B2B_PUBLIC_URL:}
     # 站点接口 /api/b2b/**（设计 22-B2B 贸易站 §8）。边缘密钥与站点的 Pages Function 共享：逗号分隔，最多 2 把（轮换用），每把至少 32 字符，
     # 不合规启动失败；为空 = 没接通，一律 503 B2B_EDGE_UNAVAILABLE
     edge-keys: ${B2B_EDGE_KEYS:}

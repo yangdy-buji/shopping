@@ -39,6 +39,7 @@
 | `B2B_SITE_S3_ACCESS_KEY` / `B2B_SITE_S3_SECRET_KEY` | 只限本环境那个桶的读写令牌；配了端点而它为空则启动失败 |
 | `B2B_SITE_S3_BUCKET` / `B2B_SITE_S3_REGION` | 缺省 `voyageseek-site` / `auto`；正式 `voyageseek-site-prod`（`deploy/env/prod-b2b.env`） |
 | `B2B_SITE_URL` | 站点地址（staging 为 `https://b2b.voyageseek.pages.dev`），发布后读 `{地址}/build-info.json` 确认上线。**必须是最终地址**：探测不跟随重定向，填了会跳转的主机名（如 `www` 跳根域、http 跳 https）每次发布都会 `NOT_LIVE`；填之前 `curl -sI {地址}/build-info.json` 看到 200 而不是 301 / 308 |
+| `B2B_PUBLIC_URL` | 给采购商的邮件链接（登录、确认）用的站点地址；空 = 用 `B2B_SITE_URL` |
 | `SITE_DEPLOY_HOOK_VOYAGESEEK` | Pages deploy hook 地址，等同密钥 |
 
 - 值放部署主机的 `~/.config/yuanyuan/{env}.secrets`（staging 在 vs 上，从 `b2b-site.staging.secrets` 抄过去，再加 `B2B_SITE_URL`），compose 透传给 web 与 worker：web 只用来判断“能不能发布”，上传与触发构建只在 worker。

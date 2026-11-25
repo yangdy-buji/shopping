@@ -65,6 +65,21 @@ public class B2bSettings {
         return terms;
     }
 
+    /** 单个附件的大小上限（字节）。 */
+    public int uploadMaxBytes() {
+        return Math.max(1, safeInt("b2b.upload.max-bytes", 10485760));
+    }
+
+    /** 一次询盘的附件个数上限。 */
+    public int uploadMaxFiles() {
+        return Math.max(0, safeInt("b2b.upload.max-files", 5));
+    }
+
+    /** 发给采购商的邮件的回信地址。 */
+    public String replyTo() {
+        return config.getString("b2b.reply-to", "partners@voyageseekllc.com").strip();
+    }
+
     private int safeInt(String key, int def) {
         try {
             return config.getInt(key, def);
