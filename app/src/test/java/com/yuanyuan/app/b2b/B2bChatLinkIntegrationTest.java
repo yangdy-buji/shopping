@@ -628,10 +628,10 @@ class B2bChatLinkIntegrationTest {
                 .list();
     }
 
-    // ---------------------------------------------------------------- 流中开关与联系人失效
+    // ---------------------------------------------------------------- 流中关开关
 
     @Test
-    void streamsEndCleanlyWhenTheFeatureOrTheContactGoesAway() throws Exception {
+    void streamsEndCleanlyWhenTheFeatureIsTurnedOff() throws Exception {
         Browser b = new Browser();
         String id = b.talk("hello");
         SseClient s = b.stream(id);
