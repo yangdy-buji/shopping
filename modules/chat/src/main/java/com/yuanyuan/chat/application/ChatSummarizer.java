@@ -4,6 +4,7 @@ import com.yuanyuan.agent.api.AiCallResult;
 import com.yuanyuan.chat.application.ChatAiCalls.AiFailed;
 import com.yuanyuan.chat.application.ChatAiCalls.Deadline;
 import com.yuanyuan.chat.application.ChatAiCalls.Lane;
+import com.yuanyuan.chat.application.ChatAiCalls.Purpose;
 import com.yuanyuan.chat.domain.ChatAiAvailability;
 import com.yuanyuan.chat.domain.ChatPiiScrubber;
 import com.yuanyuan.chat.infrastructure.ChatMessageRepository;
@@ -103,7 +104,11 @@ class ChatSummarizer {
             // 预算用完、熔断：留着，恢复后再做
             return;
         }
-        for (Long id : sessions.summaryDue(now, now.minus(IDLE), now.minus(IDLE_WINDOW), MAX_TRIES, BATCH)) {
+        // 闲置的只看 chat.ai 最近一次打开之后还有往来的
+        LocalDateTime window = now.minus(IDLE_WINDOW);
+        LocalDateTime since = settings.aiSince(now);
+        for (Long id :
+                sessions.summaryDue(now, now.minus(IDLE), since.isAfter(window) ? since : window, MAX_TRIES, BATCH)) {
             if (!settings.aiOn()) {
                 return;
             }
@@ -116,7 +121,6 @@ class ChatSummarizer {
                         "chat summary failed, session={} cause={}",
                         id,
                         e.getClass().getSimpleName());
-                retry(id);
             }
         }
     }
@@ -127,15 +131,25 @@ class ChatSummarizer {
             return;
         }
         if (r.contentSeq() <= r.summarySeq || r.buyerMsgCount == 0) {
-            sessions.dropSummary(id);
+            sessions.dropSummary(id, r.summaryReq);
             return;
         }
         if (!sessions.claimSummary(id, r.summaryDueAt, time.now().plus(CLAIM))) {
             return;
         }
-        Content c = generate(r);
+        Content c;
+        try {
+            c = generate(r);
+        } catch (RuntimeException e) {
+            retry(r);
+            throw e;
+        }
+        if (c == Content.NOTHING) {
+            sessions.dropSummary(id, r.summaryReq);
+            return;
+        }
         if (c == null) {
-            retry(id);
+            retry(r);
             return;
         }
         tx.executeWithoutResult(s -> sessions.lock(id)
@@ -144,28 +158,31 @@ class ChatSummarizer {
                     int version = messages.maxSummaryVersion(id) + 1;
                     messages.insertSummary(
                             ids.nextId(), id, version, c.uptoSeq(), secrets.encrypt(c.json()), time.now());
-                    sessions.finishSummary(id, c.uptoSeq());
-                    if (x.closed() && x.contentSeq() > c.uptoSeq()) {
-                        // 做的时候又说了话并关闭了：登记可能被清掉，补上
-                        writer.requestSummary(x);
-                    }
+                    sessions.finishSummary(id, c.uptoSeq(), r.summaryReq, time.now());
                     writer.summaryReady(x, version, c.uptoSeq());
                 }));
     }
 
-    private void retry(long id) {
-        sessions.find(id)
-                .ifPresent(r -> sessions.failSummary(
-                        id, r.summaryTries + 1 >= MAX_TRIES ? null : time.now().plus(RETRY)));
+    private void retry(ChatSessionRow r) {
+        LocalDateTime now = time.now();
+        sessions.failSummary(r.id, r.summaryTries + 1 >= MAX_TRIES ? null : now.plus(RETRY), r.summaryReq, now);
     }
 
-    private record Content(int uptoSeq, String json) {}
+    private record Content(int uptoSeq, String json) {
+
+        /** 没有可给模型的文字。 */
+        static final Content NOTHING = new Content(0, "");
+    }
 
     /** 生成失败返回 null。 */
     private Content generate(ChatSessionRow r) {
-        List<MessageRow> rows = messages.recent(r.id, MESSAGES);
+        // AI 关着的时候说的话不给模型
+        LocalDateTime since = settings.aiSince(time.now());
+        List<MessageRow> rows = messages.recent(r.id, MESSAGES).stream()
+                .filter(m -> !m.createdAt().isBefore(since))
+                .toList();
         if (rows.isEmpty()) {
-            return null;
+            return Content.NOTHING;
         }
         ChatPiiScrubber pii = new ChatPiiScrubber();
         List<String> lines = new ArrayList<>();
@@ -194,6 +211,7 @@ class ChatSummarizer {
         AiCallResult call;
         try {
             call = calls.call(
+                    Purpose.SUMMARY,
                     Lane.BACKGROUND,
                     ChatPrompts.summary(earlier, String.join("\n", lines.reversed())),
                     Deadline.in(TIMEOUT));

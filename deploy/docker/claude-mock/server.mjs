@@ -165,7 +165,7 @@ export function chatAnswer(system, messages, schema) {
       : wantsHuman
         ? zh ? '好的，我为您转接人工同事。' : 'Sure, I will hand this over to a teammate.'
         : refs.length
-          ? zh ? `这款产品 (${refs.join(', ')}) 可以定制，请告诉我数量和目标市场。` : `Yes, ${refs.join(', ')} is available. Tell me the quantity and target market.`
+          ? zh ? `这款产品 (${refs.join(', ')}) 可以定制，请告诉我数量和目标市场。` : `Yes, ${refs.join(', ')} can be customized. Tell me the quantity and target market.`
           : zh ? '您好，请问需要哪类产品、大概多少数量？' : 'Hello, which products do you need and roughly what quantity?';
     return JSON.stringify(
       overlay(schema, {

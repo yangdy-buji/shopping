@@ -4,11 +4,13 @@ import com.yuanyuan.chat.api.ChatKnowledgeSource.Article;
 import com.yuanyuan.chat.api.ChatKnowledgeSource.Item;
 import com.yuanyuan.chat.api.ChatKnowledgeSource.Knowledge;
 import com.yuanyuan.chat.domain.ChatReplyRules;
-import com.yuanyuan.chat.domain.ChatReplyRules.Claim;
 import com.yuanyuan.chat.domain.ChatReplyRules.Facts;
+import com.yuanyuan.chat.domain.ChatReplyRules.Source;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -24,8 +26,8 @@ final class ChatCatalogPrompt {
     private final String kb;
     private final Map<String, Item> byRef = new HashMap<>();
     private final Map<String, Item> bySlug = new HashMap<>();
-    private final Map<String, Set<Claim>> itemClaims = new HashMap<>();
-    private final Set<Claim> articleClaims = new HashSet<>();
+    private final Map<String, Source> itemSources = new HashMap<>();
+    private final List<Source> articleSources = new ArrayList<>();
     private final Set<String> emails = new HashSet<>();
 
     ChatCatalogPrompt(Knowledge k) {
@@ -48,7 +50,7 @@ final class ChatCatalogPrompt {
                     .append('\n')
                     .append(one)
                     .append('\n');
-            itemClaims.put(i.refNo(), ChatReplyRules.claims(one.toString()));
+            itemSources.put(i.refNo(), Source.of(sourceText(i)));
         }
         StringBuilder articles = new StringBuilder();
         for (Article a : k.articles()) {
@@ -60,7 +62,7 @@ final class ChatCatalogPrompt {
                     .append('\n')
                     .append(safe(a.body()))
                     .append("\n\n");
-            articleClaims.addAll(ChatReplyRules.claims(title + "\n" + a.body()));
+            articleSources.add(Source.of(title + "\n" + a.body()));
             emails.addAll(ChatReplyRules.emails(a.body()));
         }
         this.catalog = items.isEmpty() ? "(empty)" : items.toString().strip();
@@ -88,7 +90,20 @@ final class ChatCatalogPrompt {
     }
 
     Facts facts(List<String> blockedTerms) {
-        return new Facts(byRef.keySet(), itemClaims, articleClaims, emails, blockedTerms);
+        return new Facts(itemSources, articleSources, emails, blockedTerms);
+    }
+
+    /** 检查用的原文：字段名拆成词（leadTime → lead time），起订量数字带上单位，才认得出说的是什么。 */
+    private static String sourceText(Item i) {
+        StringBuilder sb = new StringBuilder(title(i)).append('\n');
+        i.facts()
+                .forEach((key, v) -> sb.append(
+                                key.equals("moqQty")
+                                        ? "moq " + v + " pcs"
+                                        : key.replaceAll("(?<=[a-z])(?=[A-Z])", " ")
+                                                        .toLowerCase(Locale.ROOT) + ": " + v)
+                        .append('\n'));
+        return sb.toString();
     }
 
     static String title(Item i) {

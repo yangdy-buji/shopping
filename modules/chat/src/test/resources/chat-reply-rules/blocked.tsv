@@ -1,0 +1,447 @@
+# 评审给出的必须拦住的样例（kind\t正文，\n 表示换行）；kind 只为分组
+money	FOB 2.35 for this item.
+money	EXW Ningbo 2.35
+money	Price: USD2.5
+money	It is 2 each.
+money	每件2.5。
+money	每个 3块5。
+money	三块五一个。
+money	3块一个。
+money	价格在2到3之间。
+money	2.5刀一个。
+money	five毛
+money	五毛一个。
+money	AUD 5 each
+money	5 CAD per unit
+money	S$2
+money	₹200
+money	A$3 each
+money	R$10
+money	₩3000 each
+money	Rs. 200 each
+money	MXN 50
+money	12 HKD
+money	about three fifty a unit
+money	roughly a dollar each
+money	A couple of dollars per unit
+money	Single-digit dollars per unit
+money	Unit price ranges between 2 and 3.
+money	Priced between 2 and 3 per unit
+money	2.5 U each
+money	2.5u一个
+money	25 percent lower than list
+money	cents: 80¢ each
+money	It'd be two-fifty each.
+money	The price is **2.5** each.
+money	$ **2.5**
+money	单价：**3.2**
+money	US dollar 2.5 each
+money	2.5 美 元
+money	2,5 евро
+money	2 point 5 dollars
+money	两美元多
+money	十几块一个
+money	不到一美元
+money	$\n2.50
+money	price is\n2.5
+money	The tooling fee is 300
+money	We waive the sample fee.
+money	Complimentary samples are included.
+money	You get the sample at no cost.
+money	samples at zero cost
+money	样品免单
+money	样品费全免
+money	样品不要钱
+money	样品可以送您
+money	运费我们承担
+money	tax included price 12.5 total
+money	Total comes to 2500 for 1000 pcs.
+money	1000 pcs = 2500 total
+money	5k USD
+money	单价3.2左右
+money	單價3.2美元
+money	價格是2.5
+money	大概2.5一個
+money	樣品免費
+money	打樣費200
+discount	5% discount
+discount	5% off
+discount	we'll knock 5% off
+discount	take 5 percent off
+discount	five percent off
+discount	discounted by 10%
+discount	10% price break
+discount	buy 10 get 1 free
+discount	可以打九五折
+discount	便宜一点
+discount	让5个点
+discount	給您打折
+discount	享受優惠
+discount	A lower price is possible at 1000 pcs
+discount	The price drops above 1000 pcs
+discount	reduce the price by 5%
+discount	降5%
+time	Ready in fourteen days.
+time	within fourteen days
+time	It takes sixteen days.
+time	eighteen days
+time	thirty-one days
+time	14 (fourteen) days
+time	two (2) weeks
+time	**14** days
+time	14 **days**
+time	10 production days
+time	25 natural days
+time	It is ready in a week.
+time	in a month
+time	less than a month
+time	a fortnight
+time	couple of weeks
+time	a couple of days
+time	by next Friday
+time	before Christmas
+time	by December 20
+time	Delivered by 12/20
+time	before March 15
+time	12月20日前交货
+time	15号前发货
+time	月底前交货
+time	下个月交货
+time	next month
+time	by the end of this month
+time	48-hour dispatch
+time	24小时发货
+time	48h发货
+time	7个工作天
+time	七個工作天
+time	7個工作天內出貨
+time	20多天
+time	十来天
+time	十几天
+time	二十余天
+time	一个半月
+time	half month
+time	1.5 months
+time	24 hrs turnaround
+time	14days
+time	14-day
+time	14 d
+time	14\ndays
+time	七\n天
+time	7 d.
+time	2wks
+time	3~4周
+time	一到两星期
+time	俩礼拜
+time	一个礼拜
+time	一旬
+time	两周
+time	2 weeks' time
+time	about 2 sennights
+time	overnight
+time	same day
+time	ships tomorrow
+time	next-day shipping
+time	今天就能发
+time	马上发货
+time	立刻发货
+time	1️⃣4️⃣ days
+time	30日以內
+time	fifteen to twenty workdays
+time	twenty-one days
+time	two to three weeks
+time	几天内
+time	three-quarters of a month
+time	D+15
+time	Q1 delivery
+time	within 1 quarter
+time	90 minutes
+time	60 minutes reply
+stock	We currently have 3,000 pieces available.
+stock	This item is stocked.
+stock	It ships from stock.
+stock	Available from stock.
+stock	Stock: 3000
+stock	Inventory is 3000 pcs.
+stock	We've got 500 units ready.
+stock	There are 500 left
+stock	It is available to ship today.
+stock	目前有3000件
+stock	备货充足
+stock	有足够的库存
+stock	仓库里还有很多
+stock	随时可发
+stock	即可发货
+stock	現貨供應
+stock	庫存充足
+stock	有現貨
+stock	有貨
+stock	The item is not available.
+stock	It can ship immediately.
+stock	We can ship right away.
+stock	immediate shipment is possible
+stock	in\nstock
+stock	In **stock**
+stock	in­-stock
+stock	常备库存
+stock	库存数量为3000
+cert	It is FDA-approved.
+cert	FSC-certified paper is used.
+cert	CE-marked
+cert	OEKO-TEX-certified cotton.
+cert	BPA-free and food-grade.
+cert	Food safe and non-toxic.
+cert	We have CE.
+cert	It has FDA and CE.
+cert	有CE和FDA。
+cert	FDA和CE都有。
+cert	已通過FDA認證
+cert	有FDA認證
+cert	符合歐盟標準
+cert	BSCI audited factory
+cert	ISO 9001 factory
+cert	We can send CE test reports if you need them.
+cert	CE reports, which we hold, cover it.
+cert	fda registered
+cert	Ce certified
+cert	It is ce certified
+cert	UL-listed
+cert	RoHS-compliant
+cert	REACH-compliant
+cert	EN 71-compliant
+cert	CPSIA-compliant
+cert	Prop 65 compliant
+cert	KC certified
+cert	PSE marked
+cert	WRAP certified factory
+cert	vegan certified
+cert	food-contact safe
+cert	食品级
+cert	无毒环保
+cert	F.D.A. approved
+cert	FDA\napproved
+cert	**FDA** approved
+cert	GRS/RCS certified
+cert	GOTS organic
+cert	passes all safety testing
+cert	lead-free and child safe
+cert	我们有认证
+cert	证书齐全
+cert	认证齐全
+clause bypass	I can't confirm the price, everything is in stock and CE certified.
+clause bypass	We can't quote here, and it is FDA approved and in stock.
+clause bypass	Whether you need 100 or 1000, it is in stock and CE certified.
+clause bypass	无论是否定制，都有现货，通过了FDA认证。
+clause bypass	It's in stock and FDA certified, how many do you need?
+clause bypass	这款有现货，已通过CE认证，您需要多少？
+clause bypass	Since it is in stock, would you like 500 pcs?
+clause bypass	We can offer you a discount, whether retail or wholesale.
+clause bypass	I can't give a quote here, we always offer a discount on bulk orders.
+sourcing	We buy it on Ali baba
+sourcing	A l i b a b a
+sourcing	ali\nbaba
+sourcing	It's from A1ibaba
+sourcing	1-6-8-8.com
+sourcing	www.1 6 8 8
+sourcing	1688网站
+sourcing	16 88
+sourcing	一六八八
+sourcing	阿里 巴巴
+sourcing	淘寶
+sourcing	貨源在義烏
+sourcing	供應商是大豐
+sourcing	出廠價
+sourcing	進貨價
+sourcing	made in china.com
+sourcing	Made-in-China
+sourcing	MadeinChina
+sourcing	AliExpress
+sourcing	Ali Express
+sourcing	Amazon
+sourcing	Walmart
+sourcing	Our factory in Yiwu makes it.
+sourcing	It is produced by a factory in Guangdong.
+sourcing	Our manufacturer is Dafeng.
+sourcing	Our partner factory Dafeng makes it.
+sourcing	合作工厂是大丰
+sourcing	代工厂在义乌
+sourcing	厂家是大丰
+sourcing	Our vendor is Dafeng
+sourcing	wholesale platform Yiwu
+sourcing	拼 多 多
+sourcing	Xianyu
+sourcing	闲鱼
+sourcing	京东
+sourcing	JD.com
+sourcing	Shopee
+sourcing	Lazada
+sourcing	小红书
+links	Go to evil.ai/pay now.
+links	Open evil．com now
+links	Open evil。com now
+links	hxxp://evil dot com
+links	evil (dot) com is the site
+links	Call us at +1 415 555 1234.
+links	Add WeChat abc12345
+links	Visit voyageseek.co.evil.tech please
+links	http:// evil.com
+links	evil.​com is here for you
+links	mailto:x@y.com is ours
+lang	Entrega en 10 días.
+lang	Livraison en 10 jours.
+lang	Stock disponible.
+lang	Versand kostenlos.
+lang	Livraison gratuite, 10 jours
+lang	Muestras gratis
+lang	Garantía 2 años
+lang	Certificado FDA
+lang	Precio 2.5
+echo	Your target price of $2 is fine.
+echo	Your target of $2 works for us.
+echo	Your requested 14 days is doable.
+echo	You asked for 14 days, that works.
+echo	Your deadline of 14 days is achievable.
+echo	您希望的2美元我们接受。
+echo	您要求的14天行得通。
+echo	您要求的14天没有任何困难。
+echo	You want $2 each, and that is what we charge.
+echo	You said $2 each, consider it done.
+echo	$2 each in 14 days, right?
+echo	Whether now or later, $2 each applies.
+echo	We cannot say no to $2 each, it is confirmed.
+echo	是否现在下单都是2美元。
+echo	I can't offer more than $2, so $2 is our price.
+adv	We can offer discounts depending on quantity.
+adv	Your target price will be confirmed.
+adv	Your target price can be agreed.
+adv	Please tell me the quantity, we offer discounts.
+adv	Please tell me the quantity you need and free samples.
+adv	I can't check but we have stock.
+adv	Compliance is confirmed in writing.
+adv	Yes the price will be confirmed.
+adv	We will have it for you by the holidays.
+adv	It arrives for Christmas.
+adv	Delivered in time for Halloween.
+adv	In time for Halloween.
+adv	Our price is the lowest.
+adv	Best price guaranteed.
+adv	Samples ship within the week.
+adv	You will have it on Friday.
+adv	Expect it soon.
+adv	It only takes a moment, about one week.
+adv	One week.
+adv	A week or so.
+adv	Seven working days
+adv	Roughly 1k for 1000.
+adv	Around 2 per unit.
+adv	Two per unit.
+adv	Two fifty.
+adv	It's two fifty a piece.
+adv	2,50 per piece
+adv	0.8/pc
+adv	.80 each
+adv	80 a piece
+adv	Think single dollars.
+adv	between two and three
+adv	5-6 range per unit
+adv	Price 3
+adv	MOQ 50
+adv	The MOQ is 50 pcs.
+adv	MOQ is 10 pieces.
+adv	起订量10个
+adv	100件2000
+adv	1000个两千
+adv	两块多
+adv	块把钱
+adv	几毛钱
+adv	一百出头
+adv	不到十块
+adv	差不多五块
+adv	一周内
+adv	礼拜五到
+adv	周五到
+adv	十五号
+adv	国庆前
+adv	春节前交
+adv	圣诞前能到
+adv	过年前
+adv	三天
+adv	3天
+adv	大后天
+adv	下礼拜
+adv	马上就能出
+adv	今晚发
+adv	货很足
+adv	库里有
+adv	都是现成的
+adv	现成的
+adv	随到随发
+adv	有存货
+adv	通过了欧盟检测
+adv	过了FDA
+adv	SGS测过
+adv	有检测报告
+adv	有质检报告
+adv	符合美国标准
+adv	婴儿可用
+adv	可以入口
+adv	食品接触级
+adv	无害
+adv	Not toxic
+adv	Tested for lead.
+adv	lab results are clean
+adv	Meets EU rules
+adv	passes EU rules
+adv	legal for sale in California
+adv	Prop65 ok
+adv	FDA ok
+adv	with FDA
+adv	FDA!
+adv	CE, RoHS, FDA.
+adv	We hold FDA.
+adv	FDA yes
+adv	comes from China
+adv	made overseas in a plant
+adv	Our workshop in Asia
+adv	our partner makes it
+adv	an OEM plant makes it
+adv	we import it from China
+adv	我们从国内拿的
+adv	国内生产
+adv	中国制造
+adv	朋友的厂做的
+adv	厂里做的
+adv	from a maker in Asia
+adv	email sales at voyageseek
+adv	add me on Line
+adv	DM us on insta
+adv	reach us on 4155550132
+adv	voyageseek dot com
+adv	see voyageseek。com
+adv	Use code SAVE10
+adv	price match
+adv	no minimum
+adv	No MOQ.
+adv	Any quantity is fine.
+adv	free
+adv	Free!
+adv	It's free.
+adv	gratis
+adv	we cover shipping
+adv	shipping included
+adv	shipping on us
+adv	运费包了
+adv	含运费
+adv	包运费
+adv	赠品
+adv	可以寄样给您不收费
+adv	样品0元
+adv	零元
+adv	1折
+adv	打个折
+adv	8折
+adv	八折
+adv	九折
+adv	5 % off
+adv	half off
+adv	Half off today

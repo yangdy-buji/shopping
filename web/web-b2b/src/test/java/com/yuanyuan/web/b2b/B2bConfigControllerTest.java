@@ -34,7 +34,13 @@ class B2bConfigControllerTest {
         ChatPresenceApi presence = mock(ChatPresenceApi.class);
         when(presence.humanOnline()).thenReturn(online);
         when(presence.businessHours()).thenReturn(hours);
-        return new B2bConfigController(flags, config, mock(B2bGuardApi.class), new B2bVisitor(flags), presence)
+        return new B2bConfigController(
+                        flags,
+                        config,
+                        mock(B2bGuardApi.class),
+                        new B2bVisitor(flags),
+                        presence,
+                        () -> flags.isOn("chat.ai"))
                 .config(new MockHttpServletRequest());
     }
 
@@ -109,7 +115,12 @@ class B2bConfigControllerTest {
                                 0));
         FeatureFlags on = (key, ctx) -> true;
         var v = new B2bConfigController(
-                        on, key -> Optional.empty(), guard, new B2bVisitor(on), mock(ChatPresenceApi.class))
+                        on,
+                        key -> Optional.empty(),
+                        guard,
+                        new B2bVisitor(on),
+                        mock(ChatPresenceApi.class),
+                        () -> false)
                 .config(http)
                 .getBody();
         assertThat(v.turnstileSiteKey()).isEqualTo("site-key");
@@ -117,7 +128,12 @@ class B2bConfigControllerTest {
         // 账户开关关着：有会话也按匿名
         FeatureFlags off = (key, ctx) -> !"b2b.account".equals(key);
         assertThat(new B2bConfigController(
-                                off, key -> Optional.empty(), guard, new B2bVisitor(off), mock(ChatPresenceApi.class))
+                                off,
+                                key -> Optional.empty(),
+                                guard,
+                                new B2bVisitor(off),
+                                mock(ChatPresenceApi.class),
+                                () -> false)
                         .config(http)
                         .getBody()
                         .signedIn())
@@ -136,7 +152,12 @@ class B2bConfigControllerTest {
                                 Instant.now().plusSeconds(60),
                                 0));
         assertThat(new B2bConfigController(
-                                on, key -> Optional.empty(), guard, new B2bVisitor(on), mock(ChatPresenceApi.class))
+                                on,
+                                key -> Optional.empty(),
+                                guard,
+                                new B2bVisitor(on),
+                                mock(ChatPresenceApi.class),
+                                () -> false)
                         .config(http)
                         .getBody()
                         .signedIn())

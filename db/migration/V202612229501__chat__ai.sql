@@ -9,6 +9,7 @@ ALTER TABLE chat_session
   ADD COLUMN ai_blocked_until  DATETIME(3)  NULL COMMENT '访客当日轮数用完，这之前不再由 AI 接待',
   ADD COLUMN summary_seq       INT          NOT NULL DEFAULT 0 COMMENT '最新总结覆盖到的消息序号',
   ADD COLUMN summary_due_at    DATETIME(3)  NULL COMMENT '待做总结的时间；没有为 NULL',
+  ADD COLUMN summary_req       INT          NOT NULL DEFAULT 0 COMMENT '登记总结的次数；做的途中又登记的不被清掉',
   ADD COLUMN summary_tries     INT          NOT NULL DEFAULT 0 COMMENT '本次待做总结已失败的次数',
   ADD COLUMN translation_rev   INT          NOT NULL DEFAULT 0 COMMENT '译文补写的次数；坐席连接据此重推',
   ADD KEY idx_chat_session_summary_due (summary_due_at);

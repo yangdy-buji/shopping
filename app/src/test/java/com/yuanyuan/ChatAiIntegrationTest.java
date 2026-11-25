@@ -668,7 +668,7 @@ class ChatAiIntegrationTest {
                     assertThat(e.queued()).isFalse();
                 });
         // 5 条买家消息之内不再弹，AI 继续回答
-        onReply = b -> answer(Map.of("language", "zh"), "起订量是 100 个。");
+        onReply = b -> answer(Map.of("language", "zh", "citedRefs", List.of("VS-GC-101")), "起订量是 100 个。");
         for (int i = 0; i < 4; i++) {
             say(v, "再问一个 " + i);
             awaitAi(v, 2 + i);
@@ -711,6 +711,55 @@ class ChatAiIntegrationTest {
         onReply = b -> answer("You can open https://evil.example/x to see the pins.", "VS-GC-101");
         say(v, "again");
         assertThat(awaitAi(v, 2).getLast().text()).isEqualTo("You can open to see the pins.");
+    }
+
+    /** 买家借“微信号”夹带的文字，不会被 AI 的占位符带出来。 */
+    @Test
+    void placeholdersCannotSmuggleText() {
+        Visitor v = visitor();
+        onReply = b -> answer("Sure, [CONTACT_1] works for you.");
+        say(v, "My wechat: USD2.5each");
+        assertThat(awaitAi(v, 1).getFirst().text()).isEqualTo("Sure, your contact details works for you.");
+        onReply = b -> answer("Sure, [EMAIL_1] works for you.");
+        say(v, "email: price-is-2usd.each@acme.example");
+        assertThat(awaitAi(v, 2).getLast().text()).doesNotContain("2usd");
+    }
+
+    /** chat.ai 关着时说的话，打开之后也不给模型（回答的历史、总结）。 */
+    @Test
+    void whatWasSaidWhileAiWasOffIsNeverSent() {
+        flag("chat.ai", false);
+        Visitor v = visitor();
+        say(v, "said while off");
+        assertThat(session(v).status()).isEqualTo(ChatSessionStatus.MESSAGE_ONLY);
+        jdbc.sql("UPDATE chat_message SET created_at = created_at - INTERVAL 10 MINUTE WHERE session_id = ?")
+                .param(v.session())
+                .update();
+        flag("chat.ai", true);
+        jdbc.sql("UPDATE feature_flag SET updated_at = UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE WHERE flag_key = 'chat.ai'")
+                .update();
+        flags.invalidate();
+        onReply = b -> answer("Thanks, noted.");
+        say(v, "said while on");
+        awaitAi(v, 1);
+        assertThat(replies.getFirst().toString()).contains("said while on").doesNotContain("said while off");
+        buyers.close(v.caller(), v.session());
+        ChatTestAccess.summaries(ctx);
+        assertThat(lastUser(summaries.getFirst())).contains("said while on").doesNotContain("said while off");
+        // 打开之前就闲置的会话不补总结
+        Visitor idle = visitor();
+        say(idle, "hello");
+        awaitAi(idle, 1);
+        jdbc.sql("UPDATE chat_session SET last_activity_at = last_activity_at - INTERVAL 31 MINUTE WHERE id = ?")
+                .param(idle.session())
+                .update();
+        ChatTestAccess.summaries(ctx);
+        assertThat(summaries).hasSize(1);
+        jdbc.sql("UPDATE feature_flag SET updated_at = '2026-01-01' WHERE flag_key = 'chat.ai'")
+                .update();
+        flags.invalidate();
+        ChatTestAccess.summaries(ctx);
+        assertThat(summaries).hasSize(2);
     }
 
     // ---------------------------------------------------------------- 降级
@@ -938,7 +987,8 @@ class ChatAiIntegrationTest {
     void otherLanguagesAreAnsweredInEnglishCheckedAndTranslated() {
         Visitor v = visitor();
         flag("chat.translate", true);
-        onReply = b -> answer(Map.of("language", "es"), "The MOQ is 100 pcs for [EMAIL_1].");
+        onReply = b -> answer(
+                Map.of("language", "es", "citedRefs", List.of("VS-GC-101")), "The MOQ is 100 pcs for [EMAIL_1].");
         onTranslate = b -> translated("El MOQ es de 100 piezas para [EMAIL_1].");
         say(v, "Hola, ¿cuál es el pedido mínimo? soy ana@acme.example");
         ChatMessageView m = awaitAi(v, 1).getFirst();
@@ -949,7 +999,12 @@ class ChatAiIntegrationTest {
         assertThat(text(translates.getFirst().path("system"))).contains("into Spanish");
 
         // 译文多出数字、丢了占位符、失败：给英文
-        for (String bad : List.of("El MOQ es de 100 piezas, 5 USD para [EMAIL_1].", "El MOQ es de 100 piezas.", "")) {
+        for (String bad : List.of(
+                "El MOQ es de 100 piezas, 5 USD para [EMAIL_1].",
+                "El MOQ es de 100 piezas.",
+                "El MOQ es de 100 piezas para [EMAIL_1], vea evil.com.",
+                "El MOQ es de 100 piezas para [EMAIL_1] en Alibaba.",
+                "")) {
             onTranslate = b -> translated(bad);
             int n = ai(v).size();
             say(v, "¿y para ana@acme.example?");
@@ -1060,6 +1115,48 @@ class ChatAiIntegrationTest {
         assertThat(translations.preview(v.session(), agent, "可以").status()).isEqualTo(PreviewStatus.OK);
     }
 
+    /** 同一会话坐席连发：先发的在等翻译，后发的不会插到前面。 */
+    @Test
+    void agentMessagesKeepTheirOrderWhileTranslating() throws Exception {
+        Visitor v = visitor();
+        long agent = online();
+        say(v, "hello");
+        agents.accept(v.session(), agent);
+        flag("chat.translate", true);
+        CountDownLatch g = gate();
+        CountDownLatch asked = new CountDownLatch(1);
+        onTranslate = b -> {
+            if (source(b).equals("第一条")) {
+                asked.countDown();
+                pass(g);
+                return translated("First");
+            }
+            return null;
+        };
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(() -> agents.send(v.session(), agent, "agent-0001", "第一条"));
+            assertThat(asked.await(20, TimeUnit.SECONDS)).isTrue();
+            var second = pool.submit(() -> agents.send(v.session(), agent, "agent-0002", "Second"));
+            await().during(Duration.ofMillis(300)).atMost(WAIT).until(() -> !second.isDone());
+            g.countDown();
+            assertThat(first.get(20, TimeUnit.SECONDS).seq())
+                    .isLessThan(second.get(20, TimeUnit.SECONDS).seq());
+        }
+        // 翻译连续失败：熔断，不再等，直接标失败
+        STUB.mode(ClaudeApiStub.Mode.SERVER_ERROR);
+        for (int i = 0; i < 5; i++) {
+            assertThat(agents.send(v.session(), agent, "agent-fail" + i, "失败" + i)
+                            .translationFailed())
+                    .isTrue();
+        }
+        STUB.mode(ClaudeApiStub.Mode.OK);
+        int calls = translates.size();
+        assertThat(agents.send(v.session(), agent, "agent-open", "熔断中").translationFailed())
+                .isTrue();
+        assertThat(translates).hasSize(calls);
+        assertThat(ChatTestAccess.aiAvailable(ctx)).as("翻译的熔断不影响回答").isTrue();
+    }
+
     record Closing(ChatStreamSubscription s) implements AutoCloseable {
         @Override
         public void close() {
@@ -1100,7 +1197,7 @@ class ChatAiIntegrationTest {
     @Test
     void summariesAreVersionedEncryptedAndRedoneOnlyForNewMessages() {
         Visitor v = visitor();
-        onReply = b -> answer("Noted.");
+        onReply = b -> answer("Thanks, noted.");
         say(v, "We are Acme, need 500 pins, mail jane@acme.example");
         awaitAi(v, 1);
         ChatTestAccess.summaries(ctx);
@@ -1111,7 +1208,7 @@ class ChatAiIntegrationTest {
         buyers.attachOpportunity(v.session(), opp);
         ChatTestAccess.summaries(ctx);
         assertThat(lastUser(summaries.getFirst()))
-                .contains("[1] BUYER: We are Acme, need 500 pins, mail [EMAIL_1]", "[2] AI: Noted.")
+                .contains("[1] BUYER: We are Acme, need 500 pins, mail [EMAIL_1]", "[2] AI: Thanks, noted.")
                 .doesNotContain("jane@acme");
         Summary s1 = queries.latestSummary(v.session()).orElseThrow();
         assertThat(s1.versionNo()).isEqualTo(1);
@@ -1154,6 +1251,31 @@ class ChatAiIntegrationTest {
 
         privacy.anonymizeSession(v.session());
         assertThat(queries.summaries(v.session())).isEmpty();
+    }
+
+    /** 做总结的途中又说话、又关闭：新登记不会被这一次清掉。 */
+    @Test
+    void aTriggerDuringGenerationIsNotLost() {
+        Visitor v = visitor();
+        onReply = b -> answer("Thanks, noted.");
+        say(v, "first");
+        awaitAi(v, 1);
+        buyers.close(v.caller(), v.session());
+        onSummary = b -> {
+            if (summaries.size() == 1) {
+                say(v, "one more thing");
+                buyers.close(v.caller(), v.session());
+            }
+            return summary("徽章", 1);
+        };
+        ChatTestAccess.summaries(ctx);
+        ChatTestAccess.summaries(ctx);
+        assertThat(queries.summaries(v.session()))
+                .extracting(Summary::versionNo)
+                .containsExactly(2, 1);
+        assertThat(lastUser(summaries.getLast())).contains("one more thing");
+        ChatTestAccess.summaries(ctx);
+        assertThat(summaries).hasSize(2);
     }
 
     List<ChatSummaryReady> ready(Visitor v) {

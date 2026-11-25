@@ -25,6 +25,8 @@ import com.yuanyuan.user.api.AdminAccountApi;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +49,8 @@ class ChatAgentService implements ChatAgentApi {
     private final ChatTime time;
     private final AdminAccountApi accounts;
     private final TransactionTemplate tx;
+    private final ReentrantLock[] turns =
+            IntStream.range(0, 256).mapToObj(i -> new ReentrantLock(true)).toArray(ReentrantLock[]::new);
 
     ChatAgentService(
             ChatSessionRepository sessions,
@@ -113,6 +117,17 @@ class ChatAgentService implements ChatAgentApi {
         String clientId = ChatTexts.clientMessageId(clientMessageId);
         String body = ChatTexts.text(text);
         String given = translation == null ? null : ChatTexts.translation(translation);
+        // 先译后落库要几秒：同一会话排队，后发的短消息不会插到先发的前面（本实例；同一坐席的请求通常落在同一会话页面）
+        ReentrantLock turn = turns[Math.floorMod(Long.hashCode(sessionId), turns.length)];
+        turn.lock();
+        try {
+            return sendInTurn(sessionId, agentId, clientId, body, given);
+        } finally {
+            turn.unlock();
+        }
+    }
+
+    private ChatMessageView sendInTurn(long sessionId, long agentId, String clientId, String body, String given) {
         // 先译后落库：下行只推新序号，晚到的译文买家看不到。调模型不在事务里，所以先核对一遍再译，锁行后再核一次
         ChatSessionRow seen = sessions.find(sessionId)
                 .filter(r -> r.anonymizedAt == null)

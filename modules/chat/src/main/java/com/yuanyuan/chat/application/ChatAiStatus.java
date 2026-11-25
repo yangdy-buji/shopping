@@ -1,6 +1,7 @@
 package com.yuanyuan.chat.application;
 
 import com.yuanyuan.agent.api.AiAvailabilityApi;
+import com.yuanyuan.chat.application.ChatAiBreaker.Use;
 import com.yuanyuan.chat.domain.ChatAiAvailability;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,6 @@ class ChatAiStatus implements ChatAiAvailability {
 
     @Override
     public boolean available() {
-        return settings.aiOn() && !breaker.open() && agent.available(ChatAiCalls.ROLE);
+        return settings.aiOn() && !breaker.open(Use.REPLY) && agent.available(ChatAiCalls.ROLE);
     }
 }

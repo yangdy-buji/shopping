@@ -3,6 +3,8 @@ package com.yuanyuan.chat.application;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
@@ -40,6 +42,13 @@ class ChatSettings {
     /** AI 接待与总结的开关：chat.ai 开着，且没有打开 agent.suggest-only。 */
     boolean aiOn() {
         return flags.isOn(AI_FLAG) && !flags.isOn(SUGGEST_ONLY_FLAG);
+    }
+
+    /** 这之前的聊天文字不给 AI（总结、历史）：chat.ai 最近一次打开的时间；取不到按现在，一条都不给。 */
+    LocalDateTime aiSince(LocalDateTime now) {
+        return flags.enabledSince(AI_FLAG)
+                .map(t -> LocalDateTime.ofInstant(t, ZoneOffset.UTC))
+                .orElse(now);
     }
 
     boolean translateOn() {

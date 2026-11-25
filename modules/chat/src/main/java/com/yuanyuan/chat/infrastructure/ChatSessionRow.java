@@ -55,6 +55,7 @@ public class ChatSessionRow {
     public LocalDateTime aiBlockedUntil;
     public int summarySeq;
     public LocalDateTime summaryDueAt;
+    public int summaryReq;
     public int summaryTries;
     public int translationRev;
     public int version;

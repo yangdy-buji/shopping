@@ -9,10 +9,12 @@ import com.yuanyuan.chat.api.ChatKnowledgeSource.Item;
 import com.yuanyuan.chat.api.ChatMessageView.Citation;
 import com.yuanyuan.chat.api.ChatSender;
 import com.yuanyuan.chat.api.ChatSessionStatus;
+import com.yuanyuan.chat.application.ChatAiBreaker.Use;
 import com.yuanyuan.chat.application.ChatAiCalls.AiFailed;
 import com.yuanyuan.chat.application.ChatAiCalls.Deadline;
 import com.yuanyuan.chat.application.ChatAiCalls.Failure;
 import com.yuanyuan.chat.application.ChatAiCalls.Lane;
+import com.yuanyuan.chat.application.ChatAiCalls.Purpose;
 import com.yuanyuan.chat.application.ChatWriter.Actor;
 import com.yuanyuan.chat.application.ChatWriter.Extras;
 import com.yuanyuan.chat.domain.ChatHandoffKeywords;
@@ -36,6 +38,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -138,7 +141,7 @@ class ChatAiResponder {
                 round(sessionId, buyerSeq);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 // 认领到期后由扫描重排
                 log.error(
                         "chat ai round failed, session={} cause={}",
@@ -238,7 +241,8 @@ class ChatAiResponder {
             reply = compose(in, kb, deadline);
         } catch (AiFailed e) {
             switch (e.failure()) {
-                case TIMEOUT, UNAVAILABLE -> breaker.failure(e.failure().name());
+                case TIMEOUT, UNAVAILABLE ->
+                    breaker.failure(Use.REPLY, e.failure().name());
                 case PII -> {
                     meters.counter("shop.chat.ai.pii.blocked").increment();
                     fixed(claim, "PII");
@@ -286,6 +290,7 @@ class ChatAiResponder {
             AiCallResult call;
             try {
                 call = calls.call(
+                        Purpose.REPLY,
                         Lane.REPLY,
                         ChatPrompts.reply(kb.catalog(), kb.kb(), in.context(), feedback, in.message(), in.history()),
                         deadline);
@@ -297,7 +302,7 @@ class ChatAiResponder {
                 throw e;
             }
             if (call.outcome() == AiOutcome.REFUSED) {
-                breaker.success();
+                breaker.success(Use.REPLY);
                 count("refused");
                 return fixedReply("FALLBACK", language, ChatHandoffReason.AI_NEEDS_HUMAN, "REFUSED");
             }
@@ -307,13 +312,12 @@ class ChatAiResponder {
                 feedback = "Your previous output was not valid. Follow the JSON format exactly.";
                 continue;
             }
-            breaker.success();
+            breaker.success(Use.REPLY);
             String buyerLanguage = ChatLanguages.primary(out.path("language").asString(""), in.language());
             language = "zh".equals(buyerLanguage) ? "zh" : "en";
             List<String> refs = new ArrayList<>();
             out.path("citedRefs").forEach(x -> refs.add(x.asString("")));
-            Result checked = ChatReplyRules.check(
-                    new Draft(out.path("answer").asString(""), buyerLanguage, refs), facts, in.buyerText());
+            Result checked = check(in, out.path("answer").asString(""), buyerLanguage, refs, facts);
             if (!checked.passed()) {
                 failed = checked;
                 feedback = feedback(checked.violations());
@@ -322,11 +326,11 @@ class ChatAiResponder {
                                 .increment());
                 continue;
             }
-            return reply(in, kb, out, checked, buyerLanguage, deadline);
+            return reply(in, kb, out, checked, buyerLanguage, facts, deadline);
         }
         if (failed == null) {
             // 两次都不合法：模型或接口的问题
-            breaker.failure("INVALID_OUTPUT x" + invalid);
+            breaker.failure(Use.REPLY, "INVALID_OUTPUT x" + invalid);
             return fixedReply("FALLBACK", language, ChatHandoffReason.AI_NEEDS_HUMAN, "INVALID_OUTPUT");
         }
         return failed.onlyCommercial()
@@ -334,16 +338,44 @@ class ChatAiResponder {
                 : fixedReply("FALLBACK", language, ChatHandoffReason.AI_NEEDS_HUMAN, "BLOCKED");
     }
 
+    /**
+     * 先查草稿，再把要发出去的样子（还原了买家自己的邮箱，其余联系方式换成泛称）整体再查一遍：占位符可能把原文夹带进来。
+     * 检查本身出错（正则栈溢出之类）按没过处理，走固定文案。
+     */
+    private Result check(Input in, String answer, String buyerLanguage, List<String> refs, Facts facts) {
+        try {
+            Result draft = ChatReplyRules.check(new Draft(answer, buyerLanguage, refs), facts);
+            if (!draft.passed()) {
+                return draft;
+            }
+            String restored = in.pii().restoreForBuyer(draft.text(), "zh".equals(draft.language()));
+            return ChatReplyRules.check(
+                    new Draft(restored, buyerLanguage, refs),
+                    facts.withEmails(in.pii().emails()));
+        } catch (RuntimeException | StackOverflowError e) {
+            log.error("chat reply check failed: {}", e.getClass().getName());
+            count("check_error");
+            return new Result("", "en", List.of(), EnumSet.of(Violation.INTERNAL));
+        }
+    }
+
     private Reply reply(
-            Input in, ChatCatalogPrompt kb, JsonNode out, Result checked, String buyerLanguage, Deadline deadline) {
-        String text = in.pii().restore(checked.text());
+            Input in,
+            ChatCatalogPrompt kb,
+            JsonNode out,
+            Result checked,
+            String buyerLanguage,
+            Facts facts,
+            Deadline deadline) {
+        String text = checked.text();
         String language = checked.language();
         String original = null;
         if (!"en".equals(buyerLanguage) && !"zh".equals(buyerLanguage) && settings.translateOn()) {
             String english = text;
+            Facts own = facts.withEmails(in.pii().emails());
             Optional<String> translated = translator
                     .translate(english, buyerLanguage, Lane.REPLY, deadline)
-                    .filter(t -> sameNumbers(english, t));
+                    .filter(t -> sameNumbers(english, t) && ChatReplyRules.cleanTranslation(t, own));
             if (translated.isPresent()) {
                 original = english;
                 text = translated.get();
@@ -401,8 +433,9 @@ class ChatAiResponder {
                         .map(v -> v.name().toLowerCase(java.util.Locale.ROOT))
                         .sorted()
                         .collect(Collectors.joining(", "))
-                + "). Write a new answer that follows every rule: no amounts, time spans, availability or compliance statements unless they are"
-                + " written in the sources (cite the product), no sourcing or internal terms, only references from the catalog.";
+                + "). Write a new, shorter answer that follows every rule: no amounts, dates, time spans, availability or compliance statements"
+                + " unless they are written word for word in the sources (cite the product), every number with its unit, no factories, suppliers"
+                + " or places of origin, no internal terms, only references from the catalog.";
     }
 
     private static JsonNode parse(String text) {
@@ -422,7 +455,11 @@ class ChatAiResponder {
         if (r == null || !current(r, claim)) {
             return null;
         }
-        List<MessageRow> all = messages.recent(r.id, HISTORY + PENDING);
+        // AI 关着的时候说的话不给模型，这一轮最后一条除外（它就是现在发的）
+        LocalDateTime since = settings.aiSince(time.now());
+        List<MessageRow> all = messages.recent(r.id, HISTORY + PENDING).stream()
+                .filter(m -> m.seq() == r.lastBuyerSeq || !m.createdAt().isBefore(since))
+                .toList();
         List<MessageRow> pending = all.stream()
                 .filter(m -> m.seq() > r.lastReplySeq && ChatSender.BUYER.name().equals(m.sender()))
                 .toList();

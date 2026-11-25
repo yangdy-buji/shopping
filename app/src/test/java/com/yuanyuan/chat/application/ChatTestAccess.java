@@ -17,7 +17,9 @@ public final class ChatTestAccess {
     }
 
     public static void closeBreaker(ApplicationContext ctx) {
-        ctx.getBean(ChatAiBreaker.class).success();
+        for (ChatAiBreaker.Use u : ChatAiBreaker.Use.values()) {
+            ctx.getBean(ChatAiBreaker.class).success(u);
+        }
     }
 
     public static boolean aiAvailable(ApplicationContext ctx) {

@@ -33,11 +33,13 @@ class ChatAiCalls {
     private static final int BACKGROUND_SLOTS = 8;
 
     private final AiCompletionApi ai;
+    private final ChatSettings settings;
     private final Semaphore replies = new Semaphore(REPLY_SLOTS);
     private final Semaphore background = new Semaphore(BACKGROUND_SLOTS);
 
-    ChatAiCalls(AiCompletionApi ai) {
+    ChatAiCalls(AiCompletionApi ai, ChatSettings settings) {
         this.ai = ai;
+        this.settings = settings;
     }
 
     enum Lane {
@@ -45,12 +47,19 @@ class ChatAiCalls {
         BACKGROUND
     }
 
+    /** 为什么调：真正调用前按它复查开关（等名额、等前一次调用期间可能刚关）。 */
+    enum Purpose {
+        REPLY,
+        SUMMARY,
+        TRANSLATE
+    }
+
     enum Failure {
         /** 超过时限，或没排到名额。 */
         TIMEOUT,
         /** 服务商出错。 */
         UNAVAILABLE,
-        /** agent.ai 关着。 */
+        /** chat.ai / chat.translate / agent.ai 关着，或 agent.suggest-only 开着。 */
         DISABLED,
         BUDGET,
         /** 网关在输入里查到个人信息，没有调用模型。 */
@@ -86,7 +95,7 @@ class ChatAiCalls {
         }
     }
 
-    AiCallResult call(Lane lane, AiCallCommand cmd, Deadline deadline) throws AiFailed {
+    AiCallResult call(Purpose purpose, Lane lane, AiCallCommand cmd, Deadline deadline) throws AiFailed {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("AI must not be called inside a transaction");
         }
@@ -98,6 +107,10 @@ class ChatAiCalls {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new AiFailed(Failure.TIMEOUT);
+        }
+        if (!(purpose == Purpose.TRANSLATE ? settings.translateOn() : settings.aiOn())) {
+            slots.release();
+            throw new AiFailed(Failure.DISABLED);
         }
         CompletableFuture<AiCallResult> result = new CompletableFuture<>();
         Thread.ofVirtual().name("chat-ai").start(() -> {

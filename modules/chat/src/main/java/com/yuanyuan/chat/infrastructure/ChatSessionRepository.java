@@ -18,7 +18,7 @@ public class ChatSessionRepository {
                     + " contact_submitted, linked_contact_id, opportunity_no, needs_followup, followup_reason, followup_at, followup_mail_due,"
                     + " followup_mailed_at, buyer_seen_at, buyer_seen_seq, offline_mail_seq, offline_mailed_at, closed_at,"
                     + " close_reason, reopen_until, anonymized_at, ai_claim_seq, ai_claim_try, ai_claim_until, ai_turns, ai_blocked_until,"
-                    + " summary_seq, summary_due_at, summary_tries, translation_rev, version, created_at, updated_at";
+                    + " summary_seq, summary_due_at, summary_req, summary_tries, translation_rev, version, created_at, updated_at";
 
     private final JdbcClient jdbc;
 
@@ -274,7 +274,8 @@ public class ChatSessionRepository {
     // ---------------------------------------------------------------- 总结
 
     public void requestSummary(long id, LocalDateTime due) {
-        jdbc.sql("UPDATE chat_session SET summary_due_at = COALESCE(summary_due_at, ?), summary_tries = 0 WHERE id = ?")
+        jdbc.sql(
+                        "UPDATE chat_session SET summary_due_at = COALESCE(summary_due_at, ?), summary_req = summary_req + 1, summary_tries = 0 WHERE id = ?")
                 .params(due, id)
                 .update();
     }
@@ -300,24 +301,26 @@ public class ChatSessionRepository {
                 == 1;
     }
 
-    public void finishSummary(long id, int uptoSeq) {
-        jdbc.sql(
-                        "UPDATE chat_session SET summary_seq = GREATEST(summary_seq, ?), summary_due_at = NULL, summary_tries = 0 WHERE id = ?")
-                .params(uptoSeq, id)
+    /** 做完：途中又登记过（req 变了）的马上再到期，没有新消息时下一轮会发现而放下。 */
+    public void finishSummary(long id, int uptoSeq, int req, LocalDateTime now) {
+        jdbc.sql("UPDATE chat_session SET summary_seq = GREATEST(summary_seq, ?),"
+                        + " summary_due_at = IF(summary_req = ?, NULL, ?), summary_tries = 0 WHERE id = ?")
+                .params(uptoSeq, req, now, id)
                 .update();
     }
 
-    /** 失败：retryAt 为 null 表示放弃，等新的触发。 */
-    public void failSummary(long id, LocalDateTime retryAt) {
-        jdbc.sql("UPDATE chat_session SET summary_tries = summary_tries + 1, summary_due_at = ? WHERE id = ?")
-                .params(retryAt, id)
+    /** 失败：retryAt 为 null 表示放弃，等新的触发；途中又登记过的马上再到期。 */
+    public void failSummary(long id, LocalDateTime retryAt, int req, LocalDateTime now) {
+        jdbc.sql("UPDATE chat_session SET summary_tries = IF(summary_req = ?, summary_tries + 1, 0),"
+                        + " summary_due_at = IF(summary_req = ?, ?, ?) WHERE id = ?")
+                .params(req, req, retryAt, now, id)
                 .update();
     }
 
-    /** 没有要做的（没有新消息、没说过话、开关关着）。 */
-    public void dropSummary(long id) {
-        jdbc.sql("UPDATE chat_session SET summary_due_at = NULL WHERE id = ?")
-                .param(id)
+    /** 没有要做的（没有新消息、没说过话）；刚又登记过的不清。 */
+    public void dropSummary(long id, int req) {
+        jdbc.sql("UPDATE chat_session SET summary_due_at = NULL WHERE id = ? AND summary_req = ?")
+                .params(id, req)
                 .update();
     }
 

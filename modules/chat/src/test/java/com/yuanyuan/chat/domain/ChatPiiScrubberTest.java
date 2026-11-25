@@ -14,7 +14,7 @@ class ChatPiiScrubberTest {
             delimiter = '|',
             value = {
                 "mail me at jane.doe+b2b@acme.co.uk please|mail me at [EMAIL_1] please",
-                "邮箱是jane＠acme.com谢谢|邮箱是[EMAIL_1]谢谢",
+                "邮箱是jane@acme.com谢谢|邮箱是[EMAIL_1]谢谢",
                 "call (415) 555-0132 now|call [PHONE_1] now",
                 "call 415-555-0132 or 415.555.0199|call [PHONE_1] or [PHONE_2]",
                 "my number: +44 20 7946 0958|my number: [PHONE_1]",
@@ -24,9 +24,22 @@ class ChatPiiScrubberTest {
                 "office 020 7946 0958|office [PHONE_1]",
                 "WhatsApp: 447911123456|WhatsApp: [PHONE_1]",
                 "tel 5550132|tel [PHONE_1]",
-                "电话：87654321|电话：[PHONE_1]",
+                "电话:87654321|电话:[PHONE_1]",
                 "wechat: jane_acme|wechat: [CONTACT_1]",
                 "微信号是 jane-2020|微信号是 [CONTACT_1]",
+                "8613800138000|[PHONE_1]",
+                "86-138-0013-8000|[PHONE_1]",
+                "138.0013.8000|[PHONE_1]",
+                "07911 123456|[PHONE_1]",
+                "44 7911 123456|[PHONE_1]",
+                "微信abc12345|微信[CONTACT_1]",
+                "加我微信 abc12345|加我微信 [CONTACT_1]",
+                "my whatsapp 447911123456|my whatsapp [PHONE_1]",
+                "name at gmail dot com|[EMAIL_1]",
+                "name (at) gmail (dot) com|[EMAIL_1]",
+                "josé@x.com|[EMAIL_1]",
+                "张@例子.中国|[EMAIL_1]",
+                "card 4111.1111.1111.1111|card [CARD_1]",
                 "card 4242 4242 4242 4242|card [CARD_1]"
             })
     void contactDetailsBecomePlaceholdersAndComeBack(String text, String scrubbed) {
@@ -49,6 +62,24 @@ class ChatPiiScrubberTest {
             })
     void quantitiesCodesAndDatesAreKept(String text) {
         assertThat(new ChatPiiScrubber().scrub(text)).isEqualTo(text);
+    }
+
+    /** 全角写法先归一再认。 */
+    @ParameterizedTest
+    @CsvSource({"１３８００１３８０００,[PHONE_1]", "ａｂｃ＠ｘ．ｃｏｍ,[EMAIL_1]", "abc＠gmail。com,[EMAIL_1]", "４１１１１１１１１１１１１１１１,[CARD_1]"})
+    void fullWidthFormsAreRecognised(String text, String scrubbed) {
+        assertThat(new ChatPiiScrubber().scrub(text)).isEqualTo(scrubbed);
+    }
+
+    /** 给买家只还原邮箱：社交账号一栏可以夹带任何文字。 */
+    @Test
+    void onlyEmailsComeBackInAnAnswerToTheBuyer() {
+        ChatPiiScrubber s = new ChatPiiScrubber();
+        s.scrub("jane@acme.example, wechat: USD2.5each, +1 415 555 0132");
+        assertThat(s.restoreForBuyer("[EMAIL_1] [CONTACT_1] [PHONE_1] [EMAIL_9]", false))
+                .isEqualTo("jane@acme.example your contact details your contact details your contact details");
+        assertThat(s.restoreForBuyer("[CONTACT_1]", true)).isEqualTo("您的联系方式");
+        assertThat(s.emails()).containsExactly("jane@acme.example");
     }
 
     @Test

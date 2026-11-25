@@ -9,6 +9,9 @@ import ch.qos.logback.core.read.ListAppender;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.ShopMessages;
+import jakarta.servlet.DispatcherType;
+import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 错误体一律 JSON，不受 Accept 影响；媒体类型不合 415 / 406，不打 ERROR。 */
@@ -121,5 +125,25 @@ class GlobalExceptionHandlerTest {
         assertThat(r.getContentAsString())
                 .contains("\"traceId\":\"trace-1\"")
                 .contains("\"message\":\"The request is too large.\"");
+    }
+
+    /** SSE 对端断开：不论以哪种分发送回来都不是故障，不打 ERROR。 */
+    @Test
+    void aClientThatWentAwayIsNotAnError() {
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(messages());
+        for (DispatcherType type : DispatcherType.values()) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setDispatcherType(type);
+            assertThat(handler.handleUnexpected(
+                            new AsyncRequestNotUsableException("Response not usable after response errors."),
+                            Locale.US,
+                            request))
+                    .isNull();
+        }
+        assertThat(logs.list).noneMatch(e -> e.getLevel() == Level.ERROR);
+        // 普通请求里的写失败仍按故障处理
+        assertThat(handler.handleUnexpected(new IOException("Broken pipe"), Locale.US, new MockHttpServletRequest()))
+                .isNotNull();
+        assertThat(logs.list).anyMatch(e -> e.getLevel() == Level.ERROR);
     }
 }
