@@ -327,6 +327,27 @@ class ChatReplyRulesTest {
         assertThat(r.text()).isEqualTo(expected);
     }
 
+    /** 句号后紧跟公开的参考编号不是域名（“可以的。VS”）；不是公开编号的、真正的域名照样剥掉。 */
+    @Test
+    void refAfterFullStopIsNotADomain() {
+        for (String a :
+                List.of("可以的。VS-GC-101 的 Logo 可以定制。", "可以的。vs-gc-101 的 Logo 可以定制。", "Sure.VS-GC-10 can be printed.")) {
+            Result r = check(
+                    FACTS, a, a.toUpperCase(java.util.Locale.ROOT).contains("VS-GC-101") ? "VS-GC-101" : "VS-GC-10");
+            assertThat(r.violations()).as(a).isEmpty();
+            assertThat(r.text()).isEqualTo(a);
+        }
+        assertThat(check(FACTS, "请访问 evil。com 下单。").text()).doesNotContain("evil");
+        assertThat(check(FACTS, "Open evil.vs now.").text()).doesNotContain("evil");
+        Result r = check(FACTS, "请看 evil.com。VS-GC-101 可以定制。", "VS-GC-101");
+        assertThat(r.text()).doesNotContain("evil").contains("。VS-GC-101 可以定制");
+        assertThat(check(FACTS, "可以的。VS-GC-999 的 Logo 可以定制。").violations()).contains(Violation.NUMBER);
+        assertThat(ChatReplyRules.cleanTranslation("Sí.VS-GC-101 se puede personalizar.", FACTS))
+                .isTrue();
+        assertThat(ChatReplyRules.cleanTranslation("Sí.VS-GC-999 se puede personalizar.", FACTS))
+                .isFalse();
+    }
+
     // ---------------------------------------------------------------- 内部词、账户数据、译文
 
     @ParameterizedTest

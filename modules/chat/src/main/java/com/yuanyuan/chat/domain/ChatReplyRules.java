@@ -173,7 +173,7 @@ public final class ChatReplyRules {
         if (raw.length() > MAX_LENGTH) {
             return new Result("", "en", List.of(), EnumSet.of(Violation.TOO_LONG));
         }
-        String text = stripLinks(raw, facts.emails());
+        String text = stripLinks(raw, facts);
         String language = ChatLanguages.detect(text, "en");
         if (!ChatLanguages.hasLetters(text)) {
             out.add(Violation.BLANK);
@@ -231,7 +231,7 @@ public final class ChatReplyRules {
         Set<Violation> out = EnumSet.noneOf(Violation.class);
         forbidden(ChatText.lines(translated), facts.blockedTerms(), out);
         forbidden(ChatText.joined(translated), facts.blockedTerms(), out);
-        return out.isEmpty() && stripLinks(translated, facts.emails()).equals(stripSpaces(translated));
+        return out.isEmpty() && stripLinks(translated, facts).equals(stripSpaces(translated));
     }
 
     // ---------------------------------------------------------------- 语言
@@ -273,7 +273,8 @@ public final class ChatReplyRules {
 
     private static final Pattern HIDDEN = Pattern.compile("[\\p{Cf}\\uFE00-\\uFE0F]");
 
-    private static String stripLinks(String raw, Set<String> emails) {
+    private static String stripLinks(String raw, Facts facts) {
+        Set<String> emails = facts.emails();
         String s = HIDDEN.matcher(raw).replaceAll("");
         s = MARKDOWN_LINK.matcher(s).replaceAll("$1");
         s = TAG.matcher(s).replaceAll("");
@@ -285,19 +286,67 @@ public final class ChatReplyRules {
             m.appendReplacement(sb, known ? Matcher.quoteReplacement(m.group()) : "");
         }
         s = m.appendTail(sb).toString();
-        m = DOMAIN.matcher(s);
-        sb = new StringBuilder();
+        s = domains(s, facts.items().keySet());
+        s = DOT_WORD.matcher(s).replaceAll("");
+        s = PATH.matcher(s).replaceAll("");
+        return stripSpaces(s.replaceAll("\\(\\s*\\)|（\\s*）", ""));
+    }
+
+    private static String domains(String s, Set<String> refs) {
+        Matcher m = DOMAIN.matcher(s);
+        StringBuilder sb = new StringBuilder();
         while (m.find()) {
             String d = m.group();
             boolean sentence = d.matches("\\p{L}{2,40}[.。]\\p{Lu}\\p{Ll}+")
                     && !d.matches("(?i).*[.。](?:com|net|org|cn|co|io|ai|shop|store)");
             boolean shortForm = d.matches("(?i)e\\.g|i\\.e|u\\.s(?:\\.a)?|a\\.m|p\\.m");
-            m.appendReplacement(sb, sentence || shortForm ? Matcher.quoteReplacement(d) : "");
+            int dot = lastDot(d);
+            String kept = sentence || shortForm ? d : "";
+            // 句号后面紧跟参考编号（“可以的。VS-GC-101 …”）：“VS”不是顶级域名，是编号的开头；句号前面若还是域名照样剥
+            if (kept.isEmpty() && refAt(s, m.start() + dot + 1, refs)) {
+                kept = domains(d.substring(0, dot), refs) + d.substring(dot);
+            }
+            m.appendReplacement(sb, Matcher.quoteReplacement(kept));
         }
-        s = m.appendTail(sb).toString();
-        s = DOT_WORD.matcher(s).replaceAll("");
-        s = PATH.matcher(s).replaceAll("");
-        return stripSpaces(s.replaceAll("\\(\\s*\\)|（\\s*）", ""));
+        return m.appendTail(sb).toString();
+    }
+
+    private static final String DOTS = ".．。｡";
+
+    private static int lastDot(String d) {
+        int at = -1;
+        for (int i = 0; i < d.length(); i++) {
+            if (DOTS.indexOf(d.charAt(i)) >= 0) {
+                at = i;
+            }
+        }
+        return at;
+    }
+
+    /** s 从 at 起是不是一个已发布商品的参考编号（不分大小写，各种横线都算）；后面不能再接英文字母、数字或横线（汉字可以紧贴）。 */
+    private static boolean refAt(String s, int at, Set<String> refs) {
+        for (String r : refs) {
+            int end = at + r.length();
+            if (r.isEmpty() || end > s.length()) {
+                continue;
+            }
+            boolean same = true;
+            for (int i = 0; i < r.length() && same; i++) {
+                same = dash(Character.toLowerCase(s.charAt(at + i))) == dash(Character.toLowerCase(r.charAt(i)));
+            }
+            if (same && (end == s.length() || !refChar(s.charAt(end)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static char dash(char c) {
+        return "‐‑‒–—―−－".indexOf(c) >= 0 ? '-' : c;
+    }
+
+    private static boolean refChar(char c) {
+        return (c < 128 && Character.isLetter(c)) || Character.isDigit(c) || dash(c) == '-';
     }
 
     private static String stripSpaces(String s) {
