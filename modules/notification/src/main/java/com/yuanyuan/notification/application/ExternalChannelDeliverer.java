@@ -36,6 +36,7 @@ class ExternalChannelDeliverer implements ChannelDeliverer {
                 null,
                 d.headers(),
                 "MARKETING".equals(d.category()),
-                d.bizIdentity()));
+                d.bizIdentity(),
+                d.messageNo()));
     }
 }

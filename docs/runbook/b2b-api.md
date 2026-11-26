@@ -21,7 +21,7 @@
    - `B2B_ALLOWED_ORIGINS=https://b2b.voyageseek.pages.dev`：逗号分隔的 https 来源。
    - `B2B_PUBLIC_URL=https://b2b.voyageseek.pages.dev`：邮件里登录链接与询盘链接的站点地址；不配则回落 `B2B_SITE_URL`。
    - 可选 `TURNSTILE_ENABLED=true`、`TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY`（见第 4 节）。
-   - 官网邮件缺省走零售的 SMTP 连接（`smtp-b2b-shared`，staging 是 Mailpit）；要独立服务器才配 `B2B_MAIL_*` 并设 `B2B_MAIL_CONNECTION=smtp-b2b`（配一半启动失败）。
+   - 官网邮件缺省走零售的 SMTP 连接（`smtp-b2b-shared`，staging 是 Mailpit）；要独立服务器才配 `B2B_MAIL_*` 并设 `B2B_MAIL_CONNECTION=smtp-b2b`（配一半启动失败）；经 xs 发信见第 8 节。
 3. **Cloudflare Pages 预览环境变量**（站点项目的 Preview 环境，加密）：`API_ORIGIN=https://b2b-api.staging.{base}`（Tunnel 的公开主机名，不带路径）、`EDGE_KEY=<k1>`（与 `B2B_EDGE_KEYS` 中的一把相同）。
 4. **Tunnel**：新建一条回源到 vs 网关 `https://b2b-api.staging.{base}` 的 Tunnel 路由，**只放 `/api/b2b/**`**（其他路径在 Tunnel 或 Access 层拒绝；网关本身也只放 `/api/b2b/` 与 `/healthz`），Host 头为 b2b-api 主机（网关按主机名分流）。Tunnel 与 DNS 记录的建立先列清单给用户确认（Cloudflare 改动约定）。
 5. **边缘密钥轮换**：后端先加第二把（`B2B_EDGE_KEYS=<旧>,<新>`，重新部署）→ Pages 的 `EDGE_KEY` 换成新的并重新部署站点 → 确认请求都带新密钥后，后端去掉旧的。顺序反了会出现短暂 404。
@@ -55,3 +55,36 @@
 ## 7. 零售上线时并入
 
 零售上线切回完整预检（去掉 `--profile b2b`、换 `prod.env`）时，把 B2B 项并进 `prod.env` 与完整预检，否则预检不会报错，但 B2B 写请求全部拒绝、邮件落到共享连接：`B2B_EDGE_KEYS`、`B2B_ALLOWED_ORIGINS`、`B2B_PUBLIC_URL`、`TURNSTILE_*`、`B2B_MAIL_*`，以及 `b2b-site.md` 里已列的 `B2B_SITE_*` 四行。该项也写在 `docs/launch/checklist-record.md` 第五节。
+
+## 8. 发信经 xs（变更 b2b-#40）
+
+规范来源：Roo 知识库 rpc/readme。`B2B_MAIL_CONNECTION=xs-b2b` 时，VoyageSeek 的邮件（询盘确认、登录链接、报价、聊天待办……）由 channel-messaging 经 Pandora RPC 调 xs 的 `EmailNotificationPort:1.0`，xs 用 Resend 发出；零售邮件不变。缺省仍是 `smtp-b2b-shared`。
+
+**开启步骤**
+1. secrets 文件（`~/.config/yuanyuan/<环境>.secrets`，同机路径，不入仓库）加四项：`XS_NACOS_SERVER_ADDR=<host:port>`、`XS_NACOS_USERNAME=…`、`XS_NACOS_PASSWORD=…`、`XS_NACOS_NAMESPACE=staging`（必填：xs 注册在命名空间 `staging`，2026-11-26 查到的实例 100.97.144.108:18868，Tailscale 地址；缺省命名空间找不到 xs，缺这一项时部署脚本告警且不打开 Pandora，生产预检拒绝）。
+2. 环境里设 `B2B_MAIL_CONNECTION=xs-b2b`（`deploy/env/<环境>.env` 或 `<环境>.local.env`；生产在 `prod-b2b.env`，此时预检不再要 `B2B_MAIL_*`，改要 `XS_NACOS_*`）。可选：`XS_B2B_MAIL_FROM`（缺省 `VoyageSeek <noreply@voyageseekllc.com>`，须在 xs 的发信域名 voyageseekllc.com / vsmall.cc 下）、`XS_MAIL_APP_NAME`（缺省 shopping-b2b）。
+3. 部署（`scripts/deploy-dev-local.sh` / `scripts/deploy-remote.sh staging` / `scripts/deploy-prod.sh`）。部署脚本：
+   - 按 `XS_NACOS_*` 生成 `<SECRETS_DIR>/xs-credentials/<环境>.credentials`（`[nacos]` 组；目录 0700、文件 0644，容器里的 app 用户 uid 999 要能读），只读挂到 **web 与 worker** 的 `/app/.credentials`（compose 长写法，源文件不存在时报错，不会建成目录）；部署后 `docker compose exec web|worker test -r /app/.credentials` 核对，读不到就失败退出；
+   - 凭证与命名空间齐全且选了 xs-b2b 时设 `PANDORA_ENABLED=true`（只给 web 与 worker，migrate 不加载 Pandora）；
+   - `scripts/stage-pandora-sar.sh` 把本机 `~/.pandora/mw.sar`（可用 `PANDORA_SAR_SOURCE` 指定）放进镜像的 `/opt/pandora/mw.sar`，逐文件对照入库的 `deploy/pandora/manifest.sha256`，不一致就失败；选了 xs-b2b 时没有 SAR 也失败（`PANDORA_SAR_REQUIRED=1`，生产预检同样检查）。远端部署（vs）用 vs 自己的 `~/.pandora/mw.sar`（2026-11-26 与本机逐文件一致）。换 SAR 版本：重新生成清单（命令在脚本头部）并评审。
+4. 看 web 日志：`RPC auto-configuration initialized, provider: false, consumer: true`、`Pandora Context bean created, modules: [plugin-light-rpc]`；没有 `Pandora disabled:` 告警。SAR 自己的日志是带 `[pandora]` 的纯文本行（`/app/config/pandora-logback.xml`：root INFO，`com.yuanyuan.mw.nacos`、`cn.hutool.setting`、`com.alibaba.nacos` 为 WARN——mw SDK 在 INFO 打印 Nacos 口令前两位），应用日志仍是 JSON；命名空间那行在 WARN 以下不再输出，以第 5 步的真实发送为准。
+5. 发一封测试信：`python3 -u scripts/b2b/xs_mail_probe.py --email <已登记的联系人邮箱> [--direct]`（官网登录链接流程；未登记的邮箱回 202 但不发）。收件箱收到「sign-in link」，后台「通知 → 发送日志」里这条 `B2B_LOGIN_LINK` 的 provider 是 `xs-email`、状态 SENT。
+
+**资源**（评审 M5，开启前在 dev 用 NMT 测 RSS 再定内存上限）：开了 Pandora 的 web / worker，Nacos 不可达时启动多约 37 秒；元空间约 +28MB（`MaxMetaspaceSize=320m` 的余量要够）、线程约 +40（Netty、Nacos 客户端）。
+
+**Spring profile**：Pandora Starter 的 `ProfileEnvironmentPostProcessor` 不看 `pandora.enabled`、总会运行，在读 `SPRING_PROFILES_ACTIVE` 之前判断“没有 profile”，把 mw 的 envSign（缺省 `default`）加成激活的 profile（实测 `SPRING_PROFILES_ACTIVE=migrate` 时激活了 `default, migrate`）。channel-messaging 的 `PandoraProfileGuard` 在配置读完后把它去掉并打 WARN（`Removed Spring profile 'default' auto-activated by the Pandora starter`），所以**必须显式设 profile**（compose 的 web / worker / migrate 都设了）；看到这条 WARN 是正常的。已反馈 mw 维护方：Starter 应在 `pandora.enabled=false` 时不加 profile，并在读完配置后判断。
+
+**一个进程只能加载一次 Pandora**（SAR 的 `shared.classloader.lifetime=process`）：同一 JVM 里再起一个开了 Pandora 的 Spring 上下文会失败（`A process shared realm has already been claimed`）。生产只有一个上下文，不受影响；测试里两个 live 用例分开跑。
+
+**降级**：SAR、Nacos 或 xs 不可用都不影响应用启动与零售发信。B2B 邮件记临时失败（`CHANNEL_EMAIL_UNAVAILABLE`），事件类邮件按通知的重投补发（重投用同一个幂等键 `shopping-b2b:<消息号>`，xs 透传给 Resend，不会重复发信），持续失败由现有告警 `shop-event-backlog`、`shop-notification-send-failed` 报出；同步发送的登录链接不重投，直接记 FAILED（买家再要一次）。xs 明确拒绝（`INVALID_ARGUMENT` 地址不对、`DOMAIN_NOT_FOUND` 发件域名不在 xs、`APP_FORBIDDEN` appName 未授权）记终态，不重投。
+
+**排查**（web 日志里的临时失败原因，只有错误码与异常类型，没有地址）
+| 现象 | 处理 |
+|---|---|
+| `Pandora RPC is not enabled` / 启动时 `Pandora disabled: …` | `PANDORA_ENABLED` 没开（secrets 缺 `XS_NACOS_*`，部署脚本会告警），或 SAR 不是解压目录（镜像构建时本机没有 `~/.pandora/mw.sar`） |
+| `no xs provider registered for EmailNotificationPort:1.0` | 命名空间不对（`XS_NACOS_NAMESPACE`）、xs 没在跑或没注册；用 Nacos 控制台看 `staging` 命名空间的实例 |
+| `RPC timed out` / `RPC failed (type=…)` | 容器到 xs 注册地址（Tailscale 100.x:18868）不通、Nacos 连不上（`Client not connected`）；在容器所在主机 `nc -z <地址> 18868` |
+| `errorCode=DOMAIN_NOT_CONFIGURED` / `DELIVERY_FAILED` / `DELIVERY_TIMEOUT` | xs 侧 Resend 密钥或下游问题，找 xs 维护方 |
+
+**回退**：`B2B_MAIL_CONNECTION` 改回 `smtp-b2b-shared`（或 `smtp-b2b`）重新部署；`PANDORA_ENABLED` 随之不再打开。
+

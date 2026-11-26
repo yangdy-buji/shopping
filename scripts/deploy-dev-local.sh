@@ -101,6 +101,9 @@ set -a
 set +a
 # 业务包凭证 SHOP_SECRET_*：过滤成 env 文件经 compose env_file 注入后端（docs/runbook/spi-plugins.md）
 export_spi_secrets "$DEPLOY_ENV"
+# B2B 发信经 xs（b2b-#40）：Nacos 凭证文件与 Pandora 开关；SAR 暂存进镜像构建上下文
+export_xs_credentials "$DEPLOY_ENV"
+scripts/stage-pandora-sar.sh
 [ -n "$CALLER_MOCKS_HOST" ] && export MOCKS_HOST=$CALLER_MOCKS_HOST
 # 模拟服务位置（platform-spi #920）：MOCKS_HOST 为主机名时在 MOCKS_DOCKER_HOST 上起（dev → vs），后端经主机名访问
 derive_mocks
@@ -202,6 +205,8 @@ docker compose "${PROFILES[@]}" up -d --no-build web worker buyer-web admin-web
 # 网关配置是单文件挂载：git 更新文件会换 inode，运行中的容器仍看到旧文件（nginx -s reload 读不到新配置），
 # 内容变化也不会触发 compose 重建，所以每次部署强制重建网关（无状态，秒级）
 docker compose "${PROFILES[@]}" up -d --no-build --force-recreate gateway
+# B2B 发信经 xs（b2b-#40 评审 M4）：挂了 Nacos 凭证时核对容器里读得到
+verify_xs_credentials_mount docker compose "${PROFILES[@]}" || exit 1
 
 echo "==> 冒烟"
 for _ in $(seq 1 30); do

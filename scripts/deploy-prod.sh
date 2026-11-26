@@ -121,6 +121,11 @@ configure_alerting
 derive_domains || exit 3
 # 业务包凭证 SHOP_SECRET_*：过滤成 env 文件经 compose env_file 注入后端（docs/runbook/spi-plugins.md）；预检不写文件
 [ "$MODE" = "check" ] || export_spi_secrets "${SHOP_ENV:-prod}"
+# B2B 发信经 xs（b2b-#40）：Nacos 凭证文件与 Pandora 开关；SAR 暂存进镜像构建上下文。预检不写文件
+if [ "$MODE" != "check" ]; then
+  export_xs_credentials "${SHOP_ENV:-prod}"
+  scripts/stage-pandora-sar.sh
+fi
 
 # ---------------------------------------------------------------------------------------------------------------------
 # 2. 预检：缺少 live 密钥 / 主机配置或配置不合规时拒绝部署并列出缺项
@@ -244,10 +249,22 @@ need B2B_EDGE_KEYS "Cloudflare 边缘与后端共享的边缘密钥（逗号分�
 must_equal TURNSTILE_ENABLED true "官网表单与聊天的人机验证，B2B 正式环境必须开启"
 need TURNSTILE_SITE_KEY "Turnstile site key" '.'
 need TURNSTILE_SECRET_KEY "Turnstile secret key" '.'
+if [ "${B2B_MAIL_CONNECTION:-}" = "xs-b2b" ]; then
+  # 经 xs 发信（b2b-#40）：不用 B2B_MAIL_*，要 Nacos 凭证（生成 .credentials 挂进容器）
+  need XS_NACOS_SERVER_ADDR "xs 所在 Nacos 的地址（host:port）" '.'
+  need XS_NACOS_USERNAME "Nacos 用户名" '.'
+  need XS_NACOS_PASSWORD "Nacos 密码" '.'
+  need XS_NACOS_NAMESPACE "xs 注册所在的 Nacos 命名空间（2026-11-26 为 staging）" '.'
+  # SAR 必须进镜像（评审 M3）：构建前从本机解压目录暂存，来源不对就拒绝部署
+  if [ ! -d "${PANDORA_SAR_SOURCE:-$HOME/.pandora/mw.sar}/lib" ] || [ ! -d "${PANDORA_SAR_SOURCE:-$HOME/.pandora/mw.sar}/plugins/plugin-light-rpc" ]; then
+    MISSING+=("PANDORA_SAR_SOURCE：本机没有解压后的 Pandora SAR（缺省 ~/.pandora/mw.sar，须含 lib/、plugins/plugin-light-rpc/）")
+  fi
+else
 need B2B_MAIL_HOST "官网询盘与聊天邮件的 SMTP 主机（SES：email-smtp.<region>.amazonaws.com）" '^[A-Za-z0-9.-]+$'
 need B2B_MAIL_USERNAME "官网邮件 SMTP 用户名" '.'
 need B2B_MAIL_PASSWORD "官网邮件 SMTP 密码" '.'
 need B2B_MAIL_FROM "官网邮件发件人（SES 已验证的 voyageseekllc.com 地址，如 VoyageSeek <no-reply@voyageseekllc.com>）" '@'
+fi
 need B2B_ALLOWED_ORIGINS "官网接口允许的浏览器来源（https://…，逗号分隔）" '^https://[^,[:space:]]+(,https://[^,[:space:]]+)*$'
 fi
 must_equal OPENSEARCH_REPLICAS 0 "单节点 OpenSearch 只能 0 副本"
@@ -415,6 +432,8 @@ restart_app() { # restart_app [--no-deps]
   "${DC[@]}" up -d --no-build "$@" web worker buyer-web admin-web
   # 网关配置是模板 + 单文件挂载：每次强制重建才能加载新版本与新端口（无状态，秒级）
   "${DC[@]}" up -d --no-build --no-deps --force-recreate gateway
+  # B2B 发信经 xs（b2b-#40 评审 M4）：挂了 Nacos 凭证时核对容器里读得到
+  verify_xs_credentials_mount "${DC[@]}" || exit 1
 }
 
 case "$MODE" in

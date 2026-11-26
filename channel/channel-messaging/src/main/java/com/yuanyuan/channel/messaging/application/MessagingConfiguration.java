@@ -3,6 +3,7 @@ package com.yuanyuan.channel.messaging.application;
 import com.yuanyuan.channel.messaging.api.ChannelProvider;
 import com.yuanyuan.channel.messaging.api.MessageChannel;
 import com.yuanyuan.channel.messaging.api.MessageDispatcher;
+import com.yuanyuan.channel.messaging.infrastructure.xs.XsEmailClient;
 import com.yuanyuan.spi.runtime.EffectiveConfig;
 import com.yuanyuan.spi.runtime.SpiInvoker;
 import com.yuanyuan.spi.runtime.config.SpiConnections;
@@ -45,7 +46,8 @@ class MessagingConfiguration {
             Environment env,
             ObjectProvider<MeterRegistry> meters,
             ObjectProvider<SpiInvoker> spi,
-            ObjectProvider<SpiConnections> connections) {
+            ObjectProvider<SpiConnections> connections,
+            ObjectProvider<XsEmailClient> xs) {
         B2bMailConnectionCheck.verify(env);
         // 迁移后生产里没有 ChannelProvider bean（只有测试替身），空集合不能直接按 List 注入
         List<ChannelProvider> providers = beans.orderedStream().toList();
@@ -72,7 +74,12 @@ class MessagingConfiguration {
             }
             SpiConnections registered = connections.getIfAvailable();
             all.add(new MessagingSpiAdapter(
-                    invoker, channel, code, site, id -> registered == null ? Optional.empty() : registered.find(id)));
+                    invoker,
+                    channel,
+                    code,
+                    site,
+                    id -> registered == null ? Optional.empty() : registered.find(id),
+                    xs.getIfAvailable()));
         });
         return new RoutingMessageDispatcher(all, routes, meters.getIfAvailable());
     }

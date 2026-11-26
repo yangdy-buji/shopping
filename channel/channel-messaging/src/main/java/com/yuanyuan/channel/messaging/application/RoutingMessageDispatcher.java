@@ -112,7 +112,15 @@ class RoutingMessageDispatcher implements MessageDispatcher {
             return m;
         }
         return new OutboundMessage(
-                m.channel(), m.to(), subject, m.textBody(), html, m.headers(), m.promotional(), m.bizIdentity());
+                m.channel(),
+                m.to(),
+                subject,
+                m.textBody(),
+                html,
+                m.headers(),
+                m.promotional(),
+                m.bizIdentity(),
+                m.messageNo());
     }
 
     private void count(MessageChannel channel, String provider, String outcome) {

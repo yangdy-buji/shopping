@@ -88,6 +88,21 @@ class ArchitectureRulesTest {
                 .contains("com.yuanyuan.spi.ai.AiModelProvider");
     }
 
+    /** 变更 b2b-#40：xs 契约与 Pandora 只在 channel-messaging（夹具 {@code fixture.arch.notification.DirectXsMailer} 违规，消息渠道里的不违规）。 */
+    @Test
+    void xsContractAndPandoraAreOnlyUsedInChannelMessaging() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()
+                .filter(r -> r.getDescription().startsWith("xs 的 RPC 契约与 Pandora 只在 channel-messaging 使用"))
+                .findFirst()
+                .orElseThrow();
+        String report = rule.evaluate(fixture).getFailureReport().toString();
+        assertThat(report)
+                .contains("DirectXsMailer")
+                .contains("com.yuanyuan.xs.notification.EmailNotificationPort")
+                .doesNotContain("XsMailClientOk");
+    }
+
     /** 平台 SPI 计划 K2：分析契约只经 analytics 模块调用（夹具 {@code fixture.arch.notification.DirectAnalyticsCaller} 违规）。 */
     @Test
     void analyticsSinkIsOnlyCalledFromTheAnalyticsModule() {

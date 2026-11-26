@@ -1,0 +1,132 @@
+[
+  {
+    "code": "kb-company",
+    "category": "COMPANY",
+    "sort": 10,
+    "title": {
+      "en": "About VoyageSeek",
+      "zh": "关于 VoyageSeek"
+    },
+    "body": {
+      "en": "VoyageSeek LLC is a trade company serving business buyers: wholesale, retail and channel teams. Our business focus is product-led B2B trade.\nWe help buyers move from a product idea to a clear, workable brief. The buying conversation is grounded in product fit, customization, packaging, quantity, target market, timing and written commercial terms.\nThe catalog covers five category directions: gifts and custom crafts, party supplies, home and living, apparel, and beauty and personal care.\nWe work from clear briefs and written terms. The public catalog is a starting point; every business requirement is confirmed against the specific product and the buyer's brief.\nWe do not replace a written quotation with vague promises. Product-specific information is checked and confirmed as part of the inquiry.\nThis website does not operate a consumer checkout. Business orders begin with an inquiry and are accepted only through written commercial documents.\nBuyers can submit a buyer inquiry on the website or email the trade team at partners@voyageseekllc.com.",
+      "zh": "VoyageSeek LLC 是一家面向企业买家的贸易公司，服务批发、零售与渠道团队，业务方向是以商品为起点的企业贸易。\n我们帮助买家从商品方向进入清晰、可执行的采购沟通。沟通围绕商品是否适配、如何定制、怎样包装、采购数量、目标市场、交付时间和书面商业条款展开。\n产品目录涵盖五个品类方向：礼品与工艺品定制、派对用品、家居生活、服装、美妆与个护。\n我们以清晰的需求和书面条款开展合作。公开目录是沟通的起点，具体商业需求会结合商品和买家的采购简报逐一确认。\n我们不以模糊承诺替代书面报价。商品相关信息会在询盘过程中核实并确认。\n本网站不提供消费者结账。企业订单从询盘开始，只有在书面商业文件中确认后才成立。\n买家可以在网站提交买家询盘，或发送邮件至企业合作团队：partners@voyageseekllc.com。"
+    }
+  },
+  {
+    "code": "kb-inquiry-process",
+    "category": "PROCESS",
+    "sort": 20,
+    "title": {
+      "en": "How to start an inquiry",
+      "zh": "如何开始询盘"
+    },
+    "body": {
+      "en": "Business orders begin with a buyer inquiry. The fastest way to share your company, product and market requirements is the buyer inquiry form on the website; you can also email partners@voyageseekllc.com.\nThe form asks for: company name, contact name, business email, inquiry type, product or category, target market and a message, plus your consent to be contacted. Phone and estimated quantity are optional.\nInquiry types: wholesale purchasing, customization or OEM request, retail or channel partnership, distributor or agency, brand cooperation, and other.\nA useful first brief includes your company and market, the product category or item, an estimated quantity or range, and packaging, channel or timing needs.\nWhat happens next:\n1. Share the requirement: product direction, quantity, target market, packaging and timing.\n2. We organize the relevant product details and identify the points that need confirmation.\n3. Pricing, availability, delivery, customization and after-sales arrangements are confirmed in writing.\n4. Move forward with the agreed brief, a sample discussion or a purchasing plan.\nPlease do not include payment card numbers, passwords or other unnecessary sensitive information in an inquiry.",
+      "zh": "企业订单从买家询盘开始。最快的方式是在网站填写买家询盘表单，集中说明公司、产品和目标市场需求；也可以发送邮件至 partners@voyageseekllc.com。\n表单需要填写：公司名称、联系人姓名、工作邮箱、询盘类型、产品或品类、目标市场和留言，并同意我们使用这些信息回复询盘。电话和预计数量为选填。\n询盘类型包括：批发采购、定制 / OEM 需求、零售或渠道合作、分销或代理、品牌合作，以及其他。\n一份有用的采购简报包括：公司和目标市场、目标产品或品类、预计数量或采购范围，以及包装、渠道或时间要求。\n随后的流程：\n1. 提交采购需求：说明商品方向、数量、目标市场、包装与交付时间。\n2. 我们整理相关商品信息，明确需要进一步确认的重点。\n3. 价格、可供情况、交付、定制和售后安排以书面方式确认。\n4. 根据已确认的商品简报，进入打样沟通或采购计划。\n请勿在询盘中填写银行卡号、密码或其他不必要的敏感信息。"
+    }
+  },
+  {
+    "code": "kb-sample",
+    "category": "SAMPLE",
+    "sort": 30,
+    "title": {
+      "en": "Samples and sample approval",
+      "zh": "样品与样品确认"
+    },
+    "body": {
+      "en": "Samples can be arranged before a larger order. Sample cost and lead time are quoted per product, so the exact figures are given in the written quotation for the item you ask about.\nFor customized items, samples follow artwork confirmation: you share the artwork, we check feasibility, and sampling is arranged after the artwork is confirmed.\nIn the ordering flow, customized items go through sample approval before production starts.\nBefore shipment, goods are checked against the approved sample. Third-party inspection is welcome. For larger or customized orders, a pre-shipment inspection, sample approval or third-party inspection can be agreed in the order documents; no inspection program is included unless it is written into the order.\nSample approval keeps the final product aligned with what you agreed. If you need a sample, tell us the product, the target quantity and whether customization is involved, and your sales contact will confirm the sample arrangement in writing.",
+      "zh": "大批量订单之前可以先安排样品。样品费用与周期按商品报价，具体数字以您所询商品的书面报价为准。\n定制款在确认图稿后安排打样：您提供图稿，我们先确认可行性，图稿确认后再安排打样。\n在下单流程中，定制款会先做样品确认，再进入生产。\n出货前，货物按确认样检查，支持第三方验货。对于大批量或定制订单，可以在订单文件中约定发货前验货、样品确认或第三方检验；除非订单明确写明，否则不包含特定的验货方案。\n如需样品，请告诉我们商品、目标数量以及是否涉及定制，业务员会以书面方式确认样品安排。"
+    }
+  },
+  {
+    "code": "kb-customization",
+    "category": "SAMPLE",
+    "sort": 40,
+    "title": {
+      "en": "Customization and minimum order quantity",
+      "zh": "定制与起订量"
+    },
+    "body": {
+      "en": "Most products support logo, colour and packaging customization. We check feasibility with your artwork before quoting.\nCustom programs cover branded gifts, event materials and product sets. To start, share your artwork, colours, packaging and target quantity. Options such as artwork, colour, materials and packaging are discussed together with quantity, destination and timing.\nRetail labels and platform barcodes can be applied on request. Packaging requirements are discussed together with the artwork and the target quantity.\nThe minimum order quantity depends on the product and the level of customization. Tell us your target quantity and we will propose a workable plan; the exact minimum is stated in the written quotation.\nCustom goods, private-label goods and specially packed goods are generally not returnable, and may not be cancellable once production or customization has started. Details are set out in the order terms.",
+      "zh": "多数商品支持 Logo、颜色与包装定制。我们会先基于您的图稿确认可行性，再给出报价。\n定制项目涵盖品牌礼品、活动物料和组合礼盒。请先提供图稿、颜色、包装和目标数量；图稿、颜色、材质与包装选项会与数量、目的地和时间一并沟通。\n可按需求加贴零售标签或平台条码，包装要求会与图稿和目标数量一并沟通。\n起订量取决于商品与定制程度。请告诉我们目标数量，我们会给出可行的方案；具体起订要求以书面报价为准。\n定制、贴牌和特殊包装的货物通常不接受退货，生产或定制开始后也可能无法取消，具体以订单条款为准。"
+    }
+  },
+  {
+    "code": "kb-packaging-shipping",
+    "category": "PACKAGING",
+    "sort": 50,
+    "title": {
+      "en": "Packaging, shipping and delivery",
+      "zh": "包装、运输与交付"
+    },
+    "body": {
+      "en": "Packaging: single OPP bag or gift-box packing, depending on the product. Export cartons have inner protection; units per carton are listed in the packing list. Retail labels and platform barcodes can be applied on request.\nDelivery terms: EXW, FOB, CIF and DDP are available. The delivery term, named place, carrier and freight arrangement are confirmed in the quotation or order confirmation.\nDocuments: commercial invoice, packing list, and bill of lading or air waybill.\nTiming: production time is confirmed per order. Delivery timing is an estimate unless the order documents expressly give a binding date, and an estimated timeline is shared before production starts. Shipping options range from express to sea freight.\nCosts: freight, insurance, customs clearance, import duties, taxes and other destination charges follow the agreed delivery term. No fixed shipping rate on the website is a quotation for a business order.\nThe buyer provides a complete ship-to address and any documents needed for delivery, and is responsible for checking that the products can lawfully be imported and resold in the destination market, unless the written order terms say otherwise. Partial shipments are made only if the order terms allow it or the buyer agrees in writing.",
+      "zh": "包装：视商品采用单个 OPP 袋或礼盒包装；出口纸箱加内衬保护，每箱数量以装箱单为准；可按需求加贴零售标签或平台条码。\n贸易条款：支持 EXW、FOB、CIF、DDP。交付条款、指定地点、承运商及运输安排以报价单或订单确认书为准。\n单证：商业发票、装箱单，以及提单或空运单。\n时间：生产周期按订单确认。除非订单文件明确约定具有约束力的日期，否则交付时间均为预计时间，下单前会给出预计时间线。运输方式从快件到海运不等。\n费用：运费、保险、清关、进口关税、税费及目的地其他费用，按约定的交付条款分配。网站上的任何固定运费都不是企业订单的报价。\n买方应提供完整、可使用的收货地址及交付所需的文件，并负责确认产品可在目的地市场合法进口和转售，除非书面订单条款另有约定。只有订单条款允许或买方书面同意，才会分批发货。"
+    }
+  },
+  {
+    "code": "kb-trade-terms",
+    "category": "TERMS",
+    "sort": 60,
+    "title": {
+      "en": "Trade terms and order basics",
+      "zh": "贸易条款与订单要点"
+    },
+    "body": {
+      "en": "VoyageSeek does not run a consumer checkout on this website. A business order begins with an inquiry and is accepted only through written commercial documents.\nEach order should state, as applicable: products, quantities, specifications, packaging, price, currency, payment terms, production or handling time, delivery term, ship-to address, inspection arrangement and any minimums.\nA product page or catalog image is representative. Final details, packaging and terms are confirmed in the written quotation.\nThe standard framework covers wholesale, retail and channel orders. If the signed quotation, purchase order, order confirmation or other written agreement for a specific order differs from the framework, the written agreement controls.\nDelivery terms available: EXW, FOB, CIF and DDP. Commercial documents: invoice, packing list, and bill of lading or air waybill.\nChanges and cancellations take effect only when confirmed by VoyageSeek in writing. Partnership engagements are governed by a separate written agreement or statement of work.\nFor anything not covered here, the sales contact confirms the point in writing.",
+      "zh": "VoyageSeek 不通过本网站提供消费者结账。企业订单从询盘开始，只有在书面商业文件中确认后才成立。\n订单应根据实际情况写明：产品、数量、规格、包装、价格、币种、支付条件、生产或处理时间、交付条款、收货地址、验货安排及适用的起订要求。\n产品页面或目录图片仅用于表达品类范围；最终细节、包装和条款以书面报价单确认为准。\n标准框架适用于批发、零售及渠道合作订单。如具体订单的报价单、采购订单、订单确认或其他书面协议与框架不同，以书面约定为准。\n可选交付条款：EXW、FOB、CIF、DDP。商务单证：发票、装箱单，以及提单或空运单。\n订单的修改或取消只有在 VoyageSeek 书面确认后才生效。合作方式项目以单独的书面协议或工作说明书为准。\n本文未涉及的事项，由业务员以书面方式确认。"
+    }
+  },
+  {
+    "code": "kb-payment",
+    "category": "TERMS",
+    "sort": 70,
+    "title": {
+      "en": "Payment",
+      "zh": "付款方式"
+    },
+    "body": {
+      "en": "Payment methods: T/T or PayPal. A deposit is paid before production and the balance before shipment.\nThe deposit amount, price, currency and other payment terms for an order are stated in the written quotation or order documents. This website does not provide a consumer checkout price.\nWhere payment cards are used, card details are handled by third-party payment processors; we do not store full payment card numbers.\nPlease do not send payment card numbers, passwords or other unnecessary sensitive information by email, in an inquiry or in chat. The payment arrangement for your order is confirmed in the written order documents.\nIf a refund is approved for affected goods, refund timing and credit treatment are confirmed when the remedy is approved. Bank, card or payment-platform processing times may add time after a refund is issued.\nOnline checkout is not available on this website; ask the trade team for a written quotation to see the payment arrangements for your order.",
+      "zh": "付款方式：T/T 或 PayPal；生产前付定金，出货前付清尾款。\n订单的定金金额、价格、币种和其他支付条件，以书面报价单或订单文件为准。本网站不提供消费者结账价格。\n如使用银行卡，卡信息由第三方支付服务商处理；我们不会存储完整的银行卡号。\n请勿通过邮件、询盘或在线聊天发送银行卡号、密码或其他不必要的敏感信息。订单的付款安排以书面订单文件确认。\n如受影响货物的退款获批，退款时间和抵扣方式在处理方案获批时确认。退款发出后，银行、银行卡或支付平台的处理时间可能会增加到账时间。\n本网站暂不提供在线结账；如需了解订单的付款安排，请向企业合作团队索取书面报价。"
+    }
+  },
+  {
+    "code": "kb-quotation",
+    "category": "TERMS",
+    "sort": 65,
+    "title": {
+      "en": "Quotations: price, availability and lead time",
+      "zh": "报价：价格、可供情况与交期"
+    },
+    "body": {
+      "en": "Price, availability, delivery, customization and after-sales arrangements are set out in writing in the quotation. The website and the chat assistant do not set prices or terms.\nBusiness prices, currency, freight, duties and taxes are stated in the applicable quotation or order documents. No fixed shipping rate on this website is a quotation for a business order.\nThe minimum order quantity depends on the product and the level of customization. Production time is confirmed per order, and an estimated timeline is shared before production starts.\nSample cost and lead time are quoted per product.\nProduct pages and catalog images are representative of the style. Final details, packaging and terms are confirmed in the written quotation.\nTo receive a quotation, submit a buyer inquiry with your product or category, estimated quantity, target market and packaging or timing needs, or email partners@voyageseekllc.com. A signed quotation, purchase order or order confirmation controls over any general description.",
+      "zh": "价格、可供情况、交付、定制和售后安排，均以书面报价单列明。网站和在线接待助手不制定价格或条款。\n企业价格、币种、运费、关税与税费，以适用的报价单或订单文件为准。网站上的任何固定运费都不是企业订单的报价。\n起订量取决于商品与定制程度；生产周期按订单确认，下单前会给出预计时间线。\n样品费用与周期按商品报价。\n产品页面和目录图片仅为该款式的代表性参考，最终细节、包装和条款以书面报价单确认为准。\n如需报价，请提交买家询盘，说明产品或品类、预计数量、目标市场及包装或时间要求，或发送邮件至 partners@voyageseekllc.com。已签署的报价单、采购订单或订单确认，优先于任何一般性说明。"
+    }
+  },
+  {
+    "code": "kb-aftersale",
+    "category": "AFTERSALE",
+    "sort": 80,
+    "title": {
+      "en": "Inspection, claims and returns",
+      "zh": "验货、索赔与退货"
+    },
+    "body": {
+      "en": "Inspect on arrival: check cartons, quantities, visible damage, labeling and apparent conformity promptly after delivery and before reselling or materially altering the goods.\nClaim deadlines: for visible damage, shortage, wrong items or obvious packaging problems, notify us within 5 business days after delivery. For a concealed defect or material nonconformity, notify us promptly after discovery and no later than 30 calendar days after delivery, unless the order documents state a different period.\nSend the order reference, affected item and quantity, delivery date, a clear description, photographs or video of the goods and packaging, and any carrier notation or inspection report. Keep the goods, packaging and shipping records available during review.\nRemedies: for a verified shortage, damage, wrong item or material nonconformity, the parties agree on a reasonable remedy such as replacement, reshipment, repair, a credit, a partial refund or a refund for the affected goods. It applies to the affected goods and does not automatically cancel the rest of the order.\nReturns: business goods are not returnable for change of mind, slow resale or over-ordering unless the written order terms allow it. Do not send goods back without our written return authorization.\nCustomized, private-label, opened, used or altered goods are generally not eligible for return. Changes and cancellations should be requested before production or dispatch begins and take effect only when confirmed in writing.\nFor an order question or claim, email partners@voyageseekllc.com with the subject and order reference.",
+      "zh": "到货验货：请在到货后及时、转售前检查外箱、数量、破损、标签和外观。\n索赔时限：明显破损、短装、错发或明显包装问题，请在交付后 5 个工作日内通知我们；隐蔽缺陷或重大不符合约定，应在发现后及时通知，且最迟不晚于交付后 30 个自然日，除非订单文件另有约定。\n请提供订单编号、受影响的商品和数量、交付日期、问题说明、货物及包装的照片或视频，以及承运商记录或检验报告（如有）。\n处理方式：经核实的短装、破损、错发或重大不符合约定，双方协商合理的处理方式，如补发、更换、维修、货款抵扣、部分退款或退款。处理只针对受影响货物，不会自动取消订单其余部分。\n退货：除非书面订单条款允许，企业货物不因改变主意、转售缓慢或采购过量而退货。未经书面退货授权，请勿寄回货物。\n定制、贴牌、已拆封、已使用或被改造的货物通常不接受退货。修改或取消应在生产或发货开始前提出，且只有书面确认后才生效。\n如有订单问题或索赔，请发送邮件至 partners@voyageseekllc.com，并写明主题和订单编号。"
+    }
+  },
+  {
+    "code": "kb-contact",
+    "category": "COMPANY",
+    "sort": 90,
+    "title": {
+      "en": "Contact the trade team",
+      "zh": "联系企业合作团队"
+    },
+    "body": {
+      "en": "Company: VoyageSeek LLC. Business focus: product categories for wholesale, retail and channel partnership conversations.\nThe fastest way to start is the buyer inquiry form on the website. You can also email the trade team at partners@voyageseekllc.com.\nInquiry directions: wholesale purchasing (company, target categories, estimated quantity, destination market and packaging or channel needs); retail or channel partnership (your business, relevant categories and the cooperation you are evaluating); brand cooperation (company profile, product range and intended market).\nIn an email, helpful information includes your company and market, the target product category, an estimated need or range, and the desired next step.\nFor an order question or claim, put the matter and the order reference in the subject line so the team can find your order quickly.\nPlease do not send payment card information or other unnecessary sensitive information by email. In the online chat you can ask for a person at any time.",
+      "zh": "公司：VoyageSeek LLC。业务重点：围绕批发、零售和渠道合作，沟通产品品类与采购需求。\n最快的方式是在网站填写买家询盘表单；也可以发送邮件至企业合作团队：partners@voyageseekllc.com。\n咨询方向：批发采购（说明公司、目标品类、预计数量、目的地市场，以及包装或渠道需求）；零售或渠道合作（介绍你的业务、相关品类和正在评估的合作方式）；品牌合作（分享公司简介、产品范围和目标市场）。\n邮件中建议说明：公司与目标市场、目标产品品类、预计需求或采购范围，以及希望的下一步。\n如有订单问题或索赔，请在邮件主题中写明事项和订单编号。\n请勿通过邮件发送银行卡信息或其他不必要的敏感信息。在线聊天中可随时要求转人工。"
+    }
+  }
+]

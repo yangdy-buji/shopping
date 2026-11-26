@@ -6,6 +6,7 @@ import com.yuanyuan.channel.messaging.api.MessageChannel;
 import com.yuanyuan.channel.messaging.api.MessagingError;
 import com.yuanyuan.channel.messaging.api.OutboundMessage;
 import com.yuanyuan.channel.messaging.api.SendReceipt;
+import com.yuanyuan.channel.messaging.infrastructure.xs.XsEmailClient;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.spi.BizContext;
@@ -18,6 +19,7 @@ import com.yuanyuan.spi.messaging.SmsMessage;
 import com.yuanyuan.spi.runtime.EffectiveConfig;
 import com.yuanyuan.spi.runtime.SpiInvoker;
 import com.yuanyuan.spi.runtime.config.ConnectionSettings;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -40,6 +42,8 @@ import org.slf4j.LoggerFactory;
  *   <li>任何 {@link SpiException}（临时故障、限流、鉴权失败、超时、包不可用或被停用、熔断……）→ {@link ChannelTemporaryException}
  *       （{@code CHANNEL_EMAIL_UNAVAILABLE}），不带原始异常（#302：事件发布登记会把监听器异常写进日志）：包没加载时邮件进重投而不是判死
  *   <li>不经熔断（与迁移前一致；契约方法没有 {@code breaker = true}）
+ *   <li>指定身份的连接属于 provider {@code xs-email}（{@code B2B_MAIL_CONNECTION=xs-b2b}，b2b-#40）：不经接入包，改由 {@link XsEmailClient} 经 Pandora RPC
+ *       调 xs 发出（参数为连接上的、身份上的覆盖），回执的 provider 为 {@code xs-email}；xs 不可用时同样是 {@link ChannelTemporaryException}
  * </ul>
  */
 final class MessagingSpiAdapter implements ChannelProvider {
@@ -54,18 +58,32 @@ final class MessagingSpiAdapter implements ChannelProvider {
     private final String code;
     private final String siteIdentity;
     private final Function<String, Optional<ConnectionSettings>> connections;
+    private final XsEmailClient xs;
 
     MessagingSpiAdapter(SpiInvoker invoker, MessageChannel channel, String code, String siteIdentity) {
         this(invoker, channel, code, siteIdentity, id -> Optional.empty());
     }
 
-    /** @param connections 按 id 取登记的连接（只用来核对指定身份的连接，凭证不在其中） */
     MessagingSpiAdapter(
             SpiInvoker invoker,
             MessageChannel channel,
             String code,
             String siteIdentity,
             Function<String, Optional<ConnectionSettings>> connections) {
+        this(invoker, channel, code, siteIdentity, connections, null);
+    }
+
+    /**
+     * @param connections 按 id 取登记的连接（只用来核对指定身份的连接，凭证不在其中）
+     * @param xs xs 邮件客户端（b2b-#40）；为空时 provider 为 {@code xs-email} 的连接发信记临时失败
+     */
+    MessagingSpiAdapter(
+            SpiInvoker invoker,
+            MessageChannel channel,
+            String code,
+            String siteIdentity,
+            Function<String, Optional<ConnectionSettings>> connections,
+            XsEmailClient xs) {
         if (channel == MessageChannel.INBOX) {
             throw new IllegalArgumentException("INBOX is delivered by notification, not by a messaging package");
         }
@@ -74,6 +92,7 @@ final class MessagingSpiAdapter implements ChannelProvider {
         this.code = code;
         this.siteIdentity = siteIdentity;
         this.connections = connections;
+        this.xs = xs;
     }
 
     @Override
@@ -96,7 +115,10 @@ final class MessagingSpiAdapter implements ChannelProvider {
     public SendReceipt send(OutboundMessage message) {
         String identity = message.bizIdentity() == null ? siteIdentity : message.bizIdentity();
         if (message.bizIdentity() != null) {
-            requireBound(identity);
+            Bound bound = requireBound(identity);
+            if (XsEmailClient.PROVIDER.equals(bound.connection().provider())) {
+                return viaXs(message, bound, identity);
+            }
         }
         SendOutcome outcome;
         try {
@@ -124,20 +146,40 @@ final class MessagingSpiAdapter implements ChannelProvider {
         };
     }
 
-    /** 指定的身份没有绑定（含编码不合法）：配置或调用方错误，重试无意义，抛业务异常，由调用方记 FAILED。 */
-    private void requireBound(String identity) {
-        if (BizIdentity.isValid(identity) && usable(identity)) {
-            return;
+    /** b2b-#40：连接属于 xs-email 时经 Pandora RPC 发出（只有邮件；xs 客户端不在时记临时失败）。 */
+    private SendReceipt viaXs(OutboundMessage message, Bound bound, String identity) {
+        if (channel != MessageChannel.EMAIL) {
+            throw noProvider(identity);
         }
+        if (xs == null) {
+            throw new ChannelTemporaryException(
+                    MessagingError.CHANNEL_EMAIL_UNAVAILABLE, "xs-email unavailable: no xs email client");
+        }
+        return xs.send(message, bound.settings(), identity);
+    }
+
+    /** 指定身份的连接与合并后的参数（身份上的覆盖连接上的，不含 {@code connection} 本身）。 */
+    record Bound(ConnectionSettings connection, Map<String, String> settings) {}
+
+    /** 指定的身份没有绑定（含编码不合法）：配置或调用方错误，重试无意义，抛业务异常，由调用方记 FAILED。 */
+    private Bound requireBound(String identity) {
+        Optional<Bound> bound = BizIdentity.isValid(identity) ? bound(identity) : Optional.empty();
+        if (bound.isPresent()) {
+            return bound.get();
+        }
+        throw noProvider(identity);
+    }
+
+    private BizException noProvider(String identity) {
         log.error("no messaging connection bound: identity={} provider={}", identity, code);
-        throw new BizException(
+        return new BizException(
                 MessagingError.CHANNEL_MESSAGING_NO_PROVIDER,
                 MessageText.variant(MessagingError.CHANNEL_MESSAGING_NO_PROVIDER, "channel", channel.key()));
     }
 
-    private boolean usable(String identity) {
+    private Optional<Bound> bound(String identity) {
         if (!MessagingConfiguration.boundCodes(invoker, identity).contains(code)) {
-            return false;
+            return Optional.empty();
         }
         String prefix = "capabilities.messaging.settings." + code + ".";
         Map<String, String> settings = invoker.effectiveConfig(identity).stream()
@@ -146,9 +188,17 @@ final class MessagingSpiAdapter implements ChannelProvider {
         // 身份上的参数覆盖连接的（与运行时相同）
         return Optional.ofNullable(settings.get("connection"))
                 .flatMap(connections)
-                .map(c -> settings.getOrDefault("from", c.settings().getOrDefault("from", "")))
-                .filter(from -> channel != MessageChannel.EMAIL || !from.isBlank())
-                .isPresent();
+                .map(c -> {
+                    Map<String, String> merged = new LinkedHashMap<>(c.settings());
+                    settings.forEach((k, v) -> {
+                        if (!"connection".equals(k)) {
+                            merged.put(k, v);
+                        }
+                    });
+                    return new Bound(c, merged);
+                })
+                .filter(b -> channel != MessageChannel.EMAIL
+                        || !b.settings().getOrDefault("from", "").isBlank());
     }
 
     static EmailMessage toEmail(OutboundMessage m) {

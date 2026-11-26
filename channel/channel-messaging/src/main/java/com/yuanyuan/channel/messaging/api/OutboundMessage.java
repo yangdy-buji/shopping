@@ -15,6 +15,7 @@ import java.util.Objects;
  * @param promotional 营销类（通知与统计 §3：事务类与营销类分开发送，邮件供应商可用单独的发件人 / 子域）
  * @param bizIdentity 业务身份编码（如 {@code self.voyageseek.2b}，b2b-#20）：决定用哪个连接（SMTP 账号与发件人）；为空用站点身份
  *     {@code shop.biz.site-identity}。不叫 bizCode：带 bizCode 的 api record 只能有规范构造器（BizCodeConstructorGuardTest），这里要保留旧构造器
+ * @param messageNo 通知发送日志的消息号（可空）：重投时不变，经 xs 发信时作幂等键（b2b-#40）；不含个人信息
  */
 public record OutboundMessage(
         MessageChannel channel,
@@ -24,7 +25,8 @@ public record OutboundMessage(
         String htmlBody,
         Map<String, String> headers,
         boolean promotional,
-        String bizIdentity) {
+        String bizIdentity,
+        String messageNo) {
 
     public OutboundMessage {
         Objects.requireNonNull(channel, "channel");
@@ -32,6 +34,20 @@ public record OutboundMessage(
         Objects.requireNonNull(textBody, "textBody");
         headers = headers == null ? Map.of() : Map.copyOf(headers);
         bizIdentity = bizIdentity == null || bizIdentity.isBlank() ? null : bizIdentity.trim();
+        messageNo = messageNo == null || messageNo.isBlank() ? null : messageNo.trim();
+    }
+
+    /** 指定业务身份，没有消息号。 */
+    public OutboundMessage(
+            MessageChannel channel,
+            String to,
+            String subject,
+            String textBody,
+            String htmlBody,
+            Map<String, String> headers,
+            boolean promotional,
+            String bizIdentity) {
+        this(channel, to, subject, textBody, htmlBody, headers, promotional, bizIdentity, null);
     }
 
     /** 站点身份（零售）。 */

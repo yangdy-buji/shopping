@@ -295,6 +295,7 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 - 事件（shop-events）：`events.b2b.InquirySubmitted`、`OpportunityCreated`、`OpportunityMovedToSales`、`OpportunityAssigned`、`OpportunityStatusChanged`、`QuoteSent`、`ContactAnonymized`；`events.chat.ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`、`ChatActivity`。`ListingPublished` 没有消费者，不发布（b2b-#25）。事件不带联系方式与正文。
 - 邮件模板（en、zh）：询盘确认、登录链接、报价已发送、坐席回复而买家已离线；内部：新商机、转交、跟进到期、留言待处理。发件域 voyageseekllc.com，回信到 partners@。
 - 发信改造（共用代码，b2b-#20）：`NotificationSendApi.sendNow / sendForEvent` 增加带 `SendOptions(bizIdentity, locale, replyTo)` 的重载（`SendNowCommand` 不变），收件人类型加 `B2B_CONTACT`（只用直接地址，不按 userId 解析，避免与买家 id 撞号）；`MessagingSpiAdapter` 按业务身份选连接，缺省仍为 `vsmall.2c`，`self.voyageseek.2b` 绑定单独的发信连接与 from：`B2B_MAIL_CONNECTION` 选 `smtp-b2b`（独立服务器，只取 `B2B_MAIL_*`）或缺省的 `smtp-b2b-shared`（零售服务器与凭证），半配时启动失败；指定的身份没有自己的消息连接时发信失败，不落到零售连接。B2B 与零售同机时互不影响。
+- 发信经 xs（b2b-#40，用户 2026-11-26 决定）：`B2B_MAIL_CONNECTION` 第三个取值 `xs-b2b`（provider `xs-email`），`self.voyageseek.2b` 的邮件由 channel-messaging 经 Pandora Spring Boot Starter（只做 Consumer）调 xs 的 `EmailNotificationPort:1.0`、xs 用 Resend 发出，发件人缺省 `VoyageSeek <noreply@voyageseekllc.com>`；幂等键 `shopping-b2b:<发送日志消息号>`，xs 的 `INVALID_ARGUMENT` / `DOMAIN_NOT_FOUND` / `APP_FORBIDDEN` 记终态，其余（含 Pandora 未开、Nacos 或 xs 不可用）记临时失败走现有重投与告警，不影响启动与零售发信；缺省仍是 `smtp-b2b-shared`。
 - 埋点：询盘开始 / 成功、会话、AI 解决率、转人工率、首次响应时长、商机漏斗，进后台报表，不接第三方分析。后台「B2B 报表」（主管，b2b-#36）：商机漏斗与来源、首次响应中位 / P90、会话数、AI 解决率、转人工率、留言数、AI 固定文案与复核拦下次数、AI 当月花费；口径见 `docs/runbook/b2b-chat.md`。询盘开始次数不在内（站点不上报）。
 
 ## 9. 站点（voyageseek 仓库）
