@@ -157,7 +157,21 @@ const logHas = (page, text, timeout = 20000) => page.waitForFunction((t) => Arra
 const btn = (page, text) => page.getByRole('button', { name: new RegExp(`^${text.split('').join('\\s*')}$`) });
 const adminLogHas = (page, text, timeout = 20000) => page.waitForFunction((t) => Array.from(document.querySelectorAll('[role=log] *')).some((e) => e.children.length === 0 && e.textContent === t), text, { timeout });
 
-async function newestSession(admin) {
+async function newestSession(admin, page) {
+  // 有买家页时按该页的当前会话查（经 Cloudflare 时延更大、staging 会话多，“最新一个”常是别人的）；等首条消息落地（不再是 NEW），最多 15 秒
+  if (page) {
+    const cur = await page.evaluate(async () => { const r = await fetch('/api/b2b/v1/chat/sessions/current'); return r.status === 200 ? r.json() : null; }).catch(() => null);
+    if (cur?.id) {
+      for (let i = 0; i < 30; i++) {
+        const r = await admin.call('GET', `/api/admin/v1/chat/sessions/${cur.id}`);
+        const s = r.json?.session;
+        if (s && s.status !== 'NEW') return { ...s, id: s.id ?? cur.id };
+        await sleep(500);
+      }
+      const r = await admin.call('GET', `/api/admin/v1/chat/sessions/${cur.id}`);
+      if (r.json?.session) return { ...r.json.session, id: r.json.session.id ?? cur.id };
+    }
+  }
   const r = await admin.call('GET', '/api/admin/v1/chat/sessions?size=1');
   return r.json?.items?.[0];
 }
@@ -202,7 +216,7 @@ async function chatFlow(browser, admin, adminPage, agent2, lang, vp, first, stat
     await logHas(page, m1);
     await sleep(1500);
     await bshot(page, tag, '3-message-saved', first);
-    const s = await newestSession(admin);
+    const s = await newestSession(admin, page);
     sid.id = s?.id; state.sessions.push(s?.id);
     if (s?.status !== 'MESSAGE_ONLY') note(`${tag}/message`, `没有坐席时会话应是 MESSAGE_ONLY：${s?.status}`);
   });
@@ -238,7 +252,7 @@ async function chatFlow(browser, admin, adminPage, agent2, lang, vp, first, stat
     if (await person.count()) { await person.first().click(); ok(`${tag}: 点了“转人工”`); } else { await say(page, m2); await logHas(page, m2); }
     await sleep(1500);
     await bshot(page, tag, '6-waiting', first);
-    const s = await newestSession(admin);
+    const s = await newestSession(admin, page);
     if (s?.status !== 'WAITING_HUMAN') note(`${tag}/waiting`, `坐席在线时应排队：${s?.status}`);
   });
 
@@ -382,7 +396,7 @@ async function chatFlow(browser, admin, adminPage, agent2, lang, vp, first, stat
     await person.first().click();
     await page.waitForFunction(() => /Waiting for our team|正在等待业务团队/.test(document.querySelector('.convo-status')?.textContent || ''), null, { timeout: 15000 });
     await sleep(800);
-    const s = await newestSession(admin);
+    const s = await newestSession(admin, page);
     state.sessions.push(s?.id);
     if (s?.status !== 'WAITING_HUMAN') note(`${tag}/handoff`, `点“转人工”后会话应排队：${s?.status}`);
     await bshot(page, tag, '17-handoff', first);
@@ -447,7 +461,7 @@ async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
     if (href && !/product-/.test(href)) note(`${tag}/answer`, `引用链接不是商品页：${href}`);
     if (!(await page.locator('.convo-disclaimer:visible').count())) note(`${tag}/answer`, '看不到“AI 回答仅供参考”免责声明');
     await bshot(page, tag, '3-answer', first);
-    const s0 = await newestSession(admin);
+    const s0 = await newestSession(admin, page);
     sid.id = s0?.id; state.sessions.push(s0?.id);
     if (s0?.status !== 'AI_ACTIVE') note(`${tag}/answer`, `无坐席时应是 AI_ACTIVE：${s0?.status}`);
     ok(`${tag}: AI 回答（正在输入${typing ? '' : '没抓到'}、引用链接 ${href}、免责声明）`);
@@ -486,7 +500,7 @@ async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
     if (r.status() !== 201) note(`${tag}/pricing`, `联系卡提交 ${r.status()}`);
     if (first) state.oppCompany = who.company;
     state.aiSessions = state.aiSessions || [];
-    const sp = await newestSession(admin);
+    const sp = await newestSession(admin, page);
     sid.id = sp?.id; state.sessions.push(sp?.id);
     state.aiSessions.push({ tag, id: sid.id });
     ok(`${tag}: 问价 → AI 回答 + 联系卡 → 提交 ${r.status()}`);
@@ -506,7 +520,7 @@ async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
     await person.first().click();
     // 没有坐席时“转人工”不排队也不一定有 AI 回答：看会话状态与面板上多出来的提示
     await sleep(3500);
-    const s1 = await newestSession(admin);
+    const s1 = await newestSession(admin, page);
     state.handoffNote = (await page.locator('.convo-log').innerText().catch(() => '')).split('\n').filter(Boolean).slice(-2).join(' | ');
     state.sessions.push(s1?.id);
     if (s1?.status !== 'AI_ACTIVE') note(`${tag}/handoff`, `没有坐席时转人工不该排队：${s1?.status}`);
