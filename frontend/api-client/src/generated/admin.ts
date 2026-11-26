@@ -1836,6 +1836,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/b2b/redirects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** B2B 站点跳转列表（含商品下架时自动写的） */
+        get: operations["b2bRedirects"];
+        put?: never;
+        /** 手工加一条站点跳转（301；来源与目标都是站内路径，不能自指、成链成环，来源不能是已上架商品等站点页面） */
+        post: operations["b2bCreateRedirect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/redirects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除一条站点跳转 */
+        delete: operations["b2bDeleteRedirect"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/b2b/reports": {
         parameters: {
             query?: never;
@@ -11499,6 +11534,22 @@ export interface components {
         B2bReason: {
             key?: string;
             text?: string;
+        };
+        B2bRedirect: {
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: string;
+            fromPath?: string;
+            id?: string;
+            /** @enum {string} */
+            kind?: "AUTO" | "MANUAL";
+            toPath?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        B2bRedirectCreateRequest: {
+            fromPath: string;
+            toPath: string;
         };
         B2bReopenRequest: {
             reason?: string;
@@ -21516,6 +21567,72 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["B2bPublishStatus"];
                 };
+            };
+        };
+    };
+    b2bRedirects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bRedirect"][];
+                };
+            };
+        };
+    };
+    b2bCreateRedirect: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bRedirectCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bRedirect"];
+                };
+            };
+        };
+    };
+    b2bDeleteRedirect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

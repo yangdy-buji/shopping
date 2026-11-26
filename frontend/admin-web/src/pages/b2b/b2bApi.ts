@@ -22,6 +22,7 @@ export type B2bKbSave = S["B2bKbSaveRequest"];
 export type B2bPublishStatus = S["B2bPublishStatus"];
 export type B2bPublishRun = S["B2bPublishRun"];
 export type B2bReport = S["B2bReport"];
+export type B2bRedirect = S["B2bRedirect"];
 export type UploadTicket = S["UploadTicket"];
 export type ProductItem = S["ProductItem"];
 export type KbCategory = NonNullable<B2bKbArticle["category"]>;
@@ -149,6 +150,10 @@ export const b2bApi = {
   publishRuns: (page = 1, size = 20) => request<{ items?: B2bPublishRun[]; total?: number }>(`${base}/publish/runs?${qs({ page, size })}`),
   publishSite: (key?: string) => post<{ runId?: string }>(`${base}/publish`, undefined, key),
   rollback: (catalogVersion: string, key?: string) => post<{ runId?: string }>(`${base}/publish/rollback`, { catalogVersion }, key),
+  /** 站点跳转（b2b:publish，b2b-#42）：含商品下架时自动写的。 */
+  redirects: () => request<B2bRedirect[]>(`${base}/redirects`),
+  createRedirect: (body: { fromPath: string; toPath: string }, key?: string) => post<B2bRedirect>(`${base}/redirects`, body, key),
+  deleteRedirect: (id: string) => request<void>(`${base}/redirects/${id}`, { method: "DELETE" }),
 };
 
 /** 产品库（选款）：只有 product:offer / product:review 能搜；没有时前端不显示选款，只能同一表单新建。 */

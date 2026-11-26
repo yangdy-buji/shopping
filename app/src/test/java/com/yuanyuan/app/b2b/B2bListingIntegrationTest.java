@@ -19,7 +19,11 @@ import com.yuanyuan.b2b.api.ListingAdminApi.SaveListingCommand;
 import com.yuanyuan.b2b.api.ListingContent;
 import com.yuanyuan.b2b.api.ListingStatus;
 import com.yuanyuan.b2b.api.MediaItem;
+import com.yuanyuan.b2b.api.RedirectAdminApi;
+import com.yuanyuan.b2b.api.RedirectAdminApi.B2bRedirectView;
+import com.yuanyuan.b2b.api.RedirectAdminApi.RedirectKind;
 import com.yuanyuan.b2b.api.SpecRow;
+import com.yuanyuan.b2b.application.B2bTestAccess;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageQuery;
@@ -95,6 +99,12 @@ class B2bListingIntegrationTest {
 
     @Autowired
     ListingAdminApi listings;
+
+    @Autowired
+    RedirectAdminApi redirects;
+
+    @Autowired
+    org.springframework.context.ApplicationContext ctx;
 
     @Autowired
     CatalogAdminApi catalog;
@@ -804,6 +814,118 @@ class B2bListingIntegrationTest {
     static void assertInvalid(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
         assertThatThrownBy(call)
                 .satisfies(e -> assertThat(((BizException) e).code()).isEqualTo("COMMON_INVALID_ARGUMENT"));
+    }
+
+    // ---------------------------------------------------------------- 站点跳转（b2b-#42）
+
+    /** 下架：两个商品页 301 到同语言的类目页，指向它的跳转改指类目页（不留链）；重新上架删掉以它为来源的跳转。快照始终能过站点校验。 */
+    @Test
+    void unpublishRedirectsToTheCategoryAndRepublishRemovesIt() {
+        String cat = categories.get(b2bCategory).slug();
+        published(newProduct()); // 快照里至少有一个商品
+        String slug = slug();
+        long id = listings.save(draft(newProduct(), ref(), slug));
+        listings.publish(id, 0, OP);
+        String old = "/old-" + uid();
+        long manual = redirects.create(old, "/product-" + slug, OP);
+        resetDirty();
+
+        listings.unpublish(id, listings.get(id).version(), "SEASON_END", OP);
+        assertThat(dirty()).isEqualTo(1);
+        assertThat(redirect("/product-" + slug).toPath()).isEqualTo("/product-catalog#" + cat);
+        assertThat(redirect("/product-" + slug).kind()).isEqualTo(RedirectKind.AUTO);
+        assertThat(redirect("/product-" + slug).createdBy()).isEqualTo(OP);
+        assertThat(redirect("/zh/product-" + slug).toPath()).isEqualTo("/zh/product-catalog#" + cat);
+        assertThat(redirect(old).toPath()).as("改指类目页，不成链").isEqualTo("/product-catalog#" + cat);
+        assertThat(redirect(old).kind()).isEqualTo(RedirectKind.MANUAL);
+        assertThat(redirect(old).id()).isEqualTo(manual);
+        assertThat(snapshotProblemsAbout(slug, old)).isEmpty();
+
+        listings.publish(id, listings.get(id).version(), OP);
+        assertThat(paths())
+                .doesNotContain("/product-" + slug, "/zh/product-" + slug)
+                .contains(old);
+        assertThat(snapshotProblemsAbout(slug, old)).isEmpty();
+
+        // 再下架：同一来源覆盖写，不重复
+        listings.unpublish(id, listings.get(id).version(), "SEASON_END", OP);
+        assertThat(paths().stream().filter(x -> x.endsWith("/product-" + slug))).hasSize(2);
+    }
+
+    @Test
+    void blockedProductWritesTheRedirectAsTheSystem() {
+        Ref p = newProduct();
+        String slug = slug();
+        long id = listings.save(draft(p, ref(), slug));
+        listings.publish(id, 0, OP);
+        publish(blockedEvent(p));
+        await().atMost(WAIT)
+                .untilAsserted(() -> assertThat(listings.get(id).status()).isEqualTo(ListingStatus.UNPUBLISHED));
+        assertThat(redirect("/zh/product-" + slug).toPath())
+                .isEqualTo("/zh/product-catalog#" + categories.get(b2bCategory).slug());
+        assertThat(redirect("/zh/product-" + slug).createdBy()).isZero();
+    }
+
+    @Test
+    void manualRedirectsAreChecked() {
+        String live = slug();
+        listings.publish(listings.save(draft(newProduct(), ref(), live)), 0, OP);
+        String a = "/a-" + uid(), b = "/b-" + uid();
+        for (String[] bad : List.of(
+                new String[] {"a", "/x"},
+                new String[] {a, "https://example.com/x"},
+                new String[] {a + ".html", "/x"},
+                new String[] {a + "?q", "/x"},
+                new String[] {a, "/x y"})) {
+            assertThatThrownBy(() -> redirects.create(bad[0], bad[1], OP))
+                    .as(bad[0] + " -> " + bad[1])
+                    .satisfies(e -> assertCode(e, B2bError.B2B_REDIRECT_INVALID));
+        }
+        assertThatThrownBy(() -> redirects.create(a, a + ".html", OP))
+                .satisfies(e -> assertCode(e, B2bError.B2B_REDIRECT_LOOP));
+        for (String page :
+                List.of("/", "/product-catalog", "/product-" + live, "/zh/product-" + live, "/product-ceramic-mug")) {
+            assertThatThrownBy(() -> redirects.create(page, "/x", OP))
+                    .as(page)
+                    .satisfies(e -> assertCode(e, B2bError.B2B_REDIRECT_SHADOWS_PAGE));
+        }
+        resetDirty();
+        long ab = redirects.create(" " + a + " ", b, OP);
+        assertThat(dirty()).isEqualTo(1);
+        assertThat(redirect(a).toPath()).isEqualTo(b);
+        assertThatThrownBy(() -> redirects.create(a, "/y", OP))
+                .satisfies(e -> assertCode(e, B2bError.B2B_REDIRECT_TAKEN));
+        // 成链（两个方向）与成环
+        assertThatThrownBy(() -> redirects.create(b, "/z", OP))
+                .satisfies(e -> assertCode(e, B2bError.B2B_REDIRECT_LOOP));
+        assertThatThrownBy(() -> redirects.create(b, a, OP)).satisfies(e -> assertCode(e, B2bError.B2B_REDIRECT_LOOP));
+        assertThatThrownBy(() -> redirects.create("/c-" + uid(), a + "#top", OP))
+                .satisfies(e -> assertCode(e, B2bError.B2B_REDIRECT_LOOP));
+
+        resetDirty();
+        redirects.delete(ab, OP);
+        assertThat(dirty()).isEqualTo(1);
+        assertThat(paths()).doesNotContain(a);
+        assertThatThrownBy(() -> redirects.delete(ab, OP)).satisfies(e -> assertCode(e, B2bError.B2B_NOT_FOUND));
+        // 删掉后另一方向就不再成链
+        redirects.create(b, "/z", OP);
+    }
+
+    B2bRedirectView redirect(String from) {
+        return redirects.list().stream()
+                .filter(r -> r.fromPath().equals(from))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    List<String> paths() {
+        return redirects.list().stream().map(B2bRedirectView::fromPath).toList();
+    }
+
+    List<String> snapshotProblemsAbout(String slug, String other) {
+        return B2bTestAccess.snapshotProblems(ctx).stream()
+                .filter(x -> x.contains(slug) || x.contains(other))
+                .toList();
     }
 
     // ---------------------------------------------------------------- 产品封禁与停产

@@ -4995,6 +4995,93 @@
         ]
       }
     },
+    "/api/admin/v1/b2b/redirects": {
+      "get": {
+        "operationId": "b2bRedirects",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/B2bRedirect"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "B2B 站点跳转列表（含商品下架时自动写的）",
+        "tags": [
+          "admin-b2b-redirect"
+        ]
+      },
+      "post": {
+        "operationId": "b2bCreateRedirect",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bRedirectCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bRedirect"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "手工加一条站点跳转（301；来源与目标都是站内路径，不能自指、成链成环，来源不能是已上架商品等站点页面）",
+        "tags": [
+          "admin-b2b-redirect"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/redirects/{id}": {
+      "delete": {
+        "operationId": "b2bDeleteRedirect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "删除一条站点跳转",
+        "tags": [
+          "admin-b2b-redirect"
+        ]
+      }
+    },
     "/api/admin/v1/b2b/reports": {
       "get": {
         "operationId": "b2bReports",
@@ -30444,6 +30531,57 @@
             "type": "string"
           }
         }
+      },
+      "B2bRedirect": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "fromPath": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "MANUAL"
+            ]
+          },
+          "toPath": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "B2bRedirectCreateRequest": {
+        "type": "object",
+        "properties": {
+          "fromPath": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "toPath": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "fromPath",
+          "toPath"
+        ]
       },
       "B2bReopenRequest": {
         "type": "object",

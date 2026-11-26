@@ -227,6 +227,51 @@ class B2bAdminHttpIntegrationTest {
         assertThat(status.body()).doesNotContain("http-test-secret").doesNotContain("test-sk");
     }
 
+    /** 站点跳转（b2b-#42）：b2b:publish；增删查、校验原因、幂等与审计。 */
+    @Test
+    void siteRedirectsNeedPublishPermissionAndAreAudited() throws Exception {
+        assertThat(sales.get(B2B + "/redirects").statusCode()).isEqualTo(403);
+        assertThat(sales.send("POST", B2B + "/redirects", "{\"fromPath\":\"/a\",\"toPath\":\"/b\"}")
+                        .statusCode())
+                .isEqualTo(403);
+        assertThat(sales.send("DELETE", B2B + "/redirects/1", "").statusCode()).isEqualTo(403);
+        long creates = audits("b2b:redirect-create");
+        String from = "/http-" + uid();
+        String req = "{\"fromPath\":\"" + from + "\",\"toPath\":\"/product-catalog#gifts\"}";
+        String key = UUID.randomUUID().toString();
+        JsonNode r = body(lead.send("POST", B2B + "/redirects", req, "Idempotency-Key", key));
+        assertThat(r.get("fromPath").asString()).isEqualTo(from);
+        assertThat(r.get("kind").asString()).isEqualTo("MANUAL");
+        assertThat(body(lead.send("POST", B2B + "/redirects", req, "Idempotency-Key", key))
+                        .get("id")
+                        .asString())
+                .isEqualTo(r.get("id").asString());
+        assertThat(audits("b2b:redirect-create")).isEqualTo(creates + 1);
+        assertError(lead.send("POST", B2B + "/redirects", req), 409, "B2B_REDIRECT_TAKEN");
+        assertError(
+                lead.send(
+                        "POST", B2B + "/redirects", "{\"fromPath\":\"/x-" + uid() + "\",\"toPath\":\"" + from + "\"}"),
+                422,
+                "B2B_REDIRECT_LOOP");
+        assertError(
+                lead.send("POST", B2B + "/redirects", "{\"fromPath\":\"x\",\"toPath\":\"/b\"}"),
+                400,
+                "B2B_REDIRECT_INVALID");
+        assertThat(lead.send("POST", B2B + "/redirects", "{\"fromPath\":\" \",\"toPath\":\"/b\"}")
+                        .statusCode())
+                .isEqualTo(400);
+        boolean listed = false;
+        for (JsonNode n : body(lead.get(B2B + "/redirects"))) {
+            listed |= n.get("fromPath").asString().equals(from);
+        }
+        assertThat(listed).isTrue();
+        String id = r.get("id").asString();
+        assertThat(lead.send("DELETE", B2B + "/redirects/" + id, "").statusCode())
+                .isEqualTo(200);
+        assertThat(audits("b2b:redirect-delete")).isPositive();
+        assertError(lead.send("DELETE", B2B + "/redirects/" + id, ""), 404, "B2B_NOT_FOUND");
+    }
+
     // ---------------------------------------------------------------- 类目
 
     @Test

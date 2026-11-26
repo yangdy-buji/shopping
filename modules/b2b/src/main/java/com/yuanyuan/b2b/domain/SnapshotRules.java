@@ -19,8 +19,8 @@ public final class SnapshotRules {
     /** 固定页 product-catalog 占用的 slug。 */
     public static final Set<String> RESERVED_LISTING_SLUGS = Set.of("catalog");
 
-    /** Cloudflare Pages 上限 2000 条，站点自带 192 条，快照每条展开成 2 条。 */
-    public static final int MAX_REDIRECTS = 900;
+    /** 见 {@link RedirectRules#MAX_REDIRECTS}。 */
+    public static final int MAX_REDIRECTS = RedirectRules.MAX_REDIRECTS;
 
     private SnapshotRules() {}
 
@@ -56,11 +56,11 @@ public final class SnapshotRules {
         Set<String> routes = generatedRoutes(s);
         Set<String> sources = s.redirects().stream().map(Redirect::from).collect(Collectors.toSet());
         for (Redirect r : s.redirects()) {
-            if (!validFrom(r.from()) || !validTo(r.to())) {
+            if (!RedirectRules.validFrom(r.from()) || !RedirectRules.validTo(r.to())) {
                 out.add("redirect " + printable(r.from()) + " is not valid");
                 continue;
             }
-            String to = bare(targetPath(r.to()));
+            String to = RedirectRules.bare(RedirectRules.targetPath(r.to()));
             if (r.from().equals(to)) {
                 out.add("redirect " + r.from() + " points at itself");
             } else if (routes.contains(r.from())) {
@@ -72,49 +72,15 @@ public final class SnapshotRules {
     }
 
     private static Set<String> generatedRoutes(SnapshotModel s) {
-        Set<String> paths = new HashSet<>(Set.of("/", "/zh", "/zh/", "/product-catalog", "/zh/product-catalog"));
+        Set<String> paths = new HashSet<>(RedirectRules.FIXED_PAGES);
         for (Listing l : s.listings()) {
-            paths.add("/product-" + l.slug());
-            paths.add("/zh/product-" + l.slug());
+            paths.addAll(RedirectRules.productPaths(l.slug()));
         }
         return paths;
     }
 
-    private static boolean validFrom(String from) {
-        return from != null
-                && from.startsWith("/")
-                && ascii(from)
-                && !from.contains("//")
-                && !from.endsWith(".html")
-                && from.chars().noneMatch(c -> "*:#?".indexOf(c) >= 0);
-    }
-
-    private static boolean validTo(String to) {
-        if (to == null || !ascii(to) || to.contains("*")) {
-            return false;
-        }
-        if (to.startsWith("https://")) {
-            String host = to.substring("https://".length());
-            return !host.isEmpty() && !host.startsWith("/");
-        }
-        return to.startsWith("/") && !targetPath(to).contains("//") && !to.contains(":");
-    }
-
-    /** 可见 ASCII（不含空白与控制字符）；其他字符要先百分号编码。 */
-    private static boolean ascii(String s) {
-        return s.chars().allMatch(c -> c > 0x20 && c < 0x7F);
-    }
-
     private static String printable(String s) {
         return s == null ? "null" : s.replaceAll("[^\\x21-\\x7E]", "?");
-    }
-
-    private static String targetPath(String to) {
-        return to.split("[?#]", 2)[0];
-    }
-
-    private static String bare(String path) {
-        return path.endsWith(".html") ? path.substring(0, path.length() - ".html".length()) : path;
     }
 
     private static <T> void duplicates(List<String> out, String what, List<T> items, Function<T, String> key) {

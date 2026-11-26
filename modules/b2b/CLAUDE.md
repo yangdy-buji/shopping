@@ -30,6 +30,7 @@
 - `SitePublishJob` 构建期间反复上报心跳（首次发布传图可能超过三个周期）；`JobRound.take` 本就允许同一轮多次上报，不影响运行结果统计。
 - 站点契约归站点仓库（`~/works/voyageseek/contract/`）：`resources/b2b/snapshot.schema.json` 与测试向量是原样拷贝，改契约先改站点再 `cp` 过来。规范化 JSON 手写，不用 Jackson 输出（键序与控制字符转义都不同）；`SnapshotJsonTest` 用契约向量守。
 - `resources/b2b/reserved-slugs.json` 同样是站点仓库 `contract/` 的原样拷贝（站点旧跳转占用的商品链接名，`domain.ReservedSlugs`；`ReservedSlugsTest` 钉住哈希，更新时 `cp` 并改哈希）。占用的在保存、同时建产品（`B2B_SLUG_RESERVED`）、发布判定（`slugReserved`）、导入（待补 `SLUG_RESERVED`）、`SnapshotRules` 都拒绝。
+- 站点跳转（b2b-#42）：`api.RedirectAdminApi`（列表、手工加、删）、`application.RedirectService`（同时管下架自动写与上架删除，`ListingService.publish` / `unpublish` 与 `ProductBlockListener` 在同一事务调用）、`domain.RedirectRules`（路径规则，`SnapshotRules` 共用）。下架：两个商品页 → 同语言类目页 `/product-catalog#{类目}`，已有落到它们的跳转改指类目页；上架：删以它们为来源的跳转。写之前 `RedirectRepository.lockAll`（锁整表），加锁顺序 展示内容行 → 跳转表 → 发布标记；`ProductBlockListener` 锁完全部展示内容行再写跳转。
 - 快照只含：启用且完整的类目、其下已发布且产品都查得到、没有封禁的商品（停产的保留）、启用且有已发布版本的知识库、`b2b_redirect`。空类目或空商品直接失败。先校验后上传，`latest.json` 最后写；图片按字节 sha256 命名、按内容识别类型。
 - 同一时刻最多一条 BUILDING（建记录前锁 `b2b_publish_request` 行）；加锁顺序再往后是发布记录行。等待上线时可以再发，新的写完 `latest.json` 后旧的 WAITING_LIVE 记 FAILED（SUPERSEDED，不告警）。
 - `dirty` 用 `generation` 比较并清除：`markDirty` 同事务加一，构建在同一快照里先读它，成功后计数没变才清，期间的修改不丢；失败不清。
