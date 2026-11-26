@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  xs-api 0.0.1 的扁平化 POM（vendor 副本，变更 b2b-#40）：jar 由 ~/works/xs（eb12e41）的 xs-api 源码构建，原 POM 的父 POM（xs、jdk21-parent）
+  不在 Maven 仓库里，这里只保留坐标。原 POM 唯一的非测试依赖是 lombok（provided，编译期注解），运行时不需要。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.yuanyuan</groupId>
+  <artifactId>xs-api</artifactId>
+  <version>0.0.1</version>
+  <description>Xs API - shared RPC contracts and DTOs</description>
+</project>

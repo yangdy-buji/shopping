@@ -42,6 +42,37 @@ export_spi_secrets() {
   export SHOP_SPI_SECRETS_FILE="$out"
 }
 
+# B2B 发信经 xs（变更 b2b-#40，docs/runbook/b2b-api.md「发信」）：secrets 文件里有 XS_NACOS_SERVER_ADDR、XS_NACOS_USERNAME、XS_NACOS_PASSWORD
+# （可选 XS_NACOS_NAMESPACE，xs 注册所在的 Nacos 命名空间）时生成 <SECRETS_DIR>/<环境>.xs.credentials（0600，[nacos] 组），compose 只读挂到
+# web / worker 的工作目录 /app/.credentials；没有时挂空的占位文件（经 xs 的 B2B 邮件记临时失败）。B2B_MAIL_CONNECTION=xs-b2b 且凭证齐全时
+# 打开 Pandora（PANDORA_ENABLED=true，调用方已显式设置的不改）。不在输出里打印任何取值。用法：export_xs_credentials <环境名>
+export_xs_credentials() {
+  local env=${1:?usage: export_xs_credentials <env>} out
+  out="$SECRETS_DIR/${env}.xs.credentials"
+  if [ -n "${XS_NACOS_SERVER_ADDR:-}" ] && [ -n "${XS_NACOS_USERNAME:-}" ] && [ -n "${XS_NACOS_PASSWORD:-}" ]; then
+    (umask 077; {
+      echo "[nacos]"
+      echo "serverAddr=${XS_NACOS_SERVER_ADDR}"
+      echo "username=${XS_NACOS_USERNAME}"
+      echo "password=${XS_NACOS_PASSWORD}"
+      if [ -n "${XS_NACOS_NAMESPACE:-}" ]; then echo "namespace=${XS_NACOS_NAMESPACE}"; fi
+    } > "$out")
+    chmod 600 "$out"
+    export SHOP_XS_CREDENTIALS_FILE="$out"
+    if [ "${B2B_MAIL_CONNECTION:-}" = "xs-b2b" ]; then
+      export PANDORA_ENABLED=${PANDORA_ENABLED:-true}
+    fi
+    echo "xs 发信：已生成 Nacos 凭证文件（${out}），PANDORA_ENABLED=${PANDORA_ENABLED:-false}"
+  else
+    rm -f "$out"
+    export SHOP_XS_CREDENTIALS_FILE=./deploy/env/xs-credentials.none
+    if [ "${B2B_MAIL_CONNECTION:-}" = "xs-b2b" ]; then
+      echo "警告：B2B_MAIL_CONNECTION=xs-b2b，但 secrets 里没有齐全的 XS_NACOS_SERVER_ADDR / XS_NACOS_USERNAME / XS_NACOS_PASSWORD：" \
+        "B2B 邮件会记临时失败并按重投再试（docs/runbook/b2b-api.md）" >&2
+    fi
+  fi
+}
+
 # 告警联系点与 Grafana SMTP（docs/runbook/alerting.md）：
 #   - 配置了 ALERT_WEBHOOK_URL → 邮件 + webhook（shop-email-webhook），否则只发邮件（shop-email，compose 默认）；
 #   - 配置了 GF_SMTP_HOST（外部 SMTP）→ 校验证书；未配置时 compose 默认投递到本环境 Mailpit。

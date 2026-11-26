@@ -122,6 +122,19 @@ final class ArchitectureRules {
                         .that()
                         .resideInAPackage(root + "..")
                         .and()
+                        .resideOutsideOfPackages(
+                                root + ".channel.messaging..",
+                                "com.yuanyuan.xs..",
+                                "com.yuanyuan.mw..",
+                                "com.yuanyuan.pandora..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAnyPackage("com.yuanyuan.xs..", "com.yuanyuan.mw..", "com.yuanyuan.pandora..")
+                        .as("xs 的 RPC 契约与 Pandora 只在 channel-messaging 使用（变更 b2b-#40：B2B 邮件可选经 xs 发出，其他模块只经消息渠道的 api）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
                         .resideOutsideOfPackages(root + ".agent..", "com.yuanyuan.spi..")
                         .should()
                         .dependOnClassesThat()

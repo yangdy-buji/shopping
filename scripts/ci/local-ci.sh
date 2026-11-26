@@ -108,7 +108,7 @@ else
   full backend-verify ./mvnw -B verify
   # 镜像构建：门禁此前不构建镜像，#122 因 Dockerfile COPY 空目录导致部署失败才发现；放在互斥段内避免并发构建挤爆内存。
   # 后端镜像另核对 /app/plugins 里有 plugins/ 下每个包（平台 SPI 计划 R2）
-  full images bash -c "docker build -q -t ci-buyer-web:local -f frontend/buyer-web/Dockerfile frontend && docker build -q -t ci-admin-web:local -f frontend/admin-web/Dockerfile frontend && docker build -q -t ci-app:local -f app/Dockerfile . && scripts/ci/check-image-plugins.sh ci-app:local ; rc=\$?; docker rmi ci-buyer-web:local ci-admin-web:local ci-app:local >/dev/null 2>&1; docker image prune -f >/dev/null 2>&1; exit \$rc"
+  full images bash -c "docker build -q -t ci-buyer-web:local -f frontend/buyer-web/Dockerfile frontend && docker build -q -t ci-admin-web:local -f frontend/admin-web/Dockerfile frontend && scripts/stage-pandora-sar.sh && docker build -q -t ci-app:local -f app/Dockerfile . && scripts/ci/check-image-plugins.sh ci-app:local && scripts/ci/check-image-pandora.sh ci-app:local ; rc=\$?; docker rmi ci-buyer-web:local ci-admin-web:local ci-app:local >/dev/null 2>&1; docker image prune -f >/dev/null 2>&1; exit \$rc"
   rm -rf "$L"; trap - EXIT INT TERM
 fi
 full diff-coverage-backend scripts/diff-coverage.sh backend "$BASE"

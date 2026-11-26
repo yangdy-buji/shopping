@@ -106,6 +106,20 @@ logging:
   level:
     BMF.SPI_MATCH_LOGGER: ERROR
 
+# Pandora（变更 b2b-#40）：只为 B2B 发信经 xs 的邮件 RPC（channel-messaging 的 XsEmailClient）。本应用只做 Consumer：不发布服务、不开 RPC 端口。
+# 缺省关闭（测试与没有 SAR 的环境照常启动）；开启要 PANDORA_ENABLED=true 且 PANDORA_SAR_PATH 是解压后的 SAR 目录（绝对路径，不能是 zip；
+# 镜像里在 /opt/pandora/mw.sar）。目录不可用时启动守卫（PandoraSarGuard）关掉 Pandora 并告警，应用照常启动，B2B 邮件记临时失败。
+# Nacos 地址、账号与命名空间不在这里：SAR 的 RPC 插件读工作目录与用户目录的 .credentials（[nacos] 组），部署脚本按 secrets 的 XS_NACOS_* 生成
+pandora:
+  enabled: ${PANDORA_ENABLED:false}
+  sar-path: ${PANDORA_SAR_PATH:/opt/pandora/mw.sar}
+  include-plugins:
+    - plugin-light-rpc
+  rpc:
+    enabled: ${PANDORA_ENABLED:false}
+    provider-enabled: false
+    consumer-enabled: true
+
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
@@ -320,6 +334,7 @@ shop:
               claude:
                 connection: anthropic-main
       # B2B 发信（步 2，b2b-#20）：VoyageSeek 的邮件用自己的连接与发件人；2b 树不继承 2c，没有绑定消息能力的身份发信直接失败，不会落到零售的 smtp-main
+      # 连接选 xs-b2b（provider xs-email，b2b-#40）时不经 SMTP 接入包，由 channel-messaging 经 Pandora RPC 交给 xs 发出
       "[self.voyageseek.2b]":
         capabilities:
           messaging:
@@ -448,7 +463,7 @@ shop:
           write-timeout-ms: ${spring.mail.properties.mail.smtp.writetimeout}
           from: ${shop.messaging.email.from}
           marketing-from: ${shop.messaging.email.marketing-from:}
-      # B2B 贸易站发信的两个连接（b2b-#20），由 B2B_MAIL_CONNECTION 选（缺省 smtp-b2b-shared），启动时校验（channel-messaging 的 B2bMailConnectionCheck）：
+      # B2B 贸易站发信的连接（b2b-#20、b2b-#40），由 B2B_MAIL_CONNECTION 选（缺省 smtp-b2b-shared，另有下面的 xs-b2b），启动时校验（channel-messaging 的 B2bMailConnectionCheck）：
       #   smtp-b2b        独立的服务器与账号：只取 B2B_MAIL_*，绝不回落到 MAIL_*——否则漏配口令时会把零售的 SMTP 凭证发给另一台主机
       #   smtp-b2b-shared 零售同一台服务器与凭证（dev / staging 的 Mailpit），只有发件人是 VoyageSeek
       smtp-b2b:
@@ -466,6 +481,14 @@ shop:
           read-timeout-ms: ${spring.mail.properties.mail.smtp.timeout}
           write-timeout-ms: ${spring.mail.properties.mail.smtp.writetimeout}
           from: "${B2B_MAIL_FROM:VoyageSeek <no-reply@voyageseekllc.com>}"
+      # B2B 发信经 xs（b2b-#40，B2B_MAIL_CONNECTION=xs-b2b）：provider xs-email 不是接入包，channel-messaging 的 XsEmailClient 经 Pandora RPC 调
+      # xs 的 EmailNotificationPort:1.0（xs 用 Resend 发出）。from 须在 xs 配置的发信域名下（voyageseekllc.com / vsmall.cc）；app-name 是 xs 的 appName
+      xs-b2b:
+        provider: xs-email
+        environment: ${MAIL_ENVIRONMENT:SANDBOX}
+        settings:
+          app-name: ${XS_MAIL_APP_NAME:shopping-b2b}
+          from: "${XS_B2B_MAIL_FROM:VoyageSeek <noreply@voyageseekllc.com>}"
       smtp-b2b-shared:
         provider: smtp
         environment: ${MAIL_ENVIRONMENT:SANDBOX}

@@ -6,13 +6,16 @@ WORKDIR /src
 COPY . .
 RUN ./mvnw -B -q -DskipTests package \
  && java -Djarmode=tools -jar app/target/shop-app.jar extract --layers --launcher --destination /extracted \
- && bash scripts/collect-plugins.sh /plugins
+ && bash scripts/collect-plugins.sh /plugins \
+ && mkdir -p /pandora/mw.sar \
+ && if [ -d deploy/pandora/mw.sar/lib ]; then cp -R deploy/pandora/mw.sar/. /pandora/mw.sar/; fi
 
 FROM eclipse-temurin:25.0.5_8-jre-noble
 ARG OTEL_AGENT_VERSION=2.33.1
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
  && groupadd --system app && useradd --system --gid app --home /app app \
+ && mkdir -p /app/nacos /app/logs && chown app:app /app/nacos /app/logs \
  && mkdir -p /opt/otel \
  && curl -fsSL -o /opt/otel/opentelemetry-javaagent.jar \
     https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/${OTEL_AGENT_VERSION}/opentelemetry-javaagent-${OTEL_AGENT_VERSION}.jar
@@ -23,6 +26,10 @@ COPY --from=build /extracted/application/ ./
 # 业务包（平台 SPI 计划 R2）：plugins/ 下每个包的 <code>-<版本>/ 目录；运行时从 SHOP_PLUGINS_DIR 加载（复制到临时工作目录后加载，
 # 所以这里只读即可）。spi/test-plugins 的测试包不进镜像。collect-plugins.sh 总会建出 /plugins（没有包时为空目录）
 COPY --from=build /plugins/ ./plugins/
+# Pandora SAR（变更 b2b-#40）：B2B 发信经 xs 的邮件 RPC 用，解压目录（lib/、shared/、plugins/plugin-light-rpc/），由 scripts/stage-pandora-sar.sh
+# 暂存进构建上下文 deploy/pandora/mw.sar（没暂存时为空目录，应用照常启动）。只在 PANDORA_ENABLED=true 时加载；Nacos 凭证 .credentials 不进镜像，
+# 部署时挂到工作目录 /app/.credentials。Nacos 客户端与 SAR 的日志写 ${user.home}/nacos、${user.home}/logs（上面建好、属 app 用户）
+COPY --from=build /pandora/ /opt/pandora/
 USER app
 EXPOSE 8080 8081
 ENV SPRING_PROFILES_ACTIVE=web \

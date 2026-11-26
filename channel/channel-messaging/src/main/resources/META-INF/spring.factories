@@ -1,0 +1,3 @@
+# 变更 b2b-#40：PANDORA_ENABLED=true 而 SAR 目录不可用时关掉 Pandora，应用照常启动（B2B 邮件记临时失败）
+org.springframework.boot.EnvironmentPostProcessor=\
+com.yuanyuan.channel.messaging.infrastructure.xs.PandoraSarGuard

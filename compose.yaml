@@ -24,6 +24,10 @@ x-backend: &backend
   env_file:
     - path: ${SHOP_SPI_SECRETS_FILE:-./deploy/env/spi-secrets.none}
       required: false
+  # B2B 发信经 xs（变更 b2b-#40）：Nacos 凭证（[nacos] 组）由部署脚本按 secrets 的 XS_NACOS_* 生成（0600），只读挂到工作目录；
+  # 没有时挂空的占位文件（SAR 的 RPC 插件读不到 Nacos，经 xs 的 B2B 邮件记临时失败）。凭证不进镜像
+  volumes:
+    - ${SHOP_XS_CREDENTIALS_FILE:-./deploy/env/xs-credentials.none}:/app/.credentials:ro
   environment: &backend-env
     SHOP_ENV: ${SHOP_ENV:-dev}
     DB_HOST: mysql
@@ -94,6 +98,12 @@ x-backend: &backend
     B2B_MAIL_SMTP_AUTH: ${B2B_MAIL_SMTP_AUTH:-true}
     B2B_MAIL_STARTTLS: ${B2B_MAIL_STARTTLS:-true}
     B2B_MAIL_FROM: ${B2B_MAIL_FROM:-VoyageSeek <no-reply@voyageseekllc.com>}
+    # B2B_MAIL_CONNECTION=xs-b2b（b2b-#40）：经 Pandora RPC 交给 xs 发出。SAR 在镜像的 /opt/pandora/mw.sar；PANDORA_ENABLED 由部署脚本在
+    # 选了 xs-b2b 且 Nacos 凭证齐全时设为 true（缺省 false：不加载 SAR）。发件人须在 xs 的发信域名下（voyageseekllc.com / vsmall.cc）
+    PANDORA_ENABLED: ${PANDORA_ENABLED:-false}
+    PANDORA_SAR_PATH: ${PANDORA_SAR_PATH:-/opt/pandora/mw.sar}
+    XS_B2B_MAIL_FROM: ${XS_B2B_MAIL_FROM:-VoyageSeek <noreply@voyageseekllc.com>}
+    XS_MAIL_APP_NAME: ${XS_MAIL_APP_NAME:-shopping-b2b}
     ADDRESS_VERIFIER: ${ADDRESS_VERIFIER:-stub}
     # 对象存储：后端经内部地址访问 MinIO；预签名用浏览器可达的本机端口（签名包含 host）
     S3_ENDPOINT: http://minio:9000

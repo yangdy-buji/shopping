@@ -101,6 +101,9 @@ set -a
 set +a
 # 业务包凭证 SHOP_SECRET_*：过滤成 env 文件经 compose env_file 注入后端（docs/runbook/spi-plugins.md）
 export_spi_secrets "$DEPLOY_ENV"
+# B2B 发信经 xs（b2b-#40）：Nacos 凭证文件与 Pandora 开关；SAR 暂存进镜像构建上下文
+export_xs_credentials "$DEPLOY_ENV"
+scripts/stage-pandora-sar.sh
 [ -n "$CALLER_MOCKS_HOST" ] && export MOCKS_HOST=$CALLER_MOCKS_HOST
 # 模拟服务位置（platform-spi #920）：MOCKS_HOST 为主机名时在 MOCKS_DOCKER_HOST 上起（dev → vs），后端经主机名访问
 derive_mocks

@@ -61,3 +61,11 @@
 - 消息指定的身份没有自己的绑定与已登记的连接、连接的 from 为空、编码不合法 → `CHANNEL_MESSAGING_NO_PROVIDER` 终态失败：`byCode` 不看绑定，否则会落到默认连接 `smtp-main`，用零售的发件人发出去
 - 路由仍只有一个（`shop.messaging.routes.email`），两个身份用同一个提供方 code；以后某个身份要换提供方再扩
 - 测试：`RoutingMessageDispatcherTest`（去主题 / HTML 时保留身份）、app `MessagingPackageIntegrationTest`（两个身份同进程、没有绑定不落回零售）、`B2bMailConnectionTest`（正式 application.yml：半配启动失败、零售凭证不外发）
+
+## B2B 发信可选经 xs（变更 b2b-#40）
+- 规范来源：Roo 知识库 rpc/readme。`infrastructure/xs/XsEmailClient`（@Component）以 `@RpcReference(version = "1.0", timeoutMs = 15000)` 字段注入 xs 的 `EmailNotificationPort`（Pandora Spring Boot Starter，只做 Consumer；只支持字段注入，不在构造器里用）。依赖：`mw-pandora-springboot-starter`（排除 gaia-common）与 `xs-api`（vendor 副本在仓库根 `third_party/maven-repo`，排除全部传递依赖）；不直接依赖 mw-pandora、mw-light-rpc-client / server、nacos-client。只有本模块能引用 `com.yuanyuan.xs..`、`com.yuanyuan.mw..`（app 的 ArchitectureRules）
+- 选择：`MessagingSpiAdapter` 对指定身份的消息，连接（身份上 `settings.<code>.connection`）的 provider 是 `xs-email`（`B2B_MAIL_CONNECTION=xs-b2b` → 连接 `xs-b2b`）时改走 `XsEmailClient`，参数是连接上的、身份上的覆盖（`from` 必填、`app-name` 缺省 shopping-b2b）；回执 provider `xs-email`、id 为 Resend 的消息 id。零售与 smtp 连接不变
+- 映射与分类见类注释：裸地址；`OutboundMessage.messageNo`（发送日志消息号，ExternalChannelDeliverer 传入，旧构造器保留）作幂等键 `<app-name>:<messageNo>`；`INVALID_ARGUMENT` / `DOMAIN_NOT_FOUND` / `APP_FORBIDDEN` → `CHANNEL_EMAIL_REJECTED`；其余（含 Pandora 未开、找不到 provider、超时）→ `ChannelTemporaryException`。不用 xs 的 errorMessage（会回显地址）
+- 开关：`pandora.enabled` / `pandora.rpc.enabled` = `PANDORA_ENABLED`（缺省 false），`pandora.sar-path` = `PANDORA_SAR_PATH`（缺省 `/opt/pandora/mw.sar`，必须是解压目录、绝对路径）。`infrastructure/xs/PandoraSarGuard`（EnvironmentPostProcessor，`META-INF/spring.factories`）在开启而 SAR 不可用时关掉 Pandora 并告警，应用照常启动。Nacos 凭证与命名空间在 `.credentials`（`[nacos]` 组，工作目录或用户目录），不在 Spring 配置里
+- `B2bMailConnectionCheck` 接受 `xs-b2b`（配着 `B2B_MAIL_*` 不算半配；Pandora 没开只告警）
+- 测试：`XsEmailClientTest`、`PandoraSarGuardTest`；app `B2bMailConnectionTest`（xs 连接两例）、`ArchitectureRulesTest`（xs 契约只在本模块）；`XsPandoraWiringLiveTest`（默认跳过，`XS_PANDORA_WIRING=1 PANDORA_SAR_PATH=…`：真的加载 SAR、连 Nacos，发一个 xs 必拒的请求，不发信）
