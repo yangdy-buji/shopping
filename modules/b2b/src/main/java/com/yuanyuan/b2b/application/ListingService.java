@@ -79,6 +79,7 @@ class ListingService implements ListingAdminApi {
     private final ObjectStorage storage;
     private final B2bSettings settings;
     private final PublishRequests publishRequests;
+    private final RedirectService redirects;
     private final IdGenerator ids;
     private final Clock clock;
     private final ListingTranslator translator;
@@ -93,6 +94,7 @@ class ListingService implements ListingAdminApi {
             ObjectStorage storage,
             B2bSettings settings,
             PublishRequests publishRequests,
+            RedirectService redirects,
             IdGenerator ids,
             Clock clock,
             ListingTranslator translator,
@@ -105,6 +107,7 @@ class ListingService implements ListingAdminApi {
         this.storage = storage;
         this.settings = settings;
         this.publishRequests = publishRequests;
+        this.redirects = redirects;
         this.ids = ids;
         this.clock = clock;
         this.translator = translator;
@@ -315,6 +318,8 @@ class ListingService implements ListingAdminApi {
         if (repo.publish(id, version, operatorId, now()) == 0) {
             throw new BizException(B2bError.B2B_CONFLICT);
         }
+        // 下架时写的跳转（及期间手工加的）以这两个商品页为来源：留着会遮住页面，快照整份失败（b2b-#42）
+        redirects.published(cur.slug());
         publishRequests.markDirty(operatorId);
     }
 
@@ -324,12 +329,12 @@ class ListingService implements ListingAdminApi {
         if (blank(reason) || reason.strip().length() > MAX_REASON) {
             throw invalid();
         }
-        if (repo.lock(id).isEmpty()) {
-            throw new BizException(B2bError.B2B_NOT_FOUND);
-        }
+        ListingRow row = repo.lock(id).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
         if (repo.unpublish(id, version, reason.strip(), operatorId, now()) == 0) {
             throw new BizException(B2bError.B2B_CONFLICT);
         }
+        // 旧商品页 301 到所属类目页（b2b-#42）
+        redirects.unpublished(List.of(row), operatorId);
         publishRequests.markDirty(operatorId);
     }
 

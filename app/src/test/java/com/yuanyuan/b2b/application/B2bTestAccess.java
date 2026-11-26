@@ -40,6 +40,13 @@ public final class B2bTestAccess {
         objectKeys.forEach(cache::forget);
     }
 
+    /** 按库里当前内容组装快照（图片 key 原样），返回站点会拒绝的语义问题（{@code SnapshotRules}）。 */
+    public static java.util.List<String> snapshotProblems(ApplicationContext ctx) {
+        SnapshotSource source = ctx.getBean(SnapshotReader.class).read();
+        return com.yuanyuan.b2b.domain.SnapshotRules.problems(
+                SnapshotBuilder.build(source, k -> k, java.time.Instant.now()).model());
+    }
+
     /** 快照内容（按契约校验通过才返回规范化哈希）。 */
     public static String validHash(String snapshotJson) {
         SnapshotValidator.requireValid(snapshotJson);

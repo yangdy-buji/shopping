@@ -8,6 +8,7 @@ import com.yuanyuan.events.product.ProductChanged;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +36,7 @@ class ProductBlockListener {
     private final ListingProducts products;
     private final SiteBlockGuard siteBlocks;
     private final PublishRequests publishRequests;
+    private final RedirectService redirects;
     private final Clock clock;
 
     ProductBlockListener(
@@ -43,12 +45,14 @@ class ProductBlockListener {
             ListingProducts products,
             SiteBlockGuard siteBlocks,
             PublishRequests publishRequests,
+            RedirectService redirects,
             Clock clock) {
         this.guard = guard;
         this.repo = repo;
         this.products = products;
         this.siteBlocks = siteBlocks;
         this.publishRequests = publishRequests;
+        this.redirects = redirects;
         this.clock = clock;
     }
 
@@ -59,14 +63,17 @@ class ProductBlockListener {
         }
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         List<Long> listingIds = products.listingIdsOf(e.productId());
-        int unpublished = 0;
+        List<ListingRow> unpublishedRows = new ArrayList<>();
         for (long id : listingIds) {
             ListingRow row = repo.lock(id).orElse(null);
             if (row != null && repo.unpublish(id, row.version(), REASON, 0L, now) > 0) {
-                unpublished++;
+                unpublishedRows.add(row);
                 log.info("产品 {} 封禁，B2B 展示内容 {} 已下架", e.productId(), id);
             }
         }
+        int unpublished = unpublishedRows.size();
+        // 旧商品页 301 到类目页（b2b-#42）；放在锁完全部展示内容行之后，加锁顺序 展示内容行 → 跳转表 → 发布标记
+        redirects.unpublished(unpublishedRows, 0L);
         // 站点上有没有它看线上快照，不看库里的上架状态（回滚后两者不一致、关联可能改过）。不在线上的：下架了就是一次普通修改，
         // 只有草稿或早已下架的引用它则什么都不做（不能因此撤销回滚）
         if (siteBlocks.onSite(e.productId(), !listingIds.isEmpty())) {

@@ -60,7 +60,20 @@ public enum B2bError implements ErrorCode {
     /** 更正邮箱：新邮箱已是别的联系人的。 */
     B2B_EMAIL_TAKEN(ErrorCategory.CONFLICT, "This email address already belongs to another contact."),
     /** 改公司名：改后与另一家公司同名同邮箱域名（去重键相同）。 */
-    B2B_COMPANY_EXISTS(ErrorCategory.CONFLICT, "Another company with the same name and email domain already exists.");
+    B2B_COMPANY_EXISTS(ErrorCategory.CONFLICT, "Another company with the same name and email domain already exists."),
+    /** 站点跳转（b2b-#42）：来源或目标不是站内路径。 */
+    B2B_REDIRECT_INVALID(
+            ErrorCategory.INVALID_ARGUMENT,
+            "Both paths must start with a single / and use only visible ASCII characters. The source cannot contain * : ? # or end with .html."),
+    /** 指向自己，或与已有跳转成链、成环（站点不接受）。 */
+    B2B_REDIRECT_LOOP(
+            ErrorCategory.BUSINESS_RULE,
+            "A redirect cannot point at itself, at the source of another redirect, or start where another redirect ends."),
+    /** 来源是站点上的页面（固定页、已上架商品、站点旧跳转占用的商品页）。 */
+    B2B_REDIRECT_SHADOWS_PAGE(
+            ErrorCategory.BUSINESS_RULE, "The source path is a page of the site, such as a published product."),
+    B2B_REDIRECT_TAKEN(ErrorCategory.CONFLICT, "There is already a redirect for this source path."),
+    B2B_REDIRECT_LIMIT(ErrorCategory.BUSINESS_RULE, "The site has reached its maximum number of redirects.");
 
     private final ErrorCategory category;
     private final String message;

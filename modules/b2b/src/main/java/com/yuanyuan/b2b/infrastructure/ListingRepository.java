@@ -119,6 +119,14 @@ public class ListingRepository {
                 .optional();
     }
 
+    /** 按 slug 加共享锁并读最新已提交的值（手工写跳转判“来源是不是已上架商品”，与发布串行；加锁顺序同 {@link #lock}）。 */
+    public Optional<ListingRow> lockBySlug(String slug) {
+        return jdbc.sql("SELECT " + COLS + " FROM b2b_listing WHERE slug = ? FOR SHARE")
+                .param(slug)
+                .query(ListingRow.class)
+                .optional();
+    }
+
     /** SELECT … FOR UPDATE 锁住展示内容行并读到最新已提交的值（须在事务内；加锁顺序：类目行 → 展示内容行 → 发布标记）。 */
     public Optional<ListingRow> lock(long id) {
         return jdbc.sql("SELECT " + COLS + " FROM b2b_listing WHERE id = ? FOR UPDATE")

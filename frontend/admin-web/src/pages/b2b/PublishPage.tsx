@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Descriptions, Modal, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
+import { Link } from "react-router";
 import { codeText, label } from "../../dict";
 import { t } from "../../i18n";
 import { LoadError } from "./LoadError";
@@ -88,9 +89,12 @@ export function PublishPage() {
     <Card
       title={t("站点发布")}
       extra={
-        <Button type="primary" loading={busy} disabled={!available || s?.current?.status === "BUILDING"} onClick={publishNow}>
-          {t("立即发布")}
-        </Button>
+        <Space>
+          <Link to="/b2b/publish/redirects">{t("站点跳转")}</Link>
+          <Button type="primary" loading={busy} disabled={!available || s?.current?.status === "BUILDING"} onClick={publishNow}>
+            {t("立即发布")}
+          </Button>
+        </Space>
       }
     >
       <Space orientation="vertical" size="middle" style={{ width: "100%" }}>

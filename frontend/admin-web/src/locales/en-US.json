@@ -339,5 +339,22 @@
   "首页的类目方块：内置的 5 个类目（gifts-crafts、party、home、apparel、beauty）用站点固定文案，这里改名称、简介不会改变方块；首页的场景卡片与“浏览五个产品入口”标题也是固定文案，新增或停用类目不会跟着变。目录页、商品页与首页精选用这里的内容，新增的类目方块按这里的名称、简介显示。": "Home page category tiles: the five built-in categories (gifts-crafts, party, home, apparel, beauty) use fixed site copy, so changing the name or intro here does not change the tile; the scenario cards and the “five category entry points” heading on the home page are fixed copy too and do not follow added or disabled categories. The catalog, product pages and home page picks use the content here, and tiles of new categories show the name and intro entered here.",
   "无图": "No image",
   "首图": "Main image",
-  "关联产品已封禁，系统自动下架": "A linked product was blocked; unpublished automatically"
+  "关联产品已封禁，系统自动下架": "A linked product was blocked; unpublished automatically",
+  "请填写路径": "Enter a path",
+  "路径须以单个 / 开头": "The path must start with a single /",
+  "路径不能含空格": "The path cannot contain spaces",
+  "路径最长 {{n}} 个字符": "The path can be at most {{n}} characters",
+  "已添加，下一次站点发布后生效": "Added. It takes effect with the next site publish.",
+  "已删除，下一次站点发布后生效": "Deleted. It takes effect with the next site publish.",
+  "站点跳转": "Site redirects",
+  "返回站点发布": "Back to site publishing",
+  "站点上的永久跳转（301）。商品下架时自动把旧商品页（中英文各一条）跳到所属类目；重新上架时自动删掉。跳转不能指向自己、不能成链或成环，来源不能是已上架的商品页。改动随下一次站点发布生效。": "Permanent (301) redirects of the site. When a product is unpublished, its old pages (English and Chinese) are redirected to its category automatically; republishing removes them. A redirect cannot point at itself, chain or loop, and its source cannot be a published product page. Changes take effect with the next site publish.",
+  "来源路径": "Source path",
+  "目标路径": "Target path",
+  "添加跳转": "Add redirect",
+  "还没有跳转": "No redirects yet",
+  "下架自动": "On unpublish",
+  "手工": "Manual",
+  "删除后旧地址会打不开（404），确定？": "After deleting, the old address will return 404. Continue?",
+  "删除 {{path}} 的跳转": "Delete the redirect of {{path}}"
 }
