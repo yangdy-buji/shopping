@@ -176,6 +176,19 @@ class B2bProfileTest(unittest.TestCase):
             self.assertEqual(rc, 3, f"{key}: {out}{err}")
             self.assertIn(key, err)
 
+    def test_xs_mail_connection_demands_nacos_credentials_instead_of_b2b_smtp(self):
+        """b2b-#40：B2B_MAIL_CONNECTION=xs-b2b 时不要 B2B_MAIL_*，改要 XS_NACOS_*。"""
+        no_smtp = "".join(l + "\n" for l in B2B_OK.splitlines() if not l.startswith("B2B_MAIL_"))
+        nacos = "XS_NACOS_SERVER_ADDR=192.0.2.25:8848\nXS_NACOS_USERNAME=shop\nXS_NACOS_PASSWORD=" + "n" * 12 + "\n"
+        rc, out, err = check_b2b(no_smtp + nacos, "B2B_MAIL_CONNECTION=xs-b2b\n")
+        self.assertEqual(rc, 0, out + err)
+        for key in ("XS_NACOS_SERVER_ADDR", "XS_NACOS_USERNAME", "XS_NACOS_PASSWORD"):
+            secrets = "".join(l + "\n" for l in (no_smtp + nacos).splitlines() if not l.startswith(key + "="))
+            rc, out, err = check_b2b(secrets, "B2B_MAIL_CONNECTION=xs-b2b\n")
+            self.assertEqual(rc, 3, f"{key}: {out}{err}")
+            self.assertIn(key, err)
+            self.assertNotIn("B2B_MAIL_HOST", err)
+
     def test_b2b_env_values_are_checked(self):
         for over, key in (("TURNSTILE_ENABLED=false\n", "TURNSTILE_ENABLED"), ("B2B_ALLOWED_ORIGINS=\n", "B2B_ALLOWED_ORIGINS"),
                           ("B2B_ALLOWED_ORIGINS=http://voyageseekllc.com\n", "B2B_ALLOWED_ORIGINS"), ("B2B_MAIL_FROM=\n", "B2B_MAIL_FROM")):
