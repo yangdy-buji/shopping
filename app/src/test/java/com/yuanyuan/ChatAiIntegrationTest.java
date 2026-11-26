@@ -1154,7 +1154,8 @@ class ChatAiIntegrationTest {
         awaitAi(elsewhere, 1);
         assertThat(redis.keys("shop:chat:ai-ip:*"))
                 .isNotEmpty()
-                .noneMatch(k -> k.contains("2001") || k.contains("db8"));
+                // 键里不能有明文 IP：按带冒号的地址前缀判断（哈希是十六进制、不含冒号；只比 "2001" 会撞上随机哈希或雪花号）
+                .noneMatch(k -> k.contains("2001:db8") || k.contains(net));
         assertThat(redis.opsForValue().get("shop:chat:ai-ip:session:" + third.session()))
                 .hasSize(64)
                 .doesNotContain(":");
