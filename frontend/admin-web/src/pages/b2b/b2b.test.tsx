@@ -877,14 +877,14 @@ describe("T5 终版对接", () => {
 describe("标明哪些内容显示在站点", () => {
   const kbArticle = (over: Record<string, unknown>) => ({ id: "1", code: "sample-policy", category: "SAMPLE", sort: 0, enabled: true, version: 1, published: null, latest: { id: "2", versionNo: 1, title: { en: "T", zh: "题" }, body: { en: "B", zh: "文" }, status: "DRAFT" }, ...over });
 
-  it("商品编辑：定制服务与起订量数字注明不显示在站点；样品、交期、证书说明留空时的显示", async () => {
+  it("商品编辑：定制服务与起订量数字注明填了才显示在站点；样品、交期、证书说明留空时的显示", async () => {
     serve(session(SALES), { path: `${B}/listings/5/check`, body: notReady }, { path: `${B}/listings/5`, body: listing }, { path: `${B}/categories`, body: [category] });
     renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
     await screen.findByLabelText("定制服务（中文）");
-    expect(screen.getAllByText("不显示在站点，供询盘与 AI 使用")).toHaveLength(2);
+    expect(screen.getAllByText("填了就显示在站点商品页，空着不显示")).toHaveLength(2);
     for (const field of ["定制服务", "起订量（数字，可空）"]) {
       const item = screen.getByText(field, { selector: "label" }).closest(".ant-form-item")!;
-      expect(within(item as HTMLElement).getByText("不显示在站点，供询盘与 AI 使用")).toBeTruthy();
+      expect(within(item as HTMLElement).getByText("填了就显示在站点商品页，空着不显示")).toBeTruthy();
     }
     expect(screen.getAllByText("起订量说明、样品、交期、证书与文件都留空时站点只显示起订量一行；填了任何一项，留空的显示“按询盘确认”")).toHaveLength(1);
     // 链接名占位不能是站点旧跳转占用的名字

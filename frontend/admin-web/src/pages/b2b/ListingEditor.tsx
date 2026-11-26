@@ -108,8 +108,8 @@ const linesField = (name: string[], label: string) => (
     <BilingualLines label={label} />
   </Form.Item>
 );
-/** 站点页面不渲染的字段（站点仓库 ProductView.astro）：标明，免得改了发布却看不到变化。 */
-const NOT_ON_SITE = () => t("不显示在站点，供询盘与 AI 使用");
+/** 定制服务与起订量数字：站点商品页有值才显示（b2b-#41 / #15），标明，免得运营以为空着也会出现。 */
+const ON_SITE_IF_FILLED = () => t("填了就显示在站点商品页，空着不显示");
 const Section = ({ children }: { children: string }) => (
   <Typography.Title level={5} style={{ marginTop: 16 }}>
     {children}
@@ -542,12 +542,12 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
           </Form.List>
 
           <Section>{t("定制与包装")}</Section>
-          {biField(["content", "customization"], t("定制服务"), LIMITS.customization, { multiline: true, help: NOT_ON_SITE() })}
+          {biField(["content", "customization"], t("定制服务"), LIMITS.customization, { multiline: true, help: ON_SITE_IF_FILLED() })}
           {linesField(["content", "customOptions"], t("可定制项"))}
           {linesField(["content", "packaging"], t("包装"))}
 
           <Section>{t("交易信息")}</Section>
-          <Form.Item label={t("起订量（数字，可空）")} name={["content", "moqQty"]} extra={NOT_ON_SITE()}>
+          <Form.Item label={t("起订量（数字，可空）")} name={["content", "moqQty"]} extra={ON_SITE_IF_FILLED()}>
             <InputNumber min={1} precision={0} />
           </Form.Item>
           {biField(["content", "moq"], t("起订量说明"), LIMITS.line, { help: t("留空时站点显示“按询盘确认”") })}
