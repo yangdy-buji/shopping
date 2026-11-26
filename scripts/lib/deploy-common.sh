@@ -42,14 +42,21 @@ export_spi_secrets() {
   export SHOP_SPI_SECRETS_FILE="$out"
 }
 
-# B2B 发信经 xs（变更 b2b-#40，docs/runbook/b2b-api.md「发信」）：secrets 文件里有 XS_NACOS_SERVER_ADDR、XS_NACOS_USERNAME、XS_NACOS_PASSWORD
-# （可选 XS_NACOS_NAMESPACE，xs 注册所在的 Nacos 命名空间）时生成 <SECRETS_DIR>/<环境>.xs.credentials（0600，[nacos] 组），compose 只读挂到
-# web / worker 的工作目录 /app/.credentials；没有时挂空的占位文件（经 xs 的 B2B 邮件记临时失败）。B2B_MAIL_CONNECTION=xs-b2b 且凭证齐全时
-# 打开 Pandora（PANDORA_ENABLED=true，调用方已显式设置的不改）。不在输出里打印任何取值。用法：export_xs_credentials <环境名>
+# B2B 发信经 xs（变更 b2b-#40，docs/runbook/b2b-api.md「发信」）：
+#   - secrets 文件里有 XS_NACOS_SERVER_ADDR、XS_NACOS_USERNAME、XS_NACOS_PASSWORD（与 XS_NACOS_NAMESPACE，xs 注册所在的命名空间）时，
+#     生成 <SECRETS_DIR>/xs-credentials/<环境>.credentials（[nacos] 组）：目录 0700、文件 0644（容器里的 app 用户 uid 999 要能读，
+#     宿主机上只有本用户能进目录，评审 M4），compose 只读挂到 web / worker 的工作目录 /app/.credentials；没有时挂空的占位文件；
+#   - B2B_MAIL_CONNECTION=xs-b2b：SAR 必须进镜像（PANDORA_SAR_REQUIRED=1，scripts/stage-pandora-sar.sh 缺来源就失败）；凭证与命名空间齐全时
+#     打开 Pandora（PANDORA_ENABLED=true，调用方已显式设置的不改），缺命名空间时告警且不打开（缺省命名空间找不到 xs，评审 M2）。
+# 不在输出里打印任何取值。用法：export_xs_credentials <环境名>
 export_xs_credentials() {
-  local env=${1:?usage: export_xs_credentials <env>} out
-  out="$SECRETS_DIR/${env}.xs.credentials"
+  local env=${1:?usage: export_xs_credentials <env>} dir out xs=0
+  dir="$SECRETS_DIR/xs-credentials"
+  out="$dir/${env}.credentials"
+  [ "${B2B_MAIL_CONNECTION:-}" = "xs-b2b" ] && xs=1
+  [ "$xs" = 1 ] && export PANDORA_SAR_REQUIRED=1
   if [ -n "${XS_NACOS_SERVER_ADDR:-}" ] && [ -n "${XS_NACOS_USERNAME:-}" ] && [ -n "${XS_NACOS_PASSWORD:-}" ]; then
+    mkdir -p "$dir" && chmod 700 "$dir"
     (umask 077; {
       echo "[nacos]"
       echo "serverAddr=${XS_NACOS_SERVER_ADDR}"
@@ -57,20 +64,39 @@ export_xs_credentials() {
       echo "password=${XS_NACOS_PASSWORD}"
       if [ -n "${XS_NACOS_NAMESPACE:-}" ]; then echo "namespace=${XS_NACOS_NAMESPACE}"; fi
     } > "$out")
-    chmod 600 "$out"
+    chmod 644 "$out"
     export SHOP_XS_CREDENTIALS_FILE="$out"
-    if [ "${B2B_MAIL_CONNECTION:-}" = "xs-b2b" ]; then
-      export PANDORA_ENABLED=${PANDORA_ENABLED:-true}
+    if [ "$xs" = 1 ]; then
+      if [ -n "${XS_NACOS_NAMESPACE:-}" ]; then
+        export PANDORA_ENABLED=${PANDORA_ENABLED:-true}
+      else
+        echo "警告：B2B_MAIL_CONNECTION=xs-b2b，但 secrets 里没有 XS_NACOS_NAMESPACE（xs 注册所在的 Nacos 命名空间）：不打开 Pandora，" \
+          "B2B 邮件会记临时失败并按重投再试（docs/runbook/b2b-api.md）" >&2
+      fi
     fi
     echo "xs 发信：已生成 Nacos 凭证文件（${out}），PANDORA_ENABLED=${PANDORA_ENABLED:-false}"
   else
     rm -f "$out"
     export SHOP_XS_CREDENTIALS_FILE=./deploy/env/xs-credentials.none
-    if [ "${B2B_MAIL_CONNECTION:-}" = "xs-b2b" ]; then
+    if [ "$xs" = 1 ]; then
       echo "警告：B2B_MAIL_CONNECTION=xs-b2b，但 secrets 里没有齐全的 XS_NACOS_SERVER_ADDR / XS_NACOS_USERNAME / XS_NACOS_PASSWORD：" \
         "B2B 邮件会记临时失败并按重投再试（docs/runbook/b2b-api.md）" >&2
     fi
   fi
+}
+
+# 部署后核对（评审 M4）：挂了真实的 Nacos 凭证文件时，web 与 worker 容器里的 app 用户读得到 /app/.credentials。
+# 用法：verify_xs_credentials_mount <compose 命令…>（如 verify_xs_credentials_mount docker compose --profile app）
+verify_xs_credentials_mount() {
+  [ "${SHOP_XS_CREDENTIALS_FILE:-./deploy/env/xs-credentials.none}" = "./deploy/env/xs-credentials.none" ] && return 0
+  local svc
+  for svc in web worker; do
+    if ! "$@" exec -T "$svc" test -r /app/.credentials; then
+      echo "错误：${svc} 容器里读不到 /app/.credentials（Nacos 凭证挂载或权限不对，经 xs 的 B2B 邮件不可用）" >&2
+      return 1
+    fi
+  done
+  echo "xs 发信：web 与 worker 都读得到 /app/.credentials"
 }
 
 # 告警联系点与 Grafana SMTP（docs/runbook/alerting.md）：

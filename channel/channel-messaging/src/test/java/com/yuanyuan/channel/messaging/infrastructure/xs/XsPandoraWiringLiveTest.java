@@ -23,6 +23,9 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
  * XS_PANDORA_WIRING=1 PANDORA_SAR_PATH=<解压后的 SAR 绝对路径> ./mvnw -pl channel/channel-messaging test -Dtest=XsPandoraWiringLiveTest
  * }</pre>
  *
+ * <p>两个 live 用例分开跑（{@code -Dtest=} 只给一个）：SAR 的共享类加载器按进程只能认领一次（{@code shared.classloader.lifetime=process}），
+ * 同一 JVM 里第二次加载 Pandora 会失败（A process shared realm has already been claimed）。
+ *
  * Nacos 凭证与命名空间用运行目录或用户目录的 {@code .credentials}（{@code [nacos]} 组，xs 注册在哪个命名空间就写哪个）。
  */
 @EnabledIfEnvironmentVariable(named = "XS_PANDORA_WIRING", matches = "1")

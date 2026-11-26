@@ -21,8 +21,8 @@
 - 数据：一个 MySQL；表归属模块，禁止跨模块 join 与外键；Flyway 迁移只做前向兼容变更。
 - 事件：一期不用 MQ，用 Spring Modulith 事件发布登记（与业务同事务落库、失败重试）；事件名以设计文档“系统交互”§5 的事件目录为准；事件类放在 shop-events 的 `com.yuanyuan.events.{发布模块}`，只有发布模块能构造。
 - 定时任务：Spring 调度 + ShedLock；截止时间以业务表字段为准，扫表 + 读时判定（见“超时与定时任务”专题）。
-- 配置：Parameter Store + Secrets Manager；可热调参数放 `sys_config` 表，功能开关放 `feature_flag` 表。允许经 Pandora SAR 引入 Nacos（RPC 与注册发现），不直接依赖 Nacos 客户端、不作配置中心（用户 2026-11-26 同意，变更 b2b-#40：目前只有 B2B 发信经 xs 的邮件 RPC 用到，只在 channel-messaging）；一期不引入 XXL-JOB、RocketMQ、K8s。
-- 接口模块：web-buyer（/api/buyer/v1）、web-admin（/api/admin/v1）、web-b2b（/api/b2b/v1，B2B 贸易站）、web-open（/open/…，发品协议与 MCP）、web-hook（/webhooks/…）。外部渠道只经 channel-payment（Stripe、PayPal 直连）、channel-logistics（EasyPost）、channel-tax（Stripe Tax）、channel-messaging（SES、Twilio）、channel-open（客服工具）接入。例外（变更 5-#785）：员工身份与权限来源 Passport（内部身份提供方，不是外部渠道）由 user 模块 `PassportServiceClient` 直接调用（目录登记、成员对账、迁移导入），web-admin 直接做 OIDC 登录。
+- 配置：Parameter Store + Secrets Manager；可热调参数放 `sys_config` 表，功能开关放 `feature_flag` 表。允许经 Pandora SAR 引入 Nacos（RPC 与注册发现），不直接依赖 Nacos 客户端、不作为应用配置来源（用户 2026-11-26 同意，变更 b2b-#40：目前只有 B2B 发信经 xs 的邮件 RPC 用到，只在 channel-messaging）；一期不引入 XXL-JOB、RocketMQ、K8s。
+- 接口模块：web-buyer（/api/buyer/v1）、web-admin（/api/admin/v1）、web-b2b（/api/b2b/v1，B2B 贸易站）、web-open（/open/…，发品协议与 MCP）、web-hook（/webhooks/…）。外部渠道只经 channel-payment（Stripe、PayPal 直连）、channel-logistics（EasyPost）、channel-tax（Stripe Tax）、channel-messaging（SES、Twilio；B2B 发信可选经 Pandora RPC 调 xs 的邮件服务，b2b-#40）、channel-open（客服工具）接入。例外（变更 5-#785）：员工身份与权限来源 Passport（内部身份提供方，不是外部渠道）由 user 模块 `PassportServiceClient` 直接调用（目录登记、成员对账、迁移导入），web-admin 直接做 OIDC 登录。
 - 前端：`frontend/buyer-web`（Next.js App Router）、`frontend/admin-web`（React + Vite + Ant Design，管理后台按角色菜单）。
 - 部署：AWS ECS Fargate，同一镜像分 web 与 worker 两种角色；基础设施 Terraform（`infra/`）；CI 用 GitHub Actions。
 

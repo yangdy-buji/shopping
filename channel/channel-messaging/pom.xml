@@ -77,6 +77,23 @@
           <groupId>com.yuanyuan</groupId>
           <artifactId>gaia-common</artifactId>
         </exclusion>
+        <!--
+          mw-sdk-loader 声明的 hutool-all、guava、fastjson2：应用侧只有 Env（读 envSign，纯 JDK）用到 mw-sdk-loader，Host / AppProfile 用的 hutool
+          由 SAR 自带（shared/），guava 与 fastjson2 根本没被引用。hutool-all 还带一个自动配置（cn.hutool.extra.spring.SpringUtil）。
+          排除后经 XsPandoraWiringLiveTest / XsMailSpringApplicationLiveTest 实测：Starter 的 EnvironmentPostProcessor、SAR 加载、读 .credentials、RPC 都正常
+        -->
+        <exclusion>
+          <groupId>cn.hutool</groupId>
+          <artifactId>hutool-all</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>com.google.guava</groupId>
+          <artifactId>guava</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>com.alibaba.fastjson2</groupId>
+          <artifactId>fastjson2</artifactId>
+        </exclusion>
       </exclusions>
     </dependency>
   </dependencies>

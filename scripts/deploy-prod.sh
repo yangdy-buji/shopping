@@ -254,6 +254,11 @@ if [ "${B2B_MAIL_CONNECTION:-}" = "xs-b2b" ]; then
   need XS_NACOS_SERVER_ADDR "xs 所在 Nacos 的地址（host:port）" '.'
   need XS_NACOS_USERNAME "Nacos 用户名" '.'
   need XS_NACOS_PASSWORD "Nacos 密码" '.'
+  need XS_NACOS_NAMESPACE "xs 注册所在的 Nacos 命名空间（2026-11-26 为 staging）" '.'
+  # SAR 必须进镜像（评审 M3）：构建前从本机解压目录暂存，来源不对就拒绝部署
+  if [ ! -d "${PANDORA_SAR_SOURCE:-$HOME/.pandora/mw.sar}/lib" ] || [ ! -d "${PANDORA_SAR_SOURCE:-$HOME/.pandora/mw.sar}/plugins/plugin-light-rpc" ]; then
+    MISSING+=("PANDORA_SAR_SOURCE：本机没有解压后的 Pandora SAR（缺省 ~/.pandora/mw.sar，须含 lib/、plugins/plugin-light-rpc/）")
+  fi
 else
 need B2B_MAIL_HOST "官网询盘与聊天邮件的 SMTP 主机（SES：email-smtp.<region>.amazonaws.com）" '^[A-Za-z0-9.-]+$'
 need B2B_MAIL_USERNAME "官网邮件 SMTP 用户名" '.'
@@ -427,6 +432,8 @@ restart_app() { # restart_app [--no-deps]
   "${DC[@]}" up -d --no-build "$@" web worker buyer-web admin-web
   # 网关配置是模板 + 单文件挂载：每次强制重建才能加载新版本与新端口（无状态，秒级）
   "${DC[@]}" up -d --no-build --no-deps --force-recreate gateway
+  # B2B 发信经 xs（b2b-#40 评审 M4）：挂了 Nacos 凭证时核对容器里读得到
+  verify_xs_credentials_mount "${DC[@]}" || exit 1
 }
 
 case "$MODE" in

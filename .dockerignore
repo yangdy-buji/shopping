@@ -9,3 +9,9 @@ infra/
 frontend/
 *.md
 !**/CLAUDE.md
+# 本地凭证与密钥文件不进构建上下文（变更 b2b-#40 评审 M1）：Nacos 的 .credentials、.env、wrangler 的 .dev.vars、secrets 文件
+**/.credentials
+**/.env
+**/.env.*
+**/.dev.vars
+**/*.secrets

@@ -61,11 +61,20 @@
 规范来源：Roo 知识库 rpc/readme。`B2B_MAIL_CONNECTION=xs-b2b` 时，VoyageSeek 的邮件（询盘确认、登录链接、报价、聊天待办……）由 channel-messaging 经 Pandora RPC 调 xs 的 `EmailNotificationPort:1.0`，xs 用 Resend 发出；零售邮件不变。缺省仍是 `smtp-b2b-shared`。
 
 **开启步骤**
-1. secrets 文件（`~/.config/yuanyuan/<环境>.secrets`，同机路径，不入仓库）加三项：`XS_NACOS_SERVER_ADDR=<host:port>`、`XS_NACOS_USERNAME=…`、`XS_NACOS_PASSWORD=…`；xs 注册在 Nacos 命名空间 `staging`（2026-11-26 查到的实例 100.97.144.108:18868，Tailscale 地址），所以再加 `XS_NACOS_NAMESPACE=staging`（没写时按 mw 的 envSign，缺省 `default`，找不到 xs）。
+1. secrets 文件（`~/.config/yuanyuan/<环境>.secrets`，同机路径，不入仓库）加四项：`XS_NACOS_SERVER_ADDR=<host:port>`、`XS_NACOS_USERNAME=…`、`XS_NACOS_PASSWORD=…`、`XS_NACOS_NAMESPACE=staging`（必填：xs 注册在命名空间 `staging`，2026-11-26 查到的实例 100.97.144.108:18868，Tailscale 地址；缺省命名空间找不到 xs，缺这一项时部署脚本告警且不打开 Pandora，生产预检拒绝）。
 2. 环境里设 `B2B_MAIL_CONNECTION=xs-b2b`（`deploy/env/<环境>.env` 或 `<环境>.local.env`；生产在 `prod-b2b.env`，此时预检不再要 `B2B_MAIL_*`，改要 `XS_NACOS_*`）。可选：`XS_B2B_MAIL_FROM`（缺省 `VoyageSeek <noreply@voyageseekllc.com>`，须在 xs 的发信域名 voyageseekllc.com / vsmall.cc 下）、`XS_MAIL_APP_NAME`（缺省 shopping-b2b）。
-3. 部署（`scripts/deploy-dev-local.sh` / `scripts/deploy-remote.sh staging` / `scripts/deploy-prod.sh`）。部署脚本：按 `XS_NACOS_*` 生成 `<环境>.xs.credentials`（0600，`[nacos]` 组）只读挂到 web / worker 的 `/app/.credentials`；凭证齐全且选了 xs-b2b 时设 `PANDORA_ENABLED=true`；`scripts/stage-pandora-sar.sh` 把本机 `~/.pandora/mw.sar`（解压后的 SAR，可用 `PANDORA_SAR_SOURCE` 指定）放进镜像的 `/opt/pandora/mw.sar`。远端部署（vs）用的是 vs 自己的 `~/.pandora/mw.sar`。
-4. 看 web 日志：`RPC auto-configuration initialized, provider: false, consumer: true`、`[NacosNaming] Final namespace after resolution: staging`；没有 `Pandora disabled:` 告警。
+3. 部署（`scripts/deploy-dev-local.sh` / `scripts/deploy-remote.sh staging` / `scripts/deploy-prod.sh`）。部署脚本：
+   - 按 `XS_NACOS_*` 生成 `<SECRETS_DIR>/xs-credentials/<环境>.credentials`（`[nacos]` 组；目录 0700、文件 0644，容器里的 app 用户 uid 999 要能读），只读挂到 **web 与 worker** 的 `/app/.credentials`（compose 长写法，源文件不存在时报错，不会建成目录）；部署后 `docker compose exec web|worker test -r /app/.credentials` 核对，读不到就失败退出；
+   - 凭证与命名空间齐全且选了 xs-b2b 时设 `PANDORA_ENABLED=true`（只给 web 与 worker，migrate 不加载 Pandora）；
+   - `scripts/stage-pandora-sar.sh` 把本机 `~/.pandora/mw.sar`（可用 `PANDORA_SAR_SOURCE` 指定）放进镜像的 `/opt/pandora/mw.sar`，逐文件对照入库的 `deploy/pandora/manifest.sha256`，不一致就失败；选了 xs-b2b 时没有 SAR 也失败（`PANDORA_SAR_REQUIRED=1`，生产预检同样检查）。远端部署（vs）用 vs 自己的 `~/.pandora/mw.sar`（2026-11-26 与本机逐文件一致）。换 SAR 版本：重新生成清单（命令在脚本头部）并评审。
+4. 看 web 日志：`RPC auto-configuration initialized, provider: false, consumer: true`、`Pandora Context bean created, modules: [plugin-light-rpc]`；没有 `Pandora disabled:` 告警。SAR 自己的日志是带 `[pandora]` 的纯文本行（`/app/config/pandora-logback.xml`：root INFO，`com.yuanyuan.mw.nacos`、`cn.hutool.setting`、`com.alibaba.nacos` 为 WARN——mw SDK 在 INFO 打印 Nacos 口令前两位），应用日志仍是 JSON；命名空间那行在 WARN 以下不再输出，以第 5 步的真实发送为准。
 5. 发一封测试信：`python3 -u scripts/b2b/xs_mail_probe.py --email <已登记的联系人邮箱> [--direct]`（官网登录链接流程；未登记的邮箱回 202 但不发）。收件箱收到「sign-in link」，后台「通知 → 发送日志」里这条 `B2B_LOGIN_LINK` 的 provider 是 `xs-email`、状态 SENT。
+
+**资源**（评审 M5，开启前在 dev 用 NMT 测 RSS 再定内存上限）：开了 Pandora 的 web / worker，Nacos 不可达时启动多约 37 秒；元空间约 +28MB（`MaxMetaspaceSize=320m` 的余量要够）、线程约 +40（Netty、Nacos 客户端）。
+
+**Spring profile**：Pandora Starter 的 `ProfileEnvironmentPostProcessor` 不看 `pandora.enabled`、总会运行，在读 `SPRING_PROFILES_ACTIVE` 之前判断“没有 profile”，把 mw 的 envSign（缺省 `default`）加成激活的 profile（实测 `SPRING_PROFILES_ACTIVE=migrate` 时激活了 `default, migrate`）。channel-messaging 的 `PandoraProfileGuard` 在配置读完后把它去掉并打 WARN（`Removed Spring profile 'default' auto-activated by the Pandora starter`），所以**必须显式设 profile**（compose 的 web / worker / migrate 都设了）；看到这条 WARN 是正常的。已反馈 mw 维护方：Starter 应在 `pandora.enabled=false` 时不加 profile，并在读完配置后判断。
+
+**一个进程只能加载一次 Pandora**（SAR 的 `shared.classloader.lifetime=process`）：同一 JVM 里再起一个开了 Pandora 的 Spring 上下文会失败（`A process shared realm has already been claimed`）。生产只有一个上下文，不受影响；测试里两个 live 用例分开跑。
 
 **降级**：SAR、Nacos 或 xs 不可用都不影响应用启动与零售发信。B2B 邮件记临时失败（`CHANNEL_EMAIL_UNAVAILABLE`），事件类邮件按通知的重投补发（重投用同一个幂等键 `shopping-b2b:<消息号>`，xs 透传给 Resend，不会重复发信），持续失败由现有告警 `shop-event-backlog`、`shop-notification-send-failed` 报出；同步发送的登录链接不重投，直接记 FAILED（买家再要一次）。xs 明确拒绝（`INVALID_ARGUMENT` 地址不对、`DOMAIN_NOT_FOUND` 发件域名不在 xs、`APP_FORBIDDEN` appName 未授权）记终态，不重投。
 

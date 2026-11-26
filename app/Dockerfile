@@ -30,6 +30,8 @@ COPY --from=build /plugins/ ./plugins/
 # 暂存进构建上下文 deploy/pandora/mw.sar（没暂存时为空目录，应用照常启动）。只在 PANDORA_ENABLED=true 时加载；Nacos 凭证 .credentials 不进镜像，
 # 部署时挂到工作目录 /app/.credentials。Nacos 客户端与 SAR 的日志写 ${user.home}/nacos、${user.home}/logs（上面建好、属 app 用户）
 COPY --from=build /pandora/ /opt/pandora/
+# SAR 自带 logback 的配置（评审 H1）：web / worker 的 JAVA_OPTS 带 -Dlogback.configurationFile=/app/config/pandora-logback.xml（compose.yaml）
+COPY app/docker/pandora-logback.xml /app/config/pandora-logback.xml
 USER app
 EXPOSE 8080 8081
 ENV SPRING_PROFILES_ACTIVE=web \

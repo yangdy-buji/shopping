@@ -205,6 +205,8 @@ docker compose "${PROFILES[@]}" up -d --no-build web worker buyer-web admin-web
 # 网关配置是单文件挂载：git 更新文件会换 inode，运行中的容器仍看到旧文件（nginx -s reload 读不到新配置），
 # 内容变化也不会触发 compose 重建，所以每次部署强制重建网关（无状态，秒级）
 docker compose "${PROFILES[@]}" up -d --no-build --force-recreate gateway
+# B2B 发信经 xs（b2b-#40 评审 M4）：挂了 Nacos 凭证时核对容器里读得到
+verify_xs_credentials_mount docker compose "${PROFILES[@]}" || exit 1
 
 echo "==> 冒烟"
 for _ in $(seq 1 30); do

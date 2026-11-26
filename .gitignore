@@ -39,5 +39,5 @@ test-results/
 /backups/
 
 # Pandora SAR 的镜像构建暂存（scripts/stage-pandora-sar.sh，变更 b2b-#40）与 Nacos 凭证文件：不进 Git
-/deploy/pandora/
+/deploy/pandora/mw.sar/
 .credentials

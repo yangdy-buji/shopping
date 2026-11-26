@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Pandora SAR 自带的 logback 的配置（变更 b2b-#40 评审 H1）：SAR 在独立的类加载器里有自己的 logback，应用的 logback-spring.xml 管不到它，
+  没有配置时按 logback 缺省 root DEBUG 输出，并在 INFO 打印 Nacos 口令的前两位（com.yuanyuan.mw.nacos 的 configure 日志）。
+  镜像里放在 /app/config/pandora-logback.xml，web / worker 以 -Dlogback.configurationFile 指向它；Spring Boot 忽略这个系统属性，应用自己的日志仍按
+  logback-spring.xml（JSON）输出。只写 stdout，不写文件。
+-->
+<configuration>
+  <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSS'Z',UTC} %-5level [pandora] %logger{40} - %msg%n</pattern>
+    </encoder>
+  </appender>
+  <!-- 带 Nacos 账号口令的 configure 日志在这两个日志器的 INFO -->
+  <logger name="com.yuanyuan.mw.nacos" level="WARN"/>
+  <logger name="cn.hutool.setting" level="WARN"/>
+  <logger name="com.alibaba.nacos" level="WARN"/>
+  <root level="INFO">
+    <appender-ref ref="STDOUT"/>
+  </root>
+</configuration>

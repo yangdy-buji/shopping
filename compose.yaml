@@ -26,8 +26,14 @@ x-backend: &backend
       required: false
   # B2B 发信经 xs（变更 b2b-#40）：Nacos 凭证（[nacos] 组）由部署脚本按 secrets 的 XS_NACOS_* 生成（0600），只读挂到工作目录；
   # 没有时挂空的占位文件（SAR 的 RPC 插件读不到 Nacos，经 xs 的 B2B 邮件记临时失败）。凭证不进镜像
+  # 长写法、不建宿主路径：挂载源不存在时报错，而不是悄悄建出一个目录（评审 M4）
   volumes:
-    - ${SHOP_XS_CREDENTIALS_FILE:-./deploy/env/xs-credentials.none}:/app/.credentials:ro
+    - type: bind
+      source: ${SHOP_XS_CREDENTIALS_FILE:-./deploy/env/xs-credentials.none}
+      target: /app/.credentials
+      read_only: true
+      bind:
+        create_host_path: false
   environment: &backend-env
     SHOP_ENV: ${SHOP_ENV:-dev}
     DB_HOST: mysql
@@ -98,9 +104,8 @@ x-backend: &backend
     B2B_MAIL_SMTP_AUTH: ${B2B_MAIL_SMTP_AUTH:-true}
     B2B_MAIL_STARTTLS: ${B2B_MAIL_STARTTLS:-true}
     B2B_MAIL_FROM: ${B2B_MAIL_FROM:-VoyageSeek <no-reply@voyageseekllc.com>}
-    # B2B_MAIL_CONNECTION=xs-b2b（b2b-#40）：经 Pandora RPC 交给 xs 发出。SAR 在镜像的 /opt/pandora/mw.sar；PANDORA_ENABLED 由部署脚本在
-    # 选了 xs-b2b 且 Nacos 凭证齐全时设为 true（缺省 false：不加载 SAR）。发件人须在 xs 的发信域名下（voyageseekllc.com / vsmall.cc）
-    PANDORA_ENABLED: ${PANDORA_ENABLED:-false}
+    # B2B_MAIL_CONNECTION=xs-b2b（b2b-#40）：经 Pandora RPC 交给 xs 发出。SAR 在镜像的 /opt/pandora/mw.sar；PANDORA_ENABLED 只给 web 与 worker
+    # （见下），由部署脚本在选了 xs-b2b 且 Nacos 凭证与命名空间齐全时设为 true（缺省 false：不加载 SAR）。发件人须在 xs 的发信域名下
     PANDORA_SAR_PATH: ${PANDORA_SAR_PATH:-/opt/pandora/mw.sar}
     XS_B2B_MAIL_FROM: ${XS_B2B_MAIL_FROM:-VoyageSeek <noreply@voyageseekllc.com>}
     XS_MAIL_APP_NAME: ${XS_MAIL_APP_NAME:-shopping-b2b}
@@ -520,7 +525,10 @@ services:
       # 多出的来自 G1 提交到上限后不归还与 glibc 多线程 arena。堆占比缺省 55%（prod 同，变更 iteration-5 #301）；元空间与代码缓存设上限；
       # JAVA_EXTRA_OPTS：临时加参数（如 -XX:NativeMemoryTracking=summary），见 docs/runbook/prod-docker.md“JVM 内存”
       MALLOC_ARENA_MAX: 2
-      JAVA_OPTS: -XX:MaxRAMPercentage=${JAVA_HEAP_PERCENT:-55} -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=128m -Duser.timezone=UTC -Dfile.encoding=UTF-8 ${JAVA_EXTRA_OPTS:-}
+      # Pandora（b2b-#40 评审 H1）：SAR 自带的 logback 用镜像里的 /app/config/pandora-logback.xml（Spring Boot 忽略这个属性，应用日志不变），
+      # Nacos 客户端写 ${user.home}/logs/nacos 的日志降到 WARN
+      PANDORA_ENABLED: ${PANDORA_ENABLED:-false}
+      JAVA_OPTS: -XX:MaxRAMPercentage=${JAVA_HEAP_PERCENT:-55} -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=128m -Duser.timezone=UTC -Dfile.encoding=UTF-8 -Dlogback.configurationFile=/app/config/pandora-logback.xml -Dcom.alibaba.nacos.naming.log.level=warn -Dcom.alibaba.nacos.config.log.level=warn ${JAVA_EXTRA_OPTS:-}
     # 镜像以 -XX:MaxRAMPercentage=75 启动：不设容器上限时 JVM 按整台虚拟机内存定堆，dev 与 staging 四个 JVM 会挤爆
     # 8GB 的 Colima（staging 部署时 dev 的 web 曾被系统杀掉重启）。设上限后堆 ≈ 上限 × JAVA_OPTS 中的 MaxRAMPercentage
     mem_limit: ${WEB_MEM_LIMIT:-1152m}
@@ -542,7 +550,10 @@ services:
       # 多出的来自 G1 提交到上限后不归还与 glibc 多线程 arena。堆占比缺省 55%（prod 同，变更 iteration-5 #301）；元空间与代码缓存设上限；
       # JAVA_EXTRA_OPTS：临时加参数（如 -XX:NativeMemoryTracking=summary），见 docs/runbook/prod-docker.md“JVM 内存”
       MALLOC_ARENA_MAX: 2
-      JAVA_OPTS: -XX:MaxRAMPercentage=${JAVA_HEAP_PERCENT:-55} -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=128m -Duser.timezone=UTC -Dfile.encoding=UTF-8 ${JAVA_EXTRA_OPTS:-}
+      # Pandora（b2b-#40 评审 H1）：SAR 自带的 logback 用镜像里的 /app/config/pandora-logback.xml（Spring Boot 忽略这个属性，应用日志不变），
+      # Nacos 客户端写 ${user.home}/logs/nacos 的日志降到 WARN
+      PANDORA_ENABLED: ${PANDORA_ENABLED:-false}
+      JAVA_OPTS: -XX:MaxRAMPercentage=${JAVA_HEAP_PERCENT:-55} -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=128m -Duser.timezone=UTC -Dfile.encoding=UTF-8 -Dlogback.configurationFile=/app/config/pandora-logback.xml -Dcom.alibaba.nacos.naming.log.level=warn -Dcom.alibaba.nacos.config.log.level=warn ${JAVA_EXTRA_OPTS:-}
     mem_limit: ${WORKER_MEM_LIMIT:-1152m}
 
   buyer-web:
