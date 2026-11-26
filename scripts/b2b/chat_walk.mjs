@@ -160,7 +160,12 @@ const adminLogHas = (page, text, timeout = 20000) => page.waitForFunction((t) =>
 async function newestSession(admin, page) {
   // 有买家页时按该页的当前会话查（经 Cloudflare 时延更大、staging 会话多，“最新一个”常是别人的）；等首条消息落地（不再是 NEW），最多 15 秒
   if (page) {
-    const cur = await page.evaluate(async () => { const r = await fetch('/api/b2b/v1/chat/sessions/current'); return r.status === 200 ? r.json() : null; }).catch(() => null);
+    // 组件在首条消息时才建会话（先取人机令牌），经 Cloudflare 比本机慢：等当前会话出现，最多 20 秒
+    let cur = null;
+    for (let i = 0; i < 40 && !cur?.id; i++) {
+      cur = await page.evaluate(async () => { const r = await fetch('/api/b2b/v1/chat/sessions/current'); return r.status === 200 ? r.json() : null; }).catch(() => null);
+      if (!cur?.id) await sleep(500);
+    }
     if (cur?.id) {
       for (let i = 0; i < 30; i++) {
         const r = await admin.call('GET', `/api/admin/v1/chat/sessions/${cur.id}`);
