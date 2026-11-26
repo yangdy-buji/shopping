@@ -28,7 +28,13 @@ const RUN = randomBytes(3).toString('hex');
 const AI = process.argv.includes('--ai'); // 步 4：AI 接待（dev 走 claude-mock）
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(OUT, { recursive: true });
-if (/voyageseek(llc)?\.com|pages\.dev/.test(SITE + ADMIN)) { console.error('拒绝运行：只对本机 dev'); process.exit(2); }
+// 预发验收（用户 2026-11-26：验证期间预览站与官网可指向 staging）：--target staging 且后台是 staging 后台（vs 的 9001）时放行站点地址
+const STAGING = process.argv.includes('--target=staging') || process.argv.join(' ').includes('--target staging');
+const stagingAdmin = /^https?:\/\/(vs\.tail49dd3b\.ts\.net|localhost|127\.0\.0\.1):9001$/.test(ADMIN);
+// 经 Cloudflare 时无头浏览器的 HeadlessChrome 标识会被边缘拦（403 / 1010），买家页换成普通 Chrome 标识；dev 不变
+const BUYER_UA = STAGING ? { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' } : {};
+if (STAGING && !stagingAdmin) { console.error('拒绝运行：--target staging 要求后台是 staging 后台（:9001）'); process.exit(2); }
+if (!STAGING && /voyageseek(llc)?\.com|pages\.dev/.test(SITE + ADMIN)) { console.error('拒绝运行：只对本机 dev（预发验收用 --target staging）'); process.exit(2); }
 
 const findings = [];
 const issues = [];
@@ -170,8 +176,9 @@ async function setPresenceUi(adminPage, status) {
 async function chatFlow(browser, admin, adminPage, agent2, lang, vp, first, state) {
   const tag = `${lang}-${vp}`;
   const ip = nextIp();
-  const ctx = await browser.newContext({ viewport: VIEWPORTS[vp], locale: lang === 'zh' ? 'zh-CN' : 'en-US', baseURL: SITE });
-  await ctx.route('**/api/b2b/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
+  const ctx = await browser.newContext({ viewport: VIEWPORTS[vp], locale: lang === 'zh' ? 'zh-CN' : 'en-US', baseURL: SITE, ...BUYER_UA });
+  // 经 Cloudflare（staging）时客户端不能带 CF-Connecting-IP（边缘拒绝，错误 1000），来源 IP 由边缘写入
+  if (!STAGING) await ctx.route('**/api/b2b/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
   const page = await ctx.newPage();
   watch(page, `buyer-${tag}`);
   failShot = page;
@@ -404,8 +411,9 @@ async function askAi(page, text, state, k = null) {
 async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
   const tag = `ai-${lang}-${vp}`;
   const ip = nextIp();
-  const ctx = await browser.newContext({ viewport: VIEWPORTS[vp], locale: lang === 'zh' ? 'zh-CN' : 'en-US', baseURL: SITE });
-  await ctx.route('**/api/b2b/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
+  const ctx = await browser.newContext({ viewport: VIEWPORTS[vp], locale: lang === 'zh' ? 'zh-CN' : 'en-US', baseURL: SITE, ...BUYER_UA });
+  // 经 Cloudflare（staging）时客户端不能带 CF-Connecting-IP（边缘拒绝，错误 1000），来源 IP 由边缘写入
+  if (!STAGING) await ctx.route('**/api/b2b/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
   const page = await ctx.newPage();
   watch(page, `buyer-${tag}`);
   failShot = page;
