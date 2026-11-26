@@ -135,7 +135,7 @@ describe("filterMenu", () => {
     const kbOnly = filterMenu(MENU, new Set(["b2b:kb"]));
     expect(kbOnly.find((m) => m.key === "b2b")?.children?.map((c) => c.path)).toEqual(["/b2b/kb"]);
     const lead = filterMenu(MENU, new Set(["b2b:listing", "b2b:kb", "b2b:publish"]));
-    expect(lead.find((m) => m.key === "b2b")?.children?.map((c) => c.path)).toEqual(["/b2b/listings", "/b2b/categories", "/b2b/kb", "/b2b/publish"]);
+    expect(lead.find((m) => m.key === "b2b")?.children?.map((c) => c.path)).toEqual(["/b2b/listings", "/b2b/categories", "/b2b/kb", "/b2b/publish", "/b2b/publish/redirects"]);
     // 在线聊天（步 3 T12）：坐席与管理看在线接待，聊天设置只给管理；排在组内末尾
     const agent = filterMenu(MENU, new Set(["b2b:listing", "chat:agent"]));
     expect(agent.find((m) => m.key === "b2b")?.children?.map((c) => c.path).at(-1)).toBe("/chat/desk");
@@ -161,6 +161,7 @@ describe("filterMenu", () => {
       "/b2b/categories",
       "/b2b/kb",
       "/b2b/publish",
+      "/b2b/publish/redirects",
       "/b2b/assign-rules",
       "/b2b/reports",
     ]);

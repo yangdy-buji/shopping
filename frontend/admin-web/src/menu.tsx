@@ -105,6 +105,7 @@ export const MENU: MenuNode[] = [
       { key: "b2b-category", label: t("展示类目"), path: "/b2b/categories", permission: "b2b:listing" },
       { key: "b2b-kb", label: t("知识库"), path: "/b2b/kb", permission: "b2b:listing|b2b:kb" },
       { key: "b2b-publish", label: t("站点发布"), path: "/b2b/publish", permission: "b2b:publish" },
+      { key: "b2b-redirects", label: t("站点跳转"), path: "/b2b/publish/redirects", permission: "b2b:publish" },
       { key: "b2b-assign-rules", label: t("分派规则"), path: "/b2b/assign-rules", permission: "b2b:opportunity-lead" },
       { key: "b2b-reports", label: t("B2B 报表"), path: "/b2b/reports", permission: "b2b:opportunity-lead" },
       // 步 3 在线聊天（B2B T12）

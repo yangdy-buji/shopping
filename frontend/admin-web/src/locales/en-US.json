@@ -322,7 +322,7 @@
   "翻译期间你改动过，以下部分未套用：{{fields}}": "Edited while translating; not applied: {{fields}}",
   "请核对数字：{{fields}}": "Please check the numbers: {{fields}}",
   "请核对译文语言：{{fields}}（可能没有译成目标语言）": "Please check the language of: {{fields}} (may not be in the target language)",
-  "不显示在站点，供询盘与 AI 使用": "Not shown on the site; used for inquiries and AI",
+  "填了就显示在站点商品页，空着不显示": "Shown on the site product page when filled; hidden when empty",
   "起订量说明、样品、交期、证书与文件都留空时站点只显示起订量一行；填了任何一项，留空的显示“按询盘确认”": "If MOQ note, samples, lead time and documents are all empty, the site shows only the MOQ line; once any is filled, the empty ones show “Confirmed per inquiry”",
   "商品页说明": "Product page note",
   "包装与运输": "Packaging & shipping",
