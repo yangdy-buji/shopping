@@ -2780,7 +2780,10 @@ def s4_takeover(c: Ctx) -> str:
     expect_status(sent, (200, 201), "带预览译文发送")
     e = rb.wait_message(lambda x: x.get("sender") == "AGENT" and x.get("clientMessageId") in (cm, None) and x["seq"] > m["seq"], 20)
     got_en = (e["json"].get("translations") or {}).get("en") or ""
-    expect(got_en.startswith("[EN]") or "[EN]" in e["json"]["text"], f"买家应收到英文译文：{e['json']}")
+    # mock 译文带 [EN] 前缀；真实模型（--target staging）是普通英文：与上面的预览同一判定
+    expect(got_en.startswith("[EN]") or "[EN]" in e["json"]["text"]
+           or (bool(re.search(r"[A-Za-z]{3}", got_en)) and not re.search(r"[㐀-鿿]", got_en)),
+           f"买家应收到英文译文：{e['json']}")
     d_do(s1, sid, "end")
     return (f"接管 AI 会话 → HUMAN_ACTIVE（买家看到的系统消息 {codes}），买家再问 8 秒内 AI 不答；坐席补译买家英文 {len(got)} 条有 [ZH] 译文；"
             f"预览中文→英文（{pv.json['status']}），带预览译文发送，买家收到 [EN] 译文（先译后发）")
