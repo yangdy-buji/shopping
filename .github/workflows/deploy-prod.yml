@@ -38,7 +38,7 @@ jobs:
           set -euo pipefail
           [ "$DEPLOY_CONFIRM" = "shop-prod" ] || { echo "::error::确认词不正确（应为 shop-prod）"; exit 1; }
           [[ $DEPLOY_SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha 须为完整的 40 位小写十六进制"; exit 1; }
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.sha }}
           # 迁移前向兼容检查要和上次生产部署的提交比较，需要完整历史
