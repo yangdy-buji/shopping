@@ -1,7 +1,7 @@
 # staging 部署（一期 AWS 就绪前 staging 整套在服务器 vs 上，compose 项目 shop-staging；用户决定 2026-11-22，platform-spi #920）。
 # 节奏：每周四把 main 发布到 staging（一期实施计划“每周四发布到 staging”），也可手动触发并指定提交。
 # 仍由开发机的自托管 runner 执行：scripts/deploy-remote.sh 把检出的提交推到 vs 的 ~/shop-deploy/staging 后经 ssh（别名 vs-ts）在 vs 上部署。
-# 地址：买家站 http://vs.tail49dd3b.ts.net:9000、管理后台 :9001；环境差异见 deploy/env/staging.env，vs 运维见 docs/runbook/vs-server.md。
+# 地址：买家站 http://vs.lykoi-qilin.ts.net:9000、管理后台 :9001；环境差异见 deploy/env/staging.env，vs 运维见 docs/runbook/vs-server.md。
 name: deploy-staging
 
 on:

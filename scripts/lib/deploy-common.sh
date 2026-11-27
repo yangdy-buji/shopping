@@ -278,10 +278,10 @@ print_domains() {
 # ---------------------------------------------------------------------------------------------------------------------
 # 模拟服务位置（用户决定 2026-11-22，platform-spi #920；docs/runbook/vs-server.md）。部署脚本在读取 env 与 secrets 之后调用。
 #   MOCKS_HOST           local（缺省）= 模拟服务在本 compose 项目内（profile mocks），后端经容器名访问；
-#                        主机名（dev：vs.tail49dd3b.ts.net）= 模拟服务在该主机上以独立 compose 项目运行，后端经 http://<主机名>:<端口> 访问
+#                        主机名（dev：vs.lykoi-qilin.ts.net）= 模拟服务在该主机上以独立 compose 项目运行，后端经 http://<主机名>:<端口> 访问
 #   MOCKS_DOCKER_HOST    远端模拟服务的 Docker 端点（如 ssh://vs-ts）；MOCKS_HOST 不是 local 时必填
 #   MOCKS_PROJECT        远端 compose 项目名，缺省 shop-mocks
-#   MOCKS_CALLBACK_URL   远端模拟服务回调本环境网关的根地址（如 http://nym6.tail49dd3b.ts.net:8000）；MOCKS_HOST 不是 local 时必填
+#   MOCKS_CALLBACK_URL   远端模拟服务回调本环境网关的根地址（如 http://nym6.lykoi-qilin.ts.net:8000）；MOCKS_HOST 不是 local 时必填
 # 推导结果（已设置的值一律保留：secrets 文件里切到真实 Stripe / EasyPost 等时不被覆盖）：后端访问模拟服务的 STRIPE_BASE_URL、
 #   EASYPOST_BASE_URL、EASYPOST_LABEL_FETCH_BASE_URL、PAYPAL_BASE_URL、ANTHROPIC_BASE_URL、POSTHOG_HOST、YOUTUBE_BASE_URL、CJ_BASE_URL、
 #   AYRSHARE_BASE_URL、ZERNIO_BASE_URL；模拟服务的回调 EASYPOST_MOCK_WEBHOOK_URL、PAYPAL_MOCK_WEBHOOK_URL、CJ_MOCK_WEBHOOK_URL；MOCKS_REMOTE=0/1。

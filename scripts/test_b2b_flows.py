@@ -122,13 +122,13 @@ class Config(unittest.TestCase):
         bf.refuse_production(站点="http://localhost:8788", 后台="http://localhost:8001")
 
     def test_staging_target_needs_staging_admin(self):
-        bf.refuse_production("staging", 站点="https://voyageseekllc.com", 后台="http://vs.tail49dd3b.ts.net:9001")
+        bf.refuse_production("staging", 站点="https://voyageseekllc.com", 后台="http://vs.lykoi-qilin.ts.net:9001")
         bf.refuse_production("staging", 站点="https://b2b.voyageseek.pages.dev", 后台="http://localhost:9001")
-        for admin in ("http://localhost:8001", "https://admin.vsmall.cc", "http://vs.tail49dd3b.ts.net:9000"):
+        for admin in ("http://localhost:8001", "https://admin.vsmall.cc", "http://vs.lykoi-qilin.ts.net:9000"):
             with self.assertRaises(bf.ConfigError):
                 bf.refuse_production("staging", 站点="https://voyageseekllc.com", 后台=admin)
         with self.assertRaises(bf.ConfigError):
-            bf.refuse_production("dev", 站点="https://voyageseekllc.com", 后台="http://vs.tail49dd3b.ts.net:9001")
+            bf.refuse_production("dev", 站点="https://voyageseekllc.com", 后台="http://vs.lykoi-qilin.ts.net:9001")
 
     def test_step_names_unique_and_ordered(self):
         names = [n for n, _ in bf.STEP2]

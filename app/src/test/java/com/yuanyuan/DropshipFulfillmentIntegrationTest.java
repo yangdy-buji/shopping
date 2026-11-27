@@ -601,19 +601,21 @@ class DropshipFulfillmentIntegrationTest {
         // 「破损」（卖家责任、发货后）退款 → 索赔草稿 + 待提交索赔工单
         String damaged = "AS-S6D-" + tag;
         tx.executeWithoutResult(t -> publisher.publishEvent(refunded(damaged, orderNo, itemId, "DAMAGED_IN_SHIPPING")));
-        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
-            Map<String, Object> claim = jdbc.sql(
-                            "SELECT c.status, c.type, c.reason_code, c.supplier_id, p.po_no FROM supply_claim c"
-                                    + " JOIN supply_purchase_order p ON p.id = c.po_id WHERE c.claim_no = ?")
-                    .param(damaged)
-                    .query()
-                    .singleRow();
-            assertThat(claim.get("status")).isEqualTo("DRAFT");
-            assertThat(claim.get("type")).isEqualTo("REFUND");
-            assertThat(claim.get("reason_code")).isEqualTo("DAMAGED_IN_SHIPPING");
-            assertThat(((Number) claim.get("supplier_id")).longValue()).isEqualTo(supplierId);
-            assertThat(claim.get("po_no")).isEqualTo(poNo);
-        });
+        await().atMost(Duration.ofSeconds(20))
+                .ignoreException(org.springframework.dao.EmptyResultDataAccessException.class)
+                .untilAsserted(() -> {
+                    Map<String, Object> claim = jdbc.sql(
+                                    "SELECT c.status, c.type, c.reason_code, c.supplier_id, p.po_no FROM supply_claim c"
+                                            + " JOIN supply_purchase_order p ON p.id = c.po_id WHERE c.claim_no = ?")
+                            .param(damaged)
+                            .query()
+                            .singleRow();
+                    assertThat(claim.get("status")).isEqualTo("DRAFT");
+                    assertThat(claim.get("type")).isEqualTo("REFUND");
+                    assertThat(claim.get("reason_code")).isEqualTo("DAMAGED_IN_SHIPPING");
+                    assertThat(((Number) claim.get("supplier_id")).longValue()).isEqualTo(supplierId);
+                    assertThat(claim.get("po_no")).isEqualTo(poNo);
+                });
         assertThat(count(
                         "SELECT COUNT(*) FROM supply_exception WHERE type = 'CLAIM_PENDING' AND ref_id = ? AND status = 'OPEN'",
                         damaged))
@@ -944,17 +946,20 @@ class DropshipFulfillmentIntegrationTest {
         assertThat(stock(offer, supplierWh, "available")).isEqualByComparingTo(supplierAvailable);
         assertThat(stock(offer, defaultWh, "available")).isEqualByComparingTo(platformAvailable);
         // 索赔草稿对准原采购单，并开待提交工单（退回原因的责任方是买家，也要向供应商追偿）
-        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
-            Map<String, Object> claim = jdbc.sql("SELECT c.status, c.type, c.reason_code, p.po_no FROM supply_claim c"
-                            + " JOIN supply_purchase_order p ON p.id = c.po_id WHERE c.claim_no = ?")
-                    .param(aftersaleNo)
-                    .query()
-                    .singleRow();
-            assertThat(claim.get("status")).isEqualTo("DRAFT");
-            assertThat(claim.get("type")).isEqualTo("REFUND");
-            assertThat(claim.get("reason_code")).isEqualTo("RETURN_TO_SENDER");
-            assertThat(claim.get("po_no")).isEqualTo(poNo);
-        });
+        await().atMost(Duration.ofSeconds(20))
+                .ignoreException(org.springframework.dao.EmptyResultDataAccessException.class)
+                .untilAsserted(() -> {
+                    Map<String, Object> claim = jdbc.sql(
+                                    "SELECT c.status, c.type, c.reason_code, p.po_no FROM supply_claim c"
+                                            + " JOIN supply_purchase_order p ON p.id = c.po_id WHERE c.claim_no = ?")
+                            .param(aftersaleNo)
+                            .query()
+                            .singleRow();
+                    assertThat(claim.get("status")).isEqualTo("DRAFT");
+                    assertThat(claim.get("type")).isEqualTo("REFUND");
+                    assertThat(claim.get("reason_code")).isEqualTo("RETURN_TO_SENDER");
+                    assertThat(claim.get("po_no")).isEqualTo(poNo);
+                });
         assertThat(count(
                         "SELECT COUNT(*) FROM supply_exception WHERE type = 'CLAIM_PENDING' AND ref_id = ? AND status = 'OPEN'",
                         aftersaleNo))
@@ -1118,19 +1123,24 @@ class DropshipFulfillmentIntegrationTest {
                 });
         shipBySupplier(
                 reshipPo, "9400" + String.format("%018d", System.nanoTime() % 1_000_000_000_000_000_000L), "usps");
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            assertThat(column("SELECT status FROM aftersale_order WHERE aftersale_no = ?", aftersaleNo))
-                    .isEqualTo("RESHIPPED");
-            Map<String, Object> claim = jdbc.sql("SELECT c.status, c.type, c.reason_code, p.po_no FROM supply_claim c"
-                            + " JOIN supply_purchase_order p ON p.id = c.po_id WHERE c.claim_no = ?")
-                    .param(aftersaleNo)
-                    .query()
-                    .singleRow();
-            assertThat(claim.get("status")).isEqualTo("DRAFT");
-            assertThat(claim.get("type")).isEqualTo("REFUND");
-            assertThat(claim.get("reason_code")).isEqualTo("RETURN_TO_SENDER");
-            assertThat(claim.get("po_no")).isEqualTo(poNo);
-        });
+        // 索赔草稿由事件异步生成：行还没写入时 singleRow 抛 EmptyResultDataAccessException（不是 AssertionError），
+        // Awaitility 默认不重试它，负载高时会直接失败
+        await().atMost(Duration.ofSeconds(30))
+                .ignoreException(org.springframework.dao.EmptyResultDataAccessException.class)
+                .untilAsserted(() -> {
+                    assertThat(column("SELECT status FROM aftersale_order WHERE aftersale_no = ?", aftersaleNo))
+                            .isEqualTo("RESHIPPED");
+                    Map<String, Object> claim = jdbc.sql(
+                                    "SELECT c.status, c.type, c.reason_code, p.po_no FROM supply_claim c"
+                                            + " JOIN supply_purchase_order p ON p.id = c.po_id WHERE c.claim_no = ?")
+                            .param(aftersaleNo)
+                            .query()
+                            .singleRow();
+                    assertThat(claim.get("status")).isEqualTo("DRAFT");
+                    assertThat(claim.get("type")).isEqualTo("REFUND");
+                    assertThat(claim.get("reason_code")).isEqualTo("RETURN_TO_SENDER");
+                    assertThat(claim.get("po_no")).isEqualTo(poNo);
+                });
         assertThat(count("SELECT COUNT(*) FROM auto_complete_hold WHERE order_no = ?", orderNo))
                 .isZero();
     }

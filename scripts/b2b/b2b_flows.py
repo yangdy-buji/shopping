@@ -132,7 +132,7 @@ def is_production_host(host: str) -> bool:
 
 # 预发验收（用户 2026-11-26：验证期间官网与预览站可以指向 staging）：--target staging 时，只要后台是 staging 的后台
 # （vs 的 9001 端口，经 Tailscale 或本机转发），站点可以是预览站或官网；后台地址本身仍不许是线上主机。
-STAGING_ADMIN = {("vs.tail49dd3b.ts.net", 9001), ("localhost", 9001), ("127.0.0.1", 9001)}
+STAGING_ADMIN = {("vs.lykoi-qilin.ts.net", 9001), ("localhost", 9001), ("127.0.0.1", 9001)}
 
 
 def is_staging_admin(url: str) -> bool:
