@@ -789,6 +789,25 @@ class TagsRulesSlaIntegrationTest {
         }
     }
 
+    /**
+     * 迁移预置的高峰窗口（cs.sla.peak，如 2026-11-27～11-30）落在执行当天时，所有新工单的时限都会被放宽，
+     * 断言自然时间时限的用例随日期失败。每个用例前清空窗口、结束后恢复，只有高峰用例自己设置窗口。
+     */
+    private String seededPeak;
+
+    @org.junit.jupiter.api.BeforeEach
+    void clearSeededPeakWindows() {
+        seededPeak = jdbc.sql("SELECT config_value FROM sys_config WHERE config_key = 'cs.sla.peak'")
+                .query(String.class)
+                .single();
+        setPeak("{\"multiplier\":2,\"windows\":[]}");
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void restoreSeededPeakWindows() {
+        setPeak(seededPeak);
+    }
+
     private void setPeak(String value) {
         int version = jdbc.sql("SELECT version FROM sys_config WHERE config_key = 'cs.sla.peak'")
                 .query(Integer.class)
