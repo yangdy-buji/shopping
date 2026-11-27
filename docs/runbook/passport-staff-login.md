@@ -74,6 +74,8 @@
 
 参数错误退出码为 2。一次只能给一个子命令。
 
+导入请求（`--dry-run`、`--execute`）的读取超时是 2 分钟，其余调用 5 秒（变更 5-#787）。终端只打印 `passport call failed status=0 error=unavailable` 时是连不上或超时：先确认 Passport 可达，再看映射文件是否很长。
+
 ### 3.1 怎么运行
 
 镜像的 `ENTRYPOINT` 是 `sh -c "exec java …"`，`docker compose run` 后面的参数传不进 Java，所以要覆盖入口。报告写到挂载目录，`--user` 让容器内的进程能写它：

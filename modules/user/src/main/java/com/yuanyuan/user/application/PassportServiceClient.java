@@ -30,7 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * {@link PassportApi} 的实现（变更 5-#785）：client_credentials 向 {@code {issuer}/oauth2/token} 取令牌（HTTP Basic 客户端认证），
  * 按 scope 缓存到过期前 60 秒；目录登记、成员查询与外部 ID 用 {@code rbac.catalog rbac.read}，导入与激活用 {@code rbac.import}。
- * 连接与读取超时都是 5 秒，不重试（调用方决定：目录登记记 WARN、对账下一轮再来）。
+ * 连接与读取超时都是 5 秒，不重试（调用方决定：目录登记记 WARN、对账下一轮再来）；迁移导入（一次性的运维命令，
+ * Passport 逐个账号核对、规模随人数与映射文件增长）读取超时 2 分钟（2026-11-27 staging 72 行映射文件超过 5 秒）。
  *
  * <p>本类在 user 模块直接调用外部系统，是实施计划指定的例外（Passport 是员工身份与权限的来源，不属于任何 channel）。
  * 构造时不发任何请求；LOCAL 模式且未开 catalog-sync 时没有调用方，不会访问 Passport（Review Focus 4）。
@@ -44,6 +45,7 @@ public class PassportServiceClient implements PassportApi {
     static final String SCOPE_READ = "rbac.catalog rbac.read";
     static final String SCOPE_IMPORT = "rbac.import";
     static final Duration TIMEOUT = Duration.ofSeconds(5);
+    static final Duration IMPORT_TIMEOUT = Duration.ofMinutes(2);
     /** 令牌在过期前这么久就不再使用。 */
     static final Duration EXPIRY_MARGIN = Duration.ofSeconds(60);
 
@@ -60,20 +62,39 @@ public class PassportServiceClient implements PassportApi {
     private final JsonMapper json;
     private final Clock clock;
     private final RestClient http;
+    /** 迁移导入专用：读取超时 {@link #IMPORT_TIMEOUT}。 */
+    private final RestClient bulk;
+
     private final Map<String, CachedToken> tokens = new ConcurrentHashMap<>();
 
+    @org.springframework.beans.factory.annotation.Autowired
     public PassportServiceClient(PassportProperties props, StaffAuthProperties auth, JsonMapper json, Clock clock) {
+        this(props, auth, json, clock, TIMEOUT, IMPORT_TIMEOUT);
+    }
+
+    PassportServiceClient(
+            PassportProperties props,
+            StaffAuthProperties auth,
+            JsonMapper json,
+            Clock clock,
+            Duration timeout,
+            Duration importTimeout) {
         this.props = props;
         this.auth = auth;
         this.json = json;
         this.clock = clock;
         HttpClient jdk = HttpClient.newBuilder()
-                .connectTimeout(TIMEOUT)
+                .connectTimeout(timeout)
                 .version(HttpClient.Version.HTTP_1_1)
                 .build();
+        this.http = client(jdk, timeout);
+        this.bulk = client(jdk, importTimeout);
+    }
+
+    private static RestClient client(HttpClient jdk, Duration readTimeout) {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(jdk);
-        factory.setReadTimeout(TIMEOUT);
-        this.http = RestClient.builder().requestFactory(factory).build();
+        factory.setReadTimeout(readTimeout);
+        return RestClient.builder().requestFactory(factory).build();
     }
 
     @Override
@@ -135,7 +156,7 @@ public class PassportServiceClient implements PassportApi {
 
     @Override
     public ImportReport importStaff(ImportRequest req, boolean dryRun) {
-        Response r = call(HttpMethod.POST, appUri("/import", null, Map.of("dryRun", dryRun)), SCOPE_IMPORT, req);
+        Response r = call(bulk, HttpMethod.POST, appUri("/import", null, Map.of("dryRun", dryRun)), SCOPE_IMPORT, req);
         if (r.ok()) {
             return parse(r, b -> json.readValue(b, ImportReport.class));
         }
@@ -226,25 +247,36 @@ public class PassportServiceClient implements PassportApi {
      * 丢弃缓存的令牌重取一次。
      */
     private Response call(HttpMethod method, URI uri, String scope, Object body) {
+        return call(http, method, uri, scope, body);
+    }
+
+    private Response call(RestClient client, HttpMethod method, URI uri, String scope, Object body) {
         byte[] payload = body == null ? null : json.writeValueAsBytes(body);
-        Response r = sendWithToken(method, uri, scope, payload);
+        Response r = sendWithToken(client, method, uri, scope, payload);
         if (r.status() == 401 || (r.status() == 403 && "insufficient_scope".equals(errorCode(r)))) {
             tokens.remove(scope);
-            r = sendWithToken(method, uri, scope, payload);
+            r = sendWithToken(client, method, uri, scope, payload);
         }
         return r;
     }
 
-    private Response sendWithToken(HttpMethod method, URI uri, String scope, byte[] payload) {
+    private Response sendWithToken(RestClient client, HttpMethod method, URI uri, String scope, byte[] payload) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token(scope));
-        return send(method, uri, headers, payload == null ? null : MediaType.APPLICATION_JSON, payload);
+        return send(client, method, uri, headers, payload == null ? null : MediaType.APPLICATION_JSON, payload);
     }
 
     private Response send(HttpMethod method, URI uri, HttpHeaders headers, MediaType type, byte[] payload) {
+        return send(http, method, uri, headers, type, payload);
+    }
+
+    private Response send(
+            RestClient client, HttpMethod method, URI uri, HttpHeaders headers, MediaType type, byte[] payload) {
         try {
-            RestClient.RequestBodySpec spec =
-                    http.method(method).uri(uri).headers(h -> h.addAll(headers)).accept(MediaType.APPLICATION_JSON);
+            RestClient.RequestBodySpec spec = client.method(method)
+                    .uri(uri)
+                    .headers(h -> h.addAll(headers))
+                    .accept(MediaType.APPLICATION_JSON);
             if (payload != null) {
                 spec.contentType(type).body(payload);
             }
