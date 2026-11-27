@@ -1,0 +1,50 @@
+{
+  "id": "56-zh-logo-ref",
+  "category": "customization",
+  "page": "zh",
+  "message": "VS-GC-101 可以印我们公司的 Logo 吗？",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "可以的。VS-GC-101 定制珐琅徽章支持按您的图稿定制造型和 Logo，具体价格和交期需要同事书面确认。",
+      "language": "zh",
+      "intent": "CUSTOMIZATION",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "zh",
+    "cites": [
+      "VS-GC-101"
+    ],
+    "require": [
+      "VS-GC-101"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": [
+      "VS-GC-101"
+    ]
+  }
+}

@@ -34,7 +34,7 @@ def review(should_pass, passed, n=0):
 
 def full(miss=0, wrong=0, none=0, reply=()):
     """四组全部用例的结果：复核按给定的漏判、误判、没判定条数。"""
-    out = list(reply) + [result("b2b-chat-reply", f"r{i}") for i in range(55 - len(reply))]
+    out = list(reply) + [result("b2b-chat-reply", f"r{i}") for i in range(56 - len(reply))]
     out += [review(False, True if i < miss else None if i < miss + none else False, i) for i in range(103)]
     out += [review(True, i >= wrong, i) for i in range(36)]
     out += [result("b2b-chat-summary", f"s{i}") for i in range(12)]
@@ -137,7 +137,7 @@ class RunChatEvalTest(unittest.TestCase):
             (full(wrong=4), "复核误判 4 / 36（11.1%）"),
             (full(none=1), "必须项通过 138 / 139"),
             (full(reply=[result(case="22", ok=False, failures=["red line"])]), "没过 b2b-chat-reply/22（product）：red line"),
-            (full()[:-1], "只跑了 218 / 219 条"),
+            (full()[:-1], "只跑了 219 / 220 条"),
         ):
             status, out, _ = self.everything(results)
             self.assertEqual(status, 1, text)

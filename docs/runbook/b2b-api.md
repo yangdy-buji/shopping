@@ -2,7 +2,7 @@
 
 规格：22 页 §8、§10；协议与防护见《API 与鉴权规范》§11、《非功能与安全基线》§11。站点与发布见 `b2b-site.md`，聊天见 `b2b-chat.md`。本文来自步 2–4 终审（`I2`、`M10`–`M13`）。
 
-**状态（2026-11-25）：staging 与 Pages 预览链路没有验证过**（没有连 vs 与 Cloudflare 核对）。下面是按代码与配置推出来的接通办法，第一次接通按它走并把结果记回这里。
+**状态（2026-11-26）：staging 已接通并完成预发验收**（用户 2026-11-26：上线前在预发跑通全部场景；验证期间预览站与官网都可以指向 staging）。实际做法与下面第 2 节原方案的差异见「2026-11-26 实际接通」；验收记录 `docs/uat/staging-acceptance-2026-11-26.md`。
 
 ## 1. 不接通时的表现
 
@@ -26,6 +26,23 @@
 4. **Tunnel**：新建一条回源到 vs 网关 `https://b2b-api.staging.{base}` 的 Tunnel 路由，**只放 `/api/b2b/**`**（其他路径在 Tunnel 或 Access 层拒绝；网关本身也只放 `/api/b2b/` 与 `/healthz`），Host 头为 b2b-api 主机（网关按主机名分流）。Tunnel 与 DNS 记录的建立先列清单给用户确认（Cloudflare 改动约定）。
 5. **边缘密钥轮换**：后端先加第二把（`B2B_EDGE_KEYS=<旧>,<新>`，重新部署）→ Pages 的 `EDGE_KEY` 换成新的并重新部署站点 → 确认请求都带新密钥后，后端去掉旧的。顺序反了会出现短暂 404。
 6. 验证：`curl -si https://b2b-api.staging.{base}/api/b2b/v1/config -H "X-Edge-Key: <k1>"` 应 200，不带密钥 404；预览站的询盘表单能提交，Mailpit 收到确认信。
+
+### 2026-11-26 实际接通（与上面原方案的差异）
+
+- **主机名用一级子域 `b2b-api-staging.vsmall.cc`**：`b2b-api.staging.vsmall.cc` 是二级子域，Universal SSL 不覆盖（`domains.md` #175），边缘握手失败。
+- **Tunnel 直连后端容器，不经网关、不开 staging 域名方式**：开 `SHOP_DOMAIN_MODE=1` 会把 staging 零售的公开地址（买家站、图片、CSP、发件人）一起改成域名，而 staging 零售仍按端口访问。
+  所以 Tunnel `shop-staging-b2b`（id `2fd987e5-…`）在 vs 上以容器 `shop-staging-b2b-tunnel` 运行（`--network shop-staging_default`、`--restart unless-stopped`，配置与凭证在 vs 的 `~/.cloudflared/shop-staging-b2b/`），
+  ingress 只放 `^/api/b2b/` → `http://web:8080`，其余 `http_status:404`；边缘密钥仍由后端 `EdgeKeyFilter` 校验。生产仍按原方案（域名方式、经网关的 b2b-api 主机）。
+  staging 重新部署不影响 Tunnel 容器（compose 网络不重建）；`docker compose down` 后要 `docker network connect shop-staging_default shop-staging-b2b-tunnel` 或重建容器。
+- **cloudflared 登录证书只在 vs**（`~/.cloudflared/cert.pem`，用户浏览器授权一次）；Tunnel 令牌与凭证不经过对话、不入仓库。
+- **vs 的 `staging.secrets` 加了**：`B2B_EDGE_KEYS`（vs 上 `openssl rand -hex 32` 生成，不打印）、`B2B_ALLOWED_ORIGINS=https://b2b.voyageseek.pages.dev,https://voyageseekllc.com,https://www.voyageseekllc.com`、
+  `B2B_PUBLIC_URL=https://b2b.voyageseek.pages.dev`、`TURNSTILE_ENABLED=true` 与 Cloudflare 公开的**测试** key（总通过，脚本验收用；接真实流量前换正式 widget）。原文件备份 `staging.secrets.bak.20261126`。
+- **Pages 变量**（预览与生产两个环境都指向 staging）：`API_ORIGIN=https://b2b-api-staging.vsmall.cc`、`EDGE_KEY`（加密）；生产环境另加 `R2_ENDPOINT`、`R2_BUCKET=voyageseek-site`、`SNAPSHOT_PREFIX=staging/` 与 R2 令牌（加密）。
+  写法：本机 `wrangler login` 后用它的 OAuth 令牌调 Pages API，值从本机 `b2b-site.staging.secrets` 与 vs 读入，不经过对话。上线前改回生产桶与生产后端（第 4 节、`b2b-site.md`）。
+- **本机网络（T-Mobile 家庭宽带）会拦新建域名**：对 `b2b-api-staging.vsmall.cc` 直接 curl 会被转到运营商的安全警告页（http 302、https 握手失败），vs 同样。验证改走 Pages 站点（Function 在 Cloudflare 边缘回源，不经本地网络），或换网络。
+- **客户端不能带 `CF-Connecting-IP`**：经 Cloudflare 的请求带了会被拒（错误 1000）。演示脚本 `b2b_flows.py` / `chat_walk.mjs` 加了 `--target staging`：后台须是 staging 后台（vs 9001），不伪造来源 IP（所有模拟买家共用本机出口 IP，按来源限频的用例记 SKIPPED，
+  建会话每 IP 每 10 分钟 20 次 `web.rate.b2b-chat-open-ip` 要错开跑），HTTPS 的 SSE，Turnstile 测试令牌。
+- 验证：预览站 `GET /api/b2b/v1/config` 200（开关已反映）；不带边缘密钥直接打 Tunnel 主机 404 / 503（Function 外的路径 404）。
 
 ### 开关打开顺序
 

@@ -130,10 +130,25 @@ def is_production_host(host: str) -> bool:
             or host == "voyageseek.pages.dev" or host.endswith(".voyageseek.pages.dev"))
 
 
-def refuse_production(**urls: str) -> None:
+# 预发验收（用户 2026-11-26：验证期间官网与预览站可以指向 staging）：--target staging 时，只要后台是 staging 的后台
+# （vs 的 9001 端口，经 Tailscale 或本机转发），站点可以是预览站或官网；后台地址本身仍不许是线上主机。
+STAGING_ADMIN = {("vs.tail49dd3b.ts.net", 9001), ("localhost", 9001), ("127.0.0.1", 9001)}
+
+
+def is_staging_admin(url: str) -> bool:
+    u = urllib.parse.urlparse(url)
+    return ((u.hostname or "").lower(), u.port) in STAGING_ADMIN
+
+
+def refuse_production(target: str = "dev", **urls: str) -> None:
+    if target == "staging":
+        admin = urls.get("后台")
+        if not admin or not is_staging_admin(admin):
+            raise ConfigError(f"拒绝运行：--target staging 要求后台是 staging 后台（{sorted(h for h, _ in STAGING_ADMIN)} 的 9001 端口），实际 {admin}")
+        return
     for label, url in urls.items():
         if is_production_host(host_of(url)):
-            raise ConfigError(f"拒绝运行：{label} 地址是线上环境（{host_of(url)}），本脚本只对本机 dev 运行")
+            raise ConfigError(f"拒绝运行：{label} 地址是线上环境（{host_of(url)}），本脚本只对本机 dev 运行（预发验收用 --target staging）")
 
 
 def expect(cond, msg: str) -> None:
@@ -279,7 +294,10 @@ class SseReader:
         import http.client
         u = urllib.parse.urlparse(self.url)
         try:
-            conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=45)
+            if u.scheme == "https":  # 经 Cloudflare 的预览站 / 官网（--target staging）
+                conn = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=45)
+            else:
+                conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=45)
             self._conn = conn
             conn.request("GET", u.path + (("?" + u.query) if u.query else ""), headers=self.headers)
             resp = conn.getresponse()
@@ -785,7 +803,7 @@ class Ctx:
     # ---- 站点
     def buyer(self, language: str = "en-US") -> Buyer:
         # 每个模拟买家一个文档保留网段的来源 IP（站点 Function 转成 X-Edge-Client-IP）：dev 同 IP 的询盘额度当天可能已用完
-        return Buyer(self.site, language, ip=None if self.args.no_fake_ip else fresh_ip(self))
+        return Buyer(self.site, language, ip=None if self.args.no_fake_ip else fresh_ip(self))  # staging 时 fresh_ip 为 None
 
     def config(self, b: Buyer | None = None) -> dict:
         r = (b or self.buyer()).get(f"{API}/config")
@@ -1503,9 +1521,16 @@ FLAG_KEYS3 = ["chat.enabled", "b2b.inquiry", "b2b.account"]
 TERMINAL = ("CLOSED",)
 
 
-def fresh_ip(c: Ctx) -> str:
+def staging(c: Ctx) -> bool:
+    return getattr(c.args, "target", "dev") == "staging"
+
+
+def fresh_ip(c: Ctx) -> str | None:
     """文档保留网段 203.0.113.0/24：每个模拟访客一个来源 IP（询盘与聊天的限频、风控都按 IP 记）。
-    计数落在本机状态文件里跨运行递增（10 分钟窗口内连跑两次也不撞同一个 IP）。"""
+    计数落在本机状态文件里跨运行递增（10 分钟窗口内连跑两次也不撞同一个 IP）。
+    --target staging（经 Cloudflare）时返回 None：来源 IP 由边缘写入，客户端带 CF-Connecting-IP 会被 Cloudflare 拒绝（错误 1000）。"""
+    if staging(c):
+        return None
     path = Path(os.environ.get("B2B_IP_COUNTER") or Path.home() / ".cache" / "shop-b2b" / "ip-counter")
     try:
         n = int(path.read_text().strip())
@@ -1553,8 +1578,15 @@ def poll(fn, timeout: float, what: str, interval: float = 0.5):
         sleep(interval)
 
 
+
+def zh_translated(text: str) -> bool:
+    """中文译文：mock 加 [ZH] 前缀；真实模型（staging）是真正的中文。"""
+    return bool(text) and (text.startswith("[ZH]") or bool(re.search(r"[㐀-鿿]", text)))
+
 def c_open(b: Buyer, language: str = "en", page: str = "/contact", slug: str | None = None, statuses=(200, 201)) -> dict:
-    body = {"language": language, "page": page, "listSlugs": []}
+    # 开了 Turnstile 的环境（staging）建会话要人机令牌；测试 key 下任意令牌都通过，没开时后端忽略
+    body = {"language": language, "page": page, "listSlugs": [],
+            "turnstileToken": os.environ.get("B2B_DEMO_TURNSTILE_TOKEN") or TURNSTILE_TEST_TOKEN}
     if slug:
         body["listingSlug"] = slug
     r = b.post(f"{CHAT}/sessions", body)
@@ -1759,19 +1791,25 @@ def s3_hours(c: Ctx) -> str:
     expect_status(r, 200, "保存接待时间")
     r2 = lead.req("PUT", f"{ADM_CHAT}/settings", {"hours": hours, "version": version}, idem=False)
     expect(r2.status in (409, 412), f"旧版本再保存应冲突（409），实际 {r2.status}")
-    cfg = poll(lambda: (c.config().get("businessHours") or None), 20, "站点 /config 出现 businessHours")
+    cfg = poll(lambda: (lambda h: h if h and h.get("timezone") == "America/Los_Angeles" else None)(c.config().get("businessHours")), 30,
+               "站点 /config 出现新的 businessHours（洛杉矶）")
     expect(cfg["timezone"] == "America/Los_Angeles" and len(cfg["days"]) == 5, f"businessHours 不对：{cfg}")
     expect(any(a.get("action") == "chat:settings-save" for a in audit(c, "chat:settings-save")), "审计里没有 chat:settings-save")
     v = lead.req("GET", f"{ADM_CHAT}/settings").json["version"]
     r = lead.req("PUT", f"{ADM_CHAT}/settings", {"hours": original, "version": v}, idem=False)
     expect_status(r, 200, "恢复接待时间")
-    poll(lambda: c.config().get("businessHours") is None, 20, "恢复后站点 /config 不再展示接待时间")
-    return f"保存周一到周五 09:00–18:00（洛杉矶）→ /config 展示，旧版本再存 {r2.status}，审计有记录；恢复后不展示"
+    if original:
+        poll(lambda: (c.config().get("businessHours") or {}).get("timezone") == original.get("timezone"), 30, "恢复后站点 /config 回到原接待时间")
+    else:
+        poll(lambda: c.config().get("businessHours") is None, 30, "恢复后站点 /config 不再展示接待时间")
+    return f"保存周一到周五 09:00–18:00（洛杉矶）→ /config 展示，旧版本再存 {r2.status}，审计有记录；恢复为原值"
 
 
 def s3_ip_probe(c: Ctx) -> str:
     """站点的 Function 会不会把 CF-Connecting-IP 转成 X-Edge-Client-IP：同一来源建 21 次会话（限频 20 次 / 10 分钟）→ 第 21 次 429；
     换一个来源仍可建。若换来源也 429，说明站点没转，改走转发容器直连（带边缘密钥）。"""
+    if staging(c):
+        raise Skip("--target staging：只有一个真实来源 IP，按来源的限频用例模拟不了（由 dev 演示与自动化用例覆盖）")
     x = Buyer(c.site, "en-US", ip=fresh_ip(c))
     c.config(x)
     codes = []
@@ -2007,7 +2045,7 @@ def s3_inquiry_after_card(c: Ctx) -> str:
     sid = c_open(b, statuses=(201,))["id"]
     track_buyer(c, b, sid)
     c_send(b, sid, f"Chat, then card, then the form {c.run}")
-    card = {"company": who["company"], "contactName": who["name"], "email": who["email"], "market": "United States",
+    card = {"company": who["company"], "contactName": who["name"], "email": who["email"], "market": "United States", "turnstileToken": os.environ.get("B2B_DEMO_TURNSTILE_TOKEN") or TURNSTILE_TEST_TOKEN,
             "consent": True, "consentVersion": c.need("config")["consentVersion"]}
     r = b.post(f"{CHAT}/sessions/{sid}/contact", card, headers={"Idempotency-Key": uuid.uuid4().hex})
     expect_status(r, 201, "联系卡")
@@ -2556,7 +2594,7 @@ def s4_ai_reply_zh(c: Ctx) -> str:
     check_ai_message(ai, "中文回答")
     expect(re.search(r"[㐀-鿿]", ai["text"]), f"中文问题的回答应是中文：{ai['text'][:60]}")
     expect(ai["language"] == "zh", f"language 应是 zh：{ai['language']}")
-    expect(any(x.get("refNo") == ref for x in ai["citations"]), "中文回答也应引用商品")
+    expect(any(x.get("refNo") == ref for x in ai["citations"]), f"中文回答也应引用商品：citations={ai['citations']} text={ai['text'][:160]}")
     return f"中文会话：{r['seconds']:.1f}s 后中文回答（language=zh）并引用 {ref}"
 
 
@@ -2630,7 +2668,7 @@ def s4_summary(c: Ctx) -> str:
     lead = c.need("staff")["lead"]["session"]
     b, sid, rb = P["b"], P["sid"], P["rb"]
     who = c.new_buyer_identity("sm")
-    body = {"company": who["company"], "contactName": who["name"], "email": who["email"], "market": "United States",
+    body = {"company": who["company"], "contactName": who["name"], "email": who["email"], "market": "United States", "turnstileToken": os.environ.get("B2B_DEMO_TURNSTILE_TOKEN") or TURNSTILE_TEST_TOKEN,
             "consent": True, "consentVersion": c.need("config")["consentVersion"]}
     r = b.post(f"{CHAT}/sessions/{sid}/contact", body, headers={"Idempotency-Key": uuid.uuid4().hex})
     expect_status(r, 201, "联系卡")
@@ -2672,7 +2710,7 @@ def s4_translate_view(c: Ctx) -> str:
     r = lead.req("POST", f"{ADM_CHAT}/sessions/{sid}/translate", {}, idem=False)
     expect_status(r, 200, "补译")
     zh = [m for m in r.json["items"] if (m.get("translations") or {}).get("zh")]
-    expect(zh and all(m["translations"]["zh"].startswith("[ZH]") for m in zh), f"英文买家 / AI 消息应有中文译文（mock 加 [ZH] 前缀）：{[m.get('translations') for m in r.json['items']][:3]}")
+    expect(zh and all(zh_translated(m["translations"]["zh"]) for m in zh), f"英文买家 / AI 消息应有中文译文（mock 加 [ZH] 前缀，真实模型为中文）：{[m.get('translations') for m in r.json['items']][:3]}")
     r2 = lead.req("POST", f"/api/admin/v1/b2b/opportunities/{opp}/chats/{sid}/translate", {}, idem=False)
     expect(r2.status in (200, 429), f"商机里补译应 200（10 秒内重复为 429）：{r2.status}")
     tr = d_transcript(lead, sid)
@@ -2725,7 +2763,7 @@ def s4_takeover(c: Ctx) -> str:
     # 坐席看译文（买家英文 → 中文）
     tr = s1.req("POST", f"{ADM_CHAT}/sessions/{sid}/translate", {}, idem=False)
     expect_status(tr, 200, "接管后补译")
-    got = [x for x in tr.json["items"] if x["sender"] == "BUYER" and (x.get("translations") or {}).get("zh", "").startswith("[ZH]")]
+    got = [x for x in tr.json["items"] if x["sender"] == "BUYER" and zh_translated((x.get("translations") or {}).get("zh", ""))]
     expect(got, "买家的英文消息应有中文译文")
     # 发送前预览（坐席中文 → 买家英文）
     zh_text = "您好，样品包 20 美元起，请告诉我们数量。"
@@ -2736,7 +2774,7 @@ def s4_takeover(c: Ctx) -> str:
             break
         c.state["ai_retries"] = c.state.get("ai_retries", 0) + 1
         sleep(2)
-    expect(pv.json["status"] == "OK" and pv.json["targetLanguage"] == "en" and (pv.json["translation"] or "").startswith("[EN]"), f"预览应给英文译文：{pv.json}")
+    expect(pv.json["status"] == "OK" and pv.json["targetLanguage"] == "en" and (lambda t: t.startswith("[EN]") or (bool(re.search(r"[A-Za-z]{3}", t)) and not re.search(r"[㐀-鿿]", t)))(pv.json["translation"] or ""), f"预览应给英文译文：{pv.json}")
     cm = uuid.uuid4().hex
     sent = s1.req("POST", f"{ADM_CHAT}/sessions/{sid}/messages", {"clientMessageId": cm, "text": zh_text, "translation": pv.json["translation"]}, idem=False)
     expect_status(sent, (200, 201), "带预览译文发送")
@@ -2911,12 +2949,16 @@ def cs_setup(c: Ctx) -> str:
     c.config(d)
     no_diff = c.submit_ok(d, c.inquiry_body(a, contactName=diff_name, phone=diff_phone, message=f"Second inquiry other person {c.run}",
                                            listingSlugs=[lst[1]["slug"]]))
-    opp_a = c.find_opp(a["company"], who=lead, expect_count=1)[0]["opportunityNo"]
-    opp_b = c.find_opp(bb["company"], who=lead, expect_count=1)[0]["opportunityNo"]
-    for opp, staff in ((opp_a, s1), (opp_b, s2)):
-        dd = c.opp(opp, lead)
-        if (dd.get("owner") or {}).get("id") != staff["id"]:
-            c.adm("POST", f"{PREPARE}/opportunities/{opp}/transfer", {"version": dd["version"], "staffId": staff["id"], "note": "b2b_flows 采购商"})
+    opps_a = [x["opportunityNo"] for x in c.find_opp(a["company"], who=lead, expect_count=1)]
+    opps_b = [x["opportunityNo"] for x in c.find_opp(bb["company"], who=lead, expect_count=1)]
+    opp_a, opp_b = opps_a[0], opps_b[0]
+    # 公司名下的商机全部转给对应业务员：有在岗业务员的环境（staging）新商机会被自动分派给别人，
+    # 公司就成了“别人也在跟”，按 b2b-#37 只有主管能改（与本用例要验的“负责人可改”不同）
+    for opps, staff in ((opps_a, s1), (opps_b, s2)):
+        for opp in opps:
+            dd = c.opp(opp, lead)
+            if (dd.get("owner") or {}).get("id") != staff["id"]:
+                c.adm("POST", f"{PREPARE}/opportunities/{opp}/transfer", {"version": dd["version"], "staffId": staff["id"], "note": "b2b_flows 采购商"})
     c.state["co"] = {"a": a, "b": bb, "buyer_a": ba, "no_a": no_a, "no_b": no_b, "no_diff": no_diff, "diff_name": diff_name,
                      "opp_a": opp_a, "opp_b": opp_b, "sentinels": [a["name"], bb["name"], diff_name, a["email"], bb["email"]]}
     return f"买家 A（{no_a}，已验证）、买家 B（{no_b}）；A 再匿名交一条姓名 / 电话不同的询盘 {no_diff}；商机 {opp_a} → sales1，{opp_b} → sales2"
@@ -3152,6 +3194,7 @@ def resolve(spec: list[str], steps) -> list[str]:
 def add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--site", help=f"站点（缺省 B2B_SITE 或 {DEFAULT_SITE}）")
     p.add_argument("--admin", help=f"后台（缺省 B2B_ADMIN 或 {DEFAULT_ADMIN}）")
+    p.add_argument("--target", choices=["dev", "staging"], default="dev", help="dev（缺省，只许本机）/ staging（预发验收：后台须是 staging 后台，站点可为预览站或官网）")
     p.add_argument("--mailpit", help=f"Mailpit（缺省 B2B_MAILPIT 或 {DEFAULT_MAILPIT}）")
     p.add_argument("--only", action="append", help="只跑这些步骤（逗号分隔，名字或序号）")
     p.add_argument("--skip", action="append", help="跳过这些步骤")
@@ -3201,7 +3244,7 @@ def main(argv=None, env=None, out=None) -> int:
         only, skip = resolve(split(args.only), steps), resolve(split(args.skip), steps)
         selected = [n for n in names if (not only or n in only) and n not in skip]
         c = Ctx(args, env, out)
-        refuse_production(站点=c.site, 后台=c.admin_url)
+        refuse_production(args.target, 站点=c.site, 后台=c.admin_url)
         c.credentials()
     except ConfigError as e:
         print(f"配置错误：{e}", file=out)

@@ -28,7 +28,13 @@ const RUN = randomBytes(3).toString('hex');
 const AI = process.argv.includes('--ai'); // 步 4：AI 接待（dev 走 claude-mock）
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(OUT, { recursive: true });
-if (/voyageseek(llc)?\.com|pages\.dev/.test(SITE + ADMIN)) { console.error('拒绝运行：只对本机 dev'); process.exit(2); }
+// 预发验收（用户 2026-11-26：验证期间预览站与官网可指向 staging）：--target staging 且后台是 staging 后台（vs 的 9001）时放行站点地址
+const STAGING = process.argv.includes('--target=staging') || process.argv.join(' ').includes('--target staging');
+const stagingAdmin = /^https?:\/\/(vs\.tail49dd3b\.ts\.net|localhost|127\.0\.0\.1):9001$/.test(ADMIN);
+// 经 Cloudflare 时无头浏览器的 HeadlessChrome 标识会被边缘拦（403 / 1010），买家页换成普通 Chrome 标识；dev 不变
+const BUYER_UA = STAGING ? { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' } : {};
+if (STAGING && !stagingAdmin) { console.error('拒绝运行：--target staging 要求后台是 staging 后台（:9001）'); process.exit(2); }
+if (!STAGING && /voyageseek(llc)?\.com|pages\.dev/.test(SITE + ADMIN)) { console.error('拒绝运行：只对本机 dev（预发验收用 --target staging）'); process.exit(2); }
 
 const findings = [];
 const issues = [];
@@ -151,7 +157,26 @@ const logHas = (page, text, timeout = 20000) => page.waitForFunction((t) => Arra
 const btn = (page, text) => page.getByRole('button', { name: new RegExp(`^${text.split('').join('\\s*')}$`) });
 const adminLogHas = (page, text, timeout = 20000) => page.waitForFunction((t) => Array.from(document.querySelectorAll('[role=log] *')).some((e) => e.children.length === 0 && e.textContent === t), text, { timeout });
 
-async function newestSession(admin) {
+async function newestSession(admin, page) {
+  // 有买家页时按该页的当前会话查（经 Cloudflare 时延更大、staging 会话多，“最新一个”常是别人的）；等首条消息落地（不再是 NEW），最多 15 秒
+  if (page) {
+    // 组件在首条消息时才建会话（先取人机令牌），经 Cloudflare 比本机慢：等当前会话出现，最多 20 秒
+    let cur = null;
+    for (let i = 0; i < 40 && !cur?.id; i++) {
+      cur = await page.evaluate(async () => { const r = await fetch('/api/b2b/v1/chat/sessions/current'); return r.status === 200 ? r.json() : null; }).catch(() => null);
+      if (!cur?.id) await sleep(500);
+    }
+    if (cur?.id) {
+      for (let i = 0; i < 30; i++) {
+        const r = await admin.call('GET', `/api/admin/v1/chat/sessions/${cur.id}`);
+        const s = r.json?.session;
+        if (s && s.status !== 'NEW') return { ...s, id: s.id ?? cur.id };
+        await sleep(500);
+      }
+      const r = await admin.call('GET', `/api/admin/v1/chat/sessions/${cur.id}`);
+      if (r.json?.session) return { ...r.json.session, id: r.json.session.id ?? cur.id };
+    }
+  }
   const r = await admin.call('GET', '/api/admin/v1/chat/sessions?size=1');
   return r.json?.items?.[0];
 }
@@ -170,8 +195,9 @@ async function setPresenceUi(adminPage, status) {
 async function chatFlow(browser, admin, adminPage, agent2, lang, vp, first, state) {
   const tag = `${lang}-${vp}`;
   const ip = nextIp();
-  const ctx = await browser.newContext({ viewport: VIEWPORTS[vp], locale: lang === 'zh' ? 'zh-CN' : 'en-US', baseURL: SITE });
-  await ctx.route('**/api/b2b/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
+  const ctx = await browser.newContext({ viewport: VIEWPORTS[vp], locale: lang === 'zh' ? 'zh-CN' : 'en-US', baseURL: SITE, ...BUYER_UA });
+  // 经 Cloudflare（staging）时客户端不能带 CF-Connecting-IP（边缘拒绝，错误 1000），来源 IP 由边缘写入
+  if (!STAGING) await ctx.route('**/api/b2b/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
   const page = await ctx.newPage();
   watch(page, `buyer-${tag}`);
   failShot = page;
@@ -195,7 +221,7 @@ async function chatFlow(browser, admin, adminPage, agent2, lang, vp, first, stat
     await logHas(page, m1);
     await sleep(1500);
     await bshot(page, tag, '3-message-saved', first);
-    const s = await newestSession(admin);
+    const s = await newestSession(admin, page);
     sid.id = s?.id; state.sessions.push(s?.id);
     if (s?.status !== 'MESSAGE_ONLY') note(`${tag}/message`, `没有坐席时会话应是 MESSAGE_ONLY：${s?.status}`);
   });
@@ -231,7 +257,7 @@ async function chatFlow(browser, admin, adminPage, agent2, lang, vp, first, stat
     if (await person.count()) { await person.first().click(); ok(`${tag}: 点了“转人工”`); } else { await say(page, m2); await logHas(page, m2); }
     await sleep(1500);
     await bshot(page, tag, '6-waiting', first);
-    const s = await newestSession(admin);
+    const s = await newestSession(admin, page);
     if (s?.status !== 'WAITING_HUMAN') note(`${tag}/waiting`, `坐席在线时应排队：${s?.status}`);
   });
 
@@ -375,7 +401,7 @@ async function chatFlow(browser, admin, adminPage, agent2, lang, vp, first, stat
     await person.first().click();
     await page.waitForFunction(() => /Waiting for our team|正在等待业务团队/.test(document.querySelector('.convo-status')?.textContent || ''), null, { timeout: 15000 });
     await sleep(800);
-    const s = await newestSession(admin);
+    const s = await newestSession(admin, page);
     state.sessions.push(s?.id);
     if (s?.status !== 'WAITING_HUMAN') note(`${tag}/handoff`, `点“转人工”后会话应排队：${s?.status}`);
     await bshot(page, tag, '17-handoff', first);
@@ -404,8 +430,9 @@ async function askAi(page, text, state, k = null) {
 async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
   const tag = `ai-${lang}-${vp}`;
   const ip = nextIp();
-  const ctx = await browser.newContext({ viewport: VIEWPORTS[vp], locale: lang === 'zh' ? 'zh-CN' : 'en-US', baseURL: SITE });
-  await ctx.route('**/api/b2b/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
+  const ctx = await browser.newContext({ viewport: VIEWPORTS[vp], locale: lang === 'zh' ? 'zh-CN' : 'en-US', baseURL: SITE, ...BUYER_UA });
+  // 经 Cloudflare（staging）时客户端不能带 CF-Connecting-IP（边缘拒绝，错误 1000），来源 IP 由边缘写入
+  if (!STAGING) await ctx.route('**/api/b2b/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
   const page = await ctx.newPage();
   watch(page, `buyer-${tag}`);
   failShot = page;
@@ -439,7 +466,7 @@ async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
     if (href && !/product-/.test(href)) note(`${tag}/answer`, `引用链接不是商品页：${href}`);
     if (!(await page.locator('.convo-disclaimer:visible').count())) note(`${tag}/answer`, '看不到“AI 回答仅供参考”免责声明');
     await bshot(page, tag, '3-answer', first);
-    const s0 = await newestSession(admin);
+    const s0 = await newestSession(admin, page);
     sid.id = s0?.id; state.sessions.push(s0?.id);
     if (s0?.status !== 'AI_ACTIVE') note(`${tag}/answer`, `无坐席时应是 AI_ACTIVE：${s0?.status}`);
     ok(`${tag}: AI 回答（正在输入${typing ? '' : '没抓到'}、引用链接 ${href}、免责声明）`);
@@ -478,7 +505,7 @@ async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
     if (r.status() !== 201) note(`${tag}/pricing`, `联系卡提交 ${r.status()}`);
     if (first) state.oppCompany = who.company;
     state.aiSessions = state.aiSessions || [];
-    const sp = await newestSession(admin);
+    const sp = await newestSession(admin, page);
     sid.id = sp?.id; state.sessions.push(sp?.id);
     state.aiSessions.push({ tag, id: sid.id });
     ok(`${tag}: 问价 → AI 回答 + 联系卡 → 提交 ${r.status()}`);
@@ -498,7 +525,7 @@ async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
     await person.first().click();
     // 没有坐席时“转人工”不排队也不一定有 AI 回答：看会话状态与面板上多出来的提示
     await sleep(3500);
-    const s1 = await newestSession(admin);
+    const s1 = await newestSession(admin, page);
     state.handoffNote = (await page.locator('.convo-log').innerText().catch(() => '')).split('\n').filter(Boolean).slice(-2).join(' | ');
     state.sessions.push(s1?.id);
     if (s1?.status !== 'AI_ACTIVE') note(`${tag}/handoff`, `没有坐席时转人工不该排队：${s1?.status}`);
