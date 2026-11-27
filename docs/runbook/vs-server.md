@@ -88,3 +88,19 @@ scripts/deploy-dev-local.sh                                           # 本机�
 - dev `shop_paypal-mock-data` → vs `shop-mocks_paypal-mock-data`：停本机 paypal-mock 后 tar 经 ssh 流过去，`state.json` sha256 一致；其余模拟服务状态在内存里，迁移后重置（easypost 轨迹、cj 订单、ayrshare / zernio 帖子等，属预期）。
 - staging（本机已停 16 小时）`mysql-data`、`minio-data`、`opensearch-data`、`lgtm-data`、`paypal-mock-data` → vs：目标卷先由 compose 在 vs 上创建（带 compose 标签），再 tar 经 ssh 流过去；逐文件 sha256 与属主 / 权限比对一致（mysql 卷只有 `mysql.sock` 符号链接属主不同，无影响）。迁移后 vs 上 MySQL 258 张表、Flyway 202612228951、97 个订单。
 - 开发机 staging 当前版本镜像 `shop-app / shop-buyer-web / shop-admin-web:4f83eecd` 经 `docker save | docker load` 搬到 vs，保留 N−1 回滚能力。
+
+## 6. staging 的公网域名（2026-11-27）
+
+用户决定：staging 经 Cloudflare Tunnel 对外，主机名用一级子域（Universal SSL 覆盖，domains.md #175）。vs 与开发机的出口是运营商共享地址（入站不通），所以不配 A 记录，一律经隧道。
+
+| 主机名 | 隧道回源 | 用途 |
+| --- | --- | --- |
+| `www-staging.vsmall.cc`、`staging.vsmall.cc`（301 到 www） | `http://gateway:80` | 买家站 |
+| `admin-staging.vsmall.cc` | `http://gateway:80` | 管理后台；Passport 回调 `/api/admin/v1/auth/passport/callback`、事件 `/api/admin/v1/auth/passport/events` |
+| `open-staging.vsmall.cc`、`hooks-staging.vsmall.cc`、`static-staging.vsmall.cc`、`media-staging.vsmall.cc`、`go-staging.vsmall.cc` | `http://gateway:80` | 开放平台、回调、商品图、直传、短链 |
+| `b2b-api-staging.vsmall.cc` | `http://web:8080`（只放 `/api/b2b/`） | B2B 官网接口（2026-11-26 起） |
+
+- 隧道是 `shop-staging-b2b`（容器 `shop-staging-b2b-tunnel`，配置 vs 的 `~/.cloudflared/shop-staging-b2b/config.yml`，改后 `docker restart shop-staging-b2b-tunnel`）；DNS 为各主机名指向 `<隧道 id>.cfargotunnel.com` 的代理 CNAME。
+- `ops-staging` 不经隧道（网关只允许内网来源），Grafana 仍用 `http://localhost:13001`（vs 上）。模拟服务的批准页 / 面单、Mailpit（`:18025`）、MinIO 控制台只在 tailnet 内经 `vs.lykoi-qilin.ts.net` 可达。
+- 旧端口 `:9000` / `:9001` 照常可用（冒烟与演示脚本），但员工登录切到 Passport 后后台须经 `admin-staging` 域名登录（回调地址固定）。
+
