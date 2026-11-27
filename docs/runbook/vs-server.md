@@ -1,21 +1,23 @@
 # 服务器 vs：dev 模拟服务与 staging（2026-11-22 起）
 
+> 2026-11-27：tailnet 的 MagicDNS 后缀从 `tail49dd3b` 变为 `lykoi-qilin`，旧名解析不到（ssh、模拟服务转发、dev 的 `MOCKS_HOST` 全部失效）。仓库与 `~/.ssh/config` 已改为 `*.lykoi-qilin.ts.net`；再变时同样全局替换，并 `launchctl kickstart -k gui/$(id -u)/com.yuanyuan.shop-mocks-tunnel`、重新部署 dev。
+
 用户决定（2026-11-22，设计变更 platform-spi #920）：开发机（16G Mac，Colima 12G）内存紧，把 **dev 的九个模拟服务** 和 **staging 整套** 迁到无头 Mac mini M4 `vs`（16G、10 核）。dev 的 MySQL、Redis、OpenSearch、MinIO、Mailpit、后端与前端仍在开发机；门禁仍在开发机；别的项目的容器（zc-*、doujin-* 等）不在本方案内。
 
 ## 1. 架构与地址
 
 | 机器 | compose 项目 | 容器 | 访问 |
 | --- | --- | --- | --- |
-| 开发机（Tailscale 名 `nym6.tail49dd3b.ts.net`） | `shop`（dev） | mysql、redis、opensearch、minio、mailpit、web、worker、buyer-web、admin-web、gateway | 买家站 http://localhost:8000、后台 http://localhost:8001（局域网 / Tailscale 同样可达 8000 / 8001） |
-| vs（`vs.tail49dd3b.ts.net`） | `shop-mocks`（dev 的模拟服务） | stripe-mock、easypost-mock、paypal-mock、claude-mock、posthog-mock、trend-mock、cj-mock、ayrshare-mock、zernio-mock | vs 上发布 12111–12119（全部网卡） |
-| vs | `shop-staging` | staging 全套（含 staging 自己的模拟服务 22111–22119，lgtm / alloy） | 买家站 http://vs.tail49dd3b.ts.net:9000、后台 :9001、商品图 :19100、Mailpit :18025 |
+| 开发机（Tailscale 名 `nym6.lykoi-qilin.ts.net`） | `shop`（dev） | mysql、redis、opensearch、minio、mailpit、web、worker、buyer-web、admin-web、gateway | 买家站 http://localhost:8000、后台 http://localhost:8001（局域网 / Tailscale 同样可达 8000 / 8001） |
+| vs（`vs.lykoi-qilin.ts.net`） | `shop-mocks`（dev 的模拟服务） | stripe-mock、easypost-mock、paypal-mock、claude-mock、posthog-mock、trend-mock、cj-mock、ayrshare-mock、zernio-mock | vs 上发布 12111–12119（全部网卡） |
+| vs | `shop-staging` | staging 全套（含 staging 自己的模拟服务 22111–22119，lgtm / alloy） | 买家站 http://vs.lykoi-qilin.ts.net:9000、后台 :9001、商品图 :19100、Mailpit :18025 |
 
 地址怎么走（跨机一律用 Tailscale MagicDNS 名，不写 IP：局域网地址是 DHCP 分配的；vs 上的容器经局域网访问开发机会被拒，Tailscale 可以）：
 
-- dev 后端（开发机容器）→ 模拟服务：`http://vs.tail49dd3b.ts.net:121xx`（`deploy/env/dev.env` 的 `MOCKS_HOST`，`scripts/lib/deploy-common.sh` 的 `derive_mocks` 推导 `STRIPE_BASE_URL` 等十个地址）。
-- 模拟服务 webhook（easypost / paypal / cj）→ dev 网关：`http://nym6.tail49dd3b.ts.net:8000/webhooks/…`（`MOCKS_CALLBACK_URL`）。
+- dev 后端（开发机容器）→ 模拟服务：`http://vs.lykoi-qilin.ts.net:121xx`（`deploy/env/dev.env` 的 `MOCKS_HOST`，`scripts/lib/deploy-common.sh` 的 `derive_mocks` 推导 `STRIPE_BASE_URL` 等十个地址）。
+- 模拟服务 webhook（easypost / paypal / cj）→ dev 网关：`http://nym6.lykoi-qilin.ts.net:8000/webhooks/…`（`MOCKS_CALLBACK_URL`）。
 - 开发机的浏览器、演示脚本、`./mvnw` 启动的后端 → `localhost:12111–12119`：launchd 常驻 ssh 端口转发到 vs（第 3 节）。PayPal 批准页、面单、Ayrshare / Zernio 假授权页、posthog 浏览器直发的地址都还是 `localhost`，runbook 与脚本里的 `localhost:121xx` 不用改。
-- staging：浏览器可达的地址（`PUBLIC_BUYER_URL`、`PUBLIC_ADMIN_URL`、`S3_PUBLIC_ENDPOINT` 与两个前端的 CSP、模拟服务的批准页 / 面单 / 授权页、`POSTHOG_BROWSER_HOST`）由 `deploy/env/staging.env` 的 `SHOP_PUBLIC_HOST=vs.tail49dd3b.ts.net` 推导（`derive_public_host`），对应端口（MinIO、Mailpit、模拟服务）在 vs 上监听全部网卡。staging 的运维脚本在 vs 上执行，脚本里的 `localhost:9000` 等原样成立。
+- staging：浏览器可达的地址（`PUBLIC_BUYER_URL`、`PUBLIC_ADMIN_URL`、`S3_PUBLIC_ENDPOINT` 与两个前端的 CSP、模拟服务的批准页 / 面单 / 授权页、`POSTHOG_BROWSER_HOST`）由 `deploy/env/staging.env` 的 `SHOP_PUBLIC_HOST=vs.lykoi-qilin.ts.net` 推导（`derive_public_host`），对应端口（MinIO、Mailpit、模拟服务）在 vs 上监听全部网卡。staging 的运维脚本在 vs 上执行，脚本里的 `localhost:9000` 等原样成立。
 
 ## 2. vs 的准备（已做，重装时照做）
 
@@ -59,7 +61,7 @@ tail -f ~/Library/Logs/shop-mocks-tunnel.log
 ssh vs-ts 'docker ps --format "{{.Names}}\t{{.Status}}"'            # shop-mocks-* 与 shop-staging-*
 DOCKER_HOST=ssh://vs-ts docker compose -f compose.yaml -p shop-mocks --profile mocks ps
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:12113/       # 经端口转发到 vs 的 paypal-mock（404 = 通）
-curl -fs http://vs.tail49dd3b.ts.net:9000/healthz                     # staging
+curl -fs http://vs.lykoi-qilin.ts.net:9000/healthz                     # staging
 ssh vs-ts 'colima ssh -- free -m'                                     # vs 的 VM 内存
 ```
 

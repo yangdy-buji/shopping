@@ -146,7 +146,7 @@ B2B 部署档不配 Stripe、EasyPost 密钥（`STRIPE_API_KEY=`、`EASYPOST_API
 `scripts/demo/b2b/catalog_publish.py`（只用标准库，自测 `python3 -I scripts/test_demo_b2b_catalog_publish.py`，随 script-tests 门禁跑）。只对 staging 与预览站运行：管理后台或站点地址是生产（`voyageseekllc.com` 及子域、`admin.*`、`voyageseek.pages.dev` 本体）时拒绝，退出码 2。
 
 ```bash
-export B2B_DEMO_ADMIN_URL=http://vs.tail49dd3b.ts.net:9001           # staging 后台
+export B2B_DEMO_ADMIN_URL=http://vs.lykoi-qilin.ts.net:9001           # staging 后台
 export B2B_DEMO_SITE_URL=https://b2b.voyageseek.pages.dev            # 缺省即此值
 export DEMO_ADMIN_EMAIL=… DEMO_ADMIN_PASSWORD=…                       # 账号需 b2b:publish、b2b:listing、b2b:kb；封禁步另需 product:review
 export DEMO_ADMIN_TOTP_SECRET=…    # 或 --totp-file ~/.config/yuanyuan/staging-admin-totp

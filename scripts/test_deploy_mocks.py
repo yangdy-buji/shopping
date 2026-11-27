@@ -21,7 +21,7 @@ PUBLIC_OUTPUTS = [
     "PUBLIC_BUYER_URL", "PUBLIC_ADMIN_URL", "S3_PUBLIC_ENDPOINT", "CSP_IMG_SRC", "CSP_CONNECT_SRC", "MOCKS_PUBLIC_HOST",
     "POSTHOG_BROWSER_HOST", "MINIO_BIND_ADDR", "MOCKS_BIND_ADDR", "MAILPIT_BIND_ADDR",
 ]
-VS = "vs.tail49dd3b.ts.net"
+VS = "vs.lykoi-qilin.ts.net"
 
 
 def call(fn, outputs, **env):
@@ -34,7 +34,7 @@ def call(fn, outputs, **env):
     return p.returncode, values, p.stderr
 
 
-REMOTE = {"MOCKS_HOST": VS, "MOCKS_DOCKER_HOST": "ssh://vs-ts", "MOCKS_CALLBACK_URL": "http://nym6.tail49dd3b.ts.net:8000/"}
+REMOTE = {"MOCKS_HOST": VS, "MOCKS_DOCKER_HOST": "ssh://vs-ts", "MOCKS_CALLBACK_URL": "http://nym6.lykoi-qilin.ts.net:8000/"}
 
 
 class DeriveMocksTest(unittest.TestCase):
@@ -62,9 +62,9 @@ class DeriveMocksTest(unittest.TestCase):
         self.assertEqual(v["YOUTUBE_BASE_URL"], f"http://{VS}:12117/youtube/v3")
         self.assertEqual(v["AYRSHARE_BASE_URL"], f"http://{VS}:12118/api")
         self.assertEqual(v["ZERNIO_BASE_URL"], f"http://{VS}:12119/api/v1")
-        self.assertEqual(v["EASYPOST_MOCK_WEBHOOK_URL"], "http://nym6.tail49dd3b.ts.net:8000/webhooks/logistics/easypost")
-        self.assertEqual(v["PAYPAL_MOCK_WEBHOOK_URL"], "http://nym6.tail49dd3b.ts.net:8000/webhooks/paypal")
-        self.assertEqual(v["CJ_MOCK_WEBHOOK_URL"], "http://nym6.tail49dd3b.ts.net:8000/webhooks/supply/cj/cj-main")
+        self.assertEqual(v["EASYPOST_MOCK_WEBHOOK_URL"], "http://nym6.lykoi-qilin.ts.net:8000/webhooks/logistics/easypost")
+        self.assertEqual(v["PAYPAL_MOCK_WEBHOOK_URL"], "http://nym6.lykoi-qilin.ts.net:8000/webhooks/paypal")
+        self.assertEqual(v["CJ_MOCK_WEBHOOK_URL"], "http://nym6.lykoi-qilin.ts.net:8000/webhooks/supply/cj/cj-main")
 
     def test_ports_follow_env_file(self):
         _, v, _ = call("derive_mocks", MOCK_OUTPUTS, STRIPE_MOCK_HOST_PORT="22111", CJ_MOCK_HOST_PORT="22116", **REMOTE)

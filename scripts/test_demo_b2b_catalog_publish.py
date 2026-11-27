@@ -413,7 +413,7 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(len(self.fx.world.runs), 1)  # 没发出任何请求
 
     def test_preview_host_allowed_by_guard(self):
-        cp.refuse_production("http://vs.tail49dd3b.ts.net:9001", "https://b2b.voyageseek.pages.dev")
+        cp.refuse_production("http://vs.lykoi-qilin.ts.net:9001", "https://b2b.voyageseek.pages.dev")
 
     def test_missing_env_exit_2(self):
         code, out = self.run_cli(env={})

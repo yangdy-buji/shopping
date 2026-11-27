@@ -30,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(OUT, { recursive: true });
 // 预发验收（用户 2026-11-26：验证期间预览站与官网可指向 staging）：--target staging 且后台是 staging 后台（vs 的 9001）时放行站点地址
 const STAGING = process.argv.includes('--target=staging') || process.argv.join(' ').includes('--target staging');
-const stagingAdmin = /^https?:\/\/(vs\.tail49dd3b\.ts\.net|localhost|127\.0\.0\.1):9001$/.test(ADMIN);
+const stagingAdmin = /^https?:\/\/(vs\.lykoi-qilin\.ts\.net|localhost|127\.0\.0\.1):9001$/.test(ADMIN);
 // 经 Cloudflare 时无头浏览器的 HeadlessChrome 标识会被边缘拦（403 / 1010），买家页换成普通 Chrome 标识；dev 不变
 const BUYER_UA = STAGING ? { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' } : {};
 if (STAGING && !stagingAdmin) { console.error('拒绝运行：--target staging 要求后台是 staging 后台（:9001）'); process.exit(2); }

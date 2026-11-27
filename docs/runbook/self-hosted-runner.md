@@ -5,7 +5,7 @@
 | 环境 | compose 项目 | 在哪台机器 | 端口（买家站 / 管理后台） | 部署 |
 | --- | --- | --- | --- | --- |
 | dev | `shop` | 开发机（模拟服务在 vs 的 `shop-mocks`） | 8000 / 8001 | 合并到 main 后 `deploy-dev` 工作流自动部署 |
-| staging | `shop-staging` | vs | http://vs.tail49dd3b.ts.net:9000 / 9001 | 每周四 18:00 UTC `deploy-staging` 工作流发布 main；也可手动触发并指定提交 |
+| staging | `shop-staging` | vs | http://vs.lykoi-qilin.ts.net:9000 / 9001 | 每周四 18:00 UTC `deploy-staging` 工作流发布 main；也可手动触发并指定提交 |
 
 两个工作流都在开发机的自托管 runner 上执行：dev 跑 `scripts/deploy-dev-local.sh`（模拟服务经 `MOCKS_DOCKER_HOST=ssh://vs-ts` 在 vs 上构建与启动），staging 跑 `scripts/deploy-remote.sh staging deploy`（把提交推到 vs 的 `~/shop-deploy/staging`，经 ssh 在 vs 上执行部署脚本）。runner 的非交互环境须能 `ssh -o BatchMode=yes vs-ts`。
 开发机只剩 dev（约 4 GiB，Colima 分配 12 GiB）。可观测性与告警（`OBS=1`，lgtm + alloy 约 1.3 GiB）dev 与 staging 都可启动，按需开启（迭代 4 起优先在 staging 做实，见 docs/runbook/alerting.md）。工作流默认不带 `OBS=1`：已启动的 lgtm / alloy 不会被普通部署停止。

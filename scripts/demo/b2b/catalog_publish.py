@@ -18,7 +18,7 @@
                  连不上或 502/503/504 = 已停，最长 --backend-down-wait 秒），然后核对预览站地图里每个地址 200、抽样 5 页的全部图片能加载
 
 环境变量（地址与凭据只从环境读，不打印、不写报告）：
-  B2B_DEMO_ADMIN_URL      管理后台地址（staging 如 http://vs.tail49dd3b.ts.net:9001）
+  B2B_DEMO_ADMIN_URL      管理后台地址（staging 如 http://vs.lykoi-qilin.ts.net:9001）
   B2B_DEMO_SITE_URL       站点地址，缺省 https://b2b.voyageseek.pages.dev
   DEMO_ADMIN_EMAIL / DEMO_ADMIN_PASSWORD       管理员账号（缺省邮箱 admin@example.test）；密码也可放 --secrets-file 的 BOOTSTRAP_ADMIN_PASSWORD
   DEMO_ADMIN_TOTP_SECRET  TOTP 密钥，或 --totp-file；一次性验证码用 B2B_DEMO_TOTP
