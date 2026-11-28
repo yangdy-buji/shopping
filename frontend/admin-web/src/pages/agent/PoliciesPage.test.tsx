@@ -65,7 +65,7 @@ describe("自动化级别", () => {
     expect(await screen.findByText("dropship.self.vsmall.2c")).toBeTruthy();
     expect(within(row("dropship.self.vsmall.2c")).getByText("继承自 self.vsmall.2c")).toBeTruthy();
     expect(within(row("dropship.self.vsmall.2c")).getByText("L2")).toBeTruthy();
-    expect(within(row("dropship.self.vsmall.2c")).getByText("每日次数 2")).toBeTruthy();
+    expect(within(row("dropship.self.vsmall.2c")).getByText("每日次数 2 次")).toBeTruthy();
     expect(within(row("self.vsmall.2c")).getByText("本身配置")).toBeTruthy();
     expect(within(row("vsmall.2c")).getByText("未配置（L0）")).toBeTruthy();
     expect(within(row("self.vsmall.2c")).getByRole("button", { name: /删\s*除/ })).toBeTruthy();
@@ -81,7 +81,7 @@ describe("自动化级别", () => {
     fireEvent.click(within(row("self.vsmall.2c")).getByRole("button", { name: /修\s*改/ }));
     const dialog = await lastDialog();
     expect(within(dialog).getByText(/建议起始级别不超过 L1/)).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText("同一对象每周次数（perProductPerWeek）"), { target: { value: "1" } });
+    fireEvent.change(within(dialog).getByLabelText("同一对象每周次数"), { target: { value: "1" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({
@@ -129,5 +129,16 @@ describe("自动化级别", () => {
       inputJson: '{"productId":7,"newTitle":"X"}',
     });
     expect(await screen.findByText("已提交：PENDING（L1）")).toBeTruthy();
+  });
+
+  it("动作内容 JSON 实时校验，格式不对不提交", async () => {
+    routes({ method: "POST", path: "/api/admin/v1/agent/policies/submit", body: { runId: 1, status: "PENDING", level: "L1" } });
+    renderPage(<PoliciesPage />);
+    await screen.findByText("dropship.self.vsmall.2c");
+    fireEvent.change(screen.getByLabelText("动作内容（JSON）"), { target: { value: '{"productId":' } });
+    expect(await screen.findByText("JSON 格式不正确，请检查括号、引号与逗号")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /提\s*交/ }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls.some((c) => c.path.endsWith("/submit"))).toBe(false);
   });
 });

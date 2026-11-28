@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
-import { useState } from "react";
+import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
+import { useMemo, useState } from "react";
 import { codeText } from "../../dict";
 import { jobApi, type JobRunItem, type JobStatusItem } from "./opsApi";
 import { t as tr } from "../../i18n";
@@ -33,11 +33,27 @@ export const RUN_ERROR: Record<string, string> = {
   LOCK_HELD: tr("任务正在别处运行"),
 };
 
+/** 需要关注：超期、连续失败或上次失败。大盘默认把这些排在前面。 */
+const abnormal = (r: JobStatusItem) => !!r.overdue || (r.consecutiveFailures ?? 0) > 0 || r.lastResult === "FAILED";
+
+/** 表格在一屏内滚动：顶栏、页头、页签、工具栏与分页约占 380px。 */
+const TABLE_Y = "calc(100vh - 380px)";
+const showTotal = (n: number) => tr("共 {{n}} 条", { n });
+
 function JobsTab() {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const [running, setRunning] = useState<JobStatusItem>();
   const list = useQuery({ queryKey: ["system-jobs"], queryFn: jobApi.list, refetchInterval: 30_000 });
+  const [keyword, setKeyword] = useState("");
+  const [onlyAbnormal, setOnlyAbnormal] = useState(false);
+  const abnormalCount = (list.data ?? []).filter(abnormal).length;
+  const rows = useMemo(() => {
+    const k = keyword.trim().toLowerCase();
+    return (list.data ?? [])
+      .filter((r) => (!k || r.job?.toLowerCase().includes(k)) && (!onlyAbnormal || abnormal(r)))
+      .sort((a, b) => Number(abnormal(b)) - Number(abnormal(a)));
+  }, [list.data, keyword, onlyAbnormal]);
 
   const run = async (v: { reason?: string }) => {
     try {
@@ -52,16 +68,30 @@ function JobsTab() {
 
   return (
     <>
+      <Space wrap size={16} style={{ marginBottom: 12 }}>
+        <Input.Search allowClear placeholder={tr("按任务名搜索")} aria-label={tr("按任务名搜索")} style={{ width: 260 }} onChange={(e) => setKeyword(e.target.value)} />
+        <Space size={8}>
+          <Switch size="small" checked={onlyAbnormal} onChange={setOnlyAbnormal} aria-label={tr("只看异常")} />
+          <span>{tr("只看异常")}</span>
+        </Space>
+        <Typography.Text type="secondary">
+          {tr("共 {{total}} 个任务，异常 {{abnormal}} 个（超期或失败的排在前面）", { total: list.data?.length ?? 0, abnormal: abnormalCount })}
+        </Typography.Text>
+      </Space>
       <Table<JobStatusItem>
         rowKey="job"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1560, y: TABLE_Y }}
         loading={list.isPending}
-        dataSource={list.data}
-        pagination={false}
+        dataSource={rows}
+        pagination={{ defaultPageSize: 20, showSizeChanger: true, showTotal }}
         columns={[
           {
             title: tr("任务"),
             dataIndex: "job",
+            width: 300,
+            fixed: "left",
             render: (job: string, r) => (
               <Space>
                 <code>{job}</code>
@@ -70,20 +100,31 @@ function JobsTab() {
               </Space>
             ),
           },
-          { title: tr("调度"), dataIndex: "schedule", render: (s: string) => <Typography.Text type="secondary">{s}</Typography.Text> },
-          { title: tr("上次开始"), dataIndex: "lastStartedAt", render: time },
-          { title: tr("耗时"), dataIndex: "lastDurationMs", render: duration },
+          {
+            title: tr("调度"),
+            dataIndex: "schedule",
+            width: 150,
+            render: (s: string) => (
+              <Typography.Text type="secondary" ellipsis={{ tooltip: s }} style={{ maxWidth: 130 }}>
+                {s}
+              </Typography.Text>
+            ),
+          },
+          { title: tr("上次开始"), dataIndex: "lastStartedAt", width: 170, render: time },
+          { title: tr("耗时"), dataIndex: "lastDurationMs", width: 90, render: duration },
           {
             title: tr("结果"),
             dataIndex: "lastResult",
+            width: 90,
             render: (v: string | undefined, r) =>
               v ? <Tag color={v === "FAILED" ? "red" : "green"} title={r.lastError}>{v === "FAILED" ? tr("失败") : tr("成功")}</Tag> : tr("未运行"),
           },
-          { title: tr("最近成功"), dataIndex: "lastSuccessAt", render: time },
-          { title: tr("今日成功 / 失败"), render: (_, r) => `${r.successToday ?? 0} / ${r.failureToday ?? 0}` },
-          { title: tr("今日最长"), dataIndex: "maxDurationTodayMs", render: duration },
+          { title: tr("最近成功"), dataIndex: "lastSuccessAt", width: 170, render: time },
+          { title: tr("今日成功 / 失败"), width: 130, render: (_, r) => `${r.successToday ?? 0} / ${r.failureToday ?? 0}` },
+          { title: tr("今日最长"), dataIndex: "maxDurationTodayMs", width: 100, render: duration },
           {
             title: tr("今日处理"),
+            width: 120,
             render: (_, r) =>
               r.processedToday == null ? (
                 <Typography.Text type="secondary" title={tr("任务没有上报处理条数")}>{tr("未上报")}</Typography.Text>
@@ -97,14 +138,17 @@ function JobsTab() {
           {
             title: tr("最大超期"),
             dataIndex: "maxOverdueSeconds",
+            width: 110,
             render: (s?: number | null) =>
               s == null ? <Typography.Text type="secondary" title={tr("没有截止字段")}>—</Typography.Text> : s === 0 ? tr("无积压") : <Tag color={s > 3600 ? "red" : "orange"}>{overdueText(s)}</Tag>,
           },
           {
             title: tr("操作"),
+            width: 110,
+            fixed: "right",
             render: (_, r) =>
               r.manualAllowed ? (
-                <Button size="small" onClick={() => setRunning(r)} aria-label={tr("手动执行 {{job}}", { job: r.job })}>
+                <Button type="link" size="small" onClick={() => setRunning(r)} aria-label={tr("手动执行 {{job}}", { job: r.job })}>
                   {tr("手动执行")}</Button>
               ) : (
                 <Typography.Text type="secondary" title={tr("不可逆或运维类任务，只按日历执行")}>
@@ -150,22 +194,25 @@ function RunsTab() {
       />
       <Table<JobRunItem>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1200, y: TABLE_Y }}
         loading={runs.isPending}
         dataSource={runs.data?.items}
-        pagination={{ current: page, pageSize: 20, total: runs.data?.total, onChange: setPage }}
+        pagination={{ current: page, pageSize: 20, total: runs.data?.total, onChange: setPage, showSizeChanger: false, showTotal }}
         columns={[
-          { title: tr("时间"), dataIndex: "requestedAt", render: time },
-          { title: tr("任务"), dataIndex: "job", render: (j: string) => <code>{j}</code> },
-          { title: tr("来源"), dataIndex: "triggerType", render: (t: string) => (t === "MANUAL" ? tr("手动") : tr("调度失败")) },
+          { title: tr("时间"), dataIndex: "requestedAt", width: 170, render: time },
+          { title: tr("任务"), dataIndex: "job", width: 280, render: (j: string) => <code>{j}</code> },
+          { title: tr("来源"), dataIndex: "triggerType", width: 90, render: (t: string) => (t === "MANUAL" ? tr("手动") : tr("调度失败")) },
           {
             title: tr("状态"),
             dataIndex: "status",
+            width: 170,
             render: (s: string) => <Tag color={RUN_STATUS[s]?.color}>{RUN_STATUS[s]?.label ?? s}</Tag>,
           },
-          { title: tr("操作人"), dataIndex: "requestedBy" },
-          { title: tr("原因"), dataIndex: "reason" },
-          { title: tr("耗时"), dataIndex: "durationMs", render: duration },
+          { title: tr("操作人"), dataIndex: "requestedBy", width: 180 },
+          { title: tr("原因"), dataIndex: "reason", ellipsis: true },
+          { title: tr("耗时"), dataIndex: "durationMs", width: 90, render: duration },
           { title: tr("错误"), dataIndex: "error", render: (v?: string) => codeText(RUN_ERROR, v) },
         ]}
       />

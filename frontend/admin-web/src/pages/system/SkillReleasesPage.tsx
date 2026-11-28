@@ -105,10 +105,11 @@ export function SkillReleasesPage() {
             render: (_, r) => (
               <Space>
                 {r.status === "STAGED" ? (
-                  <Button size="small" type="primary" onClick={() => setReviewing(r)}>{t("复核")}</Button>
+                  <Button type="link" size="small" onClick={() => setReviewing(r)}>{t("复核")}</Button>
                 ) : null}
                 {r.status === "PUBLISHED" ? (
                   <Button
+                    type="link"
                     size="small"
                     danger
                     onClick={() =>

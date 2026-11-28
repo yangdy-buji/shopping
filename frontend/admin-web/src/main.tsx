@@ -23,7 +23,7 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ConfigProvider locale={antdLocale(i18n.language)} theme={adminTheme}>
+    <ConfigProvider locale={antdLocale(i18n.language)} theme={adminTheme} componentSize="middle">
       <AntApp>
         <QueryClientProvider client={queryClient}>
           <RouterProvider router={router} />

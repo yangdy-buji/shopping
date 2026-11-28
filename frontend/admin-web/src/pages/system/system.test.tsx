@@ -41,6 +41,9 @@ describe("系统设置", () => {
     expect(await screen.findByText("ops@example.test")).toBeTruthy();
     expect(screen.getByText("待绑定")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /停\s*用/ }));
+    // 停用需二次确认（UX 改造，变更 iteration-5 #800）
+    expect(calls.some((c) => c.path.endsWith("/disable"))).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: /^OK$|确\s*定/ }));
     fireEvent.click(screen.getByRole("button", { name: /启\s*用/ }));
     await waitFor(() => expect(calls.filter((c) => c.method === "POST").length).toBe(2));
 
@@ -161,6 +164,7 @@ describe("系统设置", () => {
     );
     renderPage(<AccountsPage />);
     fireEvent.click(await screen.findByRole("button", { name: /停\s*用/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^OK$|确\s*定/ }));
     expect(await screen.findByText("员工账号与角色已迁到 Passport 管理，请在 Passport 中修改。")).toBeTruthy();
   });
 

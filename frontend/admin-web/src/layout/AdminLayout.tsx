@@ -30,13 +30,32 @@ function toItems(nodes: MenuNode[]): MenuProps["items"] {
   }));
 }
 
+/** 侧栏收起状态按浏览器记住（只记用户点按钮的选择，窄屏自动收起不记）；存储不可用时按展开处理。 */
+export const SIDER_COLLAPSED_KEY = "admin.sider.collapsed";
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDER_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveCollapsed(collapsed: boolean) {
+  try {
+    localStorage.setItem(SIDER_COLLAPSED_KEY, collapsed ? "1" : "0");
+  } catch {
+    // 隐私模式等存储不可用：只在本次会话内生效
+  }
+}
+
 export function AdminLayout() {
   const session = useStaffSession();
   const config = useAuthConfig();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
   const passport = isPassportMode(config.data);
   const consoleUrl = config.data?.consoleUrl;
   // 应急账号会话（Passport 不可用时才用）：会话到期等 401 回本地登录页，不跳 Passport。会话失效后 react-query 仍保留上次的数据
@@ -106,8 +125,21 @@ export function AdminLayout() {
   };
 
   return (
-    <Layout style={{ minHeight: "100vh" }}>
-      <Layout.Sider breakpoint="lg" collapsible collapsed={collapsed} onCollapse={setCollapsed} theme="dark" width={232}>
+    <Layout hasSider style={{ minHeight: "100vh" }}>
+      <Layout.Sider
+        breakpoint="lg"
+        collapsible
+        collapsed={collapsed}
+        onCollapse={(next, type) => {
+          // 宽屏时 Sider 挂载会按断点自动展开一次：用户上次选了收起的，不被覆盖
+          if (type === "responsive" && !next && readCollapsed()) return;
+          setCollapsed(next);
+          if (type === "clickTrigger") saveCollapsed(next);
+        }}
+        theme="dark"
+        width={232}
+        style={{ position: "sticky", top: 0, height: "100vh", overflow: "auto" }}
+      >
         <BrandMark collapsed={collapsed} />
         <Menu
           mode="inline"
@@ -117,9 +149,23 @@ export function AdminLayout() {
           onClick={({ key }) => key.startsWith("/") && navigate(key)}
         />
       </Layout.Sider>
-      <Layout>
-        <Layout.Header style={{ background: "#fff", paddingInline: 24 }}>
-          <Space style={{ float: "right" }}>
+      <Layout style={{ minWidth: 0 }}>
+        <Layout.Header
+          style={{
+            position: "sticky",
+            top: 0,
+            zIndex: 10,
+            background: "#fff",
+            height: 56,
+            lineHeight: "56px",
+            paddingInline: 24,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            borderBottom: "1px solid #EEF0F3",
+          }}
+        >
+          <Space size={12} align="center">
             {canChat && <ChatPresenceControl />}
             {canHandleCases && <PresenceControl />}
             <span>{session.data?.displayName}</span>
@@ -137,7 +183,7 @@ export function AdminLayout() {
             message={t("当前为应急账号登录：每次操作都会记审计，管理员已收到通知。处理完毕请立即退出。")}
           />
         )}
-        <Layout.Content style={{ margin: 24 }}>
+        <Layout.Content style={{ margin: 16, minWidth: 0 }}>
           {allowed ? <Outlet /> : <ForbiddenPage />}
         </Layout.Content>
       </Layout>

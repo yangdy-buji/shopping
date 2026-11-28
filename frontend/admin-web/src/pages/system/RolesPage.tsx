@@ -45,7 +45,7 @@ function LocalRolesPage() {
           {
             title: t("操作"),
             render: (_, r) => (
-              <Button size="small" disabled={r.permissions?.includes("*")} onClick={() => setEditing(r)}>
+              <Button type="link" size="small" disabled={r.permissions?.includes("*")} onClick={() => setEditing(r)}>
                 {t("编辑")}</Button>
             ),
           },

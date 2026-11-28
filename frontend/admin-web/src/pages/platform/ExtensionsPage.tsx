@@ -156,11 +156,11 @@ function PackagesTab({ canManage }: { canManage: boolean }) {
             key: "ops",
             render: (_, p) =>
               !canManage || p.state === "FAILED" || p.type === "platform" ? null : p.state === "ACTIVE" ? (
-                <Button size="small" danger onClick={() => setAction({ pkg: p, disable: true })}>
+                <Button type="link" size="small" danger onClick={() => setAction({ pkg: p, disable: true })}>
                   {tr("停用")}
                 </Button>
               ) : (
-                <Button size="small" onClick={() => setAction({ pkg: p, disable: false })}>
+                <Button type="link" size="small" onClick={() => setAction({ pkg: p, disable: false })}>
                   {tr("启用")}
                 </Button>
               ),

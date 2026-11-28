@@ -103,6 +103,7 @@ export function RequestsTab() {
         <Input.Search
           aria-label={tr("请求号")}
           placeholder={tr("请求号 PR-…")}
+          style={{ width: 200 }}
           allowClear
           onSearch={(requestNo) => {
             setPage(1);
@@ -255,7 +256,7 @@ export function PrivacyRequestPage() {
             title: tr("操作"),
             render: (_: unknown, t) =>
               isOpen && (t.status === "PENDING" || t.status === "FAILED") ? (
-                <Button size="small" onClick={() => setMarking(t)}>
+                <Button type="link" size="small" onClick={() => setMarking(t)}>
                   {tr("标记结果")}</Button>
               ) : null,
           },
@@ -378,7 +379,7 @@ export function HoldsTab() {
             title: tr("操作"),
             render: (_: unknown, h) =>
               !h.releasedAt && (
-                <Button size="small" onClick={() => release(h)}>
+                <Button type="link" size="small" onClick={() => release(h)}>
                   {tr("解除")}</Button>
               ),
           },

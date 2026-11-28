@@ -56,6 +56,27 @@ describe("切片 U3 后台页面", () => {
     });
   });
 
+  it("定时任务大盘：异常的排在前面，可只看异常、按名搜索", async () => {
+    serve({
+      path: "/api/admin/v1/system/jobs",
+      body: [
+        { job: "a.normal", schedule: "x", manualAllowed: false, overdue: false, consecutiveFailures: 0, lastResult: "SUCCEEDED" },
+        { job: "b.failed", schedule: "x", manualAllowed: false, overdue: false, consecutiveFailures: 1, lastResult: "FAILED" },
+      ],
+    });
+    renderPage(<JobsPage />);
+    await screen.findByText("b.failed");
+    const names = () => screen.getAllByRole("row").map((r) => within(r).queryByText(/^[ab]\./)?.textContent).filter(Boolean);
+    expect(names()).toEqual(["b.failed", "a.normal"]);
+    expect(screen.getByText("共 2 个任务，异常 1 个（超期或失败的排在前面）")).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "只看异常" }));
+    await waitFor(() => expect(screen.queryByText("a.normal")).toBeNull());
+    fireEvent.click(screen.getByRole("switch", { name: "只看异常" }));
+    fireEvent.change(screen.getByLabelText("按任务名搜索"), { target: { value: "normal" } });
+    await waitFor(() => expect(screen.queryByText("b.failed")).toBeNull());
+    expect(screen.getByText("a.normal")).toBeTruthy();
+  });
+
   it("交易流程查看：只读展示阶段、动作与参数当前值", async () => {
     serve({
       path: "/api/admin/v1/system/flows",
