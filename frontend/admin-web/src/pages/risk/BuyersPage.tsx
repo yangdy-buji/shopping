@@ -81,15 +81,25 @@ export function BuyersPage() {
         scroll={{ y: "calc(100vh - 344px)" }}
         pagination={{ current: page, pageSize: 20, total: buyers.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
-          { title: tr("买家 ID"), dataIndex: "userId", render: (v: string) => <code>{v}</code> },
+          {
+            title: tr("买家 ID"),
+            dataIndex: "userId",
+            width: 210,
+            render: (v: string) => (
+              <Typography.Text copyable style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+                {v}
+              </Typography.Text>
+            ),
+          },
           { title: tr("邮箱（脱敏）"), dataIndex: "maskedEmail", render: (v?: string) => v ?? "-" },
           { title: tr("昵称"), dataIndex: "nickname", render: (v?: string) => v ?? "-" },
           { title: tr("状态"), dataIndex: "status", render: statusTag },
-          { title: tr("注册时间"), dataIndex: "createdAt", render: time },
-          { title: tr("最近登录"), dataIndex: "lastLoginAt", render: time },
+          { title: tr("注册时间"), dataIndex: "createdAt", width: 170, render: time },
+          { title: tr("最近登录"), dataIndex: "lastLoginAt", width: 170, render: time },
           {
             title: tr("操作"),
             key: "op",
+            width: 80,
             render: (_: unknown, b) => (
               <Button type="link" size="small" onClick={() => setOpenId(b.userId)}>{tr("详情")}</Button>
             ),

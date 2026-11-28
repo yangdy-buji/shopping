@@ -112,8 +112,8 @@ export function JsonTableEditor({
               ),
           })),
           {
-            title: "",
-            width: 60,
+            title: t("操作"),
+            width: 80,
             render: (_: unknown, r: Row) => (
               <Button size="small" type="link" danger onClick={() => setRows(data.filter((x) => x.key !== r.key))}>
                 {t("删除")}</Button>

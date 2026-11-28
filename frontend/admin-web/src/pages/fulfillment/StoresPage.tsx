@@ -64,8 +64,9 @@ export function StoresPage() {
           },
           {
             title: t("操作"),
+            width: 80,
             render: (_, s) => (
-              <Button size="small" onClick={() => open(s)}>
+              <Button type="link" size="small" onClick={() => open(s)}>
                 {t("编辑")}</Button>
             ),
           },

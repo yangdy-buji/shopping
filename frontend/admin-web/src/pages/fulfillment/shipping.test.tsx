@@ -50,6 +50,8 @@ describe("发货中心", () => {
     );
     renderPage(<ShippingCenterPage />);
     expect(await screen.findByText("Widget x2")).toBeTruthy();
+    // 今日交接单收进页头按钮打开的抽屉（发货单表一屏可用）
+    fireEvent.click(await screen.findByRole("button", { name: /今日交接单（1）/ }));
     expect(await screen.findByText("HB1")).toBeTruthy();
     expect(screen.getByText("本地批次")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "打单异常" }));

@@ -142,7 +142,7 @@ export function ReconcilePage() {
                     dataSource={diffs.data?.items}
                     size="middle"
                     sticky={{ offsetHeader: 56 }}
-                    scroll={{ x: 1400, y: "calc(100vh - 500px)" }}
+                    scroll={{ x: 1400, y: "calc(100vh - 530px)" }}
                     pagination={{ current: page, pageSize: 20, total: diffs.data?.total, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
                     columns={[
                       { title: t("对账日"), dataIndex: "day" },
