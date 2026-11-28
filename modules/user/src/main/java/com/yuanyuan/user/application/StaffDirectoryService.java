@@ -178,7 +178,31 @@ class StaffDirectoryService implements StaffDirectoryApi {
         String fp = accessFingerprint(m.roles(), memberStatus(m.accountEnabled(), m.status()));
         if (fp != null) {
             accounts.updateAccessFingerprint(m.sub(), fp, false);
+            // 角色已变、会话已删：旧快照作废，下次经 Passport 登录时重写（变更 5-#788）
+            accounts.updatePermissionSnapshot(m.sub(), SNAPSHOT_PENDING_RELOGIN, now());
         }
+    }
+
+    /** 权限快照的序列化（JSON 数组；与本地角色的 permissions 列同一格式）。 */
+    private static final tools.jackson.databind.json.JsonMapper SNAPSHOT_JSON =
+            tools.jackson.databind.json.JsonMapper.builder().build();
+
+    /** 角色已变、待重新登录时的快照：空数组（不回落到冻结的本地角色）。 */
+    static final String SNAPSHOT_PENDING_RELOGIN = "[]";
+
+    @Override
+    public void recordPermissions(String sub, List<String> permissions) {
+        requireSubject(sub);
+        if (permissions == null) {
+            return;
+        }
+        List<String> codes = permissions.stream()
+                .filter(p -> p != null && !p.isBlank())
+                .map(String::trim)
+                .distinct()
+                .sorted()
+                .toList();
+        accounts.updatePermissionSnapshot(sub, SNAPSHOT_JSON.writeValueAsString(codes), now());
     }
 
     @Override

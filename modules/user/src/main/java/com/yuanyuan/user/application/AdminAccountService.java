@@ -280,11 +280,30 @@ class AdminAccountService implements AdminAccountApi {
         return view(get(accountId));
     }
 
+    /** PASSPORT 模式下权限快照对应的“角色”（变更 5-#788）：id 0、不是预设，只承载权限集合。 */
+    static final long PASSPORT_SNAPSHOT_ROLE_ID = 0L;
+
+    static final String PASSPORT_SNAPSHOT_ROLE_NAME = "Passport";
+
     private AccountView view(AdminAccountRow a) {
-        List<Long> ids = rbac.roleIdsOf(a.id);
-        List<RoleView> rv = ids.isEmpty()
-                ? List.of()
-                : roles.selectByIds(ids).stream().map(this::roleView).toList();
+        List<RoleView> rv;
+        if (auth.staffMode() == StaffMode.PASSPORT
+                && a.idpSubject != null
+                && a.passportPermissions != null
+                && !Boolean.TRUE.equals(a.breakGlass)) {
+            // PASSPORT 模式：本地角色表冻结，权限以最近一次经 Passport 登录的快照为准（变更 5-#788）。
+            // 快照为空数组（角色已变、待重新登录）时没有任何权限；从没经 Passport 登录过的（迁移导入）沿用本地角色。
+            rv = List.of(new RoleView(
+                    PASSPORT_SNAPSHOT_ROLE_ID,
+                    PASSPORT_SNAPSHOT_ROLE_NAME,
+                    new LinkedHashSet<>(permissions.parse(a.passportPermissions)),
+                    false));
+        } else {
+            List<Long> ids = rbac.roleIdsOf(a.id);
+            rv = ids.isEmpty()
+                    ? List.of()
+                    : roles.selectByIds(ids).stream().map(this::roleView).toList();
+        }
         return new AccountView(
                 a.id,
                 a.loginEmail,

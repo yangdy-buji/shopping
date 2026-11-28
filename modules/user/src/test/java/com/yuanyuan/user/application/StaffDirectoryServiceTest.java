@@ -112,4 +112,33 @@ class StaffDirectoryServiceTest {
     static PassportMember member() {
         return new PassportMember("sub-12345678", "a", "a@x.test", "A", true, "ACTIVE", "42", List.of(), Instant.now());
     }
+
+    /** 变更 5-#788：登录写权限快照（去重排序、去空白）；null 不写；acknowledge 角色变化后置空数组。 */
+    @Test
+    void permissionSnapshotIsRecordedOnLoginAndClearedWhenAccessChanges() {
+        service.recordPermissions(
+                "sub-1",
+                java.util.Arrays.asList("trade:order:read", " b2b:opportunity ", "", null, "trade:order:read"));
+        org.mockito.Mockito.verify(accounts)
+                .updatePermissionSnapshot(
+                        org.mockito.ArgumentMatchers.eq("sub-1"),
+                        org.mockito.ArgumentMatchers.eq("[\"b2b:opportunity\",\"trade:order:read\"]"),
+                        org.mockito.ArgumentMatchers.any());
+
+        org.mockito.Mockito.clearInvocations(accounts);
+        service.recordPermissions("sub-1", null);
+        org.mockito.Mockito.verify(accounts, org.mockito.Mockito.never())
+                .updatePermissionSnapshot(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any());
+
+        service.acknowledgeAccess(new PassportApi.PassportMember(
+                "sub-1", "u", "u@example.test", "U", true, "ACTIVE", "7", java.util.List.of("ops"), Instant.EPOCH));
+        org.mockito.Mockito.verify(accounts)
+                .updatePermissionSnapshot(
+                        org.mockito.ArgumentMatchers.eq("sub-1"),
+                        org.mockito.ArgumentMatchers.eq(StaffDirectoryService.SNAPSHOT_PENDING_RELOGIN),
+                        org.mockito.ArgumentMatchers.any());
+    }
 }

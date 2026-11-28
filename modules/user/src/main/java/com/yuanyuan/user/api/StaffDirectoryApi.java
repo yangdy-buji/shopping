@@ -57,6 +57,12 @@ public interface StaffDirectoryApi {
     void baselineAccess(String sub, List<String> roles);
 
     /**
+     * 登录时记下 ID Token 的 {@code authz.permissions} 作为权限快照（变更 5-#788）：PASSPORT 模式下按权限找员工的地方
+     * （{@link AdminAccountApi#listAccounts} 返回的角色）读它。{@code permissions} 为 null 时什么都不做。
+     */
+    void recordPermissions(String sub, List<String> permissions);
+
+    /**
      * 只同步影子账号的状态（安全事件处理中：Passport 已不是成员时，或取回的成员邮箱冲突、无效、{@link #applyMember} 被拒时），只写
      * {@code status}（规则同 {@link #applyMember}：{@code accountEnabled && memberStatus == ACTIVE} 时为 ACTIVE，否则 DISABLED），
      * 邮箱与姓名不动。状态变化时写审计

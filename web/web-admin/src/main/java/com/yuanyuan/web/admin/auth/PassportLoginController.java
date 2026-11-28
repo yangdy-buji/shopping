@@ -230,6 +230,8 @@ class PassportLoginController {
             authSessionId = establish(v, staff, http);
             // 角色指纹基线（已有基线时不覆盖）：事件关闭时对账据此发现之后的角色变更
             directory.baselineAccess(v.subject(), v.roles());
+            // 权限快照：PASSPORT 模式下按权限找员工（分派、坐席、通知收件人）读它（变更 5-#788）
+            directory.recordPermissions(v.subject(), v.permissions());
             // 读库确认 ACTIVE 之后、会话记录写下之前处理完的事件删不到这个会话（Review Focus 2 的反向）：凭标记作废
             if (revoker.revokedSince(staff.accountId(), started)) {
                 log.warn(
