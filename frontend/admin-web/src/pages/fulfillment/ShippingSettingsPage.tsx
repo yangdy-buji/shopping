@@ -85,12 +85,14 @@ export const weightRange = (r: ShipRuleItem) => `${r.weightMinOz ?? "0"} – ${r
  * 承运商与服务选择规则（出库与退货方向，整组替换，version 乐观锁）；常用箱规。发货 / 退货地址与揽收截单时间属于仓库主数据，在“仓库管理”维护；
  * 运费模板在“运费模板”页。EasyPost 账号、面单余额与承运商字典随真实账号接入（外部条件）。
  */
+/** 页签里的卡片（放在页面卡片内）：无边框、无内边距，头部只留右侧按钮。 */
+const INNER_CARD = { header: { padding: 0, minHeight: 40, borderBottom: "none" }, body: { padding: 0 } };
+
 export function ShippingSettingsPage() {
   return (
-    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        {t("物流与发货设置")}</Typography.Title>
+    <Card title={t("物流与发货设置")}>
       <Alert
+        style={{ marginBottom: 16 }}
         type="info"
         showIcon
         message={
@@ -106,7 +108,7 @@ export function ShippingSettingsPage() {
           { key: "presets", label: t("常用箱规"), children: <PresetsTab /> },
         ]}
       />
-    </Space>
+    </Card>
   );
 }
 
@@ -135,7 +137,7 @@ function SettingTab() {
     }
   };
   return (
-    <Card loading={q.isLoading}>
+    <Card loading={q.isLoading} variant="borderless" styles={INNER_CARD} style={{ boxShadow: "none" }}>
       <Form form={form} layout="vertical" style={{ maxWidth: 520 }}>
         <Form.Item name="autoLabelEnabled" label={t("自动打单")} valuePropName="checked">
           <Switch aria-label={t("自动打单")} />
@@ -200,6 +202,7 @@ function RulesTab() {
   return (
     <Card
       loading={q.isLoading}
+      variant="borderless" styles={INNER_CARD} style={{ boxShadow: "none" }}
       extra={
         <Space>
           <Button onClick={() => setEditing({ index: -1, rule: { direction: "OUTBOUND", priority: 100, strategy: "CHEAPEST", enabled: true, candidateServices: [] } })}>
@@ -356,6 +359,7 @@ function PresetsTab() {
   return (
     <Card
       loading={q.isLoading}
+      variant="borderless" styles={INNER_CARD} style={{ boxShadow: "none" }}
       extra={
         <Space>
           <Button onClick={() => setEditing({ index: -1, preset: { enabled: true } })}>{t("新增箱规")}</Button>

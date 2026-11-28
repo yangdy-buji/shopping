@@ -197,6 +197,16 @@ export const SLOT_STATUS: Record<string, string> = { OPEN: t("开放"), CLOSED: 
 
 export const LICENSE_TYPES = ["GENERAL_LIABILITY", "WORKERS_COMP", "STATE_CONTRACTOR", "EPA_608", "STATE_TRADE", "BACKGROUND_CHECK"];
 
+/** 资质类型中文（service_provider_license.license_type 的取值，同 LICENSE_TYPES）。 */
+export const LICENSE_TYPE_LABEL: Record<string, string> = {
+  GENERAL_LIABILITY: t("一般责任险"),
+  WORKERS_COMP: t("工伤保险"),
+  STATE_CONTRACTOR: t("州承包商执照"),
+  EPA_608: t("EPA 608 制冷剂证书"),
+  STATE_TRADE: t("州行业执照"),
+  BACKGROUND_CHECK: t("背景调查"),
+};
+
 /** 代录能走的下一步（展示；后端状态机为准）。 */
 export function recordOptions(status?: string): { value: string; label: string }[] {
   if (status === "DISPATCHED") {

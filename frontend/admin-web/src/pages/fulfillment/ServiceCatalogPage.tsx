@@ -1,7 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
 import { errorMessage, newIdempotencyKey, request } from "@yuanyuan/api-client";
-import { App, Button, Card, Col, Form, Input, Row, Select, Space, Switch, Table, Tabs } from "antd";
+import { App, Button, Card, Col, Form, Input, Row, Select, Space, Switch, Table, Tabs, TreeSelect } from "antd";
 import { useState } from "react";
-import { SERVICE_TYPES } from "./serviceApi";
+import { catalogApi } from "../../api";
+import { leafTreeData } from "../product/CategoriesPage";
+import { LICENSE_TYPE_LABEL, LICENSE_TYPES, SERVICE_TYPES } from "./serviceApi";
 import { t as tr } from "../../i18n";
 
 type Binding = {
@@ -87,6 +90,46 @@ export async function createServiceOffer(v: CreateService): Promise<string> {
   return offer.offerId;
 }
 
+type FieldProps = { value?: string; onChange?: (v?: string) => void };
+
+/** 后台类目树（只有叶子可选）；没有类目查看权限或取不到时退回输入类目 ID。 */
+function CategoryField({ value, onChange }: FieldProps) {
+  const cats = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories, retry: false, staleTime: 5 * 60_000 });
+  if (!cats.data?.length)
+    return <Input aria-label={tr("类目 ID")} placeholder={tr("类目 ID")} value={value} onChange={(e) => onChange?.(e.target.value)} />;
+  return (
+    <TreeSelect
+      aria-label={tr("类目")}
+      showSearch
+      allowClear
+      treeNodeFilterProp="title"
+      placeholder={tr("选择叶子类目")}
+      value={value || undefined}
+      onChange={(v) => onChange?.(v ?? undefined)}
+      treeData={leafTreeData(cats.data)}
+    />
+  );
+}
+
+/** 品牌下拉；没有品牌查看权限或取不到时退回输入品牌 ID。 */
+function BrandField({ value, onChange }: FieldProps) {
+  const brands = useQuery({ queryKey: ["catalog-brands"], queryFn: catalogApi.brands, retry: false, staleTime: 5 * 60_000 });
+  if (!brands.data?.length)
+    return <Input aria-label={tr("品牌 ID")} placeholder={tr("品牌 ID")} value={value} onChange={(e) => onChange?.(e.target.value)} />;
+  return (
+    <Select
+      aria-label={tr("品牌")}
+      showSearch
+      allowClear
+      optionFilterProp="label"
+      placeholder={tr("选择品牌")}
+      value={value || undefined}
+      onChange={(v) => onChange?.(v ?? undefined)}
+      options={brands.data.map((b) => ({ value: b.brandId!, label: b.name }))}
+    />
+  );
+}
+
 /** 服务商品配置：新建服务、主商品搭配（offer_service）、仓库到仓提货能力。 */
 export function ServiceCatalogPage() {
   const { message } = App.useApp();
@@ -149,13 +192,13 @@ export function ServiceCatalogPage() {
                     </Form.Item>
                   </Col>
                   <Col span={8}>
-                    <Form.Item name="categoryId" label={tr("类目 ID")} rules={[{ required: true, message: tr("请输入类目 ID") }]}>
-                      <Input />
+                    <Form.Item name="categoryId" label={tr("类目")} rules={[{ required: true, message: tr("请选择类目") }]}>
+                      <CategoryField />
                     </Form.Item>
                   </Col>
                   <Col span={8}>
-                    <Form.Item name="brandId" label={tr("品牌 ID")} rules={[{ required: true, message: tr("请输入品牌 ID") }]}>
-                      <Input />
+                    <Form.Item name="brandId" label={tr("品牌")} rules={[{ required: true, message: tr("请选择品牌") }]}>
+                      <BrandField />
                     </Form.Item>
                   </Col>
                   <Col span={8}>
@@ -168,8 +211,14 @@ export function ServiceCatalogPage() {
                     </Form.Item>
                   </Col>
                   <Col span={12}>
-                    <Form.Item name="requiredLicenses" label={tr("所需资质")} extra={tr("输入后回车添加，如 STATE_CONTRACTOR、EPA_608")}>
-                      <Select {...TAGS} aria-label={tr("所需资质")} />
+                    <Form.Item name="requiredLicenses" label={tr("所需资质")} extra={tr("上门人员须持有的资质，可多选")}>
+                      <Select
+                        mode="multiple"
+                        allowClear
+                        aria-label={tr("所需资质")}
+                        placeholder={tr("不需要资质可不选")}
+                        options={LICENSE_TYPES.map((value) => ({ value, label: LICENSE_TYPE_LABEL[value] ?? value }))}
+                      />
                     </Form.Item>
                   </Col>
                   <Col span={12}>

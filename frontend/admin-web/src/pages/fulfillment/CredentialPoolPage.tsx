@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Drawer, Form, Input, Modal, Space, Table, Tag } from "antd";
+import { App, Button, Card, Drawer, Empty, Form, Input, Modal, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { codeText, label } from "../../dict";
 import {
@@ -128,7 +128,7 @@ export function CredentialPoolPage() {
           loading={failures.isLoading}
           dataSource={failures.data ?? []}
           pagination={false}
-          locale={{ emptyText: t("没有待处理的发放异常") }}
+          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("没有待处理的发放异常")} /> }}
           columns={[
             { title: t("子单"), dataIndex: "orderNo" },
             { title: t("类型"), dataIndex: "type", render: (v?: string) => label(FULFILLMENT_TYPE_LABELS, v) },

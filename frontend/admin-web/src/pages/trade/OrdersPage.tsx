@@ -46,16 +46,16 @@ export function OrdersPage() {
           setFilter({ ...v });
         }}
       >
-        <Form.Item name="orderNo" label={tr("子单号")}>
-          <Input allowClear aria-label={tr("子单号")} style={{ width: 200 }} />
+        <Form.Item name="orderNo">
+          <Input allowClear aria-label={tr("子单号")} placeholder={tr("子单号")} style={{ width: 200 }} />
         </Form.Item>
-        <Form.Item name="parentOrderNo" label={tr("父单号")}>
-          <Input allowClear aria-label={tr("父单号")} style={{ width: 200 }} />
+        <Form.Item name="parentOrderNo">
+          <Input allowClear aria-label={tr("父单号")} placeholder={tr("父单号")} style={{ width: 200 }} />
         </Form.Item>
-        <Form.Item name="userId" label={tr("买家 ID")}>
-          <Input allowClear aria-label={tr("买家 ID")} style={{ width: 200 }} />
+        <Form.Item name="userId">
+          <Input allowClear aria-label={tr("买家 ID")} placeholder={tr("买家 ID")} style={{ width: 200 }} />
         </Form.Item>
-        <Form.Item name="status" label={tr("状态")}>
+        <Form.Item name="status">
           <Select
             allowClear
             aria-label={tr("状态")}
@@ -77,16 +77,16 @@ export function OrdersPage() {
         dataSource={orders.data?.items}
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={{ y: "calc(100vh - 344px)" }}
+        scroll={{ x: 1080, y: "calc(100vh - 350px)" }}
         pagination={{ current: page, pageSize: 20, total: orders.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
-          { title: tr("子单号"), dataIndex: "orderNo", width: 210, render: (v: string) => <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setOpen(v)}>{v}</Button> },
-          { title: tr("父单号"), dataIndex: "parentOrderNo", width: 200 },
-          { title: tr("状态"), dataIndex: "status", render: (v: string) => <Tag color={ORDER_STATUS[v]?.color}>{ORDER_STATUS[v]?.label ?? v}</Tag> },
+          { title: tr("子单号"), dataIndex: "orderNo", width: 220, ellipsis: true, render: (v: string) => <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setOpen(v)}>{v}</Button> },
+          { title: tr("父单号"), dataIndex: "parentOrderNo", width: 230, ellipsis: true, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v}</span> },
+          { title: tr("状态"), dataIndex: "status", width: 90, render: (v: string) => <Tag color={ORDER_STATUS[v]?.color}>{ORDER_STATUS[v]?.label ?? v}</Tag> },
           { title: tr("买家"), dataIndex: "buyerMasked" },
-          { title: tr("件数"), dataIndex: "itemCount", align: "right" },
-          { title: tr("实付"), dataIndex: "payAmount", align: "right", render: money },
-          { title: tr("下单时间"), dataIndex: "createdAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "") },
+          { title: tr("件数"), dataIndex: "itemCount", width: 70, align: "right" },
+          { title: tr("实付"), dataIndex: "payAmount", width: 110, align: "right", render: money },
+          { title: tr("下单时间"), dataIndex: "createdAt", width: 170, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? new Date(v).toLocaleString("zh-CN") : ""}</span> },
         ]}
       />
       {open && <OrderDrawer orderNo={open} onClose={() => setOpen(undefined)} />}

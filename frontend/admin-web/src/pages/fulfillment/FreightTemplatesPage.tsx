@@ -58,11 +58,30 @@ function toRows(rules: FreightRuleItem[] | undefined): RuleRow[] {
     }));
 }
 
-function describeRule(r: FreightRuleItem): string {
+/** 首重 / 续重带单位：按重量是 oz，按件数是件（fulfillment FreightCalculator）。 */
+function withUnit(n: string | undefined, chargeMode?: string): string {
+  if (chargeMode === "BY_WEIGHT") return `${n ?? ""} oz`;
+  if (chargeMode === "BY_QUANTITY") return tr("{{n}} 件", { n });
+  return n ?? "";
+}
+
+function describeRule(r: FreightRuleItem, chargeMode?: string): string {
+  const value = SERVICE_LEVEL_LABELS[r.serviceLevel!] ?? r.serviceLevel;
   const region = r.regionType === "ALL" ? tr("其他地区") : (r.regionCodes ?? []).join("/");
-  if (r.undeliverable) return tr("{{value}} · {{region}}：不配送", { value: SERVICE_LEVEL_LABELS[r.serviceLevel!] ?? r.serviceLevel, region });
-  const extra = Number(r.additionalFee?.amount ?? 0) > 0 ? tr("，每续 {{additionalUnit}} 加 ${{amount}}", { additionalUnit: r.additionalUnit, amount: r.additionalFee?.amount }) : "";
-  return tr("{{value}} · {{region}}：首 {{firstUnit}} ${{amount}}{{extra}}", { value: SERVICE_LEVEL_LABELS[r.serviceLevel!] ?? r.serviceLevel, region, firstUnit: r.firstUnit, amount: r.firstFee?.amount, extra });
+  if (r.undeliverable) return tr("{{value}} · {{region}}：不配送", { value, region });
+  // 固定运费只取首费（FreightCalculator：FIXED 取首费）
+  if (chargeMode === "FIXED") return tr("{{value}} · {{region}}：固定 ${{amount}}", { value, region, amount: r.firstFee?.amount });
+  const extra =
+    Number(r.additionalFee?.amount ?? 0) > 0
+      ? tr("，每续 {{additionalUnit}} 加 ${{amount}}", { additionalUnit: withUnit(r.additionalUnit, chargeMode), amount: r.additionalFee?.amount })
+      : "";
+  return tr("{{value}} · {{region}}：首 {{firstUnit}} ${{amount}}{{extra}}", {
+    value,
+    region,
+    firstUnit: withUnit(r.firstUnit, chargeMode),
+    amount: r.firstFee?.amount,
+    extra,
+  });
 }
 
 /** 运费模板（管理后台 #8 物流与发货设置）：只算基础运费，满额包邮在营销；每个服务级别需要一条“其他地区”兜底规则。 */
@@ -106,7 +125,7 @@ export function FreightTemplatesPage() {
                 {[...(t.rules ?? [])]
                   .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
                   .map((r, i) => (
-                    <li key={i}>{describeRule(r)}</li>
+                    <li key={i}>{describeRule(r, t.chargeMode)}</li>
                   ))}
               </ul>
             ),
@@ -122,11 +141,12 @@ export function FreightTemplatesPage() {
           },
           {
             title: tr("操作"),
+            width: 140,
             render: (_, t) =>
               t.status === "ACTIVE" ? (
-                <Space>
-                  <Button size="small" onClick={() => setEditing(t)}>{tr("编辑")}</Button>
-                  <Button size="small" disabled={t.isDefault} onClick={() => disable(t)}>{tr("停用")}</Button>
+                <Space size={0}>
+                  <Button type="link" size="small" onClick={() => setEditing(t)}>{tr("编辑")}</Button>
+                  <Button type="link" size="small" disabled={t.isDefault} onClick={() => disable(t)}>{tr("停用")}</Button>
                 </Space>
               ) : null,
           },

@@ -91,7 +91,9 @@ describe("支付与退款", () => {
     renderPage(<PaymentOpsPage />);
     fireEvent.click(await screen.findByRole("button", { name: "RF1" }));
     // 业务类型与失败码走字典（UAT §6.2 第 9 条）
-    expect(screen.getByText("售后退款 AS1")).toBeTruthy();
+    // 列表“业务”列为类型 Tag + 单号（一行），详情仍为“类型 单号”
+    expect(screen.getAllByText("售后退款").some((e) => e.classList.contains("ant-tag"))).toBe(true);
+    expect(screen.getAllByText("AS1").length).toBeGreaterThan(0);
     expect(screen.getAllByText("卡已过期或注销（expired_or_canceled_card）").length).toBeGreaterThan(0);
     const drawer = await lastDialog();
     expect(await within(drawer).findByText("RA1")).toBeTruthy();

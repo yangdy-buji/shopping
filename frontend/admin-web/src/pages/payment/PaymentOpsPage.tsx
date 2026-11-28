@@ -124,28 +124,40 @@ function RefundsTab() {
         dataSource={list.data?.items}
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={{ y: "calc(100vh - 344px)" }}
+        scroll={{ x: 1090, y: "calc(100vh - 400px)" }}
         pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
           {
             title: tr("退款单号"),
             dataIndex: "refundNo",
+            width: 230,
+            ellipsis: true,
             render: (v: string) => (
-              <Button type="link" size="small" onClick={() => setOpen(v)}>
+              <Button type="link" size="small" style={{ padding: 0 }} title={v} onClick={() => setOpen(v)}>
                 {v}
               </Button>
             ),
           },
-          { title: tr("业务"), render: (_, r) => `${REFUND_BIZ_TYPE[r.bizType ?? ""] ?? r.bizType ?? ""} ${r.bizNo ?? ""}` },
-          { title: tr("金额"), dataIndex: "amount", render: money },
+          {
+            title: tr("业务"),
+            width: 280,
+            render: (_, r) => (
+              <span style={{ whiteSpace: "nowrap" }}>
+                <Tag>{REFUND_BIZ_TYPE[r.bizType ?? ""] ?? r.bizType ?? "—"}</Tag>
+                {r.bizNo && <Typography.Text copyable>{r.bizNo}</Typography.Text>}
+              </span>
+            ),
+          },
+          { title: tr("金额"), dataIndex: "amount", width: 100, render: money },
           {
             title: tr("状态"),
             dataIndex: "status",
+            width: 90,
             render: (v: string) => <Tag color={REFUND_STATUS[v]?.color}>{REFUND_STATUS[v]?.label ?? v}</Tag>,
           },
-          { title: tr("失败原因"), dataIndex: "failCode", render: (v?: string) => failCodeText(v) },
-          { title: tr("尝试次数"), dataIndex: "attemptCount" },
-          { title: tr("创建时间"), dataIndex: "createdAt", render: time },
+          { title: tr("失败原因"), dataIndex: "failCode", width: 140, ellipsis: true, render: (v?: string) => failCodeText(v) },
+          { title: tr("尝试次数"), dataIndex: "attemptCount", width: 80 },
+          { title: tr("创建时间"), dataIndex: "createdAt", width: 170, render: (v?: string) => <span style={{ whiteSpace: "nowrap" }}>{time(v)}</span> },
         ]}
       />
       {open && <RefundDrawer refundNo={open} onClose={() => setOpen(undefined)} />}
@@ -361,7 +373,7 @@ function OrdersTab() {
         dataSource={list.data?.items}
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={{ y: "calc(100vh - 344px)" }}
+        scroll={{ y: "calc(100vh - 400px)" }}
         pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
           {
