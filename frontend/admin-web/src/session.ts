@@ -39,8 +39,11 @@ export function passportConsoleUrl(config: StaffAuthConfig | undefined, path: st
   return base ? base + path : undefined;
 }
 
-/** Passport 控制台的应用成员与角色页（Passport 前端路由 /apps/{appKey}/{tab}）。 */
-export const PASSPORT_MEMBERS_PATH = "/apps/shopping/members";
-export const PASSPORT_ROLES_PATH = "/apps/shopping/roles";
+/**
+ * Passport 控制台的应用成员与角色页（Passport 前端路由 /apps/{appKey}/{tab}）。应用键取后台 /auth/config 的 appKey
+ * （staging 为 shopping-staging；曾写死 shopping，staging 上跳错应用，2026-11-28）；取不到时按 shopping。
+ */
+export const passportMembersPath = (appKey?: string | null) => `/apps/${encodeURIComponent(appKey || "shopping")}/members`;
+export const passportRolesPath = (appKey?: string | null) => `/apps/${encodeURIComponent(appKey || "shopping")}/roles`;
 /** Passport 个人账号安全页（登录后 /login 即个人安全页：密码、通行密钥、两步验证）。 */
 export const PASSPORT_SECURITY_PATH = "/login";

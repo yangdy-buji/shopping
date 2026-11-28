@@ -3,7 +3,7 @@ import { App, Button, Card, Checkbox, Form, Input, Modal, Table, Tag } from "ant
 import { useState } from "react";
 import { adminApi, type RoleItem } from "../../api";
 import { t } from "../../i18n";
-import { PASSPORT_ROLES_PATH, isPassportMode, passportConsoleUrl, useAuthConfig } from "../../session";
+import { isPassportMode, passportConsoleUrl, passportRolesPath, useAuthConfig } from "../../session";
 import { PassportManaged, staffAdminErrorMessage } from "./PassportManaged";
 
 /**
@@ -14,7 +14,7 @@ export function RolesPage() {
   const config = useAuthConfig();
   if (config.isPending) return <Card title={t("角色与权限")} loading />;
   if (isPassportMode(config.data)) {
-    return <PassportManaged title={t("角色与权限")} heading={t("角色与权限已迁到 Passport 管理")} href={passportConsoleUrl(config.data, PASSPORT_ROLES_PATH)} />;
+    return <PassportManaged title={t("角色与权限")} heading={t("角色与权限已迁到 Passport 管理")} href={passportConsoleUrl(config.data, passportRolesPath(config.data?.appKey))} />;
   }
   return <LocalRolesPage />;
 }

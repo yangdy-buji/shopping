@@ -57,5 +57,35 @@ class PassportLoginControllerTest {
         assertThat(c.mode()).isEqualTo("LOCAL");
         assertThat(c.breakGlass()).isFalse();
         assertThat(c.consoleUrl()).isNull();
+        assertThat(c.appKey()).isNull();
+    }
+
+    /** PASSPORT 模式下给出应用键：后台成员 / 角色外链按它拼 /apps/{appKey}/…（staging 为 shopping-staging，2026-11-28）。 */
+    @Test
+    void configReportsPassportAppKey() {
+        PassportLoginController passport = new PassportLoginController(
+                oidc,
+                states,
+                directory,
+                mock(AuthApi.class),
+                mock(AuditApi.class),
+                new StaffAuthProperties(StaffMode.PASSPORT, new StaffAuthProperties.BreakGlass()),
+                new PassportProperties(
+                        "https://passport.example.test",
+                        "c",
+                        "s",
+                        null,
+                        null,
+                        "https://passport.example.test",
+                        false,
+                        "shopping-staging"),
+                limiter,
+                mock(StaffSessionRevoker.class),
+                java.time.Clock.systemUTC(),
+                false);
+        PassportLoginController.StaffAuthConfig c = passport.config();
+        assertThat(c.mode()).isEqualTo("PASSPORT");
+        assertThat(c.appKey()).isEqualTo("shopping-staging");
+        assertThat(c.consoleUrl()).isEqualTo("https://passport.example.test");
     }
 }

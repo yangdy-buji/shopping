@@ -126,8 +126,9 @@ class PassportLoginController {
      * @param mode LOCAL / PASSPORT
      * @param breakGlass PASSPORT 模式下是否开放本地应急登录（登录页据此显示应急表单）
      * @param consoleUrl Passport 控制台地址（员工账号与角色的管理入口）
+     * @param appKey 本环境在 Passport 的应用键（成员与角色页 /apps/{appKey}/…；staging 为 shopping-staging）
      */
-    record StaffAuthConfig(String mode, boolean breakGlass, String consoleUrl) {}
+    record StaffAuthConfig(String mode, boolean breakGlass, String consoleUrl, String appKey) {}
 
     record PassportLogoutResponse(String endSessionUrl) {}
 
@@ -139,7 +140,8 @@ class PassportLoginController {
         return new StaffAuthConfig(
                 staffAuth.staffMode().name(),
                 passportMode && staffAuth.breakGlass().isEnabled(),
-                passportMode ? passport.consoleUrl() : null);
+                passportMode ? passport.consoleUrl() : null,
+                passportMode ? passport.appKey() : null);
     }
 
     @Operation(summary = "跳转到 Passport 登录（PASSPORT 模式）")
@@ -198,7 +200,9 @@ class PassportLoginController {
         }
         if (error != null || code == null || code.isBlank()) {
             log.warn("passport sign-in returned without a code: error={}", error == null ? "none" : clip(error));
-            fail(res, PassportOidc.TOKEN_INVALID);
+            // Passport 对非本应用成员（requireMembership）回 access_denied：按“没有访问权限”提示，并给出切换账号的入口；
+            // 不当作“凭证无效”，否则用户点“使用 Passport 登录”会被同一个 Passport 会话再次拒绝、看似死循环（2026-11-28 staging）
+            fail(res, "access_denied".equals(error) ? PassportOidc.NOT_MEMBER : PassportOidc.TOKEN_INVALID);
             return;
         }
         // 登录开始时刻（换令牌之前）：之后写下的删会话标记（安全事件、对账）使本次建的会话作废。减去 REVOCATION_SKEW 容忍

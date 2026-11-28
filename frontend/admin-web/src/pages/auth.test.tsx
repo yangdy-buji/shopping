@@ -116,7 +116,11 @@ describe("员工登录", () => {
     expect(await screen.findByText("登录期间你的账号或权限发生了变化，请重新登录。")).toBeTruthy();
     cleanup();
     renderPage(<LoginPage />, "/login?error=not_member");
-    expect(await screen.findByText("你的 Passport 账号没有管理后台的访问权限，请联系管理员。")).toBeTruthy();
+    expect(
+      await screen.findByText("你当前登录的 Passport 账号没有本管理后台的访问权限。请联系管理员开通，或在 Passport 退出后换有权限的账号登录。"),
+    ).toBeTruthy();
+    // 无权时给出去 Passport 退出、换账号的入口（否则再点登录会被同一 Passport 会话再次拒绝）
+    expect(screen.getByRole("link", { name: /前往 Passport 切换账号/ }).getAttribute("href")).toBe("https://passport.example.test/login");
     cleanup();
     renderPage(<LoginPage />, "/login?error=something_else");
     expect(await screen.findByText("登录失败，请重新登录。")).toBeTruthy();

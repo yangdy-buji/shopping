@@ -47030,6 +47030,9 @@
       "StaffAuthConfig": {
         "type": "object",
         "properties": {
+          "appKey": {
+            "type": "string"
+          },
           "breakGlass": {
             "type": "boolean"
           },

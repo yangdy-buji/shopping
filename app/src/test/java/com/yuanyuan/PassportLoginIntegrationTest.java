@@ -514,6 +514,30 @@ class PassportLoginIntegrationTest {
         assertThat(narrow.get("/api/admin/v1/orders").statusCode()).isEqualTo(403);
     }
 
+    /**
+     * 2026-11-28 staging：Passport 对非成员（requireMembership）回 error=access_denied，后台曾笼统显示“凭证无效”，
+     * 再点登录又被拒、看起来像死循环。改为 not_member（页面提示无权并给出去 Passport 切换账号的入口）；其他错误仍是 token_invalid。
+     */
+    @Test
+    void accessDeniedFromPassportIsReportedAsNotMember() throws Exception {
+        Browser b = new Browser();
+        Map<String, String> q = start(b, "/");
+        assertThat(b.get("/api/admin/v1/auth/passport/callback?error=access_denied&state=" + q.get("state"))
+                        .headers()
+                        .firstValue("Location")
+                        .orElseThrow())
+                .isEqualTo("/login?error=not_member");
+        assertThat(b.get("/api/admin/v1/session").statusCode()).isEqualTo(401);
+
+        Browser other = new Browser();
+        Map<String, String> q2 = start(other, "/");
+        assertThat(other.get("/api/admin/v1/auth/passport/callback?error=server_error&state=" + q2.get("state"))
+                        .headers()
+                        .firstValue("Location")
+                        .orElseThrow())
+                .isEqualTo("/login?error=token_invalid");
+    }
+
     @Test
     void stateIsSingleUse() throws Exception {
         Browser b = new Browser();
@@ -669,11 +693,23 @@ class PassportLoginIntegrationTest {
     void idpErrorResponseRejected() throws Exception {
         Browser b = new Browser();
         Map<String, String> q = start(b, "/");
-        assertThat(b.get("/api/admin/v1/auth/passport/callback?error=access_denied&state=" + q.get("state"))
+        assertThat(b.get("/api/admin/v1/auth/passport/callback?error=server_error&state=" + q.get("state"))
                         .headers()
                         .firstValue("Location")
                         .orElseThrow())
                 .isEqualTo("/login?error=token_invalid");
+    }
+
+    /** Passport 对非本应用成员回 access_denied：提示没有访问权限（变更 5-#796），不再当作凭证无效。 */
+    @Test
+    void idpAccessDeniedMapsToNotMember() throws Exception {
+        Browser b = new Browser();
+        Map<String, String> q = start(b, "/");
+        assertThat(b.get("/api/admin/v1/auth/passport/callback?error=access_denied&state=" + q.get("state"))
+                        .headers()
+                        .firstValue("Location")
+                        .orElseThrow())
+                .isEqualTo("/login?error=not_member");
     }
 
     @Test

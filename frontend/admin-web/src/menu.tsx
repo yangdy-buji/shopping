@@ -15,7 +15,7 @@ import {
 } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { t } from "./i18n";
-import { PASSPORT_MEMBERS_PATH, PASSPORT_ROLES_PATH } from "./session";
+import { passportMembersPath, passportRolesPath } from "./session";
 
 /**
  * 管理后台菜单（按员工权限点过滤；页面清单见 02-角色与交互/02-管理后台（一期））。
@@ -228,14 +228,14 @@ export const MENU: MenuNode[] = [
  * PASSPORT 模式（变更 5-#785）：员工账号与角色在 Passport 管理，两项改为外链到 Passport 控制台的应用成员与角色页，
  * 权限码随之改为 Passport 侧的 passport:members:manage / passport:roles:manage（来自 Passport 授权，不在本地权限点目录）。
  */
-export function withPassportConsole(nodes: MenuNode[], consoleUrl: string): MenuNode[] {
+export function withPassportConsole(nodes: MenuNode[], consoleUrl: string, appKey?: string | null): MenuNode[] {
   const base = consoleUrl.replace(/\/+$/, "");
   const external: Record<string, Pick<MenuNode, "href" | "permission">> = {
-    accounts: { href: base + PASSPORT_MEMBERS_PATH, permission: "passport:members:manage" },
-    roles: { href: base + PASSPORT_ROLES_PATH, permission: "passport:roles:manage" },
+    accounts: { href: base + passportMembersPath(appKey), permission: "passport:members:manage" },
+    roles: { href: base + passportRolesPath(appKey), permission: "passport:roles:manage" },
   };
   return nodes.map((n) => {
-    if (n.children) return { ...n, children: withPassportConsole(n.children, consoleUrl) };
+    if (n.children) return { ...n, children: withPassportConsole(n.children, consoleUrl, appKey) };
     const link = external[n.key];
     // 站内的 /system/accounts、/system/roles 仍可直接打开（书签），显示“已迁到 Passport 管理”，按 Passport 权限码放行
     return link ? { key: n.key, label: n.label, icon: n.icon, route: n.path, ...link } : n;

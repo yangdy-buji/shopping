@@ -4,7 +4,7 @@ import { useState } from "react";
 import { adminApi, type AccountItem, type CreatedAccount } from "../../api";
 import { t } from "../../i18n";
 import { hasPermission } from "../../menu";
-import { PASSPORT_MEMBERS_PATH, isPassportMode, passportConsoleUrl, useAuthConfig, useStaffSession } from "../../session";
+import { isPassportMode, passportMembersPath, passportConsoleUrl, useAuthConfig, useStaffSession } from "../../session";
 import { PassportManaged, staffAdminErrorMessage } from "./PassportManaged";
 
 /**
@@ -20,7 +20,7 @@ export function AccountsPage() {
     const canManage = hasPermission("system:account", new Set(session.data?.permissions ?? []));
     return (
       <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-        <PassportManaged title={t("员工账号")} heading={t("员工账号已迁到 Passport 管理")} href={passportConsoleUrl(config.data, PASSPORT_MEMBERS_PATH)} />
+        <PassportManaged title={t("员工账号")} heading={t("员工账号已迁到 Passport 管理")} href={passportConsoleUrl(config.data, passportMembersPath(config.data?.appKey))} />
         {canManage && <BreakGlassAccounts />}
       </Space>
     );
