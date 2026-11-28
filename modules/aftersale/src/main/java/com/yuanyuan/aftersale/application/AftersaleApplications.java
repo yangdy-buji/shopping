@@ -458,25 +458,47 @@ class AftersaleApplications {
             String reasonCode,
             Initiator initiator,
             Actor actor) {
+        java.util.Map<Long, Quantity> whole = new java.util.LinkedHashMap<>();
+        if (itemIds != null) {
+            itemIds.forEach(id -> whole.put(id, null));
+        }
+        return systemUnshipped(orderNo, whole, trigger, reasonCode, initiator, actor);
+    }
+
+    /**
+     * 同上，可按行指定件数（卖家缺货退款，2026-11-28 staging 走查 FC-1：曾丢掉件数按整行退）。件数为 null 表示该行剩余全部；
+     * 超过剩余件数或不是正数时 {@link AftersaleError#AFTERSALE_QUANTITY_EXCEEDED}。Map 为空表示子单全部未发出的行。
+     */
+    String systemUnshipped(
+            String orderNo,
+            java.util.Map<Long, Quantity> requested,
+            SystemTrigger trigger,
+            String reasonCode,
+            Initiator initiator,
+            Actor actor) {
         OrderContext ctx = facts.load(orderNo, "", false);
         ReasonDef reason = reasons.require(reasonCode);
         List<LineSpec> lines = new ArrayList<>();
         for (var l : ctx.lines().values()) {
-            if (itemIds != null && !itemIds.isEmpty() && !itemIds.contains(l.itemId())) {
+            if (requested != null && !requested.isEmpty() && !requested.containsKey(l.itemId())) {
                 continue;
             }
             var it = ctx.item(l.itemId());
             if (it.shippedAt() != null
                     || it.itemType() == ItemType.SERVICE
                     || !l.remainingQty().isPositive()) {
-                continue;
+                continue; // 已发出 / 服务行 / 已退完：不在本次范围（全都如此时由调用方报“没有可退的行”）
+            }
+            Quantity want = requested == null ? null : requested.get(l.itemId());
+            if (want != null && (!want.isPositive() || want.compareTo(l.remainingQty()) > 0)) {
+                throw new BizException(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED);
             }
             String owner = store.lines.itemLockOwner(l.itemId());
             if (owner != null) {
                 log.info("order {} item {} already in aftersale {}, skipped", orderNo, l.itemId(), owner);
                 continue;
             }
-            lines.add(new LineSpec(l.itemId(), l.remainingQty(), null));
+            lines.add(new LineSpec(l.itemId(), want == null ? l.remainingQty() : want, null));
         }
         if (lines.isEmpty()) {
             log.warn("order {} has nothing to refund for {}", orderNo, trigger);

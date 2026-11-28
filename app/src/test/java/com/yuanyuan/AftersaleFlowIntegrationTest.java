@@ -778,6 +778,44 @@ class AftersaleFlowIntegrationTest {
         }
     }
 
+    /** 2026-11-28 staging 走查 FC-1（高）：卖家缺货退款填 2 件行里的 1 件，曾按整行退 2 件的钱、库存回补 2 件。 */
+    @Test
+    @Order(4)
+    void sellerOutOfStockRefundOfPartOfALineRefundsOnlyThatQuantity() throws Exception {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded o = seed(user, "WAIT_SHIP", null, null, "0", new Line(a, "GOODS", 2, "40.00", "0"));
+        AftersaleView v = seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
+                rid(), 1L, 99L, o.orderNo(), List.of(item(a, 1)), "OUT_OF_STOCK", null));
+        awaitStatus(v.aftersaleNo(), AftersaleStatus.REFUNDING);
+        Map<String, Object> line = jdbc.sql("SELECT quantity, line_quantity, line_pay_amount FROM aftersale_item"
+                        + " WHERE aftersale_no = ? AND item_id = ?")
+                .param(v.aftersaleNo())
+                .param(a)
+                .query()
+                .singleRow();
+        assertThat((BigDecimal) line.get("quantity")).isEqualByComparingTo("1");
+        assertThat((BigDecimal) line.get("line_quantity")).isEqualByComparingTo("2");
+        BigDecimal half = ((BigDecimal) line.get("line_pay_amount")).divide(BigDecimal.valueOf(2));
+        assertThat(refundTotal(v.aftersaleNo())).isEqualByComparingTo(half);
+        assertThat(PAYMENT.refunds.get(v.aftersaleNo())).isEqualTo(Money.usd(half.toPlainString()));
+        refundSucceeds(v.aftersaleNo());
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(stock.restored.stream()
+                                .filter(r -> r.aftersaleNo().equals(v.aftersaleNo()))
+                                .map(r -> r.quantity().value())
+                                .reduce(BigDecimal.ZERO, BigDecimal::add))
+                        .isEqualByComparingTo("1"));
+        // 超过剩余件数拒绝（不按整行退）；剩下的 1 件仍可退
+        assertThatThrownBy(() -> seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
+                        rid(), 1L, 99L, o.orderNo(), List.of(item(a, 2)), "OUT_OF_STOCK", null)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_QUANTITY_EXCEEDED");
+        AftersaleView rest = seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
+                rid(), 1L, 99L, o.orderNo(), List.of(item(a, 1)), "OUT_OF_STOCK", null));
+        awaitStatus(rest.aftersaleNo(), AftersaleStatus.REFUNDING);
+        assertThat(refundTotal(rest.aftersaleNo())).isEqualByComparingTo(half);
+    }
+
     /** 钱货互锁（专题 10 §2“先锁货再退钱”）：拦截未出结果不退钱、拦截失败不退钱、部分成功只退成功的行。 */
     @Test
     @Order(4)

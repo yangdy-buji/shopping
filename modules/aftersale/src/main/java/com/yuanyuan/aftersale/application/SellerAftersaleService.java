@@ -223,12 +223,14 @@ class SellerAftersaleService implements AftersaleSellerApi {
             if (ctx.order().sellerId() != cmd.sellerId()) {
                 throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND);
             }
-            List<Long> itemIds = cmd.items() == null
-                    ? List.of()
-                    : cmd.items().stream().map(i -> i.itemId()).toList();
+            // 按行件数退（2026-11-28 staging 走查 FC-1：曾只传行 id、按整行退）；未填件数的行退剩余全部
+            java.util.Map<Long, com.yuanyuan.common.Quantity> requested = new java.util.LinkedHashMap<>();
+            if (cmd.items() != null) {
+                cmd.items().forEach(i -> requested.put(i.itemId(), i.quantity()));
+            }
             String created = apps.systemUnshipped(
                     cmd.orderNo(),
-                    itemIds,
+                    requested,
                     null,
                     cmd.reasonCode() == null ? "OUT_OF_STOCK" : cmd.reasonCode(),
                     Initiator.SELLER,
