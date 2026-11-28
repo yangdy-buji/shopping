@@ -417,13 +417,13 @@ FROM admin_account GROUP BY break_glass;
 
 ## 脚本登录（PASSPORT 模式下的自动化，2026-11-27）
 
-切到 `PASSPORT` 后本地 `/auth/login` 返回 404，靠本地口令 + TOTP 登录后台的脚本都会失败。每日合成流量（`scripts/ops/synthetic-traffic.py`）、B2B 验收（`scripts/b2b/b2b_flows.py`）与站点发布演示（`scripts/demo/b2b/catalog_publish.py`）已改为：后台 `/auth/config` 是 `PASSPORT` 时，用 `scripts/lib/passport_login.py` 经授权码流程登录（口令 → TOTP → 回调），不需要浏览器。
+切到 `PASSPORT` 后本地 `/auth/login` 返回 404，靠本地口令 + TOTP 登录后台的脚本都会失败。每日合成流量（`scripts/ops/synthetic-traffic.py`）、B2B 验收（`scripts/b2b/b2b_flows.py`）、站点发布演示（`scripts/demo/b2b/catalog_publish.py`）与演示数据（`scripts/ops/seed-demo-catalog.py`，键 `SEED_PASSPORT_ACCOUNT`）已改为：后台 `/auth/config` 是 `PASSPORT` 时，用 `scripts/lib/passport_login.py` 经授权码流程登录（口令 → TOTP → 回调），不需要浏览器。
 
 - **测试员工**：在 Passport 建，用户名 `walk-<角色>`，邮箱 `walk-<角色>@voyageseekllc.com`，加入本环境应用（staging 为 `shopping-staging`）并各给一个预设角色；B2B 验收另需 `walk-b2b-sales2`（第二个业务员）。加敏感角色时 Passport 要求操作人 5 分钟内重新认证（口令 + 动态码或通行密钥）。
 - **首次绑定 TOTP 要在浏览器里做一次**（Passport 不允许脚本自己绑定第一个二次验证因素）：用该账号登录一次后台，按提示绑定验证器并确认恢复码，把密钥写回账号文件。
 - **账号文件**：缺省 `~/.config/yuanyuan/staging-walk-staff.json`（环境变量 `PASSPORT_STAFF_FILE` 可改），权限 600，格式 `{"<键>": {"username", "password", "totp", "email"}}`，键为角色名（`admin`、`cs`、`b2b_sales`、`b2b_sales2`、`b2b_lead` 等）。合成流量在 vs 上执行，vs 上同样放一份。
 - **选哪个账号**：合成流量用 `SYNTHETIC_PASSPORT_ACCOUNT`（缺省 `admin`），B2B 两个脚本用 `B2B_PASSPORT_ADMIN`（缺省 `admin`）；`b2b_flows.py` 的「建员工」一步在 PASSPORT 模式下改用 `b2b_sales`、`b2b_sales2`、`b2b_lead` 三个现成账号，不在后台建号、结束不停用。
-- **未改的**：`scripts/b2b/chat_walk.mjs`、`browser_walk.mjs`（浏览器走查）与 `scripts/ops/` 下的初始化、种子、对账修复、清理脚本仍用本地登录，只能在 LOCAL 模式（dev）用；生产切 Passport 前要改（见 `docs/handoff.md`）。
+- **未改的**：`scripts/b2b/chat_walk.mjs`、`browser_walk.mjs`（浏览器走查）与 `scripts/ops/` 下的初始化、对账修复、清理脚本仍用本地登录，只能在 LOCAL 模式（dev）用；生产切 Passport 前要改（见 `docs/handoff.md`）。
 - **扮演令牌（「黄金令箭」）**：不做。先用上面的测试员工；只有自动化确实走不下去时再评估由 Passport 签发、只对打开了开关的测试账号（如 `walk-*`）有效的受控扮演，届时先出方案。
 
 ## 权限快照与新员工（变更 5-#788）
