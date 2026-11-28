@@ -59,6 +59,9 @@ export function CampaignsPage() {
         </Button>
       ) : null}
       <Table<Campaign>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 324px)" }}
         rowKey="campaignId"
         loading={list.isLoading}
         dataSource={list.data ?? []}

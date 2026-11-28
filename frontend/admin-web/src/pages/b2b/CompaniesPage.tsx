@@ -22,7 +22,7 @@ export function CompaniesPage() {
   });
   return (
     <Card title={t("采购商")}>
-      <Space wrap style={{ marginBottom: 12 }}>
+      <Space wrap align="center" style={{ marginBottom: 16 }}>
         <Input.Search
           key={`kw-${filter.keyword ?? ""}`}
           allowClear
@@ -30,7 +30,7 @@ export function CompaniesPage() {
           placeholder={t("公司名包含")}
           defaultValue={filter.keyword}
           onSearch={(v) => change({ keyword: v.trim() || undefined })}
-          style={{ width: 240 }}
+          style={{ width: 260 }}
           maxLength={COMPANY_LIMITS.name}
         />
         <Input.Search
@@ -54,12 +54,13 @@ export function CompaniesPage() {
       {list.isError && <LoadError error={list.error} onRetry={() => void list.refetch()} />}
       <Table<CompanyItem>
         rowKey="companyId"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
         loading={list.isPending}
         dataSource={list.data?.items ?? []}
-        scroll={{ x: "max-content" }}
+        scroll={{ x: "max-content", y: "calc(100vh - 314px)" }}
         locale={{ emptyText: list.isError ? " " : t("没有符合条件的采购商") }}
-        pagination={{ current: filter.page, pageSize: SIZE, total: list.data?.total ?? 0, showSizeChanger: false, onChange: (page) => change({ page }) }}
+        pagination={{ current: filter.page, pageSize: SIZE, total: list.data?.total ?? 0, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }), onChange: (page) => change({ page }) }}
         columns={[
           { title: t("公司"), render: (_, r) => <Link to={`/b2b/companies/${r.companyId}`}>{r.name || "—"}</Link> },
           { title: t("国家 / 市场"), dataIndex: "market", render: (v?: string) => v || "—" },

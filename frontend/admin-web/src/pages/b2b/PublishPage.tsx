@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Descriptions, Modal, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Descriptions, Modal, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { Link } from "react-router";
 import { codeText, label } from "../../dict";
@@ -42,7 +42,10 @@ export function PublishPage() {
   const cur = stateOf(s);
   const rows = runs.data?.items ?? [];
   const available = !!s?.enabled && !!s?.configured;
-  const rollbackable = rows.filter((r, i) => r.status === "LIVE" && r.catalogVersion && r.catalogVersion !== s?.liveVersion && rows.findIndex((x) => x.status === "LIVE" && x.catalogVersion === r.catalogVersion) === i);
+  const rollbackable = rows.filter(
+    (r, i) =>
+      r.status === "LIVE" && r.catalogVersion && r.catalogVersion !== s?.liveVersion && rows.findIndex((x) => x.status === "LIVE" && x.catalogVersion === r.catalogVersion) === i,
+  );
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["b2b-publish-status"] });
@@ -100,10 +103,10 @@ export function PublishPage() {
       <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
         {status.isError && <LoadError error={status.error} onRetry={() => void status.refetch()} />}
         {s && !s.enabled && <Alert type="warning" showIcon message={t("站点发布开关（b2b.site-publish）还没打开，现在不会发布。")} />}
-        {s?.enabled && !s.configured && (
-          <Alert type="warning" showIcon message={t("站点存储或构建钩子还没配好，发布不可用。配置见运行手册 docs/runbook/b2b-site.md。")} />
+        {s?.enabled && !s.configured && <Alert type="warning" showIcon message={t("站点存储或构建钩子还没配好，发布不可用。配置见运行手册 docs/runbook/b2b-site.md。")} />}
+        {s?.dirty && (
+          <Alert type="info" showIcon message={t("有修改等待自动发布（最早一次修改在 {{time}}）；安静一段时间后自动发出，也可以立即发布。", { time: time(s.dirtySince) })} />
         )}
-        {s?.dirty && <Alert type="info" showIcon message={t("有修改等待自动发布（最早一次修改在 {{time}}）；安静一段时间后自动发出，也可以立即发布。", { time: time(s.dirtySince) })} />}
         {s?.forced && <Alert type="warning" showIcon message={t("有产品被封禁，已排队强制发布：不等去抖，尽快把它从站点撤下。")} />}
         {s?.rolledBackHashUnknown && <Alert type="warning" showIcon message={t("站点处于回滚状态，有改动未自动上线，确认后手动发布")} />}
         {s?.rolledBack && (
@@ -133,63 +136,88 @@ export function PublishPage() {
           )}
         </div>
 
-        <Descriptions size="small" column={1} bordered>
+        <Descriptions size="small" column={2} bordered>
           <Descriptions.Item label={t("线上版本")}>{s?.liveVersion ? <code>{s.liveVersion}</code> : "—"}</Descriptions.Item>
+          <Descriptions.Item label={t("可回滚版本")}>{rollbackable.length}</Descriptions.Item>
         </Descriptions>
 
-        <div>
-          <Typography.Title level={5}>{t("回滚")}</Typography.Title>
-          <Typography.Paragraph type="secondary">
-            {t("只能回到曾经上线过的版本，并且那个版本里的产品都没有被封禁。回滚后站点停在旧版本，之后的修改要等下一次会影响站点的改动才会发出去。")}
-          </Typography.Paragraph>
-          <Table<B2bPublishRun>
-            rowKey="id"
-            size="small"
-            pagination={false}
-            dataSource={rollbackable}
-            locale={{ emptyText: t("没有可回滚的历史版本") }}
-            columns={[
-              { title: t("版本"), dataIndex: "catalogVersion", render: (v: string) => <code>{v}</code> },
-              { title: t("上线时间"), dataIndex: "liveAt", render: time },
-              {
-                title: t("操作"),
-                render: (_, r) => (
-                  <Button size="small" danger onClick={() => setRollbackTo(r.catalogVersion!)}>
-                    {t("回滚到此版本")}
-                  </Button>
-                ),
-              },
-            ]}
-          />
-        </div>
-
-        <div>
-          <Typography.Title level={5}>{t("发布记录")}</Typography.Title>
-          {runs.isError && <LoadError error={runs.error} onRetry={() => void runs.refetch()} />}
-          <Table<B2bPublishRun>
-            rowKey="id"
-            size="small"
-            loading={runs.isPending}
-            pagination={false}
-            dataSource={rows}
-            columns={[
-              { title: t("请求时间"), dataIndex: "requestedAt", render: time },
-              { title: t("方式"), dataIndex: "trigger", render: (v: string) => label(RUN_TRIGGER, v) },
-              { title: t("状态"), dataIndex: "status", render: (_: string, r) => <Tag color={STATE_COLOR[r.status ?? ""]}>{runStatusText(r)}</Tag> },
-              { title: t("版本"), dataIndex: "catalogVersion", render: (v?: string) => (v ? <code>{v}</code> : "—") },
-              { title: t("上线时间"), dataIndex: "liveAt", render: time },
-              {
-                title: t("原因"),
-                render: (_, r) => (r.failCode ? <span>{failText(r)}{r.failDetail ? `：${r.failDetail}` : ""}</span> : "—"),
-              },
-            ]}
-          />
-          {(runs.data?.total ?? 0) > rows.length && rows.length < MAX_RUNS && (
-            <Button style={{ marginTop: 8 }} onClick={() => setRunsSize((n) => Math.min(MAX_RUNS, n + PAGE))}>
-              {t("加载更多")}
-            </Button>
-          )}
-        </div>
+        <Tabs
+          items={[
+            {
+              key: "runs",
+              label: t("发布记录"),
+              children: (
+                <Space orientation="vertical" size={8} style={{ width: "100%" }}>
+                  {runs.isError && <LoadError error={runs.error} onRetry={() => void runs.refetch()} />}
+                  <Table<B2bPublishRun>
+                    rowKey="id"
+                    size="middle"
+                    sticky={{ offsetHeader: 56 }}
+                    scroll={{ x: "max-content", y: "calc(100vh - 454px)" }}
+                    loading={runs.isPending}
+                    pagination={false}
+                    dataSource={rows}
+                    columns={[
+                      { title: t("请求时间"), dataIndex: "requestedAt", render: time },
+                      { title: t("方式"), dataIndex: "trigger", render: (v: string) => label(RUN_TRIGGER, v) },
+                      { title: t("状态"), dataIndex: "status", render: (_: string, r) => <Tag color={STATE_COLOR[r.status ?? ""]}>{runStatusText(r)}</Tag> },
+                      { title: t("版本"), dataIndex: "catalogVersion", render: (v?: string) => (v ? <code>{v}</code> : "—") },
+                      { title: t("上线时间"), dataIndex: "liveAt", render: time },
+                      {
+                        title: t("原因"),
+                        render: (_, r) =>
+                          r.failCode ? (
+                            <span>
+                              {failText(r)}
+                              {r.failDetail ? `：${r.failDetail}` : ""}
+                            </span>
+                          ) : (
+                            "—"
+                          ),
+                      },
+                    ]}
+                  />
+                  {(runs.data?.total ?? 0) > rows.length && rows.length < MAX_RUNS && (
+                    <Button onClick={() => setRunsSize((n) => Math.min(MAX_RUNS, n + PAGE))}>{t("加载更多")}</Button>
+                  )}
+                </Space>
+              ),
+            },
+            {
+              key: "rollback",
+              label: t("回滚（{{n}}）", { n: rollbackable.length }),
+              forceRender: true,
+              children: (
+                <Space orientation="vertical" size={8} style={{ width: "100%" }}>
+                  <Typography.Text type="secondary">
+                    {t("只能回到曾经上线过的版本，并且那个版本里的产品都没有被封禁。回滚后站点停在旧版本，之后的修改要等下一次会影响站点的改动才会发出去。")}
+                  </Typography.Text>
+                  <Table<B2bPublishRun>
+                    rowKey="id"
+                    size="middle"
+                    sticky={{ offsetHeader: 56 }}
+                    scroll={{ y: "calc(100vh - 454px)" }}
+                    pagination={false}
+                    dataSource={rollbackable}
+                    locale={{ emptyText: t("没有可回滚的历史版本") }}
+                    columns={[
+                      { title: t("版本"), dataIndex: "catalogVersion", render: (v: string) => <code>{v}</code> },
+                      { title: t("上线时间"), dataIndex: "liveAt", render: time },
+                      {
+                        title: t("操作"),
+                        render: (_, r) => (
+                          <Button type="link" size="small" danger onClick={() => setRollbackTo(r.catalogVersion!)}>
+                            {t("回滚到此版本")}
+                          </Button>
+                        ),
+                      },
+                    ]}
+                  />
+                </Space>
+              ),
+            },
+          ]}
+        />
       </Space>
       <Modal
         title={t("回滚站点")}

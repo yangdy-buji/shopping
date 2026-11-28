@@ -220,7 +220,9 @@ export function B2bCategoriesPage() {
       </Typography.Paragraph>
       <Table<B2bCategory>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 314px)" }}
         loading={q.isPending}
         dataSource={q.data ?? []}
         pagination={false}

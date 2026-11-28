@@ -97,12 +97,13 @@ function Recommendations() {
         <Typography.Text type="secondary">{t("共 {{n}} 条", { n: rows.length })}</Typography.Text>
       </Space>
       <Table<Recommendation>
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         rowKey="candidateId"
         loading={today.isLoading}
         dataSource={rows}
-        pagination={{ pageSize: 50, hideOnSinglePage: true }}
-        scroll={{ x: true }}
+        pagination={{ pageSize: 50, showSizeChanger: true, hideOnSinglePage: true }}
         onRow={(r) => ({ onClick: () => navigate(`/selection/candidates/${r.candidateId}`), style: { cursor: "pointer" } })}
         expandable={{ expandedRowRender: (r) => <Dimensions dims={r.dimensions} />, rowExpandable: (r) => !!r.dimensions?.length }}
         columns={[

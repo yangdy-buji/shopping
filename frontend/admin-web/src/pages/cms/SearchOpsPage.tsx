@@ -209,9 +209,12 @@ function ReportTab() {
       {isError && <Alert type="error" message={errorMessage(error, t("加载失败"))} />}
       <Table
         rowKey="query"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         loading={isLoading}
         dataSource={data?.items ?? []}
-        pagination={{ current: page, pageSize: 20, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false }}
+        pagination={{ current: page, pageSize: 20, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
           { title: t("查询词"), dataIndex: "query" },
           { title: t("搜索次数"), dataIndex: "searchCount", width: 110 },
@@ -259,6 +262,9 @@ function SynonymsTab() {
       </Space>
       <Table
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         loading={isLoading}
         dataSource={data ?? []}
         pagination={false}
@@ -372,6 +378,9 @@ function RulesTab() {
         {t("新建干预")}</Button>
       <Table
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         loading={isLoading}
         dataSource={data ?? []}
         pagination={false}
@@ -493,6 +502,9 @@ function HotTab() {
         {t("新建热搜词")}</Button>
       <Table
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         loading={isLoading}
         dataSource={data ?? []}
         pagination={false}
@@ -581,6 +593,9 @@ function SuggestTab() {
       </Space>
       <Table
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         loading={isLoading}
         dataSource={data ?? []}
         pagination={false}

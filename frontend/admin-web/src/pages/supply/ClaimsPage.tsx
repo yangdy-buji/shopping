@@ -89,11 +89,12 @@ export function ClaimsPage() {
       </Space>
       {list.error && <Alert type="error" showIcon message={errorMessage(list.error, t("加载失败"))} />}
       <Table<SupplyClaim>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 324px)" }}
         rowKey="claimNo"
-        size="small"
         loading={list.isPending}
         dataSource={list.data ?? []}
-        scroll={{ x: true }}
         columns={[
           { title: t("索赔单号"), dataIndex: "claimNo", render: (v: string) => <code>{v}</code> },
           { title: t("供应商"), dataIndex: "supplierName" },

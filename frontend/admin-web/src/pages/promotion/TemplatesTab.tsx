@@ -106,9 +106,12 @@ export function TemplatesTab() {
       </Space>
       <Table<TemplateItem>
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
         loading={list.isPending}
         dataSource={list.data?.items}
-        pagination={{ current: page, total: list.data?.total, pageSize: 20, onChange: setPage }}
+        pagination={{ current: page, total: list.data?.total, pageSize: 20, showTotal: (n) => tr("共 {{n}} 条", { n }), onChange: setPage }}
         columns={[
           { title: tr("名称"), dataIndex: "name" },
           { title: tr("类型"), dataIndex: "type", render: (v: string) => COUPON_TYPE[v] ?? v },
@@ -134,11 +137,11 @@ export function TemplatesTab() {
             render: (_, t) => (
               <Space size={4} wrap>
                 {(t.status === "DRAFT" || t.status === "PAUSED") && (
-                  <Button size="small" onClick={() => setEditing(t)}>
+                  <Button type="link" size="small" onClick={() => setEditing(t)}>
                     {tr("编辑")}</Button>
                 )}
                 {templateActions(t.status).map((a) => (
-                  <Button key={a.status} size="small" onClick={() => change(t, a.status, a.label)}>
+                  <Button key={a.status} type="link" size="small" onClick={() => change(t, a.status, a.label)}>
                     {a.label}
                   </Button>
                 ))}

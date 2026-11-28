@@ -127,6 +127,23 @@ describe("上架复盘", () => {
     expect(new Headers(init.headers).get("Idempotency-Key")).toBeTruthy();
   });
 
+  it("执行结果：回滚与失败原因显示为中文，不显示原始 JSON 与错误码 key", async () => {
+    const acted = {
+      ...mat,
+      humanAction: "ADOPTED",
+      actionStatus: "DONE",
+      actionResultJson: JSON.stringify({ rollback: { title: "Old Mat B", mainImage: "https://img.example.com/old.jpg" }, reasonKey: "UNAVAILABLE" }),
+    };
+    serve(session(["selection:read"]), { path: "/api/admin/v1/selection/reviews/7003", body: acted }, ...routes(true, ["selection:read"]).slice(1));
+    renderPage(<ReviewsPage />);
+    fireEvent.click(await screen.findByText("Mat B"));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("恢复原标题：Old Mat B")).toBeTruthy();
+    expect(within(drawer).getByText("服务暂时不可用，可稍后再试")).toBeTruthy();
+    expect(within(drawer).queryByText(/\{"title"/)).toBeNull();
+    expect(within(drawer).queryByText("UNAVAILABLE")).toBeNull();
+  });
+
   it("采纳调整：弹窗可改标题、选主图后提交", async () => {
     serve(...routes());
     renderPage(<ReviewsPage />);

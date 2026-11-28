@@ -71,11 +71,12 @@ function Tickets({ canOperate }: { canOperate: boolean }) {
       </Space>
       {list.error && <Alert type="error" showIcon message={errorMessage(list.error, t("加载失败"))} />}
       <Table<SupplyException>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
         rowKey="id"
-        size="small"
         loading={list.isPending}
         dataSource={list.data ?? []}
-        scroll={{ x: true }}
         columns={[
           { title: t("类型"), dataIndex: "type", render: (v: string) => codeText(EXCEPTION_TYPE, v) },
           { title: t("对象"), key: "ref", render: (_: unknown, e) => <code>{`${e.refType}:${e.refId}`}</code> },
@@ -166,11 +167,12 @@ function DeliveryIssues({ canOperate }: { canOperate: boolean }) {
       <Select allowClear placeholder={t("全部待办")} style={{ width: 200, marginBottom: 12 }} value={issue} onChange={setIssue} options={Object.entries(DELIVERY_ISSUE).map(([value, l]) => ({ value, label: l }))} />
       {list.error && <Alert type="error" showIcon message={errorMessage(list.error, t("加载失败"))} />}
       <Table<DeliveryIssue>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
         rowKey="deliveryNo"
-        size="small"
         loading={list.isPending}
         dataSource={list.data ?? []}
-        scroll={{ x: true }}
         columns={[
           { title: t("发货单号"), dataIndex: "deliveryNo", render: (v: string) => <code>{v}</code> },
           { title: t("订单号"), dataIndex: "orderNo" },

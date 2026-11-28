@@ -68,7 +68,9 @@ export function AssignRulesPage() {
       </Typography.Paragraph>
       <Table<AssignRule>
         rowKey="categoryId"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 314px)" }}
         loading={q.isPending}
         dataSource={q.data ?? []}
         pagination={false}
@@ -99,12 +101,12 @@ export function AssignRulesPage() {
             title: t("操作"),
             render: (_, r) => (
               <Space>
-                <Button size="small" aria-label={t("指定 {{name}} 的负责人", { name: nameOf(r) })} onClick={() => setEditing(r)}>
+                <Button type="link" size="small" aria-label={t("指定 {{name}} 的负责人", { name: nameOf(r) })} onClick={() => setEditing(r)}>
                   {t("指定")}
                 </Button>
                 {r.staff && (
                   <Popconfirm title={t("清除后这个类目的新商机按轮转分派，确定？")} okText={t("确认")} cancelText={t("取消")} onConfirm={() => remove(r)}>
-                    <Button size="small" danger aria-label={t("清除 {{name}} 的负责人", { name: nameOf(r) })}>
+                    <Button type="link" size="small" danger aria-label={t("清除 {{name}} 的负责人", { name: nameOf(r) })}>
                       {t("清除")}
                     </Button>
                   </Popconfirm>

@@ -131,10 +131,13 @@ export function PostsPage() {
         ) : null}
       </Space>
       <Table<PostRow>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 364px)" }}
         rowKey="postId"
         loading={list.isLoading}
         dataSource={list.data?.items ?? []}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total ?? 0, onChange: setPage }}
+        pagination={{ current: page, pageSize: 20, total: list.data?.total ?? 0, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
           { title: t("主题"), dataIndex: "topic", render: (v: string, r) => r.title || v },
           {

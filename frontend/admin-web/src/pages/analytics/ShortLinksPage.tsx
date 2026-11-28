@@ -90,12 +90,13 @@ export function ShortLinksPage() {
       />
       {links.error && <Alert type="error" showIcon message={errorMessage(links.error, t("加载失败"))} />}
       <Table<ShortLink>
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
         rowKey="id"
         loading={links.isLoading}
         dataSource={links.data ?? []}
-        pagination={{ pageSize: 50, hideOnSinglePage: true }}
-        scroll={{ x: true }}
+        pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (n) => t("共 {{n}} 条", { n }) }}
+        scroll={{ x: "max-content", y: "calc(100vh - 314px)" }}
         columns={[
           {
             title: t("短链"),

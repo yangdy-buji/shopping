@@ -113,6 +113,17 @@ const LISTING_ERROR: Record<string, string> = {
  * 失败原因换成文案：步骤行为「CODE: 详情」，流程行为「STEP CODE: 详情」（ListingFlow.fail）；
  * 认得的步骤名与错误码换成中文，余下的详情原样附在后面，认不出的原样显示。
  */
+/** 信号原始值的口径。 */
+export const METRIC_TYPE: Record<string, string> = {
+  RELATIVE_INDEX_0_100: t("相对指数（0–100）"),
+  RANK: t("名次"),
+  COUNT: t("计数"),
+  VIEWS: t("播放量"),
+  MENTIONS: t("提及次数"),
+  MENTION: t("提及次数"),
+  GROWTH_RATE: t("增长率"),
+};
+
 export function errorText(v?: string | null): string {
   if (!v) return "-";
   let rest = v.trim();

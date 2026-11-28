@@ -94,13 +94,7 @@ function Metrics({ m }: { m: ReviewMetrics }) {
   const e = m.expectation ?? {};
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
-      {!!m.unavailable?.length && (
-        <Alert
-          type="warning"
-          showIcon
-          message={t("部分数据没取到：{{list}}", { list: m.unavailable.map((u) => UNAVAILABLE[u] ?? u).join("、") })}
-        />
-      )}
+      {!!m.unavailable?.length && <Alert type="warning" showIcon message={t("部分数据没取到：{{list}}", { list: m.unavailable.map((u) => UNAVAILABLE[u] ?? u).join("、") })} />}
       <Descriptions size="small" bordered column={{ xs: 1, sm: 2 }} title={t("销量与毛利")}>
         <Descriptions.Item label={t("订单")}>{dash(s.orders)}</Descriptions.Item>
         <Descriptions.Item label={t("件数")}>{dash(s.units)}</Descriptions.Item>
@@ -123,9 +117,7 @@ function Metrics({ m }: { m: ReviewMetrics }) {
         <Descriptions.Item label={t("商品短链点击")}>{dash(m.traffic?.clicks)}</Descriptions.Item>
         <Descriptions.Item label={t("热度走势")}>{m.trend?.direction ? (TREND[m.trend.direction] ?? m.trend.direction) : "-"}</Descriptions.Item>
       </Descriptions>
-      {m.traffic && !m.traffic.funnelAvailable && (
-        <Typography.Text type="secondary">{t("按商品的曝光、详情页访问与加购暂不可得（分析漏斗只到全站）。")}</Typography.Text>
-      )}
+      {m.traffic && !m.traffic.funnelAvailable && <Typography.Text type="secondary">{t("按商品的曝光、详情页访问与加购暂不可得（分析漏斗只到全站）。")}</Typography.Text>}
       <Table
         size="small"
         rowKey={(c) => `${c.source}|${c.medium}|${c.campaign}|${c.content}`}
@@ -168,6 +160,30 @@ function Metrics({ m }: { m: ReviewMetrics }) {
   );
 }
 
+/** 执行失败原因（后端记的是错误码）：常见的显示中文说明，其余带错误码。 */
+const FAIL_REASON: Record<string, string> = {
+  UNAVAILABLE: t("服务暂时不可用，可稍后再试"),
+  PRODUCT_NOT_FOUND: t("商品不存在或已删除"),
+};
+
+/** 回滚方式：重新上架，或恢复原标题 / 主图（调整建议被采纳时记录的原值）。 */
+function RollbackText({ rollback }: { rollback: unknown }) {
+  if (rollback === "onShelf") return <>{t("重新上架")}</>;
+  if (typeof rollback === "string") return <>{rollback}</>;
+  const o = rollback && typeof rollback === "object" ? (rollback as Record<string, unknown>) : {};
+  return (
+    <Space size={8} wrap>
+      <span>{t("恢复原标题：{{title}}", { title: typeof o.title === "string" && o.title ? o.title : "-" })}</span>
+      {typeof o.mainImage === "string" && o.mainImage ? (
+        <Space size={4}>
+          <span>{t("原主图")}</span>
+          <Thumb url={o.mainImage} size={32} />
+        </Space>
+      ) : null}
+    </Space>
+  );
+}
+
 function ActionResult({ r }: { r: ReviewView }) {
   const res = parseJson<Record<string, unknown>>(r.actionResultJson);
   if (!res) return null;
@@ -182,12 +198,12 @@ function ActionResult({ r }: { r: ReviewView }) {
       {typeof res.submissionId === "string" && <Descriptions.Item label={t("修改建议")}>{res.submissionId}</Descriptions.Item>}
       {rollback !== undefined && (
         <Descriptions.Item label={t("回滚")}>
-          {typeof rollback === "string" ? (rollback === "onShelf" ? t("重新上架") : rollback) : JSON.stringify(rollback)}
+          <RollbackText rollback={rollback} />
         </Descriptions.Item>
       )}
       {typeof res.reasonKey === "string" && (
         <Descriptions.Item label={t("失败原因")}>
-          <Typography.Text type="danger">{res.reasonKey}</Typography.Text>
+          <Typography.Text type="danger">{FAIL_REASON[res.reasonKey] ?? t("执行失败（错误码 {{code}}），可稍后再试或联系技术支持", { code: res.reasonKey })}</Typography.Text>
         </Descriptions.Item>
       )}
       {r.actionNote && <Descriptions.Item label={t("备注")}>{r.actionNote}</Descriptions.Item>}
@@ -217,9 +233,7 @@ function Detail({ id, canAct, onDone }: { id: string; canAct: boolean; onDone: (
     setBusy(true);
     try {
       const res = await reviewApi.act(r.reviewId, body);
-      message.success(
-        res.pendingInboxItemId ? pendingText : body.adopt ? t("已采纳并执行") : t("已记录不采纳"),
-      );
+      message.success(res.pendingInboxItemId ? pendingText : body.adopt ? t("已采纳并执行") : t("已记录不采纳"));
       setAdjustOpen(false);
       setDeclineOpen(false);
       await qc.invalidateQueries({ queryKey: ["selection-review", id] });
@@ -291,14 +305,7 @@ function Detail({ id, canAct, onDone }: { id: string; canAct: boolean; onDone: (
           {r.adjustments.priceHint && <Descriptions.Item label={t("价格建议")}>{r.adjustments.priceHint}</Descriptions.Item>}
         </Descriptions>
       )}
-      {r.pendingInboxItemId && (
-        <Alert
-          type="info"
-          showIcon
-          message={pendingText}
-          action={<Link to="/agent/inbox">{t("去处理")}</Link>}
-        />
-      )}
+      {r.pendingInboxItemId && <Alert type="info" showIcon message={pendingText} action={<Link to="/agent/inbox">{t("去处理")}</Link>} />}
       {canAct && pending && (
         <Space>
           <Button type="primary" loading={busy} disabled={!r.aiRecommendation || !!r.pendingInboxItemId} onClick={adopt}>
@@ -357,12 +364,13 @@ function ReviewTable({ status, canManage }: { status: string; canManage: boolean
       {q.data && !enabled && <Alert type="info" showIcon message={t("上架后复盘未开启")} />}
       {q.error && <Alert type="error" message={errorMessage(q.error, t("加载失败"))} />}
       <Table<ReviewView>
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
         rowKey="reviewId"
         loading={q.isLoading}
         dataSource={q.data?.items ?? []}
-        pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        scroll={{ x: true }}
+        pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (n) => t("共 {{n}} 条", { n }) }}
+        scroll={{ x: "max-content", y: "calc(100vh - 324px)" }}
         onRow={(r) => ({ onClick: () => setOpen(r.reviewId), style: { cursor: "pointer" } })}
         columns={[
           {
@@ -379,20 +387,14 @@ function ReviewTable({ status, canManage }: { status: string; canManage: boolean
           { title: t("AI 建议"), render: (_, r) => <AiCell r={r} /> },
           {
             title: t("护栏"),
-            render: (_, r) => (r.guardCode ? <Typography.Text type="warning">{GUARD[r.guardCode] ?? r.guardCode}</Typography.Text> : "-"),
+            render: (_, r) => (r.guardCode ? <Tag color="orange">{GUARD[r.guardCode] ?? r.guardCode}</Tag> : "-"),
           },
           { title: t("处理"), render: (_, r) => <HandledCell r={r} /> },
           { title: t("生成时间"), render: (_, r) => time(r.createdAt) },
         ]}
       />
       <Drawer open={open !== null} width={720} title={t("复盘卡片")} onClose={() => setOpen(null)} destroyOnClose>
-        {open && (
-          <Detail
-            id={open}
-            canAct={canManage && enabled}
-            onDone={() => void qc.invalidateQueries({ queryKey: ["selection-reviews"] })}
-          />
-        )}
+        {open && <Detail id={open} canAct={canManage && enabled} onDone={() => void qc.invalidateQueries({ queryKey: ["selection-reviews"] })} />}
       </Drawer>
     </Space>
   );
@@ -407,7 +409,7 @@ export function ReviewsPage() {
   const perms = new Set(session?.permissions ?? []);
   const canManage = perms.has("*") || perms.has("selection:manage");
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+    <Space direction="vertical" size={16} style={{ width: "100%" }}>
       <Space style={{ justifyContent: "space-between", width: "100%" }}>
         <Typography.Title level={4} style={{ margin: 0 }}>
           {t("上架复盘")}
