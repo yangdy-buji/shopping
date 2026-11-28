@@ -20,6 +20,9 @@ export const adminTheme: ThemeConfig = {
     colorLink: BRAND.teal,
     colorLinkHover: BRAND.tealDark,
     colorInfo: BRAND.teal,
+    // 由主色推出的提示底色偏深（灰绿色块，正文对比度低）：显式给浅底与边框
+    colorInfoBg: "#E8F5F3",
+    colorInfoBorder: "#A9D8D2",
     colorBgLayout: "#F5F6F8",
     borderRadius: 8,
   },
