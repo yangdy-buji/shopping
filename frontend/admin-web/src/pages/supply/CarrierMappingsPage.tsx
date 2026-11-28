@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useState } from "react";
+import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import { type CarrierMapping, supplyApi, useSupplyPerms } from "./supplyApi";
 
@@ -50,6 +51,12 @@ export function CarrierMappingsPage() {
         )
       }
     >
+      <FeatureOffNotice
+        type="info"
+        items={[
+          { flags: ["supply.enabled"], message: t("供应链未开启（开关 supply.enabled）：映射可以先维护，开启前不会处理供应商回传的运单") },
+        ]}
+      />
       <Typography.Paragraph type="secondary">{t("名称按去首尾空白、小写匹配；人工供应商录运单时直接选平台承运商，不需要映射。")}</Typography.Paragraph>
       <Select
         placeholder={t("选择供应商")}

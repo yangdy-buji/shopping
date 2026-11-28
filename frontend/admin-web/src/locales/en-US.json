@@ -356,5 +356,22 @@
   "下架自动": "On unpublish",
   "手工": "Manual",
   "删除后旧地址会打不开（404），确定？": "After deleting, the old address will return 404. Continue?",
-  "删除 {{path}} 的跳转": "Delete the redirect of {{path}}"
+  "删除 {{path}} 的跳转": "Delete the redirect of {{path}}",
+  "素材库未开启（开关 agent.assets）：素材照常登记与编辑，但发帖等引用素材时一律不可用": "The asset library is off (flag agent.assets): assets can still be registered and edited, but posts and other uses cannot reference them",
+  "短链点击统计未开启（开关 analytics.shortlink）：链接照常跳转，但不计点击": "Short link click tracking is off (flag analytics.shortlink): links still redirect, but clicks are not counted",
+  "供应链未开启（开关 supply.enabled）：绑定可以先维护，开启前不会按绑定向供应商下单": "Supply chain is off (flag supply.enabled): bindings can be maintained in advance; no supplier orders are placed from them until it is on",
+  "供应商虚拟仓未开启（开关 inventory.supplier-warehouse）：绑定可以先维护，但虚拟仓可售数不会同步": "Supplier warehouses are off (flag inventory.supplier-warehouse): bindings can be maintained, but virtual warehouse stock is not synced",
+  "供应链未开启（开关 supply.enabled）：映射可以先维护，开启前不会处理供应商回传的运单": "Supply chain is off (flag supply.enabled): mappings can be maintained in advance; supplier tracking updates are not processed until it is on",
+  "供应商索赔未开启（开关 supply.enabled、supply.claims），提交、登记线下结果与取消不可用，本页只读": "Supplier claims are off (flags supply.enabled, supply.claims): submitting, recording offline results and cancelling are unavailable; this page is read-only",
+  "供应链未开启（开关 supply.enabled），时限检查与对账不运行，不会产生新工单；重试类处理要等开关打开才会执行": "Supply chain is off (flag supply.enabled): deadline checks and reconciliation do not run and no new tickets are created; retries take effect only after it is on",
+  "直发交接未开启（开关 supply.handoff），发货单待办里的重新交接要等开关打开才会执行": "Dropship handoff is off (flag supply.handoff): re-handoffs from delivery issues take effect only after it is on",
+  "供应链未开启（开关 supply.enabled），不接收供应商推送、不做健康检查，本页数据可能不是最新": "Supply chain is off (flag supply.enabled): supplier pushes are not received and health checks do not run; data here may be stale",
+  "库存与成本同步未开启（开关 supply.sync），供应商推送的库存、成本与下架不会处理": "Stock and cost sync is off (flag supply.sync): stock, cost and delisting pushes from suppliers are not processed",
+  "人工货源未开启（开关 supply.enabled、supply.manual），接单、拒单、录入运单号、登记签收与库存录入不可用，本页只读": "Manual sourcing is off (flags supply.enabled, supply.manual): accepting, rejecting, entering tracking, recording delivery and stock entry are unavailable; this page is read-only",
+  "供应商虚拟仓未开启（开关 inventory.supplier-warehouse），库存录入无法同步可售数，暂不可用": "Supplier warehouses are off (flag inventory.supplier-warehouse): stock entry cannot sync available stock and is unavailable",
+  "供应链未开启（开关 supply.enabled），不会生成新的采购单，本页只显示已有数据": "Supply chain is off (flag supply.enabled): no new purchase orders are created; this page only shows existing data",
+  "采购单提交未开启（开关 supply.po.submit），新采购单停在待提交，不会发给供应商": "Purchase order submission is off (flag supply.po.submit): new purchase orders stay pending and are not sent to suppliers",
+  "供应链未开启（开关 supply.enabled）：可以先登记货源、选品与提交发品，开启前不会向供应商下单": "Supply chain is off (flag supply.enabled): sources, curation and listing submissions can be done in advance; no supplier orders are placed until it is on",
+  "供应链未开启（开关 supply.enabled）：可以先维护供应商与连接，开启前不会向供应商下单，也不处理供应商推送": "Supply chain is off (flag supply.enabled): suppliers and connections can be maintained in advance; no supplier orders are placed and supplier pushes are not processed until it is on",
+  "资金对账未开启（开关 supply.enabled、supply.wallet-recon），余额与流水不再更新、不出新差异；已有差异仍可处理": "Wallet reconciliation is off (flags supply.enabled, supply.wallet-recon): balances and statements are not updated and no new differences appear; existing differences can still be resolved"
 }

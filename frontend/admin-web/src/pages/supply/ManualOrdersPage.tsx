@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { manualSupplyApi, type ManualPo, type ManualShipTo, type ManualTab, supplyApi } from "./supplyApi";
+import { FeatureOffNotice, useFlagsOff } from "../../featureFlags";
 import { t } from "../../i18n";
 
 const REJECT_REASONS = ["OUT_OF_STOCK", "PRODUCT_DELISTED", "PRICE_CHANGED", "ADDRESS_UNREACHABLE", "OTHER"];
@@ -79,6 +80,8 @@ export function ManualOrdersPage() {
   const [shipTo, setShipTo] = useState<{ poNo: string; data: ManualShipTo } | null>(null);
   const [busy, setBusy] = useState(false);
   const [byLine, setByLine] = useState(false);
+  const off = useFlagsOff("supply.enabled", "supply.manual");
+  const stockOff = useFlagsOff("supply.enabled", "supply.manual", "inventory.supplier-warehouse");
   const [stocking, setStocking] = useState(false);
   const [form] = Form.useForm();
   const q = useQuery({ queryKey: ["supply-manual", tab], queryFn: () => manualSupplyApi.list(tab) });
@@ -151,18 +154,18 @@ export function ManualOrdersPage() {
         {t("查看收件信息")}</Button>
       {tab === "AWAITING_ACCEPT" && (
         <>
-          <Button size="small" type="primary" onClick={() => setDialog({ kind: "accept", po })}>
+          <Button size="small" type="primary" disabled={off} onClick={() => setDialog({ kind: "accept", po })}>
             {t("接单")}</Button>
-          <Button size="small" danger onClick={() => setDialog({ kind: "reject", po })}>
+          <Button size="small" danger disabled={off} onClick={() => setDialog({ kind: "reject", po })}>
             {t("拒单")}</Button>
         </>
       )}
       {(tab === "AWAITING_SHIPMENT" || po.status === "SHIPPED") && (
-        <Button size="small" type={tab === "AWAITING_SHIPMENT" ? "primary" : "default"} onClick={() => setDialog({ kind: "ship", po })}>
+        <Button size="small" type={tab === "AWAITING_SHIPMENT" ? "primary" : "default"} disabled={off} onClick={() => setDialog({ kind: "ship", po })}>
           {tab === "AWAITING_SHIPMENT" ? t("录入运单号") : t("追加包裹")}</Button>
       )}
       {po.status === "SHIPPED" && (
-        <Button size="small" onClick={() => run(() => manualSupplyApi.delivered(po.poNo!), t("已登记签收"))}>
+        <Button size="small" disabled={off} onClick={() => run(() => manualSupplyApi.delivered(po.poNo!), t("已登记签收"))}>
           {t("登记签收")}</Button>
       )}
     </Space>
@@ -215,10 +218,16 @@ export function ManualOrdersPage() {
     <Card
       title={t("人工采购单")}
       extra={
-        <Button onClick={() => setStocking(true)}>
+        <Button disabled={stockOff} onClick={() => setStocking(true)}>
           {t("库存录入")}</Button>
       }
     >
+      <FeatureOffNotice
+        items={[
+          { flags: ["supply.enabled", "supply.manual"], message: t("人工货源未开启（开关 supply.enabled、supply.manual），接单、拒单、录入运单号、登记签收与库存录入不可用，本页只读") },
+          { flags: ["inventory.supplier-warehouse"], message: t("供应商虚拟仓未开启（开关 inventory.supplier-warehouse），库存录入无法同步可售数，暂不可用") },
+        ]}
+      />
       <StockDialog open={stocking} onClose={() => setStocking(false)} />
       <Typography.Paragraph type="secondary">
         {t("按采购单向供应商下单后接单并录入实付；供应商发货后录入运单号，买家订单随即显示已发货。")}</Typography.Paragraph>

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, renderPage, serve } from "../../test-utils";
 import { ClaimsPage } from "./ClaimsPage";
@@ -71,5 +71,33 @@ describe("供应商索赔", () => {
     expect(await screen.findByText("AS900")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "提交索赔" })).toBeNull();
     expect(screen.queryByRole("button", { name: /取\s*消/ })).toBeNull();
+  });
+  it("开关关着：顶部显示未开启说明，提交、登记线下结果与取消置灰；开着不显示（变更 5-#791）", async () => {
+    const flags = (claims: boolean) => ({
+      path: "/api/admin/v1/system/flag-status",
+      body: [
+        { key: "supply.enabled", enabled: true },
+        { key: "supply.claims", enabled: claims },
+      ],
+    });
+    serve(session(OPS), flags(false), { path: "/api/admin/v1/supply/claims", body: [draft, manual] });
+    renderPage(<ClaimsPage />);
+    expect(await screen.findByText(/供应商索赔未开启（开关 supply.enabled、supply.claims）/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "提交索赔" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "登记线下结果" }).hasAttribute("disabled")).toBe(true);
+    for (const b of screen.getAllByRole("button", { name: /取\s*消/ })) expect(b.hasAttribute("disabled")).toBe(true);
+    cleanup();
+    vi.unstubAllGlobals();
+    calls.length = 0;
+
+    serve(session(OPS), flags(true), { path: "/api/admin/v1/supply/claims", body: [draft, manual] });
+    renderPage(<ClaimsPage />);
+    expect(await screen.findByText("AS900")).toBeTruthy();
+    await waitFor(() => expect(calls.some((c) => c.path.startsWith("/api/admin/v1/system/flag-status"))).toBe(true));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.queryByText(/供应商索赔未开启/)).toBeNull();
+    expect(screen.getByRole("button", { name: "提交索赔" }).hasAttribute("disabled")).toBe(false);
   });
 });

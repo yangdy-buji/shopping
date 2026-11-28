@@ -4,6 +4,7 @@ import { Alert, App, Button, Card, Descriptions, Drawer, Form, Input, List, Moda
 import { useState } from "react";
 import { adminApi, type ListingValidation } from "../../api";
 import { label } from "../../dict";
+import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import { locationText } from "../listing/listing";
 import {
@@ -296,6 +297,12 @@ export function SourceCatalogPage() {
         )
       }
     >
+      <FeatureOffNotice
+        type="info"
+        items={[
+          { flags: ["supply.enabled"], message: t("供应链未开启（开关 supply.enabled）：可以先登记货源、选品与提交发品，开启前不会向供应商下单") },
+        ]}
+      />
       <Space style={{ marginBottom: 12 }}>
         <Select allowClear placeholder={t("全部供应商")} style={{ width: 220 }} value={supplierId} onChange={setSupplierId} options={supplierOptions} />
       </Space>

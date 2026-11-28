@@ -9725,6 +9725,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/system/flag-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 功能开关是否开启（任何已登录员工可读；只返回白名单内、请求中的键，忽略其他键；最多 20 个） */
+        get: operations["systemFlagStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/flows": {
         parameters: {
             query?: never;
@@ -13011,6 +13028,10 @@ export interface components {
             updatedBy?: string;
             /** Format: int32 */
             version?: number;
+        };
+        FlagStatusItem: {
+            enabled?: boolean;
+            key?: string;
         };
         FloorItem: {
             content?: {
@@ -34169,6 +34190,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ConfigChangeResult"];
+                };
+            };
+        };
+    };
+    systemFlagStatus: {
+        parameters: {
+            query?: {
+                /** @description 开关键，逗号分隔或重复传参，如 supply.enabled,supply.claims */
+                keys?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FlagStatusItem"][];
                 };
             };
         };

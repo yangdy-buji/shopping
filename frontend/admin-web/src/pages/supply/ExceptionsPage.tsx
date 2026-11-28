@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, Modal, Radio, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { codeText, label } from "../../dict";
+import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import {
   DELIVERY_ISSUE,
@@ -227,6 +228,12 @@ export function ExceptionsPage() {
   const { canOperate } = useSupplyPerms();
   return (
     <Card title={t("异常工单")}>
+      <FeatureOffNotice
+        items={[
+          { flags: ["supply.enabled"], message: t("供应链未开启（开关 supply.enabled），时限检查与对账不运行，不会产生新工单；重试类处理要等开关打开才会执行") },
+          { flags: ["supply.handoff"], message: t("直发交接未开启（开关 supply.handoff），发货单待办里的重新交接要等开关打开才会执行") },
+        ]}
+      />
       <Tabs
         items={[
           { key: "tickets", label: t("供应链工单"), children: <Tickets canOperate={canOperate} /> },

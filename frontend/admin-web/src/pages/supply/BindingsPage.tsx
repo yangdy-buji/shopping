@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
+import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import { type Binding, supplyApi, useSupplyPerms } from "./supplyApi";
 
@@ -84,6 +85,13 @@ export function BindingsPage() {
         )
       }
     >
+      <FeatureOffNotice
+        type="info"
+        items={[
+          { flags: ["supply.enabled"], message: t("供应链未开启（开关 supply.enabled）：绑定可以先维护，开启前不会按绑定向供应商下单") },
+          { flags: ["inventory.supplier-warehouse"], message: t("供应商虚拟仓未开启（开关 inventory.supplier-warehouse）：绑定可以先维护，但虚拟仓可售数不会同步") },
+        ]}
+      />
       <Space style={{ marginBottom: 12 }} wrap>
         <Select allowClear placeholder={t("全部供应商")} style={{ width: 220 }} value={supplierId} onChange={setSupplierId} options={supplierOptions} />
         <Input.Search allowClear placeholder={t("按商品 offerId 查")} style={{ width: 220 }} onSearch={(v) => setOfferId(v.trim())} />
