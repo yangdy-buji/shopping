@@ -48,10 +48,13 @@ h1, h2, h3 {
   font-family: var(--font-display);
 }
 
-/* 键盘焦点始终可见（WCAG 2.4.7）：3px 青绿、间距 2px */
-:focus-visible {
-  outline: 3px solid var(--color-brand-600);
-  outline-offset: 2px;
+/* 键盘焦点始终可见（WCAG 2.4.7）：3px 青绿、间距 2px。放在 base 层：组件可用 focus-visible: 工具类覆盖
+   （如主搜索框由外框统一显示焦点，输入框本身不再画框）；不放进层时它比工具类优先，覆盖不掉 */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
 }
 
 /* 卡片悬停：图片 0.35 秒放大 4% */
