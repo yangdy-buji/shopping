@@ -95,7 +95,7 @@ export function MsrpPanel() {
         pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
         columns={[
           { title: t("提交时间"), dataIndex: "createdAt", render: time },
-          { title: "offer", dataIndex: "offerId" },
+          { title: t("商品 ID"), dataIndex: "offerId" },
           { title: "MSRP", dataIndex: "amount", render: money },
           { title: t("依据"), dataIndex: "evidenceRef", render: (v: string | undefined, r) => <Evidence value={v} priceId={r.priceId} /> },
           { title: t("提交人"), dataIndex: "createdBy" },

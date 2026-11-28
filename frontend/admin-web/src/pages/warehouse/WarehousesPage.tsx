@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Checkbox, Col, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag } from "antd";
+import { App, Button, Card, Checkbox, Col, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
 import { useState } from "react";
 import { parseAreas, warehouseApi, type WarehouseItem, type WarehouseSaveRequest } from "./warehouseApi";
 import { t } from "../../i18n";
@@ -8,6 +8,18 @@ import { t } from "../../i18n";
 const STATUS_COLOR: Record<string, string> = { ACTIVE: "green", SUSPENDED: "orange", CLOSED: "default" };
 const STATUS_LABEL: Record<string, string> = { ACTIVE: t("启用"), SUSPENDED: t("暂停"), CLOSED: t("关闭") };
 const CAPABILITIES = ["FOOD", "HAZMAT", "OVERSIZE", "TEMPERATURE_CONTROLLED"];
+
+/** 美国常用时区的缩写（列表里省地方；完整时区名放悬浮提示）。未列出的取 IANA 名最后一段。 */
+const TZ_SHORT: Record<string, string> = {
+  "America/Los_Angeles": "PT",
+  "America/Denver": "MT",
+  "America/Phoenix": "MST",
+  "America/Chicago": "CT",
+  "America/New_York": "ET",
+  "America/Anchorage": "AKT",
+  "Pacific/Honolulu": "HT",
+};
+const tzShort = (tz?: string) => (tz ? (TZ_SHORT[tz] ?? tz.split("/").pop()!.replace(/_/g, " ")) : "");
 
 type Editing = { mode: "create" } | { mode: "edit"; id: string };
 
@@ -44,26 +56,47 @@ export function WarehousesPage() {
         rowKey="warehouseId"
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={{ x: 1200, y: "calc(100vh - 300px)" }}
+        scroll={{ x: 1060, y: "calc(100vh - 300px)" }}
         loading={list.isPending}
         dataSource={list.data}
         pagination={false}
         columns={[
-          { title: t("编码"), dataIndex: "code", width: 120 },
-          { title: t("名称"), dataIndex: "name", ellipsis: true },
-          { title: t("运营方"), dataIndex: "operatorType", width: 100, render: (v: string) => (v === "SELLER" ? t("商家自管") : t("平台")) },
-          { title: t("地址"), width: 200, ellipsis: true, render: (_, w) => `${w.city}, ${w.state} ${w.postalCode}` },
-          { title: t("截单 / 备货"), width: 240, render: (_, w) => t("{{value}}（{{timezone}}）/ {{handlingDays}} 天", { value: w.cutoffTime ?? "", timezone: w.timezone, handlingDays: w.handlingDays }) },
-          { title: t("优先级"), dataIndex: "priority", width: 80, align: "right" },
+          { title: t("编码"), dataIndex: "code", width: 110, ellipsis: true },
           {
-            title: t("状态"),
-            width: 150,
-            render: (_, w) => (
-              <Space size={4}>
-                <Tag color={STATUS_COLOR[w.status ?? ""]}>{STATUS_LABEL[w.status ?? ""] ?? w.status}</Tag>
-                {w.isDefault && <Tag color="blue">{t("默认仓")}</Tag>}
+            title: t("名称"),
+            dataIndex: "name",
+            minWidth: 200,
+            render: (name: string, w) => (
+              <Space size={4} style={{ maxWidth: "100%" }}>
+                <Typography.Text ellipsis={{ tooltip: name }} style={{ maxWidth: w.isDefault ? 190 : 250 }}>
+                  {name}
+                </Typography.Text>
+                {w.isDefault && (
+                  <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                    {t("默认仓")}
+                  </Tag>
+                )}
               </Space>
             ),
+          },
+          { title: t("运营方"), dataIndex: "operatorType", width: 80, render: (v: string) => (v === "SELLER" ? t("商家自管") : t("平台")) },
+          { title: t("地址"), width: 170, ellipsis: true, render: (_, w) => `${w.city}, ${w.state} ${w.postalCode}` },
+          {
+            title: t("截单 / 备货"),
+            width: 150,
+            render: (_, w) => (
+              <Tooltip title={w.timezone}>
+                <span style={{ whiteSpace: "nowrap" }}>
+                  {t("{{value}} {{timezone}} · {{handlingDays}} 天", { value: w.cutoffTime?.slice(0, 5) ?? "", timezone: tzShort(w.timezone), handlingDays: w.handlingDays })}
+                </span>
+              </Tooltip>
+            ),
+          },
+          { title: t("优先级"), dataIndex: "priority", width: 70, align: "right" },
+          {
+            title: t("状态"),
+            width: 80,
+            render: (_, w) => <Tag color={STATUS_COLOR[w.status ?? ""]}>{STATUS_LABEL[w.status ?? ""] ?? w.status}</Tag>,
           },
           {
             title: t("操作"),

@@ -106,8 +106,8 @@ export function RecallsPage() {
           {
             title: t("补救方式"),
             dataIndex: "remedy",
-            width: 110,
-            render: (r: string) => REMEDY[r] ?? r,
+            width: 130,
+            render: (r: string) => <span style={{ whiteSpace: "nowrap" }}>{REMEDY[r] ?? r}</span>,
           },
           {
             title: t("CPSC 编号"),

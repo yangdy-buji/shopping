@@ -32,6 +32,13 @@ export type DashboardView = {
 };
 
 /** 待办分组：按业务领域，不按角色（一个员工可能看到多个领域的卡片，变更 iteration-5 #773）。 */
+/** 待办卡：每张卡最多露出整 10 行，行高 22、行距 6。 */
+const TODO_ROWS = 10;
+const TODO_ROW_HEIGHT = 22;
+const TODO_ROW_GAP = 6;
+const TODO_FADE = "linear-gradient(to bottom, #000 calc(100% - 28px), rgba(0, 0, 0, 0.35))";
+const ELLIPSIS = { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
+
 export const TODO_GROUPS: [string, string][] = [
   ["OPS", tr("商品与库存")],
   ["WAREHOUSE", tr("履约与仓储")],
@@ -115,13 +122,30 @@ function TodoBoard({ todos }: { todos: DashTodo[] }) {
               size="small"
               style={{ width: "100%" }}
               extra={pending > 0 ? <Typography.Text type="danger">{tr("{{n}} 项待处理", { n: pending })}</Typography.Text> : <Typography.Text type="secondary">{tr("暂无待处理")}</Typography.Text>}
-              styles={{ body: { maxHeight: 300, overflowY: "auto" } }}
             >
-              <Space direction="vertical" size={6} style={{ width: "100%" }}>
-                {items.map((t) => (
-                  <Link key={t.type} to={t.link ?? "/"} aria-label={t.title}>
-                    <Space style={{ width: "100%", justifyContent: "space-between" }}>
-                      {(t.count ?? 0) > 0 ? <span>{t.title}</span> : <Typography.Text type="secondary">{t.title}</Typography.Text>}
+              {/* 待办行定高 22、行距 6：滚动区高度取整行（TODO_ROWS 行），不出现半行字；超出时底部渐隐提示可滚动（UX 第二轮） */}
+              <div
+                style={{
+                  maxHeight: TODO_ROWS * TODO_ROW_HEIGHT + (TODO_ROWS - 1) * TODO_ROW_GAP,
+                  overflowY: "auto",
+                  ...(items.length > TODO_ROWS ? { maskImage: TODO_FADE, WebkitMaskImage: TODO_FADE } : {}),
+                }}
+              >
+                <Space direction="vertical" size={TODO_ROW_GAP} style={{ width: "100%" }}>
+                  {items.map((t) => (
+                    <Link
+                      key={t.type}
+                      to={t.link ?? "/"}
+                      aria-label={t.title}
+                      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, height: TODO_ROW_HEIGHT, lineHeight: `${TODO_ROW_HEIGHT}px` }}
+                    >
+                      {(t.count ?? 0) > 0 ? (
+                        <span style={ELLIPSIS}>{t.title}</span>
+                      ) : (
+                        <Typography.Text type="secondary" style={ELLIPSIS}>
+                          {t.title}
+                        </Typography.Text>
+                      )}
                       {t.count === null || t.count === undefined ? (
                         <Typography.Text type="secondary" title={tr("暂时无法统计")}>
                           —
@@ -129,10 +153,10 @@ function TodoBoard({ todos }: { todos: DashTodo[] }) {
                       ) : (
                         <Badge count={t.count} showZero overflowCount={9999} color={t.count > 0 ? "red" : "#d9d9d9"} />
                       )}
-                    </Space>
-                  </Link>
-                ))}
-              </Space>
+                    </Link>
+                  ))}
+                </Space>
+              </div>
             </Card>
           </Col>
         );

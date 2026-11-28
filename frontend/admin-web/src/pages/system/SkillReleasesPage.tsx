@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Descriptions, Form, Input, Modal, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Descriptions, Form, Input, Modal, Space, Table, Tag, Tooltip, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type SkillRelease } from "../../api";
 import { useStaffSession } from "../../session";
 import { t } from "../../i18n";
+import { useStaffNames } from "./useStaffNames";
 
 const STATUS: Record<string, { label: string; color: string }> = {
   STAGED: { label: t("待复核"), color: "gold" },
@@ -26,6 +27,7 @@ export function SkillReleasesPage() {
   const qc = useQueryClient();
   const session = useStaffSession();
   const me = session.data?.staffId;
+  const staffName = useStaffNames();
   const [staging, setStaging] = useState(false);
   const [reviewing, setReviewing] = useState<SkillRelease>();
   const [rejecting, setRejecting] = useState<SkillRelease>();
@@ -93,15 +95,30 @@ export function SkillReleasesPage() {
         dataSource={releases.data}
         pagination={false}
         columns={[
-          { title: t("版本"), dataIndex: "version" },
-          { title: t("状态"), dataIndex: "status", render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag> },
-          { title: t("校验和"), dataIndex: "archiveSha256", render: (s: string) => <code>{s?.slice(0, 12)}</code> },
-          { title: t("发布人"), dataIndex: "publishedBy" },
-          { title: t("复核人"), dataIndex: "approvedBy", render: (v?: string) => v ?? "-" },
-          { title: t("发布时间"), dataIndex: "publishedAt", render: time },
-          { title: t("下载量"), dataIndex: "downloadCount" },
+          { title: t("版本"), dataIndex: "version", width: 100 },
+          { title: t("状态"), dataIndex: "status", width: 90, render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag> },
+          { title: t("校验和"), dataIndex: "archiveSha256", width: 140, render: (s: string) => <code style={{ whiteSpace: "nowrap" }}>{s?.slice(0, 12)}</code> },
+          { title: t("发布人"), dataIndex: "publishedBy", width: 140, ellipsis: true, render: (v?: string) => staffName(v) },
+          { title: t("复核人"), dataIndex: "approvedBy", width: 140, ellipsis: true, render: (v?: string) => staffName(v) },
+          { title: t("发布时间"), dataIndex: "publishedAt", width: 170, render: time },
+          { title: t("下载量"), dataIndex: "downloadCount", width: 80 },
+          {
+            // 驳回原因单独成列，操作列只放操作（UX 第二轮）
+            title: t("备注"),
+            dataIndex: "rejectNote",
+            ellipsis: { showTitle: false },
+            render: (v?: string) =>
+              v ? (
+                <Tooltip title={v}>
+                  <Typography.Text type="secondary">{v}</Typography.Text>
+                </Tooltip>
+              ) : (
+                "-"
+              ),
+          },
           {
             title: t("操作"),
+            width: 110,
             render: (_, r) => (
               <Space>
                 {r.status === "STAGED" ? (
@@ -122,7 +139,6 @@ export function SkillReleasesPage() {
                   >
                     {t("废弃")}</Button>
                 ) : null}
-                {r.status === "REJECTED" ? <Typography.Text type="danger">{r.rejectNote}</Typography.Text> : null}
               </Space>
             ),
           },
@@ -188,7 +204,7 @@ export function SkillReleasesPage() {
         <Descriptions size="small" column={1}>
           <Descriptions.Item label={t("校验和")}><code>{reviewing?.archiveSha256}</code></Descriptions.Item>
           <Descriptions.Item label={t("公网地址")}>{reviewing?.baseUrl}</Descriptions.Item>
-          <Descriptions.Item label={t("发布人")}>{reviewing?.publishedBy}</Descriptions.Item>
+          <Descriptions.Item label={t("发布人")}>{staffName(reviewing?.publishedBy)}</Descriptions.Item>
         </Descriptions>
         <Typography.Title level={5}>{t("变更记录")}</Typography.Title>
         <pre style={{ whiteSpace: "pre-wrap" }}>{reviewing?.changelog}</pre>

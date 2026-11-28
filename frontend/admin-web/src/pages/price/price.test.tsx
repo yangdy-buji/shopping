@@ -65,9 +65,9 @@ function serveOffer(...extra: Parameters<typeof serve>) {
 }
 
 async function search() {
-  fireEvent.change(screen.getByLabelText("offerId"), { target: { value: "101" } });
+  fireEvent.change(screen.getByLabelText("商品 ID"), { target: { value: "101" } });
   fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
-  expect(await screen.findByText("offer 101（产品 9001）")).toBeTruthy();
+  expect(await screen.findByText("商品 101（产品 9001）")).toBeTruthy();
 }
 
 describe("价格管理", () => {
@@ -112,8 +112,8 @@ describe("价格管理", () => {
   it("从商品列表的“价格”链接进入：按 URL 的 offerId 直接查询（变更 iteration-5 #777）", async () => {
     serveOffer();
     renderPage(<OfferPricePanel />, "/prices?offerId=101");
-    expect(await screen.findByText("offer 101（产品 9001）")).toBeTruthy();
-    expect((screen.getByLabelText("offerId") as HTMLInputElement).value).toBe("101");
+    expect(await screen.findByText("商品 101（产品 9001）")).toBeTruthy();
+    expect((screen.getByLabelText("商品 ID") as HTMLInputElement).value).toBe("101");
   });
 
   it("改价触发护栏：先提示二次确认，确认后生效", async () => {
@@ -236,7 +236,7 @@ describe("价格管理", () => {
   it("查询失败显示错误", async () => {
     serve({ path: `${P}/offers/101`, status: 404, body: { code: "PRICE_OFFER_NOT_FOUND", message: "Offer not found." } });
     renderPage(<OfferPricePanel />);
-    fireEvent.change(screen.getByLabelText("offerId"), { target: { value: "101" } });
+    fireEvent.change(screen.getByLabelText("商品 ID"), { target: { value: "101" } });
     fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
     expect(await screen.findByText("Offer not found.")).toBeTruthy();
   });
@@ -294,7 +294,7 @@ describe("价格管理", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "新增护栏" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("范围 id（offerId 或类目 id）"), { target: { value: "102" } });
+    fireEvent.change(within(dialog).getByLabelText("范围 ID（商品 ID 或类目 ID）"), { target: { value: "102" } });
     fireEvent.change(within(dialog).getByLabelText("最低价"), { target: { value: "5.00" } });
     fireEvent.change(within(dialog).getByLabelText("单次最大降幅（%）"), { target: { value: "20" } });
     fireEvent.click(within(dialog).getByRole("checkbox"));

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { money, priceApi, time, type PriceGuardrailItem } from "./priceApi";
 import { t } from "../../i18n";
 
-const SCOPE_LABEL: Record<string, string> = { GLOBAL: t("全局"), CATEGORY: t("类目"), OFFER: t("商品（offer）") };
+const SCOPE_LABEL: Record<string, string> = { GLOBAL: t("全局"), CATEGORY: t("类目"), OFFER: t("商品") };
 
 interface GuardrailForm {
   scope: "GLOBAL" | "CATEGORY" | "OFFER";
@@ -101,7 +101,7 @@ export function GuardrailsPanel() {
           <Form.Item noStyle shouldUpdate={(a, b) => a.scope !== b.scope}>
             {({ getFieldValue }) =>
               getFieldValue("scope") !== "GLOBAL" && (
-                <Form.Item label={t("范围 id（offerId 或类目 id）")} name="scopeId" rules={[{ required: true }]}>
+                <Form.Item label={t("范围 ID（商品 ID 或类目 ID）")} name="scopeId" rules={[{ required: true }]}>
                   <Input />
                 </Form.Item>
               )

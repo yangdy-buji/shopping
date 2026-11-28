@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Checkbox, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
+import { App, Button, Card, Checkbox, Form, Input, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
 import { useState } from "react";
 import { adminApi, type StockItem } from "../../api";
 import { t } from "../../i18n";
@@ -48,31 +48,35 @@ export function StockTab() {
         rowKey={(r) => `${r.offerId}-${r.warehouseId}`}
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={{ x: 1250, y: "calc(100vh - 450px)" }}
+        scroll={{ x: 1105, y: "calc(100vh - 450px)" }}
         loading={stocks.isPending}
         dataSource={stocks.data?.items}
         pagination={{ current: page, pageSize: 20, total: stocks.data?.total, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
-          { title: t("商品 ID"), dataIndex: "offerId", width: 190 },
-          { title: t("商品"), ellipsis: true, render: (_, r) => r.title ?? r.sellerSku ?? t("产品 {{productId}}", { productId: r.productId }) },
-          { title: t("仓库"), dataIndex: "warehouseCode", width: 110 },
-          { title: t("可售"), dataIndex: "available", width: 80, align: "right" },
-          { title: t("预占"), dataIndex: "locked", width: 80, align: "right" },
-          { title: t("待出库"), dataIndex: "committed", width: 90, align: "right", onHeaderCell: () => ({ title: t("已扣减未出库") }) },
-          { title: t("残次"), dataIndex: "defective", width: 80, align: "right" },
-          { title: t("安全库存"), dataIndex: "safetyStock", width: 100, align: "right" },
-          { title: t("到货通知"), dataIndex: "stockAlertSubscribers", width: 100, align: "right", onHeaderCell: () => ({ title: t("到货通知订阅") }), render: (v?: number | string) => v ?? 0 },
+          { title: t("商品 ID"), dataIndex: "offerId", width: 175 },
+          { title: t("商品"), ellipsis: true, minWidth: 150, render: (_, r) => r.title ?? r.sellerSku ?? t("产品 {{productId}}", { productId: r.productId }) },
+          { title: t("仓库"), dataIndex: "warehouseCode", width: 100, ellipsis: true },
+          { title: t("可售"), dataIndex: "available", width: 70, align: "right" },
+          { title: t("预占"), dataIndex: "locked", width: 70, align: "right" },
+          { title: t("待出库"), dataIndex: "committed", width: 80, align: "right", onHeaderCell: () => ({ title: t("已扣减未出库") }) },
+          { title: t("残次"), dataIndex: "defective", width: 70, align: "right" },
+          { title: t("安全库存"), dataIndex: "safetyStock", width: 90, align: "right" },
+          { title: t("到货通知"), dataIndex: "stockAlertSubscribers", width: 90, align: "right", onHeaderCell: () => ({ title: t("到货通知订阅") }), render: (v?: number | string) => v ?? 0 },
           {
             title: t("状态"),
-            width: 190,
+            width: 120,
             render: (_, r) => (
-              <Space size={4}>
+              <Space size={4} style={{ whiteSpace: "nowrap" }}>
                 {r.inStock ? <Tag color="green">{t("有货")}</Tag> : <Tag>{t("无货")}</Tag>}
-                {r.lowStock && <Tag color="orange">{t("低库存（<")}{" "}{r.lowStockThreshold}）</Tag>}
+                {r.lowStock && (
+                  <Tooltip title={t("低于阈值 {{value}}", { value: r.lowStockThreshold })}>
+                    <Tag color="orange">{t("低库存")}</Tag>
+                  </Tooltip>
+                )}
               </Space>
             ),
           },
-          { title: t("操作"), width: 100, fixed: "right", render: (_, r) => <Button size="small" type="link" onClick={() => setEditing(r)}>{t("安全库存")}</Button> },
+          { title: t("操作"), width: 90, fixed: "right", render: (_, r) => <Button size="small" type="link" onClick={() => setEditing(r)}>{t("安全库存")}</Button> },
         ]}
       />
       <Modal title={t("设置安全库存：商品 {{value}}", { value: editing?.offerId ?? "" })} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>

@@ -57,7 +57,8 @@ export function PrivacyPage() {
 export function RequestsTab() {
   const [filter, setFilter] = useState<PrivacyFilter>({ status: "IN_PROGRESS" });
   const [page, setPage] = useState(1);
-  const list = useQuery({ queryKey: ["privacy-requests", filter, page], queryFn: () => privacyApi.list(filter, page) });
+  const [size, setSize] = useState(20);
+  const list = useQuery({ queryKey: ["privacy-requests", filter, page, size], queryFn: () => privacyApi.list(filter, page, size) });
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
       <Space wrap>
@@ -115,20 +116,36 @@ export function RequestsTab() {
         rowKey="requestNo"
         loading={list.isLoading}
         dataSource={list.data?.items ?? []}
-        pagination={{ current: page, pageSize: 20, total: Number(list.data?.total ?? 0), onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 400px)" }}
+        pagination={{
+          current: page,
+          pageSize: size,
+          total: Number(list.data?.total ?? 0),
+          showSizeChanger: true,
+          pageSizeOptions: [20, 50, 100],
+          showTotal: (n) => tr("共 {{n}} 条", { n }),
+          onChange: (p, s) => {
+            setPage(s !== size ? 1 : p);
+            setSize(s);
+          },
+        }}
         columns={[
-          { title: tr("请求号"), dataIndex: "requestNo", render: (no: string) => <Link to={`/privacy/requests/${no}`}>{no}</Link> },
-          { title: tr("类型"), dataIndex: "type", render: (t: string) => TYPE_LABEL[t] ?? t },
+          { title: tr("请求号"), dataIndex: "requestNo", width: 230, render: (no: string) => <Link style={{ whiteSpace: "nowrap" }} to={`/privacy/requests/${no}`}>{no}</Link> },
+          { title: tr("类型"), dataIndex: "type", width: 140, render: (t: string) => TYPE_LABEL[t] ?? t },
           { title: tr("渠道"), dataIndex: "channel", render: (v?: string) => label(REQUEST_CHANNEL, v) },
-          { title: tr("州"), dataIndex: "jurisdiction", render: (v?: string) => v ?? "-" },
+          { title: tr("州"), dataIndex: "jurisdiction", width: 70, render: (v?: string) => v ?? "-" },
           {
             title: tr("状态"),
             dataIndex: "status",
+            width: 110,
             render: (s: string) => <Tag color={STATUS_LABEL[s]?.color}>{STATUS_LABEL[s]?.label ?? s}</Tag>,
           },
-          { title: tr("收到"), dataIndex: "receivedAt", render: time },
+          { title: tr("收到"), dataIndex: "receivedAt", width: 170, render: time },
           {
             title: tr("期限"),
+            width: 170,
             render: (_: unknown, r) => {
               const d = dueTag(r.daysLeft === undefined ? undefined : Number(r.daysLeft), open(r.status));
               return (

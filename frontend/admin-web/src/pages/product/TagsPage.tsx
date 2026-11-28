@@ -112,13 +112,12 @@ export function toDefineRequest(v: DefineForm) {
   };
 }
 
-function DefinitionsTab() {
+function DefinitionsTab({ creating, setCreating }: { creating: boolean; setCreating: (v: boolean) => void }) {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const session = useStaffSession();
   const me = session.data?.staffId;
   const canEdit = (session.data?.permissions ?? []).some((p) => p === "ext:definition" || p === "*");
-  const [creating, setCreating] = useState(false);
   const [proposing, setProposing] = useState<TagDefinition>();
   const list = useQuery({
     queryKey: ["tag-definitions"],
@@ -140,17 +139,11 @@ function DefinitionsTab() {
 
   return (
     <>
-      {canEdit && (
-        <Space style={{ marginBottom: 16 }}>
-          <Button type="primary" onClick={() => setCreating(true)}>
-            {tr("新建定义")}</Button>
-        </Space>
-      )}
       <Table<TagDefinition>
         rowKey="code"
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={listScroll(390, 1250)}
+        scroll={listScroll(360, 1250)}
         loading={list.isPending}
         dataSource={list.data}
         pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
@@ -742,11 +735,24 @@ export function TagsPage() {
   const session = useStaffSession();
   const perms = session.data?.permissions ?? [];
   const has = (p: string) => perms.includes(p) || perms.includes("*");
+  const [tab, setTab] = useState("defs");
+  const [creating, setCreating] = useState(false);
   return (
-    <Card title={tr("标签与扩展属性")}>
+    <Card
+      title={tr("标签与扩展属性")}
+      // 主操作放在卡片右上角，只在“定义”页签显示（UX 第二轮）
+      extra={
+        tab === "defs" && has("ext:definition") ? (
+          <Button type="primary" onClick={() => setCreating(true)}>
+            {tr("新建定义")}</Button>
+        ) : null
+      }
+    >
       <Tabs
+        activeKey={tab}
+        onChange={setTab}
         items={[
-          { key: "defs", label: tr("定义"), children: <DefinitionsTab /> },
+          { key: "defs", label: tr("定义"), children: <DefinitionsTab creating={creating} setCreating={setCreating} /> },
           ...(has("ext:tag") ? [{ key: "instances", label: tr("打标"), children: <InstancesTab /> }] : []),
           ...(has("ext:definition") ? [{ key: "rules", label: tr("规则打标"), children: <RulesTab /> }] : []),
         ]}

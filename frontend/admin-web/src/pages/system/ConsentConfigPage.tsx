@@ -35,7 +35,7 @@ export function ConsentConfigPage() {
         <Space direction="vertical" style={{ width: "100%", maxWidth: 720 }}>
           <Typography.Text>
             {t("当前文案版本：")}<code>{q.data.textVersion}</code>{t("（写进每条同意记录，作为同意证据）")}</Typography.Text>
-          <Alert type="warning" showIcon message={t("文案改动请先经法务确认（docs/legal/review-checklist.md），只支持纯文本。")} />
+          <Alert type="warning" showIcon message={t("文案改动请先按法务审阅清单经法务确认，只支持纯文本。")} />
           <Form
             form={form}
             layout="vertical"
