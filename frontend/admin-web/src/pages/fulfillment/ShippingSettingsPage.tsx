@@ -142,10 +142,11 @@ function SettingTab() {
         </Form.Item>
         <Form.Item
           name="coolingMinutes"
-          label={t("付款后冷静期（分钟，冷静期内买家可一键取消，期满才打单）")}
+          label={t("付款后冷静期")}
+          extra={t("冷静期内买家可一键取消，期满才打单；0–1440 分钟")}
           rules={[{ required: true, type: "number", min: 0, max: 1440, message: t("0–1440 分钟") }]}
         >
-          <InputNumber aria-label={t("冷静期")} min={0} max={1440} />
+          <InputNumber aria-label={t("冷静期")} min={0} max={1440} precision={0} addonAfter={t("分钟")} style={{ width: 180 }} />
         </Form.Item>
         <Form.Item name="labelMode" label={t("打单模式")}>
           <Radio.Group options={Object.entries(LABEL_MODE).map(([value, label]) => ({ value, label }))} />
@@ -222,7 +223,7 @@ function RulesTab() {
           { title: t("候选服务"), render: (_, r) => (r.candidateServices ?? []).map((s) => <Tag key={s}>{s}</Tag>) },
           { title: t("策略"), dataIndex: "strategy" },
           { title: t("最长在途"), dataIndex: "maxTransitDays", render: (v?: number | null) => (v ? t("{{v}} 天", { v }) : "—") },
-          { title: t("启用"), dataIndex: "enabled", render: (v?: boolean) => (v ? t("是") : t("否")) },
+          { title: t("启用"), dataIndex: "enabled", render: (v?: boolean) => <Tag color={v ? "green" : "default"}>{v ? t("启用") : t("停用")}</Tag> },
           {
             title: t("操作"),
             render: (_, r) => (
@@ -375,7 +376,7 @@ function PresetsTab() {
           { title: t("尺寸（in）"), render: (_, r) => `${r.lengthIn} × ${r.widthIn} × ${r.heightIn}` },
           { title: t("皮重（oz）"), dataIndex: "tareWeightOz" },
           { title: t("最大装载（oz）"), dataIndex: "maxWeightOz" },
-          { title: t("启用"), dataIndex: "enabled", render: (v?: boolean) => (v ? t("是") : t("否")) },
+          { title: t("启用"), dataIndex: "enabled", render: (v?: boolean) => <Tag color={v ? "green" : "default"}>{v ? t("启用") : t("停用")}</Tag> },
           {
             title: t("操作"),
             render: (_, r) => (

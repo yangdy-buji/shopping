@@ -42,6 +42,15 @@ import {
 } from "./paymentOpsApi";
 import { t as tr } from "../../i18n";
 
+/** 状态码 → Tag 颜色（成功 green、处理中 blue、警告 orange、失败 red、已结束 default）。 */
+const STATUS_COLOR: Record<string, string> = {
+  AVAILABLE: "green", VALID: "green", ACTIVE: "green", OPEN: "green", SUCCEEDED: "green",
+  ALLOCATED: "blue", PENDING_REVIEW: "blue", PENDING: "blue", PROCESSING: "processing", CREATED: "blue",
+  EXPIRING: "orange", ON_LEAVE: "orange", SUSPENDED: "orange",
+  EXPIRED: "red", REJECTED: "red", FAILED: "red",
+  VOIDED: "default", LEFT: "default", CLOSED: "default", CANCELED: "default",
+};
+
 /**
  * 支付与退款（管理后台 #12，切片 P A17）：退款单（含每次渠道尝试、失败重试、线下退款登记与双人复核）与支付单（支付尝试、资金流水、退款）。
  * 查看需 payment:read；重试与线下退款需 payment:refund:manage，复核人不能是登记人（后端校验）。
@@ -88,7 +97,7 @@ function RefundsTab() {
           aria-label={tr("退款状态")}
           allowClear
           placeholder={tr("全部状态")}
-          style={{ width: 180 }}
+          style={{ width: 200 }}
           value={status}
           onChange={(v) => {
             setPage(1);
@@ -113,7 +122,10 @@ function RefundsTab() {
         rowKey="refundNo"
         loading={list.isPending}
         dataSource={list.data?.items}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
           {
             title: tr("退款单号"),
@@ -196,7 +208,7 @@ function RefundDrawer({ refundNo, onClose }: { refundNo: string; onClose: () => 
             columns={[
               { title: tr("序号"), dataIndex: "seq" },
               { title: tr("尝试号"), dataIndex: "attemptNo" },
-              { title: tr("状态"), dataIndex: "status", render: (v?: string) => ATTEMPT_STATUS[v ?? ""] ?? v ?? "—" },
+              { title: tr("状态"), dataIndex: "status", render: (v?: string) => (v ? <Tag color={STATUS_COLOR[v]}>{ATTEMPT_STATUS[v] ?? v}</Tag> : "—") },
               { title: tr("失败原因"), dataIndex: "failCode", render: (v?: string) => failCodeText(v) },
               { title: tr("永久失败"), dataIndex: "permanentFailure", render: (v: boolean) => (v ? tr("是") : tr("否")) },
               { title: tr("重发次数"), dataIndex: "retryCount" },
@@ -323,7 +335,7 @@ function OrdersTab() {
           aria-label={tr("支付状态")}
           allowClear
           placeholder={tr("全部状态")}
-          style={{ width: 160 }}
+          style={{ width: 200 }}
           value={status}
           onChange={(v) => {
             setPage(1);
@@ -347,7 +359,10 @@ function OrdersTab() {
         rowKey="payNo"
         loading={list.isPending}
         dataSource={list.data?.items}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
           {
             title: tr("支付单号"),
@@ -391,7 +406,7 @@ function OrderDrawer({ payNo, onClose }: { payNo: string; onClose: () => void })
             dataSource={d.transactions}
             columns={[
               { title: tr("流水号"), dataIndex: "txnNo" },
-              { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(TXN_STATUS, v) },
+              { title: tr("状态"), dataIndex: "status", render: (v?: string) => <Tag color={STATUS_COLOR[v ?? ""]}>{label(TXN_STATUS, v)}</Tag> },
               { title: tr("金额"), dataIndex: "amount", render: money },
               {
                 title: tr("卡"),
