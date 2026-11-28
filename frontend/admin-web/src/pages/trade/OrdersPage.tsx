@@ -80,8 +80,8 @@ export function OrdersPage() {
         scroll={{ y: "calc(100vh - 344px)" }}
         pagination={{ current: page, pageSize: 20, total: orders.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
-          { title: tr("子单号"), dataIndex: "orderNo", render: (v: string) => <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setOpen(v)}>{v}</Button> },
-          { title: tr("父单号"), dataIndex: "parentOrderNo" },
+          { title: tr("子单号"), dataIndex: "orderNo", width: 210, render: (v: string) => <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setOpen(v)}>{v}</Button> },
+          { title: tr("父单号"), dataIndex: "parentOrderNo", width: 200 },
           { title: tr("状态"), dataIndex: "status", render: (v: string) => <Tag color={ORDER_STATUS[v]?.color}>{ORDER_STATUS[v]?.label ?? v}</Tag> },
           { title: tr("买家"), dataIndex: "buyerMasked" },
           { title: tr("件数"), dataIndex: "itemCount", align: "right" },

@@ -64,7 +64,7 @@ export function ChatDeskPage() {
             size="small"
             value={tab}
             onChange={(e) => setTab(e.target.value as Tab)}
-            style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4, marginBottom: 12, textAlign: "center" }}
+            style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 4, marginBottom: 12, textAlign: "center", whiteSpace: "nowrap" }}
             options={[
               ...TABS.map(({ key, text }) => ({ value: key as Tab, label: `${text}（${desk.data?.[key]?.total ?? 0}）` })),
               { value: "history" as Tab, label: t("历史会话") },

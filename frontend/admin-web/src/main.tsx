@@ -8,6 +8,7 @@ import i18n, { t } from "./i18n";
 import { antdLocale } from "./i18n/antd";
 import { router } from "./router";
 import { adminTheme } from "./theme";
+import "./global.css";
 
 document.title = `VS Mall · ${t("管理后台")}`;
 
