@@ -242,6 +242,8 @@ def admin_handler(world: World):
                     return self.send(401, {"code": "AUTH_LOGIN_FAILED"})
                 ok = b.get("email") == EMAIL and b.get("password") == PASSWORD and re.fullmatch(r"\d{6}", b.get("totp") or "")
                 return self.send(200 if ok else 401, {"status": "OK"} if ok else {"code": "AUTH"})
+            if p == "/api/admin/v1/auth/config":  # 公开接口（不受会话过期影响）：本地登录模式
+                return self.send(200, {"mode": "LOCAL"})
             w = world
             with w.lock:
                 if w.expire_next:

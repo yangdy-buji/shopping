@@ -110,6 +110,9 @@ class Skip(Exception):
 
 # ------------------------------------------------------------------ 复用导入脚本的后台客户端与 TOTP
 
+sys.path.insert(0, str(REPO / "scripts" / "lib"))
+import passport_login  # noqa: E402  员工登录 PASSPORT 模式时脚本经 Passport 登录（变更 5-#785）
+
 _spec = importlib.util.spec_from_file_location("b2b_import_site_catalog", REPO / "scripts" / "b2b" / "import_site_catalog.py")
 _imp = importlib.util.module_from_spec(_spec)
 sys.modules.setdefault("b2b_import_site_catalog", _imp)
@@ -770,6 +773,16 @@ class Ctx:
             raise ConfigError("缺少 TOTP：设 DEMO_ADMIN_TOTP_SECRET、B2B_DEMO_TOTP，或 --totp-file")
         return email, password, secret
 
+    def passport_mode(self) -> bool:
+        """后台员工登录是否为 PASSPORT 模式（/auth/config 公开接口；只查一次）。"""
+        if getattr(self, "_passport_mode", None) is None:
+            try:
+                with urllib.request.urlopen(self.admin_url.rstrip("/") + "/api/admin/v1/auth/config", timeout=15) as r:
+                    self._passport_mode = json.loads(r.read() or b"{}").get("mode") == "PASSPORT"
+            except Exception:
+                self._passport_mode = False
+        return self._passport_mode
+
     def admin(self) -> AdminSession:
         """管理员会话：多个脚本 / 多轮之间共用（~/.cache/shop-b2b/admin-session.json，权限 600，只存 Cookie）；失效才重新登录。
         管理员登录同邮箱 15 分钟 10 次，一口气跑多轮时不共用会撞限流。"""
@@ -781,6 +794,15 @@ class Ctx:
                     self._admin = s
                     return s
                 s = AdminSession(self.admin_url)
+            if self.passport_mode():
+                try:
+                    passport_login.admin_login(self.admin_url, s.a.jar, passport_login.load_account(
+                        self.env.get("B2B_PASSPORT_ADMIN") or "admin"))
+                except passport_login.PassportLoginError as e:
+                    raise StepFail(f"管理员经 Passport 登录失败：{e}") from e
+                save_admin_cookies(s)
+                self._admin = s
+                return s
             email, password, secret = self.credentials()
             st, r = _imp.post_login(s.a, email, password, self.env.get("B2B_DEMO_TOTP"), secret)
             if not 200 <= st < 300 or (r or {}).get("status") == "MFA_ENROLL_REQUIRED":
@@ -1136,6 +1158,8 @@ def s_confirm_login(c: Ctx) -> str:
 
 def s_staff(c: Ctx) -> str:
     c.admin()
+    if c.passport_mode():
+        return s_staff_passport(c)
     roles = ("32", "32", "33")
     labels = ("sales1", "sales2", "lead")
     made = {}
@@ -1161,6 +1185,27 @@ def s_staff(c: Ctx) -> str:
         made[label] = {"id": acct, "name": name, "session": s, "email": email}
     c.state["staff"] = made
     return "建 sales1、sales2（角色 32）与 lead（33）：随机口令、绑定 TOTP、改初始密码；结束时停用（--keep 保留）"
+
+
+def s_staff_passport(c: Ctx) -> str:
+    """PASSPORT 模式：员工在 Passport 管理，不能在后台建号。用账号文件里预先建好、已绑 TOTP 的三个测试员工
+    （键 b2b_sales、b2b_sales2 → 角色 b2b_sales；b2b_lead → b2b_lead），经 Passport 登录；本地员工 id 取会话的 staffId。"""
+    made = {}
+    for label, key in (("sales1", "b2b_sales"), ("sales2", "b2b_sales2"), ("lead", "b2b_lead")):
+        try:
+            acct = passport_login.load_account(key)
+        except passport_login.PassportLoginError as e:
+            raise StepFail(f"PASSPORT 模式缺少测试员工：{e}") from e
+        s = AdminSession(c.admin_url, label)
+        try:
+            sess = passport_login.admin_login(c.admin_url, s.a.jar, acct)
+        except passport_login.PassportLoginError as e:
+            raise StepFail(f"{label}（{acct['username']}）经 Passport 登录失败：{e}") from e
+        made[label] = {"id": str(sess.get("staffId")), "name": sess.get("displayName") or acct["username"], "session": s,
+                       "email": acct.get("email") or acct["username"]}
+    c.state["staff"] = made
+    return ("PASSPORT 模式：sales1、sales2（b2b_sales）与 lead（b2b_lead）用 Passport 测试员工 "
+            + "、".join(f"{k}={v['name']}" for k, v in made.items()) + "，经 Passport 登录（不在后台建号、结束不停用）")
 
 
 def s_backoffice(c: Ctx) -> str:
