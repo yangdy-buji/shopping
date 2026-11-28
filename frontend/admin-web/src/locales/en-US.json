@@ -673,7 +673,6 @@
   "禁运州": "Blocked states",
   "禁运州（不选为不限）": "Blocked states (none if empty)",
   "第 {{n}} 类": "Class {{n}}",
-  "类目 ID": "Category ID",
   "类目下（含子类目）的商品发品时必须带上勾选的警示；与类目自身的合规标记取并集，只增不减。": "Listings in the category (including subcategories) must carry the selected warnings; merged with the category's own compliance flags and never relaxed.",
   "类目必备警示": "Required category warnings",
   "类目（含子类目）": "Categories (incl. subcategories)",
@@ -731,7 +730,6 @@
   "驳回后不能再发布，需从当前版本重新新建草稿。": "A rejected version cannot be published; create a new draft from the current version.",
   "驳回这个版本？": "Reject this version?",
   "高级模式直接提交 JSON，内容合法性由后端校验。": "Advanced mode submits the JSON as is; the server validates it.",
-  "高级：编辑 JSON": "Advanced: edit JSON",
   "默认仓不能暂停": "The default warehouse cannot be paused",
   "（GTIN {{gtin}}）": " (GTIN {{gtin}})",
   "类目 ID，输入后回车": "Category IDs, press Enter after each"
