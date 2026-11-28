@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { App, Button, Card, Descriptions, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { reviewApi, type BrandAuthItem, type OfferItem, type SubmissionItem } from "../../api";
 import { OFFER_STATUS } from "./OffersPage";
@@ -48,15 +48,87 @@ export function ReviewPage() {
   );
 }
 
-function payloadSummary(s: SubmissionItem) {
+/** 修改建议可改的产品字段（与后端 applyEdit 一致）的中文名；未登记的原样显示。 */
+const EDIT_FIELDS: Record<string, string> = {
+  title: t("标题"),
+  modelNumber: t("型号"),
+  mainImage: t("主图"),
+  bulletPoints: t("卖点"),
+  inTheBox: t("包装清单"),
+  weightLb: t("重量（磅）"),
+  taxCode: t("税码"),
+  detailHtml: t("详情"),
+};
+const AUTH_TYPE: Record<string, string> = { BRAND_OWNER: t("品牌方"), AUTHORIZED_DEALER: t("授权经销商"), INVOICE: t("采购发票") };
+const AUTH_STATUS: Record<string, { label: string; color?: string }> = {
+  PENDING: { label: t("待审核"), color: "orange" },
+  ACTIVE: { label: t("生效中"), color: "green" },
+  EXPIRED: { label: t("已过期") },
+  REVOKED: { label: t("已撤销"), color: "red" },
+};
+const SUBMISSION_STATUS: Record<string, { label: string; color?: string }> = {
+  PENDING: { label: t("待审核"), color: "orange" },
+  APPROVED: { label: t("已通过"), color: "green" },
+  REJECTED: { label: t("已驳回"), color: "red" },
+  WITHDRAWN: { label: t("已撤回") },
+};
+const text = (v: unknown): string => (typeof v === "string" ? v : Array.isArray(v) ? v.map(text).join("；") : JSON.stringify(v));
+/** 列表页统一：sticky 表头、视口内滚动（变更 iteration-5 #797）。 */
+const scrollY = { y: "calc(100vh - 420px)" };
+
+function parsePayload(s: SubmissionItem): Record<string, unknown> | undefined {
   try {
-    const p = JSON.parse(s.payload ?? "{}");
-    if (s.type === "EDIT_SUGGESTION") return Object.entries(p).map(([k, v]) => `${k} → ${typeof v === "string" ? v : JSON.stringify(v)}`).join("；");
-    const first = p.variants?.[0] ?? {};
-    return `${p.familyName ?? ""}：${first.title ?? ""}${first.gtin ? `（GTIN ${first.gtin}）` : ""}`;
+    const p = JSON.parse(s.payload ?? "{}") as unknown;
+    return p && typeof p === "object" && !Array.isArray(p) ? (p as Record<string, unknown>) : undefined;
   } catch {
-    return s.payload;
+    return undefined;
   }
+}
+
+function payloadSummary(s: SubmissionItem) {
+  const p = parsePayload(s);
+  if (!p) return s.payload;
+  if (s.type === "EDIT_SUGGESTION") return Object.entries(p).map(([k, v]) => `${EDIT_FIELDS[k] ?? k} → ${text(v)}`).join("；");
+  const first = ((p.variants as Record<string, string>[] | undefined) ?? [])[0] ?? {};
+  return `${(p.familyName as string) ?? ""}：${first.title ?? ""}${first.gtin ? t("（GTIN {{gtin}}）", { gtin: first.gtin }) : ""}`;
+}
+
+/** 展开行：提交内容逐项列出，不再看原始 JSON。 */
+function PayloadDetail({ s }: { s: SubmissionItem }) {
+  const p = parsePayload(s);
+  if (!p) return <Typography.Text type="secondary">{s.payload}</Typography.Text>;
+  if (s.type === "EDIT_SUGGESTION") {
+    return (
+      <Descriptions size="small" column={1} bordered>
+        {Object.entries(p).map(([k, v]) => (
+          <Descriptions.Item key={k} label={EDIT_FIELDS[k] ?? k}>
+            {text(v)}
+          </Descriptions.Item>
+        ))}
+      </Descriptions>
+    );
+  }
+  const variants = (p.variants as Record<string, unknown>[] | undefined) ?? [];
+  return (
+    <Space direction="vertical" size={12} style={{ width: "100%" }}>
+      <Descriptions size="small" column={3}>
+        <Descriptions.Item label={t("款名")}>{(p.familyName as string) ?? "—"}</Descriptions.Item>
+        <Descriptions.Item label={t("类目 ID")}>{p.categoryId === undefined ? "—" : String(p.categoryId)}</Descriptions.Item>
+        <Descriptions.Item label={t("品牌 ID")}>{p.brandId === undefined || p.brandId === null ? "—" : String(p.brandId)}</Descriptions.Item>
+      </Descriptions>
+      <Table
+        size="small"
+        rowKey={(_, i) => String(i)}
+        pagination={false}
+        dataSource={variants}
+        columns={[
+          { title: t("变体标题"), dataIndex: "title" },
+          { title: "GTIN", dataIndex: "gtin", width: 160, render: (v?: string) => v ?? "—" },
+          { title: t("型号"), dataIndex: "modelNumber", width: 160, render: (v?: string) => v ?? "—" },
+        ]}
+      />
+    </Space>
+  );
 }
 
 function SubmissionsTab() {
@@ -72,29 +144,53 @@ function SubmissionsTab() {
       <Select
         aria-label={t("提交状态")}
         value={status}
-        style={{ width: 160, marginBottom: 12 }}
+        style={{ width: 200, marginBottom: 16 }}
         onChange={setStatus}
         options={[{ value: "PENDING", label: t("待审核") }, { value: "APPROVED", label: t("已通过") }, { value: "REJECTED", label: t("已驳回") }, { value: "WITHDRAWN", label: t("已撤回") }]}
       />
       <Table<SubmissionItem>
         rowKey="submissionId"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={scrollY}
         loading={list.isPending}
         dataSource={list.data?.items}
         pagination={false}
+        expandable={{ expandedRowRender: (s) => <PayloadDetail s={s} /> }}
         columns={[
-          { title: t("类型"), render: (_, s) => <Tag>{s.type === "NEW_PRODUCT" ? t("新产品") : t("修改建议")}</Tag> },
-          { title: t("内容"), render: (_, s) => payloadSummary(s) },
-          { title: t("依据"), render: (_, s) => s.evidenceUrls?.map((u) => <div key={u}><Typography.Link href={u} target="_blank">{u}</Typography.Link></div>) },
-          { title: t("关联商品"), render: (_, s) => s.offerIds?.length ?? 0 },
-          { title: t("提交时间"), render: (_, s) => s.createdAt?.slice(0, 16).replace("T", " ") },
+          { title: t("类型"), width: 100, render: (_, s) => <Tag color={s.type === "NEW_PRODUCT" ? "blue" : undefined}>{s.type === "NEW_PRODUCT" ? t("新产品") : t("修改建议")}</Tag> },
+          { title: t("内容（展开看明细）"), ellipsis: true, render: (_, s) => payloadSummary(s) },
+          {
+            title: t("依据"),
+            width: 140,
+            render: (_, s) =>
+              s.evidenceUrls?.length
+                ? s.evidenceUrls.map((u, i) => (
+                    <div key={u}>
+                      <Typography.Link href={u} target="_blank" title={u}>
+                        {t("材料 {{n}}", { n: i + 1 })}
+                      </Typography.Link>
+                    </div>
+                  ))
+                : "—",
+          },
+          { title: t("关联商品"), width: 90, align: "right", render: (_, s) => s.offerIds?.length ?? 0 },
+          { title: t("提交时间"), width: 150, render: (_, s) => s.createdAt?.slice(0, 16).replace("T", " ") },
+          {
+            title: t("状态"),
+            width: 90,
+            render: (_, s) => <Tag color={SUBMISSION_STATUS[s.status ?? ""]?.color}>{SUBMISSION_STATUS[s.status ?? ""]?.label ?? s.status}</Tag>,
+          },
           {
             title: t("操作"),
+            width: 140,
             render: (_, s) =>
               s.status === "PENDING" ? (
-                <Space>
-                  <Button size="small" type="primary" onClick={() => act(() => reviewApi.reviewSubmission(s.submissionId!, true), refresh, t("已通过"))}>{t("通过")}</Button>
+                <Space size={0}>
+                  <Button size="small" type="link" onClick={() => act(() => reviewApi.reviewSubmission(s.submissionId!, true), refresh, t("已通过"))}>{t("通过")}</Button>
                   <Button
                     size="small"
+                    type="link"
                     danger
                     onClick={() => reject(t("驳回该提交"), (note) => act(() => reviewApi.reviewSubmission(s.submissionId!, false, note), refresh, t("已驳回")))}
                   >
@@ -120,19 +216,23 @@ function ContentTab() {
   return (
     <Table<OfferItem>
       rowKey="offerId"
+      size="middle"
+      sticky={{ offsetHeader: 56 }}
+      scroll={scrollY}
       loading={list.isPending}
       dataSource={list.data?.items}
       pagination={false}
       columns={[
-        { title: "SKU", dataIndex: "sellerSku" },
-        { title: t("标题"), dataIndex: "title" },
-        { title: t("状态"), render: (_, o) => OFFER_STATUS[o.status!]?.label },
+        { title: "SKU", dataIndex: "sellerSku", width: 220 },
+        { title: t("标题"), dataIndex: "title", ellipsis: true },
+        { title: t("状态"), width: 100, render: (_, o) => <Tag color={OFFER_STATUS[o.status!]?.color}>{OFFER_STATUS[o.status!]?.label ?? o.status}</Tag> },
         {
           title: t("操作"),
+          width: 140,
           render: (_, o) => (
-            <Space>
-              <Button size="small" type="primary" onClick={() => act(() => reviewApi.reviewContent(o.offerId!, true), refresh, t("已通过"))}>{t("通过")}</Button>
-              <Button size="small" danger onClick={() => reject(t("驳回商品内容"), (note) => act(() => reviewApi.reviewContent(o.offerId!, false, note), refresh, t("已驳回")))}>
+            <Space size={0}>
+              <Button size="small" type="link" onClick={() => act(() => reviewApi.reviewContent(o.offerId!, true), refresh, t("已通过"))}>{t("通过")}</Button>
+              <Button size="small" type="link" danger onClick={() => reject(t("驳回商品内容"), (note) => act(() => reviewApi.reviewContent(o.offerId!, false, note), refresh, t("已驳回")))}>
                 {t("驳回")}</Button>
             </Space>
           ),
@@ -156,28 +256,33 @@ function BrandAuthTab() {
         aria-label={t("授权状态")}
         allowClear
         value={status}
-        style={{ width: 160, marginBottom: 12 }}
+        placeholder={t("全部状态")}
+        style={{ width: 200, marginBottom: 16 }}
         onChange={setStatus}
-        options={["PENDING", "ACTIVE", "EXPIRED", "REVOKED"].map((v) => ({ value: v, label: v }))}
+        options={Object.entries(AUTH_STATUS).map(([value, s]) => ({ value, label: s.label }))}
       />
       <Table<BrandAuthItem>
         rowKey="authId"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={scrollY}
         loading={list.isPending}
         dataSource={list.data?.items}
         pagination={false}
         columns={[
           { title: t("品牌"), dataIndex: "brandName" },
-          { title: t("类型"), dataIndex: "authType" },
-          { title: t("有效期至"), render: (_, a) => a.validTo ?? t("长期") },
-          { title: t("材料"), render: (_, a) => a.evidence?.map((u) => <div key={u}><Typography.Link href={u} target="_blank">{t("查看")}</Typography.Link></div>) },
-          { title: t("状态"), render: (_, a) => <Tag color={a.status === "ACTIVE" ? "green" : a.status === "PENDING" ? "orange" : undefined}>{a.status}</Tag> },
+          { title: t("类型"), dataIndex: "authType", width: 140, render: (v?: string) => AUTH_TYPE[v ?? ""] ?? v ?? "—" },
+          { title: t("有效期至"), width: 140, render: (_, a) => a.validTo ?? t("长期") },
+          { title: t("材料"), width: 120, render: (_, a) => a.evidence?.map((u) => <div key={u}><Typography.Link href={u} target="_blank">{t("查看")}</Typography.Link></div>) },
+          { title: t("状态"), width: 100, render: (_, a) => <Tag color={AUTH_STATUS[a.status ?? ""]?.color}>{AUTH_STATUS[a.status ?? ""]?.label ?? a.status}</Tag> },
           {
             title: t("操作"),
+            width: 140,
             render: (_, a) =>
               a.status === "PENDING" ? (
-                <Space>
-                  <Button size="small" type="primary" onClick={() => act(() => reviewApi.reviewBrandAuth(a.authId!, true), refresh, t("已通过"))}>{t("通过")}</Button>
-                  <Button size="small" danger onClick={() => reject(t("驳回品牌授权"), (note) => act(() => reviewApi.reviewBrandAuth(a.authId!, false, note), refresh, t("已驳回")))}>
+                <Space size={0}>
+                  <Button size="small" type="link" onClick={() => act(() => reviewApi.reviewBrandAuth(a.authId!, true), refresh, t("已通过"))}>{t("通过")}</Button>
+                  <Button size="small" type="link" danger onClick={() => reject(t("驳回品牌授权"), (note) => act(() => reviewApi.reviewBrandAuth(a.authId!, false, note), refresh, t("已驳回")))}>
                     {t("驳回")}</Button>
                 </Space>
               ) : null,
@@ -202,25 +307,31 @@ function BanTab() {
       <Select
         aria-label={t("商品状态")}
         value={status}
-        style={{ width: 160, marginBottom: 12 }}
+        style={{ width: 200, marginBottom: 16 }}
         onChange={setStatus}
         options={Object.entries(OFFER_STATUS).map(([value, s]) => ({ value, label: s.label }))}
       />
       <Table<OfferItem>
         rowKey="offerId"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={scrollY}
         loading={list.isPending}
         dataSource={list.data?.items}
         pagination={false}
         columns={[
-          { title: "SKU", dataIndex: "sellerSku" },
-          { title: t("标题"), dataIndex: "title" },
-          { title: t("封禁原因"), dataIndex: "banReason" },
+          { title: "SKU", dataIndex: "sellerSku", width: 220 },
+          { title: t("标题"), dataIndex: "title", ellipsis: true },
+          { title: t("状态"), width: 100, render: (_, o) => <Tag color={OFFER_STATUS[o.status!]?.color}>{OFFER_STATUS[o.status!]?.label ?? o.status}</Tag> },
+          { title: t("封禁原因"), dataIndex: "banReason", ellipsis: true, render: (v?: string) => v || "—" },
           {
             title: t("操作"),
+            width: 100,
             render: (_, o) =>
               o.status === "BANNED" ? (
                 <Button
                   size="small"
+                  type="link"
                   onClick={() =>
                     act(
                       async () => {
@@ -234,7 +345,7 @@ function BanTab() {
                 >
                   {t("解封")}</Button>
               ) : (
-                <Button size="small" danger onClick={() => setBanning(o)}>{t("封禁")}</Button>
+                <Button size="small" type="link" danger onClick={() => setBanning(o)}>{t("封禁")}</Button>
               ),
           },
         ]}
@@ -253,6 +364,7 @@ function BanTab() {
         }
         destroyOnHidden
       >
+        <Typography.Paragraph type="secondary">{t("封禁后商品立即下架，商家不能自行上架；解封后回到已下架状态。")}</Typography.Paragraph>
         <Input.TextArea aria-label={t("封禁原因")} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("如 IP_NOTICE:CS2611030001 或违规说明")} />
       </Modal>
     </>

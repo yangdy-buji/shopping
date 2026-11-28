@@ -47,7 +47,7 @@ describe("商品审核", () => {
     );
     renderPage(<ReviewPage />);
     expect(await screen.findByText("Breeze 10000：Coolio Breeze 10000（GTIN 4006381333931）")).toBeTruthy();
-    expect(screen.getByText("title → New title")).toBeTruthy();
+    expect(screen.getByText("标题 → New title")).toBeTruthy(); // 字段名改为中文（变更 iteration-5 #797）
     expect(screen.getByText("not json")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: /通\s*过/ })[0]);
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/900/review"))).toBe(true));

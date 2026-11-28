@@ -28,8 +28,10 @@ export function ApprovalsPanel() {
   return (
     <>
       <Table<PriceApprovalItem>
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 420px)" }}
         rowKey="id"
-        size="small"
+        size="middle"
         loading={list.isPending}
         dataSource={list.data?.items}
         pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}

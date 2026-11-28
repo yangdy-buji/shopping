@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Checkbox, Descriptions, Form, Input, InputNumber, Space, Switch, Table, Tabs, Tag } from "antd";
+import { App, Button, Card, Checkbox, Col, Descriptions, Form, Input, InputNumber, Row, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import {
   RULE_LABELS,
@@ -88,17 +88,19 @@ function ChainTab({
 
   return (
     <>
-      <p>{tr("资格过滤（启用、配送区域、能力、可分配量）固定在前；以下比较规则按顺序依次筛选，平手时平台仓优先、再按仓库编号。")}</p>
+      <Typography.Paragraph type="secondary">{tr("资格过滤（启用、配送区域、能力、可分配量）固定在前；以下比较规则按顺序依次筛选，平手时平台仓优先、再按仓库编号。")}</Typography.Paragraph>
       <Table<SourcingRuleItem>
         rowKey="ruleCode"
+        size="middle"
         loading={loading}
         dataSource={rules}
         pagination={false}
         columns={[
-          { title: tr("顺序"), render: (_, __, i) => i + 1 },
+          { title: tr("顺序"), width: 70, render: (_, __, i) => i + 1 },
           { title: tr("规则"), dataIndex: "ruleCode", render: (v: string) => RULE_LABELS[v] ?? v },
           {
             title: tr("启用"),
+            width: 80,
             render: (_, r, i) => (
               <Switch aria-label={tr("启用 {{value}}", { value: RULE_LABELS[r.ruleCode!] })} checked={!!r.enabled} onChange={(v) => update(i, { enabled: v })} />
             ),
@@ -120,12 +122,14 @@ function ChainTab({
           },
           {
             title: tr("调整"),
+            width: 140,
             render: (_, r, i) => (
-              <Space>
-                <Button size="small" aria-label={tr("上移 {{value}}", { value: RULE_LABELS[r.ruleCode!] })} disabled={i === 0} onClick={() => move(i, -1)}>
+              <Space size={0}>
+                <Button size="small" type="link" aria-label={tr("上移 {{value}}", { value: RULE_LABELS[r.ruleCode!] })} disabled={i === 0} onClick={() => move(i, -1)}>
                   {tr("上移")}</Button>
                 <Button
                   size="small"
+                  type="link"
                   aria-label={tr("下移 {{value}}", { value: RULE_LABELS[r.ruleCode!] })}
                   disabled={i === rules.length - 1}
                   onClick={() => move(i, 1)}
@@ -136,29 +140,29 @@ function ChainTab({
           },
         ]}
       />
-      <Space style={{ marginTop: 16 }} wrap>
-        <span>{tr("同一卖家最多发货仓数")}</span>
-        <InputNumber aria-label={tr("最多发货仓数")} min={1} max={3} value={maxPackages} onChange={(v) => setMaxPackages(v ?? 1)} />
-        <Checkbox checked={fallback} onChange={(e) => setFallback(e.target.checked)}>
-          {tr("无仓可发时允许动用安全库存（商家仓除外）")}</Checkbox>
-        <Button type="primary" disabled={!value} onClick={publish}>{tr("发布")}</Button>
-      </Space>
+      <Card size="small" style={{ marginTop: 16 }}>
+        <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
+          <Space wrap>
+            <span>{tr("同一卖家最多发货仓数")}</span>
+            <InputNumber aria-label={tr("最多发货仓数")} min={1} max={3} value={maxPackages} onChange={(v) => setMaxPackages(v ?? 1)} />
+            <Checkbox checked={fallback} onChange={(e) => setFallback(e.target.checked)}>
+              {tr("无仓可发时允许动用安全库存（商家仓除外）")}</Checkbox>
+          </Space>
+          <Button type="primary" disabled={!value} onClick={publish}>{tr("发布")}</Button>
+        </Space>
+      </Card>
     </>
   );
 }
 
-type SimValues = { shipToZip?: string; lines?: string; historyDays?: number; useDraft?: boolean };
+type SimLine = { offerId?: string; quantity?: number | null };
+type SimValues = { shipToZip?: string; lines?: SimLine[]; historyDays?: number; useDraft?: boolean };
 
-/** "9001 x2, 9002" → 模拟行。 */
-export function parseLines(text: string) {
-  return text
-    .split(/[,\n]+/)
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .map((t) => {
-      const [offerId, qty] = t.split(/\s*[x×*]\s*/i);
-      return { offerId: offerId.trim(), quantity: (qty ?? "1").trim() };
-    });
+/** 表单行 → 模拟行：空行忽略，数量缺省 1（变更 iteration-5 #797，原来手写“9001 x2, 9002”）。 */
+export function toSimLines(rows: SimLine[] = []) {
+  return rows
+    .filter((r) => (r?.offerId ?? "").trim())
+    .map((r) => ({ offerId: r.offerId!.trim(), quantity: String(r.quantity ?? 1) }));
 }
 
 function SimulateTab({ draft }: { draft?: SourcingRuleChain }) {
@@ -169,7 +173,7 @@ function SimulateTab({ draft }: { draft?: SourcingRuleChain }) {
       setResult(
         await warehouseApi.simulate({
           shipToZip: history ? undefined : v.shipToZip,
-          lines: history ? undefined : parseLines(v.lines ?? ""),
+          lines: history ? undefined : toSimLines(v.lines),
           historyDays: history ? v.historyDays ?? 7 : undefined,
           rules: v.useDraft ? draft?.rules : undefined,
         }),
@@ -181,25 +185,48 @@ function SimulateTab({ draft }: { draft?: SourcingRuleChain }) {
   const [form] = Form.useForm<SimValues>();
   return (
     <>
-      <Form<SimValues> form={form} layout="vertical" initialValues={{ historyDays: 7, useDraft: true }}>
-        <Space wrap align="end">
-          <Form.Item label={tr("收货邮编")} name="shipToZip">
-            <Input style={{ width: 120 }} />
-          </Form.Item>
-          <Form.Item label={tr("商品")} name="lines" extra={tr("offerId x 数量，逗号分隔")}>
-            <Input style={{ width: 280 }} />
-          </Form.Item>
-          <Form.Item>
-            <Button onClick={() => run(form.getFieldsValue(), false)}>{tr("单笔模拟")}</Button>
-          </Form.Item>
-          <Form.Item label={tr("历史天数")} name="historyDays">
-            <InputNumber aria-label={tr("历史天数")} min={1} max={90} />
-          </Form.Item>
-          <Form.Item>
-            <Button onClick={() => run(form.getFieldsValue(), true)}>{tr("历史批量模拟")}</Button>
-          </Form.Item>
-        </Space>
-        <Form.Item name="useDraft" valuePropName="checked">
+      <Form<SimValues> form={form} layout="vertical" initialValues={{ historyDays: 7, useDraft: true, lines: [{ quantity: 1 }] }}>
+        <Row gutter={16}>
+          <Col xs={24} xl={14}>
+            <Card size="small" title={tr("单笔模拟")} style={{ height: "100%" }}>
+              <Form.Item label={tr("收货邮编")} name="shipToZip" rules={[{ pattern: /^\d{5}$/, message: tr("请输入 5 位邮编") }]}>
+                <Input style={{ width: 200 }} />
+              </Form.Item>
+              <Form.List name="lines">
+                {(fields, { add, remove }) => (
+                  <Form.Item label={tr("商品")}>
+                    {fields.map((f, i) => (
+                      <Space key={f.key} align="baseline" style={{ display: "flex", marginBottom: 8 }}>
+                        <Form.Item name={[f.name, "offerId"]} noStyle>
+                          <Input aria-label={tr("商品 ID {{n}}", { n: i + 1 })} placeholder={tr("商品 ID")} style={{ width: 200 }} />
+                        </Form.Item>
+                        <Form.Item name={[f.name, "quantity"]} noStyle>
+                          <InputNumber aria-label={tr("数量 {{n}}", { n: i + 1 })} min={1} precision={0} addonAfter={tr("件")} style={{ width: 130 }} />
+                        </Form.Item>
+                        {fields.length > 1 && (
+                          <Button type="link" danger onClick={() => remove(f.name)}>
+                            {tr("删除")}
+                          </Button>
+                        )}
+                      </Space>
+                    ))}
+                    <Button onClick={() => add({ quantity: 1 })}>{tr("+ 添加商品")}</Button>
+                  </Form.Item>
+                )}
+              </Form.List>
+              <Button type="primary" onClick={() => run(form.getFieldsValue(), false)}>{tr("单笔模拟")}</Button>
+            </Card>
+          </Col>
+          <Col xs={24} xl={10}>
+            <Card size="small" title={tr("历史批量模拟")} style={{ height: "100%" }}>
+              <Form.Item label={tr("历史天数")} name="historyDays">
+                <InputNumber aria-label={tr("历史天数")} min={1} max={90} addonAfter={tr("天")} style={{ width: 140 }} />
+              </Form.Item>
+              <Button onClick={() => run(form.getFieldsValue(), true)}>{tr("历史批量模拟")}</Button>
+            </Card>
+          </Col>
+        </Row>
+        <Form.Item name="useDraft" valuePropName="checked" style={{ marginTop: 16 }}>
           <Checkbox>{tr("使用“规则链”页签中未发布的规则")}</Checkbox>
         </Form.Item>
       </Form>
@@ -219,7 +246,7 @@ function SimulateTab({ draft }: { draft?: SourcingRuleChain }) {
               pagination={false}
               dataSource={result.allocations}
               columns={[
-                { title: "offerId", dataIndex: "offerId" },
+                { title: tr("商品 ID"), dataIndex: "offerId" },
                 { title: tr("发货仓"), dataIndex: "warehouseId", render: (v?: string) => v ?? "—" },
                 { title: tr("可配送"), dataIndex: "deliverable", render: (v: boolean) => (v ? <Tag color="green">{tr("是")}</Tag> : <Tag color="red">{tr("缺货")}</Tag>) },
               ]}
@@ -256,9 +283,12 @@ function LogsTab() {
       />
       <Table<SourcingLogItem>
         rowKey={(r) => `${r.bizNo}-${r.createdAt}`}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 420px)" }}
         loading={logs.isPending}
         dataSource={logs.data?.items}
-        pagination={{ current: page, pageSize: 20, total: logs.data?.total, onChange: setPage }}
+        pagination={{ current: page, pageSize: 20, total: logs.data?.total, onChange: setPage, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         expandable={{
           expandedRowRender: (r) => (
             <ul>
@@ -278,9 +308,9 @@ function LogsTab() {
         columns={[
           { title: tr("单号"), dataIndex: "bizNo" },
           { title: tr("收货邮编"), dataIndex: "shipToZip" },
-          { title: tr("拆仓"), dataIndex: "split", render: (v: boolean) => (v ? <Tag color="orange">{tr("拆仓")}</Tag> : tr("否")) },
-          { title: tr("动用安全库存"), dataIndex: "fallbackUsed", render: (v: boolean) => (v ? tr("是") : tr("否")) },
-          { title: tr("时间"), dataIndex: "createdAt" },
+          { title: tr("拆仓"), dataIndex: "split", width: 90, render: (v: boolean) => (v ? <Tag color="orange">{tr("拆仓")}</Tag> : tr("否")) },
+          { title: tr("动用安全库存"), dataIndex: "fallbackUsed", width: 120, render: (v: boolean) => (v ? <Tag color="orange">{tr("是")}</Tag> : tr("否")) },
+          { title: tr("时间"), dataIndex: "createdAt", width: 180, render: (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
         ]}
       />
     </>
