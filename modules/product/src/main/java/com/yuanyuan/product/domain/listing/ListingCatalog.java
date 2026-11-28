@@ -20,6 +20,7 @@ public final class ListingCatalog {
      * @param complianceFlags 类目合规必填：PROP65、HAZMAT、CHILDREN、BATTERIES
      * @param netContentRequired 是否要求 netContent（单位价格类目）
      * @param attributes 类目模板（仅叶子类目有），按 sort 排序
+     * @param hasDefaultReturnPolicy 类目是否配置了默认退货政策；没有时文档须写 offer.returnPolicy（见 {@link #returnPolicyResolvable}）
      */
     public record Category(
             long id,
@@ -30,11 +31,34 @@ public final class ListingCatalog {
             String restrictedType,
             Set<String> complianceFlags,
             boolean netContentRequired,
-            List<Attribute> attributes) {
+            List<Attribute> attributes,
+            boolean hasDefaultReturnPolicy) {
 
         public Category {
             complianceFlags = complianceFlags == null ? Set.of() : Set.copyOf(complianceFlags);
             attributes = attributes == null ? List.of() : List.copyOf(attributes);
+        }
+
+        /** 未区分默认退货政策的旧构造（视为类目有默认，与原行为一致）。 */
+        public Category(
+                long id,
+                String name,
+                String path,
+                boolean leaf,
+                boolean enabled,
+                String restrictedType,
+                Set<String> complianceFlags,
+                boolean netContentRequired,
+                List<Attribute> attributes) {
+            this(id, name, path, leaf, enabled, restrictedType, complianceFlags, netContentRequired, attributes, true);
+        }
+
+        /**
+         * 文档的退货政策能否确定：写了 offer.returnPolicy，或类目有默认。校验器（FIELD_REQUIRED offer.returnPolicy）与提交转换
+         * （CatalogListingConverter → OfferService.saveOffer 要求退货政策非空）共用这一判定（变更 iteration-5 #793）。
+         */
+        public boolean returnPolicyResolvable(ListingDocument.ReturnPolicy documentPolicy) {
+            return documentPolicy != null || hasDefaultReturnPolicy;
         }
 
         public List<Attribute> variantAttributes() {

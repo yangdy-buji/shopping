@@ -491,9 +491,13 @@ class DeliveryQueries {
 
     @Transactional
     void saveSetting(FulfillmentSettingDto d) {
-        if (d.coolingMinutes() < 0
-                || d.coolingMinutes() > 1440
-                || !Set.of("PER_ORDER", "BATCH_AT_CUTOFF").contains(d.labelMode())
+        if (d.coolingMinutes() < 0 || d.coolingMinutes() > 1440) {
+            // 冷静期越界单独提示范围（变更 iteration-5 #793：后台不再钳位，越界值到达这里）
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.coolingMinutesRange"));
+        }
+        if (!Set.of("PER_ORDER", "BATCH_AT_CUTOFF").contains(d.labelMode())
                 || !Set.of("SCAN", "FIRST_PICKUP", "EITHER").contains(d.shipTrigger())) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,

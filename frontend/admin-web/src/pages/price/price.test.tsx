@@ -32,8 +32,9 @@ const overview = {
 };
 
 const logs = {
-  items: [{ id: "9", priceType: "REGULAR", oldAmount: usd("100.00"), newAmount: usd("120.00"), effectiveAt: "2026-11-10T08:00:00Z", source: "FORM", operatorId: "1", reason: "test", priceVersion: "3" },
-    { id: "10", priceType: "SALE", oldAmount: usd("90.00"), newAmount: usd("120.00"), effectiveAt: "2026-11-11T08:00:00Z", source: "SCHEDULE", operatorId: "0", reason: "sale ended", priceVersion: "4" },
+  items: [{ id: "9", priceType: "REGULAR", oldAmount: usd("100.00"), newAmount: usd("120.00"), effectiveAt: "2026-11-10T08:00:00Z", source: "FORM", operatorId: "1", operatorName: "Alice Ops", reason: "test", priceVersion: "3" },
+    { id: "10", priceType: "SALE", oldAmount: usd("90.00"), newAmount: usd("120.00"), effectiveAt: "2026-11-11T08:00:00Z", source: "SCHEDULE", operatorId: "0", operatorName: null, reason: "sale ended", priceVersion: "4" },
+    { id: "11", priceType: "REGULAR", oldAmount: usd("120.00"), newAmount: usd("110.00"), effectiveAt: "2026-11-12T08:00:00Z", source: "AGENT", operatorId: "2126491520279916545", operatorName: null, reason: "gone", priceVersion: "5" },
   ],
   total: 1,
   page: 1,
@@ -103,6 +104,10 @@ describe("价格管理", () => {
     expect(screen.getAllByText("限时价结束").length).toBeGreaterThan(0);
     expect(screen.getByText("test")).toBeTruthy();
     expect(screen.queryByText("SCHEDULE")).toBeNull();
+    // 操作人显示姓名，系统操作显示“系统”，账号已不存在时退回 id（变更 iteration-5 #793）
+    expect(screen.getByText("Alice Ops")).toBeTruthy();
+    expect(screen.getByText("系统")).toBeTruthy();
+    expect(screen.getByText("2126491520279916545")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "划线价证据" }));
     expect(await screen.findByText("2026-11-10")).toBeTruthy();

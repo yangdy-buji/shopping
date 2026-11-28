@@ -14,6 +14,15 @@ import {
 import { ImageInput } from "./ImageInput";
 import { t } from "../../i18n";
 
+/** 类目合规标记（与后端 CatalogListingSource 读取的取值一致；发品协议按它要求合规字段，NET_CONTENT 要求净含量，变更 iteration-5 #793）。 */
+export const COMPLIANCE_FLAGS: { value: string; label: string }[] = [
+  { value: "PROP65", label: t("加州 65 号提案警示（PROP65）") },
+  { value: "HAZMAT", label: t("危险品申报（HAZMAT）") },
+  { value: "CHILDREN", label: t("儿童产品（CHILDREN）") },
+  { value: "BATTERIES", label: t("电池信息（BATTERIES）") },
+  { value: "NET_CONTENT", label: t("要求净含量（NET_CONTENT）") },
+];
+
 type TreeNode = { key: string; title: string; children?: TreeNode[]; isLeaf?: boolean; disabled?: boolean };
 
 function toTree(nodes: CategoryItem[] = []): TreeNode[] {
@@ -131,10 +140,20 @@ function CategoryTreeTab() {
             restrictedType: editing?.current?.restrictedType,
             defaultHandlingDays: editing?.current?.defaultHandlingDays,
             returnDays: editing?.current?.defaultReturnPolicy?.returnDays,
+            complianceFlags: editing?.current?.complianceFlags ?? [],
           }}
-          onFinish={(v: { name: string; sort?: number; taxCode?: string; restrictedType?: SaveCategoryRequest["restrictedType"]; defaultHandlingDays?: number; returnDays?: number }) =>
+          onFinish={(v: {
+            name: string;
+            sort?: number;
+            taxCode?: string;
+            restrictedType?: SaveCategoryRequest["restrictedType"];
+            defaultHandlingDays?: number;
+            returnDays?: number;
+            complianceFlags?: string[];
+          }) =>
             save({
               name: v.name,
+              complianceFlags: v.complianceFlags ?? [],
               sort: v.sort,
               taxCode: v.taxCode,
               restrictedType: v.restrictedType,
@@ -159,6 +178,9 @@ function CategoryTreeTab() {
           </Form.Item>
           <Form.Item label={t("默认备货天数")} name="defaultHandlingDays">
             <InputNumber min={0} max={30} />
+          </Form.Item>
+          <Form.Item label={t("合规标记")} name="complianceFlags" extra={t("发品时要求填写对应的合规信息；子类目不继承，按叶子类目设置")}>
+            <Select mode="multiple" allowClear aria-label={t("合规标记")} options={COMPLIANCE_FLAGS} />
           </Form.Item>
           <Form.Item label={t("一期不售品类")} name="restrictedType">
             <Select allowClear options={["AGE", "FOOD", "PERISHABLE"].map((v) => ({ value: v, label: v }))} />

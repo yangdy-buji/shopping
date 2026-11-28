@@ -71,9 +71,9 @@ describe("商品管理", () => {
     expect(await screen.findByText("BRZ-BLK")).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "价格" })[0].getAttribute("href")).toBe("/prices?offerId=501");
 
-    fireEvent.click(screen.getAllByRole("button", { name: /上\s*架/ })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^上\s*架$/ })[0]);
     expect(await screen.findByText("未能上架：CONTENT_NOT_APPROVED,NO_EFFECTIVE_PRICE")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /下\s*架/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^下\s*架$/ }));
     expect(await screen.findByText("已下架")).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole("button", { name: /编\s*辑/ })[0]);
@@ -94,6 +94,43 @@ describe("商品管理", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("keyword=BRZ10"))).toBe(true));
     await pick("状态筛选", "在售");
     await waitFor(() => expect(calls.some((c) => c.path.includes("status=ON_SHELF"))).toBe(true));
+  });
+
+  it("批量上下架：勾选后确认，逐条显示结果与失败原因（管理后台 #28，变更 iteration-5 #793）", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/offers/off-shelf", body: { succeeded: ["502"], failed: { "501": "当前状态不允许此操作。" } } },
+      { method: "POST", path: "/api/admin/v1/offers/on-shelf", body: { succeeded: [], failed: { "501": "商品内容未通过审核。", "503": "还没有生效的售价，请先设价。" } } },
+      { path: "/api/admin/v1/offers?", body: offers },
+    );
+    renderPage(<OffersPage />);
+    expect(await screen.findByText("BRZ-BLK")).toBeTruthy();
+    const batchOff = screen.getByRole("button", { name: "批量下架（0）" });
+    expect(batchOff.hasAttribute("disabled")).toBe(true);
+
+    fireEvent.click(screen.getByLabelText("选择 BRZ-BLK"));
+    fireEvent.click(screen.getByLabelText("选择 BRZ-WHT"));
+    fireEvent.click(screen.getByRole("button", { name: "批量下架（2）" }));
+    const dialog = await lastDialog();
+    expect(within(dialog).getByText("BRZ-BLK、BRZ-WHT")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("下架原因（选填，记入操作日志）"), { target: { value: "季末清仓" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认下架" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/off-shelf"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/off-shelf"))!.body).toEqual({ offerIds: ["501", "502"], reason: "季末清仓" });
+    expect(await screen.findByText("成功 1 件，失败 1 件")).toBeTruthy();
+    expect(screen.getByText("当前状态不允许此操作。", { exact: false })).toBeTruthy();
+    // 操作后清空勾选
+    expect(screen.getByRole("button", { name: "批量上架（0）" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(within(await lastDialog()).getByRole("button", { name: /close|关闭/i }));
+
+    fireEvent.click(screen.getByLabelText("选择 BRZ-BLK"));
+    fireEvent.click(screen.getByLabelText("选择 BRZ10"));
+    fireEvent.click(screen.getByRole("button", { name: "批量上架（2）" }));
+    // 上一个弹窗的关闭动画在 jsdom 里不结束，新弹窗按可访问性查询会被判为隐藏，这里按文字取按钮
+    fireEvent.click((await screen.findByText("确认上架")).closest("button")!);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/on-shelf"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/on-shelf"))!.body).toEqual({ offerIds: ["501", "503"] });
+    expect(await screen.findByText("成功 0 件，失败 2 件")).toBeTruthy();
+    expect(screen.getByText("还没有生效的售价，请先设价。", { exact: false })).toBeTruthy();
   });
 
   it("能力设置：有权限才显示；勾选带 version 提交（变更 iteration-5 #338）", async () => {

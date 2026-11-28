@@ -13,6 +13,7 @@ import {
   Input,
   InputNumber,
   List,
+  Modal,
   Select,
   Space,
   Table,
@@ -92,6 +93,37 @@ function OffersTab() {
     queryFn: () => request<AdminComponents["schemas"]["TagDefinitionItem"][]>("/api/admin/v1/tags/definitions"),
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["offers"] });
+  // 批量上下架（管理后台 #28；变更 iteration-5 #793）：勾选 → 确认（下架可填原因）→ 逐条结果，失败原因用接口返回的文案
+  const [selected, setSelected] = useState<OfferItem[]>([]);
+  const [batch, setBatch] = useState<"on" | "off">();
+  const [offReason, setOffReason] = useState("");
+  const [running, setRunning] = useState(false);
+  const [batchResult, setBatchResult] = useState<{ on: boolean; succeeded: number; failed: { sku: string; reason: string }[] }>();
+  // 换筛选或翻页时清空勾选，避免对看不见的商品操作
+  const clearSelection = () => setSelected([]);
+
+  async function runBatch() {
+    const on = batch === "on";
+    const ids = selected.map((o) => o.offerId!);
+    setRunning(true);
+    try {
+      const r = on ? await offerApi.onShelf(ids) : await offerApi.offShelf(ids, offReason.trim() || undefined);
+      const sku = new Map(selected.map((o) => [o.offerId!, o.sellerSku ?? o.offerId!]));
+      setBatchResult({
+        on,
+        succeeded: r.succeeded?.length ?? 0,
+        failed: Object.entries(r.failed ?? {}).map(([id, reason]) => ({ sku: sku.get(id) ?? id, reason })),
+      });
+      setBatch(undefined);
+      setOffReason("");
+      setSelected([]);
+      void refresh();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setRunning(false);
+    }
+  }
 
   async function shelf(o: OfferItem, on: boolean) {
     try {
@@ -117,6 +149,7 @@ function OffersTab() {
           onChange={(v?: string) => {
             setStatus(v);
             setPage(1);
+            clearSelection();
           }}
         />
         {(tagCodes.data ?? []).length > 0 && (
@@ -130,17 +163,42 @@ function OffersTab() {
             onChange={(v?: string) => {
               setTag(v);
               setPage(1);
+              clearSelection();
             }}
           />
         )}
-        <Input.Search placeholder={t("SKU 或标题")} aria-label={t("搜索商品")} allowClear onSearch={(v) => setKeyword(v || undefined)} />
+        <Input.Search
+          placeholder={t("SKU 或标题")}
+          aria-label={t("搜索商品")}
+          allowClear
+          onSearch={(v) => {
+            setKeyword(v || undefined);
+            clearSelection();
+          }}
+        />
         <Button type="primary" onClick={() => setCreating(true)}>{t("新建商品")}</Button>
+        <Button disabled={!selected.length} onClick={() => setBatch("on")}>{t("批量上架（{{n}}）", { n: selected.length })}</Button>
+        <Button disabled={!selected.length} onClick={() => setBatch("off")}>{t("批量下架（{{n}}）", { n: selected.length })}</Button>
       </Space>
       <Table<OfferItem>
         rowKey="offerId"
         loading={offers.isPending}
+        rowSelection={{
+          selectedRowKeys: selected.map((o) => o.offerId!),
+          onChange: (_, rows) => setSelected(rows),
+          // 已封禁的不能上架也不能下架（解封在“商品审核 → 封禁管理”）
+          getCheckboxProps: (o) => ({ disabled: o.status === "BANNED", "aria-label": t("选择 {{sku}}", { sku: o.sellerSku ?? "" }) }),
+        }}
         dataSource={offers.data?.items}
-        pagination={{ current: page, pageSize: 20, total: offers.data?.total, onChange: setPage }}
+        pagination={{
+          current: page,
+          pageSize: 20,
+          total: offers.data?.total,
+          onChange: (p) => {
+            setPage(p);
+            clearSelection();
+          },
+        }}
         columns={[
           { title: "SKU", dataIndex: "sellerSku" },
           { title: t("标题"), dataIndex: "title" },
@@ -163,6 +221,46 @@ function OffersTab() {
           },
         ]}
       />
+      <Modal
+        title={batch === "on" ? t("批量上架 {{n}} 件商品", { n: selected.length }) : t("批量下架 {{n}} 件商品", { n: selected.length })}
+        open={!!batch}
+        okText={batch === "on" ? t("确认上架") : t("确认下架")}
+        confirmLoading={running}
+        onOk={runBatch}
+        onCancel={() => setBatch(undefined)}
+        destroyOnHidden
+      >
+        <Typography.Paragraph type="secondary">
+          {batch === "on"
+            ? t("逐件按上架条件判定（内容审核、售价、库存等），不满足的不上架并给出原因。")
+            : t("已付款未发货的订单照常履约；不在售的商品会给出失败原因。")}
+        </Typography.Paragraph>
+        <Typography.Paragraph>{selected.map((o) => o.sellerSku).join("、")}</Typography.Paragraph>
+        {batch === "off" && (
+          <Input.TextArea aria-label={t("下架原因（选填，记入操作日志）")} placeholder={t("下架原因（选填，记入操作日志）")} value={offReason} onChange={(e) => setOffReason(e.target.value)} maxLength={255} />
+        )}
+      </Modal>
+      <Modal
+        title={batchResult?.on ? t("批量上架结果") : t("批量下架结果")}
+        open={!!batchResult}
+        footer={null}
+        onCancel={() => setBatchResult(undefined)}
+      >
+        <Typography.Paragraph>
+          {t("成功 {{ok}} 件，失败 {{bad}} 件", { ok: batchResult?.succeeded ?? 0, bad: batchResult?.failed.length ?? 0 })}
+        </Typography.Paragraph>
+        {!!batchResult?.failed.length && (
+          <List
+            size="small"
+            dataSource={batchResult.failed}
+            renderItem={(f) => (
+              <List.Item>
+                <Typography.Text strong>{f.sku}</Typography.Text>：{f.reason}
+              </List.Item>
+            )}
+          />
+        )}
+      </Modal>
       {editing && <OfferDrawer offerId={editing} onClose={() => setEditing(undefined)} onSaved={refresh} />}
       {creating && <NewOfferDrawer onClose={() => setCreating(false)} onSaved={refresh} />}
     </>

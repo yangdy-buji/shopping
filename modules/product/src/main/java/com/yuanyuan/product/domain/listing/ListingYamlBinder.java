@@ -113,6 +113,17 @@ final class ListingYamlBinder {
                 out.add(new Variant(null, null, null, Map.of(), null, null, null));
                 continue;
             }
+            unknownKeys(
+                    m,
+                    p,
+                    List.of(
+                            "offerId",
+                            "sellerSku",
+                            "gtin",
+                            "variantAttrs",
+                            "weightLb",
+                            "packageDimsIn",
+                            "handlingDays"));
             Map<String, Y> e = m.entries();
             out.add(new Variant(
                     longValue(e, "offerId", p + ".offerId"),
@@ -198,6 +209,7 @@ final class ListingYamlBinder {
         if (m == null) {
             return null;
         }
+        unknownKeys(m, "netContent", List.of("value", "unit", "unitCount"));
         Map<String, Y> e = m.entries();
         return new NetContent(
                 decimal(e, "value", "netContent.value"),
@@ -218,6 +230,7 @@ final class ListingYamlBinder {
                 out.add(new Image(null, null, null, List.of(), null, null));
                 continue;
             }
+            unknownKeys(m, p, List.of("url", "uploadId", "role", "variantSkus", "altText", "source"));
             Map<String, Y> e = m.entries();
             out.add(new Image(
                     str(e, "url", p + ".url"),
@@ -235,10 +248,12 @@ final class ListingYamlBinder {
         if (m == null) {
             return null;
         }
+        unknownKeys(m, "compliance", List.of("prop65", "hazmat", "batteries", "children", "ageRestricted"));
         Map<String, Y> e = m.entries();
         Compliance.Prop65 prop65 = null;
         YMap p65 = map(e.get("prop65"), "compliance.prop65");
         if (p65 != null) {
+            unknownKeys(p65, "compliance.prop65", List.of("required", "warningType", "chemicals"));
             prop65 = new Compliance.Prop65(
                     bool(p65.entries(), "required", "compliance.prop65.required"),
                     str(p65.entries(), "warningType", "compliance.prop65.warningType"),
@@ -253,6 +268,7 @@ final class ListingYamlBinder {
                 hazmat = new Compliance.Hazmat(true, s.value().trim(), null);
             }
         } else if (hz instanceof YMap hm) {
+            unknownKeys(hm, "compliance.hazmat", List.of("hazmatClass", "unNumber"));
             String cls = str(hm.entries(), "hazmatClass", "compliance.hazmat.hazmatClass");
             hazmat = new Compliance.Hazmat(
                     cls != null && !cls.equalsIgnoreCase("NONE"),
@@ -264,6 +280,7 @@ final class ListingYamlBinder {
         Compliance.Batteries batteries = null;
         YMap bt = map(e.get("batteries"), "compliance.batteries");
         if (bt != null) {
+            unknownKeys(bt, "compliance.batteries", List.of("type", "packing", "contained", "wattHours"));
             String packing = str(bt.entries(), "packing", "compliance.batteries.packing");
             Boolean contained = bool(bt.entries(), "contained", "compliance.batteries.contained");
             if (packing == null && contained != null) {
@@ -277,6 +294,7 @@ final class ListingYamlBinder {
         Compliance.Children children = null;
         YMap ch = map(e.get("children"), "compliance.children");
         if (ch != null) {
+            unknownKeys(ch, "compliance.children", List.of("isChildrenProduct", "cpsiaCertNo", "minAgeMonths"));
             children = new Compliance.Children(
                     bool(ch.entries(), "isChildrenProduct", "compliance.children.isChildrenProduct"),
                     str(ch.entries(), "cpsiaCertNo", "compliance.children.cpsiaCertNo"),
@@ -285,6 +303,7 @@ final class ListingYamlBinder {
         Compliance.AgeRestriction age = null;
         YMap ar = map(e.get("ageRestricted"), "compliance.ageRestricted");
         if (ar != null) {
+            unknownKeys(ar, "compliance.ageRestricted", List.of("minAge"));
             age = new Compliance.AgeRestriction(integer(ar.entries(), "minAge", "compliance.ageRestricted.minAge"));
         }
         return new Compliance(prop65, hazmat, batteries, children, age);
@@ -295,6 +314,7 @@ final class ListingYamlBinder {
         if (m == null) {
             return null;
         }
+        unknownKeys(m, "shipRestriction", List.of("blockedStates", "noPoBox", "noApoFpo"));
         Map<String, Y> e = m.entries();
         List<String> states = strings(e.get("blockedStates"), "shipRestriction.blockedStates");
         return new ShipRestriction(
@@ -308,10 +328,23 @@ final class ListingYamlBinder {
         if (m == null) {
             return null;
         }
+        unknownKeys(
+                m,
+                "offer",
+                List.of(
+                        "itemCondition",
+                        "fulfillmentType",
+                        "deliveryModes",
+                        "freightTemplateId",
+                        "warrantyTermsId",
+                        "returnPolicy",
+                        "titleSuffix",
+                        "fulfillmentConfig"));
         Map<String, Y> e = m.entries();
         ReturnPolicy rp = null;
         YMap r = map(e.get("returnPolicy"), "offer.returnPolicy");
         if (r != null) {
+            unknownKeys(r, "offer.returnPolicy", List.of("returnable", "returnDays", "buyerPaysReturnShipping"));
             rp = new ReturnPolicy(
                     bool(r.entries(), "returnable", "offer.returnPolicy.returnable"),
                     integer(r.entries(), "returnDays", "offer.returnPolicy.returnDays"),
@@ -381,6 +414,7 @@ final class ListingYamlBinder {
             if (m == null) {
                 continue;
             }
+            unknownKeys(m, p, List.of("serviceOfferId", "mode"));
             out.add(new ServiceOption(
                     longValue(m.entries(), "serviceOfferId", p + ".serviceOfferId"),
                     str(m.entries(), "mode", p + ".mode")));
@@ -389,6 +423,25 @@ final class ListingYamlBinder {
     }
 
     // ------------------------------------------------------------ 基本类型
+
+    /**
+     * 固定结构的对象里写了协议没有的键（写错名或写错位置，如把 serviceOptions 写进 offer）：与顶层未知字段同样报 FIELD_TYPE
+     * WARNING，不阻断，Agent 能看到被忽略了什么（变更 iteration-5 #793）。自由键的映射（attributes、variantAttrs、
+     * offer.fulfillmentConfig）不查。
+     */
+    private void unknownKeys(YMap m, String path, List<String> known) {
+        for (String key : m.entries().keySet()) {
+            if (!known.contains(key)) {
+                String p = path + "." + key;
+                issues.field(
+                        IssueCode.FIELD_TYPE,
+                        IssueSeverity.WARNING,
+                        p,
+                        "Unknown field \"" + p + "\" is ignored.",
+                        String.join(", ", known));
+            }
+        }
+    }
 
     private void typeError(String path, String expected) {
         issues.field(IssueCode.FIELD_TYPE, path, "Field \"" + path + "\" must be " + expected + ".", expected);
