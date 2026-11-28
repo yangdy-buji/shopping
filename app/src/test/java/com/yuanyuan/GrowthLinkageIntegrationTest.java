@@ -763,6 +763,16 @@ class GrowthLinkageIntegrationTest {
         assertThat(res.statusCode()).isEqualTo(200);
         assertThat(res.headers().firstValue("Cache-Control").orElse("")).contains("s-maxage=300");
         assertThat(res.body()).contains(v.shortUrl());
+        // 不存在的账号名：404（不渲染以任意名字为标题的空壳页）
+        HttpResponse<String> unknown = http.send(
+                HttpRequest.newBuilder(
+                                URI.create("http://localhost:" + port + "/api/buyer/v1/growth/bio/no-such-" + handle))
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        assertThat(bio.hasPage("@" + handle.toUpperCase())).isTrue();
+        assertThat(bio.hasPage("no-such-" + handle)).isFalse();
 
         // 手工条目：已过期的不显示；有效的显示，链接是新建的追踪短链
         BioAdminApi.BioEntryView expired = bioAdmin.create(new BioAdminApi.CreateBioEntryCommand(

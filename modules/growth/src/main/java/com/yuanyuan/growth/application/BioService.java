@@ -92,6 +92,18 @@ class BioService implements BioApi, BioAdminApi {
     // ---------------------------------------------------------------- 公开读
 
     @Override
+    public boolean hasPage(String handle) {
+        String h = normalizeHandle(handle);
+        if (h == null || !settings.bioEnabled()) {
+            return false;
+        }
+        return growth.listAccounts().stream()
+                .filter(a -> "ACTIVE".equals(a.status()))
+                .filter(a -> BIO_PLATFORMS.contains(Platform.parse(a.platform())))
+                .anyMatch(a -> h.equals(normalizeHandle(a.handle())));
+    }
+
+    @Override
     public BioPage entries(String handle) {
         String h = normalizeHandle(handle);
         boolean invalidHandle = handle != null && !handle.isBlank() && h == null;

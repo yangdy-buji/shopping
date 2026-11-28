@@ -1,5 +1,7 @@
 package com.yuanyuan.web.buyer.growth;
 
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.growth.api.BioApi;
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,6 +51,10 @@ class BioController {
     @Operation(operationId = "growthBioByHandle", summary = "主页链接页（按账号名，忽略大小写与 @）")
     @GetMapping("/{handle}")
     ResponseEntity<BioPageResponse> byHandle(@PathVariable String handle) {
+        // 没有这个账号（或 growth.bio 关着）：404，买家站显示“页面不存在”，不渲染以任意名字为标题的空壳页
+        if (!bio.hasPage(handle)) {
+            throw new BizException(CommonError.COMMON_NOT_FOUND);
+        }
         return page(handle);
     }
 
