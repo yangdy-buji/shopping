@@ -425,3 +425,12 @@ FROM admin_account GROUP BY break_glass;
 - **选哪个账号**：合成流量用 `SYNTHETIC_PASSPORT_ACCOUNT`（缺省 `admin`），B2B 两个脚本用 `B2B_PASSPORT_ADMIN`（缺省 `admin`）；`b2b_flows.py` 的「建员工」一步在 PASSPORT 模式下改用 `b2b_sales`、`b2b_sales2`、`b2b_lead` 三个现成账号，不在后台建号、结束不停用。
 - **未改的**：`scripts/b2b/chat_walk.mjs`、`browser_walk.mjs`（浏览器走查）与 `scripts/ops/` 下的初始化、种子、对账修复、清理脚本仍用本地登录，只能在 LOCAL 模式（dev）用；生产切 Passport 前要改（见 `docs/handoff.md`）。
 - **扮演令牌（「黄金令箭」）**：不做。先用上面的测试员工；只有自动化确实走不下去时再评估由 Passport 签发、只对打开了开关的测试账号（如 `walk-*`）有效的受控扮演，届时先出方案。
+
+## 权限快照与新员工（变更 5-#788）
+
+PASSPORT 模式下本地角色表冻结。员工每次经 Passport 登录时，后台把 ID Token 的权限记在 `admin_account.passport_permissions`；B2B 商机分派与转交、聊天坐席、客服队列成员、引流负责人、AI 日报收件人等“按权限找员工”的地方读这份快照。
+
+- **新员工要先登录一次**才会出现在这些名单里（在 Passport 加入应用并分配角色后，请他登录一次后台）。
+- **改了角色**：对账（15 分钟）或安全事件发现后删会话并把快照置为空，重新登录后按新角色重写；这期间他不会被分派。
+- 迁移导入、切换后还没登录过的人沿用导入时的本地角色；应急账号始终用本地角色。
+

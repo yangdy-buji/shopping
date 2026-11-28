@@ -464,6 +464,43 @@ class PassportLoginIntegrationTest {
                 .anyMatch(c -> c.getName().equals("SHOP_ADMIN_SID"));
     }
 
+    /**
+     * 变更 5-#788（2026-11-28 staging 走查）：在 Passport 新建的员工本地没有角色，按权限找员工的地方（B2B 可转交名单等）找不到人。
+     * 登录时记下令牌的权限快照，员工目录按快照给权限；对账发现角色变化（删会话后 acknowledge）快照置空，待重新登录。
+     */
+    @Test
+    void loginRecordsPermissionSnapshotUsedByStaffDirectory(
+            @Autowired com.yuanyuan.user.api.AdminAccountApi accounts,
+            @Autowired com.yuanyuan.b2b.api.AssignRuleApi b2bRules)
+            throws Exception {
+        String sub = sub();
+        login(new Browser(), sub, List.of("b2b:opportunity", "trade:order:read"));
+        long id = ((Number) account(sub).get("id")).longValue();
+
+        var view = accounts.getAccount(id);
+        assertThat(view.roles()).singleElement().satisfies(r -> {
+            assertThat(r.permissions()).containsExactlyInAnyOrder("b2b:opportunity", "trade:order:read");
+            assertThat(r.preset()).isFalse();
+        });
+        assertThat(b2bRules.assignableStaff()).anyMatch(s -> s.staffId() == id);
+        assertThat(account(sub).get("passport_permissions_at")).isNotNull();
+
+        // Passport 侧改了角色、对账删会话后 acknowledge：快照置空，不再出现在可转交名单（也不回落到本地角色）
+        directory.acknowledgeAccess(new com.yuanyuan.user.api.PassportApi.PassportMember(
+                sub, "u", "x@example.test", "X", true, "ACTIVE", String.valueOf(id), List.of("ops"), clock.instant()));
+        assertThat(accounts.getAccount(id).roles())
+                .singleElement()
+                .satisfies(r -> assertThat(r.permissions()).isEmpty());
+        assertThat(b2bRules.assignableStaff()).noneMatch(s -> s.staffId() == id);
+
+        // 重新登录：按新令牌重写
+        login(new Browser(), sub, List.of("b2b:opportunity-lead"));
+        assertThat(accounts.getAccount(id).roles())
+                .singleElement()
+                .satisfies(r -> assertThat(r.permissions()).containsExactly("b2b:opportunity-lead"));
+        assertThat(b2bRules.assignableStaff()).anyMatch(s -> s.staffId() == id && s.lead());
+    }
+
     @Test
     void starPermissionGrantsEverything() throws Exception {
         Browser all = new Browser();

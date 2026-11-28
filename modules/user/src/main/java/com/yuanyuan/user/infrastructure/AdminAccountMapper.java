@@ -67,4 +67,11 @@ public interface AdminAccountMapper extends BaseMapper<AdminAccountRow> {
             </script>""")
     int updateAccessFingerprint(
             @Param("sub") String sub, @Param("fp") String fp, @Param("onlyIfEmpty") boolean onlyIfEmpty);
+
+    /** 写权限快照（以 sub 为条件，变更 5-#788）。同步簿记：不改 updated_at 与 version。 */
+    @Update("""
+            UPDATE admin_account SET passport_permissions = #{permissions}, passport_permissions_at = #{now}
+            WHERE idp_subject = #{sub}""")
+    int updatePermissionSnapshot(
+            @Param("sub") String sub, @Param("permissions") String permissions, @Param("now") LocalDateTime now);
 }
