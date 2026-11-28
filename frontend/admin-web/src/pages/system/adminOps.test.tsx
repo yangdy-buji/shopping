@@ -5,7 +5,7 @@ import { HelpPagesPage } from "../cms/HelpPagesPage";
 import { InspectionPage } from "../listing/InspectionPage";
 import { MsrpPanel } from "../price/MsrpPanel";
 import { TaxConfigPage } from "../settlement/TaxConfigPage";
-import { FlowsPage } from "./FlowsPage";
+import { FlowsPage, isoDuration } from "./FlowsPage";
 import { JobsPage } from "./JobsPage";
 import { NotificationTemplatesPage } from "./NotificationTemplatesPage";
 
@@ -96,11 +96,21 @@ describe("切片 U3 后台页面", () => {
       ],
     });
     renderPage(<FlowsPage />);
-    expect(await screen.findByText("PT15M")).toBeTruthy();
-    expect(screen.getByText("trade.pay-timeout")).toBeTruthy();
-    expect(screen.getByText("PAY")).toBeTruthy();
+    // 时长、动作显示中文，参数键与原码放悬浮提示（UX 第二轮）
+    expect(await screen.findByText("15 分钟")).toBeTruthy();
+    expect(screen.getByText("支付")).toBeTruthy();
+    expect(screen.getAllByText("待支付").length).toBeGreaterThan(0);
     expect(screen.getByText("终态")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /保存|编辑/ })).toBeNull();
+  });
+
+  it("ISO 时长转中文；解析不了的原样显示", () => {
+    expect(isoDuration("PT15M")).toBe("15 分钟");
+    expect(isoDuration("P7D")).toBe("7 天");
+    expect(isoDuration("P1DT2H")).toBe("1 天 2 小时");
+    expect(isoDuration("PT30S")).toBe("30 秒");
+    expect(isoDuration("abc")).toBe("abc");
+    expect(isoDuration("P")).toBe("P");
   });
 
   it("通知模板：草稿与发布都带草稿时间戳，发布前二次确认", async () => {

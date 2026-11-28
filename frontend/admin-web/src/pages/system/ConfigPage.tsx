@@ -12,7 +12,7 @@ const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
 const moduleOf = (key?: string) => (key ?? "").split(".")[0];
 
 /** 列表在一屏内滚动：顶栏、页头、说明、筛选、页签与分页约占 400px。 */
-const TABLE_SCROLL = { x: 1100, y: "calc(100vh - 400px)" } as const;
+const TABLE_SCROLL = { x: 1100, y: "calc(100vh - 465px)" } as const;
 const PAGINATION = { defaultPageSize: 20, showSizeChanger: true, showTotal: (n: number) => tr("共 {{n}} 项", { n }) };
 
 function matches(q: string, ...fields: (string | undefined)[]) {

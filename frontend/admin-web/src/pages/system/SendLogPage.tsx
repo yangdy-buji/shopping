@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Input, Select, Table, Tabs, Tag } from "antd";
+import { Alert, App, Button, Card, Form, Input, Select, Space, Table, Tabs, Tag } from "antd";
 import { useState } from "react";
 import { notifyApi, type NotifyBroadcastItem, type NotifySendLogItem } from "./opsApi";
 import { t } from "../../i18n";
+import { CHANNEL_LABEL } from "./NotificationTemplatesPage";
 
 const STATUS: Record<string, { label: string; color: string }> = {
   PENDING: { label: t("发送中 / 等待重投"), color: "processing" },
@@ -21,6 +22,7 @@ function LogTab() {
   const { message } = App.useApp();
   const [query, setQuery] = useState<Record<string, string>>();
   const [page, setPage] = useState(1);
+  const [more, setMore] = useState(false);
   const result = useQuery({
     queryKey: ["notify-send-log", query, page],
     queryFn: () => notifyApi.searchLog(query!, page),
@@ -44,27 +46,39 @@ function LogTab() {
         style={{ marginBottom: 12 }}
         message={t("客诉排查用：日志不存正文与明文地址，按邮箱查时服务端取哈希比对；每次查询记审计。")}
       />
-      <Form layout="inline" onFinish={search} style={{ rowGap: 8, marginBottom: 12 }}>
-        <Form.Item name="email" label={t("邮箱")}>
-          <Input allowClear style={{ width: 220 }} />
+      {/* 筛选控件统一 200px、查询与常用条件同一行；消息号、事件号收在“更多条件”里（UX 第二轮） */}
+      <Form layout="inline" onFinish={search} style={{ rowGap: 12, marginBottom: 12 }}>
+        <Form.Item name="email">
+          <Input allowClear aria-label={t("邮箱")} placeholder={t("邮箱")} style={{ width: 200 }} />
         </Form.Item>
-        <Form.Item name="recipientId" label={t("收件人 id")}>
-          <Input allowClear style={{ width: 140 }} />
+        <Form.Item name="recipientId">
+          <Input allowClear aria-label={t("收件人 ID")} placeholder={t("收件人 ID")} style={{ width: 200 }} />
         </Form.Item>
-        <Form.Item name="templateCode" label={t("模板")}>
-          <Input allowClear style={{ width: 200 }} />
+        <Form.Item name="templateCode">
+          <Input allowClear aria-label={t("模板")} placeholder={t("模板编码")} style={{ width: 200 }} />
         </Form.Item>
-        <Form.Item name="messageNo" label={t("消息号")}>
-          <Input allowClear style={{ width: 160 }} />
+        <Form.Item name="status">
+          <Select allowClear aria-label={t("状态")} placeholder={t("全部状态")} style={{ width: 200 }} options={Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label }))} />
         </Form.Item>
-        <Form.Item name="eventId" label={t("事件号")}>
-          <Input allowClear style={{ width: 200 }} />
+        <Form.Item>
+          <Space>
+            <Button type="primary" htmlType="submit">
+              {t("查询")}</Button>
+            <Button type="link" onClick={() => setMore((m) => !m)}>
+              {more ? t("收起条件") : t("更多条件")}</Button>
+          </Space>
         </Form.Item>
-        <Form.Item name="status" label={t("状态")}>
-          <Select allowClear style={{ width: 140 }} options={Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label }))} />
-        </Form.Item>
-        <Button type="primary" htmlType="submit">
-          {t("查询")}</Button>
+        {more && (
+          <>
+            <div style={{ width: "100%" }} />
+            <Form.Item name="messageNo">
+              <Input allowClear aria-label={t("消息号")} placeholder={t("消息号")} style={{ width: 200 }} />
+            </Form.Item>
+            <Form.Item name="eventId">
+              <Input allowClear aria-label={t("事件号")} placeholder={t("事件号")} style={{ width: 200 }} />
+            </Form.Item>
+          </>
+        )}
       </Form>
       {result.isError && <Alert type="error" showIcon message={errorMessage(result.error, t("查询失败"))} style={{ marginBottom: 12 }} />}
       <Table<NotifySendLogItem>
@@ -79,7 +93,7 @@ function LogTab() {
           { title: t("时间"), dataIndex: "createdAt", render: time },
           { title: t("消息号"), dataIndex: "messageNo", render: (v: string) => <code>{v}</code> },
           { title: t("模板"), render: (_, r) => <code>{`${r.templateCode} v${r.templateVersion} ${r.templateLocale ?? ""}`}</code> },
-          { title: t("渠道"), dataIndex: "channel" },
+          { title: t("渠道"), dataIndex: "channel", render: (c: string) => CHANNEL_LABEL[c] ?? c },
           { title: t("收件人"), render: (_, r) => `${r.recipientType} ${r.recipientId}` },
           { title: t("地址哈希"), dataIndex: "addressHashPrefix", render: (v: string) => <code>{v}…</code> },
           { title: t("状态"), dataIndex: "status", render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag> },

@@ -101,9 +101,9 @@ export function OfferPricePanel() {
   return (
     <Space orientation="vertical" size="large" style={{ width: "100%" }}>
       <Input.Search
-        aria-label="offerId"
+        aria-label={tr("商品 ID")}
         defaultValue={initialOfferId}
-        placeholder={tr("输入 offerId 查询")}
+        placeholder={tr("输入商品 ID 查询")}
         enterButton={tr("查询")}
         style={{ maxWidth: 360 }}
         onSearch={(v) => {
@@ -116,7 +116,7 @@ export function OfferPricePanel() {
       {overview.isError && <Alert type="error" showIcon message={errorText(overview.error, tr("查询失败"))} />}
       {o && (
         <>
-          <Descriptions bordered size="small" column={3} title={tr("offer {{offerId}}（产品 {{productId}}）", { offerId: o.offerId, productId: o.productId })}>
+          <Descriptions bordered size="small" column={3} title={tr("商品 {{offerId}}（产品 {{productId}}）", { offerId: o.offerId, productId: o.productId })}>
             <Descriptions.Item label={tr("有效单价")}>{eff ? money(eff.unitPrice) : <Tag color="red">{tr("无有效价")}</Tag>}</Descriptions.Item>
             <Descriptions.Item label={tr("来源")}>{eff ? (eff.source === "SALE" ? tr("限时价") : tr("标准售价")) : "—"}</Descriptions.Item>
             <Descriptions.Item label={tr("标准售价")}>{money(eff?.regularPrice)}</Descriptions.Item>

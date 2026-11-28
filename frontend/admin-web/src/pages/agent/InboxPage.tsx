@@ -486,7 +486,7 @@ export function InboxPage() {
         rowKey="id"
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={{ x: 1200, y: "calc(100vh - 460px)" }}
+        scroll={{ x: 1110, y: "calc(100vh - 460px)" }}
         loading={list.isPending}
         dataSource={list.data?.items ?? []}
         pagination={{
@@ -504,7 +504,7 @@ export function InboxPage() {
         columns={[
           {
             title: tr("动作"),
-            width: 220,
+            width: 180,
             render: (_, i) => (
               <Space direction="vertical" size={0}>
                 <span>{i.actionName}</span>
@@ -514,12 +514,12 @@ export function InboxPage() {
               </Space>
             ),
           },
-          { title: tr("预期影响"), dataIndex: "impact", width: 200, render: (v?: string) => v ?? "-" },
-          { title: tr("依据"), dataIndex: "summary", render: (v?: string) => v ?? "-" },
-          { title: tr("级别"), width: 150, render: (_, i) => <LevelCell item={i} /> },
+          { title: tr("预期影响"), dataIndex: "impact", width: 160, render: (v?: string) => v ?? "-" },
+          { title: tr("依据"), dataIndex: "summary", minWidth: 140, render: (v?: string) => v ?? "-" },
+          { title: tr("级别"), width: 110, render: (_, i) => <LevelCell item={i} /> },
           {
             title: tr("状态"),
-            width: 180,
+            width: 150,
             render: (_, i) => (
               <Space size={4} wrap>
                 <Tag>{TYPE_LABEL[i.type ?? ""] ?? i.type}</Tag>
@@ -533,10 +533,10 @@ export function InboxPage() {
               </Space>
             ),
           },
-          { title: tr("时间"), dataIndex: "createdAt", width: 170, render: time },
+          { title: tr("时间"), dataIndex: "createdAt", width: 165, render: (v?: string) => <span style={{ whiteSpace: "nowrap" }}>{time(v)}</span> },
           {
             title: tr("操作"),
-            width: 200,
+            width: 170,
             fixed: "right",
             render: (_, i) => (
               <Space size={0} wrap>

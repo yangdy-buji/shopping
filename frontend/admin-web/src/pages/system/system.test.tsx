@@ -97,8 +97,8 @@ describe("系统设置", () => {
   it("审计日志按动作筛选", async () => {
     serve({ path: "/api/admin/v1/system/audit-logs", body: { items: [{ id: "1", accountId: "7", action: "system:account:create", targetType: "ADMIN_ACCOUNT", targetId: "11", detail: { roleIds: [2] }, createdAt: "2026-11-09T00:00:00Z" }], total: 1, page: 1, size: 50 } });
     renderPage(<AuditPage />);
-    // 动作显示“说明（原码）”，原码留给筛选（变更 iteration-5 #758）
-    expect(await screen.findByText("员工账号：新建（system:account:create）")).toBeTruthy();
+    // 动作显示中文说明，原码放悬浮提示、留给筛选（变更 iteration-5 #758；UX 第二轮把原码移到 Tooltip）
+    expect(await screen.findByText("员工账号：新建")).toBeTruthy();
     // 对象类型显示中文名（UAT 复核，变更 iteration-5 #762）
     expect(screen.getByText("员工账号 11")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("按动作筛选"), { target: { value: "system:role:save" } });

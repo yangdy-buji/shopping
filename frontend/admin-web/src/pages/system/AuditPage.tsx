@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Card, Input, Table, Typography } from "antd";
+import { Card, Input, Table, Tooltip, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type AuditItem } from "../../api";
-import { codeText, label } from "../../dict";
+import { label } from "../../dict";
 import { AUDIT_ACTION, AUDIT_TARGET } from "./auditActions";
 import { t } from "../../i18n";
+import { useStaffNames } from "./useStaffNames";
 
 const isEmptyDetail = (d: unknown) => d == null || (typeof d === "object" && Object.keys(d as object).length === 0);
 
@@ -13,17 +14,18 @@ export function AuditPage() {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
   const [action, setAction] = useState<string>();
+  const staffName = useStaffNames();
   const logs = useQuery({ queryKey: ["admin-audit", page, size, action], queryFn: () => adminApi.auditLogs(page, size, action) });
   return (
     <Card
       title={t("审计日志")}
-      extra={<Input.Search placeholder={t("按动作筛选，如 system:account:create")} allowClear onSearch={(v) => { setPage(1); setAction(v || undefined); }} style={{ width: 320 }} aria-label={t("按动作筛选")} />}
+      extra={<Input.Search placeholder={t("按动作筛选")} title={t("填动作原码，如 system:account:create；悬停动作列可看到原码")} allowClear onSearch={(v) => { setPage(1); setAction(v || undefined); }} style={{ width: 200 }} aria-label={t("按动作筛选")} />}
     >
       <Table<AuditItem>
         rowKey="id"
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={{ x: 1200, y: "calc(100vh - 330px)" }}
+        scroll={{ x: 1060, y: "calc(100vh - 330px)" }}
         loading={logs.isPending}
         dataSource={logs.data?.items}
         pagination={{
@@ -47,14 +49,29 @@ export function AuditPage() {
           ),
         }}
         columns={[
-          { title: t("时间"), dataIndex: "createdAt", width: 170, render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "") },
-          { title: t("操作人"), dataIndex: "accountId", width: 190 },
-          { title: t("动作"), dataIndex: "action", width: 260, render: (v?: string) => codeText(AUDIT_ACTION, v) },
-          { title: t("对象"), width: 260, ellipsis: true, render: (_, r) => `${label(AUDIT_TARGET, r.targetType)} ${r.targetId ?? ""}`.trim() },
+          { title: t("时间"), dataIndex: "createdAt", width: 165, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? new Date(v).toLocaleString("zh-CN") : ""}</span> },
+          { title: t("操作人"), dataIndex: "accountId", width: 150, ellipsis: true, render: (v?: string) => staffName(v) },
+          {
+            title: t("动作"),
+            dataIndex: "action",
+            width: 210,
+            ellipsis: true,
+            // 中文说明在前，原码放悬浮提示（筛选框按原码筛）；未登记的原码原样显示
+            render: (v?: string) =>
+              v && AUDIT_ACTION[v] ? (
+                <Tooltip title={v}>
+                  <span>{AUDIT_ACTION[v]}</span>
+                </Tooltip>
+              ) : (
+                (v ?? "—")
+              ),
+          },
+          { title: t("对象"), width: 220, ellipsis: true, render: (_, r) => `${label(AUDIT_TARGET, r.targetType)} ${r.targetId ?? ""}`.trim() },
           {
             title: t("详情"),
             dataIndex: "detail",
             ellipsis: true,
+            minWidth: 220,
             render: (d: unknown) => (isEmptyDetail(d) ? <Typography.Text type="secondary">—</Typography.Text> : <code>{JSON.stringify(d)}</code>),
           },
         ]}
