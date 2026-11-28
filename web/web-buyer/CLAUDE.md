@@ -188,3 +188,5 @@
 ## 平台 SPI 计划 G4（link-in-bio，变更 platform-spi #757）
 - `growth/BioController`：`GET /api/buyer/v1/growth/bio`、`/{handle}`（`@PublicEndpoint`，`Cache-Control: public, max-age=60, s-maxage=300`）→ `growth :: api` 的 `BioApi.entries`（条目是追踪短链；开关 growth.bio 关闭为空）。`package-info` 依赖加 `"growth :: api"`。买家站页面 `frontend/buyer-web/src/app/bio/`。
 - 测试：app `GrowthLinkageIntegrationTest#bioShowsPublishedInstagramLinkAndHidesUnavailable`
+## staging 走查修复（变更 iteration-5 #792）
+- `trade/TrackingController`：`/orders/{orderNo}/tracking`、`/delay-notices` 先 `BuyerOrderApi.requireOwned`，他人或不存在的订单 404 TRADE_ORDER_NOT_FOUND（原来 200 `[]`）；测试 `TrackingControllerTest`

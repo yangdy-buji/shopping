@@ -14,7 +14,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <ul>
  *   <li>X-Content-Type-Options: nosniff；X-Frame-Options: DENY 与 CSP frame-ancestors 'none'（不加 default-src 'none'：管理后台在新标签页直接打开面单 PDF，避免影响浏览器 PDF 查看器）
  *   <li>Referrer-Policy: no-referrer；Cross-Origin-Resource-Policy: same-origin（下载的标签 PDF、技能包不被其他站点嵌入）
- *   <li>Strict-Transport-Security：仅在 HTTPS（直连或 X-Forwarded-Proto = https）时下发，浏览器忽略 HTTP 响应里的该头
+ *   <li>Strict-Transport-Security：仅在 HTTPS（直连或 X-Forwarded-Proto = https）时下发，浏览器忽略 HTTP 响应里的该头；值 max-age=31536000
+ *       与网关一致（经网关时网关去掉本头、统一下发一条，deploy/docker/nginx/templates/gateway.conf.template；staging 走查 SEC7-1）
  * </ul>
  * Cache-Control 不在这里设置：公开导购接口有自己的缓存策略，其余接口由各控制器按需 no-store。Swagger UI（仅 local）不经过本过滤器。
  */
@@ -40,7 +41,7 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
         if (request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"))) {
-            response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+            response.setHeader("Strict-Transport-Security", "max-age=31536000");
         }
         chain.doFilter(request, response);
     }

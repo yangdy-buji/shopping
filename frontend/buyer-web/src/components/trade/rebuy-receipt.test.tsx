@@ -173,6 +173,22 @@ describe("详情页预估到手价、预计送达与限购（iteration-4 #332、
     expect(range("2026-11-06", "2026-11-06")).toBe("Fri, Nov 6");
   });
 
+  it("先查到送达日期，再输入不完整的邮编：只显示格式错误，不再显示上一次的送达日期（staging 走查 B3-1）", async () => {
+    serve({
+      path: "/api/buyer/v1/offers/7001/delivery-estimate",
+      body: { offerId: "7001", shippable: true, deliverable: true, earliest: "2026-11-06", latest: "2026-11-08", beforeCutoff: true },
+    });
+    render(<DeliveryEstimateBox offerId="7001" />);
+    fireEvent.change(screen.getByLabelText("ZIP code"), { target: { value: "94107" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByText(/if you order today/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("ZIP code"), { target: { value: "9410" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByText("Enter a 5-digit ZIP code.")).toBeTruthy();
+    expect(screen.queryByText(/if you order today/)).toBeNull();
+    expect(screen.queryByText(/Fri, Nov 6/)).toBeNull();
+  });
+
   it("限购：显示每人限购，数量上限随还可买变化；买满时不能加购", async () => {
     serve({ path: "/api/buyer/v1/purchase-limits", body: [{ offerId: "7001", perOrderMax: "5", perBuyerMax: "3", remaining: "2" }] });
     render(<AddToCart offerId="7001" returnTo="/p/x-1" />);

@@ -129,7 +129,18 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const [changingAddress, setChangingAddress] = useState(false);
   const router = useRouter();
 
-  const load = () => tradeApi.order(orderNo).then(setOrder, setError);
+  /** 重新取详情；返回取到的订单（失败为 null），取消后按实际状态选提示。 */
+  const load = () =>
+    tradeApi.order(orderNo).then(
+      (o) => {
+        setOrder(o);
+        return o;
+      },
+      (e) => {
+        setError(e);
+        return null;
+      },
+    );
   useEffect(() => {
     tradeApi.order(orderNo).then(setOrder, setError);
   }, [orderNo]);
@@ -186,13 +197,18 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
     const deadline = cancelAfterPay?.deadline;
     try {
       await tradeApi.cancel(orderNo);
-      await load();
+      const after = await load();
+      // 冷静期内即时取消：刷新后已是 CLOSED 时用完成时态（staging 走查 B13-1）；零元单没有退款，不提退款（变更 iteration-5 #783）
       setNotice(
-        !deadline
-          ? tr("cancelRequested")
-          : isInstantCancel(deadline)
-            ? tr("cancelingWithRefund")
-            : tr("stoppingShipment"),
+        after?.status === "CLOSED"
+          ? zeroPay
+            ? tr("orderCanceled")
+            : tr("canceledWithRefund")
+          : !deadline
+            ? tr("cancelRequested")
+            : isInstantCancel(deadline)
+              ? tr("cancelingWithRefund")
+              : tr("stoppingShipment"),
       );
     } catch (e) {
       setNotice(errorMessage(e, tr("cancelFailed")));

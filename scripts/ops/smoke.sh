@@ -89,7 +89,13 @@ echo "==> 只读冒烟：买家站 $BUYER${ADMIN:+，管理后台 $ADMIN}${OPEN:
 expect "后端就绪 /healthz" 200 GET "$BUYER/healthz"
 if expect "买家站首页" 200 GET "$BUYER/"; then
   grep -qi '<html' "$WORK/body" && ok "首页是 HTML" || bad "首页不是 HTML"
-  grep -qi '^strict-transport-security:' "$WORK/headers" && ok "HSTS 响应头" || bad "缺少 HSTS 响应头"
+  # HSTS 由网关只在 https 下发一条（staging 走查 SEC7-1）；http（旧端口 8000、网关不终止 TLS 时的本机冒烟）不下发
+  hsts=$(grep -ci '^strict-transport-security:' "$WORK/headers" || true)
+  if [[ $BUYER == https://* ]]; then
+    [ "$hsts" = 1 ] && ok "HSTS 响应头（一条）" || bad "HSTS 响应头应恰好一条，实际 ${hsts} 条"
+  else
+    [ "$hsts" = 0 ] && ok "http 不下发 HSTS" || bad "http 响应不应带 HSTS，实际 ${hsts} 条"
+  fi
 fi
 expect "首页接口 catalog/home" 200 GET "$BUYER/api/buyer/v1/catalog/home"
 expect "前台类目 catalog/categories" 200 GET "$BUYER/api/buyer/v1/catalog/categories"

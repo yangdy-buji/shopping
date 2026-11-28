@@ -335,7 +335,9 @@ hcheck "浏览打满：接口 429 为 application/json" 429 '^content-type: appl
 hcheck "浏览打满：接口 429 带 Retry-After: 7" 429 '^retry-after: 7$' present $(rs $S) "$U/api/buyer/v1/site/settings"
 check "浏览打满：/p/… 返回稍后重试页" 429 'data-shop-busy.*http-equiv="refresh" content="7"' $(rs $S) "$U/p/acme-mug-1"
 hcheck "浏览打满：稍后重试页为 text/html 并带 Retry-After" 429 '^retry-after: 7$' present $(rs $S) "$U/c/kitchen"
-hcheck "浏览打满：稍后重试页带 HSTS（安全头未丢）" 429 '^strict-transport-security:' present $(rs $S) "$U/search?q=mug"
+# 本节网关不终止 TLS：带上游代理的 X-Forwarded-Proto: https 时稍后重试页带 HSTS，http 直连不带（staging 走查 SEC7-1）
+hcheck "浏览打满：稍后重试页带 HSTS（上游 https，安全头未丢）" 429 '^strict-transport-security: max-age=31536000$' present $(rs $S) -H 'X-Forwarded-Proto: https' "$U/search?q=mug"
+hcheck "浏览打满：http 直连的稍后重试页不带 HSTS" 429 '^strict-transport-security:' absent $(rs $S) "$U/search?q=mug"
 check "浏览打满：首页 / 稍后重试页" 429 'data-shop-busy' $(rs $S) "$U/"
 check "浏览打满：旧端口 8000 /c/… 同一个全站桶也 429" 429 'data-shop-busy' http://127.0.0.1:19400/c/kitchen
 check "浏览打满：交易 /api/buyer/v1/cart 仍 200 → web" 200 'svc=web .*uri=/api/buyer/v1/cart ' $(rs $S) "$U/api/buyer/v1/cart"

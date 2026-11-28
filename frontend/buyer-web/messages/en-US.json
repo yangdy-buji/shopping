@@ -1513,6 +1513,7 @@
       "rebuySkipped": " Not available: {titles}.",
       "rebuyNone": "These items aren''t available right now.",
       "cancelingWithRefund": "Your order is being canceled. Your refund will go back to your original payment method.",
+      "canceledWithRefund": "Your order was canceled. Your refund is on its way to your original payment method.",
       "stoppingShipment": "We''re trying to stop your shipment. If it has already left our warehouse, you can return it after delivery.",
       "checkPaymentDetails": "Please check your payment details.",
       "paymentFailed": "Payment failed. Please try again.",

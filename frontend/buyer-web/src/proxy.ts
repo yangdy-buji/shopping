@@ -13,7 +13,8 @@ import { CDN_60S_ROUTES, PAYMENT_ROUTES } from "@/lib/routes";
 
 /**
  * 安全响应头（买家端前端架构 §5）：
- * - 全站：HSTS、nosniff、Referrer-Policy、frame-ancestors 'none'、Permissions-Policy（关闭摄像头 / 麦克风 / 定位；
+ * - 全站：HSTS（值与网关一致 max-age=31536000；经网关时网关去掉本头、只在 https 统一下发一条，staging 走查 SEC7-1）、
+ *   nosniff、Referrer-Policy、frame-ancestors 'none'、Permissions-Policy（关闭摄像头 / 麦克风 / 定位；
  *   Payment Request 只给本站与 Stripe，Apple Pay / Google Pay 钱包需要；迭代 4 ZAP 基线扫描 10063）
  * - 结算与支付路由：严格 CSP + 每次请求的 nonce，只允许 Stripe、PayPal（PAYPAL_ENVIRONMENT = live / sandbox 时）与人机验证
  *   （Cloudflare Turnstile，只在挑战时加载）的脚本与 iframe（PCI DSS 4.0.1）
@@ -166,7 +167,7 @@ function withSecurityHeaders(request: NextRequest, rewrite: { rewrite: string; s
 }
 
 function applyHeaders(response: NextResponse, path: string, csp?: string) {
-  response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  response.headers.set("Strict-Transport-Security", "max-age=31536000");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set("Permissions-Policy", PERMISSIONS_POLICY);

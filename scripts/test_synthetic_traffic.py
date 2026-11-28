@@ -8,6 +8,7 @@ import io
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 
 PATH = pathlib.Path(__file__).resolve().parent / "ops" / "synthetic-traffic.py"
 spec = importlib.util.spec_from_file_location("synthetic_traffic", PATH)
@@ -45,6 +46,91 @@ class SyntheticTrafficTest(unittest.TestCase):
             with self.assertRaises(st.SyntheticError):
                 s.q("S1' OR '1'='1")
             self.assertEqual(s.q("S1-ABC_9"), "S1-ABC_9")
+
+
+class DemoImageTest(unittest.TestCase):
+    """合成商品主图取 staging 已有的演示商品图，取不到退回占位图；复用时改主图（staging 走查“合成商品破图”）。"""
+
+    def synthetic(self, tmp):
+        args = type("A", (), {"project": "shop-staging", "secrets_file": str(pathlib.Path(tmp) / "none"),
+                              "state_file": str(pathlib.Path(tmp) / "state.json")})()
+        return st.Synthetic(args)
+
+    def test_pick_skips_placeholder_synthetic_and_non_http(self) -> None:
+        search = {"items": [
+            {"title": "Synthetic Kettle AB12CD", "mainImage": "https://static-staging.vsmall.cc/product/syn.png"},
+            {"title": "Old", "mainImage": st.PLACEHOLDER_IMAGE},
+            {"title": "Relative", "mainImage": "/product/a.png"},
+            {"title": "Empty", "mainImage": None},
+            {"title": "Ceramic Mug", "mainImage": "https://static-staging.vsmall.cc/product/mug.jpg"},
+        ]}
+        self.assertEqual(st.pick_demo_image(search), "https://static-staging.vsmall.cc/product/mug.jpg")
+        # 搜索里没有可用图时看首页楼层（嵌套结构）
+        home = {"floors": [{"type": "PRODUCTS", "products": [{"name": "Linen Shirt", "mainImage": "http://localhost:9100/shop/product/s.jpg"}]}]}
+        self.assertEqual(st.pick_demo_image({"items": []}, home), "http://localhost:9100/shop/product/s.jpg")
+        self.assertIsNone(st.pick_demo_image({"items": [{"title": "x", "mainImage": "ftp://a/b.png"}]}, None))
+
+    def test_product_update_body_keeps_fields_and_swaps_image(self) -> None:
+        detail = {"productId": "9", "familyId": "1", "type": "GOODS", "brandId": "2", "modelNumber": "SYN-1", "title": "Synthetic Kettle",
+                  "variantAttrs": [], "attrs": [], "mainImage": st.PLACEHOLDER_IMAGE, "weightLb": 3, "taxCode": None, "version": 4,
+                  "media": [{"mediaId": "5", "mediaType": "IMAGE", "url": "https://x/a.png", "altText": "a", "sort": 1}], "status": "ACTIVE"}
+        body = st.product_update_body(detail, "https://static/p.jpg")
+        self.assertEqual(body["mainImage"], "https://static/p.jpg")
+        self.assertEqual(body["version"], 4)
+        self.assertEqual(body["title"], "Synthetic Kettle")
+        self.assertEqual(body["media"], [{"mediaType": "IMAGE", "url": "https://x/a.png", "altText": "a"}])
+        self.assertNotIn("status", body)
+        self.assertNotIn("productId", body)
+
+    def test_demo_image_falls_back_to_placeholder_when_buyer_api_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self.synthetic(tmp)
+            def boom(self, method, path, body=None, check=True):
+                raise st.urllib.error.URLError("unreachable")
+            with mock.patch.object(st.Client, "request", boom), contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(s.demo_image(), st.PLACEHOLDER_IMAGE)
+
+    def test_demo_image_uses_search_result_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self.synthetic(tmp)
+            seen = []
+            def fake(self, method, path, body=None, check=True):
+                seen.append(path)
+                return 200, {"items": [{"title": "Ceramic Mug", "mainImage": "https://static/mug.jpg"}]}
+            with mock.patch.object(st.Client, "request", fake), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(s.demo_image(), "https://static/mug.jpg")
+                self.assertEqual(s.demo_image(), "https://static/mug.jpg")
+            self.assertEqual(seen, ["/api/buyer/v1/catalog/search?size=48", "/api/buyer/v1/catalog/home"])
+
+    def test_reused_offer_gets_demo_image_only_when_different(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self.synthetic(tmp)
+            s._image = "https://static/mug.jpg"
+            product = {"productId": "9", "familyId": "1", "type": "GOODS", "title": "Synthetic Filter", "mainImage": st.PLACEHOLDER_IMAGE,
+                       "media": [], "version": 2}
+            puts = []
+            admin = mock.Mock()
+            admin.get.side_effect = lambda path: {"productId": "9", "status": "ON_SHELF"} if path.startswith("/api/admin/v1/offers/") else dict(product)
+            admin.put.side_effect = lambda path, body: puts.append((path, body)) or {"productId": "9", "version": 3}
+            admin.request.return_value = (200, {"status": "ON_SHELF"})
+            s.admin = admin
+            with contextlib.redirect_stdout(io.StringIO()):
+                s.ensure_image("2001")
+            self.assertEqual(len(puts), 1)
+            self.assertEqual(puts[0][0], "/api/admin/v1/product-library/products/9")
+            self.assertEqual(puts[0][1]["mainImage"], "https://static/mug.jpg")
+            self.assertEqual(puts[0][1]["version"], 2)
+            # 已是演示商品图：不再编辑
+            product["mainImage"] = "https://static/mug.jpg"
+            with contextlib.redirect_stdout(io.StringIO()):
+                s.ensure_image("2001")
+            self.assertEqual(len(puts), 1)
+            # 只有占位图可用时不动已有商品
+            s._image = st.PLACEHOLDER_IMAGE
+            product["mainImage"] = "https://other/x.jpg"
+            s.ensure_image("2001")
+            self.assertEqual(len(puts), 1)
 
 
 if __name__ == "__main__":
