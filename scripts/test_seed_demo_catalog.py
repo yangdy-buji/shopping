@@ -37,6 +37,8 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(sd.guard_target("staging", "http://[::1]:9001"), "::1")
         self.assertEqual(sd.guard_target("dev", "https://admin.dev.vsmall.cc:8443"), "admin.dev.vsmall.cc")
         self.assertEqual(sd.guard_target("staging", "https://admin.staging.vsmall.cc"), "admin.staging.vsmall.cc")
+        # 一级子域写法（staging 经 Tunnel，2026-11-27）
+        self.assertEqual(sd.guard_target("staging", "https://admin-staging.vsmall.cc"), "admin-staging.vsmall.cc")
         for url in ("https://admin.vsmall.cc", "https://admin.example.com", "http://10.0.0.5:8001",
                     "http://shop-admin.internal", "ftp://localhost", "localhost:8001", "https://dev.com"):
             with self.subTest(url=url), self.assertRaises(sd.Refused):
@@ -45,6 +47,11 @@ class GuardTest(unittest.TestCase):
     def test_dev_env_must_not_point_at_staging_host(self) -> None:
         with self.assertRaises(sd.Refused):
             sd.guard_target("dev", "https://admin.staging.vsmall.cc")
+        with self.assertRaises(sd.Refused):
+            sd.guard_target("dev", "https://admin-staging.vsmall.cc")
+        for url in ("https://admin-prod.vsmall.cc", "https://stagingx.vsmall.cc", "https://admin-stage.vsmall.cc"):
+            with self.subTest(url=url), self.assertRaises(sd.Refused):
+                sd.guard_target("staging", url)
 
     def test_main_refuses_prod_before_any_request(self) -> None:
         err = io.StringIO()

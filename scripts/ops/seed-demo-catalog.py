@@ -45,6 +45,9 @@ SECRETS_DIR = Path(os.environ.get("SHOP_SECRETS_DIR", Path.home() / ".config" / 
 DEFAULT_ADMIN = {"dev": "http://localhost:8001", "staging": "http://localhost:9001"}
 DEFAULT_IMAGES = Path.home() / "works" / "voyageseek" / "assets" / "images" / "products"
 ALLOWED_ENVS = ("dev", "staging")
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import passport_login  # noqa: E402  员工登录 PASSPORT 模式时经 Passport 登录
 LOCAL_HOSTS = {"localhost", "host.docker.internal"}
 NON_PROD_LABELS = {"dev", "staging"}
 
@@ -152,7 +155,10 @@ def guard_target(env: str, admin_url: str) -> str:
         pass
     if host in LOCAL_HOSTS or host.endswith(".localhost"):
         return host
-    labels = set(host.split(".")[:-2])  # 子域标签（去掉注册域与顶级域，dev.com 这类不算）
+    # 子域标签（去掉注册域与顶级域，dev.com 这类不算）；一级子域写法 admin-staging.example.com 按连字符拆开再看
+    # （staging 经 Cloudflare Tunnel 用一级子域，2026-11-27 用户决定，vs-server.md 第 6 节）
+    labels = set(host.split(".")[:-2])
+    labels |= {part for label in list(labels) for part in label.split("-")}
     if labels & NON_PROD_LABELS:
         if env == "dev" and "staging" in labels and "dev" not in labels:
             raise Refused(f"拒绝：--env dev 却指向 staging 主机 {host}")
@@ -589,7 +595,20 @@ class Seeder:
             self.a.post(f"/api/admin/v1/cms/home/floors/{floor['id']}/publish", {"version": floor["version"]})
 
 
+def passport_mode(a: Admin) -> bool:
+    st, cfg = a.request("GET", "/api/admin/v1/auth/config", check=False)
+    return st == 200 and (cfg or {}).get("mode") == "PASSPORT"
+
+
 def login(a: Admin, args) -> None:
+    if passport_mode(a):
+        # 员工登录 PASSPORT 模式（变更 5-#785）：用 Passport 测试员工（账号文件 PASSPORT_STAFF_FILE，键 SEED_PASSPORT_ACCOUNT，
+        # 缺省 admin）经授权码流程登录，见 docs/runbook/passport-staff-login.md「脚本登录」
+        try:
+            passport_login.admin_login(a.base, a.jar, passport_login.load_account(os.environ.get("SEED_PASSPORT_ACCOUNT") or "admin"))
+        except passport_login.PassportLoginError as e:
+            raise SeedError(f"管理员经 Passport 登录失败：{e}") from e
+        return
     secrets = read_kv(Path(args.secrets_file).expanduser())
     email = os.environ.get("SEED_ADMIN_EMAIL") or secrets.get("BOOTSTRAP_ADMIN_EMAIL") or "admin@example.test"
     password = os.environ.get("SEED_ADMIN_PASSWORD") or secrets.get("BOOTSTRAP_ADMIN_PASSWORD")
