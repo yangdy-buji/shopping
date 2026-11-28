@@ -140,7 +140,7 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
       role="search"
       method="get"
       action="/search"
-      className="relative flex w-full items-center gap-2 rounded-full border-[1.5px] border-brand-600 bg-surface py-1 pl-5 pr-1 focus-within:outline focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-brand-600"
+      className="relative flex w-full items-center gap-2 rounded-full border-[1.5px] border-brand-600 bg-surface py-1 pl-5 pr-1 focus-within:shadow-[0_0_0_2px_var(--color-brand-600)]"
       onSubmit={() => addSearchHistory(value)}
     >
       <label htmlFor="site-search" className="sr-only">{tr("searchProducts")}</label>
