@@ -202,6 +202,8 @@ export const MENU: MenuNode[] = [
       { key: "extensions", label: t("扩展与接入"), path: "/platform/extensions", permission: "spi:read" },
       // 平台 SPI 计划 N2：动作 × 业务身份的级别、限额、影子模式与总开关
       { key: "automation", label: t("自动化级别"), path: "/platform/automation", permission: "agent:policy" },
+      // 变更 5-#795：AI 花费只读（AI 配置的管理员，或看经营指标的运营、财务）
+      { key: "ai-usage", label: t("AI 花费"), path: "/platform/ai-usage", permission: "agent:policy|report:dashboard" },
     ],
   },
   {

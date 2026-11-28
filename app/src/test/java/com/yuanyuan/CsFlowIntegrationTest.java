@@ -393,8 +393,11 @@ class CsFlowIntegrationTest {
         buyerCases.switchCompensationToManual("sw-1", BUYER, no); // 幂等
         assertThat(ops.getCompensation(no).status()).isEqualTo(CompensationStatus.PENDING_PAYOUT);
         assertThat(coupon(v.couponId()).status()).isEqualTo(CouponStatus.VOIDED);
+        assertThat(ops.getCompensation(no).payoutRef()).isNull();
         ops.registerPayout(no, "WIRE-001", MANAGER);
         assertThat(ops.getCompensation(no).status()).isEqualTo(CompensationStatus.PAID);
+        // 变更 5-#795（走查 FC-6）：详情带出打款凭证号
+        assertThat(ops.getCompensation(no).payoutRef()).isEqualTo("WIRE-001");
         assertThat(events.of(CompensationPaid.class, no)).hasSize(1);
         assertThat(ledger.journalsByBiz("COMPENSATION", no)).hasSize(1);
     }

@@ -207,7 +207,10 @@ public final class ReturnPolicyEngine {
         if ((r.type() == AftersaleType.REFUND_ONLY_UNSHIPPED) == shipped) {
             throw new BizException(
                     AftersaleError.AFTERSALE_NOT_ELIGIBLE,
-                    MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "typeShipped", r.type(), shipped));
+                    // 未发货只能仅退款（未发货）；已发货不能选它（文案按哪一种给出可操作的提示，走查 FC-2，变更 5-#795）
+                    MessageText.variant(
+                            AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                            shipped ? "typeNeedsShipped" : "typeNeedsUnshipped"));
         }
         if (r.byBuyer() && reason.requireEvidence() && r.evidenceCount() == 0) {
             throw new BizException(AftersaleError.AFTERSALE_EVIDENCE_REQUIRED);

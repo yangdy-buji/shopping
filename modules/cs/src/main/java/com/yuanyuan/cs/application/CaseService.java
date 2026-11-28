@@ -474,8 +474,14 @@ class CaseService {
         publisher.publishEvent(resolvedEvent(r, now));
     }
 
-    /** 业务判定后的结案（投诉裁决、通知处置）：等待中 / 已重开的工单经合法中间状态（ASSIGNED）再结案。 */
+    /**
+     * 业务判定后的结案（投诉裁决、通知处置）：等待中 / 已重开的工单经合法中间状态（ASSIGNED）再结案。
+     * 还没有处理人时把判定人记为处理人（走查 C8 / FC-3，变更 5-#795：列表与详情不再显示“未分派”）；已分派给别人的不改。
+     */
     void resolveVia(CaseRow r, ResolutionCode code, String summary, String actorType, long actorId, Instant now) {
+        if (r.assigneeId == null && "AGENT".equals(actorType) && actorId > 0) {
+            r.assigneeId = actorId;
+        }
         List<CaseStatus> path = CaseTransitions.pathTo(CaseStatus.valueOf(r.status), CaseStatus.RESOLVED);
         for (CaseStatus step : path.isEmpty() ? List.<CaseStatus>of() : path.subList(0, path.size() - 1)) {
             move(r, step, now);

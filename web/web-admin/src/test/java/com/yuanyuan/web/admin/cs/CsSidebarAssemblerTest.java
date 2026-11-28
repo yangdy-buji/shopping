@@ -171,7 +171,8 @@ class CsSidebarAssemblerTest {
                                 null,
                                 9L,
                                 NOW,
-                                NOW)),
+                                NOW,
+                                null)),
                         1,
                         new PageQuery(1, 10)));
 

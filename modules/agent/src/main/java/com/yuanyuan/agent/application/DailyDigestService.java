@@ -203,7 +203,7 @@ public class DailyDigestService {
             }
         }
         if (sent == 0) {
-            log.warn("daily digest has no recipients: grant agent:inbox or set sys_config {}", RECIPIENTS_KEY);
+            log.warn("daily digest has no recipients: grant agent:inbox-all or set sys_config {}", RECIPIENTS_KEY);
         }
         return new Run(businessDay, true, Map.copyOf(vars), sent, withAi, aiOutcome);
     }
@@ -350,7 +350,7 @@ public class DailyDigestService {
 
     /**
      * 收件人（待定 N3-1 按推荐）：sys_config {@code agent.daily-digest.recipients}（员工 id，逗号分隔）配置了就只发这些人；否则发给所有 ACTIVE、
-     * 角色权限含 {@code agent:inbox}（或 {@code *}）的员工，应急账号除外。权限按本地角色判定：PASSPORT 模式下本地角色表冻结（权限来自 Passport
+     * 角色权限含 {@code agent:inbox-all}（或 {@code *}；变更 5-#795 起只有 agent:inbox 的客服类员工不收）的员工，应急账号除外。权限按本地角色判定：PASSPORT 模式下本地角色表冻结（权限来自 Passport
      * 令牌），请改用 sys_config 名单（见 modules/agent/CLAUDE.md）。
      */
     List<Recipient> recipients() {
@@ -390,7 +390,7 @@ public class DailyDigestService {
                         && a.roles() != null
                         && a.roles().stream()
                                 .anyMatch(r -> r.permissions() != null
-                                        && (r.permissions().contains(Permissions.AGENT_INBOX)
+                                        && (r.permissions().contains(Permissions.AGENT_INBOX_ALL)
                                                 || r.permissions().contains("*")))) {
                     out.add(new Recipient(a.accountId(), a.loginEmail()));
                 }

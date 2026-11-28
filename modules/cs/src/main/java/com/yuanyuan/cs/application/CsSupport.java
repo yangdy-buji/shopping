@@ -122,7 +122,8 @@ final class CsSupport {
                 r.secondApprovedBy,
                 r.couponId,
                 instant(r.paidAt),
-                instant(r.createdAt));
+                instant(r.createdAt),
+                emptyToNull(r.payoutRef));
     }
 
     static Money money(BigDecimal amount, String currency) {

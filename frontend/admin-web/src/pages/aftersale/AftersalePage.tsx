@@ -40,8 +40,11 @@ import {
   TRACK_EXCEPTION,
   label,
   QUEUES,
+  AFS_DEFAULT_REASON,
+  AFS_REASON_TYPES,
   aftersaleAdminApi,
   fmt,
+  orderShipped,
   type AfsDetail,
   type AfsPreview,
   type AfsSummary,
@@ -522,8 +525,14 @@ function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onC
     if (!orderNo) return;
     setLoading(true);
     try {
-      setOrder(await tradeAdminApi.order(orderNo));
+      const o = await tradeAdminApi.order(orderNo);
+      setOrder(o);
       setQty({});
+      if (mode === "onBehalf") {
+        // 按订单是否已发货预选类型与适用的原因（走查 FC-2，变更 5-#795）
+        const type = orderShipped(o.status) ? "REFUND_ONLY_SHIPPED" : "REFUND_ONLY_UNSHIPPED";
+        form.setFieldsValue({ type, reasonCode: AFS_DEFAULT_REASON[type] });
+      }
     } catch (e) {
       setOrder(undefined);
       message.error(errorMessage(e, t("订单加载失败")));
@@ -531,6 +540,16 @@ function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onC
       setLoading(false);
     }
   };
+  const type = Form.useWatch("type", form) as string | undefined;
+  // 已加载订单时：未发货只能仅退款（未发货），已发货不能选它；原因只列适用于所选类型的（缺货退款固定为未发货类）
+  const shipped = order ? orderShipped(order.status) : undefined;
+  const typeOptions = Object.entries(AFS_TYPE)
+    .filter(([value]) => shipped === undefined || (value === "REFUND_ONLY_UNSHIPPED") !== shipped)
+    .map(([value, label]) => ({ value, label }));
+  const reasonType = mode === "onBehalf" ? type : "REFUND_ONLY_UNSHIPPED";
+  const reasonOptions = Object.entries(AFS_REASON)
+    .filter(([value]) => !reasonType || AFS_REASON_TYPES[value]?.includes(reasonType))
+    .map(([value, text]) => ({ value, label: text }));
   const submit = async () => {
     const v = await form.validateFields();
     if (!order || order.orderNo !== String(v.orderNo).trim()) {
@@ -612,16 +631,18 @@ function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onC
         )}
         {mode === "onBehalf" && (
           <Form.Item name="type" label={t("类型")}>
-            <Select aria-label={t("类型")} options={Object.entries(AFS_TYPE).map(([value, label]) => ({ value, label }))} />
+            <Select
+              aria-label={t("类型")}
+              options={typeOptions}
+              onChange={(type: string) => {
+                const reason = form.getFieldValue("reasonCode") as string | undefined;
+                if (!reason || !AFS_REASON_TYPES[reason]?.includes(type)) form.setFieldsValue({ reasonCode: AFS_DEFAULT_REASON[type] });
+              }}
+            />
           </Form.Item>
         )}
         <Form.Item name="reasonCode" label={t("原因")}>
-          <Select
-            aria-label={t("原因")}
-            showSearch
-            optionFilterProp="label"
-            options={Object.entries(AFS_REASON).map(([value, text]) => ({ value, label: text }))}
-          />
+          <Select aria-label={t("原因")} showSearch optionFilterProp="label" options={reasonOptions} />
         </Form.Item>
         <Form.Item name="description" label={t("说明")}>
           <Input aria-label={t("说明")} />

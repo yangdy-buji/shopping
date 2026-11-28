@@ -207,7 +207,7 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
 
 | 技能 | 档位 | 说明 |
 |---|---|---|
-| `b2b-chat-reply` | STANDARD（平台缺省 `claude-sonnet-5-5`），effort `low` | 结构化输出：`answer`、`language`、`intent`、`needsHuman`、`handoffReason`、`collected{items, quantity, market, timing, customization}`、`citedRefs[]`、`citedArticles[]` |
+| `b2b-chat-reply` | STANDARD（平台缺省 `claude-sonnet-5-5`），effort `low` | 结构化输出：`answer`、`language`、`intent`、`needsHuman`、`handoffReason`、`collected{items, quantity, market, timing, customization}`、`citedRefs[]`、`citedArticles[]`；提示词 v2 起要求中文回答用中文全角标点（，。？！：；，变更 iteration-5 #795） |
 | `b2b-chat-review` | LIGHT | 回答发出前的复核（§7.3 第二层），只给结构化判定：`commitment`、`unsupportedClaim`、`sourcing`、`claimedAction`、`wrongLanguage`、`contact`（布尔）与 `reason` |
 | `b2b-chat-summary` | STANDARD，effort `low` | 中文结构化总结 |
 | `chat-translate` | LIGHT（`claude-haiku-5-5`） | 逐条翻译，带术语表（MOQ、OEM、EXW、FOB、CIF、DDP、lead time 等） |

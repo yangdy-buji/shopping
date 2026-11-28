@@ -74,7 +74,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>{@code killSwitchMakesAllSuggestOnly}：总开关打开后 L2 提交只建议，不能批准执行；
  *   <li>{@code childIdentityInheritsParentLevel}：只在 self.vsmall.2c 配 L2，以 dropship.self.vsmall.2c 提交按 L2 执行；
  *   <li>{@code idempotentSubmit}、{@code shadowRecordsWithoutExecuting}；校验不过、外部文本、开关关闭、驳回、修改后批准、撤销冲突、自动执行失败改走收件箱；
- *   <li>{@code httpPermissionsAndAudit}：无 agent:inbox 的账号 403；运营能处理收件箱、不能改级别；管理员经接口改级别、开关、提交、批准与撤销，均记审计。
+ *   <li>{@code httpPermissionsAndAudit}：无 agent:inbox 的账号（仓库）403；运营能处理收件箱、不能改级别；管理员经接口改级别、开关、提交、批准与撤销，均记审计。
  * </ul>
  */
 @SpringBootTest(
@@ -221,6 +221,7 @@ class ActionGatewayIntegrationTest {
     Browser admin;
     Browser ops;
     Browser cs;
+    Browser warehouse;
 
     @BeforeAll
     void seedCatalogAndLogin() throws Exception {
@@ -265,6 +266,7 @@ class ActionGatewayIntegrationTest {
         enroll(admin, "admin@example.test", "Test-Admin-Password-1");
         ops = signIn(created("2", "selfops"));
         cs = signIn(created("4", "cs"));
+        warehouse = signIn(created("3", "warehouse"));
     }
 
     @BeforeEach
@@ -660,8 +662,10 @@ class ActionGatewayIntegrationTest {
     @Order(11)
     void httpPermissionsAndAudit() throws Exception {
         // 预置策略（迁移写入）：改商品标题在自营身份上 L1；@BeforeEach 清掉了，这里通过接口重新配
-        assertThat(cs.get(INBOX).statusCode()).isEqualTo(403);
-        assertThat(cs.send("POST", INBOX + "/1/approve", "{}").statusCode()).isEqualTo(403);
+        // 变更 5-#795：客服（id 4）有 agent:inbox（只限客服类，见 inboxScopeForCustomerService），无 agent:inbox 的改用仓库（id 3）
+        assertThat(warehouse.get(INBOX).statusCode()).isEqualTo(403);
+        assertThat(warehouse.send("POST", INBOX + "/1/approve", "{}").statusCode())
+                .isEqualTo(403);
         assertThat(ops.get(INBOX).statusCode()).isEqualTo(200);
         assertThat(ops.get(POLICIES + "?actionCode=" + TITLE_ACTION).statusCode())
                 .isEqualTo(403);
@@ -832,6 +836,94 @@ class ActionGatewayIntegrationTest {
         assertThat(audits("agent:run:rollback")).isEqualTo(1);
         assertThat(audits("agent:suggest-only:on")).isEqualTo(1);
         assertThat(audits("agent:suggest-only:off")).isEqualTo(1);
+    }
+
+    /**
+     * 变更 5-#795：客服只有 agent:inbox（没有 agent:inbox-all），列表、计数、动作下拉只见客服类（cs.*、review.reply）；
+     * 对商品类条目查看、批准、驳回、批量批准、撤销一律 403；巡检规则 403。自营运营看全部。
+     */
+    @Test
+    @Order(13)
+    void inboxScopeForCustomerService() throws Exception {
+        policy(SELF, "L1", "{}", false);
+        long p = products.get(6);
+        String before = title(p);
+        ActionSubmitResult title = submit(p, "Scoped title", SELF);
+        assertThat(title.status()).isEqualTo("PENDING");
+        long csItem = seedSuggestion("cs.reply.general", "case:CS-SCOPE-1");
+
+        JsonNode csPage = body(cs.get(INBOX));
+        assertThat(csPage.get("total").asLong()).isEqualTo(1);
+        assertThat(csPage.get("items").get(0).get("actionCode").asString()).isEqualTo("cs.reply.general");
+        assertThat(body(cs.get(INBOX + "?actionCode=" + TITLE_ACTION))
+                        .get("total")
+                        .asLong())
+                .isZero();
+        assertThat(body(ops.get(INBOX)).get("total").asLong()).isEqualTo(2);
+        List<String> csActions = new ArrayList<>();
+        body(cs.get(INBOX + "/actions"))
+                .forEach(a -> csActions.add(a.get("code").asString()));
+        assertThat(csActions)
+                .isNotEmpty()
+                .contains("cs.reply.general", "review.reply")
+                .allSatisfy(c -> assertThat(c.startsWith("cs.") || c.equals("review.reply"))
+                        .as(c)
+                        .isTrue());
+        List<String> opsActions = new ArrayList<>();
+        body(ops.get(INBOX + "/actions"))
+                .forEach(a -> opsActions.add(a.get("code").asString()));
+        assertThat(opsActions).contains(TITLE_ACTION, "cs.reply.general");
+
+        long titleItem = title.inboxItemId();
+        assertError(cs.get(INBOX + "/" + titleItem), 403, "COMMON_FORBIDDEN");
+        assertError(cs.send("POST", INBOX + "/" + titleItem + "/approve", "{}"), 403, "COMMON_FORBIDDEN");
+        assertError(
+                cs.send("POST", INBOX + "/" + titleItem + "/approve-with-edit", "{\"inputJson\":\"{}\"}"),
+                403,
+                "COMMON_FORBIDDEN");
+        assertError(
+                cs.send("POST", INBOX + "/" + titleItem + "/reject", "{\"reason\":\"WRONG\"}"),
+                403,
+                "COMMON_FORBIDDEN");
+        JsonNode batch = body(cs.send("POST", INBOX + "/batch-approve", "{\"itemIds\":[" + titleItem + "]}"));
+        assertThat(batch.get(0).get("ok").asBoolean()).isFalse();
+        assertThat(batch.get(0).get("errorCode").asString()).isEqualTo("COMMON_FORBIDDEN");
+        assertThat(cs.get("/api/admin/v1/agent/patrol/rules").statusCode()).isEqualTo(403);
+        assertThat(ops.get("/api/admin/v1/agent/patrol/rules").statusCode()).isEqualTo(200);
+        assertThat(title(p)).isEqualTo(before);
+
+        // 客服类条目：客服能看、能忽略（驳回）
+        assertThat(body(cs.get(INBOX + "/" + csItem)).get("actionCode").asString())
+                .isEqualTo("cs.reply.general");
+        assertThat(body(cs.send("POST", INBOX + "/" + csItem + "/reject", "{\"reason\":\"NOT_NOW\"}"))
+                        .get("status")
+                        .asString())
+                .isEqualTo("REJECTED");
+
+        // 运营批准商品类条目后，客服不能撤销
+        body(ops.send("POST", INBOX + "/" + titleItem + "/approve", "{}"));
+        assertError(cs.send("POST", INBOX + "/runs/" + title.runId() + "/rollback", "{}"), 403, "COMMON_FORBIDDEN");
+        assertThat(body(ops.send("POST", INBOX + "/runs/" + title.runId() + "/rollback", "{}"))
+                        .get("runStatus")
+                        .asString())
+                .isEqualTo("ROLLED_BACK");
+    }
+
+    /** 直接写一条只建议的条目（客服类动作的提交依赖真实工单，这里只验范围）。 */
+    long seedSuggestion(String actionCode, String target) {
+        long runId = System.nanoTime();
+        long itemId = runId + 1;
+        jdbc.sql("INSERT INTO agt_action_run (id, action_code, biz_code, idempotency_key, source, input_json, level,"
+                        + " policy_level, target, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'ROLE:cs', JSON_OBJECT(),"
+                        + " 'L0', 'L0', ?, 'SUGGESTED', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .params(runId, actionCode, SELF, "scope-" + runId, target)
+                .update();
+        jdbc.sql("INSERT INTO agt_inbox_item (id, run_id, action_code, biz_code, type, status, level, target, summary,"
+                        + " created_at, updated_at) VALUES (?, ?, ?, ?, 'SUGGESTION', 'PENDING', 'L0', ?, 'scope test',"
+                        + " UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .params(itemId, runId, actionCode, SELF, target)
+                .update();
+        return itemId;
     }
 
     @Test

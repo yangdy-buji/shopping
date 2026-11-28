@@ -277,6 +277,33 @@ describe("售后处理（异常队列）", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: /创\s*建/ }));
     expect(await screen.findByText("This item isn't eligible for this request.")).toBeTruthy();
   });
+  it("代客创建：未发货订单默认仅退款（未发货）与适用的原因（走查 FC-2，变更 5-#795）", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/aftersales/on-behalf", body: { aftersaleNo: "AS8", status: "REFUNDING" } },
+      { path: "/api/admin/v1/orders/S3", body: { ...orderOf("S3", "12"), status: "WAIT_SHIP" } },
+      { path: "/api/admin/v1/aftersales", body: page },
+    );
+    renderPage(<AftersalePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "代客创建" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("子单号"), { target: { value: "S3" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "加载商品" }));
+    fireEvent.change(await within(dialog).findByLabelText("本次件数 Kettle S3"), { target: { value: "1" } });
+    expect(within(dialog).getByText("仅退款（未发货）")).toBeTruthy();
+    expect(within(dialog).getByText("不想要了")).toBeTruthy();
+    // 未发货时类型只剩“仅退款（未发货）”，原因只列适用的
+    fireEvent.mouseDown(within(dialog).getByLabelText("原因"));
+    expect(await screen.findByText("客服取消订单")).toBeTruthy();
+    expect(screen.queryByText("运输破损")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: /创\s*建/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/on-behalf"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/on-behalf"))!.body).toMatchObject({
+      orderNo: "S3",
+      type: "REFUND_ONLY_UNSHIPPED",
+      reasonCode: "CHANGED_MIND",
+    });
+  });
+
   it("强制退款超过复核阈值：提交后提示待复核", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/aftersales/on-behalf", body: { actions: [], reviewNo: "FR1", reviewStatus: "PENDING" } },

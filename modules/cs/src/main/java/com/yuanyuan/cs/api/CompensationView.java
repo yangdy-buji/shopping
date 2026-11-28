@@ -5,6 +5,8 @@ import java.time.Instant;
 
 /**
  * 赔付单视图。
+ *
+ * @param payoutRef 人工打款登记的凭证号（PAID 后有值；只给后台，买家端不带出，变更 5-#795）
  */
 public record CompensationView(
         String compensationNo,
@@ -25,4 +27,5 @@ public record CompensationView(
         Long secondApprovedBy,
         Long couponId,
         Instant paidAt,
-        Instant createdAt) {}
+        Instant createdAt,
+        String payoutRef) {}

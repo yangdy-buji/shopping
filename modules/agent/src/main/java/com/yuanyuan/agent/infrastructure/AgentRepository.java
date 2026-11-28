@@ -149,6 +149,17 @@ public class AgentRepository {
                 .optional();
     }
 
+    /** 某月全部预算行（scope → 已用）。 */
+    public java.util.Map<String, BigDecimal> budgets(String month) {
+        java.util.Map<String, BigDecimal> out = new java.util.TreeMap<>();
+        jdbc.sql("SELECT scope, spent_usd FROM agt_ai_budget_month WHERE month = ?")
+                .param(month)
+                .query((rs, n) -> java.util.Map.entry(rs.getString(1), rs.getBigDecimal(2)))
+                .list()
+                .forEach(e -> out.put(e.getKey(), e.getValue()));
+        return out;
+    }
+
     /** 没有本月行时建一行（已有则不动）。 */
     public void ensureBudget(String month, String scope, BigDecimal limit, LocalDateTime now) {
         jdbc.sql("""

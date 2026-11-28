@@ -98,7 +98,10 @@ def cases(suite: str, limit: int) -> list[str]:
 
 def prompt_tokens(suite: str) -> int:
     """提示词固定部分加公开知识。"""
-    size = tokens((CHAT / f"main/resources/prompts/{suite}/v1.md").read_text(encoding="utf-8"))
+    # 取最新版本的正文估算（b2b-chat-reply 自 v2 起，变更 5-#795）
+    folder = CHAT / f"main/resources/prompts/{suite}"
+    latest = max(folder.glob("v*.md"), key=lambda f: int(f.stem[1:]))
+    size = tokens(latest.read_text(encoding="utf-8"))
     if suite == REPLY:
         size += tokens((EVALS / "knowledge.json").read_text(encoding="utf-8"))
     if suite == REVIEW:
