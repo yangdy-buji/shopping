@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Checkbox, Form, Input, InputNumber, Modal, Segmented, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Segmented, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
@@ -403,233 +403,234 @@ export function TrendSourcesPage() {
   };
 
   return (
-    <Space direction="vertical" size={16} style={{ width: "100%" }}>
-      <Space style={{ justifyContent: "space-between", width: "100%" }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {t("热度来源")}
-        </Typography.Title>
-        {canManage && (
+    <Card
+      title={t("热度来源")}
+      extra={
+        canManage && (
           <Button type="primary" disabled={readOnly} onClick={() => setImporting(true)}>
             {t("导入线索")}
           </Button>
-        )}
-      </Space>
-      {sources.data && !sources.data.enabled && <Alert type="warning" showIcon message={t("智能选品未开启（开关 selection.enabled），本页只读")} />}
-      {error && <Alert type="error" showIcon message={errorMessage(error, t("加载失败"))} />}
-      <Tabs
-        items={[
-          {
-            key: "sources",
-            label: t("来源"),
-            forceRender: true,
-            children: (
-              <Table<SourceView>
-                size="small"
-                rowKey="code"
-                loading={sources.isLoading}
-                dataSource={sources.data?.sources ?? []}
-                pagination={false}
-                scroll={{ x: true }}
-                columns={[
-                  {
-                    title: t("来源"),
-                    render: (_, s) => (
-                      <Space direction="vertical" size={0}>
-                        <span>{s.name}</span>
-                        <Typography.Text type="secondary">{s.code}</Typography.Text>
-                      </Space>
-                    ),
-                  },
-                  {
-                    title: t("类型"),
-                    render: (_, s) => (
-                      <Space size={4}>
-                        <span>{s.platformDefault ? t("平台默认") : t("接入包")}</span>
-                        {!s.installed && <Tag color="red">{t("未装配")}</Tag>}
-                      </Space>
-                    ),
-                  },
-                  {
-                    title: t("能力"),
-                    render: (_, s) => (
-                      <Space size={[4, 4]} wrap>
-                        {(s.capabilities ?? []).map((c) => (
-                          <Tag key={c}>{CAPABILITY[c] ?? c}</Tag>
-                        ))}
-                      </Space>
-                    ),
-                  },
-                  {
-                    title: t("合规等级"),
-                    render: (_, s) => COMPLIANCE_LABEL[s.compliance] ?? s.compliance,
-                  },
-                  {
-                    title: t("可调度"),
-                    render: (_, s) =>
-                      s.compliance === "OPERATOR_IMPORT" ? (
-                        <Typography.Text type="secondary">{t("不参与定时采集")}</Typography.Text>
-                      ) : s.schedulable ? (
-                        <Tag color="green">{t("是")}</Tag>
-                      ) : (
-                        <Tag>{t("否")}</Tag>
-                      ),
-                  },
-                  {
-                    title: t("权重"),
-                    render: (_, s) => (
-                      <WeightCell key={`${s.code}-${s.version}`} source={s} disabled={!writable} onSave={(src, weight) => void update(src, updateBody(src, { weight }))} />
-                    ),
-                  },
-                  {
-                    title: t("最近运行"),
-                    render: (_, s) =>
-                      s.lastRunAt || s.lastStatus ? (
-                        <Space direction="vertical" size={0}>
-                          <span>
-                            {time(s.lastRunAt)} <RunStatusTag status={s.lastStatus} />
-                          </span>
-                          {s.lastError && <Typography.Text type="danger">{s.lastError}</Typography.Text>}
-                        </Space>
-                      ) : (
-                        "-"
-                      ),
-                  },
-                  {
-                    title: t("合同到期"),
-                    render: (_, s) =>
-                      s.contractExpiresAt ? (
-                        <Space direction="vertical" size={0}>
-                          <Typography.Text type={s.contractExpiringSoon ? "danger" : undefined}>
-                            {s.contractExpiresAt}
-                            {s.contractExpiringSoon ? ` ${t("（30 天内到期）")}` : ""}
-                          </Typography.Text>
-                          {s.contractNo && <Typography.Text type="secondary">{s.contractNo}</Typography.Text>}
-                        </Space>
-                      ) : (
-                        "-"
-                      ),
-                  },
-                  {
-                    title: t("启用"),
-                    render: (_, s) => (
-                      <Switch
-                        size="small"
-                        aria-label={t("启用 {{code}}", { code: s.code })}
-                        checked={s.enabled}
-                        disabled={!writable || (!s.enabled && !s.installed)}
-                        onChange={(on) => toggle(s, on)}
-                      />
-                    ),
-                  },
-                ]}
-              />
-            ),
-          },
-          {
-            key: "runs",
-            label: t("采集记录"),
-            forceRender: true,
-            children: (
-              <Table<CollectRunView>
-                size="middle"
-                sticky={{ offsetHeader: 56 }}
-                rowKey={(r) => `${r.bizDate}|${r.sourceCode}|${r.phase}`}
-                loading={runs.isLoading}
-                dataSource={runs.data ?? []}
-                pagination={listPagination}
-                scroll={LIST_SCROLL}
-                columns={[
-                  { title: t("业务日"), dataIndex: "bizDate" },
-                  { title: t("来源"), dataIndex: "sourceCode" },
-                  {
-                    title: t("阶段"),
-                    render: (_, r) => lbl(CAPABILITY, r.phase),
-                  },
-                  {
-                    title: t("状态"),
-                    render: (_, r) => <RunStatusTag status={r.status} />,
-                  },
-                  {
-                    title: t("条数"),
-                    dataIndex: "signalCount",
-                    align: "right" as const,
-                  },
-                  {
-                    title: t("失败分类"),
-                    render: (_, r) => lbl(ERROR_KIND, r.errorKind),
-                  },
-                  {
-                    title: t("次数"),
-                    dataIndex: "attempts",
-                    align: "right" as const,
-                  },
-                  {
-                    title: t("完成时间"),
-                    render: (_, r) => time(r.finishedAt),
-                  },
-                ]}
-              />
-            ),
-          },
-          {
-            key: "signals",
-            label: t("最近信号"),
-            forceRender: true,
-            children: (
-              <Space direction="vertical" size={16} style={{ width: "100%" }}>
-                <Select
-                  aria-label={t("按来源筛选")}
-                  allowClear
-                  placeholder={t("全部来源")}
-                  value={signalSource}
-                  onChange={(v) => setSignalSource(v)}
-                  options={(sources.data?.sources ?? []).map((s) => ({
-                    value: s.code,
-                    label: `${s.name}（${s.code}）`,
-                  }))}
-                  style={{ width: 200 }}
-                />
-                <Table<SignalView>
-                  size="middle"
-                  sticky={{ offsetHeader: 56 }}
-                  rowKey="id"
-                  loading={signals.isLoading}
-                  dataSource={signals.data ?? []}
-                  pagination={listPagination}
-                  scroll={{ x: "max-content", y: "calc(100vh - 364px)" }}
+        )
+      }
+    >
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        {sources.data && !sources.data.enabled && <Alert type="warning" showIcon message={t("智能选品未开启（开关 selection.enabled），本页只读")} />}
+        {error && <Alert type="error" showIcon message={errorMessage(error, t("加载失败"))} />}
+        <Tabs
+          items={[
+            {
+              key: "sources",
+              label: t("来源"),
+              forceRender: true,
+              children: (
+                <Table<SourceView>
+                  size="small"
+                  rowKey="code"
+                  loading={sources.isLoading}
+                  dataSource={sources.data?.sources ?? []}
+                  pagination={false}
+                  scroll={{ x: true }}
                   columns={[
-                    { title: t("主题"), dataIndex: "subject" },
-                    { title: t("来源"), dataIndex: "sourceCode" },
                     {
-                      title: t("类别"),
-                      render: (_, s) => lbl(SIGNAL_KIND, s.kind),
+                      title: t("来源"),
+                      render: (_, s) => (
+                        <Space direction="vertical" size={0}>
+                          <span>{s.name}</span>
+                          <Typography.Text type="secondary">{s.code}</Typography.Text>
+                        </Space>
+                      ),
                     },
                     {
-                      title: t("口径"),
-                      render: (_, s) => lbl(METRIC_TYPE, s.metricType),
+                      title: t("类型"),
+                      render: (_, s) => (
+                        <Space size={4}>
+                          <span>{s.platformDefault ? t("平台默认") : t("接入包")}</span>
+                          {!s.installed && <Tag color="red">{t("未装配")}</Tag>}
+                        </Space>
+                      ),
                     },
                     {
-                      title: t("原始值"),
-                      render: (_, s) => dash(s.rawValue),
-                      align: "right" as const,
+                      title: t("能力"),
+                      render: (_, s) => (
+                        <Space size={[4, 4]} wrap>
+                          {(s.capabilities ?? []).map((c) => (
+                            <Tag key={c}>{CAPABILITY[c] ?? c}</Tag>
+                          ))}
+                        </Space>
+                      ),
                     },
                     {
-                      title: t("证据链接"),
-                      render: (_, s) => <EvidenceLinks urls={s.evidenceUrls ?? []} />,
+                      title: t("合规等级"),
+                      render: (_, s) => COMPLIANCE_LABEL[s.compliance] ?? s.compliance,
                     },
                     {
-                      title: t("观察时间"),
-                      render: (_, s) => time(s.observedAt),
+                      title: t("可调度"),
+                      render: (_, s) =>
+                        s.compliance === "OPERATOR_IMPORT" ? (
+                          <Typography.Text type="secondary">{t("不参与定时采集")}</Typography.Text>
+                        ) : s.schedulable ? (
+                          <Tag color="green">{t("是")}</Tag>
+                        ) : (
+                          <Tag>{t("否")}</Tag>
+                        ),
+                    },
+                    {
+                      title: t("权重"),
+                      render: (_, s) => (
+                        <WeightCell key={`${s.code}-${s.version}`} source={s} disabled={!writable} onSave={(src, weight) => void update(src, updateBody(src, { weight }))} />
+                      ),
+                    },
+                    {
+                      title: t("最近运行"),
+                      render: (_, s) =>
+                        s.lastRunAt || s.lastStatus ? (
+                          <Space direction="vertical" size={0}>
+                            <span>
+                              {time(s.lastRunAt)} <RunStatusTag status={s.lastStatus} />
+                            </span>
+                            {s.lastError && <Typography.Text type="danger">{s.lastError}</Typography.Text>}
+                          </Space>
+                        ) : (
+                          "-"
+                        ),
+                    },
+                    {
+                      title: t("合同到期"),
+                      render: (_, s) =>
+                        s.contractExpiresAt ? (
+                          <Space direction="vertical" size={0}>
+                            <Typography.Text type={s.contractExpiringSoon ? "danger" : undefined}>
+                              {s.contractExpiresAt}
+                              {s.contractExpiringSoon ? ` ${t("（30 天内到期）")}` : ""}
+                            </Typography.Text>
+                            {s.contractNo && <Typography.Text type="secondary">{s.contractNo}</Typography.Text>}
+                          </Space>
+                        ) : (
+                          "-"
+                        ),
+                    },
+                    {
+                      title: t("启用"),
+                      render: (_, s) => (
+                        <Switch
+                          size="small"
+                          aria-label={t("启用 {{code}}", { code: s.code })}
+                          checked={s.enabled}
+                          disabled={!writable || (!s.enabled && !s.installed)}
+                          onChange={(on) => toggle(s, on)}
+                        />
+                      ),
                     },
                   ]}
                 />
-              </Space>
-            ),
-          },
-        ]}
-      />
-      <ImportModal open={importing} onClose={() => setImporting(false)} onDone={() => void qc.invalidateQueries({ queryKey: ["selection-signals"] })} />
-      <EnableModal source={enabling} onClose={() => setEnabling(null)} onSubmit={update} />
-    </Space>
+              ),
+            },
+            {
+              key: "runs",
+              label: t("采集记录"),
+              forceRender: true,
+              children: (
+                <Table<CollectRunView>
+                  size="middle"
+                  sticky={{ offsetHeader: 56 }}
+                  rowKey={(r) => `${r.bizDate}|${r.sourceCode}|${r.phase}`}
+                  loading={runs.isLoading}
+                  dataSource={runs.data ?? []}
+                  pagination={listPagination}
+                  scroll={LIST_SCROLL}
+                  columns={[
+                    { title: t("业务日"), dataIndex: "bizDate" },
+                    { title: t("来源"), dataIndex: "sourceCode" },
+                    {
+                      title: t("阶段"),
+                      render: (_, r) => lbl(CAPABILITY, r.phase),
+                    },
+                    {
+                      title: t("状态"),
+                      render: (_, r) => <RunStatusTag status={r.status} />,
+                    },
+                    {
+                      title: t("条数"),
+                      dataIndex: "signalCount",
+                      align: "right" as const,
+                    },
+                    {
+                      title: t("失败分类"),
+                      render: (_, r) => lbl(ERROR_KIND, r.errorKind),
+                    },
+                    {
+                      title: t("次数"),
+                      dataIndex: "attempts",
+                      align: "right" as const,
+                    },
+                    {
+                      title: t("完成时间"),
+                      render: (_, r) => time(r.finishedAt),
+                    },
+                  ]}
+                />
+              ),
+            },
+            {
+              key: "signals",
+              label: t("最近信号"),
+              forceRender: true,
+              children: (
+                <Space direction="vertical" size={16} style={{ width: "100%" }}>
+                  <Select
+                    aria-label={t("按来源筛选")}
+                    allowClear
+                    placeholder={t("全部来源")}
+                    value={signalSource}
+                    onChange={(v) => setSignalSource(v)}
+                    options={(sources.data?.sources ?? []).map((s) => ({
+                      value: s.code,
+                      label: `${s.name}（${s.code}）`,
+                    }))}
+                    style={{ width: 200 }}
+                  />
+                  <Table<SignalView>
+                    size="middle"
+                    sticky={{ offsetHeader: 56 }}
+                    rowKey="id"
+                    loading={signals.isLoading}
+                    dataSource={signals.data ?? []}
+                    pagination={listPagination}
+                    scroll={{ x: "max-content", y: "calc(100vh - 364px)" }}
+                    columns={[
+                      { title: t("主题"), dataIndex: "subject" },
+                      { title: t("来源"), dataIndex: "sourceCode" },
+                      {
+                        title: t("类别"),
+                        render: (_, s) => lbl(SIGNAL_KIND, s.kind),
+                      },
+                      {
+                        title: t("口径"),
+                        render: (_, s) => lbl(METRIC_TYPE, s.metricType),
+                      },
+                      {
+                        title: t("原始值"),
+                        render: (_, s) => dash(s.rawValue),
+                        align: "right" as const,
+                      },
+                      {
+                        title: t("证据链接"),
+                        render: (_, s) => <EvidenceLinks urls={s.evidenceUrls ?? []} />,
+                      },
+                      {
+                        title: t("观察时间"),
+                        render: (_, s) => time(s.observedAt),
+                      },
+                    ]}
+                  />
+                </Space>
+              ),
+            },
+          ]}
+        />
+        <ImportModal open={importing} onClose={() => setImporting(false)} onDone={() => void qc.invalidateQueries({ queryKey: ["selection-signals"] })} />
+        <EnableModal source={enabling} onClose={() => setEnabling(null)} onSubmit={update} />
+      </Space>
+    </Card>
   );
 }

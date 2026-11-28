@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
 import { useState } from "react";
 import { CouponsTab } from "./CouponsTab";
-import { TemplatesTab } from "./TemplatesTab";
+import { TemplatesTab, type CreateProps } from "./TemplatesTab";
 import {
   PROMOTION_STATUS,
   PROMOTION_TYPE,
@@ -59,7 +59,7 @@ export function promotionActions(status?: string): { status: string; label: stri
   return out;
 }
 
-function PromotionsTab() {
+function PromotionsTab({ creating, onCreated }: CreateProps) {
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
@@ -92,15 +92,11 @@ function PromotionsTab() {
 
   return (
     <>
-      <Space style={{ marginBottom: 12 }}>
-        <Button type="primary" onClick={() => setEditing("new")}>
-          {tr("新建活动")}</Button>
-      </Space>
       <Table<PromotionItem>
         rowKey="id"
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
+        scroll={{ x: "max-content", y: "calc(100vh - 360px)" }}
         loading={list.isPending}
         dataSource={list.data?.items}
         pagination={{ current: page, total: list.data?.total, pageSize: 20, showTotal: (n) => tr("共 {{n}} 条", { n }), onChange: setPage }}
@@ -138,12 +134,16 @@ function PromotionsTab() {
           },
         ]}
       />
-      {editing && (
+      {(editing || creating) && (
         <PromotionModal
-          initial={editing === "new" ? undefined : editing}
-          onClose={() => setEditing(undefined)}
+          initial={editing && editing !== "new" ? editing : undefined}
+          onClose={() => {
+            setEditing(undefined);
+            onCreated();
+          }}
           onSaved={() => {
             setEditing(undefined);
+            onCreated();
             refresh();
           }}
         />
@@ -276,12 +276,27 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
 
 /** 营销中心（管理后台“营销中心”一期：满减与包邮活动、券模板与发券、优惠码、券查询与作废）。买赠随后续迭代。 */
 export function PromotionsPage() {
+  const [active, setActive] = useState("promotions");
+  const [creating, setCreating] = useState<string>();
+  const done = () => setCreating(undefined);
+  const createLabel: Record<string, string> = { promotions: tr("新建活动"), templates: tr("新建券模板") };
   return (
-    <Card title={tr("营销活动与券")}>
+    <Card
+      title={tr("营销活动与券")}
+      extra={
+        createLabel[active] && (
+          <Button type="primary" onClick={() => setCreating(active)}>
+            {createLabel[active]}
+          </Button>
+        )
+      }
+    >
       <Tabs
+        activeKey={active}
+        onChange={setActive}
         items={[
-          { key: "promotions", label: tr("满减与包邮"), children: <PromotionsTab /> },
-          { key: "templates", label: tr("券模板与发券"), children: <TemplatesTab /> },
+          { key: "promotions", label: tr("满减与包邮"), children: <PromotionsTab creating={creating === "promotions"} onCreated={done} /> },
+          { key: "templates", label: tr("券模板与发券"), children: <TemplatesTab creating={creating === "templates"} onCreated={done} /> },
           { key: "coupons", label: tr("券查询"), children: <CouponsTab /> },
         ]}
       />

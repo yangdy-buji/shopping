@@ -461,110 +461,113 @@ export function PostEditorPage({ postId: fixedId }: { postId?: string } = {}) {
   if (!post) return <Typography.Text>{q.isLoading ? t("加载中") : t("帖子不存在")}</Typography.Text>;
   const st = post.status;
   return (
-    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Space wrap>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {post.title || post.topic}
-        </Typography.Title>
-        <Tag color={statusColor(st)}>{statusLabel(st)}</Tag>
-        <Tag>{aiLabel(post.aiStatus)}</Tag>
-      </Space>
-      {!enabled ? <Alert type="info" showIcon message={t("社媒帖子功能未开启（开关 growth.enabled），当前只读。")} /> : null}
-      {post.reviewNote ? <Alert type="warning" showIcon message={`${t("审核意见")}：${post.reviewNote}`} /> : null}
-      {st === "PAUSED" ? (
-        <Alert
-          type={post.resumeSuggestedAt ? "success" : "warning"}
-          showIcon
-          message={`${t("已暂停")}：${pauseReasonLabel(post.pauseReason)}`}
-          description={
-            post.resumeSuggestedAt
-              ? t("引用商品已恢复可售，可以重新排期（不会自动恢复）。")
-              : t("引用商品下架或无货，未发出的变体已撤出发布队列；商品恢复可售后这里会提示重新排期。")
-          }
-        />
-      ) : null}
-      <Descriptions size="small" column={2} bordered>
-        <Descriptions.Item label={t("主题")}>{post.topic}</Descriptions.Item>
-        <Descriptions.Item label={t("活动")}>{post.campaignCode ?? "-"}</Descriptions.Item>
-        <Descriptions.Item label={t("引用商品")}>{(post.productIds ?? []).join(", ") || "-"}</Descriptions.Item>
-        <Descriptions.Item label={t("排期")}>{time(post.scheduledAt)}</Descriptions.Item>
-        <Descriptions.Item label={t("正文（创意）")} span={2}>
-          <Typography.Paragraph style={{ whiteSpace: "pre-wrap", margin: 0 }}>{post.body ?? "-"}</Typography.Paragraph>
-        </Descriptions.Item>
-      </Descriptions>
-      <IssueList issues={(post.issues ?? []).filter((i) => !i.variantId)} />
-      {(post.variants ?? []).map((v) => (
-        <VariantCard
-          key={`${v.variantId}:${post.version}`}
-          post={post}
-          v={v}
-          accounts={accounts.data ?? []}
-          canEdit={canEdit && enabled && !["PUBLISHED", "ARCHIVED", "FAILED"].includes(st)}
-          renderAvailable={status.data?.renderAvailable ?? false}
-          onSaved={set}
-          onRefresh={() => void q.refetch()}
-        />
-      ))}
-      <CouponCard post={post} canEdit={canEdit && enabled && st === "DRAFT"} couponOn={status.data?.channelCoupon ?? false} onDone={() => void q.refetch()} />
-      <Card size="small" title={t("检查、审核与排期")}>
+    <Card
+      title={
         <Space wrap>
-          <Typography.Text>{t("统一发布时间（空 = 审核通过即发）")}</Typography.Text>
-          <input aria-label={t("统一发布时间")} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-          {canEdit ? (
-            <Button disabled={busy} onClick={() => act(async () => {
-                  await growthApi.check(postId);
-                  return growthApi.post(postId);
-                }, t("已检查"))}>
-              {t("自动检查")}
-            </Button>
-          ) : null}
-          {canEdit && st === "DRAFT" ? (
-            <Button type="primary" disabled={!enabled || busy} onClick={() => act(() => growthApi.submit(postId, post.version, fromLocal(when)), t("已提交审核"))}>
-              {t("提交审核")}
-            </Button>
-          ) : null}
-          {canReview && st === "IN_REVIEW" ? (
-            <>
-              <Button type="primary" disabled={!enabled || busy} onClick={() => act(() => growthApi.approve(postId, post.version), t("已审核通过，进入发布队列"))}>
-                {t("审核通过")}
-              </Button>
-              <Button danger disabled={!enabled || busy} onClick={() => setRejecting(true)}>
-                {t("驳回")}
-              </Button>
-            </>
-          ) : null}
-          {canReview && (st === "APPROVED" || st === "SCHEDULED") ? (
-            <Button disabled={!enabled || busy} onClick={() => act(() => growthApi.schedule(postId, post.version, fromLocal(when)), t("已改排期"))}>
-              {t("改排期")}
-            </Button>
-          ) : null}
-          {canReview && st === "PAUSED" ? (
-            <Button type="primary" disabled={!enabled || busy} onClick={() => act(() => growthApi.resume(postId, post.version, fromLocal(when)), t("已重新排期"))}>
-              {t("重新排期")}
-            </Button>
-          ) : null}
-          {canEdit && !["PUBLISHED", "ARCHIVED"].includes(st) ? (
-            <Button disabled={!enabled || busy} onClick={() => act(() => growthApi.archive(postId, post.version), t("已归档"))}>
-              {t("归档")}
-            </Button>
-          ) : null}
+          {post.title || post.topic}
+          <Tag color={statusColor(st)}>{statusLabel(st)}</Tag>
+          <Tag>{aiLabel(post.aiStatus)}</Tag>
         </Space>
-      </Card>
-      <Modal
-        open={rejecting}
-        title={t("驳回帖子")}
-        okText={t("驳回")}
-        okButtonProps={{ danger: true, disabled: !note.trim() }}
-        onCancel={() => setRejecting(false)}
-        onOk={async () => {
-          setRejecting(false);
-          await act(() => growthApi.reject(postId, post.version, note.trim()), t("已驳回"));
-          setNote("");
-        }}
-        destroyOnHidden
-      >
-        <Input.TextArea aria-label={t("驳回原因")} rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-      </Modal>
-    </Space>
+      }
+    >
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        {!enabled ? <Alert type="info" showIcon message={t("社媒帖子功能未开启（开关 growth.enabled），当前只读。")} /> : null}
+        {post.reviewNote ? <Alert type="warning" showIcon message={`${t("审核意见")}：${post.reviewNote}`} /> : null}
+        {st === "PAUSED" ? (
+          <Alert
+            type={post.resumeSuggestedAt ? "success" : "warning"}
+            showIcon
+            message={`${t("已暂停")}：${pauseReasonLabel(post.pauseReason)}`}
+            description={
+              post.resumeSuggestedAt
+                ? t("引用商品已恢复可售，可以重新排期（不会自动恢复）。")
+                : t("引用商品下架或无货，未发出的变体已撤出发布队列；商品恢复可售后这里会提示重新排期。")
+            }
+          />
+        ) : null}
+        <Descriptions size="small" column={2} bordered>
+          <Descriptions.Item label={t("主题")}>{post.topic}</Descriptions.Item>
+          <Descriptions.Item label={t("活动")}>{post.campaignCode ?? "-"}</Descriptions.Item>
+          <Descriptions.Item label={t("引用商品")}>{(post.productIds ?? []).join(", ") || "-"}</Descriptions.Item>
+          <Descriptions.Item label={t("排期")}>{time(post.scheduledAt)}</Descriptions.Item>
+          <Descriptions.Item label={t("正文（创意）")} span={2}>
+            <Typography.Paragraph style={{ whiteSpace: "pre-wrap", margin: 0 }}>{post.body ?? "-"}</Typography.Paragraph>
+          </Descriptions.Item>
+        </Descriptions>
+        <IssueList issues={(post.issues ?? []).filter((i) => !i.variantId)} />
+        {(post.variants ?? []).map((v) => (
+          <VariantCard
+            key={`${v.variantId}:${post.version}`}
+            post={post}
+            v={v}
+            accounts={accounts.data ?? []}
+            canEdit={canEdit && enabled && !["PUBLISHED", "ARCHIVED", "FAILED"].includes(st)}
+            renderAvailable={status.data?.renderAvailable ?? false}
+            onSaved={set}
+            onRefresh={() => void q.refetch()}
+          />
+        ))}
+        <CouponCard post={post} canEdit={canEdit && enabled && st === "DRAFT"} couponOn={status.data?.channelCoupon ?? false} onDone={() => void q.refetch()} />
+        <Card size="small" title={t("检查、审核与排期")}>
+          <Space wrap>
+            <Typography.Text>{t("统一发布时间（空 = 审核通过即发）")}</Typography.Text>
+            <input aria-label={t("统一发布时间")} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+            {canEdit ? (
+              <Button disabled={busy} onClick={() => act(async () => {
+                    await growthApi.check(postId);
+                    return growthApi.post(postId);
+                  }, t("已检查"))}>
+                {t("自动检查")}
+              </Button>
+            ) : null}
+            {canEdit && st === "DRAFT" ? (
+              <Button type="primary" disabled={!enabled || busy} onClick={() => act(() => growthApi.submit(postId, post.version, fromLocal(when)), t("已提交审核"))}>
+                {t("提交审核")}
+              </Button>
+            ) : null}
+            {canReview && st === "IN_REVIEW" ? (
+              <>
+                <Button type="primary" disabled={!enabled || busy} onClick={() => act(() => growthApi.approve(postId, post.version), t("已审核通过，进入发布队列"))}>
+                  {t("审核通过")}
+                </Button>
+                <Button danger disabled={!enabled || busy} onClick={() => setRejecting(true)}>
+                  {t("驳回")}
+                </Button>
+              </>
+            ) : null}
+            {canReview && (st === "APPROVED" || st === "SCHEDULED") ? (
+              <Button disabled={!enabled || busy} onClick={() => act(() => growthApi.schedule(postId, post.version, fromLocal(when)), t("已改排期"))}>
+                {t("改排期")}
+              </Button>
+            ) : null}
+            {canReview && st === "PAUSED" ? (
+              <Button type="primary" disabled={!enabled || busy} onClick={() => act(() => growthApi.resume(postId, post.version, fromLocal(when)), t("已重新排期"))}>
+                {t("重新排期")}
+              </Button>
+            ) : null}
+            {canEdit && !["PUBLISHED", "ARCHIVED"].includes(st) ? (
+              <Button disabled={!enabled || busy} onClick={() => act(() => growthApi.archive(postId, post.version), t("已归档"))}>
+                {t("归档")}
+              </Button>
+            ) : null}
+          </Space>
+        </Card>
+        <Modal
+          open={rejecting}
+          title={t("驳回帖子")}
+          okText={t("驳回")}
+          okButtonProps={{ danger: true, disabled: !note.trim() }}
+          onCancel={() => setRejecting(false)}
+          onOk={async () => {
+            setRejecting(false);
+            await act(() => growthApi.reject(postId, post.version, note.trim()), t("已驳回"));
+            setNote("");
+          }}
+          destroyOnHidden
+        >
+          <Input.TextArea aria-label={t("驳回原因")} rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Modal>
+      </Space>
+    </Card>
   );
 }

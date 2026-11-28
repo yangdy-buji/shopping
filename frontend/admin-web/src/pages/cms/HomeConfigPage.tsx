@@ -1,6 +1,7 @@
+import { ArrowDownOutlined, ArrowUpOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Drawer, Form, Input, InputNumber, List, Modal, Radio, Select, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Card, Drawer, Form, Input, InputNumber, List, Modal, Radio, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type FloorItem, type FloorType, type SaveFloorRequest } from "../../api";
 import { t as tr } from "../../i18n";
@@ -161,21 +162,24 @@ export function HomeConfigPage() {
           {
             title: tr("操作"),
             render: (_, f, i) => (
-              <Space wrap>
-                <Button size="small" onClick={() => setEditing(f)}>
+              <Space size={0}>
+                <Button type="link" size="small" onClick={() => setEditing(f)}>
                   {tr("编辑")}</Button>
                 {f.status !== "PUBLISHED" && (
-                  <Button size="small" type="primary" onClick={() => run(() => adminApi.publishFloor(f.id!, f.version ?? 0), tr("已发布"))}>
+                  <Button type="link" size="small" onClick={() => run(() => adminApi.publishFloor(f.id!, f.version ?? 0), tr("已发布"))}>
                     {tr("发布")}</Button>
                 )}
                 {f.status !== "OFFLINE" && (
-                  <Button size="small" danger onClick={() => run(() => adminApi.offlineFloor(f.id!, f.version ?? 0), tr("已下线"))}>
+                  <Button type="link" size="small" danger onClick={() => run(() => adminApi.offlineFloor(f.id!, f.version ?? 0), tr("已下线"))}>
                     {tr("下线")}</Button>
                 )}
-                <Button size="small" disabled={i === 0} onClick={() => move(i, -1)} aria-label={tr("上移 {{value}}", { value: f.title ?? TYPE_LABELS[f.type!] })}>
-                  {tr("上移")}</Button>
-                <Button size="small" disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label={tr("下移 {{value}}", { value: f.title ?? TYPE_LABELS[f.type!] })}>
-                  {tr("下移")}</Button>
+                {/* 调整顺序用图标按钮，文字按钮最多 3 个（编辑 / 发布 / 下线） */}
+                <Tooltip title={tr("上移")}>
+                  <Button type="text" size="small" icon={<ArrowUpOutlined />} disabled={i === 0} onClick={() => move(i, -1)} aria-label={tr("上移 {{value}}", { value: f.title ?? TYPE_LABELS[f.type!] })} />
+                </Tooltip>
+                <Tooltip title={tr("下移")}>
+                  <Button type="text" size="small" icon={<ArrowDownOutlined />} disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label={tr("下移 {{value}}", { value: f.title ?? TYPE_LABELS[f.type!] })} />
+                </Tooltip>
               </Space>
             ),
           },

@@ -82,7 +82,7 @@ export function ListingsPage() {
         rowKey="id"
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={{ x: "max-content", y: "calc(100vh - 314px)" }}
+        scroll={{ x: "max-content", y: "calc(100vh - 354px)" }}
         loading={list.isPending}
         dataSource={list.data?.items ?? []}
         pagination={{ current: page, pageSize: SIZE, total: list.data?.total ?? 0, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }), onChange: setPage }}

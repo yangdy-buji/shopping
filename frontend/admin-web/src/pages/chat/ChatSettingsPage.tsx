@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Col, DatePicker, Form, Row, Select, Space, Spin, Switch, TimePicker, Typography } from "antd";
+import { Alert, App, Button, Card, Col, DatePicker, Form, Row, Select, Space, Spin, Switch, TimePicker } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { Link } from "react-router";
 import { t } from "../../i18n";
@@ -125,25 +125,21 @@ export function ChatSettingsPage() {
   const perms = useChatPerms();
   const settings = useQuery({ queryKey: KEY, queryFn: chatApi.settings, staleTime: 0, refetchOnWindowFocus: false });
   return (
-    <div>
-      <Typography.Title level={4} style={{ marginTop: 0 }}>
-        {t("聊天设置")}
-      </Typography.Title>
-      <Alert
-        type="info"
-        showIcon
-        style={{ marginBottom: 12 }}
-        message={t("等待接起的秒数、每人接待上限、离线判定等在系统参数 chat.* 里调整，改动记审计。")}
-        action={perms.canConfig ? <Link to="/system/config">{t("参数与功能开关")}</Link> : null}
-      />
-      {settings.error ? <LoadError error={settings.error} onRetry={() => void settings.refetch()} /> : null}
-      {settings.data ? (
-        <Card>
+    <Card title={t("聊天设置")}>
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Alert
+          type="info"
+          showIcon
+          message={t("等待接起的秒数、每人接待上限、离线判定等在系统参数 chat.* 里调整，改动记审计。")}
+          action={perms.canConfig ? <Link to="/system/config">{t("参数与功能开关")}</Link> : null}
+        />
+        {settings.error ? <LoadError error={settings.error} onRetry={() => void settings.refetch()} /> : null}
+        {settings.data ? (
           <SettingsForm key={settings.data.version} settings={settings.data} />
-        </Card>
-      ) : settings.isPending ? (
-        <Spin />
-      ) : null}
-    </div>
+        ) : settings.isPending ? (
+          <Spin />
+        ) : null}
+      </Space>
+    </Card>
   );
 }

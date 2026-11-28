@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
 import { CouponsTab } from "./CouponsTab";
 import { PromotionsPage, promotionActions, toPromotionRequest } from "./PromotionsPage";
-import { CodesModal, IssueModal, TemplatesTab, templateActions, toTemplateRequest } from "./TemplatesTab";
+import { CodesModal, IssueModal, templateActions, toTemplateRequest } from "./TemplatesTab";
 import { describePromotion, describeTemplate, errorText, money, toIso, toLocal, usd } from "./promotionApi";
 
 const m = (amount: string) => ({ amount, currency: "USD" });
@@ -133,7 +133,9 @@ describe("券模板", () => {
       { path: "/api/admin/v1/promotion/codes", body: { items: [], total: 0, page: 1, size: 50 } },
       { path: "/api/admin/v1/promotion/templates", body: templates },
     );
-    renderPage(<TemplatesTab />);
+    // 新建入口移到页头（卡片 extra），从营销中心页切到券模板页签再新建
+    renderPage(<PromotionsPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "券模板与发券" }));
     expect(await screen.findByText("$5 off")).toBeTruthy();
     expect(screen.getByText("赔付券")).toBeTruthy();
     expect(screen.getByText("新人")).toBeTruthy();

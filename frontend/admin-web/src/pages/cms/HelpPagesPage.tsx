@@ -233,7 +233,7 @@ export function HelpPagesPage() {
           {
             title: t("操作"),
             render: (_, r) => (
-              <Button size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.slug })}>
+              <Button type="link" size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.slug })}>
                 {t("编辑")}</Button>
             ),
           },

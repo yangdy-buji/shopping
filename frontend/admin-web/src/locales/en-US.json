@@ -736,5 +736,9 @@
   "收款": "Collection",
   "退款": "Refund",
   "结算打款": "Payout",
-  "调整": "Adjustment"
+  "调整": "Adjustment",
+  "正常（未熔断）": "Normal (closed)",
+  "已熔断": "Tripped (open)",
+  "半开（试探恢复）": "Half-open (probing)",
+  "按商品 ID 查": "Search by offer ID"
 }

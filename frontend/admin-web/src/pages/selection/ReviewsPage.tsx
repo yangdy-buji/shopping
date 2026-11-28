@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Descriptions, Drawer, Input, Modal, Radio, Space, Spin, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Descriptions, Drawer, Input, Modal, Radio, Space, Spin, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { Link } from "react-router";
 import { t } from "../../i18n";
@@ -409,21 +409,22 @@ export function ReviewsPage() {
   const perms = new Set(session?.permissions ?? []);
   const canManage = perms.has("*") || perms.has("selection:manage");
   return (
-    <Space direction="vertical" size={16} style={{ width: "100%" }}>
-      <Space style={{ justifyContent: "space-between", width: "100%" }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {t("上架复盘")}
-        </Typography.Title>
+    <Card
+      title={t("上架复盘")}
+      extra={
         <Link to="/selection/ai-stats">{t("AI 采纳率与命中率")}</Link>
+      }
+    >
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Tabs
+          destroyInactiveTabPane
+          items={[
+            { key: "PENDING", label: t("待处理"), children: <ReviewTable status="PENDING" canManage={canManage} /> },
+            { key: "ACTED", label: t("已处理"), children: <ReviewTable status="ACTED" canManage={canManage} /> },
+            { key: "ALL", label: t("全部"), children: <ReviewTable status="ALL" canManage={canManage} /> },
+          ]}
+        />
       </Space>
-      <Tabs
-        destroyInactiveTabPane
-        items={[
-          { key: "PENDING", label: t("待处理"), children: <ReviewTable status="PENDING" canManage={canManage} /> },
-          { key: "ACTED", label: t("已处理"), children: <ReviewTable status="ACTED" canManage={canManage} /> },
-          { key: "ALL", label: t("全部"), children: <ReviewTable status="ALL" canManage={canManage} /> },
-        ]}
-      />
-    </Space>
+    </Card>
   );
 }

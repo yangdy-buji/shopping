@@ -26,6 +26,7 @@ import {
 } from "./opportunityApi";
 
 const SIZE = 20;
+const nowrap = () => ({ style: { whiteSpace: "nowrap" as const } });
 const options = (dict: Record<string, string>) => Object.entries(dict).map(([value, l]) => ({ value, label: l }));
 
 /** 商机列表（权限 b2b:opportunity 或 b2b:opportunity-lead）。筛选以地址栏为准：待办卡片的链接、浏览器返回、刷新都保持一致。 */
@@ -99,7 +100,7 @@ export function OpportunitiesPage() {
         </Space>
       }
     >
-      <Space wrap size={[12, 12]} align="center" style={{ marginBottom: 16 }}>
+      <Space wrap size={[16, 12]} align="center" style={{ marginBottom: 16 }}>
         <Input.Search
           key={`kw-${filter.keyword ?? ""}`}
           allowClear
@@ -107,7 +108,7 @@ export function OpportunitiesPage() {
           placeholder={t("商机号、询盘号或公司名开头")}
           defaultValue={filter.keyword}
           onSearch={(v) => change({ keyword: v.trim() || undefined })}
-          style={{ width: 260 }}
+          style={{ width: 200 }}
           maxLength={OPP_LIMITS.keyword}
         />
         <Select
@@ -195,7 +196,7 @@ export function OpportunitiesPage() {
         sticky={{ offsetHeader: 56 }}
         loading={list.isPending}
         dataSource={list.data?.items ?? []}
-        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
+        scroll={{ x: 1980, y: "calc(100vh - 400px)" }}
         locale={{ emptyText: list.isError ? " " : t("没有符合条件的商机") }}
         pagination={{
           current: filter.page,
@@ -208,6 +209,7 @@ export function OpportunitiesPage() {
         columns={[
           {
             title: t("商机号"),
+            width: 220,
             render: (_, r) => (
               <Space wrap>
                 <Link to={`/b2b/opportunities/${r.opportunityNo}`}>{r.opportunityNo}</Link>
@@ -218,6 +220,7 @@ export function OpportunitiesPage() {
           },
           {
             title: t("公司 / 联系人"),
+            width: 220,
             render: (_, r) => (
               <div>
                 <div>{r.company || "—"}</div>
@@ -227,14 +230,16 @@ export function OpportunitiesPage() {
           },
           {
             title: t("商品"),
+            width: 220,
             render: (_, r) => {
               const titles = (r.itemTitles ?? []).map((x) => x.zh || x.en || "").filter(Boolean);
               return titles.length ? `${titles.slice(0, 2).join("、")}${titles.length > 2 ? t(" 等 {{n}} 个", { n: titles.length }) : ""}` : "—";
             },
           },
-          { title: t("市场"), dataIndex: "market", render: (v?: string) => v || "—" },
+          { title: t("市场"), width: 130, dataIndex: "market", render: (v?: string) => v || "—" },
           {
             title: t("状态"),
+            width: 190,
             render: (_, r) => (
               <Space>
                 <Tag color={OPP_STATUS_COLOR[r.status ?? ""]}>{label(OPP_STATUS, r.status)}</Tag>
@@ -242,9 +247,10 @@ export function OpportunitiesPage() {
               </Space>
             ),
           },
-          { title: t("负责人"), render: (_, r) => r.owner?.name ?? r.owner?.id ?? t("未分派") },
+          { title: t("负责人"), width: 150, render: (_, r) => r.owner?.name ?? r.owner?.id ?? t("未分派") },
           {
             title: t("来源 / 类型"),
+            width: 120,
             render: (_, r) => (
               <div>
                 <div>{label(OPP_SOURCE, r.source)}</div>
@@ -254,6 +260,7 @@ export function OpportunitiesPage() {
           },
           {
             title: t("下次跟进"),
+            width: 230,
             render: (_, r) => (
               <Space>
                 {time(r.nextFollowAt)}
@@ -261,17 +268,24 @@ export function OpportunitiesPage() {
               </Space>
             ),
           },
-          { title: t("最近往来"), dataIndex: "lastActivityAt", render: time },
-          { title: t("创建时间"), dataIndex: "createdAt", render: time },
+          { title: t("最近往来"), width: 180, onCell: nowrap, dataIndex: "lastActivityAt", render: time },
+          { title: t("创建时间"), width: 180, onCell: nowrap, dataIndex: "createdAt", render: time },
           {
             title: t("操作"),
+            width: 140,
             fixed: "right" as const,
-            render: (_, r) =>
-              !r.owner && !r.mergedInto && !isClosed(r.status) ? (
-                <Button type="link" size="small" loading={claiming === r.opportunityNo} aria-label={t("领取 {{no}}", { no: r.opportunityNo ?? "" })} onClick={() => claim(r)}>
-                  {t("领取")}
+            render: (_, r) => (
+              <Space size={0}>
+                <Button type="link" size="small" onClick={() => navigate(`/b2b/opportunities/${r.opportunityNo}`)}>
+                  {t("查看")}
                 </Button>
-              ) : null,
+                {!r.owner && !r.mergedInto && !isClosed(r.status) && (
+                  <Button type="link" size="small" loading={claiming === r.opportunityNo} aria-label={t("领取 {{no}}", { no: r.opportunityNo ?? "" })} onClick={() => claim(r)}>
+                    {t("领取")}
+                  </Button>
+                )}
+              </Space>
+            ),
           },
         ]}
       />

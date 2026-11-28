@@ -58,7 +58,7 @@ export function CompaniesPage() {
         sticky={{ offsetHeader: 56 }}
         loading={list.isPending}
         dataSource={list.data?.items ?? []}
-        scroll={{ x: "max-content", y: "calc(100vh - 314px)" }}
+        scroll={{ x: "max-content", y: "calc(100vh - 354px)" }}
         locale={{ emptyText: list.isError ? " " : t("没有符合条件的采购商") }}
         pagination={{ current: filter.page, pageSize: SIZE, total: list.data?.total ?? 0, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }), onChange: (page) => change({ page }) }}
         columns={[

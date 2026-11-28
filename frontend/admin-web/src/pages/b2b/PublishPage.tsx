@@ -3,7 +3,7 @@ import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Descriptions, Modal, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { Link } from "react-router";
-import { codeText, label } from "../../dict";
+import { label } from "../../dict";
 import { t } from "../../i18n";
 import { LoadError } from "./LoadError";
 import { FAIL_CODE, RUN_TRIGGER, b2bApi, retryable, runStatusText, time, useAttempt, type B2bPublishRun, type B2bPublishStatus } from "./b2bApi";
@@ -22,7 +22,7 @@ function stateOf(s?: B2bPublishStatus): B2bPublishRun | undefined {
 }
 
 function failText(r: B2bPublishRun) {
-  return r.failCode ? codeText(FAIL_CODE, r.failCode) : undefined;
+  return r.failCode ? label(FAIL_CODE, r.failCode) : undefined;
 }
 
 /**
@@ -153,7 +153,7 @@ export function PublishPage() {
                     rowKey="id"
                     size="middle"
                     sticky={{ offsetHeader: 56 }}
-                    scroll={{ x: "max-content", y: "calc(100vh - 454px)" }}
+                    scroll={{ x: "max-content", y: "calc(100vh - 490px)" }}
                     loading={runs.isPending}
                     pagination={false}
                     dataSource={rows}
@@ -196,7 +196,7 @@ export function PublishPage() {
                     rowKey="id"
                     size="middle"
                     sticky={{ offsetHeader: 56 }}
-                    scroll={{ y: "calc(100vh - 454px)" }}
+                    scroll={{ y: "calc(100vh - 490px)" }}
                     pagination={false}
                     dataSource={rollbackable}
                     locale={{ emptyText: t("没有可回滚的历史版本") }}

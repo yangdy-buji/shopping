@@ -79,7 +79,8 @@ function Report({ r }: { r: B2bReport }) {
           </Card>
         </Col>
         <Col xs={24} xl={10}>
-          <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          {/* 右栏两张卡片竖排：用 flex 而不是 Space，顶边与左侧卡片对齐、底边与左侧等高 */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 16, height: "100%" }}>
             <Card size="small" title={t("来源")}>
               <Table<Source>
                 rowKey="source"
@@ -94,7 +95,7 @@ function Report({ r }: { r: B2bReport }) {
                 ]}
               />
             </Card>
-            <Card size="small" title={t("首次响应")}>
+            <Card size="small" title={t("首次响应")} style={{ flex: 1 }}>
               <Row gutter={[16, 16]}>
                 <Figure half title={t("中位时长")} value={duration(first.medianSeconds)} hint={t("建立到首次跟进，不含手工建的")} />
                 <Figure half title={t("P90 时长")} value={duration(first.p90Seconds)} hint={t("九成在这之内")} />
@@ -102,11 +103,11 @@ function Report({ r }: { r: B2bReport }) {
                 <Figure half title={t("还没跟进")} value={first.waiting ?? 0} hint={t("未关闭的")} />
               </Row>
             </Card>
-          </Space>
+          </div>
         </Col>
       </Row>
       <Row gutter={[16, 16]} align="stretch">
-        <Col xs={24} xl={16}>
+        <Col xs={24} xl={14}>
           <Card size="small" title={t("在线聊天")} style={{ height: "100%" }}>
             <Row gutter={[16, 16]}>
               <Figure title={t("会话数")} value={c.sessions ?? 0} hint={t("买家说过话的")} />
@@ -127,7 +128,7 @@ function Report({ r }: { r: B2bReport }) {
             </Row>
           </Card>
         </Col>
-        <Col xs={24} xl={8}>
+        <Col xs={24} xl={10}>
           <Card size="small" title={t("AI 花费（当月 {{month}}，与所选时间无关）", { month: ai.month ?? "" })} style={{ height: "100%" }}>
             <Space direction="vertical">
               <Statistic value={ai.spentUsd ?? 0} precision={2} prefix="$" suffix={ai.limitUsd ? `/ $${ai.limitUsd}` : undefined} />

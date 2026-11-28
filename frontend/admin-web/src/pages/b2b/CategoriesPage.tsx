@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Select, Switch, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Select, Switch, Table, Tag, Tooltip, Typography } from "antd";
 import { useState } from "react";
 import { catalogApi } from "../../api";
 import { t } from "../../i18n";
@@ -31,6 +31,15 @@ function flatLeaves(nodes: { categoryId?: string; name?: string; leaf?: boolean;
   for (const n of nodes ?? []) {
     if (n.leaf && n.categoryId) out.push({ value: n.categoryId, label: `${n.name ?? ""}（#${n.categoryId}）` });
     flatLeaves(n.children as typeof nodes, out);
+  }
+  return out;
+}
+
+/** 产品库类目编号 → 名称（含非叶子），列表里显示绑定的类目名称用。 */
+function nameMap(nodes: { categoryId?: string; name?: string; children?: unknown[] }[] | undefined, out = new Map<string, string>()) {
+  for (const n of nodes ?? []) {
+    if (n.categoryId && n.name) out.set(n.categoryId, n.name);
+    nameMap(n.children as typeof nodes, out);
   }
   return out;
 }
@@ -192,6 +201,10 @@ export function B2bCategoriesPage() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["b2b-categories"], queryFn: b2bApi.categories });
   const [editing, setEditing] = useState<string | "new">();
+  // 绑定类目显示名称：类目树要产品库权限，没有或查不到时退回编号
+  const perms = useB2bPerms();
+  const backend = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories, enabled: perms.canPickProduct, retry: false });
+  const names = nameMap(backend.data);
 
   const attempt = useAttempt();
   const toggle = async (c: B2bCategory, enabled: boolean) => {
@@ -239,7 +252,25 @@ export function B2bCategoriesPage() {
           },
           { title: t("封面"), render: (_, r) => <Thumb url={r.coverUrl} alt={r.coverAlt?.zh || r.coverAlt?.en || r.name?.zh || r.name?.en || t("封面")} /> },
           { title: t("完整性"), render: (_, r) => (categoryComplete(r) ? <Tag color="green">{t("完整")}</Tag> : <Tag color="warning">{t("不完整")}</Tag>) },
-          { title: t("绑定类目"), dataIndex: "categoryIds", render: (ids?: string[]) => (ids?.length ? ids.map((i) => `#${i}`).join("、") : "—") },
+          {
+            title: t("绑定类目"),
+            dataIndex: "categoryIds",
+            render: (ids?: string[]) =>
+              ids?.length
+                ? ids.map((i, n) => (
+                    <span key={i}>
+                      {n > 0 && "、"}
+                      {names.has(i) ? (
+                        <Tooltip title={`#${i}`}>
+                          <span>{names.get(i)}</span>
+                        </Tooltip>
+                      ) : (
+                        `#${i}`
+                      )}
+                    </span>
+                  ))
+                : "—",
+          },
           { title: t("排序"), dataIndex: "sort" },
           {
             title: t("启用"),
@@ -257,7 +288,7 @@ export function B2bCategoriesPage() {
           {
             title: t("操作"),
             render: (_, r) => (
-              <Button size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.slug ?? "" })}>
+              <Button type="link" size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.slug ?? "" })}>
                 {t("编辑")}
               </Button>
             ),

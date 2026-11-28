@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Form, Input, InputNumber, Modal, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Form, Input, InputNumber, Modal, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { t } from "../../i18n";
@@ -65,76 +65,83 @@ export function BioPage({ accountId: fixedId }: { accountId?: string } = {}) {
     }
   };
   return (
-    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Space style={{ width: "100%", justifyContent: "space-between" }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
+    <Card
+      title={
+        <>
           {t("主页链接")}
           {account ? ` · ${platformLabel(account.platform)} @${account.handle}` : ""}
-        </Typography.Title>
-        <Button onClick={() => navigate("/growth/accounts")}>{t("返回社媒账号")}</Button>
+        </>
+      }
+      extra={
+        <Space>
+          <Button onClick={() => navigate("/growth/accounts")}>{t("返回社媒账号")}</Button>
+          {canEdit ? (
+            <Button type="primary" disabled={!enabled} onClick={() => setCreating(true)}>
+              {t("添加链接")}
+            </Button>
+          ) : null}
+        </Space>
+      }
+    >
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        {status.data && !status.data.bio ? (
+          <Alert type="info" showIcon message={t("主页链接页未开启（开关 growth.bio）：买家站 /bio 暂不显示条目，帖子发布后也不会自动置顶。")} />
+        ) : null}
+        <Typography.Text type="secondary">
+          {account ? t("买家站地址：/bio/{{handle}}（也可经 go. 短链站点访问）", { handle: account.handle }) : null}
+        </Typography.Text>
+        <Table<BioEntry>
+          size="middle"
+          sticky={{ offsetHeader: 56 }}
+          scroll={{ x: "max-content", y: "calc(100vh - 344px)" }}
+          rowKey="entryId"
+          loading={list.isLoading}
+          dataSource={list.data ?? []}
+          pagination={false}
+          columns={[
+            { title: t("位置"), dataIndex: "position" },
+            { title: t("标题"), dataIndex: "title" },
+            { title: t("短链"), dataIndex: "shortUrl", render: (u: string) => <Typography.Text copyable>{u}</Typography.Text> },
+            { title: t("来源"), dataIndex: "source", render: (s: string) => (s === "AUTO" ? t("发布后自动置顶") : t("手工添加")) },
+            { title: t("开始"), dataIndex: "startsAt", render: time },
+            { title: t("下线时间"), dataIndex: "endsAt", render: (v?: string | null) => (v ? time(v) : t("不过期")) },
+            {
+              title: t("展示中"),
+              dataIndex: "visible",
+              render: (v: boolean, r) => (v ? <Tag color="green">{t("展示中")}</Tag> : <Tag>{r.status === "HIDDEN" ? t("已隐藏") : t("未展示")}</Tag>),
+            },
+            {
+              title: t("操作"),
+              key: "op",
+              render: (_, r) =>
+                canEdit ? (
+                  <Button size="small" disabled={!enabled || busy} onClick={() => toggle(r)}>
+                    {r.status === "ACTIVE" ? t("隐藏") : t("启用")}
+                  </Button>
+                ) : null,
+            },
+          ]}
+        />
+        <Modal open={creating} title={t("添加链接")} onCancel={() => setCreating(false)} onOk={create} confirmLoading={busy} destroyOnHidden>
+          <Form form={form} layout="vertical" initialValues={{ position: 100 }}>
+            <Form.Item name="title" label={t("标题")} rules={[{ required: true, message: t("请填写标题") }]}>
+              <Input maxLength={120} />
+            </Form.Item>
+            <Form.Item name="productId" label={t("商品 ID（填了且不填路径时指向商品页）")}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="targetPath" label={t("站内路径（以 / 开头，例如 /c/kitchen）")}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="position" label={t("位置（小在前）")}>
+              <InputNumber min={0} max={10000} />
+            </Form.Item>
+            <Form.Item name="endsAt" label={t("下线时间（可空）")}>
+              <input aria-label={t("下线时间")} type="datetime-local" />
+            </Form.Item>
+          </Form>
+        </Modal>
       </Space>
-      {status.data && !status.data.bio ? (
-        <Alert type="info" showIcon message={t("主页链接页未开启（开关 growth.bio）：买家站 /bio 暂不显示条目，帖子发布后也不会自动置顶。")} />
-      ) : null}
-      <Typography.Text type="secondary">
-        {account ? t("买家站地址：/bio/{{handle}}（也可经 go. 短链站点访问）", { handle: account.handle }) : null}
-      </Typography.Text>
-      {canEdit ? (
-        <Button type="primary" disabled={!enabled} onClick={() => setCreating(true)} style={{ alignSelf: "flex-start" }}>
-          {t("添加链接")}
-        </Button>
-      ) : null}
-      <Table<BioEntry>
-        size="middle"
-        sticky={{ offsetHeader: 56 }}
-        scroll={{ x: "max-content", y: "calc(100vh - 344px)" }}
-        rowKey="entryId"
-        loading={list.isLoading}
-        dataSource={list.data ?? []}
-        pagination={false}
-        columns={[
-          { title: t("位置"), dataIndex: "position" },
-          { title: t("标题"), dataIndex: "title" },
-          { title: t("短链"), dataIndex: "shortUrl", render: (u: string) => <Typography.Text copyable>{u}</Typography.Text> },
-          { title: t("来源"), dataIndex: "source", render: (s: string) => (s === "AUTO" ? t("发布后自动置顶") : t("手工添加")) },
-          { title: t("开始"), dataIndex: "startsAt", render: time },
-          { title: t("下线时间"), dataIndex: "endsAt", render: (v?: string | null) => (v ? time(v) : t("不过期")) },
-          {
-            title: t("展示中"),
-            dataIndex: "visible",
-            render: (v: boolean, r) => (v ? <Tag color="green">{t("展示中")}</Tag> : <Tag>{r.status === "HIDDEN" ? t("已隐藏") : t("未展示")}</Tag>),
-          },
-          {
-            title: t("操作"),
-            key: "op",
-            render: (_, r) =>
-              canEdit ? (
-                <Button size="small" disabled={!enabled || busy} onClick={() => toggle(r)}>
-                  {r.status === "ACTIVE" ? t("隐藏") : t("启用")}
-                </Button>
-              ) : null,
-          },
-        ]}
-      />
-      <Modal open={creating} title={t("添加链接")} onCancel={() => setCreating(false)} onOk={create} confirmLoading={busy} destroyOnHidden>
-        <Form form={form} layout="vertical" initialValues={{ position: 100 }}>
-          <Form.Item name="title" label={t("标题")} rules={[{ required: true, message: t("请填写标题") }]}>
-            <Input maxLength={120} />
-          </Form.Item>
-          <Form.Item name="productId" label={t("商品 ID（填了且不填路径时指向商品页）")}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="targetPath" label={t("站内路径（以 / 开头，例如 /c/kitchen）")}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="position" label={t("位置（小在前）")}>
-            <InputNumber min={0} max={10000} />
-          </Form.Item>
-          <Form.Item name="endsAt" label={t("下线时间（可空）")}>
-            <input aria-label={t("下线时间")} type="datetime-local" />
-          </Form.Item>
-        </Form>
-      </Modal>
-    </Space>
+    </Card>
   );
 }
