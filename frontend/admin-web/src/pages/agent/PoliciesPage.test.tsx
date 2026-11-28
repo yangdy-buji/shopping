@@ -120,8 +120,10 @@ describe("自动化级别", () => {
     routes({ method: "POST", path: "/api/admin/v1/agent/policies/submit", body: { runId: 1, status: "PENDING", level: "L1", policyLevel: "L1", levelSource: "self.vsmall.2c", flags: [], errors: [], duplicate: false } });
     renderPage(<PoliciesPage />);
     await screen.findByText("dropship.self.vsmall.2c");
+    // 手动提交区默认收起（只有技术人员验证配置时用），先展开
+    fireEvent.click(screen.getByText("手动提交一个动作（验证配置）"));
     fireEvent.change(screen.getByLabelText("动作内容（JSON）"), { target: { value: '{"productId":7,"newTitle":"X"}' } });
-    fireEvent.click(screen.getByRole("button", { name: /提\s*交/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^提\s*交$/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/submit"))).toBe(true));
     expect(calls.find((c) => c.path.endsWith("/submit"))!.body).toMatchObject({
       actionCode: "product.title.update",

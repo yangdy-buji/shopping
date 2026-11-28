@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Col, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Switch, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Col, Collapse, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useMemo, useState } from "react";
 import { t as tr } from "../../i18n";
 import { agentApi, type ActionItem, type PolicyNode } from "./agentApi";
@@ -344,9 +344,11 @@ export function PoliciesPage() {
         }}
       />
       {action && (
-        <Card size="small" title={tr("手动提交一个动作（验证配置）")} style={{ marginTop: 16 }}>
-          <ManualSubmit action={action} nodes={tree.data ?? []} />
-        </Card>
+        // 只有技术人员验证配置时才用：默认收起，不占一屏
+        <Collapse
+          style={{ marginTop: 16 }}
+          items={[{ key: "manual", label: tr("手动提交一个动作（验证配置）"), forceRender: true, children: <ManualSubmit action={action} nodes={tree.data ?? []} /> }]}
+        />
       )}
     </Card>
   );

@@ -732,5 +732,9 @@
   "高级模式直接提交 JSON，内容合法性由后端校验。": "Advanced mode submits the JSON as is; the server validates it.",
   "默认仓不能暂停": "The default warehouse cannot be paused",
   "（GTIN {{gtin}}）": " (GTIN {{gtin}})",
-  "类目 ID，输入后回车": "Category IDs, press Enter after each"
+  "类目 ID，输入后回车": "Category IDs, press Enter after each",
+  "收款": "Collection",
+  "退款": "Refund",
+  "结算打款": "Payout",
+  "调整": "Adjustment"
 }

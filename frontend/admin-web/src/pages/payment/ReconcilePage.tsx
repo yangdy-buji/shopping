@@ -6,6 +6,15 @@ import { useStaffSession } from "../../session";
 import { DIFF_STATUS, DIFF_TYPE, money, paymentOpsApi, time, type ReconcileBatch, type ReconcileDiff } from "./paymentOpsApi";
 import { t } from "../../i18n";
 
+/** 对账流水类型（ReconcileService.flowTypeOf） */
+const FLOW_TYPE: Record<string, string> = {
+  COLLECT: t("收款"),
+  REFUND: t("退款"),
+  DISPUTE: t("拒付"),
+  PAYOUT: t("结算打款"),
+  ADJUSTMENT: t("调整"),
+};
+
 const PROVIDER: Record<string, string> = { stripe: "Stripe", paypal: "PayPal", STRIPE: "Stripe", PAYPAL: "PayPal" };
 /** 对账批次状态（channel_reconcile_batch.status）。 */
 const BATCH_STATUS: Record<string, { label: string; color: string }> = {
@@ -133,13 +142,13 @@ export function ReconcilePage() {
                     dataSource={diffs.data?.items}
                     size="middle"
                     sticky={{ offsetHeader: 56 }}
-                    scroll={{ x: 1200, y: "calc(100vh - 454px)" }}
+                    scroll={{ x: 1400, y: "calc(100vh - 500px)" }}
                     pagination={{ current: page, pageSize: 20, total: diffs.data?.total, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
                     columns={[
                       { title: t("对账日"), dataIndex: "day" },
                       { title: t("差异"), dataIndex: "diffType", render: (v: string) => DIFF_TYPE[v] ?? v },
-                      { title: t("流水类型"), dataIndex: "flowType" },
-                      { title: t("渠道单号"), dataIndex: "channelRef" },
+                      { title: t("流水类型"), dataIndex: "flowType", width: 110, render: (v: string) => FLOW_TYPE[v] ?? v },
+                      { title: t("渠道单号"), dataIndex: "channelRef", width: 220 },
                       { title: t("渠道金额"), dataIndex: "channelAmount", render: money },
                       { title: t("我方金额"), dataIndex: "localAmount", render: money },
                       {
@@ -147,7 +156,7 @@ export function ReconcilePage() {
                         dataIndex: "status",
                         render: (v: string) => <Tag color={DIFF_STATUS[v]?.color}>{DIFF_STATUS[v]?.label ?? v}</Tag>,
                       },
-                      { title: t("处理时限"), dataIndex: "dueAt", render: time },
+                      { title: t("处理时限"), dataIndex: "dueAt", width: 180, render: time },
                       {
                         title: t("处置"),
                         fixed: "right",
