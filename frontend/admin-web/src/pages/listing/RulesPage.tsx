@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Input, Modal, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Modal, Popconfirm, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { useStaffSession } from "../../session";
 import { t } from "../../i18n";
+import { RuleSetEditor } from "./RuleSetEditor";
 
 type S = AdminComponents["schemas"];
 type RuleSet = S["RuleSetItem"];
@@ -20,7 +21,7 @@ const STATUS: Record<string, { label: string; color: string }> = {
 
 /**
  * 合规规则库（管理后台 #5）：违禁词、类目必备警示、配送限制默认值，整体按版本发布；发布人 ≠ 复核人（后端同样校验）。
- * 规则内容以 JSON 编辑：rules（code、kind、matchType、pattern）、capsAllowed、categoryWarnings、shipDefaults。
+ * 规则内容用结构化表单编辑（RuleSetEditor，变更 iteration-5 #797），提交格式仍是 rules、capsAllowed、categoryWarnings、shipDefaults。
  */
 export function RulesPage() {
   const { message } = App.useApp();
@@ -28,6 +29,7 @@ export function RulesPage() {
   const session = useStaffSession();
   const me = session.data?.staffId;
   const [editing, setEditing] = useState<RuleSet>();
+  const [saving, setSaving] = useState(false);
   const list = useQuery({ queryKey: ["rule-sets"], queryFn: () => request<RuleSet[]>(base) });
   const run = async (work: () => Promise<unknown>) => {
     try {
@@ -59,31 +61,36 @@ export function RulesPage() {
         />
         <Table<RuleSet>
           rowKey="id"
-          size="small"
+          size="middle"
+          sticky={{ offsetHeader: 56 }}
+          scroll={{ x: 1000, y: "calc(100vh - 380px)" }}
           loading={list.isPending}
           dataSource={list.data}
           pagination={false}
           columns={[
-            { title: t("版本"), dataIndex: "ruleVersion" },
+            { title: t("版本"), dataIndex: "ruleVersion", width: 80, render: (v: number) => `v${v}` },
             {
               title: t("状态"),
               dataIndex: "status",
+              width: 100,
               render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag>,
             },
-            { title: t("规则数"), render: (_, r) => r.content?.rules?.length ?? 0 },
-            { title: t("必备警示"), render: (_, r) => r.content?.categoryWarnings?.length ?? 0 },
-            { title: t("配送默认值"), render: (_, r) => r.content?.shipDefaults?.length ?? 0 },
-            { title: t("备注"), dataIndex: "note", render: (v?: string) => v || "—" },
-            { title: t("发布时间"), dataIndex: "publishedAt", render: (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
+            { title: t("规则数"), width: 90, align: "right", render: (_, r) => r.content?.rules?.length ?? 0 },
+            { title: t("必备警示"), width: 90, align: "right", render: (_, r) => r.content?.categoryWarnings?.length ?? 0 },
+            { title: t("配送默认值"), width: 100, align: "right", render: (_, r) => r.content?.shipDefaults?.length ?? 0 },
+            { title: t("备注"), dataIndex: "note", ellipsis: true, render: (v?: string) => v || "—" },
+            { title: t("发布时间"), dataIndex: "publishedAt", width: 170, render: (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
             {
               title: t("操作"),
+              width: 180,
+              fixed: "right",
               render: (_, r) => (
-                <Space wrap>
+                <Space size={0}>
                   {r.status === "DRAFT" && (
                     <>
-                      <Button size="small" onClick={() => setEditing(r)}>
+                      <Button type="link" size="small" onClick={() => setEditing(r)}>
                         {t("编辑")}</Button>
-                      <Button size="small" onClick={() => action(r, "submit")}>
+                      <Button type="link" size="small" onClick={() => action(r, "submit")}>
                         {t("提交复核")}</Button>
                     </>
                   )}
@@ -91,14 +98,20 @@ export function RulesPage() {
                     <>
                       <Button
                         size="small"
-                        type="primary"
+                        type="link"
                         disabled={r.submittedBy === me || r.createdBy === me}
                         title={t("编辑人与提交人不能复核")}
                         onClick={() => action(r, "approve")}
                       >
                         {t("复核发布")}</Button>
-                      <Button size="small" danger onClick={() => action(r, "reject")}>
-                        {t("驳回")}</Button>
+                      <Popconfirm
+                        title={t("驳回这个版本？")}
+                        description={t("驳回后不能再发布，需从当前版本重新新建草稿。")}
+                        onConfirm={() => action(r, "reject")}
+                      >
+                        <Button type="link" size="small" danger>
+                          {t("驳回")}</Button>
+                      </Popconfirm>
                     </>
                   )}
                   {r.status !== "DRAFT" && r.status !== "PENDING_REVIEW" && (
@@ -113,40 +126,30 @@ export function RulesPage() {
       <Modal
         title={t("编辑草稿 v{{value}}", { value: editing?.ruleVersion ?? "" })}
         open={!!editing}
-        width={800}
+        width={1100}
         footer={null}
         destroyOnHidden
         onCancel={() => setEditing(undefined)}
       >
-        <Form<{ content: string; note?: string }>
-          layout="vertical"
-          initialValues={{ content: JSON.stringify(editing?.content ?? {}, null, 2), note: editing?.note }}
-          onFinish={async (v) => {
-            let content: unknown;
-            try {
-              content = JSON.parse(v.content);
-            } catch {
-              message.error(t("内容不是合法的 JSON"));
-              return;
-            }
-            const ok = await run(() =>
-              request(`${base}/${editing!.id}`, {
-                method: "PUT",
-                body: { content, note: v.note, expectedVersion: editing!.version },
-              }),
-            );
-            if (ok) setEditing(undefined);
-          }}
-        >
-          <Form.Item name="content" label={t("规则内容（JSON）")} rules={[{ required: true, message: t("请输入内容") }]}>
-            <Input.TextArea aria-label={t("规则内容")} rows={18} style={{ fontFamily: "monospace" }} />
-          </Form.Item>
-          <Form.Item name="note" label={t("备注")}>
-            <Input aria-label={t("备注")} />
-          </Form.Item>
-          <Button type="primary" htmlType="submit">
-            {t("保存")}</Button>
-        </Form>
+        {editing && (
+          <RuleSetEditor
+            key={editing.id}
+            content={editing.content}
+            note={editing.note}
+            saving={saving}
+            onSave={async (content, note) => {
+              setSaving(true);
+              const ok = await run(() =>
+                request(`${base}/${editing.id}`, {
+                  method: "PUT",
+                  body: { content, note, expectedVersion: editing.version },
+                }),
+              );
+              setSaving(false);
+              if (ok) setEditing(undefined);
+            }}
+          />
+        )}
       </Modal>
     </Card>
   );

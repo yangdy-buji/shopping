@@ -61,8 +61,10 @@ export function GuardrailsPanel() {
       <Button type="primary" style={{ marginBottom: 16 }} onClick={() => setEditing("new")}>
         {t("新增护栏")}</Button>
       <Table<PriceGuardrailItem>
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 420px)" }}
         rowKey="id"
-        size="small"
+        size="middle"
         loading={list.isPending}
         dataSource={list.data}
         pagination={false}

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
-import { SourcingRulesPage, parseLines } from "./SourcingRulesPage";
+import { SourcingRulesPage, toSimLines } from "./SourcingRulesPage";
 import { WarehousesPage } from "./WarehousesPage";
 import { formatAreas, parseAreas } from "./warehouseApi";
 
@@ -60,7 +60,8 @@ describe("仓库管理", () => {
     renderPage(<WarehousesPage />);
     expect(await screen.findByText("OAK1")).toBeTruthy();
     expect(screen.getByText("默认仓")).toBeTruthy();
-    expect(screen.getByText("暂停")).toBeTruthy();
+    // 操作列改为文字链接按钮后按钮文字也是“暂停”，只断言状态标签（变更 iteration-5 #797）
+    expect(screen.getAllByText("暂停").some((el) => el.closest(".ant-tag"))).toBe(true);
     expect(screen.getByText("商家自管")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "新建仓库" }));
@@ -122,9 +123,13 @@ describe("仓库管理", () => {
 
     fireEvent.click(screen.getAllByRole("button", { name: /配送区域/ })[1]);
     dialog = await lastDialog();
-    const area = await within(dialog).findByLabelText("区域");
-    expect((area as HTMLTextAreaElement).value).toBe("!AK, 750");
-    fireEvent.change(area, { target: { value: "TX, !AK" } });
+    // 包含、排除分开用标签输入，不再手写“!AK, 750”（变更 iteration-5 #797）
+    const include = await within(dialog).findByLabelText("配送范围");
+    expect(within(dialog).getByTitle("750")).toBeTruthy();
+    expect(within(dialog).getByTitle("AK")).toBeTruthy();
+    fireEvent.click(within(dialog).getByTitle("750").parentElement!.querySelector(".ant-select-selection-item-remove")!);
+    fireEvent.change(include, { target: { value: "TX" } });
+    fireEvent.keyDown(include, { key: "Enter", code: "Enter", keyCode: 13 });
     fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/service-areas"))).toBe(true));
     expect(calls.find((c) => c.path.endsWith("/service-areas"))!.body).toEqual({
@@ -167,8 +172,8 @@ describe("选仓规则", () => {
     vi.unstubAllGlobals();
   });
 
-  it("解析模拟商品行", () => {
-    expect(parseLines("9001 x2, 9002\n9003*3")).toEqual([
+  it("模拟商品行：空行忽略、数量缺省 1（原手写“9001 x2”改为逐行表单，变更 iteration-5 #797）", () => {
+    expect(toSimLines([{ offerId: " 9001 ", quantity: 2 }, { offerId: "9002" }, { offerId: "" }, { offerId: "9003", quantity: 3 }])).toEqual([
       { offerId: "9001", quantity: "2" },
       { offerId: "9002", quantity: "1" },
       { offerId: "9003", quantity: "3" },
@@ -215,8 +220,11 @@ describe("选仓规则", () => {
     await screen.findByText("整单优先");
     fireEvent.click(screen.getByRole("tab", { name: "模拟" }));
     fireEvent.change(await screen.findByLabelText("收货邮编"), { target: { value: "10001" } });
-    fireEvent.change(screen.getByLabelText("商品"), { target: { value: "9001 x2, 9002" } });
-    fireEvent.click(screen.getByRole("button", { name: "单笔模拟" }));
+    fireEvent.change(screen.getByLabelText("商品 ID 1"), { target: { value: "9001" } });
+    fireEvent.change(screen.getByLabelText("数量 1"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "+ 添加商品" }));
+    fireEvent.change(screen.getByLabelText("商品 ID 2"), { target: { value: "9002" } });
+    fireEvent.click(screen.getByRole("button", { name: /单笔模拟/ }));
     expect(await screen.findByText(/保留仓 2/)).toBeTruthy();
     expect(screen.getByText("缺货")).toBeTruthy();
     const single = calls.find((c) => c.method === "POST")!.body as Record<string, unknown>;
@@ -227,7 +235,7 @@ describe("选仓规则", () => {
       { method: "POST", path: "/api/admin/v1/inventory/sourcing/simulate", body: { trace: [], allocations: [], splitRate: "0.25", avgZone: "3.5", sampleSize: 8 } },
       { path: "/api/admin/v1/inventory/sourcing/rule-chain", body: chain },
     );
-    fireEvent.click(screen.getByRole("button", { name: "历史批量模拟" }));
+    fireEvent.click(screen.getByRole("button", { name: /历史批量模拟/ }));
     expect(await screen.findByText("0.25")).toBeTruthy();
     expect(screen.getByText("3.5")).toBeTruthy();
   });
@@ -258,7 +266,8 @@ describe("选仓规则", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "选仓日志" }));
     expect(await screen.findByText("P1")).toBeTruthy();
-    expect(screen.getAllByText("拆仓").length).toBe(2);
+    // 表头 + 标签；视口内滚动的表格多渲染一份表头，改为断言标签存在（变更 iteration-5 #797）
+    expect(screen.getAllByText("拆仓").some((el) => el.closest(".ant-tag"))).toBe(true);
     fireEvent.change(screen.getByLabelText("按单号搜索"), { target: { value: "P1" } });
     fireEvent.keyDown(screen.getByLabelText("按单号搜索"), { key: "Enter", code: "Enter" });
     await waitFor(() => expect(calls.some((c) => c.path.includes("bizNo=P1"))).toBe(true));

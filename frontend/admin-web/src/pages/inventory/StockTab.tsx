@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Checkbox, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
+import { App, Button, Card, Checkbox, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { adminApi, type StockItem } from "../../api";
 import { t } from "../../i18n";
@@ -22,43 +22,49 @@ export function StockTab() {
 
   return (
     <>
-      <Space style={{ marginBottom: 16 }} wrap>
-        <Select
-          aria-label={t("仓库")}
-          placeholder={t("全部仓库")}
-          allowClear
-          style={{ width: 200 }}
-          value={warehouseId}
-          onChange={(v) => { setPage(1); setWarehouseId(v); }}
-          options={(warehouses.data ?? []).map((w) => ({ value: w.warehouseId!, label: `${w.code} ${w.name}` }))}
-        />
-        <Input.Search
-          aria-label={t("按 offerId / productId 搜索")}
-          placeholder={t("offerId 或 productId")}
-          allowClear
-          style={{ width: 240 }}
-          onSearch={(v) => { setPage(1); setKeyword(v || undefined); }}
-        />
-        <Checkbox checked={lowStockOnly} onChange={(e) => { setPage(1); setLowStockOnly(e.target.checked); }}>
-          {t("只看低库存")}</Checkbox>
-      </Space>
+      <Card size="small" style={{ marginBottom: 16 }}>
+        <Space wrap>
+          <Select
+            aria-label={t("仓库")}
+            placeholder={t("全部仓库")}
+            allowClear
+            style={{ width: 200 }}
+            value={warehouseId}
+            onChange={(v) => { setPage(1); setWarehouseId(v); }}
+            options={(warehouses.data ?? []).map((w) => ({ value: w.warehouseId!, label: `${w.code} ${w.name}` }))}
+          />
+          <Input.Search
+            aria-label={t("按 offerId / productId 搜索")}
+            placeholder={t("商品 ID 或产品 ID")}
+            allowClear
+            style={{ width: 260 }}
+            onSearch={(v) => { setPage(1); setKeyword(v || undefined); }}
+          />
+          <Checkbox checked={lowStockOnly} onChange={(e) => { setPage(1); setLowStockOnly(e.target.checked); }}>
+            {t("只看低库存")}</Checkbox>
+        </Space>
+      </Card>
       <Table<StockItem>
         rowKey={(r) => `${r.offerId}-${r.warehouseId}`}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1250, y: "calc(100vh - 450px)" }}
         loading={stocks.isPending}
         dataSource={stocks.data?.items}
-        pagination={{ current: page, pageSize: 20, total: stocks.data?.total, onChange: setPage }}
+        pagination={{ current: page, pageSize: 20, total: stocks.data?.total, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
-          { title: "offerId", dataIndex: "offerId" },
-          { title: t("商品"), render: (_, r) => r.title ?? r.sellerSku ?? t("产品 {{productId}}", { productId: r.productId }) },
-          { title: t("仓库"), dataIndex: "warehouseCode" },
-          { title: t("可售"), dataIndex: "available" },
-          { title: t("预占"), dataIndex: "locked" },
-          { title: t("已扣减未出库"), dataIndex: "committed" },
-          { title: t("残次"), dataIndex: "defective" },
-          { title: t("安全库存"), dataIndex: "safetyStock" },
-          { title: t("到货通知订阅"), dataIndex: "stockAlertSubscribers", render: (v?: number | string) => v ?? 0 },
+          { title: t("商品 ID"), dataIndex: "offerId", width: 190 },
+          { title: t("商品"), ellipsis: true, render: (_, r) => r.title ?? r.sellerSku ?? t("产品 {{productId}}", { productId: r.productId }) },
+          { title: t("仓库"), dataIndex: "warehouseCode", width: 110 },
+          { title: t("可售"), dataIndex: "available", width: 80, align: "right" },
+          { title: t("预占"), dataIndex: "locked", width: 80, align: "right" },
+          { title: t("待出库"), dataIndex: "committed", width: 90, align: "right", onHeaderCell: () => ({ title: t("已扣减未出库") }) },
+          { title: t("残次"), dataIndex: "defective", width: 80, align: "right" },
+          { title: t("安全库存"), dataIndex: "safetyStock", width: 100, align: "right" },
+          { title: t("到货通知"), dataIndex: "stockAlertSubscribers", width: 100, align: "right", onHeaderCell: () => ({ title: t("到货通知订阅") }), render: (v?: number | string) => v ?? 0 },
           {
             title: t("状态"),
+            width: 190,
             render: (_, r) => (
               <Space size={4}>
                 {r.inStock ? <Tag color="green">{t("有货")}</Tag> : <Tag>{t("无货")}</Tag>}
@@ -66,10 +72,10 @@ export function StockTab() {
               </Space>
             ),
           },
-          { title: t("操作"), render: (_, r) => <Button size="small" onClick={() => setEditing(r)}>{t("安全库存")}</Button> },
+          { title: t("操作"), width: 100, fixed: "right", render: (_, r) => <Button size="small" type="link" onClick={() => setEditing(r)}>{t("安全库存")}</Button> },
         ]}
       />
-      <Modal title={t("安全库存：offer {{value}}", { value: editing?.offerId ?? "" })} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
+      <Modal title={t("设置安全库存：商品 {{value}}", { value: editing?.offerId ?? "" })} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
         {editing && (
           <Form
             layout="vertical"
@@ -89,11 +95,11 @@ export function StockTab() {
               }
             }}
           >
-            <Form.Item label={t("安全库存")} name="safetyStock" rules={[{ required: true, pattern: /^\d+$/, message: t("请输入非负整数") }]}>
-              <Input />
+            <Form.Item label={t("安全库存")} name="safetyStock" extra={t("预留不对外售卖的件数：对外可售 = 可售 − 安全库存")} rules={[{ required: true, pattern: /^\d+$/, message: t("请输入非负整数") }]}>
+              <Input addonAfter={t("件")} />
             </Form.Item>
             <Form.Item label={t("低库存阈值")} name="lowStockThreshold" extra={t("留空使用默认阈值")} rules={[{ pattern: /^\d+$/, message: t("请输入非负整数") }]}>
-              <Input />
+              <Input addonAfter={t("件")} />
             </Form.Item>
             <Button type="primary" htmlType="submit">{t("保存")}</Button>
           </Form>

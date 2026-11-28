@@ -71,7 +71,7 @@ describe("召回单", () => {
     expect(screen.getByText("进行中")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /发起召回/ }));
     const dialog = await lastDialog();
-    fireEvent.change(within(dialog).getByLabelText(/产品 id/), {
+    fireEvent.change(within(dialog).getByLabelText(/产品 ID/), {
       target: { value: "2001, 2002" },
     });
     fireEvent.change(within(dialog).getByLabelText(/公告标题/), {
@@ -102,7 +102,7 @@ describe("召回单", () => {
     renderPage(<RecallsPage />, "/recalls");
     fireEvent.click(await screen.findByRole("button", { name: /发起召回/ }));
     const dialog = await lastDialog();
-    fireEvent.change(within(dialog).getByLabelText(/产品 id/), { target: { value: "2001, 20O2" } });
+    fireEvent.change(within(dialog).getByLabelText(/产品 ID/), { target: { value: "2001, 20O2" } });
     fireEvent.change(within(dialog).getByLabelText(/公告标题/), { target: { value: "Heater recall" } });
     fireEvent.change(within(dialog).getByLabelText(/危害说明/), { target: { value: "Fire" } });
     fireEvent.change(within(dialog).getByLabelText(/公告正文/), { target: { value: "Stop using it." } });

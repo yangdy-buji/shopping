@@ -18,6 +18,8 @@ const STATUS: Record<string, { label: string; color: string }> = {
   WHITELISTED: { label: t("白名单"), color: "blue" },
   CLEARED: { label: t("已消除"), color: "green" },
 };
+/** 命中位置（后端 InspectionHit.field）的中文名。 */
+const HIT_FIELD: Record<string, string> = { Title: t("标题"), "Key Features": t("卖点"), Description: t("描述"), Compliance: t("合规信息") };
 const ACTIONS: Record<string, string> = { delist: t("下架"), reject: t("驳回"), whitelist: t("加白名单") };
 
 /** 已上架商品巡检案件（管理后台 #5）：命中 → 下架 / 驳回 / 白名单，都要写原因并记审计。 */
@@ -38,13 +40,12 @@ export function InspectionCases() {
   const refresh = () => qc.invalidateQueries({ queryKey: ["inspection-cases"] });
   return (
     <div>
-      <Space style={{ marginBottom: 8 }}>
-        <Typography.Title level={5} style={{ margin: 0 }}>
-          {t("已上架商品巡检")}</Typography.Title>
+      <Space style={{ marginBottom: 16 }}>
         <Select
           aria-label={t("案件状态")}
           allowClear
-          style={{ width: 140 }}
+          placeholder={t("全部状态")}
+          style={{ width: 200 }}
           value={status}
           onChange={(v) => {
             setPage(1);
@@ -69,20 +70,22 @@ export function InspectionCases() {
       </Space>
       <Table<Case>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1100, y: "calc(100vh - 500px)" }}
         loading={list.isPending}
         dataSource={list.data?.items}
-        pagination={{ current: page, total: list.data?.total ?? 0, pageSize: 20, onChange: setPage }}
+        pagination={{ current: page, total: list.data?.total ?? 0, pageSize: 20, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
-          { title: "offer", dataIndex: "offerId" },
-          { title: t("商品"), dataIndex: "title" },
-          { title: t("规则版本"), dataIndex: "ruleVersion" },
+          { title: t("商品 ID"), dataIndex: "offerId", width: 190 },
+          { title: t("商品"), dataIndex: "title", width: 220, ellipsis: true },
+          { title: t("规则版本"), dataIndex: "ruleVersion", width: 90, render: (v: number) => `v${v}` },
           {
             title: t("命中"),
             render: (_, r) =>
               (r.hits ?? []).map((h) => (
                 <div key={`${h.ruleCode}:${h.field}:${h.matched}`}>
-                  <Tag>{h.field}</Tag>
+                  <Tag>{HIT_FIELD[h.field ?? ""] ?? h.field}</Tag>
                   {h.matched} <Typography.Text type="secondary">{h.ruleCode}</Typography.Text>
                 </div>
               )),
@@ -90,16 +93,19 @@ export function InspectionCases() {
           {
             title: t("状态"),
             dataIndex: "status",
+            width: 90,
             render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag>,
           },
-          { title: t("处理原因"), dataIndex: "note", render: (v?: string) => v || "—" },
+          { title: t("处理原因"), dataIndex: "note", width: 160, ellipsis: true, render: (v?: string) => v || "—" },
           {
             title: t("操作"),
+            width: 190,
+            fixed: "right",
             render: (_, r) =>
               canAct && r.status === "OPEN" ? (
-                <Space>
+                <Space size={0}>
                   {Object.entries(ACTIONS).map(([action, label]) => (
-                    <Button key={action} size="small" onClick={() => setActing({ row: r, action })}>
+                    <Button key={action} size="small" type="link" danger={action !== "whitelist"} onClick={() => setActing({ row: r, action })}>
                       {label}
                     </Button>
                   ))}

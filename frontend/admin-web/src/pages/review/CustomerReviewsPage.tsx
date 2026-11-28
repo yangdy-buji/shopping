@@ -50,16 +50,20 @@ function QueueTab({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <Table<ReviewTask>
       rowKey="reviewId"
+      size="middle"
+      sticky={{ offsetHeader: 56 }}
+      scroll={{ x: 1100, y: "calc(100vh - 400px)" }}
       loading={q.isLoading}
       dataSource={q.data?.items ?? []}
-      pagination={{ current: page, total: q.data?.total ?? 0, pageSize: 20, onChange: setPage }}
+      pagination={{ current: page, total: q.data?.total ?? 0, pageSize: 20, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
       columns={[
-        { title: t("评价"), dataIndex: "reviewId", render: (v: string, r) => <a onClick={() => onOpen(v)}>{r.followUp ? t("{{v}}（追评）", { v }) : v}</a> },
-        { title: t("商品"), dataIndex: "title" },
-        { title: t("星级"), dataIndex: "rating", render: (v?: number) => (v ? t("{{v}} 星", { v }) : "—") },
+        { title: t("评价"), dataIndex: "reviewId", width: 200, render: (v: string, r) => <a onClick={() => onOpen(v)}>{r.followUp ? t("{{v}}（追评）", { v }) : v}</a> },
+        { title: t("商品"), dataIndex: "title", width: 200, ellipsis: true },
+        { title: t("星级"), dataIndex: "rating", width: 80, render: (v?: number) => (v ? t("{{v}} 星", { v }) : "—") },
         { title: t("内容"), dataIndex: "content", ellipsis: true },
         {
           title: t("待处理"),
+          width: 240,
           render: (_, r) => (
             <Space wrap>
               {r.status === "PENDING" && <Tag color="orange">{t("待审核")}</Tag>}
@@ -71,7 +75,7 @@ function QueueTab({ onOpen }: { onOpen: (id: string) => void }) {
             </Space>
           ),
         },
-        { title: t("提交时间"), dataIndex: "createdAt", render: time },
+        { title: t("提交时间"), dataIndex: "createdAt", width: 170, render: time },
       ]}
     />
   );
@@ -85,7 +89,7 @@ function AllTab({ onOpen }: { onOpen: (id: string) => void }) {
     <>
       <Form
         layout="inline"
-        style={{ marginBottom: 16 }}
+        style={{ marginBottom: 16, rowGap: 12 }}
         onFinish={(v: ReviewFilter) => {
           setPage(1);
           setFilter({ ...v });
@@ -95,7 +99,8 @@ function AllTab({ onOpen }: { onOpen: (id: string) => void }) {
           <Select
             allowClear
             aria-label={t("状态")}
-            style={{ width: 120 }}
+            placeholder={t("全部")}
+            style={{ width: 160 }}
             options={Object.entries(REVIEW_STATUS).map(([value, s]) => ({ value, label: s.label }))}
           />
         </Form.Item>
@@ -103,7 +108,8 @@ function AllTab({ onOpen }: { onOpen: (id: string) => void }) {
           <Select
             allowClear
             aria-label={t("星级")}
-            style={{ width: 100 }}
+            placeholder={t("全部")}
+            style={{ width: 160 }}
             options={[5, 4, 3, 2, 1].map((n) => ({ value: n, label: t("{{n}} 星", { n }) }))}
           />
         </Form.Item>
@@ -111,7 +117,8 @@ function AllTab({ onOpen }: { onOpen: (id: string) => void }) {
           <Select
             allowClear
             aria-label={t("回复")}
-            style={{ width: 110 }}
+            placeholder={t("全部")}
+            style={{ width: 160 }}
             options={[
               { value: "false", label: t("未回复") },
               { value: "true", label: t("已回复") },
@@ -119,27 +126,32 @@ function AllTab({ onOpen }: { onOpen: (id: string) => void }) {
           />
         </Form.Item>
         <Form.Item name="familyId" label={t("款 ID")}>
-          <Input allowClear style={{ width: 180 }} />
+          <Input allowClear style={{ width: 200 }} />
         </Form.Item>
-        <Button htmlType="submit">{t("查询")}</Button>
+        <Button type="primary" htmlType="submit">{t("查询")}</Button>
       </Form>
       <Table<ReviewRow>
         rowKey="reviewId"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1100, y: "calc(100vh - 450px)" }}
         loading={q.isLoading}
         dataSource={q.data?.items ?? []}
-        pagination={{ current: page, total: q.data?.total ?? 0, pageSize: 20, onChange: setPage }}
+        pagination={{ current: page, total: q.data?.total ?? 0, pageSize: 20, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
-          { title: t("评价"), dataIndex: "reviewId", render: (v: string) => <a onClick={() => onOpen(v)}>{v}</a> },
-          { title: t("商品"), dataIndex: "title" },
-          { title: t("星级"), dataIndex: "rating", render: (v?: number) => (v ? t("{{v}} 星", { v }) : t("追评")) },
+          { title: t("评价"), dataIndex: "reviewId", width: 200, render: (v: string) => <a onClick={() => onOpen(v)}>{v}</a> },
+          { title: t("商品"), dataIndex: "title", width: 200, ellipsis: true },
+          { title: t("星级"), dataIndex: "rating", width: 80, render: (v?: number) => (v ? t("{{v}} 星", { v }) : t("追评")) },
           { title: t("内容"), dataIndex: "content", ellipsis: true },
           {
             title: t("状态"),
             dataIndex: "status",
+            width: 100,
             render: (v: string) => <Tag color={REVIEW_STATUS[v]?.color}>{REVIEW_STATUS[v]?.label ?? v}</Tag>,
           },
           {
             title: t("标注"),
+            width: 200,
             render: (_, r) => (
               <Space>
                 {r.incentivized && <Tag color="purple">{t("激励评价")}</Tag>}
@@ -148,7 +160,7 @@ function AllTab({ onOpen }: { onOpen: (id: string) => void }) {
               </Space>
             ),
           },
-          { title: t("提交时间"), dataIndex: "createdAt", render: time },
+          { title: t("提交时间"), dataIndex: "createdAt", width: 170, render: time },
         ]}
       />
     </>
