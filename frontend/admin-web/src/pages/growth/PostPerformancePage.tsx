@@ -92,10 +92,13 @@ export function PostPerformancePage() {
         {t("曝光与互动为平台累计值；点击、访问、订单与销售额按所选归因模型；Pinterest 帖子链接直达商品页，看访问列。")}
       </Typography.Text>
       <Table<PerfPost>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 364px)" }}
         rowKey="postId"
         loading={q.isLoading}
         dataSource={q.data ?? []}
-        pagination={{ pageSize: 20 }}
+        pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         expandable={{
           expandedRowRender: (r) => (
             <Table<PerfVariant> rowKey="variantId" size="small" pagination={false} dataSource={r.variants} columns={variantColumns} />

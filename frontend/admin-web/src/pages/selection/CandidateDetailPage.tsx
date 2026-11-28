@@ -18,13 +18,17 @@ import {
   Space,
   Spin,
   Table,
+  Tabs,
   Tag,
   Tooltip,
+  TreeSelect,
   Typography,
 } from "antd";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router";
+import { catalogApi } from "../../api";
 import { t } from "../../i18n";
+import { leafTreeData } from "../product/CategoriesPage";
 import { useStaffSession } from "../../session";
 import {
   selectionApi,
@@ -46,6 +50,7 @@ import {
   FILTER,
   https,
   LabelTag,
+  METRIC_TYPE,
   ListingStatusTag,
   money,
   NOTE,
@@ -132,6 +137,36 @@ function toContent(v: PreviewForm, p: ListingPreview): ListingContent {
     attributes: p.content.attributes ?? null,
     complianceConfirmed: (p.complianceFlags?.length ?? 0) > 0 ? !!v.complianceConfirmed : false,
   };
+}
+
+/**
+ * 类目：能读到后台类目树时用树选择（只能选叶子类目，可搜索）；没有商品类目查看权限或加载失败时退回输入类目 id。
+ */
+/** 候选状态（选品流水线 selection_candidate.status）。 */
+const CANDIDATE_STATUS: Record<string, { label: string; color?: string }> = {
+  PASSED: { label: t("已通过筛选"), color: "green" },
+  FILTERED: { label: t("被硬过滤"), color: "red" },
+  UNPRICED: { label: t("测算未完成"), color: "orange" },
+  DROPPED: { label: t("已掉出前列") },
+};
+
+function CategoryPicker({ value, onChange, disabled }: { value?: string; onChange?: (v?: string) => void; disabled?: boolean }) {
+  const cats = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories, retry: false, staleTime: 5 * 60_000 });
+  if (!cats.data?.length) return <Input aria-label={t("类目 id")} placeholder={t("类目 id")} value={value} disabled={disabled} onChange={(e) => onChange?.(e.target.value)} />;
+  return (
+    <TreeSelect
+      aria-label={t("类目")}
+      showSearch
+      allowClear
+      treeNodeFilterProp="title"
+      placeholder={t("选择叶子类目")}
+      value={value || undefined}
+      disabled={disabled}
+      onChange={(v) => onChange?.(v ?? undefined)}
+      treeData={leafTreeData(cats.data)}
+      style={{ width: "100%" }}
+    />
+  );
 }
 
 function parse(json?: string | null): Record<string, unknown> | null | "invalid" {
@@ -240,15 +275,7 @@ function RejectModal({ open, busy, onClose, onSubmit }: { open: boolean; busy: b
 }
 
 /** 一键上架七步进度；失败时可重试（可带预览表单里改过的文案），进行中 / 等待中可刷新。 */
-function ListingProgress({
-  listing,
-  canManage,
-  onRetry,
-}: {
-  listing: ListingView;
-  canManage: boolean;
-  onRetry: (decisionId: string, withContent: boolean) => Promise<void>;
-}) {
+function ListingProgress({ listing, canManage, onRetry }: { listing: ListingView; canManage: boolean; onRetry: (decisionId: string, withContent: boolean) => Promise<void> }) {
   const flow = useQuery({ queryKey: ["selection-flow", listing.decisionId], queryFn: () => selectionApi.flow(listing.decisionId), initialData: listing });
   const l = flow.data ?? listing;
   const [busy, setBusy] = useState<"plain" | "content" | null>(null);
@@ -371,7 +398,12 @@ const arr = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
 
 function AiReport({ json }: { json?: string | null }) {
   const r = parse(json);
-  if (r === null) return <Card size="small" title={t("AI 报告")}><Tag color="orange">{t("AI 报告未生成")}</Tag></Card>;
+  if (r === null)
+    return (
+      <Card size="small" title={t("AI 报告")}>
+        <Tag color="orange">{t("AI 报告未生成")}</Tag>
+      </Card>
+    );
   if (r === "invalid")
     return (
       <Card size="small" title={t("AI 报告")}>
@@ -525,11 +557,48 @@ function Workspace({ candidateId, ws, canManage }: { candidateId: string; ws: Ca
       : ws.pendingInboxItemId
         ? t("已提交到「待我处理」，等待批准")
         : !ws.decidable
-      ? t("该候选已有进行中的决定或不能上架")
-      : flags.length && !confirmed
-        ? t("请先勾选合规确认")
-        : null;
+          ? t("该候选已有进行中的决定或不能上架")
+          : flags.length && !confirmed
+            ? t("请先勾选合规确认")
+            : null;
   const decided = !ws.decidable;
+  const evidenceTable = (
+    <Table<EvidenceView>
+      size="small"
+      rowKey={(e) => `${e.sourceCode}|${e.bizDate}|${e.subject}|${e.metricType}`}
+      dataSource={ws.evidence ?? []}
+      pagination={{ pageSize: 10, hideOnSinglePage: true }}
+      scroll={{ x: true }}
+      columns={[
+        { title: t("来源"), dataIndex: "sourceCode" },
+        { title: t("业务日"), dataIndex: "bizDate" },
+        { title: t("主题"), dataIndex: "subject" },
+        { title: t("口径"), render: (_, e) => METRIC_TYPE[e.metricType] ?? e.metricType },
+        { title: t("强度"), render: (_, e) => score(e.strength), align: "right" as const },
+        { title: t("证据链接"), render: (_, e) => <Links urls={e.evidenceUrls ?? []} /> },
+      ]}
+    />
+  );
+  const siblingTable = (
+    <Table<SiblingView>
+      size="small"
+      rowKey="candidateId"
+      dataSource={ws.siblings ?? []}
+      pagination={false}
+      scroll={{ x: true }}
+      columns={[
+        { title: t("名次"), render: (_, s) => s.rank ?? "-" },
+        { title: t("货源图"), render: (_, s) => <Thumb url={s.imageUrl} /> },
+        { title: t("标题"), render: (_, s) => s.title ?? "-" },
+        { title: t("货源价"), render: (_, s) => money(s.sourceCost), align: "right" as const },
+        { title: t("运费"), render: (_, s) => money(s.shippingCost), align: "right" as const },
+        { title: t("建议价"), render: (_, s) => money(s.suggestedPrice), align: "right" as const },
+        { title: t("毛利率"), render: (_, s) => pct(s.marginRate), align: "right" as const },
+        { title: t("综合分"), render: (_, s) => score(s.total), align: "right" as const },
+        { title: t("状态"), render: (_, s) => <LabelTag map={CANDIDATE_STATUS} value={s.status} /> },
+      ]}
+    />
+  );
 
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
@@ -538,18 +607,11 @@ function Workspace({ candidateId, ws, canManage }: { candidateId: string; ws: Ca
           {r?.title ?? t("候选详情")}
         </Typography.Title>
         {d.topicName && <Tag color="blue">{d.topicName}</Tag>}
-        <Tag>{d.status}</Tag>
+        <LabelTag map={CANDIDATE_STATUS} value={d.status} />
         {r && <Typography.Text type="secondary">{t("名次 {{rank}} · 综合分 {{score}}", { rank: r.rank, score: score(r.total) })}</Typography.Text>}
       </Space>
       {!ws.listingEnabled && <Alert type="info" showIcon message={t("一键上架未开启，只能观察 / 驳回")} />}
-      {ws.pendingInboxItemId && (
-        <Alert
-          type="info"
-          showIcon
-          message={t("已提交到「待我处理」，等待批准")}
-          action={<Link to="/agent/inbox">{t("去处理")}</Link>}
-        />
-      )}
+      {ws.pendingInboxItemId && <Alert type="info" showIcon message={t("已提交到「待我处理」，等待批准")} action={<Link to="/agent/inbox">{t("去处理")}</Link>} />}
       {ws.lastDecision && (
         <Alert
           type={ws.lastDecision.decision === "REJECT" ? "warning" : "info"}
@@ -617,11 +679,7 @@ function Workspace({ candidateId, ws, canManage }: { candidateId: string; ws: Ca
               <Form.Item name="description" label={t("描述")} rules={[{ required: true, whitespace: true, message: t("请填写描述") }]}>
                 <Input.TextArea rows={5} />
               </Form.Item>
-              <Form.Item
-                name="imageUrls"
-                label={t("图片（勾选顺序按货源图，第一张为主图）")}
-                rules={[{ required: true, type: "array", min: 1, message: t("至少选一张图片") }]}
-              >
+              <Form.Item name="imageUrls" label={t("图片（勾选顺序按货源图，第一张为主图）")} rules={[{ required: true, type: "array", min: 1, message: t("至少选一张图片") }]}>
                 <Checkbox.Group style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   {(preview.sourceImages ?? []).filter(https).map((u) => (
                     <Checkbox key={u} value={u}>
@@ -635,9 +693,9 @@ function Workspace({ candidateId, ws, canManage }: { candidateId: string; ws: Ca
               </Form.Item>
             </Col>
             <Col xs={24} lg={10}>
-              <Form.Item label={t("类目 id")} extra={preview.categoryPath ?? undefined}>
+              <Form.Item label={t("类目")} extra={preview.categoryPath ?? undefined}>
                 <Form.Item name="categoryId" noStyle>
-                  <Input />
+                  <CategoryPicker />
                 </Form.Item>
               </Form.Item>
               <Form.Item name="brand" label={t("品牌")} extra={t("没有品牌填 Generic")}>
@@ -691,74 +749,68 @@ function Workspace({ candidateId, ws, canManage }: { candidateId: string; ws: Ca
 
       {ws.listing && <ListingProgress listing={ws.listing} canManage={canManage} onRetry={retry} />}
 
-      <Card size="small" title={t("信号证据")}>
-        <Table<EvidenceView>
-          size="small"
-          rowKey={(e) => `${e.sourceCode}|${e.bizDate}|${e.subject}|${e.metricType}`}
-          dataSource={ws.evidence ?? []}
-          pagination={{ pageSize: 10, hideOnSinglePage: true }}
-          scroll={{ x: true }}
-          columns={[
-            { title: t("来源"), dataIndex: "sourceCode" },
-            { title: t("业务日"), dataIndex: "bizDate" },
-            { title: t("主题"), dataIndex: "subject" },
-            { title: t("口径"), dataIndex: "metricType" },
-            { title: t("强度"), render: (_, e) => score(e.strength), align: "right" as const },
-            { title: t("证据链接"), render: (_, e) => <Links urls={e.evidenceUrls ?? []} /> },
-          ]}
-        />
-      </Card>
+      <Tabs
+        items={[
+          {
+            key: "ai",
+            label: t("AI 报告与硬过滤"),
+            forceRender: true,
+            children: (
+              <Space direction="vertical" size={16} style={{ width: "100%" }}>
+                <AiReport json={d.reportJson} />
 
-      <Card size="small" title={t("同主题货源对比")}>
-        <Table<SiblingView>
-          size="small"
-          rowKey="candidateId"
-          dataSource={ws.siblings ?? []}
-          pagination={false}
-          scroll={{ x: true }}
-          columns={[
-            { title: t("名次"), render: (_, s) => s.rank ?? "-" },
-            { title: t("货源图"), render: (_, s) => <Thumb url={s.imageUrl} /> },
-            { title: t("标题"), render: (_, s) => s.title ?? "-" },
-            { title: t("货源价"), render: (_, s) => money(s.sourceCost), align: "right" as const },
-            { title: t("运费"), render: (_, s) => money(s.shippingCost), align: "right" as const },
-            { title: t("建议价"), render: (_, s) => money(s.suggestedPrice), align: "right" as const },
-            { title: t("毛利率"), render: (_, s) => pct(s.marginRate), align: "right" as const },
-            { title: t("综合分"), render: (_, s) => score(s.total), align: "right" as const },
-            { title: t("状态"), dataIndex: "status" },
-          ]}
-        />
-      </Card>
+                <Card size="small" title={t("硬过滤与提示")}>
+                  <Space direction="vertical" style={{ width: "100%" }}>
+                    {(d.filterHits ?? []).length ? (
+                      (d.filterHits ?? []).map((h, i) => (
+                        <span key={`${h.code}-${i}`}>
+                          <Tag color="red">{FILTER[h.code] ?? h.code}</Tag>
+                          {h.detail && <Typography.Text type="secondary">{h.detail}</Typography.Text>}
+                        </span>
+                      ))
+                    ) : (
+                      <Typography.Text type="secondary">{t("未命中硬过滤")}</Typography.Text>
+                    )}
+                    {(d.notes ?? []).map((n) => (
+                      <Typography.Text key={n} type="warning">
+                        {NOTE[n] ?? n}
+                      </Typography.Text>
+                    ))}
+                  </Space>
+                </Card>
+              </Space>
+            ),
+          },
+          {
+            key: "cost",
+            label: t("成本与评分"),
+            forceRender: true,
+            children: (
+              <Space direction="vertical" size={16} style={{ width: "100%" }}>
+                <CostBreakdown ws={ws} />
 
-      <CostBreakdown ws={ws} />
-
-      {r?.dimensions?.length ? (
-        <Card size="small" title={t("各维度分")}>
-          <Dimensions dims={r.dimensions} />
-        </Card>
-      ) : null}
-
-      <AiReport json={d.reportJson} />
-
-      <Card size="small" title={t("硬过滤与提示")}>
-        <Space direction="vertical" style={{ width: "100%" }}>
-          {(d.filterHits ?? []).length ? (
-            (d.filterHits ?? []).map((h, i) => (
-              <span key={`${h.code}-${i}`}>
-                <Tag color="red">{FILTER[h.code] ?? h.code}</Tag>
-                {h.detail && <Typography.Text type="secondary">{h.detail}</Typography.Text>}
-              </span>
-            ))
-          ) : (
-            <Typography.Text type="secondary">{t("未命中硬过滤")}</Typography.Text>
-          )}
-          {(d.notes ?? []).map((n) => (
-            <Typography.Text key={n} type="warning">
-              {NOTE[n] ?? n}
-            </Typography.Text>
-          ))}
-        </Space>
-      </Card>
+                {r?.dimensions?.length ? (
+                  <Card size="small" title={t("各维度分")}>
+                    <Dimensions dims={r.dimensions} />
+                  </Card>
+                ) : null}
+              </Space>
+            ),
+          },
+          {
+            key: "evidence",
+            label: t("信号证据（{{n}}）", { n: ws.evidence?.length ?? 0 }),
+            forceRender: true,
+            children: evidenceTable,
+          },
+          {
+            key: "siblings",
+            label: t("同主题货源（{{n}}）", { n: ws.siblings?.length ?? 0 }),
+            forceRender: true,
+            children: siblingTable,
+          },
+        ]}
+      />
 
       <RejectModal
         open={rejecting}

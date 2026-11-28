@@ -98,9 +98,12 @@ function PromotionsTab() {
       </Space>
       <Table<PromotionItem>
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
         loading={list.isPending}
         dataSource={list.data?.items}
-        pagination={{ current: page, total: list.data?.total, pageSize: 20, onChange: setPage }}
+        pagination={{ current: page, total: list.data?.total, pageSize: 20, showTotal: (n) => tr("共 {{n}} 条", { n }), onChange: setPage }}
         columns={[
           { title: tr("名称"), dataIndex: "name" },
           { title: tr("类型"), dataIndex: "type", render: (v: string) => PROMOTION_TYPE[v] ?? v },
@@ -120,11 +123,11 @@ function PromotionsTab() {
             render: (_, p) => (
               <Space size={4} wrap>
                 {(p.status === "DRAFT" || p.status === "PAUSED") && (
-                  <Button size="small" onClick={() => setEditing(p)}>
+                  <Button type="link" size="small" onClick={() => setEditing(p)}>
                     {tr("编辑")}</Button>
                 )}
                 {promotionActions(p.status).map((a) => (
-                  <Button key={a.status} size="small" onClick={() => change(p, a.status, a.label)}>
+                  <Button key={a.status} type="link" size="small" onClick={() => change(p, a.status, a.label)}>
                     {a.label}
                   </Button>
                 ))}

@@ -147,6 +147,9 @@ export function HomeConfigPage() {
     >
       <Table<FloorItem>
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 314px)" }}
         loading={floors.isPending}
         dataSource={list}
         pagination={false}

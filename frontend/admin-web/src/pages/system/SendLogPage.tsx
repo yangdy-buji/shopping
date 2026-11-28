@@ -69,10 +69,12 @@ function LogTab() {
       {result.isError && <Alert type="error" showIcon message={errorMessage(result.error, t("查询失败"))} style={{ marginBottom: 12 }} />}
       <Table<NotifySendLogItem>
         rowKey="messageNo"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
         loading={result.isFetching}
         dataSource={result.data?.items}
-        pagination={{ current: page, pageSize: 20, total: result.data?.total, onChange: setPage }}
+        pagination={{ current: page, pageSize: 20, total: result.data?.total, showTotal: (n) => t("共 {{n}} 条", { n }), onChange: setPage }}
         columns={[
           { title: t("时间"), dataIndex: "createdAt", render: time },
           { title: t("消息号"), dataIndex: "messageNo", render: (v: string) => <code>{v}</code> },

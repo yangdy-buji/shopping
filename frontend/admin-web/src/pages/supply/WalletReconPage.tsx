@@ -82,11 +82,12 @@ export function WalletReconPage() {
         </Space>
         {diffs.error && <Alert type="error" showIcon message={errorMessage(diffs.error, t("加载失败"))} />}
         <Table<ReconDiff>
+          size="middle"
+          sticky={{ offsetHeader: 56 }}
+          scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
           rowKey="id"
-          size="small"
           loading={diffs.isPending}
           dataSource={diffs.data ?? []}
-          scroll={{ x: true }}
           columns={[
             { title: t("业务日"), dataIndex: "businessDay" },
             { title: t("连接"), dataIndex: "connectionId", render: (v: string) => <code>{v}</code> },

@@ -173,6 +173,9 @@ export function AccountsPage() {
         </Button>
       ) : null}
       <Table<Account>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 344px)" }}
         rowKey="accountId"
         loading={list.isLoading}
         dataSource={list.data ?? []}

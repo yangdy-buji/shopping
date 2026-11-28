@@ -85,6 +85,9 @@ export function BioPage({ accountId: fixedId }: { accountId?: string } = {}) {
         </Button>
       ) : null}
       <Table<BioEntry>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 344px)" }}
         rowKey="entryId"
         loading={list.isLoading}
         dataSource={list.data ?? []}

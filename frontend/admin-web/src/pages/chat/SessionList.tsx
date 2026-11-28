@@ -1,4 +1,4 @@
-import { Badge, Empty, Spin, Tag, Typography } from "antd";
+import { Badge, Empty, Spin, Tag, theme, Typography } from "antd";
 import { label } from "../../dict";
 import { t } from "../../i18n";
 import { FOLLOWUP, LANGUAGE, STATUS, STATUS_COLOR, time, type ChatSession } from "./chatApi";
@@ -15,6 +15,7 @@ export function SessionList({
   selected?: string;
   onSelect: (s: ChatSession) => void;
 }) {
+  const { token } = theme.useToken();
   if (loading) return <Spin />;
   if (!items.length) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("没有会话")} />;
   return (
@@ -31,11 +32,11 @@ export function SessionList({
               textAlign: "left",
               cursor: "pointer",
               border: "1px solid",
-              borderColor: s.id === selected ? "#1677ff" : "#f0f0f0",
-              background: "#fff",
+              borderColor: s.id === selected ? token.colorPrimary : token.colorBorderSecondary,
+              background: s.id === selected ? token.colorPrimaryBg : token.colorBgContainer,
               borderRadius: 8,
-              padding: 8,
-              marginBottom: 8,
+              padding: "6px 8px",
+              marginBottom: 6,
               font: "inherit",
             }}
           >

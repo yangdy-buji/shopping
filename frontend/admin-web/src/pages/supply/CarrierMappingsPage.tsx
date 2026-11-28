@@ -67,8 +67,10 @@ export function CarrierMappingsPage() {
       />
       {list.error && <Alert type="error" showIcon message={errorMessage(list.error, t("加载失败"))} />}
       <Table<CarrierMapping>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 314px)" }}
         rowKey="id"
-        size="small"
         loading={list.isFetching}
         dataSource={list.data ?? []}
         columns={[

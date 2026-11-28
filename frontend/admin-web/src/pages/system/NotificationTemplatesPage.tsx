@@ -171,7 +171,9 @@ function TemplatesTab() {
       <Input.Search placeholder={tr("按模板编码搜索")} allowClear aria-label={tr("按模板编码搜索")} style={{ width: 320, marginBottom: 12 }} onSearch={setKeyword} />
       <Table<NotifyTemplateItem>
         rowKey={(t) => `${t.templateCode}:${t.channel}:${t.locale}`}
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
         loading={list.isPending}
         dataSource={rows}
         columns={[
@@ -239,7 +241,9 @@ function MappingsTab() {
         {tr("事件由代码监听，这里只能启停、调整渠道与加发送前过滤；渠道须有该模板的生效版本。“代码判定”是监听器里已实现的条件（只读说明）。")}</Typography.Paragraph>
       <Table<NotifyMappingItem>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
         loading={list.isPending}
         dataSource={list.data}
         pagination={{ pageSize: 50 }}

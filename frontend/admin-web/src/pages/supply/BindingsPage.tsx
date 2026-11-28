@@ -98,11 +98,12 @@ export function BindingsPage() {
       </Space>
       {list.error && <Alert type="error" showIcon message={errorMessage(list.error, t("加载失败"))} />}
       <Table<Binding>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 324px)" }}
         rowKey="bindingId"
-        size="small"
         loading={list.isPending}
         dataSource={list.data ?? []}
-        scroll={{ x: true }}
         columns={[
           { title: "offerId", dataIndex: "offerId", render: (v: string) => <code>{v}</code> },
           { title: t("供应商"), dataIndex: "supplierId", render: (v: string) => supplierOptions.find((o) => o.value === v)?.label ?? v },

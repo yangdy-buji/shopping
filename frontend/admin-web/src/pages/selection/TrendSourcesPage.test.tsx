@@ -56,8 +56,28 @@ const youtube = {
 };
 
 const runs = [
-  { bizDate: "2026-11-18", sourceCode: "youtube", phase: "DISCOVER", status: "FAILED", signalCount: 0, errorKind: "QUOTA_EXCEEDED", attempts: 3, startedAt: "2026-11-18T09:00:00Z", finishedAt: "2026-11-18T09:05:00Z" },
-  { bizDate: "2026-11-18", sourceCode: "internal", phase: "DISCOVER", status: "SUCCEEDED", signalCount: 12, errorKind: null, attempts: 1, startedAt: "2026-11-18T09:00:00Z", finishedAt: "2026-11-18T09:01:00Z" },
+  {
+    bizDate: "2026-11-18",
+    sourceCode: "youtube",
+    phase: "DISCOVER",
+    status: "FAILED",
+    signalCount: 0,
+    errorKind: "QUOTA_EXCEEDED",
+    attempts: 3,
+    startedAt: "2026-11-18T09:00:00Z",
+    finishedAt: "2026-11-18T09:05:00Z",
+  },
+  {
+    bizDate: "2026-11-18",
+    sourceCode: "internal",
+    phase: "DISCOVER",
+    status: "SUCCEEDED",
+    signalCount: 12,
+    errorKind: null,
+    attempts: 1,
+    startedAt: "2026-11-18T09:00:00Z",
+    finishedAt: "2026-11-18T09:01:00Z",
+  },
 ];
 
 const signals = [
@@ -121,7 +141,7 @@ describe("热度来源", () => {
     expect(screen.getByRole("switch", { name: "启用 youtube" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("switch", { name: "启用 manual" }).hasAttribute("disabled")).toBe(true);
     expect((screen.getByLabelText("权重 youtube") as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByRole("button", { name: /导\s*入/ }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "导入线索" }).hasAttribute("disabled")).toBe(true);
   });
 
   it("只有 selection:read 时不显示导入按钮、开关禁用", async () => {
@@ -129,7 +149,7 @@ describe("热度来源", () => {
     renderPage(<TrendSourcesPage />);
     await screen.findByText("YouTube Data API");
     await waitFor(() => expect(calls.some((c) => c.path === "/api/admin/v1/session")).toBe(true));
-    expect(screen.queryByRole("button", { name: /导\s*入/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "导入线索" })).toBeNull();
     expect(screen.getByRole("switch", { name: "启用 youtube" }).hasAttribute("disabled")).toBe(true);
   });
 
@@ -172,18 +192,49 @@ describe("热度来源", () => {
     );
   });
 
+  it("逐行填写导入：前端组装 rows 提交，链接须 https", async () => {
+    serve(...routes(true));
+    renderPage(<TrendSourcesPage />);
+    await screen.findByText("YouTube Data API");
+    const open = screen.getByRole("button", { name: "导入线索" });
+    await waitFor(() => expect(open.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(open);
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("关键词 1"), { target: { value: " standing desk " } });
+    fireEvent.change(within(dialog).getByLabelText("链接 1"), { target: { value: "http://example.com/a" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "+ 添加一行" }));
+    fireEvent.change(await within(dialog).findByLabelText("关键词 2"), { target: { value: "lamp" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /导\s*入/ }));
+    expect(await within(dialog).findByText("链接须以 https:// 开头")).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.change(within(dialog).getByLabelText("链接 1"), { target: { value: "https://example.com/a" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /导\s*入/ }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST" && c.path === "/api/admin/v1/selection/signals/import")?.body).toEqual({
+        rows: [
+          { keyword: "standing desk", link: "https://example.com/a", note: null },
+          { keyword: "lamp", link: null, note: null },
+        ],
+      }),
+    );
+    expect(await screen.findByText("新增 2 条，重复 1 条，丢弃 1 条")).toBeTruthy();
+  });
+
   it("CSV 导入调用 POST 并显示结果", async () => {
     serve(...routes(true));
     renderPage(<TrendSourcesPage />);
     await screen.findByText("YouTube Data API");
+    const open = screen.getByRole("button", { name: "导入线索" });
+    await waitFor(() => expect(open.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(open);
+    const dialog = await lastDialog();
+    fireEvent.click(within(dialog).getByText("粘贴 CSV"));
     const csv = "keyword,link,note\nstanding desk,https://example.com/a,\nlamp,,";
-    fireEvent.change(screen.getByLabelText("线索 CSV"), { target: { value: csv } });
-    const btn = screen.getByRole("button", { name: /导\s*入/ });
+    fireEvent.change(await within(dialog).findByLabelText("线索 CSV"), { target: { value: csv } });
+    const btn = within(dialog).getByRole("button", { name: /导\s*入/ });
     await waitFor(() => expect(btn.hasAttribute("disabled")).toBe(false));
     fireEvent.click(btn);
-    await waitFor(() =>
-      expect(calls.find((c) => c.method === "POST" && c.path === "/api/admin/v1/selection/signals/import")?.body).toEqual({ csv }),
-    );
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path === "/api/admin/v1/selection/signals/import")?.body).toEqual({ csv }));
     expect(await screen.findByText("新增 2 条，重复 1 条，丢弃 1 条")).toBeTruthy();
   });
 });

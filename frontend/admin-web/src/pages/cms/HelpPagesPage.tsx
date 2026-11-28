@@ -215,7 +215,9 @@ export function HelpPagesPage() {
       />
       <Table<CmsPageItem>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 364px)" }}
         loading={list.isPending}
         dataSource={list.data?.filter((p) => (p.type ?? "HELP") === tab)}
         pagination={false}

@@ -544,6 +544,8 @@ describe("PublishPage", () => {
       { method: "POST", path: `${B}/publish/rollback`, body: { runId: "9" } },
     ]);
     renderPage(<PublishPage />);
+    // 回滚候选收在「回滚」页签里（变更 5-#799）
+    fireEvent.click(await screen.findByRole("tab", { name: /回滚（1）/ }));
     const btn = await screen.findByRole("button", { name: /回滚到此版本/ });
     expect(screen.getAllByRole("button", { name: /回滚到此版本/ })).toHaveLength(1);
     expect(screen.getByText(/回滚目标里有已封禁的产品/)).toBeTruthy();

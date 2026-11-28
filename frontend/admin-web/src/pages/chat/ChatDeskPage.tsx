@@ -1,4 +1,4 @@
-import { Alert, Card, Empty, Segmented, Typography } from "antd";
+import { Alert, Card, Empty, Radio, Typography } from "antd";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { t } from "../../i18n";
@@ -43,37 +43,47 @@ export function ChatDeskPage() {
   const off = desk.data?.enabled === false;
   return (
     <div>
-      <Typography.Title level={4}>{t("在线接待")}</Typography.Title>
+      <Typography.Title level={4} style={{ marginTop: 0 }}>
+        {t("在线接待")}
+      </Typography.Title>
       {off ? <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={t("在线聊天开关没有打开：只能查看，不能接待。")} /> : null}
       {!off && perms.canServe && presence.data?.status === "OFFLINE" ? (
         <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t("你现在是离线：在右上角切换到在线后，新会话才会排给你。")} />
       ) : null}
       {desk.error ? <LoadError error={desk.error} onRetry={() => void desk.refetch()} /> : null}
-      <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
-        <Card size="small" style={{ flex: "0 0 320px", maxWidth: "100%" }}>
-          <Segmented<Tab>
-            block
-            vertical
+      <div style={{ display: "flex", gap: 16, alignItems: "stretch", height: "calc(100vh - 184px)", minHeight: 480 }}>
+        <Card
+          size="small"
+          style={{ flex: "0 0 300px", display: "flex", flexDirection: "column", height: "100%" }}
+          styles={{ body: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 } }}
+        >
+          <Radio.Group
+            aria-label={t("会话队列")}
+            optionType="button"
+            buttonStyle="solid"
+            size="small"
             value={tab}
-            onChange={setTab}
-            style={{ marginBottom: 12 }}
+            onChange={(e) => setTab(e.target.value as Tab)}
+            style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4, marginBottom: 12, textAlign: "center" }}
             options={[
               ...TABS.map(({ key, text }) => ({ value: key as Tab, label: `${text}（${desk.data?.[key]?.total ?? 0}）` })),
               { value: "history" as Tab, label: t("历史会话") },
             ]}
           />
-          {tab === "history" ? (
-            <HistoryList canManage={perms.canManage} selected={selected} onSelect={open} />
-          ) : (
-            <>
-              <SessionList items={queueItems(desk.data, tab)} loading={desk.isPending} selected={selected} onSelect={open} />
-              {(desk.data?.[tab]?.total ?? 0) > queueItems(desk.data, tab).length ? (
-                <Typography.Text type="secondary">{t("只显示最靠前的 {{n}} 个，其余到历史会话里找", { n: queueItems(desk.data, tab).length })}</Typography.Text>
-              ) : null}
-            </>
-          )}
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+            {tab === "history" ? (
+              <HistoryList canManage={perms.canManage} selected={selected} onSelect={open} />
+            ) : (
+              <>
+                <SessionList items={queueItems(desk.data, tab)} loading={desk.isPending} selected={selected} onSelect={open} />
+                {(desk.data?.[tab]?.total ?? 0) > queueItems(desk.data, tab).length ? (
+                  <Typography.Text type="secondary">{t("只显示最靠前的 {{n}} 个，其余到历史会话里找", { n: queueItems(desk.data, tab).length })}</Typography.Text>
+                ) : null}
+              </>
+            )}
+          </div>
         </Card>
-        <Card size="small" style={{ flex: "1 1 480px", minWidth: 0 }}>
+        <Card size="small" style={{ flex: "1 1 480px", minWidth: 0, height: "100%", overflowY: "auto" }}>
           {selected ? (
             <Conversation key={selected} id={selected} listed={findListed(desk.data, selected)} drafts={drafts} deskEnabled={!off} />
           ) : (

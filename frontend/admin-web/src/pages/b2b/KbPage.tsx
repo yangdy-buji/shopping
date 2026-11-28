@@ -243,7 +243,9 @@ export function KbPage() {
       {q.isError && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
       <Table<B2bKbArticle>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 314px)" }}
         loading={q.isPending}
         dataSource={q.data ?? []}
         pagination={false}
@@ -266,7 +268,7 @@ export function KbPage() {
           {
             title: t("操作"),
             render: (_, r) => (
-              <Button size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.code ?? "" })}>
+              <Button type="link" size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.code ?? "" })}>
                 {perms.canKb ? t("编辑") : t("查看")}
               </Button>
             ),

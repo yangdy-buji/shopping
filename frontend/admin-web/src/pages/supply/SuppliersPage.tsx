@@ -198,11 +198,12 @@ export function SuppliersPage() {
       </Typography.Paragraph>
       {suppliers.error && <Alert type="error" showIcon message={errorMessage(suppliers.error, t("加载失败"))} />}
       <Table<Supplier>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
         rowKey="supplierId"
-        size="small"
         loading={suppliers.isPending}
         dataSource={suppliers.data ?? []}
-        scroll={{ x: true }}
         expandable={{
           expandedRowRender: (s) => <Connections supplier={s} canManage={canManage} onEdit={(c) => open({ kind: "connection", supplier: s, connection: c })} />,
         }}

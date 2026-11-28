@@ -199,12 +199,13 @@ export function AssetsPage() {
       </Space>
       {list.error && <Alert type="error" showIcon message={errorMessage(list.error, t("加载失败"))} />}
       <Table<Asset>
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
         rowKey="assetId"
         loading={list.isLoading}
         dataSource={list.data?.items ?? []}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total ?? 0, onChange: setPage, hideOnSinglePage: true }}
-        scroll={{ x: true }}
+        pagination={{ current: page, pageSize: 20, total: list.data?.total ?? 0, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
+        scroll={{ x: "max-content", y: "calc(100vh - 344px)" }}
         columns={[
           { title: "ID", dataIndex: "assetId" },
           {
@@ -233,7 +234,7 @@ export function AssetsPage() {
             title: t("操作"),
             render: (_, a) =>
               canEdit ? (
-                <Button size="small" onClick={() => setEditing(a)}>
+                <Button type="link" size="small" onClick={() => setEditing(a)}>
                   {t("改授权")}
                 </Button>
               ) : null,

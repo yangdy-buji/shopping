@@ -40,6 +40,9 @@ export function CouponsTab() {
       </Space>
       <Table<CouponItem>
         rowKey="couponId"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
         loading={!!buyerId && list.isPending}
         dataSource={list.data?.items}
         pagination={false}
@@ -56,7 +59,7 @@ export function CouponsTab() {
             title: t("操作"),
             render: (_, c) =>
               (c.status === "AVAILABLE" || c.status === "EXPIRED") && (
-                <Button size="small" danger onClick={() => voidCoupon(c)}>
+                <Button type="link" size="small" danger onClick={() => voidCoupon(c)}>
                   {t("作废")}</Button>
               ),
           },
