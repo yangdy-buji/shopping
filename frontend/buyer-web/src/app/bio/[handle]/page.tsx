@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { BioLinks } from "@/components/bio/bio-links";
-import { fetchBio } from "@/lib/bio";
+import { notFound } from "next/navigation";
+import { fetchBioByHandle } from "@/lib/bio";
 
 type Props = { params: Promise<{ handle: string }> };
 
@@ -15,5 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function BioHandlePage({ params }: Props) {
   const { handle } = await params;
-  return <BioLinks page={await fetchBio(decodeURIComponent(handle))} />;
+  const page = await fetchBioByHandle(decodeURIComponent(handle));
+  if (page === "notFound") notFound();
+  return <BioLinks page={page} />;
 }

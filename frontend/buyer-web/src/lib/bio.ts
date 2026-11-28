@@ -1,4 +1,4 @@
-import type { BuyerComponents } from "@yuanyuan/api-client";
+import { ApiError, type BuyerComponents } from "@yuanyuan/api-client";
 import { serverFetchPublic } from "./api";
 
 type S = BuyerComponents["schemas"];
@@ -17,6 +17,20 @@ export async function fetchBio(handle?: string): Promise<BioPageData | null> {
   try {
     return await serverFetchPublic<BioPageData>(path, { next: { revalidate: BIO_REVALIDATE_SECONDS, tags: ["growth:bio"] } });
   } catch {
+    return null;
+  }
+}
+
+/**
+ * 按账号名的 link-in-bio 页：账号不存在（后端 404）时返回 "notFound"，页面据此出 404；后端不可用时与 fetchBio 相同返回 null（空状态）。
+ */
+export async function fetchBioByHandle(handle: string): Promise<BioPageData | null | "notFound"> {
+  try {
+    return await serverFetchPublic<BioPageData>(`/api/buyer/v1/growth/bio/${encodeURIComponent(handle)}`, {
+      next: { revalidate: BIO_REVALIDATE_SECONDS, tags: ["growth:bio"] },
+    });
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return "notFound";
     return null;
   }
 }

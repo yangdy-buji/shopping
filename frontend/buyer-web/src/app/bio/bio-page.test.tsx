@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BioHandlePage from "./[handle]/page";
 import BioPage, { generateMetadata } from "./page";
 import { liveEntries } from "@/lib/bio";
+import { ApiError } from "@yuanyuan/api-client";
 
 const fetched = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock("@/lib/api", () => ({ serverFetchPublic: fetched.fn }));
@@ -49,6 +50,13 @@ describe("link-in-bio 页（平台 SPI G4）", () => {
     expect(screen.getByRole("heading", { level: 1, name: "VSmall" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Old deal" })).toBeNull();
     expect(screen.getByRole("link", { name: "New arrival" })).toBeTruthy();
+  });
+
+  it("不存在的账号名（后端 404）：出 404 页，不渲染以该名字为标题的空壳页", async () => {
+    fetched.fn.mockImplementation(() =>
+      Promise.reject(new ApiError(404, { code: "COMMON_NOT_FOUND", message: "not found" })),
+    );
+    await expect(BioHandlePage({ params: Promise.resolve({ handle: "no-such-shop" }) })).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/);
   });
 
   it("后端不可用时显示空状态，不报错", async () => {

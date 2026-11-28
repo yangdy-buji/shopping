@@ -15,6 +15,12 @@ public interface BioApi {
     BioPage entries(String handle);
 
     /**
+     * 按账号名的主页是否存在：开关 growth.bio 打开，且有同名（忽略大小写与 @）的启用中 Instagram / TikTok 账号。
+     * 不存在时买家站 /bio/{账号名} 返回 404（不做空壳页，2026-11-28 staging 走查）。
+     */
+    boolean hasPage(String handle);
+
+    /**
      * @param handle 规范化后的账号名（全部账号时为空）
      * @param displayName 账号显示名（全部账号或没有时为空）
      */
