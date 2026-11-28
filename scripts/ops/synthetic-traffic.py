@@ -54,6 +54,9 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import passport_login  # noqa: E402  员工登录 PASSPORT 模式（变更 5-#785）
+
 STAGING = {
     "project": "shop-staging",
     "buyer": "http://localhost:9000",
@@ -230,6 +233,16 @@ class Synthetic:
     # ------------------------------------------------ 管理员
 
     def admin_login(self):
+        if self.passport_mode():
+            # 员工登录 PASSPORT 模式（变更 5-#785）：用 Passport 测试员工（账号文件 PASSPORT_STAFF_FILE，缺省
+            # ~/.config/yuanyuan/staging-walk-staff.json；键 SYNTHETIC_PASSPORT_ACCOUNT，缺省 admin）经授权码流程登录
+            try:
+                passport_login.admin_login(STAGING["admin"], self.admin.jar, passport_login.load_account(
+                    os.environ.get("SYNTHETIC_PASSPORT_ACCOUNT") or "admin"))
+            except passport_login.PassportLoginError as e:
+                raise SyntheticError(f"管理员经 Passport 登录失败：{e}") from e
+            self.admin.get("/api/admin/v1/session")
+            return
         email = os.environ.get("SYNTHETIC_ADMIN_EMAIL") or self.secrets.get("BOOTSTRAP_ADMIN_EMAIL")
         password = os.environ.get("SYNTHETIC_ADMIN_PASSWORD") or self.secrets.get("BOOTSTRAP_ADMIN_PASSWORD")
         if not email or not password:
@@ -255,6 +268,10 @@ class Synthetic:
             totp_file.chmod(0o600)
             print(f"  管理员首次绑定 TOTP，密钥已保存到 {totp_file}")
         self.admin.get("/api/admin/v1/session")
+
+    def passport_mode(self) -> bool:
+        status, cfg = self.admin.request("GET", "/api/admin/v1/auth/config", check=False)
+        return status == 200 and (cfg or {}).get("mode") == "PASSPORT"
 
     # ------------------------------------------------ 合成目录（复用）
 

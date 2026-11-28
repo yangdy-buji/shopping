@@ -82,6 +82,18 @@ class Skip(Exception):
 
 # ------------------------------------------------------------------ 复用导入脚本的后台客户端与 TOTP
 
+sys.path.insert(0, str(REPO / "scripts" / "lib"))
+import passport_login  # noqa: E402  员工登录 PASSPORT 模式时经 Passport 登录（变更 5-#785）
+
+
+def _passport_mode(admin_base: str) -> bool:
+    try:
+        with urllib.request.urlopen(admin_base.rstrip("/") + "/api/admin/v1/auth/config", timeout=15) as r:
+            return json.loads(r.read() or b"{}").get("mode") == "PASSPORT"
+    except Exception:
+        return False
+
+
 _spec = importlib.util.spec_from_file_location("b2b_import_site_catalog", REPO / "scripts" / "b2b" / "import_site_catalog.py")
 _imp = importlib.util.module_from_spec(_spec)
 sys.modules.setdefault("b2b_import_site_catalog", _imp)
@@ -224,6 +236,13 @@ class Ctx:
         return env.get("DEMO_ADMIN_EMAIL") or "admin@example.test", password, secret
 
     def login(self, a: Admin) -> None:
+        if _passport_mode(a.base):
+            # 员工登录 PASSPORT 模式（变更 5-#785）：用账号文件里的 Passport 测试员工（键 B2B_PASSPORT_ADMIN，缺省 admin）
+            try:
+                passport_login.admin_login(a.base, a.jar, passport_login.load_account(self.env.get("B2B_PASSPORT_ADMIN") or "admin"))
+            except passport_login.PassportLoginError as e:
+                raise StepFail(f"管理员经 Passport 登录失败：{e}") from e
+            return
         try:
             email, password, secret = self.credentials()
         except ConfigError as e:
