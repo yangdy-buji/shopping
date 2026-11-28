@@ -253,6 +253,8 @@ describe("巡检与时限操作", () => {
       },
     );
     renderPage(<CsSettingsPage />);
+    // 队列与处理时限分两个页签（变更 5-#798），先切到“处理时限”
+    fireEvent.click(await screen.findByRole("tab", { name: "处理时限" }));
     fireEvent.click(await screen.findByRole("button", { name: /修\s*改/ }));
     const dialog = await waitFor(lastDialog);
     fireEvent.change(within(dialog).getByLabelText("首次响应分钟"), { target: { value: "15" } });

@@ -14,6 +14,15 @@ import {
 } from "./virtualApi";
 import { t } from "../../i18n";
 
+/** 状态码 → Tag 颜色（成功 green、处理中 blue、警告 orange、失败 red、已结束 default）。 */
+const STATUS_COLOR: Record<string, string> = {
+  AVAILABLE: "green", VALID: "green", ACTIVE: "green", OPEN: "green", SUCCEEDED: "green",
+  ALLOCATED: "blue", PENDING_REVIEW: "blue", PENDING: "blue", PROCESSING: "processing", CREATED: "blue",
+  EXPIRING: "orange", ON_LEAVE: "orange", SUSPENDED: "orange",
+  EXPIRED: "red", REJECTED: "red", FAILED: "red",
+  VOIDED: "default", LEFT: "default", CLOSED: "default", CANCELED: "default",
+};
+
 type ImportValues = { offerId: string; batchNo: string; codes: string };
 
 /**
@@ -171,7 +180,7 @@ export function CredentialPoolPage() {
           columns={[
             { title: t("批次"), dataIndex: "batchNo" },
             { title: t("指纹"), dataIndex: "fingerprint" },
-            { title: t("状态"), dataIndex: "status", render: (v: string) => POOL_STATUS_LABELS[v] ?? v },
+            { title: t("状态"), dataIndex: "status", render: (v: string) => <Tag color={STATUS_COLOR[v]}>{POOL_STATUS_LABELS[v] ?? v}</Tag> },
             {
               title: t("操作"),
               render: (_, r) =>

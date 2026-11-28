@@ -26,7 +26,7 @@ export function CasesPage({ title = t("客服队列"), types }: { title?: string
     <Card title={title}>
       <Form
         layout="inline"
-        style={{ marginBottom: 16 }}
+        style={{ marginBottom: 16, rowGap: 8 }}
         initialValues={initialSla ? { sla: initialSla } : undefined}
         onFinish={(v: CaseFilter) => {
           setPage(1);
@@ -37,7 +37,7 @@ export function CasesPage({ title = t("客服队列"), types }: { title?: string
           <Select
             allowClear
             aria-label={t("状态")}
-            style={{ width: 120 }}
+            style={{ width: 200 }}
             options={Object.entries(CASE_STATUS).map(([value, s]) => ({ value, label: s.label }))}
           />
         </Form.Item>
@@ -45,7 +45,7 @@ export function CasesPage({ title = t("客服队列"), types }: { title?: string
           <Select
             allowClear
             aria-label={t("类型")}
-            style={{ width: 120 }}
+            style={{ width: 200 }}
             options={typeOptions.map(([value, label]) => ({ value, label }))}
           />
         </Form.Item>
@@ -53,7 +53,7 @@ export function CasesPage({ title = t("客服队列"), types }: { title?: string
           <Select
             allowClear
             aria-label={t("时限")}
-            style={{ width: 120 }}
+            style={{ width: 200 }}
             options={[
               { value: "BREACHING", label: t("即将超时") },
               { value: "BREACHED", label: t("已超时") },
@@ -62,7 +62,7 @@ export function CasesPage({ title = t("客服队列"), types }: { title?: string
           />
         </Form.Item>
         <Form.Item name="keyword" label={t("关键字")}>
-          <Input allowClear aria-label={t("关键字")} placeholder={t("工单号 / 订单号 / 主题")} />
+          <Input allowClear aria-label={t("关键字")} placeholder={t("工单号 / 订单号 / 主题")} style={{ width: 240 }} />
         </Form.Item>
         <Form.Item name="mine" valuePropName="checked">
           <Checkbox>{t("只看我的")}</Checkbox>
@@ -74,7 +74,10 @@ export function CasesPage({ title = t("客服队列"), types }: { title?: string
         rowKey="caseNo"
         loading={cases.isPending}
         dataSource={cases.data?.items}
-        pagination={{ current: page, pageSize: 20, total: cases.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: cases.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
           { title: t("工单号"), dataIndex: "caseNo", render: (v: string) => <Link to={`/cs/cases/${v}`}>{v}</Link> },
           { title: t("类型"), dataIndex: "type", render: (v: string) => CASE_TYPE[v] ?? v },

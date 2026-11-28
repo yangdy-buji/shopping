@@ -63,7 +63,7 @@ export function BuyersPage() {
           <Select
             allowClear
             placeholder={tr("全部状态")}
-            style={{ width: 140 }}
+            style={{ width: 200 }}
             options={Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label }))}
           />
         </Form.Item>
@@ -76,7 +76,10 @@ export function BuyersPage() {
         loading={buyers.isPending}
         dataSource={buyers.data?.items}
         locale={buyers.isError ? { emptyText: errorMessage(buyers.error, tr("加载失败")) } : undefined}
-        pagination={{ current: page, pageSize: 20, total: buyers.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: buyers.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
           { title: tr("买家 ID"), dataIndex: "userId", render: (v: string) => <code>{v}</code> },
           { title: tr("邮箱（脱敏）"), dataIndex: "maskedEmail", render: (v?: string) => v ?? "-" },
@@ -88,7 +91,7 @@ export function BuyersPage() {
             title: tr("操作"),
             key: "op",
             render: (_: unknown, b) => (
-              <Button type="link" onClick={() => setOpenId(b.userId)}>{tr("详情")}</Button>
+              <Button type="link" size="small" onClick={() => setOpenId(b.userId)}>{tr("详情")}</Button>
             ),
           },
         ]}
@@ -140,11 +143,25 @@ export function BuyerDrawer({ userId, onClose }: { userId: string; onClose: () =
   });
 
   return (
-    <Drawer open width={560} title={tr("买家详情")} onClose={onClose}>
+    <Drawer
+      open
+      width={640}
+      title={tr("买家详情")}
+      onClose={onClose}
+      extra={
+        b && canBan ? (
+          b.status === "NORMAL" || b.status === "FROZEN" ? (
+            <Button danger onClick={() => open("ban")}>{tr("封禁")}</Button>
+          ) : b.status === "BANNED" ? (
+            <Button onClick={() => open("unban")}>{tr("解封")}</Button>
+          ) : null
+        ) : null
+      }
+    >
       {detail.isError && <Typography.Text type="danger">{errorMessage(detail.error, tr("加载失败"))}</Typography.Text>}
       {b && (
-        <Space direction="vertical" style={{ width: "100%" }} size="middle">
-          <Descriptions column={1} size="small" bordered>
+        <Space direction="vertical" style={{ width: "100%" }} size={16}>
+          <Descriptions column={2} size="small" bordered>
             <Descriptions.Item label={tr("买家 ID")}>{b.userId}</Descriptions.Item>
             <Descriptions.Item label={tr("邮箱（脱敏）")}>{b.maskedEmail ?? "-"}</Descriptions.Item>
             <Descriptions.Item label={tr("昵称")}>{b.nickname ?? "-"}</Descriptions.Item>
@@ -153,10 +170,6 @@ export function BuyerDrawer({ userId, onClose }: { userId: string; onClose: () =
             <Descriptions.Item label={tr("注册时间")}>{time(b.createdAt)}</Descriptions.Item>
             <Descriptions.Item label={tr("最近登录")}>{time(b.lastLoginAt)}</Descriptions.Item>
           </Descriptions>
-          {canBan && (b.status === "NORMAL" || b.status === "FROZEN") && (
-            <Button danger onClick={() => open("ban")}>{tr("封禁")}</Button>
-          )}
-          {canBan && b.status === "BANNED" && <Button onClick={() => open("unban")}>{tr("解封")}</Button>}
           <Typography.Title level={5}>{tr("操作记录")}</Typography.Title>
           <List
             size="small"

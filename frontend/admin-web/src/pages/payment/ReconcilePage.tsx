@@ -1,10 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Input, Modal, Radio, Segmented, Space, Statistic, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Col, Form, Input, Modal, Radio, Row, Segmented, Space, Statistic, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { useStaffSession } from "../../session";
 import { DIFF_STATUS, DIFF_TYPE, money, paymentOpsApi, time, type ReconcileBatch, type ReconcileDiff } from "./paymentOpsApi";
 import { t } from "../../i18n";
+
+const PROVIDER: Record<string, string> = { stripe: "Stripe", paypal: "PayPal", STRIPE: "Stripe", PAYPAL: "PayPal" };
+/** 对账批次状态（channel_reconcile_batch.status）。 */
+const BATCH_STATUS: Record<string, { label: string; color: string }> = {
+  FETCHING: { label: t("拉取中"), color: "processing" },
+  FETCHED: { label: t("已拉取"), color: "blue" },
+  RECONCILED: { label: t("已对账"), color: "green" },
+  FAILED: { label: t("失败"), color: "red" },
+};
 
 /** 昨天（UTC 日，渠道报表按 UTC 日切）。 */
 export function utcYesterday(now = new Date()): string {
@@ -61,13 +70,11 @@ export function ReconcilePage() {
     }
   };
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Card title={t("渠道对账")}>
-        <Space size="large" wrap>
-          <Statistic title={t("待处理")} value={counts.data?.open ?? 0} />
-          <Statistic title={t("待复核")} value={counts.data?.resolving ?? 0} />
-          <Statistic title={t("待次日复核")} value={counts.data?.pendingNextDay ?? 0} />
-          {canManage && (
+    <Space direction="vertical" size={16} style={{ width: "100%" }}>
+      <Card
+        title={t("渠道对账")}
+        extra={
+          canManage && (
             <Space>
               <Segmented
                 aria-label={t("对账渠道")}
@@ -78,96 +85,131 @@ export function ReconcilePage() {
                   { label: "PayPal", value: "paypal" },
                 ]}
               />
-              <Input type="date" aria-label={t("对账日（UTC）")} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
-              <Button loading={running} onClick={run}>
+              <Input type="date" aria-label={t("对账日（UTC）")} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ width: 160 }} />
+              <Button type="primary" loading={running} onClick={run}>
                 {t("手动对账")}</Button>
             </Space>
-          )}
-        </Space>
-        <Table<ReconcileBatch>
-          style={{ marginTop: 16 }}
-          size="small"
-          rowKey={(b) => `${b.provider}-${b.day}`}
-          loading={batches.isPending}
-          dataSource={batches.data?.items}
-          pagination={false}
-          columns={[
-            { title: t("对账日（UTC）"), dataIndex: "day" },
-            { title: t("渠道"), dataIndex: "provider" },
-            { title: t("状态"), dataIndex: "status" },
-            { title: t("明细"), dataIndex: "lineCount" },
-            { title: t("新差异"), dataIndex: "diffCount" },
-            { title: t("自动补单"), dataIndex: "autoCount" },
-            { title: t("完成时间"), dataIndex: "reconciledAt", render: time },
+          )
+        }
+      >
+        <Row gutter={16}>
+          <Col span={6}>
+            <Statistic title={t("待处理")} value={counts.data?.open ?? 0} valueStyle={counts.data?.open ? { color: "#cf1322" } : undefined} />
+          </Col>
+          <Col span={6}>
+            <Statistic title={t("待复核")} value={counts.data?.resolving ?? 0} />
+          </Col>
+          <Col span={6}>
+            <Statistic title={t("待次日复核")} value={counts.data?.pendingNextDay ?? 0} />
+          </Col>
+        </Row>
+      </Card>
+      <Card size="small">
+        <Tabs
+          items={[
+            {
+              key: "diffs",
+              label: t("差异"),
+              children: (
+                <Space direction="vertical" size={16} style={{ width: "100%" }}>
+                  <Segmented
+                    aria-label={t("差异状态")}
+                    value={status}
+                    onChange={(v) => {
+                      setPage(1);
+                      setStatus(String(v));
+                    }}
+                    options={[
+                      { value: "OPEN", label: t("待处理") },
+                      { value: "RESOLVING", label: t("待复核") },
+                      { value: "PENDING_NEXT_DAY", label: t("待次日复核") },
+                      { value: "ALL", label: t("全部") },
+                    ]}
+                  />
+                  {diffs.isError && <Alert type="error" showIcon message={errorMessage(diffs.error, t("加载失败"))} />}
+                  <Table<ReconcileDiff>
+                    rowKey="id"
+                    loading={diffs.isPending}
+                    dataSource={diffs.data?.items}
+                    size="middle"
+                    sticky={{ offsetHeader: 56 }}
+                    scroll={{ x: 1200, y: "calc(100vh - 454px)" }}
+                    pagination={{ current: page, pageSize: 20, total: diffs.data?.total, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
+                    columns={[
+                      { title: t("对账日"), dataIndex: "day" },
+                      { title: t("差异"), dataIndex: "diffType", render: (v: string) => DIFF_TYPE[v] ?? v },
+                      { title: t("流水类型"), dataIndex: "flowType" },
+                      { title: t("渠道单号"), dataIndex: "channelRef" },
+                      { title: t("渠道金额"), dataIndex: "channelAmount", render: money },
+                      { title: t("我方金额"), dataIndex: "localAmount", render: money },
+                      {
+                        title: t("状态"),
+                        dataIndex: "status",
+                        render: (v: string) => <Tag color={DIFF_STATUS[v]?.color}>{DIFF_STATUS[v]?.label ?? v}</Tag>,
+                      },
+                      { title: t("处理时限"), dataIndex: "dueAt", render: time },
+                      {
+                        title: t("处置"),
+                        fixed: "right",
+                        width: 220,
+                        render: (_, d) => {
+                          if (!canManage) return d.resolution ?? "";
+                          if (d.status === "OPEN") {
+                            return (
+                              <Button type="link" size="small" onClick={() => setResolving(d)}>
+                                {t("处置")}</Button>
+                            );
+                          }
+                          if (d.status === "RESOLVING") {
+                            return (
+                              <Space size={4} direction="vertical">
+                                <Typography.Text type="secondary">
+                                  {d.proposedStatus === "IGNORED" ? t("提议忽略") : t("提议已处理")}：{d.resolution}
+                                </Typography.Text>
+                                <Space size={4}>
+                                  <Button size="small" type="primary" onClick={() => review(d, true)}>
+                                    {t("复核通过")}</Button>
+                                  <Button size="small" danger onClick={() => review(d, false)}>
+                                    {t("驳回")}</Button>
+                                </Space>
+                              </Space>
+                            );
+                          }
+                          return d.resolution ?? d.note ?? "";
+                        },
+                      },
+                    ]}
+                  />
+                </Space>
+              ),
+            },
+            {
+              key: "batches",
+              label: t("对账批次"),
+              forceRender: true,
+              children: (
+                <Table<ReconcileBatch>
+                  size="small"
+                  rowKey={(b) => `${b.provider}-${b.day}`}
+                  loading={batches.isPending}
+                  dataSource={batches.data?.items}
+                  pagination={false}
+                  sticky={{ offsetHeader: 56 }}
+                  scroll={{ y: "calc(100vh - 404px)" }}
+                  columns={[
+                    { title: t("对账日（UTC）"), dataIndex: "day" },
+                    { title: t("渠道"), dataIndex: "provider", render: (v?: string) => PROVIDER[v ?? ""] ?? v },
+                    { title: t("状态"), dataIndex: "status", render: (v?: string) => <Tag color={BATCH_STATUS[v ?? ""]?.color}>{BATCH_STATUS[v ?? ""]?.label ?? v}</Tag> },
+                    { title: t("明细"), dataIndex: "lineCount" },
+                    { title: t("新差异"), dataIndex: "diffCount" },
+                    { title: t("自动补单"), dataIndex: "autoCount" },
+                    { title: t("完成时间"), dataIndex: "reconciledAt", render: time },
+                  ]}
+                />
+              ),
+            },
           ]}
         />
-      </Card>
-      <Card title={t("差异")}>
-        <Space direction="vertical" style={{ width: "100%" }}>
-          <Segmented
-            aria-label={t("差异状态")}
-            value={status}
-            onChange={(v) => {
-              setPage(1);
-              setStatus(String(v));
-            }}
-            options={[
-              { value: "OPEN", label: t("待处理") },
-              { value: "RESOLVING", label: t("待复核") },
-              { value: "PENDING_NEXT_DAY", label: t("待次日复核") },
-              { value: "ALL", label: t("全部") },
-            ]}
-          />
-          {diffs.isError && <Alert type="error" showIcon message={errorMessage(diffs.error, t("加载失败"))} />}
-          <Table<ReconcileDiff>
-            rowKey="id"
-            loading={diffs.isPending}
-            dataSource={diffs.data?.items}
-            pagination={{ current: page, pageSize: 20, total: diffs.data?.total, onChange: setPage }}
-            columns={[
-              { title: t("对账日"), dataIndex: "day" },
-              { title: t("差异"), dataIndex: "diffType", render: (v: string) => DIFF_TYPE[v] ?? v },
-              { title: t("流水类型"), dataIndex: "flowType" },
-              { title: t("渠道单号"), dataIndex: "channelRef" },
-              { title: t("渠道金额"), dataIndex: "channelAmount", render: money },
-              { title: t("我方金额"), dataIndex: "localAmount", render: money },
-              {
-                title: t("状态"),
-                dataIndex: "status",
-                render: (v: string) => <Tag color={DIFF_STATUS[v]?.color}>{DIFF_STATUS[v]?.label ?? v}</Tag>,
-              },
-              { title: t("处理时限"), dataIndex: "dueAt", render: time },
-              {
-                title: t("处置"),
-                render: (_, d) => {
-                  if (!canManage) return d.resolution ?? "";
-                  if (d.status === "OPEN") {
-                    return (
-                      <Button size="small" onClick={() => setResolving(d)}>
-                        {t("处置")}</Button>
-                    );
-                  }
-                  if (d.status === "RESOLVING") {
-                    return (
-                      <Space size={4} direction="vertical">
-                        <Typography.Text type="secondary">
-                          {d.proposedStatus === "IGNORED" ? t("提议忽略") : t("提议已处理")}：{d.resolution}
-                        </Typography.Text>
-                        <Space size={4}>
-                          <Button size="small" type="primary" onClick={() => review(d, true)}>
-                            {t("复核通过")}</Button>
-                          <Button size="small" danger onClick={() => review(d, false)}>
-                            {t("驳回")}</Button>
-                        </Space>
-                      </Space>
-                    );
-                  }
-                  return d.resolution ?? d.note ?? "";
-                },
-              },
-            ]}
-          />
-        </Space>
       </Card>
       {resolving && (
         <ResolveDiffModal

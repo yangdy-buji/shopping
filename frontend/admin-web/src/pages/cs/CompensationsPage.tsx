@@ -42,7 +42,7 @@ export function CompensationsPage() {
     <Card title={t("赔付单")}>
       <Form
         layout="inline"
-        style={{ marginBottom: 16 }}
+        style={{ marginBottom: 16, rowGap: 8 }}
         initialValues={filter}
         onFinish={(v: CompensationFilter) => {
           setPage(1);
@@ -53,7 +53,7 @@ export function CompensationsPage() {
           <Select
             allowClear
             aria-label={t("状态")}
-            style={{ width: 140 }}
+            style={{ width: 200 }}
             options={Object.entries(COMP_STATUS).map(([value, s]) => ({ value, label: s.label }))}
           />
         </Form.Item>
@@ -61,12 +61,12 @@ export function CompensationsPage() {
           <Select
             allowClear
             aria-label={t("来源")}
-            style={{ width: 120 }}
+            style={{ width: 200 }}
             options={Object.entries(SOURCE).map(([value, label]) => ({ value, label }))}
           />
         </Form.Item>
         <Form.Item name="orderNo" label={t("订单号")}>
-          <Input allowClear aria-label={t("订单号")} />
+          <Input allowClear aria-label={t("订单号")} style={{ width: 200 }} />
         </Form.Item>
         <Button type="primary" htmlType="submit">
           {t("查询")}</Button>
@@ -75,7 +75,10 @@ export function CompensationsPage() {
         rowKey="compensationNo"
         loading={list.isPending}
         dataSource={list.data?.items}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
           { title: t("赔付单"), dataIndex: "compensationNo" },
           { title: t("来源"), dataIndex: "sourceType", render: (v: string) => SOURCE[v] ?? v },

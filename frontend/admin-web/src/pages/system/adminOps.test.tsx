@@ -163,10 +163,13 @@ describe("切片 U3 后台页面", () => {
       },
     );
     renderPage(<TaxConfigPage />);
+    // 已登记州改为表格编辑，JSON 原文收进“高级：编辑 JSON”（变更 5-#798）
+    fireEvent.click(await screen.findByText("高级：编辑 JSON"));
     const editor = await screen.findByLabelText("tax.registered-states");
+    const panel = editor.closest(".ant-collapse-item") as HTMLElement;
     const next = '[{"state":"NJ","effectiveDate":"2027-01-04"}]';
     fireEvent.change(editor, { target: { value: next } });
-    fireEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
+    fireEvent.click(within(panel).getByRole("button", { name: /保\s*存/ }));
     fireEvent.click(await okButton());
     await waitFor(() => {
       const put = calls.find((c) => c.method === "PUT");

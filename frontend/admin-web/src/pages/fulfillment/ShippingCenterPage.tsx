@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import { Alert, App, Button, Card, Col, Form, Input, Modal, Row, Select, Space, Table, Tabs, Tag } from "antd";
 import { useRef, useState } from "react";
 import { useStaffSession } from "../../session";
 import {
@@ -171,63 +171,68 @@ export function ShippingCenterPage() {
   const sellerTab = ["TO_SHIP", "OVERDUE"].includes(tab);
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Card title={t("扫码出库")} size="small">
-        <Input.Search
-          aria-label={t("扫描运单号")}
-          placeholder={t("扫描或输入运单号后回车")}
-          enterButton={t("出库")}
-          autoFocus
-          value={scanValue}
-          onChange={(e) => setScanValue(e.target.value)}
-          ref={(el) => {
-            scanRef.current = el?.input ?? null;
-          }}
-          onSearch={scan}
-        />
-        {scanLog.map((s, i) => (
-          <div key={i} style={{ marginTop: 4 }}>
-            {s.error ? (
-              <Tag color="red">
-                {s.tracking}：{s.error}
-              </Tag>
-            ) : (
-              <Tag color="green">
-                {s.tracking} → {s.result?.deliveryNo} {STATUS_LABELS[s.result?.deliveryStatus ?? ""]}
-                {s.result?.allShipped ? t("（子单已全部发出）") : ""}
-              </Tag>
-            )}
-          </div>
-        ))}
-      </Card>
-
-      {canShip && (
-        <Card title={t("退回签收")} size="small">
-          <Input.Search
-            aria-label={t("扫描退回包裹运单号")}
-            placeholder={t("扫描承运商退回的包裹运单号后回车")}
-            enterButton={t("签收入库")}
-            value={returnValue}
-            onChange={(e) => setReturnValue(e.target.value)}
-            onSearch={receiveReturn}
-          />
-          {returnLog.map((s, i) => (
-            <div key={i} style={{ marginTop: 4 }} data-testid="return-receive-result">
-              {s.error ? (
-                <Tag color="red">
-                  {s.tracking}：{s.error}
-                </Tag>
-              ) : s.result?.alreadyReceived ? (
-                <Tag color="orange">{t("{{tracking}} 已登记过退回入库，未重复处理", { tracking: s.tracking })}</Tag>
-              ) : (
-                <Tag color="green">
-                  {t("{{tracking}} 已退回入库（子单 {{orderNo}}），已交售后按退回处理退款或重发", { tracking: s.tracking, orderNo: s.result?.orderNo })}
-                </Tag>
-              )}
-            </div>
-          ))}
-        </Card>
-      )}
+    <Space direction="vertical" size={16} style={{ width: "100%" }}>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} lg={canShip ? 12 : 24}>
+          <Card title={t("扫码出库")} size="small" style={{ height: "100%" }}>
+            <Input.Search
+              aria-label={t("扫描运单号")}
+              placeholder={t("扫描或输入运单号后回车")}
+              enterButton={t("出库")}
+              autoFocus
+              value={scanValue}
+              onChange={(e) => setScanValue(e.target.value)}
+              ref={(el) => {
+                scanRef.current = el?.input ?? null;
+              }}
+              onSearch={scan}
+            />
+            {scanLog.map((s, i) => (
+              <div key={i} style={{ marginTop: 4 }}>
+                {s.error ? (
+                  <Tag color="red">
+                    {s.tracking}：{s.error}
+                  </Tag>
+                ) : (
+                  <Tag color="green">
+                    {s.tracking} → {s.result?.deliveryNo} {STATUS_LABELS[s.result?.deliveryStatus ?? ""]}
+                    {s.result?.allShipped ? t("（子单已全部发出）") : ""}
+                  </Tag>
+                )}
+              </div>
+            ))}
+          </Card>
+        </Col>
+        {canShip && (
+          <Col xs={24} lg={12}>
+            <Card title={t("退回签收")} size="small" style={{ height: "100%" }}>
+              <Input.Search
+                aria-label={t("扫描退回包裹运单号")}
+                placeholder={t("扫描承运商退回的包裹运单号后回车")}
+                enterButton={t("签收入库")}
+                value={returnValue}
+                onChange={(e) => setReturnValue(e.target.value)}
+                onSearch={receiveReturn}
+              />
+              {returnLog.map((s, i) => (
+                <div key={i} style={{ marginTop: 4 }} data-testid="return-receive-result">
+                  {s.error ? (
+                    <Tag color="red">
+                      {s.tracking}：{s.error}
+                    </Tag>
+                  ) : s.result?.alreadyReceived ? (
+                    <Tag color="orange">{t("{{tracking}} 已登记过退回入库，未重复处理", { tracking: s.tracking })}</Tag>
+                  ) : (
+                    <Tag color="green">
+                      {t("{{tracking}} 已退回入库（子单 {{orderNo}}），已交售后按退回处理退款或重发", { tracking: s.tracking, orderNo: s.result?.orderNo })}
+                    </Tag>
+                  )}
+                </div>
+              ))}
+            </Card>
+          </Col>
+        )}
+      </Row>
 
       <Card
         title={t("发货单")}
@@ -285,7 +290,9 @@ export function ShippingCenterPage() {
           loading={list.isLoading}
           dataSource={rows}
           rowSelection={platformTab ? { selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) } : undefined}
-          pagination={{ current: page, total: list.data?.total ?? 0, pageSize: 20, onChange: setPage }}
+          sticky={{ offsetHeader: 56 }}
+          scroll={{ y: "calc(100vh - 344px)" }}
+          pagination={{ current: page, pageSize: 20, total: list.data?.total ?? 0, onChange: setPage, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
           columns={[
             { title: t("发货单"), dataIndex: "deliveryNo" },
             { title: t("订单"), dataIndex: "orderNo" },

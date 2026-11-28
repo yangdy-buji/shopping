@@ -92,7 +92,7 @@ export function BlocklistTab() {
           aria-label={tr("类型筛选")}
           allowClear
           placeholder={tr("全部类型")}
-          style={{ width: 160 }}
+          style={{ width: 200 }}
           options={BLOCK_TYPES.map(({ value, label }) => ({ value, label }))}
           value={type}
           onChange={(v) => {
@@ -106,7 +106,10 @@ export function BlocklistTab() {
         rowKey="id"
         loading={blocks.isPending}
         dataSource={blocks.data?.items}
-        pagination={{ current: page, pageSize: 20, total: blocks.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: blocks.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
           { title: tr("类型"), dataIndex: "type", render: typeLabel },
           { title: tr("值（脱敏）"), dataIndex: "valueDisplay", render: (v: string) => <code>{v}</code> },
@@ -313,7 +316,7 @@ export function DecisionsTab() {
           aria-label={tr("场景筛选")}
           allowClear
           placeholder={tr("全部场景")}
-          style={{ width: 160 }}
+          style={{ width: 200 }}
           options={SCENES}
           onChange={(v) => set({ scene: v })}
         />
@@ -321,7 +324,7 @@ export function DecisionsTab() {
           aria-label={tr("结论筛选")}
           allowClear
           placeholder={tr("全部结论")}
-          style={{ width: 120 }}
+          style={{ width: 200 }}
           options={(Object.keys(VERDICT) as RiskVerdict[]).map((v) => ({ value: v, label: VERDICT[v].label }))}
           onChange={(v) => set({ verdict: v })}
         />
@@ -331,7 +334,10 @@ export function DecisionsTab() {
         rowKey="id"
         loading={decisions.isPending}
         dataSource={decisions.data?.items}
-        pagination={{ current: page, pageSize: 20, total: decisions.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: decisions.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
           { title: tr("时间"), dataIndex: "createdAt", render: time },
           { title: tr("场景"), dataIndex: "scene", render: sceneLabel },

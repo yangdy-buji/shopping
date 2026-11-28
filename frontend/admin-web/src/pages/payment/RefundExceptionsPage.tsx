@@ -69,11 +69,16 @@ export function RefundExceptionsPage() {
           rowKey="id"
           loading={list.isPending}
           dataSource={list.data?.items}
+          size="middle"
+          sticky={{ offsetHeader: 56 }}
+          scroll={{ y: "calc(100vh - 344px)" }}
           pagination={{
             current: page,
             pageSize: 20,
             total: list.data?.total,
             onChange: setPage,
+            showSizeChanger: false,
+            showTotal: (n) => t("共 {{n}} 条", { n }),
           }}
           expandable={{
             expandedRowRender: (r) => (
