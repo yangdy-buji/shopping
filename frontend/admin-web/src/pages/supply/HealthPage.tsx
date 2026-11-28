@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, Card, Col, Row, Space, Statistic, Table, Tag, Typography } from "antd";
 import { label } from "../../dict";
+import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import { HEALTH, SUPPLIER_STATUS, type SupplyHealth, supplyApi, time } from "./supplyApi";
 
@@ -16,6 +17,12 @@ export function HealthPage() {
   const h = q.data;
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+      <FeatureOffNotice
+        items={[
+          { flags: ["supply.enabled"], message: t("供应链未开启（开关 supply.enabled），不接收供应商推送、不做健康检查，本页数据可能不是最新") },
+          { flags: ["supply.sync"], message: t("库存与成本同步未开启（开关 supply.sync），供应商推送的库存、成本与下架不会处理") },
+        ]}
+      />
       <Card title={t("连接健康")} loading={q.isPending}>
         {q.error && <Alert type="error" showIcon message={errorMessage(q.error, t("加载失败"))} />}
         {h && (

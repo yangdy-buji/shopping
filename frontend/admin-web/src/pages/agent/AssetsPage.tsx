@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Checkbox, Form, Input, Modal, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useState } from "react";
+import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
 import { type Asset, type ContentCheck, LICENSE_SCOPES, type LicenseScope, agentApi } from "./agentApi";
@@ -151,6 +152,11 @@ export function AssetsPage() {
       <Typography.Title level={4} style={{ margin: 0 }}>
         {t("素材库")}
       </Typography.Title>
+      <FeatureOffNotice
+        items={[
+          { flags: ["agent.assets"], message: t("素材库未开启（开关 agent.assets）：素材照常登记与编辑，但发帖等引用素材时一律不可用") },
+        ]}
+      />
       <ContentCheckCard />
       <Space wrap>
         <Input

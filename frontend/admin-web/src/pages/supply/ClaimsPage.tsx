@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { codeText, label } from "../../dict";
+import { FeatureOffNotice, useFlagsOff } from "../../featureFlags";
 import { t } from "../../i18n";
 import { CLAIM_STATUS, CLAIM_TYPE, SETTLEMENT_TYPE, type SupplyClaim, money, supplyApi, time, useSupplyPerms } from "./supplyApi";
 
@@ -16,6 +17,7 @@ export function ClaimsPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const { canOperate } = useSupplyPerms();
+  const off = useFlagsOff("supply.enabled", "supply.claims");
   const [status, setStatus] = useState("DRAFT");
   const [submitting, setSubmitting] = useState<SupplyClaim | null>(null);
   const [offline, setOffline] = useState<SupplyClaim | null>(null);
@@ -76,6 +78,7 @@ export function ClaimsPage() {
 
   return (
     <Card title={t("供应商索赔")}>
+      <FeatureOffNotice items={[{ flags: ["supply.enabled", "supply.claims"], message: t("供应商索赔未开启（开关 supply.enabled、supply.claims），提交、登记线下结果与取消不可用，本页只读") }]} />
       <Space style={{ marginBottom: 12 }} wrap>
         <Radio.Group
           value={status}
@@ -113,17 +116,17 @@ export function ClaimsPage() {
               canOperate && (
                 <Space>
                   {c.status === "DRAFT" && c.supportsClaims && (
-                    <Button size="small" type="primary" onClick={() => { form.resetFields(); form.setFieldsValue({ type: c.type }); setSubmitting(c); }}>
+                    <Button size="small" type="primary" disabled={off} onClick={() => { form.resetFields(); form.setFieldsValue({ type: c.type }); setSubmitting(c); }}>
                       {t("提交索赔")}
                     </Button>
                   )}
                   {(c.status === "DRAFT" || c.status === "SUBMITTED") && !c.supportsClaims && !c.extClaimId && (
-                    <Button size="small" onClick={() => { offlineForm.resetFields(); offlineForm.setFieldsValue({ approved: true }); setOffline(c); }}>
+                    <Button size="small" disabled={off} onClick={() => { offlineForm.resetFields(); offlineForm.setFieldsValue({ approved: true }); setOffline(c); }}>
                       {t("登记线下结果")}
                     </Button>
                   )}
                   {(c.status === "DRAFT" || c.status === "SUBMITTED" || c.status === "PROCESSING") && (
-                    <Button size="small" danger disabled={busy} onClick={() => run(() => supplyApi.cancelClaim(c.claimNo!), t("已取消"))}>
+                    <Button size="small" danger disabled={busy || off} onClick={() => run(() => supplyApi.cancelClaim(c.claimNo!), t("已取消"))}>
                       {t("取消")}
                     </Button>
                   )}

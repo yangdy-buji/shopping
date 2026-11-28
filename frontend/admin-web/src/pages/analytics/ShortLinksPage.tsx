@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Form, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
+import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
 import { analyticsApi, type CreateShortLink, type ShortLink } from "./analyticsApi";
@@ -84,6 +85,9 @@ export function ShortLinksPage() {
         )}
       </Space>
       <Typography.Text type="secondary">{t("点击按真人计数，链接预览与爬虫计入机器人点击。停用后链接跳转到首页、不再计点击。")}</Typography.Text>
+      <FeatureOffNotice
+        items={[{ flags: ["analytics.shortlink"], message: t("短链点击统计未开启（开关 analytics.shortlink）：链接照常跳转，但不计点击") }]}
+      />
       {links.error && <Alert type="error" showIcon message={errorMessage(links.error, t("加载失败"))} />}
       <Table<ShortLink>
         size="small"

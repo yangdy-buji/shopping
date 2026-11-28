@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { label } from "../../dict";
+import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import {
   type Connection,
@@ -186,6 +187,12 @@ export function SuppliersPage() {
         )
       }
     >
+      <FeatureOffNotice
+        type="info"
+        items={[
+          { flags: ["supply.enabled"], message: t("供应链未开启（开关 supply.enabled）：可以先维护供应商与连接，开启前不会向供应商下单，也不处理供应商推送") },
+        ]}
+      />
       <Typography.Paragraph type="secondary">
         {t("一个供应商对应一个账号；连接取自部署配置里登记的连接，凭证只填引用名。停用的供应商不参与路由。")}
       </Typography.Paragraph>

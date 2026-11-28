@@ -115,6 +115,7 @@
 
 ## 一期收尾切片 F（2026-11-03，变更 iteration-4 #396）
 - `/api/admin/v1/system/configs`、`configs/{key}`（PUT）、`feature-flags`、`feature-flags/{key}`（PUT）（`system/ConfigAdminController`，system:config）：带 version 条件更新；修改与审计 `system:config:update`（targetType SYS_CONFIG / FEATURE_FLAG，detail 旧值 → 新值，敏感值掩码）同一事务；DTO ConfigItem / FlagItem / UpdateConfigRequest / UpdateFlagRequest / ConfigChangeResult
+- `GET /api/admin/v1/system/flag-status?keys=…`（`system/FlagStatusController`，@StaffOnly，变更 5-#791）：功能开关是否开启，只返回白名单内、请求中的键与 enabled（最多 20 个），判定走 `FeatureFlags.isOn`；后台页面用它显示“未开启”说明。白名单加键时同步 admin-web `src/featureFlags.tsx` 的 KNOWN_FLAGS
 
 ## 用户决定落地 · 切片 D（2026-11-03，变更 iteration-4 #400）
 - `TodoCatalog` 追加 STOCK_COST_MISSING“库存缺成本”（OPS 组，权限 inventory:adjust，跳转 /inventory；计数来自库存 `InventoryTodoCounts`）

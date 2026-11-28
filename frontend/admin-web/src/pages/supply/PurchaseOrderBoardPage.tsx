@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, Card, Col, Descriptions, Drawer, Input, Row, Select, Space, Statistic, Table, Tag, Timeline, Typography } from "antd";
 import { useState } from "react";
 import { codeText, label } from "../../dict";
+import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import { EXCEPTION_STATUS, EXCEPTION_TYPE, PO_STATUS, type PoSummary, money, supplyApi, time } from "./supplyApi";
 
@@ -103,6 +104,12 @@ export function PurchaseOrderBoardPage() {
   const b = board.data;
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+      <FeatureOffNotice
+        items={[
+          { flags: ["supply.enabled"], message: t("供应链未开启（开关 supply.enabled），不会生成新的采购单，本页只显示已有数据") },
+          { flags: ["supply.po.submit"], message: t("采购单提交未开启（开关 supply.po.submit），新采购单停在待提交，不会发给供应商") },
+        ]}
+      />
       <Card title={t("采购单看板")} loading={board.isPending}>
         {board.error && <Alert type="error" showIcon message={errorMessage(board.error, t("加载失败"))} />}
         <Row gutter={[12, 12]}>

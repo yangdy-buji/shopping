@@ -25075,6 +25075,44 @@
         ]
       }
     },
+    "/api/admin/v1/system/flag-status": {
+      "get": {
+        "operationId": "systemFlagStatus",
+        "parameters": [
+          {
+            "description": "开关键，逗号分隔或重复传参，如 supply.enabled,supply.claims",
+            "in": "query",
+            "name": "keys",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FlagStatusItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "功能开关是否开启（任何已登录员工可读；只返回白名单内、请求中的键，忽略其他键；最多 20 个）",
+        "tags": [
+          "admin-system-flag-status"
+        ]
+      }
+    },
     "/api/admin/v1/system/flows": {
       "get": {
         "operationId": "systemListFlows",
@@ -34915,6 +34953,17 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "FlagStatusItem": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
           }
         }
       },

@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, Modal, Radio, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { codeText, label } from "../../dict";
+import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import { DIFF_STATUS, DIFF_TYPE, type ReconDiff, type SupplierWallet, money, supplyApi, time } from "./supplyApi";
 
@@ -39,6 +40,11 @@ export function WalletReconPage() {
 
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+      <FeatureOffNotice
+        items={[
+          { flags: ["supply.enabled", "supply.wallet-recon"], message: t("资金对账未开启（开关 supply.enabled、supply.wallet-recon），余额与流水不再更新、不出新差异；已有差异仍可处理") },
+        ]}
+      />
       <Card title={t("供应商余额")}>
         {wallets.error && <Alert type="error" showIcon message={errorMessage(wallets.error, t("加载失败"))} />}
         <Table<SupplierWallet>
