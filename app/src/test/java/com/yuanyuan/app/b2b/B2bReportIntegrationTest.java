@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
 import com.yuanyuan.agent.api.AiUsageApi;
+import com.yuanyuan.agent.api.AiUsageApi.MonthOverview;
 import com.yuanyuan.agent.api.AiUsageApi.MonthUsage;
+import com.yuanyuan.agent.api.AiUsageApi.RoleUsage;
 import com.yuanyuan.b2b.api.InquirySource;
 import com.yuanyuan.b2b.api.OpportunityReportApi;
 import com.yuanyuan.b2b.api.OpportunityReportApi.OpportunityStats;
@@ -278,6 +280,44 @@ class B2bReportIntegrationTest {
         } finally {
             jdbc.sql("DELETE FROM agt_ai_budget_month WHERE month = ? AND scope = 'ROLE:b2b-chat'")
                     .param(chat.month())
+                    .update();
+        }
+    }
+
+    /** 变更 5-#795：后台「AI 花费」总览读预算计量行，上限取当前配置；已配子预算但没花费的角色也列出，有花费没配子预算的列为不限。 */
+    @Test
+    void overviewListsTotalBudgetAndRoleSubBudgets() {
+        String month = usage.month("b2b-chat").month();
+        jdbc.sql("DELETE FROM agt_ai_budget_month WHERE month = ?").param(month).update();
+        jdbc.sql(
+                        "INSERT INTO agt_ai_budget_month (month, scope, limit_usd, spent_usd, version, created_at, updated_at) VALUES"
+                                + " (?, 'TOTAL', 1, 12.50, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),"
+                                + " (?, 'ROLE:b2b-chat', 1, 50, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),"
+                                + " (?, 'ROLE:t795-cs', 0, 2.25, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .params(month, month, month)
+                .update();
+        try {
+            MonthOverview o = usage.overview(List.of("selector", "b2b-chat"));
+            assertThat(o.month()).isEqualTo(month);
+            assertThat(o.spentUsd()).isEqualByComparingTo("12.50");
+            // 上限取当前配置（迁移缺省 200），不取行里记的 limit_usd
+            assertThat(o.budgetUsd()).isEqualByComparingTo("200");
+            assertThat(o.exhausted()).isFalse();
+            assertThat(o.roles()).extracting(RoleUsage::role).containsExactly("b2b-chat", "selector", "t795-cs");
+            RoleUsage chat = o.roles().get(0);
+            assertThat(chat.spentUsd()).isEqualByComparingTo("50");
+            assertThat(chat.limitUsd()).isEqualByComparingTo("50");
+            assertThat(chat.exhausted()).isTrue();
+            RoleUsage selector = o.roles().get(1);
+            assertThat(selector.spentUsd()).isZero();
+            assertThat(selector.limitUsd()).isEqualByComparingTo("120");
+            assertThat(selector.exhausted()).isFalse();
+            RoleUsage other = o.roles().get(2);
+            assertThat(other.limitUsd()).isNull();
+            assertThat(other.exhausted()).isFalse();
+        } finally {
+            jdbc.sql("DELETE FROM agt_ai_budget_month WHERE month = ?")
+                    .param(month)
                     .update();
         }
     }

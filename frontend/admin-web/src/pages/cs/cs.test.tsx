@@ -256,6 +256,21 @@ describe("赔付单", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("sourceType=AFTERSALE_ARBITRATION"))).toBe(true));
   });
 
+  it("已打款的显示凭证号（走查 FC-6，变更 5-#795）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "5", permissions: ["cs:compensation"] } },
+      { path: "/api/admin/v1/cs/compensation-rules", body: [] },
+      {
+        path: "/api/admin/v1/cs/compensations",
+        body: { items: [{ ...comp, compensationNo: "CP9", status: "PAID", payoutMethod: "MANUAL_PAYOUT", payoutRef: "WALK-F9-0001" }], total: 1, page: 1, size: 20 },
+      },
+    );
+    renderPage(<CompensationsPage />);
+    expect(await screen.findByText("CP9")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "打款凭证" })).toBeTruthy();
+    expect(screen.getByText("WALK-F9-0001")).toBeTruthy();
+  });
+
   it("没有审批与打款权限：不显示按钮（变更 iteration-5 #322）", async () => {
     serve(
       { path: "/api/admin/v1/session", body: { staffId: "4", permissions: ["cs:compensation"] } },

@@ -106,7 +106,8 @@ final class CsAdminDtos {
             String secondApprovedBy,
             String couponId,
             Instant paidAt,
-            Instant createdAt) {
+            Instant createdAt,
+            String payoutRef) {
         static CsCompensationItem of(CompensationView v) {
             return new CsCompensationItem(
                     v.compensationNo(),
@@ -127,7 +128,8 @@ final class CsAdminDtos {
                     str(v.secondApprovedBy()),
                     str(v.couponId()),
                     v.paidAt(),
-                    v.createdAt());
+                    v.createdAt(),
+                    v.payoutRef());
         }
     }
 

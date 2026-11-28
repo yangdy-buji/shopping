@@ -759,6 +759,27 @@
         ]
       }
     },
+    "/api/admin/v1/agent/ai-usage": {
+      "get": {
+        "operationId": "agentAiUsage",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAiUsage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "本业务月 AI 花费（只读）：合计已用、月度总预算、各角色子预算的已用与上限",
+        "tags": [
+          "admin-agent-ai-usage"
+        ]
+      }
+    },
     "/api/admin/v1/agent/assets": {
       "get": {
         "operationId": "agentAssets",
@@ -27350,6 +27371,52 @@
           }
         }
       },
+      "AgentAiRoleUsage": {
+        "type": "object",
+        "properties": {
+          "exhausted": {
+            "type": "boolean"
+          },
+          "limitUsd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string"
+          },
+          "spentUsd": {
+            "type": "number"
+          }
+        }
+      },
+      "AgentAiUsage": {
+        "type": "object",
+        "properties": {
+          "aiEnabled": {
+            "type": "boolean"
+          },
+          "budgetUsd": {
+            "type": "number"
+          },
+          "exhausted": {
+            "type": "boolean"
+          },
+          "month": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentAiRoleUsage"
+            }
+          },
+          "spentUsd": {
+            "type": "number"
+          }
+        }
+      },
       "AgentApproveEditRequest": {
         "type": "object",
         "properties": {
@@ -33392,6 +33459,9 @@
             "format": "date-time"
           },
           "payoutMethod": {
+            "type": "string"
+          },
+          "payoutRef": {
             "type": "string"
           },
           "secondApprovedBy": {

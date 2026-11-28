@@ -420,9 +420,15 @@ public class ActionRepository {
     /** @param source 动作记录的触发来源（{@code ROLE:cs}），空为全部（AI1） */
     public List<InboxRow> listInbox(
             String status, String type, String actionCode, String source, int offset, int limit) {
+        return listInbox(status, type, actionCode, source, false, offset, limit);
+    }
+
+    /** @param csOnly 只列客服类动作（{@link com.yuanyuan.agent.api.InboxScope#CUSTOMER_SERVICE}，变更 5-#795） */
+    public List<InboxRow> listInbox(
+            String status, String type, String actionCode, String source, boolean csOnly, int offset, int limit) {
         StringBuilder sql = new StringBuilder("SELECT * FROM agt_inbox_item WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
-        where(sql, args, status, type, actionCode, source);
+        where(sql, args, status, type, actionCode, source, csOnly);
         sql.append(" ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?");
         args.add(limit);
         args.add(offset);
@@ -437,14 +443,33 @@ public class ActionRepository {
     }
 
     public long countInbox(String status, String type, String actionCode, String source) {
+        return countInbox(status, type, actionCode, source, false);
+    }
+
+    public long countInbox(String status, String type, String actionCode, String source, boolean csOnly) {
         StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM agt_inbox_item WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
-        where(sql, args, status, type, actionCode, source);
+        where(sql, args, status, type, actionCode, source, csOnly);
         return jdbc.sql(sql.toString()).params(args).query(Long.class).single();
     }
 
     private static void where(
-            StringBuilder sql, List<Object> args, String status, String type, String actionCode, String source) {
+            StringBuilder sql,
+            List<Object> args,
+            String status,
+            String type,
+            String actionCode,
+            String source,
+            boolean csOnly) {
+        if (csOnly) {
+            sql.append(" AND (action_code LIKE ?");
+            args.add(com.yuanyuan.agent.api.InboxScope.CS_PREFIX + "%");
+            for (String code : new java.util.TreeSet<>(com.yuanyuan.agent.api.InboxScope.CS_EXTRA_CODES)) {
+                sql.append(" OR action_code = ?");
+                args.add(code);
+            }
+            sql.append(")");
+        }
         if (source != null && !source.isBlank()) {
             sql.append(
                     " AND EXISTS (SELECT 1 FROM agt_action_run r WHERE r.id = agt_inbox_item.run_id AND r.source = ?)");

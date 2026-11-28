@@ -23,6 +23,8 @@ export type PolicyNode = S["PolicyNodeView"];
 export type ActionItem = S["AgentActionItem"];
 export type Switches = S["AgentSwitches"];
 export type SubmitResult = S["ActionSubmitResult"];
+export type AiUsage = S["AgentAiUsage"];
+export type AiRoleUsage = S["AgentAiRoleUsage"];
 
 const inbox = "/api/admin/v1/agent/inbox";
 const policies = "/api/admin/v1/agent/policies";
@@ -103,4 +105,7 @@ export const agentApi = {
     request<Switches>(`${policies}/suggest-only`, { method: "POST", body: { enabled, version, confirm: true, reason } }),
   submit: (body: { actionCode: Code; bizCode: string; inputJson: string; evidence?: string }, idempotencyKey: string) =>
     request<SubmitResult>(`${policies}/submit`, { method: "POST", body, idempotencyKey }),
+
+  /** 本业务月 AI 花费（只读，agent:policy 或 report:dashboard；变更 5-#795）。 */
+  aiUsage: () => request<AiUsage>(`${base}/ai-usage`),
 };

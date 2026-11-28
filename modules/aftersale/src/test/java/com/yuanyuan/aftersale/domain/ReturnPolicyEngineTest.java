@@ -237,13 +237,16 @@ class ReturnPolicyEngineTest {
         assertThatThrownBy(() -> ReturnPolicyEngine.evaluate(
                         req(AftersaleType.REFUND_ONLY_SHIPPED, system, DELIVERED, "1", now), CFG))
                 .hasFieldOrPropertyWithValue("code", "AFTERSALE_REASON_INVALID");
-        // 类型与发货状态不符
+        // 类型与发货状态不符：按哪一种给出可操作的文案（走查 FC-2，变更 5-#795）
         assertThatThrownBy(() -> ReturnPolicyEngine.evaluate(
                         req(AftersaleType.RETURN_REFUND, NO_LONGER, UNSHIPPED, "1", now), CFG))
-                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_ELIGIBLE");
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_ELIGIBLE")
+                .hasFieldOrPropertyWithValue("messageKey", "AFTERSALE_NOT_ELIGIBLE.typeNeedsUnshipped")
+                .hasMessage("This item hasn't shipped yet. Choose “Refund only (not shipped)” instead.");
         assertThatThrownBy(() -> ReturnPolicyEngine.evaluate(
                         req(AftersaleType.REFUND_ONLY_UNSHIPPED, CHANGED, DELIVERED, "1", now), CFG))
-                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_ELIGIBLE");
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_ELIGIBLE")
+                .hasFieldOrPropertyWithValue("messageKey", "AFTERSALE_NOT_ELIGIBLE.typeNeedsShipped");
         // 缺凭证
         Request noEvidence = new Request(
                 AftersaleType.RESHIP,

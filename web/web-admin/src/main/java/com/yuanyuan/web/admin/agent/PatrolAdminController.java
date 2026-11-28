@@ -24,7 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * AI 主动巡检（平台 SPI 计划 AI1 第二批，设计变更 platform-spi #584 起）：规则与开关、手动跑一轮、把巡检建议转为对应动作。巡检发现本身是收件箱里
- * 动作 {@code patrol.finding} 的条目（「待我处理 → 巡检发现」）。看规则与转为动作要 agent:inbox；改开关与手动执行要 agent:policy。写操作记审计。
+ * 动作 {@code patrol.finding} 的条目（「待我处理 → 巡检发现」）。看规则与转为动作要 agent:inbox-all（巡检不属客服类，只有 agent:inbox 的客服看不到，变更 5-#795）；
+ * 改开关与手动执行要 agent:policy。写操作记审计。
  */
 @Tag(name = "admin-agent-patrol")
 @RestController
@@ -45,7 +46,7 @@ class PatrolAdminController {
 
     @Operation(operationId = "agentPatrolRules", summary = "巡检规则与开关（没配置过的按启用）")
     @GetMapping("/rules")
-    @RequirePermission(Permissions.AGENT_INBOX)
+    @RequirePermission(Permissions.AGENT_INBOX_ALL)
     List<PatrolRuleView> rules() {
         return patrol.rules();
     }
@@ -82,7 +83,7 @@ class PatrolAdminController {
 
     @Operation(operationId = "agentPatrolConvert", summary = "把巡检建议转为对应动作（以预填输入提交建议动作，建议本身标为已处理）")
     @PostMapping("/findings/{itemId}/convert")
-    @RequirePermission(Permissions.AGENT_INBOX)
+    @RequirePermission(Permissions.AGENT_INBOX_ALL)
     ActionSubmitResult convert(@PathVariable long itemId, HttpServletRequest http) {
         long op = Auth.admin(http).accountId();
         return tx.execute(s -> {

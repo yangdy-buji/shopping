@@ -54,7 +54,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>{@code digestIsScheduledDailyAt7InLosAngeles}：任务 cron 07:00、时区洛杉矶，汇总前一业务日；
  *   <li>{@code flagOffSendsNothing}：开关默认关闭，不发；
  *   <li>{@code digestNumbersMatchReportApi}：邮件变量里的 GMV、订单数、支付成功率、退款率等与同一时刻 {@link OpsDashboardApi#metrics} 逐项相等，
- *       Mailpit 收到的正文含这些数字；持有 agent:inbox 的员工收到、没有的收不到；同一天重跑不重复发信；
+ *       Mailpit 收到的正文含这些数字；持有 agent:inbox-all 的员工收到、没有的（如只有 agent:inbox 的客服）收不到；同一天重跑不重复发信；
  *   <li>{@code aiUnavailableSendsNumbersOnly}：模型服务 500 → 邮件照发，只含数字与「未生成解读」；
  *   <li>{@code aiNumbersMustBeGrounded}：桩返回的解读里有输入中没有的数字 → 解读被丢弃；
  *   <li>{@code groundedCommentaryIsIncluded}：只用输入数字的解读写进邮件（证明提示词登记与守卫都通过，丢弃用例不是因为调用根本没发出去）。
@@ -126,7 +126,7 @@ class DailyDigestIntegrationTest {
     @BeforeAll
     void seed() {
         yesterday = digest.previousBusinessDay();
-        // 持有 agent:inbox 的自营运营（预置角色 2）与没有该权限的客服（预置角色 4）
+        // 持有 agent:inbox-all 的自营运营（预置角色 2）与只有 agent:inbox（客服类范围，变更 5-#795）的客服（预置角色 4）
         accounts.createAccount(new AdminAccountApi.CreateAccountCommand(OPS_EMAIL, "Digest Ops", Set.of(2L), 1L));
         accounts.createAccount(new AdminAccountApi.CreateAccountCommand(CS_EMAIL, "Digest Cs", Set.of(4L), 1L));
 
@@ -269,7 +269,9 @@ class DailyDigestIntegrationTest {
                 .contains("Executed automatically: 1")
                 .contains(NO_AI)
                 .contains("/agent/inbox");
-        assertThat(mails(CS_EMAIL, yesterday)).as("没有 agent:inbox 的员工不收").isEmpty();
+        assertThat(mails(CS_EMAIL, yesterday))
+                .as("没有 agent:inbox-all 的员工（客服只有客服类范围）不收")
+                .isEmpty();
 
         // 同一天重跑：requestId 相同，不重复发信
         AgentTestAccess.runDailyDigest(ctx, yesterday);

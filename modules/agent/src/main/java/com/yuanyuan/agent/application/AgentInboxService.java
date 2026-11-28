@@ -4,6 +4,7 @@ import com.yuanyuan.agent.api.ActionLevel;
 import com.yuanyuan.agent.api.AgentAction;
 import com.yuanyuan.agent.api.AgentError;
 import com.yuanyuan.agent.api.InboxApi;
+import com.yuanyuan.agent.api.InboxScope;
 import com.yuanyuan.agent.api.RejectReason;
 import com.yuanyuan.agent.api.RollbackHandle;
 import com.yuanyuan.agent.api.ValidationResult;
@@ -57,9 +58,17 @@ class AgentInboxService implements InboxApi {
     public PageResult<InboxItemView> list(InboxFilter filter, PageQuery page) {
         InboxFilter f = filter == null ? new InboxFilter(null, null, null) : filter;
         String source = source(f.source());
-        long total = repo.countInbox(f.status(), f.type(), f.actionCode(), source);
+        boolean csOnly = f.scope() == InboxScope.CUSTOMER_SERVICE;
+        long total = repo.countInbox(f.status(), f.type(), f.actionCode(), source, csOnly);
         List<InboxItemView> items = repo
-                .listInbox(f.status(), f.type(), f.actionCode(), source, (page.page() - 1) * page.size(), page.size())
+                .listInbox(
+                        f.status(),
+                        f.type(),
+                        f.actionCode(),
+                        source,
+                        csOnly,
+                        (page.page() - 1) * page.size(),
+                        page.size())
                 .stream()
                 .map(i -> view(i, repo.run(i.runId()).orElseThrow()))
                 .toList();
@@ -79,6 +88,11 @@ class AgentInboxService implements InboxApi {
     public InboxItemView get(long itemId) {
         InboxRow item = item(itemId);
         return view(item, repo.run(item.runId()).orElseThrow());
+    }
+
+    @Override
+    public Optional<String> runActionCode(long runId) {
+        return repo.run(runId).map(RunRow::actionCode);
     }
 
     @Override

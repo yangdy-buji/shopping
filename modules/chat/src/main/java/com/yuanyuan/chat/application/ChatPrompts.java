@@ -17,6 +17,9 @@ final class ChatPrompts {
 
     private static final int VERSION = 1;
 
+    /** 接待回答的提示词版本：v2 要求中文回答用全角标点（变更 5-#795，迁移 V202612229513 登记）；v1 留着给滚动发布时的旧实例。 */
+    static final int REPLY_VERSION = 2;
+
     private static final String REPLY_SCHEMA = """
             {"type":"object","additionalProperties":false,
              "required":["answer","language","intent","needsHuman","handoffReason","buyerState","collected","citedRefs","citedArticles"],
@@ -75,7 +78,7 @@ final class ChatPrompts {
                 ChatAiCalls.ROLE,
                 "b2b-chat-reply",
                 "b2b-chat-reply",
-                VERSION,
+                REPLY_VERSION,
                 Map.of("catalog", catalog, "kb", kb, "context", context, "feedback", feedback, "message", message),
                 Optional.of(REPLY_SCHEMA),
                 "STANDARD",

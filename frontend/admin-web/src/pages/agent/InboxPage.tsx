@@ -3,6 +3,8 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { t as tr } from "../../i18n";
+import { hasPermission } from "../../menu";
+import { useStaffSession } from "../../session";
 import { agentApi, type BatchApproveItem, type InboxItem } from "./agentApi";
 
 const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
@@ -209,6 +211,11 @@ function PatrolRules() {
 export function InboxPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
+  const session = useStaffSession();
+  // 变更 5-#795：没有 agent:inbox-all（客服、客服主管）只看客服类条目，不显示巡检页签与其他角色筛选；后端按同一判定过滤与拦截
+  const csOnly = !!session.data && !hasPermission("agent:inbox-all", new Set(session.data.permissions ?? []));
+  const tabs = csOnly ? TABS.filter((x) => x.key !== "patrol") : TABS;
+  const roles = csOnly ? ROLES.filter((r) => r.value === "cs") : ROLES;
   const [tab, setTab] = useState("pending");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number[]>([]);
@@ -263,6 +270,14 @@ export function InboxPage() {
         style={{ marginBottom: 16 }}
         message={tr("AI 准备好的动作在这里等你批准；在限额内自动生效的动作也会列在这里，可一键撤销。只建议的条目请自行操作后忽略。")}
       />
+      {csOnly && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={tr("你只看得到客服类条目（工单分类、工单回复、评价回复）；其他类别由自营运营处理。")}
+        />
+      )}
       <Tabs
         activeKey={tab}
         onChange={(k) => {
@@ -270,7 +285,7 @@ export function InboxPage() {
           setPage(1);
           setSelected([]);
         }}
-        items={TABS.map((x) => ({ key: x.key, label: x.label }))}
+        items={tabs.map((x) => ({ key: x.key, label: x.label }))}
       />
       <Space style={{ marginBottom: 12 }} wrap>
         <Select
@@ -291,7 +306,7 @@ export function InboxPage() {
           aria-label={tr("按角色筛选")}
           value={source}
           onChange={filter(setSource)}
-          options={ROLES}
+          options={roles}
         />
         <Button onClick={selectPage} disabled={!(list.data?.items ?? []).some(approvable)}>
           {tr("全选本页可批准")}

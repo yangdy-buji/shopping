@@ -97,6 +97,8 @@ export function CompensationsPage() {
             dataIndex: "status",
             render: (v: string) => <Tag color={COMP_STATUS[v]?.color}>{COMP_STATUS[v]?.label ?? v}</Tag>,
           },
+          // 人工打款登记的凭证号（财务登记后有值；走查 FC-6，变更 5-#795）
+          { title: t("打款凭证"), dataIndex: "payoutRef", render: (v?: string | null) => v || "—" },
           { title: t("创建时间"), dataIndex: "createdAt", render: time },
           {
             title: t("操作"),

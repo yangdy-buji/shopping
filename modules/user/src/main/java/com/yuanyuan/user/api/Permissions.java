@@ -200,6 +200,12 @@ public final class Permissions {
     /** 「待我处理」：处理 AI 准备好的动作（批准、修改后批准、驳回、撤销已生效的动作）（平台 SPI 计划 N2，变更 platform-spi #520–#539）。 */
     public static final String AGENT_INBOX = "agent:inbox";
 
+    /**
+     * 「待我处理」看全部类别（变更 5-#795）：只有 {@link #AGENT_INBOX} 的员工（客服、客服主管）只看到并只能处理客服类条目
+     * （{@code com.yuanyuan.agent.api.InboxScope}），另持本权限（自营运营；管理员为 {@code *}）的看全部、处理全部，并收 AI 日报。
+     */
+    public static final String AGENT_INBOX_ALL = "agent:inbox-all";
+
     /** 「平台配置 → 自动化级别」：改动作 × 业务身份的级别、限额、影子模式与总开关，手动提交动作（敏感：决定 AI 能否不经人生效）。 */
     public static final String AGENT_POLICY = "agent:policy";
 
@@ -280,6 +286,7 @@ public final class Permissions {
             new Definition(CHAT_AGENT, "聊天坐席", false),
             new Definition(CHAT_MANAGE, "聊天管理", true),
             new Definition(AGENT_INBOX, "AI 待我处理", false),
+            new Definition(AGENT_INBOX_ALL, "AI 待我处理：全部类别", false),
             new Definition(AGENT_POLICY, "AI 自动化级别与总开关", true),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
             new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true),
