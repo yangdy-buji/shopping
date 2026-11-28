@@ -145,7 +145,8 @@ function SettingTab() {
           label={t("付款后冷静期（分钟，冷静期内买家可一键取消，期满才打单）")}
           rules={[{ required: true, type: "number", min: 0, max: 1440, message: t("0–1440 分钟") }]}
         >
-          <InputNumber aria-label={t("冷静期")} min={0} max={1440} />
+          {/* 不设 min / max：InputNumber 失焦时会把越界值静默钳位后保存；越界交给上面的校验规则报错、不允许保存（变更 iteration-5 #793） */}
+          <InputNumber aria-label={t("冷静期")} precision={0} />
         </Form.Item>
         <Form.Item name="labelMode" label={t("打单模式")}>
           <Radio.Group options={Object.entries(LABEL_MODE).map(([value, label]) => ({ value, label }))} />

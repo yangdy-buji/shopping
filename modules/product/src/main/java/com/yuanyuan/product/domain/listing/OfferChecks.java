@@ -63,6 +63,14 @@ final class OfferChecks extends ListingCheck {
                     "an active warrantyTermsId of the shop");
         }
         var rp = o.returnPolicy();
+        if (category != null && !category.returnPolicyResolvable(rp)) {
+            // 与提交转换同一判定：类目没有默认退货政策时必须写，否则提交时 saveOffer 才失败（变更 iteration-5 #793）
+            issues.field(
+                    IssueCode.FIELD_REQUIRED,
+                    "offer.returnPolicy",
+                    "This category has no default return policy, so offer.returnPolicy is required.",
+                    "{returnable, returnDays, buyerPaysReturnShipping}");
+        }
         if (rp != null) {
             if (rp.returnable() == null) {
                 issues.field(IssueCode.FIELD_REQUIRED, "offer.returnPolicy.returnable", null, "true or false");

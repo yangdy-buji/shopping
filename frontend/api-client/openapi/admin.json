@@ -41097,6 +41097,12 @@
           "operatorId": {
             "type": "string"
           },
+          "operatorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "priceType": {
             "type": "string",
             "enum": [

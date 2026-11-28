@@ -15271,6 +15271,7 @@ export interface components {
             newAmount?: components["schemas"]["PriceMoney"];
             oldAmount?: components["schemas"]["PriceMoney"];
             operatorId?: string;
+            operatorName?: string | null;
             /** @enum {string} */
             priceType?: "REGULAR" | "SALE" | "MSRP" | "COST";
             priceVersion?: string;

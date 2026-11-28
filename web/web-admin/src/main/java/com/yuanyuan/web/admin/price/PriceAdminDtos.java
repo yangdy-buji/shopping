@@ -9,6 +9,7 @@ import com.yuanyuan.product.api.GuardrailScope;
 import com.yuanyuan.product.api.PriceHint;
 import com.yuanyuan.product.api.PriceSellerApi;
 import com.yuanyuan.product.api.PriceType;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -132,6 +133,7 @@ final class PriceAdminDtos {
             ChangeSource source,
             String requestRef,
             String operatorId,
+            @Schema(nullable = true) String operatorName,
             String reason,
             String priceVersion,
             Instant createdAt) {}

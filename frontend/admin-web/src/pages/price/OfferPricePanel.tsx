@@ -258,7 +258,8 @@ export function OfferPricePanel() {
               { title: tr("新价"), dataIndex: "newAmount", render: money },
               { title: tr("生效时间"), dataIndex: "effectiveAt", render: time },
               { title: tr("来源"), dataIndex: "source", render: (v?: string) => label(CHANGE_SOURCE_LABEL, v) },
-              { title: tr("操作人"), dataIndex: "operatorId" },
+              // 后端带出姓名（变更 iteration-5 #793）；0 为系统（定时生效等），账号已不存在时退回 id
+              { title: tr("操作人"), dataIndex: "operatorName", render: (v: string | null | undefined, r) => v ?? (r.operatorId === "0" ? tr("系统") : r.operatorId) },
               { title: tr("原因"), dataIndex: "reason", render: (v?: string) => priceReasonText(v) },
             ]}
           />

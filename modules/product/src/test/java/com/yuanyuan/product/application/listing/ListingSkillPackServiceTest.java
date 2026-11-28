@@ -89,7 +89,7 @@ class ListingSkillPackServiceTest {
                 .doesNotContain("<platform-domain>");
         assertThat(skill.contentType()).startsWith("text/markdown");
 
-        SkillFile zip = service.file("1.6.0", "listing-skill.zip", "https://open.example.com");
+        SkillFile zip = service.file("1.7.0", "listing-skill.zip", "https://open.example.com");
         List<String> names = new ArrayList<>();
         try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip.content()))) {
             for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
@@ -131,7 +131,7 @@ class ListingSkillPackServiceTest {
                 .isEqualTo("application/json");
         assertThat(service.file("v1", "scripts/check_listing.py", "https://x").contentType())
                 .startsWith("text/x-python");
-        assertThat(service.currentVersion()).isEqualTo("1.6.0");
+        assertThat(service.currentVersion()).isEqualTo("1.7.0");
     }
 
     @Test
@@ -223,7 +223,7 @@ class ListingSkillPackServiceTest {
                 .contains(built.zipSha());
         org.mockito.Mockito.verify(mapper, org.mockito.Mockito.times(2)).incrementDownloads(7L);
         // 代码当前版本还没发布：固定版本目录不存在
-        assertThatThrownBy(() -> withRelease.file("1.6.0", "SKILL.md", "https://x"))
+        assertThatThrownBy(() -> withRelease.file("1.7.0", "SKILL.md", "https://x"))
                 .isInstanceOf(BizException.class);
 
         // 快照被改动：不下发
@@ -244,7 +244,7 @@ class ListingSkillPackServiceTest {
         assertThat(com.yuanyuan.product.domain.listing.SkillReleaseRules.changelogSection(
                         new String(pack.files().get("CHANGELOG.md"), StandardCharsets.UTF_8),
                         ListingSkillPackService.VERSION))
-                .contains("rule library");
+                .contains("Unknown keys inside objects");
     }
 
     @Test

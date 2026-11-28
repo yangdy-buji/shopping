@@ -253,6 +253,42 @@ class ListingSpecAndRulesTest {
         assertThat(specs.example(TestCatalog.TOWELS, "e")).doesNotContain("compliance:");
     }
 
+    /** 没有默认退货政策的类目（变更 iteration-5 #793）：规范标必填、Schema 要求、模板与示例写出、示例能通过校验，ETag 与有默认时不同。 */
+    @Test
+    void categoryWithoutDefaultReturnPolicyRequiresItInTheSpec() {
+        Category k = TestCatalog.KEYBOARDS;
+        Category noDefault = new Category(
+                k.id(), k.name(), k.path(), true, true, null, k.complianceFlags(), false, k.attributes(), false);
+        assertThat(specs.etag(noDefault)).isNotEqualTo(specs.etag(k));
+        assertThat(specs.fields(noDefault))
+                .filteredOn(f -> f.path().equals("offer.returnPolicy"))
+                .singleElement()
+                .satisfies(f -> {
+                    assertThat(f.required()).isTrue();
+                    assertThat(f.description()).contains("no default return policy");
+                });
+        assertThat(specs.fields(k))
+                .filteredOn(f -> f.path().equals("offer.returnPolicy"))
+                .singleElement()
+                .satisfies(f -> assertThat(f.required()).isFalse());
+        assertThat(texts(json.readTree(specs.jsonSchema(noDefault)).at("/properties/offer/required")))
+                .containsExactly("fulfillmentType", "returnPolicy");
+        assertThat(texts(json.readTree(specs.jsonSchema(k)).at("/properties/offer/required")))
+                .containsExactly("fulfillmentType");
+        assertThat(specs.template(noDefault, "e")).contains("  returnPolicy: { returnable: <true | false>");
+        assertThat(parser.parse(specs.template(noDefault, "e")).fatal()).isFalse();
+        assertThat(specs.template(k, "e")).doesNotContain("returnPolicy");
+        TestCatalog catalog = new TestCatalog();
+        catalog.categories.put(noDefault.id(), noDefault);
+        String example = specs.example(noDefault, specs.etag(noDefault));
+        assertThat(example).contains("  returnPolicy: { returnable: true, returnDays: 30");
+        assertThat(new ListingValidator()
+                        .validate(parser.parse(example), catalog)
+                        .issues())
+                .as(example)
+                .isEmpty();
+    }
+
     @Test
     void netContentCategoryTemplate() {
         String template = specs.template(TestCatalog.TOWELS, specs.etag(TestCatalog.TOWELS));

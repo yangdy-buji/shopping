@@ -117,7 +117,9 @@ class CatalogListingSource implements ListingCatalogSource {
                 c.restrictedType,
                 flags,
                 netContent,
-                attrs);
+                attrs,
+                // 与 CatalogListingConverter.returnPolicy 同一解析：解析不出默认即视为没有（变更 iteration-5 #793）
+                support.read(c.defaultReturnPolicy, com.yuanyuan.product.api.ReturnPolicy.class) != null);
     }
 
     /** 类目模板：按 category_attribute.sort，只含未删除的属性与可选值。 */

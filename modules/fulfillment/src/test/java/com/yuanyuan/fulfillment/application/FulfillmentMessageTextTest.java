@@ -38,7 +38,18 @@ class FulfillmentMessageTextTest {
                 () -> queries.savePresets(1, List.of(record(PackagingPresetDto.class, Map.of()))),
                 "Box size is invalid.",
                 "boxSizeIsInvalid");
-        FulfillmentSettingDto bad = record(FulfillmentSettingDto.class, Map.of("coolingMinutes", -1));
+        FulfillmentSettingDto negative = record(FulfillmentSettingDto.class, Map.of("coolingMinutes", -1));
+        expect(
+                () -> queries.saveSetting(negative),
+                "Cooling-off period must be 0 to 1440 minutes.",
+                "coolingMinutesRange");
+        FulfillmentSettingDto tooLong = record(FulfillmentSettingDto.class, Map.of("coolingMinutes", 2000));
+        expect(
+                () -> queries.saveSetting(tooLong),
+                "Cooling-off period must be 0 to 1440 minutes.",
+                "coolingMinutesRange");
+        FulfillmentSettingDto bad = record(
+                FulfillmentSettingDto.class, Map.of("coolingMinutes", 30, "labelMode", "NOPE", "shipTrigger", "SCAN"));
         expect(() -> queries.saveSetting(bad), "Setting is invalid.", "settingIsInvalid");
         expect(() -> invokeStatic(DeliveryQueries.class, "applyTab", null, "NOPE"), "Unknown tab.", "unknownTab");
 

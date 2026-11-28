@@ -284,10 +284,13 @@ final class ListingFieldDocs {
             row(
                     "offer.returnPolicy",
                     "object",
-                    false,
+                    c -> !c.hasDefaultReturnPolicy(),
                     null,
-                    List.of(),
-                    "{returnable, returnDays, buyerPaysReturnShipping}; empty = category default."),
+                    c -> List.of(),
+                    c -> c.hasDefaultReturnPolicy()
+                            ? "{returnable, returnDays, buyerPaysReturnShipping}; empty = category default."
+                            : "{returnable, returnDays, buyerPaysReturnShipping}; required: this category has no"
+                                    + " default return policy."),
             row(
                     "offer.titleSuffix",
                     "string",
