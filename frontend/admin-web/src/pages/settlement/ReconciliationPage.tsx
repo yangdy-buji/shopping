@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { Card, Col, Input, Row, Space, Statistic, Table, Tag, Typography } from "antd";
+import { Badge, Button, Card, Col, Input, Popover, Row, Space, Statistic, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type ReportDaySummary } from "../../api";
 import { codeText, label } from "../../dict";
+import { ORDER_STATUS } from "../trade/OrdersPage";
 import { laToday, shiftDay } from "./FinanceReportsPage";
 import { t as tr } from "../../i18n";
 
@@ -41,6 +42,103 @@ export const AMOUNT_CHECK: Record<string, string> = {
   LEDGER_SUSPENSE: tr("待匹配科目日终余额 = 0"),
 };
 export const TAX_RECALC_STATUS: Record<string, string> = { PENDING: tr("待引擎恢复"), QUOTED: tr("已重算待提交"), COMMITTED: tr("已提交") };
+const DIFF_COLOR: Record<string, string> = { OPEN: "orange", RESOLVED: "green", IGNORED: "default" };
+const TAX_COLOR: Record<string, string> = { PENDING: "orange", QUOTED: "blue", COMMITTED: "green" };
+/** 明细表在页签内滚动，表头固定（一屏可用，变更 5-#798）。 */
+const TABLE_SCROLL = { y: "calc(100vh - 454px)" };
+/** 巡检快照里父单支付状态（trade PayStatus）与子单退款状态（order.refund_status）的中文。 */
+const SNAP_PAY: Record<string, string> = { UNPAID: tr("未支付"), PAID: tr("已支付"), CLOSED: tr("已关闭") };
+const SNAP_REFUND: Record<string, string> = { NONE: tr("未退款"), PARTIAL: tr("部分退款"), FULL: tr("全额退款") };
+
+/** report ConsistencyCheckService.snapshot 的字段（不含个人信息）。 */
+type Snap = {
+  status?: string;
+  payStatus?: string;
+  refundStatus?: string;
+  payAmount?: string;
+  refundedAmount?: string;
+  ledgerRefunded?: string;
+  holdCount?: number;
+  lines?: string[];
+  aftersales?: string[];
+  payment?: { amount?: string; refunded?: string; refunding?: string };
+};
+
+/** 行快照 "itemId:qty=5.000,refunded=5.000,outbound=0.000" 合计为件数。 */
+function sumLines(lines: string[]) {
+  const sum = { qty: 0, refunded: 0, outbound: 0 };
+  for (const l of lines) {
+    for (const k of ["qty", "refunded", "outbound"] as const) {
+      const m = new RegExp(`${k}=([0-9.]+)`).exec(l);
+      if (m) sum[k] += Number(m[1]);
+    }
+  }
+  return sum;
+}
+
+/** 钱货巡检快照：显示关键字段的中文摘要，原文点“原文”在气泡里看（变更 5-#798）。 */
+function SnapshotCell({ text }: { text: string }) {
+  let s: Snap | undefined;
+  try {
+    s = JSON.parse(text) as Snap;
+  } catch {
+    s = undefined;
+  }
+  const raw = (
+    <Popover
+      trigger="click"
+      title={tr("快照原文")}
+      content={
+        <Typography.Paragraph copyable={{ text }} style={{ maxWidth: 560, maxHeight: 360, overflow: "auto", marginBottom: 0 }}>
+          <pre style={{ fontSize: 12, margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+            {s ? JSON.stringify(s, null, 2) : text}
+          </pre>
+        </Typography.Paragraph>
+      }
+    >
+      <Button type="link" size="small" style={{ padding: 0, fontSize: 12 }}>
+        {tr("原文")}</Button>
+    </Popover>
+  );
+  if (!s || typeof s !== "object") return raw;
+  const parts: string[] = [];
+  if (s.status) parts.push(`${tr("订单")} ${ORDER_STATUS[s.status]?.label ?? s.status}`);
+  if (s.payStatus) parts.push(`${tr("支付")} ${label(SNAP_PAY, s.payStatus)}`);
+  if (s.refundStatus) parts.push(`${tr("退款")} ${label(SNAP_REFUND, s.refundStatus)}`);
+  const pay = s.payment?.amount ?? s.payAmount;
+  if (pay) parts.push(`${tr("实付")} $${pay}`);
+  const refunded = s.payment?.refunded ?? s.refundedAmount;
+  if (refunded) parts.push(`${tr("已退")} $${refunded}`);
+  if (s.payment?.refunding && Number(s.payment.refunding) > 0) parts.push(`${tr("退款中")} $${s.payment.refunding}`);
+  if (s.ledgerRefunded) parts.push(`${tr("账本已退")} $${s.ledgerRefunded}`);
+  if (s.holdCount) parts.push(tr("暂停 {{n}} 个", { n: s.holdCount }));
+  const lines = s.lines?.length ? sumLines(s.lines) : undefined;
+  return (
+    <Space direction="vertical" size={0} style={{ fontSize: 12 }}>
+      <span>{parts.join(" · ")}</span>
+      <Space size={8}>
+        {lines && (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {tr("商品件数 {{qty}}，已退 {{refunded}}，已出库 {{outbound}}", lines)}
+          </Typography.Text>
+        )}
+        {!!s.aftersales?.length && (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {tr("售后 {{n}} 单", { n: s.aftersales.length })}
+          </Typography.Text>
+        )}
+        {raw}
+      </Space>
+    </Space>
+  );
+}
+
+const tabLabel = (text: string, n?: number) => (
+  <Space size={6}>
+    {text}
+    <Badge count={n ?? 0} showZero color={n ? "red" : "green"} overflowCount={999} />
+  </Space>
+);
 
 /**
  * 资金与结算 · 每日对账（settlement:read，只读）：前一业务日的钱货互锁巡检差异、金额一致性差异、税务补算差异与事件发布登记未完成数，
@@ -52,7 +150,7 @@ export function ReconciliationPage() {
   const v = q.data;
   const s = v?.summary;
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+    <Space direction="vertical" size={16} style={{ width: "100%" }}>
       <Card
         title={tr("每日对账")}
         extra={<Input type="date" aria-label={tr("业务日")} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ width: 170 }} />}
@@ -80,73 +178,111 @@ export function ReconciliationPage() {
                 <Statistic title={tr("结果")} valueRender={() => (s.zeroDiff ? <Tag color="green">{tr("零差异")}</Tag> : <Tag color="red">{tr("有差异")}</Tag>)} />
               </Col>
             </Row>
-            <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
+            <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
               {v.snapshot ? tr("来自每日汇总") : tr("当天尚未汇总，按当前数据现算")}
               {v.streakSince ? tr("；连续零差异自 {{streakSince}} 起", { streakSince: v.streakSince }) : ""}
             </Typography.Paragraph>
           </>
         )}
       </Card>
-      <Card title={tr("钱货互锁巡检差异")}>
-        <Table
-          rowKey={(r) => `${r.checkNo}-${r.orderNo}`}
-          size="small"
-          dataSource={v?.consistencyDiffs}
-          pagination={false}
-          columns={[
-            { title: tr("组合"), dataIndex: "checkNo", render: (n: number) => `#${n} ${CHECK_NAMES[n] ?? ""}` },
-            { title: tr("子单号"), dataIndex: "orderNo" },
-            { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(DIFF_STATUS, v) },
-            { title: tr("快照"), dataIndex: "snapshot", render: (t: string) => <Typography.Text code style={{ fontSize: 12 }}>{t}</Typography.Text> },
-          ]}
-        />
-      </Card>
-      <Card title={tr("金额一致性差异")}>
-        <Table
-          rowKey={(r) => `${r.checkCode}-${r.parentOrderNo}-${r.refNo}`}
-          size="small"
-          dataSource={v?.amountDiffs}
-          pagination={false}
-          columns={[
-            { title: tr("核对项"), dataIndex: "checkCode", render: (v?: string) => codeText(AMOUNT_CHECK, v) },
-            { title: tr("父单号"), dataIndex: "parentOrderNo" },
-            { title: tr("单据"), dataIndex: "refNo" },
-            { title: tr("基准"), render: (_, r) => fmt(r.expected) },
-            { title: tr("实际"), render: (_, r) => fmt(r.actual) },
-            { title: tr("差额"), render: (_, r) => fmt(r.difference) },
-            { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(DIFF_STATUS, v) },
-          ]}
-        />
-      </Card>
-      <Card title={tr("税务补算差异")}>
-        <Table
-          rowKey="orderNo"
-          size="small"
-          dataSource={v?.taxRecalcDiffs}
-          pagination={false}
-          columns={[
-            { title: tr("子单号"), dataIndex: "orderNo" },
-            { title: tr("州"), dataIndex: "shipToState" },
-            { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(TAX_RECALC_STATUS, v) },
-            { title: tr("估算"), render: (_, r) => fmt(r.estimated) },
-            { title: tr("重算"), render: (_, r) => fmt(r.recalculated) },
-            { title: tr("差异"), render: (_, r) => fmt(r.difference) },
-          ]}
-        />
-      </Card>
-      <Card title={tr("最近汇总")}>
-        <Table<ReportDaySummary>
-          rowKey="businessDay"
-          size="small"
-          dataSource={v?.recent}
-          pagination={false}
-          columns={[
-            { title: tr("业务日"), dataIndex: "businessDay" },
-            { title: tr("巡检"), dataIndex: "consistencyDiffs" },
-            { title: tr("金额"), dataIndex: "amountDiffs" },
-            { title: tr("税务补算"), dataIndex: "taxRecalcDiffs" },
-            { title: tr("事件未完成"), dataIndex: "eventsIncomplete" },
-            { title: tr("结果"), render: (_, r) => (r.zeroDiff ? <Tag color="green">{tr("零差异")}</Tag> : <Tag color="red">{r.totalDiffs} {" "}{tr("项差异")}</Tag>) },
+      <Card size="small">
+        <Tabs
+          items={[
+          {
+            key: "consistency",
+            label: tabLabel(tr("钱货互锁巡检差异"), s?.consistencyDiffs),
+            forceRender: true,
+            children: (
+                <Table
+                  rowKey={(r) => `${r.checkNo}-${r.orderNo}`}
+                  size="small"
+                  sticky={{ offsetHeader: 56 }}
+                  scroll={TABLE_SCROLL}
+                  dataSource={v?.consistencyDiffs}
+                  pagination={false}
+                  columns={[
+                    { title: tr("组合"), dataIndex: "checkNo", width: 220, render: (n: number) => `#${n} ${CHECK_NAMES[n] ?? ""}` },
+                    { title: tr("子单号"), dataIndex: "orderNo", width: 220 },
+                    { title: tr("状态"), dataIndex: "status", width: 90, render: (v?: string) => <Tag color={DIFF_COLOR[v ?? ""]}>{label(DIFF_STATUS, v)}</Tag> },
+                    {
+                      title: tr("快照"),
+                      dataIndex: "snapshot",
+                      render: (t: string) => <SnapshotCell text={t} />,
+                    },
+                  ]}
+                />
+            ),
+          },
+          {
+            key: "amount",
+            label: tabLabel(tr("金额一致性差异"), s?.amountDiffs),
+            forceRender: true,
+            children: (
+                <Table
+                  rowKey={(r) => `${r.checkCode}-${r.parentOrderNo}-${r.refNo}`}
+                  size="small"
+                  sticky={{ offsetHeader: 56 }}
+                  scroll={TABLE_SCROLL}
+                  dataSource={v?.amountDiffs}
+                  pagination={false}
+                  columns={[
+                    { title: tr("核对项"), dataIndex: "checkCode", render: (v?: string) => codeText(AMOUNT_CHECK, v) },
+                    { title: tr("父单号"), dataIndex: "parentOrderNo" },
+                    { title: tr("单据"), dataIndex: "refNo" },
+                    { title: tr("基准"), render: (_, r) => fmt(r.expected) },
+                    { title: tr("实际"), render: (_, r) => fmt(r.actual) },
+                    { title: tr("差额"), render: (_, r) => fmt(r.difference) },
+                    { title: tr("状态"), dataIndex: "status", render: (v?: string) => <Tag color={DIFF_COLOR[v ?? ""]}>{label(DIFF_STATUS, v)}</Tag> },
+                  ]}
+                />
+            ),
+          },
+          {
+            key: "tax",
+            label: tabLabel(tr("税务补算差异"), s?.taxRecalcDiffs),
+            forceRender: true,
+            children: (
+                <Table
+                  rowKey="orderNo"
+                  size="small"
+                  sticky={{ offsetHeader: 56 }}
+                  scroll={TABLE_SCROLL}
+                  dataSource={v?.taxRecalcDiffs}
+                  pagination={false}
+                  columns={[
+                    { title: tr("子单号"), dataIndex: "orderNo" },
+                    { title: tr("州"), dataIndex: "shipToState" },
+                    { title: tr("状态"), dataIndex: "status", render: (v?: string) => <Tag color={TAX_COLOR[v ?? ""]}>{label(TAX_RECALC_STATUS, v)}</Tag> },
+                    { title: tr("估算"), render: (_, r) => fmt(r.estimated) },
+                    { title: tr("重算"), render: (_, r) => fmt(r.recalculated) },
+                    { title: tr("差异"), render: (_, r) => fmt(r.difference) },
+                  ]}
+                />
+            ),
+          },
+          {
+            key: "recent",
+            label: tr("最近汇总"),
+            forceRender: true,
+            children: (
+                <Table<ReportDaySummary>
+                  rowKey="businessDay"
+                  size="small"
+                  sticky={{ offsetHeader: 56 }}
+                  scroll={TABLE_SCROLL}
+                  dataSource={v?.recent}
+                  pagination={false}
+                  columns={[
+                    { title: tr("业务日"), dataIndex: "businessDay" },
+                    { title: tr("巡检"), dataIndex: "consistencyDiffs" },
+                    { title: tr("金额"), dataIndex: "amountDiffs" },
+                    { title: tr("税务补算"), dataIndex: "taxRecalcDiffs" },
+                    { title: tr("事件未完成"), dataIndex: "eventsIncomplete" },
+                    { title: tr("结果"), render: (_, r) => (r.zeroDiff ? <Tag color="green">{tr("零差异")}</Tag> : <Tag color="red">{r.totalDiffs} {" "}{tr("项差异")}</Tag>) },
+                  ]}
+                />
+            ),
+          },
           ]}
         />
       </Card>

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { App, Alert, Button, Card, Descriptions, Drawer, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { useStaffSession } from "../../session";
 import { toLocalInput } from "./HomeConfigPage";
@@ -61,10 +61,9 @@ export function parseIds(raw?: string): string[] | undefined {
 
 export function SearchOpsPage() {
   return (
-    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        {t("搜索运营")}</Typography.Title>
-      <StatusPanel />
+    <Card title={t("搜索运营")}>
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <StatusPanel />
       <Tabs
         destroyInactiveTabPane
         items={[
@@ -73,10 +72,23 @@ export function SearchOpsPage() {
           { key: "rules", label: t("搜索词干预"), children: <RulesTab /> },
           { key: "hot", label: t("热搜词"), children: <HotTab /> },
           { key: "suggest", label: t("联想词干预"), children: <SuggestTab /> },
-        ]}
-      />
-    </Space>
+          ]}
+        />
+      </Space>
+    </Card>
   );
+}
+
+/** 熔断状态（后端 CLOSED / OPEN / HALF_OPEN，见 SearchOpsAdminApi.OpsStatusView）。 */
+function BreakerTag({ state }: { state?: string }) {
+  if (!state) return <>—</>;
+  const map: Record<string, [string, string]> = {
+    CLOSED: [t("正常（未熔断）"), "green"],
+    OPEN: [t("已熔断"), "red"],
+    HALF_OPEN: [t("半开（试探恢复）"), "orange"],
+  };
+  const m = map[state];
+  return m ? <Tag color={m[1]}>{m[0]}</Tag> : <Tag>{state}</Tag>;
 }
 
 function StatusPanel() {
@@ -89,7 +101,7 @@ function StatusPanel() {
   if (isError) return <Alert type="error" message={t("运行状态加载失败")} />;
   const degraded = data && (data.forcedDegraded || data.breakerState !== "CLOSED" || !data.indexAvailable);
   return (
-    <>
+    <Space direction="vertical" size={16} style={{ width: "100%" }}>
       {degraded && (
         <Alert
           type="warning"
@@ -100,7 +112,9 @@ function StatusPanel() {
       )}
       <Descriptions size="small" bordered column={{ xs: 1, md: 3 }}>
         <Descriptions.Item label="OpenSearch">{data ? (data.indexAvailable ? <Tag color="green">{t("可用")}</Tag> : <Tag color="red">{t("不可用")}</Tag>) : "—"}</Descriptions.Item>
-        <Descriptions.Item label={t("熔断（本实例）")}>{data?.breakerState ?? "—"}</Descriptions.Item>
+        <Descriptions.Item label={t("熔断（本实例）")}>
+          <BreakerTag state={data?.breakerState} />
+        </Descriptions.Item>
         <Descriptions.Item label={t("强制降级开关")}>{data ? (data.forcedDegraded ? <Tag color="orange">{t("开启")}</Tag> : t("关闭")) : "—"}</Descriptions.Item>
         <Descriptions.Item label={t("sitemap 在售款")}>{data?.sitemapActive ?? "—"}</Descriptions.Item>
         <Descriptions.Item label={t("sitemap 停产保留款")}>{data?.sitemapRetired ?? "—"}</Descriptions.Item>
@@ -136,14 +150,13 @@ function StatusPanel() {
               }
             }}
           >
-            <Button size="small">{t("全量重建索引")}</Button>
+            <Button>{t("全量重建索引")}</Button>
           </Popconfirm>
           <Input.Search
             aria-label={t("按产品 ID 重建")}
             placeholder={t("产品 ID")}
             enterButton={t("重建单个产品")}
-            size="small"
-            style={{ width: 280 }}
+            style={{ width: 320 }}
             onSearch={async (id) => {
               if (!id.trim()) return;
               try {
@@ -156,7 +169,7 @@ function StatusPanel() {
           />
         </Space>
       )}
-    </>
+    </Space>
   );
 }
 
@@ -209,9 +222,12 @@ function ReportTab() {
       {isError && <Alert type="error" message={errorMessage(error, t("加载失败"))} />}
       <Table
         rowKey="query"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         loading={isLoading}
         dataSource={data?.items ?? []}
-        pagination={{ current: page, pageSize: 20, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false }}
+        pagination={{ current: page, pageSize: 20, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
           { title: t("查询词"), dataIndex: "query" },
           { title: t("搜索次数"), dataIndex: "searchCount", width: 110 },
@@ -259,6 +275,9 @@ function SynonymsTab() {
       </Space>
       <Table
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         loading={isLoading}
         dataSource={data ?? []}
         pagination={false}
@@ -372,6 +391,9 @@ function RulesTab() {
         {t("新建干预")}</Button>
       <Table
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         loading={isLoading}
         dataSource={data ?? []}
         pagination={false}
@@ -493,6 +515,9 @@ function HotTab() {
         {t("新建热搜词")}</Button>
       <Table
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         loading={isLoading}
         dataSource={data ?? []}
         pagination={false}
@@ -581,6 +606,9 @@ function SuggestTab() {
       </Space>
       <Table
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         loading={isLoading}
         dataSource={data ?? []}
         pagination={false}

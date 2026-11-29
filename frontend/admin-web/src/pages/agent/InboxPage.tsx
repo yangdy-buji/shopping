@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Empty, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { t as tr } from "../../i18n";
 import { hasPermission } from "../../menu";
@@ -61,16 +61,120 @@ function LevelCell({ item }: { item: InboxItem }) {
   );
 }
 
-/** 修改后批准：直接改动作输入（JSON），提交时后端重新校验。 */
+/** 动作输入的一个顶层字段：raw 为原 JSON 文本片段（未改动的字段原样写回，19 位 ID 等大整数不丢精度）。 */
+export type InputField = { key: string; raw: string; kind: "string" | "number" | "boolean" | "null" | "complex" };
+
+/** 把顶层 JSON 对象按字段切开（只认对象；字符串、嵌套层级按原文保留）。不是对象或不合法返回 undefined。 */
+export function splitTopLevel(json: string): InputField[] | undefined {
+  try {
+    const v = JSON.parse(json) as unknown;
+    if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  } catch {
+    return undefined;
+  }
+  const out: InputField[] = [];
+  let i = json.indexOf("{") + 1;
+  const ws = () => {
+    while (i < json.length && /\s/.test(json[i])) i++;
+  };
+  const str = () => {
+    const s = i;
+    i++;
+    while (json[i] !== '"') i += json[i] === "\\" ? 2 : 1;
+    i++;
+    return json.slice(s, i);
+  };
+  for (;;) {
+    ws();
+    if (json[i] === "}") break;
+    const key = JSON.parse(str()) as string;
+    ws();
+    i++; // :
+    ws();
+    const s = i;
+    let depth = 0;
+    while (i < json.length) {
+      const c = json[i];
+      if (c === '"') {
+        str();
+        continue;
+      }
+      if (c === "{" || c === "[") depth++;
+      else if (c === "}" || c === "]") {
+        if (depth === 0) break;
+        depth--;
+      } else if (c === "," && depth === 0) break;
+      i++;
+    }
+    const raw = json.slice(s, i).trim();
+    const first = raw[0];
+    const kind: InputField["kind"] =
+      first === '"' ? "string" : first === "{" || first === "[" ? "complex" : raw === "true" || raw === "false" ? "boolean" : raw === "null" ? "null" : "number";
+    out.push({ key, raw, kind });
+    ws();
+    if (json[i] === ",") i++;
+  }
+  return out;
+}
+
+/** 表单里的值 → JSON 片段；未改动返回原片段。数字按原文写回（保留大整数）。 */
+function fieldRaw(f: InputField, value: unknown): string {
+  if (f.kind === "complex") return f.raw;
+  if (f.kind === "boolean") return value ? "true" : "false";
+  if (f.kind === "number") {
+    const text = String(value ?? "").trim();
+    return text === "" ? "null" : text;
+  }
+  if (f.kind === "null") return value === undefined || value === "" ? "null" : JSON.stringify(value);
+  return JSON.stringify(value ?? "");
+}
+
+export function joinFields(fields: InputField[], values: Record<string, unknown>): string {
+  return `{${fields.map((f) => `${JSON.stringify(f.key)}:${fieldRaw(f, values[f.key])}`).join(",")}}`;
+}
+
+const initialValue = (f: InputField): unknown =>
+  f.kind === "string" ? JSON.parse(f.raw) : f.kind === "boolean" ? f.raw === "true" : f.kind === "number" ? f.raw : f.kind === "null" ? "" : undefined;
+
+/**
+ * 修改后批准：动作输入按顶层字段生成表单（文字、数字、开关），嵌套内容只读预览；提交时由前端拼回 JSON，后端重新校验。
+ * “高级：编辑 JSON”可整体改，实时校验，非法时不能批准（变更 iteration-5 #797）。
+ */
 function EditModal({ item, onClose, onDone }: { item?: InboxItem; onClose: () => void; onDone: () => void }) {
   const { message } = App.useApp();
-  const [form] = Form.useForm<{ inputJson: string }>();
+  const [form] = Form.useForm<Record<string, unknown>>();
+  const original = item?.inputJson ?? "{}";
+  const [fields, setFields] = useState<InputField[] | undefined>(() => splitTopLevel(original));
+  const [advanced, setAdvanced] = useState(() => !splitTopLevel(original));
+  const [json, setJson] = useState(original);
   const [busy, setBusy] = useState(false);
+  const jsonValid = (() => {
+    try {
+      JSON.parse(json);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  const current = () => (advanced || !fields ? json : joinFields(fields, form.getFieldsValue(true)));
+  const toggle = (on: boolean) => {
+    if (on) {
+      setJson(current());
+      setAdvanced(true);
+      return;
+    }
+    const next = splitTopLevel(json);
+    if (!next) return;
+    setFields(next);
+    form.setFieldsValue(Object.fromEntries(next.map((f) => [f.key, initialValue(f)])));
+    setAdvanced(false);
+  };
   const submit = async () => {
     if (!item) return;
+    if (!advanced && !(await form.validateFields().catch(() => undefined))) return;
     setBusy(true);
     try {
-      await agentApi.approveWithEdit(item.id, form.getFieldValue("inputJson"));
+      await agentApi.approveWithEdit(item.id, current());
       message.success(tr("已修改并批准"));
       onDone();
     } catch (e) {
@@ -82,18 +186,74 @@ function EditModal({ item, onClose, onDone }: { item?: InboxItem; onClose: () =>
   return (
     <Modal
       open={!!item}
-      title={tr("修改后批准")}
+      title={tr("修改后批准：{{name}}", { name: item?.actionName ?? "" })}
       okText={tr("批准")}
-      okButtonProps={{ loading: busy }}
+      okButtonProps={{ loading: busy, disabled: advanced && !jsonValid }}
       onOk={submit}
       onCancel={onClose}
+      width={640}
       destroyOnHidden
     >
-      <Form form={form} layout="vertical" initialValues={{ inputJson: item?.inputJson }}>
-        <Form.Item name="inputJson" label={tr("动作内容（JSON）")}>
-          <Input.TextArea rows={6} />
-        </Form.Item>
-      </Form>
+      <Space style={{ width: "100%", justifyContent: "space-between", marginBottom: 12 }}>
+        <Typography.Text type="secondary">{tr("改动后的内容由后端重新校验，通过才会生效。")}</Typography.Text>
+        <Space size={4}>
+          <Switch
+            size="small"
+            checked={advanced}
+            disabled={(advanced && !splitTopLevel(json)) || (!advanced && !fields)}
+            onChange={toggle}
+            aria-label={tr("高级：编辑 JSON")}
+          />
+          <span>{tr("高级：编辑 JSON")}</span>
+        </Space>
+      </Space>
+      {advanced ? (
+        <Form layout="vertical">
+          <Form.Item
+            label={tr("动作内容（JSON）")}
+            validateStatus={jsonValid ? undefined : "error"}
+            help={jsonValid ? undefined : tr("不是合法的 JSON，改正后才能批准")}
+          >
+            <Input.TextArea aria-label={tr("动作内容（JSON）")} rows={10} value={json} onChange={(e) => setJson(e.target.value)} style={{ fontFamily: "monospace" }} />
+          </Form.Item>
+        </Form>
+      ) : (
+        <Form
+          form={form}
+          layout="horizontal"
+          labelCol={{ span: 8 }}
+          wrapperCol={{ span: 16 }}
+          initialValues={Object.fromEntries((fields ?? []).map((f) => [f.key, initialValue(f)]))}
+        >
+          {(fields ?? []).length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr("这个动作没有可改的内容")} />}
+          {(fields ?? []).map((f) =>
+            f.kind === "complex" ? (
+              <Form.Item key={f.key} label={f.key} extra={tr("嵌套内容请用“高级：编辑 JSON”修改")}>
+                <Typography.Text code style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+                  {f.raw.length > 300 ? `${f.raw.slice(0, 300)}…` : f.raw}
+                </Typography.Text>
+              </Form.Item>
+            ) : f.kind === "boolean" ? (
+              <Form.Item key={f.key} name={f.key} label={f.key} valuePropName="checked">
+                <Switch aria-label={f.key} />
+              </Form.Item>
+            ) : f.kind === "number" ? (
+              <Form.Item
+                key={f.key}
+                name={f.key}
+                label={f.key}
+                rules={[{ pattern: /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/, message: tr("请输入数字") }]}
+              >
+                <Input aria-label={f.key} inputMode="decimal" />
+              </Form.Item>
+            ) : (
+              <Form.Item key={f.key} name={f.key} label={f.key}>
+                <Input.TextArea aria-label={f.key} autoSize={{ minRows: 1, maxRows: 6 }} />
+              </Form.Item>
+            ),
+          )}
+        </Form>
+      )}
     </Modal>
   );
 }
@@ -191,7 +351,7 @@ function PatrolRules() {
     }
   };
   return (
-    <Card size="small" title={tr("巡检规则")} style={{ marginBottom: 12 }} extra={<Button onClick={run}>{tr("立刻巡检")}</Button>}>
+    <Card size="small" title={tr("巡检规则")} style={{ marginBottom: 16 }} extra={<Button onClick={run}>{tr("立刻巡检")}</Button>}>
       <Space wrap>
         {(Array.isArray(rules.data) ? rules.data : []).map((r) => (
           <Space key={r.code} size={4}>
@@ -287,7 +447,7 @@ export function InboxPage() {
         }}
         items={tabs.map((x) => ({ key: x.key, label: x.label }))}
       />
-      <Space style={{ marginBottom: 12 }} wrap>
+      <Space style={{ marginBottom: 16 }} wrap>
         <Select
           allowClear
           showSearch
@@ -301,7 +461,7 @@ export function InboxPage() {
         />
         <Select
           allowClear
-          style={{ width: 160 }}
+          style={{ width: 200 }}
           placeholder={tr("全部角色")}
           aria-label={tr("按角色筛选")}
           value={source}
@@ -322,7 +482,7 @@ export function InboxPage() {
           showIcon
           closable
           onClose={() => setFailures([])}
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 16 }}
           message={tr("以下条目未批准，仍在待处理")}
           description={
             <ul style={{ margin: 0, paddingLeft: 20 }}>
@@ -339,10 +499,18 @@ export function InboxPage() {
       )}
       <Table<InboxItem>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1110, y: "calc(100vh - 460px)" }}
         loading={list.isPending}
         dataSource={list.data?.items ?? []}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total ?? 0, onChange: setPage }}
+        pagination={{
+          current: page,
+          pageSize: 20,
+          total: list.data?.total ?? 0,
+          onChange: setPage,
+          showTotal: (n) => tr("共 {{n}} 条", { n }),
+        }}
         rowSelection={{
           selectedRowKeys: selected,
           onChange: (keys) => setSelected(keys.map(Number)),
@@ -351,6 +519,7 @@ export function InboxPage() {
         columns={[
           {
             title: tr("动作"),
+            width: 180,
             render: (_, i) => (
               <Space direction="vertical" size={0}>
                 <span>{i.actionName}</span>
@@ -360,11 +529,12 @@ export function InboxPage() {
               </Space>
             ),
           },
-          { title: tr("预期影响"), dataIndex: "impact", render: (v?: string) => v ?? "-" },
-          { title: tr("依据"), dataIndex: "summary", render: (v?: string) => v ?? "-" },
-          { title: tr("级别"), render: (_, i) => <LevelCell item={i} /> },
+          { title: tr("预期影响"), dataIndex: "impact", width: 160, render: (v?: string) => v ?? "-" },
+          { title: tr("依据"), dataIndex: "summary", minWidth: 140, render: (v?: string) => v ?? "-" },
+          { title: tr("级别"), width: 110, render: (_, i) => <LevelCell item={i} /> },
           {
             title: tr("状态"),
+            width: 150,
             render: (_, i) => (
               <Space size={4} wrap>
                 <Tag>{TYPE_LABEL[i.type ?? ""] ?? i.type}</Tag>
@@ -378,28 +548,30 @@ export function InboxPage() {
               </Space>
             ),
           },
-          { title: tr("时间"), dataIndex: "createdAt", render: time },
+          { title: tr("时间"), dataIndex: "createdAt", width: 165, render: (v?: string) => <span style={{ whiteSpace: "nowrap" }}>{time(v)}</span> },
           {
             title: tr("操作"),
+            width: 170,
+            fixed: "right",
             render: (_, i) => (
-              <Space size={4} wrap>
+              <Space size={0} wrap>
                 {approvable(i) && (
                   <>
-                    <Button size="small" type="primary" onClick={() => run(() => agentApi.approve(i.id), tr("已批准并生效"))}>
+                    <Button size="small" type="link" onClick={() => run(() => agentApi.approve(i.id), tr("已批准并生效"))}>
                       {tr("批准")}
                     </Button>
-                    <Button size="small" onClick={() => setEditing(i)}>
+                    <Button size="small" type="link" onClick={() => setEditing(i)}>
                       {tr("修改后批准")}
                     </Button>
                   </>
                 )}
                 {i.actionCode === "patrol.finding" && i.status === "PENDING" && suggestedAction(i) && (
-                  <Button size="small" type="primary" onClick={() => run(() => agentApi.convertFinding(i.id), tr("已转为动作，请在待处理里批准"))}>
+                  <Button size="small" type="link" onClick={() => run(() => agentApi.convertFinding(i.id), tr("已转为动作，请在待处理里批准"))}>
                     {tr("转为动作")}
                   </Button>
                 )}
                 {i.status === "PENDING" && (
-                  <Button size="small" danger onClick={() => setRejecting(i)}>
+                  <Button size="small" type="link" danger onClick={() => setRejecting(i)}>
                     {i.type === "SUGGESTION" ? tr("忽略") : tr("驳回")}
                   </Button>
                 )}
@@ -409,7 +581,7 @@ export function InboxPage() {
                     description={tr("恢复到动作生效前的状态；之后又被改过的不能撤销。")}
                     onConfirm={() => run(() => agentApi.rollback(i.runId), tr("已撤销"))}
                   >
-                    <Button size="small">{tr("撤销")}</Button>
+                    <Button size="small" type="link">{tr("撤销")}</Button>
                   </Popconfirm>
                 )}
               </Space>

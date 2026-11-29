@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Button, Card, Input, Radio, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, Button, Card, Input, Radio, Space, Table, Tabs, Tag, Tooltip, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type ReportCrossCheck, type ReportPaymentMethodRow } from "../../api";
 import { t } from "../../i18n";
@@ -19,6 +19,21 @@ export function shiftDay(day: string, delta: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * 交叉核对项里的账本编码（report FinanceReports.check 的说明文字）换成中文：凭证类型与科目名（科目名同 report LedgerAccounts）。
+ * 未登记的编码原样保留；原文放 Tooltip。
+ */
+const CROSS_CODE: Record<string, string> = {
+  PAY: t("付款凭证"),
+  REFUND: t("退款凭证"),
+  ADJUSTMENT: t("改地址差额凭证"),
+  SALES_TAX_PAYABLE: t("“应交销售税”"),
+  BUYER_RECEIPT_SUSPENSE: t("“待匹配收款”"),
+  DEFERRED_REVENUE: t("“合同负债”"),
+  REFUND_SUSPENSE: t("“待匹配退款”"),
+};
+export const crossItemText = (item?: string) => (item ?? "").replace(/\b[A-Z][A-Z_]*[A-Z]\b/g, (c) => CROSS_CODE[c] ?? c);
+
 /** 订单侧与账本侧的交叉核对结果。 */
 export function CrossChecks({ checks }: { checks?: ReportCrossCheck[] }) {
   if (!checks?.length) return null;
@@ -30,7 +45,15 @@ export function CrossChecks({ checks }: { checks?: ReportCrossCheck[] }) {
       dataSource={checks}
       title={() => t("交叉核对（账本 − 订单侧）")}
       columns={[
-        { title: t("核对项"), dataIndex: "item" },
+        {
+          title: t("核对项"),
+          dataIndex: "item",
+          render: (v?: string) => (
+            <Tooltip title={v}>
+              <span>{crossItemText(v)}</span>
+            </Tooltip>
+          ),
+        },
         { title: t("订单侧"), render: (_, c) => fmt(c.orderSide) },
         { title: t("账本"), render: (_, c) => fmt(c.ledgerSide) },
         { title: t("差额"), render: (_, c) => fmt(c.difference) },

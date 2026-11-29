@@ -5,7 +5,7 @@ import { HelpPagesPage } from "../cms/HelpPagesPage";
 import { InspectionPage } from "../listing/InspectionPage";
 import { MsrpPanel } from "../price/MsrpPanel";
 import { TaxConfigPage } from "../settlement/TaxConfigPage";
-import { FlowsPage } from "./FlowsPage";
+import { FlowsPage, isoDuration } from "./FlowsPage";
 import { JobsPage } from "./JobsPage";
 import { NotificationTemplatesPage } from "./NotificationTemplatesPage";
 
@@ -56,6 +56,27 @@ describe("切片 U3 后台页面", () => {
     });
   });
 
+  it("定时任务大盘：异常的排在前面，可只看异常、按名搜索", async () => {
+    serve({
+      path: "/api/admin/v1/system/jobs",
+      body: [
+        { job: "a.normal", schedule: "x", manualAllowed: false, overdue: false, consecutiveFailures: 0, lastResult: "SUCCEEDED" },
+        { job: "b.failed", schedule: "x", manualAllowed: false, overdue: false, consecutiveFailures: 1, lastResult: "FAILED" },
+      ],
+    });
+    renderPage(<JobsPage />);
+    await screen.findByText("b.failed");
+    const names = () => screen.getAllByRole("row").map((r) => within(r).queryByText(/^[ab]\./)?.textContent).filter(Boolean);
+    expect(names()).toEqual(["b.failed", "a.normal"]);
+    expect(screen.getByText("共 2 个任务，异常 1 个（超期或失败的排在前面）")).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "只看异常" }));
+    await waitFor(() => expect(screen.queryByText("a.normal")).toBeNull());
+    fireEvent.click(screen.getByRole("switch", { name: "只看异常" }));
+    fireEvent.change(screen.getByLabelText("按任务名搜索"), { target: { value: "normal" } });
+    await waitFor(() => expect(screen.queryByText("b.failed")).toBeNull());
+    expect(screen.getByText("a.normal")).toBeTruthy();
+  });
+
   it("交易流程查看：只读展示阶段、动作与参数当前值", async () => {
     serve({
       path: "/api/admin/v1/system/flows",
@@ -75,11 +96,21 @@ describe("切片 U3 后台页面", () => {
       ],
     });
     renderPage(<FlowsPage />);
-    expect(await screen.findByText("PT15M")).toBeTruthy();
-    expect(screen.getByText("trade.pay-timeout")).toBeTruthy();
-    expect(screen.getByText("PAY")).toBeTruthy();
+    // 时长、动作显示中文，参数键与原码放悬浮提示（UX 第二轮）
+    expect(await screen.findByText("15 分钟")).toBeTruthy();
+    expect(screen.getByText("支付")).toBeTruthy();
+    expect(screen.getAllByText("待支付").length).toBeGreaterThan(0);
     expect(screen.getByText("终态")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /保存|编辑/ })).toBeNull();
+  });
+
+  it("ISO 时长转中文；解析不了的原样显示", () => {
+    expect(isoDuration("PT15M")).toBe("15 分钟");
+    expect(isoDuration("P7D")).toBe("7 天");
+    expect(isoDuration("P1DT2H")).toBe("1 天 2 小时");
+    expect(isoDuration("PT30S")).toBe("30 秒");
+    expect(isoDuration("abc")).toBe("abc");
+    expect(isoDuration("P")).toBe("P");
   });
 
   it("通知模板：草稿与发布都带草稿时间戳，发布前二次确认", async () => {
@@ -142,10 +173,13 @@ describe("切片 U3 后台页面", () => {
       },
     );
     renderPage(<TaxConfigPage />);
+    // 已登记州改为表格编辑，JSON 原文收进“高级：编辑 JSON”（变更 5-#798）
+    fireEvent.click(await screen.findByText("高级：编辑 JSON"));
     const editor = await screen.findByLabelText("tax.registered-states");
+    const panel = editor.closest(".ant-collapse-item") as HTMLElement;
     const next = '[{"state":"NJ","effectiveDate":"2027-01-04"}]';
     fireEvent.change(editor, { target: { value: next } });
-    fireEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
+    fireEvent.click(within(panel).getByRole("button", { name: /保\s*存/ }));
     fireEvent.click(await okButton());
     await waitFor(() => {
       const put = calls.find((c) => c.method === "PUT");

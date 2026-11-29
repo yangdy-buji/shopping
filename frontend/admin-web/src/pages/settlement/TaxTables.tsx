@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
-import { App, Button, Input, Select, Space, Table, Typography } from "antd";
+import { App, Button, DatePicker, Input, Select, Space, Table, Typography } from "antd";
+import dayjs from "dayjs";
 import { useState } from "react";
 import { t } from "../../i18n";
 
@@ -17,7 +18,24 @@ type Row = Record<string, string> & { key: string };
 let seq = 0;
 const key = () => `r${++seq}`;
 
-export type Column = { field: string; title: string; width?: number; options?: string[]; placeholder?: string };
+/** 美国 50 州 + DC 的两字母代码（税务表格的“州”列用下拉，避免手写错）。 */
+export const US_STATES = [
+  "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO",
+  "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
+];
+const STATE_OPTIONS = US_STATES.map((s) => ({ value: s, label: s }));
+const DAY = "YYYY-MM-DD";
+
+/** options：固定选项（optionLabels 给中文名）；kind=state 州下拉，kind=date 日期选择（存 yyyy-MM-dd）。 */
+export type Column = {
+  field: string;
+  title: string;
+  width?: number;
+  options?: string[];
+  optionLabels?: Record<string, string>;
+  placeholder?: string;
+  kind?: "state" | "date";
+};
 
 export function JsonTableEditor({
   item,
@@ -49,11 +67,13 @@ export function JsonTableEditor({
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
       <Typography.Text type="secondary">{hint}</Typography.Text>
-      {broken && <Typography.Text type="danger">{t("当前值不是表格能识别的结构，请用“JSON 原文”修改。")}</Typography.Text>}
+      {broken && <Typography.Text type="danger">{t("当前值不是表格能识别的结构，请在下方“高级：编辑 JSON”里修改。")}</Typography.Text>}
       <Table<Row>
         rowKey="key"
         size="small"
         pagination={false}
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 444px)" }}
         dataSource={data}
         columns={[
           ...columns.map((c) => ({
@@ -61,12 +81,30 @@ export function JsonTableEditor({
             dataIndex: c.field,
             width: c.width,
             render: (v: string, r: Row) =>
-              c.options ? (
+              c.kind === "state" ? (
+                <Select
+                  aria-label={`${c.title} ${r.key}`}
+                  showSearch
+                  value={v || undefined}
+                  placeholder={c.placeholder}
+                  style={{ width: c.width ?? 90 }}
+                  options={v && !US_STATES.includes(v) ? [...STATE_OPTIONS, { value: v, label: v }] : STATE_OPTIONS}
+                  onChange={(x) => set(r.key, c.field, x)}
+                />
+              ) : c.kind === "date" ? (
+                <DatePicker
+                  aria-label={`${c.title} ${r.key}`}
+                  value={v && dayjs(v, DAY, true).isValid() ? dayjs(v, DAY) : null}
+                  format={DAY}
+                  style={{ width: c.width ?? 140 }}
+                  onChange={(d) => set(r.key, c.field, d ? d.format(DAY) : "")}
+                />
+              ) : c.options ? (
                 <Select
                   aria-label={`${c.title} ${r.key}`}
                   value={v || c.options[0]}
                   style={{ width: c.width ?? 120 }}
-                  options={c.options.map((o) => ({ value: o, label: o }))}
+                  options={c.options.map((o) => ({ value: o, label: c.optionLabels?.[o] ?? o }))}
                   onChange={(x) => set(r.key, c.field, x)}
                 />
               ) : (
@@ -74,8 +112,8 @@ export function JsonTableEditor({
               ),
           })),
           {
-            title: "",
-            width: 60,
+            title: t("操作"),
+            width: 80,
             render: (_: unknown, r: Row) => (
               <Button size="small" type="link" danger onClick={() => setRows(data.filter((x) => x.key !== r.key))}>
                 {t("删除")}</Button>
@@ -85,6 +123,7 @@ export function JsonTableEditor({
       />
       <Space>
         <Button onClick={() => setRows([...data, { ...empty, key: key() }])}>{t("添加一行")}</Button>
+        {rows !== undefined && <Button onClick={() => setRows(undefined)}>{t("放弃修改")}</Button>}
         <Button
           type="primary"
           disabled={rows === undefined}
@@ -134,6 +173,47 @@ export const feeRules = {
         .filter((r) => r.code)
         .map((r) => Object.fromEntries(FEE_FIELDS.filter((f) => r[f]?.trim()).map((f) => [f, f === "state" ? r[f].trim().toUpperCase() : r[f].trim()]))),
     ),
+};
+
+
+/** [{state, effectiveDate}] ↔ 同结构行（已登记征税的州）。 */
+export const registeredStates = {
+  parse: (raw: string) =>
+    (JSON.parse(raw || "[]") as Record<string, unknown>[]).map((r) => ({ state: String(r.state ?? ""), effectiveDate: String(r.effectiveDate ?? "") })),
+  serialize: (rows: Record<string, string>[]) =>
+    JSON.stringify(rows.filter((r) => r.state).map((r) => ({ state: r.state.trim().toUpperCase(), effectiveDate: (r.effectiveDate ?? "").trim() }))),
+};
+
+/** 经济关联阈值 {defaultSales, defaultOrders, nearRatio, states:{XX:{sales, orders}}} 的按州覆盖 ↔ [{state, sales, orders}]。 */
+export type Thresholds = { defaultSales?: string; defaultOrders?: number | null; nearRatio?: string; states?: Record<string, { sales?: string; orders?: number }> };
+export const thresholdStates = {
+  parse: (raw: string) =>
+    Object.entries((JSON.parse(raw || "{}") as Thresholds).states ?? {}).map(([state, v]) => ({
+      state,
+      sales: v?.sales == null ? "" : String(v.sales),
+      orders: v?.orders == null ? "" : String(v.orders),
+    })),
+  toStates: (rows: Record<string, string>[]) =>
+    Object.fromEntries(
+      rows
+        .filter((r) => r.state)
+        .map((r) => {
+          const v: { sales?: string; orders?: number } = {};
+          if (r.sales?.trim()) v.sales = r.sales.trim();
+          if (r.orders?.trim()) v.orders = Number(r.orders.trim());
+          return [r.state.trim().toUpperCase(), v];
+        }),
+    ),
+};
+
+/** 逗号分隔的州 ↔ 州代码数组（运费随商品计税的州，存的是 STRING 不是 JSON）。 */
+export const stateList = {
+  parse: (raw: string) =>
+    (raw ?? "")
+      .split(",")
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean),
+  serialize: (states: string[]) => [...new Set(states.map((s) => s.trim().toUpperCase()).filter(Boolean))].join(","),
 };
 
 const base = "/api/admin/v1/tax";

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, Card, Segmented, Space, Table, Typography } from "antd";
+import { Alert, Card, Segmented, Space, Table } from "antd";
 import { useState } from "react";
 import { Link } from "react-router";
 import { t } from "../../i18n";
@@ -51,51 +51,54 @@ export function AiStatsPage() {
   const q = useQuery({ queryKey: ["selection-ai-stats", months], queryFn: () => reviewApi.aiStats(months) });
   const rows = q.data?.months ?? [];
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Space style={{ justifyContent: "space-between", width: "100%" }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {t("AI 采纳率与命中率")}
-        </Typography.Title>
-        <Link to="/selection/reviews">{t("上架复盘")}</Link>
-      </Space>
-      <Alert
-        type="info"
-        showIcon
-        message={t("口径")}
-        description={t("命中 = 30 天后销量达到预期下沿（AI 建议上架且达到、建议观察或跳过且未达到为命中；复盘建议下架且未达到、其余建议且达到为命中）。观察 / 驳回的商品没有实际结果，不计入；采纳下架后的不评估。")}
-      />
-      {q.data && !q.data.enabled && <Alert type="info" showIcon message={t("上架后复盘未开启")} />}
-      {q.error && <Alert type="error" message={errorMessage(q.error, t("加载失败"))} />}
-      <Segmented
-        value={months}
-        onChange={(v) => setMonths(Number(v))}
-        options={[
-          { label: t("近 3 个月"), value: 3 },
-          { label: t("近 6 个月"), value: 6 },
-          { label: t("近 12 个月"), value: 12 },
-        ]}
-      />
-      <Card size="small" title={t("上架决策")}>
-        <StatsTable rows={rows.filter((r) => r.kind === "LISTING")} />
-      </Card>
-      <Card size="small" title={t("复盘建议")}>
-        <StatsTable rows={rows.filter((r) => r.kind === "REVIEW")} />
-      </Card>
-      <Card size="small" title={t("来源可信度（近 6 个月由该来源支撑上架的商品 30 天达到预期的比例）")}>
-        <Table<SourceReliability>
-          size="small"
-          rowKey="sourceCode"
-          dataSource={q.data?.sources ?? []}
-          pagination={false}
-          locale={{ emptyText: t("暂无数据") }}
-          columns={[
-            { title: t("来源"), dataIndex: "sourceCode" },
-            { title: t("可评估"), dataIndex: "evaluated", align: "right" as const },
-            { title: t("达到预期"), dataIndex: "met", align: "right" as const },
-            { title: t("可信度"), render: (_, s) => rate(s.reliability), align: "right" as const },
-          ]}
+    <Card
+      title={t("AI 采纳率与命中率")}
+      extra={
+        <Space size={16}>
+          <Segmented
+            value={months}
+            onChange={(v) => setMonths(Number(v))}
+            options={[
+              { label: t("近 3 个月"), value: 3 },
+              { label: t("近 6 个月"), value: 6 },
+              { label: t("近 12 个月"), value: 12 },
+            ]}
+          />
+          <Link to="/selection/reviews">{t("上架复盘")}</Link>
+        </Space>
+      }
+    >
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Alert
+          type="info"
+          showIcon
+          message={t("口径")}
+          description={t("命中 = 30 天后销量达到预期下沿（AI 建议上架且达到、建议观察或跳过且未达到为命中；复盘建议下架且未达到、其余建议且达到为命中）。观察 / 驳回的商品没有实际结果，不计入；采纳下架后的不评估。")}
         />
-      </Card>
-    </Space>
+        {q.data && !q.data.enabled && <Alert type="info" showIcon message={t("上架后复盘未开启")} />}
+        {q.error && <Alert type="error" message={errorMessage(q.error, t("加载失败"))} />}
+        <Card size="small" title={t("上架决策")}>
+          <StatsTable rows={rows.filter((r) => r.kind === "LISTING")} />
+        </Card>
+        <Card size="small" title={t("复盘建议")}>
+          <StatsTable rows={rows.filter((r) => r.kind === "REVIEW")} />
+        </Card>
+        <Card size="small" title={t("来源可信度（近 6 个月由该来源支撑上架的商品 30 天达到预期的比例）")}>
+          <Table<SourceReliability>
+            size="small"
+            rowKey="sourceCode"
+            dataSource={q.data?.sources ?? []}
+            pagination={false}
+            locale={{ emptyText: t("暂无数据") }}
+            columns={[
+              { title: t("来源"), dataIndex: "sourceCode" },
+              { title: t("可评估"), dataIndex: "evaluated", align: "right" as const },
+              { title: t("达到预期"), dataIndex: "met", align: "right" as const },
+              { title: t("可信度"), render: (_, s) => rate(s.reliability), align: "right" as const },
+            ]}
+          />
+        </Card>
+      </Space>
+    </Card>
   );
 }

@@ -43,11 +43,12 @@ export function HealthPage() {
       </Card>
       <Card>
         <Table<Conn>
+          size="middle"
+          sticky={{ offsetHeader: 56 }}
+          scroll={{ x: "max-content", y: "calc(100vh - 314px)" }}
           rowKey={(c) => `${c.supplierId}-${c.connectionId}`}
-          size="small"
           loading={q.isPending}
           dataSource={h?.connections ?? []}
-          scroll={{ x: true }}
           columns={[
             { title: t("供应商"), dataIndex: "supplierCode" },
             { title: t("连接"), dataIndex: "connectionId", render: (v: string) => <code>{v}</code> },

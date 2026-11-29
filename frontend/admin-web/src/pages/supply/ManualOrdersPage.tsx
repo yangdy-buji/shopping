@@ -173,12 +173,13 @@ export function ManualOrdersPage() {
 
   const table = (
     <Table<ManualPo>
+      size="middle"
+      sticky={{ offsetHeader: 56 }}
+      scroll={{ x: "max-content", y: "calc(100vh - 344px)" }}
       rowKey="poNo"
-      size="small"
       loading={q.isPending}
       dataSource={q.data ?? []}
-      pagination={{ pageSize: 20 }}
-      scroll={{ x: true }}
+      pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (n) => t("共 {{n}} 条", { n }) }}
       columns={[
         { title: t("采购单号"), dataIndex: "poNo", render: (v: string) => <code>{v}</code> },
         { title: t("订单号"), dataIndex: "orderNo" },

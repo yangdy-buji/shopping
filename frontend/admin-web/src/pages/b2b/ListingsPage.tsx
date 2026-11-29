@@ -38,7 +38,7 @@ export function ListingsPage() {
         </Button>
       }
     >
-      <Space wrap style={{ marginBottom: 12 }}>
+      <Space wrap align="center" style={{ marginBottom: 16 }}>
         <Input.Search
           allowClear
           aria-label={t("关键词")}
@@ -56,7 +56,7 @@ export function ListingsPage() {
           allowClear
           aria-label={t("展示类目")}
           placeholder={t("展示类目")}
-          style={{ width: 180 }}
+          style={{ width: 200 }}
           value={categoryId}
           options={(categories.data ?? []).map((c) => ({ value: c.id, label: c.name?.zh || c.name?.en || c.slug }))}
           onChange={(v) => {
@@ -68,7 +68,7 @@ export function ListingsPage() {
           allowClear
           aria-label={t("状态")}
           placeholder={t("状态")}
-          style={{ width: 140 }}
+          style={{ width: 200 }}
           value={status}
           options={Object.entries(LISTING_STATUS).map(([value, l]) => ({ value, label: l }))}
           onChange={(v) => {
@@ -80,10 +80,12 @@ export function ListingsPage() {
       {list.isError && <LoadError error={list.error} onRetry={() => void list.refetch()} />}
       <Table<B2bListing>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 354px)" }}
         loading={list.isPending}
         dataSource={list.data?.items ?? []}
-        pagination={{ current: page, pageSize: SIZE, total: list.data?.total ?? 0, showSizeChanger: false, onChange: setPage }}
+        pagination={{ current: page, pageSize: SIZE, total: list.data?.total ?? 0, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }), onChange: setPage }}
         columns={[
           { title: t("首图"), render: (_, r) => <Thumb url={r.media?.[0]?.url} alt={r.media?.[0]?.alt?.zh || r.media?.[0]?.alt?.en || r.refNo || ""} /> },
           { title: t("编号"), dataIndex: "refNo" },
@@ -103,7 +105,7 @@ export function ListingsPage() {
           {
             title: t("操作"),
             render: (_, r) => (
-              <Button size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.refNo ?? "" })}>
+              <Button type="link" size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.refNo ?? "" })}>
                 {t("编辑")}
               </Button>
             ),

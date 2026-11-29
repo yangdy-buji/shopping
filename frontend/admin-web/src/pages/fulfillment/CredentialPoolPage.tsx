@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Drawer, Form, Input, Modal, Space, Table, Tag } from "antd";
+import { App, Button, Card, Drawer, Empty, Form, Input, Modal, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { codeText, label } from "../../dict";
 import {
@@ -13,6 +13,15 @@ import {
   type VirtualFailureRow,
 } from "./virtualApi";
 import { t } from "../../i18n";
+
+/** 状态码 → Tag 颜色（成功 green、处理中 blue、警告 orange、失败 red、已结束 default）。 */
+const STATUS_COLOR: Record<string, string> = {
+  AVAILABLE: "green", VALID: "green", ACTIVE: "green", OPEN: "green", SUCCEEDED: "green",
+  ALLOCATED: "blue", PENDING_REVIEW: "blue", PENDING: "blue", PROCESSING: "processing", CREATED: "blue",
+  EXPIRING: "orange", ON_LEAVE: "orange", SUSPENDED: "orange",
+  EXPIRED: "red", REJECTED: "red", FAILED: "red",
+  VOIDED: "default", LEFT: "default", CLOSED: "default", CANCELED: "default",
+};
 
 type ImportValues = { offerId: string; batchNo: string; codes: string };
 
@@ -119,7 +128,7 @@ export function CredentialPoolPage() {
           loading={failures.isLoading}
           dataSource={failures.data ?? []}
           pagination={false}
-          locale={{ emptyText: t("没有待处理的发放异常") }}
+          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("没有待处理的发放异常")} /> }}
           columns={[
             { title: t("子单"), dataIndex: "orderNo" },
             { title: t("类型"), dataIndex: "type", render: (v?: string) => label(FULFILLMENT_TYPE_LABELS, v) },
@@ -171,7 +180,7 @@ export function CredentialPoolPage() {
           columns={[
             { title: t("批次"), dataIndex: "batchNo" },
             { title: t("指纹"), dataIndex: "fingerprint" },
-            { title: t("状态"), dataIndex: "status", render: (v: string) => POOL_STATUS_LABELS[v] ?? v },
+            { title: t("状态"), dataIndex: "status", render: (v: string) => <Tag color={STATUS_COLOR[v]}>{POOL_STATUS_LABELS[v] ?? v}</Tag> },
             {
               title: t("操作"),
               render: (_, r) =>

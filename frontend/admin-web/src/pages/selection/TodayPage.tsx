@@ -97,12 +97,13 @@ function Recommendations() {
         <Typography.Text type="secondary">{t("共 {{n}} 条", { n: rows.length })}</Typography.Text>
       </Space>
       <Table<Recommendation>
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 404px)" }}
         rowKey="candidateId"
         loading={today.isLoading}
         dataSource={rows}
-        pagination={{ pageSize: 50, hideOnSinglePage: true }}
-        scroll={{ x: true }}
+        pagination={{ pageSize: 50, showSizeChanger: true, hideOnSinglePage: true }}
         onRow={(r) => ({ onClick: () => navigate(`/selection/candidates/${r.candidateId}`), style: { cursor: "pointer" } })}
         expandable={{ expandedRowRender: (r) => <Dimensions dims={r.dimensions} />, rowExpandable: (r) => !!r.dimensions?.length }}
         columns={[
@@ -175,22 +176,23 @@ function Listings() {
  */
 export function TodayPage() {
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Space style={{ justifyContent: "space-between", width: "100%" }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {t("今日推荐")}
-        </Typography.Title>
+    <Card
+      title={t("今日推荐")}
+      extra={
         <Space>
           <Link to="/selection/reviews">{t("上架复盘")}</Link>
           <Link to="/selection/ai-stats">{t("AI 采纳率与命中率")}</Link>
         </Space>
+      }
+    >
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Tabs
+          items={[
+            { key: "today", label: t("推荐列表"), children: <Recommendations /> },
+            { key: "listings", label: t("上架进度"), children: <Listings /> },
+          ]}
+        />
       </Space>
-      <Tabs
-        items={[
-          { key: "today", label: t("推荐列表"), children: <Recommendations /> },
-          { key: "listings", label: t("上架进度"), children: <Listings /> },
-        ]}
-      />
-    </Space>
+    </Card>
   );
 }

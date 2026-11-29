@@ -12,6 +12,8 @@ const VERSION_STATUS: Record<string, { label: string; color: string }> = {
   RETIRED: { label: tr("已停用"), color: "default" },
 };
 const CHANNELS = ["EMAIL", "INBOX", "SMS"];
+/** 消息渠道（后端 MessageChannel）。 */
+export const CHANNEL_LABEL: Record<string, string> = { EMAIL: tr("邮件"), INBOX: tr("站内信"), SMS: tr("短信") };
 const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
 
 function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: () => void }) {
@@ -68,7 +70,7 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
     });
 
   return (
-    <Drawer open width={720} onClose={onClose} title={`${code} · ${channel} · ${locale}`} destroyOnHidden>
+    <Drawer open width={720} onClose={onClose} title={`${code} · ${CHANNEL_LABEL[channel] ?? channel} · ${locale}`} destroyOnHidden>
       {detail.data && base && (
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           <Typography.Text>
@@ -142,7 +144,7 @@ function LocaleModal({ item, onClose, onCreated }: { item: NotifyTemplateItem; o
     }
   };
   return (
-    <Modal title={tr("新建语言版本：{{templateCode}} · {{channel}}", { templateCode: item.templateCode, channel: item.channel })} open onCancel={onClose} footer={null} destroyOnHidden>
+    <Modal title={tr("新建语言版本：{{templateCode}} · {{channel}}", { templateCode: item.templateCode, channel: CHANNEL_LABEL[item.channel ?? ""] ?? item.channel })} open onCancel={onClose} footer={null} destroyOnHidden>
       <Alert
         type="info"
         showIcon
@@ -171,12 +173,14 @@ function TemplatesTab() {
       <Input.Search placeholder={tr("按模板编码搜索")} allowClear aria-label={tr("按模板编码搜索")} style={{ width: 320, marginBottom: 12 }} onSearch={setKeyword} />
       <Table<NotifyTemplateItem>
         rowKey={(t) => `${t.templateCode}:${t.channel}:${t.locale}`}
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
         loading={list.isPending}
         dataSource={rows}
         columns={[
           { title: tr("模板编码"), dataIndex: "templateCode", render: (c: string) => <code>{c}</code> },
-          { title: tr("渠道"), dataIndex: "channel" },
+          { title: tr("渠道"), dataIndex: "channel", render: (c: string) => CHANNEL_LABEL[c] ?? c },
           { title: tr("语言"), dataIndex: "locale" },
           { title: tr("分类"), dataIndex: "category", render: (c: string) => CATEGORY[c] ?? c },
           { title: tr("主题"), dataIndex: "subject" },
@@ -185,8 +189,8 @@ function TemplatesTab() {
           {
             title: tr("操作"),
             render: (_, r) => (
-              <Space>
-                <Button size="small" onClick={() => setOpen(r)} aria-label={tr("编辑 {{templateCode}} {{channel}}{{value}}", { templateCode: r.templateCode, channel: r.channel, value: r.locale && r.locale !== "en-US" ? ` ${r.locale}` : "" })}>
+              <Space size={0}>
+                <Button size="small" type="link" onClick={() => setOpen(r)} aria-label={tr("编辑 {{templateCode}} {{channel}}{{value}}", { templateCode: r.templateCode, channel: r.channel, value: r.locale && r.locale !== "en-US" ? ` ${r.locale}` : "" })}>
                   {tr("编辑")}</Button>
                 {r.locale === "en-US" && (
                   <Button size="small" type="link" onClick={() => setLocaleOf(r)} aria-label={tr("新建语言 {{templateCode}} {{channel}}", { templateCode: r.templateCode, channel: r.channel })}>
@@ -239,7 +243,9 @@ function MappingsTab() {
         {tr("事件由代码监听，这里只能启停、调整渠道与加发送前过滤；渠道须有该模板的生效版本。“代码判定”是监听器里已实现的条件（只读说明）。")}</Typography.Paragraph>
       <Table<NotifyMappingItem>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 384px)" }}
         loading={list.isPending}
         dataSource={list.data}
         pagination={{ pageSize: 50 }}
@@ -252,7 +258,7 @@ function MappingsTab() {
             dataIndex: "channels",
             render: (c: string[] = [], m) => (
               <Checkbox.Group
-                options={CHANNELS.map((x) => ({ label: x, value: x, disabled: m.required && c.includes(x) }))}
+                options={CHANNELS.map((x) => ({ label: CHANNEL_LABEL[x], value: x, disabled: m.required && c.includes(x) }))}
                 value={c}
                 aria-label={tr("渠道 {{templateCode}}", { templateCode: m.templateCode })}
                 onChange={(next) => update(m, m.enabled!, next as string[])}

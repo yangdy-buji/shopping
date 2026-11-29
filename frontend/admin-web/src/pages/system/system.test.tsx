@@ -41,6 +41,9 @@ describe("系统设置", () => {
     expect(await screen.findByText("ops@example.test")).toBeTruthy();
     expect(screen.getByText("待绑定")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /停\s*用/ }));
+    // 停用需二次确认（UX 改造，变更 iteration-5 #800）
+    expect(calls.some((c) => c.path.endsWith("/disable"))).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: /^OK$|确\s*定/ }));
     fireEvent.click(screen.getByRole("button", { name: /启\s*用/ }));
     await waitFor(() => expect(calls.filter((c) => c.method === "POST").length).toBe(2));
 
@@ -94,8 +97,8 @@ describe("系统设置", () => {
   it("审计日志按动作筛选", async () => {
     serve({ path: "/api/admin/v1/system/audit-logs", body: { items: [{ id: "1", accountId: "7", action: "system:account:create", targetType: "ADMIN_ACCOUNT", targetId: "11", detail: { roleIds: [2] }, createdAt: "2026-11-09T00:00:00Z" }], total: 1, page: 1, size: 50 } });
     renderPage(<AuditPage />);
-    // 动作显示“说明（原码）”，原码留给筛选（变更 iteration-5 #758）
-    expect(await screen.findByText("员工账号：新建（system:account:create）")).toBeTruthy();
+    // 动作显示中文说明，原码放悬浮提示、留给筛选（变更 iteration-5 #758；UX 第二轮把原码移到 Tooltip）
+    expect(await screen.findByText("员工账号：新建")).toBeTruthy();
     // 对象类型显示中文名（UAT 复核，变更 iteration-5 #762）
     expect(screen.getByText("员工账号 11")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("按动作筛选"), { target: { value: "system:role:save" } });
@@ -161,6 +164,7 @@ describe("系统设置", () => {
     );
     renderPage(<AccountsPage />);
     fireEvent.click(await screen.findByRole("button", { name: /停\s*用/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^OK$|确\s*定/ }));
     expect(await screen.findByText("员工账号与角色已迁到 Passport 管理，请在 Passport 中修改。")).toBeTruthy();
   });
 

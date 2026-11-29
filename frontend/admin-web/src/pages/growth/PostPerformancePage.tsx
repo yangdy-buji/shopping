@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, Button, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, DatePicker, Select, Space, Table, Tag, Typography } from "antd";
+import dayjs from "dayjs";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { t } from "../../i18n";
@@ -57,65 +58,75 @@ export function PostPerformancePage() {
     ...metricColumns<PerfVariant>(),
   ];
   return (
-    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Space style={{ width: "100%", justifyContent: "space-between" }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {t("帖子效果")}
-        </Typography.Title>
-        <Button onClick={() => navigate("/growth/posts")}>{t("返回社媒帖子")}</Button>
-      </Space>
-      <Space wrap>
-        <input aria-label={t("开始日期")} type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
-        <input aria-label={t("结束日期")} type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} />
-        <Select aria-label={t("归因模型")} style={{ width: 180 }} value={model} onChange={setModel} options={MODELS.map((m) => ({ value: m, label: modelLabel(m) }))} />
-        <Select
-          aria-label={t("平台")}
-          allowClear
-          placeholder={t("全部平台")}
-          style={{ width: 140 }}
-          value={platform}
-          onChange={setPlatform}
-          options={PLATFORMS.map((p) => ({ value: p, label: platformLabel(p) }))}
-        />
-        <Select
-          aria-label={t("活动")}
-          allowClear
-          placeholder={t("全部活动")}
-          style={{ width: 200 }}
-          value={campaignId}
-          onChange={setCampaignId}
-          options={(campaigns.data ?? []).map((c) => ({ value: c.campaignId, label: `${c.name}（${c.code}）` }))}
-        />
-      </Space>
-      {q.error ? <Alert type="error" showIcon message={errorMessage(q.error, t("加载失败"))} /> : null}
-      <Typography.Text type="secondary">
-        {t("曝光与互动为平台累计值；点击、访问、订单与销售额按所选归因模型；Pinterest 帖子链接直达商品页，看访问列。")}
-      </Typography.Text>
-      <Table<PerfPost>
-        rowKey="postId"
-        loading={q.isLoading}
-        dataSource={q.data ?? []}
-        pagination={{ pageSize: 20 }}
-        expandable={{
-          expandedRowRender: (r) => (
-            <Table<PerfVariant> rowKey="variantId" size="small" pagination={false} dataSource={r.variants} columns={variantColumns} />
-          ),
-        }}
-        columns={[
-          {
-            title: t("帖子"),
-            key: "post",
-            render: (_, r) => (
-              <Button type="link" style={{ padding: 0 }} onClick={() => navigate(`/growth/posts/${r.postId}`)}>
-                {r.title || r.topic}
-              </Button>
+    <Card title={t("帖子效果")} extra={<Button onClick={() => navigate("/growth/posts")}>{t("返回社媒帖子")}</Button>}>
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Space wrap size={16}>
+          <DatePicker.RangePicker
+            placeholder={[t("开始日期"), t("结束日期")]}
+            allowClear={false}
+            style={{ width: 260 }}
+            value={[dayjs(from), dayjs(to)]}
+            disabledDate={(d) => d.format("YYYY-MM-DD") > today}
+            onChange={(v) => {
+              if (v?.[0] && v[1]) {
+                setFrom(v[0].format("YYYY-MM-DD"));
+                setTo(v[1].format("YYYY-MM-DD"));
+              }
+            }}
+          />
+          <Select aria-label={t("归因模型")} style={{ width: 200 }} value={model} onChange={setModel} options={MODELS.map((m) => ({ value: m, label: modelLabel(m) }))} />
+          <Select
+            aria-label={t("平台")}
+            allowClear
+            placeholder={t("全部平台")}
+            style={{ width: 200 }}
+            value={platform}
+            onChange={setPlatform}
+            options={PLATFORMS.map((p) => ({ value: p, label: platformLabel(p) }))}
+          />
+          <Select
+            aria-label={t("活动")}
+            allowClear
+            placeholder={t("全部活动")}
+            style={{ width: 200 }}
+            value={campaignId}
+            onChange={setCampaignId}
+            options={(campaigns.data ?? []).map((c) => ({ value: c.campaignId, label: `${c.name}（${c.code}）` }))}
+          />
+        </Space>
+        {q.error ? <Alert type="error" showIcon message={errorMessage(q.error, t("加载失败"))} /> : null}
+        <Typography.Text type="secondary">
+          {t("曝光与互动为平台累计值；点击、访问、订单与销售额按所选归因模型；Pinterest 帖子链接直达商品页，看访问列。")}
+        </Typography.Text>
+        <Table<PerfPost>
+          size="middle"
+          sticky={{ offsetHeader: 56 }}
+          scroll={{ x: "max-content", y: "calc(100vh - 420px)" }}
+          rowKey="postId"
+          loading={q.isLoading}
+          dataSource={q.data ?? []}
+          pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (n) => t("共 {{n}} 条", { n }) }}
+          expandable={{
+            expandedRowRender: (r) => (
+              <Table<PerfVariant> rowKey="variantId" size="small" pagination={false} dataSource={r.variants} columns={variantColumns} />
             ),
-          },
-          { title: t("状态"), dataIndex: "status", render: (s: string) => <Tag color={statusColor(s)}>{statusLabel(s)}</Tag> },
-          { title: t("活动"), dataIndex: "campaignCode", render: (c?: string | null) => c ?? "-" },
-          ...metricColumns<PerfPost>(),
-        ]}
-      />
-    </Space>
+          }}
+          columns={[
+            {
+              title: t("帖子"),
+              key: "post",
+              render: (_, r) => (
+                <Button type="link" style={{ padding: 0 }} onClick={() => navigate(`/growth/posts/${r.postId}`)}>
+                  {r.title || r.topic}
+                </Button>
+              ),
+            },
+            { title: t("状态"), dataIndex: "status", render: (s: string) => <Tag color={statusColor(s)}>{statusLabel(s)}</Tag> },
+            { title: t("活动"), dataIndex: "campaignCode", render: (c?: string | null) => c ?? "-" },
+            ...metricColumns<PerfPost>(),
+          ]}
+        />
+      </Space>
+    </Card>
   );
 }

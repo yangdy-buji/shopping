@@ -198,7 +198,7 @@ function PromptSizeBar() {
     <Alert
       type={s.over ? "warning" : "info"}
       showIcon
-      style={{ marginBottom: 12 }}
+      style={{ marginBottom: 16 }}
       message={t("AI 接待的系统提示约 {{total}} token，提示线 {{limit}}", { total: s.total!.toLocaleString("en-US"), limit: s.limit.toLocaleString("en-US") })}
       description={
         <>
@@ -236,14 +236,16 @@ export function KbPage() {
         )
       }
     >
-      <Space style={{ marginBottom: 12 }}>
-        <Select allowClear aria-label={t("分类")} placeholder={t("分类")} style={{ width: 180 }} value={category} options={CATEGORY_OPTIONS} onChange={setCategory} />
+      <Space style={{ marginBottom: 16 }}>
+        <Select allowClear aria-label={t("分类")} placeholder={t("分类")} style={{ width: 200 }} value={category} options={CATEGORY_OPTIONS} onChange={setCategory} />
       </Space>
       <PromptSizeBar />
       {q.isError && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
       <Table<B2bKbArticle>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 440px)" }}
         loading={q.isPending}
         dataSource={q.data ?? []}
         pagination={false}
@@ -266,7 +268,7 @@ export function KbPage() {
           {
             title: t("操作"),
             render: (_, r) => (
-              <Button size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.code ?? "" })}>
+              <Button type="link" size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.code ?? "" })}>
                 {perms.canKb ? t("编辑") : t("查看")}
               </Button>
             ),

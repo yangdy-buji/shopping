@@ -32,6 +32,13 @@ export type DashboardView = {
 };
 
 /** 待办分组：按业务领域，不按角色（一个员工可能看到多个领域的卡片，变更 iteration-5 #773）。 */
+/** 待办卡：每张卡最多露出整 10 行，行高 22、行距 6。 */
+const TODO_ROWS = 10;
+const TODO_ROW_HEIGHT = 22;
+const TODO_ROW_GAP = 6;
+const TODO_FADE = "linear-gradient(to bottom, #000 calc(100% - 28px), rgba(0, 0, 0, 0.35))";
+const ELLIPSIS = { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
+
 export const TODO_GROUPS: [string, string][] = [
   ["OPS", tr("商品与库存")],
   ["WAREHOUSE", tr("履约与仓储")],
@@ -70,14 +77,19 @@ export function DashboardPage() {
   }, [load]);
 
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+    <Space direction="vertical" size={16} style={{ width: "100%" }}>
       <Typography.Title level={4} style={{ margin: 0 }}>
         {tr("工作台")}</Typography.Title>
       {error ? <Alert type="error" showIcon message={errorMessage(error, tr("工作台加载失败"))} /> : null}
       {!data && !error ? <Skeleton active /> : null}
       {data ? <TodoBoard todos={data.todos ?? []} /> : null}
       {data?.metrics ? (
-        <BizFilter options={data.bizIdentities ?? []} value={bizCode} onChange={setBizCode} />
+        <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
+          <Typography.Title level={5} style={{ margin: 0 }}>
+            {tr("经营指标")}
+          </Typography.Title>
+          <BizFilter options={data.bizIdentities ?? []} value={bizCode} onChange={setBizCode} />
+        </Space>
       ) : null}
       {data?.metrics ? <Metrics metrics={data.metrics} /> : null}
     </Space>
@@ -95,16 +107,45 @@ function TodoBoard({ todos }: { todos: DashTodo[] }) {
   return (
     <Row gutter={[16, 16]}>
       {TODO_GROUPS.map(([group, label]) => {
-        const items = todos.filter((t) => t.group === group);
+        // 有待办的排在前面，0 条的置灰排后（同组内保持后端顺序）；卡片等高、内容超出在卡片内滚动（变更 iteration-5 #797）
+        const items = todos
+          .filter((t) => t.group === group)
+          .map((t, i) => ({ t, i, rank: (t.count ?? 0) > 0 ? 0 : t.count === null || t.count === undefined ? 1 : 2 }))
+          .sort((a, b) => a.rank - b.rank || a.i - b.i)
+          .map((x) => x.t);
         if (items.length === 0) return null;
+        const pending = items.filter((t) => (t.count ?? 0) > 0).length;
         return (
-          <Col key={group} xs={24} md={12} xl={8}>
-            <Card title={tr("待办 · {{label}}", { label })} size="small">
-              <Space direction="vertical" style={{ width: "100%" }}>
-                {items.map((t) => (
-                  <Link key={t.type} to={t.link ?? "/"} aria-label={t.title}>
-                    <Space style={{ width: "100%", justifyContent: "space-between" }}>
-                      <span>{t.title}</span>
+          <Col key={group} xs={24} md={12} xl={8} style={{ display: "flex" }}>
+            <Card
+              title={tr("待办 · {{label}}", { label })}
+              size="small"
+              style={{ width: "100%" }}
+              extra={pending > 0 ? <Typography.Text type="danger">{tr("{{n}} 项待处理", { n: pending })}</Typography.Text> : <Typography.Text type="secondary">{tr("暂无待处理")}</Typography.Text>}
+            >
+              {/* 待办行定高 22、行距 6：滚动区高度取整行（TODO_ROWS 行），不出现半行字；超出时底部渐隐提示可滚动（UX 第二轮） */}
+              <div
+                style={{
+                  maxHeight: TODO_ROWS * TODO_ROW_HEIGHT + (TODO_ROWS - 1) * TODO_ROW_GAP,
+                  overflowY: "auto",
+                  ...(items.length > TODO_ROWS ? { maskImage: TODO_FADE, WebkitMaskImage: TODO_FADE } : {}),
+                }}
+              >
+                <Space direction="vertical" size={TODO_ROW_GAP} style={{ width: "100%" }}>
+                  {items.map((t) => (
+                    <Link
+                      key={t.type}
+                      to={t.link ?? "/"}
+                      aria-label={t.title}
+                      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, height: TODO_ROW_HEIGHT, lineHeight: `${TODO_ROW_HEIGHT}px` }}
+                    >
+                      {(t.count ?? 0) > 0 ? (
+                        <span style={ELLIPSIS}>{t.title}</span>
+                      ) : (
+                        <Typography.Text type="secondary" style={ELLIPSIS}>
+                          {t.title}
+                        </Typography.Text>
+                      )}
                       {t.count === null || t.count === undefined ? (
                         <Typography.Text type="secondary" title={tr("暂时无法统计")}>
                           —
@@ -112,10 +153,10 @@ function TodoBoard({ todos }: { todos: DashTodo[] }) {
                       ) : (
                         <Badge count={t.count} showZero overflowCount={9999} color={t.count > 0 ? "red" : "#d9d9d9"} />
                       )}
-                    </Space>
-                  </Link>
-                ))}
-              </Space>
+                    </Link>
+                  ))}
+                </Space>
+              </div>
             </Card>
           </Col>
         );
@@ -135,27 +176,27 @@ function BizFilter({
 }) {
   return (
     <Space wrap>
+      <Typography.Text type="secondary">
+        {tr("选中某个业务身份时包含其子身份；按业务身份筛选只统计该功能上线后的数据。")}
+      </Typography.Text>
       <Select
         aria-label={tr("按业务身份筛选经营指标")}
         allowClear
         placeholder={tr("全部业务身份")}
-        style={{ minWidth: 280 }}
+        style={{ width: 280 }}
         value={value}
         onChange={(v?: string) => onChange(v || undefined)}
         options={options
           .filter((o) => o.code)
           .map((o) => ({ value: o.code as string, label: `${o.name ?? o.code} · ${o.code}` }))}
       />
-      <Typography.Text type="secondary">
-        {tr("选中某个业务身份时包含其子身份；按业务身份筛选只统计该功能上线后的数据。")}
-      </Typography.Text>
     </Space>
   );
 }
 
 function PeriodCard({ title, p }: { title: string; p?: DashPeriod }) {
   return (
-    <Card title={title} size="small">
+    <Card title={title} size="small" style={{ height: "100%" }}>
       <Row gutter={16}>
         <Col span={6}>
           <Statistic title="GMV" value={money(p?.gmv)} />
@@ -190,7 +231,7 @@ function Metrics({ metrics }: { metrics: NonNullable<DashboardView["metrics"]> }
       </Row>
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={12}>
-          <Card title={tr("逐日")} size="small">
+          <Card title={tr("逐日")} size="small" style={{ height: "100%" }}>
             <Table
               size="small"
               rowKey="businessDay"
@@ -198,15 +239,15 @@ function Metrics({ metrics }: { metrics: NonNullable<DashboardView["metrics"]> }
               dataSource={metrics.daily ?? []}
               columns={[
                 { title: tr("业务日"), dataIndex: "businessDay" },
-                { title: "GMV", render: (_, r: DashDay) => money(r.gmv) },
-                { title: tr("订单数"), dataIndex: "paidOrders" },
-                { title: tr("退款"), render: (_, r: DashDay) => money(r.refundAmount) },
+                { title: "GMV", align: "right", render: (_, r: DashDay) => money(r.gmv) },
+                { title: tr("订单数"), dataIndex: "paidOrders", align: "right" },
+                { title: tr("退款"), align: "right", render: (_, r: DashDay) => money(r.refundAmount) },
               ]}
             />
           </Card>
         </Col>
         <Col xs={24} xl={12}>
-          <Card title={tr("近 7 日类目下钻")} size="small">
+          <Card title={tr("近 7 日类目下钻")} size="small" style={{ height: "100%" }}>
             <Table
               size="small"
               rowKey="categoryId"
@@ -215,9 +256,9 @@ function Metrics({ metrics }: { metrics: NonNullable<DashboardView["metrics"]> }
               locale={{ emptyText: tr("暂无成交") }}
               columns={[
                 { title: tr("类目"), render: (_, r: DashCategory) => r.categoryName ?? tr("未知类目（{{categoryId}}）", { categoryId: r.categoryId }) },
-                { title: "GMV", render: (_, r: DashCategory) => money(r.gmv) },
-                { title: tr("订单数"), dataIndex: "paidOrders" },
-                { title: tr("退款"), render: (_, r: DashCategory) => money(r.refundAmount) },
+                { title: "GMV", align: "right", render: (_, r: DashCategory) => money(r.gmv) },
+                { title: tr("订单数"), dataIndex: "paidOrders", align: "right" },
+                { title: tr("退款"), align: "right", render: (_, r: DashCategory) => money(r.refundAmount) },
               ]}
             />
           </Card>

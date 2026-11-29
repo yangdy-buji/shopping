@@ -1,12 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
-import { useState } from "react";
+import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
+import { useMemo, useState } from "react";
 import { codeText } from "../../dict";
 import { jobApi, type JobRunItem, type JobStatusItem } from "./opsApi";
 import { t as tr } from "../../i18n";
+import { useStaffNames } from "./useStaffNames";
 
 const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+/** 大盘里的时间只显示月日与时分秒（列更窄，一屏放下全部列），完整时间放悬浮提示。 */
+const shortTime = (v?: string | null) => {
+  if (!v) return "—";
+  const d = new Date(v);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    <span title={d.toLocaleString("zh-CN")} style={{ whiteSpace: "nowrap" }}>
+      {`${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`}
+    </span>
+  );
+};
 const duration = (ms?: number | null) => (ms == null ? "—" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 function overdueText(s: number) {
@@ -33,11 +45,27 @@ export const RUN_ERROR: Record<string, string> = {
   LOCK_HELD: tr("任务正在别处运行"),
 };
 
+/** 需要关注：超期、连续失败或上次失败。大盘默认把这些排在前面。 */
+const abnormal = (r: JobStatusItem) => !!r.overdue || (r.consecutiveFailures ?? 0) > 0 || r.lastResult === "FAILED";
+
+/** 表格在一屏内滚动：顶栏、页头、页签、工具栏与分页约占 410px。 */
+const TABLE_Y = "calc(100vh - 410px)";
+const showTotal = (n: number) => tr("共 {{n}} 条", { n });
+
 function JobsTab() {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const [running, setRunning] = useState<JobStatusItem>();
   const list = useQuery({ queryKey: ["system-jobs"], queryFn: jobApi.list, refetchInterval: 30_000 });
+  const [keyword, setKeyword] = useState("");
+  const [onlyAbnormal, setOnlyAbnormal] = useState(false);
+  const abnormalCount = (list.data ?? []).filter(abnormal).length;
+  const rows = useMemo(() => {
+    const k = keyword.trim().toLowerCase();
+    return (list.data ?? [])
+      .filter((r) => (!k || r.job?.toLowerCase().includes(k)) && (!onlyAbnormal || abnormal(r)))
+      .sort((a, b) => Number(abnormal(b)) - Number(abnormal(a)));
+  }, [list.data, keyword, onlyAbnormal]);
 
   const run = async (v: { reason?: string }) => {
     try {
@@ -52,59 +80,105 @@ function JobsTab() {
 
   return (
     <>
+      <Space wrap size={16} style={{ marginBottom: 12 }}>
+        <Input.Search allowClear placeholder={tr("按任务名搜索")} aria-label={tr("按任务名搜索")} style={{ width: 260 }} onChange={(e) => setKeyword(e.target.value)} />
+        <Space size={8}>
+          <Switch size="small" checked={onlyAbnormal} onChange={setOnlyAbnormal} aria-label={tr("只看异常")} />
+          <span>{tr("只看异常")}</span>
+        </Space>
+        <Typography.Text type="secondary">
+          {tr("共 {{total}} 个任务，异常 {{abnormal}} 个（超期或失败的排在前面）", { total: list.data?.length ?? 0, abnormal: abnormalCount })}
+        </Typography.Text>
+      </Space>
       <Table<JobStatusItem>
         rowKey="job"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1100, y: TABLE_Y }}
         loading={list.isPending}
-        dataSource={list.data}
-        pagination={false}
+        dataSource={rows}
+        pagination={{ defaultPageSize: 20, showSizeChanger: true, showTotal }}
         columns={[
           {
             title: tr("任务"),
             dataIndex: "job",
+            width: 240,
+            fixed: "left",
             render: (job: string, r) => (
-              <Space>
+              <Space size={4} wrap>
                 <code>{job}</code>
                 {r.overdue && <Tag color="red">{tr("超期")}</Tag>}
                 {(r.consecutiveFailures ?? 0) > 0 && <Tag color="orange">{tr("连续失败")}{" "}{r.consecutiveFailures}</Tag>}
               </Space>
             ),
           },
-          { title: tr("调度"), dataIndex: "schedule", render: (s: string) => <Typography.Text type="secondary">{s}</Typography.Text> },
-          { title: tr("上次开始"), dataIndex: "lastStartedAt", render: time },
-          { title: tr("耗时"), dataIndex: "lastDurationMs", render: duration },
           {
-            title: tr("结果"),
-            dataIndex: "lastResult",
-            render: (v: string | undefined, r) =>
-              v ? <Tag color={v === "FAILED" ? "red" : "green"} title={r.lastError}>{v === "FAILED" ? tr("失败") : tr("成功")}</Tag> : tr("未运行"),
+            title: tr("调度"),
+            dataIndex: "schedule",
+            width: 110,
+            render: (s: string) => (
+              <Typography.Text type="secondary" ellipsis={{ tooltip: s }} style={{ maxWidth: 94 }}>
+                {s}
+              </Typography.Text>
+            ),
           },
-          { title: tr("最近成功"), dataIndex: "lastSuccessAt", render: time },
-          { title: tr("今日成功 / 失败"), render: (_, r) => `${r.successToday ?? 0} / ${r.failureToday ?? 0}` },
-          { title: tr("今日最长"), dataIndex: "maxDurationTodayMs", render: duration },
+          { title: tr("上次开始"), dataIndex: "lastStartedAt", width: 130, render: shortTime },
           {
-            title: tr("今日处理"),
-            render: (_, r) =>
-              r.processedToday == null ? (
-                <Typography.Text type="secondary" title={tr("任务没有上报处理条数")}>{tr("未上报")}</Typography.Text>
+            title: tr("结果 / 耗时"),
+            dataIndex: "lastResult",
+            width: 120,
+            render: (v: string | undefined, r) =>
+              v ? (
+                <Space size={4} style={{ whiteSpace: "nowrap" }}>
+                  <Tag color={v === "FAILED" ? "red" : "green"} title={r.lastError}>{v === "FAILED" ? tr("失败") : tr("成功")}</Tag>
+                  <Typography.Text type="secondary">{duration(r.lastDurationMs)}</Typography.Text>
+                </Space>
               ) : (
-                <span title={tr("最近一轮 {{value}}", { value: r.lastProcessed ?? 0 })}>
-                  {r.processedToday}
-                  {(r.itemsFailedToday ?? 0) > 0 && <Tag color="orange" style={{ marginLeft: 4 }}>{tr("失败")}{" "}{r.itemsFailedToday}</Tag>}
-                </span>
+                tr("未运行")
               ),
+          },
+          { title: tr("最近成功"), dataIndex: "lastSuccessAt", width: 130, render: shortTime },
+          {
+            // 今日成功 / 失败、处理条数、最长耗时并成一列（UX 第二轮：全部列在 1440 宽一屏放下，不被固定列盖住）
+            title: tr("今日"),
+            width: 170,
+            onHeaderCell: () => ({ title: tr("第一行：成功 / 失败次数；第二行：处理条数与最长耗时") }),
+            render: (_, r) => (
+              <Space direction="vertical" size={0}>
+                <span style={{ whiteSpace: "nowrap" }}>
+                  <Typography.Text type="secondary">{tr("成功 / 失败")}{" "}</Typography.Text>
+                  <span>{`${r.successToday ?? 0} / ${r.failureToday ?? 0}`}</span>
+                </span>
+                <span style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+                  {r.processedToday == null ? (
+                    <Typography.Text type="secondary" title={tr("任务没有上报处理条数")}>{tr("未上报")}</Typography.Text>
+                  ) : (
+                    <span title={tr("最近一轮 {{value}}", { value: r.lastProcessed ?? 0 })}>
+                      {tr("处理 {{n}}", { n: r.processedToday })}
+                      {(r.itemsFailedToday ?? 0) > 0 && <Tag color="orange" style={{ marginLeft: 4 }}>{tr("失败")}{" "}{r.itemsFailedToday}</Tag>}
+                    </span>
+                  )}
+                  {r.maxDurationTodayMs != null && (
+                    <Typography.Text type="secondary">{" · "}{tr("最长 {{value}}", { value: duration(r.maxDurationTodayMs) })}</Typography.Text>
+                  )}
+                </span>
+              </Space>
+            ),
           },
           {
             title: tr("最大超期"),
             dataIndex: "maxOverdueSeconds",
+            width: 100,
             render: (s?: number | null) =>
               s == null ? <Typography.Text type="secondary" title={tr("没有截止字段")}>—</Typography.Text> : s === 0 ? tr("无积压") : <Tag color={s > 3600 ? "red" : "orange"}>{overdueText(s)}</Tag>,
           },
           {
             title: tr("操作"),
+            width: 100,
+            fixed: "right",
             render: (_, r) =>
               r.manualAllowed ? (
-                <Button size="small" onClick={() => setRunning(r)} aria-label={tr("手动执行 {{job}}", { job: r.job })}>
+                <Button type="link" size="small" onClick={() => setRunning(r)} aria-label={tr("手动执行 {{job}}", { job: r.job })}>
                   {tr("手动执行")}</Button>
               ) : (
                 <Typography.Text type="secondary" title={tr("不可逆或运维类任务，只按日历执行")}>
@@ -133,6 +207,7 @@ function JobsTab() {
 }
 
 function RunsTab() {
+  const staffName = useStaffNames();
   const [page, setPage] = useState(1);
   const [job, setJob] = useState<string>();
   const runs = useQuery({ queryKey: ["system-job-runs", job, page], queryFn: () => jobApi.runs(job, page), refetchInterval: 10_000 });
@@ -150,23 +225,26 @@ function RunsTab() {
       />
       <Table<JobRunItem>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1085, y: TABLE_Y }}
         loading={runs.isPending}
         dataSource={runs.data?.items}
-        pagination={{ current: page, pageSize: 20, total: runs.data?.total, onChange: setPage }}
+        pagination={{ current: page, pageSize: 20, total: runs.data?.total, onChange: setPage, showSizeChanger: false, showTotal }}
         columns={[
-          { title: tr("时间"), dataIndex: "requestedAt", render: time },
-          { title: tr("任务"), dataIndex: "job", render: (j: string) => <code>{j}</code> },
-          { title: tr("来源"), dataIndex: "triggerType", render: (t: string) => (t === "MANUAL" ? tr("手动") : tr("调度失败")) },
+          { title: tr("时间"), dataIndex: "requestedAt", width: 165, render: (v?: string | null) => <span style={{ whiteSpace: "nowrap" }}>{time(v)}</span> },
+          { title: tr("任务"), dataIndex: "job", width: 250, ellipsis: true, render: (j: string) => <code>{j}</code> },
+          { title: tr("来源"), dataIndex: "triggerType", width: 80, render: (t: string) => (t === "MANUAL" ? tr("手动") : tr("调度失败")) },
           {
             title: tr("状态"),
             dataIndex: "status",
+            width: 150,
             render: (s: string) => <Tag color={RUN_STATUS[s]?.color}>{RUN_STATUS[s]?.label ?? s}</Tag>,
           },
-          { title: tr("操作人"), dataIndex: "requestedBy" },
-          { title: tr("原因"), dataIndex: "reason" },
-          { title: tr("耗时"), dataIndex: "durationMs", render: duration },
-          { title: tr("错误"), dataIndex: "error", render: (v?: string) => codeText(RUN_ERROR, v) },
+          { title: tr("操作人"), dataIndex: "requestedBy", width: 120, ellipsis: true, render: (v?: string) => staffName(v) },
+          { title: tr("原因"), dataIndex: "reason", ellipsis: true, minWidth: 120 },
+          { title: tr("耗时"), dataIndex: "durationMs", width: 80, render: duration },
+          { title: tr("错误"), dataIndex: "error", ellipsis: true, minWidth: 150, render: (v?: string) => codeText(RUN_ERROR, v) },
         ]}
       />
     </>

@@ -23,6 +23,15 @@ const def = (over: object) => ({
   createdBy: "1",
   ...over,
 });
+/** 点当前打开的 Popconfirm 的确认按钮（关闭动画在 jsdom 不结束，取最后一个）。 */
+const confirmPop = async () => {
+  const oks = await waitFor(() => {
+    const found = Array.from(document.querySelectorAll(".ant-popconfirm .ant-btn-primary"));
+    if (!found.length) throw new Error("no popconfirm");
+    return found;
+  });
+  fireEvent.click(oks[oks.length - 1]);
+};
 const lastDialog = () => {
   const all = screen.getAllByRole("dialog");
   return all[all.length - 1];
@@ -54,11 +63,14 @@ describe("标签定义操作", () => {
     renderPage(<TagsPage />);
     fireEvent.click(await screen.findByRole("button", { name: /启\s*用/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/plat.a/activate"))).toBe(true));
+    // 退役、废弃改为 Popconfirm 二次确认（变更 iteration-5 #797）
     fireEvent.click(screen.getByRole("button", { name: /退\s*役/ }));
+    await confirmPop();
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/plat.c/retire"))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: /驳\s*回/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/plat.d/capabilities/reject"))).toBe(true));
     fireEvent.click(screen.getAllByRole("button", { name: /废\s*弃/ })[0]);
+    await confirmPop();
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/deprecate"))).toBe(true));
 
     fireEvent.click(screen.getByRole("button", { name: "改能力" }));
@@ -83,7 +95,7 @@ describe("标签定义操作", () => {
     const dialog = await waitFor(lastDialog);
     fireEvent.change(within(dialog).getByLabelText("编码"), { target: { value: "plat.new_tag" } });
     fireEvent.mouseDown(within(dialog).getByLabelText("适用实体"));
-    fireEvent.click(await screen.findByText("ORDER_ITEM"));
+    fireEvent.click(await screen.findByText("订单行")); // 选项改为中文名（变更 iteration-5 #797）
     fireEvent.click(within(dialog).getByRole("button", { name: "保存草稿" }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
@@ -191,14 +203,69 @@ describe("规则库草稿", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /编\s*辑/ }));
     const dialog = await waitFor(lastDialog);
+    // 结构化表单默认展示；高级模式下 JSON 实时校验，非法时“保存”置灰（变更 iteration-5 #797）
+    fireEvent.click(within(dialog).getByRole("switch", { name: "高级：编辑 JSON" }));
     fireEvent.change(within(dialog).getByLabelText("规则内容"), { target: { value: "{" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
+    const save = () => within(dialog).getByRole("button", { name: /保\s*存/ }) as HTMLButtonElement;
+    await waitFor(() => expect(save().disabled).toBe(true));
+    fireEvent.click(save());
     await new Promise((r) => setTimeout(r, 50));
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
     fireEvent.change(within(dialog).getByLabelText("规则内容"), { target: { value: '{"rules":[]}' } });
+    await waitFor(() => expect(save().disabled).toBe(false));
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({
+        content: { rules: [], capsAllowed: [], categoryWarnings: [], shipDefaults: [] },
+        expectedVersion: 1,
+      }),
+    );
+  });
+
+  it("结构化表单编辑词规则、白名单、类目警示与配送默认值，提交原格式", async () => {
+    const full = {
+      ...draft,
+      content: {
+        rules: [{ code: "builtin.price", kind: "PRICE", matchType: "REGEX", pattern: "on sale" }],
+        capsAllowed: ["HDMI"],
+        categoryWarnings: [{ categoryId: 11, flags: ["PROP65"] }],
+        shipDefaults: [{ categoryId: 12, restriction: { blockedStates: ["CA"], noPoBox: true, noApoFpo: false, hazmatClass: "CLASS_9" } }],
+      },
+    };
+    serve(
+      session(["listing:rules"], "2"),
+      { method: "PUT", path: "/api/admin/v1/listing/rule-sets/5", body: full },
+      { path: "/api/admin/v1/listing/rule-sets", body: [full] },
+    );
+    renderPage(<RulesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /编\s*辑/ }));
+    const dialog = await waitFor(lastDialog);
+    expect(within(dialog).getByDisplayValue("builtin.price")).toBeTruthy();
+    // 类目接口无权限（这里未提供，返回 404）时类目退回手填 ID，已有配置照常回显
+    expect((within(dialog).getByLabelText("警示类目") as HTMLInputElement).value).toBe("11");
+    fireEvent.click(within(dialog).getByRole("button", { name: "+ 添加词规则" }));
+    const codes = within(dialog).getAllByLabelText("规则号");
+    fireEvent.change(codes[codes.length - 1], { target: { value: "builtin.price" } });
+    const patterns = within(dialog).getAllByLabelText("匹配内容");
+    fireEvent.change(patterns[patterns.length - 1], { target: { value: "replica" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
+    expect((await within(dialog).findAllByText("规则号重复")).length).toBeGreaterThan(0);
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+    fireEvent.change(codes[codes.length - 1], { target: { value: "custom.replica" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
     await waitFor(() =>
-      expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ content: { rules: [] }, expectedVersion: 1 }),
+      expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+        content: {
+          rules: [
+            { code: "builtin.price", kind: "PRICE", matchType: "REGEX", pattern: "on sale" },
+            { code: "custom.replica", kind: "PROHIBITED", matchType: "WORD", pattern: "replica" },
+          ],
+          capsAllowed: ["HDMI"],
+          categoryWarnings: [{ categoryId: 11, flags: ["PROP65"] }],
+          shipDefaults: [{ categoryId: 12, restriction: { blockedStates: ["CA"], noPoBox: true, noApoFpo: false, hazmatClass: "CLASS_9" } }],
+        },
+        expectedVersion: 1,
+      }),
     );
   });
 
@@ -212,6 +279,8 @@ describe("规则库草稿", () => {
     const approve = await screen.findByRole("button", { name: "复核发布" });
     await waitFor(() => expect((approve as HTMLButtonElement).disabled).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: /驳\s*回/ }));
+    // 驳回改为 Popconfirm 二次确认（变更 iteration-5 #797）
+    await confirmPop();
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/5/reject"))).toBe(true));
   });
 });
@@ -253,6 +322,8 @@ describe("巡检与时限操作", () => {
       },
     );
     renderPage(<CsSettingsPage />);
+    // 队列与处理时限分两个页签（变更 5-#798），先切到“处理时限”
+    fireEvent.click(await screen.findByRole("tab", { name: "处理时限" }));
     fireEvent.click(await screen.findByRole("button", { name: /修\s*改/ }));
     const dialog = await waitFor(lastDialog);
     fireEvent.change(within(dialog).getByLabelText("首次响应分钟"), { target: { value: "15" } });

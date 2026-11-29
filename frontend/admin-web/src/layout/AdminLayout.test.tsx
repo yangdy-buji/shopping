@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { browserNavigation, currentStaffAuthMode, setStaffAuthMode } from "@yuanyuan/api-client";
-import { AdminLayout } from "./AdminLayout";
+import { AdminLayout, SIDER_COLLAPSED_KEY } from "./AdminLayout";
 
 function respond(status: number, body: unknown) {
   vi.stubGlobal(
@@ -62,6 +62,7 @@ describe("AdminLayout", () => {
     cleanup();
     setStaffAuthMode("LOCAL");
     sessionStorage.clear();
+    localStorage.clear();
     window.history.replaceState({}, "", "/");
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -84,6 +85,19 @@ describe("AdminLayout", () => {
     fireEvent.click(container.querySelector(".ant-layout-sider-trigger")!);
     expect(screen.queryByText(".cc")).toBeNull();
     expect(container.querySelector(".ant-layout-sider svg")).toBeTruthy();
+  });
+
+  it("侧栏收起状态记在本浏览器，下次打开保持收起", async () => {
+    respond(200, { staffId: "1", displayName: "Ops Ann", roles: ["ops"], permissions: ["trade:order:read"] });
+    const first = renderAt("/");
+    expect(await screen.findByText("Ops Ann")).toBeTruthy();
+    fireEvent.click(first.container.querySelector(".ant-layout-sider-trigger")!);
+    expect(localStorage.getItem(SIDER_COLLAPSED_KEY)).toBe("1");
+    cleanup();
+    respond(200, { staffId: "1", displayName: "Ops Ann", roles: ["ops"], permissions: ["trade:order:read"] });
+    renderAt("/");
+    expect(await screen.findByText("Ops Ann")).toBeTruthy();
+    expect(screen.queryByText(".cc")).toBeNull();
   });
 
   it("直接打开无权页面显示 403，不渲染页面（变更 iteration-5 #770）", async () => {

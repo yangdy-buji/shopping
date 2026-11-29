@@ -92,19 +92,20 @@ export function BindingsPage() {
           { flags: ["inventory.supplier-warehouse"], message: t("供应商虚拟仓未开启（开关 inventory.supplier-warehouse）：绑定可以先维护，但虚拟仓可售数不会同步") },
         ]}
       />
-      <Space style={{ marginBottom: 12 }} wrap>
-        <Select allowClear placeholder={t("全部供应商")} style={{ width: 220 }} value={supplierId} onChange={setSupplierId} options={supplierOptions} />
-        <Input.Search allowClear placeholder={t("按商品 offerId 查")} style={{ width: 220 }} onSearch={(v) => setOfferId(v.trim())} />
+      <Space style={{ marginBottom: 16 }} size={16} wrap>
+        <Select allowClear placeholder={t("全部供应商")} style={{ width: 200 }} value={supplierId} onChange={setSupplierId} options={supplierOptions} />
+        <Input.Search allowClear placeholder={t("按商品 ID 查")} style={{ width: 200 }} onSearch={(v) => setOfferId(v.trim())} />
       </Space>
       {list.error && <Alert type="error" showIcon message={errorMessage(list.error, t("加载失败"))} />}
       <Table<Binding>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 324px)" }}
         rowKey="bindingId"
-        size="small"
         loading={list.isPending}
         dataSource={list.data ?? []}
-        scroll={{ x: true }}
         columns={[
-          { title: "offerId", dataIndex: "offerId", render: (v: string) => <code>{v}</code> },
+          { title: t("商品 ID"), dataIndex: "offerId", render: (v: string) => <code>{v}</code> },
           { title: t("供应商"), dataIndex: "supplierId", render: (v: string) => supplierOptions.find((o) => o.value === v)?.label ?? v },
           { title: t("货源变体"), dataIndex: "extVariantId", render: (v: string) => <code>{v}</code> },
           { title: t("每件货源数"), dataIndex: "packQty" },
@@ -119,7 +120,7 @@ export function BindingsPage() {
               canManage &&
               b.active && (
                 <Popconfirm title={t("停用后该货源不再参与路由，确定停用？")} onConfirm={() => unbind(b)}>
-                  <Button size="small" danger>
+                  <Button type="link" size="small" danger>
                     {t("停用")}
                   </Button>
                 </Popconfirm>
@@ -131,10 +132,10 @@ export function BindingsPage() {
         <Typography.Paragraph type="secondary">{t("虚拟仓须是该供应商登记的虚拟仓；同一商品可绑定多个货源，优先级小的先用。")}</Typography.Paragraph>
         <Form form={form} layout="vertical" preserve={false} initialValues={{ packQty: 1, priority: 1 }}>
           <Space>
-            <Form.Item label="offerId" name="offerId" rules={[{ required: true, pattern: /^\d+$/, message: t("请填写数字 id") }]}>
+            <Form.Item label={t("商品 ID")} name="offerId" rules={[{ required: true, pattern: /^\d+$/, message: t("请填写数字 id") }]}>
               <Input />
             </Form.Item>
-            <Form.Item label="productId" name="productId" rules={[{ required: true, pattern: /^\d+$/, message: t("请填写数字 id") }]}>
+            <Form.Item label={t("产品 ID")} name="productId" rules={[{ required: true, pattern: /^\d+$/, message: t("请填写数字 id") }]}>
               <Input />
             </Form.Item>
           </Space>

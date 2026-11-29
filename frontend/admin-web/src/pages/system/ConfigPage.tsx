@@ -1,21 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Input, Modal, Select, Switch, Table, Tabs, Tag, Typography } from "antd";
-import { useState } from "react";
+import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
+import { useMemo, useState } from "react";
+import { ConfigValueEditor, FlagRulesEditor, TYPE_LABEL, configValueRules, describeRules, flagRuleRules } from "./ConfigValueEditor";
 import { configApi, type ConfigItem, type FlagItem } from "./configApi";
 import { t as tr } from "../../i18n";
 
 const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
 
-const TYPE_HINT: Record<string, string> = {
-  INT: tr("整数"),
-  LONG: tr("整数"),
-  BOOL: "true / false",
-  DURATION: tr("ISO-8601 时长，如 P7D（7 天）、PT30M（30 分钟）"),
-  JSON: "JSON",
-  STRING: tr("文本"),
-  DECIMAL: tr("非负数字，如 10.00（不带货币符号）"),
-};
+/** 键名第一段（agent、payment…）作为模块，用于筛选。 */
+const moduleOf = (key?: string) => (key ?? "").split(".")[0];
+
+/** 列表在一屏内滚动：顶栏、页头、说明、筛选、页签与分页约占 400px。 */
+const TABLE_SCROLL = { x: 1100, y: "calc(100vh - 465px)" } as const;
+const PAGINATION = { defaultPageSize: 20, showSizeChanger: true, showTotal: (n: number) => tr("共 {{n}} 项", { n }) };
 
 function matches(q: string, ...fields: (string | undefined)[]) {
   const k = q.trim().toLowerCase();
@@ -30,10 +28,16 @@ export function ConfigPage() {
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
+  const [mod, setMod] = useState<string>();
   const [editing, setEditing] = useState<ConfigItem>();
   const [editingRules, setEditingRules] = useState<FlagItem>();
   const configs = useQuery({ queryKey: ["system-configs"], queryFn: configApi.configs });
   const flags = useQuery({ queryKey: ["system-flags"], queryFn: configApi.flags });
+  const modules = useMemo(
+    () => Array.from(new Set([...(flags.data ?? []), ...(configs.data ?? [])].map((x) => moduleOf(x.key)))).sort().map((m) => ({ value: m, label: m })),
+    [flags.data, configs.data],
+  );
+  const keep = (key?: string, description?: string) => (!mod || moduleOf(key) === mod) && matches(q, key, description);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["system-configs"] });
     qc.invalidateQueries({ queryKey: ["system-flags"] });
@@ -98,7 +102,10 @@ export function ConfigPage() {
         style={{ marginBottom: 12 }}
         message={tr("只能修改已登记的参数与开关。修改需二次确认并记审计；本实例立即生效，其他实例（另一 web 副本与 worker）30 秒内生效。")}
       />
-      <Input.Search allowClear placeholder={tr("按键名或说明搜索")} style={{ maxWidth: 360, marginBottom: 12 }} onChange={(e) => setQ(e.target.value)} />
+      <Space wrap style={{ marginBottom: 12 }}>
+        <Select allowClear aria-label={tr("按模块筛选")} placeholder={tr("全部模块")} style={{ width: 200 }} options={modules} value={mod} onChange={setMod} showSearch />
+        <Input.Search allowClear placeholder={tr("按键名或说明搜索")} style={{ width: 320 }} onChange={(e) => setQ(e.target.value)} />
+      </Space>
       <Tabs
         items={[
           {
@@ -107,17 +114,21 @@ export function ConfigPage() {
             children: (
               <Table<FlagItem>
                 rowKey="key"
+                size="middle"
+                sticky={{ offsetHeader: 56 }}
+                scroll={TABLE_SCROLL}
                 loading={flags.isPending}
-                dataSource={flags.data?.filter((f) => matches(q, f.key, f.description))}
-                pagination={false}
+                dataSource={flags.data?.filter((f) => keep(f.key, f.description))}
+                pagination={PAGINATION}
                 columns={[
-                  { title: tr("开关"), dataIndex: "key", render: (k: string) => <code>{k}</code> },
+                  { title: tr("开关"), dataIndex: "key", width: 260, render: (k: string) => <code>{k}</code> },
                   { title: tr("说明"), dataIndex: "description" },
-                  { title: tr("灰度规则"), dataIndex: "rules", render: (r?: string) => (r ? <code>{r}</code> : <Tag>{tr("全量")}</Tag>) },
-                  { title: tr("更新时间"), dataIndex: "updatedAt", render: time },
+                  { title: tr("灰度规则"), dataIndex: "rules", width: 200, render: (r?: string) => describeRules(r) },
+                  { title: tr("更新时间"), dataIndex: "updatedAt", width: 170, render: time },
                   {
                     title: tr("状态"),
                     dataIndex: "enabled",
+                    width: 80,
                     render: (on: boolean, f) => (
                       <Switch
                         checked={on}
@@ -130,8 +141,10 @@ export function ConfigPage() {
                   },
                   {
                     title: tr("操作"),
+                    width: 100,
+                    fixed: "right",
                     render: (_, f) => (
-                      <Button size="small" onClick={() => setEditingRules(f)}>
+                      <Button type="link" size="small" onClick={() => setEditingRules(f)}>
                         {tr("改规则")}</Button>
                     ),
                   },
@@ -145,23 +158,36 @@ export function ConfigPage() {
             children: (
               <Table<ConfigItem>
                 rowKey="key"
+                size="middle"
+                sticky={{ offsetHeader: 56 }}
+                scroll={TABLE_SCROLL}
                 loading={configs.isPending}
-                dataSource={configs.data?.filter((c) => matches(q, c.key, c.description))}
-                pagination={false}
+                dataSource={configs.data?.filter((c) => keep(c.key, c.description))}
+                pagination={PAGINATION}
                 columns={[
-                  { title: tr("参数"), dataIndex: "key", render: (k: string) => <code>{k}</code> },
+                  { title: tr("参数"), dataIndex: "key", width: 260, render: (k: string) => <code>{k}</code> },
                   { title: tr("说明"), dataIndex: "description" },
-                  { title: tr("类型"), dataIndex: "valueType", render: (t: string) => <Tag>{t}</Tag> },
+                  { title: tr("类型"), dataIndex: "valueType", width: 90, render: (t: string) => <Tag>{TYPE_LABEL[t] ?? t}</Tag> },
                   {
                     title: tr("当前值"),
                     dataIndex: "value",
-                    render: (v: string, c) => (c.sensitive ? <Tag color="orange">{tr("已掩码")}{" "}{v}</Tag> : <code style={{ wordBreak: "break-all" }}>{v || tr("（空）")}</code>),
+                    width: 240,
+                    render: (v: string, c) =>
+                      c.sensitive ? (
+                        <Tag color="orange">{tr("已掩码")}{" "}{v}</Tag>
+                      ) : (
+                        <Typography.Text code ellipsis={{ tooltip: v }} style={{ maxWidth: 220 }}>
+                          {v || tr("（空）")}
+                        </Typography.Text>
+                      ),
                   },
-                  { title: tr("更新时间"), dataIndex: "updatedAt", render: time },
+                  { title: tr("更新时间"), dataIndex: "updatedAt", width: 170, render: time },
                   {
                     title: tr("操作"),
+                    width: 80,
+                    fixed: "right",
                     render: (_, c) => (
-                      <Button size="small" disabled={c.sensitive} onClick={() => setEditing(c)}>
+                      <Button type="link" size="small" disabled={c.sensitive} onClick={() => setEditing(c)}>
                         {tr("修改")}</Button>
                     ),
                   },
@@ -172,7 +198,7 @@ export function ConfigPage() {
         ]}
       />
 
-      <Modal title={tr("修改参数 {{value}}", { value: editing?.key ?? "" })} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
+      <Modal title={tr("修改参数 {{value}}", { value: editing?.key ?? "" })} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden width={editing?.valueType === "JSON" ? 720 : 520}>
         {editing && (
           <Form
             layout="vertical"
@@ -180,14 +206,12 @@ export function ConfigPage() {
             onFinish={(v: { value?: string; reason?: string }) => confirmConfig(editing, v.value ?? "", v.reason)}
           >
             <Typography.Paragraph type="secondary">{editing.description}</Typography.Paragraph>
-            <Form.Item name="value" label={tr("值（{{value}}）", { value: TYPE_HINT[editing.valueType ?? ""] ?? editing.valueType })}>
-              {editing.valueType === "BOOL" ? (
-                <Select options={[{ value: "true" }, { value: "false" }]} />
-              ) : editing.valueType === "JSON" ? (
-                <Input.TextArea rows={6} />
-              ) : (
-                <Input />
-              )}
+            <Form.Item
+              name="value"
+              label={tr("值（{{value}}）", { value: TYPE_LABEL[editing.valueType ?? ""] ?? editing.valueType })}
+              rules={configValueRules(editing.valueType, editing.key, editing.value)}
+            >
+              <ConfigValueEditor valueType={editing.valueType} configKey={editing.key} original={editing.value} />
             </Form.Item>
             <Form.Item name="reason" label={tr("修改原因（进审计，可选）")}>
               <Input maxLength={200} />
@@ -198,7 +222,7 @@ export function ConfigPage() {
         )}
       </Modal>
 
-      <Modal title={tr("灰度规则 {{value}}", { value: editingRules?.key ?? "" })} open={!!editingRules} onCancel={() => setEditingRules(undefined)} footer={null} destroyOnHidden>
+      <Modal title={tr("灰度规则 {{value}}", { value: editingRules?.key ?? "" })} open={!!editingRules} onCancel={() => setEditingRules(undefined)} footer={null} destroyOnHidden width={600}>
         {editingRules && (
           <Form
             layout="vertical"
@@ -208,10 +232,10 @@ export function ConfigPage() {
             }
           >
             <Typography.Paragraph type="secondary">
-              {tr("JSON：{\"envs\":[\"prod\"],\"userIds\":[1],\"sellerIds\":[1],\"percentage\":20}；留空 = 打开后全量生效。")}
+              {tr("都不填 = 打开后全量生效；只选环境 = 这些环境内全量；填了用户、商家或比例 = 命中任一条才生效。")}
             </Typography.Paragraph>
-            <Form.Item name="rules" label={tr("规则")}>
-              <Input.TextArea rows={4} />
+            <Form.Item name="rules" label={tr("规则")} rules={flagRuleRules}>
+              <FlagRulesEditor />
             </Form.Item>
             <Form.Item name="reason" label={tr("修改原因（进审计，可选）")}>
               <Input maxLength={200} />

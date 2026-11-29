@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { useStaffSession } from "../../session";
-import { COMP_STATUS, csApi, errorText, money, time, type CompensationFilter, type CompensationItem } from "./csApi";
+import { COMP_STATUS, csApi, errorText, money, NOTIFY_ROLE, time, type CompensationFilter, type CompensationItem } from "./csApi";
 import { t } from "../../i18n";
 
 const SOURCE: Record<string, string> = {
@@ -11,6 +11,22 @@ const SOURCE: Record<string, string> = {
   COMPLAINT_RULING: t("投诉判定"),
   PROMISE_BREACH: t("服务承诺"),
 };
+
+/** 最高一级的上限是占位大数（如 9999999999999999.99），显示为“不限”。 */
+function limitText(m?: { amount?: string }) {
+  const n = Number(m?.amount);
+  if (!m?.amount || !Number.isFinite(n) || n >= 1e12) return t("不限");
+  return `≤ ${money(m)}`;
+}
+
+/** 审批角色码（compensation_approval_rule.approver_role：CS_AGENT / CS_LEAD / CS_MANAGER+FINANCE）显示为中文，多个角色用“+”连接。 */
+function roleText(code?: string) {
+  if (!code) return "—";
+  return code
+    .split("+")
+    .map((c) => NOTIFY_ROLE[c.trim()] ?? c.trim())
+    .join(" + ");
+}
 
 /**
  * 赔付单（管理后台 #26）：列表（状态、来源、订单）；待审批的可审批或驳回（审批人不得为发起人，第 3 级须两人依次复核，由后端判定）；
@@ -42,7 +58,7 @@ export function CompensationsPage() {
     <Card title={t("赔付单")}>
       <Form
         layout="inline"
-        style={{ marginBottom: 16 }}
+        style={{ marginBottom: 16, rowGap: 8 }}
         initialValues={filter}
         onFinish={(v: CompensationFilter) => {
           setPage(1);
@@ -53,7 +69,7 @@ export function CompensationsPage() {
           <Select
             allowClear
             aria-label={t("状态")}
-            style={{ width: 140 }}
+            style={{ width: 200 }}
             options={Object.entries(COMP_STATUS).map(([value, s]) => ({ value, label: s.label }))}
           />
         </Form.Item>
@@ -61,12 +77,12 @@ export function CompensationsPage() {
           <Select
             allowClear
             aria-label={t("来源")}
-            style={{ width: 120 }}
+            style={{ width: 200 }}
             options={Object.entries(SOURCE).map(([value, label]) => ({ value, label }))}
           />
         </Form.Item>
         <Form.Item name="orderNo" label={t("订单号")}>
-          <Input allowClear aria-label={t("订单号")} />
+          <Input allowClear aria-label={t("订单号")} style={{ width: 200 }} />
         </Form.Item>
         <Button type="primary" htmlType="submit">
           {t("查询")}</Button>
@@ -75,7 +91,10 @@ export function CompensationsPage() {
         rowKey="compensationNo"
         loading={list.isPending}
         dataSource={list.data?.items}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
           { title: t("赔付单"), dataIndex: "compensationNo" },
           { title: t("来源"), dataIndex: "sourceType", render: (v: string) => SOURCE[v] ?? v },
@@ -126,7 +145,12 @@ export function CompensationsPage() {
       <ul>
         {(rules.data ?? []).map((r) => (
           <li key={`${r.type}-${r.level}`}>
-            {SOURCE[r.type ?? ""] ?? r.type} {" "}{t("第")}{" "}{r.level} {" "}{t("级：≤")}{" "}{money(r.maxAmount)}（{r.approverRole}）
+            {t("{{source}} 第 {{level}} 级：{{limit}}（{{roles}}）", {
+              source: SOURCE[r.type ?? ""] ?? r.type,
+              level: r.level,
+              limit: limitText(r.maxAmount),
+              roles: roleText(r.approverRole),
+            })}
           </li>
         ))}
       </ul>

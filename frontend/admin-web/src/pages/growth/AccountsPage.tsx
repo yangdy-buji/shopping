@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { t } from "../../i18n";
@@ -160,87 +160,93 @@ export function AccountsPage() {
     }
   };
   return (
-    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        {t("社媒账号")}
-      </Typography.Title>
-      {status.data && !enabled ? (
-        <Alert type="info" showIcon message={t("社媒帖子功能未开启（开关 growth.enabled），当前只读。")} />
-      ) : null}
-      {canEdit ? (
-        <Button type="primary" disabled={!enabled} onClick={() => open("new")} style={{ alignSelf: "flex-start" }}>
-          {t("添加账号")}
-        </Button>
-      ) : null}
-      <Table<Account>
-        rowKey="accountId"
-        loading={list.isLoading}
-        dataSource={list.data ?? []}
-        pagination={false}
-        columns={[
-          { title: t("平台"), dataIndex: "platform", render: platformLabel },
-          { title: t("账号"), dataIndex: "handle", render: (h: string) => `@${h}` },
-          { title: t("名称"), dataIndex: "displayName" },
-          { title: t("每日上限"), dataIndex: "dailyCap" },
-          {
-            title: t("状态"),
-            dataIndex: "status",
-            render: (s: string, r) => (
-              <Space>
-                <Tag color={s === "ACTIVE" ? "green" : "default"}>{s === "ACTIVE" ? t("启用") : t("停用")}</Tag>
-                {r.warmingUp ? <Tag color="gold">{t("预热期")}</Tag> : null}
-              </Space>
-            ),
-          },
-          { title: t("预热截止"), dataIndex: "warmupUntil", render: time },
-          {
-            title: t("操作"),
-            key: "op",
-            render: (_, r) => (
-              <Space>
-                {canEdit ? (
-                  <Button size="small" disabled={!enabled} onClick={() => open(r)}>
-                    {t("修改")}
+    <Card
+      title={t("社媒账号")}
+      extra={
+        canEdit ? (
+          <Button type="primary" disabled={!enabled} onClick={() => open("new")}>
+            {t("添加账号")}
+          </Button>
+        ) : null
+      }
+    >
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        {status.data && !enabled ? (
+          <Alert type="info" showIcon message={t("社媒帖子功能未开启（开关 growth.enabled），当前只读。")} />
+        ) : null}
+        <Table<Account>
+          size="middle"
+          sticky={{ offsetHeader: 56 }}
+          scroll={{ x: "max-content", y: "calc(100vh - 344px)" }}
+          rowKey="accountId"
+          loading={list.isLoading}
+          dataSource={list.data ?? []}
+          pagination={false}
+          columns={[
+            { title: t("平台"), dataIndex: "platform", render: platformLabel },
+            { title: t("账号"), dataIndex: "handle", render: (h: string) => `@${h}` },
+            { title: t("名称"), dataIndex: "displayName" },
+            { title: t("每日上限"), dataIndex: "dailyCap" },
+            {
+              title: t("状态"),
+              dataIndex: "status",
+              render: (s: string, r) => (
+                <Space>
+                  <Tag color={s === "ACTIVE" ? "green" : "default"}>{s === "ACTIVE" ? t("启用") : t("停用")}</Tag>
+                  {r.warmingUp ? <Tag color="gold">{t("预热期")}</Tag> : null}
+                </Space>
+              ),
+            },
+            { title: t("预热截止"), dataIndex: "warmupUntil", render: time },
+            {
+              title: t("操作"),
+              key: "op",
+              render: (_, r) => (
+                <Space size={0}>
+                  {canEdit ? (
+                    <Button type="link" size="small" disabled={!enabled} onClick={() => open(r)}>
+                      {t("修改")}
+                    </Button>
+                  ) : null}
+                  <Button type="link" size="small" onClick={() => setLinking(r)}>
+                    {t("授权管理")}
                   </Button>
-                ) : null}
-                <Button size="small" onClick={() => setLinking(r)}>
-                  {t("授权管理")}
-                </Button>
-                {r.platform === "INSTAGRAM" || r.platform === "TIKTOK" ? (
-                  <Button size="small" onClick={() => navigate(`/growth/accounts/${r.accountId}/bio`)}>
-                    {t("主页链接")}
-                  </Button>
-                ) : null}
-              </Space>
-            ),
-          },
-        ]}
-      />
-      {linking ? <LinksModal account={linking} canEdit={canEdit && enabled} onClose={() => setLinking(null)} /> : null}
-      <Modal open={editing !== null} title={editing === "new" ? t("添加账号") : t("修改账号")} onCancel={() => setEditing(null)} onOk={save} destroyOnHidden>
-        <Form form={form} layout="vertical">
-          <Form.Item name="platform" label={t("平台")} rules={[{ required: true }]}>
-            <Select disabled={editing !== "new"} options={PLATFORMS.map((p) => ({ value: p, label: platformLabel(p) }))} />
-          </Form.Item>
-          <Form.Item name="handle" label={t("账号名（不带 @）")} rules={[{ required: true, message: t("请填写账号名") }]}>
-            <Input maxLength={64} />
-          </Form.Item>
-          <Form.Item name="displayName" label={t("名称")}>
-            <Input maxLength={128} />
-          </Form.Item>
-          <Form.Item name="dailyCap" label={t("每日上限")}>
-            <InputNumber min={1} max={50} />
-          </Form.Item>
-          <Form.Item name="status" label={t("状态")}>
-            <Select
-              options={[
-                { value: "ACTIVE", label: t("启用") },
-                { value: "DISABLED", label: t("停用") },
-              ]}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
-    </Space>
+                  {r.platform === "INSTAGRAM" || r.platform === "TIKTOK" ? (
+                    <Button type="link" size="small" onClick={() => navigate(`/growth/accounts/${r.accountId}/bio`)}>
+                      {t("主页链接")}
+                    </Button>
+                  ) : null}
+                </Space>
+              ),
+            },
+          ]}
+        />
+        {linking ? <LinksModal account={linking} canEdit={canEdit && enabled} onClose={() => setLinking(null)} /> : null}
+        <Modal open={editing !== null} title={editing === "new" ? t("添加账号") : t("修改账号")} onCancel={() => setEditing(null)} onOk={save} destroyOnHidden>
+          <Form form={form} layout="vertical">
+            <Form.Item name="platform" label={t("平台")} rules={[{ required: true }]}>
+              <Select disabled={editing !== "new"} options={PLATFORMS.map((p) => ({ value: p, label: platformLabel(p) }))} />
+            </Form.Item>
+            <Form.Item name="handle" label={t("账号名（不带 @）")} rules={[{ required: true, message: t("请填写账号名") }]}>
+              <Input maxLength={64} />
+            </Form.Item>
+            <Form.Item name="displayName" label={t("名称")}>
+              <Input maxLength={128} />
+            </Form.Item>
+            <Form.Item name="dailyCap" label={t("每日上限")}>
+              <InputNumber min={1} max={50} />
+            </Form.Item>
+            <Form.Item name="status" label={t("状态")}>
+              <Select
+                options={[
+                  { value: "ACTIVE", label: t("启用") },
+                  { value: "DISABLED", label: t("停用") },
+                ]}
+              />
+            </Form.Item>
+          </Form>
+        </Modal>
+      </Space>
+    </Card>
   );
 }

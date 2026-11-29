@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Form, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Form, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
@@ -73,70 +73,74 @@ export function ShortLinksPage() {
     }
   };
   return (
-    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Space style={{ justifyContent: "space-between", width: "100%" }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {t("短链")}
-        </Typography.Title>
-        {canManage && (
+    <Card
+      title={t("短链")}
+      extra={
+        canManage && (
           <Button type="primary" onClick={() => setCreating(true)}>
             {t("新建短链")}
           </Button>
-        )}
+        )
+      }
+    >
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Typography.Text type="secondary">{t("点击按真人计数，链接预览与爬虫计入机器人点击。停用后链接跳转到首页、不再计点击。")}</Typography.Text>
+        <FeatureOffNotice
+          items={[{ flags: ["analytics.shortlink"], message: t("短链点击统计未开启（开关 analytics.shortlink）：链接照常跳转，但不计点击") }]}
+        />
+        {links.error && <Alert type="error" showIcon message={errorMessage(links.error, t("加载失败"))} />}
+        <Table<ShortLink>
+          size="middle"
+          sticky={{ offsetHeader: 56 }}
+          rowKey="id"
+          loading={links.isLoading}
+          dataSource={links.data ?? []}
+          pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (n) => t("共 {{n}} 条", { n }) }}
+          scroll={{ x: "max-content", y: "calc(100vh - 380px)" }}
+          columns={[
+            {
+              title: t("短链"),
+              render: (_, l) => (
+                <Typography.Text copyable={{ text: l.shortUrl }} code>
+                  {l.code}
+                </Typography.Text>
+              ),
+            },
+            { title: t("目标地址"), dataIndex: "targetUrl", ellipsis: true },
+            { title: "utm_source", render: (_, l) => l.utmSource ?? "-" },
+            { title: "utm_campaign", render: (_, l) => l.utmCampaign ?? "-" },
+            { title: "utm_content", render: (_, l) => l.utmContent ?? "-" },
+            { title: t("点击"), dataIndex: "clicks", align: "right" as const },
+            { title: t("机器人点击"), dataIndex: "botClicks", align: "right" as const },
+            {
+              title: t("状态"),
+              render: (_, l) => (l.status === "ACTIVE" ? <Tag color="green">{t("启用")}</Tag> : <Tag>{t("停用")}</Tag>),
+            },
+            { title: t("创建时间"), render: (_, l) => time(l.createdAt) },
+            {
+              title: t("操作"),
+              render: (_, l) =>
+                canManage && l.status === "ACTIVE" ? (
+                  <Popconfirm title={t("停用后链接跳转到首页，确定停用？")} onConfirm={() => disable(l)}>
+                    <Button type="link" size="small" danger>
+                      {t("停用")}
+                    </Button>
+                  </Popconfirm>
+                ) : (
+                  <Typography.Text type="secondary">—</Typography.Text>
+                ),
+            },
+          ]}
+        />
+        <CreateModal
+          open={creating}
+          onClose={() => setCreating(false)}
+          onDone={() => {
+            setCreating(false);
+            void refresh();
+          }}
+        />
       </Space>
-      <Typography.Text type="secondary">{t("点击按真人计数，链接预览与爬虫计入机器人点击。停用后链接跳转到首页、不再计点击。")}</Typography.Text>
-      <FeatureOffNotice
-        items={[{ flags: ["analytics.shortlink"], message: t("短链点击统计未开启（开关 analytics.shortlink）：链接照常跳转，但不计点击") }]}
-      />
-      {links.error && <Alert type="error" showIcon message={errorMessage(links.error, t("加载失败"))} />}
-      <Table<ShortLink>
-        size="small"
-        rowKey="id"
-        loading={links.isLoading}
-        dataSource={links.data ?? []}
-        pagination={{ pageSize: 50, hideOnSinglePage: true }}
-        scroll={{ x: true }}
-        columns={[
-          {
-            title: t("短链"),
-            render: (_, l) => (
-              <Typography.Text copyable={{ text: l.shortUrl }} code>
-                {l.code}
-              </Typography.Text>
-            ),
-          },
-          { title: t("目标地址"), dataIndex: "targetUrl", ellipsis: true },
-          { title: "utm_source", render: (_, l) => l.utmSource ?? "-" },
-          { title: "utm_campaign", render: (_, l) => l.utmCampaign ?? "-" },
-          { title: "utm_content", render: (_, l) => l.utmContent ?? "-" },
-          { title: t("点击"), dataIndex: "clicks", align: "right" as const },
-          { title: t("机器人点击"), dataIndex: "botClicks", align: "right" as const },
-          {
-            title: t("状态"),
-            render: (_, l) => (l.status === "ACTIVE" ? <Tag color="green">{t("启用")}</Tag> : <Tag>{t("停用")}</Tag>),
-          },
-          { title: t("创建时间"), render: (_, l) => time(l.createdAt) },
-          {
-            title: t("操作"),
-            render: (_, l) =>
-              canManage && l.status === "ACTIVE" ? (
-                <Popconfirm title={t("停用后链接跳转到首页，确定停用？")} onConfirm={() => disable(l)}>
-                  <Button size="small" danger>
-                    {t("停用")}
-                  </Button>
-                </Popconfirm>
-              ) : null,
-          },
-        ]}
-      />
-      <CreateModal
-        open={creating}
-        onClose={() => setCreating(false)}
-        onDone={() => {
-          setCreating(false);
-          void refresh();
-        }}
-      />
-    </Space>
+    </Card>
   );
 }

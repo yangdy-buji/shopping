@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, DatePicker, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import { Alert, App, Button, Card, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag } from "antd";
 import dayjs from "dayjs";
 import { useRef, useState } from "react";
 import { label } from "../../dict";
@@ -22,6 +22,15 @@ import {
   type SvcWorkOrder,
 } from "./serviceApi";
 import { t as tr } from "../../i18n";
+
+/** 状态码 → Tag 颜色（成功 green、处理中 blue、警告 orange、失败 red、已结束 default）。 */
+const STATUS_COLOR: Record<string, string> = {
+  AVAILABLE: "green", VALID: "green", ACTIVE: "green", OPEN: "green", SUCCEEDED: "green",
+  ALLOCATED: "blue", PENDING_REVIEW: "blue", PENDING: "blue", PROCESSING: "processing", CREATED: "blue",
+  EXPIRING: "orange", ON_LEAVE: "orange", SUSPENDED: "orange",
+  EXPIRED: "red", REJECTED: "red", FAILED: "red",
+  VOIDED: "default", LEFT: "default", CLOSED: "default", CANCELED: "default",
+};
 
 /** 服务商管理（页面 19；迭代 6 切片 6A）：服务方、资质审核、技师、服务区域、产能，暂停与恢复。 */
 export function ServiceProvidersPage() {
@@ -165,7 +174,7 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     { title: tr("编号"), dataIndex: "licenseNo" },
                     { title: tr("州"), dataIndex: "issuingState" },
                     { title: tr("到期"), dataIndex: "validTo" },
-                    { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(LICENSE_STATUS, v) },
+                    { title: tr("状态"), dataIndex: "status", render: (v?: string) => <Tag color={STATUS_COLOR[v ?? ""]}>{label(LICENSE_STATUS, v)}</Tag> },
                     {
                       title: tr("审核"),
                       render: (_, l) =>
@@ -231,7 +240,7 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     { title: tr("电话"), dataIndex: "phoneMasked" },
                     { title: tr("账号 id"), dataIndex: "userId" },
                     { title: tr("技能"), dataIndex: "skills", render: (s?: string[]) => (s ?? []).map(serviceTypeText).join(", ") },
-                    { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(TECHNICIAN_STATUS, v) },
+                    { title: tr("状态"), dataIndex: "status", render: (v?: string) => <Tag color={STATUS_COLOR[v ?? ""]}>{label(TECHNICIAN_STATUS, v)}</Tag> },
                   ]}
                 />
                 <Form
@@ -346,7 +355,7 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     { title: tr("容量"), dataIndex: "capacity" },
                     { title: tr("占用中"), dataIndex: "held" },
                     { title: tr("已预订"), dataIndex: "booked" },
-                    { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(SLOT_STATUS, v) },
+                    { title: tr("状态"), dataIndex: "status", render: (v?: string) => <Tag color={STATUS_COLOR[v ?? ""]}>{label(SLOT_STATUS, v)}</Tag> },
                     {
                       title: tr("操作"),
                       render: (_, s) => (
@@ -402,7 +411,10 @@ export function WorkOrdersPage() {
         rowKey="workOrderNo"
         loading={list.isLoading}
         dataSource={list.data?.items ?? []}
-        pagination={{ current: page, total: Number(list.data?.total ?? 0), onChange: setPage, pageSize: 20 }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: Number(list.data?.total ?? 0), onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
           { title: tr("工单号"), dataIndex: "workOrderNo" },
           { title: tr("订单号"), dataIndex: "orderNo" },
@@ -638,20 +650,23 @@ export function TechnicianPage() {
   };
 
   return (
-    <Space direction="vertical" style={{ width: "100%" }}>
-      {/* 取数失败不能显示成“今天没有工单”：账号没绑定技师时后端是 404，其余错误原样提示（功能验证 #397） */}
-      {list.error ? (
-        <Alert
-          type="warning"
-          showIcon
-          message={list.error instanceof ApiError && list.error.status === 404 ? tr("当前账号没有绑定服务技师") : errorMessage(list.error, tr("工单加载失败"))}
-        />
-      ) : (
-        (list.data ?? []).length === 0 && <Card>{tr("今天没有工单")}</Card>
-      )}
-      {(list.data ?? []).map((w) => (
-        <TechnicianCard key={w.workOrderNo} w={w} run={run} />
-      ))}
-    </Space>
+    <Card title={tr("技师工单（今天 {{day}}）", { day: dayjs().format("YYYY-MM-DD") })} loading={list.isPending}>
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        {/* 取数失败不能显示成“今天没有工单”：账号没绑定技师时后端是 404，其余错误原样提示（功能验证 #397） */}
+        {list.error ? (
+          <Alert
+            type="warning"
+            showIcon
+            message={list.error instanceof ApiError && list.error.status === 404 ? tr("当前账号没有绑定服务技师") : errorMessage(list.error, tr("工单加载失败"))}
+            description={list.error instanceof ApiError && list.error.status === 404 ? tr("本页供上门技师查看自己的当天工单；请管理员在“服务商管理”的技师信息里填写你的后台账号 ID。") : undefined}
+          />
+        ) : (
+          (list.data ?? []).length === 0 && <Empty description={tr("今天没有工单")} />
+        )}
+        {(list.data ?? []).map((w) => (
+          <TechnicianCard key={w.workOrderNo} w={w} run={run} />
+        ))}
+      </Space>
+    </Card>
   );
 }

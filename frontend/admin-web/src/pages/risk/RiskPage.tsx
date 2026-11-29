@@ -59,11 +59,23 @@ function useFail() {
 
 /** 用户与风控（管理后台 #13，权限 risk:manage）：六类黑名单、频率阈值、判定记录。修改即时生效（各实例最长 30 秒），均记审计。 */
 export function RiskPage() {
+  const [tab, setTab] = useState("blocks");
+  const [adding, setAdding] = useState(false);
   return (
-    <Card title={tr("用户与风控")}>
+    <Card
+      title={tr("用户与风控")}
+      extra={
+        tab === "blocks" ? (
+          <Button type="primary" onClick={() => setAdding(true)}>
+            {tr("加入黑名单")}</Button>
+        ) : undefined
+      }
+    >
       <Tabs
+        activeKey={tab}
+        onChange={setTab}
         items={[
-          { key: "blocks", label: tr("黑名单"), children: <BlocklistTab /> },
+          { key: "blocks", label: tr("黑名单"), children: <BlocklistTab adding={adding} onAddingChange={setAdding} /> },
           { key: "rules", label: tr("频率规则"), children: <RulesTab /> },
           { key: "decisions", label: tr("判定记录"), children: <DecisionsTab /> },
         ]}
@@ -72,13 +84,17 @@ export function RiskPage() {
   );
 }
 
-export function BlocklistTab() {
+/** 黑名单页签；“加入黑名单”主按钮在页头（RiskPage 的卡片 extra），单独使用时不传 adding 则在筛选栏后显示按钮。 */
+export function BlocklistTab(props: { adding?: boolean; onAddingChange?: (v: boolean) => void } = {}) {
   const { modal } = App.useApp();
   const fail = useFail();
   const qc = useQueryClient();
   const [type, setType] = useState<string>();
   const [page, setPage] = useState(1);
-  const [adding, setAdding] = useState(false);
+  const [ownAdding, setOwnAdding] = useState(false);
+  const controlled = props.adding !== undefined;
+  const adding = controlled ? !!props.adding : ownAdding;
+  const setAdding = (v: boolean) => (controlled ? props.onAddingChange?.(v) : setOwnAdding(v));
   const [form] = Form.useForm();
   const addType = Form.useWatch("type", form) as RiskBlockType | undefined;
   const blocks = useQuery({ queryKey: ["risk-blocks", type, page], queryFn: () => riskApi.blocks({ page, size: 20, type }) });
@@ -92,7 +108,7 @@ export function BlocklistTab() {
           aria-label={tr("类型筛选")}
           allowClear
           placeholder={tr("全部类型")}
-          style={{ width: 160 }}
+          style={{ width: 200 }}
           options={BLOCK_TYPES.map(({ value, label }) => ({ value, label }))}
           value={type}
           onChange={(v) => {
@@ -100,13 +116,16 @@ export function BlocklistTab() {
             setPage(1);
           }}
         />
-        <Button type="primary" onClick={() => setAdding(true)}>{tr("加入黑名单")}</Button>
+        {!controlled && <Button type="primary" onClick={() => setAdding(true)}>{tr("加入黑名单")}</Button>}
       </Space>
       <Table<RiskBlockItem>
         rowKey="id"
         loading={blocks.isPending}
         dataSource={blocks.data?.items}
-        pagination={{ current: page, pageSize: 20, total: blocks.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: blocks.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
           { title: tr("类型"), dataIndex: "type", render: typeLabel },
           { title: tr("值（脱敏）"), dataIndex: "valueDisplay", render: (v: string) => <code>{v}</code> },
@@ -313,7 +332,7 @@ export function DecisionsTab() {
           aria-label={tr("场景筛选")}
           allowClear
           placeholder={tr("全部场景")}
-          style={{ width: 160 }}
+          style={{ width: 200 }}
           options={SCENES}
           onChange={(v) => set({ scene: v })}
         />
@@ -321,7 +340,7 @@ export function DecisionsTab() {
           aria-label={tr("结论筛选")}
           allowClear
           placeholder={tr("全部结论")}
-          style={{ width: 120 }}
+          style={{ width: 200 }}
           options={(Object.keys(VERDICT) as RiskVerdict[]).map((v) => ({ value: v, label: VERDICT[v].label }))}
           onChange={(v) => set({ verdict: v })}
         />
@@ -331,7 +350,10 @@ export function DecisionsTab() {
         rowKey="id"
         loading={decisions.isPending}
         dataSource={decisions.data?.items}
-        pagination={{ current: page, pageSize: 20, total: decisions.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: decisions.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
           { title: tr("时间"), dataIndex: "createdAt", render: time },
           { title: tr("场景"), dataIndex: "scene", render: sceneLabel },

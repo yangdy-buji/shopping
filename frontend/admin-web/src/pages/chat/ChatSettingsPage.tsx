@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Select, Space, Spin, Switch, TimePicker, Typography } from "antd";
+import { Alert, App, Button, Card, Col, DatePicker, Form, Row, Select, Space, Spin, Switch, TimePicker } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { Link } from "react-router";
 import { t } from "../../i18n";
@@ -40,6 +40,21 @@ function toHours(v: FormValues): ChatBusinessHours {
   };
 }
 
+/** 不接待的日期：日历里多选（提交仍是 YYYY-MM-DD 字符串数组）。 */
+function HolidayPicker({ value, onChange }: { value?: string[]; onChange?: (v: string[]) => void }) {
+  return (
+    <DatePicker
+      multiple
+      aria-label={t("不接待的日期")}
+      format="YYYY-MM-DD"
+      placeholder={t("在日历里点选日期")}
+      value={(value ?? []).filter((d) => DATE.test(d)).map((d) => dayjs(d))}
+      onChange={(ds) => onChange?.(((ds ?? []) as Dayjs[]).map((d) => d.format("YYYY-MM-DD")).sort())}
+      style={{ width: "100%", maxWidth: 480 }}
+    />
+  );
+}
+
 function SettingsForm({ settings }: { settings: ChatSettings }) {
   const { message } = App.useApp();
   const qc = useQueryClient();
@@ -72,37 +87,31 @@ function SettingsForm({ settings }: { settings: ChatSettings }) {
         <Switch aria-label={t("展示人工接待时间")} />
       </Form.Item>
       {shown ? (
-        <>
-          <Form.Item name="timezone" label={t("时区")} rules={[{ required: true }]}>
-            <Select showSearch style={{ maxWidth: 320 }} options={TIMEZONES.map((value) => ({ value, label: value }))} />
-          </Form.Item>
-          <Form.Item label={t("每周接待时间")}>
-            {Object.entries(DAYS).map(([day, text]) => (
-              <Space key={day} style={{ display: "flex", marginBottom: 8 }}>
-                <Form.Item name={["days", day, "on"]} valuePropName="checked" noStyle>
-                  <Switch size="small" aria-label={text} />
-                </Form.Item>
-                <span style={{ display: "inline-block", width: 48 }}>{text}</span>
-                <Form.Item name={["days", day, "range"]} noStyle>
-                  <TimePicker.RangePicker format={HM} minuteStep={15} allowClear={false} />
-                </Form.Item>
-              </Space>
-            ))}
-          </Form.Item>
-          <Form.Item
-            name="holidays"
-            label={t("不接待的日期")}
-            extra={t("每个日期写成 2027-01-01，回车添加")}
-            rules={[
-              {
-                validator: (_, v?: string[]) =>
-                  (v ?? []).every((d) => DATE.test(d) && dayjs(d).format("YYYY-MM-DD") === d) ? Promise.resolve() : Promise.reject(new Error(t("日期写成 2027-01-01"))),
-              },
-            ]}
-          >
-            <Select mode="tags" aria-label={t("不接待的日期")} tokenSeparators={[",", " "]} open={false} style={{ maxWidth: 480 }} />
-          </Form.Item>
-        </>
+        <Row gutter={32}>
+          <Col xs={24} lg={12}>
+            <Form.Item label={t("每周接待时间")}>
+              {Object.entries(DAYS).map(([day, text]) => (
+                <Space key={day} style={{ display: "flex", marginBottom: 8 }}>
+                  <Form.Item name={["days", day, "on"]} valuePropName="checked" noStyle>
+                    <Switch size="small" aria-label={text} />
+                  </Form.Item>
+                  <span style={{ display: "inline-block", width: 48 }}>{text}</span>
+                  <Form.Item name={["days", day, "range"]} noStyle>
+                    <TimePicker.RangePicker format={HM} minuteStep={15} allowClear={false} />
+                  </Form.Item>
+                </Space>
+              ))}
+            </Form.Item>
+          </Col>
+          <Col xs={24} lg={12}>
+            <Form.Item name="timezone" label={t("时区")} rules={[{ required: true }]}>
+              <Select showSearch style={{ maxWidth: 320 }} options={TIMEZONES.map((value) => ({ value, label: value }))} />
+            </Form.Item>
+            <Form.Item name="holidays" label={t("不接待的日期")} extra={t("在日历里点选，可选多天；再点一次取消")}>
+              <HolidayPicker />
+            </Form.Item>
+          </Col>
+        </Row>
       ) : null}
       <Button type="primary" htmlType="submit">
         {t("保存")}
@@ -116,23 +125,21 @@ export function ChatSettingsPage() {
   const perms = useChatPerms();
   const settings = useQuery({ queryKey: KEY, queryFn: chatApi.settings, staleTime: 0, refetchOnWindowFocus: false });
   return (
-    <div>
-      <Typography.Title level={4}>{t("聊天设置")}</Typography.Title>
-      <Alert
-        type="info"
-        showIcon
-        style={{ marginBottom: 12 }}
-        message={t("等待接起的秒数、每人接待上限、离线判定等在系统参数 chat.* 里调整，改动记审计。")}
-        action={perms.canConfig ? <Link to="/system/config">{t("参数与功能开关")}</Link> : null}
-      />
-      {settings.error ? <LoadError error={settings.error} onRetry={() => void settings.refetch()} /> : null}
-      {settings.data ? (
-        <Card>
+    <Card title={t("聊天设置")}>
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Alert
+          type="info"
+          showIcon
+          message={t("等待接起的秒数、每人接待上限、离线判定等在系统参数 chat.* 里调整，改动记审计。")}
+          action={perms.canConfig ? <Link to="/system/config">{t("参数与功能开关")}</Link> : null}
+        />
+        {settings.error ? <LoadError error={settings.error} onRetry={() => void settings.refetch()} /> : null}
+        {settings.data ? (
           <SettingsForm key={settings.data.version} settings={settings.data} />
-        </Card>
-      ) : settings.isPending ? (
-        <Spin />
-      ) : null}
-    </div>
+        ) : settings.isPending ? (
+          <Spin />
+        ) : null}
+      </Space>
+    </Card>
   );
 }

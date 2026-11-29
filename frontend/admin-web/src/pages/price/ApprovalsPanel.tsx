@@ -28,14 +28,16 @@ export function ApprovalsPanel() {
   return (
     <>
       <Table<PriceApprovalItem>
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 420px)" }}
         rowKey="id"
-        size="small"
+        size="middle"
         loading={list.isPending}
         dataSource={list.data?.items}
         pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
         columns={[
           { title: tr("提交时间"), dataIndex: "createdAt", render: time },
-          { title: "offer", dataIndex: "offerId" },
+          { title: tr("商品 ID"), dataIndex: "offerId" },
           { title: tr("类型"), dataIndex: "priceType", render: (t: string) => PRICE_TYPE_LABEL[t] ?? t },
           { title: tr("当前价"), dataIndex: "currentAmount", render: money },
           { title: tr("新价"), dataIndex: "newAmount", render: money },

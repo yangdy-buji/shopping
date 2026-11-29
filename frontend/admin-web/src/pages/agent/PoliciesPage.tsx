@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Col, Collapse, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useMemo, useState } from "react";
 import { t as tr } from "../../i18n";
 import { agentApi, type ActionItem, type PolicyNode } from "./agentApi";
@@ -21,6 +21,21 @@ const LIMIT_LABEL: Record<string, string> = {
   COUNT_PER_TARGET_PER_DAY: tr("同一对象每天次数"),
   COUNT_PER_TARGET_PER_MONTH: tr("同一对象每月次数"),
 };
+
+/** 限额单位：次数类按“次”，金额类按“美元”；幅度上限的含义由动作决定（如调价百分比、库存上限），不加单位。 */
+function limitUnit(kind?: string): string | undefined {
+  if (kind?.startsWith("COUNT_")) return tr("次");
+  if (kind?.startsWith("AMOUNT_")) return tr("美元");
+  return undefined;
+}
+
+/** 限额的中文名；同一动作里两个键同类型时补上键名区分。 */
+function limitName(k: string, action?: ActionItem): string {
+  const kind = action?.limitKeys?.[k];
+  const name = LIMIT_LABEL[kind ?? ""] ?? k;
+  const sameKind = Object.values(action?.limitKeys ?? {}).filter((x) => x === kind).length > 1;
+  return sameKind ? `${name}（${k}）` : name;
+}
 
 const RISK_LABEL: Record<string, string> = {
   irreversible: tr("做了收不回"),
@@ -44,7 +59,7 @@ export function sourceLabel(node: PolicyNode): string {
 function limitsText(limits: Record<string, number> | undefined, action?: ActionItem): string {
   const entries = Object.entries(limits ?? {});
   if (!entries.length) return tr("不限");
-  return entries.map(([k, v]) => `${LIMIT_LABEL[action?.limitKeys?.[k] ?? ""] ?? k} ${v}`).join(" · ");
+  return entries.map(([k, v]) => `${limitName(k, action)} ${v}${limitUnit(action?.limitKeys?.[k]) ? ` ${limitUnit(action?.limitKeys?.[k])}` : ""}`).join(" · ");
 }
 
 type Editing = { node: PolicyNode };
@@ -115,8 +130,14 @@ function PolicyModal({ action, editing, onClose, onDone }: { action?: ActionItem
           <Select options={LEVELS} aria-label={tr("级别")} />
         </Form.Item>
         {keys.map((k) => (
-          <Form.Item key={k} name={["limits", k]} label={`${LIMIT_LABEL[action?.limitKeys?.[k] ?? ""] ?? k}（${k}）`}>
-            <InputNumber min={0} style={{ width: "100%" }} placeholder={tr("不填为不限")} />
+          <Form.Item key={k} name={["limits", k]} label={limitName(k, action)}>
+            <InputNumber
+              min={0}
+              precision={action?.limitKeys?.[k]?.startsWith("COUNT_") ? 0 : undefined}
+              suffix={limitUnit(action?.limitKeys?.[k])}
+              style={{ width: "100%" }}
+              placeholder={tr("不填为不限")}
+            />
           </Form.Item>
         ))}
         <Form.Item name="shadow" label={tr("影子模式（按 L2 试跑，只记录不执行）")} valuePropName="checked">
@@ -187,14 +208,36 @@ function ManualSubmit({ action, nodes }: { action: ActionItem; nodes: PolicyNode
   };
   return (
     <Form form={form} layout="vertical" initialValues={{ bizCode: "self.vsmall.2c", inputJson: "{}" }} onFinish={submit}>
-      <Form.Item name="bizCode" label={tr("业务身份")}>
-        <Select aria-label={tr("业务身份")} options={nodes.map((n) => ({ value: n.bizCode, label: n.bizCode }))} />
-      </Form.Item>
-      <Form.Item name="inputJson" label={tr("动作内容（JSON）")}>
-        <Input.TextArea rows={3} />
-      </Form.Item>
-      <Form.Item name="evidence" label={tr("依据（可空）")}>
-        <Input />
+      <Row gutter={16}>
+        <Col xs={24} md={12}>
+          <Form.Item name="bizCode" label={tr("业务身份")}>
+            <Select aria-label={tr("业务身份")} options={nodes.map((n) => ({ value: n.bizCode, label: n.name ? `${n.name}（${n.bizCode}）` : n.bizCode }))} />
+          </Form.Item>
+        </Col>
+        <Col xs={24} md={12}>
+          <Form.Item name="evidence" label={tr("依据（可空）")}>
+            <Input />
+          </Form.Item>
+        </Col>
+      </Row>
+      <Form.Item
+        name="inputJson"
+        label={tr("动作内容（JSON）")}
+        extra={tr("各动作的入参字段不同，这里供技术人员验证配置用；格式不对时不能提交。")}
+        rules={[
+          {
+            validator: (_, v?: string) => {
+              try {
+                const parsed = JSON.parse(v ?? "");
+                return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? Promise.resolve() : Promise.reject(new Error(tr("动作内容须为 JSON 对象，如 {}")));
+              } catch {
+                return Promise.reject(new Error(tr("JSON 格式不正确，请检查括号、引号与逗号")));
+              }
+            },
+          },
+        ]}
+      >
+        <Input.TextArea rows={4} style={{ fontFamily: "monospace" }} />
       </Form.Item>
       <Button htmlType="submit" loading={busy}>
         {tr("提交")}
@@ -252,7 +295,7 @@ export function PoliciesPage() {
       </Space>
       <Table<PolicyNode>
         rowKey="bizCode"
-        size="small"
+        size="middle"
         pagination={false}
         loading={tree.isPending && !!current}
         dataSource={tree.data ?? []}
@@ -272,14 +315,15 @@ export function PoliciesPage() {
           { title: tr("影子模式"), render: (_, n) => (n.effectiveShadow ? <Tag color="purple">{tr("是")}</Tag> : "-") },
           {
             title: tr("操作"),
+            width: 160,
             render: (_, n) => (
-              <Space size={4}>
-                <Button size="small" onClick={() => setEditing({ node: n })}>
+              <Space size={0}>
+                <Button type="link" size="small" onClick={() => setEditing({ node: n })}>
                   {n.own ? tr("修改") : tr("单独设置")}
                 </Button>
                 {n.own && (
                   <Popconfirm title={tr("删除本身份的设置，改为继承父身份？")} onConfirm={() => remove(n)}>
-                    <Button size="small" danger>
+                    <Button type="link" size="small" danger>
                       {tr("删除")}
                     </Button>
                   </Popconfirm>
@@ -300,9 +344,11 @@ export function PoliciesPage() {
         }}
       />
       {action && (
-        <Card size="small" title={tr("手动提交一个动作（验证配置）")} style={{ marginTop: 16 }}>
-          <ManualSubmit action={action} nodes={tree.data ?? []} />
-        </Card>
+        // 只有技术人员验证配置时才用：默认收起，不占一屏
+        <Collapse
+          style={{ marginTop: 16 }}
+          items={[{ key: "manual", label: tr("手动提交一个动作（验证配置）"), forceRender: true, children: <ManualSubmit action={action} nodes={tree.data ?? []} /> }]}
+        />
       )}
     </Card>
   );

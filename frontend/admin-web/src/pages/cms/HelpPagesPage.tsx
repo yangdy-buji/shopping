@@ -215,7 +215,9 @@ export function HelpPagesPage() {
       />
       <Table<CmsPageItem>
         rowKey="id"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 364px)" }}
         loading={list.isPending}
         dataSource={list.data?.filter((p) => (p.type ?? "HELP") === tab)}
         pagination={false}
@@ -231,7 +233,7 @@ export function HelpPagesPage() {
           {
             title: t("操作"),
             render: (_, r) => (
-              <Button size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.slug })}>
+              <Button type="link" size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.slug })}>
                 {t("编辑")}</Button>
             ),
           },

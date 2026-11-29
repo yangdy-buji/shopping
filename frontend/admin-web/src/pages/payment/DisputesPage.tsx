@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Descriptions, Drawer, Form, Input, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Card, Col, Descriptions, Drawer, Form, Input, Popconfirm, Row, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { codeText, label } from "../../dict";
@@ -20,6 +20,19 @@ type Money = { amount?: string; currency?: string } | undefined;
 const money = (m: Money) => (m?.amount ? `$${m.amount}` : "—");
 const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
 const errorText = errorMessage;
+
+/** 支付侧举证事实（后端 paymentFacts 的键）的中文名；未登记的原样显示。 */
+const FACT_LABELS: Record<string, string> = {
+  parentOrderNo: t("父单号"),
+  channelChargeId: t("渠道扣款号"),
+  method: t("支付方式"),
+  cardBrand: t("卡品牌"),
+  cardLast4: t("卡尾号"),
+  paidAt: t("付款时间"),
+  paidAmount: t("付款金额"),
+  refundedAmount: t("已退金额"),
+};
+const factValue = (k: string, v?: string | null) => (!v ? "—" : k === "paidAt" ? time(v) : v);
 
 /**
  * 支付与退款 · 拒付（管理后台 #12；payment:dispute）：按举证截止跟进拒付；详情查看支付侧事实与证据提交记录，编辑证据草稿并提交给渠道
@@ -48,12 +61,12 @@ export function DisputesPage() {
           <Select
             allowClear
             aria-label={t("状态")}
-            style={{ width: 150 }}
+            style={{ width: 200 }}
             options={Object.entries(DISPUTE_STATUS).map(([value, s]) => ({ value, label: s.label }))}
           />
         </Form.Item>
         <Form.Item name="keyword" label={t("单号")}>
-          <Input allowClear aria-label={t("单号")} placeholder={t("拒付号 / 支付单号 / 父单号")} />
+          <Input allowClear aria-label={t("单号")} placeholder={t("拒付号 / 支付单号 / 父单号")} style={{ width: 240 }} />
         </Form.Item>
         <Button type="primary" htmlType="submit">
           {t("查询")}</Button>
@@ -62,13 +75,16 @@ export function DisputesPage() {
         rowKey="disputeNo"
         loading={list.isPending}
         dataSource={list.data?.items}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1100, y: "calc(100vh - 324px)" }}
+        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
           {
             title: t("拒付号"),
             dataIndex: "disputeNo",
             render: (v: string) => (
-              <Button type="link" onClick={() => setOpen(v)}>
+              <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setOpen(v)}>
                 {v}
               </Button>
             ),
@@ -87,7 +103,11 @@ export function DisputesPage() {
             ),
           },
           { title: t("举证截止"), dataIndex: "evidenceDueBy", render: time },
-          { title: t("证据"), render: (_, r) => (r.evidenceSubmittedAt ? t("已提交") : r.evidenceDraftReady ? t("草稿") : "—") },
+          {
+            title: t("证据"),
+            render: (_, r) =>
+              r.evidenceSubmittedAt ? <Tag color="green">{t("已提交")}</Tag> : r.evidenceDraftReady ? <Tag color="blue">{t("草稿")}</Tag> : <Tag>{t("未准备")}</Tag>,
+          },
           { title: t("开立时间"), dataIndex: "openedAt", render: time },
         ]}
       />
@@ -134,10 +154,36 @@ function DisputeDrawer({ disputeNo, onClose }: { disputeNo: string; onClose: () 
   const draft = () =>
     Object.fromEntries(Object.entries(form.getFieldsValue()).filter(([, v]) => typeof v === "string" && v.trim() !== ""));
   return (
-    <Drawer open width={720} title={t("拒付 {{disputeNo}}", { disputeNo })} onClose={onClose}>
+    <Drawer
+      open
+      width={880}
+      title={t("拒付 {{disputeNo}}", { disputeNo })}
+      onClose={onClose}
+      extra={
+        d ? (
+          d.acceptPending ? (
+            <Space>
+              <Typography.Text type="secondary">{t("发起人")}{" "}{detail.data?.acceptedBy}{t("，待另一人复核")}</Typography.Text>
+              <Button type="primary" danger onClick={() => run(() => disputeApi.reviewAccept(disputeNo, true), t("已复核接受"))}>
+                {t("复核通过")}</Button>
+              <Button onClick={() => run(() => disputeApi.reviewAccept(disputeNo, false), t("已撤回"))}>{t("驳回")}</Button>
+            </Space>
+          ) : (
+            <Popconfirm
+              title={t("接受拒付即放弃抗辩，须另一人复核。确认发起？")}
+              disabled={locked}
+              onConfirm={() => run(() => disputeApi.requestAccept(disputeNo), t("已发起，等待复核"))}
+            >
+              <Button danger disabled={locked}>
+                {t("发起接受")}</Button>
+            </Popconfirm>
+          )
+        ) : null
+      }
+    >
       {d && (
-        <Space direction="vertical" size="large" style={{ width: "100%" }}>
-          <Descriptions column={2} size="small" bordered>
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Descriptions column={3} size="small" bordered>
             <Descriptions.Item label={t("状态")}>
               <Tag color={DISPUTE_STATUS[d.status ?? ""]?.color}>{DISPUTE_STATUS[d.status ?? ""]?.label ?? d.status}</Tag>
             </Descriptions.Item>
@@ -147,81 +193,81 @@ function DisputeDrawer({ disputeNo, onClose }: { disputeNo: string; onClose: () 
             <Descriptions.Item label={t("举证截止")}>{time(d.evidenceDueBy)}</Descriptions.Item>
             <Descriptions.Item label={t("证据提交")}>{time(d.evidenceSubmittedAt)}</Descriptions.Item>
             {Object.entries(detail.data?.paymentFacts ?? {}).map(([k, v]) => (
-              <Descriptions.Item key={k} label={k}>
-                {v ?? "—"}
+              <Descriptions.Item key={k} label={FACT_LABELS[k] ?? k}>
+                {factValue(k, v)}
               </Descriptions.Item>
             ))}
           </Descriptions>
 
-          <Card size="small" title={t("证据草稿")} extra={locked ? <Typography.Text type="secondary">{t("已锁定")}</Typography.Text> : null}>
-            <Form
-              form={form}
-              layout="vertical"
-              disabled={locked}
-              key={JSON.stringify(detail.data?.evidenceDraft ?? {})}
-              initialValues={detail.data?.evidenceDraft ?? {}}
-            >
-              {(fields.data ?? []).map((f) => (
-                <Form.Item key={f} name={f} label={EVIDENCE_LABELS[f] ?? f}>
-                  <Input.TextArea aria-label={EVIDENCE_LABELS[f] ?? f} autoSize={{ minRows: 1, maxRows: 6 }} />
-                </Form.Item>
-              ))}
-            </Form>
-            <Space wrap>
-              <Button disabled={locked} onClick={() => assemble(false)}>
-                {t("生成证据草稿")}</Button>
-              <Popconfirm
-                title={t("用汇总结果覆盖已填写的同名字段？")}
-                disabled={locked}
-                onConfirm={() => assemble(true)}
-              >
-                <Button disabled={locked}>{t("重新生成（覆盖）")}</Button>
-              </Popconfirm>
-              <Button disabled={locked} onClick={() => run(() => disputeApi.saveEvidence(disputeNo, draft()), t("草稿已保存"))}>
-                {t("保存草稿")}</Button>
-              <Popconfirm
-                title={t("提交后不可修改，确认提交给发卡行？")}
-                disabled={locked || !d.evidenceDraftReady}
-                onConfirm={() => run(() => disputeApi.submitEvidence(disputeNo), t("证据已提交"))}
-              >
-                <Button type="primary" disabled={locked || !d.evidenceDraftReady}>
-                  {t("提交证据")}</Button>
-              </Popconfirm>
-            </Space>
-          </Card>
-
-          <Card size="small" title={t("接受拒付（双人复核）")}>
-            {d.acceptPending ? (
-              <Space>
-                <Typography.Text>{t("发起人")}{" "}{detail.data?.acceptedBy}{t("，待另一人复核")}</Typography.Text>
-                <Button type="primary" danger onClick={() => run(() => disputeApi.reviewAccept(disputeNo, true), t("已复核接受"))}>
-                  {t("复核通过")}</Button>
-                <Button onClick={() => run(() => disputeApi.reviewAccept(disputeNo, false), t("已撤回"))}>{t("驳回")}</Button>
-              </Space>
-            ) : (
-              <Popconfirm
-                title={t("接受拒付即放弃抗辩，须另一人复核。确认发起？")}
-                disabled={locked}
-                onConfirm={() => run(() => disputeApi.requestAccept(disputeNo), t("已发起，等待复核"))}
-              >
-                <Button danger disabled={locked}>
-                  {t("发起接受")}</Button>
-              </Popconfirm>
-            )}
-          </Card>
-
-          <Table
-            size="small"
-            rowKey="submissionNo"
-            title={() => t("证据提交记录")}
-            pagination={false}
-            dataSource={detail.data?.submissions}
-            columns={[
-              { title: t("提交号"), dataIndex: "submissionNo" },
-              { title: t("结果"), dataIndex: "status", render: (v: string) => <Tag color={v === "SENT" ? "green" : "red"}>{label(SUBMISSION_STATUS, v)}</Tag> },
-              { title: t("字段"), dataIndex: "fieldNames", render: (v: string[]) => (v ?? []).join(", ") },
-              { title: t("操作人"), dataIndex: "operatorId" },
-              { title: t("时间"), dataIndex: "createdAt", render: time },
+          <Tabs
+            items={[
+              {
+                key: "evidence",
+                label: t("证据草稿"),
+                children: (
+                  <Card
+                    size="small"
+                    title={
+                      <Space wrap>
+                        <Button disabled={locked} onClick={() => assemble(false)}>
+                          {t("生成证据草稿")}</Button>
+                        <Popconfirm title={t("用汇总结果覆盖已填写的同名字段？")} disabled={locked} onConfirm={() => assemble(true)}>
+                          <Button disabled={locked}>{t("重新生成（覆盖）")}</Button>
+                        </Popconfirm>
+                        <Button disabled={locked} onClick={() => run(() => disputeApi.saveEvidence(disputeNo, draft()), t("草稿已保存"))}>
+                          {t("保存草稿")}</Button>
+                        <Popconfirm
+                          title={t("提交后不可修改，确认提交给发卡行？")}
+                          disabled={locked || !d.evidenceDraftReady}
+                          onConfirm={() => run(() => disputeApi.submitEvidence(disputeNo), t("证据已提交"))}
+                        >
+                          <Button type="primary" disabled={locked || !d.evidenceDraftReady}>
+                            {t("提交证据")}</Button>
+                        </Popconfirm>
+                      </Space>
+                    }
+                    extra={locked ? <Tag>{t("已锁定")}</Tag> : null}
+                  >
+                    <Form
+                      form={form}
+                      layout="vertical"
+                      disabled={locked}
+                      key={JSON.stringify(detail.data?.evidenceDraft ?? {})}
+                      initialValues={detail.data?.evidenceDraft ?? {}}
+                    >
+                      <Row gutter={16}>
+                        {(fields.data ?? []).map((f) => (
+                          <Col key={f} xs={24} md={12}>
+                            <Form.Item name={f} label={EVIDENCE_LABELS[f] ?? f}>
+                              <Input.TextArea aria-label={EVIDENCE_LABELS[f] ?? f} autoSize={{ minRows: 1, maxRows: 6 }} />
+                            </Form.Item>
+                          </Col>
+                        ))}
+                      </Row>
+                    </Form>
+                  </Card>
+                ),
+              },
+              {
+                key: "submissions",
+                label: t("证据提交记录（{{n}}）", { n: detail.data?.submissions?.length ?? 0 }),
+                forceRender: true,
+                children: (
+                  <Table
+                    size="small"
+                    rowKey="submissionNo"
+                    pagination={false}
+                    dataSource={detail.data?.submissions}
+                    columns={[
+                      { title: t("提交号"), dataIndex: "submissionNo" },
+                      { title: t("结果"), dataIndex: "status", render: (v: string) => <Tag color={v === "SENT" ? "green" : "red"}>{label(SUBMISSION_STATUS, v)}</Tag> },
+                      { title: t("字段"), dataIndex: "fieldNames", render: (v: string[]) => (v ?? []).map((f) => EVIDENCE_LABELS[f] ?? f).join("、") },
+                      { title: t("操作人"), dataIndex: "operatorId" },
+                      { title: t("时间"), dataIndex: "createdAt", render: time },
+                    ]}
+                  />
+                ),
+              },
             ]}
           />
         </Space>

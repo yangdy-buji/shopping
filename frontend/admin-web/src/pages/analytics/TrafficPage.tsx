@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, Card, Empty, Input, Radio, Space, Table, Tag, Tooltip, Typography } from "antd";
-import { useMemo, useState } from "react";
+import { Alert, Card, Empty, Input, Radio, Space, Table, Tabs, Tag, Tooltip, Typography, theme } from "antd";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n";
 import { laToday, shiftDay } from "../settlement/FinanceReportsPage";
 import { analyticsApi, type ChannelRow, type DailyPoint, type Level, type Model, type SelfReportedRow } from "./analyticsApi";
@@ -33,36 +33,77 @@ const ANSWER_LABEL: Record<string, string> = {
 const num = (v?: string) => (v ? String(Number(v)) : "0");
 const dash = (v?: string) => (v ? v : "-");
 
-/** 每日销售额折线（内联 SVG，不引图表库）；每个点带标题，读屏与悬停可读。 */
+/** 刻度取整：1、2、5 × 10^n，让 Y 轴是好读的整数。 */
+function niceStep(max: number, ticks: number) {
+  const raw = max / ticks;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / mag;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag;
+}
+
+/** 容器宽度（随窗口变化）；测不到时（如测试环境）用默认宽度。 */
+function useWidth(fallback: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => {
+      const w = Math.round(e.contentRect.width);
+      if (w > 0) setWidth(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+/** 每日销售额折线（内联 SVG，不引图表库）：宽度随卡片自适应，左侧 Y 轴刻度（美元）；每个点带标题，读屏与悬停可读。 */
 export function RevenueLine({ points }: { points: DailyPoint[] }) {
-  const w = 640;
-  const h = 160;
-  const pad = 24;
+  const { token } = theme.useToken();
+  const [ref, w] = useWidth(640);
+  const h = 200;
+  const left = 64;
+  const right = 16;
+  const top = 12;
+  const bottom = 28;
   const values = points.map((p) => Number(p.revenue ?? 0));
-  const max = Math.max(1, ...values);
-  const x = (i: number) => pad + (points.length <= 1 ? 0 : (i * (w - 2 * pad)) / (points.length - 1));
-  const y = (v: number) => h - pad - (v / max) * (h - 2 * pad);
+  const step = niceStep(Math.max(1, ...values), 4);
+  const max = step * Math.max(1, Math.ceil(Math.max(1, ...values) / step));
+  const ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
+  const x = (i: number) => left + (points.length <= 1 ? 0 : (i * (w - left - right)) / (points.length - 1));
+  const y = (v: number) => h - bottom - (v / max) * (h - top - bottom);
   const path = values.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const money = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} width="100%" role="img" aria-label={t("每日销售额")} style={{ maxWidth: w }}>
-      <line x1={pad} y1={h - pad} x2={w - pad} y2={h - pad} stroke="currentColor" strokeOpacity={0.2} />
-      <path d={path} fill="none" stroke="#1677ff" strokeWidth={2} />
-      {points.map((p, i) => (
-        <circle key={p.date} cx={x(i)} cy={y(values[i])} r={3} fill="#1677ff">
-          <title>{`${p.date} · $${p.revenue ?? "0"} · ${t("订单")} ${num(p.orders)}`}</title>
-        </circle>
-      ))}
-      {points.length > 0 && (
-        <>
-          <text x={pad} y={h - 6} fontSize={11} fill="currentColor" fillOpacity={0.6}>
-            {points[0].date}
-          </text>
-          <text x={w - pad} y={h - 6} fontSize={11} textAnchor="end" fill="currentColor" fillOpacity={0.6}>
-            {points[points.length - 1].date}
-          </text>
-        </>
-      )}
-    </svg>
+    <div ref={ref} style={{ width: "100%" }}>
+      <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={t("每日销售额")} style={{ display: "block" }}>
+        {ticks.map((v) => (
+          <g key={v}>
+            <line x1={left} y1={y(v)} x2={w - right} y2={y(v)} stroke="currentColor" strokeOpacity={v === 0 ? 0.25 : 0.08} />
+            <text x={left - 8} y={y(v) + 4} fontSize={11} textAnchor="end" fill="currentColor" fillOpacity={0.6}>
+              {money(v)}
+            </text>
+          </g>
+        ))}
+        <path d={path} fill="none" stroke={token.colorPrimary} strokeWidth={2} />
+        {points.map((p, i) => (
+          <circle key={p.date} cx={x(i)} cy={y(values[i])} r={3} fill={token.colorPrimary}>
+            <title>{`${p.date} · $${p.revenue ?? "0"} · ${t("订单")} ${num(p.orders)}`}</title>
+          </circle>
+        ))}
+        {points.length > 0 && (
+          <>
+            <text x={left} y={h - 8} fontSize={11} fill="currentColor" fillOpacity={0.6}>
+              {points[0].date}
+            </text>
+            <text x={w - right} y={h - 8} fontSize={11} textAnchor="end" fill="currentColor" fillOpacity={0.6}>
+              {points[points.length - 1].date}
+            </text>
+          </>
+        )}
+      </svg>
+    </div>
   );
 }
 
@@ -137,63 +178,89 @@ export function TrafficPage() {
   const error = channels.error ?? daily.error ?? selfReported.error;
 
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        {t("流量分析")}
-      </Typography.Title>
-      <Space wrap>
-        <Input type="date" aria-label={t("开始日期")} value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} style={{ width: 170 }} />
-        <span>~</span>
-        <Input type="date" aria-label={t("结束日期")} value={to} onChange={(e) => e.target.value && setTo(e.target.value)} style={{ width: 170 }} />
-        <Radio.Group aria-label={t("归因模型")} value={model} onChange={(e) => setModel(e.target.value)} optionType="button" options={MODELS} />
-        <Radio.Group aria-label={t("层级")} value={level} onChange={(e) => setLevel(e.target.value)} optionType="button" options={LEVELS} />
-      </Space>
-      <Typography.Text type="secondary">
-        {t("日期按洛杉矶业务日；数据每小时汇总一次。销售额为商品金额减优惠（不含运费与税）。")}
-      </Typography.Text>
-      {error && <Alert type="error" showIcon message={errorMessage(error, t("加载失败"))} />}
-      <Card size="small" title={t("每日销售额")}>
-        {daily.data?.length ? <RevenueLine points={daily.data} /> : <Empty />}
-      </Card>
-      <Table<ChannelRow>
-        size="small"
-        loading={channels.isLoading}
-        rowKey={(r) => `${r.source}|${r.medium}|${r.campaign}|${r.content}`}
-        dataSource={channels.data ?? []}
-        pagination={{ pageSize: 50, hideOnSinglePage: true }}
-        scroll={{ x: true }}
-        columns={[
-          { title: t("来源"), dataIndex: "source" },
-          { title: t("媒介"), render: (_, r) => dash(r.medium) },
-          ...(level !== "SOURCE" ? [{ title: t("活动"), render: (_: unknown, r: ChannelRow) => dash(r.campaign) }] : []),
-          ...(level === "CONTENT" ? [{ title: t("帖子"), render: (_: unknown, r: ChannelRow) => dash(r.content) }] : []),
-          { title: t("点击"), dataIndex: "clicks", align: "right" as const },
-          { title: t("访问"), dataIndex: "sessions", align: "right" as const },
-          { title: t("订单"), render: (_, r) => num(r.orders), align: "right" as const },
-          { title: t("销售额"), dataIndex: "revenue", align: "right" as const },
-          { title: t("毛利"), render: (_, r) => <MarginCell row={r} />, align: "right" as const },
-          { title: t("新客"), dataIndex: "newCustomers", align: "right" as const },
-        ]}
-      />
-      <Card size="small" title={t("自报来源与自动归因")}>
-        <SelfReported rows={selfReported.data ?? []} />
-      </Card>
-      <Card size="small" title={t("交易漏斗")}>
-        {funnel.data?.connected ? (
-          <Table
+    <Card title={t("流量分析")}>
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Space wrap align="center">
+          <Input type="date" aria-label={t("开始日期")} value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} style={{ width: 170 }} />
+          <span>~</span>
+          <Input type="date" aria-label={t("结束日期")} value={to} onChange={(e) => e.target.value && setTo(e.target.value)} style={{ width: 170 }} />
+          <Radio.Group aria-label={t("归因模型")} value={model} onChange={(e) => setModel(e.target.value)} optionType="button" options={MODELS} />
+          <Radio.Group aria-label={t("层级")} value={level} onChange={(e) => setLevel(e.target.value)} optionType="button" options={LEVELS} />
+        </Space>
+        <Typography.Text type="secondary">{t("日期按洛杉矶业务日；数据每小时汇总一次。销售额为商品金额减优惠（不含运费与税）。")}</Typography.Text>
+        {error && <Alert type="error" showIcon message={errorMessage(error, t("加载失败"))} />}
+        <Card size="small" title={t("每日销售额")}>
+          {daily.data?.length ? <RevenueLine points={daily.data} /> : <Empty />}
+        </Card>
+        <Card size="small">
+          <Tabs
             size="small"
-            rowKey="step"
-            pagination={false}
-            dataSource={funnel.data.steps ?? []}
-            columns={[
-              { title: t("步骤"), dataIndex: "step" },
-              { title: t("人数"), dataIndex: "count", align: "right" as const },
+            items={[
+              {
+                key: "channels",
+                label: t("渠道明细"),
+                forceRender: true,
+                children: (
+                  <Table<ChannelRow>
+                    size="middle"
+                    sticky={{ offsetHeader: 56 }}
+                    loading={channels.isLoading}
+                    rowKey={(r) => `${r.source}|${r.medium}|${r.campaign}|${r.content}`}
+                    dataSource={channels.data ?? []}
+                    pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (n) => t("共 {{n}} 条", { n }) }}
+                    scroll={{ x: "max-content", y: "calc(100vh - 344px)" }}
+                    columns={[
+                      { title: t("来源"), dataIndex: "source" },
+                      { title: t("媒介"), render: (_, r) => dash(r.medium) },
+                      ...(level !== "SOURCE" ? [{ title: t("活动"), render: (_: unknown, r: ChannelRow) => dash(r.campaign) }] : []),
+                      ...(level === "CONTENT" ? [{ title: t("帖子"), render: (_: unknown, r: ChannelRow) => dash(r.content) }] : []),
+                      { title: t("点击"), dataIndex: "clicks", align: "right" as const },
+                      { title: t("访问"), dataIndex: "sessions", align: "right" as const },
+                      { title: t("订单"), render: (_, r) => num(r.orders), align: "right" as const },
+                      { title: t("销售额"), dataIndex: "revenue", align: "right" as const },
+                      { title: t("毛利"), render: (_, r) => <MarginCell row={r} />, align: "right" as const },
+                      { title: t("新客"), dataIndex: "newCustomers", align: "right" as const },
+                    ]}
+                  />
+                ),
+              },
+              {
+                key: "self",
+                label: t("自报来源与自动归因"),
+                forceRender: true,
+                children: (
+                  <>
+                    <SelfReported rows={selfReported.data ?? []} />
+                  </>
+                ),
+              },
+              {
+                key: "funnel",
+                label: t("交易漏斗"),
+                forceRender: true,
+                children: (
+                  <>
+                    {funnel.data?.connected ? (
+                      <Table
+                        size="small"
+                        rowKey="step"
+                        pagination={false}
+                        dataSource={funnel.data.steps ?? []}
+                        columns={[
+                          { title: t("步骤"), dataIndex: "step" },
+                          { title: t("人数"), dataIndex: "count", align: "right" as const },
+                        ]}
+                      />
+                    ) : (
+                      <Alert type="info" showIcon message={t("未接入")} description={t("漏斗数据来自 PostHog，接入并打开开关后每天更新。")} />
+                    )}
+                  </>
+                ),
+              },
             ]}
           />
-        ) : (
-          <Alert type="info" showIcon message={t("未接入")} description={t("漏斗数据来自 PostHog，接入并打开开关后每天更新。")} />
-        )}
-      </Card>
-    </Space>
+        </Card>
+      </Space>
+    </Card>
   );
 }

@@ -78,7 +78,15 @@ describe("帖子效果（平台 SPI G4）", () => {
       { path: "/api/admin/v1/growth/performance", body: [] },
     );
     renderPage(<PostPerformancePage />);
-    fireEvent.change(await screen.findByLabelText("开始日期"), { target: { value: "2026-11-01" } });
+    // 日期区间改为 AntD RangePicker（UX 第二轮 #31）：在开始日期框输入后回车提交
+    const start = await screen.findByPlaceholderText("开始日期");
+    fireEvent.mouseDown(start);
+    fireEvent.focus(start);
+    fireEvent.change(start, { target: { value: "2026-11-01" } });
+    fireEvent.keyDown(start, { key: "Enter", code: "Enter", keyCode: 13 });
+    const end = screen.getByPlaceholderText("结束日期");
+    fireEvent.keyDown(end, { key: "Enter", code: "Enter", keyCode: 13 });
+    fireEvent.blur(end);
     await waitFor(() => expect(calls.some((c) => c.path.includes("from=2026-11-01"))).toBe(true));
   });
 

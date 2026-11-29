@@ -114,7 +114,10 @@ export function AftersalePage() {
         rowKey="aftersaleNo"
         loading={list.isPending}
         dataSource={list.data?.items}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 344px)" }}
+        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
           { title: t("售后单号"), dataIndex: "aftersaleNo", render: (v: string) => <Button type="link" onClick={() => setOpen(v)}>{v}</Button> },
           { title: t("订单号"), dataIndex: "orderNo" },

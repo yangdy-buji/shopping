@@ -264,6 +264,9 @@ function AttributesTab() {
     <>
       <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setEditing("new")}>{t("新建属性")}</Button>
       <Table<AttributeItem>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 420px)" }}
         rowKey="attributeId"
         loading={attributes.isPending}
         dataSource={attributes.data}
@@ -332,6 +335,9 @@ function BrandsTab() {
     <>
       <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setEditing("new")}>{t("新建品牌")}</Button>
       <Table<BrandItem>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 420px)" }}
         rowKey="brandId"
         loading={brands.isPending}
         dataSource={brands.data}
@@ -388,6 +394,9 @@ function FrontendTab() {
     <>
       <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setCreating({})}>{t("新建前台类目")}</Button>
       <Table<FrontendCategoryItem>
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 420px)" }}
         rowKey="frontendCategoryId"
         dataSource={nodes.data}
         pagination={false}

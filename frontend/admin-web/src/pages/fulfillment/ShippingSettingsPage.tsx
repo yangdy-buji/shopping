@@ -85,12 +85,14 @@ export const weightRange = (r: ShipRuleItem) => `${r.weightMinOz ?? "0"} – ${r
  * 承运商与服务选择规则（出库与退货方向，整组替换，version 乐观锁）；常用箱规。发货 / 退货地址与揽收截单时间属于仓库主数据，在“仓库管理”维护；
  * 运费模板在“运费模板”页。EasyPost 账号、面单余额与承运商字典随真实账号接入（外部条件）。
  */
+/** 页签里的卡片（放在页面卡片内）：无边框、无内边距，头部只留右侧按钮。 */
+const INNER_CARD = { header: { padding: 0, minHeight: 40, borderBottom: "none" }, body: { padding: 0 } };
+
 export function ShippingSettingsPage() {
   return (
-    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        {t("物流与发货设置")}</Typography.Title>
+    <Card title={t("物流与发货设置")}>
       <Alert
+        style={{ marginBottom: 16 }}
         type="info"
         showIcon
         message={
@@ -106,7 +108,7 @@ export function ShippingSettingsPage() {
           { key: "presets", label: t("常用箱规"), children: <PresetsTab /> },
         ]}
       />
-    </Space>
+    </Card>
   );
 }
 
@@ -135,18 +137,19 @@ function SettingTab() {
     }
   };
   return (
-    <Card loading={q.isLoading}>
+    <Card loading={q.isLoading} variant="borderless" styles={INNER_CARD} style={{ boxShadow: "none" }}>
       <Form form={form} layout="vertical" style={{ maxWidth: 520 }}>
         <Form.Item name="autoLabelEnabled" label={t("自动打单")} valuePropName="checked">
           <Switch aria-label={t("自动打单")} />
         </Form.Item>
         <Form.Item
           name="coolingMinutes"
-          label={t("付款后冷静期（分钟，冷静期内买家可一键取消，期满才打单）")}
+          label={t("付款后冷静期")}
+          extra={t("冷静期内买家可一键取消，期满才打单；0–1440 分钟")}
           rules={[{ required: true, type: "number", min: 0, max: 1440, message: t("0–1440 分钟") }]}
         >
           {/* 不设 min / max：InputNumber 失焦时会把越界值静默钳位后保存；越界交给上面的校验规则报错、不允许保存（变更 iteration-5 #793） */}
-          <InputNumber aria-label={t("冷静期")} precision={0} />
+          <InputNumber aria-label={t("冷静期")} precision={0} addonAfter={t("分钟")} style={{ width: 180 }} />
         </Form.Item>
         <Form.Item name="labelMode" label={t("打单模式")}>
           <Radio.Group options={Object.entries(LABEL_MODE).map(([value, label]) => ({ value, label }))} />
@@ -200,6 +203,7 @@ function RulesTab() {
   return (
     <Card
       loading={q.isLoading}
+      variant="borderless" styles={INNER_CARD} style={{ boxShadow: "none" }}
       extra={
         <Space>
           <Button onClick={() => setEditing({ index: -1, rule: { direction: "OUTBOUND", priority: 100, strategy: "CHEAPEST", enabled: true, candidateServices: [] } })}>
@@ -223,7 +227,7 @@ function RulesTab() {
           { title: t("候选服务"), render: (_, r) => (r.candidateServices ?? []).map((s) => <Tag key={s}>{s}</Tag>) },
           { title: t("策略"), dataIndex: "strategy" },
           { title: t("最长在途"), dataIndex: "maxTransitDays", render: (v?: number | null) => (v ? t("{{v}} 天", { v }) : "—") },
-          { title: t("启用"), dataIndex: "enabled", render: (v?: boolean) => (v ? t("是") : t("否")) },
+          { title: t("启用"), dataIndex: "enabled", render: (v?: boolean) => <Tag color={v ? "green" : "default"}>{v ? t("启用") : t("停用")}</Tag> },
           {
             title: t("操作"),
             render: (_, r) => (
@@ -356,6 +360,7 @@ function PresetsTab() {
   return (
     <Card
       loading={q.isLoading}
+      variant="borderless" styles={INNER_CARD} style={{ boxShadow: "none" }}
       extra={
         <Space>
           <Button onClick={() => setEditing({ index: -1, preset: { enabled: true } })}>{t("新增箱规")}</Button>
@@ -376,7 +381,7 @@ function PresetsTab() {
           { title: t("尺寸（in）"), render: (_, r) => `${r.lengthIn} × ${r.widthIn} × ${r.heightIn}` },
           { title: t("皮重（oz）"), dataIndex: "tareWeightOz" },
           { title: t("最大装载（oz）"), dataIndex: "maxWeightOz" },
-          { title: t("启用"), dataIndex: "enabled", render: (v?: boolean) => (v ? t("是") : t("否")) },
+          { title: t("启用"), dataIndex: "enabled", render: (v?: boolean) => <Tag color={v ? "green" : "default"}>{v ? t("启用") : t("停用")}</Tag> },
           {
             title: t("操作"),
             render: (_, r) => (

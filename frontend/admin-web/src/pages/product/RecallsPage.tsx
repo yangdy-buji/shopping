@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Form, Input, Modal, Select, Table, Tag } from "antd";
+import { Alert, App, Button, Card, Col, Form, Input, Modal, Row, Select, Table, Tag } from "antd";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { invalidIds, RECALL_STATUS, REMEDY, recallApi, splitIds, type RecallItem } from "./recallApi";
@@ -68,8 +68,9 @@ export function RecallsPage() {
     >
       <Select
         allowClear
-        placeholder={t("状态")}
-        style={{ width: 160, marginBottom: 16 }}
+        placeholder={t("全部状态")}
+        aria-label={t("召回状态")}
+        style={{ width: 200, marginBottom: 16 }}
         value={status}
         onChange={(v) => {
           setPage(1);
@@ -82,6 +83,9 @@ export function RecallsPage() {
       />
       <Table<RecallItem>
         rowKey="recallNo"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1100, y: "calc(100vh - 380px)" }}
         loading={list.isPending}
         dataSource={list.data?.items}
         pagination={{
@@ -89,36 +93,43 @@ export function RecallsPage() {
           pageSize: 20,
           total: list.data?.total,
           onChange: setPage,
+          showTotal: (n) => t("共 {{n}} 条", { n }),
         }}
         columns={[
           {
             title: t("召回单号"),
             dataIndex: "recallNo",
+            width: 180,
             render: (no: string) => <Link to={`/recalls/${no}`}>{no}</Link>,
           },
-          { title: t("标题"), dataIndex: "title" },
+          { title: t("标题"), dataIndex: "title", ellipsis: true },
           {
             title: t("补救方式"),
             dataIndex: "remedy",
-            render: (r: string) => REMEDY[r] ?? r,
+            width: 130,
+            render: (r: string) => <span style={{ whiteSpace: "nowrap" }}>{REMEDY[r] ?? r}</span>,
           },
           {
             title: t("CPSC 编号"),
             dataIndex: "cpscRef",
+            width: 120,
             render: (v?: string) => v || "—",
           },
           {
             title: t("范围"),
+            width: 180,
             render: (_, r) => t("{{value}} 个产品 / {{value2}} 个商品", { value: r.productIds?.length ?? 0, value2: r.offerIds?.length ?? 0 }),
           },
           {
             title: t("状态"),
             dataIndex: "status",
+            width: 100,
             render: (s: string) => <Tag color={RECALL_STATUS[s]?.color}>{RECALL_STATUS[s]?.label ?? s}</Tag>,
           },
           {
             title: t("发起时间"),
             dataIndex: "createdAt",
+            width: 170,
             render: (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : ""),
           },
         ]}
@@ -132,32 +143,48 @@ export function RecallsPage() {
         onCancel={() => setOpen(false)}
         width={640}
       >
-        <p style={{ color: "#cf1322" }}>
-          {t("按产品召回会封禁产品并下架全部商家商品；已付款未发货的订单行自动拦截退款，已发货的买家会收到召回通知并可申请补救（免退货）。")}</p>
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={t("按产品召回会封禁产品并下架全部商家商品；已付款未发货的订单行自动拦截退款，已发货的买家会收到召回通知并可申请补救（免退货）。")}
+        />
         <Form<OpenForm> form={form} layout="vertical" onFinish={(v) => create.mutate(v)} initialValues={{ remedy: "REFUND" }}>
-          <Form.Item name="productIds" label={t("产品 id（按产品召回，多个用逗号或换行分隔）")} rules={[{ validator: idsValidator }]}>
-            <Input.TextArea rows={2} />
-          </Form.Item>
-          <Form.Item name="offerIds" label={t("商品 offer id（只召回指定商品）")} rules={[{ validator: idsValidator }]}>
-            <Input.TextArea rows={2} />
-          </Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="productIds" label={t("产品 ID（按产品召回）")} extra={t("多个用逗号或换行分隔")} rules={[{ validator: idsValidator }]}>
+                <Input.TextArea rows={2} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="offerIds" label={t("商品 ID（只召回指定商品）")} extra={t("多个用逗号或换行分隔")} rules={[{ validator: idsValidator }]}>
+                <Input.TextArea rows={2} />
+              </Form.Item>
+            </Col>
+          </Row>
           <Form.Item name="title" label={t("公告标题（英文，买家可见）")} rules={[{ required: true, max: 200 }]}>
             <Input />
           </Form.Item>
           <Form.Item name="hazard" label={t("危害说明（英文）")} rules={[{ required: true, max: 512 }]}>
             <Input.TextArea rows={2} />
           </Form.Item>
-          <Form.Item name="remedy" label={t("补救方式")} rules={[{ required: true }]}>
-            <Select
-              options={Object.entries(REMEDY).map(([value, label]) => ({
-                value,
-                label,
-              }))}
-            />
-          </Form.Item>
-          <Form.Item name="cpscRef" label={t("CPSC 编号")} rules={[{ max: 64 }]}>
-            <Input />
-          </Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="remedy" label={t("补救方式")} rules={[{ required: true }]}>
+                <Select
+                  options={Object.entries(REMEDY).map(([value, label]) => ({
+                    value,
+                    label,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="cpscRef" label={t("CPSC 编号")} rules={[{ max: 64 }]}>
+                <Input />
+              </Form.Item>
+            </Col>
+          </Row>
           <Form.Item name="noticeUrl" label={t("外部公告链接")} rules={[{ type: "url", max: 512 }]}>
             <Input placeholder="https://www.cpsc.gov/Recalls/…" />
           </Form.Item>

@@ -48,10 +48,11 @@ describe("运费模板", () => {
     );
     renderPage(<FreightTemplatesPage />);
     expect(await screen.findByText("Standard shipping")).toBeTruthy();
-    expect(screen.getByText("标准 · AK/HI：首 16 $12.99，每续 16 加 $2.00")).toBeTruthy();
+    expect(screen.getByText("标准 · AK/HI：首 16 oz $12.99，每续 16 oz 加 $2.00")).toBeTruthy();
     expect(screen.getByText("加急 · AE：不配送")).toBeTruthy();
     expect(screen.getByText("商家配送")).toBeTruthy();
-    expect(screen.getByText("停用")).toBeTruthy();
+    // 停用模板的状态 Tag（操作列“停用”改为链接按钮后文字不再加空格，同名文字有多处）
+    expect(screen.getAllByText("停用").some((e) => e.classList.contains("ant-tag"))).toBe(true);
     const stopButtons = screen.getAllByRole("button", { name: /停\s*用/ });
     expect((stopButtons[0] as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(stopButtons[1]);

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Checkbox, Form, Input, Modal, Select, Space, Switch, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, Form, Input, Modal, Select, Space, Switch, Table, Tag } from "antd";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { t } from "../../i18n";
@@ -91,72 +91,78 @@ export function PostsPage() {
   });
   const enabled = status.data?.enabled ?? false;
   return (
-    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Space style={{ width: "100%", justifyContent: "space-between" }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {t("社媒帖子")}
-        </Typography.Title>
-        <Button onClick={() => navigate("/growth/posts/performance")}>{t("帖子效果")}</Button>
-      </Space>
-      {status.data && !enabled ? (
-        <Alert type="info" showIcon message={t("社媒帖子功能未开启（开关 growth.enabled），当前只读。")} />
-      ) : null}
-      <Space wrap>
-        <Select
-          aria-label={t("状态")}
-          allowClear
-          placeholder={t("全部状态")}
-          style={{ width: 160 }}
-          value={filter}
-          onChange={(v) => {
-            setFilter(v);
-            setPage(1);
-          }}
-          options={POST_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))}
-        />
-        <Input.Search
-          aria-label={t("关键词")}
-          placeholder={t("主题或标题")}
-          allowClear
-          style={{ width: 240 }}
-          onSearch={(v) => {
-            setKeyword(v);
-            setPage(1);
-          }}
-        />
-        {canEdit ? (
-          <Button type="primary" disabled={!enabled} onClick={() => setCreating(true)}>
-            {t("新建帖子")}
-          </Button>
+    <Card
+      title={t("社媒帖子")}
+      extra={
+        <Space>
+          <Button onClick={() => navigate("/growth/posts/performance")}>{t("帖子效果")}</Button>
+          {canEdit ? (
+            <Button type="primary" disabled={!enabled} onClick={() => setCreating(true)}>
+              {t("新建帖子")}
+            </Button>
+          ) : null}
+        </Space>
+      }
+    >
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        {status.data && !enabled ? (
+          <Alert type="info" showIcon message={t("社媒帖子功能未开启（开关 growth.enabled），当前只读。")} />
         ) : null}
+        <Space wrap size={16}>
+          <Select
+            aria-label={t("状态")}
+            allowClear
+            placeholder={t("全部状态")}
+            style={{ width: 200 }}
+            value={filter}
+            onChange={(v) => {
+              setFilter(v);
+              setPage(1);
+            }}
+            options={POST_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))}
+          />
+          <Input.Search
+            aria-label={t("关键词")}
+            placeholder={t("主题或标题")}
+            allowClear
+            style={{ width: 200 }}
+            onSearch={(v) => {
+              setKeyword(v);
+              setPage(1);
+            }}
+          />
+        </Space>
+        <Table<PostRow>
+          size="middle"
+          sticky={{ offsetHeader: 56 }}
+          scroll={{ x: "max-content", y: "calc(100vh - 364px)" }}
+          rowKey="postId"
+          loading={list.isLoading}
+          dataSource={list.data?.items ?? []}
+          pagination={{ current: page, pageSize: 20, total: list.data?.total ?? 0, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
+          columns={[
+            { title: t("主题"), dataIndex: "topic", render: (v: string, r) => r.title || v },
+            {
+              title: t("平台"),
+              dataIndex: "platforms",
+              render: (ps: string[] = []) => ps.map((p) => <Tag key={p}>{platformLabel(p)}</Tag>),
+            },
+            { title: t("状态"), dataIndex: "status", render: (s: string) => <Tag color={statusColor(s)}>{statusLabel(s)}</Tag> },
+            { title: t("排期"), dataIndex: "scheduledAt", render: time },
+            { title: t("更新时间"), dataIndex: "updatedAt", render: time },
+            {
+              title: t("操作"),
+              key: "op",
+              render: (_, r) => (
+                <Button type="link" size="small" onClick={() => navigate(`/growth/posts/${r.postId}`)}>
+                  {t("打开")}
+                </Button>
+              ),
+            },
+          ]}
+        />
+        <CreatePostModal open={creating} onClose={() => setCreating(false)} aiOn={status.data?.aiCreative ?? false} />
       </Space>
-      <Table<PostRow>
-        rowKey="postId"
-        loading={list.isLoading}
-        dataSource={list.data?.items ?? []}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total ?? 0, onChange: setPage }}
-        columns={[
-          { title: t("主题"), dataIndex: "topic", render: (v: string, r) => r.title || v },
-          {
-            title: t("平台"),
-            dataIndex: "platforms",
-            render: (ps: string[] = []) => ps.map((p) => <Tag key={p}>{platformLabel(p)}</Tag>),
-          },
-          { title: t("状态"), dataIndex: "status", render: (s: string) => <Tag color={statusColor(s)}>{statusLabel(s)}</Tag> },
-          { title: t("排期"), dataIndex: "scheduledAt", render: time },
-          { title: t("更新时间"), dataIndex: "updatedAt", render: time },
-          {
-            title: t("操作"),
-            key: "op",
-            render: (_, r) => (
-              <Button size="small" onClick={() => navigate(`/growth/posts/${r.postId}`)}>
-                {t("打开")}
-              </Button>
-            ),
-          },
-        ]}
-      />
-      <CreatePostModal open={creating} onClose={() => setCreating(false)} aiOn={status.data?.aiCreative ?? false} />
-    </Space>
+    </Card>
   );
 }

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
-import { InboxPage } from "./InboxPage";
+import { InboxPage, joinFields, splitTopLevel } from "./InboxPage";
 
 const base = {
   actionCode: "product.title.update",
@@ -114,9 +114,11 @@ describe("待我处理", () => {
 
     fireEvent.click(within(row('"Old" → "New"')).getByRole("button", { name: /修改后批准/ }));
     const edit = await lastDialog();
-    const box = within(edit).getByLabelText("动作内容（JSON）");
-    expect((box as HTMLTextAreaElement).value).toBe('{"productId":7,"newTitle":"New"}');
-    fireEvent.change(box, { target: { value: '{"productId":7,"newTitle":"Edited"}' } });
+    // 动作内容按字段生成表单，不再手写 JSON（变更 iteration-5 #797）
+    expect((within(edit).getByLabelText("productId") as HTMLInputElement).value).toBe("7");
+    const box = within(edit).getByLabelText("newTitle");
+    expect((box as HTMLTextAreaElement).value).toBe("New");
+    fireEvent.change(box, { target: { value: "Edited" } });
     fireEvent.click(within(edit).getByRole("button", { name: /批\s*准/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/approve-with-edit"))).toBe(true));
     expect(calls.find((c) => c.path.endsWith("/approve-with-edit"))!.body).toEqual({ inputJson: '{"productId":7,"newTitle":"Edited"}' });
@@ -204,5 +206,17 @@ describe("待我处理", () => {
     expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ enabled: false });
     fireEvent.click(within(row("Margin below the floor")).getByRole("button", { name: /转为动作/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/findings/21/convert"))).toBe(true));
+  });
+});
+
+describe("修改后批准的字段拆分", () => {
+  it("未改动的字段按原文写回，19 位 ID 不丢精度", () => {
+    const raw = '{"offerId":2126548199751180289,"title":"A \\"q\\"","flag":true,"meta":{"ids":[2126548199751180290]},"x":null}';
+    const fields = splitTopLevel(raw)!;
+    expect(fields.map((f) => f.kind)).toEqual(["number", "string", "boolean", "complex", "null"]);
+    const out = joinFields(fields, { offerId: "2126548199751180289", title: 'A "q"', flag: false, x: "" });
+    expect(out).toBe('{"offerId":2126548199751180289,"title":"A \\"q\\"","flag":false,"meta":{"ids":[2126548199751180290]},"x":null}');
+    expect(splitTopLevel("[1]")).toBeUndefined();
+    expect(splitTopLevel("{")).toBeUndefined();
   });
 });

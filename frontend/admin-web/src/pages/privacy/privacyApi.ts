@@ -22,7 +22,7 @@ export interface PrivacyFilter {
 
 /** 隐私与同意（管理后台 #14，权限 privacy:handle；一期收尾 A1，设计变更 iteration-4 #305–#309）。 */
 export const privacyApi = {
-  list: (f: PrivacyFilter, page: number) => request<PrivacyRequestPage>(`${base}/requests?${qs({ ...f, page, size: 20 })}`),
+  list: (f: PrivacyFilter, page: number, size = 20) => request<PrivacyRequestPage>(`${base}/requests?${qs({ ...f, page, size })}`),
   detail: (no: string) => request<PrivacyRequestDetail>(`${base}/requests/${encodeURIComponent(no)}`),
   extend: (no: string, days: number, reason: string) =>
     request<PrivacyRequestDetail>(`${base}/requests/${encodeURIComponent(no)}/extend`, { method: "POST", body: { days, reason } }),

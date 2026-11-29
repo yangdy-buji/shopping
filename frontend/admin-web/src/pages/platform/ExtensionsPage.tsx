@@ -103,7 +103,10 @@ function PackagesTab({ canManage }: { canManage: boolean }) {
     <>
       <Table<SpiPackageItem>
         rowKey="code"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        // 一屏内滚动：顶栏、页头、提示条、页签约占 390px（UX 第二轮）
+        scroll={{ y: "calc(100vh - 390px)" }}
         loading={list.isPending}
         pagination={false}
         dataSource={list.data ?? []}
@@ -111,6 +114,7 @@ function PackagesTab({ canManage }: { canManage: boolean }) {
           {
             title: tr("编码"),
             dataIndex: "code",
+            width: 240,
             render: (c: string, p) => (
               <Space size={4}>
                 <code>{c}</code>
@@ -118,11 +122,12 @@ function PackagesTab({ canManage }: { canManage: boolean }) {
               </Space>
             ),
           },
-          { title: tr("类型"), dataIndex: "type", render: (v?: string) => TYPE_LABEL[v ?? ""] ?? v ?? "-" },
-          { title: tr("版本"), dataIndex: "version", render: (v?: string) => v ?? "-" },
+          { title: tr("类型"), dataIndex: "type", width: 100, render: (v?: string) => TYPE_LABEL[v ?? ""] ?? v ?? "-" },
+          { title: tr("版本"), dataIndex: "version", width: 150, render: (v?: string) => v ?? "-" },
           {
             title: tr("状态"),
             dataIndex: "state",
+            width: 140,
             render: (s: string, p) => (
               <Space size={4}>
                 <StateTag state={s} />
@@ -130,10 +135,11 @@ function PackagesTab({ canManage }: { canManage: boolean }) {
               </Space>
             ),
           },
-          { title: tr("近一小时调用"), dataIndex: "calls1h", render: (n?: number) => n ?? 0 },
+          { title: tr("近一小时调用"), dataIndex: "calls1h", width: 120, render: (n?: number) => n ?? 0 },
           {
             title: tr("失败率"),
             dataIndex: "failureRate1h",
+            width: 110,
             render: (r: number | undefined, p) => (p.calls1h ? `${((r ?? 0) * 100).toFixed(1)}% (${p.failures1h ?? 0})` : "-"),
           },
           {
@@ -154,13 +160,14 @@ function PackagesTab({ canManage }: { canManage: boolean }) {
           {
             title: tr("操作"),
             key: "ops",
+            width: 80,
             render: (_, p) =>
               !canManage || p.state === "FAILED" || p.type === "platform" ? null : p.state === "ACTIVE" ? (
-                <Button size="small" danger onClick={() => setAction({ pkg: p, disable: true })}>
+                <Button type="link" size="small" danger onClick={() => setAction({ pkg: p, disable: true })}>
                   {tr("停用")}
                 </Button>
               ) : (
-                <Button size="small" onClick={() => setAction({ pkg: p, disable: false })}>
+                <Button type="link" size="small" onClick={() => setAction({ pkg: p, disable: false })}>
                   {tr("启用")}
                 </Button>
               ),

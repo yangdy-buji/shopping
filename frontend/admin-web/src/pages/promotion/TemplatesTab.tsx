@@ -64,6 +64,12 @@ export function toTemplateRequest(v: FormValues): TemplateRequest {
   };
 }
 
+/** 新建入口在页头（卡片 extra），由营销中心页传入是否打开新建弹窗。 */
+export interface CreateProps {
+  creating: boolean;
+  onCreated: () => void;
+}
+
 /** 模板状态迁移：草稿 / 已暂停可上线，上线可暂停，未结束可结束。 */
 export function templateActions(status?: string): { status: string; label: string }[] {
   const out: { status: string; label: string }[] = [];
@@ -74,7 +80,7 @@ export function templateActions(status?: string): { status: string; label: strin
 }
 
 /** 券模板（含运费券）、发券（名单批量或客服单张补发）与优惠码（通用码 / 一次性码批量生成、下载、停用）。 */
-export function TemplatesTab() {
+export function TemplatesTab({ creating, onCreated }: CreateProps) {
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
@@ -100,15 +106,14 @@ export function TemplatesTab() {
 
   return (
     <>
-      <Space style={{ marginBottom: 12 }}>
-        <Button type="primary" onClick={() => setEditing("new")}>
-          {tr("新建券模板")}</Button>
-      </Space>
       <Table<TemplateItem>
         rowKey="id"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: "max-content", y: "calc(100vh - 360px)" }}
         loading={list.isPending}
         dataSource={list.data?.items}
-        pagination={{ current: page, total: list.data?.total, pageSize: 20, onChange: setPage }}
+        pagination={{ current: page, total: list.data?.total, pageSize: 20, showTotal: (n) => tr("共 {{n}} 条", { n }), onChange: setPage }}
         columns={[
           { title: tr("名称"), dataIndex: "name" },
           { title: tr("类型"), dataIndex: "type", render: (v: string) => COUPON_TYPE[v] ?? v },
@@ -134,11 +139,11 @@ export function TemplatesTab() {
             render: (_, t) => (
               <Space size={4} wrap>
                 {(t.status === "DRAFT" || t.status === "PAUSED") && (
-                  <Button size="small" onClick={() => setEditing(t)}>
+                  <Button type="link" size="small" onClick={() => setEditing(t)}>
                     {tr("编辑")}</Button>
                 )}
                 {templateActions(t.status).map((a) => (
-                  <Button key={a.status} size="small" onClick={() => change(t, a.status, a.label)}>
+                  <Button key={a.status} type="link" size="small" onClick={() => change(t, a.status, a.label)}>
                     {a.label}
                   </Button>
                 ))}
@@ -155,12 +160,16 @@ export function TemplatesTab() {
           },
         ]}
       />
-      {editing && (
+      {(editing || creating) && (
         <TemplateModal
-          initial={editing === "new" ? undefined : editing}
-          onClose={() => setEditing(undefined)}
+          initial={editing && editing !== "new" ? editing : undefined}
+          onClose={() => {
+            setEditing(undefined);
+            onCreated();
+          }}
           onSaved={() => {
             setEditing(undefined);
+            onCreated();
             refresh();
           }}
         />

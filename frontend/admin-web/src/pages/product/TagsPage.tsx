@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AdminComponents, errorMessage, request, randomUuid } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Checkbox, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Form, Input, Modal, Popconfirm, Row, Select, Space, Table, Tabs, Tag, TreeSelect, Typography } from "antd";
+import type { Dayjs } from "dayjs";
 import { useState } from "react";
+import { catalogApi, type CategoryItem } from "../../api";
 import { label } from "../../dict";
 import { useStaffSession } from "../../session";
 import { t as tr } from "../../i18n";
@@ -32,7 +34,41 @@ const CAPABILITY: Record<string, string> = {
 const TARGETS = ["PRODUCT", "OFFER", "CART", "CART_ITEM", "PARENT_ORDER", "ORDER", "ORDER_ITEM"];
 const PROPAGATE = ["OFFER", "CART", "CART_ITEM", "ORDER_ITEM", "PARENT_ORDER", "ORDER", "FULFILLMENT", "AFTERSALE"];
 const ENTITY_TYPES = ["PRODUCT", "OFFER", "PARENT_ORDER", "ORDER", "ORDER_ITEM"];
-const options = (values: string[]) => values.map((value) => ({ value, label: value }));
+/** 内部枚举的中文名（页面内字典，未登记的原样显示）。 */
+const ENTITY: Record<string, string> = {
+  PRODUCT: tr("产品"),
+  OFFER: tr("商品"),
+  CART: tr("购物车"),
+  CART_ITEM: tr("购物车行"),
+  PARENT_ORDER: tr("父订单"),
+  ORDER: tr("订单"),
+  ORDER_ITEM: tr("订单行"),
+  FULFILLMENT: tr("履约"),
+  AFTERSALE: tr("售后"),
+};
+const KIND: Record<string, string> = { TAG: tr("标签"), ATTRIBUTE: tr("属性") };
+const VALUE_TYPE: Record<string, string> = { BOOL: tr("是否"), ENUM: tr("枚举"), STRING: tr("文本"), NUMBER: tr("数字"), JSON: tr("结构化（JSON）") };
+const WRITER: Record<string, string> = { OPS: tr("运营"), SYSTEM: tr("系统"), BUYER: tr("买家") };
+const COMPLIANCE: Record<string, string> = {
+  HAZMAT: tr("危险品"),
+  LITHIUM_BATTERY: tr("锂电池"),
+  PROP65: tr("加州 65 号提案"),
+  CHILDREN: tr("儿童产品"),
+};
+const options = (values: string[], dict: Record<string, string> = {}) => values.map((value) => ({ value, label: dict[value] ?? value }));
+const names = (values: string[] | undefined, dict: Record<string, string>, sep = "、") => (values ?? []).map((v) => dict[v] ?? v).join(sep);
+/** 列表页统一：sticky 表头、视口内滚动（变更 iteration-5 #797）。 */
+const listScroll = (offset: number, x?: number) => ({ x, y: `calc(100vh - ${offset}px)` });
+type CatNode = { value: string; title: string; children?: CatNode[] };
+const catTree = (nodes: CategoryItem[] = []): CatNode[] =>
+  nodes.map((n) => ({ value: n.categoryId!, title: n.name ?? n.categoryId!, children: n.children?.length ? catTree(n.children) : undefined }));
+const catNames = (nodes: CategoryItem[] = [], out: Record<string, string> = {}) => {
+  for (const n of nodes) {
+    out[n.categoryId!] = n.name ?? n.categoryId!;
+    catNames(n.children, out);
+  }
+  return out;
+};
 const capsText = (caps?: Record<string, boolean> | null) =>
   Object.keys(caps ?? {})
     .map((k) => CAPABILITY[k] ?? k)
@@ -42,7 +78,7 @@ type DefineForm = {
   code: string;
   kind: string;
   valueType: string;
-  enumText?: string;
+  enumValues?: { value?: string; label?: string }[];
   targets: string[];
   writableBy: string[];
   propagate?: string[];
@@ -52,7 +88,7 @@ type DefineForm = {
   maxLength?: string;
 };
 
-/** 表单 → 请求：枚举每行 value|展示名；能力只能声明拒绝。 */
+/** 表单 → 请求：枚举逐行填写值与展示名（展示名为空用值）；能力只能声明拒绝。 */
 export function toDefineRequest(v: DefineForm) {
   return {
     code: v.code.trim(),
@@ -60,14 +96,10 @@ export function toDefineRequest(v: DefineForm) {
     valueType: v.valueType,
     enumValues:
       v.valueType === "ENUM"
-        ? (v.enumText ?? "")
-            .split("\n")
-            .map((l) => l.trim())
-            .filter(Boolean)
-            .map((l) => {
-              const [value, label] = l.split("|");
-              return { value: value.trim(), label: (label ?? value).trim() };
-            })
+        ? (v.enumValues ?? [])
+            .map((e) => ({ value: (e.value ?? "").trim(), label: (e.label ?? "").trim() }))
+            .filter((e) => e.value)
+            .map((e) => ({ value: e.value, label: e.label || e.value }))
         : [],
     targets: v.targets,
     writableBy: v.writableBy,
@@ -80,13 +112,12 @@ export function toDefineRequest(v: DefineForm) {
   };
 }
 
-function DefinitionsTab() {
+function DefinitionsTab({ creating, setCreating }: { creating: boolean; setCreating: (v: boolean) => void }) {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const session = useStaffSession();
   const me = session.data?.staffId;
   const canEdit = (session.data?.permissions ?? []).some((p) => p === "ext:definition" || p === "*");
-  const [creating, setCreating] = useState(false);
   const [proposing, setProposing] = useState<TagDefinition>();
   const list = useQuery({
     queryKey: ["tag-definitions"],
@@ -108,24 +139,23 @@ function DefinitionsTab() {
 
   return (
     <>
-      {canEdit && (
-        <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setCreating(true)}>
-          {tr("新建定义")}</Button>
-      )}
       <Table<TagDefinition>
         rowKey="code"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={listScroll(360, 1250)}
         loading={list.isPending}
         dataSource={list.data}
-        pagination={false}
+        pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
-          { title: tr("编码"), dataIndex: "code", render: (c: string) => <code>{c}</code> },
-          { title: tr("类别"), dataIndex: "kind" },
-          { title: tr("值类型"), dataIndex: "valueType" },
-          { title: tr("适用实体"), dataIndex: "targets", render: (t: string[]) => (t ?? []).join("、") },
-          { title: tr("传播"), dataIndex: "propagate", render: (t: string[]) => (t ?? []).join(" → ") || "—" },
+          { title: tr("编码"), dataIndex: "code", width: 230, fixed: "left", render: (c: string) => <code>{c}</code> },
+          { title: tr("类别"), dataIndex: "kind", width: 80, render: (v: string) => KIND[v] ?? v },
+          { title: tr("值类型"), dataIndex: "valueType", width: 90, render: (v: string) => VALUE_TYPE[v] ?? v },
+          { title: tr("适用实体"), dataIndex: "targets", width: 200, render: (t: string[]) => names(t, ENTITY) },
+          { title: tr("传播"), dataIndex: "propagate", width: 260, render: (t: string[]) => names(t, ENTITY, " → ") || "—" },
           {
             title: tr("能力影响"),
+            width: 140,
             render: (_, r) => (
               <Space direction="vertical" size={0}>
                 <span>{capsText(r.capabilities)}</span>
@@ -136,16 +166,20 @@ function DefinitionsTab() {
           {
             title: tr("状态"),
             dataIndex: "status",
+            width: 140,
             render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag>,
           },
           {
             title: tr("操作"),
+            width: 170,
+            fixed: "right",
             render: (_, r) =>
               canEdit && (
-                <Space wrap>
+                <Space size={0}>
                   {r.status === "DRAFT" && (
                     <Button
                       size="small"
+                      type="link"
                       disabled={Object.keys(r.capabilities ?? {}).length > 0 && r.createdBy === me}
                       title={tr("带能力影响的定义须由另一人启用")}
                       onClick={() => step(r, "/activate")}
@@ -153,40 +187,52 @@ function DefinitionsTab() {
                       {tr("启用")}</Button>
                   )}
                   {r.status === "ACTIVE" && !r.pendingCapabilities && (
-                    <Button size="small" onClick={() => setProposing(r)}>
+                    <Button size="small" type="link" onClick={() => setProposing(r)}>
                       {tr("改能力")}</Button>
                   )}
                   {r.pendingCapabilities && (
                     <>
                       <Button
                         size="small"
-                        type="primary"
+                        type="link"
                         disabled={r.pendingBy === me}
                         title={tr("提交人不能复核自己的变更")}
                         onClick={() => step(r, "/capabilities/approve")}
                       >
                         {tr("复核通过")}</Button>
-                      <Button size="small" onClick={() => step(r, "/capabilities/reject")}>
+                      <Button size="small" type="link" onClick={() => step(r, "/capabilities/reject")}>
                         {tr("驳回")}</Button>
                     </>
                   )}
                   {r.status === "ACTIVE" && (
-                    <Button size="small" danger onClick={() => step(r, "/deprecate")}>
-                      {tr("废弃")}</Button>
+                    <Popconfirm
+                      title={tr("废弃这个定义？")}
+                      description={tr("废弃后不能再新打这个标签，已打的继续生效。")}
+                      onConfirm={() => step(r, "/deprecate")}
+                    >
+                      <Button size="small" type="link" danger>
+                        {tr("废弃")}</Button>
+                    </Popconfirm>
                   )}
                   {r.status === "DEPRECATED" && (
-                    <Button size="small" danger onClick={() => step(r, "/retire")}>
-                      {tr("退役")}</Button>
+                    <Popconfirm
+                      title={tr("退役这个定义？")}
+                      description={tr("退役后已打的标签也不再生效，且不能恢复。")}
+                      onConfirm={() => step(r, "/retire")}
+                    >
+                      <Button size="small" type="link" danger>
+                        {tr("退役")}</Button>
+                    </Popconfirm>
                   )}
                 </Space>
               ),
           },
         ]}
       />
-      <Modal title={tr("新建定义（草稿）")} open={creating} footer={null} destroyOnHidden onCancel={() => setCreating(false)}>
+      <Modal title={tr("新建定义（草稿）")} open={creating} width={720} footer={null} destroyOnHidden onCancel={() => setCreating(false)}>
         <Form<DefineForm>
           layout="vertical"
-          initialValues={{ kind: "TAG", valueType: "BOOL", writableBy: ["OPS"] }}
+          initialValues={{ kind: "TAG", valueType: "BOOL", writableBy: ["OPS"], enumValues: [{}] }}
           onFinish={async (v) => {
             if (await act(() => post("/definitions", toDefineRequest(v)))) {
               setCreating(false);
@@ -196,36 +242,74 @@ function DefinitionsTab() {
           <Form.Item name="code" label={tr("编码（plat.xxx）")} rules={[{ required: true, message: tr("请输入编码") }]}>
             <Input aria-label={tr("编码")} placeholder="plat.some_tag" />
           </Form.Item>
-          <Space>
-            <Form.Item name="kind" label={tr("类别")}>
-              <Select aria-label={tr("类别")} style={{ width: 140 }} options={options(["TAG", "ATTRIBUTE"])} />
-            </Form.Item>
-            <Form.Item name="valueType" label={tr("值类型")}>
-              <Select
-                aria-label={tr("值类型")}
-                style={{ width: 140 }}
-                options={options(["BOOL", "ENUM", "STRING", "NUMBER", "JSON"])}
-              />
-            </Form.Item>
-          </Space>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="kind" label={tr("类别")}>
+                <Select aria-label={tr("类别")} options={options(["TAG", "ATTRIBUTE"], KIND)} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="valueType" label={tr("值类型")}>
+                <Select aria-label={tr("值类型")} options={options(["BOOL", "ENUM", "STRING", "NUMBER", "JSON"], VALUE_TYPE)} />
+              </Form.Item>
+            </Col>
+          </Row>
           <Form.Item noStyle shouldUpdate={(a, b) => a.valueType !== b.valueType}>
             {({ getFieldValue }) =>
               getFieldValue("valueType") === "ENUM" && (
-                <Form.Item name="enumText" label={tr("可选值（每行 值|展示名）")} rules={[{ required: true, message: tr("请填写可选值") }]}>
-                  <Input.TextArea aria-label={tr("可选值")} rows={3} />
-                </Form.Item>
+                <Form.List
+                  name="enumValues"
+                  rules={[
+                    {
+                      validator: async (_, v?: { value?: string }[]) => {
+                        if (!(v ?? []).some((e) => (e?.value ?? "").trim())) throw new Error(tr("请至少填写一个可选值"));
+                      },
+                    },
+                  ]}
+                >
+                  {(fields, { add, remove }, { errors }) => (
+                    <Form.Item label={tr("可选值")} required>
+                      {fields.map((f) => (
+                        <Row key={f.key} gutter={8} style={{ marginBottom: 8 }}>
+                          <Col span={10}>
+                            <Form.Item name={[f.name, "value"]} noStyle rules={[{ required: true, whitespace: true, message: tr("请输入值") }]}>
+                              <Input aria-label={tr("可选值编码")} placeholder={tr("值，如 GIFT")} />
+                            </Form.Item>
+                          </Col>
+                          <Col span={11}>
+                            <Form.Item name={[f.name, "label"]} noStyle>
+                              <Input aria-label={tr("可选值展示名")} placeholder={tr("展示名（可空，默认同值）")} />
+                            </Form.Item>
+                          </Col>
+                          <Col span={3}>
+                            <Button type="link" danger onClick={() => remove(f.name)}>
+                              {tr("删除")}</Button>
+                          </Col>
+                        </Row>
+                      ))}
+                      <Button onClick={() => add({})}>{tr("+ 添加可选值")}</Button>
+                      <Form.ErrorList errors={errors} />
+                    </Form.Item>
+                  )}
+                </Form.List>
               )
             }
           </Form.Item>
           <Form.Item name="targets" label={tr("适用实体")} rules={[{ required: true, message: tr("请选择适用实体") }]}>
-            <Select aria-label={tr("适用实体")} mode="multiple" options={options(TARGETS)} />
+            <Select aria-label={tr("适用实体")} mode="multiple" options={options(TARGETS, ENTITY)} />
           </Form.Item>
-          <Form.Item name="writableBy" label={tr("写入方")} rules={[{ required: true, message: tr("请选择写入方") }]}>
-            <Select aria-label={tr("写入方")} mode="multiple" options={options(["OPS", "SYSTEM", "BUYER"])} />
-          </Form.Item>
-          <Form.Item name="propagate" label={tr("传播链")}>
-            <Select aria-label={tr("传播链")} mode="multiple" options={options(PROPAGATE)} />
-          </Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="writableBy" label={tr("写入方")} rules={[{ required: true, message: tr("请选择写入方") }]}>
+                <Select aria-label={tr("写入方")} mode="multiple" options={options(["OPS", "SYSTEM", "BUYER"], WRITER)} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="propagate" label={tr("传播链")} extra={tr("按选择顺序依次传播")}>
+                <Select aria-label={tr("传播链")} mode="multiple" options={options(PROPAGATE, ENTITY)} />
+              </Form.Item>
+            </Col>
+          </Row>
           <Form.Item name="capabilities" label={tr("能力影响（启用须另一人）")}>
             <Select
               aria-label={tr("能力影响")}
@@ -313,25 +397,29 @@ function InstancesTab() {
     <Space direction="vertical" style={{ width: "100%" }} size="middle">
       <Form layout="inline" initialValues={{ entityType: "OFFER" }} onFinish={load}>
         <Form.Item name="entityType" label={tr("实体")}>
-          <Select aria-label={tr("实体类型")} style={{ width: 160 }} options={options(ENTITY_TYPES)} />
+          <Select aria-label={tr("实体类型")} style={{ width: 200 }} options={options(ENTITY_TYPES, ENTITY)} />
         </Form.Item>
-        <Form.Item name="entityId" label={tr("ID / 单号")} rules={[{ required: true, message: tr("请输入") }]}>
+        <Form.Item name="entityId" label={tr("ID / 单号")} rules={[{ required: true, message: tr("请输入 ID 或单号") }]}>
           <Input aria-label={tr("实体 ID")} style={{ width: 240 }} />
         </Form.Item>
-        <Button htmlType="submit">{tr("查询")}</Button>
+        <Button type="primary" htmlType="submit">{tr("查询")}</Button>
       </Form>
       {target && (
         <>
           <Table<EntityTag>
             rowKey="code"
-            size="small"
+            size="middle"
             pagination={false}
             dataSource={rows}
             columns={[
               { title: tr("标签"), dataIndex: "code", render: (c: string) => <code>{c}</code> },
               { title: tr("值"), dataIndex: "value", render: (v: string) => v || "—" },
               { title: tr("来源"), dataIndex: "source", render: (v?: string) => label(TAG_SOURCE, v) },
-              { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(TAG_STATUS, v) },
+              {
+                title: tr("状态"),
+                dataIndex: "status",
+                render: (v?: string) => <Tag color={v === "ACTIVE" ? "green" : "default"}>{label(TAG_STATUS, v)}</Tag>,
+              },
               { title: tr("到期"), dataIndex: "expireAt", render: (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
               {
                 title: tr("操作"),
@@ -339,6 +427,7 @@ function InstancesTab() {
                   r.status === "ACTIVE" && (
                     <Button
                       size="small"
+                      type="link"
                       danger
                       onClick={() =>
                         run(() => request<EntityTag[]>(`${base}${path()}/${encodeURIComponent(r.code!)}`, { method: "DELETE" }))
@@ -351,12 +440,12 @@ function InstancesTab() {
           />
           <Form
             layout="inline"
-            onFinish={(v: { code: string; value?: string; expireAt?: string }) =>
+            onFinish={(v: { code: string; value?: string; expireAt?: Dayjs | null }) =>
               run(() =>
                 post<EntityTag[]>(path(), {
                   code: v.code,
                   value: v.value,
-                  expireAt: v.expireAt ? new Date(v.expireAt).toISOString() : undefined,
+                  expireAt: v.expireAt ? v.expireAt.toDate().toISOString() : undefined,
                 }),
               )
             }
@@ -365,10 +454,10 @@ function InstancesTab() {
               <Select aria-label={tr("标签")} style={{ width: 240 }} options={codes} showSearch />
             </Form.Item>
             <Form.Item name="value" label={tr("值")}>
-              <Input aria-label={tr("标签值")} />
+              <Input aria-label={tr("标签值")} style={{ width: 200 }} placeholder={tr("是否类标签可不填")} />
             </Form.Item>
             <Form.Item name="expireAt" label={tr("到期（商品标）")}>
-              <Input aria-label={tr("到期时间")} type="datetime-local" />
+              <DatePicker aria-label={tr("到期时间")} showTime style={{ width: 200 }} placeholder={tr("不填为长期")} />
             </Form.Item>
             <Button type="primary" htmlType="submit">
               {tr("打标")}</Button>
@@ -396,7 +485,7 @@ function InstancesTab() {
         >
           <Space wrap>
             <Form.Item name="entityType" label={tr("实体")}>
-              <Select aria-label={tr("批量实体类型")} style={{ width: 120 }} options={options(["PRODUCT", "OFFER"])} />
+              <Select aria-label={tr("批量实体类型")} style={{ width: 200 }} options={options(["PRODUCT", "OFFER"], ENTITY)} />
             </Form.Item>
             <Form.Item name="code" label={tr("标签")} rules={[{ required: true, message: tr("请选择标签") }]}>
               <Select
@@ -409,25 +498,36 @@ function InstancesTab() {
               />
             </Form.Item>
             <Form.Item name="value" label={tr("值")}>
-              <Input aria-label={tr("批量值")} />
+              <Input aria-label={tr("批量值")} style={{ width: 200 }} />
             </Form.Item>
           </Space>
-          <Form.Item name="ids" label={tr("ID（逗号或换行分隔）")} rules={[{ required: true, message: tr("请输入 ID") }]}>
+          <Form.Item
+            name="ids"
+            label={tr("ID（逗号或换行分隔）")}
+            rules={[
+              { required: true, message: tr("请输入 ID") },
+              {
+                validator: async (_, v?: string) => {
+                  if ((v ?? "").split(/[\s,]+/).filter(Boolean).length > 500) throw new Error(tr("一次最多 500 个，请分批提交"));
+                },
+              },
+            ]}
+          >
             <Input.TextArea aria-label={tr("批量 ID")} rows={3} />
           </Form.Item>
           <Button htmlType="submit">{tr("批量打标")}</Button>
         </Form>
       </Card>
-      <Card size="small" title={tr("offer 上买家可选属性（如礼品装箱单）")}>
+      <Card size="small" title={tr("商品上买家可选属性（如礼品装箱单）")}>
         <Form
           layout="inline"
-          onFinish={async (v: { offerId: string; code: string; values: string; required?: boolean }) => {
+          onFinish={async (v: { offerId: string; code: string; values: string[]; required?: boolean }) => {
             try {
               await request(`${base}/offers/${encodeURIComponent(v.offerId)}/attr-options`, {
                 method: "PUT",
                 body: {
                   options: [
-                    { code: v.code, values: v.values.split(/[\s,]+/).filter(Boolean), required: !!v.required },
+                    { code: v.code, values: v.values.map((x) => x.trim()).filter(Boolean), required: !!v.required },
                   ],
                 },
               });
@@ -437,8 +537,8 @@ function InstancesTab() {
             }
           }}
         >
-          <Form.Item name="offerId" label="offer ID" rules={[{ required: true, message: tr("请输入") }]}>
-            <Input aria-label={tr("可选属性 offer")} />
+          <Form.Item name="offerId" label={tr("商品 ID")} rules={[{ required: true, message: tr("请输入商品 ID") }]}>
+            <Input aria-label={tr("可选属性 offer")} style={{ width: 200 }} />
           </Form.Item>
           <Form.Item name="code" label={tr("属性")} rules={[{ required: true, message: tr("请选择") }]}>
             <Select
@@ -449,8 +549,16 @@ function InstancesTab() {
                 .map((d) => ({ value: d.code!, label: d.code! }))}
             />
           </Form.Item>
-          <Form.Item name="values" label={tr("可选值")} rules={[{ required: true, message: tr("请输入") }]}>
-            <Input aria-label={tr("可选值列表")} placeholder="STANDARD,GIFT" />
+          <Form.Item name="values" label={tr("可选值")} rules={[{ required: true, type: "array", min: 1, message: tr("请至少输入一个可选值") }]}>
+            <Select
+              mode="tags"
+              aria-label={tr("可选值列表")}
+              style={{ width: 260 }}
+              tokenSeparators={[",", " "]}
+              open={false}
+              suffixIcon={null}
+              placeholder={tr("输入后回车，如 STANDARD")}
+            />
           </Form.Item>
           <Form.Item name="required" valuePropName="checked">
             <Checkbox>{tr("必选")}</Checkbox>
@@ -470,28 +578,42 @@ function RulesTab() {
     queryKey: ["tag-definitions"],
     queryFn: () => request<TagDefinition[]>(`${base}/definitions`),
   });
-  const split = (t?: string) => (t ?? "").split(/[\s,]+/).filter(Boolean);
+  const categories = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories });
+  const brands = useQuery({ queryKey: ["catalog-brands"], queryFn: catalogApi.brands });
+  const catList = Array.isArray(categories.data) ? categories.data : [];
+  const catName = catNames(catList);
+  const brandName = Object.fromEntries((Array.isArray(brands.data) ? brands.data : []).map((b) => [b.brandId!, b.name ?? b.brandId!]));
+  const idList = (ids: string[] | undefined, dict: Record<string, string>) => (ids ?? []).map((id) => dict[id] ?? id).join("、") || "—";
   return (
     <Space direction="vertical" style={{ width: "100%" }} size="middle">
       <Typography.Text type="secondary">
         {tr("规则把平台标打在产品上（对其全部 offer 生效），每小时全量扫描；不再命中或停用后撤掉规则打的标。运营手工打的同一标签不覆盖。")}</Typography.Text>
       <Table<TagRule>
         rowKey="ruleId"
-        size="small"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={listScroll(520)}
         loading={rules.isPending}
         pagination={false}
         dataSource={rules.data}
         columns={[
           { title: tr("标签"), dataIndex: "code", render: (c: string) => <code>{c}</code> },
-          { title: tr("类目"), render: (_, r) => (r.condition?.categoryIds ?? []).join("、") || "—" },
-          { title: tr("品牌"), render: (_, r) => (r.condition?.brandIds ?? []).join("、") || "—" },
-          { title: tr("合规属性"), render: (_, r) => (r.condition?.compliance ?? []).join("、") || "—" },
-          { title: tr("启用"), dataIndex: "enabled", render: (v: boolean) => (v ? tr("是") : tr("否")) },
+          { title: tr("类目"), render: (_, r) => idList(r.condition?.categoryIds as string[] | undefined, catName) },
+          { title: tr("品牌"), render: (_, r) => idList(r.condition?.brandIds as string[] | undefined, brandName) },
+          { title: tr("合规属性"), render: (_, r) => names(r.condition?.compliance, COMPLIANCE) || "—" },
+          {
+            title: tr("状态"),
+            dataIndex: "enabled",
+            width: 90,
+            render: (v: boolean) => <Tag color={v ? "green" : "default"}>{v ? tr("启用") : tr("停用")}</Tag>,
+          },
           {
             title: tr("操作"),
+            width: 90,
             render: (_, r) => (
               <Button
                 size="small"
+                type="link"
                 onClick={async () => {
                   try {
                     await post("/rules", {
@@ -514,60 +636,96 @@ function RulesTab() {
           },
         ]}
       />
-      <Form
-        layout="inline"
-        onFinish={async (v: { code: string; categoryIds?: string; brandIds?: string; compliance?: string[] }) => {
-          try {
-            await post("/rules", {
-              code: v.code,
-              enabled: true,
-              condition: { categoryIds: split(v.categoryIds), brandIds: split(v.brandIds), compliance: v.compliance ?? [] },
-            });
-            message.success(tr("已保存"));
-            qc.invalidateQueries({ queryKey: ["tag-rules"] });
-          } catch (e) {
-            message.error(errorMessage(e, tr("操作失败")));
-          }
-        }}
-      >
-        <Form.Item name="code" label={tr("标签")} rules={[{ required: true, message: tr("请选择标签") }]}>
-          <Select
-            aria-label={tr("规则标签")}
-            style={{ width: 220 }}
-            options={(defs.data ?? [])
-              .filter((d) => d.status === "ACTIVE" && (d.targets ?? []).includes("PRODUCT"))
-              .map((d) => ({ value: d.code!, label: d.code! }))}
-          />
-        </Form.Item>
-        <Form.Item name="categoryIds" label={tr("类目 ID（含子类目）")}>
-          <Input aria-label={tr("规则类目")} />
-        </Form.Item>
-        <Form.Item name="brandIds" label={tr("品牌 ID")}>
-          <Input aria-label={tr("规则品牌")} />
-        </Form.Item>
-        <Form.Item name="compliance" label={tr("合规属性")}>
-          <Select
-            aria-label={tr("规则合规属性")}
-            mode="multiple"
-            style={{ width: 220 }}
-            options={options(["HAZMAT", "LITHIUM_BATTERY", "PROP65", "CHILDREN"])}
-          />
-        </Form.Item>
-        <Button type="primary" htmlType="submit">
-          {tr("新增规则")}</Button>
-        <Button
-          style={{ marginLeft: 8 }}
-          onClick={async () => {
+      <Card size="small" title={tr("新增规则（类目、品牌、合规属性同时满足才命中；不选的条件不限）")}>
+        <Form
+          layout="inline"
+          style={{ rowGap: 12 }}
+          onFinish={async (v: { code: string; categoryIds?: string[]; brandIds?: string[]; compliance?: string[] }) => {
             try {
-              const r = await post<S["ApplyTagRulesResponse"]>("/rules/apply");
-              message.success(tr("变更 {{changed}} 个实例", { changed: r.changed }));
+              await post("/rules", {
+                code: v.code,
+                enabled: true,
+                condition: { categoryIds: v.categoryIds ?? [], brandIds: v.brandIds ?? [], compliance: v.compliance ?? [] },
+              });
+              message.success(tr("已保存"));
+              qc.invalidateQueries({ queryKey: ["tag-rules"] });
             } catch (e) {
               message.error(errorMessage(e, tr("操作失败")));
             }
           }}
         >
-          {tr("立即执行")}</Button>
-      </Form>
+          <Form.Item name="code" label={tr("标签")} rules={[{ required: true, message: tr("请选择标签") }]}>
+            <Select
+              aria-label={tr("规则标签")}
+              style={{ width: 220 }}
+              options={(defs.data ?? [])
+                .filter((d) => d.status === "ACTIVE" && (d.targets ?? []).includes("PRODUCT"))
+                .map((d) => ({ value: d.code!, label: d.code! }))}
+            />
+          </Form.Item>
+          <Form.Item name="categoryIds" label={tr("类目（含子类目）")}>
+            {catList.length === 0 ? (
+              // 没有类目读取权限（或类目树为空）时退回手填类目 ID
+              <Select
+                aria-label={tr("规则类目")}
+                mode="tags"
+                open={false}
+                suffixIcon={null}
+                tokenSeparators={[",", " "]}
+                style={{ width: 260 }}
+                placeholder={tr("类目 ID，输入后回车")}
+              />
+            ) : (
+              <TreeSelect
+                aria-label={tr("规则类目")}
+                multiple
+                showSearch
+                treeNodeFilterProp="title"
+                style={{ width: 260 }}
+                maxTagCount="responsive"
+                placeholder={tr("不限")}
+                treeData={catTree(catList)}
+              />
+            )}
+          </Form.Item>
+          <Form.Item name="brandIds" label={tr("品牌")}>
+            <Select
+              aria-label={tr("规则品牌")}
+              // tags：可从品牌列表选，也可手填品牌 ID（没有品牌读取权限时列表为空）
+              mode="tags"
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 220 }}
+              maxTagCount="responsive"
+              placeholder={tr("不限")}
+              options={Object.entries(brandName).map(([value, label]) => ({ value, label }))}
+            />
+          </Form.Item>
+          <Form.Item name="compliance" label={tr("合规属性")}>
+            <Select
+              aria-label={tr("规则合规属性")}
+              mode="multiple"
+              style={{ width: 220 }}
+              placeholder={tr("不限")}
+              options={options(["HAZMAT", "LITHIUM_BATTERY", "PROP65", "CHILDREN"], COMPLIANCE)}
+            />
+          </Form.Item>
+          <Button type="primary" htmlType="submit">
+            {tr("新增规则")}</Button>
+          <Button
+            style={{ marginLeft: 8 }}
+            onClick={async () => {
+              try {
+                const r = await post<S["ApplyTagRulesResponse"]>("/rules/apply");
+                message.success(tr("变更 {{changed}} 个实例", { changed: r.changed }));
+              } catch (e) {
+                message.error(errorMessage(e, tr("操作失败")));
+              }
+            }}
+          >
+            {tr("立即执行")}</Button>
+        </Form>
+      </Card>
     </Space>
   );
 }
@@ -577,11 +735,24 @@ export function TagsPage() {
   const session = useStaffSession();
   const perms = session.data?.permissions ?? [];
   const has = (p: string) => perms.includes(p) || perms.includes("*");
+  const [tab, setTab] = useState("defs");
+  const [creating, setCreating] = useState(false);
   return (
-    <Card title={tr("标签与扩展属性")}>
+    <Card
+      title={tr("标签与扩展属性")}
+      // 主操作放在卡片右上角，只在“定义”页签显示（UX 第二轮）
+      extra={
+        tab === "defs" && has("ext:definition") ? (
+          <Button type="primary" onClick={() => setCreating(true)}>
+            {tr("新建定义")}</Button>
+        ) : null
+      }
+    >
       <Tabs
+        activeKey={tab}
+        onChange={setTab}
         items={[
-          { key: "defs", label: tr("定义"), children: <DefinitionsTab /> },
+          { key: "defs", label: tr("定义"), children: <DefinitionsTab creating={creating} setCreating={setCreating} /> },
           ...(has("ext:tag") ? [{ key: "instances", label: tr("打标"), children: <InstancesTab /> }] : []),
           ...(has("ext:definition") ? [{ key: "rules", label: tr("规则打标"), children: <RulesTab /> }] : []),
         ]}

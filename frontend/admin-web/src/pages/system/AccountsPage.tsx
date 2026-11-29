@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type AccountItem, type CreatedAccount } from "../../api";
 import { t } from "../../i18n";
@@ -80,7 +80,7 @@ function BreakGlassAccounts() {
           { title: t("角色"), render: (_, a) => a.roles?.map((r) => <Tag key={r.roleId}>{r.name}</Tag>) },
           { title: t("状态"), render: (_, a) => (a.status === "ACTIVE" ? <Tag color="green">{t("启用")}</Tag> : <Tag>{t("停用")}</Tag>) },
           { title: "TOTP", render: (_, a) => (a.mfaEnrolled ? t("已绑定") : t("待绑定")) },
-          { title: t("操作"), render: (_, a) => <Button size="small" onClick={() => confirm(a)}>{t("重置")}</Button> },
+          { title: t("操作"), render: (_, a) => <Button type="link" size="small" onClick={() => confirm(a)}>{t("重置")}</Button> },
         ]}
       />
       <IssuedPasswordModal issued={issued} onClose={() => setIssued(undefined)} />
@@ -120,13 +120,15 @@ function LocalAccountsPage() {
             title: t("操作"),
             render: (_, a) => (
               <Space>
-                <Button size="small" onClick={() => setEditing(a)}>{t("角色")}</Button>
+                <Button type="link" size="small" onClick={() => setEditing(a)}>{t("角色")}</Button>
                 {a.status === "ACTIVE" ? (
-                  <Button size="small" danger onClick={() => act.mutate(() => adminApi.disable(a.accountId!))}>{t("停用")}</Button>
+                  <Popconfirm title={t("停用该员工？停用后无法登录后台，可再启用。")} onConfirm={() => act.mutate(() => adminApi.disable(a.accountId!))}>
+                    <Button type="link" size="small" danger>{t("停用")}</Button>
+                  </Popconfirm>
                 ) : (
-                  <Button size="small" onClick={() => act.mutate(() => adminApi.enable(a.accountId!))}>{t("启用")}</Button>
+                  <Button type="link" size="small" onClick={() => act.mutate(() => adminApi.enable(a.accountId!))}>{t("启用")}</Button>
                 )}
-                <Button size="small" onClick={() => reset.confirm(a)}>
+                <Button type="link" size="small" onClick={() => reset.confirm(a)}>
                   {t("重置")}</Button>
               </Space>
             ),

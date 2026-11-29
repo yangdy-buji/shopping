@@ -33,12 +33,12 @@ describe("标签与扩展属性", () => {
     vi.unstubAllGlobals();
   });
 
-  it("表单转请求：枚举按行拆、能力只声明拒绝", () => {
+  it("表单转请求：枚举逐行（展示名为空用值、空行忽略）、能力只声明拒绝", () => {
     const r = toDefineRequest({
       code: " plat.slip ",
       kind: "ATTRIBUTE",
       valueType: "ENUM",
-      enumText: "STANDARD|标准\nGIFT",
+      enumValues: [{ value: " STANDARD ", label: "标准" }, { value: "GIFT" }, { value: "" }],
       targets: ["OFFER"],
       writableBy: ["BUYER"],
       capabilities: ["SHOW_PRICE"],

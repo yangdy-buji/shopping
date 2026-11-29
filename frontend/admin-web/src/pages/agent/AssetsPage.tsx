@@ -9,6 +9,14 @@ import { type Asset, type ContentCheck, LICENSE_SCOPES, type LicenseScope, agent
 
 const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
 
+/** 来源筛选：值是后端的来源前缀（以“:”结尾按前缀匹配，否则精确匹配，见 AssetApi 的 SOURCE_*）。 */
+const SOURCE_OPTIONS = [
+  { value: "SUPPLIER:", label: t("供应商") },
+  { value: "OWN", label: t("自有") },
+  { value: "PARTNER", label: t("合作方") },
+  { value: "UGC:", label: t("用户内容") },
+];
+
 const scopeLabel = (s: string) =>
   ({ SITE: t("站内商品页"), SOCIAL_ORGANIC: t("社媒发帖"), SOCIAL_PAID: t("社媒广告"), FEED: t("商品 feed") })[s] ?? s;
 
@@ -148,106 +156,108 @@ export function AssetsPage() {
   const key = ["agent-assets", source, status, scope, page];
   const list = useQuery({ queryKey: key, queryFn: () => agentApi.assets({ source, status, scope, page, size: 20 }) });
   return (
-    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        {t("素材库")}
-      </Typography.Title>
-      <FeatureOffNotice
-        items={[
-          { flags: ["agent.assets"], message: t("素材库未开启（开关 agent.assets）：素材照常登记与编辑，但发帖等引用素材时一律不可用") },
-        ]}
-      />
-      <ContentCheckCard />
-      <Space wrap>
-        <Input
-          aria-label={t("来源")}
-          placeholder="SUPPLIER: / OWN"
-          allowClear
-          style={{ width: 200 }}
-          onChange={(e) => {
-            setSource(e.target.value.trim());
-            setPage(1);
-          }}
-        />
-        <Select
-          aria-label={t("状态")}
-          allowClear
-          placeholder={t("状态")}
-          style={{ width: 140 }}
-          value={status}
-          onChange={(v) => {
-            setStatus(v);
-            setPage(1);
-          }}
-          options={[
-            { value: "ACTIVE", label: t("有效") },
-            { value: "REVOKED", label: t("已撤销") },
+    <Card title={t("素材库")}>
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <FeatureOffNotice
+          items={[
+            { flags: ["agent.assets"], message: t("素材库未开启（开关 agent.assets）：素材照常登记与编辑，但发帖等引用素材时一律不可用") },
           ]}
         />
-        <Select
-          aria-label={t("授权范围")}
-          allowClear
-          placeholder={t("授权范围")}
-          style={{ width: 160 }}
-          value={scope}
-          onChange={(v) => {
-            setScope(v);
-            setPage(1);
+        <ContentCheckCard />
+        <Space wrap>
+          <Select
+            aria-label={t("来源")}
+            allowClear
+            placeholder={t("全部来源")}
+            style={{ width: 200 }}
+            value={source || undefined}
+            onChange={(v?: string) => {
+              setSource(v ?? "");
+              setPage(1);
+            }}
+            options={SOURCE_OPTIONS}
+          />
+          <Select
+            aria-label={t("状态")}
+            allowClear
+            placeholder={t("状态")}
+            style={{ width: 200 }}
+            value={status}
+            onChange={(v) => {
+              setStatus(v);
+              setPage(1);
+            }}
+            options={[
+              { value: "ACTIVE", label: t("有效") },
+              { value: "REVOKED", label: t("已撤销") },
+            ]}
+          />
+          <Select
+            aria-label={t("授权范围")}
+            allowClear
+            placeholder={t("授权范围")}
+            style={{ width: 200 }}
+            value={scope}
+            onChange={(v) => {
+              setScope(v);
+              setPage(1);
+            }}
+            options={LICENSE_SCOPES.map((s) => ({ value: s, label: scopeLabel(s) }))}
+          />
+        </Space>
+        {list.error && <Alert type="error" showIcon message={errorMessage(list.error, t("加载失败"))} />}
+        <Table<Asset>
+          size="middle"
+          sticky={{ offsetHeader: 56 }}
+          rowKey="assetId"
+          loading={list.isLoading}
+          dataSource={list.data?.items ?? []}
+          pagination={{ current: page, pageSize: 20, total: list.data?.total ?? 0, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
+          scroll={{ x: "max-content", y: "calc(100vh - 530px)" }}
+          columns={[
+            { title: "ID", dataIndex: "assetId" },
+            {
+              title: t("素材"),
+              render: (_, a) =>
+                a.sourceUrl ? (
+                  <Typography.Link href={a.sourceUrl} target="_blank" rel="noreferrer" ellipsis style={{ maxWidth: 260 }}>
+                    {a.sourceUrl}
+                  </Typography.Link>
+                ) : (
+                  <Typography.Text code>{a.s3Key}</Typography.Text>
+                ),
+            },
+            { title: t("来源"), render: (_, a) => (a.sourceRef ? `${a.source} · ${a.sourceRef}` : a.source) },
+            {
+              title: t("授权范围"),
+              render: (_, a) => (a.licenseScopes ?? []).map((s) => <Tag key={s}>{scopeLabel(s)}</Tag>),
+            },
+            {
+              title: t("状态"),
+              render: (_, a) => (a.status === "ACTIVE" ? <Tag color="green">{t("有效")}</Tag> : <Tag color="red">{t("已撤销")}</Tag>),
+            },
+            { title: t("引用"), dataIndex: "usageCount", align: "right" as const },
+            { title: t("登记时间"), render: (_, a) => time(a.createdAt) },
+            {
+              title: t("操作"),
+              render: (_, a) =>
+                canEdit ? (
+                  <Button type="link" size="small" onClick={() => setEditing(a)}>
+                    {t("改授权")}
+                  </Button>
+                ) : null,
+            },
+          ]}
+        />
+        <LicenseModal
+          asset={editing}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
+            void qc.invalidateQueries({ queryKey: ["agent-assets"] });
           }}
-          options={LICENSE_SCOPES.map((s) => ({ value: s, label: scopeLabel(s) }))}
         />
       </Space>
-      {list.error && <Alert type="error" showIcon message={errorMessage(list.error, t("加载失败"))} />}
-      <Table<Asset>
-        size="small"
-        rowKey="assetId"
-        loading={list.isLoading}
-        dataSource={list.data?.items ?? []}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total ?? 0, onChange: setPage, hideOnSinglePage: true }}
-        scroll={{ x: true }}
-        columns={[
-          { title: "ID", dataIndex: "assetId" },
-          {
-            title: t("素材"),
-            render: (_, a) =>
-              a.sourceUrl ? (
-                <Typography.Link href={a.sourceUrl} target="_blank" rel="noreferrer" ellipsis style={{ maxWidth: 260 }}>
-                  {a.sourceUrl}
-                </Typography.Link>
-              ) : (
-                <Typography.Text code>{a.s3Key}</Typography.Text>
-              ),
-          },
-          { title: t("来源"), render: (_, a) => (a.sourceRef ? `${a.source} · ${a.sourceRef}` : a.source) },
-          {
-            title: t("授权范围"),
-            render: (_, a) => (a.licenseScopes ?? []).map((s) => <Tag key={s}>{scopeLabel(s)}</Tag>),
-          },
-          {
-            title: t("状态"),
-            render: (_, a) => (a.status === "ACTIVE" ? <Tag color="green">{t("有效")}</Tag> : <Tag color="red">{t("已撤销")}</Tag>),
-          },
-          { title: t("引用"), dataIndex: "usageCount", align: "right" as const },
-          { title: t("登记时间"), render: (_, a) => time(a.createdAt) },
-          {
-            title: t("操作"),
-            render: (_, a) =>
-              canEdit ? (
-                <Button size="small" onClick={() => setEditing(a)}>
-                  {t("改授权")}
-                </Button>
-              ) : null,
-          },
-        ]}
-      />
-      <LicenseModal
-        asset={editing}
-        onClose={() => setEditing(null)}
-        onDone={() => {
-          setEditing(null);
-          void qc.invalidateQueries({ queryKey: ["agent-assets"] });
-        }}
-      />
-    </Space>
+    </Card>
   );
 }

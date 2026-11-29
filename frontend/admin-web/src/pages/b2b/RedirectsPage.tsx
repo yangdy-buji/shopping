@@ -86,10 +86,12 @@ export function RedirectsPage() {
         {q.isError && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
         <Table<B2bRedirect>
           rowKey="id"
-          size="small"
+          size="middle"
+          sticky={{ offsetHeader: 56 }}
+          scroll={{ x: "max-content", y: "calc(100vh - 314px)" }}
           loading={q.isPending}
           dataSource={q.data ?? []}
-          pagination={{ pageSize: 50, hideOnSinglePage: true }}
+          pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (n) => t("共 {{n}} 条", { n }) }}
           locale={{ emptyText: q.isError ? " " : t("还没有跳转") }}
           columns={[
             {

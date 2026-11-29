@@ -146,6 +146,28 @@ describe("候选详情", () => {
     vi.unstubAllGlobals();
   });
 
+  it("没有类目查看权限（403）时退回类目 id 输入框，页面不报错；能读到类目树时用树选择", async () => {
+    renderDetail(
+      session(["selection:read", "selection:manage"]),
+      { path: "/api/admin/v1/catalog/categories", status: 403, body: { code: "COMMON_FORBIDDEN", message: "forbidden" } },
+      { method: "POST", path: `${BASE}/candidates/9001/price-check`, body: check("49.99", 0.4379) },
+      { path: `${BASE}/candidates/9001`, body: workspace() },
+    );
+    await screen.findByDisplayValue("Adjustable Standing Desk");
+    expect(((await screen.findByLabelText("类目 id")) as HTMLInputElement).value).toBe("1203");
+    expect(screen.queryByRole("alert")).toBeNull();
+    cleanup();
+    renderDetail(
+      session(["*"]),
+      { path: "/api/admin/v1/catalog/categories", body: [{ categoryId: "1", name: "Office", leaf: false, children: [{ categoryId: "1203", name: "Desks", leaf: true, children: [] }] }] },
+      { method: "POST", path: `${BASE}/candidates/9001/price-check`, body: check("49.99", 0.4379) },
+      { path: `${BASE}/candidates/9001`, body: workspace() },
+    );
+    await screen.findByDisplayValue("Adjustable Standing Desk");
+    expect(await screen.findByText("Desks")).toBeTruthy();
+    expect(screen.queryByLabelText("类目 id")).toBeNull();
+  });
+
   it("改售价后防抖调用 price-check，显示返回的毛利率与是否达到底线", async () => {
     renderDetail(
       session(["selection:read", "selection:manage"]),

@@ -139,49 +139,50 @@ function OffersTab() {
 
   return (
     <>
-      <Space style={{ marginBottom: 12 }} wrap>
-        <Select
-          allowClear
-          placeholder={t("状态")}
-          aria-label={t("状态筛选")}
-          style={{ width: 140 }}
-          options={Object.entries(OFFER_STATUS).map(([value, s]) => ({ value, label: s.label }))}
-          onChange={(v?: string) => {
-            setStatus(v);
-            setPage(1);
-            clearSelection();
-          }}
-        />
-        {(tagCodes.data ?? []).length > 0 && (
-          <Select
-            allowClear
-            showSearch
-            placeholder={t("标签")}
-            aria-label={t("标签筛选")}
-            style={{ width: 180 }}
-            options={(tagCodes.data ?? []).map((d) => ({ value: d.code!, label: d.code! }))}
-            onChange={(v?: string) => {
-              setTag(v);
-              setPage(1);
-              clearSelection();
-            }}
-          />
-        )}
-        <Input.Search
-          placeholder={t("SKU 或标题")}
-          aria-label={t("搜索商品")}
-          allowClear
-          onSearch={(v) => {
-            setKeyword(v || undefined);
-            clearSelection();
-          }}
-        />
-        <Button type="primary" onClick={() => setCreating(true)}>{t("新建商品")}</Button>
-        <Button disabled={!selected.length} onClick={() => setBatch("on")}>{t("批量上架（{{n}}）", { n: selected.length })}</Button>
-        <Button disabled={!selected.length} onClick={() => setBatch("off")}>{t("批量下架（{{n}}）", { n: selected.length })}</Button>
-      </Space>
+      <Card size="small" style={{ marginBottom: 16 }}>
+        <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
+          <Space wrap>
+            <Select
+              allowClear
+              placeholder={t("全部状态")}
+              aria-label={t("状态筛选")}
+              style={{ width: 200 }}
+              options={Object.entries(OFFER_STATUS).map(([value, s]) => ({ value, label: s.label }))}
+              onChange={(v?: string) => {
+                setStatus(v);
+                setPage(1);
+                clearSelection();
+              }}
+            />
+            {(tagCodes.data ?? []).length > 0 && (
+              <Select
+                allowClear
+                showSearch
+                placeholder={t("全部标签")}
+                aria-label={t("标签筛选")}
+                style={{ width: 200 }}
+                options={(tagCodes.data ?? []).map((d) => ({ value: d.code!, label: d.code! }))}
+                onChange={(v?: string) => {
+                  setTag(v);
+                  setPage(1);
+                  clearSelection();
+                }}
+              />
+            )}
+            <Input.Search placeholder={t("SKU 或标题")} aria-label={t("搜索商品")} allowClear style={{ width: 260 }} onSearch={(v) => { setKeyword(v || undefined); setPage(1); clearSelection(); }} />
+          </Space>
+          <Space wrap>
+            <Button disabled={!selected.length} onClick={() => setBatch("on")}>{t("批量上架（{{n}}）", { n: selected.length })}</Button>
+            <Button disabled={!selected.length} onClick={() => setBatch("off")}>{t("批量下架（{{n}}）", { n: selected.length })}</Button>
+            <Button type="primary" onClick={() => setCreating(true)}>{t("新建商品")}</Button>
+          </Space>
+        </Space>
+      </Card>
       <Table<OfferItem>
         rowKey="offerId"
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1000, y: "calc(100vh - 450px)" }}
         loading={offers.isPending}
         rowSelection={{
           selectedRowKeys: selected.map((o) => o.offerId!),
@@ -198,22 +199,25 @@ function OffersTab() {
             setPage(p);
             clearSelection();
           },
+          showTotal: (n) => t("共 {{n}} 条", { n }),
         }}
         columns={[
-          { title: "SKU", dataIndex: "sellerSku" },
-          { title: t("标题"), dataIndex: "title" },
-          { title: t("状态"), render: (_, o) => <Tag color={OFFER_STATUS[o.status!]?.color}>{OFFER_STATUS[o.status!]?.label}</Tag> },
-          { title: t("内容审核"), render: (_, o) => <Tag color={REVIEW_STATUS[o.contentReviewStatus!]?.color}>{REVIEW_STATUS[o.contentReviewStatus!]?.label}</Tag> },
-          { title: t("自动上架"), render: (_, o) => (o.publishIntent ? t("是") : "") },
+          { title: "SKU", dataIndex: "sellerSku", width: 220 },
+          { title: t("标题"), dataIndex: "title", ellipsis: true },
+          { title: t("状态"), width: 90, render: (_, o) => <Tag color={OFFER_STATUS[o.status!]?.color}>{OFFER_STATUS[o.status!]?.label}</Tag> },
+          { title: t("内容审核"), width: 100, render: (_, o) => <Tag color={REVIEW_STATUS[o.contentReviewStatus!]?.color}>{REVIEW_STATUS[o.contentReviewStatus!]?.label}</Tag> },
+          { title: t("自动上架"), width: 90, render: (_, o) => (o.publishIntent ? <Tag color="blue">{t("是")}</Tag> : "—") },
           {
             title: t("操作"),
+            width: 170,
+            fixed: "right",
             render: (_, o) => (
-              <Space>
-                <Button size="small" onClick={() => setEditing(o.offerId)}>{t("编辑")}</Button>
+              <Space size={0}>
+                <Button size="small" type="link" onClick={() => setEditing(o.offerId)}>{t("编辑")}</Button>
                 {o.status === "ON_SHELF" ? (
-                  <Button size="small" onClick={() => shelf(o, false)}>{t("下架")}</Button>
+                  <Button size="small" type="link" onClick={() => shelf(o, false)}>{t("下架")}</Button>
                 ) : (
-                  <Button size="small" type="primary" disabled={o.status === "BANNED"} onClick={() => shelf(o, true)}>{t("上架")}</Button>
+                  <Button size="small" type="link" disabled={o.status === "BANNED"} title={o.status === "BANNED" ? t("已封禁的商品须先在“商品审核”解封") : undefined} onClick={() => shelf(o, true)}>{t("上架")}</Button>
                 )}
                 {o.productId && <Link to={`/prices?offerId=${o.offerId}`}>{t("价格")}</Link>}
               </Space>

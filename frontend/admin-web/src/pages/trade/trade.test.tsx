@@ -115,6 +115,8 @@ describe("交易后台", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "S1" }));
     expect(await screen.findByText(/Called buyer/)).toBeTruthy();
+    // 订单详情分页签（变更 5-#798），备注在“内部备注”页签
+    fireEvent.click(screen.getByRole("tab", { name: "内部备注" }));
     fireEvent.change(screen.getByLabelText("新备注"), { target: { value: "Gift wrap" } });
     fireEvent.click(screen.getByRole("button", { name: /添\s*加/ }));
     await waitFor(() =>

@@ -157,7 +157,7 @@ describe("库存调整", () => {
       },
     });
     renderPage(<LogTab />);
-    expect(await screen.findByText("LOCK")).toBeTruthy();
+    expect(await screen.findByText("下单预占")).toBeTruthy(); // 流水类型改为中文名（变更 iteration-5 #797）
     expect(screen.getByText("-3 → 7")).toBeTruthy();
     expect(screen.getByText("+3 → 3")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("按 offerId 查询"), { target: { value: "9001" } });

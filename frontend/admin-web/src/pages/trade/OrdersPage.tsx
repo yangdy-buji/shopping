@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaffSession } from "../../session";
-import { Button, Card, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tag, Timeline, message } from "antd";
+import { Button, Card, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tabs, Tag, Timeline, message } from "antd";
 import { useState } from "react";
 import { tradeAdminApi, type OrderFilter, type OrderRow } from "../../api";
 import { RecognitionCard } from "../settlement/RecognitionCard";
@@ -40,26 +40,27 @@ export function OrdersPage() {
     <Card title={tr("订单查询")}>
       <Form
         layout="inline"
-        style={{ marginBottom: 16 }}
+        style={{ marginBottom: 16, rowGap: 8 }}
         onFinish={(v: OrderFilter) => {
           setPage(1);
           setFilter({ ...v });
         }}
       >
-        <Form.Item name="orderNo" label={tr("子单号")}>
-          <Input allowClear aria-label={tr("子单号")} />
+        <Form.Item name="orderNo">
+          <Input allowClear aria-label={tr("子单号")} placeholder={tr("子单号")} style={{ width: 200 }} />
         </Form.Item>
-        <Form.Item name="parentOrderNo" label={tr("父单号")}>
-          <Input allowClear aria-label={tr("父单号")} />
+        <Form.Item name="parentOrderNo">
+          <Input allowClear aria-label={tr("父单号")} placeholder={tr("父单号")} style={{ width: 200 }} />
         </Form.Item>
-        <Form.Item name="userId" label={tr("买家 ID")}>
-          <Input allowClear aria-label={tr("买家 ID")} />
+        <Form.Item name="userId">
+          <Input allowClear aria-label={tr("买家 ID")} placeholder={tr("买家 ID")} style={{ width: 200 }} />
         </Form.Item>
-        <Form.Item name="status" label={tr("状态")}>
+        <Form.Item name="status">
           <Select
             allowClear
             aria-label={tr("状态")}
-            style={{ width: 120 }}
+            style={{ width: 200 }}
+            placeholder={tr("全部状态")}
             options={Object.entries(ORDER_STATUS).map(([value, s]) => ({ value, label: s.label }))}
           />
         </Form.Item>
@@ -74,15 +75,18 @@ export function OrdersPage() {
         rowKey="orderNo"
         loading={orders.isPending}
         dataSource={orders.data?.items}
-        pagination={{ current: page, pageSize: 20, total: orders.data?.total, onChange: setPage }}
+        size="middle"
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ x: 1080, y: "calc(100vh - 350px)" }}
+        pagination={{ current: page, pageSize: 20, total: orders.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
-          { title: tr("子单号"), dataIndex: "orderNo", render: (v: string) => <Button type="link" onClick={() => setOpen(v)}>{v}</Button> },
-          { title: tr("父单号"), dataIndex: "parentOrderNo" },
-          { title: tr("状态"), dataIndex: "status", render: (v: string) => <Tag color={ORDER_STATUS[v]?.color}>{ORDER_STATUS[v]?.label ?? v}</Tag> },
+          { title: tr("子单号"), dataIndex: "orderNo", width: 220, ellipsis: true, render: (v: string) => <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setOpen(v)}>{v}</Button> },
+          { title: tr("父单号"), dataIndex: "parentOrderNo", width: 230, ellipsis: true, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v}</span> },
+          { title: tr("状态"), dataIndex: "status", width: 90, render: (v: string) => <Tag color={ORDER_STATUS[v]?.color}>{ORDER_STATUS[v]?.label ?? v}</Tag> },
           { title: tr("买家"), dataIndex: "buyerMasked" },
-          { title: tr("件数"), dataIndex: "itemCount" },
-          { title: tr("实付"), dataIndex: "payAmount", render: money },
-          { title: tr("下单时间"), dataIndex: "createdAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "") },
+          { title: tr("件数"), dataIndex: "itemCount", width: 70, align: "right" },
+          { title: tr("实付"), dataIndex: "payAmount", width: 110, align: "right", render: money },
+          { title: tr("下单时间"), dataIndex: "createdAt", width: 170, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? new Date(v).toLocaleString("zh-CN") : ""}</span> },
         ]}
       />
       {open && <OrderDrawer orderNo={open} onClose={() => setOpen(undefined)} />}
@@ -97,10 +101,10 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
   return (
     <Drawer title={tr("订单 {{orderNo}}", { orderNo })} open onClose={onClose} size="large" destroyOnHidden>
       {d && (
-        <Space direction="vertical" style={{ width: "100%" }}>
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
           <OrderOpsPanel detail={d} />
           {d.subText && <Tag>{d.subText}</Tag>}
-          <Descriptions column={2} size="small" bordered>
+          <Descriptions column={3} size="small" bordered>
             <Descriptions.Item label={tr("状态")}>
               <Tag color={ORDER_STATUS[d.status ?? ""]?.color}>{d.statusText}</Tag>
             </Descriptions.Item>
@@ -111,52 +115,78 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
             <Descriptions.Item label={tr("付款截止")}>{d.payDeadline ? new Date(d.payDeadline).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
             {d.closeReason && <Descriptions.Item label={tr("关闭原因")}>{d.closeReason}</Descriptions.Item>}
           </Descriptions>
-          <Table
-            rowKey="itemId"
-            size="small"
-            pagination={false}
-            dataSource={d.lines}
-            columns={[
-              { title: tr("商品"), dataIndex: "title" },
-              { title: tr("规格"), dataIndex: "saleAttrs", render: (v: string[]) => (v ?? []).join(" / ") },
-              { title: tr("类型"), dataIndex: "itemType" },
-              { title: tr("单价"), dataIndex: "unitPrice", render: money },
-              { title: tr("数量"), dataIndex: "quantity" },
-              { title: tr("实付"), dataIndex: "payAmount", render: money },
+          <Tabs
+            items={[
+              {
+                key: "lines",
+                label: tr("商品与金额"),
+                children: (
+                  <Space direction="vertical" size={16} style={{ width: "100%" }}>
+                    <Table
+                      rowKey="itemId"
+                      size="small"
+                      pagination={false}
+                      dataSource={d.lines}
+                      columns={[
+                        { title: tr("商品"), dataIndex: "title" },
+                        { title: tr("规格"), dataIndex: "saleAttrs", render: (v: string[]) => (v ?? []).join(" / ") },
+                        { title: tr("类型"), dataIndex: "itemType" },
+                        { title: tr("单价"), dataIndex: "unitPrice", render: money },
+                        { title: tr("数量"), dataIndex: "quantity" },
+                        { title: tr("实付"), dataIndex: "payAmount", render: money },
+                      ]}
+                    />
+                    {d.price && (
+                      <Descriptions column={3} size="small" title={tr("金额")}>
+                        <Descriptions.Item label={tr("商品")}>{money(d.price.itemAmount)}</Descriptions.Item>
+                        <Descriptions.Item label={tr("运费")}>{money(d.price.freight)}</Descriptions.Item>
+                        <Descriptions.Item label={tr("税")}>{money(d.price.tax)}</Descriptions.Item>
+                        <Descriptions.Item label={tr("州规定费用")}>{money(d.price.regulatoryFee)}</Descriptions.Item>
+                        {/* 优惠逐项列出，否则包邮订单看起来“付了运费”、各项加不出实付（变更 iteration-5 #697） */}
+                        <Descriptions.Item label={tr("订单优惠")}>{minus(d.price.orderPromo)}</Descriptions.Item>
+                        <Descriptions.Item label={tr("优惠券")}>{minus(d.price.coupon)}</Descriptions.Item>
+                        <Descriptions.Item label={tr("运费优惠")}>{minus(d.price.shippingDiscount)}</Descriptions.Item>
+                        <Descriptions.Item label={tr("实付")}>{money(d.price.payAmount)}</Descriptions.Item>
+                      </Descriptions>
+                    )}
+                    <RecognitionCard orderNo={orderNo} />
+                  </Space>
+                ),
+              },
+              {
+                key: "timeline",
+                label: tr("时间线与日志"),
+                forceRender: true,
+                children: (
+                  <Space direction="vertical" size={16} style={{ width: "100%" }}>
+                    {(d.timeline ?? []).length > 0 && (
+                      <Descriptions column={3} size="small" title={tr("时间线")}>
+                        {(d.timeline ?? []).map((t) => (
+                          <Descriptions.Item key={t.label} label={t.label}>
+                            {t.at ? new Date(t.at).toLocaleString("zh-CN") : ""}
+                          </Descriptions.Item>
+                        ))}
+                      </Descriptions>
+                    )}
+                    <DelayNoticesCard orderNo={orderNo} />
+                    <Card size="small" title={tr("状态日志")}>
+                      <Timeline
+                        items={(logs.data ?? []).map((l) => ({
+                          children: `${l.at ? new Date(l.at).toLocaleString("zh-CN") : ""} ${l.event} ${l.from ?? ""} → ${l.to ?? ""}（${l.operatorType}）`,
+                        }))}
+                      />
+                    </Card>
+                  </Space>
+                ),
+              },
+              {
+                key: "remarks",
+                label: tr("内部备注"),
+                forceRender: true,
+                children: <RemarksCard orderNo={orderNo} />,
+              },
             ]}
           />
-          {d.price && (
-            <Descriptions column={3} size="small" title={tr("金额")}>
-              <Descriptions.Item label={tr("商品")}>{money(d.price.itemAmount)}</Descriptions.Item>
-              <Descriptions.Item label={tr("运费")}>{money(d.price.freight)}</Descriptions.Item>
-              <Descriptions.Item label={tr("税")}>{money(d.price.tax)}</Descriptions.Item>
-              <Descriptions.Item label={tr("州规定费用")}>{money(d.price.regulatoryFee)}</Descriptions.Item>
-              {/* 优惠逐项列出，否则包邮订单看起来“付了运费”、各项加不出实付（变更 iteration-5 #697） */}
-              <Descriptions.Item label={tr("订单优惠")}>{minus(d.price.orderPromo)}</Descriptions.Item>
-              <Descriptions.Item label={tr("优惠券")}>{minus(d.price.coupon)}</Descriptions.Item>
-              <Descriptions.Item label={tr("运费优惠")}>{minus(d.price.shippingDiscount)}</Descriptions.Item>
-              <Descriptions.Item label={tr("实付")}>{money(d.price.payAmount)}</Descriptions.Item>
-            </Descriptions>
-          )}
-          {(d.timeline ?? []).length > 0 && (
-            <Descriptions column={3} size="small" title={tr("时间线")}>
-              {(d.timeline ?? []).map((t) => (
-                <Descriptions.Item key={t.label} label={t.label}>
-                  {t.at ? new Date(t.at).toLocaleString("zh-CN") : ""}
-                </Descriptions.Item>
-              ))}
-            </Descriptions>
-          )}
-          <DelayNoticesCard orderNo={orderNo} />
-          <RemarksCard orderNo={orderNo} />
-          <RecognitionCard orderNo={orderNo} />
-          <Card size="small" title={tr("状态日志")}>
-            <Timeline
-              items={(logs.data ?? []).map((l) => ({
-                children: `${l.at ? new Date(l.at).toLocaleString("zh-CN") : ""} ${l.event} ${l.from ?? ""} → ${l.to ?? ""}（${l.operatorType}）`,
-              }))}
-            />
-          </Card>
         </Space>
       )}
     </Drawer>

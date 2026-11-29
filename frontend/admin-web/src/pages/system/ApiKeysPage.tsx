@@ -60,6 +60,7 @@ export function ApiKeysPage() {
               k.status === "ACTIVE" ? (
                 <Space>
                   <Button
+                    type="link"
                     size="small"
                     onClick={() =>
                       modal.confirm({
@@ -78,6 +79,7 @@ export function ApiKeysPage() {
                   >
                     {t("轮换")}</Button>
                   <Button
+                    type="link"
                     size="small"
                     danger
                     onClick={() =>
