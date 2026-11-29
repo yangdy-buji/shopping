@@ -47,6 +47,26 @@ describe("物流与发货设置（管理后台 #8，变更 iteration-4 #388）",
     expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ coolingMinutes: 45, labelMode: "BATCH_AT_CUTOFF", version: 3 });
   });
 
+  it("冷静期超出 0–1440：显示校验错误、不保存，也不静默改成上限（变更 iteration-5 #793）", async () => {
+    routes();
+    renderPage(<ShippingSettingsPage />);
+    const cooling = (await screen.findByLabelText("冷静期")) as HTMLInputElement;
+    await waitFor(() => expect(cooling.value).toBe("30"));
+    for (const value of ["2000", "-5"]) {
+      fireEvent.change(cooling, { target: { value } });
+      fireEvent.blur(cooling);
+      fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+      expect(await screen.findByText("0–1440 分钟")).toBeTruthy();
+      expect(cooling.value).toBe(value);
+    }
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+    fireEvent.change(cooling, { target: { value: "1440" } });
+    fireEvent.blur(cooling);
+    fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ coolingMinutes: 1440 });
+  });
+
   it("保存冲突提示", async () => {
     routes([{ method: "PUT", path: "/api/admin/v1/fulfillment/settings", status: 409, body: { code: "FUL_SETTING_CONFLICT", message: "Settings were changed by someone else." } }]);
     renderPage(<ShippingSettingsPage />);

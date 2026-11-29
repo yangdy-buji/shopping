@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.yuanyuan.product.api.ListingProtocolApi.Issue;
 import com.yuanyuan.product.api.ListingProtocolApi.IssueSeverity;
 import com.yuanyuan.product.api.ListingProtocolApi.LocationKind;
+import com.yuanyuan.product.domain.listing.ListingCatalog.Category;
 import com.yuanyuan.product.domain.listing.ValidationLookups.ImageCheck;
 import java.io.IOException;
 import java.io.InputStream;
@@ -250,6 +251,63 @@ class ListingValidatorTest {
                     .orElseThrow();
             assertThat(gtin.location().line()).isEqualTo(11);
             assertThat(gtin.message()).contains("quoted");
+        }
+
+        /** 写错位置或写错名的嵌套字段（如把 serviceOptions 写进 offer）给 WARNING，不阻断（变更 iteration-5 #793）。 */
+        @Test
+        void unknownNestedFieldsAreWarnings() {
+            String md = doc().replace(
+                            "  deliveryModes: [PLATFORM]\n",
+                            "  deliveryModes: [PLATFORM]\n  serviceOptions: [{ offerId: \"88\", mode: OPTIONAL }]\n")
+                    .replace(
+                            "    source: MANUFACTURER\n  - url:",
+                            "    source: MANUFACTURER\n    colour: Black\n  - url:")
+                    .replace("hazmat: NONE\n", "hazmat: NONE\n  warnings: none\n")
+                    .replace("handlingDays: 1\n", "handlingDays: 1\n    handlingTime: 1\n");
+            ListingValidator.Validated v = validate(md);
+            assertThat(v.passed()).isTrue();
+            assertThat(v.issues())
+                    .allSatisfy(i -> {
+                        assertThat(i.code()).isEqualTo("FIELD_TYPE");
+                        assertThat(i.severity()).isEqualTo(IssueSeverity.WARNING);
+                    })
+                    .extracting(i -> i.location().path())
+                    .containsExactlyInAnyOrder(
+                            "variants[0].handlingTime",
+                            "images[0].colour",
+                            "compliance.warnings",
+                            "offer.serviceOptions");
+            Issue offer = v.issues().stream()
+                    .filter(i -> "offer.serviceOptions".equals(i.location().path()))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(offer.message()).isEqualTo("Unknown field \"offer.serviceOptions\" is ignored.");
+            assertThat(offer.expected()).contains("fulfillmentType", "returnPolicy");
+            assertThat(offer.location().line()).isNotNull();
+            // 自由键的映射不查：attributes、variantAttrs、fulfillmentConfig 的任意键都不报
+            assertThat(validate(doc()).issues()).isEmpty();
+        }
+
+        /** 类目没有默认退货政策时，不写 offer.returnPolicy 在校验阶段就报 FIELD_REQUIRED（与提交同一判定，变更 iteration-5 #793）。 */
+        @Test
+        void returnPolicyIsRequiredWhenTheCategoryHasNoDefault() {
+            Category k = TestCatalog.KEYBOARDS;
+            Category noDefault = new Category(
+                    k.id(), k.name(), k.path(), true, true, null, k.complianceFlags(), false, k.attributes(), false);
+            catalog.categories.put(noDefault.id(), noDefault);
+            String md = GOLDEN.replace("c1203-0000", catalog.specs.etag(noDefault));
+            ListingValidator.Validated v = validate(md);
+            assertThat(v.passed()).isFalse();
+            Issue i = issue(v, "FIELD_REQUIRED");
+            assertThat(i.location().path()).isEqualTo("offer.returnPolicy");
+            assertThat(i.severity()).isEqualTo(IssueSeverity.ERROR);
+            assertThat(i.message()).contains("no default return policy");
+            assertThat(i.location().line()).isNotNull();
+            ListingValidator.Validated ok = validate(md.replace(
+                    "  deliveryModes: [PLATFORM]\n",
+                    "  deliveryModes: [PLATFORM]\n  returnPolicy: { returnable: false }\n"));
+            assertThat(ok.issues()).isEmpty();
+            // 类目有默认时不写也通过：见 goldenExamplePassesWithoutIssuesAndIsNormalized
         }
 
         @Test

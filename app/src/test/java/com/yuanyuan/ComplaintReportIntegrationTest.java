@@ -293,6 +293,8 @@ class ComplaintReportIntegrationTest {
         assertThat(offerStatus(offerInOrder)).isEqualTo("BANNED");
         CaseDetailView after = ops.detail(c.caseNo());
         assertThat(after.summary().status()).isEqualTo(CaseStatus.RESOLVED);
+        // 走查 C8 / FC-3（变更 5-#795）：判定前未分派，判定人记为处理人
+        assertThat(after.summary().assigneeId()).isEqualTo(AGENT);
         assertThat(after.resolutionCode()).isEqualTo("COMPENSATED");
         assertThat(after.complaint().ruling()).isEqualTo(Ruling.SUPPORT_COMPLAINANT);
         assertThat(after.complaint().dispositions()).contains("TAKEDOWN:" + offerInOrder);

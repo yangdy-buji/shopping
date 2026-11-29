@@ -20,6 +20,7 @@ import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.product.api.PriceAdminApi;
 import com.yuanyuan.product.api.PriceQueryApi;
 import com.yuanyuan.product.api.PriceSellerApi;
+import com.yuanyuan.user.api.AdminAccountApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceApprovalItem;
@@ -82,6 +83,7 @@ class PriceAdminController {
     private final TransactionTemplate tx;
     private final ObjectStorage storage;
     private final ShopMessages messages;
+    private final AdminAccountApi accounts;
 
     PriceAdminController(
             PriceSellerApi seller,
@@ -90,7 +92,9 @@ class PriceAdminController {
             AuditApi audit,
             TransactionTemplate tx,
             ObjectStorage storage,
-            ShopMessages messages) {
+            ShopMessages messages,
+            AdminAccountApi accounts) {
+        this.accounts = accounts;
         this.storage = storage;
         this.messages = messages;
         this.seller = seller;
@@ -138,6 +142,7 @@ class PriceAdminController {
             @PathVariable String offerId,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
+        OperatorNames names = new OperatorNames(accounts);
         return seller.listChangeLog(SELLER, parse(offerId), new PageQuery(page, size))
                 .map(l -> new PriceLogItem(
                         String.valueOf(l.id()),
@@ -148,6 +153,7 @@ class PriceAdminController {
                         l.source(),
                         l.requestRef() == null ? null : String.valueOf(l.requestRef()),
                         String.valueOf(l.operatorId()),
+                        names.of(l.operatorId()),
                         l.reason(),
                         String.valueOf(l.priceVersion()),
                         l.createdAt()));

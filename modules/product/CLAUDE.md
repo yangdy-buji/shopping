@@ -208,3 +208,8 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - `application/offer/SupplierOfferSyncListener`（消费者 `product.supplier-offer-sync`，`ConsumedEventGuard`；开关 `supply.offer-sync` 关闭或 offerIds 为空时在登记前返回）订阅 `events.supply.SupplierProductDelisted` 与 `SupplierCostChanged(paused = true)`：供应链已在同一收件事务里把该货源对应的虚拟仓清零（同仓有备用绑定时按备用货源重算）；按 `StockQueryApi.batchGetStock(..).inStock` 判定还有没有其他可售来源——有则不动，没有则 `OfferShelfService.offShelfBySystem(offerId, reason)` 下架（`offer.off_shelf_reason` = SUPPLIER_DELISTED / SUPPLIER_COST_PAUSED，V202612229391；清 publish_intent；`putOnShelf` 清空原因码）。成本暂停再经 `supply.api.SupplyExceptionApi.reportCostPause` 开 COST_PAUSED 工单（现价、建议价 = 现价 × 新成本 ÷ 旧成本向上取到 .99、是否已下架）。恢复不自动上架。
 - 依赖新增 `supply :: api`（pom 与 `allowedDependencies`；supply 不依赖 product，不成环）。
 - 测试：`application/offer/SupplierOfferSyncListenerTest`（建议价）；app `SupplierOfferSyncIntegrationTest`。
+
+## 发品协议走查修复（变更 iteration-5 #793）
+- `ListingCatalog.Category.hasDefaultReturnPolicy` 与 `returnPolicyResolvable(doc)`：校验器（`OfferChecks`）与提交转换（`CatalogListingConverter.returnPolicy` → `OfferService.saveOffer`）同一判定，类目无默认且文档不写时 FIELD_REQUIRED `offer.returnPolicy`；规范字段表、JSON Schema、模板与示例随之变化，ETag 只对无默认的类目变化
+- `ListingYamlBinder.unknownKeys`：固定结构对象里的未知键报 FIELD_TYPE WARNING（与顶层一致）；自由键映射（attributes、variantAttrs、offer.fulfillmentConfig）不查
+- 技能包 1.7.0（改技能包内容或生成的 fields / issue-codes 时升版本并写 CHANGELOG 段落）

@@ -362,7 +362,11 @@ class CatalogListingConverter implements ListingConverter {
                 req.publishIntent());
     }
 
-    /** 文档未写退货政策用类目默认（offer 子域只在已绑定产品时回落类目默认，待审核产品的草稿须在这里补上）。 */
+    /**
+     * 文档未写退货政策用类目默认（offer 子域只在已绑定产品时回落类目默认，待审核产品的草稿须在这里补上）。两者都没有时返回 null，
+     * saveOffer 会拒绝；校验器按 {@code ListingCatalog.Category#returnPolicyResolvable} 同一判定先报 FIELD_REQUIRED
+     * offer.returnPolicy，通过校验的文档不会走到这里（变更 iteration-5 #793）。
+     */
     private ReturnPolicy returnPolicy(ListingDocument.ReturnPolicy doc, CategoryRow category) {
         ReturnPolicy def = support.read(category.defaultReturnPolicy, ReturnPolicy.class);
         if (doc == null) {

@@ -1,5 +1,9 @@
 # Changelog — listing-publisher
 
+## 1.7.0 — 2026-11-28
+- Unknown keys inside objects (variants, images, compliance and its parts, shipRestriction, netContent, offer, offer.returnPolicy, serviceOptions) are reported as a FIELD_TYPE WARNING at their path, like unknown top-level fields. They were silently ignored before, so a field written in the wrong place (for example `serviceOptions` under `offer`) looked accepted. Free-form maps (attributes, variantAttrs, offer.fulfillmentConfig) are not checked.
+- `offer.returnPolicy` is required when the category has no default return policy: the spec marks it required (fields, JSON Schema, template and example) and validation reports FIELD_REQUIRED on `offer.returnPolicy`. Before, such a document passed validation and was then refused on submit with a plain 400. The spec ETag of those categories changes; categories with a default keep their ETag.
+
 ## 1.6.0 — 2026-11-04
 - Content rules (prohibited words, price and promotion wording, health claims, words allowed in all caps) now live in a versioned rule library the platform can update. The first version is identical to the previous built-in rules, so results don't change today. The local `check_listing.py` is a fast first pass; `validate_listing` is always the authority.
 - A rule update can add required compliance warnings to a category. They show up as required fields in that category's spec and as COMPLIANCE_REQUIRED from the validator, so fetch the spec again when its ETag changes.

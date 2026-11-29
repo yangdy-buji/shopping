@@ -46,6 +46,10 @@ public final class ListingSpecGenerator {
                 .append(new java.util.TreeSet<>(c.complianceFlags()))
                 .append('|')
                 .append(c.netContentRequired());
+        if (!c.hasDefaultReturnPolicy()) {
+            // 只在没有默认时追加：有默认的类目 ETag 不变（变更 iteration-5 #793）
+            sb.append("|noDefaultReturnPolicy");
+        }
         for (Attribute a : c.attributes()) {
             sb.append('|')
                     .append(a.code())
@@ -175,6 +179,10 @@ public final class ListingSpecGenerator {
         y.append("  itemCondition: NEW\n");
         y.append("  fulfillmentType: PHYSICAL\n");
         y.append("  deliveryModes: [PLATFORM]\n");
+        if (!c.hasDefaultReturnPolicy()) {
+            y.append("  returnPolicy: { returnable: <true | false>, returnDays: <1-365>, buyerPaysReturnShipping:"
+                    + " <true | false> }   # REQUIRED: this category has no default return policy\n");
+        }
         y.append("publish: false\n");
         y.append("---\n");
         y.append("## Title\n<Brand Model Product Type, Key Attribute, Key Attribute>\n\n");
@@ -262,6 +270,10 @@ public final class ListingSpecGenerator {
             }
         }
         y.append("offer:\n  itemCondition: NEW\n  fulfillmentType: PHYSICAL\n  deliveryModes: [PLATFORM]\n");
+        if (!c.hasDefaultReturnPolicy()) {
+            y.append("  returnPolicy: { returnable: true, returnDays: 30, buyerPaysReturnShipping: false }"
+                    + "   # example values; this category has no default, use the merchant's own policy\n");
+        }
         y.append("publish: false\n---\n");
         y.append("## Title\nGeneric Example Product for ").append(c.name()).append("\n\n");
         y.append(
@@ -336,8 +348,13 @@ public final class ListingSpecGenerator {
         if (!complianceRequired.isEmpty()) {
             rootRequired.append(",\"compliance\"");
         }
-        return genericSchema()
-                .replace("$ROOT_REQUIRED$", rootRequired)
+        String schema = genericSchema();
+        if (!c.hasDefaultReturnPolicy()) {
+            schema = schema.replace(
+                    "\"offer\":{\"type\":\"object\",\"required\":[\"fulfillmentType\"]",
+                    "\"offer\":{\"type\":\"object\",\"required\":[\"fulfillmentType\",\"returnPolicy\"]");
+        }
+        return schema.replace("$ROOT_REQUIRED$", rootRequired)
                 .replace(
                         "\"$ATTRIBUTES$\"",
                         "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{" + attrs + "}"

@@ -124,7 +124,8 @@ describe("发品提交记录", () => {
   it("详情：问题定位到字段，点击后原文对应行高亮；通过", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/listing/submissions/LS1ABC/approve", body: { ...submission, status: "APPROVED" } },
-      { path: "/api/admin/v1/listing/submissions/LS1ABC", body: detail },
+      // 命中产品库、不建新产品的提交才在这里通过
+      { path: "/api/admin/v1/listing/submissions/LS1ABC", body: { ...detail, productSubmissionId: undefined } },
       { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },
     );
     renderDetail();
@@ -139,6 +140,18 @@ describe("发品提交记录", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /通\s*过/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/approve"))).toBe(true));
+  });
+
+  it("详情：新产品提交不显示“通过”，提示去产品审核队列；仍可驳回（变更 iteration-5 #793）", async () => {
+    serve(
+      { path: "/api/admin/v1/listing/submissions/LS1ABC", body: detail },
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["product:review"] } },
+    );
+    renderDetail();
+    const link = await screen.findByRole("link", { name: "商品审核 → 产品提交" });
+    expect(link.getAttribute("href")).toBe("/product-reviews");
+    expect(screen.queryByRole("button", { name: /通\s*过/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /驳\s*回/ })).toBeTruthy();
   });
 
   it("详情：按章节驳回", async () => {

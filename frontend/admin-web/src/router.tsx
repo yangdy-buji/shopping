@@ -85,6 +85,7 @@ import { TodayPage } from "./pages/selection/TodayPage";
 import { TrendSourcesPage } from "./pages/selection/TrendSourcesPage";
 import { InboxPage } from "./pages/agent/InboxPage";
 import { PoliciesPage } from "./pages/agent/PoliciesPage";
+import { AiUsagePage } from "./pages/agent/AiUsagePage";
 import { JobsPage } from "./pages/system/JobsPage";
 import { AssignRulesPage as B2bAssignRulesPage } from "./pages/b2b/AssignRulesPage";
 import { B2bCategoriesPage } from "./pages/b2b/CategoriesPage";
@@ -163,6 +164,7 @@ export const router = createBrowserRouter([
       { path: "growth/accounts/:accountId/bio", element: <GrowthBioPage /> },
       { path: "growth/campaigns", element: <GrowthCampaignsPage /> },
       { path: "platform/automation", element: <PoliciesPage /> },
+      { path: "platform/ai-usage", element: <AiUsagePage /> },
       { path: "agent/inbox", element: <InboxPage /> },
       { path: "cms/help", element: <HelpPagesPage /> },
       { path: "notification/templates", element: <NotificationTemplatesPage /> },

@@ -47,6 +47,28 @@ describe("待我处理", () => {
     expect(within(suggestion).getByRole("button", { name: /忽\s*略/ })).toBeTruthy();
   });
 
+  it("客服（无 agent:inbox-all）只见客服类说明，不显示巡检页签（变更 5-#795）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "4", permissions: ["agent:inbox", "cs:case"] } },
+      { path: "/api/admin/v1/agent/inbox", body: { items: [], total: 0, page: 1, size: 20 } },
+    );
+    renderPage(<InboxPage />);
+    expect(await screen.findByText("你只看得到客服类条目（工单分类、工单回复、评价回复）；其他类别由自营运营处理。")).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "巡检发现" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "待处理" })).toBeTruthy();
+  });
+
+  it("自营运营（agent:inbox-all）看全部页签", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "2", permissions: ["agent:inbox", "agent:inbox-all"] } },
+      { path: "/api/admin/v1/agent/inbox", body: { items, total: 4, page: 1, size: 20 } },
+    );
+    renderPage(<InboxPage />);
+    await screen.findByText('"Old" → "New"');
+    expect(screen.getByRole("tab", { name: "巡检发现" })).toBeTruthy();
+    expect(screen.queryByText("你只看得到客服类条目（工单分类、工单回复、评价回复）；其他类别由自营运营处理。")).toBeNull();
+  });
+
   it("勾选后批量批准，显示成功与失败条数", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/agent/inbox/batch-approve", body: [{ itemId: 11, ok: true }, { itemId: 12, ok: false, errorCode: "AGT_INBOX_ALREADY_DECIDED" }] },

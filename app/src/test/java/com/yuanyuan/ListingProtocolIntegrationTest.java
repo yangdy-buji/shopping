@@ -10,6 +10,7 @@ import com.yuanyuan.events.product.OfferChanged;
 import com.yuanyuan.events.product.ProductSubmissionReviewed;
 import com.yuanyuan.product.application.listing.ListingImageInspector;
 import com.yuanyuan.product.application.listing.ListingImageStore;
+import com.yuanyuan.product.domain.listing.ListingCatalog;
 import com.yuanyuan.product.domain.listing.ValidationLookups.ImageCheck;
 import java.io.InputStream;
 import java.net.CookieManager;
@@ -507,6 +508,74 @@ class ListingProtocolIntegrationTest {
                 .isEqualTo(4);
     }
 
+    @Autowired
+    ListingPortDoubles.InMemoryListingCatalog listingCatalog;
+
+    /**
+     * 变更 iteration-5 #793：类目没有默认退货政策时，validate 与 submit 都按同一判定给 FIELD_REQUIRED offer.returnPolicy（提交为
+     * VALIDATION_FAILED 记录，不再是裸 400）；写错位置的字段（serviceOptions 写进 offer）在 validate 与 submit 的响应里都是 WARNING。
+     */
+    @Test
+    void returnPolicyWithoutCategoryDefaultAndUnknownFieldsAreProtocolIssues() throws Exception {
+        String key = apiKeys.create(1, 1, "Return policy agent", Set.of("listing:read", "listing:write"), null)
+                .plaintextKey();
+        ListingCatalog.Category k = ListingPortDoubles.InMemoryListingCatalog.KEYBOARDS;
+        ListingCatalog.Category noDefault = new ListingCatalog.Category(
+                1204,
+                "Keyboards (no default)",
+                k.path(),
+                true,
+                true,
+                null,
+                k.complianceFlags(),
+                false,
+                k.attributes(),
+                false);
+        listingCatalog.categories.put(1204L, noDefault);
+        JsonNode spec = body(open("GET", "/open/listing/v1/spec?categoryId=1204", null, null, null, Map.of()));
+        String md = golden().replace("c1203-0000", spec.get("etag").asString())
+                .replace("categoryId: 1203", "categoryId: 1204")
+                .replace("externalRef: ACME-K1", "externalRef: NODEF-K1")
+                .replace("ACME-K1-BLK", "NODEF-K1-BLK")
+                .replace("ACME-K1-WHT", "NODEF-K1-WHT")
+                .replace("00812345678901", "00812345679014")
+                .replace("00812345678918", "00812345679021");
+
+        JsonNode dry = body(open("POST", "/open/listing/v1/validate", key, "text/markdown", md, Map.of()));
+        assertThat(dry.get("passed").asBoolean()).as(dry.toString()).isFalse();
+        JsonNode required = find(dry.get("issues"), "FIELD_REQUIRED");
+        assertThat(required.get("severity").asString()).isEqualTo("ERROR");
+        assertThat(required.get("location").get("path").asString()).isEqualTo("offer.returnPolicy");
+
+        HttpResponse<String> failed = submit(key, md);
+        assertThat(failed.statusCode()).as(failed.body()).isEqualTo(201);
+        assertThat(body(failed).get("status").asString()).isEqualTo("VALIDATION_FAILED");
+        assertThat(find(body(failed).get("issues"), "FIELD_REQUIRED")
+                        .get("location")
+                        .get("path")
+                        .asString())
+                .isEqualTo("offer.returnPolicy");
+
+        String fixed = md.replace("revision: 1", "revision: 2")
+                .replace(
+                        "  deliveryModes: [PLATFORM]\n",
+                        "  deliveryModes: [PLATFORM]\n  returnPolicy: { returnable: true, returnDays: 30 }\n"
+                                + "  serviceOptions: [{ serviceOfferId: \"88\", mode: OPTIONAL }]\n");
+        JsonNode dryFixed = body(open("POST", "/open/listing/v1/validate", key, "text/markdown", fixed, Map.of()));
+        assertThat(dryFixed.get("passed").asBoolean()).as(dryFixed.toString()).isTrue();
+        JsonNode unknown = find(dryFixed.get("issues"), "FIELD_TYPE");
+        assertThat(unknown.get("severity").asString()).isEqualTo("WARNING");
+        assertThat(unknown.get("location").get("path").asString()).isEqualTo("offer.serviceOptions");
+        HttpResponse<String> ok = submit(key, fixed);
+        assertThat(ok.statusCode()).as(ok.body()).isEqualTo(201);
+        assertThat(body(ok).get("status").asString()).isEqualTo("IN_REVIEW");
+        assertThat(find(body(ok).get("issues"), "FIELD_TYPE")
+                        .get("location")
+                        .get("path")
+                        .asString())
+                .isEqualTo("offer.serviceOptions");
+    }
+
     @Test
     void skillPackIsPublicAndChecksummed() throws Exception {
         HttpResponse<String> skill = open("GET", "/skills/listing/v1/SKILL.md", null, null, null, Map.of());
@@ -516,7 +585,7 @@ class ListingProtocolIntegrationTest {
                 .contains("http://localhost:" + port + "/open/listing/v1/spec");
         assertThat(skill.body()).doesNotContain("<platform-domain>");
         HttpResponse<byte[]> zip = anon.send(
-                HttpRequest.newBuilder(uri("/skills/listing/1.6.0/listing-skill.zip"))
+                HttpRequest.newBuilder(uri("/skills/listing/1.7.0/listing-skill.zip"))
                         .build(),
                 HttpResponse.BodyHandlers.ofByteArray());
         assertThat(zip.statusCode()).isEqualTo(200);
@@ -616,7 +685,7 @@ class ListingProtocolIntegrationTest {
         JsonNode initResult = body(initialized).get("result");
         assertThat(initResult.get("protocolVersion").asString()).isEqualTo("2025-06-18");
         assertThat(initResult.at("/capabilities/tools").isObject()).isTrue();
-        assertThat(initResult.at("/serverInfo/version").asString()).isEqualTo("1.6.0");
+        assertThat(initResult.at("/serverInfo/version").asString()).isEqualTo("1.7.0");
         assertThat(body(mcp(key, init.replace("2025-06-18", "1999-01-01"), Map.of()))
                         .at("/result/protocolVersion")
                         .asString())

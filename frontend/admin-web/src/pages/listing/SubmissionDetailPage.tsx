@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Col, Descriptions, Form, Input, InputNumber, Modal, Result, Row, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { adminApi, type ListingIssue } from "../../api";
 import { useStaffSession } from "../../session";
 import { CLIENT, IssueTable, MarkdownSource, StatusTag } from "./listing";
@@ -31,6 +31,8 @@ export function SubmissionDetailPage() {
   const detail = useQuery({ queryKey: ["listing-submission", submissionNo], queryFn: () => adminApi.listingSubmission(submissionNo) });
   const perms = new Set(session.data?.permissions ?? []);
   const canReview = perms.has("*") || perms.has("product:review");
+  // 会创建新产品的提交只能在产品审核队列批（后端 approve 对有 productSubmissionId 的提交返回 409，变更 iteration-5 #793）
+  const newProduct = !!detail.data?.productSubmissionId;
 
   if (detail.isError) {
     const e = detail.error as ApiError;
@@ -76,18 +78,23 @@ export function SubmissionDetailPage() {
       extra={
         canReview && s?.status === "IN_REVIEW" ? (
           <Space>
-            <Button
-              onClick={async () => {
-                try {
-                  await adminApi.approveListing(submissionNo);
-                  message.success(t("已通过"));
-                  refresh();
-                } catch (e) {
-                  fail(e);
-                }
-              }}
-            >
-              {t("通过")}</Button>
+            {newProduct ? (
+              <Typography.Text type="secondary">
+                {t("新产品提交请到")}<Link to="/product-reviews">{t("商品审核 → 产品提交")}</Link>{t("审批")}</Typography.Text>
+            ) : (
+              <Button
+                onClick={async () => {
+                  try {
+                    await adminApi.approveListing(submissionNo);
+                    message.success(t("已通过"));
+                    refresh();
+                  } catch (e) {
+                    fail(e);
+                  }
+                }}
+              >
+                {t("通过")}</Button>
+            )}
             <Button danger onClick={() => setRejecting(true)}>{t("驳回")}</Button>
           </Space>
         ) : null

@@ -64,6 +64,33 @@ describe("类目与属性", () => {
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/disable"))).toBe(true));
   });
 
+  it("类目表单编辑合规标记：带出原值，保存整组（变更 iteration-5 #793）", async () => {
+    const withFlags = [{ ...categories[0], children: [{ ...categories[0].children![0], complianceFlags: ["PROP65"] }, categories[0].children![1]] }];
+    serve(
+      { method: "PUT", path: "/api/admin/v1/catalog/categories/11", status: 204 },
+      { method: "POST", path: "/api/admin/v1/catalog/categories", status: 201, body: { id: "13" } },
+      { path: "/api/admin/v1/catalog/categories/11/template", body: template },
+      { path: "/api/admin/v1/catalog/categories", body: withFlags },
+      { path: "/api/admin/v1/catalog/attributes", body: attributes },
+    );
+    renderPage(<CategoriesPage />);
+    fireEvent.click(await screen.findByText("Window AC"));
+    fireEvent.click(screen.getByRole("button", { name: /编\s*辑/ }));
+    let dialog = await lastDialog();
+    expect(within(dialog).getByText("加州 65 号提案警示（PROP65）")).toBeTruthy();
+    await pick("合规标记", "电池信息（BATTERIES）", dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.path === "/api/admin/v1/catalog/categories/11")).toBe(true));
+    expect((calls.find((c) => c.method === "PUT")!.body as { complianceFlags: string[] }).complianceFlags).toEqual(["PROP65", "BATTERIES"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "新建一级类目" }));
+    dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "Garden" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect((calls.find((c) => c.method === "POST")!.body as { complianceFlags: string[] }).complianceFlags).toEqual([]);
+  });
+
   it("属性、品牌与前台类目", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/catalog/attributes", status: 201, body: { id: "300" } },

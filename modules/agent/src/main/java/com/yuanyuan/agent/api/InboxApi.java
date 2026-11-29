@@ -53,14 +53,22 @@ public interface InboxApi {
      * @param type SUGGESTION / PREPARED / EXECUTED，空为全部
      * @param actionCode 空为全部
      * @param source 触发来源（{@code ROLE:<角色>} 或 {@code USER:<员工 id>}；只给角色如 {@code cs} 时按 {@code ROLE:cs}），空为全部（AI1）
+     * @param scope 员工的可见范围（变更 5-#795），空为全部
      */
-    record InboxFilter(String status, String type, String actionCode, String source) {
+    record InboxFilter(String status, String type, String actionCode, String source, InboxScope scope) {
 
         /** N2 的三项筛选（不按来源）。 */
         public InboxFilter(String status, String type, String actionCode) {
-            this(status, type, actionCode, null);
+            this(status, type, actionCode, null, null);
+        }
+
+        public InboxFilter(String status, String type, String actionCode, String source) {
+            this(status, type, actionCode, source, null);
         }
     }
+
+    /** 动作记录的动作编码（撤销前按范围判定用，变更 5-#795）；没有该记录为空。 */
+    java.util.Optional<String> runActionCode(long runId);
 
     /**
      * @param errorCode 失败时的错误码，成功为空

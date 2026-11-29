@@ -294,6 +294,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/agent/ai-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 本业务月 AI 花费（只读）：合计已用、月度总预算、各角色子预算的已用与上限 */
+        get: operations["agentAiUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/agent/assets": {
         parameters: {
             query?: never;
@@ -10608,6 +10625,20 @@ export interface components {
             risks?: string[];
             rollbackable?: boolean;
         };
+        AgentAiRoleUsage: {
+            exhausted?: boolean;
+            limitUsd?: number | null;
+            role?: string;
+            spentUsd?: number;
+        };
+        AgentAiUsage: {
+            aiEnabled?: boolean;
+            budgetUsd?: number;
+            exhausted?: boolean;
+            month?: string;
+            roles?: components["schemas"]["AgentAiRoleUsage"][];
+            spentUsd?: number;
+        };
         AgentApproveEditRequest: {
             inputJson?: string;
         };
@@ -12488,6 +12519,7 @@ export interface components {
             /** Format: date-time */
             paidAt?: string;
             payoutMethod?: string;
+            payoutRef?: string;
             secondApprovedBy?: string;
             sourceNo?: string;
             sourceType?: string;
@@ -15239,6 +15271,7 @@ export interface components {
             newAmount?: components["schemas"]["PriceMoney"];
             oldAmount?: components["schemas"]["PriceMoney"];
             operatorId?: string;
+            operatorName?: string | null;
             /** @enum {string} */
             priceType?: "REGULAR" | "SALE" | "MSRP" | "COST";
             priceVersion?: string;
@@ -19085,6 +19118,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    agentAiUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgentAiUsage"];
                 };
             };
         };
