@@ -6,6 +6,16 @@
 
 > 仓库现在是 **yangdy-buji/shopping**（remote `github`）：2026-11-10 迁到 voyageseekllc/shopping，2026-11-24 迁回，voyageseekllc/shopping 已无法访问。PR 编号：yangdy-buji 的 #1–#142 写“旧 #135”；voyageseekllc 的 #1–#160 写“新 #1”或不加前缀，合并记录在 git 历史里；#161 起是 yangdy-buji 的 PR。yangdy-buji 的 #143 是改到新仓库重提的关闭 PR、#144–#160 是 Dependabot 的，不要与 voyageseekllc 的同号 PR 混淆。
 
+## staging 全量走查、Passport 登录与后台 UX 改造（2026-11-27～29）
+
+- **走查**：场景清单 [`docs/uat/full-walk-2026-11-27.md`](uat/full-walk-2026-11-27.md)，按各预置角色走完全部章节（含 B2B），后台员工登录已切到 Passport（staging 的 `~/.config/yuanyuan/staging.local.env`：`STAFF_AUTH_MODE=PASSPORT`、`PASSPORT_CATALOG_SYNC=true`）。走查账号 14 个（walk-*，凭据在本机与 vs 的 `~/.config/yuanyuan/staging-walk-staff.json`，0600）。脚本登录助手：Python `scripts/lib/passport_login.py`，浏览器 `~/.cache/shop-walk/lib.mjs`（经 m2 的 SOCKS 代理，本机网络拦截 *.vsmall.cc）。
+- **修复已合并**：#199–#203、#205–#214（变更 5-#787–#796）；后台 UI / UX 改造 #215（5-#797–#801：不手写 JSON、1440×900 一屏可用、页头 / 筛选 / 操作列 / 状态统一、编码转中文）；菜单按角色与频率分五区、PASSPORT 模式员工与角色只读视图 #216（5-#802、#803）。
+- **staging 当前**：`bbc9173c`（#216 合并后部署）。`530cd012` 上的基线：冒烟 20 / 20、合成流量通过、B2B 步 2 16 / 16、采购商 12 / 12、步 3 20 / 20、步 4 21 / 21（3 项按环境跳过：backend_down、ip_probe、ai_review），后台 91 页截图 89 页不超过一屏（工作台、B2B 报表按设计可滚动）、无横向溢出。预置角色新权限（agent:inbox / inbox-all、review:reply、voucher:redeem）已在 Passport 生效并用走查账号核对。
+- **5 个 B2B 叶子类目已补齐**（2026-11-28，staging 后台）：税码 `txcd_99999999`、默认退货 30 天卖家付运费、备货 1 天；Beauty & personal care 标 PROP65，Party supplies 标 CHILDREN。
+- **工具**（本机，不入库）：`~/.cache/shop-walk/ux-local.mjs`（逐页截图；带 `DIST=` 时用本地构建替换 staging 后台页面文件，用于合并前看效果；跨进程锁）、`baseline.sh`（staging 全套基线）、`flag_set.py`（staging 开关读写）、`gate-chain.sh` / `union-merge.py`（依次变基门禁、文案与设计变更表冲突两边保留）。
+- **请用户留意**：Passport admin 口令曾在工具输出中出现，建议更换；走查结束后可删 `~/.config/yuanyuan/passport-admin/`。Stella 的 Passport 激活邮件因 Passport 未配发信待发（用户 2026-11-27：先放着）。
+- **已知未做**：只读员工表不区分应急账号（要改接口字段）；Passport 里新建的角色不出现在本应用角色页（只列本地冻结的角色表）；运维脚本 init-data / recon-fixups / cleanup 与 chat_walk / browser_walk 仍走本地登录；提示词 v2 上 AI 前须真实模型重跑评测；`app_member` 计数器滞后若再出现按 Passport runbook 处理。
+
 ## dev 模拟服务与 staging 迁到 vs（2026-11-22，platform-spi #920）
 
 用户决定把 dev 的九个模拟服务（compose 项目 `shop-mocks`）与 staging 整套迁到服务器 vs（Tailscale 名 `vs.lykoi-qilin.ts.net`，ssh 别名 `vs-ts`），运维、地址与回退见 [`docs/runbook/vs-server.md`](runbook/vs-server.md)。
@@ -33,7 +43,7 @@
 - **请用户确认**：①b2b-#10 翻译草稿不走 `PUBLIC_CONTENT`；②b2b-#14 Cloudflare 套餐（查不到，按 Free 每月 500 次构建设防）；③b2b-#15 后台能填而站点不显示的内容（定制说明、起订量数字、首页方块与场景卡文案写死）；④b2b-#16 正式用单独的桶 `voyageseek-site-prod`；⑤b2b-#18 业务员发布商品后 5 分钟自动上站，`b2b:publish` 不把关；⑥b2b-#19 改名走重定向步 1 没有写入入口。
 - **上线前要做（步 5）**：建生产桶、令牌、Pages 生产变量与 `master` hook；推站点 `master`（先问用户）；`prod.secrets` 配 `B2B_SITE_*` 与 hook；部署 `--profile b2b`；真实模型跑翻译评测。
 - **vs 上镜像构建解析不到 `repo.yangdy.com`（已修，2026-11-24，platform-spi #928）**：不是网络断了，是虚拟机的 dnsmasq 把 IPv6 的 NXDOMAIN 缓存成整个名字不存在。用户同意后在 vs 的 Colima 虚拟机加了 dnsmasq 记录，staging 已部署 `ee43397b`（2026-11-24，冒烟通过、三个应用容器启动后无 ERROR）；虚拟机重建后要重加，办法见 [`docs/runbook/vs-server.md`](runbook/vs-server.md) 第 2 节。
-- **遗留**：站点仓库公开前要清 Git 历史里的 1688 链接（`SEASONAL_SOURCES.md`，现在私有、不上线）；Gogs 上的站点仓库落后；staging 后台新建的 5 个 B2B 叶子类目零售前要补合规标记与税码。
+- **遗留**：站点仓库公开前要清 Git 历史里的 1688 链接（`SEASONAL_SOURCES.md`，现在私有、不上线）；Gogs 上的站点仓库落后；staging 后台新建的 5 个 B2B 叶子类目已于 2026-11-28 补齐（见上方走查一节）。
 
 ## 平台 SPI 计划进度（`docs/plans/platform-spi-master.md`）
 
