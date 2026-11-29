@@ -6,7 +6,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { adminApi, type LoginResponse } from "../api";
 import { t } from "../i18n";
 import { BrandMark } from "../layout/BrandMark";
-import { isPassportMode, useAuthConfig } from "../session";
+import { PASSPORT_SECURITY_PATH, isPassportMode, passportConsoleUrl, useAuthConfig } from "../session";
 
 type Enroll = { enrollToken: string; otpauthUri: string; totpSecret: string };
 
@@ -20,7 +20,7 @@ function callbackErrorText(code: string): string {
     case "mfa_required":
       return t("登录管理后台须在 Passport 完成两步验证，请开启两步验证后重新登录。");
     case "not_member":
-      return t("你的 Passport 账号没有管理后台的访问权限，请联系管理员。");
+      return t("你当前登录的 Passport 账号没有本管理后台的访问权限。请联系管理员开通，或在 Passport 退出后换有权限的账号登录。");
     case "account_disabled":
       return t("你的员工账号已停用或无法关联，请联系管理员。");
     case "passport_unavailable":
@@ -70,6 +70,11 @@ export function LoginPage() {
           {callbackError && <Alert type="error" message={callbackErrorText(callbackError)} showIcon style={{ marginBottom: 16 }} />}
           <Button type="primary" block href={passportStartUrl(from)}>
             {t("使用 Passport 登录")}</Button>
+          {/* 无权 / 已停用时 Passport 会话仍在，再点登录会被同一账号再次拒绝：给出去 Passport 退出、换账号的入口 */}
+          {(callbackError === "not_member" || callbackError === "account_disabled") && passportConsoleUrl(config.data, PASSPORT_SECURITY_PATH) && (
+            <Button block style={{ marginTop: 8 }} href={passportConsoleUrl(config.data, PASSPORT_SECURITY_PATH)} target="_blank" rel="noopener noreferrer">
+              {t("前往 Passport 切换账号")}</Button>
+          )}
           {config.data?.breakGlass && (
             <Collapse
               ghost

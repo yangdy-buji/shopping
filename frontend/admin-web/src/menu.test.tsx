@@ -210,6 +210,13 @@ describe("requiredPermission（无权页面显示 403，变更 iteration-5 #770�
 
 
 describe("withPassportConsole（PASSPORT 模式，变更 5-#785）", () => {
+  it("uses the environment's Passport app key (staging is shopping-staging)", () => {
+    const menu = withPassportConsole(MENU, "https://passport.example.test", "shopping-staging");
+    const system = menu.find((m) => m.key === "system")!;
+    expect(system.children!.find((c) => c.key === "accounts")!.href).toBe("https://passport.example.test/apps/shopping-staging/members");
+    expect(system.children!.find((c) => c.key === "roles")!.href).toBe("https://passport.example.test/apps/shopping-staging/roles");
+  });
+
   it("system menu links to passport console", () => {
     const menu = withPassportConsole(MENU, "https://passport.example.test/");
     const system = menu.find((m) => m.key === "system")!;

@@ -58,12 +58,13 @@ export function AdminLayout() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const passport = isPassportMode(config.data);
   const consoleUrl = config.data?.consoleUrl;
+  const appKey = config.data?.appKey;
   // 应急账号会话（Passport 不可用时才用）：会话到期等 401 回本地登录页，不跳 Passport。会话失效后 react-query 仍保留上次的数据
   const breakGlass = !!session.data?.breakGlass;
   // 应急会话的权限来自本地角色，Passport 多半不可用：员工账号、角色两项留在站内（员工账号页在 PASSPORT 模式下只有“应急账号”一节可操作）
   const menu = useMemo(
-    () => (passport && consoleUrl && !breakGlass ? withPassportConsole(MENU, consoleUrl) : MENU),
-    [passport, consoleUrl, breakGlass],
+    () => (passport && consoleUrl && !breakGlass ? withPassportConsole(MENU, consoleUrl, appKey) : MENU),
+    [passport, consoleUrl, appKey, breakGlass],
   );
   const items = useMemo(() => toItems(filterMenu(menu, new Set(session.data?.permissions ?? []))), [menu, session.data?.permissions]);
   const unauthenticated = session.error instanceof ApiError && session.error.isUnauthenticated;

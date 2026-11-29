@@ -17319,6 +17319,7 @@ export interface components {
             version?: string;
         };
         StaffAuthConfig: {
+            appKey?: string;
             breakGlass?: boolean;
             consoleUrl?: string;
             mode?: string;
