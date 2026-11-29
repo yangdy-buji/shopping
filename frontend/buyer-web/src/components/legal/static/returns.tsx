@@ -12,11 +12,15 @@ import { POLICY_FACTS as F } from "@/lib/legal";
  * 原运费：未发货整单取消全退，其他情况默认不退、我方原因可追加（售后“运费”）；拒收 / 无法投递退回：退商品与税、原运费不退；
  * 退款按实付（订单级优惠按 RefundCalculator.split 分摊到行）；退主商品未退赠品按赠品原价扣减；丢件由买家选择退款或补发（未选默认退款）。首扫即退的金额与风控条件是内部阈值，页面不公开。
  */
+/** 退货政策最新版本（第 2 版，V202612229530，变更 iteration-5 #804：“our warehouse” 改为 “the fulfillment center”）的生效日。 */
+export const RETURNS_LAST_UPDATED = "November 29, 2026";
+
 /** 静态正文：政策页的回退内容，也是 CMS 迁移的对比基准（变更 iteration-5 #520）。 */
 export function StaticReturns({ legal }: { legal: LegalIdentity }) {
   return (
     <LegalPage
       title="Returns & Refunds"
+      lastUpdated={RETURNS_LAST_UPDATED}
       intro={
         <p>
           Most items can be returned within {F.returnWindowDays} days of delivery. Start a return from your{" "}
@@ -83,7 +87,7 @@ export function StaticReturns({ legal }: { legal: LegalIdentity }) {
           </li>
           <li>
             For many returns we issue the refund as soon as the carrier first scans your package. Otherwise, we refund
-            within {F.inspectionBusinessDays} business days after the return arrives at our warehouse.
+            within {F.inspectionBusinessDays} business days after the return arrives at the fulfillment center.
           </li>
           <li>
             If the item we receive is not the item we sent, or is missing parts or has damage that was not reported, we
@@ -101,7 +105,7 @@ export function StaticReturns({ legal }: { legal: LegalIdentity }) {
           </li>
           <li>
             If you refuse a package or it cannot be delivered and is returned to us, we refund the items and their sales
-            tax once it arrives back at our warehouse; original shipping charges are not refunded.
+            tax once it arrives back at the fulfillment center; original shipping charges are not refunded.
           </li>
           <li>Your bank may take a few business days to post the refund.</li>
         </ul>
@@ -121,7 +125,7 @@ export function StaticReturns({ legal }: { legal: LegalIdentity }) {
       <Section id="cancel" title="Cancelling an order">
         <p>
           You can cancel an order instantly, with a full refund, within {F.coolingOffMinutes} minutes after payment.
-          After that you can request cancellation from the order page: if the order has not left our warehouse we try
+          After that you can request cancellation from the order page: if the order has not left the fulfillment center we try
           to stop it and refund you as soon as it is stopped; if it has already shipped, you can return it after
           delivery.
         </p>
