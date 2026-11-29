@@ -1,7 +1,7 @@
 # 后端镜像：同一镜像按 SPRING_PROFILES_ACTIVE 以 web / worker / migrate 角色运行（工程与交付规范 §10）。
 # 构建上下文为仓库根目录：docker build -f app/Dockerfile .
 
-FROM eclipse-temurin:25.0.5_8-jdk-noble AS build
+FROM eclipse-temurin:25.0.5.1_2-jdk-noble AS build
 WORKDIR /src
 COPY . .
 RUN ./mvnw -B -q -DskipTests package \
@@ -10,7 +10,7 @@ RUN ./mvnw -B -q -DskipTests package \
  && mkdir -p /pandora/mw.sar \
  && if [ -d deploy/pandora/mw.sar/lib ]; then cp -R deploy/pandora/mw.sar/. /pandora/mw.sar/; fi
 
-FROM eclipse-temurin:25.0.5_8-jre-noble
+FROM eclipse-temurin:25.0.5.1_2-jre-noble
 ARG OTEL_AGENT_VERSION=2.33.1
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
