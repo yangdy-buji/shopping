@@ -106,18 +106,74 @@ describe("系统设置", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("action=system%3Arole%3Asave"))).toBe(true));
   });
 
-  it("passport mode: staff accounts and roles point to the Passport console", async () => {
-    serve({ path: "/api/admin/v1/auth/config", body: { mode: "PASSPORT", breakGlass: false, consoleUrl: "https://passport.example.test/" } });
+  it("passport mode: 员工账号只读列表（中文角色名、掩码邮箱、最近登录），修改去 Passport 成员页（变更 iteration-5 #803）", async () => {
+    const preset = [
+      { roleId: "1", name: "管理员", permissions: ["*"], preset: true },
+      { roleId: "3", name: "仓库", permissions: ["inventory:adjust", "fulfillment:ship"], preset: true },
+      { roleId: "4", name: "客服", permissions: ["cs:case", "trade:order:read"], preset: true },
+      { roleId: "9", name: "只看订单", permissions: ["trade:order:read"], preset: false },
+    ];
+    serve(
+      { path: "/api/admin/v1/auth/config", body: { mode: "PASSPORT", breakGlass: false, consoleUrl: "https://passport.example.test/", appKey: "shopping-staging" } },
+      { path: "/api/admin/v1/session", body: { staffId: "1", displayName: "Ann", permissions: ["passport:members:manage"], breakGlass: false, authMode: "PASSPORT" } },
+      {
+        path: "/api/admin/v1/system/accounts",
+        body: {
+          items: [
+            // 经 Passport 登录过：权限快照，按本地角色反推出“仓库”“客服”（“只看订单”被“客服”包含，不重复列）
+            { accountId: "11", loginEmail: "o***@example.test", name: "Ops", status: "ACTIVE", mfaEnrolled: false, lastLoginAt: "2026-11-27T08:00:00Z", roles: [{ roleId: "0", name: "Passport", permissions: ["cs:case", "trade:order:read", "inventory:adjust", "fulfillment:ship"], preset: false }] },
+            { accountId: "12", loginEmail: "b***@example.test", name: "Boss", status: "ACTIVE", mfaEnrolled: false, roles: [{ roleId: "0", name: "Passport", permissions: ["*"], preset: false }] },
+            { accountId: "13", loginEmail: "x***@example.test", name: "Odd", status: "DISABLED", mfaEnrolled: false, roles: [{ roleId: "0", name: "Passport", permissions: ["growth:read", "passport:members:manage"], preset: false }] },
+            // 迁移导入后还没经 Passport 登录：沿用本地角色
+            { accountId: "14", loginEmail: "m***@example.test", name: "Mig", status: "ACTIVE", mfaEnrolled: true, roles: [preset[2]] },
+          ],
+          total: 4,
+          page: 1,
+          size: 20,
+        },
+      },
+      { path: "/api/admin/v1/system/roles", body: preset },
+    );
     renderPage(<AccountsPage />);
-    expect(await screen.findByText("员工账号已迁到 Passport 管理")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /前往 Passport 管理/ }).getAttribute("href")).toBe("https://passport.example.test/apps/shopping/members");
+    expect(await screen.findByText("员工与角色在 Passport 管理，这里只读")).toBeTruthy();
+    expect(await screen.findByText("o***@example.test")).toBeTruthy();
+    const row = (name: string) => screen.getByText(name).closest("tr") as HTMLElement;
+    await waitFor(() => expect(within(row("Ops")).queryByText("仓库")).toBeTruthy());
+    expect(within(row("Ops")).getByText("客服")).toBeTruthy();
+    expect(within(row("Ops")).queryByText("只看订单")).toBeNull();
+    expect(within(row("Ops")).getByText(new Date("2026-11-27T08:00:00Z").toLocaleString("zh-CN"))).toBeTruthy();
+    expect(within(row("Boss")).getByText("管理员")).toBeTruthy();
+    expect(within(row("Odd")).getByText("Passport 应用管理")).toBeTruthy();
+    expect(within(row("Odd")).getByText("Passport 角色（1 项权限）")).toBeTruthy();
+    expect(within(row("Odd")).getByText("停用")).toBeTruthy();
+    expect(within(row("Mig")).getByText("客服")).toBeTruthy();
+    const link = screen.getByRole("link", { name: /去 Passport 管理成员/ });
+    expect(link.getAttribute("href")).toBe("https://passport.example.test/apps/shopping-staging/members");
+    expect(link.getAttribute("target")).toBe("_blank");
+    // 只读：没有新建、停用、改角色、重置
     expect(screen.queryByRole("button", { name: "新建员工" })).toBeNull();
-    expect(calls.some((c) => c.path.startsWith("/api/admin/v1/system/accounts"))).toBe(false);
-    cleanup();
+    expect(screen.queryByRole("button", { name: /停\s*用|重\s*置/ })).toBeNull();
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
+  it("passport mode: 角色与权限只读列表（权限点中文名），修改去 Passport 角色页（变更 iteration-5 #803）", async () => {
+    serve(
+      { path: "/api/admin/v1/auth/config", body: { mode: "PASSPORT", breakGlass: false, consoleUrl: "https://passport.example.test/" } },
+      { path: "/api/admin/v1/system/roles", body: [...roles, { roleId: "40", name: "临时角色", permissions: ["growth:read"], preset: false }] },
+      { path: "/api/admin/v1/system/permissions", body: [{ code: "product:offer", name: "商品管理", sensitive: false }] },
+    );
     renderPage(<RolesPage />);
-    expect(await screen.findByText("角色与权限已迁到 Passport 管理")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /前往 Passport 管理/ }).getAttribute("href")).toBe("https://passport.example.test/apps/shopping/roles");
+    expect(await screen.findByText("员工与角色在 Passport 管理，这里只读")).toBeTruthy();
+    expect(await screen.findByText("自营运营")).toBeTruthy();
+    expect(await screen.findByText("商品管理")).toBeTruthy();
+    expect(screen.getByText("全部权限")).toBeTruthy();
+    // 目录里没有的码原样显示
+    expect(screen.getByText("growth:read")).toBeTruthy();
+    expect(screen.getAllByText("预置")).toHaveLength(2);
+    expect(screen.getByText("自建")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /去 Passport 管理角色/ }).getAttribute("href")).toBe("https://passport.example.test/apps/shopping/roles");
     expect(screen.queryByRole("button", { name: "新建角色" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /编\s*辑/ })).toBeNull();
   });
 
   it("passport mode: break-glass accounts can be listed and reset (I5)", async () => {
@@ -131,7 +187,7 @@ describe("系统设置", () => {
       },
     );
     renderPage(<AccountsPage />);
-    expect(await screen.findByText("员工账号已迁到 Passport 管理")).toBeTruthy();
+    expect(await screen.findByText("员工与角色在 Passport 管理，这里只读")).toBeTruthy();
     expect(await screen.findByText("应急账号")).toBeTruthy();
     expect(await screen.findByText("bg@example.test")).toBeTruthy();
     // 只有重置，没有新建、停用、改角色
@@ -141,7 +197,6 @@ describe("系统设置", () => {
     fireEvent.click(await screen.findByRole("button", { name: /确\s*定|OK/ }));
     expect(await screen.findByText("BG-Reset-789")).toBeTruthy();
     expect(calls.some((c) => c.method === "POST" && c.path === "/api/admin/v1/system/accounts/21/reset")).toBe(true);
-    expect(calls.some((c) => c.path.startsWith("/api/admin/v1/system/accounts?"))).toBe(false);
   });
 
   it("passport mode: no break-glass section without system:account", async () => {
@@ -150,10 +205,10 @@ describe("系统设置", () => {
       { path: "/api/admin/v1/session", body: { staffId: "1", displayName: "Ann", permissions: ["passport:members:manage"], breakGlass: false, authMode: "PASSPORT" } },
     );
     renderPage(<AccountsPage />);
-    expect(await screen.findByText("员工账号已迁到 Passport 管理")).toBeTruthy();
+    expect(await screen.findByText("员工与角色在 Passport 管理，这里只读")).toBeTruthy();
     await waitFor(() => expect(calls.some((c) => c.path === "/api/admin/v1/session")).toBe(true));
     expect(screen.queryByText("应急账号")).toBeNull();
-    expect(calls.some((c) => c.path.startsWith("/api/admin/v1/system/accounts"))).toBe(false);
+    expect(calls.some((c) => c.path.startsWith("/api/admin/v1/system/accounts/break-glass"))).toBe(false);
   });
 
   it("USER_MANAGED_BY_PASSPORT shows the managed-in-Passport message", async () => {

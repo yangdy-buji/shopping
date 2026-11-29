@@ -5,12 +5,12 @@ import { adminApi, type AccountItem, type CreatedAccount } from "../../api";
 import { t } from "../../i18n";
 import { hasPermission } from "../../menu";
 import { isPassportMode, passportMembersPath, passportConsoleUrl, useAuthConfig, useStaffSession } from "../../session";
-import { PassportManaged, staffAdminErrorMessage } from "./PassportManaged";
+import { PassportLink, PassportReadOnlyNotice, staffAdminErrorMessage, staffRoleNames } from "./PassportManaged";
 
 /**
  * 员工账号：创建（一次性初始密码）、设置角色、停用 / 启用、重置密码与 TOTP。停用与改角色会立即让其会话失效。
- * PASSPORT 模式（变更 5-#785）下改为说明与 Passport 控制台入口；持 system:account（或 *）的会话另见“应急账号”一节，只能重置应急账号的凭证
- * （Passport 不可用时的恢复手段，runbook “应急账号”第 2 节）。
+ * PASSPORT 模式（变更 5-#785）下只读列出本应用的员工（变更 iteration-5 #803），修改经按钮去 Passport 本应用的成员页；持 system:account
+ * （或 *）的会话另见“应急账号”一节，只能重置应急账号的凭证（Passport 不可用时的恢复手段，runbook “应急账号”第 2 节）。
  */
 export function AccountsPage() {
   const config = useAuthConfig();
@@ -19,13 +19,42 @@ export function AccountsPage() {
   if (isPassportMode(config.data)) {
     const canManage = hasPermission("system:account", new Set(session.data?.permissions ?? []));
     return (
-      <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-        <PassportManaged title={t("员工账号")} heading={t("员工账号已迁到 Passport 管理")} href={passportConsoleUrl(config.data, passportMembersPath(config.data?.appKey))} />
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <PassportAccountsView href={passportConsoleUrl(config.data, passportMembersPath(config.data?.appKey))} />
         {canManage && <BreakGlassAccounts />}
       </Space>
     );
   }
   return <LocalAccountsPage />;
+}
+
+const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+
+/** PASSPORT 模式的员工只读列表：数据为本地影子账号（随 Passport 登录与成员对账同步），邮箱已由后端掩码。 */
+function PassportAccountsView({ href }: { href?: string }) {
+  const [page, setPage] = useState(1);
+  const accounts = useQuery({ queryKey: ["admin-accounts", page], queryFn: () => adminApi.accounts(page, 20) });
+  const roles = useQuery({ queryKey: ["admin-roles"], queryFn: adminApi.roles });
+  return (
+    <Card title={t("员工账号")} extra={<PassportLink href={href}>{t("去 Passport 管理成员")}</PassportLink>}>
+      <PassportReadOnlyNotice />
+      <Table<AccountItem>
+        rowKey="accountId"
+        size="middle"
+        sticky
+        loading={accounts.isPending}
+        dataSource={accounts.data?.items}
+        pagination={{ current: page, pageSize: 20, total: accounts.data?.total, onChange: setPage, showTotal: (n) => t("共 {{count}} 人", { count: n }) }}
+        columns={[
+          { title: t("姓名"), dataIndex: "name" },
+          { title: t("登录邮箱"), dataIndex: "loginEmail" },
+          { title: t("状态"), render: (_, a) => (a.status === "ACTIVE" ? <Tag color="green">{t("启用")}</Tag> : <Tag>{t("停用")}</Tag>) },
+          { title: t("角色"), render: (_, a) => staffRoleNames(a.roles, roles.data).map((n) => <Tag key={n}>{n}</Tag>) },
+          { title: t("最近登录"), dataIndex: "lastLoginAt", render: time },
+        ]}
+      />
+    </Card>
+  );
 }
 
 /** 重置密码与 TOTP：确认后显示一次性初始密码。 */

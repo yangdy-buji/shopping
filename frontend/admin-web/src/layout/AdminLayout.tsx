@@ -4,7 +4,7 @@ import type { MenuProps } from "antd";
 import { ApiError, browserNavigation, canRedirectToPassportSignIn, redirectToPassportSignIn, setStaffAuthMode } from "@yuanyuan/api-client";
 import { useEffect, useMemo, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
-import { MENU, filterMenu, hasPermission, requiredPermission, withPassportConsole, type MenuNode } from "../menu";
+import { MENU, filterMenu, hasPermission, menuLocation, requiredPermission, withPassportPermissions, type MenuNode } from "../menu";
 import { adminApi } from "../api";
 import { chatApi, PRESENCE_KEY, type ChatPresence } from "../pages/chat/chatApi";
 import { ChatPresenceControl } from "../pages/chat/ChatPresenceControl";
@@ -14,20 +14,21 @@ import { isPassportMode, useAuthConfig, useStaffSession } from "../session";
 import { t } from "../i18n";
 import { BrandMark } from "./BrandMark";
 
-function toItems(nodes: MenuNode[]): MenuProps["items"] {
-  return nodes.map((n) => ({
-    key: n.path ?? n.key,
-    icon: n.icon,
-    // 外链（PASSPORT 模式的员工账号、角色与权限）新标签页打开 Passport 控制台
-    label: n.href ? (
-      <a href={n.href} target="_blank" rel="noopener noreferrer">
-        {n.label}
-      </a>
-    ) : (
-      n.label
-    ),
-    children: n.children ? toItems(n.children) : undefined,
-  }));
+type MenuItems = NonNullable<MenuProps["items"]>;
+
+/**
+ * 菜单数据转 AntD items：分组（group）展开时是带标题的 type: "group"；侧栏收起时只剩图标，分组标题换成分隔线（第一组前不加），
+ * 组内各项平铺（变更 iteration-5 #802）。
+ */
+export function toItems(nodes: MenuNode[], collapsed = false): MenuItems {
+  return nodes.flatMap((n, i): MenuItems => {
+    if (n.group) {
+      const children = toItems(n.children ?? [], collapsed);
+      if (!collapsed) return [{ type: "group", key: n.key, label: n.label, children }];
+      return i > 0 ? [{ type: "divider", key: `${n.key}-divider` }, ...children] : children;
+    }
+    return [{ key: n.path ?? n.key, icon: n.icon, label: n.label, children: n.children ? toItems(n.children, collapsed) : undefined }];
+  });
 }
 
 /** 侧栏收起状态按浏览器记住（只记用户点按钮的选择，窄屏自动收起不记）；存储不可用时按展开处理。 */
@@ -58,15 +59,23 @@ export function AdminLayout() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const passport = isPassportMode(config.data);
   const consoleUrl = config.data?.consoleUrl;
-  const appKey = config.data?.appKey;
   // 应急账号会话（Passport 不可用时才用）：会话到期等 401 回本地登录页，不跳 Passport。会话失效后 react-query 仍保留上次的数据
   const breakGlass = !!session.data?.breakGlass;
-  // 应急会话的权限来自本地角色，Passport 多半不可用：员工账号、角色两项留在站内（员工账号页在 PASSPORT 模式下只有“应急账号”一节可操作）
-  const menu = useMemo(
-    () => (passport && consoleUrl && !breakGlass ? withPassportConsole(MENU, consoleUrl, appKey) : MENU),
-    [passport, consoleUrl, appKey, breakGlass],
-  );
-  const items = useMemo(() => toItems(filterMenu(menu, new Set(session.data?.permissions ?? []))), [menu, session.data?.permissions]);
+  // 应急会话的权限来自本地角色（system:account 等），两项按本地权限码；其他 PASSPORT 会话按 Passport 权限码（页面都是只读视图）
+  const menu = useMemo(() => (passport && consoleUrl && !breakGlass ? withPassportPermissions(MENU) : MENU), [passport, consoleUrl, breakGlass]);
+  const visibleMenu = useMemo(() => filterMenu(menu, new Set(session.data?.permissions ?? [])), [menu, session.data?.permissions]);
+  const items = useMemo(() => toItems(visibleMenu, collapsed), [visibleMenu, collapsed]);
+  const here = useMemo(() => menuLocation(location.pathname, visibleMenu), [location.pathname, visibleMenu]);
+  // 子菜单展开受控：进入页面（含详情页、书签直达）时展开其所在子菜单，用户手动展开 / 收起的保留
+  const [openKeys, setOpenKeys] = useState<string[]>(here.openKeys);
+  const [openedFor, setOpenedFor] = useState(here);
+  if (openedFor !== here) {
+    // 渲染中按新位置补展开（React 推荐的“随 props 调整 state”写法，不用 effect）
+    setOpenedFor(here);
+    if (!here.openKeys.every((k) => openKeys.includes(k))) setOpenKeys([...new Set([...openKeys, ...here.openKeys])]);
+  }
+  // 收起时子菜单是悬停弹出，单独记弹出状态，不动展开时的 openKeys
+  const [popupKeys, setPopupKeys] = useState<string[]>([]);
   const unauthenticated = session.error instanceof ApiError && session.error.isUnauthenticated;
   const returnTo = location.pathname + location.search;
   useEffect(() => {
@@ -146,7 +155,9 @@ export function AdminLayout() {
           mode="inline"
           theme="dark"
           items={items}
-          selectedKeys={[location.pathname]}
+          selectedKeys={here.selectedKey ? [here.selectedKey] : []}
+          openKeys={collapsed ? popupKeys : openKeys}
+          onOpenChange={(keys) => (collapsed ? setPopupKeys(keys) : setOpenKeys(keys))}
           onClick={({ key }) => key.startsWith("/") && navigate(key)}
         />
       </Layout.Sider>

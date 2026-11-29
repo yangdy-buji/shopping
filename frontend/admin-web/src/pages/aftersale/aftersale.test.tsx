@@ -70,8 +70,10 @@ describe("售后处理（异常队列）", () => {
   });
 
   it("菜单：售后处理与验收权限其一可见；工具函数", () => {
-    expect(filterMenu(MENU, new Set(["aftersale:inspect"])).find((m) => m.key === "cs")?.children?.map((c) => c.path)).toEqual(["/aftersales"]);
-    expect(filterMenu(MENU, new Set(["aftersale:handle"])).find((m) => m.key === "cs")?.children).toHaveLength(1);
+    // 菜单分组后（变更 iteration-5 #802）客服在“零售运营”分组内
+    const cs = (p: string) => filterMenu(MENU, new Set([p])).flatMap((g) => g.children ?? []).find((m) => m.key === "cs");
+    expect(cs("aftersale:inspect")?.children?.map((c) => c.path)).toEqual(["/aftersales"]);
+    expect(cs("aftersale:handle")?.children).toHaveLength(1);
     expect(fmt(null)).toBe("—");
     expect(fmt(usd("1.00"))).toBe("$1.00");
   });

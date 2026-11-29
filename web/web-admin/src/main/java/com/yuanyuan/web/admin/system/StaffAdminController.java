@@ -5,11 +5,14 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.user.api.AdminAccountApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
+import com.yuanyuan.user.api.StaffAuthProperties;
+import com.yuanyuan.user.api.StaffAuthProperties.StaffMode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,18 +34,34 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 系统设置：员工账号、角色与权限、审计日志（管理后台“系统设置”）。 */
+/**
+ * 系统设置：员工账号、角色与权限、审计日志（管理后台“系统设置”）。
+ *
+ * <p>PASSPORT 模式（变更 5-#785）下员工与角色在 Passport 管理，本地写接口一律 409；三个读接口（员工列表、角色列表、权限点目录）另接受
+ * Passport 侧的成员 / 角色管理权限，供后台只读查看本应用的员工与角色（变更 iteration-5 #803）。PASSPORT 模式下员工列表的登录邮箱按
+ * {@link PiiMasker#maskEmail} 掩码（只读查看不需要完整邮箱，完整信息在 Passport）。
+ */
 @Tag(name = "admin-system")
 @RestController
 @RequestMapping("/api/admin/v1/system")
 class StaffAdminController {
 
+    /**
+     * Passport 授权给本应用管理员的成员管理权限（来自 Passport 令牌，不在本地权限点目录 {@link Permissions#ALL}，不登记到 Passport）。
+     */
+    static final String PASSPORT_MEMBERS_MANAGE = "passport:members:manage";
+
+    /** Passport 授权给本应用管理员的角色管理权限（同上）。 */
+    static final String PASSPORT_ROLES_MANAGE = "passport:roles:manage";
+
     private final AdminAccountApi accounts;
     private final AuditApi audit;
+    private final StaffAuthProperties auth;
 
-    StaffAdminController(AdminAccountApi accounts, AuditApi audit) {
+    StaffAdminController(AdminAccountApi accounts, AuditApi audit, StaffAuthProperties auth) {
         this.accounts = accounts;
         this.audit = audit;
+        this.auth = auth;
     }
 
     record CreateAccountRequest(
@@ -76,13 +95,20 @@ class StaffAdminController {
             Instant createdAt) {}
 
     @Operation(summary = "员工账号列表")
-    @RequirePermission(Permissions.SYSTEM_ACCOUNT)
+    @RequirePermission({Permissions.SYSTEM_ACCOUNT, PASSPORT_MEMBERS_MANAGE})
     @GetMapping("/accounts")
     PageResult<AccountItem> listAccounts(
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
         PageResult<AdminAccountApi.AccountView> r = accounts.listAccounts(new PageQuery(page, size));
+        boolean mask = auth.staffMode() == StaffMode.PASSPORT;
         return new PageResult<>(
-                r.items().stream().map(StaffAdminController::item).toList(), r.total(), r.page(), r.size());
+                r.items().stream()
+                        .map(StaffAdminController::item)
+                        .map(a -> mask ? masked(a) : a)
+                        .toList(),
+                r.total(),
+                r.page(),
+                r.size());
     }
 
     @Operation(
@@ -150,7 +176,12 @@ class StaffAdminController {
     }
 
     @Operation(summary = "角色列表")
-    @RequirePermission({Permissions.SYSTEM_ROLE, Permissions.SYSTEM_ACCOUNT})
+    @RequirePermission({
+        Permissions.SYSTEM_ROLE,
+        Permissions.SYSTEM_ACCOUNT,
+        PASSPORT_ROLES_MANAGE,
+        PASSPORT_MEMBERS_MANAGE
+    })
     @GetMapping("/roles")
     List<RoleItem> roles() {
         return accounts.listRoles().stream().map(StaffAdminController::role).toList();
@@ -176,7 +207,12 @@ class StaffAdminController {
     }
 
     @Operation(summary = "权限点目录")
-    @RequirePermission({Permissions.SYSTEM_ROLE, Permissions.SYSTEM_ACCOUNT})
+    @RequirePermission({
+        Permissions.SYSTEM_ROLE,
+        Permissions.SYSTEM_ACCOUNT,
+        PASSPORT_ROLES_MANAGE,
+        PASSPORT_MEMBERS_MANAGE
+    })
     @GetMapping("/permissions")
     List<Permissions.Definition> permissions() {
         return accounts.listPermissions();
@@ -220,6 +256,17 @@ class StaffAdminController {
                 v.mfaEnrolled(),
                 v.roles().stream().map(StaffAdminController::role).toList(),
                 v.lastLoginAt());
+    }
+
+    private static AccountItem masked(AccountItem a) {
+        return new AccountItem(
+                a.accountId(),
+                a.loginEmail() == null ? null : PiiMasker.maskEmail(a.loginEmail()),
+                a.name(),
+                a.status(),
+                a.mfaEnrolled(),
+                a.roles(),
+                a.lastLoginAt());
     }
 
     private static RoleItem role(AdminAccountApi.RoleView r) {

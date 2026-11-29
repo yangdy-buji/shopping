@@ -501,6 +501,68 @@ class PassportLoginIntegrationTest {
         assertThat(b2bRules.assignableStaff()).anyMatch(s -> s.staffId() == id && s.lead());
     }
 
+    /**
+     * 变更 iteration-5 #803：PASSPORT 模式下后台只读查看本应用的员工与角色。员工列表、角色列表、权限点目录三个读接口另接受 Passport 的
+     * passport:members:manage / passport:roles:manage；邮箱掩码；应急账号一节与全部写接口仍只认 system:account / system:role。
+     */
+    @Test
+    void passportMemberAdminsCanReadStaffAndRolesButNotWrite() throws Exception {
+        String sub = sub();
+        String mail = email("ro");
+        Browser members = new Browser();
+        login(members, "/", sub, mail, List.of("passport:members:manage", "passport:roles:manage"), c -> {});
+
+        HttpResponse<String> list = members.get("/api/admin/v1/system/accounts?size=100");
+        assertThat(list.statusCode()).as(list.body()).isEqualTo(200);
+        long id = ((Number) account(sub).get("id")).longValue();
+        JsonNode me = null;
+        for (JsonNode a : JSON.readTree(list.body()).get("items")) {
+            if (a.get("accountId").asString().equals(String.valueOf(id))) {
+                me = a;
+            }
+        }
+        assertThat(me).as(list.body()).isNotNull();
+        assertThat(me.get("loginEmail").asString())
+                .isEqualTo(com.yuanyuan.common.pii.PiiMasker.maskEmail(mail))
+                .isNotEqualTo(mail);
+        assertThat(list.body()).doesNotContain(mail);
+        // 权限快照仍按 Passport 令牌（变更 5-#788），前端据此对照本地角色显示中文名
+        assertThat(JSON.convertValue(me.get("roles").get(0).get("permissions"), List.class))
+                .containsExactlyInAnyOrder("passport:members:manage", "passport:roles:manage");
+
+        assertThat(members.get("/api/admin/v1/system/roles").statusCode()).isEqualTo(200);
+        assertThat(members.get("/api/admin/v1/system/permissions").statusCode()).isEqualTo(200);
+        // 应急账号一节、写接口：不放行（写接口在权限检查就被拒，不到 409）
+        assertThat(members.get("/api/admin/v1/system/accounts/break-glass").statusCode())
+                .isEqualTo(403);
+        assertThat(members.post(
+                                "/api/admin/v1/system/accounts",
+                                "{\"loginEmail\":\"x@staff.test\",\"name\":\"X\",\"roleIds\":[]}")
+                        .statusCode())
+                .isEqualTo(403);
+        assertThat(members.post("/api/admin/v1/system/roles", "{\"name\":\"R\",\"permissions\":[]}")
+                        .statusCode())
+                .isEqualTo(403);
+        assertThat(members.post("/api/admin/v1/system/accounts/" + id + "/disable", "")
+                        .statusCode())
+                .isEqualTo(403);
+
+        // 只有角色管理权限：能看角色与权限点，看不到员工列表
+        Browser rolesOnly = new Browser();
+        login(rolesOnly, sub(), List.of("passport:roles:manage"));
+        assertThat(rolesOnly.get("/api/admin/v1/system/roles").statusCode()).isEqualTo(200);
+        assertThat(rolesOnly.get("/api/admin/v1/system/permissions").statusCode())
+                .isEqualTo(200);
+        assertThat(rolesOnly.get("/api/admin/v1/system/accounts").statusCode()).isEqualTo(403);
+
+        // 普通员工：都看不到
+        Browser plain = new Browser();
+        login(plain, sub(), List.of("trade:order:read"));
+        assertThat(plain.get("/api/admin/v1/system/accounts").statusCode()).isEqualTo(403);
+        assertThat(plain.get("/api/admin/v1/system/roles").statusCode()).isEqualTo(403);
+        assertThat(plain.get("/api/admin/v1/system/permissions").statusCode()).isEqualTo(403);
+    }
+
     @Test
     void starPermissionGrantsEverything() throws Exception {
         Browser all = new Browser();

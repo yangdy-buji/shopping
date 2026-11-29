@@ -355,6 +355,8 @@ class AccountFlowIntegrationTest {
                 .doesNotContain("system:account");
         assertThat(ops.get("/api/admin/v1/system/accounts").statusCode()).isEqualTo(403);
         assertThat(ops.get("/api/admin/v1/session").statusCode()).isEqualTo(200);
+        // LOCAL 模式员工列表的邮箱不掩码（管理员要把初始密码交给本人；PASSPORT 模式才掩码，变更 iteration-5 #803）
+        assertThat(admin.get("/api/admin/v1/system/accounts?size=100").body()).contains("\"ops@example.test\"");
 
         // 审计
         assertThat(body(admin.get("/api/admin/v1/system/audit-logs?action=system:account:create"))

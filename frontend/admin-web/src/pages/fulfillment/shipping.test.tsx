@@ -34,7 +34,7 @@ describe("发货中心", () => {
 
   it("菜单按 fulfillment:ship 显示；CSV 行数不含表头", () => {
     const menu = filterMenu(MENU, new Set(["fulfillment:ship"]));
-    expect(menu.flatMap((m) => m.children ?? []).map((c) => c.path)).toContain("/fulfillment/shipping");
+    expect(menu.flatMap((g) => g.children ?? []).flatMap((m) => m.children ?? []).map((c) => c.path)).toContain("/fulfillment/shipping");
     expect(csvRowCount("deliveryNo,carrierCode\nDL1,USPS\n\nDL2,UPS\n")).toBe(2);
   });
 

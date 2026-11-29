@@ -54,6 +54,7 @@ describe("评价管理", () => {
   it("菜单：review:moderate 或 review:reply 可见", () => {
     const find = (perms: string[]) =>
       filterMenu(MENU, new Set(perms))
+        .flatMap((g) => g.children ?? [])
         .flatMap((n) => n.children ?? [n])
         .some((n) => n.key === "customer-reviews");
     expect(find(["review:moderate"])).toBe(true);
