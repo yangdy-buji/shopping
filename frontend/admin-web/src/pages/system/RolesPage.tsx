@@ -40,7 +40,8 @@ function PassportRolesView({ href }: { href?: string }) {
       <Table<RoleItem>
         rowKey="roleId"
         size="middle"
-        sticky
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 370px)" }}
         loading={roles.isPending}
         dataSource={roles.data}
         pagination={false}

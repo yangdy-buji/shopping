@@ -41,7 +41,8 @@ function PassportAccountsView({ href }: { href?: string }) {
       <Table<AccountItem>
         rowKey="accountId"
         size="middle"
-        sticky
+        sticky={{ offsetHeader: 56 }}
+        scroll={{ y: "calc(100vh - 430px)" }}
         loading={accounts.isPending}
         dataSource={accounts.data?.items}
         pagination={{ current: page, pageSize: 20, total: accounts.data?.total, onChange: setPage, showTotal: (n) => t("共 {{count}} 人", { count: n }) }}
