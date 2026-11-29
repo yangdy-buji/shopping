@@ -49,6 +49,7 @@ function renderAt(path: string) {
           <Route path="/" element={<AdminLayout />}>
             <Route index element={<p>dashboard</p>} />
             <Route path="payment/ops" element={<p>ops</p>} />
+            <Route path="payment/ops/:id" element={<p>ops detail</p>} />
             <Route path="system/accounts" element={<p>accounts page</p>} />
           </Route>
         </Routes>
@@ -201,17 +202,40 @@ describe("AdminLayout", () => {
     expect(screen.queryByText(/当前为应急账号登录/)).toBeNull();
   });
 
-  it("system menu links to passport console", async () => {
+  it("passport mode: 员工账号、角色与权限是站内菜单项（只读视图，变更 iteration-5 #803）", async () => {
     routes({
       "GET /api/admin/v1/auth/config": [200, PASSPORT_CONFIG],
       "GET /api/admin/v1/session": [200, { staffId: "1", displayName: "Ann", permissions: ["passport:members:manage", "passport:roles:manage"], authMode: "PASSPORT" }],
     });
     renderAt("/");
     fireEvent.click(await screen.findByText("系统设置"));
-    const members = await screen.findByRole("link", { name: "员工账号" });
-    expect(members.getAttribute("href")).toBe("https://passport.example.test/apps/shopping/members");
-    expect(members.getAttribute("target")).toBe("_blank");
-    expect(screen.getByRole("link", { name: "角色与权限" }).getAttribute("href")).toBe("https://passport.example.test/apps/shopping/roles");
+    expect(await screen.findByRole("menuitem", { name: "员工账号" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "角色与权限" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "员工账号" })).toBeNull();
+  });
+
+  it("侧栏按分组显示标题，无权的分组整组隐藏；收起后不显示分组标题（变更 iteration-5 #802）", async () => {
+    respond(200, { staffId: "1", displayName: "Fin Ann", roles: ["finance"], permissions: ["payment:read", "settlement:read"] });
+    const { container } = renderAt("/");
+    expect(await screen.findByText("Fin Ann")).toBeTruthy();
+    expect(screen.getByText("零售运营")).toBeTruthy();
+    expect(screen.getByText("资金与风控")).toBeTruthy();
+    expect(screen.queryByText("B2B 贸易")).toBeNull();
+    expect(screen.queryByText("平台与系统")).toBeNull();
+    fireEvent.click(container.querySelector(".ant-layout-sider-trigger")!);
+    await waitFor(() => expect(screen.queryByText("资金与风控")).toBeNull());
+    expect(screen.queryByText("零售运营")).toBeNull();
+    expect(container.querySelector(".ant-menu-item-divider")).toBeTruthy();
+  });
+
+  it("打开详情页时展开所在子菜单并选中列表页", async () => {
+    respond(200, { staffId: "1", displayName: "Fin Ann", roles: ["finance"], permissions: ["payment:read", "settlement:read"] });
+    renderAt("/payment/ops/PAY-1");
+    expect(await screen.findByText("Fin Ann")).toBeTruthy();
+    const item = await screen.findByRole("menuitem", { name: "支付与退款" });
+    expect(item.className).toContain("ant-menu-item-selected");
+    // 资金与结算未展开：其子项不在文档里
+    expect(screen.queryByRole("menuitem", { name: "账本查询" })).toBeNull();
   });
 
   it("passport logout goes to the Passport end-session url", async () => {

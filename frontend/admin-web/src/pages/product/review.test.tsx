@@ -36,7 +36,9 @@ describe("商品审核", () => {
   it("菜单：商品审核与召回单需要 product:review", () => {
     const menu = filterMenu(MENU, new Set(["product:review"]));
     // 发品提交记录的列表接口接受 listing:submission 或 product:review，菜单与之一致（变更 iteration-5 #770）
-    expect(menu[1].children?.map((c) => c.key)).toEqual(["product-reviews", "recalls", "listing-submissions", "listing-inspection"]);
+    // 菜单分组后（变更 iteration-5 #802）商品在“零售运营”分组内，组内按使用频率排
+    const product = menu.flatMap((g) => g.children ?? []).find((m) => m.key === "product");
+    expect(product?.children?.map((c) => c.key)).toEqual(["product-reviews", "listing-submissions", "listing-inspection", "recalls"]);
   });
 
   it("产品提交：通过与驳回（须填原因）", async () => {
