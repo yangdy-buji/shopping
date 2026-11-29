@@ -13,6 +13,8 @@
 外部渠道全部是模拟服务；不访问真实 Stripe / EasyPost。
 
 数据：合成目录（仓库、两个商品）首次运行时创建，ID 记在状态文件（缺省 ~/.config/yuanyuan/staging-synthetic.json），之后复用并在可售不足时补货；
+主图用 staging 上已有的演示商品图（买家搜索 / 首页楼层里第一个 http(s) 的 mainImage，跳过合成商品与占位图），取不到时退回占位图；
+复用时主图不同就改成该图（不上传：对象存储的上传地址在 staging 机器上不可达；staging 走查“合成商品破图”）。
 买家每次新建（退款率风控按账号计）；满减活动与券模板每次新建、结束时置为 ENDED。
 
 已知风险的处理（同迭代 3 演示，变更 iteration-3 #141、#142）：
@@ -68,6 +70,11 @@ SECRETS_DIR = Path(os.environ.get("SHOP_SECRETS_DIR", Path.home() / ".config" / 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) Chrome/130.0 Safari/537.36 yuanyuan-synthetic"
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 SCENARIOS = ("order", "cancel", "return", "promo")
+# 取不到演示商品图时的占位主图（不存在的地址，买家站显示破图；只作最后的回退）
+PLACEHOLDER_IMAGE = "https://img.example.invalid/synthetic.png"
+# 编辑产品（PUT /api/admin/v1/product-library/products/{id}）时从详情原样带回的字段；主图、媒体与 version 单独处理
+PRODUCT_FIELDS = ("familyId", "type", "gtin", "brandId", "modelNumber", "title", "variantAttrs", "attrs", "detailHtml", "taxCode",
+                  "weightLb", "compliance", "shipRestriction", "bulletPoints", "inTheBox", "netContent")
 
 
 class SyntheticError(RuntimeError):
@@ -122,6 +129,39 @@ class Client:
         return self.request("PUT", path, body, **kw)[1]
 
 
+def image_cards(node):
+    """递归找出接口返回里带 mainImage 的商品卡（搜索结果 items、首页楼层里的商品）。"""
+    if isinstance(node, dict):
+        if "mainImage" in node:
+            yield node
+        for v in node.values():
+            yield from image_cards(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from image_cards(v)
+
+
+def pick_demo_image(*responses) -> str | None:
+    """第一张可用的演示商品主图：http(s)，不是占位图（example.invalid），也不是合成商品自己的图。"""
+    for body in responses:
+        for card in image_cards(body):
+            url = str(card.get("mainImage") or "").strip()
+            title = str(card.get("title") or card.get("name") or "")
+            if re.match(r"^https?://[^\s]+$", url) and ".invalid/" not in url and not title.startswith("Synthetic"):
+                return url
+    return None
+
+
+def product_update_body(detail: dict, image: str) -> dict:
+    """按产品详情拼编辑请求：其余字段原样带回（带 version 乐观锁），只换主图；媒体按原样转成 MediaInput。"""
+    body = {k: detail.get(k) for k in PRODUCT_FIELDS}
+    body["requestId"] = str(uuid.uuid4())
+    body["version"] = detail["version"]
+    body["mainImage"] = image
+    body["media"] = [{"mediaType": m.get("mediaType"), "url": m.get("url"), "altText": m.get("altText")} for m in detail.get("media") or []]
+    return body
+
+
 def read_kv(path: Path) -> dict:
     out = {}
     if path.exists():
@@ -169,6 +209,7 @@ class Synthetic:
         self.orders: list[str] = []
         self.scenario = "-"
         self.original_setting = None
+        self._image: str | None = None
 
     # ------------------------------------------------ 输出
 
@@ -281,12 +322,54 @@ class Synthetic:
         if st.get("warehouseId") and self.offer_on_shelf(st.get("kettle")) and self.offer_on_shelf(st.get("filter")):
             self.wh, self.kettle, self.filter, self.zip = st["warehouseId"], st["kettle"], st["filter"], st.get("zip", "08817")
             print(f"  复用仓库 {self.wh}、商品 {self.kettle} / {self.filter}")
+            for offer in (self.kettle, self.filter):
+                self.ensure_image(offer)
         else:
             self.create_catalog()
         for offer in (self.kettle, self.filter):
             if self.stock(offer)["available"] < 10:
                 self.inbound(offer, 30)
                 print(f"  商品 {offer} 补货 30 件")
+
+    def demo_image(self) -> str:
+        """staging 上已有的演示商品图（经买家接口，不登录）；取不到时用占位图，不中止合成流量。"""
+        if self._image is None:
+            self._image = PLACEHOLDER_IMAGE
+            guest = Client(STAGING["buyer"], "/api/buyer/v1/auth/providers")
+            bodies = []
+            for path in ("/api/buyer/v1/catalog/search?size=48", "/api/buyer/v1/catalog/home"):
+                try:
+                    status, body = guest.request("GET", path, check=False)
+                except (OSError, ValueError) as e:  # urllib.error.URLError 是 OSError
+                    print(f"  取演示商品图失败（{path}）：{e}", file=sys.stderr)
+                    continue
+                if status == 200:
+                    bodies.append(body)
+            picked = pick_demo_image(*bodies)
+            if picked:
+                self._image = picked
+            print(f"  合成商品主图：{'演示商品图 ' + picked if picked else '未取到演示商品图，用占位图'}")
+        return self._image
+
+    def ensure_image(self, offer):
+        """复用的合成商品：主图不是演示商品图时改过去（编辑产品不进内容审核；改后确认仍在售）。失败只告警。"""
+        image = self.demo_image()
+        if image == PLACEHOLDER_IMAGE:
+            return
+        a = self.admin
+        try:
+            product = (a.get(f"/api/admin/v1/offers/{self.q(offer)}") or {}).get("productId")
+            if not product:
+                return
+            path = f"/api/admin/v1/product-library/products/{self.q(str(product))}"
+            detail = a.get(path)
+            if detail.get("mainImage") == image:
+                return
+            a.put(path, product_update_body(detail, image))
+            self.wait(lambda: self.offer_on_shelf(offer), 60, f"offer {offer} 改主图后在售")
+            print(f"  商品 {offer} 主图改为演示商品图")
+        except (SyntheticError, KeyError) as e:
+            print(f"  商品 {offer} 改主图失败（不影响合成流量）：{e}", file=sys.stderr)
 
     def offer_on_shelf(self, offer) -> bool:
         if not offer:
@@ -326,7 +409,7 @@ class Synthetic:
             "/api/admin/v1/product-library/products",
             {
                 "requestId": f"syn-{self.tag}-{sku}", "familyId": family, "type": "GOODS", "modelNumber": f"SYN-{self.tag}-{sku}",
-                "title": title, "variantAttrs": [], "attrs": [], "weightLb": weight, "mainImage": "https://img.example.invalid/synthetic.png",
+                "title": title, "variantAttrs": [], "attrs": [], "weightLb": weight, "mainImage": self.demo_image(),
             },
         )["productId"]
         offer = a.post(

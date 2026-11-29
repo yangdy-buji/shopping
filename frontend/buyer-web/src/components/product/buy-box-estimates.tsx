@@ -95,6 +95,8 @@ export function DeliveryEstimateBox({ offerId, quantity = 1 }: { offerId: string
 
   const check = async (z: string) => {
     if (!/^\d{5}$/.test(z)) {
+      // 格式错误时清掉上一次的送达结果，只留错误提示（staging 走查 B3-1）
+      setResult(null);
       setMessage(tr("enterZip"));
       return;
     }

@@ -29,7 +29,7 @@ class SecurityHeadersFilterTest {
         assertThat(plain.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
         assertThat(plain.getHeader("Strict-Transport-Security")).isNull();
         assertThat(run("/webhooks/stripe", "https").getHeader("Strict-Transport-Security"))
-                .startsWith("max-age=");
+                .isEqualTo("max-age=31536000");
         assertThat(run("/open/v1/listings", null).getHeader("X-Frame-Options")).isEqualTo("DENY");
         assertThat(run("/skills/listing.zip", null).getHeader("Cross-Origin-Resource-Policy"))
                 .isEqualTo("same-origin");

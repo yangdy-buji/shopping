@@ -119,6 +119,11 @@ class BuyerOrderService implements BuyerOrderApi {
     }
 
     @Override
+    public void requireOwned(long userId, String orderNo) {
+        owned(userId, orderNo);
+    }
+
+    @Override
     public void cancel(long userId, String orderNo, String reason) {
         TradeOrderRow o = owned(userId, orderNo);
         if (OrderStatus.CLOSED.name().equals(o.status)) {

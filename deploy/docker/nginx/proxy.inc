@@ -23,3 +23,5 @@ proxy_set_header X-Edge-Key $shop_edge_key;
 proxy_set_header X-Edge-Client-IP $shop_edge_client_ip;
 # 读超时 30s 不在本文件：同一 location 内重复写 proxy_read_timeout 会报错，聊天事件流（SSE）要在 location 里改成 900s；
 # 各 server 块在 server 级写 proxy_read_timeout 30s，location 用正则单独覆盖
+# HSTS 只由网关下发（gateway.conf.template 的 $shop_hsts；staging 走查 SEC7-1）：去掉上游带的，避免一个响应两条且值不同
+proxy_hide_header Strict-Transport-Security;

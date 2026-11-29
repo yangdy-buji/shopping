@@ -408,6 +408,7 @@ class FulfillmentFlowIntegrationTest {
             assertThat(p.deliveredZip()).isEqualTo("94110"); // 模拟服务签收地 = 收货邮编
             assertThat(p.signatureObtained()).isTrue();
         });
+        ownOrder(main);
         HttpResponse<String> tr = buyer.get("/api/buyer/v1/orders/" + main.orderNo() + "/tracking");
         assertThat(tr.statusCode()).as(tr.body()).isEqualTo(200);
         JsonNode first = body(tr).get(0);
@@ -789,6 +790,7 @@ class FulfillmentFlowIntegrationTest {
                 .untilAsserted(() -> assertThat(mail.sent)
                         .anySatisfy(m -> assertThat(m.subject()).contains("Action needed")));
 
+        ownOrder(consent);
         HttpResponse<String> list = buyer.get("/api/buyer/v1/orders/" + consent.orderNo() + "/delay-notices");
         assertThat(body(list).get(0).get("respondable").asBoolean()).isTrue();
         HttpResponse<String> ok = buyer.post(
@@ -1487,6 +1489,22 @@ class FulfillmentFlowIntegrationTest {
                         + AccountFlowIntegrationTest.totp(
                                 first.get("totpSecret").asString(), 0) + "\"}");
         assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+    }
+
+    /**
+     * 买家物流 / 延迟通知接口按订单归属校验（他人或不存在的订单 404，变更 5-#792）：本类的订单只在履约侧落库，
+     * 调买家接口前补一行属于登录买家的交易子单（只有归属判定读的列有意义）。
+     */
+    void ownOrder(Paid p) {
+        jdbc.sql(
+                        "INSERT IGNORE INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, fulfillment_type,"
+                                + " split_key, warehouse_id, delivery_by, status, flow_code, order_flow_type, flow_version, stage,"
+                                + " stage_entered_at, item_amount, freight_amount, pay_amount, created_at, updated_at)"
+                                + " VALUES (?, ?, ?, ?, 1, 1, 'PHYSICAL', 'g', 1, 'PLATFORM', 'WAIT_SHIP', 'BUILTIN_V1',"
+                                + " 'PHYSICAL_PLATFORM', 1, 'WAIT_SHIP', UTC_TIMESTAMP(3), 0.00, 0.00, 0.00, UTC_TIMESTAMP(3),"
+                                + " UTC_TIMESTAMP(3))")
+                .params(itemSeq.incrementAndGet() + 9_000_000_000L, p.orderNo(), p.parentOrderNo(), buyerId)
+                .update();
     }
 
     String buyerLogin(String email) throws Exception {

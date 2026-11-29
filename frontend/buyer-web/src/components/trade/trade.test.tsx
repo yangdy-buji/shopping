@@ -703,6 +703,35 @@ describe("Orders", () => {
     expect(await screen.findByText(/received your cancellation request/)).toBeTruthy();
   });
 
+  it("冷静期内取消：刷新后已关闭时提示已取消、退款在途；仍在处理时提示正在取消；零元单不提退款（staging 走查 B13-1）", async () => {
+    const future = new Date(Date.now() + 10 * 60_000).toISOString();
+    const cooling = (over: Parameters<typeof orderDetail>[0] = {}) =>
+      orderDetail({ status: "WAIT_SHIP", statusText: "Ordered", actions: [{ code: "CANCEL_AFTER_PAY", enabled: true, deadline: future }], ...over });
+    const closed = (over: Parameters<typeof orderDetail>[0] = {}) =>
+      orderDetail({ status: "CLOSED", statusText: "Canceled · Refunded", actions: [], ...over });
+    const cancelThenServe = async (before: unknown, after: unknown) => {
+      serve({ path: "/api/buyer/v1/orders/S1", body: before });
+      render(<OrderDetailView orderNo="S1" />);
+      const button = await screen.findByRole("button", { name: "Cancel order" });
+      serve({ path: "/api/buyer/v1/orders/S1", body: after }, { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 204 });
+      fireEvent.click(button);
+    };
+
+    await cancelThenServe(cooling(), closed());
+    expect(await screen.findByText("Your order was canceled. Your refund is on its way to your original payment method.")).toBeTruthy();
+    expect(screen.queryByText(/being canceled/)).toBeNull();
+    cleanup();
+
+    await cancelThenServe(cooling(), cooling({ actions: [], progress: "CANCELLATION_IN_PROGRESS" }));
+    expect(await screen.findByText("Your order is being canceled. Your refund will go back to your original payment method.")).toBeTruthy();
+    cleanup();
+
+    const zero = { price: { ...orderDetail().price!, payAmount: { amount: "0.00", currency: "USD" } } };
+    await cancelThenServe(cooling(zero), closed({ ...zero, statusText: "Canceled" }));
+    expect(await screen.findByText("Your order was canceled.")).toBeTruthy();
+    expect(screen.queryByText(/refund is on its way/)).toBeNull();
+  });
+
   it("改地址：选择已保存地址 → 试算显示退款与预计送达 → 确认后刷新并提示", async () => {
     serve(
       { path: "/api/buyer/v1/orders/S1", body: paid() },

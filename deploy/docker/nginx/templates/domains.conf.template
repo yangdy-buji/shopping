@@ -24,9 +24,9 @@ server {
     set $web       web:8080;
     set $web_mgmt  web:8081;
     set $buyer_web buyer-web:${BUYER_WEB_PORT};
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Strict-Transport-Security $shop_hsts always;
+    add_header X-Content-Type-Options $shop_nosniff always;
+    add_header Referrer-Policy $shop_referrer_policy always;
 
     location /api/buyer/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     # 防洪两个桶（平台 SPI C2；gateway.conf.template）：超限返回 JSON 429 / 稍后重试页，带 Retry-After
@@ -56,9 +56,9 @@ server {
     proxy_read_timeout 30s;
     set $web       web:8080;
     set $admin_web admin-web:${ADMIN_WEB_PORT};
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header X-Frame-Options DENY always;
+    add_header Strict-Transport-Security $shop_hsts always;
+    add_header X-Content-Type-Options $shop_nosniff always;
+    add_header X-Frame-Options $shop_frame_options always;
 
     location /api/admin/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     # 客服聊天事件流（SSE，设计 22）：关闭缓冲、读超时 900s；正则 location 优先于上面的前缀 location，同样继承 proxy.inc
@@ -79,8 +79,8 @@ server {
     client_max_body_size 10m;
     proxy_read_timeout 30s;
     set $web web:8080;
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
+    add_header Strict-Transport-Security $shop_hsts always;
+    add_header X-Content-Type-Options $shop_nosniff always;
 
     location /open/                           { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location = /mcp                           { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
@@ -103,8 +103,8 @@ server {
     proxy_read_timeout 30s;
     set $web      web:8080;
     set $web_mgmt web:8081;
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
+    add_header Strict-Transport-Security $shop_hsts always;
+    add_header X-Content-Type-Options $shop_nosniff always;
 
     location = /healthz { include /etc/nginx/conf.d/edge-clean.inc; proxy_pass http://$web_mgmt/actuator/health/readiness; }
     location ~ ^/api/b2b/v1/chat/sessions/[^/]+/events$ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; proxy_buffering off; proxy_cache off; proxy_read_timeout 900s; }
@@ -120,8 +120,8 @@ server {
     client_max_body_size 10m;
     proxy_read_timeout 30s;
     set $web web:8080;
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
+    add_header Strict-Transport-Security $shop_hsts always;
+    add_header X-Content-Type-Options $shop_nosniff always;
 
     location /webhooks/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /          { return 404; }
@@ -138,9 +138,9 @@ server {
     proxy_read_timeout 30s;
     set $web       web:8080;
     set $buyer_web buyer-web:${BUYER_WEB_PORT};
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Strict-Transport-Security $shop_hsts always;
+    add_header X-Content-Type-Options $shop_nosniff always;
+    add_header Referrer-Policy $shop_referrer_policy always;
 
     location ~ "^/([A-Za-z0-9]{4,10})$" {
         ${GW_GO_LIMIT}
@@ -163,8 +163,8 @@ server {
     listen ${GW_LISTEN};
     server_name ${SHOP_HOST_STATIC};
     set $minio minio:9000;
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
+    add_header Strict-Transport-Security $shop_hsts always;
+    add_header X-Content-Type-Options $shop_nosniff always;
 
     location /product/ {
         limit_except GET HEAD { deny all; }
@@ -175,8 +175,8 @@ server {
         proxy_set_header Cookie "";
         proxy_hide_header Set-Cookie;
         proxy_http_version 1.1;
-        add_header Strict-Transport-Security "max-age=31536000" always;
-        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security $shop_hsts always;
+        add_header X-Content-Type-Options $shop_nosniff always;
         add_header Cache-Control "public, max-age=86400" always;
     }
     location /assets/ {
@@ -188,8 +188,8 @@ server {
         proxy_set_header Cookie "";
         proxy_hide_header Set-Cookie;
         proxy_http_version 1.1;
-        add_header Strict-Transport-Security "max-age=31536000" always;
-        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security $shop_hsts always;
+        add_header X-Content-Type-Options $shop_nosniff always;
         add_header Cache-Control "public, max-age=86400" always;
     }
     location / { return 404; }
@@ -202,8 +202,8 @@ server {
     server_name ${SHOP_HOST_MEDIA};
     client_max_body_size 20m;
     set $minio minio:9000;
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
+    add_header Strict-Transport-Security $shop_hsts always;
+    add_header X-Content-Type-Options $shop_nosniff always;
 
     location /${GATEWAY_S3_BUCKET}/ {
         set $shop_media_deny 1;
@@ -228,7 +228,7 @@ server {
     server_name ${SHOP_HOST_OPS};
     set $lgtm lgtm:3000;
     ${GW_OPS_ALLOW_LINES}
-    add_header X-Content-Type-Options nosniff always;
+    add_header X-Content-Type-Options $shop_nosniff always;
 
     location / {
         include /etc/nginx/conf.d/edge-clean.inc;

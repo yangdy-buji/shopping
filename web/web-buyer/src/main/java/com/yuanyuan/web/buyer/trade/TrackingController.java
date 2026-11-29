@@ -9,6 +9,7 @@ import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.DelayNoticeView;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.PackageTrackingView;
 import com.yuanyuan.fulfillment.api.DelayResponse;
+import com.yuanyuan.trade.api.BuyerOrderApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,7 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 买家端物流（买家端 #11 订单详情按包裹展示运单号与物流、#12 物流详情）与 FTC 延迟通知回复（同意等待 / 取消并全额退款）。
- * orderNo 为子单号；只返回本人订单的数据（不属于本人返回空列表或 FUL_DELIVERY_NOT_FOUND）。
+ * orderNo 为子单号；先经交易校验订单属于本人，不存在或不属于本人 404 TRADE_ORDER_NOT_FOUND（与订单详情、收据、取消一致；
+ * staging 走查 SEC2-1，变更 iteration-5 #792），履约侧仍按买家过滤。
  */
 @Tag(name = "buyer-tracking")
 @RestController
@@ -33,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 class TrackingController {
 
     private final BuyerFulfillmentApi fulfillment;
+    private final BuyerOrderApi orders;
 
-    TrackingController(BuyerFulfillmentApi fulfillment) {
+    TrackingController(BuyerFulfillmentApi fulfillment, BuyerOrderApi orders) {
         this.fulfillment = fulfillment;
+        this.orders = orders;
     }
 
     record TrackingEventResponse(Instant eventTime, String status, String description, String location) {}
@@ -76,7 +80,9 @@ class TrackingController {
     @Operation(summary = "子单的包裹与物流轨迹（逐包裹）")
     @GetMapping("/tracking")
     List<PackageTrackingResponse> tracking(@PathVariable String orderNo, HttpServletRequest http) {
-        return fulfillment.getTracking(Auth.buyer(http).accountId(), orderNo).stream()
+        long buyerId = Auth.buyer(http).accountId();
+        orders.requireOwned(buyerId, orderNo);
+        return fulfillment.getTracking(buyerId, orderNo).stream()
                 .map(PackageTrackingResponse::of)
                 .toList();
     }
@@ -114,7 +120,9 @@ class TrackingController {
     @Operation(summary = "发货延迟通知（FTC），含是否可回复")
     @GetMapping("/delay-notices")
     List<DelayNoticeResponse> delayNotices(@PathVariable String orderNo, HttpServletRequest http) {
-        return fulfillment.listDelayNotices(Auth.buyer(http).accountId(), orderNo).stream()
+        long buyerId = Auth.buyer(http).accountId();
+        orders.requireOwned(buyerId, orderNo);
+        return fulfillment.listDelayNotices(buyerId, orderNo).stream()
                 .map(DelayNoticeResponse::of)
                 .toList();
     }

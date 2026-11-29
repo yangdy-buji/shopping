@@ -105,7 +105,8 @@ IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；�
 ### SSL/TLS 设置
 
 - SSL/TLS 加密模式：**Full (strict)**（Cloudflare 校验源站证书；不要用 Flexible：源站明文、后端会以为是 http）。
-- Edge Certificates：Always Use HTTPS 开、Minimum TLS Version 1.2、Automatic HTTPS Rewrites 开；HSTS 先不在 Cloudflare 开 `includeSubDomains` / preload（应用已下发 HSTS，staging 子域稳定后再考虑）。
+- Edge Certificates：Always Use HTTPS 开、Minimum TLS Version 1.2、Automatic HTTPS Rewrites 开；HSTS 不在 Cloudflare 开（网关已下发，见下）；`includeSubDomains` / preload 先不开，staging 子域稳定后再考虑。
+- 安全响应头的来源（staging 走查 SEC7-1，变更 iteration-5 #792）：`Strict-Transport-Security` 只由网关下发一条，值 `max-age=31536000`，只在 https（上游代理给的 `X-Forwarded-Proto: https` 或网关自己终止 TLS）时下发，旧端口 8000 / 8001（http）不下发；后端、buyer-web、admin-web、MinIO 自带的 HSTS 在网关去掉（`proxy.inc` / `edge-clean.inc` 的 `proxy_hide_header`）。`X-Content-Type-Options`、`Referrer-Policy`、`X-Frame-Options` 以应用下发的为准，网关只给上游没带的响应（网关自己的 404 / 429 页、静态资源）补上（`gateway.conf.template` 的 map）。每个响应每个头只出现一次。
 - **二级子域的边缘证书**：Universal SSL 只覆盖 `{base}` 与 `*.{base}`，不覆盖 `www.staging.{base}` 这类二级子域。staging 上 Cloudflare 时三选一：购买 Advanced Certificate Manager 为 `*.staging.{base}` 签边缘证书；或 staging 记录灰云 + 源站用 Let's Encrypt `*.staging.{base}`；或改用一级名（如 `www-staging.{base}`，用 `SHOP_HOST_*` 逐项覆盖即可）（#175，以后配 staging 时由用户选）。
 - 源站防绕过（建议）：主机防火墙 443 / 80 只放行 Cloudflare 网段（与 `GATEWAY_REALIP_FROM` 同一份列表），或开启 Authenticated Origin Pulls。开启后不能再有灰云的 A 记录指向本机。
 

@@ -23,6 +23,14 @@ public interface BuyerOrderApi {
     OrderDetailView detail(long userId, String orderNo);
 
     /**
+     * 子单是否属于该买家：不存在或不属于本人抛 TRADE_ORDER_NOT_FOUND（与 {@link #detail} 同一判定）。
+     * 物流轨迹、延迟通知等不经交易取数的买家接口先调它，越权与不存在的订单统一 404（staging 走查 SEC2-1，变更 iteration-5 #792）。
+     */
+    default void requireOwned(long userId, String orderNo) {
+        detail(userId, orderNo);
+    }
+
+    /**
      * 取消。待支付：先调支付 tryClose，CLOSABLE 则按父单关闭全部子单、释放库存与营销占用、发 OrderClosed（reason = BUYER_CANCEL）；
      * PAYING 抛 TRADE_PAYMENT_IN_PROGRESS。已付款未出库（迭代 3）：冷静期内发 OrderCancelRequested（BUYER_CANCEL_IN_COOLING，售后免审拦截后立即退款），
      * 冷静期后发 OrderCancelRequested（BUYER_CANCEL_REQUEST，拦截成功才退款，失败转退货并告知）；已有包裹出库抛 TRADE_CANCEL_NOT_ALLOWED。

@@ -303,7 +303,8 @@ class TradeMailListener {
         v.put("discountAmount", discount.signum() == 0 ? usd(BigDecimal.ZERO) : "-" + usd(discount));
         v.put("freightAmount", usd(freight));
         v.put("taxAmount", usd(tax));
-        v.put("taxNote", estimated ? " (estimated)" : "");
+        // 零元单（应付为 0）不提示税为估算，与页面一致（变更 iteration-5 #783；staging 走查 B8-1）；非零元单照旧
+        v.put("taxNote", estimated && total.signum() != 0 ? " (estimated)" : "");
         v.put("regulatoryFeeLine", reg.signum() == 0 ? "" : "State fees: " + usd(reg) + "\n");
         v.put("payAmount", usd(total));
         v.put("paymentMethod", paymentBrief == null ? "" : paymentBrief);

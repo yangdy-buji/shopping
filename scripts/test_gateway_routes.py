@@ -330,10 +330,118 @@ class PathGuardAndEdgeCleanTest(unittest.TestCase):
             has_proxy, has_clean = "conf.d/proxy.inc" in body, "edge-clean.inc" in body
             self.assertTrue(has_proxy != has_clean or "@" in body, body)
         clean = [l for l in (NGINX / "edge-clean.inc").read_text().splitlines() if not l.startswith("#") and l.strip()]
-        self.assertEqual(clean, ['proxy_set_header X-Edge-Key "";', 'proxy_set_header X-Edge-Client-IP "";'])
+        self.assertEqual(clean, ['proxy_set_header X-Edge-Key "";', 'proxy_set_header X-Edge-Client-IP "";',
+                                 "proxy_hide_header Strict-Transport-Security;"])
 
     def test_legacy_ports_healthz_cleaned(self):
         self.assertIn(self.CLEAN, block_for(self.conf, r"listen 8000;"))
+
+
+def nginx_blocks(conf):
+    """按 nginx 语法（引号、注释感知）切出每个 {…} 块，返回 [(块头, 本层语句列表)]；本层语句不含子块里的语句。"""
+    out, stack, stmt, i, n = [], [("<root>", [])], "", 0, len(conf)
+    while i < n:
+        c = conf[i]
+        if c in "'\"":
+            j = i + 1
+            while j < n and conf[j] != c:
+                j += 2 if conf[j] == "\\" else 1
+            stmt += conf[i : j + 1]
+            i = j + 1
+            continue
+        if c == "#":
+            while i < n and conf[i] != "\n":
+                i += 1
+            continue
+        if c == "{":
+            stack.append((" ".join(stmt.split()), []))
+            stmt = ""
+        elif c == "}":
+            if stmt.strip():
+                stack[-1][1].append(" ".join(stmt.split()))
+            stmt = ""
+            out.append(stack.pop())
+        elif c == ";":
+            stack[-1][1].append(" ".join(stmt.split()))
+            stmt = ""
+        else:
+            stmt += c
+        i += 1
+    return out
+
+
+class SecurityHeadersTest(unittest.TestCase):
+    """安全响应头每个响应只出现一次、值一致（staging 走查 SEC7-1）：HSTS 由网关统一下发（只在 https，旧端口不下发），
+    上游带的 HSTS 去掉；nosniff / Referrer-Policy / X-Frame-Options 只在上游没带时补。"""
+
+    VARS = {
+        "Strict-Transport-Security": "$shop_hsts",
+        "X-Content-Type-Options": "$shop_nosniff",
+        "Referrer-Policy": "$shop_referrer_policy",
+        "X-Frame-Options": "$shop_frame_options",
+    }
+    HOSTS = {
+        r"server_name www\.a\.test": ("Strict-Transport-Security", "X-Content-Type-Options", "Referrer-Policy"),
+        r"server_name admin\.a\.test": ("Strict-Transport-Security", "X-Content-Type-Options", "X-Frame-Options"),
+        r"server_name open\.a\.test": ("Strict-Transport-Security", "X-Content-Type-Options"),
+        r"server_name b2b-api\.a\.test": ("Strict-Transport-Security", "X-Content-Type-Options"),
+        r"server_name hooks\.a\.test": ("Strict-Transport-Security", "X-Content-Type-Options"),
+        r"server_name go\.a\.test": ("Strict-Transport-Security", "X-Content-Type-Options", "Referrer-Policy"),
+        r"server_name static\.a\.test": ("Strict-Transport-Security", "X-Content-Type-Options"),
+        r"server_name media\.a\.test": ("Strict-Transport-Security", "X-Content-Type-Options"),
+        # 旧端口是 http：server 级不加 HSTS（防洪页的 $shop_hsts 在 http 下为空，不输出）
+        r"listen 8000": ("X-Content-Type-Options", "Referrer-Policy"),
+        r"listen 8001": ("X-Content-Type-Options", "X-Frame-Options"),
+    }
+
+    def setUp(self):
+        self.conf = render()
+        self.blocks = nginx_blocks(self.conf)
+
+    def server(self, marker):
+        # server 块头都叫 server，按本层语句（server_name / listen）区分
+        (stmts,) = [st for head, st in self.blocks if head == "server" and any(re.fullmatch(marker, s) for s in st)]
+        return stmts
+
+    def test_maps_only_https_gets_hsts_and_fallbacks_apply_when_upstream_has_none(self):
+        self.assertRegex(self.conf, r'map \$shop_forwarded_proto \$shop_hsts \{\s*default "";\s*https\s+"max-age=31536000";\s*\}')
+        for upstream, var, value in (("x_content_type_options", "shop_nosniff", "nosniff"),
+                                     ("referrer_policy", "shop_referrer_policy", "strict-origin-when-cross-origin"),
+                                     ("x_frame_options", "shop_frame_options", "DENY")):
+            self.assertRegex(self.conf, rf'map \$upstream_http_{upstream} \${var} \{{\s*default "";\s*""\s+{value};\s*\}}')
+        self.assertNotRegex(self.conf, r"(?m)^\s*(add_header|map)[^#\n]*includeSubDomains")
+
+    def test_security_headers_use_the_map_variables_only(self):
+        for header, var in self.VARS.items():
+            for m in re.finditer(rf"add_header {header} (\S+)", self.conf):
+                self.assertEqual(m.group(1), var, header)
+
+    def test_upstream_hsts_is_hidden_wherever_the_gateway_proxies(self):
+        for inc in ("proxy.inc", "edge-clean.inc"):
+            self.assertIn("proxy_hide_header Strict-Transport-Security;", (NGINX / inc).read_text(), inc)
+        # location 里另写了 proxy_hide_header（Set-Cookie）时不再继承上一级，所以必须在同一个 location 里 include 两个文件之一
+        for head, stmts in self.blocks:
+            if any(s.startswith("proxy_pass ") for s in stmts):
+                includes = [s for s in stmts if s.startswith("include ")]
+                self.assertTrue(any(s.endswith(("conf.d/proxy.inc", "conf.d/edge-clean.inc")) for s in includes), head)
+
+    def test_no_header_is_added_twice_at_one_level(self):
+        for head, stmts in self.blocks:
+            names = [s.split()[1].lower() for s in stmts if s.startswith("add_header ")]
+            self.assertEqual(len(names), len(set(names)), f"{head}: {names}")
+
+    def test_hosts_keep_their_headers_and_legacy_ports_send_no_hsts(self):
+        for marker, headers in self.HOSTS.items():
+            stmts = self.server(marker)
+            added = sorted(s.split()[1] for s in stmts if s.startswith("add_header "))
+            self.assertEqual(added, sorted(headers), marker)
+            for h in headers:
+                self.assertIn(f"add_header {h} {self.VARS[h]} always", stmts, marker)
+
+    def test_prod_shape_without_legacy_ports(self):
+        conf = render(legacy="0")
+        self.assertNotIn("listen 8000;", conf)
+        self.assertIn("add_header Strict-Transport-Security $shop_hsts always;", block_for(conf, r"server_name www\.a\.test;"))
 
 
 if __name__ == "__main__":

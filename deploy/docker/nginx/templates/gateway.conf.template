@@ -24,6 +24,28 @@ map $http_x_forwarded_proto $shop_forwarded_proto {
     default $http_x_forwarded_proto;
     ""      $scheme;
 }
+# 安全响应头（非功能与安全基线 §10；staging 走查 SEC7-1：每个响应每个头只出现一次、值一致）。add_header 的值为空时 nginx 不输出该头。
+#   Strict-Transport-Security：网关是唯一来源，值 max-age=31536000（先不带 includeSubDomains / preload，docs/runbook/domains.md），
+#     只在 https（上游 TLS 代理给的 X-Forwarded-Proto 或网关自己终止 TLS）时下发，旧端口 8000 / 8001（http）不下发；
+#     上游（后端、buyer-web、admin-web、MinIO）带的同名头由 proxy.inc / edge-clean.inc 的 proxy_hide_header 去掉。
+#   X-Content-Type-Options、Referrer-Policy、X-Frame-Options：上游已带时用上游的（后端接口 Referrer-Policy: no-referrer 等），
+#     网关只给上游没带的响应补上（网关自己返回的 404 / 429 页、静态资源）。
+map $shop_forwarded_proto $shop_hsts {
+    default "";
+    https   "max-age=31536000";
+}
+map $upstream_http_x_content_type_options $shop_nosniff {
+    default "";
+    ""      nosniff;
+}
+map $upstream_http_referrer_policy $shop_referrer_policy {
+    default "";
+    ""      strict-origin-when-cross-origin;
+}
+map $upstream_http_x_frame_options $shop_frame_options {
+    default "";
+    ""      DENY;
+}
 # B2B 边缘头（设计 22；proxy.inc）：只有 b2b-api 主机把客户端的 X-Edge-Key / X-Edge-Client-IP 转给后端（后端 EdgeKeyFilter 校验密钥），
 # 其余主机与旧端口一律置空。按 $server_name（本 server 块的名字）而不是 $host，客户端不能靠伪造 Host 头越过。
 # 域名方式下渲染脚本加一行「b2b-api 主机名 透传变量;」，旧端口方式下没有这一行

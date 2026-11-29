@@ -120,7 +120,7 @@ describe("proxy 安全响应头", () => {
 
   it("全站带 HSTS、nosniff 与 Referrer-Policy", () => {
     const h = run("/products/1").headers;
-    expect(h.get("Strict-Transport-Security")).toContain("max-age=31536000");
+    expect(h.get("Strict-Transport-Security")).toBe("max-age=31536000");
     expect(h.get("X-Content-Type-Options")).toBe("nosniff");
     expect(h.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
     expect(h.get("Permissions-Policy")).toContain("camera=()");

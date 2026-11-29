@@ -3,6 +3,7 @@
 # 管理后台（8001）：/api/admin → 后端 web；其余 → admin-web（静态资源）
 # 依赖它的有：dev / staging 部署冒烟（localhost:{BUYER_PORT}）、easypost-mock 轨迹 webhook（http://gateway:8000/webhooks/…）、
 # 演示脚本自签 webhook。域名方式见 domains.conf.template。
+# 旧端口是 http：不下发 HSTS（上游带的也由 proxy.inc / edge-clean.inc 去掉；staging 走查 SEC7-1），其余安全头只在上游没带时补（gateway.conf.template）。
 
 server {
     listen 8000;
@@ -11,9 +12,8 @@ server {
     set $web       web:8080;
     set $web_mgmt  web:8081;
     set $buyer_web buyer-web:${BUYER_WEB_PORT};
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Content-Type-Options $shop_nosniff always;
+    add_header Referrer-Policy $shop_referrer_policy always;
 
     location /api/internal/ { return 404; }
     # B2B 官网接口只在 b2b-api 主机（domains.conf.template）；旧端口不放，也不转发边缘头（proxy.inc 清空）
@@ -50,9 +50,8 @@ server {
     proxy_read_timeout 30s;
     set $web       web:8080;
     set $admin_web admin-web:${ADMIN_WEB_PORT};
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header X-Frame-Options DENY always;
+    add_header X-Content-Type-Options $shop_nosniff always;
+    add_header X-Frame-Options $shop_frame_options always;
 
     location /api/b2b/ { return 404; }
     location /api/admin/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }

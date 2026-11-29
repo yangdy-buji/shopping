@@ -253,3 +253,5 @@
 ## 平台 SPI 计划 A9（变更 platform-spi #71、#73、#74）
 - OrderAdjustmentRefunded、OrderRecallRefundRequired 带子单 biz_code（召回发送的 `RecallNoticeMapper.pending` 在模块内 LEFT JOIN trade_order 带出）；PaidAfterClosed 带父单身份（`BizCodes.commonAncestor`）
 - SubmitAborted（子单未落库）、CartItemAdded / Removed（与订单无关）传 `BizCoded.NONE`
+## staging 走查修复（变更 iteration-5 #792）
+- `BuyerOrderApi.requireOwned(userId, orderNo)`：子单不存在或不属于本人抛 TRADE_ORDER_NOT_FOUND（与 `detail` 同一判定，`BuyerOrderService.owned`）；web-buyer 物流轨迹与延迟通知先调它
