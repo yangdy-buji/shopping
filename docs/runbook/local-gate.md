@@ -110,7 +110,7 @@ deploy/launchd/install-nightly-gate.sh --remove   # 卸载
 
 Colima 登录后自启（用户 2026-12-01 同意）：`deploy/launchd/com.yuanyuan.colima.plist` 只在加载时跑一次 `colima start`
 （已在运行则忽略，不设 KeepAlive，手动 `colima stop` 后不会被拉起），沿用 `~/.colima/default/colima.yaml`。日志
-`~/Library/Logs/colima-autostart.log`。机器重启后若无人登录，LaunchAgent 不会运行，需开启自动登录或手动登录一次。
+`~/Library/Logs/colima-autostart.log`。LaunchAgent 要用户登录后才运行：开发机已开自动登录 admin（用户 2026-12-01 在系统设置中开启；FileVault 关），重启后自动拉起 Colima、每晚全量、runner 与 mocks 转发；新机器同样要开自动登录或手动登录一次。
 
 ```bash
 deploy/launchd/install-colima-autostart.sh            # 安装（colima / limactl 按当前 PATH 查找）
