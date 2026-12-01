@@ -8,6 +8,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.modulith.core.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.docs.Documenter;
@@ -102,7 +103,12 @@ class ModularityTest {
         assertThatCode(fixture::verify).doesNotThrowAnyException();
     }
 
+    /**
+     * 模块文档（PlantUML，target/spring-modulith-docs）只是 CI 上传的构建产物、不做断言，生成约 70 秒；本地门禁不需要（测试提速，platform-spi #932）。
+     * 要生成时 {@code ./mvnw verify -Dshop.modulith.docs=true}（.github/workflows/ci.yml 带上）。
+     */
     @Test
+    @EnabledIfSystemProperty(named = "shop.modulith.docs", matches = "true")
     void writesModuleDocumentation() {
         new Documenter(MODULES).writeModulesAsPlantUml().writeIndividualModulesAsPlantUml();
     }

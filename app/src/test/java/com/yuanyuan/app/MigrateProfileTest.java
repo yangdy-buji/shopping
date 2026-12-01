@@ -61,7 +61,7 @@ class MigrateProfileTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return SharedMySql.database();
+            return SharedMySql.emptyDatabase();
         }
 
         @Bean

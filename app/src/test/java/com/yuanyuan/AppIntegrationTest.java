@@ -69,7 +69,7 @@ class AppIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return SharedMySql.database();
+            return SharedMySql.emptyDatabase();
         }
 
         @Bean

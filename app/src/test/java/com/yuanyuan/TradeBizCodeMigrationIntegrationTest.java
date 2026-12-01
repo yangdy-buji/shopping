@@ -20,7 +20,7 @@ import org.testcontainers.mysql.MySQLContainer;
  */
 class TradeBizCodeMigrationIntegrationTest {
 
-    static MySQLContainer mysql = SharedMySql.database();
+    static MySQLContainer mysql = SharedMySql.emptyDatabase();
     static HikariDataSource ds;
     static JdbcClient jdbc;
     static final AtomicLong IDS = new AtomicLong(1000);
