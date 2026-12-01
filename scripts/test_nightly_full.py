@@ -86,6 +86,7 @@ class NightlyTestCase(unittest.TestCase):
             SHOP_NIGHTLY_DOCKER="true",
             SHOP_NIGHTLY_PAUSE_STAGING="0",
             SHOP_NIGHTLY_POLL="1",
+            SHOP_NIGHTLY_YIELD_TO_DEPLOY="0",  # 本机可能真有部署在等门禁锁
             SHOP_GATE_LOCK=str(self.tmp / "gate.lock"),
             SHOP_GATE_QUEUE=str(self.tmp / "gate.queue"),
             SHOP_GATE_LIGHT_LOCK=str(self.tmp / "light.lock"),

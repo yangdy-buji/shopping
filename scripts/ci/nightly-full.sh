@@ -15,7 +15,7 @@
 #
 # 环境变量（测试与特殊情况用）：SHOP_NIGHTLY_REPO（主仓库，缺省本脚本所在仓库的主 worktree）、SHOP_NIGHTLY_WT、SHOP_NIGHTLY_DIR、
 # SHOP_NIGHTLY_REMOTE（缺省 github）、GH_REPO、SHOP_NIGHTLY_GH（gh 命令）、SHOP_NIGHTLY_LOCAL_CI（替换 local-ci 命令）、
-# SHOP_GATE_LOCK / SHOP_GATE_QUEUE / SHOP_GATE_LIGHT_LOCK、SHOP_NIGHTLY_PAUSE_STAGING（0 不停 staging）、SHOP_NIGHTLY_POLL（等锁轮询秒数）、SHOP_NIGHTLY_DOCKER（docker 命令）。
+# SHOP_GATE_LOCK / SHOP_GATE_QUEUE / SHOP_GATE_LIGHT_LOCK、SHOP_NIGHTLY_PAUSE_STAGING（0 不停 staging）、SHOP_NIGHTLY_POLL（等锁轮询秒数）、SHOP_NIGHTLY_DOCKER（docker 命令）、SHOP_NIGHTLY_YIELD_TO_DEPLOY（0 不给部署让路，仅自测用）。
 set -uo pipefail
 
 NOW=0; REF=""
@@ -47,6 +47,7 @@ Q=${SHOP_GATE_QUEUE:-/tmp/shop-spi-gate.queue}
 LL=${SHOP_GATE_LIGHT_LOCK:-/tmp/shop-spi-gate-light.lock}
 POLL=${SHOP_NIGHTLY_POLL:-20}
 DOCKER=${SHOP_NIGHTLY_DOCKER:-docker}
+YIELD=${SHOP_NIGHTLY_YIELD_TO_DEPLOY:-1}  # 1：有部署在等锁 / 在跑时让部署先走（同 run-gate.sh）；自测设 0，免受本机真实部署影响
 mkdir -p "$DIR" "$Q"
 log() { echo "[nightly $(date '+%F %T')] $*"; }
 
@@ -102,12 +103,12 @@ if [ -z "$PREFLIGHT" ]; then
   while :; do
     head=""
     for f in $(ls "$Q" 2>/dev/null | sort -n); do p=${f#*-}; if kill -0 "$p" 2>/dev/null; then head=$f; break; else rm -f "$Q/$f"; fi; done
-    if [ "$Q/$head" = "$TICKET" ] && ! pgrep -f "gate-lock-wait\.sh" >/dev/null && mkdir "$L" 2>/dev/null; then break; fi
+    if [ "$Q/$head" = "$TICKET" ] && { [ "$YIELD" = 0 ] || ! pgrep -f "gate-lock-wait\.sh" >/dev/null; } && mkdir "$L" 2>/dev/null; then break; fi
     stale "$L" && rm -rf "$L"
     sleep "$POLL"
   done
   echo $$ > "$L/pid"; HELD_L=1; rm -f "$TICKET"; TICKET=""
-  while pgrep -f "^[^ ]*bash [^ ]*deploy-dev-local\.sh" >/dev/null; do sleep 30; done
+  while [ "$YIELD" = 1 ] && pgrep -f "^[^ ]*bash [^ ]*deploy-dev-local\.sh" >/dev/null; do sleep 30; done
   if [ "${SHOP_NIGHTLY_PAUSE_STAGING:-1}" = 1 ]; then
     STG=$($DOCKER ps --filter name=shop-staging- --format '{{.Names}}' 2>/dev/null)
     [ -n "$STG" ] && echo "$STG" | xargs $DOCKER stop >/dev/null 2>&1
