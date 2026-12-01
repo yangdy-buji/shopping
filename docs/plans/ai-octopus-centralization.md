@@ -205,6 +205,7 @@ shopping 里的 AI 调用并不是散落在各处，平台 SPI 计划 N1 已经�
 |---|---|
 | O1 | **已部署（2026-12-01，用户许可）**：Octopus master `ac263d8`（含两处部署中发现的修复：Spring 构造器、本机集群取 cluster-routing 的解析结果）。us 节点 = vs（`~/apps/octopus`，CLUSTER=us，读 `~/.env` 的 ANTHROPIC_API_KEY），cn 节点 = m2（即 pre，转发到 us）。两节点 `config/secrets.sh` 已加 `OCTOPUS_COMPLETION_SHOPPING_SECRET`（同一值，原文件备份 `secrets.sh.bak-ao1`）。真实冒烟 `octopus-test` 的 `CompletionPortIT`：直连 vs 与经 m2 转发都在 us 执行，haiku 结构化输出正确；签名错误被拒。部署注意：`init-layered` 会停掉应用且不自动启动，须接着 `start`（m2 上传慢，停机约 20 分钟）；quick 模式的模块白名单对 browser 插件模块报错，用 backend |
 | S1 | 已实现：channel-ai 模块、网关分流、配置开关、ArchUnit 与夹具、集成测试 `AiOctopusRoutingIntegrationTest`；绑定缺省仍为 claude，合并后行为不变 |
-| S2 | 进行中（2026-12-01，ao-#8）：dev / staging 的 2b 切到 `octopus-main`，Pandora 首次在部署环境打开；验证结果待补 |
-| S3、S4 | 待 S2 通过后再做 |
+| S2 | **完成（2026-12-01，ao-#8，PR #235）**：dev 与 staging 的 2b 经 `octopus-main`，Pandora 首次在部署环境打开，启动正常。dev 上 B2B 步 4 演示 20 通过、1 跳过、0 失败，审计 59 条全部 `provider=octopus`，与 Octopus 日志条数一致，花费 $0.139。staging 补译 8 次全部经 Octopus。真实模型评测经 Octopus 跑，第 2 次**达标**（漏判 0、误判 2.8%）；第 1 次有 3 条复核因 vs 到 Anthropic 的连接卡顿超时。记录在 `docs/demos/b2b-step4-octopus/`。回退：secrets 里写 `AI_PROVIDER_2B=claude` 再部署 |
+| S2 观察 | staging 观察一周（到 2026-12-08）：看复核超时次数和 `AGT_AI_UNAVAILABLE`。正常就进 S3 |
+| S3、S4 | S2 观察期过后再做（S3 是 2c 切换，要先确认 2c 的 dev 环境是否改用真实模型：dev 的 2c 现在是 claude-mock） |
 
