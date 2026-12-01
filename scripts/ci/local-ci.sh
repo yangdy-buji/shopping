@@ -6,7 +6,16 @@
 #   gitleaks、semgrep（扫描，跳过规则自测），其余 9 道记「跳过（纯文档）」；
 # - 仅前端 / 仅后端（platform-spi #80）：scripts/ci/change_scope.py 判定。仅前端跳过 backend-verify、diff-coverage-backend，
 #   仅后端跳过 frontend、diff-coverage-frontend，记「跳过（仅前端）」/「跳过（仅后端）」；其余 12 道照跑；
+# - 相关（platform-spi #930，用户 2026-11-30 批准分层门禁）：change_scope.py 判为 related（除文档外只改非全局的业务模块、接口模块、
+#   不缺省加载的接入包或 app 里具体的测试类）时，backend-verify 只跑改动模块及其下游模块的单测、app 里引用改动模块的集成测试与核心集
+#   （选择器 scripts/ci/select_app_tests.py，结果 target/local-ci/selected-tests.txt；整个反应堆照常编译打包，用 -Dtest 过滤）；
+#   diff-coverage-backend 照跑，基于本次运行的覆盖率（跑前删掉各模块 target/jacoco.exec，免得旧数据混入）；跳过 frontend、
+#   diff-coverage-frontend，记「跳过（相关）」。选择器失败时退回仅后端（整套 verify）。全量每晚在 main 上跑（scripts/ci/nightly-full.sh），
+#   staging 部署前核对（scripts/lib/full-gate-check.sh）；
 # - 全量：14 道都跑。
+# images 按需（#930，各模式）：change_scope.py --images 判定未改镜像相关文件（Dockerfile、pom.xml、package*.json、plugins/、scenes/、
+#   deploy/ 等）时记「跳过（未改镜像相关）」；基线上的判定脚本不支持或出错时照跑。
+# SHOP_GATE_FORCE_FULL=1：不判定，强制全量 14 道（含 images），nightly-full.sh 用（在 main 上 diff 为空）。
 # 分段（platform-spi #81）：--stage light 只跑轻量 9 道（commitlint … semgrep）并判定模式、重写 summary.md；--stage heavy 只跑重的
 # 5 道（backend-verify、images、diff-coverage-backend、frontend、diff-coverage-frontend），沿用轻量段判定的模式，追加到同一个
 # summary.md（轻量段须是同一 HEAD 跑的，否则记失败）。不带 --stage 时两段连跑，与分段前行为相同。各道耗时写 timings.tsv。
@@ -33,6 +42,7 @@ mode_line() {
     docs) echo "模式：纯文档（$BASE...HEAD 只改文档，判定见 mode.log；跳过的 9 道不执行）" ;;
     frontend) echo "模式：仅前端（$BASE...HEAD 只改 frontend/ 与文档，判定见 mode.log；跳过 backend-verify、diff-coverage-backend）" ;;
     backend) echo "模式：仅后端（$BASE...HEAD 不改 frontend/ 与前后端共用的文件，判定见 mode.log；跳过 frontend、diff-coverage-frontend）" ;;
+    related) echo "模式：相关（$BASE...HEAD 只改非全局的业务模块，判定见 mode.log；backend-verify 只跑相关测试，见 selected-tests.txt；跳过 frontend、diff-coverage-frontend）" ;;
     *) echo "模式：全量" ;;
   esac
 }
@@ -40,36 +50,54 @@ FAILED=0
 if [ "$STAGE" = heavy ]; then
   # 沿用轻量段判定的模式；轻量段缺失或不是当前 HEAD 跑的就记失败（重新从轻量段跑）
   MODE=$(sed -n 's/^mode=//p' "$STATE" 2>/dev/null); LIGHT_HEAD=$(sed -n 's/^head=//p' "$STATE" 2>/dev/null)
+  IMAGES=$(sed -n 's/^images=//p' "$STATE" 2>/dev/null); [ "$IMAGES" = skip ] || IMAGES=run
+  [ $MODE != related ] || [ -s "$OUT/test-filter.txt" ] || MODE=backend
   if [ -z "$MODE" ] || [ "$LIGHT_HEAD" != "$HEAD_SHA" ] || [ ! -f "$SUM" ]; then
     MODE=full; mode_line full > "$SUM"; echo "| 门禁 | 结果 |" >> "$SUM"; echo "| --- | --- |" >> "$SUM"
     echo "| light-stage | **失败**（轻量段没有在当前 HEAD 上跑过，先跑 --stage light） |" >> "$SUM"
     cat "$SUM"; exit 1
   fi
 else
-  # 判定用基线上的 docs_only.py / change_scope.py：改动判定脚本本身的 PR 不在白名单内、属门禁自身文件，也就不能靠改脚本把自己判成简化模式
-  MODE=full; : > "$OUT/mode.log"
-  if git cat-file -e "$BASE:scripts/ci/docs_only.py" 2>/dev/null; then
+  # 判定用基线上的 docs_only.py / change_scope.py / select_app_tests.py：改动判定脚本本身的 PR 不在白名单内、属门禁自身文件，
+  # 也就不能靠改脚本把自己判成简化模式
+  MODE=full; IMAGES=run; : > "$OUT/mode.log"; rm -f "$OUT/selected-tests.txt" "$OUT/test-filter.txt"
+  if [ "${SHOP_GATE_FORCE_FULL:-}" = 1 ]; then
+    echo "SHOP_GATE_FORCE_FULL=1：强制全量（含 images）" >> "$OUT/mode.log"
+  elif git cat-file -e "$BASE:scripts/ci/docs_only.py" 2>/dev/null; then
     git show "$BASE:scripts/ci/docs_only.py" > "$OUT/docs_only.py"
     python3 "$OUT/docs_only.py" "$BASE" >> "$OUT/mode.log" 2>&1 && MODE=docs
   fi
   if [ $MODE = full ] && git cat-file -e "$BASE:scripts/ci/change_scope.py" 2>/dev/null; then
     git show "$BASE:scripts/ci/change_scope.py" > "$OUT/change_scope.py"
     if python3 "$OUT/change_scope.py" "$BASE" > "$OUT/scope.log" 2>&1; then
-      case "$(head -n 1 "$OUT/scope.log")" in frontend) MODE=frontend ;; backend) MODE=backend ;; esac
+      case "$(head -n 1 "$OUT/scope.log")" in frontend) MODE=frontend ;; backend) MODE=backend ;; related) MODE=related ;; esac
     fi
     cat "$OUT/scope.log" >> "$OUT/mode.log"
+    # 相关：用基线上的选择器选测试；基线没有选择器或选择失败就退回仅后端（整套 verify）
+    if [ $MODE = related ]; then
+      if git show "$BASE:scripts/ci/select_app_tests.py" > "$OUT/select_app_tests.py" 2>/dev/null \
+        && python3 "$OUT/select_app_tests.py" "$BASE" --out-dir "$OUT" >> "$OUT/mode.log" 2>&1; then :; else
+        echo "选择器不可用或失败：退回仅后端" >> "$OUT/mode.log"; MODE=backend; rm -f "$OUT/selected-tests.txt" "$OUT/test-filter.txt"
+      fi
+    fi
+    # images 按需：基线判定脚本支持 --images 且判为 skip 才跳过
+    if [ $MODE != docs ] && python3 "$OUT/change_scope.py" --images "$BASE" > "$OUT/images-scope.log" 2>&1 \
+      && [ "$(head -n 1 "$OUT/images-scope.log")" = skip ]; then IMAGES=skip; fi
+    cat "$OUT/images-scope.log" >> "$OUT/mode.log" 2>/dev/null
   fi
   mode_line $MODE > "$SUM"
   echo "| 门禁 | 结果 |" >> "$SUM"; echo "| --- | --- |" >> "$SUM"
   : > "$OUT/timings.tsv"
-  printf 'mode=%s\nhead=%s\n' "$MODE" "$HEAD_SHA" > "$STATE"
+  printf 'mode=%s\nhead=%s\nimages=%s\n' "$MODE" "$HEAD_SHA" "$IMAGES" > "$STATE"
 fi
 case $MODE in
   docs) SKIP="spotless script-tests mocks trivy-fs backend-verify images diff-coverage-backend frontend diff-coverage-frontend"; LABEL="跳过（纯文档）" ;;
   frontend) SKIP="backend-verify diff-coverage-backend"; LABEL="跳过（仅前端）" ;;
   backend) SKIP="frontend diff-coverage-frontend"; LABEL="跳过（仅后端）" ;;
+  related) SKIP="frontend diff-coverage-frontend"; LABEL="跳过（相关）" ;;
   *) SKIP=""; LABEL="" ;;
 esac
+IMAGES_LABEL="跳过（未改镜像相关）"
 DOCS_ONLY=0; [ $MODE = docs ] && DOCS_ONLY=1
 run() { # 名称 命令...
   local name=$1; shift; local t0=$SECONDS r
@@ -78,6 +106,9 @@ run() { # 名称 命令...
 }
 full() { # 当前模式跳过的门禁记「跳过（…）」，其余照跑
   case " $SKIP " in *" $1 "*) echo "| $1 | $LABEL |" >> "$SUM" ;; *) run "$@" ;; esac
+}
+images_gate() { # images 按需：判为未改镜像相关时记「跳过（未改镜像相关）」
+  if [ "$IMAGES" = skip ]; then echo "| images | $IMAGES_LABEL |" >> "$SUM"; else full images "$@"; fi
 }
 if [ "$STAGE" != heavy ]; then
 run commitlint bash -c "cp $WT/commitlint.config.mjs $CL/ && $CL/node_modules/.bin/commitlint --config $CL/commitlint.config.mjs --cwd $WT --from \$(git merge-base $BASE HEAD) --to HEAD"
@@ -114,15 +145,26 @@ else
       [ -e "$WT/db/migration/$(basename "$f")" ] || { echo "删除过期迁移产物：${f#$WT/}" >> "$OUT/stale-migrations.log"; rm -f "$f"; }
     done
   done
-  full backend-verify ./mvnw -B verify
+  # 覆盖率：jacoco 缺省追加写 target/jacoco.exec，工作树不 clean 时旧代码的数据会混进 diff-coverage；每次 verify 前删掉（#930）
+  find "$WT" \( -name node_modules -o -name .git -o -path "$WT/frontend" \) -prune -o -path '*/target/jacoco.exec' -type f -print 2>/dev/null | while read -r f; do rm -f "$f"; done
+  if [ $MODE = related ]; then
+    # 相关：整个反应堆照常编译、打包，只跑选中的测试类（各模块单测与 app 集成测试，选择见 selected-tests.txt）；
+    # 接入包的 TCK（plugin-tck 执行显式指定 test）照跑
+    full backend-verify bash -c "./mvnw -B verify -Dtest=\"\$(cat '$OUT/test-filter.txt')\" -Dsurefire.failIfNoSpecifiedTests=false"
+  else
+    full backend-verify ./mvnw -B verify
+  fi
   # 镜像构建：门禁此前不构建镜像，#122 因 Dockerfile COPY 空目录导致部署失败才发现；放在互斥段内避免并发构建挤爆内存。
   # 后端镜像另核对 /app/plugins 里有 plugins/ 下每个包（平台 SPI 计划 R2）
-  full images bash -c "docker build -q -t ci-buyer-web:local -f frontend/buyer-web/Dockerfile frontend && docker build -q -t ci-admin-web:local -f frontend/admin-web/Dockerfile frontend && scripts/stage-pandora-sar.sh && docker build -q -t ci-app:local -f app/Dockerfile . && scripts/ci/check-image-plugins.sh ci-app:local && scripts/ci/check-image-pandora.sh ci-app:local ; rc=\$?; docker rmi ci-buyer-web:local ci-admin-web:local ci-app:local >/dev/null 2>&1; docker image prune -f >/dev/null 2>&1; exit \$rc"
+  images_gate bash -c "docker build -q -t ci-buyer-web:local -f frontend/buyer-web/Dockerfile frontend && docker build -q -t ci-admin-web:local -f frontend/admin-web/Dockerfile frontend && scripts/stage-pandora-sar.sh && docker build -q -t ci-app:local -f app/Dockerfile . && scripts/ci/check-image-plugins.sh ci-app:local && scripts/ci/check-image-pandora.sh ci-app:local ; rc=\$?; docker rmi ci-buyer-web:local ci-admin-web:local ci-app:local >/dev/null 2>&1; docker image prune -f >/dev/null 2>&1; exit \$rc"
   rm -rf "$L"; trap - EXIT INT TERM
 fi
 full diff-coverage-backend scripts/diff-coverage.sh backend "$BASE"
 full frontend bash -c "cd frontend && npm ci --silent && npm run -s lint && npm run -s typecheck && npm run -s test:coverage && npm run -s build"
 full diff-coverage-frontend scripts/diff-coverage.sh frontend "$BASE"
+if [ $MODE = related ]; then
+  echo "" >> "$SUM"; echo "相关模式选择：$(grep -c '^- ' "$OUT/selected-tests.txt" 2>/dev/null) 行，见 $OUT/selected-tests.txt" >> "$SUM"
+fi
 echo "" >> "$SUM"; echo "本地 CI 于 $(date -u +%FT%TZ) 在 $(git rev-parse --short HEAD) 上运行（基线 ${BASE}）" >> "$SUM"
 fi
 cat "$SUM"; exit $FAILED
