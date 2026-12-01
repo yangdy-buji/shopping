@@ -105,6 +105,15 @@ else
   done
   echo $$ > "$L/pid"
   trap 'rm -rf "$L"' EXIT INT TERM
+  # 编译产物里已不在源码 db/migration 中的迁移脚本先删掉：Maven 复制资源只增不删，迁移改名后旧名会被 Flyway 一起加载，
+  # 同一批列加两遍导致全部集成测试起不来（2026-11-30 PR #229，V…9520 改名 V…9540）
+  for d in "$WT"/app/target/classes/db/migration "$WT"/app/target/test-classes/db/migration; do
+    [ -d "$d" ] || continue
+    for f in "$d"/*; do
+      [ -e "$f" ] || continue
+      [ -e "$WT/db/migration/$(basename "$f")" ] || { echo "删除过期迁移产物：${f#$WT/}" >> "$OUT/stale-migrations.log"; rm -f "$f"; }
+    done
+  done
   full backend-verify ./mvnw -B verify
   # 镜像构建：门禁此前不构建镜像，#122 因 Dockerfile COPY 空目录导致部署失败才发现；放在互斥段内避免并发构建挤爆内存。
   # 后端镜像另核对 /app/plugins 里有 plugins/ 下每个包（平台 SPI 计划 R2）
