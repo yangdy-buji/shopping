@@ -48,13 +48,25 @@ export_spi_secrets() {
 #     宿主机上只有本用户能进目录，评审 M4），compose 只读挂到 web / worker 的工作目录 /app/.credentials；没有时挂空的占位文件；
 #   - B2B_MAIL_CONNECTION=xs-b2b：SAR 必须进镜像（PANDORA_SAR_REQUIRED=1，scripts/stage-pandora-sar.sh 缺来源就失败）；凭证与命名空间齐全时
 #     打开 Pandora（PANDORA_ENABLED=true，调用方已显式设置的不改），缺命名空间时告警且不打开（缺省命名空间找不到 xs，评审 M2）。
+# AI 模型经 Octopus（变更 ao-#1、ao-#8，docs/plans/ai-octopus-centralization.md）：AI_PROVIDER_2B / AI_PROVIDER_2C 任一为 octopus 时
+#   与 xs 一样要 SAR 进镜像、凭证与命名空间齐全时打开 Pandora（Octopus 与 xs 注册在同一个 Nacos 命名空间）；另核对调用方密钥
+#   SHOP_SECRET_<环境>_OCTOPUS_COMPLETION_SECRET（连接 octopus-main 的缺省引用 secret:<环境>/octopus/completion-secret），缺了告警。
 # 不在输出里打印任何取值。用法：export_xs_credentials <环境名>
 export_xs_credentials() {
-  local env=${1:?usage: export_xs_credentials <env>} dir out xs=0
+  local env=${1:?usage: export_xs_credentials <env>} dir out xs=0 octo=0 rpc=0 key
   dir="$SECRETS_DIR/xs-credentials"
   out="$dir/${env}.credentials"
   [ "${B2B_MAIL_CONNECTION:-}" = "xs-b2b" ] && xs=1
-  [ "$xs" = 1 ] && export PANDORA_SAR_REQUIRED=1
+  { [ "${AI_PROVIDER_2B:-}" = "octopus" ] || [ "${AI_PROVIDER_2C:-}" = "octopus" ]; } && octo=1
+  { [ "$xs" = 1 ] || [ "$octo" = 1 ]; } && rpc=1
+  [ "$rpc" = 1 ] && export PANDORA_SAR_REQUIRED=1
+  if [ "$octo" = 1 ]; then
+    key="SHOP_SECRET_$(printf '%s' "$env" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9' '_')_OCTOPUS_COMPLETION_SECRET"
+    if ! grep -q "^${key}=." "${SECRETS_FILE:-/dev/null}" 2>/dev/null; then
+      echo "警告：AI_PROVIDER_2B / AI_PROVIDER_2C 选了 octopus，但 secrets 里没有 ${key}（Octopus 的调用方密钥）：" \
+        "经 Octopus 的 AI 调用会被拒（AGT_AI_UNAVAILABLE）" >&2
+    fi
+  fi
   if [ -n "${XS_NACOS_SERVER_ADDR:-}" ] && [ -n "${XS_NACOS_USERNAME:-}" ] && [ -n "${XS_NACOS_PASSWORD:-}" ]; then
     mkdir -p "$dir" && chmod 700 "$dir"
     (umask 077; {
@@ -66,21 +78,23 @@ export_xs_credentials() {
     } > "$out")
     chmod 644 "$out"
     export SHOP_XS_CREDENTIALS_FILE="$out"
-    if [ "$xs" = 1 ]; then
+    if [ "$rpc" = 1 ]; then
       if [ -n "${XS_NACOS_NAMESPACE:-}" ]; then
         export PANDORA_ENABLED=${PANDORA_ENABLED:-true}
       else
-        echo "警告：B2B_MAIL_CONNECTION=xs-b2b，但 secrets 里没有 XS_NACOS_NAMESPACE（xs 注册所在的 Nacos 命名空间）：不打开 Pandora，" \
-          "B2B 邮件会记临时失败并按重投再试（docs/runbook/b2b-api.md）" >&2
+        echo "警告：选了经 Pandora RPC 的连接（B2B_MAIL_CONNECTION=xs-b2b 或 AI_PROVIDER_*=octopus），但 secrets 里没有 XS_NACOS_NAMESPACE" \
+          "（xs 与 Octopus 注册所在的 Nacos 命名空间）：不打开 Pandora，B2B 邮件记临时失败按重投再试、经 Octopus 的 AI 调用不可用" \
+          "（docs/runbook/b2b-api.md）" >&2
       fi
     fi
-    echo "xs 发信：已生成 Nacos 凭证文件（${out}），PANDORA_ENABLED=${PANDORA_ENABLED:-false}"
+    echo "Pandora RPC（xs 发信 / Octopus）：已生成 Nacos 凭证文件（${out}），PANDORA_ENABLED=${PANDORA_ENABLED:-false}"
   else
     rm -f "$out"
     export SHOP_XS_CREDENTIALS_FILE=./deploy/env/xs-credentials.none
-    if [ "$xs" = 1 ]; then
-      echo "警告：B2B_MAIL_CONNECTION=xs-b2b，但 secrets 里没有齐全的 XS_NACOS_SERVER_ADDR / XS_NACOS_USERNAME / XS_NACOS_PASSWORD：" \
-        "B2B 邮件会记临时失败并按重投再试（docs/runbook/b2b-api.md）" >&2
+    if [ "$rpc" = 1 ]; then
+      echo "警告：选了经 Pandora RPC 的连接（B2B_MAIL_CONNECTION=xs-b2b 或 AI_PROVIDER_*=octopus），但 secrets 里没有齐全的" \
+        "XS_NACOS_SERVER_ADDR / XS_NACOS_USERNAME / XS_NACOS_PASSWORD：B2B 邮件记临时失败按重投再试、经 Octopus 的 AI 调用不可用" \
+        "（docs/runbook/b2b-api.md）" >&2
     fi
   fi
 }

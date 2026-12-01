@@ -205,6 +205,6 @@ shopping 里的 AI 调用并不是散落在各处，平台 SPI 计划 N1 已经�
 |---|---|
 | O1 | **已部署（2026-12-01，用户许可）**：Octopus master `ac263d8`（含两处部署中发现的修复：Spring 构造器、本机集群取 cluster-routing 的解析结果）。us 节点 = vs（`~/apps/octopus`，CLUSTER=us，读 `~/.env` 的 ANTHROPIC_API_KEY），cn 节点 = m2（即 pre，转发到 us）。两节点 `config/secrets.sh` 已加 `OCTOPUS_COMPLETION_SHOPPING_SECRET`（同一值，原文件备份 `secrets.sh.bak-ao1`）。真实冒烟 `octopus-test` 的 `CompletionPortIT`：直连 vs 与经 m2 转发都在 us 执行，haiku 结构化输出正确；签名错误被拒。部署注意：`init-layered` 会停掉应用且不自动启动，须接着 `start`（m2 上传慢，停机约 20 分钟）；quick 模式的模块白名单对 browser 插件模块报错，用 backend |
 | S1 | 已实现：channel-ai 模块、网关分流、配置开关、ArchUnit 与夹具、集成测试 `AiOctopusRoutingIntegrationTest`；绑定缺省仍为 claude，合并后行为不变 |
-| S2 | 待做（Octopus 侧已就绪）：dev / staging 设 `PANDORA_ENABLED=true`、`OCTOPUS_SECRET_REF`（值取 vs 上 `~/apps/octopus/config/secrets.sh` 的 `OCTOPUS_COMPLETION_SHOPPING_SECRET`）、`AI_PROVIDER_2B=octopus` → B2B 步 4 演示与 `ChatLiveEvalTest` |
+| S2 | 进行中（2026-12-01，ao-#8）：dev / staging 的 2b 切到 `octopus-main`，Pandora 首次在部署环境打开；验证结果待补 |
 | S3、S4 | 待 S2 通过后再做 |
 
