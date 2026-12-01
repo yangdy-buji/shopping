@@ -55,7 +55,11 @@
 
 ### 用户待办（需要你本人操作）
 
-1. **域名信誉**：用 T-Mobile 警告页或 T-Mobile 客服对 `vsmall.cc` 申诉误判。Google Safe Browsing、VirusTotal 的信誉查询我可以先做，查完把结果给你。
+1. **域名信誉**（2026-11-30 进展）：
+   - 查询结果：Google Safe Browsing 无不安全内容；VirusTotal 92 家中 Forcepoint ThreatSeeker 判恶意、alphaMountain.ai 判可疑（suspicious content），其余干净。T-Mobile 拦截很可能引用这类分类库（推测）。
+   - 已做：`vsmall.cc` 与 `www.vsmall.cc` 上线“Coming January 2027”预告页（Cloudflare Worker `vsmall-coming-soon`，自定义域名绑定，源文件 `~/.cache/shop-plans/coming-soon/index.html`；MX / SPF 与 `mail.vsmall.cc`、`*-staging` 未动）。用户已用 founder@ 向 `reviewmysite@forcepoint.com`、`support@alphamountain.ai` 申诉。
+   - alphaMountain 回复“站点在建设中，完工后再重新分类”；用户回信**承诺 2027-01-20 前上线并通知**（比计划上线日 01-04 留余量），并请其先改为中性分类。
+   - **上线当天必做**：正式站上线、两个域名从预告页改绑到买家站后，给 alphaMountain（回复原邮件线程）与 Forcepoint 发上线通知请求重新分类，再查 VirusTotal；最迟 2027-01-20。T-Mobile 申诉仍待用户提交。
 2. **备用 / 主域名**：按 A3 决定是否购买品牌 .com。
 3. **中国实体**：公司注册 → `vsmall.cn` 实名 → 境内云 + ICP 备案 → 微信认证（¥300/年）、微信开放平台、微信支付 / 支付宝商户号。
 4. **开发者账号**：Apple Developer（$99/年）、Google Play（$25 一次性）。
