@@ -9,6 +9,7 @@ import { formatPolicyDate, POLICY_ATTRS, POLICY_LEGAL_VARS, POLICY_TAGS, renderP
 import { DEFAULT_LEGAL_IDENTITY, type LegalIdentity } from "@/lib/site";
 import { PolicyPage } from "./policy-page";
 import { POLICY_SEED_ORDER, STATIC_POLICIES } from "./policy-seed";
+import { RETURNS_LAST_UPDATED } from "./static/returns";
 import { SHIPPING_LAST_UPDATED } from "./static/shipping";
 
 const fetchMock = vi.hoisted(() => vi.fn());
@@ -68,18 +69,26 @@ describe("政策页 CMS 种子与静态页逐字一致", () => {
 
   it("Last updated 来自种子版本的生效日，与静态常量相同", () => {
     for (const slug of POLICY_SEED_ORDER) {
-      const want = slug === "shipping" ? SHIPPING_LAST_UPDATED : LEGAL_LAST_UPDATED;
+      const want = slug === "shipping" ? SHIPPING_LAST_UPDATED : slug === "returns" ? RETURNS_LAST_UPDATED : LEGAL_LAST_UPDATED;
       expect(formatPolicyDate(seedOf(slug).effectiveAt)).toBe(want);
     }
   });
 
-  it("配送政策是第 2 版（官网口径，变更 iteration-5 #679），其余仍是第 1 版", () => {
-    for (const slug of POLICY_SEED_ORDER) expect(seedOf(slug).version).toBe(slug === "shipping" ? 2 : 1);
+  it("配送政策是第 3 版、退货政策是第 2 版（#679 官网口径；#804 履约措辞），其余仍是第 1 版", () => {
+    const latest: Record<string, number> = { shipping: 3, returns: 2 };
+    for (const slug of POLICY_SEED_ORDER) expect(seedOf(slug).version).toBe(latest[slug] ?? 1);
     const body = seedOf("shipping").body;
     for (const s of ["$5.95", "$75", "$14.95", "1–3 business days", "3–7 business days", "2–3 business days", "{{F.returnWindowDays}}"]) {
       expect(body).toContain(s);
     }
     expect(body).not.toContain("from the weight of your items");
+  });
+
+  it("决定 A4（3PL 发货，变更 iteration-5 #804）：买家看到的政策正文不宣称自营仓", () => {
+    expect(seedOf("shipping").body).toContain("We ship from U.S. fulfillment centers to addresses in the United States.");
+    for (const slug of POLICY_SEED_ORDER) {
+      expect(seedOf(slug).body, slug).not.toMatch(/own (U\.S\. )?warehouse|our warehouse/i);
+    }
   });
 
   it("种子不含运营主体、邮箱等写死的值（都在渲染时插值）", () => {

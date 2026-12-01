@@ -171,17 +171,26 @@ class RemainingFeaturesIntegrationTest {
                 "580105", "terms",
                 "580106", "accessibility",
                 "580107", "intellectual-property");
-        // 配送政策另有第 2 版（官网口径，V202612226603，变更 iteration-5 #679）：接口返回最新生效版本
-        String shippingV2;
+        // 之后单页追加的版本（配送政策第 2 版 V202612226603，变更 iteration-5 #679；配送第 3 版与退货第 2 版
+        // V202612229530，#804）：接口返回每页最新生效的版本，与 policy-cms.test.tsx 一样取全部 __search__policy_*.sql 里的最新版
+        Map<String, String[]> latest = new java.util.HashMap<>(); // pageId -> {versionNo, body, effectiveAt}
         try (var files = Files.list(Path.of("../db/migration"))) {
-            shippingV2 = Files.readString(files.filter(f -> f.toString().endsWith("__search__policy_shipping_v2.sql"))
-                    .findFirst()
-                    .orElseThrow());
+            for (Path f : files.filter(f -> f.getFileName().toString().matches(".*__search__policy_.*\\.sql"))
+                    .toList()) {
+                var m = java.util.regex.Pattern.compile(
+                                "[( ](\\d+), (\\d+), (\\d+), '[^']*+(?:''[^']*+)*+',\\n   '([^']*+(?:''[^']*+)*+)',\\n   '[^']*',(?: \\d,)? '([^']*)'")
+                        .matcher(Files.readString(f));
+                while (m.find()) {
+                    String[] cur = latest.get(m.group(2));
+                    if (cur == null || Integer.parseInt(m.group(3)) > Integer.parseInt(cur[0])) {
+                        latest.put(m.group(2), new String[] {m.group(3), m.group(4), m.group(5)});
+                    }
+                }
+            }
         }
-        var v2 = java.util.regex.Pattern.compile(
-                        "SELECT 58010202, 580102, 2, '([^']*+(?:''[^']*+)*+)',\\n   '([^']*+(?:''[^']*+)*+)',\\n")
-                .matcher(shippingV2);
-        assertThat(v2.find()).isTrue();
+        assertThat(latest).hasSize(7);
+        assertThat(latest.get("580102")[0]).isEqualTo("3");
+        assertThat(latest.get("580101")[0]).isEqualTo("2");
         // 品牌改名迁移（__search__vsmall_policy_rename.sql，变更 iteration-5 #640）在种子之上把正文的 Yuanyuan 换成 VS Mall
         boolean renamed;
         try (var files = Files.list(Path.of("../db/migration"))) {
@@ -197,16 +206,16 @@ class RemainingFeaturesIntegrationTest {
                     .orElse(false);
         }
         for (var r : rows) {
-            boolean shipping = "580102".equals(r.group(1));
+            String[] want = latest.get(r.group(1));
             HttpResponse<String> res =
                     new Browser().send("GET", "/api/buyer/v1/policies/" + slugs.get(r.group(1)), null);
             assertThat(res.statusCode()).isEqualTo(200);
             JsonNode page = json.readTree(res.body());
-            String expected = shipping ? v2.group(2) : r.group(3);
-            String body = expected.replace("''", "'");
+            String body = want[1].replace("''", "'");
             assertThat(page.get("body").asString()).isEqualTo(renamed ? body.replace("Yuanyuan", "VS Mall") : body);
+            assertThat(page.get("versionNo").asInt()).isEqualTo(Integer.parseInt(want[0]));
             assertThat(page.get("effectiveAt").asString())
-                    .startsWith(shipping ? "2026-11-10T12:00" : "2026-11-04T12:00");
+                    .startsWith(want[2].substring(0, 16).replace(' ', 'T'));
             assertThat(res.headers().firstValue("Set-Cookie")).isEmpty();
         }
         Browser buyer = new Browser();

@@ -14,6 +14,7 @@ import NoticePage from "./policies/notice-at-collection/page";
 import PrivacyPage, { dynamic } from "./policies/privacy/page";
 import ReturnsPage from "./policies/returns/page";
 import ShippingPage from "./policies/shipping/page";
+import { RETURNS_LAST_UPDATED } from "@/components/legal/static/returns";
 import { SHIPPING_LAST_UPDATED } from "@/components/legal/static/shipping";
 import TermsPage from "./policies/terms/page";
 import PrivacyChoicesPage from "./privacy-choices/page";
@@ -124,8 +125,9 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
       expect(container.querySelectorAll("[data-legal-review]").length).toBe(0);
       expect(text).not.toContain("[LEGAL REVIEW]");
       expect(text).not.toMatch(/draft|pending legal review/i);
-      // 配送政策第 2 版按官网口径重写（变更 iteration-5 #679），其余政策页仍为首版日期
-      expect(text).toContain(`Last updated: ${title === "Shipping Policy" ? SHIPPING_LAST_UPDATED : "November 4, 2026"}`);
+      // 配送政策第 2 版按官网口径重写（变更 iteration-5 #679）、第 3 版与退货政策第 2 版改履约措辞（#804），其余政策页仍为首版日期
+      const lastUpdated = title === "Shipping Policy" ? SHIPPING_LAST_UPDATED : title === "Returns & Refunds" ? RETURNS_LAST_UPDATED : "November 4, 2026";
+      expect(text).toContain(`Last updated: ${lastUpdated}`);
       if (title !== "Shipping Policy" && title !== "Returns & Refunds" && title !== "Accessibility Statement") {
         expect(text, title).toContain("VoyageSeek LLC");
       }

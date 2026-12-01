@@ -7,7 +7,7 @@
 
 逐项核对（数据带随机后缀，可重复执行；不改 dev 的线上政策正文、税率与模板）：
   1. 政策页：7 页从 CMS 接口返回、正文是受限模板（含占位符，不含写死的主体）、不能下线、不合法模板被拒、帮助中心不含政策页
-  2. 买家站：/policies/returns 页面 Last updated 与种子一致、正文含插值后的主体名（不是占位符）
+  2. 买家站：/policies/returns 页面 Last updated 与最新版本（第 2 版）一致、正文含插值后的主体名（不是占位符）
   3. 发布即失效：新建帮助文章 → 发布 → 买家站页面立即可见（不等 60 秒）→ 下线
   4. 通知后台：发送日志无条件 400、按模板查询有结果且只有哈希前缀；过滤条件非法被拒；合规必发不能加过滤；分批告知进度可读
   5. 同意层：配置可读、版本与 /site/settings 一致（不改）
@@ -95,7 +95,8 @@ class RemainingDemo(it3.Demo):
     def run_buyer_render(self):
         self.step("2 买家站渲染")
         html = self.buyer_page("/policies/returns")
-        self.must("Last updated 为种子生效日", "Last updated: November 4, 2026" in html)
+        # 退货政策第 2 版（V202612229530，变更 iteration-5 #804）生效日 2026-11-29
+        self.must("Last updated 为最新版本生效日", "Last updated: November 29, 2026" in html)
         self.must("占位符已插值", "{{" not in html and "30 days" in html)
         print("  /policies/returns 渲染正常")
 
