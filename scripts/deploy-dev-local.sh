@@ -17,6 +17,15 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
+# staging 部署前核对全量门禁（分层门禁，platform-spi #930）：要部署的提交须已全量通过（等于或是 last-green 的祖先），否则拒绝并提示
+# 先跑 scripts/ci/nightly-full.sh --now；SHOP_SKIP_FULL_GATE_CHECK=1 显式跳过（记日志）。在转到 deploy-remote.sh 之前核对；vs 上那一侧
+# （SHOP_REMOTE_DEPLOY=1）与取到门禁锁后 exec 回来的这一次（SHOP_GATE_LOCK_HELD=1）不再核对。dev 部署不核对。
+if [ "${DEPLOY_ENV:-dev}" = staging ] && [ "${SHOP_REMOTE_DEPLOY:-}" != 1 ] && [ "${SHOP_GATE_LOCK_HELD:-}" != 1 ] \
+  && [ "${SHOP_FULL_GATE_CHECKED:-}" != 1 ]; then
+  bash scripts/lib/full-gate-check.sh HEAD || exit 1
+  export SHOP_FULL_GATE_CHECKED=1
+fi
+
 # 部署主机不是本机的环境（staging 在 vs 上，platform-spi #920）：env 文件的 DEPLOY_SSH_HOST 非空时转到 deploy-remote.sh——把当前提交推到
 # 该主机的部署目录，再经 ssh 在那里执行本脚本（SHOP_REMOTE_DEPLOY=1）。远端构建不占本机内存，所以在取本机门禁锁之前转出
 if [ "${SHOP_REMOTE_DEPLOY:-}" != "1" ] && [ -f "deploy/env/${DEPLOY_ENV:-dev}.env" ] \
