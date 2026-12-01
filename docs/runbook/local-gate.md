@@ -55,6 +55,13 @@ images 按需（各模式）：只有改了 Dockerfile、任何 `pom.xml`、`pac
 diff-coverage-backend 照跑，基于本次运行的覆盖率：verify 前删掉各模块 `target/jacoco.exec`（jacoco 缺省追加写，旧数据会混进来）。
 改动行若只被未选中的测试覆盖会偶发不达标——此时用 `SHOP_GATE_FORCE_FULL=1` 重跑全量即可。
 
+实测（2026-12-01，只改 payment 一个类、冷 worktree）：选中单测 14 个模块 245 个类、app 56 / 153 个类（重测试 28 / 125），backend-verify 672 秒
+（反应堆 11:11，shop-app 9:35，app 用例 459 个）；对照同期全量（ai-centralization worktree）backend-verify 1863 秒（31:02，shop-app 28:11，用例 1614 个）。
+jacoco-aggregate 照常生成，payment 改动类行覆盖 76 / 89，diff-coverage 可用。images 跳过另省约 5 分钟。
+
+收益的局限：按最近 120 个合并的 PR 回放，纯文档 34、相关 8、仅后端 32、全量 43、仅前端 3——多数后端 PR 因改了 OpenAPI 快照、迁移、
+`common-core` 的 i18n 文案（messages*.properties）或 app 共享夹具而走整套。是否把这些纳入「相关」待用户决定（见 #930）。
+
 ### 1.3 merge-check
 
 `merge-check.sh <worktree> [基线，缺省 github/main]`：执行的道全「通过」、跳过的恰好是该模式那组、失败 0；简化模式用基线上的判定脚本重新判定

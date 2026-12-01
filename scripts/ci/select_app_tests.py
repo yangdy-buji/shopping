@@ -31,7 +31,6 @@ import os
 import re
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
 _here = Path(__file__).resolve().parent
@@ -63,7 +62,10 @@ WEB_ROOTS = {
 HEAVY_MARKERS = re.compile(
     r"@SpringBootTest|SharedMySql|SharedContainers|MySQLContainer|GenericContainer|@Testcontainers|@Container\b"
 )
-POM_NS = {"m": "http://maven.apache.org/POM/4.0.0"}
+# pom 用正则读（只取本模块 artifactId 与 <dependencies> 里的内部依赖；不用 xml 库解析，免 XXE 告警，pom 结构简单固定）
+_POM_DROP = re.compile(r"<!--.*?-->|<(parent|dependencyManagement|build|profiles|exclusions)>.*?</\1>", re.S)
+_DEP = re.compile(r"<dependency>(.*?)</dependency>", re.S)
+_TAG = {t: re.compile(rf"<{t}>\s*([^<\s]+)\s*</{t}>") for t in ("groupId", "artifactId")}
 SKIP_DIRS = {"target", "node_modules", ".git", "third_party", "enforcer-fixtures", ".worktrees", ".claude"}
 
 
@@ -76,19 +78,18 @@ def read_poms(root: Path) -> tuple[dict[str, str], dict[str, set[str]]]:
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         if "pom.xml" not in filenames:
             continue
-        t = ET.parse(Path(dirpath) / "pom.xml").getroot()
-        aid = t.find("m:artifactId", POM_NS)
+        text = _POM_DROP.sub("", (Path(dirpath) / "pom.xml").read_text(encoding="utf-8", errors="ignore"))
+        aid = _TAG["artifactId"].search(text)
         if aid is None:
             continue
         rel = Path(dirpath).relative_to(root).as_posix()
-        dirs[aid.text] = "." if rel == "." else rel
+        dirs[aid.group(1)] = "." if rel == "." else rel
         ds = set()
-        for d in t.findall("m:dependencies/m:dependency", POM_NS):
-            g = d.find("m:groupId", POM_NS)
-            a = d.find("m:artifactId", POM_NS)
-            if g is not None and a is not None and g.text in ("com.yuanyuan", "${project.groupId}"):
-                ds.add(a.text)
-        deps[aid.text] = ds
+        for d in _DEP.findall(text):
+            g, a = _TAG["groupId"].search(d), _TAG["artifactId"].search(d)
+            if g and a and g.group(1) in ("com.yuanyuan", "${project.groupId}"):
+                ds.add(a.group(1))
+        deps[aid.group(1)] = ds
     return dirs, deps
 
 
