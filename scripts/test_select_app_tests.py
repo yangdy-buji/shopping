@@ -90,6 +90,15 @@ class FakeRepo(unittest.TestCase):
             ),
             "app/src/test/java/com/yuanyuan/B2bIntegrationTest.java": "import com.yuanyuan.b2b.B;\n@SpringBootTest class B2bIntegrationTest {}\n",
             "app/src/test/java/com/yuanyuan/CartIntegrationTest.java": '@SpringBootTest class CartIntegrationTest { String u = "/api/buyer/v1/cart"; }\n',
+            # 提示文案（#931）
+            "common-core/pom.xml": pom("shop-common-core"),
+            "common-core/src/main/resources/i18n/messages.properties": "# c\nPAY_DECLINED=Your card was declined by the bank.\nCART_EMPTY=Cart is empty\n",
+            "common-core/src/main/resources/i18n/messages_zh_CN.properties": "PAY_DECLINED=银行拒绝了你的卡。\n",
+            "modules/b2b/src/test/java/com/yuanyuan/b2b/B2bTextsTest.java": "class B2bTextsTest { ShopMessages m; }\n",
+            "app/src/test/java/com/yuanyuan/DeclineIntegrationTest.java": (
+                '@SpringBootTest class DeclineIntegrationTest { String m = "Your card was declined by the bank."; }\n'
+            ),
+            "app/src/test/java/com/yuanyuan/KeyIntegrationTest.java": '@SpringBootTest class KeyIntegrationTest { String k = "CART_EMPTY"; }\n',
         }
         for p, text in files.items():
             f = r / p
@@ -123,7 +132,7 @@ class SelectTest(FakeRepo):
             },
         )
         # 不选：相近路径、只借用别的测试类、只在注释里提到夹具、经基类起容器但不相关、别的模块
-        self.assertEqual(r["heavy_total"], 11)
+        self.assertEqual(r["heavy_total"], 13)
 
     def test_controller_paths(self):
         src = (self.root / "web/web-buyer/src/main/java/com/yuanyuan/web/buyer/PayController.java").read_text()
@@ -174,6 +183,16 @@ class SelectTest(FakeRepo):
         self.assertIn("modules/b2b", (out / "selected-tests.txt").read_text())
 
 
+class I18nSelectTest(FakeRepo):
+    def test_readers_and_terms(self):
+        r = sel.select(self.root, {"i18n"}, ['"CART_EMPTY"'])
+        self.assertEqual(r["unit_tests"], ["com/yuanyuan/b2b/B2bTextsTest.java"])  # 只选读文案资源的单测，不跑下游
+        self.assertEqual(r["unit_modules"], ["modules/b2b（仅文案相关测试）"])
+        self.assertTrue({"KeyIntegrationTest", "GuardTest", "ModularityTest"} <= self.app(r))
+        self.assertNotIn("DeclineIntegrationTest", self.app(r))
+        self.assertNotIn("PayImportIntegrationTest", self.app(r))
+
+
 class CliTest(FakeRepo):
     def git(self, *args):
         subprocess.run(
@@ -200,6 +219,34 @@ class CliTest(FakeRepo):
         (self.root / "app/src/test/java/com/yuanyuan/PayDoubles.java").write_text("class PayDoubles { int x; }\n")
         self.git("commit", "-qam", "test: shared fixture")
         self.assertEqual(run().returncode, 3)
+
+    def test_i18n_terms_from_diff(self):
+        ci = self.root / "scripts" / "ci"
+        ci.mkdir(parents=True)
+        for n in ("change_scope.py", "docs_only.py", "select_app_tests.py"):
+            shutil.copy(ROOT / "scripts" / "ci" / n, ci / n)
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "init")
+        self.git("checkout", "-q", "-b", "f")
+        en = self.root / "common-core/src/main/resources/i18n/messages.properties"
+        en.write_text("# c\nPAY_DECLINED=Your card was declined.\nCART_EMPTY=Cart is empty\n")
+        self.git("commit", "-qam", "fix(i18n): wording")
+        cwd = pathlib.Path.cwd()
+        import os
+        os.chdir(self.root)
+        try:
+            terms = sel.i18n_terms("main")
+        finally:
+            os.chdir(cwd)
+        self.assertEqual(terms, ['"PAY_DECLINED"', "Your card was declined by the bank."])
+        r = subprocess.run(
+            ["python3", str(ci / "select_app_tests.py"), "main", "--out-dir", "out"], cwd=self.root, capture_output=True, text=True
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        sel_txt = (self.root / "out" / "test-filter.txt").read_text()
+        self.assertIn("DeclineIntegrationTest", sel_txt)  # 断言了旧文案
+        self.assertNotIn("KeyIntegrationTest", sel_txt)
 
 
 class RealRepoSmokeTest(unittest.TestCase):

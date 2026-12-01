@@ -6,6 +6,7 @@
 # - 纯文档：执行的 5 道（commitlint、table-owners、migrations、gitleaks、semgrep）全「通过」，跳过的恰好是另外 9 道；
 # - 仅前端：跳过的恰好是 backend-verify、diff-coverage-backend，其余全「通过」；
 # - 仅后端：跳过的恰好是 frontend、diff-coverage-frontend，其余全「通过」；
+# - 相关含前端（#931）：14 道都执行（images 可按需跳过），backend-verify 只跑了相关测试；同「相关」须在当前 HEAD 上跑。
 # - 相关：同仅后端（跳过记「跳过（相关）」），backend-verify 只跑了相关测试；另要求汇总是在当前 HEAD 上跑的（选择与提交绑定）。
 # images 按需（#930）：除纯文档外，images 可以记「跳过（未改镜像相关）」，但须用基线上的 change_scope.py --images 重新判定仍为 skip。
 # 简化模式下失败数为 0，并用基线上的判定脚本（docs_only.py；其余用 change_scope.py）独立重新判定 <基线>...HEAD，防止汇总与实际改动
@@ -21,6 +22,7 @@ case "$mode" in
   模式：纯文档*) m=docs; LABEL="跳过（纯文档）"; SKIP="spotless script-tests mocks trivy-fs backend-verify images diff-coverage-backend frontend diff-coverage-frontend" ;;
   模式：仅前端*) m=frontend; LABEL="跳过（仅前端）"; SKIP="backend-verify diff-coverage-backend" ;;
   模式：仅后端*) m=backend; LABEL="跳过（仅后端）"; SKIP="frontend diff-coverage-frontend" ;;
+  模式：相关含前端*) m=related-frontend; LABEL=""; SKIP="" ;;
   模式：相关*) m=related; LABEL="跳过（相关）"; SKIP="frontend diff-coverage-frontend" ;;
   *) m=full; LABEL=""; SKIP="" ;;
 esac
@@ -54,7 +56,7 @@ if [ $m = docs ]; then
 fi
 git -C "$1" show "$BASE:scripts/ci/change_scope.py" > "$tmp/change_scope.py" 2>/dev/null || { echo "基线 $BASE 上没有 change_scope.py，不能按${name}合并"; exit 1; }
 actual=$(cd "$1" && python3 "$tmp/change_scope.py" "$BASE" 2>/dev/null | head -n 1)
-if [ $m = related ]; then
+if [ $m = related ] || [ $m = related-frontend ]; then
   ran=$(sed -n 's/.*本地 CI 于 .* 在 \([0-9a-f]*\) 上运行.*/\1/p' "$s" | tail -n 1)
   # 之后只追加了文档提交仍可（与其他模式一致）；夹了代码则测试选择可能已变
   docs_since=0
@@ -70,4 +72,5 @@ fi
 ok=0
 [ "$actual" = $m ] && ok=1
 [ $m = backend ] && [ "$actual" = related ] && ok=1  # 仅后端跑的是相关的超集
+[ $m = related-frontend ] && [ "$actual" = related ] && ok=1  # 相关含前端多跑了前端两道，是相关的超集
 [ $ok = 1 ] || { echo "重新判定 $BASE...HEAD 为「${actual:-无法判定}」，与汇总的${name}不符：须按实际模式重跑门禁"; exit 1; }

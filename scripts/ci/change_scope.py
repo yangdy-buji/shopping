@@ -2,7 +2,8 @@
 """门禁按改动范围的模式判定（用户 2026-11-19 批准；设计变更 platform-spi #80；「相关」与 images 按需：用户 2026-11-30 批准，#930）。
 
 用法：
-  change_scope.py <基线分支>            第一行输出模式：`frontend`（仅前端）、`backend`（仅后端）、`related`（相关）或 `full`（全量），
+  change_scope.py <基线分支>            第一行输出模式：`frontend`（仅前端）、`backend`（仅后端）、`related`（相关）、
+                                        `related-frontend`（相关含前端）或 `full`（全量），
                                         其后几行是理由；退出 0。
   change_scope.py --images <基线分支>   第一行输出 `images`（要跑镜像构建）或 `skip`（未改镜像相关），其后是理由；退出 0。
 在仓库根目录执行，比对 `git diff --name-status -z -M <基线>...HEAD`。git 出错等无法判定时退出 2（调用方一律按全量 / 要跑镜像处理）。
@@ -14,19 +15,25 @@
   app 里引用改动模块的集成测试与固定核心集（选择器 select_app_tests.py）。
 - 「仅后端」：只改后端，但有改动落不到可相关单元（全局影响路径，见 GLOBAL_IMPACT 的说明，或 scripts/ops、deploy/ 等未登记路径），
   backend-verify 照旧整套。
+- 「相关含前端」（用户 2026-12-01 批准放宽，platform-spi #931）：后端改动同「相关」都落在可相关单元，另有前端改动和 / 或
+  OpenAPI 快照（frontend/api-client/openapi/**）。前端两道照跑，backend-verify 只跑相关测试；快照与代码的一致性由核心集里的
+  AppIntegrationTest 比对。改接口的 PR（web/* + 快照 + 前端客户端）因此不再强制全量。
+- 提示文案资源（common-core 的 i18n/messages*.properties，I18N_FILES）是可相关单元 `i18n`（#931）：只跑读文案资源的测试与
+  引用改动 key / 旧文案的测试（选择器 select_app_tests.py），不再因 common-core 是全局路径而跑整套。
 - 「全量」：见下。
 
 每个改动路径归为四类之一：
 - 文档：docs_only.is_doc_path 为真，不影响模式；
 - 前端：frontend/ 下（含 frontend/ 下的 .md）；
 - 后端：其余一切（Java、pom、db、scripts、deploy、.github、根目录配置……）；
-- 两端：改了会让对方的测试或门禁结果变化的文件，直接全量：
+- 两端：改了会让对方的测试或门禁结果变化的文件，全量（OpenAPI 快照例外，见「相关含前端」）：
   · 后端测试读取的前端文件 FRONTEND_READ_BY_BACKEND（OpenAPI 快照由 AppIntegrationTest 比对；admin-web 菜单由
     MenuPermissionAlignmentTest 比对）。改了对外接口必然改 OpenAPI 快照，因此“改了对外接口”一律全量；
   · 前端测试读取的后端文件 backend_read_by_frontend（buyer-web 的政策页测试读 db/migration 里政策页迁移）；
   · 门禁自身 GATE_FILES（scripts/ci/ 与 diff-coverage.sh：改了会改变各道的执行方式）。
 新增、修改、复制看目标路径，删除看被删路径，重命名两端都算；类型变更（T）等其他状态一律全量。
-全部是前端（可夹文档）为仅前端；全部是后端（可夹文档）为仅后端；其余（两边都有、有“两端”文件、空 diff、全是文档）为全量。
+全部是前端（可夹文档）为仅前端；全部是后端（可夹文档）为仅后端或相关；前端 / 快照与可相关的后端改动同时有为相关含前端；
+其余（前端与有全局影响的后端都有、有“两端”文件、空 diff、全是文档）为全量。
 
 各模式跳过的门禁由 local-ci.sh / merge-check.sh 定义：仅前端跳过 backend-verify、diff-coverage-backend；
 仅后端跳过 frontend、diff-coverage-frontend。test_change_scope.py 另有守护：后端测试与前端测试里读对方目录的文件
@@ -50,6 +57,11 @@ FRONTEND_READ_BY_BACKEND = (
     "frontend/api-client/openapi/",  # AppIntegrationTest：已提交的 OpenAPI 快照须与代码一致
     "frontend/admin-web/src/menu.tsx",  # MenuPermissionAlignmentTest：后台菜单与权限码对齐
 )
+# 改了可按「相关含前端」处理的“两端”文件：OpenAPI 快照（AppIntegrationTest 在核心集里，必跑）
+RELATED_BOTH = ("frontend/api-client/openapi/",)
+# 提示文案资源：可相关单元 `i18n`（#931）
+I18N_FILES = ("common-core/src/main/resources/i18n/messages.properties", "common-core/src/main/resources/i18n/messages_zh_CN.properties")
+I18N_UNIT = "i18n"
 # 门禁自身
 GATE_FILES = ("scripts/ci/", "scripts/diff-coverage.sh")
 
@@ -66,7 +78,8 @@ GATE_FILES = ("scripts/ci/", "scripts/diff-coverage.sh")
 #                                  都会加载（关键包加载失败即启动失败），见 DEFAULT_LOADED_PLUGINS
 #   app/src/main/**、app/src/test/resources/**、app 测试里的非测试类（SharedMySql、*TestDoubles、*Support、*Stub、fixture/ 等共享夹具）
 #   db/migration/**               迁移在每个集成测试上下文的新库上全部执行
-#   scripts/ci/**、.github/**、frontend/api-client/openapi/**、admin-web menu.tsx 等既有“两端 / 门禁自身”规则（BOTH，直接全量）
+#   scripts/ci/**、.github/**、admin-web menu.tsx 等既有“两端 / 门禁自身”规则（BOTH，直接全量；OpenAPI 快照见 RELATED_BOTH）
+#   （common-core 的提示文案资源 I18N_FILES 例外：可相关单元 i18n，#931）
 # 以上之外的后端路径（scripts/ops、deploy/、compose.yaml、infra/、third_party/、load/ 等）没有登记为可相关，同样退回仅后端。
 GLOBAL_MODULES = ("modules/platform-config",)
 # app/pom.xml unpack-payment-plugins 解压到 target/payment-plugins 的接入包（application-test.yml 缺省包目录）；
@@ -90,6 +103,8 @@ def is_test_class_file(name: str) -> bool:
 
 def related_unit(path: str) -> str | None:
     """可相关单元：模块目录（modules/<m>、web/<w>、plugins/<p>）或 `app-test:<路径>`；落不到可相关单元时返回 None。"""
+    if path in I18N_FILES:
+        return I18N_UNIT
     p = PurePosixPath(path)
     parts = p.parts
     if p.name == "pom.xml" or len(parts) < 3:
@@ -160,7 +175,7 @@ def classify_path(path: str) -> str:
 
 
 def scope(entries: list[tuple[str, list[str]]]) -> tuple[str, list[str]]:
-    """返回 (模式, 理由)。模式为 frontend / backend / full。"""
+    """返回 (模式, 理由)。模式为 frontend / backend / related / related-frontend / full。"""
     if not entries:
         return "full", ["没有改动（空 diff 按全量）"]
     kinds: dict[str, list[str]] = {DOC: [], FRONTEND: [], BACKEND: [], BOTH: []}
@@ -177,28 +192,34 @@ def scope(entries: list[tuple[str, list[str]]]) -> tuple[str, list[str]]:
             continue
         for p in checked:
             kinds[classify_path(p)].append(f"{status}\t{p}")
-    if kinds[BOTH]:
-        return "full", ["以下改动同时影响前后端或门禁自身："] + kinds[BOTH][:20]
-    if kinds[FRONTEND] and kinds[BACKEND]:
-        return "full", [f"前端 {len(kinds[FRONTEND])} 项、后端 {len(kinds[BACKEND])} 项都有改动"]
-    if kinds[FRONTEND]:
+    loose_both = [e for e in kinds[BOTH] if any(e.split("\t", 1)[1].startswith(f) for f in RELATED_BOTH)]
+    hard_both = [e for e in kinds[BOTH] if e not in loose_both]
+    if hard_both:
+        return "full", ["以下改动同时影响前后端或门禁自身："] + hard_both[:20]
+    if kinds[FRONTEND] and not kinds[BACKEND] and not loose_both:
         return "frontend", [f"仅前端：{len(kinds[FRONTEND])} 个前端文件、{len(kinds[DOC])} 个文档"]
+    units: set[str] = set()
+    outside: list[str] = []
+    for status, paths in entries:
+        for p in paths:
+            if classify_path(p) != BACKEND:
+                continue
+            u = related_unit(p)
+            if u is None:
+                outside.append(f"{status}\t{p}")
+            else:
+                units.add(u)
+    unit_lines = ["  " + u for u in sorted(units)]
+    if kinds[FRONTEND] or loose_both:
+        front = f"前端 {len(kinds[FRONTEND])} 项、OpenAPI 快照 {len(loose_both)} 项"
+        if outside:
+            return "full", [f"{front}，后端 {len(kinds[BACKEND])} 项中以下有全局影响"] + outside[:10]
+        if not units:
+            return "full", [f"{front}，没有可相关的后端改动（只改快照按全量）"]
+        return "related-frontend", [f"相关含前端：{front}；后端 {len(kinds[BACKEND])} 个文件都在可相关单元内、{len(kinds[DOC])} 个文档"] + unit_lines
     if kinds[BACKEND]:
-        units: set[str] = set()
-        outside: list[str] = []
-        for status, paths in entries:
-            for p in paths:
-                if classify_path(p) != BACKEND:
-                    continue
-                u = related_unit(p)
-                if u is None:
-                    outside.append(f"{status}\t{p}")
-                else:
-                    units.add(u)
         if not outside:
-            return "related", [f"相关：{len(kinds[BACKEND])} 个后端文件都在可相关单元内、{len(kinds[DOC])} 个文档"] + [
-                "  " + u for u in sorted(units)
-            ]
+            return "related", [f"相关：{len(kinds[BACKEND])} 个后端文件都在可相关单元内、{len(kinds[DOC])} 个文档"] + unit_lines
         return "backend", [f"仅后端：{len(kinds[BACKEND])} 个后端文件、{len(kinds[DOC])} 个文档；以下改动有全局影响，backend-verify 整套"] + outside[:10]
     return "full", ["只有文档（应由 docs_only.py 判为纯文档），按全量"]
 

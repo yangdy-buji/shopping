@@ -14,8 +14,9 @@ summary.md 首行写模式，`mode.log` 写判定理由。
 | 纯文档 | 全是文档白名单（`docs_only.py`） | 9 道（只跑 commitlint、table-owners、migrations、gitleaks、semgrep） | 不跑 |
 | 仅前端 | 只改 `frontend/`（`change_scope.py`） | backend-verify、diff-coverage-backend | 不跑 |
 | 相关 | 每个改动都在**可相关单元**内（见下） | frontend、diff-coverage-frontend | 只跑相关测试 |
+| 相关含前端（#931） | 后端改动都在可相关单元内，另改了前端和 / 或 OpenAPI 快照（典型：改接口 = `web/*` + 快照 + 前端客户端） | 无 | 只跑相关测试 |
 | 仅后端 | 只改后端，但有改动落在全局影响路径 | frontend、diff-coverage-frontend | 整套 |
-| 全量 | 前后端都改、改 OpenAPI 快照 / 后台菜单 / 政策页迁移 / 门禁自身、空 diff 等 | 无 | 整套 |
+| 全量 | 前端与有全局影响的后端都改、改后台菜单 / 政策页迁移 / 门禁自身、只改快照没有后端改动、空 diff 等 | 无 | 整套 |
 
 images 按需（各模式）：只有改了 Dockerfile、任何 `pom.xml`、`package.json` / `package-lock.json`、`plugins/`、`scenes/`、`deploy/`、
 `third_party/`、`app/docker/`、`mvnw` / `.mvn/`、`.dockerignore`、`scripts/collect-plugins.sh`、`scripts/stage-pandora-sar.sh`、`scripts/ci/`、
@@ -30,7 +31,8 @@ images 按需（各模式）：只有改了 Dockerfile、任何 `pom.xml`、`pac
 - 非全局的业务模块 `modules/<m>/`（`pom.xml` 除外）；
 - 接口模块 `web/<w>/`；
 - 不随集成测试缺省加载的接入包（目前只有 `plugins/_template`）；
-- app 里具体的测试类（`app/src/test/java/**/{Test*,*Test,*Tests,*TestCase}.java`，不含 `fixture/`）。
+- app 里具体的测试类（`app/src/test/java/**/{Test*,*Test,*Tests,*TestCase}.java`，不含 `fixture/`）；
+- 提示文案资源 `common-core/src/main/resources/i18n/messages.properties`、`messages_zh_CN.properties`（单元 `i18n`，#931；common-core 其他文件仍是全局）。
 
 全局影响路径（命中任一就不按「相关」，backend-verify 整套）：任何 `pom.xml`；`common-core/`、`common/`；`spi/`（含 test-plugins）；`events/`；
 `pricing-core/`；`modules/platform-config/`；`channel/`；`scenes/` 与缺省加载的接入包（`app/pom.xml` 的 unpack-payment-plugins，每个 Spring 上下文都加载）；
@@ -49,6 +51,8 @@ images 按需（各模式）：只有改了 Dockerfile、任何 `pom.xml`、`pac
    - 源码引用改动模块包（`com.yuanyuan.<包>`，含 api 包）、其事件包 `com.yuanyuan.events.<包>`，或其 HTTP 路径（web/** 中引用该模块包的
      controller 的映射路径）的测试类；经共享夹具（`TradeTestDoubles`、`*TestAccess` 等）间接引用的也算；
    - 本次改动的 app 测试类及引用它的测试类；
+   - 改了提示文案（`i18n`，#931）：各模块与 app 里读文案资源的测试（`ShopMessages`、`MessageSource`、`messages*.properties` 等），
+     以及源码含改动 key（`"KEY"`）或改动前旧文案（去掉占位符后最长一段，至少 8 个字符）的测试；不跑 common-core 的下游单测；
    - 选中的“重”测试超过 60% 时 app 测试全跑。
 3. 整个反应堆照常编译、打包（`./mvnw -B verify -Dtest=<过滤串> -Dsurefire.failIfNoSpecifiedTests=false`），接入包 TCK 照跑。
 
@@ -59,13 +63,15 @@ diff-coverage-backend 照跑，基于本次运行的覆盖率：verify 前删掉
 （反应堆 11:11，shop-app 9:35，app 用例 459 个）；对照同期全量（ai-centralization worktree）backend-verify 1863 秒（31:02，shop-app 28:11，用例 1614 个）。
 jacoco-aggregate 照常生成，payment 改动类行覆盖 76 / 89，diff-coverage 可用。images 跳过另省约 5 分钟。
 
-收益的局限：按最近 120 个合并的 PR 回放，纯文档 34、相关 8、仅后端 32、全量 43、仅前端 3——多数后端 PR 因改了 OpenAPI 快照、迁移、
-`common-core` 的 i18n 文案（messages*.properties）或 app 共享夹具而走整套。是否把这些纳入「相关」待用户决定（见 #930）。
+收益的局限：按最近 120 个合并的 PR 回放（#930 时）纯文档 34、相关 8、仅后端 32、全量 43、仅前端 3。用户 2026-12-01 批准放宽（#931）：
+OpenAPI 快照与提示文案不再强制整套，迁移仍是全局。放宽后同样回放（2026-12-01，最近 120 个）：纯文档 33、仅前端 5、相关 8、相关含前端 5、
+仅后端 31、全量 38。仍走整套的主要原因：迁移（37 个 PR）、scripts / deploy / compose 等未登记路径、pom、app 主代码与共享夹具、后台菜单。
 
 ### 1.3 merge-check
 
 `merge-check.sh <worktree> [基线，缺省 github/main]`：执行的道全「通过」、跳过的恰好是该模式那组、失败 0；简化模式用基线上的判定脚本重新判定
-实际 diff（汇总为「仅后端」而实际为「相关」时放行，反之拒绝）。「相关」另要求汇总是在当前 HEAD 上跑的（之后只追加了文档提交仍可）。
+实际 diff（汇总为「仅后端」或「相关含前端」而实际为「相关」时放行，反之拒绝）。「相关」与「相关含前端」另要求汇总是在当前 HEAD 上跑的
+（之后只追加了文档提交仍可）。
 images 记「跳过（未改镜像相关）」时，重新判定须仍为不需要镜像。
 
 ## 2. 每晚全量
@@ -113,7 +119,8 @@ deploy/launchd/install-nightly-gate.sh --remove   # 卸载
 
 确需跳过：`SHOP_SKIP_FULL_GATE_CHECK=1`（记 `~/.cache/shop-gate/nightly/skip.log`）。
 
-注意：周四的 deploy-staging 工作流部署 main HEAD；夜间全量之后 main 又有合并时会被拒，需先 `nightly-full.sh --now`（或改为部署 last-green，待定）。
+周四的 deploy-staging 工作流部署 **last-green**（用户 2026-12-01 批准，#931）：第一步读 `~/.cache/shop-gate/nightly/last-green` 作为检出的提交，
+所以夜间全量之后 main 上的新合并要等下一次全量通过才进 staging；没有 last-green 时工作流失败并提示。手动触发可填 `ref` 指定提交，仍须通过上面的核对。
 自托管 runner 须与开发者同一用户（HOME 下能读到 `~/.cache/shop-gate/nightly/last-green`）。
 
 ## 4. 常见问题

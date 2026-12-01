@@ -43,6 +43,7 @@ mode_line() {
     frontend) echo "模式：仅前端（$BASE...HEAD 只改 frontend/ 与文档，判定见 mode.log；跳过 backend-verify、diff-coverage-backend）" ;;
     backend) echo "模式：仅后端（$BASE...HEAD 不改 frontend/ 与前后端共用的文件，判定见 mode.log；跳过 frontend、diff-coverage-frontend）" ;;
     related) echo "模式：相关（$BASE...HEAD 只改非全局的业务模块，判定见 mode.log；backend-verify 只跑相关测试，见 selected-tests.txt；跳过 frontend、diff-coverage-frontend）" ;;
+    related-frontend) echo "模式：相关含前端（$BASE...HEAD 后端只改非全局的业务模块，另改前端或 OpenAPI 快照，判定见 mode.log；backend-verify 只跑相关测试，见 selected-tests.txt；前端照跑）" ;;
     *) echo "模式：全量" ;;
   esac
 }
@@ -52,6 +53,7 @@ if [ "$STAGE" = heavy ]; then
   MODE=$(sed -n 's/^mode=//p' "$STATE" 2>/dev/null); LIGHT_HEAD=$(sed -n 's/^head=//p' "$STATE" 2>/dev/null)
   IMAGES=$(sed -n 's/^images=//p' "$STATE" 2>/dev/null); [ "$IMAGES" = skip ] || IMAGES=run
   [ $MODE != related ] || [ -s "$OUT/test-filter.txt" ] || MODE=backend
+  [ $MODE != related-frontend ] || [ -s "$OUT/test-filter.txt" ] || MODE=full
   if [ -z "$MODE" ] || [ "$LIGHT_HEAD" != "$HEAD_SHA" ] || [ ! -f "$SUM" ]; then
     MODE=full; mode_line full > "$SUM"; echo "| 门禁 | 结果 |" >> "$SUM"; echo "| --- | --- |" >> "$SUM"
     echo "| light-stage | **失败**（轻量段没有在当前 HEAD 上跑过，先跑 --stage light） |" >> "$SUM"
@@ -70,14 +72,15 @@ else
   if [ $MODE = full ] && git cat-file -e "$BASE:scripts/ci/change_scope.py" 2>/dev/null; then
     git show "$BASE:scripts/ci/change_scope.py" > "$OUT/change_scope.py"
     if python3 "$OUT/change_scope.py" "$BASE" > "$OUT/scope.log" 2>&1; then
-      case "$(head -n 1 "$OUT/scope.log")" in frontend) MODE=frontend ;; backend) MODE=backend ;; related) MODE=related ;; esac
+      case "$(head -n 1 "$OUT/scope.log")" in frontend) MODE=frontend ;; backend) MODE=backend ;; related) MODE=related ;; related-frontend) MODE=related-frontend ;; esac
     fi
     cat "$OUT/scope.log" >> "$OUT/mode.log"
-    # 相关：用基线上的选择器选测试；基线没有选择器或选择失败就退回仅后端（整套 verify）
-    if [ $MODE = related ]; then
+    # 相关 / 相关含前端：用基线上的选择器选测试；基线没有选择器或选择失败就退回仅后端 / 全量（整套 verify）
+    if [ $MODE = related ] || [ $MODE = related-frontend ]; then
       if git show "$BASE:scripts/ci/select_app_tests.py" > "$OUT/select_app_tests.py" 2>/dev/null \
         && python3 "$OUT/select_app_tests.py" "$BASE" --out-dir "$OUT" >> "$OUT/mode.log" 2>&1; then :; else
-        echo "选择器不可用或失败：退回仅后端" >> "$OUT/mode.log"; MODE=backend; rm -f "$OUT/selected-tests.txt" "$OUT/test-filter.txt"
+        FALLBACK=backend; [ $MODE = related ] || FALLBACK=full
+        echo "选择器不可用或失败：退回 $FALLBACK" >> "$OUT/mode.log"; MODE=$FALLBACK; rm -f "$OUT/selected-tests.txt" "$OUT/test-filter.txt"
       fi
     fi
     # images 按需：基线判定脚本支持 --images 且判为 skip 才跳过
@@ -147,8 +150,8 @@ else
   done
   # 覆盖率：jacoco 缺省追加写 target/jacoco.exec，工作树不 clean 时旧代码的数据会混进 diff-coverage；每次 verify 前删掉（#930）
   find "$WT" \( -name node_modules -o -name .git -o -path "$WT/frontend" \) -prune -o -path '*/target/jacoco.exec' -type f -print 2>/dev/null | while read -r f; do rm -f "$f"; done
-  if [ $MODE = related ]; then
-    # 相关：整个反应堆照常编译、打包，只跑选中的测试类（各模块单测与 app 集成测试，选择见 selected-tests.txt）；
+  if [ $MODE = related ] || [ $MODE = related-frontend ]; then
+    # 相关 / 相关含前端：整个反应堆照常编译、打包，只跑选中的测试类（各模块单测与 app 集成测试，选择见 selected-tests.txt）；
     # 接入包的 TCK（plugin-tck 执行显式指定 test）照跑
     full backend-verify bash -c "./mvnw -B verify -Dtest=\"\$(cat '$OUT/test-filter.txt')\" -Dsurefire.failIfNoSpecifiedTests=false"
   else
@@ -162,7 +165,7 @@ fi
 full diff-coverage-backend scripts/diff-coverage.sh backend "$BASE"
 full frontend bash -c "cd frontend && npm ci --silent && npm run -s lint && npm run -s typecheck && npm run -s test:coverage && npm run -s build"
 full diff-coverage-frontend scripts/diff-coverage.sh frontend "$BASE"
-if [ $MODE = related ]; then
+if [ $MODE = related ] || [ $MODE = related-frontend ]; then
   echo "" >> "$SUM"; echo "相关模式选择：$(grep -c '^- ' "$OUT/selected-tests.txt" 2>/dev/null) 行，见 $OUT/selected-tests.txt" >> "$SUM"
 fi
 echo "" >> "$SUM"; echo "本地 CI 于 $(date -u +%FT%TZ) 在 $(git rev-parse --short HEAD) 上运行（基线 ${BASE}）" >> "$SUM"

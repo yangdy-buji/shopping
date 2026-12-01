@@ -21,6 +21,9 @@
    d. 按简单类名在 app 测试源码间建引用图取传递闭包：经共享夹具（TradeTestDoubles、*TestAccess、*Support、EasyPostStub…）
       间接引用改动模块的测试类也选中；继承自起容器的基类的测试算“重”测试；
    e. 本次改动的 app 测试类本身（及引用它的测试类）。
+   f. 提示文案资源（可相关单元 `i18n`，#931）：各模块与 app 里读文案资源的测试（I18N_READERS：ShopMessages、MessageSource、
+      messages*.properties……），以及源码含改动 key（`"KEY"`）或改动前旧文案（去掉占位符后最长一段，至少 I18N_MIN_TEXT 个字符）的测试；
+      文案改动不跑 common-core 的下游单测。
 3. 选中的“重”测试（起 Spring 上下文或容器）超过全部重测试的 APP_ALL_RATIO 时，app 测试全跑（与跑整套差别不大，避免误差）。
 """
 from __future__ import annotations
@@ -50,6 +53,9 @@ CORE = (
     "com/yuanyuan/PaymentFlowIntegrationTest.java",
 )
 APP_ALL_RATIO = 0.6
+# 提示文案资源（#931）：读文案资源的测试；旧文案片段最短长度
+I18N_READERS = re.compile(r"ShopMessages|MessageSource|messages(_\w+)?\.properties|i18n/messages|LocaleContextHolder")
+I18N_MIN_TEXT = 8
 # 接口模块的路径根
 WEB_ROOTS = {
     "web/web-buyer": "/api/buyer/v1/",
@@ -268,14 +274,37 @@ class AppSources:
         return hit
 
 
-def select(root: Path, units: set[str]) -> dict:
+def i18n_terms(base: str) -> list[str]:
+    """`git diff <基线>...HEAD` 里文案资源改动的 key 与旧文案片段（供 i18n 单元按字面匹配测试源码）。"""
+    raw = subprocess.run(
+        ["git", "diff", "-U0", "--no-color", f"{base}...HEAD", "--", *change_scope.I18N_FILES], check=True, capture_output=True
+    ).stdout.decode("utf-8", "replace")
+    terms: set[str] = set()
+    for line in raw.splitlines():
+        if line[:1] not in "+-" or line.startswith(("+++", "---")):
+            continue
+        body = line[1:].strip()
+        if not body or body.startswith(("#", "!")) or "=" not in body:
+            continue
+        key, _, value = body.partition("=")
+        terms.add(f'"{key.strip()}"')
+        if line[0] == "-":
+            parts = [x.strip() for x in re.split(r"\{\d+\}|''", value.replace("\\:", ":"))]
+            longest = max(parts, key=len, default="")
+            if len(longest) >= I18N_MIN_TEXT:
+                terms.add(longest)
+    return sorted(terms)
+
+
+def select(root: Path, units: set[str], terms: list[str] | None = None) -> dict:
     dirs, deps = read_poms(root)
     by_dir = {d: a for a, d in dirs.items()}
     app = AppSources(root)
     reasons: dict[str, str] = {}
 
     # 1. 单测模块
-    mod_units = sorted(u for u in units if not u.startswith("app-test:"))
+    i18n = change_scope.I18N_UNIT in units
+    mod_units = sorted(u for u in units if not u.startswith("app-test:") and u != change_scope.I18N_UNIT)
     unknown = [u for u in mod_units if u not in by_dir]
     if unknown:
         raise LookupError(f"不是反应堆里的模块：{', '.join(unknown)}")
@@ -284,6 +313,20 @@ def select(root: Path, units: set[str]) -> dict:
     unit_tests = []
     for a in unit_artifacts:
         unit_tests += module_tests(root, dirs[a])
+    i18n_pats = [I18N_READERS] + [re.compile(re.escape(t)) for t in (terms or [])]
+    i18n_modules: list[str] = []
+    if i18n:
+        for a in sorted(dirs):
+            if a == "shop-app" or a in unit_artifacts:
+                continue
+            base = root / dirs[a] / "src" / "test" / "java"
+            hits = [
+                t for t in module_tests(root, dirs[a])
+                if any(x.search((base / t).read_text(encoding="utf-8", errors="ignore")) for x in i18n_pats)
+            ]
+            if hits:
+                i18n_modules.append(dirs[a])
+                unit_tests += hits
 
     # 2. app 测试
     for c in CORE:
@@ -299,6 +342,11 @@ def select(root: Path, units: set[str]) -> dict:
         for p, s in app.src.items():
             if any(x.search(s) for x in pats):
                 seeds.setdefault(p, u)
+    if i18n:
+        notes[change_scope.I18N_UNIT] = [f"读文案资源的测试；改动 key 与旧文案 {len(terms or [])} 条"]
+        for p, src in app.src.items():
+            if any(x.search(src) for x in i18n_pats):
+                seeds.setdefault(p, "提示文案")
     changed_tests = set()
     for u in sorted(units):
         if u.startswith("app-test:"):
@@ -320,7 +368,7 @@ def select(root: Path, units: set[str]) -> dict:
     return {
         "units": sorted(units),
         "notes": notes,
-        "unit_modules": [dirs[a] for a in unit_artifacts],
+        "unit_modules": [dirs[a] for a in unit_artifacts] + [f"{d}（仅文案相关测试）" for d in i18n_modules],
         "unit_tests": unit_tests,
         "app_selected": app_selected,
         "app_reasons": reasons,
@@ -379,11 +427,13 @@ def main(argv: list[str]) -> int:
     try:
         if a.units:
             units = {u.strip().rstrip("/") for u in a.units.split(",") if u.strip()}
+            terms = []
         elif a.base:
             cwd = os.getcwd()
             os.chdir(root)
             try:
                 units = units_from_diff(a.base)
+                terms = i18n_terms(a.base) if change_scope.I18N_UNIT in units else []
             finally:
                 os.chdir(cwd)
         else:
@@ -395,7 +445,7 @@ def main(argv: list[str]) -> int:
         print(f"git 出错：{e}", file=sys.stderr)
         return 2
     try:
-        result = select(root, units)
+        result = select(root, units, terms)
     except LookupError as e:
         print(f"不能按「相关」选择：{e}", file=sys.stderr)
         return 3

@@ -33,8 +33,12 @@ SKIPS = {
     "frontend": ("跳过（仅前端）", ["backend-verify", "diff-coverage-backend"]),
     "backend": ("跳过（仅后端）", ["frontend", "diff-coverage-frontend"]),
     "related": ("跳过（相关）", ["frontend", "diff-coverage-frontend"]),
+    "related-frontend": ("", []),
 }
-MODE_LINES = {"frontend": "模式：仅前端（…）", "backend": "模式：仅后端（…）", "related": "模式：相关（…）"}
+MODE_LINES = {
+    "frontend": "模式：仅前端（…）", "backend": "模式：仅后端（…）", "related": "模式：相关（…）",
+    "related-frontend": "模式：相关含前端（…）",
+}
 IMAGES_SKIP = "跳过（未改镜像相关）"
 
 
@@ -89,12 +93,30 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(self.mode(("M", ["app/src/test/java/com/yuanyuan/TradeFlowIntegrationTest.java"])), "related")
         self.assertEqual(self.mode(("R100", ["modules/cs/src/main/java/A.java", "modules/cs/src/main/java/B.java"])), "related")
 
-    def test_related_does_not_mix_with_frontend(self):
-        self.assertEqual(self.mode(("M", ["modules/payment/src/main/java/A.java"]), ("M", ["frontend/a.ts"])), "full")
+    def test_related_frontend(self):
+        """#931：可相关的后端改动 + 前端 / OpenAPI 快照为相关含前端（改接口的 PR 不再强制全量）。"""
+        api = ("M", ["frontend/api-client/openapi/buyer.json"])
+        web = ("M", ["web/web-buyer/src/main/java/C.java"])
+        self.assertEqual(self.mode(("M", ["modules/payment/src/main/java/A.java"]), ("M", ["frontend/a.ts"])), "related-frontend")
+        self.assertEqual(self.mode(web, api), "related-frontend")
+        self.assertEqual(self.mode(web, api, ("M", ["frontend/api-client/src/gen.ts"]), ("M", ["docs/a.md"])), "related-frontend")
+        self.assertEqual(self.mode(web, api, ("M", ["pom.xml"])), "full")  # 后端有全局影响
+        self.assertEqual(self.mode(api), "full")  # 只改快照、没有可相关的后端
+        self.assertEqual(self.mode(api, ("M", ["frontend/a.ts"])), "full")
+        self.assertEqual(self.mode(web, api, ("M", ["frontend/admin-web/src/menu.tsx"])), "full")  # 其他两端文件仍全量
+
+    def test_i18n_resources_are_related(self):
+        """#931：common-core 的提示文案资源是可相关单元 i18n，common-core 其他文件仍是全局。"""
+        zh = ("M", ["common-core/src/main/resources/i18n/messages_zh_CN.properties"])
+        self.assertEqual(self.mode(zh), "related")
+        self.assertEqual(self.mode(zh, ("M", ["common-core/src/main/resources/i18n/messages.properties"]), ("M", ["modules/cs/src/main/java/A.java"])), "related")
+        self.assertEqual(self.mode(zh, ("M", ["frontend/a.ts"])), "related-frontend")
+        self.assertEqual(self.mode(zh, ("M", ["common-core/src/main/java/X.java"])), "backend")
+        self.assertEqual(self.mode(("M", ["common/src/test/resources/i18n/messages_fr.properties"])), "backend")
 
     def test_mixed_and_shared_files_are_full(self):
         self.assertEqual(self.mode(("M", ["frontend/a.ts"]), ("M", ["pom.xml"])), "full")
-        self.assertEqual(self.mode(("M", ["web/web-buyer/src/main/java/C.java"]), ("M", ["frontend/api-client/openapi/buyer.json"])), "full")
+        self.assertEqual(self.mode(("M", ["app/src/main/java/C.java"]), ("M", ["frontend/api-client/openapi/buyer.json"])), "full")
         self.assertEqual(self.mode(("M", ["frontend/admin-web/src/menu.tsx"])), "full")
         self.assertEqual(self.mode(("A", ["db/migration/V3__search__policy_returns_v2.sql"])), "full")
         self.assertEqual(self.mode(("M", ["scripts/ci/merge-check.sh"])), "full")
@@ -326,6 +348,12 @@ class ChangeScopeRepoTest(RepoTestCase):
         self.commit("feat: x")
         self.assertEqual(self.classify(), (0, "full"))
 
+    def test_related_frontend_cli(self):
+        self.write("web/web-buyer/src/main/java/C.java", "class C { int y; }\n")
+        self.write("frontend/api-client/openapi/buyer.json", "{\"x\": 1}\n")
+        self.commit("feat: api")
+        self.assertEqual(self.classify(), (0, "related-frontend"))
+
     def test_rename_backend_into_frontend(self):
         git(self.repo, "mv", "app/src/main/java/A.java", "frontend/buyer-web/src/A.java")
         self.commit("refactor: move")
@@ -459,6 +487,23 @@ class MergeCheckRelatedAndImagesTest(MergeCheckScopedTest):
         r = self.check(summary(MODE_LINES["related"], scoped_rows("related"), self.head()))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("「backend」", r.stdout)
+
+    def test_related_frontend_mode(self):
+        self.write("web/web-buyer/src/main/java/C.java", "class C { int y; }\n")
+        self.write("frontend/api-client/openapi/buyer.json", "{\"x\": 1}\n")
+        self.commit("feat: api")
+        line = MODE_LINES["related-frontend"]
+        r = self.check(summary(line, scoped_rows("related-frontend", images=IMAGES_SKIP), self.head()))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotEqual(self.check(summary(line, scoped_rows("related-frontend"), "abc1234")).returncode, 0)  # 须当前 HEAD
+        self.assertNotEqual(self.check(summary(line, scoped_rows("related"), self.head())).returncode, 0)  # 不能跳过前端
+        self.assertNotEqual(self.check(summary(MODE_LINES["related"], scoped_rows("related"), self.head())).returncode, 0)
+        self.assertEqual(self.check(summary("模式：全量", scoped_rows("related-frontend"))).returncode, 0)
+
+    def test_related_frontend_summary_accepted_when_actual_is_related(self):
+        self.related_change()
+        r = self.check(summary(MODE_LINES["related-frontend"], scoped_rows("related-frontend"), self.head()))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_backend_summary_accepted_when_actual_is_related(self):
         self.related_change()
