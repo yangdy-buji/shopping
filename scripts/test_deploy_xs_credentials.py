@@ -102,6 +102,61 @@ class ExportXsCredentialsTest(unittest.TestCase):
         self.assertEqual(file, "./deploy/env/xs-credentials.none")
         self.assertEqual(log, "")
 
+    # AI 模型经 Octopus（变更 ao-#8）：AI_PROVIDER_2B / 2C 选 octopus 时与 xs 一样打开 Pandora，并核对调用方密钥
+    def _secrets_file(self, lines):
+        f = self.dir / "dev.secrets"
+        f.write_text("".join(line + "\n" for line in lines))
+        return str(f)
+
+    def test_octopus_for_2b_enables_pandora_and_requires_the_sar(self):
+        secrets = self._secrets_file(["SHOP_SECRET_DEV_OCTOPUS_COMPLETION_SECRET=" + "s" * 16])
+        rc, file, enabled, log = export_xs_credentials(
+            self.dir, {**self.full, "XS_NACOS_NAMESPACE": "staging", "AI_PROVIDER_2B": "octopus", "SECRETS_FILE": secrets}
+        )
+        self.assertEqual(rc, 0, log)
+        self.assertTrue(Path(file).is_file())
+        self.assertEqual(enabled, "true")
+        self.assertEqual(export_xs_credentials.required, "1")
+        self.assertNotIn("警告", log)
+        self.assertNotIn("s" * 16, log)
+
+    def test_octopus_for_2c_alone_also_enables_pandora(self):
+        secrets = self._secrets_file(["SHOP_SECRET_STAGING_OCTOPUS_COMPLETION_SECRET=" + "s" * 16])
+        rc, _, enabled, log = export_xs_credentials(
+            self.dir,
+            {**self.full, "XS_NACOS_NAMESPACE": "staging", "AI_PROVIDER_2C": "octopus", "SECRETS_FILE": secrets},
+            "staging",
+        )
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(enabled, "true")
+        self.assertNotIn("警告", log)
+
+    def test_octopus_without_the_caller_secret_warns_with_the_key_name(self):
+        secrets = self._secrets_file(["SHOP_SECRET_DEV_OTHER=x"])
+        rc, _, enabled, log = export_xs_credentials(
+            self.dir, {**self.full, "XS_NACOS_NAMESPACE": "staging", "AI_PROVIDER_2B": "octopus", "SECRETS_FILE": secrets}
+        )
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(enabled, "true")
+        self.assertIn("SHOP_SECRET_DEV_OCTOPUS_COMPLETION_SECRET", log)
+
+    def test_octopus_without_nacos_credentials_warns_and_keeps_pandora_off(self):
+        secrets = self._secrets_file(["SHOP_SECRET_DEV_OCTOPUS_COMPLETION_SECRET=" + "s" * 16])
+        rc, file, enabled, log = export_xs_credentials(self.dir, {"AI_PROVIDER_2B": "octopus", "SECRETS_FILE": secrets})
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(file, "./deploy/env/xs-credentials.none")
+        self.assertEqual(enabled, "")
+        self.assertEqual(export_xs_credentials.required, "1")
+        self.assertIn("Octopus", log)
+
+    def test_claude_providers_leave_pandora_alone(self):
+        rc, _, enabled, log = export_xs_credentials(
+            self.dir, {**self.full, "XS_NACOS_NAMESPACE": "staging", "AI_PROVIDER_2B": "claude", "AI_PROVIDER_2C": "claude"}
+        )
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(enabled, "")
+        self.assertEqual(export_xs_credentials.required, "")
+
 
 if __name__ == "__main__":
     unittest.main()

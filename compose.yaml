@@ -152,6 +152,12 @@ x-backend: &backend
     ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-http://claude-mock:12114}
     ANTHROPIC_API_KEY_REF: ${ANTHROPIC_API_KEY_REF:-env:ANTHROPIC_MOCK_API_KEY}
     ANTHROPIC_MOCK_API_KEY: mock_anthropic_key
+    # AI 模型按业务身份选通道（变更 ao-#1、ao-#8）：claude（缺省，上面的 ANTHROPIC_*）或 octopus（经 Pandora RPC 调 Octopus 的补全端口，
+    # 连接 octopus-main，调用方密钥 SHOP_SECRET_<环境>_OCTOPUS_COMPLETION_SECRET 经上面的 env_file 注入；部署脚本据此打开 Pandora）
+    AI_PROVIDER_2B: ${AI_PROVIDER_2B:-claude}
+    AI_PROVIDER_2C: ${AI_PROVIDER_2C:-claude}
+    OCTOPUS_APP_NAME: ${OCTOPUS_APP_NAME:-shopping}
+    OCTOPUS_TIMEOUT_MS: ${OCTOPUS_TIMEOUT_MS:-240000}
     # 漏斗事件（平台 SPI 计划 K2）：PostHog 项目到位前服务端转发与漏斗查询指向本地模拟服务 posthog-mock，key 引用指向下面的占位值（不是密钥）；
     # 到位后设 POSTHOG_HOST=https://us.i.posthog.com、POSTHOG_PROJECT_KEY_REF=secret:<环境>/posthog/project-key、
     # POSTHOG_PERSONAL_KEY_REF=secret:<环境>/posthog/personal-key、POSTHOG_PROJECT_ID，并在仓库外的 secrets 文件里放 SHOP_SECRET_<环境>_POSTHOG_*。
