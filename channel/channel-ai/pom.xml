@@ -14,7 +14,7 @@
   <description>AI 模型渠道：经 Pandora RPC 调 Octopus 的通用补全端口 CompletionPort:1.0（变更 ao-#1）；只被 agent 的 AI 网关使用</description>
 
   <!--
-    octopus-api 0.0.1 不在任何远端 Maven 仓库：与 xs-api 一样在仓库根 third_party/maven-repo 放一份 vendor 副本
+    octopus-api 的补全接口版本不在任何远端 Maven 仓库（repo.yangdy.com 上的 0.0.1 是旧版、没有补全接口，所以 vendor 副本用带后缀的版本号 0.0.1-shop-completion-d25986c，见根 pom 的 octopus-api.version）：与 xs-api 一样在仓库根 third_party/maven-repo 放一份 vendor 副本
     （~/works/octopus feat/completion-port 的 octopus-api 源码构建，POM 已扁平化）。Octopus 发布到 repo.yangdy.com 后删掉这个仓库与目录。
   -->
   <repositories>

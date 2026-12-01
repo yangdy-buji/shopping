@@ -111,7 +111,7 @@
     <xs-api.version>0.0.1</xs-api.version>
     <pandora-starter.version>0.0.1</pandora-starter.version>
     <!-- AI 模型经 Octopus（变更 ao-#1）：Octopus 的 RPC 契约 CompletionPort（vendor 副本在 third_party/maven-repo，只在 channel-ai） -->
-    <octopus-api.version>0.0.1</octopus-api.version>
+    <octopus-api.version>0.0.1-shop-completion-d25986c</octopus-api.version>
     <!-- 履约合并打印面单、B2B 报价单：Apache PDFBox（只在 fulfillment、b2b 使用；固定版本，发布满 2 周） -->
     <pdfbox.version>3.0.8</pdfbox.version>
   </properties>
