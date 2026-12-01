@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class PresetRolesTest {
 
-    static final MySQLContainer MYSQL = SharedMySql.database();
+    static final MySQLContainer MYSQL = SharedMySql.emptyDatabase();
     static Map<Long, Row> rows;
 
     record Row(String name, Set<String> permissions) {}
