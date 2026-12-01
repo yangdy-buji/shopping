@@ -173,9 +173,11 @@ public final class SharedMySql extends MySQLContainer {
                 .locations("classpath:db/migration")
                 .load()
                 .migrate();
-        try (Connection c = root(); Statement s = c.createStatement()) {
+        try (Connection c = root();
+                Statement s = c.createStatement()) {
             try (ResultSet rs = s.executeQuery("SELECT"
-                    + " (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '" + TEMPLATE + "' AND table_type <> 'BASE TABLE')"
+                    + " (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '" + TEMPLATE
+                    + "' AND table_type <> 'BASE TABLE')"
                     + " + (SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = '" + TEMPLATE + "')"
                     + " + (SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = '" + TEMPLATE + "')"
                     + " + (SELECT COUNT(*) FROM information_schema.events WHERE event_schema = '" + TEMPLATE + "')")) {
@@ -189,21 +191,25 @@ public final class SharedMySql extends MySQLContainer {
 
     /** 按表复制模板库：结构（含索引、表选项）、数据（不含生成列）、AUTO_INCREMENT。 */
     private static void cloneTemplate(String target) {
-        try (Connection c = root(); Statement s = c.createStatement()) {
+        try (Connection c = root();
+                Statement s = c.createStatement()) {
             s.execute("SET SESSION information_schema_stats_expiry = 0");
             Map<String, Long> tables = new LinkedHashMap<>();
-            try (ResultSet rs = s.executeQuery("SELECT table_name, auto_increment FROM information_schema.tables WHERE table_schema = '"
-                    + TEMPLATE + "' AND table_type = 'BASE TABLE' ORDER BY table_name")) {
+            try (ResultSet rs = s.executeQuery(
+                    "SELECT table_name, auto_increment FROM information_schema.tables WHERE table_schema = '" + TEMPLATE
+                            + "' AND table_type = 'BASE TABLE' ORDER BY table_name")) {
                 while (rs.next()) {
                     long ai = rs.getLong(2);
                     tables.put(rs.getString(1), rs.wasNull() ? null : ai);
                 }
             }
             Map<String, List<String>> columns = new LinkedHashMap<>();
-            try (ResultSet rs = s.executeQuery("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = '"
-                    + TEMPLATE + "' AND extra NOT LIKE '%GENERATED%' ORDER BY table_name, ordinal_position")) {
+            try (ResultSet rs = s.executeQuery(
+                    "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = '" + TEMPLATE
+                            + "' AND extra NOT LIKE '%GENERATED%' ORDER BY table_name, ordinal_position")) {
                 while (rs.next()) {
-                    columns.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add("`" + rs.getString(2) + "`");
+                    columns.computeIfAbsent(rs.getString(1), k -> new ArrayList<>())
+                            .add("`" + rs.getString(2) + "`");
                 }
             }
             StringBuilder sql = new StringBuilder("SET SESSION foreign_key_checks = 0; SET SESSION unique_checks = 0;");
@@ -211,13 +217,28 @@ public final class SharedMySql extends MySQLContainer {
                 String src = "`" + TEMPLATE + "`.`" + t.getKey() + "`";
                 String dst = "`" + target + "`.`" + t.getKey() + "`";
                 String cols = String.join(", ", columns.getOrDefault(t.getKey(), List.of()));
-                sql.append("CREATE TABLE ").append(dst).append(" LIKE ").append(src).append(';');
+                sql.append("CREATE TABLE ")
+                        .append(dst)
+                        .append(" LIKE ")
+                        .append(src)
+                        .append(';');
                 if (!cols.isEmpty()) {
-                    sql.append("INSERT INTO ").append(dst).append(" (").append(cols).append(") SELECT ").append(cols)
-                            .append(" FROM ").append(src).append(';');
+                    sql.append("INSERT INTO ")
+                            .append(dst)
+                            .append(" (")
+                            .append(cols)
+                            .append(") SELECT ")
+                            .append(cols)
+                            .append(" FROM ")
+                            .append(src)
+                            .append(';');
                 }
                 if (t.getValue() != null && t.getValue() > 1) {
-                    sql.append("ALTER TABLE ").append(dst).append(" AUTO_INCREMENT = ").append(t.getValue()).append(';');
+                    sql.append("ALTER TABLE ")
+                            .append(dst)
+                            .append(" AUTO_INCREMENT = ")
+                            .append(t.getValue())
+                            .append(';');
                 }
             }
             s.execute(sql.toString());
@@ -233,7 +254,8 @@ public final class SharedMySql extends MySQLContainer {
     /** root 连接（允许一次执行多条语句，复制模板时减少往返）。 */
     private static Connection root() throws SQLException {
         String url = SERVER.getJdbcUrl();
-        return DriverManager.getConnection(url + (url.contains("?") ? "&" : "?") + "allowMultiQueries=true", "root", SERVER.getPassword());
+        return DriverManager.getConnection(
+                url + (url.contains("?") ? "&" : "?") + "allowMultiQueries=true", "root", SERVER.getPassword());
     }
 
     private static void execAsRoot(String... sqls) {
