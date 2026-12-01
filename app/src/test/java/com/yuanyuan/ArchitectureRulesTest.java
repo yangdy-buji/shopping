@@ -88,19 +88,38 @@ class ArchitectureRulesTest {
                 .contains("com.yuanyuan.spi.ai.AiModelProvider");
     }
 
-    /** 变更 b2b-#40：xs 契约与 Pandora 只在 channel-messaging（夹具 {@code fixture.arch.notification.DirectXsMailer} 违规，消息渠道里的不违规）。 */
+    /**
+     * 变更 b2b-#40、ao-#1：RPC 契约与 Pandora 只在 channel-messaging（xs）与 channel-ai（Octopus）。夹具 {@code DirectXsMailer}、
+     * {@code DirectOctopusCaller} 违规，两个渠道里的不违规；两份契约不串用。
+     */
     @Test
-    void xsContractAndPandoraAreOnlyUsedInChannelMessaging() {
+    void rpcContractsAndPandoraAreOnlyUsedInTheirChannels() {
         JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
-        ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()
-                .filter(r -> r.getDescription().startsWith("xs 的 RPC 契约与 Pandora 只在 channel-messaging 使用"))
+        List<ArchRule> rules = ArchitectureRules.forRoot("fixture.arch");
+        ArchRule rule = rules.stream()
+                .filter(r -> r.getDescription().startsWith("RPC 契约与 Pandora 只在 channel-messaging"))
                 .findFirst()
                 .orElseThrow();
         String report = rule.evaluate(fixture).getFailureReport().toString();
         assertThat(report)
                 .contains("DirectXsMailer")
                 .contains("com.yuanyuan.xs.notification.EmailNotificationPort")
-                .doesNotContain("XsMailClientOk");
+                .contains("DirectOctopusCaller")
+                .contains("com.yuanyuan.mw.llm.completion.CompletionPort")
+                .doesNotContain("XsMailClientOk")
+                .doesNotContain("<fixture.arch.channel.ai.OctopusClientOk.");
+        ArchRule octopusOnlyInAi = rules.stream()
+                .filter(r -> r.getDescription().startsWith("Octopus 的契约只在 channel-ai"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(octopusOnlyInAi.evaluate(fixture).hasViolation()).isFalse();
+        ArchRule aiOnlyFromAgent = rules.stream()
+                .filter(r -> r.getDescription().startsWith("channel-ai 只被"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(aiOnlyFromAgent.evaluate(fixture).getFailureReport().toString())
+                .contains("DirectOctopusCaller")
+                .contains("fixture.arch.channel.ai.OctopusClientOk");
     }
 
     /** 平台 SPI 计划 K2：分析契约只经 analytics 模块调用（夹具 {@code fixture.arch.notification.DirectAnalyticsCaller} 违规）。 */

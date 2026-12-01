@@ -62,6 +62,8 @@ final class ArchitectureRules {
                 channelOnlyFrom(root, "tax", "trade"),
                 channelOnlyFrom(root, "messaging", "notification", "report"),
                 channelOnlyFrom(root, "open", "cs", "user", "b2b"),
+                // 变更 ao-#1：AI 模型经 Octopus 的出口只给 agent 的 AI 网关，其他模块用 agent.api.AiCompletionApi
+                channelOnlyFrom(root, "ai", "agent"),
                 noClasses()
                         .that()
                         .resideInAPackage(root + ".config..")
@@ -124,22 +126,39 @@ final class ArchitectureRules {
                         .and()
                         .resideOutsideOfPackages(
                                 root + ".channel.messaging..",
+                                root + ".channel.ai..",
                                 "com.yuanyuan.xs..",
                                 "com.yuanyuan.mw..",
                                 "com.yuanyuan.pandora..")
                         .should()
                         .dependOnClassesThat()
                         .resideInAnyPackage("com.yuanyuan.xs..", "com.yuanyuan.mw..", "com.yuanyuan.pandora..")
-                        .as("xs 的 RPC 契约与 Pandora 只在 channel-messaging 使用（变更 b2b-#40：B2B 邮件可选经 xs 发出，其他模块只经消息渠道的 api）"),
+                        .as(
+                                "RPC 契约与 Pandora 只在 channel-messaging（xs 邮件，变更 b2b-#40）与 channel-ai（Octopus，变更 ao-#1）使用，其他模块只经它们的 api"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + ".channel.messaging..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAPackage("com.yuanyuan.mw.llm..")
+                        .as("Octopus 的契约只在 channel-ai（变更 ao-#1）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + ".channel.ai..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAPackage("com.yuanyuan.xs..")
+                        .as("xs 的契约只在 channel-messaging（变更 b2b-#40）"),
                 noClasses()
                         .that()
                         .resideInAPackage(root + "..")
                         .and()
-                        .resideOutsideOfPackages(root + ".agent..", "com.yuanyuan.spi..")
+                        .resideOutsideOfPackages(root + ".agent..", root + ".channel.ai..", "com.yuanyuan.spi..")
                         .should()
                         .dependOnClassesThat()
                         .resideInAPackage("com.yuanyuan.spi.ai..")
-                        .as("AI 模型只经 agent 模块调用（平台 SPI 计划 N1：其他模块用 agent.api.AiCompletionApi，预算、个人信息守卫与审计都在网关里）"),
+                        .as("AI 模型只经 agent 模块调用（平台 SPI 计划 N1：其他模块用 agent.api.AiCompletionApi，预算、个人信息守卫与审计都在网关里；"
+                                + "channel-ai 只是网关经 Octopus 的出口，复用契约类型，变更 ao-#1）"),
                 noClasses()
                         .that()
                         .resideInAPackage(root + "..")

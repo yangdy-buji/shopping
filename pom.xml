@@ -67,6 +67,7 @@
     <module>channel/channel-open</module>
     <module>channel/channel-tax</module>
     <module>channel/channel-messaging</module>
+    <module>channel/channel-ai</module>
     <module>web/web-buyer</module>
     <module>web/web-admin</module>
     <module>web/web-open</module>
@@ -109,6 +110,8 @@
     <!-- B2B 发信经 xs（变更 b2b-#40）：xs 的 RPC 契约（vendor 副本在 third_party/maven-repo）与 Pandora Spring Boot Starter（只在 channel-messaging） -->
     <xs-api.version>0.0.1</xs-api.version>
     <pandora-starter.version>0.0.1</pandora-starter.version>
+    <!-- AI 模型经 Octopus（变更 ao-#1）：Octopus 的 RPC 契约 CompletionPort（vendor 副本在 third_party/maven-repo，只在 channel-ai） -->
+    <octopus-api.version>0.0.1</octopus-api.version>
     <!-- 履约合并打印面单、B2B 报价单：Apache PDFBox（只在 fulfillment、b2b 使用；固定版本，发布满 2 周） -->
     <pdfbox.version>3.0.8</pdfbox.version>
   </properties>
@@ -316,6 +319,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-open</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-tax</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-messaging</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-ai</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-buyer</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-admin</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-open</artifactId><version>${project.version}</version></dependency>

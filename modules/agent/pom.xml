@@ -82,6 +82,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-spi-ai</artifactId>
     </dependency>
+    <!-- AI 模型经 Octopus（变更 ao-#1）：只用 channel-ai 的 api -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>channel-ai</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jackson</artifactId>

@@ -20,6 +20,7 @@ import com.yuanyuan.agent.domain.PromptTemplate;
 import com.yuanyuan.agent.infrastructure.AgentRepository;
 import com.yuanyuan.agent.infrastructure.AgentRepository.BatchRow;
 import com.yuanyuan.agent.infrastructure.AgentRepository.CallRow;
+import com.yuanyuan.channel.ai.api.AiChannelApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.agent.AiBatchCompleted;
@@ -74,6 +75,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>按实际作答的模型与用量计价、累加预算、记审计；拒答为 {@code REFUSED}；结构化输出按 schema 校验，不合法或被截断为 {@code INVALID_OUTPUT}。
  * </ol>
  * 审计只存模型、提示词版本、输入与输出的 SHA-256、用量与花费，不存原文。
+ *
+ * <p>模型的提供方（变更 ao-#1）：业务身份的 AI 绑定第一个是 {@code octopus} 时经 {@link AiChannelApi}（Pandora RPC 调 Octopus），审计与批次的
+ * providerCode 记 {@code octopus}；否则照旧经 SPI 调接入包（claude）。批次按提交时记下的 providerCode 轮询，切换后旧批次仍由原提供方收尾。
  */
 @Service
 class AiModelGateway implements AiCompletionApi {
@@ -93,6 +97,7 @@ class AiModelGateway implements AiCompletionApi {
     private final TransactionTemplate tx;
     private final ApplicationEventPublisher events;
     private final MeterRegistry meters;
+    private final AiChannelApi channel;
     private final JsonMapper json = JsonMapper.builder().build();
 
     AiModelGateway(
@@ -105,7 +110,8 @@ class AiModelGateway implements AiCompletionApi {
             Clock clock,
             TransactionTemplate tx,
             ApplicationEventPublisher events,
-            MeterRegistry meters) {
+            MeterRegistry meters,
+            AiChannelApi channel) {
         this.settings = settings;
         this.prompts = prompts;
         this.budget = budget;
@@ -116,6 +122,7 @@ class AiModelGateway implements AiCompletionApi {
         this.tx = tx;
         this.events = events;
         this.meters = meters;
+        this.channel = channel;
     }
 
     // ---------------------------------------------------------------- 同步调用
@@ -163,12 +170,24 @@ class AiModelGateway implements AiCompletionApi {
         long start = System.nanoTime();
         ProviderResult<CompletionResult> r;
         try {
-            r = spi.provider(AiModelProvider.class, cmd.biz()).execute((p, ctx) -> {
-                if (request.usesServerTools() && !p.descriptor().declares(AiCapability.SERVER_TOOLS.name())) {
-                    throw SpiException.unsupported("serverTools");
-                }
-                return p.complete(ctx, request);
-            });
+            Optional<String> octopus =
+                    channel.boundConnection(cmd.biz().identity().code());
+            if (octopus.isPresent()) {
+                r = new ProviderResult<>(
+                        AiChannelApi.PROVIDER,
+                        octopus.get(),
+                        channel.complete(
+                                octopus.get(),
+                                request,
+                                meta(cmd.biz(), cmd.role(), cmd.skill(), cmd.promptCode(), cmd.promptVersion())));
+            } else {
+                r = spi.provider(AiModelProvider.class, cmd.biz()).execute((p, ctx) -> {
+                    if (request.usesServerTools() && !p.descriptor().declares(AiCapability.SERVER_TOOLS.name())) {
+                        throw SpiException.unsupported("serverTools");
+                    }
+                    return p.complete(ctx, request);
+                });
+            }
         } catch (SpiException e) {
             audit.write(
                     ids.nextId(),
@@ -260,10 +279,22 @@ class AiModelGateway implements AiCompletionApi {
         }
         ProviderResult<String> r;
         try {
-            r = spi.provider(AiModelProvider.class, cmd.biz())
-                    .execute((p, ctx) -> p.batches()
-                            .orElseThrow(() -> SpiException.unsupported("batches"))
-                            .submit(ctx, items));
+            Optional<String> octopus =
+                    channel.boundConnection(cmd.biz().identity().code());
+            if (octopus.isPresent()) {
+                r = new ProviderResult<>(
+                        AiChannelApi.PROVIDER,
+                        octopus.get(),
+                        channel.submitBatch(
+                                octopus.get(),
+                                items,
+                                meta(cmd.biz(), cmd.role(), cmd.skill(), cmd.promptCode(), cmd.promptVersion())));
+            } else {
+                r = spi.provider(AiModelProvider.class, cmd.biz())
+                        .execute((p, ctx) -> p.batches()
+                                .orElseThrow(() -> SpiException.unsupported("batches"))
+                                .submit(ctx, items));
+            }
         } catch (SpiException e) {
             audit.write(ids.nextId(), "", null, null, AiOutcome.FAILED, e.kind().name(), 0);
             throw new BizException(AgentError.AGT_AI_UNAVAILABLE, AgentError.AGT_AI_UNAVAILABLE.defaultMessage(), e);
@@ -322,18 +353,17 @@ class AiModelGateway implements AiCompletionApi {
     }
 
     boolean poll(BatchRow b) {
-        BatchStatus status = providerCall(b)
-                .call((p, ctx) -> p.batches()
-                        .orElseThrow(() -> SpiException.unsupported("batches"))
-                        .poll(ctx, b.providerBatchId()));
+        BatchStatus status = viaOctopus(b)
+                ? channel.pollBatch(b.connectionId(), b.providerBatchId())
+                : providerCall(b)
+                        .call((p, ctx) -> p.batches()
+                                .orElseThrow(() -> SpiException.unsupported("batches"))
+                                .poll(ctx, b.providerBatchId()));
         if (!status.ended()) {
             repo.reschedule(b.id(), b.version(), now().plus(POLL_INTERVAL), now());
             return false;
         }
-        List<BatchItemResult> results = providerCall(b)
-                .call((p, ctx) -> p.batches()
-                        .orElseThrow(() -> SpiException.unsupported("batches"))
-                        .results(ctx, b.providerBatchId()));
+        List<BatchItemResult> results = fetchResults(b);
         Optional<String> schema = Optional.ofNullable(b.outputSchema());
         BigDecimal discount = settings.batchDiscount();
         int succeeded = 0;
@@ -415,10 +445,7 @@ class AiModelGateway implements AiCompletionApi {
         repo.batchItemCalls(batchId).forEach(c -> calls.put(c.customId(), c));
         List<BatchItemResult> results;
         try {
-            results = providerCall(b)
-                    .call((p, ctx) -> p.batches()
-                            .orElseThrow(() -> SpiException.unsupported("batches"))
-                            .results(ctx, b.providerBatchId()));
+            results = fetchResults(b);
         } catch (SpiException e) {
             throw new BizException(AgentError.AGT_AI_UNAVAILABLE, AgentError.AGT_AI_UNAVAILABLE.defaultMessage(), e);
         }
@@ -440,6 +467,26 @@ class AiModelGateway implements AiCompletionApi {
     }
 
     // ---------------------------------------------------------------- 工具
+
+    private static boolean viaOctopus(BatchRow b) {
+        return AiChannelApi.PROVIDER.equals(b.providerCode());
+    }
+
+    private List<BatchItemResult> fetchResults(BatchRow b) {
+        if (viaOctopus(b)) {
+            return channel.batchResults(b.connectionId(), b.providerBatchId());
+        }
+        return providerCall(b)
+                .call((p, ctx) -> p.batches()
+                        .orElseThrow(() -> SpiException.unsupported("batches"))
+                        .results(ctx, b.providerBatchId()));
+    }
+
+    /** 给 Octopus 的统计信息：业务身份、角色、技能与提示词编码@版本（不含正文与变量）。 */
+    private static AiChannelApi.CallMeta meta(
+            BizContext biz, String role, String skill, String promptCode, int version) {
+        return new AiChannelApi.CallMeta(biz.identity().code(), role, skill, promptCode + "@" + version);
+    }
 
     private com.yuanyuan.spi.runtime.ProviderCall<AiModelProvider> providerCall(BatchRow b) {
         return spi.provider(AiModelProvider.class, BizContext.of(b.bizCode()))

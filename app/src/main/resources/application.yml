@@ -106,9 +106,9 @@ logging:
   level:
     BMF.SPI_MATCH_LOGGER: ERROR
 
-# Pandora（变更 b2b-#40）：只为 B2B 发信经 xs 的邮件 RPC（channel-messaging 的 XsEmailClient）。本应用只做 Consumer：不发布服务、不开 RPC 端口。
+# Pandora（变更 b2b-#40、ao-#1）：B2B 发信经 xs 的邮件 RPC（channel-messaging 的 XsEmailClient）与 AI 模型经 Octopus 的补全 RPC（channel-ai 的 OctopusCompletionClient）。本应用只做 Consumer：不发布服务、不开 RPC 端口。
 # 缺省关闭（测试与没有 SAR 的环境照常启动）；开启要 PANDORA_ENABLED=true 且 PANDORA_SAR_PATH 是解压后的 SAR 目录（绝对路径，不能是 zip；
-# 镜像里在 /opt/pandora/mw.sar）。目录不可用时启动守卫（PandoraSarGuard）关掉 Pandora 并告警，应用照常启动，B2B 邮件记临时失败。
+# 镜像里在 /opt/pandora/mw.sar）。目录不可用时启动守卫（PandoraSarGuard）关掉 Pandora 并告警，应用照常启动，B2B 邮件记临时失败、经 Octopus 的 AI 调用返回 AGT_AI_UNAVAILABLE。
 # Nacos 地址、账号与命名空间不在这里：SAR 的 RPC 插件读工作目录与用户目录的 .credentials（[nacos] 组），部署脚本按 secrets 的 XS_NACOS_* 生成
 pandora:
   enabled: ${PANDORA_ENABLED:false}
@@ -297,11 +297,14 @@ shop:
                 connection: easypost-main
           # AI 模型（平台 SPI 计划 N1）：绑在根身份 2c；平台只经 agent 模块的 AiModelGateway 调用（开关 agent.ai 默认关闭，月预算与单价在 sys_config）。
           # 接入包 ai-claude 非关键：加载失败或没有 key 时 AI 类调用返回 AGT_AI_UNAVAILABLE，规则类自动化与买家下单不受影响
+          # 变更 ao-#1：AI_PROVIDER_2C=octopus 时改经 Octopus（channel-ai，Pandora RPC，连接 octopus-main）；回退只需改回 claude，旧批次按记录的提供方收尾
           ai:
-            providers: [claude]
+            providers: ["${AI_PROVIDER_2C:claude}"]
             settings:
               claude:
                 connection: anthropic-main
+              octopus:
+                connection: octopus-main
           # 分析服务（平台 SPI 计划 K2）：绑在根身份 2c；平台只经 analytics 模块调用（发件箱转发、后台漏斗查询；开关 analytics.posthog 默认关闭）。
           # 接入包 analytics-posthog 非关键：加载失败或 PostHog 不可用时事件留在发件箱重试，下单与支付不受影响
           analytics:
@@ -329,10 +332,13 @@ shop:
       "[2b]":
         capabilities:
           ai:
-            providers: [claude]
+            # 变更 ao-#1：AI_PROVIDER_2B=octopus 时 B2B（聊天、翻译）先经 Octopus
+            providers: ["${AI_PROVIDER_2B:claude}"]
             settings:
               claude:
                 connection: anthropic-main
+              octopus:
+                connection: octopus-main
       # B2B 发信（步 2，b2b-#20）：VoyageSeek 的邮件用自己的连接与发件人；2b 树不继承 2c，没有绑定消息能力的身份发信直接失败，不会落到零售的 smtp-main
       # 连接选 xs-b2b（provider xs-email，b2b-#40）时不经 SMTP 接入包，由 channel-messaging 经 Pandora RPC 交给 xs 发出
       "[self.voyageseek.2b]":
@@ -531,6 +537,17 @@ shop:
       # Claude API（N1）：key 只经凭证引用取，缺省 secret:<环境>/anthropic/api-key（部署时注入 SHOP_SECRET_<环境>_ANTHROPIC_API_KEY）；
       # dev / staging 用 compose 的 claude-mock（ANTHROPIC_BASE_URL、占位 key 引用 ANTHROPIC_API_KEY_REF）。模型名不在这里：网关按 sys_config
       # agent.ai.model.<standard|light> 传入；超时 timeout-ms 小于契约兜底（AiTimeouts.COMPLETE_MS = 300 秒）；fallbacks=false 关闭服务端拒答回落
+      # AI 模型经 Octopus（变更 ao-#1）：provider octopus 不是接入包，agent 的 AI 网关经 channel-ai 用 Pandora RPC 调 Octopus 的
+      # CompletionPort:1.0。secret 是 Octopus 登记的调用方共享密钥（HMAC 签名，llm.completion.callers.<app-name>.secret），只经凭证引用取；
+      # 需要 PANDORA_ENABLED=true 与可用的 SAR、.credentials 的 [nacos] 组（与 B2B 发信经 xs 相同）。timeout-ms 上限 290000
+      octopus-main:
+        provider: octopus
+        environment: ${OCTOPUS_ENVIRONMENT:SANDBOX}
+        credentials:
+          secret: ${OCTOPUS_SECRET_REF:secret:${shop.env}/octopus/completion-secret}
+        settings:
+          app-name: ${OCTOPUS_APP_NAME:shopping}
+          timeout-ms: ${OCTOPUS_TIMEOUT_MS:240000}
       anthropic-main:
         provider: claude
         environment: ${ANTHROPIC_ENVIRONMENT:SANDBOX}
@@ -587,6 +604,7 @@ shop:
     default-connections:
       ai:
         claude: anthropic-main
+        octopus: octopus-main
       analytics:
         posthog: posthog-main
       trend:
