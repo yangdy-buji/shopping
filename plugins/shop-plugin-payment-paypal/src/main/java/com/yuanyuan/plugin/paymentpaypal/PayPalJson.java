@@ -2,6 +2,7 @@ package com.yuanyuan.plugin.paymentpaypal;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.spi.SpiException;
+import com.yuanyuan.spi.payment.CardChecks;
 import com.yuanyuan.spi.payment.DisputeDetails;
 import com.yuanyuan.spi.payment.EventType;
 import com.yuanyuan.spi.payment.FailReason;
@@ -23,6 +24,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Currency;
 import java.util.List;
 import java.util.Locale;
@@ -195,7 +197,96 @@ final class PayPalJson {
                 st == PaymentStatus.FAILED ? FailReason.CARD_DECLINED : null,
                 payer(order),
                 fee,
-                null);
+                null,
+                cardChecks(order));
+    }
+
+    // ---------- 卡校验（AVS / CVC / 3DS，变更 iteration-5 #805） ----------
+
+    /**
+     * 卡付款（Advanced Card / 卡作为付款来源）的校验：capture.processor_response.{avs_code, cvv_code} 与
+     * payment_source.card.authentication_result（liability_shift、three_d_secure）。PayPal 钱包付款两者都没有，返回空。
+     * 责任转移：YES 为是、NO 为否，POSSIBLE / UNKNOWN（扣款前的预判）不下结论，只留原文。
+     */
+    static CardChecks cardChecks(JsonNode order) {
+        JsonNode pr = capture(order).path("processor_response");
+        JsonNode auth = order.path("payment_source").path("card").path("authentication_result");
+        if (!pr.isObject() && !auth.isObject()) {
+            return null;
+        }
+        String avsCode = pr.isObject() ? text(pr, "avs_code") : null;
+        String cvvCode = pr.isObject() ? text(pr, "cvv_code") : null;
+        CardChecks.Check[] avs = avs(avsCode);
+        CardChecks.ThreeDs threeDs = null;
+        Boolean shift = null;
+        String tdsRaw = null;
+        if (auth.isObject()) {
+            String ls = text(auth, "liability_shift");
+            JsonNode tds = auth.path("three_d_secure");
+            String status = text(tds, "authentication_status");
+            threeDs = threeDs(status);
+            shift = "YES".equals(ls) ? Boolean.TRUE : "NO".equals(ls) ? Boolean.FALSE : null;
+            List<String> raw = new ArrayList<>();
+            if (ls != null) {
+                raw.add("liability_shift=" + ls);
+            }
+            if (status != null) {
+                raw.add("authentication_status=" + status);
+            }
+            String enrollment = text(tds, "enrollment_status");
+            if (enrollment != null) {
+                raw.add("enrollment_status=" + enrollment);
+            }
+            tdsRaw = raw.isEmpty() ? null : String.join(";", raw);
+        }
+        return new CardChecks(
+                avs[0], avs[1], avs[2], avsCode, cvv(cvvCode), cvvCode, threeDs, shift, null, tdsRaw, null, null);
+    }
+
+    /** AVS 码 → [综合, 地址, 邮编]（Visa / MasterCard / Discover / Amex 字母码与 Maestro 数字码）；没有码时全空。 */
+    static CardChecks.Check[] avs(String code) {
+        CardChecks.Check m = CardChecks.Check.MATCH;
+        CardChecks.Check n = CardChecks.Check.NO_MATCH;
+        CardChecks.Check u = CardChecks.Check.UNAVAILABLE;
+        if (code == null) {
+            return new CardChecks.Check[] {null, null, null};
+        }
+        return switch (code) {
+            case "Y", "X", "D", "F", "M", "0" -> new CardChecks.Check[] {m, m, m};
+            case "A" -> new CardChecks.Check[] {CardChecks.Check.PARTIAL, m, n};
+            case "B" -> new CardChecks.Check[] {CardChecks.Check.PARTIAL, m, u};
+            case "Z", "W" -> new CardChecks.Check[] {CardChecks.Check.PARTIAL, n, m};
+            case "P" -> new CardChecks.Check[] {CardChecks.Check.PARTIAL, u, m};
+            case "2" -> new CardChecks.Check[] {CardChecks.Check.PARTIAL, null, null};
+            case "N", "C", "1" -> new CardChecks.Check[] {n, n, n};
+            default -> new CardChecks.Check[] {u, u, u}; // E、G、I、R、S、U、3、4：不支持或未返回
+        };
+    }
+
+    /** CVV 码：M / 0 匹配，N / 1 不匹配，P / S 未处理，其余（U、X、E、2–4）不可用。 */
+    static CardChecks.Check cvv(String code) {
+        if (code == null) {
+            return null;
+        }
+        return switch (code) {
+            case "M", "0" -> CardChecks.Check.MATCH;
+            case "N", "1" -> CardChecks.Check.NO_MATCH;
+            case "P", "S" -> CardChecks.Check.UNCHECKED;
+            default -> CardChecks.Check.UNAVAILABLE;
+        };
+    }
+
+    /** three_d_secure.authentication_status：Y 通过、A 已尝试、N / R 失败或拒绝，其余（U、C、D、I）未完成。 */
+    static CardChecks.ThreeDs threeDs(String status) {
+        if (status == null) {
+            return CardChecks.ThreeDs.NOT_PERFORMED;
+        }
+        return switch (status) {
+            case "Y" -> CardChecks.ThreeDs.AUTHENTICATED;
+            case "A" -> CardChecks.ThreeDs.ATTEMPTED;
+            case "N", "R" -> CardChecks.ThreeDs.FAILED;
+            default -> CardChecks.ThreeDs.NOT_PERFORMED;
+        };
     }
 
     static PaymentOutcome paymentResult(JsonNode order) {

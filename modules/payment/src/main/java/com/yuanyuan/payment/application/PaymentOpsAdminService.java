@@ -341,7 +341,30 @@ class PaymentOpsAdminService implements PaymentOpsAdminApi {
                 t.channelChargeId,
                 t.savedMethodId != null,
                 PaymentMappings.instant(t.createdAt),
-                PaymentMappings.instant(t.succeededAt));
+                PaymentMappings.instant(t.succeededAt),
+                cardChecks(t));
+    }
+
+    /** 卡校验结果（变更 iteration-5 #805）；未记录时为空。 */
+    static CardChecksView cardChecks(PayTransactionRow t) {
+        if (t.cardChecksAt == null) {
+            return null;
+        }
+        return new CardChecksView(
+                t.cardChecksCharge,
+                t.avsCheck,
+                t.avsLine1Check,
+                t.avsPostalCheck,
+                t.avsRaw,
+                t.cvcCheck,
+                t.cvcRaw,
+                t.threeDsResult,
+                t.threeDsLiabilityShift,
+                t.threeDsVersion,
+                t.threeDsRaw,
+                t.channelRiskLevel,
+                t.channelRiskScore,
+                PaymentMappings.instant(t.cardChecksAt));
     }
 
     static FlowView flow(PayFlowRow f) {

@@ -14939,6 +14939,24 @@ export interface components {
             /** Format: int32 */
             submitted?: number;
         };
+        PayCardChecks: {
+            addressLine?: string;
+            avs?: string;
+            avsRaw?: string;
+            charge?: string;
+            cvc?: string;
+            cvcRaw?: string;
+            liabilityShift?: boolean;
+            postalCode?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+            riskLevel?: string;
+            /** Format: int32 */
+            riskScore?: number;
+            threeDs?: string;
+            threeDsRaw?: string;
+            threeDsVersion?: string;
+        };
         PayFlowRow: {
             amount?: components["schemas"]["PayMoney"];
             bizNo?: string;
@@ -15009,6 +15027,7 @@ export interface components {
         PayTxnRow: {
             amount?: components["schemas"]["PayMoney"];
             cardBrand?: string;
+            cardChecks?: components["schemas"]["PayCardChecks"];
             cardLast4?: string;
             channelChargeId?: string;
             channelFailCode?: string;

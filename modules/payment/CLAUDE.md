@@ -133,3 +133,11 @@
 - 写入点：`CheckoutPaymentService` 建单与确认后 `PayTransactionMapper.recordConnection`（只写空值行）；`RefundEngine`、`DisputeProcessor` 从原交易复制；`SavedMethodService` 写 Customer（`ChannelPaymentApi.connectionOf`）与已保存的卡（原交易）。
 - 渠道命令不带业务身份（A7 守护，platform-spi #853）：渠道按站点身份选连接；退款回到原交易的连接，不按当前身份配置重新路由。
 
+
+## 卡校验结果 AVS / CVC / 3DS（2026-11-29，变更 iteration-5 #805，用户决定 A1）
+- 契约：spi `CardChecks` + `PaymentDetails.cardChecks`（可空，原构造器保留）；channel `ChannelPaymentQueryResult.cardChecks`（`ChannelCardChecks`，枚举以名称传递）
+- 存储：pay_transaction 可空列 card_checks_charge、avs_check / avs_line1_check / avs_postal_check / avs_raw、cvc_check / cvc_raw、three_ds_result / three_ds_liability_shift / three_ds_version / three_ds_raw、channel_risk_level / channel_risk_score、card_checks_at（V202612229540）；`PayTransactionMapper.writeCardChecks` 不改 version 与 updated_at，以 card_checks_at 乐观并发
+- 写入：`PostPaymentService.afterSucceeded`（与手续费、保存卡同一次查询）；失败：`ChannelEventProcessor` 的 PAYMENT_FAILED → `PaymentResultProcessor.recordFailedCardChecks` → `PostPaymentService.afterFailed`（只卡类、事务提交后查一次）；`PaymentResultProcessor.apply` 的 FAILED 直接用查询结果
+- 合并：纯规则 `domain/CardCheckRules`（同一扣款按组取更确定 / 更全的值，重复不写；扣款号不同以新扣款为准）；历史数据不回填
+- 展示：`PaymentOpsAdminApi.TxnRowView.cardChecks`（`CardChecksView`，原构造器保留）；拒付 `paymentFacts` 追加卡校验键（`DisputeAdminService.cardCheckFacts`，只放有值的），证据汇总随 paymentFacts 写进 uncategorized_text
+- 测试：`domain/CardCheckRulesTest`、`application/CardChecksRecordingTest`；app `PaymentFlowIntegrationTest` Order 19

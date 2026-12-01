@@ -45,6 +45,22 @@ public class PayTransactionRow {
     public String confirmTokenHash;
     public LocalDateTime confirmSubmittedAt;
     public LocalDateTime succeededAt;
+    /** 卡校验结果（变更 iteration-5 #805）：所属扣款、AVS、CVC、3DS 与渠道风险；规范化值与原始码，不含卡号与安全码。 */
+    public String cardChecksCharge;
+
+    public String avsCheck;
+    public String avsLine1Check;
+    public String avsPostalCheck;
+    public String avsRaw;
+    public String cvcCheck;
+    public String cvcRaw;
+    public String threeDsResult;
+    public Boolean threeDsLiabilityShift;
+    public String threeDsVersion;
+    public String threeDsRaw;
+    public String channelRiskLevel;
+    public Integer channelRiskScore;
+    public LocalDateTime cardChecksAt;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
     public Integer version;

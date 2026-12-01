@@ -40144,6 +40144,55 @@
           }
         }
       },
+      "PayCardChecks": {
+        "type": "object",
+        "properties": {
+          "addressLine": {
+            "type": "string"
+          },
+          "avs": {
+            "type": "string"
+          },
+          "avsRaw": {
+            "type": "string"
+          },
+          "charge": {
+            "type": "string"
+          },
+          "cvc": {
+            "type": "string"
+          },
+          "cvcRaw": {
+            "type": "string"
+          },
+          "liabilityShift": {
+            "type": "boolean"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "riskLevel": {
+            "type": "string"
+          },
+          "riskScore": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "threeDs": {
+            "type": "string"
+          },
+          "threeDsRaw": {
+            "type": "string"
+          },
+          "threeDsVersion": {
+            "type": "string"
+          }
+        }
+      },
       "PayFlowRow": {
         "type": "object",
         "properties": {
@@ -40344,6 +40393,9 @@
           },
           "cardBrand": {
             "type": "string"
+          },
+          "cardChecks": {
+            "$ref": "#/components/schemas/PayCardChecks"
           },
           "cardLast4": {
             "type": "string"

@@ -370,6 +370,10 @@ class ChannelEventProcessor {
             case PAYMENT_PROCESSING -> results.processing(t.txnNo);
             default -> results.cancel(t.txnNo);
         };
+        if (type == StandardEventType.PAYMENT_FAILED && o != PaymentResultProcessor.Outcome.NOT_FOUND) {
+            // 失败扣款的卡校验结果（有就存，变更 iteration-5 #805）；同步确认已记失败（IGNORED）时也补记
+            results.recordFailedCardChecks(t.txnNo);
+        }
         return switch (o) {
             case AMOUNT_MISMATCH -> new Result(ProcessStatus.AMOUNT_MISMATCH, "channel amount != txn amount");
             case NOT_FOUND -> Result.txnNotFound();

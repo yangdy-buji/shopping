@@ -192,6 +192,59 @@ describe("支付与退款", () => {
     expect(within(drawer).queryByText("FEE")).toBeNull();
     expect(within(drawer).queryByText("SUCCEEDED")).toBeNull();
   });
+
+  it("支付尝试显示卡校验：地址 / 邮编 / 安全码 / 3DS 与责任转移，按结果着色；没有记录显示 —", async () => {
+    serve(
+      session(["payment:read"]),
+      { path: "/api/admin/v1/payment/ops-counts", body: { failedRefunds: 0, offlinePending: 0 } },
+      {
+        path: "/api/admin/v1/payment/orders/PAY1",
+        body: {
+          order: { payNo: "PAY1" },
+          transactions: [
+            {
+              txnNo: "TXN1",
+              status: "SUCCEEDED",
+              cardBrand: "visa",
+              cardLast4: "4242",
+              cardChecks: {
+                avs: "PARTIAL",
+                addressLine: "MATCH",
+                postalCode: "NO_MATCH",
+                avsRaw: "line1=pass;postal=fail",
+                cvc: "MATCH",
+                cvcRaw: "pass",
+                threeDs: "AUTHENTICATED",
+                liabilityShift: true,
+                threeDsVersion: "2.2.0",
+              },
+            },
+            { txnNo: "TXN0", status: "FAILED", failCode: "CARD_DECLINED" },
+          ],
+          flows: [],
+          refunds: [],
+        },
+      },
+      {
+        path: "/api/admin/v1/payment/orders",
+        body: { items: [{ payNo: "PAY1", parentOrderNo: "PO1", status: "PAID", amount: { amount: "25.00" }, attemptCount: 2 }], total: 1 },
+      },
+    );
+    renderPage(<PaymentOpsPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "支付单" }));
+    fireEvent.click(await screen.findByRole("button", { name: "PAY1" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("卡校验")).toBeTruthy();
+    const tag = (text: string) => within(drawer).getByText(text).closest(".ant-tag");
+    expect(tag("地址：匹配")?.className).toContain("green");
+    expect(tag("邮编：不匹配")?.className).toContain("red");
+    expect(tag("安全码：匹配")?.className).toContain("green");
+    expect(tag("3DS：已认证")?.className).toContain("green");
+    expect(tag("责任已转移")?.className).toContain("green");
+    // 失败尝试没有记录：显示 —
+    const failedRow = within(drawer).getByText("TXN0").closest("tr") as HTMLElement;
+    expect(within(failedRow).getAllByText("—").length).toBeGreaterThan(0);
+  });
 });
 
 describe("渠道对账", () => {

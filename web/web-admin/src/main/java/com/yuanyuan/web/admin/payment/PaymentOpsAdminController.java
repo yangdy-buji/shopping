@@ -10,6 +10,7 @@ import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.payment.api.PaymentOpsAdminApi;
+import com.yuanyuan.payment.api.PaymentOpsAdminApi.CardChecksView;
 import com.yuanyuan.payment.api.PaymentOpsAdminApi.FlowView;
 import com.yuanyuan.payment.api.PaymentOpsAdminApi.OfflineRefundCommand;
 import com.yuanyuan.payment.api.PaymentOpsAdminApi.PayOrderDetailView;
@@ -118,7 +119,8 @@ class PaymentOpsAdminController {
             String channelChargeId,
             boolean savedMethod,
             Instant createdAt,
-            Instant succeededAt) {
+            Instant succeededAt,
+            PayCardChecks cardChecks) {
         static PayTxnRow of(TxnRowView v) {
             return new PayTxnRow(
                     v.txnNo(),
@@ -138,7 +140,48 @@ class PaymentOpsAdminController {
                     v.channelChargeId(),
                     v.savedMethod(),
                     v.createdAt(),
-                    v.succeededAt());
+                    v.succeededAt(),
+                    PayCardChecks.of(v.cardChecks()));
+        }
+    }
+
+    /**
+     * 卡校验结果（变更 iteration-5 #805）：avs / addressLine / postalCode / cvc 取 MATCH / PARTIAL / NO_MATCH / UNAVAILABLE / UNCHECKED，threeDs 取
+     * AUTHENTICATED / ATTEMPTED / FAILED / NOT_PERFORMED；*Raw 为渠道原始码。没有记录时整个为空。
+     */
+    record PayCardChecks(
+            String charge,
+            String avs,
+            String addressLine,
+            String postalCode,
+            String avsRaw,
+            String cvc,
+            String cvcRaw,
+            String threeDs,
+            Boolean liabilityShift,
+            String threeDsVersion,
+            String threeDsRaw,
+            String riskLevel,
+            Integer riskScore,
+            Instant recordedAt) {
+        static PayCardChecks of(CardChecksView c) {
+            return c == null
+                    ? null
+                    : new PayCardChecks(
+                            c.charge(),
+                            c.avs(),
+                            c.addressLine(),
+                            c.postalCode(),
+                            c.avsRaw(),
+                            c.cvc(),
+                            c.cvcRaw(),
+                            c.threeDs(),
+                            c.liabilityShift(),
+                            c.threeDsVersion(),
+                            c.threeDsRaw(),
+                            c.riskLevel(),
+                            c.riskScore(),
+                            c.recordedAt());
         }
     }
 

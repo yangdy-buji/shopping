@@ -23,6 +23,7 @@ import { useSearchParams } from "react-router";
 import { useStaffSession } from "../../session";
 import { codeText, label } from "../../dict";
 import { AFS_REASON } from "../aftersale/aftersaleApi";
+import { CardChecksTags, type CardChecks } from "./CardChecksTags";
 import {
   ATTEMPT_STATUS,
   failCodeText,
@@ -427,6 +428,8 @@ function OrderDrawer({ payNo, onClose }: { payNo: string; onClose: () => void })
                   t.method === "NONE" ? tr("无需支付（券抵扣）") : t.cardLast4 ? `${t.cardBrand ?? ""} ••${t.cardLast4}` : "—",
               },
               { title: tr("已保存的卡"), dataIndex: "savedMethod", render: (v: boolean) => (v ? tr("是") : "") },
+              // 卡校验（变更 iteration-5 #805）：地址 / 邮编 / 安全码 / 3DS（责任转移），历史尝试与 PayPal 钱包为 “—”
+              { title: tr("卡校验"), dataIndex: "cardChecks", render: (v?: CardChecks | null) => <CardChecksTags checks={v} /> },
               { title: tr("已退"), dataIndex: "refundedAmount", render: money },
               { title: tr("失败原因"), dataIndex: "failCode", render: (v?: string) => codeText(PAY_FAIL_REASON, v) },
               { title: tr("时间"), dataIndex: "createdAt", render: time },

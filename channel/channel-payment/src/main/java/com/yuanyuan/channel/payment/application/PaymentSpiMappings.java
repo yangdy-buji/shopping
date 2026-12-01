@@ -1,6 +1,7 @@
 package com.yuanyuan.channel.payment.application;
 
 import com.yuanyuan.channel.payment.api.CaptureMode;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelCardChecks;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelConfirmCommand;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelCreatePaymentCommand;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelEventView;
@@ -24,6 +25,7 @@ import com.yuanyuan.channel.payment.api.RefundChannelStatus;
 import com.yuanyuan.channel.payment.api.SetupFutureUsage;
 import com.yuanyuan.channel.payment.api.StandardEventType;
 import com.yuanyuan.channel.payment.domain.PaymentProvider.ParsedWebhook;
+import com.yuanyuan.spi.payment.CardChecks;
 import com.yuanyuan.spi.payment.ConfirmRequest;
 import com.yuanyuan.spi.payment.CreatePaymentRequest;
 import com.yuanyuan.spi.payment.DisputeDetails;
@@ -144,7 +146,32 @@ final class PaymentSpiMappings {
                 en(d.failReason(), FailReason.class),
                 preview(d.paymentMethod()),
                 d.fee(),
-                d.channelCustomerId());
+                d.channelCustomerId(),
+                cardChecks(d.cardChecks()));
+    }
+
+    /** 卡校验结果（变更 iteration-5 #805）：枚举转名称；全空视为没有。 */
+    static ChannelCardChecks cardChecks(CardChecks c) {
+        if (c == null || c.isEmpty()) {
+            return null;
+        }
+        return new ChannelCardChecks(
+                name(c.avs()),
+                name(c.addressLine()),
+                name(c.postalCode()),
+                c.avsRaw(),
+                name(c.cvc()),
+                c.cvcRaw(),
+                name(c.threeDs()),
+                c.liabilityShift(),
+                c.threeDsVersion(),
+                c.threeDsRaw(),
+                c.riskLevel(),
+                c.riskScore());
+    }
+
+    private static String name(Enum<?> e) {
+        return e == null ? null : e.name();
     }
 
     static ChannelRefundResult refundResult(RefundOutcome o) {

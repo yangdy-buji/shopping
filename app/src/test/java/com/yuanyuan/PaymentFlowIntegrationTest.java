@@ -224,6 +224,9 @@ class PaymentFlowIntegrationTest {
     ChannelPaymentOverrides channel;
 
     @Autowired
+    com.yuanyuan.payment.infrastructure.PayTransactionMapper txnMapper;
+
+    @Autowired
     org.springframework.data.redis.core.StringRedisTemplate redis;
 
     final JsonMapper json = JsonMapper.builder().build();
@@ -1742,6 +1745,74 @@ class PaymentFlowIntegrationTest {
                 "POST",
                 "/api/admin/v1/payment/refund-exceptions/" + id + "/resolve",
                 "{\"action\":\"" + action + "\",\"remark\":\"" + remark + "\"}");
+    }
+
+    /**
+     * 卡校验结果（变更 iteration-5 #805）：Order 1 的收款成功后，成功后的渠道查询（stripe-mock 样例 charge）顺带把 AVS / CVC / 3DS 写进
+     * pay_transaction，不改 version；后台支付单详情返回 cardChecks。写库 SQL：以 card_checks_at 乐观并发（null 安全比较），旧时间戳写入影响 0 行。
+     */
+    @Test
+    @Order(19)
+    void cardChecksAreRecordedAfterPaymentAndShownInTheAdminDetail() throws Exception {
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT card_checks_at FROM pay_transaction WHERE txn_no = ?")
+                                .param(paidTxnNo)
+                                .query(java.time.LocalDateTime.class)
+                                .optional())
+                        .isPresent());
+        Map<String, Object> row = jdbc.sql("SELECT card_checks_charge, avs_check, cvc_check, three_ds_result,"
+                        + " three_ds_liability_shift, version, card_checks_at FROM pay_transaction WHERE txn_no = ?")
+                .param(paidTxnNo)
+                .query()
+                .singleRow();
+        List<String> checks = List.of("MATCH", "PARTIAL", "NO_MATCH", "UNAVAILABLE", "UNCHECKED");
+        assertThat(row.get("card_checks_charge")).asString().startsWith("ch_");
+        assertThat((String) row.get("avs_check")).isIn(checks);
+        assertThat((String) row.get("cvc_check")).isIn(checks);
+        assertThat((String) row.get("three_ds_result")).isIn("AUTHENTICATED", "ATTEMPTED", "FAILED", "NOT_PERFORMED");
+        assertThat(row.get("three_ds_liability_shift")).isNotNull();
+
+        HttpResponse<String> detail = send("GET", "/api/admin/v1/payment/orders/" + paidPayNo, null);
+        assertThat(detail.statusCode()).as(detail.body()).isEqualTo(200);
+        JsonNode txn = body(detail).get("transactions").get(0);
+        assertThat(txn.get("cardChecks").get("avs").asString()).isEqualTo(row.get("avs_check"));
+        assertThat(txn.get("cardChecks").get("recordedAt").asString()).isNotBlank();
+
+        // 写库语句：旧时间戳（并发写入已改过）影响 0 行；当前时间戳影响 1 行，version 不变
+        java.time.LocalDateTime at = jdbc.sql("SELECT card_checks_at FROM pay_transaction WHERE txn_no = ?")
+                .param(paidTxnNo)
+                .query(java.time.LocalDateTime.class)
+                .single();
+        var values = new com.yuanyuan.payment.domain.CardCheckRules.Values(
+                (String) row.get("card_checks_charge"),
+                "MATCH",
+                "MATCH",
+                "MATCH",
+                "line1=pass;postal=pass",
+                "MATCH",
+                "pass",
+                "AUTHENTICATED",
+                true,
+                "2.2.0",
+                "result=authenticated",
+                "normal",
+                12);
+        java.time.LocalDateTime now =
+                java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).withNano(0);
+        assertThat(txnMapper.writeCardChecks(paidTxnNo, values, at.minusSeconds(5), now))
+                .isZero();
+        assertThat(txnMapper.writeCardChecks(paidTxnNo, values, at, now)).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT version FROM pay_transaction WHERE txn_no = ?")
+                        .param(paidTxnNo)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(((Number) row.get("version")).intValue());
+        // 新尝试（从未记录，card_checks_at 为空）也能写入
+        channel.reset();
+        String parent = parent();
+        PaymentStartView start = start(parent, "12.00");
+        assertThat(txnMapper.writeCardChecks(start.txnNo(), values, null, now)).isEqualTo(1);
+        assertThat(txnMapper.writeCardChecks(start.txnNo(), values, null, now)).isZero();
     }
 
     /** 模拟已提交确认：尝试状态与确认提交时间（距今 ago）。 */
