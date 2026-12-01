@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaffSession } from "../../session";
 import { Button, Card, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tabs, Tag, Timeline, message } from "antd";
 import { useState } from "react";
+import { Link } from "react-router";
+import { hasPermission } from "../../menu";
 import { tradeAdminApi, type OrderFilter, type OrderRow } from "../../api";
 import { RecognitionCard } from "../settlement/RecognitionCard";
 import { DelayNoticesCard } from "./DelayNoticesCard";
@@ -98,8 +100,21 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
   const detail = useQuery({ queryKey: ["admin-order", orderNo], queryFn: () => tradeAdminApi.order(orderNo) });
   const logs = useQuery({ queryKey: ["admin-order-logs", orderNo], queryFn: () => tradeAdminApi.logs(orderNo) });
   const d = detail.data;
+  // 卡校验等支付风控信息在“支付与退款”页（payment:read），订单详情只给有该权限的人一个跳转，不放宽权限（决定 A1 后续）
+  const canSeePayment = hasPermission("payment:read", new Set(useStaffSession().data?.permissions ?? []));
   return (
-    <Drawer title={tr("订单 {{orderNo}}", { orderNo })} open onClose={onClose} size="large" destroyOnHidden>
+    <Drawer
+      title={tr("订单 {{orderNo}}", { orderNo })}
+      open
+      onClose={onClose}
+      size="large"
+      destroyOnHidden
+      extra={
+        canSeePayment && d?.parentOrderNo ? (
+          <Link to={`/payment/ops?tab=orders&keyword=${encodeURIComponent(d.parentOrderNo)}`}>{tr("查看支付风控")}</Link>
+        ) : null
+      }
+    >
       {d && (
         <Space direction="vertical" size={16} style={{ width: "100%" }}>
           <OrderOpsPanel detail={d} />

@@ -266,3 +266,24 @@ describe("渠道对账", () => {
     expect(utcYesterday(new Date("2026-11-21T02:00:00Z"))).toBe("2026-11-20");
   });
 });
+
+describe("支付与退款：从订单详情跳入", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("?tab=orders&keyword= 打开支付单页签并按父单号查", async () => {
+    serve(
+      { path: "/api/admin/v1/payment/ops-counts", body: { failedRefunds: 0, offlinePending: 0 } },
+      { path: "/api/admin/v1/payment/refunds", body: { items: [], total: 0 } },
+      { path: "/api/admin/v1/payment/orders", body: { items: [], total: 0 } },
+    );
+    renderPage(<PaymentOpsPage />, "/payment/ops?tab=orders&keyword=P1");
+    await waitFor(() => expect(calls.some((c) => c.path.includes("/payment/orders?") && c.path.includes("keyword=P1"))).toBe(true));
+    expect(calls.some((c) => c.path.includes("/payment/refunds?") && c.path.includes("keyword=P1"))).toBe(false);
+  });
+});

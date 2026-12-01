@@ -57,9 +57,12 @@ const STATUS_COLOR: Record<string, string> = {
  */
 export function PaymentOpsPage() {
   const counts = useQuery({ queryKey: ["payment-ops-counts"], queryFn: paymentOpsApi.counts });
+  // 订单详情“查看支付风控”跳转带 ?tab=orders&keyword=父单号，直接打开支付单页签并按父单号查（决定 A1 后续）
+  const [params] = useSearchParams();
   return (
     <Card title={tr("支付与退款")}>
       <Tabs
+        defaultActiveKey={params.get("tab") === "orders" ? "orders" : "refunds"}
         items={[
           {
             key: "refunds",
@@ -83,7 +86,7 @@ function RefundsTab() {
     const s = params.get("status");
     return s && REFUND_STATUS[s] ? s : undefined;
   });
-  const [keyword, setKeyword] = useState<string | undefined>(() => params.get("keyword")?.trim() || undefined);
+  const [keyword, setKeyword] = useState<string | undefined>(() => (params.get("tab") === "orders" ? undefined : params.get("keyword")?.trim() || undefined));
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string>();
   const list = useQuery({
@@ -332,8 +335,9 @@ function OfflineModal({ refundNo, onClose, onDone }: { refundNo: string; onClose
 }
 
 function OrdersTab() {
+  const [params] = useSearchParams();
   const [status, setStatus] = useState<string>();
-  const [keyword, setKeyword] = useState<string>();
+  const [keyword, setKeyword] = useState<string | undefined>(() => (params.get("tab") === "orders" ? params.get("keyword")?.trim() || undefined : undefined));
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string>();
   const list = useQuery({
@@ -359,6 +363,7 @@ function OrdersTab() {
           aria-label={tr("支付关键字")}
           placeholder={tr("支付单号 / 父单号 / 尝试流水号 / PaymentIntent / Charge")}
           allowClear
+          defaultValue={keyword}
           style={{ width: 360 }}
           onSearch={(v) => {
             setPage(1);

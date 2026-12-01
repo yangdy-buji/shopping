@@ -858,5 +858,6 @@
   "Passport 角色（{{count}} 项权限）": "Passport role ({{count}} permissions)",
   "另有 {{count}} 项权限": "{{count}} more permissions",
   "预置": "Preset",
-  "自建": "Custom"
+  "自建": "Custom",
+  "查看支付风控": "View payment risk"
 }
