@@ -385,13 +385,14 @@ function OrdersTab() {
           {
             title: tr("支付单号"),
             dataIndex: "payNo",
+            width: 240,
             render: (v: string) => (
-              <Button type="link" size="small" onClick={() => setOpen(v)}>
+              <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setOpen(v)}>
                 {v}
               </Button>
             ),
           },
-          { title: tr("父单号"), dataIndex: "parentOrderNo" },
+          { title: tr("父单号"), dataIndex: "parentOrderNo", width: 230, render: (v?: string) => <Typography.Text copyable={!!v} style={{ whiteSpace: "nowrap" }}>{v}</Typography.Text> },
           {
             title: tr("状态"),
             dataIndex: "status",
@@ -400,7 +401,7 @@ function OrdersTab() {
           { title: tr("应付"), dataIndex: "amount", render: money },
           { title: tr("已退"), dataIndex: "refundedAmount", render: money },
           { title: tr("尝试"), dataIndex: "attemptCount" },
-          { title: tr("创建时间"), dataIndex: "createdAt", render: time },
+          { title: tr("创建时间"), dataIndex: "createdAt", width: 170, render: (v?: string) => <span style={{ whiteSpace: "nowrap" }}>{time(v)}</span> },
         ]}
       />
       {open && <OrderDrawer payNo={open} onClose={() => setOpen(undefined)} />}
