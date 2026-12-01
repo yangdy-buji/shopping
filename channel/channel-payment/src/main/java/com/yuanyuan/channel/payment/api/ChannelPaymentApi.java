@@ -265,7 +265,36 @@ public interface ChannelPaymentApi {
             FailReason failReason,
             PaymentMethodPreview paymentMethod,
             Money fee,
-            String channelCustomerId) {
+            String channelCustomerId,
+            ChannelCardChecks cardChecks) {
+
+        /** 一期收尾的构造器（无卡校验结果，变更 iteration-5 #805 前），保持源码兼容。 */
+        public ChannelPaymentQueryResult(
+                String channelPaymentId,
+                ChannelStatus status,
+                Money amount,
+                Money amountReceived,
+                String channelChargeId,
+                String balanceTxnId,
+                String channelFailCode,
+                FailReason failReason,
+                PaymentMethodPreview paymentMethod,
+                Money fee,
+                String channelCustomerId) {
+            this(
+                    channelPaymentId,
+                    status,
+                    amount,
+                    amountReceived,
+                    channelChargeId,
+                    balanceTxnId,
+                    channelFailCode,
+                    failReason,
+                    paymentMethod,
+                    fee,
+                    channelCustomerId,
+                    null);
+        }
 
         /** 迭代 2 的构造器（无手续费与 Customer），保持源码兼容。 */
         public ChannelPaymentQueryResult(
@@ -289,9 +318,29 @@ public interface ChannelPaymentApi {
                     failReason,
                     paymentMethod,
                     null,
+                    null,
                     null);
         }
     }
+
+    /**
+     * 最近一次扣款的卡校验结果（变更 iteration-5 #805），与契约 {@code CardChecks} 同口径。规范化值用名称：单项校验
+     * MATCH / PARTIAL / NO_MATCH / UNAVAILABLE / UNCHECKED；3DS AUTHENTICATED / ATTEMPTED / FAILED / NOT_PERFORMED。原始码供申诉原样引用；
+     * 不含卡号与安全码本身。
+     */
+    record ChannelCardChecks(
+            String avs,
+            String addressLine,
+            String postalCode,
+            String avsRaw,
+            String cvc,
+            String cvcRaw,
+            String threeDs,
+            Boolean liabilityShift,
+            String threeDsVersion,
+            String threeDsRaw,
+            String riskLevel,
+            Integer riskScore) {}
 
     /**
      * @param attemptNo Idempotency-Key，每次渠道请求新建

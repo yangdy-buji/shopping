@@ -165,4 +165,19 @@ public interface PayTransactionMapper extends BaseMapper<PayTransactionRow> {
             + " OR (status = 'CREATED' AND confirm_submitted_at IS NOT NULL AND confirm_submitted_at < #{before})"
             + " ORDER BY id LIMIT #{limit}")
     List<PayTransactionRow> findStale(@Param("before") LocalDateTime before, @Param("limit") int limit);
+    /**
+     * 写卡校验结果（变更 iteration-5 #805）：调用方按 {@code CardCheckRules.merge} 算好合并值；以读到的 card_checks_at 做乐观并发
+     * （并发写入影响 0 行即放弃，由下一次写入再合并）。不改 version 与 updated_at，不与状态迁移、退款的条件更新冲突。
+     */
+    @Update(
+            "UPDATE pay_transaction SET card_checks_charge = #{v.charge}, avs_check = #{v.avs}, avs_line1_check = #{v.addressLine},"
+                    + " avs_postal_check = #{v.postalCode}, avs_raw = #{v.avsRaw}, cvc_check = #{v.cvc}, cvc_raw = #{v.cvcRaw},"
+                    + " three_ds_result = #{v.threeDs}, three_ds_liability_shift = #{v.liabilityShift}, three_ds_version = #{v.threeDsVersion},"
+                    + " three_ds_raw = #{v.threeDsRaw}, channel_risk_level = #{v.riskLevel}, channel_risk_score = #{v.riskScore},"
+                    + " card_checks_at = #{now} WHERE txn_no = #{txnNo} AND card_checks_at <=> #{prevAt,jdbcType=TIMESTAMP}")
+    int writeCardChecks(
+            @Param("txnNo") String txnNo,
+            @Param("v") com.yuanyuan.payment.domain.CardCheckRules.Values values,
+            @Param("prevAt") LocalDateTime prevAt,
+            @Param("now") LocalDateTime now);
 }

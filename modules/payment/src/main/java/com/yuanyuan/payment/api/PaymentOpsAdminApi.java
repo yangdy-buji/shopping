@@ -107,7 +107,74 @@ public interface PaymentOpsAdminApi {
             String channelChargeId,
             boolean savedMethod,
             Instant createdAt,
-            Instant succeededAt) {}
+            Instant succeededAt,
+            CardChecksView cardChecks) {
+
+        /** 卡校验结果加入前（变更 iteration-5 #805）的构造器，保持源码兼容。 */
+        public TxnRowView(
+                String txnNo,
+                String provider,
+                String method,
+                String status,
+                Money amount,
+                Money refundedAmount,
+                Money refundingAmount,
+                Money disputeLostAmount,
+                boolean refundHold,
+                String cardBrand,
+                String cardLast4,
+                String failCode,
+                String channelFailCode,
+                String channelPaymentId,
+                String channelChargeId,
+                boolean savedMethod,
+                Instant createdAt,
+                Instant succeededAt) {
+            this(
+                    txnNo,
+                    provider,
+                    method,
+                    status,
+                    amount,
+                    refundedAmount,
+                    refundingAmount,
+                    disputeLostAmount,
+                    refundHold,
+                    cardBrand,
+                    cardLast4,
+                    failCode,
+                    channelFailCode,
+                    channelPaymentId,
+                    channelChargeId,
+                    savedMethod,
+                    createdAt,
+                    succeededAt,
+                    null);
+        }
+    }
+
+    /**
+     * 卡校验结果（变更 iteration-5 #805）：单项 MATCH / PARTIAL / NO_MATCH / UNAVAILABLE / UNCHECKED；3DS AUTHENTICATED / ATTEMPTED / FAILED /
+     * NOT_PERFORMED；原始码供申诉原样引用。不含卡号与安全码。没有记录（历史尝试、PayPal 钱包、零元单）时整个为空。
+     *
+     * @param charge 所属渠道扣款（Stripe charge / PayPal capture）
+     * @param liabilityShift 3DS 是否责任转移（Stripe 按 result 推导）
+     */
+    record CardChecksView(
+            String charge,
+            String avs,
+            String addressLine,
+            String postalCode,
+            String avsRaw,
+            String cvc,
+            String cvcRaw,
+            String threeDs,
+            Boolean liabilityShift,
+            String threeDsVersion,
+            String threeDsRaw,
+            String riskLevel,
+            Integer riskScore,
+            Instant recordedAt) {}
 
     /** @param type COLLECT / REFUND / FEE / DISPUTE / DISPUTE_REVERSAL / PAYOUT；direction 1 流入、-1 流出 */
     record FlowView(

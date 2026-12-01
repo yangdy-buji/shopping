@@ -80,6 +80,58 @@ describe("拒付", () => {
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/accept"))).toBe(true));
   });
 
+  it("详情显示卡校验（来自支付事实），部分匹配橙色，原始码不单独成行", async () => {
+    serve(
+      { path: "/api/admin/v1/payment/disputes/evidence-fields", body: ["uncategorized_text"] },
+      {
+        path: "/api/admin/v1/payment/disputes/DP1",
+        body: {
+          ...detail(),
+          paymentFacts: {
+            cardLast4: "4242",
+            avsCheck: "PARTIAL",
+            avsAddressLine1: "MATCH",
+            avsPostalCode: "UNAVAILABLE",
+            avsRaw: "B",
+            cvcCheck: "NO_MATCH",
+            cvcRaw: "N",
+            threeDSecure: "ATTEMPTED",
+            threeDSecureLiabilityShift: "false",
+            riskLevel: "elevated",
+          },
+        },
+      },
+      { path: "/api/admin/v1/payment/disputes", body: { items: [row()], total: 1, page: 1, size: 20 } },
+    );
+    renderPage(<DisputesPage />, "/payment/disputes");
+    fireEvent.click(await screen.findByRole("button", { name: "DP1" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("卡校验")).toBeTruthy();
+    const tag = (text: string) => within(drawer).getByText(text).closest(".ant-tag");
+    expect(tag("地址：匹配")?.className).toContain("green");
+    expect(tag("邮编：不可用")).toBeTruthy();
+    expect(tag("安全码：不匹配")?.className).toContain("red");
+    expect(tag("3DS：已尝试")?.className).toContain("orange");
+    expect(tag("责任未转移")).toBeTruthy();
+    expect(within(drawer).getByText("渠道风险等级")).toBeTruthy();
+    expect(within(drawer).queryByText("avsRaw")).toBeNull();
+    expect(within(drawer).queryByText("cvcCheck")).toBeNull();
+  });
+
+  it("历史拒付没有卡校验记录时显示 —", async () => {
+    serve(
+      { path: "/api/admin/v1/payment/disputes/evidence-fields", body: ["uncategorized_text"] },
+      { path: "/api/admin/v1/payment/disputes/DP1", body: detail() },
+      { path: "/api/admin/v1/payment/disputes", body: { items: [row()], total: 1, page: 1, size: 20 } },
+    );
+    renderPage(<DisputesPage />, "/payment/disputes");
+    fireEvent.click(await screen.findByRole("button", { name: "DP1" }));
+    const drawer = await lastDialog();
+    const label = await within(drawer).findByText("卡校验");
+    const cell = label.closest("th")?.nextElementSibling as HTMLElement;
+    expect(cell.textContent).toBe("—");
+  });
+
   it("接受待复核时显示复核按钮，已结案锁定证据", async () => {
     serve(
       { path: "/api/admin/v1/payment/disputes/evidence-fields", body: ["uncategorized_text"] },

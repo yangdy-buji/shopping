@@ -353,8 +353,40 @@ class DisputeAdminService implements PaymentAdminApi {
                             : PaymentMappings.instant(t.succeededAt).toString());
             m.put("paidAmount", t.amount == null ? null : t.amount.toPlainString() + " " + t.currency);
             m.put("refundedAmount", t.refundedAmount == null ? null : t.refundedAmount.toPlainString());
+            cardCheckFacts(m, t);
         }
         return m;
+    }
+
+    /**
+     * 卡校验结果（变更 iteration-5 #805）：AVS、CVC、3DS 与责任转移、渠道风险，规范化值与原始码；只放有值的键（历史尝试没有记录，不回填）。
+     * 证据汇总（web-admin DisputeEvidenceAssembler）把 paymentFacts 原样写进 uncategorized_text，键名即发卡行看到的说明。
+     */
+    static void cardCheckFacts(Map<String, String> m, PayTransactionRow t) {
+        if (t.cardChecksAt == null) {
+            return;
+        }
+        putIf(m, "avsCheck", t.avsCheck);
+        putIf(m, "avsAddressLine1", t.avsLine1Check);
+        putIf(m, "avsPostalCode", t.avsPostalCheck);
+        putIf(m, "avsRaw", t.avsRaw);
+        putIf(m, "cvcCheck", t.cvcCheck);
+        putIf(m, "cvcRaw", t.cvcRaw);
+        putIf(m, "threeDSecure", t.threeDsResult);
+        putIf(
+                m,
+                "threeDSecureLiabilityShift",
+                t.threeDsLiabilityShift == null ? null : t.threeDsLiabilityShift.toString());
+        putIf(m, "threeDSecureVersion", t.threeDsVersion);
+        putIf(m, "threeDSecureRaw", t.threeDsRaw);
+        putIf(m, "riskLevel", t.channelRiskLevel);
+        putIf(m, "riskScore", t.channelRiskScore == null ? null : t.channelRiskScore.toString());
+    }
+
+    private static void putIf(Map<String, String> m, String k, String v) {
+        if (v != null && !v.isBlank()) {
+            m.put(k, v);
+        }
     }
 
     static DisputeView view(DisputeRow r) {

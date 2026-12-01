@@ -2,6 +2,7 @@ package com.yuanyuan.plugin.paymentstripe;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.spi.SpiException;
+import com.yuanyuan.spi.payment.CardChecks;
 import com.yuanyuan.spi.payment.DisputeDetails;
 import com.yuanyuan.spi.payment.DisputeFunds;
 import com.yuanyuan.spi.payment.EventType;
@@ -137,7 +138,100 @@ final class StripeJson {
                 s == PaymentStatus.FAILED ? failReason(err) : null,
                 pm,
                 fee,
-                idOf(pi.path("customer")));
+                idOf(pi.path("customer")),
+                charge.isObject() ? cardChecks(charge) : null);
+    }
+
+    // ---------- 卡校验（AVS / CVC / 3DS，变更 iteration-5 #805） ----------
+
+    /**
+     * 扣款（Charge）上的卡校验：payment_method_details.card.checks、card.three_d_secure 与 outcome 的风险等级。不是卡（或没有 card 详情）
+     * 时为空。Stripe 不给责任转移字段，按 3DS result 推导：authenticated / attempt_acknowledged 为转移。
+     */
+    static CardChecks cardChecks(JsonNode charge) {
+        JsonNode card = charge.path("payment_method_details").path("card");
+        if (!card.isObject()) {
+            return null;
+        }
+        JsonNode checks = card.path("checks");
+        String line1 = text(checks, "address_line1_check");
+        String postal = text(checks, "address_postal_code_check");
+        String cvc = text(checks, "cvc_check");
+        CardChecks.Check lineCheck = check(line1);
+        CardChecks.Check postalCheck = check(postal);
+        List<String> avsRaw = new ArrayList<>();
+        if (line1 != null) {
+            avsRaw.add("line1=" + line1);
+        }
+        if (postal != null) {
+            avsRaw.add("postal=" + postal);
+        }
+        JsonNode tds = card.path("three_d_secure");
+        CardChecks.ThreeDs threeDs;
+        Boolean shift;
+        String version = null;
+        String tdsRaw = null;
+        if (tds.isObject()) {
+            String result = text(tds, "result");
+            threeDs = threeDs(result);
+            shift = "authenticated".equals(result) || "attempt_acknowledged".equals(result);
+            version = text(tds, "version");
+            List<String> raw = new ArrayList<>();
+            addRaw(raw, "result", result);
+            addRaw(raw, "reason", text(tds, "result_reason"));
+            addRaw(raw, "flow", text(tds, "authentication_flow"));
+            addRaw(raw, "eci", text(tds, "electronic_commerce_indicator"));
+            tdsRaw = raw.isEmpty() ? null : String.join(";", raw);
+        } else {
+            threeDs = CardChecks.ThreeDs.NOT_PERFORMED;
+            shift = Boolean.FALSE;
+        }
+        JsonNode outcome = charge.path("outcome");
+        return new CardChecks(
+                CardChecks.combine(lineCheck, postalCheck),
+                lineCheck,
+                postalCheck,
+                avsRaw.isEmpty() ? null : String.join(";", avsRaw),
+                check(cvc),
+                cvc,
+                threeDs,
+                shift,
+                version,
+                tdsRaw,
+                text(outcome, "risk_level"),
+                intOrNull(outcome, "risk_score"));
+    }
+
+    /** checks 的取值 pass / fail / unavailable / unchecked；为空（未提供该项数据）记 UNCHECKED。 */
+    static CardChecks.Check check(String v) {
+        if (v == null) {
+            return CardChecks.Check.UNCHECKED;
+        }
+        return switch (v) {
+            case "pass" -> CardChecks.Check.MATCH;
+            case "fail" -> CardChecks.Check.NO_MATCH;
+            case "unavailable" -> CardChecks.Check.UNAVAILABLE;
+            default -> CardChecks.Check.UNCHECKED;
+        };
+    }
+
+    /** three_d_secure.result：authenticated / attempt_acknowledged / failed / processing_error / exempted / not_supported。 */
+    static CardChecks.ThreeDs threeDs(String result) {
+        if (result == null) {
+            return CardChecks.ThreeDs.NOT_PERFORMED;
+        }
+        return switch (result) {
+            case "authenticated" -> CardChecks.ThreeDs.AUTHENTICATED;
+            case "attempt_acknowledged" -> CardChecks.ThreeDs.ATTEMPTED;
+            case "failed", "processing_error" -> CardChecks.ThreeDs.FAILED;
+            default -> CardChecks.ThreeDs.NOT_PERFORMED;
+        };
+    }
+
+    private static void addRaw(List<String> raw, String key, String v) {
+        if (v != null) {
+            raw.add(key + "=" + v);
+        }
     }
 
     // ---------- 余额交易（日对账，切片 P A18） ----------

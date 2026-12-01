@@ -15,6 +15,7 @@ import {
   type DisputeRow,
 } from "./disputeApi";
 import { t } from "../../i18n";
+import { CARD_CHECK_FACT_KEYS, CardChecksTags, checksFromFacts } from "./CardChecksTags";
 
 type Money = { amount?: string; currency?: string } | undefined;
 const money = (m: Money) => (m?.amount ? `$${m.amount}` : "—");
@@ -31,6 +32,8 @@ const FACT_LABELS: Record<string, string> = {
   paidAt: t("付款时间"),
   paidAmount: t("付款金额"),
   refundedAmount: t("已退金额"),
+  riskLevel: t("渠道风险等级"),
+  riskScore: t("渠道风险分"),
 };
 const factValue = (k: string, v?: string | null) => (!v ? "—" : k === "paidAt" ? time(v) : v);
 
@@ -192,11 +195,17 @@ function DisputeDrawer({ disputeNo, onClose }: { disputeNo: string; onClose: () 
             <Descriptions.Item label={t("原因")}>{codeText(DISPUTE_REASON, d.reason)}</Descriptions.Item>
             <Descriptions.Item label={t("举证截止")}>{time(d.evidenceDueBy)}</Descriptions.Item>
             <Descriptions.Item label={t("证据提交")}>{time(d.evidenceSubmittedAt)}</Descriptions.Item>
-            {Object.entries(detail.data?.paymentFacts ?? {}).map(([k, v]) => (
-              <Descriptions.Item key={k} label={FACT_LABELS[k] ?? k}>
-                {factValue(k, v)}
-              </Descriptions.Item>
-            ))}
+            {Object.entries(detail.data?.paymentFacts ?? {})
+              .filter(([k]) => !CARD_CHECK_FACT_KEYS.includes(k))
+              .map(([k, v]) => (
+                <Descriptions.Item key={k} label={FACT_LABELS[k] ?? k}>
+                  {factValue(k, v)}
+                </Descriptions.Item>
+              ))}
+            {/* 卡校验（变更 iteration-5 #805）：地址 / 邮编 / 安全码 / 3DS（责任转移），原始码在提示里 */}
+            <Descriptions.Item label={t("卡校验")} span={2}>
+              <CardChecksTags checks={checksFromFacts(detail.data?.paymentFacts ?? {})} />
+            </Descriptions.Item>
           </Descriptions>
 
           <Tabs

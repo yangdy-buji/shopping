@@ -74,7 +74,12 @@ class PaymentResultProcessor {
     Outcome apply(String txnNo, ChannelPaymentQueryResult q) {
         return switch (q.status()) {
             case SUCCEEDED -> succeed(txnNo, q.amountReceived(), q.channelChargeId(), q.balanceTxnId());
-            case FAILED -> fail(txnNo, PaymentMappings.toFailReason(q.failReason()), q.channelFailCode());
+            case FAILED -> {
+                Outcome o = fail(txnNo, PaymentMappings.toFailReason(q.failReason()), q.channelFailCode());
+                // 失败扣款的卡校验结果（变更 iteration-5 #805）：查询结果已在手，只写库
+                s.afterCommit("card-checks " + txnNo, () -> post.afterFailed(txnNo, q));
+                yield o;
+            }
             case REQUIRES_ACTION, PROCESSING -> processing(txnNo);
             case CANCELED -> cancel(txnNo);
             // 可再次确认（复用中的 FAILED 尝试也处于此状态）：不据此判失败，失败以 payment_failed 事件或同步确认结果为准。
@@ -188,6 +193,13 @@ class PaymentResultProcessor {
         }
         countFailure(failed);
         return Outcome.FAILED;
+    }
+
+    /**
+     * 渠道失败事件（webhook / 补拉）处理后：事务提交后查一次渠道记下失败扣款的卡校验结果（变更 iteration-5 #805）。重复事件只会重复合并同一结果。
+     */
+    void recordFailedCardChecks(String txnNo) {
+        s.afterCommit("card-checks " + txnNo, () -> post.afterFailed(txnNo));
     }
 
     /** 风控拦截（riskTicket = BLOCK）：不调渠道，尝试置 FAILED(RISK_BLOCKED)，之后不再复用。 */

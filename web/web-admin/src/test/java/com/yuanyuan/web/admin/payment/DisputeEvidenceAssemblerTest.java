@@ -229,6 +229,29 @@ class DisputeEvidenceAssemblerTest {
                 .contains("delivery ZIP 10001 differs from the shipping address");
     }
 
+    /** 卡校验结果（变更 iteration-5 #805）随支付事实进入 uncategorized_text，原始码原样引用。 */
+    @Test
+    void cardChecksFromPaymentFactsAreQuotedInTheText() {
+        DisputeDetailView base = dispute(Map.of());
+        Map<String, String> facts = new java.util.LinkedHashMap<>(base.paymentFacts());
+        facts.put("avsCheck", "MATCH");
+        facts.put("avsRaw", "line1=pass;postal=pass");
+        facts.put("cvcCheck", "MATCH");
+        facts.put("threeDSecure", "AUTHENTICATED");
+        facts.put("threeDSecureLiabilityShift", "true");
+        DisputeDetailView d =
+                new DisputeDetailView(base.dispute(), base.evidenceDraft(), facts, null, null, null, List.of());
+        String text = DisputeEvidenceAssembler.build(d, List.of(), Map.of(), List.of(), null, List.of())
+                .fields()
+                .get("uncategorized_text");
+        assertThat(text)
+                .contains("avsCheck MATCH")
+                .contains("avsRaw line1=pass;postal=pass")
+                .contains("cvcCheck MATCH")
+                .contains("threeDSecure AUTHENTICATED")
+                .contains("threeDSecureLiabilityShift true");
+    }
+
     @Test
     void mergeKeepsOperatorEditsUnlessOverwrite() {
         Map<String, String> current = Map.of("uncategorized_text", "operator note", "product_description", " ");
