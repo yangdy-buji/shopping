@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Colima 登录后自启（用户 2026-12-01 同意；每晚全量门禁、dev / staging 容器都依赖它，docs/runbook/local-gate.md）。
+  只在加载时跑一次 `colima start`（已在运行则直接退出），不设 KeepAlive：手动 colima stop 后不会被拉起。
+  沿用 ~/.colima/default/colima.yaml 的配置（CPU、内存、挂载）。
+  模板：__HOME__、__COLIMA_DIR__、__LIMA_DIR__ 由 install-colima-autostart.sh 替换后装到 ~/Library/LaunchAgents（不要手工复制本文件）。
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.yuanyuan.colima</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__COLIMA_DIR__/colima</string>
+    <string>start</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>__HOME__</string>
+    <key>PATH</key>
+    <string>__COLIMA_DIR__:__LIMA_DIR__:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/colima-autostart.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/colima-autostart.log</string>
+</dict>
+</plist>

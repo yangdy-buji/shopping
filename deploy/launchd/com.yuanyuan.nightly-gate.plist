@@ -4,7 +4,7 @@
   每晚全量门禁（分层门禁，用户 2026-11-30 批准；platform-spi #930；docs/runbook/local-gate.md）：每天 02:30 在最新 github/main 上跑全量 local-ci，
   结果 ~/.cache/shop-gate/nightly/，失败开 GitHub issue（标签 nightly-gate）。StartCalendarInterval 按本机时区（开发机为 America/New_York）。
   模板：__HOME__、__REPO__ 由 install-nightly-gate.sh 替换后装到 ~/Library/LaunchAgents（不要手工复制本文件）。
-  launchd 不读 shell 配置：PATH 须含 /opt/homebrew/bin（docker、gh、node、npm、uvx、python3），JAVA_HOME 指向 openjdk@25。
+  launchd 不读 shell 配置：PATH 须含 /opt/homebrew/bin（gh、node、npm、uvx、python3）与 docker 所在目录（开发机的 docker / colima 在 ~/opt/bin，不是 Homebrew 装的），JAVA_HOME 指向 openjdk@25。
 -->
 <plist version="1.0">
 <dict>
@@ -24,7 +24,7 @@
     <key>HOME</key>
     <string>__HOME__</string>
     <key>PATH</key>
-    <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin</string>
+    <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/opt/bin:__HOME__/opt/lima/bin:__HOME__/.local/bin</string>
     <key>JAVA_HOME</key>
     <string>/opt/homebrew/opt/openjdk@25</string>
     <key>TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE</key>
