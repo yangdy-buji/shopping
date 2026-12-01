@@ -148,6 +148,10 @@
     </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
+      <artifactId>channel-ai</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
       <artifactId>web-buyer</artifactId>
     </dependency>
     <dependency>

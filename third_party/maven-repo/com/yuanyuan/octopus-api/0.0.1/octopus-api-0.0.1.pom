@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- vendor 副本（扁平化）：~/works/octopus feat/completion-port d25986c 的 octopus-api 源码构建（--release 21）。依赖全部由使用方排除，只用到 JDK 类型。 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.yuanyuan</groupId>
+  <artifactId>octopus-api</artifactId>
+  <version>0.0.1</version>
+  <packaging>jar</packaging>
+</project>

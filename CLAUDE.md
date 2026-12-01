@@ -21,8 +21,8 @@
 - 数据：一个 MySQL；表归属模块，禁止跨模块 join 与外键；Flyway 迁移只做前向兼容变更。
 - 事件：一期不用 MQ，用 Spring Modulith 事件发布登记（与业务同事务落库、失败重试）；事件名以设计文档“系统交互”§5 的事件目录为准；事件类放在 shop-events 的 `com.yuanyuan.events.{发布模块}`，只有发布模块能构造。
 - 定时任务：Spring 调度 + ShedLock；截止时间以业务表字段为准，扫表 + 读时判定（见“超时与定时任务”专题）。
-- 配置：Parameter Store + Secrets Manager；可热调参数放 `sys_config` 表，功能开关放 `feature_flag` 表。允许经 Pandora SAR 引入 Nacos（RPC 与注册发现），不直接依赖 Nacos 客户端、不作为应用配置来源（用户 2026-11-26 同意，变更 b2b-#40：目前只有 B2B 发信经 xs 的邮件 RPC 用到，只在 channel-messaging）；一期不引入 XXL-JOB、RocketMQ、K8s。
-- 接口模块：web-buyer（/api/buyer/v1）、web-admin（/api/admin/v1）、web-b2b（/api/b2b/v1，B2B 贸易站）、web-open（/open/…，发品协议与 MCP）、web-hook（/webhooks/…）。外部渠道只经 channel-payment（Stripe、PayPal 直连）、channel-logistics（EasyPost）、channel-tax（Stripe Tax）、channel-messaging（SES、Twilio；B2B 发信可选经 Pandora RPC 调 xs 的邮件服务，b2b-#40）、channel-open（客服工具）接入。例外（变更 5-#785）：员工身份与权限来源 Passport（内部身份提供方，不是外部渠道）由 user 模块 `PassportServiceClient` 直接调用（目录登记、成员对账、迁移导入），web-admin 直接做 OIDC 登录。
+- 配置：Parameter Store + Secrets Manager；可热调参数放 `sys_config` 表，功能开关放 `feature_flag` 表。允许经 Pandora SAR 引入 Nacos（RPC 与注册发现），不直接依赖 Nacos 客户端、不作为应用配置来源（用户 2026-11-26 同意，变更 b2b-#40：B2B 发信经 xs 的邮件 RPC，只在 channel-messaging；用户 2026-11-30 同意，变更 ao-#2：AI 模型经 Octopus 的补全 RPC，只在 channel-ai，只给 agent 的 AI 网关用）；一期不引入 XXL-JOB、RocketMQ、K8s。
+- 接口模块：web-buyer（/api/buyer/v1）、web-admin（/api/admin/v1）、web-b2b（/api/b2b/v1，B2B 贸易站）、web-open（/open/…，发品协议与 MCP）、web-hook（/webhooks/…）。外部渠道只经 channel-payment（Stripe、PayPal 直连）、channel-logistics（EasyPost）、channel-tax（Stripe Tax）、channel-messaging（SES、Twilio；B2B 发信可选经 Pandora RPC 调 xs 的邮件服务，b2b-#40）、channel-open（客服工具）、channel-ai（AI 模型经 Pandora RPC 调 Octopus，ao-#1；缺省仍为 ai-claude 接入包）接入。例外（变更 5-#785）：员工身份与权限来源 Passport（内部身份提供方，不是外部渠道）由 user 模块 `PassportServiceClient` 直接调用（目录登记、成员对账、迁移导入），web-admin 直接做 OIDC 登录。
 - 前端：`frontend/buyer-web`（Next.js App Router）、`frontend/admin-web`（React + Vite + Ant Design，管理后台按角色菜单）。
 - 部署：AWS ECS Fargate，同一镜像分 web 与 worker 两种角色；基础设施 Terraform（`infra/`）；CI 用 GitHub Actions。
 
@@ -82,3 +82,4 @@
 - 2026-11-24 B2B 贸易站（voyageseekllc.com）设计批准：新增 `b2b`、`chat`、`web-b2b`（/api/b2b/v1），规格见 `docs/design/01-总纲/22-B2B 贸易站（VoyageSeek）.md`，进度与任务以 `docs/plans/b2b-voyageseek.md` 为准，设计变更记 `docs/design-changes/b2b.md`。
 - 2026-11-25 B2B 步 2–4 合并（PR #182、#184–#187）：询盘与商机、采购商账户、人工聊天与坐席台、AI 接待（回答 + 模型复核两层检查）、后台页、站点 Function 与聊天组件；新模块 b2b、chat、接口模块 web-b2b（`/api/b2b/v1`），设计变更 b2b-#20–#39 已回写 `docs/design/`（22 页、总纲调用矩阵、API 与鉴权规范 §11、非功能与安全基线 §11）。开关缺省全关；dev 演示与真实模型评测通过（`docs/demos/b2b-step2|3|4/`），`chat.ai` 等用户确认 b2b-#35 才开。staging 后端已部署但预览链路未接通、未验证，办法 `docs/runbook/b2b-api.md`。迁移号已到 `V202612229509`，新迁移须大于它。待办与“请用户确认”见 `docs/handoff.md`。
 - 2026-11-16 平台 SPI、业务身份与三个新子系统的实施计划见 docs/plans/platform-spi-master.md（进度、任务卡与执行约定以该文件为准；设计变更记在 `docs/design-changes/platform-spi.md`）。
+- 2026-11-30 AI 调用统一收口到 Octopus（用户批准方案，变更 `docs/design-changes/ai-octopus.md` ao-#1–#6，方案 `docs/plans/ai-octopus-centralization.md`）：Octopus 新增通用补全端口 `CompletionPort:1.0`（`~/works/octopus` 分支 feat/completion-port）；平台新模块 channel-ai，AI 网关按业务身份绑定（`AI_PROVIDER_2B` / `AI_PROVIDER_2C`，缺省 claude）分流。Octopus 部署到 pre 与 dev 切换 2b 待用户许可。

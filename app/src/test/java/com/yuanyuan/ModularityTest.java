@@ -49,6 +49,7 @@ class ModularityTest {
             "channel-open",
             "channel-tax",
             "channel-messaging",
+            "channel-ai",
             "web-buyer",
             "web-admin",
             "web-open",

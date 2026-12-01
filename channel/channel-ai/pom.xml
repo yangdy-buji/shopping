@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>channel-ai</artifactId>
+  <name>channel-ai</name>
+  <description>AI 模型渠道：经 Pandora RPC 调 Octopus 的通用补全端口 CompletionPort:1.0（变更 ao-#1）；只被 agent 的 AI 网关使用</description>
+
+  <!--
+    octopus-api 0.0.1 不在任何远端 Maven 仓库：与 xs-api 一样在仓库根 third_party/maven-repo 放一份 vendor 副本
+    （~/works/octopus feat/completion-port 的 octopus-api 源码构建，POM 已扁平化）。Octopus 发布到 repo.yangdy.com 后删掉这个仓库与目录。
+  -->
+  <repositories>
+    <repository>
+      <id>third-party-vendor</id>
+      <url>file://${project.basedir}/../../third_party/maven-repo</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+  </repositories>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-common</artifactId>
+    </dependency>
+    <!-- 入参与结果复用 AI 契约的类型（网关的计价、判定不用改）；绑定与连接从 SPI 运行时的配置里读 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-ai</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
+    </dependency>
+    <!-- 只用到 com.yuanyuan.mw.llm.completion 与 R（纯 JDK 类型 + lombok 生成的访问器）；原 POM 的 jackson、fastjson2、lombok 全部排除 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>octopus-api</artifactId>
+      <version>${octopus-api.version}</version>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <!-- 与 channel-messaging 相同的 Pandora Starter 与排除（只做 Consumer；RPC 客户端、Netty、Nacos 客户端在 SAR 里） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>mw-pandora-springboot-starter</artifactId>
+      <version>${pandora-starter.version}</version>
+      <exclusions>
+        <exclusion>
+          <groupId>com.yuanyuan</groupId>
+          <artifactId>gaia-common</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>cn.hutool</groupId>
+          <artifactId>hutool-all</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>com.google.guava</groupId>
+          <artifactId>guava</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>com.alibaba.fastjson2</groupId>
+          <artifactId>fastjson2</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+  </dependencies>
+</project>
