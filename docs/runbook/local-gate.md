@@ -98,14 +98,24 @@ docker 不可达也记失败并开 issue。定位：issue 正文的提交列表 
 ### 2.1 定时任务（launchd）
 
 `deploy/launchd/com.yuanyuan.nightly-gate.plist`：每天 02:30（本机时区，开发机为 America/New_York）先 `git fetch github main`，取出 main 上的
-`scripts/ci/nightly-full.sh` 到 `~/.cache/shop-gate/nightly-full.sh` 再执行（主仓库工作区可能停在别的提交）。PATH 含 `/opt/homebrew/bin`，
-设 JAVA_HOME、TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE。日志 `~/Library/Logs/shop-nightly-gate.log`。
+`scripts/ci/nightly-full.sh` 到 `~/.cache/shop-gate/nightly-full.sh` 再执行（主仓库工作区可能停在别的提交）。PATH 含 `/opt/homebrew/bin` 与
+`~/opt/bin`（开发机的 docker / colima 不是 Homebrew 装的；2026-12-01 前缺这一项，launchd 下找不到 docker），设 JAVA_HOME、TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE。日志 `~/Library/Logs/shop-nightly-gate.log`。
 
 ```bash
 deploy/launchd/install-nightly-gate.sh            # 安装（先把本脚本合并到 main；需要 gh 已登录、Colima 开机自启）
 deploy/launchd/install-nightly-gate.sh --status   # 状态、last-green、最近结果
 deploy/launchd/install-nightly-gate.sh --run-now  # 立即触发一次
 deploy/launchd/install-nightly-gate.sh --remove   # 卸载
+```
+
+Colima 登录后自启（用户 2026-12-01 同意）：`deploy/launchd/com.yuanyuan.colima.plist` 只在加载时跑一次 `colima start`
+（已在运行则忽略，不设 KeepAlive，手动 `colima stop` 后不会被拉起），沿用 `~/.colima/default/colima.yaml`。日志
+`~/Library/Logs/colima-autostart.log`。机器重启后若无人登录，LaunchAgent 不会运行，需开启自动登录或手动登录一次。
+
+```bash
+deploy/launchd/install-colima-autostart.sh            # 安装（colima / limactl 按当前 PATH 查找）
+deploy/launchd/install-colima-autostart.sh --status
+deploy/launchd/install-colima-autostart.sh --remove   # 卸载（不停 Colima）
 ```
 
 ## 3. staging 部署前核对
