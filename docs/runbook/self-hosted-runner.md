@@ -30,6 +30,12 @@ tail -f ~/Library/Logs/actions.runner.yangdy-buji-shopping.shopping-dev-mac/stdo
 
 GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/yangdy-buji/shopping/actions/runners`。
 
+## staging 部署前核对全量门禁（platform-spi #930）
+
+deploy-staging 工作流（`scripts/deploy-remote.sh staging deploy`）在同步到 vs 之前调用 `scripts/lib/full-gate-check.sh`：要部署的提交须等于或是
+`~/.cache/shop-gate/nightly/last-green` 的祖先，否则失败并提示先跑 `scripts/ci/nightly-full.sh --now`。runner 须以开发者本人运行（同一 HOME）。
+详见 `docs/runbook/local-gate.md` 第 3 节。
+
 ## 与本机门禁互斥（门禁锁）
 
 部署的镜像构建（容器内整套编译）与本机门禁（`scripts/ci/local-ci.sh`，全量 `mvn verify`）同时跑会让 Colima VM OOM（部署 exit 137）。

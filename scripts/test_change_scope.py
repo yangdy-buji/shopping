@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""scripts/ci/change_scope.py（仅前端 / 仅后端判定）、merge-check.sh 的两种新模式与 local-ci.sh 分段的自测（platform-spi #80、#81）。
+"""scripts/ci/change_scope.py（仅前端 / 仅后端 / 相关判定、images 按需）、merge-check.sh 的各模式与 local-ci.sh 分段的自测
+（platform-spi #80、#81、#930）。
 
 用法：python3 -m unittest discover -s scripts -p 'test_*.py'
 """
@@ -31,8 +32,14 @@ ALL = [
 SKIPS = {
     "frontend": ("跳过（仅前端）", ["backend-verify", "diff-coverage-backend"]),
     "backend": ("跳过（仅后端）", ["frontend", "diff-coverage-frontend"]),
+    "related": ("跳过（相关）", ["frontend", "diff-coverage-frontend"]),
+    "related-frontend": ("", []),
 }
-MODE_LINES = {"frontend": "模式：仅前端（…）", "backend": "模式：仅后端（…）"}
+MODE_LINES = {
+    "frontend": "模式：仅前端（…）", "backend": "模式：仅后端（…）", "related": "模式：相关（…）",
+    "related-frontend": "模式：相关含前端（…）",
+}
+IMAGES_SKIP = "跳过（未改镜像相关）"
 
 
 class ClassifyPathTest(unittest.TestCase):
@@ -73,12 +80,43 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(self.mode(("D", ["frontend/admin-web/src/b.ts"])), "frontend")
 
     def test_backend_only(self):
-        self.assertEqual(self.mode(("M", ["modules/a/src/main/java/A.java"]), ("M", ["docs/a.md"])), "backend")
+        self.assertEqual(self.mode(("M", ["app/src/main/java/A.java"]), ("M", ["docs/a.md"])), "backend")
         self.assertEqual(self.mode(("A", ["db/migration/V2__trade__x.sql"])), "backend")
+        # 可相关单元与全局路径混在一起：退回仅后端
+        self.assertEqual(self.mode(("M", ["modules/payment/src/main/java/A.java"]), ("M", ["common/src/main/java/B.java"])), "backend")
+
+    def test_related(self):
+        self.assertEqual(self.mode(("M", ["modules/payment/src/main/java/A.java"]), ("M", ["docs/a.md"])), "related")
+        self.assertEqual(
+            self.mode(("M", ["modules/b2b/src/main/java/A.java"]), ("A", ["web/web-b2b/src/test/java/BTest.java"])), "related"
+        )
+        self.assertEqual(self.mode(("M", ["app/src/test/java/com/yuanyuan/TradeFlowIntegrationTest.java"])), "related")
+        self.assertEqual(self.mode(("R100", ["modules/cs/src/main/java/A.java", "modules/cs/src/main/java/B.java"])), "related")
+
+    def test_related_frontend(self):
+        """#931：可相关的后端改动 + 前端 / OpenAPI 快照为相关含前端（改接口的 PR 不再强制全量）。"""
+        api = ("M", ["frontend/api-client/openapi/buyer.json"])
+        web = ("M", ["web/web-buyer/src/main/java/C.java"])
+        self.assertEqual(self.mode(("M", ["modules/payment/src/main/java/A.java"]), ("M", ["frontend/a.ts"])), "related-frontend")
+        self.assertEqual(self.mode(web, api), "related-frontend")
+        self.assertEqual(self.mode(web, api, ("M", ["frontend/api-client/src/gen.ts"]), ("M", ["docs/a.md"])), "related-frontend")
+        self.assertEqual(self.mode(web, api, ("M", ["pom.xml"])), "full")  # 后端有全局影响
+        self.assertEqual(self.mode(api), "full")  # 只改快照、没有可相关的后端
+        self.assertEqual(self.mode(api, ("M", ["frontend/a.ts"])), "full")
+        self.assertEqual(self.mode(web, api, ("M", ["frontend/admin-web/src/menu.tsx"])), "full")  # 其他两端文件仍全量
+
+    def test_i18n_resources_are_related(self):
+        """#931：common-core 的提示文案资源是可相关单元 i18n，common-core 其他文件仍是全局。"""
+        zh = ("M", ["common-core/src/main/resources/i18n/messages_zh_CN.properties"])
+        self.assertEqual(self.mode(zh), "related")
+        self.assertEqual(self.mode(zh, ("M", ["common-core/src/main/resources/i18n/messages.properties"]), ("M", ["modules/cs/src/main/java/A.java"])), "related")
+        self.assertEqual(self.mode(zh, ("M", ["frontend/a.ts"])), "related-frontend")
+        self.assertEqual(self.mode(zh, ("M", ["common-core/src/main/java/X.java"])), "backend")
+        self.assertEqual(self.mode(("M", ["common/src/test/resources/i18n/messages_fr.properties"])), "backend")
 
     def test_mixed_and_shared_files_are_full(self):
         self.assertEqual(self.mode(("M", ["frontend/a.ts"]), ("M", ["pom.xml"])), "full")
-        self.assertEqual(self.mode(("M", ["web/web-buyer/src/main/java/C.java"]), ("M", ["frontend/api-client/openapi/buyer.json"])), "full")
+        self.assertEqual(self.mode(("M", ["app/src/main/java/C.java"]), ("M", ["frontend/api-client/openapi/buyer.json"])), "full")
         self.assertEqual(self.mode(("M", ["frontend/admin-web/src/menu.tsx"])), "full")
         self.assertEqual(self.mode(("A", ["db/migration/V3__search__policy_returns_v2.sql"])), "full")
         self.assertEqual(self.mode(("M", ["scripts/ci/merge-check.sh"])), "full")
@@ -92,6 +130,114 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(self.mode(), "full")
         self.assertEqual(self.mode(("M", ["docs/a.md"])), "full")
         self.assertEqual(self.mode(("T", ["frontend/a.ts"])), "full")
+
+
+class RelatedUnitTest(unittest.TestCase):
+    def test_units(self):
+        cases = {
+            "modules/payment/src/main/java/com/yuanyuan/payment/A.java": "modules/payment",
+            "modules/payment/src/test/java/com/yuanyuan/payment/ATest.java": "modules/payment",
+            "modules/trade/src/main/resources/mapper/X.xml": "modules/trade",
+            "web/web-buyer/src/main/java/C.java": "web/web-buyer",
+            "plugins/_template/src/main/java/T.java": "plugins/_template",
+            "app/src/test/java/com/yuanyuan/TradeFlowIntegrationTest.java": "app-test:app/src/test/java/com/yuanyuan/TradeFlowIntegrationTest.java",
+            "app/src/test/java/com/yuanyuan/app/ops/MenuPermissionAlignmentTest.java": "app-test:app/src/test/java/com/yuanyuan/app/ops/MenuPermissionAlignmentTest.java",
+        }
+        for path, unit in cases.items():
+            with self.subTest(path):
+                self.assertEqual(change_scope.related_unit(path), unit)
+
+    def test_global_paths(self):
+        for path in [
+            "pom.xml",
+            "modules/payment/pom.xml",
+            "modules/platform-config/src/main/java/A.java",
+            "common/src/main/java/A.java",
+            "common-core/src/main/java/A.java",
+            "events/src/main/java/A.java",
+            "pricing-core/src/main/java/A.java",
+            "spi/shop-spi-base/src/main/java/A.java",
+            "spi/test-plugins/plugin-alpha/src/main/java/A.java",
+            "channel/channel-payment/src/main/java/A.java",
+            "scenes/shop-scene-gift/src/main/java/A.java",
+            "plugins/shop-plugin-payment-stripe/src/main/java/A.java",
+            "app/src/main/java/A.java",
+            "app/src/main/resources/application.yml",
+            "app/src/test/resources/application-test.yml",
+            "app/src/test/java/com/yuanyuan/SharedMySql.java",
+            "app/src/test/java/com/yuanyuan/TradeTestDoubles.java",
+            "app/src/test/java/com/yuanyuan/spi/payment/PaymentPluginSupport.java",
+            "app/src/test/java/fixture/arch/trade/api/SomeTest.java",
+            "db/migration/V1__trade__x.sql",
+            "scripts/ops/x.py",
+            "deploy/docker/paypal-mock/server.mjs",
+            "compose.yaml",
+        ]:
+            with self.subTest(path):
+                self.assertIsNone(change_scope.related_unit(path))
+
+    def test_default_loaded_plugins_match_app_pom(self):
+        """守护：集成测试缺省包目录里的接入包（app/pom.xml unpack-payment-plugins）与 DEFAULT_LOADED_PLUGINS 一致。"""
+        pom = (ROOT / "app" / "pom.xml").read_text(encoding="utf-8")
+        m = re.search(r"<id>unpack-payment-plugins</id>.*?<includeArtifactIds>([^<]*)</includeArtifactIds>", pom, re.S)
+        self.assertIsNotNone(m)
+        plugin_dirs = {p.name for p in (ROOT / "plugins").iterdir() if (p / "pom.xml").is_file()}
+        loaded = {a.strip() for a in m.group(1).split(",")} & plugin_dirs
+        self.assertEqual(loaded, set(change_scope.DEFAULT_LOADED_PLUGINS))
+
+    def test_every_reactor_module_is_classified(self):
+        """守护：根 pom 的每个模块要么是可相关单元（且选择器能推出包前缀），要么落在全局清单里（related_unit 为 None）。"""
+        sel = _load("select_app_tests")
+        def expand(prefix: str) -> list[str]:  # 聚合模块（plugins、scenes、spi/test-plugins）展开到子模块
+            text = (ROOT / prefix / "pom.xml").read_text(encoding="utf-8")
+            subs = re.findall(r"<module>([^<]+)</module>", re.sub(r"<profiles>.*</profiles>", "", text, flags=re.S))
+            out = []
+            for m in subs:
+                path = m if prefix == "." else f"{prefix}/{m}"
+                out += expand(path) if re.search(r"<module>", (ROOT / path / "pom.xml").read_text(encoding="utf-8")) else [path]
+            return out
+
+        mods = expand(".")
+        self.assertGreater(len(mods), 60)
+        for mod in mods:
+            unit = change_scope.related_unit(f"{mod}/src/main/java/X.java")
+            with self.subTest(mod):
+                if unit is not None:
+                    self.assertEqual(unit, mod)
+                    self.assertIsNotNone(sel.module_package(ROOT, mod), f"{mod} 推不出包前缀")
+
+
+class ImagesTest(unittest.TestCase):
+    def need(self, *paths):
+        return change_scope.needs_images([("M", [p]) for p in paths])[0]
+
+    def test_image_relevant(self):
+        for p in [
+            "app/Dockerfile", "frontend/buyer-web/Dockerfile", "pom.xml", "modules/trade/pom.xml",
+            "frontend/package-lock.json", "frontend/admin-web/package.json", "plugins/shop-plugin-payment-stripe/src/main/java/A.java",
+            "scenes/shop-scene-gift/x.json", "deploy/pandora/README.txt", "third_party/maven-repo/x.pom", "app/docker/pandora-logback.xml",
+            "mvnw", ".mvn/wrapper/maven-wrapper.properties", ".dockerignore", "scripts/collect-plugins.sh", "scripts/stage-pandora-sar.sh",
+            "scripts/ci/check-image-plugins.sh", "frontend/admin-web/nginx.conf", "frontend/admin-web/security-headers.conf.template",
+            "frontend/buyer-web/next.config.ts",
+        ]:
+            with self.subTest(p):
+                self.assertTrue(self.need(p))
+
+    def test_not_image_relevant(self):
+        self.assertFalse(self.need("modules/payment/src/main/java/A.java", "frontend/buyer-web/src/a.tsx", "docs/a.md"))
+        self.assertFalse(self.need("db/migration/V1__trade__x.sql", "app/src/main/java/A.java"))
+
+    def test_empty_and_unknown_status_need_images(self):
+        self.assertTrue(change_scope.needs_images([])[0])
+        self.assertTrue(change_scope.needs_images([("T", ["modules/a/A.java"])])[0])
+        self.assertTrue(change_scope.needs_images([("R100", ["plugins/x/A.java", "modules/a/A.java"])])[0])
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(name, CI / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 class CrossReadGuardTest(unittest.TestCase):
@@ -202,6 +348,12 @@ class ChangeScopeRepoTest(RepoTestCase):
         self.commit("feat: x")
         self.assertEqual(self.classify(), (0, "full"))
 
+    def test_related_frontend_cli(self):
+        self.write("web/web-buyer/src/main/java/C.java", "class C { int y; }\n")
+        self.write("frontend/api-client/openapi/buyer.json", "{\"x\": 1}\n")
+        self.commit("feat: api")
+        self.assertEqual(self.classify(), (0, "related-frontend"))
+
     def test_rename_backend_into_frontend(self):
         git(self.repo, "mv", "app/src/main/java/A.java", "frontend/buyer-web/src/A.java")
         self.commit("refactor: move")
@@ -211,11 +363,23 @@ class ChangeScopeRepoTest(RepoTestCase):
         self.assertEqual(self.classify(), (0, "full"))
         self.assertEqual(self.classify("no-such-ref")[0], 2)
 
+    def test_related_and_images_cli(self):
+        self.write("modules/payment/src/main/java/P.java", "class P {}\n")
+        self.commit("feat: p")
+        self.assertEqual(self.classify(), (0, "related"))
+        r = subprocess.run(["python3", str(SCRIPT), "--images", "main"], cwd=self.repo, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout.splitlines()[0]), (0, "skip"))
+        self.write("modules/payment/pom.xml", "<project/>\n")
+        self.commit("build: dep")
+        self.assertEqual(self.classify(), (0, "backend"))
+        r = subprocess.run(["python3", str(SCRIPT), "--images", "main"], cwd=self.repo, capture_output=True, text=True)
+        self.assertEqual(r.stdout.splitlines()[0], "images")
 
-def summary(mode_line: str, rows: dict[str, str]) -> str:
+
+def summary(mode_line: str, rows: dict[str, str], sha: str = "abc1234") -> str:
     lines = [mode_line, "| 门禁 | 结果 |", "| --- | --- |"]
     lines += [f"| {k} | {v} |" for k, v in rows.items()]
-    lines += ["", "本地 CI 于 2026-11-19T00:00:00Z 在 abc1234 上运行（基线 main）"]
+    lines += ["", f"本地 CI 于 2026-11-19T00:00:00Z 在 {sha} 上运行（基线 main）"]
     return "\n".join(lines) + "\n"
 
 
@@ -280,6 +444,85 @@ class MergeCheckScopedTest(RepoTestCase):
         self.write("docs/handoff.md", "# 交接 3\n")
         self.commit("docs: z")
         self.assertEqual(self.check(summary(MODE_LINES["backend"], scoped_rows("backend"))).returncode, 0)
+
+
+class MergeCheckRelatedAndImagesTest(MergeCheckScopedTest):
+    def related_change(self):
+        self.write("modules/payment/src/main/java/P.java", "class P { int x; }\n")
+        self.commit("feat: p")
+
+    def head(self) -> str:
+        return git(self.repo, "rev-parse", "--short", "HEAD").strip()
+
+    def test_related_mode_passes_with_images_skipped(self):
+        self.related_change()
+        rows = scoped_rows("related", images=IMAGES_SKIP)
+        r = self.check(summary(MODE_LINES["related"], rows, self.head()))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.check(summary(MODE_LINES["related"], scoped_rows("related"), self.head())).returncode, 0)
+
+    def test_related_rejects_other_head_and_wrong_skips(self):
+        self.related_change()
+        self.assertNotEqual(self.check(summary(MODE_LINES["related"], scoped_rows("related"), "abc1234")).returncode, 0)
+        self.assertNotEqual(
+            self.check(summary(MODE_LINES["related"], scoped_rows("backend"), self.head())).returncode, 0
+        )  # 标签属另一模式
+        self.assertNotEqual(
+            self.check(summary(MODE_LINES["related"], scoped_rows("related", backend_verify="**失败**（x.log）"), self.head())).returncode, 0
+        )
+
+    def test_related_allows_later_docs_but_not_code(self):
+        self.related_change()
+        ran = self.head()
+        self.write("docs/handoff.md", "# 交接 9\n")
+        self.commit("docs: z")
+        self.assertEqual(self.check(summary(MODE_LINES["related"], scoped_rows("related"), ran)).returncode, 0)
+        self.write("modules/b2b/src/main/java/B.java", "class B {}\n")
+        self.commit("feat: b")
+        self.assertNotEqual(self.check(summary(MODE_LINES["related"], scoped_rows("related"), ran)).returncode, 0)
+
+    def test_related_summary_but_actual_backend_is_rejected(self):
+        self.related_change()
+        self.backend_change()  # app/src/main：全局影响
+        r = self.check(summary(MODE_LINES["related"], scoped_rows("related"), self.head()))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("「backend」", r.stdout)
+
+    def test_related_frontend_mode(self):
+        self.write("web/web-buyer/src/main/java/C.java", "class C { int y; }\n")
+        self.write("frontend/api-client/openapi/buyer.json", "{\"x\": 1}\n")
+        self.commit("feat: api")
+        line = MODE_LINES["related-frontend"]
+        r = self.check(summary(line, scoped_rows("related-frontend", images=IMAGES_SKIP), self.head()))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotEqual(self.check(summary(line, scoped_rows("related-frontend"), "abc1234")).returncode, 0)  # 须当前 HEAD
+        self.assertNotEqual(self.check(summary(line, scoped_rows("related"), self.head())).returncode, 0)  # 不能跳过前端
+        self.assertNotEqual(self.check(summary(MODE_LINES["related"], scoped_rows("related"), self.head())).returncode, 0)
+        self.assertEqual(self.check(summary("模式：全量", scoped_rows("related-frontend"))).returncode, 0)
+
+    def test_related_frontend_summary_accepted_when_actual_is_related(self):
+        self.related_change()
+        r = self.check(summary(MODE_LINES["related-frontend"], scoped_rows("related-frontend"), self.head()))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_backend_summary_accepted_when_actual_is_related(self):
+        self.related_change()
+        self.assertEqual(self.check(summary(MODE_LINES["backend"], scoped_rows("backend"))).returncode, 0)
+
+    def test_images_skip_rechecked(self):
+        self.write("modules/payment/pom.xml", "<project/>\n")
+        self.commit("build: dep")
+        rows = scoped_rows("backend", images=IMAGES_SKIP)
+        r = self.check(summary(MODE_LINES["backend"], rows))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("images 不能跳过", r.stdout)
+
+    def test_full_mode_with_images_skipped(self):
+        self.backend_change()
+        self.frontend_change()
+        ok = {g: "通过" for g in ALL}
+        self.assertEqual(self.check(summary("模式：全量", ok | {"images": IMAGES_SKIP})).returncode, 0)
+        self.assertNotEqual(self.check(summary("模式：全量", ok | {"images": "跳过（仅后端）"})).returncode, 0)
 
 
 class MergeCheckWithoutBaselineScriptTest(RepoTestCase):
