@@ -16,10 +16,10 @@
 
 | # | 问题 | 建议 |
 |---|---|---|
-| A1 | 拒付证据：记录卡片地址校验（AVS）、安全码校验（CVC）、3DS 结果。现在代码里没有存 | **冻结前补上**。改动小：从 Stripe 的 `card.checks` / `three_d_secure` 和 PayPal 的处理器响应读取，存进支付尝试记录，后台订单与拒付页显示。Shopify、Stripe Dashboard 都把这些放在订单风险信息里，拒付申诉（Visa CE3.0）也要用。先写设计变更，再实现 |
+| A1 | 拒付证据：记录卡片地址校验（AVS）、安全码校验（CVC）、3DS 结果。**已完成**（2026-12-01，PR #229 变更 5-#805、#230 订单详情跳转 5-#806） | **冻结前补上**。改动小：从 Stripe 的 `card.checks` / `three_d_secure` 和 PayPal 的处理器响应读取，存进支付尝试记录，后台订单与拒付页显示。Shopify、Stripe Dashboard 都把这些放在订单风险信息里，拒付申诉（Visa CE3.0）也要用。先写设计变更，再实现 |
 | A2 | 首批真实 SKU 数量（D1 里写了 10 个和 1+2 个两种口径） | **10 个 Tier A SKU，小批量**：3 个主推、7 个加购或套装件，每款 50–150 件。只有 3 件商品的站点看起来不可信，也凑不出 $79 的套装；主流 DTC 新站首发通常是 10–20 个精选 SKU。预算按 D1 §8 控制在 $3–6k |
 | A3 | T-Mobile 申诉上线前没有结果，怎么办 | **现在就申诉，同时准备 .com 主域名**。`.cc` 这类域名本身信誉偏低，主流品牌站的主域名都是 .com。建议注册一个品牌 .com 作为长期主域名，vsmall.cc 做跳转。12-20 前申诉没解决就用 .com 上线。购买域名需要你操作 |
-| A4 | 政策页写的是 "our own U.S. warehouses"，但计划用 3PL | **签一家 3PL**（ShipMonk / ShipHero 询价），政策页改成 "U.S. fulfillment centers"。FTC 要求描述属实，不宣称自营仓 |
+| A4 | 政策页写的是 "our own U.S. warehouses"，但计划用 3PL。**政策页已改**（2026-12-01，PR #228，变更 5-#804）；3PL 签约仍待用户 | **签一家 3PL**（ShipMonk / ShipHero 询价），政策页改成 "U.S. fulfillment centers"。FTC 要求描述属实，不宣称自营仓 |
 | A5 | Airwallex 什么时候开户 | **现在申请开户**：审核周期长，开户本身不花钱；对接代码放到阶段 2 |
 | A6 | B2B 站正式上线（步 5）放在零售站之前还是之后；`chat.ai` 什么时候打开 | **零售站上线约 2 周后**再上 B2B 正式站，错开排障。`chat.ai` 跟 B2B 正式上线一起打开，先运行在“只建议、人工确认后发出”的模式两周，再改成自动回答。阿里国际站、Shopify Inbox 的 AI 回复也都是先给建议再放量 |
 | A7 | B2B 的 T/T 收款账户要不要和零售分开 | **分开**：B2B 用单独的银行账户收 T/T，零售卡款进 Stripe / PayPal。这和 D1 的隔离原则一致，大额 T/T 不进卡通道 |
@@ -76,7 +76,7 @@
 - **5 个 B2B 叶子类目已补齐**（2026-11-28，staging 后台）：税码 `txcd_99999999`、默认退货 30 天卖家付运费、备货 1 天；Beauty & personal care 标 PROP65，Party supplies 标 CHILDREN。
 - **工具**（本机，不入库）：`~/.cache/shop-walk/ux-local.mjs`（逐页截图；带 `DIST=` 时用本地构建替换 staging 后台页面文件，用于合并前看效果；跨进程锁）、`baseline.sh`（staging 全套基线）、`flag_set.py`（staging 开关读写）、`gate-chain.sh` / `union-merge.py`（依次变基门禁、文案与设计变更表冲突两边保留）。
 - **请用户留意**：Passport admin 口令曾在工具输出中出现，建议更换；走查结束后可删 `~/.config/yuanyuan/passport-admin/`。Stella 的 Passport 激活邮件因 Passport 未配发信待发（用户 2026-11-27：先放着）。
-- **已知未做**：只读员工表不区分应急账号（要改接口字段）；Passport 里新建的角色不出现在本应用角色页（只列本地冻结的角色表）；运维脚本 init-data / recon-fixups / cleanup 与 chat_walk / browser_walk 仍走本地登录；提示词 v2 上 AI 前须真实模型重跑评测；`app_member` 计数器滞后若再出现按 Passport runbook 处理。
+- **已知未做**：只读员工表不区分应急账号（要改接口字段）；Passport 里新建的角色不出现在本应用角色页（只列本地冻结的角色表）；运维脚本 init-data / recon-fixups / cleanup 与 chat_walk / browser_walk 仍走本地登录（2026-12-01 核对：生产缺省 `STAFF_AUTH_MODE=LOCAL`，不卡上线；**生产数据初始化须在切 Passport 之前做完**，切换后本地登录只认应急账号、每次发告警邮件）；提示词 v2 上 AI 前须真实模型重跑评测；`app_member` 计数器滞后若再出现按 Passport runbook 处理。
 
 ## dev 模拟服务与 staging 迁到 vs（2026-11-22，platform-spi #920）
 
@@ -156,7 +156,7 @@
   - 同时复演 X3 一键上架第 ③ 步之后（审核、绑定、设价、上架、买家站搜到）：dev 上 cj-mock 图片地址不可抓取，需 cj-mock 提供可抓取图片或用 CJ 沙箱（归档：X3、AGW）。
 - **Google Merchant Center**：feed 登记后按 wave3 K4 卡复演诊断页错误与警告数并记在这里；复演前只记「本地校验通过」（归档：K4；操作见三节 P1 Merchant Center 一行）。
 - **波次末四个演示（2026-11-21，dev，日志 `~/.cache/shop-spi/logs/wave-end/`）**：`fc5d320`（AGW 合并后）上 `gap_flows.py --fast-label` **75 / 75**、`reverse_flows.py --fast-label` **46 / 46**、`payment_flows.py --fast-label` **54 / 54**；`a85ef04` 上 `oversell.py` **8 / 8**（该脚本不接受 `--fast-label`；门禁重段并行时 dev 后台接口 30 秒超时两次，改为经 `scripts/lib/gate-lock-wait.sh` 取门禁锁后跑，门禁会让行）。
-- **dev 待补跑（不依赖账号）**：`iteration-5/paypal.py`、`iteration-3.py` 在 M5 合并后未在 dev 复跑（OTP 限频）；MC 合并后随支付演示一起补（归档：M5；MC dev 核对见下条）。
+- **dev 待补跑（不依赖账号）**：`iteration-5/paypal.py`、`iteration-3.py` 在 M5 合并后未在 dev 复跑（OTP 限频）。2026-12-01 试跑两者都在管理员登录 401 中止（这两个旧脚本按 `dev.secrets` 的密码登录，与 dev 实际密码不一致；新脚本复用 `~/.config/yuanyuan/admin-session.json`），且当时 vs 离线、dev 模拟服务不可用——脚本改为复用会话后、vs 恢复时再补；MC 合并后随支付演示一起补（归档：M5；MC dev 核对见下条）。
 - **MC 清理支付旧实现**（2026-11-21，PR #149，设计变更 platform-spi #891–#896）：用户 2026-11-21 决定不等 staging 一周（依据 dev `fc5d320` 上 payment 54 / 54、gap 75 / 75、reverse 46 / 46；上线前出问题用回退 PR 或热修）。删除 `channel/channel-payment-legacy`、`@LegacyImpl`、`PaymentCutoverConsistencyCheck`，`PaymentCutoverRouter` 改为 `PaymentProviderRegistry`；开关 `spi.cutover.payment` 由迁移 `V202612229406` 标已停用（不删行、enabled 保持 1）。依赖树与 `shop-app.jar` 中 stripe-java 为 0，只在 `/app/plugins/payment-stripe-*/lib/`。runbook「支付切回旧实现」改为「支付接入包异常」。**dev 核对（`84bdb9b`，2026-11-22）**：web 启动日志 `payment-stripe`、`payment-paypal` active；镜像里 stripe-java 只在 `/app/plugins/payment-stripe-*/lib/`（`/app` 其余位置 0 个）；`scripts/demo/e2e/payment_flows.py --fast-label` **54 / 54**（日志 `~/.cache/shop-spi/logs/mc-payment_flows-84bdb9b.log`）。未在 dev 复跑：`iteration-5/paypal.py`、`iteration-3.py`、gap / reverse（OTP 限频，随下一次演示补）。
 - **S7 dev 核对（`4d1db83`，2026-11-22，脚本 `~/.cache/shop-spi/tmp/S7/devcheck_s7.py --fast-label`，复用 `scripts/demo/platform-spi/supply_cj.py`，日志 `~/.cache/shop-spi/logs/s7-devcheck-4d1db83.log`）**：34 项中 33 项通过。另一项是脚本自身的比较写法问题：全库借贷差额实际为 0.00，脚本拿它和字符串 "0" 比较判了不通过，不是缺陷。
   - CJ 直发单全链路：cj-mock，预充值；采购单 PO2124442219760828418 受理、已发货，实付 10.48。
@@ -294,7 +294,7 @@
 | P2 | **Turnstile** 生产 site key | 已接好、默认关闭。建议上线即开，风控升级为挑战需要它 |
 | P2 | **旧仓库处理** | voyageseekllc/shopping 用现账号访问返回 404；如果还在，是否归档或删除由你决定（那里的 PR 讨论没有搬回来，代码与合并记录都在 git 历史里） |
 | P2 | **Spotlight 排除仓库目录** | 系统设置里排除 `/Users/admin/works/shopping`，构建期间索引占 CPU 与磁盘 |
-| P2 | **Colima 容量** | 2026-11-22 起 staging 与 dev 模拟服务迁到 vs（platform-spi #920），开发机只剩 dev 与门禁。16GB 主机给 12GB，再加会挤压宿主。2026-11-14 Colima 意外停机重启后配置变成 8GB（dev 后端重启、门禁超时），2026-11-15 已改回 12GB（重启前协调了同机其他会话，zc-db 需手动启动，Testcontainers 残留不恢复）。跑门禁时先停 staging，或换机器 |
+| P2 | **Colima 容量** | 2026-11-22 起 staging 与 dev 模拟服务迁到 vs（platform-spi #920），开发机只剩 dev 与门禁。16GB 主机给 12GB，再加会挤压宿主。2026-12-01 起开发机 Colima 登录后自启（`deploy/launchd/install-colima-autostart.sh`，PR #240）、系统已开自动登录，重启后 Colima、每晚全量、runner、mocks 转发自动运行。2026-11-14 Colima 意外停机重启后配置变成 8GB（dev 后端重启、门禁超时），2026-11-15 已改回 12GB（重启前协调了同机其他会话，zc-db 需手动启动，Testcontainers 残留不恢复）。跑门禁时先停 staging，或换机器 |
 | P3 | 值班名单与 P1 电话通道、GA4 ID、MinIO 异地备份、银行对账单来源、第三方渗透与无障碍审计、首批类目与运费模板 | 上线前后按需。告警目前只发邮件（可达已实测），建议接 PagerDuty 或 Opsgenie 免费档 |
 
 其他提醒：Google Drive 的 `vsllc/mailbox.md` 存有 SMTP 凭据，建议删除或限制访问；生产密钥迁到生产主机后删除本机 `~/.config/yuanyuan/prod.secrets`。
@@ -341,7 +341,7 @@
 
 ## 五、约定
 
-- **门禁跑法**：`bash scripts/ci/local-ci.sh <worktree 绝对路径> github/main`，合并前 `bash scripts/ci/merge-check.sh <worktree>`（基线缺省 github/main）。summary.md 首行写模式，四种模式按 `github/main...HEAD` 的改动自动判定，判定脚本一律取基线上的版本（改判定脚本或 `scripts/ci/` 的 PR 自身只能走全量）：**纯文档**（platform-spi #95、#96）——每个改动（含删除、重命名的两端）都在文档白名单内（`docs/` 下的 `*.md`，`docs/design/images/` 下的 png 与 jsx；其他位置的 `*.md` / `CLAUDE.md`，但不含 `frontend/`、`scripts/`、`.github/`、`.semgrep/`、`db/`、`deploy/` 下与路径中带 `src/`、`resources/` 的；空 diff 按全量），只跑 commitlint、table-owners、migrations、gitleaks、semgrep 5 道，其余 9 道记「跳过（纯文档）」；**仅前端**（platform-spi #80，`scripts/ci/change_scope.py`）——除文档外只改 `frontend/`，跳过 backend-verify、diff-coverage-backend（记「跳过（仅前端）」），images 照跑；**仅后端**——除文档外不改 `frontend/`，跳过 frontend、diff-coverage-frontend（记「跳过（仅后端）」）；以下文件算“两端”，改了一律全量：后端测试读的前端文件（`frontend/api-client/openapi/**` OpenAPI 快照——改了对外接口必改快照，所以改接口必走全量；`frontend/admin-web/src/menu.tsx`）、前端测试读的后端文件（`db/migration/` 下文件名含 `policy` 的政策页迁移）、门禁自身（`scripts/ci/**`、`scripts/diff-coverage.sh`）；前后端都改也是全量；**全量**——14 道。merge-check 按首行模式核对：执行的道全「通过」、跳过的恰好是该模式那组、失败 0，简化模式另用基线上的判定脚本独立重新判定实际 diff 仍是同一模式。分段（platform-spi #81）：`--stage light` 只跑轻量 9 道（commitlint、spotless、table-owners、migrations、script-tests、mocks、gitleaks、trivy-fs、semgrep）并判定模式，`--stage heavy` 只跑重的 5 道（backend-verify、images、diff-coverage-backend、frontend、diff-coverage-frontend）并追加到同一 summary.md（须同一 HEAD 的轻量段在先）；不带 `--stage` 时两段连跑。各道耗时写 `target/local-ci/timings.tsv`。磁盘（Docker 40GB）超过 85% 或机器紧张时先腾资源，否则 OpenSearch 水位与 OOM 会造成假失败。与 `.github/workflows/ci.yml` 同口径，共 14 道（含 images）。全量 verify 段用 `/tmp/shop-full-verify.lock` 排队，别人在跑会等，属正常。脚本已入库（`scripts/ci/`）。
+- **门禁跑法**（以 [`docs/runbook/local-gate.md`](runbook/local-gate.md) 为准）：`bash scripts/ci/local-ci.sh <worktree 绝对路径> github/main`，合并前 `bash scripts/ci/merge-check.sh <worktree>`；日常用 `MERGE_PR=<n> ~/.cache/shop-spi/gate-any.sh <worktree>`（本机锁忙走 m6 第二通道），多个 PR 用合并列车 `~/.cache/shop-spi/train.sh <PR> …`（只跑一次门禁）。summary.md 首行写模式，按 `github/main...HEAD` 自动判定（判定脚本取基线上的版本）：**纯文档**（5 道）、**仅前端**、**相关**（只改非全局业务模块、`web/*` 等时 backend-verify 只跑改动模块及下游与相关 app 测试，platform-spi #930）、**相关含前端**（另改前端或 OpenAPI 快照；`messages*.properties` 按相关单元 i18n，#931）、**仅后端**、**全量**（14 道）；改 pom、common*、spi、events、迁移、`scripts/ci/**` 等全局影响路径仍走整套。全量每晚 02:30 在 main 上跑（`scripts/ci/nightly-full.sh`，结果与 `last-green` 在 `~/.cache/shop-gate/nightly/`），staging 部署 last-green。各道耗时写 `target/local-ci/timings.tsv`。磁盘（Docker 40GB）超过 85% 或机器紧张时先腾资源。
 - **测试上下文与整套 verify**（platform-spi #891，GATE4）：`app/src/test/resources/application-test.yml` 排除 Spring Modulith 的 actuator 端点自动配置（每个上下文省 3–4 秒，全量门禁 backend-verify 由约 1770 秒降到约 1310 秒）；新测试类在 `@SpringBootTest(properties = …)` 里写 `spring.autoconfigure.exclude` 会覆盖这条排除，要一并写上。整套 `./mvnw verify` 只经 `run-gate.sh` 跑，不要放进相关测试槽（`run-related.sh`）：与门禁重段并发时主机 swap 由 6 GB 涨到 10 GB，两边都超时失败（2026-11-21 实测）。
 - **合并前读 summary**：以 `target/local-ci/summary.md` 为准（全量 14 道全“通过”；简化模式按上条核对，`merge-check.sh` 无报错），不看后台任务退出码。
 - **部署后核对版本**：`tail -n 2 ~/.config/yuanyuan/{env}.releases` 与要发布的提交一致才算部署成功。dev 只经 `scripts/deploy-dev-local.sh`，不手动 compose up。
