@@ -878,5 +878,6 @@
   "责任未转移": "No liability shift",
   "卡校验": "Card checks",
   "渠道风险等级": "Channel risk level",
-  "渠道风险分": "Channel risk score"
+  "渠道风险分": "Channel risk score",
+  "查看支付风控": "View payment risk"
 }

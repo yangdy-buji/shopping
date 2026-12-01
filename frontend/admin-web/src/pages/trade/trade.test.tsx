@@ -280,3 +280,39 @@ describe("交易后台", () => {
     expect(screen.queryByRole("button", { name: "代取消" })).toBeNull();
   });
 });
+
+describe("订单详情：查看支付风控（决定 A1 后续）", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const routes = (permissions: string[]) =>
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions } },
+      { path: "/api/admin/v1/orders/S1/remarks", body: [] },
+      { path: "/api/admin/v1/orders/S1/logs", body: logs },
+      { path: "/api/admin/v1/orders/S1", body: detail },
+      { path: "/api/admin/v1/orders", body: page },
+    );
+
+  it("有 payment:read 时显示链接，带父单号跳到支付单页签", async () => {
+    routes(["trade:order:read", "payment:read"]);
+    renderPage(<OrdersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "S1" }));
+    const link = await screen.findByRole("link", { name: "查看支付风控" });
+    expect(link.getAttribute("href")).toBe("/payment/ops?tab=orders&keyword=P1");
+  });
+
+  it("没有 payment:read 时不显示链接", async () => {
+    routes(["trade:order:read"]);
+    renderPage(<OrdersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "S1" }));
+    await screen.findByText("订单 S1");
+    await waitFor(() => expect(calls.some((c) => c.path === "/api/admin/v1/session")).toBe(true));
+    expect(screen.queryByRole("link", { name: "查看支付风控" })).toBeNull();
+  });
+});
