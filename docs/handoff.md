@@ -59,7 +59,8 @@
    - 查询结果：Google Safe Browsing 无不安全内容；VirusTotal 92 家中 Forcepoint ThreatSeeker 判恶意、alphaMountain.ai 判可疑（suspicious content），其余干净。T-Mobile 拦截很可能引用这类分类库（推测）。
    - 已做：`vsmall.cc` 与 `www.vsmall.cc` 上线“Coming January 2027”预告页（Cloudflare Worker `vsmall-coming-soon`，自定义域名绑定，源文件 `~/.cache/shop-plans/coming-soon/index.html`；MX / SPF 与 `mail.vsmall.cc`、`*-staging` 未动）。用户已用 founder@ 向 `reviewmysite@forcepoint.com`、`support@alphamountain.ai` 申诉。
    - alphaMountain 回复“站点在建设中，完工后再重新分类”；用户回信**承诺 2027-01-20 前上线并通知**（比计划上线日 01-04 留余量），并请其先改为中性分类。
-   - **上线当天必做**：正式站上线、两个域名从预告页改绑到买家站后，给 alphaMountain（回复原邮件线程）与 Forcepoint 发上线通知请求重新分类，再查 VirusTotal；最迟 2027-01-20。T-Mobile 申诉仍待用户提交。
+   - **2026-12-01 alphaMountain 已重新扫描并改为 shopping 类**（合作方系统 24 小时内更新）；12-03 前后查一次 VirusTotal 确认 alphaMountain 不再判可疑。Forcepoint 仍待回复。
+   - **上线当天必做**：正式站上线、两个域名从预告页改绑到买家站后，给 Forcepoint 发上线通知请求重新分类（alphaMountain 已改为 shopping，上线时回原线程告知已上线即可，兑现 01-20 前通知的承诺），再查 VirusTotal；最迟 2027-01-20。T-Mobile 申诉仍待用户提交。
 2. **备用 / 主域名**：按 A3 决定是否购买品牌 .com。
 3. **中国实体**：公司注册 → `vsmall.cn` 实名 → 境内云 + ICP 备案 → 微信认证（¥300/年）、微信开放平台、微信支付 / 支付宝商户号。
 4. **开发者账号**：Apple Developer（$99/年）、Google Play（$25 一次性）。
@@ -156,7 +157,7 @@
   - 同时复演 X3 一键上架第 ③ 步之后（审核、绑定、设价、上架、买家站搜到）：dev 上 cj-mock 图片地址不可抓取，需 cj-mock 提供可抓取图片或用 CJ 沙箱（归档：X3、AGW）。
 - **Google Merchant Center**：feed 登记后按 wave3 K4 卡复演诊断页错误与警告数并记在这里；复演前只记「本地校验通过」（归档：K4；操作见三节 P1 Merchant Center 一行）。
 - **波次末四个演示（2026-11-21，dev，日志 `~/.cache/shop-spi/logs/wave-end/`）**：`fc5d320`（AGW 合并后）上 `gap_flows.py --fast-label` **75 / 75**、`reverse_flows.py --fast-label` **46 / 46**、`payment_flows.py --fast-label` **54 / 54**；`a85ef04` 上 `oversell.py` **8 / 8**（该脚本不接受 `--fast-label`；门禁重段并行时 dev 后台接口 30 秒超时两次，改为经 `scripts/lib/gate-lock-wait.sh` 取门禁锁后跑，门禁会让行）。
-- **dev 待补跑（不依赖账号）**：`iteration-5/paypal.py`、`iteration-3.py` 在 M5 合并后未在 dev 复跑（OTP 限频）。2026-12-01 试跑两者都在管理员登录 401 中止（这两个旧脚本按 `dev.secrets` 的密码登录，与 dev 实际密码不一致；新脚本复用 `~/.config/yuanyuan/admin-session.json`），且当时 vs 离线、dev 模拟服务不可用——脚本改为复用会话后、vs 恢复时再补；MC 合并后随支付演示一起补（归档：M5；MC dev 核对见下条）。
+- **dev 补跑（已完成，2026-12-01）**：`iteration-3.py --fast-label` **70 / 70**、`iteration-5/paypal.py` **22 / 22**（dev `90cddd58`，PayPal 仍只对模拟服务验证；日志 `~/.cache/shop-spi/tmp/handoff-1201/`）。旧演示脚本缺省的 TOTP 文件 `frontend/buyer-web/.e2e-auth/admin-totp` 已不在主仓库，跑时加 `--totp-file ~/.config/yuanyuan/dev-admin-totp`。
 - **MC 清理支付旧实现**（2026-11-21，PR #149，设计变更 platform-spi #891–#896）：用户 2026-11-21 决定不等 staging 一周（依据 dev `fc5d320` 上 payment 54 / 54、gap 75 / 75、reverse 46 / 46；上线前出问题用回退 PR 或热修）。删除 `channel/channel-payment-legacy`、`@LegacyImpl`、`PaymentCutoverConsistencyCheck`，`PaymentCutoverRouter` 改为 `PaymentProviderRegistry`；开关 `spi.cutover.payment` 由迁移 `V202612229406` 标已停用（不删行、enabled 保持 1）。依赖树与 `shop-app.jar` 中 stripe-java 为 0，只在 `/app/plugins/payment-stripe-*/lib/`。runbook「支付切回旧实现」改为「支付接入包异常」。**dev 核对（`84bdb9b`，2026-11-22）**：web 启动日志 `payment-stripe`、`payment-paypal` active；镜像里 stripe-java 只在 `/app/plugins/payment-stripe-*/lib/`（`/app` 其余位置 0 个）；`scripts/demo/e2e/payment_flows.py --fast-label` **54 / 54**（日志 `~/.cache/shop-spi/logs/mc-payment_flows-84bdb9b.log`）。未在 dev 复跑：`iteration-5/paypal.py`、`iteration-3.py`、gap / reverse（OTP 限频，随下一次演示补）。
 - **S7 dev 核对（`4d1db83`，2026-11-22，脚本 `~/.cache/shop-spi/tmp/S7/devcheck_s7.py --fast-label`，复用 `scripts/demo/platform-spi/supply_cj.py`，日志 `~/.cache/shop-spi/logs/s7-devcheck-4d1db83.log`）**：34 项中 33 项通过。另一项是脚本自身的比较写法问题：全库借贷差额实际为 0.00，脚本拿它和字符串 "0" 比较判了不通过，不是缺陷。
   - CJ 直发单全链路：cj-mock，预充值；采购单 PO2124442219760828418 受理、已发货，实付 10.48。
