@@ -116,7 +116,7 @@
 **改造**（cn-#3、cn-#4）：
 1. **站点身份唯一来源**：`shop.biz.site-identity`（美国站显式写 `vsmall.2c`，中国站 `vsshop.2c`）。`SITE_AND_MODE` 改为读它；`forExtensions` 的回落、渠道里的 `@Value` 缺省、9 处 `self.vsmall.2c` 与 3 处 `dropship.self.vsmall.2c` 字面量都改成由站点身份拼出（`self.` + site、`dropship.self.` + site）。站点身份是进程级只写一次的值（`common.site.SiteIdentity`，启动早期由配置写入；cn-#19）。
 2. **Host 校验**：`shop.site.hosts`（列表）登记本部署服务的买家域名。web-buyer 入口过滤器在可信代理链之后读 Host，不在列表里返回 `421 Misdirected Request`（错误码 `COMMON_SITE_HOST_UNKNOWN`），不回落到缺省站点。**列表为空时不校验**，美国站不设（保持现状）；只有 profile `cn` 设置。列表除公开域名（`www.vsshop.cn`、小程序用的 API 域名）外，必须包含内部来源：buyer-web 服务端渲染经 `API_INTERNAL_URL`（compose 里是 `web:8080`，缺省 `localhost:8080`）直连后端、健康检查、运维脚本与端口转发用的主机名。
-3. **整体校验（先做，也保护美国站）**：启动时（Flyway 之后、Web 接请求之前，web 与 worker 都执行）检查：`shop.biz.site-identity` 已配置；站点身份已登记且启用；**本站点子树**里每个启用的、可下单的身份（`self.*`、`dropship.*`、`voucher.*`、`credential.*`）在支付、物流、税三项能力上提供方列表非空，且每个提供方的连接能解析（身份上的连接，否则该提供方的默认连接或隐式沙箱连接）。失败就拒绝启动并列出全部身份与能力。只校验配置，不检查包已加载、就绪（接入包不是启动必需，就绪由健康检查反映）；不校验 `2b` 与其他站点的子树：中国站库里由共享迁移种下的美国站身份在初始化脚本停用之前是启用的，校验它们会让中国站首次启动失败（cn-#19）。
+3. **整体校验（先做，也保护美国站）**：启动时（Flyway 之后、Web 接请求之前，web 与 worker 都执行；一次性命令角色 `migrate`、`staff-import`、`site-init` 不执行）检查：`shop.biz.site-identity` 已配置；站点身份已登记且启用；**本站点子树**里每个启用的、可下单的身份（`self.*`、`dropship.*`、`voucher.*`、`credential.*`）在支付、物流、税三项能力上提供方列表非空，且每个提供方的连接能解析（身份上的连接，否则该提供方的默认连接或隐式沙箱连接）。失败就拒绝启动并列出全部身份与能力。只校验配置，不检查包已加载、就绪（接入包不是启动必需，就绪由健康检查反映）；不校验 `2b` 与其他站点的子树：中国站库里由共享迁移种下的美国站身份在初始化脚本停用之前是启用的，校验它们会让中国站首次启动失败（cn-#19）。
 
 **验收**：中国站下单的 `trade_order.biz_code` 以 `.vsshop.2c` 结尾；未登记的 Host 返回 421；故意删掉中国站的税绑定，应用拒绝启动。
 
@@ -127,7 +127,7 @@
 **改造**（cn-#5）：
 1. **把根 `2c` 上的能力绑定下移到 `vsmall.2c`**（cn-#5）。profile 只能叠加、删不掉基础 `application.yml` 里的键，所以“在 `cn` profile 里覆盖根绑定”挡不住遗漏：根 `2c`（`application.yml:274` 起）现在绑了 tax（stripe-tax）、messaging（smtp，生产是 SES）、logistics（easypost）、ai（Claude / Octopus 的美国节点）、analytics（posthog）、trend（youtube）、publish（ayrshare、zernio）。中国站身份挂在 `2c` 下，漏一项就会把中国站数据发到这些境外服务（与 §5.13 冲突）。做法：这些 `capabilities` 全部移到 `vsmall.2c`，根 `2c` 只留场景包（`scenes`）与平台默认包（`PlatformDefaultPackage.ROOT = "2c"`，平台扩展实现两站共用）。对美国站是等价移动：美国站的身份都在 `vsmall.2c` 之下，代码里直接按 `2c` 取的只有平台默认包与场景包（`SceneSettings.java:150`）；实现时再 grep 一遍按 `2c` 解析能力的调用，并用“移动前后每个美国站身份的合并配置完全相同”的测试守住。之后中国站不继承任何美国站绑定，每项能力都要在 `vsshop.2c` 上显式绑定。
 2. **profile `cn`**（`application-cn.yml`，随镜像发布，中国站部署设 `SPRING_PROFILES_ACTIVE=…,cn`）：站点参数（§5.1–5.3）、`shop.i18n.supported-locales: zh-CN`；`vsshop.2c` 绑定 payment `[wechatpay, alipay]`、tax `cn-inclusive`、logistics `kdniao`、messaging `aliyun-sms`（邮件按需另选境内服务）；**ai、analytics、trend、publish 在中国站不绑定**（见 §7）；站点设置里 GA4、PostHog 关闭。连接只写中国站的凭证引用。美国站的连接仍在基础配置里，但中国站身份不引用它们。
-3. **种子数据**：中国站身份 `vsshop.2c`、`self.vsshop.2c`（及 `dropship.`、`voucher.`、`credential.`）、CNY 支付路由用**普通迁移**种下但缺省停用（美国站库里也有这些行，停用、不生效）。共享迁移在中国站库里种下的美国站身份（`2c` 子树里的 `vsmall.*`）、B2B 身份 `2b` 子树与 B2B 开关、USD 路由，由中国站初始化脚本（`scripts/cn/init-site.sh`，应用启动后走后台接口）停用，并启用中国站的行、写 `site.legal.*`、备案号等。不按部署区分迁移目录（避免两站库结构分叉）。启动校验只看本站点子树（§5.3），所以中国站首次启动时库里的美国站身份还是启用状态也不影响启动。
+3. **种子数据**：中国站身份 `vsshop.2c`、`self.vsshop.2c`（及 `dropship.`、`voucher.`、`credential.`）、CNY 支付路由用**普通迁移**种下但缺省停用（美国站库里也有这些行，停用、不生效）。共享迁移在中国站库里种下的美国站身份（`2c` 子树里的 `vsmall.*`）、B2B 身份 `2b` 子树与 B2B 开关、USD 路由，由中国站的站点初始化命令角色 `site-init`（与 `migrate`、`staff-import` 同类的一次性任务：迁移之后、web / worker 启动之前运行，幂等，`scripts/cn/init-site.sh` 调它）停用，并启用中国站的行、写 `site.legal.*`、备案号等。不按部署区分迁移目录（避免两站库结构分叉）。启动校验只看本站点子树、且命令角色不执行（§5.3，cn-#19），所以 `site-init` 能在中国站身份停用时启动；web / worker 启动时中国站身份已启用，库里残留的美国站身份也不影响。
 4. 法律主体、客服电话与服务时间（G9）、ICP 备案号、公安备案号放 `sys_config`（`site.legal.*` 沿用，新增 `site.icp-no`、`site.psb-no`、`site.service.phone`、`site.service.hours`），经站点设置接口给前端。
 
 **验收**：中国站库初始化后，后台「扩展与接入」里美国站身份全部停用、中国站身份的合并配置不出现任何美国站连接；美国站库里中国站的行全部停用。
@@ -280,7 +280,7 @@
 | | C0-3 | 其余模块迁移 `Money.usd` / `Money.zero()`；物流、税契约按币种 | 不改行为 |
 | | C0-4 | 业务日时区站点参数化 | 不改行为 |
 | | C0-5 | 地址契约与表加字段、`geo_region`、单位换算工具 | 新字段为空 |
-| C1 站点与配置 | C1-1 | Host 校验、profile `cn`、中国站身份种子（停用）、初始化脚本 | 不改行为 |
+| C1 站点与配置 | C1-1 | Host 校验、profile `cn`、中国站身份种子（停用）、站点初始化命令角色 `site-init` | 不改行为 |
 | | C1-2 | 站点设置接口加字段、buyer-web 构建期语言、zh-CN 文案骨架 | 构建产物不变 |
 | C2 账号 | C2-1 | 手机号验证码 + 阿里云短信 | 关闭（站点参数） |
 | | C2-2 | 微信登录 + 请求头会话 + `X-Client-Type` | Cookie 方式不变 |
