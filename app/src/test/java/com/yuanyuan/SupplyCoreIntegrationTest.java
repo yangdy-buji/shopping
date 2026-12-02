@@ -310,8 +310,7 @@ class SupplyCoreIntegrationTest {
         // 验签失败：401 且不落库
         String badId = "m-" + seq.incrementAndGet();
         String bad = "messageId=" + badId + "\ntype=STOCK\nat=" + Instant.now() + "\nvariant=HK-1\navailable=1";
-        HttpResponse<String> rejected =
-                post("memory", "sit-hook", bad, "00" + sign(bad).substring(2));
+        HttpResponse<String> rejected = post("memory", "sit-hook", bad, tamper(sign(bad)));
         assertThat(rejected.statusCode()).isEqualTo(401);
         assertThat(count("SELECT COUNT(*) FROM supply_inbox WHERE dedup_key = ?", badId))
                 .isZero();
@@ -693,6 +692,11 @@ class SupplyCoreIntegrationTest {
                         .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** 改掉签名的第一个十六进制字符：保证与原签名不同（原写法把前两位换成 "00"，原签名恰以 00 开头时约 1/256 不变、验签照过）。 */
+    static String tamper(String hex) {
+        return (hex.charAt(0) == '0' ? "1" : "0") + hex.substring(1);
     }
 
     static String sign(String body) throws Exception {
