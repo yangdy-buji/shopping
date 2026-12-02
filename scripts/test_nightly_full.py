@@ -38,6 +38,12 @@ for g in commitlint spotless table-owners migrations script-tests mocks gitleaks
     echo "| $g | 通过 |" >> "$out/summary.md"
   fi
 done
+[ "${SHOP_GATE_IMAGE_SCAN:-}" = 1 ] && echo "image-scan $base" >> "$STUB_LOG.image"
+if [ "${SHOP_GATE_IMAGE_SCAN:-}" = 1 ] && [ -n "${IMAGE_HIGH:-}" ]; then
+  printf '镜像扫描：高危 %s 条\n\n| 镜像 | 结果 |\n| --- | --- |\n| ci-app:local | 高危 %s 条 |\n' "$IMAGE_HIGH" "$IMAGE_HIGH" > "$out/image-scan.md"
+elif [ "${SHOP_GATE_IMAGE_SCAN:-}" = 1 ]; then
+  printf '镜像扫描：无高危\n' > "$out/image-scan.md"
+fi
 echo "" >> "$out/summary.md"; echo "本地 CI 于 2026-11-30T00:00:00Z 在 $(git -C "$wt" rev-parse --short HEAD) 上运行（基线 ${base}）" >> "$out/summary.md"
 """
 GH_STUB = r"""#!/bin/bash
@@ -149,6 +155,25 @@ class NightlyFullTest(NightlyTestCase):
         self.assertTrue((self.out / f"issued-{sha}").exists())
         self.nightly("--now", FAIL_GATE="backend-verify")
         self.assertEqual((self.tmp / "gh.log").read_text().count("issue create"), 1)  # 同一提交不重复开
+
+    def test_image_scan_high_opens_own_issue_but_stays_green(self):
+        r = self.nightly(IMAGE_HIGH="3")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)  # 只报告，不影响通过
+        self.assertEqual((self.out / "last-green").read_text().strip(), self.head())
+        self.assertIn("image-scan", (self.tmp / "stub.log.image").read_text())  # 重段带 SHOP_GATE_IMAGE_SCAN=1
+        report = next(self.out.glob("*-*.md")).read_text()
+        self.assertIn("镜像漏洞扫描", report)
+        self.assertIn("高危 3 条", report)
+        gh = (self.tmp / "gh.log").read_text()
+        self.assertIn("--label nightly-image-scan", gh)
+        self.assertNotIn("--label nightly-gate", gh)
+        self.nightly("--now", IMAGE_HIGH="3")
+        self.assertEqual((self.tmp / "gh.log").read_text().count("issue create"), 1)  # 同一提交不重复开
+
+    def test_image_scan_clean_opens_nothing(self):
+        self.assertEqual(self.nightly().returncode, 0)
+        self.assertIn("无高危", next(self.out.glob("*-*.md")).read_text())
+        self.assertFalse((self.tmp / "gh.log").exists() and "issue create" in (self.tmp / "gh.log").read_text())
 
     def test_existing_issue_found_on_github(self):
         (self.tmp / "gh-existing").write_text("https://github.com/x/y/issues/3\n")
