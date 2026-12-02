@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.RefundSplitBrief;
 import com.yuanyuan.events.aftersale.RefundedItem;
@@ -69,8 +70,8 @@ class OrderTaxReverseListener {
         List<TaxProvider.TaxReverseLine> out = new ArrayList<>();
         boolean anyTax = false;
         for (RefundedItem item : e.items() == null ? List.<RefundedItem>of() : e.items()) {
-            Money taxable = Money.zero();
-            Money taxAmount = Money.zero();
+            Money taxable = Money.zero(SiteContext.currency());
+            Money taxAmount = Money.zero(SiteContext.currency());
             for (RefundSplitBrief s : item.splits() == null ? List.<RefundSplitBrief>of() : item.splits()) {
                 if ("TAX".equals(s.component())) {
                     taxAmount = taxAmount.plus(s.amount());
@@ -85,8 +86,8 @@ class OrderTaxReverseListener {
             anyTax |= taxAmount.amount().signum() > 0;
             out.add(new TaxProvider.TaxReverseLine(row.lineKey, taxable, taxAmount));
         }
-        Money freight = Money.zero();
-        Money freightTax = Money.zero();
+        Money freight = Money.zero(SiteContext.currency());
+        Money freightTax = Money.zero(SiteContext.currency());
         for (RefundSplitBrief s : e.freightSplits() == null ? List.<RefundSplitBrief>of() : e.freightSplits()) {
             if ("TAX".equals(s.component())) {
                 freightTax = freightTax.plus(s.amount());

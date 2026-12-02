@@ -10,6 +10,7 @@ import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.common.paytoken.PayerType;
 import com.yuanyuan.common.paytoken.RiskTicket;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.trade.SubmitAborted;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.payment.api.PaymentMethodType;
@@ -880,7 +881,7 @@ public class CheckoutApplicationService {
     SubmitOrderView replay(ParentOrderRow p) {
         List<String> orderNos =
                 orders.ordersOf(p.parentOrderNo).stream().map(o -> o.orderNo).toList();
-        Money amount = Money.usd(p.totalPayAmount);
+        Money amount = Money.of(p.totalPayAmount, SiteContext.currency());
         Instant deadline = p.payDeadline.toInstant(ZoneOffset.UTC);
         String status;
         String failReason = null;

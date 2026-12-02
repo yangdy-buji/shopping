@@ -5,7 +5,7 @@
 | 组 | 切片 | 内容（设计页章节） | 状态 |
 | --- | --- | --- | --- |
 | C0 去美国假设 | C0-1 | 整体校验、站点身份显式化与字面量收口、根 `2c` 能力绑定下移（§5.3、§5.4） | 已完成（cn-#19 请用户复核） |
-| | C0-2 | `Money` 多币种、`SiteContext.currency`、semgrep 规则（common、trade、payment 先行）（§5.1） | 未开始 |
+| | C0-2 | `Money` 多币种、`SiteContext.currency`、semgrep 规则（common、trade、payment 先行）（§5.1） | 已完成（cn-#21 请用户复核） |
 | | C0-3 | 其余模块迁移 `Money.usd` / `Money.zero()`；物流、税契约按币种（§5.1） | 未开始 |
 | | C0-4 | 业务日时区站点参数化（§5.2） | 未开始 |
 | | C0-5 | 地址契约与表加字段、`geo_region`、单位换算工具（§5.5） | 未开始 |

@@ -5,6 +5,7 @@ import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.pii.PiiMasker;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.trade.api.ActionView;
@@ -193,7 +194,9 @@ public class OrderViews {
                 o.closeReason == null ? null : CloseReason.valueOf(o.closeReason),
                 actions(o, p, viewer),
                 ext,
-                Money.usd(o.refundedAmount == null ? java.math.BigDecimal.ZERO : o.refundedAmount),
+                Money.of(
+                        o.refundedAmount == null ? java.math.BigDecimal.ZERO : o.refundedAmount,
+                        SiteContext.currency()),
                 cancelRequested(o),
                 returningToSender(o),
                 o.bizCode);
@@ -278,11 +281,11 @@ public class OrderViews {
                     i.title,
                     i.image,
                     attrs == null ? List.of() : attrs,
-                    Money.usd(i.unitPrice),
+                    Money.of(i.unitPrice, SiteContext.currency()),
                     new Quantity(i.quantity),
-                    i.itemAmount == null ? null : Money.usd(i.itemAmount),
-                    Money.usd(i.discountAmount),
-                    Money.usd(i.payAmount),
+                    i.itemAmount == null ? null : Money.of(i.itemAmount, SiteContext.currency()),
+                    Money.of(i.discountAmount, SiteContext.currency()),
+                    Money.of(i.payAmount, SiteContext.currency()),
                     AftersaleSummary.valueOf(i.aftersaleStatus),
                     com.yuanyuan.trade.domain.LineAttrs.buyerVisible(
                             extDefinitions.all(), TradeJson.readStringMap(i.extAttrs)),
@@ -303,25 +306,25 @@ public class OrderViews {
     }
 
     public PriceBreakdownView breakdown(TradeOrderRow o) {
-        Money orderPromo = Money.zero();
-        Money coupon = Money.zero();
+        Money orderPromo = Money.zero(SiteContext.currency());
+        Money coupon = Money.zero(SiteContext.currency());
         for (AmountDetailRow d : orders.detailsOf(o.orderNo)) {
             if ("COUPON".equals(d.type)) {
-                coupon = coupon.minus(Money.usd(d.amount));
+                coupon = coupon.minus(Money.of(d.amount, SiteContext.currency()));
             } else if ("ORDER_PROMO".equals(d.type) || "GIFT_PROMO".equals(d.type) || "ITEM_PROMO".equals(d.type)) {
-                orderPromo = orderPromo.minus(Money.usd(d.amount));
+                orderPromo = orderPromo.minus(Money.of(d.amount, SiteContext.currency()));
             }
         }
         return new PriceBreakdownView(
-                Money.usd(o.itemAmount),
+                Money.of(o.itemAmount, SiteContext.currency()),
                 orderPromo,
                 coupon,
-                Money.usd(o.freightAmount),
-                Money.usd(o.shippingDiscountAmount),
-                Money.usd(o.taxAmount),
-                Money.usd(o.regulatoryFeeAmount),
-                Money.usd(o.payAmount),
-                Money.usd(o.discountAmount.add(o.shippingDiscountAmount)));
+                Money.of(o.freightAmount, SiteContext.currency()),
+                Money.of(o.shippingDiscountAmount, SiteContext.currency()),
+                Money.of(o.taxAmount, SiteContext.currency()),
+                Money.of(o.regulatoryFeeAmount, SiteContext.currency()),
+                Money.of(o.payAmount, SiteContext.currency()),
+                Money.of(o.discountAmount.add(o.shippingDiscountAmount), SiteContext.currency()));
     }
 
     public SellerOrderRowView row(TradeOrderRow o, int itemCount) {
@@ -333,7 +336,7 @@ public class OrderViews {
                 OrderStatus.valueOf(o.status),
                 masked,
                 itemCount,
-                Money.usd(o.payAmount),
+                Money.of(o.payAmount, SiteContext.currency()),
                 instant(o.createdAt),
                 instant(o.paidAt),
                 null,

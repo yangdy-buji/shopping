@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.order;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.domain.OrderSnapshots;
@@ -47,7 +48,7 @@ final class FulfillCommands {
                             i.parentItemId,
                             i.title,
                             new Quantity(i.quantity),
-                            Money.usd(i.payAmount),
+                            Money.of(i.payAmount, SiteContext.currency()),
                             os == null ? null : os.weightLb(),
                             os == null ? null : os.hazmatClass(),
                             // 传到履约环节的标签与属性（propagate 含 FULFILLMENT），生成作业指引

@@ -7,6 +7,7 @@ import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.job.JobRound;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.TaxRecalcQueryApi;
@@ -227,7 +228,7 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
                 .filter(o -> onlyOrders == null || onlyOrders.contains(o.orderNo))
                 .toList();
         TaxProvider.TaxAddress to = shipTo;
-        String currency = "USD";
+        String currency = SiteContext.currencyCode();
         List<TaxProvider.TaxGroup> groups = new ArrayList<>();
         for (TradeOrderRow o : subs) {
             currency = o.currency == null ? currency : o.currency;
@@ -334,7 +335,12 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
             diff = diff.add(dec(get(m, "diff")));
         }
         return new TaxRecalcSummary(
-                count, pending, recalculated, Money.usd(estimated), Money.usd(engine), Money.usd(diff));
+                count,
+                pending,
+                recalculated,
+                Money.of(estimated, SiteContext.currency()),
+                Money.of(engine, SiteContext.currency()),
+                Money.of(diff, SiteContext.currency()));
     }
 
     private static QueryWrapper<TaxRecalcRow> where(TaxRecalcQuery q) {
@@ -358,7 +364,7 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
     }
 
     static TaxRecalcView view(TaxRecalcRow r) {
-        Currency cur = Currency.getInstance(r.currency == null ? "USD" : r.currency);
+        Currency cur = Currency.getInstance(r.currency == null ? SiteContext.currencyCode() : r.currency);
         return new TaxRecalcView(
                 r.orderNo,
                 r.parentOrderNo,

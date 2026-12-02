@@ -6,6 +6,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
 import com.yuanyuan.fulfillment.api.WorkOrderStatus;
@@ -230,7 +231,7 @@ class AddressChangePlanner {
         for (TradeOrderRow o : subs) {
             BigDecimal newFreight = freight.get(o.orderNo).amount();
             BigDecimal promoCap = before.get(o.orderNo).shippingPromo().abs().min(newFreight);
-            taxBase.put(o.orderNo, Money.usd(newFreight.subtract(promoCap)));
+            taxBase.put(o.orderNo, Money.of(newFreight.subtract(promoCap), SiteContext.currency()));
             only.add(o.orderNo);
         }
         return tax.quote(
@@ -264,7 +265,7 @@ class AddressChangePlanner {
         for (TradeOrderRow o : subs) {
             // 服务方配送的子单不收快递运费（配送费含在服务费内，变更 iteration-5 #123、#287）：换地址也不按快递重算
             if ("PROVIDER_DELIVERY".equals(o.shipMode)) {
-                out.put(o.orderNo, Money.usd(BigDecimal.ZERO));
+                out.put(o.orderNo, Money.of(BigDecimal.ZERO, SiteContext.currency()));
                 continue;
             }
             groups.computeIfAbsent(o.sellerId + ":" + o.deliveryBy + ":" + o.shippingMethod, k -> new ArrayList<>())

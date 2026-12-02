@@ -255,3 +255,6 @@
 - SubmitAborted（子单未落库）、CartItemAdded / Removed（与订单无关）传 `BizCoded.NONE`
 ## staging 走查修复（变更 iteration-5 #792）
 - `BuyerOrderApi.requireOwned(userId, orderNo)`：子单不存在或不属于本人抛 TRADE_ORDER_NOT_FOUND（与 `detail` 同一判定，`BuyerOrderService.owned`）；web-buyer 物流轨迹与延迟通知先调它
+
+## 中国站 C0-2（变更 cn-#1、cn-#21）
+- 主代码不再写 `Money.usd(` 与无参 `Money.zero()`（semgrep `money-explicit-currency`）：新建金额 `Money.of(x, SiteContext.currency())`，写库 currency 列与空值回落 `SiteContext.currencyCode()`；读自单据行的金额沿用行上的币种

@@ -57,8 +57,36 @@ class MoneyTest {
 
     @Test
     void rejectsUnsupportedCurrency() {
-        assertThatThrownBy(() -> Money.of(BigDecimal.ONE, Currency.getInstance("EUR")))
+        // cn-#1：只接受两位小数的币种；零位（JPY）与三位（BHD）小数先拒绝
+        assertThatThrownBy(() -> Money.of(BigDecimal.ONE, Currency.getInstance("JPY")))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Money.of(BigDecimal.ONE, Currency.getInstance("BHD")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void acceptsAnyTwoDecimalCurrency() {
+        Currency cny = Currency.getInstance("CNY");
+        assertThat(Money.of("12.345", cny)).isEqualTo(Money.of(new BigDecimal("12.35"), cny));
+        assertThat(Money.zero(cny).plus(Money.of("1.10", cny))).isEqualTo(Money.of("1.1", cny));
+        assertThat(Money.of(BigDecimal.ONE, Currency.getInstance("EUR")).toString())
+                .isEqualTo("1.00 EUR");
+        assertThat(Money.supported(cny)).isTrue();
+        assertThat(Money.supported(Currency.getInstance("JPY"))).isFalse();
+        assertThat(Money.supported(null)).isFalse();
+    }
+
+    @Test
+    void mixedCurrencyArithmeticAndComparisonThrow() {
+        Money usd = Money.usd("1.00");
+        Money cny = Money.of("1.00", Currency.getInstance("CNY"));
+        assertThatThrownBy(() -> usd.plus(cny))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("currency mismatch");
+        assertThatThrownBy(() -> usd.minus(cny)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> usd.compareTo(cny)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> usd.lessThan(cny)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> usd.min(cny)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

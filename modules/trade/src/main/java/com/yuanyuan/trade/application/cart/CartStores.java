@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.trade.infrastructure.CartItemMapper;
 import com.yuanyuan.trade.infrastructure.CartItemRow;
 import com.yuanyuan.trade.infrastructure.TradeJson;
@@ -184,7 +185,7 @@ public class CartStores {
         l.attrKey = r.attrKey == null ? "" : r.attrKey;
         l.quantity = new Quantity(r.quantity);
         l.selected = Boolean.TRUE.equals(r.selected);
-        l.addPrice = Money.usd(r.addPrice);
+        l.addPrice = Money.of(r.addPrice, SiteContext.currency());
         l.createdAt = r.createdAt == null ? null : r.createdAt.toInstant(ZoneOffset.UTC);
         return l;
     }
@@ -250,7 +251,7 @@ public class CartStores {
             l.attrKey = com.yuanyuan.trade.domain.TradeKeys.attrKey(l.extAttrs);
             l.quantity = Quantity.of(g.quantity());
             l.selected = g.selected();
-            l.addPrice = Money.usd(new BigDecimal(g.addPrice()));
+            l.addPrice = Money.of(new BigDecimal(g.addPrice()), SiteContext.currency());
             l.createdAt = g.addedAt();
             l.lineKey = CartModel.guestKey(l);
             m.lines.add(l);
