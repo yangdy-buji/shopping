@@ -115,8 +115,8 @@
 
 **改造**（cn-#3、cn-#4）：
 1. **站点身份唯一来源**：`shop.biz.site-identity`（美国站显式写 `vsmall.2c`，中国站 `vsmallcn.2c`）。`SITE_AND_MODE` 改为读它；`forExtensions` 的回落、渠道里的 `@Value` 缺省、9 处 `self.vsmall.2c` 与 3 处 `dropship.self.vsmall.2c` 字面量都改成由站点身份拼出（`self.` + site、`dropship.self.` + site）。启动时校验站点身份已登记且启用。
-2. **Host 校验**：`shop.site.hosts`（列表）登记本部署服务的买家域名。web-buyer 入口过滤器在可信代理链之后读 Host，不在列表里返回 `421 Misdirected Request`（错误码 `COMMON_SITE_HOST_UNKNOWN`），不回落到缺省站点。dev / test 缺省允许 localhost。小程序请求的 Host 是中国站 API 域名，同样登记。
-3. **整体校验（先做，也保护美国站）**：启动时对每个启用的、可下单的身份（`self.*`、`dropship.*`、`voucher.*`、`credential.*`）解析支付、物流、税三项能力，要求提供方已加载、就绪、连接存在；失败就拒绝启动并列出身份与能力。这是 SPI 规范里写了但没实现的那一条。
+2. **Host 校验**：`shop.site.hosts`（列表）登记本部署服务的买家域名。web-buyer 入口过滤器在可信代理链之后读 Host，不在列表里返回 `421 Misdirected Request`（错误码 `COMMON_SITE_HOST_UNKNOWN`），不回落到缺省站点。**列表为空时不校验**，美国站不设（保持现状）；只有 profile `cn` 设置。列表除公开域名（`www.vsmall.cn`、小程序用的 API 域名）外，必须包含内部来源：buyer-web 服务端渲染经 `API_INTERNAL_URL`（compose 里是 `web:8080`，缺省 `localhost:8080`）直连后端、健康检查、运维脚本与端口转发用的主机名。
+3. **整体校验（先做，也保护美国站）**：启动时对**本站点子树**（`shop.biz.site-identity` 及其子身份；B2B 开关打开时另加 `2b` 子树）里每个启用的、可下单的身份（`self.*`、`dropship.*`、`voucher.*`、`credential.*`）解析支付、物流、税三项能力，要求提供方已加载、就绪、连接存在；失败就拒绝启动并列出身份与能力。这是 SPI 规范里写了但没实现的那一条。不校验其他站点的子树：中国站库里由共享迁移种下的美国站身份在初始化脚本停用之前是启用的，校验它们会让中国站首次启动失败。
 
 **验收**：中国站下单的 `trade_order.biz_code` 以 `.vsmallcn.2c` 结尾；未登记的 Host 返回 421；故意删掉中国站的税绑定，应用拒绝启动。
 
@@ -125,8 +125,9 @@
 **现状**：身份配置写在镜像内的 `application.yml`（根 `2c` 在第 274 行绑定 `stripe-tax`、`smtp`、`easypost`、ai 等；`vsmall.2c` 在 351 行绑定 `[stripe, paypal]`），一期配置源只有配置文件；两站跑同一组迁移，美国站的身份（`V202612229001`、`V202612229431`）、支付路由 USD 规则（`V202612223501`、`V202612228602`）、`zip3_region`、`site.legal.*` 默认值也会进中国站库。
 
 **改造**（cn-#5）：
-1. **profile `cn`**（`application-cn.yml`，随镜像发布，中国站部署设 `SPRING_PROFILES_ACTIVE=…,cn`）：站点参数（§5.1–5.3）；**覆盖根 `2c` 的绑定**（tax → `cn-inclusive`，logistics → `kdniao`，messaging → `aliyun-sms` + `smtp`，ai 按需）；`vsmallcn.2c` 绑定支付 `[wechatpay, alipay]`；连接只写中国站的凭证引用。美国站的连接不出现在 `cn` profile 里——即使继承漏了，也会因连接不存在被 §5.3 的整体校验拦下。
-2. **种子数据**：中国站身份 `vsmallcn.2c`、`self.vsmallcn.2c`（及 `dropship.`、`voucher.`、`credential.`）、CNY 支付路由用**普通迁移**种下但缺省停用（美国站库里也有这些行，停用、不生效）；中国站部署的一次性初始化脚本（`scripts/cn/init-site.sh`，走后台接口）启用中国站的行、停用美国站的身份与 USD 路由、写 `site.legal.*`、备案号等。不按部署区分迁移目录（避免两站库结构分叉）。
+1. **把根 `2c` 上的能力绑定下移到 `vsmall.2c`**（cn-#5）。profile 只能叠加、删不掉基础 `application.yml` 里的键，所以“在 `cn` profile 里覆盖根绑定”挡不住遗漏：根 `2c`（`application.yml:274` 起）现在绑了 tax（stripe-tax）、messaging（smtp，生产是 SES）、logistics（easypost）、ai（Claude / Octopus 的美国节点）、analytics（posthog）、trend（youtube）、publish（ayrshare、zernio）。中国站身份挂在 `2c` 下，漏一项就会把中国站数据发到这些境外服务（与 §5.13 冲突）。做法：这些 `capabilities` 全部移到 `vsmall.2c`，根 `2c` 只留场景包（`scenes`）与平台默认包（`PlatformDefaultPackage.ROOT = "2c"`，平台扩展实现两站共用）。对美国站是等价移动：美国站的身份都在 `vsmall.2c` 之下，代码里直接按 `2c` 取的只有平台默认包与场景包（`SceneSettings.java:150`）；实现时再 grep 一遍按 `2c` 解析能力的调用，并用“移动前后每个美国站身份的合并配置完全相同”的测试守住。之后中国站不继承任何美国站绑定，每项能力都要在 `vsmallcn.2c` 上显式绑定。
+2. **profile `cn`**（`application-cn.yml`，随镜像发布，中国站部署设 `SPRING_PROFILES_ACTIVE=…,cn`）：站点参数（§5.1–5.3）、`shop.i18n.supported-locales: zh-CN`；`vsmallcn.2c` 绑定 payment `[wechatpay, alipay]`、tax `cn-inclusive`、logistics `kdniao`、messaging `aliyun-sms`（邮件按需另选境内服务）；**ai、analytics、trend、publish 在中国站不绑定**（见 §7）；站点设置里 GA4、PostHog 关闭。连接只写中国站的凭证引用。美国站的连接仍在基础配置里，但中国站身份不引用它们。
+3. **种子数据**：中国站身份 `vsmallcn.2c`、`self.vsmallcn.2c`（及 `dropship.`、`voucher.`、`credential.`）、CNY 支付路由用**普通迁移**种下但缺省停用（美国站库里也有这些行，停用、不生效）。共享迁移在中国站库里种下的美国站身份（`2c` 子树里的 `vsmall.*`）、B2B 身份 `2b` 子树与 B2B 开关、USD 路由，由中国站初始化脚本（`scripts/cn/init-site.sh`，应用启动后走后台接口）停用，并启用中国站的行、写 `site.legal.*`、备案号等。不按部署区分迁移目录（避免两站库结构分叉）。启动校验只看本站点子树（§5.3），所以中国站首次启动时库里的美国站身份还是启用状态也不影响启动。
 3. 法律主体、客服电话与服务时间（G9）、ICP 备案号、公安备案号放 `sys_config`（`site.legal.*` 沿用，新增 `site.icp-no`、`site.psb-no`、`site.service.phone`、`site.service.hours`），经站点设置接口给前端。
 
 **验收**：中国站库初始化后，后台「扩展与接入」里美国站身份全部停用、中国站身份的合并配置不出现任何美国站连接；美国站库里中国站的行全部停用。
@@ -154,8 +155,9 @@
 3. **路由**：`provider_route` 种入 CNY 规则（停用状态，见 §5.4）；`ChannelRouter.DEFAULTS` 的 USD 回落改成按币种查，没有规则的币种不回落（直接报错）。
 4. **金额规则按币种配置**：卡类最低额改为 `payment.min-amount.<币种>.<方式>`（USD CARD 0.50 照旧）；零元单逻辑不变。
 5. **前端**：小程序端调 `wx.requestPayment`；H5 在微信内走 JSAPI（需 openid，见 §5.9），微信外走 H5 支付 / 支付宝手机网站支付；PC 走 Native 二维码 / 支付宝电脑网站。成功页仍以回调为准。
+6. **小程序发货信息上传**：按微信对小程序实物交易的规则，用微信支付收款的订单发货后要把发货信息（快递公司、运单号）上传到小程序发货信息管理接口，否则资金结算会受影响（具体规则接入时以微信当前文档为准）。做法：履约的“已发货”事件触发上传，快递公司编码做一张快递鸟编码 → 微信快递编码的映射表；上传失败重试并在后台列出。归入 C3-3 切片。
 
-**验收**：沙箱（微信支付没有通用沙箱，用 1 分钱真实小额 + 立即退款）完成 授权 → 支付 → 回调 → 部分退款 → 全额退款 → 次日对账 全链路；美国站支付契约测试（TCK）全过。
+**验收**：模拟服务上完成 授权 → 支付 → 回调 → 部分退款 → 全额退款 → 次日对账 全链路（支付宝有官方沙箱；微信支付没有通用沙箱，用模拟服务）；用真实商户号做小额支付验证要先经你批准（§7）；美国站支付契约测试（TCK）全过。
 
 ### 5.7 物流
 
@@ -174,12 +176,12 @@
 **现状**：税契约 `TaxEngineProvider`（calculations、可选 transactions），平台门面 `TaxProvider`；内置回落 `FallbackTaxEngineProvider` 在收货州没有税率时抛 `CHANNEL_TAX_UNAVAILABLE`。没有发票表或模块（`order_receipt` 只在注释里预留）。
 
 **改造**：
-1. **价内含税**（cn-#10）：新增平台默认实现 `cn-inclusive`（税引擎提供方，code `cn-inclusive`）：结算时不额外加税（应付税额 0），按商品税收分类编码与税率（类目上配置，缺省 13%）**拆出价内税额**，写在订单行上，供发票与报表用。不选“不绑税提供方”：现有回落计算在中国地址上会抛异常。
+1. **价内含税**（cn-#10）：新增平台默认实现 `cn-inclusive`（税引擎提供方，code `cn-inclusive`）：结算时不额外加税（应付税额 0），按商品税收分类编码与税率（类目上配置，**不设缺省值**，税率取决于中国实体是一般纳税人还是小规模纳税人，见 §7）**拆出价内税额**，写在订单行上，供发票与报表用。不选“不绑税提供方”：现有回落计算在中国地址上会抛异常。
 2. **发票**（cn-#11）：
-   - 新契约 `shop-spi-invoice` 1.0（开蓝票、红冲、查询、回调），首个接入包 `shop-plugin-invoice-nuonuo`（诺诺；百望为备选），本地用模拟服务。
-   - 新模块 `invoice`（表 `invoice_request`、`invoice_record`，归属 invoice 模块）：买家在结算或订单详情填抬头（个人 / 单位，单位须税号），**确认收货后**（或发货后 N 天自动）申请开票；售后退款后红冲重开。买家接口 `/api/buyer/v1/invoices`，后台可查、重试。
+   - 新契约 `shop-spi-invoice` 1.0（开蓝票、红冲、查询、回调），首个接入包 `shop-plugin-invoice-nuonuo`（诺诺；百望为备选），本地用模拟服务。外部开票服务经 **channel-tax** 接入（发票属税务，不新增渠道模块），channel-tax 对外加 `InvoiceChannelApi`。
+   - 新业务模块 `invoice`（表 `invoice_request`、`invoice_record`，归属 invoice 模块；新增模块属于架构约束变更，须你批准，见 §7）：买家在结算或订单详情填抬头（个人 / 单位，单位须税号），**确认收货后**（或发货后 N 天自动）申请开票；售后退款后红冲重开。买家接口 `/api/buyer/v1/invoices`，后台可查、重试。
    - 事件：订阅交易的确认收货、售后退款完成；发布 `InvoiceIssued`、`InvoiceReversed`（shop-events `com.yuanyuan.events.invoice`）。
-   - 模块调用矩阵新增 invoice → trade（读订单快照）、invoice → channel-invoice（新渠道模块，外部开票服务只经它接入）。
+   - 模块调用矩阵新增 invoice → trade（读订单快照）、invoice → channel-tax（开票）。
 
 **验收**：模拟服务上 下单 → 确认收货 → 开票 → 退款 → 红冲 全链路；结算页应付金额不含额外税。
 
@@ -189,7 +191,7 @@
 
 **改造**：
 1. **手机号验证码登录**（cn-#12）：`otp_challenge.channel` 加 `SMS`；`/auth/otp/send` 接受 `phone`；中国站 profile 关闭邮箱登录入口（站点参数 `auth.login-methods`）。短信经 channel-messaging 的新接入包 `shop-plugin-messaging-aliyun-sms`（模板短信，签名与模板须在阿里云审核）。限流沿用现有按 IP、手机号、设备的规则，触发人机验证用阿里云验证码或腾讯验证码（新的人机验证提供方，站点参数选择）。
-2. **微信登录**（cn-#13，G1）：`user_identity.provider` 加 `WECHAT`，存 `unionid`（主键）与各端 `openid`（小程序、公众号 H5、App 各一个，新表 `user_wechat_openid`）。小程序：`wx.login` 的 code → web-buyer 经新的渠道模块 `channel-wechat`（只做微信开放接口，外部渠道只经 channel-* 接入）调 `jscode2session` → 用户模块按 unionid 查找或创建账号；**首次登录要求绑定手机号**（小程序“获取手机号”组件或短信验证码），按手机号合并已有账号。头像昵称用小程序头像昵称填写组件，头像走现有预签名上传。
+2. **微信登录**（cn-#13，G1）：`user_identity.provider` 加 `WECHAT`，存 `unionid`（主键）与各端 `openid`（小程序、公众号 H5、App 各一个，新表 `user_wechat_openid`）。小程序：`wx.login` 的 code → web-buyer 调微信 `jscode2session` 换 openid / unionid（沿用 Google / Apple 登录的做法：换码在 web-buyer 完成，`OidcClient` 就在 web-buyer，领域模块不直接访问身份提供方；不新增渠道模块）→ 用户模块按 unionid 查找或创建账号；**首次登录要求绑定手机号**（小程序“获取手机号”组件或短信验证码），按手机号合并已有账号。头像昵称用小程序头像昵称填写组件，头像走现有预签名上传。
 3. **小程序 / App 鉴权**（cn-#14，G2）：沿用同一套服务端会话，只是会话 ID 从请求头 `X-Session-Token` 读（Spring Session 的 Header 解析器，与 Cookie 解析器并存：有 Cookie 用 Cookie，否则看请求头）。好处：会话列表、远程登出、轮换、过期规则全部沿用；请求头方式不受 CSRF 影响，所以带请求头的请求跳过双提交校验，但**必须**同时带 `X-Client-Type: miniprogram|app`（C3），否则按浏览器处理。登录接口在客户端类型为小程序 / App 时把会话 ID 放在响应体，不种 Cookie。
 4. **客户端头**（C3，冻结后）：`X-Client-Type`、`X-App-Version` 写进请求上下文、日志 MDC 与指标标签；版本低于 `client.min-version.<type>` 时返回 426，客户端提示升级。
 
@@ -237,7 +239,7 @@
 
 | 类型 | 新增 / 变化 |
 | --- | --- |
-| 新模块 | `invoice`（业务）、`channel-invoice`、`channel-wechat`（渠道） |
+| 新模块 | `invoice`（业务，须批准）；不新增渠道模块：开票经 channel-tax，微信登录换码在 web-buyer，微信支付 / 支付宝经 channel-payment，短信经 channel-messaging，快递鸟经 channel-logistics |
 | 契约 | `shop-spi-base` `Address` 加字段（小版本）；`shop-spi-payment` 1.1；`shop-spi-logistics` 1.1；新 `shop-spi-invoice` 1.0 |
 | 接入包 | `payment-wechatpay`、`payment-alipay`、`logistics-kdniao`、`messaging-aliyun-sms`、`invoice-nuonuo`、平台默认税 `cn-inclusive`、人机验证（阿里云或腾讯） |
 | 模拟服务 | kdniao-mock、nuonuo-mock、wechat-mock（登录与支付回调）、alipay-mock |
@@ -253,7 +255,11 @@
 | 3 | 电子发票服务商 | **诺诺**为首选（接口成熟、按张计费），百望备选；签约由你办理 |
 | 4 | 短信与人机验证服务商 | **阿里云短信 + 阿里云验证码**：与云厂商一致，签名与模板审核一起办 |
 | 5 | 小程序是否要求首次登录必须绑定手机号 | **要**：按手机号合并 H5 与小程序账号，也满足实名类风控；国内主流电商小程序都这样 |
-| 6 | 中国站时间表顺延 | “去美国假设”（§3）涉及 300 多处金额调用、120 多个时区写法，D2 没算进去（粗估是中国站后端工作量里最大的一块）。建议阶段 2 估算从 2027-01→02 改为 **2027-01→03**；中国站上线仍以 ICP 与商户号进度为准 |
+| 6 | 中国站是否提供 AI 功能（客服 AI、选品文案等面向消费者或运营的生成式 AI） | **首期不提供**：现在的 AI 走 Octopus 的美国节点（数据出境），境内对面向公众的生成式 AI 有备案要求，境内可用的模型也要另选。中国站的 ai、analytics、trend、publish 都不绑定，以后单独评估 |
+| 7 | 新增业务模块 `invoice`（架构约束变更，类似 ao-#2） | **同意新增**：发票有自己的表、状态与事件，放进交易或资金模块会让它们依赖开票服务；外部开票服务经 channel-tax 接入，不新增渠道模块 |
+| 8 | 微信支付没有通用沙箱，是否允许用真实商户号做小额支付验证（CLAUDE.md 约定外部服务只用沙箱或测试模式） | **允许，限中国站 staging、单笔 ≤ 0.10 元、验证后立即全额退款**，每次验证前在对话里确认；其余链路用模拟服务 |
+| 9 | 中国实体是一般纳税人还是小规模纳税人（决定价内税率与能开的发票类型） | 请会计确认；设计不写缺省税率，类目上必须配置后才能上架 |
+| 10 | 中国站时间表顺延 | “去美国假设”（§3）涉及 300 多处金额调用、120 多个时区写法，D2 没算进去（粗估是中国站后端工作量里最大的一块）。建议阶段 2 估算从 2027-01→02 改为 **2027-01→03**；中国站上线仍以 ICP 与商户号进度为准 |
 
 ## 8. 留给实现者决定
 
@@ -261,7 +267,7 @@
 - `Money` 混币种运算抛异常的类型与错误码。
 - 微信支付 APIv3 的平台证书自动更新方式（用官方 SDK 自带的自动更新，或定时任务）。
 - `geo_region` 数据的更新方式（行政区划每年有调整：迁移追加，或后台导入）。
-- `channel-wechat` 与 `channel-open` 是否合并（前者只做微信开放接口）。
+- 微信登录换码的 HTTP 客户端是否与 `OidcClient` 共用基础设施（超时、重试、指标）。
 
 ## 9. 实施顺序与验收
 
@@ -269,7 +275,7 @@
 
 | 组 | 切片 | 内容 | 对美国站 |
 | --- | --- | --- | --- |
-| C0 去美国假设 | C0-1 | 整体校验（§5.3 第 3 条）+ `shop.biz.site-identity` 显式化与字面量收口 | 不改行为，多一道启动保护 |
+| C0 去美国假设 | C0-1 | 整体校验（§5.3 第 3 条）+ `shop.biz.site-identity` 显式化与字面量收口 + 根 `2c` 能力绑定下移到 `vsmall.2c`（§5.4 第 1 条） | 不改行为（合并配置前后相同的测试），多一道启动保护 |
 | | C0-2 | `Money` 多币种 + `SiteContext.currency` + semgrep 规则（先 common、trade、payment） | 不改行为 |
 | | C0-3 | 其余模块迁移 `Money.usd` / `Money.zero()`；物流、税契约按币种 | 不改行为 |
 | | C0-4 | 业务日时区站点参数化 | 不改行为 |
@@ -280,20 +286,22 @@
 | | C2-2 | 微信登录 + 请求头会话 + `X-Client-Type` | Cookie 方式不变 |
 | C3 交易渠道 | C3-1 | 支付契约 1.1 + 微信支付包 | TCK 全过 |
 | | C3-2 | 支付宝包 | — |
-| | C3-3 | 快递鸟包 + 省份运费 + 快递字典 | — |
+| | C3-3 | 快递鸟包 + 省份运费 + 快递字典 + 小程序发货信息上传 | — |
 | | C3-4 | 价内含税 + 发票模块与诺诺包 | — |
 | C4 规则与前端 | C4-1 | 确认收货、七天无理由、活动详情、商品导出导入 | 接口新增 |
 | | C4-2 | 中国站页面、地址表单、支付页、页脚备案号；文案审校 | — |
 | C5 部署 | C5-1 | 阿里云环境、ACR、凭据管家、部署脚本、中国站 staging | — |
 | | C5-2 | 中国站 staging 全场景验收（下单、支付、发货、售后、退款、对账、开票，小程序同测） | — |
 
-**整体验收**：美国站全量门禁与 staging 基线不变；中国站 staging 全场景通过（含 1 分钱真实支付与退款）；小程序在体验版完成真实交易闭环；ICP、商户号、小程序备案齐全后上线。
+**整体验收**：美国站全量门禁与 staging 基线不变；中国站 staging 全场景通过（真实商户号小额支付与退款须按 §7 第 8 项经你批准）；小程序在体验版完成真实交易闭环；ICP、商户号、小程序备案齐全后上线。
 
 ## 10. 确认后要回写的页面
 
 | 页面 | 章节 |
 | --- | --- |
-| `00-总纲.md` | 范围（双站点）、模块调用矩阵（invoice、channel-invoice、channel-wechat）、§11 通用约定（金额多币种、业务日按站点） |
+| `CLAUDE.md` | 一期架构约束（新增 invoice 模块、channel-tax 兼管电子发票、微信登录换码在 web-buyer）、编码约定（金额多币种、业务日按站点） |
+| `ArchitectureRules`、Modulith 校验 | invoice 模块边界；channel-tax 的发票契约只给 invoice 用 |
+| `00-总纲.md` | 范围（双站点）、模块调用矩阵（invoice → trade、invoice → channel-tax）、§11 通用约定（金额多币种、业务日按站点） |
 | `16-工程与规范/05-商业能力 SPI 与业务身份规范.md` | 编码与继承（`vsmallcn.2c`）、识别（Host 校验与站点身份）、配置（profile 覆盖、整体校验已实现）、契约版本表 |
 | `16-工程与规范/02-API 与鉴权规范.md` | §7 买家鉴权（手机号验证码、微信登录、请求头会话、客户端头） |
 | `16-工程与规范/03-买家端前端架构.md` | 按部署固定语言、站点设置字段、CSP 来源 |

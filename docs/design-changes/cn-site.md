@@ -6,18 +6,19 @@
 |---|---|---|---|---|
 | 1 | 去美国假设：金额多币种 | `Money` 接受任意 ISO 币种（按精度舍入，混币种运算抛异常）；站点参数 `shop.site.currency`；`Money.usd(` / 无币种 `Money.zero()` 按模块迁移并用 semgrep 收紧；写库显式带币种，表上 `DEFAULT 'USD'` 不改 | §5.1 | 草稿，待确认 |
 | 2 | 去美国假设：业务日时区 | `shop.site.business-zone`；`BusinessDay` 读站点参数；禁止新写 `America/Los_Angeles`；profile `cn` 启动时检查残留的美西时区配置 | §5.2 | 草稿，待确认 |
-| 3 | 站点身份唯一来源与整体校验 | `shop.biz.site-identity` 显式设置；`SITE_AND_MODE`、`forExtensions` 回落、渠道缺省值与 `self.vsmall.2c` / `dropship.self.vsmall.2c` 字面量由它拼出；启动时校验每个可下单身份能解析出就绪的支付、物流、税 | §5.3 | 草稿，待确认 |
-| 4 | 按 Host 拒绝非本部署域名 | `shop.site.hosts`；web-buyer 入口不在列表的 Host 返回 421 `COMMON_SITE_HOST_UNKNOWN`，不回落缺省站点 | §5.3 | 草稿，待确认 |
-| 5 | profile `cn` 与种子数据 | `application-cn.yml` 覆盖根 `2c` 的税 / 物流 / 消息绑定，`vsmallcn.2c` 绑微信支付 / 支付宝；中国站身份与 CNY 路由用普通迁移种入且缺省停用，中国站初始化脚本启用、并停用美国站身份与 USD 路由；`site.icp-no`、`site.psb-no`、`site.service.*` | §5.4 | 草稿，待确认 |
+| 3 | 站点身份唯一来源与整体校验 | `shop.biz.site-identity` 显式设置；`SITE_AND_MODE`、`forExtensions` 回落、渠道缺省值与 `self.vsmall.2c` / `dropship.self.vsmall.2c` 字面量由它拼出；启动时校验本站点子树（B2B 开启时加 `2b`）每个可下单身份能解析出就绪的支付、物流、税 | §5.3 | 草稿，待确认 |
+| 4 | 按 Host 拒绝非本部署域名 | `shop.site.hosts`；web-buyer 入口不在列表的 Host 返回 421 `COMMON_SITE_HOST_UNKNOWN`，不回落缺省站点；列表为空不校验（美国站不设），中国站列表含 `API_INTERNAL_URL` 等内部来源 | §5.3 | 草稿，待确认 |
+| 5 | 根绑定下移、profile `cn` 与种子数据 | 根 `2c` 的全部能力绑定（tax、messaging、logistics、ai、analytics、trend、publish）下移到 `vsmall.2c`，根只留场景包与平台默认包；`application-cn.yml` 在 `vsmallcn.2c` 上显式绑定支付、税、物流、短信，ai / analytics / trend / publish 不绑；中国站身份与 CNY 路由用普通迁移种入且缺省停用，中国站初始化脚本启用、并停用美国站身份、`2b` 子树与 B2B 开关、USD 路由；`site.icp-no`、`site.psb-no`、`site.service.*` | §5.4 | 草稿，待确认 |
 | 6 | 中国地址与单位 | spi-base `Address` 加 `district`、`regionCode`（小版本）；`user_address`、`delivery_order`、`ReceiverSnapshot` 加省市区与区划码列（只加不改）；`geo_region` 行政区划表与联动接口；选仓 `NEAREST_PROVINCE`；库里保持英制、中国站边界换算 | §5.5 | 草稿，待确认 |
 | 7 | 支付契约 1.1 | `MethodType` 加 WECHAT_PAY、ALIPAY；`FrontAction.Type` 加 WECHAT_JSAPI、QR_CODE、APP_PARAMS；收款请求加 `payerOpenId`、`clientType`；卡类最低额按币种配置；`ChannelRouter` 无规则的币种不回落 | §5.6 | 草稿，待确认 |
-| 8 | 微信支付 / 支付宝接入包 | `payment-wechatpay`（APIv3 JSAPI / 小程序 / Native / H5、回调验签解密、退款、对账单）、`payment-alipay`（手机 / 电脑网站支付、异步通知、退款、对账单） | §5.6 | 草稿，待确认 |
+| 8 | 微信支付 / 支付宝接入包 | `payment-wechatpay`（APIv3 JSAPI / 小程序 / Native / H5、回调验签解密、退款、对账单）、小程序发货信息上传、`payment-alipay`（手机 / 电脑网站支付、异步通知、退款、对账单） | §5.6 | 草稿，待确认 |
 | 9 | 物流契约 1.1 与快递鸟 | 契约随地址与币种扩展；`logistics-kdniao`（电子面单、轨迹推送、快递公司字典）与模拟服务；运费模板加按省区域；买家快递字典接口（G7） | §5.7 | 草稿，待确认 |
-| 10 | 价内含税 | 平台默认税引擎 `cn-inclusive`：应付不加税，按类目税收分类编码与税率拆出价内税额写订单行 | §5.8 | 草稿，待确认 |
-| 11 | 电子发票 | 新契约 `shop-spi-invoice` 1.0、接入包 `invoice-nuonuo`、业务模块 `invoice` 与渠道模块 `channel-invoice`；确认收货后开票、退款后红冲；事件 `InvoiceIssued`、`InvoiceReversed` | §5.8 | 草稿，待确认 |
+| 10 | 价内含税 | 平台默认税引擎 `cn-inclusive`：应付不加税，按类目税收分类编码与税率（不设缺省，待确认纳税人类型）拆出价内税额写订单行 | §5.8 | 草稿，待确认 |
+| 11 | 电子发票 | 新契约 `shop-spi-invoice` 1.0、接入包 `invoice-nuonuo`（经 channel-tax 接入）、新业务模块 `invoice`（须批准，见 #18）；确认收货后开票、退款后红冲；事件 `InvoiceIssued`、`InvoiceReversed` | §5.8 | 草稿，待确认 |
 | 12 | 手机号验证码登录 | `otp_challenge.channel` 加 SMS；短信接入包 `messaging-aliyun-sms`；登录方式按站点参数 `auth.login-methods` | §5.9 | 草稿，待确认 |
-| 13 | 微信登录 | `user_identity.provider` 加 WECHAT（unionid），新表 `user_wechat_openid`；新渠道模块 `channel-wechat`；首次登录绑定手机号并按手机号合并 | §5.9 | 草稿，待确认 |
+| 13 | 微信登录 | `user_identity.provider` 加 WECHAT（unionid），新表 `user_wechat_openid`；换码在 web-buyer（同 Google / Apple 登录），不新增渠道模块；首次登录绑定手机号并按手机号合并 | §5.9 | 草稿，待确认 |
 | 14 | 小程序 / App 请求头会话 | 同一套 Spring Session，会话 ID 可从 `X-Session-Token` 读；请求头方式跳过双提交 CSRF 但必须带 `X-Client-Type`；`X-App-Version` 低于下限返回 426（C3） | §5.9 | 草稿，待确认 |
 | 15 | 前端按部署固定语言 | `SUPPORTED_LOCALES` 构建期注入；`zh-CN.json` 母语审校；站点设置接口加币种、语言、时区、备案号、客服、登录方式；支付页 CSP 放行列表来自站点配置 | §5.10 | 草稿，待确认 |
 | 16 | 商品导出导入 | 后台导出商品 JSON、另一站导入为草稿（不带价格库存） | §5.11 | 草稿，待确认 |
 | 17 | 中国站部署 | 阿里云（先 compose 形态）、ACR、凭据管家注入 `secret:`；Passport 不可达时员工用 LOCAL；中国站 profile 集成测试组进全量门禁 | §5.12 | 草稿，待确认 |
+| 18 | 架构约束变更：新增业务模块 `invoice` | 一期架构约束与总纲调用矩阵新增 `invoice`（invoice → trade、invoice → channel-tax）；channel-tax 兼管电子发票；`ArchitectureRules` 与 Modulith 校验相应更新 | §5.8、§7 第 7 项 | 草稿，待确认（须用户批准） |
