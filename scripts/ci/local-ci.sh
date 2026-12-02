@@ -31,7 +31,9 @@ while [ $# -gt 0 ]; do
 done
 case "$STAGE" in all|light|heavy) ;; *) echo "--stage 只能是 light 或 heavy" >&2; exit 2 ;; esac
 cd "$WT" || exit 2
-export JAVA_HOME=/opt/homebrew/opt/openjdk@25 TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+# JDK 25：macOS 用 Homebrew 的 openjdk@25（覆盖 shell 里可能指向别的版本的 JAVA_HOME）；没有它的机器（Linux 门禁机 walle）沿用环境里的 JAVA_HOME
+[ -x /opt/homebrew/opt/openjdk@25/bin/java ] && export JAVA_HOME=/opt/homebrew/opt/openjdk@25
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 # commitlint 依赖放在仓库外，首次自动安装
 CL=${COMMITLINT_DIR:-$HOME/.cache/shop-ci/commitlint}
 [ -x "$CL/node_modules/.bin/commitlint" ] || { mkdir -p "$CL" && (cd "$CL" && npm init -y >/dev/null && npm i --silent @commitlint/cli @commitlint/config-conventional >/dev/null); }
