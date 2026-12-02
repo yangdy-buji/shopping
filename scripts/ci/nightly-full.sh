@@ -12,6 +12,8 @@
 # 以 SHOP_GATE_FORCE_FULL=1、基线 = 该提交本身运行：强制全量 14 道（含 images）。
 # 结果：~/.cache/shop-gate/nightly/<美东日期>-<短 sha>.md；通过时推进 last-green（只前进、不后退）并追加 green.log。
 # 失败时开 GitHub issue（标签 nightly-gate，不存在先建；同一提交不重复开），写失败的道、失败用例、last-green..本次的提交列表。
+# 镜像漏洞扫描（platform-spi #933）：重段带 SHOP_GATE_IMAGE_SCAN=1，images 道删镜像前扫描（scripts/ci/image-scan.sh），只报告、不影响通过与否；
+# 有高危时另开 issue（标签 nightly-image-scan，同一提交不重复开），报告里附扫描汇总。
 #
 # 环境变量（测试与特殊情况用）：SHOP_NIGHTLY_REPO（主仓库，缺省本脚本所在仓库的主 worktree）、SHOP_NIGHTLY_WT、SHOP_NIGHTLY_DIR、
 # SHOP_NIGHTLY_REMOTE（缺省 github）、GH_REPO、SHOP_NIGHTLY_GH（gh 命令）、SHOP_NIGHTLY_LOCAL_CI（替换 local-ci 命令）、
@@ -114,7 +116,7 @@ if [ -z "$PREFLIGHT" ]; then
     [ -n "$STG" ] && echo "$STG" | xargs $DOCKER stop >/dev/null 2>&1
   fi
   log "取得门禁锁，重段开始"
-  SHOP_GATE_FORCE_FULL=1 "${LOCAL_CI[@]}" "$WT" "$SHA" --stage heavy > "$DIR/.heavy-$SHORT.log" 2>&1
+  SHOP_GATE_FORCE_FULL=1 SHOP_GATE_IMAGE_SCAN=1 "${LOCAL_CI[@]}" "$WT" "$SHA" --stage heavy > "$DIR/.heavy-$SHORT.log" 2>&1
   [ -n "$STG" ] && echo "$STG" | xargs $DOCKER start >/dev/null 2>&1; STG=""
   rm -rf "$L"; HELD_L=0
 fi
@@ -154,8 +156,25 @@ failed_tests() { # surefire 的失败 / 错误用例；前端 vitest 的 FAIL �
   fi
   echo; echo "## 汇总"; [ -f "$SUM" ] && cat "$SUM" || echo "（无）"
   [ -f "$OUT/timings.tsv" ] && { echo; echo "## 各道耗时（秒）"; echo '```'; cat "$OUT/timings.tsv"; echo '```'; }
+  [ -f "$OUT/image-scan.md" ] && { echo; echo "## 镜像漏洞扫描（只报告、不影响通过与否）"; cat "$OUT/image-scan.md"; }
 } > "$REPORT"
 log "结果写入 $REPORT"
+
+# ---- 镜像扫描有高危：另开 issue（不影响 GREEN；同一提交不重复）----
+if head -n 1 "$OUT/image-scan.md" 2>/dev/null | grep -q '^镜像扫描：高危'; then
+  if [ -e "$DIR/image-issued-$SHA" ]; then
+    log "$SHORT 镜像扫描 issue 已开过（$(cat "$DIR/image-issued-$SHA")）"
+  else
+    $GH label create nightly-image-scan --repo "$GH_REPO" --color D93F0B --description "每晚镜像漏洞扫描有高危（scripts/ci/image-scan.sh）" >/dev/null 2>&1 || true
+    ibody="$DIR/.image-issue-$SHORT.md"
+    { echo "每晚全量 $DAY 在 \`$SHA\` 上构建的镜像有 HIGH / CRITICAL 漏洞（有修复版本）。升级基础镜像或依赖后关闭；确认可接受的写进 .trivyignore（写明理由与复核日期）。"; echo; head -c 60000 "$OUT/image-scan.md"; } > "$ibody"
+    if url=$($GH issue create --repo "$GH_REPO" --label nightly-image-scan --title "nightly 镜像扫描有高危：${SHORT}（$(head -n 1 "$OUT/image-scan.md" | sed 's/^镜像扫描：//')）" --body-file "$ibody" 2>&1); then
+      echo "$url" > "$DIR/image-issued-$SHA"; log "已开镜像扫描 issue $url"
+    else
+      log "开镜像扫描 issue 失败：$url"
+    fi
+  fi
+fi
 
 if [ $GREEN = 1 ]; then
   echo "$SHA $(date -u +%FT%TZ)" >> "$DIR/green.log"

@@ -7,3 +7,8 @@
 #   CVE-XXXX-YYYY
 #
 # 2026-11-02（迭代 4 切片 2）：fs 与三个镜像扫描均无需忽略的条目（高危项已修复，见 docs/security/iteration-4-selfcheck.md）。
+
+# 理由：guava 33.5.0-android 是 Pandora SAR 里 nacos-client 3.2.4 内部打包的副本（/opt/pandora/mw.sar/shared/nacos-client-3.2.4.jar），
+# 不能单独升级；nacos 3.3.0 也未升级该依赖，等上游（handoff「B2B 贸易站」SAR 升级一条）。影响：只在 Nacos 客户端内部使用，
+# 不处理外部输入；只用于 B2B 发信经 xs 与 AI 经 Octopus 的 RPC 注册发现。负责人：总控；复核：2027-01-15（nacos-client 新版发布后删除本条）
+CVE-2026-102554

@@ -95,6 +95,12 @@ scripts/ci/nightly-full.sh --now --ref <提交>   # 跑指定提交；只有 mai
 失败时开 GitHub issue（`--repo yangdy-buji/shopping --label nightly-gate`，标签不存在先建；同一提交不重复开，先查本地记录再按标题搜）。
 docker 不可达也记失败并开 issue。定位：issue 正文的提交列表 + 失败用例，必要时在本地 `--ref` 二分。
 
+**镜像漏洞扫描**（用户 2026-12-01 同意，platform-spi #933）：重段带 `SHOP_GATE_IMAGE_SCAN=1`，images 道在删镜像前对三个镜像跑
+`scripts/ci/image-scan.sh`（经 `scripts/security/trivy-scan.sh image`：HIGH / CRITICAL、只报有修复版本的、按 `.trivyignore` 忽略；
+漏洞库缓存 `~/.cache/shop-gate/trivy-image-cache`，与 PR 门禁的 trivy-fs 分开）。**只报告，不影响通过与否**：汇总写进当晚报告的「镜像漏洞扫描」一节，
+有高危时另开 issue（标签 `nightly-image-scan`，同一提交不重复开，本地记录 `image-issued-<sha>`）。处理：升级基础镜像或依赖；
+确认可接受的（如 SAR 内打包、等上游的）写进 `.trivyignore`，写明理由、影响、复核日期。PR 门禁不扫镜像（GitHub Actions 停摆前由 CI 的 image-scan 做）。
+
 ### 2.1 定时任务（launchd）
 
 `deploy/launchd/com.yuanyuan.nightly-gate.plist`：每天 02:30（本机时区，开发机为 America/New_York）先 `git fetch github main`，取出 main 上的
