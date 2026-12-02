@@ -161,7 +161,7 @@ class NightlyFullTest(NightlyTestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)  # 只报告，不影响通过
         self.assertEqual((self.out / "last-green").read_text().strip(), self.head())
         self.assertIn("image-scan", (self.tmp / "stub.log.image").read_text())  # 重段带 SHOP_GATE_IMAGE_SCAN=1
-        report = next(self.out.glob("*-*.md")).read_text()
+        report = next(self.out.glob("2*-*.md")).read_text()
         self.assertIn("镜像漏洞扫描", report)
         self.assertIn("高危 3 条", report)
         gh = (self.tmp / "gh.log").read_text()
@@ -172,7 +172,7 @@ class NightlyFullTest(NightlyTestCase):
 
     def test_image_scan_clean_opens_nothing(self):
         self.assertEqual(self.nightly().returncode, 0)
-        self.assertIn("无高危", next(self.out.glob("*-*.md")).read_text())
+        self.assertIn("无高危", next(self.out.glob("2*-*.md")).read_text())
         self.assertFalse((self.tmp / "gh.log").exists() and "issue create" in (self.tmp / "gh.log").read_text())
 
     def test_existing_issue_found_on_github(self):
