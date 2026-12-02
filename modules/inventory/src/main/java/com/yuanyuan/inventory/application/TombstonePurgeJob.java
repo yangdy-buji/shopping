@@ -27,7 +27,7 @@ class TombstonePurgeJob {
         this.clock = clock;
     }
 
-    @Scheduled(cron = "0 41 3 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 41 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT30M")
     public void purge() {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);

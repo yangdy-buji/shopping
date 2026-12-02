@@ -37,7 +37,7 @@ import org.springframework.stereotype.Service;
 @Service
 class PostPerformanceService implements PostPerformanceApi {
 
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     static final int MAX_VARIANTS = MAX_POSTS * 5;
 
     private final TrafficReportApi traffic;

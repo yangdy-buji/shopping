@@ -271,6 +271,8 @@ shop:
   site:
     # 本部署的币种（中国站设计 §5.1，变更 cn-#1）：启动时写入 SiteContext，新建金额与写库的 currency 列用它；只接受两位小数的 ISO 4217 币种。中国站 profile cn 设 CNY
     currency: USD
+    # 业务日时区（中国站设计 §5.2，变更 cn-#2）：日界、日汇总、每日上限与定时任务的 cron 时区都按它；启动时写入 SiteContext。中国站 profile cn 设 Asia/Shanghai
+    business-zone: America/Los_Angeles
   biz:
     # 本部署的站点身份（中国站设计 §5.3，变更 cn-#3）：业务身份「站点.模式」段的唯一来源，启动时写入 SiteIdentity；中国站 profile cn 设 vsshop.2c
     site-identity: vsmall.2c

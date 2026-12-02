@@ -6,6 +6,7 @@ import com.yuanyuan.b2b.infrastructure.OpportunityAdminRepository;
 import com.yuanyuan.b2b.infrastructure.OpportunityAdminRepository.DueRow;
 import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.job.JobRound;
+import com.yuanyuan.common.site.SiteContext;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -29,7 +30,7 @@ class FollowReminder {
 
     private static final Logger log = LoggerFactory.getLogger(FollowReminder.class);
     private static final int BATCH = 200;
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z", Locale.US);
 
     private final OpportunityAdminRepository repo;

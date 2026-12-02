@@ -82,4 +82,4 @@
 - `web.IpLiterals.canonical`：只认 IP 字面量、不触发 DNS，返回规范写法（web-b2b 取来源 IP 用）
 
 ## 中国站 C0-1（变更 cn-#3、cn-#19）
-- `common.site.SiteEnvironmentPostProcessor`（C0-2 由 `SiteIdentityEnvironmentPostProcessor` 改名）（`META-INF/spring.factories` 登记，最低优先级）：读 `shop.biz.site-identity` 写入 `SiteIdentity`、`shop.site.currency` 写入 `SiteContext`（C0-2，cn-#1）；渠道里取站点身份用 `@Value("#{T(com.yuanyuan.common.site.SiteIdentity).code()}")`，不要再写 `${shop.biz.site-identity:vsmall.2c}`
+- `common.site.SiteEnvironmentPostProcessor`（C0-2 由 `SiteIdentityEnvironmentPostProcessor` 改名）（`META-INF/spring.factories` 登记，最低优先级）：读 `shop.biz.site-identity` 写入 `SiteIdentity`、`shop.site.currency` 写入 `SiteContext`（C0-2，cn-#1）、`shop.site.business-zone` 写入 `SiteContext.businessZone`（C0-4，cn-#2；没配时补最低优先级缺省属性，定时任务的 `${shop.site.business-zone}` 总能解析）；渠道里取站点身份用 `@Value("#{T(com.yuanyuan.common.site.SiteIdentity).code()}")`，不要再写 `${shop.biz.site-identity:vsmall.2c}`

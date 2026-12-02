@@ -68,7 +68,7 @@ public class TaxProviderService implements TaxProvider {
     /** tax_reversal.status：冲回已完成（PENDING → COMPLETED）。 */
     private static final String COMPLETED = "COMPLETED";
 
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private final Optional<TaxEngine> stripe;
     private final FallbackTaxEngineProvider fallback;

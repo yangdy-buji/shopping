@@ -52,7 +52,7 @@ class BuyerAssetJobs {
         heartbeat.success(DISPATCH);
     }
 
-    @Scheduled(cron = "0 47 4 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 47 4 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = RETENTION, lockAtMostFor = "PT30M")
     public void purge() {
         purgeAsOf(clock.instant());

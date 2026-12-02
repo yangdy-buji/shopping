@@ -71,7 +71,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class WalletService implements SupplyFinanceApi {
 
     private static final Logger log = LoggerFactory.getLogger(WalletService.class);
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     /** 补拉天数。 */
     static final int STATEMENT_LOOKBACK_DAYS = 3;
 

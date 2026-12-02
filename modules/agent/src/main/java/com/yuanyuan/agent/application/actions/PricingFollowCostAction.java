@@ -59,7 +59,7 @@ class PricingFollowCostAction implements AgentAction<PricingFollowCostAction.Inp
     static final String CODE = "pricing.follow-cost";
     static final long SELLER = 1L;
     static final BigDecimal DEFAULT_MAX_PCT = new BigDecimal("0.05");
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     record Input(Long offerId, BigDecimal currentPrice, BigDecimal newPrice, BigDecimal oldCost, BigDecimal newCost) {}
 

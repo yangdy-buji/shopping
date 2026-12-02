@@ -8,6 +8,7 @@ import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.product.ListingSubmissionApproved;
 import com.yuanyuan.product.api.ListingError;
 import com.yuanyuan.product.api.ListingProtocolApi;
@@ -53,7 +54,7 @@ class ListingProtocolService implements ListingProtocolApi {
 
     private static final Logger log = LoggerFactory.getLogger(ListingProtocolService.class);
     static final int MAX_BYTES = 256 * 1024;
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     private static final int REVIEW_BUSINESS_DAYS = 2;
 
     private final ListingCatalogSource catalog;

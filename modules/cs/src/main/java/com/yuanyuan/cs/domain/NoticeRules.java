@@ -2,6 +2,7 @@ package com.yuanyuan.cs.domain;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.cs.api.CaseStatus;
 import com.yuanyuan.cs.api.CsError;
 import com.yuanyuan.cs.api.NoticeStage;
@@ -36,7 +37,7 @@ public final class NoticeRules {
 
     public static final int MIN_WAIT_BUSINESS_DAYS = 10;
     public static final int MAX_WAIT_BUSINESS_DAYS = 14;
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private static final Map<NoticeStage, Set<NoticeStage>> NEXT = Map.of(
             NoticeStage.RECEIVED, EnumSet.of(NoticeStage.TAKEN_DOWN, NoticeStage.REJECTED),

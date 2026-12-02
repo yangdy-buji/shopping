@@ -30,7 +30,7 @@ public class LogisticsInboxRetentionJob {
         this.clock = clock;
     }
 
-    @Scheduled(cron = "0 52 3 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 52 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT30M")
     public void run() {
         LocalDateTime cutoff = LocalDateTime.ofInstant(clock.instant().minus(RETENTION), ZoneOffset.UTC);

@@ -1,6 +1,7 @@
 package com.yuanyuan.notification.application;
 
 import com.yuanyuan.common.event.NoLockRetry;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleChoiceRequired;
 import com.yuanyuan.events.aftersale.AftersaleCreated;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
@@ -9,7 +10,6 @@ import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.api.RecipientResolver;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -48,7 +48,7 @@ class AftersaleMailListener {
     private static final String BUYER_CANCEL_IN_COOLING = "BUYER_CANCEL_IN_COOLING";
     private static final String LOST_CHOICE = "LOST_CHOICE";
     private static final DateTimeFormatter DAY =
-            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(ZoneId.of("America/Los_Angeles"));
+            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(SiteContext.businessZone());
 
     private final EventTemplateMappingMapper mappings;
     private final NotificationSendApi sender;

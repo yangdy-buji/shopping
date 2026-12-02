@@ -29,7 +29,7 @@ class StockVelocityJob {
         this.clock = clock;
     }
 
-    @Scheduled(cron = "0 25 2 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 25 2 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT30M")
     @Transactional
     public void refresh() {

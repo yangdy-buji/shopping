@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.merchant.infrastructure.SellerMapper;
 import com.yuanyuan.merchant.infrastructure.SellerRow;
@@ -132,7 +133,9 @@ class MerchantService implements MerchantApi {
         r.city = cmd.city().trim();
         r.state = cmd.state().trim().toUpperCase(Locale.ROOT);
         r.zip = cmd.zip().trim();
-        r.timezone = cmd.timezone() == null || cmd.timezone().isBlank() ? "America/Los_Angeles" : cmd.timezone();
+        r.timezone = cmd.timezone() == null || cmd.timezone().isBlank()
+                ? SiteContext.businessZone().getId()
+                : cmd.timezone();
         r.status = cmd.status() == null ? "ACTIVE" : cmd.status().toUpperCase(Locale.ROOT);
     }
 

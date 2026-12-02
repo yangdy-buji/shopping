@@ -57,7 +57,7 @@ class TradeMailListener {
 
     private static final Logger log = LoggerFactory.getLogger(TradeMailListener.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
 
     private final OrderDigestMapper digests;

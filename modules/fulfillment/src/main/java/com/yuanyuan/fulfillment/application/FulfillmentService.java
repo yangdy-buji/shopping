@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 class FulfillmentService implements FulfillmentApi {
 
     static final String DEFAULT_LEVEL = "STANDARD";
-    static final ZoneId FALLBACK_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId FALLBACK_ZONE = SiteContext.businessZone();
     static final BigDecimal OZ_PER_LB = BigDecimal.valueOf(16);
     /** 时效表缺行时的兜底（最慢分区的公布时效）。 */
     static final int FALLBACK_MIN_DAYS = 5;

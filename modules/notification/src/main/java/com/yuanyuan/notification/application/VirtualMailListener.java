@@ -2,6 +2,7 @@ package com.yuanyuan.notification.application;
 
 import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.CredentialPoolLow;
 import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
 import com.yuanyuan.events.fulfillment.VoucherExpiring;
@@ -10,7 +11,6 @@ import com.yuanyuan.events.fulfillment.VoucherRedemptionReversed;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.api.RecipientResolver;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -40,7 +40,7 @@ class VirtualMailListener {
 
     private static final Logger log = LoggerFactory.getLogger(VirtualMailListener.class);
     private static final DateTimeFormatter DATE =
-            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(ZoneId.of("America/Los_Angeles"));
+            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(SiteContext.businessZone());
 
     static final String VOUCHER_ISSUED = "VOUCHER_ISSUED";
     static final String CREDENTIAL_ISSUED = "CREDENTIAL_ISSUED";

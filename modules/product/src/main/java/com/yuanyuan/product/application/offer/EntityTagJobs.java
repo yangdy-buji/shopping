@@ -32,7 +32,7 @@ class EntityTagJobs {
         heartbeat.success(EXPIRY);
     }
 
-    @Scheduled(cron = "0 41 * * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 41 * * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = RULES, lockAtMostFor = "PT30M", lockAtLeastFor = "PT5S")
     public void applyRules() {
         service.applyRules();

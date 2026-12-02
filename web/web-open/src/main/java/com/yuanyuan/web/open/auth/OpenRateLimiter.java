@@ -2,6 +2,7 @@ package com.yuanyuan.web.open.auth;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,7 +28,7 @@ import org.springframework.stereotype.Component;
 public class OpenRateLimiter {
 
     private static final Logger log = LoggerFactory.getLogger(OpenRateLimiter.class);
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private final StringRedisTemplate redis;
     private final SysConfig config;

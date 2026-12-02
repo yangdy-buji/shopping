@@ -1,5 +1,6 @@
 package com.yuanyuan.growth.domain;
 
+import com.yuanyuan.common.site.SiteContext;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -17,7 +18,7 @@ import java.time.ZonedDateTime;
  */
 public final class PublishPolicy {
 
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     static final Duration BASE = Duration.ofMinutes(1);
     static final Duration MAX = Duration.ofHours(1);
 

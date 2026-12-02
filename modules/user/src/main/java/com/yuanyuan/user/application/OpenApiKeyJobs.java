@@ -21,7 +21,7 @@ class OpenApiKeyJobs {
         this.heartbeat = heartbeat;
     }
 
-    @Scheduled(cron = "0 23 3 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 23 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT30M", lockAtLeastFor = "PT5S")
     public void run() {
         housekeeping.expireDue();

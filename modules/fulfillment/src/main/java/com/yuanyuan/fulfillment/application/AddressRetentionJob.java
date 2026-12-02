@@ -55,7 +55,7 @@ public class AddressRetentionJob {
         this.heartbeat = heartbeat;
     }
 
-    @Scheduled(cron = "0 45 3 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 45 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT1H")
     public void run() {
         LocalDateTime cutoff = LocalDateTime.ofInstant(s.now().minus(RETENTION), ZoneOffset.UTC);

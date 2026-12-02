@@ -59,7 +59,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
 
     static final Duration EXPIRING_SOON = Duration.ofDays(3);
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
     static final int MAX_TAG_BATCH = 500;
     static final int OFFER_BATCH = 200;

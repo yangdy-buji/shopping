@@ -11,6 +11,7 @@ import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.i18n.DefaultMessages;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.inventory.api.StockManageApi;
 import com.yuanyuan.notification.api.NotificationSendApi;
@@ -72,7 +73,7 @@ public class DailyDigestService {
         return BizContext.of(SiteIdentity.self());
     }
 
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     static final int SUPPLY_LIST_CAP = 200;
     static final int LOW_STOCK_SAMPLE = 5;
     static final int MAX_POINTS = 3;

@@ -1,6 +1,7 @@
 package com.yuanyuan.product.domain.price;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
@@ -21,7 +22,7 @@ import java.util.TreeSet;
  */
 public final class DailyPriceCalculator {
 
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private DailyPriceCalculator() {}
 

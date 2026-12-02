@@ -16,6 +16,7 @@ import com.yuanyuan.agent.domain.SkillOutputCheck.Facts;
 import com.yuanyuan.agent.infrastructure.PatrolRepository;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.config.FeatureFlags;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.spi.BizContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -46,7 +47,7 @@ class PatrolService implements PatrolApi {
 
     static final String FLAG = "agent.patrol";
     static final Duration DEDUP = Duration.ofDays(7);
-    static final ZoneId ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId ZONE = SiteContext.businessZone();
 
     private static final Logger log = LoggerFactory.getLogger(PatrolService.class);
 

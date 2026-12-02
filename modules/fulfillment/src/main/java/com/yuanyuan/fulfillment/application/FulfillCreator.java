@@ -336,9 +336,9 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
         }
         ZoneId zone;
         try {
-            zone = ZoneId.of(w.timezone() == null ? "America/Los_Angeles" : w.timezone());
+            zone = ZoneId.of(w.timezone() == null ? SiteContext.businessZone().getId() : w.timezone());
         } catch (DateTimeException e) {
-            zone = ZoneId.of("America/Los_Angeles");
+            zone = SiteContext.businessZone();
         }
         ZonedDateTime local = afterCooling.atZone(zone);
         LocalTime cutoff = w.cutoffTime();

@@ -23,7 +23,7 @@ class RebuildIndexJob {
         this.heartbeat = heartbeat;
     }
 
-    @Scheduled(cron = "${shop.search.rebuild.cron:0 20 4 * * *}", zone = "America/Los_Angeles")
+    @Scheduled(cron = "${shop.search.rebuild.cron:0 20 4 * * *}", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = JOB, lockAtMostFor = "PT1H")
     public void run() {
         if (rebuild.rebuildIfIdle().isPresent()) {

@@ -8,6 +8,7 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.events.product.OfferChanged;
 import com.yuanyuan.events.product.ProductChangeType;
@@ -38,7 +39,7 @@ public class ProductSupport {
 
     private static final TypeReference<List<DeliveryBy>> DELIVERY_MODES = new TypeReference<>() {};
 
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private final JsonMapper json;
     private final Clock clock;

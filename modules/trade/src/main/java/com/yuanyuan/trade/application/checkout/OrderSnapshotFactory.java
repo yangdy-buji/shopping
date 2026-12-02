@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.trade.domain.OfferDisplay;
@@ -20,7 +21,7 @@ import java.util.Map;
 final class OrderSnapshotFactory {
 
     /** 业务日时区（总纲 §11：业务日按 America/Los_Angeles）。 */
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private OrderSnapshotFactory() {}
 

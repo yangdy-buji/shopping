@@ -6,6 +6,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
@@ -50,7 +51,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/v1/payment")
 class PaymentOpsAdminController {
 
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     private static final Set<String> PAY_STATUSES = Set.of("WAIT_PAY", "PAID", "CLOSED");
     private static final Set<String> REFUND_STATUSES =
             Set.of("PROCESSING", "SUCCEEDED", "FAILED", "OFFLINE_PENDING", "OFFLINE_DONE");

@@ -29,6 +29,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.b2b.OpportunityStatusChanged;
 import com.yuanyuan.events.b2b.QuoteSent;
 import java.math.BigDecimal;
@@ -76,7 +77,7 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
     private static final int PAYMENT_TERMS = 300;
     private static final int REMARK = 1000;
     private static final String SELLER = "VoyageSeek LLC";
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private final Semaphore rendering = new Semaphore(MAX_RENDERING);
     private final QuoteRepository repo;

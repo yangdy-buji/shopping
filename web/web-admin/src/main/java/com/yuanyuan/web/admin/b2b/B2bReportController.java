@@ -10,6 +10,7 @@ import com.yuanyuan.chat.api.ChatReportApi;
 import com.yuanyuan.chat.api.ChatReportApi.ChatStats;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.user.api.Permissions;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/v1/b2b/reports")
 class B2bReportController {
 
-    private static final ZoneId ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId ZONE = SiteContext.businessZone();
     private static final int DEFAULT_DAYS = 30;
     private static final int MAX_DAYS = 366;
 

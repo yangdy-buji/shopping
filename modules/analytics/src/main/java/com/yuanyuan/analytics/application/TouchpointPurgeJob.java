@@ -30,7 +30,7 @@ class TouchpointPurgeJob {
         this.clock = clock;
     }
 
-    @Scheduled(cron = "0 47 4 1 * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 47 4 1 * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT1H")
     public void purge() {
         purgeBefore(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).minusMonths(RETENTION_MONTHS));

@@ -3,6 +3,7 @@ package com.yuanyuan.fulfillment.api;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -33,7 +34,7 @@ public final class VirtualConfig {
     public static final int MAX_TOTAL_USES = 1000;
 
     /** 服务券固定有效期截止日按业务日（America/Los_Angeles）日末。 */
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private VirtualConfig() {}
 

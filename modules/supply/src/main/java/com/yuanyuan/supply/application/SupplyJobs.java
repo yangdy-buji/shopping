@@ -125,7 +125,7 @@ class SupplyJobs {
     }
 
     /** 索赔截止提醒（S9）：每天洛杉矶 05:10。 */
-    @Scheduled(cron = "0 10 5 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 10 5 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = CLAIM_DEADLINE, lockAtMostFor = "PT30M")
     public void claimDeadline() {
         claims.deadlineCheck(500);
@@ -133,7 +133,7 @@ class SupplyJobs {
     }
 
     /** 余额流水同步与对账（S9）：每天洛杉矶 04:20，补拉前 3 天。 */
-    @Scheduled(cron = "0 20 4 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 20 4 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = WALLET_STATEMENT, lockAtMostFor = "PT50M")
     public void walletStatement() {
         wallets.dailyRun();

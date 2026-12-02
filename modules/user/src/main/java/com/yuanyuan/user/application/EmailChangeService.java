@@ -6,6 +6,7 @@ import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.user.api.EmailChangeApi;
 import com.yuanyuan.user.api.UserError;
@@ -18,7 +19,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -46,7 +46,7 @@ class EmailChangeService implements EmailChangeApi {
 
     private static final Logger log = LoggerFactory.getLogger(EmailChangeService.class);
     private static final DateTimeFormatter WHEN =
-            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a z", Locale.US).withZone(ZoneId.of("America/Los_Angeles"));
+            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a z", Locale.US).withZone(SiteContext.businessZone());
 
     private final JdbcClient jdbc;
     private final UserMapper users;

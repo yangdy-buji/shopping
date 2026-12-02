@@ -25,7 +25,7 @@ import java.util.Map;
  */
 final class FulfillCommands {
 
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private FulfillCommands() {}
 

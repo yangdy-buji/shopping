@@ -51,7 +51,7 @@ public class EventPublicationMaintenanceJob {
         heartbeat.success("events.resubmit-incomplete");
     }
 
-    @Scheduled(cron = "0 17 3 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 17 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = "events.purge-completed", lockAtMostFor = "PT30M")
     public void purgeCompleted() {
         completed.deletePublicationsOlderThan(retainCompleted);

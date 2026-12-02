@@ -16,7 +16,7 @@ class DailyDigestJob {
 
     static final String NAME = "agent.daily-digest";
     static final String CRON = "0 0 7 * * *";
-    static final String ZONE = "America/Los_Angeles";
+    static final String ZONE = "${shop.site.business-zone}";
 
     private final DailyDigestService digest;
     private final JobHeartbeat heartbeat;

@@ -2,6 +2,7 @@ package com.yuanyuan.fulfillment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.common.site.SiteContext;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -60,7 +61,13 @@ class ServiceJobsTest {
                     .filter(j -> j.getName().equals(name))
                     .findFirst()
                     .orElseThrow();
-            assertThat(m.getAnnotation(Scheduled.class).zone()).isEqualTo("America/Los_Angeles");
+            // C0-4（cn-#2）：时区是站点业务日时区占位符，美国站缺省解析为洛杉矶
+            String zone = m.getAnnotation(Scheduled.class).zone();
+            assertThat(zone).isEqualTo("${shop.site.business-zone}");
+            assertThat(zone.replace(
+                            "${shop.site.business-zone}",
+                            SiteContext.businessZone().getId()))
+                    .isEqualTo("America/Los_Angeles");
         }
     }
 }
