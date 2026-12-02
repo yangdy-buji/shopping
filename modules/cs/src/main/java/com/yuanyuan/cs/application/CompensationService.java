@@ -12,6 +12,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.cs.api.CompensationBearer;
 import com.yuanyuan.cs.api.CompensationSource;
 import com.yuanyuan.cs.api.CompensationStatus;
@@ -425,7 +426,7 @@ class CompensationService {
                 .map(r -> new ApprovalRuleDto(
                         CompensationType.valueOf(r.type),
                         r.approvalLevel,
-                        CsSupport.money(r.maxAmount, "USD"),
+                        CsSupport.money(r.maxAmount, SiteContext.currencyCode()),
                         r.approverRole))
                 .toList();
     }

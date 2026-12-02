@@ -2,6 +2,7 @@ package com.yuanyuan.web.buyer.trade;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
 import com.yuanyuan.product.api.OfferInternalApi;
@@ -97,7 +98,7 @@ class OfferServicesController {
         List<OfferServiceOption> out = bound.stream()
                 .map(s -> {
                     boolean included = "INCLUDED".equals(s.mode());
-                    Money p = included ? Money.zero() : priceOf.get(s.serviceOfferId());
+                    Money p = included ? Money.zero(SiteContext.currency()) : priceOf.get(s.serviceOfferId());
                     return new OfferServiceOption(
                             String.valueOf(s.serviceOfferId()),
                             s.kind().name(),

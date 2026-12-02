@@ -3,6 +3,7 @@ package com.yuanyuan.web.admin.settlement;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.config.api.ConfigAdminApi;
@@ -151,9 +152,9 @@ class TaxConfigAdminController {
                 report.rows().stream()
                         .map(x -> new TaxNexusItem(
                                 x.state(),
-                                new TaxMoney(x.sales().toPlainString(), "USD"),
+                                new TaxMoney(x.sales().toPlainString(), SiteContext.currencyCode()),
                                 x.orders(),
-                                new TaxMoney(x.salesThreshold().toPlainString(), "USD"),
+                                new TaxMoney(x.salesThreshold().toPlainString(), SiteContext.currencyCode()),
                                 x.ordersThreshold(),
                                 x.ratio().doubleValue(),
                                 x.status(),

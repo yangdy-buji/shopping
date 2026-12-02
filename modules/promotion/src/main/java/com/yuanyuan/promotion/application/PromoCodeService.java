@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.promotion.api.PromotionCalcApi.PromoCodeOutcome;
 import com.yuanyuan.promotion.api.PromotionError;
 import com.yuanyuan.promotion.domain.CouponCandidate;
@@ -76,7 +77,7 @@ class PromoCodeService implements PromoCodeValidator {
         CouponTemplateRow t = templates.selectById(row.templateId);
         Money codeBudget = row.budget == null
                 ? null
-                : Money.usd(row.budget.subtract(row.usedAmount).max(BigDecimal.ZERO));
+                : Money.of(row.budget.subtract(row.usedAmount).max(BigDecimal.ZERO), SiteContext.currency());
         CouponCandidate candidate = PromoSupport.templateCandidate(t, row.id, codeBudget, now);
         // 模板名称是运营录入的展示名（不含个人信息）；可能为空时保持原拼接的 "null" 渲染
         return new CodeCheck(

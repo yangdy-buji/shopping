@@ -10,6 +10,7 @@ import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.InterceptLineOutcome;
 import com.yuanyuan.events.fulfillment.InterceptResult;
 import com.yuanyuan.events.trade.OrderClosed;
@@ -750,9 +751,11 @@ class DeliveryControl {
                         null,
                         o.title,
                         a.quantity(),
-                        com.yuanyuan.common.Money.usd(o.payAmount
-                                .multiply(a.quantity().value())
-                                .divide(o.quantity, 2, java.math.RoundingMode.HALF_UP)),
+                        com.yuanyuan.common.Money.of(
+                                o.payAmount
+                                        .multiply(a.quantity().value())
+                                        .divide(o.quantity, 2, java.math.RoundingMode.HALF_UP),
+                                SiteContext.currency()),
                         o.weightLb,
                         o.hazmatClass,
                         null),

@@ -12,6 +12,7 @@ import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.trade.api.OrderAttributionQueryApi;
 import java.time.Clock;
@@ -148,10 +149,10 @@ class OrderAttributionService implements AttributionQueryApi {
     }
 
     static Money revenue(OrderPaid e) {
-        Money item = e.itemAmount() == null ? Money.zero() : e.itemAmount();
-        Money discount = e.discountAmount() == null ? Money.zero() : e.discountAmount();
+        Money item = e.itemAmount() == null ? Money.zero(SiteContext.currency()) : e.itemAmount();
+        Money discount = e.discountAmount() == null ? Money.zero(SiteContext.currency()) : e.discountAmount();
         Money r = item.minus(discount);
-        return r.isNegative() ? Money.zero() : r;
+        return r.isNegative() ? Money.zero(SiteContext.currency()) : r;
     }
 
     @Override

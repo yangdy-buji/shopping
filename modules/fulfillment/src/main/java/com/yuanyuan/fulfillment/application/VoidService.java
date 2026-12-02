@@ -7,6 +7,7 @@ import com.yuanyuan.channel.logistics.api.VoidStatus;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.PackageStatus;
@@ -156,7 +157,9 @@ class VoidService {
     }
 
     private void refunded(PackageRow p) {
-        Money fee = p.postageCost == null ? Money.zero() : Money.usd(p.postageCost);
+        Money fee = p.postageCost == null
+                ? Money.zero(SiteContext.currency())
+                : Money.of(p.postageCost, SiteContext.currency());
         boolean ret = !FulfillmentStore.outbound(p);
         s.publish(new ShippingLabelCharged(
                 DomainEvent.newEventId(),
@@ -169,7 +172,7 @@ class VoidService {
                 p.provider,
                 "VOID_REFUND",
                 fee,
-                Money.zero(),
+                Money.zero(SiteContext.currency()),
                 s.bizCodeOfPackage(p)));
     }
 

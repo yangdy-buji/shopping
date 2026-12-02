@@ -1,6 +1,7 @@
 package com.yuanyuan.product.application.price;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.GuardrailScope;
 import com.yuanyuan.product.domain.price.Guardrail;
 import com.yuanyuan.product.infrastructure.price.PriceGuardrailMapper;
@@ -30,8 +31,8 @@ class PriceGuardrails {
         return new Guardrail(
                 GuardrailScope.valueOf(r.scope),
                 r.scopeId,
-                r.minPrice == null ? null : Money.usd(r.minPrice),
-                r.maxPrice == null ? null : Money.usd(r.maxPrice),
+                r.minPrice == null ? null : Money.of(r.minPrice, SiteContext.currency()),
+                r.maxPrice == null ? null : Money.of(r.maxPrice, SiteContext.currency()),
                 r.maxDropPct,
                 r.maxRisePct,
                 r.minMarginPct,

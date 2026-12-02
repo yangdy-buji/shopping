@@ -23,6 +23,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.GiftOutcome;
 import com.yuanyuan.events.aftersale.RefundSplitBrief;
@@ -107,7 +108,7 @@ class RefundFlow {
         for (ItemRow it : a.items) {
             Money amount = approved != null && approved.containsKey(it.itemId)
                     ? approved.get(it.itemId)
-                    : Money.usd(it.effectiveAmount());
+                    : Money.of(it.effectiveAmount(), SiteContext.currency());
             reqs.add(new LineRequest(ctx.line(it.itemId), AftersaleSupport.qty(it.quantity), amount));
         }
         return reqs;
@@ -119,12 +120,12 @@ class RefundFlow {
 
     /** 赠品扣减：已扣减的，加上保留并扣款（尚未结算）的。 */
     private static Money projectedGiftDeduction(Agg a) {
-        Money sum = Money.zero();
+        Money sum = Money.zero(SiteContext.currency());
         for (GiftRow g : a.gifts) {
             if (GiftResult.DEDUCTED.name().equals(g.result)
                     || (GiftResult.PENDING.name().equals(g.result)
                             && GiftHandling.KEEP_DEDUCT.name().equals(g.handling))) {
-                sum = sum.plus(Money.usd(g.deductValue));
+                sum = sum.plus(Money.of(g.deductValue, SiteContext.currency()));
             }
         }
         return sum;
@@ -159,10 +160,10 @@ class RefundFlow {
                 }
             }
         }
-        Money giftDeduction = Money.zero();
+        Money giftDeduction = Money.zero(SiteContext.currency());
         for (GiftRow g : a.gifts) {
             if (GiftResult.DEDUCTED.name().equals(g.result)) {
-                giftDeduction = giftDeduction.plus(Money.usd(g.deductValue));
+                giftDeduction = giftDeduction.plus(Money.of(g.deductValue, SiteContext.currency()));
             }
         }
         OrderContext ctx = facts.load(o.orderNo, o.aftersaleNo, true);
@@ -240,7 +241,12 @@ class RefundFlow {
         try {
             // 挂起提交后回调里仍绑着的已提交事务：支付建退款单自己开事务提交，渠道请求不依赖调用方事务（变更 iteration-4 #242）
             v = s.outsideTx(st -> payment.refund(new RefundRequestCommand(
-                    RefundBizType.AFTERSALE, no, o.payNo, null, Money.usd(o.refundTotal), o.reasonCode)));
+                    RefundBizType.AFTERSALE,
+                    no,
+                    o.payNo,
+                    null,
+                    Money.of(o.refundTotal, SiteContext.currency()),
+                    o.reasonCode)));
         } catch (BizException e) {
             log.error("aftersale {} refund rejected by payment: {}", no, e.code());
             s.txNew(st -> {
@@ -627,8 +633,8 @@ class RefundFlow {
         Map<Long, List<RefundSplitBrief>> byItem = new HashMap<>();
         List<RefundSplitBrief> freightSplits = new ArrayList<>();
         for (SplitRow r : splits) {
-            RefundSplitBrief b =
-                    new RefundSplitBrief(r.itemId, r.component, r.sourceId, r.bearer, Money.usd(r.amount), r.purpose);
+            RefundSplitBrief b = new RefundSplitBrief(
+                    r.itemId, r.component, r.sourceId, r.bearer, Money.of(r.amount, SiteContext.currency()), r.purpose);
             if (r.itemId == 0L) {
                 freightSplits.add(b);
             } else {
@@ -637,7 +643,7 @@ class RefundFlow {
         }
         List<RefundedItem> items = new ArrayList<>();
         for (ItemRow it : a.items) {
-            Money amount = Money.usd(it.effectiveAmount());
+            Money amount = Money.of(it.effectiveAmount(), SiteContext.currency());
             if (it.quantity.signum() == 0 && amount.isZero()) {
                 continue; // 未退回的赠品
             }
@@ -660,7 +666,9 @@ class RefundFlow {
                         g.offerId,
                         new Quantity(g.quantity),
                         g.result,
-                        deducted ? Money.usd(g.deductValue) : Money.zero()));
+                        deducted
+                                ? Money.of(g.deductValue, SiteContext.currency())
+                                : Money.zero(SiteContext.currency())));
             }
         }
         return new AftersaleRefunded(
@@ -679,7 +687,7 @@ class RefundFlow {
                 freightSplits,
                 AftersaleSupport.moneyOrZero(o.returnLabelFee),
                 AftersaleSupport.moneyOrZero(o.giftDeductionAmount),
-                Money.zero(),
+                Money.zero(SiteContext.currency()),
                 o.responsibility,
                 !AftersaleType.REFUND_ONLY_UNSHIPPED.name().equals(o.type),
                 items,

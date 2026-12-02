@@ -2,6 +2,7 @@ package com.yuanyuan.web.admin.trade;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.csv.Csv;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
@@ -183,7 +184,9 @@ class OrderRemarkExportController {
                     amount(r.regulatoryFee()),
                     amount(r.payAmount()),
                     amount(r.refundedAmount()),
-                    r.payAmount() == null ? "USD" : r.payAmount().currency().getCurrencyCode(),
+                    r.payAmount() == null
+                            ? SiteContext.currencyCode()
+                            : r.payAmount().currency().getCurrencyCode(),
                     r.shipToState(),
                     r.shipToZip3(),
                     r.createdAt(),

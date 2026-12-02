@@ -1,6 +1,7 @@
 package com.yuanyuan.supply.application;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.supply.PurchaseLine;
@@ -107,7 +108,8 @@ class SourceQuoteService implements SourceQuoteApi {
                 destination.country(),
                 destination.state(),
                 destination.postalCode(),
-                List.of(new PurchaseLine("1", extVariantId, 1, com.yuanyuan.common.Money.usd("0.01"), Map.of())));
+                List.of(new PurchaseLine(
+                        "1", extVariantId, 1, com.yuanyuan.common.Money.of("0.01", SiteContext.currency()), Map.of())));
         List<ShippingQuote> quotes;
         try {
             quotes = call(

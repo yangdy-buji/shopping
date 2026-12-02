@@ -4,6 +4,7 @@ import com.yuanyuan.aftersale.api.AftersaleStatsApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -74,7 +75,9 @@ class AftersaleStatsService implements AftersaleStatsApi {
                                 Money.of(
                                         nz(rs.getBigDecimal("refunded")),
                                         Currency.getInstance(
-                                                rs.getString("currency") == null ? "USD" : rs.getString("currency"))))))
+                                                rs.getString("currency") == null
+                                                        ? SiteContext.currencyCode()
+                                                        : rs.getString("currency"))))))
                 .list()
                 .forEach(e -> out.put(e.getKey(), e.getValue()));
         return out;

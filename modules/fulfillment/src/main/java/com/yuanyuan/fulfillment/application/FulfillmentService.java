@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.fulfillment.domain.DeliveryCalendar;
 import com.yuanyuan.fulfillment.domain.FreightCalculator;
@@ -248,7 +249,7 @@ class FulfillmentService implements FulfillmentApi {
             }
             total = total.add(r.fee());
         }
-        return new FreightQuote(q.queryKey(), q.sellerId(), true, Money.usd(total), null);
+        return new FreightQuote(q.queryKey(), q.sellerId(), true, Money.of(total, SiteContext.currency()), null);
     }
 
     static BigDecimal weightOz(FreightLine l) {

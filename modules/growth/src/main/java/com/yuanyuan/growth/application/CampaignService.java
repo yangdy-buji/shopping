@@ -3,6 +3,7 @@ package com.yuanyuan.growth.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.growth.api.CampaignApi;
 import com.yuanyuan.growth.api.GrowthError;
 import com.yuanyuan.growth.domain.CampaignCodes;
@@ -126,7 +127,9 @@ class CampaignService implements CampaignApi {
     private static CampaignView view(CampaignRow c) {
         Money budget = c.budget() == null
                 ? null
-                : Money.of(c.budget(), Currency.getInstance(c.currency() == null ? "USD" : c.currency()));
+                : Money.of(
+                        c.budget(),
+                        Currency.getInstance(c.currency() == null ? SiteContext.currencyCode() : c.currency()));
         return new CampaignView(
                 c.id(),
                 c.code(),

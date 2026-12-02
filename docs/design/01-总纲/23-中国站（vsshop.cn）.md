@@ -99,7 +99,7 @@
 3. 代码写库时一律显式写币种；表上的 `DEFAULT 'USD'` 不改（共享迁移只做前向兼容，改缺省值对美国站没有收益），由一条集成测试保证中国站下单链路写出的行都是 CNY。
 4. 物流契约 `RateQuote.rate`、税的回落计算按请求币种算（随 §5.6–5.8 的契约小版本一起）。
 
-**实现（C0-2，cn-#21）**：`SiteContext` 与 `SiteIdentity` 一样是进程级只写一次的值（`shop.site.currency`，`application.yml` 显式写 USD）；`Money.supported` 只认两位小数的币种。common-core、common、trade、payment 已迁移，semgrep 规则 `money-explicit-currency` 在这四处生效；其余模块随 C0-3 迁移后规则扩到全仓。卡类最低额（`CardMinimum`）与 `ChannelRouter` 内置的 USD 路由随支付契约 1.1（C3-1）改。
+**实现（C0-2、C0-3，cn-#21、#22）**：`SiteContext` 与 `SiteIdentity` 一样是进程级只写一次的值（`shop.site.currency`，`application.yml` 显式写 USD）；`Money.supported` 只认两位小数的币种。C0-2 迁移 common-core、common、trade、payment，C0-3 迁移其余平台模块并让 semgrep 规则 `money-explicit-currency` 覆盖平台全部主代码；备用税与州规定费用按请求币种算。spi 契约的空值缺省随 §5.6–5.8 的契约小版本改，美国服务商的接入包、b2b（只收 USD）不改（cn-#22）。卡类最低额（`CardMinimum`）与 `ChannelRouter` 内置的 USD 路由随支付契约 1.1（C3-1）改。
 
 **验收**：美国站全部单测、集成测试、E2E 结果不变；中国站 profile 下的下单 → 支付 → 退款 → 结算凭证全链路金额都是 CNY；混币种运算抛异常有测试。
 

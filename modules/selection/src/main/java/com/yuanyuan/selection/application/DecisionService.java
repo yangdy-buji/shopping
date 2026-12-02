@@ -5,6 +5,7 @@ import com.yuanyuan.agent.api.InboxApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.selection.api.SelectionDecisionApi;
 import com.yuanyuan.selection.api.SelectionError;
 import com.yuanyuan.selection.api.SelectionQueryApi;
@@ -181,7 +182,7 @@ class DecisionService implements SelectionDecisionApi {
         Integer maxDays = cost.hasNonNull("shippingMaxDays")
                 ? cost.path("shippingMaxDays").asInt()
                 : null;
-        Money price = live.map(l -> Money.usd(l.price())).orElse(money(c.suggestedPrice()));
+        Money price = live.map(l -> Money.of(l.price(), SiteContext.currency())).orElse(money(c.suggestedPrice()));
         int stockCap = live.map(ListingRow::stockCap).orElse(guards.maxStockCap());
         return new ListingPreview(
                 content,
@@ -431,7 +432,7 @@ class DecisionService implements SelectionDecisionApi {
                 l.decisionId(),
                 l.candidateId(),
                 title,
-                Money.usd(l.price()),
+                Money.of(l.price(), SiteContext.currency()),
                 l.stockCap(),
                 l.status(),
                 l.currentStep(),
@@ -466,7 +467,7 @@ class DecisionService implements SelectionDecisionApi {
     }
 
     private static Money money(java.math.BigDecimal b) {
-        return b == null ? null : Money.usd(b);
+        return b == null ? null : Money.of(b, SiteContext.currency());
     }
 
     private static Instant instant(LocalDateTime t) {

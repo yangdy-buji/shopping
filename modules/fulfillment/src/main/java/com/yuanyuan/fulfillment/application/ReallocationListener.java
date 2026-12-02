@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.inventory.AllocationReallocated;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillmentLineDto;
@@ -232,7 +233,7 @@ class ReallocationListener {
                             null,
                             item.title,
                             new com.yuanyuan.common.Quantity(take),
-                            Money.usd(share),
+                            Money.of(share, SiteContext.currency()),
                             item.weightLb,
                             item.hazmatClass,
                             null),

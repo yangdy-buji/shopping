@@ -24,6 +24,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.CreateReturnLabelCommand;
@@ -175,7 +176,7 @@ class ReturnFlow {
             r.aftersaleNo = o.aftersaleNo;
             r.method = method.name();
             r.chargeBuyer = chargeLabel;
-            r.currency = "USD";
+            r.currency = SiteContext.currencyCode();
             r.createdAt = s.nowUtc();
             r.updatedAt = r.createdAt;
             store.misc.insertShipment(r);
@@ -372,7 +373,7 @@ class ReturnFlow {
             a.o.returnLabelFee = r.labelFee;
         } else {
             a.o.sellerBorneFreight = AftersaleSupport.moneyOrZero(a.o.sellerBorneFreight)
-                    .plus(Money.usd(r.labelFee))
+                    .plus(Money.of(r.labelFee, SiteContext.currency()))
                     .amount();
         }
         store.save(a.o);
@@ -611,7 +612,7 @@ class ReturnFlow {
             r.id = s.id();
             r.aftersaleNo = o.aftersaleNo;
             r.method = o.returnMethod == null ? ReturnMethod.BUYER_SELF.name() : o.returnMethod;
-            r.currency = "USD";
+            r.currency = SiteContext.currencyCode();
             r.chargeBuyer = false;
             r.createdAt = s.nowUtc();
             r.updatedAt = r.createdAt;
@@ -691,7 +692,7 @@ class ReturnFlow {
                         null,
                         null,
                         "Gift " + g.giftItemId + " not returned",
-                        Money.usd(g.deductValue),
+                        Money.of(g.deductValue, SiteContext.currency()),
                         true);
             }
         }
@@ -715,7 +716,8 @@ class ReturnFlow {
             Money lowered =
                     in.inspectedAmounts() == null ? null : in.inspectedAmounts().get(it.itemId);
             if (lowered != null && !postRefund) {
-                Money approved = Money.usd(it.approvedAmount != null ? it.approvedAmount : it.applyAmount);
+                Money approved = Money.of(
+                        it.approvedAmount != null ? it.approvedAmount : it.applyAmount, SiteContext.currency());
                 if (lowered.isNegative() || lowered.greaterThan(approved)) {
                     throw new BizException(
                             AftersaleError.AFTERSALE_AMOUNT_EXCEEDED,

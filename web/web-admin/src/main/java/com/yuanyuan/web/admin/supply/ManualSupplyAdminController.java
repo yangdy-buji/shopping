@@ -2,6 +2,7 @@ package com.yuanyuan.web.admin.supply;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
@@ -388,10 +389,12 @@ class ManualSupplyAdminController {
         }
         String a = m.amount().trim();
         if (!AMOUNT.matcher(a).matches()
-                || m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency())) {
+                || m.currency() != null
+                        && !m.currency().isBlank()
+                        && !SiteContext.currencyCode().equals(m.currency())) {
             throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
         }
-        return Money.usd(new BigDecimal(a));
+        return Money.of(new BigDecimal(a), SiteContext.currency());
     }
 
     private static long id(String s) {

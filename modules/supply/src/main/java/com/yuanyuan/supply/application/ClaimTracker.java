@@ -2,6 +2,7 @@ package com.yuanyuan.supply.application;
 
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.supply.SupplierClaimSettled;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.supply.ClaimRef;
@@ -178,7 +179,7 @@ public class ClaimTracker {
             return;
         }
         PoRow po = pos.findPo(c.poId()).orElse(null);
-        Currency cur = Currency.getInstance(c.currency() == null ? "USD" : c.currency());
+        Currency cur = Currency.getInstance(c.currency() == null ? SiteContext.currencyCode() : c.currency());
         BigDecimal amount = "REFUND_TO_BALANCE".equals(type) || "RECEIVABLE".equals(type)
                 ? (c.settledAmount() == null ? BigDecimal.ZERO : c.settledAmount())
                 : BigDecimal.ZERO;

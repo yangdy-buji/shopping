@@ -6,6 +6,7 @@ import com.yuanyuan.aftersale.api.ItemApply;
 import com.yuanyuan.aftersale.domain.ForceRefundReviewStatus;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -148,7 +149,7 @@ class ForceRefundReviews {
             out.add(new ItemApply(
                     Long.parseLong(m.get("itemId")),
                     m.get("quantity") == null ? null : new Quantity(new BigDecimal(m.get("quantity"))),
-                    m.get("amount") == null ? null : Money.usd(m.get("amount"))));
+                    m.get("amount") == null ? null : Money.of(m.get("amount"), SiteContext.currency())));
         }
         return out;
     }
@@ -165,9 +166,9 @@ class ForceRefundReviews {
                         rs.getString("reason_code"),
                         rs.getString("description"),
                         rs.getString("case_no"),
-                        Money.usd(rs.getBigDecimal("amount")),
-                        Money.usd(rs.getBigDecimal("order_forced_total")),
-                        Money.usd(rs.getBigDecimal("threshold")),
+                        Money.of(rs.getBigDecimal("amount"), SiteContext.currency()),
+                        Money.of(rs.getBigDecimal("order_forced_total"), SiteContext.currency()),
+                        Money.of(rs.getBigDecimal("threshold"), SiteContext.currency()),
                         rs.getString("status"),
                         rs.getLong("requested_by"),
                         AftersaleSupport.instant(rs.getObject("requested_at", LocalDateTime.class)),

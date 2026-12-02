@@ -2,6 +2,7 @@ package com.yuanyuan.web.admin.supply;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.supply.api.SupplyError;
 import com.yuanyuan.user.api.AuditApi;
@@ -82,7 +83,7 @@ class SupplyAdminSupport {
         if (!AMOUNT.matcher(amount.trim()).matches()) {
             throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
         }
-        return Money.usd(new BigDecimal(amount.trim()));
+        return Money.of(new BigDecimal(amount.trim()), SiteContext.currency());
     }
 
     static BigDecimal decimal(String s) {

@@ -7,6 +7,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.CredentialPoolLow;
 import com.yuanyuan.events.fulfillment.FulfillmentFailed;
 import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
@@ -173,7 +174,11 @@ class VirtualFulfiller {
                 validTo,
                 goods.stream()
                         .map(r -> new FulfillmentSucceeded.Line(
-                                r.itemId, r.offerId, r.productId, r.title, Money.usd(r.payAmount.toPlainString())))
+                                r.itemId,
+                                r.offerId,
+                                r.productId,
+                                r.title,
+                                Money.of(r.payAmount.toPlainString(), SiteContext.currency())))
                         .toList(),
                 fo.bizCode));
     }
@@ -210,7 +215,7 @@ class VirtualFulfiller {
             vr.expiredUses = 0;
             vr.payAmount = pays.get(seq - 1);
             vr.refundedAmount = BigDecimal.ZERO;
-            vr.currency = "USD";
+            vr.currency = SiteContext.currencyCode();
             vr.status = VoucherState.UNUSED;
             vr.refundPolicy = cfg.refundPolicy().name();
             vr.maxUsesPerRedemption = cfg.maxUsesPerRedemption();
@@ -299,7 +304,7 @@ class VirtualFulfiller {
                 d.channel = cfg.delivery().name();
                 d.payAmount = pays.get(seq - 1);
                 d.refundedAmount = BigDecimal.ZERO;
-                d.currency = "USD";
+                d.currency = SiteContext.currencyCode();
                 d.status = "SENT";
                 d.sentAt = at;
                 d.viewCount = 0;

@@ -10,6 +10,7 @@ import com.yuanyuan.agent.domain.SupplyTriageRules;
 import com.yuanyuan.agent.domain.ToolOutputRedactor;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.payment.api.ReconcileAdminApi;
 import com.yuanyuan.payment.api.ReconcileAdminApi.ReconcileDiffQuery;
 import com.yuanyuan.payment.api.ReconcileAdminApi.ReconcileDiffView;
@@ -197,8 +198,8 @@ public class OpsScanTriggers {
         if (d.channelAmount() == null || d.localAmount() == null) {
             return DigestNumbers.NOT_AVAILABLE;
         }
-        String v = DigestNumbers.money(Money.usd(
-                d.channelAmount().amount().subtract(d.localAmount().amount()).abs()));
+        String v = DigestNumbers.money(Money.of(
+                d.channelAmount().amount().subtract(d.localAmount().amount()).abs(), SiteContext.currency()));
         numbers.add(v);
         return v;
     }

@@ -1,6 +1,7 @@
 package com.yuanyuan.report.application;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.report.api.ReconciliationApi;
 import com.yuanyuan.report.domain.BusinessDay;
 import com.yuanyuan.report.infrastructure.ReportMapper;
@@ -181,6 +182,6 @@ public class ReconciliationService implements ReconciliationApi {
     }
 
     private static Money usd(BigDecimal v) {
-        return Money.usd(v == null ? BigDecimal.ZERO : v);
+        return Money.of(v == null ? BigDecimal.ZERO : v, SiteContext.currency());
     }
 }

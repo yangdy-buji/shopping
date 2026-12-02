@@ -2,6 +2,7 @@ package com.yuanyuan.selection.application;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.CatalogAdminApi;
 import com.yuanyuan.selection.api.SelectionDecisionApi.ListingContent;
 import com.yuanyuan.selection.api.SelectionError;
@@ -86,9 +87,9 @@ public class ListingGuards {
             throw new BizException(SelectionError.SEL_MARGIN_BELOW_FLOOR);
         }
         return LandedCost.at(
-                Money.usd(c.sourceCost()),
-                Money.usd(c.shippingCost()),
-                Money.usd(price.amount()),
+                Money.of(c.sourceCost(), SiteContext.currency()),
+                Money.of(c.shippingCost(), SiteContext.currency()),
+                Money.of(price.amount(), SiteContext.currency()),
                 pipeline.costParams());
     }
 

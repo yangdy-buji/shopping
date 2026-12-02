@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.cs.api.CaseDetailView;
 import com.yuanyuan.cs.api.CaseEventView;
 import com.yuanyuan.cs.api.CaseSummaryView;
@@ -430,10 +431,12 @@ final class CsAdminDtos {
         }
         String a = m.amount().trim();
         if (!AMOUNT.matcher(a).matches()
-                || (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency()))) {
+                || (m.currency() != null
+                        && !m.currency().isBlank()
+                        && !SiteContext.currencyCode().equals(m.currency()))) {
             throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.usdAmountFormat"));
         }
-        return Money.usd(new BigDecimal(a));
+        return Money.of(new BigDecimal(a), SiteContext.currency());
     }
 
     static long id(String s, String field) {

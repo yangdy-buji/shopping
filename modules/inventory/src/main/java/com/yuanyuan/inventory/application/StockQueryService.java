@@ -2,6 +2,7 @@ package com.yuanyuan.inventory.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.inventory.domain.WarehouseStatus;
 import com.yuanyuan.inventory.infrastructure.InventoryMiscMapper;
@@ -49,7 +50,8 @@ class StockQueryService implements StockQueryApi {
                     ((Number) id).longValue(),
                     Money.of(
                             new BigDecimal(cost.toString()).setScale(2, java.math.RoundingMode.HALF_UP),
-                            java.util.Currency.getInstance(currency == null ? "USD" : currency.toString())));
+                            java.util.Currency.getInstance(
+                                    currency == null ? SiteContext.currencyCode() : currency.toString())));
         }
         return out;
     }

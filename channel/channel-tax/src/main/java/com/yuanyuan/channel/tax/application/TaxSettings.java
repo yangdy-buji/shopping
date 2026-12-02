@@ -4,6 +4,7 @@ import com.yuanyuan.channel.tax.domain.FallbackRates;
 import com.yuanyuan.channel.tax.domain.RegulatoryFeeRule;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -166,9 +167,9 @@ public class TaxSettings {
             list.add(new RegulatoryFeeRule(
                     required(n, "code"),
                     required(n, "state").toUpperCase(Locale.ROOT),
-                    Money.usd(required(n, "amount")),
+                    Money.of(required(n, "amount"), SiteContext.currency()),
                     RegulatoryFeeRule.Scope.valueOf(n.path("scope").asString("ORDER")),
-                    Money.usd(n.path("minTaxableAmount").asString("0")),
+                    Money.of(n.path("minTaxableAmount").asString("0"), SiteContext.currency()),
                     date(n, "effectiveFrom"),
                     date(n, "effectiveTo")));
         }

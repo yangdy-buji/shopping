@@ -5,6 +5,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.promotion.CouponIssued;
 import com.yuanyuan.events.promotion.CouponReturned;
 import com.yuanyuan.promotion.api.CouponPurpose;
@@ -127,7 +128,7 @@ public class PromotionCalcService implements PromotionCalcApi {
 
     Computation compute(QuoteRequest req, String ownOrderNo) {
         Instant now = req.at() == null ? clock.instant() : req.at();
-        Currency currency = Currency.getInstance(req.currency() == null ? "USD" : req.currency());
+        Currency currency = Currency.getInstance(req.currency() == null ? SiteContext.currencyCode() : req.currency());
         List<QuoteLine> lines = req.lines() == null ? List.of() : req.lines();
         List<PromotionRule> promotions = catalog.active(now, PromotionCatalog.sellers(lines));
         List<CouponCandidate> candidates = new ArrayList<>();

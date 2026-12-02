@@ -3,6 +3,7 @@ package com.yuanyuan.inventory.application;
 import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.inventory.StockValueChanged;
 import com.yuanyuan.inventory.domain.MovingAverageCost;
 import com.yuanyuan.inventory.domain.WarehouseType;
@@ -70,7 +71,7 @@ class StockValuation {
         if (unitCost == null || quantity == null || quantity.signum() == 0) {
             return null;
         }
-        Money amount = Money.of(quantity.multiply(unitCost), Money.USD);
+        Money amount = Money.of(quantity.multiply(unitCost), SiteContext.currency());
         return amount.isZero()
                 ? null
                 : new StockValueChanged.Line(

@@ -14,6 +14,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -192,7 +193,8 @@ public class TaxProviderService implements TaxProvider {
             throw new IllegalArgumentException("calculationId is required (estimated orders are re-quoted first)");
         }
         TaxEngine client = stripe.orElseThrow(TaxProviderService::unavailable);
-        transactions.insertPending(ids.nextId(), calculationId, orderNo, PROVIDER_STRIPE, "USD", now());
+        transactions.insertPending(
+                ids.nextId(), calculationId, orderNo, PROVIDER_STRIPE, SiteContext.currencyCode(), now());
         TaxTransactionRow row =
                 transactions.selectOne(new QueryWrapper<TaxTransactionRow>().eq("calculation_id", calculationId));
         if (COMMITTED.equals(row.status)) {
@@ -268,7 +270,7 @@ public class TaxProviderService implements TaxProvider {
                 full ? "FULL" : "PARTIAL",
                 plan.totalTaxable().amount(),
                 plan.totalTax().amount(),
-                "USD",
+                SiteContext.currencyCode(),
                 now());
         TaxReversalRow row = reversalOf(refundNo);
         String reversalId;
@@ -306,10 +308,10 @@ public class TaxProviderService implements TaxProvider {
 
     private static ReversalPlan plan(List<TaxReverseLine> lines, Map<String, TaxEngine.TransactionLine> committed) {
         Map<String, Money[]> byRef = new LinkedHashMap<>();
-        Money shipAmount = Money.zero();
-        Money shipTax = Money.zero();
-        Money totalTaxable = Money.zero();
-        Money totalTax = Money.zero();
+        Money shipAmount = Money.zero(SiteContext.currency());
+        Money shipTax = Money.zero(SiteContext.currency());
+        Money totalTaxable = Money.zero(SiteContext.currency());
+        Money totalTax = Money.zero(SiteContext.currency());
         for (TaxReverseLine l : lines) {
             if (l.taxableAmount().isNegative() || l.taxAmount().isNegative()) {
                 throw invalid(MessageText.variant(TaxError.CHANNEL_TAX_REVERSE_INVALID, "amountsPositive"));
@@ -359,8 +361,8 @@ public class TaxProviderService implements TaxProvider {
                     new TaxEngine.TransactionLine(
                             ref,
                             n.path("lineItemId").asString(""),
-                            Money.usd(n.path("amount").asString("0")),
-                            Money.usd(n.path("amountTax").asString("0"))));
+                            Money.of(n.path("amount").asString("0"), SiteContext.currency()),
+                            Money.of(n.path("amountTax").asString("0"), SiteContext.currency())));
         }
         return committed;
     }
@@ -408,7 +410,15 @@ public class TaxProviderService implements TaxProvider {
             taxTotal = taxTotal.plus(l.amountTax());
         }
         reversals.insertPending(
-                ids.nextId(), reference, orderNo, txn.id, "FULL", taxable.amount(), taxTotal.amount(), "USD", now());
+                ids.nextId(),
+                reference,
+                orderNo,
+                txn.id,
+                "FULL",
+                taxable.amount(),
+                taxTotal.amount(),
+                SiteContext.currencyCode(),
+                now());
         TaxReversalRow row = reversalOf(reference);
         String reversalId;
         try {
@@ -451,7 +461,7 @@ public class TaxProviderService implements TaxProvider {
     }
 
     private static Money money(BigDecimal v) {
-        return v == null ? Money.zero() : Money.usd(v);
+        return v == null ? Money.zero(SiteContext.currency()) : Money.of(v, SiteContext.currency());
     }
 
     private static BizException invalid(MessageText message) {

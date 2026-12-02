@@ -19,6 +19,7 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.TimeoutConfigRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -91,7 +92,8 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
         }
         Money amount = apps.requestedAmount(cmd.orderNo(), cmd.items());
         BigDecimal prior = reviews.orderForcedTotal(cmd.orderNo());
-        Money threshold = s.configMoney(THRESHOLD_KEY, Money.usd(ForceRefundReviewRule.DEFAULT_THRESHOLD));
+        Money threshold =
+                s.configMoney(THRESHOLD_KEY, Money.of(ForceRefundReviewRule.DEFAULT_THRESHOLD, SiteContext.currency()));
         boolean review = ForceRefundReviewRule.needsReview(amount.amount(), prior, threshold.amount());
         String reviewNo = s.no("FR");
         reviews.insert(new ForceRefundReviews.NewReview(

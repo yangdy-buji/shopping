@@ -3,6 +3,7 @@ package com.yuanyuan.settlement.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.pricing.core.DisputeSplit;
@@ -119,6 +120,6 @@ class DisputeLedgerListener {
     }
 
     private static Money money(BigDecimal v, String currency) {
-        return Money.of(v, Currency.getInstance(currency == null ? "USD" : currency));
+        return Money.of(v, Currency.getInstance(currency == null ? SiteContext.currencyCode() : currency));
     }
 }

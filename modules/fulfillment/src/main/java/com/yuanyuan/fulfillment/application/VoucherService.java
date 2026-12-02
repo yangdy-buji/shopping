@@ -11,6 +11,7 @@ import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SignedTokens;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.VoucherRedeemed;
 import com.yuanyuan.events.fulfillment.VoucherRedemptionReversed;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.RedeemToken;
@@ -275,7 +276,7 @@ class VoucherService {
                 x.offerId,
                 x.productId,
                 x.title,
-                Money.usd(x.payAmount.toPlainString()),
+                Money.of(x.payAmount.toPlainString(), SiteContext.currency()),
                 v.s.bizCodeOf(x.orderNo)));
         return redemptionView(r, null);
     }

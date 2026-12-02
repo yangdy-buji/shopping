@@ -6,6 +6,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.StockShortageException;
@@ -536,7 +537,8 @@ class StockOrderService implements StockApi {
 
     /** 单位成本（4 位）× 数量，按 Money 规则取 2 位（四舍五入）。 */
     static Money costOf(BigDecimal unitCost, BigDecimal qty, String currency) {
-        return Money.of(unitCost.multiply(qty), Currency.getInstance(currency == null ? "USD" : currency));
+        return Money.of(
+                unitCost.multiply(qty), Currency.getInstance(currency == null ? SiteContext.currencyCode() : currency));
     }
 
     // ---------------------------------------------------------------- 回补、补发（实现见 StockReturns）

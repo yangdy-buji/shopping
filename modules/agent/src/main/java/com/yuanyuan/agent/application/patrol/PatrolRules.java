@@ -11,6 +11,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.cs.api.CaseSummaryView;
 import com.yuanyuan.cs.api.OpsCaseApi;
@@ -263,11 +264,11 @@ final class PatrolRules {
                 BigDecimal newPrice = needed.min(capped);
                 Map<String, String> facts = new LinkedHashMap<>();
                 facts.put("offerId", String.valueOf(e.getKey()));
-                facts.put("price", DigestNumbers.money(Money.usd(price.get())));
-                facts.put("unitCost30d", DigestNumbers.money(Money.usd(cost)));
+                facts.put("price", DigestNumbers.money(Money.of(price.get(), SiteContext.currency())));
+                facts.put("unitCost30d", DigestNumbers.money(Money.of(cost, SiteContext.currency())));
                 facts.put("margin", DigestNumbers.percent(margin));
                 facts.put("floor", DigestNumbers.percent(floor));
-                facts.put("suggestedPrice", DigestNumbers.money(Money.usd(newPrice)));
+                facts.put("suggestedPrice", DigestNumbers.money(Money.of(newPrice, SiteContext.currency())));
                 Map<String, Object> suggested = new LinkedHashMap<>();
                 suggested.put("offerId", e.getKey());
                 suggested.put("currentPrice", price.get());
@@ -575,8 +576,12 @@ final class PatrolRules {
             }
             Map<String, String> facts = new LinkedHashMap<>();
             facts.put("day", String.valueOf(today.minusDays(1)));
-            facts.put("aiCost", DigestNumbers.money(Money.usd(yesterday.setScale(2, RoundingMode.HALF_UP))));
-            facts.put("dailyAverage7d", DigestNumbers.money(Money.usd(avg.setScale(2, RoundingMode.HALF_UP))));
+            facts.put(
+                    "aiCost",
+                    DigestNumbers.money(Money.of(yesterday.setScale(2, RoundingMode.HALF_UP), SiteContext.currency())));
+            facts.put(
+                    "dailyAverage7d",
+                    DigestNumbers.money(Money.of(avg.setScale(2, RoundingMode.HALF_UP), SiteContext.currency())));
             return List.of(new PatrolFinding(
                     code(), "ai-spend:" + today.minusDays(1), "AI spend spiked yesterday", facts, null, null));
         }

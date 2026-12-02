@@ -9,6 +9,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.Direction;
@@ -327,7 +328,7 @@ class SellerShipService {
         p.signatureRequired = false;
         p.chargeBuyer = false;
         p.claimStatus = ClaimStatus.NONE.name();
-        p.currency = "USD";
+        p.currency = SiteContext.currencyCode();
         p.status = PackageStatus.LABELED.name();
         p.voidStatus = PackageVoidStatus.NONE.name();
         p.voidAttempts = 0;

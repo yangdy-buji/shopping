@@ -5,6 +5,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.model.PaymentLabels;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
@@ -354,7 +355,7 @@ class TradeMailListener {
     }
 
     static String usd(BigDecimal amount) {
-        return "$" + Money.usd(amount).toPlainString();
+        return "$" + Money.of(amount, SiteContext.currency()).toPlainString();
     }
 
     /** 邮件里的支付方式：“Visa ending in 4242”；PayPal 只写 PayPal。显示名统一用 {@link PaymentLabels}（UAT E8，变更 iteration-5 #752）。 */

@@ -7,6 +7,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.ChangeRequestStatus;
 import com.yuanyuan.product.api.ChangeSource;
 import com.yuanyuan.product.api.GuardrailScope;
@@ -233,8 +234,8 @@ class PriceAdminService implements PriceAdminApi {
                         r.id,
                         GuardrailScope.valueOf(r.scope),
                         r.scopeId,
-                        r.minPrice == null ? null : Money.usd(r.minPrice),
-                        r.maxPrice == null ? null : Money.usd(r.maxPrice),
+                        r.minPrice == null ? null : Money.of(r.minPrice, SiteContext.currency()),
+                        r.maxPrice == null ? null : Money.of(r.maxPrice, SiteContext.currency()),
                         r.maxDropPct,
                         r.maxRisePct,
                         r.minMarginPct,

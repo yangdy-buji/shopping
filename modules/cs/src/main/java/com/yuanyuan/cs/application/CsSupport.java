@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.cs.api.CaseChannel;
 import com.yuanyuan.cs.api.CaseEventView;
 import com.yuanyuan.cs.api.CaseStatus;
@@ -127,6 +128,8 @@ final class CsSupport {
     }
 
     static Money money(BigDecimal amount, String currency) {
-        return amount == null ? null : Money.of(amount, Currency.getInstance(currency == null ? "USD" : currency));
+        return amount == null
+                ? null
+                : Money.of(amount, Currency.getInstance(currency == null ? SiteContext.currencyCode() : currency));
     }
 }

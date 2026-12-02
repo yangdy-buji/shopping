@@ -1,6 +1,7 @@
 package com.yuanyuan.report.domain;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.report.api.FinanceReportApi.CrossCheck;
 import com.yuanyuan.report.api.FinanceReportApi.DailyRevenueReport;
 import com.yuanyuan.report.api.FinanceReportApi.DailyRevenueRow;
@@ -92,12 +93,12 @@ public final class FinanceReports {
                             k.provider(),
                             k.method(),
                             v[0].intValue(),
-                            com.yuanyuan.common.Money.usd(v[1]),
-                            com.yuanyuan.common.Money.usd(v[2]),
-                            com.yuanyuan.common.Money.usd(v[3]),
-                            com.yuanyuan.common.Money.usd(v[4]),
-                            com.yuanyuan.common.Money.usd(
-                                    v[1].subtract(v[2]).subtract(v[3]).subtract(v[4])));
+                            com.yuanyuan.common.Money.of(v[1], SiteContext.currency()),
+                            com.yuanyuan.common.Money.of(v[2], SiteContext.currency()),
+                            com.yuanyuan.common.Money.of(v[3], SiteContext.currency()),
+                            com.yuanyuan.common.Money.of(v[4], SiteContext.currency()),
+                            com.yuanyuan.common.Money.of(
+                                    v[1].subtract(v[2]).subtract(v[3]).subtract(v[4]), SiteContext.currency()));
             (k.day() == null ? sums : rows).add(row);
         });
         return new com.yuanyuan.report.api.FinanceReportApi.PaymentMethodReport(from, to, rows, sums);
@@ -446,7 +447,7 @@ public final class FinanceReports {
     }
 
     static Money usd(BigDecimal v) {
-        return Money.usd(nz(v));
+        return Money.of(nz(v), SiteContext.currency());
     }
 
     private static BigDecimal nz(BigDecimal v) {

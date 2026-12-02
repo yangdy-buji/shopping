@@ -14,6 +14,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FreezeCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.QuoteRefundQuery;
@@ -132,7 +133,7 @@ class VirtualAftersale {
                             ? new RefundAsk(null, usesOf(it))
                             : new RefundAsk(qty, uses),
                     override));
-            if (q.amount() == null || q.amount().compareTo(Money.usd(it.applyAmount)) != 0) {
+            if (q.amount() == null || q.amount().compareTo(Money.of(it.applyAmount, SiteContext.currency())) != 0) {
                 throw new BizException(
                         CommonError.COMMON_CONFLICT,
                         MessageText.variant(CommonError.COMMON_CONFLICT, "aftersale.virtualChanged"));

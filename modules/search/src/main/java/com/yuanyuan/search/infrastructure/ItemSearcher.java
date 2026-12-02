@@ -1,6 +1,7 @@
 package com.yuanyuan.search.infrastructure;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.search.api.SearchApi.Facet;
 import com.yuanyuan.search.api.SearchApi.FacetBucket;
 import com.yuanyuan.search.api.SearchApi.ItemCardView;
@@ -631,6 +632,6 @@ public class ItemSearcher {
         if (n.isNull() || n.isMissingNode()) {
             return null;
         }
-        return Money.usd(n.decimalValue());
+        return Money.of(n.decimalValue(), SiteContext.currency());
     }
 }

@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.supply.SupplierWalletToppedUp;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.supply.PaymentPort;
@@ -350,7 +351,7 @@ public class WalletService implements SupplyFinanceApi {
                                 d.refId(),
                                 d.expected(),
                                 d.actual(),
-                                "USD",
+                                SiteContext.currencyCode(),
                                 "PENDING_NEXT_DAY",
                                 runDay,
                                 null,
@@ -532,7 +533,7 @@ public class WalletService implements SupplyFinanceApi {
             String conn = w.connection().connectionId();
             Optional<WalletRepository.SnapshotRow> snap = wallet.latestSnapshot(conn);
             Currency cur = Currency.getInstance(
-                    snap.map(WalletRepository.SnapshotRow::currency).orElse("USD"));
+                    snap.map(WalletRepository.SnapshotRow::currency).orElse(SiteContext.currencyCode()));
             BigDecimal avg = wallet.paymentsBetween(conn, now.minus(Duration.ofDays(7)), now)
                     .divide(BigDecimal.valueOf(7), 2, RoundingMode.HALF_UP);
             BigDecimal available =
@@ -594,7 +595,7 @@ public class WalletService implements SupplyFinanceApi {
     }
 
     static ReconDiffView view(DiffRow d) {
-        Currency cur = Currency.getInstance(d.currency() == null ? "USD" : d.currency());
+        Currency cur = Currency.getInstance(d.currency() == null ? SiteContext.currencyCode() : d.currency());
         return new ReconDiffView(
                 d.id(),
                 d.supplierId(),

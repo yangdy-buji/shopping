@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.payment.api.PaymentApi;
@@ -59,7 +60,7 @@ class PaymentMethodController {
         Money m = null;
         if (amount != null && !amount.isBlank()) {
             try {
-                m = Money.usd(new BigDecimal(amount.trim()));
+                m = Money.of(new BigDecimal(amount.trim()), SiteContext.currency());
             } catch (RuntimeException e) {
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,

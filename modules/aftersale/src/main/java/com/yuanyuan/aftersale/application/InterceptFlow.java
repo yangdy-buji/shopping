@@ -12,6 +12,7 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptCommand;
@@ -117,7 +118,7 @@ class InterceptFlow {
                 it.quantity = x.intercepted().value();
                 LineFacts lf = ctx.line(it.itemId);
                 Money cap = ItemType.GIFT.name().equals(it.itemType)
-                        ? Money.zero()
+                        ? Money.zero(SiteContext.currency())
                         : RefundMath.quantityCap(lf, x.intercepted());
                 it.maxRefundable = cap.amount();
                 it.applyAmount = cap.amount();

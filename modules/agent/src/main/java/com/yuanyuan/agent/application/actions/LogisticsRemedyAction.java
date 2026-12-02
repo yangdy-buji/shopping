@@ -17,6 +17,7 @@ import com.yuanyuan.agent.infrastructure.ActionRepository;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.spi.BizContext;
 import com.yuanyuan.trade.api.LineView;
 import com.yuanyuan.trade.api.OpsOrderApi;
@@ -172,7 +173,10 @@ class LogisticsRemedyAction implements AgentAction<LogisticsRemedyAction.Input, 
         List<ItemApply> items = new ArrayList<>();
         for (Item it : in.items()) {
             LineView l = line(o, it.itemId()).orElseThrow();
-            items.add(new ItemApply(l.itemId(), new Quantity(it.quantity()), Money.usd(lineAmount(l, it.quantity()))));
+            items.add(new ItemApply(
+                    l.itemId(),
+                    new Quantity(it.quantity()),
+                    Money.of(lineAmount(l, it.quantity()), SiteContext.currency())));
         }
         String key = idempotencyKey.length() <= 64 ? idempotencyKey : idempotencyKey.substring(0, 64);
         AftersaleView a = aftersale.createOnBehalf(new PlatformAftersaleCommand(

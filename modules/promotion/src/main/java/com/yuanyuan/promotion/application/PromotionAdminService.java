@@ -11,6 +11,7 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.idempotency.IdempotencyKey;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.promotion.PromotionChanged;
 import com.yuanyuan.promotion.api.Bearer;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
@@ -103,7 +104,7 @@ public class PromotionAdminService implements PromotionAdminApi {
             fillPromotion(r, cmd, rules, bearer);
             r.usedAmount = BigDecimal.ZERO;
             r.giftUsed = 0;
-            r.currency = "USD";
+            r.currency = SiteContext.currencyCode();
             r.priority = 0;
             r.status = PromotionStatus.DRAFT.name();
             r.budgetAlerted = 0;
@@ -301,7 +302,7 @@ public class PromotionAdminService implements PromotionAdminApi {
             t.id = ids.nextId();
             t.sellerId = cmd.sellerId();
             fillTemplate(t, cmd);
-            t.currency = "USD";
+            t.currency = SiteContext.currencyCode();
             t.issuedCount = 0;
             t.usedAmount = BigDecimal.ZERO;
             t.status = TemplateStatus.DRAFT.name();

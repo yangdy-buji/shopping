@@ -14,6 +14,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.pricing.core.AmountComponent;
@@ -125,8 +126,12 @@ class OrderFactsService {
         Map<Long, Quantity[]> lineQty = new HashMap<>();
         for (LocalAmountRow r : orders.localLineAmounts(orderNo, exclude)) {
             int idx = REFUNDED.equals(r.status) ? 0 : 1;
-            lineAmounts.computeIfAbsent(r.itemId, k -> new Money[] {Money.zero(), Money.zero()})[idx] =
-                    Money.usd(nz(r.amount));
+            lineAmounts
+                            .computeIfAbsent(
+                                    r.itemId, k -> new Money[] {
+                                        Money.zero(SiteContext.currency()), Money.zero(SiteContext.currency())
+                                    })[idx] =
+                    Money.of(nz(r.amount), SiteContext.currency());
             lineQty.computeIfAbsent(r.itemId, k -> new Quantity[] {Quantity.ZERO, Quantity.ZERO})[idx] =
                     new Quantity(nz(r.quantity));
         }
@@ -137,22 +142,23 @@ class OrderFactsService {
             target.computeIfAbsent(r.itemId, k -> new HashMap<>())
                     .merge(
                             RefundMath.key(AmountComponent.valueOf(r.component), r.sourceId),
-                            Money.usd(nz(r.amount)),
+                            Money.of(nz(r.amount), SiteContext.currency()),
                             Money::plus);
         }
-        Money orderSucceeded = Money.zero();
-        Money orderInFlight = Money.zero();
+        Money orderSucceeded = Money.zero(SiteContext.currency());
+        Money orderInFlight = Money.zero(SiteContext.currency());
         for (LocalAmountRow r : orders.localOrderAmounts(orderNo, exclude)) {
             if (REFUNDED.equals(r.status)) {
-                orderSucceeded = Money.usd(nz(r.amount));
+                orderSucceeded = Money.of(nz(r.amount), SiteContext.currency());
             } else {
-                orderInFlight = Money.usd(nz(r.amount));
+                orderInFlight = Money.of(nz(r.amount), SiteContext.currency());
             }
         }
 
         Map<Long, LineFacts> lines = new LinkedHashMap<>();
         for (LineBalance b : refundable.lines()) {
-            Money[] la = lineAmounts.getOrDefault(b.itemId(), new Money[] {Money.zero(), Money.zero()});
+            Money[] la = lineAmounts.getOrDefault(
+                    b.itemId(), new Money[] {Money.zero(SiteContext.currency()), Money.zero(SiteContext.currency())});
             Quantity[] lq = lineQty.getOrDefault(b.itemId(), new Quantity[] {Quantity.ZERO, Quantity.ZERO});
             Money refunded = RefundMath.max(b.refundedAmount(), la[0]).plus(la[1]);
             Quantity tq = b.refundedQuantity() == null ? Quantity.ZERO : b.refundedQuantity();
@@ -194,7 +200,7 @@ class OrderFactsService {
             if (p == null || p.paidAmount() == null) {
                 return null;
             }
-            Money refunded = p.refundedAmount() == null ? Money.zero() : p.refundedAmount();
+            Money refunded = p.refundedAmount() == null ? Money.zero(SiteContext.currency()) : p.refundedAmount();
             return p.paidAmount().minus(refunded);
         } catch (BizException e) {
             log.warn("payment refundable unavailable for {}: {}", parentOrderNo, e.code());

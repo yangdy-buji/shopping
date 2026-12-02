@@ -6,6 +6,7 @@ import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository;
 import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.DailyAgg;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -68,7 +69,7 @@ class TrafficReportService implements TrafficReportApi {
             DailyAgg a = byDay.get(d);
             out.add(
                     a == null
-                            ? new DailyPoint(d, 0, 0, BigDecimal.ZERO, Money.zero())
+                            ? new DailyPoint(d, 0, 0, BigDecimal.ZERO, Money.zero(SiteContext.currency()))
                             : new DailyPoint(d, a.clicks(), a.sessions(), nz(a.orders()), money(a.revenue(), null)));
         }
         return out;
@@ -107,6 +108,6 @@ class TrafficReportService implements TrafficReportApi {
     private static Money money(BigDecimal amount, String currency) {
         return Money.of(
                 amount == null ? BigDecimal.ZERO : amount,
-                currency == null || currency.isBlank() ? Money.USD : Currency.getInstance(currency));
+                currency == null || currency.isBlank() ? SiteContext.currency() : Currency.getInstance(currency));
     }
 }

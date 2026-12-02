@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.promotion.api.PromotionAdminApi.PromotionStatsView;
 import com.yuanyuan.promotion.api.PromotionAdminApi.StatsQuery;
 import com.yuanyuan.promotion.api.PromotionError;
@@ -52,7 +53,7 @@ class PromotionStats {
     }
 
     public PromotionStatsView stats(StatsQuery q) {
-        Money zero = Money.zero();
+        Money zero = Money.zero(SiteContext.currency());
         QueryWrapper<PromotionUsageRow> w = new QueryWrapper<PromotionUsageRow>()
                 .in("status", List.of("USED", "RETURNED"))
                 .eq(q.sellerId() != null, "seller_id", q.sellerId());
@@ -87,7 +88,7 @@ class PromotionStats {
                     PromoCodeRow c = codes.selectById(q.refId());
                     if (c != null) {
                         issued = c.redeemedCount;
-                        budgetUsed = PromoSupport.money(c.usedAmount, "USD");
+                        budgetUsed = PromoSupport.money(c.usedAmount, SiteContext.currencyCode());
                     }
                 }
             }

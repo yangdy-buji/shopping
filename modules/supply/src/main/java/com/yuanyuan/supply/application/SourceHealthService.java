@@ -2,6 +2,7 @@ package com.yuanyuan.supply.application;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.supply.api.SourceHealthApi;
 import com.yuanyuan.supply.api.SupplyError;
 import java.math.BigDecimal;
@@ -150,7 +151,8 @@ class SourceHealthService implements SourceHealthApi {
             }
             Po p = po.getOrDefault(id, new Po(0, 0, 0));
             Paid m = paid.get(id);
-            Currency cur = Currency.getInstance(m == null || m.currency() == null ? "USD" : m.currency());
+            Currency cur =
+                    Currency.getInstance(m == null || m.currency() == null ? SiteContext.currencyCode() : m.currency());
             BigDecimal amount = m == null || m.amount() == null
                     ? BigDecimal.ZERO
                     : m.amount().setScale(2, RoundingMode.HALF_UP);

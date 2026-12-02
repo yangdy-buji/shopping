@@ -1,6 +1,7 @@
 package com.yuanyuan.promotion.application;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.promotion.api.FreeShippingRule;
 import com.yuanyuan.promotion.api.PromotionType;
 import com.yuanyuan.promotion.api.ScopeRule;
@@ -70,7 +71,7 @@ class StoreFreeShippingService implements StorePromotionApi {
 
     private static Money threshold(PromotionRule r) {
         Money t = r.freeShippingRule().threshold();
-        return t == null ? Money.usd("0") : t;
+        return t == null ? Money.of("0", SiteContext.currency()) : t;
     }
 
     /** 全店：不圈品、不排除；履约类型不限或包含实物（包邮只对实物有意义）。 */

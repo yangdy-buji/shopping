@@ -15,6 +15,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
@@ -72,7 +73,7 @@ class AftersaleController {
 
     record AfsMoneyInput(String amount, String currency) {
         Money toMoney() {
-            return amount == null ? null : Money.usd(amount);
+            return amount == null ? null : Money.of(amount, SiteContext.currency());
         }
     }
 

@@ -1,6 +1,7 @@
 package com.yuanyuan.selection.domain;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
@@ -51,9 +52,9 @@ public final class LandedCost {
         public static Params defaults() {
             return new Params(
                     new BigDecimal("0.029"),
-                    Money.usd("0.30"),
+                    Money.of("0.30", SiteContext.currency()),
                     new BigDecimal("0.05"),
-                    Money.usd("3.00"),
+                    Money.of("3.00", SiteContext.currency()),
                     new BigDecimal("0.30"),
                     new BigDecimal("4.0"));
         }
@@ -128,15 +129,15 @@ public final class LandedCost {
         if (whole.signum() < 0) {
             whole = BigDecimal.ZERO;
         }
-        return Money.usd(whole.add(CENT99));
+        return Money.of(whole.add(CENT99), SiteContext.currency());
     }
 
     /** 不高于 v 的最大 x.99（v < 0.99 时为 0）。 */
     public static Money roundDown99(Money v) {
         BigDecimal whole = v.amount().subtract(CENT99).setScale(0, RoundingMode.FLOOR);
         if (whole.signum() < 0) {
-            return Money.zero();
+            return Money.zero(SiteContext.currency());
         }
-        return Money.usd(whole.add(CENT99));
+        return Money.of(whole.add(CENT99), SiteContext.currency());
     }
 }

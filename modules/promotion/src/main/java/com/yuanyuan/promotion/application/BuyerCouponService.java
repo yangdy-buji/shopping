@@ -7,6 +7,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
@@ -448,7 +449,7 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
                             false,
                             false,
                             Quantity.ONE,
-                            Money.zero(),
+                            Money.zero(SiteContext.currency()),
                             o.tags() == null ? Set.of() : Set.copyOf(o.tags().keySet())));
         }
         return out;

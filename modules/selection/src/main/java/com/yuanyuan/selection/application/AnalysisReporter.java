@@ -3,6 +3,7 @@ package com.yuanyuan.selection.application;
 import com.yuanyuan.agent.api.AiCitation;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.selection.domain.LandedCost;
 import com.yuanyuan.selection.domain.ScoreModel;
 import com.yuanyuan.selection.domain.ScoreWeights;
@@ -292,12 +293,12 @@ class AnalysisReporter {
         out.put("verifiedPriceCount", prices.size());
         ObjectNode margins = out.putObject("marginsAtAiPrices");
         if (c.sourceCost() != null && c.shippingCost() != null) {
-            Money cost = Money.usd(c.sourceCost());
-            Money ship = Money.usd(c.shippingCost());
+            Money cost = Money.of(c.sourceCost(), SiteContext.currency());
+            Money ship = Money.of(c.shippingCost(), SiteContext.currency());
             for (String k : List.of("recommended", "low", "high")) {
                 BigDecimal p = decimal(report.path("price").path(k));
                 if (p.signum() > 0) {
-                    LandedCost.Breakdown b = LandedCost.at(cost, ship, Money.usd(p), params);
+                    LandedCost.Breakdown b = LandedCost.at(cost, ship, Money.of(p, SiteContext.currency()), params);
                     margins.putObject(k)
                             .put("price", b.price().toPlainString())
                             .put("marginAmount", b.marginAmount().toPlainString())

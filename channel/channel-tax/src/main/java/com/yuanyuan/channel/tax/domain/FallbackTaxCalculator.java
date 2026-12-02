@@ -7,10 +7,12 @@ import com.yuanyuan.channel.tax.api.TaxProvider.TaxGroup;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxLine;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.Allocator;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +50,8 @@ public final class FallbackTaxCalculator {
             sum = sum.add(b);
         }
         Map<String, Money> byLine = new LinkedHashMap<>();
-        Money groupTax = Money.usd(sum.multiply(rate).setScale(2, RoundingMode.HALF_UP));
+        Currency currency = currencyOf(group);
+        Money groupTax = Money.of(sum.multiply(rate).setScale(2, RoundingMode.HALF_UP), currency);
         if (sum.signum() > 0) {
             List<Money> parts = Allocator.allocate(groupTax, bases);
             for (int i = 0; i < group.lines().size(); i++) {
@@ -56,13 +59,23 @@ public final class FallbackTaxCalculator {
             }
         } else {
             for (TaxLine l : group.lines()) {
-                byLine.put(l.lineRef(), Money.zero());
+                byLine.put(l.lineRef(), Money.zero(currency));
             }
         }
-        Money freight = group.freightAmount() == null ? Money.zero() : group.freightAmount();
+        Money freight = group.freightAmount() == null ? Money.zero(currency) : group.freightAmount();
         Money freightTax = rates.freightTaxable(shipTo.state()) && freight.isPositive()
-                ? Money.usd(freight.amount().multiply(rate).setScale(2, RoundingMode.HALF_UP))
-                : Money.zero();
+                ? Money.of(freight.amount().multiply(rate).setScale(2, RoundingMode.HALF_UP), currency)
+                : Money.zero(currency);
         return new GroupTax(group.groupKey(), null, byLine, freightTax, Map.of(), true, null);
+    }
+
+    /** 按请求币种算（中国站设计 §5.1 第 4 条，cn-#1）：取分组里第一个金额的币种，没有金额时取站点币种。 */
+    static Currency currencyOf(TaxGroup group) {
+        for (TaxLine l : group.lines()) {
+            if (l.amount() != null) {
+                return l.amount().currency();
+            }
+        }
+        return group.freightAmount() != null ? group.freightAmount().currency() : SiteContext.currency();
     }
 }

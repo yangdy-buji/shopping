@@ -8,6 +8,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -83,12 +84,12 @@ public final class ReturnPolicyEngine {
                     30,
                     90,
                     true,
-                    Money.usd("10.00"),
-                    Money.usd("100.00"),
+                    Money.of("10.00", SiteContext.currency()),
+                    Money.of("100.00", SiteContext.currency()),
                     Duration.ofHours(48),
-                    Money.usd("100.00"),
+                    Money.of("100.00", SiteContext.currency()),
                     2,
-                    Money.usd("7.99"));
+                    Money.of("7.99", SiteContext.currency()));
         }
     }
 

@@ -8,6 +8,7 @@ import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.model.ServiceType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.PackageDelivered;
 import com.yuanyuan.events.fulfillment.WorkOrderCancelled;
 import com.yuanyuan.events.fulfillment.WorkOrderCompleted;
@@ -1230,7 +1231,7 @@ class WorkOrders {
         p.signatureRequired = false;
         p.chargeBuyer = false;
         p.claimStatus = ClaimStatus.NONE.name();
-        p.currency = "USD";
+        p.currency = SiteContext.currencyCode();
         p.status = PackageStatus.LABELED.name();
         p.voidStatus = PackageVoidStatus.NONE.name();
         p.voidAttempts = 0;

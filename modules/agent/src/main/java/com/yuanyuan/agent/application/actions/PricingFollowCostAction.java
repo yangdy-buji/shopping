@@ -13,6 +13,7 @@ import com.yuanyuan.agent.infrastructure.ActionRepository;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.ChangeRequestStatus;
 import com.yuanyuan.product.api.ChangeSource;
 import com.yuanyuan.product.api.PriceSellerApi;
@@ -214,7 +215,8 @@ class PricingFollowCostAction implements AgentAction<PricingFollowCostAction.Inp
                         key,
                         ChangeSource.AGENT,
                         reason,
-                        List.of(new PriceItem(offerId, PriceType.REGULAR, Money.usd(amount), null, null)),
+                        List.of(new PriceItem(
+                                offerId, PriceType.REGULAR, Money.of(amount, SiteContext.currency()), null, null)),
                         operatorId));
         PriceItemResult r = result.items().getFirst();
         if (r.status() == ChangeRequestStatus.NEED_CONFIRM) {
