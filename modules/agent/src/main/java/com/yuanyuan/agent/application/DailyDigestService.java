@@ -11,6 +11,7 @@ import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.i18n.DefaultMessages;
+import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.inventory.api.StockManageApi;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.report.api.OpsDashboardApi;
@@ -66,7 +67,11 @@ public class DailyDigestService {
     static final int PROMPT_VERSION = 1;
     static final String NO_INTERPRETATION_KEY = "AGT_DIGEST.NO_INTERPRETATION";
     static final long SELLER_ID = 1L;
-    static final BizContext BIZ = BizContext.of("self.vsmall.2c");
+    /** 本站点的自营身份（站点身份见 {@link SiteIdentity}，变更 cn-#3）。 */
+    static BizContext biz() {
+        return BizContext.of(SiteIdentity.self());
+    }
+
     static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
     static final int SUPPLY_LIST_CAP = 200;
     static final int LOW_STOCK_SAMPLE = 5;
@@ -281,7 +286,7 @@ public class DailyDigestService {
         AiCallResult r;
         try {
             r = ai.complete(new AiCallCommand(
-                    BIZ, "finance", PROMPT, PROMPT, PROMPT_VERSION, input, Optional.of(SCHEMA), "STANDARD"));
+                    biz(), "finance", PROMPT, PROMPT, PROMPT_VERSION, input, Optional.of(SCHEMA), "STANDARD"));
         } catch (BizException e) {
             log.info("daily digest without AI commentary: {}", e.code());
             return new Interpretation(null, e.code());

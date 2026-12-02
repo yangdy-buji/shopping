@@ -3,6 +3,7 @@ package com.yuanyuan.growth.application;
 import com.yuanyuan.agent.api.AssetApi;
 import com.yuanyuan.agent.api.AssetApi.AssetView;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.events.growth.PostPublishFailed;
 import com.yuanyuan.growth.api.Platform;
@@ -68,7 +69,10 @@ public class PublishExecutor {
     static final Duration MEDIA_RETRY = Duration.ofMinutes(5);
     static final int MEDIA_MAX_DEFERS = 24;
     static final Duration POLL_GIVE_UP = Duration.ofHours(24);
-    static final String EVENT_BIZ_CODE = "self.vsmall.2c";
+
+    static String eventBizCode() {
+        return SiteIdentity.self();
+    }
 
     /** 一次处理的结果（测试与任务日志用）。 */
     public enum Result {
@@ -386,7 +390,7 @@ public class PublishExecutor {
                     v.id(),
                     platform.name(),
                     reasonOf(error),
-                    EVENT_BIZ_CODE));
+                    eventBizCode()));
             return true;
         }));
         if (done) {

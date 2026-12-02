@@ -193,7 +193,7 @@ public class ClaimTracker {
                 c.supplierId(),
                 Money.of(amount, cur),
                 type,
-                po == null ? SupplySettings.DROPSHIP_IDENTITY : po.bizCode()));
+                po == null ? SupplySettings.dropshipIdentity() : po.bizCode()));
         exceptions.closeOpen(AftersaleClaimListener.CLAIM_PENDING, SupplyExceptions.REF_CLAIM, c.claimNo(), type);
         if ("REJECTED".equals(type)) {
             exceptions.open(

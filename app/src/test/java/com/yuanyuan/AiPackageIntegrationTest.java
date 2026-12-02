@@ -55,8 +55,8 @@ class AiPackageIntegrationTest {
         List<String> props = new ArrayList<>(List.of(
                 "shop.spi.plugins-dir=" + Path.of("target/payment-plugins").toAbsolutePath(),
                 "shop.spi.work-dir=" + tmp.resolve("work"),
-                "shop.biz.identities[2c].capabilities.ai.providers[0]=claude",
-                "shop.biz.identities[2c].capabilities.ai.settings.claude.connection=anthropic-main",
+                "shop.biz.identities[vsmall.2c].capabilities.ai.providers[0]=claude",
+                "shop.biz.identities[vsmall.2c].capabilities.ai.settings.claude.connection=anthropic-main",
                 "shop.biz.connections.anthropic-main.provider=claude",
                 "shop.biz.connections.anthropic-main.credentials.apiKey=env:N1_ZIP_TEST_KEY",
                 "shop.biz.connections.anthropic-main.settings.base-url=" + stub.baseUrl(),

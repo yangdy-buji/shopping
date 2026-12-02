@@ -295,7 +295,7 @@ class SourceCatalogService implements SourceCatalogApi {
                     productId,
                     cmd.extProductId(),
                     cmd.imageUrls(),
-                    SupplySettings.DROPSHIP_IDENTITY));
+                    SupplySettings.dropshipIdentity()));
         }
         return getProduct(productId);
     }

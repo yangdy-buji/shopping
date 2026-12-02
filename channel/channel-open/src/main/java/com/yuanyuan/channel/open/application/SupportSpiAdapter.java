@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory;
  * <ul>
  *   <li>provider 编码（M2-1）：库里与对外仍是大写（{@code STUB}，收件箱、调用记录、工单绑定的口径不变），选包时转小写（{@code stub}）
  *   <li>业务身份：webhook 与侧栏进来时还没有工单，回写字段与删除会话的门面不带身份（{@code SupportToolApi} 签名不变），一律用站点身份
- *       {@code shop.biz.site-identity}（缺省 {@code vsmall.2c}）；连接按身份上 {@code capabilities.support.settings.<code>.connection} 或默认连接选，
+ *       {@code shop.biz.site-identity}（启动时写入 {@code SiteIdentity}，美国站 {@code vsmall.2c}）；连接按身份上 {@code capabilities.support.settings.<code>.connection} 或默认连接选，
  *       新 webhook 路径带连接 id 时用指定的连接
  *   <li>错误：{@code INVALID_REQUEST} 带 {@link SupportReasons} 原因码 → CHANNEL_OPEN_SIGNATURE_INVALID（载荷不合规与字段过长沿用文案变体
  *       {@code malformedPayload}、{@code malformedPayloadFieldTooLong}）；连接不存在或不属于该工具（不带原因码的请求非法）同样按验签失败，不暴露连接是否存在；

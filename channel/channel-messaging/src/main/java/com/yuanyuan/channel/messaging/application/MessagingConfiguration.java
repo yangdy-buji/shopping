@@ -58,7 +58,7 @@ class MessagingConfiguration {
                 routes.put(c, v);
             }
         }
-        String site = env.getProperty("shop.biz.site-identity", "vsmall.2c");
+        String site = com.yuanyuan.common.site.SiteIdentity.code();
         List<ChannelProvider> all = new ArrayList<>(providers);
         routes.forEach((channel, route) -> {
             String code = route.trim();

@@ -11,6 +11,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.cs.api.CaseSummaryView;
 import com.yuanyuan.cs.api.OpsCaseApi;
 import com.yuanyuan.cs.api.OpsCaseApi.CaseQueueQuery;
@@ -237,7 +238,7 @@ final class PatrolRules {
         @Override
         public List<PatrolFinding> find(Instant now) {
             BigDecimal floor = decimal(config, "selection.margin.floor", "0.30");
-            BigDecimal maxPct = policies.effectiveLimits("pricing.follow-cost", "self.vsmall.2c")
+            BigDecimal maxPct = policies.effectiveLimits("pricing.follow-cost", SiteIdentity.self())
                     .getOrDefault("maxPctPerChange", new BigDecimal("0.05"));
             List<PatrolFinding> out = new ArrayList<>();
             for (Map.Entry<Long, OfferSourceHealth> e : data.health(now).entrySet()) {

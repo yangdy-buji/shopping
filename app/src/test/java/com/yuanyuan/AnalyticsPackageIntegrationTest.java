@@ -60,8 +60,8 @@ class AnalyticsPackageIntegrationTest {
                         "shop.spi.plugins-dir="
                                 + Path.of("target/payment-plugins").toAbsolutePath(),
                         "shop.spi.work-dir=" + tmp.resolve("work"),
-                        "shop.biz.identities[2c].capabilities.analytics.providers[0]=posthog",
-                        "shop.biz.identities[2c].capabilities.analytics.settings.posthog.connection=posthog-main",
+                        "shop.biz.identities[vsmall.2c].capabilities.analytics.providers[0]=posthog",
+                        "shop.biz.identities[vsmall.2c].capabilities.analytics.settings.posthog.connection=posthog-main",
                         "shop.biz.connections.posthog-main.provider=posthog",
                         "shop.biz.connections.posthog-main.credentials.projectKey=env:K2_ZIP_PROJECT_KEY",
                         "shop.biz.connections.posthog-main.credentials.personalApiKey=env:K2_ZIP_PERSONAL_KEY",

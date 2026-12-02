@@ -80,7 +80,7 @@ public class SourceStockApplier {
                 total,
                 observedAt,
                 bindings.stream().map(BindingRow::offerId).distinct().toList(),
-                SupplySettings.DROPSHIP_IDENTITY));
+                SupplySettings.dropshipIdentity()));
         return synced;
     }
 

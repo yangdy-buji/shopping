@@ -16,7 +16,7 @@ class SupportToolConfiguration {
 
     @Bean
     SupportProvider stubSupportTool(
-            SpiInvoker invoker, @Value("${shop.biz.site-identity:vsmall.2c}") String siteIdentity) {
+            SpiInvoker invoker, @Value("#{T(com.yuanyuan.common.site.SiteIdentity).code()}") String siteIdentity) {
         return new SupportSpiAdapter(invoker, "STUB", siteIdentity);
     }
 }

@@ -202,7 +202,7 @@ public class SupplierEventHandler {
                         .map(BindingRow::offerId)
                         .distinct()
                         .toList(),
-                SupplySettings.DROPSHIP_IDENTITY));
+                SupplySettings.dropshipIdentity()));
         return null;
     }
 
@@ -237,7 +237,7 @@ public class SupplierEventHandler {
                 d.sourceProductId(),
                 variants.stream().map(VariantRow::extVariantId).toList(),
                 offers,
-                SupplySettings.DROPSHIP_IDENTITY));
+                SupplySettings.dropshipIdentity()));
         return null;
     }
 

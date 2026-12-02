@@ -89,7 +89,7 @@ public class TrendSourceCatalog {
         if (source.platformDefault()) {
             return fn.apply(source.provider(), PlatformContexts.of(source.code(), settings, budget, clock));
         }
-        return spi.provider(TrendSourceProvider.class, PlatformContexts.BIZ)
+        return spi.provider(TrendSourceProvider.class, PlatformContexts.biz())
                 .byCode(source.code())
                 .call(fn);
     }
@@ -120,7 +120,7 @@ public class TrendSourceCatalog {
         List<Source> found = new ArrayList<>();
         for (String code : codes) {
             try {
-                Source s = spi.provider(TrendSourceProvider.class, PlatformContexts.BIZ)
+                Source s = spi.provider(TrendSourceProvider.class, PlatformContexts.biz())
                         .byCode(code)
                         .call(p -> new Source(
                                 code,

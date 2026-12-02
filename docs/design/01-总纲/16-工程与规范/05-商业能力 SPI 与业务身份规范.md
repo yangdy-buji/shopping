@@ -96,7 +96,7 @@ bmf 需要改造的：
 2b                              面向企业（预留）
 ```
 
-中国站（2026-12-02 用户批准，23 页）：`2c` 下新增站点 `vsmallcn.2c`（`self.vsmallcn.2c` 及 `dropship.` / `voucher.` / `credential.` 子身份），由中国站部署（profile `cn`）使用。为避免中国站继承美国站的提供方，根 `2c` 上的全部能力绑定（tax、messaging、logistics、ai、analytics、trend、publish）下移到 `vsmall.2c`，根只留场景包与平台默认包；站点段由 `shop.biz.site-identity` 决定，不再是常量；启动时校验本站点子树每个可下单身份能解析出支付、物流、税（变更 cn-#3、#5，未实现）。
+中国站（2026-12-02 用户批准，23 页）：`2c` 下新增站点 `vsshop.2c`（`self.vsshop.2c` 及 `dropship.` / `voucher.` / `credential.` 子身份），由中国站部署（profile `cn`）使用。为避免中国站继承美国站的提供方，根 `2c` 上的全部能力绑定（tax、messaging、logistics、ai、analytics、trend、publish）下移到 `vsmall.2c`，根只留场景包与平台默认包；站点段由 `shop.biz.site-identity` 决定，不再是常量；启动时校验本站点子树每个可下单身份的支付、物流、税绑定与连接（只校验配置，不含 `2b`，变更 cn-#3、#5、#19；C0-1 已实现：站点身份显式化、字面量收口、根绑定下移、启动校验）。
 
 各段含义固定为：`[业务形态.]商家.站点.模式`。业务形态一段可省略，省略时表示该商家的普通实物业务。
 

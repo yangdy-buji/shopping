@@ -1,5 +1,6 @@
 package com.yuanyuan.selection.application.sources;
 
+import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.spi.BizContext;
 import com.yuanyuan.spi.CallBudget;
 import com.yuanyuan.spi.CallContext;
@@ -19,14 +20,18 @@ import java.util.function.Supplier;
  */
 public final class PlatformContexts {
 
-    public static final BizContext BIZ = BizContext.of("self.vsmall.2c");
+    /** 本站点的自营身份（变更 cn-#3）。 */
+    public static BizContext biz() {
+        return BizContext.of(SiteIdentity.self());
+    }
+
     static final Duration DEADLINE = Duration.ofMinutes(10);
 
     private PlatformContexts() {}
 
     public static CallContext of(String code, Map<String, String> settings, CallBudget budget, Clock clock) {
         return new CallContext(
-                BIZ,
+                biz(),
                 new ConnectionRef("platform-" + code, "", ConnectionRef.Environment.LIVE),
                 name -> Optional.empty(),
                 new LocalTokens(),

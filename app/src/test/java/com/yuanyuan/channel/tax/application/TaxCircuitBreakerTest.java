@@ -107,8 +107,8 @@ class TaxCircuitBreakerTest {
                         "shop.spi.plugins-dir="
                                 + Path.of("target/payment-plugins").toAbsolutePath(),
                         "shop.spi.work-dir=" + tmp.resolve("work"),
-                        "shop.biz.identities[2c].capabilities.tax.providers[0]=stripe-tax",
-                        "shop.biz.identities[2c].capabilities.tax.settings.stripe-tax.connection=stripe-tax-main",
+                        "shop.biz.identities[vsmall.2c].capabilities.tax.providers[0]=stripe-tax",
+                        "shop.biz.identities[vsmall.2c].capabilities.tax.settings.stripe-tax.connection=stripe-tax-main",
                         "shop.biz.connections.stripe-tax-main.provider=stripe-tax",
                         "shop.biz.connections.stripe-tax-main.credentials.apiKey=env:TAX_TEST_KEY",
                         "shop.biz.connections.stripe-tax-main.settings.base-url=" + server.baseUrl(),

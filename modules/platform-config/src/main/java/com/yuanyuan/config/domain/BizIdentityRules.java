@@ -2,6 +2,7 @@ package com.yuanyuan.config.domain;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.config.api.ConfigError;
 import com.yuanyuan.config.api.ShipNodeType;
 import com.yuanyuan.spi.BizIdentity;
@@ -15,8 +16,10 @@ public final class BizIdentityRules {
     /** 自营商家（一期唯一卖家）。 */
     public static final long SELF_SELLER_ID = 1L;
 
-    /** 站点与模式段（目前只有一个站点，不按域名识别）。 */
-    public static final String SITE_AND_MODE = "vsmall.2c";
+    /** 站点与模式段：本部署的站点身份（{@code shop.biz.site-identity}，美国站 {@code vsmall.2c}、中国站 {@code vsshop.2c}；变更 cn-#3）。 */
+    public static String siteAndMode() {
+        return SiteIdentity.code();
+    }
 
     private BizIdentityRules() {}
 
@@ -27,7 +30,7 @@ public final class BizIdentityRules {
         }
         String seller = sellerId == SELF_SELLER_ID ? "self" : "s" + sellerId;
         String form = form(FulfillmentType.orPhysical(fulfillmentType), shipNodeType);
-        return BizIdentity.of((form == null ? "" : form + ".") + seller + "." + SITE_AND_MODE);
+        return BizIdentity.of((form == null ? "" : form + ".") + seller + "." + siteAndMode());
     }
 
     /**
@@ -50,7 +53,7 @@ public final class BizIdentityRules {
             }
             return id;
         }
-        throw new IllegalStateException("biz identity registry has no root for " + SITE_AND_MODE);
+        throw new IllegalStateException("biz identity registry has no root for " + siteAndMode());
     }
 
     /** 业务形态段：券与凭证不发货，优先于发货节点；供应商虚拟仓发货为 dropship；其余（含上门服务）不加段。 */

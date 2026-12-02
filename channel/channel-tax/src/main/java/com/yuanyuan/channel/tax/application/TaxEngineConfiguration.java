@@ -23,7 +23,8 @@ class TaxEngineConfiguration {
 
     @Bean
     @ConditionalOnExpression("!'${shop.channel.tax.stripe.api-key:}'.isBlank()")
-    SpiTaxEngine spiTaxEngine(SpiInvoker invoker, @Value("${shop.biz.site-identity:vsmall.2c}") String siteIdentity) {
+    SpiTaxEngine spiTaxEngine(
+            SpiInvoker invoker, @Value("#{T(com.yuanyuan.common.site.SiteIdentity).code()}") String siteIdentity) {
         invoker.registerBreaker(TaxEngineProvider.class, STRIPE_TAX, null, "");
         return new SpiTaxEngine(invoker, siteIdentity);
     }

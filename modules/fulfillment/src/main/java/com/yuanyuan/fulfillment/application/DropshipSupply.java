@@ -1,5 +1,6 @@
 package com.yuanyuan.fulfillment.application;
 
+import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
@@ -31,7 +32,10 @@ class DropshipSupply {
 
     private static final Logger log = LoggerFactory.getLogger(DropshipSupply.class);
     /** 业务身份缺失（存量）时按直发身份交给供应链（供应链要求非空）。 */
-    static final String DROPSHIP_BIZ = "dropship.self.vsmall.2c";
+    /** 本站点的自营直发身份（变更 cn-#3）。 */
+    static String dropshipBiz() {
+        return SiteIdentity.dropshipSelf();
+    }
 
     private final PurchaseOrderApi purchaseOrders;
     private final FulfillmentStore s;
@@ -162,7 +166,7 @@ class DropshipSupply {
     }
 
     static String biz(DeliveryOrderRow d) {
-        return d.bizCode == null || d.bizCode.isBlank() ? DROPSHIP_BIZ : d.bizCode;
+        return d.bizCode == null || d.bizCode.isBlank() ? dropshipBiz() : d.bizCode;
     }
 
     /** 指标 shop.fulfillment.dropship{step, outcome, biz}：step = handoff / cancel / address / ship / delay。 */

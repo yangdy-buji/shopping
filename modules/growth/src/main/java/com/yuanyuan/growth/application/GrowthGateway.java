@@ -5,6 +5,7 @@ import com.yuanyuan.agent.api.ActionRequest;
 import com.yuanyuan.agent.api.ActionSubmitResult;
 import com.yuanyuan.agent.api.InboxApi;
 import com.yuanyuan.agent.api.InboxApi.InboxItemView;
+import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.spi.BizContext;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -23,7 +24,11 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class GrowthGateway {
 
-    public static final BizContext BIZ = BizContext.of("self.vsmall.2c");
+    /** 本站点的自营身份（变更 cn-#3）。 */
+    public static BizContext biz() {
+        return BizContext.of(SiteIdentity.self());
+    }
+
     public static final String POST_PUBLISH = "post.publish";
     public static final String POST_RESUME = "post.resume";
     public static final String VARIANT_RETRY = "post.variant.retry";
@@ -61,7 +66,7 @@ public class GrowthGateway {
 
     private ActionSubmitResult send(String actionCode, String inputJson, String source, String key) {
         return gateway.getObject()
-                .submit(new ActionRequest(actionCode, BIZ, inputJson, source, null, null, key, false));
+                .submit(new ActionRequest(actionCode, biz(), inputJson, source, null, null, key, false));
     }
 
     public Optional<InboxItemView> pending(String actionCode, String target) {
