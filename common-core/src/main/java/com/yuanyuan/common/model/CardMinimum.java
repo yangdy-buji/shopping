@@ -9,7 +9,7 @@ import com.yuanyuan.common.Money;
 public final class CardMinimum {
 
     /** 卡支付最低应付金额（USD）。 */
-    public static final Money USD = Money.usd("0.50");
+    public static final Money USD = Money.of("0.50", Money.USD);
 
     private CardMinimum() {}
 

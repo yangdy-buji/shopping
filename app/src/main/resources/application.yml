@@ -268,6 +268,9 @@ shop:
   #   biz.default-connections.<能力>.<code>: <连接 id>
   #   biz.identities."[<身份>]".scenes: [<场景>...]（平台 SPI 计划 R4）：启用的场景包，沿身份树继承；子身份写 -<场景> 停用（只影响它及其子身份）。
   #   配置引用了镜像里没有（或加载失败）的场景包时启动失败；两个场景包在同一个「取第一个」扩展点上都有实现时须在 spi.scene-order.<扩展点简名> 声明先后。
+  site:
+    # 本部署的币种（中国站设计 §5.1，变更 cn-#1）：启动时写入 SiteContext，新建金额与写库的 currency 列用它；只接受两位小数的 ISO 4217 币种。中国站 profile cn 设 CNY
+    currency: USD
   biz:
     # 本部署的站点身份（中国站设计 §5.3，变更 cn-#3）：业务身份「站点.模式」段的唯一来源，启动时写入 SiteIdentity；中国站 profile cn 设 vsshop.2c
     site-identity: vsmall.2c

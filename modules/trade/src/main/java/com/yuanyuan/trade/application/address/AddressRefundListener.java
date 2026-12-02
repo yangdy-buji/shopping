@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.address;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.payment.RefundFailed;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.AdjustmentSplit;
@@ -123,7 +124,9 @@ class AddressRefundListener {
             if (orderNo.equals(f.orderNo())) {
                 return Map.of(
                         orderNo,
-                        Money.usd(f.afterFreight().add(f.afterShippingPromo()).max(BigDecimal.ZERO)));
+                        Money.of(
+                                f.afterFreight().add(f.afterShippingPromo()).max(BigDecimal.ZERO),
+                                SiteContext.currency()));
             }
         }
         return Map.of();
@@ -162,7 +165,11 @@ class AddressRefundListener {
             for (RefundLedger.Entry en : entries) {
                 splits.merge(
                         en.component() + "|" + en.sourceId(),
-                        new AdjustmentSplit(en.component(), en.sourceId(), en.bearer(), Money.usd(en.amount())),
+                        new AdjustmentSplit(
+                                en.component(),
+                                en.sourceId(),
+                                en.bearer(),
+                                Money.of(en.amount(), SiteContext.currency())),
                         (a, b) -> new AdjustmentSplit(
                                 a.component(),
                                 a.sourceId(),

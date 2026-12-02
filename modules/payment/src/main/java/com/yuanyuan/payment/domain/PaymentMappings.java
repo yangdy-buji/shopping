@@ -2,6 +2,7 @@ package com.yuanyuan.payment.domain;
 
 import com.yuanyuan.channel.payment.api.ChannelStatus;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.payment.api.FailReason;
 import com.yuanyuan.payment.api.PaymentMethodType;
 import com.yuanyuan.payment.api.TxnStatus;
@@ -73,7 +74,9 @@ public final class PaymentMappings {
     // ---------- 金额与时间 ----------
 
     public static Money money(BigDecimal amount, String currency) {
-        return amount == null ? null : Money.of(amount, Currency.getInstance(currency == null ? "USD" : currency));
+        return amount == null
+                ? null
+                : Money.of(amount, Currency.getInstance(currency == null ? SiteContext.currencyCode() : currency));
     }
 
     public static LocalDateTime utc(Instant i) {

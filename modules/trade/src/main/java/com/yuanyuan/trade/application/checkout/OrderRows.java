@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.pricing.core.PriceResult;
@@ -141,7 +142,7 @@ final class OrderRows {
         p.bizType = "NORMAL";
         List<Long> cartItemIds = cartItemIds(s);
         p.cartItemIds = cartItemIds.isEmpty() ? null : TradeJson.write(cartItemIds);
-        p.currency = "USD";
+        p.currency = SiteContext.currencyCode();
         PriceResult.Totals t = r.totals();
         p.totalItemAmount = t.item().amount();
         p.totalDiscount = t.discount().plus(t.shippingDiscount()).amount();
@@ -221,8 +222,8 @@ final class OrderRows {
         o.flowVersion = BuiltinFlow.FLOW_VERSION;
         o.stage = BuiltinFlow.stageOf(OrderStatus.WAIT_PAY);
         o.stageEnteredAt = nowDb;
-        o.currency = "USD";
-        Money zero = Money.zero();
+        o.currency = SiteContext.currencyCode();
+        Money zero = Money.zero(SiteContext.currency());
         o.itemAmount = (gr == null ? zero : gr.itemAmount()).amount();
         o.discountAmount = (gr == null ? zero : gr.discount()).amount();
         o.freightAmount = (gr == null ? zero : gr.freight()).amount();
@@ -311,7 +312,7 @@ final class OrderRows {
         it.payAmount = lr.payAmount().amount();
         it.refundedAmount = BigDecimal.ZERO;
         it.refundedQuantity = BigDecimal.ZERO;
-        it.currency = "USD";
+        it.currency = SiteContext.currencyCode();
         it.aftersaleStatus = "NONE";
         it.createdAt = nowDb;
         it.updatedAt = nowDb;

@@ -8,6 +8,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.trade.api.CloseReason;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OpsOrderApi;
@@ -388,7 +389,7 @@ final class AdminOrderServices {
         }
 
         private static Money money(java.math.BigDecimal v) {
-            return Money.usd(v == null ? java.math.BigDecimal.ZERO : v);
+            return Money.of(v == null ? java.math.BigDecimal.ZERO : v, SiteContext.currency());
         }
 
         private static QueryWrapper<TradeOrderRow> filter(OpsOrderQuery query) {

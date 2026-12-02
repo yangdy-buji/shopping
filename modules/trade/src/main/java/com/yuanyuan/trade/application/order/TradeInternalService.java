@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.order;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.ComponentBalance;
 import com.yuanyuan.pricing.core.ItemType;
@@ -79,7 +80,9 @@ class TradeInternalService implements TradeInternalApi {
             if (itemIds != null && !itemIds.isEmpty() && !itemIds.contains(i.itemId)) {
                 continue;
             }
-            Money giftValue = "GIFT".equals(i.itemType) ? Money.usd(i.itemAmount) : Money.zero();
+            Money giftValue = "GIFT".equals(i.itemType)
+                    ? Money.of(i.itemAmount, SiteContext.currency())
+                    : Money.zero(SiteContext.currency());
             items.add(new ItemForAftersale(
                     i.itemId,
                     ItemType.valueOf(i.itemType),
@@ -92,9 +95,9 @@ class TradeInternalService implements TradeInternalApi {
                     giftValue,
                     new Quantity(i.quantity),
                     new Quantity(nz(i.refundedQuantity)),
-                    Money.usd(i.payAmount),
-                    Money.usd(nz(i.refundedAmount)),
-                    Money.usd(nz(i.taxAmount)),
+                    Money.of(i.payAmount, SiteContext.currency()),
+                    Money.of(nz(i.refundedAmount), SiteContext.currency()),
+                    Money.of(nz(i.taxAmount), SiteContext.currency()),
                     i.afterSalePolicy,
                     shippedAt,
                     instant(i.signedAt),
@@ -109,10 +112,10 @@ class TradeInternalService implements TradeInternalApi {
         ext.putAll(TradeJson.readStringMap(o.extAttrs));
         Money freightPaid =
                 sum(details, d -> d.itemId == null && ("FREIGHT".equals(d.type) || "SHIPPING_PROMO".equals(d.type)));
-        Money freightRefunded = Money.zero();
+        Money freightRefunded = Money.zero(SiteContext.currency());
         for (RefundDetailRow r : refunded) {
             if (r.itemId == 0 && ("FREIGHT".equals(r.component) || "SHIPPING_PROMO".equals(r.component))) {
-                freightRefunded = freightRefunded.plus(Money.usd(r.amount));
+                freightRefunded = freightRefunded.plus(Money.of(r.amount, SiteContext.currency()));
             }
         }
         return new OrderForAftersaleView(
@@ -160,13 +163,13 @@ class TradeInternalService implements TradeInternalApi {
                     i.parentItemId,
                     new Quantity(i.quantity),
                     new Quantity(nz(i.refundedQuantity)),
-                    Money.usd(i.payAmount),
-                    Money.usd(nz(i.refundedAmount)),
+                    Money.of(i.payAmount, SiteContext.currency()),
+                    Money.of(nz(i.refundedAmount), SiteContext.currency()),
                     components(details, refunded, i.itemId)));
         }
         List<ComponentBalance> freightComponents = components(details, refunded, null);
-        Money paid = Money.zero();
-        Money freightRefunded = Money.zero();
+        Money paid = Money.zero(SiteContext.currency());
+        Money freightRefunded = Money.zero(SiteContext.currency());
         for (ComponentBalance c : freightComponents) {
             paid = paid.plus(c.original());
             freightRefunded = freightRefunded.plus(c.refunded());
@@ -175,8 +178,8 @@ class TradeInternalService implements TradeInternalApi {
                 o.orderNo,
                 o.parentOrderNo,
                 o.payNo,
-                Money.usd(o.payAmount),
-                Money.usd(nz(o.refundedAmount)),
+                Money.of(o.payAmount, SiteContext.currency()),
+                Money.of(nz(o.refundedAmount), SiteContext.currency()),
                 new FreightBalance(paid, freightRefunded, freightComponents),
                 lines);
     }
@@ -199,8 +202,8 @@ class TradeInternalService implements TradeInternalApi {
                             AmountComponent.valueOf(d.type),
                             source,
                             d.bearer,
-                            Money.usd(d.amount),
-                            Money.zero(),
+                            Money.of(d.amount, SiteContext.currency()),
+                            Money.zero(SiteContext.currency()),
                             d.purpose),
                     (a, b) -> new ComponentBalance(
                             a.component(),
@@ -225,7 +228,7 @@ class TradeInternalService implements TradeInternalApi {
                                 c.sourceId(),
                                 c.bearer(),
                                 c.original(),
-                                c.refunded().plus(Money.usd(r.amount)),
+                                c.refunded().plus(Money.of(r.amount, SiteContext.currency())),
                                 c.purpose()));
             }
         }
@@ -238,10 +241,10 @@ class TradeInternalService implements TradeInternalApi {
     }
 
     private static Money sum(List<AmountDetailRow> details, java.util.function.Predicate<AmountDetailRow> p) {
-        Money m = Money.zero();
+        Money m = Money.zero(SiteContext.currency());
         for (AmountDetailRow d : details) {
             if (p.test(d)) {
-                m = m.plus(Money.usd(d.amount));
+                m = m.plus(Money.of(d.amount, SiteContext.currency()));
             }
         }
         return m;

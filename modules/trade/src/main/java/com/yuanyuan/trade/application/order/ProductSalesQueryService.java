@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.order;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.trade.api.ProductSalesQueryApi;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -60,7 +61,8 @@ class ProductSalesQueryService implements ProductSalesQueryApi {
                 .param("from", LocalDateTime.ofInstant(from, ZoneOffset.UTC))
                 .param("to", LocalDateTime.ofInstant(to, ZoneOffset.UTC))
                 .query((rs, n) -> {
-                    String cur = rs.getString("currency") == null ? "USD" : rs.getString("currency");
+                    String cur =
+                            rs.getString("currency") == null ? SiteContext.currencyCode() : rs.getString("currency");
                     return Map.entry(
                             rs.getLong("offer_id"),
                             new OfferSales(

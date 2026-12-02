@@ -53,3 +53,8 @@
 
 ## 中国站 C0-1（变更 cn-#3、cn-#19）
 - `common.site.SiteIdentity`：本部署的站点身份（「站点.模式」，美国站 `vsmall.2c`、中国站 `vsshop.2c`），进程级只写一次（换值抛异常），由 shop-common 的环境后处理器按 `shop.biz.site-identity` 写入；未初始化（不经 Spring 的单元测试）取美国站。`self()` / `dropshipSelf()` / `inSite()`。**不要再写 `"self.vsmall.2c"` 之类字面量**，用它拼；测试 `site/SiteIdentityTest`
+
+## 中国站 C0-2（变更 cn-#1、cn-#21）
+- `Money` 接受两位小数的 ISO 4217 币种（`Money.supported`），零位 / 三位小数拒绝；混币种 plus / minus / compareTo 抛 IllegalArgumentException；`Money.of(String, Currency)`。`usd(...)` 与无参 `zero()` 只留给未迁移的模块与测试
+- `common.site.SiteContext`：站点币种（`shop.site.currency`，缺省 USD），进程级只写一次，同 `SiteIdentity`；`currency()` / `currencyCode()`；测试 `site/SiteContextTest`
+- `model.CardMinimum` 仍只对 USD 生效（按币种配置在 C3-1）

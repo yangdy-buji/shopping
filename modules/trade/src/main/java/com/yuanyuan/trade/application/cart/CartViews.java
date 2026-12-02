@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.cart;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.ExtDefinitionQueryApi;
 import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.pricing.core.PriceLine;
@@ -82,7 +83,7 @@ public class CartViews {
                                         s.title(),
                                         s.mode(),
                                         "INCLUDED".equals(s.mode())
-                                                ? Money.zero()
+                                                ? Money.zero(SiteContext.currency())
                                                 : servicePrices.get(s.serviceOfferId()),
                                         "INCLUDED".equals(s.mode()) || l.serviceOfferIds.contains(s.serviceOfferId()),
                                         s.kind().deliveredByProvider()))
@@ -121,7 +122,7 @@ public class CartViews {
         Map<String, List<Long>> servicesByLine = new LinkedHashMap<>();
         Map<Long, Money> servicePrices = catalog.servicePrices(facts);
         Map<String, ExtDefinitionView> defs = extDefinitions.all();
-        Money saved = Money.zero();
+        Money saved = Money.zero(SiteContext.currency());
         for (CartModel.Line l : m.lines) {
             // 注意：这里的 max 未扣除同 offer 其他行已占的限购额度（CartService.cap 会扣），展示上限可能略宽，提交时以完整校验为准
             OfferSnapshotView o = facts.offers().get(l.offerId);
@@ -192,7 +193,7 @@ public class CartViews {
 
     /** 已勾选行的合计：CART 模式计价得出商品金额、满减、预估券（营销按买家已领券预估）、预估小计与已省。 */
     private static CartApi.CartSummary summary(PricingService.Priced priced, List<PriceLine> selected, Money saved) {
-        Money zero = Money.zero();
+        Money zero = Money.zero(SiteContext.currency());
         if (selected.isEmpty() || priced == null) {
             return new CartApi.CartSummary(0, zero, zero, zero, zero, zero);
         }

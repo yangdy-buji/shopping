@@ -8,6 +8,7 @@ import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.model.ServiceType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.config.api.ShipNodeType;
 import com.yuanyuan.events.trade.OrderCreated;
@@ -419,7 +420,7 @@ public class OrderPlacementService {
                         lr.payAmount(),
                         TradeJson.readStringMap(it.extAttrs),
                         it.tags == null ? Map.of() : TradeJson.readStringMap(it.tags),
-                        it.itemAmount == null ? null : Money.usd(it.itemAmount)));
+                        it.itemAmount == null ? null : Money.of(it.itemAmount, SiteContext.currency())));
             }
         }
         return new Written(briefs, orderExtAttrs, bizCodes);
@@ -498,7 +499,7 @@ public class OrderPlacementService {
                 req.client(),
                 req.unavailableGiftOfferIds());
         Money expectedDiscount =
-                ctx.promotionQuote().map(q -> q.totalDiscount()).orElse(Money.zero());
+                ctx.promotionQuote().map(q -> q.totalDiscount()).orElse(Money.zero(SiteContext.currency()));
         promotion.lock(new PromotionCalcApi.LockCommand(parentOrderNo, submitReq, expectedDiscount));
     }
 
@@ -527,7 +528,7 @@ public class OrderPlacementService {
                             l.productId(),
                             l.quantity(),
                             // 行金额（ITEM_PRICE）供库存拆仓时按“覆盖金额最多”选主仓
-                            lr == null ? Money.zero() : lr.itemAmount(),
+                            lr == null ? Money.zero(SiteContext.currency()) : lr.itemAmount(),
                             Set.of(),
                             coverage(ctx, l, receiver)));
         }
@@ -647,7 +648,7 @@ public class OrderPlacementService {
             row.itemId = d.lineKey() == null ? null : keys.itemIds().get(d.lineKey());
             row.type = d.component().name();
             row.amount = d.amount().amount();
-            row.currency = "USD";
+            row.currency = SiteContext.currencyCode();
             row.bearer = d.bearer();
             row.purpose = d.purpose();
             row.sourceType = d.sourceType();

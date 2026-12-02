@@ -4,6 +4,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.model.PaymentLabels;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderPaid;
@@ -94,7 +95,7 @@ class OrderPaymentListener {
             log.error("PaySucceeded for unknown parent order: parent={}, payNo={}", e.parentOrderNo(), e.payNo());
             return;
         }
-        Money expected = Money.usd(p.totalPayAmount);
+        Money expected = Money.of(p.totalPayAmount, SiteContext.currency());
         if (e.amount() == null || !e.amount().equals(expected)) {
             // 金额或币种不一致：不推进，转人工（告警）
             log.error(
@@ -178,15 +179,15 @@ class OrderPaymentListener {
                     o.fulfillmentType,
                     e.payNo(),
                     e.channelChargeId(),
-                    Money.usd(o.payAmount),
+                    Money.of(o.payAmount, SiteContext.currency()),
                     paidAt,
                     OrderEvents.details(details),
                     OrderEvents.lines(items),
-                    Money.usd(o.itemAmount),
-                    Money.usd(o.discountAmount.add(o.shippingDiscountAmount)),
-                    Money.usd(o.freightAmount),
-                    Money.usd(o.taxAmount),
-                    Money.usd(o.regulatoryFeeAmount),
+                    Money.of(o.itemAmount, SiteContext.currency()),
+                    Money.of(o.discountAmount.add(o.shippingDiscountAmount), SiteContext.currency()),
+                    Money.of(o.freightAmount, SiteContext.currency()),
+                    Money.of(o.taxAmount, SiteContext.currency()),
+                    Money.of(o.regulatoryFeeAmount, SiteContext.currency()),
                     Boolean.TRUE.equals(o.taxEstimated),
                     stats.firstPaid,
                     stats.firstPaidOfAccount,

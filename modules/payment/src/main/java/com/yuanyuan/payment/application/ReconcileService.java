@@ -7,6 +7,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.job.JobRound;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.payment.api.PaymentError;
 import com.yuanyuan.payment.api.ReconcileAdminApi;
 import com.yuanyuan.payment.domain.DualControl;
@@ -545,7 +546,7 @@ class ReconcileService implements ReconcileAdminApi {
         d.flowNo = flowNo;
         d.channelAmount = channelAmount;
         d.localAmount = localAmount;
-        d.currency = currency == null ? "USD" : currency;
+        d.currency = currency == null ? SiteContext.currencyCode() : currency;
         d.status = status;
         d.note = note == null ? null : note.length() > 255 ? note.substring(0, 255) : note;
         d.createdAt = s.nowUtc();

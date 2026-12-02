@@ -6,6 +6,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.trade.OrderAddressChanged;
 import com.yuanyuan.events.trade.OrderFeeDiffBrief;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
@@ -212,9 +213,11 @@ public class AddressChangeService {
                 plan.reasonCode(),
                 plan.entries().stream()
                         .map(e -> new BuyerOrderApi.OrderFeeDiff(
-                                e.orderNo(), Money.usd(e.freightDiff()), Money.usd(e.taxDiff())))
+                                e.orderNo(),
+                                Money.of(e.freightDiff(), SiteContext.currency()),
+                                Money.of(e.taxDiff(), SiteContext.currency())))
                         .toList(),
-                Money.usd(plan.refund()),
+                Money.of(plan.refund(), SiteContext.currency()),
                 plan.newLatest(),
                 plan.addressVersion(),
                 plan.remaining());
@@ -307,7 +310,7 @@ public class AddressChangeService {
             refundNo = requestRefund(row, first.payNo == null ? p.payNo : first.payNo);
         }
         return new BuyerOrderApi.AddressChangeResult(
-                change.changeNo(), toVersion, Money.usd(row.refundAmount), refundNo);
+                change.changeNo(), toVersion, Money.of(row.refundAmount, SiteContext.currency()), refundNo);
     }
 
     /** 本地事务：父单次数 + 1（条件更新）、各子单收货快照与 address_version（条件：版本未变、未出库）、订单日志、变更单、事件与审计。 */
@@ -371,7 +374,7 @@ public class AddressChangeService {
         row.operatorId = req.operatorId();
         row.channel = req.channel();
         row.reason = req.reason();
-        row.currency = "USD";
+        row.currency = SiteContext.currencyCode();
         row.createdAt = now;
         row.updatedAt = now;
         return row;
@@ -393,10 +396,12 @@ public class AddressChangeService {
                 neu.zip().length() < 3 ? neu.zip() : neu.zip().substring(0, 3),
                 change.crossState(),
                 plan.entries().stream()
-                        .map(e ->
-                                new OrderFeeDiffBrief(e.orderNo(), Money.usd(e.freightDiff()), Money.usd(e.taxDiff())))
+                        .map(e -> new OrderFeeDiffBrief(
+                                e.orderNo(),
+                                Money.of(e.freightDiff(), SiteContext.currency()),
+                                Money.of(e.taxDiff(), SiteContext.currency())))
                         .toList(),
-                Money.usd(plan.refund()),
+                Money.of(plan.refund(), SiteContext.currency()),
                 req.operatorType(),
                 BizCodes.commonAncestor(subs.stream().map(o -> o.bizCode).toList())));
     }
@@ -430,7 +435,7 @@ public class AddressChangeService {
                     row.changeNo,
                     payNo,
                     null,
-                    Money.usd(row.refundAmount),
+                    Money.of(row.refundAmount, SiteContext.currency()),
                     "ADDRESS_CHANGE"));
             changes.markRefund(
                     row.changeNo, v.refundNo(), "PROCESSING", LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
@@ -502,7 +507,8 @@ public class AddressChangeService {
                     TradeError.TRADE_ACTION_NOT_ALLOWED,
                     MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "requestIdUsed"));
         }
-        return new BuyerOrderApi.AddressChangeResult(r.changeNo, r.toVersion, Money.usd(r.refundAmount), r.refundNo);
+        return new BuyerOrderApi.AddressChangeResult(
+                r.changeNo, r.toVersion, Money.of(r.refundAmount, SiteContext.currency()), r.refundNo);
     }
 
     private ParentOrderRow ownedParent(long userId, String parentOrderNo) {

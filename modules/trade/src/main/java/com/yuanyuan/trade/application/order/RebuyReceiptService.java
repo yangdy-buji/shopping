@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.trade.api.BuyerOrderApi.RebuyView;
 import com.yuanyuan.trade.api.BuyerOrderApi.ReceiptOrder;
@@ -130,11 +131,11 @@ public class RebuyReceiptService {
         children.sort(Comparator.comparing(c -> c.orderNo));
         List<ReceiptOrder> out = new ArrayList<>();
         PriceBreakdownView total = null;
-        Money refunded = Money.zero();
+        Money refunded = Money.zero(SiteContext.currency());
         ReceiverSnapshot shipTo = null;
         for (TradeOrderRow c : children) {
             OrderDetailView d = views.detail(c, p, Viewer.BUYER);
-            Money r = Money.usd(c.refundedAmount == null ? BigDecimal.ZERO : c.refundedAmount);
+            Money r = Money.of(c.refundedAmount == null ? BigDecimal.ZERO : c.refundedAmount, SiteContext.currency());
             out.add(new ReceiptOrder(c.orderNo, c.sellerId, OrderStatus.valueOf(c.status), d.lines(), d.price(), r));
             total = total == null ? d.price() : plus(total, d.price());
             refunded = refunded.plus(r);

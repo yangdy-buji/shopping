@@ -4,6 +4,7 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentQueryResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentError;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.payment.api.CloseOutcome;
 import com.yuanyuan.payment.domain.PaymentMappings;
 import com.yuanyuan.payment.infrastructure.PayOrderMapper;
@@ -185,7 +186,7 @@ class PayCloseService {
             r.payerType = "BUYER";
             r.userId = 0L;
             r.amount = BigDecimal.ZERO;
-            r.currency = "USD";
+            r.currency = SiteContext.currencyCode();
             r.status = "CLOSED";
             r.expireAt = s.nowUtc();
             r.closedAt = s.nowUtc();

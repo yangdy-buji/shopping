@@ -6,6 +6,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.paytoken.PayableToken;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.BuyerOrderTab;
 import com.yuanyuan.trade.api.CloseReason;
@@ -103,7 +104,7 @@ class BuyerOrderService implements BuyerOrderApi {
                             status,
                             OrderViews.buyerStatusText(o),
                             views.lines(items.getOrDefault(o.orderNo, List.of())),
-                            Money.usd(o.payAmount),
+                            Money.of(o.payAmount, SiteContext.currency()),
                             views.actions(o, parent, Viewer.BUYER),
                             o.createdAt.toInstant(ZoneOffset.UTC),
                             o.bizCode);
@@ -150,7 +151,7 @@ class BuyerOrderService implements BuyerOrderApi {
         if (p == null || p.userId != userId) {
             throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
         }
-        Money amount = Money.usd(p.totalPayAmount);
+        Money amount = Money.of(p.totalPayAmount, SiteContext.currency());
         Instant deadline = p.payDeadline.toInstant(ZoneOffset.UTC);
         String reason = null;
         if (PayStatus.PAID.is(p.payStatus)) {

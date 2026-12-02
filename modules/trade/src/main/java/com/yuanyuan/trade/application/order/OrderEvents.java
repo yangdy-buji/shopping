@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
@@ -29,11 +30,11 @@ final class OrderEvents {
                     i.title,
                     i.image,
                     new Quantity(i.quantity),
-                    Money.usd(i.unitPrice),
-                    Money.usd(i.payAmount),
+                    Money.of(i.unitPrice, SiteContext.currency()),
+                    Money.of(i.payAmount, SiteContext.currency()),
                     i.extAttrs == null ? Map.of() : TradeJson.readStringMap(i.extAttrs),
                     i.tags == null ? Map.of() : TradeJson.readStringMap(i.tags),
-                    i.itemAmount == null ? null : Money.usd(i.itemAmount)));
+                    i.itemAmount == null ? null : Money.of(i.itemAmount, SiteContext.currency())));
         }
         return out;
     }
@@ -42,7 +43,12 @@ final class OrderEvents {
         List<OrderPaid.AmountDetailBrief> out = new ArrayList<>();
         for (AmountDetailRow d : rows) {
             out.add(new OrderPaid.AmountDetailBrief(
-                    d.itemId, d.type, d.sourceId == null ? "" : d.sourceId, d.bearer, d.purpose, Money.usd(d.amount)));
+                    d.itemId,
+                    d.type,
+                    d.sourceId == null ? "" : d.sourceId,
+                    d.bearer,
+                    d.purpose,
+                    Money.of(d.amount, SiteContext.currency())));
         }
         return out;
     }

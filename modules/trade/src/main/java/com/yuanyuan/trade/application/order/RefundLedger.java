@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.order;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
 import com.yuanyuan.trade.infrastructure.RefundDetailMapper;
@@ -75,7 +76,7 @@ public class RefundLedger {
                 r.bearer = e.bearer();
                 r.amount = BigDecimal.ZERO;
                 r.quantity = BigDecimal.ZERO;
-                r.currency = "USD";
+                r.currency = SiteContext.currencyCode();
                 r.createdAt = now;
                 merged.put(key, r);
             }

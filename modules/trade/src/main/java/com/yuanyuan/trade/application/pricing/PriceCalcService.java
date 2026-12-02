@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.pricing;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.AmountDetail;
 import com.yuanyuan.pricing.core.PriceLine;
@@ -145,7 +146,7 @@ class PriceCalcService implements PriceCalcApi {
             }
         }
         if (selected.isEmpty()) {
-            Money zero = Money.zero();
+            Money zero = Money.zero(SiteContext.currency());
             return new CartPriceView(zero, zero, zero, zero, List.of());
         }
         PricingService.Priced priced = pricing.price(PricingMode.CART, userId, selected, TradePricingInput.empty());
@@ -157,8 +158,8 @@ class PriceCalcService implements PriceCalcApi {
     }
 
     static CartPriceView summarize(PriceResult r, List<SellerPromoHint> hints) {
-        Money orderPromo = Money.zero();
-        Money coupon = Money.zero();
+        Money orderPromo = Money.zero(SiteContext.currency());
+        Money coupon = Money.zero(SiteContext.currency());
         for (AmountDetail d : r.details()) {
             if (d.component() == AmountComponent.ORDER_PROMO) {
                 orderPromo = orderPromo.minus(d.amount());

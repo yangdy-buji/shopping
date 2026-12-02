@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.pricing;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.AmountDetail;
 import com.yuanyuan.pricing.core.ItemType;
@@ -48,7 +49,7 @@ public class PricingService {
         ReceiverSnapshot r = input == null ? null : input.receiver();
         ShipToAddress shipTo =
                 r == null ? null : new ShipToAddress(r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country());
-        TradePriceContext ctx = new TradePriceContext(mode, buyerId, shipTo, Money.USD, at, lines, input);
+        TradePriceContext ctx = new TradePriceContext(mode, buyerId, shipTo, SiteContext.currency(), at, lines, input);
         PriceResult result = engine.price(ctx);
         return new Priced(ctx, result);
     }
@@ -79,7 +80,7 @@ public class PricingService {
 
     /** 某行按组件的明细合计（优惠为负）；用于购物车 / 结算页按行展示满减、券等。 */
     public static Money lineComponent(PriceResult r, String lineKey, AmountComponent c) {
-        Money total = Money.zero();
+        Money total = Money.zero(SiteContext.currency());
         for (AmountDetail d : r.details()) {
             if (d.component() == c && lineKey.equals(d.lineKey())) {
                 total = total.plus(d.amount());

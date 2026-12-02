@@ -1,0 +1,28 @@
+# 金额显式带币种（中国站设计 §5.1，变更 cn-#1）：已迁移的目录不得再写 Money.usd(…) 与无参 Money.zero()。
+# 新建金额用 Money.of(x, SiteContext.currency()) / Money.zero(SiteContext.currency())；已有金额（单据行、事件）沿用它自己的币种。
+# 范围按目录逐步收紧：C0-2 为 common-core、common、trade、payment；C0-3 迁移其余模块后改为全仓主代码（**/src/main/**）。
+# 测试代码不在范围内（美国站用例照常用 Money.usd）。
+# 自测：semgrep --test --metrics=off --config .semgrep/money-explicit-currency.yml .semgrep/money-explicit-currency.java
+rules:
+  - id: money-explicit-currency
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Money must carry an explicit currency: use Money.of(x, SiteContext.currency()) / Money.zero(SiteContext.currency())
+      for new amounts, or the currency of the amount you derive from, instead of Money.usd(...) / Money.zero() (cn-#1).
+    metadata:
+      category: correctness
+      references:
+        - docs/design/01-总纲/23-中国站（vsshop.cn）.md
+    paths:
+      include:
+        - "common-core/src/main/**"
+        - "common/src/main/**"
+        - "modules/trade/src/main/**"
+        - "modules/payment/src/main/**"
+        - "**/money-explicit-currency.java"
+    pattern-either:
+      - pattern: Money.usd(...)
+      - pattern: Money.zero()
+      - pattern: com.yuanyuan.common.Money.usd(...)
+      - pattern: com.yuanyuan.common.Money.zero()

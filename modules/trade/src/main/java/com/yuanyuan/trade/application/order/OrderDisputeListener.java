@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.events.payment.DisputeOpened;
 import com.yuanyuan.events.payment.EarlyFraudWarningReceived;
@@ -236,11 +237,11 @@ class OrderDisputeListener {
     }
 
     private static String currency(TradeOrderRow o) {
-        return o.currency == null ? "USD" : o.currency;
+        return o.currency == null ? SiteContext.currencyCode() : o.currency;
     }
 
     private static Currency cur(String c) {
-        return Currency.getInstance(c == null ? "USD" : c);
+        return Currency.getInstance(c == null ? SiteContext.currencyCode() : c);
     }
 
     private static BigDecimal nz(BigDecimal v) {

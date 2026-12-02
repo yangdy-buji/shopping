@@ -4,6 +4,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.pricing.core.AmountComponent;
@@ -94,7 +95,7 @@ final class CheckoutViews {
             List<ActionPermission> actions,
             Map<String, ExtDefinitionView> defs) {
         TradePricingFacts facts = ctx.facts();
-        Money zero = Money.zero();
+        Money zero = Money.zero(SiteContext.currency());
         Map<String, PriceResult.LineResult> lineResults = new LinkedHashMap<>();
         r.lines().forEach(l -> lineResults.put(l.lineKey(), l));
         Map<String, CheckoutSession.LineInput> inputs = new HashMap<>();
@@ -287,7 +288,7 @@ final class CheckoutViews {
             out.add(new CouponOptionView(
                     o.couponId(),
                     o.name(),
-                    o.expectedDiscount() == null ? Money.zero() : o.expectedDiscount(),
+                    o.expectedDiscount() == null ? Money.zero(SiteContext.currency()) : o.expectedDiscount(),
                     selected,
                     o.usable(),
                     unusableText(o)));
@@ -319,8 +320,8 @@ final class CheckoutViews {
      * “已省”= 全部优惠 + 运费优惠 + GOODS 行（标准价 − 限时价）× 数量；限时价是基础价、不产生优惠明细，所以单独加回。
      */
     static PriceBreakdownView breakdown(PriceResult r, TradePriceContext ctx) {
-        Money orderPromo = Money.zero();
-        Money coupon = Money.zero();
+        Money orderPromo = Money.zero(SiteContext.currency());
+        Money coupon = Money.zero(SiteContext.currency());
         for (AmountDetail d : r.details()) {
             if (d.component() == AmountComponent.ORDER_PROMO
                     || d.component() == AmountComponent.GIFT_PROMO

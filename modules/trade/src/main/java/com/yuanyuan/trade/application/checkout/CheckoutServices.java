@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.ServiceType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
@@ -111,7 +112,7 @@ public class CheckoutServices {
                         s.kind().name(),
                         s.title(),
                         s.mode(),
-                        included ? Money.zero() : priceOf.get(s.serviceOfferId()),
+                        included ? Money.zero(SiteContext.currency()) : priceOf.get(s.serviceOfferId()),
                         selected,
                         covered,
                         s.kind().deliveredByProvider(),
