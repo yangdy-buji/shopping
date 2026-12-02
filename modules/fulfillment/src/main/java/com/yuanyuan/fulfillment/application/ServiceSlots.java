@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.ServiceAppointmentApi.CoverageQuery;
 import com.yuanyuan.fulfillment.api.ServiceAppointmentApi.CoverageView;
@@ -222,7 +223,7 @@ class ServiceSlots {
                 .eq("provider_id", providerId)
                 .eq(serviceType != null, "service_type", serviceType)
                 .last("LIMIT 1"));
-        return a == null ? "America/Los_Angeles" : a.timeZone;
+        return a == null ? SiteContext.businessZone().getId() : a.timeZone;
     }
 
     private SlotHoldRow activeHold(String token, String itemKey) {

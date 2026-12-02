@@ -7,6 +7,7 @@ import com.yuanyuan.agent.infrastructure.ActionRepository;
 import com.yuanyuan.agent.infrastructure.ActionRepository.RunRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.config.FeatureFlags;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.agent.ActionExecuted;
 import com.yuanyuan.events.agent.InboxItemCreated;
 import java.time.Clock;
@@ -33,7 +34,7 @@ class ActionSupport {
 
     static final String FLAG_GATEWAY = "agent.gateway";
     static final String FLAG_SUGGEST_ONLY = "agent.suggest-only";
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     static final String FLAG_KILL_SWITCH = com.yuanyuan.agent.domain.ActionLevels.KILL_SWITCH;
     static final String FLAG_TAINTED = com.yuanyuan.agent.domain.ActionLevels.TAINTED;

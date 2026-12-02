@@ -55,7 +55,7 @@ class PrivacyJobs {
         this.clock = clock;
     }
 
-    @Scheduled(cron = "0 13 * * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 13 * * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = DUE_REMINDER, lockAtMostFor = "PT10M")
     public void remindDue() {
         remindDueBefore(clock.instant());
@@ -89,7 +89,7 @@ class PrivacyJobs {
         return sent;
     }
 
-    @Scheduled(cron = "0 41 4 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 41 4 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = RETENTION, lockAtMostFor = "PT30M")
     public void purge() {
         purgeAsOf(clock.instant());

@@ -42,7 +42,7 @@ import org.springframework.stereotype.Service;
 class LedgerService implements LedgerQueryApi {
 
     private static final Logger log = LoggerFactory.getLogger(LedgerService.class);
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private final LedgerMapper ledger;
     private final RecognitionMapper recognitions;

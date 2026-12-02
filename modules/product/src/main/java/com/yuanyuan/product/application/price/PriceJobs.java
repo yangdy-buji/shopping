@@ -44,7 +44,7 @@ class PriceJobs {
     }
 
     /** 每日快照与参考价：洛杉矶时间 00:10 计算刚结束的业务日。 */
-    @Scheduled(cron = "0 10 0 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 10 0 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = "product.price-daily", lockAtMostFor = "PT2H", lockAtLeastFor = "PT5S")
     public void priceDaily() {
         Instant now = clock.instant();

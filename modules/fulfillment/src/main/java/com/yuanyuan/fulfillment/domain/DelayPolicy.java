@@ -1,5 +1,6 @@
 package com.yuanyuan.fulfillment.domain;
 
+import com.yuanyuan.common.site.SiteContext;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -17,7 +18,7 @@ import java.time.ZoneId;
  */
 public final class DelayPolicy {
 
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     static final int DEEMED_LIMIT_DAYS = 30;
     /**
      * 二次通知距旧期限不足这个时间（任务停摆）时，改按回复窗口给买家时间，并由调用方告警。

@@ -3,6 +3,7 @@ package com.yuanyuan.agent.application;
 import com.yuanyuan.agent.domain.AiPricing;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -32,7 +33,7 @@ class AgentAiSettings {
     static final String DEFAULT_STANDARD = "claude-sonnet-5-5";
     static final String DEFAULT_LIGHT = "claude-haiku-5-5";
     static final BigDecimal DEFAULT_MONTHLY_BUDGET = new BigDecimal("200");
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     /** 已知模型（单价表缺失时取这些模型里的最高价）。 */
     static final String[] KNOWN_MODELS = {DEFAULT_STANDARD, DEFAULT_LIGHT, "claude-opus-5-5", "claude-opus-4-8"};
 

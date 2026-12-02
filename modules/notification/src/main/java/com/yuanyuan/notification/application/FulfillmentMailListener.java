@@ -1,6 +1,7 @@
 package com.yuanyuan.notification.application;
 
 import com.yuanyuan.common.event.NoLockRetry;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.DelayNoticeSent;
 import com.yuanyuan.events.fulfillment.PackageLineBrief;
 import com.yuanyuan.events.fulfillment.PackageShipped;
@@ -41,7 +42,7 @@ import org.springframework.transaction.annotation.Propagation;
 class FulfillmentMailListener {
 
     private static final Logger log = LoggerFactory.getLogger(FulfillmentMailListener.class);
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm a", Locale.US);
     private static final Set<String> AUTO_CANCEL_REASONS = Set.of("DELAY_NOT_CONSENTED", "SELLER_OVERDUE");

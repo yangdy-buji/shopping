@@ -198,12 +198,15 @@ class DailyDigestIntegrationTest {
     @Test
     void digestIsScheduledDailyAt7InLosAngeles() throws Exception {
         String[] s = AgentTestAccess.dailyDigestSchedule();
+        // C0-4（cn-#2）：时区写成站点业务日时区的占位符，美国站解析后仍是洛杉矶
+        assertThat(s[1]).isEqualTo("${shop.site.business-zone}");
+        s[1] = ctx.getEnvironment().resolvePlaceholders(s[1]);
         assertThat(s).containsExactly("0 0 7 * * *", "America/Los_Angeles", "agent.daily-digest");
         Class<?> job = Class.forName("com.yuanyuan.agent.application.DailyDigestJob");
         Method m = job.getMethod("run");
         Scheduled sch = m.getAnnotation(Scheduled.class);
         assertThat(sch.cron()).isEqualTo("0 0 7 * * *");
-        assertThat(sch.zone()).isEqualTo("America/Los_Angeles");
+        assertThat(ctx.getEnvironment().resolvePlaceholders(sch.zone())).isEqualTo("America/Los_Angeles");
         assertThat(job.getAnnotation(org.springframework.context.annotation.Profile.class)
                         .value())
                 .containsExactly("worker");

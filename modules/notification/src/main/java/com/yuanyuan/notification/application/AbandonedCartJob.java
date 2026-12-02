@@ -21,7 +21,7 @@ class AbandonedCartJob {
         this.heartbeat = heartbeat;
     }
 
-    @Scheduled(cron = "0 13 * * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 13 * * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT50M")
     public void run() {
         service.run();

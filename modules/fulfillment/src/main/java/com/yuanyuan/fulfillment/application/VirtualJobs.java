@@ -30,14 +30,14 @@ public class VirtualJobs {
         this.heartbeat = heartbeat;
     }
 
-    @Scheduled(cron = "0 20 0 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 20 0 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = VOUCHER_EXPIRE, lockAtMostFor = "PT1H")
     public void expire() {
         lifecycle.expireDue(50_000);
         heartbeat.success(VOUCHER_EXPIRE);
     }
 
-    @Scheduled(cron = "0 10 9 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 10 9 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = VOUCHER_REMIND, lockAtMostFor = "PT1H")
     public void remind() {
         lifecycle.remindExpiring(50_000);

@@ -95,7 +95,7 @@ class ManualJobRunner {
         }
     }
 
-    @Scheduled(cron = "0 37 4 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 37 4 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = PURGE_JOB, lockAtMostFor = "PT30M")
     public void purge() {
         while (jobs.purgeRuns(clock.instant().minus(RETENTION)) > 0) {

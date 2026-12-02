@@ -17,7 +17,7 @@ class PatrolJob {
 
     static final String NAME = "agent.patrol";
     static final String CRON = "0 40 6 * * *";
-    static final String ZONE = "America/Los_Angeles";
+    static final String ZONE = "${shop.site.business-zone}";
 
     private final PatrolApi patrol;
     private final JobHeartbeat heartbeat;

@@ -34,7 +34,7 @@ class CounterReconcileJobs {
         report(UNPAID, reconciler.reconcileUnpaid());
     }
 
-    @Scheduled(cron = "0 47 3 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 47 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = LIMIT, lockAtMostFor = "PT1H")
     public void limits() {
         report(LIMIT, reconciler.reconcileLimits());

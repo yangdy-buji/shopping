@@ -3,6 +3,7 @@ package com.yuanyuan.user.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.pii.PiiMasker;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.StaffAuthProperties;
@@ -45,7 +46,7 @@ class BreakGlassPolicy {
     /** 重置应急账号凭证的通知（M10）。 */
     static final String RESET_TEMPLATE = "BREAK_GLASS_RESET";
 
-    private static final ZoneId LOS_ANGELES = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss zzz", Locale.US);
 
     private final StaffAuthProperties props;
@@ -137,7 +138,7 @@ class BreakGlassPolicy {
         Instant now = clock.instant();
         Map<String, String> vars = new LinkedHashMap<>();
         vars.put("timeUtc", TIME.format(now.atZone(ZoneOffset.UTC)));
-        vars.put("timeLosAngeles", TIME.format(now.atZone(LOS_ANGELES)));
+        vars.put("timeLosAngeles", TIME.format(now.atZone(BUSINESS_ZONE)));
         vars.put("account", account);
         vars.put("accountId", String.valueOf(a.id));
         vars.put("ip", ip == null ? "unknown" : ip);

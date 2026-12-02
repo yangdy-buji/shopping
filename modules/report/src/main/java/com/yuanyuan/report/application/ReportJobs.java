@@ -49,28 +49,28 @@ class ReportJobs {
         this.clock = clock;
     }
 
-    @Scheduled(cron = "0 0 3 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 0 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = CONSISTENCY, lockAtMostFor = "PT2H")
     public void consistencyCheck() {
         consistency.run(BusinessDay.previous(clock));
         heartbeat.success(CONSISTENCY);
     }
 
-    @Scheduled(cron = "0 20 3 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 20 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = AMOUNT, lockAtMostFor = "PT2H")
     public void amountCheck() {
         amount.run(BusinessDay.previous(clock));
         heartbeat.success(AMOUNT);
     }
 
-    @Scheduled(cron = "0 40 3 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 40 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = INVENTORY, lockAtMostFor = "PT1H")
     public void inventoryRecon() {
         inventory.run(BusinessDay.previous(clock));
         heartbeat.success(INVENTORY);
     }
 
-    @Scheduled(cron = "0 0 4 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 0 4 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = SUMMARY, lockAtMostFor = "PT1H")
     public void reconSummary() {
         reconciliation.snapshot(BusinessDay.previous(clock));

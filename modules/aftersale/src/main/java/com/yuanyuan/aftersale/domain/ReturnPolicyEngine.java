@@ -27,7 +27,7 @@ import java.util.Set;
 public final class ReturnPolicyEngine {
 
     /** 业务日时区（总纲 §11）。 */
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private static final Set<String> AUTO_RESHIP_REASONS = Set.of("MISSING_ITEM", "WRONG_ITEM", "DAMAGED_IN_SHIPPING");
     /** 补发须寄回原件的原因（错发、破损寄回核实）。 */

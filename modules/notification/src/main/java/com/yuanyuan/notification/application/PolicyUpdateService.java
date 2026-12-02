@@ -2,6 +2,7 @@ package com.yuanyuan.notification.application;
 
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.job.JobRound;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.search.CmsPagePublished;
 import com.yuanyuan.notification.api.BuyerDirectory;
 import com.yuanyuan.notification.api.NotificationBroadcastApi;
@@ -11,7 +12,6 @@ import com.yuanyuan.notification.infrastructure.BroadcastMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
@@ -47,7 +47,7 @@ class PolicyUpdateService implements NotificationBroadcastApi {
     static final String RUNNING = "RUNNING";
     static final String DONE = "DONE";
     private static final DateTimeFormatter DATE =
-            DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US).withZone(ZoneId.of("America/Los_Angeles"));
+            DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US).withZone(SiteContext.businessZone());
     private static final Map<String, String> NAMES = Map.of(
             "returns", "Returns & Refunds Policy",
             "shipping", "Shipping Policy",

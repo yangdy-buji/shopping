@@ -1,0 +1,31 @@
+# 业务日时区读站点参数（中国站设计 §5.2，变更 cn-#2）：平台主代码不得再写死 "America/Los_Angeles"。
+# 业务日、日汇总、每日上限用 SiteContext.businessZone()；定时任务写 zone = "${shop.site.business-zone}"；仓库 / 门店自己的时区为空时回落
+# SiteContext.businessZone().getId()。只匹配整个字符串字面量（注释、文档字符串里提到洛杉矶不算）。
+# 范围同 money-explicit-currency：不含 spi/（契约与 TCK 的美国站样例）与 plugins/；SiteContext 自己定义缺省值，排除。测试代码不在范围内。
+# 自测：semgrep --test --metrics=off --config .semgrep/business-zone-explicit.yml .semgrep/business-zone-explicit.java
+rules:
+  - id: business-zone-explicit
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Do not hard-code "America/Los_Angeles": use SiteContext.businessZone() for business days, or
+      zone = "${shop.site.business-zone}" on @Scheduled (cn-#2).
+    metadata:
+      category: correctness
+      references:
+        - docs/design/01-总纲/23-中国站（vsshop.cn）.md
+    paths:
+      include:
+        - "common-core/src/main/**"
+        - "common/src/main/**"
+        - "pricing-core/src/main/**"
+        - "events/**/src/main/**"
+        - "app/src/main/**"
+        - "modules/**/src/main/**"
+        - "web/**/src/main/**"
+        - "channel/**/src/main/**"
+        - "scenes/**/src/main/**"
+        - "**/business-zone-explicit.java"
+      exclude:
+        - "**/common-core/src/main/java/com/yuanyuan/common/site/SiteContext.java"
+    pattern: '"America/Los_Angeles"'

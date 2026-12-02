@@ -22,7 +22,7 @@ class ComplianceInspectionJob {
         this.heartbeat = heartbeat;
     }
 
-    @Scheduled(cron = "0 37 3 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 37 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT1H", lockAtLeastFor = "PT5S")
     public void run() {
         rules.scan();

@@ -36,7 +36,7 @@ class NotificationRetentionJob {
         this.clock = clock;
     }
 
-    @Scheduled(cron = "0 27 4 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 27 4 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT30M")
     public void purge() {
         purgeInboxBefore(cutoff(INBOX_RETENTION));

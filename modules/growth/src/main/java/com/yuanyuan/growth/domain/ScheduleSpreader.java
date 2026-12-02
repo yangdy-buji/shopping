@@ -1,5 +1,6 @@
 package com.yuanyuan.growth.domain;
 
+import com.yuanyuan.common.site.SiteContext;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -18,7 +19,7 @@ import java.util.Map;
  */
 public final class ScheduleSpreader {
 
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     public record Request(long variantId, Instant desired) {}
 

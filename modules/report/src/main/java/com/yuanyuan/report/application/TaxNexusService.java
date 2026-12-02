@@ -1,6 +1,7 @@
 package com.yuanyuan.report.application;
 
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.report.api.TaxNexusApi;
 import com.yuanyuan.report.domain.BusinessDay;
 import com.yuanyuan.report.domain.FinanceRows.TaxDayTotal;
@@ -25,7 +26,7 @@ class TaxNexusService implements TaxNexusApi {
 
     static final String THRESHOLDS = "tax.nexus.thresholds";
     static final String REGISTERED = "tax.registered-states";
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private final CrossModuleQueries queries;
     private final SysConfig config;

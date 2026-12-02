@@ -2,6 +2,7 @@ package com.yuanyuan.notification.application;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.NoLockRetry;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleChoiceRequired;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
@@ -18,7 +19,6 @@ import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.events.user.StockAlertTriggered;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -40,7 +40,7 @@ class InboxListener {
 
     private static final Logger log = LoggerFactory.getLogger(InboxListener.class);
     private static final DateTimeFormatter DATE =
-            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(ZoneId.of("America/Los_Angeles"));
+            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(SiteContext.businessZone());
 
     private final EventTemplateMappingMapper mappings;
     private final NotificationSendApi sender;

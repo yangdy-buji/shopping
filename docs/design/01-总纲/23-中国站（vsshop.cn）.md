@@ -109,6 +109,8 @@
 
 **改造**（cn-#2）：`shop.site.business-zone`（缺省 America/Los_Angeles，中国站 Asia/Shanghai）；`BusinessDay` 改为读站点参数，各处 `ZoneId.of("America/Los_Angeles")` 改成用它；semgrep 规则禁止新写。迁移里写死的时区（18 个，多为报表与定时任务的种子）在中国站库里由 profile `cn` 的启动校验检查：发现仍是美西时区的配置项就拒绝启动并列出键名。前端（buyer-web、admin-web）的业务日时区从站点设置接口取。
 
+**实现（C0-4，cn-#23）**：`SiteContext.businessZone()` 与站点币种同一机制（`shop.site.business-zone`，`application.yml` 显式写 America/Los_Angeles）；主代码 99 个文件已迁移，定时任务的 cron 时区写 `"${shop.site.business-zone}"`，仓库 / 门店时区为空时回落站点时区；semgrep 规则 `business-zone-explicit` 禁止主代码再写 `"America/Los_Angeles"`。迁移里写死时区的启动检查随 profile `cn`（C1-1），前端取时区与 OpenAPI 说明文字随站点设置接口（C1-2）。
+
 **验收**：美国站日报、对账、截单、冷静期、超时任务的边界测试不变；中国站 profile 下按北京时间切日有测试。
 
 ### 5.3 站点识别与业务身份

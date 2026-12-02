@@ -59,7 +59,7 @@ class CouponExpiryJob {
         this.clock = clock;
     }
 
-    @Scheduled(cron = "0 7 * * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 7 * * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT30M")
     public void run() {
         sweep();

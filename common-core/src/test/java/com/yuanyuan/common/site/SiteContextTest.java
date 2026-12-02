@@ -3,11 +3,14 @@ package com.yuanyuan.common.site;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Currency;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-/** 站点币种（中国站设计 §5.1，变更 cn-#1）。 */
+/** 站点币种（中国站设计 §5.1，变更 cn-#1）与业务日时区（§5.2，cn-#2）。 */
 class SiteContextTest {
 
     @AfterEach
@@ -47,5 +50,34 @@ class SiteContextTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("two decimal places");
         assertThat(SiteContext.initialized()).isFalse();
+    }
+
+    @Test
+    void businessZoneDefaultsToLosAngeles() {
+        assertThat(SiteContext.businessZone()).isEqualTo(ZoneId.of("America/Los_Angeles"));
+    }
+
+    @Test
+    void chinaSiteBusinessDayFollowsBeijingTime() {
+        SiteContext.initializeBusinessZone(" Asia/Shanghai ");
+        assertThat(SiteContext.businessZone()).isEqualTo(ZoneId.of("Asia/Shanghai"));
+        Instant t = Instant.parse("2026-12-01T16:00:00Z");
+        assertThat(t.atZone(SiteContext.businessZone()).toLocalDate()).isEqualTo(LocalDate.of(2026, 12, 2));
+        assertThat(LocalDate.of(2026, 12, 2)
+                        .atStartOfDay(SiteContext.businessZone())
+                        .toInstant())
+                .isEqualTo(t);
+    }
+
+    @Test
+    void businessZoneIsSetOnceAndValidated() {
+        assertThatThrownBy(() -> SiteContext.initializeBusinessZone("Mars/Olympus"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("shop.site.business-zone");
+        SiteContext.initializeBusinessZone("America/Los_Angeles");
+        SiteContext.initializeBusinessZone("America/Los_Angeles");
+        assertThatThrownBy(() -> SiteContext.initializeBusinessZone("Asia/Shanghai"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("already initialized as America/Los_Angeles");
     }
 }

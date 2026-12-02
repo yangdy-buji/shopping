@@ -1,5 +1,6 @@
 package com.yuanyuan.config.application;
 
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.ConfigAdminApi;
 import com.yuanyuan.events.search.CmsPagePublished;
 import java.time.Instant;
@@ -19,7 +20,7 @@ class TermsVersionListener {
     private static final Logger log = LoggerFactory.getLogger(TermsVersionListener.class);
     static final String TERMS_SLUG = "terms";
     static final String KEY = "site.legal.terms-version";
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     private static final long SYSTEM_OPERATOR = 0L;
 
     private final ConfigAdminApi configs;

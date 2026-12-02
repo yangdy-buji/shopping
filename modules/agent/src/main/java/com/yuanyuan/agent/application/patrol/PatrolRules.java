@@ -562,7 +562,7 @@ final class PatrolRules {
 
         @Override
         public List<PatrolFinding> find(Instant now) {
-            ZoneId la = ZoneId.of("America/Los_Angeles");
+            ZoneId la = SiteContext.businessZone();
             LocalDate today = LocalDate.ofInstant(now, la);
             LocalDateTime yStart = utc(today.minusDays(1), la);
             LocalDateTime yEnd = utc(today, la);

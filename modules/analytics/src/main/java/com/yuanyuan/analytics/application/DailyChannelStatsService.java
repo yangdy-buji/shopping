@@ -61,7 +61,7 @@ public class DailyChannelStatsService {
 
     private static final Logger log = LoggerFactory.getLogger(DailyChannelStatsService.class);
 
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     /** 账本 COGS 凭证的 bizType 与借方科目（settlement PostingRules.COGS / SELF_COGS）。 */
     static final String COGS_BIZ_TYPE = "COGS";
 

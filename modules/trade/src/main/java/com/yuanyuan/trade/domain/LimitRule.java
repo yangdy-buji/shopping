@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.domain;
 
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.trade.api.CountDimension;
 import com.yuanyuan.trade.api.LimitScope;
 import com.yuanyuan.trade.api.LimitWindow;
@@ -31,7 +32,7 @@ public record LimitRule(
         int priority) {
 
     /** 业务日按 America/Los_Angeles（总纲 §11）。 */
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     public String windowKey(Instant now) {
         if (window == null) {

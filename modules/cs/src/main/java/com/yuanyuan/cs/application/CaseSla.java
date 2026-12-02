@@ -1,6 +1,7 @@
 package com.yuanyuan.cs.application;
 
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.cs.domain.BusinessCalendar;
 import com.yuanyuan.cs.domain.SlaRules;
 import com.yuanyuan.cs.infrastructure.QueueMapper;
@@ -70,7 +71,7 @@ class CaseSla {
         }
         try {
             tools.jackson.databind.JsonNode peak = JSON.readTree(raw.get());
-            LocalDate day = at.atZone(ZoneId.of("America/Los_Angeles")).toLocalDate();
+            LocalDate day = at.atZone(SiteContext.businessZone()).toLocalDate();
             for (tools.jackson.databind.JsonNode w : peak.path("windows")) {
                 if (!day.isBefore(LocalDate.parse(w.path("from").asString()))
                         && !day.isAfter(LocalDate.parse(w.path("to").asString()))) {

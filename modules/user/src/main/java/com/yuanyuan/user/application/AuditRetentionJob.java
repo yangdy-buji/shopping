@@ -43,7 +43,7 @@ class AuditRetentionJob {
         this.clock = clock;
     }
 
-    @Scheduled(cron = "0 53 4 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 53 4 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = JOB, lockAtMostFor = "PT30M")
     public void purge() {
         JobRound.add(purgeAsOf(clock.instant()));

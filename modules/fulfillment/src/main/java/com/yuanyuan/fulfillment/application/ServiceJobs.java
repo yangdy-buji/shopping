@@ -53,7 +53,7 @@ public class ServiceJobs {
         heartbeat.success(DISPATCH);
     }
 
-    @Scheduled(cron = "0 20 9 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 20 9 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = SCHEDULE, lockAtMostFor = "PT1H")
     public void schedule() {
         each(SCHEDULE, service.dueExpire(BATCH), service::expireOne);
@@ -68,14 +68,14 @@ public class ServiceJobs {
         heartbeat.success(VISIT);
     }
 
-    @Scheduled(cron = "0 40 6 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 40 6 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = LICENSE, lockAtMostFor = "PT1H")
     public void licenses() {
         service.scanLicenses();
         heartbeat.success(LICENSE);
     }
 
-    @Scheduled(cron = "0 35 3 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 35 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = PROOF_RETENTION, lockAtMostFor = "PT1H")
     public void proofRetention() {
         service.purgeExpiredProofs();

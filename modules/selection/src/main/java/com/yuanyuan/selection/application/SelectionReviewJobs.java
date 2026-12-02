@@ -40,7 +40,7 @@ class SelectionReviewJobs {
         this.heartbeat = heartbeat;
     }
 
-    @Scheduled(cron = "0 15 6 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 15 6 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = CARDS, lockAtMostFor = "PT2H")
     public void reviewCards() {
         if (settings.enabled()) {
@@ -50,7 +50,7 @@ class SelectionReviewJobs {
         heartbeat.success(CARDS);
     }
 
-    @Scheduled(cron = "0 45 6 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 45 6 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = HIT_RATE, lockAtMostFor = "PT1H")
     public void hitRate() {
         if (settings.enabled()) {

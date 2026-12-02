@@ -27,7 +27,7 @@ class DailyChannelStatsJob {
         this.heartbeat = heartbeat;
     }
 
-    @Scheduled(cron = "0 30 * * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 30 * * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT30M")
     public void run() {
         Set<LocalDate> days = new TreeSet<>(stats.fillMargins());

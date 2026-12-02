@@ -5,6 +5,7 @@ import static com.yuanyuan.web.admin.supply.SupplyAdminSupport.optionalId;
 import static com.yuanyuan.web.admin.supply.SupplyAdminSupport.str;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
@@ -235,7 +236,9 @@ class SupplierAdminController {
                 "SUPPLIER",
                 "PLATFORM",
                 new AddressDto(w.line1(), w.line2(), w.city(), w.state(), w.postalCode(), "US"),
-                w.timezone() == null || w.timezone().isBlank() ? "America/Los_Angeles" : w.timezone(),
+                w.timezone() == null || w.timezone().isBlank()
+                        ? SiteContext.businessZone().getId()
+                        : w.timezone(),
                 LocalTime.of(14, 0),
                 Math.max(0, Math.min(req.slaDays(), 30)),
                 Set.of(),

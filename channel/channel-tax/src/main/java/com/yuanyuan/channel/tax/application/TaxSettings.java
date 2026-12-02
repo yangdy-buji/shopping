@@ -53,7 +53,7 @@ public class TaxSettings {
     /** JSON 数组 [{state, effectiveDate}]：已登记征税的州（管理后台 #9，变更 iteration-5 #253）。空 = 未维护，备用税率表全部生效。 */
     public static final String REGISTERED_STATES = "tax.registered-states";
 
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private final SysConfig config;
     private final JsonMapper json;

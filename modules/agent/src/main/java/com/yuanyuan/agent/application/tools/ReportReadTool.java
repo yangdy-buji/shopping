@@ -3,6 +3,7 @@ package com.yuanyuan.agent.application.tools;
 import com.yuanyuan.agent.api.AgentError;
 import com.yuanyuan.agent.api.ReadTool;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.report.api.OpsDashboardApi;
 import com.yuanyuan.spi.BizContext;
 import java.time.LocalDate;
@@ -56,7 +57,8 @@ class ReportReadTool implements ReadTool<ReportReadTool.Query, ReportReadTool.Ou
 
     @Override
     public String description() {
-        return "Store metrics for one business day (America/Los_Angeles) and the 7 days up to it: GMV, paid orders, refunds, "
+        return "Store metrics for one business day ("
+                + SiteContext.businessZone().getId() + ") and the 7 days up to it: GMV, paid orders, refunds, "
                 + "payment success rate, refund rate, top categories. Rates are fractions between 0 and 1.";
     }
 

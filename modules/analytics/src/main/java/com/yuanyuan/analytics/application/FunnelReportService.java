@@ -4,6 +4,7 @@ import com.yuanyuan.analytics.api.TrafficReportApi.FunnelStep;
 import com.yuanyuan.analytics.api.TrafficReportApi.FunnelView;
 import com.yuanyuan.analytics.domain.FunnelEvents;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.spi.BizContext;
 import com.yuanyuan.spi.analytics.AnalyticsCapability;
 import com.yuanyuan.spi.analytics.AnalyticsSinkProvider;
@@ -68,7 +69,11 @@ class FunnelReportService {
             if (!supported) {
                 return new FunnelView(false, List.of());
             }
-            FunnelQuery q = new FunnelQuery(FunnelEvents.FUNNEL_STEPS, from, to, "America/Los_Angeles");
+            FunnelQuery q = new FunnelQuery(
+                    FunnelEvents.FUNNEL_STEPS,
+                    from,
+                    to,
+                    SiteContext.businessZone().getId());
             FunnelResult r = spi.provider(AnalyticsSinkProvider.class, biz)
                     .call((p, c) -> p.funnels().orElseThrow().funnel(c, q));
             List<FunnelStep> steps = r.steps().stream()

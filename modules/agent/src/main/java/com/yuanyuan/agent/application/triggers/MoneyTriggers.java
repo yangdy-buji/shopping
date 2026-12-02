@@ -11,6 +11,7 @@ import com.yuanyuan.analytics.api.ProductTrafficApi;
 import com.yuanyuan.analytics.api.ProductTrafficApi.ProductOrders;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.LineQuantity;
 import com.yuanyuan.events.fulfillment.PackageLost;
 import com.yuanyuan.events.payment.DisputeOpened;
@@ -57,7 +58,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class MoneyTriggers {
 
     static final String REMEDY = "logistics-remedy";
-    static final ZoneId ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId ZONE = SiteContext.businessZone();
 
     private static final Logger log = LoggerFactory.getLogger(MoneyTriggers.class);
 

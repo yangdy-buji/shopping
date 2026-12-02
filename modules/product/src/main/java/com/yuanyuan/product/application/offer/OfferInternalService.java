@@ -7,6 +7,7 @@ import com.yuanyuan.common.CursorPage;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.ExtDefinitionQueryApi;
 import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.product.api.BillingMode;
@@ -106,8 +107,8 @@ public class OfferInternalService implements OfferInternalApi {
         if (offerIds == null || offerIds.isEmpty()) {
             return Map.of();
         }
-        java.time.LocalDate since = java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles"))
-                .minusDays(days);
+        java.time.LocalDate since =
+                java.time.LocalDate.now(SiteContext.businessZone()).minusDays(days);
         Map<Long, Long> out = new java.util.HashMap<>();
         for (var r : dailySales.recent(offerIds, since)) {
             out.put(r.offerId, r.units == null ? 0L : r.units.longValue());

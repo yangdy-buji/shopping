@@ -1,10 +1,10 @@
 package com.yuanyuan.user.domain;
 
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.user.api.ConsentStatus;
 import com.yuanyuan.user.api.PrivacyRequestType;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Set;
@@ -23,7 +23,7 @@ public final class PrivacyRules {
             "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH",
             "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY", "PR");
     private static final DateTimeFormatter DUE_DATE =
-            DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US).withZone(ZoneId.of("America/Los_Angeles"));
+            DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US).withZone(SiteContext.businessZone());
 
     private PrivacyRules() {}
 

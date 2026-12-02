@@ -2,6 +2,7 @@ package com.yuanyuan.selection.application;
 
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -15,7 +16,7 @@ public class SelectionSettings {
 
     public static final String FLAG = "selection.enabled";
     public static final String WEBSEARCH_FLAG = "selection.source.websearch";
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     static final int MAX_QUERIES = 10;
 
     private final FeatureFlags flags;

@@ -1,23 +1,31 @@
 package com.yuanyuan.common.site;
 
 import com.yuanyuan.common.Money;
+import java.time.DateTimeException;
+import java.time.ZoneId;
 import java.util.Currency;
 import java.util.Objects;
 
 /**
- * 本部署的站点参数（中国站设计 §5.1，变更 cn-#1）：只读、启动时定，与 {@link SiteIdentity} 一样是进程级只写一次的值（领域代码在静态
- * 上下文里也要拼金额）。由 shop-common 的环境后处理器按 {@code shop.site.currency}（缺省 USD）写入；未初始化（不经 Spring 的单元测试）
+ * 本部署的站点参数（中国站设计 §5.1 币种，变更 cn-#1；§5.2 业务日时区，cn-#2）：只读、启动时定，与 {@link SiteIdentity} 一样是进程级只写一次的值（领域代码在静态
+ * 上下文里也要拼金额、算业务日）。由 shop-common 的环境后处理器按 {@code shop.site.currency}（缺省 USD）与
+ * {@code shop.site.business-zone}（缺省 America/Los_Angeles）写入；未初始化（不经 Spring 的单元测试）
  * 取美国站的值。同一进程只能初始化成同一个值，换值抛异常。
  *
  * <p>用法：新建金额 {@code Money.of(x, SiteContext.currency())}、{@code Money.zero(SiteContext.currency())}；写库的币种列
- * {@code SiteContext.currencyCode()}。已经带币种的金额（读自单据行、事件）沿用它自己的币种，不要换成站点币种。
+ * {@code SiteContext.currencyCode()}。已经带币种的金额（读自单据行、事件）沿用它自己的币种，不要换成站点币种。业务日（日界、
+ * 日汇总、每日上限、定时任务的 cron 时区）一律按 {@link #businessZone()}；仓库、门店自己的时区字段为空时也回落到它。
  */
 public final class SiteContext {
 
     /** 美国站；不经 Spring 启动的单元测试用它。 */
     public static final Currency DEFAULT_CURRENCY = Money.USD;
 
+    /** 美国站业务日时区（总纲 §11）；不经 Spring 启动的单元测试用它。 */
+    public static final ZoneId DEFAULT_BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+
     private static volatile Currency currency;
+    private static volatile ZoneId businessZone;
 
     private SiteContext() {}
 
@@ -45,9 +53,35 @@ public final class SiteContext {
         currency = c;
     }
 
-    /** 是否已由配置写入。 */
+    /**
+     * 写入业务日时区；同一进程重复写同一个值无影响，写另一个值抛 {@link IllegalStateException}。
+     *
+     * @throws IllegalArgumentException 不是合法的时区 ID（如 Asia/Shanghai）
+     */
+    public static synchronized void initializeBusinessZone(String zoneId) {
+        Objects.requireNonNull(zoneId, "site business zone");
+        ZoneId z;
+        try {
+            z = ZoneId.of(zoneId.strip());
+        } catch (DateTimeException e) {
+            throw new IllegalArgumentException("shop.site.business-zone is not a valid zone id: " + zoneId, e);
+        }
+        if (businessZone != null && !businessZone.equals(z)) {
+            throw new IllegalStateException(
+                    "site business zone already initialized as " + businessZone + " in this process, refusing " + z);
+        }
+        businessZone = z;
+    }
+
+    /** 币种是否已由配置写入。 */
     public static boolean initialized() {
         return currency != null;
+    }
+
+    /** 业务日时区，如 America/Los_Angeles、Asia/Shanghai。 */
+    public static ZoneId businessZone() {
+        ZoneId z = businessZone;
+        return z == null ? DEFAULT_BUSINESS_ZONE : z;
     }
 
     /** 站点币种，如 USD、CNY。 */
@@ -64,5 +98,6 @@ public final class SiteContext {
     /** 只给测试用：清掉进程内的值。 */
     static synchronized void resetForTest() {
         currency = null;
+        businessZone = null;
     }
 }

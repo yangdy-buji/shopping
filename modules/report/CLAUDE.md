@@ -101,3 +101,6 @@
 - `OpsDashboardApi.metrics(today, sellerId, bizCode)`：按业务身份筛选（含子身份：`biz_code = ? OR LIKE '%.?'`，`DailyAggregateMapper.BIZ_FILTER`）；支付成功率按 pay_order.biz_code 同口径；买家数改读 `countBuyers`（每日去重后相加）
 - 存量汇总没有身份（空串），只在不筛选时计入
 - 测试 app `BizCodePropagationIntegrationTest#dashboardFiltersByBizIdentitySubtreeAndMetricsCarryTheBizTag`
+
+## 中国站 C0-4（变更 cn-#2、cn-#23）
+- `domain.BusinessDay.ZONE` = 站点业务日时区；带 `ZoneId` 的重载只给测试与跨站核对；测试 `domain/BusinessDayZoneTest`（北京时间切日、无夏令时）

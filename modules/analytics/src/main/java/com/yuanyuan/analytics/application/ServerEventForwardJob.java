@@ -35,7 +35,7 @@ class ServerEventForwardJob {
         heartbeat.success(FORWARD);
     }
 
-    @Scheduled(cron = "0 17 4 * * *", zone = "America/Los_Angeles")
+    @Scheduled(cron = "0 17 4 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = PURGE, lockAtMostFor = "PT30M")
     public void purge() {
         forwarder.purge();

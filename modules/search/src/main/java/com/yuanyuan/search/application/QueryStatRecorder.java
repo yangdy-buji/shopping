@@ -1,5 +1,6 @@
 package com.yuanyuan.search.application;
 
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.search.domain.SearchTerms;
 import com.yuanyuan.search.infrastructure.SearchQueryStatMapper;
 import com.yuanyuan.search.infrastructure.SearchQueryStatMapper.StatDelta;
@@ -32,7 +33,7 @@ import org.springframework.stereotype.Component;
 public class QueryStatRecorder {
 
     private static final Logger log = LoggerFactory.getLogger(QueryStatRecorder.class);
-    static final ZoneId BIZ_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId BIZ_ZONE = SiteContext.businessZone();
     static final int MAX_KEYS = 20_000;
     private static final int BATCH = 500;
 

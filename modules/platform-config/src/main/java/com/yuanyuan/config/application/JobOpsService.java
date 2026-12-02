@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.ConfigError;
 import com.yuanyuan.config.api.JobOpsApi;
 import com.yuanyuan.config.infrastructure.JobRunMapper;
@@ -42,7 +43,7 @@ class JobOpsService implements JobOpsApi {
     /** 大于所有任务的 lockAtMostFor：RUNNING 超过它 = worker 崩溃。 */
     static final Duration RUNNING_TTL = Duration.ofHours(6);
 
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+    private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     private static final int TEXT_MAX = 255;
 
     private final JobStatusMapper statuses;

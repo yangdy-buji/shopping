@@ -54,7 +54,7 @@ class LogisticsRemedyAction implements AgentAction<LogisticsRemedyAction.Input, 
 
     static final String CODE = "aftersale.logistics-remedy";
     static final Set<String> TYPES = Set.of("REFUND_ONLY_SHIPPED", "RESHIP");
-    static final ZoneId ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId ZONE = SiteContext.businessZone();
 
     record Item(Long itemId, BigDecimal quantity) {}
 
