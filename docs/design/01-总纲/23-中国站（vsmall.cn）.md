@@ -1,10 +1,10 @@
 # 中国站（vsmall.cn）
 
-**状态**：用户 2026-12-02 批准（§7 十项“都按建议”）。代码在美国站冻结（2026-12-18）之后开工，先做对美国站无影响的“去美国假设”切片（§9 C0）；中国站上线以中国实体、ICP 备案与商户号进度为准。实施进度见 `docs/plans/cn-site.md`。
+**状态**：用户 2026-12-02 批准（§7 十项“都按建议”）。系统未上线前大步改动，2026-12-02 起立即开工，先做对美国站无影响的“去美国假设”切片（§9 C0）；中国站上线以中国实体、ICP 备案与商户号进度为准。实施进度见 `docs/plans/cn-site.md`。
 
 **来源**：Roo 文档库 shopping 空间 D2《中美双站点架构改造方案》v1.2（本地副本 `~/.cache/shop-plans/D2-v1.2.md`）、D3《移动多端》v2.0 的后端缺口 G1–G10；已定事项见 `docs/handoff.md`「D1–D3 方案的待确认事项」。本文把 D2 落到代码层，代码事实按 main `4b59b1219` 核对（文中路径省略 `src/main/java/com/yuanyuan` 前缀）。设计变更登记在 `docs/design-changes/cn-site.md`（cn-#1–#18）。
 
-**和 D2 v1.2 的主要差别**：D2 把币种写成“把写死的 USD 缺省值改为取站点币种”。核对后发现现在的代码**根本表示不了人民币**：`Money` 构造时只接受 USD（见 §3）。去掉美国假设是中国站的第一块工作，工作量比 D2 估的大，阶段 2 的时间要相应顺延（§10）。
+**和 D2 v1.2 的主要差别**：D2 把币种写成“把写死的 USD 缺省值改为取站点币种”。核对后发现现在的代码**根本表示不了人民币**：`Money` 构造时只接受 USD（见 §3）。去掉美国假设是中国站的第一块工作，工作量比 D2 估的大，阶段 2 的时间要相应顺延（§7 第 10 项）。
 
 ---
 
@@ -128,7 +128,7 @@
 1. **把根 `2c` 上的能力绑定下移到 `vsmall.2c`**（cn-#5）。profile 只能叠加、删不掉基础 `application.yml` 里的键，所以“在 `cn` profile 里覆盖根绑定”挡不住遗漏：根 `2c`（`application.yml:274` 起）现在绑了 tax（stripe-tax）、messaging（smtp，生产是 SES）、logistics（easypost）、ai（Claude / Octopus 的美国节点）、analytics（posthog）、trend（youtube）、publish（ayrshare、zernio）。中国站身份挂在 `2c` 下，漏一项就会把中国站数据发到这些境外服务（与 §5.13 冲突）。做法：这些 `capabilities` 全部移到 `vsmall.2c`，根 `2c` 只留场景包（`scenes`）与平台默认包（`PlatformDefaultPackage.ROOT = "2c"`，平台扩展实现两站共用）。对美国站是等价移动：美国站的身份都在 `vsmall.2c` 之下，代码里直接按 `2c` 取的只有平台默认包与场景包（`SceneSettings.java:150`）；实现时再 grep 一遍按 `2c` 解析能力的调用，并用“移动前后每个美国站身份的合并配置完全相同”的测试守住。之后中国站不继承任何美国站绑定，每项能力都要在 `vsmallcn.2c` 上显式绑定。
 2. **profile `cn`**（`application-cn.yml`，随镜像发布，中国站部署设 `SPRING_PROFILES_ACTIVE=…,cn`）：站点参数（§5.1–5.3）、`shop.i18n.supported-locales: zh-CN`；`vsmallcn.2c` 绑定 payment `[wechatpay, alipay]`、tax `cn-inclusive`、logistics `kdniao`、messaging `aliyun-sms`（邮件按需另选境内服务）；**ai、analytics、trend、publish 在中国站不绑定**（见 §7）；站点设置里 GA4、PostHog 关闭。连接只写中国站的凭证引用。美国站的连接仍在基础配置里，但中国站身份不引用它们。
 3. **种子数据**：中国站身份 `vsmallcn.2c`、`self.vsmallcn.2c`（及 `dropship.`、`voucher.`、`credential.`）、CNY 支付路由用**普通迁移**种下但缺省停用（美国站库里也有这些行，停用、不生效）。共享迁移在中国站库里种下的美国站身份（`2c` 子树里的 `vsmall.*`）、B2B 身份 `2b` 子树与 B2B 开关、USD 路由，由中国站初始化脚本（`scripts/cn/init-site.sh`，应用启动后走后台接口）停用，并启用中国站的行、写 `site.legal.*`、备案号等。不按部署区分迁移目录（避免两站库结构分叉）。启动校验只看本站点子树（§5.3），所以中国站首次启动时库里的美国站身份还是启用状态也不影响启动。
-3. 法律主体、客服电话与服务时间（G9）、ICP 备案号、公安备案号放 `sys_config`（`site.legal.*` 沿用，新增 `site.icp-no`、`site.psb-no`、`site.service.phone`、`site.service.hours`），经站点设置接口给前端。
+4. 法律主体、客服电话与服务时间（G9）、ICP 备案号、公安备案号放 `sys_config`（`site.legal.*` 沿用，新增 `site.icp-no`、`site.psb-no`、`site.service.phone`、`site.service.hours`），经站点设置接口给前端。
 
 **验收**：中国站库初始化后，后台「扩展与接入」里美国站身份全部停用、中国站身份的合并配置不出现任何美国站连接；美国站库里中国站的行全部停用。
 
@@ -271,7 +271,7 @@
 
 ## 9. 实施顺序与验收
 
-全部在 2026-12-18 冻结之后；每片一个 PR，先测试与契约再实现。
+用户 2026-12-02 决定：系统未上线前大步改动，能现在做的尽快做，C0 起立即开工（不再等 12-18 冻结）；每片一个 PR，先测试与契约再实现，C0 组仍以“美国站行为不变”为验收底线。
 
 | 组 | 切片 | 内容 | 对美国站 |
 | --- | --- | --- | --- |
@@ -297,7 +297,7 @@
 
 ## 10. 回写记录
 
-2026-12-02 已回写下列页面（各页加“中国站（未实现）”说明或改相应约定）；Claude Docs 主文档待推送。
+2026-12-02 已回写下列页面（各页加“中国站（未实现）”说明或改相应约定），仓库 `docs/design/` 与 Claude Docs 主文档（总纲下“中国站（vsmall.cn）”分页）同步。
 
 | 页面 | 章节 |
 | --- | --- |
