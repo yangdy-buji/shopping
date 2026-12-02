@@ -120,7 +120,7 @@ class TopicClusterer {
     Optional<Long> submitBatch(List<Chunk> chunks) {
         try {
             long id = completions.submitBatch(new AiBatchCommand(
-                    SelectionAi.BIZ,
+                    SelectionAi.biz(),
                     SelectionAi.ROLE,
                     PURPOSE,
                     PURPOSE,

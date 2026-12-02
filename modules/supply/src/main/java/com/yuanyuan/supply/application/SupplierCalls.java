@@ -28,7 +28,7 @@ public class SupplierCalls {
             String connectionId,
             String bizCode,
             BiFunction<SupplierProvider, CallContext, R> callback) {
-        String identity = bizCode == null || bizCode.isBlank() ? SupplySettings.DROPSHIP_IDENTITY : bizCode;
+        String identity = bizCode == null || bizCode.isBlank() ? SupplySettings.dropshipIdentity() : bizCode;
         return invoker.provider(SupplierProvider.class, BizContext.of(identity))
                 .byCode(providerCode)
                 .connection(connectionId)

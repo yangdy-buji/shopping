@@ -34,7 +34,7 @@ class PaymentProviderRegistry {
             PaymentConnectionBindingMapper bindingMapper,
             IdGenerator ids,
             Clock clock,
-            @Value("${shop.biz.site-identity:vsmall.2c}") String siteIdentity,
+            @Value("#{T(com.yuanyuan.common.site.SiteIdentity).code()}") String siteIdentity,
             @Value("${shop.channel.payment.providers:stripe,paypal}") String providers) {
         MeterRegistry registry = meters.getIfAvailable();
         PaymentConnectionResolver resolver = new PaymentConnectionResolver(spiBizConfig, spiConnections, siteIdentity);

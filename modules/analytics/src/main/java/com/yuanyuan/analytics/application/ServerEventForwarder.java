@@ -86,7 +86,7 @@ class ServerEventForwarder {
             JsonMapper json,
             ObjectProvider<MeterRegistry> meters,
             Clock clock,
-            @Value("${shop.biz.site-identity:vsmall.2c}") String siteIdentity) {
+            @Value("#{T(com.yuanyuan.common.site.SiteIdentity).code()}") String siteIdentity) {
         this.outbox = outbox;
         this.events = events;
         this.consent = consent;

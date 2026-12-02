@@ -148,8 +148,8 @@ final class EasyPostStub implements AutoCloseable {
                         "shop.spi.plugins-dir="
                                 + Path.of("target/payment-plugins").toAbsolutePath(),
                         "shop.spi.work-dir=" + workDir,
-                        "shop.biz.identities[2c].capabilities.logistics.providers[0]=easypost",
-                        "shop.biz.identities[2c].capabilities.logistics.settings.easypost.connection=easypost-main",
+                        "shop.biz.identities[vsmall.2c].capabilities.logistics.providers[0]=easypost",
+                        "shop.biz.identities[vsmall.2c].capabilities.logistics.settings.easypost.connection=easypost-main",
                         "shop.biz.connections.easypost-main.provider=easypost",
                         "shop.biz.connections.easypost-main.credentials.apiKey=env:EASYPOST_TEST_KEY",
                         "shop.biz.connections.easypost-main.credentials.webhookSecret=env:EASYPOST_TEST_WHSEC",

@@ -6,6 +6,7 @@ import com.yuanyuan.agent.api.ActionSubmitResult;
 import com.yuanyuan.agent.domain.AgentSkill;
 import com.yuanyuan.agent.infrastructure.ActionRepository;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.spi.BizContext;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -22,7 +23,10 @@ import tools.jackson.databind.json.JsonMapper;
 public class TriggerSubmitter {
 
     /** 一期自营的业务身份（事件没带业务身份时用）。 */
-    public static final String DEFAULT_BIZ = "self.vsmall.2c";
+    /** 缺省身份：本站点的自营身份（变更 cn-#3）。 */
+    public static String defaultBiz() {
+        return SiteIdentity.self();
+    }
 
     private static final Logger log = LoggerFactory.getLogger(TriggerSubmitter.class);
 
@@ -38,7 +42,7 @@ public class TriggerSubmitter {
     }
 
     public static BizContext biz(String bizCode) {
-        return BizContext.of(bizCode == null || bizCode.isBlank() ? DEFAULT_BIZ : bizCode);
+        return BizContext.of(bizCode == null || bizCode.isBlank() ? defaultBiz() : bizCode);
     }
 
     public boolean gatewayOn() {

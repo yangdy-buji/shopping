@@ -247,7 +247,7 @@ public class WalletService implements SupplyFinanceApi {
                             t.extTxnId(),
                             t.amount(),
                             t.eventTime(),
-                            SupplySettings.DROPSHIP_IDENTITY));
+                            SupplySettings.dropshipIdentity()));
                 }
             }
         });

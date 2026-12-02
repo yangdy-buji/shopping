@@ -15,8 +15,8 @@ public interface BizIdentityApi {
      * 按商家与履约形态算出业务身份，用于新业务（下单、加购等）；已有单据用单据上记录的 {@code biz_code}，不重新解析。
      *
      * <p>规则：商家段 {@code seller_id = 1} 为 {@code self}，其余为 {@code s<id>}；业务形态段 VOUCHER 为 {@code voucher}、CREDENTIAL 为
-     * {@code credential}、发货节点为 {@link ShipNodeType#SUPPLIER} 时为 {@code dropship}（券与凭证优先），其余不加段；站点与模式固定
-     * {@code vsmall.2c}。算出的编码未登记时逐级取父编码直到命中。
+     * {@code credential}、发货节点为 {@link ShipNodeType#SUPPLIER} 时为 {@code dropship}（券与凭证优先），其余不加段；站点与模式为本部署的
+     * 站点身份（{@code shop.biz.site-identity}，美国站 {@code vsmall.2c}）。算出的编码未登记时逐级取父编码直到命中。
      *
      * @param fulfillmentType 为空按实物
      * @param shipNodeType 发货节点类型，未知或不涉及发货时传 {@code null}
@@ -27,7 +27,7 @@ public interface BizIdentityApi {
     /**
      * 业务扩展调用（{@code ExtensionExecutor}）用的业务身份（平台 SPI 计划 R3）：有单据时取单据上记录的 {@code biz_code}；还没有单据（加购、结算、
      * 上架、详情页）或存量单据为空时，按与 {@link #resolve} 相同的规则拼出编码（不看注册表、不因停用拒绝：只用来沿身份链选实现，未登记的段查找时
-     * 自然回落到父身份，行为与 R3 之前一致）。商家未知（{@code sellerId <= 0}）时为站点身份 {@code vsmall.2c}。
+     * 自然回落到父身份，行为与 R3 之前一致）。商家未知（{@code sellerId <= 0}）时为站点身份（美国站 {@code vsmall.2c}）。
      *
      * @param bizCode 单据上的业务身份编码，没有传 {@code null} 或空串
      */
@@ -36,7 +36,7 @@ public interface BizIdentityApi {
             return BizIdentity.of(bizCode);
         }
         if (sellerId <= 0) {
-            return BizIdentity.of(BizIdentityRules.SITE_AND_MODE);
+            return BizIdentity.of(BizIdentityRules.siteAndMode());
         }
         return BizIdentityRules.candidate(sellerId, fulfillmentType, null);
     }

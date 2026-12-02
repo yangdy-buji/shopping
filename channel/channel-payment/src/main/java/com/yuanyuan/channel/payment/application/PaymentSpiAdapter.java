@@ -53,7 +53,7 @@ import org.slf4j.LoggerFactory;
  *
  * <ul>
  *   <li>业务身份：渠道命令不带身份（A7 的守护只允许带 bizCode 的 api record 有规范构造器，加组件就得改现有调用与测试），一律用站点身份
- *       （{@code shop.biz.site-identity}，缺省 {@code vsmall.2c}）；一期所有身份都继承它的支付配置，结果相同
+ *       （{@code shop.biz.site-identity}，美国站 {@code vsmall.2c}）；一期所有身份都继承它的支付配置，结果相同
  *   <li>连接（步骤 5）：新建支付、钱包订单、Customer 按身份配置选连接（运行时），结果回来写 {@link PaymentConnectionBindings} 并在结果里带回；
  *       之后签名不带连接的调用按 (provider, 对象类型, 对象 id) 找回连接——退款、拒付回到原收款连接，不按当前身份配置重新路由；
  *       找不到（迁移前由旧实现建的对象）用默认连接 {@code shop.biz.default-connections.payment.<code>}

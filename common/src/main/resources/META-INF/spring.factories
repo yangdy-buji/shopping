@@ -1,0 +1,3 @@
+# 中国站设计 §5.3（变更 cn-#3）：shop.biz.site-identity → SiteIdentity
+org.springframework.boot.EnvironmentPostProcessor=\
+com.yuanyuan.common.site.SiteIdentityEnvironmentPostProcessor

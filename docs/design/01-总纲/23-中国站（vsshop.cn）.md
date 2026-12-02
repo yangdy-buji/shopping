@@ -1,4 +1,4 @@
-# 中国站（vsmall.cn）
+# 中国站（vsshop.cn）
 
 **状态**：用户 2026-12-02 批准（§7 十项“都按建议”）。系统未上线前大步改动，2026-12-02 起立即开工，先做对美国站无影响的“去美国假设”切片（§9 C0）；中国站上线以中国实体、ICP 备案与商户号进度为准。实施进度见 `docs/plans/cn-site.md`。
 
@@ -28,9 +28,9 @@
 | # | 决定 | 本文落在 |
 |---|---|---|
 | B1 | 经营范围：日用百货、礼品、家居、服装、化妆品零售；首期不做需许可的类目 | §5.11 |
-| B2 | `vsmall.cn` + 阿里云（接入商待确认） | §5.12 |
+| B2 | `vsshop.cn` + 阿里云（接入商待确认） | §5.12 |
 | B3 | 微信支付 / 支付宝**直连**商户号 | §5.6 |
-| B4 | 中国站业务身份 `vsmallcn.2c` | §5.3 |
+| B4 | 中国站业务身份 `vsshop.2c` | §5.3 |
 | B5 | 两站各一套后台 | §5.12 |
 | B6 | 按 Host 解析站点，每个部署只登记自己的域名 | §5.3 |
 | B7 | 商品不跨站共享，各站独立建品，提供导出 / 导入工具 | §5.11 |
@@ -66,8 +66,8 @@
             同一套代码、同一个镜像
      ┌──────────────┴──────────────┐
   美国站部署（海外）              中国站部署（阿里云，ICP 备案）
-  www.vsmall.cc                    www.vsmall.cn + 微信小程序
-  site-identity = vsmall.2c        site-identity = vsmallcn.2c（profile cn）
+  www.vsmall.cc                    www.vsshop.cn + 微信小程序
+  site-identity = vsmall.2c        site-identity = vsshop.2c（profile cn）
   USD / en-US / America/LA         CNY / zh-CN / Asia/Shanghai
   Stripe、PayPal、Stripe Tax、     微信支付、支付宝、价内含税、
   EasyPost、SES                    快递鸟、阿里云短信、电子发票
@@ -114,20 +114,20 @@
 **现状**：`BizIdentityApi.resolve(sellerId, fulfillmentType, shipNodeType)`（`BizIdentityApi.java:25`）用常量 `SITE_AND_MODE` 拼站点段；`forExtensions` 在商家未知时回落 `vsmall.2c`（`BizIdentityApi.java:39`），被 11 个主代码文件调用；网关按 Host 分虚拟主机（`deploy/docker/nginx/templates/domains.conf.template`），转发 `X-Forwarded-Host`；后端 `server.forward-headers-strategy: none`，只信 `shop.security.trusted-proxies` 里的代理。
 
 **改造**（cn-#3、cn-#4）：
-1. **站点身份唯一来源**：`shop.biz.site-identity`（美国站显式写 `vsmall.2c`，中国站 `vsmallcn.2c`）。`SITE_AND_MODE` 改为读它；`forExtensions` 的回落、渠道里的 `@Value` 缺省、9 处 `self.vsmall.2c` 与 3 处 `dropship.self.vsmall.2c` 字面量都改成由站点身份拼出（`self.` + site、`dropship.self.` + site）。启动时校验站点身份已登记且启用。
-2. **Host 校验**：`shop.site.hosts`（列表）登记本部署服务的买家域名。web-buyer 入口过滤器在可信代理链之后读 Host，不在列表里返回 `421 Misdirected Request`（错误码 `COMMON_SITE_HOST_UNKNOWN`），不回落到缺省站点。**列表为空时不校验**，美国站不设（保持现状）；只有 profile `cn` 设置。列表除公开域名（`www.vsmall.cn`、小程序用的 API 域名）外，必须包含内部来源：buyer-web 服务端渲染经 `API_INTERNAL_URL`（compose 里是 `web:8080`，缺省 `localhost:8080`）直连后端、健康检查、运维脚本与端口转发用的主机名。
-3. **整体校验（先做，也保护美国站）**：启动时对**本站点子树**（`shop.biz.site-identity` 及其子身份；B2B 开关打开时另加 `2b` 子树）里每个启用的、可下单的身份（`self.*`、`dropship.*`、`voucher.*`、`credential.*`）解析支付、物流、税三项能力，要求提供方已加载、就绪、连接存在；失败就拒绝启动并列出身份与能力。这是 SPI 规范里写了但没实现的那一条。不校验其他站点的子树：中国站库里由共享迁移种下的美国站身份在初始化脚本停用之前是启用的，校验它们会让中国站首次启动失败。
+1. **站点身份唯一来源**：`shop.biz.site-identity`（美国站显式写 `vsmall.2c`，中国站 `vsshop.2c`）。`SITE_AND_MODE` 改为读它；`forExtensions` 的回落、渠道里的 `@Value` 缺省、9 处 `self.vsmall.2c` 与 3 处 `dropship.self.vsmall.2c` 字面量都改成由站点身份拼出（`self.` + site、`dropship.self.` + site）。站点身份是进程级只写一次的值（`common.site.SiteIdentity`，启动早期由配置写入；cn-#19）。
+2. **Host 校验**：`shop.site.hosts`（列表）登记本部署服务的买家域名。web-buyer 入口过滤器在可信代理链之后读 Host，不在列表里返回 `421 Misdirected Request`（错误码 `COMMON_SITE_HOST_UNKNOWN`），不回落到缺省站点。**列表为空时不校验**，美国站不设（保持现状）；只有 profile `cn` 设置。列表除公开域名（`www.vsshop.cn`、小程序用的 API 域名）外，必须包含内部来源：buyer-web 服务端渲染经 `API_INTERNAL_URL`（compose 里是 `web:8080`，缺省 `localhost:8080`）直连后端、健康检查、运维脚本与端口转发用的主机名。
+3. **整体校验（先做，也保护美国站）**：启动时（Flyway 之后、Web 接请求之前，web 与 worker 都执行）检查：`shop.biz.site-identity` 已配置；站点身份已登记且启用；**本站点子树**里每个启用的、可下单的身份（`self.*`、`dropship.*`、`voucher.*`、`credential.*`）在支付、物流、税三项能力上提供方列表非空，且每个提供方的连接能解析（身份上的连接，否则该提供方的默认连接或隐式沙箱连接）。失败就拒绝启动并列出全部身份与能力。只校验配置，不检查包已加载、就绪（接入包不是启动必需，就绪由健康检查反映）；不校验 `2b` 与其他站点的子树：中国站库里由共享迁移种下的美国站身份在初始化脚本停用之前是启用的，校验它们会让中国站首次启动失败（cn-#19）。
 
-**验收**：中国站下单的 `trade_order.biz_code` 以 `.vsmallcn.2c` 结尾；未登记的 Host 返回 421；故意删掉中国站的税绑定，应用拒绝启动。
+**验收**：中国站下单的 `trade_order.biz_code` 以 `.vsshop.2c` 结尾；未登记的 Host 返回 421；故意删掉中国站的税绑定，应用拒绝启动。
 
 ### 5.4 配置与种子数据
 
 **现状**：身份配置写在镜像内的 `application.yml`（根 `2c` 在第 274 行绑定 `stripe-tax`、`smtp`、`easypost`、ai 等；`vsmall.2c` 在 351 行绑定 `[stripe, paypal]`），一期配置源只有配置文件；两站跑同一组迁移，美国站的身份（`V202612229001`、`V202612229431`）、支付路由 USD 规则（`V202612223501`、`V202612228602`）、`zip3_region`、`site.legal.*` 默认值也会进中国站库。
 
 **改造**（cn-#5）：
-1. **把根 `2c` 上的能力绑定下移到 `vsmall.2c`**（cn-#5）。profile 只能叠加、删不掉基础 `application.yml` 里的键，所以“在 `cn` profile 里覆盖根绑定”挡不住遗漏：根 `2c`（`application.yml:274` 起）现在绑了 tax（stripe-tax）、messaging（smtp，生产是 SES）、logistics（easypost）、ai（Claude / Octopus 的美国节点）、analytics（posthog）、trend（youtube）、publish（ayrshare、zernio）。中国站身份挂在 `2c` 下，漏一项就会把中国站数据发到这些境外服务（与 §5.13 冲突）。做法：这些 `capabilities` 全部移到 `vsmall.2c`，根 `2c` 只留场景包（`scenes`）与平台默认包（`PlatformDefaultPackage.ROOT = "2c"`，平台扩展实现两站共用）。对美国站是等价移动：美国站的身份都在 `vsmall.2c` 之下，代码里直接按 `2c` 取的只有平台默认包与场景包（`SceneSettings.java:150`）；实现时再 grep 一遍按 `2c` 解析能力的调用，并用“移动前后每个美国站身份的合并配置完全相同”的测试守住。之后中国站不继承任何美国站绑定，每项能力都要在 `vsmallcn.2c` 上显式绑定。
-2. **profile `cn`**（`application-cn.yml`，随镜像发布，中国站部署设 `SPRING_PROFILES_ACTIVE=…,cn`）：站点参数（§5.1–5.3）、`shop.i18n.supported-locales: zh-CN`；`vsmallcn.2c` 绑定 payment `[wechatpay, alipay]`、tax `cn-inclusive`、logistics `kdniao`、messaging `aliyun-sms`（邮件按需另选境内服务）；**ai、analytics、trend、publish 在中国站不绑定**（见 §7）；站点设置里 GA4、PostHog 关闭。连接只写中国站的凭证引用。美国站的连接仍在基础配置里，但中国站身份不引用它们。
-3. **种子数据**：中国站身份 `vsmallcn.2c`、`self.vsmallcn.2c`（及 `dropship.`、`voucher.`、`credential.`）、CNY 支付路由用**普通迁移**种下但缺省停用（美国站库里也有这些行，停用、不生效）。共享迁移在中国站库里种下的美国站身份（`2c` 子树里的 `vsmall.*`）、B2B 身份 `2b` 子树与 B2B 开关、USD 路由，由中国站初始化脚本（`scripts/cn/init-site.sh`，应用启动后走后台接口）停用，并启用中国站的行、写 `site.legal.*`、备案号等。不按部署区分迁移目录（避免两站库结构分叉）。启动校验只看本站点子树（§5.3），所以中国站首次启动时库里的美国站身份还是启用状态也不影响启动。
+1. **把根 `2c` 上的能力绑定下移到 `vsmall.2c`**（cn-#5）。profile 只能叠加、删不掉基础 `application.yml` 里的键，所以“在 `cn` profile 里覆盖根绑定”挡不住遗漏：根 `2c`（`application.yml:274` 起）现在绑了 tax（stripe-tax）、messaging（smtp，生产是 SES）、logistics（easypost）、ai（Claude / Octopus 的美国节点）、analytics（posthog）、trend（youtube）、publish（ayrshare、zernio）。中国站身份挂在 `2c` 下，漏一项就会把中国站数据发到这些境外服务（与 §5.13 冲突）。做法：这些 `capabilities` 全部移到 `vsmall.2c`，根 `2c` 只留场景包（`scenes`）与平台默认包（`PlatformDefaultPackage.ROOT = "2c"`，平台扩展实现两站共用）。对美国站是等价移动：美国站的身份都在 `vsmall.2c` 之下，代码里直接按 `2c` 取的只有平台默认包与场景包（`SceneSettings.java:150`）；实现时再 grep 一遍按 `2c` 解析能力的调用，并用“移动前后每个美国站身份的合并配置完全相同”的测试守住。之后中国站不继承任何美国站绑定，每项能力都要在 `vsshop.2c` 上显式绑定。
+2. **profile `cn`**（`application-cn.yml`，随镜像发布，中国站部署设 `SPRING_PROFILES_ACTIVE=…,cn`）：站点参数（§5.1–5.3）、`shop.i18n.supported-locales: zh-CN`；`vsshop.2c` 绑定 payment `[wechatpay, alipay]`、tax `cn-inclusive`、logistics `kdniao`、messaging `aliyun-sms`（邮件按需另选境内服务）；**ai、analytics、trend、publish 在中国站不绑定**（见 §7）；站点设置里 GA4、PostHog 关闭。连接只写中国站的凭证引用。美国站的连接仍在基础配置里，但中国站身份不引用它们。
+3. **种子数据**：中国站身份 `vsshop.2c`、`self.vsshop.2c`（及 `dropship.`、`voucher.`、`credential.`）、CNY 支付路由用**普通迁移**种下但缺省停用（美国站库里也有这些行，停用、不生效）。共享迁移在中国站库里种下的美国站身份（`2c` 子树里的 `vsmall.*`）、B2B 身份 `2b` 子树与 B2B 开关、USD 路由，由中国站初始化脚本（`scripts/cn/init-site.sh`，应用启动后走后台接口）停用，并启用中国站的行、写 `site.legal.*`、备案号等。不按部署区分迁移目录（避免两站库结构分叉）。启动校验只看本站点子树（§5.3），所以中国站首次启动时库里的美国站身份还是启用状态也不影响启动。
 4. 法律主体、客服电话与服务时间（G9）、ICP 备案号、公安备案号放 `sys_config`（`site.legal.*` 沿用，新增 `site.icp-no`、`site.psb-no`、`site.service.phone`、`site.service.hours`），经站点设置接口给前端。
 
 **验收**：中国站库初始化后，后台「扩展与接入」里美国站身份全部停用、中国站身份的合并配置不出现任何美国站连接；美国站库里中国站的行全部停用。
@@ -297,14 +297,14 @@
 
 ## 10. 回写记录
 
-2026-12-02 已回写下列页面（各页加“中国站（未实现）”说明或改相应约定），仓库 `docs/design/` 与 Claude Docs 主文档（总纲下“中国站（vsmall.cn）”分页）同步。
+2026-12-02 已回写下列页面（各页加“中国站（未实现）”说明或改相应约定），仓库 `docs/design/` 与 Claude Docs 主文档（总纲下“中国站（vsshop.cn）”分页）同步。
 
 | 页面 | 章节 |
 | --- | --- |
 | `CLAUDE.md` | 一期架构约束（新增 invoice 模块、channel-tax 兼管电子发票、微信登录换码在 web-buyer）、编码约定（金额多币种、业务日按站点） |
 | `ArchitectureRules`、Modulith 校验 | invoice 模块边界；channel-tax 的发票契约只给 invoice 用 |
 | `00-总纲.md` | 范围（双站点）、模块调用矩阵（invoice → trade、invoice → channel-tax）、§11 通用约定（金额多币种、业务日按站点） |
-| `16-工程与规范/05-商业能力 SPI 与业务身份规范.md` | 编码与继承（`vsmallcn.2c`）、识别（Host 校验与站点身份）、配置（profile 覆盖、整体校验已实现）、契约版本表 |
+| `16-工程与规范/05-商业能力 SPI 与业务身份规范.md` | 编码与继承（`vsshop.2c`）、识别（Host 校验与站点身份）、配置（profile 覆盖、整体校验已实现）、契约版本表 |
 | `16-工程与规范/02-API 与鉴权规范.md` | §7 买家鉴权（手机号验证码、微信登录、请求头会话、客户端头） |
 | `16-工程与规范/03-买家端前端架构.md` | 按部署固定语言、站点设置字段、CSP 来源 |
 | `16-工程与规范/04-非功能与安全基线.md` | 中国站部署、密钥、个人信息境内存储 |

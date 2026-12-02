@@ -56,8 +56,8 @@ class SmtpProviderPathTest {
                         "shop.spi.plugins-dir="
                                 + Path.of("target/payment-plugins").toAbsolutePath(),
                         "shop.spi.work-dir=" + work.resolve("work"),
-                        "shop.biz.identities[2c].capabilities.messaging.providers[0]=smtp",
-                        "shop.biz.identities[2c].capabilities.messaging.settings.smtp.connection=smtp-main",
+                        "shop.biz.identities[vsmall.2c].capabilities.messaging.providers[0]=smtp",
+                        "shop.biz.identities[vsmall.2c].capabilities.messaging.settings.smtp.connection=smtp-main",
                         "shop.biz.connections.smtp-main.provider=smtp",
                         "shop.biz.connections.smtp-main.credentials.password=env:M1_TEST_SMTP_PASSWORD",
                         "shop.biz.connections.smtp-main.settings.host=127.0.0.1",

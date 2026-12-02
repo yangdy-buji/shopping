@@ -137,3 +137,8 @@
 ## 非功能收尾 N（变更 iteration-5 #454）
 - `EventListenerExecutionConfiguration`（AsyncConfigurer）：@ApplicationModuleListener 的执行器，SimpleAsyncTaskExecutor 虚拟线程 + `ListenerConcurrencyLimit`，上限 `shop.events.listener-concurrency`（0 = 连接池的一半）
 - `EventListenerConcurrencyIntegrationTest`：连接池 4、等连接 250 毫秒，真实监听器峰值不超上限、全部完成；同参数有无上限的超时数对比
+
+## 中国站 C0-1（变更 cn-#3、#5、#19）
+- `application.yml`：`shop.biz.site-identity: vsmall.2c` 显式设置；根 `2c` 只留 `scenes`，全部能力绑定在站点身份上（`vsmall.2c`）。测试里覆盖能力绑定写 `shop.biz.identities[vsmall.2c]…`，不要写 `[2c]`
+- `app/site/SiteIdentityCheck` + `SiteIdentityStartupCheck`（SmartInitializingSingleton，Flyway 之后、接请求之前，web / worker 都执行）：站点身份已配置、已登记且启用；站点子树内每个启用的可下单身份 payment / logistics / tax 提供方非空且连接可解析；只校验配置、不含 `2b`。测试 `site/SiteIdentityCheckTest`
+- `site/SiteBindingsSnapshotTest`：美国站 5 个身份合并后的能力配置基线 `src/test/resources/site/us-effective-config.txt`；改绑定时同步改基线并在 PR 说明

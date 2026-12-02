@@ -2,6 +2,7 @@ package com.yuanyuan.supply.application;
 
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteIdentity;
 import java.math.BigDecimal;
 import java.time.Duration;
 import org.springframework.stereotype.Component;
@@ -22,7 +23,10 @@ public class SupplySettings {
     public static final String FLAG_OFFER_SYNC = "supply.offer-sync";
 
     /** 供应链自身（与订单无关的事件、调用）使用的业务身份。 */
-    public static final String DROPSHIP_IDENTITY = "dropship.self.vsmall.2c";
+    /** 本站点的自营直发身份（变更 cn-#3）。 */
+    public static String dropshipIdentity() {
+        return SiteIdentity.dropshipSelf();
+    }
 
     /** 一期自营：虚拟仓与绑定都属于平台卖家。 */
     public static final long SELF_SELLER_ID = 1L;

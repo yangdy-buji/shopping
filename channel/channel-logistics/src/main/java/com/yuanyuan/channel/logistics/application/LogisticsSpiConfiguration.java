@@ -30,7 +30,7 @@ class LogisticsSpiConfiguration {
     LogisticsProvider easyPostLogisticsProvider(
             SpiInvoker invoker,
             CarrierMappingSettings mappings,
-            @Value("${shop.biz.site-identity:vsmall.2c}") String siteIdentity) {
+            @Value("#{T(com.yuanyuan.common.site.SiteIdentity).code()}") String siteIdentity) {
         invoker.registerBreaker(ShippingProvider.class, EASYPOST, null, "");
         return new ShippingSpiAdapter(EASYPOST, invoker, mappings, siteIdentity);
     }
@@ -39,7 +39,7 @@ class LogisticsSpiConfiguration {
     AddressVerifier addressVerifier(
             @Value("${shop.channel.logistics.address-verifier:stub}") String mode,
             @Value("${shop.channel.easypost.api-key:}") String apiKey,
-            @Value("${shop.biz.site-identity:vsmall.2c}") String siteIdentity,
+            @Value("#{T(com.yuanyuan.common.site.SiteIdentity).code()}") String siteIdentity,
             SpiInvoker invoker) {
         if (!EASYPOST.equals(mode)) {
             return new StubAddressVerifier();

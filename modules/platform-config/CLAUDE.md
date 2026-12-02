@@ -51,3 +51,6 @@
 - `BizIdentityApi.create` / `setStatus`：父身份由编码推出，须已登记且启用；有启用中的子身份不能停用、父身份停用时不能启用；条件更新 WHERE version；提交后清本实例快照。错误码 CONFIG_BIZ_IDENTITY_NOT_FOUND / INVALID / EXISTS / ILLEGAL_STATE。规则 `domain/BizIdentityRules.createViolation`、`statusViolation`
 - `SpiPackageStateApi`（`application/SpiPackageStateService`）：SPI 包停用清单 sys_config `spi.packages.disabled`（V202612229305），`setDisabled` 条件更新、提交后清本实例 sys_config 快照。该键是 `ConfigAdminService.RESERVED_KEYS`：参数页不列出、`updateConfig` 报 CONFIG_KEY_NOT_FOUND
 - 测试 `domain/BizIdentityRulesTest#createAndStatusChangesFollowTheTree`；app `spi/SpiAdminHttpIntegrationTest`
+
+## 中国站 C0-1（变更 cn-#3）
+- `BizIdentityRules.siteAndMode()`（原常量 `SITE_AND_MODE`）读 `SiteIdentity.code()`；`BizIdentityApi.forExtensions` 商家未知时回落站点身份

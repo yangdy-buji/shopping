@@ -1,5 +1,6 @@
 package com.yuanyuan.growth.application;
 
+import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.spi.BizContext;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.SpiException;
@@ -25,7 +26,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class PublishProviders {
 
-    public static final BizContext BIZ = BizContext.of("self.vsmall.2c");
+    /** 本站点的自营身份（变更 cn-#3）。 */
+    public static BizContext biz() {
+        return BizContext.of(SiteIdentity.self());
+    }
+
     static final String PROVIDERS_PATH = "capabilities.publish.providers";
     static final Duration PROFILE_TTL = Duration.ofMinutes(5);
 
@@ -42,7 +47,7 @@ public class PublishProviders {
 
     /** 绑定顺序（主用在前）；没有配置为空。 */
     public List<String> boundCodes() {
-        return spi.effectiveConfig(BIZ.identity().code()).stream()
+        return spi.effectiveConfig(biz().identity().code()).stream()
                 .filter(e -> e.path().equals(PROVIDERS_PATH))
                 .findFirst()
                 .map(e -> Arrays.stream(e.value().split(","))
@@ -68,7 +73,7 @@ public class PublishProviders {
             return Optional.of(c);
         }
         try {
-            Cached fresh = spi.provider(PublisherProvider.class, BIZ)
+            Cached fresh = spi.provider(PublisherProvider.class, biz())
                     .byCode(code)
                     .call(p -> new Cached(p.profile(), p.descriptor().name(), now));
             profiles.put(code, fresh);
@@ -81,7 +86,7 @@ public class PublishProviders {
 
     /** 按 code 调用（超时、熔断、类加载器隔离由运行时负责；异常已翻译成 {@link SpiException}）。 */
     public <R> R call(String code, BiFunction<PublisherProvider, CallContext, R> fn) {
-        return spi.provider(PublisherProvider.class, BIZ).byCode(code).call(fn);
+        return spi.provider(PublisherProvider.class, biz()).byCode(code).call(fn);
     }
 
     /** 测试与后台启停包后清缓存。 */

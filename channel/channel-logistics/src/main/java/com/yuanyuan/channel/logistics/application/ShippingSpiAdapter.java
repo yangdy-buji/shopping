@@ -54,7 +54,7 @@ import java.util.function.BiFunction;
  * {@link ChannelLogisticsService} 的先登记后购买、重试前先查已购不变（code 仍是 {@code easypost}，外呼日志与收件箱的键不变）。
  *
  * <ul>
- *   <li>业务身份：门面不带身份（M3-2 方案 A），用站点身份 {@code shop.biz.site-identity}（缺省 {@code vsmall.2c}）；购买以发货单号或售后单号
+ *   <li>业务身份：门面不带身份（M3-2 方案 A），用站点身份 {@code shop.biz.site-identity}（启动时写入 {@code SiteIdentity}，美国站 {@code vsmall.2c}）；购买以发货单号或售后单号
  *       （{@code cmd.reference()}）作单据号
  *   <li>熔断由契约方法上的 {@code @SpiOperation} 决定：比价与购买经过熔断 {@code easypost}，查已购、下载面单、作废、轨迹、交接、webhook 不经过（与迁移前
  *       {@code ChannelCircuitBreakingLogisticsProvider} 逐项一致）

@@ -50,3 +50,6 @@
 
 ## 小功能收尾 F2（变更 iteration-5 #500）
 - 扩展点声明（`ExtensionPoint`、`Extension`、`ExtensionPointSpec`、`ExecutionPolicy`、`FailureMode`、`ExtensionMatch`、`Capability`）平台 SPI 计划 R3 已移到 shop-spi-base 的 `com.yuanyuan.spi.ext`，`TagContext` 并入 `BizContext`（组装用 `ExtFacts`）；本模块不再有 `common.ext`
+
+## 中国站 C0-1（变更 cn-#3、cn-#19）
+- `common.site.SiteIdentity`：本部署的站点身份（「站点.模式」，美国站 `vsmall.2c`、中国站 `vsshop.2c`），进程级只写一次（换值抛异常），由 shop-common 的环境后处理器按 `shop.biz.site-identity` 写入；未初始化（不经 Spring 的单元测试）取美国站。`self()` / `dropshipSelf()` / `inSite()`。**不要再写 `"self.vsmall.2c"` 之类字面量**，用它拼；测试 `site/SiteIdentityTest`

@@ -4,6 +4,7 @@ import com.yuanyuan.agent.api.AiCallCommand;
 import com.yuanyuan.agent.api.AiCallResult;
 import com.yuanyuan.agent.api.AiCompletionApi;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.growth.api.Platform;
 import com.yuanyuan.growth.domain.PlatformRules;
 import com.yuanyuan.spi.BizContext;
@@ -31,7 +32,10 @@ class CreativeGenerator {
 
     private static final Logger log = LoggerFactory.getLogger(CreativeGenerator.class);
 
-    static final BizContext BIZ = BizContext.of("self.vsmall.2c");
+    static BizContext biz() {
+        return BizContext.of(SiteIdentity.self());
+    }
+
     static final String PROMPT = "growth-creative";
     static final int PROMPT_VERSION = 1;
 
@@ -130,7 +134,7 @@ class CreativeGenerator {
         AiCallResult r;
         try {
             r = ai.complete(new AiCallCommand(
-                    BIZ, "marketer", "post.creative", PROMPT, PROMPT_VERSION, vars, Optional.of(SCHEMA), "STANDARD"));
+                    biz(), "marketer", "post.creative", PROMPT, PROMPT_VERSION, vars, Optional.of(SCHEMA), "STANDARD"));
         } catch (BizException e) {
             log.info("帖子 AI 生成不可用（{}），给空白模板", e.code());
             return blank("UNAVAILABLE", null, topic, platforms, assets);

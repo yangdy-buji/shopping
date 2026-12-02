@@ -2,8 +2,8 @@ package com.yuanyuan.app.site;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.yuanyuan.bmf.spec.BizCodeHierarchy;
 import com.yuanyuan.bmf.config.BizConfigRegistry;
+import com.yuanyuan.bmf.spec.BizCodeHierarchy;
 import com.yuanyuan.spi.runtime.EffectiveConfig;
 import com.yuanyuan.spi.runtime.config.SpringBizConfigSource;
 import java.io.IOException;
@@ -33,8 +33,8 @@ class SiteBindingsSnapshotTest {
     @Test
     void usIdentitiesMergeToTheBaseline() throws IOException {
         StandardEnvironment env = new StandardEnvironment();
-        for (PropertySource<?> ps : new YamlPropertySourceLoader()
-                .load("application.yml", new ClassPathResource("application.yml"))) {
+        for (PropertySource<?> ps :
+                new YamlPropertySourceLoader().load("application.yml", new ClassPathResource("application.yml"))) {
             env.getPropertySources().addLast(ps);
         }
         BizConfigRegistry registry =
@@ -42,15 +42,15 @@ class SiteBindingsSnapshotTest {
         registry.refresh();
 
         String actual = US_IDENTITIES.stream()
-                .map(id -> "[" + id + "]\n"
-                        + EffectiveConfig.explain(registry.current(), id).stream()
-                                .map(e -> e.path() + "=" + e.value())
-                                .sorted()
-                                .collect(Collectors.joining("\n")))
-                .collect(Collectors.joining("\n\n"))
+                        .map(id -> "[" + id + "]\n"
+                                + EffectiveConfig.explain(registry.current(), id).stream()
+                                        .map(e -> e.path() + "=" + e.value())
+                                        .sorted()
+                                        .collect(Collectors.joining("\n")))
+                        .collect(Collectors.joining("\n\n"))
                 + "\n";
-        String expected = new ClassPathResource("site/us-effective-config.txt")
-                .getContentAsString(StandardCharsets.UTF_8);
+        String expected =
+                new ClassPathResource("site/us-effective-config.txt").getContentAsString(StandardCharsets.UTF_8);
         assertThat(actual).isEqualTo(expected);
     }
 }

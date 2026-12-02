@@ -269,65 +269,13 @@ shop:
   #   biz.identities."[<身份>]".scenes: [<场景>...]（平台 SPI 计划 R4）：启用的场景包，沿身份树继承；子身份写 -<场景> 停用（只影响它及其子身份）。
   #   配置引用了镜像里没有（或加载失败）的场景包时启动失败；两个场景包在同一个「取第一个」扩展点上都有实现时须在 spi.scene-order.<扩展点简名> 声明先后。
   biz:
+    # 本部署的站点身份（中国站设计 §5.3，变更 cn-#3）：业务身份「站点.模式」段的唯一来源，启动时写入 SiteIdentity；中国站 profile cn 设 vsshop.2c
+    site-identity: vsmall.2c
     identities:
-      # 根身份：大件（拆单、两人搬运指示）、礼品单（礼品装箱单指示）、锂电池（贴标指示）三个场景包（scenes/，随镜像进 /app/plugins）
+      # 根身份：大件（拆单、两人搬运指示）、礼品单（礼品装箱单指示）、锂电池（贴标指示）三个场景包（scenes/，随镜像进 /app/plugins）。
+      # 根身份只留场景包（与平台默认包，代码里挂载）：能力绑定一律写在站点身份上（中国站设计 §5.4，变更 cn-#5），否则中国站 vsshop.2c 会继承美国站的提供方
       "[2c]":
         scenes: [oversize, gift, lithium]
-        capabilities:
-          # 税（平台 SPI 计划 M4）：绑在根身份 2c，所有业务身份继承；计价、提交、冲回都经 tax-stripe 接入包。包被停用、加载失败、
-          # 熔断打开或引擎不可用时平台按备用税率估算（平台默认实现，不在这里绑定）
-          tax:
-            providers: [stripe-tax]
-            settings:
-              stripe-tax:
-                connection: stripe-tax-main
-          # 消息（平台 SPI 计划 M1）：绑在根身份 2c；邮件经 messaging-smtp 接入包（提供方 smtp）发出，路由仍是 shop.messaging.routes.email=smtp。
-          # 包被停用或加载失败时发信抛临时故障，按通知的重投等包恢复（邮件可降级，非功能与安全基线 §4）
-          messaging:
-            providers: [smtp]
-            settings:
-              smtp:
-                connection: smtp-main
-          # 物流（平台 SPI 计划 M3）：绑在根身份 2c，所有业务身份继承；比价、面单、作废、轨迹、交接、webhook 与地址校验都经 logistics-easypost
-          # 接入包（地址校验另受 shop.channel.logistics.address-verifier 控制：stub 时不调包）
-          logistics:
-            providers: [easypost]
-            settings:
-              easypost:
-                connection: easypost-main
-          # AI 模型（平台 SPI 计划 N1）：绑在根身份 2c；平台只经 agent 模块的 AiModelGateway 调用（开关 agent.ai 默认关闭，月预算与单价在 sys_config）。
-          # 接入包 ai-claude 非关键：加载失败或没有 key 时 AI 类调用返回 AGT_AI_UNAVAILABLE，规则类自动化与买家下单不受影响
-          # 变更 ao-#1：AI_PROVIDER_2C=octopus 时改经 Octopus（channel-ai，Pandora RPC，连接 octopus-main）；回退只需改回 claude，旧批次按记录的提供方收尾
-          ai:
-            providers: ["${AI_PROVIDER_2C:claude}"]
-            settings:
-              claude:
-                connection: anthropic-main
-              octopus:
-                connection: octopus-main
-          # 分析服务（平台 SPI 计划 K2）：绑在根身份 2c；平台只经 analytics 模块调用（发件箱转发、后台漏斗查询；开关 analytics.posthog 默认关闭）。
-          # 接入包 analytics-posthog 非关键：加载失败或 PostHog 不可用时事件留在发件箱重试，下单与支付不受影响
-          analytics:
-            providers: [posthog]
-            settings:
-              posthog:
-                connection: posthog-main
-          # 热度来源（平台 SPI 计划 X1）：接入包来源绑在根身份 2c；平台只经 selection 模块按 code 调用（开关 selection.enabled 默认关闭，是否采集看
-          # sel_source_config.enabled）。站内、人工、网页搜索三个来源是 selection 里的平台默认提供方，不经这里。接入包 trend-youtube 非关键
-          trend:
-            providers: [youtube]
-            settings:
-              youtube:
-                connection: youtube-main
-          # 社媒发布（平台 SPI 计划 G3；用户决定 G3-2：Ayrshare 主用、Zernio 备用，顺序即主备）：平台只经 growth 模块调用（开关 growth.publish 默认关闭）。
-          # 主用没连接该账号、鉴权失败、限流、请求没发出时换备用；已发出但结果未定（5xx、超时）只在同一家重试。两个接入包都非关键
-          publish:
-            providers: [ayrshare, zernio]
-            settings:
-              ayrshare:
-                connection: ayrshare-main
-              zernio:
-                connection: zernio-main
       # B2B 贸易站（步 1）：根身份 2b，AI 模型绑定同 2c（接入包 ai-claude、连接 anthropic-main）；平台只经 agent 模块调用，没有 key 时 AI 起草返回不可用，不影响手工编辑与发布
       "[2b]":
         capabilities:
@@ -350,6 +298,60 @@ shop:
                 connection: ${B2B_MAIL_CONNECTION:smtp-b2b-shared}
       "[vsmall.2c]":
         capabilities:
+          # 税（平台 SPI 计划 M4）：绑在站点身份 vsmall.2c（中国站 cn-#5 起从根身份 2c 下移），美国站各身份继承；计价、提交、冲回都经 tax-stripe 接入包。包被停用、加载失败、
+          # 熔断打开或引擎不可用时平台按备用税率估算（平台默认实现，不在这里绑定）
+          tax:
+            providers: [stripe-tax]
+            settings:
+              stripe-tax:
+                connection: stripe-tax-main
+          # 消息（平台 SPI 计划 M1）：绑在站点身份 vsmall.2c（cn-#5 起从根身份 2c 下移）；邮件经 messaging-smtp 接入包（提供方 smtp）发出，路由仍是 shop.messaging.routes.email=smtp。
+          # 包被停用或加载失败时发信抛临时故障，按通知的重投等包恢复（邮件可降级，非功能与安全基线 §4）
+          messaging:
+            providers: [smtp]
+            settings:
+              smtp:
+                connection: smtp-main
+          # 物流（平台 SPI 计划 M3）：绑在站点身份 vsmall.2c（中国站 cn-#5 起从根身份 2c 下移），美国站各身份继承；比价、面单、作废、轨迹、交接、webhook 与地址校验都经 logistics-easypost
+          # 接入包（地址校验另受 shop.channel.logistics.address-verifier 控制：stub 时不调包）
+          logistics:
+            providers: [easypost]
+            settings:
+              easypost:
+                connection: easypost-main
+          # AI 模型（平台 SPI 计划 N1）：绑在站点身份 vsmall.2c（cn-#5 起从根身份 2c 下移）；平台只经 agent 模块的 AiModelGateway 调用（开关 agent.ai 默认关闭，月预算与单价在 sys_config）。
+          # 接入包 ai-claude 非关键：加载失败或没有 key 时 AI 类调用返回 AGT_AI_UNAVAILABLE，规则类自动化与买家下单不受影响
+          # 变更 ao-#1：AI_PROVIDER_2C=octopus 时改经 Octopus（channel-ai，Pandora RPC，连接 octopus-main）；回退只需改回 claude，旧批次按记录的提供方收尾
+          ai:
+            providers: ["${AI_PROVIDER_2C:claude}"]
+            settings:
+              claude:
+                connection: anthropic-main
+              octopus:
+                connection: octopus-main
+          # 分析服务（平台 SPI 计划 K2）：绑在站点身份 vsmall.2c（cn-#5 起从根身份 2c 下移）；平台只经 analytics 模块调用（发件箱转发、后台漏斗查询；开关 analytics.posthog 默认关闭）。
+          # 接入包 analytics-posthog 非关键：加载失败或 PostHog 不可用时事件留在发件箱重试，下单与支付不受影响
+          analytics:
+            providers: [posthog]
+            settings:
+              posthog:
+                connection: posthog-main
+          # 热度来源（平台 SPI 计划 X1）：接入包来源绑在站点身份 vsmall.2c（cn-#5 起从根身份 2c 下移）；平台只经 selection 模块按 code 调用（开关 selection.enabled 默认关闭，是否采集看
+          # sel_source_config.enabled）。站内、人工、网页搜索三个来源是 selection 里的平台默认提供方，不经这里。接入包 trend-youtube 非关键
+          trend:
+            providers: [youtube]
+            settings:
+              youtube:
+                connection: youtube-main
+          # 社媒发布（平台 SPI 计划 G3；用户决定 G3-2：Ayrshare 主用、Zernio 备用，顺序即主备）：平台只经 growth 模块调用（开关 growth.publish 默认关闭）。
+          # 主用没连接该账号、鉴权失败、限流、请求没发出时换备用；已发出但结果未定（5xx、超时）只在同一家重试。两个接入包都非关键
+          publish:
+            providers: [ayrshare, zernio]
+            settings:
+              ayrshare:
+                connection: ayrshare-main
+              zernio:
+                connection: zernio-main
           # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）
           payment:
             providers: [stripe, paypal]

@@ -9,7 +9,7 @@ import java.util.List;
  * 支付的业务身份与连接（平台 SPI 计划 M5 步骤 5、8）。
  *
  * <ul>
- *   <li>站点身份：门面签名不带身份时用 {@code shop.biz.site-identity}（缺省 {@code vsmall.2c}，实体所属的站点，不是缺省成根身份）
+ *   <li>站点身份：门面签名不带身份时用 {@code shop.biz.site-identity}（启动时写入 {@code SiteIdentity}，美国站 {@code vsmall.2c}，实体所属的站点，不是缺省成根身份）
  *   <li>身份允许的提供方：{@code capabilities.payment.providers}（沿身份链取）；{@code provider_route} 只在这个范围内选（M5-2）
  *   <li>新建支付的连接：身份上 {@code capabilities.payment.settings.<code>.connection}，没有时用 {@code shop.biz.default-connections.payment.<code>}
  * </ul>

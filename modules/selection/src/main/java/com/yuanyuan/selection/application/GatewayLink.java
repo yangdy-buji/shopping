@@ -71,7 +71,7 @@ public class GatewayLink {
         return gatewayProvider
                 .getObject()
                 .submit(new ActionRequest(
-                        actionCode, PlatformContexts.BIZ, inputJson, "USER:" + operatorId, null, null, key, false));
+                        actionCode, PlatformContexts.biz(), inputJson, "USER:" + operatorId, null, null, key, false));
     }
 
     /** 某对象上待批准的收件箱条目（最新一条）。 */
@@ -114,7 +114,8 @@ public class GatewayLink {
         try {
             limits = policiesProvider
                     .getObject()
-                    .effectiveLimits(actionCode, PlatformContexts.BIZ.identity().code());
+                    .effectiveLimits(
+                            actionCode, PlatformContexts.biz().identity().code());
         } catch (BizException e) {
             return def;
         }

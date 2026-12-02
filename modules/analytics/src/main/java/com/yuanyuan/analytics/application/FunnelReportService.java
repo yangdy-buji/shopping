@@ -44,7 +44,7 @@ class FunnelReportService {
             SpiInvoker spi,
             SysConfig config,
             StringRedisTemplate redis,
-            @Value("${shop.biz.site-identity:vsmall.2c}") String siteIdentity) {
+            @Value("#{T(com.yuanyuan.common.site.SiteIdentity).code()}") String siteIdentity) {
         this.events = events;
         this.spi = spi;
         this.config = config;

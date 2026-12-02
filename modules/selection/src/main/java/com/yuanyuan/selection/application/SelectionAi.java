@@ -7,6 +7,7 @@ import com.yuanyuan.agent.api.AiCitation;
 import com.yuanyuan.agent.api.AiCompletionApi;
 import com.yuanyuan.agent.api.AiServerTool;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.selection.domain.DedupKeys;
 import com.yuanyuan.spi.BizContext;
 import java.math.BigDecimal;
@@ -29,7 +30,10 @@ class SelectionAi {
     private static final Logger log = LoggerFactory.getLogger(SelectionAi.class);
 
     static final String ROLE = "selector";
-    static final BizContext BIZ = BizContext.of("self.vsmall.2c");
+
+    static BizContext biz() {
+        return BizContext.of(SiteIdentity.self());
+    }
 
     /** 一次调用的结果（失败时 text 为空串）。 */
     record Reply(
@@ -62,7 +66,7 @@ class SelectionAi {
         String hash = inputHash(promptCode, variables);
         try {
             AiCallResult r = ai.complete(new AiCallCommand(
-                    BIZ,
+                    biz(),
                     ROLE,
                     skill,
                     promptCode,

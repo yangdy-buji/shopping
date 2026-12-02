@@ -32,7 +32,7 @@ import org.slf4j.LoggerFactory;
  * 调用接入包（契约 {@link MessagingProvider}），负责平台 DTO 与契约模型互转、把结果翻译回迁移前的约定。
  *
  * <ul>
- *   <li>业务身份：{@link OutboundMessage#bizIdentity()} 为空用站点身份 {@code shop.biz.site-identity}（缺省 {@code vsmall.2c}）；按 code 定向调用
+ *   <li>业务身份：{@link OutboundMessage#bizIdentity()} 为空用站点身份 {@code shop.biz.site-identity}（启动时写入 {@code SiteIdentity}，美国站 {@code vsmall.2c}）；按 code 定向调用
  *       （{@code byCode}，code 即路由 {@code shop.messaging.routes.<渠道>}），连接取身份链上 {@code capabilities.messaging.settings.<code>.connection}
  *       （零售 {@code smtp-main}，{@code self.voyageseek.2b} 为 {@code smtp-b2b-shared} 或 {@code smtp-b2b}）
  *   <li>消息指定的身份必须在自己的身份链上绑定了这个提供方与已登记的连接，邮件还要有发件人（{@code from} 为空时接入包会用 VS Mall 的缺省发件人），否则终态失败 {@code CHANNEL_MESSAGING_NO_PROVIDER}（b2b-#20）：{@code byCode}
