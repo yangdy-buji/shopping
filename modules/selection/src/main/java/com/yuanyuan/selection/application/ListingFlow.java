@@ -7,6 +7,7 @@ import com.yuanyuan.agent.api.ContentGuardApi.ContentCheckResult;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.ErrorCategory;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.BatchResult;
 import com.yuanyuan.product.api.ChangeRequestStatus;
 import com.yuanyuan.product.api.ChangeSource;
@@ -527,7 +528,7 @@ public class ListingFlow {
     }
 
     private Outcome price(ListingRow l) {
-        Money target = Money.usd(l.price());
+        Money target = Money.of(l.price(), SiteContext.currency());
         String requestId = priceRequestId(l.decisionId());
         ObjectNode out = json.createObjectNode();
         out.put("requestId", requestId);

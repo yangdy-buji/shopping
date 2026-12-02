@@ -6,6 +6,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.promotion.api.Bearer;
 import com.yuanyuan.promotion.api.CodeKind;
 import com.yuanyuan.promotion.api.Distribution;
@@ -172,8 +173,8 @@ class PromoCodeAdmin {
                                 r.batchNo,
                                 r.maxRedemptions,
                                 r.redeemedCount,
-                                PromoSupport.money(r.budget, "USD"),
-                                PromoSupport.money(r.usedAmount, "USD"),
+                                PromoSupport.money(r.budget, SiteContext.currencyCode()),
+                                PromoSupport.money(r.usedAmount, SiteContext.currencyCode()),
                                 r.status))
                         .toList();
         return PageResult.of(items, total, page);

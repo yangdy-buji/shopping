@@ -1,6 +1,7 @@
 package com.yuanyuan.report.application;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.report.api.InventoryValuationApi;
 import com.yuanyuan.report.domain.InventoryReconRules;
 import com.yuanyuan.report.domain.OpeningValuation;
@@ -33,11 +34,11 @@ class InventoryValuationService implements InventoryValuationApi {
         return new OpeningValuationView(
                 f.ledgerStart(),
                 components(f.lines()),
-                Money.usd(a.computed()),
-                Money.usd(a.alreadyPosted()),
-                Money.usd(a.remaining()),
-                Money.usd(a.currentGap()),
-                Money.usd(a.tolerance()),
+                Money.of(a.computed(), SiteContext.currency()),
+                Money.of(a.alreadyPosted(), SiteContext.currency()),
+                Money.of(a.remaining(), SiteContext.currency()),
+                Money.of(a.currentGap(), SiteContext.currency()),
+                Money.of(a.tolerance(), SiteContext.currency()),
                 a.consistent(),
                 a.applicable());
     }
@@ -53,7 +54,10 @@ class InventoryValuationService implements InventoryValuationApi {
         }
         List<OpeningComponent> out = new ArrayList<>();
         sums.forEach((kind, s) -> out.add(new OpeningComponent(
-                kind, rows.get(kind)[0], s[0].setScale(3, RoundingMode.HALF_UP).toPlainString(), Money.usd(s[1]))));
+                kind,
+                rows.get(kind)[0],
+                s[0].setScale(3, RoundingMode.HALF_UP).toPlainString(),
+                Money.of(s[1], SiteContext.currency()))));
         return out;
     }
 }

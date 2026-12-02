@@ -1,6 +1,7 @@
 package com.yuanyuan.selection.application;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.selection.api.SelectionQueryApi;
 import com.yuanyuan.selection.infrastructure.DecisionRepository;
 import com.yuanyuan.selection.infrastructure.PipelineRepository;
@@ -179,7 +180,7 @@ class SelectionQueryService implements SelectionQueryApi {
     }
 
     private static Money money(BigDecimal b) {
-        return b == null ? null : Money.usd(b);
+        return b == null ? null : Money.of(b, SiteContext.currency());
     }
 
     private JsonNode parse(String s) {

@@ -3,6 +3,7 @@ package com.yuanyuan.aftersale.domain;
 import com.yuanyuan.aftersale.domain.RefundMath.LineFacts;
 import com.yuanyuan.aftersale.domain.RefundMath.OrderFacts;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.ItemType;
 import java.math.BigDecimal;
 import java.util.Collection;
@@ -37,10 +38,10 @@ public final class NotReceivedFreightRule {
     public static Money freight(
             String reasonCode, Collection<LineFacts> lines, Map<Long, BigDecimal> mine, OrderFacts order) {
         if (!applies(reasonCode) || !coversAllGoods(lines, mine)) {
-            return Money.zero();
+            return Money.zero(SiteContext.currency());
         }
         Money balance = order.freightBalance();
-        return balance.isPositive() ? balance : Money.zero();
+        return balance.isPositive() ? balance : Money.zero(SiteContext.currency());
     }
 
     /** 本单退完子单剩余全部商品：每个 GOODS 行的剩余件数都不超过本单件数。 */

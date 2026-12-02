@@ -14,6 +14,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.user.api.RiskApi;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -40,13 +41,15 @@ final class AftersaleAdminDtos {
             if (amount == null || amount.isBlank()) {
                 return null;
             }
-            if (currency != null && !currency.isBlank() && !"USD".equals(currency)) {
+            if (currency != null
+                    && !currency.isBlank()
+                    && !SiteContext.currencyCode().equals(currency)) {
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,
                         MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.onlyUSDIsSupported"));
             }
             try {
-                return Money.usd(amount.trim());
+                return Money.of(amount.trim(), SiteContext.currency());
             } catch (RuntimeException e) {
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,
@@ -383,7 +386,11 @@ final class AftersaleAdminDtos {
         }
         Map<Long, Money> m = new LinkedHashMap<>();
         for (AfsItemAmount a : in) {
-            m.put(id(a.itemId()), a.amount() == null ? Money.zero() : a.amount().toMoney());
+            m.put(
+                    id(a.itemId()),
+                    a.amount() == null
+                            ? Money.zero(SiteContext.currency())
+                            : a.amount().toMoney());
         }
         return m;
     }

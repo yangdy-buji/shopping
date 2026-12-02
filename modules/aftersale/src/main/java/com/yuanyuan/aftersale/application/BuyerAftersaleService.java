@@ -42,6 +42,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
@@ -178,7 +179,9 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                                 gi.offerId(),
                                 gi.title(),
                                 g.qtyToReturn() == null ? gi.quantity() : g.qtyToReturn(),
-                                g.deductIfNotReturned() == null ? Money.zero() : g.deductIfNotReturned()));
+                                g.deductIfNotReturned() == null
+                                        ? Money.zero(SiteContext.currency())
+                                        : g.deductIfNotReturned()));
                     }
                 }
             }
@@ -196,7 +199,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                 deadline,
                 notAllowed,
                 methods,
-                policy.freeReturn() ? Money.zero() : cfg.labelFeeEstimate(),
+                policy.freeReturn() ? Money.zero(SiteContext.currency()) : cfg.labelFeeEstimate(),
                 // 不可无理由退货的商品（plat.final_sale 等）质量问题退货转人工，不算政策内（变更 iteration-5 #413）
                 notAllowed == null && !risk.abuseListed() && !policy.nonReturnable(),
                 gifts,
@@ -259,7 +262,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                 null,
                 notAllowed,
                 List.of(),
-                Money.zero(),
+                Money.zero(SiteContext.currency()),
                 types.contains(AftersaleType.REFUND_ONLY_UNSHIPPED),
                 List.of(),
                 List.of(),
@@ -293,7 +296,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                                 || VirtualAftersale.CODE_INVALID.equals(d.code()))
                         .map(d -> new ReasonOption(d.code(), d.name(), d.responsibility(), d.requireEvidence()))
                         .toList();
-        Money amount = quote.amount() == null ? Money.zero() : quote.amount();
+        Money amount = quote.amount() == null ? Money.zero(SiteContext.currency()) : quote.amount();
         return new EligibilityView(
                 types,
                 options,
@@ -302,7 +305,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                 null,
                 notAllowed,
                 List.of(),
-                Money.zero(),
+                Money.zero(SiteContext.currency()),
                 notAllowed == null && quote.refundable(),
                 List.of(),
                 List.of(),
@@ -376,7 +379,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
         List<LineSpec> lines = apps.lines(ctx, items, true);
         PolicyConfig cfg = s.policy();
         Instant now = s.now();
-        Money amount = Money.zero();
+        Money amount = Money.zero(SiteContext.currency());
         for (LineSpec l : lines) {
             ItemForAftersale it = ctx.item(l.itemId());
             if (it.shippedAt() == null) {
@@ -399,7 +402,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
         if (type == AftersaleType.RESHIP) {
             List<LineSpec> zero = new ArrayList<>();
             for (LineSpec l : lines) {
-                zero.add(new LineSpec(l.itemId(), l.quantity(), Money.zero()));
+                zero.add(new LineSpec(l.itemId(), l.quantity(), Money.zero(SiteContext.currency())));
             }
             lines = zero;
         }
@@ -481,12 +484,21 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             a.o.type = AftersaleType.RESHIP.name();
             Map<Long, Money> zero = new HashMap<>();
             for (ItemRow it : a.items) {
-                zero.put(it.itemId, Money.zero());
+                zero.put(it.itemId, Money.zero(SiteContext.currency()));
                 it.applyAmount = BigDecimal.ZERO;
                 store.lines.updateItem(it);
             }
             a.o.applyAmount = BigDecimal.ZERO;
-            flow.approve(a, zero, Money.zero(), null, null, false, false, actor, "Customer chose a replacement");
+            flow.approve(
+                    a,
+                    zero,
+                    Money.zero(SiteContext.currency()),
+                    null,
+                    null,
+                    false,
+                    false,
+                    actor,
+                    "Customer chose a replacement");
         } else {
             // 退运费按未收到货 / 丢件规则（E27）；退回发件人原因不适用
             flow.approve(a, null, null, null, null, false, false, actor, "Customer chose a refund");

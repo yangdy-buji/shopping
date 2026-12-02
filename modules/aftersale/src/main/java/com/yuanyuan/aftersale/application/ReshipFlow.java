@@ -11,6 +11,7 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleReshipped;
 import com.yuanyuan.events.aftersale.ReshipLineBrief;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
@@ -117,7 +118,7 @@ class ReshipFlow {
         for (ItemRow it : a.items) {
             Money cap = ItemType.GOODS.name().equals(it.itemType)
                     ? RefundMath.quantityCap(ctx.line(it.itemId), new Quantity(it.quantity))
-                    : Money.zero();
+                    : Money.zero(SiteContext.currency());
             it.applyAmount = cap.amount();
             it.approvedAmount = cap.amount();
             it.maxRefundable = cap.amount();

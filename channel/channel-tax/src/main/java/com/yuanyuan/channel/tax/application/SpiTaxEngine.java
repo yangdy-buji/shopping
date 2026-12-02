@@ -6,6 +6,7 @@ import com.yuanyuan.channel.tax.api.TaxProvider.TaxGroup;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxLine;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxRequest;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.spi.Address;
 import com.yuanyuan.spi.BizContext;
 import com.yuanyuan.spi.BizIdentity;
@@ -179,7 +180,8 @@ public final class SpiTaxEngine implements TaxEngine {
 
     private static TaxCalculationLine line(TaxLine l) {
         Money net = l.discount() == null ? l.amount() : l.amount().minus(l.discount());
-        return new TaxCalculationLine(l.lineRef(), l.quantity(), net.isNegative() ? Money.zero() : net, l.taxCode());
+        return new TaxCalculationLine(
+                l.lineRef(), l.quantity(), net.isNegative() ? Money.zero(SiteContext.currency()) : net, l.taxCode());
     }
 
     private static Address address(TaxAddress a) {

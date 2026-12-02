@@ -11,6 +11,7 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.common.log.BizLogContext;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.DeliveryLabeled;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
@@ -464,7 +465,7 @@ class LabelService {
         p.signatureRequired = o.signature();
         p.chargeBuyer = false;
         p.claimStatus = ClaimStatus.NONE.name();
-        p.currency = "USD";
+        p.currency = SiteContext.currencyCode();
         p.status = PackageStatus.LABELED.name();
         p.voidStatus = PackageVoidStatus.NONE.name();
         p.voidAttempts = 0;
@@ -495,8 +496,8 @@ class LabelService {
                 p.sellerId,
                 p.provider,
                 "PURCHASE",
-                Money.usd(Objects.requireNonNullElse(p.postageCost, BigDecimal.ZERO)),
-                Money.zero(),
+                Money.of(Objects.requireNonNullElse(p.postageCost, BigDecimal.ZERO), SiteContext.currency()),
+                Money.zero(SiteContext.currency()),
                 bizCode));
     }
 

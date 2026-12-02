@@ -53,6 +53,24 @@ class FallbackAndFeesTest {
     }
 
     @Test
+    void fallbackTaxFollowsTheRequestCurrency() {
+        // 中国站设计 §5.1 第 4 条（cn-#1）：按请求币种算，不取站点币种
+        java.util.Currency cny = java.util.Currency.getInstance("CNY");
+        TaxGroup group = new TaxGroup(
+                "g",
+                null,
+                List.of(new com.yuanyuan.channel.tax.api.TaxProvider.TaxLine(
+                        "X", com.yuanyuan.common.Quantity.of(1), Money.of("100.00", cny), null, null)),
+                Money.of("10.00", cny));
+        GroupTax gt = FallbackTaxCalculator.quote(NYC, group, RATES);
+        assertThat(gt.taxByLine()).containsExactly(Map.entry("X", Money.of("4.00", cny)));
+        assertThat(gt.freightTax()).isEqualTo(Money.of("0.40", cny));
+        TaxGroup empty = new TaxGroup("e", null, List.of(), null);
+        assertThat(FallbackTaxCalculator.quote(NYC, empty, RATES).freightTax().currency())
+                .isEqualTo(com.yuanyuan.common.site.SiteContext.currency());
+    }
+
+    @Test
     void freightTaxableStateAndLowercaseState() {
         GroupTax gt = FallbackTaxCalculator.quote(NYC, caGroup(), RATES);
         assertThat(gt.freightTax()).isEqualTo(Money.usd("0.26")); // 6.50 × 4%

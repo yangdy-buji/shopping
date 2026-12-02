@@ -2,6 +2,7 @@ package com.yuanyuan.web.admin.price;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.PriceError;
 import java.math.BigDecimal;
 import java.util.regex.Pattern;
@@ -25,10 +26,12 @@ public record PriceMoney(String amount, String currency) {
         }
         String a = m.amount().trim();
         if (!AMOUNT.matcher(a).matches()
-                || m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency())) {
+                || m.currency() != null
+                        && !m.currency().isBlank()
+                        && !SiteContext.currencyCode().equals(m.currency())) {
             throw new BizException(PriceError.PRICE_INVALID_AMOUNT);
         }
-        return Money.usd(new BigDecimal(a));
+        return Money.of(new BigDecimal(a), SiteContext.currency());
     }
 
     static Money required(PriceMoney m) {

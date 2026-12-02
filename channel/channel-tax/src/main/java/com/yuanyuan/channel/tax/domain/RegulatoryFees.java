@@ -4,6 +4,7 @@ import com.yuanyuan.channel.tax.api.TaxProvider.TaxGroup;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxLine;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxRequest;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -28,7 +29,10 @@ public final class RegulatoryFees {
                 continue;
             }
             List<TaxGroup> qualifying = new ArrayList<>();
-            Money orderTaxable = Money.zero();
+            Money orderTaxable = Money.zero(
+                    request.groups().isEmpty()
+                            ? SiteContext.currency()
+                            : FallbackTaxCalculator.currencyOf(request.groups().getFirst()));
             for (TaxGroup g : request.groups()) {
                 Money taxable = taxableGoods(g, rates);
                 if (g.shipFrom() != null && taxable.isPositive()) {
@@ -55,7 +59,7 @@ public final class RegulatoryFees {
     }
 
     private static Money taxableGoods(TaxGroup g, FallbackRates rates) {
-        Money sum = Money.zero();
+        Money sum = Money.zero(FallbackTaxCalculator.currencyOf(g));
         for (TaxLine l : g.lines()) {
             sum = sum.plus(FallbackTaxCalculator.taxableBase(l, rates));
         }

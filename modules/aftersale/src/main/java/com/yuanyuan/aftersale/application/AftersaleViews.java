@@ -33,6 +33,7 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReturnShipmentRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.SplitRow;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.ItemType;
@@ -124,7 +125,11 @@ class AftersaleViews {
         for (SplitRow r : store.lines.splits(o.aftersaleNo)) {
             splits.computeIfAbsent(r.itemId, k -> new ArrayList<>())
                     .add(new RefundSplit(
-                            r.itemId, AmountComponent.valueOf(r.component), r.sourceId, r.bearer, Money.usd(r.amount)));
+                            r.itemId,
+                            AmountComponent.valueOf(r.component),
+                            r.sourceId,
+                            r.bearer,
+                            Money.of(r.amount, SiteContext.currency())));
         }
         List<AftersaleItemView> items = a.items.stream()
                 .map(i -> new AftersaleItemView(
@@ -134,8 +139,8 @@ class AftersaleViews {
                         ItemType.valueOf(i.itemType),
                         i.parentItemId,
                         new Quantity(i.quantity),
-                        Money.usd(i.maxRefundable),
-                        Money.usd(i.applyAmount),
+                        Money.of(i.maxRefundable, SiteContext.currency()),
+                        Money.of(i.applyAmount, SiteContext.currency()),
                         AftersaleSupport.money(i.approvedAmount),
                         AftersaleSupport.money(i.inspectedAmount),
                         splits.getOrDefault(i.itemId, List.of())))
@@ -168,7 +173,7 @@ class AftersaleViews {
                 g.offerId,
                 g.title,
                 new Quantity(g.quantity),
-                Money.usd(g.deductValue),
+                Money.of(g.deductValue, SiteContext.currency()),
                 GiftHandling.valueOf(g.handling),
                 GiftResult.valueOf(g.result));
     }

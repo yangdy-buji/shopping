@@ -5,6 +5,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.PackageLineBrief;
 import com.yuanyuan.events.fulfillment.PackageShipped;
 import com.yuanyuan.events.supply.SupplierClaimSettled;
@@ -179,7 +180,7 @@ class SupplyLedgerListener implements SettlementOpsApi {
                 e.supplierId(),
                 e.settlementType() == null ? "" : e.settlementType(),
                 amount == null ? BigDecimal.ZERO : amount.amount(),
-                amount == null ? "USD" : amount.currency().getCurrencyCode(),
+                amount == null ? SiteContext.currencyCode() : amount.currency().getCurrencyCode(),
                 e.bizCode(),
                 e.eventId(),
                 ldt(e.occurredAt()),

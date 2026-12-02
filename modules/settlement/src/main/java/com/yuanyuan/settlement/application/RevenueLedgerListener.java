@@ -6,6 +6,7 @@ import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.cs.CompensationPaid;
 import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
@@ -241,7 +242,7 @@ class RevenueLedgerListener {
     }
 
     private static Currency currency(RecognitionRow r) {
-        return Currency.getInstance(r.currency == null ? "USD" : r.currency);
+        return Currency.getInstance(r.currency == null ? SiteContext.currencyCode() : r.currency);
     }
 
     private static BigDecimal nz(BigDecimal v) {

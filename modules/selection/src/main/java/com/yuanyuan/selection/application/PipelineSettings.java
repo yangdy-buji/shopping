@@ -3,6 +3,7 @@ package com.yuanyuan.selection.application;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.selection.domain.HardFilters;
 import com.yuanyuan.selection.domain.LandedCost;
 import com.yuanyuan.selection.domain.ScoreWeights;
@@ -50,9 +51,9 @@ public class PipelineSettings {
     public LandedCost.Params costParams() {
         return new LandedCost.Params(
                 decimal("selection.cost.payment-fee-rate", "0.029"),
-                Money.usd(decimal("selection.cost.payment-fee-fixed", "0.30")),
+                Money.of(decimal("selection.cost.payment-fee-fixed", "0.30"), SiteContext.currency()),
                 decimal("selection.cost.return-reserve-rate", "0.05"),
-                Money.usd(decimal("selection.cost.cac", "3.00")),
+                Money.of(decimal("selection.cost.cac", "3.00"), SiteContext.currency()),
                 decimal("selection.margin.floor", "0.30"),
                 decimal("selection.price.max-markup", "4.0"));
     }

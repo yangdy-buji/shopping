@@ -3,6 +3,7 @@ package com.yuanyuan.supply.application;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.supply.PurchaseOrderAccepted;
 import com.yuanyuan.events.supply.PurchaseOrderFailed;
 import com.yuanyuan.events.supply.SupplierCostIncurred;
@@ -483,7 +484,7 @@ public class PurchaseOrderWriter {
                                 c.priority(),
                                 c.warehouseId(),
                                 c.usable(),
-                                Money.usd(c.costAmount())))
+                                Money.of(c.costAmount(), SiteContext.currency())))
                         .toList();
         Set<Long> excluded = new HashSet<>(excludedSuppliers);
         for (int guard = 0; guard < 20; guard++) {

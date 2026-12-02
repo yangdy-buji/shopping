@@ -70,3 +70,7 @@
 ## 平台 SPI 计划 M4（platform-spi #820–#829）
 - Stripe Tax 迁成接入包：契约 `spi/shop-spi-tax`（`TaxEngineProvider`），包 `plugins/shop-plugin-tax-stripe`，TCK `com.yuanyuan.spi.tck.tax.TaxEngineProviderTck`。不保留旧实现、没有切换开关（总控决定 W5-1）；回退只能关 `tax.stripe`、停用 `tax-stripe` 包（两者都走备用税率）或回退代码
 - 熔断 `stripe-tax` 由运行时按契约方法上的 `@SpiOperation` 执行（计算、提交、冲回经过，读交易行不经过）；`响应不一致` 与其余 4xx 不计入；配置键 `shop.channel.breaker.stripe-tax.*` 不变
+
+## 中国站 C0-3（变更 cn-#1、cn-#22）
+- 备用税与州规定费用按请求币种算：`FallbackTaxCalculator.currencyOf(group)`（第一个行金额的币种，没有取运费、再没有取站点币种）；测试 `FallbackAndFeesTest#fallbackTaxFollowsTheRequestCurrency`
+- `TaxProviderService` 写 tax_transaction 的币种用站点币种

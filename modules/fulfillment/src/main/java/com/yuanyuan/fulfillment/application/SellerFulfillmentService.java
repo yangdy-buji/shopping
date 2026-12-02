@@ -8,6 +8,7 @@ import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
@@ -383,7 +384,7 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
             rr.firstFee = amount(r.firstFee());
             rr.additionalUnit = r.additionalUnit() == null ? BigDecimal.ZERO : r.additionalUnit();
             rr.additionalFee = amount(r.additionalFee());
-            rr.currency = "USD";
+            rr.currency = SiteContext.currencyCode();
             rr.priority = r.priority();
             rules.insert(rr);
         }
@@ -404,9 +405,9 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
                             FreightTemplates.codes(x.regionCodes),
                             Boolean.TRUE.equals(x.undeliverable),
                             x.firstUnit,
-                            Money.usd(x.firstFee),
+                            Money.of(x.firstFee, SiteContext.currency()),
                             x.additionalUnit,
-                            Money.usd(x.additionalFee),
+                            Money.of(x.additionalFee, SiteContext.currency()),
                             x.priority == null ? 0 : x.priority))
                     .toList();
             result.add(new FreightTemplateDto(
@@ -519,7 +520,7 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
         if (m == null) {
             return BigDecimal.ZERO;
         }
-        if (!Money.USD.equals(m.currency())) {
+        if (!SiteContext.currency().equals(m.currency())) {
             throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "usdOnly"));
         }
         return m.amount();

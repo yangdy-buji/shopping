@@ -3,6 +3,7 @@ package com.yuanyuan.selection.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.selection.api.SelectionDecisionApi;
 import com.yuanyuan.selection.api.SelectionDecisionApi.ListingContent;
 import com.yuanyuan.selection.api.SelectionError;
@@ -112,7 +113,7 @@ public class ListingPublisher {
                 c,
                 r.content(),
                 allowedImages(c, topic),
-                r.price() == null ? null : Money.usd(r.price()),
+                r.price() == null ? null : Money.of(r.price(), SiteContext.currency()),
                 r.stockCap(),
                 today());
         return c;
@@ -120,7 +121,7 @@ public class ListingPublisher {
 
     /** 试运行用：售价下的毛利（候选须已有测算）。 */
     public LandedCost.Breakdown margin(CandidateRow c, BigDecimal price) {
-        return guards.margin(c, Money.usd(price));
+        return guards.margin(c, Money.of(price, SiteContext.currency()));
     }
 
     /**

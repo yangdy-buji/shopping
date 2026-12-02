@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.trade.api.CartAction;
 import com.yuanyuan.trade.api.CheckoutAction;
 import com.yuanyuan.trade.api.CheckoutApi;
@@ -137,13 +138,15 @@ final class TradeRequests {
         if (m == null || m.amount() == null || m.amount().isBlank()) {
             return null;
         }
-        if (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency())) {
+        if (m.currency() != null
+                && !m.currency().isBlank()
+                && !SiteContext.currencyCode().equals(m.currency())) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.currencyIsInvalid"));
         }
         try {
-            return Money.usd(new BigDecimal(m.amount().trim()));
+            return Money.of(new BigDecimal(m.amount().trim()), SiteContext.currency());
         } catch (NumberFormatException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,

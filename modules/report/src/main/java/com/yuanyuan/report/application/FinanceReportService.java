@@ -2,6 +2,7 @@ package com.yuanyuan.report.application;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.report.api.FinanceReportApi;
 import com.yuanyuan.report.api.ReportError;
 import com.yuanyuan.report.domain.BusinessDay;
@@ -127,7 +128,7 @@ class FinanceReportService implements FinanceReportApi {
                             x.estimatedOrders(),
                             x.recalcPending(),
                             a(x.recalcDifference()),
-                            "USD");
+                            SiteContext.currencyCode());
                 }
                 name = "sales-tax-by-state";
             }
@@ -169,7 +170,7 @@ class FinanceReportService implements FinanceReportApi {
                             a(x.netRevenue()),
                             a(x.deferredOpening()),
                             a(x.deferredClosing()),
-                            "USD");
+                            SiteContext.currencyCode());
                 }
                 name = "daily-revenue-refund";
             }
@@ -187,9 +188,16 @@ class FinanceReportService implements FinanceReportApi {
                             a(x.debit()),
                             a(x.credit()),
                             a(x.closing()),
-                            "USD");
+                            SiteContext.currencyCode());
                 }
-                csv.row("TOTAL", "", "", a(r.totalDebit()), a(r.totalCredit()), a(r.closingTotal()), "USD");
+                csv.row(
+                        "TOTAL",
+                        "",
+                        "",
+                        a(r.totalDebit()),
+                        a(r.totalCredit()),
+                        a(r.closingTotal()),
+                        SiteContext.currencyCode());
                 name = "ledger-balance";
             }
             case PAYMENT_METHOD -> {
@@ -216,7 +224,7 @@ class FinanceReportService implements FinanceReportApi {
                             a(x.fees()),
                             a(x.disputes()),
                             a(x.net()),
-                            "USD");
+                            SiteContext.currencyCode());
                 }
                 for (PaymentMethodRow x : r.totals()) {
                     csv.row(
@@ -229,7 +237,7 @@ class FinanceReportService implements FinanceReportApi {
                             a(x.fees()),
                             a(x.disputes()),
                             a(x.net()),
-                            "USD");
+                            SiteContext.currencyCode());
                 }
                 name = "payment-methods";
             }

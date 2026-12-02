@@ -2,6 +2,7 @@ package com.yuanyuan.web.admin.growth;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
@@ -132,7 +133,7 @@ class CampaignAdminController {
                 req.startAt(),
                 req.endAt(),
                 PostAdminController.optId(req.couponRuleId()),
-                req.budget() == null ? null : Money.usd(req.budget()),
+                req.budget() == null ? null : Money.of(req.budget(), SiteContext.currency()),
                 req.status(),
                 p.accountId());
     }

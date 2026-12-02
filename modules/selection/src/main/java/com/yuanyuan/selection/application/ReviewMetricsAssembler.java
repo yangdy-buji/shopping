@@ -5,6 +5,7 @@ import com.yuanyuan.aftersale.api.AftersaleStatsApi.OfferAftersale;
 import com.yuanyuan.analytics.api.ProductTrafficApi;
 import com.yuanyuan.analytics.api.ProductTrafficApi.OfferChannel;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.CatalogAdminApi;
 import com.yuanyuan.product.api.CatalogAdminApi.ProductAdminView;
 import com.yuanyuan.product.api.CustomerReviewApi;
@@ -157,7 +158,8 @@ class ReviewMetricsAssembler {
                 .map(m -> m.getOrDefault(offerId, emptySales()))
                 .orElse(null);
         OfferAftersale a = call("aftersale", unavailable, () -> aftersale.byOffer(offers, from, to))
-                .map(m -> m.getOrDefault(offerId, new OfferAftersale(0, 0, 0, 0, Money.usd("0.00"))))
+                .map(m -> m.getOrDefault(
+                        offerId, new OfferAftersale(0, 0, 0, 0, Money.of("0.00", SiteContext.currency()))))
                 .orElse(null);
         OfferSourceHealth h = call("supply", unavailable, () -> health.byOffer(offers, from, to))
                 .map(m -> m.get(offerId))
@@ -374,7 +376,13 @@ class ReviewMetricsAssembler {
     }
 
     private static OfferSales emptySales() {
-        return new OfferSales(0, 0, Money.usd("0.00"), Money.usd("0.00"), Money.usd("0.00"), 0);
+        return new OfferSales(
+                0,
+                0,
+                Money.of("0.00", SiteContext.currency()),
+                Money.of("0.00", SiteContext.currency()),
+                Money.of("0.00", SiteContext.currency()),
+                0);
     }
 
     private <T> Optional<T> call(String source, List<String> unavailable, java.util.function.Supplier<T> f) {

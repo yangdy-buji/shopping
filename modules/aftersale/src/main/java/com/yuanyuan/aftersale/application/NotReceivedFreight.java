@@ -9,6 +9,7 @@ import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
 import com.yuanyuan.aftersale.domain.NotReceivedFreightRule;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.ItemType;
 import java.math.BigDecimal;
 import java.util.HashMap;
@@ -38,7 +39,7 @@ class NotReceivedFreight {
     /** 规则推导的退运费（只读，试算与执行同一口径）；不适用为 0。ctx 须排除本单自己的退款。 */
     Money resolve(Agg a, OrderContext ctx) {
         if (!NotReceivedFreightRule.applies(a.o.reasonCode)) {
-            return Money.zero();
+            return Money.zero(SiteContext.currency());
         }
         Map<Long, BigDecimal> mine = new HashMap<>();
         for (ItemRow it : a.items) {
@@ -69,7 +70,7 @@ class NotReceivedFreight {
     Money apply(Agg a, OrderContext ctx) {
         Money f = resolve(a, ctx);
         if (!f.isPositive()) {
-            return Money.zero();
+            return Money.zero(SiteContext.currency());
         }
         String no = a.no();
         if (store.lines.lockFreight(a.o.orderNo, no, s.nowUtc()) == 0
@@ -84,7 +85,7 @@ class NotReceivedFreight {
                     "Shipping refund skipped: another request on this order holds the shipping refund lock",
                     f,
                     false);
-            return Money.zero();
+            return Money.zero(SiteContext.currency());
         }
         a.o.refundFreightAmount = f.amount();
         a.o.sellerBorneFreight =

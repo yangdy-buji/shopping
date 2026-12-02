@@ -3,6 +3,7 @@ package com.yuanyuan.selection.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.CatalogAdminApi;
 import com.yuanyuan.selection.domain.HardFilters;
 import com.yuanyuan.selection.domain.HardFilters.BrandRisk;
@@ -283,7 +284,7 @@ class CandidateScorer {
                     : prices.get(n / 2 - 1)
                             .add(prices.get(n / 2))
                             .divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
-            market = Optional.of(Money.usd(median));
+            market = Optional.of(Money.of(median, SiteContext.currency()));
         }
         return new TopicStats(
                 mean,
@@ -508,7 +509,7 @@ class CandidateScorer {
             return new Measured(c, Optional.empty());
         }
         SourceVariantDetail v = d.variant().get();
-        Money shipping = d.chosen().map(QuoteOption::cost).orElse(Money.zero());
+        Money shipping = d.chosen().map(QuoteOption::cost).orElse(Money.zero(SiteContext.currency()));
         LandedCost.Result cost = LandedCost.evaluate(v.cost(), shipping, stats.marketPrice(), params);
         LandedCost.Breakdown b = cost.suggested();
         Optional<CategoryIndex.Info> cat = categories.leaf(topic.platformCategoryId());

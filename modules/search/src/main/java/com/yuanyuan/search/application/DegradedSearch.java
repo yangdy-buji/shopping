@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.search.api.SearchApi.ItemCardView;
 import com.yuanyuan.search.api.SearchApi.SearchQuery;
 import com.yuanyuan.search.api.SearchApi.SearchResultView;
@@ -184,8 +185,8 @@ public class DegradedSearch {
                 d.title(),
                 d.mainImage(),
                 d.brandName(),
-                hidden || d.minPrice() == null ? null : Money.usd(d.minPrice()),
-                hidden || d.minStrikePrice() == null ? null : Money.usd(d.minStrikePrice()),
+                hidden || d.minPrice() == null ? null : Money.of(d.minPrice(), SiteContext.currency()),
+                hidden || d.minStrikePrice() == null ? null : Money.of(d.minStrikePrice(), SiteContext.currency()),
                 hidden,
                 d.offerCount(),
                 variants,

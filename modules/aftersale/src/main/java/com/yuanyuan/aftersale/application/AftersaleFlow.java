@@ -28,6 +28,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleCreated;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
@@ -180,7 +181,13 @@ class AftersaleFlow {
                 if (!q.isPositive()) {
                     continue;
                 }
-                items.put(gi.itemId(), itemRow(no, ctx, new LineSpec(gi.itemId(), q, Money.zero()), spec.type()));
+                items.put(
+                        gi.itemId(),
+                        itemRow(
+                                no,
+                                ctx,
+                                new LineSpec(gi.itemId(), q, Money.zero(SiteContext.currency())),
+                                spec.type()));
                 if (!unshipped) {
                     gifts.add(giftRow(no, gi, g, q, choice(spec, gi.itemId())));
                 }
@@ -274,7 +281,7 @@ class AftersaleFlow {
         o.sellerBorneFreight = BigDecimal.ZERO;
         o.returnLabelFee = BigDecimal.ZERO;
         o.giftDeductionAmount = BigDecimal.ZERO;
-        o.currency = "USD";
+        o.currency = SiteContext.currencyCode();
         o.interveneStatus = "NONE";
         o.disputeHold = ctx.order().disputeHold();
         o.refundOnScan = false;
@@ -321,7 +328,7 @@ class AftersaleFlow {
                 o.initiator,
                 o.systemTrigger,
                 o.reasonCode,
-                Money.usd(o.applyAmount),
+                Money.of(o.applyAmount, SiteContext.currency()),
                 a.itemIds(),
                 null,
                 o.bizCode));
@@ -341,7 +348,7 @@ class AftersaleFlow {
         }
         Money amount = l.amount() != null ? l.amount() : RefundMath.quantityCap(lf, q);
         if (it.itemType() == ItemType.GIFT) {
-            amount = Money.zero();
+            amount = Money.zero(SiteContext.currency());
         }
         String v = RefundMath.lineViolation(lf, q, amount);
         if (RefundMath.QUANTITY_EXCEEDED.equals(v)) {
@@ -376,7 +383,7 @@ class AftersaleFlow {
         r.virtualUses = l.uses();
         r.restock = false;
         r.restocked = false;
-        r.currency = "USD";
+        r.currency = SiteContext.currencyCode();
         r.createdAt = s.nowUtc();
         r.updatedAt = r.createdAt;
         return r;
@@ -418,7 +425,7 @@ class AftersaleFlow {
                             i.giftPromotionId(),
                             i.offerId(),
                             ctx.line(i.itemId()).remainingQty(),
-                            i.giftValue() == null ? Money.zero() : i.giftValue()));
+                            i.giftValue() == null ? Money.zero(SiteContext.currency()) : i.giftValue()));
                 }
             }
             return all;
@@ -483,7 +490,7 @@ class AftersaleFlow {
                 : gi.giftValue() == null ? BigDecimal.ZERO : gi.giftValue().amount();
         r.handling = handling.name();
         r.result = GiftResult.PENDING.name();
-        r.currency = "USD";
+        r.currency = SiteContext.currencyCode();
         r.createdAt = s.nowUtc();
         r.updatedAt = r.createdAt;
         return r;
@@ -512,7 +519,7 @@ class AftersaleFlow {
         for (ItemRow it : a.items) {
             Money amount = approved != null && approved.containsKey(it.itemId)
                     ? approved.get(it.itemId)
-                    : Money.usd(it.applyAmount);
+                    : Money.of(it.applyAmount, SiteContext.currency());
             String v = RefundMath.lineViolation(ctx.line(it.itemId), AftersaleSupport.qty(it.quantity), amount);
             if (v != null) {
                 throw new BizException(
@@ -529,7 +536,7 @@ class AftersaleFlow {
                 notReceivedFreight.apply(a, ctx);
             }
         }
-        Money f = freight == null ? Money.zero() : freight;
+        Money f = freight == null ? Money.zero(SiteContext.currency()) : freight;
         if (f.isNegative()) {
             throw new BizException(AftersaleError.AFTERSALE_FREIGHT_EXCEEDED);
         }

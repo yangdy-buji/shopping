@@ -2,6 +2,7 @@ package com.yuanyuan.supply.application;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.supply.ClaimLine;
 import com.yuanyuan.spi.supply.ClaimOptions;
@@ -423,7 +424,7 @@ class ClaimService implements SupplyClaimApi {
 
     private ClaimView view(ClaimRow c) {
         PoRow po = pos.findPo(c.poId()).orElse(null);
-        Currency cur = Currency.getInstance(c.currency() == null ? "USD" : c.currency());
+        Currency cur = Currency.getInstance(c.currency() == null ? SiteContext.currencyCode() : c.currency());
         Map<Long, Integer> wanted = lines(c);
         Map<Long, String> lineNos = new LinkedHashMap<>();
         if (po != null) {

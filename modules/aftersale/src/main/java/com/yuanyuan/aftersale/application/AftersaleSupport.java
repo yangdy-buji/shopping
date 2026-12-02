@@ -5,6 +5,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -107,11 +108,11 @@ class AftersaleSupport {
     }
 
     static Money money(BigDecimal amount) {
-        return amount == null ? null : Money.usd(amount);
+        return amount == null ? null : Money.of(amount, SiteContext.currency());
     }
 
     static Money moneyOrZero(BigDecimal amount) {
-        return amount == null ? Money.zero() : Money.usd(amount);
+        return amount == null ? Money.zero(SiteContext.currency()) : Money.of(amount, SiteContext.currency());
     }
 
     static BigDecimal amount(Money m) {

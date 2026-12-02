@@ -2,6 +2,7 @@ package com.yuanyuan.report.application;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.RefundedItem;
 import com.yuanyuan.events.trade.OrderLineBrief;
@@ -179,7 +180,14 @@ class DailyAggregateService implements OpsDashboardApi {
                 : BigDecimal.valueOf(pay[1]).divide(BigDecimal.valueOf(pay[0]), 4, RoundingMode.HALF_UP);
         BigDecimal refundRate = paid.signum() == 0 ? null : refund.divide(paid, 4, RoundingMode.HALF_UP);
         return new Period(
-                Money.usd(gmv), Money.usd(paid), orders, units, buyers, Money.usd(refund), payRate, refundRate);
+                Money.of(gmv, SiteContext.currency()),
+                Money.of(paid, SiteContext.currency()),
+                orders,
+                units,
+                buyers,
+                Money.of(refund, SiteContext.currency()),
+                payRate,
+                refundRate);
     }
 
     private static Map<String, Object> rowOrEmpty(Map<String, Object> r) {
@@ -187,7 +195,7 @@ class DailyAggregateService implements OpsDashboardApi {
     }
 
     private static Money usd(Map<String, Object> r, String key) {
-        return Money.usd(decimal(r, key));
+        return Money.of(decimal(r, key), SiteContext.currency());
     }
 
     private static BigDecimal decimal(Map<String, Object> r, String key) {

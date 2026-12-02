@@ -3,6 +3,7 @@ package com.yuanyuan.settlement.domain;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.RefundSplitBrief;
 import com.yuanyuan.events.aftersale.RefundedItem;
@@ -386,7 +387,7 @@ public final class PostingRules {
 
     /** 改地址差额退款的分解：运费净额（FREIGHT + SHIPPING_PROMO）冲收入或合同负债，税与州规定费用冲 SALES_TAX_PAYABLE。 */
     public static RefundBreakdown breakdown(OrderAdjustmentRefunded e) {
-        Money zero = Money.zero();
+        Money zero = Money.zero(SiteContext.currency());
         Money revenue = zero;
         Money tax = zero;
         for (AdjustmentSplit s : e.splits() == null ? List.<AdjustmentSplit>of() : e.splits()) {

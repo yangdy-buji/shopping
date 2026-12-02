@@ -1,6 +1,7 @@
 package com.yuanyuan.promotion.application;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.promotion.api.AudienceRule;
 import com.yuanyuan.promotion.api.Bearer;
 import com.yuanyuan.promotion.api.CouponPurpose;
@@ -49,7 +50,9 @@ final class PromoSupport {
     }
 
     static Money money(BigDecimal amount, String currency) {
-        return amount == null ? null : new Money(amount, Currency.getInstance(currency == null ? "USD" : currency));
+        return amount == null
+                ? null
+                : new Money(amount, Currency.getInstance(currency == null ? SiteContext.currencyCode() : currency));
     }
 
     static BigDecimal amount(Money m) {

@@ -19,6 +19,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.cs.api.CsCaseInternalApi;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.events.aftersale.AftersaleChoiceRequired;
@@ -431,7 +432,16 @@ class AftersaleEventListener {
                 null,
                 warehouse));
         if (choiceNode == null) {
-            flow.approve(a, null, Money.zero(), null, null, false, false, Actor.SYSTEM, trigger.name());
+            flow.approve(
+                    a,
+                    null,
+                    Money.zero(SiteContext.currency()),
+                    null,
+                    null,
+                    false,
+                    false,
+                    Actor.SYSTEM,
+                    trigger.name());
         } else {
             Instant d = flow.timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_AUDIT.name(), choiceNode, s.now());
             store.touchNode(a, choiceNode, d);

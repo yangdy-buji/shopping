@@ -6,6 +6,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.i18n.ShopMessages;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.trade.api.CartAction;
 import com.yuanyuan.trade.api.CartApi;
 import com.yuanyuan.trade.api.PurchaseLimitApi;
@@ -227,7 +228,7 @@ class CartController {
     }
 
     private static CartApi.CartResult empty() {
-        Money zero = Money.zero();
+        Money zero = Money.zero(SiteContext.currency());
         return new CartApi.CartResult(
                 0,
                 0,

@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.growth.api.ChannelCouponApi;
 import com.yuanyuan.growth.api.GrowthError;
 import com.yuanyuan.growth.api.Platform;
@@ -122,8 +123,8 @@ class ChannelCouponService implements ChannelCouponApi {
             budget = campaign != null
                             && campaign.budget() != null
                             && campaign.budget().signum() > 0
-                    ? Money.usd(campaign.budget().toPlainString())
-                    : Money.usd(settings.couponBudget().toPlainString());
+                    ? Money.of(campaign.budget().toPlainString(), SiteContext.currency())
+                    : Money.of(settings.couponBudget().toPlainString(), SiteContext.currency());
         }
         Map<Long, CouponRow> existing = new HashMap<>();
         repo.couponsOfPost(post.id()).forEach(c -> existing.put(c.variantId(), c));

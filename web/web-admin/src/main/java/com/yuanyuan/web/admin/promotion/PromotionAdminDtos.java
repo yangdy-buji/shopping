@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.promotion.api.AudienceRule;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
 import com.yuanyuan.promotion.api.CouponValidity;
@@ -382,12 +383,14 @@ final class PromotionAdminDtos {
         }
         String a = m.amount().trim();
         if (!AMOUNT.matcher(a).matches()
-                || (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency()))) {
+                || (m.currency() != null
+                        && !m.currency().isBlank()
+                        && !SiteContext.currencyCode().equals(m.currency()))) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidAmountValue", a));
         }
-        return Money.usd(new BigDecimal(a));
+        return Money.of(new BigDecimal(a), SiteContext.currency());
     }
 
     static BigDecimal decimal(String s) {

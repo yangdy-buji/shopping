@@ -9,6 +9,7 @@ import com.yuanyuan.channel.logistics.infrastructure.OutboundCallRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -133,7 +134,7 @@ class ChannelLogisticsService implements ChannelLogisticsApi {
                 text(n, "labelUrl"),
                 text(n, "labelFormat"),
                 text(n, "qrCodeUrl"),
-                postage == null ? null : Money.usd(new BigDecimal(postage)));
+                postage == null ? null : Money.of(new BigDecimal(postage), SiteContext.currency()));
     }
 
     private static String text(JsonNode n, String f) {

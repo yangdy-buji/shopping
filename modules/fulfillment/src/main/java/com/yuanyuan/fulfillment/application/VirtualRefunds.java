@@ -8,6 +8,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FreezeCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptLine;
@@ -120,7 +121,7 @@ class VirtualRefunds {
             f.refNo = part.voucher() != null ? part.voucher().voucherNo : part.credential().deliveryNo;
             f.uses = part.uses();
             f.amount = part.amount();
-            f.currency = "USD";
+            f.currency = SiteContext.currencyCode();
             f.status = FROZEN;
             f.createdAt = now;
             f.updatedAt = now;
@@ -226,7 +227,7 @@ class VirtualRefunds {
         }
         return new RefundQuoteView(
                 true,
-                Money.usd(amount),
+                Money.of(amount, SiteContext.currency()),
                 uses,
                 Quantity.of(qty),
                 null,
@@ -324,7 +325,12 @@ class VirtualRefunds {
         RefundBlock block = nonRefundable && !override ? RefundBlock.NON_REFUNDABLE : null;
         return new Plan(
                 new RefundQuoteView(
-                        block == null, Money.usd(total), want, Quantity.ZERO, block, FulfillmentType.VOUCHER),
+                        block == null,
+                        Money.of(total, SiteContext.currency()),
+                        want,
+                        Quantity.ZERO,
+                        block,
+                        FulfillmentType.VOUCHER),
                 parts);
     }
 
@@ -380,7 +386,12 @@ class VirtualRefunds {
         }
         return new Plan(
                 new RefundQuoteView(
-                        block == null, Money.usd(total), 0, Quantity.of(want), block, FulfillmentType.CREDENTIAL),
+                        block == null,
+                        Money.of(total, SiteContext.currency()),
+                        0,
+                        Quantity.of(want),
+                        block,
+                        FulfillmentType.CREDENTIAL),
                 parts);
     }
 
@@ -397,7 +408,9 @@ class VirtualRefunds {
     }
 
     private static Plan blocked(RefundBlock block, FulfillmentType type) {
-        return new Plan(new RefundQuoteView(false, Money.zero(), 0, Quantity.ZERO, block, type), List.of());
+        return new Plan(
+                new RefundQuoteView(false, Money.zero(SiteContext.currency()), 0, Quantity.ZERO, block, type),
+                List.of());
     }
 
     // ================================================================ 交付事实

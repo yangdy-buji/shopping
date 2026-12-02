@@ -6,6 +6,7 @@ import com.yuanyuan.common.i18n.DefaultMessages;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -78,7 +79,7 @@ public interface FulfillmentApi {
         public static FreightQuote undeliverable(
                 String queryKey, long sellerId, UndeliverableReason code, MessageText text) {
             String english = DefaultMessages.find(text).orElse(null);
-            return new FreightQuote(queryKey, sellerId, false, Money.zero(), english, code, text);
+            return new FreightQuote(queryKey, sellerId, false, Money.zero(SiteContext.currency()), english, code, text);
         }
     }
 

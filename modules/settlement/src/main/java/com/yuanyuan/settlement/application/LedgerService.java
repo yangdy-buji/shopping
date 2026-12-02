@@ -3,6 +3,7 @@ package com.yuanyuan.settlement.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.payment.PayFlowRecorded;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.settlement.api.LedgerQueryApi;
@@ -98,7 +99,7 @@ class LedgerService implements LedgerQueryApi {
         if (r == null) {
             return null;
         }
-        Currency cur = Currency.getInstance(r.currency == null ? "USD" : r.currency);
+        Currency cur = Currency.getInstance(r.currency == null ? SiteContext.currencyCode() : r.currency);
         Money booked = Money.of(nzd(r.deferredBooked), cur);
         Money recognized = Money.of(nzd(r.recognized), cur);
         Money before = Money.of(nzd(r.refundedBefore), cur);
@@ -226,7 +227,7 @@ class LedgerService implements LedgerQueryApi {
                 businessDay.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant(), ZoneOffset.UTC);
         List<AccountBalanceView> rows =
                 ledger.movements(from, to).stream().map(LedgerService::view).toList();
-        Money zero = Money.zero();
+        Money zero = Money.zero(SiteContext.currency());
         Money d = rows.stream().map(AccountBalanceView::debit).reduce(zero, Money::plus);
         Money c = rows.stream().map(AccountBalanceView::credit).reduce(zero, Money::plus);
         if (d.compareTo(c) != 0) {
@@ -243,6 +244,8 @@ class LedgerService implements LedgerQueryApi {
     }
 
     private static Money money(BigDecimal a, String currency) {
-        return Money.of(a == null ? BigDecimal.ZERO : a, Currency.getInstance(currency == null ? "USD" : currency));
+        return Money.of(
+                a == null ? BigDecimal.ZERO : a,
+                Currency.getInstance(currency == null ? SiteContext.currencyCode() : currency));
     }
 }

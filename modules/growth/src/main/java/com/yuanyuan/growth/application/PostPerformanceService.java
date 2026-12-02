@@ -6,6 +6,7 @@ import com.yuanyuan.analytics.api.TrafficReportApi.Level;
 import com.yuanyuan.analytics.api.TrafficReportApi.Model;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.growth.api.GrowthError;
 import com.yuanyuan.growth.api.Platform;
 import com.yuanyuan.growth.api.PostPerformanceApi;
@@ -114,7 +115,7 @@ class PostPerformanceService implements PostPerformanceApi {
                             t == null ? 0 : t.clicks(),
                             t == null ? 0 : t.sessions(),
                             t == null ? BigDecimal.ZERO : t.orders(),
-                            t == null ? Money.zero() : t.revenue(),
+                            t == null ? Money.zero(SiteContext.currency()) : t.revenue(),
                             t == null ? null : t.margin(),
                             u.redemptions(),
                             u.ordersUsed())));

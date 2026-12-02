@@ -1,6 +1,7 @@
 package com.yuanyuan.report.domain;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.report.api.TaxNexusApi.TaxNexusRow;
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -49,9 +50,9 @@ public final class TaxNexus {
             LocalDate from = registered.get(t.state());
             rows.add(new TaxNexusRow(
                     t.state(),
-                    Money.usd(t.sales().toPlainString()),
+                    Money.of(t.sales().toPlainString(), SiteContext.currency()),
                     t.orders(),
-                    Money.usd(th.sales().toPlainString()),
+                    Money.of(th.sales().toPlainString(), SiteContext.currency()),
                     th.orders(),
                     ratio.setScale(3, RoundingMode.HALF_UP),
                     status,

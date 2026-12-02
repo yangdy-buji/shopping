@@ -7,6 +7,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.ClaimCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.CreateReturnLabelCommand;
@@ -182,7 +183,9 @@ class ReturnService {
                 p.trackingNo,
                 p.labelUrl,
                 p.qrCodeUrl,
-                p.postageCost == null ? Money.zero() : Money.usd(p.postageCost),
+                p.postageCost == null
+                        ? Money.zero(SiteContext.currency())
+                        : Money.of(p.postageCost, SiteContext.currency()),
                 p.labeledAt == null
                         ? null
                         : FulfillmentStore.instant(p.labeledAt).plus(LABEL_VALIDITY));
@@ -234,7 +237,7 @@ class ReturnService {
         p.signatureRequired = false;
         p.chargeBuyer = false;
         p.claimStatus = ClaimStatus.NONE.name();
-        p.currency = "USD";
+        p.currency = SiteContext.currencyCode();
         p.status = PackageStatus.MANUAL.name();
         p.voidStatus = PackageVoidStatus.NONE.name();
         p.voidAttempts = 0;

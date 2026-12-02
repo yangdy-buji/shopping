@@ -11,6 +11,7 @@ import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.LinkClick
 import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.MarginTarget;
 import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.PackageRow;
 import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.StatRow;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.settlement.api.LedgerQueryApi;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -262,7 +263,7 @@ public class DailyChannelStatsService {
         BigDecimal margin;
         BigDecimal marginOrders = BigDecimal.ZERO;
         final Set<Long> newCustomers = new HashSet<>();
-        String currency = "USD";
+        String currency = SiteContext.currencyCode();
 
         void add(AttributedOrder a) {
             orders = orders.add(a.weight());

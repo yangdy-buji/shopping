@@ -7,6 +7,7 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.model.ServiceType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.fulfillment.api.DelayConsent;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
@@ -322,7 +323,7 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
                         || quantity.compareTo(l.quantity().value()) == 0
                 ? pay
                 : pay.multiply(quantity).divide(l.quantity().value(), 2, java.math.RoundingMode.HALF_UP);
-        i.currency = "USD";
+        i.currency = SiteContext.currencyCode();
         s.deliveryItems.insert(i);
     }
 

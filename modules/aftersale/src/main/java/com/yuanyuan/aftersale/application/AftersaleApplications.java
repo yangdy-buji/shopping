@@ -27,6 +27,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.RiskApi.RefundRiskView;
@@ -321,7 +322,7 @@ class AftersaleApplications {
             flow.approve(
                     a,
                     null,
-                    Money.zero(),
+                    Money.zero(SiteContext.currency()),
                     d == null ? null : d.returnMethod(),
                     null,
                     d != null && d.reshipWithReturn(),
@@ -355,7 +356,7 @@ class AftersaleApplications {
         boolean reshipWithReturn = false;
         java.time.Instant deadline = null;
         Set<String> hits = new LinkedHashSet<>();
-        Money total = Money.zero();
+        Money total = Money.zero(SiteContext.currency());
         ReturnPolicyEngine.PolicyConfig cfg = s.policy();
         for (LineSpec l : lines) {
             var it = ctx.item(l.itemId());
@@ -416,7 +417,7 @@ class AftersaleApplications {
      */
     Money requestedAmount(String orderNo, List<ItemApply> items) {
         OrderContext ctx = facts.load(orderNo, "", false);
-        Money total = Money.zero();
+        Money total = Money.zero(SiteContext.currency());
         for (LineSpec l : lines(ctx, items, false)) {
             total = total.plus(
                     l.amount() != null ? l.amount() : RefundMath.quantityCap(ctx.line(l.itemId()), l.quantity()));

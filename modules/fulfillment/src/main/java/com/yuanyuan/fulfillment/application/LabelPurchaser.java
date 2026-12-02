@@ -6,6 +6,7 @@ import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.RateQuote;
 import com.yuanyuan.channel.logistics.api.ShipmentDirection;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.LabelFailReason;
 import com.yuanyuan.fulfillment.domain.LabelFailures;
@@ -108,7 +109,7 @@ class LabelPurchaser {
                 candidates,
                 new ChannelLogisticsApi.ShipmentOptions(
                         signature,
-                        insured == null ? null : Money.usd(insured),
+                        insured == null ? null : Money.of(insured, SiteContext.currency()),
                         r.hazmatClass(),
                         r.poBox(),
                         r.remark()));

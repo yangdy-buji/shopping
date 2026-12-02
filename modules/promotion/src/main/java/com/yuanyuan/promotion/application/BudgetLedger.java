@@ -3,6 +3,7 @@ package com.yuanyuan.promotion.application;
 import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.promotion.BudgetAlert;
 import com.yuanyuan.events.promotion.PromotionChanged;
 import com.yuanyuan.promotion.api.PromotionStatus;
@@ -103,7 +104,14 @@ class BudgetLedger {
                     return false;
                 }
                 PromoCodeRow c = codes.selectById(id);
-                alert(refType, id, c.budget, c.usedAmount, "USD", pct -> codes.raiseAlert(id, pct, now), () -> {});
+                alert(
+                        refType,
+                        id,
+                        c.budget,
+                        c.usedAmount,
+                        SiteContext.currencyCode(),
+                        pct -> codes.raiseAlert(id, pct, now),
+                        () -> {});
             }
         }
         return true;

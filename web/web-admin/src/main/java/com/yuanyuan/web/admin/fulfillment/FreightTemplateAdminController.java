@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
@@ -215,16 +216,18 @@ class FreightTemplateAdminController {
     /** 空为 0；最多 2 位小数、只收 USD，不合法抛 FUL_FREIGHT_TEMPLATE_INVALID。 */
     static Money parse(FreightMoney m) {
         if (m == null || m.amount() == null || m.amount().isBlank()) {
-            return Money.zero();
+            return Money.zero(SiteContext.currency());
         }
         String a = m.amount().trim();
         if (!AMOUNT.matcher(a).matches()
-                || (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency()))) {
+                || (m.currency() != null
+                        && !m.currency().isBlank()
+                        && !SiteContext.currencyCode().equals(m.currency()))) {
             throw new BizException(
                     FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID,
                     MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "invalidAmount"));
         }
-        return Money.usd(new BigDecimal(a));
+        return Money.of(new BigDecimal(a), SiteContext.currency());
     }
 
     static BigDecimal decimal(String s) {
