@@ -49,6 +49,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 | 状态冲突、版本冲突、重复提交中 | 409 | CHECKOUT\_VERSION\_CONFLICT、AFTERSALE\_ILLEGAL\_STATE |
 | 业务规则不满足 | 422 | TRADE\_PRICE\_CHANGED、INV\_STOCK\_NOT\_ENOUGH、PROMO\_COUPON\_EXPIRED |
 | 限流 | 429 | COMMON\_RATE\_LIMITED（带 Retry-After） |
+| 客户端版本过低（小程序 / App，中国站 cn-#28） | 426 | COMMON\_CLIENT\_UPGRADE\_REQUIRED |
 | 外部依赖不可用且无法降级 | 503 | PAY\_CHANNEL\_UNAVAILABLE |
 | 未预期异常 | 500 | COMMON\_INTERNAL（只返回 traceId） |
 
@@ -81,6 +82,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 - 游客：游客购物车用匿名令牌 Cookie（不下单），登录后合并，规则见交易分页。
 - 防护：登录、发验证码接口按 IP、邮箱、设备限流，异常时要求人机验证（与风控模块共用）。
 - 中国站（2026-12-02 用户批准，23 页 §5.9，未实现）：登录方式按站点参数（中国站为手机号短信验证码 + 微信登录，首次微信登录须绑定手机号并按手机号合并账号；微信换码同 Google / Apple 在 web-buyer 完成）；小程序 / App 用同一套服务端会话，会话 ID 放请求头 `X-Session-Token`，带请求头会话的请求不做双提交 CSRF 校验，但必须带 `X-Client-Type`；`X-App-Version` 低于下限返回 426（变更 cn-#12–#14）。
+- 中国站实现（C2-1 cn-#27、C2-2 cn-#28）：登录方式由站点参数 `shop.auth.login-methods` 决定（中国站 `phone-otp,wechat`），未开放的方式返回 403 `AUTH_LOGIN_METHOD_DISABLED`。微信登录接口 `POST /auth/wechat/login`（小程序 / App）、`GET /auth/wechat/authorize` 与 `/callback`（公众号 H5）、`POST /auth/wechat/bind-phone`。**请求头会话**：开关 `shop.auth.header-session.enabled`（美国站关、中国站开）；买家接口上 `X-Client-Type` 为 miniprogram / app、不带 `SHOP_SID` Cookie 且路径无 `.` / `..` 段时，会话 ID 从 `X-Session-Token` 读、不做双提交 CSRF（判定只有 common `ClientHeaders.headerSession` 一处），登录响应体返回 `sessionToken`；同一令牌不带 `X-Client-Type` 无效。带 Cookie 的请求照常按浏览器处理。不新增 CORS。**客户端头**：`X-Client-Type`、`X-App-Version` 进日志 MDC 与指标标签；`shop.client.min-version.<type>` 配了时缺版本或低于下限返回 426。
 
 ## 8. 管理后台鉴权
 

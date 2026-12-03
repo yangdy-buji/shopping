@@ -243,6 +243,10 @@ class AuthService implements AuthApi {
             return;
         }
         UserRow u = accounts.get(userId);
+        if (u.email == null) {
+            // 只有手机号的账号（中国站）没有邮箱可发提醒；短信安全提醒随 C4
+            return;
+        }
         notifications.sendNow(new NotificationSendApi.SendNowCommand(
                 "social-unbound-" + userId + "-" + provider + "-" + clock.millis(),
                 "AUTH_SOCIAL_UNBOUND",
@@ -250,7 +254,16 @@ class AuthService implements AuthApi {
                 "BUYER",
                 userId,
                 u.email,
-                Map.of("provider", "APPLE".equals(provider) ? "Apple" : "Google")));
+                Map.of("provider", providerLabel(provider))));
+    }
+
+    /** 提醒邮件里的提供方名称。 */
+    static String providerLabel(String provider) {
+        return switch (provider == null ? "" : provider) {
+            case "APPLE" -> "Apple";
+            case "WECHAT" -> "WeChat";
+            default -> "Google";
+        };
     }
 
     @Override
@@ -267,7 +280,7 @@ class AuthService implements AuthApi {
         limiter.redis().delete(bindKey(bindToken));
         accounts.bindIdentity(userId, parts[0], parts[1]);
         accounts.markLogin(u, true);
-        String provider = "APPLE".equals(parts[0]) ? "Apple" : "Google";
+        String provider = providerLabel(parts[0]);
         notifications.sendNow(new NotificationSendApi.SendNowCommand(
                 "social-bound-" + userId + "-" + parts[0],
                 "AUTH_SOCIAL_BOUND",
@@ -351,7 +364,7 @@ class AuthService implements AuthApi {
         return rec;
     }
 
-    private static String requirePhone(String raw) {
+    static String requirePhone(String raw) {
         String phone = PhoneNumbers.normalize(raw, SiteContext.chinaSite());
         if (phone == null) {
             throw new BizException(

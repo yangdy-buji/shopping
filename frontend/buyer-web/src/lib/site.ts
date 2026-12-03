@@ -30,9 +30,9 @@ export interface SiteSettings {
   loginMethods: LoginMethod[];
 }
 
-export type LoginMethod = "email-otp" | "phone-otp" | "google" | "apple";
+export type LoginMethod = "email-otp" | "phone-otp" | "google" | "apple" | "wechat";
 
-const LOGIN_METHODS: readonly LoginMethod[] = ["email-otp", "phone-otp", "google", "apple"];
+const LOGIN_METHODS: readonly LoginMethod[] = ["email-otp", "phone-otp", "google", "apple", "wechat"];
 
 export const DEFAULT_LOGIN_METHODS: LoginMethod[] = ["email-otp", "google", "apple"];
 

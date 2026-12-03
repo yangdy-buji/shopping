@@ -90,3 +90,9 @@
 
 ## 中国站 C1-1（变更 cn-#25）
 - `web/SiteHostFilter`（`/api/buyer/*`，`shop.site.hosts` 为空不校验，未登记 421 `COMMON_SITE_HOST_UNKNOWN`）；`CsrfFilter.jsonEscape` 改为 public 供其复用。测试 `web/SiteHostFilterTest`
+
+## 中国站 C2-2（变更 cn-#28）
+- `web.ClientHeaders`：请求头常量（`X-Client-Type`、`X-App-Version`、`X-Session-Token`、`X-Device-Id`、Cookie `SHOP_SID`）、`clientType`（miniprogram / app / web）、`headerSession(req, enabled)` 为请求头会话唯一判定（开关开 + `/api/buyer/` + 小程序 / App + 不带 `SHOP_SID`），app 的会话解析器、`CsrfFilter`、web-buyer 登录响应共用
+- `web.ClientHeaderFilter`（买家接口）：MDC `clientType` / `appVersion`、指标 `shop_client_requests_total{client_type}`、`shop.client.min-version.{miniprogram,app}` 配了时缺版本或低于下限 426 `COMMON_CLIENT_UPGRADE_REQUIRED`
+- `CsrfFilter`：`shop.auth.header-session.enabled` 打开且 `headerSession` 成立时跳过双提交校验
+- 测试 `ClientHeadersTest`、`CsrfFilterTest`

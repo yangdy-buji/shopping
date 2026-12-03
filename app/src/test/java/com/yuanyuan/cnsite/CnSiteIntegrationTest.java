@@ -52,7 +52,7 @@ import org.testcontainers.mysql.MySQLContainer;
 
 /**
  * 中国站整链（中国站设计 §5.2–§5.5，变更 cn-#19、cn-#23–#25）：profile {@code cn} 下站点参数、站点初始化、启动校验、买家 Host 校验、
- * 北京时间业务日、中国地址保存与手机号验证码登录（短信经阿里云短信接入包发往本地桩，cn-#27）。
+ * 北京时间业务日、中国地址保存与手机号验证码登录（短信经阿里云短信接入包发往本地桩，cn-#27）、小程序微信登录与请求头会话（微信服务端为本地桩，cn-#28）。
  *
  * <p>站点参数（币种、时区、国家、站点身份）是进程级只写一次的值，所以本类只在 app 的 surefire 执行 {@code cn-site-test}（单独的 JVM，系统属性
  * {@code shop.test.cn-site=true}）里运行；默认执行里跳过。上下文同时带 {@code site-init}：启动校验不执行，命令在上下文启动时跑一次且不退出进程，
@@ -68,7 +68,10 @@ import org.testcontainers.mysql.MySQLContainer;
             "spring.main.web-application-type=servlet",
             "shop.site-init.exit=false",
             "shop.site.hosts=www.vsshop.cn,localhost",
-            "shop.site-init.sys-config[site.icp-no]=浙ICP备2026000000号-1"
+            "shop.site-init.sys-config[site.icp-no]=浙ICP备2026000000号-1",
+            "shop.wechat.miniprogram.app-id=wxTESTMP",
+            "shop.wechat.miniprogram.app-secret=test-mp-secret",
+            "shop.client.min-version.miniprogram=1.2.0"
         })
 @ActiveProfiles({"web", "test", "cn", "site-init"})
 class CnSiteIntegrationTest {
@@ -105,6 +108,54 @@ class CnSiteIntegrationTest {
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** 微信服务端本地桩（cn-#28）：jscode2session 按 text/plain 回 openid（code 即 openid 后缀）；手机号接口回 86 号码。 */
+    static final List<String> WECHAT_CALLS = new CopyOnWriteArrayList<>();
+
+    static final HttpServer WECHAT = wechatStub();
+
+    static HttpServer wechatStub() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/sns/jscode2session", ex -> {
+                String q = ex.getRequestURI().getRawQuery();
+                WECHAT_CALLS.add("jscode2session");
+                Matcher m = Pattern.compile("js_code=([^&]+)").matcher(q);
+                String code = m.find() ? m.group(1) : "none";
+                reply(ex, "text/plain", "{\"openid\":\"o-" + code + "\",\"session_key\":\"sk\"}");
+            });
+            server.createContext("/cgi-bin/stable_token", ex -> {
+                WECHAT_CALLS.add("stable_token");
+                reply(ex, "application/json", "{\"access_token\":\"AT\",\"expires_in\":7200}");
+            });
+            server.createContext("/wxa/business/getuserphonenumber", ex -> {
+                WECHAT_CALLS.add("getuserphonenumber");
+                reply(
+                        ex,
+                        "application/json",
+                        "{\"errcode\":0,\"phone_info\":{\"purePhoneNumber\":\"13800138009\",\"countryCode\":\"86\"}}");
+            });
+            server.start();
+            return server;
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static void reply(com.sun.net.httpserver.HttpExchange ex, String type, String body) throws java.io.IOException {
+        byte[] out = body.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().add("Content-Type", type);
+        ex.sendResponseHeaders(200, out.length);
+        ex.getResponseBody().write(out);
+        ex.close();
+    }
+
+    @DynamicPropertySource
+    static void wechat(DynamicPropertyRegistry r) {
+        r.add(
+                "shop.wechat.api-base",
+                () -> "http://127.0.0.1:" + WECHAT.getAddress().getPort());
     }
 
     @DynamicPropertySource
@@ -218,7 +269,7 @@ class CnSiteIntegrationTest {
                 .contains("\"businessZone\":\"Asia/Shanghai\"")
                 .contains("\"country\":\"CN\"")
                 .contains("\"icpNo\":\"浙ICP备2026000000号-1\"")
-                .contains("\"loginMethods\":[\"phone-otp\"]");
+                .contains("\"loginMethods\":[\"phone-otp\",\"wechat\"]");
 
         // 北京时间业务日：UTC 12-02 16:30 在洛杉矶仍是 12-02，在北京已是 12-03
         assertThat(LocalDate.ofInstant(Instant.parse("2026-12-02T16:30:00Z"), SiteContext.businessZone()))
@@ -307,6 +358,125 @@ class CnSiteIntegrationTest {
                 HttpRequest.newBuilder(uri("/api/buyer/v1/auth/session")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(session.statusCode()).as(session.body()).isEqualTo(200);
+    }
+
+    /**
+     * 小程序微信登录与请求头会话（§5.9 第 2 条、§5.11，cn-#28）：不带 Cookie 与 XSRF，凭 X-Client-Type 写接口；新用户先用手机号组件绑定；
+     * 会话 ID 走 X-Session-Token；低于最低版本 426；网页客户端仍要双提交 CSRF；跨源预检不放行。
+     */
+    @Test
+    void miniprogramSignsInWithWechatOverTheSessionTokenHeader() throws Exception {
+        HttpClient http = HttpClient.newHttpClient(); // 不存 Cookie，等同小程序
+        String mp = "{\"app\":\"miniprogram\",\"code\":\"c9\"}";
+
+        // 最低版本：缺版本号或低于 1.2.0 时 426
+        assertThat(nativePost(http, "/api/buyer/v1/auth/wechat/login", mp, null, null)
+                        .statusCode())
+                .isEqualTo(426);
+        HttpResponse<String> old = nativePost(http, "/api/buyer/v1/auth/wechat/login", mp, "1.1.9", null);
+        assertThat(old.statusCode()).as(old.body()).isEqualTo(426);
+        assertThat(old.body()).contains("COMMON_CLIENT_UPGRADE_REQUIRED");
+
+        // 首次登录：没有账号 → PHONE_REQUIRED + 绑定令牌，不建账号
+        HttpResponse<String> first = nativePost(http, "/api/buyer/v1/auth/wechat/login", mp, "1.2.0", null);
+        assertThat(first.statusCode()).as(first.body()).isEqualTo(200);
+        assertThat(first.body()).contains("\"status\":\"PHONE_REQUIRED\"");
+        String bindToken = field(first.body(), "bindToken");
+
+        // 手机号快速验证组件：服务端向微信换号，注册来源 WECHAT，返回会话令牌
+        HttpResponse<String> bound = nativePost(
+                http,
+                "/api/buyer/v1/auth/wechat/bind-phone",
+                "{\"bindToken\":\"" + bindToken + "\",\"phoneCode\":\"pc1\"}",
+                "1.2.0",
+                null);
+        assertThat(bound.statusCode()).as(bound.body()).isEqualTo(200);
+        assertThat(bound.body()).contains("\"newlyRegistered\":true");
+        String sessionToken = field(bound.body(), "sessionToken");
+        assertThat(bound.headers().allValues("Set-Cookie")).noneMatch(c -> c.startsWith("SHOP_SID="));
+        Map<String, Object> user = jdbc.sql("SELECT id, register_source FROM `user` WHERE phone = :p")
+                .param("p", "+8613800138009")
+                .query()
+                .singleRow();
+        assertThat(user.get("register_source")).isEqualTo("WECHAT");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM user_wechat_openid WHERE user_id = :u AND app_id = 'wxTESTMP'"
+                                + " AND openid = 'o-c9'")
+                        .param("u", user.get("id"))
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        assertThat(WECHAT_CALLS).contains("jscode2session", "stable_token", "getuserphonenumber");
+
+        // 令牌已作废
+        assertThat(nativePost(
+                                http,
+                                "/api/buyer/v1/auth/wechat/bind-phone",
+                                "{\"bindToken\":\"" + bindToken + "\",\"phoneCode\":\"pc1\"}",
+                                "1.2.0",
+                                null)
+                        .statusCode())
+                .isNotEqualTo(200);
+
+        // 请求头会话：带 X-Client-Type 与 X-Session-Token 即登录态；不带 X-Client-Type 时同一令牌无效
+        assertThat(nativeGet(http, "/api/buyer/v1/auth/session", sessionToken, true)
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(nativeGet(http, "/api/buyer/v1/auth/session", sessionToken, false)
+                        .statusCode())
+                .isEqualTo(401);
+
+        // 再次登录：同一 openid 直接登录
+        HttpResponse<String> again = nativePost(http, "/api/buyer/v1/auth/wechat/login", mp, "1.2.0", null);
+        assertThat(again.statusCode()).as(again.body()).isEqualTo(200);
+        assertThat(again.body()).contains("\"status\":\"LOGGED_IN\"").contains("\"userId\":\"" + user.get("id") + "\"");
+        assertThat(field(again.body(), "sessionToken")).isNotBlank();
+
+        // 网页客户端（无 X-Client-Type）不带 XSRF 仍被拒
+        HttpResponse<String> web = http.send(
+                HttpRequest.newBuilder(uri("/api/buyer/v1/auth/otp/send"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"phone\":\"13800138002\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(web.statusCode()).as(web.body()).isEqualTo(403);
+
+        // 跨源预检：不配置 CORS，响应不带 Access-Control-Allow-Origin
+        HttpResponse<String> preflight = http.send(
+                HttpRequest.newBuilder(uri("/api/buyer/v1/auth/wechat/login"))
+                        .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                        .header("Origin", "https://evil.example")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "x-session-token,x-client-type")
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin"))
+                .isEmpty();
+    }
+
+    private HttpResponse<String> nativePost(HttpClient http, String path, String body, String version, String token)
+            throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri(path))
+                .header("Content-Type", "application/json")
+                .header("X-Client-Type", "miniprogram")
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (version != null) {
+            b.header("X-App-Version", version);
+        }
+        if (token != null) {
+            b.header("X-Session-Token", token);
+        }
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> nativeGet(HttpClient http, String path, String token, boolean nativeClient)
+            throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri(path))
+                .header("X-Session-Token", token)
+                .GET();
+        if (nativeClient) {
+            b.header("X-Client-Type", "miniprogram").header("X-App-Version", "1.2.0");
+        }
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private URI uri(String path) {

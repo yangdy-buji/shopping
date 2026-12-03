@@ -201,3 +201,8 @@
 ## 中国站 C2-1（变更 cn-#27）
 - `auth/BuyerAuthController`：`/auth/otp/send`、`/otp/verify` 请求体加可选 `phone`（`email` 不再必填）；只带 `phone` 走 `AuthApi.sendPhoneOtp` / `verifyPhoneOtp`，两个都带或都不带 400 `COMMON_INVALID_ARGUMENT`
 - `site/SiteSettingsController`：响应末尾加 `loginMethods`（`AuthApi.loginMethods()`，与认证接口的拒绝同一判定）
+
+## 中国站 C2-2（变更 cn-#28）
+- 微信登录 `WechatLoginController`（`/auth/wechat/login` 小程序 / App、`/bind-phone`、`/authorize` 与 `/callback` 公众号 H5，state 复用 `OidcStateStore`，H5 绑定令牌放会话属性 `shop.wechat.bind`）；换码 `WechatClient`（`jscode2session`、`sns/oauth2/access_token`、`stable_token` 缓存、`getuserphonenumber` 只收 86、凭据失效重试一次）；配置 `WechatConfiguration`（`shop.wechat.api-base`、`authorize-base` 只在测试指向桩，`miniprogram` / `h5` / `app` 的 `app-id`、`app-secret`）
+- 请求头会话：`BuyerSessionResponse` 末尾加 `sessionToken`（`ClientHeaders.headerSession` 成立时为会话 ID，否则空），设备 ID 取 `X-Device-Id`
+- 测试 `WechatClientTest`；整链在 app `CnSiteIntegrationTest#miniprogramSignsInWithWechatOverTheSessionTokenHeader`

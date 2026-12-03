@@ -77,7 +77,10 @@
       "or": "或",
       "yourEmailFallback": "你的邮箱",
       "challengeRequired": "请先完成下方的安全验证，再重试。",
-      "resendIn": "{seconds} 秒后可重发"
+      "resendIn": "{seconds} 秒后可重发",
+      "continueWithWechat": "微信登录",
+      "wechatBindPhone": "请绑定手机号，完成微信登录。",
+      "wechatSignInFailed": "微信登录失败，请重试或使用手机号登录。"
     }
   }
 }

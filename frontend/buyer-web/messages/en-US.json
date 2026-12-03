@@ -503,7 +503,10 @@
       "phone": "Mobile number",
       "usePhoneInstead": "Use a mobile number instead",
       "useEmailInstead": "Use email instead",
-      "useADifferentPhone": "Use a different number"
+      "useADifferentPhone": "Use a different number",
+      "continueWithWechat": "Continue with WeChat",
+      "wechatBindPhone": "Add your mobile number to finish signing in with WeChat.",
+      "wechatSignInFailed": "We couldn''t sign you in with WeChat. Please try again or use your mobile number."
     },
     "messageCenter": {
       "messages": "Messages",

@@ -24,13 +24,17 @@ const US_METHODS: LoginMethod[] = ["email-otp", "google", "apple"];
  *
  * methods 是站点登录方式（site/settings 的 loginMethods，cn-#27）：中国站只有 phone-otp；
  * 邮箱与手机号都开时可以切换，未列出的方式不显示（接口同样拒绝）。
+ *
+ * 微信（cn-#28）：站点开了 wechat 且在微信内置浏览器里（inWechat，服务端按 UA 判断）显示“微信登录”，跳公众号网页授权；
+ * 首次微信登录回到 /login?wechat=bind，这里用手机号验证码完成绑定（绑定令牌在服务端会话里）。
  */
-export function LoginForm({ methods = US_METHODS }: { methods?: LoginMethod[] }) {
-  const emailOn = methods.includes("email-otp");
-  const phoneOn = methods.includes("phone-otp");
+export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?: LoginMethod[]; inWechat?: boolean }) {
+  const params = useSearchParams();
+  const wechatBind = params.get("wechat") === "bind" && methods.includes("wechat");
+  const emailOn = methods.includes("email-otp") && !wechatBind;
+  const phoneOn = methods.includes("phone-otp") || wechatBind;
   const tg = useTranslations("common");
   const tr = useTranslations("account.loginForm");
-  const params = useSearchParams();
   const router = useRouter();
   const next = safeNext(params.get("next"));
   const [step, setStep] = useState<Step>(() =>
@@ -44,7 +48,11 @@ export function LoginForm({ methods = US_METHODS }: { methods?: LoginMethod[] })
   const [code, setCode] = useState("");
   const [marketing, setMarketing] = useState(false);
   const [error, setError] = useState<string | undefined>(() =>
-    params.get("social") === "error" ? tr("socialSignInFailed") : undefined,
+    params.get("social") === "error"
+      ? tr("socialSignInFailed")
+      : params.get("wechat") === "error"
+        ? tr("wechatSignInFailed")
+        : undefined,
   );
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -105,7 +113,14 @@ export function LoginForm({ methods = US_METHODS }: { methods?: LoginMethod[] })
   function verify(e: FormEvent) {
     e.preventDefault();
     return run(async () => {
-      if (step.kind === "code" && step.channel === "phone") {
+      if (step.kind === "code" && step.channel === "phone" && wechatBind) {
+        await accountApi.wechatBindPhone({
+          phone: step.address,
+          challengeId: step.challengeId,
+          code,
+          challengeToken: challenge.token,
+        });
+      } else if (step.kind === "code" && step.channel === "phone") {
         await accountApi.verifyPhoneOtp({
           challengeId: step.challengeId,
           phone: step.address,
@@ -139,6 +154,9 @@ export function LoginForm({ methods = US_METHODS }: { methods?: LoginMethod[] })
       )}
       {params.get("revoked") === "1" && (
         <p role="status" className="rounded border border-line p-3 text-sm">{tr("thatDeviceHasBeenSigned")}</p>
+      )}
+      {wechatBind && (
+        <p role="status" className="rounded border border-line p-3 text-sm">{tr("wechatBindPhone")}</p>
       )}
       {error && (
         <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">
@@ -197,7 +215,13 @@ export function LoginForm({ methods = US_METHODS }: { methods?: LoginMethod[] })
         </form>
       )}
 
-      {step.kind === "email" && shownProviders.length > 0 && (
+      {step.kind === "email" && !wechatBind && inWechat && methods.includes("wechat") && (
+        <Button asChild className="w-full">
+          <a href={`/api/buyer/v1/auth/wechat/authorize?next=${encodeURIComponent(next)}`}>{tr("continueWithWechat")}</a>
+        </Button>
+      )}
+
+      {step.kind === "email" && !wechatBind && shownProviders.length > 0 && (
         <div className="space-y-3">
           <p className="text-center text-sm text-ink-muted">{tr("or")}</p>
           {shownProviders.includes("google") && (

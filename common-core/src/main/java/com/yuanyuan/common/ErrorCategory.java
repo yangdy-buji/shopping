@@ -18,6 +18,8 @@ public enum ErrorCategory {
     GONE(410),
     /** 请求的域名不是本部署服务的站点（中国站设计 §5.3，变更 cn-#4）：421 Misdirected Request。 */
     MISDIRECTED(421),
+    /** 小程序 / App 版本低于下限（中国站设计 §5.9 第 4 条，变更 cn-#28）：426 Upgrade Required，客户端提示升级。 */
+    UPGRADE_REQUIRED(426),
     /** 业务规则不满足：422。 */
     BUSINESS_RULE(422),
     /** 限流：429。 */

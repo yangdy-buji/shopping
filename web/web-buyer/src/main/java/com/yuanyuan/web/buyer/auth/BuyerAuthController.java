@@ -6,6 +6,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.config.LegalVersions;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.web.ClientHeaders;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.common.web.auth.SessionLogin;
@@ -58,6 +59,7 @@ class BuyerAuthController {
     private final BuyerSessionRecheck recheck;
     private final TouchpointApi touchpoints;
     private final FunnelRecorder funnel;
+    private final boolean headerSession;
 
     BuyerAuthController(
             AuthApi auth,
@@ -67,8 +69,10 @@ class BuyerAuthController {
             TouchpointApi touchpoints,
             FunnelRecorder funnel,
             @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion,
-            @Value("${shop.security.secure-cookies:true}") boolean secureCookies) {
+            @Value("${shop.security.secure-cookies:true}") boolean secureCookies,
+            @Value("${shop.auth.header-session.enabled:false}") boolean headerSession) {
         this.auth = auth;
+        this.headerSession = headerSession;
         this.clock = clock;
         this.config = config;
         this.privacyVersion = privacyVersion;
@@ -107,7 +111,19 @@ class BuyerAuthController {
         }
     }
 
-    record BuyerSessionResponse(String userId, String displayName, boolean newlyRegistered) {}
+    /**
+     * @param sessionToken 只给请求头会话的小程序 / App（中国站 cn-#28）：本次登录的会话 ID，之后放在 X-Session-Token；浏览器为空（会话在 Cookie）
+     */
+    record BuyerSessionResponse(String userId, String displayName, boolean newlyRegistered, String sessionToken) {
+        BuyerSessionResponse(String userId, String displayName, boolean newlyRegistered) {
+            this(userId, displayName, newlyRegistered, null);
+        }
+
+        @Override
+        public String toString() {
+            return "BuyerSessionResponse[userId=" + userId + ", newlyRegistered=" + newlyRegistered + "]";
+        }
+    }
 
     record SessionItem(String sessionId, String deviceLabel, String ipRegion, Instant createdAt, boolean current) {}
 
@@ -137,8 +153,9 @@ class BuyerAuthController {
                     clientIp(http),
                     http.getHeader("User-Agent"),
                     req.challengeToken()));
-            establish(r, http, res);
-            return new BuyerSessionResponse(String.valueOf(r.userId()), r.displayName(), r.newlyRegistered());
+            String sid = establish(r, http, res);
+            return new BuyerSessionResponse(
+                    String.valueOf(r.userId()), r.displayName(), r.newlyRegistered(), sessionTokenFor(http, sid));
         }
         AuthApi.BuyerLoginResult r = auth.verifyOtp(new AuthApi.VerifyOtpCommand(
                 parseId(req.challengeId()),
@@ -151,8 +168,9 @@ class BuyerAuthController {
                 clientIp(http),
                 http.getHeader("User-Agent"),
                 req.challengeToken()));
-        establish(r, http, res);
-        return new BuyerSessionResponse(String.valueOf(r.userId()), r.displayName(), r.newlyRegistered());
+        String sid = establish(r, http, res);
+        return new BuyerSessionResponse(
+                String.valueOf(r.userId()), r.displayName(), r.newlyRegistered(), sessionTokenFor(http, sid));
     }
 
     @Operation(summary = "当前买家会话；未登录、账号已封禁或注销返回 401（每次复核账号状态，显示名取最新）")
@@ -222,7 +240,13 @@ class BuyerAuthController {
 
     // ---------- 供社交登录回调复用 ----------
 
-    void establish(AuthApi.BuyerLoginResult r, HttpServletRequest http, HttpServletResponse res) {
+    /** 请求头会话的客户端拿到会话 ID（同时在 X-Session-Token 响应头）；浏览器为 null，会话 ID 不进响应体。 */
+    String sessionTokenFor(HttpServletRequest http, String sessionId) {
+        return ClientHeaders.headerSession(http, headerSession) ? sessionId : null;
+    }
+
+    /** 轮换会话并登录，返回新的会话 ID。 */
+    String establish(AuthApi.BuyerLoginResult r, HttpServletRequest http, HttpServletResponse res) {
         Instant now = clock.instant();
         Instant absolute = now.plus(ABSOLUTE);
         String sessionId = SessionLogin.rotate(http, IDLE);
@@ -249,6 +273,7 @@ class BuyerAuthController {
         mergeTouchpoints(http, r.userId());
         // 漏斗：把该浏览器的匿名访客 id 关联到用户（分析服务的 $identify，平台 SPI K2 步骤 4）；失败只告警
         funnel.identify(http, r.userId());
+        return sessionId;
     }
 
     /** 登录成功：把该浏览器匿名访客 id（yy_aid）下的触点归到该用户（平台 SPI K1 步骤 7）；失败只告警，不影响登录。 */
@@ -266,6 +291,11 @@ class BuyerAuthController {
     }
 
     String deviceId(HttpServletRequest http, HttpServletResponse res) {
+        // 小程序 / App 不保存 Cookie：用客户端自己的设备 id（X-Device-Id），否则每次登录都是“新设备”（cn-#28）
+        if (ClientHeaders.headerSession(http, headerSession)) {
+            String native_ = ClientHeaders.deviceId(http);
+            return native_ != null ? native_ : Hashes.randomToken(16);
+        }
         if (http.getCookies() != null) {
             for (Cookie c : http.getCookies()) {
                 if (DEVICE_COOKIE.equals(c.getName()) && c.getValue().length() >= 16) {

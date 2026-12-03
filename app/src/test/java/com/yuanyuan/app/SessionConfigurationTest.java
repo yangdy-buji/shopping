@@ -58,7 +58,9 @@ class SessionConfigurationTest {
     @Test
     void b2bCookieIsHostOnlyHttpOnlyAndLax() {
         MockHttpServletResponse response = new MockHttpServletResponse();
-        new SessionConfiguration().httpSessionIdResolver(true).setSessionId(get("/api/b2b/v1/me"), response, "sid");
+        new SessionConfiguration()
+                .httpSessionIdResolver(true, false)
+                .setSessionId(get("/api/b2b/v1/me"), response, "sid");
         assertThat(response.getHeader("Set-Cookie"))
                 .startsWith("SHOP_B2B_SID=")
                 .contains("Path=/")
@@ -71,7 +73,7 @@ class SessionConfigurationTest {
     /** 只有 B2B 的 Cookie 持久（90 天），失效时清除；买家、员工仍是会话 Cookie。 */
     @Test
     void onlyTheB2bCookieOutlivesTheBrowser() {
-        var resolver = new SessionConfiguration().httpSessionIdResolver(true);
+        var resolver = new SessionConfiguration().httpSessionIdResolver(true, false);
         MockHttpServletResponse b2b = new MockHttpServletResponse();
         resolver.setSessionId(get("/api/b2b/v1/me"), b2b, "sid");
         assertThat(b2b.getHeader("Set-Cookie")).contains("Max-Age=7776000");
@@ -83,5 +85,39 @@ class SessionConfigurationTest {
             resolver.setSessionId(get(path), r, "sid");
             assertThat(r.getHeader("Set-Cookie")).doesNotContain("Max-Age").doesNotContain("Expires");
         }
+    }
+
+    /** 请求头会话（中国站 cn-#28）：开关打开、买家接口、原生客户端、没带 SHOP_SID 才读写 X-Session-Token。 */
+    @Test
+    void nativeBuyerClientsWithoutTheCookieUseTheSessionTokenHeader() {
+        var on = new SessionConfiguration().httpSessionIdResolver(true, true);
+        MockHttpServletRequest mp = get("/api/buyer/v1/cart");
+        mp.addHeader("X-Client-Type", "miniprogram");
+        mp.addHeader("X-Session-Token", "abc");
+        assertThat(on.resolveSessionIds(mp)).containsExactly("abc");
+        MockHttpServletResponse issued = new MockHttpServletResponse();
+        on.setSessionId(mp, issued, "new-sid");
+        assertThat(issued.getHeader("X-Session-Token")).isEqualTo("new-sid");
+        assertThat(issued.getHeader("Set-Cookie")).isNull();
+
+        // 不带 X-Client-Type：按浏览器处理，请求头里的会话 ID 不认
+        MockHttpServletRequest browser = get("/api/buyer/v1/cart");
+        browser.addHeader("X-Session-Token", "abc");
+        assertThat(on.resolveSessionIds(browser)).isEmpty();
+
+        // 带了 Cookie：用 Cookie
+        MockHttpServletRequest withCookie = get("/api/buyer/v1/cart");
+        withCookie.addHeader("X-Client-Type", "app");
+        withCookie.addHeader("X-Session-Token", "abc");
+        withCookie.setCookies(new jakarta.servlet.http.Cookie("SHOP_SID", "cookie-sid"));
+        assertThat(on.resolveSessionIds(withCookie)).doesNotContain("abc");
+
+        // 非买家接口与开关关闭（美国站）：不认请求头
+        MockHttpServletRequest admin = get("/api/admin/v1/session");
+        admin.addHeader("X-Client-Type", "app");
+        admin.addHeader("X-Session-Token", "abc");
+        assertThat(on.resolveSessionIds(admin)).isEmpty();
+        assertThat(new SessionConfiguration().httpSessionIdResolver(true, false).resolveSessionIds(mp))
+                .isEmpty();
     }
 }

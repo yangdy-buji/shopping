@@ -16,6 +16,8 @@ import com.yuanyuan.user.infrastructure.UserIdentityMapper;
 import com.yuanyuan.user.infrastructure.UserIdentityRow;
 import com.yuanyuan.user.infrastructure.UserMapper;
 import com.yuanyuan.user.infrastructure.UserRow;
+import com.yuanyuan.user.infrastructure.UserWechatOpenidMapper;
+import com.yuanyuan.user.infrastructure.UserWechatOpenidRow;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -29,6 +31,7 @@ class UserAccounts {
 
     private final UserMapper users;
     private final UserIdentityMapper identities;
+    private final UserWechatOpenidMapper openids;
     private final ConsentRecordMapper consentRecords;
     private final ConsentStateMapper consentStates;
     private final ApplicationEventPublisher events;
@@ -37,12 +40,14 @@ class UserAccounts {
     UserAccounts(
             UserMapper users,
             UserIdentityMapper identities,
+            UserWechatOpenidMapper openids,
             ConsentRecordMapper consentRecords,
             ConsentStateMapper consentStates,
             ApplicationEventPublisher events,
             Clock clock) {
         this.users = users;
         this.identities = identities;
+        this.openids = openids;
         this.consentRecords = consentRecords;
         this.consentStates = consentStates;
         this.events = events;
@@ -51,6 +56,12 @@ class UserAccounts {
 
     /** 手机号验证码注册的来源（user.register_source）。 */
     static final String SOURCE_SMS = "SMS";
+
+    /** 微信登录首次绑定手机号注册的来源（中国站 cn-#28）。 */
+    static final String SOURCE_WECHAT = "WECHAT";
+
+    /** user_identity.provider：微信 unionid。 */
+    static final String PROVIDER_WECHAT = "WECHAT";
 
     UserRow findByEmail(String normalizedEmail) {
         return users.selectOne(new QueryWrapper<UserRow>().eq("email", normalizedEmail));
@@ -110,13 +121,20 @@ class UserAccounts {
     @Transactional
     public UserRow registerByPhone(
             String e164, String termsVersion, String privacyVersion, String ip, String userAgent) {
+        return registerByPhone(e164, SOURCE_SMS, termsVersion, privacyVersion, ip, userAgent);
+    }
+
+    /** @param source {@link #SOURCE_SMS} 或 {@link #SOURCE_WECHAT}（微信登录绑定手机号时注册） */
+    @Transactional
+    public UserRow registerByPhone(
+            String e164, String source, String termsVersion, String privacyVersion, String ip, String userAgent) {
         LocalDateTime now = now();
         UserRow u = new UserRow();
         u.phone = e164;
         u.emailVerified = false;
         u.accountStatus = "ACTIVE";
         u.status = BuyerStatus.NORMAL.name();
-        u.registerSource = SOURCE_SMS;
+        u.registerSource = source;
         u.termsVersion = termsVersion;
         u.privacyVersion = privacyVersion;
         u.termsAcceptedAt = now;
@@ -130,7 +148,7 @@ class UserAccounts {
         consent(sid, "PRIVACY_POLICY", "GRANTED", privacyVersion, ip, userAgent, now);
         consent(sid, "MARKETING_SMS", "DENIED", privacyVersion, ip, userAgent, now);
         events.publishEvent(new UserRegistered(
-                DomainEvent.newEventId(), "U" + u.id, clock.instant(), u.id, SOURCE_SMS, false, BizCoded.NONE));
+                DomainEvent.newEventId(), "U" + u.id, clock.instant(), u.id, source, false, BizCoded.NONE));
         return u;
     }
 
@@ -158,9 +176,56 @@ class UserAccounts {
     }
 
     int unbindIdentity(long userId, String provider) {
+        if (PROVIDER_WECHAT.equals(provider)) {
+            // 解绑微信要连各端 openid 一起删，否则按 openid 仍能登录（cn-#28）
+            int n = openids.delete(new QueryWrapper<UserWechatOpenidRow>().eq("user_id", userId));
+            return n
+                    + identities.delete(new QueryWrapper<UserIdentityRow>()
+                            .eq("user_id", userId)
+                            .eq("provider", provider));
+        }
         return identities.delete(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<UserIdentityRow>()
                 .eq("user_id", userId)
                 .eq("provider", provider));
+    }
+
+    /** 绑定了该第三方身份的用户；没有为 null。 */
+    Long userByIdentity(String provider, String subject) {
+        UserIdentityRow row = identities.selectOne(
+                new QueryWrapper<UserIdentityRow>().eq("provider", provider).eq("provider_subject", subject));
+        return row == null ? null : row.userId;
+    }
+
+    /** 该用户在某提供方上的绑定；没有为 null。 */
+    UserIdentityRow identityOf(long userId, String provider) {
+        return identities.selectOne(
+                new QueryWrapper<UserIdentityRow>().eq("user_id", userId).eq("provider", provider));
+    }
+
+    /** 微信某端 openid 对应的用户；没有为 null（cn-#28）。 */
+    Long userByOpenid(String appId, String openid) {
+        UserWechatOpenidRow row = openids.selectOne(
+                new QueryWrapper<UserWechatOpenidRow>().eq("app_id", appId).eq("openid", openid));
+        return row == null ? null : row.userId;
+    }
+
+    /** 记下微信某端 openid；已记过（同一用户）跳过，被别的用户占用时抛冲突。 */
+    void linkOpenid(long userId, String app, String appId, String openid) {
+        Long owner = userByOpenid(appId, openid);
+        if (owner != null) {
+            if (owner != userId) {
+                throw new BizException(UserError.AUTH_WECHAT_ALREADY_BOUND);
+            }
+            return;
+        }
+        UserWechatOpenidRow row = new UserWechatOpenidRow();
+        row.userId = userId;
+        row.app = app;
+        row.appId = appId;
+        row.openid = openid;
+        row.createdAt = now();
+        row.updatedAt = row.createdAt;
+        openids.insert(row);
     }
 
     public void bindIdentity(long userId, String provider, String subject) {

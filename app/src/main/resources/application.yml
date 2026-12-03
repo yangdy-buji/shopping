@@ -177,8 +177,11 @@ shop:
     # 默认回环与 Docker 内网（dev / staging 网关）；生产改为负载均衡所在子网（迭代 4 #120）
     trusted-proxies: ${TRUSTED_PROXIES:127.0.0.0/8,::1/128,172.16.0.0/12,192.168.0.0/16}
   auth:
-    # 买家登录方式（站点参数，cn-#27）：email-otp、phone-otp、google、apple；站点设置接口下发同一列表，未列出的方式接口拒绝。中国站见 application-cn.yml
+    # 买家登录方式（站点参数，cn-#27、cn-#28）：email-otp、phone-otp、google、apple、wechat；站点设置接口下发同一列表，未列出的方式接口拒绝。中国站见 application-cn.yml
     login-methods: email-otp,google,apple
+    # 小程序 / App 请求头会话（cn-#28）：打开后买家接口上 X-Client-Type: miniprogram|app 且不带 SHOP_SID 的请求从 X-Session-Token 读会话、免双提交 CSRF。美国站关闭
+    header-session:
+      enabled: false
     # 员工登录方式（变更 5-#785）：LOCAL 本地账号（默认）| PASSPORT 走 Passport OIDC + 强验证（PASSPORT 须配 shop.passport.issuer，否则启动失败）
     staff-mode: ${STAFF_AUTH_MODE:LOCAL}
     break-glass:
@@ -746,6 +749,22 @@ shop:
       team-id: ${APPLE_TEAM_ID:}
       key-id: ${APPLE_KEY_ID:}
       private-key-pem: ${APPLE_PRIVATE_KEY:}
+  # 微信登录（中国站 cn-#28）：三端 AppID 与 AppSecret，空则该端不可用；美国站不配
+  wechat:
+    miniprogram:
+      app-id: ${WECHAT_MP_APP_ID:}
+      app-secret: ${WECHAT_MP_APP_SECRET:}
+    h5:
+      app-id: ${WECHAT_H5_APP_ID:}
+      app-secret: ${WECHAT_H5_APP_SECRET:}
+    app:
+      app-id: ${WECHAT_APP_APP_ID:}
+      app-secret: ${WECHAT_APP_APP_SECRET:}
+  # 小程序 / App 最低版本（cn-#28）：低于它或缺 X-App-Version 返回 426；空不检查
+  client:
+    min-version:
+      miniprogram: ${CLIENT_MIN_VERSION_MINIPROGRAM:}
+      app: ${CLIENT_MIN_VERSION_APP:}
   bootstrap:
     # 首次部署创建第一个管理员（之后在“系统设置 / 员工账号”管理）；首次登录须绑定 TOTP
     admin-email: ${BOOTSTRAP_ADMIN_EMAIL:}
