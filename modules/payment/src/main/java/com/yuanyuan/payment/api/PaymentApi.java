@@ -160,31 +160,11 @@ public interface PaymentApi {
             bizCode = bizCode == null ? "" : bizCode;
         }
 
-        /**
-         * 中国站 C3-1c（cn-#31）之前的形状：付款人 openid 与发起端为空。payerOpenId 为付款人在支付连接所用 AppID 下的 openid
-         * （交易经用户模块查好传入，买家不能自报），有值时微信支付走 JSAPI；clientType 为发起端 web / miniprogram / app。
+        /*
+         * payerOpenId：付款人在支付连接所用 AppID 下的 openid（中国站 C3-1c，cn-#31；交易经接口层查好传入，买家不能自报），有值时微信支付走
+         * JSAPI；clientType：发起端 web / miniprogram / app。带 bizCode 的 api record 只留规范构造器（BizCodeConstructorGuardTest），
+         * 非微信调用方两项传 null。
          */
-        public StartPaymentCommand(
-                String requestId,
-                PayableToken payableToken,
-                PaymentMethodType method,
-                Long savedMethodId,
-                boolean savePaymentMethod,
-                String clientIp,
-                String sessionId,
-                String bizCode) {
-            this(
-                    requestId,
-                    payableToken,
-                    method,
-                    savedMethodId,
-                    savePaymentMethod,
-                    clientIp,
-                    sessionId,
-                    bizCode,
-                    null,
-                    null);
-        }
 
         /** openid 属于个人标识，不进日志。 */
         @Override

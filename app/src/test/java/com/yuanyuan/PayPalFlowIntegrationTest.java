@@ -515,7 +515,9 @@ class PayPalFlowIntegrationTest {
                 false,
                 "203.0.113.9",
                 "sess-pp",
-                "self.vsmall.2c"));
+                "self.vsmall.2c",
+                null,
+                null));
     }
 
     PaymentMethodPreviewView prepare(PaymentStartView s, String orderId) {

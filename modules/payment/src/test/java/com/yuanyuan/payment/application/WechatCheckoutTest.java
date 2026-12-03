@@ -253,7 +253,16 @@ class WechatCheckoutTest {
     @Test
     void savedMethodsAreNotSupportedForWechatPay() {
         StartPaymentCommand save = new StartPaymentCommand(
-                "req", token("P4"), PaymentMethodType.WECHAT_PAY, null, true, "1.2.3.4", "sess", "vsshop.2c");
+                "req",
+                token("P4"),
+                PaymentMethodType.WECHAT_PAY,
+                null,
+                true,
+                "1.2.3.4",
+                "sess",
+                "vsshop.2c",
+                null,
+                null);
         assertThatThrownBy(() -> service.start(save))
                 .extracting(e -> ((BizException) e).code())
                 .isEqualTo(PaymentError.PAY_CAPABILITY_UNSUPPORTED.code());

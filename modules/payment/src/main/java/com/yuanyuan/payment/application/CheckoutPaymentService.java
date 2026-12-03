@@ -69,6 +69,10 @@ class CheckoutPaymentService {
     static final Duration WECHAT_PREPAY_REUSE = Duration.ofMinutes(110);
 
     static final String CLIENT_MINIPROGRAM = "miniprogram";
+    /** 内部“无需支付”没有付款人 openid 与发起端（带 bizCode 的 api record 主代码不以字面量 null 收尾，BizCodeConstructorGuardTest）。 */
+    static final String NO_PAYER_OPENID = null;
+
+    static final String NO_CLIENT_TYPE = null;
     /** 内部“无需支付”（零元单，变更 iteration-5 #781）：没有渠道，不调用 ChannelPaymentApi，不参与路由、对账与退款。 */
     static final String INTERNAL = "internal";
 
@@ -221,7 +225,9 @@ class CheckoutPaymentService {
                                     false,
                                     cmd.clientIp(),
                                     cmd.sessionId(),
-                                    cmd.bizCode()),
+                                    cmd.bizCode(),
+                                    NO_PAYER_OPENID,
+                                    NO_CLIENT_TYPE),
                             SavedMethodService.Setup.NONE));
             PaymentResultProcessor.Outcome out =
                     results.succeed(t.txnNo, PaymentMappings.money(BigDecimal.ZERO, cur.currency), null, null);

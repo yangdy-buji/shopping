@@ -669,7 +669,9 @@ public class CheckoutApplicationService {
                     req.paymentMethod().savePaymentMethod(),
                     req.clientIp(),
                     req.sessionId(),
-                    bizCode));
+                    bizCode,
+                    req.paymentMethod().payerOpenId(),
+                    req.paymentMethod().clientType()));
             payNo = start.payNo();
             String no = payNo;
             // 先记支付单号（短事务），便于关单前 tryClose 与订单页查询；即使后续步骤失败也保留
