@@ -46,7 +46,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -548,16 +547,10 @@ class DeliveryControl {
                 }
             }
         }
-        UpdateWrapper<DeliveryOrderRow> u = new UpdateWrapper<DeliveryOrderRow>()
-                .set("receiver_snapshot", s.encrypt(cmd.shipTo(), email))
-                .set("receiver_zip", cmd.shipTo().zip())
-                .set(
-                        "receiver_state",
-                        cmd.shipTo().state() == null ? "" : cmd.shipTo().state().toUpperCase(Locale.ROOT))
-                .set(
-                        "receiver_city",
-                        cmd.shipTo().city() == null ? "" : cmd.shipTo().city())
-                .set("address_version", cmd.newVersion())
+        UpdateWrapper<DeliveryOrderRow> u =
+                new UpdateWrapper<DeliveryOrderRow>().set("receiver_snapshot", s.encrypt(cmd.shipTo(), email));
+        FulfillmentStore.ReceiverColumns.of(cmd.shipTo()).applyTo(u);
+        u.set("address_version", cmd.newVersion())
                 .set("address_changed", 1)
                 .set("updated_at", s.nowLdt())
                 .setSql("version = version + 1")
@@ -710,9 +703,7 @@ class DeliveryControl {
                 ? DeliveryStatus.PENDING_SELLER_SHIP.name()
                 : DeliveryStatus.PENDING_LABEL.name();
         d.receiverSnapshot = s.encrypt(shipTo, email);
-        d.receiverZip = shipTo.zip();
-        d.receiverState = shipTo.state() == null ? "" : shipTo.state().toUpperCase(Locale.ROOT);
-        d.receiverCity = shipTo.city() == null ? "" : shipTo.city();
+        FulfillmentStore.ReceiverColumns.of(shipTo).applyTo(d);
         d.addressVersion = base.addressVersion;
         d.addressChanged = addressChanged;
         d.riskHold = false;

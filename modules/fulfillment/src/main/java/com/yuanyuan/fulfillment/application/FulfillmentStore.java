@@ -1,6 +1,7 @@
 package com.yuanyuan.fulfillment.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
@@ -46,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -411,6 +413,47 @@ class FulfillmentStore {
     /** 收件人（含明文个人信息，只在内存中使用）。 */
     record Receiver(PostalAddressDto address, String email) {}
 
+    /**
+     * 发货单的收件明文列（筛选与列表展示）。中国地址（设计 §5.5，cn-#24）：receiver_state CHAR(2) 写空串，省级名称写 receiver_province，
+     * 区县与区划代码各自一列；邮编可空（写空串）。美国地址与原来一样，新列为空。
+     */
+    record ReceiverColumns(String zip, String state, String city, String province, String district, String regionCode) {
+
+        static ReceiverColumns of(PostalAddressDto a) {
+            String city = a.city() == null ? "" : a.city();
+            String zip = a.zip() == null ? "" : a.zip();
+            if ("CN".equals(a.country())) {
+                return new ReceiverColumns(
+                        zip,
+                        "",
+                        city,
+                        a.state() == null ? "" : a.state(),
+                        a.district() == null ? "" : a.district(),
+                        a.regionCode());
+            }
+            return new ReceiverColumns(
+                    zip, a.state() == null ? "" : a.state().toUpperCase(Locale.ROOT), city, "", "", null);
+        }
+
+        void applyTo(DeliveryOrderRow d) {
+            d.receiverZip = zip;
+            d.receiverState = state;
+            d.receiverCity = city;
+            d.receiverProvince = province;
+            d.receiverDistrict = district;
+            d.receiverRegionCode = regionCode;
+        }
+
+        void applyTo(UpdateWrapper<DeliveryOrderRow> u) {
+            u.set("receiver_zip", zip)
+                    .set("receiver_state", state)
+                    .set("receiver_city", city)
+                    .set("receiver_province", province)
+                    .set("receiver_district", district)
+                    .set("receiver_region_code", regionCode);
+        }
+    }
+
     byte[] encrypt(PostalAddressDto a, String email) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("name", a.name());
@@ -423,6 +466,13 @@ class FulfillmentStore {
         m.put("country", a.country());
         m.put("phone", a.phone());
         m.put("email", email);
+        // 中国地址才有（设计 §5.5，cn-#24）；美国地址不写这两个键，密文里的 JSON 形状不变
+        if (a.district() != null) {
+            m.put("district", a.district());
+        }
+        if (a.regionCode() != null) {
+            m.put("regionCode", a.regionCode());
+        }
         return cipher.encrypt(JSON.writeValueAsString(m).getBytes(StandardCharsets.UTF_8));
     }
 
@@ -440,7 +490,9 @@ class FulfillmentStore {
                         m.get("state"),
                         m.get("zip"),
                         m.get("country"),
-                        m.get("phone")),
+                        m.get("phone"),
+                        m.get("district"),
+                        m.get("regionCode")),
                 m.get("email"));
     }
 
@@ -456,7 +508,9 @@ class FulfillmentStore {
                 a.country() == null ? "US" : a.country(),
                 a.phone(),
                 email,
-                residential);
+                residential,
+                a.district(),
+                a.regionCode());
     }
 
     /** 发货（或退货收件）地址：ship_from_address 优先，未登记时用库存仓库地址。 */

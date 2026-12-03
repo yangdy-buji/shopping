@@ -63,3 +63,6 @@
 ## 验证修复（变更 iteration-5 #591；M3 起在接入包里）
 - JDK HttpClient 指定 `HTTP_1_1`：dev / 测试指向明文模拟服务，默认 HTTP_2 会发 h2c 升级（模拟服务目前忽略升级头，Next.js 这类服务会断连，见 web-buyer #590）
 - 面单下载 `EasyPostLogisticsProvider.downloadLabel` 用独立的 JDK 客户端（HTTP/1.1、连接 3 秒、读取 10 秒、跟随重定向），不带 EasyPost 认证；原 `RestClient.create()` 无超时
+
+## 中国站 C0-5（变更 cn-#24）
+- `PostalAddress` 末尾加 `district`、`regionCode`（11 参构造器保留）；`ShippingSpiAdapter.party` 传给契约 `Address`；测试 `ShippingSpiAdapterTest#chinaAddressFieldsReachTheContract`

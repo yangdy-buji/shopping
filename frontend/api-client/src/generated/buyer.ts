@@ -1559,6 +1559,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/geo/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下级行政区划（parent 为空取省级） */
+        get: operations["regions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/growth/bio": {
         parameters: {
             query?: never;
@@ -2729,12 +2746,14 @@ export interface components {
         AddressDto: {
             city?: string;
             country?: string;
+            district?: string;
             line1?: string;
             line2?: string;
             phone?: string;
             postalCode?: string;
             receiverName?: string;
             region?: string;
+            regionCode?: string;
         };
         AddressResponse: {
             address?: components["schemas"]["AddressDto"];
@@ -3609,6 +3628,13 @@ export interface components {
             shippingMethods?: string[];
             threshold?: components["schemas"]["CouponMoney"];
         };
+        GeoRegion: {
+            code?: string;
+            leaf?: boolean;
+            /** Format: int32 */
+            level?: number;
+            name?: string;
+        };
         HelpArticle: {
             body?: string;
             category?: string;
@@ -4235,10 +4261,12 @@ export interface components {
         ReceiverResponse: {
             city?: string;
             country?: string;
+            district?: string;
             line1?: string;
             line2?: string;
             name?: string;
             phone?: string;
+            regionCode?: string;
             state?: string;
             zip?: string;
         };
@@ -7095,6 +7123,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["DelayLinkResponse"];
+                };
+            };
+        };
+    };
+    regions: {
+        parameters: {
+            query?: {
+                parent?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeoRegion"][];
                 };
             };
         };

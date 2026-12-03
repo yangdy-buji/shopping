@@ -544,7 +544,9 @@ public class AddressChangeService {
                 r.poBox(),
                 r.military(),
                 r.residential(),
-                r.normalizedHash());
+                r.normalizedHash(),
+                r.district(),
+                r.regionCode());
     }
 
     private static boolean blank(String s) {
@@ -568,12 +570,14 @@ public class AddressChangeService {
                 r.city(),
                 r.state(),
                 r.zip(),
-                r.country() == null ? "US" : r.country(),
+                r.country() == null ? SiteContext.country() : r.country(),
                 check != null && check.deliverable(),
                 poBox,
                 military,
                 check == null ? r.residential() : check.residential(),
-                r.normalizedHash());
+                r.normalizedHash(),
+                r.district(),
+                r.regionCode());
     }
 
     public static List<FeeEntry> feeEntries(String json) {

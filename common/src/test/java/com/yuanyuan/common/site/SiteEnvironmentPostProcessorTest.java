@@ -34,4 +34,12 @@ class SiteEnvironmentPostProcessorTest {
         assertThat(env.resolvePlaceholders("${shop.site.business-zone}")).isEqualTo("America/Los_Angeles");
         assertThat(SiteContext.businessZone()).isEqualTo(ZoneId.of("America/Los_Angeles"));
     }
+
+    @Test
+    void configuredCountryIsWrittenToSiteContext() {
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new MapPropertySource("cn", Map.of("shop.site.country", "CN")));
+        new SiteEnvironmentPostProcessor().postProcessEnvironment(env, null);
+        assertThat(SiteContext.country()).isEqualTo("CN");
+    }
 }

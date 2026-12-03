@@ -189,3 +189,10 @@
 ## 平台 SPI 计划 R6（变更 platform-spi #275、#277）
 - 权限码 `spi:read`、`spi:manage`、`biz-identity:manage`（`Permissions`）；迁移 V202612229306 给运维（id 8）追加 spi:read、spi:manage，`PresetRoles` 同步；biz-identity:manage 只有管理员
 - `AuditRetentionPolicy`：`spi:`、`biz-identity:` 归 7 年
+
+## 中国站 C0-5 地址（变更 cn-#24）
+- `BuyerApi.Address` 末尾加 `district`、`regionCode`（8 参构造器保留）；`user_address` 加 `district`、`region_code`（V202612229601）
+- 表 `geo_region`（code CHAR(6) 主键、name、level、parent_code、sort_order、enabled；数据待种入）与 `api/GeoRegionApi`（`children(parent)`、`path(code)`，实现 `application/GeoRegionService`）
+- `BuyerService.validate` 按站点国家分支（`SiteContext.country()`，构造器可注入）：只收本站国家；中国地址走 `domain/ChinaAddressRules`（手机号、邮编、区划码）与 `geo_region` 校验（启用的末级），名称以表为准；`verifyAddress` 中国地址不调外部校验
+- `domain/AddressNormalizer`：中国地址哈希 `CN|区划码|街道`，美国不变
+- 测试 `domain/ChinaAddressRulesTest`、`application/BuyerChinaAddressTest`

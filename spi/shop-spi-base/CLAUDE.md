@@ -26,3 +26,6 @@
 
 ## 测试
 `BizIdentityTest`（chain、根、非法编码、64 字符边界）、`BizContextTest`；扩展点声明与匹配的测试在 shop-spi-runtime（`ExtensionExecutorTest#matchTerms` 等）、`CallContextTest`（配置拷贝、截止时间、凭证缺失、令牌掩码、预算）、`DescriptorAndHealthTest`、`SpiExceptionTest`（九类顺序与工厂、未发出标记）、`SpiOperationTest`。
+
+## 中国站 C0-5（变更 cn-#24）
+- `Address` 末尾加 `district`、`regionCode`（可空，美国站不填），原 6 参构造器保留；`toString` 仍只打州与国家；物流、税契约版本号不升。测试 `AddressTest`

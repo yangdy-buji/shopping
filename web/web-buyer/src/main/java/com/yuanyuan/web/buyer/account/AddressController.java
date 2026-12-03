@@ -2,6 +2,7 @@ package com.yuanyuan.web.buyer.account;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.user.api.BuyerApi;
@@ -41,11 +42,26 @@ class AddressController {
             String city,
             String line1,
             String line2,
-            String postalCode) {
+            String postalCode,
+            String district,
+            String regionCode) {
 
+        /**
+         * 中国站（设计 §5.5，变更 cn-#24）：regionCode 为区县级行政区划代码（取自 {@code GET /geo/regions}），省市区名称由服务端按代码补齐；
+         * 美国站 district / regionCode 不填。country 缺省为站点国家。
+         */
         BuyerApi.Address toDomain() {
             return new BuyerApi.Address(
-                    receiverName, phone, country == null ? "US" : country, region, city, line1, line2, postalCode);
+                    receiverName,
+                    phone,
+                    country == null ? SiteContext.country() : country,
+                    region,
+                    city,
+                    line1,
+                    line2,
+                    postalCode,
+                    district,
+                    regionCode);
         }
 
         static AddressDto of(BuyerApi.Address a) {
@@ -59,7 +75,9 @@ class AddressController {
                             a.city(),
                             a.line1(),
                             a.line2(),
-                            a.postalCode());
+                            a.postalCode(),
+                            a.district(),
+                            a.regionCode());
         }
     }
 

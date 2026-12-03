@@ -7,7 +7,7 @@ import java.util.Currency;
 import java.util.Objects;
 
 /**
- * 本部署的站点参数（中国站设计 §5.1 币种，变更 cn-#1；§5.2 业务日时区，cn-#2）：只读、启动时定，与 {@link SiteIdentity} 一样是进程级只写一次的值（领域代码在静态
+ * 本部署的站点参数（中国站设计 §5.1 币种，变更 cn-#1；§5.2 业务日时区，cn-#2；§5.5 站点国家，cn-#24）：只读、启动时定，与 {@link SiteIdentity} 一样是进程级只写一次的值（领域代码在静态
  * 上下文里也要拼金额、算业务日）。由 shop-common 的环境后处理器按 {@code shop.site.currency}（缺省 USD）与
  * {@code shop.site.business-zone}（缺省 America/Los_Angeles）写入；未初始化（不经 Spring 的单元测试）
  * 取美国站的值。同一进程只能初始化成同一个值，换值抛异常。
@@ -24,8 +24,15 @@ public final class SiteContext {
     /** 美国站业务日时区（总纲 §11）；不经 Spring 启动的单元测试用它。 */
     public static final ZoneId DEFAULT_BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
 
+    /** 美国站国家（ISO 3166-1 两位）；不经 Spring 启动的单元测试用它。 */
+    public static final String DEFAULT_COUNTRY = "US";
+
+    /** 本平台支持的站点国家：地址格式、手机号与行政区划的校验按它分支（中国站设计 §5.5，cn-#24）。 */
+    public static final java.util.Set<String> SUPPORTED_COUNTRIES = java.util.Set.of("US", "CN");
+
     private static volatile Currency currency;
     private static volatile ZoneId businessZone;
+    private static volatile String country;
 
     private SiteContext() {}
 
@@ -73,6 +80,35 @@ public final class SiteContext {
         businessZone = z;
     }
 
+    /**
+     * 写入站点国家；同一进程重复写同一个值无影响，写另一个值抛 {@link IllegalStateException}。
+     *
+     * @throws IllegalArgumentException 不是 {@link #SUPPORTED_COUNTRIES} 之一
+     */
+    public static synchronized void initializeCountry(String code) {
+        Objects.requireNonNull(code, "site country");
+        String c = code.strip().toUpperCase(java.util.Locale.ROOT);
+        if (!SUPPORTED_COUNTRIES.contains(c)) {
+            throw new IllegalArgumentException("shop.site.country must be one of " + SUPPORTED_COUNTRIES + ": " + code);
+        }
+        if (country != null && !country.equals(c)) {
+            throw new IllegalStateException(
+                    "site country already initialized as " + country + " in this process, refusing " + c);
+        }
+        country = c;
+    }
+
+    /** 站点国家（ISO 3166-1 两位），如 US、CN：新地址缺省的国家，也决定地址与手机号的校验规则。 */
+    public static String country() {
+        String c = country;
+        return c == null ? DEFAULT_COUNTRY : c;
+    }
+
+    /** 是否中国站（地址按省 / 市 / 区与行政区划代码，手机号按大陆 11 位）。 */
+    public static boolean chinaSite() {
+        return "CN".equals(country());
+    }
+
     /** 币种是否已由配置写入。 */
     public static boolean initialized() {
         return currency != null;
@@ -99,5 +135,6 @@ public final class SiteContext {
     static synchronized void resetForTest() {
         currency = null;
         businessZone = null;
+        country = null;
     }
 }

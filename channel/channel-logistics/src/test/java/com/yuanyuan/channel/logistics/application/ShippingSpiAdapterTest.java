@@ -65,6 +65,18 @@ class ShippingSpiAdapterTest {
     }
 
     @Test
+    void chinaAddressFieldsReachTheContract() {
+        var cn = ShippingSpiAdapter.party(new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.PostalAddress(
+                "张三", null, "文三路 1 号", null, "杭州市", "浙江省", "310000", "CN", "13800138000", null, null, "西湖区", "330106"));
+        assertThat(cn.address().district()).isEqualTo("西湖区");
+        assertThat(cn.address().regionCode()).isEqualTo("330106");
+        var us = ShippingSpiAdapter.party(new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.PostalAddress(
+                "A", null, "417 Montgomery St", null, "San Francisco", "CA", "94104", "US", null, null, null));
+        assertThat(us.address().district()).isNull();
+        assertThat(us.address().regionCode()).isNull();
+    }
+
+    @Test
     void nullDraftStaysNull() {
         assertThat(ShippingSpiAdapter.toContract(null)).isNull();
     }

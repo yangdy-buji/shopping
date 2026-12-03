@@ -27,6 +27,10 @@ public interface BuyerApi {
     /** 经 channel-logistics 调 EasyPost 校验；渠道不可用时返回 deliverable = false 且 skipped = true，由前端提示买家自行核对。 */
     AddressVerifyResult verifyAddress(Address address);
 
+    /**
+     * 收货地址。美国站：region 为州代码，district / regionCode 为空。中国站（设计 §5.5，变更 cn-#6、cn-#24）：region 为省级名称、city 为
+     * 地级名称、district 为区县名称，regionCode 为区县级 6 位行政区划代码（三级名称以 geo_region 为准）。原 8 参构造器保留。
+     */
     record Address(
             String receiverName,
             String phone,
@@ -35,7 +39,23 @@ public interface BuyerApi {
             String city,
             String line1,
             String line2,
-            String postalCode) {}
+            String postalCode,
+            String district,
+            String regionCode) {
+
+        /** 美国地址的形状：区县与区划代码为空。 */
+        public Address(
+                String receiverName,
+                String phone,
+                String country,
+                String region,
+                String city,
+                String line1,
+                String line2,
+                String postalCode) {
+            this(receiverName, phone, country, region, city, line1, line2, postalCode, null, null);
+        }
+    }
 
     record BuyerView(long userId, String email, String nickname, String status) {}
 

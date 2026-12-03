@@ -7,12 +7,15 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.DefaultMessages;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.inventory.api.ShippingZoneQueryApi;
 import com.yuanyuan.user.api.BuyerApi;
+import com.yuanyuan.user.api.GeoRegionApi;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.AddressNormalizer;
 import com.yuanyuan.user.domain.BuyerProfileRules;
 import com.yuanyuan.user.domain.BuyerStatus;
+import com.yuanyuan.user.domain.ChinaAddressRules;
 import com.yuanyuan.user.infrastructure.UserAddressMapper;
 import com.yuanyuan.user.infrastructure.UserAddressRow;
 import com.yuanyuan.user.infrastructure.UserMapper;
@@ -26,6 +29,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,19 +46,47 @@ class BuyerService implements BuyerApi {
     private final UserAddressMapper addresses;
     private final AddressVerifier verifier;
     private final ShippingZoneQueryApi zones;
+    private final GeoRegionApi geo;
     private final Clock clock;
+    /** 站点国家（启动时由环境后处理器写入 SiteContext，早于本 Bean 创建）；单测可直接指定。 */
+    private final String siteCountry;
+
+    @Autowired
+    BuyerService(
+            UserMapper users,
+            UserAddressMapper addresses,
+            AddressVerifier verifier,
+            ShippingZoneQueryApi zones,
+            GeoRegionApi geo,
+            Clock clock) {
+        this(users, addresses, verifier, zones, geo, clock, SiteContext.country());
+    }
 
     BuyerService(
             UserMapper users,
             UserAddressMapper addresses,
             AddressVerifier verifier,
             ShippingZoneQueryApi zones,
-            Clock clock) {
+            GeoRegionApi geo,
+            Clock clock,
+            String siteCountry) {
         this.users = users;
         this.addresses = addresses;
         this.verifier = verifier;
         this.zones = zones;
+        this.geo = geo;
         this.clock = clock;
+        this.siteCountry = siteCountry;
+    }
+
+    /** 美国站单测用：没有行政区划。 */
+    BuyerService(
+            UserMapper users,
+            UserAddressMapper addresses,
+            AddressVerifier verifier,
+            ShippingZoneQueryApi zones,
+            Clock clock) {
+        this(users, addresses, verifier, zones, null, clock, SiteContext.country());
     }
 
     @Override
@@ -117,8 +149,7 @@ class BuyerService implements BuyerApi {
     @Override
     @Transactional
     public AddressView saveAddress(long userId, SaveAddressCommand cmd) {
-        Address a = clean(cmd.address());
-        validate(a);
+        Address a = validate(clean(cmd.address(), siteCountry));
         LocalDateTime now = now();
         UserAddressRow row;
         if (cmd.addressId() == null) {
@@ -146,6 +177,8 @@ class BuyerService implements BuyerApi {
         row.country = a.country();
         row.region = a.region();
         row.city = a.city();
+        row.district = a.district();
+        row.regionCode = a.regionCode();
         row.addressLine1 = a.line1();
         row.addressLine2 = a.line2();
         row.postalCode = a.postalCode();
@@ -212,8 +245,12 @@ class BuyerService implements BuyerApi {
 
     @Override
     public AddressVerifyResult verifyAddress(Address raw) {
-        Address a = clean(raw);
-        validate(a);
+        Address a = validate(clean(raw, siteCountry));
+        if ("CN".equals(a.country())) {
+            // 中国地址没有外部校验服务：按行政区划校验通过即可配送，标准化结果是补齐省市区名称后的地址（设计 §5.5，cn-#24）
+            AddressVerifier.Verification local = classifyOnly(a);
+            return new AddressVerifyResult(true, false, a, local.poBox(), false, null, List.of());
+        }
         try {
             AddressVerifier.Verification v = verifier.verify(input(a));
             Address suggested = v.suggested() == null
@@ -253,7 +290,75 @@ class BuyerService implements BuyerApi {
         return new AddressVerifier.Verification(false, null, poBox, military, null, List.of());
     }
 
-    private void validate(Address a) {
+    /**
+     * 校验并返回规范化后的地址（中国地址按行政区划补齐省市区名称）。站点只收本国地址（{@link SiteContext#country()}）；美国地址的规则与
+     * 文案不变，中国地址见 {@link #validateChina}。
+     */
+    private Address validate(Address a) {
+        if (!siteCountry.equals(a.country())) {
+            throw invalid(Map.of(
+                    "country",
+                    "CN".equals(siteCountry)
+                            ? text("user.address.cn.country", "We currently ship within mainland China only.")
+                            : "We currently ship within the United States only."));
+        }
+        if ("CN".equals(a.country())) {
+            return validateChina(a);
+        }
+        validateUs(a);
+        return a;
+    }
+
+    private Address validateChina(Address a) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        if (blank(a.receiverName())) {
+            fields.put("receiverName", text("user.address.cn.receiverName", "Enter the recipient's name."));
+        }
+        if (!ChinaAddressRules.validMobile(a.phone())) {
+            fields.put("phone", text("user.address.cn.phone", "Enter an 11-digit mainland China mobile number."));
+        }
+        if (blank(a.line1())) {
+            fields.put("line1", text("user.address.cn.line1", "Enter the detailed address."));
+        }
+        if (!ChinaAddressRules.validPostalCode(a.postalCode())) {
+            fields.put(
+                    "postalCode",
+                    text("user.address.cn.postalCode", "Enter a 6-digit postal code, or leave it empty."));
+        }
+        GeoRegionApi.RegionPath path = ChinaAddressRules.validRegionCode(a.regionCode()) && geo != null
+                ? geo.path(a.regionCode()).orElse(null)
+                : null;
+        if (path == null || !path.leaf() || !path.enabled()) {
+            fields.put("regionCode", text("user.address.cn.region", "Select a province, city and district."));
+        }
+        if (!fields.isEmpty()) {
+            throw invalid(fields);
+        }
+        return new Address(
+                a.receiverName(),
+                a.phone(),
+                "CN",
+                path.province(),
+                path.city(),
+                a.line1(),
+                a.line2(),
+                blank(a.postalCode()) ? null : a.postalCode(),
+                path.district(),
+                path.code());
+    }
+
+    private static String text(String key, String fallback) {
+        return DefaultMessages.find(MessageText.of(key)).orElse(fallback);
+    }
+
+    private static BizException invalid(Map<String, Object> fields) {
+        return new BizException(
+                CommonError.COMMON_INVALID_ARGUMENT,
+                MessageText.of(CommonError.COMMON_INVALID_ARGUMENT),
+                Map.of("fields", fields));
+    }
+
+    private void validateUs(Address a) {
         Map<String, Object> fields = new LinkedHashMap<>();
         if (blank(a.receiverName())) {
             fields.put("receiverName", "Enter the recipient's name.");
@@ -273,9 +378,6 @@ class BuyerService implements BuyerApi {
         if (blank(a.postalCode()) || !ZIP.matcher(a.postalCode()).matches()) {
             fields.put("postalCode", "Enter a 5-digit ZIP code.");
         }
-        if (!"US".equals(a.country())) {
-            fields.put("country", "We currently ship within the United States only.");
-        }
         if (!fields.containsKey("region") && !fields.containsKey("postalCode") && zipOutsideState(a)) {
             fields.put(
                     "postalCode",
@@ -283,10 +385,7 @@ class BuyerService implements BuyerApi {
                             .orElse("This ZIP code isn't in the selected state."));
         }
         if (!fields.isEmpty()) {
-            throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.of(CommonError.COMMON_INVALID_ARGUMENT),
-                    Map.of("fields", fields));
+            throw invalid(fields);
         }
     }
 
@@ -302,14 +401,30 @@ class BuyerService implements BuyerApi {
         return expected != null && !expected.equals(a.region());
     }
 
-    private static Address clean(Address a) {
+    private static Address clean(Address a, String siteCountry) {
         if (a == null) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
+        String country = a.country() == null ? siteCountry : a.country().trim().toUpperCase();
+        if ("CN".equals(country)) {
+            // 省市区名称以区划代码为准（校验时由 geo_region 补齐），这里只规范手机号与代码
+            return new Address(
+                    trim(a.receiverName()),
+                    ChinaAddressRules.normalizePhone(trim(a.phone())),
+                    country,
+                    trim(a.region()),
+                    trim(a.city()),
+                    trim(a.line1()),
+                    blank(a.line2()) ? null : a.line2().trim(),
+                    trim(a.postalCode()),
+                    trim(a.district()),
+                    trim(a.regionCode()));
+        }
+        // 美国地址：区县与区划代码一律为空
         return new Address(
                 trim(a.receiverName()),
                 trim(a.phone()),
-                a.country() == null ? "US" : a.country().trim().toUpperCase(),
+                country,
                 a.region() == null ? null : a.region().trim().toUpperCase(),
                 trim(a.city()),
                 trim(a.line1()),
@@ -341,7 +456,16 @@ class BuyerService implements BuyerApi {
 
     private static Address address(UserAddressRow r) {
         return new Address(
-                r.receiverName, r.phone, r.country, r.region, r.city, r.addressLine1, r.addressLine2, r.postalCode);
+                r.receiverName,
+                r.phone,
+                r.country,
+                r.region,
+                r.city,
+                r.addressLine1,
+                r.addressLine2,
+                r.postalCode,
+                r.district,
+                r.regionCode);
     }
 
     private static AddressView view(UserAddressRow r) {

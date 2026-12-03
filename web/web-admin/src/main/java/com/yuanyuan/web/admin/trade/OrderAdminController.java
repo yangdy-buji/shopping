@@ -262,7 +262,8 @@ class OrderAdminController {
         }
         String address = (r.line1() == null ? "" : r.line1())
                 + (r.line2() == null || r.line2().isBlank() ? "" : ", " + r.line2())
-                + (r.city() == null ? "" : ", " + r.city());
+                + (r.city() == null ? "" : ", " + r.city())
+                + (r.district() == null ? "" : ", " + r.district());
         if (plain) {
             return new OrderReceiver(r.name(), r.phone(), r.email(), address, r.state(), r.zip());
         }

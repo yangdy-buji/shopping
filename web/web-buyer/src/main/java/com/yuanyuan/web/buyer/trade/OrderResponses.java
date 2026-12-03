@@ -118,12 +118,23 @@ final class OrderResponses {
             String city,
             String state,
             String zip,
-            String country) {
+            String country,
+            String district,
+            String regionCode) {
         static ReceiverResponse of(ReceiverSnapshot r) {
             return r == null
                     ? null
                     : new ReceiverResponse(
-                            r.name(), r.phone(), r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country());
+                            r.name(),
+                            r.phone(),
+                            r.line1(),
+                            r.line2(),
+                            r.city(),
+                            r.state(),
+                            r.zip(),
+                            r.country(),
+                            r.district(),
+                            r.regionCode());
         }
     }
 

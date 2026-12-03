@@ -307,7 +307,7 @@ class DeliveryQueries {
                 d.deliveryBy,
                 d.deliveryType,
                 summary.length() > 200 ? summary.substring(0, 197) + "..." : summary,
-                (d.receiverCity == null || d.receiverCity.isBlank() ? "" : d.receiverCity + ", ") + d.receiverState,
+                destination(d),
                 DeliveryStatus.valueOf(d.status),
                 reason,
                 latest == null ? null : latest.serviceLevel,
@@ -531,5 +531,20 @@ class DeliveryQueries {
                 // 并发创建
             }
         }
+    }
+
+    /** 列表的目的地：美国 “City, ST”；中国（cn-#24）“省 市 区”（直辖市省市同名只写一次）。 */
+    static String destination(DeliveryOrderRow d) {
+        if (d.receiverProvince != null && !d.receiverProvince.isBlank()) {
+            StringBuilder sb = new StringBuilder(d.receiverProvince);
+            if (d.receiverCity != null && !d.receiverCity.isBlank() && !d.receiverCity.equals(d.receiverProvince)) {
+                sb.append(' ').append(d.receiverCity);
+            }
+            if (d.receiverDistrict != null && !d.receiverDistrict.isBlank()) {
+                sb.append(' ').append(d.receiverDistrict);
+            }
+            return sb.toString();
+        }
+        return (d.receiverCity == null || d.receiverCity.isBlank() ? "" : d.receiverCity + ", ") + d.receiverState;
     }
 }

@@ -316,14 +316,22 @@ public final class ShippingSpiAdapter implements LogisticsProvider, PurchaseLook
                                 d.options().labelRemark()));
     }
 
-    private static ShippingParty party(PostalAddress a) {
+    static ShippingParty party(PostalAddress a) {
         if (a == null) {
             return null;
         }
         return new ShippingParty(
                 a.name(),
                 a.company(),
-                new Address(a.street1(), a.street2(), a.city(), a.state(), a.zip(), a.country()),
+                new Address(
+                        a.street1(),
+                        a.street2(),
+                        a.city(),
+                        a.state(),
+                        a.zip(),
+                        a.country(),
+                        a.district(),
+                        a.regionCode()),
                 a.phone(),
                 a.email(),
                 a.residential());

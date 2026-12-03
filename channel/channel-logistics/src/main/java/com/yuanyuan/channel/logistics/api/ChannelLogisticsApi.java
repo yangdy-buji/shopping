@@ -61,7 +61,26 @@ public interface ChannelLogisticsApi {
             String country,
             String phone,
             String email,
-            Boolean residential) {
+            Boolean residential,
+            String district,
+            String regionCode) {
+
+        /** 美国地址的形状（中国站之前的 11 参）：区县与区划代码为空（中国站设计 §5.5，变更 cn-#24）。 */
+        public PostalAddress(
+                String name,
+                String company,
+                String street1,
+                String street2,
+                String city,
+                String state,
+                String zip,
+                String country,
+                String phone,
+                String email,
+                Boolean residential) {
+            this(name, company, street1, street2, city, state, zip, country, phone, email, residential, null, null);
+        }
+
         @Override
         public String toString() {
             return "PostalAddress[name=***, street1=***, city=***, state=" + state + ", zip3="
