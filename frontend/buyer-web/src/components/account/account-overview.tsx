@@ -8,6 +8,7 @@ import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { accountApi, type SessionItem } from "@/lib/account";
 import { notifySessionChanged } from "@/lib/session";
 import { notifyCartChanged } from "@/lib/trade";
+import { useSiteCountry } from "@/components/site/site-params";
 import { ProfileForm } from "./profile-form";
 import { SocialIdentities } from "./social-identities";
 import { useTranslations } from "next-intl";
@@ -15,6 +16,7 @@ import { useTranslations } from "next-intl";
 /** 账号概览：资料（显示名）、地址、券、客服、消息、改邮箱 / 隐私选择 / 注销入口、登录设备列表与远程登出、登出全部设备。 */
 export function AccountOverview() {
   const t = useTranslations("account.accountOverview");
+  const chinaSite = useSiteCountry() === "CN";
   const router = useRouter();
   const [sessions, setSessions] = useState<SessionItem[] | null>(null);
   const [error, setError] = useState<unknown>();
@@ -46,6 +48,11 @@ export function AccountOverview() {
       </section>
       <section aria-labelledby="voucher-h" className="space-y-2">
         <h2 id="voucher-h" className="text-lg font-semibold">{t("vouchersDigitalCodes")}</h2>
+        {chinaSite && (
+          <>
+            <Link href="/account/invoices" className="underline">{t("yourInvoices")}</Link>{" · "}
+          </>
+        )}
         <Link href="/account/vouchers" className="underline">{t("yourVouchers")}</Link>{" "}
         ·{" "}
         <Link href="/account/codes" className="underline">{t("yourDigitalCodes")}</Link>

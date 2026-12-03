@@ -71,7 +71,7 @@ export function BuyBox({
           {offer.returnPolicy && offer.fulfillmentType === "PHYSICAL" && (
             <Assurance icon={TRUST_ICONS.returns} term={tr("returns")}>
               {offer.returnPolicy.returnable
-                ? `${offer.returnPolicy.returnDays}-day returns${offer.returnPolicy.buyerPaysReturnShipping ? tr("buyerPaysReturnShipping") : tr("freeReturnShipping")}`
+                ? `${tr("returnDays", { days: String(offer.returnPolicy.returnDays ?? "") })}${offer.returnPolicy.buyerPaysReturnShipping ? tr("buyerPaysReturnShipping") : tr("freeReturnShipping")}`
                 : tr("notReturnable")}
             </Assurance>
           )}

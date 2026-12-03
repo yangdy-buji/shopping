@@ -10,6 +10,8 @@ import ReturnRequestPage from "@/app/orders/[orderNo]/return/page";
 import NotReceivedPage from "@/app/orders/[orderNo]/not-received/page";
 import { NotReceivedView, ReturnRequestView } from "./request-views";
 import { ReturnDetailView, ReturnsView } from "./returns-views";
+import { SiteParamsProvider } from "@/components/site/site-params";
+import { DEFAULT_SITE_PARAMS } from "@/lib/site";
 
 const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
@@ -362,6 +364,27 @@ describe("售后列表与详情", () => {
     expect(await screen.findByText("Our support team will contact you.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel request" }));
     expect(await screen.findByText("Your request was canceled.")).toBeTruthy();
+  });
+
+  it("中国站预付退货：显示快递上门取件，不给打印面单；未出运单号时提示预约中（C4-2c）", async () => {
+    const CN = { ...DEFAULT_SITE_PARAMS, country: "CN", currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai" };
+    serve({ path: "/api/buyer/v1/aftersales/AS1", body: detail() });
+    render(
+      <SiteParamsProvider value={CN}>
+        <ReturnDetailView aftersaleNo="AS1" />
+      </SiteParamsProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Courier pickup" })).toBeTruthy();
+    expect(screen.getByTestId("pickup-hint").textContent).toContain("A courier will contact you");
+    expect(screen.queryByRole("button", { name: "Print return label" })).toBeNull();
+    cleanup();
+    serve({ path: "/api/buyer/v1/aftersales/AS1", body: detail({ returnShipment: { method: "PREPAID_LABEL" } }) });
+    render(
+      <SiteParamsProvider value={CN}>
+        <ReturnDetailView aftersaleNo="AS1" />
+      </SiteParamsProvider>,
+    );
+    expect((await screen.findByTestId("pickup-hint")).textContent).toContain("booking a courier pickup");
   });
 
   it("详情：自寄填写运单、丢件选择、标签未就绪与失败提示", async () => {

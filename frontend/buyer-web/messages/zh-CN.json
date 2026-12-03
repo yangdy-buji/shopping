@@ -123,6 +123,9 @@
       "detailedAddress": "详细地址",
       "detailedAddressHint": "街道、楼栋、单元、门牌号",
       "postalCodeOptional": "邮政编码（选填）"
+    },
+    "accountOverview": {
+      "yourInvoices": "我的发票"
     }
   },
   "trade": {
@@ -163,6 +166,112 @@
     "alipay": {
       "note": "下单后跳转到支付宝付款，付款完成后回到本站。",
       "openInBrowser": "微信里不能打开支付宝。请点右上角“···”，选择“在浏览器打开”后再付款。"
+    },
+    "invoices": {
+      "title": "发票",
+      "loadFailed": "发票信息加载失败，请刷新重试。",
+      "notRequested": "本订单还没有申请发票。",
+      "request": "申请开票",
+      "changeTitle": "修改发票抬头",
+      "status": {
+        "PENDING": "已申请 · 确认收货后开具",
+        "ISSUING": "开具中",
+        "ISSUED": "已开具",
+        "RED_MANUAL": "客服处理中（发票更正）",
+        "FAILED": "开具失败 · 客服处理中",
+        "CANCELED": "已取消（订单已退款或关闭）"
+      },
+      "kindPersonal": "个人",
+      "kindCompany": "单位",
+      "kindSpecial": "单位 · 增值税专用发票",
+      "invoiceNo": "发票号码 {no}",
+      "downloadPdf": "下载 PDF",
+      "downloadOfd": "下载 OFD",
+      "titleForm": "发票抬头",
+      "titleType": "抬头类型",
+      "personalName": "个人名称",
+      "companyName": "单位名称",
+      "personalNameRequired": "请填写个人名称。",
+      "companyNameRequired": "请填写单位名称。",
+      "taxNo": "纳税人识别号",
+      "taxNoHint": "15–20 位数字或大写字母",
+      "taxNoInvalid": "请填写 15–20 位纳税人识别号（数字与大写字母）。",
+      "special": "开增值税专用发票",
+      "companyAddress": "注册地址",
+      "companyPhone": "注册电话",
+      "bankName": "开户银行",
+      "bankAccount": "银行账号",
+      "emailOptional": "接收发票的邮箱（选填）",
+      "emailInvalid": "请填写有效的邮箱地址。",
+      "issueAfterReceipt": "确认收货后开具发票。订单部分退款时，按剩余金额重新开具。",
+      "submit": "保存",
+      "cancel": "取消",
+      "myInvoices": "我的发票",
+      "noInvoices": "还没有申请过发票。",
+      "order": "订单 {orderNo}"
+    },
+    "checkoutView": {
+      "notReturnable": "不支持七天无理由退货"
+    },
+    "ordersView": {
+      "confirmReceipt": "确认收货",
+      "receiptConfirmed": "已确认收货，订单已完成。",
+      "confirmReceiptFailed": "确认收货没有成功，请稍后重试。",
+      "confirmReceiptQuestion": "确认已收到本订单的全部商品？确认后订单完成。",
+      "confirmReceiptYes": "确认收货",
+      "notYet": "还没收到",
+      "autoConfirmAt": "{time} 将自动确认收货。"
+    }
+  },
+  "page": {
+    "account": {
+      "invoices": {
+        "metaTitle": "我的发票"
+      }
+    },
+    "promotions": {
+      "metaTitle": "活动详情"
+    }
+  },
+  "promotion": {
+    "promotionDetail": {
+      "period": "{start} – {end}",
+      "noEnd": "{start} 起 · 长期有效",
+      "rules": "活动规则",
+      "tier": "满 {threshold} 减 {discount}",
+      "freeShipping": "包邮",
+      "freeShippingOver": "满 {threshold} 包邮",
+      "giftByAmount": "满 {threshold} 可选 {choose} 件赠品",
+      "giftByQuantity": "买满 {count} 件可选 {choose} 件赠品",
+      "giftRepeatable": "每满一档送一次，每单最多 {max} 次。",
+      "giftPerBuyer": "每人限 {limit} 次。",
+      "includesSaleItems": "特价商品参与本活动。",
+      "excludesSaleItems": "特价商品不参与本活动。",
+      "eligibleItems": "适用商品",
+      "allItems": "全场商品（除另行排除的商品外）。",
+      "selectedItems": "仅限指定商品。",
+      "someExcluded": "部分商品不参与。",
+      "shopQualifyingItems": "查看适用商品"
+    }
+  },
+  "product": {
+    "buyBox": {
+      "returns": "退货",
+      "returnDays": "{days} 天无理由退货",
+      "buyerPaysReturnShipping": "（退货运费买家承担）",
+      "freeReturnShipping": "，退货免运费",
+      "notReturnable": "不支持七天无理由退货"
+    },
+    "productDetail": {
+      "returnsWithin": "签收后 {days} 天内支持无理由退货。",
+      "notReturnableNote": "本商品不支持七天无理由退货。"
+    }
+  },
+  "aftersale": {
+    "returnsViews": {
+      "pickupMethod": "快递上门取件",
+      "pickupBooked": "快递员会联系你上门取件，请保持电话畅通，无需打印面单。",
+      "pickupPending": "正在预约快递上门取件，预约成功后这里会显示运单号。"
     }
   }
 }

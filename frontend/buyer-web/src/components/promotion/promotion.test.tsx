@@ -123,6 +123,8 @@ describe("领券", () => {
     serve({ path: "/api/buyer/v1/promotions/tags", body: { "77": [{ promotionId: "5", type: "ORDER_THRESHOLD", text: "Save $5 on $50+" }] } });
     render(<PromotionTags offerId="77" />);
     expect(await screen.findByText("Save $5 on $50+")).toBeTruthy();
+    // 标签点进活动详情（C4-2c）
+    expect(screen.getByRole("link", { name: "Save $5 on $50+" }).getAttribute("href")).toBe("/promotions/5");
     cleanup();
     serve();
     const { container } = render(<PromotionTags offerId="78" />);

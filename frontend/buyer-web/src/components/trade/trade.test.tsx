@@ -745,6 +745,8 @@ describe("Orders", () => {
     );
     render(<OrderDetailView orderNo="S1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Confirm receipt" }));
+    // C4-2c：先问一次再提交
+    fireEvent.click(screen.getByRole("button", { name: "Yes, I received it" }));
     expect(await screen.findByText("Thanks! This order is marked as received.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Confirm receipt" })).toBeNull();
     cleanup();

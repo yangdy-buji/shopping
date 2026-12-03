@@ -6,6 +6,7 @@ import { TrackEvent } from "@/components/consent/track-event";
 import { MoneyText } from "@/components/trade/parts";
 import { RedeliveryChoice } from "@/components/aftersale/redelivery-choice";
 import { Button } from "@/components/ui/button";
+import { useSiteCountry } from "@/components/site/site-params";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { refundParams } from "@/lib/analytics";
 import {
@@ -78,6 +79,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
   const [carrier, setCarrier] = useState(FALLBACK_CARRIERS[0].code ?? "");
   const [tracking, setTracking] = useState("");
   const [busy, setBusy] = useState(false);
+  const chinaSite = useSiteCountry() === "CN";
 
   const load = () => aftersaleApi.detail(aftersaleNo).then(setD, setError);
   useEffect(() => {
@@ -108,6 +110,8 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
   const actions = new Set(d.actions ?? []);
   const ship = d.returnShipment;
   const isReturn = s?.type === "RETURN_REFUND" || ship;
+  // 中国站预付退货单由快递员上门取件，买家不打印面单（C3-3b，文案 C4-2c，cn-#45）
+  const pickup = chinaSite && ship?.method === "PREPAID_LABEL";
   const step = progressIndex(s?.status, ship);
   const done = progressDone(s?.status, ship);
 
@@ -187,7 +191,10 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
       </dl>
       {ship && (
         <section aria-label={t("returnShipment")} className="space-y-1 text-sm">
-          <h2 className="font-semibold">{codeText(ta, "returnMethod", ship.method)}</h2>
+          <h2 className="font-semibold">{pickup ? t("pickupMethod") : codeText(ta, "returnMethod", ship.method)}</h2>
+          {pickup && s?.status === "WAIT_BUYER_RETURN" && !ship.labelIssue && (
+            <p data-testid="pickup-hint">{ship.trackingNo ? t("pickupBooked") : t("pickupPending")}</p>
+          )}
           {ship.shipBy && s?.status === "WAIT_BUYER_RETURN" && (
             <p>{t.rich("shipByDate", { date: formatDate(ship.shipBy, locale), time: (chunks) => <time dateTime={ship.shipBy}>{chunks}</time> })}</p>
           )}
@@ -260,7 +267,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
         </div>
       )}
       <div className="flex flex-wrap gap-3">
-        {actions.has("DOWNLOAD_LABEL") && <Button onClick={openLabel}>{t("printReturnLabel")}</Button>}
+        {actions.has("DOWNLOAD_LABEL") && !pickup && <Button onClick={openLabel}>{t("printReturnLabel")}</Button>}
         {actions.has("CANCEL") && (
           <Button variant="secondary" loading={busy} onClick={() => run(() => aftersaleApi.cancel(aftersaleNo), t("requestCanceled"))}>{t("cancelRequest")}</Button>
         )}
