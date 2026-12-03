@@ -20,6 +20,10 @@ public enum UserError implements ErrorCode {
     AUTH_SESSION_NOT_FOUND(ErrorCategory.NOT_FOUND, "That session was not found."),
     /** 本站点没有开放这种登录方式（站点参数 shop.auth.login-methods，中国站 cn-#27）。 */
     AUTH_LOGIN_METHOD_DISABLED(ErrorCategory.FORBIDDEN, "This sign-in method isn't available here."),
+    /** 手机号所在账号已绑定另一个微信，或该微信已属于别的账号（中国站 cn-#28）：不替换，提示换号或联系客服。 */
+    AUTH_WECHAT_ALREADY_BOUND(ErrorCategory.CONFLICT, "This account is already linked to a different WeChat account."),
+    /** 微信接口失败或授权码无效（中国站 cn-#28）。 */
+    AUTH_WECHAT_FAILED(ErrorCategory.UNAVAILABLE, "We couldn't sign you in with WeChat. Please try again."),
     USER_ADDRESS_NOT_FOUND(ErrorCategory.NOT_FOUND, "That address was not found."),
     USER_ADDRESS_LIMIT(ErrorCategory.BUSINESS_RULE, "You can save up to 20 addresses."),
     USER_ADMIN_EMAIL_TAKEN(ErrorCategory.CONFLICT, "An account with this email already exists."),

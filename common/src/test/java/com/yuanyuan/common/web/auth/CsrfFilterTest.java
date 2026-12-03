@@ -298,4 +298,60 @@ class CsrfFilterTest {
         f.doFilter(req, res, new MockFilterChain());
         return res;
     }
+
+    // ---------------------------------------------------------------- 请求头会话（中国站 cn-#28）
+
+    private static MockHttpServletResponse nativePost(
+            CsrfFilter f, String uri, String clientType, boolean sessionCookie) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", uri);
+        if (clientType != null) {
+            req.addHeader("X-Client-Type", clientType);
+        }
+        req.addHeader("X-Session-Token", "sid");
+        if (sessionCookie) {
+            req.setCookies(new Cookie("SHOP_SID", "c2lk"));
+        }
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        f.doFilter(req, res, new MockFilterChain());
+        return res;
+    }
+
+    @Test
+    void headerSessionsOfNativeBuyerClientsSkipTheDoubleSubmitOnlyWhenEnabled() throws Exception {
+        CsrfFilter on = new CsrfFilter(true);
+        on.setHeaderSessionEnabled(true);
+        assertThat(nativePost(on, "/api/buyer/v1/cart/items", "miniprogram", false)
+                        .getStatus())
+                .isEqualTo(200);
+        assertThat(nativePost(on, "/api/buyer/v1/cart/items", "APP", false).getStatus())
+                .isEqualTo(200);
+        // 不带客户端类型、类型不认识、带了买家 Cookie、非买家接口：照常校验
+        assertThat(nativePost(on, "/api/buyer/v1/cart/items", null, false).getStatus())
+                .isEqualTo(403);
+        assertThat(nativePost(on, "/api/buyer/v1/cart/items", "web", false).getStatus())
+                .isEqualTo(403);
+        assertThat(nativePost(on, "/api/buyer/v1/cart/items", "miniprogram", true)
+                        .getStatus())
+                .isEqualTo(403);
+        assertThat(nativePost(on, "/api/admin/v1/products", "app", false).getStatus())
+                .isEqualTo(403);
+        assertThat(nativePost(on, "/api/b2b/v1/inquiries", "app", false).getStatus())
+                .isEqualTo(403);
+        // 未规范化的路径（.. 段、编码的点、分号参数）不按买家接口放行
+        assertThat(nativePost(on, "/api/buyer/../admin/v1/products", "app", false)
+                        .getStatus())
+                .isEqualTo(403);
+        assertThat(nativePost(on, "/api/buyer/%2e%2e/admin/v1/products", "app", false)
+                        .getStatus())
+                .isEqualTo(403);
+        assertThat(nativePost(on, "/api/buyer/..;/admin/v1/products", "app", false)
+                        .getStatus())
+                .isEqualTo(403);
+        assertThat(nativePost(on, "/api/buyer/./v1/cart/items", "app", false).getStatus())
+                .isEqualTo(403);
+        // 美国站不开：原生客户端也要令牌
+        assertThat(nativePost(new CsrfFilter(true), "/api/buyer/v1/cart/items", "miniprogram", false)
+                        .getStatus())
+                .isEqualTo(403);
+    }
 }

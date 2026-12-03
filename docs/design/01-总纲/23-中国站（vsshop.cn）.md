@@ -209,6 +209,8 @@
 
 **实现（C2-1，cn-#27）**：站点登录方式 `shop.auth.login-methods`（逗号分隔；美国站 `email-otp,google,apple`，中国站 `phone-otp`），user 模块 `LoginMethods` 一处判定，站点设置接口下发 `loginMethods`、认证接口拒绝未开放的方式（403 `AUTH_LOGIN_METHOD_DISABLED`）。`/auth/otp/send`、`/otp/verify` 接受 `phone`（只在中国站），大陆手机号规范化为 E.164，首次验码即注册（无邮箱、来源 `SMS`）；只有手机号的账号二次验证走短信。短信经通知模板 `AUTH_OTP`（SMS）→ channel-messaging → 新接入包 `shop-plugin-messaging-aliyun-sms`（Dysmsapi `SendSms`，POP 签名 v1），为此消息契约 `SmsMessage` 小版本加模板编码与变量。buyer-web 登录页按 `loginMethods` 显示手机号模式。人机验证提供方（阿里云 / 腾讯验证码）推后；真实发送待阿里云签名与模板审核。
 
+**实现（C2-2，cn-#28）**：微信登录按 unionid 找账号，小程序未绑开放平台拿不到 unionid 时按 `user_wechat_openid`（app_id, openid）找，不造假 unionid，之后拿到再补记；找不到不建号，返回 `PHONE_REQUIRED` 与 10 分钟绑定令牌，`POST /auth/wechat/bind-phone` 用手机号组件 phoneCode（服务端向微信换号，只收 86）或短信验证码，手机号已有账号则合并，否则注册（来源 `WECHAT`）。接口：`POST /auth/wechat/login`（小程序 / App）、`GET /auth/wechat/authorize`、`/callback`（公众号 H5，绑定令牌放会话）。请求头会话由开关 `shop.auth.header-session.enabled` 控制（美国站关、中国站开），判定只有一处（common `ClientHeaders.headerSession`：买家接口、`X-Client-Type` 为 miniprogram / app、不带 `SHOP_SID`）；成立时读 `X-Session-Token`、免双提交 CSRF，登录响应体带 `sessionToken`。客户端头提前到本切片：MDC 与指标标签 `client_type`，`shop.client.min-version.<type>` 配了时缺版本或低于下限 426 `COMMON_CLIENT_UPGRADE_REQUIRED`。不新增 CORS。AppID 与密钥待用户。
+
 ### 5.10 前端
 
 **现状**：buyer-web 用 next-intl 4，`SUPPORTED_LOCALES = ["en-US"]`（`src/i18n/config.ts`，须与后端 `shop.i18n.supported-locales` 一致），没有 `[locale]` 路由段；`src/proxy.ts` 负责安全头与支付页严格 CSP（`buildPaymentCsp`，`proxy.ts:54`）；站点设置接口 `GET /api/buyer/v1/site/settings`（`SiteSettingsController`）。

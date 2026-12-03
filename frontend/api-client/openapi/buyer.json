@@ -1746,6 +1746,124 @@
         ]
       }
     },
+    "/api/buyer/v1/auth/wechat/authorize": {
+      "get": {
+        "operationId": "authorize_1",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "next",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "公众号 H5：跳转到微信网页授权页（只在微信内置浏览器里有效）",
+        "tags": [
+          "买家认证"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/wechat/bind-phone": {
+      "post": {
+        "operationId": "bindPhone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindPhoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerSessionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "微信首次登录绑定手机号（手机号已有账号则合并）并登录",
+        "tags": [
+          "买家认证"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/wechat/callback": {
+      "get": {
+        "operationId": "callback_2",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "公众号 H5：微信网页授权回调",
+        "tags": [
+          "买家认证"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/wechat/login": {
+      "post": {
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WechatLoginResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "小程序 / App 微信登录：用 code 换身份；已有账号即登录，否则返回 PHONE_REQUIRED 与绑定令牌",
+        "tags": [
+          "买家认证"
+        ]
+      }
+    },
     "/api/buyer/v1/auth/{provider}/authorize": {
       "get": {
         "operationId": "authorize",
@@ -6813,6 +6931,29 @@
           }
         }
       },
+      "BindPhoneRequest": {
+        "type": "object",
+        "properties": {
+          "bindToken": {
+            "type": "string"
+          },
+          "challengeId": {
+            "type": "string"
+          },
+          "challengeToken": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "phoneCode": {
+            "type": "string"
+          }
+        }
+      },
       "BindRequest": {
         "type": "object",
         "properties": {
@@ -6989,6 +7130,9 @@
           },
           "newlyRegistered": {
             "type": "boolean"
+          },
+          "sessionToken": {
+            "type": "string"
           },
           "userId": {
             "type": "string"
@@ -8824,6 +8968,23 @@
             "$ref": "#/components/schemas/TradeMoney"
           }
         }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "app",
+          "code"
+        ]
       },
       "MarkReadRequest": {
         "type": "object",
@@ -11819,6 +11980,29 @@
             "format": "int32"
           },
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "WechatLoginResponse": {
+        "type": "object",
+        "properties": {
+          "bindToken": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "newlyRegistered": {
+            "type": "boolean"
+          },
+          "sessionToken": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "userId": {
             "type": "string"
           }
         }

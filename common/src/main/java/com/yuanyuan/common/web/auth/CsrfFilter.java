@@ -32,6 +32,9 @@ import org.springframework.web.servlet.LocaleResolver;
  * 落地触点（/api/buyer/v1/analytics/touchpoints，平台 SPI K1）不校验：买家站 Next 服务端到后端的转发，不带 Cookie 会话；接口不读会话，按访客限频。
  * B2B 贸易站（/api/b2b/，设计 22-B2B 贸易站 §8）没有任何豁免：匿名写（询盘、聊天）也要令牌；写请求另校验 Origin 在允许列表内
  * （缺 Origin 或 Origin: null 一律拒绝），列表为空时只有 SHOP_ENV 是 local / test / dev 才跳过 Origin 校验，其余环境（staging、prod、没见过的值）拒绝全部写请求。
+ * 小程序 / App 的请求头会话（中国站设计 §5.9 第 3 条，变更 cn-#28）不校验：站点打开 shop.auth.header-session.enabled 时，
+ * 买家接口上带 X-Client-Type: miniprogram|app 且没带买家会话 Cookie 的请求（判定 {@link com.yuanyuan.common.web.ClientHeaders#headerSession}，
+ * 与会话解析同一个）——浏览器跨站带自定义头要过 CORS 预检，平台不开 CORS；带 Cookie 的照常校验。
  * 校验失败时同样下发令牌 Cookie，前端重试一次即可（api-client 自动处理）。
  * 可被 CDN 缓存的公开导购接口（/api/buyer/v1/catalog/ 下的安全方法）与买家站运行时设置（/api/buyer/v1/site/，迭代 4 切片 4）
  * 不下发令牌：缓存的响应不能带 Set-Cookie（买家端前端架构 §2“CDN 缓存键不含 Cookie”）。
@@ -91,6 +94,7 @@ public class CsrfFilter extends OncePerRequestFilter {
     private final LocaleResolver localeResolver;
     private final Set<String> b2bOrigins;
     private final boolean skipB2bOriginWhenEmpty;
+    private boolean headerSessionEnabled;
 
     /** 不解析资源（单测）：固定英文文案。 */
     public CsrfFilter(boolean secureCookie) {
@@ -126,6 +130,11 @@ public class CsrfFilter extends OncePerRequestFilter {
         this.skipB2bOriginWhenEmpty = skipB2bOriginWhenEmpty;
     }
 
+    /** 站点开关 shop.auth.header-session.enabled（中国站打开）。 */
+    public void setHeaderSessionEnabled(boolean enabled) {
+        this.headerSessionEnabled = enabled;
+    }
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // 规范化路径：原始 URI 可用分号参数或百分号编码绕过前缀比较（见 RequestPaths）
@@ -136,7 +145,8 @@ public class CsrfFilter extends OncePerRequestFilter {
                 || TOUCHPOINTS.equals(p)
                 || OIDC_CALLBACK.matcher(p).matches()
                 || PASSPORT_CALLBACK_OR_EVENTS.matcher(p).matches()
-                || SUPPORT_TOOL_SIDEBAR.matcher(p).matches();
+                || SUPPORT_TOOL_SIDEBAR.matcher(p).matches()
+                || com.yuanyuan.common.web.ClientHeaders.headerSession(request, headerSessionEnabled);
     }
 
     @Override

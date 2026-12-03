@@ -22,6 +22,7 @@ config:
 user:
   - user
   - user_identity
+  - user_wechat_openid
   - otp_challenge
   - auth_session
   - user_address

@@ -828,6 +828,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/auth/wechat/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 公众号 H5：跳转到微信网页授权页（只在微信内置浏览器里有效） */
+        get: operations["authorize_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/wechat/bind-phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 微信首次登录绑定手机号（手机号已有账号则合并）并登录 */
+        post: operations["bindPhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/wechat/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 公众号 H5：微信网页授权回调 */
+        get: operations["callback_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/wechat/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 小程序 / App 微信登录：用 code 换身份；已有账号即登录，否则返回 PHONE_REQUIRED 与绑定令牌 */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/auth/{provider}/authorize": {
         parameters: {
             query?: never;
@@ -3008,6 +3076,14 @@ export interface components {
             image?: string;
             link?: string;
         };
+        BindPhoneRequest: {
+            bindToken?: string;
+            challengeId?: string;
+            challengeToken?: string;
+            code?: string;
+            phone?: string;
+            phoneCode?: string;
+        };
         BindRequest: {
             challengeId: string;
             code: string;
@@ -3067,6 +3143,7 @@ export interface components {
         BuyerSessionResponse: {
             displayName?: string;
             newlyRegistered?: boolean;
+            sessionToken?: string;
             userId?: string;
         };
         CancelRequest: {
@@ -3730,6 +3807,10 @@ export interface components {
             service?: components["schemas"]["ServiceLineStatus"];
             title?: string;
             unitPrice?: components["schemas"]["TradeMoney"];
+        };
+        LoginRequest: {
+            app: string;
+            code: string;
         };
         MarkReadRequest: {
             ids?: string[];
@@ -4778,6 +4859,14 @@ export interface components {
             /** Format: int32 */
             durationDays?: number;
             name?: string;
+        };
+        WechatLoginResponse: {
+            bindToken?: string;
+            displayName?: string;
+            newlyRegistered?: boolean;
+            sessionToken?: string;
+            status?: string;
+            userId?: string;
         };
     };
     responses: never;
@@ -6060,6 +6149,95 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StepUpVerifyResponse"];
+                };
+            };
+        };
+    };
+    authorize_1: {
+        parameters: {
+            query?: {
+                next?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bindPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindPhoneRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    callback_2: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WechatLoginResponse"];
                 };
             };
         };

@@ -251,7 +251,8 @@ public class CommonConfiguration {
                 ObjectProvider<ShopMessages> messages,
                 ObjectProvider<LocaleResolver> localeResolver,
                 @Value("${shop.b2b.allowed-origins:}") List<String> b2bOrigins,
-                @Value("${shop.env:local}") String env) {
+                @Value("${shop.env:local}") String env,
+                @Value("${shop.auth.header-session.enabled:false}") boolean headerSession) {
             // 拒绝文案按 Accept-Language 本地化（提示文案 I18N 第二阶段 Y 组，变更 iteration-4 #274）
             CsrfFilter filter = new CsrfFilter(
                     secure,
@@ -260,6 +261,7 @@ public class CommonConfiguration {
                     b2bOrigins,
                     // 没配来源：只有 local / test / dev 放行，其余环境拒绝 B2B 全部写请求
                     CsrfFilter.b2bOriginOptional(env));
+            filter.setHeaderSessionEnabled(headerSession);
             if (filter.rejectsAllB2bWrites()) {
                 log.warn(
                         "shop.b2b.allowed-origins (B2B_ALLOWED_ORIGINS) is empty: all writes to /api/b2b are rejected");
@@ -304,6 +306,28 @@ public class CommonConfiguration {
             FilterRegistrationBean<SiteHostFilter> bean = new FilterRegistrationBean<>(filter);
             bean.addUrlPatterns("/api/buyer/*");
             bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 20);
+            return bean;
+        }
+
+        /**
+         * 客户端头与最低版本（中国站设计 §5.9 第 4 条，变更 cn-#28）：买家接口；排在 Host 校验之后、CSRF 之前。
+         * shop.client.min-version.miniprogram / .app 为空不检查（美国站不设）。
+         */
+        @Bean
+        FilterRegistrationBean<com.yuanyuan.common.web.ClientHeaderFilter> clientHeaderFilter(
+                @Value("${shop.client.min-version.miniprogram:}") String miniprogram,
+                @Value("${shop.client.min-version.app:}") String app,
+                ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meters,
+                ObjectProvider<ShopMessages> messages,
+                ObjectProvider<LocaleResolver> localeResolver) {
+            java.util.Map<String, String> min = new java.util.HashMap<>();
+            min.put(com.yuanyuan.common.web.ClientHeaders.MINIPROGRAM, miniprogram);
+            min.put(com.yuanyuan.common.web.ClientHeaders.APP, app);
+            FilterRegistrationBean<com.yuanyuan.common.web.ClientHeaderFilter> bean =
+                    new FilterRegistrationBean<>(new com.yuanyuan.common.web.ClientHeaderFilter(
+                            min, meters.getIfAvailable(), messages.getIfAvailable(), localeResolver.getIfAvailable()));
+            bean.addUrlPatterns("/api/buyer/*");
+            bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 30);
             return bean;
         }
 

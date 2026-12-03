@@ -1,0 +1,63 @@
+package com.yuanyuan.user.api;
+
+/**
+ * 微信登录（中国站设计 23 页 §5.9 第 2 条，变更 cn-#13、cn-#28）。向微信换码在接口模块（web-buyer）完成，这里只收换码结果
+ * （openid、可空的 unionid；不收 session_key）。账号认 unionid（有时，记在 user_identity）或各端 openid（user_wechat_openid）。
+ * 首次登录没有对应账号时要求绑定手机号，按手机号合并已有账号。本站点没开放微信登录时拒绝（AUTH_LOGIN_METHOD_DISABLED）。
+ */
+public interface WechatAuthApi {
+
+    String LOGGED_IN = "LOGGED_IN";
+    String PHONE_REQUIRED = "PHONE_REQUIRED";
+
+    /** 找得到账号即登录；找不到返回 {@link #PHONE_REQUIRED} 与绑定令牌（10 分钟，绑定成功后作废）。 */
+    WechatLoginResult login(WechatLoginCommand cmd);
+
+    /**
+     * 绑定手机号并登录：手机号由微信服务端换码得到（{@code phoneVerified}）或用短信验证码校验（{@code challengeId} + {@code code}，
+     * 验证码用买家登录的发码接口发）。手机号已有账号则合并（该账号已绑定别的微信时拒绝，AUTH_WECHAT_ALREADY_BOUND），没有则注册。
+     */
+    AuthApi.BuyerLoginResult bindPhone(WechatBindPhoneCommand cmd);
+
+    /**
+     * @param app miniprogram / h5 / app
+     * @param appId 该端的微信 AppID
+     * @param unionid 小程序未绑定开放平台时为空
+     */
+    record WechatLoginCommand(String app, String appId, String openid, String unionid, String ip, String userAgent) {
+        @Override
+        public String toString() {
+            return "WechatLoginCommand[app=" + app + ", appId=" + appId + ", openid=***, unionid="
+                    + (unionid == null ? "null" : "***") + "]";
+        }
+    }
+
+    /** @param status {@link #LOGGED_IN}（login 非空）或 {@link #PHONE_REQUIRED}（bindToken 非空） */
+    record WechatLoginResult(String status, AuthApi.BuyerLoginResult login, String bindToken) {
+        @Override
+        public String toString() {
+            return "WechatLoginResult[status=" + status + "]";
+        }
+    }
+
+    /**
+     * @param phoneVerified true：phone 来自微信服务端换码，不再校验验证码
+     * @param challengeId 短信验证码挑战（phoneVerified 为 false 时必填）
+     */
+    record WechatBindPhoneCommand(
+            String bindToken,
+            String phone,
+            boolean phoneVerified,
+            Long challengeId,
+            String code,
+            String termsVersion,
+            String privacyVersion,
+            String ip,
+            String userAgent,
+            String challengeToken) {
+        @Override
+        public String toString() {
+            return "WechatBindPhoneCommand[phoneVerified=" + phoneVerified + "]";
+        }
+    }
+}

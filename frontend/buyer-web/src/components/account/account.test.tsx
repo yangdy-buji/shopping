@@ -162,6 +162,49 @@ describe("LoginForm 手机号验证码（中国站 cn-#27）", () => {
   });
 });
 
+describe("LoginForm 微信登录（中国站 cn-#28）", () => {
+  it("微信内置浏览器里显示微信登录，跳公众号网页授权；不在微信里不显示", () => {
+    search = new URLSearchParams("next=/orders");
+    serve({ path: "/api/buyer/v1/auth/providers", body: { providers: [] } });
+    render(<LoginForm methods={["phone-otp", "wechat"]} inWechat />);
+    expect(screen.getByRole("link", { name: "Continue with WeChat" }).getAttribute("href")).toBe(
+      "/api/buyer/v1/auth/wechat/authorize?next=%2Forders",
+    );
+    cleanup();
+    render(<LoginForm methods={["phone-otp", "wechat"]} />);
+    expect(screen.queryByRole("link", { name: "Continue with WeChat" })).toBeNull();
+    cleanup();
+    render(<LoginForm methods={["phone-otp"]} inWechat />);
+    expect(screen.queryByRole("link", { name: "Continue with WeChat" })).toBeNull();
+  });
+
+  it("首次微信登录回来绑定手机号：短信验证码校验后调 bind-phone", async () => {
+    search = new URLSearchParams("wechat=bind&next=/cart");
+    serve(
+      { path: "/api/buyer/v1/auth/providers", body: { providers: [] } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/send", body: { challengeId: "88", cooldownSeconds: 60 } },
+      { method: "POST", path: "/api/buyer/v1/auth/wechat/bind-phone", body: { userId: "3", displayName: "139****0000", newlyRegistered: true } },
+    );
+    render(<LoginForm methods={["phone-otp", "wechat"]} inWechat />);
+    expect(screen.getByRole("status").textContent).toContain("Add your mobile number");
+    expect(screen.queryByRole("link", { name: "Continue with WeChat" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: "13900000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByLabelText(/Verification code/), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/cart"));
+    expect(calls.find((c) => c.path.endsWith("/wechat/bind-phone"))!.body).toEqual({ phone: "13900000000", challengeId: "88", code: "123456" });
+    expect(calls.some((c) => c.path.endsWith("/otp/verify"))).toBe(false);
+  });
+
+  it("微信登录失败的提示", () => {
+    search = new URLSearchParams("wechat=error");
+    serve({ path: "/api/buyer/v1/auth/providers", body: { providers: [] } });
+    render(<LoginForm methods={["phone-otp", "wechat"]} />);
+    expect(screen.getByRole("alert").textContent).toContain("couldn't sign you in with WeChat");
+  });
+});
+
 describe("AddressBook", () => {
   const suggested = { receiverName: "Ann", phone: "+14155550101", country: "US", region: "CA", city: "SAN FRANCISCO", line1: "417 MONTGOMERY ST", postalCode: "94104" };
 

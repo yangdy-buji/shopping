@@ -1,0 +1,282 @@
+package com.yuanyuan.web.buyer.auth;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.config.LegalVersions;
+import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.user.api.AuthApi;
+import com.yuanyuan.user.api.UserError;
+import com.yuanyuan.user.api.WechatAuthApi;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 微信登录（中国站设计 23 页 §5.9 第 2 条，变更 cn-#13、cn-#28）。向微信换码在这里完成（同 Google / Apple 登录在 web-buyer，不新增渠道模块），
+ * 账号的查找、合并与注册在用户模块 {@link WechatAuthApi}。
+ *
+ * <ul>
+ *   <li>小程序 / App：{@code POST /auth/wechat/login}（code）→ 已有账号直接登录；否则返回 PHONE_REQUIRED 与绑定令牌，
+ *       客户端再调 {@code POST /auth/wechat/bind-phone}（小程序手机号组件的 phoneCode，或短信验证码）。</li>
+ *   <li>公众号 H5（微信内置浏览器）：{@code GET /auth/wechat/authorize} 跳微信授权页，回调 {@code GET /auth/wechat/callback}；
+ *       需要绑定手机号时令牌放在会话里（不进跳转地址），跳回登录页 {@code /login?wechat=bind}。</li>
+ * </ul>
+ */
+@Tag(name = "买家认证")
+@RestController
+@RequestMapping("/api/buyer/v1/auth/wechat")
+class WechatLoginController {
+
+    private static final Logger log = LoggerFactory.getLogger(WechatLoginController.class);
+    static final String BIND_ATTR = "shop.wechat.bind";
+
+    private final WechatClient wechat;
+    private final WechatConfiguration.WechatProperties props;
+    private final WechatAuthApi wechatAuth;
+    private final AuthApi auth;
+    private final OidcClient oidc;
+    private final OidcStateStore states;
+    private final BuyerAuthController login;
+    private final SysConfig config;
+    private final String baseUrl;
+    private final String privacyVersion;
+
+    WechatLoginController(
+            WechatClient wechat,
+            WechatConfiguration.WechatProperties props,
+            WechatAuthApi wechatAuth,
+            AuthApi auth,
+            OidcClient oidc,
+            OidcStateStore states,
+            BuyerAuthController login,
+            SysConfig config,
+            @Value("${shop.buyer.base-url:http://localhost:8000}") String baseUrl,
+            @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion) {
+        this.wechat = wechat;
+        this.props = props;
+        this.wechatAuth = wechatAuth;
+        this.auth = auth;
+        this.oidc = oidc;
+        this.states = states;
+        this.login = login;
+        this.config = config;
+        this.baseUrl = baseUrl;
+        this.privacyVersion = privacyVersion;
+    }
+
+    /** @param app miniprogram（wx.login 的 code）或 app（App 微信登录 SDK 的 code） */
+    record LoginRequest(@NotBlank String app, @NotBlank String code) {
+        @Override
+        public String toString() {
+            return "LoginRequest[app=" + app + "]";
+        }
+    }
+
+    /**
+     * @param status LOGGED_IN 或 PHONE_REQUIRED
+     * @param bindToken PHONE_REQUIRED 时给小程序 / App，10 分钟内调 bind-phone
+     * @param sessionToken 登录成功且是请求头会话时的会话 ID（X-Session-Token）
+     */
+    record WechatLoginResponse(
+            String status,
+            String userId,
+            String displayName,
+            boolean newlyRegistered,
+            String sessionToken,
+            String bindToken) {
+        @Override
+        public String toString() {
+            return "WechatLoginResponse[status=" + status + ", userId=" + userId + "]";
+        }
+    }
+
+    /**
+     * 两种取手机号的方式二选一：{@code phoneCode}（小程序“手机号快速验证”组件，服务端向微信换号）；或 {@code phone} + {@code challengeId}
+     * + {@code code}（先用 {@code POST /auth/otp/send} 给该手机号发验证码）。H5 不传 bindToken（在会话里）。
+     */
+    record BindPhoneRequest(
+            String bindToken, String phoneCode, String phone, String challengeId, String code, String challengeToken) {
+        @Override
+        public String toString() {
+            return "BindPhoneRequest[phoneCode=" + (phoneCode == null ? "null" : "***") + "]";
+        }
+    }
+
+    @Operation(summary = "小程序 / App 微信登录：用 code 换身份；已有账号即登录，否则返回 PHONE_REQUIRED 与绑定令牌")
+    @PostMapping("/login")
+    WechatLoginResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http, HttpServletResponse res) {
+        requireEnabled();
+        if (!"miniprogram".equals(req.app()) && !"app".equals(req.app())) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        WechatConfiguration.WechatProperties.App app = requireApp(req.app());
+        WechatClient.Identity id = exchange(() -> "miniprogram".equals(req.app())
+                ? wechat.code2Session(app.appId(), app.appSecret(), req.code())
+                : wechat.oauth(app.appId(), app.appSecret(), req.code()));
+        WechatAuthApi.WechatLoginResult r = wechatAuth.login(command(req.app(), app, id, http));
+        if (WechatAuthApi.PHONE_REQUIRED.equals(r.status())) {
+            return new WechatLoginResponse(r.status(), null, null, false, null, r.bindToken());
+        }
+        String sid = login.establish(r.login(), http, res);
+        return new WechatLoginResponse(
+                r.status(),
+                String.valueOf(r.login().userId()),
+                r.login().displayName(),
+                r.login().newlyRegistered(),
+                login.sessionTokenFor(http, sid),
+                null);
+    }
+
+    @Operation(summary = "微信首次登录绑定手机号（手机号已有账号则合并）并登录")
+    @PostMapping("/bind-phone")
+    BuyerAuthController.BuyerSessionResponse bindPhone(
+            @RequestBody BindPhoneRequest req, HttpServletRequest http, HttpServletResponse res) {
+        requireEnabled();
+        HttpSession session = http.getSession(false);
+        String token = req.bindToken();
+        if ((token == null || token.isBlank()) && session != null) {
+            token = (String) session.getAttribute(BIND_ATTR);
+        }
+        String phone;
+        boolean verified;
+        Long challengeId = null;
+        if (req.phoneCode() != null && !req.phoneCode().isBlank()) {
+            WechatConfiguration.WechatProperties.App mp = requireApp("miniprogram");
+            phone = exchange(() -> wechat.phoneNumber(mp.appId(), mp.appSecret(), req.phoneCode()));
+            if (phone == null) {
+                throw new BizException(UserError.AUTH_WECHAT_FAILED);
+            }
+            verified = true;
+        } else {
+            if (req.phone() == null || req.challengeId() == null || req.code() == null) {
+                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+            }
+            phone = req.phone();
+            challengeId = BuyerAuthController.parseId(req.challengeId());
+            verified = false;
+        }
+        AuthApi.BuyerLoginResult r = wechatAuth.bindPhone(new WechatAuthApi.WechatBindPhoneCommand(
+                token,
+                phone,
+                verified,
+                challengeId,
+                req.code(),
+                LegalVersions.termsVersion(config),
+                privacyVersion,
+                BuyerAuthController.clientIp(http),
+                http.getHeader("User-Agent"),
+                req.challengeToken()));
+        if (session != null) {
+            session.removeAttribute(BIND_ATTR);
+        }
+        String sid = login.establish(r, http, res);
+        return new BuyerAuthController.BuyerSessionResponse(
+                String.valueOf(r.userId()), r.displayName(), r.newlyRegistered(), login.sessionTokenFor(http, sid));
+    }
+
+    @Operation(summary = "公众号 H5：跳转到微信网页授权页（只在微信内置浏览器里有效）")
+    @GetMapping("/authorize")
+    void authorize(@RequestParam(required = false) String next, HttpServletResponse res) throws IOException {
+        requireEnabled();
+        WechatConfiguration.WechatProperties.App h5 = requireApp("h5");
+        OidcClient.Pending pending = oidc.newPending("wechat", SocialLoginController.safeNext(next));
+        states.save(pending);
+        res.sendRedirect(props.authorize() + "/connect/oauth2/authorize?appid=" + enc(h5.appId()) + "&redirect_uri="
+                + enc(baseUrl + "/api/buyer/v1/auth/wechat/callback")
+                + "&response_type=code&scope=snsapi_userinfo&state=" + enc(pending.state()) + "#wechat_redirect");
+    }
+
+    @Operation(summary = "公众号 H5：微信网页授权回调")
+    @GetMapping("/callback")
+    void callback(
+            @RequestParam(required = false) String code,
+            @RequestParam(required = false) String state,
+            HttpServletRequest http,
+            HttpServletResponse res)
+            throws IOException {
+        OidcClient.Pending pending = states.take(state);
+        if (pending == null || code == null || !"wechat".equals(pending.provider())) {
+            res.sendRedirect("/login?wechat=error");
+            return;
+        }
+        WechatAuthApi.WechatLoginResult r;
+        try {
+            requireEnabled();
+            WechatConfiguration.WechatProperties.App h5 = requireApp("h5");
+            WechatClient.Identity id = exchange(() -> wechat.oauth(h5.appId(), h5.appSecret(), code));
+            r = wechatAuth.login(command("h5", h5, id, http));
+        } catch (BizException e) {
+            res.sendRedirect("/login?wechat=error&code=" + e.code());
+            return;
+        }
+        if (WechatAuthApi.PHONE_REQUIRED.equals(r.status())) {
+            http.getSession(true).setAttribute(BIND_ATTR, r.bindToken());
+            res.sendRedirect("/login?wechat=bind&next=" + enc(pending.next()));
+            return;
+        }
+        login.establish(r.login(), http, res);
+        res.sendRedirect(pending.next());
+    }
+
+    private WechatAuthApi.WechatLoginCommand command(
+            String app,
+            WechatConfiguration.WechatProperties.App cfg,
+            WechatClient.Identity id,
+            HttpServletRequest http) {
+        return new WechatAuthApi.WechatLoginCommand(
+                app,
+                cfg.appId(),
+                id.openid(),
+                id.unionid(),
+                BuyerAuthController.clientIp(http),
+                http.getHeader("User-Agent"));
+    }
+
+    /** 站点没开放微信登录时，不去调微信。 */
+    private void requireEnabled() {
+        if (!auth.loginMethods().contains("wechat")) {
+            throw new BizException(UserError.AUTH_LOGIN_METHOD_DISABLED);
+        }
+    }
+
+    private WechatConfiguration.WechatProperties.App requireApp(String name) {
+        WechatConfiguration.WechatProperties.App a = props.of(name);
+        if (!a.enabled()) {
+            log.warn("wechat login requested but shop.wechat.{} is not configured", name);
+            throw new BizException(UserError.AUTH_WECHAT_FAILED);
+        }
+        return a;
+    }
+
+    private static <T> T exchange(java.util.function.Supplier<T> call) {
+        try {
+            return call.get();
+        } catch (WechatClient.WechatException e) {
+            log.warn("wechat exchange failed: errcode={}", e.errcode());
+            throw new BizException(UserError.AUTH_WECHAT_FAILED);
+        } catch (org.springframework.web.client.RestClientException e) {
+            log.warn("wechat exchange failed: {}", e.getClass().getSimpleName());
+            throw new BizException(UserError.AUTH_WECHAT_FAILED);
+        }
+    }
+
+    private static String enc(String v) {
+        return URLEncoder.encode(v, StandardCharsets.UTF_8);
+    }
+}

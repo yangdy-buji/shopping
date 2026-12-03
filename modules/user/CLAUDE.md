@@ -204,3 +204,10 @@
 - `UserAccounts.findByPhone` / `registerByPhone`（`register_source=SMS`，同意记录 TERMS、PRIVACY 已同意、MARKETING_SMS 拒绝，发 `UserRegistered`；欢迎邮件跳过无邮箱账号）
 - 只有手机号的账号：`StepUpService` 走短信；`UserPrivacyHandler` 同时删手机号的验证码记录
 - 测试 `application/OtpSmsTest`、`application/LoginMethodsTest`、`domain/PhoneNumbersTest`；整链 app `cnsite.CnSiteIntegrationTest#phoneCodeSignsUpThroughAliyunSmsAndEmailCodeIsRefused`
+
+## 中国站 C2-2 微信登录（变更 cn-#28）
+- 对外 api `WechatAuthApi`：`login(app, appId, openid, unionid, …)` → 已有账号 `LOGGED_IN`，否则 `PHONE_REQUIRED` + 绑定令牌（Redis `auth:wechat-bind:<sha256>`，10 分钟，成功后删）；`bindPhone`（`phoneVerified` 只在 web-buyer 向微信换到号时为真，否则校验短信验证码）→ 手机号已有账号则合并，否则 `registerByPhone(…, SOURCE_WECHAT, …)`
+- 查找：unionid 有则 `user_identity`（WECHAT）优先，否则 `user_wechat_openid`（app_id, openid）；不造假 unionid；unionid / openid 属于别的账号或账号已有别的 unionid → `AUTH_WECHAT_ALREADY_BOUND`（409），不替换；`AUTH_WECHAT_FAILED`（503）给 web-buyer 换码失败用
+- 新表 `user_wechat_openid`（迁移 `V202612229640`，data_inventory 6001），解绑 WECHAT 时一并删；`UserPrivacyHandler` 导出计数与删除覆盖
+- `LoginMethods` 加 `wechat`；`AuthService.unbindSocial` 对无邮箱账号不发提醒
+- 测试 `WechatAuthServiceTest`

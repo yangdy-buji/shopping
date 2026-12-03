@@ -8,6 +8,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
+// 登录页按请求头判断是否在微信内置浏览器（cn-#28）
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 // 登录页在服务端读站点登录方式（cn-#27）；这里 fetch 永远挂起，站点设置直接给美国站缺省
 vi.mock("@/lib/site", async (orig) => {
   const m = await orig<typeof import("@/lib/site")>();

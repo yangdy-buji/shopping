@@ -48,9 +48,13 @@ shop:
           sign-name: ${ALIYUN_SMS_SIGN_NAME:}
           templates: ${ALIYUN_SMS_TEMPLATES:}
           timeout-ms: ${ALIYUN_SMS_TIMEOUT_MS:5000}
-  # 买家登录方式（cn-#12、cn-#27）：中国站只开手机号验证码（微信登录随 C2-2）；站点设置接口下发同一列表，未开放的方式接口拒绝
+  # 买家登录方式（cn-#12、cn-#27、cn-#28）：中国站手机号验证码与微信登录；站点设置接口下发同一列表，未开放的方式接口拒绝
+  # 微信 AppID 与密钥见 application.yml 的 shop.wechat（环境变量 WECHAT_*）
   auth:
-    login-methods: phone-otp
+    login-methods: phone-otp,wechat
+    # 小程序 / App 用请求头会话（X-Session-Token + X-Client-Type）
+    header-session:
+      enabled: true
   messaging:
     routes:
       sms: ${SMS_PROVIDER:aliyun-sms}

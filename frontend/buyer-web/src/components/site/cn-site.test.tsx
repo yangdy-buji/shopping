@@ -60,12 +60,14 @@ describe("站点设置的站点参数与页脚信息", () => {
   });
 });
 
-describe("站点登录方式（cn-#27）", () => {
+describe("站点登录方式（cn-#27、cn-#28）", () => {
   it("中国站只下发 phone-otp；不认识的值丢掉，为空或缺失回落美国站缺省", async () => {
     settings.value = { loginMethods: ["phone-otp"] };
     expect((await getSiteSettings()).loginMethods).toEqual(["phone-otp"]);
-    settings.value = { loginMethods: ["phone-otp", "wechat", 3] };
+    settings.value = { loginMethods: ["phone-otp", "line", 3] };
     expect((await getSiteSettings()).loginMethods).toEqual(["phone-otp"]);
+    settings.value = { loginMethods: ["phone-otp", "wechat"] };
+    expect((await getSiteSettings()).loginMethods).toEqual(["phone-otp", "wechat"]);
     settings.value = { loginMethods: [] };
     expect((await getSiteSettings()).loginMethods).toEqual(["email-otp", "google", "apple"]);
     settings.value = {};
