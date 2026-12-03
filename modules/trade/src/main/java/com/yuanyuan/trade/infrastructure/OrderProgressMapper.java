@@ -91,6 +91,14 @@ public interface OrderProgressMapper {
             """)
     int completeByOps(@Param("no") String orderNo, @Param("now") LocalDateTime now);
 
+    /** 买家确认收货（中国站，C4-1a）：同运营代为完成的条件（已发货、无暂停原因），不看截止时间。 */
+    @Update("""
+            UPDATE trade_order SET status = 'COMPLETED', stage = 'COMPLETED', stage_entered_at = #{now},
+            complete_type = 'BUYER_CONFIRMED', completed_at = #{now}, version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND status = 'SHIPPED' AND auto_complete_held = 0
+            """)
+    int completeByBuyer(@Param("no") String orderNo, @Param("now") LocalDateTime now);
+
     @Update("""
             UPDATE trade_order SET auto_complete_at = #{at}, postpone_count = postpone_count + 1, version = version + 1,
             updated_at = #{now} WHERE order_no = #{no} AND status = 'SHIPPED'

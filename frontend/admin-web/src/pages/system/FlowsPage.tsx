@@ -35,6 +35,7 @@ const ACTION: Record<string, string> = {
   INTERCEPT: tr("拦截"),
   FORCE_CLOSE: tr("强制关单"),
   COMPLETE_BY_OPS: tr("代为完成"),
+  CONFIRM_RECEIPT: tr("确认收货"),
   POSTPONE_COMPLETION: tr("延后完成"),
   CANCEL_BY_OPS: tr("代取消"),
 };

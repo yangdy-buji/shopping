@@ -178,7 +178,11 @@ class AftersaleSupport {
     }
 
     Money configMoney(String key, Money def) {
-        return config.get(key).map(String::trim).map(Money::usd).orElse(def);
+        // 站点币种（cn-#1）：中国站阈值按人民币读，与申请金额同币种比较（C4-1a 发现的 C0 遗留，cn-#40）
+        return config.get(key)
+                .map(String::trim)
+                .map(v -> Money.of(v, SiteContext.currency()))
+                .orElse(def);
     }
 
     Duration configDuration(String key, Duration def) {

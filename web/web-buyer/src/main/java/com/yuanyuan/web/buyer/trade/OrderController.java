@@ -120,6 +120,16 @@ class OrderController {
         orders.cancel(Auth.buyer(http).accountId(), orderNo, req == null ? null : req.reason());
     }
 
+    @Operation(
+            summary = "确认收货（中国站，C4-1a，cn-#40）：已发货的子单由买家完成，返回最新详情；售后、退款或纠纷处理中 TRADE_ACTION_NOT_ALLOWED，"
+                    + "已完成的直接返回。美国站没有这个动作（订单动作里不出现，调用 TRADE_ACTION_NOT_ALLOWED）")
+    @PostMapping("/{orderNo}/confirm-receipt")
+    OrderResponses.OrderDetailResponse confirmReceipt(@PathVariable String orderNo, HttpServletRequest http) {
+        long userId = Auth.buyer(http).accountId();
+        orders.confirmReceipt(userId, orderNo);
+        return detailOf(userId, orderNo);
+    }
+
     record RebuyResponse(int added, List<String> unavailableTitles) {}
 
     @Operation(summary = "再次购买：把该订单仍在售的商品按当前价加入购物车（赠品与服务不加回）；加不进的商品返回标题（iteration-4 #335）")

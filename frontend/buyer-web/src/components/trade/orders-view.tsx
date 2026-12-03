@@ -156,6 +156,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const cancelAfterPay = action("CANCEL_AFTER_PAY");
   const modifyAddress = action("MODIFY_ADDRESS");
   const rebuy = action("REBUY");
+  const confirmReceipt = action("CONFIRM_RECEIPT");
   const receipt = action("DOWNLOAD_RECEIPT");
   const p = order.price;
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
@@ -176,6 +177,16 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       );
     } catch (e) {
       setNotice(errorMessage(e, tr("cancelFailed")));
+    }
+  };
+
+  /** 确认收货（中国站）：成功后用返回的详情刷新。 */
+  const doConfirmReceipt = async () => {
+    try {
+      setOrder(await tradeApi.confirmReceipt(orderNo));
+      setNotice(tr("receiptConfirmed"));
+    } catch (e) {
+      setNotice(errorMessage(e, tr("confirmReceiptFailed")));
     }
   };
 
@@ -337,6 +348,9 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           <Button variant="secondary" onClick={doCancelAfterPay}>
             {cancelLabel(cancelAfterPay.deadline, ta)}
           </Button>
+        )}
+        {confirmReceipt?.enabled && (
+          <Button onClick={doConfirmReceipt}>{tr("confirmReceipt")}</Button>
         )}
         {rebuy?.enabled && (
           <Button variant="secondary" onClick={doRebuy}>{tr("buyItAgain")}</Button>

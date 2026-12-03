@@ -38,6 +38,14 @@ public interface BuyerOrderApi {
      */
     void cancel(long userId, String orderNo, String reason);
 
+    /**
+     * 确认收货（中国站 §5.11 第 3 条，C4-1a，cn-#40）：先过 OrderActionPolicy（CONFIRM_RECEIPT：已发货、无暂停原因），再把子单 SHIPPED → COMPLETED
+     * （complete_type BUYER_CONFIRMED）并发 OrderCompleted。已完成的直接返回（幂等）；暂停中或订单已变化抛 TRADE_ACTION_NOT_ALLOWED。
+     */
+    default void confirmReceipt(long userId, String orderNo) {
+        throw new UnsupportedOperationException("confirmReceipt");
+    }
+
     /** 去支付前校验（待支付父单重新支付）：返回应付与剩余时间，payable 时签发 payableToken。 */
     PayableView checkPayable(long userId, String parentOrderNo);
 

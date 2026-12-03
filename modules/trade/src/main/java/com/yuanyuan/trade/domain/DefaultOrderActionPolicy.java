@@ -97,6 +97,16 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
                                 actionCode, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "completionHeld"))
                         : new ActionView(actionCode, true, null, null);
             }
+            // 买家确认收货（中国站，C4-1a，cn-#40）：已发货且没有暂停原因（进行中的售后、拒付、物流异常）；与运营代为完成同一条件
+            case OrderActionCodes.CONFIRM_RECEIPT -> {
+                if (ctx.status() != OrderStatus.SHIPPED) {
+                    yield disabled(
+                            actionCode, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "receiptShippedOnly"));
+                }
+                yield ctx.autoCompleteHeld()
+                        ? disabled(actionCode, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "receiptHeld"))
+                        : new ActionView(actionCode, true, null, ctx.autoCompleteAt());
+            }
             case OrderActionCodes.POSTPONE_COMPLETION ->
                 ctx.status() == OrderStatus.SHIPPED
                         ? new ActionView(actionCode, true, null, ctx.autoCompleteAt())

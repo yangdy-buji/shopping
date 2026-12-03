@@ -5,6 +5,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.trade.api.BuyerOrderApi;
@@ -49,6 +50,7 @@ class BuyerOrderService implements BuyerOrderApi {
     private final OrderCancelService cancels;
     private final com.yuanyuan.trade.application.address.AddressChangeService addresses;
     private final RebuyReceiptService rebuyReceipts;
+    private final OrderCompletionService completion;
     private final Clock clock;
 
     BuyerOrderService(
@@ -61,6 +63,7 @@ class BuyerOrderService implements BuyerOrderApi {
             OrderCancelService cancels,
             com.yuanyuan.trade.application.address.AddressChangeService addresses,
             RebuyReceiptService rebuyReceipts,
+            OrderCompletionService completion,
             Clock clock) {
         this.orderMapper = orderMapper;
         this.orders = orders;
@@ -71,6 +74,7 @@ class BuyerOrderService implements BuyerOrderApi {
         this.cancels = cancels;
         this.addresses = addresses;
         this.rebuyReceipts = rebuyReceipts;
+        this.completion = completion;
         this.clock = clock;
     }
 
@@ -217,6 +221,25 @@ class BuyerOrderService implements BuyerOrderApi {
     @Override
     public RebuyView rebuy(long userId, String orderNo) {
         return rebuyReceipts.rebuy(userId, owned(userId, orderNo));
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void confirmReceipt(long userId, String orderNo) {
+        TradeOrderRow o = owned(userId, orderNo);
+        if (OrderStatus.COMPLETED.name().equals(o.status)) {
+            return;
+        }
+        policy.check(
+                OrderActionCodes.CONFIRM_RECEIPT,
+                views.context(o, orders.parent(o.parentOrderNo), false),
+                Viewer.BUYER,
+                clock.instant());
+        if (!completion.completeByBuyer(o)) {
+            throw new BizException(
+                    TradeError.TRADE_ACTION_NOT_ALLOWED,
+                    MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "receiptHeld"));
+        }
     }
 
     @Override

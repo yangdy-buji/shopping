@@ -22,6 +22,8 @@ public final class OrderActionCodes {
     public static final String REBUY = "REBUY";
     /** 查看二维码 / 凭证。 */
     public static final String VIEW_CODE = "VIEW_CODE";
+    /** 买家确认收货（中国站 §5.11 第 3 条，C4-1a，cn-#40）：已发货的实物子单由买家主动完成；只在中国站的阶段白名单内。 */
+    public static final String CONFIRM_RECEIPT = "CONFIRM_RECEIPT";
     /** 确认上门服务完成（二期）。 */
     public static final String CONFIRM_SERVICE = "CONFIRM_SERVICE";
 

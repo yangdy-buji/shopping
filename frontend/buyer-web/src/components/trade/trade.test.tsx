@@ -732,6 +732,29 @@ describe("Orders", () => {
     expect(screen.queryByText(/refund is on its way/)).toBeNull();
   });
 
+  it("确认收货（中国站，C4-1a）：有 CONFIRM_RECEIPT 时显示按钮，确认后用返回的详情刷新并提示；不可用时不显示", async () => {
+    const shipped = (actions: { code: string; enabled: boolean }[]) =>
+      orderDetail({ status: "SHIPPED", statusText: "Shipped", actions });
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: shipped([{ code: "CONFIRM_RECEIPT", enabled: true }]) },
+      {
+        method: "POST",
+        path: "/api/buyer/v1/orders/S1/confirm-receipt",
+        body: orderDetail({ status: "COMPLETED", statusText: "Delivered", actions: [] }),
+      },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm receipt" }));
+    expect(await screen.findByText("Thanks! This order is marked as received.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Confirm receipt" })).toBeNull();
+    cleanup();
+
+    serve({ path: "/api/buyer/v1/orders/S1", body: shipped([{ code: "CONFIRM_RECEIPT", enabled: false }]) });
+    render(<OrderDetailView orderNo="S1" />);
+    await screen.findByText("Shipped");
+    expect(screen.queryByRole("button", { name: "Confirm receipt" })).toBeNull();
+  });
+
   it("改地址：选择已保存地址 → 试算显示退款与预计送达 → 确认后刷新并提示", async () => {
     serve(
       { path: "/api/buyer/v1/orders/S1", body: paid() },

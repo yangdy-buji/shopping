@@ -9,6 +9,8 @@ public enum OrderTrigger {
     SHIP,
     AUTO_COMPLETE,
     OPS_COMPLETE,
+    /** 买家确认收货（中国站，C4-1a，cn-#40）。 */
+    BUYER_CONFIRM_RECEIPT,
     CANCEL_AFTER_PAY,
     ALL_REFUNDED,
     MODIFY_ADDRESS,

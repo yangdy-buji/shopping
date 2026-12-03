@@ -398,7 +398,11 @@ public final class ConsistencyRules {
         if (violates4(f)) {
             hits.add(4);
         }
-        boolean auto = "COMPLETED".equals(f.status()) && f.completeType() != null && !"OPS".equals(f.completeType());
+        // 运营代为完成与买家确认收货（中国站，C4-1a，cn-#40）不是自动完成：不看截止时间（规则 5）
+        boolean auto = "COMPLETED".equals(f.status())
+                && f.completeType() != null
+                && !"OPS".equals(f.completeType())
+                && !"BUYER_CONFIRMED".equals(f.completeType());
         boolean virtualCompletion = f.completeType() != null && VIRTUAL_COMPLETION.contains(f.completeType());
         if (auto && !virtualCompletion && !completionAllowed(f, d)) {
             hits.add(5);

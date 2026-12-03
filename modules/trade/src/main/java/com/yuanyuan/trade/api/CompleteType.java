@@ -8,5 +8,7 @@ public enum CompleteType {
     /** 虚拟子单权益全部到终态：服务券用完 / 过期结算 / 退完，或凭证全部已查看（迭代 5 切片 5A）。 */
     VIRTUAL_SETTLED,
     /** 数字凭证发放后 N 天（默认 3 天）无售后自动完成。 */
-    ISSUED_PLUS_N
+    ISSUED_PLUS_N,
+    /** 买家确认收货（中国站，C4-1a，cn-#40）。 */
+    BUYER_CONFIRMED
 }

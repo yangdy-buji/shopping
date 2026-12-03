@@ -34,6 +34,7 @@ class BuyerOrderOwnershipTest {
             mock(OrderCancelService.class),
             mock(AddressChangeService.class),
             mock(RebuyReceiptService.class),
+            mock(OrderCompletionService.class),
             Clock.systemUTC());
 
     @Test
