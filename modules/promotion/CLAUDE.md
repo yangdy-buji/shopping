@@ -89,3 +89,9 @@
 ## 平台 SPI 计划 A9（变更 platform-spi #71、#73、#74）
 - `PromotionCalcApi.RefundNotice` 末尾加 `bizCode`（触发退款的售后单所属子单的身份，`PromotionOrderListener` 取 `AftersaleRefunded.bizCode`）；CouponReturned 取它（子单身份，不是父单公共祖先）
 - BudgetAlert、GiftQuotaExhausted、PromotionChanged、CouponExpiring 与订单无关，CouponIssued 按券不按订单（#74），都传 `BizCoded.NONE`
+
+## 中国站 C4-1b 活动详情与按站点的标签文案（变更 cn-#41，设计 §5.11 第 4 条）
+- `BuyerCouponApi.promotionDetail(id)`（default 方法）→ `PromotionDetailView`：只给 `PromotionCatalog.effectiveAnyType` 查到的当前生效活动；阶梯按门槛升序，适用范围的 offerIds 换成产品，赠品带件数与退货说明
+- web-buyer `GET /api/buyer/v1/promotions/{promotionId}`（`@PublicEndpoint`，tag buyer-coupon）：查不到 404 `PROMO_PROMOTION_NOT_FOUND`；`qualifyingItemsPath` = `/search?promotion={id}`
+- `tagText` / `giftText` 按站点：中国站 “满¥X减¥Y”（多档用“，”连接）、“满¥X包邮” / “包邮”；美国站英文不变；金额符号按币种（USD $、CNY ¥）
+- 测试：`QualifyingScopeTest`（阶梯排序、范围映射、赠品文案）、`CnSiteIntegrationTest#promotionDetailIsPublicAndLabelledInChinese`
