@@ -72,7 +72,7 @@ describe("商品导入（中国站 §5.11 第 1 条）", () => {
       { method: "POST", path: "/api/admin/v1/product-library/import/category-suggestions", body: [{ categoryId: "11", path: "Appliances > Window AC", score: 1 }] },
       { path: "/api/admin/v1/catalog/categories", body: categories },
     );
-    const base = globalThis.fetch as ReturnType<typeof vi.fn>;
+    const base = globalThis.fetch as typeof fetch;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
