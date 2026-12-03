@@ -411,7 +411,9 @@ class PaymentBizCodeIntegrationTest {
                 false,
                 "203.0.113.1",
                 "sess-" + BUYER,
-                bizCode);
+                bizCode,
+                null,
+                null);
     }
 
     /** 交易子单（只填必填列）：回填按父单号向交易查身份。 */

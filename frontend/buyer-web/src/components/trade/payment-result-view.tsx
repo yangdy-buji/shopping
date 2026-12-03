@@ -25,7 +25,8 @@ export function PaymentResultView({ parent }: { parent: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    tradeApi.paymentResult(parent).then(
+    // 微信扫码 / 小程序付款后回到本页：带 sync 让服务端主动查单（只对微信支付等待买家操作的尝试生效）
+    tradeApi.paymentResult(parent, true).then(
       (r) => !cancelled && setResult(r),
       (e) => !cancelled && setError(e),
     );

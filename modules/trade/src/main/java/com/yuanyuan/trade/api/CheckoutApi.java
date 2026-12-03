@@ -473,22 +473,49 @@ public interface CheckoutApi {
     /**
      * 支付方式确认凭证。
      *
-     * @param methodType CARD / APPLE_PAY / GOOGLE_PAY / PAYPAL（迭代 2 只有前三种）
-     * @param confirmationRef Stripe ConfirmationToken 或 PayPal 授权结果；使用已保存的卡时为空
+     * @param methodType CARD / APPLE_PAY / GOOGLE_PAY / PAYPAL / WECHAT_PAY（中国站 C3-1c）
+     * @param confirmationRef Stripe ConfirmationToken 或 PayPal 授权结果；使用已保存的卡、微信支付时为空
      * @param savedMethodId 使用已保存的卡（支付 SavedMethodApi 的 id；切片 P A28，变更 iteration-4 #366）
      * @param savePaymentMethod 保存本次的卡（买家勾选“保存此卡”，支付以 setup_future_usage = on_session 创建）
+     * @param payerOpenId 微信支付付款人 openid：接口层按登录用户与发起端经用户模块查得（cn-#31），不取买家请求体
+     * @param clientType 发起端 web / miniprogram / app（请求头 X-Client-Type）
      */
     record PaymentMethodConfirmation(
-            String methodType, String confirmationRef, Long savedMethodId, boolean savePaymentMethod) {
+            String methodType,
+            String confirmationRef,
+            Long savedMethodId,
+            boolean savePaymentMethod,
+            String payerOpenId,
+            String clientType) {
 
         /** 迭代 2 的构造器（新卡、不保存），保持源码兼容。 */
         public PaymentMethodConfirmation(String methodType, String confirmationRef) {
             this(methodType, confirmationRef, null, false);
         }
 
-        /** 有可用的支付方式：确认令牌或已保存的卡。 */
+        /** 中国站 C3-1c 之前的形状：没有付款人 openid 与发起端。 */
+        public PaymentMethodConfirmation(
+                String methodType, String confirmationRef, Long savedMethodId, boolean savePaymentMethod) {
+            this(methodType, confirmationRef, savedMethodId, savePaymentMethod, null, null);
+        }
+
+        /** 有可用的支付方式：确认令牌或已保存的卡；微信支付不需要前端令牌（start 即下发调起参数或二维码）。 */
         public boolean present() {
-            return savedMethodId != null || confirmationRef != null && !confirmationRef.isBlank();
+            return wechatPay() || savedMethodId != null || confirmationRef != null && !confirmationRef.isBlank();
+        }
+
+        public boolean wechatPay() {
+            return "WECHAT_PAY".equalsIgnoreCase(methodType);
+        }
+
+        /** 确认令牌与 openid 不进日志。 */
+        @Override
+        public String toString() {
+            return "PaymentMethodConfirmation[methodType=" + methodType + ", confirmationRef="
+                    + (confirmationRef == null ? null : "***") + ", savedMethodId=" + savedMethodId
+                    + ", savePaymentMethod="
+                    + savePaymentMethod + ", payerOpenId=" + (payerOpenId == null ? null : "***") + ", clientType="
+                    + clientType + "]";
         }
     }
 
@@ -497,8 +524,10 @@ public interface CheckoutApi {
      *
      * @param payableToken 去支付校验与重新支付用
      * @param paymentStatus SUCCEEDED / REQUIRES_ACTION / FAILED / PROCESSING
-     * @param nextActionClientSecret REQUIRES_ACTION（3DS）时前端 handleNextAction 用
+     * @param nextActionClientSecret REQUIRES_ACTION（3DS）时前端 handleNextAction 用；也是下一步动作的值
      * @param failReason 支付失败原因（面向买家的通用提示码）
+     * @param nextActionType 下一步动作类型：CLIENT_SECRET（3DS）、WECHAT_JSAPI（wx.requestPayment 参数包）、QR_CODE（微信扫码
+     *     code_url）；为空即 CLIENT_SECRET（中国站 C3-1c，cn-#31）
      */
     record SubmitOrderView(
             String parentOrderNo,
@@ -509,7 +538,33 @@ public interface CheckoutApi {
             String payNo,
             String paymentStatus,
             String nextActionClientSecret,
-            String failReason) {}
+            String failReason,
+            String nextActionType) {
+
+        /** 中国站 C3-1c 之前的形状：下一步动作只有 3DS 的 client_secret。 */
+        public SubmitOrderView(
+                String parentOrderNo,
+                List<String> orderNos,
+                Money payAmount,
+                Instant payDeadline,
+                PayableToken payableToken,
+                String payNo,
+                String paymentStatus,
+                String nextActionClientSecret,
+                String failReason) {
+            this(
+                    parentOrderNo,
+                    orderNos,
+                    payAmount,
+                    payDeadline,
+                    payableToken,
+                    payNo,
+                    paymentStatus,
+                    nextActionClientSecret,
+                    failReason,
+                    null);
+        }
+    }
 
     /** @param status PROCESSING / CREATED / ABORTED */
     record SubmitResultView(String status, String parentOrderNo, SubmitOrderView order, String abortReason) {}

@@ -15,6 +15,7 @@ import com.yuanyuan.payment.api.TxnStatus;
 import com.yuanyuan.payment.domain.PaymentMappings;
 import com.yuanyuan.payment.infrastructure.PayOrderMapper;
 import com.yuanyuan.payment.infrastructure.PayOrderRow;
+import com.yuanyuan.payment.infrastructure.PayRedis;
 import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
 import com.yuanyuan.payment.infrastructure.PayTransactionRow;
 import com.yuanyuan.payment.infrastructure.RefundMapper;
@@ -37,6 +38,11 @@ class PaymentApiService implements PaymentApi {
     private final RefundMapper refundMapper;
     private final ChannelRouter router;
     private final ChannelPaymentApi channels;
+    private final PaymentCompensation compensation;
+    private final PayRedis redis;
+    /** 主动查单节流：同一尝试每 3 秒最多向渠道查一次（结果页轮询间隔 2 秒左右）。 */
+    static final java.time.Duration SYNC_THROTTLE = java.time.Duration.ofSeconds(3);
+
     private static final Logger log = LoggerFactory.getLogger(PaymentApiService.class);
 
     PaymentApiService(
@@ -48,7 +54,11 @@ class PaymentApiService implements PaymentApi {
             PayTransactionMapper txns,
             RefundMapper refundMapper,
             ChannelRouter router,
-            ChannelPaymentApi channels) {
+            ChannelPaymentApi channels,
+            PaymentCompensation compensation,
+            PayRedis redis) {
+        this.compensation = compensation;
+        this.redis = redis;
         this.router = router;
         this.channels = channels;
         this.checkout = checkout;
@@ -99,6 +109,25 @@ class PaymentApiService implements PaymentApi {
     @Override
     public PaymentConfirmView confirmPayment(ConfirmPaymentCommand cmd) {
         return checkout.confirm(cmd);
+    }
+
+    @Override
+    public PayOrderView syncByParentOrder(String parentOrderNo) {
+        PayOrderRow o = parentOrderNo == null ? null : orders.findByParent(parentOrderNo);
+        if (o != null && "WAIT_PAY".equals(o.status)) {
+            List<PayTransactionRow> all = txns.listByPayNo(o.payNo);
+            PayTransactionRow last = all.isEmpty() ? null : all.getLast();
+            if (last != null
+                    && PaymentCompensation.awaitsBuyerOnFrontAction(last)
+                    && redis.tryLock("sync:" + last.txnNo, SYNC_THROTTLE) != null) {
+                try {
+                    compensation.queryOne(last);
+                } catch (RuntimeException e) {
+                    log.info("payment sync for {} skipped: {}", last.txnNo, e.toString());
+                }
+            }
+        }
+        return queryByParentOrder(parentOrderNo);
     }
 
     @Override

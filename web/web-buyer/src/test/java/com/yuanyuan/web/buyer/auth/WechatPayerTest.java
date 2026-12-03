@@ -1,0 +1,65 @@
+package com.yuanyuan.web.buyer.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.yuanyuan.trade.api.CheckoutApi;
+import com.yuanyuan.user.api.WechatAuthApi;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+/** 微信支付付款人（cn-#31）：小程序端按登录用户查 openid，网页不带；买家自带的确认令牌丢弃；非微信支付原样返回。 */
+class WechatPayerTest {
+
+    final WechatAuthApi auth = mock(WechatAuthApi.class);
+    final WechatConfiguration.WechatProperties props = new WechatConfiguration.WechatProperties(
+            null,
+            null,
+            new WechatConfiguration.WechatProperties.App("wxMINI", "secret"),
+            new WechatConfiguration.WechatProperties.App("wxH5", "secret"),
+            null);
+    final WechatPayer payer = new WechatPayer(auth, props);
+
+    static MockHttpServletRequest client(String type) {
+        MockHttpServletRequest r = new MockHttpServletRequest();
+        if (type != null) {
+            r.addHeader("X-Client-Type", type);
+        }
+        return r;
+    }
+
+    @Test
+    void miniprogramLooksUpOpenidForTheMiniprogramAppId() {
+        when(auth.openidOf(7L, "wxMINI")).thenReturn(Optional.of("oPAYER"));
+
+        CheckoutApi.PaymentMethodConfirmation c = payer.enrich(
+                new CheckoutApi.PaymentMethodConfirmation("WECHAT_PAY", "forged", null, false),
+                7L,
+                client("miniprogram"));
+
+        assertThat(c.payerOpenId()).isEqualTo("oPAYER");
+        assertThat(c.clientType()).isEqualTo("miniprogram");
+        assertThat(c.confirmationRef()).isNull();
+    }
+
+    @Test
+    void webHasNoOpenid() {
+        CheckoutApi.PaymentMethodConfirmation c =
+                payer.enrich(new CheckoutApi.PaymentMethodConfirmation("WECHAT_PAY", null), 7L, client(null));
+
+        assertThat(c.payerOpenId()).isNull();
+        assertThat(c.clientType()).isEqualTo("web");
+        verify(auth, never()).openidOf(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void otherMethodsAreUntouched() {
+        CheckoutApi.PaymentMethodConfirmation card = new CheckoutApi.PaymentMethodConfirmation("CARD", "ctoken");
+        assertThat(payer.enrich(card, 7L, client("miniprogram"))).isSameAs(card);
+        assertThat(payer.enrich(null, 7L, client("web"))).isNull();
+    }
+}

@@ -69,6 +69,15 @@ class WechatAuthService implements WechatAuthApi {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<String> openidOf(long userId, String appId) {
+        if (blank(appId)) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.ofNullable(accounts.openidOf(userId, appId));
+    }
+
+    @Override
     @Transactional
     public AuthApi.BuyerLoginResult bindPhone(WechatBindPhoneCommand cmd) {
         loginMethods.require(LoginMethods.WECHAT);

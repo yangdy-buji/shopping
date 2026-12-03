@@ -1480,7 +1480,9 @@ class PaymentFlowIntegrationTest {
                     true,
                     "203.0.113.1",
                     "sess-" + BUYER,
-                    "self.vsmall.2c"));
+                    "self.vsmall.2c",
+                    null,
+                    null));
             String customer = jdbc.sql("SELECT channel_customer_id FROM pay_customer WHERE user_id = ?")
                     .param(BUYER)
                     .query(String.class)
@@ -1500,7 +1502,9 @@ class PaymentFlowIntegrationTest {
                     false,
                     "203.0.113.1",
                     "sess-" + BUYER,
-                    "self.vsmall.2c"));
+                    "self.vsmall.2c",
+                    null,
+                    null));
             assertThat(plain.txnNo()).isNotEqualTo(first.txnNo());
             PaymentStartView save = payments.startPayment(new PaymentApi.StartPaymentCommand(
                     UUID.randomUUID().toString(),
@@ -1510,7 +1514,9 @@ class PaymentFlowIntegrationTest {
                     true,
                     "203.0.113.1",
                     "sess-" + BUYER,
-                    "self.vsmall.2c"));
+                    "self.vsmall.2c",
+                    null,
+                    null));
             String pi = channelPaymentId(save.txnNo());
             String pm = "pm_" + uuid();
             String fp = "fp_" + uuid();
@@ -1572,7 +1578,9 @@ class PaymentFlowIntegrationTest {
                     false,
                     "203.0.113.1",
                     "sess-" + BUYER,
-                    "self.vsmall.2c"));
+                    "self.vsmall.2c",
+                    null,
+                    null));
             assertThat(s2.savedMethods())
                     .extracting(PaymentApi.SavedMethodView::id)
                     .contains(saved.id());
@@ -1605,7 +1613,9 @@ class PaymentFlowIntegrationTest {
                             false,
                             "203.0.113.1",
                             "sess-x",
-                            "self.vsmall.2c")))
+                            "self.vsmall.2c",
+                            null,
+                            null)))
                     .isInstanceOf(BizException.class)
                     .extracting(e -> ((BizException) e).code())
                     .isEqualTo("PAY_METHOD_NOT_FOUND");
@@ -1623,7 +1633,9 @@ class PaymentFlowIntegrationTest {
                             false,
                             "203.0.113.1",
                             "sess-" + BUYER,
-                            "self.vsmall.2c")))
+                            "self.vsmall.2c",
+                            null,
+                            null)))
                     .isInstanceOf(BizException.class)
                     .extracting(e -> ((BizException) e).code())
                     .isEqualTo("PAY_METHOD_NOT_FOUND");
@@ -1885,7 +1897,9 @@ class PaymentFlowIntegrationTest {
                 false,
                 "203.0.113.1",
                 "sess-" + BUYER,
-                "self.vsmall.2c");
+                "self.vsmall.2c",
+                null,
+                null);
     }
 
     PaymentStartView start(String parent, String amount) {

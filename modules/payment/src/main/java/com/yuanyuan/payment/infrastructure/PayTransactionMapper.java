@@ -158,14 +158,20 @@ public interface PayTransactionMapper extends BaseMapper<PayTransactionRow> {
             @Param("txnNo") String txnNo, @Param("amount") BigDecimal amount, @Param("now") LocalDateTime now);
 
     /**
-     * 兜底查询后仍处理中：只刷新 updated_at（不改 version，不与状态迁移的条件更新冲突），让该尝试排到兜底查询队尾。
+     * 兜底查询后仍处理中（或微信尝试仍未支付）：只刷新 updated_at（不改 version，不与状态迁移的条件更新冲突），让该尝试排到兜底查询队尾。
      */
-    @Update("UPDATE pay_transaction SET updated_at = #{now} WHERE id = #{id} AND status = 'PROCESSING'")
+    @Update("UPDATE pay_transaction SET updated_at = #{now} WHERE id = #{id} AND (status = 'PROCESSING'"
+            + " OR (status = 'CREATED' AND front_action_type IN ('WECHAT_JSAPI', 'QR_CODE', 'APP_PARAMS')))")
     int touchProcessing(@Param("id") long id, @Param("now") LocalDateTime now);
 
-    /** 兜底查询：处理中超过阈值，或已提交确认仍为 CREATED 超过阈值。 */
+    /**
+     * 兜底查询：处理中超过阈值，或已提交确认仍为 CREATED 超过阈值，或已下发微信 / 扫码类前端动作（没有服务端确认，cn-#31）仍为 CREATED
+     * 且上次查询（updated_at）超过阈值——回调丢失时据此按渠道状态推进，不让收了钱的单到期关闭。
+     */
     @Select("SELECT * FROM pay_transaction WHERE (status = 'PROCESSING' AND updated_at < #{before})"
             + " OR (status = 'CREATED' AND confirm_submitted_at IS NOT NULL AND confirm_submitted_at < #{before})"
+            + " OR (status = 'CREATED' AND confirm_submitted_at IS NULL AND channel_payment_id IS NOT NULL"
+            + " AND front_action_type IN ('WECHAT_JSAPI', 'QR_CODE', 'APP_PARAMS') AND updated_at < #{before})"
             + " ORDER BY id LIMIT #{limit}")
     List<PayTransactionRow> findStale(@Param("before") LocalDateTime before, @Param("limit") int limit);
     /**

@@ -176,6 +176,10 @@ class CnSiteIntegrationTest {
     static final java.security.KeyPair WECHATPAY_PLATFORM = rsa();
 
     static final java.security.KeyPair WECHATPAY_MERCHANT = rsa();
+
+    /** 微信支付 APIv3 桩（C3-1c，cn-#31）：建单、查单、关单，应答用平台私钥签名。 */
+    static final WechatPayStub WECHATPAY = new WechatPayStub(WECHATPAY_PLATFORM.getPrivate());
+
     static final String WECHATPAY_API_V3_KEY = "cnsite-apiv3-key-0123456789abcde";
 
     static java.security.KeyPair rsa() {
@@ -196,7 +200,7 @@ class CnSiteIntegrationTest {
     @DynamicPropertySource
     static void wechatPay(DynamicPropertyRegistry r) {
         String c = "shop.biz.connections.wechatpay-main.";
-        r.add(c + "settings.base-url", () -> "http://127.0.0.1:1");
+        r.add(c + "settings.base-url", WECHATPAY::baseUrl);
         r.add(c + "settings.mchid", () -> "1900000001");
         r.add(c + "settings.merchant-serial-no", () -> "SERIAL-CN");
         r.add(c + "settings.wechatpay-public-key-id", () -> "PUB_KEY_ID_CN");
@@ -254,6 +258,15 @@ class CnSiteIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    com.yuanyuan.payment.api.PaymentApi payment;
+
+    @Autowired
+    com.yuanyuan.payment.application.PaymentCompensation compensation;
+
+    @Autowired
+    com.yuanyuan.common.paytoken.PayTokenSigner payTokenSigner;
 
     @LocalServerPort
     int port;
@@ -505,6 +518,107 @@ class CnSiteIntegrationTest {
                 HttpResponse.BodyHandlers.ofString());
         assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin"))
                 .isEmpty();
+    }
+
+    /**
+     * 收银台接入微信支付（C3-1c，cn-#31）：经真实接入包与微信支付桩——网页走 Native 下发二维码、同额重复发起复用不再建单；小程序带 openid
+     * 走 JSAPI 下发调起参数包；回调丢失时结果页主动查单（syncByParentOrder）推进为已支付；兜底任务覆盖已下发前端动作仍为 CREATED 的尝试，
+     * 未支付时只刷新 updated_at。
+     */
+    @Test
+    void wechatPayStartsNativeOrJsapiAndRecoversAMissedCallback() {
+        java.util.Currency cny = java.util.Currency.getInstance("CNY");
+        java.util.function.BiFunction<String, String, com.yuanyuan.common.paytoken.PayableToken> token =
+                (parent, amount) -> payTokenSigner.signed(new com.yuanyuan.common.paytoken.PayableToken(
+                        parent,
+                        com.yuanyuan.common.paytoken.PayerType.BUYER,
+                        990_101L,
+                        com.yuanyuan.common.Money.of(amount, cny),
+                        "NORMAL",
+                        Instant.now().plusSeconds(3 * 3600),
+                        Instant.now(),
+                        null));
+        java.util.function.BiFunction<String, String[], com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand> start =
+                (parent, payer) -> new com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand(
+                        parent + ":req",
+                        token.apply(parent, "12.30"),
+                        com.yuanyuan.payment.api.PaymentMethodType.WECHAT_PAY,
+                        null,
+                        false,
+                        "1.2.3.4",
+                        "sess",
+                        "vsshop.2c",
+                        payer[0],
+                        payer[1]);
+
+        // 网页：Native 二维码；金额按分、只请求一次建单
+        var web = payment.startPayment(start.apply("PCNWX1", new String[] {null, "web"}));
+        assertThat(web.provider()).isEqualTo("wechatpay");
+        assertThat(web.frontAction().type()).isEqualTo("QR_CODE");
+        assertThat(web.frontAction().value()).isEqualTo("weixin://wxpay/bizpayurl?pr=" + web.txnNo());
+        assertThat(WECHATPAY.calls)
+                .filteredOn(c -> c.path().endsWith("/native"))
+                .singleElement()
+                .satisfies(c -> assertThat(c.body())
+                        .contains("\"out_trade_no\":\"" + web.txnNo() + "\"")
+                        .contains("\"total\":1230")
+                        .contains("/webhooks/payment/wechatpay/wechatpay-main"));
+        // 买家关掉二维码再点支付：复用同一尝试，不再建单
+        var again = payment.startPayment(start.apply("PCNWX1", new String[] {null, "web"}));
+        assertThat(again.txnNo()).isEqualTo(web.txnNo());
+        assertThat(again.frontAction()).isEqualTo(web.frontAction());
+        assertThat(WECHATPAY.creates("native")).isEqualTo(1);
+
+        // 未付款时主动查单不推进；付款后回调丢失，结果页主动查单推进为已支付
+        assertThat(payment.syncByParentOrder("PCNWX1").status())
+                .isEqualTo(com.yuanyuan.payment.api.PayOrderStatus.WAIT_PAY);
+        WECHATPAY.pay(web.txnNo());
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(payment.syncByParentOrder("PCNWX1").status())
+                                .isEqualTo(com.yuanyuan.payment.api.PayOrderStatus.PAID));
+        assertThat(jdbc.sql("SELECT status FROM pay_transaction WHERE txn_no = :t")
+                        .param("t", web.txnNo())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("SUCCEEDED");
+
+        // 小程序：带 openid 走 JSAPI，参数包含 prepay_id 与商户签名
+        var mp = payment.startPayment(start.apply("PCNWX2", new String[] {"oPAYER2", "miniprogram"}));
+        assertThat(mp.frontAction().type()).isEqualTo("WECHAT_JSAPI");
+        assertThat(mp.frontAction().value())
+                .contains("prepay_id=wx" + mp.txnNo())
+                .contains("\"signType\":\"RSA\"")
+                .contains("paySign");
+        assertThat(WECHATPAY.calls)
+                .filteredOn(c -> c.path().endsWith("/jsapi"))
+                .singleElement()
+                .satisfies(c ->
+                        assertThat(c.body()).contains("\"openid\":\"oPAYER2\"").contains("wxTESTMP"));
+
+        // 兜底查询：已下发前端动作仍为 CREATED、上次查询超过阈值的尝试被选中；未支付只刷新 updated_at，已支付按渠道推进
+        var stale = payment.startPayment(start.apply("PCNWX3", new String[] {null, "web"}));
+        jdbc.sql("UPDATE pay_transaction SET updated_at = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE txn_no IN (:a, :b)")
+                .param("a", mp.txnNo())
+                .param("b", stale.txnNo())
+                .update();
+        WECHATPAY.pay(stale.txnNo());
+        compensation.queryStaleTxns(
+                java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(10));
+        assertThat(jdbc.sql("SELECT status FROM pay_transaction WHERE txn_no = :t")
+                        .param("t", stale.txnNo())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("SUCCEEDED");
+        Map<String, Object> pending = jdbc.sql(
+                        "SELECT status, updated_at > UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE AS touched FROM pay_transaction"
+                                + " WHERE txn_no = :t")
+                .param("t", mp.txnNo())
+                .query()
+                .singleRow();
+        assertThat(pending.get("status")).isEqualTo("CREATED");
+        assertThat(((Number) pending.get("touched")).intValue()).isEqualTo(1);
     }
 
     /**

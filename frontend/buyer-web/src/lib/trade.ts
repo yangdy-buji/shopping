@@ -128,8 +128,11 @@ export const tradeApi = {
       body: { addressId, expectedVersion, challengeToken },
       idempotencyKey,
     }),
-  paymentResult: (parentOrderNo: string) =>
-    request<PaymentResult>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/payment-result`),
+  /** sync：服务端对等待买家操作的微信支付尝试先向渠道查一次（cn-#31；回调丢失时也能推进，其余支付方式不受影响）。 */
+  paymentResult: (parentOrderNo: string, sync = false) =>
+    request<PaymentResult>(
+      `${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/payment-result${sync ? "?sync=true" : ""}`,
+    ),
   /** 再次购买：仍在售的商品按当前价加入购物车，返回加入数与未能加入的商品。 */
   rebuy: (orderNo: string) =>
     request<RebuyResult>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/rebuy`, { method: "POST", body: {} }),

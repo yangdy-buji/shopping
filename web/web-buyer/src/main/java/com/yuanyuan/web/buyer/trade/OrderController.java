@@ -47,8 +47,15 @@ class OrderController {
     private final PaymentApi payment;
     private final ShopMessages messages;
     private final AftersaleQueryApi aftersales;
+    private final com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer;
 
-    OrderController(BuyerOrderApi orders, PaymentApi payment, ShopMessages messages, AftersaleQueryApi aftersales) {
+    OrderController(
+            BuyerOrderApi orders,
+            PaymentApi payment,
+            ShopMessages messages,
+            AftersaleQueryApi aftersales,
+            com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer) {
+        this.wechatPayer = wechatPayer;
         this.orders = orders;
         this.payment = payment;
         this.messages = messages;
@@ -299,7 +306,9 @@ class OrderController {
         CheckoutApi.SubmitOrderView v = orders.pay(new BuyerOrderApi.PayCommand(
                 userId,
                 parentOrderNo,
-                req.paymentMethod() == null ? null : req.paymentMethod().toConfirmation(),
+                req.paymentMethod() == null
+                        ? null
+                        : wechatPayer.enrich(req.paymentMethod().toConfirmation(), userId, http),
                 req.captchaToken(),
                 idempotencyKey,
                 http.getRemoteAddr(),
@@ -318,9 +327,14 @@ class OrderController {
         return CheckoutController.PayPalOrderResponse.of(orders.createPayPalOrder(userId, parentOrderNo));
     }
 
-    @Operation(summary = "支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情")
+    @Operation(
+            summary = "支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情；"
+                    + "sync=true 时对微信支付等待买家操作的尝试先向渠道查一次（cn-#31）")
     @GetMapping("/parents/{parentOrderNo}/payment-result")
-    OrderResponses.PaymentResultResponse paymentResult(@PathVariable String parentOrderNo, HttpServletRequest http) {
+    OrderResponses.PaymentResultResponse paymentResult(
+            @PathVariable String parentOrderNo,
+            @RequestParam(value = "sync", required = false, defaultValue = "false") boolean sync,
+            HttpServletRequest http) {
         long userId = Auth.buyer(http).accountId();
         BuyerOrderApi.PayableView p = orders.checkPayable(userId, parentOrderNo);
         PaymentResultStatus status;
@@ -332,7 +346,8 @@ class OrderController {
         } else {
             status = PaymentResultStatus.FAILED;
             try {
-                PaymentApi.PayOrderView v = payment.queryByParentOrder(parentOrderNo);
+                PaymentApi.PayOrderView v =
+                        sync ? payment.syncByParentOrder(parentOrderNo) : payment.queryByParentOrder(parentOrderNo);
                 if (v.status() == com.yuanyuan.payment.api.PayOrderStatus.PAID) {
                     status = PaymentResultStatus.PROCESSING; // 支付已成功，订单推进中
                 } else if (v.transactions() != null && !v.transactions().isEmpty()) {

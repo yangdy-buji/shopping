@@ -178,6 +178,17 @@ class WechatAuthServiceTest {
                         e -> assertThat(e.code()).isEqualTo(UserError.AUTH_SOCIAL_BIND_EXPIRED.code()));
     }
 
+    /** 微信支付付款人（cn-#31）：按用户与 AppID 查 openid；没配 AppID 不查。 */
+    @Test
+    void openidOfLooksUpByUserAndAppId() {
+        when(accounts.openidOf(7L, "wxAPP")).thenReturn("oOPEN");
+
+        assertThat(svc.openidOf(7L, "wxAPP")).contains("oOPEN");
+        assertThat(svc.openidOf(7L, "wxOTHER")).isEmpty();
+        assertThat(svc.openidOf(7L, " ")).isEmpty();
+        assertThat(svc.openidOf(7L, null)).isEmpty();
+    }
+
     @Test
     void bindTtlIsTenMinutes() {
         assertThat(WechatAuthService.BIND_TTL).isEqualTo(Duration.ofMinutes(10));

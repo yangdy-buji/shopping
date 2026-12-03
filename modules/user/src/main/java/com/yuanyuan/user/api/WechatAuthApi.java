@@ -20,6 +20,11 @@ public interface WechatAuthApi {
     AuthApi.BuyerLoginResult bindPhone(WechatBindPhoneCommand cmd);
 
     /**
+     * 该用户在某个微信端（AppID）下的 openid（C3-1c，cn-#31：微信支付 JSAPI 的付款人）；没登录过该端为空。openid 属于个人标识，不进日志。
+     */
+    java.util.Optional<String> openidOf(long userId, String appId);
+
+    /**
      * @param app miniprogram / h5 / app
      * @param appId 该端的微信 AppID
      * @param unionid 小程序未绑定开放平台时为空

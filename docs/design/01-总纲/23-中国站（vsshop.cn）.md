@@ -173,6 +173,8 @@
 
 **实现（C3-1b，cn-#30）**：接入包 `payment-wechatpay`（非关键）实现 APIv3 直连商户的 JSAPI（带 openid）/ Native 建单、查单、先查后关、退款（先查原订单总额）、回调验签解密与交易账单对账；渠道支付号 = out_trade_no = txnNo，渠道退款号 = out_refund_no。应答与回调都按微信支付公钥验签（配了公钥 ID 就核对序列号），回调时间差 ≤ 300 秒。退款的业务规则拒绝没有单独的「已全额退款」码，一律转人工核对。对账：UTC 日取北京日当天与次日两份账单按交易时间过滤，任务对微信支付取前两日，开关 `payment.reconcile.wechatpay` 缺省关。profile `cn` 登记提供方与连接 `wechatpay-main`。收银台、交易、前端调起、漏回调兜底与模拟服务随 C3-1c。
 
+**实现（C3-1c，cn-#31）**：付款人 openid 由买家接口层按登录用户与发起端（X-Client-Type）经用户模块查得，随支付命令交给支付，买家不能自报；小程序走 JSAPI、网页走扫码。交易对微信支付先按账号做付款风控再发起（下发即可付款），没有服务端确认，提交结果返回 REQUIRES_ACTION 与下一步动作 `nextAction {type, value}`。同额、同一种动作、建单 110 分钟内的尝试复用。漏回调两道兜底：兜底查询（上次查询超过 10 分钟）覆盖已下发前端动作仍为 CREATED 的微信尝试；结果页 `payment-result?sync=true` 主动查单（同一尝试 3 秒一次）。买家端网页画二维码并轮询。H5 支付（手机浏览器）随 C4-2 支付页评估，模拟服务 wechatpay-mock 随 C5-1。
+
 ### 5.7 物流
 
 **现状**：契约 `shop-spi-logistics` 1.0（`ShippingProvider`：carriers、rates、labels、tracking、handover、addresses、webhooks），`Parcel` 为英制，`RateQuote.rate` 为 Money；接入包 EasyPost（模拟服务验证）；运费模板、包邮规则、分区运费是表配置。

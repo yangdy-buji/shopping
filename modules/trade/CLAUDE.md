@@ -262,3 +262,9 @@
 ## 中国站 C0-5（变更 cn-#24）
 - `ReceiverSnapshot` 末尾加 `district`、`regionCode`（14 参构造器保留，旧 JSON 读出为空）；结算、改地址、`FulfillCommands.address` 透传；国家空值回落 `SiteContext.country()`
 - 测试 `application/order/ReceiverRegionHopTest`
+
+## 中国站 C3-1c（变更 cn-#31）
+- `PaymentMethodConfirmation` 末尾加 `payerOpenId`、`clientType`（4 参、2 参构造器保留，toString 掩码）；`wechatPay()`，`present()` 对微信支付为真
+- `CheckoutApplicationService.payWechat`：先 `zeroPayRisk` 同口径的账号风控，再 startPayment（WECHAT_PAY），不 prepare / confirm、不按卡限购；返回 REQUIRES_ACTION 与下一步动作；`methodOf` 加 WECHAT_PAY / ALIPAY（Apple / Google Pay 仍按 CARD）
+- `SubmitOrderView` 末尾加 `nextActionType`（9 参构造器保留）
+- 测试 `checkout/WechatPayOrderTest`

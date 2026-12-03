@@ -211,3 +211,7 @@
 - 新表 `user_wechat_openid`（迁移 `V202612229640`，data_inventory 6001），解绑 WECHAT 时一并删；`UserPrivacyHandler` 导出计数与删除覆盖
 - `LoginMethods` 加 `wechat`；`AuthService.unbindSocial` 对无邮箱账号不发提醒
 - 测试 `WechatAuthServiceTest`
+
+## 中国站 C3-1c（变更 cn-#31）
+- `WechatAuthApi.openidOf(userId, appId)`：微信支付 JSAPI 的付款人 openid（`UserAccounts.openidOf`）；openid 不进日志
+- 测试 `WechatAuthServiceTest#openidOfLooksUpByUserAndAppId`

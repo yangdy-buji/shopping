@@ -119,7 +119,9 @@ class PaymentRefundConnectionIntegrationTest extends PaymentPluginSupport {
                 false,
                 "203.0.113.1",
                 "sess-" + BUYER,
-                "self.vsmall.2c"));
+                "self.vsmall.2c",
+                null,
+                null));
         var preview = payments.preparePaymentMethod(new PaymentApi.PreparePaymentMethodCommand(
                 BUYER, s.payNo(), s.txnNo(), "ctoken_123", null, "203.0.113.1", "sess-" + BUYER));
         RiskTicket t = signer.signed(new RiskTicket(

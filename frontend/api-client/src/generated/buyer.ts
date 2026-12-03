@@ -1941,7 +1941,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情 */
+        /** 支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情；sync=true 时对微信支付等待买家操作的尝试先向渠道查一次（cn-#31） */
         get: operations["paymentResult"];
         put?: never;
         post?: never;
@@ -3882,6 +3882,10 @@ export interface components {
             /** Format: int64 */
             total?: number;
         };
+        NextAction: {
+            type?: string;
+            value?: string;
+        };
         NotificationPreferenceItem: {
             available?: boolean;
             channel?: string;
@@ -4682,6 +4686,7 @@ export interface components {
         };
         SubmitResponse: {
             failReason?: string;
+            nextAction?: components["schemas"]["NextAction"];
             nextActionClientSecret?: string;
             orderNos?: string[];
             parentOrderNo?: string;
@@ -7760,7 +7765,9 @@ export interface operations {
     };
     paymentResult: {
         parameters: {
-            query?: never;
+            query?: {
+                sync?: boolean;
+            };
             header?: never;
             path: {
                 parentOrderNo: string;
