@@ -160,3 +160,6 @@
 ## 中国站 C3-2（变更 cn-#32）
 - `application-cn.yml`：`shop.channel.payment.providers` 加 alipay；`vsshop.2c` 支付绑定连接 `alipay-main`（`ALIPAY_*` 环境变量与两项 secrets，见 `docs/runbook/cn-alipay.md`）
 - `app/pom.xml` 三处登记 `shop-plugin-payment-alipay`（与 `scripts/ci/change_scope.py` 一致）；测试桩 `cnsite/AlipayStub`
+
+## 中国站 C3-3a（变更 cn-#33）
+- `application-cn.yml`：`shop.channel.logistics.providers: kdniao`；`vsshop.2c` 物流绑定 `kdniao` 连接 `kdniao-sf`（`KDNIAO_*` 环境变量与 secrets，见 `docs/runbook/cn-kdniao.md`）；`app/pom.xml` 三处登记 `shop-plugin-logistics-kdniao`（与 `scripts/ci/change_scope.py` 一致）

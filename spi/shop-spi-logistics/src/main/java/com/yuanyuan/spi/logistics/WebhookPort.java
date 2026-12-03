@@ -10,4 +10,12 @@ public interface WebhookPort {
      * （{@link ShippingReasons#WEBHOOK_SIGNATURE_INVALID}）。测试模式事件只标 {@link ShippingNotification#testMode()}，是否丢弃由平台决定。
      */
     ShippingNotification parse(CallContext ctx, WebhookRequest request);
+
+    /**
+     * 契约 1.1（cn-#33）：一次请求可含多条通知、可带供应商要求的应答正文；平台调用这个方法。缺省为 {@link #parse} 的一条、不带应答正文，
+     * 1.0 的包不用改。验签失败同 {@link #parse}。
+     */
+    default ParsedWebhook parseAll(CallContext ctx, WebhookRequest request) {
+        return ParsedWebhook.of(parse(ctx, request));
+    }
 }

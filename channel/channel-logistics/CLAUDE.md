@@ -66,3 +66,7 @@
 
 ## 中国站 C0-5（变更 cn-#24）
 - `PostalAddress` 末尾加 `district`、`regionCode`（11 参构造器保留）；`ShippingSpiAdapter.party` 传给契约 `Address`；测试 `ShippingSpiAdapterTest#chinaAddressFieldsReachTheContract`
+
+## 中国站 C3-3a（变更 cn-#33）
+- 启用的提供方 `shop.channel.logistics.providers`（缺省 easypost，profile cn 为 kdniao；第一个为缺省，未启用的拒绝，只为启用的建熔断）；适配器 easypost、kdniao 两个 bean
+- `LogisticsProvider.parseWebhooks` → `WebhookBatch`（适配器经契约 `parseAll`）；`LogisticsWebhookService` 每条通知一行收件箱、各自去重与发布，`WebhookAck` 末尾加 `responseBody`、`responseContentType`（3 参构造器保留），状态取 PUBLISHED > DUPLICATE > IGNORED

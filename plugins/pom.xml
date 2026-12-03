@@ -34,6 +34,7 @@
     <module>shop-plugin-messaging-smtp</module>
     <module>shop-plugin-messaging-aliyun-sms</module>
     <module>shop-plugin-logistics-easypost</module>
+    <module>shop-plugin-logistics-kdniao</module>
     <module>shop-plugin-support-stub</module>
     <module>shop-plugin-ai-claude</module>
     <module>shop-plugin-supply-manual</module>

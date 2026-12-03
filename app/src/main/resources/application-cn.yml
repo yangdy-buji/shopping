@@ -29,6 +29,9 @@ shop:
             providers: [cn-inclusive]
           logistics:
             providers: [kdniao]
+            settings:
+              kdniao:
+                connection: kdniao-sf
           # 邮件仍经 messaging-smtp 接入包（通知的邮件路由 shop.messaging.routes.email=smtp，没有绑定时启动失败）；连接 smtp-main 的主机与账号来自
           # 本部署的 MAIL_* 环境变量，中国站部署填境内邮件服务（§5.13 数据不出境）。短信经 messaging-aliyun-sms 接入包（cn-#27），连接 aliyun-sms-main
           messaging:
@@ -42,6 +45,8 @@ shop:
       payment:
         wechatpay: wechatpay-main
         alipay: alipay-main
+      logistics:
+        kdniao: kdniao-sf
     connections:
       # 微信支付 APIv3 直连商户（C3-1b，cn-#30）：商户号、商户 API 证书序列号、AppID（缺省小程序 AppID，须与商户号绑定）与回调地址（https、无查询串）
       # 在部署环境里填；三项密钥放 secrets 文件（SHOP_SECRET_<环境>_WECHATPAY_MERCHANT_PRIVATE_KEY / _API_V3_KEY / _PUBLIC_KEY），不进仓库。
@@ -66,6 +71,26 @@ shop:
       # 支付宝开放平台（C3-2，cn-#32）：公钥模式、RSA2。AppID 与卖家 ID（2088 开头，填了就核对通知）在部署环境里填；应用私钥与支付宝公钥放 secrets 文件
       # （SHOP_SECRET_<环境>_ALIPAY_APP_PRIVATE_KEY / _PUBLIC_KEY），不进仓库。沙箱网关 https://openapi-sandbox.dl.alipaydev.com/gateway.do。
       # 回调地址须是外网可达的 https；return-url 是付款后浏览器回到的结果页（{parent} 换成父单号）。未配齐时 health 为 DOWN，收银台按渠道不可用处理
+      # 快递鸟（C3-3a，cn-#33）：一条连接 = 一家快递公司的电子面单账号（缺省顺丰，月结卡号 KDNIAO_MONTH_CODE）；备用中通 / 圆通另加连接（同一 ApiKey，
+      # shipper-code 与客户号不同）。ApiKey 与客户号密码放 secrets（SHOP_SECRET_<环境>_KDNIAO_API_KEY / _CUSTOMER_NAME / _CUSTOMER_PWD），不进仓库。
+      # 网关缺省正式接口；沙箱填 http://sandboxapi.kdniao.com:8080/kdniaosandbox/gateway/exterfaceInvoke.json。推送地址 /webhooks/logistics/kdniao/kdniao-sf
+      # 在快递鸟后台填写。未配齐时 health 为 DOWN，打单报渠道不可用（docs/runbook/cn-kdniao.md）
+      kdniao-sf:
+        provider: kdniao
+        environment: ${KDNIAO_ENVIRONMENT:SANDBOX}
+        credentials:
+          apiKey: ${KDNIAO_API_KEY_REF:secret:${shop.env}/kdniao/api-key}
+          customerName: ${KDNIAO_CUSTOMER_NAME_REF:secret:${shop.env}/kdniao/customer-name}
+          customerPwd: ${KDNIAO_CUSTOMER_PWD_REF:secret:${shop.env}/kdniao/customer-pwd}
+        settings:
+          base-url: ${KDNIAO_BASE_URL:}
+          ebusiness-id: ${KDNIAO_EBUSINESS_ID:}
+          shipper-code: ${KDNIAO_SHIPPER_CODE:SF}
+          month-code: ${KDNIAO_MONTH_CODE:}
+          pay-type: ${KDNIAO_PAY_TYPE:3}
+          exp-type: ${KDNIAO_EXP_TYPE:1}
+          connect-timeout-ms: ${KDNIAO_CONNECT_TIMEOUT_MS:3000}
+          read-timeout-ms: ${KDNIAO_READ_TIMEOUT_MS:10000}
       alipay-main:
         provider: alipay
         environment: ${ALIPAY_ENVIRONMENT:SANDBOX}
@@ -100,6 +125,9 @@ shop:
   channel:
     payment:
       providers: stripe,paypal,wechatpay,alipay
+    # 物流提供方（cn-#33）：美国站缺省 easypost；中国站只启用 kdniao（不带提供方的调用都走它）
+    logistics:
+      providers: kdniao
   # 买家登录方式（cn-#12、cn-#27、cn-#28）：中国站手机号验证码与微信登录；站点设置接口下发同一列表，未开放的方式接口拒绝
   # 微信 AppID 与密钥见 application.yml 的 shop.wechat（环境变量 WECHAT_*）
   auth:

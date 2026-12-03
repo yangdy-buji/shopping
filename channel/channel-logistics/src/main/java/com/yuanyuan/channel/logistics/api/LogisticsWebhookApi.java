@@ -29,6 +29,17 @@ public interface LogisticsWebhookApi {
         throw new UnsupportedOperationException("connection-scoped logistics webhooks");
     }
 
-    /** @param status RECEIVED / PUBLISHED / DUPLICATE / IGNORED（不关心的事件类型或测试模式事件） */
-    record WebhookAck(String provider, String channelEventId, String status) {}
+    /**
+     * @param status RECEIVED / PUBLISHED / DUPLICATE / IGNORED（不关心的事件类型或测试模式事件）；一次多单时任一单发布即 PUBLISHED，否则有重复为 DUPLICATE
+     * @param channelEventId 一次多单时为第一单的事件 ID
+     * @param responseBody 供应商要求的应答正文（cn-#33，快递鸟 JSON），为空时 web-hook 回自己的回执
+     * @param responseContentType 应答正文的内容类型，为空按 text/plain
+     */
+    record WebhookAck(
+            String provider, String channelEventId, String status, String responseBody, String responseContentType) {
+
+        public WebhookAck(String provider, String channelEventId, String status) {
+            this(provider, channelEventId, status, null, null);
+        }
+    }
 }

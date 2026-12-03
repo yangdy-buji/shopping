@@ -1,0 +1,301 @@
+package com.yuanyuan.plugin.logisticskdniao;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import com.yuanyuan.spi.CallContext;
+import com.yuanyuan.spi.SpiException;
+import com.yuanyuan.spi.logistics.CreateShipmentRequest;
+import com.yuanyuan.spi.logistics.NotificationKind;
+import com.yuanyuan.spi.logistics.ParsedWebhook;
+import com.yuanyuan.spi.logistics.ShipmentDirection;
+import com.yuanyuan.spi.logistics.ShipmentDraft;
+import com.yuanyuan.spi.logistics.ShipmentOutcome;
+import com.yuanyuan.spi.logistics.ShippingReasons;
+import com.yuanyuan.spi.logistics.TrackStatus;
+import com.yuanyuan.spi.logistics.VoidStatus;
+import com.yuanyuan.spi.tck.logistics.ShippingProviderTck;
+import com.yuanyuan.spi.tck.tax.TaxEngineProviderTck;
+import com.yuanyuan.spi.tck.tax.TaxStubServer;
+import com.yuanyuan.spi.tck.tax.TaxStubServer.Response;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+
+/** 快递鸟接入包的流程测试（中国站 C3-3a，cn-#33）：进程内录制服务器按 RequestType 应答。 */
+class KdniaoFlowTest {
+
+    static final String KEY = KdniaoShippingProviderTckTest.API_KEY;
+
+    TaxStubServer server;
+    final KdniaoShippingProvider provider =
+            new KdniaoShippingProvider(Clock.fixed(Instant.parse("2026-12-03T02:00:00Z"), ZoneOffset.UTC));
+    final KdniaoShippingProviderTckTest parties = new KdniaoShippingProviderTckTest();
+
+    @BeforeEach
+    void start() {
+        server = new TaxStubServer();
+    }
+
+    @AfterEach
+    void stop() {
+        server.close();
+    }
+
+    CallContext ctx(Map<String, String> extra) {
+        Map<String, String> s = new HashMap<>(Map.of(
+                "base-url", server.baseUrl() + "/kdniao",
+                "ebusiness-id", "1237100",
+                "shipper-code", "SF",
+                "month-code", "7550000000"));
+        s.putAll(extra);
+        return TaxEngineProviderTck.callContext(Map.of("apiKey", KEY), s);
+    }
+
+    static Map<String, String> form(TaxStubServer.Request r) {
+        return KdniaoCodec.parseForm(r.body().getBytes(StandardCharsets.UTF_8));
+    }
+
+    static JsonNode data(TaxStubServer.Request r) {
+        return KdniaoShippingProvider.JSON.readTree(form(r).get("RequestData"));
+    }
+
+    ShipmentDraft draft(ShipmentDirection direction) {
+        ShipmentDraft d = ShippingProviderTck.draft();
+        return new ShipmentDraft(
+                parties.sender(), parties.recipient(), d.parcel(), direction, d.candidateServices(), d.options());
+    }
+
+    @Test
+    void createSignsTheFormAndMapsTheDraft() {
+        server.respondWith(r -> Response.json(KdniaoShippingProviderTckTest.ORDERED));
+        ShipmentOutcome o = provider.labels()
+                .orElseThrow()
+                .createShipment(
+                        ctx(Map.of()),
+                        new CreateShipmentRequest(
+                                "D20261203001#1", draft(ShipmentDirection.OUTBOUND), null, "PDF", "D20261203001"));
+        var label = ((ShipmentOutcome.Purchased) o).label();
+        assertThat(label.trackingNo()).isEqualTo("SF1000000000001");
+        assertThat(label.providerShipmentId()).isEqualTo("SF:D20261203001-1:SF1000000000001");
+        assertThat(label.labelUrl()).isEqualTo("kdniao:SF:D20261203001-1:SF1000000000001");
+        assertThat(label.labelFormat()).isEqualTo("PDF");
+        assertThat(label.postage().amount()).isZero();
+        assertThat(label.postage().currency().getCurrencyCode()).isEqualTo("CNY");
+
+        TaxStubServer.Request r = server.requests().getFirst();
+        Map<String, String> f = form(r);
+        assertThat(f)
+                .containsEntry("RequestType", "1007")
+                .containsEntry("EBusinessID", "1237100")
+                .containsEntry("DataType", "2");
+        assertThat(f.get("DataSign")).isEqualTo(KdniaoCodec.sign(f.get("RequestData"), KEY));
+        JsonNode d = data(r);
+        assertThat(d.path("OrderCode").asString()).isEqualTo("D20261203001-1");
+        assertThat(d.path("ShipperCode").asString()).isEqualTo("SF");
+        assertThat(d.path("PayType").asInt()).isEqualTo(3);
+        assertThat(d.path("MonthCode").asString()).isEqualTo("7550000000");
+        assertThat(d.path("Sender").path("ProvinceName").asString()).isEqualTo("广东省");
+        assertThat(d.path("Sender").path("ExpAreaName").asString()).isEqualTo("龙华区");
+        assertThat(d.path("Receiver").path("Name").asString()).isEqualTo("张三");
+        assertThat(d.path("Receiver").path("Mobile").asString()).isEqualTo("13900000000");
+        assertThat(d.path("Receiver").path("CityName").asString()).isEqualTo("杭州市");
+        // 12 盎司 = 0.340 千克
+        assertThat(d.path("Weight").decimalValue()).isEqualByComparingTo("0.340");
+        assertThat(d.path("IsReturnPrintTemplate").asString()).isEqualTo("1");
+    }
+
+    @Test
+    void returnLabelsSwapSenderAndReceiver() {
+        server.respondWith(r -> Response.json(KdniaoShippingProviderTckTest.ORDERED));
+        provider.labels()
+                .orElseThrow()
+                .createShipment(
+                        ctx(Map.of()),
+                        new CreateShipmentRequest("R1#1", draft(ShipmentDirection.RETURN), null, "PDF", "R1"));
+        JsonNode d = data(server.requests().getFirst());
+        assertThat(d.path("Sender").path("Name").asString()).isEqualTo("张三");
+        assertThat(d.path("Receiver").path("Name").asString()).isEqualTo("仓库发货组");
+    }
+
+    @Test
+    void duplicateOrderReturnsTheFirstWaybillAndOtherCarriersGetHtml() {
+        server.respondWith(r -> Response.json(KdniaoShippingProviderTckTest.ORDERED
+                .replace("\"SF\"", "\"ZTO\"")
+                .replace("\"ResultCode\":\"100\"", "\"ResultCode\":\"106\"")
+                .replace("\"Success\":true", "\"Success\":false")));
+        ShipmentOutcome o = provider.labels()
+                .orElseThrow()
+                .createShipment(
+                        ctx(Map.of("shipper-code", "ZTO")),
+                        new CreateShipmentRequest("K#1", draft(ShipmentDirection.OUTBOUND), null, "PDF", "K"));
+        var label = ((ShipmentOutcome.Purchased) o).label();
+        assertThat(label.trackingNo()).isEqualTo("SF1000000000001");
+        assertThat(label.carrierCode()).isEqualTo("ZTO");
+        assertThat(label.labelFormat()).isEqualTo("HTML");
+        SpiException e = catchThrowableOfType(
+                SpiException.class,
+                () -> provider.labels().orElseThrow().downloadLabel(ctx(Map.of()), label.labelUrl()));
+        assertThat(e.kind()).isEqualTo(SpiException.Kind.INVALID_REQUEST);
+
+        // 106 却没带运单号：结果不明，平台以同一订单编号重试
+        server.clear();
+        server.respondWith(
+                r -> Response.json("{\"EBusinessID\":\"1237100\",\"ResultCode\":\"106\",\"Reason\":\"该订单号已下单成功\"}"));
+        assertThat(catchThrowableOfType(
+                                SpiException.class,
+                                () -> provider.labels()
+                                        .orElseThrow()
+                                        .createShipment(
+                                                ctx(Map.of()),
+                                                new CreateShipmentRequest(
+                                                        "K#1", draft(ShipmentDirection.OUTBOUND), null, "PDF", "K")))
+                        .kind())
+                .isEqualTo(SpiException.Kind.UNKNOWN_OUTCOME);
+    }
+
+    @Test
+    void rejectionsAndConfigErrors() {
+        CreateShipmentRequest req =
+                new CreateShipmentRequest("K#2", draft(ShipmentDirection.OUTBOUND), null, "PDF", "K");
+        server.respondWith(r -> Response.json("{\"Success\":false,\"ResultCode\":\"204\"}"));
+        assertThat(((ShipmentOutcome.Rejected) provider.labels().orElseThrow().createShipment(ctx(Map.of()), req))
+                        .reason())
+                .isEqualTo(ShippingReasons.INSUFFICIENT_BALANCE);
+        server.clear();
+        server.respondWith(r -> Response.json("{\"Success\":false,\"ResultCode\":\"203\"}"));
+        assertThat(catchThrowableOfType(
+                                SpiException.class,
+                                () -> provider.labels().orElseThrow().createShipment(ctx(Map.of()), req))
+                        .kind())
+                .isEqualTo(SpiException.Kind.AUTH_FAILED);
+    }
+
+    @Test
+    void sfLabelFileComesFrom1157() {
+        String file = server.baseUrl() + "/files/label.pdf";
+        server.respondWith(r -> {
+            if (r.pathOnly().startsWith("/files/")) {
+                return new Response(200, "application/pdf", "%PDF-1.4 tck", Duration.ZERO);
+            }
+            return Response.json(
+                    "{\"Success\":true,\"ResultCode\":\"100\",\"Order\":{\"LogisticCode\":\"SF1\",\"TemplateData\":["
+                            + "{\"LogisticCode\":\"SF1\",\"WaybillType\":\"1\",\"TemplateUrl\":\"" + file + "\"}]}}");
+        });
+        byte[] pdf = provider.labels().orElseThrow().downloadLabel(ctx(Map.of()), "kdniao:SF:O-1:SF1");
+        assertThat(new String(pdf, StandardCharsets.UTF_8)).startsWith("%PDF");
+        JsonNode d = data(server.requests().getFirst());
+        assertThat(form(server.requests().getFirst())).containsEntry("RequestType", "1157");
+        assertThat(d.path("OrderCode").asString()).isEqualTo("O-1");
+        assertThat(d.path("Data").get(0).path("WaybillType").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void voidCancelsOrIsRejected() {
+        server.respondWith(r -> Response.json("{\"Success\":true,\"ResultCode\":\"100\"}"));
+        assertThat(provider.labels()
+                        .orElseThrow()
+                        .voidShipment(ctx(Map.of()), "SF:O-1:SF1")
+                        .status())
+                .isEqualTo(VoidStatus.REFUNDED);
+        JsonNode d = data(server.requests().getFirst());
+        assertThat(d.path("ExpNo").asString()).isEqualTo("SF1");
+        assertThat(form(server.requests().getFirst())).containsEntry("RequestType", "1147");
+        server.clear();
+        server.respondWith(r -> Response.json("{\"Success\":false,\"ResultCode\":\"105\",\"Reason\":\"已揽件\"}"));
+        assertThat(provider.labels()
+                        .orElseThrow()
+                        .voidShipment(ctx(Map.of()), "ZTO:O-2:73")
+                        .status())
+                .isEqualTo(VoidStatus.REJECTED);
+    }
+
+    @Test
+    void pushCarriesSeveralWaybillsAndAnswersInKdniaosFormat() {
+        ParsedWebhook p = provider.webhooks()
+                .parseAll(ctx(Map.of()), KdniaoShippingProviderTckTest.push(KdniaoFixtures.PUSH, KEY));
+        assertThat(p.notifications()).hasSize(2);
+        var sf = p.notifications().get(0);
+        assertThat(sf.kind()).isEqualTo(NotificationKind.TRACKING);
+        assertThat(sf.providerShipmentId()).isEqualTo("SF:D20261203001-1:SF1000000000001");
+        assertThat(sf.providerEventId()).startsWith("SF:SF1000000000001:").hasSizeLessThanOrEqualTo(64);
+        assertThat(sf.events())
+                .extracting(e -> e.status())
+                .containsExactly(TrackStatus.PICKED_UP, TrackStatus.OUT_FOR_DELIVERY);
+        assertThat(sf.events().getLast().eventTime()).isEqualTo(Instant.parse("2026-12-03T01:30:00Z"));
+        assertThat(sf.events().getLast().location()).isEqualTo("杭州市");
+        var zto = p.notifications().get(1);
+        assertThat(zto.kind()).isEqualTo(NotificationKind.IGNORED);
+        assertThat(zto.providerShipmentId()).isNull();
+        assertThat(p.ackContentType()).isEqualTo("application/json");
+        assertThat(p.ackBody())
+                .isEqualTo(
+                        "{\"EBusinessID\":\"1237100\",\"UpdateTime\":\"2026-12-03 10:00:00\",\"Success\":true,\"Reason\":\"\"}");
+        // 同样的轨迹再推：去重键相同；多一个轨迹点：去重键不同
+        ParsedWebhook again = provider.webhooks()
+                .parseAll(ctx(Map.of()), KdniaoShippingProviderTckTest.push(KdniaoFixtures.PUSH, KEY));
+        assertThat(again.notifications().get(0).providerEventId()).isEqualTo(sf.providerEventId());
+        String more = KdniaoFixtures.PUSH.replace(
+                "\"Action\":\"202\"}]",
+                "\"Action\":\"202\"},{\"AcceptTime\":\"2026-12-03 11:00:00\",\"AcceptStation\":\"已签收\",\"Action\":\"301\"}]");
+        var signed = provider.webhooks()
+                .parseAll(ctx(Map.of()), KdniaoShippingProviderTckTest.push(more, KEY))
+                .notifications()
+                .get(0);
+        assertThat(signed.providerEventId()).isNotEqualTo(sf.providerEventId());
+        assertThat(signed.events().getLast().status()).isEqualTo(TrackStatus.DELIVERED);
+        assertThat(server.requests()).isEmpty();
+    }
+
+    @Test
+    void pushFromAnotherAccountIsRejected() {
+        SpiException e = catchThrowableOfType(
+                SpiException.class,
+                () -> provider.webhooks()
+                        .parseAll(
+                                ctx(Map.of("ebusiness-id", "999")),
+                                KdniaoShippingProviderTckTest.push(KdniaoFixtures.PUSH, KEY)));
+        assertThat(e.reasonCode()).contains(ShippingReasons.WEBHOOK_SIGNATURE_INVALID);
+    }
+
+    @Test
+    void codecHelpers() {
+        assertThat(KdniaoCodec.orderCode("D20261203001#1")).isEqualTo("D20261203001-1");
+        String longKey = "DELIVERY-" + "9".repeat(40) + "#12";
+        assertThat(KdniaoCodec.orderCode(longKey)).hasSize(30).isEqualTo(KdniaoCodec.orderCode(longKey));
+        assertThat(KdniaoCodec.status("211")).isEqualTo(TrackStatus.OUT_FOR_DELIVERY);
+        assertThat(KdniaoCodec.status("404")).isEqualTo(TrackStatus.RETURN_TO_SENDER);
+        assertThat(KdniaoCodec.status("412")).isEqualTo(TrackStatus.EXCEPTION);
+        assertThat(KdniaoCodec.status("10")).isEqualTo(TrackStatus.PRE_TRANSIT);
+        assertThat(KdniaoCodec.time("2014/06/25 08:05:37")).isEqualTo(Instant.parse("2014-06-25T00:05:37Z"));
+        assertThat(KdniaoCodec.clean("A&B#C<D>")).isEqualTo("A B C D");
+        // 技术文档 §2.2 的示例
+        assertThat(KdniaoCodec.sign(
+                        "{'OrderCode':'','ShipperCode':'SF','LogisticCode':'118954907573'}",
+                        "56da2cf8-c8a2-44b2-b6fa-476cd7d1ba17"))
+                .isEqualTo("OWFhM2I5N2ViM2U2MGRkMjc4YzU2NmVlZWI3ZDk0MmE=");
+    }
+
+    @Test
+    void trackingQueryAndSubscribe() {
+        server.respondWith(r -> "1002".equals(form(r).get("RequestType"))
+                ? Response.json(
+                        "{\"Success\":true,\"ShipperCode\":\"SF\",\"LogisticCode\":\"SF1\",\"State\":\"3\",\"Traces\":["
+                                + "{\"AcceptTime\":\"2026-12-02 18:00:00\",\"AcceptStation\":\"已揽收\"},{\"AcceptTime\":\"2026-12-03 18:00:00\",\"AcceptStation\":\"已签收\"}]}")
+                : Response.json("{\"Success\":true,\"UpdateTime\":\"2026-12-03 10:00:00\"}"));
+        var events = provider.tracking().orElseThrow().query(ctx(Map.of()), "SF", "SF1");
+        assertThat(events).extracting(e -> e.status()).containsExactly(TrackStatus.IN_TRANSIT, TrackStatus.DELIVERED);
+        provider.tracking().orElseThrow().subscribe(ctx(Map.of()), "ZTO", "73");
+        assertThat(data(server.requests().getLast()).path("ShipperCode").asString())
+                .isEqualTo("ZTO");
+        assertThat(form(server.requests().getLast())).containsEntry("RequestType", "1008");
+    }
+}

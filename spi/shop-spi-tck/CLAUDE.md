@@ -56,3 +56,6 @@ shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-
 
 ## 中国站 C3-2（变更 cn-#32）
 - `PaymentProviderTck` 再加三个钩子（缺省保持原检查）：`createCallsChannel()`（false 时查建单不访问渠道、前端动作带 txnNo）、`unknownPaymentIsAwaiting()`（true 时 NOT_FOUND 下查询为 REQUIRES_PAYMENT_METHOD）、`reportsDeclines()`（false 时不查业务拒绝）。支付宝包三个都改。
+
+## 中国站 C3-3a（变更 cn-#33）
+- `ShippingProviderTck` 加钩子（缺省保持原检查）：`sender()` / `recipient()`、`postageCurrency()`、`purchasesAreIdempotent()`（为真时查再买得同一运单号、查已购必须抛异常）；不声明 RATE 时购买不比价；webhook 测试另查 `parseAll`

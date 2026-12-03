@@ -25,7 +25,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * ChannelLogisticsApi 实现：按 provider 路由到 {@link LogisticsProvider}（一期只有 easypost）。
+ * ChannelLogisticsApi 实现：按 provider 路由到 {@link LogisticsProvider}。本部署启用的提供方是 {@code shop.channel.logistics.providers}
+ * （缺省 easypost；中国站 profile cn 为 kdniao，C3-3a，cn-#33），不带 provider 的调用用其中第一个；没启用的 code 按不支持拒绝。
  *
  * <p>购买面单防重复（EasyPost 无 Idempotency-Key，变更 #44）：调用前按 (provider, CREATE_SHIPMENT, idempotencyKey) 登记本次要购买的 Shipment；
  * 已 SUCCEEDED 直接返回登记结果（不再请求供应商）；上次登记的 Shipment 若已买到面单（进程在写回前中断）则返回它，否则购买本次的 Shipment。
@@ -43,13 +44,29 @@ class ChannelLogisticsService implements ChannelLogisticsApi {
     private final TransactionTemplate tx;
     private final Clock clock;
 
+    private final String defaultProvider;
+
     ChannelLogisticsService(
             List<LogisticsProvider> providers,
             OutboundCallMapper calls,
             IdGenerator ids,
             TransactionTemplate tx,
             Clock clock) {
-        providers.forEach(p -> this.providers.put(p.code(), p));
+        this(providers, calls, ids, tx, clock, LogisticsSpiConfiguration.EASYPOST);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    ChannelLogisticsService(
+            List<LogisticsProvider> providers,
+            OutboundCallMapper calls,
+            IdGenerator ids,
+            TransactionTemplate tx,
+            Clock clock,
+            @org.springframework.beans.factory.annotation.Value("${shop.channel.logistics.providers:easypost}")
+                    String enabled) {
+        List<String> codes = LogisticsSpiConfiguration.codes(enabled);
+        this.defaultProvider = codes.isEmpty() ? LogisticsSpiConfiguration.EASYPOST : codes.getFirst();
+        providers.stream().filter(p -> codes.contains(p.code())).forEach(p -> this.providers.put(p.code(), p));
         this.calls = calls;
         this.ids = ids;
         TransactionTemplate t = new TransactionTemplate(tx.getTransactionManager());
@@ -59,7 +76,7 @@ class ChannelLogisticsService implements ChannelLogisticsApi {
     }
 
     LogisticsProvider provider(String code) {
-        LogisticsProvider p = providers.get(code == null ? "easypost" : code);
+        LogisticsProvider p = providers.get(code == null ? defaultProvider : code);
         if (p == null) {
             throw new BizException(LogisticsError.CHANNEL_LOGISTICS_PROVIDER_UNKNOWN);
         }

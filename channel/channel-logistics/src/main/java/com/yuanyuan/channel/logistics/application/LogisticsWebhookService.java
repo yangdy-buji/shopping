@@ -76,12 +76,28 @@ class LogisticsWebhookService implements LogisticsWebhookApi {
     @Override
     public WebhookAck receive(String provider, String connectionId, Map<String, String> headers, byte[] body) {
         LogisticsProvider p = channels.provider(provider);
-        TrackingNotification n = p.parseWebhook(connectionId, new LogisticsProvider.WebhookRequest(headers, body));
+        LogisticsProvider.WebhookBatch batch =
+                p.parseWebhooks(connectionId, new LogisticsProvider.WebhookRequest(headers, body));
+        String payloadEnc = Base64.getEncoder().encodeToString(cipher.encrypt(body));
+        // 一次推送多单（快递鸟，cn-#33）：每单一行收件箱、各自去重与发布，同一事务；应答一次
+        List<String> statuses = new java.util.ArrayList<>();
+        String firstEventId = null;
+        for (TrackingNotification n : batch.notifications()) {
+            String eventId = n.providerEventId() == null ? "missing-" + ids.nextId() : n.providerEventId();
+            if (firstEventId == null) {
+                firstEventId = eventId;
+            }
+            statuses.add(store(p, n, eventId, payloadEnc));
+        }
+        String status =
+                statuses.contains("PUBLISHED") ? "PUBLISHED" : statuses.contains("DUPLICATE") ? "DUPLICATE" : "IGNORED";
+        return new WebhookAck(p.code(), firstEventId, status, batch.ackBody(), batch.ackContentType());
+    }
+
+    private String store(LogisticsProvider p, TrackingNotification n, String eventId, String payloadEnc) {
         // 收件箱行 id 先取好，事件只构造一次（事件带 inboxId 以便追溯原文）；测试模式事件在生产环境丢弃
         long id = ids.nextId();
         DomainEvent event = (n.testMode() && !acceptTestEvents) ? null : toEvent(p.code(), n, id);
-        String payloadEnc = Base64.getEncoder().encodeToString(cipher.encrypt(body));
-        String eventId = n.providerEventId() == null ? "missing-" + ids.nextId() : n.providerEventId();
         return tx.execute(s -> {
             int rows = inbox.insertIgnore(
                     id,
@@ -93,13 +109,13 @@ class LogisticsWebhookService implements LogisticsWebhookApi {
                     LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
             if (rows == 0) {
                 log.info("logistics webhook duplicate: provider={} event={}", p.code(), eventId);
-                return new WebhookAck(p.code(), eventId, "DUPLICATE");
+                return "DUPLICATE";
             }
             if (event == null) {
-                return new WebhookAck(p.code(), eventId, "IGNORED");
+                return "IGNORED";
             }
             publisher.publishEvent(event);
-            return new WebhookAck(p.code(), eventId, "PUBLISHED");
+            return "PUBLISHED";
         });
     }
 

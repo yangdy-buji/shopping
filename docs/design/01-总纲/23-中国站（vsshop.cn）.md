@@ -189,6 +189,8 @@
 
 **验收**：模拟服务上完成 打单 → 面单 → 轨迹回调 → 签收 → 退货件；面单上省市区与手机号正确。
 
+**实现（C3-3a，cn-#33）**：接入包 `logistics-kdniao`（非关键），一条连接对应一家快递公司的电子面单账号（缺省顺丰），备用快递公司另配连接。订单编号取平台幂等键，重复下单返回第一次的结果，购买因此幂等；快递鸟不询价，邮资按月结账单。顺丰面单经快递鸟取 PDF、合并打印照旧；其他快递公司只有 HTML 打印模板，打印组件另做。轨迹随下单自动订阅、推送验签；物流契约 1.1 追加 `WebhookPort.parseAll`（一次推送多单、按供应商格式应答），web-hook 原样回快递鸟要的 JSON。渠道按部署启用提供方（`shop.channel.logistics.providers`，中国站 kdniao）。履约改用站点提供方随 C3-3b，按省运费、`NEAREST_PROVINCE` 与快递公司字典随 C3-3c，小程序发货信息上传随 C3-3d，模拟服务 kdniao-mock 随 C5-1。
+
 ### 5.8 税与发票
 
 **现状**：税契约 `TaxEngineProvider`（calculations、可选 transactions），平台门面 `TaxProvider`；内置回落 `FallbackTaxEngineProvider` 在收货州没有税率时抛 `CHANNEL_TAX_UNAVAILABLE`。没有发票表或模块（`order_receipt` 只在注释里预留）。
