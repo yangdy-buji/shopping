@@ -7,6 +7,7 @@ import com.yuanyuan.user.api.StepUpApi;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.BuyerStatus;
 import com.yuanyuan.user.domain.EmailAddresses;
+import com.yuanyuan.user.domain.PhoneNumbers;
 import com.yuanyuan.user.infrastructure.UserMapper;
 import com.yuanyuan.user.infrastructure.UserRow;
 import java.time.Clock;
@@ -36,6 +37,12 @@ class StepUpService implements StepUpApi {
     @Override
     public StartView start(long userId, String ip, String deviceId) {
         UserRow u = activeUser(userId);
+        if (u.email == null) {
+            // 只有手机号的账号（中国站 cn-#27）：验证码发短信，返回掩码手机号
+            long challengeId = otp.sendSms(u.phone, PURPOSE, ip, deviceId, u.id, null);
+            return new StartView(
+                    String.valueOf(challengeId), PhoneNumbers.mask(u.phone), (int) OtpService.COOLDOWN.toSeconds());
+        }
         long challengeId = otp.send(u.email, PURPOSE, ip, deviceId, u.id);
         return new StartView(
                 String.valueOf(challengeId), EmailAddresses.mask(u.email), (int) OtpService.COOLDOWN.toSeconds());
@@ -44,7 +51,11 @@ class StepUpService implements StepUpApi {
     @Override
     public TokenView verify(long userId, long challengeId, String code) {
         UserRow u = activeUser(userId);
-        otp.verify(challengeId, u.email, PURPOSE, code);
+        if (u.email == null) {
+            otp.verifySms(challengeId, u.phone, PURPOSE, code);
+        } else {
+            otp.verify(challengeId, u.email, PURPOSE, code);
+        }
         Instant exp = clock.instant().plus(TOKEN_TTL);
         return new TokenView(
                 SignedTokens.issue(keys.hmacKey(), VIEW_CREDENTIAL_PURPOSE, String.valueOf(userId), exp), exp);
@@ -52,7 +63,7 @@ class StepUpService implements StepUpApi {
 
     private UserRow activeUser(long userId) {
         UserRow u = users.selectById(userId);
-        if (u == null || u.email == null || !BuyerStatus.NORMAL.is(u.status)) {
+        if (u == null || (u.email == null && u.phone == null) || !BuyerStatus.NORMAL.is(u.status)) {
             throw new BizException(UserError.AUTH_ACCOUNT_UNAVAILABLE);
         }
         return u;

@@ -19,6 +19,11 @@ export const accountApi = {
   providers: () => request<S["ProvidersResponse"]>("/api/buyer/v1/auth/providers"),
   sendOtp: (email: string, challengeToken?: string) =>
     request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { email, challengeToken } }),
+  // 手机号验证码（中国站，cn-#27）：与邮箱同一接口，只带 phone
+  sendPhoneOtp: (phone: string, challengeToken?: string) =>
+    request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { phone, challengeToken } }),
+  verifyPhoneOtp: (body: { challengeId: string; phone: string; code: string; challengeToken?: string }) =>
+    request<BuyerSession>("/api/buyer/v1/auth/otp/verify", { method: "POST", body }),
   verifyOtp: (body: { challengeId: string; email: string; code: string; marketingEmailOptIn: boolean; challengeToken?: string }) =>
     request<BuyerSession>("/api/buyer/v1/auth/otp/verify", { method: "POST", body }),
   confirmSocialBind: (challengeId: string, code: string) =>

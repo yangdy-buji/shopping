@@ -187,6 +187,11 @@ class UserPrivacyHandler {
                     .param("h", Hashes.emailHash(u.email))
                     .update();
         }
+        if (u.phone != null) {
+            rows += jdbc.sql("DELETE FROM otp_challenge WHERE target_hash = :h")
+                    .param("h", OtpService.phoneHash(u.phone))
+                    .update();
+        }
         sessions.revokeAll("BUYER", uid);
         rows += jdbc.sql("DELETE FROM auth_session WHERE account_type = 'BUYER' AND account_id = :id")
                 .param("id", uid)

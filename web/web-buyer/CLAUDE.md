@@ -197,3 +197,7 @@
 
 ## 中国站 C1-2（变更 cn-#26）
 - `site/SiteSettingsController`：响应末尾加 `currency`、`locale`（`shop.i18n.supported-locales` 第一个）、`businessZone`、`country`（`SiteContext`）与 `icpNo`、`psbNo`、`servicePhone`、`serviceHours`（sys_config `site.icp-no`、`site.psb-no`、`site.service.phone`、`site.service.hours`，迁移 V202612229620）。测试 `SiteSettingsControllerTest`，整链在 app `CnSiteIntegrationTest`
+
+## 中国站 C2-1（变更 cn-#27）
+- `auth/BuyerAuthController`：`/auth/otp/send`、`/otp/verify` 请求体加可选 `phone`（`email` 不再必填）；只带 `phone` 走 `AuthApi.sendPhoneOtp` / `verifyPhoneOtp`，两个都带或都不带 400 `COMMON_INVALID_ARGUMENT`
+- `site/SiteSettingsController`：响应末尾加 `loginMethods`（`AuthApi.loginMethods()`，与认证接口的拒绝同一判定）

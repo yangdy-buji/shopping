@@ -151,3 +151,7 @@
 - 模板 8946–8949（V202612229507，b2b-#39）：`B2B_EMAIL_CHANGED`（给旧地址，无变量、不含新地址）、`B2B_EMAIL_VERIFY`（verifyUrl，给新地址），en-US 与 zh-CN，b2b 的事件监听器用 `sendForEvent` 发；加 B2B 模板要登记进 `NotificationRetryIntegrationTest#everyB2bTemplateHasTheAgreedVariablesAndCanBeSent`
 - 模板 8930–8940（V202612229462，变量约定在迁移头）：采购商 B2B_INQUIRY_CONFIRM、B2B_LOGIN_LINK、B2B_QUOTE_SENT、B2B_CHAT_REPLY_OFFLINE（en-US、zh-CN）；员工 B2B_STAFF_NEW_OPPORTUNITY、B2B_STAFF_FOLLOW_DUE、B2B_STAFF_MESSAGE_PENDING（OPS，中文放 en-US 行）。代码直接发，没有事件映射
 - 测试 `application/SendOptionsTest`；app `NotificationRetryIntegrationTest`（真实 application.yml 的两个身份、重投、全部模板）
+
+## 中国站 C2-1（变更 cn-#27）
+- `ChannelDeliverer.Delivery` 末尾加 `templateCode`、`variables`（保留 11 参构造器）；`ExternalChannelDeliverer` 只在短信时把变量交给 channel-messaging（邮件变量里可能有链接令牌，不外传）
+- 模板 9630、9631（V202612229630）：`AUTH_OTP` / `SMS`（en-US、zh-CN，变量 `code`）

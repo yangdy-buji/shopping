@@ -18,6 +18,26 @@ public interface AuthApi {
     /** 校验通过即登录；邮箱未注册则同时注册，并记录条款、隐私政策与营销邮件的同意。 */
     BuyerLoginResult verifyOtp(VerifyOtpCommand cmd);
 
+    // ---------- 买家：手机号验证码（中国站 cn-#12、cn-#27） ----------
+
+    /** 规则同邮箱验证码（冷却、风控、有效期、试错次数）；本站点没开放手机号登录时拒绝（AUTH_LOGIN_METHOD_DISABLED）。 */
+    default SendOtpResult sendPhoneOtp(SendPhoneOtpCommand cmd) {
+        throw new UnsupportedOperationException("sendPhoneOtp");
+    }
+
+    /** 校验通过即登录；手机号未注册则同时注册（账号只有手机号），记录条款与隐私政策同意。 */
+    default BuyerLoginResult verifyPhoneOtp(VerifyPhoneOtpCommand cmd) {
+        throw new UnsupportedOperationException("verifyPhoneOtp");
+    }
+
+    /**
+     * 本站点开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、google、apple），站点设置接口原样下发；
+     * 接口执行用同一份判定。
+     */
+    default List<String> loginMethods() {
+        return List.of("email-otp", "google", "apple");
+    }
+
     // ---------- 买家：Google / Apple ----------
 
     /** 身份已由接口模块按 OIDC 校验（签名、iss、aud、nonce）；同邮箱已有账号时返回 BIND_REQUIRED 并向该邮箱发验证码。 */
@@ -113,6 +133,29 @@ public interface AuthApi {
     }
 
     record BuyerLoginResult(long userId, String displayName, boolean newlyRegistered) {}
+
+    /** @param phone 买家输入的手机号（中国站可不带 +86，服务端规范成 E.164） */
+    record SendPhoneOtpCommand(String phone, String ip, String deviceId, String challengeToken) {
+        @Override
+        public String toString() {
+            return "SendPhoneOtpCommand[phone=***]";
+        }
+    }
+
+    record VerifyPhoneOtpCommand(
+            long challengeId,
+            String phone,
+            String code,
+            String termsVersion,
+            String privacyVersion,
+            String ip,
+            String userAgent,
+            String challengeToken) {
+        @Override
+        public String toString() {
+            return "VerifyPhoneOtpCommand[challengeId=" + challengeId + ", phone=***]";
+        }
+    }
 
     /** @param provider GOOGLE / APPLE */
     record SocialLoginCommand(

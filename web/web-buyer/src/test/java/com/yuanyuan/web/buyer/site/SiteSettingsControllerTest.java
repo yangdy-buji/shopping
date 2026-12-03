@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.RiskApi;
 import java.util.List;
 import java.util.Map;
@@ -17,8 +18,14 @@ class SiteSettingsControllerTest {
             Map<String, String> config, List<String> locales) {
         RiskApi risk = mock(RiskApi.class);
         when(risk.challengeConfig()).thenReturn(new RiskApi.ChallengeConfig(null, null));
+        AuthApi auth = mock(AuthApi.class);
+        when(auth.loginMethods())
+                .thenReturn(
+                        locales.getFirst().strip().equals("zh-CN")
+                                ? List.of("phone-otp")
+                                : List.of("email-otp", "google", "apple"));
         SiteSettingsController c = new SiteSettingsController(
-                (key, ctx) -> false, key -> Optional.ofNullable(config.get(key)), risk, "", "", locales);
+                (key, ctx) -> false, key -> Optional.ofNullable(config.get(key)), risk, auth, "", "", locales);
         return c.settings().getBody();
     }
 
@@ -34,6 +41,8 @@ class SiteSettingsControllerTest {
         assertThat(s.psbNo()).isNull();
         assertThat(s.servicePhone()).isNull();
         assertThat(s.serviceHours()).isNull();
+        // 登录方式（cn-#27）：原样下发 AuthApi 的判定
+        assertThat(s.loginMethods()).containsExactly("email-otp", "google", "apple");
     }
 
     @Test
@@ -50,5 +59,6 @@ class SiteSettingsControllerTest {
         assertThat(s.psbNo()).isEqualTo("浙公网安备33010602000000号");
         assertThat(s.servicePhone()).isEqualTo("400-000-0000");
         assertThat(s.serviceHours()).isEqualTo("每天 9:00–21:00");
+        assertThat(s.loginMethods()).containsExactly("phone-otp");
     }
 }

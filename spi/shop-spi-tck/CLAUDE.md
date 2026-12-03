@@ -48,3 +48,5 @@ shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-
 - 平台共享白名单（`SpiRuntimeProperties.SHARED_PACKAGES`）变了，同步 `PackageChecks` 的允许清单与 semgrep `spi-package-no-platform-reflection` 的正则。
 
 - 社媒发布 `com.yuanyuan.spi.tck.publish.PublisherProviderTck`（G3，platform-spi #740 起）：`SPEC`（METRICS ↔ 指标端口、DELETE ↔ 删帖端口、ACCOUNT_LINK ↔ 授权端口，NATIVE_SCHEDULING、DRAFT_TO_INBOX、MULTI_PLATFORM 不对应端口）加 `PublishProfileValidator`；行为用例 `PublisherBehaviorTck`（同一幂等键只建一条、发出后能查到、内容被拒是 `Rejected`、429 带 retryAfter、5xx RETRYABLE、401 AUTH_FAILED、没连接 BUSINESS_REJECTED + ACCOUNT_NOT_LINKED、写请求读超时 UNKNOWN_OUTCOME、预算不足不发请求、异常不含凭证、声明的端口可用、health 不访问外部）。包测试实现 `simulate(Scenario)`、`publishContext(budget)`、`externalRequests()`、`createdPosts()`、`secret()`；录制服务器复用 `tax.TaxStubServer`，预算替身 `trend.CountingBudget`。参照实现 `spi/test-plugins/plugin-publish-memory`（无跳过）。
+
+- 短信（中国站 C2-1，cn-#27）：`MessagingProviderTck` 加 `smsDeclaredHasItsPortAndIsAccepted`、`smsTerminalRejectionIsReturnedAndHidesThePhone`、`smsTemporaryFailuresThrowRetryableWithoutThePhone`（只对声明了 SMS 能力的包生效）；`assertNoPersonalData` 也查手机号与验证码

@@ -499,7 +499,11 @@
       "yourEmailFallback": "your email",
       "socialSignInFailed": "We couldn''t sign you in with that account. Please try again or use your email.",
       "challengeRequired": "Please complete the security check below, then try again.",
-      "resendIn": "Resend in {seconds}s"
+      "resendIn": "Resend in {seconds}s",
+      "phone": "Mobile number",
+      "usePhoneInstead": "Use a mobile number instead",
+      "useEmailInstead": "Use email instead",
+      "useADifferentPhone": "Use a different number"
     },
     "messageCenter": {
       "messages": "Messages",

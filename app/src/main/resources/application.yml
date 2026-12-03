@@ -177,6 +177,8 @@ shop:
     # 默认回环与 Docker 内网（dev / staging 网关）；生产改为负载均衡所在子网（迭代 4 #120）
     trusted-proxies: ${TRUSTED_PROXIES:127.0.0.0/8,::1/128,172.16.0.0/12,192.168.0.0/16}
   auth:
+    # 买家登录方式（站点参数，cn-#27）：email-otp、phone-otp、google、apple；站点设置接口下发同一列表，未列出的方式接口拒绝。中国站见 application-cn.yml
+    login-methods: email-otp,google,apple
     # 员工登录方式（变更 5-#785）：LOCAL 本地账号（默认）| PASSPORT 走 Passport OIDC + 强验证（PASSPORT 须配 shop.passport.issuer，否则启动失败）
     staff-mode: ${STAFF_AUTH_MODE:LOCAL}
     break-glass:

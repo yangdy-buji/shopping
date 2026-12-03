@@ -1,0 +1,24 @@
+# 中国站阿里云短信（cn-#27）
+
+中国站买家手机号验证码经接入包 `shop-plugin-messaging-aliyun-sms` 发出（连接 `aliyun-sms-main`，见 `app/src/main/resources/application-cn.yml`）。
+
+## 开通（用户待办）
+1. 阿里云账号开通短信服务；申请签名（如 `VS商城`，需营业执照）与验证码模板（变量 `${code}`，如“您的验证码为 ${code}，10 分钟内有效，请勿泄露。”），等审核通过。
+2. 建 RAM 子账号，只授短信发送权限，生成 AccessKey。
+3. 把 AccessKey 放进中国站的凭据管家（或部署环境的 Secrets）：`<env>/aliyun-sms/access-key-id`、`<env>/aliyun-sms/access-key-secret`（平台按 `secret:` 引用读取）。不要写进仓库、compose 文件或日志。
+
+## 部署环境变量
+| 变量 | 含义 | 缺省 |
+| --- | --- | --- |
+| `ALIYUN_SMS_SIGN_NAME` | 已审核的签名 | 空（未配置时发送终态失败） |
+| `ALIYUN_SMS_TEMPLATES` | `AUTH_OTP:SMS_xxxxxxxx`（逗号分隔，通知模板编码到阿里云模板号） | 空 |
+| `ALIYUN_SMS_ENDPOINT` | Dysmsapi 地址 | `https://dysmsapi.aliyuncs.com` |
+| `ALIYUN_SMS_REGION_ID` | 地域 | `cn-hangzhou` |
+| `ALIYUN_SMS_TIMEOUT_MS` | 单次请求超时 | 5000 |
+| `ALIYUN_SMS_ACCESS_KEY_ID_REF` / `ALIYUN_SMS_ACCESS_KEY_SECRET_REF` | 凭证引用（`secret:…` 或 `env:…`） | `secret:${shop.env}/aliyun-sms/…` |
+| `SMS_PROVIDER` | 短信路由 | `aliyun-sms` |
+
+## 验证
+- web / worker 启动日志有 `SPI package messaging-aliyun-sms … active`（包已加载；提供方 health 只检查凭证与签名是否配置，不发短信）。
+- 用自己的手机号在中国站登录页收码；发送日志 provider 为 `aliyun-sms`、状态 SENT。
+- 失败排查：发送日志的 `error_code` 为阿里云返回码（`isv.BUSINESS_LIMIT_CONTROL` 为同号频控，`isv.SMS_TEMPLATE_ILLEGAL` 为模板号或签名不匹配）。

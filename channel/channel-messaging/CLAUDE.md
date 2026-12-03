@@ -72,3 +72,7 @@
 - 评审修复（H1、L1、L2）：Starter 只带 mw-sdk-loader、mw-pandora-boot / sdk、mw-light-rpc-sdk、mw-logging 与 commons-lang3 / io / collections4，排除了 gaia-common、hutool-all、guava、fastjson2（hutool 由 SAR 自带）；`PandoraProfileGuard`（EnvironmentPostProcessor）去掉 Starter 按 envSign 自动加的 profile（实测 `SPRING_PROFILES_ACTIVE=migrate` 时激活了 `default, migrate`，零售同样受影响）；SAR 自带的 logback 用镜像里的 `/app/config/pandora-logback.xml`（compose 的 JAVA_OPTS）
 - 一个进程只能加载一次 Pandora（SAR 的 `shared.classloader.lifetime=process`）：同一 JVM 里第二个开了 Pandora 的 Spring 上下文会失败，两个 live 用例要分开跑
 - 测试：`XsEmailClientTest`、`PandoraSarGuardTest`；app `B2bMailConnectionTest`（xs 连接两例）、`ArchitectureRulesTest`（xs 契约只在本模块）；`PandoraProfileGuardTest`；`XsPandoraWiringLiveTest`、`XsMailSpringApplicationLiveTest`（默认跳过，`XS_PANDORA_WIRING=1 PANDORA_SAR_PATH=…`，分开跑：真的加载 SAR、连 Nacos，发一个 xs 必拒的请求，不发信；后者走 SpringApplication，含 EnvironmentPostProcessor）
+
+## 中国站 C2-1（变更 cn-#27）
+- `api/OutboundMessage` 末尾加 `templateCode`、`templateParams`（保留 9 参构造器，变量做空值安全拷贝）；`RoutingMessageDispatcher` 改路由时原样带上；`MessagingSpiAdapter` 短信构造 `SmsMessage(to, text, promotional, templateCode, templateParams)`，模板短信服务商（阿里云）按模板号与变量发
+- 中国站短信路由 `shop.messaging.routes.sms: aliyun-sms`（`application-cn.yml`），连接 `aliyun-sms-main`

@@ -118,6 +118,50 @@ describe("LoginForm", () => {
   });
 });
 
+describe("LoginForm 手机号验证码（中国站 cn-#27）", () => {
+  it("只开 phone-otp：输入手机号收码登录，不显示邮箱、营销邮件勾选与 Google / Apple", async () => {
+    search = new URLSearchParams("next=/orders");
+    serve(
+      { path: "/api/buyer/v1/auth/providers", body: { providers: ["google", "apple"] } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/send", body: { challengeId: "77", cooldownSeconds: 60 } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/verify", body: { userId: "2", displayName: "138****8001", newlyRegistered: true } },
+    );
+    render(<LoginForm methods={["phone-otp"]} />);
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/auth/providers"))).toBe(true));
+    expect(screen.queryByLabelText(/Email/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Google|Apple/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Use email instead/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: " 138 0013 8001 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const codeInput = await screen.findByLabelText(/Verification code/);
+    expect(calls.find((c) => c.path.endsWith("/otp/send"))!.body).toEqual({ phone: "138 0013 8001" });
+    expect(screen.getByText("138 0013 8001")).toBeTruthy();
+    expect(screen.queryByLabelText(/Email me deals/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Use a different number" })).toBeTruthy();
+    fireEvent.change(codeInput, { target: { value: "552177" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/orders"));
+    expect(calls.find((c) => c.path.endsWith("/otp/verify"))!.body).toEqual({ challengeId: "77", phone: "138 0013 8001", code: "552177" });
+  });
+
+  it("邮箱与手机号都开时可以切换", async () => {
+    serve({ path: "/api/buyer/v1/auth/providers", body: { providers: [] } });
+    render(<LoginForm methods={["email-otp", "phone-otp"]} />);
+    expect(screen.getByLabelText(/Email/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use a mobile number instead" }));
+    expect(screen.getByLabelText(/Mobile number/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use email instead" }));
+    expect(screen.getByLabelText(/Email/)).toBeTruthy();
+  });
+
+  it("站点未列出的社交登录不显示", async () => {
+    serve({ path: "/api/buyer/v1/auth/providers", body: { providers: ["google", "apple"] } });
+    render(<LoginForm methods={["email-otp", "apple"]} />);
+    expect(await screen.findByRole("link", { name: "Continue with Apple" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Continue with Google" })).toBeNull();
+  });
+});
+
 describe("AddressBook", () => {
   const suggested = { receiverName: "Ann", phone: "+14155550101", country: "US", region: "CA", city: "SAN FRANCISCO", line1: "417 MONTGOMERY ST", postalCode: "94104" };
 

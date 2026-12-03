@@ -5,6 +5,7 @@ import com.yuanyuan.common.config.FlagContext;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
+import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.RiskApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -60,6 +61,7 @@ class SiteSettingsController {
     private final FeatureFlags flags;
     private final SysConfig config;
     private final RiskApi risk;
+    private final AuthApi auth;
     private final String posthogHost;
     private final String posthogKey;
     private final String siteLocale;
@@ -68,12 +70,14 @@ class SiteSettingsController {
             FeatureFlags flags,
             SysConfig config,
             RiskApi risk,
+            AuthApi auth,
             @Value("${shop.analytics.posthog.browser-host:}") String posthogHost,
             @Value("${shop.analytics.posthog.browser-key:}") String posthogKey,
             @Value("${shop.i18n.supported-locales:en-US}") List<String> supportedLocales) {
         this.flags = flags;
         this.config = config;
         this.risk = risk;
+        this.auth = auth;
         this.siteLocale = supportedLocales == null || supportedLocales.isEmpty()
                 ? "en-US"
                 : supportedLocales.getFirst().strip();
@@ -107,6 +111,8 @@ class SiteSettingsController {
      * @param psbNo 公安备案号（sys_config site.psb-no）；未配置为 null
      * @param servicePhone 客服电话（sys_config site.service.phone）；未配置为 null
      * @param serviceHours 客服服务时间（sys_config site.service.hours）；未配置为 null
+     * @param loginMethods 本站开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、google、apple；中国站 cn-#27），
+     *     登录页按它显示入口，接口执行用同一份判定
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -129,9 +135,10 @@ class SiteSettingsController {
             String icpNo,
             String psbNo,
             String servicePhone,
-            String serviceHours) {}
+            String serviceHours,
+            List<String> loginMethods) {}
 
-    @Operation(summary = "买家站运行时设置：法律页面开关、GA4 衡量 ID、法律页面主体信息与站点参数（币种、语言、业务日时区、备案号；公开，CDN 60 秒）")
+    @Operation(summary = "买家站运行时设置：法律页面开关、GA4 衡量 ID、法律页面主体信息与站点参数（币种、语言、业务日时区、备案号、登录方式；公开，CDN 60 秒）")
     @GetMapping("/settings")
     ResponseEntity<SiteSettingsResponse> settings() {
         String id = config.getString(GA4_ID_CONFIG, "").trim();
@@ -159,7 +166,8 @@ class SiteSettingsController {
                 text(ICP_NO_CONFIG),
                 text(PSB_NO_CONFIG),
                 text(SERVICE_PHONE_CONFIG),
-                text(SERVICE_HOURS_CONFIG));
+                text(SERVICE_HOURS_CONFIG),
+                auth.loginMethods());
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

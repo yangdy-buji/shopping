@@ -11,6 +11,8 @@ import com.yuanyuan.spi.messaging.EmailPort;
 import com.yuanyuan.spi.messaging.MessagingCapability;
 import com.yuanyuan.spi.messaging.MessagingProvider;
 import com.yuanyuan.spi.messaging.SendOutcome;
+import com.yuanyuan.spi.messaging.SmsMessage;
+import com.yuanyuan.spi.messaging.SmsPort;
 import com.yuanyuan.spi.tck.ContractSpec;
 import com.yuanyuan.spi.tck.PackageTck;
 import com.yuanyuan.spi.tck.payment.TckCallContexts;
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.TestInstance;
  *       鉴权失败 AUTH_FAILED；异常消息不含收件地址（用带地址的消息触发失败）
  *   <li>实现类、端口与 {@link EmailMessage} 的 {@code toString} 不含地址与正文
  *   <li>参数与凭证齐全时 health 为 UP、缺失时 DOWN，且 health 不连接供应商、不发信
+ *   <li>声明了 SMS 的包（中国站 cn-#27）：短信端口按同样的场景受理、终态拒绝、临时故障，异常与说明不含手机号、正文与模板变量（验证码）
  * </ul>
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -50,6 +53,15 @@ public abstract class MessagingProviderTck extends PackageTck {
 
     /** TCK 用的正文：同上。 */
     public static final String BODY = "TCK private body 7781";
+
+    /** TCK 用的手机号：同上（短信场景）。 */
+    public static final String SMS_RECIPIENT = "+8613800138000";
+
+    /** TCK 用的模板变量值（验证码）：同上。 */
+    public static final String SMS_CODE = "552177";
+
+    /** TCK 用的模板编码（通知模板编码）。 */
+    public static final String SMS_TEMPLATE = "AUTH_OTP";
 
     /** 「供应商」要模拟的场景。 */
     public enum Scenario {
@@ -111,6 +123,19 @@ public abstract class MessagingProviderTck extends PackageTck {
                 "<p>" + BODY + "</p>",
                 Map.of("List-Unsubscribe", "<https://tck.example.test/u?token=tck-token>"),
                 true);
+    }
+
+    /** 带手机号、正文、模板编码与验证码变量的事务短信。 */
+    public static SmsMessage smsMessage() {
+        return new SmsMessage(SMS_RECIPIENT, BODY, false, SMS_TEMPLATE, Map.of("code", SMS_CODE));
+    }
+
+    private boolean sendsSms() {
+        return provider().descriptor().declares(MessagingCapability.SMS.name());
+    }
+
+    private SmsPort sms() {
+        return provider().sms().orElseThrow();
     }
 
     private boolean sendsEmail() {
@@ -183,7 +208,55 @@ public abstract class MessagingProviderTck extends PackageTck {
         MessagingProvider p = provider();
         assertNoPersonalData(p.toString());
         p.email().ifPresent(e -> assertNoPersonalData(e.toString()));
+        p.sms().ifPresent(e -> assertNoPersonalData(e.toString()));
         assertNoPersonalData(message().toString());
+        assertNoPersonalData(smsMessage().toString());
+    }
+
+    @Test
+    public void smsDeclaredHasItsPortAndIsAccepted() {
+        if (!sendsSms()) {
+            return;
+        }
+        assertThat(provider().sms()).as("SMS declared, sms() present").isPresent();
+        simulate(Scenario.OK);
+        int before = deliveredCount();
+        SendOutcome outcome = sms().send(ctx(), smsMessage());
+        assertThat(outcome).isInstanceOf(SendOutcome.Accepted.class);
+        assertThat(((SendOutcome.Accepted) outcome).providerMessageId()).isNotBlank();
+        assertThat(deliveredCount()).isEqualTo(before + 1);
+    }
+
+    @Test
+    public void smsTerminalRejectionIsReturnedAndHidesThePhone() {
+        if (!sendsSms()) {
+            return;
+        }
+        simulate(Scenario.REJECTED);
+        SendOutcome outcome = sms().send(ctx(), smsMessage());
+        assertThat(outcome).isInstanceOf(SendOutcome.Rejected.class);
+        SendOutcome.Rejected r = (SendOutcome.Rejected) outcome;
+        assertThat(r.reasonCode()).isNotBlank();
+        assertNoPersonalData(r.detail());
+        assertNoPersonalData(r.toString());
+    }
+
+    @Test
+    public void smsTemporaryFailuresThrowRetryableWithoutThePhone() {
+        if (!sendsSms()) {
+            return;
+        }
+        SpiException temporary = smsError(Scenario.TEMPORARY);
+        assertThat(temporary.kind()).isIn(SpiException.Kind.RETRYABLE, SpiException.Kind.RATE_LIMITED);
+        assertNoPersonalData(temporary.getMessage());
+
+        SpiException unreachable = smsError(Scenario.UNREACHABLE);
+        assertThat(unreachable.kind()).as("unreachable").isEqualTo(SpiException.Kind.RETRYABLE);
+        assertNoPersonalData(unreachable.getMessage());
+
+        SpiException auth = smsError(Scenario.AUTH_FAILED);
+        assertThat(auth.kind()).as("authentication failure").isEqualTo(SpiException.Kind.AUTH_FAILED);
+        assertNoPersonalData(auth.getMessage());
     }
 
     @Test
@@ -205,6 +278,13 @@ public abstract class MessagingProviderTck extends PackageTck {
         return e;
     }
 
+    private SpiException smsError(Scenario s) {
+        simulate(s);
+        SpiException e = catchThrowableOfType(SpiException.class, () -> sms().send(ctx(), smsMessage()));
+        assertThat(e).as("sms send should throw SpiException for " + s).isNotNull();
+        return e;
+    }
+
     protected static void assertNoPersonalData(String text) {
         if (text == null) {
             return;
@@ -213,7 +293,10 @@ public abstract class MessagingProviderTck extends PackageTck {
                 .doesNotContain(RECIPIENT)
                 .doesNotContain("tck.private.person")
                 .doesNotContain(BODY)
-                .doesNotContain("tck-token");
+                .doesNotContain("tck-token")
+                .doesNotContain(SMS_RECIPIENT)
+                .doesNotContain("13800138000")
+                .doesNotContain(SMS_CODE);
     }
 
     private static String[] names(MessagingCapability... caps) {

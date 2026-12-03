@@ -26,6 +26,21 @@ export interface SiteSettings {
   site: SiteParams;
   /** 页脚备案与客服信息（sys_config site.icp-no 等，中国站必填，美国站留空不显示）。 */
   footer: SiteFooterInfo;
+  /** 买家登录方式（站点参数 shop.auth.login-methods，cn-#27）：登录页只显示列出的方式；后端不可用时为美国站缺省。 */
+  loginMethods: LoginMethod[];
+}
+
+export type LoginMethod = "email-otp" | "phone-otp" | "google" | "apple";
+
+const LOGIN_METHODS: readonly LoginMethod[] = ["email-otp", "phone-otp", "google", "apple"];
+
+export const DEFAULT_LOGIN_METHODS: LoginMethod[] = ["email-otp", "google", "apple"];
+
+/** 只留认识的方式；为空时回落缺省（不让登录页一个入口都没有）。 */
+export function parseLoginMethods(v: unknown): LoginMethod[] {
+  if (!Array.isArray(v)) return DEFAULT_LOGIN_METHODS;
+  const known = v.filter((m): m is LoginMethod => LOGIN_METHODS.includes(m as LoginMethod));
+  return known.length ? known : DEFAULT_LOGIN_METHODS;
 }
 
 export interface SiteParams {
@@ -76,6 +91,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   consent: DEFAULT_CONSENT_CONFIG,
   site: DEFAULT_SITE_PARAMS,
   footer: {},
+  loginMethods: DEFAULT_LOGIN_METHODS,
 };
 
 const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
@@ -128,6 +144,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         servicePhone: text(s?.servicePhone),
         serviceHours: text(s?.serviceHours),
       },
+      loginMethods: parseLoginMethods(s?.loginMethods),
     };
   } catch {
     return DEFAULT_SITE_SETTINGS;

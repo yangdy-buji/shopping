@@ -86,7 +86,8 @@ GLOBAL_MODULES = ("modules/platform-config",)
 # test_change_scope.py 守护与 app/pom.xml 一致。plugins/ 下不在此列的（_template）可按「相关」处理。
 DEFAULT_LOADED_PLUGINS = (
     "shop-plugin-payment-stripe", "shop-plugin-payment-paypal", "shop-plugin-tax-stripe", "shop-plugin-messaging-smtp",
-    "shop-plugin-logistics-easypost", "shop-plugin-support-stub", "shop-plugin-ai-claude", "shop-plugin-analytics-posthog",
+    "shop-plugin-messaging-aliyun-sms", "shop-plugin-logistics-easypost", "shop-plugin-support-stub", "shop-plugin-ai-claude",
+    "shop-plugin-analytics-posthog",
     "shop-plugin-supply-manual", "shop-plugin-trend-youtube", "shop-plugin-supply-cj", "shop-plugin-publish-ayrshare",
     "shop-plugin-publish-zernio",
 )

@@ -78,36 +78,68 @@ class BuyerAuthController {
         this.funnel = funnel;
     }
 
-    /** @param challengeToken 返回 RISK_CHALLENGE_REQUIRED（带 challengeProvider）后完成人机验证得到的令牌，可空 */
-    record SendOtpRequest(@NotBlank String email, String challengeToken) {}
+    /**
+     * 邮箱与手机号二选一（手机号为中国站 cn-#27，按站点参数 shop.auth.login-methods 开放）。
+     *
+     * @param challengeToken 返回 RISK_CHALLENGE_REQUIRED（带 challengeProvider）后完成人机验证得到的令牌，可空
+     */
+    record SendOtpRequest(String email, String phone, String challengeToken) {
+        @Override
+        public String toString() {
+            return "SendOtpRequest[email=***, phone=***]";
+        }
+    }
 
     /** challengeId 为字符串：雪花 id 超出 JavaScript 安全整数范围。 */
     record SendOtpResponse(String challengeId, int cooldownSeconds) {}
 
+    /** 邮箱与手机号二选一，须与发送时相同；marketingEmailOptIn 只对邮箱注册有效。 */
     record VerifyOtpRequest(
             @NotBlank String challengeId,
-            @NotBlank String email,
+            String email,
+            String phone,
             @NotBlank String code,
             Boolean marketingEmailOptIn,
-            String challengeToken) {}
+            String challengeToken) {
+        @Override
+        public String toString() {
+            return "VerifyOtpRequest[challengeId=" + challengeId + ", email=***, phone=***]";
+        }
+    }
 
     record BuyerSessionResponse(String userId, String displayName, boolean newlyRegistered) {}
 
     record SessionItem(String sessionId, String deviceLabel, String ipRegion, Instant createdAt, boolean current) {}
 
-    @Operation(summary = "发送邮箱验证码（60 秒冷却）")
+    @Operation(summary = "发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods）")
     @PostMapping("/otp/send")
     SendOtpResponse sendOtp(@Valid @RequestBody SendOtpRequest req, HttpServletRequest http, HttpServletResponse res) {
+        boolean byPhone = byPhone(req.email(), req.phone());
         String device = deviceId(http, res);
-        AuthApi.SendOtpResult r =
-                auth.sendOtp(new AuthApi.SendOtpCommand(req.email(), clientIp(http), device, req.challengeToken()));
+        AuthApi.SendOtpResult r = byPhone
+                ? auth.sendPhoneOtp(
+                        new AuthApi.SendPhoneOtpCommand(req.phone(), clientIp(http), device, req.challengeToken()))
+                : auth.sendOtp(new AuthApi.SendOtpCommand(req.email(), clientIp(http), device, req.challengeToken()));
         return new SendOtpResponse(String.valueOf(r.challengeId()), r.cooldownSeconds());
     }
 
-    @Operation(summary = "校验验证码并登录；邮箱未注册则同时注册")
+    @Operation(summary = "校验验证码并登录；邮箱或手机号未注册则同时注册")
     @PostMapping("/otp/verify")
     BuyerSessionResponse verifyOtp(
             @Valid @RequestBody VerifyOtpRequest req, HttpServletRequest http, HttpServletResponse res) {
+        if (byPhone(req.email(), req.phone())) {
+            AuthApi.BuyerLoginResult r = auth.verifyPhoneOtp(new AuthApi.VerifyPhoneOtpCommand(
+                    parseId(req.challengeId()),
+                    req.phone(),
+                    req.code(),
+                    LegalVersions.termsVersion(config),
+                    privacyVersion,
+                    clientIp(http),
+                    http.getHeader("User-Agent"),
+                    req.challengeToken()));
+            establish(r, http, res);
+            return new BuyerSessionResponse(String.valueOf(r.userId()), r.displayName(), r.newlyRegistered());
+        }
         AuthApi.BuyerLoginResult r = auth.verifyOtp(new AuthApi.VerifyOtpCommand(
                 parseId(req.challengeId()),
                 req.email(),
@@ -262,6 +294,17 @@ class BuyerAuthController {
 
     static String clientIp(HttpServletRequest http) {
         return http.getRemoteAddr();
+    }
+
+    /** 邮箱与手机号二选一：只给手机号走手机号验证码；两个都给按参数错误拒绝，都不给按邮箱为空处理。 */
+    private static boolean byPhone(String email, String phone) {
+        boolean hasEmail = email != null && !email.isBlank();
+        boolean hasPhone = phone != null && !phone.isBlank();
+        if (hasEmail && hasPhone) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT, CommonError.COMMON_INVALID_ARGUMENT.defaultMessage());
+        }
+        return hasPhone;
     }
 
     static long parseId(String id) {

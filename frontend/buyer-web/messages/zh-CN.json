@@ -53,5 +53,31 @@
       "serviceHotline": "客服电话 {phone}",
       "serviceHours": "服务时间 {hours}"
     }
+  },
+  "account": {
+    "loginForm": {
+      "confirmItsYou": "确认是本人",
+      "signInOrCreateAn": "登录或注册",
+      "forYourSecurityPleaseSign": "为了账号安全，请重新登录后继续。",
+      "thatDeviceHasBeenSigned": "该设备已退出登录。",
+      "email": "邮箱",
+      "phone": "手机号",
+      "continue": "获取验证码",
+      "byContinuingYouAgreeTo": "继续即表示你同意<link>用户协议</link>，并已阅读<link2>隐私政策</link2>与<link3>个人信息收集说明</link3>。",
+      "weSentA6Digit": "验证码已发送至 ",
+      "itExpiresIn10Minutes": "，10 分钟内有效。",
+      "verificationCode": "验证码",
+      "confirmAndSignIn": "确认并登录",
+      "signIn": "登录",
+      "useADifferentEmail": "换个邮箱",
+      "useADifferentPhone": "换个手机号",
+      "usePhoneInstead": "改用手机号登录",
+      "useEmailInstead": "改用邮箱登录",
+      "resendCode": "重新发送",
+      "or": "或",
+      "yourEmailFallback": "你的邮箱",
+      "challengeRequired": "请先完成下方的安全验证，再重试。",
+      "resendIn": "{seconds} 秒后可重发"
+    }
   }
 }

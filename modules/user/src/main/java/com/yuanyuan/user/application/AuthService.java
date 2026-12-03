@@ -5,11 +5,13 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.EmailAddresses;
+import com.yuanyuan.user.domain.PhoneNumbers;
 import com.yuanyuan.user.infrastructure.AdminAccountRow;
 import com.yuanyuan.user.infrastructure.RedisRateLimiter;
 import com.yuanyuan.user.infrastructure.UserIdentityMapper;
@@ -38,6 +40,7 @@ class AuthService implements AuthApi {
     private final RedisRateLimiter limiter;
     private final NotificationSendApi notifications;
     private final RiskGate risk;
+    private final LoginMethods loginMethods;
     private final Clock clock;
 
     AuthService(
@@ -50,6 +53,7 @@ class AuthService implements AuthApi {
             RedisRateLimiter limiter,
             NotificationSendApi notifications,
             RiskGate risk,
+            LoginMethods loginMethods,
             Clock clock) {
         this.otp = otp;
         this.accounts = accounts;
@@ -60,6 +64,7 @@ class AuthService implements AuthApi {
         this.limiter = limiter;
         this.notifications = notifications;
         this.risk = risk;
+        this.loginMethods = loginMethods;
         this.clock = clock;
     }
 
@@ -67,6 +72,7 @@ class AuthService implements AuthApi {
 
     @Override
     public SendOtpResult sendOtp(SendOtpCommand cmd) {
+        loginMethods.require(LoginMethods.EMAIL_OTP);
         String email = requireEmail(cmd.email());
         UserRow existing = accounts.findByEmail(email);
         long id = otp.send(
@@ -82,6 +88,7 @@ class AuthService implements AuthApi {
     /** 不在外层事务中：校验失败的计次必须落库，不能随异常回滚。注册在 UserAccounts 内单独成事务。 */
     @Override
     public BuyerLoginResult verifyOtp(VerifyOtpCommand cmd) {
+        loginMethods.require(LoginMethods.EMAIL_OTP);
         String email = requireEmail(cmd.email());
         UserRow u = accounts.findByEmail(email);
         if (u == null) {
@@ -110,6 +117,61 @@ class AuthService implements AuthApi {
         return new BuyerLoginResult(u.id, UserAccounts.displayName(u), false);
     }
 
+    // ---------- 手机号验证码（中国站 cn-#12、cn-#27） ----------
+
+    @Override
+    public List<String> loginMethods() {
+        return loginMethods.enabled();
+    }
+
+    @Override
+    public SendOtpResult sendPhoneOtp(SendPhoneOtpCommand cmd) {
+        loginMethods.require(LoginMethods.PHONE_OTP);
+        String phone = requirePhone(cmd.phone());
+        UserRow existing = accounts.findByPhone(phone);
+        long id = otp.sendSms(
+                phone,
+                PURPOSE_LOGIN,
+                cmd.ip(),
+                cmd.deviceId(),
+                existing == null ? 0 : existing.id,
+                cmd.challengeToken());
+        return new SendOtpResult(id, (int) OtpService.COOLDOWN.toSeconds());
+    }
+
+    /** 同邮箱验证码：不在外层事务中（校验失败的计次必须落库）；注册风控在消费验证码之前判定。 */
+    @Override
+    public BuyerLoginResult verifyPhoneOtp(VerifyPhoneOtpCommand cmd) {
+        loginMethods.require(LoginMethods.PHONE_OTP);
+        String phone = requirePhone(cmd.phone());
+        UserRow u = accounts.findByPhone(phone);
+        if (u == null) {
+            String target = OtpService.phoneHash(phone);
+            risk.require(
+                    new RiskApi.RiskAssessRequest(
+                            "signup-sms-" + cmd.challengeId() + "-" + Hashes.randomToken(8),
+                            RiskApi.RiskScene.SIGN_UP,
+                            "VISITOR",
+                            target,
+                            null,
+                            null,
+                            cmd.ip(),
+                            null,
+                            null,
+                            Map.of("phoneHash", target)),
+                    cmd.challengeToken());
+        }
+        otp.verifySms(cmd.challengeId(), phone, PURPOSE_LOGIN, cmd.code());
+        u = accounts.findByPhone(phone);
+        if (u == null) {
+            u = accounts.registerByPhone(phone, cmd.termsVersion(), cmd.privacyVersion(), cmd.ip(), cmd.userAgent());
+            return new BuyerLoginResult(u.id, UserAccounts.displayName(u), true);
+        }
+        accounts.ensureCanLogin(u);
+        accounts.markLogin(u, false);
+        return new BuyerLoginResult(u.id, UserAccounts.displayName(u), false);
+    }
+
     private static RiskApi.RiskAssessRequest signUp(String requestId, String email, String ip) {
         return new RiskApi.RiskAssessRequest(
                 requestId,
@@ -128,6 +190,7 @@ class AuthService implements AuthApi {
 
     @Override
     public SocialLoginResult socialLogin(SocialLoginCommand cmd) {
+        loginMethods.require(cmd.provider() == null ? "" : cmd.provider().toLowerCase(java.util.Locale.ROOT));
         UserIdentityRow identity = identities.selectOne(new QueryWrapper<UserIdentityRow>()
                 .eq("provider", cmd.provider())
                 .eq("provider_subject", cmd.subject()));
@@ -286,6 +349,17 @@ class AuthService implements AuthApi {
         LoginRecord rec = sessions.record(cmd);
         breakGlass.recordLogin(a, rec.authSessionId(), cmd.ip());
         return rec;
+    }
+
+    private static String requirePhone(String raw) {
+        String phone = PhoneNumbers.normalize(raw, SiteContext.chinaSite());
+        if (phone == null) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "user.phone"),
+                    Map.of("field", "phone"));
+        }
+        return phone;
     }
 
     private static String requireEmail(String raw) {

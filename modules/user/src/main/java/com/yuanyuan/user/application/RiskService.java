@@ -357,7 +357,7 @@ class RiskService implements RiskApi, DisposableBean {
         }
     }
 
-    /** 计频维度的身份哈希；ACCOUNT 维度对游客按邮箱计（同一邮箱反复发验证码 / 注册）。 */
+    /** 计频维度的身份哈希；ACCOUNT 维度对游客按邮箱计（同一邮箱反复发验证码 / 注册），短信按手机号哈希计。 */
     private String velocityHash(String dim, Map<BlockType, String> values, RiskAssessRequest req) {
         BlockType type = BlockType.valueOf(dim);
         String n = values.get(type);
@@ -366,6 +366,11 @@ class RiskService implements RiskApi, DisposableBean {
                 && req.email() != null
                 && !req.email().isBlank()) {
             n = "email:" + req.email().trim().toLowerCase(java.util.Locale.ROOT);
+        }
+        // 短信验证码的游客按手机号哈希计（cn-#27：请求不带邮箱，不带明文手机号）
+        String phoneHash = req.attributes() == null ? null : req.attributes().get("phoneHash");
+        if (n == null && type == BlockType.ACCOUNT && phoneHash != null && !phoneHash.isBlank()) {
+            n = "phone:" + phoneHash;
         }
         return n == null ? null : RiskValues.hash(keys.hmacKey(), type, n);
     }

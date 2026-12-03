@@ -405,7 +405,9 @@ class NotificationSendService implements NotificationSendApi {
                     tpl.category,
                     cmd.variables() == null ? null : cmd.variables().get("link"),
                     headers(channel, verdict.headers(), options),
-                    options.bizIdentity()));
+                    options.bizIdentity(),
+                    row.templateCode,
+                    cmd.variables()));
             finish(row, SENT, r.provider(), r.providerMessageId(), "");
         } catch (BizException e) {
             // 渠道明确拒绝（地址无效、未配置等）：终态 FAILED，不再重试

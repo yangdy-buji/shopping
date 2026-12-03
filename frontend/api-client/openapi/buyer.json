@@ -1457,7 +1457,7 @@
             "description": "OK"
           }
         },
-        "summary": "发送邮箱验证码（60 秒冷却）",
+        "summary": "发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods）",
         "tags": [
           "buyer-auth"
         ]
@@ -1488,7 +1488,7 @@
             "description": "OK"
           }
         },
-        "summary": "校验验证码并登录；邮箱未注册则同时注册",
+        "summary": "校验验证码并登录；邮箱或手机号未注册则同时注册",
         "tags": [
           "buyer-auth"
         ]
@@ -5689,7 +5689,7 @@
             "description": "OK"
           }
         },
-        "summary": "买家站运行时设置：法律页面开关、GA4 衡量 ID、法律页面主体信息与站点参数（币种、语言、业务日时区、备案号；公开，CDN 60 秒）",
+        "summary": "买家站运行时设置：法律页面开关、GA4 衡量 ID、法律页面主体信息与站点参数（币种、语言、业务日时区、备案号、登录方式；公开，CDN 60 秒）",
         "tags": [
           "buyer-site"
         ]
@@ -10750,13 +10750,12 @@
             "type": "string"
           },
           "email": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
           }
-        },
-        "required": [
-          "email"
-        ]
+        }
       },
       "SendOtpResponse": {
         "type": "object",
@@ -11076,6 +11075,12 @@
           },
           "locale": {
             "type": "string"
+          },
+          "loginMethods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "posthogHost": {
             "type": "string"
@@ -11672,17 +11677,18 @@
             "minLength": 1
           },
           "email": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "marketingEmailOptIn": {
             "type": "boolean"
+          },
+          "phone": {
+            "type": "string"
           }
         },
         "required": [
           "challengeId",
-          "code",
-          "email"
+          "code"
         ]
       },
       "VerifyResponse": {

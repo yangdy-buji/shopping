@@ -25,12 +25,35 @@ shop:
           logistics:
             providers: [kdniao]
           # 邮件仍经 messaging-smtp 接入包（通知的邮件路由 shop.messaging.routes.email=smtp，没有绑定时启动失败）；连接 smtp-main 的主机与账号来自
-          # 本部署的 MAIL_* 环境变量，中国站部署填境内邮件服务（§5.13 数据不出境）。短信 aliyun-sms 随 C2-1
+          # 本部署的 MAIL_* 环境变量，中国站部署填境内邮件服务（§5.13 数据不出境）。短信经 messaging-aliyun-sms 接入包（cn-#27），连接 aliyun-sms-main
           messaging:
             providers: [smtp, aliyun-sms]
             settings:
               smtp:
                 connection: smtp-main
+              aliyun-sms:
+                connection: aliyun-sms-main
+    connections:
+      # 阿里云短信（cn-#27）：签名与模板须先在阿里云控制台审核通过；templates 写“通知模板编码:阿里云模板号”，逗号分隔（如 AUTH_OTP:SMS_123456789）。
+      # AccessKey 用 RAM 子账号、只授 dysms:SendSms；部署时 secrets 文件加 SHOP_SECRET_<环境>_ALIYUN_SMS_ACCESS_KEY_ID / _SECRET
+      aliyun-sms-main:
+        provider: aliyun-sms
+        environment: ${ALIYUN_SMS_ENVIRONMENT:SANDBOX}
+        credentials:
+          accessKeyId: ${ALIYUN_SMS_ACCESS_KEY_ID_REF:secret:${shop.env}/aliyun-sms/access-key-id}
+          accessKeySecret: ${ALIYUN_SMS_ACCESS_KEY_SECRET_REF:secret:${shop.env}/aliyun-sms/access-key-secret}
+        settings:
+          endpoint: ${ALIYUN_SMS_ENDPOINT:https://dysmsapi.aliyuncs.com}
+          region-id: ${ALIYUN_SMS_REGION:cn-hangzhou}
+          sign-name: ${ALIYUN_SMS_SIGN_NAME:}
+          templates: ${ALIYUN_SMS_TEMPLATES:}
+          timeout-ms: ${ALIYUN_SMS_TIMEOUT_MS:5000}
+  # 买家登录方式（cn-#12、cn-#27）：中国站只开手机号验证码（微信登录随 C2-2）；站点设置接口下发同一列表，未开放的方式接口拒绝
+  auth:
+    login-methods: phone-otp
+  messaging:
+    routes:
+      sms: ${SMS_PROVIDER:aliyun-sms}
   # 站点初始化命令（site-init 角色）的参数
   site-init:
     disable-roots: [2b]
