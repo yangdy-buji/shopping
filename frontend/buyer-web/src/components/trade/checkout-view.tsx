@@ -9,7 +9,8 @@ import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { amount, track } from "@/lib/analytics";
-import { AddressForm, EMPTY_ADDRESS } from "@/components/account/address-form";
+import { AddressForm, useEmptyAddress } from "@/components/account/address-form";
+import { formatAddressWithName, isChinaAddress } from "@/lib/address";
 import { accountApi, type AddressResponse } from "@/lib/account";
 import { cardUnavailable, children, data, findAction, isZeroAmount, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData, qualifyingItemsHref } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
@@ -397,7 +398,7 @@ function AddressSection({ component, apply }: { component: PageComponent | undef
   const [addresses, setAddresses] = useState<AddressResponse[] | null>(null);
   const [adding, setAdding] = useState(false);
   const action = findAction(component, "SET_ADDRESS");
-  const d = data<{ addressId?: string; shipTo?: { name?: string; line1?: string; city?: string; state?: string; zip?: string } }>(component);
+  const d = data<{ addressId?: string; shipTo?: { name?: string; line1?: string; line2?: string; city?: string; state?: string; zip?: string; country?: string; district?: string } }>(component);
   useEffect(() => {
     accountApi.addresses().then(setAddresses, () => setAddresses([]));
   }, []);
@@ -406,7 +407,9 @@ function AddressSection({ component, apply }: { component: PageComponent | undef
       <h2 id="address-heading" className="font-semibold">{t("shippingAddress")}</h2>
       {d.shipTo ? (
         <p className="text-sm" data-testid="ship-to">
-          {d.shipTo.name}, {d.shipTo.line1}, {d.shipTo.city}, {d.shipTo.state} {d.shipTo.zip}
+          {d.shipTo.country === "CN"
+            ? formatAddressWithName({ ...d.shipTo, receiverName: d.shipTo.name, region: d.shipTo.state, postalCode: d.shipTo.zip })
+            : `${d.shipTo.name}, ${d.shipTo.line1}, ${d.shipTo.city}, ${d.shipTo.state} ${d.shipTo.zip}`}
         </p>
       ) : (
         <p className="text-sm text-danger-600">{t("pleaseAddAShippingAddress")}</p>
@@ -422,7 +425,7 @@ function AddressSection({ component, apply }: { component: PageComponent | undef
             <option value="" disabled>{t("chooseAnAddress")}</option>
             {addresses.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.address?.receiverName}, {a.address?.line1}, {a.address?.city} {a.address?.region}
+                {isChinaAddress(a.address) ? formatAddressWithName(a.address) : `${a.address?.receiverName}, ${a.address?.line1}, ${a.address?.city} ${a.address?.region}`}
               </option>
             ))}
           </select>
@@ -447,9 +450,10 @@ function AddressSection({ component, apply }: { component: PageComponent | undef
 /** 结算页新增地址：与地址簿同一校验流程（标准化建议 / 保持原样，变更 iteration-5 #735，UAT E12）。 */
 function NewAddress({ onSaved, onCancel }: { onSaved: (a: AddressResponse) => void; onCancel: () => void }) {
   const t = useTranslations("trade.checkoutView");
+  const empty = useEmptyAddress();
   return (
     <AddressForm
-      initial={{ ...EMPTY_ADDRESS }}
+      initial={empty}
       ariaLabel={t("addANewAddress")}
       onSave={async (address, verified) => onSaved(await accountApi.createAddress(address, verified, false))}
       onCancel={onCancel}

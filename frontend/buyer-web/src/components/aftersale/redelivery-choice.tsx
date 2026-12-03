@@ -7,6 +7,7 @@ import { accountApi, type AddressResponse } from "@/lib/account";
 import { aftersaleApi } from "@/lib/aftersale";
 import { useTranslations, useLocale } from "next-intl";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { formatAddressWithName, isChinaAddress } from "@/lib/address";
 
 /**
  * 包裹因地址问题退回（售后 RTS_CHOICE，动作 CHOOSE_REDELIVERY）：7 天内从地址簿选一个地址免费重发一次，或直接退款（变更 iteration-4 #382）。
@@ -57,7 +58,9 @@ export function RedeliveryChoice({ aftersaleNo, deadline, onDone }: { aftersaleN
         <label className="flex flex-col gap-1">{t("shipTo")}<select aria-label={t("shipTo")} value={addressId} onChange={(e) => setAddressId(e.target.value)} className="rounded border border-line p-2">
             {addresses.map((a) => (
               <option key={a.id} value={a.id}>
-                {[a.address?.receiverName, a.address?.line1, a.address?.city, a.address?.region, a.address?.postalCode].filter(Boolean).join(", ")}
+                {isChinaAddress(a.address)
+                  ? formatAddressWithName(a.address)
+                  : [a.address?.receiverName, a.address?.line1, a.address?.city, a.address?.region, a.address?.postalCode].filter(Boolean).join(", ")}
               </option>
             ))}
           </select>

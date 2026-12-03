@@ -21,10 +21,12 @@ import com.yuanyuan.user.infrastructure.UserMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.i18n.LocaleContextHolder;
 
 /** 中国站地址簿（设计 §5.5，变更 cn-#24）：按行政区划补齐省市区、手机号 11 位、只收中国地址，不调外部地址校验。 */
 class BuyerChinaAddressTest {
@@ -117,6 +119,22 @@ class BuyerChinaAddressTest {
                 .isInstanceOf(BizException.class)
                 .satisfies(e -> assertThat(fields(e))
                         .containsEntry("country", "We currently ship within the United States only."));
+    }
+
+    @Test
+    void fieldErrorsFollowTheRequestLocale() {
+        when(geo.path("330106")).thenReturn(Optional.of(new RegionPath("330106", "浙江省", "杭州市", "西湖区", true, true)));
+        LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+        try {
+            assertThatThrownBy(() -> cnSite.verifyAddress(input("12345", "330106", null)))
+                    .isInstanceOf(BizException.class)
+                    .satisfies(e -> assertThat(fields(e)).containsEntry("phone", "请填写 11 位中国大陆手机号。"));
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
+        assertThatThrownBy(() -> cnSite.verifyAddress(input("12345", "330106", null)))
+                .satisfies(e -> assertThat(fields(e))
+                        .containsEntry("phone", "Enter an 11-digit mainland China mobile number."));
     }
 
     @Test

@@ -41,6 +41,28 @@ public final class DefaultMessages {
         return text == null ? Optional.empty() : find(text.key(), text.args());
     }
 
+    /**
+     * 按指定语言的资源文件格式化（如 messages_zh_CN，缺的 key 回落基础文件；不回落 JVM 默认语言）。locale 为空同 {@link #find(MessageText)}。
+     * 给领域代码里随错误详情（字段错误）一起返回的文案用：错误体 message 仍由接口层 ShopMessages 按请求语言解析。
+     */
+    public static Optional<String> find(MessageText text, Locale locale) {
+        if (text == null) {
+            return Optional.empty();
+        }
+        if (locale == null || Locale.ROOT.equals(locale)) {
+            return find(text);
+        }
+        try {
+            ResourceBundle b =
+                    ResourceBundle.getBundle(BASENAME, locale, DefaultMessages.class.getClassLoader(), NO_FALLBACK);
+            return b.containsKey(text.key())
+                    ? Optional.of(format(b.getString(text.key()), text.args()))
+                    : Optional.empty();
+        } catch (MissingResourceException e) {
+            return Optional.empty();
+        }
+    }
+
     /** 与 Spring MessageSource（alwaysUseMessageFormat）相同的格式化。 */
     public static String format(String pattern, List<String> args) {
         Object[] a = args == null ? new Object[0] : args.toArray();

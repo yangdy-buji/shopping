@@ -9,6 +9,7 @@ import { tradeApi, type AddressChangePreview } from "@/lib/trade";
 import { MoneyText } from "./parts";
 import { useTranslations, useLocale } from "next-intl";
 import type { Translator } from "@/i18n/types";
+import { formatAddressWithName, isChinaAddress } from "@/lib/address";
 
 /** 试算不可改原因码（交易 AddressChangePlanner）。 */
 export type AddressReasonCode =
@@ -44,6 +45,7 @@ function reasonText(code: string | undefined, t: Translator<"trade.addressChange
 
 function line(a: AddressResponse): string {
   const d = a.address;
+  if (isChinaAddress(d)) return formatAddressWithName(d);
   return [d?.receiverName, d?.line1, d?.line2, d?.city, `${d?.region ?? ""} ${d?.postalCode ?? ""}`.trim()]
     .filter((x) => x && x.length > 0)
     .join(", ");

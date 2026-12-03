@@ -2,7 +2,7 @@
 
 import { ApiError } from "@yuanyuan/api-client";
 import { useCallback, useEffect, useState } from "react";
-import { AddressForm, EMPTY_ADDRESS, oneLine } from "@/components/account/address-form";
+import { AddressForm, oneLine, useEmptyAddress } from "@/components/account/address-form";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { accountApi, type AddressDto, type AddressResponse } from "@/lib/account";
@@ -14,6 +14,7 @@ type Editing = { id?: string; version?: number; isDefault: boolean; address: Add
 export function AddressBook() {
   const tg = useTranslations("common");
   const t = useTranslations("account.addressBook");
+  const empty = useEmptyAddress();
   const [items, setItems] = useState<AddressResponse[] | null>(null);
   const [loadError, setLoadError] = useState<unknown>();
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -54,7 +55,7 @@ export function AddressBook() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">{t("yourAddresses")}</h1>
         {!editing && items.length < 20 && (
-          <Button onClick={() => setEditing({ isDefault: items.length === 0, address: { ...EMPTY_ADDRESS } })}>{t("addAddress")}</Button>
+          <Button onClick={() => setEditing({ isDefault: items.length === 0, address: { ...empty } })}>{t("addAddress")}</Button>
         )}
       </div>
       {error && !editing && (
@@ -85,7 +86,7 @@ export function AddressBook() {
               </p>
               <p className="text-sm text-ink-muted">{oneLine(a.address)}</p>
               <div className="mt-3 flex gap-3 text-sm">
-                <button className="underline" onClick={() => setEditing({ id: a.id, version: a.version, isDefault: a.isDefault ?? false, address: { ...EMPTY_ADDRESS, ...a.address } })}>{t("edit")}</button>
+                <button className="underline" onClick={() => setEditing({ id: a.id, version: a.version, isDefault: a.isDefault ?? false, address: { ...empty, ...a.address } })}>{t("edit")}</button>
                 <button className="underline" onClick={() => remove(a.id!)}>{t("delete")}</button>
               </div>
             </li>

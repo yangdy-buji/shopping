@@ -155,6 +155,8 @@
 
 **实现（C0-5，cn-#24）**：站点参数 `shop.site.country`（US / CN）决定地址校验分支，每个站点只收本国地址；`delivery_order` 复用已有的 `receiver_city`，只加 `receiver_province`、`receiver_district`、`receiver_region_code`，中国地址 `receiver_state` 写空串；`geo_region` 归 user 模块，中国地址以 `regionCode` 查表（必须是启用的末级），省市区名称以表为准；联动接口公开、缓存 1 小时；物流与税契约版本号不升（新字段可空）。单位工具 `com.yuanyuan.common.unit.Units`。行政区划数据待下载种入；`NEAREST_PROVINCE` 随 C3-3。
 
+**实现（C4-2a，cn-#43）**：买家站地址表单按站点国家（根布局下发的站点参数）切换：中国站为收货人、11 位手机号、省 / 市 / 区三级下拉（选到末级得到区划码，没有区一级的市选到市即可）、详细地址、邮编选填；保存前的校验在中国地址上只按行政区划校验并补齐名称，通过即保存。地址统一显示为“省 市 区 详细地址”（直辖市只写一次）。后端中国地址字段错误按请求语言返回（中国站为中文）。行政区划全量数据仍待下载种入。
+
 ### 5.6 支付
 
 **现状**：契约 `shop-spi-payment` 1.0；`MethodType` 为 CARD / APPLE_PAY / GOOGLE_PAY / PAYPAL / US_BANK_ACCOUNT，`FrontAction.Type` 为 CLIENT_SECRET / REDIRECT_URL / NONE；`provider_route`（条件含币种，无身份列）与 `ChannelRouter`（内置 USD 回落）选渠道；身份决定允许哪些提供方。

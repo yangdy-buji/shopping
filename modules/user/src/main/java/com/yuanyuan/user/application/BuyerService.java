@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -347,8 +348,11 @@ class BuyerService implements BuyerApi {
                 path.code());
     }
 
+    /** 中国地址字段错误按请求语言（中国站为 zh-CN，cn-#43）；不在请求里（任务、单测）用英文基础文件。 */
     private static String text(String key, String fallback) {
-        return DefaultMessages.find(MessageText.of(key)).orElse(fallback);
+        var ctx = LocaleContextHolder.getLocaleContext();
+        java.util.Locale locale = ctx == null ? null : ctx.getLocale();
+        return DefaultMessages.find(MessageText.of(key), locale).orElse(fallback);
     }
 
     private static BizException invalid(Map<String, Object> fields) {
