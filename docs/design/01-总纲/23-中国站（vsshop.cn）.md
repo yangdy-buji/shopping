@@ -177,6 +177,8 @@
 
 **实现（C3-2，cn-#32）**：接入包 `payment-alipay`（非关键）走开放平台经典网关、公钥模式 RSA2。网页下单后服务端本地签好电脑网站支付的跳转地址（前端动作 REDIRECT_URL），买家整页跳到支付宝收银台，付款后带回结果页；支付宝在买家打开地址时才建单，所以之前查单按等待付款处理；地址 30 分钟过期，每次点支付另签新地址并取消旧尝试。小程序与 App 不出支付宝。异步通知（表单）验签后回 `success`：支付契约 1.1 追加 `ParsedWebhook.ackBody`，web-hook 原样回 text/plain。退款以应答 fund_change 与退款查询为准；对账取交易账单 zip（GBK），跨北京日两份，开关 `payment.reconcile.alipay` 缺省关。漏回调兜底与结果页主动查单同微信支付。手机网站支付（wap.pay）的入口随 C4-2 支付页。
 
+**实现（C3-3d，cn-#36）**：交易在父单全部实物子单发货后，把带运单号的正向包裹交给支付登记上传；支付只对小程序内付款（JSAPI）成功的尝试登记（网页扫码不上传），事务提交后经支付契约 1.2 的发货信息端口上传，失败按退避重试、用完记失败，后台 `GET /api/admin/v1/payment/shipping-uploads` 列出并可重试。快递编码映射放在微信支付连接参数 `express-codes`（不另建表），只内置经文档核实的韵达 YD，其余拿到小程序后用 get_delivery_list 核对再配；映射不到的不发送。接口凭据用 stable_token 普通模式，与小程序登录共用 AppID 互不影响。自提、虚拟商品与补发重传随后续切片。
+
 ### 5.7 物流
 
 **现状**：契约 `shop-spi-logistics` 1.0（`ShippingProvider`：carriers、rates、labels、tracking、handover、addresses、webhooks），`Parcel` 为英制，`RateQuote.rate` 为 Money；接入包 EasyPost（模拟服务验证）；运费模板、包邮规则、分区运费是表配置。

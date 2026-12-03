@@ -281,6 +281,11 @@ class CnSiteIntegrationTest {
         r.add(c + "credentials.merchantPrivateKey", () -> "env:test.wechatpay.merchantkey");
         r.add(c + "credentials.apiV3Key", () -> "env:test.wechatpay.apiv3key");
         r.add(c + "credentials.wechatpayPublicKey", () -> "env:test.wechatpay.publickey");
+        // 小程序发货信息录入（C3-3d，cn-#36）：服务端接口同一个桩；只配顺丰的微信编码
+        r.add(c + "settings.mp-base-url", WECHATPAY::baseUrl);
+        r.add(c + "settings.express-codes", () -> "SF=SF");
+        r.add(c + "credentials.miniProgramAppSecret", () -> "env:test.wechatpay.mpsecret");
+        r.add("test.wechatpay.mpsecret", () -> "mp-secret");
         r.add(
                 "test.wechatpay.merchantkey",
                 () -> pem("PRIVATE KEY", WECHATPAY_MERCHANT.getPrivate().getEncoded()));
@@ -378,6 +383,12 @@ class CnSiteIntegrationTest {
 
     @Autowired
     com.yuanyuan.payment.application.PaymentCompensation compensation;
+
+    @Autowired
+    com.yuanyuan.payment.api.PaymentShippingApi shippingUploads;
+
+    @Autowired
+    com.yuanyuan.payment.application.ShippingInfoService shippingJob;
 
     @Autowired
     com.yuanyuan.common.paytoken.PayTokenSigner payTokenSigner;
@@ -656,6 +667,124 @@ class CnSiteIntegrationTest {
     }
 
     /**
+     * 小程序发货信息上传（C3-3d，cn-#36）：小程序内微信支付（JSAPI）付款成功的父单登记后在提交后上传——按商户号 + 商户订单号、付款人 openid
+     * 现查、顺丰带掩码联系方式；重复登记不再上传；网页扫码（Native）的父单不登记；微信系统繁忙（-1）按退避重试后成功；没配微信编码的快递公司
+     * 不发送、记 FAILED，后台列表可见、重试仍失败。
+     */
+    @Test
+    void miniProgramOrdersUploadShippingInfoOnceWithRetry() {
+        java.util.Currency cny = java.util.Currency.getInstance("CNY");
+        java.util.function.BiFunction<String, String, com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand> start =
+                (parent, openid) -> new com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand(
+                        parent + ":req",
+                        payTokenSigner.signed(new com.yuanyuan.common.paytoken.PayableToken(
+                                parent,
+                                com.yuanyuan.common.paytoken.PayerType.BUYER,
+                                990_201L,
+                                com.yuanyuan.common.Money.of("20.00", cny),
+                                "NORMAL",
+                                Instant.now().plusSeconds(3 * 3600),
+                                Instant.now(),
+                                null)),
+                        com.yuanyuan.payment.api.PaymentMethodType.WECHAT_PAY,
+                        null,
+                        false,
+                        "1.2.3.4",
+                        "sess",
+                        "vsshop.2c",
+                        openid,
+                        openid == null ? "web" : "miniprogram");
+        java.util.function.Function<String, String> paid = parent -> {
+            var txn = payment.startPayment(start.apply(parent, parent.endsWith("N") ? null : "oSHIP9"));
+            WECHATPAY.pay(txn.txnNo());
+            org.awaitility.Awaitility.await()
+                    .atMost(java.time.Duration.ofSeconds(10))
+                    .untilAsserted(
+                            () -> assertThat(payment.syncByParentOrder(parent).status())
+                                    .isEqualTo(com.yuanyuan.payment.api.PayOrderStatus.PAID));
+            return txn.txnNo();
+        };
+        jdbc.sql(
+                        "INSERT IGNORE INTO user_wechat_openid (id, user_id, app, app_id, openid, created_at, updated_at)"
+                                + " VALUES (990201, 990201, 'miniprogram', 'wxTESTMP', 'oSHIP9', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .update();
+        var sf = List.of(new com.yuanyuan.payment.api.PaymentShippingApi.ShippingPackage(
+                "SF1234567890", "SF", "保温杯*1", "+86-138****1234"));
+        java.util.function.Function<String, Map<String, Object>> row = txn -> jdbc.sql(
+                        "SELECT status, attempts, last_code, next_retry_at FROM pay_shipping_upload WHERE txn_no = :t")
+                .param("t", txn)
+                .query()
+                .singleRow();
+
+        // 小程序付款：登记即上传一次
+        String txn1 = paid.apply("PCNSHIP1");
+        int before = WECHATPAY.uploads().size();
+        assertThat(shippingUploads.requestShippingUpload(
+                        new com.yuanyuan.payment.api.PaymentShippingApi.ShippingUploadRequest(
+                                "PCNSHIP1", "EXPRESS", sf)))
+                .isEqualTo(com.yuanyuan.payment.api.PaymentShippingApi.RequestOutcome.REQUESTED);
+        assertThat(row.apply(txn1).get("status")).isEqualTo("UPLOADED");
+        assertThat(WECHATPAY.uploads()).hasSize(before + 1);
+        WechatPayStub.Call up = WECHATPAY.uploads().getLast();
+        assertThat(up.path()).endsWith("access_token=MPTOKEN");
+        assertThat(up.body())
+                .contains("\"mchid\":\"1900000001\"")
+                .contains("\"out_trade_no\":\"" + txn1 + "\"")
+                .contains("\"express_company\":\"SF\"")
+                .contains("\"tracking_no\":\"SF1234567890\"")
+                .contains("\"receiver_contact\":\"+86-138****1234\"")
+                .contains("\"openid\":\"oSHIP9\"")
+                .contains("+08:00");
+        // 重复登记（另一子单的发货事件）：不再上传
+        assertThat(shippingUploads.requestShippingUpload(
+                        new com.yuanyuan.payment.api.PaymentShippingApi.ShippingUploadRequest(
+                                "PCNSHIP1", "EXPRESS", sf)))
+                .isEqualTo(com.yuanyuan.payment.api.PaymentShippingApi.RequestOutcome.ALREADY_REQUESTED);
+        assertThat(WECHATPAY.uploads()).hasSize(before + 1);
+
+        // 网页扫码付款：不登记
+        paid.apply("PCNSHIP2N");
+        assertThat(shippingUploads.requestShippingUpload(
+                        new com.yuanyuan.payment.api.PaymentShippingApi.ShippingUploadRequest(
+                                "PCNSHIP2N", "EXPRESS", sf)))
+                .isEqualTo(com.yuanyuan.payment.api.PaymentShippingApi.RequestOutcome.NOT_APPLICABLE);
+
+        // 微信系统繁忙：留在 PENDING 并排到 1 分钟后；到期后定时任务重试成功
+        String txn3 = paid.apply("PCNSHIP3");
+        WECHATPAY.uploadErrcodes.add(-1L);
+        shippingUploads.requestShippingUpload(
+                new com.yuanyuan.payment.api.PaymentShippingApi.ShippingUploadRequest("PCNSHIP3", "EXPRESS", sf));
+        assertThat(row.apply(txn3)).containsEntry("status", "PENDING").containsEntry("last_code", "-1");
+        jdbc.sql(
+                        "UPDATE pay_shipping_upload SET next_retry_at = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE txn_no = :t")
+                .param("t", txn3)
+                .update();
+        shippingJob.uploadDue();
+        assertThat(row.apply(txn3).get("status")).isEqualTo("UPLOADED");
+        assertThat(((Number) row.apply(txn3).get("attempts")).intValue()).isEqualTo(2);
+
+        // 京东没配微信编码：不发送、记 FAILED；后台列表可见，重试仍失败（配好 express-codes 后重试才会成功）
+        String txn4 = paid.apply("PCNSHIP4");
+        int sent = WECHATPAY.uploads().size();
+        shippingUploads.requestShippingUpload(new com.yuanyuan.payment.api.PaymentShippingApi.ShippingUploadRequest(
+                "PCNSHIP4",
+                "EXPRESS",
+                List.of(new com.yuanyuan.payment.api.PaymentShippingApi.ShippingPackage(
+                        "JD0001", "JD", "茶杯*2", null))));
+        assertThat(row.apply(txn4))
+                .containsEntry("status", "FAILED")
+                .containsEntry("last_code", "EXPRESS_CODE_MISSING");
+        assertThat(WECHATPAY.uploads()).hasSize(sent);
+        assertThat(shippingUploads.listShippingUploads("FAILED", 50))
+                .extracting(com.yuanyuan.payment.api.PaymentShippingApi.ShippingUploadView::txnNo)
+                .contains(txn4)
+                .doesNotContain(txn1);
+        assertThat(shippingUploads.retryShippingUpload(txn4, 1L).status()).isIn("PENDING", "FAILED");
+        assertThat(row.apply(txn4).get("status")).isEqualTo("FAILED");
+        assertThat(((Number) row.apply(txn4).get("attempts")).intValue()).isEqualTo(2);
+    }
+
+    /**
      * 收银台接入微信支付（C3-1c，cn-#31）：经真实接入包与微信支付桩——网页走 Native 下发二维码、同额重复发起复用不再建单；小程序带 openid
      * 走 JSAPI 下发调起参数包；回调丢失时结果页主动查单（syncByParentOrder）推进为已支付；兜底任务覆盖已下发前端动作仍为 CREATED 的尝试，
      * 未支付时只刷新 updated_at。
@@ -691,8 +820,9 @@ class CnSiteIntegrationTest {
         assertThat(web.provider()).isEqualTo("wechatpay");
         assertThat(web.frontAction().type()).isEqualTo("QR_CODE");
         assertThat(web.frontAction().value()).isEqualTo("weixin://wxpay/bizpayurl?pr=" + web.txnNo());
+        // 只看本测试的父单（同一个桩也服务其他测试）
         assertThat(WECHATPAY.calls)
-                .filteredOn(c -> c.path().endsWith("/native"))
+                .filteredOn(c -> c.path().endsWith("/native") && c.body().contains("订单 PCNWX1\""))
                 .singleElement()
                 .satisfies(c -> assertThat(c.body())
                         .contains("\"out_trade_no\":\"" + web.txnNo() + "\"")
@@ -702,7 +832,9 @@ class CnSiteIntegrationTest {
         var again = payment.startPayment(start.apply("PCNWX1", new String[] {null, "web"}));
         assertThat(again.txnNo()).isEqualTo(web.txnNo());
         assertThat(again.frontAction()).isEqualTo(web.frontAction());
-        assertThat(WECHATPAY.creates("native")).isEqualTo(1);
+        assertThat(WECHATPAY.calls)
+                .filteredOn(c -> c.path().endsWith("/native") && c.body().contains("订单 PCNWX1\""))
+                .hasSize(1);
 
         // 未付款时主动查单不推进；付款后回调丢失，结果页主动查单推进为已支付
         assertThat(payment.syncByParentOrder("PCNWX1").status())
@@ -727,7 +859,7 @@ class CnSiteIntegrationTest {
                 .contains("\"signType\":\"RSA\"")
                 .contains("paySign");
         assertThat(WECHATPAY.calls)
-                .filteredOn(c -> c.path().endsWith("/jsapi"))
+                .filteredOn(c -> c.path().endsWith("/jsapi") && c.body().contains("订单 PCNWX2\""))
                 .singleElement()
                 .satisfies(c ->
                         assertThat(c.body()).contains("\"openid\":\"oPAYER2\"").contains("wxTESTMP"));

@@ -6020,6 +6020,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/payment/shipping-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 小程序发货信息上传记录（status：PENDING / UPLOADED / FAILED，缺省 FAILED；ALL = 全部），新的在前，最多 200 条 */
+        get: operations["listShippingUploads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/shipping-uploads/{txnNo}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 失败的发货信息上传重新上传（修好快递编码映射 / 小程序配置后使用） */
+        post: operations["retryShippingUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/prices/approvals": {
         parameters: {
             query?: never;
@@ -17067,6 +17101,25 @@ export interface components {
         ShipTrackingUpdate: {
             carrierCode: string;
             trackingNo: string;
+        };
+        ShippingUploadView: {
+            /** Format: int32 */
+            attempts?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            lastCode?: string;
+            lastMessage?: string;
+            logisticsType?: string;
+            /** Format: date-time */
+            nextRetryAt?: string;
+            /** Format: int32 */
+            packageCount?: number;
+            parentOrderNo?: string;
+            provider?: string;
+            status?: string;
+            txnNo?: string;
+            /** Format: date-time */
+            uploadedAt?: string;
         };
         ShortLinkResponse: {
             /** Format: int64 */
@@ -28351,6 +28404,51 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PayRefundDetail"];
+                };
+            };
+        };
+    };
+    listShippingUploads: {
+        parameters: {
+            query?: {
+                status?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShippingUploadView"][];
+                };
+            };
+        };
+    };
+    retryShippingUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txnNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShippingUploadView"];
                 };
             };
         };

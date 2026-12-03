@@ -1,0 +1,160 @@
+package com.yuanyuan.trade.application.order;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
+import com.yuanyuan.fulfillment.api.Direction;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.payment.api.PaymentShippingApi;
+import com.yuanyuan.trade.infrastructure.OrderItemRow;
+import com.yuanyuan.trade.infrastructure.TradeOrderRow;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+/** 小程序发货信息上传的编排（cn-#36）：父单全部实物子单发完才登记；补发、退货、无运单号的包裹不参与；联系方式掩码。 */
+class WechatShippingListenerTest {
+
+    private final OrderLines orders = mock(OrderLines.class);
+    private final FulfillmentApi fulfillment = mock(FulfillmentApi.class);
+    private final PaymentShippingApi shipping = mock(PaymentShippingApi.class);
+    private final WechatShippingListener listener =
+            new WechatShippingListener(mock(ConsumedEventGuard.class), orders, fulfillment, shipping);
+
+    private static TradeOrderRow order(String no, FulfillmentType type, String status) {
+        TradeOrderRow o = new TradeOrderRow();
+        o.orderNo = no;
+        o.parentOrderNo = "P1";
+        o.fulfillmentType = type;
+        o.status = status;
+        o.receiverSnapshot =
+                com.yuanyuan.trade.infrastructure.TradeJson.write(new com.yuanyuan.trade.api.ReceiverSnapshot(
+                        "张三",
+                        "13812341234",
+                        null,
+                        "文三路 1 号",
+                        null,
+                        "杭州市",
+                        "浙江省",
+                        "310000",
+                        "CN",
+                        true,
+                        false,
+                        false,
+                        null,
+                        null,
+                        "西湖区",
+                        "330106"));
+        return o;
+    }
+
+    private static FulfillmentApi.DeliveryView delivery(String no, String orderNo, String type, DeliveryStatus status) {
+        return new FulfillmentApi.DeliveryView(
+                no, orderNo, 1L, 1L, null, type, status, null, null, false, 1, null, null, null, null, null, List.of());
+    }
+
+    private static FulfillmentApi.PackageView pkg(String bizNo, Direction dir, String carrier, String tracking) {
+        return new FulfillmentApi.PackageView(
+                "PK-" + bizNo + "-" + tracking,
+                dir,
+                bizNo,
+                carrier,
+                null,
+                tracking,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                false,
+                false,
+                List.of(new FulfillmentApi.PackageItemView(11L, Quantity.of(2))));
+    }
+
+    private static OrderItemRow item() {
+        OrderItemRow i = new OrderItemRow();
+        i.itemId = 11L;
+        i.title = "保温杯";
+        return i;
+    }
+
+    @Test
+    void registersTrackedOutboundPackagesOnceEveryPhysicalSubOrderShipped() {
+        when(orders.ordersOf("P1"))
+                .thenReturn(List.of(
+                        order("O1", FulfillmentType.PHYSICAL, "SHIPPED"),
+                        order("O2", null, "WAIT_SHIP"),
+                        order("O3", FulfillmentType.VOUCHER, "COMPLETED"),
+                        order("O4", FulfillmentType.PHYSICAL, "CLOSED")));
+        when(orders.itemsOf("O1")).thenReturn(List.of(item()));
+        when(orders.itemsOf("O2")).thenReturn(List.of(item()));
+        when(fulfillment.listDeliveries("O1"))
+                .thenReturn(List.of(
+                        delivery("D1", "O1", "NORMAL", DeliveryStatus.SHIPPED),
+                        delivery("D1R", "O1", "RESHIP", DeliveryStatus.PENDING_LABEL),
+                        delivery("D1X", "O1", "NORMAL", DeliveryStatus.CANCELLED)));
+        when(fulfillment.listDeliveries("O2"))
+                .thenReturn(List.of(delivery("D2", "O2", "NORMAL", DeliveryStatus.DELIVERED)));
+        when(fulfillment.listPackages("O1"))
+                .thenReturn(List.of(
+                        pkg("D1", Direction.OUTBOUND, "SF", "SF001"),
+                        pkg("D1R", Direction.OUTBOUND, "SF", "SF009"),
+                        pkg("AS1", Direction.RETURN, "SF", "SF777")));
+        when(fulfillment.listPackages("O2"))
+                .thenReturn(
+                        List.of(pkg("D2", Direction.OUTBOUND, "YD", "YD002"), pkg("D2", Direction.OUTBOUND, "YD", "")));
+        when(shipping.requestShippingUpload(any())).thenReturn(PaymentShippingApi.RequestOutcome.REQUESTED);
+
+        listener.request("P1");
+
+        ArgumentCaptor<PaymentShippingApi.ShippingUploadRequest> c =
+                ArgumentCaptor.forClass(PaymentShippingApi.ShippingUploadRequest.class);
+        verify(shipping).requestShippingUpload(c.capture());
+        assertThat(c.getValue().logisticsType()).isEqualTo("EXPRESS");
+        assertThat(c.getValue().packages())
+                .containsExactly(
+                        new PaymentShippingApi.ShippingPackage("SF001", "SF", "保温杯*2", "+86-138****1234"),
+                        new PaymentShippingApi.ShippingPackage("YD002", "YD", "保温杯*2", "+86-138****1234"));
+    }
+
+    @Test
+    void waitsWhileAnotherPhysicalSubOrderIsStillUnshipped() {
+        when(orders.ordersOf("P1"))
+                .thenReturn(List.of(
+                        order("O1", FulfillmentType.PHYSICAL, "SHIPPED"),
+                        order("O2", FulfillmentType.PHYSICAL, "WAIT_SHIP")));
+        when(orders.itemsOf("O1")).thenReturn(List.of(item()));
+        when(fulfillment.listDeliveries("O1"))
+                .thenReturn(List.of(delivery("D1", "O1", "NORMAL", DeliveryStatus.SHIPPED)));
+        when(fulfillment.listPackages("O1")).thenReturn(List.of(pkg("D1", Direction.OUTBOUND, "SF", "SF001")));
+        when(fulfillment.listDeliveries("O2"))
+                .thenReturn(List.of(delivery("D2", "O2", "NORMAL", DeliveryStatus.LABELED)));
+
+        listener.request("P1");
+
+        verify(shipping, never()).requestShippingUpload(any());
+    }
+
+    @Test
+    void ordersWithoutATrackedPackageAreNotRegistered() {
+        when(orders.ordersOf("P1")).thenReturn(List.of(order("O1", FulfillmentType.PHYSICAL, "SHIPPED")));
+        when(fulfillment.listDeliveries("O1"))
+                .thenReturn(List.of(delivery("D1", "O1", "NORMAL", DeliveryStatus.SHIPPED)));
+        when(fulfillment.listPackages("O1")).thenReturn(List.of());
+
+        listener.request("P1");
+
+        verify(shipping, never()).requestShippingUpload(any());
+    }
+}

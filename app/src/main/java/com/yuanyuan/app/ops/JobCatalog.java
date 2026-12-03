@@ -49,6 +49,7 @@ class JobCatalog {
             "payment.channel-event-retry",
             "payment.reconcile",
             "payment.dispute-evidence-reminder",
+            "payment.shipping-info-upload",
             "trade.pay-timeout-close",
             "trade.auto-complete",
             "trade.tax-recalc",

@@ -283,4 +283,25 @@ final class PaymentSpiMappings {
     private static <E extends Enum<E>> List<String> names(Class<E> type) {
         return java.util.Arrays.stream(type.getEnumConstants()).map(Enum::name).toList();
     }
+
+    /** 发货信息上传（cn-#36）：物流方式按名称映射，未知按快递。 */
+    static com.yuanyuan.spi.payment.ShippingInfoRequest shippingInfo(
+            com.yuanyuan.channel.payment.api.ChannelPaymentApi.ShippingUploadCommand cmd) {
+        com.yuanyuan.spi.payment.ShippingInfoRequest.LogisticsType type;
+        try {
+            type = com.yuanyuan.spi.payment.ShippingInfoRequest.LogisticsType.valueOf(cmd.logisticsType());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            type = com.yuanyuan.spi.payment.ShippingInfoRequest.LogisticsType.EXPRESS;
+        }
+        return new com.yuanyuan.spi.payment.ShippingInfoRequest(
+                cmd.channelPaymentId(),
+                cmd.payerOpenId(),
+                type,
+                cmd.allDelivered(),
+                cmd.packages().stream()
+                        .map(p -> new com.yuanyuan.spi.payment.ShippingInfoRequest.ShippingPackage(
+                                p.trackingNo(), p.carrierCode(), p.itemDesc(), p.receiverContact()))
+                        .toList(),
+                cmd.uploadTime());
+    }
 }

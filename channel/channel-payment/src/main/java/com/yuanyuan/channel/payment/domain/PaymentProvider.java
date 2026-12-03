@@ -88,6 +88,12 @@ public interface PaymentProvider {
         throw new BizException(ChannelPaymentError.CHANNEL_PAYMENT_PROVIDER_UNKNOWN);
     }
 
+    /** 小程序发货信息上传（cn-#36）；不支持的提供方返回 REJECTED（UNSUPPORTED）。 */
+    default ChannelPaymentApi.ShippingUploadResult uploadShippingInfo(ChannelPaymentApi.ShippingUploadCommand cmd) {
+        return new ChannelPaymentApi.ShippingUploadResult(
+                "REJECTED", "UNSUPPORTED", "provider has no shipping info port");
+    }
+
     /** 验签并解析；验签失败抛 CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID。 */
     ParsedWebhook parseWebhook(Map<String, String> headers, byte[] body);
 

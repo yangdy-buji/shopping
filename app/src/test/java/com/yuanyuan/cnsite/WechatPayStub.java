@@ -42,6 +42,8 @@ final class WechatPayStub {
             throw new IllegalStateException(e);
         }
         server.createContext("/v3/pay/transactions/", this::handle);
+        server.createContext("/cgi-bin/stable_token", this::mp);
+        server.createContext("/wxa/sec/order/upload_shipping_info", this::mp);
         server.start();
     }
 
@@ -58,10 +60,35 @@ final class WechatPayStub {
         return states.get(outTradeNo);
     }
 
-    long creates(String kind) {
+    /** 小程序发货信息录入依次返回的 errcode（cn-#36）；空了返回 0。 */
+    final java.util.Queue<Long> uploadErrcodes = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /** 小程序服务端接口（cn-#36）：stable_token 回固定令牌，upload_shipping_info 按 {@link #uploadErrcodes} 回 errcode。 */
+    private void mp(HttpExchange ex) throws IOException {
+        String path = ex.getRequestURI().getPath();
+        String query = ex.getRequestURI().getRawQuery();
+        String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        calls.add(new Call(ex.getRequestMethod(), path + (query == null ? "" : "?" + query), body));
+        String out;
+        if (path.equals("/cgi-bin/stable_token")) {
+            out = "{\"access_token\":\"MPTOKEN\",\"expires_in\":7200}";
+        } else {
+            Long code = uploadErrcodes.poll();
+            out = "{\"errcode\":" + (code == null ? 0 : code) + ",\"errmsg\":\"ok\"}";
+        }
+        byte[] b = out.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().add("Content-Type", "application/json");
+        ex.sendResponseHeaders(200, b.length);
+        try (java.io.OutputStream os = ex.getResponseBody()) {
+            os.write(b);
+        }
+        ex.close();
+    }
+
+    List<Call> uploads() {
         return calls.stream()
-                .filter(c -> c.path().equals("/v3/pay/transactions/" + kind))
-                .count();
+                .filter(c -> c.path().startsWith("/wxa/sec/order/upload_shipping_info"))
+                .toList();
     }
 
     private void handle(HttpExchange ex) throws IOException {

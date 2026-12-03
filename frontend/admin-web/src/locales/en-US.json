@@ -881,5 +881,6 @@
   "渠道风险分": "Channel risk score",
   "查看支付风控": "View payment risk",
   "就近（省份时效）": "Nearest (province transit time)",
-  "时效容差（天）": "Transit tolerance (days)"
+  "时效容差（天）": "Transit tolerance (days)",
+  "小程序发货信息：重新上传": "Mini program shipping info: retry upload"
 }

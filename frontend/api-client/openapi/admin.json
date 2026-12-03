@@ -15601,6 +15601,82 @@
         ]
       }
     },
+    "/api/admin/v1/payment/shipping-uploads": {
+      "get": {
+        "operationId": "listShippingUploads",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "FAILED"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShippingUploadView"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "小程序发货信息上传记录（status：PENDING / UPLOADED / FAILED，缺省 FAILED；ALL = 全部），新的在前，最多 200 条",
+        "tags": [
+          "admin-payment-shipping-upload"
+        ]
+      }
+    },
+    "/api/admin/v1/payment/shipping-uploads/{txnNo}/retry": {
+      "post": {
+        "operationId": "retryShippingUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txnNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingUploadView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "失败的发货信息上传重新上传（修好快递编码映射 / 小程序配置后使用）",
+        "tags": [
+          "admin-payment-shipping-upload"
+        ]
+      }
+    },
     "/api/admin/v1/prices/approvals": {
       "get": {
         "operationId": "approvals",
@@ -46336,6 +46412,52 @@
           "carrierCode",
           "trackingNo"
         ]
+      },
+      "ShippingUploadView": {
+        "type": "object",
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastCode": {
+            "type": "string"
+          },
+          "lastMessage": {
+            "type": "string"
+          },
+          "logisticsType": {
+            "type": "string"
+          },
+          "nextRetryAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "packageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "txnNo": {
+            "type": "string"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "ShortLinkResponse": {
         "type": "object",

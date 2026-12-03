@@ -24,3 +24,8 @@ provided：shop-spi-payment、bmf、spring-context、slf4j-api。私有：jackso
 
 ## 测试
 `WechatPayPaymentProviderTckTest`（支付 TCK，`idempotencyKey` 读请求体、`hasConfirmStep()=false`）；`WechatPayFlowTest`（进程内签名桩 `StubWechatPay`：请求签名、应答验签与伪造、JSAPI paySign、Native、只收人民币、路径注入、先查后关、退款带原总额、余额不足可重试、回调解密与拒收、跨北京日账单、出账时间、哈希不符）。密钥一律测试时生成（`TestKeys`），不入库 PEM。app `CnSiteIntegrationTest#wechatPayCallbacksAreVerifiedDecryptedAndInboxedOnce` 从正式产物 zip 加载本包走回调全链路。
+
+## 小程序发货信息录入（契约 1.2，C3-3d，cn-#36）
+- `WechatShippingInfo`：`/wxa/sec/order/upload_shipping_info`（商户号 + 商户订单号），stable_token **普通模式**（force_refresh=false，令牌缓存键 mp-stable-token，提前 5 分钟过期，失效只清缓存）；凭证 `miniProgramAppSecret`，参数 `mp-base-url`、`express-codes`（平台编码=微信编码，内置只有 YD，映射不到不发送 → EXPRESS_CODE_MISSING）
+- errcode：10060002 / 10060023 → ALREADY_UPLOADED；-1、40001 / 42001 / 40014、网络 → RETRY；其余 → REJECTED。日志只记 errcode
+- 单测 `WechatShippingInfoTest`

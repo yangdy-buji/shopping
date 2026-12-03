@@ -87,7 +87,12 @@ public enum PaymentError implements ErrorCode {
             "Card payments need an order total of at least $0.50. Please pay with PayPal."),
     /** 小程序里用微信支付却查不到付款人 openid（没在该小程序登录过）：请买家重新登录小程序（中国站 C3-1c，cn-#31）。 */
     PAY_WECHAT_PAYER_REQUIRED(
-            ErrorCategory.BUSINESS_RULE, "Please sign in with WeChat again before paying with WeChat Pay.");
+            ErrorCategory.BUSINESS_RULE, "Please sign in with WeChat again before paying with WeChat Pay."),
+    /** 小程序发货信息上传记录不存在（cn-#36）。 */
+    PAY_SHIPPING_UPLOAD_NOT_FOUND(ErrorCategory.NOT_FOUND, "Shipping info upload not found."),
+    /** 只有失败的发货信息上传可以重试（cn-#36）。 */
+    PAY_SHIPPING_UPLOAD_NOT_RETRYABLE(
+            ErrorCategory.BUSINESS_RULE, "Only a failed shipping info upload can be retried.");
 
     private final ErrorCategory category;
     private final String message;

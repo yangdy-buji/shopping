@@ -49,4 +49,12 @@ class PiiMaskerTest {
         assertThat(PiiMasker.luhn("4242424242424242")).isTrue();
         assertThat(PiiMasker.luhn("4242424242424241")).isFalse();
     }
+
+    @Test
+    void chineseMobileKeepsFirstThreeAndLastFourDigits() {
+        assertThat(PiiMasker.maskCnMobile("13812341234")).isEqualTo("+86-138****1234");
+        assertThat(PiiMasker.maskCnMobile("+86 138-1234-5678")).isEqualTo("+86-138****5678");
+        assertThat(PiiMasker.maskCnMobile("(415) 555-0123")).isNull();
+        assertThat(PiiMasker.maskCnMobile(null)).isNull();
+    }
 }
