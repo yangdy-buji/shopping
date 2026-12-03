@@ -221,7 +221,7 @@ public class CsrfFilter extends OncePerRequestFilter {
         return "{\"code\":\"COMMON_FORBIDDEN\",\"message\":\"" + jsonEscape(message) + "\"}";
     }
 
-    static String jsonEscape(String s) {
+    public static String jsonEscape(String s) {
         StringBuilder b = new StringBuilder(s.length() + 8);
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);

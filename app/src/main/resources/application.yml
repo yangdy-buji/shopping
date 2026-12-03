@@ -874,3 +874,17 @@ shop:
     index:
       replicas: ${OPENSEARCH_REPLICAS:0}
 
+
+---
+# site-init 角色：站点初始化的一次性命令（中国站设计 §5.4 第 3 条，变更 cn-#25），迁移之后、web / worker 之前运行，幂等，完成后退出。
+# 不迁移（schema 由 migrate 角色负责），不开 Web 端口；参数 shop.site-init.*（中国站在 application-cn.yml）
+spring:
+  config:
+    activate:
+      on-profile: site-init
+  main:
+    web-application-type: none
+  flyway:
+    enabled: false
+shop:
+  role: site-init

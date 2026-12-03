@@ -142,3 +142,9 @@
 - `application.yml`：`shop.biz.site-identity: vsmall.2c` 显式设置；根 `2c` 只留 `scenes`，全部能力绑定在站点身份上（`vsmall.2c`）。测试里覆盖能力绑定写 `shop.biz.identities[vsmall.2c]…`，不要写 `[2c]`
 - `app/site/SiteIdentityCheck` + `SiteIdentityStartupCheck`（SmartInitializingSingleton，Flyway 之后、接请求之前，web / worker 都执行）：站点身份已配置、已登记且启用；站点子树内每个启用的可下单身份 payment / logistics / tax 提供方非空且连接可解析；只校验配置、不含 `2b`。测试 `site/SiteIdentityCheckTest`
 - `site/SiteBindingsSnapshotTest`：美国站 5 个身份合并后的能力配置基线 `src/test/resources/site/us-effective-config.txt`；改绑定时同步改基线并在 PR 说明
+
+## 中国站 C1-1（变更 cn-#25）
+- `site/SiteInitService` + `SiteInitRunner`（profile `site-init`，命令角色，`shop.site-init.*`）：启用本站点子树、停用其他站点与 `disable-roots` 子树、关开关、写站点参数；幂等，审计 SYSTEM / 0
+- `site/SiteZoneResidueCheck`（web / worker）：站点时区不是洛杉矶时，配置残留拒绝启动、仓库 / 门店残留记 ERROR
+- `application-cn.yml`：中国站站点参数与 `vsshop.2c` 绑定；`scripts/cn/init-site.sh`
+- 测试：`site/SiteInitPlanTest`；`cnsite/CnSiteIntegrationTest` 只在 surefire 执行 `cn-site-test`（单独 JVM，`shop.test.cn-site=true`）

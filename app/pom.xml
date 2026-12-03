@@ -555,6 +555,28 @@
           </execution>
         </executions>
       </plugin>
+      <!-- 中国站整链测试（变更 cn-#25）：站点参数是进程级只写一次的值，profile cn 的测试单独一个 JVM。
+           类名写死在这个执行的配置里（显式配置优先于 -Dtest，相关模式的测试过滤不影响它）；默认执行里这些类按系统属性跳过 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>cn-site-test</id>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <test>com/yuanyuan/cnsite/**/*Test.java</test>
+              <failIfNoSpecifiedTests>true</failIfNoSpecifiedTests>
+              <reportsDirectory>${project.build.directory}/surefire-reports-cn-site</reportsDirectory>
+              <systemPropertyVariables>
+                <shop.test.cn-site>true</shop.test.cn-site>
+              </systemPropertyVariables>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
 </project>

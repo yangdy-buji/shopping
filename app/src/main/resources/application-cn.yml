@@ -1,0 +1,37 @@
+# 中国站 vsshop.cn（中国站设计 §5.3、§5.4，变更 cn-#3–#5、cn-#19、cn-#25）：随镜像发布，中国站部署设 SPRING_PROFILES_ACTIVE=…,cn。
+# profile 只能叠加，删不掉基础 application.yml 的键：美国站的能力绑定都写在 vsmall.2c 上（cn-#5），中国站身份不继承它们，每项能力在 vsshop.2c 上显式绑定。
+# 首次部署顺序：migrate → site-init（scripts/cn/init-site.sh，启用中国站身份、停用美国站与 B2B 身份）→ web / worker。
+shop:
+  site:
+    currency: CNY
+    business-zone: Asia/Shanghai
+    country: CN
+    # 买家接口只服务这些主机（§5.3 第 2 条）：公开域名、小程序 API 域名，以及内部来源——buyer-web 服务端渲染经 API_INTERNAL_URL 直连（compose 里 web:8080）、
+    # 健康检查与运维脚本（localhost）。不带端口的项匹配任意端口
+    hosts: ${SITE_HOSTS:www.vsshop.cn,api.vsshop.cn,web:8080,localhost}
+  i18n:
+    supported-locales: zh-CN
+  biz:
+    site-identity: vsshop.2c
+    identities:
+      # 中国站能力绑定（§5.4 第 2 条）。接入包随 C2 / C3 切片发布：微信支付、支付宝（C3-1、C3-2）、快递鸟（C3-3）、价内含税（C3-4）、阿里云短信（C2-1）；
+      # 包未加载时调用按渠道不可用处理，启动校验只校验配置（cn-#19）。ai、analytics、trend、publish 在中国站不绑定（§7）
+      "[vsshop.2c]":
+        capabilities:
+          payment:
+            providers: [wechatpay, alipay]
+          tax:
+            providers: [cn-inclusive]
+          logistics:
+            providers: [kdniao]
+          # 邮件仍经 messaging-smtp 接入包（通知的邮件路由 shop.messaging.routes.email=smtp，没有绑定时启动失败）；连接 smtp-main 的主机与账号来自
+          # 本部署的 MAIL_* 环境变量，中国站部署填境内邮件服务（§5.13 数据不出境）。短信 aliyun-sms 随 C2-1
+          messaging:
+            providers: [smtp, aliyun-sms]
+            settings:
+              smtp:
+                connection: smtp-main
+  # 站点初始化命令（site-init 角色）的参数
+  site-init:
+    disable-roots: [2b]
+    flags-off: [b2b.site-publish, b2b.inquiry, b2b.account, chat.enabled, chat.ai, chat.translate]
