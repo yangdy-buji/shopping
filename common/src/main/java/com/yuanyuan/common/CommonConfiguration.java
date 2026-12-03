@@ -19,6 +19,7 @@ import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.storage.S3ObjectStorage;
 import com.yuanyuan.common.storage.StorageProperties;
 import com.yuanyuan.common.web.SecurityHeadersFilter;
+import com.yuanyuan.common.web.SiteHostFilter;
 import com.yuanyuan.common.web.TrustedProxyFilter;
 import com.yuanyuan.common.web.auth.AccessInterceptor;
 import com.yuanyuan.common.web.auth.CsrfFilter;
@@ -283,6 +284,26 @@ public class CommonConfiguration {
                     new FilterRegistrationBean<>(new TrustedProxyFilter(trustedProxies));
             bean.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ASYNC, DispatcherType.ERROR);
             bean.setOrder(Ordered.HIGHEST_PRECEDENCE);
+            return bean;
+        }
+
+        /**
+         * 买家接口 Host 校验（中国站设计 §5.3，变更 cn-#4）：shop.site.hosts 为空不校验（美国站）；排在可信代理与安全头之后，
+         * 主机取可信代理改写后的值。
+         */
+        @Bean
+        FilterRegistrationBean<SiteHostFilter> siteHostFilter(
+                @Value("${shop.site.hosts:}") List<String> hosts,
+                ObjectProvider<ShopMessages> messages,
+                ObjectProvider<LocaleResolver> localeResolver) {
+            SiteHostFilter filter =
+                    new SiteHostFilter(hosts, messages.getIfAvailable(), localeResolver.getIfAvailable());
+            if (filter.enabled()) {
+                log.info("buyer host check on: {} host(s) in shop.site.hosts", hosts.size());
+            }
+            FilterRegistrationBean<SiteHostFilter> bean = new FilterRegistrationBean<>(filter);
+            bean.addUrlPatterns("/api/buyer/*");
+            bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 20);
             return bean;
         }
 

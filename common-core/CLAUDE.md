@@ -66,3 +66,6 @@
 - `site.SiteContext` 加站点国家：`initializeCountry`（只收 US / CN，只写一次）、`country()`（缺省 US）、`chinaSite()`
 - `unit.Units`：克 ↔ 盎司 / 磅、厘米 ↔ 英寸（HALF_UP，null 透传）；库里保持英制，中国站边界换算一律用它。测试 `UnitsTest`（已知值与往返）
 - 文案 key `user.address.cn.*`（country、receiverName、phone、line1、postalCode、region）
+
+## 中国站 C1-1（变更 cn-#25）
+- `ErrorCategory.MISDIRECTED(421)`、`CommonError.COMMON_SITE_HOST_UNKNOWN`

@@ -16,6 +16,8 @@ public enum ErrorCategory {
     CONFLICT(409),
     /** 资源曾存在、已永久不可用（如封禁商品的详情页）：410。 */
     GONE(410),
+    /** 请求的域名不是本部署服务的站点（中国站设计 §5.3，变更 cn-#4）：421 Misdirected Request。 */
+    MISDIRECTED(421),
     /** 业务规则不满足：422。 */
     BUSINESS_RULE(422),
     /** 限流：429。 */

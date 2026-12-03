@@ -1,0 +1,158 @@
+package com.yuanyuan.app.site;
+
+import com.yuanyuan.common.site.SiteIdentity;
+import com.yuanyuan.config.api.BizIdentityApi;
+import com.yuanyuan.config.api.BizIdentityView;
+import com.yuanyuan.config.api.ConfigAdminApi;
+import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.user.api.AuditApi;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 站点初始化（中国站设计 §5.4 第 3 条，变更 cn-#5、cn-#19、cn-#25）：一次性命令角色 {@code site-init} 在迁移之后、web / worker 启动之前运行，幂等。
+ *
+ * <ol>
+ *   <li>从根往下启用本站点子树（站点身份及以它结尾的身份）
+ *   <li>从叶往上停用 {@code 2c} 下其他站点的子树，以及 {@code shop.site-init.disable-roots} 列出的根（中国站为 {@code 2b}）的子树
+ *   <li>关闭 {@code shop.site-init.flags-off} 列出的功能开关
+ *   <li>按 {@code shop.site-init.sys-config} 写站点参数（键须已由迁移登记）
+ * </ol>
+ *
+ * 已在目标状态的跳过、不写审计；每一项变更与审计（SYSTEM / 0）同一事务。
+ */
+public class SiteInitService {
+
+    static final String ACTION_IDENTITY_ENABLE = "biz-identity:enable";
+    static final String ACTION_IDENTITY_DISABLE = "biz-identity:disable";
+    static final String ACTION_CONFIG = "system:config:update";
+
+    private final BizIdentityApi identities;
+    private final ConfigAdminApi config;
+    private final AuditApi audit;
+    private final TransactionTemplate tx;
+    private final SiteInitProperties props;
+
+    public SiteInitService(
+            BizIdentityApi identities,
+            ConfigAdminApi config,
+            AuditApi audit,
+            TransactionTemplate tx,
+            SiteInitProperties props) {
+        this.identities = identities;
+        this.config = config;
+        this.audit = audit;
+        this.tx = tx;
+        this.props = props;
+    }
+
+    /** @return 做了的变更（每行一项），空表示库里已是目标状态 */
+    public List<String> run() {
+        String site = SiteIdentity.code();
+        List<String> done = new ArrayList<>();
+        List<BizIdentityView> all = identities.list();
+        Plan plan = plan(site, all, props.disableRoots());
+        for (BizIdentityView v : plan.enable()) {
+            setStatus(v, true);
+            done.add("enabled " + v.code());
+        }
+        for (BizIdentityView v : plan.disable()) {
+            setStatus(v, false);
+            done.add("disabled " + v.code());
+        }
+        for (ConfigAdminApi.FeatureFlagView f : config.listFlags()) {
+            if (f.enabled() && props.flagsOff().contains(f.key())) {
+                tx.executeWithoutResult(s -> {
+                    var c = config.updateFlag(
+                            new ConfigAdminApi.UpdateFlagCommand(f.key(), false, f.rules(), f.version(), 0));
+                    record(
+                            ACTION_CONFIG,
+                            c.kind(),
+                            f.key(),
+                            Map.of("old", String.valueOf(c.oldValue()), "new", String.valueOf(c.newValue())));
+                });
+                done.add("flag off " + f.key());
+            }
+        }
+        Map<String, ConfigAdminApi.SysConfigView> existing = new LinkedHashMap<>();
+        config.listConfigs().forEach(c -> existing.put(c.key(), c));
+        for (Map.Entry<String, String> e : props.sysConfig().entrySet()) {
+            ConfigAdminApi.SysConfigView current = existing.get(e.getKey());
+            if (current == null) {
+                throw new IllegalStateException(
+                        "shop.site-init.sys-config." + e.getKey() + " is not a registered sys_config key");
+            }
+            String value = e.getValue() == null ? "" : e.getValue();
+            if (value.equals(current.value())) {
+                continue;
+            }
+            tx.executeWithoutResult(s -> {
+                var c = config.updateConfig(
+                        new ConfigAdminApi.UpdateConfigCommand(e.getKey(), value, current.version(), 0));
+                // 值可能是敏感参数，审计只记键
+                record(ACTION_CONFIG, c.kind(), e.getKey(), Map.of("source", "site-init"));
+            });
+            done.add("config " + e.getKey());
+        }
+        return done;
+    }
+
+    private void setStatus(BizIdentityView v, boolean active) {
+        tx.executeWithoutResult(s -> {
+            var c = identities.setStatus(new BizIdentityApi.SetStatusCommand(v.code(), active, v.version(), 0));
+            record(
+                    active ? ACTION_IDENTITY_ENABLE : ACTION_IDENTITY_DISABLE,
+                    "BIZ_IDENTITY",
+                    v.code(),
+                    Map.of("oldStatus", c.oldStatus(), "newStatus", c.newStatus(), "version", c.version()));
+        });
+    }
+
+    private void record(String action, String targetType, String targetId, Map<String, Object> detail) {
+        audit.record(new AuditApi.AuditRecordCommand(
+                "site-init-" + UUID.randomUUID(),
+                "SYSTEM",
+                0,
+                MerchantApi.SELF_SELLER_ID,
+                action,
+                targetType,
+                targetId,
+                detail,
+                "site-init",
+                null));
+    }
+
+    /** 要启用与停用的身份（已在目标状态的不列）；启用从根往下，停用从叶往上。 */
+    record Plan(List<BizIdentityView> enable, List<BizIdentityView> disable) {}
+
+    static Plan plan(String site, List<BizIdentityView> all, List<String> disableRoots) {
+        Comparator<BizIdentityView> byDepth =
+                Comparator.comparingInt((BizIdentityView v) -> depth(v.code())).thenComparing(BizIdentityView::code);
+        List<BizIdentityView> enable = all.stream()
+                .filter(v -> inTree(v.code(), site) && !v.active())
+                .sorted(byDepth)
+                .toList();
+        String mode = site.substring(site.lastIndexOf('.') + 1);
+        List<BizIdentityView> disable = all.stream()
+                .filter(BizIdentityView::active)
+                .filter(v -> !inTree(v.code(), site))
+                .filter(v -> (depth(v.code()) >= 2 && inTree(v.code(), mode))
+                        || disableRoots.stream().anyMatch(r -> inTree(v.code(), r)))
+                .sorted(byDepth.reversed())
+                .toList();
+        return new Plan(enable, disable);
+    }
+
+    static boolean inTree(String code, String root) {
+        return code.equals(root) || code.endsWith("." + root);
+    }
+
+    static int depth(String code) {
+        return code.split("\\.").length;
+    }
+}

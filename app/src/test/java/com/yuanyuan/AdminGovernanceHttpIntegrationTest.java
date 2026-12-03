@@ -569,14 +569,23 @@ class AdminGovernanceHttpIntegrationTest {
                         "self.vsmall.2c",
                         "credential.self.vsmall.2c",
                         "dropship.self.vsmall.2c",
-                        "voucher.self.vsmall.2c");
+                        "voucher.self.vsmall.2c",
+                        // 中国站身份（变更 cn-#5、C1-1）：美国站库里也种下，始终停用
+                        "vsshop.2c",
+                        "self.vsshop.2c",
+                        "credential.self.vsshop.2c",
+                        "dropship.self.vsshop.2c",
+                        "voucher.self.vsshop.2c");
+        // 中国站身份停用，其余（美国站与 B2B）启用
+        list.forEach(n -> assertThat(n.get("status").asString())
+                .as(n.get("code").asString())
+                .isEqualTo(n.get("code").asString().endsWith("vsshop.2c") ? "DISABLED" : "ACTIVE"));
         assertThat(find(list, "code", "2c").get("parentCode").isNull()).isTrue();
         assertThat(find(list, "code", "2b").get("parentCode").isNull()).isTrue();
         assertThat(find(list, "code", "self.vsmall.2c").get("parentCode").asString())
                 .isEqualTo("vsmall.2c");
         assertThat(find(list, "code", "self.voyageseek.2b").get("parentCode").asString())
                 .isEqualTo("voyageseek.2b");
-        list.forEach(n -> assertThat(n.get("status").asString()).isEqualTo("ACTIVE"));
         assertThat(cs.get("/api/admin/v1/system/biz-identities").statusCode()).isEqualTo(403);
 
         assertThat(bizIdentities.resolve(1, FulfillmentType.PHYSICAL, null).code())

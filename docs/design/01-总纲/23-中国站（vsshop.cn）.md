@@ -124,6 +124,8 @@
 
 **验收**：中国站下单的 `trade_order.biz_code` 以 `.vsshop.2c` 结尾；未登记的 Host 返回 421；故意删掉中国站的税绑定，应用拒绝启动。
 
+**实现（C1-1，cn-#25）**：Host 校验为 common `SiteHostFilter`，只挂买家接口，列表项带端口时须端口相同；`ErrorCategory` 新增 421。`biz_code` 的验收要等中国站支付、物流、税接入包（C3）。
+
 ### 5.4 配置与种子数据
 
 **现状**：身份配置写在镜像内的 `application.yml`（根 `2c` 在第 274 行绑定 `stripe-tax`、`smtp`、`easypost`、ai 等；`vsmall.2c` 在 351 行绑定 `[stripe, paypal]`），一期配置源只有配置文件；两站跑同一组迁移，美国站的身份（`V202612229001`、`V202612229431`）、支付路由 USD 规则（`V202612223501`、`V202612228602`）、`zip3_region`、`site.legal.*` 默认值也会进中国站库。
@@ -135,6 +137,8 @@
 4. 法律主体、客服电话与服务时间（G9）、ICP 备案号、公安备案号放 `sys_config`（`site.legal.*` 沿用，新增 `site.icp-no`、`site.psb-no`、`site.service.phone`、`site.service.hours`），经站点设置接口给前端。
 
 **验收**：中国站库初始化后，后台「扩展与接入」里美国站身份全部停用、中国站身份的合并配置不出现任何美国站连接；美国站库里中国站的行全部停用。
+
+**实现（C1-1，cn-#25）**：`application-cn.yml` 与 `site-init` 命令角色已实现（`scripts/cn/init-site.sh`）；`site-init` 还关闭 B2B 与聊天开关、写 `shop.site-init.sys-config` 指定的已登记参数。中国站身份种子迁移 V202612229610；CNY 支付路由随 C3-1，`site.icp-no` 等键随 C1-2。启动时美西时区残留：配置项拒绝启动，仓库与门店数据只记 ERROR（只能在后台改，拦启动会卡死首次启动）。
 
 ### 5.5 地址与单位
 

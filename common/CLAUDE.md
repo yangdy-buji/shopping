@@ -87,3 +87,6 @@
 ## 中国站 C0-5（变更 cn-#24）
 - `SiteEnvironmentPostProcessor` 按 `shop.site.country` 写 `SiteContext.country()`
 - `CsrfFilter`：`/api/buyer/v1/geo/` 为公开可缓存前缀，不发 XSRF Cookie
+
+## 中国站 C1-1（变更 cn-#25）
+- `web/SiteHostFilter`（`/api/buyer/*`，`shop.site.hosts` 为空不校验，未登记 421 `COMMON_SITE_HOST_UNKNOWN`）；`CsrfFilter.jsonEscape` 改为 public 供其复用。测试 `web/SiteHostFilterTest`
