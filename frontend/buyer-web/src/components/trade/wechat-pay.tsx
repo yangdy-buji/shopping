@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { isMobileBrowser } from "@/lib/device";
 import { tradeApi } from "@/lib/trade";
 
 /**
@@ -89,6 +90,8 @@ export function WechatQrPanel({ codeUrl, parent, onDone }: { codeUrl: string; pa
         dangerouslySetInnerHTML={{ __html: svg }}
       />
       <p className="text-center text-xs text-ink-muted">{t("scanHint")}</p>
+      {/* 手机浏览器扫不了自己屏幕上的码（H5 支付待商户号开通后评估，cn-#44）：提示截屏从相册识别或改用支付宝 */}
+      {isMobileBrowser() && <p className="text-center text-xs text-ink-muted" data-testid="wechat-mobile-hint">{t("mobileHint")}</p>}
       <Button className="w-full" variant="secondary" onClick={onDone}>{t("done")}</Button>
     </section>
   );

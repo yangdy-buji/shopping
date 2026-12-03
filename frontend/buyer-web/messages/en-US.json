@@ -1650,10 +1650,12 @@
       "scanToPay": "Scan to pay with WeChat",
       "qrLabel": "WeChat Pay QR code",
       "scanHint": "Open WeChat, tap Scan, and confirm the payment. This page updates when the payment goes through.",
-      "done": "I’ve paid"
+      "done": "I’ve paid",
+      "mobileHint": "On a phone, take a screenshot, then open WeChat Scan and pick it from your album. Or pay with Alipay instead."
     },
     "alipay": {
-      "note": "You’ll be taken to Alipay to pay after placing the order, then brought back here."
+      "note": "You’ll be taken to Alipay to pay after placing the order, then brought back here.",
+      "openInBrowser": "Alipay can''t open inside WeChat. Tap ··· at the top right and choose Open in Browser, then pay."
     }
   },
   "ui": {

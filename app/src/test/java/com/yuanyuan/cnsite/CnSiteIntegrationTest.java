@@ -1071,6 +1071,14 @@ class CnSiteIntegrationTest {
                         .single())
                 .isEqualTo("REDIRECT_URL:1");
 
+        // 手机浏览器（发起端 h5，cn-#44）：手机网站支付，另带 quit_url
+        var wap = payment.startPayment(start.apply("PCNAL2", "h5"));
+        assertThat(wap.frontAction().type()).isEqualTo("REDIRECT_URL");
+        assertThat(wap.frontAction().value())
+                .contains("method=alipay.trade.wap.pay")
+                .contains(java.net.URLEncoder.encode("QUICK_WAP_WAY", StandardCharsets.UTF_8))
+                .contains(java.net.URLEncoder.encode("\"quit_url\"", StandardCharsets.UTF_8));
+
         // 小程序里不能用支付宝
         assertThat(org.assertj.core.api.Assertions.catchThrowableOfType(
                                 com.yuanyuan.common.BizException.class,

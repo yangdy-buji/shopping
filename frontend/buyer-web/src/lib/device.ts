@@ -1,0 +1,30 @@
+/**
+ * 浏览器设备判定（中国站支付页 C4-2b，cn-#44）：手机浏览器提交订单 / 重新支付时带 X-Client-Type: h5，支付宝据此走手机网站支付；
+ * 电脑浏览器带 web（电脑网站支付、微信扫码）。微信内置浏览器打不开支付宝，另行提示。服务端渲染时没有 navigator，按电脑处理。
+ */
+type Nav = { userAgent?: string; platform?: string; maxTouchPoints?: number };
+
+function nav(): Nav | undefined {
+  return typeof navigator === "undefined" ? undefined : navigator;
+}
+
+/** 手机或平板浏览器（含 iPadOS 桌面版 UA：MacIntel 且有多点触控）。 */
+export function isMobileBrowser(n: Nav | undefined = nav()): boolean {
+  if (!n) return false;
+  const ua = n.userAgent ?? "";
+  if (/Android|iPhone|iPad|iPod|Mobile|HarmonyOS|OpenHarmony/i.test(ua))
+    return true;
+  return n.platform === "MacIntel" && (n.maxTouchPoints ?? 0) > 1;
+}
+
+/** 微信内置浏览器。 */
+export function inWechatBrowser(n: Nav | undefined = nav()): boolean {
+  return /MicroMessenger/i.test(n?.userAgent ?? "");
+}
+
+/** 下单与支付请求带的发起端：手机浏览器 h5，其余 web。 */
+export function clientTypeHeader(
+  n: Nav | undefined = nav(),
+): Record<string, string> {
+  return { "X-Client-Type": isMobileBrowser(n) ? "h5" : "web" };
+}
