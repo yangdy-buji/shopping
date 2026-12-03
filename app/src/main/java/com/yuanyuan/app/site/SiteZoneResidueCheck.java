@@ -29,7 +29,8 @@ import org.springframework.stereotype.Component;
 @Profile("!migrate & !staff-import & !site-init")
 class SiteZoneResidueCheck implements SmartInitializingSingleton {
 
-    static final String US_ZONE = "America/Los_Angeles";
+    /** 美国站业务日时区（站点时区的缺省值）。 */
+    static final String US_ZONE = SiteContext.DEFAULT_BUSINESS_ZONE.getId();
 
     private static final Logger log = LoggerFactory.getLogger(SiteZoneResidueCheck.class);
 
