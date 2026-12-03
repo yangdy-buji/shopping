@@ -73,6 +73,76 @@ class RuleChainSourcingTest {
         return m;
     }
 
+    static Site provinceSite(long id, String code, Integer days, Map<Long, Long> stock) {
+        Map<Long, BigDecimal> alloc = new HashMap<>();
+        stock.forEach((k, v) -> alloc.put(k, d(v)));
+        return new Site(
+                id,
+                code,
+                true,
+                com.yuanyuan.inventory.domain.ZoneEstimator.UNKNOWN,
+                true,
+                100,
+                alloc,
+                alloc,
+                Map.of(),
+                Set.of(),
+                Set.of(),
+                days);
+    }
+
+    /** 中国站按省份就近（C3-3c，cn-#35）：时效天数最小的仓；没配时效的仓排后；都没配时不适用、不记轨迹；容差参数。 */
+    @Test
+    void nearestProvincePicksShortestTransitAndSkipsWithoutData() {
+        List<RuleConfig> cn = SourcingRuleCode.CN_DEFAULT_ORDER.stream()
+                .map(c -> new RuleConfig(c, true, Map.of()))
+                .toList();
+        List<Line> lines = List.of(goods(1, A, 1, 50));
+        // 杭州仓到浙江 1 天、成都仓 3 天、没配时效的上海仓（编号最小，平手规则本会选它）
+        Plan p = RuleChainSourcing.plan(new Request(
+                lines,
+                List.of(
+                        provinceSite(NJ, "A-SH", null, Map.of(A, 5L)),
+                        provinceSite(TX, "B-HZ", 1, Map.of(A, 5L)),
+                        provinceSite(CA, "C-CD", 3, Map.of(A, 5L))),
+                cn,
+                3,
+                false));
+        assertThat(whOf(p)).containsEntry(1L, TX);
+        assertThat(p.trace())
+                .anySatisfy(d -> assertThat(d.ruleCode()).isEqualTo("NEAREST_PROVINCE"))
+                .filteredOn(d -> d.ruleCode().equals("NEAREST_PROVINCE"))
+                .singleElement()
+                .satisfies(d -> assertThat(d.keptWarehouseIds()).containsExactly(TX));
+        // 容差 2 天：杭州、成都都保留，再按后续规则（同分 → 编号）
+        Plan tolerant = RuleChainSourcing.plan(new Request(
+                lines,
+                List.of(provinceSite(TX, "B-HZ", 1, Map.of(A, 5L)), provinceSite(CA, "A-CD", 3, Map.of(A, 5L))),
+                List.of(new RuleConfig(SourcingRuleCode.NEAREST_PROVINCE, true, Map.of("dayTolerance", 2))),
+                3,
+                false));
+        assertThat(whOf(tolerant)).containsEntry(1L, CA);
+        // 都没配时效（美国站或没有收货区划代码）：不收窄、不记轨迹
+        Plan none = RuleChainSourcing.plan(new Request(
+                lines,
+                List.of(provinceSite(TX, "B-HZ", null, Map.of(A, 5L)), provinceSite(CA, "A-CD", null, Map.of(A, 5L))),
+                cn,
+                3,
+                false));
+        assertThat(none.trace()).noneMatch(d -> d.ruleCode().equals("NEAREST_PROVINCE"));
+        // 默认顺序：美国站五条不变，中国站以按省份就近代替运费分区
+        assertThat(SourcingRuleCode.DEFAULT_ORDER)
+                .containsExactly(
+                        SourcingRuleCode.WHOLE_ORDER,
+                        SourcingRuleCode.NEAREST_ZONE,
+                        SourcingRuleCode.CUTOFF,
+                        SourcingRuleCode.COVERAGE_DAYS,
+                        SourcingRuleCode.WAREHOUSE_PRIORITY);
+        assertThat(SourcingRuleCode.CN_DEFAULT_ORDER)
+                .contains(SourcingRuleCode.NEAREST_PROVINCE)
+                .doesNotContain(SourcingRuleCode.NEAREST_ZONE);
+    }
+
     @Test
     void allHaveEverythingPicksNearest() {
         Plan p = plan(

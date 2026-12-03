@@ -931,6 +931,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/carriers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 买家自寄退货可选的快递公司 */
+        get: operations["carriers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/cart": {
         parameters: {
             query?: never;
@@ -3148,6 +3165,11 @@ export interface components {
         };
         CancelRequest: {
             reason?: string;
+        };
+        Carrier: {
+            code?: string;
+            name?: string;
+            trackingRegex?: string;
         };
         CaseCompensation: {
             amount?: components["schemas"]["CaseMoney"];
@@ -6317,6 +6339,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    carriers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Carrier"][];
+                };
             };
         };
     };

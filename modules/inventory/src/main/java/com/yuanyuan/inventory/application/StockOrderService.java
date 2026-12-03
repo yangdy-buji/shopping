@@ -125,7 +125,8 @@ class StockOrderService implements StockApi {
                 to == null ? null : to.state(),
                 lines,
                 true,
-                null));
+                null,
+                to == null ? null : to.regionCode()));
         RuleChainSourcing.Plan plan = out.plan();
         if (!plan.goodsShortages().isEmpty()) {
             throw new StockShortageException(plan.goodsShortages().stream()
@@ -240,7 +241,8 @@ class StockOrderService implements StockApi {
         if (cached != null) {
             return cached;
         }
-        SourcingEngine.Outcome out = preview(query.sellerId(), query.shipToZip(), query.lines(), null);
+        SourcingEngine.Outcome out =
+                preview(query.sellerId(), query.shipToZip(), query.shipToRegionCode(), query.lines(), null);
         PreviewSourcingResult result = previewResult(query.lines(), out);
         previewCache.put(query, key, result);
         return result;
@@ -256,6 +258,15 @@ class StockOrderService implements StockApi {
     /** 预演 / 模拟共用：行号即 itemId，赠品的主商品行为同 offer 的第一个非赠品行。 */
     SourcingEngine.Outcome preview(
             long sellerId, String zip, List<PreviewLine> previewLines, List<RuleChainSourcing.RuleConfig> rules) {
+        return preview(sellerId, zip, null, previewLines, rules);
+    }
+
+    SourcingEngine.Outcome preview(
+            long sellerId,
+            String zip,
+            String regionCode,
+            List<PreviewLine> previewLines,
+            List<RuleChainSourcing.RuleConfig> rules) {
         List<RuleChainSourcing.Line> lines = new ArrayList<>();
         for (int i = 0; i < previewLines.size(); i++) {
             PreviewLine p = previewLines.get(i);
@@ -280,7 +291,7 @@ class StockOrderService implements StockApi {
                     null,
                     p.requiredServiceType()));
         }
-        return engine.run(new SourcingEngine.Input(sellerId, zip, null, lines, false, rules));
+        return engine.run(new SourcingEngine.Input(sellerId, zip, null, lines, false, rules, regionCode));
     }
 
     PreviewSourcingResult previewResult(List<PreviewLine> previewLines, SourcingEngine.Outcome out) {

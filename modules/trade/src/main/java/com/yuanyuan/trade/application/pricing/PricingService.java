@@ -47,8 +47,9 @@ public class PricingService {
 
     public Priced price(PricingMode mode, Long buyerId, List<PriceLine> lines, TradePricingInput input, Instant at) {
         ReceiverSnapshot r = input == null ? null : input.receiver();
-        ShipToAddress shipTo =
-                r == null ? null : new ShipToAddress(r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country());
+        ShipToAddress shipTo = r == null
+                ? null
+                : new ShipToAddress(r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country(), r.regionCode());
         TradePriceContext ctx = new TradePriceContext(mode, buyerId, shipTo, SiteContext.currency(), at, lines, input);
         PriceResult result = engine.price(ctx);
         return new Priced(ctx, result);

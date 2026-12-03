@@ -101,7 +101,11 @@ class PreviewCache {
                         + (l.parentOfferId() == null ? "" : l.parentOfferId())
                         + (l.requiredServiceType() == null ? "" : ":" + l.requiredServiceType()))
                 .collect(Collectors.joining(","));
-        return q.sellerId() + "|" + zip3 + "|" + lines;
+        // 中国站按省份选仓（cn-#35）：省份不同结果可能不同；美国站没有区划代码，键不变
+        String province = q.shipToRegionCode() != null && q.shipToRegionCode().matches("\\d{6}")
+                ? "|p" + q.shipToRegionCode().substring(0, 2)
+                : "";
+        return q.sellerId() + "|" + zip3 + "|" + lines + province;
     }
 
     PreviewSourcingResult get(String key) {

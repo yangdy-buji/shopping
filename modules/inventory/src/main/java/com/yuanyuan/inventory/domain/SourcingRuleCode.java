@@ -2,6 +2,7 @@ package com.yuanyuan.inventory.domain;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.inventory.api.InventoryError;
 import java.util.List;
 
@@ -21,9 +22,25 @@ public enum SourcingRuleCode {
     /** 库存覆盖天数（可分配量 ÷ 近 30 天日均销量）更长的优先。 */
     COVERAGE_DAYS,
     /** 仓库优先级（越小越优先）。 */
-    WAREHOUSE_PRIORITY;
+    WAREHOUSE_PRIORITY,
+    /**
+     * 按省份就近（中国站设计 §5.7 第 4 条，变更 cn-#35）：仓到收货省份的时效天数最小（表 warehouse_province_transit，按收货地址区划代码前两位）；
+     * 参数 dayTolerance：与最小天数相差不超过该值的都保留，默认 0。没有收货区划代码或候选仓都没配时效时不起作用（不记轨迹）。
+     */
+    NEAREST_PROVINCE;
 
-    public static final List<SourcingRuleCode> DEFAULT_ORDER = List.of(values());
+    /** 美国站默认顺序（迭代 2 起的五条；固定写出，新增规则不会悄悄进入美国站默认链）。 */
+    public static final List<SourcingRuleCode> DEFAULT_ORDER =
+            List.of(WHOLE_ORDER, NEAREST_ZONE, CUTOFF, COVERAGE_DAYS, WAREHOUSE_PRIORITY);
+
+    /** 中国站默认顺序：按省份就近代替运费分区（中国站没有邮编分区）。 */
+    public static final List<SourcingRuleCode> CN_DEFAULT_ORDER =
+            List.of(WHOLE_ORDER, NEAREST_PROVINCE, CUTOFF, COVERAGE_DAYS, WAREHOUSE_PRIORITY);
+
+    /** 本站点的默认规则链（未配置规则链的商家与后台补齐用）。 */
+    public static List<SourcingRuleCode> defaultOrder() {
+        return SiteContext.chinaSite() ? CN_DEFAULT_ORDER : DEFAULT_ORDER;
+    }
 
     public static SourcingRuleCode parse(String code) {
         try {

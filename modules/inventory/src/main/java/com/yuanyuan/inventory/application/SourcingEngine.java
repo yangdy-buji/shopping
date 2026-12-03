@@ -76,6 +76,7 @@ class SourcingEngine {
      * @param state 收货州；为空时由邮编推导（previewSourcing 只有邮编，变更 #14）
      * @param lock 真实选仓（加行锁）；预演与模拟为 false
      * @param rulesOverride 模拟时试算未发布的规则，可空
+     * @param regionCode 中国站收货地址 6 位行政区划代码（NEAREST_PROVINCE 按前两位查仓到省份的时效，cn-#35），美国站为空
      */
     record Input(
             long sellerId,
@@ -83,7 +84,19 @@ class SourcingEngine {
             String state,
             List<RuleChainSourcing.Line> lines,
             boolean lock,
-            List<RuleConfig> rulesOverride) {}
+            List<RuleConfig> rulesOverride,
+            String regionCode) {
+
+        Input(
+                long sellerId,
+                String zip,
+                String state,
+                List<RuleChainSourcing.Line> lines,
+                boolean lock,
+                List<RuleConfig> rulesOverride) {
+            this(sellerId, zip, state, lines, lock, rulesOverride, null);
+        }
+    }
 
     record Outcome(
             RuleChainSourcing.Plan plan,
@@ -128,6 +141,7 @@ class SourcingEngine {
                 velocity.put(key(v.offerId, v.warehouseId), v.avgDaily30d);
             }
         }
+        Map<Long, Integer> provinceDays = provinceDays(eligible, in.regionCode());
         List<Site> sites = new ArrayList<>();
         List<Map<String, Object>> candidates = new ArrayList<>();
         Map<Long, Integer> zoneById = new HashMap<>();
@@ -174,8 +188,13 @@ class SourcingEngine {
                     withSafety,
                     vel,
                     WarehouseAdminService.capabilities(w.capabilities),
-                    serviceTypes.getOrDefault(w.id, Set.of())));
-            candidates.add(candidateView(w, zone, beforeCutoff, allocView));
+                    serviceTypes.getOrDefault(w.id, Set.of()),
+                    provinceDays.get(w.id)));
+            Map<String, Object> view = candidateView(w, zone, beforeCutoff, allocView);
+            if (provinceDays.get(w.id) != null) {
+                view.put("provinceDays", provinceDays.get(w.id));
+            }
+            candidates.add(view);
         }
         Settings settings = settings(in.sellerId());
         List<RuleConfig> rules = in.rulesOverride() != null ? in.rulesOverride() : rules(in.sellerId());
@@ -212,6 +231,19 @@ class SourcingEngine {
             }
         }
         return eligible;
+    }
+
+    /** 各仓到收货省份（区划代码前两位）的时效天数；不是 6 位区划代码或没配时效的仓不在结果中。 */
+    private Map<Long, Integer> provinceDays(List<WarehouseRow> eligible, String regionCode) {
+        Map<Long, Integer> result = new HashMap<>();
+        if (regionCode == null || !regionCode.matches("\\d{6}") || eligible.isEmpty()) {
+            return result;
+        }
+        List<Long> ids = eligible.stream().map(w -> w.id).toList();
+        for (SourcingMapper.ProvinceTransitRow r : mapper.provinceTransit(ids, regionCode.substring(0, 2))) {
+            result.put(r.warehouseId, r.transitDays);
+        }
+        return result;
     }
 
     /** 选仓日志里的候选仓快照（分区、截单、优先级、各 offer 可分配量）。 */
@@ -298,7 +330,7 @@ class SourcingEngine {
     List<RuleConfig> rules(long sellerId) {
         List<SourcingMapper.RuleRow> rows = mapper.rules(sellerId);
         if (rows.isEmpty()) {
-            return SourcingRuleCode.DEFAULT_ORDER.stream()
+            return SourcingRuleCode.defaultOrder().stream()
                     .map(c -> new RuleConfig(c, true, Map.of()))
                     .toList();
         }

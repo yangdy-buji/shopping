@@ -213,3 +213,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 物流提供方：`FulfillmentStore.provider()`（渠道 `siteProvider()`，美国站 easypost、中国站 kdniao）用于打单、订阅、交接单；`providerOf(包裹记录的 provider)` 用于作废、取面单、轨迹兜底、直发签收。不要再写死 easypost
 - `LabelPurchaser`：`channel.quotes(provider)` 为 false 时只用发货规则做限制、不询价直接购买（`Outcome.provider` 记提供方，报价为空）；能力查询失败按 PROVIDER_ERROR
 - `ship_from_address` 加 `country`、`district`、`region_code`（V202612229680），国家为空按站点国家；合并打印只收 PDF 面单
+
+## 中国站 C3-3c（按省运费与快递公司字典，变更 cn-#35）
+- `FreightCalculator`：区域类型 PROVINCE（省级区划代码前两位）按收货 6 位区划代码前两位匹配，先于 STATE / ALL；`FreightQuery.shipToRegionCode` 末尾追加（旧构造器保留）。`SellerFulfillmentService` 保存与校验 PROVINCE（两位数字）。
+- 承运商字典 `carrier.country`（V202612229690）：`SellerShipService.carriers` / `validateCarrier` 只认 country 为空或等于站点国家；`BuyerFulfillmentApi.listCarriers`（不含 OTHER）供 web-buyer `GET /api/buyer/v1/carriers`。

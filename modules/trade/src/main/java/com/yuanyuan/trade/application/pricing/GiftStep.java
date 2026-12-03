@@ -167,8 +167,11 @@ public class GiftStep implements PriceStep {
             for (PriceLine l : e.getValue()) {
                 lines.add(SplitStep.previewLine(t, l));
             }
-            StockApi.PreviewSourcingResult r =
-                    stock.previewSourcing(new StockApi.PreviewSourcingQuery(e.getKey(), zip, lines));
+            StockApi.PreviewSourcingResult r = stock.previewSourcing(new StockApi.PreviewSourcingQuery(
+                    e.getKey(),
+                    zip,
+                    lines,
+                    t.shipTo() == null ? null : t.shipTo().regionCode()));
             r.warehouses().forEach(w -> facts.warehouses.putIfAbsent(w.id(), w));
             // 只取赠品行的预演仓；商品行沿用 SPLIT 的预演（运费与分组已据此算出）
             List<PriceLine> giftLines = new ArrayList<>();

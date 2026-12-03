@@ -10,6 +10,14 @@ export type AfsSummary = S["AfsSummary"];
 export type AfsLabel = S["AfsLabel"];
 export type AfsApplyRequest = S["AfsApplyRequest"];
 export type AfsNotReceivedRequest = S["AfsNotReceivedRequest"];
+export type Carrier = S["Carrier"];
+
+/** 快递公司字典取不到时的兜底（美国站原来写死的三家；变更 cn-#35 起按站点从服务端取）。 */
+export const FALLBACK_CARRIERS: Carrier[] = [
+  { code: "USPS", name: "USPS" },
+  { code: "UPS", name: "UPS" },
+  { code: "FEDEX", name: "FedEx" },
+];
 
 const BUYER = "/api/buyer/v1/aftersales";
 
@@ -22,6 +30,8 @@ export class UploadError extends Error {
 
 /** 售后接口（浏览器直接调用同域 /api/buyer，写操作带 Idempotency-Key）。 */
 export const aftersaleApi = {
+  /** 买家自寄退货可选的快递公司（按站点：美国站 USPS / UPS / FedEx 等，中国站顺丰、中通等；公开、可缓存）。 */
+  carriers: () => request<Carrier[]>("/api/buyer/v1/carriers"),
   eligibility: (orderNo: string, itemId: string) =>
     request<AfsEligibility>(`${BUYER}/eligibility?orderNo=${encodeURIComponent(orderNo)}&itemId=${encodeURIComponent(itemId)}`),
   apply: (body: AfsApplyRequest) => request<AfsResult>(BUYER, { method: "POST", body, idempotencyKey: newIdempotencyKey() }),

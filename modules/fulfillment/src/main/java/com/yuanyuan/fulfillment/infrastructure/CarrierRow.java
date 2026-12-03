@@ -12,6 +12,9 @@ public class CarrierRow {
     public String carrierCode;
 
     public String name;
+    /** 适用站点国家（中国站 C3-3c，cn-#35）；为空各站通用（OTHER）。 */
+    public String country;
+
     public String trackingRegex;
     public String trackingUrlTemplate;
     public Boolean sellerSelectable;

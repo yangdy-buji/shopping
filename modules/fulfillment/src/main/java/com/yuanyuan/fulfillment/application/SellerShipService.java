@@ -92,6 +92,7 @@ class SellerShipService {
                 .selectList(new QueryWrapper<CarrierRow>()
                         .eq("enabled", 1)
                         .eq("seller_selectable", 1)
+                        .and(w -> w.isNull("country").or().eq("country", SiteContext.country()))
                         .orderByAsc("carrier_code"))
                 .stream()
                 .map(c -> new CarrierOptionView(c.carrierCode, c.name, c.trackingRegex, "OTHER".equals(c.carrierCode)))
@@ -271,10 +272,27 @@ class SellerShipService {
                 .eq("idempotency_key", deliveryNo + "#" + in.trackingNo().trim().toUpperCase(Locale.ROOT)));
     }
 
+    /** 买家自寄退货可选的快递公司（cn-#35）：同商家列表，去掉 OTHER。 */
+    List<com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.CarrierView> buyerCarriers() {
+        return carriers().stream()
+                .filter(c -> !c.requireNameAndUrl())
+                .map(c -> new com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.CarrierView(
+                        c.carrierCode(), c.name(), c.trackingRegex()))
+                .toList();
+    }
+
+    /** 承运商适用本站（中国站 C3-3c，cn-#35）：country 为空（各站通用）或等于站点国家。 */
+    static boolean siteCarrier(CarrierRow c) {
+        return c.country == null || c.country.equals(SiteContext.country());
+    }
+
     String validateCarrier(String carrierCode, String trackingNo, String nameOther, String url) {
         String code = carrierCode == null ? "" : carrierCode.trim().toUpperCase(Locale.ROOT);
         CarrierRow c = s.carrier(code);
-        if (c == null || !Boolean.TRUE.equals(c.enabled) || !Boolean.TRUE.equals(c.sellerSelectable)) {
+        if (c == null
+                || !Boolean.TRUE.equals(c.enabled)
+                || !Boolean.TRUE.equals(c.sellerSelectable)
+                || !siteCarrier(c)) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.unknownCarrier"));

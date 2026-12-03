@@ -43,6 +43,7 @@ public interface FulfillmentApi {
      * @param queryKey 调用方的组键（如 sellerId:deliveryBy:serviceLevel），结果按它回填（设计只有 sellerId，同一卖家多组时无法对应，变更 #15）
      * @param deliveryBy PLATFORM（平台配送运费模板）/ SELLER（商家运费模板）
      * @param serviceLevel STANDARD / EXPEDITED
+     * @param shipToRegionCode 中国站收货地址的 6 位行政区划代码，按前两位匹配 PROVINCE 规则（中国站 C3-3c，cn-#35）；美国站为空
      */
     record FreightQuery(
             String queryKey,
@@ -51,7 +52,20 @@ public interface FulfillmentApi {
             String shipToState,
             String shipToZip,
             String serviceLevel,
-            List<FreightLine> lines) {}
+            List<FreightLine> lines,
+            String shipToRegionCode) {
+
+        public FreightQuery(
+                String queryKey,
+                long sellerId,
+                DeliveryBy deliveryBy,
+                String shipToState,
+                String shipToZip,
+                String serviceLevel,
+                List<FreightLine> lines) {
+            this(queryKey, sellerId, deliveryBy, shipToState, shipToZip, serviceLevel, lines, null);
+        }
+    }
 
     /**
      * @param undeliverableReason 面向买家的英文提示（如 "This item can't be shipped to AK."），由 {@code undeliverableText} 按英文资源渲染，

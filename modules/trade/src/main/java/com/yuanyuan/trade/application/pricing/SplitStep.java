@@ -85,7 +85,7 @@ public class SplitStep implements PriceStep {
                 lines.add(previewLine(ctx, l));
             }
             StockApi.PreviewSourcingResult r =
-                    stock.previewSourcing(new StockApi.PreviewSourcingQuery(e.getKey(), zip, lines));
+                    stock.previewSourcing(new StockApi.PreviewSourcingQuery(e.getKey(), zip, lines, regionCode(ctx)));
             r.warehouses().forEach(w -> facts.warehouses.put(w.id(), w));
             facts.lowStock |= r.lowStock();
             // 预分配与请求行按位置一一对应，按行（lineKey）记录：同一 offer 出现在多行时可能分到不同仓（iteration-4 #280）
@@ -115,6 +115,11 @@ public class SplitStep implements PriceStep {
     }
 
     /** 预演请求行：附属行（赠品）带上主商品 offer，库存据此优先把赠品放到主商品所在仓（同包裹发出），且赠品不参与“整单同仓”比较。 */
+    /** 中国站收货地址的区划代码（选仓按省份就近，cn-#35）；美国站为空。 */
+    static String regionCode(PriceContext ctx) {
+        return ctx.shipTo() == null ? null : ctx.shipTo().regionCode();
+    }
+
     static StockApi.PreviewLine previewLine(PriceContext ctx, PriceLine l) {
         Long parentOffer = l.parentLineKey() == null
                 ? null

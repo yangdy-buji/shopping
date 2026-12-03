@@ -29,8 +29,8 @@ public interface SellerFulfillmentApi {
     void disableFreightTemplate(long sellerId, long templateId, long operatorId);
 
     /**
-     * @param regionType ALL / STATE
-     * @param regionCodes STATE 时的州代码，如 ["AK","HI"]
+     * @param regionType ALL / STATE / PROVINCE（中国站，cn-#35）
+     * @param regionCodes STATE 时的州代码，如 ["AK","HI"]；PROVINCE 时的省级区划代码前两位，如 ["54","65"]
      * @param undeliverable true = 不配送该区域
      * @param firstUnit 首重（oz）或首件，按模板 chargeMode
      */

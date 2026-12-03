@@ -255,7 +255,8 @@ class StockReturns {
                 to == null ? null : to.state(),
                 lines,
                 true,
-                null));
+                null,
+                to == null ? null : to.regionCode()));
         RuleChainSourcing.Plan plan = out.plan();
         if (!plan.goodsShortages().isEmpty()) {
             throw new StockShortageException(plan.goodsShortages().stream()
