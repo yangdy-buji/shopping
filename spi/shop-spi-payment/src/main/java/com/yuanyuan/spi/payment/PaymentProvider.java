@@ -14,7 +14,7 @@ import java.util.Optional;
  * <p>所有方法以 {@link CallContext} 为首参：连接、凭证、令牌缓存、合并后的参数都从这里取，包不自己读配置与环境变量。
  * {@link #health} 只看本连接的凭证与参数是否齐全，不访问外部系统（平台据此判断「渠道已就绪」）。
  */
-@SpiContract(capability = "payment", version = "1.0")
+@SpiContract(capability = "payment", version = "1.1")
 public interface PaymentProvider extends CapabilityProvider {
 
     /** webhook 验签与解析（必备）。 */

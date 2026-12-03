@@ -3,6 +3,7 @@ package com.yuanyuan.web.buyer.site;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.FlagContext;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.model.CardMinimum;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.user.api.AuthApi;
@@ -11,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
@@ -113,6 +115,8 @@ class SiteSettingsController {
      * @param serviceHours 客服服务时间（sys_config site.service.hours）；未配置为 null
      * @param loginMethods 本站开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、google、apple；中国站 cn-#27），
      *     登录页按它显示入口，接口执行用同一份判定
+     * @param minAmountHints 站点币种下各支付方式的最低应付金额提示（键为支付方式，如 CARD → "0.50"；中国站 cn-#29）：只来自卡类下限
+     *     （{@code CardMinimum}），没有下限的币种为空表；收银台以服务端路由选项为准
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -136,7 +140,18 @@ class SiteSettingsController {
             String psbNo,
             String servicePhone,
             String serviceHours,
-            List<String> loginMethods) {}
+            List<String> loginMethods,
+            Map<String, String> minAmountHints) {}
+
+    /** 卡类（卡、Apple Pay、Google Pay 同一下限）的最低应付金额，按站点币种。 */
+    static Map<String, String> minAmountHints() {
+        return CardMinimum.of(SiteContext.currency())
+                .map(m -> {
+                    String v = m.amount().toPlainString();
+                    return Map.of("CARD", v, "APPLE_PAY", v, "GOOGLE_PAY", v);
+                })
+                .orElse(Map.of());
+    }
 
     @Operation(summary = "买家站运行时设置：法律页面开关、GA4 衡量 ID、法律页面主体信息与站点参数（币种、语言、业务日时区、备案号、登录方式；公开，CDN 60 秒）")
     @GetMapping("/settings")
@@ -167,7 +182,8 @@ class SiteSettingsController {
                 text(PSB_NO_CONFIG),
                 text(SERVICE_PHONE_CONFIG),
                 text(SERVICE_HOURS_CONFIG),
-                auth.loginMethods());
+                auth.loginMethods(),
+                minAmountHints());
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

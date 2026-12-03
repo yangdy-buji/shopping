@@ -60,7 +60,9 @@ public abstract class PaymentProviderTck extends PackageTck {
                             PaymentCapability.CARD,
                             PaymentCapability.APPLE_PAY,
                             PaymentCapability.GOOGLE_PAY,
-                            PaymentCapability.PAYPAL_WALLET))
+                            PaymentCapability.PAYPAL_WALLET,
+                            PaymentCapability.WECHAT_PAY,
+                            PaymentCapability.ALIPAY))
             .port(
                     "refunds",
                     PaymentProvider::refunds,

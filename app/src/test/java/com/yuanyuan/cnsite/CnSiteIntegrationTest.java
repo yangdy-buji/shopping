@@ -239,6 +239,18 @@ class CnSiteIntegrationTest {
                 assertThat(s).as(code).isEqualTo("DISABLED");
             }
         });
+        // 支付路由对齐站点币种（cn-#29）：USD 规则停用、CNY 规则（微信支付、支付宝）启用
+        Map<String, Integer> routeStates = jdbc
+                .sql("SELECT provider, enabled FROM provider_route")
+                .query((rs, i) -> Map.entry(rs.getString(1), rs.getInt(2)))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, Math::min));
+        assertThat(routeStates)
+                .containsEntry("stripe", 0)
+                .containsEntry("paypal", 0)
+                .containsEntry("wechatpay", 1)
+                .containsEntry("alipay", 1);
         // 幂等：再跑一次没有变更
         assertThat(siteInit.run()).isEmpty();
         assertThat(config.listFlags())
@@ -269,7 +281,9 @@ class CnSiteIntegrationTest {
                 .contains("\"businessZone\":\"Asia/Shanghai\"")
                 .contains("\"country\":\"CN\"")
                 .contains("\"icpNo\":\"浙ICP备2026000000号-1\"")
-                .contains("\"loginMethods\":[\"phone-otp\",\"wechat\"]");
+                .contains("\"loginMethods\":[\"phone-otp\",\"wechat\"]")
+                // 人民币没有卡类下限（cn-#29）
+                .contains("\"minAmountHints\":{}");
 
         // 北京时间业务日：UTC 12-02 16:30 在洛杉矶仍是 12-02，在北京已是 12-03
         assertThat(LocalDate.ofInstant(Instant.parse("2026-12-02T16:30:00Z"), SiteContext.businessZone()))

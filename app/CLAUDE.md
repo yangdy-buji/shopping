@@ -148,3 +148,6 @@
 - `site/SiteZoneResidueCheck`（web / worker）：站点时区不是洛杉矶时，配置残留拒绝启动、仓库 / 门店残留记 ERROR
 - `application-cn.yml`：中国站站点参数与 `vsshop.2c` 绑定；`scripts/cn/init-site.sh`
 - 测试：`site/SiteInitPlanTest`；`cnsite/CnSiteIntegrationTest` 只在 surefire 执行 `cn-site-test`（单独 JVM，`shop.test.cn-site=true`）
+
+## 中国站 C3-1a（变更 cn-#29）
+- `site-init` 末尾调 payment `PaymentRouteSiteApi.alignToCurrency(站点币种)`：启用本站币种的支付路由、停用其余，每行记审计 `payment:route:update`；`CnSiteIntegrationTest` 断言 USD 路由停用、CNY 路由启用

@@ -190,4 +190,13 @@ class ChannelRouterTest {
         RouteRule all = new RouteRule(9, "paypal", 1, Set.of(), Set.of("USD"), null, null, 100);
         assertThat(all.matches(PaymentMethodType.CARD, null, 1)).isTrue();
     }
+
+    @Test
+    void builtInDefaultsOnlyApplyToTheUsdSite() {
+        // 内置默认只有美元规则：美国站照旧回落，其他币种的站点没有回落（中国站 cn-#29）
+        assertThat(ChannelRouter.defaults("USD")).isEqualTo(ChannelRouter.DEFAULTS);
+        assertThat(ChannelRouter.defaults("CNY")).isEmpty();
+        assertThat(ChannelRouter.CHECKOUT_METHODS)
+                .containsSubsequence(PaymentMethodType.PAYPAL, PaymentMethodType.WECHAT_PAY, PaymentMethodType.ALIPAY);
+    }
 }

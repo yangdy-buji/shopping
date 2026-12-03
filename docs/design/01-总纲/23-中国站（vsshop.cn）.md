@@ -169,6 +169,8 @@
 
 **验收**：模拟服务上完成 授权 → 支付 → 回调 → 部分退款 → 全额退款 → 次日对账 全链路（支付宝有官方沙箱；微信支付没有通用沙箱，用模拟服务）；用真实商户号做小额支付验证按 §7 第 8 项（每次验证前在对话里确认）；美国站支付契约测试（TCK）全过。
 
+**实现（C3-1a，cn-#29）**：契约 1.1 已加（三层枚举同序、`CreatePaymentRequest` / `ChannelCreatePaymentCommand` 末尾加 `payerOpenId`、`clientType` 并保留旧构造器；全仓没有对这些枚举的穷举 switch）。内置美元回落只在美元站点生效；CNY 路由（微信支付、支付宝，最低 0.01 元）以停用状态种入，中国站 `site-init` 经 payment `PaymentRouteSiteApi` 启用本站币种的行、停用其余。卡类最低额改为按金额币种查 `CardMinimum`（美元 0.50，人民币无卡类下限），其他方式的最低额写在路由规则 `minAmount`；站点设置加 `minAmountHints`。`pay_transaction` 记前端动作类型、密文列加宽；支付页 CSP 按 `PAYMENT_PROVIDERS` 决定是否放行 Stripe。微信支付接入包与结账前端动作随 C3-1b。
+
 ### 5.7 物流
 
 **现状**：契约 `shop-spi-logistics` 1.0（`ShippingProvider`：carriers、rates、labels、tracking、handover、addresses、webhooks），`Parcel` 为英制，`RateQuote.rate` 为 Money；接入包 EasyPost（模拟服务验证）；运费模板、包邮规则、分区运费是表配置。

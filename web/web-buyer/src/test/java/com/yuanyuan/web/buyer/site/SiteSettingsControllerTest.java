@@ -43,6 +43,11 @@ class SiteSettingsControllerTest {
         assertThat(s.serviceHours()).isNull();
         // 登录方式（cn-#27）：原样下发 AuthApi 的判定
         assertThat(s.loginMethods()).containsExactly("email-otp", "google", "apple");
+        // 最低额提示（cn-#29）：美元站卡类 0.50
+        assertThat(s.minAmountHints())
+                .containsEntry("CARD", "0.50")
+                .containsEntry("APPLE_PAY", "0.50")
+                .doesNotContainKey("PAYPAL");
     }
 
     @Test

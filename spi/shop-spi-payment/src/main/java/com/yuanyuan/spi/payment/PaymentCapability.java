@@ -25,5 +25,9 @@ public enum PaymentCapability {
     /** 事件补拉（对账端口）。 */
     EVENT_BACKFILL,
     /** 钱包类订单（钱包端口的 createWalletOrder / queryWalletOrder）。 */
-    WALLET_ORDER
+    WALLET_ORDER,
+    /** 微信支付（收款端口；契约 1.1，中国站 cn-#7）。 */
+    WECHAT_PAY,
+    /** 支付宝（收款端口；契约 1.1，中国站 cn-#7）。 */
+    ALIPAY
 }
