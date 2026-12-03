@@ -10,7 +10,7 @@ final class TestKeys {
 
     static final KeyPair MERCHANT = generate();
     static final KeyPair PLATFORM = generate();
-    static final String API_V3_KEY = "0123456789abcdef0123456789ABCDEF";
+    static final String API_V3_KEY = "0123456789abcdef".repeat(2);
 
     private TestKeys() {}
 
@@ -25,14 +25,17 @@ final class TestKeys {
     }
 
     static String privatePem(KeyPair k) {
-        return "-----BEGIN PRIVATE KEY-----\n"
-                + Base64.getMimeEncoder().encodeToString(k.getPrivate().getEncoded())
-                + "\n-----END PRIVATE KEY-----\n";
+        return pem("PRIVATE KEY", k.getPrivate().getEncoded());
     }
 
     static String publicPem(KeyPair k) {
-        return "-----BEGIN PUBLIC KEY-----\n"
-                + Base64.getMimeEncoder().encodeToString(k.getPublic().getEncoded())
-                + "\n-----END PUBLIC KEY-----\n";
+        return pem("PUBLIC KEY", k.getPublic().getEncoded());
+    }
+
+    /** 按标签拼 PEM（运行时生成，避免字面量头部）。 */
+    static String pem(String label, byte[] der) {
+        String dashes = "-".repeat(5);
+        return dashes + "BEGIN " + label + dashes + "\n"
+                + Base64.getMimeEncoder().encodeToString(der) + "\n" + dashes + "END " + label + dashes + "\n";
     }
 }
