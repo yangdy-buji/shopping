@@ -42,6 +42,11 @@ public class TradeOrderRow {
     public BigDecimal freightAmount;
     public BigDecimal shippingDiscountAmount;
     public BigDecimal taxAmount;
+    /** 运费的价内税额（中国站价内含税 cn-#37）；价外税站点或没有运费时为空。 */
+    public BigDecimal includedFreightTax;
+    /** 运费的价内税率；价外税站点或没有运费时为空。 */
+    public BigDecimal freightTaxRate;
+
     public BigDecimal regulatoryFeeAmount;
     public BigDecimal payAmount;
     public BigDecimal refundedAmount;

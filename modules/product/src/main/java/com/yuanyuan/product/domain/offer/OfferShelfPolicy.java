@@ -46,6 +46,7 @@ public final class OfferShelfPolicy {
      * @param productWeightLb 实物需要标准毛重（运费与面单计算）
      * @param freightTemplateAvailable 实物：offer 指定的模板启用且配送方一致，或该卖家该配送方有启用的默认模板（iteration-4 #337）；
      *     非实物或未取到（履约查询失败）为空，不阻断
+     * @param taxRateConfigured 价内含税站点（中国站 cn-#37）：产品的税码（产品覆盖类目）在税率表里有税率；不是价内含税站点或未绑定产品时为空，不阻断
      */
     public record Facts(
             OfferStatus status,
@@ -62,7 +63,44 @@ public final class OfferShelfPolicy {
             Integer handlingDays,
             BigDecimal productWeightLb,
             long capFlags,
-            Boolean freightTemplateAvailable) {
+            Boolean freightTemplateAvailable,
+            Boolean taxRateConfigured) {
+
+        /** 不含税率事实的旧构造器（税率不参与判定）。 */
+        public Facts(
+                OfferStatus status,
+                ProductStatus productStatus,
+                ContentReviewStatus contentReviewStatus,
+                boolean hasEffectivePrice,
+                Boolean inStock,
+                FulfillmentType fulfillmentType,
+                SaleMode saleMode,
+                ItemCondition condition,
+                ReturnPolicy returnPolicy,
+                List<DeliveryBy> deliveryModes,
+                Map<String, Object> fulfillmentConfig,
+                Integer handlingDays,
+                BigDecimal productWeightLb,
+                long capFlags,
+                Boolean freightTemplateAvailable) {
+            this(
+                    status,
+                    productStatus,
+                    contentReviewStatus,
+                    hasEffectivePrice,
+                    inStock,
+                    fulfillmentType,
+                    saleMode,
+                    condition,
+                    returnPolicy,
+                    deliveryModes,
+                    fulfillmentConfig,
+                    handlingDays,
+                    productWeightLb,
+                    capFlags,
+                    freightTemplateAvailable,
+                    null);
+        }
 
         /** 不含运费模板事实的旧构造器（运费模板不参与判定）。 */
         public Facts(
@@ -95,6 +133,7 @@ public final class OfferShelfPolicy {
                     handlingDays,
                     productWeightLb,
                     capFlags,
+                    null,
                     null);
         }
     }
@@ -142,6 +181,11 @@ public final class OfferShelfPolicy {
         }
         if (!f.hasEffectivePrice()) {
             out.add(new ShelfBlocker("NO_EFFECTIVE_PRICE", "price", "Set a price first.", K + "NO_EFFECTIVE_PRICE"));
+        }
+        if (Boolean.FALSE.equals(f.taxRateConfigured())) {
+            // 价内含税站点：税码没配税率不能结算，也就不能上架（cn-#37，税率表 tax.cn-inclusive.rates）
+            out.add(new ShelfBlocker(
+                    "TAX_RATE_MISSING", "taxCode", "The tax code has no tax rate configured.", K + "TAX_RATE_MISSING"));
         }
         boolean physical = f.fulfillmentType() == FulfillmentType.PHYSICAL;
         if (physical && !Boolean.TRUE.equals(f.inStock())) {

@@ -211,6 +211,8 @@
 
 **验收**：模拟服务上 下单 → 确认收货 → 开票 → 退款 → 红冲 全链路；结算页应付金额不含额外税。
 
+**实现（C3-4a，cn-#37）**：站点参数 `shop.site.tax-inclusive`（profile `cn` 打开）让税务计价只走平台默认实现 `cn-inclusive`（进程内，不调外部引擎、不估算、不算州规定费用）：应付税 0，按运行参数 `tax.cn-inclusive.rates`（`税收分类编码=税率`，运费键 `SHIPPING`，不设缺省值）逐行拆出价内税额（净额 × 税率 ÷ (1 + 税率)，四舍五入到分），写入订单行 `included_tax_amount`、`tax_rate` 与子单 `included_freight_tax`、`freight_tax_rate`。税码在类目 / 产品上（产品覆盖类目），税率按税码集中在一张表（随纳税人类型整体变化）；税码没配税率的商品不能上架（上架原因 `TAX_RATE_MISSING`）、不能结算（`CHANNEL_TAX_RATE_MISSING`）。价内含税不提交税务交易、不冲回。发票契约与诺诺包随 C3-4b，`invoice` 模块随 C3-4c。
+
 ### 5.9 买家账号、登录与小程序鉴权
 
 **现状**：服务端会话（Spring Session + Redis，Cookie `SHOP_SID`，host-only、HttpOnly、SameSite=Lax）+ 双提交 CSRF；验证码登录只有邮箱；第三方登录 GOOGLE / APPLE；`user.phone` 已有（E.164，唯一）。买家没有 Bearer 方式（G2）。
@@ -319,7 +321,7 @@
 | C3 交易渠道 | C3-1 | 支付契约 1.1 + 微信支付包 | TCK 全过 |
 | | C3-2 | 支付宝包 | — |
 | | C3-3 | 快递鸟包 + 省份运费 + 快递字典 + 小程序发货信息上传 | — |
-| | C3-4 | 价内含税 + 发票模块与诺诺包 | — |
+| | C3-4a / b / c | 价内含税（cn-#37）；发票契约与诺诺包；`invoice` 模块 | — |
 | C4 规则与前端 | C4-1 | 确认收货、七天无理由、活动详情、商品导出导入 | 接口新增 |
 | | C4-2 | 中国站页面、地址表单、支付页、页脚备案号；文案审校 | — |
 | C5 部署 | C5-1 | 阿里云环境、ACR、凭据管家、部署脚本、中国站 staging | — |

@@ -61,6 +61,7 @@ class OfferDomainTest {
                         null,
                         null,
                         0,
+                        false,
                         false),
                 new OfferShelfPolicy.Facts(
                         OfferStatus.DRAFT,
@@ -113,7 +114,34 @@ class OfferDomainTest {
                         "NO_EFFECTIVE_PRICE",
                         "OUT_OF_STOCK",
                         "NOT_SUPPORTED_YET",
-                        "CONFIG_INCOMPLETE");
+                        "CONFIG_INCOMPLETE",
+                        "TAX_RATE_MISSING");
+    }
+
+    /** 价内含税站点（中国站 cn-#37）：税码没配税率阻断上架；配了或不是价内含税站点（null）不阻断。 */
+    @Test
+    void inclusiveTaxSiteNeedsARateForTheTaxCode() {
+        OfferShelfPolicy.Facts r = ready();
+        java.util.function.Function<Boolean, OfferShelfPolicy.Facts> with = taxRate -> new OfferShelfPolicy.Facts(
+                r.status(),
+                r.productStatus(),
+                r.contentReviewStatus(),
+                r.hasEffectivePrice(),
+                r.inStock(),
+                r.fulfillmentType(),
+                r.saleMode(),
+                r.condition(),
+                r.returnPolicy(),
+                r.deliveryModes(),
+                r.fulfillmentConfig(),
+                r.handlingDays(),
+                r.productWeightLb(),
+                r.capFlags(),
+                null,
+                taxRate);
+        assertThat(codes(with.apply(false))).containsExactly("TAX_RATE_MISSING:taxCode");
+        assertThat(codes(with.apply(true))).isEmpty();
+        assertThat(codes(with.apply(null))).isEmpty();
     }
 
     static List<String> codes(OfferShelfPolicy.Facts f) {

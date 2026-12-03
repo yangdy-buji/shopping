@@ -88,7 +88,36 @@ public interface TaxProvider {
             Money freightTax,
             Map<String, Money> regulatoryFees,
             boolean estimated,
-            Instant expiresAt) {}
+            Instant expiresAt,
+            Inclusive inclusive) {
+
+        /** 价外税（美国站）：没有价内税明细。 */
+        public GroupTax(
+                String groupKey,
+                String calculationId,
+                Map<String, Money> taxByLine,
+                Money freightTax,
+                Map<String, Money> regulatoryFees,
+                boolean estimated,
+                Instant expiresAt) {
+            this(groupKey, calculationId, taxByLine, freightTax, regulatoryFees, estimated, expiresAt, null);
+        }
+    }
+
+    /**
+     * 价内含税的拆分（中国站 §5.8，变更 cn-#10、#37）：应付税额为 0（taxByLine 各行与 freightTax 为 0），税额含在价格里，按税率拆出，
+     * 写在订单行与子单上，供发票与报表用。
+     *
+     * @param taxByLine lineRef → 价内税额
+     * @param rateByLine lineRef → 税率（小数，如 0.13）
+     * @param freightTax 运费的价内税额（没有运费时为 0）
+     * @param freightRate 运费税率，没有运费时可为 {@code null}
+     */
+    record Inclusive(
+            Map<String, Money> taxByLine,
+            Map<String, java.math.BigDecimal> rateByLine,
+            Money freightTax,
+            java.math.BigDecimal freightRate) {}
 
     /**
      * 冲回行：金额为正数。lineRef 必须与提交的那次计算中该行的 lineRef 相同（Stripe 交易行的 reference 来自计算，SUBMIT 复用 CONFIRM 的

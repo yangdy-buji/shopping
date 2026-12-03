@@ -37,3 +37,6 @@ GIFT 按 giftLines 以 giftLineKey `addLine`（单价 = unitValue）并把赠品
 
 ## 一期收尾 · 切片 P（变更 iteration-4 #360）
 - `ComponentBalance` / `ComponentAmount` 追加 `purpose`（券用途，旧构造器保留），`RefundCalculator.split` 透传；测试 `RefundCalculatorTest#splitKeepsCouponPurpose`
+
+## 中国站 C3-4a（变更 cn-#37）
+- `TaxResult` 末尾加 `includedByLine`（`IncludedTax(tax, rate)`，价内含税的行税额与税率，不计入应付），`GroupTax` 末尾加 `includedFreight`；均保留旧构造器，缺省为空（旧快照反序列化也为空）

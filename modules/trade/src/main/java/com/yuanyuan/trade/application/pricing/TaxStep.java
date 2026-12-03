@@ -111,21 +111,39 @@ public class TaxStep implements PriceStep {
                 a.line1(), a.line2(), a.city(), a.state(), a.zip(), a.country() == null ? "US" : a.country());
     }
 
-    /** 渠道税务结果 → pricing-core TaxResult：行税（按 lineKey）、分组运费税、州规定费用、各分组 calculationId（提交后 commit 用）与降级标记。 */
+    /**
+     * 渠道税务结果 → pricing-core TaxResult：行税（按 lineKey）、分组运费税、州规定费用、各分组 calculationId（提交后 commit 用）与降级标记；
+     * 价内含税（中国站 cn-#37）另带各行与运费的价内税额与税率（不计入应付，下单时写订单行与子单）。
+     */
     static TaxResult map(TaxProvider.TaxQuote q) {
         Map<String, Money> byLine = new LinkedHashMap<>();
+        Map<String, TaxResult.IncludedTax> included = new LinkedHashMap<>();
         List<TaxResult.GroupTax> groups = new ArrayList<>();
         for (TaxProvider.GroupTax g : q.groups()) {
             if (g.taxByLine() != null) {
                 byLine.putAll(g.taxByLine());
+            }
+            TaxProvider.Inclusive inc = g.inclusive();
+            TaxResult.IncludedTax freight = null;
+            if (inc != null) {
+                inc.taxByLine().forEach((ref, tax) -> {
+                    java.math.BigDecimal rate = inc.rateByLine().get(ref);
+                    if (rate != null) {
+                        included.put(ref, new TaxResult.IncludedTax(tax, rate));
+                    }
+                });
+                if (inc.freightRate() != null && inc.freightTax() != null) {
+                    freight = new TaxResult.IncludedTax(inc.freightTax(), inc.freightRate());
+                }
             }
             groups.add(new TaxResult.GroupTax(
                     g.groupKey(),
                     g.calculationId(),
                     g.freightTax(),
                     g.regulatoryFees() == null ? Map.of() : g.regulatoryFees(),
-                    g.estimated()));
+                    g.estimated(),
+                    freight));
         }
-        return new TaxResult(byLine, groups, q.estimated());
+        return new TaxResult(byLine, groups, q.estimated(), included);
     }
 }

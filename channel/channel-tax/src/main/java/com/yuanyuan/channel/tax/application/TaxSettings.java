@@ -3,6 +3,7 @@ package com.yuanyuan.channel.tax.application;
 import com.yuanyuan.channel.tax.domain.FallbackRates;
 import com.yuanyuan.channel.tax.domain.RegulatoryFeeRule;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.config.InclusiveTaxRates;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
@@ -61,6 +62,7 @@ public class TaxSettings {
     private final Parsed<Map<String, Map<String, BigDecimal>>> zipRates = new Parsed<>(Map.of());
     private final Parsed<List<RegulatoryFeeRule>> rules = new Parsed<>(List.of());
     private final Parsed<Map<String, LocalDate>> registered = new Parsed<>(Map.of());
+    private final Parsed<InclusiveTaxRates> inclusive = new Parsed<>(InclusiveTaxRates.empty());
 
     public TaxSettings(SysConfig config, JsonMapper json) {
         this.config = config;
@@ -103,6 +105,11 @@ public class TaxSettings {
                 csv(config.getString(FREIGHT_TAXABLE, ""), true),
                 csv(config.getString(NONTAXABLE_CODES, "txcd_00000000"), false),
                 zips);
+    }
+
+    /** 价内含税的税率表（中国站 cn-#37，运行参数 {@value InclusiveTaxRates#KEY}）；格式错误记错误日志并沿用上一次的有效值（启动时为空表）。 */
+    public InclusiveTaxRates inclusiveRates() {
+        return inclusive.get(config.getString(InclusiveTaxRates.KEY, ""), InclusiveTaxRates::parse);
     }
 
     public boolean fallbackEnabled() {
