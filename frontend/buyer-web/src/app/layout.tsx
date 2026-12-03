@@ -4,6 +4,7 @@ import { AnalyticsLoader } from "@/components/consent/analytics-loader";
 import { PosthogLoader } from "@/components/consent/posthog-loader";
 import { ChallengeProvider } from "@/components/challenge/challenge";
 import { ConsentProvider } from "@/components/consent/consent-provider";
+import { SiteParamsProvider } from "@/components/site/site-params";
 import { MobileTabBar } from "@/components/site/mobile-tab-bar";
 import { SiteFooter } from "@/components/site/site-footer";
 import { AnnouncementBar, SiteHeader } from "@/components/site/site-header";
@@ -64,6 +65,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <NextIntlClientProvider locale={locale} messages={pickMessages(messages as Messages, GLOBAL_NAMESPACES)}>
         <ConsentProvider legalPages={settings.legalPages} config={settings.consent}>
           <ChallengeProvider siteKey={settings.challengeSiteKey}>
+          <SiteParamsProvider value={settings.site}>
           <SkipLink />
           <AnnouncementBar freeShipping={freeShipping} />
           <SiteHeader categories={categories} />
@@ -78,6 +80,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <AnalyticsLoader measurementId={settings.ga4MeasurementId} />
           {/* PostHog 浏览事件（平台 SPI K2，第三方先同意制；与 GA4 并存） */}
           <PosthogLoader config={settings.posthog} />
+          </SiteParamsProvider>
           </ChallengeProvider>
         </ConsentProvider>
         </NextIntlClientProvider>

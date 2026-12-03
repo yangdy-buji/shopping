@@ -620,6 +620,16 @@ class CnSiteIntegrationTest {
                           ('330100', '杭州市', 2, '330000', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
                           ('330106', '西湖区', 3, '330100', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
                         """).update();
+        // 地址表单三级联动读的公开接口（C4-2a，cn-#43）
+        HttpResponse<String> districts = http.send(
+                HttpRequest.newBuilder(
+                                URI.create("http://127.0.0.1:" + port + "/api/buyer/v1/geo/regions?parent=330100"))
+                        .header("X-Forwarded-Host", "localhost")
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(districts.statusCode()).isEqualTo(200);
+        assertThat(districts.body()).contains("\"code\":\"330106\"").contains("\"leaf\":true");
         BuyerApi.AddressView saved = buyers.saveAddress(
                 990_001L,
                 new BuyerApi.SaveAddressCommand(

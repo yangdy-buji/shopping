@@ -432,7 +432,19 @@
       "default": "Default",
       "edit": "Edit",
       "delete": "Delete",
-      "fixHighlightedFields": "Please fix the highlighted fields."
+      "fixHighlightedFields": "Please fix the highlighted fields.",
+      "area": "Province / city / district",
+      "province": "Province",
+      "cityCn": "City",
+      "district": "District",
+      "selectAProvince": "Select a province",
+      "selectACity": "Select a city",
+      "selectADistrict": "Select a district",
+      "recipient": "Recipient",
+      "mobileNumber": "Mobile number",
+      "detailedAddress": "Detailed address",
+      "detailedAddressHint": "Street, building, unit and room number",
+      "postalCodeOptional": "Postal code (optional)"
     },
     "closeAccount": {
       "yourAccountIsBeingClosed": "Your account is being closed",
