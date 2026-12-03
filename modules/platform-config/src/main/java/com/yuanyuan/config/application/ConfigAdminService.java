@@ -107,6 +107,14 @@ class ConfigAdminService implements ConfigAdminApi {
         if (reason != null) {
             throw invalid(reason);
         }
+        if (com.yuanyuan.common.config.InclusiveTaxRates.KEY.equals(row.configKey)) {
+            // 价内含税税率表（中国站 cn-#37）：保存时按同一解析器校验，税务与上架判定不会读到格式错误的值
+            try {
+                com.yuanyuan.common.config.InclusiveTaxRates.parse(cmd.value());
+            } catch (IllegalArgumentException e) {
+                throw invalid("inclusiveTaxRates");
+            }
+        }
         String value = ConfigValues.normalize(row.valueType, cmd.value());
         int n = configs.update(
                 null,

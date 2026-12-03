@@ -2,7 +2,7 @@
 
 ## 价内含税（C3-4a）
 - 中国站部署（profile `cn`）`shop.site.tax-inclusive=true`：结算不另加税，税额含在价格里，按税率表拆出写在订单行（`order_item.included_tax_amount`、`tax_rate`）与子单（`trade_order.included_freight_tax`、`freight_tax_rate`）上，供发票与报表用。美国站不受影响。
-- 税率表：运行参数 `tax.cn-inclusive.rates`（管理后台“运行参数”页修改，最迟 30 秒生效），格式 `税收分类编码=税率`，逗号分隔，税率写小数；运费用键 `SHIPPING`。例：
+- 税率表：运行参数 `tax.cn-inclusive.rates`（管理后台“运行参数”页修改，保存时校验格式，最迟 30 秒生效），格式 `税收分类编码=税率`，逗号分隔，税率写小数；运费用键 `SHIPPING`。例：
 
   ```text
   1090511010000000000=0.13,3040201000000000000=0.06,SHIPPING=0.09

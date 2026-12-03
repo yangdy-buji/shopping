@@ -239,6 +239,9 @@ public final class TradeTestDoubles {
     public static final class StubTax implements TaxProvider {
         public volatile BigDecimal rate = new BigDecimal("0.0725");
         public volatile boolean estimated;
+        /** 非空时附带价内含税拆分（cn-#37 的落库测试）：价内税额 = 净额 × 税率 ÷ (1 + 税率)，运费同税率。 */
+        public volatile BigDecimal inclusiveRate;
+
         public final AtomicLong quotes = new AtomicLong();
         public final List<String> committed = new CopyOnWriteArrayList<>();
 
@@ -262,6 +265,26 @@ public final class TradeTestDoubles {
                 }
                 Money freightTax = Money.usd(
                         g.freightAmount().amount().multiply(rateFor(request)).setScale(2, RoundingMode.HALF_UP));
+                BigDecimal inc = inclusiveRate;
+                Inclusive inclusive = null;
+                if (inc != null) {
+                    Map<String, Money> incTax = new LinkedHashMap<>();
+                    Map<String, BigDecimal> incRate = new LinkedHashMap<>();
+                    for (TaxLine l : g.lines()) {
+                        Money net =
+                                l.discount() == null ? l.amount() : l.amount().minus(l.discount());
+                        incTax.put(
+                                l.lineRef(),
+                                com.yuanyuan.common.config.InclusiveTaxRates.includedTax(
+                                        net.isPositive() ? net : Money.usd("0"), inc));
+                        incRate.put(l.lineRef(), inc);
+                    }
+                    inclusive = new Inclusive(
+                            incTax,
+                            incRate,
+                            com.yuanyuan.common.config.InclusiveTaxRates.includedTax(g.freightAmount(), inc),
+                            inc);
+                }
                 groups.add(new GroupTax(
                         g.groupKey(),
                         estimated ? null : "taxcalc_" + g.groupKey() + "_" + quotes.get(),
@@ -269,7 +292,8 @@ public final class TradeTestDoubles {
                         freightTax,
                         Map.of(),
                         estimated,
-                        Instant.now().plusSeconds(86400)));
+                        Instant.now().plusSeconds(86400),
+                        inclusive));
             }
             return new TaxQuote(groups, estimated, estimated ? "FALLBACK" : "STUB");
         }

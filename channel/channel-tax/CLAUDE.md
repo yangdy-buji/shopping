@@ -77,6 +77,6 @@
 
 ## 中国站 C3-4a 价内含税（变更 cn-#37）
 - `TaxProviderService.setInclusive`（`shop.site.tax-inclusive`，profile cn 为 true）：打开后 `quote` 只走 `CnInclusiveTaxEngineProvider`（code `cn-inclusive`，进程内）——应付税 0、estimated = false、没有 calculationId，`GroupTax.inclusive` 带行与运费的价内税额与税率；`reverse` 直接返回，`adjust` 只重算
-- 税率表 `TaxSettings.inclusiveRates()`（运行参数 `tax.cn-inclusive.rates`，解析在 common-core `InclusiveTaxRates`，格式错误沿用上次有效值）；行税码或运费没配税率抛 `CHANNEL_TAX_RATE_MISSING`
+- 税率表 `TaxSettings.inclusiveRates()`（后台保存时 platform-config 用同一解析器校验）（运行参数 `tax.cn-inclusive.rates`，解析在 common-core `InclusiveTaxRates`，格式错误沿用上次有效值）；行税码或运费没配税率抛 `CHANNEL_TAX_RATE_MISSING`
 - api：`TaxProvider.GroupTax` 末尾加 `Inclusive`（保留 7 参旧构造器）
 - 测试：`TaxProviderServiceTest#inclusive*`；app 中国站整链 `inclusiveTaxSplitsTaxOutOfCnyPrices`
