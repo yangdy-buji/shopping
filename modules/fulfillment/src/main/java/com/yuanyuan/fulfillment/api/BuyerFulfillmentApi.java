@@ -30,7 +30,7 @@ public interface BuyerFulfillmentApi {
 
     /**
      * 买家自寄退货可选的快递公司（中国站设计 §5.7 第 4 条，变更 cn-#35）：承运商字典里启用、适用本站（country 为空或等于站点国家）的，
-     * 不含 OTHER（买家不填自定义承运商），按代码排序。中国站各行与快递鸟接入包 carriers() 一致。
+     * 不含 OTHER（买家不填自定义承运商），按 sort_order（第一家为缺省选中：美国站 USPS、中国站顺丰）。中国站各行与快递鸟接入包 carriers() 一致。
      */
     default List<CarrierView> listCarriers() {
         return List.of();

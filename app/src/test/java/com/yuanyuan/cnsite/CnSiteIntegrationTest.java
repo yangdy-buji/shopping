@@ -1137,7 +1137,7 @@ class CnSiteIntegrationTest {
                                 1L)))
                 .isInstanceOf(com.yuanyuan.common.BizException.class);
 
-        // 快递公司字典：公开接口只列中国站的（顺丰在前按代码排序、不含 OTHER）；商家发货列表不含美国承运商
+        // 快递公司字典：公开接口只列中国站的（按 sort_order，顺丰第一、为缺省选中；不含 OTHER）；商家发货列表不含美国承运商
         HttpResponse<String> carriers = HttpClient.newHttpClient()
                 .send(
                         HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/buyer/v1/carriers"))
@@ -1150,7 +1150,8 @@ class CnSiteIntegrationTest {
                 .hasValueSatisfying(v -> assertThat(v).contains("max-age=3600"));
         assertThat(carriers.headers().allValues("Set-Cookie")).noneMatch(c -> c.startsWith("XSRF-TOKEN"));
         assertThat(carriers.body())
-                .contains("\"code\":\"SF\"", "顺丰速运", "\"code\":\"JTSD\"")
+                .startsWith("[{\"code\":\"SF\",\"name\":\"顺丰速运\"")
+                .contains("\"code\":\"JTSD\"")
                 .doesNotContain("USPS", "\"OTHER\"");
         assertThat(sellerFulfillment.listSellerCarriers())
                 .extracting(com.yuanyuan.fulfillment.api.SellerFulfillmentApi.CarrierOptionView::carrierCode)

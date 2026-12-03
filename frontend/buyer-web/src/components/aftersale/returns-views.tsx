@@ -93,7 +93,8 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
       (list) => {
         if (list?.length) {
           setCarriers(list);
-          setCarrier(list[0].code ?? "");
+          // 已选的仍在列表里就保留（美国站缺省 USPS 不变），否则取服务端第一家（中国站顺丰）
+          setCarrier((cur) => (list.some((c) => c.code === cur) ? cur : (list[0].code ?? "")));
         }
       },
       () => undefined,

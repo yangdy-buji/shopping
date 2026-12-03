@@ -14,6 +14,8 @@ public class CarrierRow {
     public String name;
     /** 适用站点国家（中国站 C3-3c，cn-#35）；为空各站通用（OTHER）。 */
     public String country;
+    /** 买家自寄退货下拉顺序（小在前，空排最后；cn-#35）。 */
+    public Integer sortOrder;
 
     public String trackingRegex;
     public String trackingUrlTemplate;

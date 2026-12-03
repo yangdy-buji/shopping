@@ -272,12 +272,18 @@ class SellerShipService {
                 .eq("idempotency_key", deliveryNo + "#" + in.trackingNo().trim().toUpperCase(Locale.ROOT)));
     }
 
-    /** 买家自寄退货可选的快递公司（cn-#35）：同商家列表，去掉 OTHER。 */
+    /** 买家自寄退货可选的快递公司（cn-#35）：启用、适用本站、不含 OTHER，按 sort_order（第一家为缺省选中，美国站 USPS、中国站顺丰）。 */
     List<com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.CarrierView> buyerCarriers() {
-        return carriers().stream()
-                .filter(c -> !c.requireNameAndUrl())
+        return s
+                .carriers
+                .selectList(new QueryWrapper<CarrierRow>()
+                        .eq("enabled", 1)
+                        .ne("carrier_code", "OTHER")
+                        .and(w -> w.isNull("country").or().eq("country", SiteContext.country()))
+                        .orderByAsc("sort_order IS NULL", "sort_order", "carrier_code"))
+                .stream()
                 .map(c -> new com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.CarrierView(
-                        c.carrierCode(), c.name(), c.trackingRegex()))
+                        c.carrierCode, c.name, c.trackingRegex))
                 .toList();
     }
 

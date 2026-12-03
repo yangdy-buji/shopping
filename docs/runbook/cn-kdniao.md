@@ -25,7 +25,7 @@
 `state` 省份全名、`city` 地级市、`district` 区县、`region_code` 6 位区划代码、`country = 'CN'`、`zip` 6 位邮编、`phone` 手机号。退货件寄回同一地址。
 
 ## 按省运费与选仓（C3-3c，cn-#35）
-- 承运商字典：迁移已种中国九家快递（`carrier.country = 'CN'`），商家发货与买家自寄退货只列本站的；停用某家改 `enabled = 0`。
+- 承运商字典：迁移已种中国九家快递（`carrier.country = 'CN'`），商家发货与买家自寄退货只列本站的；停用某家改 `enabled = 0`，`sort_order` 定买家下拉顺序（顺丰第一为缺省选中）；运单号格式 `tracking_regex` 先为空（只校验长度），按快递公司文档核实后补。
 - 运费模板：区域类型 `PROVINCE`，regionCodes 填省级区划代码前两位（如 `["65","63"]` 新疆、青海加价，`["54"]` 西藏不配送），其余省份落到 ALL 规则。首重 / 续重单位仍是 oz（1 kg ≈ 35.274 oz），后台按公斤录入随 C4-2。后台模板页还只有全国 / 州两种区域（PROVINCE 随 C4-2），之前用后台接口 `POST /api/admin/v1/fulfillment/freight-templates`（新建）或 `PUT …/{templateId}`（修改）保存。
 - 仓到省份时效：表 `warehouse_province_transit`（仓 id、省级代码前两位、天数），按快递公司时效表配置；没配时效的仓排在配了的仓之后，都没配时不按省份选。后台页随 C4-2，之前直接写库：
   `INSERT INTO warehouse_province_transit (warehouse_id, province_code, transit_days, updated_by, updated_at) VALUES (1, '33', 1, 0, UTC_TIMESTAMP(3));`

@@ -403,6 +403,8 @@ describe("售后列表与详情", () => {
     render(<ReturnDetailView aftersaleNo="AS7" />);
     expect(await screen.findByRole("option", { name: "顺丰速运" })).toBeTruthy();
     expect(screen.queryByRole("option", { name: "USPS" })).toBeNull();
+    // 原缺省 USPS 不在本站列表里：改选服务端第一家
+    expect((screen.getByLabelText("Carrier") as HTMLSelectElement).value).toBe("SF");
     fireEvent.change(screen.getByLabelText("Carrier"), { target: { value: "ZTO" } });
     fireEvent.change(screen.getByLabelText("Tracking number"), { target: { value: "7300000000001" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit tracking" }));
