@@ -963,6 +963,203 @@ class CnSiteIntegrationTest {
     }
 
     /**
+     * 按省运费、按省份选仓与快递公司字典（C3-3c，cn-#35）：site-init 已把按省份就近排进自营规则链；两个仓配了到省份的时效，新疆地址选成都仓、
+     * 浙江地址选默认仓（预演与真实选仓同口径）；运费模板按省份加价、西藏不配送；买家自寄退货的快递公司只列中国站的，商家发货也只能选中国站的。
+     */
+    @Test
+    void provinceFreightSourcingAndCarriers() throws Exception {
+        java.util.Currency cny = java.util.Currency.getInstance("CNY");
+        long seller = 1L;
+        long offer = 97401L;
+        // site-init 对齐：NEAREST_PROVINCE 紧跟 WHOLE_ORDER，美国站的规则原样保留
+        assertThat(jdbc.sql("SELECT rule_code FROM sourcing_rule_config WHERE seller_id = 1 ORDER BY sort_order")
+                        .query(String.class)
+                        .list())
+                .startsWith("WHOLE_ORDER", "NEAREST_PROVINCE")
+                .contains("NEAREST_ZONE", "CUTOFF", "COVERAGE_DAYS", "WAREHOUSE_PRIORITY")
+                .hasSize(6);
+
+        // 第二个仓（成都）与两仓到省份的时效：默认仓到浙江 1 天、到新疆 5 天；成都仓到浙江 3 天、到新疆 2 天
+        jdbc.sql(
+                        "INSERT INTO warehouse (id, seller_id, code, name, type, operator_type, country, state, city, postal_code,"
+                                + " address_line1, timezone, cutoff_time, handling_days, capabilities, priority, is_default, status,"
+                                + " created_at, updated_at) VALUES (97402, 1, 'CTU1', '成都仓', 'SELF_OPERATED', 'PLATFORM', 'CN',"
+                                + " '四川', '成都市', '610000', '天府大道 1 号', 'Asia/Shanghai', '23:59:59', 1, '[]', 100, 0,"
+                                + " 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .update();
+        jdbc.sql(
+                        "INSERT INTO warehouse_province_transit (warehouse_id, province_code, transit_days, updated_by, updated_at)"
+                                + " VALUES (1, '33', 1, 0, UTC_TIMESTAMP(3)), (1, '65', 5, 0, UTC_TIMESTAMP(3)),"
+                                + " (97402, '33', 3, 0, UTC_TIMESTAMP(3)), (97402, '65', 2, 0, UTC_TIMESTAMP(3))")
+                .update();
+        for (long wh : new long[] {1L, 97402L}) {
+            jdbc.sql(
+                            "INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked, committed,"
+                                    + " defective, safety_stock, in_stock, version, created_at, updated_at) VALUES (:id, 1, :o, 87401,"
+                                    + " :w, 20, 0, 0, 0, 0, 1, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                    .param("id", 97_400_000L + wh)
+                    .param("o", offer)
+                    .param("w", wh)
+                    .update();
+        }
+        java.util.function.Function<String, Long> preview =
+                region -> stock.previewSourcing(new com.yuanyuan.inventory.api.StockApi.PreviewSourcingQuery(
+                                seller,
+                                region.startsWith("65") ? "830000" : "310000",
+                                List.of(new com.yuanyuan.inventory.api.StockApi.PreviewLine(
+                                        offer, com.yuanyuan.common.Quantity.ONE, null)),
+                                region))
+                        .allocations()
+                        .getFirst()
+                        .warehouseId();
+        assertThat(preview.apply("650102")).isEqualTo(97402L);
+        assertThat(preview.apply("330106")).isEqualTo(1L);
+        // 真实选仓（下单）同口径：新疆收货从成都仓锁库存，选仓日志记 NEAREST_PROVINCE
+        stock.sourceAndLock(new com.yuanyuan.inventory.api.StockApi.SourceAndLockCommand(
+                "PCNP1",
+                seller,
+                new com.yuanyuan.inventory.api.StockApi.ShipToDto("830000", "新疆维吾尔自治区", "CN", "650102"),
+                List.of(new com.yuanyuan.inventory.api.StockApi.LockLine(
+                        "OCNP1",
+                        5401L,
+                        "GOODS",
+                        null,
+                        offer,
+                        87401L,
+                        com.yuanyuan.common.Quantity.ONE,
+                        com.yuanyuan.common.Money.of("50.00", cny),
+                        java.util.Set.of(),
+                        null))));
+        assertThat(jdbc.sql("SELECT locked FROM stock WHERE offer_id = :o AND warehouse_id = 97402")
+                        .param("o", offer)
+                        .query(java.math.BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("1");
+
+        // 运费模板按省份：新疆、青海加价，西藏不配送，其余按全国
+        var money = (java.util.function.Function<String, com.yuanyuan.common.Money>)
+                v -> com.yuanyuan.common.Money.of(v, cny);
+        long template = sellerFulfillment.saveFreightTemplate(
+                new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FreightTemplateDto(
+                        null,
+                        seller,
+                        "全国（偏远加价）",
+                        "BY_WEIGHT",
+                        true,
+                        List.of(
+                                new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FreightRuleDto(
+                                        "STANDARD",
+                                        "PROVINCE",
+                                        List.of("65", "63"),
+                                        false,
+                                        new java.math.BigDecimal("16"),
+                                        money.apply("18.00"),
+                                        new java.math.BigDecimal("16"),
+                                        money.apply("6.00"),
+                                        1),
+                                new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FreightRuleDto(
+                                        "STANDARD",
+                                        "PROVINCE",
+                                        List.of("54"),
+                                        true,
+                                        new java.math.BigDecimal("16"),
+                                        money.apply("0"),
+                                        null,
+                                        money.apply("0"),
+                                        2),
+                                new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FreightRuleDto(
+                                        "STANDARD",
+                                        "ALL",
+                                        null,
+                                        false,
+                                        new java.math.BigDecimal("16"),
+                                        money.apply("8.00"),
+                                        new java.math.BigDecimal("16"),
+                                        money.apply("2.00"),
+                                        10)),
+                        null,
+                        null,
+                        1L));
+        java.util.function.BiFunction<String, String, com.yuanyuan.fulfillment.api.FulfillmentApi.FreightQuote>
+                freight = (province, region) -> fulfillment
+                .calculateFreight(List.of(new com.yuanyuan.fulfillment.api.FulfillmentApi.FreightQuery(
+                        "q",
+                        seller,
+                        com.yuanyuan.common.model.DeliveryBy.PLATFORM,
+                        province,
+                        null,
+                        "STANDARD",
+                        List.of(new com.yuanyuan.fulfillment.api.FulfillmentApi.FreightLine(
+                                offer,
+                                com.yuanyuan.common.Quantity.of(2),
+                                new java.math.BigDecimal("16"),
+                                null,
+                                template)),
+                        region)))
+                .getFirst();
+        assertThat(freight.apply("新疆维吾尔自治区", "650102").freight()).isEqualTo(money.apply("24.00"));
+        assertThat(freight.apply("浙江省", "330106").freight()).isEqualTo(money.apply("10.00"));
+        var tibet = freight.apply("西藏自治区", "540102");
+        assertThat(tibet.deliverable()).isFalse();
+        assertThat(tibet.undeliverableCode())
+                .isEqualTo(com.yuanyuan.fulfillment.api.FulfillmentApi.UndeliverableReason.REGION_RESTRICTED);
+        // 区划代码写错位数：PROVINCE 规则拒绝保存
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sellerFulfillment.saveFreightTemplate(
+                        new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FreightTemplateDto(
+                                null,
+                                seller,
+                                "错代码",
+                                "FIXED",
+                                false,
+                                List.of(
+                                        new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FreightRuleDto(
+                                                "STANDARD",
+                                                "PROVINCE",
+                                                List.of("650102"),
+                                                false,
+                                                java.math.BigDecimal.ZERO,
+                                                money.apply("5.00"),
+                                                null,
+                                                money.apply("0"),
+                                                1),
+                                        new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FreightRuleDto(
+                                                "STANDARD",
+                                                "ALL",
+                                                null,
+                                                false,
+                                                java.math.BigDecimal.ZERO,
+                                                money.apply("5.00"),
+                                                null,
+                                                money.apply("0"),
+                                                10)),
+                                null,
+                                null,
+                                1L)))
+                .isInstanceOf(com.yuanyuan.common.BizException.class);
+
+        // 快递公司字典：公开接口只列中国站的（按 sort_order，顺丰第一、为缺省选中；不含 OTHER）；商家发货列表不含美国承运商
+        HttpResponse<String> carriers = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/buyer/v1/carriers"))
+                                .header("X-Forwarded-Host", "localhost")
+                                .GET()
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        assertThat(carriers.statusCode()).isEqualTo(200);
+        assertThat(carriers.headers().firstValue("Cache-Control"))
+                .hasValueSatisfying(v -> assertThat(v).contains("max-age=3600"));
+        assertThat(carriers.headers().allValues("Set-Cookie")).noneMatch(c -> c.startsWith("XSRF-TOKEN"));
+        assertThat(carriers.body())
+                .startsWith("[{\"code\":\"SF\",\"name\":\"顺丰速运\"")
+                .contains("\"code\":\"JTSD\"")
+                .doesNotContain("USPS", "\"OTHER\"");
+        assertThat(sellerFulfillment.listSellerCarriers())
+                .extracting(com.yuanyuan.fulfillment.api.SellerFulfillmentApi.CarrierOptionView::carrierCode)
+                .contains("SF", "ZTO", "OTHER")
+                .doesNotContain("USPS", "FEDEX");
+    }
+
+    /**
      * 履约改用站点物流提供方（C3-3b，cn-#34）：中国站下单 → 履约建发货单 → 打单走快递鸟（不询价，寄件人取发货地址的省市区与手机号）→
      * 出库扫描 → 签收推送 → 发货单已签收；退货件也走快递鸟，收寄件人对调并通知快递员上门取件，买家看不到面单下载地址只看运单号。
      * 快递鸟邮资 0 元（月结），面单计费事件照常发、事件登记无未完成项。

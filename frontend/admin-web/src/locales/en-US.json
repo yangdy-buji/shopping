@@ -879,5 +879,7 @@
   "卡校验": "Card checks",
   "渠道风险等级": "Channel risk level",
   "渠道风险分": "Channel risk score",
-  "查看支付风控": "View payment risk"
+  "查看支付风控": "View payment risk",
+  "就近（省份时效）": "Nearest (province transit time)",
+  "时效容差（天）": "Transit tolerance (days)"
 }

@@ -40,6 +40,8 @@ export const RULE_LABELS: Record<string, string> = {
   CUTOFF: tr("赶得上截单"),
   COVERAGE_DAYS: tr("库存覆盖天数"),
   WAREHOUSE_PRIORITY: tr("仓库优先级"),
+  // 中国站（cn-#35）：按仓到收货省份的时效天数
+  NEAREST_PROVINCE: tr("就近（省份时效）"),
 };
 
 /** "WA, OR, ZIP3:941, !AK" ⇄ 配送区域：! 前缀为排除；纯两位字母为州，3 位数字为 ZIP3，5 位数字为 ZIP5。 */

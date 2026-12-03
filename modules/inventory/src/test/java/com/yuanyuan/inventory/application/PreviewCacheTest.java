@@ -29,6 +29,20 @@ class PreviewCacheTest {
                 .isEqualTo(ab);
     }
 
+    /** 中国站按省份选仓（cn-#35）：同省不同区县共用、不同省份分开；美国站没有区划代码，键与原来相同。 */
+    @Test
+    void keySeparatesProvinces() {
+        List<PreviewLine> lines = List.of(new PreviewLine(1L, Quantity.ONE, null));
+        String hz = PreviewCache.key(new PreviewSourcingQuery(1L, "310000", lines, "330106"));
+        assertThat(PreviewCache.key(new PreviewSourcingQuery(1L, "310000", lines, "330102")))
+                .isEqualTo(hz);
+        assertThat(PreviewCache.key(new PreviewSourcingQuery(1L, "310000", lines, "650102")))
+                .isNotEqualTo(hz);
+        assertThat(PreviewCache.key(new PreviewSourcingQuery(1L, "94105", lines, null)))
+                .isEqualTo(PreviewCache.key(new PreviewSourcingQuery(1L, "94105", lines)))
+                .doesNotContain("|p");
+    }
+
     /** 换仓回滚后按 (卖家, offer) 失效（#295）：含该 offer 的条目（含作为赠品主商品出现）被清掉，其他卖家与其他 offer 不受影响。 */
     @Test
     void evictRemovesEntriesOfTheSellerContainingTheOffers() {

@@ -50,7 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 规则链与设置共用 sourcing_setting.version 做乐观锁；批量模拟用过去 N 天的选仓日志（订单的收货邮编与商品）按当前库存重放。
  */
 @Service
-class WarehouseAdminService implements WarehouseAdminApi {
+class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory.api.SourcingSiteApi {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final Set<String> TYPES =
@@ -472,7 +472,7 @@ class WarehouseAdminService implements WarehouseAdminApi {
         }
         // 未配置的规则按默认顺序追加在末尾（停用），页面可一次看到全部规则
         int order = rules.size();
-        for (SourcingRuleCode c : SourcingRuleCode.DEFAULT_ORDER) {
+        for (SourcingRuleCode c : SourcingRuleCode.defaultOrder()) {
             if (!present.contains(c.name())) {
                 rules.add(new SourcingRuleView(c.name(), ++order, rows.isEmpty(), Map.of()));
             }
@@ -512,6 +512,47 @@ class WarehouseAdminService implements WarehouseAdminApi {
         }
     }
 
+    @Override
+    @Transactional
+    public List<com.yuanyuan.inventory.api.SourcingSiteApi.RuleChange> alignToCountry(String country, long sellerId) {
+        if (!"CN".equals(country)) {
+            return List.of();
+        }
+        List<SourcingMapper.RuleRow> rows = sourcing.rules(sellerId);
+        String province = SourcingRuleCode.NEAREST_PROVINCE.name();
+        if (rows.isEmpty() || rows.stream().anyMatch(r -> province.equals(r.ruleCode))) {
+            return List.of();
+        }
+        int at = 0;
+        for (int i = 0; i < rows.size(); i++) {
+            if (SourcingRuleCode.WHOLE_ORDER.name().equals(rows.get(i).ruleCode)) {
+                at = i + 1;
+            }
+        }
+        SourcingMapper.RuleRow added = new SourcingMapper.RuleRow();
+        added.ruleCode = province;
+        added.enabled = true;
+        List<SourcingMapper.RuleRow> ordered = new ArrayList<>(rows);
+        ordered.add(at, added);
+        int version = engine.settings(sellerId).version();
+        LocalDateTime now = now();
+        sourcing.deleteRules(sellerId);
+        int order = 0;
+        for (SourcingMapper.RuleRow r : ordered) {
+            sourcing.insertRule(
+                    ids.nextId(),
+                    sellerId,
+                    r.ruleCode,
+                    ++order,
+                    Boolean.TRUE.equals(r.enabled),
+                    r.params == null || r.params.isBlank() || "null".equals(r.params) ? null : r.params,
+                    version,
+                    0,
+                    now);
+        }
+        return List.of(new com.yuanyuan.inventory.api.SourcingSiteApi.RuleChange(sellerId, province, at + 1, true));
+    }
+
     /** 校验规则链并按 sortOrder 排序：规则码已知、不重复、参数合法。 */
     static List<RuleChainSourcing.RuleConfig> parseRules(List<SourcingRuleView> rules) {
         if (rules == null || rules.isEmpty()) {
@@ -538,6 +579,14 @@ class WarehouseAdminService implements WarehouseAdminApi {
                     throw new BizException(
                             InventoryError.INV_RULE_CHAIN_INVALID,
                             MessageText.variant(InventoryError.INV_RULE_CHAIN_INVALID, "zoneTolerance"));
+                }
+            }
+            if (code == SourcingRuleCode.NEAREST_PROVINCE && params.get("dayTolerance") != null) {
+                int t = toleranceOf(params.get("dayTolerance"));
+                if (t < 0 || t > 10) {
+                    throw new BizException(
+                            InventoryError.INV_RULE_CHAIN_INVALID,
+                            MessageText.variant(InventoryError.INV_RULE_CHAIN_INVALID, "dayTolerance"));
                 }
             }
             result.add(new RuleChainSourcing.RuleConfig(code, r.enabled(), params));

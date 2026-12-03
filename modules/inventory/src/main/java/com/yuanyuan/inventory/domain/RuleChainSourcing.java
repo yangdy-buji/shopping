@@ -71,6 +71,7 @@ public final class RuleChainSourcing {
      * @param allocatableWithSafety 动用安全库存时的可分配量（= 可售）；SELLER 仓与 allocatable 相同
      * @param dailyVelocity 各 offer 近 30 天日均销量，可缺
      * @param serviceTypes 该仓对本次收货地可提供到仓提货的服务类型
+     * @param provinceDays 该仓到收货省份的时效天数（中国站 NEAREST_PROVINCE，cn-#35）；没有收货区划代码或没配时效为空
      */
     public record Site(
             long warehouseId,
@@ -83,7 +84,35 @@ public final class RuleChainSourcing {
             Map<Long, BigDecimal> allocatableWithSafety,
             Map<Long, BigDecimal> dailyVelocity,
             Set<String> capabilities,
-            Set<String> serviceTypes) {
+            Set<String> serviceTypes,
+            Integer provinceDays) {
+
+        public Site(
+                long warehouseId,
+                String code,
+                boolean platform,
+                int zone,
+                boolean beforeCutoff,
+                int priority,
+                Map<Long, BigDecimal> allocatable,
+                Map<Long, BigDecimal> allocatableWithSafety,
+                Map<Long, BigDecimal> dailyVelocity,
+                Set<String> capabilities,
+                Set<String> serviceTypes) {
+            this(
+                    warehouseId,
+                    code,
+                    platform,
+                    zone,
+                    beforeCutoff,
+                    priority,
+                    allocatable,
+                    allocatableWithSafety,
+                    dailyVelocity,
+                    capabilities,
+                    serviceTypes,
+                    null);
+        }
 
         boolean eligible(Line l) {
             if (l.requiredCapabilities() != null && !capabilities.containsAll(l.requiredCapabilities())) {
@@ -273,6 +302,9 @@ public final class RuleChainSourcing {
                 continue;
             }
             Applied applied = apply(r, kept, lines, remaining);
+            if (applied == null) {
+                continue; // 规则对本次请求不适用（如美国站没有省份时效），不收窄、不记轨迹
+            }
             kept = applied.kept();
             trace.add(new Decision(r.code().name(), ids(kept), prefix + applied.reason()));
         }
@@ -286,6 +318,7 @@ public final class RuleChainSourcing {
         return chosen;
     }
 
+    /** 规则结果；规则对本次请求不适用时 {@link #apply} 返回 null。 */
     private record Applied(List<Site> kept, String reason) {}
 
     private static Applied apply(
@@ -324,6 +357,24 @@ public final class RuleChainSourcing {
                 new Applied(
                         best(sites, s -> BigDecimal.valueOf(s.priority()), Comparator.naturalOrder()),
                         "highest warehouse priority");
+            case NEAREST_PROVINCE -> {
+                // 没配时效的仓排在配了的仓之后；所有候选都没配（或没有收货区划代码）时不适用
+                int min = sites.stream()
+                        .map(Site::provinceDays)
+                        .filter(Objects::nonNull)
+                        .mapToInt(Integer::intValue)
+                        .min()
+                        .orElse(-1);
+                if (min < 0) {
+                    yield null;
+                }
+                int tolerance = intParam(rule.params(), "dayTolerance", 0);
+                yield new Applied(
+                        sites.stream()
+                                .filter(s -> s.provinceDays() != null && s.provinceDays() <= min + tolerance)
+                                .toList(),
+                        "province transit days <= " + (min + tolerance));
+            }
         };
     }
 

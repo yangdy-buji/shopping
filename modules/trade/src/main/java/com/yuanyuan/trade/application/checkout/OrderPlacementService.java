@@ -537,8 +537,9 @@ public class OrderPlacementService {
         Map<Long, String> warehouseTypes = new HashMap<>();
         Map<Long, String> lineKeyByItem = new HashMap<>();
         keys.itemIds().forEach((k, v) -> lineKeyByItem.put(v, k));
-        StockApi.ShipToDto shipTo =
-                receiver == null ? null : new StockApi.ShipToDto(receiver.zip(), receiver.state(), receiver.country());
+        StockApi.ShipToDto shipTo = receiver == null
+                ? null
+                : new StockApi.ShipToDto(receiver.zip(), receiver.state(), receiver.country(), receiver.regionCode());
         for (Map.Entry<Long, List<StockApi.LockLine>> e : lockBySeller.entrySet()) {
             StockApi.SourceAndLockResult res;
             try {

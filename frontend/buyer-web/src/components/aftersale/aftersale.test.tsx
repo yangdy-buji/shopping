@@ -391,6 +391,27 @@ describe("售后列表与详情", () => {
     expect(await screen.findByText("Return or refund request not found.")).toBeTruthy();
   });
 
+  it("自寄运单：快递公司按站点从服务端取（中国站顺丰等，cn-#35），提交所选代码", async () => {
+    serve(
+      {
+        path: "/api/buyer/v1/aftersales/AS7",
+        body: detail({ returnShipment: { method: "BUYER_SELF" }, actions: ["SUBMIT_RETURN"] }),
+      },
+      { path: "/api/buyer/v1/carriers", body: [{ code: "SF", name: "顺丰速运" }, { code: "ZTO", name: "中通快递" }] },
+      { method: "POST", path: "/api/buyer/v1/aftersales/AS7/return-shipment", body: { aftersaleNo: "AS7", status: "WAIT_SELLER_RECEIVE" } },
+    );
+    render(<ReturnDetailView aftersaleNo="AS7" />);
+    expect(await screen.findByRole("option", { name: "顺丰速运" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "USPS" })).toBeNull();
+    // 原缺省 USPS 不在本站列表里：改选服务端第一家
+    expect((screen.getByLabelText("Carrier") as HTMLSelectElement).value).toBe("SF");
+    fireEvent.change(screen.getByLabelText("Carrier"), { target: { value: "ZTO" } });
+    fireEvent.change(screen.getByLabelText("Tracking number"), { target: { value: "7300000000001" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit tracking" }));
+    expect(await screen.findByText("Thanks! We'll track your return.")).toBeTruthy();
+    expect(calls.find((c) => c.path.endsWith("/AS7/return-shipment"))?.body).toMatchObject({ carrierCode: "ZTO", trackingNo: "7300000000001" });
+  });
+
   it("首扫即退：已退款但仓库未签收时“Received”不高亮（E6）", async () => {
     serve({
       path: "/api/buyer/v1/aftersales/AS6",

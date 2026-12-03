@@ -376,7 +376,7 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
             rr.templateId = row.id;
             rr.serviceLevel = r.serviceLevel();
             rr.regionType = r.regionType();
-            rr.regionCodes = "STATE".equals(r.regionType())
+            rr.regionCodes = "STATE".equals(r.regionType()) || "PROVINCE".equals(r.regionType())
                     ? FreightTemplates.JSON.writeValueAsString(upper(r.regionCodes()))
                     : null;
             rr.undeliverable = r.undeliverable();
@@ -480,6 +480,14 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
                                 .anyMatch(c -> c == null
                                         || !c.trim().toUpperCase(Locale.ROOT).matches("[A-Z]{2}"))) {
                     throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "stateCodes"));
+                }
+            } else if ("PROVINCE".equals(r.regionType())) {
+                // 中国站（C3-3c，cn-#35）：省级行政区划代码前两位，如 54 西藏、65 新疆
+                if (r.regionCodes() == null
+                        || r.regionCodes().isEmpty()
+                        || r.regionCodes().stream()
+                                .anyMatch(c -> c == null || !c.trim().matches("\\d{2}"))) {
+                    throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "provinceCodes"));
                 }
             } else {
                 throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "regionType"));

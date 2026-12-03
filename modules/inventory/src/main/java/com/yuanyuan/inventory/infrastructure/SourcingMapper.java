@@ -81,6 +81,15 @@ public interface SourcingMapper {
     })
     List<VelocityRow> velocities(@Param("offerIds") List<Long> offerIds);
 
+    /** 仓到省份的时效（中国站 NEAREST_PROVINCE，cn-#35）；province 为区划代码前两位。 */
+    @Select({
+        "<script>SELECT warehouse_id, transit_days FROM warehouse_province_transit WHERE province_code = #{province}",
+        " AND warehouse_id IN",
+        "<foreach collection='warehouseIds' item='w' open='(' separator=',' close=')'>#{w}</foreach></script>"
+    })
+    List<ProvinceTransitRow> provinceTransit(
+            @Param("warehouseIds") List<Long> warehouseIds, @Param("province") String province);
+
     /** 近 30 天 DEDUCT 流水汇总为日均销量（committed 增量 ÷ 30），已有行覆盖。 */
     @Insert("""
             INSERT INTO stock_velocity (offer_id, warehouse_id, avg_daily_30d, updated_at)
@@ -219,6 +228,11 @@ public interface SourcingMapper {
         public Long offerId;
         public Long warehouseId;
         public BigDecimal avgDaily30d;
+    }
+
+    class ProvinceTransitRow {
+        public Long warehouseId;
+        public Integer transitDays;
     }
 
     class RuleRow {

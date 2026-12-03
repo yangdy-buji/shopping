@@ -13,13 +13,25 @@ class BuyerFulfillmentService implements BuyerFulfillmentApi {
     private final DelayService delays;
     private final VoucherService vouchers;
     private final CredentialService credentials;
+    private final SellerShipService ship;
 
     BuyerFulfillmentService(
-            DeliveryQueries queries, DelayService delays, VoucherService vouchers, CredentialService credentials) {
+            DeliveryQueries queries,
+            DelayService delays,
+            VoucherService vouchers,
+            CredentialService credentials,
+            SellerShipService ship) {
         this.queries = queries;
         this.delays = delays;
         this.vouchers = vouchers;
         this.credentials = credentials;
+        this.ship = ship;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CarrierView> listCarriers() {
+        return ship.buyerCarriers();
     }
 
     @Override

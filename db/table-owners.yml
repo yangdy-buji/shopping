@@ -69,6 +69,7 @@ notification:
   - notification_broadcast
 inventory:
   - warehouse
+  - warehouse_province_transit
   - warehouse_service_area
   - warehouse_carrier
   - warehouse_service_capability

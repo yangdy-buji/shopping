@@ -10,7 +10,9 @@ import java.util.Locale;
 
 /**
  * 运费模板计费（履约与物流“运费模板只算基础运费”；满额包邮与运费券在营销）。规则匹配：同一服务级别下按 priority 升序，
- * 先找包含收货州的 STATE 规则，再用 ALL 兜底；命中 undeliverable 规则即不配送。计费：
+ * 先找包含收货州的 STATE 规则，再用 ALL 兜底；命中 undeliverable 规则即不配送。中国站（C3-3c，cn-#35）：PROVINCE 规则的
+ * regionCodes 为省级区划代码前两位（如 "54" 西藏、"65" 新疆），按收货地址 6 位区划代码的前两位匹配，先于 STATE 与 ALL；
+ * 偏远省份加价或不配送都用 PROVINCE 规则表达。计费：
  * FIXED 取首费；BY_WEIGHT / BY_QUANTITY 按总重量（oz）或总件数，首重 / 首件内收首费，超出部分按续重单位向上取整收续费。
  */
 public final class FreightCalculator {
@@ -50,7 +52,12 @@ public final class FreightCalculator {
     }
 
     public static Result charge(Template t, String serviceLevel, String state, List<Item> items) {
-        Rule rule = match(t, serviceLevel, state);
+        return charge(t, serviceLevel, state, null, items);
+    }
+
+    /** @param regionCode 中国站收货地址 6 位行政区划代码（按前两位匹配 PROVINCE 规则），美国站为空 */
+    public static Result charge(Template t, String serviceLevel, String state, String regionCode, List<Item> items) {
+        Rule rule = match(t, serviceLevel, state, regionCode);
         if (rule == null) {
             return Result.undeliverable(
                     UndeliverableReason.SERVICE_LEVEL_UNAVAILABLE,
@@ -80,10 +87,25 @@ public final class FreightCalculator {
 
     /** 同一服务级别：STATE 规则（包含收货州）优先于 ALL，各自按 priority 升序取第一条。 */
     static Rule match(Template t, String serviceLevel, String state) {
+        return match(t, serviceLevel, state, null);
+    }
+
+    /** 同一服务级别：PROVINCE（包含区划代码前两位）先于 STATE（包含收货州）先于 ALL，各自按 priority 升序取第一条。 */
+    static Rule match(Template t, String serviceLevel, String state, String regionCode) {
         List<Rule> sameLevel = t.rules().stream()
                 .filter(r -> r.serviceLevel().equals(serviceLevel))
                 .sorted(Comparator.comparingInt(Rule::priority))
                 .toList();
+        String province = provinceOf(regionCode);
+        if (province != null) {
+            for (Rule r : sameLevel) {
+                if ("PROVINCE".equals(r.regionType())
+                        && r.regionCodes() != null
+                        && r.regionCodes().contains(province)) {
+                    return r;
+                }
+            }
+        }
         if (state != null) {
             for (Rule r : sameLevel) {
                 if ("STATE".equals(r.regionType())
@@ -97,5 +119,10 @@ public final class FreightCalculator {
                 .filter(r -> "ALL".equals(r.regionType()))
                 .findFirst()
                 .orElse(null);
+    }
+
+    /** 6 位行政区划代码的省级前两位；不是 6 位数字返回 null。 */
+    static String provinceOf(String regionCode) {
+        return regionCode != null && regionCode.matches("\\d{6}") ? regionCode.substring(0, 2) : null;
     }
 }

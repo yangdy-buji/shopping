@@ -1990,6 +1990,30 @@
         ]
       }
     },
+    "/api/buyer/v1/carriers": {
+      "get": {
+        "operationId": "carriers",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Carrier"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "买家自寄退货可选的快递公司",
+        "tags": [
+          "buyer-carriers"
+        ]
+      }
+    },
     "/api/buyer/v1/cart": {
       "get": {
         "operationId": "list_7",
@@ -7152,6 +7176,20 @@
         "type": "object",
         "properties": {
           "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "Carrier": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "trackingRegex": {
             "type": "string"
           }
         }

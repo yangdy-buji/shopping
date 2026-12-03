@@ -321,7 +321,8 @@ class AddressChangePlanner {
                     to.state(),
                     to.zip(),
                     first.shippingMethod == null ? "STANDARD" : first.shippingMethod,
-                    lines));
+                    lines,
+                    to.regionCode()));
         }
         Map<String, FulfillmentApi.FreightQuote> quotes = new HashMap<>();
         for (FulfillmentApi.FreightQuote fq : fulfillment.calculateFreight(queries)) {

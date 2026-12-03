@@ -87,6 +87,37 @@ class FulfillmentDomainTest {
                 .isEqualByComparingTo("5.99");
     }
 
+    /** 中国站按省份（C3-3c，cn-#35）：PROVINCE 规则按区划代码前两位匹配，先于 STATE 与 ALL；偏远省份加价或不配送。 */
+    @Test
+    void provinceRulesMatchRegionCodePrefix() {
+        Template t = new Template(
+                4,
+                ChargeMode.BY_WEIGHT,
+                List.of(
+                        rule("STANDARD", "PROVINCE", List.of("65", "63"), false, "16", "18.00", "16", "6.00", 1),
+                        rule("STANDARD", "PROVINCE", List.of("54"), true, "16", "0", "0", "0", 2),
+                        rule("STANDARD", "ALL", null, false, "16", "8.00", "16", "2.00", 10)));
+        // 新疆乌鲁木齐天山区 650102：偏远加价，32 oz = 首重 + 1 个续重
+        assertThat(FreightCalculator.charge(t, "STANDARD", "新疆维吾尔自治区", "650102", List.of(new Item(d("2"), d("16"))))
+                        .fee())
+                .isEqualByComparingTo("24.00");
+        // 西藏拉萨城关区 540102：不配送，文案带省份名
+        var tibet = FreightCalculator.charge(t, "STANDARD", "西藏自治区", "540102", List.of(new Item(d("1"), d("1"))));
+        assertThat(tibet.deliverable()).isFalse();
+        assertThat(tibet.reason()).isEqualTo(UndeliverableReason.REGION_RESTRICTED);
+        // 浙江杭州西湖区 330106：落到 ALL
+        assertThat(FreightCalculator.charge(t, "STANDARD", "浙江省", "330106", List.of(new Item(d("1"), d("16"))))
+                        .fee())
+                .isEqualByComparingTo("8.00");
+        // 没有区划代码（美国站）或代码不合法：PROVINCE 规则不参与
+        assertThat(FreightCalculator.charge(t, "STANDARD", "CA", List.of(new Item(d("1"), d("16"))))
+                        .fee())
+                .isEqualByComparingTo("8.00");
+        assertThat(FreightCalculator.charge(t, "STANDARD", null, "65", List.of(new Item(d("1"), d("16"))))
+                        .fee())
+                .isEqualByComparingTo("8.00");
+    }
+
     @Test
     void byQuantity() {
         Template t = new Template(

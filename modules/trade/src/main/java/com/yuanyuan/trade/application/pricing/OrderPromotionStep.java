@@ -158,7 +158,8 @@ public class OrderPromotionStep implements PriceStep {
                     t.shipTo().state(),
                     t.shipTo().zip(),
                     first.shippingMethod(),
-                    lines));
+                    lines,
+                    t.shipTo().regionCode()));
         }
         Map<String, FulfillmentApi.FreightQuote> quotes = new LinkedHashMap<>();
         for (FulfillmentApi.FreightQuote fq : fulfillment.calculateFreight(queries)) {
@@ -290,8 +291,8 @@ public class OrderPromotionStep implements PriceStep {
         }
         Set<Long> out = new HashSet<>();
         for (Map.Entry<Long, List<StockApi.PreviewLine>> e : bySeller.entrySet()) {
-            StockApi.PreviewSourcingResult r = stock.previewSourcing(
-                    new StockApi.PreviewSourcingQuery(e.getKey(), t.shipTo().zip(), e.getValue()));
+            StockApi.PreviewSourcingResult r = stock.previewSourcing(new StockApi.PreviewSourcingQuery(
+                    e.getKey(), t.shipTo().zip(), e.getValue(), t.shipTo().regionCode()));
             r.allocations().stream().filter(a -> !a.deliverable()).forEach(a -> out.add(a.offerId()));
         }
         return out;

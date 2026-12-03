@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { refundParams } from "@/lib/analytics";
 import {
+  FALLBACK_CARRIERS,
   PROGRESS,
   aftersaleApi,
   collapseRepeats,
@@ -16,6 +17,7 @@ import {
   progressIndex,
   type AfsDetail,
   type AfsPage,
+  type Carrier,
 } from "@/lib/aftersale";
 import { useTranslations, useLocale } from "next-intl";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -72,7 +74,8 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
   const [d, setD] = useState<AfsDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [carrier, setCarrier] = useState("USPS");
+  const [carriers, setCarriers] = useState<Carrier[]>(FALLBACK_CARRIERS);
+  const [carrier, setCarrier] = useState(FALLBACK_CARRIERS[0].code ?? "");
   const [tracking, setTracking] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -80,6 +83,23 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
   useEffect(() => {
     aftersaleApi.detail(aftersaleNo).then(setD, setError);
   }, [aftersaleNo]);
+  // 自寄表单出现时按站点取快递公司字典（cn-#35）；取不到沿用兜底列表
+  const selfShip =
+    !!d?.actions?.includes("SUBMIT_RETURN") &&
+    (d?.returnShipment?.method === "BUYER_SELF" || !!d?.returnShipment?.labelIssue);
+  useEffect(() => {
+    if (!selfShip) return;
+    aftersaleApi.carriers().then(
+      (list) => {
+        if (list?.length) {
+          setCarriers(list);
+          // 已选的仍在列表里就保留（美国站缺省 USPS 不变），否则取服务端第一家（中国站顺丰）
+          setCarrier((cur) => (list.some((c) => c.code === cur) ? cur : (list[0].code ?? "")));
+        }
+      },
+      () => undefined,
+    );
+  }, [selfShip]);
 
   if (error) return <ErrorState error={error} />;
   if (!d) return <PageSkeleton />;
@@ -212,8 +232,8 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
       {actions.has("SUBMIT_RETURN") && (ship?.method === "BUYER_SELF" || !!ship?.labelIssue) && (
         <section aria-label={t("shipItYourself")} className="flex flex-wrap items-end gap-2 text-sm">
           <label className="flex flex-col gap-1">{t("carrier")}<select aria-label={t("carrier")} value={carrier} onChange={(e) => setCarrier(e.target.value)} className="rounded border border-line p-2">
-              {["USPS", "UPS", "FedEx"].map((c) => (
-                <option key={c}>{c}</option>
+              {carriers.map((c) => (
+                <option key={c.code} value={c.code}>{c.name}</option>
               ))}
             </select>
           </label>

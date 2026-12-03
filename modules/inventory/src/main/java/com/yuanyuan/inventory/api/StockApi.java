@@ -91,7 +91,13 @@ public interface StockApi {
     /** 按待支付订单占用统计（locked 合计），供 report 与风控告警。 */
     List<LockedByUnpaidView> lockedByUnpaid(List<Long> offerIds);
 
-    record ShipToDto(String postalCode, String state, String country) {}
+    /** @param regionCode 中国站收货地址 6 位行政区划代码（选仓 NEAREST_PROVINCE，cn-#35），美国站为空 */
+    record ShipToDto(String postalCode, String state, String country, String regionCode) {
+
+        public ShipToDto(String postalCode, String state, String country) {
+            this(postalCode, state, country, null);
+        }
+    }
 
     /**
      * @param itemType GOODS / GIFT（SERVICE 拒绝）
@@ -169,7 +175,13 @@ public interface StockApi {
         }
     }
 
-    record PreviewSourcingQuery(long sellerId, String shipToZip, List<PreviewLine> lines) {}
+    /** @param shipToRegionCode 中国站收货地址 6 位行政区划代码（与实际选仓同口径，cn-#35），美国站为空 */
+    record PreviewSourcingQuery(long sellerId, String shipToZip, List<PreviewLine> lines, String shipToRegionCode) {
+
+        public PreviewSourcingQuery(long sellerId, String shipToZip, List<PreviewLine> lines) {
+            this(sellerId, shipToZip, lines, null);
+        }
+    }
 
     record PreviewAllocation(long offerId, Long warehouseId, boolean deliverable) {}
 

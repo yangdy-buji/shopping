@@ -118,6 +118,16 @@ function ChainTab({
                     onChange={(v) => update(i, { params: { zoneTolerance: v ?? 0 } })}
                   />
                 </Space>
+              ) : r.ruleCode === "NEAREST_PROVINCE" ? (
+                <Space>
+                  {tr("时效容差（天）")}<InputNumber
+                    aria-label={tr("时效容差（天）")}
+                    min={0}
+                    max={10}
+                    value={Number((r.params as Record<string, unknown> | undefined)?.dayTolerance ?? 0)}
+                    onChange={(v) => update(i, { params: { dayTolerance: v ?? 0 } })}
+                  />
+                </Space>
               ) : null,
           },
           {

@@ -106,3 +106,8 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 - `application/DropshipCostListener` 订阅 `SupplierCostIncurred`（库存第二个订阅的事件），按 (delivery_no, item_id) 写 `dropship_item_cost`（V202612229440，货款单价；occurred_at 较新者覆盖），不依赖供应链模块
 - `StockReturns.restore` 退货入仓：先取 `shippedUnitCost`（自有库存出库成本），没有再取 `InventoryMiscMapper.dropshipUnitCost`；`ReturnRestocked.costSource` 标明来源。虚拟仓自身仍不记库存价值、SHIP 流水与 PackageShipped 仍无成本
 - 测试 `application/DropshipCostListenerTest`；app `DropshipFulfillmentIntegrationTest` Order 12
+
+## 中国站 C3-3c（按省份选仓，变更 cn-#35）
+- 规则 `NEAREST_PROVINCE`：表 `warehouse_province_transit`（V202612229700）按收货区划代码前两位查各仓时效，取最小（参数 dayTolerance 0–10）；没有数据时 `RuleChainSourcing.apply` 返回 null，不收窄、不记轨迹。
+- `SourcingRuleCode.DEFAULT_ORDER` 固定为美国站五条，`defaultOrder()` 在中国站返回 `CN_DEFAULT_ORDER`；`SourcingSiteApi.alignToCountry`（`WarehouseAdminService` 实现）供 site-init 把规则加入自营规则链。
+- `ShipToDto`、`PreviewSourcingQuery`、`SourcingEngine.Input` 末尾追加区划代码（旧构造器保留）；`PreviewCache.key` 有区划代码时加省份。

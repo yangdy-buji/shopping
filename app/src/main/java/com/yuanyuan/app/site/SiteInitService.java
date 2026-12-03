@@ -5,6 +5,7 @@ import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.config.api.BizIdentityView;
 import com.yuanyuan.config.api.ConfigAdminApi;
+import com.yuanyuan.inventory.api.SourcingSiteApi;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.payment.api.PaymentRouteSiteApi;
 import com.yuanyuan.user.api.AuditApi;
@@ -25,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>关闭 {@code shop.site-init.flags-off} 列出的功能开关
  *   <li>按 {@code shop.site-init.sys-config} 写站点参数（键须已由迁移登记）
  *   <li>支付路由对齐站点币种：启用币种含站点币种的 {@code provider_route} 行、停用其余（cn-#29）
+ *   <li>选仓规则对齐站点国家：中国站自营商家规则链加按省份就近 NEAREST_PROVINCE（cn-#35）
  * </ol>
  *
  * 已在目标状态的跳过、不写审计；每一项变更与审计（SYSTEM / 0）同一事务。
@@ -35,6 +37,7 @@ public class SiteInitService {
     static final String ACTION_IDENTITY_DISABLE = "biz-identity:disable";
     static final String ACTION_CONFIG = "system:config:update";
     static final String ACTION_ROUTE = "payment:route:update";
+    static final String ACTION_SOURCING = "inventory:sourcing-rule:update";
 
     private final BizIdentityApi identities;
     private final ConfigAdminApi config;
@@ -42,6 +45,7 @@ public class SiteInitService {
     private final TransactionTemplate tx;
     private final SiteInitProperties props;
     private final PaymentRouteSiteApi routes;
+    private final SourcingSiteApi sourcing;
 
     public SiteInitService(
             BizIdentityApi identities,
@@ -49,13 +53,15 @@ public class SiteInitService {
             AuditApi audit,
             TransactionTemplate tx,
             SiteInitProperties props,
-            PaymentRouteSiteApi routes) {
+            PaymentRouteSiteApi routes,
+            SourcingSiteApi sourcing) {
         this.identities = identities;
         this.config = config;
         this.audit = audit;
         this.tx = tx;
         this.props = props;
         this.routes = routes;
+        this.sourcing = sourcing;
     }
 
     /** @return 做了的变更（每行一项），空表示库里已是目标状态 */
@@ -114,6 +120,17 @@ public class SiteInitService {
                         String.valueOf(c.id()),
                         Map.of("provider", c.provider(), "enabled", c.enabled()));
                 done.add((c.enabled() ? "route on " : "route off ") + c.id() + " " + c.provider());
+            }
+        });
+        tx.executeWithoutResult(st -> {
+            for (SourcingSiteApi.RuleChange c :
+                    sourcing.alignToCountry(SiteContext.country(), MerchantApi.SELF_SELLER_ID)) {
+                record(
+                        ACTION_SOURCING,
+                        "SOURCING_RULE",
+                        c.sellerId() + ":" + c.ruleCode(),
+                        Map.of("sortOrder", c.sortOrder(), "enabled", c.enabled()));
+                done.add("sourcing rule " + c.ruleCode() + " for seller " + c.sellerId());
             }
         });
         return done;
