@@ -215,3 +215,8 @@
 - `SubmitResponse` 末尾加 `nextAction {type, value}`（nextActionClientSecret 只在 CLIENT_SECRET 时有值）；`payment-result?sync=true` → `PaymentApi.syncByParentOrder`
 - 前端 `components/trade/wechat-pay.tsx`（扫码面板，每 2 秒带 sync 查结果）；`MethodTabs` 加 `available`
 - 测试 `auth/WechatPayerTest`、`trade/SubmitResponseTest`
+
+## 中国站 C3-2（变更 cn-#32）
+- `auth/WechatPayer`：支付宝只补发起端（不查 openid、丢弃确认令牌）；收银台选项 `payment-methods/options` 对原生客户端（小程序、App）去掉支付宝
+- 前端 `components/trade/alipay.tsx`（`redirectOf` 只认 http / https，`browser.go` 整页跳转）；收银台与重新支付页加支付宝，`PayWith` 加 ALIPAY；文案 `trade.alipay`、`trade.methodTabs.alipay`（scopes 已登记）
+- 测试 `account/PaymentOptionsClientTest`、`auth/WechatPayerTest`、`alipay.test.tsx`

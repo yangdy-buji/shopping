@@ -162,3 +162,9 @@
 - 漏回调兜底：`PayTransactionMapper.findStale` 加 CREATED + 未提交确认 + 已建渠道单 + front_action_type ∈ (WECHAT_JSAPI, QR_CODE, APP_PARAMS) + updated_at 超阈值；`touchProcessing` 只放宽到这类 CREATED；`PaymentCompensation.queryOne` / `awaitsBuyerOnFrontAction`
 - 新 api `PaymentApi.syncByParentOrder`（默认方法同 queryByParentOrder）：最后一笔是等待买家操作的微信尝试时查一次渠道，`PayRedis` 节流 3 秒
 - 测试 `WechatCheckoutTest`；整链 app `CnSiteIntegrationTest#wechatPayStartsNativeOrJsapiAndRecoversAMissedCallback`
+
+## 中国站 C3-2（变更 cn-#32）
+- `CheckoutPaymentService`：放行 ALIPAY（不支持保存支付方式；发起端小程序 / App 拒绝 PAY_CAPABILITY_UNSUPPORTED），只请求 ALIPAY；跳转地址不复用、不存密文，每次点支付取消旧尝试另签
+- 兜底查询 `findStale` / `touchProcessing` / `awaitsBuyerOnFrontAction` 的前端动作类型加 REDIRECT_URL（PayPal 尝试不记前端动作，不受影响）
+- 对账：`ReconcileService.PROVIDERS` 加 alipay，`ReconcileJob.lagDays` 支付宝 2 天，开关 `payment.reconcile.alipay`（迁移 V202612229670，缺省关）
+- 整链 app `CnSiteIntegrationTest#alipayRedirectsToThePagePayAndRecoversAMissedNotice`

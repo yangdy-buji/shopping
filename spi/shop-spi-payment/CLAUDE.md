@@ -25,4 +25,5 @@
 
 ## 契约 1.1（中国站 C3-1a，变更 cn-#7、cn-#29）
 - `@SpiContract` 版本 1.1；`MethodType` 加 `WECHAT_PAY`、`ALIPAY`；`FrontAction.Type` 加 `WECHAT_JSAPI`（wx.requestPayment 参数包 JSON）、`QR_CODE`（Native code_url）、`APP_PARAMS`（App 参数包 JSON）；`PaymentCapability` 加 `WECHAT_PAY`、`ALIPAY`（TCK 归收款端口）
+- `ParsedWebhook` 末尾加 `ackBody`（C3-2，cn-#32：渠道要求的应答正文，支付宝 `success`；3 参构造器保留）
 - `CreatePaymentRequest` 末尾加 `payerOpenId`（JSAPI / 小程序付款人 openid，不进日志）、`clientType`（web / h5 / miniprogram / app），11 参构造器保留

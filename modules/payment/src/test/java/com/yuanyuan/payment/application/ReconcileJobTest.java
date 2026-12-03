@@ -64,6 +64,15 @@ class ReconcileJobTest {
                 .isEqualTo(1);
     }
 
+    /** 支付宝（cn-#32）：同样按北京日出账，对前两日；开关单独。 */
+    @Test
+    void alipayReconcilesTwoDaysBackUnderItsOwnFlag() {
+        when(flags.isOn("payment.reconcile.alipay")).thenReturn(true);
+        job.run();
+        verify(service).runReconcile("alipay", LocalDate.parse("2026-11-19"));
+        verify(service, never()).runReconcile(org.mockito.ArgumentMatchers.eq("wechatpay"), any());
+    }
+
     @Test
     void flagOnReconcilesYesterdayAndSkipsHeartbeatOnFailure() {
         when(flags.isOn(ReconcileJob.FLAG)).thenReturn(true);

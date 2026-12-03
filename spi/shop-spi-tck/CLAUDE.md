@@ -53,3 +53,6 @@ shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-
 
 ## 中国站 C3-1b（变更 cn-#30）
 - `PaymentProviderTck` 加钩子：`idempotencyKey(Request)`（缺省读 `idempotencyHeader()`；幂等键在请求体里的渠道覆盖）、`hasConfirmStep()`（缺省 true；没有服务端确认的渠道返回 false，基类不查确认的幂等键，业务拒绝改查查询结果为 FAILED 且带失败码）；声明 WECHAT_PAY / ALIPAY 时也检查建单带 txnNo。夹具币种由包覆盖 `createRequest()` / `refundRequest()`。
+
+## 中国站 C3-2（变更 cn-#32）
+- `PaymentProviderTck` 再加三个钩子（缺省保持原检查）：`createCallsChannel()`（false 时查建单不访问渠道、前端动作带 txnNo）、`unknownPaymentIsAwaiting()`（true 时 NOT_FOUND 下查询为 REQUIRES_PAYMENT_METHOD）、`reportsDeclines()`（false 时不查业务拒绝）。支付宝包三个都改。
