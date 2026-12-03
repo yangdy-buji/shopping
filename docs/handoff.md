@@ -76,6 +76,7 @@
 12. **中国站快递鸟（C3-3a 已实现，2026-12-03）**：快递鸟账号（用户 ID、ApiKey，开通电子面单与轨迹推送）；顺丰月结卡号，备用中通 / 圆通的电子面单客户号与密码（网点开通、充值单号）；放 secrets，见 `docs/runbook/cn-kdniao.md`。推送地址在快递鸟后台填写。
 13. **中国站小程序发货信息（C3-3d 已实现，2026-12-03）**：在小程序后台开通“发货信息管理服务”；用 get_delivery_list 核对快递公司编码后填 `WECHATPAY_EXPRESS_CODES`（如 `SF=SF,ZTO=ZTO`）；小程序 AppSecret 与登录用的不同时另配 `WECHATPAY_MP_APP_SECRET_REF`。见 `docs/runbook/cn-wechatpay.md`。
 14. **中国站价内含税（C3-4a 已实现，2026-12-03，上线阻塞）**：请会计确认纳税人类型（一般纳税人 / 小规模），定各类目的 19 位税收分类编码与税率、运费税率（混合销售时可能随货物税率）；在类目上填税码、在后台运行参数 `tax.cn-inclusive.rates` 填税率表（空表时中国站商品不能上架与结算）。见 `docs/runbook/cn-tax-invoice.md`。
+15. **中国站电子发票（C3-4b 渠道与诺诺包已实现，2026-12-03）**：注册诺诺开放平台自用型应用（appKey / appSecret 放 secrets）、销方税号授权给诺诺、定开票员；给我沙箱 appKey / appSecret 联调开票与查询；请会计给出运费的税收分类编码。见 `docs/runbook/cn-tax-invoice.md`。
 
 ## staging 全量走查、Passport 登录与后台 UX 改造（2026-11-27～29）
 

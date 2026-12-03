@@ -66,6 +66,10 @@
     </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-invoice</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
       <artifactId>shop-spi-publish</artifactId>
     </dependency>
     <!-- BusinessPlugin；包自己以 provided 依赖 bmf。也保证嵌套 Maven（离线）的合规夹具能解析 bmf 1.2.0 -->

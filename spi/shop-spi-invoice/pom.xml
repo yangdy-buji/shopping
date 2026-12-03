@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>shop-spi-invoice</artifactId>
+  <name>shop-spi-invoice</name>
+  <description>电子发票能力契约（中国站 C3-4b，cn-#38）：InvoiceProvider 与开票、查询、红冲、回调端口及标准模型（只依赖 shop-spi-base）</description>
+  <!-- SPI 规范“契约模块”：契约只依赖 JDK 与 shop-spi-base（Enforcer 规则同 A1 的 spi-base-pure）。 -->
+  <dependencies>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-base</artifactId>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <!-- 编译、运行、provided、system 范围只允许 shop-spi-base 及其带来的 shop-common-core；测试范围不限 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>spi-contract-pure</id>
+            <goals><goal>enforce</goal></goals>
+            <configuration>
+              <rules>
+                <bannedDependencies>
+                  <excludes>
+                    <exclude>*:*:*:*:compile</exclude>
+                    <exclude>*:*:*:*:runtime</exclude>
+                    <exclude>*:*:*:*:provided</exclude>
+                    <exclude>*:*:*:*:system</exclude>
+                  </excludes>
+                  <includes>
+                    <include>com.yuanyuan:shop-spi-base</include>
+                    <include>com.yuanyuan:shop-common-core</include>
+                  </includes>
+                  <message>shop-spi-invoice 只能依赖 JDK 与 shop-spi-base（SPI 规范“契约模块”）</message>
+                </bannedDependencies>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

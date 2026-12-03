@@ -187,6 +187,15 @@ final class ArchitectureRules {
                         .dependOnClassesThat()
                         .resideInAPackage("com.yuanyuan.spi.publish..")
                         .as("社媒发布只经 growth 模块调用（平台 SPI 计划 G3：审核、排期、每日上限、主备路由与回写都在 growth 里）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .resideOutsideOfPackages(root + ".channel.tax..", "com.yuanyuan.spi..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAPackage("com.yuanyuan.spi.invoice..")
+                        .as("电子发票契约只经 channel-tax 调用（中国站 C3-4b，cn-#38：业务模块用 channel.tax.api.InvoiceChannelApi）"),
                 classes()
                         .that()
                         .haveFullyQualifiedName(root + ".growth.infrastructure.PublishQueueWriter")

@@ -213,6 +213,8 @@
 
 **实现（C3-4a，cn-#37）**：站点参数 `shop.site.tax-inclusive`（profile `cn` 打开）让税务计价只走平台默认实现 `cn-inclusive`（进程内，不调外部引擎、不估算、不算州规定费用）：应付税 0，按运行参数 `tax.cn-inclusive.rates`（`税收分类编码=税率`，运费键 `SHIPPING`，不设缺省值）逐行拆出价内税额（净额 × 税率 ÷ (1 + 税率)，四舍五入到分），写入订单行 `included_tax_amount`、`tax_rate` 与子单 `included_freight_tax`、`freight_tax_rate`。税码在类目 / 产品上（产品覆盖类目），税率按税码集中在一张表（随纳税人类型整体变化）；税码没配税率的商品不能上架（上架原因 `TAX_RATE_MISSING`）、不能结算（`CHANNEL_TAX_RATE_MISSING`）。价内含税不提交税务交易、不冲回。发票契约与诺诺包随 C3-4b，`invoice` 模块随 C3-4c。
 
+**实现（C3-4b，cn-#38）**：契约 `shop-spi-invoice` 1.0——必备开票端口（开蓝票、按请求号查询），可选红冲（全额）与推送端口；开票异步，平台请求号即幂等键，行金额含税、税额照传价内税额。首个接入包 `invoice-nuonuo`（签名自写，不引 SDK）只声明开票、查询与专票：数电红冲与推送的官方字段未确认，红冲在 C3-4c 先转人工。channel-tax 对外加 `InvoiceChannelApi`（渠道错误按结果返回，不抛），中国站 `vsshop.2c` 绑定 `invoice: [nuonuo]`。诺诺 accessToken 30 天限换 50 次，dev 不配诺诺连接，只在中国站 staging / 生产配。
+
 ### 5.9 买家账号、登录与小程序鉴权
 
 **现状**：服务端会话（Spring Session + Redis，Cookie `SHOP_SID`，host-only、HttpOnly、SameSite=Lax）+ 双提交 CSRF；验证码登录只有邮箱；第三方登录 GOOGLE / APPLE；`user.phone` 已有（E.164，唯一）。买家没有 Bearer 方式（G2）。

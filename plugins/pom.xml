@@ -43,6 +43,7 @@
     <module>shop-plugin-supply-cj</module>
     <module>shop-plugin-publish-ayrshare</module>
     <module>shop-plugin-publish-zernio</module>
+    <module>shop-plugin-invoice-nuonuo</module>
   </modules>
 
   <properties>

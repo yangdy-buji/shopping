@@ -163,3 +163,4 @@
 
 ## 中国站 C3-3a（变更 cn-#33）
 - `application-cn.yml`：`shop.channel.logistics.providers: kdniao`；`vsshop.2c` 物流绑定 `kdniao` 连接 `kdniao-sf`（`KDNIAO_*` 环境变量与 secrets，见 `docs/runbook/cn-kdniao.md`）；`app/pom.xml` 三处登记 `shop-plugin-logistics-kdniao`（与 `scripts/ci/change_scope.py` 一致）
+- C3-4b（cn-#38）：`application-cn.yml` 的 `vsshop.2c` 绑定 `invoice: [nuonuo]`，连接 `nuonuo-main`（`NUONUO_*` 环境变量与 secrets，见 `docs/runbook/cn-tax-invoice.md`）；`app/pom.xml` 三处登记 `shop-plugin-invoice-nuonuo`（与 `scripts/ci/change_scope.py` 一致）；ArchitectureRules 加「电子发票契约只经 channel-tax 调用」；中国站整链 `nuonuoIssuesAnInvoiceOnceAndQueriesIt`（进程内诺诺桩验签）。
