@@ -37,9 +37,10 @@
 - 微信要求小程序内微信支付的实物订单发货后上传快递公司与运单号，否则资金结算受影响。父单全部实物子单发货后自动登记，提交后上传；只管小程序内付款（JSAPI），网页扫码不上传。
 - **上线前（用户待办）**：在小程序后台开通「发货信息管理服务」；用 `POST https://api.weixin.qq.com/cgi-bin/express/delivery/open_msg/get_delivery_list?access_token=…`（body `{}`）取运力列表，按 `delivery_name` 核对承运商字典里中国九家的编码，填 `WECHATPAY_EXPRESS_CODES`（如 `SF=SF,ZTO=ZTO,YTO=YTO,STO=STO,JD=JD,EMS=EMS`，以接口返回为准）。韵达已内置 YD。
 - 失败行：`GET /api/admin/v1/payment/shipping-uploads?status=FAILED`（payment:read）。常见原因：`EXPRESS_CODE_MISSING`（补映射后重试）、`NOT_CONFIGURED`（缺 AppSecret / 商户号）、`PAYER_MISSING`（找不到买家小程序 openid）、`10060031`（付款人不符）、`10060001`（订单不存在，多见于 AppID 与商户号未绑定）。修好后 `POST /api/admin/v1/payment/shipping-uploads/{支付尝试号}/retry`（payment:refund:exception，记审计）。
-- 系统繁忙（-1）与令牌失效自动退避重试（1 分钟起，约 1.5 天内 8 次），任务 `payment.shipping-info-upload`。
+- 系统繁忙（-1）与令牌失效自动退避重试（1 分钟起，约 45 小时内共 8 次），任务 `payment.shipping-info-upload`。
 - 令牌用 stable_token 普通模式，与小程序登录共用 AppID 互不影响；**不要**在任何地方用 force_refresh=true 换令牌，会让另一方缓存的令牌失效。
 - 自提、虚拟商品（没有运单号）暂不上传；补发包裹不重传（每笔支付只有一次修改机会），需要时在小程序后台手工处理。
+- 父单里有子单在别的子单发货之后才关单（未发货取消、整单拦截）时不会自动上传：在后台按父单号查到发货单与运单号，到小程序后台「发货信息管理」手工录入。
 
 ## 对账
 - 开关 `payment.reconcile.wechatpay` 缺省关；在 staging 验证过账单下载后在后台打开。

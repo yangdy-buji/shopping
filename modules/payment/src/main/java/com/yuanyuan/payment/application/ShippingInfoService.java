@@ -39,7 +39,7 @@ public class ShippingInfoService implements PaymentShippingApi {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     static final String PROVIDER = "wechatpay";
-    /** 第 n 次失败后的等待（共 7 次重试，约 1.5 天）；用完记 FAILED。 */
+    /** 第 n 次失败后的等待（共 7 次重试，合计约 45 小时）；用完记 FAILED。 */
     static final List<Duration> BACKOFF = List.of(
             Duration.ofMinutes(1),
             Duration.ofMinutes(5),
@@ -48,6 +48,8 @@ public class ShippingInfoService implements PaymentShippingApi {
             Duration.ofHours(6),
             Duration.ofHours(12),
             Duration.ofHours(24));
+    /** 发送租约：占住后这段时间内其他路径不会再发（微信上传超时最长 10 秒）。 */
+    static final Duration LEASE = Duration.ofMinutes(5);
 
     private final PayOrderMapper orders;
     private final PayTransactionMapper txns;
@@ -71,8 +73,12 @@ public class ShippingInfoService implements PaymentShippingApi {
         this.s = s;
     }
 
+    /**
+     * 独立事务（REQUIRES_NEW）：交易监听器在自己的事务里调用，这里出错不会把监听器事务标成只能回滚；监听器事务之后失败而事件重投时，
+     * 已登记的行让本方法返回 ALREADY_REQUESTED。
+     */
     @Override
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public RequestOutcome requestShippingUpload(ShippingUploadRequest request) {
         PayOrderRow o = orders.findByParent(request.parentOrderNo());
         if (o == null || o.paidTxnNo == null) {
@@ -144,6 +150,12 @@ public class ShippingInfoService implements PaymentShippingApi {
     }
 
     private void send(ShippingUploadRow r) {
+        // 先占住再发：提交后上传、定时任务、后台重试可能同时选中同一行，重复发送会用掉微信给每笔支付的唯一一次修改机会
+        LocalDateTime claimedAt = s.nowUtc();
+        if (uploads.claim(r.txnNo, r.version, claimedAt.plus(LEASE), claimedAt) == 0) {
+            return;
+        }
+        int version = r.version + 1;
         ChannelPaymentApi.ShippingUploadResult res = call(r);
         LocalDateTime now = s.nowUtc();
         int attempt = r.attempts + 1;
@@ -162,7 +174,7 @@ public class ShippingInfoService implements PaymentShippingApi {
         String message = res.message() == null
                 ? null
                 : res.message().substring(0, Math.min(255, res.message().length()));
-        if (uploads.recordAttempt(r.txnNo, r.version, status, res.code(), message, next, uploadedAt, now) == 0) {
+        if (uploads.recordAttempt(r.txnNo, version, status, res.code(), message, next, uploadedAt, now) == 0) {
             log.info("shipping info upload changed concurrently: txn={}", r.txnNo);
             return;
         }
