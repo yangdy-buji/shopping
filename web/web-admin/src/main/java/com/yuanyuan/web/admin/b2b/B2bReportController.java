@@ -138,9 +138,7 @@ class B2bReportController {
             B2bReportChats chats,
             B2bReportAiUsage ai) {}
 
-    @Operation(
-            operationId = "b2bReports",
-            summary = "B2B 报表：from / to 为业务日（America/Los_Angeles，含两端，最多 366 天），缺省最近 30 天；商机与会话按建立时间归入")
+    @Operation(operationId = "b2bReports", summary = "B2B 报表：from / to 为站点业务日（含两端，最多 366 天），缺省最近 30 天；商机与会话按建立时间归入")
     @GetMapping
     @RequirePermission(Permissions.B2B_OPPORTUNITY_LEAD)
     B2bReport report(

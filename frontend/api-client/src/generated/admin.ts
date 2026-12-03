@@ -1895,7 +1895,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** B2B 报表：from / to 为业务日（America/Los_Angeles，含两端，最多 366 天），缺省最近 30 天；商机与会话按建立时间归入 */
+        /** B2B 报表：from / to 为站点业务日（含两端，最多 366 天），缺省最近 30 天；商机与会话按建立时间归入 */
         get: operations["b2bReports"];
         put?: never;
         post?: never;
@@ -5772,7 +5772,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 支付单搜索（keyword：支付单号 / 父单号 / 尝试流水号 / 渠道 PaymentIntent 或 Charge ID；from、to 为洛杉矶业务日 yyyy-MM-dd） */
+        /** 支付单搜索（keyword：支付单号 / 父单号 / 尝试流水号 / 渠道 PaymentIntent 或 Charge ID；from、to 为站点业务日 yyyy-MM-dd） */
         get: operations["paymentOpsSearchPayOrders"];
         put?: never;
         post?: never;
@@ -7041,7 +7041,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 营销数据：refType = PROMOTION / COUPON_TEMPLATE / PROMO_CODE，日期按业务日（洛杉矶） */
+        /** 营销数据：refType = PROMOTION / COUPON_TEMPLATE / PROMO_CODE，日期按站点业务日 */
         get: operations["stats"];
         put?: never;
         post?: never;
@@ -7491,7 +7491,7 @@ export interface paths {
         };
         /**
          * 查询报表（zeroOnly=true 为零结果报表）
-         * @description from / to 为业务日（America/Los_Angeles），最长 92 天。零结果指减词重试后仍无结果；只统计无筛选的关键词首屏，疑似个人信息的词不入库。
+         * @description from / to 为站点业务日，最长 92 天。零结果指减词重试后仍无结果；只统计无筛选的关键词首屏，疑似个人信息的词不入库。
          */
         get: operations["searchOpsQueryReport"];
         put?: never;
@@ -8449,7 +8449,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 业务日（America/Los_Angeles）分录发生额汇总；借贷不平时 500 SETTLE_LEDGER_UNBALANCED */
+        /** 站点业务日分录发生额汇总；借贷不平时 500 SETTLE_LEDGER_UNBALANCED */
         get: operations["dailySummary"];
         put?: never;
         post?: never;

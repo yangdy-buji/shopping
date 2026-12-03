@@ -99,7 +99,15 @@ describe("运行时设置", () => {
     settings.value = { legalPages: "yes", ga4MeasurementId: "<script>", legalEntityName: "x".repeat(201), legalContactEmail: "nope", legalAddress: "  " };
     expect(await getSiteSettings()).toMatchObject({ legalPages: false, ga4MeasurementId: undefined, legal: DEFAULT_LEGAL_IDENTITY });
     settings.fail = true;
-    expect(await getSiteSettings()).toEqual({ legalPages: false, ga4MeasurementId: undefined, legal: DEFAULT_LEGAL_IDENTITY, consent: { bannerEnabled: true } });
+    // 中国站 cn-#26：后端故障时站点参数取美国站缺省、页脚备案信息为空
+    expect(await getSiteSettings()).toEqual({
+      legalPages: false,
+      ga4MeasurementId: undefined,
+      legal: DEFAULT_LEGAL_IDENTITY,
+      consent: { bannerEnabled: true },
+      site: { currency: "USD", locale: "en-US", businessZone: "America/Los_Angeles", country: "US" },
+      footer: {},
+    });
     expect(DEFAULT_LEGAL_IDENTITY).toEqual({ entityName: "VoyageSeek LLC", contactEmail: "support@voyageseekllc.com", address: undefined });
   });
 });

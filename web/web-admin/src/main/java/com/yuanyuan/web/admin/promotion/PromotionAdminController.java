@@ -443,7 +443,7 @@ class PromotionAdminController {
 
     // ---------------------------------------------------------------- 数据
 
-    @Operation(summary = "营销数据：refType = PROMOTION / COUPON_TEMPLATE / PROMO_CODE，日期按业务日（洛杉矶）")
+    @Operation(summary = "营销数据：refType = PROMOTION / COUPON_TEMPLATE / PROMO_CODE，日期按站点业务日")
     @RequirePermission(Permissions.PROMOTION_MANAGE)
     @GetMapping("/stats")
     PromoStatsItem stats(

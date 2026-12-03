@@ -2606,7 +2606,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 买家站运行时设置：法律页面开关、GA4 衡量 ID 与法律页面主体信息（公开，CDN 60 秒） */
+        /** 买家站运行时设置：法律页面开关、GA4 衡量 ID、法律页面主体信息与站点参数（币种、语言、业务日时区、备案号；公开，CDN 60 秒） */
         get: operations["settings"];
         put?: never;
         post?: never;
@@ -4491,19 +4491,27 @@ export interface components {
             url?: string;
         };
         SiteSettingsResponse: {
+            businessZone?: string;
             challengeProvider?: string;
             challengeSiteKey?: string;
             consentBannerEnabled?: boolean;
             consentBody?: string;
             consentTextVersion?: string;
             consentTitle?: string;
+            country?: string;
+            currency?: string;
             ga4MeasurementId?: string;
+            icpNo?: string;
             legalAddress?: string;
             legalContactEmail?: string;
             legalEntityName?: string;
             legalPages?: boolean;
+            locale?: string;
             posthogHost?: string;
             posthogKey?: string;
+            psbNo?: string;
+            serviceHours?: string;
+            servicePhone?: string;
         };
         SocialIdentityItem: {
             /** Format: date-time */

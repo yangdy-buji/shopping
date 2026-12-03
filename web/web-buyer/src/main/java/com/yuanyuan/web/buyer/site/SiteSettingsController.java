@@ -3,11 +3,13 @@ package com.yuanyuan.web.buyer.site;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.FlagContext;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.user.api.RiskApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Duration;
+import java.util.List;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
@@ -36,6 +38,13 @@ class SiteSettingsController {
     /** GA4 衡量 ID；空 = 关闭（用户决定 #5）。 */
     static final String GA4_ID_CONFIG = "web.ga4.measurement-id";
 
+    /** 中国站页脚与客服信息（中国站设计 §5.4 第 4 条、§5.10，变更 cn-#26）：迁移登记、缺省为空，中国站由 site-init 写入。 */
+    static final String ICP_NO_CONFIG = "site.icp-no";
+
+    static final String PSB_NO_CONFIG = "site.psb-no";
+    static final String SERVICE_PHONE_CONFIG = "site.service.phone";
+    static final String SERVICE_HOURS_CONFIG = "site.service.hours";
+
     /** 买家站直接发 PostHog 浏览事件的开关（平台 SPI K2，默认关闭；PostHog 是第三方，只在已同意分析时发送）。 */
     static final String POSTHOG_BROWSER_FLAG = "analytics.posthog.browser";
 
@@ -53,16 +62,21 @@ class SiteSettingsController {
     private final RiskApi risk;
     private final String posthogHost;
     private final String posthogKey;
+    private final String siteLocale;
 
     SiteSettingsController(
             FeatureFlags flags,
             SysConfig config,
             RiskApi risk,
             @Value("${shop.analytics.posthog.browser-host:}") String posthogHost,
-            @Value("${shop.analytics.posthog.browser-key:}") String posthogKey) {
+            @Value("${shop.analytics.posthog.browser-key:}") String posthogKey,
+            @Value("${shop.i18n.supported-locales:en-US}") List<String> supportedLocales) {
         this.flags = flags;
         this.config = config;
         this.risk = risk;
+        this.siteLocale = supportedLocales == null || supportedLocales.isEmpty()
+                ? "en-US"
+                : supportedLocales.getFirst().strip();
         this.posthogHost = POSTHOG_HOST
                         .matcher(posthogHost == null ? "" : posthogHost.strip())
                         .matches()
@@ -85,6 +99,14 @@ class SiteSettingsController {
      * @param challengeSiteKey 人机验证公开站点 key；未启用为 null
      * @param posthogHost 浏览事件的 PostHog 采集地址（平台 SPI K2）：开关 analytics.posthog.browser 打开且地址、key 都配置时才有，否则为 null（不发送）
      * @param posthogKey PostHog 公开项目 key（同上）
+     * @param currency 站点币种（ISO 4217，如 USD、CNY；中国站设计 §5.10，变更 cn-#26）
+     * @param locale 站点语言（shop.i18n.supported-locales 的第一个，如 en-US、zh-CN）
+     * @param businessZone 站点业务日时区（如 America/Los_Angeles、Asia/Shanghai）：日界、“今日”统计按它
+     * @param country 站点国家（US / CN）：地址表单与手机号格式按它
+     * @param icpNo ICP 备案号（sys_config site.icp-no）；未配置为 null，页脚不显示
+     * @param psbNo 公安备案号（sys_config site.psb-no）；未配置为 null
+     * @param servicePhone 客服电话（sys_config site.service.phone）；未配置为 null
+     * @param serviceHours 客服服务时间（sys_config site.service.hours）；未配置为 null
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -99,9 +121,17 @@ class SiteSettingsController {
             String consentBody,
             String consentTextVersion,
             String posthogHost,
-            String posthogKey) {}
+            String posthogKey,
+            String currency,
+            String locale,
+            String businessZone,
+            String country,
+            String icpNo,
+            String psbNo,
+            String servicePhone,
+            String serviceHours) {}
 
-    @Operation(summary = "买家站运行时设置：法律页面开关、GA4 衡量 ID 与法律页面主体信息（公开，CDN 60 秒）")
+    @Operation(summary = "买家站运行时设置：法律页面开关、GA4 衡量 ID、法律页面主体信息与站点参数（币种、语言、业务日时区、备案号；公开，CDN 60 秒）")
     @GetMapping("/settings")
     ResponseEntity<SiteSettingsResponse> settings() {
         String id = config.getString(GA4_ID_CONFIG, "").trim();
@@ -121,7 +151,15 @@ class SiteSettingsController {
                 blankToNull(config.getString("site.consent.body", "")),
                 blankToNull(config.getString("site.consent.text-version", "cookie-v1")),
                 posthogOn ? posthogHost : null,
-                posthogOn ? posthogKey : null);
+                posthogOn ? posthogKey : null,
+                SiteContext.currencyCode(),
+                siteLocale,
+                SiteContext.businessZone().getId(),
+                SiteContext.country(),
+                text(ICP_NO_CONFIG),
+                text(PSB_NO_CONFIG),
+                text(SERVICE_PHONE_CONFIG),
+                text(SERVICE_HOURS_CONFIG));
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

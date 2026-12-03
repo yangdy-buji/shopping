@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CookieSettingsButton } from "@/components/consent/consent-provider";
 import { LEGAL_LINKS } from "@/lib/legal";
 import { useTranslations } from "next-intl";
+import type { SiteFooterInfo } from "@/lib/site";
 import { Wordmark } from "./brand-logo";
 
 /** 加州隐私选择图标（“Your Privacy Choices” 切换图标的简化版，装饰性，文字链接承载含义）。 */
@@ -24,8 +25,9 @@ const LINK = "text-on-brand-muted underline-offset-2 hover:text-white hover:unde
 /**
  * 页脚（买家端“页脚”：每页都有；VS Mall 改版 #624：深青绿底、字标与口号、分栏）。法律与政策链接、“Your Privacy Choices” 入口只在开关
  * site.legal-pages 打开后显示（用户决定 #3）；帮助中心、召回公告（安全信息，#72）、“Cookie settings”（撤回同意必须随时可用）始终显示。
+ * 中国站（cn-#26）：配置了 ICP 备案号时链接到工信部备案系统，公安备案号、客服电话与服务时间配置了才显示。
  */
-export function SiteFooter({ legalPages }: { legalPages: boolean }) {
+export function SiteFooter({ legalPages, info = {} }: { legalPages: boolean; info?: SiteFooterInfo }) {
   const tl = useTranslations("lib.legal");
   const t = useTranslations("site.siteFooter");
   const help = legalPages ? LEGAL_LINKS.filter((l) => HELP_KEYS.has(l.key)) : [];
@@ -91,6 +93,18 @@ export function SiteFooter({ legalPages }: { legalPages: boolean }) {
             </li>
           </ul>
         </div>
+        {(info.icpNo || info.psbNo || info.servicePhone || info.serviceHours) && (
+          <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 text-[13px]" data-testid="site-filing">
+            {info.icpNo && (
+              <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" className={LINK} aria-label={`${t("icpNo")} ${info.icpNo}`}>
+                {info.icpNo}
+              </a>
+            )}
+            {info.psbNo && <span aria-label={`${t("psbNo")} ${info.psbNo}`}>{info.psbNo}</span>}
+            {info.servicePhone && <span>{t("serviceHotline", { phone: info.servicePhone })}</span>}
+            {info.serviceHours && <span>{t("serviceHours", { hours: info.serviceHours })}</span>}
+          </div>
+        )}
       </nav>
     </footer>
   );

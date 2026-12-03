@@ -331,7 +331,7 @@ class PaymentOpsAdminController {
 
     @Operation(
             operationId = "paymentOpsSearchPayOrders",
-            summary = "支付单搜索（keyword：支付单号 / 父单号 / 尝试流水号 / 渠道 PaymentIntent 或 Charge ID；from、to 为洛杉矶业务日 yyyy-MM-dd）")
+            summary = "支付单搜索（keyword：支付单号 / 父单号 / 尝试流水号 / 渠道 PaymentIntent 或 Charge ID；from、to 为站点业务日 yyyy-MM-dd）")
     @RequirePermission(Permissions.PAYMENT_READ)
     @GetMapping("/orders")
     PageResult<PayOrderRow> searchPayOrders(

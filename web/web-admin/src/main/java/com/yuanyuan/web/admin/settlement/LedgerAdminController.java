@@ -89,7 +89,7 @@ class LedgerAdminController {
                 .toList();
     }
 
-    @Operation(summary = "业务日（America/Los_Angeles）分录发生额汇总；借贷不平时 500 SETTLE_LEDGER_UNBALANCED")
+    @Operation(summary = "站点业务日分录发生额汇总；借贷不平时 500 SETTLE_LEDGER_UNBALANCED")
     @GetMapping("/daily-summary")
     List<BalanceJson> dailySummary(@RequestParam String businessDay) {
         LocalDate day;
