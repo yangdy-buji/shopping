@@ -47,6 +47,13 @@ public class DeliveryOrderRow {
     public String receiverZip;
     public String receiverState;
     public String receiverCity;
+    /** 省级名称（中国地址），美国站为空串（中国站设计 §5.5，cn-#24）。 */
+    public String receiverProvince;
+    /** 区 / 县（中国地址），美国站为空串。 */
+    public String receiverDistrict;
+    /** 行政区划代码（中国地址），美国站为空。 */
+    public String receiverRegionCode;
+
     public Integer addressVersion;
     public Boolean addressChanged;
     public Boolean riskHold;

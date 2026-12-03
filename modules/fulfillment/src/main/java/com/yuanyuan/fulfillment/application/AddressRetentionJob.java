@@ -86,6 +86,9 @@ public class AddressRetentionJob {
                         new UpdateWrapper<DeliveryOrderRow>()
                                 .set("receiver_snapshot", s.encrypt(stripped(d.receiverState, d.receiverZip), null))
                                 .set("receiver_city", "")
+                                // 中国地址（cn-#24）：省级名称与州同样保留，区县与区划代码清掉
+                                .set("receiver_district", "")
+                                .set("receiver_region_code", null)
                                 .set("address_anonymized_at", now)
                                 .eq("id", d.id)
                                 .isNull("address_anonymized_at"));

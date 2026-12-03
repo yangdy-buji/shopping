@@ -203,3 +203,8 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 平台 SPI S11：直发包裹退回供应商（2026-11-24，变更 platform-spi #921）
 - `ShipmentProgress.registerReturnToSupplier`：直发发货单的包裹轨迹进入 RETURN_TO_SENDER 时（`TrackingService`）自动登记 RTS_RECEIVED 并发 `ReturnToSenderReceived`（与退回签收同一条件更新，幂等）；自营包裹仍等仓库退回签收
+
+## 中国站 C0-5（变更 cn-#24）
+- `PostalAddressDto` 末尾加 `district`、`regionCode`（9 参构造器保留）；`delivery_order` 加 `receiver_province`、`receiver_district`、`receiver_region_code`（V202612229602，`receiver_city` 复用）
+- 收件列统一经 `FulfillmentStore.ReceiverColumns.of(...).applyTo(...)`（建单、改地址、补发）：中国地址 `receiver_state` 空串、省名进 `receiver_province`；收件密文只在中国地址时多 district / regionCode 两个键；保留期任务清区县与区划码；列表目的地 `DeliveryQueries.destination`（中国“省 市 区”）
+- 测试 `application/ReceiverColumnsTest`

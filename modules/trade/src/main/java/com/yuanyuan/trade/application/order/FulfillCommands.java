@@ -101,7 +101,17 @@ final class FulfillCommands {
             return null;
         }
         return new FulfillmentApi.PostalAddressDto(
-                r.name(), null, r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country(), r.phone());
+                r.name(),
+                null,
+                r.line1(),
+                r.line2(),
+                r.city(),
+                r.state(),
+                r.zip(),
+                r.country(),
+                r.phone(),
+                r.district(),
+                r.regionCode());
     }
 
     /** 买家业务日（America/Los_Angeles）的日末。 */

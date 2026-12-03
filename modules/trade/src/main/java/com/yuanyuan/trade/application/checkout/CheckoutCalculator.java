@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.pricing.core.PriceResult;
 import com.yuanyuan.pricing.core.PriceSnapshot;
@@ -261,12 +262,14 @@ public class CheckoutCalculator {
                 d.city(),
                 d.region(),
                 d.postalCode(),
-                d.country() == null ? "US" : d.country(),
+                d.country() == null ? SiteContext.country() : d.country(),
                 true,
                 a.poBox(),
                 a.military(),
                 a.residential(),
-                a.normalizedHash());
+                a.normalizedHash(),
+                d.district(),
+                d.regionCode());
     }
 
     /** 默认地址（创建会话时地址为空）。 */

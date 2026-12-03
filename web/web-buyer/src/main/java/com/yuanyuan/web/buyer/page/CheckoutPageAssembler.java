@@ -183,6 +183,13 @@ public class CheckoutPageAssembler {
         d.put("zip", s.zip());
         d.put("country", s.country());
         d.put("phone", s.phone());
+        // 中国地址才有（cn-#24）；美国站组件数据形状不变
+        if (s.district() != null) {
+            d.put("district", s.district());
+        }
+        if (s.regionCode() != null) {
+            d.put("regionCode", s.regionCode());
+        }
         return d;
     }
 

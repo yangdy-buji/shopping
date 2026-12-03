@@ -42,7 +42,6 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -277,10 +276,7 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
                 ? DeliveryStatus.PENDING_SELLER_SHIP.name()
                 : DeliveryStatus.PENDING_LABEL.name();
         d.receiverSnapshot = receiver;
-        d.receiverZip = cmd.shipTo().zip();
-        d.receiverState =
-                cmd.shipTo().state() == null ? "" : cmd.shipTo().state().toUpperCase(Locale.ROOT);
-        d.receiverCity = cmd.shipTo().city() == null ? "" : cmd.shipTo().city();
+        FulfillmentStore.ReceiverColumns.of(cmd.shipTo()).applyTo(d);
         d.addressVersion = cmd.addressVersion() <= 0 ? 1 : cmd.addressVersion();
         d.addressChanged = false;
         d.riskHold = false;

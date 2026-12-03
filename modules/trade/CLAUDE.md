@@ -258,3 +258,7 @@
 
 ## 中国站 C0-2（变更 cn-#1、cn-#21）
 - 主代码不再写 `Money.usd(` 与无参 `Money.zero()`（semgrep `money-explicit-currency`）：新建金额 `Money.of(x, SiteContext.currency())`，写库 currency 列与空值回落 `SiteContext.currencyCode()`；读自单据行的金额沿用行上的币种
+
+## 中国站 C0-5（变更 cn-#24）
+- `ReceiverSnapshot` 末尾加 `district`、`regionCode`（14 参构造器保留，旧 JSON 读出为空）；结算、改地址、`FulfillCommands.address` 透传；国家空值回落 `SiteContext.country()`
+- 测试 `application/order/ReceiverRegionHopTest`

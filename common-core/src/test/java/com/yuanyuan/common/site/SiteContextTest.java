@@ -80,4 +80,20 @@ class SiteContextTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("already initialized as America/Los_Angeles");
     }
+
+    @Test
+    void countryDefaultsToUsAndIsSetOnceFromTheSupportedList() {
+        assertThat(SiteContext.country()).isEqualTo("US");
+        assertThat(SiteContext.chinaSite()).isFalse();
+        assertThatThrownBy(() -> SiteContext.initializeCountry("JP"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("shop.site.country");
+        SiteContext.initializeCountry(" cn ");
+        assertThat(SiteContext.country()).isEqualTo("CN");
+        assertThat(SiteContext.chinaSite()).isTrue();
+        SiteContext.initializeCountry("CN");
+        assertThatThrownBy(() -> SiteContext.initializeCountry("US"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("already initialized as CN");
+    }
 }

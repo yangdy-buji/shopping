@@ -61,3 +61,8 @@
 
 ## 中国站 C0-4（变更 cn-#2、cn-#23）
 - `SiteContext.businessZone()`：业务日时区（`shop.site.business-zone`，缺省 America/Los_Angeles），`initializeBusinessZone` 进程级只写一次；`DEFAULT_BUSINESS_ZONE` 是唯一允许写字面量 "America/Los_Angeles" 的地方（semgrep `business-zone-explicit` 排除本文件）；测试 `site/SiteContextTest`
+
+## 中国站 C0-5（变更 cn-#24）
+- `site.SiteContext` 加站点国家：`initializeCountry`（只收 US / CN，只写一次）、`country()`（缺省 US）、`chinaSite()`
+- `unit.Units`：克 ↔ 盎司 / 磅、厘米 ↔ 英寸（HALF_UP，null 透传）；库里保持英制，中国站边界换算一律用它。测试 `UnitsTest`（已知值与往返）
+- 文案 key `user.address.cn.*`（country、receiverName、phone、line1、postalCode、region）

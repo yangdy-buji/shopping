@@ -210,7 +210,8 @@ public interface FulfillmentApi {
     /**
      * 收件地址（含明文个人信息：只用于履约与本人展示，不得写日志、事件；toString 已掩码）。
      *
-     * @param country 一期只支持 US
+     * @param country 美国站 US；中国站 CN（设计 §5.5，变更 cn-#6、cn-#24：state 为省级名称，district 区县，regionCode 6 位行政区划代码，
+     *     美国站两者为空）
      */
     record PostalAddressDto(
             String name,
@@ -221,7 +222,24 @@ public interface FulfillmentApi {
             String state,
             String zip,
             String country,
-            String phone) {
+            String phone,
+            String district,
+            String regionCode) {
+
+        /** 美国地址的形状（中国站之前的 9 参）：区县与区划代码为空。 */
+        public PostalAddressDto(
+                String name,
+                String company,
+                String street1,
+                String street2,
+                String city,
+                String state,
+                String zip,
+                String country,
+                String phone) {
+            this(name, company, street1, street2, city, state, zip, country, phone, null, null);
+        }
+
         @Override
         public String toString() {
             return "PostalAddressDto[name=***, street1=***, city=***, state=" + state + ", zip3="

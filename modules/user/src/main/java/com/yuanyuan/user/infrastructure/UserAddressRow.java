@@ -16,6 +16,11 @@ public class UserAddressRow {
     public String country;
     public String region;
     public String city;
+    /** 区 / 县（中国地址），美国站为空。 */
+    public String district;
+    /** 行政区划代码（中国地址），美国站为空。 */
+    public String regionCode;
+
     public String addressLine1;
     public String addressLine2;
     public String postalCode;

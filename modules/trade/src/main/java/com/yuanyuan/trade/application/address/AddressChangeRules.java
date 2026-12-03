@@ -79,6 +79,16 @@ final class AddressChangeRules {
         return r == null
                 ? null
                 : new FulfillmentApi.PostalAddressDto(
-                        r.name(), null, r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country(), r.phone());
+                        r.name(),
+                        null,
+                        r.line1(),
+                        r.line2(),
+                        r.city(),
+                        r.state(),
+                        r.zip(),
+                        r.country(),
+                        r.phone(),
+                        r.district(),
+                        r.regionCode());
     }
 }

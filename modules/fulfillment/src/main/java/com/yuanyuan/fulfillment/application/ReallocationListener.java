@@ -288,6 +288,9 @@ class ReallocationListener {
         d.receiverSnapshot = base.receiverSnapshot;
         d.receiverZip = base.receiverZip;
         d.receiverState = base.receiverState;
+        d.receiverProvince = base.receiverProvince;
+        d.receiverDistrict = base.receiverDistrict;
+        d.receiverRegionCode = base.receiverRegionCode;
         d.receiverCity = base.receiverCity;
         d.addressVersion = base.addressVersion;
         d.addressChanged = base.addressChanged;

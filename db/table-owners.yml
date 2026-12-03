@@ -25,6 +25,7 @@ user:
   - otp_challenge
   - auth_session
   - user_address
+  - geo_region
   - consent_record
   - consent_state
   - privacy_request
