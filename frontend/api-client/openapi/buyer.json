@@ -5689,7 +5689,7 @@
             "description": "OK"
           }
         },
-        "summary": "买家站运行时设置：法律页面开关、GA4 衡量 ID 与法律页面主体信息（公开，CDN 60 秒）",
+        "summary": "买家站运行时设置：法律页面开关、GA4 衡量 ID、法律页面主体信息与站点参数（币种、语言、业务日时区、备案号；公开，CDN 60 秒）",
         "tags": [
           "buyer-site"
         ]
@@ -11029,6 +11029,9 @@
       "SiteSettingsResponse": {
         "type": "object",
         "properties": {
+          "businessZone": {
+            "type": "string"
+          },
           "challengeProvider": {
             "type": "string"
           },
@@ -11047,7 +11050,16 @@
           "consentTitle": {
             "type": "string"
           },
+          "country": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
           "ga4MeasurementId": {
+            "type": "string"
+          },
+          "icpNo": {
             "type": "string"
           },
           "legalAddress": {
@@ -11062,10 +11074,22 @@
           "legalPages": {
             "type": "boolean"
           },
+          "locale": {
+            "type": "string"
+          },
           "posthogHost": {
             "type": "string"
           },
           "posthogKey": {
+            "type": "string"
+          },
+          "psbNo": {
+            "type": "string"
+          },
+          "serviceHours": {
+            "type": "string"
+          },
+          "servicePhone": {
             "type": "string"
           }
         }

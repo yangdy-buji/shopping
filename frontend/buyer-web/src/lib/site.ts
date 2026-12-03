@@ -22,7 +22,32 @@ export interface SiteSettings {
   consent: ConsentBannerConfig;
   /** PostHog 浏览事件（平台 SPI K2；开关 analytics.posthog.browser）：未打开或配置不合法为 undefined，不发送。 */
   posthog?: { host: string; key: string };
+  /** 站点参数（中国站 cn-#26）：币种、语言、业务日时区、国家；后端不可用时为美国站缺省值。 */
+  site: SiteParams;
+  /** 页脚备案与客服信息（sys_config site.icp-no 等，中国站必填，美国站留空不显示）。 */
+  footer: SiteFooterInfo;
 }
+
+export interface SiteParams {
+  currency: string;
+  locale: string;
+  businessZone: string;
+  country: string;
+}
+
+export interface SiteFooterInfo {
+  icpNo?: string;
+  psbNo?: string;
+  servicePhone?: string;
+  serviceHours?: string;
+}
+
+export const DEFAULT_SITE_PARAMS: SiteParams = {
+  currency: "USD",
+  locale: "en-US",
+  businessZone: "America/Los_Angeles",
+  country: "US",
+};
 
 export interface ConsentBannerConfig {
   bannerEnabled: boolean;
@@ -49,6 +74,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   ga4MeasurementId: undefined,
   legal: DEFAULT_LEGAL_IDENTITY,
   consent: DEFAULT_CONSENT_CONFIG,
+  site: DEFAULT_SITE_PARAMS,
+  footer: {},
 };
 
 const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
@@ -89,6 +116,18 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         textVersion: typeof s?.consentTextVersion === "string" ? s.consentTextVersion : undefined,
       },
       posthog: posthogConfig(s?.posthogHost, s?.posthogKey),
+      site: {
+        currency: s?.currency && /^[A-Z]{3}$/.test(s.currency) ? s.currency : DEFAULT_SITE_PARAMS.currency,
+        locale: text(s?.locale) ?? DEFAULT_SITE_PARAMS.locale,
+        businessZone: text(s?.businessZone) ?? DEFAULT_SITE_PARAMS.businessZone,
+        country: s?.country && /^[A-Z]{2}$/.test(s.country) ? s.country : DEFAULT_SITE_PARAMS.country,
+      },
+      footer: {
+        icpNo: text(s?.icpNo),
+        psbNo: text(s?.psbNo),
+        servicePhone: text(s?.servicePhone),
+        serviceHours: text(s?.serviceHours),
+      },
     };
   } catch {
     return DEFAULT_SITE_SETTINGS;

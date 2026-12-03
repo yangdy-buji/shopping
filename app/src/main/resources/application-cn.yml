@@ -35,3 +35,9 @@ shop:
   site-init:
     disable-roots: [2b]
     flags-off: [b2b.site-publish, b2b.inquiry, b2b.account, chat.enabled, chat.ai, chat.translate]
+    # 页脚备案号与客服信息（cn-#26）：备案下来后在部署环境里填，site-init 写入 sys_config（键已由迁移登记）
+    sys-config:
+      "[site.icp-no]": ${SITE_ICP_NO:}
+      "[site.psb-no]": ${SITE_PSB_NO:}
+      "[site.service.phone]": ${SITE_SERVICE_PHONE:}
+      "[site.service.hours]": ${SITE_SERVICE_HOURS:}

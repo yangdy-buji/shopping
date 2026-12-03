@@ -194,3 +194,6 @@
 ## 中国站 C0-5（变更 cn-#24）
 - `GET /api/buyer/v1/geo/regions?parent=`（`account/GeoRegionController`，公开、`Cache-Control: public, max-age=3600`；parent 为空返回省级，非 6 位返回空）
 - 地址 DTO、订单收件人响应加 `district`、`regionCode`；地址国家缺省取站点国家
+
+## 中国站 C1-2（变更 cn-#26）
+- `site/SiteSettingsController`：响应末尾加 `currency`、`locale`（`shop.i18n.supported-locales` 第一个）、`businessZone`、`country`（`SiteContext`）与 `icpNo`、`psbNo`、`servicePhone`、`serviceHours`（sys_config `site.icp-no`、`site.psb-no`、`site.service.phone`、`site.service.hours`，迁移 V202612229620）。测试 `SiteSettingsControllerTest`，整链在 app `CnSiteIntegrationTest`

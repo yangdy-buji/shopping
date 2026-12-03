@@ -344,7 +344,7 @@ class SearchOpsAdminController {
     @Operation(
             operationId = "searchOpsQueryReport",
             summary = "查询报表（zeroOnly=true 为零结果报表）",
-            description = "from / to 为业务日（America/Los_Angeles），最长 92 天。零结果指减词重试后仍无结果；只统计无筛选的关键词首屏，疑似个人信息的词不入库。")
+            description = "from / to 为站点业务日，最长 92 天。零结果指减词重试后仍无结果；只统计无筛选的关键词首屏，疑似个人信息的词不入库。")
     @GetMapping("/query-report")
     SearchOpsQueryReport queryReport(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

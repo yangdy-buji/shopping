@@ -221,6 +221,8 @@
 
 **验收**：中国站页面全中文、抽查 20 条文案无机翻痕迹；美国站构建产物与现在一致（文案快照测试）。
 
+**实现（C1-2，cn-#26）**：站点设置接口已加 `currency`、`locale`、`businessZone`、`country`、`icpNo`、`psbNo`、`servicePhone`、`serviceHours`（后四项为 sys_config `site.icp-no` 等，中国站由 `site-init` 写入）；buyer-web 构建期语言 `SHOP_SITE_LOCALE`（Dockerfile `ARG`，缺省 en-US），`zh-CN.json` 先译全站共用命名空间、其余回退英文；页脚备案号已显示。`loginMethods` 随 C2-1，`minAmountHints` 与 CSP 随 C3-1，全量中文、母语审校与后端买家中文文案随 C4-2。
+
 ### 5.11 商品、交易与售后规则
 
 1. **商品**：中国站库直接建中文商品（B7）；类目上配置税收分类编码与税率（§5.8）；合规标记沿用（CPSC、PROP65 类标记在中国站不展示，按站点参数关闭）。导出 / 导入工具：后台导出商品（类目、属性、SKU、图片地址）为 JSON，在另一站导入成草稿，价格与库存不带（cn-#16）。

@@ -1,0 +1,57 @@
+{
+  "common": {
+    "genericError": "出了点问题，请重试。",
+    "uploadFailed": "上传失败，请重试。"
+  },
+  "ui": {
+    "skipLink": {
+      "skipToMainContent": "跳到主要内容"
+    },
+    "states": {
+      "loading": "加载中",
+      "weCouldntLoadThisPage": "页面加载失败",
+      "reference": "参考编号：{traceId}",
+      "tryAgain": "重试"
+    },
+    "spinner": {
+      "loading": "加载中"
+    }
+  },
+  "challenge": {
+    "challenge": {
+      "pleaseConfirmYoureNotA": "请先完成人机验证，再重试。",
+      "theSecurityCheckCouldntLoad": "安全验证加载失败，请检查网络后刷新页面。"
+    }
+  },
+  "site": {
+    "mobileTabBar": {
+      "main": "主导航",
+      "home": "首页",
+      "categories": "分类",
+      "cart": "购物车",
+      "account": "我的"
+    },
+    "headerActions": {
+      "savedItems": "收藏",
+      "cart": "购物车",
+      "cartWithCount": "购物车，{count, plural, other {# 件商品}}"
+    },
+    "siteFooter": {
+      "footer": "页脚",
+      "helpCenter": "帮助中心",
+      "yourPrivacyChoices": "<privacyChoicesIcon></privacyChoicesIcon>隐私选择",
+      "productRecalls": "产品召回",
+      "copyright": "© {year} vsshop.cn",
+      "sloganLine1": "一直在探索，",
+      "sloganLine2": "让生活更美好。",
+      "shop": "购物",
+      "help": "帮助",
+      "allCategories": "全部分类",
+      "trackAnOrder": "查询订单",
+      "icpNo": "ICP 备案号",
+      "psbNo": "公安备案号",
+      "serviceHotline": "客服电话 {phone}",
+      "serviceHours": "服务时间 {hours}"
+    }
+  }
+}

@@ -1,0 +1,93 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { createTranslator } from "next-intl";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatMoney } from "@yuanyuan/api-client";
+import enUS from "../../../messages/en-US.json";
+import zhCN from "../../../messages/zh-CN.json";
+import { siteLocale } from "@/i18n/config";
+import { loadMessages, mergeMessages } from "@/i18n/messages";
+import { getSiteSettings } from "@/lib/site";
+import { SiteFooter } from "./site-footer";
+
+/** 中国站 C1-2（变更 cn-#26）：构建期语言、站点参数与页脚备案号。 */
+const settings = vi.hoisted(() => ({ value: {} as unknown }));
+vi.mock("@/lib/api", () => ({ serverFetchPublic: vi.fn(async () => settings.value) }));
+vi.mock("@/components/consent/consent-provider", () => ({ CookieSettingsButton: () => <button type="button">Cookie settings</button> }));
+
+afterEach(cleanup);
+
+type Tree = { [k: string]: string | Tree };
+
+/** 组件测试的取文案函数统一用 en-US（src/test/i18n-setup.ts）；中文文案另用 createTranslator 校验。 */
+function renderFooter(info: Parameters<typeof SiteFooter>[0]["info"]) {
+  render(<SiteFooter legalPages={false} info={info} />);
+}
+
+describe("构建期站点语言", () => {
+  it("SHOP_SITE_LOCALE 认识的取原值，空或不认识回退 en-US", () => {
+    expect(siteLocale("zh-CN")).toBe("zh-CN");
+    expect(siteLocale(" en-US ")).toBe("en-US");
+    expect(siteLocale(undefined)).toBe("en-US");
+    expect(siteLocale("fr-FR")).toBe("en-US");
+  });
+
+  it("zh-CN 文案缺的 key 回退英文", async () => {
+    const zh = (await loadMessages("zh-CN")) as unknown as Tree;
+    expect(((zh.site as Tree).mobileTabBar as Tree).home).toBe("首页");
+    expect((zh.common as Tree).genericError).toBe("出了点问题，请重试。");
+    expect(zh.trade).toEqual((enUS as unknown as Tree).trade);
+  });
+});
+
+describe("站点设置的站点参数与页脚信息", () => {
+  it("读出中国站参数与备案信息；非法币种与国家回退美国站缺省", async () => {
+    settings.value = {
+      currency: "CNY",
+      locale: "zh-CN",
+      businessZone: "Asia/Shanghai",
+      country: "CN",
+      icpNo: " 浙ICP备2026000000号-1 ",
+      psbNo: "浙公网安备33010602000000号",
+      servicePhone: "400-000-0000",
+      serviceHours: "9:00–21:00",
+    };
+    expect(await getSiteSettings()).toMatchObject({
+      site: { currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN" },
+      footer: { icpNo: "浙ICP备2026000000号-1", psbNo: "浙公网安备33010602000000号", servicePhone: "400-000-0000", serviceHours: "9:00–21:00" },
+    });
+    settings.value = { currency: "cny", country: "China", icpNo: "  " };
+    expect(await getSiteSettings()).toMatchObject({ site: { currency: "USD", country: "US" }, footer: { icpNo: undefined } });
+  });
+});
+
+describe("页脚备案号（中国站）", () => {
+  it("配置了 ICP 备案号时链接工信部备案系统，公安备案号、客服电话与时间配置了才显示", () => {
+    renderFooter({ icpNo: "浙ICP备2026000000号-1", psbNo: "浙公网安备33010602000000号", servicePhone: "400-000-0000" });
+    const icp = screen.getByRole("link", { name: "ICP filing number 浙ICP备2026000000号-1" });
+    expect(icp.getAttribute("href")).toBe("https://beian.miit.gov.cn/");
+    expect(icp.getAttribute("rel")).toContain("noopener");
+    expect(screen.getByText("浙公网安备33010602000000号")).toBeTruthy();
+    expect(screen.getByText("Customer service 400-000-0000")).toBeTruthy();
+    expect(screen.queryByText(/^Hours/)).toBeNull();
+  });
+
+  it("美国站不配置时不显示备案区", () => {
+    renderFooter({});
+    expect(screen.queryByTestId("site-filing")).toBeNull();
+    expect(screen.getByText("Help Center")).toBeTruthy();
+  });
+
+  it("中文文案：页脚与底部导航", () => {
+    const zh = mergeMessages(enUS as unknown as Tree, zhCN as unknown as Tree);
+    const t = createTranslator({ locale: "zh-CN", messages: zh, namespace: "site" as never }) as unknown as (k: string, v?: Record<string, unknown>) => string;
+    expect(t("siteFooter.serviceHotline", { phone: "400-000-0000" })).toBe("客服电话 400-000-0000");
+    expect(t("siteFooter.helpCenter")).toBe("帮助中心");
+    expect(t("headerActions.cartWithCount", { count: 3 })).toBe("购物车，3 件商品");
+  });
+});
+
+describe("人民币金额", () => {
+  it("zh-CN 下 CNY 显示 ¥ 与两位小数", () => {
+    expect(formatMoney({ amount: "1234.50", currency: "CNY" }, "zh-CN")).toBe("¥1,234.50");
+  });
+});

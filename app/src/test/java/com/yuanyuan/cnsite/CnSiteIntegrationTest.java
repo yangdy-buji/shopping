@@ -56,7 +56,8 @@ import org.testcontainers.mysql.MySQLContainer;
             "management.server.port=0",
             "spring.main.web-application-type=servlet",
             "shop.site-init.exit=false",
-            "shop.site.hosts=www.vsshop.cn,localhost"
+            "shop.site.hosts=www.vsshop.cn,localhost",
+            "shop.site-init.sys-config[site.icp-no]=浙ICP备2026000000号-1"
         })
 @ActiveProfiles({"web", "test", "cn", "site-init"})
 class CnSiteIntegrationTest {
@@ -143,6 +144,21 @@ class CnSiteIntegrationTest {
         HttpResponse<String> wrong = get(http, "www.vsmall.cc");
         assertThat(wrong.statusCode()).isEqualTo(421);
         assertThat(wrong.body()).contains("COMMON_SITE_HOST_UNKNOWN");
+
+        // 站点设置接口（§5.10，cn-#26）：站点参数与 site-init 写入的备案号
+        HttpResponse<String> settings = http.send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/buyer/v1/site/settings"))
+                        .header("X-Forwarded-Host", "localhost")
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(settings.statusCode()).isEqualTo(200);
+        assertThat(settings.body())
+                .contains("\"currency\":\"CNY\"")
+                .contains("\"locale\":\"zh-CN\"")
+                .contains("\"businessZone\":\"Asia/Shanghai\"")
+                .contains("\"country\":\"CN\"")
+                .contains("\"icpNo\":\"浙ICP备2026000000号-1\"");
 
         // 北京时间业务日：UTC 12-02 16:30 在洛杉矶仍是 12-02，在北京已是 12-03
         assertThat(LocalDate.ofInstant(Instant.parse("2026-12-02T16:30:00Z"), SiteContext.businessZone()))

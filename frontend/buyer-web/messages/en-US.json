@@ -1277,7 +1277,11 @@
       "shop": "Shop",
       "help": "Help",
       "allCategories": "All categories",
-      "trackAnOrder": "Track an order"
+      "trackAnOrder": "Track an order",
+      "icpNo": "ICP filing number",
+      "psbNo": "Public security filing number",
+      "serviceHotline": "Customer service {phone}",
+      "serviceHours": "Hours {hours}"
     },
     "announcementBar": {
       "returns": "{days}-day returns",

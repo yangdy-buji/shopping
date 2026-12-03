@@ -12,6 +12,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # Stripe 可发布密钥（pk_test_… / pk_live_…，不是秘密）在构建期写入前端包；为空时结算页显示“支付未配置”（docs/runbook/stripe-test-mode.md）
 ARG NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=
 ENV NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=$NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+# 站点语言在构建时固定（中国站 cn-#26）：中国站镜像 --build-arg SHOP_SITE_LOCALE=zh-CN
+ARG SHOP_SITE_LOCALE=en-US
+ENV SHOP_SITE_LOCALE=$SHOP_SITE_LOCALE
 RUN npm run build -w buyer-web
 # public 可能为空（git 不跟踪空目录，robots 等改由路由提供）；运行阶段 COPY 依赖该目录存在
 RUN mkdir -p buyer-web/public
