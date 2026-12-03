@@ -69,6 +69,9 @@ class CheckoutPaymentService {
     static final Duration WECHAT_PREPAY_REUSE = Duration.ofMinutes(110);
 
     static final String CLIENT_MINIPROGRAM = "miniprogram";
+    static final String CLIENT_APP = "app";
+    /** 支付宝（中国站 C3-2，cn-#32）：电脑 / 手机网站支付，前端动作是跳转地址。 */
+    static final String ALIPAY = "alipay";
     /** 内部“无需支付”没有付款人 openid 与发起端（带 bizCode 的 api record 主代码不以字面量 null 收尾，BizCodeConstructorGuardTest）。 */
     static final String NO_PAYER_OPENID = null;
 
@@ -129,11 +132,19 @@ class CheckoutPaymentService {
                         PaymentMethodType.APPLE_PAY,
                         PaymentMethodType.GOOGLE_PAY,
                         PaymentMethodType.PAYPAL,
-                        PaymentMethodType.WECHAT_PAY)
+                        PaymentMethodType.WECHAT_PAY,
+                        PaymentMethodType.ALIPAY)
                 .contains(method)) {
             throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
-        boolean wallet = method == PaymentMethodType.PAYPAL || method == PaymentMethodType.WECHAT_PAY;
+        boolean wallet = method == PaymentMethodType.PAYPAL
+                || method == PaymentMethodType.WECHAT_PAY
+                || method == PaymentMethodType.ALIPAY;
+        // 支付宝只有网页跳转（电脑 / 手机网站支付）：微信小程序里不能用，App 支付没做（cn-#32）
+        if (method == PaymentMethodType.ALIPAY
+                && (CLIENT_MINIPROGRAM.equals(cmd.clientType()) || CLIENT_APP.equals(cmd.clientType()))) {
+            throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
+        }
         // 小程序只能用 JSAPI 调起（wx.requestPayment），须有付款人 openid；网页 / App 没有时走扫码（cn-#31）
         if (method == PaymentMethodType.WECHAT_PAY
                 && CLIENT_MINIPROGRAM.equals(cmd.clientType())
@@ -354,6 +365,7 @@ class CheckoutPaymentService {
         Money amount = PaymentMappings.money(order.amount, order.currency);
         ChannelPaymentResult res;
         boolean wechat = WECHATPAY.equals(provider);
+        boolean alipay = ALIPAY.equals(provider);
         try {
             res = channels.createPayment(new ChannelCreatePaymentCommand(
                     provider,
@@ -362,10 +374,12 @@ class CheckoutPaymentService {
                     amount,
                     wechat
                             ? Set.of(com.yuanyuan.channel.payment.api.PaymentMethodType.WECHAT_PAY)
-                            : Set.of(
-                                    com.yuanyuan.channel.payment.api.PaymentMethodType.CARD,
-                                    com.yuanyuan.channel.payment.api.PaymentMethodType.APPLE_PAY,
-                                    com.yuanyuan.channel.payment.api.PaymentMethodType.GOOGLE_PAY),
+                            : alipay
+                                    ? Set.of(com.yuanyuan.channel.payment.api.PaymentMethodType.ALIPAY)
+                                    : Set.of(
+                                            com.yuanyuan.channel.payment.api.PaymentMethodType.CARD,
+                                            com.yuanyuan.channel.payment.api.PaymentMethodType.APPLE_PAY,
+                                            com.yuanyuan.channel.payment.api.PaymentMethodType.GOOGLE_PAY),
                     setup.channelCustomerId(),
                     setup.channelPaymentMethodId(),
                     "ON_SESSION".equals(setup.setupFutureUsage())
@@ -384,9 +398,11 @@ class CheckoutPaymentService {
         }
         String secret = res.frontAction() == null ? null : res.frontAction().value();
         String actionType = secret == null ? null : actionType(res.frontAction());
+        // 支付宝的跳转地址不复用（地址里有签名时间，每次点支付重新签；旧尝试先取消），也就不留密文（地址约 1–2 KB）
+        String stored = alipay ? null : secret;
         s.tx(st -> {
             int bound = txns.bindChannelPayment(
-                    t.txnNo, res.channelPaymentId(), actionType, tokens.encrypt(secret), s.nowUtc());
+                    t.txnNo, res.channelPaymentId(), actionType, tokens.encrypt(stored), s.nowUtc());
             recordConnection(t.txnNo, res.connectionId());
             return bound;
         });

@@ -22,13 +22,16 @@ public class WechatPayer {
         this.props = props;
     }
 
-    /** 非微信支付原样返回；微信支付补上发起端与付款人 openid。 */
+    /** 卡与 PayPal 原样返回；支付宝补上发起端（接入包据此选电脑 / 手机网站支付，小程序与 App 由支付拒绝，cn-#32）；微信支付另补付款人 openid。 */
     public CheckoutApi.PaymentMethodConfirmation enrich(
             CheckoutApi.PaymentMethodConfirmation c, long userId, HttpServletRequest http) {
-        if (c == null || !c.wechatPay()) {
+        if (c == null || !c.paidInChannel()) {
             return c;
         }
         String client = ClientHeaders.clientType(http);
+        if (c.alipay()) {
+            return new CheckoutApi.PaymentMethodConfirmation(c.methodType(), null, null, false, null, client);
+        }
         String openid = null;
         if (ClientHeaders.MINIPROGRAM.equals(client)) {
             String appId = props.of(ClientHeaders.MINIPROGRAM).appId();

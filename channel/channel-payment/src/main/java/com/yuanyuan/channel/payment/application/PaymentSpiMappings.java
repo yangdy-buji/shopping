@@ -248,7 +248,7 @@ final class PaymentSpiMappings {
     }
 
     static ParsedWebhook webhook(String provider, com.yuanyuan.spi.payment.ParsedWebhook w) {
-        return new ParsedWebhook(w.channelEventId(), w.rawType(), event(provider, w.event()));
+        return new ParsedWebhook(w.channelEventId(), w.rawType(), event(provider, w.event()), w.ackBody());
     }
 
     static WalletOrderView walletOrder(String provider, WalletOrder o) {

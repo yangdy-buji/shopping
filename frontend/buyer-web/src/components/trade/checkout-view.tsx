@@ -25,6 +25,7 @@ import { paypalApi, paypalConfig, paypalMethodBody, type PaymentOption, type Pay
 import { PayPalButton } from "./paypal-button";
 import { CardMinimumNotice, MethodTabs, type PayWith } from "./method-tabs";
 import { cardOffered, qrCodeOf, wechatMethodBody, wechatOffered, WechatPayNote, WechatQrPanel } from "./wechat-pay";
+import { alipayMethodBody, alipayOffered, AlipayNote, browser, redirectOf } from "./alipay";
 import { useTranslations } from "next-intl";
 
 interface Summary {
@@ -69,12 +70,15 @@ export function CheckoutView({ sid }: { sid: string }) {
   const noCard = cardUnavailable(payAmount, optionsLoaded ? loadedOptions?.options : null);
   // 微信支付（中国站 C3-1c）：路由给出时可选；没有卡时缺省选微信支付
   const wechat = optionsLoaded && wechatOffered(loadedOptions?.options);
-  const card = !wechat || cardOffered(optionsLoaded ? loadedOptions?.options : null);
-  const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? "WECHAT_PAY" : payWith;
+  // 支付宝（C3-2）：路由给出时可选；没有卡也没有微信支付时缺省选支付宝
+  const alipay = optionsLoaded && alipayOffered(loadedOptions?.options);
+  const card = !(wechat || alipay) || cardOffered(optionsLoaded ? loadedOptions?.options : null);
+  const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? (wechat ? "WECHAT_PAY" : "ALIPAY") : payWith;
   const available: PayWith[] = [
     ...(card ? (["CARD"] as const) : []),
     ...(paypal ? (["PAYPAL"] as const) : []),
     ...(wechat ? (["WECHAT_PAY"] as const) : []),
+    ...(alipay ? (["ALIPAY"] as const) : []),
   ];
   // 微信扫码（提交后服务端返回的 code_url 与父单号）
   const [wechatQr, setWechatQr] = useState<{ codeUrl: string; parent: string } | null>(null);
@@ -192,20 +196,26 @@ export function CheckoutView({ sid }: { sid: string }) {
     }
   };
 
-  const payWechat = async () => {
+  /** 微信支付、支付宝（买家在渠道侧付款）：提交后按下一步动作画二维码或整页跳到支付宝。 */
+  const payInChannel = async (body: { methodType: string }) => {
     if (!summary.payAmount) return;
     setPaying(true);
     setNotice(null);
     try {
-      track("add_payment_info", { currency: summary.payAmount.currency ?? "CNY", value: amount(summary.payAmount.amount), payment_type: "WECHAT_PAY" });
+      track("add_payment_info", { currency: summary.payAmount.currency ?? "CNY", value: amount(summary.payAmount.amount), payment_type: body.methodType });
       const r = await tradeApi.submit(sid, {
         expectVersion: page.version ?? 0,
         submitToken: bar.submitToken ?? "",
         expectedPayAmount: summary.payAmount,
-        paymentMethod: wechatMethodBody(),
+        paymentMethod: body,
         captchaToken: challenge.token,
       });
       challenge.reset();
+      const redirect = redirectOf(r);
+      if (redirect) {
+        browser.go(redirect);
+        return;
+      }
       const codeUrl = qrCodeOf(r);
       if (codeUrl && r.parentOrderNo) {
         setWechatQr({ codeUrl, parent: r.parentOrderNo });
@@ -297,8 +307,9 @@ export function CheckoutView({ sid }: { sid: string }) {
               {noCard && <CardMinimumNotice paypal={!!paypal} loaded={optionsLoaded} />}
               {available.length > 1 && !noCard && <MethodTabs value={method} onChange={setPayWith} available={available} />}
               {method === "WECHAT_PAY" && wechat && <WechatPayNote />}
+              {method === "ALIPAY" && alipay && <AlipayNote />}
               {!noCard && card && (
-                <div hidden={(method === "PAYPAL" && !!paypal) || (method === "WECHAT_PAY" && wechat)}>
+                <div hidden={(method === "PAYPAL" && !!paypal) || (method === "WECHAT_PAY" && wechat) || (method === "ALIPAY" && alipay)}>
                   <SavedPaymentPicker value={choice} onChange={setChoice} />
                   <div hidden={!!choice.savedMethodId}>
                     <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} saveCard={choice.saveCard} />
@@ -347,12 +358,12 @@ export function CheckoutView({ sid }: { sid: string }) {
             onApproved={payWithPayPal}
             onError={setNotice}
           />
-        ) : method === "WECHAT_PAY" && wechat ? (
+        ) : (method === "WECHAT_PAY" && wechat) || (method === "ALIPAY" && alipay) ? (
           <Button
             className="w-full"
             disabled={!bar.submittable || (challenge.required && !challenge.token)}
             loading={paying}
-            onClick={payWechat}
+            onClick={() => payInChannel(method === "ALIPAY" ? alipayMethodBody() : wechatMethodBody())}
           >{t("pay")}</Button>
         ) : noCard ? (
           // 卡不可用且 PayPal 未就绪（未配置或加载中）：不能付款，原因见支付区说明

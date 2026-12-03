@@ -32,6 +32,12 @@ public interface PaymentWebhookApi {
 
     /**
      * @param status RECEIVED / PUBLISHED / DUPLICATE / IGNORED（不关心的事件类型）
+     * @param responseBody 渠道要求的应答正文（支付宝异步通知回 {@code success}，cn-#32）：不为空时 web-hook 原样回 text/plain，否则回 JSON 回执
      */
-    record WebhookAck(String provider, String channelEventId, String status) {}
+    record WebhookAck(String provider, String channelEventId, String status, String responseBody) {
+
+        public WebhookAck(String provider, String channelEventId, String status) {
+            this(provider, channelEventId, status, null);
+        }
+    }
 }

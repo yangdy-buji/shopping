@@ -19,6 +19,7 @@ import { paypalApi, paypalConfig, paypalMethodBody, type PaymentOption, type Pay
 import { PayPalButton } from "./paypal-button";
 import { CardMinimumNotice, MethodTabs, type PayWith } from "./method-tabs";
 import { cardOffered, qrCodeOf, wechatMethodBody, wechatOffered, WechatPayNote, WechatQrPanel } from "./wechat-pay";
+import { alipayMethodBody, alipayOffered, AlipayNote, browser, redirectOf } from "./alipay";
 import { useTranslations } from "next-intl";
 import { codeText } from "@/i18n/types";
 
@@ -394,12 +395,15 @@ export function RepayView({ parent }: { parent: string }) {
   const noCard = cardUnavailable(amount, optionsLoaded ? loadedOptions?.options : null);
   // 微信支付（中国站 C3-1c）：路由给出时可选；没有卡时缺省选微信支付
   const wechat = optionsLoaded && wechatOffered(loadedOptions?.options);
-  const card = !wechat || cardOffered(optionsLoaded ? loadedOptions?.options : null);
-  const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? "WECHAT_PAY" : payWith;
+  // 支付宝（C3-2）：路由给出时可选；没有卡也没有微信支付时缺省选支付宝
+  const alipay = optionsLoaded && alipayOffered(loadedOptions?.options);
+  const card = !(wechat || alipay) || cardOffered(optionsLoaded ? loadedOptions?.options : null);
+  const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? (wechat ? "WECHAT_PAY" : "ALIPAY") : payWith;
   const available: PayWith[] = [
     ...(card ? (["CARD"] as const) : []),
     ...(paypal ? (["PAYPAL"] as const) : []),
     ...(wechat ? (["WECHAT_PAY"] as const) : []),
+    ...(alipay ? (["ALIPAY"] as const) : []),
   ];
   const [wechatQr, setWechatQr] = useState<string | null>(null);
 
@@ -450,11 +454,17 @@ export function RepayView({ parent }: { parent: string }) {
     }
   };
 
-  const payWechat = async () => {
+  /** 微信支付、支付宝：按下一步动作画二维码或整页跳到支付宝。 */
+  const payInChannel = async (body: { methodType: string }) => {
     setBusy(true);
     setNotice(null);
     try {
-      const r = await tradeApi.pay(parent, wechatMethodBody());
+      const r = await tradeApi.pay(parent, body);
+      const redirect = redirectOf(r);
+      if (redirect) {
+        browser.go(redirect);
+        return;
+      }
       const codeUrl = qrCodeOf(r);
       if (codeUrl) {
         setWechatQr(codeUrl);
@@ -520,7 +530,12 @@ export function RepayView({ parent }: { parent: string }) {
       {method === "WECHAT_PAY" && wechat ? (
         <>
           <WechatPayNote />
-          <Button loading={busy} onClick={payWechat}>{tr("pay")}</Button>
+          <Button loading={busy} onClick={() => payInChannel(wechatMethodBody())}>{tr("pay")}</Button>
+        </>
+      ) : method === "ALIPAY" && alipay ? (
+        <>
+          <AlipayNote />
+          <Button loading={busy} onClick={() => payInChannel(alipayMethodBody())}>{tr("pay")}</Button>
         </>
       ) : method === "PAYPAL" && paypal ? (
         <PayPalButton

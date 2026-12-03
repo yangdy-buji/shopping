@@ -473,7 +473,7 @@ public interface CheckoutApi {
     /**
      * 支付方式确认凭证。
      *
-     * @param methodType CARD / APPLE_PAY / GOOGLE_PAY / PAYPAL / WECHAT_PAY（中国站 C3-1c）
+     * @param methodType CARD / APPLE_PAY / GOOGLE_PAY / PAYPAL / WECHAT_PAY（中国站 C3-1c）/ ALIPAY（C3-2）
      * @param confirmationRef Stripe ConfirmationToken 或 PayPal 授权结果；使用已保存的卡、微信支付时为空
      * @param savedMethodId 使用已保存的卡（支付 SavedMethodApi 的 id；切片 P A28，变更 iteration-4 #366）
      * @param savePaymentMethod 保存本次的卡（买家勾选“保存此卡”，支付以 setup_future_usage = on_session 创建）
@@ -499,13 +499,22 @@ public interface CheckoutApi {
             this(methodType, confirmationRef, savedMethodId, savePaymentMethod, null, null);
         }
 
-        /** 有可用的支付方式：确认令牌或已保存的卡；微信支付不需要前端令牌（start 即下发调起参数或二维码）。 */
+        /** 有可用的支付方式：确认令牌或已保存的卡；微信支付、支付宝不需要前端令牌（start 即下发调起参数、二维码或跳转地址）。 */
         public boolean present() {
-            return wechatPay() || savedMethodId != null || confirmationRef != null && !confirmationRef.isBlank();
+            return paidInChannel() || savedMethodId != null || confirmationRef != null && !confirmationRef.isBlank();
         }
 
         public boolean wechatPay() {
             return "WECHAT_PAY".equalsIgnoreCase(methodType);
+        }
+
+        public boolean alipay() {
+            return "ALIPAY".equalsIgnoreCase(methodType);
+        }
+
+        /** 买家在渠道侧付款、没有服务端确认的方式（微信支付、支付宝，cn-#31、#32）。 */
+        public boolean paidInChannel() {
+            return wechatPay() || alipay();
         }
 
         /** 确认令牌与 openid 不进日志。 */

@@ -655,8 +655,9 @@ public class CheckoutApplicationService {
                     null,
                     "PAYMENT_METHOD_REQUIRED");
         }
-        if (req.paymentMethod().wechatPay()) {
-            return payWechat(req, token, bizCode);
+        if (req.paymentMethod().paidInChannel()) {
+            return payInChannel(
+                    req, token, bizCode, methodOf(req.paymentMethod().methodType()));
         }
         String payNo = null;
         try {
@@ -733,16 +734,17 @@ public class CheckoutApplicationService {
     }
 
     /**
-     * 微信支付（中国站 C3-1c，cn-#31）：没有服务端确认，start 即在微信建单并下发调起参数（JSAPI）或二维码（Native），买家此后随时可付；
+     * 微信支付（中国站 C3-1c，cn-#31）、支付宝（C3-2，cn-#32）：没有服务端确认，start 即在微信建单并下发调起参数（JSAPI）或二维码（Native），
+     * 或签好支付宝收银台的跳转地址，买家此后随时可付；
      * 所以风控在 start 之前按账号评估（与零元单同口径：账号、IP、设备，没有支付方式身份），BLOCK / 未过的 CHALLENGE 不下发。
      * 按卡限购与营销按支付方式身份复核没有口径，不调用。返回 REQUIRES_ACTION 与下一步动作；结果以回调与查单为准，前端轮询支付结果。
      */
-    private SubmitOrderView payWechat(PayRequest req, PayableToken token, String bizCode) {
+    private SubmitOrderView payInChannel(PayRequest req, PayableToken token, String bizCode, PaymentMethodType method) {
         String payNo = null;
         try {
             String verdict = zeroPayRisk(req);
             if (!"ALLOW".equals(verdict)) {
-                log.info("wechat pay held by risk: parent={}, verdict={}", req.parentOrderNo(), verdict);
+                log.info("{} held by risk: parent={}, verdict={}", method, req.parentOrderNo(), verdict);
                 return new SubmitOrderView(
                         req.parentOrderNo(),
                         req.orderNos(),
@@ -759,7 +761,7 @@ public class CheckoutApplicationService {
             PaymentApi.PaymentStartView start = payment.startPayment(new PaymentApi.StartPaymentCommand(
                     req.requestId(),
                     token,
-                    PaymentMethodType.WECHAT_PAY,
+                    method,
                     null,
                     false,
                     req.clientIp(),
@@ -785,7 +787,7 @@ public class CheckoutApplicationService {
                     null,
                     action ? fa.type() : null);
         } catch (BizException e) {
-            log.info("wechat pay start failed: parent={}, code={}", req.parentOrderNo(), e.code());
+            log.info("{} start failed: parent={}, code={}", method, req.parentOrderNo(), e.code());
             return new SubmitOrderView(
                     req.parentOrderNo(),
                     req.orderNos(),

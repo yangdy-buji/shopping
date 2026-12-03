@@ -216,6 +216,34 @@ class CnSiteIntegrationTest {
                 () -> pem("PUBLIC KEY", WECHATPAY_PLATFORM.getPublic().getEncoded()));
     }
 
+    /** 支付宝（C3-2，cn-#32）：测试时生成的应用密钥与支付宝密钥（支付宝私钥给桩的应答与异步通知签名）。不入库任何 PEM。 */
+    static final java.security.KeyPair ALIPAY_APP = rsa();
+
+    static final java.security.KeyPair ALIPAY_PLATFORM = rsa();
+
+    static final AlipayStub ALIPAY = new AlipayStub(ALIPAY_PLATFORM.getPrivate());
+
+    static final String ALIPAY_APP_ID = "2021000000000099";
+
+    @DynamicPropertySource
+    static void alipay(DynamicPropertyRegistry r) {
+        String c = "shop.biz.connections.alipay-main.";
+        r.add(c + "settings.gateway-url", ALIPAY::gateway);
+        r.add(c + "settings.app-id", () -> ALIPAY_APP_ID);
+        r.add(c + "settings.seller-id", () -> "2088000000000099");
+        r.add(c + "credentials.appPrivateKey", () -> "env:test.alipay.appkey");
+        r.add(c + "credentials.alipayPublicKey", () -> "env:test.alipay.publickey");
+        // 开放平台给的是不带 PEM 头的单行 Base64
+        r.add(
+                "test.alipay.appkey",
+                () -> java.util.Base64.getEncoder()
+                        .encodeToString(ALIPAY_APP.getPrivate().getEncoded()));
+        r.add(
+                "test.alipay.publickey",
+                () -> java.util.Base64.getEncoder()
+                        .encodeToString(ALIPAY_PLATFORM.getPublic().getEncoded()));
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class Containers {
         @Bean
@@ -619,6 +647,147 @@ class CnSiteIntegrationTest {
                 .singleRow();
         assertThat(pending.get("status")).isEqualTo("CREATED");
         assertThat(((Number) pending.get("touched")).intValue()).isEqualTo(1);
+    }
+
+    /**
+     * 收银台接入支付宝（C3-2，cn-#32）：经真实接入包与网关桩——网页下发电脑网站支付的跳转地址（本地签名、不访问支付宝）；小程序不支持；
+     * 再点支付取消旧尝试（买家没打开过的不用关单）另签新地址；回调丢失时结果页主动查单推进为已支付；异步通知是表单，经 web-hook 验签后回 text/plain
+     * {@code success}，重放也回 success 且只记一次，签名不对拒收。
+     */
+    @Test
+    void alipayRedirectsToThePagePayAndRecoversAMissedNotice() throws Exception {
+        java.util.Currency cny = java.util.Currency.getInstance("CNY");
+        java.util.function.BiFunction<String, String, com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand> start =
+                (parent, client) -> new com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand(
+                        parent + ":req",
+                        payTokenSigner.signed(new com.yuanyuan.common.paytoken.PayableToken(
+                                parent,
+                                com.yuanyuan.common.paytoken.PayerType.BUYER,
+                                990_102L,
+                                com.yuanyuan.common.Money.of("12.30", cny),
+                                "NORMAL",
+                                Instant.now().plusSeconds(3 * 3600),
+                                Instant.now(),
+                                null)),
+                        com.yuanyuan.payment.api.PaymentMethodType.ALIPAY,
+                        null,
+                        false,
+                        "1.2.3.4",
+                        "sess",
+                        "vsshop.2c",
+                        null,
+                        client);
+
+        var first = payment.startPayment(start.apply("PCNAL1", "web"));
+        assertThat(first.provider()).isEqualTo("alipay");
+        assertThat(first.frontAction().type()).isEqualTo("REDIRECT_URL");
+        assertThat(first.frontAction().value())
+                .startsWith(ALIPAY.gateway() + "?")
+                .contains("method=alipay.trade.page.pay")
+                .contains("app_id=" + ALIPAY_APP_ID)
+                .contains(java.net.URLEncoder.encode(
+                        "\"out_trade_no\":\"" + first.txnNo() + "\"", StandardCharsets.UTF_8))
+                .contains(java.net.URLEncoder.encode("/webhooks/payment/alipay/alipay-main", StandardCharsets.UTF_8));
+        assertThat(ALIPAY.calls).as("page pay is signed locally").isEmpty();
+        // 跳转地址不留密文（不复用）
+        assertThat(jdbc.sql(
+                                "SELECT front_action_type, client_secret_enc IS NULL FROM pay_transaction WHERE txn_no = :t")
+                        .param("t", first.txnNo())
+                        .query((rs, i) -> rs.getString(1) + ":" + rs.getInt(2))
+                        .single())
+                .isEqualTo("REDIRECT_URL:1");
+
+        // 小程序里不能用支付宝
+        assertThat(org.assertj.core.api.Assertions.catchThrowableOfType(
+                                com.yuanyuan.common.BizException.class,
+                                () -> payment.startPayment(start.apply("PCNAL1", "miniprogram")))
+                        .code())
+                .isEqualTo("PAY_CAPABILITY_UNSUPPORTED");
+
+        // 再点支付：旧尝试取消（买家没打开过，不用关单），另签新地址
+        var second = payment.startPayment(start.apply("PCNAL1", "web"));
+        assertThat(second.txnNo()).isNotEqualTo(first.txnNo());
+        assertThat(ALIPAY.count("alipay.trade.close")).isZero();
+        assertThat(jdbc.sql("SELECT status FROM pay_transaction WHERE txn_no = :t")
+                        .param("t", first.txnNo())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("CANCELED");
+
+        // 买家打开收银台、未付款：主动查单不推进；付款后通知丢失，结果页主动查单推进为已支付
+        ALIPAY.open(second.txnNo());
+        assertThat(payment.syncByParentOrder("PCNAL1").status())
+                .isEqualTo(com.yuanyuan.payment.api.PayOrderStatus.WAIT_PAY);
+        ALIPAY.pay(second.txnNo());
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(payment.syncByParentOrder("PCNAL1").status())
+                                .isEqualTo(com.yuanyuan.payment.api.PayOrderStatus.PAID));
+
+        // 异步通知（另一笔）：表单经 web-hook，回 text/plain success；重放也回 success 且只记一次
+        HttpClient http = HttpClient.newHttpClient();
+        Map<String, String> notice = new java.util.LinkedHashMap<>();
+        notice.put("notify_time", "2026-12-03 10:05:00");
+        notice.put("notify_type", "trade_status_sync");
+        notice.put("notify_id", "ac05099524730693a8b330c5ecf72da9786");
+        notice.put("charset", "utf-8");
+        notice.put("version", "1.0");
+        notice.put("app_id", ALIPAY_APP_ID);
+        notice.put("seller_id", "2088000000000099");
+        notice.put("trade_no", "2026120322009");
+        notice.put("out_trade_no", "TXN900000000002");
+        notice.put("trade_status", "TRADE_SUCCESS");
+        notice.put("total_amount", "0.01");
+        notice.put("subject", "vsshop 订单 支付宝");
+        notice.put("gmt_payment", "2026-12-03 10:04:59");
+        HttpResponse<String> ok = alipayPost(http, alipayNotice(notice, ALIPAY_PLATFORM.getPrivate()));
+        assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+        assertThat(ok.body()).isEqualTo("success");
+        assertThat(ok.headers().firstValue("Content-Type").orElse("")).startsWith("text/plain");
+        assertThat(alipayInbox("TXN900000000002:TRADE_SUCCESS")).isEqualTo(1);
+        HttpResponse<String> replay = alipayPost(http, alipayNotice(notice, ALIPAY_PLATFORM.getPrivate()));
+        assertThat(replay.body()).isEqualTo("success");
+        assertThat(alipayInbox("TXN900000000002:TRADE_SUCCESS")).isEqualTo(1);
+
+        notice.put("out_trade_no", "TXN900000000003");
+        HttpResponse<String> forged = alipayPost(http, alipayNotice(notice, ALIPAY_APP.getPrivate()));
+        assertThat(forged.statusCode()).isBetween(400, 499);
+        assertThat(forged.body()).isNotEqualTo("success");
+        assertThat(alipayInbox("TXN900000000003:TRADE_SUCCESS")).isZero();
+    }
+
+    private int alipayInbox(String eventId) {
+        return jdbc.sql("SELECT COUNT(*) FROM payment_webhook_inbox WHERE provider = 'alipay' AND channel_event_id = :e"
+                        + " AND standard_type = 'PAYMENT_SUCCEEDED'")
+                .param("e", eventId)
+                .query(Integer.class)
+                .single();
+    }
+
+    /** 按支付宝异步通知的规则签名并编码成表单（除 sign、sign_type 外按名升序拼串）。 */
+    private static String alipayNotice(Map<String, String> fields, java.security.PrivateKey key) throws Exception {
+        String content = new java.util.TreeMap<>(fields)
+                .entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).collect(Collectors.joining("&"));
+        java.security.Signature s = java.security.Signature.getInstance("SHA256withRSA");
+        s.initSign(key);
+        s.update(content.getBytes(StandardCharsets.UTF_8));
+        Map<String, String> p = new java.util.LinkedHashMap<>(fields);
+        p.put("sign_type", "RSA2");
+        p.put("sign", java.util.Base64.getEncoder().encodeToString(s.sign()));
+        return p.entrySet().stream()
+                .map(e -> java.net.URLEncoder.encode(e.getKey(), StandardCharsets.UTF_8) + "="
+                        + java.net.URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
+                .collect(Collectors.joining("&"));
+    }
+
+    private HttpResponse<String> alipayPost(HttpClient http, String form) throws Exception {
+        return http.send(
+                HttpRequest.newBuilder(uri("/webhooks/payment/alipay/alipay-main"))
+                        .header("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+                        .POST(HttpRequest.BodyPublishers.ofString(form))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
     }
 
     /**
