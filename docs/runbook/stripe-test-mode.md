@@ -17,7 +17,7 @@
 | 设置 | 部分与正式环境共用 | 设置、数据、key 全部独立 |
 
 本项目用**沙盒**。API key、Stripe Tax 配置、`stripe listen` 必须同属一个环境，否则计税为 0 或 webhook 验签失败。
-核对 key 所属账号：`curl -s -u "$STRIPE_API_KEY:" https://api.stripe.com/v1/account` 看 `id`。
+核对 key 所属账号：`stripe get /v1/account --api-key "$STRIPE_API_KEY"`（或 curl 带 Bearer 头） 看 `id`。
 Dashboard 左上角账号菜单 → Switch sandbox 切换环境；在 App 内置浏览器里点 Copy key 会失败（面板不能写系统剪贴板），用平时的浏览器复制。
 
 开发期 dev / staging 对接 stripe-mock（Stripe 官方模拟服务，无状态、返回固定样例），webhook 由演示脚本用签名密钥自签（设计变更 iteration-2 决定 #1）。
