@@ -321,6 +321,9 @@ export const catalogApi = {
     request<void>(`${C}/frontend-categories/${id}/bindings`, { method: "PUT", body: { categoryIds } }),
 };
 
+/** 商品导出文件（product-transfer/v1，中国站 §5.11 第 1 条）。 */
+export type TransferDocument = S["TransferDocument"];
+
 export const libraryApi = {
   suggestEdit: (body: S["SuggestEditRequest"]) => request<IdResponse>(`${L}/edit-suggestions`, { method: "POST", body }),
   families: (params: { keyword?: string; categoryId?: string }) =>
@@ -337,6 +340,11 @@ export const libraryApi = {
   block: (id: string, reason: string) => request<void>(`${L}/products/${id}/block`, { method: "POST", body: { reason } }),
   match: (body: MatchRequest) => request<MatchItem[]>(`${L}/match`, { method: "POST", body }),
   submit: (body: SubmitProductRequest) => request<IdResponse>(`${L}/submissions`, { method: "POST", body }),
+  exportTransfer: (id: string) => request<TransferDocument>(`${L}/products/${id}/export`),
+  suggestTransferCategories: (document: TransferDocument) =>
+    request<S["TransferCategorySuggestion"][]>(`${L}/import/category-suggestions`, { method: "POST", body: { document } }),
+  importTransfer: (body: S["TransferImportRequest"]) =>
+    request<S["TransferImportResponse"]>(`${L}/import`, { method: "POST", body }),
   upload: (file: { name: string; type: string; size: number }) =>
     request<UploadTicket>(`${L}/media/uploads`, {
       method: "POST",

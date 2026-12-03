@@ -54,7 +54,11 @@ public enum ProductError implements ErrorCode {
     PRODUCT_INSPECTION_NOT_FOUND(ErrorCategory.NOT_FOUND, "This inspection case does not exist."),
     PRODUCT_INSPECTION_ILLEGAL_STATE(ErrorCategory.CONFLICT, "This inspection case has already been handled."),
     /** 每个实体标签与属性合计不超过 32 个。 */
-    PRODUCT_TAG_LIMIT(ErrorCategory.BUSINESS_RULE, "This item already has the maximum number of tags.");
+    PRODUCT_TAG_LIMIT(ErrorCategory.BUSINESS_RULE, "This item already has the maximum number of tags."),
+    /** 商品导出导入（中国站 §5.11 第 1 条，C4-1c，cn-#42）。 */
+    PRODUCT_TRANSFER_INVALID(
+            ErrorCategory.INVALID_ARGUMENT, "This file is not a product export (product-transfer/v1)."),
+    PRODUCT_TRANSFER_UNSUPPORTED(ErrorCategory.BUSINESS_RULE, "Only physical products can be exported.");
 
     private final ErrorCategory category;
     private final String message;

@@ -204,6 +204,107 @@ class ProductChainIntegrationTest {
                 .isZero();
     }
 
+    /** 中国站 §5.11 第 1 条（C4-1c）：导出产品为 product-transfer/v1，再导入为待审核的发品提交，重复导入修订号递增。 */
+    @Test
+    void exportedProductImportsAsDraftSubmission() throws Exception {
+        login();
+        String color = ok(
+                        "POST",
+                        "/api/admin/v1/catalog/attributes",
+                        Map.of("code", "xfer_finish", "name", "Finish", "type", "KEY", "inputType", "TEXT"))
+                .get("id")
+                .asString();
+        String root = ok("POST", "/api/admin/v1/catalog/categories", Map.of("name", "Transfer Root"))
+                .get("id")
+                .asString();
+        String leaf = ok(
+                        "POST",
+                        "/api/admin/v1/catalog/categories",
+                        Map.of(
+                                "parentId",
+                                root,
+                                "name",
+                                "Transfer Lamps",
+                                "taxCode",
+                                "txcd_99999999",
+                                "defaultReturnPolicy",
+                                Map.of(
+                                        "returnable",
+                                        true,
+                                        "returnDays",
+                                        30,
+                                        "buyerPaysReturnShipping",
+                                        false,
+                                        "policyVersion",
+                                        "2026-11")))
+                .get("id")
+                .asString();
+        ok(
+                "PUT",
+                "/api/admin/v1/catalog/categories/" + leaf + "/template",
+                Map.of(
+                        "items",
+                        List.of(Map.of("attributeId", color, "required", false, "searchable", true, "sort", 1))));
+        String brand = ok("POST", "/api/admin/v1/catalog/brands", Map.of("name", "Xferco"))
+                .get("id")
+                .asString();
+        String family = ok(
+                        "POST",
+                        "/api/admin/v1/product-library/families",
+                        Map.of("categoryId", leaf, "brandId", brand, "name", "Xfer Lamp", "variantAttrIds", List.of()))
+                .get("id")
+                .asString();
+        Map<String, Object> product = new HashMap<>();
+        product.put("requestId", "xfer-product-1");
+        product.put("familyId", family);
+        product.put("type", "GOODS");
+        product.put("modelNumber", "XF-1");
+        product.put("title", "Xferco Desk Lamp");
+        product.put("bulletPoints", List.of("Warm 2700K light", "Brass finish base", "Touch dimmer with three levels"));
+        product.put("variantAttrs", List.of());
+        product.put("attrs", List.of(Map.of("attrId", color, "text", "Brass")));
+        product.put("weightLb", 3);
+        product.put("mainImage", "http://localhost:9100/shop-media/product/xfer.jpg");
+        String productId = ok("POST", "/api/admin/v1/product-library/products", product)
+                .get("productId")
+                .asString();
+
+        JsonNode doc = ok("GET", "/api/admin/v1/product-library/products/" + productId + "/export", null);
+        assertThat(doc.get("format").asString()).isEqualTo("product-transfer/v1");
+        assertThat(doc.get("title").asString()).isEqualTo("Xferco Desk Lamp");
+        assertThat(doc.get("brand").asString()).isEqualTo("Xferco");
+        assertThat(doc.get("categoryPath").toString()).contains("Transfer Lamps");
+        assertThat(doc.get("attributes").get("xfer_finish").get(0).asString()).isEqualTo("Brass");
+        assertThat(doc.has("price")).isFalse();
+
+        JsonNode hits =
+                ok("POST", "/api/admin/v1/product-library/import/category-suggestions", Map.of("document", doc));
+        assertThat(hits.toString()).contains(leaf);
+
+        Map<String, Object> imp = Map.of("document", doc, "categoryId", leaf, "packageDimsIn", List.of(10, 8, 6));
+        JsonNode first = ok("POST", "/api/admin/v1/product-library/import", imp);
+        assertThat(first.get("submissionNo").asString()).isNotBlank();
+        assertThat(first.get("externalRef").asString()).endsWith("-" + productId);
+        assertThat(first.get("revision").asInt()).isEqualTo(1);
+        // 测试环境的图片在 localhost，发品校验按私网地址拒绝；除此之外导出文件转成的发品文档本站校验通过
+        List<String> issues = new ArrayList<>();
+        first.get("issues")
+                .forEach(i -> issues.add(
+                        i.get("code").asString() + "@" + i.get("path").asString()));
+        assertThat(issues).containsExactly("IMAGE_FETCH_FAILED@images[0].url");
+        assertThat(first.get("droppedAttributes")).isEmpty();
+        assertThat(first.get("markdown").asString())
+                .contains("xfer_finish: \"Brass\"")
+                .contains("publish: false");
+        JsonNode second = ok("POST", "/api/admin/v1/product-library/import", imp);
+        assertThat(second.get("revision").asInt()).isEqualTo(2);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM operation_log WHERE action IN ('product:product:export',"
+                                + " 'product:product:import')")
+                        .query(Long.class)
+                        .single())
+                .isGreaterThanOrEqualTo(3);
+    }
+
     @Test
     void buyerDetailReflectsPriceStockAndStatusImmediately() throws Exception {
         login();

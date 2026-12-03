@@ -1140,9 +1140,10 @@ class DropshipFulfillmentIntegrationTest {
                     assertThat(claim.get("type")).isEqualTo("REFUND");
                     assertThat(claim.get("reason_code")).isEqualTo("RETURN_TO_SENDER");
                     assertThat(claim.get("po_no")).isEqualTo(poNo);
+                    // 暂停由 AftersaleReshipped 的异步监听解除，与重发状态不在同一事务，一并等待
+                    assertThat(count("SELECT COUNT(*) FROM auto_complete_hold WHERE order_no = ?", orderNo))
+                            .isZero();
                 });
-        assertThat(count("SELECT COUNT(*) FROM auto_complete_hold WHERE order_no = ?", orderNo))
-                .isZero();
     }
 
     /** 包裹 COGS 凭证上某科目某方向的金额合计。 */

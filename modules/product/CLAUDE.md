@@ -218,3 +218,10 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - `OfferShelfPolicy.Facts` 末尾加 `taxRateConfigured`（保留旧构造器）：false 时上架原因 `TAX_RATE_MISSING`（字段 taxCode，文案 `SHELF_BLOCKER.TAX_RATE_MISSING`）
 - `application/offer/InclusiveTaxShelfCheck`（`shop.site.tax-inclusive` 打开时）：产品税码（空则类目税码，与下单快照同口径）须在运行参数 `tax.cn-inclusive.rates` 里有税率；`OfferShelfService` 经 setter 注入，一批判定读一次税率表
 - 测试：`OfferDomainTest#inclusiveTaxSiteNeedsARateForTheTaxCode`、`InclusiveTaxShelfCheckTest`
+
+## 中国站 C4-1c 商品导出导入（变更 cn-#42，设计 §5.11 第 1 条）
+- `api/ProductTransferApi`：`export(productId)` → `TransferDocument`（格式 `product-transfer/v1`：来源站、类目路径、品牌、型号、GTIN、标题、卖点、纯文本描述、包装清单、属性按编码、变体属性、重量、图片主图在前；不带价格、库存、offer）；只支持实物（GOODS），否则 `PRODUCT_TRANSFER_UNSUPPORTED`
+- `suggestCategories(doc)`：按来源叶子类目名走发品协议的类目推荐；`importAsDraft(cmd)`：按目标类目规范把文件转成发品文档（`application/transfer/ListingMarkdown`，`publish: false`、offer NEW / PHYSICAL / PLATFORM、图片 OWN_PHOTO、属性与变体属性只保留目标类目有的，其余列在 droppedAttributes），以 WORKBENCH 调用方提交（externalRef `XFER-{来源站}-{来源产品号}`，重复导入修订号 +1）；结果是待审核的发品提交，校验不过时运营在发品工作台按问题改了再提交
+- 发品提交自己管事务（图片转存在事务外），web-admin 导入接口的审计在提交后单独记；导出审计 `product:product:export`、导入 `product:product:import`（留存归 `product:product:` 一年）
+- 限制：按单个产品导出，款（family）的分组不保留，导入后各自成新产品；包装尺寸来源站没有时由运营在导入时填
+- 测试：`ListingMarkdownTest`（渲染结果本站解析器可解析、属性过滤）、`HtmlTest`、`ProductChainIntegrationTest#exportedProductImportsAsDraftSubmission`
