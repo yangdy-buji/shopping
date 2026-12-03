@@ -100,3 +100,6 @@
 
 ## B2B 步 3（聊天，b2b-#31）
 - 新包 `events.chat`（发布模块 chat）：`ChatSessionClosed`、`ChatHandoffRequested`、`ChatActivity`（每会话每日最多一次）、`ChatSummaryReady`（步 4 发布）；`events.b2b.ContactAnonymized` 加 `chatSessionIds`、`InquirySubmitted` 加 `chatSessionId`（都在 bizCode 前，旧事件为空）。bizNo = 会话 id，带 bizCode（`self.voyageseek.2b`），不带消息内容与联系方式
+
+## 中国站 C3-4c（电子发票，cn-#39）
+- 新包 `events.invoice`（发布模块 invoice）：`InvoiceIssued`（蓝票开具）、`InvoiceReversed`（红冲，含运营人工回填）。bizNo = 开票记录号，带 bizCode；不带抬头、税号与联系方式。目前没有消费方

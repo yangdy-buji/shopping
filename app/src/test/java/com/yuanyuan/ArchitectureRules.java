@@ -59,7 +59,7 @@ final class ArchitectureRules {
                         .as("任何领域模块不得调用接口模块"),
                 channelOnlyFrom(root, "payment", "payment"),
                 channelOnlyFrom(root, "logistics", "fulfillment", "user"),
-                channelOnlyFrom(root, "tax", "trade"),
+                channelOnlyFrom(root, "tax", "trade", "invoice"), // 中国站 cn-#39：invoice 只用 InvoiceChannelApi（下面另有规则）
                 channelOnlyFrom(root, "messaging", "notification", "report"),
                 channelOnlyFrom(root, "open", "cs", "user", "b2b"),
                 // 变更 ao-#1：AI 模型经 Octopus 的出口只给 agent 的 AI 网关，其他模块用 agent.api.AiCompletionApi
@@ -196,6 +196,24 @@ final class ArchitectureRules {
                         .dependOnClassesThat()
                         .resideInAPackage("com.yuanyuan.spi.invoice..")
                         .as("电子发票契约只经 channel-tax 调用（中国站 C3-4b，cn-#38：业务模块用 channel.tax.api.InvoiceChannelApi）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .resideOutsideOfPackages(root + ".channel.tax..", root + ".invoice..")
+                        .should()
+                        .dependOnClassesThat()
+                        .haveFullyQualifiedName(root + ".channel.tax.api.InvoiceChannelApi")
+                        .as("开票渠道只给 invoice 模块用（中国站 C3-4c，cn-#39：开票、红冲与查询都经 invoice 的申请与记录）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .resideOutsideOfPackages(root + ".trade..", root + ".invoice..")
+                        .should()
+                        .dependOnClassesThat()
+                        .haveFullyQualifiedName(root + ".trade.api.InvoiceSourceApi")
+                        .as("开票取数只给 invoice 模块用（中国站 C3-4c，cn-#39）"),
                 classes()
                         .that()
                         .haveFullyQualifiedName(root + ".growth.infrastructure.PublishQueueWriter")
@@ -417,6 +435,7 @@ final class ArchitectureRules {
             "growth",
             "b2b",
             "chat",
+            "invoice",
             "channel",
             "web");
 

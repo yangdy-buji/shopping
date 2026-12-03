@@ -32,6 +32,7 @@
 
 迭代 3 切片 0 契约追加（实现随切片 4 / 切片 3 联调；`docs/design-changes/iteration-3.md` #10、#21–#24、#32）：
 - `TradeInternalApi`（只给售后）：`pauseAutoComplete` / `resumeAutoComplete`（`AutoCompleteHoldReason`）、`getOrderForAftersale`、`getRefundable`（`RefundableView` / `LineBalance` / `FreightBalance`，组件余额为 pricing-core `ComponentBalance`）；不放 getOrderForFulfillment——交易在支付成功推进时调用履约 `fulfill` 建履约单（变更 #10，待用户确认）
+- `InvoiceSourceApi`（只给 invoice，中国站 C3-4c，cn-#39；ArchUnit 守）：`source(orderNo)` → 行净额（实付 − 已退）、未退数量、税码、下单税率与运费余额（`getRefundable` 的 `FreightBalance.balance()`），不含收货人信息
 - `BuyerOrderApi` 追加 `previewAddressChange`、`changeAddress`（default）；`cancel` 签名不变、语义扩展到付款后（`CancelRequestReason`）
 - `OpsOrderApi` 追加 `forceClose`、`cancelByOps`、`completeByOps`、`postponeCompletion`、`changeAddressByOps`（default）
 - channel-tax `TaxProvider.adjust`（default，按子单）

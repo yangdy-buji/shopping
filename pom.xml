@@ -63,6 +63,7 @@
     <module>modules/growth</module>
     <module>modules/b2b</module>
     <module>modules/chat</module>
+    <module>modules/invoice</module>
     <module>channel/channel-payment</module>
     <module>channel/channel-logistics</module>
     <module>channel/channel-open</module>
@@ -316,6 +317,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>growth</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>b2b</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>chat</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>invoice</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-payment</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-logistics</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-open</artifactId><version>${project.version}</version></dependency>

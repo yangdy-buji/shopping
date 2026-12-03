@@ -51,6 +51,8 @@ public final class AuditRetentionPolicy {
             "settlement:",
             "report:",
             "tax:",
+            // 中国站电子发票（C3-4c，cn-#39）：重试开票与人工红冲回填是税务记录（发票数据本身按会计档案留存 30 年，数据清单 6003）
+            "invoice:",
             "aftersale:",
             "cs:compensation",
             "cs:complaint:",

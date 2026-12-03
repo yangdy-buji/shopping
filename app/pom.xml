@@ -121,6 +121,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>chat</artifactId>
     </dependency>
+    <!-- 中国站 C3-4c：电子发票（开票申请、蓝票、红冲） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>invoice</artifactId>
+    </dependency>
     <!-- 平台 SPI S3：供应链核心（供应商与连接、货源与绑定、采购单、收件箱、对账、异常工单） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

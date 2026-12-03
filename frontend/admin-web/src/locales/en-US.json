@@ -882,5 +882,7 @@
   "查看支付风控": "View payment risk",
   "就近（省份时效）": "Nearest (province transit time)",
   "时效容差（天）": "Transit tolerance (days)",
-  "小程序发货信息：重新上传": "Mini program shipping info: retry upload"
+  "小程序发货信息：重新上传": "Mini program shipping info: retry upload",
+  "电子发票：回填人工红冲": "E-invoice: confirm manual reversal",
+  "电子发票：重试": "E-invoice: retry"
 }

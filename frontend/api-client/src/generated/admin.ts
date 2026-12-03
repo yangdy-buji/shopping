@@ -12,7 +12,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL） */
-        get: operations["list_10"];
+        get: operations["list_11"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3249,7 +3249,7 @@ export interface paths {
             cookie?: never;
         };
         /** 全部评价（status、star、replied、familyId、productId 筛选） */
-        get: operations["list_9"];
+        get: operations["list_10"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3438,7 +3438,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 人工重试发放（补充凭证后） */
-        post: operations["retry_1"];
+        post: operations["retry_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4662,6 +4662,74 @@ export interface paths {
         put?: never;
         /** 启用 / 暂停 / 关闭仓库（默认仓不可停用） */
         post: operations["changeStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 开票申请（status：PENDING / ISSUING / ISSUED / RED_MANUAL / FAILED / CANCELED，缺省 FAILED；ALL = 全部；orderNo 只查该子单），最近更新的在前，最多 200 条 */
+        get: operations["list_9"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/invoices/records/{recordNo}/manual-red": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 回填人工红冲：服务商不支持红冲（RED_MANUAL）时，在服务商后台红冲后填红票号码；之后按剩余金额重开 */
+        post: operations["manualRed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/invoices/{orderNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单的开票申请与全部开票记录 */
+        get: operations["get_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/invoices/{orderNo}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重试待人工（FAILED）的申请：查询超时的继续查询，其他按当前应开金额重新提交（先配好税码 / 修好服务商配置） */
+        post: operations["retry_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13787,6 +13855,22 @@ export interface components {
             /** Format: int32 */
             opened?: number;
         };
+        InvoiceView: {
+            company?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+            failReason?: string;
+            orderNo?: string;
+            parentOrderNo?: string;
+            records?: components["schemas"]["RecordView"][];
+            special?: boolean;
+            /** @enum {string} */
+            status?: "PENDING" | "ISSUING" | "ISSUED" | "RED_MANUAL" | "FAILED" | "CANCELED";
+            taxNo?: string;
+            /** Format: int32 */
+            titleChanges?: number;
+            titleName?: string;
+        };
         Issue: {
             code?: string;
             expected?: string;
@@ -14073,6 +14157,9 @@ export interface components {
             submittedAt?: string;
             supplierId?: string;
             supplierName?: string;
+        };
+        ManualRedRequest: {
+            redInvoiceNo?: string;
         };
         ManualRejectRequest: {
             reasonCode?: string;
@@ -15918,6 +16005,25 @@ export interface components {
         ReconcileRunRequest: {
             day?: string;
             provider?: string;
+        };
+        RecordView: {
+            amount?: components["schemas"]["Money"];
+            /** Format: int32 */
+            attempts?: number;
+            invoiceNo?: string;
+            /** Format: date-time */
+            issuedAt?: string;
+            /** Format: date-time */
+            nextRetryAt?: string;
+            ofdUrl?: string;
+            originalRecordNo?: string;
+            pdfUrl?: string;
+            reasonCode?: string;
+            recordNo?: string;
+            redReason?: string;
+            status?: string;
+            taxAmount?: components["schemas"]["Money"];
+            type?: string;
         };
         RefundAttemptRow: {
             attemptNo?: string;
@@ -18740,7 +18846,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list_10: {
+    list_11: {
         parameters: {
             query?: {
                 queue?: string;
@@ -23897,7 +24003,7 @@ export interface operations {
             };
         };
     };
-    list_9: {
+    list_10: {
         parameters: {
             query?: {
                 status?: string;
@@ -24153,7 +24259,7 @@ export interface operations {
             };
         };
     };
-    retry_1: {
+    retry_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -26257,6 +26363,100 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_9: {
+        parameters: {
+            query?: {
+                status?: string;
+                orderNo?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvoiceView"][];
+                };
+            };
+        };
+    };
+    manualRed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recordNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualRedRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvoiceView"];
+                };
+            };
+        };
+    };
+    get_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvoiceView"];
+                };
+            };
+        };
+    };
+    retry_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvoiceView"];
+                };
             };
         };
     };

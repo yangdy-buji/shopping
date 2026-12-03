@@ -7,7 +7,7 @@
   "paths": {
     "/api/admin/v1/aftersales": {
       "get": {
-        "operationId": "list_10",
+        "operationId": "list_11",
         "parameters": [
           {
             "in": "query",
@@ -8294,7 +8294,7 @@
     },
     "/api/admin/v1/customer-reviews": {
       "get": {
-        "operationId": "list_9",
+        "operationId": "list_10",
         "parameters": [
           {
             "in": "query",
@@ -8702,7 +8702,7 @@
     },
     "/api/admin/v1/fulfillment/credentials/failures/{orderNo}/retry": {
       "post": {
-        "operationId": "retry_1",
+        "operationId": "retry_2",
         "parameters": [
           {
             "in": "path",
@@ -11988,6 +11988,162 @@
         "summary": "启用 / 暂停 / 关闭仓库（默认仓不可停用）",
         "tags": [
           "admin-warehouse"
+        ]
+      }
+    },
+    "/api/admin/v1/invoices": {
+      "get": {
+        "operationId": "list_9",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "FAILED"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderNo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceView"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "开票申请（status：PENDING / ISSUING / ISSUED / RED_MANUAL / FAILED / CANCELED，缺省 FAILED；ALL = 全部；orderNo 只查该子单），最近更新的在前，最多 200 条",
+        "tags": [
+          "admin-invoice"
+        ]
+      }
+    },
+    "/api/admin/v1/invoices/records/{recordNo}/manual-red": {
+      "post": {
+        "operationId": "manualRed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recordNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualRedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "回填人工红冲：服务商不支持红冲（RED_MANUAL）时，在服务商后台红冲后填红票号码；之后按剩余金额重开",
+        "tags": [
+          "admin-invoice"
+        ]
+      }
+    },
+    "/api/admin/v1/invoices/{orderNo}": {
+      "get": {
+        "operationId": "get_2",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "子单的开票申请与全部开票记录",
+        "tags": [
+          "admin-invoice"
+        ]
+      }
+    },
+    "/api/admin/v1/invoices/{orderNo}/retry": {
+      "post": {
+        "operationId": "retry_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "重试待人工（FAILED）的申请：查询超时的继续查询，其他按当前应开金额重新提交（先配好税码 / 修好服务商配置）",
+        "tags": [
+          "admin-invoice"
         ]
       }
     },
@@ -36995,6 +37151,57 @@
           }
         }
       },
+      "InvoiceView": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failReason": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordView"
+            }
+          },
+          "special": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ISSUING",
+              "ISSUED",
+              "RED_MANUAL",
+              "FAILED",
+              "CANCELED"
+            ]
+          },
+          "taxNo": {
+            "type": "string"
+          },
+          "titleChanges": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "titleName": {
+            "type": "string"
+          }
+        }
+      },
       "Issue": {
         "type": "object",
         "properties": {
@@ -37786,6 +37993,14 @@
             "type": "string"
           },
           "supplierName": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualRedRequest": {
+        "type": "object",
+        "properties": {
+          "redInvoiceNo": {
             "type": "string"
           }
         }
@@ -42912,6 +43127,56 @@
             "type": "string"
           },
           "provider": {
+            "type": "string"
+          }
+        }
+      },
+      "RecordView": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nextRetryAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ofdUrl": {
+            "type": "string"
+          },
+          "originalRecordNo": {
+            "type": "string"
+          },
+          "pdfUrl": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "recordNo": {
+            "type": "string"
+          },
+          "redReason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "taxAmount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "type": {
             "type": "string"
           }
         }
