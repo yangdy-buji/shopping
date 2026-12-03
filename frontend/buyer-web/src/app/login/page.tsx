@@ -5,6 +5,9 @@ import { PageSkeleton } from "@/components/ui/states";
 import { getTranslations } from "next-intl/server";
 import { getSiteSettings } from "@/lib/site";
 
+// 登录方式随部署的站点设置（cn-#27），不能在构建时固化（构建时后端不可用会落到美国站缺省）
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("page.login");
   return { title: t("metaTitle"), robots: { index: false } };
