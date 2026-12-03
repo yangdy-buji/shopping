@@ -134,4 +134,9 @@ class ChannelPaymentService implements ChannelPaymentApi {
     public WalletOrderView queryWalletOrder(String provider, String channelOrderId) {
         return provider(provider).queryWalletOrder(channelOrderId);
     }
+
+    @Override
+    public ShippingUploadResult uploadShippingInfo(ShippingUploadCommand cmd) {
+        return provider(cmd.provider()).uploadShippingInfo(cmd);
+    }
 }

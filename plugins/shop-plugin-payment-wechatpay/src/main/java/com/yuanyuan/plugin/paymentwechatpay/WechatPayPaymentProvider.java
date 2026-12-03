@@ -30,6 +30,7 @@ import com.yuanyuan.spi.payment.RefundStatus;
 import com.yuanyuan.spi.payment.RefundsPort;
 import com.yuanyuan.spi.payment.SettlementBatch;
 import com.yuanyuan.spi.payment.SettlementLine;
+import com.yuanyuan.spi.payment.ShippingInfoPort;
 import com.yuanyuan.spi.payment.WalletPort;
 import com.yuanyuan.spi.payment.WebhookPort;
 import com.yuanyuan.spi.payment.WebhookRequest;
@@ -79,6 +80,7 @@ import tools.jackson.databind.node.ObjectNode;
  *       out_refund_no = 平台 attemptNo（查询退款、回调、账单同口径）
  *   <li>建单：带付款人 openid 走 JSAPI（小程序 / 公众号，前端动作 WECHAT_JSAPI = wx.requestPayment 参数包），否则 Native（QR_CODE = code_url）；
  *       只收人民币。没有服务端确认：买家在微信里付款，结果以回调与查询为准（inspect / confirm 不支持）
+ *   <li>小程序发货信息录入（契约 1.2，cn-#36）见 {@link WechatShippingInfo}：另需凭证 {@code miniProgramAppSecret}
  *   <li>取消 = 先查单，已支付抛 INVALID_REQUEST（STATE）让平台按成功推进，否则关单
  *   <li>错误：401 → AUTH_FAILED；403 NOT_ENOUGH（商户余额不足）→ RETRYABLE，其余 403 → AUTH_FAILED（TRADE_ERROR / RULE_LIMIT 为 STATE）；404 → TOKEN_INVALID；
  *       429 → RATE_LIMITED；5xx、网络错误 → UNKNOWN_OUTCOME；其余 4xx → STATE。退款的业务规则拒绝（400 INVALID_REQUEST）没有单独的「已全额退款」码，
@@ -102,7 +104,8 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
                     PaymentCapability.WECHAT_PAY,
                     PaymentCapability.REFUND,
                     PaymentCapability.PARTIAL_REFUND,
-                    PaymentCapability.SETTLEMENT_REPORT)
+                    PaymentCapability.SETTLEMENT_REPORT,
+                    PaymentCapability.SHIPPING_INFO)
             .map(Enum::name)
             .collect(Collectors.toUnmodifiableSet());
 
@@ -111,10 +114,11 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
     private final Refunds refunds = new Refunds();
     private final Reconciliation reconciliation = new Reconciliation();
     private final Webhooks webhooks = new Webhooks();
+    private final WechatShippingInfo shippingInfo = new WechatShippingInfo();
 
     @Override
     public ProviderDescriptor descriptor() {
-        return new ProviderDescriptor(CODE, "WeChat Pay", "1.1", CAPABILITIES);
+        return new ProviderDescriptor(CODE, "WeChat Pay", "1.2", CAPABILITIES);
     }
 
     /** 商户号、AppID、证书序列号、回调地址与三项凭证齐全即 UP（不访问微信）。 */
@@ -161,6 +165,12 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
     @Override
     public Optional<WalletPort> wallet() {
         return Optional.empty();
+    }
+
+    /** 小程序发货信息录入（契约 1.2，cn-#36）；凭证 miniProgramAppSecret 缺失时上传返回 REJECTED（NOT_CONFIGURED），不影响收款。 */
+    @Override
+    public Optional<ShippingInfoPort> shippingInfo() {
+        return Optional.of(shippingInfo);
     }
 
     // ---------------------------------------------------------------- 配置

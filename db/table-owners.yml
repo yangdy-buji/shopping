@@ -210,6 +210,7 @@ fulfillment:
   - work_order_proof
 payment:
   - pay_order
+  - pay_shipping_upload
   - pay_transaction
   - refund_order
   - refund_attempt

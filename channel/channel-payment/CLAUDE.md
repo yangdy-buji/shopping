@@ -97,3 +97,6 @@
 
 ## 中国站 C3-2（变更 cn-#32）
 - 契约 `ParsedWebhook.ackBody` → 领域 `PaymentProvider.ParsedWebhook.ackBody` → `PaymentWebhookApi.WebhookAck.responseBody`（3 参构造器都保留）；`PaymentWebhookService` 对 PUBLISHED / DUPLICATE / IGNORED 都带上
+
+## 中国站 C3-3d（变更 cn-#36）
+- `ChannelPaymentApi.uploadShippingInfo(ShippingUploadCommand)` → `ShippingUploadResult`（outcome 字符串、`done()` / `retryable()`）；`PaymentSpiAdapter` 回到渠道支付号所属连接，包没有端口时 REJECTED（UNSUPPORTED）；`PaymentSpiMappings.shippingInfo`

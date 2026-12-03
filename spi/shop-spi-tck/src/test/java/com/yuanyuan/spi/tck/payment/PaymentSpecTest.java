@@ -16,6 +16,6 @@ class PaymentSpecTest {
                         .toList());
         assertThat(PaymentProviderTck.SPEC.ports())
                 .extracting(p -> p.name())
-                .containsExactly("payments", "refunds", "disputes", "reconciliation", "wallet");
+                .containsExactly("payments", "refunds", "disputes", "reconciliation", "wallet", "shippingInfo");
     }
 }

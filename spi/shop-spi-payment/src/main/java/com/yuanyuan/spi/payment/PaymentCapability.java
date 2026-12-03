@@ -29,5 +29,7 @@ public enum PaymentCapability {
     /** 微信支付（收款端口；契约 1.1，中国站 cn-#7）。 */
     WECHAT_PAY,
     /** 支付宝（收款端口；契约 1.1，中国站 cn-#7）。 */
-    ALIPAY
+    ALIPAY,
+    /** 发货信息上传（发货信息端口；契约 1.2，中国站 cn-#36）。 */
+    SHIPPING_INFO
 }

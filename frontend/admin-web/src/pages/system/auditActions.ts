@@ -143,6 +143,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   "payment:refund:offline-request": t("退款：登记线下退款"),
   "payment:refund:offline-review": t("退款：复核线下退款"),
   "payment:refund:retry": t("退款：重试"),
+  "payment:shipping-upload:retry": t("小程序发货信息：重新上传"),
   // 隐私
   "privacy:consent-config:update": t("同意设置：修改"),
   "privacy:consent:view": t("同意记录：查询"),

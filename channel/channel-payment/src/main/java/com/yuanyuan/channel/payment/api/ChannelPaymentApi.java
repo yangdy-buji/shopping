@@ -121,6 +121,61 @@ public interface ChannelPaymentApi {
     }
 
     /**
+     * 小程序发货信息上传（中国站 cn-#36，支付契约 1.2 发货信息端口）：回到渠道支付号所属的连接；提供方没有该端口时返回 REJECTED（UNSUPPORTED）。
+     * 渠道的业务结果放在返回值里（不抛异常），由 payment 按结果重试或列出。
+     */
+    default ShippingUploadResult uploadShippingInfo(ShippingUploadCommand cmd) {
+        throw new UnsupportedOperationException("uploadShippingInfo");
+    }
+
+    /**
+     * @param channelPaymentId 渠道支付号（微信支付 out_trade_no = 平台 txnNo）
+     * @param payerOpenId 付款人 openid（个人标识，toString 不输出）
+     * @param logisticsType EXPRESS / SAME_CITY / VIRTUAL / PICKUP
+     * @param packages 1–15 个包裹
+     */
+    record ShippingUploadCommand(
+            String provider,
+            String channelPaymentId,
+            String payerOpenId,
+            String logisticsType,
+            boolean allDelivered,
+            List<ShippingPackageDto> packages,
+            Instant uploadTime) {
+
+        public ShippingUploadCommand {
+            packages = packages == null ? List.of() : List.copyOf(packages);
+        }
+
+        @Override
+        public String toString() {
+            return "ShippingUploadCommand[provider=" + provider + ", channelPaymentId=" + channelPaymentId
+                    + ", logisticsType=" + logisticsType + ", packages=" + packages.size() + "]";
+        }
+    }
+
+    /**
+     * @param carrierCode 平台快递公司编码（渠道编码由接入包映射）
+     * @param receiverContact 已掩码的收件人联系方式（顺丰必填）
+     */
+    record ShippingPackageDto(String trackingNo, String carrierCode, String itemDesc, String receiverContact) {}
+
+    /**
+     * @param outcome UPLOADED / ALREADY_UPLOADED / RETRY / REJECTED
+     * @param code 渠道错误码
+     */
+    record ShippingUploadResult(String outcome, String code, String message) {
+
+        public boolean done() {
+            return "UPLOADED".equals(outcome) || "ALREADY_UPLOADED".equals(outcome);
+        }
+
+        public boolean retryable() {
+            return "RETRY".equals(outcome);
+        }
+    }
+
+    /**
      * 钱包类渠道“先建单、买家在渠道批准、再扣款”的第一步（PayPal Orders v2 create，intent = CAPTURE）：落单前按结算会话的应付金额建渠道订单，
      * 前端据 approveUrl / 渠道 JS SDK 让买家批准。幂等键 requestId（PayPal-Request-Id）。
      */

@@ -27,3 +27,7 @@
 - `@SpiContract` 版本 1.1；`MethodType` 加 `WECHAT_PAY`、`ALIPAY`；`FrontAction.Type` 加 `WECHAT_JSAPI`（wx.requestPayment 参数包 JSON）、`QR_CODE`（Native code_url）、`APP_PARAMS`（App 参数包 JSON）；`PaymentCapability` 加 `WECHAT_PAY`、`ALIPAY`（TCK 归收款端口）
 - `ParsedWebhook` 末尾加 `ackBody`（C3-2，cn-#32：渠道要求的应答正文，支付宝 `success`；3 参构造器保留）
 - `CreatePaymentRequest` 末尾加 `payerOpenId`（JSAPI / 小程序付款人 openid，不进日志）、`clientType`（web / h5 / miniprogram / app），11 参构造器保留
+
+## 契约 1.2（中国站 C3-3d，变更 cn-#36）
+- `PaymentProvider.shippingInfo()` 缺省 `Optional.empty()`（只加有缺省实现的端口，旧包不用改）；`ShippingInfoPort.upload` → `ShippingInfoResult`（UPLOADED / ALREADY_UPLOADED / RETRY / REJECTED，渠道结果不抛异常）
+- `ShippingInfoRequest`（渠道支付号、付款人 openid（toString 不输出）、`LogisticsType`、包裹：运单号、**平台**快递编码、商品描述、已掩码联系方式）；`PaymentCapability.SHIPPING_INFO`（TCK 端口 shippingInfo）

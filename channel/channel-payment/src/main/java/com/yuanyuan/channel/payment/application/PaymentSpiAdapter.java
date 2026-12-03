@@ -30,6 +30,7 @@ import com.yuanyuan.spi.payment.RefundOutcome;
 import com.yuanyuan.spi.payment.RefundsPort;
 import com.yuanyuan.spi.payment.SettlementBatch;
 import com.yuanyuan.spi.payment.SettlementLine;
+import com.yuanyuan.spi.payment.ShippingInfoResult;
 import com.yuanyuan.spi.payment.WalletOrder;
 import com.yuanyuan.spi.payment.WalletPort;
 import com.yuanyuan.spi.payment.WebhookRequest;
@@ -373,6 +374,23 @@ final class PaymentSpiAdapter implements PaymentProvider {
         String connection = existing(Type.WALLET_ORDER, channelOrderId);
         return PaymentSpiMappings.walletOrder(
                 code, call(connection, (p, ctx) -> wallet(p).queryWalletOrder(ctx, channelOrderId)), connection);
+    }
+
+    // ---------------------------------------------------------------- 发货信息（cn-#36）
+
+    /** 回到渠道支付号所属的连接；包没有发货信息端口时 REJECTED（UNSUPPORTED），不抛异常。 */
+    @Override
+    public com.yuanyuan.channel.payment.api.ChannelPaymentApi.ShippingUploadResult uploadShippingInfo(
+            com.yuanyuan.channel.payment.api.ChannelPaymentApi.ShippingUploadCommand cmd) {
+        String connection = existing(Type.PAYMENT, cmd.channelPaymentId());
+        ShippingInfoResult r = call(
+                connection,
+                (p, ctx) -> p.shippingInfo()
+                        .map(port -> port.upload(ctx, PaymentSpiMappings.shippingInfo(cmd)))
+                        .orElse(new ShippingInfoResult(
+                                ShippingInfoResult.Outcome.REJECTED, "UNSUPPORTED", "no shipping info port")));
+        return new com.yuanyuan.channel.payment.api.ChannelPaymentApi.ShippingUploadResult(
+                r.outcome().name(), r.code(), r.message());
     }
 
     // ---------------------------------------------------------------- webhook

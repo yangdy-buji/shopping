@@ -18,13 +18,21 @@ class PaymentJobs {
     static final String BACKFILL = "payment.event-backfill";
     static final String EVENT_RETRY = "payment.channel-event-retry";
     static final String EVIDENCE_REMINDER = "payment.dispute-evidence-reminder";
+    static final String SHIPPING_UPLOAD = "payment.shipping-info-upload";
 
     private final PaymentCompensation comp;
     private final PaySupport s;
     private final JobHeartbeat heartbeat;
     private final DisputeEvidenceReminder reminder;
+    private final ShippingInfoService shipping;
 
-    PaymentJobs(PaymentCompensation comp, PaySupport s, JobHeartbeat heartbeat, DisputeEvidenceReminder reminder) {
+    PaymentJobs(
+            PaymentCompensation comp,
+            PaySupport s,
+            JobHeartbeat heartbeat,
+            DisputeEvidenceReminder reminder,
+            ShippingInfoService shipping) {
+        this.shipping = shipping;
         this.comp = comp;
         this.s = s;
         this.heartbeat = heartbeat;
@@ -66,5 +74,13 @@ class PaymentJobs {
     public void channelEventRetry() {
         comp.retryEvents();
         heartbeat.success(EVENT_RETRY);
+    }
+
+    /** 小程序发货信息上传重试（中国站 cn-#36）：到期的 PENDING 行（每分钟第 45 秒）。美国站没有行，空跑。 */
+    @Scheduled(cron = "45 * * * * *")
+    @SchedulerLock(name = SHIPPING_UPLOAD, lockAtMostFor = "PT5M")
+    public void shippingInfoUpload() {
+        shipping.uploadDue();
+        heartbeat.success(SHIPPING_UPLOAD);
     }
 }

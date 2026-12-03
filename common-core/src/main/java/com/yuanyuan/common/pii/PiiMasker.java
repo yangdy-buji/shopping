@@ -54,6 +54,24 @@ public final class PiiMasker {
         return REDACTED + digits.substring(digits.length() - 2);
     }
 
+    /**
+     * 中国大陆手机号按快递 / 微信发货信息要求的格式掩码：+86-138****1234（保留前三位与后四位，cn-#36）。不是大陆手机号（11 位、1 开头，
+     * 可带 86 / +86 前缀）时返回 null，调用方不发送联系方式。
+     */
+    public static String maskCnMobile(String phone) {
+        if (phone == null) {
+            return null;
+        }
+        String digits = phone.replaceAll("\\D", "");
+        if (digits.length() == 13 && digits.startsWith("86")) {
+            digits = digits.substring(2);
+        }
+        if (digits.length() != 11 || digits.charAt(0) != '1') {
+            return null;
+        }
+        return "+86-" + digits.substring(0, 3) + "****" + digits.substring(7);
+    }
+
     /** 每个词只保留首字母：Jane Doe → J*** D***。 */
     public static String maskName(String name) {
         StringBuilder sb = new StringBuilder();
