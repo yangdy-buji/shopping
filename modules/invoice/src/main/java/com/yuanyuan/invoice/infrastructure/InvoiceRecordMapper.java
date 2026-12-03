@@ -26,9 +26,6 @@ public interface InvoiceRecordMapper {
     @Select("SELECT * FROM invoice_record WHERE request_id = #{requestId} ORDER BY created_at DESC, record_no DESC")
     List<InvoiceRecordRow> byRequest(@Param("requestId") long requestId);
 
-    @Select("SELECT COUNT(*) FROM invoice_record WHERE request_id = #{requestId}")
-    int countByRequest(@Param("requestId") long requestId);
-
     /** 当前有效蓝票（已开具、未被红冲）。 */
     @Select("SELECT * FROM invoice_record WHERE request_id = #{requestId} AND type = 'BLUE' AND status = 'ISSUED'"
             + " ORDER BY created_at DESC LIMIT 1")

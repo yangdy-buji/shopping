@@ -36,6 +36,11 @@ public class InvoiceProcessor {
     /** 提交重试用完。 */
     static final String RETRY_EXHAUSTED = "RETRY_EXHAUSTED";
 
+    /** 结果不明的失败（服务商可能已受理）：重试只能用原请求号，不能换号重开。 */
+    static boolean ambiguous(String reasonCode) {
+        return TIMEOUT.equals(reasonCode) || RETRY_EXHAUSTED.equals(reasonCode);
+    }
+
     /** 提交失败（可重试）后的等待；用完记 FAILED。 */
     static final List<Duration> SUBMIT_BACKOFF = List.of(
             Duration.ofMinutes(1),
@@ -295,8 +300,8 @@ public class InvoiceProcessor {
         r.reasonCode = reason;
         r.detail = detail(detail);
         r.nextRetryAt = null;
-        if (!r.blue()) {
-            // 失败的红票不占“一张蓝票一张红票”的唯一键，重试时可再建
+        if (!r.blue() && !ambiguous(reason)) {
+            // 明确失败的红票不占“一张蓝票一张红票”的唯一键，重试时可再建；结果不明的仍占着（只能原号重试）
             r.redOf = null;
         }
     }

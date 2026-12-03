@@ -4,6 +4,7 @@ import com.yuanyuan.channel.tax.api.InvoiceChannelApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.invoice.InvoiceIssued;
 import com.yuanyuan.events.invoice.InvoiceReversed;
@@ -53,6 +54,7 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
     private final InvoiceSettings settings;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final IdGenerator ids;
 
     InvoiceService(
             InvoiceRequestMapper requests,
@@ -61,7 +63,8 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
             InvoiceChannelApi channel,
             InvoiceSettings settings,
             ApplicationEventPublisher events,
-            Clock clock) {
+            Clock clock,
+            IdGenerator ids) {
         this.requests = requests;
         this.records = records;
         this.trade = trade;
@@ -69,6 +72,7 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
         this.settings = settings;
         this.events = events;
         this.clock = clock;
+        this.ids = ids;
     }
 
     // ---------------------------------------------------------------- 买家
@@ -88,7 +92,8 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
         }
         InvoiceTitles.Normalized t = InvoiceTitles.normalize(title);
         LocalDateTime now = now();
-        InvoiceRequestRow r = requests.lockByOrder(orderNo);
+        // 先普通读：不存在时不对空行加锁（避免间隙锁与并发首次申请互锁），插入撞唯一键再按已存在处理
+        InvoiceRequestRow r = requests.findByOrder(orderNo) == null ? null : requests.lockByOrder(orderNo);
         if (r == null) {
             r = new InvoiceRequestRow();
             r.orderNo = src.orderNo();
@@ -115,7 +120,7 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
 
     private void changeTitle(InvoiceRequestRow r, InvoiceTitles.Normalized t, LocalDateTime now) {
         InvoiceStatus st = InvoiceStatus.valueOf(r.status);
-        if (st == InvoiceStatus.ISSUING || st == InvoiceStatus.RED_MANUAL) {
+        if (st == InvoiceStatus.ISSUING || st == InvoiceStatus.RED_MANUAL || pendingAtProvider(r)) {
             throw new BizException(InvoiceError.INVOICE_BUSY);
         }
         if (InvoiceTitles.same(r, t)) {
@@ -199,13 +204,17 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
         }
         LocalDateTime now = now();
         InvoiceRecordRow rec = r.currentRecordNo == null ? null : records.find(r.currentRecordNo);
-        if (rec != null && "FAILED".equals(rec.status) && InvoiceProcessor.TIMEOUT.equals(rec.reasonCode)) {
-            // 查询超时：服务商可能已开具，继续按原请求号查，不换号重提
-            rec.status = "PROCESSING";
+        if (rec != null && "FAILED".equals(rec.status) && InvoiceProcessor.ambiguous(rec.reasonCode)) {
+            // 结果不明（查询超时、提交重试用完）：服务商可能已受理，继续用原请求号（服务商按请求号幂等），不换号重开
+            boolean timeout = InvoiceProcessor.TIMEOUT.equals(rec.reasonCode);
+            rec.status = timeout ? "PROCESSING" : "SUBMITTING";
             rec.polls = 0;
+            rec.attempts = timeout ? rec.attempts : 0;
             rec.nextRetryAt = now;
             rec.updatedAt = now;
-            records.update(rec);
+            if (records.update(rec) == 0) {
+                throw new IllegalStateException("invoice record changed concurrently: " + rec.recordNo);
+            }
             requests.transition(r.id, r.version, InvoiceStatus.ISSUING.name(), rec.recordNo, null, now);
         } else {
             requests.transition(r.id, r.version, InvoiceStatus.PENDING.name(), null, null, now);
@@ -251,6 +260,10 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
     /** 子单完成、退款、在途记录结束后调用；没有申请时什么也不做。须在事务里。 */
     @Transactional
     public void reconcile(String orderNo) {
+        if (requests.findByOrder(orderNo) == null) {
+            // 绝大多数子单没有开票申请：不对不存在的行加锁
+            return;
+        }
         InvoiceRequestRow r = requests.lockByOrder(orderNo);
         if (r != null) {
             reconcileLocked(r);
@@ -328,8 +341,8 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
 
     private InvoiceRecordRow newRecord(InvoiceRequestRow r, String type, LocalDateTime now) {
         InvoiceRecordRow rec = new InvoiceRecordRow();
-        int seq = records.countByRequest(r.id) + 1;
-        rec.recordNo = "IV" + r.id + (type.equals("BLUE") ? "B" : "R") + seq;
+        // 服务商要求请求号对销方税号永久唯一：用雪花 id（含时间），库重建、多环境共用沙箱税号也不会撞号
+        rec.recordNo = (type.equals("BLUE") ? "IVB" : "IVR") + ids.nextId();
         rec.requestId = r.id;
         rec.orderNo = r.orderNo;
         rec.type = type;
@@ -445,6 +458,15 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
     }
 
     // ---------------------------------------------------------------- 工具
+
+    /** FAILED 且最后一张记录结果不明：服务商可能已受理，不能换号重开（只能后台重试原请求号）。 */
+    private boolean pendingAtProvider(InvoiceRequestRow r) {
+        if (!InvoiceStatus.FAILED.name().equals(r.status) || r.currentRecordNo == null) {
+            return false;
+        }
+        InvoiceRecordRow rec = records.find(r.currentRecordNo);
+        return rec != null && "FAILED".equals(rec.status) && InvoiceProcessor.ambiguous(rec.reasonCode);
+    }
 
     private void requireEnabled() {
         if (!settings.enabled()) {

@@ -1179,7 +1179,9 @@ class CnSiteIntegrationTest {
         assertThat(again.providerSerialNo())
                 .as("same request number, same invoice")
                 .isEqualTo(first.providerSerialNo());
-        assertThat(NUONUO_SERIALS).containsOnlyKeys("INVCN0001");
+        // 桩的已开具表与 C3-4c 用例共用（那边用 IVB… 请求号）：只看本用例的 INVCN 请求号（期望值不变：同一请求号只开一张）
+        assertThat(NUONUO_SERIALS.keySet().stream().filter(k -> k.startsWith("INVCN")))
+                .containsExactly("INVCN0001");
 
         var found = invoices.query("INVCN0001");
         assertThat(found.found()).isEqualTo(com.yuanyuan.channel.tax.api.InvoiceChannelApi.Lookup.Found.FOUND);
@@ -1301,7 +1303,7 @@ class CnSiteIntegrationTest {
                 .untilAsserted(() ->
                         assertThat(admin.get().status()).isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.ISSUING));
         String blue1 = admin.get().records().getFirst().recordNo();
-        assertThat(blue1).endsWith("B1");
+        assertThat(blue1).startsWith("IVB").matches("[A-Za-z0-9_-]{1,40}");
         assertThat(invoiceProcessor.processDue()).isEqualTo(1);
         assertThat(NUONUO_ISSUES.getLast())
                 .contains("\"orderNo\":\"" + blue1 + "\"")
@@ -1413,6 +1415,90 @@ class CnSiteIntegrationTest {
                         com.yuanyuan.common.BizException.class,
                         e -> assertThat(e.code()).isEqualTo("INVOICE_TITLE_CHANGE_LIMIT"));
         assertThat(NUONUO_BAD_SIGNS.get()).isZero();
+
+        // 结果不明的失败（提交重试用完）：不能换抬头换号重开，后台重试用原请求号重提
+        String order2 = "OCNINV2";
+        jdbc.sql(
+                        "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, biz_code, fulfillment_type,"
+                                + " split_key, warehouse_id, delivery_by, status, flow_code, order_flow_type, flow_version, stage,"
+                                + " stage_entered_at, item_amount, freight_amount, pay_amount, pay_no, paid_at, completed_at,"
+                                + " receiver_snapshot, created_at, updated_at) VALUES (990302, ?, ?, ?, 1, 1, 'self.vsshop.2c', 'PHYSICAL',"
+                                + " 'g2', 1, 'PLATFORM', 'COMPLETED', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1, 'COMPLETED', ?, 20.00, 0.00,"
+                                + " 20.00, 'PAYINV1', ?, ?, '{}', ?, ?)")
+                .params(order2, parent, user, paidAt, paidAt, paidAt, paidAt, paidAt)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title, tax_code,"
+                                + " product_snapshot, offer_snapshot, unit_price, regular_price, price_source, price_version, quantity,"
+                                + " item_amount, discount_amount, tax_amount, included_tax_amount, tax_rate, pay_amount, after_sale_policy,"
+                                + " created_at, updated_at) VALUES (990302, ?, 1, 1, 1, 'GOODS', '杯盖', '1090511010000000000', '{}', '{}',"
+                                + " 20.00, 20.00, 'LIST', 1, 1, 20.00, 0.00, 0.00, 2.30, 0.1300, 20.00, '{}', ?, ?)")
+                .params(order2, paidAt, paidAt)
+                .update();
+        var pending2 = invoiceBuyer.apply(user, order2, personal);
+        assertThat(pending2.status()).isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.ISSUING);
+        String blue21 = invoiceAdmin.get(order2).records().getFirst().recordNo();
+        jdbc.sql("UPDATE invoice_record SET status = 'FAILED', reason_code = 'RETRY_EXHAUSTED', next_retry_at = NULL"
+                        + " WHERE record_no = :r")
+                .param("r", blue21)
+                .update();
+        jdbc.sql("UPDATE invoice_request SET status = 'FAILED', fail_reason = 'RETRY_EXHAUSTED' WHERE order_no = :o")
+                .param("o", order2)
+                .update();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> invoiceBuyer.apply(user, order2, company))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("INVOICE_BUSY"));
+        var retried = invoiceAdmin.retry(order2, 7L);
+        assertThat(retried.status()).isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.ISSUING);
+        assertThat(retried.records()).singleElement().satisfies(r -> {
+            assertThat(r.recordNo()).isEqualTo(blue21);
+            assertThat(r.status()).isEqualTo("SUBMITTING");
+        });
+
+        // 未完成就关闭（全额退款）：申请记无需开票
+        String order3 = "OCNINV3";
+        jdbc.sql(
+                        "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, biz_code, fulfillment_type,"
+                                + " split_key, warehouse_id, delivery_by, status, flow_code, order_flow_type, flow_version, stage,"
+                                + " stage_entered_at, item_amount, freight_amount, pay_amount, pay_no, paid_at, receiver_snapshot,"
+                                + " created_at, updated_at) VALUES (990303, ?, ?, ?, 1, 1, 'self.vsshop.2c', 'PHYSICAL', 'g3', 1,"
+                                + " 'PLATFORM', 'WAIT_SHIP', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1, 'WAIT_SHIP', ?, 20.00, 0.00, 20.00,"
+                                + " 'PAYINV1', ?, '{}', ?, ?)")
+                .params(order3, parent, user, paidAt, paidAt, paidAt, paidAt)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title, tax_code,"
+                                + " product_snapshot, offer_snapshot, unit_price, regular_price, price_source, price_version, quantity,"
+                                + " item_amount, discount_amount, tax_amount, included_tax_amount, tax_rate, pay_amount, after_sale_policy,"
+                                + " created_at, updated_at) VALUES (990303, ?, 1, 1, 1, 'GOODS', '杯垫', '1090511010000000000', '{}', '{}',"
+                                + " 20.00, 20.00, 'LIST', 1, 1, 20.00, 0.00, 0.00, 2.30, 0.1300, 20.00, '{}', ?, ?)")
+                .params(order3, paidAt, paidAt)
+                .update();
+        assertThat(invoiceBuyer.apply(user, order3, personal).status())
+                .isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.PENDING);
+        jdbc.sql("UPDATE order_item SET refunded_amount = 20.00, refunded_quantity = 1 WHERE item_id = 990303")
+                .update();
+        jdbc.sql(
+                        "UPDATE trade_order SET status = 'CLOSED', stage = 'CLOSED', closed_at = UTC_TIMESTAMP(3) WHERE order_no = :o")
+                .param("o", order3)
+                .update();
+        tx.executeWithoutResult(s -> publisher.publishEvent(new com.yuanyuan.events.trade.OrderClosed(
+                com.yuanyuan.common.DomainEvent.newEventId(),
+                order3,
+                Instant.now(),
+                parent,
+                user,
+                1L,
+                "REFUNDED",
+                true,
+                List.of(),
+                "self.vsshop.2c")));
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(invoiceAdmin.get(order3).status())
+                        .isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.CANCELED));
+        assertThat(invoiceAdmin.get(order3).records()).isEmpty();
     }
 
     /**
