@@ -70,3 +70,7 @@
 ## 中国站 C3-3a（变更 cn-#33）
 - 启用的提供方 `shop.channel.logistics.providers`（缺省 easypost，profile cn 为 kdniao；第一个为缺省，未启用的拒绝，只为启用的建熔断）；适配器 easypost、kdniao 两个 bean
 - `LogisticsProvider.parseWebhooks` → `WebhookBatch`（适配器经契约 `parseAll`）；`LogisticsWebhookService` 每条通知一行收件箱、各自去重与发布，`WebhookAck` 末尾加 `responseBody`、`responseContentType`（3 参构造器保留），状态取 PUBLISHED > DUPLICATE > IGNORED
+
+## 中国站 C3-3b（变更 cn-#34）
+- `ChannelLogisticsApi.siteProvider()`（启用列表第一个）与 `quotes(provider)`（是否声明 RATE，按提供方缓存）；接口缺省实现为 easypost / true，Mockito 桩会返回 null / false，用到时要自己桩
+- `StubAddressVerifier` 只对美国地址套 USPS 规则，美国以外原样返回可投递

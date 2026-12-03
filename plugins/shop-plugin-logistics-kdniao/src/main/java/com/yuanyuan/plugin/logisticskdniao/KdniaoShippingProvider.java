@@ -190,6 +190,10 @@ public class KdniaoShippingProvider implements ShippingProvider {
             // 退货：收发件人按原发货单传入，由包对调（买家寄回仓库）
             body.set("Sender", party(ret ? d.to() : d.from()));
             body.set("Receiver", party(ret ? d.from() : d.to()));
+            if (ret) {
+                // 退货件通知快递员上门取件（买家不打印面单，快递员现场打单，cn-#34）；正向件由仓库按日交接
+                body.put("IsNotice", 0);
+            }
             ArrayNode goods = body.putArray("Commodity");
             goods.addObject().put("GoodsName", ctx.setting("goods-name").orElse("商品"));
             body.put("Quantity", 1);

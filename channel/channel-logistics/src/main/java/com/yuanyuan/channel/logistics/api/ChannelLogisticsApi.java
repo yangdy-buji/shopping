@@ -14,6 +14,16 @@ import java.util.List;
  */
 public interface ChannelLogisticsApi {
 
+    /** 本部署履约用的物流提供方（中国站 C3-3b，cn-#34）：{@code shop.channel.logistics.providers} 的第一个；美国站 easypost，中国站 kdniao。 */
+    default String siteProvider() {
+        return "easypost";
+    }
+
+    /** 提供方能否询价（声明 RATE）；不能询价的（快递鸟）按发货规则直接购买，运费按月结账单。未启用的提供方按不支持拒绝。 */
+    default boolean quotes(String provider) {
+        return true;
+    }
+
     /** 按包裹尺寸重量询价；draft.options 带签名、保价、危险品、PO Box；无可用服务返回空列表。 */
     List<RateQuote> quote(String provider, ShipmentDraft draft);
 

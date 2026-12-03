@@ -150,3 +150,6 @@
 
 ## 平台 SPI S11：直发退回发件人（2026-11-24，变更 platform-spi #924）
 - `ReturnToSenderReceived` 的仓是本单分配的供应商虚拟仓时（`ReturnFlow.isSupplierWarehouse`）不设回补仓，退款后不回补库存；退款、7 天改址重发、邮件与自营一致
+
+## 中国站 C3-3b（变更 cn-#34）
+- 给买家与后台的退货面单链接经 `AftersaleViews.printable` 只放行 http(s)；快递鸟上门取件的面单引用不给，内部仍以 `label_url` 非空表示已有面单

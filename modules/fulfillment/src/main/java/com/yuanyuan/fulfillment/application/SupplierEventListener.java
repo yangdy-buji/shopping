@@ -178,7 +178,7 @@ class SupplierEventListener {
                 return; // 以承运商轨迹为准
             }
             tracking.apply(
-                    FulfillmentStore.PROVIDER,
+                    s.providerOf(p.provider),
                     p.carrierCode,
                     p.trackingNo,
                     List.of(new TrackingService.Point(

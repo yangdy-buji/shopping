@@ -195,7 +195,7 @@ class TrackingService {
         r.zip = pt.zip();
         r.signatureObtained = pt.signatureObtained();
         r.deliveryPhoto = pt.deliveryPhotoAvailable();
-        r.provider = provider == null ? FulfillmentStore.PROVIDER : provider;
+        r.provider = s.providerOf(provider);
         r.createdAt = s.nowLdt();
         try {
             events.insert(r);
@@ -493,12 +493,7 @@ class TrackingService {
         for (PackageRow p : stale) {
             JobRound.item();
             try {
-                List<Point> pts = channel
-                        .queryTracking(
-                                p.provider == null ? FulfillmentStore.PROVIDER : p.provider,
-                                p.carrierCode,
-                                p.trackingNo)
-                        .stream()
+                List<Point> pts = channel.queryTracking(s.providerOf(p.provider), p.carrierCode, p.trackingNo).stream()
                         .map(TrackingService::point)
                         .toList();
                 tx.executeWithoutResult(t -> {

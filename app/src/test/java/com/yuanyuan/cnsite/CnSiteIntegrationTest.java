@@ -143,8 +143,30 @@ class CnSiteIntegrationTest {
         }
     }
 
-    /** 快递鸟本地桩（C3-3a，cn-#33）：记下表单的 RequestType 与 RequestData，1007 回顺丰运单，其余回成功。 */
+    /**
+     * 快递鸟本地桩（C3-3a，cn-#33）：记下表单的 RequestType 与 RequestData，1007 回顺丰运单（运单号按订单编号分配，同一订单编号同一单号），
+     * 其余回成功。C3-3b（cn-#34）起像真快递鸟一样校验寄件人与收件人的省、市、区与手机号，缺了回 201（地址不全）。
+     */
     static final List<Map<String, String>> KDNIAO_CALLS = new CopyOnWriteArrayList<>();
+
+    static final Map<String, String> KDNIAO_WAYBILLS =
+            new java.util.concurrent.ConcurrentHashMap<>(Map.of("DCN20261203001-1", "SF7000000000001"));
+
+    static final java.util.concurrent.atomic.AtomicLong KDNIAO_SEQ =
+            new java.util.concurrent.atomic.AtomicLong(7100000000000L);
+
+    static boolean kdniaoPartyComplete(String requestData, String party) {
+        int at = requestData.indexOf("\"" + party + "\":{");
+        if (at < 0) {
+            return false;
+        }
+        String p = requestData.substring(at, requestData.indexOf('}', at));
+        return Pattern.compile("\"ProvinceName\":\"[^\"]+\"").matcher(p).find()
+                && Pattern.compile("\"CityName\":\"[^\"]+\"").matcher(p).find()
+                && Pattern.compile("\"ExpAreaName\":\"[^\"]+\"").matcher(p).find()
+                && Pattern.compile("\"Address\":\"[^\"]+\"").matcher(p).find()
+                && Pattern.compile("\"(Mobile|Tel)\":\"[^\"]+\"").matcher(p).find();
+    }
 
     static final String KDNIAO_KEY = "it-kdniao-api-key";
 
@@ -166,14 +188,23 @@ class CnSiteIntegrationTest {
                 }
                 KDNIAO_CALLS.add(form);
                 if ("1007".equals(form.get("RequestType"))) {
-                    Matcher m =
-                            Pattern.compile("\"OrderCode\":\"([^\"]+)\"").matcher(form.getOrDefault("RequestData", ""));
+                    String data = form.getOrDefault("RequestData", "");
+                    if (!kdniaoPartyComplete(data, "Sender") || !kdniaoPartyComplete(data, "Receiver")) {
+                        reply(
+                                ex,
+                                "application/json",
+                                "{\"EBusinessID\":\"1237100\",\"Success\":false,\"ResultCode\":\"201\","
+                                        + "\"Reason\":\"地址不全\"}");
+                        return;
+                    }
+                    Matcher m = Pattern.compile("\"OrderCode\":\"([^\"]+)\"").matcher(data);
                     String order = m.find() ? m.group(1) : "none";
+                    String waybill = KDNIAO_WAYBILLS.computeIfAbsent(order, k -> "SF" + KDNIAO_SEQ.incrementAndGet());
                     reply(
                             ex,
                             "application/json",
                             "{\"EBusinessID\":\"1237100\",\"Order\":{\"OrderCode\":\"" + order
-                                    + "\",\"ShipperCode\":\"SF\",\"LogisticCode\":\"SF7000000000001\"},"
+                                    + "\",\"ShipperCode\":\"SF\",\"LogisticCode\":\"" + waybill + "\"},"
                                     + "\"PrintTemplate\":\"<html></html>\",\"Success\":true,\"ResultCode\":\"100\"}");
                     return;
                 }
@@ -353,6 +384,24 @@ class CnSiteIntegrationTest {
 
     @Autowired
     com.yuanyuan.channel.logistics.api.ChannelLogisticsApi logistics;
+
+    @Autowired
+    com.yuanyuan.fulfillment.api.FulfillmentApi fulfillment;
+
+    @Autowired
+    com.yuanyuan.fulfillment.api.SellerFulfillmentApi sellerFulfillment;
+
+    @Autowired
+    com.yuanyuan.inventory.api.StockApi stock;
+
+    @Autowired
+    com.yuanyuan.inventory.api.StockManageApi stockManage;
+
+    @Autowired
+    org.springframework.context.ApplicationEventPublisher publisher;
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
 
     @LocalServerPort
     int port;
@@ -877,9 +926,10 @@ class CnSiteIntegrationTest {
         assertThat(bought.providerShipmentId()).isEqualTo("SF:DCN20261203001-1:SF7000000000001");
         assertThat(bought.labelFormat()).isEqualTo("PDF");
         assertThat(bought.postage().currency().getCurrencyCode()).isEqualTo("CNY");
-        var sent = KDNIAO_CALLS.stream()
-                .filter(f -> "1007".equals(f.get("RequestType")))
-                .toList();
+        // 只数本测试的订单编号（同类其他测试也经桩下单，C3-3b 起）
+        java.util.function.Predicate<Map<String, String>> mine = f -> "1007".equals(f.get("RequestType"))
+                && f.getOrDefault("RequestData", "").contains("\"OrderCode\":\"DCN20261203001-1\"");
+        var sent = KDNIAO_CALLS.stream().filter(mine).toList();
         assertThat(sent).hasSize(1);
         assertThat(sent.getFirst().get("RequestData"))
                 .contains("\"OrderCode\":\"DCN20261203001-1\"")
@@ -888,8 +938,7 @@ class CnSiteIntegrationTest {
                 .contains("\"Mobile\":\"13900000000\"")
                 .contains("\"MonthCode\":\"7550000000\"");
         assertThat(logistics.createShipment("kdniao", cmd).trackingNo()).isEqualTo("SF7000000000001");
-        assertThat(KDNIAO_CALLS.stream().filter(f -> "1007".equals(f.get("RequestType"))))
-                .hasSize(1);
+        assertThat(KDNIAO_CALLS.stream().filter(mine)).hasSize(1);
 
         HttpClient http = HttpClient.newHttpClient();
         String push = "{\"PushTime\":\"2026-12-03 10:00:00\",\"EBusinessID\":\"1237100\",\"Count\":\"2\",\"Data\":["
@@ -913,8 +962,204 @@ class CnSiteIntegrationTest {
         assertThat(kdniaoInbox()).hasSize(2);
     }
 
+    /**
+     * 履约改用站点物流提供方（C3-3b，cn-#34）：中国站下单 → 履约建发货单 → 打单走快递鸟（不询价，寄件人取发货地址的省市区与手机号）→
+     * 出库扫描 → 签收推送 → 发货单已签收；退货件也走快递鸟，收寄件人对调并通知快递员上门取件，买家看不到面单下载地址只看运单号。
+     * 快递鸟邮资 0 元（月结），面单计费事件照常发、事件登记无未完成项。
+     */
+    @Test
+    void fulfillmentBuysSfWaybillsThroughKdniaoAndReturnsArePickedUp() throws Exception {
+        java.util.Currency cny = java.util.Currency.getInstance("CNY");
+        long seller = 1L;
+        long offer = 97301L;
+        long product = 87301L;
+        long itemId = 5301L;
+        String orderNo = "OCNF1";
+        String parent = "PCNF1";
+        // 发货地址（也是退货收件地址）：中国地址带区县、区划代码与手机号（迁移 V202612229680）
+        jdbc.sql("UPDATE ship_from_address SET name = '仓库发货组', company = '远远', street1 = '观澜大道 1 号', street2 = NULL,"
+                        + " city = '深圳市', district = '龙华区', region_code = '440309', state = '广东省', zip = '518000',"
+                        + " country = 'CN', phone = '13800000000' WHERE warehouse_id = 1")
+                .update();
+
+        tx.executeWithoutResult(t -> publisher.publishEvent(new com.yuanyuan.events.product.OfferChanged(
+                com.yuanyuan.common.DomainEvent.newEventId(),
+                String.valueOf(offer),
+                Instant.now(),
+                offer,
+                product,
+                seller,
+                com.yuanyuan.events.product.OfferChangeType.CREATED,
+                "GOODS",
+                com.yuanyuan.common.model.FulfillmentType.PHYSICAL,
+                false,
+                java.util.Set.of(),
+                1,
+                null)));
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .until(() -> jdbc.sql("SELECT COUNT(*) FROM stock WHERE offer_id = :o")
+                                .param("o", offer)
+                                .query(Long.class)
+                                .single()
+                        == 1);
+        String adj = stockManage.submitAdjustment(new com.yuanyuan.inventory.api.StockManageApi.AdjustmentCommand(
+                "cn-ful-inbound",
+                seller,
+                1L,
+                "INBOUND",
+                List.of(new com.yuanyuan.inventory.api.StockManageApi.AdjustmentLine(
+                        offer, java.math.BigDecimal.valueOf(50), java.math.BigDecimal.ONE)),
+                null,
+                null,
+                null,
+                null,
+                1));
+        stockManage.confirmAdjustment(seller, adj, 1);
+        stock.sourceAndLock(new com.yuanyuan.inventory.api.StockApi.SourceAndLockCommand(
+                parent,
+                seller,
+                new com.yuanyuan.inventory.api.StockApi.ShipToDto("310000", "浙江省", "CN"),
+                List.of(new com.yuanyuan.inventory.api.StockApi.LockLine(
+                        orderNo,
+                        itemId,
+                        "GOODS",
+                        null,
+                        offer,
+                        product,
+                        com.yuanyuan.common.Quantity.of(2),
+                        com.yuanyuan.common.Money.of("99.00", cny),
+                        java.util.Set.of(),
+                        null))));
+        stock.deduct(new com.yuanyuan.inventory.api.StockApi.DeductCommand(orderNo));
+        var buyerAddress = new com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto(
+                "张三", null, "文三路 90 号", null, "杭州市", "浙江省", "310000", "CN", "13900000000", "西湖区", "330106");
+        var fulfilled = fulfillment.fulfill(new com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillCommand(
+                orderNo,
+                parent,
+                0,
+                seller,
+                990_301L,
+                com.yuanyuan.common.model.FulfillmentType.PHYSICAL,
+                com.yuanyuan.common.model.DeliveryBy.PLATFORM,
+                List.of(new com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillmentLineDto(
+                        itemId,
+                        offer,
+                        product,
+                        "GOODS",
+                        null,
+                        "保温杯",
+                        com.yuanyuan.common.Quantity.of(2),
+                        com.yuanyuan.common.Money.of("99.00", cny),
+                        new java.math.BigDecimal("0.5"),
+                        null,
+                        Map.of())),
+                null,
+                "13900000000",
+                buyerAddress,
+                1,
+                Instant.now(),
+                null,
+                null,
+                Map.of(),
+                "self.vsshop.2c"));
+        String deliveryNo = fulfilled.deliveryNos().getFirst();
+
+        // 打单：站点提供方 kdniao，不询价，直接 1007 下单
+        int before = KDNIAO_CALLS.size();
+        var labeled = sellerFulfillment.batchCreateLabels(
+                new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.BatchLabelCommand(
+                        seller, List.of(deliveryNo), null, 1L));
+        assertThat(labeled.outcomes())
+                .singleElement()
+                .satisfies(o -> assertThat(o.success())
+                        .as(String.valueOf(o.failReason()))
+                        .isTrue());
+        String tracking = labeled.outcomes().getFirst().trackingNo();
+        Map<String, Object> pkg = jdbc.sql("SELECT provider, carrier_code, label_format, postage_cost, currency"
+                        + " FROM package WHERE tracking_no = :t")
+                .param("t", tracking)
+                .query()
+                .singleRow();
+        assertThat(pkg.get("provider")).isEqualTo("kdniao");
+        assertThat(pkg.get("carrier_code")).isEqualTo("SF");
+        assertThat(pkg.get("label_format")).isEqualTo("PDF");
+        assertThat(pkg.get("currency")).isEqualTo("CNY");
+        List<Map<String, String>> calls = KDNIAO_CALLS.subList(before, KDNIAO_CALLS.size());
+        assertThat(calls).extracting(f -> f.get("RequestType")).containsOnly("1007");
+        String outbound = calls.getFirst().get("RequestData");
+        assertThat(outbound)
+                .contains("\"Sender\":{")
+                .contains("\"ProvinceName\":\"广东省\"")
+                .contains("\"ExpAreaName\":\"龙华区\"")
+                .contains("\"Mobile\":\"13800000000\"")
+                .contains("\"ProvinceName\":\"浙江省\"")
+                .contains("\"ExpAreaName\":\"西湖区\"")
+                .contains("\"Mobile\":\"13900000000\"")
+                .doesNotContain("IsNotice");
+
+        // 出库扫描 → 签收推送 → 发货单已签收
+        sellerFulfillment.confirmOutbound(
+                new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ScanOutboundCommand(seller, tracking, 1L));
+        Matcher oc = Pattern.compile("\"OrderCode\":\"([^\"]+)\"").matcher(outbound);
+        assertThat(oc.find()).isTrue();
+        String push = "{\"PushTime\":\"2026-12-04 18:00:00\",\"EBusinessID\":\"1237100\",\"Count\":\"1\",\"Data\":["
+                + "{\"EBusinessID\":\"1237100\",\"OrderCode\":\"" + oc.group(1) + "\",\"ShipperCode\":\"SF\","
+                + "\"LogisticCode\":\"" + tracking + "\",\"Success\":true,\"State\":\"3\",\"StateEx\":\"301\","
+                + "\"Traces\":[{\"AcceptTime\":\"2026-12-04 09:00:00\",\"AcceptStation\":\"已揽收\",\"Action\":\"1\"},"
+                + "{\"AcceptTime\":\"2026-12-04 17:30:00\",\"AcceptStation\":\"已签收\",\"Action\":\"301\"}]}]}";
+        HttpResponse<String> pushed = kdniaoPost(HttpClient.newHttpClient(), push, KDNIAO_KEY);
+        assertThat(pushed.statusCode()).as(pushed.body()).isEqualTo(200);
+        assertThat(pushed.body()).contains("\"Success\":true");
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT track_status FROM package WHERE tracking_no = :t")
+                                .param("t", tracking)
+                                .query(String.class)
+                                .single())
+                        .isEqualTo("DELIVERED"));
+
+        // 退货件：快递鸟收寄件人对调（买家寄回仓库），通知快递员上门取件；买家与后台看不到面单下载地址
+        int beforeReturn = KDNIAO_CALLS.size();
+        var ret =
+                fulfillment.createReturnLabel(new com.yuanyuan.fulfillment.api.FulfillmentApi.CreateReturnLabelCommand(
+                        "ASCN1",
+                        orderNo,
+                        1L,
+                        List.of(new com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLineDto(
+                                itemId, com.yuanyuan.common.Quantity.of(1))),
+                        false));
+        assertThat(ret.trackingNo()).startsWith("SF").isNotEqualTo(tracking);
+        assertThat(ret.carrierCode()).isEqualTo("SF");
+        assertThat(ret.fee().currency().getCurrencyCode()).isEqualTo("CNY");
+        String returned = KDNIAO_CALLS.get(beforeReturn).get("RequestData");
+        assertThat(returned).contains("\"IsNotice\":0");
+        assertThat(returned.indexOf("\"Sender\":{"))
+                .isLessThan(returned.indexOf("\"ProvinceName\":\"浙江省\""))
+                .isLessThan(returned.indexOf("\"Receiver\":{"));
+        assertThat(returned.indexOf("\"ProvinceName\":\"广东省\"")).isGreaterThan(returned.indexOf("\"Receiver\":{"));
+        assertThat(jdbc.sql("SELECT provider FROM package WHERE tracking_no = :t")
+                        .param("t", ret.trackingNo())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("kdniao");
+
+        // 0 元面单计费事件被消费（月结邮资，事件登记无未完成项）
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                                + " AND event_type LIKE '%ShippingLabelCharged%'")
+                                        .query(Long.class)
+                                        .single())
+                                .isZero());
+    }
+
     private List<String> kdniaoInbox() {
-        return jdbc.sql("SELECT status FROM logistics_webhook_inbox WHERE provider = 'kdniao'")
+        // 只看本测试推送的两张运单（同类其他测试也有快递鸟推送，C3-3b 起）
+        return jdbc.sql(
+                        "SELECT status FROM logistics_webhook_inbox WHERE provider = 'kdniao'"
+                                + " AND (provider_event_id LIKE 'SF:SF7000000000001:%' OR provider_event_id LIKE 'ZTO:7300000000001:%')")
                 .query(String.class)
                 .list();
     }

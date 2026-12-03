@@ -166,7 +166,7 @@ public class DropshipIssueService implements DropshipIssueApi {
         Optional<PurchaseOrderView> po = supply.current(d);
         if (po.isPresent() && "DELIVERED".equals(po.get().status())) {
             tracking.apply(
-                    FulfillmentStore.PROVIDER,
+                    s.providerOf(p.provider),
                     p.carrierCode,
                     p.trackingNo,
                     List.of(new TrackingService.Point(

@@ -92,8 +92,7 @@ class VoidService {
         }
         String status;
         try {
-            ChannelLogisticsApi.VoidResult r = channel.voidShipment(
-                    p.provider == null ? FulfillmentStore.PROVIDER : p.provider, p.providerShipmentId);
+            ChannelLogisticsApi.VoidResult r = channel.voidShipment(s.providerOf(p.provider), p.providerShipmentId);
             status = r.status() == VoidStatus.NONE
                     ? VoidStatus.SUBMITTED.name()
                     : r.status().name();

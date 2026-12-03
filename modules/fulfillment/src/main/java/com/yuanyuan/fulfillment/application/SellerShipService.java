@@ -359,7 +359,7 @@ class SellerShipService {
         }
         Runnable r = () -> list.forEach(x -> {
             try {
-                channel.subscribeTracking(FulfillmentStore.PROVIDER, x[0], x[1]);
+                channel.subscribeTracking(s.provider(), x[0], x[1]);
             } catch (RuntimeException e) {
                 log.warn(
                         "subscribe tracking failed (poll will cover): carrier={} error={}",

@@ -1,6 +1,7 @@
 package com.yuanyuan.channel.logistics.application;
 
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
+import com.yuanyuan.channel.logistics.api.LogisticsCapability;
 import com.yuanyuan.channel.logistics.api.LogisticsError;
 import com.yuanyuan.channel.logistics.api.LogisticsProvider;
 import com.yuanyuan.channel.logistics.domain.PurchaseLookup;
@@ -81,6 +82,25 @@ class ChannelLogisticsService implements ChannelLogisticsApi {
             throw new BizException(LogisticsError.CHANNEL_LOGISTICS_PROVIDER_UNKNOWN);
         }
         return p;
+    }
+
+    @Override
+    public String siteProvider() {
+        return defaultProvider;
+    }
+
+    /** 提供方是否声明 RATE：声明不随运行变化，按提供方缓存（不每次打单都走一次接入包调用）。 */
+    private final Map<String, Boolean> rates = new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Override
+    public boolean quotes(String provider) {
+        LogisticsProvider p = provider(provider);
+        Boolean cached = rates.get(p.code());
+        if (cached == null) {
+            cached = p.capabilities().capabilities().contains(LogisticsCapability.RATE);
+            rates.put(p.code(), cached);
+        }
+        return cached;
     }
 
     @Override

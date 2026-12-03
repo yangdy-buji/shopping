@@ -19,6 +19,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * 买一张面单（正向与退货共用，不含任何数据库事务）：估算包裹 → 按 shipping_rule 选候选服务 → 渠道询价 → 选定报价 → 购买（幂等键 bizNo#seq）。
+ * 提供方是本站的（{@link FulfillmentStore#provider()}）；不能询价的提供方（中国站快递鸟，cn-#34）只用规则做重量、尺寸、危险品限制，
+ * 不比价、不按候选服务过滤，直接购买（快递公司由连接决定，运费按月结账单）。
  * 签名件：任一行实付 ≥ 签名阈值（默认 $500）；保价：包裹价值 > 保价阈值（默认 $100）时按包裹价值购买（sys_config fulfillment.signature-threshold /
  * fulfillment.insurance-threshold）。返回失败原因而不是抛异常，便于自动打单分类重试。
  */
@@ -55,13 +57,15 @@ class LabelPurchaser {
             RateQuote quote,
             boolean signature,
             BigDecimal insuredValue,
-            LabelFailReason failure) {
+            LabelFailReason failure,
+            String provider) {
+
         boolean ok() {
             return failure == null;
         }
 
         static Outcome fail(LabelFailReason r) {
-            return new Outcome(null, null, null, false, null, r);
+            return new Outcome(null, null, null, false, null, r, null);
         }
     }
 
@@ -86,8 +90,15 @@ class LabelPurchaser {
         if (rule.isEmpty()) {
             return Outcome.fail(r.hazmatClass() != null ? LabelFailReason.RESTRICTED : LabelFailReason.NO_RATE);
         }
+        String provider = s.provider();
+        boolean rated;
+        try {
+            rated = channel.quotes(provider);
+        } catch (RuntimeException e) {
+            return Outcome.fail(LabelFailReason.PROVIDER_ERROR);
+        }
         List<String> candidates = ShipRules.candidates(rule.get(), r.poBox());
-        if (candidates.isEmpty()) {
+        if (rated && candidates.isEmpty()) {
             return Outcome.fail(LabelFailReason.RESTRICTED);
         }
         BigDecimal signatureThreshold = new BigDecimal(s.config.getString("fulfillment.signature-threshold", "500"));
@@ -114,7 +125,14 @@ class LabelPurchaser {
                         r.poBox(),
                         r.remark()));
         try {
-            List<RateQuote> quotes = channel.quote(FulfillmentStore.PROVIDER, draft);
+            if (!rated) {
+                CreateShipmentResult bought = channel.createShipment(
+                        provider,
+                        new ChannelLogisticsApi.CreateShipmentCommand(
+                                r.idempotencyKey(), draft, null, "PDF", r.bizNo()));
+                return new Outcome(bought, parcel, null, signature, insured, null, provider);
+            }
+            List<RateQuote> quotes = channel.quote(provider, draft);
             Optional<ShipRules.Quote> chosen = ShipRules.choose(
                     rule.get(),
                     candidates,
@@ -134,10 +152,10 @@ class LabelPurchaser {
                     .findFirst()
                     .orElseThrow();
             CreateShipmentResult bought = channel.createShipment(
-                    FulfillmentStore.PROVIDER,
+                    provider,
                     new ChannelLogisticsApi.CreateShipmentCommand(
                             r.idempotencyKey(), draft, quote.rateId(), "PDF", r.bizNo()));
-            return new Outcome(bought, parcel, quote, signature, insured, null);
+            return new Outcome(bought, parcel, quote, signature, insured, null, provider);
         } catch (BizException e) {
             if ("CHANNEL_LOGISTICS_LABEL_REJECTED".equals(e.code())) {
                 Object reason = e.details() == null ? null : e.details().get("reason");

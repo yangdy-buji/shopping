@@ -448,7 +448,7 @@ class LabelService {
         p.carrierCode = o.result().carrierCode();
         p.serviceLevel = o.result().serviceLevel();
         p.trackingNo = o.result().trackingNo();
-        p.provider = FulfillmentStore.PROVIDER;
+        p.provider = o.provider();
         p.providerShipmentId = o.result().providerShipmentId();
         p.packagingCode = o.parcel().packagingCode();
         p.weightOz = o.parcel().weightOz();

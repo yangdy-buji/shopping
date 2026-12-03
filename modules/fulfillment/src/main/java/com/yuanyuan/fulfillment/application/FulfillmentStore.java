@@ -9,6 +9,7 @@ import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
@@ -68,7 +69,26 @@ class FulfillmentStore {
 
     private static final Logger log = LoggerFactory.getLogger(FulfillmentStore.class);
 
-    static final String PROVIDER = "easypost";
+    /** 渠道缺省提供方（美国站）；站点提供方以渠道 {@link ChannelLogisticsApi#siteProvider()} 为准（cn-#34）。 */
+    static final String DEFAULT_PROVIDER = "easypost";
+
+    private ChannelLogisticsApi logistics;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void logistics(@Lazy ChannelLogisticsApi logistics) {
+        this.logistics = logistics;
+    }
+
+    /** 本站履约用的物流提供方：打单、订阅、轨迹兜底与交接单都走它；已有包裹按自己记录的 provider。 */
+    String provider() {
+        String p = logistics == null ? null : logistics.siteProvider();
+        return p == null || p.isBlank() ? DEFAULT_PROVIDER : p;
+    }
+
+    /** 包裹记录的提供方，旧数据为空时按本站提供方。 */
+    String providerOf(String recorded) {
+        return recorded == null ? provider() : recorded;
+    }
     /**
      * 与订单无关的事件（服务方资质到期与暂停、凭证池告急）的业务身份：空串（平台 SPI A8，platform-spi #68）。
      * 具名常量而非字面量，便于守护测试区分“按口径留空”与漏传。
@@ -519,7 +539,19 @@ class FulfillmentStore {
                 shipFrom.selectOne(new QueryWrapper<ShipFromAddressRow>().eq("warehouse_id", warehouseId));
         if (s != null) {
             return new ChannelLogisticsApi.PostalAddress(
-                    s.name, s.company, s.street1, s.street2, s.city, s.state, s.zip, "US", s.phone, null, false);
+                    s.name,
+                    s.company,
+                    s.street1,
+                    s.street2,
+                    s.city,
+                    s.state,
+                    s.zip,
+                    s.country == null ? SiteContext.country() : s.country,
+                    s.phone,
+                    null,
+                    false,
+                    s.district,
+                    s.regionCode);
         }
         for (WarehouseAdminApi.WarehouseView w : warehouses.listWarehouses(sellerId)) {
             if (w.id() == warehouseId && w.address() != null) {
@@ -532,7 +564,7 @@ class FulfillmentStore {
                         a.city(),
                         a.state(),
                         a.postalCode(),
-                        a.country() == null ? "US" : a.country(),
+                        a.country() == null ? SiteContext.country() : a.country(),
                         null,
                         null,
                         false);
