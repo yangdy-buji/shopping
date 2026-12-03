@@ -4281,6 +4281,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "sync",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -4295,7 +4304,7 @@
             "description": "OK"
           }
         },
-        "summary": "支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情",
+        "summary": "支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情；sync=true 时对微信支付等待买家操作的尝试先向渠道查一次（cn-#31）",
         "tags": [
           "buyer-order"
         ]
@@ -9178,6 +9187,17 @@
           }
         }
       },
+      "NextAction": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "NotificationPreferenceItem": {
         "type": "object",
         "properties": {
@@ -11489,6 +11509,9 @@
         "properties": {
           "failReason": {
             "type": "string"
+          },
+          "nextAction": {
+            "$ref": "#/components/schemas/NextAction"
           },
           "nextActionClientSecret": {
             "type": "string"
