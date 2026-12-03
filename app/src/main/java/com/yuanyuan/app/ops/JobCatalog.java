@@ -50,6 +50,7 @@ class JobCatalog {
             "payment.reconcile",
             "payment.dispute-evidence-reminder",
             "payment.shipping-info-upload",
+            "invoice.issue", // 中国站 cn-#39：扫到期记录提交与查询，服务商按请求号幂等
             "trade.pay-timeout-close",
             "trade.auto-complete",
             "trade.tax-recalc",

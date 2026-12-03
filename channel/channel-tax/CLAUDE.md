@@ -86,3 +86,6 @@
 - 实现 `application.InvoiceChannelService`：经 `SpiInvoker.provider(InvoiceProvider, 站点身份)` 调发票接入包（中国站绑定 `nuonuo`，连接 `nuonuo-main`），单据号为请求号；命令不合格（契约构造器拒绝）为 REJECTED / `REQUEST_INVALID`；SpiException 分类见 `result`。
 - 依赖加 `shop-spi-invoice`；ArchUnit「电子发票契约只经 channel-tax 调用」。
 - 测试：`InvoiceChannelServiceTest`（分类与 DTO 转换）；中国站整链 `CnSiteIntegrationTest#nuonuoIssuesAnInvoiceOnceAndQueriesIt`。
+
+## C3-4c（cn-#39）
+- `InvoiceChannelApi` 只给 invoice 模块用（ArchUnit「开票渠道只给 invoice 模块用」）；channel-tax 的调用方为 trade（税务计价）与 invoice（电子发票）。

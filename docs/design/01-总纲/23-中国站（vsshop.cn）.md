@@ -215,6 +215,8 @@
 
 **实现（C3-4b，cn-#38）**：契约 `shop-spi-invoice` 1.0——必备开票端口（开蓝票、按请求号查询），可选红冲（全额）与推送端口；开票异步，平台请求号即幂等键，行金额含税、税额照传价内税额。首个接入包 `invoice-nuonuo`（签名自写，不引 SDK）只声明开票、查询与专票：数电红冲与推送的官方字段未确认，红冲在 C3-4c 先转人工。channel-tax 对外加 `InvoiceChannelApi`（渠道错误按结果返回，不抛），中国站 `vsshop.2c` 绑定 `invoice: [nuonuo]`。诺诺 accessToken 30 天限换 50 次，dev 不配诺诺连接，只在中国站 staging / 生产配。
 
+**实现（C3-4c，cn-#39）**：`invoice` 模块（开关 `shop.invoice.enabled`，跟随价内含税站点）。买家按子单申请开票（已付款、未关闭；单位须税号，专票只能单位抬头），子单完成后开蓝票；行金额 = 实付 − 已退，行税额按净额与下单税率重算，运费行税码读运行参数 `invoice.freight-tax-code`（会计确认后配置）。退款或改抬头后先红冲、再按剩余金额重开；同一申请同时最多一张在途记录，一张蓝票最多一张红票。监听器只记状态，定时任务 `invoice.issue` 在事务外提交与查询（服务商按请求号幂等，超时先查后提）。诺诺不支持红冲时转待人工，运营在诺诺后台红冲后经后台回填。开具后最多改一次抬头。页面随 C4-2。
+
 ### 5.9 买家账号、登录与小程序鉴权
 
 **现状**：服务端会话（Spring Session + Redis，Cookie `SHOP_SID`，host-only、HttpOnly、SameSite=Lax）+ 双提交 CSRF；验证码登录只有邮箱；第三方登录 GOOGLE / APPLE；`user.phone` 已有（E.164，唯一）。买家没有 Bearer 方式（G2）。

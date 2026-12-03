@@ -85,5 +85,10 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>growth</artifactId>
     </dependency>
+    <!-- 中国站 C3-4c：电子发票 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>invoice</artifactId>
+    </dependency>
   </dependencies>
 </project>

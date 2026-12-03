@@ -405,3 +405,6 @@ selection:
   - sel_listing_flow
   - sel_review
   - sel_ai_stats
+invoice:
+  - invoice_request
+  - invoice_record

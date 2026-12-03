@@ -264,7 +264,7 @@
     },
     "/api/buyer/v1/account/profile": {
       "get": {
-        "operationId": "get",
+        "operationId": "get_1",
         "responses": {
           "200": {
             "content": {
@@ -314,7 +314,7 @@
     },
     "/api/buyer/v1/account/recalls": {
       "get": {
-        "operationId": "list_8",
+        "operationId": "list_9",
         "parameters": [
           {
             "in": "query",
@@ -790,7 +790,7 @@
         ]
       },
       "post": {
-        "operationId": "apply",
+        "operationId": "apply_1",
         "parameters": [
           {
             "in": "header",
@@ -2016,7 +2016,7 @@
     },
     "/api/buyer/v1/cart": {
       "get": {
-        "operationId": "list_7",
+        "operationId": "list_8",
         "responses": {
           "200": {
             "content": {
@@ -2597,7 +2597,7 @@
     },
     "/api/buyer/v1/checkout/sessions/{sid}": {
       "get": {
-        "operationId": "get_1",
+        "operationId": "get_2",
         "parameters": [
           {
             "in": "path",
@@ -3761,7 +3761,7 @@
     },
     "/api/buyer/v1/inbox": {
       "get": {
-        "operationId": "list_6",
+        "operationId": "list_7",
         "parameters": [
           {
             "in": "query",
@@ -3882,6 +3882,112 @@
         "summary": "未读站内信数（顶栏角标）",
         "tags": [
           "buyer-inbox"
+        ]
+      }
+    },
+    "/api/buyer/v1/invoices": {
+      "get": {
+        "operationId": "list_6",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceView"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "我的开票申请，新的在前（limit 1–100，缺省 20）",
+        "tags": [
+          "buyer-invoice"
+        ]
+      }
+    },
+    "/api/buyer/v1/invoices/{orderNo}": {
+      "get": {
+        "operationId": "get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "子单的开票申请与已开具的发票（含 PDF / OFD 下载地址）；没有申请 INVOICE_NOT_FOUND",
+        "tags": [
+          "buyer-invoice"
+        ]
+      },
+      "put": {
+        "operationId": "apply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceTitleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "申请开票或修改抬头：子单已付款、未关闭（INVOICE_ORDER_NOT_ELIGIBLE）；子单完成后开具。开具后最多改一次抬头（INVOICE_TITLE_CHANGE_LIMIT，先红冲再重开）；开具中不能改（INVOICE_BUSY）。单位抬头须 15–20 位税号，专票只能单位抬头（INVOICE_TITLE_INVALID）",
+        "tags": [
+          "buyer-invoice"
         ]
       }
     },
@@ -8876,6 +8982,92 @@
           }
         }
       },
+      "InvoiceTitleInput": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "bankAccount": {
+            "type": "string"
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "company": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string"
+          },
+          "mobile": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "special": {
+            "type": "boolean"
+          },
+          "taxNo": {
+            "type": "string"
+          }
+        }
+      },
+      "InvoiceView": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failReason": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordView"
+            }
+          },
+          "special": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ISSUING",
+              "ISSUED",
+              "RED_MANUAL",
+              "FAILED",
+              "CANCELED"
+            ]
+          },
+          "taxNo": {
+            "type": "string"
+          },
+          "titleChanges": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "titleName": {
+            "type": "string"
+          }
+        }
+      },
       "ItemCard": {
         "type": "object",
         "properties": {
@@ -9096,6 +9288,48 @@
           "merged": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "Money": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "object",
+            "properties": {
+              "currencyCode": {
+                "type": "string"
+              },
+              "defaultFractionDigits": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "numericCode": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "numericCodeAsString": {
+                "type": "string"
+              },
+              "symbol": {
+                "type": "string"
+              }
+            }
+          },
+          "negative": {
+            "type": "boolean"
+          },
+          "positive": {
+            "type": "boolean"
+          },
+          "zero": {
+            "type": "boolean"
           }
         }
       },
@@ -10653,6 +10887,56 @@
             "items": {
               "$ref": "#/components/schemas/RecentViewItem"
             }
+          }
+        }
+      },
+      "RecordView": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nextRetryAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ofdUrl": {
+            "type": "string"
+          },
+          "originalRecordNo": {
+            "type": "string"
+          },
+          "pdfUrl": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "recordNo": {
+            "type": "string"
+          },
+          "redReason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "taxAmount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "type": {
+            "type": "string"
           }
         }
       },

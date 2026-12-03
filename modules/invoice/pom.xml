@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>invoice</artifactId>
+  <name>invoice</name>
+  <description>电子发票（中国站 C3-4c）：开票申请、蓝票开具、退款与换抬头红冲</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-common</artifactId>
+    </dependency>
+    <!-- 发票事件 events.invoice.*；订阅 events.trade.OrderCompleted、events.aftersale.AftersaleRefunded -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-events</artifactId>
+    </dependency>
+    <!-- 开票取数（trade :: api InvoiceSourceApi） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>trade</artifactId>
+    </dependency>
+    <!-- 发票服务商（channel-tax :: api InvoiceChannelApi） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>channel-tax</artifactId>
+    </dependency>
+    <!-- 定时任务：提交与查询开票结果 -->
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-spring</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jackson</artifactId>
+    </dependency>
+  </dependencies>
+</project>

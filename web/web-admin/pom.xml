@@ -100,6 +100,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>growth</artifactId>
     </dependency>
+    <!-- 中国站 C3-4c：电子发票 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>invoice</artifactId>
+    </dependency>
     <!-- B2B 贸易站步 1：后台目录与发布 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

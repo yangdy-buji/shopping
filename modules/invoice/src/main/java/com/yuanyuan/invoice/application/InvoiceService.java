@@ -1,0 +1,475 @@
+package com.yuanyuan.invoice.application;
+
+import com.yuanyuan.channel.tax.api.InvoiceChannelApi;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.events.invoice.InvoiceIssued;
+import com.yuanyuan.events.invoice.InvoiceReversed;
+import com.yuanyuan.invoice.api.InvoiceAdminApi;
+import com.yuanyuan.invoice.api.InvoiceBuyerApi;
+import com.yuanyuan.invoice.api.InvoiceError;
+import com.yuanyuan.invoice.api.InvoiceStatus;
+import com.yuanyuan.invoice.api.InvoiceTitleInput;
+import com.yuanyuan.invoice.api.InvoiceView;
+import com.yuanyuan.invoice.domain.InvoicePlan;
+import com.yuanyuan.invoice.infrastructure.InvoiceRecordMapper;
+import com.yuanyuan.invoice.infrastructure.InvoiceRecordRow;
+import com.yuanyuan.invoice.infrastructure.InvoiceRequestMapper;
+import com.yuanyuan.invoice.infrastructure.InvoiceRequestRow;
+import com.yuanyuan.trade.api.InvoiceSourceApi;
+import com.yuanyuan.trade.api.OrderStatus;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 开票申请与对账推进（中国站 C3-4c，变更 cn-#39）。
+ *
+ * <p>{@link #reconcile} 在申请行锁内比较“有效蓝票”与“当前应开”，决定开蓝票、红冲、无需开票或等待；只写状态与记录，不调服务商——提交与查询由
+ * {@link InvoiceProcessor} 在事务外进行。同一申请同时最多一张在途记录（current_record_no），在途记录结束后再对账一次，退款与改抬头不会丢。
+ */
+@Service
+class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
+
+    private static final Logger log = LoggerFactory.getLogger(InvoiceService.class);
+    static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final InvoiceRequestMapper requests;
+    private final InvoiceRecordMapper records;
+    private final InvoiceSourceApi trade;
+    private final InvoiceChannelApi channel;
+    private final InvoiceSettings settings;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    InvoiceService(
+            InvoiceRequestMapper requests,
+            InvoiceRecordMapper records,
+            InvoiceSourceApi trade,
+            InvoiceChannelApi channel,
+            InvoiceSettings settings,
+            ApplicationEventPublisher events,
+            Clock clock) {
+        this.requests = requests;
+        this.records = records;
+        this.trade = trade;
+        this.channel = channel;
+        this.settings = settings;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    // ---------------------------------------------------------------- 买家
+
+    @Override
+    public boolean enabled() {
+        return settings.enabled();
+    }
+
+    @Override
+    @Transactional
+    public InvoiceView apply(long userId, String orderNo, InvoiceTitleInput title) {
+        requireEnabled();
+        InvoiceSourceApi.InvoiceSource src = ownedSource(userId, orderNo);
+        if (src.status() == OrderStatus.WAIT_PAY || src.status() == OrderStatus.CLOSED) {
+            throw new BizException(InvoiceError.INVOICE_ORDER_NOT_ELIGIBLE);
+        }
+        InvoiceTitles.Normalized t = InvoiceTitles.normalize(title);
+        LocalDateTime now = now();
+        InvoiceRequestRow r = requests.lockByOrder(orderNo);
+        if (r == null) {
+            r = new InvoiceRequestRow();
+            r.orderNo = src.orderNo();
+            r.parentOrderNo = src.parentOrderNo();
+            r.userId = src.userId();
+            r.bizCode = src.bizCode();
+            fill(r, t);
+            r.status = InvoiceStatus.PENDING.name();
+            r.createdAt = now;
+            r.updatedAt = now;
+            try {
+                requests.insert(r);
+            } catch (DuplicateKeyException e) {
+                // 并发首次申请：另一请求已插入，按修改抬头处理
+                r = requests.lockByOrder(orderNo);
+                changeTitle(r, t, now);
+            }
+        } else {
+            changeTitle(r, t, now);
+        }
+        reconcileLocked(requests.lockByOrder(orderNo));
+        return view(requests.findByOrder(orderNo), false);
+    }
+
+    private void changeTitle(InvoiceRequestRow r, InvoiceTitles.Normalized t, LocalDateTime now) {
+        InvoiceStatus st = InvoiceStatus.valueOf(r.status);
+        if (st == InvoiceStatus.ISSUING || st == InvoiceStatus.RED_MANUAL) {
+            throw new BizException(InvoiceError.INVOICE_BUSY);
+        }
+        if (InvoiceTitles.same(r, t)) {
+            return;
+        }
+        boolean issued = records.activeBlue(r.id) != null;
+        if (issued && r.titleChanges >= 1) {
+            throw new BizException(InvoiceError.INVOICE_TITLE_CHANGE_LIMIT);
+        }
+        fill(r, t);
+        r.titleChanges = issued ? r.titleChanges + 1 : r.titleChanges;
+        r.updatedAt = now;
+        if (requests.updateTitle(r) == 0) {
+            throw new IllegalStateException("invoice request changed concurrently: " + r.orderNo);
+        }
+        if (st == InvoiceStatus.FAILED || st == InvoiceStatus.CANCELED) {
+            // 改了抬头即重新对账（失败原因若是抬头被服务商拒绝，改后自动重提）
+            requests.transition(r.id, r.version + 1, InvoiceStatus.PENDING.name(), null, null, now);
+        }
+    }
+
+    private static void fill(InvoiceRequestRow r, InvoiceTitles.Normalized t) {
+        r.special = t.special();
+        r.titleType = t.company() ? "COMPANY" : "PERSONAL";
+        r.titleName = t.name();
+        r.taxNo = t.taxNo();
+        r.address = t.address();
+        r.phone = t.phone();
+        r.bankName = t.bankName();
+        r.bankAccount = t.bankAccount();
+        r.mobile = t.mobile();
+        r.email = t.email();
+    }
+
+    @Override
+    public InvoiceView get(long userId, String orderNo) {
+        requireEnabled();
+        InvoiceRequestRow r = requests.findByOrder(orderNo);
+        if (r == null || r.userId != userId) {
+            throw new BizException(InvoiceError.INVOICE_NOT_FOUND);
+        }
+        return view(r, false);
+    }
+
+    @Override
+    public List<InvoiceView> list(long userId, int limit) {
+        requireEnabled();
+        return requests.listByUser(userId, Math.clamp(limit, 1, 100)).stream()
+                .map(r -> view(r, false))
+                .toList();
+    }
+
+    // ---------------------------------------------------------------- 后台
+
+    @Override
+    public List<InvoiceView> list(InvoiceStatus status, String orderNo, int limit) {
+        String no = orderNo == null || orderNo.isBlank() ? null : orderNo.strip();
+        return requests.list(status == null ? null : status.name(), no, Math.clamp(limit, 1, 200)).stream()
+                .map(r -> view(r, true))
+                .toList();
+    }
+
+    @Override
+    public InvoiceView get(String orderNo) {
+        InvoiceRequestRow r = requests.findByOrder(orderNo);
+        if (r == null) {
+            throw new BizException(InvoiceError.INVOICE_NOT_FOUND);
+        }
+        return view(r, true);
+    }
+
+    @Override
+    @Transactional
+    public InvoiceView retry(String orderNo, long operatorId) {
+        InvoiceRequestRow r = requests.lockByOrder(orderNo);
+        if (r == null) {
+            throw new BizException(InvoiceError.INVOICE_NOT_FOUND);
+        }
+        if (!InvoiceStatus.FAILED.name().equals(r.status)) {
+            throw new BizException(InvoiceError.INVOICE_NOT_RETRYABLE);
+        }
+        LocalDateTime now = now();
+        InvoiceRecordRow rec = r.currentRecordNo == null ? null : records.find(r.currentRecordNo);
+        if (rec != null && "FAILED".equals(rec.status) && InvoiceProcessor.TIMEOUT.equals(rec.reasonCode)) {
+            // 查询超时：服务商可能已开具，继续按原请求号查，不换号重提
+            rec.status = "PROCESSING";
+            rec.polls = 0;
+            rec.nextRetryAt = now;
+            rec.updatedAt = now;
+            records.update(rec);
+            requests.transition(r.id, r.version, InvoiceStatus.ISSUING.name(), rec.recordNo, null, now);
+        } else {
+            requests.transition(r.id, r.version, InvoiceStatus.PENDING.name(), null, null, now);
+            reconcileLocked(requests.lockByOrder(orderNo));
+        }
+        log.info("invoice retried: order={}, operator={}", orderNo, operatorId);
+        return view(requests.findByOrder(orderNo), true);
+    }
+
+    @Override
+    @Transactional
+    public InvoiceView confirmManualRed(String recordNo, String redInvoiceNo, long operatorId) {
+        String no = redInvoiceNo == null ? "" : redInvoiceNo.strip();
+        if (!no.matches("[0-9A-Za-z]{8,32}")) {
+            throw new BizException(InvoiceError.INVOICE_RED_NO_INVALID);
+        }
+        InvoiceRecordRow red = records.find(recordNo);
+        if (red == null) {
+            throw new BizException(InvoiceError.INVOICE_NOT_FOUND);
+        }
+        InvoiceRequestRow r = requests.lockByOrder(red.orderNo);
+        red = records.find(recordNo);
+        if (red.blue() || !"RED_MANUAL".equals(red.status)) {
+            throw new BizException(InvoiceError.INVOICE_NOT_MANUAL_RED);
+        }
+        LocalDateTime now = now();
+        red.status = "ISSUED";
+        red.invoiceNo = no;
+        red.issuedAt = now;
+        red.operatorId = operatorId;
+        red.nextRetryAt = null;
+        red.updatedAt = now;
+        if (records.update(red) == 0) {
+            throw new IllegalStateException("invoice record changed concurrently: " + recordNo);
+        }
+        redIssued(r, red, true, now);
+        log.info("invoice manual red confirmed: record={}, operator={}", recordNo, operatorId);
+        return view(requests.findByOrder(red.orderNo), true);
+    }
+
+    // ---------------------------------------------------------------- 对账
+
+    /** 子单完成、退款、在途记录结束后调用；没有申请时什么也不做。须在事务里。 */
+    @Transactional
+    public void reconcile(String orderNo) {
+        InvoiceRequestRow r = requests.lockByOrder(orderNo);
+        if (r != null) {
+            reconcileLocked(r);
+        }
+    }
+
+    /** 已持有申请行锁。 */
+    void reconcileLocked(InvoiceRequestRow r) {
+        InvoiceStatus st = InvoiceStatus.valueOf(r.status);
+        if (st == InvoiceStatus.ISSUING || st == InvoiceStatus.RED_MANUAL || st == InvoiceStatus.FAILED) {
+            // 在途记录结束、运营回填或重试后会再对账
+            return;
+        }
+        InvoiceSourceApi.InvoiceSource src = trade.source(r.orderNo);
+        InvoicePlan.Target target = InvoicePlan.target(
+                src.lines().stream()
+                        .map(l -> new InvoicePlan.SourceLine(
+                                l.title(),
+                                l.taxCode(),
+                                l.quantity(),
+                                l.remainingQuantity(),
+                                l.net().amount(),
+                                l.taxRate()))
+                        .toList(),
+                src.freightNet().amount(),
+                src.freightTaxRate(),
+                settings.freightTaxCode());
+        InvoiceRecordRow blue = records.activeBlue(r.id);
+        InvoicePlan.Decision d = InvoicePlan.decide(
+                src.status() == OrderStatus.COMPLETED,
+                src.status() == OrderStatus.CLOSED,
+                blue == null ? null : new InvoicePlan.ActiveBlue(blue.amount, blue.titleRev),
+                r.titleRev,
+                target);
+        LocalDateTime now = now();
+        switch (d.step()) {
+            case WAIT -> moveTo(r, InvoiceStatus.PENDING, null, null, now);
+            case MATCHED -> moveTo(r, InvoiceStatus.ISSUED, null, null, now);
+            case CANCEL -> moveTo(r, InvoiceStatus.CANCELED, null, null, now);
+            case FAIL -> {
+                log.warn("invoice cannot be issued: order={}, reason={}", r.orderNo, d.reason());
+                moveTo(r, InvoiceStatus.FAILED, null, d.reason(), now);
+            }
+            case ISSUE -> {
+                InvoiceRecordRow rec = newRecord(r, "BLUE", now);
+                rec.amount = target.total();
+                rec.taxAmount = target.totalTax();
+                rec.linesJson = JSON.writeValueAsString(target.lines());
+                rec.titleRev = r.titleRev;
+                rec.status = "SUBMITTING";
+                rec.nextRetryAt = now;
+                records.insert(rec);
+                moveTo(r, InvoiceStatus.ISSUING, rec.recordNo, null, now);
+            }
+            case RED -> {
+                InvoiceRecordRow rec = newRecord(r, "RED", now);
+                rec.originalRecordNo = blue.recordNo;
+                rec.redOf = blue.recordNo;
+                rec.redReason = d.reason();
+                rec.special = blue.special;
+                rec.titleRev = blue.titleRev;
+                rec.amount = blue.amount;
+                rec.taxAmount = blue.taxAmount;
+                boolean auto = channel.redSupported();
+                rec.status = auto ? "SUBMITTING" : "RED_MANUAL";
+                rec.nextRetryAt = auto ? now : null;
+                records.insert(rec);
+                moveTo(r, auto ? InvoiceStatus.ISSUING : InvoiceStatus.RED_MANUAL, rec.recordNo, null, now);
+                if (!auto) {
+                    log.warn("invoice red needs manual reversal: order={}, blue={}", r.orderNo, blue.recordNo);
+                }
+            }
+        }
+    }
+
+    private InvoiceRecordRow newRecord(InvoiceRequestRow r, String type, LocalDateTime now) {
+        InvoiceRecordRow rec = new InvoiceRecordRow();
+        int seq = records.countByRequest(r.id) + 1;
+        rec.recordNo = "IV" + r.id + (type.equals("BLUE") ? "B" : "R") + seq;
+        rec.requestId = r.id;
+        rec.orderNo = r.orderNo;
+        rec.type = type;
+        rec.special = r.special;
+        rec.currency = SiteContext.currencyCode();
+        rec.createdAt = now;
+        rec.updatedAt = now;
+        return rec;
+    }
+
+    private void moveTo(
+            InvoiceRequestRow r, InvoiceStatus to, String currentRecordNo, String failReason, LocalDateTime now) {
+        if (to.name().equals(r.status)
+                && Objects.equals(currentRecordNo, r.currentRecordNo)
+                && Objects.equals(failReason, r.failReason)) {
+            return;
+        }
+        if (requests.transition(r.id, r.version, to.name(), currentRecordNo, failReason, now) == 0) {
+            throw new IllegalStateException("invoice request changed concurrently: " + r.orderNo);
+        }
+        r.version = r.version + 1;
+        r.status = to.name();
+        r.currentRecordNo = currentRecordNo;
+        r.failReason = failReason;
+    }
+
+    // ---------------------------------------------------------------- 记录结束（InvoiceProcessor 在申请行锁内调用）
+
+    /** 蓝票开具：发事件，清在途，再对账（开具期间可能有退款或改抬头）。 */
+    void blueIssued(InvoiceRequestRow r, InvoiceRecordRow blue, LocalDateTime now) {
+        publish(new InvoiceIssued(
+                DomainEvent.newEventId(),
+                blue.recordNo,
+                clock.instant(),
+                r.orderNo,
+                r.userId,
+                blue.invoiceNo,
+                blue.amount,
+                blue.taxAmount,
+                blue.currency,
+                Boolean.TRUE.equals(blue.special),
+                instant(blue.issuedAt),
+                r.bizCode));
+        moveTo(r, InvoiceStatus.PENDING, null, null, now);
+        reconcileLocked(r);
+    }
+
+    /** 红票开具（服务商或人工回填）：原蓝票记 REVERSED，发事件，清在途，按剩余金额再对账。 */
+    void redIssued(InvoiceRequestRow r, InvoiceRecordRow red, boolean manual, LocalDateTime now) {
+        InvoiceRecordRow blue = records.find(red.originalRecordNo);
+        blue.status = "REVERSED";
+        blue.updatedAt = now;
+        if (records.update(blue) == 0) {
+            throw new IllegalStateException("invoice blue changed concurrently: " + blue.recordNo);
+        }
+        publish(new InvoiceReversed(
+                DomainEvent.newEventId(),
+                red.recordNo,
+                clock.instant(),
+                r.orderNo,
+                r.userId,
+                blue.invoiceNo,
+                red.invoiceNo,
+                red.redReason,
+                manual,
+                r.bizCode));
+        moveTo(r, InvoiceStatus.PENDING, null, null, now);
+        reconcileLocked(r);
+    }
+
+    /** 记录失败：申请转 FAILED 等运营处理（current_record_no 保留指向失败记录）。 */
+    void recordFailed(InvoiceRequestRow r, InvoiceRecordRow rec, LocalDateTime now) {
+        moveTo(r, InvoiceStatus.FAILED, rec.recordNo, rec.reasonCode, now);
+    }
+
+    private void publish(DomainEvent e) {
+        events.publishEvent(e);
+    }
+
+    // ---------------------------------------------------------------- 视图
+
+    private InvoiceView view(InvoiceRequestRow r, boolean admin) {
+        List<InvoiceView.RecordView> recs = records.byRequest(r.id).stream()
+                .filter(x -> admin || "ISSUED".equals(x.status) || "REVERSED".equals(x.status))
+                .map(x -> new InvoiceView.RecordView(
+                        x.recordNo,
+                        x.type,
+                        x.originalRecordNo,
+                        x.redReason,
+                        x.status,
+                        Money.of(x.amount, java.util.Currency.getInstance(x.currency)),
+                        Money.of(x.taxAmount, java.util.Currency.getInstance(x.currency)),
+                        x.invoiceNo,
+                        instant(x.issuedAt),
+                        x.pdfUrl,
+                        x.ofdUrl,
+                        admin ? x.reasonCode : null,
+                        admin ? x.attempts : 0,
+                        admin ? instant(x.nextRetryAt) : null))
+                .toList();
+        return new InvoiceView(
+                r.orderNo,
+                r.parentOrderNo,
+                InvoiceStatus.valueOf(r.status),
+                r.company(),
+                Boolean.TRUE.equals(r.special),
+                admin ? InvoiceTitles.maskName(r.titleName) : r.titleName,
+                admin ? InvoiceTitles.maskTaxNo(r.taxNo) : r.taxNo,
+                r.titleChanges,
+                admin ? r.failReason : null,
+                instant(r.createdAt),
+                recs);
+    }
+
+    // ---------------------------------------------------------------- 工具
+
+    private void requireEnabled() {
+        if (!settings.enabled()) {
+            throw new BizException(InvoiceError.INVOICE_DISABLED);
+        }
+    }
+
+    private InvoiceSourceApi.InvoiceSource ownedSource(long userId, String orderNo) {
+        InvoiceSourceApi.InvoiceSource src;
+        try {
+            src = trade.source(orderNo);
+        } catch (BizException e) {
+            throw new BizException(InvoiceError.INVOICE_ORDER_NOT_FOUND);
+        }
+        if (src.userId() != userId) {
+            throw new BizException(InvoiceError.INVOICE_ORDER_NOT_FOUND);
+        }
+        return src;
+    }
+
+    LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+
+    static Instant instant(LocalDateTime t) {
+        return t == null ? null : t.toInstant(ZoneOffset.UTC);
+    }
+}

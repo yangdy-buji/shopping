@@ -30,6 +30,7 @@ class ModularityTest {
             "growth",
             "b2b",
             "chat",
+            "invoice",
             "user",
             "merchant",
             "product",

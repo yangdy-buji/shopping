@@ -144,6 +144,9 @@ export const AUDIT_ACTION: Record<string, string> = {
   "payment:refund:offline-review": t("退款：复核线下退款"),
   "payment:refund:retry": t("退款：重试"),
   "payment:shipping-upload:retry": t("小程序发货信息：重新上传"),
+  // 电子发票（中国站 cn-#39）
+  "invoice:manual-red": t("电子发票：回填人工红冲"),
+  "invoice:retry": t("电子发票：重试"),
   // 隐私
   "privacy:consent-config:update": t("同意设置：修改"),
   "privacy:consent:view": t("同意记录：查询"),

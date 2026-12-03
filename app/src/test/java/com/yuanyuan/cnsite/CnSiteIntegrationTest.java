@@ -522,6 +522,15 @@ class CnSiteIntegrationTest {
     org.springframework.context.ApplicationEventPublisher publisher;
 
     @Autowired
+    com.yuanyuan.invoice.api.InvoiceBuyerApi invoiceBuyer;
+
+    @Autowired
+    com.yuanyuan.invoice.api.InvoiceAdminApi invoiceAdmin;
+
+    @Autowired
+    com.yuanyuan.invoice.application.InvoiceProcessor invoiceProcessor;
+
+    @Autowired
     org.springframework.transaction.support.TransactionTemplate tx;
 
     @LocalServerPort
@@ -1190,6 +1199,220 @@ class CnSiteIntegrationTest {
                 .as("every request is signed with the app secret")
                 .isZero();
         assertThat(NUONUO_TOKENS.get() - tokensBefore).as("token fetched once").isEqualTo(1);
+    }
+
+    /**
+     * 电子发票（C3-4c，cn-#39）：买家对未完成的子单申请开票时只登记；子单完成后开蓝票（行税额按净额重算，运费行用运行参数里的运费税码），
+     * 经真实诺诺接入包与桩提交、查询到已开具；部分退款后应先红冲——诺诺包不支持红冲，转待人工，运营回填红票号码后按剩余金额重开；
+     * 开具后改一次抬头同样红冲重开，第二次改被拒绝。
+     */
+    @Test
+    void invoiceIsIssuedAfterCompletionAndReissuedAfterRefundAndTitleChange() {
+        java.util.Currency cny = java.util.Currency.getInstance("CNY");
+        long user = 990_301L;
+        String parent = "PCNINV1";
+        String order = "OCNINV1";
+        String paidAt = "2026-12-01 02:00:00.000";
+        // 运费税码：格式错误在保存时拒绝
+        int version = configAdmin.listConfigs().stream()
+                .filter(c -> c.key().equals("invoice.freight-tax-code"))
+                .findFirst()
+                .orElseThrow()
+                .version();
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> configAdmin.updateConfig(new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand(
+                                "invoice.freight-tax-code", "30404", version, 1L)))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("CONFIG_VALUE_INVALID"));
+        configAdmin.updateConfig(new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand(
+                "invoice.freight-tax-code", "3040408020000000000", version, 1L));
+
+        jdbc.sql("INSERT INTO parent_order (id, parent_order_no, user_id, source, total_item_amount, total_pay_amount,"
+                        + " pay_status, pay_no, pay_deadline, paid_at, submit_token, created_at, updated_at)"
+                        + " VALUES (990301, ?, ?, 'CART', 113.00, 123.00, 'PAID', 'PAYINV1', ?, ?, 'stINV1', ?, ?)")
+                .params(parent, user, paidAt, paidAt, paidAt, paidAt)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, biz_code, fulfillment_type,"
+                                + " split_key, warehouse_id, delivery_by, status, flow_code, order_flow_type, flow_version, stage,"
+                                + " stage_entered_at, item_amount, freight_amount, pay_amount, pay_no, paid_at, receiver_snapshot,"
+                                + " freight_tax_rate, included_freight_tax, created_at, updated_at) VALUES (990301, ?, ?, ?, 1, 1,"
+                                + " 'self.vsshop.2c', 'PHYSICAL', 'g', 1, 'PLATFORM', 'SHIPPED', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1,"
+                                + " 'SHIPPED', ?, 113.00, 10.00, 123.00, 'PAYINV1', ?, '{}', 0.0900, 0.83, ?, ?)")
+                .params(order, parent, user, paidAt, paidAt, paidAt, paidAt)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title, tax_code,"
+                                + " product_snapshot, offer_snapshot, unit_price, regular_price, price_source, price_version, quantity,"
+                                + " item_amount, discount_amount, tax_amount, included_tax_amount, tax_rate, pay_amount, after_sale_policy,"
+                                + " created_at, updated_at) VALUES (990301, ?, 1, 1, 1, 'GOODS', '保温杯', '1090511010000000000', '{}', '{}',"
+                                + " 56.50, 56.50, 'LIST', 1, 2, 113.00, 0.00, 0.00, 13.00, 0.1300, 113.00, '{}', ?, ?)")
+                .params(order, paidAt, paidAt)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO order_amount_detail (id, parent_order_no, order_no, item_id, type, amount, bearer, source_id,"
+                                + " created_at) VALUES (990301, ?, ?, NULL, 'FREIGHT', 10.00, NULL, '', UTC_TIMESTAMP(3))")
+                .params(parent, order)
+                .update();
+        var personal = new com.yuanyuan.invoice.api.InvoiceTitleInput(
+                false, false, "张三", null, null, null, null, null, "13800001111", null);
+        java.util.function.Supplier<com.yuanyuan.invoice.api.InvoiceView> admin = () -> invoiceAdmin.get(order);
+        Runnable dueNow =
+                () -> jdbc.sql("UPDATE invoice_record SET next_retry_at = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND"
+                                + " WHERE order_no = :o AND status IN ('SUBMITTING', 'PROCESSING')")
+                        .param("o", order)
+                        .update();
+        java.util.function.Function<String, com.yuanyuan.invoice.api.InvoiceView.RecordView> record =
+                no -> admin.get().records().stream()
+                        .filter(r -> r.recordNo().equals(no))
+                        .findFirst()
+                        .orElseThrow();
+
+        // 未完成：只登记，不开具；不是本人的子单 404
+        var v = invoiceBuyer.apply(user, order, personal);
+        assertThat(v.status()).isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.PENDING);
+        assertThat(v.records()).isEmpty();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> invoiceBuyer.apply(user + 1, order, personal))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("INVOICE_ORDER_NOT_FOUND"));
+
+        // 子单完成 → 开蓝票（监听器只建记录，任务提交）
+        jdbc.sql("UPDATE trade_order SET status = 'COMPLETED', stage = 'COMPLETED', completed_at = UTC_TIMESTAMP(3)"
+                        + " WHERE order_no = :o")
+                .param("o", order)
+                .update();
+        tx.executeWithoutResult(s -> publisher.publishEvent(new com.yuanyuan.events.trade.OrderCompleted(
+                com.yuanyuan.common.DomainEvent.newEventId(),
+                order,
+                Instant.now(),
+                parent,
+                user,
+                1L,
+                "AUTO",
+                Instant.now(),
+                com.yuanyuan.common.model.DeliveryBy.PLATFORM,
+                Instant.now(),
+                List.of(),
+                "self.vsshop.2c")));
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(10))
+                .untilAsserted(() ->
+                        assertThat(admin.get().status()).isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.ISSUING));
+        String blue1 = admin.get().records().getFirst().recordNo();
+        assertThat(blue1).endsWith("B1");
+        assertThat(invoiceProcessor.processDue()).isEqualTo(1);
+        assertThat(NUONUO_ISSUES.getLast())
+                .contains("\"orderNo\":\"" + blue1 + "\"")
+                .contains("\"buyerName\":\"张三\"")
+                .contains("\"goodsCode\":\"1090511010000000000\"")
+                .contains("\"goodsCode\":\"3040408020000000000\"")
+                .contains("\"tax\":\"13.00\"")
+                .contains("\"tax\":\"0.83\"");
+        assertThat(record.apply(blue1).status()).isEqualTo("PROCESSING");
+        dueNow.run();
+        assertThat(invoiceProcessor.processDue()).isEqualTo(1);
+        var issued = invoiceBuyer.get(user, order);
+        assertThat(issued.status()).isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.ISSUED);
+        assertThat(issued.titleName()).isEqualTo("张三");
+        assertThat(issued.records()).singleElement().satisfies(r -> {
+            assertThat(r.invoiceNo()).isEqualTo("26440000000012345678");
+            assertThat(r.pdfUrl()).isEqualTo("https://inv.example.cn/a.pdf");
+            assertThat(r.amount()).isEqualTo(com.yuanyuan.common.Money.of("123.00", cny));
+        });
+        assertThat(admin.get().titleName()).as("admin view is masked").isEqualTo("张***");
+
+        // 部分退款（退 1 件）→ 先红冲；诺诺不支持红冲 → 待人工，开具中不能改抬头
+        jdbc.sql("UPDATE order_item SET refunded_amount = 56.50, refunded_quantity = 1 WHERE item_id = 990301")
+                .update();
+        tx.executeWithoutResult(s -> publisher.publishEvent(new com.yuanyuan.events.aftersale.AftersaleRefunded(
+                com.yuanyuan.common.DomainEvent.newEventId(),
+                "ASINV1",
+                Instant.now(),
+                "ASINV1",
+                order,
+                parent,
+                user,
+                1L,
+                "RFINV1",
+                com.yuanyuan.common.Money.of("56.50", cny),
+                com.yuanyuan.common.Money.zero(cny),
+                com.yuanyuan.common.Money.zero(cny),
+                List.of(),
+                com.yuanyuan.common.Money.zero(cny),
+                com.yuanyuan.common.Money.zero(cny),
+                com.yuanyuan.common.Money.zero(cny),
+                "BUYER",
+                true,
+                List.of(),
+                List.of(),
+                "REFUND_ONLY_SHIPPED",
+                null,
+                false,
+                "OTHER",
+                "self.vsshop.2c")));
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(10))
+                .untilAsserted(() ->
+                        assertThat(admin.get().status()).isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.RED_MANUAL));
+        var red1 = admin.get().records().getFirst();
+        assertThat(red1.type()).isEqualTo("RED");
+        assertThat(red1.status()).isEqualTo("RED_MANUAL");
+        assertThat(red1.redReason()).isEqualTo("RETURN");
+        assertThat(red1.originalRecordNo()).isEqualTo(blue1);
+        assertThat(invoiceAdmin.list(com.yuanyuan.invoice.api.InvoiceStatus.RED_MANUAL, null, 50))
+                .extracting(com.yuanyuan.invoice.api.InvoiceView::orderNo)
+                .contains(order);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> invoiceBuyer.apply(
+                        user,
+                        order,
+                        new com.yuanyuan.invoice.api.InvoiceTitleInput(
+                                false, false, "李四", null, null, null, null, null, null, null)))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("INVOICE_BUSY"));
+
+        // 运营在诺诺后台红冲后回填 → 原蓝票已冲，按剩余 66.50（56.50 + 运费 10）重开
+        invoiceAdmin.confirmManualRed(red1.recordNo(), "26440000000099990001", 7L);
+        assertThat(record.apply(blue1).status()).isEqualTo("REVERSED");
+        assertThat(record.apply(red1.recordNo()).invoiceNo()).isEqualTo("26440000000099990001");
+        var blue2 = admin.get().records().getFirst();
+        assertThat(blue2.type()).isEqualTo("BLUE");
+        assertThat(blue2.amount()).isEqualTo(com.yuanyuan.common.Money.of("66.50", cny));
+        assertThat(invoiceProcessor.processDue()).isEqualTo(1);
+        assertThat(NUONUO_ISSUES.getLast())
+                .contains("\"orderNo\":\"" + blue2.recordNo() + "\"")
+                .contains("\"tax\":\"6.50\"");
+        dueNow.run();
+        invoiceProcessor.processDue();
+        assertThat(admin.get().status()).isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.ISSUED);
+
+        // 开具后改一次抬头（换单位）→ 红冲（WRONG_ISSUE）重开；第二次改被拒绝
+        var company = new com.yuanyuan.invoice.api.InvoiceTitleInput(
+                true, false, "某某科技有限公司", "91310000MA1K2L3X4Y", null, null, null, null, null, "fin@example.cn");
+        assertThat(invoiceBuyer.apply(user, order, company).status())
+                .isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.RED_MANUAL);
+        var red2 = admin.get().records().getFirst();
+        assertThat(red2.redReason()).isEqualTo("WRONG_ISSUE");
+        invoiceAdmin.confirmManualRed(red2.recordNo(), "26440000000099990002", 7L);
+        invoiceProcessor.processDue();
+        assertThat(NUONUO_ISSUES.getLast())
+                .contains("\"buyerName\":\"某某科技有限公司\"")
+                .contains("\"buyerTaxNum\":\"91310000MA1K2L3X4Y\"");
+        dueNow.run();
+        invoiceProcessor.processDue();
+        var done = invoiceBuyer.get(user, order);
+        assertThat(done.status()).isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.ISSUED);
+        assertThat(done.titleChanges()).isEqualTo(1);
+        assertThat(done.records())
+                .extracting(com.yuanyuan.invoice.api.InvoiceView.RecordView::status)
+                .containsExactly("ISSUED", "ISSUED", "REVERSED", "ISSUED", "REVERSED");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> invoiceBuyer.apply(user, order, personal))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("INVOICE_TITLE_CHANGE_LIMIT"));
+        assertThat(NUONUO_BAD_SIGNS.get()).isZero();
     }
 
     /**

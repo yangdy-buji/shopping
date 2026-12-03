@@ -158,6 +158,9 @@ shop:
     # 物流提供方（cn-#33）：美国站缺省 easypost；中国站只启用 kdniao（不带提供方的调用都走它）
     logistics:
       providers: kdniao
+  # 电子发票（C3-4c，cn-#39）：买家对子单申请开票，子单完成后经 channel-tax 的发票服务商（诺诺）开具；缺省跟随 shop.site.tax-inclusive
+  invoice:
+    enabled: true
   # 买家登录方式（cn-#12、cn-#27、cn-#28）：中国站手机号验证码与微信登录；站点设置接口下发同一列表，未开放的方式接口拒绝
   # 微信 AppID 与密钥见 application.yml 的 shop.wechat（环境变量 WECHAT_*）
   auth:

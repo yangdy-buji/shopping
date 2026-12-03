@@ -132,7 +132,7 @@ export interface paths {
             cookie?: never;
         };
         /** 我的资料 */
-        get: operations["get"];
+        get: operations["get_1"];
         /** 修改资料（昵称 1–50 字符，去首尾空白；与当前值相同不写库）；不合规 400 USER_PROFILE_INVALID */
         put: operations["update_1"];
         post?: never;
@@ -150,7 +150,7 @@ export interface paths {
             cookie?: never;
         };
         /** 我受召回影响的商品（含已系统退款与已领取的） */
-        get: operations["list_8"];
+        get: operations["list_9"];
         put?: never;
         post?: never;
         delete?: never;
@@ -311,7 +311,7 @@ export interface paths {
         get: operations["list_1"];
         put?: never;
         /** 申请售后（政策内自动批准并给出退货方式；政策外转客服审核） */
-        post: operations["apply"];
+        post: operations["apply_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -956,7 +956,7 @@ export interface paths {
             cookie?: never;
         };
         /** 购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车 */
-        get: operations["list_7"];
+        get: operations["list_8"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1226,7 +1226,7 @@ export interface paths {
             cookie?: never;
         };
         /** 刷新结算页：按会话输入与最新价格、库存重算（过期 CHECKOUT_SESSION_EXPIRED，details.source） */
-        get: operations["get_1"];
+        get: operations["get_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1737,7 +1737,7 @@ export interface paths {
             cookie?: never;
         };
         /** 站内信列表（新到旧，size ≤ 50） */
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1790,6 +1790,41 @@ export interface paths {
         /** 未读站内信数（顶栏角标） */
         get: operations["unread"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的开票申请，新的在前（limit 1–100，缺省 20） */
+        get: operations["list_6"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/invoices/{orderNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单的开票申请与已开具的发票（含 PDF / OFD 下载地址）；没有申请 INVOICE_NOT_FOUND */
+        get: operations["get"];
+        /** 申请开票或修改抬头：子单已付款、未关闭（INVOICE_ORDER_NOT_ELIGIBLE）；子单完成后开具。开具后最多改一次抬头（INVOICE_TITLE_CHANGE_LIMIT，先红冲再重开）；开具中不能改（INVOICE_BUSY）。单位抬头须 15–20 位税号，专票只能单位抬头（INVOICE_TITLE_INVALID） */
+        put: operations["apply"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3783,6 +3818,34 @@ export interface components {
         InvitationSetting: {
             optedOut?: boolean;
         };
+        InvoiceTitleInput: {
+            address?: string;
+            bankAccount?: string;
+            bankName?: string;
+            company?: boolean;
+            email?: string;
+            mobile?: string;
+            name?: string;
+            phone?: string;
+            special?: boolean;
+            taxNo?: string;
+        };
+        InvoiceView: {
+            company?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+            failReason?: string;
+            orderNo?: string;
+            parentOrderNo?: string;
+            records?: components["schemas"]["RecordView"][];
+            special?: boolean;
+            /** @enum {string} */
+            status?: "PENDING" | "ISSUING" | "ISSUED" | "RED_MANUAL" | "FAILED" | "CANCELED";
+            taxNo?: string;
+            /** Format: int32 */
+            titleChanges?: number;
+            titleName?: string;
+        };
         ItemCard: {
             brandName?: string;
             familyId?: string;
@@ -3857,6 +3920,22 @@ export interface components {
         MergeViewsResponse: {
             /** Format: int32 */
             merged?: number;
+        };
+        Money: {
+            amount?: number;
+            currency?: {
+                currencyCode?: string;
+                /** Format: int32 */
+                defaultFractionDigits?: number;
+                displayName?: string;
+                /** Format: int32 */
+                numericCode?: number;
+                numericCodeAsString?: string;
+                symbol?: string;
+            };
+            negative?: boolean;
+            positive?: boolean;
+            zero?: boolean;
         };
         MoneyDto: {
             amount?: string;
@@ -4384,6 +4463,25 @@ export interface components {
         };
         RecentViewList: {
             items?: components["schemas"]["RecentViewItem"][];
+        };
+        RecordView: {
+            amount?: components["schemas"]["Money"];
+            /** Format: int32 */
+            attempts?: number;
+            invoiceNo?: string;
+            /** Format: date-time */
+            issuedAt?: string;
+            /** Format: date-time */
+            nextRetryAt?: string;
+            ofdUrl?: string;
+            originalRecordNo?: string;
+            pdfUrl?: string;
+            reasonCode?: string;
+            recordNo?: string;
+            redReason?: string;
+            status?: string;
+            taxAmount?: components["schemas"]["Money"];
+            type?: string;
         };
         RecordViewRequest: {
             productId?: string;
@@ -5086,7 +5184,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -5130,7 +5228,7 @@ export interface operations {
             };
         };
     };
-    list_8: {
+    list_9: {
         parameters: {
             query?: {
                 recallNo?: string;
@@ -5472,7 +5570,7 @@ export interface operations {
             };
         };
     };
-    apply: {
+    apply_1: {
         parameters: {
             query?: never;
             header?: {
@@ -6362,7 +6460,7 @@ export interface operations {
             };
         };
     };
-    list_7: {
+    list_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -6706,7 +6804,7 @@ export interface operations {
             };
         };
     };
-    get_1: {
+    get_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -7472,7 +7570,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_7: {
         parameters: {
             query?: {
                 unreadOnly?: boolean;
@@ -7557,6 +7655,76 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["UnreadCount"];
+                };
+            };
+        };
+    };
+    list_6: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvoiceView"][];
+                };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvoiceView"];
+                };
+            };
+        };
+    };
+    apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceTitleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvoiceView"];
                 };
             };
         };

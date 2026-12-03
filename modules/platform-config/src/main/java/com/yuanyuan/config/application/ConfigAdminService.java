@@ -41,6 +41,9 @@ class ConfigAdminService implements ConfigAdminApi {
     static final java.util.Set<String> RESERVED_KEYS =
             java.util.Set.of(com.yuanyuan.config.api.SpiPackageStateApi.CONFIG_KEY);
 
+    /** 电子发票运费行税收分类编码（中国站 cn-#39；invoice 模块读同名键）。 */
+    static final String INVOICE_FREIGHT_TAX_CODE = "invoice.freight-tax-code";
+
     private final SysConfigMapper configs;
     private final FeatureFlagMapper flags;
     private final DbSysConfig sysConfig;
@@ -114,6 +117,12 @@ class ConfigAdminService implements ConfigAdminApi {
             } catch (IllegalArgumentException e) {
                 throw invalid("inclusiveTaxRates");
             }
+        }
+        if (INVOICE_FREIGHT_TAX_CODE.equals(row.configKey)
+                && !cmd.value().isBlank()
+                && !cmd.value().strip().matches("\\d{19}")) {
+            // 电子发票运费行的税收分类编码（中国站 cn-#39）：空或 19 位数字
+            throw invalid("invoiceFreightTaxCode");
         }
         String value = ConfigValues.normalize(row.valueType, cmd.value());
         int n = configs.update(
