@@ -12,7 +12,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-/** 微信支付付款人（cn-#31）：小程序端按登录用户查 openid，网页不带；买家自带的确认令牌丢弃；非微信支付原样返回。 */
+/** 微信支付付款人（cn-#31）：小程序端按登录用户查 openid，网页不带；买家自带的确认令牌丢弃；支付宝只补发起端（cn-#32）；卡与 PayPal 原样返回。 */
 class WechatPayerTest {
 
     final WechatAuthApi auth = mock(WechatAuthApi.class);
@@ -53,6 +53,19 @@ class WechatPayerTest {
 
         assertThat(c.payerOpenId()).isNull();
         assertThat(c.clientType()).isEqualTo("web");
+        verify(auth, never()).openidOf(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void alipayGetsTheClientTypeButNoOpenidOrToken() {
+        CheckoutApi.PaymentMethodConfirmation c = payer.enrich(
+                new CheckoutApi.PaymentMethodConfirmation("ALIPAY", "forged", null, false), 7L, client("miniprogram"));
+
+        assertThat(c.methodType()).isEqualTo("ALIPAY");
+        assertThat(c.clientType()).isEqualTo("miniprogram");
+        assertThat(c.payerOpenId()).isNull();
+        assertThat(c.confirmationRef()).isNull();
+        assertThat(c.present()).isTrue();
         verify(auth, never()).openidOf(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any());
     }
 

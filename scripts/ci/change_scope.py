@@ -85,7 +85,7 @@ GLOBAL_MODULES = ("modules/platform-config",)
 # app/pom.xml unpack-payment-plugins 解压到 target/payment-plugins 的接入包（application-test.yml 缺省包目录）；
 # test_change_scope.py 守护与 app/pom.xml 一致。plugins/ 下不在此列的（_template）可按「相关」处理。
 DEFAULT_LOADED_PLUGINS = (
-    "shop-plugin-payment-stripe", "shop-plugin-payment-paypal", "shop-plugin-payment-wechatpay",
+    "shop-plugin-payment-stripe", "shop-plugin-payment-paypal", "shop-plugin-payment-wechatpay", "shop-plugin-payment-alipay",
     "shop-plugin-tax-stripe", "shop-plugin-messaging-smtp",
     "shop-plugin-messaging-aliyun-sms", "shop-plugin-logistics-easypost", "shop-plugin-support-stub", "shop-plugin-ai-claude",
     "shop-plugin-analytics-posthog",

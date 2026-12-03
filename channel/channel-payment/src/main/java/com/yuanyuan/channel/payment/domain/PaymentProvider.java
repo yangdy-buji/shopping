@@ -104,5 +104,13 @@ public interface PaymentProvider {
     /**
      * @param event 标准化事件；不关心的事件类型为空（只落收件箱、不发布）
      */
-    record ParsedWebhook(String channelEventId, String rawType, ChannelEventView event) {}
+    /**
+     * @param ackBody 渠道要求的应答正文（支付宝回 {@code success}，cn-#32）；为空时 web-hook 回 JSON 回执
+     */
+    record ParsedWebhook(String channelEventId, String rawType, ChannelEventView event, String ackBody) {
+
+        public ParsedWebhook(String channelEventId, String rawType, ChannelEventView event) {
+            this(channelEventId, rawType, event, null);
+        }
+    }
 }

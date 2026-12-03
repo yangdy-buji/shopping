@@ -38,3 +38,6 @@ Webhook /webhooks/…。详见设计分页：API 与鉴权规范 §10；专题 0
 - `payment/PayPalWebhookController`：`POST /webhooks/paypal` 原样转交 PaymentWebhookApi（provider = paypal；验签在 channel-payment，失败 400，验签接口不可用 5xx）
 - `supply/SupplyWebhookController`（平台 SPI S3，platform-spi #334）：`POST /webhooks/supply/{providerCode}/{connectionId}` 原始字节与小写请求头交给 `SupplyInboxApi`（接入包验签 → 收件箱 → 应答体）；验签失败 401、供应链未开通或连接不存在 404、接入包暂不可用 503；应答体按接入包给的内容返回
 
+## 中国站 C3-2（变更 cn-#32）
+- `PaymentWebhookController`：`WebhookAck.responseBody` 不为空时回 200 text/plain 原样正文（支付宝 `success`，重复与忽略也回），否则照旧 JSON 回执；支付宝通知是表单，请求体按原始字节读
+- 测试 `payment/PaymentWebhookControllerTest`

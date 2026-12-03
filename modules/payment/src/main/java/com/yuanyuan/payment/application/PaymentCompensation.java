@@ -99,11 +99,12 @@ public class PaymentCompensation {
         }
     }
 
-    /** 没有服务端确认、等买家在前端完成的尝试（微信 JSAPI / 扫码 / App 参数包，cn-#31）：已建渠道单且未终结。 */
+    /** 没有服务端确认、等买家在前端完成的尝试（微信 JSAPI / 扫码 / App 参数包，cn-#31；支付宝跳转，cn-#32）：已建渠道单且未终结。 */
     static boolean awaitsBuyerOnFrontAction(PayTransactionRow t) {
         return t.channelPaymentId != null
                 && java.util.Set.of("CREATED", "PROCESSING").contains(t.status)
-                && java.util.Set.of("WECHAT_JSAPI", "QR_CODE", "APP_PARAMS").contains(t.frontActionType);
+                && java.util.Set.of("WECHAT_JSAPI", "QR_CODE", "APP_PARAMS", "REDIRECT_URL")
+                        .contains(t.frontActionType);
     }
 
     /** 未提交的退款重发、处理中超时的退款查询；逐条容错（同 {@link #queryStaleTxns}）。 */

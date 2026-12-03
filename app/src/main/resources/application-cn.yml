@@ -23,6 +23,8 @@ shop:
             settings:
               wechatpay:
                 connection: wechatpay-main
+              alipay:
+                connection: alipay-main
           tax:
             providers: [cn-inclusive]
           logistics:
@@ -39,6 +41,7 @@ shop:
     default-connections:
       payment:
         wechatpay: wechatpay-main
+        alipay: alipay-main
     connections:
       # 微信支付 APIv3 直连商户（C3-1b，cn-#30）：商户号、商户 API 证书序列号、AppID（缺省小程序 AppID，须与商户号绑定）与回调地址（https、无查询串）
       # 在部署环境里填；三项密钥放 secrets 文件（SHOP_SECRET_<环境>_WECHATPAY_MERCHANT_PRIVATE_KEY / _API_V3_KEY / _PUBLIC_KEY），不进仓库。
@@ -60,6 +63,25 @@ shop:
           description: ${WECHATPAY_DESCRIPTION:vsshop 订单}
           connect-timeout-ms: ${WECHATPAY_CONNECT_TIMEOUT_MS:3000}
           read-timeout-ms: ${WECHATPAY_READ_TIMEOUT_MS:10000}
+      # 支付宝开放平台（C3-2，cn-#32）：公钥模式、RSA2。AppID 与卖家 ID（2088 开头，填了就核对通知）在部署环境里填；应用私钥与支付宝公钥放 secrets 文件
+      # （SHOP_SECRET_<环境>_ALIPAY_APP_PRIVATE_KEY / _PUBLIC_KEY），不进仓库。沙箱网关 https://openapi-sandbox.dl.alipaydev.com/gateway.do。
+      # 回调地址须是外网可达的 https；return-url 是付款后浏览器回到的结果页（{parent} 换成父单号）。未配齐时 health 为 DOWN，收银台按渠道不可用处理
+      alipay-main:
+        provider: alipay
+        environment: ${ALIPAY_ENVIRONMENT:SANDBOX}
+        credentials:
+          appPrivateKey: ${ALIPAY_APP_PRIVATE_KEY_REF:secret:${shop.env}/alipay/app-private-key}
+          alipayPublicKey: ${ALIPAY_PUBLIC_KEY_REF:secret:${shop.env}/alipay/public-key}
+        settings:
+          gateway-url: ${ALIPAY_GATEWAY_URL:https://openapi.alipay.com/gateway.do}
+          app-id: ${ALIPAY_APP_ID:}
+          seller-id: ${ALIPAY_SELLER_ID:}
+          notify-url: ${ALIPAY_NOTIFY_URL:https://api.vsshop.cn/webhooks/payment/alipay/alipay-main}
+          return-url: ${ALIPAY_RETURN_URL:https://www.vsshop.cn/checkout/result?parent={parent}}
+          subject: ${ALIPAY_SUBJECT:vsshop 订单}
+          time-expire-minutes: ${ALIPAY_TIME_EXPIRE_MINUTES:30}
+          connect-timeout-ms: ${ALIPAY_CONNECT_TIMEOUT_MS:3000}
+          read-timeout-ms: ${ALIPAY_READ_TIMEOUT_MS:10000}
       # 阿里云短信（cn-#27）：签名与模板须先在阿里云控制台审核通过；templates 写“通知模板编码:阿里云模板号”，逗号分隔（如 AUTH_OTP:SMS_123456789）。
       # AccessKey 用 RAM 子账号、只授 dysms:SendSms；部署时 secrets 文件加 SHOP_SECRET_<环境>_ALIYUN_SMS_ACCESS_KEY_ID / _SECRET
       aliyun-sms-main:
@@ -74,10 +96,10 @@ shop:
           sign-name: ${ALIYUN_SMS_SIGN_NAME:}
           templates: ${ALIYUN_SMS_TEMPLATES:}
           timeout-ms: ${ALIYUN_SMS_TIMEOUT_MS:5000}
-  # 支付提供方（cn-#30）：美国站缺省 stripe,paypal；中国站加 wechatpay（支付宝随 C3-2）。stripe / paypal 的路由由 site-init 停用（cn-#29）
+  # 支付提供方（cn-#30、#32）：美国站缺省 stripe,paypal；中国站加 wechatpay、alipay。stripe / paypal 的路由由 site-init 停用（cn-#29）
   channel:
     payment:
-      providers: stripe,paypal,wechatpay
+      providers: stripe,paypal,wechatpay,alipay
   # 买家登录方式（cn-#12、cn-#27、cn-#28）：中国站手机号验证码与微信登录；站点设置接口下发同一列表，未开放的方式接口拒绝
   # 微信 AppID 与密钥见 application.yml 的 shop.wechat（环境变量 WECHAT_*）
   auth:

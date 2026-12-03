@@ -268,3 +268,7 @@
 - `CheckoutApplicationService.payWechat`：先 `zeroPayRisk` 同口径的账号风控，再 startPayment（WECHAT_PAY），不 prepare / confirm、不按卡限购；返回 REQUIRES_ACTION 与下一步动作；`methodOf` 加 WECHAT_PAY / ALIPAY（Apple / Google Pay 仍按 CARD）
 - `SubmitOrderView` 末尾加 `nextActionType`（9 参构造器保留）
 - 测试 `checkout/WechatPayOrderTest`
+
+## 中国站 C3-2（变更 cn-#32）
+- `PaymentMethodConfirmation.alipay()`、`paidInChannel()`（微信支付或支付宝），`present()` 对两者为真
+- `payWechat` 改为 `payInChannel(req, token, bizCode, method)`，微信支付与支付宝共用：账号风控 → startPayment → REQUIRES_ACTION 与下一步动作

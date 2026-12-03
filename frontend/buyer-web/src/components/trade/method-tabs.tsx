@@ -1,8 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-/** 收银台的支付方式（迭代 5 切片 5E）：卡（含 Apple Pay / Google Pay，经 Stripe）、PayPal；中国站 C3-1c 加微信支付。 */
-export type PayWith = "CARD" | "PAYPAL" | "WECHAT_PAY";
+/** 收银台的支付方式（迭代 5 切片 5E）：卡（含 Apple Pay / Google Pay，经 Stripe）、PayPal；中国站 C3-1c 加微信支付、C3-2 加支付宝。 */
+export type PayWith = "CARD" | "PAYPAL" | "WECHAT_PAY" | "ALIPAY";
 
 /** 支付方式切换（单选组，键盘可用）。只有后端路由给出多于一种方式时才渲染；available 缺省为卡与 PayPal。 */
 export function MethodTabs({
@@ -21,6 +21,7 @@ export function MethodTabs({
     // eslint-disable-next-line i18next/no-literal-string
     { value: "PAYPAL", label: "PayPal" },
     { value: "WECHAT_PAY", label: t("wechatPay") },
+    { value: "ALIPAY", label: t("alipay") },
   ];
   const options = all.filter((o) => available.includes(o.value));
   return (

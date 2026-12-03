@@ -316,6 +316,14 @@
       <scope>test</scope>
       <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
     </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-payment-alipay</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
     <!--
       场景包（平台 SPI 计划 R4）：同样以正式产物接入。application.yml 在根身份 2c 启用三个场景，配置引用的场景没有加载时启动失败，
       所以两个包目录（target/payment-plugins 是集成测试的缺省目录，target/test-plugins 给 SpiRuntimeIsolationIntegrationTest）都要有它们。
@@ -535,7 +543,7 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-payment-wechatpay,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-messaging-aliyun-sms,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-test-plugin-supply-memory,shop-plugin-supply-manual,shop-plugin-trend-youtube,shop-test-plugin-trend-memory,shop-plugin-supply-cj,shop-plugin-publish-ayrshare,shop-plugin-publish-zernio</excludeArtifactIds>
+              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-payment-wechatpay,shop-plugin-payment-alipay,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-messaging-aliyun-sms,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-test-plugin-supply-memory,shop-plugin-supply-manual,shop-plugin-trend-youtube,shop-test-plugin-trend-memory,shop-plugin-supply-cj,shop-plugin-publish-ayrshare,shop-plugin-publish-zernio</excludeArtifactIds>
               <outputDirectory>${project.build.directory}/test-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>
@@ -549,7 +557,7 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-payment-wechatpay,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-messaging-aliyun-sms,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-scene-oversize,shop-scene-gift,shop-scene-lithium,shop-test-plugin-supply-memory,shop-plugin-supply-manual,shop-plugin-trend-youtube,shop-test-plugin-trend-memory,shop-plugin-supply-cj,shop-plugin-publish-ayrshare,shop-plugin-publish-zernio</includeArtifactIds>
+              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-payment-wechatpay,shop-plugin-payment-alipay,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-messaging-aliyun-sms,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-scene-oversize,shop-scene-gift,shop-scene-lithium,shop-test-plugin-supply-memory,shop-plugin-supply-manual,shop-plugin-trend-youtube,shop-test-plugin-trend-memory,shop-plugin-supply-cj,shop-plugin-publish-ayrshare,shop-plugin-publish-zernio</includeArtifactIds>
               <outputDirectory>${project.build.directory}/payment-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>

@@ -86,13 +86,13 @@ class PaymentWebhookService implements PaymentWebhookApi {
                     LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
             if (n == 0) {
                 log.info("payment webhook duplicate: provider={} event={}", p.code(), w.channelEventId());
-                return new WebhookAck(p.code(), w.channelEventId(), "DUPLICATE");
+                return new WebhookAck(p.code(), w.channelEventId(), "DUPLICATE", w.ackBody());
             }
             if (e == null) {
-                return new WebhookAck(p.code(), w.channelEventId(), "IGNORED");
+                return new WebhookAck(p.code(), w.channelEventId(), "IGNORED", w.ackBody());
             }
             publisher.publishEvent(toEvent(e, id, clock));
-            return new WebhookAck(p.code(), w.channelEventId(), "PUBLISHED");
+            return new WebhookAck(p.code(), w.channelEventId(), "PUBLISHED", w.ackBody());
         });
     }
 

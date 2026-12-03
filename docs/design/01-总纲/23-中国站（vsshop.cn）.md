@@ -175,6 +175,8 @@
 
 **实现（C3-1c，cn-#31）**：付款人 openid 由买家接口层按登录用户与发起端（X-Client-Type）经用户模块查得，随支付命令交给支付，买家不能自报；小程序走 JSAPI、网页走扫码。交易对微信支付先按账号做付款风控再发起（下发即可付款），没有服务端确认，提交结果返回 REQUIRES_ACTION 与下一步动作 `nextAction {type, value}`。同额、同一种动作、建单 110 分钟内的尝试复用。漏回调两道兜底：兜底查询（上次查询超过 10 分钟）覆盖已下发前端动作仍为 CREATED 的微信尝试；结果页 `payment-result?sync=true` 主动查单（同一尝试 3 秒一次）。买家端网页画二维码并轮询。H5 支付（手机浏览器）随 C4-2 支付页评估，模拟服务 wechatpay-mock 随 C5-1。
 
+**实现（C3-2，cn-#32）**：接入包 `payment-alipay`（非关键）走开放平台经典网关、公钥模式 RSA2。网页下单后服务端本地签好电脑网站支付的跳转地址（前端动作 REDIRECT_URL），买家整页跳到支付宝收银台，付款后带回结果页；支付宝在买家打开地址时才建单，所以之前查单按等待付款处理；地址 30 分钟过期，每次点支付另签新地址并取消旧尝试。小程序与 App 不出支付宝。异步通知（表单）验签后回 `success`：支付契约 1.1 追加 `ParsedWebhook.ackBody`，web-hook 原样回 text/plain。退款以应答 fund_change 与退款查询为准；对账取交易账单 zip（GBK），跨北京日两份，开关 `payment.reconcile.alipay` 缺省关。漏回调兜底与结果页主动查单同微信支付。手机网站支付（wap.pay）的入口随 C4-2 支付页。
+
 ### 5.7 物流
 
 **现状**：契约 `shop-spi-logistics` 1.0（`ShippingProvider`：carriers、rates、labels、tracking、handover、addresses、webhooks），`Parcel` 为英制，`RateQuote.rate` 为 Money；接入包 EasyPost（模拟服务验证）；运费模板、包邮规则、分区运费是表配置。

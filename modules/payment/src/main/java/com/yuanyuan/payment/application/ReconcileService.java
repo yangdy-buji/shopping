@@ -58,10 +58,13 @@ class ReconcileService implements ReconcileAdminApi {
     private static final Logger log = LoggerFactory.getLogger(ReconcileService.class);
     /**
      * 参与日对账的渠道（迭代 5 切片 5E 追加 paypal：Transaction Search；中国站 C3-1b 追加 wechatpay：交易账单，UTC 日跨两份北京日账单，
-     * 由接入包按交易时间过滤，cn-#30）。定时任务按渠道开关 payment.reconcile.&lt;provider&gt; 跳过；没有该渠道连接的部署打开开关会对账失败。
+     * 由接入包按交易时间过滤，cn-#30；C3-2 追加 alipay：交易账单 zip，同样跨两份北京日账单，cn-#32）。定时任务按渠道开关 payment.reconcile.&lt;provider&gt; 跳过；没有该渠道连接的部署打开开关会对账失败。
      */
-    static final Set<String> PROVIDERS =
-            Set.of(CheckoutPaymentService.STRIPE, CheckoutPaymentService.PAYPAL, CheckoutPaymentService.WECHATPAY);
+    static final Set<String> PROVIDERS = Set.of(
+            CheckoutPaymentService.STRIPE,
+            CheckoutPaymentService.PAYPAL,
+            CheckoutPaymentService.WECHATPAY,
+            CheckoutPaymentService.ALIPAY);
 
     static final Duration DUE = Duration.ofDays(2);
     static final String MATCHED_NEXT_DAY = "MATCHED_NEXT_DAY";

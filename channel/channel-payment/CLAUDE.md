@@ -94,3 +94,6 @@
 
 ## 支付契约 1.1（中国站 C3-1a，变更 cn-#29）
 - `PaymentMethodType`、`ChannelPaymentApi.FrontAction.Type` 与契约同序加值（`enumsAligned` 守护）；`ChannelCreatePaymentCommand` 末尾加 `payerOpenId`、`clientType`（12 参构造器保留，`toString` 掩码 openid），`PaymentSpiMappings.create` 透传
+
+## 中国站 C3-2（变更 cn-#32）
+- 契约 `ParsedWebhook.ackBody` → 领域 `PaymentProvider.ParsedWebhook.ackBody` → `PaymentWebhookApi.WebhookAck.responseBody`（3 参构造器都保留）；`PaymentWebhookService` 对 PUBLISHED / DUPLICATE / IGNORED 都带上

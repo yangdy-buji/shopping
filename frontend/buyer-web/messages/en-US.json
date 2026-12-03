@@ -1472,7 +1472,8 @@
       "card": "Card",
       "cardMinimum": "Card payments need an order total of at least $0.50. Please pay with PayPal.",
       "cardMinimumNoPayPal": "Card payments need an order total of at least $0.50, and PayPal isn''t available right now. Add more items to pay by card.",
-      "wechatPay": "WeChat Pay"
+      "wechatPay": "WeChat Pay",
+      "alipay": "Alipay"
     },
     "ordersView": {
       "yourOrders": "Your orders",
@@ -1635,6 +1636,9 @@
       "qrLabel": "WeChat Pay QR code",
       "scanHint": "Open WeChat, tap Scan, and confirm the payment. This page updates when the payment goes through.",
       "done": "I’ve paid"
+    },
+    "alipay": {
+      "note": "You’ll be taken to Alipay to pay after placing the order, then brought back here."
     }
   },
   "ui": {
