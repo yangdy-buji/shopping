@@ -77,6 +77,7 @@
 13. **中国站小程序发货信息（C3-3d 已实现，2026-12-03）**：在小程序后台开通“发货信息管理服务”；用 get_delivery_list 核对快递公司编码后填 `WECHATPAY_EXPRESS_CODES`（如 `SF=SF,ZTO=ZTO`）；小程序 AppSecret 与登录用的不同时另配 `WECHATPAY_MP_APP_SECRET_REF`。见 `docs/runbook/cn-wechatpay.md`。
 14. **中国站价内含税（C3-4a 已实现，2026-12-03，上线阻塞）**：请会计确认纳税人类型（一般纳税人 / 小规模），定各类目的 19 位税收分类编码与税率、运费税率（混合销售时可能随货物税率）；在类目上填税码、在后台运行参数 `tax.cn-inclusive.rates` 填税率表（空表时中国站商品不能上架与结算）。见 `docs/runbook/cn-tax-invoice.md`。
 15. **中国站电子发票（C3-4b 渠道与诺诺包、C3-4c 开票流程已实现，2026-12-03）**：注册诺诺开放平台自用型应用（appKey / appSecret 放 secrets）、销方税号授权给诺诺、定开票员；给我沙箱 appKey / appSecret 联调开票与查询；请会计给出运费的税收分类编码（后台运行参数 `invoice.freight-tax-code`，没配时含运费的子单开票失败待重试）。诺诺不支持自动红冲，退款后由运营在诺诺后台红冲再回填（runbook“开票处理”）；cn-#39 请复核。见 `docs/runbook/cn-tax-invoice.md`。
+16. **中国站售后金额阈值（C4-1a，2026-12-03）**：售后金额阈值（运行参数 `aftersale.returnless-threshold` 免退货仅退款、`aftersale.fast-refund-max` 极速退款、`aftersale.inr-auto-max` 未收到货自动退款、`aftersale.return-label-fee-estimate` 退货面单费估算）的缺省数值按美元定，中国站上线前请运营按人民币重设；七天无理由与签收后 10 天自动确认已由 site-init 写好（`SITE_RETURN_WINDOW_DAYS`、`SITE_AUTO_CONFIRM_AFTER_DELIVERED` 可覆盖）。
 
 ## staging 全量走查、Passport 登录与后台 UX 改造（2026-11-27～29）
 
