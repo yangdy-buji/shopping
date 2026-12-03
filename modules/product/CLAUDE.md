@@ -213,3 +213,8 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - `ListingCatalog.Category.hasDefaultReturnPolicy` 与 `returnPolicyResolvable(doc)`：校验器（`OfferChecks`）与提交转换（`CatalogListingConverter.returnPolicy` → `OfferService.saveOffer`）同一判定，类目无默认且文档不写时 FIELD_REQUIRED `offer.returnPolicy`；规范字段表、JSON Schema、模板与示例随之变化，ETag 只对无默认的类目变化
 - `ListingYamlBinder.unknownKeys`：固定结构对象里的未知键报 FIELD_TYPE WARNING（与顶层一致）；自由键映射（attributes、variantAttrs、offer.fulfillmentConfig）不查
 - 技能包 1.7.0（改技能包内容或生成的 fields / issue-codes 时升版本并写 CHANGELOG 段落）
+
+## 中国站 C3-4a 上架税率判定（变更 cn-#37）
+- `OfferShelfPolicy.Facts` 末尾加 `taxRateConfigured`（保留旧构造器）：false 时上架原因 `TAX_RATE_MISSING`（字段 taxCode，文案 `SHELF_BLOCKER.TAX_RATE_MISSING`）
+- `application/offer/InclusiveTaxShelfCheck`（`shop.site.tax-inclusive` 打开时）：产品税码（空则类目税码，与下单快照同口径）须在运行参数 `tax.cn-inclusive.rates` 里有税率；`OfferShelfService` 经 setter 注入，一批判定读一次税率表
+- 测试：`OfferDomainTest#inclusiveTaxSiteNeedsARateForTheTaxCode`、`InclusiveTaxShelfCheckTest`

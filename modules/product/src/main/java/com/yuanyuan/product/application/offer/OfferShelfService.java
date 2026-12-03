@@ -66,6 +66,8 @@ public class OfferShelfService {
     private final StockQueryApi stock;
     private final ProductSupport support;
     private final com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions;
+    /** 价内含税站点的税率判定（cn-#37）；单测不注入时不判定。 */
+    private InclusiveTaxShelfCheck taxCheck;
 
     OfferShelfService(
             OfferMapper offers,
@@ -84,6 +86,11 @@ public class OfferShelfService {
         this.prices = prices;
         this.stock = stock;
         this.support = support;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTaxCheck(InclusiveTaxShelfCheck taxCheck) {
+        this.taxCheck = taxCheck;
     }
 
     // ---------- 判定 ----------
@@ -110,6 +117,7 @@ public class OfferShelfService {
                                 (a, b) -> a));
         Map<Long, List<SellerFulfillmentApi.FreightTemplateDto>> templates = new LinkedHashMap<>();
         Map<Long, List<ShelfBlocker>> out = new LinkedHashMap<>();
+        InclusiveTaxShelfCheck.Batch tax = taxCheck == null ? null : taxCheck.batch();
         for (OfferRow o : rows) {
             ProductRow p = o.productId == null ? null : productById.get(o.productId);
             Boolean freight = o.fulfillmentType == FulfillmentType.PHYSICAL ? freightAvailable(o, templates) : null;
@@ -119,7 +127,13 @@ public class OfferShelfService {
                             extensions,
                             com.yuanyuan.config.api.BizIdentityApi.forExtensions(
                                     null, o.sellerId == null ? 0L : o.sellerId, o.fulfillmentType),
-                            facts(o, p, Boolean.TRUE.equals(priced.get(o.id)), inStock.get(o.id), freight)));
+                            facts(
+                                    o,
+                                    p,
+                                    Boolean.TRUE.equals(priced.get(o.id)),
+                                    inStock.get(o.id),
+                                    freight,
+                                    tax == null ? null : tax.configured(p))));
         }
         return out;
     }
@@ -156,7 +170,8 @@ public class OfferShelfService {
         return blockers(List.of(row)).get(row.id);
     }
 
-    private OfferShelfPolicy.Facts facts(OfferRow o, ProductRow p, boolean priced, Boolean inStock, Boolean freight) {
+    private OfferShelfPolicy.Facts facts(
+            OfferRow o, ProductRow p, boolean priced, Boolean inStock, Boolean freight, Boolean taxRate) {
         boolean physical = o.fulfillmentType == FulfillmentType.PHYSICAL;
         return new OfferShelfPolicy.Facts(
                 OfferStatus.valueOf(o.status),
@@ -173,7 +188,8 @@ public class OfferShelfService {
                 o.handlingDays,
                 p == null ? null : p.weightLb,
                 o.capFlags == null ? 0 : o.capFlags,
-                freight);
+                freight,
+                taxRate);
     }
 
     private Map<Long, ProductRow> productsOf(Collection<OfferRow> rows) {

@@ -236,6 +236,15 @@ final class OrderRows {
         o.taxEstimated = ctx.taxResult()
                 .map(tr -> tr.groups().stream().anyMatch(gt -> gt.groupKey().equals(g.groupKey()) && gt.estimated()))
                 .orElse(false);
+        // 价内含税（cn-#37）：运费的价内税额与税率
+        ctx.taxResult()
+                .flatMap(tr -> tr.groups().stream()
+                        .filter(gt -> gt.groupKey().equals(g.groupKey()) && gt.includedFreight() != null)
+                        .findFirst())
+                .ifPresent(gt -> {
+                    o.includedFreightTax = gt.includedFreight().tax().amount();
+                    o.freightTaxRate = gt.includedFreight().rate();
+                });
         o.receiverSnapshot = receiver == null ? null : TradeJson.write(receiver);
         o.addressVersion = 1;
         o.aftersaleStatus = "NONE";
@@ -309,6 +318,11 @@ final class OrderRows {
         it.itemAmount = lr.itemAmount().amount();
         it.discountAmount = lr.discountAmount().amount();
         it.taxAmount = lr.taxAmount().amount();
+        // 价内含税（中国站 cn-#37）：含在价格里的税额与税率，供发票与报表；价外税站点为空
+        ctx.taxResult().map(tr -> tr.includedByLine().get(key)).ifPresent(inc -> {
+            it.includedTaxAmount = inc.tax().amount();
+            it.taxRate = inc.rate();
+        });
         it.payAmount = lr.payAmount().amount();
         it.refundedAmount = BigDecimal.ZERO;
         it.refundedQuantity = BigDecimal.ZERO;

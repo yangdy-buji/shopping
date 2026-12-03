@@ -276,3 +276,8 @@
 ## 中国站 C3-3d（变更 cn-#36）
 - `WechatShippingListener`（OrderShipped allShipped，只在中国站）：父单全部实物子单的正常发货单（不含补发、已取消 / 拦截）发出后，把各子单带运单号的正向包裹（≤ 15）交给 `PaymentShippingApi.requestShippingUpload`；联系方式 `PiiMasker.maskCnMobile`；不向外抛异常
 - 依赖已有的 `fulfillment :: api`（listDeliveries / listPackages）与 `payment :: api`；单测 `WechatShippingListenerTest`
+
+## 中国站 C3-4a 价内含税（变更 cn-#37）
+- `TaxStep.map` 把渠道的 `GroupTax.inclusive` 带进 `TaxResult.includedByLine` 与 `GroupTax.includedFreight`；`OrderRows` 写 `order_item.included_tax_amount` / `tax_rate`、`trade_order.included_freight_tax` / `freight_tax_rate`（迁移 V202612229730，美国站为空）
+- 价内含税的应付税为 0、不是估算：不出“税为估算”提示、不进 `tax_recalc`、TAX 明细没有 source_id（不 commit）；退款冲回行税额为 0 不调用
+- 测试：`TaxStepInclusiveTest`（含旧结算快照反序列化）

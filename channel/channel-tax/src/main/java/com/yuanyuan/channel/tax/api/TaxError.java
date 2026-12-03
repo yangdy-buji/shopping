@@ -13,7 +13,10 @@ public enum TaxError implements ErrorCode {
     CHANNEL_TAX_CALCULATION_EXPIRED(ErrorCategory.CONFLICT, "The tax calculation has expired."),
     /** 冲回请求与已提交的税务交易不符（行不存在、金额超出），重试无效，需人工处理（切片 2 追加）。 */
     CHANNEL_TAX_REVERSE_INVALID(
-            ErrorCategory.INVALID_ARGUMENT, "The tax reversal does not match the committed transaction.");
+            ErrorCategory.INVALID_ARGUMENT, "The tax reversal does not match the committed transaction."),
+    /** 价内含税（中国站 cn-#37）：商品的税码或运费没有配置税率，不能结算（税率表 tax.cn-inclusive.rates，不设缺省值）。 */
+    CHANNEL_TAX_RATE_MISSING(
+            ErrorCategory.INVALID_ARGUMENT, "This item can't be checked out yet. Please try again later.");
 
     private final ErrorCategory category;
     private final String message;

@@ -379,6 +379,12 @@ class CnSiteIntegrationTest {
     JdbcClient jdbc;
 
     @Autowired
+    com.yuanyuan.channel.tax.api.TaxProvider taxes;
+
+    @Autowired
+    com.yuanyuan.config.api.ConfigAdminApi configAdmin;
+
+    @Autowired
     com.yuanyuan.payment.api.PaymentApi payment;
 
     @Autowired
@@ -1515,6 +1521,64 @@ class CnSiteIntegrationTest {
                         .POST(HttpRequest.BodyPublishers.ofString(form))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * 价内含税（C3-4a，cn-#37）：profile cn 的税务只走平台默认实现 cn-inclusive——应付税 0、不是估算、没有 calculationId（不提交、不补算），
+     * 按运行参数 tax.cn-inclusive.rates 拆出价内税额；税码或运费没配税率拒绝结算。
+     */
+    @Test
+    void inclusiveTaxSplitsTaxOutOfCnyPrices() {
+        java.util.Currency cny = java.util.Currency.getInstance("CNY");
+        var money = (java.util.function.Function<String, com.yuanyuan.common.Money>)
+                v -> com.yuanyuan.common.Money.of(v, cny);
+        java.util.function.BiFunction<String, String, com.yuanyuan.channel.tax.api.TaxProvider.TaxRequest> request =
+                (taxCode, freight) -> new com.yuanyuan.channel.tax.api.TaxProvider.TaxRequest(
+                        "SUBMIT",
+                        "CNY",
+                        new com.yuanyuan.channel.tax.api.TaxProvider.TaxAddress(
+                                "文三路 1 号", null, "杭州市", "浙江省", "310000", "CN"),
+                        List.of(new com.yuanyuan.channel.tax.api.TaxProvider.TaxGroup(
+                                "OCNT1",
+                                null,
+                                List.of(new com.yuanyuan.channel.tax.api.TaxProvider.TaxLine(
+                                        "L1",
+                                        com.yuanyuan.common.Quantity.ONE,
+                                        money.apply("113.00"),
+                                        money.apply("0"),
+                                        taxCode)),
+                                money.apply(freight))));
+        // 经后台运行参数接口保存：格式错误在保存时拒绝（税务与上架判定不会读到坏值），正确的立即生效
+        int version = configAdmin.listConfigs().stream()
+                .filter(c -> c.key().equals("tax.cn-inclusive.rates"))
+                .findFirst()
+                .orElseThrow()
+                .version();
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> configAdmin.updateConfig(new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand(
+                                "tax.cn-inclusive.rates", "1090511010000000000=13%", version, 1L)))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("CONFIG_VALUE_INVALID"));
+        configAdmin.updateConfig(new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand(
+                "tax.cn-inclusive.rates", "1090511010000000000=0.13,SHIPPING=0.09", version, 1L));
+
+        var q = taxes.quote(request.apply("1090511010000000000", "10.00"));
+        assertThat(q.provider()).isEqualTo("CN_INCLUSIVE");
+        assertThat(q.estimated()).isFalse();
+        var g = q.groups().getFirst();
+        assertThat(g.calculationId()).isNull();
+        assertThat(g.taxByLine().get("L1").isZero()).isTrue();
+        assertThat(g.freightTax().isZero()).isTrue();
+        assertThat(g.regulatoryFees()).isEmpty();
+        assertThat(g.inclusive().taxByLine()).containsEntry("L1", money.apply("13.00"));
+        assertThat(g.inclusive().rateByLine().get("L1")).isEqualByComparingTo("0.13");
+        assertThat(g.inclusive().freightTax()).isEqualTo(money.apply("0.83"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> taxes.quote(request.apply("3040201000000000000", "0")))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("CHANNEL_TAX_RATE_MISSING"));
     }
 
     /**

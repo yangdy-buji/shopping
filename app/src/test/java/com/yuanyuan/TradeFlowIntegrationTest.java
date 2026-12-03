@@ -2562,6 +2562,53 @@ class TradeFlowIntegrationTest {
                 .single();
     }
 
+    /** 价内含税拆分落库（中国站 cn-#37）：计价结果里的行与运费价内税额、税率写入 order_item 与 trade_order；价外税下单这些列为空。 */
+    @Test
+    @Order(34)
+    void inclusiveTaxSplitIsStoredOnOrderRows() throws Exception {
+        tax.inclusiveRate = new BigDecimal("0.13");
+        String parent;
+        try {
+            JsonNode page = buyNow(caAddressId, OFFER_B);
+            JsonNode r = body(buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                    submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success")));
+            parent = r.get("parentOrderNo").asString();
+        } finally {
+            tax.inclusiveRate = null;
+        }
+        Map<String, Object> item = jdbc.sql(
+                        "SELECT i.item_amount - i.discount_amount AS net, i.included_tax_amount, i.tax_rate FROM order_item i"
+                                + " JOIN trade_order o ON o.order_no = i.order_no WHERE o.parent_order_no = ?")
+                .param(parent)
+                .query()
+                .singleRow();
+        BigDecimal net = (BigDecimal) item.get("net");
+        assertThat((BigDecimal) item.get("tax_rate")).isEqualByComparingTo("0.13");
+        assertThat((BigDecimal) item.get("included_tax_amount"))
+                .isEqualByComparingTo(net.multiply(new BigDecimal("0.13"))
+                        .divide(new BigDecimal("1.13"), 2, java.math.RoundingMode.HALF_UP));
+        Map<String, Object> order = jdbc.sql(
+                        "SELECT freight_amount - shipping_discount_amount AS freight, included_freight_tax, freight_tax_rate"
+                                + " FROM trade_order WHERE parent_order_no = ?")
+                .param(parent)
+                .query()
+                .singleRow();
+        assertThat((BigDecimal) order.get("freight_tax_rate")).isEqualByComparingTo("0.13");
+        assertThat((BigDecimal) order.get("included_freight_tax"))
+                .isEqualByComparingTo(((BigDecimal) order.get("freight"))
+                        .max(BigDecimal.ZERO)
+                        .multiply(new BigDecimal("0.13"))
+                        .divide(new BigDecimal("1.13"), 2, java.math.RoundingMode.HALF_UP));
+        // 价外税（此前的下单）不写这些列
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM order_item WHERE included_tax_amount IS NOT NULL AND order_no NOT IN"
+                                + " (SELECT order_no FROM trade_order WHERE parent_order_no = ?)")
+                        .param(parent)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+    }
+
     JsonNode buyNow(String address, long... offers) throws Exception {
         List<String> lines = new ArrayList<>();
         for (long o : offers) {

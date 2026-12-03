@@ -6,6 +6,8 @@ shop:
     currency: CNY
     business-zone: Asia/Shanghai
     country: CN
+    # 价内含税（§5.8，cn-#10、#37）：结算不另加税，按税率表 tax.cn-inclusive.rates 拆出价内税额；税码没配税率的商品不能上架、不能结算
+    tax-inclusive: true
     # 买家接口只服务这些主机（§5.3 第 2 条）：公开域名、小程序 API 域名，以及内部来源——buyer-web 服务端渲染经 API_INTERNAL_URL 直连（compose 里 web:8080）、
     # 健康检查与运维脚本（localhost）。不带端口的项匹配任意端口
     hosts: ${SITE_HOSTS:www.vsshop.cn,api.vsshop.cn,web:8080,localhost}

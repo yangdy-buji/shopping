@@ -30,6 +30,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -62,6 +63,9 @@ public class TaxProviderService implements TaxProvider {
     static final String PROVIDER_STRIPE = "STRIPE_TAX";
     static final String PROVIDER_FALLBACK = "FALLBACK";
     static final String PROVIDER_MIXED = "MIXED";
+    /** 价内含税（中国站 cn-#37）。 */
+    static final String PROVIDER_CN_INCLUSIVE = "CN_INCLUSIVE";
+
     static final String SHIPPING_PREFIX = "SHIPPING:";
     /** tax_transaction.status：已提交为税务交易（PENDING → COMMITTED → REVERSED）。 */
     private static final String COMMITTED = "COMMITTED";
@@ -80,6 +84,8 @@ public class TaxProviderService implements TaxProvider {
     private final JsonMapper json;
     private final Clock clock;
     private MeterRegistry meters;
+    /** 站点价内含税（{@code shop.site.tax-inclusive}，中国站 profile {@code cn} 打开；cn-#37）。 */
+    private boolean inclusive;
     /** 计价冷却截止（epoch 毫秒）：在此之前不调用 Stripe Tax 计价。 */
     private volatile long stripeCoolingUntil;
 
@@ -109,8 +115,17 @@ public class TaxProviderService implements TaxProvider {
         this.meters = meters;
     }
 
+    /** 站点是否价内含税：打开后计价只走 {@link CnInclusiveTaxEngineProvider}，不调 Stripe Tax、不按备用税率估算、不算州规定费用。 */
+    @Autowired
+    void setInclusive(@Value("${shop.site.tax-inclusive:false}") boolean inclusive) {
+        this.inclusive = inclusive;
+    }
+
     @Override
     public TaxQuote quote(TaxRequest request) {
+        if (inclusive) {
+            return inclusiveQuote(request);
+        }
         if (request.shipTo() == null
                 || request.shipTo().state() == null
                 || request.shipTo().state().isBlank()) {
@@ -159,6 +174,16 @@ public class TaxProviderService implements TaxProvider {
         }
         String provider = !anyEstimated ? PROVIDER_STRIPE : anyStripe ? PROVIDER_MIXED : PROVIDER_FALLBACK;
         return new TaxQuote(List.copyOf(groups), anyEstimated, provider);
+    }
+
+    private TaxQuote inclusiveQuote(TaxRequest request) {
+        java.util.Currency currency = java.util.Currency.getInstance(request.currency());
+        com.yuanyuan.common.config.InclusiveTaxRates rates = settings.inclusiveRates();
+        List<GroupTax> groups = new ArrayList<>(request.groups().size());
+        for (TaxGroup g : request.groups()) {
+            groups.add(CnInclusiveTaxEngineProvider.calculate(g, currency, rates));
+        }
+        return new TaxQuote(List.copyOf(groups), false, PROVIDER_CN_INCLUSIVE);
     }
 
     private GroupTax stripeQuote(TaxRequest request, TaxGroup g) {
@@ -245,6 +270,11 @@ public class TaxProviderService implements TaxProvider {
 
     @Override
     public void reverse(String orderNo, String refundNo, List<TaxReverseLine> lines) {
+        if (inclusive) {
+            // 价内含税没有提交过税务交易、应付税为 0：无可冲回（红冲发票由发票模块处理）
+            log.info("tax reverse skipped for inclusive-tax site: order={}, refund={}", orderNo, refundNo);
+            return;
+        }
         TaxReversalRow done = reversalOf(refundNo);
         if (done != null && COMPLETED.equals(done.status)) {
             return;
@@ -379,6 +409,9 @@ public class TaxProviderService implements TaxProvider {
     @Override
     public TaxQuote adjust(String orderNo, String changeNo, TaxRequest newRequest) {
         TaxQuote q = quote(newRequest);
+        if (inclusive) {
+            return q; // 价内含税：改地址不改税额，没有税务交易要调整
+        }
         String reference = "AC-" + changeNo;
         TaxReversalRow done = reversalOf(reference);
         TaxTransactionRow txn = latestCommitted(orderNo);

@@ -612,4 +612,105 @@ class TaxProviderServiceTest {
         when(reversals.selectOne(any())).thenReturn(null, reversalRow("PENDING"));
         assertThatThrownBy(() -> service.adjust("S100", "AC2", adjustRequest())).isInstanceOf(BizException.class);
     }
+
+    // ---------------------------------------------------------------- 价内含税（中国站 cn-#37）
+
+    static final java.util.Currency CNY = java.util.Currency.getInstance("CNY");
+
+    TaxProviderService inclusiveService() {
+        TaxProviderService svc = service(Optional.of(stripe));
+        svc.setInclusive(true);
+        return svc;
+    }
+
+    static com.yuanyuan.channel.tax.api.TaxProvider.TaxRequest cnRequest(String taxCode, String freight) {
+        TaxAddress hangzhou = new TaxAddress(null, null, "杭州市", "浙江省", "310000", "CN");
+        com.yuanyuan.channel.tax.api.TaxProvider.TaxGroup g = new com.yuanyuan.channel.tax.api.TaxProvider.TaxGroup(
+                "G1",
+                null,
+                List.of(
+                        new com.yuanyuan.channel.tax.api.TaxProvider.TaxLine(
+                                "L1",
+                                com.yuanyuan.common.Quantity.of(2),
+                                Money.of("226.00", CNY),
+                                Money.of("0", CNY),
+                                "1090511010000000000"),
+                        new com.yuanyuan.channel.tax.api.TaxProvider.TaxLine(
+                                "L2",
+                                com.yuanyuan.common.Quantity.ONE,
+                                Money.of("99.90", CNY),
+                                Money.of("10.00", CNY),
+                                taxCode)),
+                Money.of(freight, CNY));
+        return new com.yuanyuan.channel.tax.api.TaxProvider.TaxRequest("SUBMIT", "CNY", hangzhou, List.of(g));
+    }
+
+    @Test
+    void inclusiveSiteSplitsTaxOutOfThePriceWithoutStripeFallbackOrFees() {
+        config.put(
+                com.yuanyuan.common.config.InclusiveTaxRates.KEY,
+                "1090511010000000000=0.13,3040201000000000000=0.06,SHIPPING=0.09");
+        TaxQuote q = inclusiveService().quote(cnRequest("3040201000000000000", "10.00"));
+
+        assertThat(q.provider()).isEqualTo("CN_INCLUSIVE");
+        assertThat(q.estimated()).isFalse();
+        GroupTax g = q.groups().getFirst();
+        assertThat(g.calculationId()).isNull();
+        assertThat(g.estimated()).isFalse();
+        // 应付税为 0：价格已含税
+        assertThat(g.taxByLine()).containsOnlyKeys("L1", "L2");
+        assertThat(g.taxByLine().values()).allMatch(Money::isZero);
+        assertThat(g.freightTax().isZero()).isTrue();
+        assertThat(g.regulatoryFees()).isEmpty();
+        // 226.00 × 0.13 / 1.13 = 26.00；(99.90 − 10.00) × 0.06 / 1.06 = 5.0886… → 5.09；运费 10.00 × 0.09 / 1.09 = 0.83
+        assertThat(g.inclusive().taxByLine())
+                .containsEntry("L1", Money.of("26.00", CNY))
+                .containsEntry("L2", Money.of("5.09", CNY));
+        assertThat(g.inclusive().rateByLine())
+                .containsEntry("L1", new BigDecimal("0.13"))
+                .containsEntry("L2", new BigDecimal("0.06"));
+        assertThat(g.inclusive().freightTax()).isEqualTo(Money.of("0.83", CNY));
+        assertThat(g.inclusive().freightRate()).isEqualByComparingTo("0.09");
+        verify(stripe, never()).calculate(any(), any());
+    }
+
+    @Test
+    void inclusiveSiteRefusesLinesOrFreightWithoutARate() {
+        config.put(com.yuanyuan.common.config.InclusiveTaxRates.KEY, "1090511010000000000=0.13");
+        TaxProviderService svc = inclusiveService();
+        // 税码没配税率
+        assertThatThrownBy(() -> svc.quote(cnRequest("3040201000000000000", "0")))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("CHANNEL_TAX_RATE_MISSING"));
+        // 税码为空
+        assertThatThrownBy(() -> svc.quote(cnRequest(null, "0")))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("CHANNEL_TAX_RATE_MISSING"));
+        // 有运费而没配运费税率；免运费时不需要
+        config.put(
+                com.yuanyuan.common.config.InclusiveTaxRates.KEY, "1090511010000000000=0.13,3040201000000000000=0.06");
+        assertThatThrownBy(() -> svc.quote(cnRequest("3040201000000000000", "8.00")))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("CHANNEL_TAX_RATE_MISSING"));
+        GroupTax free =
+                svc.quote(cnRequest("3040201000000000000", "0")).groups().getFirst();
+        assertThat(free.inclusive().freightTax().isZero()).isTrue();
+        assertThat(free.inclusive().freightRate()).isNull();
+    }
+
+    @Test
+    void inclusiveSiteNeverReversesAndAdjustOnlyRequotes() {
+        config.put(
+                com.yuanyuan.common.config.InclusiveTaxRates.KEY,
+                "1090511010000000000=0.13,3040201000000000000=0.06,SHIPPING=0.09");
+        TaxProviderService svc = inclusiveService();
+        svc.reverse("O1", "R1", List.of(new TaxReverseLine("L1", Money.of("10.00", CNY), Money.of("1.00", CNY))));
+        TaxQuote q = svc.adjust("O1", "C1", cnRequest("3040201000000000000", "10.00"));
+        assertThat(q.provider()).isEqualTo("CN_INCLUSIVE");
+        verify(txns, never()).insertPending(anyLong(), anyString(), anyString(), anyString(), anyString(), any());
+        verify(reversals, never())
+                .insertPending(
+                        anyLong(), anyString(), anyString(), anyLong(), anyString(), any(), any(), anyString(), any());
+        verify(stripe, never()).createReversal(anyString(), anyString(), anyBoolean(), anyList(), any(), any());
+    }
 }

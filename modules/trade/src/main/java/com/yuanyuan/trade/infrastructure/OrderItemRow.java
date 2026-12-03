@@ -41,6 +41,11 @@ public class OrderItemRow {
     public BigDecimal itemAmount;
     public BigDecimal discountAmount;
     public BigDecimal taxAmount;
+    /** 价内税额（中国站价内含税 cn-#37，含在 pay_amount 里，不另收）；价外税站点为空。 */
+    public BigDecimal includedTaxAmount;
+    /** 价内含税的税率（小数，如 0.1300）；价外税站点为空。 */
+    public BigDecimal taxRate;
+
     public BigDecimal payAmount;
     public BigDecimal refundedAmount;
     public BigDecimal refundedQuantity;
