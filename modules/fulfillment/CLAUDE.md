@@ -208,3 +208,8 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `PostalAddressDto` 末尾加 `district`、`regionCode`（9 参构造器保留）；`delivery_order` 加 `receiver_province`、`receiver_district`、`receiver_region_code`（V202612229602，`receiver_city` 复用）
 - 收件列统一经 `FulfillmentStore.ReceiverColumns.of(...).applyTo(...)`（建单、改地址、补发）：中国地址 `receiver_state` 空串、省名进 `receiver_province`；收件密文只在中国地址时多 district / regionCode 两个键；保留期任务清区县与区划码；列表目的地 `DeliveryQueries.destination`（中国“省 市 区”）
 - 测试 `application/ReceiverColumnsTest`
+
+## 中国站 C3-3b（变更 cn-#34）
+- 物流提供方：`FulfillmentStore.provider()`（渠道 `siteProvider()`，美国站 easypost、中国站 kdniao）用于打单、订阅、交接单；`providerOf(包裹记录的 provider)` 用于作废、取面单、轨迹兜底、直发签收。不要再写死 easypost
+- `LabelPurchaser`：`channel.quotes(provider)` 为 false 时只用发货规则做限制、不询价直接购买（`Outcome.provider` 记提供方，报价为空）；能力查询失败按 PROVIDER_ERROR
+- `ship_from_address` 加 `country`、`district`、`region_code`（V202612229680），国家为空按站点国家；合并打印只收 PDF 面单

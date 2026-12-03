@@ -263,7 +263,7 @@ class ReturnService {
             return;
         }
         if (!reused) {
-            channel.subscribeTracking(FulfillmentStore.PROVIDER, carrier, tracking);
+            channel.subscribeTracking(s.provider(), carrier, tracking);
         }
     }
 

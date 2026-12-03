@@ -107,7 +107,7 @@ class WarehouseOps {
                 .toList();
         if ("USPS".equals(cmd.carrierCode()) && !shipmentIds.isEmpty()) {
             try {
-                doc = channel.createHandover(FulfillmentStore.PROVIDER, shipmentIds);
+                doc = channel.createHandover(s.provider(), shipmentIds);
             } catch (BizException e) {
                 log.warn("scan form failed, local handover only: warehouse={} error={}", cmd.warehouseId(), e.code());
             }
@@ -194,16 +194,17 @@ class WarehouseOps {
             PDFMergerUtility merger = new PDFMergerUtility();
             for (String no : packageNos) {
                 PackageRow p = s.pkg(no);
+                // 只合并 PDF 面单；中国站非顺丰快递公司只有 HTML 打印模板，打印组件另做（cn-#33、#34）
                 if (p.sellerId != sellerId
                         || p.labelUrl == null
+                        || "HTML".equals(p.labelFormat)
                         || PackageStatus.VOIDED.name().equals(p.status)) {
                     throw new BizException(
                             FulfillmentError.FUL_PACKAGE_NOT_FOUND,
                             MessageText.variant(FulfillmentError.FUL_PACKAGE_NOT_FOUND, "noPrintableLabel", no));
                 }
                 pickSheet(out, p, items.getOrDefault(no, List.of()));
-                byte[] label =
-                        channel.fetchLabel(p.provider == null ? FulfillmentStore.PROVIDER : p.provider, p.labelUrl);
+                byte[] label = channel.fetchLabel(s.providerOf(p.provider), p.labelUrl);
                 try (PDDocument labelDoc = Loader.loadPDF(label)) {
                     merger.appendDocument(out, labelDoc);
                 }

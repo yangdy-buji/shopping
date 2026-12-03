@@ -20,5 +20,10 @@ public class ShipFromAddressRow {
     public String state;
     public String zip;
     public String phone;
+    /** 中国站 C3-3b（cn-#34）：国家（为空按站点国家）、区县、行政区划代码；美国站为空。 */
+    public String country;
+
+    public String district;
+    public String regionCode;
     public LocalDateTime updatedAt;
 }

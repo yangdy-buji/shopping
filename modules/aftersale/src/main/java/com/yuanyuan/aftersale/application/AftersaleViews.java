@@ -184,7 +184,7 @@ class AftersaleViews {
                 ReturnMethod.valueOf(r.method),
                 r.carrierCode,
                 r.trackingNo,
-                voided ? null : r.labelUrl,
+                voided ? null : printable(r.labelUrl),
                 voided ? null : r.qrCodeUrl,
                 AftersaleSupport.money(r.labelFee),
                 AftersaleSupport.instant(r.shipBy),
@@ -216,10 +216,20 @@ class AftersaleViews {
         return new ReturnLabelView(
                 r.carrierCode,
                 r.trackingNo,
-                r.labelUrl,
+                printable(r.labelUrl),
                 r.qrCodeUrl,
                 AftersaleSupport.money(r.labelFee),
                 AftersaleSupport.instant(r.labelExpiresAt));
+    }
+
+    /**
+     * 给买家 / 后台的面单下载地址：只给 http(s) 链接。中国站快递鸟的退货件由快递员上门取件、现场打单（cn-#34），
+     * 面单引用不是可下载地址，只展示运单号；内部仍以 label_url 非空表示已有面单。
+     */
+    static String printable(String labelUrl) {
+        return labelUrl != null && (labelUrl.startsWith("https://") || labelUrl.startsWith("http://"))
+                ? labelUrl
+                : null;
     }
 
     List<LogView> timeline(String no, boolean internal) {

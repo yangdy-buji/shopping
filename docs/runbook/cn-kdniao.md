@@ -20,6 +20,13 @@
 
 未配齐时 health 为 DOWN，打单报渠道不可用（履约进重试与待办），美国站不受影响。
 
+## 发货地址（C3-3b，cn-#34）
+快递鸟要求寄件人省、市、区与手机号齐全，缺了下单被拒（201 地址不全，履约记 ADDRESS_INVALID）。中国站上线前在 `ship_from_address` 登记每个发货仓的中国地址（后台页随 C4-2，之前用迁移或 SQL）：
+`state` 省份全名、`city` 地级市、`district` 区县、`region_code` 6 位区划代码、`country = 'CN'`、`zip` 6 位邮编、`phone` 手机号。退货件寄回同一地址。
+
+## 退货件
+退货件经快递鸟下单时通知快递员上门取件（`IsNotice = 0`），买家不打印面单，只看运单号；售后页不给面单下载链接。
+
 ## 推送
 - 地址 `https://hooks.vsshop.cn/webhooks/logistics/kdniao/kdniao-sf`（表单，RequestData + DataSign，按 ApiKey 验签、核对用户 ID）。
 - 一次最多 10 单、每单全量轨迹；每单一行收件箱（去重键 快递公司:运单号:摘要）。回 JSON `{"EBusinessID","UpdateTime","Success":true,"Reason":""}`，5 秒内；验签失败回 400，快递鸟 15 / 30 分钟后重推两次即停（之后轨迹再变化才会推）。

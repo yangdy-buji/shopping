@@ -9,6 +9,9 @@ import java.util.regex.Pattern;
 /**
  * 本地桩（EasyPost 测试 key 到位前使用，shop.channel.logistics.address-verifier=stub）：
  * 按 USPS 习惯大写并统一常见缩写；ZIP 格式不对、ZIP 为 00000 或街道行以 "UNDELIVERABLE" 开头时视为不可投递，便于测试提示文案。
+ *
+ * <p>美国以外的地址（中国站，cn-#34）不套 USPS 规则：省市区由保存地址时按行政区划校验，能否投递以快递公司下单结果为准
+ * （国内主流电商不另做第三方地址校验），这里原样返回可投递、不改写。
  */
 public final class StubAddressVerifier implements AddressVerifier {
 
@@ -16,6 +19,11 @@ public final class StubAddressVerifier implements AddressVerifier {
 
     @Override
     public Verification verify(AddressInput a) {
+        if (a.country() != null
+                && !a.country().isBlank()
+                && !"US".equalsIgnoreCase(a.country().trim())) {
+            return new Verification(true, a, false, false, null, List.of());
+        }
         List<String> messages = new ArrayList<>();
         boolean deliverable = true;
         if (a.postalCode() == null

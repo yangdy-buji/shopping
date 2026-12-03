@@ -30,4 +30,16 @@ class AddressVerifierTest {
         assertThat(bad.deliverable()).isFalse();
         assertThat(bad.messages()).isNotEmpty();
     }
+
+    /** 中国地址（cn-#34）不套 USPS 规则：原样返回可投递、不改写，非 PO Box、非军邮。 */
+    @Test
+    void stubPassesChineseAddressesThrough() {
+        AddressInput cn = new AddressInput("张三", "13900000000", "文三路 90 号", null, "杭州市", "浙江省", "310000", "CN");
+        Verification v = new StubAddressVerifier().verify(cn);
+        assertThat(v.deliverable()).isTrue();
+        assertThat(v.suggested()).isEqualTo(cn);
+        assertThat(v.poBox()).isFalse();
+        assertThat(v.military()).isFalse();
+        assertThat(v.messages()).isEmpty();
+    }
 }

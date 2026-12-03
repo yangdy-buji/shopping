@@ -23,3 +23,6 @@ provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有：jack
 
 ## 测试
 `KdniaoShippingProviderTckTest`（物流 TCK；中国地址、人民币邮资、购买幂等钩子）；`KdniaoFlowTest`（签名与表单、退货对调、106、1157 面单文件、取消、多单推送与应答、去重键、账号核对、即时查询与订阅、技术文档签名示例）。
+
+## C3-3b（cn-#34）
+- 退货件（`ShipmentDirection.RETURN`）下单带 `IsNotice = 0`，通知快递员上门取件；正向件不带（仓库按日交接）
