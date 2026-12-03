@@ -72,3 +72,6 @@
 
 ## 中国站 C2-2（变更 cn-#28）
 - `ErrorCategory.UPGRADE_REQUIRED`（426）、`CommonError.COMMON_CLIENT_UPGRADE_REQUIRED`；文案 key `COMMON_CLIENT_UPGRADE_REQUIRED`、`AUTH_WECHAT_ALREADY_BOUND`、`AUTH_WECHAT_FAILED`（en 与 zh_CN）
+
+## 中国站 C3-1a（变更 cn-#29）
+- `model.CardMinimum` 按币种查表（`of(Currency)`、`below` 按金额自己的币种；只有 USD 0.50），测试 `CardMinimumTest`

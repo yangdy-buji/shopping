@@ -51,19 +51,35 @@ export function paypalCspSources(env: string | undefined = process.env.PAYPAL_EN
   return { frame: [], img: [] };
 }
 
+/**
+ * 本站的支付提供方（运行时环境变量 PAYMENT_PROVIDERS，逗号分隔；缺省 stripe,paypal 即美国站）。中国站设 wechatpay,alipay（cn-#29）：
+ * 不放行 Stripe 的来源；微信支付 JSAPI 在微信内调起、扫码在本页画码、H5 支付是整页跳转，都不需要额外放行，支付宝随 C3-2 补。
+ */
+export function paymentProviders(raw: string | undefined = process.env.PAYMENT_PROVIDERS): string[] {
+  const list = (raw ?? "")
+    .split(",")
+    .map((p) => p.trim().toLowerCase())
+    .filter((p) => /^[a-z0-9-]+$/.test(p));
+  return list.length ? list : ["stripe", "paypal"];
+}
+
 export function buildPaymentCsp(
   nonce: string,
   imgSources: string[] = cspImgSources(),
   paypal: { frame: string[]; img: string[] } = paypalCspSources(),
+  providers: string[] = paymentProviders(),
 ): string {
   const pp = paypal.frame.length ? ` ${paypal.frame.join(" ")}` : "";
+  const stripe = providers.includes("stripe");
+  const stripeScript = stripe ? " https://js.stripe.com" : "";
+  const stripeFrame = stripe ? "https://js.stripe.com https://hooks.stripe.com " : "";
   return [
     "default-src 'self'",
     // challenges.cloudflare.com：人机验证（Turnstile），只在后端要求挑战时才加载（设计变更 iteration-4 #302，收银页脚本清单）
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://js.stripe.com ${TURNSTILE_ORIGIN}${pp}`,
-    `frame-src https://js.stripe.com https://hooks.stripe.com ${TURNSTILE_ORIGIN}${pp}`,
-    `connect-src 'self' https://api.stripe.com${pp}`,
-    ["img-src 'self' data: https://*.stripe.com", ...paypal.img, ...imgSources].join(" "),
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${stripeScript} ${TURNSTILE_ORIGIN}${pp}`,
+    `frame-src ${stripeFrame}${TURNSTILE_ORIGIN}${pp}`,
+    `connect-src 'self'${stripe ? " https://api.stripe.com" : ""}${pp}`,
+    ["img-src 'self' data:", ...(stripe ? ["https://*.stripe.com"] : []), ...paypal.img, ...imgSources].join(" "),
     "style-src 'self' 'unsafe-inline'",
     "frame-ancestors 'none'",
     "base-uri 'self'",

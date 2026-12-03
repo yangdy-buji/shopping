@@ -13,7 +13,8 @@ class PaymentModelTest {
     void contractIsAnnotatedWithItsCapability() {
         SpiContract spec = PaymentProvider.class.getAnnotation(SpiContract.class);
         assertThat(spec.capability()).isEqualTo("payment");
-        assertThat(spec.version()).isEqualTo("1.0");
+        // 契约 1.1（中国站 cn-#7）：只加枚举值与有缺省值的字段
+        assertThat(spec.version()).isEqualTo("1.1");
     }
 
     @Test

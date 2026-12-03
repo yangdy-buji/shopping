@@ -1,10 +1,12 @@
 package com.yuanyuan.app.site;
 
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.config.api.BizIdentityView;
 import com.yuanyuan.config.api.ConfigAdminApi;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.payment.api.PaymentRouteSiteApi;
 import com.yuanyuan.user.api.AuditApi;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -22,6 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>从叶往上停用 {@code 2c} 下其他站点的子树，以及 {@code shop.site-init.disable-roots} 列出的根（中国站为 {@code 2b}）的子树
  *   <li>关闭 {@code shop.site-init.flags-off} 列出的功能开关
  *   <li>按 {@code shop.site-init.sys-config} 写站点参数（键须已由迁移登记）
+ *   <li>支付路由对齐站点币种：启用币种含站点币种的 {@code provider_route} 行、停用其余（cn-#29）
  * </ol>
  *
  * 已在目标状态的跳过、不写审计；每一项变更与审计（SYSTEM / 0）同一事务。
@@ -31,24 +34,28 @@ public class SiteInitService {
     static final String ACTION_IDENTITY_ENABLE = "biz-identity:enable";
     static final String ACTION_IDENTITY_DISABLE = "biz-identity:disable";
     static final String ACTION_CONFIG = "system:config:update";
+    static final String ACTION_ROUTE = "payment:route:update";
 
     private final BizIdentityApi identities;
     private final ConfigAdminApi config;
     private final AuditApi audit;
     private final TransactionTemplate tx;
     private final SiteInitProperties props;
+    private final PaymentRouteSiteApi routes;
 
     public SiteInitService(
             BizIdentityApi identities,
             ConfigAdminApi config,
             AuditApi audit,
             TransactionTemplate tx,
-            SiteInitProperties props) {
+            SiteInitProperties props,
+            PaymentRouteSiteApi routes) {
         this.identities = identities;
         this.config = config;
         this.audit = audit;
         this.tx = tx;
         this.props = props;
+        this.routes = routes;
     }
 
     /** @return 做了的变更（每行一项），空表示库里已是目标状态 */
@@ -99,6 +106,16 @@ public class SiteInitService {
             });
             done.add("config " + e.getKey());
         }
+        tx.executeWithoutResult(st -> {
+            for (PaymentRouteSiteApi.RouteChange c : routes.alignToCurrency(SiteContext.currencyCode())) {
+                record(
+                        ACTION_ROUTE,
+                        "PROVIDER_ROUTE",
+                        String.valueOf(c.id()),
+                        Map.of("provider", c.provider(), "enabled", c.enabled()));
+                done.add((c.enabled() ? "route on " : "route off ") + c.id() + " " + c.provider());
+            }
+        });
         return done;
     }
 

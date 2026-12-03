@@ -37,11 +37,14 @@ public interface PayTransactionMapper extends BaseMapper<PayTransactionRow> {
     @Update("UPDATE pay_transaction SET connection_id = #{connectionId} WHERE txn_no = #{txnNo} AND connection_id = ''")
     int recordConnection(@Param("txnNo") String txnNo, @Param("connectionId") String connectionId);
 
+    /** 绑定渠道支付单与前端动作（类型为空即 CLIENT_SECRET；中国站 cn-#29 加类型）。 */
     @Update("UPDATE pay_transaction SET channel_payment_id = #{channelPaymentId}, client_secret_enc = #{secret},"
-            + " updated_at = #{now}, version = version + 1 WHERE txn_no = #{txnNo} AND status = 'CREATED'")
+            + " front_action_type = #{actionType}, updated_at = #{now}, version = version + 1"
+            + " WHERE txn_no = #{txnNo} AND status = 'CREATED'")
     int bindChannelPayment(
             @Param("txnNo") String txnNo,
             @Param("channelPaymentId") String channelPaymentId,
+            @Param("actionType") String frontActionType,
             @Param("secret") String clientSecretEnc,
             @Param("now") LocalDateTime now);
 

@@ -22,3 +22,7 @@
 - 小版本只加不改；改签名升主版本并同步两个包的 `spiRequires`。
 - 枚举常量与平台 `channel.payment.api` 的同名枚举逐一相同（`PaymentErrorTranslatorTest#contractEnumsMirrorThePlatformEnums` 守护）。
 - 模型的 toString 不输出卡号后四位以外的卡信息、邮箱、令牌、证据内容。
+
+## 契约 1.1（中国站 C3-1a，变更 cn-#7、cn-#29）
+- `@SpiContract` 版本 1.1；`MethodType` 加 `WECHAT_PAY`、`ALIPAY`；`FrontAction.Type` 加 `WECHAT_JSAPI`（wx.requestPayment 参数包 JSON）、`QR_CODE`（Native code_url）、`APP_PARAMS`（App 参数包 JSON）；`PaymentCapability` 加 `WECHAT_PAY`、`ALIPAY`（TCK 归收款端口）
+- `CreatePaymentRequest` 末尾加 `payerOpenId`（JSAPI / 小程序付款人 openid，不进日志）、`clientType`（web / h5 / miniprogram / app），11 参构造器保留

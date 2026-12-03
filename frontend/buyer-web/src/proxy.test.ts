@@ -1,7 +1,7 @@
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetCategoryCache } from "./lib/category-route";
-import { buildPaymentCsp, cspImgSources, proxy } from "./proxy";
+import { buildPaymentCsp, cspImgSources, paymentProviders, proxy } from "./proxy";
 
 function run(path: string) {
   return proxy(new NextRequest(new URL(path, "https://shop.example.com"))) as NextResponse;
@@ -170,5 +170,19 @@ describe("proxy 安全响应头", () => {
       if (prev === undefined) delete process.env.CSP_IMG_SRC;
       else process.env.CSP_IMG_SRC = prev;
     }
+  });
+});
+
+describe("支付提供方决定 CSP 的 Stripe 来源（中国站 cn-#29）", () => {
+  it("缺省是美国站的 stripe,paypal，CSP 与之前一致", () => {
+    expect(paymentProviders(undefined)).toEqual(["stripe", "paypal"]);
+    expect(buildPaymentCsp("n", [])).toContain("script-src 'self' 'nonce-n' 'strict-dynamic' https://js.stripe.com");
+    expect(buildPaymentCsp("n", [])).toContain("img-src 'self' data: https://*.stripe.com;");
+  });
+  it("中国站不放行 Stripe", () => {
+    const csp = buildPaymentCsp("n", [], { frame: [], img: [] }, paymentProviders("wechatpay, alipay"));
+    expect(csp).not.toContain("stripe");
+    expect(csp).toContain("connect-src 'self';");
+    expect(csp).toContain("img-src 'self' data:;");
   });
 });

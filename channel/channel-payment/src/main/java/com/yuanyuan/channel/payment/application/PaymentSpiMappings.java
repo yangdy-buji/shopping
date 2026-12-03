@@ -76,7 +76,9 @@ final class PaymentSpiMappings {
                 en(c.captureMode(), com.yuanyuan.spi.payment.CaptureMode.class),
                 c.statementDescriptor(),
                 c.transferGroup(),
-                c.metadata());
+                c.metadata(),
+                c.payerOpenId(),
+                c.clientType());
     }
 
     static ConfirmRequest confirm(ChannelConfirmCommand c) {

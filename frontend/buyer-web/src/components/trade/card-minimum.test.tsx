@@ -176,3 +176,12 @@ describe("重新支付应付低于 $0.50", () => {
     expect(screen.queryByTestId("stripe-elements")).toBeNull();
   });
 });
+
+describe("卡支付下限按币种（中国站 cn-#29）", () => {
+  it("人民币没有卡类下限，美元仍是 0.50", () => {
+    expect(belowCardMinimum("0.30", "CNY")).toBe(false);
+    expect(cardUnavailable("0.30", [], "CNY")).toBe(false);
+    expect(belowCardMinimum("0.30", "USD")).toBe(true);
+    expect(belowCardMinimum("0.30")).toBe(true);
+  });
+});

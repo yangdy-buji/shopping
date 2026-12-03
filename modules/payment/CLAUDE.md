@@ -144,3 +144,10 @@
 
 ## 中国站 C0-2（变更 cn-#1、cn-#21）
 - 主代码不再写 `Money.usd(` 与无参 `Money.zero()`（semgrep `money-explicit-currency`）：新建金额 `Money.of(x, SiteContext.currency())`，写库 currency 列与空值回落 `SiteContext.currencyCode()`；读自单据行的金额沿用行上的币种；`ChannelRouter.DEFAULTS` 的 USD 内置路由与卡类最低额留到 C3-1（cn-#7）
+
+## 中国站 C3-1a（变更 cn-#29）
+- `PaymentMethodType` 在 `NONE` 前加 `WECHAT_PAY`、`ALIPAY`；`ChannelRouter`：收银台顺序末尾加两者，内置美元默认只在站点币种为美元时回落（`defaults(currency)`）
+- 新 api `PaymentRouteSiteApi.alignToCurrency`（`RouteSiteService`）：中国站 site-init 启用币种含站点币种的 `provider_route` 行、停用其余；CNY 规则迁移 `V202612229650`（id 101 wechatpay、102 alipay，缺省停用）
+- `pay_transaction.front_action_type`（为空即 CLIENT_SECRET）与加宽的 `client_secret_enc`：建单记动作类型，复用尝试与 3DS 返回原类型
+- 卡类下限 `CardMinimum.below` 按金额币种（人民币无卡类下限）
+- 测试 `RouteSiteServiceTest`、`ChannelRouterTest#builtInDefaultsOnlyApplyToTheUsdSite`

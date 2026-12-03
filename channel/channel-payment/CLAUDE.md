@@ -91,3 +91,6 @@
 - 开关 `spi.cutover.payment`：迁移 `V202612229406` 只把说明改为已停用，行保留、enabled 保持 1（回退到 MC 之前的镜像时仍走接入包），代码不再读取。
 - `domain.PaymentProvider` 保留为模块内部端口（唯一实现 `PaymentSpiAdapter`）；配置 `shop.channel.stripe.*`、`shop.channel.paypal.*`、`shop.channel.breaker.*` 保留（连接的取值来源与运行时熔断配置）；旧 webhook 路径 `/webhooks/stripe`、`/webhooks/paypal` 仍是默认连接的别名（W5-9）。
 
+
+## 支付契约 1.1（中国站 C3-1a，变更 cn-#29）
+- `PaymentMethodType`、`ChannelPaymentApi.FrontAction.Type` 与契约同序加值（`enumsAligned` 守护）；`ChannelCreatePaymentCommand` 末尾加 `payerOpenId`、`clientType`（12 参构造器保留，`toString` 掩码 openid），`PaymentSpiMappings.create` 透传

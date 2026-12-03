@@ -213,6 +213,8 @@ public interface ChannelPaymentApi {
      * @param channelCustomerId 保存卡或使用已保存的卡时必填，一期为空
      * @param transferGroup 父单号（资金与结算“一期预留”）
      * @param metadata 只放 pay_no、父单号等业务号，不放个人信息
+     * @param payerOpenId 微信支付 JSAPI / 小程序的付款人 openid（支付契约 1.1，中国站 cn-#7），其他方式为空；不进日志
+     * @param clientType 发起端 web / h5 / miniprogram / app（契约 1.1），为空按 web
      */
     record ChannelCreatePaymentCommand(
             String provider,
@@ -226,7 +228,48 @@ public interface ChannelPaymentApi {
             CaptureMode captureMode,
             String statementDescriptor,
             String transferGroup,
-            Map<String, String> metadata) {}
+            Map<String, String> metadata,
+            String payerOpenId,
+            String clientType) {
+
+        /** 契约 1.1 之前的形状（12 参）：付款人 openid 与发起端为空。 */
+        public ChannelCreatePaymentCommand(
+                String provider,
+                String txnNo,
+                String payNo,
+                Money amount,
+                Set<PaymentMethodType> allowedMethods,
+                String channelCustomerId,
+                String channelPaymentMethodId,
+                SetupFutureUsage setupFutureUsage,
+                CaptureMode captureMode,
+                String statementDescriptor,
+                String transferGroup,
+                Map<String, String> metadata) {
+            this(
+                    provider,
+                    txnNo,
+                    payNo,
+                    amount,
+                    allowedMethods,
+                    channelCustomerId,
+                    channelPaymentMethodId,
+                    setupFutureUsage,
+                    captureMode,
+                    statementDescriptor,
+                    transferGroup,
+                    metadata,
+                    null,
+                    null);
+        }
+
+        @Override
+        public String toString() {
+            return "ChannelCreatePaymentCommand[provider=" + provider + ", txnNo=" + txnNo + ", payNo=" + payNo
+                    + ", amount=" + amount + ", allowedMethods=" + allowedMethods + ", payerOpenId="
+                    + (payerOpenId == null ? null : "***") + ", clientType=" + clientType + "]";
+        }
+    }
 
     /**
      * @param confirmationToken 前端生成的确认令牌；使用已保存的卡时为空（PaymentIntent 创建时已带 customer 与 payment_method，直接确认，
@@ -372,12 +415,22 @@ public interface ChannelPaymentApi {
     record ChannelRefundResult(
             String channelRefundId, RefundChannelStatus status, Money amount, String channelFailCode) {}
 
-    /** 前端动作。 */
+    /**
+     * 前端动作（与契约同名同序；WECHAT_JSAPI、QR_CODE、APP_PARAMS 为支付契约 1.1，中国站 cn-#7）。value 是前端凭据，不进日志。
+     */
     record FrontAction(Type type, String value) {
         public enum Type {
             CLIENT_SECRET,
             REDIRECT_URL,
-            NONE
+            NONE,
+            WECHAT_JSAPI,
+            QR_CODE,
+            APP_PARAMS
+        }
+
+        @Override
+        public String toString() {
+            return "FrontAction[type=" + type + ", value=" + (value == null ? null : "***") + "]";
         }
     }
 

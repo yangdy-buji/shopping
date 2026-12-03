@@ -3,6 +3,7 @@ package com.yuanyuan.app.site;
 import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.config.api.ConfigAdminApi;
+import com.yuanyuan.payment.api.PaymentRouteSiteApi;
 import com.yuanyuan.user.api.AuditApi;
 import java.util.List;
 import org.slf4j.Logger;
@@ -34,8 +35,9 @@ class SiteInitRunner {
             ConfigAdminApi config,
             AuditApi audit,
             TransactionTemplate tx,
-            SiteInitProperties props) {
-        return new SiteInitService(identities, config, audit, tx, props);
+            SiteInitProperties props,
+            PaymentRouteSiteApi routes) {
+        return new SiteInitService(identities, config, audit, tx, props, routes);
     }
 
     @Bean

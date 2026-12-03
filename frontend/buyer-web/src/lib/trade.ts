@@ -1,4 +1,5 @@
 import { request, newIdempotencyKey, type BuyerComponents } from "@yuanyuan/api-client";
+import { DEFAULT_LOCALE } from "@/i18n/config";
 import { codeText, type Translator } from "@/i18n/types";
 
 type S = BuyerComponents["schemas"];
@@ -261,19 +262,34 @@ export function isZeroAmount(amount: string | undefined): boolean {
 /** 银行卡最低扣款（美分；Stripe 美元卡支付下限 $0.50，与服务端 CardMinimum 一致，变更 iteration-5 #782）。 */
 export const CARD_MINIMUM_CENTS = 50;
 
-/** 应付为正且低于银行卡最低扣款（$0.01–$0.49）：卡不可用，只能用 PayPal；未知金额与 0 元不算。 */
-export function belowCardMinimum(amount: string | null | undefined): boolean {
+/**
+ * 各币种的卡支付下限（最小货币单位），与服务端 CardMinimum 的表一致；表里没有的币种（如人民币，中国站没有银行卡直付）不设下限
+ * （中国站 cn-#29）。
+ */
+export const CARD_MINIMUM_MINOR: Readonly<Record<string, number>> = { USD: CARD_MINIMUM_CENTS };
+
+/** 本站币种：一站一币种，随构建期语言（中国站 zh-CN 为人民币）。 */
+export const SITE_CURRENCY = DEFAULT_LOCALE === "zh-CN" ? "CNY" : "USD";
+
+/** 应付为正且低于本币种的银行卡最低扣款（美国站 $0.01–$0.49）：卡不可用，只能用 PayPal；未知金额、0 元与没有下限的币种不算。 */
+export function belowCardMinimum(amount: string | null | undefined, currency: string = SITE_CURRENCY): boolean {
   if (amount === undefined || amount === null || amount.trim() === "") return false;
+  const min = CARD_MINIMUM_MINOR[currency];
+  if (min === undefined) return false;
   const n = Number(amount);
   if (!Number.isFinite(n)) return false;
-  const cents = Math.round(n * 100);
-  return cents > 0 && cents < CARD_MINIMUM_CENTS;
+  const minor = Math.round(n * 100);
+  return minor > 0 && minor < min;
 }
 
 /**
  * 收银台是否不给卡（变更 iteration-5 #782）：金额在 $0.01–$0.49 且服务端路由没有给出 CARD。以金额区间为前提——未配置 Stripe 时
  * 选项里本来就没有 CARD，不能只凭选项判断；服务端若调整了路由下限并给出 CARD，则照常展示卡。
  */
-export function cardUnavailable(amount: string | null | undefined, options: { method?: string }[] | null | undefined): boolean {
-  return belowCardMinimum(amount) && !(options ?? []).some((o) => o?.method === "CARD");
+export function cardUnavailable(
+  amount: string | null | undefined,
+  options: { method?: string }[] | null | undefined,
+  currency: string = SITE_CURRENCY,
+): boolean {
+  return belowCardMinimum(amount, currency) && !(options ?? []).some((o) => o?.method === "CARD");
 }

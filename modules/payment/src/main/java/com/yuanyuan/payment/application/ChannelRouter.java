@@ -4,6 +4,7 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.CardMinimum;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.payment.api.PaymentError;
 import com.yuanyuan.payment.api.PaymentMethodType;
 import com.yuanyuan.payment.domain.RouteRule;
@@ -28,7 +29,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 渠道路由（设计 08-支付“注册与路由”；迭代 5 切片 5E，变更 iteration-5 #101）：按 provider_route 的启用规则（priority 升序）选第一条命中
  * 且渠道就绪（密钥已配置）的 provider。规则本地缓存 30 秒（改规则后最多 30 秒生效）。收银台展示的支付方式也来自这里。
- * 规则表为空或读取失败时退回内置默认（卡类 → stripe、PAYPAL → paypal），不让路由表故障阻断收款。
+ * 规则表为空或读取失败时退回内置默认（卡类 → stripe、PAYPAL → paypal），不让路由表故障阻断收款；内置默认只有美元规则，
+ * 只在站点币种为美元时使用，其他币种的站点没有回落（无启用规则即报不支持，中国站 cn-#7、cn-#29）。
  * 卡类最低 $0.50（变更 iteration-5 #782）：应付 $0.01–$0.49 时收银台不给卡，选卡路由报 PAY_AMOUNT_BELOW_CARD_MINIMUM。
  */
 @Component
@@ -43,7 +45,9 @@ class ChannelRouter {
             PaymentMethodType.CARD,
             PaymentMethodType.APPLE_PAY,
             PaymentMethodType.GOOGLE_PAY,
-            PaymentMethodType.PAYPAL);
+            PaymentMethodType.PAYPAL,
+            PaymentMethodType.WECHAT_PAY,
+            PaymentMethodType.ALIPAY);
 
     static final List<RouteRule> DEFAULTS = List.of(
             new RouteRule(
@@ -152,14 +156,25 @@ class ChannelRouter {
                     .toList();
         } catch (RuntimeException e) {
             log.error("provider_route unreadable, using {} rules", c != null ? "cached" : "built-in default", e);
-            loaded = c != null ? c : DEFAULTS;
+            loaded = c != null ? c : defaults();
         }
         if (loaded.isEmpty()) {
-            loaded = DEFAULTS;
+            loaded = defaults();
         }
         cached = loaded;
         cachedAt = now;
         return loaded;
+    }
+
+    /** 内置默认中币种含站点币种的规则（美国站为全部；其他币种的站点为空，不回落）。 */
+    static List<RouteRule> defaults() {
+        return defaults(SiteContext.currencyCode());
+    }
+
+    static List<RouteRule> defaults(String siteCurrency) {
+        return DEFAULTS.stream()
+                .filter(r -> r.currencies().contains(siteCurrency))
+                .toList();
     }
 
     /** 解析一行；条件不合法的规则跳过并记错误日志（一条坏规则不影响其余渠道）。 */

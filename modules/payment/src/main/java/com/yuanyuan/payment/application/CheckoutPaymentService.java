@@ -296,7 +296,7 @@ class CheckoutPaymentService {
                     && reusable(t, order.amount)
                     && sameSetup(t, setup)
                     && t.clientSecretEnc != null) {
-                return startView(order, t, tokens.decrypt(t.clientSecretEnc));
+                return startView(order, t, t.frontActionType, tokens.decrypt(t.clientSecretEnc));
             }
             // PayPal：尚未绑定渠道订单的同额尝试直接复用（同一次提交重放）；已绑定的订单不复用（每次批准是新的 PayPal 订单）
             if (PAYPAL.equals(provider)
@@ -350,12 +350,14 @@ class CheckoutPaymentService {
             throw channelError(e);
         }
         String secret = res.frontAction() == null ? null : res.frontAction().value();
+        String actionType = secret == null ? null : actionType(res.frontAction());
         s.tx(st -> {
-            int bound = txns.bindChannelPayment(t.txnNo, res.channelPaymentId(), tokens.encrypt(secret), s.nowUtc());
+            int bound = txns.bindChannelPayment(
+                    t.txnNo, res.channelPaymentId(), actionType, tokens.encrypt(secret), s.nowUtc());
             recordConnection(t.txnNo, res.connectionId());
             return bound;
         });
-        return startView(order, txns.findByTxnNo(t.txnNo), secret);
+        return startView(order, txns.findByTxnNo(t.txnNo), actionType, secret);
     }
 
     /** 记下渠道调用选中的收款连接（平台 SPI 计划 M5；旧实现不返回连接，为空时不写）。 */
@@ -412,6 +414,16 @@ class CheckoutPaymentService {
     }
 
     private PaymentStartView startView(PayOrderRow order, PayTransactionRow t, String clientSecret) {
+        return startView(order, t, null, clientSecret);
+    }
+
+    /** 渠道前端动作的类型名（与 payment api 的 FrontAction.type 同名；Stripe 为 CLIENT_SECRET）。 */
+    static String actionType(com.yuanyuan.channel.payment.api.ChannelPaymentApi.FrontAction fa) {
+        return fa == null || fa.type() == null ? "CLIENT_SECRET" : fa.type().name();
+    }
+
+    /** @param actionType 前端动作类型，为空即 CLIENT_SECRET（中国站 cn-#29 之前的尝试没有记类型） */
+    private PaymentStartView startView(PayOrderRow order, PayTransactionRow t, String actionType, String clientSecret) {
         return new PaymentStartView(
                 order.payNo,
                 t.txnNo,
@@ -419,7 +431,9 @@ class CheckoutPaymentService {
                 PaymentMappings.money(order.amount, order.currency),
                 PaymentMappings.instant(order.expireAt),
                 true,
-                clientSecret == null ? new FrontAction("NONE", null) : new FrontAction("CLIENT_SECRET", clientSecret),
+                clientSecret == null
+                        ? new FrontAction("NONE", null)
+                        : new FrontAction(actionType == null ? "CLIENT_SECRET" : actionType, clientSecret),
                 "BUYER".equals(order.payerType) ? savedMethods.listSavedMethods(order.userId) : List.of());
     }
 
@@ -669,7 +683,8 @@ class CheckoutPaymentService {
                     v.payNo(),
                     v.txnNo(),
                     v.status(),
-                    new FrontAction("CLIENT_SECRET", res.frontAction().value()),
+                    new FrontAction(
+                            actionType(res.frontAction()), res.frontAction().value()),
                     null,
                     null);
         }

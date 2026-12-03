@@ -206,3 +206,6 @@
 - 微信登录 `WechatLoginController`（`/auth/wechat/login` 小程序 / App、`/bind-phone`、`/authorize` 与 `/callback` 公众号 H5，state 复用 `OidcStateStore`，H5 绑定令牌放会话属性 `shop.wechat.bind`）；换码 `WechatClient`（`jscode2session`、`sns/oauth2/access_token`、`stable_token` 缓存、`getuserphonenumber` 只收 86、凭据失效重试一次）；配置 `WechatConfiguration`（`shop.wechat.api-base`、`authorize-base` 只在测试指向桩，`miniprogram` / `h5` / `app` 的 `app-id`、`app-secret`）
 - 请求头会话：`BuyerSessionResponse` 末尾加 `sessionToken`（`ClientHeaders.headerSession` 成立时为会话 ID，否则空），设备 ID 取 `X-Device-Id`
 - 测试 `WechatClientTest`；整链在 app `CnSiteIntegrationTest#miniprogramSignsInWithWechatOverTheSessionTokenHeader`
+
+## 中国站 C3-1a（变更 cn-#29）
+- 站点设置末尾加 `minAmountHints`（站点币种的卡类下限，美国站 CARD / APPLE_PAY / GOOGLE_PAY → "0.50"，中国站空表）

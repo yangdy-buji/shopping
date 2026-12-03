@@ -4590,6 +4590,9 @@ export interface components {
             legalPages?: boolean;
             locale?: string;
             loginMethods?: string[];
+            minAmountHints?: {
+                [key: string]: string;
+            };
             posthogHost?: string;
             posthogKey?: string;
             psbNo?: string;
