@@ -15,9 +15,11 @@ import com.yuanyuan.spi.payment.DisputeEvidence;
 import com.yuanyuan.spi.payment.MethodPreview;
 import com.yuanyuan.spi.payment.MethodType;
 import com.yuanyuan.spi.payment.PaymentCapability;
+import com.yuanyuan.spi.payment.PaymentDetails;
 import com.yuanyuan.spi.payment.PaymentOutcome;
 import com.yuanyuan.spi.payment.PaymentProvider;
 import com.yuanyuan.spi.payment.PaymentReasons;
+import com.yuanyuan.spi.payment.PaymentStatus;
 import com.yuanyuan.spi.payment.RefundRequest;
 import com.yuanyuan.spi.payment.WalletOrderRequest;
 import com.yuanyuan.spi.payment.WebhookRequest;
@@ -42,7 +44,7 @@ import org.junit.jupiter.api.TestInstance;
  *   <li>写操作必带平台给的幂等键：建单 txnNo、确认以 txnNo 开头、退款 attemptNo、提交证据用提交记录号、钱包建单 requestId；同样的输入两次发出同样的键
  *   <li>错误分类：401 / 403 → AUTH_FAILED；429 → RATE_LIMITED；5xx → RETRYABLE 或 UNKNOWN_OUTCOME；对象不存在 → INVALID_REQUEST（TOKEN_INVALID）；
  *       其余 4xx → INVALID_REQUEST（STATE）；已全额退款 → BUSINESS_REJECTED（ALREADY_REFUNDED）
- *   <li>业务拒绝（卡被拒）是结果，不抛异常
+ *   <li>业务拒绝（卡被拒）是结果，不抛异常；没有服务端确认的渠道（{@link #hasConfirmStep()}）查询结果为 FAILED 且带失败码
  *   <li>webhook 错签名抛 INVALID_REQUEST（WEBHOOK_SIGNATURE_INVALID）
  *   <li>凭证不齐时 health 为 DOWN（平台据此判断渠道未就绪），齐全时 UP，且 health 不访问外部系统
  *   <li>标准模型的 toString 不含卡号后四位以外的卡信息与邮箱
@@ -120,6 +122,22 @@ public abstract class PaymentProviderTck extends PackageTck {
     /** 一个签名不对的 webhook 请求（渠道验签接口也按 {@link Scenario#OK} 应答「签名不符」）。 */
     protected abstract WebhookRequest badlySignedWebhook();
 
+    /**
+     * 从一个请求里取平台给的幂等键；缺省读 {@link #idempotencyHeader()}。幂等键放在请求体里的渠道（微信支付的 out_trade_no、
+     * out_refund_no，中国站 cn-#30）覆盖本方法。没带时返回空。
+     */
+    protected String idempotencyKey(Request request) {
+        return request.header(idempotencyHeader());
+    }
+
+    /**
+     * 是否有服务端确认（Stripe 确认 PaymentIntent、PayPal capture）；缺省有。买家在渠道侧付款、结果以回调与查询为准的渠道
+     * （微信支付 JSAPI / Native，cn-#30）返回 false：基类不检查确认的幂等键，业务拒绝改为检查查询结果是 FAILED 且带渠道失败码。
+     */
+    protected boolean hasConfirmStep() {
+        return true;
+    }
+
     // ---------------------------------------------------------------- 基类
 
     @Override
@@ -179,11 +197,13 @@ public abstract class PaymentProviderTck extends PackageTck {
     public void writesCarryThePlatformIdempotencyKeys() {
         PaymentProvider p = provider();
         CallContext ctx = ctx();
-        if (declares(PaymentCapability.CARD)) {
+        if (declares(PaymentCapability.CARD)
+                || declares(PaymentCapability.WECHAT_PAY)
+                || declares(PaymentCapability.ALIPAY)) {
             p.payments().orElseThrow().create(ctx, createRequest());
             assertThat(keysSent()).as("create carries txnNo").contains("TXN-TCK-1");
         }
-        if (p.payments().isPresent()) {
+        if (p.payments().isPresent() && hasConfirmStep()) {
             server().clear();
             p.payments().orElseThrow().confirm(ctx, new ConfirmRequest("TXN-TCK-1", "PAYTCK1", "PAYTCK1"));
             List<String> first = keysSent();
@@ -223,6 +243,12 @@ public abstract class PaymentProviderTck extends PackageTck {
             return;
         }
         scenario(Scenario.DECLINED);
+        if (!hasConfirmStep()) {
+            PaymentDetails d = p.payments().orElseThrow().query(ctx(), "PAYTCK2");
+            assertThat(d.status()).isEqualTo(PaymentStatus.FAILED);
+            assertThat(d.channelFailCode()).isNotBlank();
+            return;
+        }
         PaymentOutcome o =
                 p.payments().orElseThrow().confirm(ctx(), new ConfirmRequest("TXN-TCK-2", "PAYTCK2", "PAYTCK2"));
         assertThat(o).isInstanceOf(PaymentOutcome.Failed.class);
@@ -330,7 +356,7 @@ public abstract class PaymentProviderTck extends PackageTck {
     /** 本轮发出的请求里带的幂等键（按发出顺序，去掉没带的）。 */
     protected final List<String> keysSent() {
         return server().requests().stream()
-                .map(r -> r.header(idempotencyHeader()))
+                .map(this::idempotencyKey)
                 .filter(k -> k != null && !k.isBlank())
                 .toList();
     }

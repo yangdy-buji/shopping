@@ -50,3 +50,6 @@ shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-
 - 社媒发布 `com.yuanyuan.spi.tck.publish.PublisherProviderTck`（G3，platform-spi #740 起）：`SPEC`（METRICS ↔ 指标端口、DELETE ↔ 删帖端口、ACCOUNT_LINK ↔ 授权端口，NATIVE_SCHEDULING、DRAFT_TO_INBOX、MULTI_PLATFORM 不对应端口）加 `PublishProfileValidator`；行为用例 `PublisherBehaviorTck`（同一幂等键只建一条、发出后能查到、内容被拒是 `Rejected`、429 带 retryAfter、5xx RETRYABLE、401 AUTH_FAILED、没连接 BUSINESS_REJECTED + ACCOUNT_NOT_LINKED、写请求读超时 UNKNOWN_OUTCOME、预算不足不发请求、异常不含凭证、声明的端口可用、health 不访问外部）。包测试实现 `simulate(Scenario)`、`publishContext(budget)`、`externalRequests()`、`createdPosts()`、`secret()`；录制服务器复用 `tax.TaxStubServer`，预算替身 `trend.CountingBudget`。参照实现 `spi/test-plugins/plugin-publish-memory`（无跳过）。
 
 - 短信（中国站 C2-1，cn-#27）：`MessagingProviderTck` 加 `smsDeclaredHasItsPortAndIsAccepted`、`smsTerminalRejectionIsReturnedAndHidesThePhone`、`smsTemporaryFailuresThrowRetryableWithoutThePhone`（只对声明了 SMS 能力的包生效）；`assertNoPersonalData` 也查手机号与验证码
+
+## 中国站 C3-1b（变更 cn-#30）
+- `PaymentProviderTck` 加钩子：`idempotencyKey(Request)`（缺省读 `idempotencyHeader()`；幂等键在请求体里的渠道覆盖）、`hasConfirmStep()`（缺省 true；没有服务端确认的渠道返回 false，基类不查确认的幂等键，业务拒绝改查查询结果为 FAILED 且带失败码）；声明 WECHAT_PAY / ALIPAY 时也检查建单带 txnNo。夹具币种由包覆盖 `createRequest()` / `refundRequest()`。

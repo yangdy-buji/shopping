@@ -1,0 +1,37 @@
+# 中国站微信支付（C3-1b，cn-#30）
+
+接入包 `payment-wechatpay` 随镜像发布，只有 profile `cn` 登记（`shop.channel.payment.providers` 含 wechatpay，`vsshop.2c` 绑定连接 `wechatpay-main`）。收银台与小程序调起随 C3-1c；本切片之后可以先配好连接、验回调与对账。
+
+## 需要的商户资料（用户待办）
+- 微信支付**直连**商户号（mchid），与小程序 / 公众号 AppID 完成绑定（商户平台「产品中心 → AppID 账号管理」）。
+- 商户 API 证书：证书序列号（`WECHATPAY_MERCHANT_SERIAL_NO`）与私钥 `apiclient_key.pem`（PKCS#8）。
+- APIv3 密钥（32 字节，商户平台「API 安全」设置）。
+- 微信支付公钥与公钥 ID（PUB_KEY_ID_…，商户平台「API 安全 → 微信支付公钥」）。新商户只有公钥模式；本包不支持平台证书模式。
+
+## 部署配置
+| 项 | 环境变量 / secrets |
+|---|---|
+| 商户号 | `WECHATPAY_MCHID` |
+| AppID（缺省小程序 AppID `WECHAT_MP_APP_ID`） | `WECHATPAY_APP_ID` |
+| 证书序列号 | `WECHATPAY_MERCHANT_SERIAL_NO` |
+| 公钥 ID | `WECHATPAY_PUBLIC_KEY_ID` |
+| 回调地址（缺省 `https://api.vsshop.cn/webhooks/payment/wechatpay/wechatpay-main`，https、无查询串、≤ 255） | `WECHATPAY_NOTIFY_URL` |
+| 商户私钥 PEM | secrets `SHOP_SECRET_<环境>_WECHATPAY_MERCHANT_PRIVATE_KEY`（或 `WECHATPAY_MERCHANT_PRIVATE_KEY_REF` 指向别处） |
+| APIv3 密钥 | secrets `SHOP_SECRET_<环境>_WECHATPAY_API_V3_KEY` |
+| 微信支付公钥 PEM | secrets `SHOP_SECRET_<环境>_WECHATPAY_PUBLIC_KEY` |
+
+密钥只放 secrets 文件，不进仓库与对话。未配齐时 health 为 DOWN，收银台按渠道不可用处理；美国站不受影响（包非关键）。
+
+## 回调
+- 路径 `/webhooks/payment/wechatpay/wechatpay-main`，按微信支付公钥验签（核对 Wechatpay-Serial = 公钥 ID）、时间差 ≤ 300 秒，APIv3 密钥解密后核对商户号；验签失败返回 4xx，微信会重试（最多 15 次）。
+- 收件箱按 (provider, 事件 id) 去重，重放只记一次。
+- 回调地址须经 Cloudflare / 境内负载均衡直通到 web 角色，不能有登录或人机验证拦截。
+
+## 对账
+- 开关 `payment.reconcile.wechatpay` 缺省关；在 staging 验证过账单下载后在后台打开。
+- 每天 UTC 03:00 对**前两日**（UTC 日 D 要用北京日 D 与 D + 1 两份账单，D + 1 的账单北京时间 D + 2 的 10 点后才生成）。
+- 北京时间次日 10:30 前「账单不存在 / 生成中」本次失败、次日或后台手动重跑；之后仍「账单不存在」视为当日无交易。
+- 退款被微信按业务规则拒绝（400 INVALID_REQUEST，含超过可退金额）进人工核对（退款异常待办 `CHANNEL_ALREADY_REFUNDED`），到商户平台查实后在后台标记。
+
+## 真实商户小额验证
+只在中国站 staging、每笔不超过 0.10 元、每次先在对话里确认，验完立即退款。

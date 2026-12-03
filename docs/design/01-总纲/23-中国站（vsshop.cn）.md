@@ -171,6 +171,8 @@
 
 **实现（C3-1a，cn-#29）**：契约 1.1 已加（三层枚举同序、`CreatePaymentRequest` / `ChannelCreatePaymentCommand` 末尾加 `payerOpenId`、`clientType` 并保留旧构造器；全仓没有对这些枚举的穷举 switch）。内置美元回落只在美元站点生效；CNY 路由（微信支付、支付宝，最低 0.01 元）以停用状态种入，中国站 `site-init` 经 payment `PaymentRouteSiteApi` 启用本站币种的行、停用其余。卡类最低额改为按金额币种查 `CardMinimum`（美元 0.50，人民币无卡类下限），其他方式的最低额写在路由规则 `minAmount`；站点设置加 `minAmountHints`。`pay_transaction` 记前端动作类型、密文列加宽；支付页 CSP 按 `PAYMENT_PROVIDERS` 决定是否放行 Stripe。微信支付接入包与结账前端动作随 C3-1b。
 
+**实现（C3-1b，cn-#30）**：接入包 `payment-wechatpay`（非关键）实现 APIv3 直连商户的 JSAPI（带 openid）/ Native 建单、查单、先查后关、退款（先查原订单总额）、回调验签解密与交易账单对账；渠道支付号 = out_trade_no = txnNo，渠道退款号 = out_refund_no。应答与回调都按微信支付公钥验签（配了公钥 ID 就核对序列号），回调时间差 ≤ 300 秒。退款的业务规则拒绝没有单独的「已全额退款」码，一律转人工核对。对账：UTC 日取北京日当天与次日两份账单按交易时间过滤，任务对微信支付取前两日，开关 `payment.reconcile.wechatpay` 缺省关。profile `cn` 登记提供方与连接 `wechatpay-main`。收银台、交易、前端调起、漏回调兜底与模拟服务随 C3-1c。
+
 ### 5.7 物流
 
 **现状**：契约 `shop-spi-logistics` 1.0（`ShippingProvider`：carriers、rates、labels、tracking、handover、addresses、webhooks），`Parcel` 为英制，`RateQuote.rate` 为 Money；接入包 EasyPost（模拟服务验证）；运费模板、包邮规则、分区运费是表配置。

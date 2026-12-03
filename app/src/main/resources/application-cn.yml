@@ -20,6 +20,9 @@ shop:
         capabilities:
           payment:
             providers: [wechatpay, alipay]
+            settings:
+              wechatpay:
+                connection: wechatpay-main
           tax:
             providers: [cn-inclusive]
           logistics:
@@ -33,7 +36,30 @@ shop:
                 connection: smtp-main
               aliyun-sms:
                 connection: aliyun-sms-main
+    default-connections:
+      payment:
+        wechatpay: wechatpay-main
     connections:
+      # 微信支付 APIv3 直连商户（C3-1b，cn-#30）：商户号、商户 API 证书序列号、AppID（缺省小程序 AppID，须与商户号绑定）与回调地址（https、无查询串）
+      # 在部署环境里填；三项密钥放 secrets 文件（SHOP_SECRET_<环境>_WECHATPAY_MERCHANT_PRIVATE_KEY / _API_V3_KEY / _PUBLIC_KEY），不进仓库。
+      # 微信支付公钥 ID（PUB_KEY_ID_…）填了就核对应答与回调的 Wechatpay-Serial。未配齐时 health 为 DOWN，收银台按渠道不可用处理
+      wechatpay-main:
+        provider: wechatpay
+        environment: ${WECHATPAY_ENVIRONMENT:SANDBOX}
+        credentials:
+          merchantPrivateKey: ${WECHATPAY_MERCHANT_PRIVATE_KEY_REF:secret:${shop.env}/wechatpay/merchant-private-key}
+          apiV3Key: ${WECHATPAY_API_V3_KEY_REF:secret:${shop.env}/wechatpay/api-v3-key}
+          wechatpayPublicKey: ${WECHATPAY_PUBLIC_KEY_REF:secret:${shop.env}/wechatpay/public-key}
+        settings:
+          base-url: ${WECHATPAY_BASE_URL:https://api.mch.weixin.qq.com}
+          mchid: ${WECHATPAY_MCHID:}
+          appid: ${WECHATPAY_APP_ID:${shop.wechat.miniprogram.app-id:}}
+          merchant-serial-no: ${WECHATPAY_MERCHANT_SERIAL_NO:}
+          wechatpay-public-key-id: ${WECHATPAY_PUBLIC_KEY_ID:}
+          notify-url: ${WECHATPAY_NOTIFY_URL:https://api.vsshop.cn/webhooks/payment/wechatpay/wechatpay-main}
+          description: ${WECHATPAY_DESCRIPTION:vsshop 订单}
+          connect-timeout-ms: ${WECHATPAY_CONNECT_TIMEOUT_MS:3000}
+          read-timeout-ms: ${WECHATPAY_READ_TIMEOUT_MS:10000}
       # 阿里云短信（cn-#27）：签名与模板须先在阿里云控制台审核通过；templates 写“通知模板编码:阿里云模板号”，逗号分隔（如 AUTH_OTP:SMS_123456789）。
       # AccessKey 用 RAM 子账号、只授 dysms:SendSms；部署时 secrets 文件加 SHOP_SECRET_<环境>_ALIYUN_SMS_ACCESS_KEY_ID / _SECRET
       aliyun-sms-main:
@@ -48,6 +74,10 @@ shop:
           sign-name: ${ALIYUN_SMS_SIGN_NAME:}
           templates: ${ALIYUN_SMS_TEMPLATES:}
           timeout-ms: ${ALIYUN_SMS_TIMEOUT_MS:5000}
+  # 支付提供方（cn-#30）：美国站缺省 stripe,paypal；中国站加 wechatpay（支付宝随 C3-2）。stripe / paypal 的路由由 site-init 停用（cn-#29）
+  channel:
+    payment:
+      providers: stripe,paypal,wechatpay
   # 买家登录方式（cn-#12、cn-#27、cn-#28）：中国站手机号验证码与微信登录；站点设置接口下发同一列表，未开放的方式接口拒绝
   # 微信 AppID 与密钥见 application.yml 的 shop.wechat（环境变量 WECHAT_*）
   auth:
