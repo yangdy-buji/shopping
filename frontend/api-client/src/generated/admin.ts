@@ -6654,6 +6654,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/product-library/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导入为待审核草稿：转成发品文档按本站类目提交（不建价格与库存，图片转存本站）；同一来源重复导入修订号递增 */
+        post: operations["importProductTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/import/category-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导入前按导出文件的叶子类目名称推荐本站类目（最多 5 个） */
+        post: operations["suggestTransferCategories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/product-library/match": {
         parameters: {
             query?: never;
@@ -6735,6 +6769,23 @@ export interface paths {
         put?: never;
         /** 封禁（召回或违规）：全部 offer 强制封禁 */
         post: operations["block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/products/{productId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 导出产品（JSON 文件 product-transfer/v1；只支持实物，不带价格、库存） */
+        get: operations["exportProductTransfer"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -18585,6 +18636,65 @@ export interface components {
             at?: string;
             label?: string;
         };
+        TransferCategorySuggestion: {
+            categoryId?: string;
+            path?: string;
+            score?: number;
+        };
+        TransferDocument: {
+            attributes?: {
+                [key: string]: string[];
+            };
+            brand?: string;
+            categoryPath?: string[];
+            description?: string;
+            /** Format: date-time */
+            exportedAt?: string;
+            format?: string;
+            gtin?: string;
+            images?: components["schemas"]["TransferImage"][];
+            inTheBox?: string[];
+            keyFeatures?: string[];
+            modelNumber?: string;
+            packageDimsIn?: number[];
+            /** Format: int64 */
+            sourceProductId?: number;
+            sourceSite?: string;
+            title?: string;
+            variantAttrs?: {
+                [key: string]: string;
+            };
+            weightLb?: number;
+        };
+        TransferImage: {
+            altText?: string;
+            role?: string;
+            url?: string;
+        };
+        TransferImportRequest: {
+            categoryId: string;
+            document: components["schemas"]["TransferDocument"];
+            packageDimsIn?: number[];
+        };
+        TransferImportResponse: {
+            droppedAttributes?: string[];
+            externalRef?: string;
+            issues?: components["schemas"]["TransferIssue"][];
+            markdown?: string;
+            /** Format: int32 */
+            revision?: number;
+            status?: string;
+            submissionNo?: string;
+        };
+        TransferIssue: {
+            code?: string;
+            message?: string;
+            path?: string;
+            severity?: string;
+        };
+        TransferSuggestRequest: {
+            document: components["schemas"]["TransferDocument"];
+        };
         UpdateCapabilitiesRequest: {
             /** Format: int32 */
             expectedVersion?: number;
@@ -29508,6 +29618,54 @@ export interface operations {
             };
         };
     };
+    importProductTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TransferImportResponse"];
+                };
+            };
+        };
+    };
+    suggestTransferCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferSuggestRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TransferCategorySuggestion"][];
+                };
+            };
+        };
+    };
     match: {
         parameters: {
             query?: never;
@@ -29678,6 +29836,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    exportProductTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TransferDocument"];
+                };
             };
         };
     };

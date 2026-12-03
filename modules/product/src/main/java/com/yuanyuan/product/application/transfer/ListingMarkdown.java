@@ -1,0 +1,189 @@
+package com.yuanyuan.product.application.transfer;
+
+import com.yuanyuan.product.api.ListingProtocolApi;
+import com.yuanyuan.product.api.ListingProtocolApi.ListingSpec;
+import com.yuanyuan.product.api.ProductTransferApi.TransferDocument;
+import com.yuanyuan.product.api.ProductTransferApi.TransferImage;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 导出文件 → 发品协议文档（listing-md/v1）：按目标类目规格只带它有的属性（编码对应），没有价格与库存，publish: false。
+ * 标量一律写成 JSON 字符串（YAML 双引号标量的子集），中文与特殊字符不会破坏 frontmatter。
+ */
+final class ListingMarkdown {
+
+    static final String GENERIC_BRAND = "Generic";
+
+    private ListingMarkdown() {}
+
+    record Result(String markdown, List<String> droppedAttributes) {}
+
+    static Result render(TransferDocument d, ListingSpec spec, String ref, int revision, List<BigDecimal> dims) {
+        Map<String, String> attrTypes = ProductTransferService.fieldTypes(spec, "attributes.");
+        Map<String, String> variantTypes = ProductTransferService.fieldTypes(spec, "variants[].variantAttrs.");
+        List<String> dropped = new ArrayList<>();
+        StringBuilder y = new StringBuilder("---\n");
+        y.append("specVersion: ").append(ListingProtocolApi.SPEC_VERSION).append('\n');
+        y.append("categorySpecEtag: ").append(q(spec.etag())).append('\n');
+        y.append("externalRef: ").append(ref).append('\n');
+        y.append("revision: ").append(revision).append('\n');
+        y.append("categoryId: ").append(q(String.valueOf(spec.categoryId()))).append('\n');
+        y.append("brand: ")
+                .append(q(blank(d.brand()) ? GENERIC_BRAND : oneLine(d.brand())))
+                .append('\n');
+        if (!blank(d.modelNumber())) {
+            y.append("modelNumber: ").append(q(oneLine(d.modelNumber()))).append('\n');
+        }
+        y.append("variants:\n");
+        y.append("  - sellerSku: ").append(ref).append('\n');
+        if (!blank(d.gtin())) {
+            y.append("    gtin: ").append(q(d.gtin().strip())).append('\n');
+        }
+        Map<String, String> va = d.variantAttrs() == null ? Map.of() : d.variantAttrs();
+        List<String> keptVariant = new ArrayList<>();
+        va.forEach((code, value) -> {
+            if (variantTypes.containsKey(code) && !blank(value)) {
+                keptVariant.add(code);
+            } else {
+                dropped.add(code);
+            }
+        });
+        if (!keptVariant.isEmpty()) {
+            y.append("    variantAttrs:\n");
+            for (String code : keptVariant) {
+                y.append("      ")
+                        .append(code)
+                        .append(": ")
+                        .append(q(va.get(code).strip()))
+                        .append('\n');
+            }
+        }
+        if (d.weightLb() != null && d.weightLb().signum() > 0) {
+            y.append("    weightLb: ")
+                    .append(d.weightLb().stripTrailingZeros().toPlainString())
+                    .append('\n');
+        }
+        if (dims != null && dims.size() == 3) {
+            y.append("    packageDimsIn: [")
+                    .append(String.join(
+                            ", ",
+                            dims.stream()
+                                    .map(x -> x.stripTrailingZeros().toPlainString())
+                                    .toList()))
+                    .append("]\n");
+        }
+        Map<String, List<String>> attrs = d.attributes() == null ? Map.of() : d.attributes();
+        StringBuilder a = new StringBuilder();
+        attrs.forEach((code, values) -> {
+            String type = attrTypes.get(code);
+            List<String> vs = values == null
+                    ? List.of()
+                    : values.stream().filter(v -> !blank(v)).toList();
+            if (type == null || vs.isEmpty()) {
+                dropped.add(code);
+                return;
+            }
+            a.append("  ").append(code).append(": ");
+            if (type.endsWith("[]")) {
+                a.append('[')
+                        .append(String.join(
+                                ", ", vs.stream().map(ListingMarkdown::q).toList()))
+                        .append(']');
+            } else if (type.equals("number") && vs.getFirst().strip().matches("-?\\d+(\\.\\d+)?")) {
+                a.append(vs.getFirst().strip());
+            } else {
+                a.append(q(vs.getFirst().strip()));
+            }
+            a.append('\n');
+        });
+        if (!a.isEmpty()) {
+            y.append("attributes:\n").append(a);
+        }
+        List<TransferImage> images = d.images() == null ? List.of() : d.images();
+        if (!images.isEmpty()) {
+            y.append("images:\n");
+            for (int i = 0; i < images.size(); i++) {
+                TransferImage img = images.get(i);
+                y.append("  - url: ").append(q(img.url())).append('\n');
+                y.append("    role: ").append(i == 0 ? "MAIN" : "GALLERY").append('\n');
+                String alt = blank(img.altText()) ? d.title() : img.altText();
+                y.append("    altText: ").append(q(truncate(oneLine(alt), 120))).append('\n');
+                y.append("    source: OWN_PHOTO\n");
+            }
+        }
+        y.append("offer:\n");
+        y.append("  itemCondition: NEW\n");
+        y.append("  fulfillmentType: PHYSICAL\n");
+        y.append("  deliveryModes: [PLATFORM]\n");
+        y.append("publish: false\n");
+        y.append("---\n");
+        y.append("## Title\n").append(oneLine(d.title())).append("\n\n");
+        y.append("## Key Features\n");
+        List<String> features = d.keyFeatures() == null
+                ? List.of()
+                : d.keyFeatures().stream().filter(f -> !blank(f)).toList();
+        for (String f : features.isEmpty() ? List.of(d.title()) : features) {
+            y.append("- ").append(oneLine(f)).append('\n');
+        }
+        y.append("\n## Description\n");
+        String desc = blank(d.description()) ? d.title() : d.description();
+        for (String line : desc.strip().split("\\R")) {
+            // 正文里不允许出现二级标题（会被当成新章节）
+            y.append(line.startsWith("#") ? line.replaceFirst("^#+\\s*", "") : line)
+                    .append('\n');
+        }
+        List<String> box = d.inTheBox() == null
+                ? List.of()
+                : d.inTheBox().stream().filter(x -> !blank(x)).toList();
+        if (!box.isEmpty()) {
+            y.append("\n## In the Box\n");
+            box.forEach(x -> y.append("- ").append(oneLine(x)).append('\n'));
+        }
+        y.append("\n## Sources\n");
+        y.append("- exported from ")
+                .append(blank(d.sourceSite()) ? "another site" : oneLine(d.sourceSite()))
+                .append(" product ")
+                .append(d.sourceProductId())
+                .append(" (title, attributes, images)\n");
+        return new Result(y.toString(), List.copyOf(dropped));
+    }
+
+    static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    static String oneLine(String s) {
+        return s == null ? "" : s.replaceAll("\\s+", " ").strip();
+    }
+
+    static String truncate(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max);
+    }
+
+    /** JSON 字符串（YAML 双引号标量）。 */
+    static String q(String s) {
+        String v = s == null ? "" : s;
+        StringBuilder b = new StringBuilder("\"");
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            switch (c) {
+                case '"' -> b.append("\\\"");
+                case '\\' -> b.append("\\\\");
+                case '\n' -> b.append("\\n");
+                case '\r' -> b.append("\\r");
+                case '\t' -> b.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        b.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        b.append(c);
+                    }
+                }
+            }
+        }
+        return b.append('"').toString();
+    }
+}

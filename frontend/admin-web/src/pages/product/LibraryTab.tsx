@@ -6,6 +6,7 @@ import { catalogApi, libraryApi, type FamilyItem, type ProductItem } from "../..
 import { leafTreeData } from "./CategoriesPage";
 import { ProductFields, toProductPayload, type ProductFormValues } from "./ProductForm";
 import { t } from "../../i18n";
+import { downloadTransfer, TransferImportModal } from "./TransferImportModal";
 
 const STATUS: Record<string, { color?: string; label: string }> = {
   ACTIVE: { color: "green", label: t("在库") },
@@ -23,6 +24,7 @@ export function LibraryTab() {
   const [family, setFamily] = useState<FamilyItem>();
   const [creatingFamily, setCreatingFamily] = useState(false);
   const [creatingProduct, setCreatingProduct] = useState(false);
+  const [importing, setImporting] = useState(false);
   const families = useQuery({ queryKey: ["library-families", keyword], queryFn: () => libraryApi.families({ keyword }) });
   const products = useQuery({
     queryKey: ["library-products", family?.familyId],
@@ -53,7 +55,9 @@ export function LibraryTab() {
       <Space style={{ marginBottom: 12 }}>
         <Input.Search placeholder={t("搜索款名")} aria-label={t("搜索款名")} allowClear onSearch={(v) => setKeyword(v || undefined)} />
         <Button type="primary" onClick={() => setCreatingFamily(true)}>{t("新建款")}</Button>
+        <Button onClick={() => setImporting(true)}>{t("导入产品")}</Button>
       </Space>
+      <TransferImportModal open={importing} onClose={() => setImporting(false)} />
       {suggesting && <SuggestEditModal product={suggesting} onClose={() => setSuggesting(undefined)} />}
       <Table<FamilyItem>
         rowKey="familyId"
@@ -95,6 +99,7 @@ export function LibraryTab() {
                       <Button size="small" onClick={() => statusAction(p, "retire")}>{t("停产")}</Button>
                       <Button size="small" danger onClick={() => statusAction(p, "block")}>{t("封禁")}</Button>
                       <Button size="small" onClick={() => setSuggesting(p)}>{t("提修改建议")}</Button>
+                      <Button size="small" onClick={() => downloadTransfer(p.productId!).catch(fail)}>{t("导出")}</Button>
                     </Space>
                   ) : null,
               },
