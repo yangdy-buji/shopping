@@ -2307,4 +2307,45 @@ class CnSiteIntegrationTest {
         assertThat(buyerOrders.detail(user, order).actions())
                 .noneMatch(a -> a.code().equals(com.yuanyuan.trade.api.OrderActionCodes.CONFIRM_RECEIPT));
     }
+
+    /** 活动详情（§5.11 第 4 条，C4-1b，cn-#41）：公开接口给生效活动的阶梯与中文标签（人民币符号），未生效 404。 */
+    @Test
+    void promotionDetailIsPublicAndLabelledInChinese() throws Exception {
+        String scope = "{\"fulfillmentTypes\":[],\"categoryIds\":[],\"brandIds\":[],\"productIds\":[],\"offerIds\":[],"
+                + "\"excludeProductIds\":[],\"excludeOfferIds\":[],\"tagCodes\":[],\"excludeTagCodes\":[],"
+                + "\"includeServices\":false,\"subscriptionFirstPeriodOnly\":true}";
+        String rules =
+                "{\"tiers\":[{\"threshold\":{\"amount\":300,\"currency\":\"CNY\"},\"discount\":{\"amount\":30,\"currency\":\"CNY\"}},"
+                        + "{\"threshold\":{\"amount\":150,\"currency\":\"CNY\"},\"discount\":{\"amount\":10,\"currency\":\"CNY\"}}]}";
+        for (Object[] row : new Object[][] {{990_501L, "ACTIVE"}, {990_502L, "PAUSED"}}) {
+            jdbc.sql(
+                            "INSERT INTO promotion (id, seller_id, type, name, scope, rules, include_sale_price, start_at, end_at, currency,"
+                                    + " bearer, budget, status, created_by, created_at, updated_at) VALUES (?, 1, 'ORDER_THRESHOLD', '内部名称',"
+                                    + " ?, ?, 0, UTC_TIMESTAMP(3) - INTERVAL 1 DAY, NULL, 'CNY', 'SELLER', NULL, ?, 1, UTC_TIMESTAMP(3),"
+                                    + " UTC_TIMESTAMP(3))")
+                    .params(row[0], scope, rules, row[1])
+                    .update();
+        }
+        HttpClient http = HttpClient.newHttpClient();
+        HttpResponse<String> ok = http.send(
+                HttpRequest.newBuilder(uri("/api/buyer/v1/promotions/990501"))
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+        assertThat(ok.body())
+                .contains("\"label\":\"满¥150减¥10，满¥300减¥30\"")
+                .contains("\"currency\":\"CNY\"")
+                .contains("\"allItems\":true")
+                .contains("\"qualifyingItemsPath\":\"/search?promotion=990501\"")
+                .doesNotContain("内部名称");
+        assertThat(ok.headers().firstValue("Cache-Control").orElse("")).contains("max-age=60");
+        HttpResponse<String> paused = http.send(
+                HttpRequest.newBuilder(uri("/api/buyer/v1/promotions/990502"))
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(paused.statusCode()).as(paused.body()).isEqualTo(404);
+        assertThat(paused.body()).contains("PROMO_PROMOTION_NOT_FOUND");
+    }
 }

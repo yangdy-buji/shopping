@@ -74,6 +74,60 @@ public interface BuyerCouponApi {
 
     record GiftPreview(Long offerId, String title, String imageUrl, Money unitValue, Quantity qty, boolean available) {}
 
+    /**
+     * 活动详情（中国站 §5.11 第 4 条 G10，C4-1b，cn-#41；两站共用）：只给当前生效（ACTIVE 且在起止时间内）的活动，未开始、暂停、已结束、不存在为空。
+     * 文案用活动标签（{@link PromotionTagView#text} 同一口径），不给运营填写的活动名；offer 级范围换算成所属产品。
+     */
+    default java.util.Optional<PromotionDetailView> promotionDetail(long promotionId) {
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * @param label 买家可见的活动说明（与活动标签相同）
+     * @param endAt 为空表示长期有效
+     * @param tiers 满减阶梯（按门槛升序）；非满减为空
+     * @param freeShipping 满额包邮规则；非包邮为空
+     * @param gift 买赠规则；非买赠为空
+     * @param includeSalePrice 特价商品是否参与
+     */
+    record PromotionDetailView(
+            long promotionId,
+            PromotionType type,
+            String label,
+            java.time.Instant startAt,
+            java.time.Instant endAt,
+            List<Tier> tiers,
+            FreeShippingRule freeShipping,
+            GiftDetail gift,
+            boolean includeSalePrice,
+            ScopeSummary scope,
+            String termsVersion) {}
+
+    /**
+     * 适用范围摘要：allItems = 不限商品（排除仍生效）；productIds 含 offer 级范围换算出的产品。
+     *
+     * @param fulfillmentTypes 适用的履约类型，空表示不限
+     */
+    record ScopeSummary(
+            boolean allItems,
+            java.util.Set<Long> categoryIds,
+            java.util.Set<Long> brandIds,
+            java.util.Set<Long> productIds,
+            java.util.Set<Long> excludeProductIds,
+            java.util.Set<String> fulfillmentTypes,
+            boolean includeServices) {}
+
+    /** 买赠：门槛（AMOUNT 为金额、QUANTITY 为件数）、是否每满一次送一份、每单上限、赠品池 M 选 N、每人上限。 */
+    record GiftDetail(
+            GiftTrigger trigger,
+            java.math.BigDecimal threshold,
+            boolean repeatable,
+            int perOrderMax,
+            int chooseCount,
+            Integer perBuyerLimit,
+            List<GiftOption> pool,
+            String returnPolicyText) {}
+
     /** @param text 如“满 $50 减 $5”“满 $35 包邮”“买就送”；非 GIFT 时 gifts 为空 */
     record PromotionTagView(
             Long promotionId, PromotionType type, String text, List<GiftPreview> gifts, String termsVersion) {}

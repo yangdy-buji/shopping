@@ -116,4 +116,62 @@ class QualifyingScopeTest {
         assertThat(v.offerProductIds()).isEmpty();
         verify(offers, never()).batchGetOfferSnapshot(anyList());
     }
+
+    /** 活动详情（C4-1b，cn-#41）：只给生效活动；阶梯按门槛升序、文案用活动标签；offer 级范围换算成产品；不限商品时 allItems。 */
+    @Test
+    void promotionDetailGivesSortedTiersLabelAndProductScope() {
+        when(catalog.effectiveAnyType(eq(9L), any())).thenReturn(Optional.empty());
+        assertThat(service.promotionDetail(9L)).isEmpty();
+
+        ScopeRule scope = new ScopeRule(
+                Set.of(),
+                Set.of(10L),
+                Set.of(),
+                Set.of(30L),
+                Set.of(501L),
+                Set.of(),
+                Set.of(502L),
+                Set.of(),
+                Set.of(),
+                false,
+                true);
+        PromotionRow r = threshold(scope);
+        r.rules =
+                "{\"tiers\":[{\"threshold\":{\"amount\":300,\"currency\":\"USD\"},\"discount\":{\"amount\":30,\"currency\":\"USD\"}},"
+                        + "{\"threshold\":{\"amount\":150,\"currency\":\"USD\"},\"discount\":{\"amount\":10,\"currency\":\"USD\"}}]}";
+        r.startAt = java.time.LocalDateTime.of(2026, 11, 1, 0, 0);
+        r.termsVersion = "T1";
+        when(catalog.effectiveAnyType(eq(42L), any())).thenReturn(Optional.of(r));
+        OfferSnapshotView included = offer(301L);
+        OfferSnapshotView excluded = offer(302L);
+        when(offers.batchGetOfferSnapshot(List.of(501L))).thenReturn(List.of(included));
+        when(offers.batchGetOfferSnapshot(List.of(502L))).thenReturn(List.of(excluded));
+
+        var v = service.promotionDetail(42L).orElseThrow();
+
+        assertThat(v.label()).isEqualTo("Save $10 on $150+, Save $30 on $300+").doesNotContain("Internal");
+        assertThat(v.tiers()).extracting(t -> t.threshold().toPlainString()).containsExactly("150.00", "300.00");
+        assertThat(v.startAt()).isEqualTo(Instant.parse("2026-11-01T00:00:00Z"));
+        assertThat(v.endAt()).isNull();
+        assertThat(v.freeShipping()).isNull();
+        assertThat(v.gift()).isNull();
+        assertThat(v.scope().allItems()).isFalse();
+        assertThat(v.scope().categoryIds()).containsExactly(10L);
+        assertThat(v.scope().productIds()).containsExactlyInAnyOrder(30L, 301L);
+        assertThat(v.scope().excludeProductIds()).containsExactly(302L);
+        assertThat(v.termsVersion()).isEqualTo("T1");
+
+        PromotionRow gift = threshold(null);
+        gift.scope = null;
+        gift.type = "GIFT";
+        gift.startAt = r.startAt;
+        gift.rules = "{\"trigger\":\"QUANTITY\",\"threshold\":1,\"repeatable\":false,\"perOrderMax\":1,"
+                + "\"pool\":[{\"offerId\":801,\"qtyPerSet\":{\"value\":1}}],\"chooseCount\":1}";
+        when(catalog.effectiveAnyType(eq(43L), any())).thenReturn(Optional.of(gift));
+        var g = service.promotionDetail(43L).orElseThrow();
+        assertThat(g.label()).isEqualTo("Free gift with purchase");
+        assertThat(g.gift().pool()).extracting(o -> o.offerId()).containsExactly(801L);
+        assertThat(g.scope().allItems()).isTrue();
+        verify(offers, never()).batchGetOfferSnapshot(List.of());
+    }
 }

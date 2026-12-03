@@ -60,6 +60,16 @@ class PromotionCatalog {
         return java.util.Optional.ofNullable(promotions.selectOne(effective(now).eq("id", promotionId)));
     }
 
+    /** 单个生效活动（任何类型，含买赠；活动详情，C4-1b）：ACTIVE 且 start_at ≤ now < end_at。 */
+    java.util.Optional<PromotionRow> effectiveAnyType(long promotionId, Instant now) {
+        LocalDateTime t = PromoSupport.ldt(now);
+        return java.util.Optional.ofNullable(promotions.selectOne(new QueryWrapper<PromotionRow>()
+                .eq("id", promotionId)
+                .eq("status", "ACTIVE")
+                .le("start_at", t)
+                .and(w -> w.isNull("end_at").or().gt("end_at", t))));
+    }
+
     /** 生效判定（读时）：ACTIVE 且 start_at ≤ now < end_at 的满减与包邮活动。 */
     private static QueryWrapper<PromotionRow> effective(Instant now) {
         LocalDateTime t = PromoSupport.ldt(now);
