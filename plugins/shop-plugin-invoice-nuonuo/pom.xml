@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-plugins-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>shop-plugin-invoice-nuonuo</artifactId>
+  <name>shop-plugin-invoice-nuonuo</name>
+  <description>诺诺电子发票接入包（中国站 C3-4b，cn-#38）：实现 shop-spi-invoice 1.0 的 InvoiceProvider（提供方 nuonuo）；开蓝票（数电普票 / 专票）、按单号查询；签名自写（HmacSHA1），JDK HttpClient，Jackson 是包的私有依赖</description>
+
+  <properties>
+    <plugin.code>invoice-nuonuo</plugin.code>
+  </properties>
+
+  <dependencies>
+    <!-- 契约与框架由平台提供：一律 provided，不进 lib/ -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-invoice</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>bmf</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 私有依赖：列进下方 privateArtifacts 才进 lib/ -->
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.yuanyuan</groupId>
+        <artifactId>bmf-repackage-maven-plugin</artifactId>
+        <configuration>
+          <pluginType>connector</pluginType>
+          <spiRequires>
+            <spiRequire>shop-spi-invoice:[1.0,2.0)</spiRequire>
+          </spiRequires>
+          <!-- 发票不是关键能力：包加载失败时开票申请留在待开票、按退避重试，下单与支付不受影响 -->
+          <critical>false</critical>
+          <!-- 以本模块 dependency:tree 为准（Jackson 3 带 jackson-core 与 2.x 的 jackson-annotations） -->
+          <privateArtifacts>
+            <privateArtifact>tools.jackson.core:jackson-databind</privateArtifact>
+            <privateArtifact>tools.jackson.core:jackson-core</privateArtifact>
+            <privateArtifact>com.fasterxml.jackson.core:jackson-annotations</privateArtifact>
+          </privateArtifacts>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

@@ -87,7 +87,7 @@ GLOBAL_MODULES = ("modules/platform-config",)
 DEFAULT_LOADED_PLUGINS = (
     "shop-plugin-payment-stripe", "shop-plugin-payment-paypal", "shop-plugin-payment-wechatpay", "shop-plugin-payment-alipay",
     "shop-plugin-tax-stripe", "shop-plugin-messaging-smtp",
-    "shop-plugin-messaging-aliyun-sms", "shop-plugin-logistics-easypost", "shop-plugin-logistics-kdniao", "shop-plugin-support-stub", "shop-plugin-ai-claude",
+    "shop-plugin-messaging-aliyun-sms", "shop-plugin-logistics-easypost", "shop-plugin-logistics-kdniao", "shop-plugin-invoice-nuonuo", "shop-plugin-support-stub", "shop-plugin-ai-claude",
     "shop-plugin-analytics-posthog",
     "shop-plugin-supply-manual", "shop-plugin-trend-youtube", "shop-plugin-supply-cj", "shop-plugin-publish-ayrshare",
     "shop-plugin-publish-zernio",

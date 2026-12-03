@@ -225,6 +225,107 @@ class CnSiteIntegrationTest {
         ex.close();
     }
 
+    // ---------------------------------------------------------------- 诺诺电子发票桩（C3-4b，cn-#38）
+
+    static final String NUONUO_KEY = "itNuonuoKey";
+    static final String NUONUO_SECRET = "it-nuonuo-secret";
+    static final java.util.concurrent.atomic.AtomicInteger NUONUO_TOKENS =
+            new java.util.concurrent.atomic.AtomicInteger();
+    static final java.util.concurrent.atomic.AtomicInteger NUONUO_BAD_SIGNS =
+            new java.util.concurrent.atomic.AtomicInteger();
+    static final List<String> NUONUO_ISSUES = new CopyOnWriteArrayList<>();
+    static final Map<String, String> NUONUO_SERIALS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 诺诺开放平台桩：换 token、开蓝票（订单号重复回 E9106）、按订单号查询（受理过的为已开具）；业务请求按 appSecret 验签，签错回 070301。 */
+    static final HttpServer NUONUO = nuonuoStub();
+
+    static HttpServer nuonuoStub() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/accessToken", ex -> {
+                ex.getRequestBody().readAllBytes();
+                NUONUO_TOKENS.incrementAndGet();
+                reply(ex, "application/json", "{\"access_token\":\"it-token\",\"expires_in\":\"86400\"}");
+            });
+            server.createContext("/open/v1/services", ex -> {
+                String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                Map<String, String> q = new java.util.HashMap<>();
+                for (String kv : ex.getRequestURI().getRawQuery().split("&")) {
+                    int i = kv.indexOf('=');
+                    q.put(kv.substring(0, i), URLDecoder.decode(kv.substring(i + 1), StandardCharsets.UTF_8));
+                }
+                String expected = nuonuoSign(q.get("senid"), q.get("nonce"), q.get("timestamp"), body);
+                if (!expected.equals(ex.getRequestHeaders().getFirst("X-Nuonuo-Sign"))
+                        || !"it-token".equals(ex.getRequestHeaders().getFirst("accessToken"))) {
+                    NUONUO_BAD_SIGNS.incrementAndGet();
+                    reply(ex, "application/json", "{\"code\":\"070301\",\"describe\":\"签名错误\"}");
+                    return;
+                }
+                String method = ex.getRequestHeaders().getFirst("method");
+                if ("nuonuo.OpeMplatform.requestBillingNew".equals(method)) {
+                    Matcher m = Pattern.compile("\"orderNo\":\"([^\"]+)\"").matcher(body);
+                    String order = m.find() ? m.group(1) : "none";
+                    NUONUO_ISSUES.add(body);
+                    if (NUONUO_SERIALS.containsKey(order)) {
+                        reply(ex, "application/json", "{\"code\":\"E9106\",\"describe\":\"订单编号重复\"}");
+                        return;
+                    }
+                    String serial = "NN" + (100000 + NUONUO_SERIALS.size());
+                    NUONUO_SERIALS.put(order, serial);
+                    reply(
+                            ex,
+                            "application/json",
+                            "{\"code\":\"E0000\",\"describe\":\"开票提交成功\",\"result\":{\"invoiceSerialNum\":\"" + serial
+                                    + "\"}}");
+                    return;
+                }
+                Matcher m = Pattern.compile("\"orderNos\":\\[\"([^\"]+)\"").matcher(body);
+                String order = m.find() ? m.group(1) : "none";
+                String serial = NUONUO_SERIALS.get(order);
+                reply(
+                        ex,
+                        "application/json",
+                        serial == null
+                                ? "{\"code\":\"E0000\",\"describe\":\"\",\"result\":[]}"
+                                : "{\"code\":\"E0000\",\"describe\":\"\",\"result\":[{\"serialNo\":\"" + serial
+                                        + "\",\"orderNo\":\"" + order + "\",\"status\":\"2\","
+                                        + "\"allElectronicInvoiceNumber\":\"26440000000012345678\","
+                                        + "\"invoiceTime\":\"2026-12-03 10:00:00\",\"orderAmount\":\"113.00\","
+                                        + "\"pdfUrl\":\"https://inv.example.cn/a.pdf\"}]}");
+            });
+            server.start();
+            return server;
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static String nuonuoSign(String senid, String nonce, String timestamp, String body) {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA1");
+            mac.init(new javax.crypto.spec.SecretKeySpec(NUONUO_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+            String content = "a=services&l=v1&p=open&k=" + NUONUO_KEY + "&i=" + senid + "&n=" + nonce + "&t="
+                    + timestamp + "&f=" + body;
+            return java.util.Base64.getEncoder().encodeToString(mac.doFinal(content.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @DynamicPropertySource
+    static void nuonuo(DynamicPropertyRegistry r) {
+        String c = "shop.biz.connections.nuonuo-main.";
+        String base = "http://127.0.0.1:" + NUONUO.getAddress().getPort();
+        r.add(c + "settings.base-url", () -> base + "/open/v1/services");
+        r.add(c + "settings.token-url", () -> base + "/accessToken");
+        r.add(c + "settings.seller-tax-no", () -> "339902999999789113");
+        r.add(c + "settings.clerk", () -> "开票员");
+        r.add(c + "credentials.appKey", () -> "env:test.nuonuo.appkey");
+        r.add(c + "credentials.appSecret", () -> "env:test.nuonuo.appsecret");
+        r.add("test.nuonuo.appkey", () -> NUONUO_KEY);
+        r.add("test.nuonuo.appsecret", () -> NUONUO_SECRET);
+    }
+
     @DynamicPropertySource
     static void wechat(DynamicPropertyRegistry r) {
         r.add(
@@ -377,6 +478,9 @@ class CnSiteIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    com.yuanyuan.channel.tax.api.InvoiceChannelApi invoices;
 
     @Autowired
     com.yuanyuan.channel.tax.api.TaxProvider taxes;
@@ -1024,6 +1128,68 @@ class CnSiteIntegrationTest {
                 .map(e -> java.net.URLEncoder.encode(e.getKey(), StandardCharsets.UTF_8) + "="
                         + java.net.URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
                 .collect(Collectors.joining("&"));
+    }
+
+    /**
+     * 诺诺电子发票（C3-4b，cn-#38）：中国站加载 invoice-nuonuo 接入包，经 channel-tax 的 InvoiceChannelApi 开蓝票——请求按 appSecret 签名、
+     * token 只换一次、行税额照传；同一请求号再提交得到同一流水号（诺诺报 E9106 后按订单号查回），不重复开具；按请求号查到已开具的发票；
+     * 查无为 NOT_FOUND；诺诺包不声明红冲，红冲为 UNSUPPORTED（转人工）。
+     */
+    @Test
+    void nuonuoIssuesAnInvoiceOnceAndQueriesIt() {
+        java.util.Currency cny = java.util.Currency.getInstance("CNY");
+        var cmd = new com.yuanyuan.channel.tax.api.InvoiceChannelApi.IssueInvoiceCommand(
+                "INVCN0001",
+                false,
+                new com.yuanyuan.channel.tax.api.InvoiceChannelApi.Title(
+                        false, "个人", null, null, null, null, null, "13800001111", null),
+                List.of(new com.yuanyuan.channel.tax.api.InvoiceChannelApi.Line(
+                        "保温杯",
+                        "1070101010100000000",
+                        null,
+                        "个",
+                        java.math.BigDecimal.ONE,
+                        com.yuanyuan.common.Money.of("113.00", cny),
+                        new java.math.BigDecimal("0.13"),
+                        com.yuanyuan.common.Money.of("13.00", cny))),
+                "订单 PCN1",
+                Instant.parse("2026-12-03T02:00:00Z"));
+        int tokensBefore = NUONUO_TOKENS.get();
+
+        var first = invoices.issue(cmd);
+        assertThat(first.result()).isEqualTo(com.yuanyuan.channel.tax.api.InvoiceChannelApi.Submission.Result.ACCEPTED);
+        assertThat(first.providerSerialNo()).startsWith("NN");
+        assertThat(NUONUO_ISSUES.getLast())
+                .contains("\"tax\":\"13.00\"")
+                .contains("\"taxExcludedAmount\":\"100.00\"")
+                .contains("\"salerTaxNum\":\"339902999999789113\"")
+                .contains("\"invoiceLine\":\"pc\"");
+
+        var again = invoices.issue(cmd);
+        assertThat(again.result()).isEqualTo(com.yuanyuan.channel.tax.api.InvoiceChannelApi.Submission.Result.ACCEPTED);
+        assertThat(again.providerSerialNo())
+                .as("same request number, same invoice")
+                .isEqualTo(first.providerSerialNo());
+        assertThat(NUONUO_SERIALS).containsOnlyKeys("INVCN0001");
+
+        var found = invoices.query("INVCN0001");
+        assertThat(found.found()).isEqualTo(com.yuanyuan.channel.tax.api.InvoiceChannelApi.Lookup.Found.FOUND);
+        assertThat(found.invoice().status()).isEqualTo("ISSUED");
+        assertThat(found.invoice().invoiceNo()).isEqualTo("26440000000012345678");
+        assertThat(found.invoice().total()).isEqualTo(com.yuanyuan.common.Money.of("113.00", cny));
+        assertThat(invoices.query("INVCN0404").found())
+                .isEqualTo(com.yuanyuan.channel.tax.api.InvoiceChannelApi.Lookup.Found.NOT_FOUND);
+
+        assertThat(invoices.redSupported()).isFalse();
+        assertThat(invoices.red(new com.yuanyuan.channel.tax.api.InvoiceChannelApi.RedInvoiceCommand(
+                                "INVCN0001R", "INVCN0001", "26440000000012345678", "RETURN", Instant.now()))
+                        .result())
+                .isEqualTo(com.yuanyuan.channel.tax.api.InvoiceChannelApi.Submission.Result.UNSUPPORTED);
+
+        assertThat(NUONUO_BAD_SIGNS.get())
+                .as("every request is signed with the app secret")
+                .isZero();
+        assertThat(NUONUO_TOKENS.get() - tokensBefore).as("token fetched once").isEqualTo(1);
     }
 
     /**

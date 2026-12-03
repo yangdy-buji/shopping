@@ -1,4 +1,4 @@
-# 中国站税与发票（C3-4，cn-#37）
+# 中国站税与发票（C3-4，cn-#37、#38）
 
 ## 价内含税（C3-4a）
 - 中国站部署（profile `cn`）`shop.site.tax-inclusive=true`：结算不另加税，税额含在价格里，按税率表拆出写在订单行（`order_item.included_tax_amount`、`tax_rate`）与子单（`trade_order.included_freight_tax`、`freight_tax_rate`）上，供发票与报表用。美国站不受影响。
@@ -20,5 +20,24 @@
 - 结算报“该商品暂不能结算”：查应用日志 `inclusive tax rate missing`，按日志里的 taxCode 补税率表；运行参数格式错误时日志有 `invalid tax setting`，沿用上一次的有效值。
 - 价内税额按行四舍五入到分，订单合计的价内税额是各行之和（与发票按行开具一致）。
 
-## 电子发票（C3-4b、C3-4c）
-随后续切片补充：诺诺开放平台应用（appKey / appSecret、税号）、回调地址、红冲流程。
+## 电子发票（C3-4b 渠道与诺诺包；开票流程随 C3-4c）
+- 中国站经接入包 `invoice-nuonuo`（诺诺开放平台“自用型应用”）开数电票；channel-tax 的 `InvoiceChannelApi` 调用，连接 `nuonuo-main`。
+- 配置（中国站部署环境与 secrets）：
+
+  | 项 | 环境变量 / secrets |
+  | --- | --- |
+  | appKey、appSecret | `SHOP_SECRET_<环境>_NUONUO_APP_KEY` / `_APP_SECRET`（或 `NUONUO_APP_KEY_REF` / `NUONUO_APP_SECRET_REF` 指向别的引用） |
+  | 销方税号（须在诺诺授权开票） | `NUONUO_SELLER_TAX_NO` |
+  | 开票员 | `NUONUO_CLERK` |
+  | 网关（缺省生产；沙箱 `https://sandbox.nuonuocs.cn/open/v1/services`，沙箱税号 339902999999789113） | `NUONUO_BASE_URL`、`NUONUO_ENVIRONMENT` |
+  | 换 token 地址（缺省 `https://open.nuonuo.com/accessToken`） | `NUONUO_TOKEN_URL` |
+
+- 未配齐时 health 为 DOWN，开票按渠道不可用（稍后重试）。
+- **accessToken 30 天最多换 50 次**：令牌缓存在进程内（24 小时有效），web、worker 两个角色和每次重启都会各换一次。dev 不配诺诺连接；staging 少重启。应用日志 `nuonuo access token fetched` 一条即一次换取，可据此核对次数；超限时诺诺返回 0703xx，开票转为重试。
+- 诺诺包不声明红冲与开票结果推送（官方字段未确认）：开票结果靠查询；需要红冲时先在诺诺后台人工红冲（C3-4c 起后台有待人工红冲清单）。
+- 排查：开票被拒看应用日志 `invoice … rejected by the provider` 的原因码（BUYER_INVALID 抬头、LINE_INVALID 商品编码或税率、QUOTA_EXCEEDED 额度、SELLER_INVALID 销方授权）；`nuonuo … 070301` 等为签名或 token 问题，核对 appKey / appSecret。
+
+### 待用户（电子发票）
+1. 注册诺诺开放平台，建自用型应用拿 appKey / appSecret，把销方税号授权给诺诺，定开票员。
+2. 用沙箱应用联调一次开票与查询（我来跑，需要沙箱 appKey / appSecret）；拿到数电红字确认单与推送的官方字段后补红冲与推送。
+3. 请会计给出运费的税收分类编码（发票的运费行要 19 位编码，C3-4c 用）。

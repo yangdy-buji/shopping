@@ -80,3 +80,9 @@
 - 税率表 `TaxSettings.inclusiveRates()`（后台保存时 platform-config 用同一解析器校验）（运行参数 `tax.cn-inclusive.rates`，解析在 common-core `InclusiveTaxRates`，格式错误沿用上次有效值）；行税码或运费没配税率抛 `CHANNEL_TAX_RATE_MISSING`
 - api：`TaxProvider.GroupTax` 末尾加 `Inclusive`（保留 7 参旧构造器）
 - 测试：`TaxProviderServiceTest#inclusive*`；app 中国站整链 `inclusiveTaxSplitsTaxOutOfCnyPrices`
+
+## 中国站 C3-4b 电子发票渠道（变更 cn-#38）
+- 对外 `api.InvoiceChannelApi`（只给 invoice 模块，C3-4c）：`issue(IssueInvoiceCommand)`、`red(RedInvoiceCommand)` → `Submission`（ACCEPTED / REJECTED / RETRY / UNKNOWN / UNSUPPORTED，渠道错误不抛）、`query(requestNo)` → `Lookup`（FOUND / NOT_FOUND / RETRY / UNSUPPORTED）、`redSupported()`；DTO 不暴露契约类型，`Title` / 命令的 toString 不含抬头信息。
+- 实现 `application.InvoiceChannelService`：经 `SpiInvoker.provider(InvoiceProvider, 站点身份)` 调发票接入包（中国站绑定 `nuonuo`，连接 `nuonuo-main`），单据号为请求号；命令不合格（契约构造器拒绝）为 REJECTED / `REQUEST_INVALID`；SpiException 分类见 `result`。
+- 依赖加 `shop-spi-invoice`；ArchUnit「电子发票契约只经 channel-tax 调用」。
+- 测试：`InvoiceChannelServiceTest`（分类与 DTO 转换）；中国站整链 `CnSiteIntegrationTest#nuonuoIssuesAnInvoiceOnceAndQueriesIt`。

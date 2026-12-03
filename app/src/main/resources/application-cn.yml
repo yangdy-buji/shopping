@@ -29,6 +29,12 @@ shop:
                 connection: alipay-main
           tax:
             providers: [cn-inclusive]
+          # 电子发票经 invoice-nuonuo 接入包（C3-4b，cn-#38），channel-tax 的 InvoiceChannelApi 调用；连接 nuonuo-main
+          invoice:
+            providers: [nuonuo]
+            settings:
+              nuonuo:
+                connection: nuonuo-main
           logistics:
             providers: [kdniao]
             settings:
@@ -49,7 +55,25 @@ shop:
         alipay: alipay-main
       logistics:
         kdniao: kdniao-sf
+      invoice:
+        nuonuo: nuonuo-main
     connections:
+      # 诺诺电子发票（C3-4b，cn-#38）：开放平台自用型应用。appKey / appSecret 放 secrets（SHOP_SECRET_<环境>_NUONUO_APP_KEY / _APP_SECRET），不进仓库；
+      # 销方税号、开票员在部署环境里填。网关缺省生产，沙箱填 https://sandbox.nuonuocs.cn/open/v1/services（沙箱税号 339902999999789113）。
+      # accessToken 30 天最多换 50 次（进程内缓存 24 小时，重启会重取），见 docs/runbook/cn-tax-invoice.md。未配齐时 health 为 DOWN，开票按渠道不可用重试
+      nuonuo-main:
+        provider: nuonuo
+        environment: ${NUONUO_ENVIRONMENT:SANDBOX}
+        credentials:
+          appKey: ${NUONUO_APP_KEY_REF:secret:${shop.env}/nuonuo/app-key}
+          appSecret: ${NUONUO_APP_SECRET_REF:secret:${shop.env}/nuonuo/app-secret}
+        settings:
+          base-url: ${NUONUO_BASE_URL:}
+          token-url: ${NUONUO_TOKEN_URL:}
+          seller-tax-no: ${NUONUO_SELLER_TAX_NO:}
+          clerk: ${NUONUO_CLERK:}
+          connect-timeout-ms: ${NUONUO_CONNECT_TIMEOUT_MS:3000}
+          read-timeout-ms: ${NUONUO_READ_TIMEOUT_MS:10000}
       # 微信支付 APIv3 直连商户（C3-1b，cn-#30）：商户号、商户 API 证书序列号、AppID（缺省小程序 AppID，须与商户号绑定）与回调地址（https、无查询串）
       # 在部署环境里填；三项密钥放 secrets 文件（SHOP_SECRET_<环境>_WECHATPAY_MERCHANT_PRIVATE_KEY / _API_V3_KEY / _PUBLIC_KEY），不进仓库。
       # 微信支付公钥 ID（PUB_KEY_ID_…）填了就核对应答与回调的 Wechatpay-Serial。未配齐时 health 为 DOWN，收银台按渠道不可用处理
