@@ -377,7 +377,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后详情（进度时间线、退货方式与标签、退款金额） */
-        get: operations["detail_4"];
+        get: operations["detail_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1431,7 +1431,7 @@ export interface paths {
             cookie?: never;
         };
         /** 服务单详情（只含对买家可见的记录） */
-        get: operations["detail_3"];
+        get: operations["detail_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2045,7 +2045,7 @@ export interface paths {
             cookie?: never;
         };
         /** 订单详情（含可执行操作） */
-        get: operations["detail_2"];
+        get: operations["detail_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2353,7 +2353,7 @@ export interface paths {
             cookie?: never;
         };
         /** 商品详情：产品 + offers + 有效价 + 可售 + 店铺名 + 同款变体；v 为空或不属于该款时取默认变体 */
-        get: operations["detail_1"];
+        get: operations["detail_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2422,6 +2422,23 @@ export interface paths {
         };
         /** 活动标签（详情页、列表页；offerIds 逗号分隔，最多 500） */
         get: operations["tags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/promotions/{promotionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 活动详情（公开，CDN 60 秒）：规则、满减阶梯、包邮门槛、买赠与适用范围；未生效或不存在 404 PROMO_PROMOTION_NOT_FOUND */
+        get: operations["detail_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3774,6 +3791,10 @@ export interface components {
             imageKeys?: string[];
             itemId?: string;
         };
+        FreeShippingItem: {
+            shippingMethods?: string[];
+            threshold?: components["schemas"]["CouponMoney"];
+        };
         FreeShippingResponse: {
             active?: boolean;
             shippingMethods?: string[];
@@ -3785,6 +3806,23 @@ export interface components {
             /** Format: int32 */
             level?: number;
             name?: string;
+        };
+        GiftItem: {
+            /** Format: int32 */
+            chooseCount?: number;
+            /** Format: int32 */
+            perBuyerLimit?: number;
+            /** Format: int32 */
+            perOrderMax?: number;
+            pool?: components["schemas"]["GiftOptionItem"][];
+            repeatable?: boolean;
+            returnPolicyText?: string;
+            threshold?: string;
+            trigger?: string;
+        };
+        GiftOptionItem: {
+            offerId?: string;
+            quantity?: string;
         };
         HelpArticle: {
             body?: string;
@@ -4357,6 +4395,22 @@ export interface components {
         ProfileUpdateRequest: {
             nickname?: string;
         };
+        PromotionDetailResponse: {
+            /** Format: date-time */
+            endAt?: string;
+            freeShipping?: components["schemas"]["FreeShippingItem"];
+            gift?: components["schemas"]["GiftItem"];
+            includeSalePrice?: boolean;
+            label?: string;
+            promotionId?: string;
+            qualifyingItemsPath?: string;
+            scope?: components["schemas"]["ScopeItem"];
+            /** Format: date-time */
+            startAt?: string;
+            termsVersion?: string;
+            tiers?: components["schemas"]["TierItem"][];
+            type?: string;
+        };
         PromotionFilter: {
             id?: string;
             label?: string;
@@ -4598,6 +4652,15 @@ export interface components {
             last4?: string;
             method?: string;
             usedBySubscription?: boolean;
+        };
+        ScopeItem: {
+            allItems?: boolean;
+            brandIds?: string[];
+            categoryIds?: string[];
+            excludeProductIds?: string[];
+            fulfillmentTypes?: string[];
+            includeServices?: boolean;
+            productIds?: string[];
         };
         SearchResponse: {
             degraded?: boolean;
@@ -4873,6 +4936,10 @@ export interface components {
         };
         SuggestResponse: {
             items?: components["schemas"]["SuggestEntry"][];
+        };
+        TierItem: {
+            discount?: components["schemas"]["CouponMoney"];
+            threshold?: components["schemas"]["CouponMoney"];
         };
         TimelineResponse: {
             /** Format: date-time */
@@ -5686,7 +5753,7 @@ export interface operations {
             };
         };
     };
-    detail_4: {
+    detail_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -7143,7 +7210,7 @@ export interface operations {
             };
         };
     };
-    detail_3: {
+    detail_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -8058,7 +8125,7 @@ export interface operations {
             };
         };
     };
-    detail_2: {
+    detail_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -8510,7 +8577,7 @@ export interface operations {
             };
         };
     };
-    detail_1: {
+    detail_2: {
         parameters: {
             query?: {
                 v?: string;
@@ -8630,6 +8697,28 @@ export interface operations {
                     "*/*": {
                         [key: string]: components["schemas"]["PromotionTagItem"][];
                     };
+                };
+            };
+        };
+    };
+    detail_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                promotionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PromotionDetailResponse"];
                 };
             };
         };

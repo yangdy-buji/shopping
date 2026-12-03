@@ -942,7 +942,7 @@
     },
     "/api/buyer/v1/aftersales/{aftersaleNo}": {
       "get": {
-        "operationId": "detail_4",
+        "operationId": "detail_5",
         "parameters": [
           {
             "in": "path",
@@ -3130,7 +3130,7 @@
     },
     "/api/buyer/v1/cs/cases/{caseNo}": {
       "get": {
-        "operationId": "detail_3",
+        "operationId": "detail_4",
         "parameters": [
           {
             "in": "path",
@@ -4504,7 +4504,7 @@
     },
     "/api/buyer/v1/orders/{orderNo}": {
       "get": {
-        "operationId": "detail_2",
+        "operationId": "detail_3",
         "parameters": [
           {
             "in": "path",
@@ -5157,7 +5157,7 @@
     },
     "/api/buyer/v1/product-families/{familyId}": {
       "get": {
-        "operationId": "detail_1",
+        "operationId": "detail_2",
         "parameters": [
           {
             "in": "path",
@@ -5383,6 +5383,38 @@
           }
         },
         "summary": "活动标签（详情页、列表页；offerIds 逗号分隔，最多 500）",
+        "tags": [
+          "buyer-coupon"
+        ]
+      }
+    },
+    "/api/buyer/v1/promotions/{promotionId}": {
+      "get": {
+        "operationId": "detail_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "promotionId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "活动详情（公开，CDN 60 秒）：规则、满减阶梯、包邮门槛、买赠与适用范围；未生效或不存在 404 PROMO_PROMOTION_NOT_FOUND",
         "tags": [
           "buyer-coupon"
         ]
@@ -8846,6 +8878,20 @@
           }
         }
       },
+      "FreeShippingItem": {
+        "type": "object",
+        "properties": {
+          "shippingMethods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "threshold": {
+            "$ref": "#/components/schemas/CouponMoney"
+          }
+        }
+      },
       "FreeShippingResponse": {
         "type": "object",
         "properties": {
@@ -8877,6 +8923,52 @@
             "format": "int32"
           },
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "GiftItem": {
+        "type": "object",
+        "properties": {
+          "chooseCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "perBuyerLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "perOrderMax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pool": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftOptionItem"
+            }
+          },
+          "repeatable": {
+            "type": "boolean"
+          },
+          "returnPolicyText": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        }
+      },
+      "GiftOptionItem": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "quantity": {
             "type": "string"
           }
         }
@@ -10551,6 +10643,52 @@
           }
         }
       },
+      "PromotionDetailResponse": {
+        "type": "object",
+        "properties": {
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "freeShipping": {
+            "$ref": "#/components/schemas/FreeShippingItem"
+          },
+          "gift": {
+            "$ref": "#/components/schemas/GiftItem"
+          },
+          "includeSalePrice": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "promotionId": {
+            "type": "string"
+          },
+          "qualifyingItemsPath": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ScopeItem"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "termsVersion": {
+            "type": "string"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierItem"
+            }
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
       "PromotionFilter": {
         "type": "object",
         "properties": {
@@ -11230,6 +11368,47 @@
           },
           "usedBySubscription": {
             "type": "boolean"
+          }
+        }
+      },
+      "ScopeItem": {
+        "type": "object",
+        "properties": {
+          "allItems": {
+            "type": "boolean"
+          },
+          "brandIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludeProductIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fulfillmentTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "includeServices": {
+            "type": "boolean"
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -11998,6 +12177,17 @@
             "items": {
               "$ref": "#/components/schemas/SuggestEntry"
             }
+          }
+        }
+      },
+      "TierItem": {
+        "type": "object",
+        "properties": {
+          "discount": {
+            "$ref": "#/components/schemas/CouponMoney"
+          },
+          "threshold": {
+            "$ref": "#/components/schemas/CouponMoney"
           }
         }
       },

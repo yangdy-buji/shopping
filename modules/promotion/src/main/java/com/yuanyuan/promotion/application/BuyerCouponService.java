@@ -17,6 +17,7 @@ import com.yuanyuan.promotion.api.CouponStatus;
 import com.yuanyuan.promotion.api.CouponTab;
 import com.yuanyuan.promotion.api.CouponType;
 import com.yuanyuan.promotion.api.FreeShippingRule;
+import com.yuanyuan.promotion.api.GiftRule;
 import com.yuanyuan.promotion.api.LineType;
 import com.yuanyuan.promotion.api.PromotionCalcApi.QuoteLine;
 import com.yuanyuan.promotion.api.PromotionError;
@@ -323,6 +324,73 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
         });
     }
 
+    @Override
+    public java.util.Optional<PromotionDetailView> promotionDetail(long promotionId) {
+        return catalog.effectiveAnyType(promotionId, clock.instant()).map(r -> {
+            ScopeRule scope = PromoSupport.scope(r.scope);
+            PromotionType type = PromotionType.valueOf(r.type);
+            List<Tier> tiers = List.of();
+            FreeShippingRule free = null;
+            GiftDetail gift = null;
+            switch (type) {
+                case ORDER_THRESHOLD -> {
+                    ThresholdRules rules = PromoSupport.read(r.rules, ThresholdRules.class);
+                    tiers = rules == null || rules.tiers() == null
+                            ? List.of()
+                            : rules.tiers().stream()
+                                    .sorted(java.util.Comparator.comparing(Tier::threshold))
+                                    .toList();
+                }
+                case FREE_SHIPPING -> free = PromoSupport.read(r.rules, FreeShippingRule.class);
+                case GIFT -> {
+                    GiftRule g = PromoSupport.read(r.rules, GiftRule.class);
+                    if (g != null) {
+                        gift = new GiftDetail(
+                                g.trigger(),
+                                g.threshold(),
+                                g.repeatable(),
+                                g.perOrderMax(),
+                                g.chooseCount(),
+                                g.perBuyerLimit(),
+                                g.pool() == null ? List.of() : List.copyOf(g.pool()),
+                                g.returnPolicyText());
+                    }
+                }
+            }
+            Set<Long> products = new java.util.LinkedHashSet<>(orEmpty(scope.productIds()));
+            products.addAll(productsOf(scope.offerIds()));
+            Set<Long> excluded = new java.util.LinkedHashSet<>(orEmpty(scope.excludeProductIds()));
+            excluded.addAll(productsOf(scope.excludeOfferIds()));
+            boolean all = orEmpty(scope.categoryIds()).isEmpty()
+                    && orEmpty(scope.brandIds()).isEmpty()
+                    && products.isEmpty()
+                    && orEmpty(scope.tagCodes()).isEmpty();
+            return new PromotionDetailView(
+                    r.id,
+                    type,
+                    type == PromotionType.GIFT ? giftText(r) : tagText(r),
+                    PromoSupport.instant(r.startAt),
+                    r.endAt == null ? null : PromoSupport.instant(r.endAt),
+                    tiers,
+                    free,
+                    gift,
+                    Boolean.TRUE.equals(r.includeSalePrice),
+                    new ScopeSummary(
+                            all,
+                            Set.copyOf(orEmpty(scope.categoryIds())),
+                            Set.copyOf(orEmpty(scope.brandIds())),
+                            Set.copyOf(products),
+                            Set.copyOf(excluded),
+                            Set.copyOf(orEmpty(scope.fulfillmentTypes())),
+                            scope.includeServices()),
+                    r.termsVersion);
+        });
+    }
+
+    private static <T> Set<T> orEmpty(Set<T> s) {
+        return s == null ? Set.of() : s;
+    }
+
     /** offer → 所属产品（商品模块批量上限 200，分批）。 */
     private Set<Long> productsOf(Set<Long> offerIds) {
         if (offerIds == null || offerIds.isEmpty()) {
@@ -337,13 +405,18 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
         return out;
     }
 
-    /** 标签文案（英文，面向美国买家）：“Save $5 on $50+” / “Free shipping on $35+”。 */
+    /**
+     * 标签文案按站点：美国站英文 “Save $5 on $50+” / “Free shipping on $35+”；中国站中文 “满¥50减¥5” / “满¥35包邮”（C4-1b，cn-#41）。
+     * 货币符号取规则里金额自己的币种。
+     */
     static String tagText(PromotionRow r) {
+        boolean cn = SiteContext.chinaSite();
         if ("FREE_SHIPPING".equals(r.type)) {
             FreeShippingRule f = PromoSupport.read(r.rules, FreeShippingRule.class);
-            return f == null || f.threshold() == null || f.threshold().isZero()
-                    ? "Free shipping"
-                    : "Free shipping on $" + plain(f.threshold()) + "+";
+            if (f == null || f.threshold() == null || f.threshold().isZero()) {
+                return cn ? "包邮" : "Free shipping";
+            }
+            return cn ? "满" + money(f.threshold()) + "包邮" : "Free shipping on " + money(f.threshold()) + "+";
         }
         ThresholdRules rules = PromoSupport.read(r.rules, ThresholdRules.class);
         if (rules == null || rules.tiers() == null || rules.tiers().isEmpty()) {
@@ -351,8 +424,39 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
         }
         return rules.tiers().stream()
                 .sorted(java.util.Comparator.comparing(Tier::threshold))
-                .map(t -> "Save $" + plain(t.discount()) + " on $" + plain(t.threshold()) + "+")
-                .collect(Collectors.joining(", "));
+                .map(t -> cn
+                        ? "满" + money(t.threshold()) + "减" + money(t.discount())
+                        : "Save " + money(t.discount()) + " on " + money(t.threshold()) + "+")
+                .collect(Collectors.joining(cn ? "，" : ", "));
+    }
+
+    /** 买赠活动说明（活动详情用）：满额赠 / 买就送 / 买 N 件赠；金额门槛按站点币种。 */
+    static String giftText(PromotionRow r) {
+        boolean cn = SiteContext.chinaSite();
+        GiftRule g = PromoSupport.read(r.rules, GiftRule.class);
+        if (g == null || g.trigger() == null || g.threshold() == null) {
+            return r.name;
+        }
+        if (g.trigger() == com.yuanyuan.promotion.api.GiftTrigger.AMOUNT) {
+            String m = money(Money.of(g.threshold(), SiteContext.currency()));
+            return cn ? "满" + m + "赠" : "Free gift with " + m + "+ purchase";
+        }
+        int n = g.threshold().intValue();
+        if (n <= 1) {
+            return cn ? "买就送" : "Free gift with purchase";
+        }
+        return cn ? "买" + n + "件赠" : "Free gift when you buy " + n;
+    }
+
+    /** 金额带货币符号：USD $、CNY ¥，其余前置币种代码；整数去掉 .00。 */
+    static String money(Money m) {
+        String code = m.currency().getCurrencyCode();
+        String symbol = switch (code) {
+            case "USD" -> "$";
+            case "CNY" -> "¥";
+            default -> code + " ";
+        };
+        return symbol + plain(m);
     }
 
     private static String plain(Money m) {
