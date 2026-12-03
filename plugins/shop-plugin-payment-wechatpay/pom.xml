@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-plugins-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>shop-plugin-payment-wechatpay</artifactId>
+  <name>shop-plugin-payment-wechatpay</name>
+  <description>微信支付接入包（中国站 C3-1b，变更 cn-#30）：实现 shop-spi-payment 1.1 的 PaymentProvider（code wechatpay）；APIv3 直连商户（JSAPI / Native、退款、交易账单），JDK HttpClient 与 JCA 签名，Jackson 是包的私有依赖</description>
+
+  <properties>
+    <plugin.code>payment-wechatpay</plugin.code>
+  </properties>
+
+  <dependencies>
+    <!-- 契约与框架由平台提供：一律 provided，不进 lib/ -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-payment</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>bmf</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 私有依赖：列进下方 privateArtifacts 才进 lib/ -->
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.yuanyuan</groupId>
+        <artifactId>bmf-repackage-maven-plugin</artifactId>
+        <configuration>
+          <pluginType>connector</pluginType>
+          <spiRequires>
+            <spiRequire>shop-spi-payment:[1.1,2.0)</spiRequire>
+          </spiRequires>
+          <!-- 只在中国站绑定：非关键，加载失败时美国站照常启动，中国站收银台按渠道不可用处理 -->
+          <critical>false</critical>
+          <!-- 以本模块 dependency:tree 为准（Jackson 3 带 jackson-core 与 2.x 的 jackson-annotations） -->
+          <privateArtifacts>
+            <privateArtifact>tools.jackson.core:jackson-databind</privateArtifact>
+            <privateArtifact>tools.jackson.core:jackson-core</privateArtifact>
+            <privateArtifact>com.fasterxml.jackson.core:jackson-annotations</privateArtifact>
+          </privateArtifacts>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

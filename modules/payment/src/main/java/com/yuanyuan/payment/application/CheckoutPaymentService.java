@@ -60,6 +60,8 @@ class CheckoutPaymentService {
     private static final Logger log = LoggerFactory.getLogger(CheckoutPaymentService.class);
     static final String STRIPE = "stripe";
     static final String PAYPAL = "paypal";
+    /** 微信支付（中国站 C3-1b，cn-#30）：收银台接入随 C3-1c；本切片只参与日对账。 */
+    static final String WECHATPAY = "wechatpay";
     /** 内部“无需支付”（零元单，变更 iteration-5 #781）：没有渠道，不调用 ChannelPaymentApi，不参与路由、对账与退款。 */
     static final String INTERNAL = "internal";
 

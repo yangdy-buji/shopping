@@ -53,6 +53,17 @@ class ReconcileJobTest {
                 .isEqualTo("payment.reconcile");
     }
 
+    /** 微信支付（cn-#30）：UTC 日要用次日北京账单，任务对前两日。 */
+    @Test
+    void wechatPayReconcilesTwoDaysBack() {
+        when(flags.isOn("payment.reconcile.wechatpay")).thenReturn(true);
+        job.run();
+        verify(service).runReconcile("wechatpay", LocalDate.parse("2026-11-19"));
+        verify(service, never()).runReconcile(org.mockito.ArgumentMatchers.eq("paypal"), any());
+        org.assertj.core.api.Assertions.assertThat(ReconcileJob.lagDays("stripe"))
+                .isEqualTo(1);
+    }
+
     @Test
     void flagOnReconcilesYesterdayAndSkipsHeartbeatOnFailure() {
         when(flags.isOn(ReconcileJob.FLAG)).thenReturn(true);

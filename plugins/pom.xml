@@ -28,6 +28,7 @@
     <module>_template</module>
     <module>shop-plugin-payment-stripe</module>
     <module>shop-plugin-payment-paypal</module>
+    <module>shop-plugin-payment-wechatpay</module>
     <module>shop-plugin-tax-stripe</module>
     <module>shop-plugin-messaging-smtp</module>
     <module>shop-plugin-messaging-aliyun-sms</module>

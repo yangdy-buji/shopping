@@ -99,7 +99,7 @@
 - 渠道路由 `application/ChannelRouter` + `domain/RouteRule` + 表 provider_route（V202612223501，种子 stripe / paypal）：按支付方式、币种、金额区间、灰度选第一条命中且就绪的渠道，缓存 30 秒，坏规则跳过、表空退回内置默认；`PaymentApi.paymentOptions(userId, amount)`（收银台选项 + 前端公开参数）
 - `CheckoutPaymentService`：provider 由路由给出（常量 STRIPE / PAYPAL 取代 PROVIDER）；PayPal：`createWalletOrder`（`PaymentApi.createWalletOrder`，custom_id = `PayTokens.walletBinding`）→ start 只建本地尝试 → prepare `preparePayPal` 核对已批准 / 绑定 / 金额 / 未被他人使用后 `PayTransactionMapper.bindWalletOrder`，身份 = HMAC("pmid:paypal:" + payer id) → confirm = capture；金额不符作废尝试 PAY_AMOUNT_MISMATCH，其余 PAY_WALLET_ORDER_INVALID；PayPal 不支持已保存的支付方式
 - `RefundEngine`：渠道请求带 channelChargeId；PERMANENT 追加 REFUND_TIME_LIMIT_EXCEEDED
-- 补拉 `PaymentCompensation.backfill` 遍历路由里就绪的渠道；对账 `ReconcileService.PROVIDERS` = stripe、paypal，`ReconcileJob` 按渠道开关（stripe：payment.reconcile；paypal：payment.reconcile.paypal，V202612223502 默认关闭）
+- 补拉 `PaymentCompensation.backfill` 遍历路由里就绪的渠道；对账 `ReconcileService.PROVIDERS` = stripe、paypal、wechatpay（cn-#30），`ReconcileJob` 按渠道开关（stripe：payment.reconcile；paypal：payment.reconcile.paypal，V202612223502 默认关闭；wechatpay：payment.reconcile.wechatpay，V202612229660 默认关闭）与对账日距今天数 `lagDays`（缺省 1，wechatpay 2）
 - 后台支付单搜索按 PayPal 订单号 / capture id 也能命中
 - 错误码追加 PAY_WALLET_ORDER_INVALID、PAY_AMOUNT_MISMATCH
 - 测试：`application/ChannelRouterTest`、`PaymentCompensationTest#backfillVisitsEveryReadyProviderAndToleratesOneFailing`、`ReconcileJobTest#perProviderFlags`；app `PayPalFlowIntegrationTest`（paypal-mock 容器）
@@ -151,3 +151,7 @@
 - `pay_transaction.front_action_type`（为空即 CLIENT_SECRET）与加宽的 `client_secret_enc`：建单记动作类型，复用尝试与 3DS 返回原类型
 - 卡类下限 `CardMinimum.below` 按金额币种（人民币无卡类下限）
 - 测试 `RouteSiteServiceTest`、`ChannelRouterTest#builtInDefaultsOnlyApplyToTheUsdSite`
+
+## 中国站 C3-1b（变更 cn-#30）
+- 对账加微信支付：`ReconcileService.PROVIDERS` 含 `CheckoutPaymentService.WECHATPAY`；`ReconcileJob.lagDays` 对 wechatpay 取前两日（次日北京账单 UTC 次次日 02:00 才生成）；开关 `payment.reconcile.wechatpay`（V202612229660）。测试 `ReconcileJobTest#wechatPayReconcilesTwoDaysBack`
+- 收银台尚未放行 WECHAT_PAY（C3-1c：openid 由交易传入、start 前风控、漏回调兜底查询）

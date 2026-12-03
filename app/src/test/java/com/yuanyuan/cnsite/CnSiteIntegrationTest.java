@@ -172,6 +172,46 @@ class CnSiteIntegrationTest {
         r.add("test.aliyunsms.keysecret", () -> "test-key-secret");
     }
 
+    /** 微信支付（C3-1b，cn-#30）：测试时生成的平台密钥给回调签名，商户密钥只为凑齐凭证（本测试不出站）。不入库任何 PEM。 */
+    static final java.security.KeyPair WECHATPAY_PLATFORM = rsa();
+
+    static final java.security.KeyPair WECHATPAY_MERCHANT = rsa();
+    static final String WECHATPAY_API_V3_KEY = "cnsite-apiv3-key-0123456789abcde";
+
+    static java.security.KeyPair rsa() {
+        try {
+            java.security.KeyPairGenerator g = java.security.KeyPairGenerator.getInstance("RSA");
+            g.initialize(2048);
+            return g.generateKeyPair();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static String pem(String label, byte[] der) {
+        return "-----BEGIN " + label + "-----\n"
+                + java.util.Base64.getMimeEncoder().encodeToString(der) + "\n-----END " + label + "-----\n";
+    }
+
+    @DynamicPropertySource
+    static void wechatPay(DynamicPropertyRegistry r) {
+        String c = "shop.biz.connections.wechatpay-main.";
+        r.add(c + "settings.base-url", () -> "http://127.0.0.1:1");
+        r.add(c + "settings.mchid", () -> "1900000001");
+        r.add(c + "settings.merchant-serial-no", () -> "SERIAL-CN");
+        r.add(c + "settings.wechatpay-public-key-id", () -> "PUB_KEY_ID_CN");
+        r.add(c + "credentials.merchantPrivateKey", () -> "env:test.wechatpay.merchantkey");
+        r.add(c + "credentials.apiV3Key", () -> "env:test.wechatpay.apiv3key");
+        r.add(c + "credentials.wechatpayPublicKey", () -> "env:test.wechatpay.publickey");
+        r.add(
+                "test.wechatpay.merchantkey",
+                () -> pem("PRIVATE KEY", WECHATPAY_MERCHANT.getPrivate().getEncoded()));
+        r.add("test.wechatpay.apiv3key", () -> WECHATPAY_API_V3_KEY);
+        r.add(
+                "test.wechatpay.publickey",
+                () -> pem("PUBLIC KEY", WECHATPAY_PLATFORM.getPublic().getEncoded()));
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class Containers {
         @Bean
@@ -465,6 +505,79 @@ class CnSiteIntegrationTest {
                 HttpResponse.BodyHandlers.ofString());
         assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin"))
                 .isEmpty();
+    }
+
+    /**
+     * 微信支付回调（C3-1b，cn-#30）：中国站加载 payment-wechatpay 接入包，连接 wechatpay-main 按微信支付公钥验签、APIv3 密钥解密，
+     * 进收件箱并发布 PAYMENT_SUCCEEDED；同一事件重放只记一次；签名不对拒收、不落库。
+     */
+    @Test
+    void wechatPayCallbacksAreVerifiedDecryptedAndInboxedOnce() throws Exception {
+        HttpClient http = HttpClient.newHttpClient();
+        String resource = "{\"mchid\":\"1900000001\",\"appid\":\"wxTESTMP\",\"out_trade_no\":\"TXN900000000001\","
+                + "\"transaction_id\":\"4200000099\",\"trade_state\":\"SUCCESS\",\"success_time\":\"2026-12-03T10:00:05+08:00\","
+                + "\"amount\":{\"total\":1,\"payer_total\":1,\"currency\":\"CNY\"}}";
+        String body = wechatPayCallback("EV-CN-1", resource);
+
+        HttpResponse<String> first = wechatPayPost(http, body, true);
+        assertThat(first.statusCode()).as(first.body()).isEqualTo(200);
+        assertThat(first.body()).contains("PUBLISHED");
+        assertThat(wechatPayInbox("EV-CN-1")).isEqualTo(1);
+        HttpResponse<String> replay = wechatPayPost(http, body, true);
+        assertThat(replay.statusCode()).isEqualTo(200);
+        assertThat(replay.body()).contains("DUPLICATE");
+        assertThat(wechatPayInbox("EV-CN-1")).isEqualTo(1);
+
+        HttpResponse<String> forged = wechatPayPost(http, wechatPayCallback("EV-CN-2", resource), false);
+        assertThat(forged.statusCode()).isBetween(400, 499);
+        assertThat(wechatPayInbox("EV-CN-2")).isZero();
+    }
+
+    private int wechatPayInbox(String eventId) {
+        return jdbc.sql(
+                        "SELECT COUNT(*) FROM payment_webhook_inbox WHERE provider = 'wechatpay' AND channel_event_id = :e"
+                                + " AND standard_type = 'PAYMENT_SUCCEEDED'")
+                .param("e", eventId)
+                .query(Integer.class)
+                .single();
+    }
+
+    private static String wechatPayCallback(String id, String resource) throws Exception {
+        String nonce = "cn-nonce-123";
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(
+                javax.crypto.Cipher.ENCRYPT_MODE,
+                new javax.crypto.spec.SecretKeySpec(WECHATPAY_API_V3_KEY.getBytes(StandardCharsets.UTF_8), "AES"),
+                new javax.crypto.spec.GCMParameterSpec(128, nonce.getBytes(StandardCharsets.UTF_8)));
+        c.updateAAD("transaction".getBytes(StandardCharsets.UTF_8));
+        String cipher =
+                java.util.Base64.getEncoder().encodeToString(c.doFinal(resource.getBytes(StandardCharsets.UTF_8)));
+        return "{\"id\":\"" + id
+                + "\",\"create_time\":\"2026-12-03T10:00:06+08:00\",\"resource_type\":\"encrypt-resource\","
+                + "\"event_type\":\"TRANSACTION.SUCCESS\",\"summary\":\"支付成功\",\"resource\":{\"original_type\":\"transaction\","
+                + "\"algorithm\":\"AEAD_AES_256_GCM\",\"ciphertext\":\"" + cipher
+                + "\",\"associated_data\":\"transaction\","
+                + "\"nonce\":\"" + nonce + "\"}}";
+    }
+
+    private HttpResponse<String> wechatPayPost(HttpClient http, String body, boolean validSignature) throws Exception {
+        String ts = String.valueOf(Instant.now().getEpochSecond());
+        String nonce = "hdr-" + ts;
+        java.security.Signature s = java.security.Signature.getInstance("SHA256withRSA");
+        s.initSign(validSignature ? WECHATPAY_PLATFORM.getPrivate() : WECHATPAY_MERCHANT.getPrivate());
+        s.update((ts + "\n" + nonce + "\n" + body + "\n").getBytes(StandardCharsets.UTF_8));
+        return http.send(
+                HttpRequest.newBuilder(uri("/webhooks/payment/wechatpay/wechatpay-main"))
+                        .header("Content-Type", "application/json")
+                        .header("Wechatpay-Timestamp", ts)
+                        .header("Wechatpay-Nonce", nonce)
+                        .header(
+                                "Wechatpay-Signature",
+                                java.util.Base64.getEncoder().encodeToString(s.sign()))
+                        .header("Wechatpay-Serial", "PUB_KEY_ID_CN")
+                        .POST(HttpRequest.BodyPublishers.ofString(body))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> nativePost(HttpClient http, String path, String body, String version, String token)

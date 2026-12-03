@@ -151,3 +151,8 @@
 
 ## 中国站 C3-1a（变更 cn-#29）
 - `site-init` 末尾调 payment `PaymentRouteSiteApi.alignToCurrency(站点币种)`：启用本站币种的支付路由、停用其余，每行记审计 `payment:route:update`；`CnSiteIntegrationTest` 断言 USD 路由停用、CNY 路由启用
+
+## 中国站 C3-1b（变更 cn-#30）
+- `application-cn.yml`：`shop.channel.payment.providers` 加 wechatpay；`vsshop.2c` 支付绑定连接 `wechatpay-main`（`WECHATPAY_*` 环境变量与三项 secrets，见 `docs/runbook/cn-wechatpay.md`）
+- `app/pom.xml` 三处登记 `shop-plugin-payment-wechatpay`（与 `scripts/ci/change_scope.py` 的 `DEFAULT_LOADED_PLUGINS` 一致）
+- `CnSiteIntegrationTest#wechatPayCallbacksAreVerifiedDecryptedAndInboxedOnce`：测试时生成密钥，签名回调进收件箱、重放只记一次、伪造拒收
