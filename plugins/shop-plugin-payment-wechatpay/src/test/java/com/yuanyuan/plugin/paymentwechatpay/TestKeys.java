@@ -10,7 +10,7 @@ final class TestKeys {
 
     static final KeyPair MERCHANT = generate();
     static final KeyPair PLATFORM = generate();
-    static final String API_V3_KEY = "0123456789abcdef".repeat(2);
+    static final String API_V3_KEY = "k".repeat(32);
 
     private TestKeys() {}
 
