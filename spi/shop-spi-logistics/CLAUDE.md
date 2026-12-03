@@ -22,3 +22,6 @@
 ## 规则
 - 小版本只加不改；改签名升主版本并同步包的 `spiRequires`。
 - 模型的 toString 不输出个人信息（`Address` 只打州与国家）。
+
+## 契约 1.1（中国站 C3-3a，变更 cn-#33）
+- `@SpiContract` 版本 1.1；`WebhookPort.parseAll(ctx, request)` 缺省返回 `ParsedWebhook.of(parse(...))`，平台调用它；`ParsedWebhook(notifications, ackBody, ackContentType)`：一次请求多条通知（快递鸟一次最多 10 单）与供应商要求的应答正文

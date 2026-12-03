@@ -1,0 +1,25 @@
+# shop-plugin-logistics-kdniao — 快递鸟接入包
+
+> 规格：中国站设计 §5.7（`docs/design/01-总纲/23-中国站（vsshop.cn）.md`）；变更 `docs/design-changes/cn-site.md` cn-#33；计划 `docs/plans/cn-site.md` C3-3a；运维 `docs/runbook/cn-kdniao.md`；快递鸟技术文档 v6.0（官网文档页）；如何建包见 `plugins/CLAUDE.md`。
+
+## 职责
+实现 `shop-spi-logistics` 1.1 的 `ShippingProvider`（包 code `logistics-kdniao`，提供方 code `kdniao`，`critical=false`）。能力 LABEL、RETURN_LABEL、VOID、TRACKING、TRACKING_PUSH（不比价、不校验地址、无交接单）。HTTP 用 JDK `HttpClient`，签名 `KdniaoCodec`，JSON 用包私有的 Jackson。
+
+## 连接
+- 一条连接 = 一家快递公司的电子面单账号；凭证 `apiKey`（请求签名与推送验签）、`customerName` / `customerPwd`（顺丰不需要）。
+- 参数：`ebusiness-id`、`shipper-code`（缺省 SF）、`exp-type`（1）、`pay-type`（3 月结）、`month-code`、`template-size`、`goods-name`（商品）、`base-url`（填了全部接口发到这里：沙箱或测试桩）、`connect-timeout-ms` / `read-timeout-ms`、平台下发的 `carrier-mapping`。
+- 用户 ID 与 ApiKey 齐全 health 才 UP（不访问快递鸟）。
+
+## 行为要点
+- 应答一律 HTTP 200，以 `Success` / `ResultCode` 判定；被拒原因：204 / 207 余额或单号不足，201 / 202 / 216 / 225 地址，209 / 210 / 212 / 213 / 219 / 221 承运商；203 / 104 / 211 鉴权；405 限流；请求格式类为 INVALID_REQUEST；其余与超时为结果未知。
+- 订单编号 = `KdniaoCodec.orderCode(幂等键)`；106（重复）带运单号即按买到处理。`findPurchased` 抛 UNSUPPORTED（平台不登记供应商运单，不会调用）。
+- 供应商运单号与面单引用：`快递公司:订单编号:运单号`（面单地址前加 `kdniao:`）；顺丰面单 PDF（1157 → TemplateUrl 下载），其他 HTML、下载不支持。
+- 退货：收发件人对调（买家寄回仓库）。重量盎司换千克（3 位小数）。
+- 推送：`parseAll` 每单一条通知；有轨迹为 TRACKING，否则 IGNORED；应答 JSON（`KdniaoCodec.ack`）。轨迹点 Action 优先，否则最后一点用整单 StateEx / State、其余在途。
+- 日志不记报文（含收寄件人）。
+
+## 依赖
+provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）。
+
+## 测试
+`KdniaoShippingProviderTckTest`（物流 TCK；中国地址、人民币邮资、购买幂等钩子）；`KdniaoFlowTest`（签名与表单、退货对调、106、1157 面单文件、取消、多单推送与应答、去重键、账号核对、即时查询与订阅、技术文档签名示例）。

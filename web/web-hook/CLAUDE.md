@@ -41,3 +41,6 @@ Webhook /webhooks/…。详见设计分页：API 与鉴权规范 §10；专题 0
 ## 中国站 C3-2（变更 cn-#32）
 - `PaymentWebhookController`：`WebhookAck.responseBody` 不为空时回 200 text/plain 原样正文（支付宝 `success`，重复与忽略也回），否则照旧 JSON 回执；支付宝通知是表单，请求体按原始字节读
 - 测试 `payment/PaymentWebhookControllerTest`
+
+## 中国站 C3-3a（变更 cn-#33）
+- `LogisticsWebhookController`：`WebhookAck.responseBody` 不为空时按 `responseContentType` 原样回 200（快递鸟 JSON 应答，重复与忽略也回），否则照旧 JSON 回执

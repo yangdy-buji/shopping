@@ -6,6 +6,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Locale;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,21 +35,33 @@ class LogisticsWebhookController {
 
     @Operation(summary = "物流供应商事件回调（EasyPost：X-Hmac-Signature 验签）")
     @PostMapping(path = "/webhooks/logistics/{provider}")
-    Ack receive(@PathVariable String provider, @RequestBody(required = false) byte[] body, HttpServletRequest request) {
+    ResponseEntity<?> receive(
+            @PathVariable String provider, @RequestBody(required = false) byte[] body, HttpServletRequest request) {
         LogisticsWebhookApi.WebhookAck ack = webhooks.receive(
                 provider.toLowerCase(Locale.ROOT), WebhookRequests.headers(request), WebhookRequests.body(body));
-        return new Ack(true, ack.status());
+        return reply(ack);
     }
 
-    @Operation(summary = "物流供应商事件回调（统一入口：按连接验签）")
+    @Operation(summary = "物流供应商事件回调（统一入口：按连接验签；快递鸟推送回 JSON 应答，cn-#33）")
     @PostMapping(path = "/webhooks/logistics/{code:[a-z0-9-]{1,32}}/{connectionId:[A-Za-z0-9._-]{1,64}}")
-    Ack receive(
+    ResponseEntity<?> receive(
             @PathVariable String code,
             @PathVariable String connectionId,
             @RequestBody(required = false) byte[] body,
             HttpServletRequest request) {
         LogisticsWebhookApi.WebhookAck ack =
                 webhooks.receive(code, connectionId, WebhookRequests.headers(request), WebhookRequests.body(body));
-        return new Ack(true, ack.status());
+        return reply(ack);
+    }
+
+    /** 供应商要求特定应答正文时原样回（快递鸟 JSON，cn-#33；重复与忽略也回），否则回平台的 JSON 回执。 */
+    static ResponseEntity<?> reply(LogisticsWebhookApi.WebhookAck ack) {
+        if (ack.responseBody() != null) {
+            MediaType type = ack.responseContentType() == null
+                    ? MediaType.TEXT_PLAIN
+                    : MediaType.parseMediaType(ack.responseContentType());
+            return ResponseEntity.ok().contentType(type).body(ack.responseBody());
+        }
+        return ResponseEntity.ok(new Ack(true, ack.status()));
     }
 }

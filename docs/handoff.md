@@ -73,6 +73,7 @@
 9. **中国站登录（C2-1 / C2-2 已实现，2026-12-02）**：阿里云短信——AccessKey、短信签名与验证码模板须审核通过（模板编码填 `shop.biz.connections.aliyun-sms-main.settings.templates`，见 `docs/runbook/cn-aliyun-sms.md`），之后在中国站 staging 真发一条；微信登录——小程序、公众号（服务号）、App 的 AppID 与 AppSecret（环境变量 `WECHAT_*`，见 `docs/runbook/cn-wechat-login.md`），小程序须在微信开放平台绑定才有 unionid（否则各端账号按 openid 各自识别），手机号快速验证组件按次收费需在小程序后台开通；人机验证提供方（阿里云 / 腾讯验证码）推后再定。
 10. **中国站微信支付（C3-1b 接入包已实现，2026-12-03）**：微信支付**直连**商户号并与小程序 / 公众号 AppID 绑定；商户 API 证书序列号与私钥、APIv3 密钥、微信支付公钥与公钥 ID（放 secrets，见 `docs/runbook/cn-wechatpay.md`）。到位后在中国站 staging 做真实商户小额验证（每笔 ≤ 0.10 元、逐笔确认、立即退款）。
 11. **中国站支付宝（C3-2 已实现，2026-12-03）**：支付宝开放平台应用（签约电脑 / 手机网站支付，公钥模式 RSA2）的 AppID、应用私钥、支付宝公钥、卖家 ID（放 secrets，见 `docs/runbook/cn-alipay.md`）；设计验收要先在支付宝**沙箱**跑通 授权 → 支付 → 通知 → 部分 / 全额退款 → 次日对账，需要你的开放平台账号开沙箱应用。之后同微信支付在中国站 staging 做真实小额验证。
+12. **中国站快递鸟（C3-3a 已实现，2026-12-03）**：快递鸟账号（用户 ID、ApiKey，开通电子面单与轨迹推送）；顺丰月结卡号，备用中通 / 圆通的电子面单客户号与密码（网点开通、充值单号）；放 secrets，见 `docs/runbook/cn-kdniao.md`。推送地址在快递鸟后台填写。
 
 ## staging 全量走查、Passport 登录与后台 UX 改造（2026-11-27～29）
 

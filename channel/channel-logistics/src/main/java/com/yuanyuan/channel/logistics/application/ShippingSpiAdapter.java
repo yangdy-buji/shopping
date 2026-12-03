@@ -166,15 +166,21 @@ public final class ShippingSpiAdapter implements LogisticsProvider, PurchaseLook
 
     @Override
     public TrackingNotification parseWebhook(String connectionId, WebhookRequest request) {
+        return parseWebhooks(connectionId, request).notifications().getFirst();
+    }
+
+    /** 契约 1.1（cn-#33）：经 {@code parseAll} 取一次请求的全部通知与应答正文；1.0 的包走契约的缺省实现（一条、无应答正文）。 */
+    @Override
+    public WebhookBatch parseWebhooks(String connectionId, WebhookRequest request) {
         com.yuanyuan.spi.logistics.WebhookRequest contract =
                 new com.yuanyuan.spi.logistics.WebhookRequest(request.headers(), request.body());
-        ShippingNotification n;
+        com.yuanyuan.spi.logistics.ParsedWebhook parsed;
         try {
             ProviderCall<ShippingProvider> target = target(site());
             if (connectionId != null) {
                 target = target.connection(connectionId);
             }
-            n = target.call((p, ctx) -> p.webhooks().parse(withMapping(ctx), contract));
+            parsed = target.call((p, ctx) -> p.webhooks().parseAll(withMapping(ctx), contract));
         } catch (SpiException e) {
             if (e.kind() == SpiException.Kind.INVALID_REQUEST) {
                 // 签名不对、未配置密钥、请求体不是事件；不存在的连接也按验签失败拒绝（不暴露连接是否存在）
@@ -182,6 +188,15 @@ public final class ShippingSpiAdapter implements LogisticsProvider, PurchaseLook
             }
             throw translate(e);
         }
+        return new WebhookBatch(
+                parsed.notifications().stream()
+                        .map(ShippingSpiAdapter::notificationFromContract)
+                        .toList(),
+                parsed.ackBody(),
+                parsed.ackContentType());
+    }
+
+    private static TrackingNotification notificationFromContract(ShippingNotification n) {
         return new TrackingNotification(
                 NotificationKind.valueOf(n.kind().name()),
                 n.providerEventId(),

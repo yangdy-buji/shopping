@@ -31,6 +31,7 @@ import com.yuanyuan.spi.tck.tax.TaxStubServer.Request;
 import com.yuanyuan.spi.tck.tax.TaxStubServer.Response;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.Currency;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -109,6 +110,31 @@ public abstract class ShippingProviderTck extends PackageTck {
 
     private TaxStubServer server;
 
+    // ---------------------------------------------------------------- 可选钩子（中国站 C3-3a，cn-#33；缺省保持原检查）
+
+    /** 寄件人；缺省 {@link #FROM}（美国地址）。中国的包换成中国地址。 */
+    protected ShippingParty sender() {
+        return FROM;
+    }
+
+    /** 收件人；缺省 {@link #TO}。 */
+    protected ShippingParty recipient() {
+        return TO;
+    }
+
+    /** 已购面单的邮资币种；缺省美元。 */
+    protected Currency postageCurrency() {
+        return Money.USD;
+    }
+
+    /**
+     * 购买按幂等键幂等（同一幂等键再买返回同一张面单，如快递鸟的订单编号）：为真时改查「再买一次得到同一运单号」，查已购必须抛异常
+     * （不支持也不能返回空，否则平台会当成没买到）。
+     */
+    protected boolean purchasesAreIdempotent() {
+        return false;
+    }
+
     // ---------------------------------------------------------------- 包测试实现
 
     /** 指向录制服务器的连接参数（base-url、超时等）；{@code timeout} 为包内单次请求的读超时。 */
@@ -170,6 +196,12 @@ public abstract class ShippingProviderTck extends PackageTck {
                 new ShipmentOptions(true, Money.usd("150.00"), null, false, null));
     }
 
+    /** 同 {@link #draft()}，收发件人取 {@link #sender()} / {@link #recipient()}。 */
+    protected final ShipmentDraft packageDraft() {
+        ShipmentDraft d = draft();
+        return new ShipmentDraft(sender(), recipient(), d.parcel(), d.direction(), d.candidateServices(), d.options());
+    }
+
     @BeforeEach
     void resetServer() {
         scenario(Scenario.OK);
@@ -225,11 +257,19 @@ public abstract class ShippingProviderTck extends PackageTck {
             return;
         }
         LabelPort labels = provider().labels().orElseThrow();
-        ShipmentOutcome outcome = labels.createShipment(ctx(), request());
+        CreateShipmentRequest request = request();
+        ShipmentOutcome outcome = labels.createShipment(ctx(), request);
         assertThat(outcome).isInstanceOf(ShipmentOutcome.Purchased.class);
         var label = ((ShipmentOutcome.Purchased) outcome).label();
         assertThat(label.trackingNo()).isNotBlank();
-        assertThat(label.postage().currency()).isEqualTo(Money.USD);
+        assertThat(label.postage().currency()).isEqualTo(postageCurrency());
+        if (purchasesAreIdempotent()) {
+            scenario(Scenario.OK);
+            ShipmentOutcome again = labels.createShipment(ctx(), request);
+            assertThat(again).isInstanceOf(ShipmentOutcome.Purchased.class);
+            assertThat(((ShipmentOutcome.Purchased) again).label().trackingNo()).isEqualTo(label.trackingNo());
+            return;
+        }
         assertThat(labels.findPurchased(ctx(), label.providerShipmentId())).isPresent();
     }
 
@@ -239,6 +279,12 @@ public abstract class ShippingProviderTck extends PackageTck {
             return;
         }
         LabelPort labels = provider().labels().orElseThrow();
+        if (purchasesAreIdempotent()) {
+            assertThat(catchThrowableOfType(SpiException.class, () -> labels.findPurchased(ctx(), "shp_tck")))
+                    .as("idempotent purchases: findPurchased must throw, never return empty")
+                    .isNotNull();
+            return;
+        }
         scenario(Scenario.NOT_FOUND);
         assertThat(labels.findPurchased(ctx(), "shp_tck_missing")).isEmpty();
         scenario(Scenario.SERVER_ERROR);
@@ -270,6 +316,10 @@ public abstract class ShippingProviderTck extends PackageTck {
     public void webhookWithWrongSignatureOrNoSecretIsRejected() {
         assertThat(provider().webhooks().parse(ctx(), webhook(true)).providerEventId())
                 .isNotBlank();
+        assertThat(provider().webhooks().parseAll(ctx(), webhook(true)).notifications())
+                .as("parseAll (contract 1.1)")
+                .isNotEmpty()
+                .allSatisfy(n -> assertThat(n.providerEventId()).isNotBlank());
         SpiException wrong = catchThrowableOfType(
                 SpiException.class, () -> provider().webhooks().parse(ctx(), webhook(false)));
         assertThat(wrong).isNotNull();
@@ -296,9 +346,14 @@ public abstract class ShippingProviderTck extends PackageTck {
     /** 先在正常场景下比价拿到报价引用，再带着它购买（场景只影响购买这一次请求）。 */
     private CreateShipmentRequest request() {
         scenario(Scenario.OK);
-        List<RateQuote> rates = provider().rates().orElseThrow().quote(ctx(), draft());
+        if (!declares(ShippingCapability.RATE)) {
+            // 不比价的供应商（快递鸟）：不带报价引用
+            return new CreateShipmentRequest("tck-key-1", packageDraft(), null, "PDF", "PKG-TCK");
+        }
+        List<RateQuote> rates = provider().rates().orElseThrow().quote(ctx(), packageDraft());
         assertThat(rates).as("rates in the OK scenario").isNotEmpty();
-        return new CreateShipmentRequest("tck-key-1", draft(), rates.getFirst().rateId(), "PDF", "PKG-TCK");
+        return new CreateShipmentRequest(
+                "tck-key-1", packageDraft(), rates.getFirst().rateId(), "PDF", "PKG-TCK");
     }
 
     private String rejection(Scenario s) {
@@ -324,8 +379,8 @@ public abstract class ShippingProviderTck extends PackageTck {
         return e;
     }
 
-    private static AddressCheck check() {
-        return new AddressCheck("Jane Doe", "5125550100", TO.address());
+    private AddressCheck check() {
+        return new AddressCheck("Jane Doe", "5125550100", recipient().address());
     }
 
     private boolean declares(ShippingCapability c) {

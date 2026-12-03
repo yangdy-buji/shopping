@@ -48,7 +48,24 @@ public interface LogisticsProvider {
         return parseWebhook(request);
     }
 
+    /**
+     * 一次请求的全部通知与供应商要求的应答（契约 1.1，cn-#33：快递鸟一次推送多单、要 JSON 应答）；缺省为 {@link #parseWebhook(String, WebhookRequest)}
+     * 的一条、不带应答正文。
+     *
+     * @throws com.yuanyuan.common.BizException CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID
+     */
+    default WebhookBatch parseWebhooks(String connectionId, WebhookRequest request) {
+        return new WebhookBatch(List.of(parseWebhook(connectionId, request)), null, null);
+    }
+
     ChannelLogisticsApi.HandoverResult createHandover(List<String> providerShipmentIds);
+
+    /**
+     * @param notifications 至少一条
+     * @param ackBody 供应商要求的应答正文，为空回平台 JSON 回执
+     * @param ackContentType 应答正文的内容类型，为空按 text/plain
+     */
+    record WebhookBatch(List<TrackingNotification> notifications, String ackBody, String ackContentType) {}
 
     record LogisticsCapabilities(Set<LogisticsCapability> capabilities, Set<String> carrierCodes) {}
 

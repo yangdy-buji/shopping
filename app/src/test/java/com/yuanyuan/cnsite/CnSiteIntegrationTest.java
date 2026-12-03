@@ -143,6 +143,49 @@ class CnSiteIntegrationTest {
         }
     }
 
+    /** 快递鸟本地桩（C3-3a，cn-#33）：记下表单的 RequestType 与 RequestData，1007 回顺丰运单，其余回成功。 */
+    static final List<Map<String, String>> KDNIAO_CALLS = new CopyOnWriteArrayList<>();
+
+    static final String KDNIAO_KEY = "it-kdniao-api-key";
+
+    static final HttpServer KDNIAO = kdniaoStub();
+
+    static HttpServer kdniaoStub() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/kdniao", ex -> {
+                String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                Map<String, String> form = new java.util.LinkedHashMap<>();
+                for (String kv : body.split("&")) {
+                    int i = kv.indexOf('=');
+                    if (i > 0) {
+                        form.put(
+                                URLDecoder.decode(kv.substring(0, i), StandardCharsets.UTF_8),
+                                URLDecoder.decode(kv.substring(i + 1), StandardCharsets.UTF_8));
+                    }
+                }
+                KDNIAO_CALLS.add(form);
+                if ("1007".equals(form.get("RequestType"))) {
+                    Matcher m =
+                            Pattern.compile("\"OrderCode\":\"([^\"]+)\"").matcher(form.getOrDefault("RequestData", ""));
+                    String order = m.find() ? m.group(1) : "none";
+                    reply(
+                            ex,
+                            "application/json",
+                            "{\"EBusinessID\":\"1237100\",\"Order\":{\"OrderCode\":\"" + order
+                                    + "\",\"ShipperCode\":\"SF\",\"LogisticCode\":\"SF7000000000001\"},"
+                                    + "\"PrintTemplate\":\"<html></html>\",\"Success\":true,\"ResultCode\":\"100\"}");
+                    return;
+                }
+                reply(ex, "application/json", "{\"EBusinessID\":\"1237100\",\"Success\":true,\"ResultCode\":\"100\"}");
+            });
+            server.start();
+            return server;
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     static void reply(com.sun.net.httpserver.HttpExchange ex, String type, String body) throws java.io.IOException {
         byte[] out = body.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().add("Content-Type", type);
@@ -244,6 +287,18 @@ class CnSiteIntegrationTest {
                         .encodeToString(ALIPAY_PLATFORM.getPublic().getEncoded()));
     }
 
+    @DynamicPropertySource
+    static void kdniao(DynamicPropertyRegistry r) {
+        String c = "shop.biz.connections.kdniao-sf.";
+        r.add(
+                c + "settings.base-url",
+                () -> "http://127.0.0.1:" + KDNIAO.getAddress().getPort() + "/kdniao");
+        r.add(c + "settings.ebusiness-id", () -> "1237100");
+        r.add(c + "settings.month-code", () -> "7550000000");
+        r.add(c + "credentials.apiKey", () -> "env:test.kdniao.key");
+        r.add("test.kdniao.key", () -> KDNIAO_KEY);
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class Containers {
         @Bean
@@ -295,6 +350,9 @@ class CnSiteIntegrationTest {
 
     @Autowired
     com.yuanyuan.common.paytoken.PayTokenSigner payTokenSigner;
+
+    @Autowired
+    com.yuanyuan.channel.logistics.api.ChannelLogisticsApi logistics;
 
     @LocalServerPort
     int port;
@@ -779,6 +837,101 @@ class CnSiteIntegrationTest {
                 .map(e -> java.net.URLEncoder.encode(e.getKey(), StandardCharsets.UTF_8) + "="
                         + java.net.URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
                 .collect(Collectors.joining("&"));
+    }
+
+    /**
+     * 快递鸟（C3-3a，cn-#33）：中国站加载 logistics-kdniao 接入包，连接 kdniao-sf——电子面单带省市区与手机号、订单编号由幂等键而来，同一幂等键不再下单；
+     * 推送一次两单：按 ApiKey 验签、每单一行收件箱（有轨迹的发布、无轨迹的只记录），回快递鸟要的 JSON；重放只记一次、仍回 JSON；错签拒收。
+     */
+    @Test
+    void kdniaoBuysAnSfWaybillAndAcceptsBatchedPushes() throws Exception {
+        var from = new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.PostalAddress(
+                "仓库发货组",
+                "远远",
+                "观澜大道 1 号",
+                null,
+                "深圳市",
+                "广东省",
+                "518000",
+                "CN",
+                "13800000000",
+                null,
+                false,
+                "龙华区",
+                "440309");
+        var to = new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.PostalAddress(
+                "张三", null, "文三路 90 号", null, "杭州市", "浙江省", "310000", "CN", "13900000000", null, true, "西湖区", "330106");
+        var draft = new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.ShipmentDraft(
+                from,
+                to,
+                new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.Parcel(
+                        new java.math.BigDecimal("16"), null, null, null, null),
+                com.yuanyuan.channel.logistics.api.ShipmentDirection.OUTBOUND,
+                List.of(),
+                new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.ShipmentOptions(
+                        false, null, null, false, null));
+        var cmd = new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.CreateShipmentCommand(
+                "DCN20261203001#1", draft, null, "PDF", "DCN20261203001");
+        var bought = logistics.createShipment("kdniao", cmd);
+        assertThat(bought.trackingNo()).isEqualTo("SF7000000000001");
+        assertThat(bought.providerShipmentId()).isEqualTo("SF:DCN20261203001-1:SF7000000000001");
+        assertThat(bought.labelFormat()).isEqualTo("PDF");
+        assertThat(bought.postage().currency().getCurrencyCode()).isEqualTo("CNY");
+        var sent = KDNIAO_CALLS.stream()
+                .filter(f -> "1007".equals(f.get("RequestType")))
+                .toList();
+        assertThat(sent).hasSize(1);
+        assertThat(sent.getFirst().get("RequestData"))
+                .contains("\"OrderCode\":\"DCN20261203001-1\"")
+                .contains("\"ProvinceName\":\"浙江省\"")
+                .contains("\"ExpAreaName\":\"西湖区\"")
+                .contains("\"Mobile\":\"13900000000\"")
+                .contains("\"MonthCode\":\"7550000000\"");
+        assertThat(logistics.createShipment("kdniao", cmd).trackingNo()).isEqualTo("SF7000000000001");
+        assertThat(KDNIAO_CALLS.stream().filter(f -> "1007".equals(f.get("RequestType"))))
+                .hasSize(1);
+
+        HttpClient http = HttpClient.newHttpClient();
+        String push = "{\"PushTime\":\"2026-12-03 10:00:00\",\"EBusinessID\":\"1237100\",\"Count\":\"2\",\"Data\":["
+                + "{\"EBusinessID\":\"1237100\",\"OrderCode\":\"DCN20261203001-1\",\"ShipperCode\":\"SF\","
+                + "\"LogisticCode\":\"SF7000000000001\",\"Success\":true,\"State\":\"2\",\"StateEx\":\"202\",\"Traces\":["
+                + "{\"AcceptTime\":\"2026-12-03 09:30:00\",\"AcceptStation\":\"派送中\",\"Action\":\"202\"}]},"
+                + "{\"EBusinessID\":\"1237100\",\"OrderCode\":\"\",\"ShipperCode\":\"ZTO\",\"LogisticCode\":\"7300000000001\","
+                + "\"Success\":false,\"Reason\":\"暂无轨迹信息\",\"State\":\"0\",\"Traces\":[]}]}";
+        HttpResponse<String> first = kdniaoPost(http, push, KDNIAO_KEY);
+        assertThat(first.statusCode()).as(first.body()).isEqualTo(200);
+        assertThat(first.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
+        assertThat(first.body()).startsWith("{\"EBusinessID\":\"1237100\"").contains("\"Success\":true");
+        assertThat(kdniaoInbox()).containsExactlyInAnyOrder("PUBLISHED", "IGNORED");
+        HttpResponse<String> replay = kdniaoPost(http, push, KDNIAO_KEY);
+        assertThat(replay.statusCode()).isEqualTo(200);
+        assertThat(replay.body()).contains("\"Success\":true");
+        assertThat(kdniaoInbox()).hasSize(2);
+
+        HttpResponse<String> forged = kdniaoPost(http, push.replace("派送中", "已签收"), "wrong-key");
+        assertThat(forged.statusCode()).isBetween(400, 499);
+        assertThat(kdniaoInbox()).hasSize(2);
+    }
+
+    private List<String> kdniaoInbox() {
+        return jdbc.sql("SELECT status FROM logistics_webhook_inbox WHERE provider = 'kdniao'")
+                .query(String.class)
+                .list();
+    }
+
+    private HttpResponse<String> kdniaoPost(HttpClient http, String requestData, String key) throws Exception {
+        java.security.MessageDigest md5 = java.security.MessageDigest.getInstance("MD5");
+        String hex =
+                java.util.HexFormat.of().formatHex(md5.digest((requestData + key).getBytes(StandardCharsets.UTF_8)));
+        String sign = java.util.Base64.getEncoder().encodeToString(hex.getBytes(StandardCharsets.UTF_8));
+        String form = "RequestData=" + java.net.URLEncoder.encode(requestData, StandardCharsets.UTF_8) + "&DataSign="
+                + java.net.URLEncoder.encode(sign, StandardCharsets.UTF_8) + "&RequestType=101";
+        return http.send(
+                HttpRequest.newBuilder(uri("/webhooks/logistics/kdniao/kdniao-sf"))
+                        .header("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+                        .POST(HttpRequest.BodyPublishers.ofString(form))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> alipayPost(HttpClient http, String form) throws Exception {

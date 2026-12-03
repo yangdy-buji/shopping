@@ -662,6 +662,8 @@ shop:
       open-wait: PT30S
       half-open-calls: 3
     logistics:
+      # 本部署启用的物流提供方（cn-#33），逗号分隔，第一个为缺省；中国站 profile cn 为 kdniao
+      providers: easypost
       # stub（默认，EasyPost 测试 key 到位前）| easypost
       address-verifier: ${ADDRESS_VERIFIER:stub}
     easypost:
