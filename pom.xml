@@ -82,7 +82,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <spring-modulith.version>2.1.2</spring-modulith.version>
     <mybatis-plus.version>3.5.18.1</mybatis-plus.version>
-    <shedlock.version>7.10.1</shedlock.version>
+    <shedlock.version>7.11.0</shedlock.version>
     <resilience4j.version>2.3.0</resilience4j.version>
     <springdoc.version>3.2.0</springdoc.version>
     <!-- 与 springdoc 3.2.0 传递引入的版本一致；web 模块只需注解 -->
