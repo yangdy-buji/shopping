@@ -138,6 +138,29 @@ public abstract class PaymentProviderTck extends PackageTck {
         return true;
     }
 
+    /**
+     * 建单是否访问渠道；缺省是。只在本地签好跳转地址、买家打开地址时渠道才建单的渠道（支付宝电脑 / 手机网站支付，中国站 cn-#32）返回 false：
+     * 基类改为检查建单不访问渠道、返回的前端动作里带平台的 txnNo（渠道的幂等键在跳转地址里）。
+     */
+    protected boolean createCallsChannel() {
+        return true;
+    }
+
+    /**
+     * 查询渠道上不存在的支付单是否按「等待买家付款」返回；缺省否（抛 INVALID_REQUEST / TOKEN_INVALID）。买家打开跳转地址前渠道上没有这笔单的渠道
+     * （支付宝，cn-#32）返回 true：基类改为检查 {@link Scenario#NOT_FOUND} 下查询结果为 REQUIRES_PAYMENT_METHOD。
+     */
+    protected boolean unknownPaymentIsAwaiting() {
+        return false;
+    }
+
+    /**
+     * 渠道是否有「付款失败」状态；缺省有。支付宝的交易只有等待付款、成功、完结、关闭（付不了款的买家留在收银台），返回 false 时基类不检查业务拒绝。
+     */
+    protected boolean reportsDeclines() {
+        return true;
+    }
+
     // ---------------------------------------------------------------- 基类
 
     @Override
@@ -200,8 +223,15 @@ public abstract class PaymentProviderTck extends PackageTck {
         if (declares(PaymentCapability.CARD)
                 || declares(PaymentCapability.WECHAT_PAY)
                 || declares(PaymentCapability.ALIPAY)) {
-            p.payments().orElseThrow().create(ctx, createRequest());
-            assertThat(keysSent()).as("create carries txnNo").contains("TXN-TCK-1");
+            PaymentOutcome created = p.payments().orElseThrow().create(ctx, createRequest());
+            if (createCallsChannel()) {
+                assertThat(keysSent()).as("create carries txnNo").contains("TXN-TCK-1");
+            } else {
+                assertThat(server().requests()).as("create is signed locally").isEmpty();
+                assertThat(created.frontAction().value())
+                        .as("front action carries txnNo")
+                        .contains("TXN-TCK-1");
+            }
         }
         if (p.payments().isPresent() && hasConfirmStep()) {
             server().clear();
@@ -239,7 +269,7 @@ public abstract class PaymentProviderTck extends PackageTck {
     @Test
     public void declinedPaymentsAreResultsNotExceptions() {
         PaymentProvider p = provider();
-        if (p.payments().isEmpty()) {
+        if (p.payments().isEmpty() || !reportsDeclines()) {
             return;
         }
         scenario(Scenario.DECLINED);
@@ -279,7 +309,15 @@ public abstract class PaymentProviderTck extends PackageTck {
         assertQueryFails(Scenario.RATE_LIMITED, Set.of(SpiException.Kind.RATE_LIMITED), null);
         assertQueryFails(
                 Scenario.SERVER_ERROR, Set.of(SpiException.Kind.RETRYABLE, SpiException.Kind.UNKNOWN_OUTCOME), null);
-        assertQueryFails(Scenario.NOT_FOUND, Set.of(SpiException.Kind.INVALID_REQUEST), PaymentReasons.TOKEN_INVALID);
+        if (unknownPaymentIsAwaiting()) {
+            scenario(Scenario.NOT_FOUND);
+            assertThat(p.payments().orElseThrow().query(ctx(), "PAYTCK3").status())
+                    .as("unknown payment is awaiting the buyer")
+                    .isEqualTo(PaymentStatus.REQUIRES_PAYMENT_METHOD);
+        } else {
+            assertQueryFails(
+                    Scenario.NOT_FOUND, Set.of(SpiException.Kind.INVALID_REQUEST), PaymentReasons.TOKEN_INVALID);
+        }
         assertQueryFails(Scenario.BAD_STATE, Set.of(SpiException.Kind.INVALID_REQUEST), PaymentReasons.STATE);
     }
 
