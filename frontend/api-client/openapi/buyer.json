@@ -4566,6 +4566,37 @@
         ]
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/confirm-receipt": {
+      "post": {
+        "operationId": "confirmReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "确认收货（中国站，C4-1a，cn-#40）：已发货的子单由买家完成，返回最新详情；售后、退款或纠纷处理中 TRADE_ACTION_NOT_ALLOWED，已完成的直接返回。美国站没有这个动作（订单动作里不出现，调用 TRADE_ACTION_NOT_ALLOWED）",
+        "tags": [
+          "buyer-order"
+        ]
+      }
+    },
     "/api/buyer/v1/orders/{orderNo}/credentials": {
       "get": {
         "operationId": "orderCredentials",

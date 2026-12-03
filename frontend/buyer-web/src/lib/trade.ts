@@ -134,6 +134,9 @@ export const tradeApi = {
       `${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/payment-result${sync ? "?sync=true" : ""}`,
     ),
   /** 再次购买：仍在售的商品按当前价加入购物车，返回加入数与未能加入的商品。 */
+  /** 确认收货（中国站，C4-1a，cn-#40）：返回最新详情。 */
+  confirmReceipt: (orderNo: string) =>
+    request<OrderDetail>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/confirm-receipt`, { method: "POST", body: {} }),
   rebuy: (orderNo: string) =>
     request<RebuyResult>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/rebuy`, { method: "POST", body: {} }),
   /** 再次购买直接结算（REORDER 来源）。 */
@@ -219,7 +222,9 @@ export type BuyerActionCode =
   | "MODIFY_ADDRESS"
   | "REBUY"
   | "DOWNLOAD_RECEIPT"
-  | "VIEW_CODE";
+  | "VIEW_CODE"
+  /** 确认收货（中国站，C4-1a）：美国站不会下发。 */
+  | "CONFIRM_RECEIPT";
 
 /** 一次付款对买家是一张订单：子单卡片按父单分组，状态取进度最靠前的子单。 */
 export function groupByParent(cards: OrderCard[]): { parentOrderNo: string; cards: OrderCard[]; status: string }[] {

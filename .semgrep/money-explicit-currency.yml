@@ -32,3 +32,5 @@ rules:
       - pattern: Money.zero()
       - pattern: com.yuanyuan.common.Money.usd(...)
       - pattern: com.yuanyuan.common.Money.zero()
+      # 方法引用同样绕过站点币种（C4-1a 发现 AftersaleSupport 的 map(Money::usd)，cn-#40）
+      - pattern: Money::usd

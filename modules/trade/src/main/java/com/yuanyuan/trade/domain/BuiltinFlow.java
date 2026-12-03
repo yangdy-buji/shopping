@@ -47,6 +47,21 @@ public final class BuiltinFlow {
     /**
      * 当前阶段的动作白名单（迭代 2：待支付可支付与取消，已发货可看物流；迭代 3：付款后取消、改地址与运营动作）。
      */
+    /**
+     * 实物子单：中国站已发货时买家多一个“确认收货”（§5.11 第 3 条，C4-1a，cn-#40）；美国站按主流做法没有确认收货，白名单不变。
+     */
+    private static Map<Viewer, Set<String>> physical(OrderStatus status, Map<Viewer, Set<String>> base) {
+        if (status != OrderStatus.SHIPPED || !com.yuanyuan.common.site.SiteContext.chinaSite()) {
+            return base;
+        }
+        Map<Viewer, Set<String>> out = new java.util.EnumMap<>(Viewer.class);
+        out.putAll(base);
+        Set<String> buyer = new java.util.LinkedHashSet<>(base.getOrDefault(Viewer.BUYER, Set.of()));
+        buyer.add(OrderActionCodes.CONFIRM_RECEIPT);
+        out.put(Viewer.BUYER, Set.copyOf(buyer));
+        return out;
+    }
+
     public static Map<Viewer, Set<String>> stageActions(OrderStatus status) {
         // 再次购买与收据（phase1-closeout A12，iteration-4 #335）：付款后各阶段可下载收据（是否已付由 hasReceipt 判定）；
         // 再次购买在付款后各阶段与已关闭时可用（待支付时买家应直接去支付）
@@ -86,7 +101,7 @@ public final class BuiltinFlow {
     public static Map<Viewer, Set<String>> stageActions(OrderStatus status, FulfillmentType fulfillmentType) {
         Map<Viewer, Set<String>> base = stageActions(status);
         if (fulfillmentType == null || fulfillmentType == FulfillmentType.PHYSICAL) {
-            return base;
+            return physical(status, base);
         }
         Map<Viewer, Set<String>> out = new java.util.EnumMap<>(Viewer.class);
         for (Map.Entry<Viewer, Set<String>> e : base.entrySet()) {

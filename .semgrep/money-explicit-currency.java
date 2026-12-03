@@ -27,6 +27,11 @@ class MoneyExplicitCurrencyFixture {
         return com.yuanyuan.common.Money.zero();
     }
 
+    Money methodReference(java.util.Optional<String> v) {
+        // ruleid: money-explicit-currency
+        return v.map(Money::usd).orElse(null);
+    }
+
     Money siteCurrency(BigDecimal amount) {
         // ok: money-explicit-currency
         return Money.of(amount, SiteContext.currency());

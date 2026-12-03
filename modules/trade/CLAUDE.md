@@ -282,3 +282,8 @@
 - `TaxStep.map` 把渠道的 `GroupTax.inclusive` 带进 `TaxResult.includedByLine` 与 `GroupTax.includedFreight`；`OrderRows` 写 `order_item.included_tax_amount` / `tax_rate`、`trade_order.included_freight_tax` / `freight_tax_rate`（迁移 V202612229730，美国站为空）
 - 价内含税的应付税为 0、不是估算：不出“税为估算”提示、不进 `tax_recalc`、TAX 明细没有 source_id（不 commit）；退款冲回行税额为 0 不调用
 - 测试：`TaxStepInclusiveTest`（含旧结算快照反序列化）
+
+## 中国站确认收货（C4-1a，cn-#40）
+- 动作 `CONFIRM_RECEIPT`：`BuiltinFlow.stageActions` 只在中国站（`SiteContext.chinaSite()`）实物子单 SHIPPED 时加给买家；`DefaultOrderActionPolicy` 判定已发货且无暂停原因（不可用原因 receiptShippedOnly / receiptHeld），deadline 带 auto_complete_at
+- 执行 `BuyerOrderApi.confirmReceipt` → `OrderCompletionService.completeByBuyer`（`OrderProgressMapper.completeByBuyer` 条件更新，complete_type `BUYER_CONFIRMED`，日志 `BUYER_CONFIRM_RECEIPT`，发 OrderCompleted）；已完成直接返回
+- 买家接口 `POST /api/buyer/v1/orders/{orderNo}/confirm-receipt`（web-buyer `OrderController`，返回详情）；单测 `domain/ConfirmReceiptPolicyTest`，中国站整链 `CnSiteIntegrationTest#buyerConfirmsReceiptUnlessAfterSalesHoldsIt`

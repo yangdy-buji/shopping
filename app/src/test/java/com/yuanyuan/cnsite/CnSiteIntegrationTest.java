@@ -533,6 +533,12 @@ class CnSiteIntegrationTest {
     @Autowired
     org.springframework.transaction.support.TransactionTemplate tx;
 
+    @Autowired
+    com.yuanyuan.trade.api.BuyerOrderApi buyerOrders;
+
+    @Autowired
+    com.yuanyuan.trade.application.order.OrderCompletionService completion;
+
     @LocalServerPort
     int port;
 
@@ -2200,5 +2206,105 @@ class CnSiteIntegrationTest {
                 .GET()
                 .build();
         return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * 确认收货与七天无理由（§5.11 第 2、3 条，C4-1a，cn-#40）：site-init 写入七天、不顺延、签收后 10 天自动确认；已发货的实物子单买家可确认收货，
+     * 售后暂停中不能确认；确认后 COMPLETED（BUYER_CONFIRMED）并记日志，重复确认幂等，别人的订单 404。
+     */
+    @Test
+    void buyerConfirmsReceiptUnlessAfterSalesHoldsIt() {
+        Map<String, String> cfg = configAdmin.listConfigs().stream()
+                .collect(Collectors.toMap(c -> c.key(), c -> c.value() == null ? "" : c.value()));
+        assertThat(cfg)
+                .containsEntry("aftersale.return-window-days", "7")
+                .containsEntry("aftersale.holiday-extension", "false")
+                .containsEntry("trade.auto-complete.after-delivered", "P10D");
+
+        long user = 990_401L;
+        String parent = "PCNRCV1";
+        String order = "OCNRCV1";
+        String paidAt = "2026-12-01 02:00:00.000";
+        jdbc.sql("INSERT INTO parent_order (id, parent_order_no, user_id, source, total_item_amount, total_pay_amount,"
+                        + " pay_status, pay_no, pay_deadline, paid_at, submit_token, created_at, updated_at)"
+                        + " VALUES (990401, ?, ?, 'CART', 56.50, 56.50, 'PAID', 'PAYRCV1', ?, ?, 'stRCV1', ?, ?)")
+                .params(parent, user, paidAt, paidAt, paidAt, paidAt)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, biz_code, fulfillment_type,"
+                                + " split_key, warehouse_id, delivery_by, status, flow_code, order_flow_type, flow_version, stage,"
+                                + " stage_entered_at, item_amount, freight_amount, pay_amount, pay_no, paid_at, outbound_at, shipped_at,"
+                                + " auto_complete_at, receiver_snapshot, created_at, updated_at) VALUES (990401, ?, ?, ?, 1, 1,"
+                                + " 'self.vsshop.2c', 'PHYSICAL', 'g', 1, 'PLATFORM', 'SHIPPED', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1,"
+                                + " 'SHIPPED', ?, 56.50, 0.00, 56.50, 'PAYRCV1', ?, ?, ?, '2026-12-20 00:00:00.000', ?, ?, ?)")
+                .params(
+                        order,
+                        parent,
+                        user,
+                        paidAt,
+                        paidAt,
+                        paidAt,
+                        paidAt,
+                        "{\"name\":\"张三\",\"phone\":\"13900000000\",\"line1\":\"文三路 90 号\",\"city\":\"杭州市\","
+                                + "\"state\":\"浙江省\",\"zip\":\"310000\",\"country\":\"CN\",\"verified\":true,\"poBox\":false,"
+                                + "\"military\":false,\"district\":\"西湖区\",\"regionCode\":\"330106\"}",
+                        paidAt,
+                        paidAt)
+                .update();
+        jdbc.sql("INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title,"
+                        + " product_snapshot, offer_snapshot, unit_price, regular_price, price_source, price_version, quantity,"
+                        + " item_amount, discount_amount, tax_amount, pay_amount, after_sale_policy, created_at, updated_at)"
+                        + " VALUES (990401, ?, 1, 1, 1, 'GOODS', '保温杯', '{}', '{}', 56.50, 56.50, 'LIST', 1, 1, 56.50, 0.00,"
+                        + " 0.00, 56.50, '{}', ?, ?)")
+                .params(order, paidAt, paidAt)
+                .update();
+        java.util.function.Supplier<com.yuanyuan.trade.api.ActionView> action =
+                () -> buyerOrders.detail(user, order).actions().stream()
+                        .filter(a -> a.code().equals(com.yuanyuan.trade.api.OrderActionCodes.CONFIRM_RECEIPT))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(action.get().enabled()).isTrue();
+        assertThat(action.get().deadline()).isEqualTo(Instant.parse("2026-12-20T00:00:00Z"));
+
+        // 别人的订单 404
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> buyerOrders.confirmReceipt(user + 1, order))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("TRADE_ORDER_NOT_FOUND"));
+
+        // 售后进行中（自动完成暂停）：不能确认收货，展示与执行同一判定
+        tx.executeWithoutResult(t ->
+                completion.pause(order, com.yuanyuan.trade.api.AutoCompleteHoldReason.AFTERSALE, "AS-RCV1", "SYSTEM"));
+        assertThat(action.get().enabled()).isFalse();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> buyerOrders.confirmReceipt(user, order))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("TRADE_ACTION_NOT_ALLOWED"));
+        tx.executeWithoutResult(t ->
+                completion.resume(order, com.yuanyuan.trade.api.AutoCompleteHoldReason.AFTERSALE, "AS-RCV1", "SYSTEM"));
+
+        buyerOrders.confirmReceipt(user, order);
+        Map<String, Object> row = jdbc.sql(
+                        "SELECT status, complete_type, completed_at FROM trade_order WHERE order_no = :o")
+                .param("o", order)
+                .query()
+                .singleRow();
+        assertThat(row).containsEntry("status", "COMPLETED").containsEntry("complete_type", "BUYER_CONFIRMED");
+        assertThat(row.get("completed_at")).isNotNull();
+        assertThat(jdbc.sql(
+                                "SELECT operator_type FROM order_log WHERE order_no = :o AND event = 'BUYER_CONFIRM_RECEIPT'")
+                        .param("o", order)
+                        .query(String.class)
+                        .list())
+                .containsExactly("BUYER");
+        // 幂等：已完成直接返回，不再记日志
+        buyerOrders.confirmReceipt(user, order);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM order_log WHERE order_no = :o AND event = 'BUYER_CONFIRM_RECEIPT'")
+                        .param("o", order)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        assertThat(buyerOrders.detail(user, order).actions())
+                .noneMatch(a -> a.code().equals(com.yuanyuan.trade.api.OrderActionCodes.CONFIRM_RECEIPT));
     }
 }

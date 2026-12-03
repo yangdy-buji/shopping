@@ -268,6 +268,28 @@ public class OrderCompletionService {
         return true;
     }
 
+    /**
+     * 买家确认收货（中国站 §5.11 第 3 条，C4-1a，cn-#40）：同一条件更新（已发货、无暂停原因，不看截止时间），成功后发 OrderCompleted（BUYER_CONFIRMED），
+     * 发票、评价邀请、收入确认与自动完成同一口径。有暂停原因（进行中的售后、拒付等）返回 false。调用方负责事务。
+     */
+    public boolean completeByBuyer(TradeOrderRow o) {
+        LocalDateTime now = now();
+        if (progress.completeByBuyer(o.orderNo, now) == 0) {
+            return false;
+        }
+        orders.log(
+                o.orderNo,
+                OrderStatus.SHIPPED.name(),
+                OrderStatus.COMPLETED.name(),
+                OrderTrigger.BUYER_CONFIRM_RECEIPT.name(),
+                OperatorType.BUYER.name(),
+                o.userId,
+                null,
+                now);
+        publishCompleted(o, CompleteType.BUYER_CONFIRMED, now);
+        return true;
+    }
+
     /** 运营延后完成：截止时间 = max(当前截止, 现在) + d。 */
     public Instant postpone(TradeOrderRow o, long opsId, Duration d, String reason) {
         Instant base = o.autoCompleteAt == null ? clock.instant() : o.autoCompleteAt.toInstant(ZoneOffset.UTC);
