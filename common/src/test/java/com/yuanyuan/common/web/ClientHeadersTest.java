@@ -30,6 +30,10 @@ class ClientHeadersTest {
         assertThat(ClientHeaders.clientType(req(" MiniProgram ", null))).isEqualTo("miniprogram");
         assertThat(ClientHeaders.clientType(req("app", null))).isEqualTo("app");
         assertThat(ClientHeaders.clientType(req("ios", null))).isEqualTo("web");
+        // 手机浏览器（cn-#44）：单独记下，但不是原生客户端
+        assertThat(ClientHeaders.clientType(req(" H5 ", null))).isEqualTo("h5");
+        assertThat(ClientHeaders.nativeClient(req("h5", null))).isFalse();
+        assertThat(ClientHeaders.nativeClient(req("app", null))).isTrue();
         assertThat(ClientHeaders.appVersion(req("app", "2.10.3"))).isEqualTo("2.10.3");
         assertThat(ClientHeaders.appVersion(req("app", "2.10.3-beta"))).isNull();
         assertThat(ClientHeaders.appVersion(req("app", "1.2.3.4.5"))).isNull();

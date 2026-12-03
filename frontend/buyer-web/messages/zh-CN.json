@@ -124,5 +124,45 @@
       "detailedAddressHint": "街道、楼栋、单元、门牌号",
       "postalCodeOptional": "邮政编码（选填）"
     }
+  },
+  "trade": {
+    "methodTabs": {
+      "payWith": "支付方式",
+      "card": "银行卡",
+      "cardMinimum": "订单金额不足 $0.50 时不能用银行卡支付，请用 PayPal。",
+      "cardMinimumNoPayPal": "订单金额不足 $0.50 时不能用银行卡支付，PayPal 暂不可用。请再加购商品后用银行卡支付。",
+      "wechatPay": "微信支付",
+      "alipay": "支付宝"
+    },
+    "paymentResultView": {
+      "thankYouYourOrderIs": "下单成功，谢谢！",
+      "order": "订单 {parentOrderNo} · <moneyText></moneyText>",
+      "weveEmailedYourOrderConfirmation": "订单确认与收据已发送给你。",
+      "wereConfirmingYourPayment": "正在确认付款",
+      "werePlacingYourOrder": "正在提交订单",
+      "thisIsTakingLongerThan": "比平时慢一些，请过几分钟到“我的订单”查看。",
+      "thisUsuallyTakesAFew": "通常只需几秒钟。",
+      "paymentDidntGoThrough": "付款没有成功",
+      "yourOrderIsSavedTry": "订单已保留，请在支付时限内重新付款。",
+      "tryAgain": "重新付款",
+      "thisOrderWasCanceled": "订单已取消",
+      "thePaymentWindowClosedBefore": "超过支付时限，订单未完成付款。",
+      "shipments": "包裹",
+      "yourItems": "商品",
+      "viewOrder": "查看订单",
+      "shipmentOf": "包裹 {index} / {total}"
+    },
+    "wechatPay": {
+      "note": "下单后用微信扫码付款。",
+      "scanToPay": "微信扫码支付",
+      "qrLabel": "微信支付二维码",
+      "scanHint": "打开微信“扫一扫”，确认付款。付款成功后本页会自动更新。",
+      "done": "我已付款",
+      "mobileHint": "在手机上可以截屏，在微信“扫一扫”里从相册选择这张图片付款；也可以改用支付宝。"
+    },
+    "alipay": {
+      "note": "下单后跳转到支付宝付款，付款完成后回到本站。",
+      "openInBrowser": "微信里不能打开支付宝。请点右上角“···”，选择“在浏览器打开”后再付款。"
+    }
   }
 }

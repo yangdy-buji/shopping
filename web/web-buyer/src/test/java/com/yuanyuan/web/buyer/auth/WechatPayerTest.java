@@ -70,6 +70,18 @@ class WechatPayerTest {
     }
 
     @Test
+    void mobileBrowserPassesH5SoAlipayUsesWapPayAndWechatStaysNative() {
+        CheckoutApi.PaymentMethodConfirmation alipay =
+                payer.enrich(new CheckoutApi.PaymentMethodConfirmation("ALIPAY", null, null, false), 7L, client("h5"));
+        assertThat(alipay.clientType()).isEqualTo("h5");
+        CheckoutApi.PaymentMethodConfirmation wechat =
+                payer.enrich(new CheckoutApi.PaymentMethodConfirmation("WECHAT_PAY", null), 7L, client("h5"));
+        assertThat(wechat.clientType()).isEqualTo("h5");
+        assertThat(wechat.payerOpenId()).isNull();
+        verify(auth, never()).openidOf(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     void otherMethodsAreUntouched() {
         CheckoutApi.PaymentMethodConfirmation card = new CheckoutApi.PaymentMethodConfirmation("CARD", "ctoken");
         assertThat(payer.enrich(card, 7L, client("miniprogram"))).isSameAs(card);

@@ -1,5 +1,6 @@
 import { request, newIdempotencyKey, type BuyerComponents } from "@yuanyuan/api-client";
 import { DEFAULT_LOCALE } from "@/i18n/config";
+import { clientTypeHeader } from "./device";
 import { codeText, type Translator } from "@/i18n/types";
 
 type S = BuyerComponents["schemas"];
@@ -94,7 +95,13 @@ export const tradeApi = {
       /** 风控要求人机验证时的 Turnstile 令牌（设计变更 iteration-4 #300） */
       captchaToken?: string;
     },
-  ) => request<SubmitResponse>(`${BUYER}/checkout/sessions/${encodeURIComponent(sid)}/submit`, { method: "POST", body }),
+  ) =>
+    request<SubmitResponse>(`${BUYER}/checkout/sessions/${encodeURIComponent(sid)}/submit`, {
+      method: "POST",
+      body,
+      // 发起端：手机浏览器 h5（支付宝手机网站支付，cn-#44）
+      headers: clientTypeHeader(),
+    }),
   submitResult: (token: string) => request<SubmitResultResponse>(`${BUYER}/checkout/submit-results/${encodeURIComponent(token)}`),
   orders: (tab: string, page = 1) => request<OrderPage>(`${BUYER}/orders?tab=${tab}&page=${page}&size=20`),
   order: (orderNo: string) => request<OrderDetail>(`${BUYER}/orders/${encodeURIComponent(orderNo)}`),
@@ -109,6 +116,7 @@ export const tradeApi = {
           method === undefined ? undefined : typeof method === "string" ? { methodType: "CARD", confirmationRef: method } : method,
       },
       idempotencyKey: newIdempotencyKey(),
+      headers: clientTypeHeader(),
     }),
   /** 付款后改收货地址试算（父单维度）。 */
   previewAddressChange: (parentOrderNo: string, addressId: string) =>

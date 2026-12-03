@@ -8,7 +8,8 @@ import java.util.regex.Pattern;
 /**
  * 客户端请求头与请求头会话（中国站设计 §5.9 第 3、4 条，变更 cn-#28）。
  *
- * <p>{@code X-Client-Type}：{@code miniprogram}、{@code app} 是原生客户端，其余（缺省、{@code web}、不认识的值）一律按浏览器处理。
+ * <p>{@code X-Client-Type}：{@code miniprogram}、{@code app} 是原生客户端，其余（缺省、{@code web}、{@code h5}、不认识的值）一律按浏览器处理；
+ * {@code h5} 是手机浏览器（买家站按设备带上，cn-#44），支付宝据此走手机网站支付，其余与 {@code web} 相同。
  * {@code X-App-Version}：数字点分版本（最多四段），格式不对视为没带。
  *
  * <p>请求头会话：买家接口上原生客户端不带买家会话 Cookie 时，会话 ID 从 {@code X-Session-Token} 读写，并跳过双提交 CSRF。
@@ -28,6 +29,7 @@ public final class ClientHeaders {
     public static final String WEB = "web";
     public static final String MINIPROGRAM = "miniprogram";
     public static final String APP = "app";
+    public static final String H5 = "h5";
 
     private static final String BUYER_PREFIX = "/api/buyer/";
     private static final Pattern VERSION = Pattern.compile("^\\d{1,6}(\\.\\d{1,6}){0,3}$");
@@ -35,18 +37,20 @@ public final class ClientHeaders {
 
     private ClientHeaders() {}
 
-    /** {@code miniprogram} / {@code app} / {@code web}。 */
+    /** {@code miniprogram} / {@code app} / {@code h5} / {@code web}。 */
     public static String clientType(HttpServletRequest request) {
         String v = request.getHeader(CLIENT_TYPE);
         if (v == null) {
             return WEB;
         }
         String t = v.strip().toLowerCase(Locale.ROOT);
-        return MINIPROGRAM.equals(t) || APP.equals(t) ? t : WEB;
+        return MINIPROGRAM.equals(t) || APP.equals(t) || H5.equals(t) ? t : WEB;
     }
 
+    /** 小程序与 App；手机浏览器（h5）不是。 */
     public static boolean nativeClient(HttpServletRequest request) {
-        return !WEB.equals(clientType(request));
+        String t = clientType(request);
+        return MINIPROGRAM.equals(t) || APP.equals(t);
     }
 
     /** 合法的版本号，否则 null。 */
