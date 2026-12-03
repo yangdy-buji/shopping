@@ -26,6 +26,8 @@ interface ChannelDeliverer {
      * @param link 站内跳转路径（模板变量 link），站内信落库
      * @param headers 附加邮件头（List-Unsubscribe、Reply-To 等），外部渠道使用
      * @param bizIdentity 业务身份（决定发信连接），为空用站点身份；站内信不使用
+     * @param templateCode 模板编码（模板短信供应商按它选模板，cn-#27）
+     * @param variables 模板变量（含验证码等个人信息，只用于本次投递）
      */
     record Delivery(
             MessageChannel channel,
@@ -38,7 +40,50 @@ interface ChannelDeliverer {
             String category,
             String link,
             java.util.Map<String, String> headers,
-            String bizIdentity) {
+            String bizIdentity,
+            String templateCode,
+            java.util.Map<String, String> variables) {
+
+        public Delivery {
+            variables = variables == null
+                    ? java.util.Map.of()
+                    : java.util.Collections.unmodifiableMap(variables.entrySet().stream()
+                            .filter(e -> e.getKey() != null && e.getValue() != null)
+                            .collect(java.util.stream.Collectors.toMap(
+                                    java.util.Map.Entry::getKey,
+                                    java.util.Map.Entry::getValue,
+                                    (a, b) -> b,
+                                    java.util.LinkedHashMap::new)));
+        }
+
+        /** 没有模板信息（中国站之前的形状）。 */
+        public Delivery(
+                MessageChannel channel,
+                String messageNo,
+                String recipientType,
+                long recipientId,
+                String address,
+                String subject,
+                String body,
+                String category,
+                String link,
+                java.util.Map<String, String> headers,
+                String bizIdentity) {
+            this(
+                    channel,
+                    messageNo,
+                    recipientType,
+                    recipientId,
+                    address,
+                    subject,
+                    body,
+                    category,
+                    link,
+                    headers,
+                    bizIdentity,
+                    null,
+                    java.util.Map.of());
+        }
 
         public Delivery(
                 MessageChannel channel,

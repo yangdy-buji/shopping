@@ -47,6 +47,7 @@
 - `shop-plugin-payment-stripe`（`payment-stripe`，关键）、`shop-plugin-payment-paypal`（`payment-paypal`，关键）：支付接入包（M5，platform-spi #844、#845），app 的集成测试从 `target/payment-plugins` 加载（`application-test.yml`）。
 - `shop-plugin-tax-stripe`（`tax-stripe`，非关键，提供方 `stripe-tax`）：Stripe Tax 接入包（M4，platform-spi #820–#829），同样从 `target/payment-plugins` 加载；包被停用或加载失败时平台按备用税率估算。
 - `shop-plugin-messaging-smtp`（`messaging-smtp`，非关键，提供方 `smtp`）：SMTP 消息接入包（M1，platform-spi #860–#869），JavaMail 是包的私有依赖，同样从 `target/payment-plugins` 加载；包被停用或加载失败时邮件按临时故障进通知的重投。
+- `shop-plugin-messaging-aliyun-sms`（`messaging-aliyun-sms`，非关键，提供方 `aliyun-sms`）：阿里云短信（中国站 C2-1，cn-#27），只有短信端口，POP 签名 v1 自写、JDK HttpClient + 私有 Jackson；同样从 `target/payment-plugins` 加载；只绑在中国站 `vsshop.2c`，见 `shop-plugin-messaging-aliyun-sms/CLAUDE.md`。
 - `shop-plugin-logistics-easypost`（`logistics-easypost`，非关键，提供方 `easypost`）：EasyPost 接入包（M3，platform-spi #870–#879、#890），同样从 `target/payment-plugins` 加载；包被停用或加载失败时打单报渠道不可用（履约进重试与待办），地址校验跳过。
 - `shop-plugin-support-stub`（`support-stub`，非关键，提供方 `stub`）：客服工具通用桩（M2，platform-spi #880–#889），同样从 `target/payment-plugins` 加载；包被停用或加载失败时 webhook 回 503、出站调用失败。
 - `shop-plugin-analytics-posthog`（`analytics-posthog`，非关键，提供方 `posthog`）：PostHog 接入包（K2，platform-spi #431），JDK HttpClient + 私有 Jackson，不引 PostHog SDK；同样从 `target/payment-plugins` 加载；包被停用、加载失败或 PostHog 不可用时漏斗事件留在 analytics 发件箱退避重试，下单与支付不受影响。见 `shop-plugin-analytics-posthog/CLAUDE.md`。

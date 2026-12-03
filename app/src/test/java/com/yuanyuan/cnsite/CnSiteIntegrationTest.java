@@ -2,6 +2,7 @@ package com.yuanyuan.cnsite;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sun.net.httpserver.HttpServer;
 import com.yuanyuan.OpenSearchTestContainer;
 import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
@@ -15,15 +16,23 @@ import com.yuanyuan.config.api.BizIdentityView;
 import com.yuanyuan.config.api.ConfigAdminApi;
 import com.yuanyuan.spi.runtime.config.SpiConnections;
 import com.yuanyuan.user.api.BuyerApi;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -37,11 +46,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.mysql.MySQLContainer;
 
 /**
  * 中国站整链（中国站设计 §5.2–§5.5，变更 cn-#19、cn-#23–#25）：profile {@code cn} 下站点参数、站点初始化、启动校验、买家 Host 校验、
- * 北京时间业务日与中国地址保存。
+ * 北京时间业务日、中国地址保存与手机号验证码登录（短信经阿里云短信接入包发往本地桩，cn-#27）。
  *
  * <p>站点参数（币种、时区、国家、站点身份）是进程级只写一次的值，所以本类只在 app 的 surefire 执行 {@code cn-site-test}（单独的 JVM，系统属性
  * {@code shop.test.cn-site=true}）里运行；默认执行里跳过。上下文同时带 {@code site-init}：启动校验不执行，命令在上下文启动时跑一次且不退出进程，
@@ -61,6 +72,54 @@ import org.testcontainers.mysql.MySQLContainer;
         })
 @ActiveProfiles({"web", "test", "cn", "site-init"})
 class CnSiteIntegrationTest {
+
+    /** 阿里云短信的本地桩：记下 SendSms 的表单参数，按 Dysmsapi 线格式回 OK（cn-#27）。 */
+    static final List<Map<String, String>> SMS = new CopyOnWriteArrayList<>();
+
+    static final HttpServer ALIYUN = aliyunStub();
+
+    static HttpServer aliyunStub() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/", ex -> {
+                String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                Map<String, String> form = new java.util.LinkedHashMap<>();
+                for (String kv : body.split("&")) {
+                    int i = kv.indexOf('=');
+                    if (i > 0) {
+                        form.put(
+                                URLDecoder.decode(kv.substring(0, i), StandardCharsets.UTF_8),
+                                URLDecoder.decode(kv.substring(i + 1), StandardCharsets.UTF_8));
+                    }
+                }
+                SMS.add(form);
+                byte[] out = "{\"Code\":\"OK\",\"Message\":\"OK\",\"BizId\":\"biz-1\",\"RequestId\":\"r-1\"}"
+                        .getBytes(StandardCharsets.UTF_8);
+                ex.getResponseHeaders().add("Content-Type", "application/json");
+                ex.sendResponseHeaders(200, out.length);
+                ex.getResponseBody().write(out);
+                ex.close();
+            });
+            server.start();
+            return server;
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @DynamicPropertySource
+    static void aliyunSms(DynamicPropertyRegistry r) {
+        String c = "shop.biz.connections.aliyun-sms-main.";
+        r.add(
+                c + "settings.endpoint",
+                () -> "http://127.0.0.1:" + ALIYUN.getAddress().getPort());
+        r.add(c + "settings.sign-name", () -> "vsshop");
+        r.add(c + "settings.templates", () -> "AUTH_OTP:SMS_000001");
+        r.add(c + "credentials.accessKeyId", () -> "env:test.aliyunsms.keyid");
+        r.add(c + "credentials.accessKeySecret", () -> "env:test.aliyunsms.keysecret");
+        r.add("test.aliyunsms.keyid", () -> "test-key-id");
+        r.add("test.aliyunsms.keysecret", () -> "test-key-secret");
+    }
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Containers {
@@ -158,7 +217,8 @@ class CnSiteIntegrationTest {
                 .contains("\"locale\":\"zh-CN\"")
                 .contains("\"businessZone\":\"Asia/Shanghai\"")
                 .contains("\"country\":\"CN\"")
-                .contains("\"icpNo\":\"浙ICP备2026000000号-1\"");
+                .contains("\"icpNo\":\"浙ICP备2026000000号-1\"")
+                .contains("\"loginMethods\":[\"phone-otp\"]");
 
         // 北京时间业务日：UTC 12-02 16:30 在洛杉矶仍是 12-02，在北京已是 12-03
         assertThat(LocalDate.ofInstant(Instant.parse("2026-12-02T16:30:00Z"), SiteContext.businessZone()))
@@ -187,6 +247,92 @@ class CnSiteIntegrationTest {
         BuyerApi.AddressSnapshot snapshot = buyers.addressForOrder(990_001L, saved.id());
         assertThat(snapshot.address().regionCode()).isEqualTo("330106");
         assertThat(snapshot.normalizedHash()).isNotBlank();
+    }
+
+    /** 手机号验证码登录（§5.9 第 1 条，cn-#12、cn-#27）：短信经阿里云短信接入包发出；邮箱验证码在中国站被拒。 */
+    @Test
+    void phoneCodeSignsUpThroughAliyunSmsAndEmailCodeIsRefused() throws Exception {
+        CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+        // 拿 XSRF Cookie
+        http.send(
+                HttpRequest.newBuilder(uri("/api/buyer/v1/auth/providers"))
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        HttpResponse<String> email =
+                post(http, cookies, "/api/buyer/v1/auth/otp/send", "{\"email\":\"ann@example.test\"}");
+        assertThat(email.statusCode()).as(email.body()).isEqualTo(403);
+        assertThat(email.body()).contains("AUTH_LOGIN_METHOD_DISABLED");
+
+        HttpResponse<String> bad = post(http, cookies, "/api/buyer/v1/auth/otp/send", "{\"phone\":\"12800138000\"}");
+        assertThat(bad.statusCode()).as(bad.body()).isEqualTo(400);
+
+        SMS.clear();
+        HttpResponse<String> sent = post(http, cookies, "/api/buyer/v1/auth/otp/send", "{\"phone\":\"138 0013 8001\"}");
+        assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
+        String challengeId = field(sent.body(), "challengeId");
+        assertThat(SMS).hasSize(1);
+        Map<String, String> sms = SMS.getFirst();
+        assertThat(sms)
+                .containsEntry("Action", "SendSms")
+                .containsEntry("PhoneNumbers", "13800138001")
+                .containsEntry("SignName", "vsshop")
+                .containsEntry("TemplateCode", "SMS_000001")
+                .containsEntry("AccessKeyId", "test-key-id");
+        Matcher code = Pattern.compile("\"code\":\"(\\d{6})\"").matcher(sms.get("TemplateParam"));
+        assertThat(code.find()).as(sms.get("TemplateParam")).isTrue();
+
+        HttpResponse<String> verified = post(
+                http,
+                cookies,
+                "/api/buyer/v1/auth/otp/verify",
+                "{\"challengeId\":\"" + challengeId + "\",\"phone\":\"+8613800138001\",\"code\":\"" + code.group(1)
+                        + "\"}");
+        assertThat(verified.statusCode()).as(verified.body()).isEqualTo(200);
+        assertThat(verified.body()).contains("\"newlyRegistered\":true").contains("\"displayName\":\"138****8001\"");
+        Map<String, Object> user = jdbc.sql("SELECT email, phone, register_source FROM `user` WHERE phone = :p")
+                .param("p", "+8613800138001")
+                .query()
+                .singleRow();
+        assertThat(user.get("email")).isNull();
+        assertThat(user.get("register_source")).isEqualTo("SMS");
+        assertThat(jdbc.sql("SELECT channel FROM otp_challenge WHERE id = :id")
+                        .param("id", Long.parseLong(challengeId))
+                        .query(String.class)
+                        .single())
+                .isEqualTo("SMS");
+        HttpResponse<String> session = http.send(
+                HttpRequest.newBuilder(uri("/api/buyer/v1/auth/session")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(session.statusCode()).as(session.body()).isEqualTo(200);
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    private HttpResponse<String> post(HttpClient http, CookieManager cookies, String path, String body)
+            throws Exception {
+        String xsrf = cookies.getCookieStore().getCookies().stream()
+                .filter(c -> c.getName().equals("XSRF-TOKEN"))
+                .map(java.net.HttpCookie::getValue)
+                .findFirst()
+                .orElseThrow();
+        return http.send(
+                HttpRequest.newBuilder(uri(path))
+                        .header("Content-Type", "application/json")
+                        .header("X-XSRF-TOKEN", xsrf)
+                        .POST(HttpRequest.BodyPublishers.ofString(body))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String field(String json, String name) {
+        Matcher m = Pattern.compile("\"" + name + "\":\"([^\"]+)\"").matcher(json);
+        assertThat(m.find()).as(json).isTrue();
+        return m.group(1);
     }
 
     private List<String> violations() {

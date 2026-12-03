@@ -105,7 +105,7 @@ final class MessagingSpiAdapter implements ChannelProvider {
         return code;
     }
 
-    /** 邮件：主题、HTML 都交给包（包没有声明 EMAIL_HTML 时自己只发纯文本）；短信：只有正文。 */
+    /** 邮件：主题、HTML 都交给包（包没有声明 EMAIL_HTML 时自己只发纯文本）；短信：正文与模板编码、变量（cn-#27）。 */
     @Override
     public Capabilities capabilities() {
         return channel == MessageChannel.EMAIL ? EMAIL : SMS;
@@ -132,7 +132,12 @@ final class MessagingSpiAdapter implements ChannelProvider {
                                     .orElseThrow(() -> SpiException.unsupported("sms"))
                                     .send(
                                             ctx,
-                                            new SmsMessage(message.to(), message.textBody(), message.promotional())));
+                                            new SmsMessage(
+                                                    message.to(),
+                                                    message.textBody(),
+                                                    message.promotional(),
+                                                    message.templateCode(),
+                                                    message.templateParams())));
         } catch (SpiException e) {
             throw temporary(e);
         }

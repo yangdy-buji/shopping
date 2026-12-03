@@ -37,6 +37,8 @@ class ExternalChannelDeliverer implements ChannelDeliverer {
                 d.headers(),
                 "MARKETING".equals(d.category()),
                 d.bizIdentity(),
-                d.messageNo()));
+                d.messageNo(),
+                d.templateCode(),
+                d.channel() == MessageChannel.SMS ? d.variables() : java.util.Map.of()));
     }
 }

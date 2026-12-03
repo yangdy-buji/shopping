@@ -12,6 +12,9 @@ public class UserRow {
 
     public String email;
     public Boolean emailVerified;
+    /** E.164；中国站手机号验证码注册的账号有手机号、没有邮箱（cn-#27）。 */
+    public String phone;
+
     public String nickname;
     public String accountStatus;
     public String status;

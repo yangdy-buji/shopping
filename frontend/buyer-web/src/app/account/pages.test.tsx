@@ -8,6 +8,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
+// 登录页在服务端读站点登录方式（cn-#27）；这里 fetch 永远挂起，站点设置直接给美国站缺省
+vi.mock("@/lib/site", async (orig) => {
+  const m = await orig<typeof import("@/lib/site")>();
+  return { ...m, getSiteSettings: async () => m.DEFAULT_SITE_SETTINGS };
+});
 
 describe("账号相关路由", () => {
   afterEach(() => {
@@ -22,7 +27,7 @@ describe("账号相关路由", () => {
     render(<AccountPage />);
     render(<AddressesPage />);
     expect(screen.getAllByRole("status", { name: "Loading" }).length).toBeGreaterThan(0);
-    render(<LoginPage />);
+    render(await LoginPage());
     expect(screen.getByRole("heading", { name: /Sign in or create an account/ })).toBeTruthy();
   });
 });

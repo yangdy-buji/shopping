@@ -16,6 +16,8 @@ import java.util.Objects;
  * @param bizIdentity 业务身份编码（如 {@code self.voyageseek.2b}，b2b-#20）：决定用哪个连接（SMTP 账号与发件人）；为空用站点身份
  *     {@code shop.biz.site-identity}。不叫 bizCode：带 bizCode 的 api record 只能有规范构造器（BizCodeConstructorGuardTest），这里要保留旧构造器
  * @param messageNo 通知发送日志的消息号（可空）：重投时不变，经 xs 发信时作幂等键（b2b-#40）；不含个人信息
+ * @param templateCode 通知模板编码（可空）：模板短信供应商按它选模板（中国站 cn-#27）
+ * @param templateParams 模板变量（可空即空 Map）：含验证码等个人信息，只用于本次发送
  */
 public record OutboundMessage(
         MessageChannel channel,
@@ -26,7 +28,9 @@ public record OutboundMessage(
         Map<String, String> headers,
         boolean promotional,
         String bizIdentity,
-        String messageNo) {
+        String messageNo,
+        String templateCode,
+        Map<String, String> templateParams) {
 
     public OutboundMessage {
         Objects.requireNonNull(channel, "channel");
@@ -35,6 +39,30 @@ public record OutboundMessage(
         headers = headers == null ? Map.of() : Map.copyOf(headers);
         bizIdentity = bizIdentity == null || bizIdentity.isBlank() ? null : bizIdentity.trim();
         messageNo = messageNo == null || messageNo.isBlank() ? null : messageNo.trim();
+        templateCode = templateCode == null || templateCode.isBlank() ? null : templateCode.trim();
+        templateParams = templateParams == null
+                ? Map.of()
+                : java.util.Collections.unmodifiableMap(templateParams.entrySet().stream()
+                        .filter(e -> e.getKey() != null && e.getValue() != null)
+                        .collect(java.util.stream.Collectors.toMap(
+                                java.util.Map.Entry::getKey,
+                                java.util.Map.Entry::getValue,
+                                (a, b) -> b,
+                                java.util.LinkedHashMap::new)));
+    }
+
+    /** 指定业务身份与消息号，没有模板信息（中国站之前的形状）。 */
+    public OutboundMessage(
+            MessageChannel channel,
+            String to,
+            String subject,
+            String textBody,
+            String htmlBody,
+            Map<String, String> headers,
+            boolean promotional,
+            String bizIdentity,
+            String messageNo) {
+        this(channel, to, subject, textBody, htmlBody, headers, promotional, bizIdentity, messageNo, null, Map.of());
     }
 
     /** 指定业务身份，没有消息号。 */

@@ -18,6 +18,8 @@ public enum UserError implements ErrorCode {
     AUTH_MFA_ENROLL_EXPIRED(ErrorCategory.BUSINESS_RULE, "The setup session has expired. Please sign in again."),
     AUTH_PASSWORD_TOO_WEAK(ErrorCategory.INVALID_ARGUMENT, "Use at least 12 characters for your password."),
     AUTH_SESSION_NOT_FOUND(ErrorCategory.NOT_FOUND, "That session was not found."),
+    /** 本站点没有开放这种登录方式（站点参数 shop.auth.login-methods，中国站 cn-#27）。 */
+    AUTH_LOGIN_METHOD_DISABLED(ErrorCategory.FORBIDDEN, "This sign-in method isn't available here."),
     USER_ADDRESS_NOT_FOUND(ErrorCategory.NOT_FOUND, "That address was not found."),
     USER_ADDRESS_LIMIT(ErrorCategory.BUSINESS_RULE, "You can save up to 20 addresses."),
     USER_ADMIN_EMAIL_TAKEN(ErrorCategory.CONFLICT, "An account with this email already exists."),

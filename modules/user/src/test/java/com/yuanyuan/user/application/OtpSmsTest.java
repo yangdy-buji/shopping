@@ -1,0 +1,117 @@
+package com.yuanyuan.user.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.crypto.SecurityKeys;
+import com.yuanyuan.notification.api.NotificationSendApi;
+import com.yuanyuan.user.api.RiskApi;
+import com.yuanyuan.user.infrastructure.OtpChallengeMapper;
+import com.yuanyuan.user.infrastructure.OtpChallengeRow;
+import com.yuanyuan.user.infrastructure.RedisRateLimiter;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Base64;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/** 短信验证码（中国站 cn-#27）：挑战 channel = SMS、手机号哈希与邮箱分开、通知走 SMS 渠道、风控不带邮箱与明文手机号。 */
+class OtpSmsTest {
+
+    static final Instant NOW = Instant.parse("2026-12-03T00:00:00Z");
+    static final String PHONE = "+8613800138000";
+
+    final OtpChallengeMapper challenges = mock(OtpChallengeMapper.class);
+    final JdbcClient jdbc = mock(JdbcClient.class, RETURNS_DEEP_STUBS);
+    final SecurityKeys keys = SecurityKeys.fromBase64(
+            Base64.getEncoder().encodeToString(new byte[32]),
+            Base64.getEncoder().encodeToString(new byte[32]));
+    final RedisRateLimiter limiter = mock(RedisRateLimiter.class);
+    final NotificationSendApi notifications = mock(NotificationSendApi.class);
+    final RiskGate risk = mock(RiskGate.class);
+    OtpService otp;
+
+    @BeforeEach
+    void setUp() {
+        when(limiter.tryAcquireCooldown(anyString(), any())).thenReturn(true);
+        when(challenges.insert(any(OtpChallengeRow.class))).thenAnswer(i -> {
+            i.<OtpChallengeRow>getArgument(0).id = 51L;
+            return 1;
+        });
+        otp = new OtpService(challenges, jdbc, limiter, notifications, keys, risk, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void sendsAnSmsChallengeKeyedByThePhoneHash() {
+        when(notifications.sendNow(any())).thenReturn(new NotificationSendApi.SendResult("M1", "SENT"));
+        long id = otp.sendSms(PHONE, "LOGIN", "1.1.1.1", "dev", 0L, null);
+        assertThat(id).isEqualTo(51L);
+
+        ArgumentCaptor<OtpChallengeRow> row = ArgumentCaptor.forClass(OtpChallengeRow.class);
+        verify(challenges).insert(row.capture());
+        assertThat(row.getValue().channel).isEqualTo("SMS");
+        assertThat(row.getValue().targetHash)
+                .isEqualTo(OtpService.phoneHash(PHONE))
+                .isNotEqualTo(Hashes.emailHash(PHONE));
+        verify(limiter)
+                .tryAcquireCooldown(org.mockito.ArgumentMatchers.eq("otp:cd:" + OtpService.phoneHash(PHONE)), any());
+
+        ArgumentCaptor<NotificationSendApi.SendNowCommand> cmd =
+                ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
+        verify(notifications).sendNow(cmd.capture());
+        assertThat(cmd.getValue().channel()).isEqualTo("SMS");
+        assertThat(cmd.getValue().templateCode()).isEqualTo("AUTH_OTP");
+        assertThat(cmd.getValue().address()).isEqualTo(PHONE);
+        assertThat(cmd.getValue().variables()).containsKey("code");
+
+        ArgumentCaptor<RiskApi.RiskAssessRequest> req = ArgumentCaptor.forClass(RiskApi.RiskAssessRequest.class);
+        verify(risk).require(req.capture(), org.mockito.ArgumentMatchers.isNull());
+        assertThat(req.getValue().email()).isNull();
+        assertThat(req.getValue().attributes()).containsEntry("phoneHash", OtpService.phoneHash(PHONE));
+        assertThat(req.getValue().attributes().values()).doesNotContain(PHONE);
+    }
+
+    @Test
+    void smsThatCouldNotBeSentGetsThePlainMessageWithoutTheSocialHint() {
+        when(notifications.sendNow(any())).thenReturn(new NotificationSendApi.SendResult("M1", "FAILED"));
+        assertThatThrownBy(() -> otp.sendSms(PHONE, "LOGIN", "1.1.1.1", "dev", 0L, null))
+                .isInstanceOfSatisfying(BizException.class, e -> {
+                    assertThat(e.code()).isEqualTo("AUTH_OTP_SEND_FAILED");
+                    assertThat(e.messageKey()).isEqualTo("AUTH_OTP_SEND_FAILED");
+                });
+        verify(limiter).reset("otp:cd:" + OtpService.phoneHash(PHONE));
+    }
+
+    @Test
+    void anSmsChallengeCannotBeVerifiedAsEmailAndViceVersa() {
+        OtpChallengeRow sms = new OtpChallengeRow();
+        sms.id = 60L;
+        sms.channel = "SMS";
+        sms.purpose = "LOGIN";
+        sms.targetHash = OtpService.phoneHash(PHONE);
+        sms.codeHash = Hashes.hmacSha256Hex(keys.hmacKey(), "otp:60:123456");
+        sms.attempts = 0;
+        sms.maxAttempts = 5;
+        sms.expiresAt = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC).plusMinutes(5);
+        when(challenges.selectById(60L)).thenReturn(sms);
+        // 同一字符串当邮箱用：渠道与哈希都对不上
+        assertThatThrownBy(() -> otp.verify(60L, PHONE, "LOGIN", "123456"))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("AUTH_OTP_INVALID"));
+        assertThatThrownBy(() -> otp.verifySms(60L, "+8613900139000", "LOGIN", "123456"))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("AUTH_OTP_INVALID"));
+    }
+}

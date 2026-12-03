@@ -60,6 +60,26 @@ describe("站点设置的站点参数与页脚信息", () => {
   });
 });
 
+describe("站点登录方式（cn-#27）", () => {
+  it("中国站只下发 phone-otp；不认识的值丢掉，为空或缺失回落美国站缺省", async () => {
+    settings.value = { loginMethods: ["phone-otp"] };
+    expect((await getSiteSettings()).loginMethods).toEqual(["phone-otp"]);
+    settings.value = { loginMethods: ["phone-otp", "wechat", 3] };
+    expect((await getSiteSettings()).loginMethods).toEqual(["phone-otp"]);
+    settings.value = { loginMethods: [] };
+    expect((await getSiteSettings()).loginMethods).toEqual(["email-otp", "google", "apple"]);
+    settings.value = {};
+    expect((await getSiteSettings()).loginMethods).toEqual(["email-otp", "google", "apple"]);
+  });
+
+  it("手机号登录的中文文案", () => {
+    const t = createTranslator({ locale: "zh-CN", messages: mergeMessages(enUS as unknown as Tree, zhCN as unknown as Tree), namespace: "account.loginForm" as never }) as unknown as (k: string, v?: Record<string, unknown>) => string;
+    expect(t("phone")).toBe("手机号");
+    expect(t("continue")).toBe("获取验证码");
+    expect(t("resendIn", { seconds: "60" })).toBe("60 秒后可重发");
+  });
+});
+
 describe("页脚备案号（中国站）", () => {
   it("配置了 ICP 备案号时链接工信部备案系统，公安备案号、客服电话与时间配置了才显示", () => {
     renderFooter({ icpNo: "浙ICP备2026000000号-1", psbNo: "浙公网安备33010602000000号", servicePhone: "400-000-0000" });

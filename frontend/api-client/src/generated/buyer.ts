@@ -633,7 +633,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 发送邮箱验证码（60 秒冷却） */
+        /** 发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods） */
         post: operations["sendOtp"];
         delete?: never;
         options?: never;
@@ -650,7 +650,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 校验验证码并登录；邮箱未注册则同时注册 */
+        /** 校验验证码并登录；邮箱或手机号未注册则同时注册 */
         post: operations["verifyOtp"];
         delete?: never;
         options?: never;
@@ -2606,7 +2606,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 买家站运行时设置：法律页面开关、GA4 衡量 ID、法律页面主体信息与站点参数（币种、语言、业务日时区、备案号；公开，CDN 60 秒） */
+        /** 买家站运行时设置：法律页面开关、GA4 衡量 ID、法律页面主体信息与站点参数（币种、语言、业务日时区、备案号、登录方式；公开，CDN 60 秒） */
         get: operations["settings"];
         put?: never;
         post?: never;
@@ -4394,7 +4394,8 @@ export interface components {
         };
         SendOtpRequest: {
             challengeToken?: string;
-            email: string;
+            email?: string;
+            phone?: string;
         };
         SendOtpResponse: {
             challengeId?: string;
@@ -4507,6 +4508,7 @@ export interface components {
             legalEntityName?: string;
             legalPages?: boolean;
             locale?: string;
+            loginMethods?: string[];
             posthogHost?: string;
             posthogKey?: string;
             psbNo?: string;
@@ -4724,8 +4726,9 @@ export interface components {
             challengeId: string;
             challengeToken?: string;
             code: string;
-            email: string;
+            email?: string;
             marketingEmailOptIn?: boolean;
+            phone?: string;
         };
         VerifyResponse: {
             deliverable?: boolean;

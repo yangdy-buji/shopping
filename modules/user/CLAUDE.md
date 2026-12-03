@@ -196,3 +196,11 @@
 - `BuyerService.validate` 按站点国家分支（`SiteContext.country()`，构造器可注入）：只收本站国家；中国地址走 `domain/ChinaAddressRules`（手机号、邮编、区划码）与 `geo_region` 校验（启用的末级），名称以表为准；`verifyAddress` 中国地址不调外部校验
 - `domain/AddressNormalizer`：中国地址哈希 `CN|区划码|街道`，美国不变
 - 测试 `domain/ChinaAddressRulesTest`、`application/BuyerChinaAddressTest`
+
+## 中国站 C2-1 手机号验证码登录（变更 cn-#27）
+- 站点登录方式 `application/LoginMethods`（`shop.auth.login-methods`，逗号分隔：`email-otp`、`phone-otp`、`google`、`apple`；不认识或为空启动失败）：`enabled()` 给站点设置接口，`require()` 在 `AuthService` 的发码、验码、社交登录入口拒绝（`AUTH_LOGIN_METHOD_DISABLED`，403）。不要写成 YAML 列表（`@Value` 读不到带下标的键，会回落缺省）
+- `AuthApi.sendPhoneOtp` / `verifyPhoneOtp`（只在 `SiteContext.chinaSite()`）；`domain/PhoneNumbers`（中国站只收大陆手机号 → E.164；`mask` 为 `138****8000`）
+- `OtpService.sendSms` / `verifySms`：`otp_challenge.channel = SMS`，地址哈希 `OtpService.phoneHash`（`sha256("phone:"+E.164)`），验码时校验渠道；风控频率按属性 `phoneHash`
+- `UserAccounts.findByPhone` / `registerByPhone`（`register_source=SMS`，同意记录 TERMS、PRIVACY 已同意、MARKETING_SMS 拒绝，发 `UserRegistered`；欢迎邮件跳过无邮箱账号）
+- 只有手机号的账号：`StepUpService` 走短信；`UserPrivacyHandler` 同时删手机号的验证码记录
+- 测试 `application/OtpSmsTest`、`application/LoginMethodsTest`、`domain/PhoneNumbersTest`；整链 app `cnsite.CnSiteIntegrationTest#phoneCodeSignsUpThroughAliyunSmsAndEmailCodeIsRefused`

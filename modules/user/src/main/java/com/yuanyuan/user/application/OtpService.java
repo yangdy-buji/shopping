@@ -19,7 +19,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * 邮箱验证码：同一邮箱 60 秒冷却；频率与黑名单经风控 SEND_OTP（默认同一 IP 每小时 20 次，阈值在 risk_config 可调）；验证码 10 分钟有效、最多试 5 次；
+ * 邮箱 / 短信验证码（短信为中国站 cn-#12、cn-#27：挑战 channel = SMS，目标哈希 {@link #phoneHash}，与邮箱哈希分开）：同一目标 60 秒冷却；频率与黑名单经风控 SEND_OTP（默认同一 IP 每小时 20 次，阈值在 risk_config 可调）；验证码 10 分钟有效、最多试 5 次；
  * 明文验证码只出现在邮件里，库中存 HMAC(挑战 id + 验证码)。
  */
 @Component
@@ -61,20 +61,58 @@ class OtpService {
 
     /** @param challengeToken 风控 CHALLENGE 时的人机验证令牌（变更 iteration-4 #300） */
     long send(String email, String purpose, String ip, String deviceId, long recipientId, String challengeToken) {
-        String target = Hashes.emailHash(email);
-        // 迭代 2：IP / 设备 / 邮箱频率与黑名单经风控判定（SEND_OTP），替代迭代 1 的 IP 限流（默认阈值相同）
+        return send(Target.email(email), purpose, ip, deviceId, recipientId, challengeToken);
+    }
+
+    /** 短信验证码（cn-#27）；phone 为已规范化的 E.164。 */
+    long sendSms(String phone, String purpose, String ip, String deviceId, long recipientId, String challengeToken) {
+        return send(Target.sms(phone), purpose, ip, deviceId, recipientId, challengeToken);
+    }
+
+    /** 手机号目标哈希：与邮箱哈希分开命名空间（同一字符串不会撞到邮箱挑战与冷却）。 */
+    static String phoneHash(String phone) {
+        return Hashes.sha256Hex("phone:" + phone);
+    }
+
+    /** 验证码发往的目标：渠道、地址明文（只用于发送）与目标哈希。 */
+    record Target(String channel, String address, String hash) {
+
+        static Target email(String email) {
+            return new Target("EMAIL", email, Hashes.emailHash(email));
+        }
+
+        static Target sms(String phone) {
+            return new Target("SMS", phone, phoneHash(phone));
+        }
+
+        boolean isSms() {
+            return "SMS".equals(channel);
+        }
+
+        @Override
+        public String toString() {
+            return "Target[" + channel + "]";
+        }
+    }
+
+    private long send(Target to, String purpose, String ip, String deviceId, long recipientId, String challengeToken) {
+        String target = to.hash();
+        // 迭代 2：IP / 设备 / 邮箱频率与黑名单经风控判定（SEND_OTP），替代迭代 1 的 IP 限流（默认阈值相同）；
+        // 短信不传邮箱，按手机号哈希计游客维度（RiskService.velocityHash，cn-#27）
+        Map<String, String> attrs =
+                to.isSms() ? Map.of("purpose", purpose, "phoneHash", target) : Map.of("purpose", purpose);
         risk.require(
                 new RiskApi.RiskAssessRequest(
                         "otp-" + Hashes.randomToken(16),
                         RiskApi.RiskScene.SEND_OTP,
                         recipientId > 0 ? "BUYER" : "VISITOR",
                         recipientId > 0 ? String.valueOf(recipientId) : target,
-                        email,
+                        to.isSms() ? null : to.address(),
                         null,
                         ip,
                         deviceId,
                         null,
-                        Map.of("purpose", purpose)),
+                        attrs),
                 challengeToken);
         if (!limiter.tryAcquireCooldown("otp:cd:" + target, COOLDOWN)) {
             throw new BizException(
@@ -85,7 +123,7 @@ class OtpService {
         String code = Hashes.randomDigits(6);
         LocalDateTime now = now();
         OtpChallengeRow row = new OtpChallengeRow();
-        row.channel = "EMAIL";
+        row.channel = to.channel();
         row.targetHash = target;
         row.purpose = purpose;
         row.attempts = 0;
@@ -100,13 +138,13 @@ class OtpService {
         challenges.updateById(row);
 
         NotificationSendApi.SendResult sent = notifications.sendNow(new NotificationSendApi.SendNowCommand(
-                "otp-" + row.id, "AUTH_OTP", "EMAIL", "BUYER", recipientId, email, Map.of("code", code)));
+                "otp-" + row.id, "AUTH_OTP", to.channel(), "BUYER", recipientId, to.address(), Map.of("code", code)));
         // 明确发不出去就如实告诉买家，不返回“已发送”（非功能与安全基线 §4：提示改用 Google / Apple 登录；变更 iteration-5 #302）。
         // 验证码 10 分钟过期，不重投，买家重新获取。结果与账号是否存在无关，不泄露注册状态
         if (sent != null && "FAILED".equals(sent.status())) {
             // 这次没发出去，不占冷却：否则买家按提示重试只会拿到“请稍候”
             limiter.reset("otp:cd:" + target);
-            throw AuthService.PURPOSE_LOGIN.equals(purpose)
+            throw AuthService.PURPOSE_LOGIN.equals(purpose) && !to.isSms()
                     ? new BizException(
                             UserError.AUTH_OTP_SEND_FAILED,
                             MessageText.variant(UserError.AUTH_OTP_SEND_FAILED, "login"))
@@ -117,10 +155,20 @@ class OtpService {
 
     /** 校验并消费挑战；失败计次，用尽或过期后须重新发送。 */
     void verify(long challengeId, String email, String purpose, String code) {
+        verify(challengeId, Target.email(email), purpose, code);
+    }
+
+    /** 校验并消费短信挑战（cn-#27）；phone 为已规范化的 E.164。 */
+    void verifySms(long challengeId, String phone, String purpose, String code) {
+        verify(challengeId, Target.sms(phone), purpose, code);
+    }
+
+    private void verify(long challengeId, Target to, String purpose, String code) {
         OtpChallengeRow row = challenges.selectById(challengeId);
         if (row == null
                 || !row.purpose.equals(purpose)
-                || !Hashes.constantTimeEquals(row.targetHash, Hashes.emailHash(email))) {
+                || !to.channel().equals(row.channel == null ? "EMAIL" : row.channel)
+                || !Hashes.constantTimeEquals(row.targetHash, to.hash())) {
             throw new BizException(UserError.AUTH_OTP_INVALID);
         }
         if (row.consumedAt != null || row.expiresAt.isBefore(now())) {

@@ -8,6 +8,7 @@ import com.yuanyuan.events.user.ConsentChanged;
 import com.yuanyuan.events.user.UserRegistered;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.BuyerStatus;
+import com.yuanyuan.user.domain.PhoneNumbers;
 import com.yuanyuan.user.infrastructure.ConsentRecordMapper;
 import com.yuanyuan.user.infrastructure.ConsentRecordRow;
 import com.yuanyuan.user.infrastructure.ConsentStateMapper;
@@ -48,8 +49,15 @@ class UserAccounts {
         this.clock = clock;
     }
 
+    /** 手机号验证码注册的来源（user.register_source）。 */
+    static final String SOURCE_SMS = "SMS";
+
     UserRow findByEmail(String normalizedEmail) {
         return users.selectOne(new QueryWrapper<UserRow>().eq("email", normalizedEmail));
+    }
+
+    UserRow findByPhone(String e164) {
+        return users.selectOne(new QueryWrapper<UserRow>().eq("phone", e164));
     }
 
     UserRow get(long userId) {
@@ -93,6 +101,36 @@ class UserAccounts {
         consent(sid, "MARKETING_EMAIL", marketingOptIn ? "GRANTED" : "DENIED", privacyVersion, ip, userAgent, now);
         events.publishEvent(new UserRegistered(
                 DomainEvent.newEventId(), "U" + u.id, clock.instant(), u.id, source, marketingOptIn, BizCoded.NONE));
+        return u;
+    }
+
+    /**
+     * 手机号验证码注册（中国站 cn-#27）：账号只有手机号、没有邮箱；记录条款与隐私政策同意，营销短信记为未同意（营销短信的同意入口随 C4）。
+     */
+    @Transactional
+    public UserRow registerByPhone(
+            String e164, String termsVersion, String privacyVersion, String ip, String userAgent) {
+        LocalDateTime now = now();
+        UserRow u = new UserRow();
+        u.phone = e164;
+        u.emailVerified = false;
+        u.accountStatus = "ACTIVE";
+        u.status = BuyerStatus.NORMAL.name();
+        u.registerSource = SOURCE_SMS;
+        u.termsVersion = termsVersion;
+        u.privacyVersion = privacyVersion;
+        u.termsAcceptedAt = now;
+        u.lastLoginAt = now;
+        u.version = 0;
+        u.createdAt = now;
+        u.updatedAt = now;
+        users.insert(u);
+        String sid = String.valueOf(u.id);
+        consent(sid, "TERMS", "GRANTED", termsVersion, ip, userAgent, now);
+        consent(sid, "PRIVACY_POLICY", "GRANTED", privacyVersion, ip, userAgent, now);
+        consent(sid, "MARKETING_SMS", "DENIED", privacyVersion, ip, userAgent, now);
+        events.publishEvent(new UserRegistered(
+                DomainEvent.newEventId(), "U" + u.id, clock.instant(), u.id, SOURCE_SMS, false, BizCoded.NONE));
         return u;
     }
 
@@ -175,7 +213,11 @@ class UserAccounts {
         if (u.nickname != null && !u.nickname.isBlank()) {
             return u.nickname;
         }
-        return u.email == null ? "Customer" : u.email.substring(0, u.email.indexOf('@'));
+        if (u.email == null) {
+            // 只有手机号的账号（cn-#27）显示掩码手机号，如 138****8000
+            return u.phone == null ? "Customer" : PhoneNumbers.mask(u.phone);
+        }
+        return u.email.substring(0, u.email.indexOf('@'));
     }
 
     private LocalDateTime now() {

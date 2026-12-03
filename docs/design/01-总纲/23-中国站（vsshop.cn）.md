@@ -207,6 +207,8 @@
 
 **验收**：小程序用 unionid 登录、绑定手机号、下单、支付、登出全部设备；同一手机号在 H5 登录看到同一账号；不带 `X-Client-Type` 的请求头会话被拒。
 
+**实现（C2-1，cn-#27）**：站点登录方式 `shop.auth.login-methods`（逗号分隔；美国站 `email-otp,google,apple`，中国站 `phone-otp`），user 模块 `LoginMethods` 一处判定，站点设置接口下发 `loginMethods`、认证接口拒绝未开放的方式（403 `AUTH_LOGIN_METHOD_DISABLED`）。`/auth/otp/send`、`/otp/verify` 接受 `phone`（只在中国站），大陆手机号规范化为 E.164，首次验码即注册（无邮箱、来源 `SMS`）；只有手机号的账号二次验证走短信。短信经通知模板 `AUTH_OTP`（SMS）→ channel-messaging → 新接入包 `shop-plugin-messaging-aliyun-sms`（Dysmsapi `SendSms`，POP 签名 v1），为此消息契约 `SmsMessage` 小版本加模板编码与变量。buyer-web 登录页按 `loginMethods` 显示手机号模式。人机验证提供方（阿里云 / 腾讯验证码）推后；真实发送待阿里云签名与模板审核。
+
 ### 5.10 前端
 
 **现状**：buyer-web 用 next-intl 4，`SUPPORTED_LOCALES = ["en-US"]`（`src/i18n/config.ts`，须与后端 `shop.i18n.supported-locales` 一致），没有 `[locale]` 路由段；`src/proxy.ts` 负责安全头与支付页严格 CSP（`buildPaymentCsp`，`proxy.ts:54`）；站点设置接口 `GET /api/buyer/v1/site/settings`（`SiteSettingsController`）。
@@ -221,7 +223,7 @@
 
 **验收**：中国站页面全中文、抽查 20 条文案无机翻痕迹；美国站构建产物与现在一致（文案快照测试）。
 
-**实现（C1-2，cn-#26）**：站点设置接口已加 `currency`、`locale`、`businessZone`、`country`、`icpNo`、`psbNo`、`servicePhone`、`serviceHours`（后四项为 sys_config `site.icp-no` 等，中国站由 `site-init` 写入）；buyer-web 构建期语言 `SHOP_SITE_LOCALE`（Dockerfile `ARG`，缺省 en-US），`zh-CN.json` 先译全站共用命名空间、其余回退英文；页脚备案号已显示。`loginMethods` 随 C2-1，`minAmountHints` 与 CSP 随 C3-1，全量中文、母语审校与后端买家中文文案随 C4-2。
+**实现（C1-2，cn-#26）**：站点设置接口已加 `currency`、`locale`、`businessZone`、`country`、`icpNo`、`psbNo`、`servicePhone`、`serviceHours`（后四项为 sys_config `site.icp-no` 等，中国站由 `site-init` 写入）；buyer-web 构建期语言 `SHOP_SITE_LOCALE`（Dockerfile `ARG`，缺省 en-US），`zh-CN.json` 先译全站共用命名空间、其余回退英文；页脚备案号已显示。`loginMethods` 已随 C2-1（cn-#27），`minAmountHints` 与 CSP 随 C3-1，全量中文、母语审校与后端买家中文文案随 C4-2。
 
 ### 5.11 商品、交易与售后规则
 

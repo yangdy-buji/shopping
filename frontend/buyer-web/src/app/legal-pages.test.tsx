@@ -107,6 +107,8 @@ describe("运行时设置", () => {
       consent: { bannerEnabled: true },
       site: { currency: "USD", locale: "en-US", businessZone: "America/Los_Angeles", country: "US" },
       footer: {},
+      // 中国站 cn-#27：后端故障时登录方式取美国站缺省
+      loginMethods: ["email-otp", "google", "apple"],
     });
     expect(DEFAULT_LEGAL_IDENTITY).toEqual({ entityName: "VoyageSeek LLC", contactEmail: "support@voyageseekllc.com", address: undefined });
   });

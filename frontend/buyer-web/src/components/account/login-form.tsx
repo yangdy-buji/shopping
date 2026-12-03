@@ -7,17 +7,27 @@ import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi, safeNext } from "@/lib/account";
+import type { LoginMethod } from "@/lib/site";
 import { notifySessionChanged, useSession } from "@/lib/session";
 import { notifyCartChanged } from "@/lib/trade";
 import { useTranslations } from "next-intl";
 
-type Step = { kind: "email" } | { kind: "code"; challengeId: string; email: string } | { kind: "bind"; challengeId: string; maskedEmail: string };
+type Channel = "email" | "phone";
+
+type Step = { kind: "email" } | { kind: "code"; challengeId: string; channel: Channel; address: string } | { kind: "bind"; challengeId: string; maskedEmail: string };
+
+const US_METHODS: LoginMethod[] = ["email-otp", "google", "apple"];
 
 /**
- * 邮箱验证码一步登录或注册（用户、商家与权限）；Google / Apple 按钮按后端已启用的方式显示。
+ * 邮箱或手机号验证码一步登录或注册（用户、商家与权限）；Google / Apple 按钮按后端已启用的方式显示。
  * 社交账号与已有邮箱账号相同时，回调带 social=bind，在这里输入发到该邮箱的验证码完成绑定。
+ *
+ * methods 是站点登录方式（site/settings 的 loginMethods，cn-#27）：中国站只有 phone-otp；
+ * 邮箱与手机号都开时可以切换，未列出的方式不显示（接口同样拒绝）。
  */
-export function LoginForm() {
+export function LoginForm({ methods = US_METHODS }: { methods?: LoginMethod[] }) {
+  const emailOn = methods.includes("email-otp");
+  const phoneOn = methods.includes("phone-otp");
   const tg = useTranslations("common");
   const tr = useTranslations("account.loginForm");
   const params = useSearchParams();
@@ -28,7 +38,9 @@ export function LoginForm() {
       ? { kind: "bind", challengeId: params.get("challengeId")!, maskedEmail: params.get("email") ?? tr("yourEmailFallback") }
       : { kind: "email" },
   );
+  const [channel, setChannel] = useState<Channel>(phoneOn && !emailOn ? "phone" : "email");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [marketing, setMarketing] = useState(false);
   const [error, setError] = useState<string | undefined>(() =>
@@ -56,6 +68,9 @@ export function LoginForm() {
     return () => clearTimeout(t);
   }, [cooldown]);
 
+  // 后端已配好的社交登录，且站点登录方式里列出（中国站不显示 Google / Apple）
+  const shownProviders = providers.filter((p) => methods.includes(p as LoginMethod));
+
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError(undefined);
@@ -76,9 +91,12 @@ export function LoginForm() {
   function sendCode(e?: FormEvent) {
     e?.preventDefault();
     return run(async () => {
-      const r = await accountApi.sendOtp(email, challenge.token);
+      const address = channel === "phone" ? phone.trim() : email;
+      const r = channel === "phone"
+        ? await accountApi.sendPhoneOtp(address, challenge.token)
+        : await accountApi.sendOtp(address, challenge.token);
       challenge.reset();
-      setStep({ kind: "code", challengeId: r.challengeId!, email });
+      setStep({ kind: "code", challengeId: r.challengeId!, channel, address });
       setCode("");
       setCooldown(r.cooldownSeconds ?? 60);
     });
@@ -87,10 +105,17 @@ export function LoginForm() {
   function verify(e: FormEvent) {
     e.preventDefault();
     return run(async () => {
-      if (step.kind === "code") {
+      if (step.kind === "code" && step.channel === "phone") {
+        await accountApi.verifyPhoneOtp({
+          challengeId: step.challengeId,
+          phone: step.address,
+          code,
+          challengeToken: challenge.token,
+        });
+      } else if (step.kind === "code") {
         await accountApi.verifyOtp({
           challengeId: step.challengeId,
-          email: step.email,
+          email: step.address,
           code,
           marketingEmailOptIn: marketing,
           challengeToken: challenge.token,
@@ -123,16 +148,25 @@ export function LoginForm() {
 
       {step.kind === "email" && (
         <form onSubmit={sendCode} className="space-y-4" noValidate>
-          <TextField label={tr("email")} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          {channel === "phone" ? (
+            <TextField label={tr("phone")} type="tel" inputMode="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} />
+          ) : (
+            <TextField label={tr("email")} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          )}
           {challenge.widget}
-          <Button type="submit" loading={busy} className="w-full" disabled={!email || (challenge.required && !challenge.token)}>{tr("continue")}</Button>
+          <Button type="submit" loading={busy} className="w-full" disabled={!(channel === "phone" ? phone.trim() : email) || (challenge.required && !challenge.token)}>{tr("continue")}</Button>
+          {emailOn && phoneOn && (
+            <button type="button" className="text-sm underline" onClick={() => setChannel(channel === "phone" ? "email" : "phone")}>
+              {channel === "phone" ? tr("useEmailInstead") : tr("usePhoneInstead")}
+            </button>
+          )}
           <p className="text-xs text-ink-muted">{tr.rich("byContinuingYouAgreeTo", { link: (chunks) => <a href="/policies/terms" className="underline">{chunks}</a>, link2: (chunks) => <a href="/policies/privacy" className="underline">{chunks}</a>, link3: (chunks) => <a href="/policies/notice-at-collection" className="underline">{chunks}</a> })}</p>
         </form>
       )}
 
       {(step.kind === "code" || step.kind === "bind") && (
         <form onSubmit={verify} className="space-y-4" noValidate>
-          <p className="text-sm">{tr("weSentA6Digit")}<strong>{step.kind === "code" ? step.email : step.maskedEmail}</strong>{tr("itExpiresIn10Minutes")}</p>
+          <p className="text-sm">{tr("weSentA6Digit")}<strong>{step.kind === "code" ? step.address : step.maskedEmail}</strong>{tr("itExpiresIn10Minutes")}</p>
           <TextField
             label={tr("verificationCode")}
             inputMode="numeric"
@@ -142,7 +176,7 @@ export function LoginForm() {
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
           />
-          {step.kind === "code" && (
+          {step.kind === "code" && step.channel === "email" && (
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} className="mt-1" />
               <span>{tr("emailMeDealsAndProduct")}</span>
@@ -154,7 +188,7 @@ export function LoginForm() {
           </Button>
           {step.kind === "code" && (
             <div className="flex justify-between text-sm">
-              <button type="button" className="underline" onClick={() => setStep({ kind: "email" })}>{tr("useADifferentEmail")}</button>
+              <button type="button" className="underline" onClick={() => setStep({ kind: "email" })}>{step.channel === "phone" ? tr("useADifferentPhone") : tr("useADifferentEmail")}</button>
               <button type="button" className="underline disabled:no-underline disabled:opacity-60" disabled={cooldown > 0 || busy} onClick={() => sendCode()}>
                 {cooldown > 0 ? tr("resendIn", { seconds: String(cooldown) }) : tr("resendCode")}
               </button>
@@ -163,15 +197,15 @@ export function LoginForm() {
         </form>
       )}
 
-      {step.kind === "email" && providers.length > 0 && (
+      {step.kind === "email" && shownProviders.length > 0 && (
         <div className="space-y-3">
           <p className="text-center text-sm text-ink-muted">{tr("or")}</p>
-          {providers.includes("google") && (
+          {shownProviders.includes("google") && (
             <Button asChild variant="secondary" className="w-full">
               <a href={`/api/buyer/v1/auth/google/authorize?next=${encodeURIComponent(next)}`}>{tr("continueWithGoogle")}</a>
             </Button>
           )}
-          {providers.includes("apple") && (
+          {shownProviders.includes("apple") && (
             <Button asChild variant="secondary" className="w-full">
               <a href={`/api/buyer/v1/auth/apple/authorize?next=${encodeURIComponent(next)}`}>{tr("continueWithApple")}</a>
             </Button>

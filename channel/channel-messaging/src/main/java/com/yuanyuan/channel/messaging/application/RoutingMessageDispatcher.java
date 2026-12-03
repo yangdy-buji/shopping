@@ -120,7 +120,9 @@ class RoutingMessageDispatcher implements MessageDispatcher {
                 m.headers(),
                 m.promotional(),
                 m.bizIdentity(),
-                m.messageNo());
+                m.messageNo(),
+                m.templateCode(),
+                m.templateParams());
     }
 
     private void count(MessageChannel channel, String provider, String outcome) {
