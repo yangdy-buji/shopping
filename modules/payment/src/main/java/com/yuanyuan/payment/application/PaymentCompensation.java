@@ -75,14 +75,7 @@ public class PaymentCompensation {
                     results.cancel(t.txnNo);
                     continue;
                 }
-                var query = channels.queryPayment(t.provider, t.channelPaymentId);
-                PaymentResultProcessor.Outcome o = results.apply(t.txnNo, query);
-                if (query.status() == com.yuanyuan.channel.payment.api.ChannelStatus.REQUIRES_ACTION) {
-                    results.actionRequired(t.txnNo);
-                }
-                if (o == PaymentResultProcessor.Outcome.PROCESSING || o == PaymentResultProcessor.Outcome.IGNORED) {
-                    s.tx(st -> txns.touchProcessing(t.id, s.nowUtc()));
-                }
+                queryOne(t);
             } catch (BizException e) {
                 JobRound.itemFailed();
                 log.warn("pending txn query {} failed: {}", t.txnNo, e.code());
@@ -92,6 +85,25 @@ public class PaymentCompensation {
             }
         }
         return stale.size();
+    }
+
+    /** 向渠道查一笔已建渠道单的尝试并按结果推进；仍处理中 / 未支付时刷新 updated_at 排到兜底查询队尾。 */
+    void queryOne(PayTransactionRow t) {
+        var query = channels.queryPayment(t.provider, t.channelPaymentId);
+        PaymentResultProcessor.Outcome o = results.apply(t.txnNo, query);
+        if (query.status() == com.yuanyuan.channel.payment.api.ChannelStatus.REQUIRES_ACTION) {
+            results.actionRequired(t.txnNo);
+        }
+        if (o == PaymentResultProcessor.Outcome.PROCESSING || o == PaymentResultProcessor.Outcome.IGNORED) {
+            s.tx(st -> txns.touchProcessing(t.id, s.nowUtc()));
+        }
+    }
+
+    /** 没有服务端确认、等买家在前端完成的尝试（微信 JSAPI / 扫码 / App 参数包，cn-#31）：已建渠道单且未终结。 */
+    static boolean awaitsBuyerOnFrontAction(PayTransactionRow t) {
+        return t.channelPaymentId != null
+                && java.util.Set.of("CREATED", "PROCESSING").contains(t.status)
+                && java.util.Set.of("WECHAT_JSAPI", "QR_CODE", "APP_PARAMS").contains(t.frontActionType);
     }
 
     /** 未提交的退款重发、处理中超时的退款查询；逐条容错（同 {@link #queryStaleTxns}）。 */

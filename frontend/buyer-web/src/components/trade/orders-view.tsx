@@ -18,6 +18,7 @@ import { NEW_CARD, paymentMethodBody, SavedPaymentPicker, type PaymentChoice } f
 import { paypalApi, paypalConfig, paypalMethodBody, type PaymentOption, type PayPalConfig } from "@/lib/paypal";
 import { PayPalButton } from "./paypal-button";
 import { CardMinimumNotice, MethodTabs, type PayWith } from "./method-tabs";
+import { cardOffered, qrCodeOf, wechatMethodBody, wechatOffered, WechatPayNote, WechatQrPanel } from "./wechat-pay";
 import { useTranslations } from "next-intl";
 import { codeText } from "@/i18n/types";
 
@@ -391,7 +392,16 @@ export function RepayView({ parent }: { parent: string }) {
   const [loadedOptions, setLoadedOptions] = useState<{ amount: string; options: PaymentOption[] | null } | null>(null);
   const optionsLoaded = !!amount && loadedOptions?.amount === amount;
   const noCard = cardUnavailable(amount, optionsLoaded ? loadedOptions?.options : null);
-  const method: PayWith = noCard ? "PAYPAL" : payWith;
+  // 微信支付（中国站 C3-1c）：路由给出时可选；没有卡时缺省选微信支付
+  const wechat = optionsLoaded && wechatOffered(loadedOptions?.options);
+  const card = !wechat || cardOffered(optionsLoaded ? loadedOptions?.options : null);
+  const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? "WECHAT_PAY" : payWith;
+  const available: PayWith[] = [
+    ...(card ? (["CARD"] as const) : []),
+    ...(paypal ? (["PAYPAL"] as const) : []),
+    ...(wechat ? (["WECHAT_PAY"] as const) : []),
+  ];
+  const [wechatQr, setWechatQr] = useState<string | null>(null);
 
   useEffect(() => {
     if (!amount || isZeroAmount(amount)) return;
@@ -440,6 +450,36 @@ export function RepayView({ parent }: { parent: string }) {
     }
   };
 
+  const payWechat = async () => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await tradeApi.pay(parent, wechatMethodBody());
+      const codeUrl = qrCodeOf(r);
+      if (codeUrl) {
+        setWechatQr(codeUrl);
+        return;
+      }
+      router.push(`/checkout/result?parent=${encodeURIComponent(parent)}`);
+    } catch (e) {
+      setNotice(errorMessage(e, tr("paymentFailed")));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (wechatQr) {
+    return (
+      <div className="max-w-md">
+        <WechatQrPanel
+          codeUrl={wechatQr}
+          parent={parent}
+          onDone={() => router.push(`/checkout/result?parent=${encodeURIComponent(parent)}`)}
+        />
+      </div>
+    );
+  }
+
   const pay = async () => {
     if (!payment.current) return;
     setBusy(true);
@@ -476,8 +516,13 @@ export function RepayView({ parent }: { parent: string }) {
       ) : (
       <>
       {noCard && <CardMinimumNotice paypal={!!paypal} loaded={optionsLoaded} />}
-      {paypal && !noCard && <MethodTabs value={payWith} onChange={setPayWith} />}
-      {method === "PAYPAL" && paypal ? (
+      {available.length > 1 && !noCard && <MethodTabs value={method} onChange={setPayWith} available={available} />}
+      {method === "WECHAT_PAY" && wechat ? (
+        <>
+          <WechatPayNote />
+          <Button loading={busy} onClick={payWechat}>{tr("pay")}</Button>
+        </>
+      ) : method === "PAYPAL" && paypal ? (
         <PayPalButton
           config={paypal}
           disabled={busy}

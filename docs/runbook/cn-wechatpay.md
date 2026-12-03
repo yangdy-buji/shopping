@@ -1,6 +1,6 @@
-# 中国站微信支付（C3-1b，cn-#30）
+# 中国站微信支付（C3-1b、C3-1c，cn-#30、#31）
 
-接入包 `payment-wechatpay` 随镜像发布，只有 profile `cn` 登记（`shop.channel.payment.providers` 含 wechatpay，`vsshop.2c` 绑定连接 `wechatpay-main`）。收银台与小程序调起随 C3-1c；本切片之后可以先配好连接、验回调与对账。
+接入包 `payment-wechatpay` 随镜像发布，只有 profile `cn` 登记（`shop.channel.payment.providers` 含 wechatpay，`vsshop.2c` 绑定连接 `wechatpay-main`）。C3-1c 起收银台可选微信支付：网页扫码（Native），小程序 JSAPI（openid 由服务端按登录用户查，小程序端 wx.requestPayment 调起在小程序仓库）；H5 支付（手机浏览器）随 C4-2 评估。
 
 ## 需要的商户资料（用户待办）
 - 微信支付**直连**商户号（mchid），与小程序 / 公众号 AppID 完成绑定（商户平台「产品中心 → AppID 账号管理」）。
@@ -12,7 +12,7 @@
 | 项 | 环境变量 / secrets |
 |---|---|
 | 商户号 | `WECHATPAY_MCHID` |
-| AppID（缺省小程序 AppID `WECHAT_MP_APP_ID`） | `WECHATPAY_APP_ID` |
+| AppID（缺省小程序 AppID `WECHAT_MP_APP_ID`；须与小程序登录用的 AppID 一致，否则 JSAPI 的 openid 对不上） | `WECHATPAY_APP_ID` |
 | 证书序列号 | `WECHATPAY_MERCHANT_SERIAL_NO` |
 | 公钥 ID | `WECHATPAY_PUBLIC_KEY_ID` |
 | 回调地址（缺省 `https://api.vsshop.cn/webhooks/payment/wechatpay/wechatpay-main`，https、无查询串、≤ 255） | `WECHATPAY_NOTIFY_URL` |
@@ -26,6 +26,10 @@
 - 路径 `/webhooks/payment/wechatpay/wechatpay-main`，按微信支付公钥验签（核对 Wechatpay-Serial = 公钥 ID）、时间差 ≤ 300 秒，APIv3 密钥解密后核对商户号；验签失败返回 4xx，微信会重试（最多 15 次）。
 - 收件箱按 (provider, 事件 id) 去重，重放只记一次。
 - 回调地址须经 Cloudflare / 境内负载均衡直通到 web 角色，不能有登录或人机验证拦截。
+
+## 漏回调兜底
+- 兜底查询任务（每分钟跑，查上次查询已超过 10 分钟的尝试）覆盖已下发二维码 / 调起参数仍为 CREATED 的微信尝试：查到已支付即推进，未支付只刷新 updated_at；支付单到期关单前也会先查单。
+- 结果页 `GET /api/buyer/v1/orders/parents/{父单号}/payment-result?sync=true` 主动查单（同一尝试每 3 秒最多一次）。回调长时间不到时先看回调地址是否直通、回调是否被验签拒收（webhook 4xx 日志）。
 
 ## 对账
 - 开关 `payment.reconcile.wechatpay` 缺省关；在 staging 验证过账单下载后在后台打开。

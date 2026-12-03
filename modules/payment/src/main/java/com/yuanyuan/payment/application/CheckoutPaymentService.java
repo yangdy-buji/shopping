@@ -60,8 +60,15 @@ class CheckoutPaymentService {
     private static final Logger log = LoggerFactory.getLogger(CheckoutPaymentService.class);
     static final String STRIPE = "stripe";
     static final String PAYPAL = "paypal";
-    /** 微信支付（中国站 C3-1b，cn-#30）：收银台接入随 C3-1c；本切片只参与日对账。 */
+    /**
+     * 微信支付（中国站 C3-1b、C3-1c，cn-#30、#31）：start 即建单并下发前端动作（JSAPI 参数包或扫码 code_url），没有服务端确认，
+     * 结果以回调与查单为准。
+     */
     static final String WECHATPAY = "wechatpay";
+    /** 微信 prepay_id / code_url 有效期 2 小时：复用同额尝试只在此时长内（留 10 分钟余量）。 */
+    static final Duration WECHAT_PREPAY_REUSE = Duration.ofMinutes(110);
+
+    static final String CLIENT_MINIPROGRAM = "miniprogram";
     /** 内部“无需支付”（零元单，变更 iteration-5 #781）：没有渠道，不调用 ChannelPaymentApi，不参与路由、对账与退款。 */
     static final String INTERNAL = "internal";
 
@@ -117,18 +124,27 @@ class CheckoutPaymentService {
                         PaymentMethodType.CARD,
                         PaymentMethodType.APPLE_PAY,
                         PaymentMethodType.GOOGLE_PAY,
-                        PaymentMethodType.PAYPAL)
+                        PaymentMethodType.PAYPAL,
+                        PaymentMethodType.WECHAT_PAY)
                 .contains(method)) {
             throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
-        boolean wallet = method == PaymentMethodType.PAYPAL;
+        boolean wallet = method == PaymentMethodType.PAYPAL || method == PaymentMethodType.WECHAT_PAY;
+        // 小程序只能用 JSAPI 调起（wx.requestPayment），须有付款人 openid；网页 / App 没有时走扫码（cn-#31）
+        if (method == PaymentMethodType.WECHAT_PAY
+                && CLIENT_MINIPROGRAM.equals(cmd.clientType())
+                && (cmd.payerOpenId() == null || cmd.payerOpenId().isBlank())) {
+            throw new BizException(PaymentError.PAY_WECHAT_PAYER_REQUIRED);
+        }
         if (wallet && (cmd.savedMethodId() != null || cmd.savePaymentMethod())) {
             // PayPal Vault 一期不做（二期按 SavedPaymentCapability 接入）
             throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
         // 银行卡最低扣款 $0.50（变更 iteration-5 #782）：应付 $0.01–$0.49 的卡类不调 Stripe（会被渠道拒绝），提示改用 PayPal；
         // 先于路由判定，路由表若未配置下限也不会落到渠道
-        if (method != PaymentMethodType.PAYPAL && CardMinimum.below(token.amount())) {
+        if (EnumSet.of(PaymentMethodType.CARD, PaymentMethodType.APPLE_PAY, PaymentMethodType.GOOGLE_PAY)
+                        .contains(method)
+                && CardMinimum.below(token.amount())) {
             throw new BizException(PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM);
         }
         String provider = router.route(method, token.amount(), token.payerId());
@@ -308,6 +324,10 @@ class CheckoutPaymentService {
                     && t.amount.compareTo(order.amount) == 0) {
                 return startView(order, t, null);
             }
+            // 微信支付：同额、同一种前端动作（JSAPI / 扫码）、prepay 仍有效的尝试返回原前端动作（买家关掉支付窗再点支付）
+            if (WECHATPAY.equals(provider) && wechatReusable(t, order.amount, wechatActionType(cmd))) {
+                return startView(order, t, t.frontActionType, tokens.decrypt(t.clientSecretEnc));
+            }
         }
         // 切换才新建：先取消旧的未终结尝试（含可复用但金额不一致的）
         for (PayTransactionRow t : all) {
@@ -327,16 +347,19 @@ class CheckoutPaymentService {
         }
         Money amount = PaymentMappings.money(order.amount, order.currency);
         ChannelPaymentResult res;
+        boolean wechat = WECHATPAY.equals(provider);
         try {
             res = channels.createPayment(new ChannelCreatePaymentCommand(
                     provider,
                     t.txnNo,
                     payNo,
                     amount,
-                    Set.of(
-                            com.yuanyuan.channel.payment.api.PaymentMethodType.CARD,
-                            com.yuanyuan.channel.payment.api.PaymentMethodType.APPLE_PAY,
-                            com.yuanyuan.channel.payment.api.PaymentMethodType.GOOGLE_PAY),
+                    wechat
+                            ? Set.of(com.yuanyuan.channel.payment.api.PaymentMethodType.WECHAT_PAY)
+                            : Set.of(
+                                    com.yuanyuan.channel.payment.api.PaymentMethodType.CARD,
+                                    com.yuanyuan.channel.payment.api.PaymentMethodType.APPLE_PAY,
+                                    com.yuanyuan.channel.payment.api.PaymentMethodType.GOOGLE_PAY),
                     setup.channelCustomerId(),
                     setup.channelPaymentMethodId(),
                     "ON_SESSION".equals(setup.setupFutureUsage())
@@ -345,7 +368,9 @@ class CheckoutPaymentService {
                     CaptureMode.AUTOMATIC,
                     null,
                     order.parentOrderNo,
-                    Map.of("parent_order_no", order.parentOrderNo)));
+                    Map.of("parent_order_no", order.parentOrderNo),
+                    wechat ? blankToNull(cmd.payerOpenId()) : null,
+                    cmd.clientType()));
         } catch (BizException e) {
             // 渠道没建成 PaymentIntent：本地尝试作废（不算买家付款失败，不计数）
             results.cancel(t.txnNo);
@@ -373,6 +398,27 @@ class CheckoutPaymentService {
         boolean statusOk =
                 "CREATED".equals(t.status) || "FAILED".equals(t.status) && !"RISK_BLOCKED".equals(t.failCode);
         return statusOk && STRIPE.equals(t.provider) && t.channelPaymentId != null && t.amount.compareTo(amount) == 0;
+    }
+
+    /** 本次微信支付应下发的前端动作：有付款人 openid 为 JSAPI，否则扫码（与接入包的建单规则一致）。 */
+    static String wechatActionType(StartPaymentCommand cmd) {
+        return blankToNull(cmd.payerOpenId()) != null ? "WECHAT_JSAPI" : "QR_CODE";
+    }
+
+    /** 可复用的微信支付尝试：CREATED、已建渠道单、同额、同一种前端动作、建单在 {@link #WECHAT_PREPAY_REUSE} 之内。 */
+    boolean wechatReusable(PayTransactionRow t, BigDecimal amount, String actionType) {
+        return WECHATPAY.equals(t.provider)
+                && "CREATED".equals(t.status)
+                && t.channelPaymentId != null
+                && t.clientSecretEnc != null
+                && actionType.equals(t.frontActionType)
+                && t.amount.compareTo(amount) == 0
+                && t.createdAt != null
+                && t.createdAt.isAfter(s.nowUtc().minus(WECHAT_PREPAY_REUSE));
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v;
     }
 
     /** 复用的尝试须与本次保存 / 使用的卡一致（PaymentIntent 的 customer、payment_method、setup_future_usage 创建后不再改）。 */

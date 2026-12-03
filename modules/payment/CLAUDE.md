@@ -154,4 +154,11 @@
 
 ## 中国站 C3-1b（变更 cn-#30）
 - 对账加微信支付：`ReconcileService.PROVIDERS` 含 `CheckoutPaymentService.WECHATPAY`；`ReconcileJob.lagDays` 对 wechatpay 取前两日（次日北京账单 UTC 次次日 02:00 才生成）；开关 `payment.reconcile.wechatpay`（V202612229660）。测试 `ReconcileJobTest#wechatPayReconcilesTwoDaysBack`
-- 收银台尚未放行 WECHAT_PAY（C3-1c：openid 由交易传入、start 前风控、漏回调兜底查询）
+- 收银台接入随 C3-1c（见下节）
+
+## 中国站 C3-1c（变更 cn-#31）
+- `StartPaymentCommand` 末尾加 `payerOpenId`、`clientType`（8 参构造器保留，toString 掩码 openid）；`PAY_WECHAT_PAYER_REQUIRED`（小程序缺 openid）
+- `CheckoutPaymentService`：放行 WECHAT_PAY（不支持保存支付方式），只请求 WECHAT_PAY、有 openid 才传渠道；复用 `wechatReusable`（CREATED、同额、同前端动作、建单 `WECHAT_PREPAY_REUSE` 110 分钟内）
+- 漏回调兜底：`PayTransactionMapper.findStale` 加 CREATED + 未提交确认 + 已建渠道单 + front_action_type ∈ (WECHAT_JSAPI, QR_CODE, APP_PARAMS) + updated_at 超阈值；`touchProcessing` 只放宽到这类 CREATED；`PaymentCompensation.queryOne` / `awaitsBuyerOnFrontAction`
+- 新 api `PaymentApi.syncByParentOrder`（默认方法同 queryByParentOrder）：最后一笔是等待买家操作的微信尝试时查一次渠道，`PayRedis` 节流 3 秒
+- 测试 `WechatCheckoutTest`；整链 app `CnSiteIntegrationTest#wechatPayStartsNativeOrJsapiAndRecoversAMissedCallback`

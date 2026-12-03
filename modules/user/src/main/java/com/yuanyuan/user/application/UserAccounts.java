@@ -209,6 +209,13 @@ class UserAccounts {
         return row == null ? null : row.userId;
     }
 
+    /** 用户在微信某端（AppID）的 openid；没有为 null（cn-#31）。 */
+    String openidOf(long userId, String appId) {
+        UserWechatOpenidRow row = openids.selectOne(
+                new QueryWrapper<UserWechatOpenidRow>().eq("user_id", userId).eq("app_id", appId));
+        return row == null ? null : row.openid;
+    }
+
     /** 记下微信某端 openid；已记过（同一用户）跳过，被别的用户占用时抛冲突。 */
     void linkOpenid(long userId, String app, String appId, String openid) {
         Long owner = userByOpenid(appId, openid);

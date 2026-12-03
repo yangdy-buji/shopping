@@ -49,8 +49,15 @@ class CheckoutController {
     private final CheckoutPageAssembler pages;
     private final TradeWeb web;
     private final FunnelRecorder funnel;
+    private final com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer;
 
-    CheckoutController(CheckoutApi checkout, CheckoutPageAssembler pages, TradeWeb web, FunnelRecorder funnel) {
+    CheckoutController(
+            CheckoutApi checkout,
+            CheckoutPageAssembler pages,
+            TradeWeb web,
+            FunnelRecorder funnel,
+            com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer) {
+        this.wechatPayer = wechatPayer;
         this.checkout = checkout;
         this.pages = pages;
         this.web = web;
@@ -154,7 +161,9 @@ class CheckoutController {
                     req.acceptedTermsVersions() == null ? List.of() : req.acceptedTermsVersions(),
                     req.captchaToken(),
                     Boolean.TRUE.equals(req.marketingSmsOptIn()),
-                    req.paymentMethod() == null ? null : req.paymentMethod().toConfirmation(),
+                    req.paymentMethod() == null
+                            ? null
+                            : wechatPayer.enrich(req.paymentMethod().toConfirmation(), userId, http),
                     TradeWeb.deviceId(http),
                     http.getRemoteAddr(),
                     http.getSession(false) == null

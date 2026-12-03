@@ -655,6 +655,9 @@ public class CheckoutApplicationService {
                     null,
                     "PAYMENT_METHOD_REQUIRED");
         }
+        if (req.paymentMethod().wechatPay()) {
+            return payWechat(req, token, bizCode);
+        }
         String payNo = null;
         try {
             PaymentMethodType method = methodOf(req.paymentMethod().methodType());
@@ -714,6 +717,73 @@ public class CheckoutApplicationService {
         } catch (BizException e) {
             // 订单已提交：支付失败不影响订单，买家可在 pay_deadline 前重新支付
             log.info("payment failed: parent={}, code={}", req.parentOrderNo(), e.code());
+            return new SubmitOrderView(
+                    req.parentOrderNo(),
+                    req.orderNos(),
+                    req.amount(),
+                    req.payDeadline(),
+                    token,
+                    payNo,
+                    "FAILED",
+                    null,
+                    e.code());
+        }
+    }
+
+    /**
+     * 微信支付（中国站 C3-1c，cn-#31）：没有服务端确认，start 即在微信建单并下发调起参数（JSAPI）或二维码（Native），买家此后随时可付；
+     * 所以风控在 start 之前按账号评估（与零元单同口径：账号、IP、设备，没有支付方式身份），BLOCK / 未过的 CHALLENGE 不下发。
+     * 按卡限购与营销按支付方式身份复核没有口径，不调用。返回 REQUIRES_ACTION 与下一步动作；结果以回调与查单为准，前端轮询支付结果。
+     */
+    private SubmitOrderView payWechat(PayRequest req, PayableToken token, String bizCode) {
+        String payNo = null;
+        try {
+            String verdict = zeroPayRisk(req);
+            if (!"ALLOW".equals(verdict)) {
+                log.info("wechat pay held by risk: parent={}, verdict={}", req.parentOrderNo(), verdict);
+                return new SubmitOrderView(
+                        req.parentOrderNo(),
+                        req.orderNos(),
+                        req.amount(),
+                        req.payDeadline(),
+                        token,
+                        null,
+                        "FAILED",
+                        null,
+                        "BLOCK".equals(verdict)
+                                ? UserError.RISK_BLOCKED.name()
+                                : UserError.RISK_CHALLENGE_REQUIRED.name());
+            }
+            PaymentApi.PaymentStartView start = payment.startPayment(new PaymentApi.StartPaymentCommand(
+                    req.requestId(),
+                    token,
+                    PaymentMethodType.WECHAT_PAY,
+                    null,
+                    false,
+                    req.clientIp(),
+                    req.sessionId(),
+                    bizCode,
+                    req.paymentMethod().payerOpenId(),
+                    req.paymentMethod().clientType()));
+            payNo = start.payNo();
+            String no = payNo;
+            tx.executeWithoutResult(st ->
+                    sql.setPayNo(req.parentOrderNo(), no, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
+            PaymentApi.FrontAction fa = start.frontAction();
+            boolean action = fa != null && fa.value() != null && !"NONE".equals(fa.type());
+            return new SubmitOrderView(
+                    req.parentOrderNo(),
+                    req.orderNos(),
+                    req.amount(),
+                    req.payDeadline(),
+                    token,
+                    payNo,
+                    action ? "REQUIRES_ACTION" : "PROCESSING",
+                    action ? fa.value() : null,
+                    null,
+                    action ? fa.type() : null);
+        } catch (BizException e) {
+            log.info("wechat pay start failed: parent={}, code={}", req.parentOrderNo(), e.code());
             return new SubmitOrderView(
                     req.parentOrderNo(),
                     req.orderNos(),
@@ -824,10 +894,19 @@ public class CheckoutApplicationService {
 
     /**
      * 迭代 2 只有卡：Apple Pay / Google Pay 是卡的钱包形态，一律按 CARD 发起（变更 iteration-2 #61）；迭代 5 切片 5E 追加 PAYPAL
-     * （confirmationRef 为已批准的 PayPal 订单号）。
+     * （confirmationRef 为已批准的 PayPal 订单号）；中国站 C3-1c 追加 WECHAT_PAY、ALIPAY（Apple Pay / Google Pay 仍按 CARD）。
      */
     static PaymentMethodType methodOf(String type) {
-        return "PAYPAL".equalsIgnoreCase(type) ? PaymentMethodType.PAYPAL : PaymentMethodType.CARD;
+        if ("PAYPAL".equalsIgnoreCase(type)) {
+            return PaymentMethodType.PAYPAL;
+        }
+        if ("WECHAT_PAY".equalsIgnoreCase(type)) {
+            return PaymentMethodType.WECHAT_PAY;
+        }
+        if ("ALIPAY".equalsIgnoreCase(type)) {
+            return PaymentMethodType.ALIPAY;
+        }
+        return PaymentMethodType.CARD;
     }
 
     /** 风控的支付方式身份类型（RiskApi.ATTR_PAYMENT_TYPE）：PayPal 为 PAYPAL（payer id），其余为 CARD（卡指纹，含钱包）。 */

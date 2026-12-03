@@ -239,7 +239,10 @@ final class OrderResponses {
         return null;
     }
 
-    /** 提交 / 重新支付的结果。payableToken 不下发给浏览器（只在服务端编排使用）。 */
+    /**
+     * 提交 / 重新支付的结果。payableToken 不下发给浏览器（只在服务端编排使用）。nextActionClientSecret 只在 3DS（CLIENT_SECRET）时有值；
+     * nextAction 为通用的下一步动作（type = CLIENT_SECRET / WECHAT_JSAPI / QR_CODE，中国站 C3-1c，cn-#31）。
+     */
     record SubmitResponse(
             String parentOrderNo,
             List<String> orderNos,
@@ -248,21 +251,30 @@ final class OrderResponses {
             String payNo,
             String paymentStatus,
             String nextActionClientSecret,
-            String failReason) {
+            String failReason,
+            NextAction nextAction) {
         static SubmitResponse of(CheckoutApi.SubmitOrderView v) {
-            return v == null
+            if (v == null) {
+                return null;
+            }
+            String type = v.nextActionClientSecret() == null
                     ? null
-                    : new SubmitResponse(
-                            v.parentOrderNo(),
-                            v.orderNos(),
-                            TradeMoney.of(v.payAmount()),
-                            v.payDeadline(),
-                            v.payNo(),
-                            v.paymentStatus(),
-                            v.nextActionClientSecret(),
-                            v.failReason());
+                    : v.nextActionType() == null ? "CLIENT_SECRET" : v.nextActionType();
+            return new SubmitResponse(
+                    v.parentOrderNo(),
+                    v.orderNos(),
+                    TradeMoney.of(v.payAmount()),
+                    v.payDeadline(),
+                    v.payNo(),
+                    v.paymentStatus(),
+                    "CLIENT_SECRET".equals(type) ? v.nextActionClientSecret() : null,
+                    v.failReason(),
+                    type == null ? null : new NextAction(type, v.nextActionClientSecret()));
         }
     }
+
+    /** 下一步动作：CLIENT_SECRET（Stripe handleNextAction）、WECHAT_JSAPI（wx.requestPayment 参数包 JSON）、QR_CODE（微信扫码链接）。 */
+    record NextAction(String type, String value) {}
 
     record SubmitResultResponse(String status, String parentOrderNo, SubmitResponse order, String abortReason) {}
 

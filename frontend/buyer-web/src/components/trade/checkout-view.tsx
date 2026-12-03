@@ -24,6 +24,7 @@ import { NEW_CARD, paymentMethodBody, SavedPaymentPicker, type PaymentChoice } f
 import { paypalApi, paypalConfig, paypalMethodBody, type PaymentOption, type PayPalConfig } from "@/lib/paypal";
 import { PayPalButton } from "./paypal-button";
 import { CardMinimumNotice, MethodTabs, type PayWith } from "./method-tabs";
+import { cardOffered, qrCodeOf, wechatMethodBody, wechatOffered, WechatPayNote, WechatQrPanel } from "./wechat-pay";
 import { useTranslations } from "next-intl";
 
 interface Summary {
@@ -66,7 +67,17 @@ export function CheckoutView({ sid }: { sid: string }) {
   // 应付 $0.01–$0.49：卡不可用（银行卡最低扣款），只给 PayPal 并说明；不改金额
   const optionsLoaded = !!payAmount && loadedOptions?.amount === payAmount;
   const noCard = cardUnavailable(payAmount, optionsLoaded ? loadedOptions?.options : null);
-  const method: PayWith = noCard ? "PAYPAL" : payWith;
+  // 微信支付（中国站 C3-1c）：路由给出时可选；没有卡时缺省选微信支付
+  const wechat = optionsLoaded && wechatOffered(loadedOptions?.options);
+  const card = !wechat || cardOffered(optionsLoaded ? loadedOptions?.options : null);
+  const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? "WECHAT_PAY" : payWith;
+  const available: PayWith[] = [
+    ...(card ? (["CARD"] as const) : []),
+    ...(paypal ? (["PAYPAL"] as const) : []),
+    ...(wechat ? (["WECHAT_PAY"] as const) : []),
+  ];
+  // 微信扫码（提交后服务端返回的 code_url 与父单号）
+  const [wechatQr, setWechatQr] = useState<{ codeUrl: string; parent: string } | null>(null);
 
   useEffect(() => {
     if (!payAmount || isZeroAmount(payAmount)) return;
@@ -181,6 +192,49 @@ export function CheckoutView({ sid }: { sid: string }) {
     }
   };
 
+  const payWechat = async () => {
+    if (!summary.payAmount) return;
+    setPaying(true);
+    setNotice(null);
+    try {
+      track("add_payment_info", { currency: summary.payAmount.currency ?? "CNY", value: amount(summary.payAmount.amount), payment_type: "WECHAT_PAY" });
+      const r = await tradeApi.submit(sid, {
+        expectVersion: page.version ?? 0,
+        submitToken: bar.submitToken ?? "",
+        expectedPayAmount: summary.payAmount,
+        paymentMethod: wechatMethodBody(),
+        captchaToken: challenge.token,
+      });
+      challenge.reset();
+      const codeUrl = qrCodeOf(r);
+      if (codeUrl && r.parentOrderNo) {
+        setWechatQr({ codeUrl, parent: r.parentOrderNo });
+        return;
+      }
+      router.push(`/checkout/result?parent=${encodeURIComponent(r.parentOrderNo ?? "")}`);
+    } catch (e) {
+      if (challenge.handle(e)) {
+        setNotice(t("challengeRequired"));
+      } else {
+        adopt(e);
+      }
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  if (wechatQr) {
+    return (
+      <div className="mx-auto max-w-md">
+        <WechatQrPanel
+          codeUrl={wechatQr.codeUrl}
+          parent={wechatQr.parent}
+          onDone={() => router.push(`/checkout/result?parent=${encodeURIComponent(wechatQr.parent)}`)}
+        />
+      </div>
+    );
+  }
+
   const pay = async () => {
     if (!payment.current || !summary.payAmount) return;
     setPaying(true);
@@ -241,9 +295,10 @@ export function CheckoutView({ sid }: { sid: string }) {
           ) : (
             <>
               {noCard && <CardMinimumNotice paypal={!!paypal} loaded={optionsLoaded} />}
-              {paypal && !noCard && <MethodTabs value={payWith} onChange={setPayWith} />}
-              {!noCard && (
-                <div hidden={method === "PAYPAL" && !!paypal}>
+              {available.length > 1 && !noCard && <MethodTabs value={method} onChange={setPayWith} available={available} />}
+              {method === "WECHAT_PAY" && wechat && <WechatPayNote />}
+              {!noCard && card && (
+                <div hidden={(method === "PAYPAL" && !!paypal) || (method === "WECHAT_PAY" && wechat)}>
                   <SavedPaymentPicker value={choice} onChange={setChoice} />
                   <div hidden={!!choice.savedMethodId}>
                     <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} saveCard={choice.saveCard} />
@@ -292,6 +347,13 @@ export function CheckoutView({ sid }: { sid: string }) {
             onApproved={payWithPayPal}
             onError={setNotice}
           />
+        ) : method === "WECHAT_PAY" && wechat ? (
+          <Button
+            className="w-full"
+            disabled={!bar.submittable || (challenge.required && !challenge.token)}
+            loading={paying}
+            onClick={payWechat}
+          >{t("pay")}</Button>
         ) : noCard ? (
           // 卡不可用且 PayPal 未就绪（未配置或加载中）：不能付款，原因见支付区说明
           <Button className="w-full" disabled>{t("pay")}</Button>

@@ -209,3 +209,9 @@
 
 ## 中国站 C3-1a（变更 cn-#29）
 - 站点设置末尾加 `minAmountHints`（站点币种的卡类下限，美国站 CARD / APPLE_PAY / GOOGLE_PAY → "0.50"，中国站空表）
+
+## 中国站 C3-1c（变更 cn-#31）
+- `auth/WechatPayer`：微信支付补发起端（X-Client-Type）与付款人 openid（小程序端按登录用户查小程序 AppID 下的 openid，丢弃买家带来的确认令牌）；`CheckoutController.submit`、`OrderController.pay` 经它
+- `SubmitResponse` 末尾加 `nextAction {type, value}`（nextActionClientSecret 只在 CLIENT_SECRET 时有值）；`payment-result?sync=true` → `PaymentApi.syncByParentOrder`
+- 前端 `components/trade/wechat-pay.tsx`（扫码面板，每 2 秒带 sync 查结果）；`MethodTabs` 加 `available`
+- 测试 `auth/WechatPayerTest`、`trade/SubmitResponseTest`

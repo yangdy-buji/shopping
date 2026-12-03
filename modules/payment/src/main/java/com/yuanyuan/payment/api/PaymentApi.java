@@ -35,6 +35,15 @@ public interface PaymentApi {
     PayOrderView queryByParentOrder(String parentOrderNo);
 
     /**
+     * 支付结果页主动查单（中国站 C3-1c，cn-#31）：支付单待支付、最后一笔尝试未终结且是没有服务端确认的前端动作（微信 JSAPI / 扫码）时，
+     * 向渠道查一次并按结果推进（回调丢失或未到时买家不用干等），同一尝试每 {@code 3} 秒最多查一次；查询失败不影响返回。
+     * 之后同 {@link #queryByParentOrder}。
+     */
+    default PayOrderView syncByParentOrder(String parentOrderNo) {
+        return queryByParentOrder(parentOrderNo);
+    }
+
+    /**
      * 交易关单前调用：未终结尝试先查询再取消，全部终结且未成功才关闭支付单并返回 CLOSABLE；已支付或仍有处理中（如 3DS 进行中）返回 PAYING。
      * 没有支付单（从未发起支付）也返回 CLOSABLE。幂等。
      */
@@ -144,9 +153,46 @@ public interface PaymentApi {
             boolean savePaymentMethod,
             String clientIp,
             String sessionId,
-            String bizCode) {
+            String bizCode,
+            String payerOpenId,
+            String clientType) {
         public StartPaymentCommand {
             bizCode = bizCode == null ? "" : bizCode;
+        }
+
+        /**
+         * 中国站 C3-1c（cn-#31）之前的形状：付款人 openid 与发起端为空。payerOpenId 为付款人在支付连接所用 AppID 下的 openid
+         * （交易经用户模块查好传入，买家不能自报），有值时微信支付走 JSAPI；clientType 为发起端 web / miniprogram / app。
+         */
+        public StartPaymentCommand(
+                String requestId,
+                PayableToken payableToken,
+                PaymentMethodType method,
+                Long savedMethodId,
+                boolean savePaymentMethod,
+                String clientIp,
+                String sessionId,
+                String bizCode) {
+            this(
+                    requestId,
+                    payableToken,
+                    method,
+                    savedMethodId,
+                    savePaymentMethod,
+                    clientIp,
+                    sessionId,
+                    bizCode,
+                    null,
+                    null);
+        }
+
+        /** openid 属于个人标识，不进日志。 */
+        @Override
+        public String toString() {
+            return "StartPaymentCommand[requestId=" + requestId + ", method=" + method + ", savedMethodId="
+                    + savedMethodId
+                    + ", bizCode=" + bizCode + ", payerOpenId=" + (payerOpenId == null ? null : "***") + ", clientType="
+                    + clientType + "]";
         }
     }
 

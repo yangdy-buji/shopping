@@ -1471,7 +1471,8 @@
       "payWith": "Pay with",
       "card": "Card",
       "cardMinimum": "Card payments need an order total of at least $0.50. Please pay with PayPal.",
-      "cardMinimumNoPayPal": "Card payments need an order total of at least $0.50, and PayPal isn''t available right now. Add more items to pay by card."
+      "cardMinimumNoPayPal": "Card payments need an order total of at least $0.50, and PayPal isn''t available right now. Add more items to pay by card.",
+      "wechatPay": "WeChat Pay"
     },
     "ordersView": {
       "yourOrders": "Your orders",
@@ -1627,6 +1628,13 @@
       "skip": "Skip",
       "thanks": "Thanks for letting us know.",
       "failed": "We couldn''t save your answer. Please try again."
+    },
+    "wechatPay": {
+      "note": "You’ll scan a QR code with WeChat to pay after placing the order.",
+      "scanToPay": "Scan to pay with WeChat",
+      "qrLabel": "WeChat Pay QR code",
+      "scanHint": "Open WeChat, tap Scan, and confirm the payment. This page updates when the payment goes through.",
+      "done": "I’ve paid"
     }
   },
   "ui": {

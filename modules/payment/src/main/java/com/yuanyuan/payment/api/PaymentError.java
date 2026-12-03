@@ -84,7 +84,10 @@ public enum PaymentError implements ErrorCode {
      */
     PAY_AMOUNT_BELOW_CARD_MINIMUM(
             ErrorCategory.BUSINESS_RULE,
-            "Card payments need an order total of at least $0.50. Please pay with PayPal.");
+            "Card payments need an order total of at least $0.50. Please pay with PayPal."),
+    /** 小程序里用微信支付却查不到付款人 openid（没在该小程序登录过）：请买家重新登录小程序（中国站 C3-1c，cn-#31）。 */
+    PAY_WECHAT_PAYER_REQUIRED(
+            ErrorCategory.BUSINESS_RULE, "Please sign in with WeChat again before paying with WeChat Pay.");
 
     private final ErrorCategory category;
     private final String message;
