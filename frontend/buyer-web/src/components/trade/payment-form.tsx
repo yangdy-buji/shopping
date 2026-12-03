@@ -36,6 +36,9 @@ export const PaymentForm = forwardRef<PaymentHandle, { amount: string; currency?
         mode: "payment",
         amount: cents,
         currency: currency.toLowerCase(),
+        // 只收卡（Apple Pay / Google Pay 是卡的形态）：与服务端 allowed_payment_method_types=[card] 一致。不写则按 Dashboard 的
+        // “自动支付方式”展示 Klarna、Cash App 等，Stripe 也会拒绝把这样收集的令牌确认到限定了类型的 PaymentIntent
+        paymentMethodTypes: ["card"],
         paymentMethodCreation: "manual",
         ...(saveCard ? { setupFutureUsage: "on_session" as const } : {}),
       }}

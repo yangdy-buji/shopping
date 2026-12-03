@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  dev 的 Stripe 沙盒事件转发（stripe listen → localhost:8000/webhooks/payment/stripe/stripe-vsmall；docs/runbook/stripe-test-mode.md §1）。
+  登录后自启；异常退出时 30 秒后重启；secrets 未配置沙盒时脚本退出 0，不再拉起。
+  凭证由 stripe-listen.sh 从 ~/.config/yuanyuan/dev.secrets 读取，本文件不含任何密钥。
+  模板：__HOME__ 由 install-stripe-listen.sh 替换后装到 ~/Library/LaunchAgents（不要手工复制本文件）。
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.yuanyuan.stripe-listen</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__HOME__/.local/share/yuanyuan/stripe-listen.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>__HOME__</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/stripe-listen.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/stripe-listen.log</string>
+</dict>
+</plist>

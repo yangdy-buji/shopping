@@ -276,7 +276,7 @@
 | 优先级 | 事项 | 怎么做 / 解锁什么 |
 | --- | --- | --- |
 | P0 | **GitHub Actions** | 仓库现为 yangdy-buji/shopping。确认账号的托管分钟数与账单（见运维待办）后在 main 重跑 CI，首跑 e2e-nightly 与 Lighthouse。Dependabot 的升级 PR（含旧 #2 #5 #8 #9 #11）要重新评估。停摆期间一直用本地门禁替代 |
-| P0 | **Stripe 测试 key** | 真实复演、日对账、3DS 回归、Stripe Tax 核对。步骤 `docs/runbook/stripe-test-mode.md` |
+| P0 | **Stripe 测试 key** | **已到位（2026-12-02）**：沙盒 “VOYAGESEEK LLC sandbox”（`acct_1UiJwb…`）的 key 在 `~/.config/yuanyuan/stripe-test.secrets` 并已写入 dev.secrets，Stripe Tax 已开通（CA / CO / NJ / TX 测试登记），转发服务 `com.yuanyuan.stripe-listen` 常驻；dev 已切到沙盒，自签 Stripe webhook 的演示脚本在 dev 上预期失败（先按 runbook §4 切回）。剩余：真实复演、日对账、3DS 回归、PAYMENT_ACTION_REQUIRED 复跑、Stripe Tax 交易核对。步骤 `docs/runbook/stripe-test-mode.md` |
 | P0 | **生产目标与 live 密钥**（Stripe、EasyPost、SES） | 压测、数据初始化、生产冒烟都依赖它。建议首发单台 Docker 主机 + 托管 MySQL / Redis。`docs/runbook/prod-docker.md`、`data-init.md` |
 | P0 | **律师审阅**（含 DMCA 指定代理人登记） | 清单 `docs/legal/review-checklist.md`，事项见附录 A 与 D1。代理人须在美国版权局登记后才有避风港保护，登记后在后台 CMS 改政策页（政策页已进 CMS） |
 | P0 | **VS Mall 改版图片授权**（2026-11-11 新增） | 买家站首屏 `frontend/buyer-web/public/brand/home.webp`、服饰故事区 `apparel.webp`，以及 dev 演示数据的 12 张商品图，均取自官网 voyageseekllc.com，官网自注“Representative photo of a similar item”（同类商品示意图）。**正式上线前确认授权或换成实拍图**（后台商品编辑换图；品牌图替换 `public/brand/` 后重新构建买家站镜像） |

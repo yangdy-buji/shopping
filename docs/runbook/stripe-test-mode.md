@@ -2,6 +2,24 @@
 
 > **平台 SPI 计划 M5 之后**：渠道由接入包调用；MC（2026-11-21）起旧实现与切换开关 `spi.cutover.payment` 已删除，只有接入包一条路径。接入包的连接（`stripe-vsmall`、`paypal-vsmall`，`application.yml` 的 `shop.biz.connections`）的凭证与 base-url 直接取自下面这些环境变量对应的配置 `shop.channel.stripe.*` / `shop.channel.paypal.*`，所以切换测试模式的操作不变：改这里的变量即可。复演只跑接入包一遍（原「开关翻成 0 再跑一遍」随 MC 取消）。
 
+> **现状（2026-12-02）**：dev 已切到 Stripe **沙盒** “VOYAGESEEK LLC sandbox”（账号 `acct_1UiJwb…`）；staging 仍是 stripe-mock。
+> 沙盒已开通 Stripe Tax：总部地址用沙盒测试地址（San Francisco, CA）、默认商品类目 General – Tangible Goods（`txcd_99999999`）、
+> 测试登记 CA / CO / NJ / TX（未填税号，列表显示 “Needs attention” 是因为没接 Stripe 的订阅 / 发票 / 付款链接，不影响 Tax Calculation API）。
+> 转发服务 `com.yuanyuan.stripe-listen`（launchd）常驻。dev 上自签 Stripe webhook 的演示脚本（`scripts/demo/iteration-2.py`、`iteration-3.py`、`iteration-5/*.py`、`iteration-6/*.py` 等读 `STRIPE_WEBHOOK_SECRET` 的）预期不再适用（见文末“注意”），要跑就先切回（§4）。
+
+### 测试模式与沙盒：key、Tax、CLI 必须来自同一个环境
+
+同一个 Stripe 登录下有两种测试环境，**都发 `sk_test_` / `pk_test_` 前缀的 key**，前缀分不出来：
+
+| | 测试模式（Test mode） | 沙盒（Sandbox） |
+| --- | --- | --- |
+| 数量 | 每个账号一个，挂在正式账号下（本账号 `acct_1UiPKx…`） | 可建多个，各自独立账号（本项目用 `acct_1UiJwb…`） |
+| 设置 | 部分与正式环境共用 | 设置、数据、key 全部独立 |
+
+本项目用**沙盒**。API key、Stripe Tax 配置、`stripe listen` 必须同属一个环境，否则计税为 0 或 webhook 验签失败。
+核对 key 所属账号：`stripe get /v1/account --api-key "$STRIPE_API_KEY"`（或 curl 带 Bearer 头） 看 `id`。
+Dashboard 左上角账号菜单 → Switch sandbox 切换环境；在 App 内置浏览器里点 Copy key 会失败（面板不能写系统剪贴板），用平时的浏览器复制。
+
 开发期 dev / staging 对接 stripe-mock（Stripe 官方模拟服务，无状态、返回固定样例），webhook 由演示脚本用签名密钥自签（设计变更 iteration-2 决定 #1）。
 用户提供 Stripe **测试模式** key 后按本页切换，在真实测试环境跑退出演示。只用测试模式（sk_test / pk_test），不要放 live key。
 
@@ -16,15 +34,24 @@
 
 ## 1. 用 Stripe CLI 把事件转发到本机
 
-dev 的买家站网关（8000）转发 `/webhooks/` 到后端 web；staging 为 9000。
+dev 的买家站网关（8000）转发 `/webhooks/` 到后端 web；staging 为 9000。支付回调地址用 `/webhooks/payment/stripe/stripe-vsmall`（旧地址 `/webhooks/stripe` 为别名）。
 
 ```bash
-brew install stripe/stripe-cli/stripe
-stripe login                                    # 浏览器确认，选择测试模式的账号
-stripe listen --forward-to localhost:8000/webhooks/stripe \
-  --events payment_intent.succeeded,payment_intent.processing,payment_intent.payment_failed,payment_intent.canceled,charge.refunded,refund.created,refund.updated,refund.failed
-# 输出 “Ready! Your webhook signing secret is whsec_…” —— 记下这个值；保持该进程运行
+brew install stripe-cli                         # Homebrew 官方仓库；不需要 stripe/stripe-cli tap
+# 签名密钥：用沙盒的 secret key 直接取，不用 stripe login（login 可能选到别的测试环境，且会过期）。
+# 同一个 key 取到的 whsec 固定不变，写进 secrets 文件（不要打印到终端或聊天）：
+STRIPE_API_KEY=sk_test_… stripe listen --print-secret
 ```
+
+常驻转发用 launchd 服务（登录后自启、异常退出 30 秒后重启；凭证从 `~/.config/yuanyuan/dev.secrets` 读，key 经环境变量传给 CLI，不出现在 plist 与 `ps` 里）：
+
+```bash
+deploy/launchd/install-stripe-listen.sh            # 安装并启动
+deploy/launchd/install-stripe-listen.sh --status   # 状态与最近日志（~/Library/Logs/stripe-listen.log，权限 600：启动行含 whsec）
+deploy/launchd/install-stripe-listen.sh --remove   # 切回 stripe-mock 时卸载
+```
+
+dev.secrets 未配置沙盒（`STRIPE_BASE_URL` 不是 `https://api.stripe.com`）或 key 不是 `sk_test_` / `rk_test_` 时，服务直接退出、不转发。
 
 ## 2. 写入 secrets 并重新部署
 
@@ -71,11 +98,12 @@ Stripe Tax 不可用或超时时仍按州基础税率降级收单并打标（决
 
 ## 4. 切回 stripe-mock
 
-删除 secrets 文件里的 `STRIPE_BASE_URL`、`STRIPE_API_KEY`、`STRIPE_PUBLISHABLE_KEY` 三行，把 `STRIPE_WEBHOOK_SECRET` 换回任意 `whsec_` 随机值（或删掉该行让部署脚本重新生成），
+执行 `deploy/launchd/install-stripe-listen.sh --remove`；删除 secrets 文件里 `# --- Stripe 沙盒 ---` 块中的 `STRIPE_BASE_URL`、`STRIPE_API_KEY`、`STRIPE_PUBLISHABLE_KEY` 三行（沙盒 key 另存在 `~/.config/yuanyuan/stripe-test.secrets`，切换前的 dev.secrets 备份为 `dev.secrets.bak-20261202-stripe-mock`），把 `STRIPE_WEBHOOK_SECRET` 换回任意 `whsec_` 随机值（或删掉该行让部署脚本重新生成），
 关闭 `tax.stripe` 开关，重新部署。compose 的默认值即 stripe-mock（`STRIPE_BASE_URL=http://stripe-mock:12111`、`STRIPE_API_KEY=sk_test_123`）。
 
 ## 注意
 
 - 日志、事件、链路中不出现卡信息：卡号只进 Stripe（Payment Element 生成 ConfirmationToken），后端只存品牌、尾号与支付方式身份哈希
 - stripe-mock 阶段同步确认一律为固定样例（失败），失败计数会累加（变更 #104）；真实测试环境不受影响
+- dev 接沙盒期间，自签 Stripe webhook 的演示步骤（PaymentIntent 由脚本伪造、沙盒里不存在）预期失败，不是回归；跑这些脚本前先切回 stripe-mock（§4）。只走 PayPal 模拟的脚本不受影响
 - 不要把 sk_test / whsec 写进仓库、Issue、PR 描述或聊天记录；轮换：Dashboard → Developers → API keys → Roll key，然后更新 secrets 文件并重新部署
