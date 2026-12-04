@@ -25,6 +25,8 @@ class ReturnToSenderReasonsTest {
                 "return_to_sender/incorrect_address  | Return to Sender                                   | ADDRESS",
                 "return_to_sender/insufficient_address | Return to Sender                                 | ADDRESS",
                 // status_detail 只是通用的 return：看 USPS 等承运商的退回原因文字
+                // EasyPost 测试模式 EZ5000000005 的真实退回轨迹（2026-12-03 用测试 key 核实，checklist F1）
+                "return_to_sender/return | Address Does Not Exist - Returning to Sender                   | ADDRESS",
                 "return_to_sender/return | Return to Sender - Insufficient Address                        | ADDRESS",
                 "return_to_sender/return | Return to Sender: No Such Number                               | ADDRESS",
                 "return_to_sender/return | Return to Sender - Not Deliverable as Addressed - Unable to Forward | ADDRESS",

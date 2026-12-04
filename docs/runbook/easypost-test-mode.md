@@ -2,7 +2,30 @@
 
 开发期还没有 EasyPost 账号和 key，dev / staging 先对接本地模拟服务 easypost-mock（`deploy/docker/easypost-mock`，接口清单见同目录 README）。轨迹 webhook 由模拟服务按 EasyPost 的签名方式自签，投递到网关的 `/webhooks/logistics/easypost`（迭代 3 用户决定 #1）。
 
-用户提供 EasyPost **测试模式** API key（`EZTK…`）后，按本页切换。只用测试 key，不要放生产 key（`EZAK…`）。测试模式买的面单不扣费，也不会真的寄出。
+用户提供 EasyPost **测试模式** API key（`EZTK…`）后，按本页切换。
+
+## 当前状态（2026-12-03）
+
+- **dev 已切到 EasyPost 测试模式**：账号 VoyageSeek LLC（免费账号，未绑卡、未开生产模式）；测试 key 在 Roo 凭证库 `vk_b2705bc0…`（site easypost.com），已写进 `~/.config/yuanyuan/dev.secrets` 的 `# --- EasyPost 测试模式 ---` 块（`EASYPOST_BASE_URL`、`EASYPOST_API_KEY`、`EASYPOST_LABEL_FETCH_BASE_URL=`）；切换前备份 `dev.secrets.bak-20261203-easypost-mock`。staging 仍是 easypost-mock。
+- **webhook 未登记**：还没有公网隧道，轨迹靠 worker 的轮询兜底（`TrackingService.poll`，比 webhook 慢）。登记 webhook 时按第 1 步做，并把 `EASYPOST_WEBHOOK_SECRET` 换成登记时的值。
+- 地址校验仍是本地桩（`ADDRESS_VERIFIER` 未设）；切到 `easypost` 后，E2E 脚本里的虚构地址可能校验不过。
+- 切换前用模拟服务打的面单（库里 `provider_shipment_id` 是 mock 生成的）在真实 EasyPost 查不到，轮询这些包裹会记 `tracking poll failed`，属预期，不用排查。
+
+### dev 验证记录（2026-12-03，部署 `4e052dab`）
+
+脚本 `~/.cache/shop-easypost/verify_easypost_dev.py`（复用 `scripts/demo/e2e/payment_flows.py`；PayPal 仍是模拟服务，冷静期临时调成 1 分钟，结束后恢复）7 / 7 通过：
+
+- worker 自动打单走真实 EasyPost：USPS GroundAdvantage，`provider_shipment_id` 为 `shp_…`，面单文件在 EasyPost 的 S3，邮资 $6.46，自付款起约 90–110 秒；扫码出库后订单 SHIPPED。
+- 后台作废面单：包裹 VOIDED、`void_status` = SUBMITTED（EasyPost 退费异步，之后变 refunded / rejected）。
+- 合并打印面单：后端从 EasyPost 主机下载面单生成 PDF（`EASYPOST_LABEL_FETCH_BASE_URL` 为空即可）。
+- **地址必须真实**：EasyPost 买面单时会校验地址，演示脚本里的虚构地址（“1 Main St, Edison NJ”、“N Glenarm Pl, Denver”）返回 422 `ADDRESS.VERIFY.FAILURE`，系统按 ADDRESS_INVALID 留在打单异常队列（行为正确）。dev 上要走到打单，仓库与收货地址都用真实地址，例如仓库 388 Townsend St, San Francisco, CA 94107，收货 417 Montgomery St Floor 5, San Francisco, CA 94104。现有 E2E 脚本（iteration-3、payment_flows 的 L05 等）用的是虚构地址，在 dev 上会卡在打单，跑它们之前按第 4 节切回 easypost-mock。
+- 轨迹：没有 webhook 时只能靠轮询兜底（每 6 小时，且只查 24 小时无新轨迹的包裹），测试面单的模拟轨迹要等很久才进系统；要验证轨迹与签收，先登记 webhook（第 1 步）。
+
+### 用测试 key 核实到的事实
+
+- 测试模式询价（SF→SF，1 lb）返回 USPS（GroundAdvantage / Priority / Express）与 **FedExDefault**（EasyPost 自带的 FedEx 账户，carrier 名是 `FedExDefault`，不是 `FedEx`）；**UPS 未启用**，要用须在 Dashboard → Carriers 开。接入包 `CARRIERS` 只认 USPS、UPS，所以现阶段只会买到 USPS。
+- `GET /v2/carrier_accounts` 在测试模式返回 `MODE.UNAUTHORIZED`（要生产 key），查承运商账户只能看 Dashboard。
+- 官方测试运单号的真实轨迹：`EZ5000000005` 为 `return_to_sender/return`，文字 “Address Does Not Exist - Returning to Sender”（原映射判为 OTHER，已补，checklist F1）；`EZ6000000006` 为 `failure/transit_exception` “Dead Mail”；`EZ4000000004` 为 `delivered/arrived_at_destination`。只用测试 key，不要放生产 key（`EZAK…`）。测试模式买的面单不扣费，也不会真的寄出。
 
 ## 需要用户提供 / 在 EasyPost Dashboard 完成
 
