@@ -5,6 +5,7 @@ import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import {
   feeRules,
+  inclusiveRates,
   JsonTableEditor,
   registeredStates,
   stateList,
@@ -262,6 +263,7 @@ export function TaxConfigPage() {
   const freight = useSetting(settings, "tax.fallback.freight-taxable-states");
   const fees = useSetting(settings, "tax.regulatory-fee.rules");
   const zips = useSetting(settings, "tax.fallback.zip-rates");
+  const cnRates = useSetting(settings, "tax.cn-inclusive.rates");
   const saveTable = (item: TaxSettingItem, value: string) =>
     modal.confirm({
       title: t("修改 {{key}}？", { key: item.key }),
@@ -396,6 +398,23 @@ export function TaxConfigPage() {
             ),
           },
           { key: "codes", label: t("税码映射"), children: <TaxCodeMappings /> },
+          {
+            // 中国站价内含税（cn-#37；后台页 C4-2d1，cn-#46）：美国站不用，留空即可
+            key: "cn-inclusive",
+            label: t("价内税税率（中国站）"),
+            children: (
+              <JsonTableEditor
+                item={cnRates}
+                columns={[
+                  { field: "code", title: t("税收分类编码"), width: 260, placeholder: "1090511010000000000" },
+                  { field: "rate", title: t("税率 %"), width: 120, placeholder: "13" },
+                ]}
+                {...inclusiveRates}
+                onSave={saveTable}
+                hint={t("中国站商品价格已含税，按这里的税率拆出价内税额并开票。编码填类目 / 产品上配置的税收分类编码，运费填 SHIPPING。不设缺省税率：没配税率的税码不能上架、不能结算。税率取决于一般纳税人或小规模纳税人，请按会计确认的口径填写。")}
+              />
+            ),
+          },
         ]}
       />
     </Card>

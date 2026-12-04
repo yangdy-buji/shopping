@@ -53,6 +53,8 @@ export const MENU: MenuNode[] = [
       icon: <ShoppingCartOutlined />,
       children: [
         { key: "orders", label: t("订单查询"), path: "/orders", permission: "trade:order:read" },
+        // 中国站电子发票人工处理（C4-2d1，cn-#46）
+        { key: "invoices", label: t("电子发票"), path: "/trade/invoices", permission: "trade:order:read" },
         { key: "shipping-center", label: t("发货中心"), path: "/fulfillment/shipping", permission: "fulfillment:ship" },
         { key: "work-orders", label: t("服务工单"), path: "/fulfillment/work-orders", permission: "fulfillment:service:dispatch" },
         { key: "technician", label: t("技师工单"), path: "/fulfillment/technician", permission: "fulfillment:service:technician" },
@@ -238,6 +240,8 @@ export const MENU: MenuNode[] = [
         { key: "refund-exceptions", label: t("退款异常"), path: "/payment/refund-exceptions", permission: "payment:refund:exception" },
         { key: "disputes", label: t("拒付"), path: "/payment/disputes", permission: "payment:dispute" },
         { key: "payment-reconcile", label: t("渠道对账"), path: "/payment/reconcile", permission: "payment:read" },
+        // 中国站小程序发货信息上传失败列表（C4-2d1，cn-#46）
+        { key: "shipping-uploads", label: t("小程序发货信息上传"), path: "/payment/shipping-uploads", permission: "payment:read" },
       ],
     },
     {

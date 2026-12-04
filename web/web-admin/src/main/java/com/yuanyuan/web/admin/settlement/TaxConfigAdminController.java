@@ -48,7 +48,9 @@ class TaxConfigAdminController {
             "tax.fallback.freight-taxable-states",
             "tax.fallback.nontaxable-tax-codes",
             "tax.regulatory-fee.rules",
-            "tax.nexus.thresholds");
+            "tax.nexus.thresholds",
+            // 中国站价内含税税率表（cn-#37；后台页 C4-2d1，cn-#46）
+            com.yuanyuan.common.config.InclusiveTaxRates.KEY);
 
     private static final java.util.regex.Pattern TAX_CODE = java.util.regex.Pattern.compile("^txcd_\\d{8}$");
 

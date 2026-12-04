@@ -20,6 +20,8 @@ class TaxSettingsValidatorTest {
                 "tax.nexus.thresholds|{\"defaultSales\":\"100000\",\"defaultOrders\":200,\"states\":{\"CA\":{\"sales\":\"500000\"}}}",
                 "tax.fallback.freight-taxable-states|NY, TX",
                 "tax.fallback.enabled|true",
+                "tax.cn-inclusive.rates|1090511010000000000=0.13,SHIPPING=0.09",
+                "tax.cn-inclusive.rates|''",
             })
     void accepts(String key, String value) {
         assertThatCode(() -> TaxSettingsValidator.validate(key, value)).doesNotThrowAnyException();
@@ -43,6 +45,10 @@ class TaxSettingsValidatorTest {
                 "tax.nexus.thresholds|{\"nearRatio\":\"0.8\"}",
                 "tax.nexus.thresholds|{\"defaultSales\":\"1\",\"nearRatio\":\"2\"}",
                 "tax.fallback.freight-taxable-states|New York",
+                "tax.cn-inclusive.rates|=0.13",
+                "tax.cn-inclusive.rates|1090511010000000000=0.3",
+                "tax.cn-inclusive.rates|SHIPPING=abc",
+                "tax.cn-inclusive.rates|SHIPPING",
             })
     void rejects(String key, String value) {
         assertThatThrownBy(() -> TaxSettingsValidator.validate(key, value)).isInstanceOf(BizException.class);

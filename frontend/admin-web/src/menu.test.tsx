@@ -55,6 +55,7 @@ const BEFORE_REGROUP: [string, string | null, string | null][] = [
   ["/chat/desk", "chat:agent|chat:manage", "chat:agent|chat:manage"],
   ["/chat/settings", "chat:manage", "chat:manage"],
   ["/orders", "trade:order:read", "trade:order:read"],
+  ["/trade/invoices", "trade:order:read", "trade:order:read"],
   ["/fulfillment/shipping", "fulfillment:ship", "fulfillment:ship"],
   ["/fulfillment/freight-templates", "fulfillment:setting", "fulfillment:setting"],
   ["/fulfillment/settings", "fulfillment:setting", "fulfillment:setting"],
@@ -91,6 +92,7 @@ const BEFORE_REGROUP: [string, string | null, string | null][] = [
   ["/payment/reconcile", "payment:read", "payment:read"],
   ["/payment/disputes", "payment:dispute", "payment:dispute"],
   ["/payment/refund-exceptions", "payment:refund:exception", "payment:refund:exception"],
+  ["/payment/shipping-uploads", "payment:read", "payment:read"],
   ["/buyers", "user:read", "user:read"],
   ["/risk", "risk:manage", "risk:manage"],
   ["/settlement/tax", "tax:config", "tax:config"],
@@ -138,7 +140,7 @@ describe("菜单重新分组（变更 iteration-5 #802）", () => {
       ["平台配置", "系统设置"],
     ]);
     const labels = (key: string) => sub(MENU, key)!.children!.map((c) => c.label);
-    expect(labels("trade")).toEqual(["订单查询", "发货中心", "服务工单", "技师工单", "核销台", "凭证池", "运费模板", "物流与发货设置", "门店管理", "服务商管理", "服务商品配置"]);
+    expect(labels("trade")).toEqual(["订单查询", "电子发票", "发货中心", "服务工单", "技师工单", "核销台", "凭证池", "运费模板", "物流与发货设置", "门店管理", "服务商管理", "服务商品配置"]);
     expect(labels("cs")).toEqual(["客服队列", "售后处理", "投诉与举报", "赔付单", "队列与时限"]);
     expect(labels("product")).toEqual(["商品管理", "价格管理", "商品审核", "发品提交记录", "商品巡检", "评价管理", "召回单", "类目与属性", "标签与扩展属性", "合规规则库"]);
     expect(labels("warehouse")).toEqual(["库存", "仓库管理", "选仓规则"]);
@@ -149,7 +151,7 @@ describe("菜单重新分组（变更 iteration-5 #802）", () => {
     expect(labels("supply")).toEqual(["采购单看板", "异常工单", "人工采购单", "货源选品", "商品绑定", "供应商与连接", "承运商映射", "连接健康", "供应商索赔", "资金对账"]);
     expect(labels("selection")).toEqual(["今日推荐", "热度来源", "上架复盘", "AI 采纳率与命中率"]);
     expect(labels("finance")).toEqual(["账本查询", "财务报表", "每日对账", "税务配置"]);
-    expect(labels("payment")).toEqual(["支付与退款", "退款异常", "拒付", "渠道对账"]);
+    expect(labels("payment")).toEqual(["支付与退款", "退款异常", "拒付", "渠道对账", "小程序发货信息上传"]);
     expect(labels("risk")).toEqual(["用户与风控", "买家账号"]);
     expect(labels("platform")).toEqual(["扩展与接入", "自动化级别", "AI 花费"]);
     expect(labels("system")).toEqual(["员工账号", "角色与权限", "审计日志", "参数与功能开关", "定时任务", "隐私与同意", "同意层", "发品协议 API Key", "发品技能包", "交易流程查看"]);
@@ -178,7 +180,7 @@ describe("filterMenu", () => {
   it("shows only menus the staff has permission for", () => {
     const menu = filterMenu(MENU, new Set(["trade:order:read"]));
     expect(tops(menu).map((m) => m.key)).toEqual(["dashboard", "trade"]);
-    expect(sub(menu, "trade")?.children?.map((c) => c.key)).toEqual(["orders"]);
+    expect(sub(menu, "trade")?.children?.map((c) => c.key)).toEqual(["orders", "invoices"]);
   });
 
   it("shows the price page under 商品 with product:price", () => {
@@ -266,7 +268,7 @@ describe("filterMenu", () => {
 
   it("shows 支付与退款 and 渠道对账 under 资金与风控 / 支付 with payment:read", () => {
     const menu = filterMenu(MENU, new Set(["payment:read"]));
-    expect(paths(menu, "payment")).toEqual(["/payment/ops", "/payment/reconcile"]);
+    expect(paths(menu, "payment")).toEqual(["/payment/ops", "/payment/reconcile", "/payment/shipping-uploads"]);
   });
 
   it("shows 拒付 under 资金与风控 / 支付 with payment:dispute", () => {
