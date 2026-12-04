@@ -6,11 +6,11 @@
 
 用户提供 PayPal **沙箱**（Sandbox）REST 应用凭证后，按本页切换。只用沙箱凭证，不要放 Live 凭证。沙箱交易不产生真实资金。
 
-## 当前状态（2026-12-03）
+## 当前状态（2026-12-04）
 
 - **dev 已切到 PayPal 沙箱**：沙箱 REST 应用 VoyageSeek Test（`APP-89K17667FT3269830`，绑定沙箱商家 store@vsmall.cc；沙箱买家 buyer@vsmall.cc），说明见 Roo 出海空间文档 D14；应用 Secret 在 Roo 凭证库 `vk_2418f498…`，买家 / 商家登录密码 `vk_9f3a…` / `vk_03c5…`。已写进 `~/.config/yuanyuan/dev.secrets` 的 `# --- PayPal 沙盒 ---` 块（`PAYPAL_BASE_URL`、`PAYPAL_CLIENT_ID`、`PAYPAL_CLIENT_SECRET`、`PAYPAL_ENVIRONMENT=sandbox`）；切换前备份 `dev.secrets.bak-20261203-paypal-mock`。staging 仍是 paypal-mock。
 - **webhook 已登记**：沙箱应用 VoyageSeek Test 上登记了 webhook，URL `https://hooks-dev.vsmall.cc/webhooks/payment/paypal/paypal-vsmall`（dev 命名隧道 `shop-dev-hooks-tunnel`，只放行 `/webhooks/`、直连 dev 后端，见 `docs/runbook/easypost-test-mode.md`），订阅第 1 步那 11 个事件；Webhook ID `2MV39643PN191211E` 写在 dev.secrets 的 `PAYPAL_WEBHOOK_ID`。改 URL 用 `PATCH /v1/notifications/webhooks/{id}`（op replace `/url`），ID 不变、不用重新部署。
-- **应用未开 Transaction Search**：沙箱 token 的 scope 里没有 `reporting`，渠道对账与 `iteration-5/paypal.py` 的对账步骤会失败。要在开发者后台 Apps & Credentials → VoyageSeek Test → Features 勾选 Transaction search。Disputes、Webhooks、Refund 的 scope 已有。
+- **Transaction Search 已开（2026-12-04）**：开发者后台 Apps & Credentials → VoyageSeek Test → Features 勾选 Transaction search 并保存（开发者后台要用正式 PayPal 账户登录，由用户本人登录）。保存后约 50 分钟新 token 的 scope 才出现 `reporting`；平台的 OAuth token 缓存在进程内（`SpiInvoker` 的 `InMemoryTokenCache`，接入包只在 401 时换新），权限变更后要 `docker restart shop-web-1 shop-worker-1` 才会用上新 scope，否则对账报 403 NOT_AUTHORIZED、后台显示渠道不可用。检查脚本 `~/.cache/shop-paypal/ts_check.py`。
 - 切换前用模拟服务产生的 PayPal 交易（库里的订单号 / capture id 是 mock 生成的）在沙箱查不到，对它们退款或对账会失败，属预期。
 - `scripts/demo/iteration-5/paypal.py` 依赖模拟服务的批准接口，dev 上跑它先按第 6 节切回 paypal-mock。
 
@@ -28,7 +28,14 @@
 ### 用沙箱核实到的事实
 
 - 建单（`POST /v2/checkout/orders`，带 `payment_source.paypal.experience_context`）后订单状态是 **`PAYER_ACTION_REQUIRED`**，不是 `CREATED`；批准链接 rel 为 `payer-action`。后端没有按 `CREATED` 判断，不影响流程。
-- #117 六项（`docs/design-changes/iteration-5.md`）进展：⑤ **已核实**——verify-webhook-signature 对原文逐字节拼接的做法在沙箱真实 webhook 上验签通过；① 部分核实——成功的退款推送 `PAYMENT.CAPTURE.REFUNDED`（部分退款也是这个事件名），`PAYMENT.REFUND.PENDING / FAILED` 与 `PAYMENT.CAPTURE.REVERSED` 未触发；②④ 已核实（见下节）；③ 要应用开 Transaction Search；⑥（金额上限与可退期限）沙箱不体现真实限额，以 PayPal 文档与 Live 账号为准。
+- #117 六项（`docs/design-changes/iteration-5.md`）进展：⑤ **已核实**——verify-webhook-signature 对原文逐字节拼接的做法在沙箱真实 webhook 上验签通过；① 部分核实——成功的退款推送 `PAYMENT.CAPTURE.REFUNDED`（部分退款也是这个事件名），`PAYMENT.REFUND.PENDING / FAILED` 与 `PAYMENT.CAPTURE.REVERSED` 未触发；②④ 已核实（见下节）；③ 部分核实——Transaction Search 已可查（见下节“对账核实”），平台日对账整日匹配待跑；⑥（金额上限与可退期限）沙箱不体现真实限额，以 PayPal 文档与 Live 账号为准。
+
+### 对账核实（2026-12-04）
+
+- 沙箱 Transaction Search 实际返回的事件码：收款 `T0006`（状态 S，`fee_amount` 为负）、退款 `T1107`（状态 S，`paypal_reference_id` 指向原 capture，`invoice_id` 是平台退款单号，部分退款没有退手续费）、争议冻结 `T1110`（状态 **P**）与释放 `T1111`（状态 **D**）、沙箱账户充值 `T1900`（与平台无关）。
+- 接入包只取状态 S 的明细，所以 T1110 / T1111 不进对账（`PayPalJson.settlementLine` 注释写的“记 ADJUSTMENT 进待办”在沙箱数据上不会发生）；争议金额以 `CUSTOMER.DISPUTE.*` webhook 记的 DISPUTE 流水为准。T1900 记 ADJUSTMENT。
+- dev 对 UTC 2026-12-03 跑 provider = paypal：批次 RECONCILED、渠道明细 0 条、差异 10 条，全是切换前 paypal-mock 产生的退款（LOCAL_ONLY，mock 风格的 17 位 id），属预期。
+- 沙箱真实交易集中在 UTC 2026-12-04，整日匹配要等该 UTC 日结束后再跑，脚本 `~/.cache/shop-paypal/reconcile_run.py --repo <仓库> --day 2026-12-04`。
 
 ### 争议核实（2026-12-03）
 
