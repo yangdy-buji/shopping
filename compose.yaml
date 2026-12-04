@@ -594,6 +594,8 @@ services:
       args:
         # 真实 Stripe 测试环境的可发布密钥（pk_test_…）；stripe-mock 阶段为空 → 结算页“支付未配置”
         NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+        # 站点语言在构建时固定（cn-#26）；中国站 env 文件设 SHOP_SITE_LOCALE=zh-CN（cn-#50）
+        SHOP_SITE_LOCALE: ${SHOP_SITE_LOCALE:-en-US}
     environment:
       API_INTERNAL_URL: http://web:8080
       REVALIDATE_SECRET: ${BUYER_REVALIDATE_SECRET:-}

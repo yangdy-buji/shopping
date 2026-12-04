@@ -155,7 +155,9 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 export SHOP_IMAGE=shop-app:$TAG
-export BUYER_WEB_IMAGE=shop-buyer-web:$TAG
+# 买家站镜像按语言区分（中国站 zh-CN 构建，cn-#50），同一台机器上两站的镜像不会互相顶替
+BUYER_WEB_SUFFIX=$(printf '%s' "${SHOP_SITE_LOCALE:-}" | tr '[:upper:]' '[:lower:]')
+export BUYER_WEB_IMAGE=shop-buyer-web${BUYER_WEB_SUFFIX:+-$BUYER_WEB_SUFFIX}:$TAG
 export ADMIN_WEB_IMAGE=shop-admin-web:$TAG
 
 PROFILES=(--profile app)
