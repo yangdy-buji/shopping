@@ -32,6 +32,7 @@
 
 - [ ] CI 全绿（单测、Modulith 校验、集成测试、依赖与镜像扫描、gitleaks）
 - [ ] 本次包含迁移时：逐个确认符合第 2 节；大表加索引评估锁表时间（MySQL 8 在线 DDL，`ALGORITHM=INPLACE, LOCK=NONE`）
+- [ ] 发布基线：`python3 scripts/baseline/needs_baseline.py <上次通过基线的提交>..<待发布提交>` 输出 `required` 时，待发布提交（或其祖先）在 dev 上跑过 T0 且全部通过，记录已入库 `docs/uat/baseline/runs/`（规则与通过标准见 [发布基线](../uat/baseline/README.md) 第 5 节）
 - [ ] 当月错误预算消耗 > 50% 时，已在 staging 完成主链路回归（非功能与安全基线 §3）
 - [ ] 新功能默认关闭开关（`feature_flag`），上线后按计划打开
 - [ ] 环境配置无遗漏：生产 `EASYPOST_ACCEPT_TEST_EVENTS=false`、`SECURE_COOKIES=true`、`SWAGGER_UI_ENABLED` 未开启、Stripe / EasyPost / SES 为 live 密钥（外部条件）

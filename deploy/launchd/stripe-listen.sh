@@ -9,7 +9,8 @@
 set -euo pipefail
 SECRETS_FILE=${STRIPE_LISTEN_SECRETS_FILE:-$HOME/.config/yuanyuan/dev.secrets}
 FORWARD_TO=${STRIPE_LISTEN_FORWARD_TO:-localhost:8000/webhooks/payment/stripe/stripe-vsmall}
-EVENTS=payment_intent.succeeded,payment_intent.processing,payment_intent.payment_failed,payment_intent.canceled,charge.refunded,refund.created,refund.updated,refund.failed
+# 与生产 webhook 端点同一组事件（docs/runbook/prod-docker.md 第 9 条）：缺拒付 / 早期欺诈预警时 dev 上拒付不会建单（发布基线 BL-F04 发现）
+EVENTS=payment_intent.succeeded,payment_intent.processing,payment_intent.payment_failed,payment_intent.requires_action,payment_intent.canceled,charge.refunded,charge.refund.updated,refund.created,refund.updated,refund.failed,charge.dispute.created,charge.dispute.updated,charge.dispute.closed,charge.dispute.funds_withdrawn,charge.dispute.funds_reinstated,radar.early_fraud_warning.created
 
 [ -f "$SECRETS_FILE" ] || { echo "$(date -u +%FT%TZ) 缺少 $SECRETS_FILE，不转发"; exit 0; }
 STRIPE_BASE_URL=$(sed -n 's/^STRIPE_BASE_URL=//p' "$SECRETS_FILE" | tail -1)
