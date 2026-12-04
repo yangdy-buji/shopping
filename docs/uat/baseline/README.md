@@ -65,7 +65,7 @@ python3 -u scripts/baseline/run.py --tier 0 --fast-label --totp-file ~/.config/y
 
 ## 5. 门禁规则（何时必须跑、怎样算通过）
 
-**必须跑 T0 的变更（“大的变更”）**，满足任一条即算：
+**必须跑 T0 的变更（“大的变更”）**，满足任一条即算（用户 2026-12-04 确认）：
 
 1. 改动涉及交易主链路模块：`trade`、`payment`、`fulfillment`、`aftersale`、`inventory`、`promotion`、`settlement`、`user`（买家身份），`shop-pricing-core`，`web-buyer`、`web-hook`，或支付 / 物流 / 税务接入包（`shop-plugin-payment-*`、`shop-plugin-logistics-*`、`shop-plugin-tax-*`）；
 2. 改动含数据库迁移，或 SPI 契约（`shop-spi-*`）、事件契约（`shop-events`）、`shop-common*`；
