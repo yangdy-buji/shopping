@@ -6,8 +6,11 @@
 
 ## 当前状态（2026-12-03）
 
+**结论**：打单、作废、合并面单、交接单（ScanForm）、预付退货面单、买家自寄跟踪、webhook 轨迹与验签、地址校验都已在 dev 用真实测试接口验证；剩 UPS（Dashboard 未启用）与测试模式验证不了的退费完成、运费调整两类回调。
+
 - **dev 已切到 EasyPost 测试模式**：账号 VoyageSeek LLC（免费账号，未绑卡、未开生产模式）；测试 key 在 Roo 凭证库 `vk_b2705bc0…`（site easypost.com），已写进 `~/.config/yuanyuan/dev.secrets` 的 `# --- EasyPost 测试模式 ---` 块（`EASYPOST_BASE_URL`、`EASYPOST_API_KEY`、`EASYPOST_LABEL_FETCH_BASE_URL=`）；切换前备份 `dev.secrets.bak-20261203-easypost-mock`。staging 仍是 easypost-mock。
 - **webhook 已登记（2026-12-03）**：`https://hooks-dev.vsmall.cc/webhooks/logistics/easypost/easypost-main`（EasyPost `hook_f6206f40…`，mode test），签名密钥在 `dev.secrets` 的 `EASYPOST_WEBHOOK_SECRET`（登记时生成，备份 `dev.secrets.bak-20261203-easypost-webhook`）。入口见下面「dev 的固定 webhook 入口」。轮询兜底仍在。
+- **地址校验已切到 EasyPost（2026-12-03）**：`dev.secrets` 加 `ADDRESS_VERIFIER=easypost`（与生产 `prod.env` 一致；切换前备份 `dev.secrets.bak-20261203-address-stub`）。买家地址簿的校验、打单前预检、改地址都经接入包调 EasyPost `verify=["delivery"]`；渠道异常时降级为不拦截（`skipped = true`）。买家保存地址允许未通过校验（`verified = false`），所以演示脚本建地址不受影响，卡住的是打单（见下文“地址必须真实”）。切回桩：删掉这一行重新部署。
 
 ### dev 的固定 webhook 入口（Cloudflare Tunnel）
 
@@ -19,7 +22,6 @@
 - dev 重新部署不影响隧道容器（compose 网络不重建）；`docker compose down` 或 Colima 重建后要重新 `docker network connect shop_default shop-dev-hooks-tunnel` 或重建容器。
 - 本机 T-Mobile 宽带会拦新建域名：直接 curl 可能失败，测试时用 DoH 查到的 Cloudflare IP 加 `--resolve`。核对：`/healthz` 应 404（隧道拒绝），`/webhooks/logistics/easypost` 空请求 400（到达后端）。
 - 停用：`docker rm -f shop-dev-hooks-tunnel`；彻底删除在 vs 上 `cloudflared tunnel delete shop-dev-hooks` 并删 DNS 记录 `hooks-dev`，同时在 EasyPost 删掉该 webhook。
-- 地址校验仍是本地桩（`ADDRESS_VERIFIER` 未设）；切到 `easypost` 后，E2E 脚本里的虚构地址可能校验不过。
 - 切换前用模拟服务打的面单（库里 `provider_shipment_id` 是 mock 生成的）在真实 EasyPost 查不到，轮询这些包裹会记 `tracking poll failed`，属预期，不用排查。
 
 ### dev 验证记录（2026-12-03，部署 `4e052dab`）
@@ -38,6 +40,22 @@
 - 全链路：Stripe 沙盒卡付款（`test_helpers/confirmation_tokens` + `pm_card_visa`）→ 打单 → 扫码出库 → EasyPost 测试面单的模拟轨迹约每分钟推送一次 → 包裹 DELIVERED、订单记录 `delivered_at`，约 10 分钟走完。
 - **测试模式的时间戳是假的**：每次推送都按“当前时间”倒推重新生成整套 `tracking_details`，落在一个月前，前后几次的同一状态时间相差 1 分钟。所以 `tracking_event` 会出现同一状态多条、`delivered_at` 早于下单时间的数据，只在测试模式出现，不用排查；依赖签收时间的时限（自动确认、退货窗口）在测试模式下会立即到期。
 - dev 的 PayPal 已由另一项工作切到沙盒（同用 `hooks-dev`，路径 `/webhooks/payment/paypal/paypal-vsmall`），验证脚本改用 Stripe 沙盒卡付款，不再走 paypal-mock。
+
+### 其余场景验证（2026-12-03，dev `1945cb1b4`）
+
+脚本 `~/.cache/shop-easypost/verify_easypost_more.py`（同上复用 payment_flows，Stripe 沙盒卡付款）与补充 `followup2.py`，全部通过：
+
+| 场景 | 结果 |
+| --- | --- |
+| 地址校验（买家 `POST /api/buyer/v1/addresses/verify`） | 真实地址小写输入 → `deliverable = true`、`skipped = false`，标准化建议 `417 MONTGOMERY ST`、`SAN FRANCISCO`、`94104-1129`，`residential = false`；编造地址 → `deliverable = false`、`messages = ["Address not found"]`；`PO Box 7000, 94120` → `poBox = true` |
+| 交接单（后台 `POST /api/admin/v1/fulfillment/handovers`，USPS） | 出库后生成批次，`documentUrl` 为 EasyPost 的 ScanForm PDF（`files/scan_form/…`），`provider_handover_id` 为 `sf_…`。只对 USPS 调 ScanForm，其他承运商只建本地交接单 |
+| 预付退货面单（PREPAID_LABEL，`is_return`） | 签收后申请退货 → 自动批准、异步买面单：USPS、`shp_…`、面单在 EasyPost S3、面单费 $6.46，买家 `GET …/return-label` 拿到运单号与面单 |
+| 预付面单改为买家自寄 | 已有预付面单的售后单登记自寄运单：原面单作废（VOIDED / 退费 SUBMITTED），新建 MANUAL 退货包裹并订阅 tracker；webhook 推进到 OUT_FOR_DELIVERY 后售后单按首扫即退（≤ $100）自动退款 REFUNDED |
+| 买家自寄跟踪（BUYER_SELF） | 登记运单后售后单进 WAIT_SELLER_RECEIVE、建 MANUAL 退货包裹并订阅 tracker；轨迹见下一条注意事项 |
+
+- **EasyPost 对同一运单号复用 tracker**：同一账号里已有该运单号的 tracker 时，再次订阅返回原 tracker、**不再推送 webhook**，包裹只能等轮询兜底更新。官方测试运单号是全账号共用的（`EZ2000000002`、`EZ4000000004`、`EZ5000000005`、`EZ6000000006` 在 dev 都已建过 tracker），复测自寄 webhook 时换一个没用过的（2026-12-03 起只剩 `EZ1000000001`、`EZ7000000007`），或改用新买的面单。生产运单号各不相同，只有买家重复登记同一单号时才会这样（照样有轮询兜底）。
+- 测试面单的签收轨迹带随机邮编，后端会记 `RISK delivered zip differs from shipping zip` 告警，只在测试模式出现。
+- **测试模式验证不了的**：`refund.successful`（作废后 EasyPost 退费一直停在 submitted，不会走完）与 `shipment.invoice.updated`（运费调整），两者只有对模拟服务的集成测试覆盖，生产首批真实面单后核对一次。
 
 ### 用测试 key 核实到的事实
 

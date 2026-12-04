@@ -55,7 +55,7 @@
 | E8 | 全量 E2E 回归、Lighthouse / axe 进 CI | GitHub Actions 账单恢复（e2e-nightly 在 2026-11-03 未启动） | 工作流已提交（#89、#91）；前端单测与覆盖率在本地门禁中执行 |
 | E9 | 值班名单与 P1 电话 / 短信通知 | 3 名值班人员与联系方式；短信或 IM 渠道 | 告警目前经邮件发出，规则与升级路径已写（`oncall.md`） |
 | E10 | GA4 漏斗上线 | GA4 账号与衡量 ID | dataLayer 漏斗已实现，不含 PII，默认关闭（PR #50）；服务端 Measurement Protocol 待 GA4 API secret（#82） |
-| E11 | Stripe / EasyPost 真实测试环境复演；用真实数据验证渠道日对账 | Stripe 测试 key、EasyPost 测试 key | stripe-mock 与本地 EasyPost 模拟已通过，录制了 Balance Transactions 样例（#364）；`docs/runbook/stripe-test-mode.md`、`easypost-test-mode.md`。2026-12-03：dev 已切到 EasyPost 测试模式，自动打单、出库、作废、合并面单通过，轨迹待登记 webhook 后复演。EasyPost v2 签名时间窗（安全自查 U-01）同样待 key |
+| E11 | Stripe / EasyPost 真实测试环境复演；用真实数据验证渠道日对账 | Stripe 测试 key、EasyPost 测试 key | stripe-mock 与本地 EasyPost 模拟已通过，录制了 Balance Transactions 样例（#364）；`docs/runbook/stripe-test-mode.md`、`easypost-test-mode.md`。2026-12-03：dev 已切到 EasyPost 测试模式，自动打单、出库、作废、合并面单、交接单（ScanForm）、预付退货面单、买家自寄跟踪、地址校验通过，webhook（`hooks-dev.vsmall.cc`）轨迹到签收与验签通过；退费完成与运费调整回调测试模式验证不了，生产首批面单后核对。Stripe 侧真实复演与日对账仍待做。EasyPost v2 签名时间窗（安全自查 U-01）同样待 key |
 | E12 | 税务：按 nexus 登记销售税；Stripe Tax 抽样核对与月度核对 | 财务；Stripe Tax key | 备用税率表与事后补算、按州销售税报表已实现 |
 | E13 | 收银页 SAQ A 自评、供应商服务协议与数据存储在美国、DOJ 数据安全规则评估 | Stripe 确认；律师；各供应商 | 收银页脚本清单与 CSP 违规上报已定稿（`docs/security/payment-page-scripts.md`；Turnstile 来源已登记，#302） |
 | E14 | 第三方无障碍审计（WCAG 2.2 AA） | 审计方 | 无障碍声明写的是“计划审计”（#146）；axe 检查待 E8 |
