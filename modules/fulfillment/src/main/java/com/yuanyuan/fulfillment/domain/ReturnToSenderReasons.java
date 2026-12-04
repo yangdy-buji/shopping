@@ -17,7 +17,8 @@ import java.util.Set;
  *   <li>退回那一条只有通用文字时，从新到旧回看更早的轨迹（承运商常把原因写在退回前的异常扫描上），取第一条能判定的；都判定不了为 OTHER。</li>
  * </ol>
  *
- * 取值待拿到 EasyPost 测试 key 后用真实轨迹核实（checklist F1）。
+ * 2026-12-03 用 EasyPost 测试 key 核实（checklist F1）：测试运单号 EZ5000000005 的退回轨迹为 status_detail = return、
+ * 文字 “Address Does Not Exist - Returning to Sender”，即通用 return 加承运商文字，走第 2 条；status_detail 精确值仍以首批真实退回件为准。
  */
 public final class ReturnToSenderReasons {
 
@@ -55,6 +56,7 @@ public final class ReturnToSenderReasons {
             "wrong address",
             "address not found",
             "address unknown",
+            "address does not exist",
             "address correction",
             "no such number",
             "no such street",
