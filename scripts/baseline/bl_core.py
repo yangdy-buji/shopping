@@ -338,11 +338,11 @@ class Baseline(demo3.Demo):
         url = f"https://www.sandbox.paypal.com/checkoutnow?token={order_id}"
         cmd = ["node", str(REPO / "scripts" / "baseline" / "paypal_approve.mjs"), url]
         print(f"  PayPal 沙箱批准：{order_id}")
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=False)
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=1000, check=False)
         tail = (out.stdout + out.stderr).strip().splitlines()[-3:]
         print("  " + " | ".join(tail))
         if any("NEED_LOGIN" in x for x in tail) and self.paypal_get(f"/v2/checkout/orders/{order_id}").get("status") != "APPROVED":
-            raise Skip("待账号：PayPal 沙箱买家登录态失效（协调人用 BL_HEADED=1 登录一次，或经 Roo 取密码后重跑）")
+            raise Skip("待账号：PayPal 沙箱买家未登录（登录不保留，每轮由协调人带 BL_HEADED=1 在弹出的浏览器里登录，或自设 PAYPAL_SANDBOX_BUYER_PASSWORD 后重跑）")
         self.wait(lambda: self.paypal_get(f"/v2/checkout/orders/{order_id}").get("status") == "APPROVED", 60, "PayPal 订单 APPROVED", interval=3)
 
     def submit_paypal(self, page, c: Client | None = None):

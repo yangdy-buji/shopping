@@ -37,8 +37,13 @@ def plan(only: list[str] | None) -> list[str]:
 
 def write_record(b: Baseline, steps: list[str], sha0: str, sha1: str, started: str, aborted: str | None):
     day = time.strftime("%Y-%m-%d")
-    out = CACHE / f"{day}-{sha0}"
-    out.mkdir(parents=True, exist_ok=True)
+    runs = REPO / "docs" / "uat" / "baseline" / "runs"
+    # 同一天同一 sha 跑多次（如补跑）时加序号，不覆盖前一份记录
+    name, i = f"{day}-{sha0}", 2
+    while (CACHE / name).exists() or (runs / f"{name}.md").exists():
+        name, i = f"{day}-{sha0}-{i}", i + 1
+    out = CACHE / name
+    out.mkdir(parents=True)
     rows = [b.results[s] for s in steps if s in b.results]
     data = {"sha": sha0, "shaAfter": sha1, "started": started, "finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "aborted": aborted,
             "results": rows, "checks": [list(c) for c in b.checks]}
@@ -59,7 +64,7 @@ def write_record(b: Baseline, steps: list[str], sha0: str, sha1: str, started: s
     text = "\n".join(lines) + "\n"
     (out / "record.md").write_text(text)
     if not b.args.no_record:
-        p = REPO / "docs" / "uat" / "baseline" / "runs" / f"{day}-{sha0}.md"
+        p = runs / f"{name}.md"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)
         print(f"\n记录：{p}")
