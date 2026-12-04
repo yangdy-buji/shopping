@@ -166,6 +166,17 @@ class PayPalPluginTest {
         }
     }
 
+    /** provide-evidence 的 multipart 里 input 部分的 evidences[].evidence_type。 */
+    static List<String> evidenceTypes(String multipart) {
+        String json = multipart.substring(multipart.indexOf('{'), multipart.lastIndexOf('}') + 1);
+        List<String> types = new ArrayList<>();
+        PayPalJson.JSON
+                .readTree(json)
+                .path("evidences")
+                .forEach(e -> types.add(e.path("evidence_type").asString()));
+        return types;
+    }
+
     static void assertSpi(SpiException e, SpiException.Kind kind, String reason) {
         assertThat(e.kind()).isEqualTo(kind);
         if (reason != null) {
@@ -536,9 +547,24 @@ class PayPalPluginTest {
                 .contains("\"evidence_type\":\"PROOF_OF_FULFILLMENT\"")
                 .contains("\"tracking_number\":\"9400111\"")
                 .contains("\"carrier_name_other\":\"USPS\"")
-                .contains("\"evidence_type\":\"OTHER\"")
                 .contains("product_description: Kettle")
                 .doesNotContain("shipping_tracking_number:");
+        // 沙箱核实（#117 ④，2026-12-03）：一次提交多条证据时 PayPal 要求每条带 item_id（400 ITEM_ID_IS_MANDATORY_FOR_MULTIPLE_EVIDENCES），
+        // 争议商品又没有 item_id，所以只发一条：有运单时为 PROOF_OF_FULFILLMENT，其余字段放进同一条的 notes
+        assertThat(evidenceTypes(ev.body())).containsExactly("PROOF_OF_FULFILLMENT");
+
+        disputes()
+                .submitEvidence(
+                        ctx,
+                        new DisputeEvidence(
+                                "PP-D-1",
+                                "EV1B",
+                                new java.util.LinkedHashMap<>(
+                                        Map.of("shipping_carrier", "USPS", "product_description", "Kettle")),
+                                true));
+        Recorded noTracking = last("/v1/customer/disputes/PP-D-1/provide-evidence");
+        assertThat(evidenceTypes(noTracking.body())).containsExactly("OTHER");
+        assertThat(noTracking.body()).contains("shipping_carrier: USPS").contains("product_description: Kettle");
 
         routes.put(
                 "POST /v1/customer/disputes/PP-D-1/provide-evidence",
