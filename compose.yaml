@@ -24,6 +24,10 @@ x-backend: &backend
   env_file:
     - path: ${SHOP_SPI_SECRETS_FILE:-./deploy/env/spi-secrets.none}
       required: false
+    # 站点专属的后端环境变量（中国站 C5-1a，cn-#50）：中国站部署的 env 文件设 SHOP_SITE_ENV_FILE（如 deploy/env/cn-staging.site.env，
+    # 主机白名单 SITE_HOSTS、各中国渠道的模拟服务地址等，不放密钥）；美国站不设，不注入
+    - path: ${SHOP_SITE_ENV_FILE:-./deploy/env/spi-secrets.none}
+      required: false
   # B2B 发信经 xs（变更 b2b-#40）：Nacos 凭证（[nacos] 组）由部署脚本按 secrets 的 XS_NACOS_* 生成（0600），只读挂到工作目录；
   # 没有时挂空的占位文件（SAR 的 RPC 插件读不到 Nacos，经 xs 的 B2B 邮件记临时失败）。凭证不进镜像
   # 长写法、不建宿主路径：挂载源不存在时报错，而不是悄悄建出一个目录（评审 M4）
@@ -500,6 +504,21 @@ services:
     ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${ZERNIO_MOCK_HOST_PORT:-12119}:12119"]
     mem_limit: ${ZERNIO_MOCK_MEM_LIMIT:-96m}
 
+  # 阿里云短信本地模拟服务（deploy/docker/aliyun-sms-mock，Node 标准库；中国站 C5-1a，cn-#50）：中国站 staging 的短信连接 aliyun-sms-main
+  # 经 ALIYUN_SMS_ENDPOINT 对接它（手机号验证码登录），按官方算法验签；验证码经 GET /_mock/messages?phone= 读取。profile cn-mocks，只在中国站部署启动。
+  # AccessKey 是部署脚本首次部署时随机生成的模拟值（secrets 文件），不是阿里云凭证。切换真实短信见 docs/runbook/cn-aliyun-sms.md
+  aliyun-sms-mock:
+    restart: unless-stopped
+    profiles: [cn-mocks]
+    image: shop-aliyun-sms-mock:local
+    build:
+      context: deploy/docker/aliyun-sms-mock
+    environment:
+      ALIYUN_SMS_MOCK_ACCESS_KEY_ID: ${ALIYUN_SMS_MOCK_ACCESS_KEY_ID:-}
+      ALIYUN_SMS_MOCK_ACCESS_KEY_SECRET: ${ALIYUN_SMS_MOCK_ACCESS_KEY_SECRET:-}
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${ALIYUN_SMS_MOCK_HOST_PORT:-12121}:12121"]
+    mem_limit: ${ALIYUN_SMS_MOCK_MEM_LIMIT:-96m}
+
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:
     <<: *backend
@@ -524,7 +543,8 @@ services:
     <<: *backend
     environment:
       <<: *backend-env
-      SPRING_PROFILES_ACTIVE: web
+      # 中国站部署的 env 文件设 SHOP_PROFILE_SUFFIX=,cn（叠加 application-cn.yml，cn-#50）；美国站不设
+      SPRING_PROFILES_ACTIVE: web${SHOP_PROFILE_SUFFIX:-}
       OTEL_SERVICE_NAME: shop-web
       # 给非堆（类元数据、线程栈、OTel 代理）留出空间，避免逼近容器上限被 OOM 杀掉
       # 堆占比与 glibc arena：2026-11-04 dev 实测堆只用约 440MB、非堆约 210MB，但容器匿名内存到 1.17GB 被 cgroup OOM 杀掉，
@@ -549,7 +569,8 @@ services:
     <<: *backend
     environment:
       <<: *backend-env
-      SPRING_PROFILES_ACTIVE: worker
+      # 中国站部署的 env 文件设 SHOP_PROFILE_SUFFIX=,cn（叠加 application-cn.yml，cn-#50）；美国站不设
+      SPRING_PROFILES_ACTIVE: worker${SHOP_PROFILE_SUFFIX:-}
       OTEL_SERVICE_NAME: shop-worker
       # 给非堆（类元数据、线程栈、OTel 代理）留出空间，避免逼近容器上限被 OOM 杀掉
       # 堆占比与 glibc arena：2026-11-04 dev 实测堆只用约 440MB、非堆约 210MB，但容器匿名内存到 1.17GB 被 cgroup OOM 杀掉，

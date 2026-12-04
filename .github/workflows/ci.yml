@@ -53,6 +53,7 @@ jobs:
               - 'deploy/docker/cj-mock/**'
               - 'deploy/docker/ayrshare-mock/**'
               - 'deploy/docker/zernio-mock/**'
+              - 'deploy/docker/aliyun-sms-mock/**'
               - '.github/workflows/ci.yml'
 
   commitlint:
@@ -248,6 +249,8 @@ jobs:
         run: node --test deploy/docker/ayrshare-mock/test.mjs
       - name: zernio-mock 测试
         run: node --test deploy/docker/zernio-mock/test.mjs
+      - name: aliyun-sms-mock 测试
+        run: node --test deploy/docker/aliyun-sms-mock/test.mjs
 
   frontend:
     needs: changes

@@ -17,10 +17,10 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-# staging 部署前核对全量门禁（分层门禁，platform-spi #930）：要部署的提交须已全量通过（等于或是 last-green 的祖先），否则拒绝并提示
+# staging（含中国站 cn-staging，cn-#50）部署前核对全量门禁（分层门禁，platform-spi #930）：要部署的提交须已全量通过（等于或是 last-green 的祖先），否则拒绝并提示
 # 先跑 scripts/ci/nightly-full.sh --now；SHOP_SKIP_FULL_GATE_CHECK=1 显式跳过（记日志）。在转到 deploy-remote.sh 之前核对；vs 上那一侧
 # （SHOP_REMOTE_DEPLOY=1）与取到门禁锁后 exec 回来的这一次（SHOP_GATE_LOCK_HELD=1）不再核对。dev 部署不核对。
-if [ "${DEPLOY_ENV:-dev}" = staging ] && [ "${SHOP_REMOTE_DEPLOY:-}" != 1 ] && [ "${SHOP_GATE_LOCK_HELD:-}" != 1 ] \
+if { [ "${DEPLOY_ENV:-dev}" = staging ] || [ "${DEPLOY_ENV:-dev}" = cn-staging ]; } && [ "${SHOP_REMOTE_DEPLOY:-}" != 1 ] && [ "${SHOP_GATE_LOCK_HELD:-}" != 1 ] \
   && [ "${SHOP_FULL_GATE_CHECKED:-}" != 1 ]; then
   bash scripts/lib/full-gate-check.sh HEAD || exit 1
   export SHOP_FULL_GATE_CHECKED=1
@@ -37,6 +37,16 @@ fi
 # mkdir 锁（默认 /tmp/shop-spi-gate.lock，SHOP_GATE_LOCK 可改）。等锁在 scripts/lib/gate-lock-wait.sh 的进程名下进行，
 # 取到后 exec 回本脚本（pid 不变）；为什么不能在本脚本进程名下等（会与门禁互等）见该文件开头注释。
 # 没有门禁的机器上锁目录不存在，立即取到。退出（含 INT / TERM）时只释放自己持有的锁。
+# env 文件的 DEPLOY_GATE_LOCK 指定锁目录（中国站 staging 在 m6 上与 m6 门禁共用 ~/gate/lock，cn-#50）；调用方已设 SHOP_GATE_LOCK 的优先
+if [ -z "${SHOP_GATE_LOCK:-}" ] && [ -f "deploy/env/${DEPLOY_ENV:-dev}.env" ]; then
+  _lock=$(sed -n 's/^DEPLOY_GATE_LOCK=//p' "deploy/env/${DEPLOY_ENV:-dev}.env" | tail -n 1)
+  if [ -n "$_lock" ]; then
+    case "$_lock" in "~/"*) _lock="$HOME/${_lock#\~/}" ;; esac
+    mkdir -p "$(dirname "$_lock")"
+    export SHOP_GATE_LOCK=$_lock
+  fi
+  unset _lock
+fi
 if [ "${SHOP_GATE_LOCK_HELD:-}" != "1" ]; then
   exec bash scripts/lib/gate-lock-wait.sh scripts/deploy-dev-local.sh "$@"
 fi
@@ -101,6 +111,12 @@ ensure_secret SUPPORT_TOOL_STUB_SECRET "$(openssl rand -hex 32)" "${DEPLOY_ENV} 
 ensure_secret BUYER_REVALIDATE_SECRET "$(openssl rand -hex 32)" "${DEPLOY_ENV} 的买家站缓存失效共享密钥"
 ensure_secret GROWTH_RENDER_KEY "$(openssl rand -hex 32)" "${DEPLOY_ENV} 的帖子模板出图签名密钥（后端与买家站共享，平台 SPI G2）"
 # 报表只读账号（staging 与 prod 一致，#389）：env 文件设置了 REPORT_DB_USERNAME 的环境才需要密码；dev 不设，复用主数据源
+# 中国站（env 文件 SHOP_SITE=cn，cn-#50）：阿里云短信模拟服务的 AccessKey（随机模拟值，不是阿里云凭证），后端经 SHOP_SECRET_<shop.env>_ALIYUN_SMS_* 读取
+if [ "${SHOP_SITE:-us}" = cn ]; then
+  SMS_SECRET_PREFIX="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_ALIYUN_SMS"
+  ensure_secret "${SMS_SECRET_PREFIX}_ACCESS_KEY_ID" "mock$(rand_alnum 16)" "${DEPLOY_ENV} 的短信模拟服务 AccessKeyId"
+  ensure_secret "${SMS_SECRET_PREFIX}_ACCESS_KEY_SECRET" "$(rand_alnum 30)" "${DEPLOY_ENV} 的短信模拟服务 AccessKeySecret"
+fi
 if [ -n "${REPORT_DB_USERNAME:-}" ]; then
   ensure_secret REPORT_DB_PASSWORD "$(rand_alnum 32)" "${DEPLOY_ENV} 的报表只读账号 ${REPORT_DB_USERNAME} 密码"
 fi
@@ -110,6 +126,11 @@ set -a
 set +a
 # 业务包凭证 SHOP_SECRET_*：过滤成 env 文件经 compose env_file 注入后端（docs/runbook/spi-plugins.md）
 export_spi_secrets "$DEPLOY_ENV"
+if [ "${SHOP_SITE:-us}" = cn ]; then
+  _id="${SMS_SECRET_PREFIX}_ACCESS_KEY_ID" _sec="${SMS_SECRET_PREFIX}_ACCESS_KEY_SECRET"
+  export ALIYUN_SMS_MOCK_ACCESS_KEY_ID="${!_id}" ALIYUN_SMS_MOCK_ACCESS_KEY_SECRET="${!_sec}"
+  unset _id _sec
+fi
 # B2B 发信经 xs（b2b-#40）：Nacos 凭证文件与 Pandora 开关；SAR 暂存进镜像构建上下文
 export_xs_credentials "$DEPLOY_ENV"
 scripts/stage-pandora-sar.sh
@@ -170,11 +191,19 @@ if [ "$DEPLOY_ENV" = "dev" ] && [ "${PAUSE_STAGING_DURING_BUILD:-1}" = "1" ]; th
 fi
 BUILT_MOCKS=(easypost-mock paypal-mock claude-mock posthog-mock trend-mock cj-mock ayrshare-mock zernio-mock)
 ALL_MOCKS=(stripe-mock "${BUILT_MOCKS[@]}")
+MOCK_PROFILE=mocks
+if [ "${SHOP_SITE:-us}" = cn ]; then
+  # 中国站只起中国渠道的模拟服务（profile cn-mocks，cn-#50）；不支持远端模拟服务
+  BUILT_MOCKS=(aliyun-sms-mock)
+  ALL_MOCKS=("${BUILT_MOCKS[@]}")
+  MOCK_PROFILE=cn-mocks
+  [ "$MOCKS_REMOTE" = "1" ] && { echo "中国站部署不支持 MOCKS_HOST 远端模拟服务" >&2; exit 2; }
+fi
 if [ "$MOCKS_REMOTE" = "1" ]; then
   # 模拟服务在 MOCKS_DOCKER_HOST 上（dev → vs，compose 项目 MOCKS_PROJECT）：镜像在那台机器上构建，本机只构建应用镜像
   docker compose "${PROFILES[@]}" build migrate buyer-web admin-web
 else
-  PROFILES+=(--profile mocks)
+  PROFILES+=(--profile "$MOCK_PROFILE")
   docker compose "${PROFILES[@]}" build migrate buyer-web admin-web "${BUILT_MOCKS[@]}"
 fi
 resume_staging
@@ -194,9 +223,14 @@ echo "==> 启动依赖并执行迁移"
 if [ "$MOCKS_REMOTE" = "1" ]; then
   docker compose up -d mysql redis opensearch mailpit minio
 else
-  docker compose --profile mocks up -d mysql redis opensearch mailpit minio "${ALL_MOCKS[@]}"
+  docker compose --profile "$MOCK_PROFILE" up -d mysql redis opensearch mailpit minio "${ALL_MOCKS[@]}"
 fi
 docker compose "${PROFILES[@]}" run --rm migrate
+if [ "${SHOP_SITE:-us}" = cn ]; then
+  # 中国站站点初始化（cn-#25）：启用 vsshop.2c、停用美国站与 B2B 身份、写站点参数；每次部署都跑（幂等），失败则中止部署
+  echo "==> 中国站站点初始化（scripts/cn/init-site.sh）"
+  bash scripts/cn/init-site.sh "$COMPOSE_PROJECT_NAME" "${PROFILES[@]}"
+fi
 if [ -n "${REPORT_DB_USERNAME:-}" ]; then
   echo "==> 报表只读账号 ${REPORT_DB_USERNAME}（幂等创建并同步密码）"
   ensure_report_user "${COMPOSE_PROJECT_NAME}-mysql-1"

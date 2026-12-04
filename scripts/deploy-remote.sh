@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 在另一台 Docker 主机上部署或操作某个环境（staging 在服务器 vs 上，用户决定 2026-11-22，platform-spi #920；docs/runbook/vs-server.md）。
+# 在另一台 Docker 主机上部署或操作某个环境（staging 在服务器 vs 上，用户决定 2026-11-22，platform-spi #920；docs/runbook/vs-server.md；
+# 中国站 cn-staging 临时在 m6 上，cn-#50，docs/runbook/cn-staging-m6.md）。
 # 主机与目录取自 deploy/env/<环境>.env 的 DEPLOY_SSH_HOST（ssh 别名，如 vs-ts）与 DEPLOY_REMOTE_DIR（相对远端主目录，如 shop-deploy/staging）。
 #
 #   scripts/deploy-remote.sh staging [deploy]        # 先核对全量门禁（staging；scripts/lib/full-gate-check.sh），再把当前提交推到远端部署目录（一个 git 仓库）并检出，再在那里执行
@@ -63,8 +64,8 @@ remote_cmd() {
 
 case "$ACTION" in
   deploy)
-    # staging 部署前核对全量门禁（platform-spi #930；scripts/lib/full-gate-check.sh）；run / exec 不核对，其他环境不核对
-    if [ "$ENV_NAME" = staging ] && [ "${SHOP_FULL_GATE_CHECKED:-}" != 1 ]; then
+    # staging 与中国站 cn-staging（cn-#50）部署前核对全量门禁（platform-spi #930；scripts/lib/full-gate-check.sh）；run / exec 不核对，其他环境不核对
+    if { [ "$ENV_NAME" = staging ] || [ "$ENV_NAME" = cn-staging ]; } && [ "${SHOP_FULL_GATE_CHECKED:-}" != 1 ]; then
       bash scripts/lib/full-gate-check.sh HEAD || exit 1
     fi
     sync_head
