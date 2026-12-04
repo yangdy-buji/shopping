@@ -7,19 +7,37 @@
 ## 当前状态（2026-12-03）
 
 - **dev 已切到 EasyPost 测试模式**：账号 VoyageSeek LLC（免费账号，未绑卡、未开生产模式）；测试 key 在 Roo 凭证库 `vk_b2705bc0…`（site easypost.com），已写进 `~/.config/yuanyuan/dev.secrets` 的 `# --- EasyPost 测试模式 ---` 块（`EASYPOST_BASE_URL`、`EASYPOST_API_KEY`、`EASYPOST_LABEL_FETCH_BASE_URL=`）；切换前备份 `dev.secrets.bak-20261203-easypost-mock`。staging 仍是 easypost-mock。
-- **webhook 未登记**：还没有公网隧道，轨迹靠 worker 的轮询兜底（`TrackingService.poll`，比 webhook 慢）。登记 webhook 时按第 1 步做，并把 `EASYPOST_WEBHOOK_SECRET` 换成登记时的值。
+- **webhook 已登记（2026-12-03）**：`https://hooks-dev.vsmall.cc/webhooks/logistics/easypost/easypost-main`（EasyPost `hook_f6206f40…`，mode test），签名密钥在 `dev.secrets` 的 `EASYPOST_WEBHOOK_SECRET`（登记时生成，备份 `dev.secrets.bak-20261203-easypost-webhook`）。入口见下面「dev 的固定 webhook 入口」。轮询兜底仍在。
+
+### dev 的固定 webhook 入口（Cloudflare Tunnel）
+
+用户 2026-12-03 决定：环境用子域区分（生产 `hooks.vsmall.cc`、staging `hooks-staging.vsmall.cc`、dev `hooks-dev.vsmall.cc`），服务商与连接用路径区分（`/webhooks/payment/stripe/…`、`/webhooks/logistics/easypost/…` 等），以后 dev 的 Stripe 等测试 webhook 也登记在 `hooks-dev` 下。一级子域是为了在 Universal SSL 覆盖内。
+
+- Tunnel `shop-dev-hooks`（id `72b5580c-…`）：在 vs 上 `cloudflared tunnel create` 与 `tunnel route dns` 建立（登录证书只在 vs），凭证复制到本机 `~/.cloudflared/shop-dev-hooks/`（600，不入仓库）。
+- 连接器在本机以容器运行：`docker run -d --name shop-dev-hooks-tunnel --network shop_default --restart unless-stopped -v $HOME/.cloudflared/shop-dev-hooks:/etc/cloudflared:ro cloudflare/cloudflared:latest tunnel --config /etc/cloudflared/config.yml run`。镜像从 vs `docker save | docker load` 而来。
+- ingress 只放 `^/webhooks/` → `http://web:8080`（直连后端，不经网关），其余 `http_status:404`；验签由后端做。
+- dev 重新部署不影响隧道容器（compose 网络不重建）；`docker compose down` 或 Colima 重建后要重新 `docker network connect shop_default shop-dev-hooks-tunnel` 或重建容器。
+- 本机 T-Mobile 宽带会拦新建域名：直接 curl 可能失败，测试时用 DoH 查到的 Cloudflare IP 加 `--resolve`。核对：`/healthz` 应 404（隧道拒绝），`/webhooks/logistics/easypost` 空请求 400（到达后端）。
+- 停用：`docker rm -f shop-dev-hooks-tunnel`；彻底删除在 vs 上 `cloudflared tunnel delete shop-dev-hooks` 并删 DNS 记录 `hooks-dev`，同时在 EasyPost 删掉该 webhook。
 - 地址校验仍是本地桩（`ADDRESS_VERIFIER` 未设）；切到 `easypost` 后，E2E 脚本里的虚构地址可能校验不过。
 - 切换前用模拟服务打的面单（库里 `provider_shipment_id` 是 mock 生成的）在真实 EasyPost 查不到，轮询这些包裹会记 `tracking poll failed`，属预期，不用排查。
 
 ### dev 验证记录（2026-12-03，部署 `4e052dab`）
 
-脚本 `~/.cache/shop-easypost/verify_easypost_dev.py`（复用 `scripts/demo/e2e/payment_flows.py`；PayPal 仍是模拟服务，冷静期临时调成 1 分钟，结束后恢复）7 / 7 通过：
+脚本 `~/.cache/shop-easypost/verify_easypost_dev.py`（复用 `scripts/demo/e2e/payment_flows.py`；当时 PayPal 仍是模拟服务，现已改为 Stripe 沙盒卡付款，`--track` 等轨迹到签收；冷静期临时调成 1 分钟，结束后恢复）7 / 7 通过：
 
 - worker 自动打单走真实 EasyPost：USPS GroundAdvantage，`provider_shipment_id` 为 `shp_…`，面单文件在 EasyPost 的 S3，邮资 $6.46，自付款起约 90–110 秒；扫码出库后订单 SHIPPED。
 - 后台作废面单：包裹 VOIDED、`void_status` = SUBMITTED（EasyPost 退费异步，之后变 refunded / rejected）。
 - 合并打印面单：后端从 EasyPost 主机下载面单生成 PDF（`EASYPOST_LABEL_FETCH_BASE_URL` 为空即可）。
 - **地址必须真实**：EasyPost 买面单时会校验地址，演示脚本里的虚构地址（“1 Main St, Edison NJ”、“N Glenarm Pl, Denver”）返回 422 `ADDRESS.VERIFY.FAILURE`，系统按 ADDRESS_INVALID 留在打单异常队列（行为正确）。dev 上要走到打单，仓库与收货地址都用真实地址，例如仓库 388 Townsend St, San Francisco, CA 94107，收货 417 Montgomery St Floor 5, San Francisco, CA 94104。现有 E2E 脚本（iteration-3、payment_flows 的 L05 等）用的是虚构地址，在 dev 上会卡在打单，跑它们之前按第 4 节切回 easypost-mock。
-- 轨迹：没有 webhook 时只能靠轮询兜底（每 6 小时，且只查 24 小时无新轨迹的包裹），测试面单的模拟轨迹要等很久才进系统；要验证轨迹与签收，先登记 webhook（第 1 步）。
+- 轨迹：没有 webhook 时只能靠轮询兜底（每 6 小时，且只查 24 小时无新轨迹的包裹）；webhook 已于同日登记，结果见下面「webhook 验证」。
+
+### webhook 验证（2026-12-03，dev `03dbc515`）
+
+- 测试 tracker（`EZ2000000002`）的 tracker.created 经 `hooks-dev` 投递，dev 返回 200；登记后、重新部署前的几次投递返回 400 `CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID`（后端还是旧密钥），说明验签生效。投递记录用 `GET /v2/events/{id}/payloads` 查（含响应码与正文）。
+- 全链路：Stripe 沙盒卡付款（`test_helpers/confirmation_tokens` + `pm_card_visa`）→ 打单 → 扫码出库 → EasyPost 测试面单的模拟轨迹约每分钟推送一次 → 包裹 DELIVERED、订单记录 `delivered_at`，约 10 分钟走完。
+- **测试模式的时间戳是假的**：每次推送都按“当前时间”倒推重新生成整套 `tracking_details`，落在一个月前，前后几次的同一状态时间相差 1 分钟。所以 `tracking_event` 会出现同一状态多条、`delivered_at` 早于下单时间的数据，只在测试模式出现，不用排查；依赖签收时间的时限（自动确认、退货窗口）在测试模式下会立即到期。
+- dev 的 PayPal 已由另一项工作切到沙盒（同用 `hooks-dev`，路径 `/webhooks/payment/paypal/paypal-vsmall`），验证脚本改用 Stripe 沙盒卡付款，不再走 paypal-mock。
 
 ### 用测试 key 核实到的事实
 
