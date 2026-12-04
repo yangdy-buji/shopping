@@ -1,6 +1,8 @@
 "use client";
 
 import { serviceStatusText } from "@/lib/services";
+import { useSiteCountry } from "@/components/site/site-params";
+import { InvoicePanel } from "./invoices";
 import { errorMessage } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -20,7 +22,8 @@ import { PayPalButton } from "./paypal-button";
 import { CardMinimumNotice, MethodTabs, type PayWith } from "./method-tabs";
 import { cardOffered, qrCodeOf, wechatMethodBody, wechatOffered, WechatPayNote, WechatQrPanel } from "./wechat-pay";
 import { alipayMethodBody, alipayOffered, AlipayNote, browser, redirectOf } from "./alipay";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDateTime } from "@/lib/format";
 import { codeText } from "@/i18n/types";
 
 /** 订单列表页签（交易 BuyerOrderTab）。 */
@@ -120,6 +123,61 @@ export function OrdersView() {
 }
 
 /** 订单详情（买家端 #11）：状态时间线、收货地址、商品、价格明细、支付方式；去支付、取消（只在后端给出可执行时显示）。 */
+/**
+ * 确认收货（中国站，C4-2c，cn-#45）：先问一次再提交（与国内主流一致，确认后订单完成、开始算售后期）；
+ * 动作的 deadline 是自动确认时间，按钮下提示。
+ */
+function ConfirmReceipt({ deadline, onConfirm }: { deadline?: string; onConfirm: () => Promise<void> }) {
+  const tr = useTranslations("trade.ordersView");
+  const locale = useLocale();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const auto = deadline
+    ? tr("autoConfirmAt", {
+        time: formatDateTime(deadline, locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+      })
+    : null;
+  if (!asking) {
+    return (
+      <div className="flex flex-col gap-1">
+        <Button onClick={() => setAsking(true)}>{tr("confirmReceipt")}</Button>
+        {auto && (
+          <p className="text-xs text-ink-muted" data-testid="auto-confirm">
+            {auto}
+          </p>
+        )}
+      </div>
+    );
+  }
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      await onConfirm();
+    } finally {
+      setBusy(false);
+      setAsking(false);
+    }
+  };
+  return (
+    <div
+      role="group"
+      aria-label={tr("confirmReceipt")}
+      className="flex flex-col gap-2 rounded border border-line p-3"
+      data-testid="confirm-receipt-ask"
+    >
+      <p className="text-sm">{tr("confirmReceiptQuestion")}</p>
+      <div className="flex gap-2">
+        <Button disabled={busy} onClick={confirm}>
+          {tr("confirmReceiptYes")}
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
+          {tr("notYet")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const ta = useTranslations("lib.aftersale");
   const tsv = useTranslations("lib.services");
@@ -130,6 +188,8 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [changingAddress, setChangingAddress] = useState(false);
   const router = useRouter();
+  // 电子发票只在中国站（cn-#45）
+  const chinaSite = useSiteCountry() === "CN";
 
   /** 重新取详情；返回取到的订单（失败为 null），取消后按实际状态选提示。 */
   const load = () =>
@@ -349,9 +409,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
             {cancelLabel(cancelAfterPay.deadline, ta)}
           </Button>
         )}
-        {confirmReceipt?.enabled && (
-          <Button onClick={doConfirmReceipt}>{tr("confirmReceipt")}</Button>
-        )}
+        {confirmReceipt?.enabled && <ConfirmReceipt deadline={confirmReceipt.deadline} onConfirm={doConfirmReceipt} />}
         {rebuy?.enabled && (
           <Button variant="secondary" onClick={doRebuy}>{tr("buyItAgain")}</Button>
         )}
@@ -386,6 +444,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           }}
         />
       )}
+      {chinaSite && <InvoicePanel orderNo={order.orderNo ?? orderNo} orderStatus={order.status} />}
     </div>
   );
 }

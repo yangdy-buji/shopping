@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ApiError } from "@yuanyuan/api-client";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
@@ -130,7 +131,14 @@ export function PromotionTags({ offerId }: { offerId: string }) {
     <ul aria-label={tr("promotions")} className="flex flex-wrap gap-2">
       {tags.map((t) => (
         <li key={t.promotionId} className="rounded border border-brand-600 px-2 py-1 text-xs font-medium text-brand-700">
-          {t.text}
+          {/* 标签点进活动详情（C4-2c，cn-#45） */}
+          {t.promotionId ? (
+            <Link href={`/promotions/${t.promotionId}`} className="hover:underline">
+              {t.text}
+            </Link>
+          ) : (
+            t.text
+          )}
         </li>
       ))}
     </ul>

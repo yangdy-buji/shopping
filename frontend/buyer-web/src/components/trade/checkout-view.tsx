@@ -521,7 +521,7 @@ function GroupSection({
 
 function CheckoutLine({ page, line, apply }: { page: PageView; line: PageComponent; apply: (a: Action[]) => Promise<unknown> }) {
   const t = useTranslations("trade.checkoutView");
-  const d = data<{ lineKey: string; title?: string; image?: string; saleAttrs?: string[]; extAttrs?: Record<string, string>; attrOptions?: AttrChoice[]; unresolvedAttrs?: string[]; quantity: string; unitPrice?: MoneyData; itemAmount?: MoneyData; payAmount?: MoneyData; maxPurchasable?: string }>(line);
+  const d = data<{ lineKey: string; title?: string; image?: string; saleAttrs?: string[]; extAttrs?: Record<string, string>; attrOptions?: AttrChoice[]; unresolvedAttrs?: string[]; quantity: string; unitPrice?: MoneyData; itemAmount?: MoneyData; payAmount?: MoneyData; maxPurchasable?: string; returnable?: boolean }>(line);
   const qty = findAction(line, "CHANGE_QTY");
   const remove = findAction(line, "REMOVE_LINE");
   const attrs = findAction(line, "CHANGE_LINE_ATTRS");
@@ -534,6 +534,12 @@ function CheckoutLine({ page, line, apply }: { page: PageView; line: PageCompone
         <p className="font-medium">{d.title}</p>
         {d.saleAttrs && d.saleAttrs.length > 0 && <p className="text-sm text-ink-muted">{d.saleAttrs.join(" · ")}</p>}
         {lineAttrText(d.extAttrs) && <p className="text-sm text-ink-muted">{lineAttrText(d.extAttrs)}</p>}
+        {/* 商品不支持无理由退货时在结算页明示（中国站“不支持七天无理由”，C4-2c，cn-#45） */}
+        {d.returnable === false && (
+          <p className="text-sm font-medium text-ink" data-testid="line-not-returnable">
+            {t("notReturnable")}
+          </p>
+        )}
         <p className="text-sm">
           {t.rich("each", { moneyText: () => <MoneyText value={d.unitPrice} /> })}</p>
         {attrs && (

@@ -292,6 +292,7 @@ public interface CheckoutApi {
      * @param maxPurchasable 可售量与限购剩余取小
      * @param attrOptions 该 offer 当前可选的买家属性（行内编辑器用）
      * @param unresolvedAttrs 还需买家处理的属性 code（必选没选，或已选的值不再可选），同时给阻断警告 ATTR_REQUIRED
+     * @param returnable 商品退货政策是否支持无理由退货（中国站结算页标“不支持七天无理由”，C4-2c，cn-#45）；商品快照没有政策时为 null
      */
     record CheckoutLineView(
             String lineKey,
@@ -312,10 +313,55 @@ public interface CheckoutApi {
             Quantity maxPurchasable,
             Map<String, String> extAttrs,
             List<ExtAttrOption> attrOptions,
-            List<String> unresolvedAttrs) {
+            List<String> unresolvedAttrs,
+            Boolean returnable) {
         public CheckoutLineView {
             attrOptions = attrOptions == null ? List.of() : List.copyOf(attrOptions);
             unresolvedAttrs = unresolvedAttrs == null ? List.of() : List.copyOf(unresolvedAttrs);
+        }
+
+        /** 旧签名：没有退货政策标记。 */
+        public CheckoutLineView(
+                String lineKey,
+                ItemType itemType,
+                String parentLineKey,
+                long offerId,
+                long productId,
+                String title,
+                String image,
+                List<SaleAttr> saleAttrs,
+                Money unitPrice,
+                Money regularPrice,
+                Quantity quantity,
+                Money itemAmount,
+                Money discount,
+                Money tax,
+                Money payAmount,
+                Quantity maxPurchasable,
+                Map<String, String> extAttrs,
+                List<ExtAttrOption> attrOptions,
+                List<String> unresolvedAttrs) {
+            this(
+                    lineKey,
+                    itemType,
+                    parentLineKey,
+                    offerId,
+                    productId,
+                    title,
+                    image,
+                    saleAttrs,
+                    unitPrice,
+                    regularPrice,
+                    quantity,
+                    itemAmount,
+                    discount,
+                    tax,
+                    payAmount,
+                    maxPurchasable,
+                    extAttrs,
+                    attrOptions,
+                    unresolvedAttrs,
+                    null);
         }
 
         /** 旧签名：没有可选属性。 */

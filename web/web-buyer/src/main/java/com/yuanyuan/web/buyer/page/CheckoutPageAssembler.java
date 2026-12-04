@@ -283,6 +283,10 @@ public class CheckoutPageAssembler {
                     ld.put("discount", money(l.discount()));
                     ld.put("payAmount", money(l.payAmount()));
                     ld.put("maxPurchasable", qty(l.maxPurchasable()));
+                    if (l.returnable() != null) {
+                        // 中国站结算页据此标“不支持七天无理由”（C4-2c，cn-#45）
+                        ld.put("returnable", l.returnable());
+                    }
                     out.add(component(
                             lineId(l.lineKey()),
                             "line",

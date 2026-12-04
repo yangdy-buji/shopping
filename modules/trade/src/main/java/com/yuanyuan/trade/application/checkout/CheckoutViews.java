@@ -197,7 +197,8 @@ final class CheckoutViews {
                 in == null || o == null ? List.of() : o.extAttrOptions(),
                 in == null || o == null
                         ? List.of()
-                        : LineAttrs.check(defs, o, in.extAttrs()).unresolved());
+                        : LineAttrs.check(defs, o, in.extAttrs()).unresolved(),
+                o == null || o.returnPolicy() == null ? null : o.returnPolicy().returnable());
     }
 
     /** 主商品行的操作：改数量（1 ~ 可购上限）、换规格、删除（至少保留一个主商品行）。 */

@@ -134,6 +134,9 @@
       },
       "reviews": {
         "metaTitle": "Your reviews"
+      },
+      "invoices": {
+        "metaTitle": "Your invoices"
       }
     },
     "c": {
@@ -297,6 +300,9 @@
       "metaTitle": "Shop our posts",
       "metaTitleHandle": "Shop @{handle}'s posts",
       "metaDescription": "Links to the products in our latest posts."
+    },
+    "promotions": {
+      "metaTitle": "Promotion"
     }
   },
   "legal": {
@@ -402,7 +408,8 @@
       "thisDevice": "(this device)",
       "signedIn": "Signed in ",
       "signOut": "Sign out",
-      "signOutOfAllDevices": "Sign out of all devices"
+      "signOutOfAllDevices": "Sign out of all devices",
+      "yourInvoices": "Your invoices"
     },
     "addressBook": {
       "yourAddresses": "Your addresses",
@@ -710,7 +717,10 @@
       "supportWillContact": "Our support team will contact you.",
       "trackingSubmitted": "Thanks! We''ll track your return.",
       "actionFallback": "Request updated",
-      "inspectedFallback": "Inspected"
+      "inspectedFallback": "Inspected",
+      "pickupMethod": "Courier pickup",
+      "pickupBooked": "A courier will contact you to pick up the package. Keep your phone on. No label to print.",
+      "pickupPending": "We''re booking a courier pickup. You''ll see the tracking number here once it''s booked."
     }
   },
   "assets": {
@@ -1035,7 +1045,8 @@
       "storeCount": " · {count} store(s)",
       "shipping": "Shipping",
       "secureCheckout": "Secure checkout",
-      "secureCheckoutText": "Payments are encrypted; we never store your card number"
+      "secureCheckoutText": "Payments are encrypted; we never store your card number",
+      "returnDays": "{days}-day returns"
     },
     "priceBlock": {
       "seePriceInCart": "See price in cart",
@@ -1120,6 +1131,25 @@
       "challengeRequired": "Please complete the security check, then redeem again.",
       "couponClaimed": "{name} claimed",
       "claimCoupon": "Claim {name}"
+    },
+    "promotionDetail": {
+      "period": "{start} – {end}",
+      "noEnd": "Starts {start} · no end date",
+      "rules": "How it works",
+      "tier": "Spend {threshold}, save {discount}",
+      "freeShipping": "Free shipping",
+      "freeShippingOver": "Free shipping on orders of {threshold}+",
+      "giftByAmount": "Spend {threshold} and choose {choose, plural, one {# free gift} other {# free gifts}}",
+      "giftByQuantity": "Buy {count} items and choose {choose, plural, one {# free gift} other {# free gifts}}",
+      "giftRepeatable": "Gifts repeat with each qualifying amount, up to {max} per order.",
+      "giftPerBuyer": "Limit {limit} per customer.",
+      "includesSaleItems": "Sale items count toward this offer.",
+      "excludesSaleItems": "Sale items don''t count toward this offer.",
+      "eligibleItems": "Eligible items",
+      "allItems": "All items, except any listed exclusions.",
+      "selectedItems": "Selected items only.",
+      "someExcluded": "Some items are excluded.",
+      "shopQualifyingItems": "Shop eligible items"
     }
   },
   "recall": {
@@ -1424,7 +1454,8 @@
       "shipmentOf": "Shipment {index} of {total}",
       "quantityFor": "Quantity for {title}",
       "shopQualifyingItems": "Shop qualifying items",
-      "addItems": "Add items"
+      "addItems": "Add items",
+      "notReturnable": "Not returnable"
     },
     "couponSection": {
       "coupons": "Coupons",
@@ -1556,7 +1587,11 @@
       "refunded": "Total refunded",
       "refundedQty": "{count} refunded",
       "canceledQty": "{count} canceled",
-      "returnedQty": "{count} returned"
+      "returnedQty": "{count} returned",
+      "confirmReceiptQuestion": "Did you receive everything in this order? Once you confirm, the order is complete.",
+      "confirmReceiptYes": "Yes, I received it",
+      "notYet": "Not yet",
+      "autoConfirmAt": "Receipt is confirmed automatically on {time}."
     },
     "parts": {
       "decreaseQuantity": "Decrease quantity",
@@ -1656,6 +1691,49 @@
     "alipay": {
       "note": "You’ll be taken to Alipay to pay after placing the order, then brought back here.",
       "openInBrowser": "Alipay can''t open inside WeChat. Tap ··· at the top right and choose Open in Browser, then pay."
+    },
+    "invoices": {
+      "title": "Invoice",
+      "loadFailed": "Couldn''t load the invoice. Refresh to try again.",
+      "notRequested": "No invoice requested for this order.",
+      "request": "Request an invoice",
+      "changeTitle": "Change invoice title",
+      "status": {
+        "PENDING": "Requested · issued after you confirm receipt",
+        "ISSUING": "Being issued",
+        "ISSUED": "Issued",
+        "RED_MANUAL": "Being corrected by customer service",
+        "FAILED": "Issue failed · customer service is handling it",
+        "CANCELED": "Canceled (order refunded or closed)"
+      },
+      "kindPersonal": "Personal",
+      "kindCompany": "Company",
+      "kindSpecial": "Company · special VAT invoice",
+      "invoiceNo": "Invoice {no}",
+      "downloadPdf": "Download PDF",
+      "downloadOfd": "Download OFD",
+      "titleForm": "Invoice title",
+      "titleType": "Title type",
+      "personalName": "Name",
+      "companyName": "Company name",
+      "personalNameRequired": "Enter a name for the invoice.",
+      "companyNameRequired": "Enter the company name.",
+      "taxNo": "Tax ID",
+      "taxNoHint": "15–20 digits or capital letters",
+      "taxNoInvalid": "Enter a 15–20 character tax ID (digits and capital letters).",
+      "special": "Special VAT invoice",
+      "companyAddress": "Registered address",
+      "companyPhone": "Registered phone",
+      "bankName": "Bank",
+      "bankAccount": "Bank account",
+      "emailOptional": "Email to receive the invoice (optional)",
+      "emailInvalid": "Enter a valid email address.",
+      "issueAfterReceipt": "The invoice is issued after you confirm receipt. If part of the order is refunded, it''s reissued for the remaining amount.",
+      "submit": "Save",
+      "cancel": "Cancel",
+      "myInvoices": "Your invoices",
+      "noInvoices": "You haven''t requested any invoices.",
+      "order": "Order {orderNo}"
     }
   },
   "ui": {
