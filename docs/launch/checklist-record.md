@@ -55,7 +55,7 @@
 | E8 | 全量 E2E 回归、Lighthouse / axe 进 CI | GitHub Actions 账单恢复（e2e-nightly 在 2026-11-03 未启动） | 工作流已提交（#89、#91）；前端单测与覆盖率在本地门禁中执行 |
 | E9 | 值班名单与 P1 电话 / 短信通知 | 3 名值班人员与联系方式；短信或 IM 渠道 | 告警目前经邮件发出，规则与升级路径已写（`oncall.md`） |
 | E10 | GA4 漏斗上线 | GA4 账号与衡量 ID | dataLayer 漏斗已实现，不含 PII，默认关闭（PR #50）；服务端 Measurement Protocol 待 GA4 API secret（#82） |
-| E11 | Stripe / EasyPost 真实测试环境复演；用真实数据验证渠道日对账 | Stripe 测试 key、EasyPost 测试 key | stripe-mock 与本地 EasyPost 模拟已通过，录制了 Balance Transactions 样例（#364）；`docs/runbook/stripe-test-mode.md`、`easypost-test-mode.md`。EasyPost v2 签名时间窗（安全自查 U-01）同样待 key |
+| E11 | Stripe / EasyPost 真实测试环境复演；用真实数据验证渠道日对账 | Stripe 测试 key、EasyPost 测试 key | stripe-mock 与本地 EasyPost 模拟已通过，录制了 Balance Transactions 样例（#364）；`docs/runbook/stripe-test-mode.md`、`easypost-test-mode.md`。2026-12-03：dev 已切到 EasyPost 测试模式，自动打单、出库、作废、合并面单通过，轨迹待登记 webhook 后复演。EasyPost v2 签名时间窗（安全自查 U-01）同样待 key |
 | E12 | 税务：按 nexus 登记销售税；Stripe Tax 抽样核对与月度核对 | 财务；Stripe Tax key | 备用税率表与事后补算、按州销售税报表已实现 |
 | E13 | 收银页 SAQ A 自评、供应商服务协议与数据存储在美国、DOJ 数据安全规则评估 | Stripe 确认；律师；各供应商 | 收银页脚本清单与 CSP 违规上报已定稿（`docs/security/payment-page-scripts.md`；Turnstile 来源已登记，#302） |
 | E14 | 第三方无障碍审计（WCAG 2.2 AA） | 审计方 | 无障碍声明写的是“计划审计”（#146）；axe 检查待 E8 |
@@ -81,7 +81,7 @@
 
 | # | 缺陷 | 级别 | 影响 | 建议修复 |
 | --- | --- | --- | --- | --- |
-| F1 | **已修复（2026-11-03，切片 F，PR #98）**：履约按该包裹轨迹的 status_detail 与承运商文字判定退回原因（ADDRESS / REFUSED / UNCLAIMED / OTHER，#394），easypost-mock 可模拟原因（#395），真实链路集成测试从 webhook 到售后 RTS_CHOICE；取值待 EasyPost 测试 key 核实。原记录：履约发布 ReturnToSenderReceived 时，退回原因写死为 `"OTHER"`（`ShipmentProgress.returnedToWarehouse`）。售后只有在原因为 ADDRESS 时才提供免费重发（#382），所以真实链路上永远不会出现重发选择，只有集成测试里直接发事件才走得到 | P2（功能不生效，但回落为原有的直接退款，钱货正确） | 买家端“退回发件人免费重发”与配套邮件 #392 的地址分支实际不触发；客服 UAT 3.7 按已知缺陷记录 | 履约按承运商轨迹的 status_detail / message 映射退回原因（ADDRESS / REFUSED / UNCLAIMED / OTHER），拿到 EasyPost 测试 key 后核实取值，并补一条从轨迹到售后的集成测试。规模 S，列为收尾补丁 |
+| F1 | **已修复（2026-11-03，切片 F，PR #98）**：履约按该包裹轨迹的 status_detail 与承运商文字判定退回原因（ADDRESS / REFUSED / UNCLAIMED / OTHER，#394），easypost-mock 可模拟原因（#395），真实链路集成测试从 webhook 到售后 RTS_CHOICE；2026-12-03 用测试 key 核实：EZ5000000005 的退回轨迹为 `return_to_sender/return` + “Address Does Not Exist - Returning to Sender”，原映射判 OTHER，已补短语；status_detail 精确值仍以首批真实退回件为准。原记录：履约发布 ReturnToSenderReceived 时，退回原因写死为 `"OTHER"`（`ShipmentProgress.returnedToWarehouse`）。售后只有在原因为 ADDRESS 时才提供免费重发（#382），所以真实链路上永远不会出现重发选择，只有集成测试里直接发事件才走得到 | P2（功能不生效，但回落为原有的直接退款，钱货正确） | 买家端“退回发件人免费重发”与配套邮件 #392 的地址分支实际不触发；客服 UAT 3.7 按已知缺陷记录 | 履约按承运商轨迹的 status_detail / message 映射退回原因（ADDRESS / REFUSED / UNCLAIMED / OTHER），拿到 EasyPost 测试 key 后核实取值，并补一条从轨迹到售后的集成测试。规模 S，列为收尾补丁 |
 
 本表不改变第 1 项“无已知未修 P0 / P1”的结论；F1 已由 PR #98 修复（UAT 客服剧本 3.7 已改为带地址原因推进）。
 
