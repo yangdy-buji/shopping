@@ -23,6 +23,7 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
 
 - 与美国站 staging 一样先核对全量门禁（提交须等于或是 last-green 的祖先），再转到 `scripts/deploy-remote.sh`：把当前提交推到 m6 的部署目录，在 m6 上执行部署脚本。`SHOP_SKIP_FULL_GATE_CHECK=1` 显式跳过（记日志，只用于验证还没合并的部署改动）。
 - 中国站（env 文件 `SHOP_SITE=cn`）与美国站的差别：后端 profile 叠加 `cn`（`SHOP_PROFILE_SUFFIX=,cn`）；只起中国渠道的模拟服务（profile `cn-mocks`，目前只有 `aliyun-sms-mock`）；迁移之后执行 `scripts/cn/init-site.sh`（启用 `vsshop.2c`、停用美国站与 B2B 身份、写站点参数，幂等，失败则中止部署）；首次部署生成短信模拟服务的随机 AccessKey（secrets 文件 `SHOP_SECRET_STAGING_ALIYUN_SMS_ACCESS_KEY_ID` / `_SECRET`）。
+- 首次部署：部署目录还没有历史时，经 Tailscale 推送完整历史很慢（约 1MB/分钟）。先在 m6 上从门禁仓库取历史再部署，之后只推增量：`ssh m6 'mkdir -p ~/shop-deploy/cn-staging && cd ~/shop-deploy/cn-staging && { [ -d .git ] || git init -q; } && git fetch -q ~/gate/shopping.git "+refs/heads/*:refs/seed/*"'`。
 - 不起可观测性（lgtm / alloy），内存留给门禁。全套约 5.5GB。
 - 首次部署的管理员账号在 m6 的 secrets 文件（`BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD`），首次登录绑定 TOTP。
 - 其他操作：`scripts/deploy-remote.sh cn-staging exec docker compose ps`、`… exec docker compose logs --tail=200 web`。
