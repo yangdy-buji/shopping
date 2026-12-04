@@ -6,6 +6,30 @@
 
 用户提供 PayPal **沙箱**（Sandbox）REST 应用凭证后，按本页切换。只用沙箱凭证，不要放 Live 凭证。沙箱交易不产生真实资金。
 
+## 当前状态（2026-12-03）
+
+- **dev 已切到 PayPal 沙箱**：沙箱 REST 应用 VoyageSeek Test（`APP-89K17667FT3269830`，绑定沙箱商家 store@vsmall.cc；沙箱买家 buyer@vsmall.cc），说明见 Roo 出海空间文档 D14；应用 Secret 在 Roo 凭证库 `vk_2418f498…`，买家 / 商家登录密码 `vk_9f3a…` / `vk_03c5…`。已写进 `~/.config/yuanyuan/dev.secrets` 的 `# --- PayPal 沙盒 ---` 块（`PAYPAL_BASE_URL`、`PAYPAL_CLIENT_ID`、`PAYPAL_CLIENT_SECRET`、`PAYPAL_ENVIRONMENT=sandbox`）；切换前备份 `dev.secrets.bak-20261203-paypal-mock`。staging 仍是 paypal-mock。
+- **webhook 已登记**：沙箱应用 VoyageSeek Test 上登记了 webhook，URL `https://hooks-dev.vsmall.cc/webhooks/payment/paypal/paypal-vsmall`（dev 命名隧道 `shop-dev-hooks-tunnel`，只放行 `/webhooks/`、直连 dev 后端，见 `docs/runbook/easypost-test-mode.md`），订阅第 1 步那 11 个事件；Webhook ID `2MV39643PN191211E` 写在 dev.secrets 的 `PAYPAL_WEBHOOK_ID`。改 URL 用 `PATCH /v1/notifications/webhooks/{id}`（op replace `/url`），ID 不变、不用重新部署。
+- **应用未开 Transaction Search**：沙箱 token 的 scope 里没有 `reporting`，渠道对账与 `iteration-5/paypal.py` 的对账步骤会失败。要在开发者后台 Apps & Credentials → VoyageSeek Test → Features 勾选 Transaction search。Disputes、Webhooks、Refund 的 scope 已有。
+- 切换前用模拟服务产生的 PayPal 交易（库里的订单号 / capture id 是 mock 生成的）在沙箱查不到，对它们退款或对账会失败，属预期。
+- `scripts/demo/iteration-5/paypal.py` 依赖模拟服务的批准接口，dev 上跑它先按第 6 节切回 paypal-mock。
+
+### dev 验证记录（2026-12-03）
+
+脚本 `~/.cache/shop-paypal/sandbox_flow.py`（复用 `iteration-5/paypal.py` 的建商品与买家；建单后打印批准链接，在沙箱窗口用买家账号批准后自动继续；Agent 登录沙箱买家的做法见 Roo 出海知识库 `payment/paypal-agent`）。第二轮（部署 `bdb8d459`，webhook 已登记）16 / 16 通过：
+
+- 收银台下发 PayPal、`environment=sandbox`、clientId 为沙箱应用；落单前建 PayPal 订单，金额 = 应付（$160.45）。
+- 买家批准后 submit 即 capture：capture COMPLETED，金额 = 应付；FEE 流水 $6.09 与 capture 的 `seller_receivable_breakdown.paypal_fee` 一致（3.49% + $0.49）。
+- PayPal 真实投递 `PAYMENT.CAPTURE.COMPLETED` → `hooks-dev.vsmall.cc` → 后端 verify-webhook-signature 验签通过，`channel_event` 为 IGNORED（同步 capture 先到，终态忽略，符合设计）。
+- 卖家对未发货的一行部分退款 $26.00：沙箱退款 COMPLETED，金额一致，`invoice_id` = 本地退款单号；`PAYMENT.CAPTURE.REFUNDED` webhook 验签通过并消费（DONE）。
+- 买家站结算页：选 PayPal 后渲染 PayPal JS SDK 按钮（PayPal / Pay Later），CSP 无拦截，点按钮后 `POST …/paypal-order` 200；批准弹窗要人工点击打开（App 内置浏览器拦截脚本触发的弹窗）。
+- 直接整页打开批准链接时，批准后页面停在转圈（建单按 SDK 弹窗方式，没有 return_url），批准已生效，不影响。
+
+### 用沙箱核实到的事实
+
+- 建单（`POST /v2/checkout/orders`，带 `payment_source.paypal.experience_context`）后订单状态是 **`PAYER_ACTION_REQUIRED`**，不是 `CREATED`；批准链接 rel 为 `payer-action`。后端没有按 `CREATED` 判断，不影响流程。
+- #117 六项（`docs/design-changes/iteration-5.md`）进展：⑤ **已核实**——verify-webhook-signature 对原文逐字节拼接的做法在沙箱真实 webhook 上验签通过；① 部分核实——全额成功的退款推送 `PAYMENT.CAPTURE.REFUNDED`（部分退款也是这个事件名），`PAYMENT.REFUND.PENDING / FAILED` 与 `PAYMENT.CAPTURE.REVERSED` 未触发；②④ 要沙箱买家在 Resolution Center 开争议；③ 要应用开 Transaction Search；⑥（金额上限与可退期限）沙箱不体现真实限额，以 PayPal 文档与 Live 账号为准。
+
 ## 需要用户提供 / 在 PayPal 开发者后台完成
 
 | 项目 | 说明 |
