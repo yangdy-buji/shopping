@@ -25,6 +25,8 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
 - 中国站（env 文件 `SHOP_SITE=cn`）与美国站的差别：后端 profile 叠加 `cn`（`SHOP_PROFILE_SUFFIX=,cn`）；只起中国渠道的模拟服务（profile `cn-mocks`，目前只有 `aliyun-sms-mock`）；迁移之后执行 `scripts/cn/init-site.sh`（启用 `vsshop.2c`、停用美国站与 B2B 身份、写站点参数，幂等，失败则中止部署）；首次部署生成短信模拟服务的随机 AccessKey（secrets 文件 `SHOP_SECRET_STAGING_ALIYUN_SMS_ACCESS_KEY_ID` / `_SECRET`）。
 - 首次部署：部署目录还没有历史时，经 Tailscale 推送完整历史很慢（约 1MB/分钟）。先在 m6 上从门禁仓库取历史再部署，之后只推增量：`ssh m6 'mkdir -p ~/shop-deploy/cn-staging && cd ~/shop-deploy/cn-staging && { [ -d .git ] || git init -q; } && git fetch -q ~/gate/shopping.git "+refs/heads/*:refs/seed/*"'`。
 - 不起可观测性（lgtm / alloy），内存留给门禁。全套约 5.5GB。
+- **m6 外网慢**：Maven 中央仓库约 80KB/s、Docker Hub 也慢，镜像构建曾两次卡在依赖下载 30 分钟。env 文件设 `MAVEN_MIRROR_URL=https://maven.aliyun.com/repository/public`（`app/Dockerfile` 的可选构建参数，写入容器内 settings.xml 并供 Maven wrapper 下载发行包；美国站不设，行为不变）。新的基础镜像（如升级 mysql / nginx 标签）先在 m6 上 `nohup docker pull <镜像> &` 拉好再部署。
+- **SSH 断开即部署中断**：部署全程在一条 ssh 会话里跑（Tailscale 经 DERP 中继，偶有断流）。中断后直接重跑部署脚本即可（构建有缓存、迁移幂等）；m6 长时间无响应时需人工到机器上查看。
 - 首次部署的管理员账号在 m6 的 secrets 文件（`BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD`），首次登录绑定 TOTP。
 - 其他操作：`scripts/deploy-remote.sh cn-staging exec docker compose ps`、`… exec docker compose logs --tail=200 web`。
 

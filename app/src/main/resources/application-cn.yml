@@ -85,7 +85,7 @@ shop:
           apiV3Key: ${WECHATPAY_API_V3_KEY_REF:secret:${shop.env}/wechatpay/api-v3-key}
           wechatpayPublicKey: ${WECHATPAY_PUBLIC_KEY_REF:secret:${shop.env}/wechatpay/public-key}
           # 小程序发货信息录入（C3-3d，cn-#36）换 stable_token 用的小程序 AppSecret，缺省与小程序登录同一个（WECHAT_MP_APP_SECRET）
-          miniProgramAppSecret: ${WECHATPAY_MP_APP_SECRET_REF:env:shop.wechat.miniprogram.app-secret}
+          miniProgramAppSecret: ${WECHATPAY_MP_APP_SECRET_REF:env:WECHAT_MP_APP_SECRET}
         settings:
           base-url: ${WECHATPAY_BASE_URL:https://api.mch.weixin.qq.com}
           mchid: ${WECHATPAY_MCHID:}
