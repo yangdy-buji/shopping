@@ -8,6 +8,7 @@ import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
@@ -67,6 +68,13 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
     private static final Pattern CODE = Pattern.compile("[A-Z0-9][A-Z0-9_-]{1,31}");
     private static final Pattern STATE = Pattern.compile("[A-Z]{2}");
     static final Pattern ZIP = Pattern.compile("\\d{5}(-\\d{4})?");
+    /** 省级行政区划代码前两位（11 北京 … 65 新疆；71 台湾、81 香港、82 澳门）。 */
+    private static final Pattern PROVINCE = Pattern.compile("[1-8]\\d");
+
+    private static final int MAX_TRANSIT_DAYS = 30;
+
+    private static final Pattern CN_REGION = Pattern.compile("\\d{6}");
+    private static final Pattern CN_POSTCODE = Pattern.compile("\\d{6}");
 
     private final WarehouseMapper warehouses;
     private final SourcingMapper sourcing;
@@ -114,7 +122,15 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
                 w.name,
                 w.type,
                 w.operatorType,
-                new AddressDto(w.addressLine1, w.addressLine2, w.city, w.state, w.postalCode, w.country),
+                new AddressDto(
+                        w.addressLine1,
+                        w.addressLine2,
+                        w.city,
+                        w.state,
+                        w.postalCode,
+                        w.country,
+                        w.district,
+                        w.regionCode),
                 w.timezone,
                 w.cutoffTime,
                 w.handlingDays == null ? 1 : w.handlingDays,
@@ -332,6 +348,46 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
                 .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<WarehouseAdminApi.ProvinceTransitDto> listProvinceTransit(long sellerId, long warehouseId) {
+        ofSeller(sellerId, warehouseId);
+        return sourcing.provinceTransitOf(warehouseId).stream()
+                .map(r -> new WarehouseAdminApi.ProvinceTransitDto(
+                        r.provinceCode, r.transitDays == null ? 0 : r.transitDays))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public void replaceProvinceTransit(
+            long sellerId, long warehouseId, List<WarehouseAdminApi.ProvinceTransitDto> rows, long operatorId) {
+        ofSeller(sellerId, warehouseId);
+        Map<String, Integer> unique = new LinkedHashMap<>();
+        for (WarehouseAdminApi.ProvinceTransitDto r :
+                rows == null ? List.<WarehouseAdminApi.ProvinceTransitDto>of() : rows) {
+            String code = r.provinceCode() == null ? "" : r.provinceCode().trim();
+            if (!PROVINCE.matcher(code).matches()) {
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.provinceCode", code));
+            }
+            if (r.transitDays() < 1 || r.transitDays() > MAX_TRANSIT_DAYS) {
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.transitDays", code));
+            }
+            if (unique.put(code, r.transitDays()) != null) {
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.duplicateArea", code));
+            }
+        }
+        LocalDateTime now = now();
+        sourcing.deleteProvinceTransit(warehouseId);
+        unique.forEach((code, days) -> sourcing.insertProvinceTransit(warehouseId, code, days, operatorId, now));
+    }
+
     private WarehouseRow ofSeller(long sellerId, long warehouseId) {
         WarehouseRow w = warehouses.selectById(warehouseId);
         if (w == null || w.sellerId != sellerId || Boolean.TRUE.equals(w.deleted)) {
@@ -364,16 +420,24 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.supplierWarehouseOperator"));
         }
         AddressDto a = cmd.address();
-        if (a == null
-                || blank(a.line1())
-                || blank(a.city())
-                || a.state() == null
-                || !STATE.matcher(a.state().trim().toUpperCase(Locale.ROOT)).matches()
-                || a.postalCode() == null
-                || !ZIP.matcher(a.postalCode().trim()).matches()) {
+        String country = a == null || a.country() == null || a.country().isBlank()
+                ? SiteContext.country()
+                : a.country().trim().toUpperCase(Locale.ROOT);
+        if (!SiteContext.country().equals(country)) {
+            // 仓库在本站点所在国家（美国站 US、中国站 CN）
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.warehouseAddress"));
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT,
+                            SiteContext.chinaSite() ? "inventory.warehouseCountryCn" : "inventory.warehouseCountry"));
+        }
+        boolean china = "CN".equals(country);
+        if (a == null || blank(a.line1()) || blank(a.city()) || (china ? !chinaAddress(a) : !usAddress(a))) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT,
+                            china ? "inventory.warehouseAddressCn" : "inventory.warehouseAddress"));
         }
         try {
             ZoneId.of(cmd.timezone());
@@ -401,17 +465,17 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
         w.name = cmd.name().trim();
         w.type = cmd.type();
         w.operatorType = operatorType;
-        w.country = a.country() == null || a.country().isBlank()
-                ? "US"
-                : a.country().trim().toUpperCase(Locale.ROOT);
-        if (!"US".equals(w.country)) {
-            throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.warehouseCountry"));
-        }
-        w.state = a.state().trim().toUpperCase(Locale.ROOT);
+        w.country = country;
         w.city = a.city().trim();
-        w.postalCode = a.postalCode().trim().substring(0, 5);
+        if (china) {
+            w.state = a.state().trim();
+            w.district = a.district().trim();
+            w.regionCode = a.regionCode().trim();
+            w.postalCode = blank(a.postalCode()) ? "" : a.postalCode().trim();
+        } else {
+            w.state = a.state().trim().toUpperCase(Locale.ROOT);
+            w.postalCode = a.postalCode().trim().substring(0, 5);
+        }
         w.addressLine1 = a.line1().trim();
         w.addressLine2 = blank(a.line2()) ? null : a.line2().trim();
         w.timezone = cmd.timezone();
@@ -420,6 +484,24 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
         w.capabilities = JSON.writeValueAsString(caps);
         w.priority = cmd.priority();
         return w;
+    }
+
+    private static boolean usAddress(AddressDto a) {
+        return a.state() != null
+                && STATE.matcher(a.state().trim().toUpperCase(Locale.ROOT)).matches()
+                && a.postalCode() != null
+                && ZIP.matcher(a.postalCode().trim()).matches();
+    }
+
+    /** 中国地址：省市区齐全、区划代码 6 位，邮编选填（填了须 6 位数字）。 */
+    private static boolean chinaAddress(AddressDto a) {
+        return !blank(a.state())
+                && a.state().trim().length() <= 32
+                && !blank(a.district())
+                && a.regionCode() != null
+                && CN_REGION.matcher(a.regionCode().trim()).matches()
+                && (blank(a.postalCode())
+                        || CN_POSTCODE.matcher(a.postalCode().trim()).matches());
     }
 
     private static BizException supplierNotDefault() {

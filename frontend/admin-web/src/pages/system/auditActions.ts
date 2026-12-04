@@ -101,8 +101,10 @@ export const AUDIT_ACTION: Record<string, string> = {
   "inventory:safety-stock": t("安全库存：修改"),
   "inventory:sourcing:rule-chain": t("选仓规则：保存"),
   "inventory:warehouse:create": t("仓库：新建"),
+  "inventory:warehouse:province-transit": t("仓库：省份时效"),
   "inventory:warehouse:service-areas": t("仓库：配送区域"),
   "inventory:warehouse:service-capabilities": t("仓库：服务能力"),
+  "inventory:warehouse:ship-from": t("仓库：发货地址"),
   "inventory:warehouse:status": t("仓库：改状态"),
   "inventory:warehouse:update": t("仓库：修改"),
   // 发品与合规

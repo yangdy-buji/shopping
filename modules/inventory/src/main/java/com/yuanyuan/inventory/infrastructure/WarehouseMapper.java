@@ -34,7 +34,8 @@ public interface WarehouseMapper extends BaseMapper<WarehouseRow> {
     /** 修改主数据（乐观锁）；code、seller_id 不可改。 */
     @Update("""
             UPDATE warehouse SET name = #{w.name}, type = #{w.type}, operator_type = #{w.operatorType},
-            country = #{w.country}, state = #{w.state}, city = #{w.city}, postal_code = #{w.postalCode},
+            country = #{w.country}, state = #{w.state}, city = #{w.city}, district = #{w.district},
+            region_code = #{w.regionCode}, postal_code = #{w.postalCode},
             address_line1 = #{w.addressLine1}, address_line2 = #{w.addressLine2}, timezone = #{w.timezone},
             cutoff_time = #{w.cutoffTime}, handling_days = #{w.handlingDays}, capabilities = #{w.capabilities},
             priority = #{w.priority}, is_default = #{w.isDefault}, version = version + 1, updated_at = #{w.updatedAt}

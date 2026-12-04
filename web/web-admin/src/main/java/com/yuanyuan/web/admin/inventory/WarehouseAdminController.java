@@ -7,6 +7,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.inventory.api.StockApi;
@@ -16,6 +17,7 @@ import com.yuanyuan.inventory.api.WarehouseAdminApi.SaveWarehouseCommand;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.trade.api.OrderBizCodeQueryApi;
 import com.yuanyuan.user.api.AuditApi;
+import com.yuanyuan.user.api.GeoRegionApi;
 import com.yuanyuan.user.api.Permissions;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -60,18 +62,21 @@ class WarehouseAdminController {
     private final AuditApi audit;
     private final TransactionTemplate tx;
     private final OrderBizCodeQueryApi orderBizCodes;
+    private final GeoRegionApi geo;
 
     WarehouseAdminController(
             WarehouseAdminApi warehouses,
             StockApi stock,
             AuditApi audit,
             TransactionTemplate tx,
-            OrderBizCodeQueryApi orderBizCodes) {
+            OrderBizCodeQueryApi orderBizCodes,
+            GeoRegionApi geo) {
         this.warehouses = warehouses;
         this.stock = stock;
         this.audit = audit;
         this.tx = tx;
         this.orderBizCodes = orderBizCodes;
+        this.geo = geo;
     }
 
     // ---------------------------------------------------------------- DTO
@@ -103,9 +108,14 @@ class WarehouseAdminController {
             int priority,
             boolean isDefault,
             String status,
-            int version) {}
+            int version,
+            String district,
+            String regionCode) {}
 
-    /** cutoffTime 为仓库当地时间 HH:mm；version 修改时必填。 */
+    /**
+     * cutoffTime 为仓库当地时间 HH:mm；version 修改时必填。中国站（cn-#47）：regionCode 为区县级 6 位行政区划代码，省市区名称由服务端回填
+     * （state、city 可不传），postalCode 选填；美国站 state 两位州代码、postalCode 必填。
+     */
     record WarehouseSaveRequest(
             String code,
             @NotBlank String name,
@@ -113,16 +123,17 @@ class WarehouseAdminController {
             String operatorType,
             @NotBlank String line1,
             String line2,
-            @NotBlank String city,
-            @NotBlank String state,
-            @NotBlank String postalCode,
+            String city,
+            String state,
+            String postalCode,
             @NotBlank String timezone,
             @NotBlank String cutoffTime,
             Integer handlingDays,
             List<String> capabilities,
             Integer priority,
             Boolean isDefault,
-            Integer version) {}
+            Integer version,
+            String regionCode) {}
 
     record WarehouseCreated(String warehouseId) {}
 
@@ -226,7 +237,9 @@ class WarehouseAdminController {
                 w.priority(),
                 w.isDefault(),
                 w.status(),
-                w.version());
+                w.version(),
+                w.address().district(),
+                w.address().regionCode());
     }
 
     @Operation(summary = "新建仓库（幂等键：编码）")
@@ -234,7 +247,7 @@ class WarehouseAdminController {
     @PostMapping("/warehouses")
     WarehouseCreated createWarehouse(@Valid @RequestBody WarehouseSaveRequest req, HttpServletRequest http) {
         long operator = Auth.admin(http).accountId();
-        SaveWarehouseCommand cmd = command(req, operator);
+        SaveWarehouseCommand cmd = command(req, operator, address(req));
         long id = tx.execute(s -> {
             long created = warehouses.createWarehouse(cmd);
             record(http, operator, "inventory:warehouse:create", String.valueOf(created), Map.of("code", cmd.code()));
@@ -255,7 +268,7 @@ class WarehouseAdminController {
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.versionRequired"));
         }
         long operator = Auth.admin(http).accountId();
-        SaveWarehouseCommand cmd = command(req, operator);
+        SaveWarehouseCommand cmd = command(req, operator, address(req));
         tx.executeWithoutResult(s -> {
             warehouses.updateWarehouse(id, cmd, req.version());
             record(http, operator, "inventory:warehouse:update", warehouseId, Map.of("version", req.version()));
@@ -320,7 +333,12 @@ class WarehouseAdminController {
         });
     }
 
+    /** 美国地址形状的保存命令（中国站之前的写法；截单时间等校验与 {@link #command(WarehouseSaveRequest, long, AddressDto)} 相同）。 */
     private static SaveWarehouseCommand command(WarehouseSaveRequest req, long operator) {
+        return command(req, operator, usAddress(req));
+    }
+
+    private static SaveWarehouseCommand command(WarehouseSaveRequest req, long operator, AddressDto address) {
         LocalTime cutoff;
         try {
             cutoff = LocalTime.parse(req.cutoffTime().trim());
@@ -335,7 +353,7 @@ class WarehouseAdminController {
                 req.name(),
                 req.type(),
                 req.operatorType(),
-                new AddressDto(req.line1(), req.line2(), req.city(), req.state(), req.postalCode(), "US"),
+                address,
                 req.timezone(),
                 cutoff,
                 req.handlingDays() == null ? 1 : req.handlingDays(),
@@ -345,6 +363,29 @@ class WarehouseAdminController {
                         : "SUPPLIER".equals(req.type()) ? WarehouseAdminApi.SUPPLIER_DEFAULT_PRIORITY : 100,
                 Boolean.TRUE.equals(req.isDefault()),
                 operator);
+    }
+
+    private static AddressDto usAddress(WarehouseSaveRequest req) {
+        return new AddressDto(req.line1(), req.line2(), req.city(), req.state(), req.postalCode(), "US");
+    }
+
+    /** 美国站照旧；中国站按区划代码回填省市区（cn-#47），区划无效时交给库存模块按中国地址规则报错。 */
+    private AddressDto address(WarehouseSaveRequest req) {
+        if (!SiteContext.chinaSite()) {
+            return usAddress(req);
+        }
+        ChinaRegions.Names names = ChinaRegions.resolve(geo, req.regionCode());
+        return names == null
+                ? new AddressDto(req.line1(), req.line2(), req.city(), req.state(), req.postalCode(), "CN", null, null)
+                : new AddressDto(
+                        req.line1(),
+                        req.line2(),
+                        names.city(),
+                        names.province(),
+                        req.postalCode(),
+                        "CN",
+                        names.district(),
+                        req.regionCode().strip());
     }
 
     // ---------------------------------------------------------------- 规则链

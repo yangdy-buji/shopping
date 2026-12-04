@@ -9826,6 +9826,40 @@
         ]
       }
     },
+    "/api/admin/v1/geo/regions": {
+      "get": {
+        "operationId": "adminGeoRegions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "parent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminGeoRegion"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "下级行政区划（parent 为空取省级）",
+        "tags": [
+          "admin-geo"
+        ]
+      }
+    },
     "/api/admin/v1/growth/accounts": {
       "get": {
         "operationId": "growthAccounts",
@@ -11889,6 +11923,72 @@
         ]
       }
     },
+    "/api/admin/v1/inventory/warehouses/{warehouseId}/province-transit": {
+      "get": {
+        "operationId": "adminWarehouseProvinceTransit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "warehouseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProvinceTransitItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "仓到省份时效（中国站选仓按省份就近）",
+        "tags": [
+          "admin-warehouse"
+        ]
+      },
+      "put": {
+        "operationId": "adminReplaceWarehouseProvinceTransit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "warehouseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProvinceTransitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "整体替换仓到省份时效",
+        "tags": [
+          "admin-warehouse"
+        ]
+      }
+    },
     "/api/admin/v1/inventory/warehouses/{warehouseId}/service-areas": {
       "put": {
         "operationId": "replaceAreas",
@@ -11952,6 +12052,69 @@
           }
         },
         "summary": "整体替换到仓提货服务能力",
+        "tags": [
+          "admin-warehouse"
+        ]
+      }
+    },
+    "/api/admin/v1/inventory/warehouses/{warehouseId}/ship-from": {
+      "get": {
+        "operationId": "adminWarehouseShipFrom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "warehouseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseShipFrom"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "仓库发货地址（同时是退货收件地址）",
+        "tags": [
+          "admin-warehouse"
+        ]
+      },
+      "put": {
+        "operationId": "adminSaveWarehouseShipFrom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "warehouseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipFromSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "保存仓库发货地址（中国地址按区县代码回填省市区）",
         "tags": [
           "admin-warehouse"
         ]
@@ -26958,6 +27121,24 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminGeoRegion": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "leaf": {
+            "type": "boolean"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
             "type": "string"
           }
         }
@@ -42754,6 +42935,36 @@
           }
         }
       },
+      "ProvinceTransitItem": {
+        "type": "object",
+        "properties": {
+          "provinceCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "transitDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "provinceCode"
+        ]
+      },
+      "ProvinceTransitRequest": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProvinceTransitItem"
+            }
+          }
+        },
+        "required": [
+          "rows"
+        ]
+      },
       "ReallocateRequest": {
         "type": "object",
         "properties": {
@@ -46276,6 +46487,90 @@
           }
         }
       },
+      "ShipFromItem": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "regionCode": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "street1": {
+            "type": "string"
+          },
+          "street2": {
+            "type": "string"
+          },
+          "zip": {
+            "type": "string"
+          }
+        }
+      },
+      "ShipFromSaveRequest": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1
+          },
+          "regionCode": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "street1": {
+            "type": "string",
+            "minLength": 1
+          },
+          "street2": {
+            "type": "string"
+          },
+          "zip": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "street1"
+        ]
+      },
       "ShipHandover": {
         "type": "object",
         "properties": {
@@ -47602,6 +47897,9 @@
             "uniqueItems": true
           },
           "sellerId": {
+            "type": "string"
+          },
+          "siteCountry": {
             "type": "string"
           },
           "staffId": {
@@ -51217,6 +51515,9 @@
           "cutoffTime": {
             "type": "string"
           },
+          "district": {
+            "type": "string"
+          },
           "handlingDays": {
             "type": "integer",
             "format": "int32"
@@ -51242,6 +51543,9 @@
           "priority": {
             "type": "integer",
             "format": "int32"
+          },
+          "regionCode": {
+            "type": "string"
           },
           "serviceAreas": {
             "type": "array",
@@ -51346,8 +51650,7 @@
             }
           },
           "city": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "code": {
             "type": "string"
@@ -51378,16 +51681,17 @@
             "type": "string"
           },
           "postalCode": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "priority": {
             "type": "integer",
             "format": "int32"
           },
+          "regionCode": {
+            "type": "string"
+          },
           "state": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "timezone": {
             "type": "string",
@@ -51403,12 +51707,9 @@
           }
         },
         "required": [
-          "city",
           "cutoffTime",
           "line1",
           "name",
-          "postalCode",
-          "state",
           "timezone",
           "type"
         ]
@@ -51456,6 +51757,17 @@
         "required": [
           "serviceType"
         ]
+      },
+      "WarehouseShipFrom": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/ShipFromItem"
+          },
+          "configured": {
+            "type": "boolean"
+          }
+        }
       },
       "WarehouseStatusRequest": {
         "type": "object",

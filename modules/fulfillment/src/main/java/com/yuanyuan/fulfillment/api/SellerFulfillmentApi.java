@@ -205,6 +205,36 @@ public interface SellerFulfillmentApi {
         throw notYet();
     }
 
+    /** 仓库的发货地址（同时是退货收件地址，ship_from_address；中国站 C4-2d2，cn-#47）；未登记为 empty，打单时用仓库地址。 */
+    default java.util.Optional<ShipFromDto> getShipFrom(long sellerId, long warehouseId) {
+        throw notYet();
+    }
+
+    /** 登记或修改仓库的发货地址；仓库须属于该商家。中国地址须带区县、区划代码与手机号（快递鸟电子面单要求）。 */
+    default void saveShipFrom(long sellerId, ShipFromDto address, long operatorId) {
+        throw notYet();
+    }
+
+    /**
+     * @param state 美国两位州代码；中国为省份名
+     * @param country 为空按站点国家
+     * @param district 区 / 县（中国地址），美国为空
+     * @param regionCode 区县级 6 位行政区划代码（中国地址），美国为空
+     */
+    record ShipFromDto(
+            long warehouseId,
+            String name,
+            String company,
+            String street1,
+            String street2,
+            String city,
+            String district,
+            String state,
+            String zip,
+            String country,
+            String regionCode,
+            String phone) {}
+
     /** @param tab 见 listDeliveryOrders */
     record DeliveryOrderQuery(
             long sellerId, String tab, Long warehouseId, String carrierCode, String keyword, PageQuery page) {}

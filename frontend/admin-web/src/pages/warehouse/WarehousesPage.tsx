@@ -4,6 +4,9 @@ import { App, Button, Card, Checkbox, Col, Form, Input, InputNumber, Modal, Row,
 import { useState } from "react";
 import { parseAreas, warehouseApi, type WarehouseItem, type WarehouseSaveRequest } from "./warehouseApi";
 import { t } from "../../i18n";
+import { ChinaRegionSelect } from "../../ChinaRegionSelect";
+import { useChinaSite } from "../../site";
+import { ProvinceTransitForm, ShipFromForm } from "./WarehouseShippingForms";
 
 const STATUS_COLOR: Record<string, string> = { ACTIVE: "green", SUSPENDED: "orange", CLOSED: "default" };
 const STATUS_LABEL: Record<string, string> = { ACTIVE: t("启用"), SUSPENDED: t("暂停"), CLOSED: t("关闭") };
@@ -18,6 +21,7 @@ const TZ_SHORT: Record<string, string> = {
   "America/New_York": "ET",
   "America/Anchorage": "AKT",
   "Pacific/Honolulu": "HT",
+  "Asia/Shanghai": t("北京时间"),
 };
 const tzShort = (tz?: string) => (tz ? (TZ_SHORT[tz] ?? tz.split("/").pop()!.replace(/_/g, " ")) : "");
 
@@ -29,6 +33,9 @@ export function WarehousesPage() {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<Editing>();
   const [areasOf, setAreasOf] = useState<WarehouseItem>();
+  const [shipFromOf, setShipFromOf] = useState<WarehouseItem>();
+  const [transitOf, setTransitOf] = useState<WarehouseItem>();
+  const china = useChinaSite();
   const list = useQuery({ queryKey: ["wh-list"], queryFn: warehouseApi.list });
   const refresh = () => qc.invalidateQueries({ queryKey: ["wh-list"] });
   const fail = (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
@@ -80,7 +87,7 @@ export function WarehousesPage() {
             ),
           },
           { title: t("运营方"), dataIndex: "operatorType", width: 80, render: (v: string) => (v === "SELLER" ? t("商家自管") : t("平台")) },
-          { title: t("地址"), width: 170, ellipsis: true, render: (_, w) => `${w.city}, ${w.state} ${w.postalCode}` },
+          { title: t("地址"), width: 170, ellipsis: true, render: (_, w) => (china ? `${w.state ?? ""}${w.city ?? ""}` : `${w.city}, ${w.state} ${w.postalCode}`) },
           {
             title: t("截单 / 备货"),
             width: 150,
@@ -100,12 +107,17 @@ export function WarehousesPage() {
           },
           {
             title: t("操作"),
-            width: 200,
+            width: 280,
             fixed: "right",
             render: (_, w) => (
               <Space size={0}>
                 <Button size="small" type="link" onClick={() => setEditing({ mode: "edit", id: w.warehouseId! })}>{t("编辑")}</Button>
-                <Button size="small" type="link" onClick={() => setAreasOf(w)}>{t("配送区域")}</Button>
+                {china ? (
+                  <Button size="small" type="link" onClick={() => setTransitOf(w)}>{t("省份时效")}</Button>
+                ) : (
+                  <Button size="small" type="link" onClick={() => setAreasOf(w)}>{t("配送区域")}</Button>
+                )}
+                <Button size="small" type="link" onClick={() => setShipFromOf(w)}>{t("发货地址")}</Button>
                 <Button size="small" type="link" danger={w.status === "ACTIVE"} disabled={w.isDefault} title={w.isDefault ? t("默认仓不能暂停") : undefined} onClick={() => toggle(w)}>
                   {w.status === "ACTIVE" ? t("暂停") : t("启用")}
                 </Button>
@@ -125,6 +137,8 @@ export function WarehousesPage() {
         />
       )}
       {areasOf && <AreasForm warehouse={areasOf} onClose={() => setAreasOf(undefined)} />}
+      {shipFromOf && <ShipFromForm warehouse={shipFromOf} china={china} onClose={() => setShipFromOf(undefined)} />}
+      {transitOf && <ProvinceTransitForm warehouse={transitOf} onClose={() => setTransitOf(undefined)} />}
     </Card>
   );
 }
@@ -142,6 +156,7 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
     enabled: editing.mode === "edit",
   });
   const [form] = Form.useForm<FormValues>();
+  const china = useChinaSite();
   if (editing.mode === "edit" && !detail.data) return null;
   const d = detail.data;
   const initial: Partial<FormValues> = d
@@ -155,6 +170,7 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
         city: d.city,
         state: d.state,
         postalCode: d.postalCode,
+        regionCode: d.regionCode,
         timezone: d.timezone,
         cutoffTime: d.cutoffTime?.slice(0, 5),
         handlingDays: d.handlingDays,
@@ -162,7 +178,7 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
         priority: d.priority,
         isDefault: d.isDefault,
       }
-    : { type: "SELF_OPERATED", operatorType: "PLATFORM", timezone: "America/Los_Angeles", cutoffTime: "14:00", handlingDays: 1, priority: 100 };
+    : { type: "SELF_OPERATED", operatorType: "PLATFORM", timezone: china ? "Asia/Shanghai" : "America/Los_Angeles", cutoffTime: "14:00", handlingDays: 1, priority: 100 };
 
   return (
     <Modal title={editing.mode === "create" ? t("新建仓库") : t("编辑仓库 {{code}}", { code: d?.code })} open onCancel={onClose} footer={null} destroyOnHidden width={640}>
@@ -178,7 +194,10 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
           }
         }}
         onFinish={async (v) => {
-          const body: WarehouseSaveRequest = { ...v, isDefault: !!v.isDefault, version: d?.version };
+          // 中国站省市区名称由服务端按区划代码回填（cn-#47）
+          const body: WarehouseSaveRequest = china
+            ? { ...v, city: undefined, state: undefined, isDefault: !!v.isDefault, version: d?.version }
+            : { ...v, isDefault: !!v.isDefault, version: d?.version };
           try {
             if (editing.mode === "create") await warehouseApi.create(body);
             else await warehouseApi.update(editing.id, body);
@@ -228,6 +247,16 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
         <Form.Item label={t("地址")} name="line1" rules={[{ required: true, message: t("请输入地址") }]}>
           <Input />
         </Form.Item>
+        {china ? (
+          <Space wrap style={{ width: "100%" }}>
+            <Form.Item label={t("省市区")} name="regionCode" rules={[{ required: true, message: t("请选择到区县") }]} style={{ width: 420 }}>
+              <ChinaRegionSelect />
+            </Form.Item>
+            <Form.Item label={t("邮编（选填）")} name="postalCode" rules={[{ pattern: /^\d{6}$/, message: t("请输入 6 位邮编") }]}>
+              <Input style={{ width: 100 }} />
+            </Form.Item>
+          </Space>
+        ) : (
         <Space wrap>
           <Form.Item label={t("城市")} name="city" rules={[{ required: true, message: t("请输入城市") }]}>
             <Input />
@@ -239,13 +268,14 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
             <Input style={{ width: 100 }} />
           </Form.Item>
         </Space>
+        )}
         <Space wrap>
           <Form.Item label={t("时区")} name="timezone" rules={[{ required: true, message: t("请输入时区") }]}>
             <Select
               aria-label={t("时区")}
               showSearch
               style={{ width: 220 }}
-              options={["America/New_York", "America/Chicago", "America/Denver", "America/Phoenix", "America/Los_Angeles", "America/Anchorage", "Pacific/Honolulu"].map((v) => ({ value: v, label: v }))}
+              options={(china ? ["Asia/Shanghai"] : ["America/New_York", "America/Chicago", "America/Denver", "America/Phoenix", "America/Los_Angeles", "America/Anchorage", "Pacific/Honolulu"]).map((v) => ({ value: v, label: v }))}
             />
           </Form.Item>
           <Form.Item label={t("截单时间")} name="cutoffTime" rules={[{ required: true, pattern: /^\d{2}:\d{2}$/, message: t("请按 24 小时制填写，如 14:00") }]}>

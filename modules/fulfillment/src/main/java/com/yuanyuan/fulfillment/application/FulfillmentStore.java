@@ -567,7 +567,9 @@ class FulfillmentStore {
                         a.country() == null ? SiteContext.country() : a.country(),
                         null,
                         null,
-                        false);
+                        false,
+                        a.district(),
+                        a.regionCode());
             }
         }
         throw new BizException(

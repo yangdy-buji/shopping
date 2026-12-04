@@ -19,6 +19,7 @@ import com.yuanyuan.fulfillment.infrastructure.FreightTemplateMapper;
 import com.yuanyuan.fulfillment.infrastructure.FreightTemplateRow;
 import com.yuanyuan.fulfillment.infrastructure.FreightTemplateRuleMapper;
 import com.yuanyuan.fulfillment.infrastructure.FreightTemplateRuleRow;
+import com.yuanyuan.fulfillment.infrastructure.ShipFromAddressRow;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -313,6 +315,101 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
     @Transactional(readOnly = true)
     public FulfillmentSettingDto getSetting(long sellerId) {
         return queries.setting(sellerId);
+    }
+
+    // ---------------- 中国站 C4-2d2：发货地址 ----------------
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ShipFromDto> getShipFrom(long sellerId, long warehouseId) {
+        ownWarehouse(sellerId, warehouseId);
+        ShipFromAddressRow r =
+                store.shipFrom.selectOne(new QueryWrapper<ShipFromAddressRow>().eq("warehouse_id", warehouseId));
+        return Optional.ofNullable(r)
+                .map(x -> new ShipFromDto(
+                        x.warehouseId,
+                        x.name,
+                        x.company,
+                        x.street1,
+                        x.street2,
+                        x.city,
+                        x.district,
+                        x.state,
+                        x.zip,
+                        x.country,
+                        x.regionCode,
+                        x.phone));
+    }
+
+    @Override
+    @Transactional
+    public void saveShipFrom(long sellerId, ShipFromDto a, long operatorId) {
+        ownWarehouse(sellerId, a.warehouseId());
+        String country =
+                blank(a.country()) ? SiteContext.country() : a.country().strip();
+        boolean china = "CN".equals(country);
+        if (blank(a.name()) || blank(a.street1()) || blank(a.city()) || blank(a.state()) || blank(a.phone())) {
+            throw shipFromInvalid("required");
+        }
+        if (china) {
+            if (blank(a.district())
+                    || blank(a.regionCode())
+                    || !a.regionCode().strip().matches("\\d{6}")) {
+                throw shipFromInvalid("chinaRegion");
+            }
+            if (!a.phone().strip().matches("1\\d{10}")) {
+                throw shipFromInvalid("chinaPhone");
+            }
+        } else if (!a.state().strip().matches("[A-Z]{2}") || blank(a.zip())) {
+            throw shipFromInvalid("usState");
+        }
+        ShipFromAddressRow row =
+                store.shipFrom.selectOne(new QueryWrapper<ShipFromAddressRow>().eq("warehouse_id", a.warehouseId()));
+        boolean insert = row == null;
+        if (insert) {
+            row = new ShipFromAddressRow();
+            row.id = ids.nextId();
+            row.warehouseId = a.warehouseId();
+        }
+        row.name = a.name().strip();
+        row.company = trimToNull(a.company());
+        row.street1 = a.street1().strip();
+        row.street2 = trimToNull(a.street2());
+        row.city = a.city().strip();
+        row.district = china ? a.district().strip() : null;
+        row.state = a.state().strip();
+        // 中国地址邮编选填（快递鸟不要求），列不可空时存空串
+        row.zip = blank(a.zip()) ? "" : a.zip().strip();
+        row.country = country;
+        row.regionCode = china ? a.regionCode().strip() : null;
+        row.phone = a.phone().strip();
+        row.updatedAt = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        if (insert) {
+            store.shipFrom.insert(row);
+        } else {
+            store.shipFrom.updateById(row);
+        }
+    }
+
+    private void ownWarehouse(long sellerId, long warehouseId) {
+        boolean owned = store.warehouses.listWarehouses(sellerId).stream().anyMatch(w -> w.id() == warehouseId);
+        if (!owned) {
+            throw shipFromInvalid("warehouse");
+        }
+    }
+
+    private static boolean blank(String v) {
+        return v == null || v.isBlank();
+    }
+
+    private static String trimToNull(String v) {
+        return blank(v) ? null : v.strip();
+    }
+
+    private static BizException shipFromInvalid(String variant) {
+        return new BizException(
+                FulfillmentError.FUL_SHIP_FROM_INVALID,
+                MessageText.variant(FulfillmentError.FUL_SHIP_FROM_INVALID, variant));
     }
 
     // ---------------- 迭代 2：运费模板 ----------------

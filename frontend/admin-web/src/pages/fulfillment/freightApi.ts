@@ -18,5 +18,8 @@ export const freightApi = {
 };
 
 export const CHARGE_MODE_LABELS: Record<string, string> = { FIXED: t("固定运费"), BY_WEIGHT: t("按重量（oz）"), BY_QUANTITY: t("按件数") };
+/** 中国站（cn-#47）按公斤录入，库里仍是盎司。 */
+export const chargeModeLabels = (china: boolean): Record<string, string> =>
+  china ? { ...CHARGE_MODE_LABELS, BY_WEIGHT: t("按重量（kg）") } : CHARGE_MODE_LABELS;
 export const DELIVERY_BY_LABELS: Record<string, string> = { PLATFORM: t("平台配送"), SELLER: t("商家配送") };
 export const SERVICE_LEVEL_LABELS: Record<string, string> = { STANDARD: t("标准"), EXPEDITED: t("加急") };

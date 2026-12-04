@@ -3,8 +3,8 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import {
-  CHARGE_MODE_LABELS,
   DELIVERY_BY_LABELS,
+  chargeModeLabels,
   SERVICE_LEVEL_LABELS,
   freightApi,
   type FreightRuleItem,
@@ -12,11 +12,15 @@ import {
   type FreightTemplateRequest,
 } from "./freightApi";
 import { t as tr } from "../../i18n";
+import { useProvinces } from "../../ChinaRegionSelect";
+import { currencySymbol, kgToOz, ozToKg, siteCurrency, useChinaSite } from "../../site";
 
 type RuleRow = {
   serviceLevel: string;
   regionType: string;
   regionCodes?: string;
+  /** 中国站 PROVINCE 规则：省级区划代码前两位 */
+  provinceCodes?: string[];
   undeliverable?: boolean;
   firstUnit: string;
   firstFee?: string;
@@ -25,63 +29,84 @@ type RuleRow = {
 };
 type FormValues = { name: string; deliveryBy: string; chargeMode: string; isDefault?: boolean; rules: RuleRow[] };
 
-/** 表单行 → 接口规则（按行序给 priority；州代码逗号分隔）。 */
-export function toRules(rows: RuleRow[]): FreightRuleItem[] {
+/** 站点相关的录入方式（中国站 cn-#47：公斤、省份、人民币；缺省美国站）。 */
+export type SiteUnits = { china?: boolean; chargeMode?: string };
+
+const byKg = (o?: SiteUnits) => !!o?.china && o.chargeMode === "BY_WEIGHT";
+
+/** 表单行 → 接口规则（按行序给 priority；州代码逗号分隔；中国站省份代码、按重量时公斤换成盎司）。 */
+export function toRules(rows: RuleRow[], site?: SiteUnits): FreightRuleItem[] {
+  const currency = siteCurrency(!!site?.china);
+  const unit = (v: string | undefined) => (byKg(site) ? kgToOz(v) : v);
   return rows.map((r, i) => ({
     serviceLevel: r.serviceLevel,
     regionType: r.regionType,
     regionCodes:
       r.regionType === "STATE"
         ? (r.regionCodes ?? "").split(/[,\s]+/).map((c) => c.trim().toUpperCase()).filter(Boolean)
-        : undefined,
+        : r.regionType === "PROVINCE"
+          ? (r.provinceCodes ?? [])
+          : undefined,
     undeliverable: !!r.undeliverable,
-    firstUnit: r.firstUnit,
-    firstFee: { amount: r.firstFee || "0", currency: "USD" },
-    additionalUnit: r.additionalUnit || "0",
-    additionalFee: { amount: r.additionalFee || "0", currency: "USD" },
+    firstUnit: unit(r.firstUnit)!,
+    firstFee: { amount: r.firstFee || "0", currency },
+    additionalUnit: unit(r.additionalUnit) || "0",
+    additionalFee: { amount: r.additionalFee || "0", currency },
     priority: i + 1,
   }));
 }
 
-function toRows(rules: FreightRuleItem[] | undefined): RuleRow[] {
+export function toRows(rules: FreightRuleItem[] | undefined, site?: SiteUnits): RuleRow[] {
+  const unit = (v: string | undefined) => (byKg(site) ? ozToKg(v) : v);
   return [...(rules ?? [])]
     .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
     .map((r) => ({
       serviceLevel: r.serviceLevel!,
       regionType: r.regionType!,
-      regionCodes: (r.regionCodes ?? []).join(", "),
+      regionCodes: r.regionType === "PROVINCE" ? undefined : (r.regionCodes ?? []).join(", "),
+      provinceCodes: r.regionType === "PROVINCE" ? (r.regionCodes ?? []) : undefined,
       undeliverable: r.undeliverable,
-      firstUnit: r.firstUnit!,
+      firstUnit: unit(r.firstUnit)!,
       firstFee: r.firstFee?.amount,
-      additionalUnit: r.additionalUnit,
+      additionalUnit: unit(r.additionalUnit),
       additionalFee: r.additionalFee?.amount,
     }));
 }
 
-/** 首重 / 续重带单位：按重量是 oz，按件数是件（fulfillment FreightCalculator）。 */
-function withUnit(n: string | undefined, chargeMode?: string): string {
-  if (chargeMode === "BY_WEIGHT") return `${n ?? ""} oz`;
+/** 首重 / 续重带单位：按重量是 oz（中国站换成 kg 展示），按件数是件（fulfillment FreightCalculator）。 */
+function withUnit(n: string | undefined, chargeMode?: string, china = false): string {
+  if (chargeMode === "BY_WEIGHT") return china ? `${ozToKg(n) ?? ""} kg` : `${n ?? ""} oz`;
   if (chargeMode === "BY_QUANTITY") return tr("{{n}} 件", { n });
   return n ?? "";
 }
 
-function describeRule(r: FreightRuleItem, chargeMode?: string): string {
+function describeRule(r: FreightRuleItem, chargeMode?: string, china = false, provinceNames: Record<string, string> = {}): string {
   const value = SERVICE_LEVEL_LABELS[r.serviceLevel!] ?? r.serviceLevel;
-  const region = r.regionType === "ALL" ? tr("其他地区") : (r.regionCodes ?? []).join("/");
+  const codes = r.regionType === "PROVINCE" ? (r.regionCodes ?? []).map((c) => provinceNames[c] ?? c) : (r.regionCodes ?? []);
+  const region = r.regionType === "ALL" ? tr("其他地区") : codes.join("/");
+  const sym = currencySymbol(china);
   if (r.undeliverable) return tr("{{value}} · {{region}}：不配送", { value, region });
   // 固定运费只取首费（FreightCalculator：FIXED 取首费）
-  if (chargeMode === "FIXED") return tr("{{value}} · {{region}}：固定 ${{amount}}", { value, region, amount: r.firstFee?.amount });
+  if (chargeMode === "FIXED") return tr("{{value}} · {{region}}：固定 {{sym}}{{amount}}", { value, region, sym, amount: r.firstFee?.amount });
   const extra =
     Number(r.additionalFee?.amount ?? 0) > 0
-      ? tr("，每续 {{additionalUnit}} 加 ${{amount}}", { additionalUnit: withUnit(r.additionalUnit, chargeMode), amount: r.additionalFee?.amount })
+      ? tr("，每续 {{additionalUnit}} 加 {{sym}}{{amount}}", { additionalUnit: withUnit(r.additionalUnit, chargeMode, china), sym, amount: r.additionalFee?.amount })
       : "";
-  return tr("{{value}} · {{region}}：首 {{firstUnit}} ${{amount}}{{extra}}", {
+  return tr("{{value}} · {{region}}：首 {{firstUnit}} {{sym}}{{amount}}{{extra}}", {
     value,
     region,
-    firstUnit: withUnit(r.firstUnit, chargeMode),
+    firstUnit: withUnit(r.firstUnit, chargeMode, china),
+    sym,
     amount: r.firstFee?.amount,
     extra,
   });
+}
+
+/** 省级区划代码前两位 → 省份名（中国站展示 PROVINCE 规则）。 */
+function useProvinceNames(china: boolean): { options: { value: string; label: string }[]; names: Record<string, string> } {
+  const provinces = useProvinces(china);
+  const options = (provinces.data ?? []).map((p) => ({ value: p.code!.slice(0, 2), label: p.name! }));
+  return { options, names: Object.fromEntries(options.map((o) => [o.value, o.label])) };
 }
 
 /** 运费模板（管理后台 #8 物流与发货设置）：只算基础运费，满额包邮在营销；每个服务级别需要一条“其他地区”兜底规则。 */
@@ -90,6 +115,8 @@ export function FreightTemplatesPage() {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<FreightTemplateItem | "new">();
   const list = useQuery({ queryKey: ["freight-templates"], queryFn: freightApi.list });
+  const china = useChinaSite();
+  const provinces = useProvinceNames(china);
   const refresh = () => qc.invalidateQueries({ queryKey: ["freight-templates"] });
 
   const disable = (t: FreightTemplateItem) =>
@@ -117,7 +144,7 @@ export function FreightTemplatesPage() {
         columns={[
           { title: tr("名称"), dataIndex: "name" },
           { title: tr("配送方"), dataIndex: "deliveryBy", render: (v: string) => DELIVERY_BY_LABELS[v] ?? v },
-          { title: tr("计费方式"), dataIndex: "chargeMode", render: (v: string) => CHARGE_MODE_LABELS[v] ?? v },
+          { title: tr("计费方式"), dataIndex: "chargeMode", render: (v: string) => chargeModeLabels(china)[v] ?? v },
           {
             title: tr("规则"),
             render: (_, t) => (
@@ -125,7 +152,7 @@ export function FreightTemplatesPage() {
                 {[...(t.rules ?? [])]
                   .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
                   .map((r, i) => (
-                    <li key={i}>{describeRule(r, t.chargeMode)}</li>
+                    <li key={i}>{describeRule(r, t.chargeMode, china, provinces.names)}</li>
                   ))}
               </ul>
             ),
@@ -154,6 +181,8 @@ export function FreightTemplatesPage() {
       />
       {editing && (
         <TemplateForm
+          china={china}
+          provinceOptions={provinces.options}
           template={editing === "new" ? undefined : editing}
           onClose={() => setEditing(undefined)}
           onSaved={() => {
@@ -166,20 +195,47 @@ export function FreightTemplatesPage() {
   );
 }
 
-function TemplateForm({ template, onClose, onSaved }: { template?: FreightTemplateItem; onClose: () => void; onSaved: () => void }) {
+function TemplateForm({
+  template,
+  china = false,
+  provinceOptions = [],
+  onClose,
+  onSaved,
+}: {
+  template?: FreightTemplateItem;
+  china?: boolean;
+  provinceOptions?: { value: string; label: string }[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const { message } = App.useApp();
+  const [form] = Form.useForm<FormValues>();
+  const chargeMode = Form.useWatch("chargeMode", form);
+  const sym = currencySymbol(china);
   const initial: FormValues = template
-    ? { name: template.name!, deliveryBy: template.deliveryBy!, chargeMode: template.chargeMode!, isDefault: template.isDefault, rules: toRows(template.rules) }
+    ? {
+        name: template.name!,
+        deliveryBy: template.deliveryBy!,
+        chargeMode: template.chargeMode!,
+        isDefault: template.isDefault,
+        rules: toRows(template.rules, { china, chargeMode: template.chargeMode }),
+      }
     : {
         name: "",
         deliveryBy: "PLATFORM",
         chargeMode: "BY_WEIGHT",
         isDefault: false,
-        rules: [{ serviceLevel: "STANDARD", regionType: "ALL", firstUnit: "16", firstFee: "5.99", additionalUnit: "16", additionalFee: "1.00" }],
+        // 中国站缺省首重 1 kg ¥10、续重 1 kg ¥5（运营按快递协议价改）
+        rules: [
+          china
+            ? { serviceLevel: "STANDARD", regionType: "ALL", firstUnit: "1", firstFee: "10.00", additionalUnit: "1", additionalFee: "5.00" }
+            : { serviceLevel: "STANDARD", regionType: "ALL", firstUnit: "16", firstFee: "5.99", additionalUnit: "16", additionalFee: "1.00" },
+        ],
       };
   return (
     <Modal title={template ? tr("编辑运费模板 {{name}}", { name: template.name }) : tr("新建运费模板")} open onCancel={onClose} footer={null} destroyOnHidden width={900}>
       <Form<FormValues>
+        form={form}
         layout="vertical"
         initialValues={initial}
         onFinish={async (v) => {
@@ -188,7 +244,7 @@ function TemplateForm({ template, onClose, onSaved }: { template?: FreightTempla
             deliveryBy: v.deliveryBy,
             chargeMode: v.chargeMode,
             isDefault: !!v.isDefault,
-            rules: toRules(v.rules ?? []),
+            rules: toRules(v.rules ?? [], { china, chargeMode: v.chargeMode }),
             version: template?.version,
           };
           try {
@@ -209,7 +265,7 @@ function TemplateForm({ template, onClose, onSaved }: { template?: FreightTempla
             <Select aria-label={tr("配送方")} style={{ width: 140 }} options={Object.entries(DELIVERY_BY_LABELS).map(([value, label]) => ({ value, label }))} />
           </Form.Item>
           <Form.Item label={tr("计费方式")} name="chargeMode">
-            <Select aria-label={tr("计费方式")} style={{ width: 160 }} options={Object.entries(CHARGE_MODE_LABELS).map(([value, label]) => ({ value, label }))} />
+            <Select aria-label={tr("计费方式")} style={{ width: 160 }} options={Object.entries(chargeModeLabels(china)).map(([value, label]) => ({ value, label }))} />
           </Form.Item>
           <Form.Item label=" " name="isDefault" valuePropName="checked">
             <Checkbox>{tr("设为默认模板")}</Checkbox>
@@ -229,23 +285,29 @@ function TemplateForm({ template, onClose, onSaved }: { template?: FreightTempla
                       style={{ width: 110 }}
                       options={[
                         { value: "ALL", label: tr("其他地区") },
-                        { value: "STATE", label: tr("指定州") },
+                        china ? { value: "PROVINCE", label: tr("指定省份") } : { value: "STATE", label: tr("指定州") },
                       ]}
                     />
                   </Form.Item>
-                  <Form.Item label={tr("州")} name={[f.name, "regionCodes"]}>
-                    <Input aria-label={tr("州")} placeholder="AK, HI" style={{ width: 110 }} />
-                  </Form.Item>
-                  <Form.Item label={tr("首重/首件")} name={[f.name, "firstUnit"]} rules={[{ required: true, message: tr("必填") }]}>
+                  {china ? (
+                    <Form.Item label={tr("省份")} name={[f.name, "provinceCodes"]}>
+                      <Select aria-label={tr("省份")} mode="multiple" optionFilterProp="label" placeholder={tr("如 西藏、新疆")} style={{ width: 220 }} options={provinceOptions} />
+                    </Form.Item>
+                  ) : (
+                    <Form.Item label={tr("州")} name={[f.name, "regionCodes"]}>
+                      <Input aria-label={tr("州")} placeholder="AK, HI" style={{ width: 110 }} />
+                    </Form.Item>
+                  )}
+                  <Form.Item label={china && chargeMode === "BY_WEIGHT" ? tr("首重 kg") : tr("首重/首件")} name={[f.name, "firstUnit"]} rules={[{ required: true, message: tr("必填") }]}>
                     <Input aria-label={tr("首重/首件")} style={{ width: 80 }} />
                   </Form.Item>
-                  <Form.Item label={tr("首费 $")} name={[f.name, "firstFee"]}>
+                  <Form.Item label={tr("首费 {{sym}}", { sym })} name={[f.name, "firstFee"]}>
                     <Input aria-label={tr("首费")} style={{ width: 80 }} />
                   </Form.Item>
-                  <Form.Item label={tr("续重/续件")} name={[f.name, "additionalUnit"]}>
+                  <Form.Item label={china && chargeMode === "BY_WEIGHT" ? tr("续重 kg") : tr("续重/续件")} name={[f.name, "additionalUnit"]}>
                     <InputNumber aria-label={tr("续重/续件")} min={0} stringMode style={{ width: 80 }} />
                   </Form.Item>
-                  <Form.Item label={tr("续费 $")} name={[f.name, "additionalFee"]}>
+                  <Form.Item label={tr("续费 {{sym}}", { sym })} name={[f.name, "additionalFee"]}>
                     <Input aria-label={tr("续费")} style={{ width: 80 }} />
                   </Form.Item>
                   <Form.Item name={[f.name, "undeliverable"]} valuePropName="checked">
@@ -257,7 +319,7 @@ function TemplateForm({ template, onClose, onSaved }: { template?: FreightTempla
                 </Space>
               ))}
               <div>
-                <Button onClick={() => add({ serviceLevel: "STANDARD", regionType: "STATE", firstUnit: "16" })}>{tr("添加规则")}</Button>
+                <Button onClick={() => add(china ? { serviceLevel: "STANDARD", regionType: "PROVINCE", firstUnit: "1" } : { serviceLevel: "STANDARD", regionType: "STATE", firstUnit: "16" })}>{tr("添加规则")}</Button>
               </div>
             </>
           )}

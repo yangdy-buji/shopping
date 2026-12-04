@@ -3943,6 +3943,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/geo/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下级行政区划（parent 为空取省级） */
+        get: operations["adminGeoRegions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/growth/accounts": {
         parameters: {
             query?: never;
@@ -4617,6 +4634,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/inventory/warehouses/{warehouseId}/province-transit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 仓到省份时效（中国站选仓按省份就近） */
+        get: operations["adminWarehouseProvinceTransit"];
+        /** 整体替换仓到省份时效 */
+        put: operations["adminReplaceWarehouseProvinceTransit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/inventory/warehouses/{warehouseId}/service-areas": {
         parameters: {
             query?: never;
@@ -4644,6 +4679,24 @@ export interface paths {
         get?: never;
         /** 整体替换到仓提货服务能力 */
         put: operations["replaceCapabilities"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/inventory/warehouses/{warehouseId}/ship-from": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 仓库发货地址（同时是退货收件地址） */
+        get: operations["adminWarehouseShipFrom"];
+        /** 保存仓库发货地址（中国地址按区县代码回填省市区） */
+        put: operations["adminSaveWarehouseShipFrom"];
         post?: never;
         delete?: never;
         options?: never;
@@ -10533,6 +10586,13 @@ export interface components {
             priceHint?: string;
             title?: string;
         };
+        AdminGeoRegion: {
+            code?: string;
+            leaf?: boolean;
+            /** Format: int32 */
+            level?: number;
+            name?: string;
+        };
         AfsApproveRequest: {
             approvedItems?: components["schemas"]["AfsItemAmount"][];
             refundFreight?: components["schemas"]["AfsMoney"];
@@ -15883,6 +15943,14 @@ export interface components {
             /** Format: int32 */
             expectedVersion?: number;
         };
+        ProvinceTransitItem: {
+            provinceCode: string;
+            /** Format: int32 */
+            transitDays?: number;
+        };
+        ProvinceTransitRequest: {
+            rows: components["schemas"]["ProvinceTransitItem"][];
+        };
         ReallocateRequest: {
             itemId: string;
             orderNo: string;
@@ -17099,6 +17167,32 @@ export interface components {
             status?: string;
             trackingNo?: string;
         };
+        ShipFromItem: {
+            city?: string;
+            company?: string;
+            country?: string;
+            district?: string;
+            name?: string;
+            phone?: string;
+            regionCode?: string;
+            state?: string;
+            street1?: string;
+            street2?: string;
+            zip?: string;
+        };
+        ShipFromSaveRequest: {
+            city?: string;
+            company?: string;
+            country?: string;
+            district?: string;
+            name: string;
+            phone: string;
+            regionCode?: string;
+            state?: string;
+            street1: string;
+            street2?: string;
+            zip?: string;
+        };
         ShipHandover: {
             batchNo?: string;
             carrierCode?: string;
@@ -17560,6 +17654,7 @@ export interface components {
             mustChangePassword?: boolean;
             permissions?: string[];
             sellerId?: string;
+            siteCountry?: string;
             staffId?: string;
         };
         StatusRequest: {
@@ -18846,6 +18941,7 @@ export interface components {
             code?: string;
             country?: string;
             cutoffTime?: string;
+            district?: string;
             /** Format: int32 */
             handlingDays?: number;
             isDefault?: boolean;
@@ -18856,6 +18952,7 @@ export interface components {
             postalCode?: string;
             /** Format: int32 */
             priority?: number;
+            regionCode?: string;
             serviceAreas?: components["schemas"]["WarehouseServiceArea"][];
             serviceCapabilities?: components["schemas"]["WarehouseServiceCapability"][];
             state?: string;
@@ -18890,7 +18987,7 @@ export interface components {
         };
         WarehouseSaveRequest: {
             capabilities?: string[];
-            city: string;
+            city?: string;
             code?: string;
             cutoffTime: string;
             /** Format: int32 */
@@ -18900,10 +18997,11 @@ export interface components {
             line2?: string;
             name: string;
             operatorType?: string;
-            postalCode: string;
+            postalCode?: string;
             /** Format: int32 */
             priority?: number;
-            state: string;
+            regionCode?: string;
+            state?: string;
             timezone: string;
             type: string;
             /** Format: int32 */
@@ -18919,6 +19017,10 @@ export interface components {
             providerId?: string;
             serviceType: string;
             zipPrefixes?: string[];
+        };
+        WarehouseShipFrom: {
+            address?: components["schemas"]["ShipFromItem"];
+            configured?: boolean;
         };
         WarehouseStatusRequest: {
             status: string;
@@ -25165,6 +25267,28 @@ export interface operations {
             };
         };
     };
+    adminGeoRegions: {
+        parameters: {
+            query?: {
+                parent?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminGeoRegion"][];
+                };
+            };
+        };
+    };
     growthAccounts: {
         parameters: {
             query?: never;
@@ -26404,6 +26528,52 @@ export interface operations {
             };
         };
     };
+    adminWarehouseProvinceTransit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                warehouseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProvinceTransitItem"][];
+                };
+            };
+        };
+    };
+    adminReplaceWarehouseProvinceTransit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                warehouseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProvinceTransitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     replaceAreas: {
         parameters: {
             query?: never;
@@ -26440,6 +26610,52 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WarehouseCapabilitiesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminWarehouseShipFrom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                warehouseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WarehouseShipFrom"];
+                };
+            };
+        };
+    };
+    adminSaveWarehouseShipFrom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                warehouseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipFromSaveRequest"];
             };
         };
         responses: {
