@@ -28,7 +28,18 @@
 ### 用沙箱核实到的事实
 
 - 建单（`POST /v2/checkout/orders`，带 `payment_source.paypal.experience_context`）后订单状态是 **`PAYER_ACTION_REQUIRED`**，不是 `CREATED`；批准链接 rel 为 `payer-action`。后端没有按 `CREATED` 判断，不影响流程。
-- #117 六项（`docs/design-changes/iteration-5.md`）进展：⑤ **已核实**——verify-webhook-signature 对原文逐字节拼接的做法在沙箱真实 webhook 上验签通过；① 部分核实——全额成功的退款推送 `PAYMENT.CAPTURE.REFUNDED`（部分退款也是这个事件名），`PAYMENT.REFUND.PENDING / FAILED` 与 `PAYMENT.CAPTURE.REVERSED` 未触发；②④ 要沙箱买家在 Resolution Center 开争议；③ 要应用开 Transaction Search；⑥（金额上限与可退期限）沙箱不体现真实限额，以 PayPal 文档与 Live 账号为准。
+- #117 六项（`docs/design-changes/iteration-5.md`）进展：⑤ **已核实**——verify-webhook-signature 对原文逐字节拼接的做法在沙箱真实 webhook 上验签通过；① 部分核实——成功的退款推送 `PAYMENT.CAPTURE.REFUNDED`（部分退款也是这个事件名），`PAYMENT.REFUND.PENDING / FAILED` 与 `PAYMENT.CAPTURE.REVERSED` 未触发；②④ 已核实（见下节）；③ 要应用开 Transaction Search；⑥（金额上限与可退期限）沙箱不体现真实限额，以 PayPal 文档与 Live 账号为准。
+
+### 争议核实（2026-12-03）
+
+沙箱买家在 Resolution Center 开两单“未收到商品”争议（各 $134.45，即付款扣掉已退部分）：
+
+- **问询（INQUIRY）冻结资金**：争议一建立，`GET /v1/customer/disputes/{id}` 的 `fund_movements` 就有 SELLER DEBIT `HOLD_PLACED` $134.45，capture 状态变 `PENDING`（`status_details.reason=BUYER_COMPLAINT`）。平台按问询只记录：`CUSTOMER.DISPUTE.CREATED` → DISPUTE_UPDATED（RECORDED），`pay_dispute.inquiry=1`、状态 UNDER_REVIEW，不记 DISPUTE 流水、不冻结售后。
+- **问询期间退款照常**：后台卖家主动退款 $134.45 成功；PayPal 把冻结转为 DISPUTE_SETTLEMENT（卖家只扣一次），争议以 `RESOLVED_BUYER_FAVOUR` / `SELLER_ISSUED_REFUND` 结案，`CUSTOMER.DISPUTE.RESOLVED` → 本地 `INQUIRY_CLOSED`。本地流水只有两笔 REFUND，没有重复。
+- **建单 webhook 的状态**：CREATED 里 `status=UNDER_REVIEW`，几秒后 PayPal 才变成 `WAITING_FOR_SELLER_RESPONSE`（后续 UPDATED 会带上），所以刚开的问询在后台先显示“审核中”。webhook 里没有 `seller_response_due_date`，要查详情才有。
+- **升级（卖家 `POST …/escalate`）**：沙箱直接进入 `CHARGEBACK` 阶段，`allowed_response_options` 只剩 accept_claim / provide_evidence，举证截止约 10 天。`CUSTOMER.DISPUTE.UPDATED` → DISPUTE_FUNDS_WITHDRAWN → 拒付 OPEN / `needs_response`，记一笔 DISPUTE 流水 $134.45，发货冻结（`dispute hold … deliveries=1`），后台卖家退款被拦（409 `AFTERSALE_DISPUTE_HOLD`），截止时间写入 `evidence_due_by`。UPDATED 比 CREATED 先到也正确处理。
+- **提交证据（provide-evidence）**：multipart 的 `input` 部分（application/json，`{"evidences":[…]}`）可用。**一次发多条证据时 PayPal 返回 400 `ITEM_ID_IS_MANDATORY_FOR_MULTIPLE_EVIDENCES`**（要求每条带 item_id，而争议商品没有 item_id）。原实现有运单号时会发 PROOF_OF_FULFILLMENT + OTHER 两条，dev 上 EasyPost 自动打单后必然带运单号，提交失败（后台 503 `PAY_CHANNEL_UNAVAILABLE`）。接入包已改为只发一条：有运单号为 PROOF_OF_FULFILLMENT（带 tracking_info），否则 OTHER，其余字段都进这一条的 notes。单条 OTHER 在沙箱上直接调用返回 200。
+- 争议提交后 PayPal 进入审核（`UNDER_PAYPAL_REVIEW`），沙箱不会自动结案；要看拒付结案（won / lost）的映射，可在沙箱后台或用 `accept-claim` 触发。
 
 ## 需要用户提供 / 在 PayPal 开发者后台完成
 
