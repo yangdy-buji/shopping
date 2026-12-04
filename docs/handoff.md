@@ -2,6 +2,8 @@
 
 **结论：一期范围内能在内部完成的功能都已合并；平台 SPI 计划范围内 58 项任务全部完成（S7、S9 于 2026-11-22 合并，PR #153）。上线卡在外部账号、律师和你的决定（会计改为上线前复核，不阻塞），不卡在开发。** main / dev / staging 的版本以 `~/.config/yuanyuan/{dev,staging}.releases` 为准（staging 每周四发布）。代码冻结 2026-12-18，计划上线日 2027-01-04。
 
+**2026-12-03 进展**：中国站 C0–C4 与 C3-3e 全部合并（PR #252–#284，进度 `docs/plans/cn-site.md`），下一步 C5-1 部署要阿里云等外部条件；dev 已接通 Stripe 沙盒、PayPal 沙箱、EasyPost 测试模式三家真实测试环境，回调统一走 `hooks-dev.vsmall.cc`（Cloudflare Tunnel），各自剩余项见一节「待账号到位后复演」与三节。
+
 > 已完成任务的实现细节与 dev 核对记录、历次「最后验证结果」、一期状态、「已完成（原待办）」、已决定或仅告知的确认事项，2026-11-21 起原文移到 [`docs/handoff-archive/2026-11.md`](handoff-archive/2026-11.md)；本文件只留还没完成、需要人推进的事项。下文「（归档：X）」指归档文件里该任务的条目。
 
 > 仓库现在是 **yangdy-buji/shopping**（remote `github`）：2026-11-10 迁到 voyageseekllc/shopping，2026-11-24 迁回，voyageseekllc/shopping 已无法访问。PR 编号：yangdy-buji 的 #1–#142 写“旧 #135”；voyageseekllc 的 #1–#160 写“新 #1”或不加前缀，合并记录在 git 历史里；#161 起是 yangdy-buji 的 PR。yangdy-buji 的 #143 是改到新仓库重提的关闭 PR、#144–#160 是 Dependabot 的，不要与 voyageseekllc 的同号 PR 混淆。
@@ -167,7 +169,7 @@
 
 - **Stripe 测试 key**：M5 支付按 `docs/runbook/stripe-test-mode.md` 复演，只跑接入包一遍（MC 后没有切回开关；归档：M5）；同时做日对账、3DS 回归、PAYMENT_ACTION_REQUIRED 真实复跑（见四节）。
 - **PayPal 沙箱凭证**（2026-12-03 已到位，dev 已切换）：下单、批准、capture、手续费、部分退款与 capture / 退款 webhook（经 `hooks-dev.vsmall.cc`，验签通过）已在 dev 用沙箱验证，结算页 JS SDK 按钮正常（`docs/runbook/paypal-test-mode.md`「当前状态」）。争议已核实（12-03）：INQUIRY 阶段 PayPal 冻结争议金额、问询期间退款照常、升级后拒付冻结与退款拦截正确；提交证据发现多条证据须带 item_id，接入包已改为只发一条（5-#106、#117）。剩：对账（③，要在应用里开 Transaction Search）、退款 PENDING / FAILED 与 REVERSED 事件（①），见三节 P1。
-- **EasyPost 测试 key**（2026-12-03 已到位，dev 已切换）：自动打单、出库、作废、合并面单已在 dev 用真实测试接口验证，退回原因取值已核实（`docs/runbook/easypost-test-mode.md`「当前状态」）。webhook 已登记在 `hooks-dev.vsmall.cc`（Cloudflare Tunnel），轨迹复演结果见 runbook；经接入包的地址校验在 dev 仍是本地桩（归档：M3）。
+- **EasyPost 测试 key**（2026-12-03 已到位，dev 已切换，**接入场景已全部验证**）：自动打单、出库、作废、合并面单、交接单（USPS ScanForm）、预付退货面单（is_return）、预付面单改自寄、买家自寄跟踪、webhook 轨迹到签收与验签、退回原因取值都已在 dev 用真实测试接口验证；**地址校验已切到 EasyPost**（dev `ADDRESS_VERIFIER=easypost`，与生产一致：真实地址给标准化建议、编造地址不可投递、PO Box 识别）。测试模式验证不了退费完成（`refund.successful`）与运费调整（`shipment.invoice.updated`）两类回调，生产首批面单后核对。明细见 `docs/runbook/easypost-test-mode.md`「当前状态」（归档：M3）。
 - **Claude API key 与预算**（runbook `docs/runbook/claude-api.md`「复演」）：①N1 dev 真实 key、预算 5 美元，结构化输出与批量各一次，核对审计费用与 Console 用量（归档：N1）；②N3 dev 打开 `agent.daily-digest`、`agent.daily-digest.ai` 与 `agent.ai`，看一封真实解读邮件，核对数字与后台工作台一致（归档：N3）；③X1 网页搜索来源跑一次（Haiku 5.5 基础版网页搜索不可用时把 `selection.websearch.model-tier` 改 STANDARD）（归档：X1）。
 - **YouTube Data API key**：Google Cloud 建项目、开 YouTube Data API v3、建 API key，写进 secrets 文件 `SHOP_SECRET_<环境>_YOUTUBE_API_KEY` 并设 `YOUTUBE_BASE_URL` 为官方地址，dev 跑一次采集核对配额与数据（每日采集 verify 约 1,010 单位 / 天）（归档：X1）。
 - **PostHog 项目**：按 `docs/runbook/posthog.md`「复演」（归档：K2；配置见二节）。
@@ -288,7 +290,7 @@
 | 优先级 | 事项 | 怎么做 / 解锁什么 |
 | --- | --- | --- |
 | P0 | **GitHub Actions** | 仓库现为 yangdy-buji/shopping。确认账号的托管分钟数与账单（见运维待办）后在 main 重跑 CI，首跑 e2e-nightly 与 Lighthouse。Dependabot 的升级 PR（含旧 #2 #5 #8 #9 #11）要重新评估。停摆期间一直用本地门禁替代 |
-| P0 | **Stripe 测试 key** | **已到位（2026-12-02）**：沙盒 “VOYAGESEEK LLC sandbox”（`acct_1UiJwb…`）的 key 在 `~/.config/yuanyuan/stripe-test.secrets` 并已写入 dev.secrets，Stripe Tax 已开通（CA / CO / NJ / TX 测试登记），转发服务 `com.yuanyuan.stripe-listen` 常驻；dev 已切到沙盒，自签 Stripe webhook 的演示脚本在 dev 上预期失败（先按 runbook §4 切回）。剩余：真实复演、日对账、3DS 回归、PAYMENT_ACTION_REQUIRED 复跑、Stripe Tax 交易核对。步骤 `docs/runbook/stripe-test-mode.md` |
+| P0 | **Stripe 测试 key** | **已到位（2026-12-02）**：沙盒 “VOYAGESEEK LLC sandbox”（`acct_1UiJwb…`）的 key 在 `~/.config/yuanyuan/stripe-test.secrets` 并已写入 dev.secrets，Stripe Tax 已开通（CA / CO / NJ / TX 测试登记），转发服务 `com.yuanyuan.stripe-listen` 常驻；dev 已切到沙盒，自签 Stripe webhook 的演示脚本在 dev 上预期失败（先按 runbook §4 切回）。dev 卡付款已通（Payment Element 只收卡、关闭 Link，12-03；EasyPost 与 PayPal 验证都用沙盒卡下单）。剩余：真实复演、日对账、3DS 回归、PAYMENT_ACTION_REQUIRED 复跑、Stripe Tax 交易核对。步骤 `docs/runbook/stripe-test-mode.md` |
 | P0 | **生产目标与 live 密钥**（Stripe、EasyPost、SES） | 压测、数据初始化、生产冒烟都依赖它。建议首发单台 Docker 主机 + 托管 MySQL / Redis。`docs/runbook/prod-docker.md`、`data-init.md` |
 | P0 | **律师审阅**（含 DMCA 指定代理人登记） | 清单 `docs/legal/review-checklist.md`，事项见附录 A 与 D1。代理人须在美国版权局登记后才有避风港保护，登记后在后台 CMS 改政策页（政策页已进 CMS） |
 | P0 | **VS Mall 改版图片授权**（2026-11-11 新增） | 买家站首屏 `frontend/buyer-web/public/brand/home.webp`、服饰故事区 `apparel.webp`，以及 dev 演示数据的 12 张商品图，均取自官网 voyageseekllc.com，官网自注“Representative photo of a similar item”（同类商品示意图）。**正式上线前确认授权或换成实拍图**（后台商品编辑换图；品牌图替换 `public/brand/` 后重新构建买家站镜像） |
@@ -296,7 +298,7 @@
 | P0 | **平台域名切换到 vsmall.cc**（2026-11-14 新增，变更 5-#786） | 代码与文档的基础域名已改为 vsmall.cc，**下次部署前**须完成：Cloudflare 建 `@`、`www`、`admin`、`open`、`hooks`、`static`、`media` 记录并放源站证书（`docs/runbook/domains.md` 第 5 节）；SES 验证发件域 vsmall.cc（SPF / DKIM / DMARC），否则 system@vsmall.cc 发不出邮件；本机按新域名重新生成自签证书，更新 `~/.config/yuanyuan/staging.secrets` 的 `GATEWAY_TLS_DIR` 与 /etc/hosts。告警、客服邮箱仍是 @voyageseekllc.com，是否迁到 @vsmall.cc 由你决定 |
 | P1 | **支付后台商家显示名改为 VS Mall**（2026-11-11 新增） | 需你在第三方后台操作：PayPal 的品牌名（部署环境变量 `PAYPAL_BRAND_NAME`，结算弹窗与买家对账单显示）、Stripe Dashboard 的 Public business name 与 Statement descriptor（买家信用卡账单显示）。改名后买家才不会在账单上看到旧名称 |
 | P1 | **财务** | ① 已登记州 `tax.registered-states` **上线前必填**（为空时备用税率对所有州照算）；② 期初库存，须先于第一笔采购入库；③ 应付采购款科目与供应商付款分录；④ COGS 口径；⑤ 邮编前缀备用税率表（5-#538）；⑥ 审计留存分类（5-#547，与律师一起）。事项见附录 B 与 D2 |
-| P2 | **EasyPost：UPS 与地址校验**（测试 key 与 dev webhook 2026-12-03 已到位） | dev 已切到 EasyPost 测试模式，打单、作废、合并面单、webhook 轨迹已验证，退回原因已核实；dev 回调入口 `hooks-dev.vsmall.cc`（环境用子域、服务用路径，用户 2026-12-03 决定）。剩：要 UPS 须在 EasyPost 后台 Carriers 启用；地址校验 dev 仍是本地桩。`docs/runbook/easypost-test-mode.md` |
+| P2 | **EasyPost：启用 UPS**（测试 key、dev webhook、地址校验 2026-12-03 已到位并验证） | dev 的 EasyPost 接入场景已全部验证（打单、作废、合并面单、交接单、预付退货面单、自寄跟踪、webhook、地址校验），回调入口 `hooks-dev.vsmall.cc`（环境用子域、服务用路径，用户 2026-12-03 决定）。需你：要用 UPS 时在 EasyPost Dashboard → Carriers 启用（现在只有 USPS 与 EasyPost 自带 FedEx，接入包只买 USPS / UPS）。`docs/runbook/easypost-test-mode.md` |
 | P1 | **PayPal 沙箱：Transaction Search 与争议核实**（沙箱凭证 2026-12-03 已到位） | dev 已切到沙箱（应用 VoyageSeek Test，Roo 出海文档 D14），付款、手续费、部分退款与 webhook（`hooks-dev.vsmall.cc`）已验证。需你：在开发者后台 VoyageSeek Test → Features 勾选 **Transaction search**（现在 token 无 reporting 权限，对账跑不了）。之后核实 #117 剩余项：对账事件码（含争议冻结 / 解冻明细不算差异）。争议已于 12-03 核实。`docs/runbook/paypal-test-mode.md` |
 | P1 | **UAT**（运营、客服、财务各一人） | 剧本 `docs/uat/`，在 staging 上约各半天。客服须知道：**工单只分给在线坐席**，没人开着后台就不自动分派（5-#492） |
 | P1 | **上线前配置：支付接入包**（2026-11-17 新增，平台 SPI 计划 M5，platform-spi #840–#855） | ①~~功能开关 `spi.cutover.payment` 生产取值 1~~：MC（2026-11-21）已删除旧实现，开关停用、代码不读，**无需配置**（迁移保留该行为 1，不要改成 0）；支付异常按 `docs/runbook/incidents.md`「支付接入包异常」处理。②环境变量 `STRIPE_ENVIRONMENT=LIVE`、`PAYPAL_CONNECTION_ENVIRONMENT=LIVE`（连接的环境标记，缺省 SANDBOX；不影响请求地址）。③随支付正式账号开通，在 Stripe Dashboard 与 PayPal Developer 后台登记新 webhook 地址 `https://hooks.<域名>/webhooks/payment/stripe/stripe-vsmall`、`…/payment/paypal/paypal-vsmall`；旧地址 `/webhooks/stripe`、`/webhooks/paypal` 保留为别名、不删（W5-9）。④密钥仍是原来的 `STRIPE_API_KEY`、`STRIPE_WEBHOOK_SECRET`、`PAYPAL_CLIENT_ID`、`PAYPAL_CLIENT_SECRET`、`PAYPAL_WEBHOOK_ID`，连接直接读它们，不需要新增 secrets |
