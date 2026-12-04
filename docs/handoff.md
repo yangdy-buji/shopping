@@ -12,6 +12,17 @@
 
 **中国站设计（2026-12-02 用户批准，§7 十项都按建议）**：设计 `docs/design/01-总纲/23-中国站（vsshop.cn）.md`，变更 `docs/design-changes/cn-site.md`（cn-#1–#18，覆盖 D2 阶段 2 与 D3 后端缺口 G1–G10），进度 `docs/plans/cn-site.md`；已回写总纲（调用矩阵、金额与业务日约定、双站点）、SPI 规范、API 鉴权、前端架构、安全基线、用户、交易、售后、支付、履约各页与 CLAUDE.md，并已同步到 Claude Docs 主文档。核对代码发现 `Money` 只接受 USD 等美国假设，先做不改美国站行为的 C0 切片（用户 2026-12-02 决定：系统未上线前大步改动、能现在做的尽快做，C0 立即开工，不等 12-18 冻结）；阶段 2 估算改为 2027-01→03。待用户：会计确认中国实体纳税人类型（决定价内税率与发票类型），以及进度文件里列的外部条件。
 
+### 中国站中文文案母语审校（C4-2e，cn-#48，用户待办）
+
+买家站中文（`frontend/buyer-web/messages/zh-CN.json`）与后端买家提示中文（`common-core/src/main/resources/i18n/messages_zh_CN.properties` 末尾“中国站买家侧提示”一节）由 Agent 翻译，上线前请母语者在中国站页面上过一遍。重点看：
+
+1. **品牌名**：买家站多处写“VS Mall”（页面标题、购物车店名、“VS Mall 发货”），中国站页脚已是 vsshop.cn。中国站对外品牌名请你定，定了统一替换；首页品牌标语 `page.home.about.vs.text` 意译为“远航去探索，寻觅去发现。”，待品牌确认。
+2. **拼接句的语序**：以下文案由几段拼成，中文语序受限，要在页面上看：`shipBy`、`eligibleUntil`、`searchResults.for`、`productCard.sellersFrom`、`redeliveryChoice`、`signedIn`、`review.productReviews.global` / `foundThisHelpful`、`buyBoxEstimates.arrives`、`vouchers.vouchers.at`（后者别扭，要改组件拼成整句）。
+3. **用语选择**（已统一，确认即可）：订单页签 WAIT_SHIP→待发货、COMPLETED→已签收；昵称（nameLabel）；voucher→服务券、product.buyBox.voucher→凭证、serviceCredit→服务补偿券；support request→客服工单；promoCode→兑换码；Digital codes→卡密；payout→打款；first carrier scan→快递首次揽收；trusted customers→信誉良好的用户；售后 APPLY_INTERVENE / ARBITRATE→已申请平台介入 / 平台已处理；召回 Remedy→补救；排序 RELEVANCE→综合推荐、RATING→评分最高。
+4. **折扣写法**：`lib.promotion.percentOff` 译为“立减 {percent}%”；国内习惯“几折”，要改需先在代码里换算折数。
+5. **美国法规文案**：商品详情的加州 Prop 65 警示（数据驱动，商品没有该属性就不显示）；举报类型 `lib.cs.reportKinds.COPYRIGHT` 保留“（DMCA 通知）”、DMCA 伪证声明 `cs.reportForm.theInformationInThisNotice` 为意译——中国站是否另写，上线前请法务过目。
+6. **已按站点改好的**（核对即可）：公告条“国内仓发货”、购买框发货地“国内仓”、延迟发货截止时间写北京时间、联系页客服时段读站点设置 `serviceHours`（中国站上线前在后台站点设置里填）、价格筛选与优惠提示用 ¥。
+
 ### 请用户确认（按必须决定的时间排序；建议参考主流电商做法；不回复就按建议执行）
 
 **A. 冻结（2026-12-18）前要定，影响美国站上线**

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useTranslations, useLocale } from "next-intl";
 import { codeText, type Translator } from "@/i18n/types";
 import { formatBusinessDate, formatDate, formatDateTime } from "@/lib/format";
+import { useSiteParams } from "@/components/site/site-params";
 
 /** 订单详情与邮件链接落地页共用的那部分字段。 */
 export type DelayNoticeFacts = {
@@ -20,8 +21,12 @@ export type DelayNoticeFacts = {
 };
 
 const date = (iso: string | undefined, locale: string) => formatBusinessDate(iso, locale, { month: "short", day: "numeric", year: "numeric" });
-const dateTime = (iso: string | undefined, locale: string, tp: Translator<"trade.delayNoticeCard">) =>
-  iso ? tp("pacificTime", { time: formatDateTime(iso, locale, { timeZone: "America/Los_Angeles", dateStyle: "medium", timeStyle: "short" }) }) : "";
+/** 截止时间按站点业务日时区显示（美国站太平洋时间；中国站北京时间，cn-#2）。 */
+const dateTime = (iso: string | undefined, locale: string, tp: Translator<"trade.delayNoticeCard">, zone: string) => {
+  if (!iso) return "";
+  const time = formatDateTime(iso, locale, { timeZone: zone, dateStyle: "medium", timeStyle: "short" });
+  return zone === "America/Los_Angeles" ? tp("pacificTime", { time }) : tp("siteTime", { time });
+};
 
 /**
  * 一次 FTC 发货延迟通知（买家端订单详情 / 邮件链接共用）。按钮只看后端的 respondable / canCancel，不在前端另写判定；
@@ -36,6 +41,7 @@ export function DelayNoticeCard({
 }) {
   const locale = useLocale();
   const t = useTranslations("trade.delayNoticeCard");
+  const zone = useSiteParams().businessZone;
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,8 +70,8 @@ export function DelayNoticeCard({
       {n.respondable && (
         <p className="text-ink-muted">
           {n.consentRequired
-            ? t("respondBy", { deadline: dateTime(n.consentDeadlineAt, locale, t) })
-            : t("deemedBy", { deadline: dateTime(n.consentDeadlineAt, locale, t) })}
+            ? t("respondBy", { deadline: dateTime(n.consentDeadlineAt, locale, t, zone) })
+            : t("deemedBy", { deadline: dateTime(n.consentDeadlineAt, locale, t, zone) })}
         </p>
       )}
       {!pending && codeText(t, "outcome", n.outcome, "") && <p className="text-ink-muted">{codeText(t, "outcome", n.outcome, "")}</p>}

@@ -35,9 +35,10 @@ describe("构建期站点语言", () => {
     const zh = (await loadMessages("zh-CN")) as unknown as Tree;
     expect(((zh.site as Tree).mobileTabBar as Tree).home).toBe("首页");
     expect((zh.common as Tree).genericError).toBe("出了点问题，请重试。");
-    // 交易里支付相关的已翻译（C4-2b），其余仍回退英文（C4-2e 前）
-    expect((zh.trade as Tree).cartView).toEqual(((enUS as unknown as Tree).trade as Tree).cartView);
     expect(((zh.trade as Tree).wechatPay as Tree).done).toBe("我已付款");
+    // C4-2e 起 zh-CN 覆盖全部 key；回退逻辑本身用合并函数验证
+    expect(((zh.trade as Tree).cartView as Tree).yourCartIsEmpty).toBe("购物车是空的");
+    expect(mergeMessages({ a: { b: "B", c: "C" } }, { a: { b: "乙" } })).toEqual({ a: { b: "乙", c: "C" } });
   });
 });
 

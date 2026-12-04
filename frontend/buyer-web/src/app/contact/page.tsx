@@ -3,6 +3,7 @@ import Link from "next/link";
 import { GuestContactForm } from "@/components/cs/guest-contact-form";
 import { ContactEmail, LegalPage, Section } from "@/components/legal/legal-page";
 import { legalMetadata, requireLegalPages } from "@/lib/legal";
+import { getSiteSettings } from "@/lib/site";
 import { getTranslations } from "next-intl/server";
 
 /*
@@ -20,6 +21,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ContactPage() {
   const t = await getTranslations("page.contact");
   const legal = await requireLegalPages();
+  // 中国站客服时段读站点设置（serviceHours，cn-#15）；没配时用美国站文案
+  const site = await getSiteSettings();
   return (
     <LegalPage title={t("contactUs")} intro={<p>{t("weAreHappyToHelp")}</p>}>
       <Section id="message" title={t("sendUsAMessage")}>
@@ -31,7 +34,7 @@ export default async function ContactPage() {
         <p>{t.rich("emailUsAtWeUsually", { contactEmail: () => <ContactEmail legal={legal} /> })}</p>
       </Section>
       <Section id="hours" title={t("hours")}>
-        <p>{t("ourSupportTeamAnswersMessages")}</p>
+        <p>{site.footer.serviceHours ? t("supportHours", { hours: site.footer.serviceHours }) : t("ourSupportTeamAnswersMessages")}</p>
       </Section>
       <Section id="privacy" title={t("privacyRequests")}>
         <p>{t.rich("toAccessDeleteOrCorrect", { link: (chunks) => <Link className="text-brand-600 underline" href="/privacy-choices">{chunks}</Link> })}</p>

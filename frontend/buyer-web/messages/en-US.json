@@ -188,7 +188,8 @@
       "forLegalNoticesAndWritten": "For legal notices and written correspondence, please contact us by email at <contactEmail></contactEmail> and we will reply with a postal address if needed.",
       "metaTitle": "Contact Us",
       "metaDescription": "How to reach VS Mall customer support.",
-      "legalNoticeSubject": "Legal notice"
+      "legalNoticeSubject": "Legal notice",
+      "supportHours": "Our support team answers messages during {hours}. You can send a message at any time."
     },
     "coupons": {
       "couponCenter": "Coupon center",
@@ -1486,7 +1487,8 @@
       "saveFailed": "We couldn''t save your response.",
       "newShipBy": "The new expected ship date is {date}.",
       "respondBy": "Please respond by {deadline}, or the items will be canceled and refunded in full.",
-      "deemedBy": "If we don''t hear from you by {deadline}, we''ll treat it as your OK to wait."
+      "deemedBy": "If we don''t hear from you by {deadline}, we''ll treat it as your OK to wait.",
+      "siteTime": "{time}"
     },
     "delayResponse": {
       "loading": "Loading…",
