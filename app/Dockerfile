@@ -3,8 +3,14 @@
 
 FROM eclipse-temurin:25.0.5.1_2-jdk-noble AS build
 WORKDIR /src
+# 可选的 Maven 中央仓库镜像（构建参数 MAVEN_MIRROR_URL，缺省不设、直连中央仓库）：外网慢的构建机（中国站 staging 所在的 m6、
+# 将来的阿里云构建）设为境内镜像源，如 https://maven.aliyun.com/repository/public（变更 cn-#50，设计 23 §5.12 第 2 条）。
+# 只替换 central（及 Maven Wrapper 的发行包下载），内部仓库 repo.yangdy.com 照旧直连
+ARG MAVEN_MIRROR_URL=
+RUN if [ -n "$MAVEN_MIRROR_URL" ]; then mkdir -p /root/.m2 \
+ && printf '<settings><mirrors><mirror><id>build-mirror</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' "$MAVEN_MIRROR_URL" > /root/.m2/settings.xml; fi
 COPY . .
-RUN ./mvnw -B -q -DskipTests package \
+RUN MVNW_REPOURL=${MAVEN_MIRROR_URL:-} ./mvnw -B -q -DskipTests package \
  && java -Djarmode=tools -jar app/target/shop-app.jar extract --layers --launcher --destination /extracted \
  && bash scripts/collect-plugins.sh /plugins \
  && mkdir -p /pandora/mw.sar \

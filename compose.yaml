@@ -525,6 +525,9 @@ services:
     build:
       context: .
       dockerfile: app/Dockerfile
+      args:
+        # Maven 中央仓库镜像（中国站 staging 的 env 文件设阿里云源，cn-#50）；缺省为空、直连中央仓库
+        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
     environment:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: migrate
