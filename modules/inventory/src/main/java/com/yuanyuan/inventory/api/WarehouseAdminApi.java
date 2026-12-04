@@ -51,6 +51,17 @@ public interface WarehouseAdminApi {
     }
 
     /** 选仓规则链（sourcing_rule_config）与设置（sourcing_setting），未配置时返回默认顺序。 */
+    /** 仓到省份时效（中国站 NEAREST_PROVINCE，cn-#35；后台页 C4-2d2），按省份代码排序。 */
+    default List<ProvinceTransitDto> listProvinceTransit(long sellerId, long warehouseId) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /** 整体替换一个仓的省份时效；省份为区划代码前两位，天数 1–30，省份不重复。 */
+    default void replaceProvinceTransit(
+            long sellerId, long warehouseId, List<ProvinceTransitDto> rows, long operatorId) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
     default RuleChainView getRuleChain(long sellerId) {
         throw new UnsupportedOperationException("迭代 2 切片 1 实现");
     }
@@ -73,7 +84,27 @@ public interface WarehouseAdminApi {
     /** @param areaType STATE / ZIP3 / ZIP5；excluded = true 为排除区域 */
     record ServiceAreaDto(String areaType, String areaCode, boolean excluded) {}
 
-    record AddressDto(String line1, String line2, String city, String state, String postalCode, String country) {}
+    record ProvinceTransitDto(String provinceCode, int transitDays) {}
+
+    /**
+     * 仓库地址。美国：state 两位州代码、postalCode 5 位邮编；中国（cn-#47，与发货地址 cn-#34 同一约定）：state 省份名、city 城市名、
+     * district 区县名、regionCode 区县级 6 位行政区划代码，postalCode 选填。
+     */
+    record AddressDto(
+            String line1,
+            String line2,
+            String city,
+            String state,
+            String postalCode,
+            String country,
+            String district,
+            String regionCode) {
+
+        /** 美国地址的形状（中国站之前的 6 参）：区县与区划代码为空。 */
+        public AddressDto(String line1, String line2, String city, String state, String postalCode, String country) {
+            this(line1, line2, city, state, postalCode, country, null, null);
+        }
+    }
 
     /** @param isDefault 该卖家该 operatorType 的默认仓（选仓只有一个候选时直接返回） */
     record WarehouseView(

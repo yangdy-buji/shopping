@@ -263,7 +263,8 @@ class ReturnService {
             return;
         }
         if (!reused) {
-            channel.subscribeTracking(s.provider(), carrier, tracking);
+            // 退货件寄件人是买家：取原订单收货人手机号后四位（顺丰查轨迹要，cn-#49）
+            channel.subscribeTracking(s.provider(), carrier, tracking, s.trackingPhoneLast4(p.orderNo, p.warehouseId));
         }
     }
 

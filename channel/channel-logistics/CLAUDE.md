@@ -74,3 +74,6 @@
 ## 中国站 C3-3b（变更 cn-#34）
 - `ChannelLogisticsApi.siteProvider()`（启用列表第一个）与 `quotes(provider)`（是否声明 RATE，按提供方缓存）；接口缺省实现为 easypost / true，Mockito 桩会返回 null / false，用到时要自己桩
 - `StubAddressVerifier` 只对美国地址套 USPS 规则，美国以外原样返回可投递
+
+## 轨迹提示（中国站 C3-3e，变更 cn-#49）
+- `ChannelLogisticsApi` / `LogisticsProvider` 加 `subscribeTracking(…, phoneLast4)`、`queryTracking(…, phoneLast4)` 缺省方法；`ShippingSpiAdapter` 转成物流契约 1.2 的 `TrackingHint` 调端口带提示的重载（只要 1.1 的包走端口缺省方法）。只传后四位，不记日志。

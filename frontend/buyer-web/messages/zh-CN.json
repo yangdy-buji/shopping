@@ -1,86 +1,416 @@
 {
-  "common": {
-    "genericError": "出了点问题，请重试。",
-    "uploadFailed": "上传失败，请重试。"
-  },
-  "ui": {
-    "skipLink": {
-      "skipToMainContent": "跳到主要内容"
-    },
-    "states": {
-      "loading": "加载中",
-      "weCouldntLoadThisPage": "页面加载失败",
-      "reference": "参考编号：{traceId}",
-      "tryAgain": "重试"
-    },
-    "spinner": {
-      "loading": "加载中"
-    }
-  },
-  "challenge": {
-    "challenge": {
-      "pleaseConfirmYoureNotA": "请先完成人机验证，再重试。",
-      "theSecurityCheckCouldntLoad": "安全验证加载失败，请检查网络后刷新页面。"
-    }
-  },
-  "site": {
-    "mobileTabBar": {
-      "main": "主导航",
-      "home": "首页",
+  "page": {
+    "layout": {
       "categories": "分类",
-      "cart": "购物车",
-      "account": "我的"
+      "account": "我的",
+      "metaTitle": "VS Mall",
+      "metaTitleTemplate": "%s | VS Mall",
+      "metaDescription": "VS Mall 是一家家居与日常穿搭生活馆，退货省心，结算安全。",
+      "homeLabel": "VS Mall 首页",
+      "allCategories": "全部分类",
+      "categoriesNav": "商品分类"
     },
-    "headerActions": {
-      "savedItems": "收藏",
-      "cart": "购物车",
-      "cartWithCount": "购物车，{count, plural, other {# 件商品}}"
+    "notFound": {
+      "pageNotFound": "页面不存在",
+      "thePageYoureLookingFor": "你访问的页面不存在或已移走。",
+      "goToHomepage": "返回首页",
+      "suggestions": "热门去处",
+      "browseCategories": "浏览全部分类",
+      "coupons": "优惠券",
+      "helpCenter": "帮助中心"
     },
-    "siteFooter": {
-      "footer": "页脚",
-      "helpCenter": "帮助中心",
-      "yourPrivacyChoices": "<privacyChoicesIcon></privacyChoicesIcon>隐私选择",
-      "productRecalls": "产品召回",
-      "copyright": "© {year} vsshop.cn",
+    "home": {
+      "newArrivalsAreOnThe": "新品即将上架",
+      "browseOurCategoriesOrSearch": "逛逛分类，或搜索你想要的商品。",
+      "browseCategories": "逛逛分类",
+      "heroEyebrow": "慢生活精选",
       "sloganLine1": "一直在探索，",
       "sloganLine2": "让生活更美好。",
-      "shop": "购物",
-      "help": "帮助",
+      "heroBody": "柔软亚麻、温暖灯光与日常好物，让家更有你的味道。",
+      "heroImageAlt": "阳光洒进客厅，有亚麻沙发、圆木桌和绿植",
+      "shopNow": "选购新品",
+      "whyShopWithUs": "为什么选择我们",
+      "trustShipSub": "结算时自动减免",
+      "trustShipSubStandard": "限标准配送，结算时自动减免",
+      "trustReturnsTitle": "{days} 天无理由退货",
+      "trustReturnsSub": "不想要了？{days} 天内可退回",
+      "trustSecureTitle": "安全结算",
+      "trustSecureSub": "支付信息加密传输，我们从不保存你的卡号",
+      "trustHelpTitle": "真人客服，用心帮忙",
+      "trustHelpSub": "在帮助中心查找答案或联系我们",
+      "shopByCategory": "按分类选购",
+      "storyEyebrow": "服饰",
+      "storyTitleLine1": "柔软叠穿，",
+      "storyTitleLine2": "适合每一天。",
+      "storyBody": "透气棉 T 恤、随性亚麻与舒适针织，都是你会一穿再穿的单品。",
+      "storyImageAlt": "柔和阳光下，木长凳上叠放着针织衫和亚麻衬衫",
+      "storyCta": "选购服饰",
+      "aboutEyebrow": "关于 VoyageSeek",
+      "aboutTitleLine1": "探索世界，",
+      "aboutTitleLine2": "发现机遇。",
+      "aboutBody": "VoyageSeek 融合远航的精神与寻觅的乐趣，是一家走遍全球的购物商城，让你足不出户发现更多好物。",
+      "about": {
+        "vs": {
+          "mark": "VS",
+          "name": "VoyageSeek",
+          "text": "远航去探索，寻觅去发现。"
+        },
+        "mall": {
+          "mark": "MALL",
+          "name": "全球商城",
+          "text": "汇聚全球好物，一站购齐。"
+        },
+        "cc": {
+          "mark": "CC",
+          "name": "跨境电商",
+          "text": "连接世界的电商公司。"
+        }
+      }
+    },
+    "account": {
+      "codes": {
+        "yourDigitalCodes": "我的数字兑换码",
+        "metaTitle": "我的数字兑换码"
+      },
+      "recalls": {
+        "recalledItems": "召回商品",
+        "metaTitle": "我的召回商品"
+      },
+      "metaTitle": "我的账号",
+      "messages": {
+        "metaTitle": "消息"
+      },
+      "close": {
+        "metaTitle": "注销账号"
+      },
+      "favorites": {
+        "metaTitle": "收藏与浏览记录"
+      },
+      "cases": {
+        "metaTitle": "我的客服工单",
+        "complaint": {
+          "metaTitle": "提交投诉"
+        },
+        "new": {
+          "metaTitle": "联系客服"
+        },
+        "caseNo": {
+          "metaTitle": "客服工单"
+        }
+      },
+      "coupons": {
+        "metaTitle": "我的优惠券"
+      },
+      "sessions": {
+        "revoke": {
+          "metaTitle": "退出设备登录"
+        }
+      },
+      "addresses": {
+        "metaTitle": "收货地址"
+      },
+      "vouchers": {
+        "metaTitle": "我的服务券",
+        "voucherNo": {
+          "metaTitle": "服务券"
+        }
+      },
+      "paymentMethods": {
+        "metaTitle": "支付方式"
+      },
+      "notifications": {
+        "metaTitle": "邮件偏好"
+      },
+      "email": {
+        "metaTitle": "修改邮箱",
+        "undo": {
+          "metaTitle": "撤销邮箱修改"
+        }
+      },
+      "services": {
+        "workOrderNo": {
+          "metaTitle": "我的服务预约"
+        }
+      },
+      "reviews": {
+        "metaTitle": "我的评价"
+      },
+      "invoices": {
+        "metaTitle": "我的发票"
+      }
+    },
+    "c": {
       "allCategories": "全部分类",
-      "trackAnOrder": "查询订单",
-      "icpNo": "ICP 备案号",
-      "psbNo": "公安备案号",
-      "serviceHotline": "客服电话 {phone}",
-      "serviceHours": "服务时间 {hours}"
+      "categoriesAreTemporarilyUnavailable": "分类暂时无法显示",
+      "pleaseTryAgainInA": "请稍后重试。",
+      "noCategoriesYet": "暂无分类",
+      "checkBackSoonForOur": "完整商品目录即将上线，敬请期待。",
+      "slug": {
+        "breadcrumb": "面包屑导航",
+        "allCategories": "全部分类",
+        "category": "分类",
+        "thisCategoryIsTemporarilyUnavailable": "该分类暂时无法显示",
+        "pleaseTryAgainInA": "请稍后重试。",
+        "metaFallbackTitle": "分类",
+        "subcategories": "子分类"
+      },
+      "metaTitle": "全部分类"
+    },
+    "cart": {
+      "cart": "购物车",
+      "metaTitle": "购物车"
+    },
+    "checkout": {
+      "checkout": "结算",
+      "yourCheckoutSessionHasEnded": "结算已超时",
+      "result": {
+        "orderNotFound": "订单不存在",
+        "metaTitle": "订单状态",
+        "yourOrders": "我的订单"
+      },
+      "metaTitle": "结算",
+      "backToCart": "返回购物车"
+    },
+    "contact": {
+      "contactUs": "联系我们",
+      "weAreHappyToHelp": "订单、退货、无障碍或隐私方面的问题，我们都乐意帮你。",
+      "sendUsAMessage": "给我们留言",
+      "signedInCustomersCanSend": "登录后可以<link>给客服留言</link>，并在<link2>我的客服工单</link2>里查看回复。某个订单的问题，请在<link3>我的订单</link3>里打开该订单，选择“联系客服”。",
+      "notSignedInSendUs": "还没登录？在这里给我们留言，我们会通过邮件回复你。",
+      "email": "邮箱",
+      "emailUsAtWeUsually": "发邮件到 <contactEmail></contactEmail>，我们通常在 1–2 个工作日内回复。订单相关问题请附上订单号，切勿通过邮件发送完整卡号。",
+      "hours": "服务时间",
+      "ourSupportTeamAnswersMessages": "客服团队周一至周五美国东部时间上午 9 点至下午 5 点处理留言，美国联邦法定节假日除外。你可以随时留言。",
+      "privacyRequests": "隐私请求",
+      "toAccessDeleteOrCorrect": "如需查阅、删除或更正你的个人信息，或拒绝个人信息的出售与共享，请前往<link>隐私选择</link>。",
+      "companyInformation": "公司信息",
+      "vsMallIsOperatedBy": "VS Mall 由 {entityName} 运营。",
+      "forLegalNoticesAndWritten": "法律通知与书面函件请发邮件至 <contactEmail></contactEmail>，如有需要我们会回复邮寄地址。",
+      "metaTitle": "联系我们",
+      "metaDescription": "如何联系 VS Mall 客服。",
+      "legalNoticeSubject": "法律通知",
+      "supportHours": "客服在线时间：{hours}。留言随时可以发送。"
+    },
+    "coupons": {
+      "couponCenter": "领券中心",
+      "metaTitle": "优惠券",
+      "metaDescription": "领取优惠券，下单更省钱。"
+    },
+    "help": {
+      "helpCenter": "帮助中心",
+      "findAnswersOrContactUs": "查找答案，或<link>联系我们</link>。",
+      "noArticlesYetPleaseContact": "暂无帮助文章，请<link>联系我们</link>。",
+      "slug": {
+        "breadcrumb": "面包屑导航",
+        "helpCenter": "帮助中心",
+        "stillNeedHelpContactUs": "还没解决？<link>联系我们</link>。",
+        "metaFallbackTitle": "帮助中心"
+      },
+      "metaTitle": "帮助中心",
+      "metaDescription": "订单、配送、退货、支付与账号相关问题解答。",
+      "generalCategory": "常见问题"
+    },
+    "orders": {
+      "orderNo": {
+        "return": {
+          "chooseAnItemFromYour": "请从<link>订单</link>中选择商品。",
+          "metaTitle": "退货退款"
+        },
+        "metaTitle": "订单详情",
+        "notReceived": {
+          "metaTitle": "未收到包裹"
+        }
+      },
+      "metaTitle": "我的订单",
+      "receipt": {
+        "parentOrderNo": {
+          "metaTitle": "收据"
+        }
+      }
+    },
+    "pay": {
+      "orderNotFound": "订单不存在",
+      "metaTitle": "完成付款",
+      "yourOrders": "我的订单"
+    },
+    "privacyChoices": {
+      "yourPrivacyChoices": "隐私选择",
+      "useThisPageToExercise": "你可以在本页行使隐私权利。我们对所有美国用户都会遵从这些选择，并在 {privacyResponseDays} 天内答复经过验证的请求。",
+      "youCanAlsoEmailAn": "你也可以发邮件至 <contactEmail></contactEmail>。经你书面签字授权的代理人可以代你提交请求，我们可能会直接请你验证身份。如果我们拒绝了你的请求，你可以在 60 天内回复我们的决定并在邮件主题中注明“Appeal”提出申诉，我们会在 60 天内书面答复。",
+      "metaTitle": "隐私选择",
+      "metaDescription": "拒绝个人信息的出售与共享，申请查阅、更正或删除个人信息。",
+      "privacyRequestSubject": "隐私请求"
+    },
+    "report": {
+      "reportAnItemOrInfringement": "举报商品或侵权",
+      "tellUsAboutAProhibited": "举报违禁、不安全或假冒商品，或提交版权、商标侵权通知。自己订单的问题，请<link>打开订单</link>并选择“提交投诉”。通知需包含哪些内容，请阅读<link2>知识产权政策</link2>。",
+      "metaTitle": "举报商品或侵权",
+      "metaDescription": "举报违禁、不安全或假冒商品，或提交版权、商标侵权通知。"
+    },
+    "search": {
+      "search": "搜索",
+      "resultsFor": "“{q}”的搜索结果",
+      "whatAreYouLookingFor": "想找什么？",
+      "enterAProductNameBrand": "在上方输入商品名称、品牌或型号。",
+      "searchIsTemporarilyUnavailable": "搜索暂时不可用",
+      "pleaseTryAgainInA": "请稍后重试。",
+      "metaTitle": "搜索",
+      "itemsInThisPromotion": "活动商品：{label}",
+      "promotionUnavailable": "该活动已失效",
+      "promotionUnavailableHint": "活动可能已结束。试试搜索其他商品，或到购物车查看当前优惠。"
+    },
+    "recalls": {
+      "metaTitle": "产品安全召回",
+      "metaDescription": "本店所售商品的召回信息，以及如何获得补救。",
+      "recallNo": {
+        "metaTitle": "产品安全召回"
+      }
+    },
+    "delayResponse": {
+      "metaTitle": "延迟发货的订单"
+    },
+    "unsubscribe": {
+      "metaTitle": "退订"
+    },
+    "returns": {
+      "metaTitle": "退货退款",
+      "aftersaleNo": {
+        "metaTitle": "退货详情"
+      }
+    },
+    "login": {
+      "metaTitle": "登录"
+    },
+    "productUnavailable": {
+      "metaTitle": "商品已下架"
+    },
+    "reviews": {
+      "optOut": {
+        "metaTitle": "评价邀请邮件"
+      }
+    },
+    "p": {
+      "slug": {
+        "metaGoneTitle": "商品已下架"
+      }
+    },
+    "bio": {
+      "title": "帖子同款",
+      "subtitle": "点击链接，买到你看到的同款。",
+      "empty": "暂无链接，晚点再来看看。",
+      "metaTitle": "帖子同款",
+      "metaTitleHandle": "@{handle} 的帖子同款",
+      "metaDescription": "我们最新帖子中的商品链接。"
+    },
+    "promotions": {
+      "metaTitle": "活动详情"
+    }
+  },
+  "legal": {
+    "accessibility": {
+      "metaTitle": "无障碍声明",
+      "metaDescription": "我们对无障碍购物体验的承诺，以及如何反馈使用障碍。"
+    },
+    "intellectualProperty": {
+      "metaTitle": "知识产权政策",
+      "metaDescription": "如何举报版权或商标侵权，以及如何提交反通知。"
+    },
+    "noticeAtCollection": {
+      "metaTitle": "个人信息收集说明",
+      "metaDescription": "我们收集的个人信息类别、收集目的、向谁披露以及保存多久。"
+    },
+    "privacy": {
+      "metaTitle": "隐私政策",
+      "metaDescription": "VS Mall 如何收集、使用、披露和保护个人信息，以及你享有的选择与权利。"
+    },
+    "returns": {
+      "metaTitle": "退货退款政策",
+      "metaDescription": "如何退货、何时收到退款，以及如何取消订单。"
+    },
+    "shipping": {
+      "metaTitle": "配送政策",
+      "metaDescription": "配送范围、时效、运费，以及订单延迟时如何处理。"
+    },
+    "terms": {
+      "metaTitle": "用户协议",
+      "metaDescription": "使用 VS Mall 网站及在本站购物时适用的条款。"
+    },
+    "legalPage": {
+      "lastUpdated": "最近更新：{LEGAL_LAST_UPDATED}",
+      "byMailToOrBy": "邮寄至 {entityName}（{address}），或发邮件至 <contactEmail></contactEmail>",
+      "byEmailToWeWill": "发邮件至 <contactEmail></contactEmail>（如有需要，我们会提供邮寄地址）"
+    },
+    "privacyChoices": {
+      "doNotSellOrShare": "不出售或共享我的个人信息",
+      "weDoNotSellYour": "我们不会出售你的个人信息。你仍然可以选择退出任何出售或共享，包括定向广告。无需登录账号；退出设置对当前浏览器生效，已登录时也对你的账号生效。",
+      "optOutRequestHonoredYour": "已按你的退出请求处理：你的浏览器发送了全球隐私控制（GPC）信号。",
+      "confirmOptOut": "确认退出",
+      "optOutOfSaleAnd": "退出出售与共享",
+      "currentStatus": "当前状态：",
+      "optedOut": "已退出",
+      "notOptedOut": "未退出",
+      "limitTheUseOfMy": "限制使用我的敏感个人信息",
+      "weDoNotUseOr": "我们不会出于需要提供此选项的目的使用或披露敏感个人信息，因此目前没有需要限制的内容。如有变化，你可以在本页进行限制。",
+      "cookies": "Cookie",
+      "chooseWhichOptionalCookiesWe": "选择允许我们使用的可选 Cookie。分析和广告工具只有在你允许后才会加载。",
+      "openCookieSettings": "打开 Cookie 设置",
+      "accessCopyCorrectOrDelete": "查看、复制、更正或删除你的信息",
+      "checkingYourSignIn": "正在检查登录状态…",
+      "toProtectYourInformationWe": "为了保护你的信息，我们需要核实你的身份。请<link>用邮箱一次性验证码登录</link>后提交请求。你也可以通过邮件联系我们（见<link2>联系我们</link2>）。",
+      "whatWouldYouLikeTo": "你想做什么？",
+      "stateOfResidenceOptional": "居住州（选填）",
+      "preferNotToSay": "不愿透露",
+      "deletingYourPersonalInformationCloses": "删除个人信息会注销你的账号。你可以在<link>注销账号</link>页面了解具体影响并确认。",
+      "weMayKeepRecordsWe": "我们可能会保留法律要求保留的记录（例如订单和税务记录）。如需更正姓名、收货地址或邮箱，也可以直接在账号中修改。",
+      "submitRequest": "提交请求",
+      "yourRequests": "我的请求",
+      "downloadYourData": "下载我的数据",
+      "optOutInEffect": "你的退出设置已生效（请求 {requestNo}）。",
+      "recordFailed": "请求记录失败，请重试。",
+      "requestReceived": "已收到请求 {requestNo}。我们会在 {due} 前答复，并发邮件给你确认。",
+      "submitFailed": "请求提交失败，请重试。"
     }
   },
   "account": {
-    "loginForm": {
-      "confirmItsYou": "确认是本人",
-      "signInOrCreateAn": "登录或注册",
-      "forYourSecurityPleaseSign": "为了账号安全，请重新登录后继续。",
-      "thatDeviceHasBeenSigned": "该设备已退出登录。",
-      "email": "邮箱",
-      "phone": "手机号",
-      "continue": "获取验证码",
-      "byContinuingYouAgreeTo": "继续即表示你同意<link>用户协议</link>，并已阅读<link2>隐私政策</link2>与<link3>个人信息收集说明</link3>。",
-      "weSentA6Digit": "验证码已发送至 ",
-      "itExpiresIn10Minutes": "，10 分钟内有效。",
-      "verificationCode": "验证码",
-      "confirmAndSignIn": "确认并登录",
+    "accountNav": {
       "signIn": "登录",
-      "useADifferentEmail": "换个邮箱",
-      "useADifferentPhone": "换个手机号",
-      "usePhoneInstead": "改用手机号登录",
-      "useEmailInstead": "改用邮箱登录",
-      "resendCode": "重新发送",
-      "or": "或",
-      "yourEmailFallback": "你的邮箱",
-      "challengeRequired": "请先完成下方的安全验证，再重试。",
-      "resendIn": "{seconds} 秒后可重发",
-      "continueWithWechat": "微信登录",
-      "wechatBindPhone": "请绑定手机号，完成微信登录。",
-      "wechatSignInFailed": "微信登录失败，请重试或使用手机号登录。"
+      "hi": "你好，{displayName}",
+      "signOut": "退出登录"
+    },
+    "accountOverview": {
+      "yourAccount": "我的账号",
+      "profile": "个人资料",
+      "addresses": "收货地址",
+      "manageYourAddresses": "管理收货地址",
+      "paymentMethods": "支付方式",
+      "manageSavedCards": "管理已保存的银行卡",
+      "favoritesRecentlyViewed": "收藏与浏览记录",
+      "yourFavoritesBackInStock": "收藏、到货提醒和浏览记录",
+      "vouchersDigitalCodes": "服务券与数字码",
+      "yourVouchers": "我的服务券",
+      "yourDigitalCodes": "我的数字码",
+      "coupons": "优惠券",
+      "viewYourCoupons": "查看我的优惠券",
+      "couponCenter": "领券中心",
+      "customerService": "客服",
+      "yourSupportRequests": "我的客服工单",
+      "contactUs": "联系我们",
+      "reviews": "评价",
+      "reviewYourPurchases": "评价已购商品",
+      "messages": "消息",
+      "yourMessages": "我的消息",
+      "recalledItems": "召回商品",
+      "signInAndPrivacy": "登录与隐私",
+      "changeYourEmail": "修改邮箱",
+      "emailPreferences": "邮件偏好",
+      "yourPrivacyChoices": "隐私选择",
+      "closeYourAccount": "注销账号",
+      "signedInDevices": "已登录设备",
+      "thisDevice": "（本机）",
+      "signedIn": "登录于 ",
+      "signOut": "退出",
+      "signOutOfAllDevices": "退出所有设备",
+      "yourInvoices": "我的发票"
     },
     "addressBook": {
       "yourAddresses": "收货地址",
@@ -124,11 +454,1064 @@
       "detailedAddressHint": "街道、楼栋、单元、门牌号",
       "postalCodeOptional": "邮政编码（选填）"
     },
-    "accountOverview": {
-      "yourInvoices": "我的发票"
+    "closeAccount": {
+      "yourAccountIsBeingClosed": "账号正在注销",
+      "weReceivedYourRequestAnd": "我们已收到你的请求（{closedNo}），并已为你退出登录。个人信息删除完成后，我们会发邮件通知你。",
+      "backToTheHomePage": "返回首页",
+      "closeYourAccount": "注销账号",
+      "closingYourAccountPermanentlyDeletes": "注销账号会永久删除或去标识化你的个人信息，包括：",
+      "yourSignInEmailName": "登录邮箱、姓名和已保存的收货地址；",
+      "yourMessagesAndTheText": "你的消息和客服工单的文字内容；",
+      "yourCouponsAndPreferences": "你的优惠券和偏好设置。",
+      "weKeepOrderPaymentAnd": "我们会按法律要求保留订单、付款和税务记录，但不含你的联系方式。注销后无法恢复。之后你仍可以用同一邮箱注册新账号。",
+      "youCantCloseYourAccount": "暂时无法注销账号：",
+      "seeYourOrders": "查看<link>我的订单</link>。",
+      "forYourSecurityYoullNeed": "为了账号安全，注销前需要<link>重新登录</link>。",
+      "iUnderstandThatClosingMy": "我了解注销账号后无法恢复。",
+      "closeMyAccount": "注销账号",
+      "blockers": {
+        "OPEN_ORDERS": "你还有未完成的订单（待付款、待发货或待收货）。",
+        "OPEN_RETURNS": "你还有处理中的退货或退款。"
+      }
+    },
+    "emailChange": {
+      "changeYourEmail": "修改邮箱",
+      "toKeepYourAccountSafe": "为了账号安全，我们会先向当前邮箱发送验证码，再向新邮箱发送验证码。修改后，其他设备会退出登录，当前邮箱会收到一封通知，7 天内可通过其中的链接撤销修改。",
+      "sendACodeToMy": "向当前邮箱发送验证码",
+      "weSentA6Digit": "验证码已发送至 <strong></strong>。",
+      "codeFromYourCurrentEmail": "当前邮箱收到的验证码",
+      "newEmail": "新邮箱",
+      "continue": "继续",
+      "weSentA6Digit2": "验证码已发送至新邮箱 <strong></strong>。",
+      "codeFromYourNewEmail": "新邮箱收到的验证码",
+      "changeEmail": "确认修改",
+      "yourEmailHasBeenChanged": "邮箱已修改，下次登录请使用新邮箱。其他设备已退出登录。",
+      "undoEmailChange": "撤销邮箱修改",
+      "weRestoredYourPreviousEmail": "已恢复原邮箱，所有设备均已退出登录。请用原邮箱重新登录。",
+      "thisLinkIsInvalidOr": "链接无效或已过期。如需帮助，请联系我们。",
+      "ifYouDidntChangeThe": "如果不是你本人修改了账号邮箱，请立即撤销。撤销后所有设备都会退出登录。",
+      "undoTheChange": "撤销修改",
+      "yourEmailFallback": "你的邮箱"
+    },
+    "inboxBadge": {
+      "messages": "消息",
+      "messagesUnread": "消息，{text} 条未读"
+    },
+    "loginForm": {
+      "confirmItsYou": "确认是本人",
+      "signInOrCreateAn": "登录或注册",
+      "forYourSecurityPleaseSign": "为了账号安全，请重新登录后继续。",
+      "thatDeviceHasBeenSigned": "该设备已退出登录。",
+      "email": "邮箱",
+      "continue": "获取验证码",
+      "byContinuingYouAgreeTo": "继续即表示你同意<link>用户协议</link>，并已阅读<link2>隐私政策</link2>与<link3>个人信息收集说明</link3>。",
+      "weSentA6Digit": "验证码已发送至 ",
+      "itExpiresIn10Minutes": "，10 分钟内有效。",
+      "verificationCode": "验证码",
+      "emailMeDealsAndProduct": "通过邮件接收优惠和新品资讯，可随时退订。",
+      "confirmAndSignIn": "确认并登录",
+      "signIn": "登录",
+      "useADifferentEmail": "换个邮箱",
+      "resendCode": "重新发送",
+      "or": "或",
+      "continueWithGoogle": "Google 登录",
+      "continueWithApple": "Apple 登录",
+      "yourEmailFallback": "你的邮箱",
+      "socialSignInFailed": "该账号登录失败，请重试或使用邮箱登录。",
+      "challengeRequired": "请先完成下方的安全验证，再重试。",
+      "resendIn": "{seconds} 秒后可重发",
+      "phone": "手机号",
+      "usePhoneInstead": "改用手机号登录",
+      "useEmailInstead": "改用邮箱登录",
+      "useADifferentPhone": "换个手机号",
+      "continueWithWechat": "微信登录",
+      "wechatBindPhone": "请绑定手机号，完成微信登录。",
+      "wechatSignInFailed": "微信登录失败，请重试或使用手机号登录。"
+    },
+    "messageCenter": {
+      "messages": "消息",
+      "unreadOnly": "只看未读",
+      "markAllAsRead": "全部已读",
+      "youHaveNoUnreadMessages": "没有未读消息。",
+      "youHaveNoMessagesYet": "还没有消息。",
+      "unread": "未读：",
+      "viewDetails": "查看详情",
+      "markAsRead": "标为已读",
+      "pagination": "分页",
+      "previous": "上一页",
+      "pageOf": "第 {page} / {pages} 页",
+      "next": "下一页"
+    },
+    "notificationPreferences": {
+      "emailPreferences": "邮件偏好",
+      "orderAndAccountEmails": "订单与账号邮件",
+      "weAlwaysSendEmailsAbout": "订单、退款和账号安全相关的邮件会始终发送，无法关闭。",
+      "toggles": {
+        "MARKETING_EMAIL": {
+          "title": "优惠与提醒",
+          "description": "优惠活动、新品资讯，以及购物车中未结算商品的提醒。可随时退订。退订后，已设置的到货提醒也会取消。"
+        },
+        "REVIEW_INVITATION_EMAIL": {
+          "title": "评价邀请",
+          "description": "每笔订单完成后发一封邮件，邀请你分享购物体验。"
+        },
+        "BACK_IN_STOCK_EMAIL": {
+          "title": "到货提醒",
+          "description": "你关注的每件商品到货时发一封邮件。关闭期间不会发送提醒；重新开启后，未过期的提醒会恢复。"
+        },
+        "MARKETING_INBOX": {
+          "title": "消息中心提醒",
+          "description": "在消息中心发送的提醒，例如优惠券即将过期。"
+        }
+      },
+      "saved": "偏好设置已保存。"
+    },
+    "paymentMethods": {
+      "paymentMethods": "支付方式",
+      "noSavedCards": "还没有保存的银行卡",
+      "checkSaveThisCardWhen": "付款时勾选“保存此卡”，下次可直接使用。",
+      "default": "默认",
+      "makeDefault": "设为默认",
+      "remove": "删除",
+      "defaultUpdated": "默认银行卡已更新。",
+      "cardRemoved": "银行卡已删除。",
+      "removeCard": "删除 {card}"
+    },
+    "revokeDevice": {
+      "wasntYou": "不是你本人？",
+      "thatDeviceHasBeenSigned": "该设备已退出登录。建议你<link>登录</link>后检查已登录设备。",
+      "thisLinkHasAlreadyBeen": "该链接已使用或已过期。",
+      "ifYouDidntJustSign": "如果刚才不是你本人登录，请立即让该设备退出登录。你的其他设备不受影响。",
+      "somethingWentWrongPleaseTry": "出了点问题，请重试。",
+      "signOutThatDevice": "退出该设备"
+    },
+    "socialIdentities": {
+      "youCanStillSignIn": "解除绑定后，你仍可以用邮箱验证码登录。",
+      "signIn": "{value} 登录",
+      "remove": "解除绑定"
+    },
+    "unsubscribe": {
+      "loading": "加载中…",
+      "thisLinkIsntValid": "链接无效",
+      "signInToChangeYour": "登录后可修改<link>邮件偏好</link>。",
+      "youreUnsubscribed": "已退订",
+      "youWontReceiveAnymoreOrder": "你将不再收到{label}。订单与账号邮件不受影响。",
+      "changedYourMindUpdateYour": "改主意了？可以修改<link>邮件偏好</link>。",
+      "unsubscribeFrom": "确定退订{label}？",
+      "orderAndAccountEmailsAre": "订单与账号邮件不受影响。",
+      "unsubscribe": "退订",
+      "topics": {
+        "MARKETING_EMAIL": "优惠与提醒邮件",
+        "REVIEW_INVITATION_EMAIL": "评价邀请邮件",
+        "BACK_IN_STOCK_EMAIL": "到货提醒邮件",
+        "DEFAULT": "这类邮件"
+      }
+    },
+    "profile": {
+      "nameLabel": "昵称",
+      "nameHint": "显示在页面顶部和你发布的评价中，最多 50 个字符。",
+      "save": "保存",
+      "saved": "昵称已更新。",
+      "nameRequired": "请填写昵称。",
+      "nameTooLong": "昵称最多 50 个字符。",
+      "email": "邮箱",
+      "loadError": "个人资料加载失败，请刷新页面。"
+    }
+  },
+  "aftersale": {
+    "redeliveryChoice": {
+      "packageReturned": "包裹已退回",
+      "yourPackageCouldntBeDelivered": "包裹未能送达",
+      "theCarrierReturnedItBecause": "因地址问题，快递公司已将包裹退回。请选择收货地址，我们免费重新发货；也可以选择退款。",
+      "ifYouDontChooseBy": " 如未在 ",
+      "wellRefundYou": " 前选择，我们将为你退款。",
+      "shipTo": "寄往",
+      "addAnAddressToShip": "<link>添加收货地址</link>后重新发货。",
+      "shipItAgainForFree": "免费重新发货",
+      "refundMeInstead": "改为退款",
+      "reshipConfirmed": "我们会免费将订单重新发往新地址。",
+      "refundOnTheWay": "退款处理中，请留意到账。",
+      "ifYouDontChooseByDate": " 如未在 <time>{date}</time> 前选择，我们将为你退款。"
+    },
+    "requestViews": {
+      "returnOrRefund": "退货 / 退款",
+      "backToOrder": "返回订单",
+      "eligibleUntil": "可申请至 ",
+      "whatDoYouNeed": "你需要什么服务？",
+      "quantity": "数量",
+      "reason": "原因",
+      "chooseAReason": "请选择原因",
+      "howWillYouReturnIt": "退货方式",
+      "freeGiftReturnItWith": "赠品：{title}——可随包裹一起退回；如保留赠品，将扣除 <moneyText></moneyText>",
+      "tellUsMoreOptional": "补充说明（选填）",
+      "photosOrVideo": "图片或视频",
+      "required": "（必填）",
+      "fileSAdded": "已添加 {length} 个文件",
+      "refundEstimate": "预计退款",
+      "estimatedRefund": "预计退款金额",
+      "returnLabelFee": "退货面单费",
+      "requestsWithinOurReturnPolicy": "符合退货政策的申请会立即通过。",
+      "submitRequest": "提交申请",
+      "didntGetYourPackage": "没收到包裹？",
+      "checkAroundYourDoorMailbox": "看看门口、信箱或快递柜。",
+      "askNeighborsOrPeopleIn": "问问邻居或家人。",
+      "packagesMarkedDeliveredSometimesArrive": "显示已签收的包裹，有时会在 48 小时内送到。",
+      "whatWouldYouLike": "你希望怎么处理？",
+      "refund": "退款",
+      "sendAReplacement": "补发商品",
+      "anythingElseWeShouldKnow": "还有其他需要说明的吗？（选填）",
+      "reportNotReceived": "反馈未收到",
+      "requestARefund": "申请退款",
+      "thisCodeHasAlreadyBeen": "该券码已被查看过。如无法使用，请告诉我们，核实后再退款。",
+      "thisVoucherIsNonRefundable": "该服务券不支持退款，我们会审核你的申请。",
+      "usesToRefund": "退款次数",
+      "codesToRefund": "退款券码",
+      "detailsOptional": "详细说明（选填）",
+      "details": "详细说明",
+      "refundForAllRemaining": "退还全部剩余",
+      "aPartialRefundIsProrated": "（部分退款按次数折算）",
+      "uploadFailedShort": "上传失败。",
+      "chooseAReasonNotice": "请选择原因。",
+      "addPhotosNotice": "该原因需要上传图片。",
+      "submitFailed": "申请提交失败。",
+      "eligibleUntilDate": "可申请至 <time>{date}</time>",
+      "returnTheGift": "退回赠品",
+      "keepTheGift": "保留赠品"
+    },
+    "returnsViews": {
+      "returnsRefunds": "退货 / 退款",
+      "noReturnsOrRefunds": "暂无退货或退款记录",
+      "viewDetails": "查看详情",
+      "order": "{value} · {aftersaleNo} · 订单 {orderNo}",
+      "returnProgress": "退货进度",
+      "items": "商品",
+      "freeGift": " · 赠品",
+      "refundDetails": "退款明细",
+      "shippingRefund": "退运费",
+      "returnLabelFee": "退货面单费",
+      "giftNotReturned": "赠品未退回",
+      "refund": "退款",
+      "refundTo": "退款至",
+      "returnShipment": "退货包裹",
+      "shipBy": "请于以下时间前寄出：",
+      "refundsForTrustedCustomersAnd": "。信誉良好的用户和低价商品在快递首次揽收后即退款；其他情况在包裹到达后 1–3 个工作日内退款。",
+      "showQRCodeAtThe": "向快递出示二维码",
+      "inspection": "验货结果：{inspectResult}",
+      "timeline": "进度",
+      "history": "处理记录",
+      "photo": "图片 {value}",
+      "shipItYourself": "自行寄回",
+      "carrier": "快递公司",
+      "trackingNumber": "运单号",
+      "submitTracking": "提交运单号",
+      "chooseRefundOrReplacement": "选择退款或补发",
+      "printReturnLabel": "打印退货面单",
+      "cancelRequest": "撤销申请",
+      "contactSupport": "联系客服",
+      "yourOrders": "我的订单",
+      "labelPending": "面单生成中，请稍后再试。",
+      "labelFailedShipYourself": "预付退货面单生成失败。你可以自行寄回商品，并在下方填写运单号。客服已收到通知。",
+      "labelRetrying": "退货面单暂未生成，我们稍后会重试；你也可以自行寄回。",
+      "shipByDate": "请于 <time>{date}</time> 前寄出。信誉良好的用户和低价商品在快递首次揽收后即退款；其他情况在包裹到达后 1–3 个工作日内退款。",
+      "remarkSuffix": "——{remark}",
+      "requestCanceled": "申请已撤销。",
+      "supportWillContact": "客服会联系你。",
+      "trackingSubmitted": "已提交，我们会跟踪你的退货包裹。",
+      "actionFallback": "申请已更新",
+      "inspectedFallback": "已验货",
+      "pickupMethod": "快递上门取件",
+      "pickupBooked": "快递员会联系你上门取件，请保持电话畅通，无需打印面单。",
+      "pickupPending": "正在预约快递上门取件，预约成功后这里会显示运单号。"
+    }
+  },
+  "assets": {
+    "assetCard": {
+      "noLongerAvailable": "已失效",
+      "outOfStock": "缺货",
+      "addToCartToSeePrice": "加入购物车查看价格"
+    },
+    "productAssetButtons": {
+      "savedToFavorites": "已收藏",
+      "saveToFavorites": "收藏",
+      "wellEmailYouWhenThis": "商品到货后我们会发邮件通知你。",
+      "cancelAlert": "取消提醒",
+      "emailMeWhenItsBack": "到货邮件提醒",
+      "wellSendOneEmailIf": "商品在 90 天内到货时，我们会发一封邮件通知你。提醒不会为你预留商品。"
+    },
+    "recentViews": {
+      "recentlyViewed": "最近浏览"
+    },
+    "savedItems": {
+      "favoritesRecentlyViewed": "收藏与最近浏览",
+      "favorites": "收藏",
+      "noFavoritesYet": "还没有收藏",
+      "saveItemsYouLikeAnd": "收藏喜欢的商品，在这里随时查看。",
+      "remove": "移除",
+      "favoritesPages": "收藏分页",
+      "previous": "上一页",
+      "pageOf": "第 {page} / {totalPages} 页",
+      "next": "下一页",
+      "backInStockAlerts": "到货提醒",
+      "onAnOutOfStock": "在缺货商品页选择“到货邮件提醒”，到货时会收到一封邮件。",
+      "cancelAlert": "取消提醒",
+      "recentlyViewed": "最近浏览",
+      "clearHistory": "清空记录",
+      "itemsYouViewShowUp": "你浏览过的商品会在这里保留 90 天。",
+      "weDontKeepThisHistory": "如果你在 Cookie 设置中关闭了分析类 Cookie，我们不会保留浏览记录。",
+      "alertStatus": {
+        "WAITING": "到货后会发邮件通知你",
+        "NOTIFIED": "已发邮件通知到货",
+        "CANCELLED": "提醒已取消：你已退订到货提醒邮件"
+      }
+    }
+  },
+  "catalog": {
+    "homeFloors": {
+      "featured": "精选推荐",
+      "categories": "分类",
+      "products": "商品",
+      "newArrivals": "新品上架"
+    },
+    "productCard": {
+      "addToCartToSee": "加入购物车查看价格",
+      "sellersFrom": "{offerCount} 个商家在售，最低 ",
+      "listPrice": "原价：",
+      "options": "{variantCount} 种规格",
+      "currentlyUnavailable": "暂时无货",
+      "promotions": "优惠活动"
+    },
+    "searchBox": {
+      "searchProducts": "搜索商品",
+      "search": "搜索",
+      "searchSuggestions": "搜索建议",
+      "recent": "最近搜索",
+      "popular": "热门搜索",
+      "clearRecentSearches": "清空最近搜索"
+    },
+    "searchResults": {
+      "searchIsRunningInA": "搜索服务暂时受限，结果可能不完整，部分筛选不可用。",
+      "filters": "筛选",
+      "categories": "分类",
+      "category": "分类",
+      "sortBy": "排序",
+      "availability": "库存",
+      "inStockOnly": "仅看有货",
+      "price": "价格",
+      "minimumPrice": "最低价",
+      "min": "最低",
+      "maximumPrice": "最高价",
+      "max": "最高",
+      "apply": "确定",
+      "clearFilters": "清除筛选",
+      "n1Result": "1 个结果",
+      "for": "（搜索“{q}”）",
+      "noExactMatchesForShowing": "没有与“{q}”完全匹配的结果，以下为部分匹配的结果。",
+      "didYouMean": "你是不是要找 <link></link>？",
+      "noResultsFound": "没有找到相关结果",
+      "tryDifferentKeywordsOrRemove": "换个关键词，或减少筛选条件试试。",
+      "products": "商品",
+      "pagination": "分页",
+      "previous": "上一页",
+      "pageOf": "第 {page} / {pages} 页",
+      "next": "下一页",
+      "browseCategories": "浏览分类",
+      "nResults": "{total} 个结果",
+      "activeFilters": "已选筛选条件",
+      "removeFilter": "移除筛选：",
+      "priceBetween": "¥{min} – ¥{max}",
+      "priceFrom": "¥{min} 以上",
+      "priceUpTo": "¥{max} 以下"
+    },
+    "cardFavorite": {
+      "save": "收藏 {title}",
+      "removeFromSaved": "取消收藏 {title}"
+    },
+    "cardQuickAdd": {
+      "add": "加入购物车",
+      "addLabel": "加入购物车：{title}",
+      "added": "已加入",
+      "addedLabel": "已加入：{title}",
+      "viewCart": "去购物车",
+      "chooseOptions": "选择规格",
+      "chooseOptionsLabel": "选择 {title} 的规格",
+      "addFailed": "加购失败，请重试。"
+    }
+  },
+  "challenge": {
+    "challenge": {
+      "pleaseConfirmYoureNotA": "请先完成人机验证，再重试。",
+      "theSecurityCheckCouldntLoad": "安全验证加载失败，请检查网络后刷新页面。"
+    }
+  },
+  "consent": {
+    "consentProvider": {
+      "globalPrivacyControlSignalDetected": "检测到全球隐私控制（GPC）信号。我们已将其视为你拒绝出售和共享个人信息的请求，广告类 Cookie 保持关闭。",
+      "cookieConsent": "Cookie 授权",
+      "yourCookieChoices": "Cookie 设置",
+      "weUseEssentialCookiesTo": "我们使用必要的 Cookie 来保障网站运行。经你同意后，我们还会使用分析类 Cookie 了解网站的使用情况。未经你允许，我们不会加载分析或广告工具。",
+      "seeOurNoticeAtCollection": "详见<link>个人信息收集说明</link>。",
+      "acceptAll": "全部接受",
+      "rejectNonEssential": "拒绝非必要",
+      "managePreferences": "管理偏好",
+      "cookiePreferences": "Cookie 偏好",
+      "cookieCategories": "Cookie 类别",
+      "strictlyNecessary": "必要",
+      "signInCartCheckoutSecurity": "用于登录、购物车、结算安全以及记住你的这些选择。始终开启。",
+      "analytics": "分析",
+      "helpsUsUnderstandWhichPages": "帮助我们了解哪些页面和商品被使用（启用时使用 Google Analytics 4）。不会发送姓名、邮箱或地址。",
+      "advertising": "广告",
+      "offBecauseYourBrowserSent": "已关闭，因为你的浏览器发送了全球隐私控制（GPC）信号。",
+      "usedToMeasureAndPersonalize": "用于衡量广告效果和个性化广告。关闭后，即表示你拒绝我们通过 Cookie 出售和共享你的个人信息。",
+      "learnMoreInOurPrivacy": "详见<link>隐私政策</link>，或前往<link2>隐私选择</link2>。",
+      "cancel": "取消",
+      "saveChoices": "保存设置",
+      "cookieSettings": "Cookie 设置"
+    }
+  },
+  "cs": {
+    "cases": {
+      "contactCustomerService": "联系客服",
+      "weUsuallyReplyWithin24": "我们通常在 24 小时内回复，回复后会发邮件通知你。",
+      "order": "订单：{orderNo}",
+      "whatDoYouNeedHelp": "需要什么帮助？",
+      "subject": "主题",
+      "message": "问题描述 *",
+      "send": "发送",
+      "yourSupportRequests": "我的客服工单",
+      "contactUs": "联系我们",
+      "noSupportRequests": "暂无客服工单",
+      "questionsAboutAnOrderWere": "订单有疑问？我们随时为你解答。",
+      "weAimToReplyBy": "我们会尽量在 {at} 前回复",
+      "resolution": "处理结果：{resolutionSummary}",
+      "yourComplaint": "我的投诉",
+      "fileSAttached": "已附 {length} 个文件",
+      "messages": "沟通记录",
+      "customerService": "客服",
+      "you": "我",
+      "addAReply": "补充回复",
+      "sendReply": "发送回复",
+      "howDidWeDo": "对本次服务满意吗？",
+      "star": "{n} 星",
+      "submitRating": "提交评价",
+      "withdrawRequest": "撤回工单",
+      "yourCompensation": "我的补偿",
+      "getAPayoutInstead": "改为打款",
+      "orderSuffix": " · 订单 {orderNo}",
+      "subjectRequired": "请填写主题并描述你的问题。",
+      "sendFailed": "发送失败，请重试。",
+      "replySent": "回复已发送。",
+      "thanksForFeedback": "感谢你的反馈。",
+      "requestWithdrawn": "工单已撤回。",
+      "switchedToPayout": "已改为人工打款，优惠券已作废。",
+      "switchFailed": "该优惠券已无法改为打款。"
+    },
+    "complaintForm": {
+      "complaintForm": "投诉表单",
+      "fileAComplaint": "我要投诉",
+      "orderOurTeamReviewsComplaints": "订单 {orderNo}。我们会在 24 小时内受理投诉，5 天内处理完毕。如需退货退款，请在订单中申请售后。",
+      "whatIsYourComplaintAbout": "你要投诉什么？",
+      "item": "商品",
+      "reason": "原因 *",
+      "chooseAReason": "请选择原因",
+      "whatHappened": "具体情况 *",
+      "photosOrVideoOptionalUp": "图片或视频（选填，最多 9 个）",
+      "fileSAdded": "已添加 {length} 个文件",
+      "submitComplaint": "提交投诉",
+      "reasonRequired": "请选择原因并描述问题。",
+      "sendFailed": "投诉提交失败，请重试。"
+    },
+    "guestContactForm": {
+      "thanksWeReceivedYourMessage": "已收到你的留言（编号 {caseNo}），确认邮件已发送至 {email}。我们会通过邮件回复你。",
+      "contactForm": "联系表单",
+      "yourEmail": "你的邮箱",
+      "nameOptional": "姓名（选填）",
+      "topic": "问题类型",
+      "orderNumberOptional": "订单号（选填）",
+      "subject": "主题",
+      "message": "留言内容",
+      "pleaseDontIncludeFullCard": "请不要填写完整卡号或密码。",
+      "sendMessage": "提交留言",
+      "topics": {
+        "CONTACT": "一般咨询",
+        "ACCESSIBILITY": "无障碍反馈",
+        "PRIVACY": "隐私问题"
+      },
+      "challengeRequired": "请先完成下方的安全验证，再重新发送。"
+    },
+    "reportForm": {
+      "thankYouWeReceivedYour": "感谢你的举报，我们已收到（编号 {caseNo}）。我们会在 2 个工作日内审核，如需采取措施或补充信息，会通过邮件联系你。",
+      "reportForm": "举报表单",
+      "whatAreYouReporting": "你要举报什么？",
+      "itemID": "商品编号：{offerId}",
+      "linkSToTheInfringing": "侵权内容链接",
+      "linkToTheItemOptional": "商品链接（选填）",
+      "linkToTheItem": "商品链接",
+      "yourCopyrightedWorkOrTrademark": "你的版权作品或商标 *",
+      "describeTheWorkOrGive": "请描述作品，或填写商标名称及注册号。",
+      "fullName": "姓名",
+      "email": "邮箱",
+      "phone": "电话",
+      "mailingAddress": "通信地址",
+      "iHaveAGoodFaith": "我善意地相信，被投诉内容的使用方式未经权利人、其代理人或法律授权。",
+      "theInformationInThisNotice": "本通知中的信息准确无误；如有不实，愿承担伪证责任。我是被指控侵犯的权利的所有人，或经授权代表所有人行事。",
+      "electronicSignatureTypeYourFull": "电子签名（请输入你的全名）",
+      "knowinglyMisrepresentingThatMaterialIs": "故意虚假声称内容侵权，可能需要承担损害赔偿责任（17 U.S.C. §512(f)）。详见<link>知识产权政策</link>。",
+      "whatIsWrongWithThis": "这件商品有什么问题？*",
+      "yourEmail": "你的邮箱",
+      "submitReport": "提交举报",
+      "challengeRequired": "请先完成下方的安全验证，再重新提交。",
+      "fieldMissing": "请填写{field}。",
+      "fields": {
+        "workDescription": "版权作品或商标的说明",
+        "infringingUrls": "侵权内容链接",
+        "offerIds": "要举报的商品",
+        "description": "问题描述",
+        "name": "姓名",
+        "email": "邮箱",
+        "phone": "电话号码",
+        "address": "通信地址",
+        "goodFaithStatement": "善意声明",
+        "accuracyStatement": "准确性声明",
+        "signature": "电子签名"
+      },
+      "urlsHint": "以 https:// 开头的完整网址，多个用空格分隔",
+      "emailHint": "已登录可不填。仅用于跟进本次举报。"
+    }
+  },
+  "product": {
+    "addToCart": {
+      "qty": "数量",
+      "quantity": "数量",
+      "youveReachedThePurchaseLimit": "你已达到本商品的限购数量。",
+      "chooseTheRequiredOptionsFirst": "请先选择必选规格。",
+      "addToCart": "加入购物车",
+      "buyNow": "立即购买",
+      "viewCart": "查看购物车",
+      "addedToCart": "已加入购物车。",
+      "addFailed": "加入购物车失败，请重试。",
+      "decreaseQuantity": "减少数量",
+      "increaseQuantity": "增加数量",
+      "subtotal": "小计（{count, plural, other {# 件商品}}）",
+      "afterDiscounts": "优惠后 {amount}",
+      "subtotalNote": "运费和税费在结算时计算。",
+      "servicesNotIncluded": "所选服务会在购物车中添加。"
+    },
+    "buyBoxEstimates": {
+      "withCouponAbout": "用券后约 ",
+      "yourPrice": "你的价格：",
+      "finalPriceShownAtCheckout": "最终价格以结算页为准。",
+      "deliverToZIP": "配送至邮编",
+      "zIPCode": "邮编",
+      "check": "查询",
+      "thisItemCantBeDelivered": "本商品无法配送到该地址。",
+      "arrives": "预计<strong></strong>送达",
+      "ifYouOrderToday": "（今天下单）",
+      "limitPerCustomer": "每人限购 {max} 件",
+      "limitPerCustomerLeft": "每人限购 {max} 件（你还可买 {left} 件）",
+      "limitPerOrder": "每单限购 {max} 件",
+      "enterZip": "请输入 5 位邮编。",
+      "checkFailed": "配送信息查询失败，请重试。"
+    },
+    "buyBox": {
+      "discontinued": "已停产",
+      "inStock": "有货",
+      "currentlyUnavailable": "暂时无货",
+      "thisItemHasBeenDiscontinued": "本商品已停产，不再销售。",
+      "weDontKnowWhenOr": "暂不确定本商品何时或是否会补货。",
+      "noLongerAvailable": "已下架",
+      "outOfStock": "缺货",
+      "thisItemCantBeAdded": "本商品暂时无法加入购物车。",
+      "soldBy": "销售方",
+      "shipsFrom": "发货地",
+      "ourWarehouse": "国内仓",
+      "returns": "退货",
+      "buyerPaysReturnShipping": "（退货运费买家承担）",
+      "freeReturnShipping": "，退货免运费",
+      "notReturnable": "不支持七天无理由退货",
+      "warranty": "保修",
+      "voucher": "凭证",
+      "serviceVoucher": "服务券",
+      "allOurStores": " · 全部门店",
+      "refunds": "退款",
+      "nonRefundable": "不可退款",
+      "unusedUsesRefundableUntilIt": "未使用次数在到期前可退款",
+      "unusedUsesRefundableAnyTime": "未使用次数随时可退款，到期自动退款",
+      "delivery": "交付方式",
+      "digitalCodeAvailableInYour": "电子码，付款后立即在账号中查看",
+      "refundableUntilYouViewThe": "查看电子码前可退款；查看后仅在电子码无法使用时可退款。",
+      "validUntil": "有效期至 {date}",
+      "validForDays": "购买后 {days} 天内有效",
+      "uses": "{count, plural, other {# 次}}",
+      "dotSuffix": " · {text}",
+      "storeCount": " · {count} 家门店",
+      "shipping": "运费",
+      "secureCheckout": "安全结算",
+      "secureCheckoutText": "支付信息全程加密，我们不会保存你的卡号",
+      "returnDays": "{days} 天无理由退货"
+    },
+    "priceBlock": {
+      "seePriceInCart": "加入购物车查看价格",
+      "priceNotAvailable": "暂无报价",
+      "limitedTimeDeal": "限时特价",
+      "price": "价格：",
+      "dealEnds": "{saleEndsAt} 结束",
+      "priceShownBeforeTax": "价格不含税。"
+    },
+    "productDetail": {
+      "thisProductHasBeenDiscontinued": "本商品已停产。",
+      "reportAnIssueWithThis": "举报商品问题",
+      "aboutThisItem": "商品亮点",
+      "californiaProposition65Warning": "加州 65 号提案警告",
+      "thisProductCanExposeYou": "本产品可能使你接触到化学物质",
+      "whichForMoreInformationGo": "，{warningType}。详情请访问 www.P65Warnings.ca.gov。",
+      "specifications": "规格参数",
+      "modelNumber": "型号",
+      "whatsInTheBox": "包装清单",
+      "productDescription": "商品详情",
+      "prop65Warning": "本产品可能使你接触到化学物质{including}，{effect}。详情请访问 www.P65Warnings.ca.gov。",
+      "prop65Including": "（包括 {chemicals}）",
+      "prop65Effect": {
+        "REPRO": "加州政府已知该物质会导致出生缺陷或其他生殖危害",
+        "BOTH": "加州政府已知这些物质会导致癌症、出生缺陷或其他生殖危害",
+        "CANCER": "加州政府已知该物质会致癌"
+      },
+      "shippingAndReturns": "配送与退货",
+      "shippingCostAtCheckout": "仅限美国境内配送。运费和送达日期会在付款前的结算页显示。",
+      "returnsWithin": "签收后 {days} 天内支持无理由退货。",
+      "notReturnableNote": "本商品不支持七天无理由退货。",
+      "shippingHelp": "配送与退货帮助"
+    },
+    "productGallery": {
+      "noImageAvailable": "暂无图片",
+      "productImages": "商品图片",
+      "showImage": "查看第 {index} 张，共 {total} 张"
+    },
+    "variantSelector": {
+      "unavailable": "{value}（不可选）",
+      "outOfStock": "{value}（缺货）"
+    },
+    "productUnavailable": {
+      "thisItemIsNoLonger": "本商品已下架",
+      "weveRemovedThisListing": "该商品已被移除",
+      "itCantBePurchasedOn": "已无法在 VS Mall 购买。",
+      "continueShopping": "继续逛逛"
+    },
+    "similarItems": {
+      "similarItems": "相似商品",
+      "seePriceInCart": "加入购物车查看价格",
+      "uSD": "USD"
+    }
+  },
+  "promotion": {
+    "coupons": {
+      "noCouponsRightNow": "暂无优惠券",
+      "checkBackSoonForNew": "新优惠即将上线，敬请关注。",
+      "coupons": "优惠券",
+      "claimed": "已领取",
+      "claim": "领取",
+      "promotions": "活动",
+      "yourCoupons": "我的优惠券",
+      "promoCode": "兑换码",
+      "enterAPromoCode": "请输入兑换码",
+      "redeem": "兑换",
+      "couponStatus": "优惠券状态",
+      "noCouponsHere": "这里还没有优惠券",
+      "claimCouponsFromTheCoupon": "去领券中心领取优惠券吧。",
+      "expiringSoon": "即将过期",
+      "tabs": {
+        "AVAILABLE": "可使用",
+        "USED": "已使用",
+        "EXPIRED": "已过期"
+      },
+      "usedOnOrder": "已用于订单 {orderNo}",
+      "lockedLine": "已用于待付款订单",
+      "terms": "不可兑换现金，不可转让，每单限用一张。",
+      "serviceCredit": "服务补偿券",
+      "redeemed": "{name} 已放入你的优惠券。",
+      "couponAdded": "优惠券已放入你的账号。",
+      "challengeRequired": "请先完成安全验证，再重新兑换。",
+      "couponClaimed": "已领取 {name}",
+      "claimCoupon": "领取 {name}"
+    },
+    "promotionDetail": {
+      "period": "{start} – {end}",
+      "noEnd": "{start} 起 · 长期有效",
+      "rules": "活动规则",
+      "tier": "满 {threshold} 减 {discount}",
+      "freeShipping": "包邮",
+      "freeShippingOver": "满 {threshold} 包邮",
+      "giftByAmount": "满 {threshold} 可选 {choose} 件赠品",
+      "giftByQuantity": "买满 {count} 件可选 {choose} 件赠品",
+      "giftRepeatable": "每满一档送一次，每单最多 {max} 次。",
+      "giftPerBuyer": "每人限 {limit} 次。",
+      "includesSaleItems": "特价商品参与本活动。",
+      "excludesSaleItems": "特价商品不参与本活动。",
+      "eligibleItems": "适用商品",
+      "allItems": "全场商品（除另行排除的商品外）。",
+      "selectedItems": "仅限指定商品。",
+      "someExcluded": "部分商品不参与。",
+      "shopQualifyingItems": "查看适用商品"
+    }
+  },
+  "recall": {
+    "recallViews": {
+      "productSafetyRecalls": "产品安全召回",
+      "ifYouBoughtARecalled": "如果你在本站买过召回商品，我们会发邮件通知你，你可以在召回页申请补救措施。召回商品无需退回。<link>查看受影响的商品</link>",
+      "thereAreNoProductRecalls": "目前没有产品召回。",
+      "recalls": "召回",
+      "announcedRemedy": "发布于 {openedAt} · 补救措施：{value}",
+      "closed": "已结束 · ",
+      "weCouldntFindThisRecall": "找不到这条召回信息。",
+      "recallClosed": "召回已结束",
+      "productSafetyRecall": "产品安全召回",
+      "announced": "发布于 {openedAt}",
+      "hazard": "危害",
+      "remedy": "补救措施：{value}",
+      "readTheOfficialRecallNotice": "查看官方召回公告",
+      "recalledProducts": "召回产品",
+      "yourItems": "你的商品",
+      "signInToSeeWhether": "<link>登录</link>后可查看你的订单是否包含召回商品，并申请补救措施。",
+      "noneOfYourOrdersInclude": "你的订单中不包含",
+      "thisRecalledItem": "这件召回商品",
+      "aRecalledItem": "召回商品",
+      "yourRecalledItems": "你的召回商品",
+      "order": "订单 <link></link>",
+      "requestRemedy": "申请补救",
+      "trackYourRequest": "查看申请进度",
+      "remedyLabel": {
+        "REFUND": "退款",
+        "REPLACE": "换货",
+        "REPAIR": "维修"
+      },
+      "cpscRef": " · CPSC 召回编号 {ref}",
+      "claimFailed": "申请提交失败，请重试。"
+    }
+  },
+  "review": {
+    "myReviews": {
+      "yourReviews": "我的评价",
+      "honestReviewsHelpOtherShoppers": "真实的评价能帮助其他买家。无论好评差评，我们都欢迎真实评价，也绝不会为评价付费或给予奖励。评价发布前会按评价规范审核，星级不影响审核结果。",
+      "reviewYourPurchases": "评价已购商品",
+      "nothingToReviewRightNow": "暂无待评价商品",
+      "itemsAppearHereAfterYour": "订单完成后，商品会出现在这里。",
+      "orderReviewBy": "订单 {orderNo} · 请在 {expiresAt} 前评价",
+      "updateYourReview": "修改评价",
+      "writeAReview": "写评价",
+      "addAFollowUp": "追加评价",
+      "reviewsYouWrote": "已发表的评价",
+      "youHaventWrittenAnyReviews": "你还没有写过评价。",
+      "followUp": "（追评）",
+      "notPublished": "未发布：{rejectReason}",
+      "yourPhoto": "你的图片",
+      "beingChecked": "审核中",
+      "notPublished2": "未发布",
+      "deleteReview": "删除评价",
+      "reviewRequestEmails": "评价邀请邮件",
+      "youWontReceiveReviewRequest": "你不会再收到评价邀请邮件。可在<link>邮件偏好</link>中修改。",
+      "weSendOneEmailPer": "每个订单完成后，我们会发一封邮件邀请你评价。",
+      "stopReviewEmails": "不再接收评价邮件",
+      "writeAFollowUp": "写追评",
+      "overallRating": "总体评分",
+      "yourFollowUp": "你的追评",
+      "yourReview": "你的评价",
+      "whatDidYouLikeOr": "有哪些满意或不满意的地方？请勿填写个人信息。",
+      "addPhotosUpTo": "添加图片（最多 {MAX_IMAGES} 张）",
+      "photoSAddedPhotosAppear": "已添加 {length} 张图片，审核通过后显示。",
+      "submit": "提交",
+      "cancel": "取消",
+      "publishedNotice": "感谢评价！评价已发布，图片审核通过后显示。",
+      "pendingNotice": "感谢评价！按评价规范审核通过后即会显示。",
+      "confirmDelete": "确定删除这条评价？追评也会一并删除。",
+      "deleted": "评价已删除。",
+      "photoInvalid": "图片须为 JPEG、PNG 或 WebP 格式，且不超过 10 MB。",
+      "ratingRequired": "请选择星级。",
+      "contentRequired": "请填写评价内容。"
+    },
+    "optOut": {
+      "youreUnsubscribed": "已退订",
+      "youWontReceiveReviewRequest": "你不会再收到评价邀请邮件。订单和账号相关邮件不受影响。",
+      "stopReviewRequestEmails": "不再接收评价邀请邮件？",
+      "wellStopAskingYouTo": "我们将不再通过邮件邀请你评价已购商品。订单和账号相关邮件不受影响。",
+      "stopReviewEmails": "不再接收评价邮件"
+    },
+    "productReviews": {
+      "customerReviews": "买家评价",
+      "noReviewsYetReviewsAre": "暂无评价。评价均来自购买过本商品的买家。",
+      "outOf5": "{summary} 分（满分 5 分）",
+      "global": "{count} 条全球",
+      "star": "{star} 星",
+      "sortBy": "排序",
+      "mostRecent": "最新",
+      "mostHelpful": "最有用",
+      "withPhotos": "有图",
+      "thisOptionOnly": "仅看当前规格",
+      "clearStarFilter": "清除 {star} 星筛选",
+      "noReviewsMatchTheseFilters": "没有符合筛选条件的评价。",
+      "foundThisHelpful": " 觉得有用",
+      "helpful": "有用",
+      "showMoreReviews": "查看更多评价",
+      "verifiedPurchase": "已购买",
+      "edited": "（已编辑）",
+      "reviewedOn": "评价于 {publishedAt}",
+      "customerPhoto": "买家图片",
+      "followUp": "追评 · {publishedAt}",
+      "responseFromTheSeller": "商家回复",
+      "report": "举报",
+      "reportReason": "举报原因",
+      "submitReport": "提交举报",
+      "starsLabel": "{value} 星（满分 5 星）",
+      "signInFirst": "请先登录。",
+      "thanksForFeedback": "感谢你的反馈。"
+    }
+  },
+  "services": {
+    "services": {
+      "serviceOptions": "服务选项",
+      "addAService": "添加服务",
+      "included": " · 已包含",
+      "notAvailableAtThisZIP": "该邮编地区暂不支持",
+      "includes": "包含：{join}",
+      "doesntInclude": "不包含：{join}",
+      "zIPCodeForService": "服务地址邮编",
+      "zIPCode": "邮编",
+      "check": "查询",
+      "deliveryInstallationServices": "送货与安装服务",
+      "notAvailableAtThisAddress": "该地址暂不支持",
+      "bookATimeOnYour": "商品送达后，可在订单页预约时间。",
+      "pickATimeFor": "选择{serviceName}的时间",
+      "noTimesAreAvailableRight": "暂无可预约时间。",
+      "wellHoldThisTimeWhile": "结算期间会为你保留这个时间。",
+      "yourService": "你的服务",
+      "appointment": "预约时间",
+      "address": "地址",
+      "technician": "技师",
+      "thisAppointmentIsOnHold": "正在处理你的申请，此预约暂时保留。",
+      "pickATime": "选择时间",
+      "bookATime": "预约时间",
+      "changeYourTime": "修改时间",
+      "noTimesAreAvailableRight2": "暂无可预约时间，请稍后再来看看。",
+      "changesWithin24HoursOf": "上门前 24 小时内修改，需联系客服处理。",
+      "cancelThisService": "取消此服务",
+      "reportAProblemWithThis": "反馈服务问题",
+      "completionPhotos": "完工照片",
+      "history": "服务记录",
+      "backToYourOrder": "返回订单",
+      "booked": "预约成功。",
+      "completionPhoto": "完工照片 {index}",
+      "serviceCanceledRefund": "服务已取消，费用正在退还。",
+      "qualityReported": "感谢反馈。我们会核实情况，并联系你免费返修或退款。"
+    }
+  },
+  "site": {
+    "deliveryZip": {
+      "deliveryZIPCode": "收货邮编",
+      "save": "保存",
+      "setDeliveryZIP": "设置收货邮编",
+      "deliverTo": "配送至 {zip}"
+    },
+    "mobileTabBar": {
+      "main": "主导航",
+      "home": "首页",
+      "categories": "分类",
+      "cart": "购物车",
+      "account": "我的"
+    },
+    "siteFooter": {
+      "footer": "页脚",
+      "helpCenter": "帮助中心",
+      "yourPrivacyChoices": "<privacyChoicesIcon></privacyChoicesIcon>隐私选择",
+      "productRecalls": "产品召回",
+      "copyright": "© {year} vsshop.cn",
+      "sloganLine1": "一直在探索，",
+      "sloganLine2": "让生活更美好。",
+      "shop": "购物",
+      "help": "帮助",
+      "allCategories": "全部分类",
+      "trackAnOrder": "查询订单",
+      "icpNo": "ICP 备案号",
+      "psbNo": "公安备案号",
+      "serviceHotline": "客服电话 {phone}",
+      "serviceHours": "服务时间 {hours}"
+    },
+    "announcementBar": {
+      "returns": "{days} 天无理由退货",
+      "shipsFromUs": "国内仓发货",
+      "dismiss": "关闭公告"
+    },
+    "headerActions": {
+      "savedItems": "收藏",
+      "cart": "购物车",
+      "cartWithCount": "购物车，{count, plural, other {# 件商品}}"
     }
   },
   "trade": {
+    "addressChange": {
+      "changeShippingAddress": "修改收货地址",
+      "theNewAddressAppliesTo": "新地址将用于本订单的全部包裹。",
+      "loadingAddresses": "正在加载地址…",
+      "youHaveNoSavedAddresses": "还没有收货地址。<link>新增地址</link>",
+      "newShippingAddress": "新收货地址",
+      "shippingAndTaxGoDown": "运费和税费降低，我们将退还 <moneyText></moneyText>。",
+      "yourOrderTotalWontChange": "订单总额不变。",
+      "arrivesBy": "预计 {newLatestDelivery} 前送达",
+      "youCanChangeTheAddress": "本订单可修改 1 次地址。",
+      "useThisAddress": "使用此地址",
+      "keepCurrentAddress": "保留原地址",
+      "reasons": {
+        "OUTBOUND": "包裹已发出。请联系承运商改派，或联系客服。",
+        "LIMIT_REACHED": "本订单修改地址次数已达上限。",
+        "FEE_INCREASED": "修改后订单总额会增加。你可以免费取消订单后重新下单。",
+        "UNDELIVERABLE": "该地址无法配送本订单。",
+        "AFTERSALE_IN_PROGRESS": "本订单已有取消或退货申请在处理中。",
+        "DISPUTE_HOLD": "本订单存在支付争议。",
+        "NOT_MODIFIABLE": "本订单不能修改收货地址。"
+      },
+      "checkFailed": "无法校验这个地址。",
+      "updatedWithRefund": "收货地址已修改，{amount} 将原路退回。",
+      "updated": "收货地址已修改。",
+      "challengeRequired": "请先完成安全验证，再重新确认。",
+      "changeFailed": "地址修改失败。",
+      "remainingChanges": "本订单还可修改 {count} 次地址。"
+    },
+    "cartView": {
+      "yourCartIsEmpty": "购物车是空的",
+      "itemsYouAddWillAppear": "加入购物车的商品会显示在这里。",
+      "cartItems": "购物车商品",
+      "unavailableItems": "失效商品",
+      "removeAll": "全部删除",
+      "orderSummary": "订单摘要",
+      "summary": "摘要",
+      "selectAll": "全选",
+      "items": "商品（{value}）",
+      "estimatedSubtotal": "预估小计",
+      "youSave": "已省",
+      "shippingAndTaxAreCalculated": "运费和税费在结算时计算。",
+      "checkOut": "去结算",
+      "thisShop": "本店",
+      "storeName": "VS Mall",
+      "promotions": "活动",
+      "deliveryNote": "配送备注",
+      "priceDropped": "已降价",
+      "remove": "删除",
+      "services": "服务",
+      "included": " · 已包含",
+      "giftMessage": "礼品留言",
+      "continueShopping": "继续购物",
+      "selectAllFrom": "全选{shop}的商品",
+      "selectLine": "选择{title}",
+      "quantityFor": "{title}的数量",
+      "invalidReason": {
+        "OUT_OF_STOCK": "无货",
+        "LIMIT_EXCEEDED": "已达限购数量",
+        "GIFT_ONLY": "仅作为赠品提供",
+        "SALE_MODE_UNSUPPORTED": "暂不支持预售",
+        "DEFAULT": "已失效"
+      },
+      "shopQualifyingItems": "查看适用商品"
+    },
+    "checkoutView": {
+      "payment": "付款",
+      "youllApproveThePaymentWith": "你需要先在 PayPal 确认付款，然后我们再提交订单。",
+      "orderSummary": "订单摘要",
+      "items": "商品",
+      "promotions": "活动",
+      "coupons": "优惠券",
+      "shipping": "运费",
+      "shippingDiscount": "运费优惠",
+      "salesTax": "销售税",
+      "stateFees": "州收费",
+      "orderTotal": "订单总额",
+      "shipsInPackagesOnePayment": "分 {orderCount} 个包裹发货，一次付款。",
+      "reviewTheNewTotalThen": "请确认新的总额后重新付款。",
+      "pay": "付款",
+      "placeOrder": "提交订单",
+      "noPaymentNeeded": "无需付款，优惠券已抵扣全部金额。",
+      "byPlacingYourOrderYou": "提交订单即表示你同意<link>用户协议</link>（含仲裁协议）、<link2>退货与退款政策</link2>和<link3>配送政策</link3>，并已阅读<link4>隐私政策</link4>与<link5>个人信息收集说明</link5>。",
+      "shippingAddress": "收货地址",
+      "pleaseAddAShippingAddress": "请添加收货地址。",
+      "shipTo": "配送至",
+      "chooseAnAddress": "选择地址",
+      "addANewAddress": "新增地址",
+      "storeName": "VS Mall",
+      "shippedBySeller": "商家发货",
+      "shippedByVsMall": "VS Mall 发货",
+      "deliveryNote": "配送备注",
+      "each": "<moneyText></moneyText>/件",
+      "remove": "删除",
+      "shippingMethod": "配送方式",
+      "expedited": "加急",
+      "standard": "标准",
+      "shipping2": "运费：<moneyText></moneyText>",
+      "arrives": "预计 {earliest} – {latest} 送达",
+      "promoCode": "优惠码",
+      "apply": "使用",
+      "thisOrderIsAGift": "这是一份礼物（装箱单上不显示价格）",
+      "giftMessage": "礼品留言",
+      "optionDropped": "订单中的某个选项已失效，请核对订单后再付款。",
+      "pricesChanged": "价格有变动，请核对订单后再付款。",
+      "pageUpdated": "页面内容已更新。",
+      "challengeRequired": "请先完成安全验证，再重新提交订单。",
+      "checkPaymentDetails": "请检查付款信息。",
+      "shipmentOf": "包裹 {index} / {total}",
+      "quantityFor": "{title}的数量",
+      "shopQualifyingItems": "查看适用商品",
+      "addItems": "去凑单",
+      "notReturnable": "不支持七天无理由退货"
+    },
+    "couponSection": {
+      "coupons": "优惠券",
+      "useBestCoupon": "使用最优优惠券",
+      "dontUseCoupons": "不使用优惠券",
+      "youHaveNoCouponsFor": "本订单没有可用的优惠券。"
+    },
+    "delayNoticeCard": {
+      "shippingDelay": "发货延迟",
+      "actionNeededYourOrderIs": "需要你处理：订单发货延迟",
+      "yourOrderIsDelayed": "订单发货延迟",
+      "weCouldntShipBy": "未能在 {originalShipBy} 前发货。",
+      "weCantGiveANew": "暂时无法给出新的发货日期。",
+      "theTimeToRespondHas": "回复时限已过。如果仍无法发货，这些商品将被取消并退款。",
+      "waitForIt": "继续等待",
+      "cancelForAFullRefund": "取消并全额退款",
+      "cancelTheDelayedItemsAnd": "取消延迟发货的商品，并原路退款？此操作不可撤销。",
+      "yesCancelAndRefund": "确认取消并退款",
+      "keepMyOrder": "保留订单",
+      "pacificTime": "太平洋时间 {time}",
+      "outcome": {
+        "CONSENTED": "你已同意继续等待。",
+        "DEEMED": "未收到你的回复，视为你同意继续等待。",
+        "DECLINED": "你已选择取消，已取消商品的款项将原路退回。",
+        "AUTO_CANCELED": "未能按时发货，这些商品已取消，款项将原路退回。",
+        "CLOSED": "此通知已失效。"
+      },
+      "saveFailed": "你的回复没有保存成功。",
+      "newShipBy": "新的预计发货日期为 {date}。",
+      "respondBy": "请在 {deadline} 前回复，否则这些商品将被取消并全额退款。",
+      "deemedBy": "如果 {deadline} 前未收到你的回复，将视为你同意继续等待。",
+      "siteTime": "北京时间 {time}"
+    },
+    "delayResponse": {
+      "loading": "加载中…",
+      "weCantOpenThisLink": "无法打开此链接",
+      "thisLinkIsInvalidOr": "链接无效或已过期，请登录查看订单。",
+      "goToYourOrders": "查看我的订单",
+      "order": "订单 {orderNo}",
+      "delayedItems": "延迟发货的商品",
+      "item": "商品",
+      "signInToViewYour": "登录查看订单"
+    },
+    "lineAttrEditor": {
+      "select": "请选择",
+      "noPreference": "不限",
+      "editOptions": "修改选项",
+      "thisItem": "此商品",
+      "pleaseSelectOptions": "请选择选项",
+      "saveOptions": "保存选项",
+      "cancel": "取消",
+      "optionsFor": "{title}的选项",
+      "labelPrefix": "{title} ",
+      "item": "商品"
+    },
     "methodTabs": {
       "payWith": "支付方式",
       "card": "银行卡",
@@ -136,6 +1519,90 @@
       "cardMinimumNoPayPal": "订单金额不足 $0.50 时不能用银行卡支付，PayPal 暂不可用。请再加购商品后用银行卡支付。",
       "wechatPay": "微信支付",
       "alipay": "支付宝"
+    },
+    "ordersView": {
+      "yourOrders": "我的订单",
+      "noOrdersYet": "还没有订单",
+      "order": "订单 {parentOrderNo}",
+      "viewDetails": "查看详情",
+      "payNow": "立即付款",
+      "orderTimeline": "订单进度",
+      "shippingAddress": "收货地址",
+      "shipTo": "配送至",
+      "items": "商品",
+      "freeGift": " · 赠品",
+      "bookATime": "预约时间",
+      "changeTime": "修改时间",
+      "viewService": "查看服务",
+      "requestARefund": "申请退款",
+      "returnOrRefund": "退货/退款",
+      "priceDetails": "价格明细",
+      "shipping": "运费",
+      "salesTax": "销售税",
+      "stateFees": "州收费",
+      "total": "合计",
+      "paidWith": "支付方式",
+      "cancelOrder": "取消订单",
+      "contactCustomerService": "联系客服",
+      "fileAComplaint": "投诉",
+      "buyItAgain": "再次购买",
+      "viewReceipt": "查看收据",
+      "changeAddress": "修改地址",
+      "didntGetYourPackage": "没收到包裹？",
+      "returnsRefunds": "退货/退款",
+      "completeYourPayment": "完成付款",
+      "order2": "订单 {parent} · <moneyText></moneyText>",
+      "pay": "付款",
+      "placeOrder": "提交订单",
+      "noPaymentNeeded": "无需付款，优惠券已抵扣全部金额。",
+      "tabs": {
+        "ALL": "全部",
+        "WAIT_PAY": "待付款",
+        "WAIT_SHIP": "待发货",
+        "SHIPPED": "已发货",
+        "COMPLETED": "已签收",
+        "AFTERSALE": "退货/退款"
+      },
+      "cancelRequested": "已收到你的取消申请。订单未发货的，将全额退款。",
+      "cancelFailed": "订单取消失败。",
+      "startShopping": "去逛逛",
+      "orderCanceled": "订单已取消。",
+      "rebuyAdded": "已将 {count, plural, other {# 件商品}} 加入购物车。",
+      "rebuySkipped": "以下商品无法购买：{titles}。",
+      "rebuyNone": "这些商品暂时无法购买。",
+      "confirmReceipt": "确认收货",
+      "receiptConfirmed": "已确认收货，订单已完成。",
+      "confirmReceiptFailed": "确认收货没有成功，请稍后重试。",
+      "cancelingWithRefund": "订单正在取消，款项将原路退回。",
+      "canceledWithRefund": "订单已取消，退款正在原路退回。",
+      "stoppingShipment": "正在尝试拦截包裹。如果包裹已离开仓库，可在签收后申请退货。",
+      "checkPaymentDetails": "请检查付款信息。",
+      "paymentFailed": "付款失败，请重试。",
+      "promotions": "活动",
+      "coupons": "优惠券",
+      "shippingDiscount": "运费优惠",
+      "progress": {
+        "CANCELLATION_IN_PROGRESS": "取消中",
+        "REFUND_IN_PROGRESS": "退款中"
+      },
+      "returningToSender": "退回发件人中",
+      "refunded": "已退款合计",
+      "refundedQty": "已退款 {count} 件",
+      "canceledQty": "已取消 {count} 件",
+      "returnedQty": "已退货 {count} 件",
+      "confirmReceiptQuestion": "确认已收到本订单的全部商品？确认后订单完成。",
+      "confirmReceiptYes": "确认收货",
+      "notYet": "还没收到",
+      "autoConfirmAt": "{time} 将自动确认收货。"
+    },
+    "parts": {
+      "decreaseQuantity": "减少数量",
+      "increaseQuantity": "增加数量",
+      "negativeAmount": "−{amount}"
+    },
+    "paymentForm": {
+      "paymentIsntConfiguredInThis": "当前环境未配置支付。你可以核对订单，但暂时无法付款。",
+      "stillLoading": "支付表单仍在加载。"
     },
     "paymentResultView": {
       "thankYouYourOrderIs": "下单成功，谢谢！",
@@ -154,6 +1621,66 @@
       "yourItems": "商品",
       "viewOrder": "查看订单",
       "shipmentOf": "包裹 {index} / {total}"
+    },
+    "paypalButton": {
+      "payWithPayPal": "PayPal 付款",
+      "testModePayPalIsSimulated": "测试模式：当前环境的 PayPal 为模拟支付。",
+      "payPalIsTemporarilyUnavailablePlease": "PayPal 暂不可用，请用银行卡支付或稍后重试。",
+      "allowPopups": "请允许本站弹出窗口，以便使用 PayPal 付款。"
+    },
+    "receiptView": {
+      "receipt": "收据",
+      "orderReceipt": "订单 {parentOrderNo} · 收据 {receiptNo}",
+      "printOrSaveAsPDF": "打印或另存为 PDF",
+      "orderPlaced": "下单时间",
+      "paid": "已付款",
+      "paymentMethod": "支付方式",
+      "shipTo": "收货地址",
+      "item": "商品",
+      "qty": "数量",
+      "price": "单价",
+      "amount": "金额",
+      "freeGift": "（赠品）",
+      "receiptTotals": "收据合计",
+      "items": "商品",
+      "savings": "优惠",
+      "shipping": "运费",
+      "salesTax": "销售税",
+      "stateFees": "州收费",
+      "totalPaid": "实付合计",
+      "refunded": "已退款",
+      "revised": "（第 {revision} 次修订）"
+    },
+    "savedPaymentMethods": {
+      "savedCards": "已保存的银行卡",
+      "useANewCard": "使用新卡",
+      "saveThisCardForFuture": "保存此卡，下次购物使用"
+    },
+    "trackingView": {
+      "shipments": "包裹",
+      "packageOf": "包裹 {value} / {length} · {value2}",
+      "estimatedDelivery": "预计 {estimatedDelivery} 送达",
+      "labelCreatedWaitingForPickup": " · 已生成面单，等待揽收",
+      "delivered": "{deliveredAt} 已签收",
+      "trackingHistory": "物流详情"
+    },
+    "sourceSurvey": {
+      "question": "你是从哪里知道我们的？",
+      "answers": {
+        "PINTEREST": "Pinterest",
+        "INSTAGRAM": "Instagram",
+        "FACEBOOK": "Facebook",
+        "TIKTOK": "TikTok",
+        "GOOGLE": "Google 搜索",
+        "FRIEND": "朋友推荐",
+        "OTHER": "其他"
+      },
+      "otherLabel": "具体渠道（选填）",
+      "otherHint": "请不要填写邮箱或手机号。",
+      "submit": "提交",
+      "skip": "跳过",
+      "thanks": "感谢你的反馈。",
+      "failed": "提交失败，请重试。"
     },
     "wechatPay": {
       "note": "下单后用微信扫码付款。",
@@ -209,69 +1736,381 @@
       "myInvoices": "我的发票",
       "noInvoices": "还没有申请过发票。",
       "order": "订单 {orderNo}"
-    },
-    "checkoutView": {
-      "notReturnable": "不支持七天无理由退货"
-    },
-    "ordersView": {
-      "confirmReceipt": "确认收货",
-      "receiptConfirmed": "已确认收货，订单已完成。",
-      "confirmReceiptFailed": "确认收货没有成功，请稍后重试。",
-      "confirmReceiptQuestion": "确认已收到本订单的全部商品？确认后订单完成。",
-      "confirmReceiptYes": "确认收货",
-      "notYet": "还没收到",
-      "autoConfirmAt": "{time} 将自动确认收货。"
     }
   },
-  "page": {
-    "account": {
-      "invoices": {
-        "metaTitle": "我的发票"
+  "ui": {
+    "skipLink": {
+      "skipToMainContent": "跳到主要内容"
+    },
+    "states": {
+      "loading": "加载中",
+      "weCouldntLoadThisPage": "页面加载失败",
+      "reference": "参考编号：{traceId}",
+      "tryAgain": "重试"
+    },
+    "spinner": {
+      "loading": "加载中"
+    }
+  },
+  "vouchers": {
+    "vouchers": {
+      "usedLeftOf": "已用 {usedUses} 次 · 剩余 {remainingUses}/{totalUses} 次 · {validTo}",
+      "useVoucher": "去使用",
+      "details": "详情",
+      "yourVouchers": "我的服务券",
+      "voucherStatus": "服务券状态",
+      "noVouchersHere": "暂无服务券",
+      "vouchersYouBuyWillShow": "购买的服务券会显示在这里。",
+      "yourDigitalCodes": "我的卡密",
+      "voucherCode": "券码",
+      "qRCodeToShowAt": "到店出示的二维码",
+      "showThisCodeAtThe": "请到店出示此码。二维码每分钟刷新一次，截图无效。",
+      "backupCodeTheStoreMay": "备用码：<span></span><br></br><span2>门店可能会核对订单手机号的后 4 位。</span2>",
+      "cantScanShowBackupCode": "扫不出？出示备用码",
+      "ofUsesLeftOrder": "剩余 {remainingUses}/{totalUses} 次 · {validTo} · 订单 {orderNo}",
+      "validAtAllOurStores": "全部门店通用",
+      "validAt": "适用门店",
+      "history": "使用记录",
+      "notUsedYet": "还没有使用过。",
+      "use": " · 使用 {uses} 次",
+      "at": " 于 ",
+      "reversed": "（已撤销）",
+      "refundUnusedUses": "退未使用次数",
+      "forYourSecurityWellEmail": "为了账号安全，查看卡密前我们会向你的邮箱发送验证码。",
+      "sendVerificationCode": "发送验证码",
+      "weSentA6Digit": "验证码已发送至 {masked}。",
+      "verificationCode": "验证码",
+      "verify": "验证",
+      "onceYouViewACode": "卡密查看后，除非无法使用，否则不能退款；未查看的卡密可以退款。",
+      "viewCode": "查看卡密",
+      "afterYouViewThisCode": "查看后，除非卡密无法使用，否则不能再退款。",
+      "showCode": "显示卡密",
+      "cancel": "取消",
+      "code": "卡密",
+      "noDigitalCodesYet": "暂无卡密",
+      "codesYouBuyWillShow": "购买的卡密会显示在这里。",
+      "vouchers": "服务券",
+      "digitalCodes": "卡密",
+      "tabs": {
+        "ACTIVE": "可使用",
+        "USED": "已使用",
+        "CLOSED": "已过期 / 已退款"
+      },
+      "codesTitle": "我的卡密"
+    }
+  },
+  "lib": {
+    "vouchers": {
+      "refundInProgress": "退款中",
+      "readyToUse": "可使用",
+      "usesLeft": "剩余 {remaining}/{total} 次",
+      "usedUp": "已用完",
+      "refunded": "已退款",
+      "expired": "已过期",
+      "nonRefundable": "不支持退款。",
+      "refundAnytime": "过期前，未使用的次数随时可退。",
+      "refundAuto": "未使用的次数随时可退，过期后自动退款。",
+      "notViewedYet": "未查看",
+      "viewed": "已查看",
+      "noLongerValid": "已失效",
+      "validUntil": "有效期至 {date}"
+    },
+    "promotion": {
+      "percentOff": "立减 {percent}%",
+      "percentOffCapped": "立减 {percent}%（最高减 {cap}）",
+      "shippingOffCapped": "运费最高减 {cap}",
+      "freeShipping": "包邮",
+      "amountOff": "减 {amount}",
+      "minimum": "满 {amount} 可用",
+      "noMinimum": "无门槛",
+      "expires": "{date} 到期",
+      "error": {
+        "PROMO_CLAIM_LIMIT": "你已经领过这张优惠券了。",
+        "PROMO_TEMPLATE_EXHAUSTED": "优惠券已被领完。",
+        "PROMO_NOT_CLAIMABLE": "你暂时不能领取这张优惠券。",
+        "PROMO_CODE_CHALLENGE_REQUIRED": "尝试次数过多，请稍后再试。",
+        "COMMON_UNAUTHENTICATED": "请先登录再领券。"
       }
     },
-    "promotions": {
-      "metaTitle": "活动详情"
-    }
-  },
-  "promotion": {
-    "promotionDetail": {
-      "period": "{start} – {end}",
-      "noEnd": "{start} 起 · 长期有效",
-      "rules": "活动规则",
-      "tier": "满 {threshold} 减 {discount}",
-      "freeShipping": "包邮",
-      "freeShippingOver": "满 {threshold} 包邮",
-      "giftByAmount": "满 {threshold} 可选 {choose} 件赠品",
-      "giftByQuantity": "买满 {count} 件可选 {choose} 件赠品",
-      "giftRepeatable": "每满一档送一次，每单最多 {max} 次。",
-      "giftPerBuyer": "每人限 {limit} 次。",
-      "includesSaleItems": "特价商品参与本活动。",
-      "excludesSaleItems": "特价商品不参与本活动。",
-      "eligibleItems": "适用商品",
-      "allItems": "全场商品（除另行排除的商品外）。",
-      "selectedItems": "仅限指定商品。",
-      "someExcluded": "部分商品不参与。",
-      "shopQualifyingItems": "查看适用商品"
-    }
-  },
-  "product": {
-    "buyBox": {
-      "returns": "退货",
-      "returnDays": "{days} 天无理由退货",
-      "buyerPaysReturnShipping": "（退货运费买家承担）",
-      "freeReturnShipping": "，退货免运费",
-      "notReturnable": "不支持七天无理由退货"
+    "cs": {
+      "reportKinds": {
+        "PROHIBITED_ITEM": "违禁或不安全商品",
+        "COUNTERFEIT": "假冒商品",
+        "COPYRIGHT": "侵犯著作权（DMCA 通知）",
+        "TRADEMARK": "侵犯商标权",
+        "OTHER": "其他问题"
+      },
+      "ruling": {
+        "SUPPORT_COMPLAINANT": "你的投诉已成立",
+        "REJECT": "你的投诉未获支持"
+      },
+      "inquiryTypes": {
+        "ORDER_STATUS": "订单状态或配送",
+        "AFTERSALE": "退货或退款",
+        "PRE_SALE": "商品咨询",
+        "ACCOUNT": "账号问题",
+        "OTHER": "其他问题"
+      },
+      "caseStatus": {
+        "WAIT_REQUESTER": "等待你回复",
+        "RESOLVED": "已解决",
+        "CLOSED": "已关闭",
+        "OPEN": "处理中"
+      },
+      "compensation": "{amount} {method}，{status}",
+      "payoutMethod": {
+        "COUPON": "补偿优惠券",
+        "OTHER": "人工打款"
+      },
+      "compensationStatus": {
+        "PAID": "已发放",
+        "PROCESSING": "处理中",
+        "REJECTED": "未通过",
+        "OTHER": "审核中"
+      },
+      "complaintReasons": {
+        "QUALITY": "质量问题",
+        "NOT_AS_DESCRIBED": "与描述不符",
+        "COUNTERFEIT": "假冒伪劣",
+        "SAFETY": "安全隐患",
+        "DELIVERY": "配送问题",
+        "SERVICE_ATTITUDE": "服务态度",
+        "OTHER": "其他问题"
+      },
+      "complaintTargets": {
+        "OFFER": "订单中的商品",
+        "DELIVERY": "配送服务",
+        "SELLER": "卖家"
+      }
     },
-    "productDetail": {
-      "returnsWithin": "签收后 {days} 天内支持无理由退货。",
-      "notReturnableNote": "本商品不支持七天无理由退货。"
+    "aftersale": {
+      "status": {
+        "INTERCEPTING": "正在取消订单",
+        "WAIT_SELLER_AUDIT": "审核中",
+        "WAIT_BUYER_RETURN": "已同意 · 请寄回商品",
+        "WAIT_SELLER_RECEIVE": "退货寄回中",
+        "REJECTED": "未通过",
+        "REFUNDING": "退款中",
+        "REFUNDED": "已退款",
+        "RESHIPPING": "补发中",
+        "RESHIPPED": "已补发",
+        "CLOSED": "已关闭"
+      },
+      "type": {
+        "REFUND_ONLY_UNSHIPPED": "取消商品",
+        "REFUND_ONLY_SHIPPED": "仅退款",
+        "RETURN_REFUND": "退货退款",
+        "RESHIP": "补发"
+      },
+      "returnMethod": {
+        "PREPAID_LABEL": "打印预付运单",
+        "QR_CODE": "二维码（无需打印）",
+        "BUYER_SELF": "自行寄回",
+        "RETURNLESS": "无需退货，直接退款"
+      },
+      "progress": {
+        "approved": "已同意",
+        "shipBack": "寄回商品",
+        "inTransit": "运输中",
+        "received": "已签收",
+        "refunded": "已退款"
+      },
+      "cancelOrder": "取消订单",
+      "requestCancellation": "申请取消",
+      "action": {
+        "APPLY": "已提交申请",
+        "MODIFY": "已修改申请",
+        "CANCEL": "已撤销申请",
+        "APPROVE": "申请已通过",
+        "REJECT": "申请未通过",
+        "NEGOTIATE": "卖家留言",
+        "SUBMIT_RETURN": "已填写退货运单号",
+        "RETURN_SCANNED": "退货包裹已揽收",
+        "RETURN_SIGNED": "退货包裹已送达仓库",
+        "INSPECT": "退货商品已质检",
+        "APPLY_INTERVENE": "已申请平台介入",
+        "ARBITRATE": "平台已处理",
+        "INTERCEPT_OK": "已拦截发货",
+        "INTERCEPT_FAILED": "部分商品已发出",
+        "REFUND_REQUESTED": "已发起退款",
+        "REFUND_SUCCEEDED": "退款已到账",
+        "REFUND_FAILED": "退款延迟，正在重试",
+        "DISPUTE_HOLD": "支付争议处理中，暂缓处理",
+        "TIMEOUT": "系统自动更新",
+        "CLOSE": "申请已关闭",
+        "GIFT_DEDUCTED": "赠品未退回，已扣除赠品金额",
+        "SERVICE_HOLD": "关联服务已暂停",
+        "SERVICE_RELEASED": "关联服务已恢复",
+        "SERVICE_CANCELLED": "关联服务已取消",
+        "SERVICE_REDO": "上门服务已改约",
+        "LINKED_REFUND": "关联服务已退款",
+        "RESHIP_APPROVED": "补发已同意",
+        "RESHIP_SHIPPED": "补发商品已发出",
+        "TRANSFERRED_TO_CS": "已转客服处理",
+        "OFFLINE_REFUND": "客服正在为你退款",
+        "RETURN_LABEL_FAILED": "预付退货运单生成失败",
+        "RETURN_EXCEPTION": "快递反馈你的退货包裹有异常",
+        "RETURN_OVERDUE": "退货包裹尚未送达，客服正在核查"
+      },
+      "inspectResult": {
+        "RESELLABLE": "质检通过",
+        "OPEN_BOX": "已拆封，可接受",
+        "DEFECTIVE": "有损坏",
+        "UNSALEABLE": "不可二次销售",
+        "MISMATCH": "与所购商品不符"
+      }
+    },
+    "tracking": {
+      "status": {
+        "PRE_TRANSIT": "已生成运单",
+        "PICKED_UP": "已揽收",
+        "IN_TRANSIT": "运输中",
+        "OUT_FOR_DELIVERY": "派送中",
+        "DELIVERED": "已签收",
+        "EXCEPTION": "配送异常",
+        "RETURN_TO_SENDER": "退回寄件人"
+      }
+    },
+    "privacy": {
+      "requestType": {
+        "ACCESS": "了解你们持有我的哪些个人信息",
+        "EXPORT": "获取我的个人信息副本",
+        "CORRECT": "更正我的个人信息",
+        "DELETE": "删除我的个人信息",
+        "OPT_OUT_SALE": "拒绝出售与共享"
+      },
+      "requestStatus": {
+        "RECEIVED": "已受理",
+        "IN_PROGRESS": "处理中",
+        "COMPLETED": "已完成",
+        "REJECTED": "已关闭"
+      }
+    },
+    "catalog": {
+      "sorts": {
+        "RELEVANCE": "综合推荐",
+        "PRICE_ASC": "价格从低到高",
+        "PRICE_DESC": "价格从高到低",
+        "NEWEST": "新品优先",
+        "RATING": "评分最高"
+      }
+    },
+    "reviews": {
+      "reportReasons": {
+        "OFFENSIVE": "冒犯或辱骂",
+        "PERSONAL_INFO": "包含个人信息",
+        "NOT_ABOUT_PRODUCT": "与商品无关",
+        "FAKE": "虚假或有偿评价",
+        "SPAM": "垃圾信息或广告",
+        "OTHER": "其他问题"
+      },
+      "rejectReason": {
+        "PERSONAL_INFO": "包含电话、邮箱、地址等个人信息。",
+        "PROFANITY": "包含脏话或辱骂内容。",
+        "LINK_OR_AD": "包含链接或广告。",
+        "NOT_ABOUT_PRODUCT": "内容与商品无关。",
+        "FAKE_OR_PAID": "疑似虚假或有偿评价。",
+        "ILLEGAL": "包含违法内容。",
+        "SPAM": "疑似垃圾信息。",
+        "OTHER": "不符合评价规范。"
+      },
+      "disclosure": {
+        "employee": "员工评价",
+        "affiliate": "评价者为卖家关联方",
+        "incentivized": "激励评价：评价者免费获得了此商品"
+      },
+      "status": {
+        "PUBLISHED": "已发布",
+        "PENDING": "审核中",
+        "REJECTED": "未发布"
+      }
+    },
+    "recall": {
+      "remedy": {
+        "REFUND": {
+          "action": "申请退款",
+          "description": "我们会退还你为此商品支付的金额，无需寄回商品。"
+        },
+        "REPLACE": {
+          "action": "申请换新",
+          "description": "我们会免费为你寄送新品，召回商品无需寄回。"
+        },
+        "REPAIR": {
+          "action": "申请免费维修",
+          "description": "客服会联系你，安排免费维修套件或维修服务。"
+        }
+      },
+      "line": {
+        "autoRefund": "此商品尚未发货，我们已为你取消并自动退款。",
+        "repairRequested": "已申请维修，客服工单 {caseNo} 已创建。",
+        "remedyRequestedNo": "已申请补救（申请单号 {aftersaleNo}）。",
+        "remedyRequested": "已申请补救。",
+        "skipped": "此商品已退款或已在其他申请中处理。",
+        "claimable": "现在可以申请补救了。"
+      }
+    },
+    "services": {
+      "status": {
+        "PENDING_SCHEDULE": "待预约",
+        "SCHEDULED": "已预约",
+        "DISPATCHED": "已派单",
+        "IN_PROGRESS": "服务中",
+        "COMPLETED": "已完成",
+        "FAILED": "未能完成",
+        "CANCELLED": "已取消",
+        "DEFAULT": "服务"
+      },
+      "slot": "{date} · {start} – {end}",
+      "completedRefund": {
+        "ALWAYS": "商品退货时，已完成的服务也会退款。",
+        "NEVER": "商品退货时，已完成的服务不退款。",
+        "DEFAULT": "仅当商品因质量问题、损坏或我们的失误退货时，已完成的服务才会退款。"
+      }
+    },
+    "paymentMethods": {
+      "card": "银行卡",
+      "endingIn": "{brand}（尾号 {last4}）",
+      "withWallet": "{label}（{wallet}）",
+      "expires": "有效期 {month}/{year}"
+    },
+    "trade": {
+      "status": {
+        "WAIT_PAY": "待付款",
+        "WAIT_SHIP": "待发货",
+        "SHIPPED": "已发货",
+        "COMPLETED": "已签收",
+        "CLOSED": "已取消"
+      }
+    },
+    "product": {
+      "strike": {
+        "WAS_PRICE": "原价",
+        "MSRP": "建议零售价"
+      }
+    },
+    "legal": {
+      "links": {
+        "returns": "退货与退款",
+        "shipping": "配送政策",
+        "privacy": "隐私政策",
+        "noticeAtCollection": "个人信息收集说明",
+        "terms": "用户协议",
+        "accessibility": "无障碍声明",
+        "intellectualProperty": "知识产权",
+        "contact": "联系我们"
+      }
+    },
+    "site": {
+      "freeStandardShipping": "满 {amount} 标准配送包邮",
+      "freeShipping": "满 {amount} 包邮",
+      "freeStandardShippingAll": "全场标准配送包邮",
+      "freeShippingAll": "全场包邮",
+      "freeShippingShort": "满 {amount} 包邮",
+      "freeShippingShortAll": "包邮"
     }
   },
-  "aftersale": {
-    "returnsViews": {
-      "pickupMethod": "快递上门取件",
-      "pickupBooked": "快递员会联系你上门取件，请保持电话畅通，无需打印面单。",
-      "pickupPending": "正在预约快递上门取件，预约成功后这里会显示运单号。"
-    }
+  "common": {
+    "genericError": "出了点问题，请重试。",
+    "uploadFailed": "上传失败，请重试。"
   }
 }

@@ -26,3 +26,10 @@ provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有：jack
 
 ## C3-3b（cn-#34）
 - 退货件（`ShipmentDirection.RETURN`）下单带 `IsNotice = 0`，通知快递员上门取件；正向件不带（仓库按日交接）
+
+## C3-3e（cn-#49，上线修正）
+- 要求物流契约 1.2（`spiRequires shop-spi-logistics:[1.2,2.0)`）。
+- 轨迹：连接参数 `tracking-tier` 缺省 `paid`，订阅 8008、查询 8001（增值版）；`free` 为免费测试接口 1008 / 1002（沙箱与开通首月）。
+- 顺丰订阅与查询带 `TrackingHint` 的手机号后四位（`CustomerName`）；其他快递公司与没有提示时不传。
+- 面单 `Remark` 截到 20 字（手册 3.4.7）。
+- 测试：`KdniaoFlowTest.paidTrackingIsTheDefaultAndSfCarriesThePhoneTail`、`labelRemarkIsCutToTwentyCharacters`；原 `trackingQueryAndSubscribe` 显式设 `tracking-tier = free`。

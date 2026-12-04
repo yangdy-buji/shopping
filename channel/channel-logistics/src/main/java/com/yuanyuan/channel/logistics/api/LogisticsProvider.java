@@ -28,6 +28,17 @@ public interface LogisticsProvider {
 
     List<ChannelLogisticsApi.TrackingEvent> queryTracking(String carrierCode, String trackingNo);
 
+    /** 带手机号后四位的订阅（契约 1.2，cn-#49）；缺省忽略。 */
+    default void subscribeTracking(String carrierCode, String trackingNo, String phoneLast4) {
+        subscribeTracking(carrierCode, trackingNo);
+    }
+
+    /** 带手机号后四位的查询（契约 1.2，cn-#49）；缺省忽略。 */
+    default List<ChannelLogisticsApi.TrackingEvent> queryTracking(
+            String carrierCode, String trackingNo, String phoneLast4) {
+        return queryTracking(carrierCode, trackingNo);
+    }
+
     /**
      * 验签（EasyPost：X-Hmac-Signature，webhook_secret）+ 标准化；测试模式事件（mode = test）在生产环境标 testMode 后由渠道丢弃。
      *

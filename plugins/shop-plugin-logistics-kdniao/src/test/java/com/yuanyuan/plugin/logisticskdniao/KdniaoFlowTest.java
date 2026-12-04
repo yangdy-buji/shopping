@@ -10,9 +10,11 @@ import com.yuanyuan.spi.logistics.NotificationKind;
 import com.yuanyuan.spi.logistics.ParsedWebhook;
 import com.yuanyuan.spi.logistics.ShipmentDirection;
 import com.yuanyuan.spi.logistics.ShipmentDraft;
+import com.yuanyuan.spi.logistics.ShipmentOptions;
 import com.yuanyuan.spi.logistics.ShipmentOutcome;
 import com.yuanyuan.spi.logistics.ShippingReasons;
 import com.yuanyuan.spi.logistics.TrackStatus;
+import com.yuanyuan.spi.logistics.TrackingHint;
 import com.yuanyuan.spi.logistics.VoidStatus;
 import com.yuanyuan.spi.tck.logistics.ShippingProviderTck;
 import com.yuanyuan.spi.tck.tax.TaxEngineProviderTck;
@@ -284,6 +286,7 @@ class KdniaoFlowTest {
                 .isEqualTo("OWFhM2I5N2ViM2U2MGRkMjc4YzU2NmVlZWI3ZDk0MmE=");
     }
 
+    /** 免费测试接口（tracking-tier = free，沙箱与开通首月）；增值版缺省见 {@link #paidTrackingIsTheDefaultAndSfCarriesThePhoneTail()}。 */
     @Test
     void trackingQueryAndSubscribe() {
         server.respondWith(r -> "1002".equals(form(r).get("RequestType"))
@@ -291,11 +294,60 @@ class KdniaoFlowTest {
                         "{\"Success\":true,\"ShipperCode\":\"SF\",\"LogisticCode\":\"SF1\",\"State\":\"3\",\"Traces\":["
                                 + "{\"AcceptTime\":\"2026-12-02 18:00:00\",\"AcceptStation\":\"已揽收\"},{\"AcceptTime\":\"2026-12-03 18:00:00\",\"AcceptStation\":\"已签收\"}]}")
                 : Response.json("{\"Success\":true,\"UpdateTime\":\"2026-12-03 10:00:00\"}"));
-        var events = provider.tracking().orElseThrow().query(ctx(Map.of()), "SF", "SF1");
+        Map<String, String> free = Map.of("tracking-tier", "free");
+        var events = provider.tracking().orElseThrow().query(ctx(free), "SF", "SF1");
         assertThat(events).extracting(e -> e.status()).containsExactly(TrackStatus.IN_TRANSIT, TrackStatus.DELIVERED);
-        provider.tracking().orElseThrow().subscribe(ctx(Map.of()), "ZTO", "73");
+        provider.tracking().orElseThrow().subscribe(ctx(free), "ZTO", "73");
         assertThat(data(server.requests().getLast()).path("ShipperCode").asString())
                 .isEqualTo("ZTO");
         assertThat(form(server.requests().getLast())).containsEntry("RequestType", "1008");
+    }
+
+    @Test
+    void paidTrackingIsTheDefaultAndSfCarriesThePhoneTail() {
+        server.respondWith(r -> "8001".equals(form(r).get("RequestType"))
+                ? Response.json(
+                        "{\"Success\":true,\"ShipperCode\":\"SF\",\"LogisticCode\":\"SF1\",\"State\":\"2\",\"Traces\":["
+                                + "{\"AcceptTime\":\"2026-12-02 18:00:00\",\"AcceptStation\":\"已揽收\"}]}")
+                : Response.json("{\"Success\":true,\"UpdateTime\":\"2026-12-03 10:00:00\"}"));
+        var tracking = provider.tracking().orElseThrow();
+        TrackingHint hint = TrackingHint.ofPhone("13900008000");
+
+        assertThat(tracking.query(ctx(Map.of()), "SF", "SF1", hint)).hasSize(1);
+        TaxStubServer.Request q = server.requests().getLast();
+        assertThat(form(q)).containsEntry("RequestType", "8001");
+        assertThat(data(q).path("CustomerName").asString()).isEqualTo("8000");
+
+        tracking.subscribe(ctx(Map.of()), "SF", "SF2", hint);
+        TaxStubServer.Request sub = server.requests().getLast();
+        assertThat(form(sub)).containsEntry("RequestType", "8008");
+        assertThat(data(sub).path("CustomerName").asString()).isEqualTo("8000");
+
+        // 手册：非顺丰不可传 CustomerName；没有提示时顺丰也不传
+        tracking.subscribe(ctx(Map.of()), "ZTO", "73", hint);
+        assertThat(data(server.requests().getLast()).has("CustomerName")).isFalse();
+        tracking.query(ctx(Map.of("tracking-tier", "PAID")), "SF", "SF1");
+        assertThat(form(server.requests().getLast())).containsEntry("RequestType", "8001");
+        assertThat(data(server.requests().getLast()).has("CustomerName")).isFalse();
+    }
+
+    @Test
+    void labelRemarkIsCutToTwentyCharacters() {
+        server.respondWith(r -> Response.json(KdniaoShippingProviderTckTest.ORDERED));
+        ShipmentDraft base = draft(ShipmentDirection.OUTBOUND);
+        ShipmentOptions o = base.options();
+        ShipmentDraft d = new ShipmentDraft(
+                base.from(),
+                base.to(),
+                base.parcel(),
+                base.direction(),
+                base.candidateServices(),
+                new ShipmentOptions(
+                        o.signature(), o.insuranceAmount(), o.hazmatClass(), o.poBox(), "一二三四五六七八九十一二三四五六七八九十多余"));
+        provider.labels()
+                .orElseThrow()
+                .createShipment(
+                        ctx(Map.of()), new CreateShipmentRequest("D20261203002#1", d, null, "PDF", "D20261203002"));
+        assertThat(data(server.requests().getFirst()).path("Remark").asString()).isEqualTo("一二三四五六七八九十一二三四五六七八九十");
     }
 }

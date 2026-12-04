@@ -90,6 +90,25 @@ public interface SourcingMapper {
     List<ProvinceTransitRow> provinceTransit(
             @Param("warehouseIds") List<Long> warehouseIds, @Param("province") String province);
 
+    /** 一个仓的全部省份时效（后台“仓到省份时效”表，C4-2d2）。 */
+    @Select("SELECT province_code, transit_days FROM warehouse_province_transit WHERE warehouse_id = #{warehouseId}"
+            + " ORDER BY province_code")
+    List<ProvinceTransitItemRow> provinceTransitOf(@Param("warehouseId") long warehouseId);
+
+    @Delete("DELETE FROM warehouse_province_transit WHERE warehouse_id = #{warehouseId}")
+    int deleteProvinceTransit(@Param("warehouseId") long warehouseId);
+
+    @Insert("""
+            INSERT INTO warehouse_province_transit (warehouse_id, province_code, transit_days, updated_by, updated_at)
+            VALUES (#{warehouseId}, #{province}, #{days}, #{operatorId}, #{now})
+            """)
+    int insertProvinceTransit(
+            @Param("warehouseId") long warehouseId,
+            @Param("province") String province,
+            @Param("days") int days,
+            @Param("operatorId") long operatorId,
+            @Param("now") LocalDateTime now);
+
     /** 近 30 天 DEDUCT 流水汇总为日均销量（committed 增量 ÷ 30），已有行覆盖。 */
     @Insert("""
             INSERT INTO stock_velocity (offer_id, warehouse_id, avg_daily_30d, updated_at)
@@ -232,6 +251,11 @@ public interface SourcingMapper {
 
     class ProvinceTransitRow {
         public Long warehouseId;
+        public Integer transitDays;
+    }
+
+    class ProvinceTransitItemRow {
+        public String provinceCode;
         public Integer transitDays;
     }
 

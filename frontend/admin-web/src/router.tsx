@@ -22,6 +22,8 @@ import { ConfigPage } from "./pages/system/ConfigPage";
 import { BuyersPage } from "./pages/risk/BuyersPage";
 import { RiskPage } from "./pages/risk/RiskPage";
 import { OrdersPage } from "./pages/trade/OrdersPage";
+import { InvoicesPage } from "./pages/trade/InvoicesPage";
+import { ShippingUploadsPage } from "./pages/payment/ShippingUploadsPage";
 import { AftersalePage } from "./pages/aftersale/AftersalePage";
 import { SubmissionDetailPage } from "./pages/listing/SubmissionDetailPage";
 import { SubmissionsPage } from "./pages/listing/SubmissionsPage";
@@ -182,6 +184,7 @@ export const router = createBrowserRouter([
       { path: "privacy", element: <PrivacyPage /> },
       { path: "privacy/requests/:requestNo", element: <PrivacyRequestPage /> },
       { path: "orders", element: <OrdersPage /> },
+      { path: "trade/invoices", element: <InvoicesPage /> },
       { path: "cs/cases", element: <CasesPage /> },
       { path: "cs/cases/:caseNo", element: <CaseDetailPage /> },
       { path: "cs/compensations", element: <CompensationsPage /> },
@@ -195,6 +198,7 @@ export const router = createBrowserRouter([
       { path: "settlement/reconciliation", element: <ReconciliationPage /> },
       { path: "payment/disputes", element: <DisputesPage /> },
       { path: "payment/refund-exceptions", element: <RefundExceptionsPage /> },
+      { path: "payment/shipping-uploads", element: <ShippingUploadsPage /> },
       { path: "payment/ops", element: <PaymentOpsPage /> },
       { path: "payment/reconcile", element: <ReconcilePage /> },
       { path: "fulfillment/settings", element: <ShippingSettingsPage /> },

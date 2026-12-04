@@ -22,6 +22,7 @@ import com.yuanyuan.spi.logistics.ShippingReasons;
 import com.yuanyuan.spi.logistics.ShippingSettings;
 import com.yuanyuan.spi.logistics.TrackStatus;
 import com.yuanyuan.spi.logistics.TrackingEvent;
+import com.yuanyuan.spi.logistics.TrackingHint;
 import com.yuanyuan.spi.logistics.TrackingPort;
 import com.yuanyuan.spi.logistics.VoidResult;
 import com.yuanyuan.spi.logistics.VoidStatus;
@@ -67,8 +68,10 @@ import tools.jackson.databind.node.ObjectNode;
  *       不比价（快递鸟没有询价接口，运费按月结账单），postage 记 0 元
  *   <li>面单文件：顺丰经 1157 取 PDF（合并打印照旧）；其他快递公司只有 HTML 打印模板，本包不留存，{@code labelFormat = HTML}、下载不支持（打印组件随后续切片）
  *   <li>取消 1147（只支持未揽件；中通 / 圆通等不支持取消的公司为被拒）
- *   <li>轨迹：下单成功自动订阅；1008 订阅非本平台购买的运单；1002 即时查询（每日 500 次）
- *   <li>推送 101 / 102：表单，DataSign 按 ApiKey 验签；一次最多 10 单、每单全量轨迹；回 JSON 应答（{@link ParsedWebhook#ackBody()}，契约 1.1）
+ *   <li>轨迹：下单成功自动订阅；订阅非本平台购买的运单、即时查询用增值版 8008 / 8001（连接参数 {@code tracking-tier} 缺省 {@code paid}；
+ *       {@code free} 为免费测试接口 1008 / 1002，只给沙箱与付费会员开通首月，30 天后快递鸟关闭，C3-3e，cn-#49）；
+ *       顺丰须带寄件人或收件人手机号后四位（{@code CustomerName}，物流契约 1.2 的 {@link TrackingHint}），其他快递公司不传
+ *   <li>推送 101 / 102：表单，DataSign 按 ApiKey 验签；一次最多 10 单、每单全量轨迹；回 JSON 应答（{@link ParsedWebhook#ackBody()}，契约 1.1 起）
  * </ul>
  *
  * 连接：凭证 {@code apiKey}（快递鸟 ApiKey，请求签名与推送验签共用）、{@code customerName} / {@code customerPwd}（快递公司电子面单客户号，顺丰不需要）；
@@ -96,6 +99,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
     static final String EORDER_URL = "https://api.kdniao.com/api/EOrderService";
     static final String QUERY_URL = "https://api.kdniao.com/Ebusiness/EbusinessOrderHandle.aspx";
     static final String SUBSCRIBE_URL = "https://api.kdniao.com/api/dist";
+    static final int REMARK_MAX = 20;
 
     static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -121,7 +125,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
 
     @Override
     public ProviderDescriptor descriptor() {
-        return new ProviderDescriptor(CODE, "快递鸟", "1.1", CAPABILITIES);
+        return new ProviderDescriptor(CODE, "快递鸟", "1.2", CAPABILITIES);
     }
 
     /** 用户 ID 与 ApiKey 齐全才 UP（不访问快递鸟）。 */
@@ -204,7 +208,8 @@ public class KdniaoShippingProvider implements ShippingProvider {
             }
             if (d.options() != null && d.options().labelRemark() != null) {
                 String remark = KdniaoCodec.clean(d.options().labelRemark());
-                body.put("Remark", remark.length() > 60 ? remark.substring(0, 60) : remark);
+                // 手册 3.4.7：Remark 最长 20 字
+                body.put("Remark", remark.length() > REMARK_MAX ? remark.substring(0, REMARK_MAX) : remark);
             }
             body.put("IsReturnPrintTemplate", "1");
             ctx.setting("template-size").filter(s -> !s.isBlank()).ifPresent(v -> body.put("TemplateSize", v));
@@ -359,33 +364,59 @@ public class KdniaoShippingProvider implements ShippingProvider {
 
         @Override
         public void subscribe(CallContext ctx, String carrierCode, String trackingNo) {
-            ObjectNode body = JSON.createObjectNode();
-            body.put("ShipperCode", mapping(ctx).provider(carrierCode));
-            body.put("LogisticCode", trackingNo);
-            JsonNode r = call(ctx, "1008", url(ctx, SUBSCRIBE_URL), body, false);
-            if (!r.path("Success").asBoolean(false)) {
-                String reason = r.path("Reason").asString("");
-                log.warn("kdniao subscribe rejected: {}", reason.length() > 60 ? reason.substring(0, 60) : reason);
-                throw SpiException.businessRejected("TRACKING_REJECTED", "kdniao 1008 rejected");
-            }
+            subscribe(ctx, carrierCode, trackingNo, TrackingHint.NONE);
         }
 
         @Override
         public List<TrackingEvent> query(CallContext ctx, String carrierCode, String trackingNo) {
-            ObjectNode body = JSON.createObjectNode();
+            return query(ctx, carrierCode, trackingNo, TrackingHint.NONE);
+        }
+
+        @Override
+        public void subscribe(CallContext ctx, String carrierCode, String trackingNo, TrackingHint hint) {
+            String type = paid(ctx) ? "8008" : "1008";
+            ObjectNode body = trackingBody(ctx, carrierCode, trackingNo, hint);
+            JsonNode r = call(ctx, type, url(ctx, SUBSCRIBE_URL), body, false);
+            if (!r.path("Success").asBoolean(false)) {
+                String reason = r.path("Reason").asString("");
+                log.warn("kdniao subscribe rejected: {}", reason.length() > 60 ? reason.substring(0, 60) : reason);
+                throw SpiException.businessRejected("TRACKING_REJECTED", "kdniao " + type + " rejected");
+            }
+        }
+
+        @Override
+        public List<TrackingEvent> query(CallContext ctx, String carrierCode, String trackingNo, TrackingHint hint) {
+            String type = paid(ctx) ? "8001" : "1002";
+            ObjectNode body = trackingBody(ctx, carrierCode, trackingNo, hint);
             body.put("OrderCode", "");
-            body.put("ShipperCode", mapping(ctx).provider(carrierCode));
-            body.put("LogisticCode", trackingNo);
-            JsonNode r = call(ctx, "1002", url(ctx, QUERY_URL), body, false);
+            JsonNode r = call(ctx, type, url(ctx, QUERY_URL), body, false);
             if (!r.path("Success").asBoolean(false)) {
                 String code = r.path("ResultCode").asString("");
                 if ("405".equals(code)) {
-                    throw SpiException.rateLimited("kdniao 1002 query limit", null);
+                    throw SpiException.rateLimited("kdniao " + type + " query limit", null);
                 }
                 return List.of();
             }
             return events(r, mapping(ctx));
         }
+    }
+
+    /** 增值版轨迹（8008 / 8001）是缺省；{@code tracking-tier = free} 用免费测试接口（1008 / 1002）。 */
+    static boolean paid(CallContext ctx) {
+        return !"free"
+                .equalsIgnoreCase(ctx.setting("tracking-tier").orElse("paid").strip());
+    }
+
+    /** 订阅与查询共用的报文；顺丰带手机号后四位（手册 5.1.1.4 / 5.1.2.1.4），其他快递公司不传 CustomerName。 */
+    private ObjectNode trackingBody(CallContext ctx, String carrierCode, String trackingNo, TrackingHint hint) {
+        String shipper = mapping(ctx).provider(carrierCode);
+        ObjectNode body = JSON.createObjectNode();
+        body.put("ShipperCode", shipper);
+        body.put("LogisticCode", trackingNo);
+        if ("SF".equals(shipper) && hint != null && hint.phoneLast4() != null) {
+            body.put("CustomerName", hint.phoneLast4());
+        }
+        return body;
     }
 
     /** 一单的标准化轨迹：轨迹点带 Action 用它，否则最后一点用整单状态（StateEx 优先）、其余记在途。 */

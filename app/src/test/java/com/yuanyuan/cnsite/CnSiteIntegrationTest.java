@@ -1,6 +1,7 @@
 package com.yuanyuan.cnsite;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
 import com.yuanyuan.OpenSearchTestContainer;
@@ -478,6 +479,9 @@ class CnSiteIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    com.yuanyuan.inventory.api.WarehouseAdminApi warehouseAdmin;
 
     @Autowired
     com.yuanyuan.channel.tax.api.InvoiceChannelApi invoices;
@@ -1799,7 +1803,7 @@ class CnSiteIntegrationTest {
     /**
      * 履约改用站点物流提供方（C3-3b，cn-#34）：中国站下单 → 履约建发货单 → 打单走快递鸟（不询价，寄件人取发货地址的省市区与手机号）→
      * 出库扫描 → 签收推送 → 发货单已签收；退货件也走快递鸟，收寄件人对调并通知快递员上门取件，买家看不到面单下载地址只看运单号。
-     * 快递鸟邮资 0 元（月结），面单计费事件照常发、事件登记无未完成项。
+     * 快递鸟邮资 0 元（月结），面单计费事件照常发、事件登记无未完成项。买家改为自寄时订阅走增值版轨迹并带手机号后四位（C3-3e，cn-#49）。
      */
     @Test
     void fulfillmentBuysSfWaybillsThroughKdniaoAndReturnsArePickedUp() throws Exception {
@@ -1977,6 +1981,18 @@ class CnSiteIntegrationTest {
                         .query(String.class)
                         .single())
                 .isEqualTo("kdniao");
+
+        // 买家改为自寄（C3-3e，cn-#49）：订阅走增值版 8008，顺丰带手机号后四位（取原订单收货人，即寄件的买家）
+        int beforeSelf = KDNIAO_CALLS.size();
+        fulfillment.trackReturn(new com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand(
+                "ASCN1", "SF", "SF7900000000001", null));
+        assertThat(KDNIAO_CALLS.subList(beforeSelf, KDNIAO_CALLS.size()))
+                .filteredOn(f -> "8008".equals(f.get("RequestType")))
+                .singleElement()
+                .satisfies(f -> assertThat(f.get("RequestData"))
+                        .contains("\"LogisticCode\":\"SF7900000000001\"")
+                        .contains("\"CustomerName\":\"0000\"")
+                        .doesNotContain("13900000000"));
 
         // 0 元面单计费事件被消费（月结邮资，事件登记无未完成项）
         org.awaitility.Awaitility.await()
@@ -2365,5 +2381,82 @@ class CnSiteIntegrationTest {
                 HttpResponse.BodyHandlers.ofString());
         assertThat(paused.statusCode()).as(paused.body()).isEqualTo(404);
         assertThat(paused.body()).contains("PROMO_PROMOTION_NOT_FOUND");
+    }
+
+    /** 中国仓地址、发货地址与仓到省份时效（C4-2d2，cn-#47）：省市区以区划代码为准，邮编选填；美国地址在中国站被拒。 */
+    @Test
+    void chinaWarehouseAddressShipFromAndProvinceTransit() {
+        jdbc.sql("""
+                        INSERT IGNORE INTO geo_region (code, name, level, parent_code, sort_order, enabled, created_at, updated_at) VALUES
+                          ('330000', '浙江省', 1, NULL, 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
+                          ('330100', '杭州市', 2, '330000', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
+                          ('330106', '西湖区', 3, '330100', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
+                        """).update();
+        var cn = new com.yuanyuan.inventory.api.WarehouseAdminApi.AddressDto(
+                "文三路 1 号", null, "杭州市", "浙江省", "", "CN", "西湖区", "330106");
+        long id = warehouseAdmin.createWarehouse(warehouseCommand("HZ47", cn));
+        var view = warehouseAdmin.listWarehouses(1L).stream()
+                .filter(w -> w.id() == id)
+                .findFirst()
+                .orElseThrow();
+        assertThat(view.address().state()).isEqualTo("浙江省");
+        assertThat(view.address().district()).isEqualTo("西湖区");
+        assertThat(view.address().regionCode()).isEqualTo("330106");
+        assertThat(view.address().country()).isEqualTo("CN");
+
+        var us = new com.yuanyuan.inventory.api.WarehouseAdminApi.AddressDto(
+                "1 Main St", null, "Oakland", "CA", "94607", null);
+        assertThatThrownBy(() -> warehouseAdmin.createWarehouse(warehouseCommand("HZ48", us)))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.messageKey())
+                                .isEqualTo("COMMON_INVALID_ARGUMENT.inventory.warehouseAddressCn"));
+        var usCountry = new com.yuanyuan.inventory.api.WarehouseAdminApi.AddressDto(
+                "1 Main St", null, "Oakland", "CA", "94607", "US");
+        assertThatThrownBy(() -> warehouseAdmin.createWarehouse(warehouseCommand("HZ49", usCountry)))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.messageKey())
+                                .isEqualTo("COMMON_INVALID_ARGUMENT.inventory.warehouseCountryCn"));
+
+        sellerFulfillment.saveShipFrom(
+                1L,
+                new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipFromDto(
+                        id, "张三", "远远商贸", "文三路 1 号", null, "杭州市", "西湖区", "浙江省", null, null, "330106", "13800138000"),
+                7L);
+        var shipFrom = sellerFulfillment.getShipFrom(1L, id).orElseThrow();
+        assertThat(shipFrom.country()).isEqualTo("CN");
+        assertThat(shipFrom.regionCode()).isEqualTo("330106");
+        assertThat(shipFrom.zip()).isEmpty();
+
+        warehouseAdmin.replaceProvinceTransit(
+                1L,
+                id,
+                List.of(
+                        new com.yuanyuan.inventory.api.WarehouseAdminApi.ProvinceTransitDto("54", 6),
+                        new com.yuanyuan.inventory.api.WarehouseAdminApi.ProvinceTransitDto("33", 1)),
+                7L);
+        assertThat(warehouseAdmin.listProvinceTransit(1L, id))
+                .containsExactly(
+                        new com.yuanyuan.inventory.api.WarehouseAdminApi.ProvinceTransitDto("33", 1),
+                        new com.yuanyuan.inventory.api.WarehouseAdminApi.ProvinceTransitDto("54", 6));
+    }
+
+    private static com.yuanyuan.inventory.api.WarehouseAdminApi.SaveWarehouseCommand warehouseCommand(
+            String code, com.yuanyuan.inventory.api.WarehouseAdminApi.AddressDto address) {
+        return new com.yuanyuan.inventory.api.WarehouseAdminApi.SaveWarehouseCommand(
+                1L,
+                code,
+                "杭州仓",
+                "SELF_OPERATED",
+                "PLATFORM",
+                address,
+                "Asia/Shanghai",
+                java.time.LocalTime.of(16, 0),
+                1,
+                java.util.Set.of(),
+                100,
+                false,
+                7L);
     }
 }

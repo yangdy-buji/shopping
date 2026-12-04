@@ -10,7 +10,7 @@
   </parent>
   <artifactId>shop-plugin-logistics-kdniao</artifactId>
   <name>shop-plugin-logistics-kdniao</name>
-  <description>快递鸟接入包（中国站 C3-3a，cn-#33）：实现 shop-spi-logistics 1.1 的 ShippingProvider（提供方 kdniao）；电子面单、取消、轨迹订阅与查询、推送；JDK HttpClient，Jackson 是包的私有依赖</description>
+  <description>快递鸟接入包（中国站 C3-3a，cn-#33）：实现 shop-spi-logistics 1.2 的 ShippingProvider（提供方 kdniao）；电子面单、取消、轨迹订阅与查询、推送；JDK HttpClient，Jackson 是包的私有依赖</description>
 
   <properties>
     <plugin.code>logistics-kdniao</plugin.code>
@@ -53,7 +53,7 @@
         <configuration>
           <pluginType>connector</pluginType>
           <spiRequires>
-            <spiRequire>shop-spi-logistics:[1.1,2.0)</spiRequire>
+            <spiRequire>shop-spi-logistics:[1.2,2.0)</spiRequire>
           </spiRequires>
           <!-- 物流不是关键能力：包加载失败时打单报渠道不可用（履约进重试与待办），地址校验跳过，应用照常启动 -->
           <critical>false</critical>

@@ -43,6 +43,20 @@ public interface ChannelLogisticsApi {
     /** 兜底轮询（每 6 小时对超过 24 小时无更新的包裹）：只返回标准化轨迹，不发布事件。 */
     List<TrackingEvent> queryTracking(String provider, String carrierCode, String trackingNo);
 
+    /**
+     * 同 {@link #subscribeTracking(String, String, String)}，带寄件人或收件人手机号后四位（物流契约 1.2，cn-#49：顺丰查轨迹要）；
+     * 不是 4 位数字按没有处理，只传后四位、不记日志。
+     */
+    default void subscribeTracking(String provider, String carrierCode, String trackingNo, String phoneLast4) {
+        subscribeTracking(provider, carrierCode, trackingNo);
+    }
+
+    /** 同 {@link #queryTracking(String, String, String)}，带手机号后四位（契约 1.2，cn-#49）。 */
+    default List<TrackingEvent> queryTracking(
+            String provider, String carrierCode, String trackingNo, String phoneLast4) {
+        return queryTracking(provider, carrierCode, trackingNo);
+    }
+
     /** 每日交接单（USPS ScanForm / UPS 揽收预约）。 */
     HandoverResult createHandover(String provider, List<String> providerShipmentIds);
 

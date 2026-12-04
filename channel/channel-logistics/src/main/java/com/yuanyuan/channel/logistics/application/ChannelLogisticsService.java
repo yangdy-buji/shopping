@@ -195,6 +195,17 @@ class ChannelLogisticsService implements ChannelLogisticsApi {
     }
 
     @Override
+    public void subscribeTracking(String provider, String carrierCode, String trackingNo, String phoneLast4) {
+        provider(provider).subscribeTracking(carrierCode, trackingNo, phoneLast4);
+    }
+
+    @Override
+    public List<TrackingEvent> queryTracking(
+            String provider, String carrierCode, String trackingNo, String phoneLast4) {
+        return provider(provider).queryTracking(carrierCode, trackingNo, phoneLast4);
+    }
+
+    @Override
     public HandoverResult createHandover(String provider, List<String> providerShipmentIds) {
         return provider(provider).createHandover(providerShipmentIds);
     }

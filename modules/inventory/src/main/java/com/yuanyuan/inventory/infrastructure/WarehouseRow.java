@@ -19,6 +19,11 @@ public class WarehouseRow {
     public String country;
     public String state;
     public String city;
+    /** 区县（中国地址，cn-#47），美国站为空 */
+    public String district;
+    /** 区县级 6 位行政区划代码（中国地址，cn-#47），美国站为空 */
+    public String regionCode;
+
     public String postalCode;
     public String addressLine1;
     public String addressLine2;

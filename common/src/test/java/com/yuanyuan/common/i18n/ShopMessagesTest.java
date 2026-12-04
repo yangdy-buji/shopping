@@ -86,10 +86,10 @@ class ShopMessagesTest {
         // fr 文件里没有的 key 回退英文基础文件（不回退系统 Locale）
         assertThat(messages.find("COMMON_FORBIDDEN", List.of(), Locale.FRENCH))
                 .isEqualTo("You don't have permission to do this.");
-        // 中文只有错误码文案（管理后台用，变更 iteration-5 #770）；买家侧的价格提示等 key 没有中文，回退英文
+        // 中文：错误码文案（管理后台用，变更 iteration-5 #770）；买家侧价格提示等随中国站补齐（C4-2e，cn-#48）
         assertThat(messages.find("COMMON_FORBIDDEN", List.of(), Locale.CHINA)).isEqualTo("没有权限执行此操作。");
         assertThat(messages.find("price.warning.OUT_OF_STOCK.limited", List.of("1500"), Locale.CHINA))
-                .isEqualTo("Only 1500 left in stock.");
+                .isEqualTo("仅剩 1500 件。");
         assertThat(messages.find("price.warning.OUT_OF_STOCK.limited", List.of("1500"), Locale.US))
                 .isEqualTo("Only 1500 left in stock.");
         assertThat(messages.find("no.such.key", List.of(), Locale.US)).isNull();

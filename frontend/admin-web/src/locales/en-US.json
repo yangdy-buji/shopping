@@ -774,7 +774,7 @@
   "全部时限": "All deadlines",
   "{{source}} 第 {{level}} 级：{{limit}}（{{roles}}）": "{{source}} level {{level}}: {{limit}} ({{roles}})",
   "{{n}} 件": "{{n}} items",
-  "{{value}} · {{region}}：固定 ${{amount}}": "{{value}} · {{region}}: flat ${{amount}}",
+  "{{value}} · {{region}}：固定 {{sym}}{{amount}}": "{{value}} · {{region}}: flat {{sym}}{{amount}}",
   "选择品牌": "Select a brand",
   "请选择品牌": "Select a brand",
   "上门人员须持有的资质，可多选": "Licenses the on-site technician must hold; select any that apply",

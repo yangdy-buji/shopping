@@ -36,6 +36,8 @@ final class TaxSettingsValidator {
                 case "tax.regulatory-fee.rules" -> fees(value);
                 case "tax.nexus.thresholds" -> thresholds(value);
                 case "tax.fallback.freight-taxable-states" -> states(value);
+                case com.yuanyuan.common.config.InclusiveTaxRates.KEY ->
+                    com.yuanyuan.common.config.InclusiveTaxRates.parse(value);
                 default -> {
                     // enabled、nontaxable-tax-codes 由 sys_config 的类型校验负责
                 }

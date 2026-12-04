@@ -15,7 +15,7 @@ import java.util.Set;
  * <p>熔断写在方法上（{@code @SpiOperation}）：只有比价与购买面单经过默认熔断（熔断名 = 提供方 code），地址校验单独一个分组 {@code address}
  * （熔断名 {@code <code>-address}）；查已购、下载面单、作废、轨迹、交接、webhook 不经熔断（查已购是防重复买面单的唯一出路）。
  */
-@SpiContract(capability = "logistics", version = "1.1")
+@SpiContract(capability = "logistics", version = "1.2")
 public interface ShippingProvider extends CapabilityProvider {
 
     /** 可用的承运商（标准承运商码，如 USPS、UPS）；不访问外部系统。 */

@@ -2,6 +2,7 @@ package com.yuanyuan.web.admin.auth;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.common.web.auth.SessionLogin;
@@ -91,6 +92,7 @@ class AdminAuthController {
     /**
      * @param breakGlass 应急账号会话（前端显示告警条）
      * @param authMode 本会话的登录方式：LOCAL / PASSPORT
+     * @param siteCountry 站点国家（US / CN，中国站 C4-2d2，cn-#47）：后台页按站点显示公斤、省份等录入方式
      */
     record StaffSession(
             String staffId,
@@ -99,7 +101,29 @@ class AdminAuthController {
             Set<String> permissions,
             boolean mustChangePassword,
             boolean breakGlass,
-            String authMode) {}
+            String authMode,
+            String siteCountry) {
+
+        /** 旧构造器（C4-2d2 之前）：站点国家取当前站点。 */
+        StaffSession(
+                String staffId,
+                String displayName,
+                String sellerId,
+                Set<String> permissions,
+                boolean mustChangePassword,
+                boolean breakGlass,
+                String authMode) {
+            this(
+                    staffId,
+                    displayName,
+                    sellerId,
+                    permissions,
+                    mustChangePassword,
+                    breakGlass,
+                    authMode,
+                    SiteContext.country());
+        }
+    }
 
     @Operation(summary = "员工登录")
     @PublicEndpoint
@@ -218,6 +242,7 @@ class AdminAuthController {
                 new TreeSet<>(p.permissions()),
                 Boolean.TRUE.equals(session.getAttribute(MUST_CHANGE_PASSWORD_ATTR)),
                 Boolean.TRUE.equals(session.getAttribute(BREAK_GLASS_ATTR)),
-                mode instanceof String m ? m : MODE_LOCAL);
+                mode instanceof String m ? m : MODE_LOCAL,
+                SiteContext.country());
     }
 }

@@ -216,6 +216,39 @@ export const stateList = {
   serialize: (states: string[]) => [...new Set(states.map((s) => s.trim().toUpperCase()).filter(Boolean))].join(","),
 };
 
+/** 小数税率（0.13）↔ 百分数（13），按字符串换算避免浮点误差；非数字原样返回，交给后端校验。 */
+function shiftDecimal(v: string, places: number): string {
+  const t = v.trim();
+  if (!/^\d+(\.\d+)?$/.test(t)) return t;
+  const [int, frac = ""] = t.split(".");
+  const digits = int + frac;
+  const point = int.length + places;
+  const padded = point <= 0 ? "0".repeat(1 - point) + digits : digits.padEnd(point, "0");
+  const at = point <= 0 ? 1 : point;
+  const whole = padded.slice(0, at).replace(/^0+(?=\d)/, "");
+  const rest = padded.slice(at).replace(/0+$/, "");
+  return rest ? `${whole}.${rest}` : whole;
+}
+
+/** 价内含税税率表（中国站，cn-#37）：{@code 编码=0.13,SHIPPING=0.09} ↔ [{code, rate(百分数)}]；运费键 SHIPPING。 */
+export const inclusiveRates = {
+  parse: (raw: string) =>
+    (raw ?? "")
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => {
+        const i = p.indexOf("=");
+        if (i <= 0) throw new Error("bad entry");
+        return { code: p.slice(0, i).trim(), rate: shiftDecimal(p.slice(i + 1), 2) };
+      }),
+  serialize: (rows: Record<string, string>[]) =>
+    rows
+      .filter((r) => r.code?.trim())
+      .map((r) => `${r.code.trim().toUpperCase()}=${shiftDecimal(r.rate ?? "", -2)}`)
+      .join(","),
+};
+
 const base = "/api/admin/v1/tax";
 
 /** 商品税码映射（变更 iteration-5 #539）：按后台类目维护默认税码；商品没有单独设置时用类目的。 */

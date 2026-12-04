@@ -12,6 +12,9 @@ export type SourcingRuleChain = S["SourcingRuleChain"];
 export type SourcingSimulateRequest = S["SourcingSimulateRequest"];
 export type SourcingSimulation = S["SourcingSimulation"];
 export type SourcingLogItem = S["SourcingLogItem"];
+export type WarehouseShipFrom = S["WarehouseShipFrom"];
+export type ShipFromSaveRequest = S["ShipFromSaveRequest"];
+export type ProvinceTransitItem = S["ProvinceTransitItem"];
 
 const base = "/api/admin/v1/inventory";
 
@@ -25,6 +28,12 @@ export const warehouseApi = {
     request<void>(`${base}/warehouses/${id}/status`, { method: "POST", body: { status } }),
   replaceAreas: (id: string, areas: WarehouseServiceArea[]) =>
     request<void>(`${base}/warehouses/${id}/service-areas`, { method: "PUT", body: { areas } }),
+  shipFrom: (id: string) => request<WarehouseShipFrom>(`${base}/warehouses/${id}/ship-from`),
+  saveShipFrom: (id: string, body: ShipFromSaveRequest) =>
+    request<void>(`${base}/warehouses/${id}/ship-from`, { method: "PUT", body }),
+  provinceTransit: (id: string) => request<ProvinceTransitItem[]>(`${base}/warehouses/${id}/province-transit`),
+  replaceProvinceTransit: (id: string, rows: ProvinceTransitItem[]) =>
+    request<void>(`${base}/warehouses/${id}/province-transit`, { method: "PUT", body: { rows } }),
   ruleChain: () => request<SourcingRuleChain>(`${base}/sourcing/rule-chain`),
   saveRuleChain: (body: SourcingRuleChain) => request<void>(`${base}/sourcing/rule-chain`, { method: "PUT", body }),
   simulate: (body: SourcingSimulateRequest) =>

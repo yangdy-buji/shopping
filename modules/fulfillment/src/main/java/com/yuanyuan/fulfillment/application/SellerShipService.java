@@ -152,7 +152,7 @@ class SellerShipService {
             delays.register(new RegisterShipByCommand(
                     cmd.sellerId(), d.deliveryNo, cmd.newShipBy(), "seller ship page", cmd.operatorId()));
         }
-        afterCommitSubscribe(subscribe);
+        afterCommitSubscribe(subscribe, s.trackingPhoneLast4(d.orderNo, d.warehouseId));
         return result(after, packageNos);
     }
 
@@ -172,7 +172,9 @@ class SellerShipService {
         PackageRow p = insertManual(d, s.nextPackageSeq(d.deliveryNo), carrier, tracking, null, null, lines);
         progress.shipPackage(p.packageNo, at);
         if (!"OTHER".equals(carrier)) {
-            afterCommitSubscribe(List.<String[]>of(new String[] {carrier, tracking}));
+            afterCommitSubscribe(
+                    List.<String[]>of(new String[] {carrier, tracking}),
+                    s.trackingPhoneLast4(d.orderNo, d.warehouseId));
         }
         return p;
     }
@@ -190,7 +192,9 @@ class SellerShipService {
                         .set("updated_at", s.nowLdt())
                         .eq("package_no", p.packageNo));
         if (!"OTHER".equals(carrier)) {
-            afterCommitSubscribe(List.<String[]>of(new String[] {carrier, tracking}));
+            afterCommitSubscribe(
+                    List.<String[]>of(new String[] {carrier, tracking}),
+                    s.trackingPhoneLast4(p.orderNo, p.warehouseId));
         }
     }
 
@@ -377,13 +381,14 @@ class SellerShipService {
         return p;
     }
 
-    private void afterCommitSubscribe(List<String[]> list) {
+    /** @param phoneLast4 手机号后四位（中国站顺丰查轨迹要，物流契约 1.2，cn-#49），美国站为空 */
+    private void afterCommitSubscribe(List<String[]> list, String phoneLast4) {
         if (list.isEmpty()) {
             return;
         }
         Runnable r = () -> list.forEach(x -> {
             try {
-                channel.subscribeTracking(s.provider(), x[0], x[1]);
+                channel.subscribeTracking(s.provider(), x[0], x[1], phoneLast4);
             } catch (RuntimeException e) {
                 log.warn(
                         "subscribe tracking failed (poll will cover): carrier={} error={}",
@@ -493,7 +498,9 @@ class SellerShipService {
                             .eq("package_no", p.packageNo));
             log.info("seller tracking number changed: package={} operator={}", p.packageNo, cmd.operatorId());
             if (!"OTHER".equals(carrier)) {
-                afterCommitSubscribe(List.<String[]>of(new String[] {carrier, tracking}));
+                afterCommitSubscribe(
+                        List.<String[]>of(new String[] {carrier, tracking}),
+                        s.trackingPhoneLast4(p.orderNo, p.warehouseId));
             }
         });
     }
