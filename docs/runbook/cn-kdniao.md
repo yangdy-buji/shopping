@@ -14,6 +14,7 @@
 | 快递公司（缺省 SF） | `KDNIAO_SHIPPER_CODE` |
 | 顺丰月结卡号 | `KDNIAO_MONTH_CODE` |
 | 付款方式（缺省 3 月结） | `KDNIAO_PAY_TYPE` |
+| 轨迹接口（缺省 `paid` 增值版 8008 / 8001；沙箱与开通首月可设 `free`，即 1008 / 1002） | `KDNIAO_TRACKING_TIER` |
 | 网关（缺省正式接口；沙箱 `http://sandboxapi.kdniao.com:8080/kdniaosandbox/gateway/exterfaceInvoke.json`） | `KDNIAO_BASE_URL` |
 | ApiKey | secrets `SHOP_SECRET_<环境>_KDNIAO_API_KEY` |
 | 电子面单客户号 / 密码（顺丰不需要） | secrets `SHOP_SECRET_<环境>_KDNIAO_CUSTOMER_NAME` / `_CUSTOMER_PWD` |
@@ -37,10 +38,15 @@
 ## 推送
 - 地址 `https://hooks.vsshop.cn/webhooks/logistics/kdniao/kdniao-sf`（表单，RequestData + DataSign，按 ApiKey 验签、核对用户 ID）。
 - 一次最多 10 单、每单全量轨迹；每单一行收件箱（去重键 快递公司:运单号:摘要）。回 JSON `{"EBusinessID","UpdateTime","Success":true,"Reason":""}`，5 秒内；验签失败回 400，快递鸟 15 / 30 分钟后重推两次即停（之后轨迹再变化才会推）。
-- 「三天无轨迹」「七天无变化」的推送只落收件箱；履约的兜底轮询用即时查询（每日 500 次）。
+- 「三天无轨迹」「七天无变化」的推送只落收件箱；履约的兜底轮询用即时查询（对超过 24 小时无更新的包裹每 6 小时一次）。
+
+## 轨迹接口（C3-3e，cn-#49）
+- 订阅非本平台下单的运单（买家自寄退货、商家自发货）用 8008、即时查询用 8001（增值版，需付费会员套餐含「在途监控-国内版」）：同一单号 40 天内不限次、算 1 单，并发 10 次 / 秒；推送 RequestType 102，解析与 101 相同。
+- 免费测试接口 1008 / 1002 只在沙箱与付费会员开通首月可用（30 天后快递鸟关闭），用 `KDNIAO_TRACKING_TIER=free` 切换；增值版没有沙箱，只能用真实单号验证。
+- 顺丰查轨迹要寄件人或收件人手机号后四位：平台在中国站从订单收货人手机号取后四位（买家自寄退货时买家即寄件人），没有时用发货地址的手机号，经物流契约 1.2 的 `TrackingHint` 传入，报文字段 `CustomerName`；其他快递公司不传。只传后四位、日志不记。
 
 ## 面单
-- 顺丰：下单后经 1157 取 PDF 文件，合并打印照旧。
+- 顺丰：下单后经 1157 取 PDF 文件，合并打印照旧。面单备注（Remark）最长 20 字，超出截断（C3-3e）。
 - 中通 / 圆通：快递鸟只给 HTML 打印模板，平台不留存；打印组件（快递鸟云打印或 C-Lodop）上线前不要启用这两条连接打单。
 - 取消面单只在未揽件时有效，部分快递公司不支持（返回被拒，到快递公司后台处理）。
 

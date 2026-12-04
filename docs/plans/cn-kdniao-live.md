@@ -1,6 +1,6 @@
 # 中国站快递鸟接入方案（对照美国站 EasyPost）
 
-> 2026-12-03 起草，请用户审阅。依据：快递鸟技术文档 v6.0（本机 `~/.cache/shop-spi/kdniao-manual.txt`，官网 https://www.kdniao.com/doc）、现有接入包 `plugins/shop-plugin-logistics-kdniao`、runbook `docs/runbook/cn-kdniao.md`、中国站设计 §5.7（cn-#33–#36）。
+> 2026-12-03 起草，用户同日同意；§3 G1–G4 已随 C3-3e 完成（cn-#49），G5 保价一期不做。§4 账号资料与 §5 第 2、3 步验证仍待用户与 C5-1。依据：快递鸟技术文档 v6.0（本机 `~/.cache/shop-spi/kdniao-manual.txt`，官网 https://www.kdniao.com/doc）、现有接入包 `plugins/shop-plugin-logistics-kdniao`、runbook `docs/runbook/cn-kdniao.md`、中国站设计 §5.7（cn-#33–#36）。
 
 ## 1. 结论
 

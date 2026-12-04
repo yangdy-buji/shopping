@@ -52,4 +52,35 @@ class ShippingModelTest {
                 .extracting(Enum::name)
                 .containsExactly("NONE", "SUBMITTED", "REFUNDED", "REJECTED");
     }
+
+    @Test
+    void trackingHintKeepsOnlyFourDigitsAndHidesThemInToString() {
+        TrackingHint h = TrackingHint.ofPhone("+86 138-0013-8000");
+        assertThat(h.phoneLast4()).isEqualTo("8000");
+        assertThat(h.toString()).doesNotContain("8000").contains("****");
+        assertThat(TrackingHint.ofPhone("123").phoneLast4()).isNull();
+        assertThat(TrackingHint.ofPhone(null)).isEqualTo(TrackingHint.NONE);
+        assertThat(new TrackingHint("12a4").phoneLast4()).isNull();
+        assertThat(new TrackingHint("12345").phoneLast4()).isNull();
+    }
+
+    @Test
+    void trackingHintOverloadsDelegateByDefault() {
+        List<String> calls = new ArrayList<>();
+        TrackingPort port = new TrackingPort() {
+            @Override
+            public void subscribe(com.yuanyuan.spi.CallContext ctx, String carrierCode, String trackingNo) {
+                calls.add("subscribe:" + trackingNo);
+            }
+
+            @Override
+            public List<TrackingEvent> query(com.yuanyuan.spi.CallContext ctx, String carrierCode, String trackingNo) {
+                calls.add("query:" + trackingNo);
+                return List.of();
+            }
+        };
+        port.subscribe(null, "SF", "SF1", TrackingHint.ofPhone("13800138000"));
+        assertThat(port.query(null, "SF", "SF2", TrackingHint.NONE)).isEmpty();
+        assertThat(calls).containsExactly("subscribe:SF1", "query:SF2");
+    }
 }

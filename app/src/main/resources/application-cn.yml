@@ -119,6 +119,8 @@ shop:
           month-code: ${KDNIAO_MONTH_CODE:}
           pay-type: ${KDNIAO_PAY_TYPE:3}
           exp-type: ${KDNIAO_EXP_TYPE:1}
+          # 轨迹接口：paid 增值版 8008 / 8001（缺省）；free 免费测试接口 1008 / 1002，只给沙箱与付费会员开通首月（C3-3e，cn-#49）
+          tracking-tier: ${KDNIAO_TRACKING_TIER:paid}
           connect-timeout-ms: ${KDNIAO_CONNECT_TIMEOUT_MS:3000}
           read-timeout-ms: ${KDNIAO_READ_TIMEOUT_MS:10000}
       alipay-main:

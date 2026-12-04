@@ -36,6 +36,7 @@ import com.yuanyuan.spi.logistics.ShippingParty;
 import com.yuanyuan.spi.logistics.ShippingProvider;
 import com.yuanyuan.spi.logistics.ShippingReasons;
 import com.yuanyuan.spi.logistics.ShippingSettings;
+import com.yuanyuan.spi.logistics.TrackingHint;
 import com.yuanyuan.spi.logistics.TrackingPort;
 import com.yuanyuan.spi.runtime.ProviderCall;
 import com.yuanyuan.spi.runtime.SpiInvoker;
@@ -146,15 +147,28 @@ public final class ShippingSpiAdapter implements LogisticsProvider, PurchaseLook
 
     @Override
     public void subscribeTracking(String carrierCode, String trackingNo) {
+        subscribeTracking(carrierCode, trackingNo, null);
+    }
+
+    @Override
+    public List<TrackingEvent> queryTracking(String carrierCode, String trackingNo) {
+        return queryTracking(carrierCode, trackingNo, null);
+    }
+
+    /** 带提示的重载（契约 1.2，cn-#49）：只要 1.1 的包走端口缺省方法，忽略提示。 */
+    @Override
+    public void subscribeTracking(String carrierCode, String trackingNo, String phoneLast4) {
+        TrackingHint hint = new TrackingHint(phoneLast4);
         call(site(), (p, ctx) -> {
-            tracking(p).subscribe(ctx, carrierCode, trackingNo);
+            tracking(p).subscribe(ctx, carrierCode, trackingNo, hint);
             return null;
         });
     }
 
     @Override
-    public List<TrackingEvent> queryTracking(String carrierCode, String trackingNo) {
-        return call(site(), (p, ctx) -> tracking(p).query(ctx, carrierCode, trackingNo)).stream()
+    public List<TrackingEvent> queryTracking(String carrierCode, String trackingNo, String phoneLast4) {
+        TrackingHint hint = new TrackingHint(phoneLast4);
+        return call(site(), (p, ctx) -> tracking(p).query(ctx, carrierCode, trackingNo, hint)).stream()
                 .map(ShippingSpiAdapter::fromContract)
                 .toList();
     }

@@ -533,6 +533,50 @@ class FulfillmentStore {
                 a.regionCode());
     }
 
+    /**
+     * 轨迹订阅与查询带的手机号后四位（物流契约 1.2，中国站 C3-3e，cn-#49：顺丰按寄件人或收件人手机号后四位校验）。只在中国站给；
+     * 取订单发货单的收货人手机号（退货件的寄件人即买家），没有时用仓库发货地址的手机号；取不到为空（轨迹由推送与轮询兜底）。不记日志。
+     */
+    String trackingPhoneLast4(String orderNo, Long warehouseId) {
+        if (!SiteContext.chinaSite()) {
+            return null;
+        }
+        try {
+            if (orderNo != null) {
+                DeliveryOrderRow d = deliveries.selectOne(new QueryWrapper<DeliveryOrderRow>()
+                        .eq("order_no", orderNo)
+                        .isNotNull("receiver_snapshot")
+                        .last("LIMIT 1"));
+                if (d != null) {
+                    String tail =
+                            phoneLast4(decrypt(d.receiverSnapshot).address().phone());
+                    if (tail != null) {
+                        return tail;
+                    }
+                }
+            }
+            if (warehouseId != null && warehouseId > 0) {
+                ShipFromAddressRow s =
+                        shipFrom.selectOne(new QueryWrapper<ShipFromAddressRow>().eq("warehouse_id", warehouseId));
+                if (s != null) {
+                    return phoneLast4(s.phone);
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("tracking phone hint unavailable: error={}", e.getClass().getSimpleName());
+        }
+        return null;
+    }
+
+    /** 电话号码的后四位数字；不足 4 位为空。 */
+    static String phoneLast4(String phone) {
+        if (phone == null) {
+            return null;
+        }
+        String digits = phone.replaceAll("\\D", "");
+        return digits.length() < 4 ? null : digits.substring(digits.length() - 4);
+    }
+
     /** 发货（或退货收件）地址：ship_from_address 优先，未登记时用库存仓库地址。 */
     ChannelLogisticsApi.PostalAddress warehouseAddress(long sellerId, long warehouseId) {
         ShipFromAddressRow s =

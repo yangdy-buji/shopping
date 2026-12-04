@@ -25,3 +25,7 @@
 
 ## 契约 1.1（中国站 C3-3a，变更 cn-#33）
 - `@SpiContract` 版本 1.1；`WebhookPort.parseAll(ctx, request)` 缺省返回 `ParsedWebhook.of(parse(...))`，平台调用它；`ParsedWebhook(notifications, ackBody, ackContentType)`：一次请求多条通知（快递鸟一次最多 10 单）与供应商要求的应答正文
+
+## 契约 1.2（中国站 C3-3e，变更 cn-#49）
+- `@SpiContract` 版本 1.2；`TrackingPort` 加 `subscribe(ctx, carrier, trackingNo, TrackingHint)` / `query(…, TrackingHint)` 缺省方法（忽略提示、调不带提示的方法），平台调用带提示的重载。
+- `TrackingHint(phoneLast4)`：寄件人或收件人手机号后四位（顺丰查轨迹要），不是 4 位数字为空；`ofPhone` 由完整号码取后四位；toString 不输出号码。只要 1.1 的包（EasyPost）不用改。

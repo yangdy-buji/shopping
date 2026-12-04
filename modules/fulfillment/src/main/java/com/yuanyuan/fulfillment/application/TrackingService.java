@@ -493,7 +493,13 @@ class TrackingService {
         for (PackageRow p : stale) {
             JobRound.item();
             try {
-                List<Point> pts = channel.queryTracking(s.providerOf(p.provider), p.carrierCode, p.trackingNo).stream()
+                List<Point> pts = channel
+                        .queryTracking(
+                                s.providerOf(p.provider),
+                                p.carrierCode,
+                                p.trackingNo,
+                                s.trackingPhoneLast4(p.orderNo, p.warehouseId))
+                        .stream()
                         .map(TrackingService::point)
                         .toList();
                 tx.executeWithoutResult(t -> {

@@ -1803,7 +1803,7 @@ class CnSiteIntegrationTest {
     /**
      * 履约改用站点物流提供方（C3-3b，cn-#34）：中国站下单 → 履约建发货单 → 打单走快递鸟（不询价，寄件人取发货地址的省市区与手机号）→
      * 出库扫描 → 签收推送 → 发货单已签收；退货件也走快递鸟，收寄件人对调并通知快递员上门取件，买家看不到面单下载地址只看运单号。
-     * 快递鸟邮资 0 元（月结），面单计费事件照常发、事件登记无未完成项。
+     * 快递鸟邮资 0 元（月结），面单计费事件照常发、事件登记无未完成项。买家改为自寄时订阅走增值版轨迹并带手机号后四位（C3-3e，cn-#49）。
      */
     @Test
     void fulfillmentBuysSfWaybillsThroughKdniaoAndReturnsArePickedUp() throws Exception {
@@ -1981,6 +1981,18 @@ class CnSiteIntegrationTest {
                         .query(String.class)
                         .single())
                 .isEqualTo("kdniao");
+
+        // 买家改为自寄（C3-3e，cn-#49）：订阅走增值版 8008，顺丰带手机号后四位（取原订单收货人，即寄件的买家）
+        int beforeSelf = KDNIAO_CALLS.size();
+        fulfillment.trackReturn(new com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand(
+                "ASCN1", "SF", "SF7900000000001", null));
+        assertThat(KDNIAO_CALLS.subList(beforeSelf, KDNIAO_CALLS.size()))
+                .filteredOn(f -> "8008".equals(f.get("RequestType")))
+                .singleElement()
+                .satisfies(f -> assertThat(f.get("RequestData"))
+                        .contains("\"LogisticCode\":\"SF7900000000001\"")
+                        .contains("\"CustomerName\":\"0000\"")
+                        .doesNotContain("13900000000"));
 
         // 0 元面单计费事件被消费（月结邮资，事件登记无未完成项）
         org.awaitility.Awaitility.await()
