@@ -9,7 +9,9 @@ vi.mock("@stripe/react-stripe-js", () => ({
       {children}
     </div>
   ),
-  PaymentElement: () => <div data-testid="payment-element" />,
+  PaymentElement: ({ options }: { options: Record<string, unknown> }) => (
+    <div data-testid="payment-element" data-options={JSON.stringify(options)} />
+  ),
   useStripe: () => ({}),
   useElements: () => ({}),
 }));
@@ -28,5 +30,12 @@ describe("PaymentForm", () => {
   it("只收集卡类支付方式，与服务端 PaymentIntent 一致", () => {
     render(<PaymentForm amount="24.96" />);
     expect(options()).toMatchObject({ mode: "payment", amount: 2496, currency: "usd", paymentMethodTypes: ["card"] });
+  });
+
+  // Link 会把银行账户、Klarna 包装成卡带进组件（相当于上线即开 BNPL，与 docs/evaluations/bnpl.md 结论不符），并引导买家注册 Link
+  it("不显示 Link（不经 Link 带出银行与 Klarna）", () => {
+    render(<PaymentForm amount="24.96" />);
+    const pe = JSON.parse(screen.getByTestId("payment-element").getAttribute("data-options") ?? "{}");
+    expect(pe).toMatchObject({ wallets: { link: "never" } });
   });
 });

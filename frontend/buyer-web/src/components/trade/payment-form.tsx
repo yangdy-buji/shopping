@@ -67,5 +67,7 @@ const Inner = forwardRef<PaymentHandle>(function Inner(_props, ref) {
       return r.error ? { error: r.error.message } : {};
     },
   }));
-  return <PaymentElement options={{ layout: "tabs" }} />;
+  // 不显示 Link：Link 会把银行账户、Klarna 包装成卡带进组件（等于上线即开 BNPL，与 docs/evaluations/bnpl.md 的结论不符），
+  // 并引导买家在 Stripe 注册 Link 账户。Apple Pay / Google Pay 不受影响
+  return <PaymentElement options={{ layout: "tabs", wallets: { link: "never" } }} />;
 });
