@@ -1788,6 +1788,7 @@
         }
       ],
       "cover": {
+        "rows": 1,
         "images": [
           {
             "sheet": "Manuka Bee",
