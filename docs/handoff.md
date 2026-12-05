@@ -4,6 +4,8 @@
 
 **2026-12-03 进展**：中国站 C0–C4 与 C3-3e 全部合并（PR #252–#284，进度 `docs/plans/cn-site.md`），下一步 C5-1 部署要阿里云等外部条件；dev 已接通 Stripe 沙盒、PayPal 沙箱、EasyPost 测试模式三家真实测试环境，回调统一走 `hooks-dev.vsmall.cc`（Cloudflare Tunnel），各自剩余项见一节「待账号到位后复演」与三节。
 
+
+**2026-12-05 进展**：中国站 C5-1a–d 合并（PR #297–#303）：阿里云 / 主体未就绪前，中国站 staging 临时在 m6（runbook `docs/runbook/cn-staging-m6.md`，买家站 http://m6.lykoi-qilin.ts.net:9010），短信、快递鸟、微信支付、支付宝、诺诺都用本地模拟服务；整链演示 40 / 40（`docs/demos/cn-c5-1c1/`、`cn-c5-1c2/`、`cn-c5-1d/`）。cn-staging 上演示写了临时数据：`geo_region` 浙江 / 杭州 / 西湖区三行、税率表 `1090511010000000000=0.13,SHIPPING=0.09`、运费税码 `invoice.freight-tax-code=3040408020000000000`——都是演示值，正式值见下文 14、15 条与行政区划数据下载。用户 2026-12-05 告知：中国主体注册办理中，C5-1e（阿里云）与各渠道真实账号随主体到位。
 > 已完成任务的实现细节与 dev 核对记录、历次「最后验证结果」、一期状态、「已完成（原待办）」、已决定或仅告知的确认事项，2026-11-21 起原文移到 [`docs/handoff-archive/2026-11.md`](handoff-archive/2026-11.md)；本文件只留还没完成、需要人推进的事项。下文「（归档：X）」指归档文件里该任务的条目。
 
 > 仓库现在是 **yangdy-buji/shopping**（remote `github`）：2026-11-10 迁到 voyageseekllc/shopping，2026-11-24 迁回，voyageseekllc/shopping 已无法访问。PR 编号：yangdy-buji 的 #1–#142 写“旧 #135”；voyageseekllc 的 #1–#160 写“新 #1”或不加前缀，合并记录在 git 历史里；#161 起是 yangdy-buji 的 PR。yangdy-buji 的 #143 是改到新仓库重提的关闭 PR、#144–#160 是 Dependabot 的，不要与 voyageseekllc 的同号 PR 混淆。
