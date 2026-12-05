@@ -242,11 +242,15 @@ if [ "${SHOP_SITE:-us}" = cn ]; then
   MOCK_PROFILE=cn-mocks
   [ "$MOCKS_REMOTE" = "1" ] && { echo "中国站部署不支持 MOCKS_HOST 远端模拟服务" >&2; exit 2; }
 fi
+# 已切到真实测试环境的 Stripe / EasyPost / PayPal 不再构建与启动模拟服务（deploy-common.sh prune_switched_mocks）
+prune_switched_mocks
 if [ "$MOCKS_REMOTE" = "1" ]; then
   # 模拟服务在 MOCKS_DOCKER_HOST 上（dev → vs，compose 项目 MOCKS_PROJECT）：镜像在那台机器上构建，本机只构建应用镜像
   docker compose "${PROFILES[@]}" build migrate buyer-web admin-web
 else
-  PROFILES+=(--profile "$MOCK_PROFILE")
+  # 按服务启用模拟服务的 profile（compose.yaml 里每个模拟服务另带同名 profile）：整组启用 $MOCK_PROFILE 时，
+  # 后端的 depends_on（required: false）会把 prune_switched_mocks 跳过的模拟服务重新拉起
+  for m in ${ALL_MOCKS[@]+"${ALL_MOCKS[@]}"}; do PROFILES+=(--profile "$m"); done
   docker compose "${PROFILES[@]}" build migrate buyer-web admin-web "${BUILT_MOCKS[@]}"
 fi
 resume_staging
