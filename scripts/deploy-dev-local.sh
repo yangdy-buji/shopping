@@ -116,6 +116,9 @@ if [ "${SHOP_SITE:-us}" = cn ]; then
   SMS_SECRET_PREFIX="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_ALIYUN_SMS"
   ensure_secret "${SMS_SECRET_PREFIX}_ACCESS_KEY_ID" "mock$(rand_alnum 16)" "${DEPLOY_ENV} 的短信模拟服务 AccessKeyId"
   ensure_secret "${SMS_SECRET_PREFIX}_ACCESS_KEY_SECRET" "$(rand_alnum 30)" "${DEPLOY_ENV} 的短信模拟服务 AccessKeySecret"
+  # 快递鸟模拟服务的 ApiKey（C5-1b）：后端连接 kdniao-sf 经 SHOP_SECRET_<shop.env>_KDNIAO_API_KEY 读取，模拟服务用它验签与给推送签名
+  KDNIAO_SECRET="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_KDNIAO_API_KEY"
+  ensure_secret "$KDNIAO_SECRET" "mock$(rand_alnum 28)" "${DEPLOY_ENV} 的快递鸟模拟服务 ApiKey"
 fi
 if [ -n "${REPORT_DB_USERNAME:-}" ]; then
   ensure_secret REPORT_DB_PASSWORD "$(rand_alnum 32)" "${DEPLOY_ENV} 的报表只读账号 ${REPORT_DB_USERNAME} 密码"
@@ -129,6 +132,7 @@ export_spi_secrets "$DEPLOY_ENV"
 if [ "${SHOP_SITE:-us}" = cn ]; then
   _id="${SMS_SECRET_PREFIX}_ACCESS_KEY_ID" _sec="${SMS_SECRET_PREFIX}_ACCESS_KEY_SECRET"
   export ALIYUN_SMS_MOCK_ACCESS_KEY_ID="${!_id}" ALIYUN_SMS_MOCK_ACCESS_KEY_SECRET="${!_sec}"
+  export KDNIAO_MOCK_API_KEY="${!KDNIAO_SECRET}"
   unset _id _sec
 fi
 # B2B 发信经 xs（b2b-#40）：Nacos 凭证文件与 Pandora 开关；SAR 暂存进镜像构建上下文
@@ -196,7 +200,7 @@ ALL_MOCKS=(stripe-mock "${BUILT_MOCKS[@]}")
 MOCK_PROFILE=mocks
 if [ "${SHOP_SITE:-us}" = cn ]; then
   # 中国站只起中国渠道的模拟服务（profile cn-mocks，cn-#50）；不支持远端模拟服务
-  BUILT_MOCKS=(aliyun-sms-mock)
+  BUILT_MOCKS=(aliyun-sms-mock kdniao-mock)
   ALL_MOCKS=("${BUILT_MOCKS[@]}")
   MOCK_PROFILE=cn-mocks
   [ "$MOCKS_REMOTE" = "1" ] && { echo "中国站部署不支持 MOCKS_HOST 远端模拟服务" >&2; exit 2; }

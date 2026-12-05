@@ -11,6 +11,7 @@
 | 商品图（MinIO） | http://m6.lykoi-qilin.ts.net:29100 |
 | Mailpit | http://m6.lykoi-qilin.ts.net:28025 |
 | 短信模拟服务（验证码） | `curl 'http://m6.lykoi-qilin.ts.net:22121/_mock/messages?phone=<手机号>'` |
+| 快递鸟模拟服务（打单、轨迹） | `curl http://m6.lykoi-qilin.ts.net:22122/_mock/orders`；推进轨迹 `curl -X POST 'http://m6.lykoi-qilin.ts.net:22122/_mock/tracks/<运单号>/advance?state=1'`（1 揽收、2 在途、202 派件、3 签收） |
 | MySQL / Redis / OpenSearch | m6 本机回环 23306 / 26379 / 29200 |
 
 compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后端站点变量 `deploy/env/cn-staging.site.env`（主机白名单 `SITE_HOSTS`、短信模拟服务地址）。m6 上的部署目录 `~/shop-deploy/cn-staging`（git 仓库，与 vs 的 staging 同一做法），secrets 与版本记录在 m6 的 `~/.config/yuanyuan/cn-staging.secrets`、`cn-staging.releases`。
@@ -37,11 +38,12 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
 - **门禁期间停掉中国站 staging**：门禁通道脚本 `~/.cache/shop-spi/remote-gate.sh`（开发机，仓库外）在 m6 上取到锁后 `docker stop` 全部 `shop-cn-staging-*` 容器，门禁结束（含失败）后 `docker start` 回来。门禁期间中国站 staging 不可用（约 25 分钟）。
 - 门禁结束后容器按原样启动，不重新跑迁移与 site-init；数据在命名卷里不丢。
 
-## 4. 现在能验证什么（C5-1a）
+## 4. 现在能验证什么（C5-1a、C5-1b）
 
 - 整套起得来、site-init 生效：买家站中文、人民币、站点设置 `country=CN`、`currency=CNY`；后台能登录。
 - 手机号验证码登录：验证码经阿里云短信模拟服务（按官方算法验签），从 `/_mock/messages` 读取。
-- **还不能**走下单 → 支付 → 发货：微信支付、支付宝、快递鸟、诺诺的连接未配置（health 为 DOWN，收银台与打单按渠道不可用处理），模拟服务随 C5-1b–d 接入（`docs/plans/cn-site.md`）。
+- 快递鸟（C5-1b）：连接 `kdniao-sf` 指向快递鸟模拟服务（按文档算法验签），打单出顺丰运单号、面单 PDF、取消、轨迹订阅；用控制接口推进轨迹，推送经网关到 `/webhooks/logistics/kdniao/kdniao-sf`，包裹轨迹随之更新（`/_mock/pushes` 看平台应答）。
+- **还不能**走下单 → 支付整链：微信支付、支付宝、诺诺的连接未配置（health 为 DOWN，收银台按渠道不可用处理），模拟服务随 C5-1c–d 接入（`docs/plans/cn-site.md`）。
 - 真实微信支付 / 支付宝回调需要公网 https：m6 没有入口，Cloudflare 改动需用户批准；在 m6 上只用模拟服务。
 
 ## 5. 回退与清理
