@@ -45,7 +45,7 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
 - 整套起得来、site-init 生效：买家站中文、人民币、站点设置 `country=CN`、`currency=CNY`；后台能登录。
 - 手机号验证码登录：验证码经阿里云短信模拟服务（按官方算法验签），从 `/_mock/messages` 读取。
 - 快递鸟（C5-1b）：连接 `kdniao-sf` 指向快递鸟模拟服务（按文档算法验签），打单出顺丰运单号、面单 PDF、取消、轨迹订阅；用控制接口推进轨迹，推送经网关到 `/webhooks/logistics/kdniao/kdniao-sf`，包裹轨迹随之更新（`/_mock/pushes` 看平台应答）。
-- **还不能**走下单 → 支付整链：微信支付、支付宝、诺诺的连接未配置（health 为 DOWN，收银台按渠道不可用处理），模拟服务随 C5-1c–d 接入（`docs/plans/cn-site.md`）。
+- 下单 → 微信扫码付款 → 快递鸟打单签收 → 取消退款整链：`ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u -' < scripts/demo/cn-site/payment-chain.py`（C5-1c1，记录 `docs/demos/cn-c5-1c1/`）。支付宝、诺诺的连接还未配置（health 为 DOWN，收银台按渠道不可用处理），模拟服务随 C5-1c2、C5-1d 接入。
 - 真实微信支付 / 支付宝回调需要公网 https：m6 没有入口，Cloudflare 改动需用户批准；在 m6 上只用模拟服务。
 
 ## 5. 回退与清理

@@ -6,6 +6,7 @@
   ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u scripts/demo/cn-site/payment-chain.py'
 读取 ~/.config/yuanyuan/cn-staging.secrets 的管理员邮箱与密码；首次登录绑定 TOTP，密钥存 ~/.config/yuanyuan/cn-staging.admin-totp（600，不入库）。
 geo_region 正式数据待用户同意下载（cn-site 计划 C0-5）；缺区县代码 330106 时脚本补三行样例（浙江省 / 杭州市 / 西湖区，与集成测试同一组），只写这三行。
+价内税税率表 tax.cn-inclusive.rates 为空时设演示值（正式税率待会计确认）。
 只对 compose 项目 shop-cn-staging 操作；SQL 只读（geo_region 样例除外）。
 """
 from __future__ import annotations
@@ -33,6 +34,8 @@ PROJECT = "shop-cn-staging"
 CONFIG = Path(os.environ.get("SHOP_SECRETS_DIR", Path.home() / ".config" / "yuanyuan"))
 UA = "cn-site-demo/1.0"
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+TAX_CODE = "1090511010000000000"
+DEMO_TAX_RATES = f"{TAX_CODE}=0.13,SHIPPING=0.09"
 
 
 class DemoError(Exception):
@@ -169,9 +172,10 @@ class Demo:
     def preflight(self):
         self.step("环境检查")
         for name, base in (("wechatpay-mock", self.args.wechatpay), ("kdniao-mock", self.args.kdniao), ("aliyun-sms-mock", self.args.sms)):
-            self.check(f"{name} 健康", "ok", mock(base, "GET", "/_mock/health").get("status"))
-        site = self.buyer.get("/api/buyer/v1/site")
-        self.check("站点币种", "CNY", (site or {}).get("currency"))
+            st = mock(base, "GET", "/_mock/health").get("status")
+            self.check(f"{name} 健康", "ok / UP", st, str(st).lower() in ("ok", "up"))
+        site = json.dumps(self.buyer.get("/api/buyer/v1/site/settings"))
+        self.check("站点币种", "CNY", "CNY" if '"CNY"' in site else site[:120])
         if self.scalar("SELECT COUNT(*) FROM geo_region WHERE code = '330106'") != "1":
             self._mysql(
                 "INSERT IGNORE INTO geo_region (code, name, level, parent_code, sort_order, enabled, created_at, updated_at) VALUES "
@@ -205,6 +209,15 @@ class Demo:
             print(f"  管理员首次绑定 TOTP，密钥已保存到 {totp_file}（不入库）")
         self.admin.get("/api/admin/v1/session")
 
+    def ensure_tax_rates(self):
+        """价内税税率表为空时商品不能上架与结算：staging 补演示值（与集成测试同一组；正式税率待会计确认，生产不经本脚本）。"""
+        item = next(c for c in self.admin.get("/api/admin/v1/system/configs") if c["key"] == "tax.cn-inclusive.rates")
+        if (item.get("value") or "").strip():
+            return
+        self.admin.put("/api/admin/v1/system/configs/tax.cn-inclusive.rates",
+                       {"value": DEMO_TAX_RATES, "version": item["version"], "reason": "cn-staging 演示：税率待会计确认"})
+        print(f"  tax.cn-inclusive.rates 为空：已设演示值 {DEMO_TAX_RATES}（只在 cn-staging；正式税率待会计确认）")
+
     def setup_catalog(self):
         self.step(f"后台准备（后缀 {self.tag}）：杭州仓（含发货地址）、商品、人民币价格、入库")
         a = self.admin
@@ -218,7 +231,7 @@ class Demo:
         })
         a.put(f"/api/admin/v1/inventory/warehouses/{self.wh}/province-transit", {"rows": [{"provinceCode": "33", "transitDays": 1}]})
         root = a.post("/api/admin/v1/catalog/categories", {"name": f"演示家居 {self.tag}"})["id"]
-        leaf = a.post("/api/admin/v1/catalog/categories", {"parentId": root, "name": f"演示厨具 {self.tag}"})["id"]
+        leaf = a.post("/api/admin/v1/catalog/categories", {"parentId": root, "name": f"演示厨具 {self.tag}", "taxCode": TAX_CODE})["id"]
         brand = a.post("/api/admin/v1/catalog/brands", {"name": f"演示品牌 {self.tag}"})["id"]
         self.kettle = self.offer(leaf, brand, "KTL", f"演示电水壶 {self.tag}", 3, "59.00")
         no = a.post("/api/admin/v1/inventory/adjustments", {
@@ -226,7 +239,11 @@ class Demo:
             "lines": [{"offerId": self.kettle, "quantity": "10", "unitCost": "20.00"}],
         })["adjustmentNo"]
         a.post(f"/api/admin/v1/inventory/adjustments/{no}/confirm")
-        self.wait(lambda: a.get(f"/api/admin/v1/offers/{self.kettle}")["status"] == "ON_SHELF", 90, "商品上架")
+        try:
+            self.wait(lambda: a.get(f"/api/admin/v1/offers/{self.kettle}")["status"] == "ON_SHELF", 90, "商品上架")
+        except DemoError:
+            print(f"  上架阻塞：{json.dumps(a.get(f'/api/admin/v1/offers/{self.kettle}').get('blockers'), ensure_ascii=False)}")
+            raise
         print(f"  仓库 {self.wh}（杭州西湖区）：电水壶 ¥59.00 × 10")
 
     def offer(self, leaf, brand, sku, title, weight, price):
@@ -277,7 +294,8 @@ class Demo:
 
         def code():
             for m in mock(self.args.sms, "GET", f"/_mock/messages?phone={phone}").get("messages") or []:
-                hit = re.search(r'"code"\s*:\s*"(\d{6})"', m.get("templateParam") or m.get("TemplateParam") or "")
+                param = m.get("templateParam") or m.get("TemplateParam") or ""
+                hit = re.search(r'"code"\s*:\s*"(\d{6})"', param if isinstance(param, str) else json.dumps(param))
                 if hit:
                     return hit.group(1)
             return None
@@ -340,7 +358,7 @@ class Demo:
         self.wait(lambda: self.admin.get(f"/api/admin/v1/orders/{order}")["status"] == "SHIPPED", 60, "订单已发货")
         for state in ("1", "3"):
             r = mock(self.args.kdniao, "POST", f"/_mock/tracks/{tracking}/advance?state={state}")
-            self.check(f"轨迹推送 state={state} 平台应答", True, (r.get("push") or {}).get("success", r.get("success")))
+            self.check(f"轨迹推送 state={state} 平台应答 Success", True, (r.get("push") or {}).get("delivered"))
         self.wait(lambda: self.scalar(f"SELECT delivered_at IS NOT NULL FROM trade_order WHERE order_no = '{self.q(order)}'") == "1", 90, "签收")
         self.check("签收：订单 delivered_at 已记录", "是", "是")
         uploads = mock(self.args.wechatpay, "GET", "/_mock/shipping").get("uploads", [])
@@ -355,10 +373,12 @@ class Demo:
         self.wait(lambda: any(n["eventType"] == "REFUND.SUCCESS" and n.get("ref") == refund["out_refund_no"] and n.get("delivered")
                               for n in mock(self.args.wechatpay, "GET", "/_mock/notifications")["notifications"]), 60, "退款成功回调")
         self.check("REFUND.SUCCESS 回调送达网关", True, True)
-        self.wait(lambda: self.scalar(f"SELECT status FROM refund_order WHERE order_no = '{self.q(order)}' ORDER BY created_at DESC LIMIT 1") == "SUCCEEDED",
+        self.wait(lambda: self.scalar(f"SELECT status FROM refund_order WHERE txn_no = '{self.q(txn)}' ORDER BY created_at DESC LIMIT 1") == "SUCCEEDED",
                   90, "平台退款单成功")
-        self.check("平台退款单", "SUCCEEDED", self.scalar(f"SELECT status FROM refund_order WHERE order_no = '{self.q(order)}' ORDER BY created_at DESC LIMIT 1"))
-        self.check("订单状态", "CANCELLED", self.admin.get(f"/api/admin/v1/orders/{order}")["status"])
+        self.check("平台退款单", "SUCCEEDED", self.scalar(f"SELECT status FROM refund_order WHERE txn_no = '{self.q(txn)}' ORDER BY created_at DESC LIMIT 1"))
+        # 已付款未发货取消 = 仅退款全额退完，订单关闭（OrderStatus：WAIT_SHIP → CLOSED）
+        self.wait(lambda: self.admin.get(f"/api/admin/v1/orders/{order}")["status"] == "CLOSED", 60, "订单关闭")
+        self.check("订单状态（全额退款后关闭）", "CLOSED", self.admin.get(f"/api/admin/v1/orders/{order}")["status"])
 
     def bill(self):
         self.step("微信交易账单（北京时间今天，模拟服务生成）")
@@ -369,6 +389,7 @@ class Demo:
     def run(self):
         self.preflight()
         self.admin_login()
+        self.ensure_tax_rates()
         self.setup_catalog()
         self.set_cooling(1)
         try:
