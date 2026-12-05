@@ -14,6 +14,7 @@
 | 快递鸟模拟服务（打单、轨迹） | `curl http://m6.lykoi-qilin.ts.net:22122/_mock/orders`；推进轨迹 `curl -X POST 'http://m6.lykoi-qilin.ts.net:22122/_mock/tracks/<运单号>/advance?state=1'`（1 揽收、2 在途、202 派件、3 签收） |
 | 微信支付模拟服务（付款、退款、对账） | 模拟付款页 http://m6.lykoi-qilin.ts.net:22120/_mock/pay；`curl http://m6.lykoi-qilin.ts.net:22120/_mock/orders`；回调结果 `/_mock/notifications`；退款缺省 3 秒后成功，`curl -X POST 'http://m6.lykoi-qilin.ts.net:22120/_mock/refunds/<退款单号>/result?status=ABNORMAL'` 定异常 |
 | 支付宝模拟服务（支付页、退款） | 收银台跳转地址里的 `alipay-mock:12123` 换成 `m6.lykoi-qilin.ts.net:22123` 打开支付页；已打开待付款的交易 http://m6.lykoi-qilin.ts.net:22123/_mock/pay；`curl http://m6.lykoi-qilin.ts.net:22123/_mock/trades` |
+| 诺诺模拟服务（电子发票） | `curl http://m6.lykoi-qilin.ts.net:22124/_mock/invoices`；立即定结果 `curl -X POST 'http://m6.lykoi-qilin.ts.net:22124/_mock/invoices/<订单号>/result?status=22&reason=测试'`；令牌换取次数 `/_mock/tokens` |
 | MySQL / Redis / OpenSearch | m6 本机回环 23306 / 26379 / 29200 |
 
 compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后端站点变量 `deploy/env/cn-staging.site.env`（主机白名单 `SITE_HOSTS`、短信模拟服务地址）。m6 上的部署目录 `~/shop-deploy/cn-staging`（git 仓库，与 vs 的 staging 同一做法），secrets 与版本记录在 m6 的 `~/.config/yuanyuan/cn-staging.secrets`、`cn-staging.releases`。
@@ -46,7 +47,7 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
 - 整套起得来、site-init 生效：买家站中文、人民币、站点设置 `country=CN`、`currency=CNY`；后台能登录。
 - 手机号验证码登录：验证码经阿里云短信模拟服务（按官方算法验签），从 `/_mock/messages` 读取。
 - 快递鸟（C5-1b）：连接 `kdniao-sf` 指向快递鸟模拟服务（按文档算法验签），打单出顺丰运单号、面单 PDF、取消、轨迹订阅；用控制接口推进轨迹，推送经网关到 `/webhooks/logistics/kdniao/kdniao-sf`，包裹轨迹随之更新（`/_mock/pushes` 看平台应答）。
-- 下单 → 微信扫码付款 → 快递鸟打单签收 → 取消退款整链：`ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u -' < scripts/demo/cn-site/payment-chain.py`（C5-1c1，记录 `docs/demos/cn-c5-1c1/`）。演示同时走一单支付宝电脑网站支付与退款（C5-1c2）。诺诺的连接还未配置（health 为 DOWN，开票按渠道不可用重试），模拟服务随 C5-1d 接入。
+- 下单 → 微信扫码付款 → 快递鸟打单签收 → 取消退款整链：`ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u -' < scripts/demo/cn-site/payment-chain.py`（C5-1c1，记录 `docs/demos/cn-c5-1c1/`）。演示同时走一单支付宝电脑网站支付与退款（C5-1c2）。演示还为支付宝单之外的微信单申请个人抬头发票，确认收货后等定时任务 `invoice.issue` 经诺诺模拟服务开具（C5-1d，最多等 8 分钟）。
 - 真实微信支付 / 支付宝回调需要公网 https：m6 没有入口，Cloudflare 改动需用户批准；在 m6 上只用模拟服务。
 
 ## 5. 回退与清理
