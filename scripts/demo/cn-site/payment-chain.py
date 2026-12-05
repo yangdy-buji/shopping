@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""中国站 staging 整链演示（C5-1c1，变更 cn-#50）：手机号验证码买家 → 微信支付（模拟服务扫码付款、加密回调）→ 快递鸟打单、轨迹签收
+→ 另一单付款后取消、微信退款（PROCESSING → SUCCESS 回调）→ 微信交易账单。
+
+在 m6 上运行（管理员凭据不离开 m6）：
+  ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u scripts/demo/cn-site/payment-chain.py'
+读取 ~/.config/yuanyuan/cn-staging.secrets 的管理员邮箱与密码；首次登录绑定 TOTP，密钥存 ~/.config/yuanyuan/cn-staging.admin-totp（600，不入库）。
+geo_region 正式数据待用户同意下载（cn-site 计划 C0-5）；缺区县代码 330106 时脚本补三行样例（浙江省 / 杭州市 / 西湖区，与集成测试同一组），只写这三行。
+只对 compose 项目 shop-cn-staging 操作；SQL 只读（geo_region 样例除外）。
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import hmac
+import http.cookiejar
+import json
+import os
+import random
+import re
+import struct
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+PROJECT = "shop-cn-staging"
+CONFIG = Path(os.environ.get("SHOP_SECRETS_DIR", Path.home() / ".config" / "yuanyuan"))
+UA = "cn-site-demo/1.0"
+ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+class DemoError(Exception):
+    pass
+
+
+def totp(secret: str) -> str:
+    key = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8))
+    h = hmac.new(key, struct.pack(">Q", int(time.time() // 30)), hashlib.sha1).digest()
+    o = h[-1] & 0x0F
+    return f"{(struct.unpack('>I', h[o:o + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
+
+
+class Client:
+    def __init__(self, base: str, bootstrap: str):
+        self.base, self.bootstrap = base.rstrip("/"), bootstrap
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def xsrf(self) -> str:
+        for _ in range(2):
+            for c in self.jar:
+                if c.name == "XSRF-TOKEN":
+                    return c.value
+            self.request("GET", self.bootstrap, check=False)
+        return ""
+
+    def request(self, method, path, body=None, check=True):
+        h = {"Content-Type": "application/json", "User-Agent": UA, "Accept-Language": "zh-CN"}
+        if method != "GET":
+            h["X-XSRF-TOKEN"] = self.xsrf()
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(self.base + path, data=data, method=method, headers=h)
+        try:
+            with self.opener.open(req, timeout=30) as r:
+                status, text = r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            status, text = e.code, e.read().decode()
+        if check and not 200 <= status < 300:
+            raise DemoError(f"{method} {path} → {status} {text[:300]}")
+        try:
+            return status, (json.loads(text) if text else None)
+        except json.JSONDecodeError:
+            return status, {"raw": text[:200]}
+
+    def get(self, path):
+        return self.request("GET", path)[1]
+
+    def post(self, path, body=None):
+        return self.request("POST", path, body)[1]
+
+    def put(self, path, body=None):
+        return self.request("PUT", path, body)[1]
+
+
+def mock(base: str, method: str, path: str, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(base + path, data=data if method != "GET" else None, method=method, headers={"Content-Type": "application/json"})
+    if method == "POST" and data is None:
+        req.data = b""
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode())
+
+
+class Demo:
+    def __init__(self, args):
+        self.args = args
+        self.secrets = self.read_kv(CONFIG / "cn-staging.secrets")
+        self.admin = Client(args.admin, "/api/admin/v1/session")
+        self.buyer = Client(args.buyer, "/api/buyer/v1/auth/providers")
+        self.tag = uuid.uuid4().hex[:6].upper()
+        self.checks: list[tuple[str, str, str, bool]] = []
+        self.original_setting = None
+
+    @staticmethod
+    def read_kv(path: Path) -> dict:
+        out = {}
+        if path.exists():
+            for line in path.read_text().splitlines():
+                if "=" in line and not line.lstrip().startswith("#"):
+                    k, v = line.split("=", 1)
+                    out[k.strip()] = v.strip()
+        return out
+
+    # ------------------------------------------------ 输出与工具
+
+    def step(self, text):
+        print(f"\n==> {text}", flush=True)
+
+    def check(self, item, expected, actual, ok=None):
+        ok = (str(expected) == str(actual)) if ok is None else ok
+        self.checks.append((item, str(expected), str(actual), ok))
+        print(f"  [{'OK' if ok else 'FAIL'}] {item}: 期望 {expected}，实际 {actual}", flush=True)
+
+    def wait(self, fn, seconds, what, interval=1.0):
+        end = time.time() + seconds
+        last = None
+        while time.time() < end:
+            try:
+                last = fn()
+                if last:
+                    return last
+            except DemoError as e:
+                last = e
+            time.sleep(interval)
+        raise DemoError(f"等待超时（{seconds}s）：{what}；最后结果 {str(last)[:200]}")
+
+    @staticmethod
+    def q(v) -> str:
+        if not ID.fullmatch(str(v)):
+            raise DemoError(f"unexpected identifier: {v!r}")
+        return str(v)
+
+    def _mysql(self, statement: str) -> str:
+        env = {**os.environ, "MYSQL_PWD": self.secrets.get("DB_PASSWORD", "shop")}
+        cmd = ["docker", "exec", "-e", "MYSQL_PWD", f"{PROJECT}-mysql-1", "mysql", "-ushop", "-N", "-B", "shop", "-e", statement]
+        out = subprocess.run(cmd, capture_output=True, text=True, check=False, env=env)
+        if out.returncode != 0:
+            raise DemoError(f"查询 {PROJECT}-mysql-1 失败：{out.stderr.strip()[:200]}")
+        return out.stdout
+
+    def sql(self, statement: str) -> list[list[str]]:
+        if not re.match(r"^\s*SELECT\s", statement, re.I) or ";" in statement:
+            raise DemoError("demo SQL must be a single SELECT")
+        text = self._mysql(statement)
+        return [line.split("\t") for line in text.rstrip("\n").split("\n") if line.strip()]
+
+    def scalar(self, statement: str) -> str:
+        rows = self.sql(statement)
+        return rows[0][0] if rows else ""
+
+    # ------------------------------------------------ 准备
+
+    def preflight(self):
+        self.step("环境检查")
+        for name, base in (("wechatpay-mock", self.args.wechatpay), ("kdniao-mock", self.args.kdniao), ("aliyun-sms-mock", self.args.sms)):
+            self.check(f"{name} 健康", "ok", mock(base, "GET", "/_mock/health").get("status"))
+        site = self.buyer.get("/api/buyer/v1/site")
+        self.check("站点币种", "CNY", (site or {}).get("currency"))
+        if self.scalar("SELECT COUNT(*) FROM geo_region WHERE code = '330106'") != "1":
+            self._mysql(
+                "INSERT IGNORE INTO geo_region (code, name, level, parent_code, sort_order, enabled, created_at, updated_at) VALUES "
+                "('330000', '浙江省', 1, NULL, 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),"
+                "('330100', '杭州市', 2, '330000', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),"
+                "('330106', '西湖区', 3, '330100', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))"
+            )
+            print("  geo_region 缺 330106：已补浙江省 / 杭州市 / 西湖区三行样例（正式数据待用户同意下载）")
+
+    def admin_login(self):
+        email = self.secrets.get("BOOTSTRAP_ADMIN_EMAIL", "admin@example.test")
+        password = self.secrets.get("BOOTSTRAP_ADMIN_PASSWORD")
+        if not password:
+            raise DemoError(f"缺少管理员密码：{CONFIG / 'cn-staging.secrets'}")
+        totp_file = CONFIG / "cn-staging.admin-totp"
+        secret = totp_file.read_text().strip() if totp_file.exists() else None
+        body = {"email": email, "password": password}
+        if secret:
+            body["totp"] = totp(secret)
+        status, r = self.admin.request("POST", "/api/admin/v1/auth/login", body, check=False)
+        if status == 401 and secret:
+            time.sleep(31 - time.time() % 30)
+            body["totp"] = totp(secret)
+            status, r = self.admin.request("POST", "/api/admin/v1/auth/login", body, check=False)
+        if not 200 <= status < 300:
+            raise DemoError(f"管理员登录失败：{status} {(r or {}).get('code')}")
+        if r and r.get("status") == "MFA_ENROLL_REQUIRED":
+            self.admin.post("/api/admin/v1/auth/mfa/enroll", {"enrollToken": r["enrollToken"], "totp": totp(r["totpSecret"])})
+            totp_file.write_text(r["totpSecret"])
+            totp_file.chmod(0o600)
+            print(f"  管理员首次绑定 TOTP，密钥已保存到 {totp_file}（不入库）")
+        self.admin.get("/api/admin/v1/session")
+
+    def setup_catalog(self):
+        self.step(f"后台准备（后缀 {self.tag}）：杭州仓（含发货地址）、商品、人民币价格、入库")
+        a = self.admin
+        self.wh = a.post("/api/admin/v1/inventory/warehouses", {
+            "code": f"HZ{self.tag}", "name": f"演示杭州仓 {self.tag}", "type": "SELF_OPERATED", "operatorType": "PLATFORM",
+            "line1": "文三路 1 号", "regionCode": "330106", "timezone": "Asia/Shanghai", "cutoffTime": "16:00",
+            "handlingDays": 1, "capabilities": [], "priority": 1,
+        })["warehouseId"]
+        a.put(f"/api/admin/v1/inventory/warehouses/{self.wh}/ship-from", {
+            "name": "演示发货人", "company": "演示商贸", "street1": "文三路 1 号", "regionCode": "330106", "phone": "13800138000",
+        })
+        a.put(f"/api/admin/v1/inventory/warehouses/{self.wh}/province-transit", {"rows": [{"provinceCode": "33", "transitDays": 1}]})
+        root = a.post("/api/admin/v1/catalog/categories", {"name": f"演示家居 {self.tag}"})["id"]
+        leaf = a.post("/api/admin/v1/catalog/categories", {"parentId": root, "name": f"演示厨具 {self.tag}"})["id"]
+        brand = a.post("/api/admin/v1/catalog/brands", {"name": f"演示品牌 {self.tag}"})["id"]
+        self.kettle = self.offer(leaf, brand, "KTL", f"演示电水壶 {self.tag}", 3, "59.00")
+        no = a.post("/api/admin/v1/inventory/adjustments", {
+            "requestId": str(uuid.uuid4()), "warehouseId": self.wh, "type": "INBOUND", "supplierName": "演示供应商",
+            "lines": [{"offerId": self.kettle, "quantity": "10", "unitCost": "20.00"}],
+        })["adjustmentNo"]
+        a.post(f"/api/admin/v1/inventory/adjustments/{no}/confirm")
+        self.wait(lambda: a.get(f"/api/admin/v1/offers/{self.kettle}")["status"] == "ON_SHELF", 90, "商品上架")
+        print(f"  仓库 {self.wh}（杭州西湖区）：电水壶 ¥59.00 × 10")
+
+    def offer(self, leaf, brand, sku, title, weight, price):
+        a = self.admin
+        family = a.post("/api/admin/v1/product-library/families", {"categoryId": leaf, "brandId": brand, "name": title, "variantAttrIds": []})["id"]
+        product = a.post("/api/admin/v1/product-library/products", {
+            "requestId": f"cn-demo-{self.tag}-{sku}", "familyId": family, "type": "GOODS", "modelNumber": f"CNDEMO-{self.tag}-{sku}",
+            "title": title, "variantAttrs": [], "attrs": [], "weightLb": weight, "mainImage": "https://img.example.invalid/demo.png",
+        })["productId"]
+        offer = a.post("/api/admin/v1/offers", {
+            "sellerSku": f"CNDEMO-{self.tag}-{sku}", "productId": product, "fulfillmentType": "PHYSICAL",
+            "returnPolicy": {"returnable": True, "returnDays": 7, "buyerPaysReturnShipping": False, "policyVersion": "v1"},
+            "publishIntent": True,
+        })["offerId"]
+        self.wait(lambda: any(r["offerId"] == offer for r in a.get(f"/api/admin/v1/inventory/stocks?keyword={offer}")["items"]), 30, "建库存行")
+        a.post(f"/api/admin/v1/product-reviews/offers/{offer}/content-review", {"approve": True})
+        a.post("/api/admin/v1/prices/changes", {
+            "requestId": str(uuid.uuid4()), "reason": "cn-site demo",
+            "items": [{"offerId": offer, "type": "REGULAR", "amount": {"amount": price, "currency": "CNY"}}],
+        })
+        return offer
+
+    def set_cooling(self, minutes):
+        s = self.admin.get("/api/admin/v1/fulfillment/settings")
+        if self.original_setting is None:
+            self.original_setting = s
+        self.admin.put("/api/admin/v1/fulfillment/settings", {
+            "autoLabelEnabled": True, "coolingMinutes": minutes, "labelMode": s["labelMode"], "shipTrigger": s["shipTrigger"],
+            "showTrackingBeforePickup": s["showTrackingBeforePickup"], "version": s["version"],
+        })
+
+    def restore_cooling(self):
+        if self.original_setting is None:
+            return
+        o, s = self.original_setting, self.admin.get("/api/admin/v1/fulfillment/settings")
+        self.admin.put("/api/admin/v1/fulfillment/settings", {
+            "autoLabelEnabled": o["autoLabelEnabled"], "coolingMinutes": o["coolingMinutes"], "labelMode": o["labelMode"],
+            "shipTrigger": o["shipTrigger"], "showTrackingBeforePickup": o["showTrackingBeforePickup"], "version": s["version"],
+        })
+        print(f"  发货设置已恢复（冷静期 {o['coolingMinutes']} 分钟）")
+
+    # ------------------------------------------------ 买家
+
+    def new_buyer(self):
+        self.step("买家：手机号验证码登录（阿里云短信模拟服务），杭州西湖区收货地址")
+        phone = f"139{random.randint(0, 99_999_999):08d}"
+        sent = self.buyer.post("/api/buyer/v1/auth/otp/send", {"phone": phone})
+
+        def code():
+            for m in mock(self.args.sms, "GET", f"/_mock/messages?phone={phone}").get("messages") or []:
+                hit = re.search(r'"code"\s*:\s*"(\d{6})"', m.get("templateParam") or m.get("TemplateParam") or "")
+                if hit:
+                    return hit.group(1)
+            return None
+
+        c = self.wait(code, 30, "验证码短信")
+        r = self.buyer.post("/api/buyer/v1/auth/otp/verify", {"challengeId": sent["challengeId"], "phone": f"+86{phone}", "code": c})
+        self.check("手机号验证码注册", True, r.get("newlyRegistered"))
+        self.buyer.post("/api/buyer/v1/addresses", {
+            "address": {"receiverName": "演示买家", "phone": phone, "country": "CN", "line1": "文三路 90 号", "postalCode": "310000",
+                        "regionCode": "330106"},
+            "verified": False, "isDefault": True,
+        })
+        print(f"  买家 {phone[:3]}****{phone[-4:]}")
+
+    def submit(self, label: str):
+        b = self.buyer
+        b.post("/api/buyer/v1/cart/items", {"offerId": self.kettle, "quantity": "1"})
+        cart = b.get("/api/buyer/v1/cart")
+        ids = [c["data"]["cartItemId"] for c in cart["components"].values() if c.get("type") == "line"]
+        page = b.post("/api/buyer/v1/checkout/sessions", {"source": "FROM_CART", "cartItemIds": ids})
+        s = page["components"]["summary"]["data"]
+        token = page["components"]["submitBar"]["data"]["submitToken"]
+        print(f"  [{label}] 结算：商品 {s['itemAmount']['amount']}，运费 {(s.get('freight') or {}).get('amount')}，应付 {s['payAmount']['amount']} {s['payAmount']['currency']}")
+        r = b.post(f"/api/buyer/v1/checkout/sessions/{page['sid']}/submit", {
+            "expectVersion": page["version"], "submitToken": token, "expectedPayAmount": s["payAmount"],
+            "paymentMethod": {"methodType": "WECHAT_PAY"},
+        })
+        if r and "order" in r and "status" in r:  # 异步提交：轮询结果
+            r = self.wait(lambda: (lambda x: x.get("order") if x.get("status") not in ("PENDING", "PROCESSING") else None)(
+                b.get(f"/api/buyer/v1/checkout/submit-results/{token}")) or r.get("order"), 60, "提交结果")
+        action = r.get("nextAction") or {}
+        self.check(f"[{label}] 收银台下发微信扫码链接", "QR_CODE", action.get("type"))
+        txn = action["value"].rsplit("pr=", 1)[-1]
+        self.check(f"[{label}] 扫码链接", "weixin://wxpay/bizpayurl", action["value"].split("?")[0])
+        return r["parentOrderNo"], r["orderNos"][0], txn, s["payAmount"]["amount"]
+
+    def pay(self, label, parent, order, txn):
+        paid = mock(self.args.wechatpay, "POST", f"/_mock/transactions/{txn}/pay")
+        self.check(f"[{label}] 支付成功回调（加密、平台签名）送达网关", True, paid["notification"].get("delivered"))
+        self.wait(lambda: self.admin.get(f"/api/admin/v1/orders/{order}")["status"] == "WAIT_SHIP", 60, "订单待发货")
+        res = self.buyer.get(f"/api/buyer/v1/orders/parents/{parent}/payment-result")
+        self.check(f"[{label}] 支付结果页", "SUCCEEDED", res.get("status"))
+        self.check(f"[{label}] 支付流水", "SUCCEEDED", self.scalar(f"SELECT status FROM pay_transaction WHERE txn_no = '{self.q(txn)}'"))
+
+    def package(self, order):
+        for p in self.admin.get(f"/api/admin/v1/fulfillment/orders/{order}/packages"):
+            if p.get("direction") == "OUTBOUND" and p.get("trackingNo"):
+                return p
+        return None
+
+    def ship(self, order):
+        self.step("履约：自动打单（快递鸟 1007）→ 扫码出库 → 揽收、签收推送")
+        pkg = self.wait(lambda: self.package(order), 5 * 60, "自动打单", interval=10)
+        tracking = pkg["trackingNo"]
+        self.check("快递鸟顺丰运单号", "SF…", tracking, tracking.startswith("SF"))
+        kd = [o for o in mock(self.args.kdniao, "GET", "/_mock/orders").get("orders", []) if o.get("logisticCode") == tracking]
+        self.check("快递鸟模拟服务收到电子面单请求", 1, len(kd))
+        scan = self.admin.post("/api/admin/v1/fulfillment/outbound/scan", {"trackingNo": tracking})
+        self.check("扫码出库：包裹全部出库", True, scan.get("allShipped"))
+        self.wait(lambda: self.admin.get(f"/api/admin/v1/orders/{order}")["status"] == "SHIPPED", 60, "订单已发货")
+        for state in ("1", "3"):
+            r = mock(self.args.kdniao, "POST", f"/_mock/tracks/{tracking}/advance?state={state}")
+            self.check(f"轨迹推送 state={state} 平台应答", True, (r.get("push") or {}).get("success", r.get("success")))
+        self.wait(lambda: self.scalar(f"SELECT delivered_at IS NOT NULL FROM trade_order WHERE order_no = '{self.q(order)}'") == "1", 90, "签收")
+        self.check("签收：订单 delivered_at 已记录", "是", "是")
+        uploads = mock(self.args.wechatpay, "GET", "/_mock/shipping").get("uploads", [])
+        print(f"  小程序发货信息录入：{len(uploads)} 条（网页扫码单不上传，属预期）")
+
+    def cancel_refund(self, parent, order, txn, amount):
+        self.step("另一单：付款后买家取消 → 微信退款（先 PROCESSING，约 3 秒后 SUCCESS 回调）")
+        self.buyer.post(f"/api/buyer/v1/orders/{order}/cancel", {"reason": "不想要了"})
+        refund = self.wait(lambda: next((r for r in mock(self.args.wechatpay, "GET", "/_mock/orders").get("refunds", [])
+                                         if r["out_trade_no"] == txn), None), 120, "微信退款请求")
+        self.check("退款金额（分）", int(round(float(amount) * 100)), refund["amount"]["refund"])
+        self.wait(lambda: any(n["eventType"] == "REFUND.SUCCESS" and n.get("ref") == refund["out_refund_no"] and n.get("delivered")
+                              for n in mock(self.args.wechatpay, "GET", "/_mock/notifications")["notifications"]), 60, "退款成功回调")
+        self.check("REFUND.SUCCESS 回调送达网关", True, True)
+        self.wait(lambda: self.scalar(f"SELECT status FROM refund_order WHERE order_no = '{self.q(order)}' ORDER BY created_at DESC LIMIT 1") == "SUCCEEDED",
+                  90, "平台退款单成功")
+        self.check("平台退款单", "SUCCEEDED", self.scalar(f"SELECT status FROM refund_order WHERE order_no = '{self.q(order)}' ORDER BY created_at DESC LIMIT 1"))
+        self.check("订单状态", "CANCELLED", self.admin.get(f"/api/admin/v1/orders/{order}")["status"])
+
+    def bill(self):
+        self.step("微信交易账单（北京时间今天，模拟服务生成）")
+        today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))
+        rows = mock(self.args.wechatpay, "GET", "/_mock/orders")
+        print(f"  今天模拟服务里的订单 {len(rows['orders'])}、退款 {len(rows['refunds'])}；平台按 bill-ready-hour 次日拉 {today} 的账单对账（本演示不等）")
+
+    def run(self):
+        self.preflight()
+        self.admin_login()
+        self.setup_catalog()
+        self.set_cooling(1)
+        try:
+            self.new_buyer()
+            self.step("A 单：微信扫码付款")
+            pa, oa, ta, _ = self.submit("A")
+            self.pay("A", pa, oa, ta)
+            self.step("B 单：微信扫码付款")
+            pb, ob, tb, amount_b = self.submit("B")
+            self.pay("B", pb, ob, tb)
+            self.cancel_refund(pb, ob, tb, amount_b)
+            self.ship(oa)
+            self.bill()
+        finally:
+            self.restore_cooling()
+        failed = [c for c in self.checks if not c[3]]
+        print(f"\n结果：{len(self.checks) - len(failed)} / {len(self.checks)} 通过")
+        return 1 if failed else 0
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--buyer", default="http://localhost:9010")
+    p.add_argument("--admin", default="http://localhost:9011")
+    p.add_argument("--wechatpay", default="http://localhost:22120")
+    p.add_argument("--kdniao", default="http://localhost:22122")
+    p.add_argument("--sms", default="http://localhost:22121")
+    args = p.parse_args()
+    try:
+        sys.exit(Demo(args).run())
+    except DemoError as e:
+        print(f"\n[ABORT] {e}", flush=True)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
