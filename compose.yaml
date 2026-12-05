@@ -519,6 +519,22 @@ services:
     ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${ALIYUN_SMS_MOCK_HOST_PORT:-12121}:12121"]
     mem_limit: ${ALIYUN_SMS_MOCK_MEM_LIMIT:-96m}
 
+  # 快递鸟本地模拟服务（deploy/docker/kdniao-mock，Node 标准库；中国站 C5-1b，cn-#50）：中国站 staging 的物流连接 kdniao-sf 经 KDNIAO_BASE_URL 对接它
+  # （打单、面单 PDF、取消、轨迹订阅与查询），按文档算法验 DataSign；POST /_mock/tracks/<运单号>/advance 推进轨迹并推送到平台 webhook。profile cn-mocks。
+  # ApiKey 是部署脚本首次部署时随机生成的模拟值（secrets 文件），不是快递鸟凭证。切换真实快递鸟见 docs/runbook/cn-kdniao.md
+  kdniao-mock:
+    restart: unless-stopped
+    profiles: [cn-mocks]
+    image: shop-kdniao-mock:local
+    build:
+      context: deploy/docker/kdniao-mock
+    environment:
+      KDNIAO_MOCK_API_KEY: ${KDNIAO_MOCK_API_KEY:-}
+      KDNIAO_MOCK_EBUSINESS_ID: ${KDNIAO_MOCK_EBUSINESS_ID:-}
+      KDNIAO_MOCK_PUSH_URL: ${KDNIAO_MOCK_PUSH_URL:-http://gateway:8000/webhooks/logistics/kdniao/kdniao-sf}
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${KDNIAO_MOCK_HOST_PORT:-12122}:12122"]
+    mem_limit: ${KDNIAO_MOCK_MEM_LIMIT:-96m}
+
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:
     <<: *backend
