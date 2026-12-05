@@ -53,13 +53,14 @@ UAT E19：状态只在内存时，每次部署重建容器都会清空，渠道�
 | `POST /v1/notifications/verify-webhook-signature` | 验签（见下文），返回 `{"verification_status":"SUCCESS"\|"FAILURE"}` |
 | `GET /v1/notifications/webhooks-events` | 事件补拉：`start_time` / `end_time` / `event_type` / `page_size`（≤ 300），按创建时间倒序，`links[rel=next]` 翻页 |
 | `GET /v1/reporting/transactions` | Transaction Search：`start_date` / `end_date`（ISO 8601，接受 `+0000` 写法，跨度 ≤ 31 天）、`page_size`（≤ 500）、`page`；返回 `transaction_details[].transaction_info` 与 `total_pages` |
+| `GET /v1/customer/disputes?disputed_transaction_id=` | 按收款号列出争议（对账用） |
 | `GET /v1/customer/disputes/:id` | 查询争议 |
 | `POST /v1/customer/disputes/:id/accept-claim` | 接受索赔：结案为 `ACCEPTED` 并投递 `CUSTOMER.DISPUTE.RESOLVED` |
 | `POST /v1/customer/disputes/:id/provide-evidence` | 提交证据（官方为 multipart，模拟服务只记录收到，不解析文件）：状态转 `UNDER_REVIEW` 并投递 `CUSTOMER.DISPUTE.UPDATED` |
 
 手续费按 PayPal 美国标准结账费率 3.49% + $0.49（四舍五入到分），便于断言：$100.00 → $3.98。
 
-交易明细（Transaction Search）的事件码：收款 `T0006`（`fee_amount` 为负数）、退款 `T1107`（金额为负，`paypal_reference_id` 为 capture id）、争议冻结 `T1110` / 释放 `T1111`、拒付扣回 `T1201`、提现到银行 `T0400`。
+交易明细（Transaction Search）的事件码：收款 `T0006`（`fee_amount` 为负数）、退款 `T1107`（金额为负，`paypal_reference_id` 为 capture id）、争议冻结 `T1110`（状态 P）/ 释放 `T1111`（状态 D）、拒付买家胜的扣回 `T1106` 与争议费 `T0114`（$15，只在冻结过的争议判 RESOLVED_BUYER_FAVOUR 时）、提现到银行 `T0400`（与沙箱 2026-12-04 核实的形态一致）。争议带 `fund_movements`：冻结 HOLD_PLACED，卖家胜 HOLD_RELEASED，买家胜 / 接受 DISPUTE_SETTLEMENT（买卖双方各一条），买家胜另加 DISPUTE_FEE。
 
 ## 可预测失败
 
@@ -85,7 +86,7 @@ UAT E19：状态只在内存时，每次部署重建容器都会清空，渠道�
 | `POST /_mock/captures/:id/age?days=N` | 把 capture 的时间往前拨 N 天（测超期退款） |
 | `POST /_mock/refunds/next?status=` | 设定下一笔退款结果（PENDING / FAILED / COMPLETED） |
 | `POST /_mock/refunds/:id/complete?status=COMPLETED\|FAILED` | 推进处理中的退款并投递对应事件 |
-| `POST /_mock/disputes` | 建争议：`{"capture_id", "reason", "stage": "INQUIRY"\|"CHARGEBACK"\|…, "amount": "10.00"}`；投递 `CUSTOMER.DISPUTE.CREATED`。正式阶段（非 INQUIRY）同时记一条 T1110 冻结明细 |
+| `POST /_mock/disputes` | 建争议：`{"capture_id", "reason", "stage": "INQUIRY"\|"CHARGEBACK"\|…, "amount": "10.00"}`；投递 `CUSTOMER.DISPUTE.CREATED`。正式阶段（非 INQUIRY）同时记一条 T1110 冻结明细（状态 P）和 HOLD_PLACED |
 | `POST /_mock/disputes/:id/advance?stage=&status=&outcome=` | 推进争议：改阶段 / 状态投递 `CUSTOMER.DISPUTE.UPDATED`；带 `outcome`（RESOLVED_SELLER_FAVOUR、RESOLVED_BUYER_FAVOUR、ACCEPTED 等）结案并投递 `CUSTOMER.DISPUTE.RESOLVED` |
 | `POST /_mock/payouts?amount=` | 记一条提现到银行明细（T0400），日对账 PAYOUT 用 |
 | `GET /_mock/webhooks` | 最近 50 次投递（事件 id、类型、状态码或错误）；`?full=1` 另带原始请求头与请求体，测试与演示据此重放 |

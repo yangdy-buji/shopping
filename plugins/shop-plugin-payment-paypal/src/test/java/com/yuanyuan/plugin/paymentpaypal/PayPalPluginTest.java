@@ -486,6 +486,47 @@ class PayPalPluginTest {
                 .contains("end_date=2026-11-21T00%3A00%3A00%2B0000");
     }
 
+    /** 争议结案的 T1106 + T0114 按收款号查出争议后合成一条 DISPUTE 明细；查不到争议时逐笔记 ADJUSTMENT（2026-12-04 沙箱核实的形态）。 */
+    @Test
+    void disputeSettlementLinesAreMergedUnderTheDisputeFoundByCapture() {
+        String line = "{\"transaction_info\":{\"transaction_id\":\"%s\",\"transaction_event_code\":\"%s\","
+                + "\"paypal_reference_id\":\"%s\",\"transaction_initiation_date\":\"2026-12-04T14:58:35+0000\","
+                + "\"transaction_amount\":{\"currency_code\":\"USD\",\"value\":\"%s\"},\"transaction_status\":\"%s\"}}";
+        routes.put(
+                "GET /v1/reporting/transactions",
+                ex -> new Reply(
+                        200,
+                        "{\"transaction_details\":["
+                                + String.join(
+                                        ",",
+                                        line.formatted("FEE1", "T0114", "CAP1", "-15.00", "S"),
+                                        line.formatted("REV1", "T1106", "CAP1", "-134.45", "S"),
+                                        line.formatted("HOLD1", "T1111", "CAP1", "134.45", "D"),
+                                        line.formatted("REV2", "T1106", "CAP2", "-20.00", "S"))
+                                + "],\"total_pages\":1}"));
+        routes.put(
+                "GET /v1/customer/disputes",
+                ex -> new Reply(
+                        200,
+                        ex.getRequestURI().getQuery().contains("disputed_transaction_id=CAP1")
+                                ? "{\"items\":[{\"dispute_id\":\"PP-R-1\",\"dispute_life_cycle_stage\":\"CHARGEBACK\","
+                                        + "\"dispute_amount\":{\"currency_code\":\"USD\",\"value\":\"134.45\"}}]}"
+                                : "{\"items\":[]}"));
+
+        var lines = reconciliation()
+                .fetchSettlement(ctx, java.time.LocalDate.of(2026, 12, 4))
+                .lines();
+
+        assertThat(lines).hasSize(2);
+        assertThat(lines.get(0).type()).isEqualTo("DISPUTE");
+        assertThat(lines.get(0).channelRef()).isEqualTo("PP-R-1");
+        assertThat(lines.get(0).balanceTxnId()).isEqualTo("PP-R-1:fee");
+        assertThat(lines.get(0).gross()).isEqualTo(Money.usd("-134.45"));
+        assertThat(lines.get(0).fee()).isEqualTo(Money.usd("15.00"));
+        assertThat(lines.get(1).type()).isEqualTo("ADJUSTMENT");
+        assertThat(lines.get(1).channelRef()).isEqualTo("REV2");
+    }
+
     @Test
     void webhookBodyMustBeExactlyOneJsonObjectBeforeItIsSplicedIntoTheVerifyRequest() {
         routes.put(

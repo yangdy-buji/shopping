@@ -308,6 +308,34 @@ test('争议：创建（正式）→ 更新 → 结案；问询阶段；接受�
   assert.equal(got.data.dispute_outcome.outcome_code, 'ACCEPTED');
 });
 
+test('争议资金：冻结 T1110 为 P、卖家胜释放（HOLD_RELEASED）、买家胜扣回 T1106 + 争议费 T0114；按收款号查争议', async () => {
+  const t = await token();
+  const start = new Date(Date.now() - 60000).toISOString();
+  const settle = async (outcome) => {
+    const o = await newOrder(t, '30.00');
+    await call('POST', `/_mock/orders/${o.id}/approve`);
+    const cap = (await call('POST', `/v2/checkout/orders/${o.id}/capture`, { token: t, body: {} })).data.purchase_units[0].payments.captures[0];
+    const d = (await call('POST', '/_mock/disputes', { body: { capture_id: cap.id, stage: 'CHARGEBACK' } })).data.dispute;
+    assert.deepEqual(d.fund_movements.map((f) => f.reason), ['HOLD_PLACED']);
+    const r = (await call('POST', `/_mock/disputes/${d.dispute_id}/advance?outcome=${outcome}`)).data.dispute;
+    return { cap, r };
+  };
+  const won = await settle('RESOLVED_SELLER_FAVOUR');
+  assert.deepEqual(won.r.fund_movements.map((f) => `${f.party}:${f.type}:${f.reason}`), ['SELLER:DEBIT:HOLD_PLACED', 'SELLER:CREDIT:HOLD_RELEASED']);
+  const lost = await settle('RESOLVED_BUYER_FAVOUR');
+  assert.deepEqual(lost.r.fund_movements.map((f) => `${f.party}:${f.reason}`), ['SELLER:HOLD_PLACED', 'BUYER:DISPUTE_SETTLEMENT', 'SELLER:DISPUTE_SETTLEMENT', 'SELLER:DISPUTE_FEE']);
+
+  const end = new Date(Date.now() + 60000).toISOString();
+  const rows = (await call('GET', `/v1/reporting/transactions?start_date=${encodeURIComponent(start)}&end_date=${encodeURIComponent(end)}&fields=all&page_size=500`, { token: t })).data.transaction_details.map((x) => x.transaction_info);
+  const of = (cap) => rows.filter((x) => x.paypal_reference_id === cap.id).map((x) => `${x.transaction_event_code}:${x.transaction_status}`);
+  assert.deepEqual(of(won.cap).sort(), ['T1110:P', 'T1111:D']);
+  assert.deepEqual(of(lost.cap).sort(), ['T0114:S', 'T1106:S', 'T1110:P', 'T1111:D']);
+
+  const list = await call('GET', `/v1/customer/disputes?disputed_transaction_id=${lost.cap.id}`, { token: t });
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.data.items.map((x) => x.dispute_id), [lost.r.dispute_id]);
+});
+
 test('Transaction Search：收款 T0006（手续费为负）、退款 T1107、争议冻结 T1110、提现 T0400；日期范围校验', async () => {
   const t = await token();
   await call('POST', '/_mock/payouts?amount=25.00');

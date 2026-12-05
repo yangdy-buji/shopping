@@ -547,15 +547,25 @@ export function createMockServer(options = {}) {
       dispute_channel: body.channel || (stage === 'CHARGEBACK' ? 'EXTERNAL' : 'INTERNAL'),
       seller_response_due_date: iso(Date.now() + 10 * 86400000),
       evidences: [],
+      fund_movements: [],
     };
     state.disputes.set(d.dispute_id, d);
-    if (stage !== 'INQUIRY') {
-      // 正式争议：PayPal 冻结争议金额（交易明细 T1110 争议调查冻结）
-      addTransaction({ transaction_id: ppId(), transaction_event_code: 'T1110', gross: -cents, fee: 0, status: 'S', paypal_reference_id: c.id });
-      d.held = true;
-    }
+    if (stage !== 'INQUIRY') placeHold(d, cents, c.id);
     return d;
   }
+
+  // 与沙箱一致（2026-12-04 裁决核实）：正式争议只冻结（T1110 状态 P、fund_movements HOLD_PLACED），钱没有离开账户
+  function placeHold(d, cents, captureId) {
+    addTransaction({ transaction_id: ppId(), transaction_event_code: 'T1110', gross: -cents, fee: 0, status: 'P', paypal_reference_id: captureId });
+    fundMove(d, 'SELLER', 'DEBIT', 'HOLD_PLACED', cents);
+    d.held = true;
+  }
+
+  function fundMove(d, party, type, reason, cents) {
+    (d.fund_movements ||= []).push({ party, amount: money(cents, d.dispute_amount.currency_code), initiated_time: iso(), type, reason });
+  }
+
+  const DISPUTE_FEE_CENTS = 1500;
 
   function advanceDispute(req, d, q) {
     const stage = q.get('stage');
@@ -569,21 +579,30 @@ export function createMockServer(options = {}) {
     const captureId = d.disputed_transactions[0].seller_transaction_id;
     if (stage) {
       d.dispute_life_cycle_stage = stage;
-      if (stage !== 'INQUIRY' && !d.held) {
-        addTransaction({ transaction_id: ppId(), transaction_event_code: 'T1110', gross: -cents, fee: 0, status: 'S', paypal_reference_id: captureId });
-        d.held = true;
-      }
+      if (stage !== 'INQUIRY' && !d.held) placeHold(d, cents, captureId);
     }
     if (outcome) {
       d.status = 'RESOLVED';
       d.dispute_outcome = { outcome_code: outcome, amount_refunded: outcome === 'RESOLVED_SELLER_FAVOUR' || outcome === 'CANCELED_BY_BUYER' || outcome === 'DENIED' ? money(0) : d.dispute_amount };
-      const buyerWins = ['RESOLVED_BUYER_FAVOUR', 'RESOLVED_WITH_PAYOUT', 'ACCEPTED'].includes(outcome);
+      // 卖家出钱：买家胜诉与卖家接受；RESOLVED_WITH_PAYOUT 由 PayPal 赔付买家，卖家不出钱
+      const sellerPays = ['RESOLVED_BUYER_FAVOUR', 'ACCEPTED'].includes(outcome);
+      const wasHeld = d.held;
       if (d.held) {
-        // 释放冻结（T1111），买家胜诉则正式扣回（T1201）
-        addTransaction({ transaction_id: ppId(), transaction_event_code: 'T1111', gross: cents, fee: 0, status: 'S', paypal_reference_id: captureId });
+        // 释放冻结（T1111 状态 D）
+        addTransaction({ transaction_id: ppId(), transaction_event_code: 'T1111', gross: cents, fee: 0, status: 'D', paypal_reference_id: captureId });
         d.held = false;
+        if (!sellerPays) fundMove(d, 'SELLER', 'CREDIT', 'HOLD_RELEASED', cents);
       }
-      if (buyerWins) addTransaction({ transaction_id: ppId(), transaction_event_code: 'T1201', gross: -cents, fee: 0, status: 'S', paypal_reference_id: captureId });
+      if (sellerPays) {
+        // 正式扣回（T1106 Payment reversal）；索赔阶段裁决买家胜另收争议费（T0114，沙箱 $15）
+        fundMove(d, 'BUYER', 'CREDIT', 'DISPUTE_SETTLEMENT', cents);
+        fundMove(d, 'SELLER', 'DEBIT', 'DISPUTE_SETTLEMENT', cents);
+        addTransaction({ transaction_id: ppId(), transaction_event_code: 'T1106', gross: -cents, fee: 0, status: 'S', paypal_reference_id: captureId });
+        if (wasHeld && outcome === 'RESOLVED_BUYER_FAVOUR') {
+          fundMove(d, 'SELLER', 'DEBIT', 'DISPUTE_FEE', DISPUTE_FEE_CENTS);
+          addTransaction({ transaction_id: ppId(), transaction_event_code: 'T0114', gross: -DISPUTE_FEE_CENTS, fee: 0, status: 'S', paypal_reference_id: captureId });
+        }
+      }
     } else if (status) {
       d.status = status;
     }
@@ -1043,6 +1062,14 @@ export function createMockServer(options = {}) {
     }
     if (req.method === 'GET' && path === '/v1/notifications/webhooks-events') return [200, listEvents(req, url)];
     if (req.method === 'GET' && path === '/v1/reporting/transactions') return [200, searchTransactions(url)];
+    if (req.method === 'GET' && path === '/v1/customer/disputes') {
+      // 列表只实现按收款号过滤（对账用它找 T1106 / T0114 所属的争议）
+      const capture = url.searchParams.get('disputed_transaction_id');
+      const items = [...state.disputes.values()]
+        .filter((d) => !capture || d.disputed_transactions[0].seller_transaction_id === capture)
+        .map((d) => publicDispute(req, d));
+      return [200, { items, links: [{ href: `${apiBase(req)}/v1/customer/disputes`, rel: 'self', method: 'GET' }] }];
+    }
     if (req.method === 'GET' && (r = m(/^\/v1\/customer\/disputes\/([A-Z0-9-]+)$/))) {
       const d = state.disputes.get(r[1]);
       if (!d) throw notFound();

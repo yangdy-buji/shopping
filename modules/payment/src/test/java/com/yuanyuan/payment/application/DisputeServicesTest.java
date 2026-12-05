@@ -225,6 +225,29 @@ class DisputeServicesTest {
         assertThat(row.status).isEqualTo("UNDER_REVIEW");
     }
 
+    /** PayPal 的形态（接入包 disputeFunds）：冻结给金额 0 的占位，不走兜底扣款；结案时扣回记 DISPUTE、争议费记 FEE（余额交易号 = 争议号:fee）。 */
+    @Test
+    void zeroFundsPlaceholderSkipsTheFallbackAndSettlementBooksLossAndFee() {
+        processor.onDispute(dispute(
+                "DISPUTE_FUNDS_WITHDRAWN",
+                "under_review",
+                List.of(new Data.Funds("dp_1:hold", Money.usd("0.00"), Money.usd("0.00")))));
+        assertThat(published.stream().filter(PayFlowRecorded.class::isInstance)).isEmpty();
+
+        when(disputes.countOpenByTxn("TXN1")).thenReturn(0);
+        processor.onDispute(dispute(
+                "DISPUTE_CLOSED",
+                "lost",
+                List.of(
+                        new Data.Funds("dp_1", Money.usd("-50.00"), Money.usd("0.00")),
+                        new Data.Funds("dp_1:fee", Money.usd("0.00"), Money.usd("15.00")))));
+        assertThat(published.stream()
+                        .filter(PayFlowRecorded.class::isInstance)
+                        .map(e -> ((PayFlowRecorded) e).type() + ":" + ((PayFlowRecorded) e).direction()))
+                .containsExactly("DISPUTE:-1", "FEE:-1");
+        assertThat(row.status).isEqualTo("LOST");
+    }
+
     @Test
     void inquiryClosedPublishesNothing() {
         row.inquiry = true;
