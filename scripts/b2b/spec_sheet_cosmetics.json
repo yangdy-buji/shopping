@@ -1,7 +1,12 @@
 {
-  "_comment": "化妆品规格表导入清单（变更 b2b-#44）。规格表只给事实（品名、成分、尺寸、条码、装箱、底价），这里给系列分组、站点文案（中英，按美国市场收敛宣称）、变体名与图片角色。价格不在这里，运行时从规格表读。图片按 工作表 / 行 / 表内图片文件名 引用；crop 是按像素横向裁出一款（[x0, x1]，整高）。对照依据见 docs/plans/b2b-cosmetics-import.md 附录 A。",
+  "_comment": "化妆品规格表导入清单（变更 b2b-#44）。规格表只给事实（品名、成分、尺寸、条码、装箱、底价），这里给系列分组、站点文案（中英，按美国市场收敛宣称）、变体名与图片角色。价格不在这里，运行时从规格表读。图片按 工作表 / 行 / 表内图片文件名 引用；crop 是按像素横向裁出一款（[x0, x1]，整高）。对照依据见 docs/plans/b2b-cosmetics-import.md 附录 A。 canvas：展示图与款式图统一排到白底方图上（去白边、居中、小图最多放大 4 倍，需要 Pillow）；系列的 cover.images 是合影主图（几款等高并排，scale 是相对大小），排在展示图最前。",
   "workbook": "Specification form -Manuka Bee&Sregluar&Lumitrail.xlsx",
   "cutDir": "三款切图",
+  "canvas": {
+    "size": 1200,
+    "margin": 0.07,
+    "maxUpscale": 4
+  },
   "category": {
     "slug": "cosmetics",
     "sort": 6,
@@ -242,7 +247,38 @@
             "image": "image3.jpeg"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Manuka Bee",
+            "row": 12,
+            "image": "image1.png",
+            "crop": [
+              740,
+              1840
+            ]
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 13,
+            "image": "image2.jpeg",
+            "crop": [
+              150,
+              414
+            ]
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 14,
+            "image": "image3.jpeg",
+            "crop": [
+              90,
+              416
+            ]
+          }
+        ]
+      }
     },
     {
       "ref": "MB-02",
@@ -384,7 +420,21 @@
             ]
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Manuka Bee",
+            "row": 15,
+            "image": "image7.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 16,
+            "image": "image6.png"
+          }
+        ]
+      }
     },
     {
       "ref": "MB-03",
@@ -494,7 +544,26 @@
             "image": "image11.png"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Manuka Bee",
+            "row": 17,
+            "image": "image9.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 18,
+            "image": "image10.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 19,
+            "image": "image11.png"
+          }
+        ]
+      }
     },
     {
       "ref": "MB-04",
@@ -591,7 +660,21 @@
             "image": "image12.png"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Manuka Bee",
+            "row": 20,
+            "image": "image13.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 21,
+            "image": "image12.png"
+          }
+        ]
+      }
     },
     {
       "ref": "MB-05",
@@ -1032,7 +1115,26 @@
             "image": "image25.png"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Manuka Bee",
+            "row": 28,
+            "image": "image23.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 29,
+            "image": "image24.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 30,
+            "image": "image25.png"
+          }
+        ]
+      }
     },
     {
       "ref": "MB-10",
@@ -1312,7 +1414,26 @@
             "image": "image32.jpeg"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Manuka Bee",
+            "row": 34,
+            "image": "image33.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 35,
+            "image": "image31.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 36,
+            "image": "image32.jpeg"
+          }
+        ]
+      }
     },
     {
       "ref": "MB-12",
@@ -1510,7 +1631,21 @@
             "image": "image37.png"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Manuka Bee",
+            "row": 40,
+            "image": "image36.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 41,
+            "image": "image37.png"
+          }
+        ]
+      }
     },
     {
       "ref": "MB-14",
@@ -1651,7 +1786,36 @@
             "image": "image43.png"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Manuka Bee",
+            "row": 47,
+            "image": "image39.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 48,
+            "image": "image40.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 49,
+            "image": "image41.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 50,
+            "image": "image42.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 51,
+            "image": "image43.png"
+          }
+        ]
+      }
     },
     {
       "ref": "MB-15",
@@ -1756,7 +1920,26 @@
             "image": "image46.png"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Manuka Bee",
+            "row": 52,
+            "image": "image44.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 53,
+            "image": "image45.png"
+          },
+          {
+            "sheet": "Manuka Bee",
+            "row": 54,
+            "image": "image46.png"
+          }
+        ]
+      }
     },
     {
       "ref": "SR-01",
@@ -1843,7 +2026,22 @@
             "image": "image54.png"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Sregular",
+            "row": 9,
+            "image": "image49.png"
+          },
+          {
+            "sheet": "Sregular",
+            "row": 17,
+            "image": "image54.png",
+            "scale": 0.82
+          }
+        ]
+      }
     },
     {
       "ref": "SR-02",
@@ -1930,7 +2128,22 @@
             "image": "image55.png"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Sregular",
+            "row": 10,
+            "image": "image48.png"
+          },
+          {
+            "sheet": "Sregular",
+            "row": 15,
+            "image": "image55.png",
+            "scale": 0.82
+          }
+        ]
+      }
     },
     {
       "ref": "SR-03",
@@ -2017,7 +2230,22 @@
             "image": "image53.png"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Sregular",
+            "row": 11,
+            "image": "image47.png"
+          },
+          {
+            "sheet": "Sregular",
+            "row": 16,
+            "image": "image53.png",
+            "scale": 0.82
+          }
+        ]
+      }
     },
     {
       "ref": "SR-04",
@@ -2104,7 +2332,22 @@
             "image": "image56.png"
           }
         }
-      ]
+      ],
+      "cover": {
+        "images": [
+          {
+            "sheet": "Sregular",
+            "row": 12,
+            "image": "image50.png"
+          },
+          {
+            "sheet": "Sregular",
+            "row": 18,
+            "image": "image56.png",
+            "scale": 0.82
+          }
+        ]
+      }
     },
     {
       "ref": "SR-05",

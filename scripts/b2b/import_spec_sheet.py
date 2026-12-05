@@ -17,7 +17,7 @@
 否则不提交（防止串行、漏行）。裁图与 gif 转 png 用 macOS 的 sips。
 商品 key：13 位且校验位正确的 EAN-13 用条码，否则用 表名-行号（如 manukabee-40）。
 地址与凭据只从环境变量读取，不打印、不落文件；可选 B2B_IMPORT_CA_FILE（自签名证书）。
-退出码：0 成功（含待补事项）；1 接口出错或发布失败；2 参数、环境变量或清单与规格表对不上。只用标准库。
+退出码：0 成功（含待补事项）；1 接口出错或发布失败；2 参数、环境变量或清单与规格表对不上。不开 canvas 时只用标准库。
 """
 from __future__ import annotations
 
@@ -73,11 +73,12 @@ class ImageRef:
     row: int
     image: str
     crop: tuple[int, int] | None = None
+    scale: float = 1.0  # 只在合影里用：相对其他单品的大小
 
     @staticmethod
     def of(d: dict) -> "ImageRef":
         crop = d.get("crop")
-        return ImageRef(d["sheet"], int(d["row"]), d["image"], tuple(crop) if crop else None)
+        return ImageRef(d["sheet"], int(d["row"]), d["image"], tuple(crop) if crop else None, float(d.get("scale") or 1.0))
 
     def label(self) -> str:
         return f"{self.sheet}!R{self.row}/{self.image}" + (f"[{self.crop[0]}:{self.crop[1]}]" if self.crop else "")
@@ -94,10 +95,31 @@ class Prepared:
 class Images:
     """把清单里的图片引用变成要上传的字节：表内图片原样、裁图与 gif 用 sips 转成 png；按内容 sha256 去重。"""
 
-    def __init__(self, rows: dict[tuple[str, int], spec_sheet.SheetRow], work: Path):
+    def __init__(self, rows: dict[tuple[str, int], spec_sheet.SheetRow], work: Path, canvas: "Canvas | None" = None):
         self.rows = rows
         self.work = work
+        self.canvas = canvas
         self.cache: dict[str, Prepared] = {}
+
+    def display(self, ref: ImageRef) -> Prepared:
+        """展示图 / 款式图：清单开了 canvas 就排到统一的白底方图上，否则原样。"""
+        raw = self.sheet_image(ref)
+        if self.canvas is None:
+            return raw
+        key = "canvas:" + ref.label()
+        if key not in self.cache:
+            self.cache[key] = prepared(self.canvas.compose([(raw.data, 1.0)]), ".jpg", key)
+        return self.cache[key]
+
+    def lineup(self, refs: list[ImageRef], rows: int | None = None) -> Prepared:
+        """系列合影：几款单品等高排在一张白底方图上，作系列主图。"""
+        if self.canvas is None:
+            raise ManifestError("系列合影（cover）需要清单顶层的 canvas")
+        key = "lineup:" + "+".join(r.label() + (f"x{r.scale}" if r.scale != 1.0 else "") for r in refs) + f"/{rows}"
+        if key not in self.cache:
+            data = self.canvas.compose([(self.sheet_image(r).data, r.scale) for r in refs], rows)
+            self.cache[key] = prepared(data, ".jpg", key)
+        return self.cache[key]
 
     def sheet_image(self, ref: ImageRef) -> Prepared:
         key = ref.label()
@@ -174,6 +196,94 @@ def crop(src: Path, box: tuple[int, int], out: Path) -> bytes:
 def to_png(src: Path, out: Path) -> bytes:
     subprocess.run([_sips(), "-s", "format", "png", str(src), "--out", str(out)], check=True, capture_output=True)
     return out.read_bytes()
+
+
+
+@dataclass(frozen=True)
+class Canvas:
+    """统一画布：去掉白边 / 透明边后，把一张或几张图居中排到 size × size 的白底方图上（需要 Pillow）。
+
+    规格表里的图大小、比例、留白各不相同（94×275 的瓶子、3000×4000 里只占一小块的唇膏、带底色的窄条），
+    直接上站会参差不齐；统一画布后每张图都是同样的方形、同样的留白。小图最多放大 max_upscale 倍。
+    """
+
+    size: int = 1200
+    margin: float = 0.07
+    max_upscale: float = 3.0
+    gap: float = 0.04
+    white: int = 244
+
+    @staticmethod
+    def of(d: dict | None) -> "Canvas | None":
+        if not d:
+            return None
+        return Canvas(int(d.get("size", 1200)), float(d.get("margin", 0.07)), float(d.get("maxUpscale", 3.0)))
+
+    def trimmed(self, data: bytes):
+        """→（去边后的 RGB 图，四边是否都是白底）。透明处按白底算。"""
+        from PIL import Image, ImageChops
+        import io
+        im = Image.open(io.BytesIO(data))
+        im.load()
+        rgba = im.convert("RGBA")
+        flat = Image.new("RGB", rgba.size, (255, 255, 255))
+        flat.paste(rgba, mask=rgba.getchannel("A"))
+        # 非白像素 = 任一通道低于阈值
+        mask = ImageChops.invert(flat).convert("L").point(lambda v: 255 if v > 255 - self.white else 0)
+        box = mask.getbbox()
+        if box is None:
+            raise ManifestError("图片是全白的")
+        w, h = flat.size
+        on_white = box[0] > 0 and box[1] > 0 and box[2] < w and box[3] < h
+        return flat.crop(box), on_white
+
+    def compose(self, items: list[tuple[bytes, float]], rows: int | None = None) -> bytes:
+        """items：(图片字节, 相对大小)。同一行底部对齐、整体居中；行数不给时取能让单品最大的那个。"""
+        from PIL import Image, ImageDraw
+        import io
+        tiles = [(*self.trimmed(d), k) for d, k in items]
+        inner = self.size * (1 - 2 * self.margin)
+        gap = self.size * self.gap
+
+        def layout(n_rows: int):
+            per = -(-len(tiles) // n_rows)
+            lines = [tiles[i:i + per] for i in range(0, len(tiles), per)]
+            # 单位高度 1 时各图的宽高：高 = k，宽 = k × w / h
+            unit_w = max(sum(k * t.width / t.height for t, _, k in line) for line in lines)
+            unit_h = sum(max(k for _, _, k in line) for line in lines)
+            widest = max(len(line) for line in lines)
+            h = min((inner - gap * (widest - 1)) / unit_w, (inner - gap * (len(lines) - 1)) / unit_h,
+                    min(self.max_upscale * t.height / k for t, _, k in tiles))
+            return h, lines
+
+        options = [layout(r) for r in ([rows] if rows else range(1, len(tiles) + 1))]
+        h, lines = max(options, key=lambda o: o[0])
+        out = Image.new("RGB", (self.size, self.size), (255, 255, 255))
+        total_h = sum(max(k for _, _, k in line) * h for line in lines) + gap * (len(lines) - 1)
+        y = (self.size - total_h) / 2
+        for line in lines:
+            line_h = max(k for _, _, k in line) * h
+            sized = []
+            for t, on_white, k in line:
+                th = max(1, round(k * h))
+                tw = max(1, round(t.width * th / t.height))
+                sized.append((t.resize((tw, th), Image.LANCZOS), on_white))
+            x = (self.size - sum(t.width for t, _ in sized) - gap * (len(sized) - 1)) / 2
+            for t, on_white in sized:
+                pos = (round(x), round(y + line_h - t.height))
+                if on_white:
+                    out.paste(t, pos)
+                else:
+                    # 自带底色的图（没有白边可去）加圆角，像一张卡片放在白底上
+                    mask = Image.new("L", t.size, 0)
+                    ImageDraw.Draw(mask).rounded_rectangle((0, 0, t.width - 1, t.height - 1),
+                                                           radius=round(min(t.size) * 0.06), fill=255)
+                    out.paste(t, pos, mask)
+                x += t.width + gap
+            y += line_h + gap
+        buf = io.BytesIO()
+        out.save(buf, "JPEG", quality=92, optimize=True)
+        return buf.getvalue()
 
 
 # ------------------------------------------------------------------ 取值
@@ -421,15 +531,18 @@ def packaging_for(s: dict, variants: list[Variant]) -> dict:
     for v in variants:
         en, zh = pack_lines(v)
         groups.setdefault((tuple(en), tuple(zh)), []).append(v)
-    out_en, out_zh = [], []
+    labelled = []
     for (en, zh), vs in groups.items():
-        if len(groups) > 1:
-            label_en = ", ".join(v.name["en"] for v in vs)
-            label_zh = "、".join(v.name["zh"] for v in vs)
-            en = tuple(f"{label_en}: {x}" for x in en)
-            zh = tuple(f"{label_zh}：{x}" for x in zh)
-        out_en += en
-        out_zh += zh
+        labelled.append((", ".join(v.name["en"] for v in vs), "、".join(v.name["zh"] for v in vs), en, zh))
+    if len(groups) == 1:
+        out_en, out_zh = list(labelled[0][2]), list(labelled[0][3])
+    else:
+        # 几组装箱不同：每组一行（中包与外箱并在一起）；有一组并起来放不下，就全部仍然中包、外箱各一行
+        out_en = [f"{le}: {'; '.join(en)}" for le, _, en, _ in labelled if en]
+        out_zh = [f"{lz}：{'；'.join(zh)}" for _, lz, _, zh in labelled if zh]
+        if max((len(x) for x in out_en + out_zh), default=0) > LIST_ITEM:
+            out_en = [f"{le}: {x}" for le, _, en, _ in labelled for x in en]
+            out_zh = [f"{lz}：{x}" for _, lz, _, zh in labelled for x in zh]
     for text in out_en + out_zh:
         if len(text) > LIST_ITEM:
             raise ManifestError(f"{s['ref']}：包装一行超过 {LIST_ITEM} 字：{text[:40]}…")
@@ -514,7 +627,13 @@ def build(manifest: dict, sheets: list[spec_sheet.Sheet], cut_dir: Path | None, 
           only: set[str] | None = None) -> Built:
     by_name = {s.name: s for s in sheets}
     rows = {(r.sheet, r.row): r for s in sheets for r in s.rows}
-    images = Images(rows, work)
+    try:
+        canvas = Canvas.of(manifest.get("canvas"))
+        if canvas:
+            import PIL  # noqa: F401
+    except ImportError as e:
+        raise ConfigError("清单开了 canvas（统一白底方图），需要 Pillow：pip install pillow") from e
+    images = Images(rows, work, canvas)
     built = Built(request={})
     used: dict[tuple[str, int], str] = {}
 
@@ -545,7 +664,9 @@ def build(manifest: dict, sheets: list[spec_sheet.Sheet], cut_dir: Path | None, 
         if only and ref not in only:
             continue
         notes = built.notes
-        media = [images.sheet_image(ImageRef.of(m)) for m in s["media"]]
+        media = [images.display(ImageRef.of(m)) for m in s["media"]]
+        if s.get("cover"):
+            media.insert(0, images.lineup([ImageRef.of(m) for m in s["cover"]["images"]], s["cover"].get("rows")))
         media = list({p.sha256: p for p in media}.values())
         if len(media) > MAX_MEDIA:
             raise ManifestError(f"{ref}：展示图超过 {MAX_MEDIA} 张")
@@ -563,7 +684,7 @@ def build(manifest: dict, sheets: list[spec_sheet.Sheet], cut_dir: Path | None, 
                 raise ManifestError(f"{ref}：详情长图超过 {MAX_DETAIL} 张")
         products = []
         for v in variants:
-            p_img = images.sheet_image(v.image) if v.image else None
+            p_img = images.display(v.image) if v.image else None
             net = net_content(v.row)
             key = product_key(v.row)
             if not gtin(v.row) and v.row.values.get("item.barcode"):
@@ -684,6 +805,17 @@ def write_mapping(path: Path, built: Built) -> None:
         w.writerows(built.mapping)
 
 
+def write_images(directory: Path, built: Built) -> None:
+    """每个系列的展示图（m 序号）与款式图（v 序号）按上传的字节写出来，供上传前人工看一遍。"""
+    directory.mkdir(parents=True, exist_ok=True)
+    for l in built.request["listings"]:
+        shots = [(f"m{i + 1}", m) for i, m in enumerate(l["media"])]
+        shots += [(f"v{i + 1}", p["image"]) for i, p in enumerate(l["products"]) if p["image"]]
+        for tag, obj in shots:
+            p = built.images[obj["sha256"]]
+            (directory / f"{l['refNo']}-{tag}{p.ext}").write_bytes(p.data)
+
+
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--specs-dir", required=True, help="规格表与切图所在目录（只读）")
@@ -694,6 +826,7 @@ def parse_args(argv=None):
     p.add_argument("--publish", action="store_true", help="导入后对导入的草稿调普通发布接口")
     p.add_argument("--overwrite-manual", action="store_true", help="后台人工改过的也覆盖（默认不覆盖，进待补）")
     p.add_argument("--mapping-out", help="把 系列 / 款式 / 行 / 图片 sha256 对照写成 CSV（不含价格）")
+    p.add_argument("--images-out", help="--check 时把每个系列要上传的展示图与款式图写到这个目录（上传前先看一遍）")
     p.add_argument("--request-out", help="--check 时把请求 JSON 写到这里（含底价，只放本机缓存目录）")
     args = p.parse_args(argv)
     if args.publish and (args.dry_run or args.check):
@@ -723,6 +856,8 @@ def main(argv=None, env=None, out=None) -> int:
                     Path(args.request_out).write_text(json.dumps(built.request, ensure_ascii=False, indent=1))
                 if args.mapping_out:
                     write_mapping(Path(args.mapping_out).expanduser(), built)
+                if args.images_out:
+                    write_images(Path(args.images_out).expanduser(), built)
                 print(f"清单核对通过：{len(built.request['listings'])} 个系列，"
                       f"{sum(len(l['products']) for l in built.request['listings'])} 个款式", file=out)
                 return 0
