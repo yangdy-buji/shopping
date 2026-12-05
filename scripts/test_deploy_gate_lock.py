@@ -116,6 +116,26 @@ class GateLockTest(unittest.TestCase):
         p.wait(timeout=10)
         self.assertEqual(out.read_text().split(), [str(p.pid), "1", str(p.pid)])
 
+    def test_env_file_gate_lock_is_used_when_caller_sets_none(self):
+        # 中国站 staging 在 m6 上与 m6 门禁共用 ~/gate/lock（env 文件 DEPLOY_GATE_LOCK，cn-#50）：等的是 $HOME/gate/lock，不是缺省的 /tmp 锁。
+        # 用持锁的存活进程挡住，确认在等那把锁后终止（不让它真的部署）
+        lock = self.dir / "gate" / "lock"
+        lock.mkdir(parents=True)
+        holder = subprocess.Popen(["sleep", "60"])
+        self.holders.append(holder)
+        (lock / "pid").write_text(f"{holder.pid}\n")
+        env = dict(self.env, DEPLOY_ENV="cn-staging", SHOP_REMOTE_DEPLOY="1")
+        del env["SHOP_GATE_LOCK"]
+        p = subprocess.Popen(["bash", DEPLOY], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(1.0)
+            self.assertIsNone(p.poll(), "m6 门禁锁被占用时部署应等待")
+        finally:
+            p.send_signal(signal.SIGTERM)
+            _, err = p.communicate(timeout=10)
+        self.assertIn(f"等门禁锁 {lock}", err)
+        self.assertEqual((lock / "pid").read_text().strip(), str(holder.pid))
+
     def test_lock_held_by_deploy_matches_run_gate_pattern(self):
         # 取到锁之后命令行恢复为 bash scripts/deploy-dev-local.sh，门禁据此知道部署在进行（只会在锁上排队）
         self.assertIsNotNone(RUN_GATE_DEPLOY_PATTERN.search(f"bash {DEPLOY}"))

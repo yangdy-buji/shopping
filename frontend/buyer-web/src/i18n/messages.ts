@@ -1,5 +1,4 @@
 import enUS from "../../messages/en-US.json";
-import { DEFAULT_LOCALE } from "./config";
 
 export type Messages = typeof enUS;
 
@@ -16,7 +15,8 @@ export function mergeMessages(base: Tree, override: Tree): Tree {
 }
 
 export async function loadMessages(locale: string): Promise<Messages> {
-  if (locale === DEFAULT_LOCALE) return enUS;
+  // 英文是底本；中国站的站点默认语言是 zh-CN，不能按“默认语言”直接返回英文（cn-#50 部署时发现）
+  if (locale === "en-US") return enUS;
   const other = (await import(`../../messages/${locale}.json`)).default as Tree;
   return mergeMessages(enUS as Tree, other) as Messages;
 }

@@ -140,7 +140,15 @@ class ComposeMocksProfileTest(unittest.TestCase):
         for m in self.MOCKS:
             self.assertIn(f"\n  {m}:\n    restart: unless-stopped\n    profiles: [mocks]\n", compose, m)
             self.assertIn(f"    {m}:\n      condition: service_started\n      required: false\n", compose, m)
-        self.assertEqual(compose.count('ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:'), len(self.MOCKS))
+        self.assertEqual(compose.count('ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:'), len(self.MOCKS) + len(self.CN_MOCKS))
+
+    # 中国站的模拟服务（cn-#50）：profile cn-mocks，只在中国站部署（env 文件 SHOP_SITE=cn）启动，美国站的 --profile mocks 不带它们
+    CN_MOCKS = ["aliyun-sms-mock"]
+
+    def test_cn_mocks_have_their_own_profile(self):
+        compose = (ROOT / "compose.yaml").read_text()
+        for m in self.CN_MOCKS:
+            self.assertIn(f"\n  {m}:\n    restart: unless-stopped\n    profiles: [cn-mocks]\n", compose, m)
 
     def test_callbacks_and_public_pages_configurable(self):
         compose = (ROOT / "compose.yaml").read_text()

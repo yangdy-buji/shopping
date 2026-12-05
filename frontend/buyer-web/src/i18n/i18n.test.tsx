@@ -67,6 +67,21 @@ describe("语言配置与协商（与后端 AcceptHeaderLocaleResolver 同规则
     }
   });
 
+  it("中国站构建（SHOP_SITE_LOCALE=zh-CN）的默认语言加载中文文案", async () => {
+    vi.resetModules();
+    vi.stubEnv("SHOP_SITE_LOCALE", "zh-CN");
+    try {
+      const config = await import("./config");
+      const { loadMessages: load } = await import("./messages");
+      expect(config.DEFAULT_LOCALE).toBe("zh-CN");
+      const zh = await load(config.DEFAULT_LOCALE);
+      expect(zh.account.loginForm.signInOrCreateAn).toBe("登录或注册");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it("Accept-Language 按 q 值排序，去掉 q=0 与通配符", () => {
     expect(parseAcceptLanguage("fr;q=0.3, de, *;q=0.1, ja;q=0, es;q=0.8")).toEqual(["de", "es", "fr"]);
     expect(parseAcceptLanguage("")).toEqual([]);

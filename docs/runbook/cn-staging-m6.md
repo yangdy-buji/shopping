@@ -1,0 +1,50 @@
+# 中国站 staging（临时在 m6 上，2026-12-04 起）
+
+用户 2026-12-04 同意（变更 cn-#50）：阿里云环境（C5-1）就绪前，中国站 staging 整套先部署在 m6（12 核 / 16GB Mac，Colima 8 CPU / 12GB / 100GB）上演练。m6 同时是第二条门禁通道，两者错开运行（第 3 节）。阿里云就绪后中国站 staging 迁过去，本页作废。
+
+## 1. 地址
+
+| 用途 | 地址 |
+| --- | --- |
+| 买家站 | http://m6.lykoi-qilin.ts.net:9010 （只在 tailnet 内可达） |
+| 管理后台 | http://m6.lykoi-qilin.ts.net:9011 |
+| 商品图（MinIO） | http://m6.lykoi-qilin.ts.net:29100 |
+| Mailpit | http://m6.lykoi-qilin.ts.net:28025 |
+| 短信模拟服务（验证码） | `curl 'http://m6.lykoi-qilin.ts.net:22121/_mock/messages?phone=<手机号>'` |
+| MySQL / Redis / OpenSearch | m6 本机回环 23306 / 26379 / 29200 |
+
+compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后端站点变量 `deploy/env/cn-staging.site.env`（主机白名单 `SITE_HOSTS`、短信模拟服务地址）。m6 上的部署目录 `~/shop-deploy/cn-staging`（git 仓库，与 vs 的 staging 同一做法），secrets 与版本记录在 m6 的 `~/.config/yuanyuan/cn-staging.secrets`、`cn-staging.releases`。
+
+## 2. 部署
+
+```bash
+DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
+```
+
+- 与美国站 staging 一样先核对全量门禁（提交须等于或是 last-green 的祖先），再转到 `scripts/deploy-remote.sh`：把当前提交推到 m6 的部署目录，在 m6 上执行部署脚本。`SHOP_SKIP_FULL_GATE_CHECK=1` 显式跳过（记日志，只用于验证还没合并的部署改动）。
+- 中国站（env 文件 `SHOP_SITE=cn`）与美国站的差别：后端 profile 叠加 `cn`（`SHOP_PROFILE_SUFFIX=,cn`）；只起中国渠道的模拟服务（profile `cn-mocks`，目前只有 `aliyun-sms-mock`）；迁移之后执行 `scripts/cn/init-site.sh`（启用 `vsshop.2c`、停用美国站与 B2B 身份、写站点参数，幂等，失败则中止部署）；首次部署生成短信模拟服务的随机 AccessKey（secrets 文件 `SHOP_SECRET_STAGING_ALIYUN_SMS_ACCESS_KEY_ID` / `_SECRET`）。
+- 首次部署：部署目录还没有历史时，经 Tailscale 推送完整历史很慢（约 1MB/分钟）。先在 m6 上从门禁仓库取历史再部署，之后只推增量：`ssh m6 'mkdir -p ~/shop-deploy/cn-staging && cd ~/shop-deploy/cn-staging && { [ -d .git ] || git init -q; } && git fetch -q ~/gate/shopping.git "+refs/heads/*:refs/seed/*"'`。
+- 买家站语言在镜像构建时固定（cn-#26）：env 文件 `SHOP_SITE_LOCALE=zh-CN` 经 compose 构建参数传给 buyer-web，镜像名带语言后缀（`shop-buyer-web-zh-cn:<提交>`），与美国站镜像互不顶替。
+- 不起可观测性（lgtm / alloy），内存留给门禁。全套约 5.5GB。
+- **m6 外网慢**：Maven 中央仓库约 80KB/s、Docker Hub 也慢，镜像构建曾两次卡在依赖下载 30 分钟。env 文件设 `MAVEN_MIRROR_URL=https://maven.aliyun.com/repository/public`（`app/Dockerfile` 的可选构建参数，写入容器内 settings.xml 并供 Maven wrapper 下载发行包；美国站不设，行为不变）。新的基础镜像（如升级 mysql / nginx 标签）先在 m6 上 `nohup docker pull <镜像> &` 拉好再部署。
+- **SSH 断开即部署中断**：部署全程在一条 ssh 会话里跑（Tailscale 经 DERP 中继，偶有断流）。中断后直接重跑部署脚本即可（构建有缓存、迁移幂等）；m6 长时间无响应时需人工到机器上查看。
+- 首次部署的管理员账号在 m6 的 secrets 文件（`BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD`），首次登录绑定 TOTP。
+- 其他操作：`scripts/deploy-remote.sh cn-staging exec docker compose ps`、`… exec docker compose logs --tail=200 web`。
+
+## 3. 与 m6 门禁错开
+
+- **部署与门禁互斥**：env 文件的 `DEPLOY_GATE_LOCK=~/gate/lock` 让部署脚本在 m6 上取门禁通道同一把锁（mkdir 锁，陈旧判定相同），镜像构建与门禁不会同时跑。
+- **门禁期间停掉中国站 staging**：门禁通道脚本 `~/.cache/shop-spi/remote-gate.sh`（开发机，仓库外）在 m6 上取到锁后 `docker stop` 全部 `shop-cn-staging-*` 容器，门禁结束（含失败）后 `docker start` 回来。门禁期间中国站 staging 不可用（约 25 分钟）。
+- 门禁结束后容器按原样启动，不重新跑迁移与 site-init；数据在命名卷里不丢。
+
+## 4. 现在能验证什么（C5-1a）
+
+- 整套起得来、site-init 生效：买家站中文、人民币、站点设置 `country=CN`、`currency=CNY`；后台能登录。
+- 手机号验证码登录：验证码经阿里云短信模拟服务（按官方算法验签），从 `/_mock/messages` 读取。
+- **还不能**走下单 → 支付 → 发货：微信支付、支付宝、快递鸟、诺诺的连接未配置（health 为 DOWN，收银台与打单按渠道不可用处理），模拟服务随 C5-1b–d 接入（`docs/plans/cn-site.md`）。
+- 真实微信支付 / 支付宝回调需要公网 https：m6 没有入口，Cloudflare 改动需用户批准；在 m6 上只用模拟服务。
+
+## 5. 回退与清理
+
+- 停掉：`scripts/deploy-remote.sh cn-staging exec docker compose -p shop-cn-staging --profile app --profile cn-mocks stop`。
+- 彻底删除（含数据卷，不可恢复，先问用户）：`… down -v`。
