@@ -535,6 +535,28 @@ services:
     ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${KDNIAO_MOCK_HOST_PORT:-12122}:12122"]
     mem_limit: ${KDNIAO_MOCK_MEM_LIMIT:-96m}
 
+  # 微信支付 APIv3 本地模拟服务（deploy/docker/wechatpay-mock，Node 标准库；中国站 C5-1c1，cn-#50）：中国站 staging 的支付连接 wechatpay-main
+  # 经 WECHATPAY_BASE_URL / WECHATPAY_MP_BASE_URL 对接它（Native / JSAPI 下单、查单、关单、退款、交易账单、小程序发货信息录入），
+  # 验商户请求签名、给应答与回调签名并加密回调；GET /_mock/pay 是待付款订单的模拟付款页。profile cn-mocks。
+  # 商户与平台两对 RSA 密钥、APIv3 密钥都是部署脚本首次部署时随机生成的模拟值（secrets 文件），不是微信支付凭证。切换真实商户见 docs/runbook/cn-staging-m6.md
+  wechatpay-mock:
+    restart: unless-stopped
+    profiles: [cn-mocks]
+    image: shop-wechatpay-mock:local
+    build:
+      context: deploy/docker/wechatpay-mock
+    environment:
+      WECHATPAY_MOCK_MCHID: ${WECHATPAY_MOCK_MCHID:-}
+      WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY: ${WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY:-}
+      WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY: ${WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY:-}
+      WECHATPAY_MOCK_PUBLIC_KEY_ID: ${WECHATPAY_MOCK_PUBLIC_KEY_ID:-}
+      WECHATPAY_MOCK_API_V3_KEY: ${WECHATPAY_MOCK_API_V3_KEY:-}
+      WECHATPAY_MOCK_MP_APP_ID: ${WECHATPAY_MOCK_MP_APP_ID:-}
+      WECHATPAY_MOCK_MP_APP_SECRET: ${WECHATPAY_MOCK_MP_APP_SECRET:-}
+      WECHATPAY_MOCK_REFUND_DELAY_MS: ${WECHATPAY_MOCK_REFUND_DELAY_MS:-3000}
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${WECHATPAY_MOCK_HOST_PORT:-12120}:12120"]
+    mem_limit: ${WECHATPAY_MOCK_MEM_LIMIT:-96m}
+
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:
     <<: *backend
