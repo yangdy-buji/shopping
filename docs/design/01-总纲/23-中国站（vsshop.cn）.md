@@ -284,7 +284,7 @@
 5. **观测**：指标已带 `biz` 标签，两套部署各自一套看板；告警发到同一个值班渠道。
 6. **门禁**：新增中国站 profile 的集成测试组（`cn` profile 启动、下单 → 支付 → 发货 → 售后 → 开票），纳入全量门禁。
 
-**实现（C5-1a，cn-#50）**：阿里云就绪前，中国站 staging 临时部署在 m6（用户 2026-12-04 同意）：compose 项目 `shop-cn-staging`，后端 profile 叠加 `cn`，迁移后执行 site-init，只起中国渠道的模拟服务（阿里云短信 aliyun-sms-mock、快递鸟 kdniao-mock、微信支付 wechatpay-mock 已有，支付宝、诺诺随 C5-1c2、C5-1d）；部署与 m6 门禁共用一把锁，门禁期间停掉中国站 staging。阿里云环境随 C5-1e。runbook `docs/runbook/cn-staging-m6.md`。
+**实现（C5-1a，cn-#50）**：阿里云就绪前，中国站 staging 临时部署在 m6（用户 2026-12-04 同意）：compose 项目 `shop-cn-staging`，后端 profile 叠加 `cn`，迁移后执行 site-init，只起中国渠道的模拟服务（阿里云短信 aliyun-sms-mock、快递鸟 kdniao-mock、微信支付 wechatpay-mock、支付宝 alipay-mock 已有，诺诺随 C5-1d）；部署与 m6 门禁共用一把锁，门禁期间停掉中国站 staging。阿里云环境随 C5-1e。runbook `docs/runbook/cn-staging-m6.md`。
 
 ### 5.13 个人信息与合规
 

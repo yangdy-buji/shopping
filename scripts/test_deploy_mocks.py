@@ -143,7 +143,7 @@ class ComposeMocksProfileTest(unittest.TestCase):
         self.assertEqual(compose.count('ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:'), len(self.MOCKS) + len(self.CN_MOCKS))
 
     # 中国站的模拟服务（cn-#50）：profile cn-mocks，只在中国站部署（env 文件 SHOP_SITE=cn）启动，美国站的 --profile mocks 不带它们
-    CN_MOCKS = ["aliyun-sms-mock", "kdniao-mock", "wechatpay-mock"]
+    CN_MOCKS = ["aliyun-sms-mock", "kdniao-mock", "wechatpay-mock", "alipay-mock"]
 
     def test_cn_mocks_have_their_own_profile(self):
         compose = (ROOT / "compose.yaml").read_text()

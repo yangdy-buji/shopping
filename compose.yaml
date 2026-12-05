@@ -557,6 +557,24 @@ services:
     ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${WECHATPAY_MOCK_HOST_PORT:-12120}:12120"]
     mem_limit: ${WECHATPAY_MOCK_MEM_LIMIT:-96m}
 
+  # 支付宝开放平台（经典网关 RSA2）本地模拟服务（deploy/docker/alipay-mock，Node 标准库；中国站 C5-1c2，cn-#50）：中国站 staging 的支付连接 alipay-main
+  # 经 ALIPAY_GATEWAY_URL 对接它（电脑网站 / 手机网站支付页、查单、关单、退款、退款查询、交易账单 zip），验应用签名、给应答与异步通知签名。profile cn-mocks。
+  # 应用密钥对与支付宝密钥对是部署脚本首次部署时随机生成的模拟值（secrets 文件），不是支付宝凭证。账单下载地址缺省指向容器内 http://alipay-mock:12123
+  alipay-mock:
+    restart: unless-stopped
+    profiles: [cn-mocks]
+    image: shop-alipay-mock:local
+    build:
+      context: deploy/docker/alipay-mock
+    environment:
+      ALIPAY_MOCK_APP_ID: ${ALIPAY_MOCK_APP_ID:-}
+      ALIPAY_MOCK_SELLER_ID: ${ALIPAY_MOCK_SELLER_ID:-}
+      ALIPAY_MOCK_APP_PUBLIC_KEY: ${ALIPAY_MOCK_APP_PUBLIC_KEY:-}
+      ALIPAY_MOCK_PRIVATE_KEY: ${ALIPAY_MOCK_PRIVATE_KEY:-}
+      ALIPAY_MOCK_PUBLIC_URL: ${ALIPAY_MOCK_PUBLIC_URL:-http://alipay-mock:12123}
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${ALIPAY_MOCK_HOST_PORT:-12123}:12123"]
+    mem_limit: ${ALIPAY_MOCK_MEM_LIMIT:-96m}
+
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:
     <<: *backend

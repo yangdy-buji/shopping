@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """中国站 staging 整链演示（C5-1c1，变更 cn-#50）：手机号验证码买家 → 微信支付（模拟服务扫码付款、加密回调）→ 快递鸟打单、轨迹签收
-→ 另一单付款后取消、微信退款（PROCESSING → SUCCESS 回调）→ 微信交易账单。
+→ 另一单付款后取消、微信退款（PROCESSING → SUCCESS 回调）→ 支付宝电脑网站支付（模拟服务支付页、异步通知）后取消、支付宝退款（C5-1c2）。
 
 在 m6 上运行（管理员凭据不离开 m6）：
   ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u scripts/demo/cn-site/payment-chain.py'
@@ -171,7 +171,7 @@ class Demo:
 
     def preflight(self):
         self.step("环境检查")
-        for name, base in (("wechatpay-mock", self.args.wechatpay), ("kdniao-mock", self.args.kdniao), ("aliyun-sms-mock", self.args.sms)):
+        for name, base in (("wechatpay-mock", self.args.wechatpay), ("alipay-mock", self.args.alipay), ("kdniao-mock", self.args.kdniao), ("aliyun-sms-mock", self.args.sms)):
             st = mock(base, "GET", "/_mock/health").get("status")
             self.check(f"{name} 健康", "ok / UP", st, str(st).lower() in ("ok", "up"))
         site = json.dumps(self.buyer.get("/api/buyer/v1/site/settings"))
@@ -310,7 +310,7 @@ class Demo:
         })
         print(f"  买家 {phone[:3]}****{phone[-4:]}")
 
-    def submit(self, label: str):
+    def submit(self, label: str, method: str = "WECHAT_PAY"):
         b = self.buyer
         b.post("/api/buyer/v1/cart/items", {"offerId": self.kettle, "quantity": "1"})
         cart = b.get("/api/buyer/v1/cart")
@@ -321,12 +321,18 @@ class Demo:
         print(f"  [{label}] 结算：商品 {s['itemAmount']['amount']}，运费 {(s.get('freight') or {}).get('amount')}，应付 {s['payAmount']['amount']} {s['payAmount']['currency']}")
         r = b.post(f"/api/buyer/v1/checkout/sessions/{page['sid']}/submit", {
             "expectVersion": page["version"], "submitToken": token, "expectedPayAmount": s["payAmount"],
-            "paymentMethod": {"methodType": "WECHAT_PAY"},
+            "paymentMethod": {"methodType": method},
         })
         if r and "order" in r and "status" in r:  # 异步提交：轮询结果
             r = self.wait(lambda: (lambda x: x.get("order") if x.get("status") not in ("PENDING", "PROCESSING") else None)(
                 b.get(f"/api/buyer/v1/checkout/submit-results/{token}")) or r.get("order"), 60, "提交结果")
         action = r.get("nextAction") or {}
+        if method == "ALIPAY":
+            self.check(f"[{label}] 收银台下发支付宝支付页跳转地址", "REDIRECT_URL", action.get("type"))
+            url = urllib.parse.urlsplit(action["value"])
+            biz = json.loads(urllib.parse.parse_qs(url.query)["biz_content"][0])
+            self.check(f"[{label}] 电脑网站支付", "FAST_INSTANT_TRADE_PAY", biz.get("product_code"))
+            return r["parentOrderNo"], r["orderNos"][0], biz["out_trade_no"], s["payAmount"]["amount"], url.query
         self.check(f"[{label}] 收银台下发微信扫码链接", "QR_CODE", action.get("type"))
         txn = action["value"].rsplit("pr=", 1)[-1]
         self.check(f"[{label}] 扫码链接", "weixin://wxpay/bizpayurl", action["value"].split("?")[0])
@@ -339,6 +345,24 @@ class Demo:
         res = self.buyer.get(f"/api/buyer/v1/orders/parents/{parent}/payment-result")
         self.check(f"[{label}] 支付结果页", "SUCCEEDED", res.get("status"))
         self.check(f"[{label}] 支付流水", "SUCCEEDED", self.scalar(f"SELECT status FROM pay_transaction WHERE txn_no = '{self.q(txn)}'"))
+
+    def alipay_pay(self, label, parent, order, txn, query):
+        # 支付页地址里是容器内名字 alipay-mock:12123，从 m6 本机经宿主端口打开（与浏览器里换成 Tailscale 名同理）
+        with urllib.request.urlopen(f"{self.args.alipay}/gateway.do?{query}", timeout=30) as r:
+            self.check(f"[{label}] 打开支付宝支付页（模拟服务验签、建交易）", 200, r.status)
+        paid = mock(self.args.alipay, "POST", f"/_mock/trades/{txn}/pay")
+        self.check(f"[{label}] 异步通知（RSA2 签名表单）送达网关并应答 success", True, paid["notification"].get("delivered"))
+        self.wait(lambda: self.admin.get(f"/api/admin/v1/orders/{order}")["status"] == "WAIT_SHIP", 60, "订单待发货")
+        self.check(f"[{label}] 支付结果页", "SUCCEEDED", self.buyer.get(f"/api/buyer/v1/orders/parents/{parent}/payment-result").get("status"))
+        self.step(f"{label} 单：付款后买家取消 → 支付宝退款（同步应答 fund_change=Y）")
+        self.buyer.post(f"/api/buyer/v1/orders/{order}/cancel", {"reason": "不想要了"})
+        self.wait(lambda: self.scalar(f"SELECT status FROM refund_order WHERE txn_no = '{self.q(txn)}' ORDER BY created_at DESC LIMIT 1") == "SUCCEEDED",
+                  120, "平台退款单成功")
+        self.check(f"[{label}] 平台退款单", "SUCCEEDED", "SUCCEEDED")
+        trade = next(t for t in mock(self.args.alipay, "GET", "/_mock/trades")["trades"] if t["out_trade_no"] == txn)
+        self.check(f"[{label}] 支付宝交易全额退款后关闭", "TRADE_CLOSED", trade["trade_status"])
+        self.wait(lambda: self.admin.get(f"/api/admin/v1/orders/{order}")["status"] == "CLOSED", 60, "订单关闭")
+        self.check(f"[{label}] 订单状态（全额退款后关闭）", "CLOSED", "CLOSED")
 
     def package(self, order):
         for p in self.admin.get(f"/api/admin/v1/fulfillment/orders/{order}/packages"):
@@ -395,12 +419,15 @@ class Demo:
         try:
             self.new_buyer()
             self.step("A 单：微信扫码付款")
-            pa, oa, ta, _ = self.submit("A")
+            pa, oa, ta, *_ = self.submit("A")
             self.pay("A", pa, oa, ta)
             self.step("B 单：微信扫码付款")
-            pb, ob, tb, amount_b = self.submit("B")
+            pb, ob, tb, amount_b, *_ = self.submit("B")
             self.pay("B", pb, ob, tb)
             self.cancel_refund(pb, ob, tb, amount_b)
+            self.step("C 单：支付宝电脑网站支付")
+            pc, oc, tc, _, query = self.submit("C", "ALIPAY")
+            self.alipay_pay("C", pc, oc, tc, query)
             self.ship(oa)
             self.bill()
         finally:
@@ -417,6 +444,7 @@ def main():
     p.add_argument("--wechatpay", default="http://localhost:22120")
     p.add_argument("--kdniao", default="http://localhost:22122")
     p.add_argument("--sms", default="http://localhost:22121")
+    p.add_argument("--alipay", default="http://localhost:22123")
     args = p.parse_args()
     try:
         sys.exit(Demo(args).run())
