@@ -10,6 +10,9 @@ export interface LineValues {
   quantity?: number | null;
   unit?: string;
   unitPrice?: string;
+  /** 已保存版本的单价低于底价（b2b-#44，只提示不给数值）；savedPrice 是那次保存的单价，改了价就不再提示。 */
+  belowFloor?: boolean;
+  savedPrice?: string;
 }
 
 /** 这组商机里还没发送、可改的草稿（最多一份）。 */

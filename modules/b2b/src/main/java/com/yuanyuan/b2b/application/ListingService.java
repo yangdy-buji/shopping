@@ -6,7 +6,9 @@ import com.yuanyuan.b2b.api.ListingAdminApi;
 import com.yuanyuan.b2b.api.ListingContent;
 import com.yuanyuan.b2b.api.ListingPublishCheck;
 import com.yuanyuan.b2b.api.ListingStatus;
+import com.yuanyuan.b2b.api.ListingTextLimits;
 import com.yuanyuan.b2b.api.MediaItem;
+import com.yuanyuan.b2b.api.VariantItem;
 import com.yuanyuan.b2b.domain.BlockedTerms;
 import com.yuanyuan.b2b.domain.CategoryRules;
 import com.yuanyuan.b2b.domain.ListingPublishPolicy;
@@ -30,14 +32,17 @@ import com.yuanyuan.product.api.CatalogAdminApi;
 import com.yuanyuan.product.api.DataSource;
 import com.yuanyuan.product.api.EntityTagApi;
 import com.yuanyuan.product.api.MediaInput;
+import com.yuanyuan.product.api.NetContent;
 import com.yuanyuan.product.api.ProductStatus;
 import com.yuanyuan.product.api.ProductType;
+import com.yuanyuan.product.api.VariantAttr;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +76,13 @@ class ListingService implements ListingAdminApi {
     private static final String PRODUCT_REQUEST_PREFIX = "b2b:";
     private static final String B2B_TAG = "plat.b2b";
 
+    private static final int MAX_PRODUCT_KEY = 40;
+
+    private static final int MAX_VARIANT_VALUE = 100;
+
+    /** 可选款式的条码：8–14 位数字（EAN-8 / UPC-A / EAN-13 / GTIN-14）。 */
+    private static final java.util.regex.Pattern VARIANT_CODE = java.util.regex.Pattern.compile("[0-9]{8,14}");
+
     private final ListingRepository repo;
     private final CategoryRepository categories;
     private final ListingProducts products;
@@ -84,6 +96,7 @@ class ListingService implements ListingAdminApi {
     private final Clock clock;
     private final ListingTranslator translator;
     private final ContentGuardApi guard;
+    private final VariantAttribute variants;
 
     ListingService(
             ListingRepository repo,
@@ -98,7 +111,8 @@ class ListingService implements ListingAdminApi {
             IdGenerator ids,
             Clock clock,
             ListingTranslator translator,
-            ContentGuardApi guard) {
+            ContentGuardApi guard,
+            VariantAttribute variants) {
         this.repo = repo;
         this.categories = categories;
         this.products = products;
@@ -112,6 +126,7 @@ class ListingService implements ListingAdminApi {
         this.clock = clock;
         this.translator = translator;
         this.guard = guard;
+        this.variants = variants;
     }
 
     /** 不开事务：AI 调用不能占着数据库连接。 */
@@ -177,6 +192,175 @@ class ListingService implements ListingAdminApi {
                         in.media(),
                         in.operatorId()),
                 cmd.requestId());
+    }
+
+    @Override
+    @Transactional
+    public CreatedWithProducts createWithProducts(CreateListingWithProductsCommand cmd) {
+        SaveListingCommand in = cmd.listing();
+        List<NewVariantProduct> list = cmd.products() == null ? List.of() : cmd.products();
+        if (in == null
+                || in.id() != null
+                || blank(cmd.familyNameEn())
+                || cmd.familyNameEn().strip().length() > MAX_TEXT
+                || blank(cmd.requestId())
+                || cmd.requestId().length() > MAX_REQUEST_ID
+                || list.isEmpty()
+                || list.size() > ListingTextLimits.VARIANTS
+                || in.content().variants().size() > list.size()
+                || !variantProductsValid(list)) {
+            throw invalid();
+        }
+        // 款名与产品要建好之后才能回填可选款式里的产品 id：先按“没有可选款式”校验其余部分
+        validate(withContent(in, in.content().withVariants(List.of()), List.of(), 0));
+        lockCategory(in.categoryId());
+        Long done = repo.findByRequestId(cmd.requestId()).orElse(null);
+        if (done != null) {
+            B2bListingView v = get(done);
+            return new CreatedWithProducts(done, v.familyId(), v.productIds());
+        }
+        if (!categories.relsOfCurrent(in.categoryId()).contains(cmd.backendCategoryId())) {
+            throw new BizException(B2bError.B2B_CATEGORY_NOT_BOUND);
+        }
+        long attrId = variants.attributeId();
+        long familyId = catalog.saveFamily(new CatalogAdminApi.SaveFamilyCommand(
+                null,
+                null,
+                cmd.backendCategoryId(),
+                null,
+                cmd.familyNameEn().strip(),
+                null,
+                List.of(attrId),
+                List.of(),
+                in.operatorId()));
+        List<Long> productIds = createVariantProducts(familyId, attrId, list, in.operatorId());
+        List<VariantItem> filled = new ArrayList<>();
+        for (int i = 0; i < in.content().variants().size(); i++) {
+            VariantItem v = in.content().variants().get(i);
+            filled.add(new VariantItem(productIds.get(i), v.name(), v.code(), v.imageKey()));
+        }
+        SaveListingCommand full = withContent(in, in.content().withVariants(filled), productIds, familyId);
+        validate(full);
+        long id = insert(full, cmd.requestId());
+        return new CreatedWithProducts(id, familyId, productIds);
+    }
+
+    @Override
+    @Transactional
+    public List<Long> addVariantProducts(long listingId, List<NewVariantProduct> products, long operatorId) {
+        List<NewVariantProduct> list = products == null ? List.of() : products;
+        if (list.isEmpty() || !variantProductsValid(list)) {
+            throw invalid();
+        }
+        ListingRow cur = repo.lock(listingId).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
+        List<Long> linked = new ArrayList<>(repo.productIdsCurrent(listingId));
+        if (linked.size() + list.size() > ListingTextLimits.VARIANTS) {
+            throw invalid();
+        }
+        long attrId = variants.attributeId();
+        if (!variants.familyUses(cur.familyId(), attrId)) {
+            // 只有按款式建的款（createWithProducts）才能追加：别的款没有这个变体维度
+            throw new BizException(B2bError.B2B_CONFLICT);
+        }
+        List<Long> created = createVariantProducts(cur.familyId(), attrId, list, operatorId);
+        created.stream().filter(id -> !linked.contains(id)).forEach(linked::add);
+        LocalDateTime now = now();
+        repo.replaceProducts(listingId, new LinkedHashSet<>(linked), now);
+        repo.touch(listingId, operatorId, now);
+        return created;
+    }
+
+    private List<Long> createVariantProducts(
+            long familyId, long attrId, List<NewVariantProduct> list, long operatorId) {
+        Map<String, Long> values = variants.valueIds(
+                list.stream().map(p -> p.variantValue().strip()).toList());
+        List<Long> out = new ArrayList<>();
+        for (NewVariantProduct p : list) {
+            String value = p.variantValue().strip();
+            List<MediaInput> media = blank(p.imageKey())
+                    ? List.of()
+                    : List.of(new MediaInput(
+                            "IMAGE",
+                            storage.publicUrl(p.imageKey()),
+                            p.titleEn().strip()));
+            long productId = catalog.saveProduct(new CatalogAdminApi.SaveProductCommand(
+                            PRODUCT_REQUEST_PREFIX + "v:" + familyId + ":" + p.key(),
+                            null,
+                            null,
+                            familyId,
+                            ProductType.GOODS,
+                            blank(p.gtin()) ? null : p.gtin().strip(),
+                            null,
+                            null,
+                            p.titleEn().strip(),
+                            List.of(new VariantAttr(attrId, values.get(value), value)),
+                            List.of(),
+                            media.isEmpty() ? null : media.getFirst().url(),
+                            media,
+                            null,
+                            null,
+                            p.weightLb(),
+                            null,
+                            null,
+                            null,
+                            DataSource.PLATFORM,
+                            List.of(),
+                            List.of(),
+                            p.netValue() == null || blank(p.netUnit())
+                                    ? null
+                                    : new NetContent(p.netValue(), p.netUnit().strip(), null),
+                            operatorId))
+                    .productId();
+            tags.tag(new EntityTagApi.TagCommand(
+                    EntityTagApi.PRODUCT,
+                    productId,
+                    B2B_TAG,
+                    "",
+                    "SYSTEM",
+                    "v:" + familyId + ":" + p.key(),
+                    null,
+                    operatorId));
+            out.add(productId);
+        }
+        return out;
+    }
+
+    private static boolean variantProductsValid(List<NewVariantProduct> list) {
+        Set<String> keys = new HashSet<>();
+        Set<String> values = new HashSet<>();
+        for (NewVariantProduct p : list) {
+            if (p == null
+                    || blank(p.key())
+                    || p.key().length() > MAX_PRODUCT_KEY
+                    || !keys.add(p.key())
+                    || blank(p.titleEn())
+                    || p.titleEn().strip().length() > MAX_TEXT
+                    || blank(p.variantValue())
+                    || p.variantValue().strip().length() > MAX_VARIANT_VALUE
+                    || !values.add(p.variantValue().strip().toLowerCase(java.util.Locale.ROOT))
+                    || (!blank(p.imageKey()) && !MediaKeys.valid(p.imageKey()))
+                    || (p.weightLb() != null && p.weightLb().signum() <= 0)
+                    || (p.netValue() != null && p.netValue().signum() <= 0)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static SaveListingCommand withContent(
+            SaveListingCommand in, ListingContent content, List<Long> productIds, long familyId) {
+        return new SaveListingCommand(
+                null,
+                null,
+                familyId,
+                productIds,
+                in.refNo(),
+                in.slug(),
+                in.categoryId(),
+                in.sort(),
+                content,
+                in.media(),
+                in.operatorId());
     }
 
     private long saveProduct(CreateListingWithProductCommand cmd, long familyId) {
@@ -431,12 +615,39 @@ class ListingService implements ListingAdminApi {
                 || cmd.content() == null
                 || (cmd.content().moqQty() != null && cmd.content().moqQty() < 1)
                 || media(cmd).size() > ListingPublishPolicy.MAX_IMAGES
-                || media(cmd).stream().anyMatch(m -> !validMedia(m))) {
+                || media(cmd).stream().anyMatch(m -> !validMedia(m))
+                || !extrasValid(cmd)) {
             throw invalid();
         }
         if (ReservedSlugs.redirected(cmd.slug())) {
             throw new BizException(B2bError.B2B_SLUG_RESERVED);
         }
+    }
+
+    /** 成分、可选款式与详情长图（b2b-#44）：长度与张数、图片 key，款对应的产品须在本商品关联的产品里且不重复。 */
+    private static boolean extrasValid(SaveListingCommand cmd) {
+        ListingContent c = cmd.content();
+        if (c.ingredients().en().length() > ListingTextLimits.INGREDIENTS
+                || c.ingredients().zh().length() > ListingTextLimits.INGREDIENTS
+                || c.variants().size() > ListingTextLimits.VARIANTS
+                || c.detailImages().size() > ListingTextLimits.DETAIL_IMAGES
+                || c.detailImages().stream().anyMatch(m -> !validMedia(m))) {
+            return false;
+        }
+        Set<Long> linked = cmd.productIds() == null ? Set.of() : new HashSet<>(cmd.productIds());
+        Set<Long> seen = new HashSet<>();
+        for (VariantItem v : c.variants()) {
+            if (v.productId() == null
+                    || !linked.contains(v.productId())
+                    || !seen.add(v.productId())
+                    || v.name().en().length() > ListingTextLimits.LIST_ITEM
+                    || v.name().zh().length() > ListingTextLimits.LIST_ITEM
+                    || !(v.code().isEmpty() || VARIANT_CODE.matcher(v.code()).matches())
+                    || !(v.imageKey().isEmpty() || MediaKeys.valid(v.imageKey()))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean validMedia(MediaItem m) {

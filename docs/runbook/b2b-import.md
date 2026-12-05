@@ -37,3 +37,15 @@
 
 ## 重跑规则
 内容没变的不写库（不升版本、不标待发布）；后台没动过且站点内容变了的更新（slug 沿用库里的）；后台人工改过的默认不覆盖。发布与下架不算人工改动。导入记录在表 `b2b_import_item`。
+
+## 规格表（供货商 Excel）导入（b2b-#44）
+
+设计 22 页 §4.5。脚本 `scripts/b2b/import_spec_sheet.py`（标准库 + macOS `sips` 做裁切与 gif 转 png；自测 `python3 -m unittest discover -s scripts -p 'test_import_spec_sheet.py'`），清单 `scripts/b2b/spec_sheet_cosmetics.json`（系列、款式与行、图片、英文文案、INCI 对照；图片与行的核对记录见 `docs/plans/b2b-cosmetics-import.md` 附录 A）。环境变量与登录同上；账号另需 **`b2b:cost`**（预置角色“B2B 主管”已有）。
+
+1. 本地核对（不连后台）：`--specs-dir ~/works/specs --check --request-out ~/.cache/b2b-cosmetics-import/request.json --mapping-out ~/.cache/b2b-cosmetics-import/import-map.csv`。核对每个款式的行都在、每行恰好用一次、图片属于该行；请求 JSON **含底价**，只放本机缓存目录，不入库、不外发。对照表 CSV 不含价格。
+2. 预演：`--specs-dir ~/works/specs --dry-run`（不上传、不写库，图片用占位 key）。
+3. 导入草稿：去掉 `--dry-run`；只导部分系列用 `--only MB-01 --only SR-01`（不做“每行都被用到”的核对）。
+4. 发布：后台逐个，或加 `--publish`（对本次涉及的草稿调普通发布接口，失败原因照实打印）；之后在“站点发布”页发布站点。
+5. 校验：快照 `images[0]`、款式图 key 的 sha256 与对照表 `main_sha256` / `image_sha256` 一致；快照、构建产物、AI 知识里搜不到底价。
+
+待补清单另有：`GTIN_MISSING`（条码无效或没有，按无条码导入，不拦发布）、`TRADE_MISSING`、`VARIANT_NAME_INVALID`、`FAMILY_NAME_INVALID`、`PRODUCTS_COUNT`、`PRODUCT_KEY_*`（该系列未导入，改清单重跑）、`MANUAL_TRADE`（底价后台改过，没覆盖；确认后 `--overwrite-manual`）。重跑会给已有系列补建新增的变体产品；已建的产品库产品不改（改名、改重量去产品库）。退出码：0 成功、1 接口错误、2 配置或清单错误。

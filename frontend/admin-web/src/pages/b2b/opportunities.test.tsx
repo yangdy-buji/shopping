@@ -779,6 +779,16 @@ describe("报价", () => {
     await waitFor(() => expect(calls.filter((c) => isDetail(c.method, c.path)).length).toBe(2));
   });
 
+  it("低于底价（b2b-#44）：已保存的单价低于底价时提示，不显示底价数值；改价后提示消失", async () => {
+    const below = draft({ lines: [{ ...draft().lines[0], belowFloor: true }] });
+    withDetail(SALES, { quotes: [below] });
+    openDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "继续写报价" }));
+    expect(await screen.findByTestId("quote-line-below-floor-1")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("第 1 行单价"), { target: { value: "9.99" } });
+    await waitFor(() => expect(screen.queryByTestId("quote-line-below-floor-1")).toBeNull());
+  });
+
   it("草稿：有未保存修改时预览、发送置灰；预览直接打开接口地址（新窗口）", async () => {
     const { open, replace } = stubWindow();
     withDetail(SALES, { quotes: [draft()] }, (m, p) => (m === "GET" && p.endsWith("/pdf") ? { raw: "%PDF" } : undefined));

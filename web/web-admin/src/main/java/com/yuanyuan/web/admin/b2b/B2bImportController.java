@@ -3,12 +3,16 @@ package com.yuanyuan.web.admin.b2b;
 import com.yuanyuan.b2b.api.ListingImportApi;
 import com.yuanyuan.b2b.api.ListingImportApi.ImportOptions;
 import com.yuanyuan.b2b.api.ListingImportApi.ImportReport;
+import com.yuanyuan.b2b.api.SpecSheetImportApi;
+import com.yuanyuan.b2b.api.SpecSheetImportApi.SpecSheetReport;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.web.admin.b2b.B2bImportDtos.B2bImportKnownImages;
 import com.yuanyuan.web.admin.b2b.B2bImportDtos.B2bImportKnownImagesRequest;
 import com.yuanyuan.web.admin.b2b.B2bImportDtos.B2bImportReport;
 import com.yuanyuan.web.admin.b2b.B2bImportDtos.B2bImportRequest;
+import com.yuanyuan.web.admin.b2b.B2bSpecSheetDtos.B2bSpecSheetReport;
+import com.yuanyuan.web.admin.b2b.B2bSpecSheetDtos.B2bSpecSheetRequest;
 import com.yuanyuan.web.admin.trade.AdminIdempotency;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,11 +37,17 @@ import org.springframework.web.bind.annotation.RestController;
 class B2bImportController {
 
     private final ListingImportApi importer;
+    private final SpecSheetImportApi specSheets;
     private final AdminIdempotency idempotency;
     private final B2bAdminSupport support;
 
-    B2bImportController(ListingImportApi importer, AdminIdempotency idempotency, B2bAdminSupport support) {
+    B2bImportController(
+            ListingImportApi importer,
+            SpecSheetImportApi specSheets,
+            AdminIdempotency idempotency,
+            B2bAdminSupport support) {
         this.importer = importer;
+        this.specSheets = specSheets;
         this.idempotency = idempotency;
         this.support = support;
     }
@@ -78,6 +88,53 @@ class B2bImportController {
                                     "overwriteManual", overwriteManual),
                             () -> {});
                     return B2bImportReport.of(r, support);
+                });
+    }
+
+    /**
+     * 供货商规格表导入（b2b-#44；脚本 scripts/b2b/import_spec_sheet.py）：一个系列一个展示商品草稿 + 变体产品 + 内部底价。
+     * 写底价，所以 b2b:publish 之外还要 b2b:cost；预演只读，真跑走 Idempotency-Key，审计 b2b:import-spec-sheet（只记数量）。
+     */
+    @Operation(
+            operationId = "b2bImportSpecSheet",
+            summary = "导入供货商规格表（系列 = 展示商品草稿，颜色 / 规格 = 变体产品，底价进内部贸易信息；dryRun 只读预演）")
+    @PostMapping("/spec-sheet")
+    @RequirePermission(Permissions.B2B_PUBLISH)
+    B2bSpecSheetReport importSpecSheet(
+            @Valid @RequestBody B2bSpecSheetRequest req,
+            @RequestParam(defaultValue = "false") boolean dryRun,
+            @RequestParam(defaultValue = "false") boolean overwriteManual,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest http) {
+        B2bAdminSupport.requirePermission(http, Permissions.B2B_COST);
+        long op = support.operator(http);
+        ImportOptions options = new ImportOptions(dryRun, overwriteManual);
+        if (dryRun) {
+            return B2bSpecSheetReport.of(specSheets.importSheet(req.toApi(), options, op), support);
+        }
+        return idempotency.run(
+                "admin:" + op,
+                "b2b.admin.import-spec-sheet",
+                idempotencyKey,
+                Map.of("request", req, "overwriteManual", overwriteManual),
+                B2bSpecSheetReport.class,
+                () -> {
+                    SpecSheetReport r = specSheets.importSheet(req.toApi(), options, op);
+                    support.audited(
+                            http,
+                            "b2b:import-spec-sheet",
+                            "b2b_import",
+                            "spec-sheet",
+                            Map.of(
+                                    "listingsCreated", r.listings().created(),
+                                    "listingsUpdated", r.listings().updated(),
+                                    "productsCreated", r.productsCreated(),
+                                    "tradesWritten",
+                                            r.trades().created() + r.trades().updated(),
+                                    "todos", r.todos().size(),
+                                    "overwriteManual", overwriteManual),
+                            () -> {});
+                    return B2bSpecSheetReport.of(r, support);
                 });
     }
 

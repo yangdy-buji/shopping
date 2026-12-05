@@ -102,6 +102,36 @@ class SnapshotBuilderTest {
     }
 
     @Test
+    void variantsIngredientsAndDetailImagesGoThroughMediaKeysAndAreOmittedWhenEmpty() {
+        Data d = SnapshotFixtures.standard();
+        d.cosmetics(0);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        SnapshotBuilder.Built b = SnapshotBuilder.build(
+                d.source(),
+                k -> {
+                    seen.add(k);
+                    return SnapshotFixtures.mediaKey(k);
+                },
+                NOW);
+        // 款式图与详情长图也经 mediaKey（= 发布时上传到站点桶）
+        assertThat(seen).contains("product/2026/12/rose.png", "product/2026/12/detail-1.png");
+        String json = SnapshotJson.write(b.model());
+        assertThat(SnapshotValidator.problems(json)).isEmpty();
+        assertThat(json)
+                .contains("\"ingredients\":{\"en\":\"Water, Glycerin\",\"zh\":\"水、甘油\"}")
+                .contains("\"code\":\"6974823941190\"")
+                .contains(SnapshotFixtures.mediaKey("product/2026/12/detail-1.png"))
+                .doesNotContain("productId")
+                .doesNotContain("product/2026");
+        // 另一条没有：三个字段都不出现（旧站点照常构建）
+        String other = SnapshotJson.write(build(SnapshotFixtures.standard()).model());
+        assertThat(other)
+                .doesNotContain("ingredients")
+                .doesNotContain("variants")
+                .doesNotContain("detailImages");
+    }
+
+    @Test
     void mediaFailurePropagates() {
         assertThatThrownBy(() -> SnapshotBuilder.build(
                         SnapshotFixtures.standard().source(),

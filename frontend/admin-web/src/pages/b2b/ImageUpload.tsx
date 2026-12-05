@@ -26,7 +26,7 @@ export async function uploadImage(file: File): Promise<UploadTicket> {
 }
 
 /** 选图并上传的按钮；成功回调 onUploaded(ticket)。 */
-export function UploadButton({ label, disabled, onUploaded }: { label: string; disabled?: boolean; onUploaded: (t: UploadTicket) => void }) {
+export function UploadButton({ label, disabled, onUploaded, testId = "b2b-image-file" }: { label: string; disabled?: boolean; onUploaded: (t: UploadTicket) => void; testId?: string }) {
   const { message } = App.useApp();
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -52,7 +52,7 @@ export function UploadButton({ label, disabled, onUploaded }: { label: string; d
         accept="image/jpeg,image/png,image/webp"
         tabIndex={-1}
         style={VISUALLY_HIDDEN}
-        data-testid="b2b-image-file"
+        data-testid={testId}
         aria-hidden="true"
         onChange={(e) => {
           const f = e.target.files?.[0];

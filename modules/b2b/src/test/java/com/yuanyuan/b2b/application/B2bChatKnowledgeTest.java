@@ -47,6 +47,17 @@ class B2bChatKnowledgeTest {
     }
 
     @Test
+    void variantsAndIngredientsInEnglishWithoutImagesOrProductIds() {
+        Data d = SnapshotFixtures.standard();
+        d.cosmetics(0);
+        Item pin = build(d).items().getFirst();
+        assertThat(pin.facts())
+                .containsEntry("variants", "Rose (barcode 6974823941190); Plain")
+                .containsEntry("ingredients", "Water, Glycerin");
+        assertThat(build(d).toString()).doesNotContain("rose.png", "detail-1.png", "玫瑰");
+    }
+
+    @Test
     void theVersionFollowsTheContent() {
         Data same = SnapshotFixtures.standard();
         Collections.reverse(same.listings);

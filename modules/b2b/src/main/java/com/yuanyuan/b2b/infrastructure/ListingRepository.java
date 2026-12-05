@@ -75,6 +75,13 @@ public class ListingRepository {
     }
 
     /** 条件更新：版本不符返回 0。 */
+    /** 关联产品变了而内容没变时升版本（导入追加变体产品），页面上旧版本的保存会冲突。 */
+    public void touch(long id, long operatorId, LocalDateTime now) {
+        jdbc.sql("UPDATE b2b_listing SET updated_by = ?, version = version + 1, updated_at = ? WHERE id = ?")
+                .params(operatorId, now, id)
+                .update();
+    }
+
     public int update(
             long id,
             int expectedVersion,

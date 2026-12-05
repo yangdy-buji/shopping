@@ -3,7 +3,9 @@ package com.yuanyuan.b2b.application;
 import com.yuanyuan.b2b.api.Bilingual;
 import com.yuanyuan.b2b.api.BilingualList;
 import com.yuanyuan.b2b.api.ListingContent;
+import com.yuanyuan.b2b.api.MediaItem;
 import com.yuanyuan.b2b.api.SpecRow;
+import com.yuanyuan.b2b.api.VariantItem;
 import com.yuanyuan.b2b.infrastructure.CategoryRepository.CategoryRow;
 import com.yuanyuan.b2b.infrastructure.KbRepository.PublishedRow;
 import com.yuanyuan.b2b.infrastructure.ListingRepository.ListingRow;
@@ -49,6 +51,30 @@ final class SnapshotFixtures {
                 null,
                 null,
                 null);
+    }
+
+    static ListingContent withExtras(
+            ListingContent c, Bilingual ingredients, List<VariantItem> variants, List<MediaItem> detailImages) {
+        return new ListingContent(
+                c.title(),
+                c.shortText(),
+                c.description(),
+                c.badge(),
+                c.highlights(),
+                c.tags(),
+                c.useCases(),
+                c.specs(),
+                c.customization(),
+                c.customOptions(),
+                c.packaging(),
+                c.moq(),
+                c.sample(),
+                c.leadTime(),
+                c.documents(),
+                c.moqQty(),
+                ingredients,
+                variants,
+                detailImages);
     }
 
     static Data standard() {
@@ -114,6 +140,40 @@ final class SnapshotFixtures {
                             null,
                             r.version(),
                             r.updatedAt()));
+        }
+
+        /** 换掉某条展示内容（b2b-#44：可选款式、成分、详情长图）。 */
+        void replaceContent(int index, ListingContent c) {
+            ListingRow r = listings.get(index);
+            listings.set(
+                    index,
+                    new ListingRow(
+                            r.id(),
+                            r.familyId(),
+                            r.refNo(),
+                            r.slug(),
+                            r.categoryId(),
+                            r.sort(),
+                            B2bJson.write(c),
+                            r.status(),
+                            null,
+                            null,
+                            r.version(),
+                            r.updatedAt()));
+        }
+
+        /** 第 index 条：两款（一款有图、条码）、成分、一张详情长图。 */
+        void cosmetics(int index) {
+            replaceContent(
+                    index,
+                    withExtras(
+                            SnapshotFixtures.content(bi("Pin", "徽章")),
+                            bi("Water, Glycerin", "水、甘油"),
+                            List.of(
+                                    new VariantItem(
+                                            100L, bi("Rose", "玫瑰"), "6974823941190", "product/2026/12/rose.png"),
+                                    new VariantItem(100L, bi("Plain", "原味"), "", "")),
+                            List.of(new MediaItem("product/2026/12/detail-1.png", bi("Detail", "详情")))));
         }
 
         void status(long productId, ProductStatus s) {

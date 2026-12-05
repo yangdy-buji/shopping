@@ -5,6 +5,7 @@ import com.yuanyuan.b2b.api.B2bViewer;
 import com.yuanyuan.b2b.api.BuyerQuoteApi;
 import com.yuanyuan.b2b.api.OpportunityAction;
 import com.yuanyuan.b2b.api.OpportunityStatus;
+import com.yuanyuan.b2b.api.ProductTradeAdminApi;
 import com.yuanyuan.b2b.api.QuoteAdminApi;
 import com.yuanyuan.b2b.domain.B2bIdentity;
 import com.yuanyuan.b2b.domain.OpportunityActionPolicy;
@@ -14,6 +15,7 @@ import com.yuanyuan.b2b.infrastructure.ContactRepository.ContactRow;
 import com.yuanyuan.b2b.infrastructure.ListingRepository;
 import com.yuanyuan.b2b.infrastructure.OpportunityAdminRepository;
 import com.yuanyuan.b2b.infrastructure.OpportunityRepository;
+import com.yuanyuan.b2b.infrastructure.ProductTradeRepository;
 import com.yuanyuan.b2b.infrastructure.QuotePdfRenderer;
 import com.yuanyuan.b2b.infrastructure.QuotePdfRenderer.Doc;
 import com.yuanyuan.b2b.infrastructure.QuotePdfRenderer.Field;
@@ -93,6 +95,8 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
+    private final ProductTradeRepository trades;
+
     QuoteService(
             QuoteRepository repo,
             OpportunityAccess access,
@@ -105,8 +109,10 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
             B2bNumbers numbers,
             IdGenerator ids,
             ApplicationEventPublisher events,
-            Clock clock) {
+            Clock clock,
+            ProductTradeRepository trades) {
         this.repo = repo;
+        this.trades = trades;
         this.access = access;
         this.opportunityRepo = opportunityRepo;
         this.opportunities = opportunities;
@@ -456,8 +462,16 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
                 now);
     }
 
-    private static QuoteView view(Row r, List<LineRow> lines, boolean canQuote) {
+    private QuoteView view(Row r, List<LineRow> lines, boolean canQuote) {
         Currency currency = Currency.getInstance(r.currency());
+        // b2b-#44：低于底价只给提示（布尔），不给数值
+        Map<Long, List<BigDecimal>> floors = trades.floorsByListing(
+                lines.stream()
+                        .map(LineRow::listingId)
+                        .filter(java.util.Objects::nonNull)
+                        .distinct()
+                        .toList(),
+                r.currency());
         return new QuoteView(
                 r.quoteNo(),
                 r.versionNo(),
@@ -481,7 +495,10 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
                                 l.quantity(),
                                 l.unit(),
                                 plain(l.unitPrice()),
-                                Money.of(l.lineTotal(), currency)))
+                                Money.of(l.lineTotal(), currency),
+                                l.listingId() != null
+                                        && ProductTradeAdminApi.below(
+                                                floors.getOrDefault(l.listingId(), List.of()), l.unitPrice())))
                         .toList(),
                 r.sentAt() == null ? null : r.sentAt().toInstant(ZoneOffset.UTC),
                 r.updatedAt().toInstant(ZoneOffset.UTC));

@@ -1,0 +1,2516 @@
+{
+  "_comment": "化妆品规格表导入清单（变更 b2b-#44）。规格表只给事实（品名、成分、尺寸、条码、装箱、底价），这里给系列分组、站点文案（中英，按美国市场收敛宣称）、变体名与图片角色。价格不在这里，运行时从规格表读。图片按 工作表 / 行 / 表内图片文件名 引用；crop 是按像素横向裁出一款（[x0, x1]，整高）。对照依据见 docs/plans/b2b-cosmetics-import.md 附录 A。",
+  "workbook": "Specification form -Manuka Bee&Sregluar&Lumitrail.xlsx",
+  "cutDir": "三款切图",
+  "category": {
+    "slug": "cosmetics",
+    "sort": 6,
+    "backendCategoryName": "化妆品",
+    "name": {
+      "en": "Cosmetics",
+      "zh": "化妆品"
+    },
+    "intro": {
+      "en": "Lip care, hand and body care, hair care and lip color from Manuka Bee, Sregular and Lumitrail, for retail and distribution.",
+      "zh": "小蜜坊、丝律、绽绮的唇部护理、手部与身体护理、洗护发与唇妆产品，面向零售与分销。"
+    },
+    "cover": {
+      "sheet": "Manuka Bee",
+      "row": 28,
+      "image": "image22.png"
+    },
+    "coverAlt": {
+      "en": "Manuka Bee smoothing lip masks in three flavors",
+      "zh": "小蜜坊高保湿抚纹唇膜三种口味"
+    }
+  },
+  "brands": {
+    "Manuka Bee": {
+      "en": "Manuka Bee",
+      "zh": "小蜜坊"
+    },
+    "Sregular": {
+      "en": "Sregular",
+      "zh": "丝律"
+    },
+    "Lumitrail": {
+      "en": "Lumitrail",
+      "zh": "绽绮"
+    }
+  },
+  "common": {
+    "moq": {
+      "en": "5,000 pcs per variant",
+      "zh": "每款 5,000 件起订"
+    },
+    "sample": {
+      "en": "Samples available on request",
+      "zh": "可申请样品"
+    }
+  },
+  "inciZh": {
+    "_comment": "岚韵护手油霜、浅醺身体油霜的规格表成分是中文标签，英文页用这里的 INCI 名（按中文化妆品成分名对照，请人工复核）",
+    "水": "Aqua (Water)",
+    "牛油果树（BUTYROSPERMUM PARKII）果脂": "Butyrospermum Parkii (Shea) Butter",
+    "甘油": "Glycerin",
+    "鲸蜡硬脂醇": "Cetearyl Alcohol",
+    "聚二甲基硅氧烷": "Dimethicone",
+    "辛酸/癸酸甘油三酯": "Caprylic/Capric Triglyceride",
+    "棕榈酸乙基己酯": "Ethylhexyl Palmitate",
+    "1,3-丙二醇": "Propanediol",
+    "泛醇": "Panthenol",
+    "棕榈酸": "Palmitic Acid",
+    "丙烯酸钠/丙烯酰二甲基牛磺酸钠共聚物": "Sodium Acrylate/Sodium Acryloyldimethyl Taurate Copolymer",
+    "1,2-己二醇": "1,2-Hexanediol",
+    "对羟基苯乙酮": "Hydroxyacetophenone",
+    "硬脂酸": "Stearic Acid",
+    "异十六烷": "Isohexadecane",
+    "香精": "Fragrance (Parfum)",
+    "（日用）香精": "Fragrance (Parfum)",
+    "鲸蜡硬脂基葡糖苷": "Cetearyl Glucoside",
+    "聚山梨醇酯-80": "Polysorbate 80",
+    "肌肽": "Carnosine",
+    "生育酚（维生素E）": "Tocopherol (Vitamin E)",
+    "黄原胶": "Xanthan Gum",
+    "尿囊素": "Allantoin",
+    "硬脂酰谷氨酸钠": "Sodium Stearoyl Glutamate",
+    "甘草酸二钾": "Dipotassium Glycyrrhizate",
+    "氨丁三醇": "Tromethamine",
+    "EDTA 二钠": "Disodium EDTA",
+    "山梨坦油酸酯": "Sorbitan Oleate",
+    "酵母菌发酵产物滤液": "Saccharomyces Ferment Filtrate",
+    "葡萄糖": "Glucose",
+    "蜂蜜提取物": "Honey Extract",
+    "双丙甘醇": "Dipropylene Glycol",
+    "油橄榄（OLEA EUROPAEA）果油": "Olea Europaea (Olive) Fruit Oil",
+    "氢化聚异丁烯": "Hydrogenated Polyisobutene",
+    "蜂（Apis mellifera）蜜": "Honey (Mel)",
+    "角鲨烷": "Squalane",
+    "蜂胶提取物": "Propolis Extract",
+    "蜂王浆": "Royal Jelly",
+    "聚甘油-2 异硬脂酸酯": "Polyglyceryl-2 Isostearate",
+    "苯氧乙醇": "Phenoxyethanol",
+    "白桦（BETULA ALBA）树皮提取物": "Betula Alba Bark Extract",
+    "林生玄参（SCROPHULARIA NODOSA）提取物": "Scrophularia Nodosa Extract",
+    "冰岛地衣（CETRARIA ISLANDICA）提取物": "Cetraria Islandica Extract",
+    "丁二醇": "Butylene Glycol",
+    "法地榄仁（TERMINALIA FERDINANDIANA）果提取物": "Terminalia Ferdinandiana Fruit Extract",
+    "DNA 钠": "Sodium DNA",
+    "番红花（CROCUS SATIVUS）花提取物": "Crocus Sativus Flower Extract",
+    "辛甘醇": "Caprylyl Glycol",
+    "皱波角叉菜（CHONDRUS CRISPUS）提取物": "Chondrus Crispus Extract",
+    "小麦（TRITICUM VULGARE）胚芽提取物": "Triticum Vulgare (Wheat) Germ Extract",
+    "可溶性胶原": "Soluble Collagen",
+    "乙酰基六肽-1": "Acetyl Hexapeptide-1",
+    "九肽-1": "Nonapeptide-1",
+    "柠檬酸": "Citric Acid",
+    "向日葵（HELIANTHUS ANNUUS）籽油": "Helianthus Annuus (Sunflower) Seed Oil",
+    "椰油醇-辛酸酯/癸酸酯": "Coco-Caprylate/Caprate",
+    "花生醇": "Arachidyl Alcohol",
+    "己二醇": "Hexylene Glycol",
+    "山嵛醇": "Behenyl Alcohol",
+    "精氨酸": "Arginine",
+    "卡波姆": "Carbomer",
+    "花生醇葡糖苷": "Arachidyl Glucoside",
+    "霍霍巴（SIMMONDSIA CHINENSIS）籽油": "Simmondsia Chinensis (Jojoba) Seed Oil",
+    "毛瑞榈（MAURITIA FLEXUOSA）果油": "Mauritia Flexuosa Fruit Oil",
+    "马齿苋（PORTULACA OLERACEA）提取物": "Portulaca Oleracea Extract",
+    "β-胡萝卜素": "Beta-Carotene",
+    "卵磷脂": "Lecithin",
+    "花榈木（PTEROCARPUS MARSUPIUM）树皮提取物": "Pterocarpus Marsupium Bark Extract",
+    "鱼腥草（HOUTTUYNIA CORDATA）提取物": "Houttuynia Cordata Extract",
+    "金黄洋甘菊（CHRYSANTHELLUM INDICUM）提取物": "Chrysanthellum Indicum Extract",
+    "黄芩（SCUTELLARIA BAICALENSIS）根提取物": "Scutellaria Baicalensis Root Extract",
+    "牡丹（PAEONIA SUFFRUTICOSA）根皮提取物": "Paeonia Suffruticosa Root Bark Extract",
+    "扭刺仙人掌（OPUNTIA STREPTACANTHA）茎提取物": "Opuntia Streptacantha Stem Extract",
+    "甘油硬脂酸酯": "Glyceryl Stearate",
+    "异壬酸异壬酯": "Isononyl Isononanoate",
+    "神经酰胺 NP": "Ceramide NP",
+    "胆甾醇": "Cholesterol",
+    "神经酰胺 AP": "Ceramide AP",
+    "月桂酰乳酰乳酸钠": "Sodium Lauroyl Lactylate",
+    "植物鞘氨醇": "Phytosphingosine",
+    "神经酰胺 EOP": "Ceramide EOP"
+  },
+  "series": [
+    {
+      "ref": "MB-01",
+      "slug": "manuka-bee-moisturizing-lip-balm",
+      "sort": 1,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Moisturizing Lip Balm",
+      "title": {
+        "en": "Manuka Bee Moisturizing Lip Balm",
+        "zh": "小蜜坊亲蜜润唇棒"
+      },
+      "short": {
+        "en": "Clear, everyday lip balm in a honey-dipper shape, for daily moisture, a smooth base under lip color and overnight care.",
+        "zh": "蜂蜜棒造型的无色润唇膏，日常滋润、唇妆打底与夜间护理都适用。"
+      },
+      "description": {
+        "en": "A clear lip balm for everyday use. Apply during the day for soft, comfortable lips, as a smooth base before lip color, or as a thicker layer at night.\n\nThe formula combines coconut oil, cocoa seed butter, olive fruit oil, beeswax, squalane and sea buckthorn fruit oil for a silky, non-sticky feel.\n\nThe honey-dipper case comes in three lightly scented versions: Honey, Grape and Peach.",
+        "zh": "日常使用的无色润唇膏。白天涂抹保持双唇柔润，上妆前可作唇部打底，夜间厚涂护理。\n\n配方含椰子油、可可籽脂、油橄榄果油、蜂蜡、角鲨烷与沙棘果油，丝滑不黏腻。\n\n蜂蜜棒造型外壳，三种淡香：蜂蜜、葡萄、水蜜桃。"
+      },
+      "highlights": {
+        "en": [
+          "Clear, buildable moisture",
+          "Smooth base before lip color",
+          "Coconut oil, cocoa butter and beeswax",
+          "Honey-dipper shaped case"
+        ],
+        "zh": [
+          "无色，可叠涂",
+          "唇妆前打底",
+          "椰子油、可可脂与蜂蜡",
+          "蜂蜜棒造型外壳"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Lip balm"
+        ],
+        "zh": [
+          "唇部护理",
+          "润唇膏"
+        ]
+      },
+      "useCases": {
+        "en": "Daily lip care, makeup prep and overnight lip care.",
+        "zh": "日常护唇、妆前打底、夜间护唇。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 12,
+          "image": "image1.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 13,
+          "image": "image2.jpeg"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 14,
+          "image": "image3.jpeg"
+        }
+      ],
+      "detail": {
+        "dir": "Lip Balm",
+        "skip": [
+          "小蜜坊亲蜜润唇棒03-印尼-1_13.png"
+        ]
+      },
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 12,
+          "name": {
+            "en": "Honey",
+            "zh": "蜂蜜"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 12,
+            "image": "image1.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 13,
+          "name": {
+            "en": "Grape",
+            "zh": "葡萄"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 13,
+            "image": "image2.jpeg"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 14,
+          "name": {
+            "en": "Peach",
+            "zh": "水蜜桃"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 14,
+            "image": "image3.jpeg"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-02",
+      "slug": "manuka-bee-color-adapting-lip-essence",
+      "sort": 2,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Color Adapting Lip Essence",
+      "title": {
+        "en": "Manuka Bee Color-Adapting Lip Essence",
+        "zh": "小蜜坊嘟嘟丰俏变色唇部精华"
+      },
+      "short": {
+        "en": "A lip oil and gloss in one: the warmth of your lips shifts the shade to your own natural tint, with a light, non-greasy jelly finish.",
+        "zh": "精华油与唇釉合一：随唇温呈现专属自然色，果冻感光泽，轻薄不油腻。"
+      },
+      "description": {
+        "en": "A color-adapting lip essence that is both a nourishing lip oil and a glossy tint. The shade responds to the warmth of your lips for a natural, personal color with a plump, jelly-like shine.\n\nLightweight and non-greasy, it leaves lips soft and visibly smoother with a healthy glow.\n\nAvailable in Pink and Orange, plus two keychain editions (Sweet Peach and Sunset Tangerine) packed on a hanging card with a character keychain.",
+        "zh": "温感变色的唇部精华，既是滋润的精华油，也是有光泽的唇釉。随唇温显色，呈现自然专属色与嘟嘟果冻光泽。\n\n质地轻薄不油腻，令双唇柔润、唇纹看起来更平滑，好气色。\n\n有粉色、橙色两款，另有甜心蜜桃、落日蜜橘两款钥匙扣版（挂卡包装，附卡通钥匙扣）。"
+      },
+      "highlights": {
+        "en": [
+          "Color adapts to the warmth of your lips",
+          "Lip oil and gloss in one",
+          "Light, non-greasy jelly shine",
+          "Keychain editions on hanging cards"
+        ],
+        "zh": [
+          "随唇温显色",
+          "精华油与唇釉合一",
+          "轻薄不油腻的果冻光泽",
+          "钥匙扣版挂卡包装"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Lip oil",
+          "Color-adapting"
+        ],
+        "zh": [
+          "唇部护理",
+          "唇油",
+          "温感变色"
+        ]
+      },
+      "useCases": {
+        "en": "Everyday tinted lip care and a natural no-makeup look.",
+        "zh": "日常有色护唇、素颜好气色。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 15,
+          "image": "image7.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 16,
+          "image": "image6.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 15,
+          "image": "image5.jpeg"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 16,
+          "image": "image4.jpeg"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 42,
+          "image": "image35.png"
+        }
+      ],
+      "detail": {
+        "dir": "lip essence",
+        "skip": []
+      },
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 15,
+          "name": {
+            "en": "Pink",
+            "zh": "粉色"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 15,
+            "image": "image5.jpeg"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 16,
+          "name": {
+            "en": "Orange",
+            "zh": "橙色"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 16,
+            "image": "image4.jpeg"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 42,
+          "name": {
+            "en": "Sweet Peach – keychain edition",
+            "zh": "甜心蜜桃（钥匙扣版）"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 42,
+            "image": "image35.png",
+            "crop": [
+              212,
+              1398
+            ]
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 43,
+          "name": {
+            "en": "Sunset Tangerine – keychain edition",
+            "zh": "落日蜜橘（钥匙扣版）"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 42,
+            "image": "image35.png",
+            "crop": [
+              1529,
+              2715
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-03",
+      "slug": "manuka-bee-lollipop-hand-cream",
+      "sort": 3,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Lollipop Hand Cream",
+      "title": {
+        "en": "Manuka Bee Lollipop Hand Cream",
+        "zh": "小蜜坊棒棒糖护手霜"
+      },
+      "short": {
+        "en": "A silky hand cream in a hanging beehive case that melts in without stickiness and leaves hands soft, with three soft fragrances.",
+        "zh": "蜂巢造型挂件护手霜，丝滑即融不黏腻，双手柔软细腻，三种淡香。"
+      },
+      "description": {
+        "en": "A lightweight hand cream with several moisturizing ingredients, made for people who like a silky feel and a soft, comforting scent. It melts in at once, is never sticky, and helps lock in moisture so hands feel soft and look naturally radiant.\n\nThe beehive case hangs from a chain and fits in a bag or on a keyring.\n\nFragrances:\nCrimson Bloom – rich tea notes with sweet mandarin.\nSweet Orange Whisper – a gentle osmanthus scent.\nCypress & Cedar – calm pine and deep woody notes.",
+        "zh": "含多种保湿成分的轻盈护手霜，专为喜欢丝滑肤感、自然淡香与放松氛围的人群打造。一抹即融、不黏腻，锁水保湿，令双手柔软细腻、焕发自然光泽。\n\n蜂巢造型外壳带挂链，可挂包或挂钥匙。\n\n香型：\n茶香蜜柑——醇厚茶香融合蜜柑甜香。\n桂香浅秋——淡淡桂花香。\n松木宇宙——沉稳松木交织深邃木质调。"
+      },
+      "highlights": {
+        "en": [
+          "Melts in, never sticky",
+          "Helps lock in moisture",
+          "Hanging beehive case with chain",
+          "Three soft fragrances"
+        ],
+        "zh": [
+          "即融不黏腻",
+          "锁水保湿",
+          "蜂巢挂件外壳，带挂链",
+          "三种淡香"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Hand care",
+          "Hand cream"
+        ],
+        "zh": [
+          "手部护理",
+          "护手霜"
+        ]
+      },
+      "useCases": {
+        "en": "On-the-go hand care and gifting.",
+        "zh": "随身护手、礼品。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 17,
+          "image": "image9.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 18,
+          "image": "image10.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 19,
+          "image": "image11.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 17,
+          "image": "image8.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 17,
+          "name": {
+            "en": "Crimson Bloom",
+            "zh": "茶香蜜柑"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 17,
+            "image": "image9.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 18,
+          "name": {
+            "en": "Sweet Orange Whisper",
+            "zh": "桂香浅秋"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 18,
+            "image": "image10.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 19,
+          "name": {
+            "en": "Cypress & Cedar",
+            "zh": "松木宇宙"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 19,
+            "image": "image11.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-04",
+      "slug": "manuka-bee-honey-glow-color-adapting-lip-balm",
+      "sort": 4,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Honey Glow Colour-Adapting Lip Balm",
+      "title": {
+        "en": "Manuka Bee Honey Glow Color-Adapting Lip Balm",
+        "zh": "小蜜坊蜜光变色唇膏"
+      },
+      "short": {
+        "en": "A color-adapting lip balm in a crystal-cut case: the shade responds to your lips for a soft, personal tint with lasting moisture.",
+        "zh": "水晶切面管身的温感变色唇膏，随唇显色，千人千色，持续滋润。"
+      },
+      "description": {
+        "en": "A color-adapting lip balm made for dry lips. The shade responds to the warmth of your lips, so every wearer gets a slightly different, natural tint.\n\nLight and nourishing, it moisturizes without feeling oily and helps lips look plump, smooth and soft. It washes off with your usual cleanser, with no makeup remover needed.\n\nAvailable in Pink and Orange.",
+        "zh": "专为干燥唇部设计的温感变色唇膏，随唇温显色，千人千色。\n\n质地轻盈滋润，润而不油，令双唇看起来饱满、平滑、柔嫩。洗面奶即可洗净，无需卸妆。\n\n有粉色、橙色两款。"
+      },
+      "highlights": {
+        "en": [
+          "Shade adapts to your lips",
+          "Moisturizes without feeling oily",
+          "Washes off with cleanser",
+          "Crystal-cut case"
+        ],
+        "zh": [
+          "随唇显色",
+          "润而不油",
+          "洗面奶可洗净",
+          "水晶切面管身"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Tinted lip balm",
+          "Color-adapting"
+        ],
+        "zh": [
+          "唇部护理",
+          "有色润唇膏",
+          "温感变色"
+        ]
+      },
+      "useCases": {
+        "en": "Everyday tinted lip care.",
+        "zh": "日常有色护唇。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 20,
+          "image": "image13.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 21,
+          "image": "image12.png"
+        }
+      ],
+      "detail": {
+        "dir": "honey glow lip Balm",
+        "skip": [
+          "61f10d96640f855bcac21a77b4bcc07f.jpg",
+          "c24e182f8cc05d78adbba92cbf3413ce.jpg",
+          "防晒沁润美唇棒印尼版_13.png"
+        ]
+      },
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 20,
+          "name": {
+            "en": "Pink",
+            "zh": "粉色"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 20,
+            "image": "image13.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 21,
+          "name": {
+            "en": "Orange",
+            "zh": "橙色"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 21,
+            "image": "image12.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-05",
+      "slug": "manuka-bee-fruit-orchard-kids-lip-balm",
+      "sort": 5,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Kid's Moisturizing Lip Balm Fruit Orchard",
+      "title": {
+        "en": "Manuka Bee Fruit Orchard Kids' Lip Balm Gift Box",
+        "zh": "小蜜坊缤纷果园儿童润唇膏礼盒"
+      },
+      "short": {
+        "en": "Fruit-character lip balm with 70% plant oils, in a gift box that also holds a surprise plush coin purse.",
+        "zh": "水果造型润唇膏，70% 植物果油，礼盒内附盲盒毛绒零钱包。"
+      },
+      "description": {
+        "en": "A gentle lip balm made with 70% plant oils, including coconut oil, jojoba seed oil, oat kernel oil and prinsepia oil. Apply a thin layer in the morning and a thicker one at night to keep lips soft day and night.\n\nEach gift box includes the fruit-character lip balm and a surprise plush coin purse.\n\nFlavors: Durian & Mango Sweetheart, Lychee Chill Brew and Cheese Coco.",
+        "zh": "温和的润唇膏，含 70% 植物果油：椰子油、霍霍巴籽油、燕麦仁油、扁核木油。早上薄涂、晚上厚敷，日夜滋润双唇。\n\n每个礼盒含水果造型润唇膏与盲盒毛绒零钱包。\n\n口味：榴芒甜心、荔枝冰酿、芝士椰椰。"
+      },
+      "highlights": {
+        "en": [
+          "70% plant oils",
+          "Coconut, jojoba, oat kernel and prinsepia oils",
+          "Gift box with a surprise plush coin purse",
+          "Three fruit characters"
+        ],
+        "zh": [
+          "70% 植物果油",
+          "椰子油、霍霍巴籽油、燕麦仁油、扁核木油",
+          "礼盒附盲盒毛绒零钱包",
+          "三款水果造型"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Kids",
+          "Gift box"
+        ],
+        "zh": [
+          "唇部护理",
+          "儿童",
+          "礼盒"
+        ]
+      },
+      "useCases": {
+        "en": "Gift sets and seasonal promotions.",
+        "zh": "礼品套装、节日促销。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 22,
+          "image": "image14.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 23,
+          "image": "image16.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 24,
+          "image": "image15.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 22,
+          "image": "image17.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 22,
+          "name": {
+            "en": "Durian & Mango Sweetheart",
+            "zh": "榴芒甜心"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 22,
+            "image": "image14.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 23,
+          "name": {
+            "en": "Lychee Chill Brew",
+            "zh": "荔枝冰酿"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 23,
+            "image": "image16.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 24,
+          "name": {
+            "en": "Cheese Coco",
+            "zh": "芝士椰椰"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 24,
+            "image": "image15.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-06",
+      "slug": "manuka-bee-satin-moisturizing-lipstick",
+      "sort": 6,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Satin Moisturizing Lipstick",
+      "title": {
+        "en": "Manuka Bee Satin Moisturizing Lipstick",
+        "zh": "小蜜坊缎光倍润唇膏"
+      },
+      "short": {
+        "en": "A satin-finish moisturizing lip balm with squalane, manuka honey and ceramide NP, for commuting and outdoor days.",
+        "zh": "缎光质感的保湿唇膏，含角鲨烷、麦卢卡蜂蜜与神经酰胺 NP，适合通勤与户外。"
+      },
+      "description": {
+        "en": "A satin-finish lip balm for daily commutes and outdoor activities. Squalane, manuka honey and ceramide NP keep lips moisturized and help them look smoother.\n\nLightweight, comfortable and easy to carry.",
+        "zh": "缎光质感的唇膏，适合日常通勤与户外活动。角鲨烷、麦卢卡蜂蜜与神经酰胺 NP 滋润双唇，令唇纹看起来更平滑。\n\n轻盈舒适，便于随身携带。"
+      },
+      "highlights": {
+        "en": [
+          "Squalane, manuka honey and ceramide NP",
+          "Satin finish",
+          "Made for commuting and outdoor days"
+        ],
+        "zh": [
+          "角鲨烷、麦卢卡蜂蜜与神经酰胺 NP",
+          "缎光质感",
+          "适合通勤与户外"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Lip balm"
+        ],
+        "zh": [
+          "唇部护理",
+          "润唇膏"
+        ]
+      },
+      "useCases": {
+        "en": "Daily lip care on the go.",
+        "zh": "随身日常护唇。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 25,
+          "image": "image18.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 25,
+          "name": {
+            "en": "4 g",
+            "zh": "4 克"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 25,
+            "image": "image18.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-07",
+      "slug": "manuka-bee-manuka-honey-lip-balm",
+      "sort": 7,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Manuka Honey Lip Balm",
+      "title": {
+        "en": "Manuka Bee Manuka Honey Intensive Moisture Lip Balm",
+        "zh": "小蜜坊麦卢卡蜂蜜高保湿特润唇膏"
+      },
+      "short": {
+        "en": "Plant oils, beeswax and manuka honey for dry, flaky or dull lips: deep moisture and a soft, smooth look.",
+        "zh": "植物精华油、蜂蜡与麦卢卡蜂蜜，适合干燥、起皮、缺乏光泽的双唇，深层保湿、柔嫩平滑。"
+      },
+      "description": {
+        "en": "Made for lips that feel dry, flaky or look dull, and for anyone who prefers natural-feeling lip care. It gives deep, long-lasting moisture and helps lips look smoother and brighter.\n\nEctoin, a vitamin C derivative and shea butter care for the lips, while manuka honey and plant oils (olive, jojoba, meadowfoam and more) absorb easily and form a moisture-locking layer.",
+        "zh": "适合唇部干燥、起皮、缺乏光泽及追求天然滋润护理的人群，提供深层保湿与持久柔润，令唇纹看起来更平滑、唇色更明亮。\n\n依克多因、VC 衍生物与牛油果树果脂精致呵护；麦卢卡蜂蜜与多重植物精华油（油橄榄、霍霍巴、白池花等）亲肤易吸收，形成锁水保护层。"
+      },
+      "highlights": {
+        "en": [
+          "Plant oils, beeswax and manuka honey",
+          "Ectoin, vitamin C derivative and shea butter",
+          "Deep, long-lasting moisture",
+          "For dry, flaky or dull lips"
+        ],
+        "zh": [
+          "植物精华油、蜂蜡与麦卢卡蜂蜜",
+          "依克多因、VC 衍生物与牛油果树果脂",
+          "深层持久保湿",
+          "适合干燥、起皮、暗沉的双唇"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Lip balm",
+          "Manuka honey"
+        ],
+        "zh": [
+          "唇部护理",
+          "润唇膏",
+          "麦卢卡蜂蜜"
+        ]
+      },
+      "useCases": {
+        "en": "Daily care for dry lips.",
+        "zh": "干燥唇部的日常护理。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 26,
+          "image": "image20.jpeg"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 26,
+          "image": "image19.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 26,
+          "name": {
+            "en": "4 g",
+            "zh": "4 克"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 26,
+            "image": "image20.jpeg"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-08",
+      "slug": "manuka-bee-honey-squalane-lip-balm",
+      "sort": 8,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Manuka Honey Squalane Lip Balm",
+      "title": {
+        "en": "Manuka Bee Honey Squalane Nourishing Lip Balm",
+        "zh": "小蜜坊蜂蜜角鲨烷修护特润唇膏"
+      },
+      "short": {
+        "en": "Plant oils, beeswax and squalane for very dry, chapped lips: high moisture for dry, cold weather and overnight care.",
+        "zh": "植物精华油、蜂蜡与角鲨烷，适合极度干燥、易干裂的双唇，高保湿，适合干冷天气与夜间护理。"
+      },
+      "description": {
+        "en": "Made for lips that get very dry, chapped or flaky and need long-lasting nourishment, especially in dry, cold weather, for intensive overnight care, and for delicate lips.\n\nSqualane, centella, ergothioneine and a vitamin C derivative help lips look smoother and stay moisturized. Manuka honey and coconut oil soften dry, flaky lips for a full, supple look.",
+        "zh": "适合唇部极度干燥、易干裂起皮、需要长效滋润的人群，尤其适合干冷环境、夜间密集护理及娇嫩双唇。\n\n角鲨烷、积雪草、麦角硫因与 VC 衍生物令唇纹看起来更平滑、持续保湿；麦卢卡蜂蜜与椰子油改善干燥起皮，令双唇饱满润泽。"
+      },
+      "highlights": {
+        "en": [
+          "High moisture",
+          "Squalane, centella and ergothioneine",
+          "Manuka honey and coconut oil",
+          "Overnight and cold-weather care"
+        ],
+        "zh": [
+          "高保湿",
+          "角鲨烷、积雪草与麦角硫因",
+          "麦卢卡蜂蜜与椰子油",
+          "夜间与干冷天气护理"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Lip balm",
+          "Squalane"
+        ],
+        "zh": [
+          "唇部护理",
+          "润唇膏",
+          "角鲨烷"
+        ]
+      },
+      "useCases": {
+        "en": "Intensive and overnight lip care.",
+        "zh": "密集护唇、夜间护唇。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 27,
+          "image": "image21.jpeg"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 27,
+          "image": "image19.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 27,
+          "name": {
+            "en": "4 g",
+            "zh": "4 克"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 27,
+            "image": "image21.jpeg"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-09",
+      "slug": "manuka-bee-smoothing-lip-mask",
+      "sort": 9,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Moisturizing Smoothing Lip Mask",
+      "title": {
+        "en": "Manuka Bee Moisturizing Smoothing Lip Mask",
+        "zh": "小蜜坊高保湿抚纹唇膜"
+      },
+      "short": {
+        "en": "A light, non-sticky lip mask with white beeswax, squalane and shea butter for soft, moisturized lips, in three dessert scents.",
+        "zh": "白蜂蜡、角鲨烷与牛油果树果脂的轻盈唇膜，不黏腻，保湿柔润，三种甜品香。"
+      },
+      "description": {
+        "en": "For moisturized, soft lips. Made for lips that feel dry or flaky and need intensive care, especially overnight and in very dry weather.\n\nWhite beeswax, squalane and shea butter form a protective layer that locks in moisture and helps lip lines look smoother. The texture is light and never sticky.\n\nScents:\nGreen Grape & Jasmine – fresh and juicy.\nPeachy Milk Skin – soft peach with creamy milk.\nMango Pomelo Sago – mango and coconut with sweet-tart grapefruit.",
+        "zh": "高保湿，唤醒柔嫩双唇。适合唇部干燥、起皮、需要密集护理的人群，尤其适合夜间护理及极干环境。\n\n白蜂蜡、角鲨烷与牛油果树果脂形成保护层，锁水保湿，令唇纹看起来更平滑。质地轻盈不黏腻。\n\n香型：\n青提茉莉——鲜灵水润。\n桃桃奶皮——鲜嫩桃香裹绵密奶味。\n杨枝甘露——芒果椰香交织西柚酸甜。"
+      },
+      "highlights": {
+        "en": [
+          "White beeswax, squalane and shea butter",
+          "Light, non-sticky texture",
+          "Ideal for overnight care",
+          "Three dessert-inspired scents"
+        ],
+        "zh": [
+          "白蜂蜡、角鲨烷与牛油果树果脂",
+          "轻盈不黏腻",
+          "适合夜间护理",
+          "三种甜品香"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Lip mask"
+        ],
+        "zh": [
+          "唇部护理",
+          "唇膜"
+        ]
+      },
+      "useCases": {
+        "en": "Overnight and intensive lip care.",
+        "zh": "夜间与密集护唇。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 28,
+          "image": "image23.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 29,
+          "image": "image24.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 30,
+          "image": "image25.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 28,
+          "image": "image22.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 28,
+          "name": {
+            "en": "Green Grape & Jasmine",
+            "zh": "青提茉莉"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 28,
+            "image": "image23.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 29,
+          "name": {
+            "en": "Peachy Milk Skin",
+            "zh": "桃桃奶皮"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 29,
+            "image": "image24.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 30,
+          "name": {
+            "en": "Mango Pomelo Sago",
+            "zh": "杨枝甘露"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 30,
+            "image": "image25.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-10",
+      "slug": "manuka-bee-animal-friends-kids-lip-balm",
+      "sort": 10,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Animal Shape Kid's Lip Balm",
+      "title": {
+        "en": "Manuka Bee Animal Friends Kids' Lip Balm",
+        "zh": "小蜜坊动物乐园儿童润唇膏"
+      },
+      "short": {
+        "en": "Animal-shaped lip balm with a simple, gentle formula and long-lasting moisture, as a gift box with a plush coin purse or a single blister card.",
+        "zh": "动物造型润唇膏，精简温和配方，长效保湿；有附毛绒零钱包的盲盒礼盒与单支吸塑卡两种包装。"
+      },
+      "description": {
+        "en": "A lip balm with several naturally derived moisturizing ingredients in a simple, gentle formula. It keeps lips soft and moisturized for hours; one swipe leaves them smooth and bouncy.\n\nTwo packs: a gift box that also holds a surprise plush coin purse, or a single PVC blister card.\n\nFlavors:\nBlueberry Milkshake – sweet blueberry cream.\nLeafy Lemon – eucalyptus leaf and lemon.\nSweet Bamboo – sunny bamboo-grove fruit, like a little bear's honey jar.",
+        "zh": "含多重天然来源润护成分的润唇膏，精简温和配方，长效保湿，轻轻一抹，双唇水润 Q 弹。\n\n两种包装：附盲盒毛绒零钱包的礼盒，或单支 PVC 吸塑卡。\n\n口味：\n蓝莓奶昔——蓝莓奶油香。\n桉叶柠檬——桉叶与柠檬清香。\n竹林蜜果——阳光竹林甜果香，如小熊的蜜糖罐。"
+      },
+      "highlights": {
+        "en": [
+          "Simple, gentle formula",
+          "Long-lasting moisture",
+          "Gift box with plush coin purse, or single blister card",
+          "Alpaca, koala and panda characters"
+        ],
+        "zh": [
+          "精简温和配方",
+          "长效保湿",
+          "盲盒礼盒附毛绒零钱包，或单支吸塑卡",
+          "羊驼、考拉、熊猫造型"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Kids",
+          "Gift box"
+        ],
+        "zh": [
+          "唇部护理",
+          "儿童",
+          "礼盒"
+        ]
+      },
+      "useCases": {
+        "en": "Gift sets, checkout displays and seasonal promotions.",
+        "zh": "礼品套装、收银台陈列、节日促销。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 31,
+          "image": "image28.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 32,
+          "image": "image29.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 33,
+          "image": "image27.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 44,
+          "image": "image38.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 31,
+          "image": "image26.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 31,
+          "name": {
+            "en": "Blueberry Milkshake – gift box",
+            "zh": "蓝莓奶昔（盲盒礼盒）"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 31,
+            "image": "image28.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 32,
+          "name": {
+            "en": "Leafy Lemon – gift box",
+            "zh": "桉叶柠檬（盲盒礼盒）"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 32,
+            "image": "image29.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 33,
+          "name": {
+            "en": "Sweet Bamboo – gift box",
+            "zh": "竹林蜜果（盲盒礼盒）"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 33,
+            "image": "image27.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 44,
+          "name": {
+            "en": "Blueberry Milkshake – blister card",
+            "zh": "蓝莓奶昔（单支吸塑卡）"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 44,
+            "image": "image38.png",
+            "crop": [
+              1142,
+              2221
+            ]
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 45,
+          "name": {
+            "en": "Leafy Lemon – blister card",
+            "zh": "桉叶柠檬（单支吸塑卡）"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 44,
+            "image": "image38.png",
+            "crop": [
+              2306,
+              3386
+            ]
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 46,
+          "name": {
+            "en": "Sweet Bamboo – blister card",
+            "zh": "竹林蜜果（单支吸塑卡）"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 44,
+            "image": "image38.png",
+            "crop": [
+              0,
+              1077
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-11",
+      "slug": "manuka-bee-nectar-essential-oil-lip-balm",
+      "sort": 11,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Nectar Essential Oil Lip Balm",
+      "title": {
+        "en": "Manuka Bee Nectar Essential Oil Lip Balm",
+        "zh": "小蜜坊花蜜菁萃精油润唇膏"
+      },
+      "short": {
+        "en": "Instant moisture with manuka honey, six plant oils and vitamin E; 93% naturally derived ingredients, in three floral scents.",
+        "zh": "麦卢卡蜂蜜、六重植物精华油与维生素 E，即刻保湿；93% 天然来源成分，三种花香。"
+      },
+      "description": {
+        "en": "Instant moisture that lasts, for everyday lip care or as a base before lip color. Made with 93% naturally derived ingredients (brand data).\n\nSix plant oils, two flower extracts and manuka honey moisturize deeply and help lips hold moisture, while two smoothing ingredients help fine lines look softer for supple, glossy lips. Lightweight and quickly absorbed.\n\nScents:\nGardenia – fresh gardenia oil.\nSweet Osmanthus – an elegant osmanthus extract.\nRose – a soft rose essential oil.",
+        "zh": "即刻保湿、持久滋润，适合日常护唇或妆前打底。93% 天然来源成分（品牌数据）。\n\n多重植物精华油、双重花萃与麦卢卡蜂蜜深层滋润、提升锁水力，双重淡纹成分令细纹看起来更柔和，双唇柔嫩光泽。亲肤易吸收。\n\n香型：\n栀子花——栀子油清香。\n桂花——精选桂花提取物，幽雅花香。\n玫瑰——玫瑰精油，沁人馨香。"
+      },
+      "highlights": {
+        "en": [
+          "93% naturally derived ingredients",
+          "Manuka honey, six plant oils and vitamin E",
+          "Instant, lasting moisture",
+          "Three floral scents"
+        ],
+        "zh": [
+          "93% 天然来源成分",
+          "麦卢卡蜂蜜、六重植物精华油与维生素 E",
+          "即刻保湿、持久滋润",
+          "三种花香"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Lip balm",
+          "Essential oil"
+        ],
+        "zh": [
+          "唇部护理",
+          "润唇膏",
+          "精油"
+        ]
+      },
+      "useCases": {
+        "en": "Daily lip care and makeup prep.",
+        "zh": "日常护唇、妆前打底。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 34,
+          "image": "image33.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 35,
+          "image": "image31.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 36,
+          "image": "image32.jpeg"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 34,
+          "image": "image30.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 34,
+          "name": {
+            "en": "Gardenia",
+            "zh": "栀子花"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 34,
+            "image": "image33.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 35,
+          "name": {
+            "en": "Sweet Osmanthus",
+            "zh": "桂花"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 35,
+            "image": "image31.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 36,
+          "name": {
+            "en": "Rose",
+            "zh": "玫瑰"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 36,
+            "image": "image32.jpeg"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-12",
+      "slug": "manuka-bee-kids-lollipop-lip-balm",
+      "sort": 12,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Kid's Moisturizing Lip Balm",
+      "title": {
+        "en": "Manuka Bee Kids' Lollipop Lip Balm",
+        "zh": "小蜜坊儿童倍护润唇棒"
+      },
+      "short": {
+        "en": "A simple, gentle lip balm in a lollipop case with coconut oil and phytosterols, smooth and never greasy, in three versions.",
+        "zh": "棒棒糖造型润唇棒，精简温和配方，椰子油与植物甾醇润泽保湿，丝滑不油腻，三款可选。"
+      },
+      "description": {
+        "en": "A simple, gentle lip balm that moisturizes naturally. Also suits adults who prefer mild lip care.\n\nCoconut oil and phytosterols moisturize and protect delicate lips. Silky and smooth, never greasy.\n\nVersions: Unscented, Grape and Peach.",
+        "zh": "精简配方、温和滋润的润唇棒，也适合追求纯净温和唇部护理的成人。\n\n椰子油与植物甾醇润泽保湿，呵护娇嫩双唇。丝滑柔润，不油腻。\n\n款式：无香、葡萄、水蜜桃。"
+      },
+      "highlights": {
+        "en": [
+          "Simple, gentle formula",
+          "Coconut oil and phytosterols",
+          "Smooth, never greasy",
+          "Unscented option"
+        ],
+        "zh": [
+          "精简温和配方",
+          "椰子油与植物甾醇",
+          "丝滑不油腻",
+          "有无香款"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Kids",
+          "Lip balm"
+        ],
+        "zh": [
+          "唇部护理",
+          "儿童",
+          "润唇膏"
+        ]
+      },
+      "useCases": {
+        "en": "Family lip care and checkout displays.",
+        "zh": "家庭护唇、收银台陈列。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 37,
+          "image": "image34.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 37,
+          "name": {
+            "en": "Unscented",
+            "zh": "无香"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 37,
+            "image": "image34.png",
+            "crop": [
+              573,
+              1671
+            ]
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 38,
+          "name": {
+            "en": "Grape",
+            "zh": "葡萄"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 37,
+            "image": "image34.png",
+            "crop": [
+              1667,
+              2767
+            ]
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 39,
+          "name": {
+            "en": "Peach",
+            "zh": "水蜜桃"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 37,
+            "image": "image34.png",
+            "crop": [
+              2769,
+              3866
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-13",
+      "slug": "manuka-bee-5-in-1-moisturizing-lip-balm",
+      "sort": 13,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee 5 In 1 Moisturizing Lip Balm",
+      "title": {
+        "en": "Manuka Bee 5-in-1 Moisturizing Lip Balm",
+        "zh": "小蜜坊五合一保湿美唇棒"
+      },
+      "short": {
+        "en": "Moisture, color, care, wear and shine in one stick: a color-adapting balm with plant oils and beeswax that stays light.",
+        "zh": "保湿、变色、呵护、持妆、亮泽五合一：植物油脂与蜂蜡的温感变色唇棒，轻盈不油腻。"
+      },
+      "description": {
+        "en": "A color-adapting lip balm for everyday lip care and a fresh, healthy look without makeup.\n\nFive in one:\nMoisture – rich in plant oils.\nColor – the shade adapts to the warmth of your lips.\nCare – plant oils with beeswax.\nWear – color that stays.\nShine – plant oils for a glossy finish.\n\nAvailable in Pink and Orange.",
+        "zh": "温感变色唇棒，适合日常护唇或素颜好气色。\n\n五合一：\n保湿——富含植物油脂。\n变色——温感幻色，绽放迷人色泽。\n呵护——植物油脂搭配蜂蜡。\n持妆——上唇显色持久。\n亮泽——植萃油脂亮泽双唇。\n\n有粉色、橙色两款。"
+      },
+      "highlights": {
+        "en": [
+          "Color adapts to your lips",
+          "Plant oils and beeswax",
+          "Light, non-greasy wear",
+          "Glossy finish"
+        ],
+        "zh": [
+          "温感变色",
+          "植物油脂与蜂蜡",
+          "轻盈持妆不油腻",
+          "亮泽"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip care",
+          "Tinted lip balm",
+          "Color-adapting"
+        ],
+        "zh": [
+          "唇部护理",
+          "有色润唇膏",
+          "温感变色"
+        ]
+      },
+      "useCases": {
+        "en": "Everyday tinted lip care.",
+        "zh": "日常有色护唇。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 40,
+          "image": "image36.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 41,
+          "image": "image37.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 40,
+          "name": {
+            "en": "Pink",
+            "zh": "粉色"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 40,
+            "image": "image36.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 41,
+          "name": {
+            "en": "Orange",
+            "zh": "橙色"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 41,
+            "image": "image37.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-14",
+      "slug": "manuka-bee-mist-veil-hand-cream",
+      "sort": 14,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Mist Veil Firming Hand Cream",
+      "title": {
+        "en": "Manuka Bee Mist Veil Firming Hand Cream",
+        "zh": "小蜜坊岚韵紧致护手油霜"
+      },
+      "short": {
+        "en": "A balm-to-cream hand cream with 91% naturally derived ingredients, honey extracts, PDRN and peptides, in five scents.",
+        "zh": "油霜质地护手霜，91% 天然来源成分，多重蜜萃、PDRN 与多肽，五种香型。"
+      },
+      "description": {
+        "en": "Made for dry, delicate hands. 91% naturally derived ingredients (brand data) in a balm texture that melts on contact and moisturizes without feeling heavy.\n\nHoney extracts work with PDRN and collagen-type peptides to nourish deeply. It soothes the tight feeling of dry skin, conditions nails and cuticles, and gives hands a healthy glow. With regular use, hands look smoother, firmer and softer.\n\nScents: Honeysuckle Whisper, Dewy Peach, Deepwood Legend, Misty Apple and Soft Guava. 55 g and 2 g gift-box sizes are also available on request.",
+        "zh": "专为干燥、娇嫩的手部肌肤研制。91% 天然来源成分（品牌数据），油霜质地，触肤即融，润而不腻。\n\n多重蜜萃协同 PDRN 与胶原等多肽精粹深入润养，舒缓干燥紧绷，同时滋润甲面与甲缘，提升双手光泽感。坚持使用，手部肌肤看起来更细腻、紧致、柔滑。\n\n香型：忍冬蜜语、晨露白桃、暮林之境、雾栖苹果、浅沁芭乐。另有 55 g 与 2 g 套盒规格，可按需询问。"
+      },
+      "highlights": {
+        "en": [
+          "91% naturally derived ingredients",
+          "Honey extracts, PDRN and peptides",
+          "Melts on contact, not heavy",
+          "Five scents; other sizes on request"
+        ],
+        "zh": [
+          "91% 天然来源成分",
+          "多重蜜萃、PDRN 与多肽",
+          "触肤即融，润而不腻",
+          "五种香型，另有其他规格"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Hand care",
+          "Hand cream"
+        ],
+        "zh": [
+          "手部护理",
+          "护手霜"
+        ]
+      },
+      "useCases": {
+        "en": "Daily hand care and gift sets.",
+        "zh": "日常护手、礼品套装。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 47,
+          "image": "image39.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 48,
+          "image": "image40.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 49,
+          "image": "image41.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 50,
+          "image": "image42.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 51,
+          "image": "image43.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 47,
+          "name": {
+            "en": "Honeysuckle Whisper",
+            "zh": "忍冬蜜语"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 47,
+            "image": "image39.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 48,
+          "name": {
+            "en": "Dewy Peach",
+            "zh": "晨露白桃"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 48,
+            "image": "image40.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 49,
+          "name": {
+            "en": "Deepwood Legend",
+            "zh": "暮林之境"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 49,
+            "image": "image41.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 50,
+          "name": {
+            "en": "Misty Apple",
+            "zh": "雾栖苹果"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 50,
+            "image": "image42.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 51,
+          "name": {
+            "en": "Soft Guava",
+            "zh": "浅沁芭乐"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 51,
+            "image": "image43.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "MB-15",
+      "slug": "manuka-bee-recovery-body-cream",
+      "sort": 15,
+      "brand": "Manuka Bee",
+      "family": "Manuka Bee Twilight Glow Recovery Body Cream",
+      "title": {
+        "en": "Manuka Bee Twilight Glow Recovery Body Cream",
+        "zh": "小蜜坊浅醺修护身体油霜"
+      },
+      "short": {
+        "en": "A gentle body cream with 96% naturally derived ingredients that soothes, moisturizes and smooths, with a fresh, non-greasy feel.",
+        "zh": "96% 天然来源成分的温和身体油霜，舒缓、滋润、柔滑，清爽不黏腻。"
+      },
+      "description": {
+        "en": "96% naturally derived ingredients (brand data) in a gentle formula. Four benefits in one: it soothes, conditions, helps skin look smoother and keeps it moisturized. The feel is fresh and non-greasy, with no oily film and no transfer onto clothes.\n\nHoney extracts with PDRN and collagen-type peptides soothe dryness and help rough skin feel smoother; three ceramides and several plant oils leave skin soft and supple.\n\nScents: Mellow Musk, Honeyed Tender and Midnight Lingering.",
+        "zh": "96% 天然来源成分（品牌数据），成分温和。兼顾舒缓、修护、柔嫩、滋润四重功效，肤感清爽不黏腻，不留浮油、不沾染衣物。\n\n多重蜜萃搭配 PDRN 与胶原等多肽精粹，舒缓干燥、改善粗糙；复配三重神经酰胺与多种植物精华油，养成细腻弹润肤质。\n\n香型：温麝归宁、柔情蜜意、晚曳浅缠。"
+      },
+      "highlights": {
+        "en": [
+          "96% naturally derived ingredients",
+          "Honey extracts, PDRN and peptides",
+          "Three ceramides and plant oils",
+          "Fresh, non-greasy, no transfer"
+        ],
+        "zh": [
+          "96% 天然来源成分",
+          "多重蜜萃、PDRN 与多肽",
+          "三重神经酰胺与植物精华油",
+          "清爽不黏腻，不沾衣"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Body care",
+          "Body cream"
+        ],
+        "zh": [
+          "身体护理",
+          "身体霜"
+        ]
+      },
+      "useCases": {
+        "en": "Daily body care.",
+        "zh": "日常身体护理。"
+      },
+      "media": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 52,
+          "image": "image44.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 53,
+          "image": "image45.png"
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 54,
+          "image": "image46.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Manuka Bee",
+          "row": 52,
+          "name": {
+            "en": "Mellow Musk",
+            "zh": "温麝归宁"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 52,
+            "image": "image44.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 53,
+          "name": {
+            "en": "Honeyed Tender",
+            "zh": "柔情蜜意"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 53,
+            "image": "image45.png"
+          }
+        },
+        {
+          "sheet": "Manuka Bee",
+          "row": 54,
+          "name": {
+            "en": "Midnight Lingering",
+            "zh": "晚曳浅缠"
+          },
+          "image": {
+            "sheet": "Manuka Bee",
+            "row": 54,
+            "image": "image46.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "SR-01",
+      "slug": "sregular-oil-control-balancing-shampoo",
+      "sort": 16,
+      "brand": "Sregular",
+      "family": "Sregular Oil Control Strengthening Balancing Shampoo",
+      "title": {
+        "en": "Sregular Oil Control Strengthening Balancing Shampoo",
+        "zh": "丝律控油强韧平衡洗发水"
+      },
+      "short": {
+        "en": "For oily scalps with dry, frizzy or fragile hair: cleanses excess oil and leaves hair feeling stronger and balanced. 500 ml and 320 ml.",
+        "zh": "适合头皮易油、发丝干枯毛躁易断：清洁多余油脂，发丝强韧平衡。500 ml 与 320 ml。"
+      },
+      "description": {
+        "en": "A balancing shampoo for oily scalps with hair that feels dry, frizzy or brittle. It cleanses away excess oil and leaves hair feeling stronger, smoother and easier to manage.\n\nAvailable in 500 ml and 320 ml pump bottles.",
+        "zh": "适合头皮易油、发丝干枯毛躁、脆弱易断的平衡洗发水。清洁多余油脂，令发丝更强韧、顺滑、易打理。\n\n有 500 ml 与 320 ml 两种按压瓶规格。"
+      },
+      "highlights": {
+        "en": [
+          "Cleanses excess oil",
+          "Hair feels stronger and smoother",
+          "Pump bottle",
+          "500 ml and 320 ml"
+        ],
+        "zh": [
+          "清洁多余油脂",
+          "发丝更强韧顺滑",
+          "按压瓶",
+          "500 ml 与 320 ml"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Hair care",
+          "Shampoo"
+        ],
+        "zh": [
+          "洗护发",
+          "洗发水"
+        ]
+      },
+      "useCases": {
+        "en": "Salon retail and daily hair care.",
+        "zh": "沙龙零售、日常洗护。"
+      },
+      "media": [
+        {
+          "sheet": "Sregular",
+          "row": 9,
+          "image": "image49.png"
+        },
+        {
+          "sheet": "Sregular",
+          "row": 17,
+          "image": "image54.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Sregular",
+          "row": 9,
+          "name": {
+            "en": "500 ml",
+            "zh": "500 ml"
+          },
+          "image": {
+            "sheet": "Sregular",
+            "row": 9,
+            "image": "image49.png"
+          }
+        },
+        {
+          "sheet": "Sregular",
+          "row": 17,
+          "name": {
+            "en": "320 ml",
+            "zh": "320 ml"
+          },
+          "image": {
+            "sheet": "Sregular",
+            "row": 17,
+            "image": "image54.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "SR-02",
+      "slug": "sregular-oil-control-volumizing-shampoo",
+      "sort": 17,
+      "brand": "Sregular",
+      "family": "Sregular Oil Control Volumizing Airy Shampoo",
+      "title": {
+        "en": "Sregular Oil Control Volumizing Airy Shampoo",
+        "zh": "丝律控油蓬松空气感洗发水"
+      },
+      "short": {
+        "en": "For very oily scalps and fine, flat hair: cleanses deeply for lightweight, airy volume. 500 ml and 320 ml.",
+        "zh": "适合大油头、细软扁塌发质：深层清洁，轻盈蓬松空气感。500 ml 与 320 ml。"
+      },
+      "description": {
+        "en": "A volumizing shampoo for very oily scalps and fine hair that tends to fall flat. It cleanses deeply and leaves hair light, fresh and full of airy volume.\n\nAvailable in 500 ml and 320 ml pump bottles.",
+        "zh": "适合大油头、细软扁塌发质的蓬松洗发水。深层清洁，令发丝轻盈清爽、蓬松有空气感。\n\n有 500 ml 与 320 ml 两种按压瓶规格。"
+      },
+      "highlights": {
+        "en": [
+          "Cleanses very oily scalps",
+          "Light, airy volume",
+          "Pump bottle",
+          "500 ml and 320 ml"
+        ],
+        "zh": [
+          "适合大油头",
+          "轻盈蓬松空气感",
+          "按压瓶",
+          "500 ml 与 320 ml"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Hair care",
+          "Shampoo"
+        ],
+        "zh": [
+          "洗护发",
+          "洗发水"
+        ]
+      },
+      "useCases": {
+        "en": "Salon retail and daily hair care.",
+        "zh": "沙龙零售、日常洗护。"
+      },
+      "media": [
+        {
+          "sheet": "Sregular",
+          "row": 10,
+          "image": "image48.png"
+        },
+        {
+          "sheet": "Sregular",
+          "row": 15,
+          "image": "image55.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Sregular",
+          "row": 10,
+          "name": {
+            "en": "500 ml",
+            "zh": "500 ml"
+          },
+          "image": {
+            "sheet": "Sregular",
+            "row": 10,
+            "image": "image48.png"
+          }
+        },
+        {
+          "sheet": "Sregular",
+          "row": 15,
+          "name": {
+            "en": "320 ml",
+            "zh": "320 ml"
+          },
+          "image": {
+            "sheet": "Sregular",
+            "row": 15,
+            "image": "image55.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "SR-03",
+      "slug": "sregular-oil-control-clarifying-shampoo",
+      "sort": 18,
+      "brand": "Sregular",
+      "family": "Sregular Oil Control Clarifying Shampoo",
+      "title": {
+        "en": "Sregular Oil Control Clarifying Shampoo",
+        "zh": "丝律控油净澈洗发水"
+      },
+      "short": {
+        "en": "For oily, flaky scalps: a clarifying shampoo that washes away oil and visible flakes for a fresh, clean scalp. 500 ml and 320 ml.",
+        "zh": "适合头皮易油、有可见头屑：净澈清洁油脂与头屑，头皮清爽干净。500 ml 与 320 ml。"
+      },
+      "description": {
+        "en": "A clarifying shampoo for oily scalps with visible flakes and an itchy feeling. It washes away oil and flakes and leaves the scalp feeling fresh, clean and comfortable.\n\nAvailable in 500 ml and 320 ml pump bottles.",
+        "zh": "适合头皮易油、有可见头屑与痒感的净澈洗发水。洗去油脂与头屑，头皮清爽、干净、舒适。\n\n有 500 ml 与 320 ml 两种按压瓶规格。"
+      },
+      "highlights": {
+        "en": [
+          "Washes away oil and visible flakes",
+          "Fresh, clean-feeling scalp",
+          "Pump bottle",
+          "500 ml and 320 ml"
+        ],
+        "zh": [
+          "洗去油脂与可见头屑",
+          "头皮清爽干净",
+          "按压瓶",
+          "500 ml 与 320 ml"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Hair care",
+          "Shampoo"
+        ],
+        "zh": [
+          "洗护发",
+          "洗发水"
+        ]
+      },
+      "useCases": {
+        "en": "Salon retail and daily hair care.",
+        "zh": "沙龙零售、日常洗护。"
+      },
+      "media": [
+        {
+          "sheet": "Sregular",
+          "row": 11,
+          "image": "image47.png"
+        },
+        {
+          "sheet": "Sregular",
+          "row": 16,
+          "image": "image53.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Sregular",
+          "row": 11,
+          "name": {
+            "en": "500 ml",
+            "zh": "500 ml"
+          },
+          "image": {
+            "sheet": "Sregular",
+            "row": 11,
+            "image": "image47.png"
+          }
+        },
+        {
+          "sheet": "Sregular",
+          "row": 16,
+          "name": {
+            "en": "320 ml",
+            "zh": "320 ml"
+          },
+          "image": {
+            "sheet": "Sregular",
+            "row": 16,
+            "image": "image53.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "SR-04",
+      "slug": "sregular-hair-strengthening-shampoo",
+      "sort": 19,
+      "brand": "Sregular",
+      "family": "Sregular Hair Strengthening Shampoo",
+      "title": {
+        "en": "Sregular Hair Strengthening Shampoo",
+        "zh": "丝律强韧固发洗发水"
+      },
+      "short": {
+        "en": "For fine, thin-looking hair on normal to slightly oily scalps: cleanses gently and leaves hair feeling stronger and fuller. 500 ml and 320 ml.",
+        "zh": "适合中性至轻度油性头皮、发丝细软稀薄：温和清洁，发丝更强韧丰盈。500 ml 与 320 ml。"
+      },
+      "description": {
+        "en": "A strengthening shampoo for normal, combination or slightly oily scalps and hair that looks fine, thin or flat. It cleanses gently and leaves hair feeling stronger, fuller and easier to style.\n\nAvailable in 500 ml and 320 ml pump bottles.",
+        "zh": "适合中性、混合或轻度油性头皮，发丝细软、看起来稀薄扁塌的强韧洗发水。温和清洁，令发丝更强韧丰盈、易造型。\n\n有 500 ml 与 320 ml 两种按压瓶规格。"
+      },
+      "highlights": {
+        "en": [
+          "Gentle cleansing",
+          "Hair feels stronger and fuller",
+          "Pump bottle",
+          "500 ml and 320 ml"
+        ],
+        "zh": [
+          "温和清洁",
+          "发丝更强韧丰盈",
+          "按压瓶",
+          "500 ml 与 320 ml"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Hair care",
+          "Shampoo"
+        ],
+        "zh": [
+          "洗护发",
+          "洗发水"
+        ]
+      },
+      "useCases": {
+        "en": "Salon retail and daily hair care.",
+        "zh": "沙龙零售、日常洗护。"
+      },
+      "media": [
+        {
+          "sheet": "Sregular",
+          "row": 12,
+          "image": "image50.png"
+        },
+        {
+          "sheet": "Sregular",
+          "row": 18,
+          "image": "image56.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Sregular",
+          "row": 12,
+          "name": {
+            "en": "500 ml",
+            "zh": "500 ml"
+          },
+          "image": {
+            "sheet": "Sregular",
+            "row": 12,
+            "image": "image50.png"
+          }
+        },
+        {
+          "sheet": "Sregular",
+          "row": 18,
+          "name": {
+            "en": "320 ml",
+            "zh": "320 ml"
+          },
+          "image": {
+            "sheet": "Sregular",
+            "row": 18,
+            "image": "image56.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "SR-05",
+      "slug": "sregular-triple-keratin-hair-mask",
+      "sort": 20,
+      "brand": "Sregular",
+      "family": "Sregular Triple Keratin High-Gloss Hair Mask",
+      "title": {
+        "en": "Sregular Triple Keratin High-Gloss Hair Mask",
+        "zh": "丝律三重角蛋白高光修护发膜"
+      },
+      "short": {
+        "en": "A keratin hair mask for color-treated, dry or frizzy hair with split ends and tangles: smoother, glossier, easier to comb. 238 g.",
+        "zh": "三重角蛋白发膜，适合烫染、干枯毛躁、分叉打结的发丝：更顺滑、有光泽、易梳理。238 g。"
+      },
+      "description": {
+        "en": "A triple keratin hair mask for hair that has been permed or colored, and hair that feels dry, frizzy, brittle or rough, with split ends and tangles. It conditions deeply and leaves hair smoother, glossier and easier to comb.\n\n238 g jar.",
+        "zh": "三重角蛋白发膜，适合烫染受损、干枯毛躁、脆弱干涩、分叉打结的发丝。深层护理，令发丝更顺滑、有光泽、易梳理。\n\n238 g 罐装。"
+      },
+      "highlights": {
+        "en": [
+          "Triple keratin",
+          "For color-treated, dry or frizzy hair",
+          "Smoother, glossier, easier to comb",
+          "238 g jar"
+        ],
+        "zh": [
+          "三重角蛋白",
+          "适合烫染、干枯毛躁发质",
+          "顺滑、光泽、易梳理",
+          "238 g 罐装"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Hair care",
+          "Hair mask"
+        ],
+        "zh": [
+          "洗护发",
+          "发膜"
+        ]
+      },
+      "useCases": {
+        "en": "Salon retail and at-home hair treatment.",
+        "zh": "沙龙零售、居家护发。"
+      },
+      "media": [
+        {
+          "sheet": "Sregular",
+          "row": 13,
+          "image": "image51.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Sregular",
+          "row": 13,
+          "name": {
+            "en": "238 g",
+            "zh": "238 g"
+          },
+          "image": {
+            "sheet": "Sregular",
+            "row": 13,
+            "image": "image51.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "SR-06",
+      "slug": "sregular-scalp-balancing-essence",
+      "sort": 21,
+      "brand": "Sregular",
+      "family": "Sregular Scalp Balancing and Revitalizing Essence",
+      "title": {
+        "en": "Sregular Scalp Balancing and Revitalizing Essence",
+        "zh": "丝律头皮平衡赋活精华液"
+      },
+      "short": {
+        "en": "A scalp essence for oily, itchy-feeling scalps and fine hair: refreshes the scalp and helps it feel balanced. 99 ml.",
+        "zh": "头皮精华，适合头皮易油、有痒感、发丝细软：清爽头皮，帮助头皮恢复平衡感。99 ml。"
+      },
+      "description": {
+        "en": "A leave-on scalp essence for scalps that get oily or feel itchy, and for fine, soft hair. It refreshes the scalp, helps it feel balanced and comfortable, and leaves roots looking fuller.\n\n99 ml bottle.",
+        "zh": "免洗头皮精华，适合头皮易油、有痒感、发丝细软的人群。清爽头皮，帮助头皮恢复平衡舒适，发根看起来更丰盈。\n\n99 ml 瓶装。"
+      },
+      "highlights": {
+        "en": [
+          "Leave-on scalp essence",
+          "Refreshes oily scalps",
+          "Scalp feels balanced and comfortable",
+          "99 ml bottle"
+        ],
+        "zh": [
+          "免洗头皮精华",
+          "清爽易油头皮",
+          "头皮平衡舒适",
+          "99 ml 瓶装"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Hair care",
+          "Scalp care"
+        ],
+        "zh": [
+          "洗护发",
+          "头皮护理"
+        ]
+      },
+      "useCases": {
+        "en": "Salon retail and at-home scalp care.",
+        "zh": "沙龙零售、居家头皮护理。"
+      },
+      "media": [
+        {
+          "sheet": "Sregular",
+          "row": 14,
+          "image": "image52.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Sregular",
+          "row": 14,
+          "name": {
+            "en": "99 ml",
+            "zh": "99 ml"
+          },
+          "image": {
+            "sheet": "Sregular",
+            "row": 14,
+            "image": "image52.png"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "LT-01",
+      "slug": "lumitrail-love-sonata-mousse-lip-cream",
+      "sort": 22,
+      "brand": "Lumitrail",
+      "family": "Lumitrail Love Sonata Mousse Lip Cream",
+      "title": {
+        "en": "Lumitrail Love Sonata Mousse Lip Cream",
+        "zh": "绽绮爱的奏鸣曲慕斯唇霜"
+      },
+      "short": {
+        "en": "An airy mousse lip cream with a soft matte finish that stays comfortable and moisturized, in four shades.",
+        "zh": "空气感慕斯唇霜，高级雾面妆感，同时舒适滋润，四个色号。"
+      },
+      "description": {
+        "en": "Rich color and comfort in balance: a soft, high-end matte finish that keeps lips moisturized.\n\nAiry mousse texture, gentle on delicate lips, with a patented ingredient that helps lip lines look smoother.\n\nShades: U01 Self Embrace, U02 Sweet Resonance, U03 Ardent Bond and U04 True Return.",
+        "zh": "极致色彩与舒适体验的平衡，打造高级雾面妆感，同时兼顾唇部滋润。\n\n空气感慕斯质地，温和亲唇，添加专利成分，令唇纹看起来更平滑。\n\n色号：U01 自我悦纳、U02 亲蜜共振、U03 炽热共生、U04 本真回归。"
+      },
+      "highlights": {
+        "en": [
+          "Airy mousse texture",
+          "Soft matte finish",
+          "Comfortable and moisturizing",
+          "Four shades"
+        ],
+        "zh": [
+          "空气感慕斯质地",
+          "高级雾面妆感",
+          "舒适滋润",
+          "四个色号"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip color",
+          "Lip cream",
+          "Matte"
+        ],
+        "zh": [
+          "唇妆",
+          "唇霜",
+          "雾面"
+        ]
+      },
+      "useCases": {
+        "en": "Beauty retail and makeup counters.",
+        "zh": "美妆零售、彩妆专柜。"
+      },
+      "media": [
+        {
+          "sheet": "Lumitrail",
+          "row": 9,
+          "image": "image57.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Lumitrail",
+          "row": 9,
+          "name": {
+            "en": "U01 Self Embrace",
+            "zh": "U01 自我悦纳"
+          }
+        },
+        {
+          "sheet": "Lumitrail",
+          "row": 10,
+          "name": {
+            "en": "U02 Sweet Resonance",
+            "zh": "U02 亲蜜共振"
+          }
+        },
+        {
+          "sheet": "Lumitrail",
+          "row": 11,
+          "name": {
+            "en": "U03 Ardent Bond",
+            "zh": "U03 炽热共生"
+          }
+        },
+        {
+          "sheet": "Lumitrail",
+          "row": 12,
+          "name": {
+            "en": "U04 True Return",
+            "zh": "U04 本真回归"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "LT-02",
+      "slug": "lumitrail-love-sonata-glow-lip-dew",
+      "sort": 23,
+      "brand": "Lumitrail",
+      "family": "Lumitrail Love Sonata Glow Lip Dew",
+      "title": {
+        "en": "Lumitrail Love Sonata Glow Lip Dew",
+        "zh": "绽绮爱的奏鸣曲流光唇露"
+      },
+      "short": {
+        "en": "A mirror-shine lip dew that moisturizes, stays light and non-sticky, and suits delicate lips, in two shades.",
+        "zh": "镜面水光唇露，保湿、轻盈持妆、不黏腻，娇嫩双唇也适用，两个色号。"
+      },
+      "description": {
+        "en": "Mirror-like shine with shimmering color. Moisturizing and gentle on delicate lips, with lightweight, lasting wear.\n\nTriple care keeps lips moisturized and comfortable, and a fresh film-forming finish stays non-sticky and long-wearing.\n\nShades: M01 Tangerine Heartbeat and M02 Blushing Whisper.",
+        "zh": "镜面水光，流光溢彩。保湿，娇嫩双唇也适用，轻盈持妆。\n\n“三重修护”滋润双唇，“清爽成膜”不黏腻、更持久。\n\n色号：M01 橘络心跳、M02 耳际粉温。"
+      },
+      "highlights": {
+        "en": [
+          "Mirror-like shine",
+          "Moisturizing, gentle on delicate lips",
+          "Fresh, non-sticky film",
+          "Two shades"
+        ],
+        "zh": [
+          "镜面水光",
+          "保湿，娇嫩双唇可用",
+          "清爽成膜不黏腻",
+          "两个色号"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip color",
+          "Lip gloss"
+        ],
+        "zh": [
+          "唇妆",
+          "唇露"
+        ]
+      },
+      "useCases": {
+        "en": "Beauty retail and makeup counters.",
+        "zh": "美妆零售、彩妆专柜。"
+      },
+      "media": [
+        {
+          "sheet": "Lumitrail",
+          "row": 13,
+          "image": "image58.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Lumitrail",
+          "row": 13,
+          "name": {
+            "en": "M01 Tangerine Heartbeat",
+            "zh": "M01 橘络心跳"
+          }
+        },
+        {
+          "sheet": "Lumitrail",
+          "row": 14,
+          "name": {
+            "en": "M02 Blushing Whisper",
+            "zh": "M02 耳际粉温"
+          }
+        }
+      ]
+    },
+    {
+      "ref": "LT-03",
+      "slug": "lumitrail-twin-energy-dual-ended-lip-glaze",
+      "sort": 24,
+      "brand": "Lumitrail",
+      "family": "Lumitrail Twin Energy Dual-Ended Lip Glaze",
+      "title": {
+        "en": "Lumitrail Twin Energy Dual-Ended Transfer-Resistant Lip Glaze",
+        "zh": "绽绮双生能量双头不沾杯唇釉"
+      },
+      "short": {
+        "en": "Two ends, two looks: a long-wearing, transfer-resistant color end and a clear gloss end, in six shades.",
+        "zh": "双头双效：持久不沾杯的有色端与无色水光端，六个色号。"
+      },
+      "description": {
+        "en": "Color that stays put, with a clear end to switch looks. Go from a sheer mirror shine to a soft matte finish with long-wearing, transfer-resistant color.\n\nDual-ended design:\nColor end – rich, full color.\nClear end – a plump, glossy finish; layer the clear lip oil over color for a two-in-one look.\n\nMoisturizing. Shades: L01 Nude Rock, L02 Misty Calm, L03 Crystal Rose, L04 Blazing Amber, L05 Berry Night and L06 Crimson Amber.",
+        "zh": "一抹定格炫彩，一笔透现本真，双头双效随心切换：从清透镜面到高级雾感，持久显色不沾杯。\n\n双头设计，一釉多效：\n有色端——饱满填充色彩。\n无色端——嘟嘟水光唇，叠加无色唇油实现双重妆效。\n\n保湿。色号：L01 裸岩、L02 雾愈、L03 晶玫、L04 炽珀、L05 莓夜、L06 赤珀。"
+      },
+      "highlights": {
+        "en": [
+          "Dual-ended: color and clear gloss",
+          "Long-wearing, transfer-resistant",
+          "Sheer shine to soft matte",
+          "Six shades"
+        ],
+        "zh": [
+          "双头：有色端与水光端",
+          "持久不沾杯",
+          "清透镜面到高级雾感",
+          "六个色号"
+        ]
+      },
+      "tags": {
+        "en": [
+          "Lip color",
+          "Lip glaze",
+          "Long-wearing"
+        ],
+        "zh": [
+          "唇妆",
+          "唇釉",
+          "持久"
+        ]
+      },
+      "useCases": {
+        "en": "Beauty retail and makeup counters.",
+        "zh": "美妆零售、彩妆专柜。"
+      },
+      "media": [
+        {
+          "sheet": "Lumitrail",
+          "row": 15,
+          "image": "image59.png"
+        }
+      ],
+      "variants": [
+        {
+          "sheet": "Lumitrail",
+          "row": 15,
+          "name": {
+            "en": "L01 Nude Rock",
+            "zh": "L01 裸岩"
+          }
+        },
+        {
+          "sheet": "Lumitrail",
+          "row": 16,
+          "name": {
+            "en": "L02 Misty Calm",
+            "zh": "L02 雾愈"
+          }
+        },
+        {
+          "sheet": "Lumitrail",
+          "row": 17,
+          "name": {
+            "en": "L03 Crystal Rose",
+            "zh": "L03 晶玫"
+          }
+        },
+        {
+          "sheet": "Lumitrail",
+          "row": 18,
+          "name": {
+            "en": "L04 Blazing Amber",
+            "zh": "L04 炽珀"
+          }
+        },
+        {
+          "sheet": "Lumitrail",
+          "row": 19,
+          "name": {
+            "en": "L05 Berry Night",
+            "zh": "L05 莓夜"
+          }
+        },
+        {
+          "sheet": "Lumitrail",
+          "row": 20,
+          "name": {
+            "en": "L06 Crimson Amber",
+            "zh": "L06 赤珀"
+          }
+        }
+      ]
+    }
+  ]
+}

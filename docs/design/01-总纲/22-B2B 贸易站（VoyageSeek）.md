@@ -66,6 +66,7 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
 | `b2b_listing` | family_id（产品库的款，必填）、关联产品 id 列表（该款下的变体，至少 1 个）、ref_no（如 VS-GC-101，唯一）、slug（唯一，发布后不可改，改名 = 下架旧商品、发布新商品、把旧商品页的跳转改指新商品，b2b-#42；站点旧跳转占用的 slug 不能用，b2b-#12）、category_id、双语：标题、短描述、描述、徽标、亮点、标签、适用场景、规格、定制选项、包装；MOQ / 样品 / 交期 / 文件状态（双语文字，缺省“按询盘确认”，另可填数字；站点显示规则见 b2b-#15，起订量数字与定制说明有值时显示在商品页，b2b-#42）；status DRAFT / PUBLISHED / UNPUBLISHED；request_id（同时建产品的幂等键，b2b-#5）；version |
 | `b2b_listing_media` | 图片对象 key（产品库媒体或本模块上传）、排序、双语 alt；1–8 张，首图必填 |
 | `b2b_redirect` | 旧路径 → 新路径（301），构建时写进 `_redirects`。kind AUTO / MANUAL（b2b-#42）：商品下架（人工或产品封禁）自动给中英两个商品页各写一条到同语言的类目页 `/product-catalog#{类目 slug}`，已有跳转落到这两页的改指类目页（站点不接受链）；重新上架删掉以这两页为来源的跳转。后台「站点发布 → 站点跳转」（`b2b:publish`）可增删查：两端须是以单个 / 开头的站内路径，不能自指、成链成环，来源不能是固定页、已上架商品页或站点旧跳转占用的商品页，最多 900 条 |
+| `b2b_product_trade` | 产品的内部贸易信息（b2b-#44）：按产品库产品 id，EXW 底价 + 币种、交货条件、起订量、来源（文件 / 工作表 / 行号）、规格表原始行（JSON）、导入键 `source_key`（唯一）、version。只给 `b2b:cost` 看与改；不进展示内容、快照、AI 知识与 web-b2b |
 | `b2b_publish_run` | 快照版本（`snapshot_version`，回滚与原记录相同）、内容哈希、状态 BUILDING / WAITING_LIVE / LIVE / FAILED / SKIPPED、触发方式与触发人、构建确认时间、失败原因（b2b-#6） |
 
 - 价格不进展示商品（不公开，也不给 AI）。
@@ -76,7 +77,7 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
 
 ### 4.2 后台
 
-菜单“B2B 贸易”：展示商品、展示类目、知识库、商机、采购商、在线接待、站点发布。新建展示商品两种入口：从产品库选款带入；或在同一表单填基础信息，先经 `CatalogAdminApi` 建款再建展示商品。权限点：`b2b:listing`、`b2b:publish`、`b2b:kb`、`b2b:opportunity`（看自己负责与未分派的商机，b2b-#26）、`b2b:opportunity-lead`（看全部商机；匿名化联系人另须 `b2b:contact`）、`b2b:contact`（查看明文联系方式、明文导出，敏感，写审计）、`chat:agent`（接待）、`chat:manage`（看全部会话、设置接待时间与队列）。没有单独的“看会话原文”权限：坐席凭会话号即可看，查看不是自己接待的会话原文写审计（`chat:transcript:view`，§6.4）。后台“采购商”菜单与页面一期未做（`b2b_company.website`、`scale_note`、`b2b_inquiry_item.quantity_note` 暂无写入口，`contact_diff` 只能看不能采纳；买家要求更正邮箱走“匿名化后重建”），待用户确认是否排期（终审 M9）。预置角色“B2B 业务员”“B2B 主管”。
+菜单“B2B 贸易”：展示商品、展示类目、知识库、商机、采购商、在线接待、站点发布。新建展示商品两种入口：从产品库选款带入；或在同一表单填基础信息，先经 `CatalogAdminApi` 建款再建展示商品。权限点：`b2b:listing`、`b2b:publish`、`b2b:kb`、`b2b:opportunity`（看自己负责与未分派的商机，b2b-#26）、`b2b:opportunity-lead`（看全部商机；匿名化联系人另须 `b2b:contact`）、`b2b:contact`（查看明文联系方式、明文导出，敏感，写审计）、`chat:agent`（接待）、`chat:manage`（看全部会话、设置接待时间与队列）。没有单独的“看会话原文”权限：坐席凭会话号即可看，查看不是自己接待的会话原文写审计（`chat:transcript:view`，§6.4）。后台“采购商”菜单与页面一期未做（`b2b_company.website`、`scale_note`、`b2b_inquiry_item.quantity_note` 暂无写入口，`contact_diff` 只能看不能采纳；买家要求更正邮箱走“匿名化后重建”），待用户确认是否排期（终审 M9）。`b2b:cost`（内部贸易信息与底价，敏感，b2b-#44，预置给“B2B 主管”；没有它的业务员在报价单里只看到“低于底价”的提示，看不到数值）。预置角色“B2B 业务员”“B2B 主管”。
 
 采购商（b2b-#37）：公司列表（名称、国家 / 市场、网站、规模备注、联系人数、商机数、最近往来）与详情（联系人掩码、看得到的商机与询盘）。权限沿用 `b2b:opportunity` / `b2b:opportunity-lead` / `b2b:contact`，不加权限点；可见范围与商机同口径：业务员只看自己负责的与未分派的商机涉及的公司、联系人、询盘（计数也只算看得到的），看不到 404。能改的是主管，或涉及的商机有自己负责的未关闭的、且没有别人负责的未关闭或已成交的（手工建一条询盘就能挂到已有联系人名下，不能凭它改同事正在跟的客户，b2b-#39）；只有未分派的先领取。
 
@@ -104,6 +105,16 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
 - 展示类目 slug = 站点类目 id，封面用站点页面现在用的类目图（脚本带上，与站点自带的快照生成脚本 `make-fixture.mjs` 一致；没有的取该类目第一个商品的首图），图片替代文本与站点一致（商品图用商品标题、类目图用站点的类目图说明）；后台叶子类目先按英文名复用现有叶子，没有就在根「B2B 贸易」下建叶子（无合规标记与税码，待补清单提示“零售前补”）。知识库：`site-note`(COMPANY，“Product page note / 商品页说明”)、`site-packaging`(PACKAGING，“Packaging & shipping / 包装与运输”)、`site-terms`(TERMS，“Trade terms / 交易条款”)、`site-flow`(PROCESS，“How ordering works / 下单流程”)（排序 1–4，标题同站点快照生成脚本；列表一行一条）、`faq-1…n`(FAQ，排序 1…n，标题 = 问、正文 = 答)；标题与正文过同一套违禁词检查，命中的进待补清单。
 - 重跑：新表 `b2b_import_item` 记下每个商品、类目、文章“上次导入内容的哈希”与已上传图片的对象键。库里当前内容与新内容相同 = 没变（不升版本、不标待发布）；与记录相同而与新内容不同 = 后台没动过，更新；与记录不同（含没有记录）= 后台人工改过，默认不覆盖，进待补清单（`overwriteManual` 才覆盖）。发布与下架只改状态，不算人工改动。图片按内容 sha256 去重，没变的不重复上传。
 - 每个商品、类目、文章各自一个事务（含导入记录），一个出错只进待补清单；预演（`dryRun`）只读，不写库、不新建后台类目。报告 `B2bImportReport` 在商品的 created / updated / unchanged 与 todos 之外带 `categories`、`kb` 两组统计。
+
+### 4.5 供货商规格表导入、可选款式、成分与详情长图（b2b-#44）
+
+2026-12 导入化妆品规格表（Manuka Bee / Sregular / Lumitrail 三个工作表、65 行、24 个系列）时补齐：
+
+- **展示内容新增三个可选字段**（`ListingContent`，没有内容时为空，快照里省略，旧站点照常构建）：`ingredients`（双语成分表，≤4000 字）、`variants`（可选款式 1–30 款：双语款名、条码 8–14 位数字或空、款式图；`productId` 必须是本商品关联的产品，只在后台，不进快照）、`detailImages`（详情长图 1–20 张，按顺序，双语替代文本）。发布判定加三条：款名双语齐、详情图替代文本双语齐、成分要么双语都有要么都空。站点契约同步加 `variant` 定义与三个字段；商品页显示“可选款式”（点有图的款式切换主图）、折叠的“成分”、底部纵向的“商品详情”。AI 知识（§7.4）带款名与条码、成分（截断 400 字），不带图片与产品 id。
+- **一个系列一个展示商品，款下多个变体产品**：`ListingAdminApi` 增加一次建款 + 多个变体产品（变体维度属性「款式」，英文款名为取值；条码作 GTIN；净重换算为磅；净含量 g → oz、ml → fl oz），以及给已有展示商品的款追加变体产品（重导新增的行）。
+- **内部贸易信息** `b2b_product_trade`（§4.1）：后台展示商品详情的“内部贸易信息”面板（`GET/PUT /api/admin/v1/b2b/listings/{id}/trade[/{productId}]`，`b2b:cost`，乐观锁）；报价单行单价低于该商品关联产品的最低同币种底价时，`QuoteView` 行带 `belowFloor`（只是提示，不拦发送，不给数值；采购商看到的报价不带）。
+- **导入接口** `POST /api/admin/v1/b2b/import/spec-sheet?dryRun=&overwriteManual=`（`b2b:publish` + `b2b:cost`，真跑须 Idempotency-Key）：收结构化结果（类目、系列、变体、图片 key、底价），每个系列一个事务；展示商品按参考编号、变体产品与底价按导入键（有条码用条码，没有用 表名-行号）幂等，与站点导入同样用内容哈希判定“后台改过不覆盖”（待补 `MANUAL_*`、`MANUAL_TRADE`）。解析 Excel（浮动图按纵向重叠重算锚点、WPS 单元格图片、组合图裁切、gif 转 png）、上传与译文由脚本 `scripts/b2b/import_spec_sheet.py` + 清单 `scripts/b2b/spec_sheet_cosmetics.json` 完成，运行说明 `docs/runbook/b2b-import.md` §规格表。
+- 展示类目新建「Cosmetics / 化妆品」（slug `cosmetics`），后台在「B2B 贸易」下建同名叶子；「美妆与个护」不变。
 
 ## 5. 采购商、询盘与商机
 

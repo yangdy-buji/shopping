@@ -8,6 +8,7 @@ import { t } from "../../i18n";
 import { BilingualInput, BilingualLines, biMax, linesMax } from "./BilingualInput";
 import { UploadButton } from "./ImageUpload";
 import { Thumb } from "./Thumb";
+import { TradePanel } from "./TradePanel";
 import { LoadError } from "./LoadError";
 import { useCloseGuard } from "./useCloseGuard";
 import { planMerge, stillApplies, warningLabel, type Lang, type Patch } from "./translateDraft";
@@ -65,6 +66,9 @@ const emptyContent = (): FormValues["content"] => ({
   sample: bi(),
   leadTime: bi(),
   documents: bi(),
+  ingredients: bi(),
+  variants: [],
+  detailImages: [],
 });
 
 function initialValues(l?: B2bListing): FormValues {
@@ -93,6 +97,9 @@ function initialValues(l?: B2bListing): FormValues {
       sample: bi(c.sample),
       leadTime: bi(c.leadTime),
       documents: bi(c.documents),
+      ingredients: bi(c.ingredients),
+      variants: (c.variants ?? []).map((x) => ({ productId: x.productId, name: bi(x.name), code: x.code ?? "", imageKey: x.imageKey ?? "" })),
+      detailImages: (c.detailImages ?? []).map((m) => ({ objectKey: m.objectKey ?? "", alt: bi(m.alt) })),
     },
     media: (l.media ?? []).map((m) => ({ objectKey: m.objectKey ?? "", alt: bi(m.alt) })),
   };
@@ -555,6 +562,112 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
           {biField(["content", "leadTime"], t("交期"), LIMITS.line)}
           {biField(["content", "documents"], t("证书与文件"), LIMITS.documents, { multiline: true })}
           <Typography.Paragraph type="secondary">{t("起订量说明、样品、交期、证书与文件都留空时站点只显示起订量一行；填了任何一项，留空的显示“按询盘确认”")}</Typography.Paragraph>
+
+          <Section>{t("成分")}</Section>
+          {biField(["content", "ingredients"], t("成分表"), LIMITS.ingredients, { multiline: true, rows: 4, help: t("站点商品页折叠显示；中英文要么都填要么都空") })}
+
+          <Section>{t("可选款式")}</Section>
+          <Form.List name={["content", "variants"]}>
+            {(fields, { remove, move }) => (
+              <Space orientation="vertical" style={{ width: "100%" }}>
+                <Typography.Text type="secondary">
+                  {fields.length === 0
+                    ? t("没有可选款式；规格表导入会按颜色 / 香型 / 规格生成，每款对应一个关联产品")
+                    : t("站点商品页显示为“可选款式”；条码与款式图由导入写入，这里可改名称、排序或删除")}
+                </Typography.Text>
+                {fields.map((f, i) => {
+                  const v = form.getFieldValue(["content", "variants", f.name]) as { productId?: string; code?: string; imageKey?: string } | undefined;
+                  return (
+                    <div key={f.key} style={{ border: "1px solid var(--ant-color-border, #d9d9d9)", borderRadius: 6, padding: 12 }}>
+                      <Space align="center" style={{ marginBottom: 8 }} wrap>
+                        <Typography.Text strong>{t("款式 {{n}}", { n: i + 1 })}</Typography.Text>
+                        {v?.imageKey ? <Thumb url={cur?.contentImageUrls?.[v.imageKey]} alt={t("款式 {{n}}", { n: i + 1 })} size={48} /> : null}
+                        <Typography.Text type="secondary">{t("产品 #{{id}}", { id: v?.productId ?? "" })}</Typography.Text>
+                        {v?.code ? <Typography.Text type="secondary">{t("条码 {{code}}", { code: v.code })}</Typography.Text> : null}
+                      </Space>
+                      <Form.Item name={[f.name, "productId"]} hidden>
+                        <Input />
+                      </Form.Item>
+                      <Form.Item name={[f.name, "code"]} hidden>
+                        <Input />
+                      </Form.Item>
+                      <Form.Item name={[f.name, "imageKey"]} hidden>
+                        <Input />
+                      </Form.Item>
+                      <Form.Item
+                        label={t("款式 {{n}} 名称", { n: i + 1 })}
+                        name={[f.name, "name"]}
+                        rules={[biMax(LIMITS.line), { validator: (_, x) => (x?.en && x?.zh ? Promise.resolve() : Promise.reject(new Error(t("名称需要中英文都填")))) }]}
+                      >
+                        <BilingualInput label={t("款式 {{n}} 名称", { n: i + 1 })} />
+                      </Form.Item>
+                      <Space>
+                        <Button size="small" disabled={i === 0} onClick={() => { move(i, i - 1); setDirty(true); }}>
+                          {t("上移款式 {{n}}", { n: i + 1 })}
+                        </Button>
+                        <Button size="small" disabled={i === fields.length - 1} onClick={() => { move(i, i + 1); setDirty(true); }}>
+                          {t("下移款式 {{n}}", { n: i + 1 })}
+                        </Button>
+                        <Button size="small" danger onClick={() => { remove(f.name); setDirty(true); }}>
+                          {t("删除款式 {{n}}", { n: i + 1 })}
+                        </Button>
+                      </Space>
+                    </div>
+                  );
+                })}
+              </Space>
+            )}
+          </Form.List>
+
+          <Section>{t("详情长图")}</Section>
+          <Form.List name={["content", "detailImages"]}>
+            {(fields, { add, remove, move }) => (
+              <Space orientation="vertical" style={{ width: "100%" }}>
+                <Typography.Text type="secondary">{t("站点商品页底部按顺序纵向展示，最多 {{n}} 张", { n: LIMITS.detailImages })}</Typography.Text>
+                {fields.map((f, i) => {
+                  const key = form.getFieldValue(["content", "detailImages", f.name, "objectKey"]) as string | undefined;
+                  return (
+                    <div key={f.key} style={{ border: "1px solid var(--ant-color-border, #d9d9d9)", borderRadius: 6, padding: 12 }}>
+                      <Space align="center" style={{ marginBottom: 8 }}>
+                        <Typography.Text strong>{t("详情图 {{n}}", { n: i + 1 })}</Typography.Text>
+                        <Thumb url={key ? (previews[key] ?? cur?.contentImageUrls?.[key]) : undefined} alt={t("详情图 {{n}}", { n: i + 1 })} size={64} />
+                        <code>{key}</code>
+                      </Space>
+                      <Form.Item name={[f.name, "objectKey"]} hidden>
+                        <Input />
+                      </Form.Item>
+                      <Form.Item label={t("详情图 {{n}} 替代文本", { n: i + 1 })} name={[f.name, "alt"]} rules={[biMax(LIMITS.alt)]}>
+                        <BilingualInput label={t("详情图 {{n}} 替代文本", { n: i + 1 })} />
+                      </Form.Item>
+                      <Space>
+                        <Button size="small" disabled={i === 0} onClick={() => { move(i, i - 1); setDirty(true); }}>
+                          {t("上移详情图 {{n}}", { n: i + 1 })}
+                        </Button>
+                        <Button size="small" disabled={i === fields.length - 1} onClick={() => { move(i, i + 1); setDirty(true); }}>
+                          {t("下移详情图 {{n}}", { n: i + 1 })}
+                        </Button>
+                        <Button size="small" danger onClick={() => { remove(f.name); setDirty(true); }}>
+                          {t("删除详情图 {{n}}", { n: i + 1 })}
+                        </Button>
+                      </Space>
+                    </div>
+                  );
+                })}
+                <UploadButton
+                  label={t("上传详情图")}
+                  testId="b2b-detail-image-file"
+                  disabled={fields.length >= LIMITS.detailImages}
+                  onUploaded={(tk) => {
+                    add({ objectKey: tk.objectKey, alt: bi() });
+                    if (tk.objectKey && tk.publicUrl) setPreviews((p) => ({ ...p, [tk.objectKey!]: tk.publicUrl! }));
+                    setDirty(true);
+                  }}
+                />
+              </Space>
+            )}
+          </Form.List>
+
+          {!isNew && perms.canCost && id && <TradePanel listingId={id} />}
 
           <Section>{t("展示图")}</Section>
           <Form.List name="media">

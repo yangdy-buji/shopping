@@ -162,7 +162,23 @@ final class SnapshotBuilder {
                 media.stream()
                         .sorted(Comparator.comparingInt(MediaRow::sort))
                         .map(m -> new Image(mediaKey.apply(m.objectKey()), text(B2bJson.read(m.alt()))))
-                        .toList());
+                        .toList(),
+                c.ingredients().en().isEmpty() && c.ingredients().zh().isEmpty() ? null : c.ingredients(),
+                c.variants().isEmpty()
+                        ? null
+                        : c.variants().stream()
+                                .map(v -> new SnapshotModel.Variant(
+                                        v.name(),
+                                        v.code(),
+                                        v.imageKey().isEmpty()
+                                                ? null
+                                                : new Image(mediaKey.apply(v.imageKey()), v.name())))
+                                .toList(),
+                c.detailImages().isEmpty()
+                        ? null
+                        : c.detailImages().stream()
+                                .map(m -> new Image(mediaKey.apply(m.objectKey()), m.alt()))
+                                .toList());
     }
 
     private static Bilingual text(Bilingual b) {
