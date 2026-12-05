@@ -50,7 +50,7 @@ export function rsaVerify(key, message, signature) {
 
 /** 回调 resource 加密：AEAD_AES_256_GCM，密钥 APIv3 密钥（32 字节），nonce 12 字节字符串，密文末尾 16 字节为认证标签。 */
 export function encryptResource(apiV3Key, associatedData, nonce, plaintext) {
-  const c = createCipheriv('aes-256-gcm', Buffer.from(apiV3Key, 'utf8'), Buffer.from(nonce, 'utf8'));
+  const c = createCipheriv('aes-256-gcm', Buffer.from(apiV3Key, 'utf8'), Buffer.from(nonce, 'utf8'), { authTagLength: 16 });
   if (associatedData) c.setAAD(Buffer.from(associatedData, 'utf8'));
   const out = Buffer.concat([c.update(plaintext, 'utf8'), c.final(), c.getAuthTag()]);
   return out.toString('base64');

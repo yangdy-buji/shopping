@@ -19,7 +19,7 @@ const received = [];
 
 function decrypt(resource) {
   const buf = Buffer.from(resource.ciphertext, 'base64');
-  const d = createDecipheriv('aes-256-gcm', Buffer.from(API_V3_KEY, 'utf8'), Buffer.from(resource.nonce, 'utf8'));
+  const d = createDecipheriv('aes-256-gcm', Buffer.from(API_V3_KEY, 'utf8'), Buffer.from(resource.nonce, 'utf8'), { authTagLength: 16 });
   d.setAAD(Buffer.from(resource.associated_data, 'utf8'));
   d.setAuthTag(buf.subarray(buf.length - 16));
   return JSON.parse(Buffer.concat([d.update(buf.subarray(0, buf.length - 16)), d.final()]).toString('utf8'));
