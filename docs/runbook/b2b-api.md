@@ -20,6 +20,7 @@
    - `B2B_EDGE_KEYS=<k1>[,<k2>]`：每把至少 32 字符、最多两把（轮换用）。
    - `B2B_ALLOWED_ORIGINS=https://b2b.voyageseek.pages.dev`：逗号分隔的 https 来源。
    - `B2B_PUBLIC_URL=https://b2b.voyageseek.pages.dev`：邮件里登录链接与询盘链接的站点地址；不配则回落 `B2B_SITE_URL`。
+   - **2026-12-05 官网切到平台站点后（后端仍是 staging，b2b-#46）**：这三项要跟着站点走——`B2B_SITE_URL=https://voyageseekllc.com`（发布后读它的 `/build-info.json` 确认上线，指着预览站会一直“等待上线”）、`B2B_PUBLIC_URL=https://voyageseekllc.com`、`B2B_ALLOWED_ORIGINS=https://voyageseekllc.com,https://www.voyageseekllc.com,https://b2b.voyageseek.pages.dev`（漏了官网，官网上提交询盘 / 登录 / 聊天一律 403 `COMMON_FORBIDDEN`）。改完要重新部署 staging（环境变量在容器创建时读入，`docker restart` 不生效）。
    - 可选 `TURNSTILE_ENABLED=true`、`TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY`（见第 4 节）。
    - 官网邮件缺省走零售的 SMTP 连接（`smtp-b2b-shared`，staging 是 Mailpit）；要独立服务器才配 `B2B_MAIL_*` 并设 `B2B_MAIL_CONNECTION=smtp-b2b`（配一半启动失败）；经 xs 发信见第 8 节。
 3. **Cloudflare Pages 预览环境变量**（站点项目的 Preview 环境，加密）：`API_ORIGIN=https://b2b-api.staging.{base}`（Tunnel 的公开主机名，不带路径）、`EDGE_KEY=<k1>`（与 `B2B_EDGE_KEYS` 中的一把相同）。
