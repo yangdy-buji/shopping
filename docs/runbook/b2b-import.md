@@ -4,7 +4,7 @@
 
 ## 准备
 1. 站点目录：从站点仓库**导出**一份（不要在站点仓库里跑、不要改它）：`git -C ~/works/voyageseek archive 2db4ac9 PRODUCT_CATALOG.json assets/images/catalog/gallery | tar -x -C <临时目录>`。开工前先核对站点线上提交，数量应为 24 个商品、5 个类目、知识库 4 + 5 篇。
-2. 环境变量（不接受命令行参数、不打印）：`B2B_IMPORT_BASE_URL`（管理后台地址）、`B2B_IMPORT_EMAIL`、`B2B_IMPORT_PASSWORD`、`B2B_IMPORT_TOTP_SECRET` 或一次性验证码 `B2B_IMPORT_TOTP`；自签名证书时 `B2B_IMPORT_CA_FILE`。账号需有 `b2b:publish` 与 `b2b:listing`（预置角色“B2B 主管”）；发布知识库另需 `b2b:kb`。
+2. 环境变量（不接受命令行参数、不打印）：`B2B_IMPORT_BASE_URL`（管理后台地址）、`B2B_IMPORT_EMAIL`、`B2B_IMPORT_PASSWORD`、`B2B_IMPORT_TOTP_SECRET` 或一次性验证码 `B2B_IMPORT_TOTP`；自签名证书时 `B2B_IMPORT_CA_FILE`。账号需有 `b2b:publish` 与 `b2b:listing`（预置角色“B2B 主管”）；发布知识库另需 `b2b:kb`。后台员工登录是 `PASSPORT` 模式时（staging 已切换，变更 5-#785；脚本先查 `/api/admin/v1/auth/config`），本地 `/auth/login` 返回 404，两个导入脚本改经 `scripts/lib/passport_login.py` 登录：账号取账号文件 `PASSPORT_STAFF_FILE`（缺省 `~/.config/yuanyuan/staging-walk-staff.json`）里键为 `B2B_PASSPORT_ADMIN`（缺省 `admin`）的员工，这时不需要 `B2B_IMPORT_EMAIL` / `PASSWORD` / `TOTP`；规格表导入另需 `b2b:cost`。
 
 ## 步骤
 1. 预演：`scripts/b2b/import_site_catalog.py --site-dir <临时目录> --dry-run`。不上传、不写库，报告商品 / 类目 / 知识库各会新建、更新、不变几个，以及待补清单。
