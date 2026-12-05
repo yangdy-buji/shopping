@@ -132,6 +132,21 @@ if [ "${SHOP_SITE:-us}" = cn ]; then
   fi
   ensure_secret "${WXP_SECRET}_API_V3_KEY" "$(rand_alnum 32)" "${DEPLOY_ENV} 的微信支付模拟 APIv3 密钥"
   ensure_secret "${WXP_SECRET}_MP_APP_SECRET" "$(rand_alnum 32)" "${DEPLOY_ENV} 的微信小程序模拟 AppSecret"
+  # 支付宝模拟服务（C5-1c2）：应用密钥对（私钥给后端签请求，公钥由此导出给模拟服务验签）、支付宝密钥对（私钥只给模拟服务、不带 SHOP_SECRET_ 前缀，
+  # 公钥给后端验应答与异步通知）。单行 Base64 DER
+  ALI_SECRET="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_ALIPAY"
+  ensure_secret "${ALI_SECRET}_APP_PRIVATE_KEY" "$(rsa_private_der_b64)" "${DEPLOY_ENV} 的支付宝模拟应用私钥"
+  if ! grep -q '^ALIPAY_MOCK_PRIVATE_KEY=' "$SECRETS_FILE"; then
+    _ali_platform=$(rsa_private_der_b64)
+    ensure_secret ALIPAY_MOCK_PRIVATE_KEY "$_ali_platform" "${DEPLOY_ENV} 的支付宝模拟服务私钥"
+    sed -i.bak "/^${ALI_SECRET}_PUBLIC_KEY=/d" "$SECRETS_FILE" && rm -f "$SECRETS_FILE.bak"
+    ensure_secret "${ALI_SECRET}_PUBLIC_KEY" "$(rsa_public_der_b64 "$_ali_platform")" "${DEPLOY_ENV} 的支付宝模拟公钥"
+    unset _ali_platform
+  fi
+  # 诺诺模拟服务（C5-1d）：appKey / appSecret，后端连接 nuonuo-main 经 SHOP_SECRET_<shop.env>_NUONUO_APP_KEY / _APP_SECRET 读取，模拟服务用它核对签名
+  NN_SECRET="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_NUONUO"
+  ensure_secret "${NN_SECRET}_APP_KEY" "mock$(rand_alnum 12)" "${DEPLOY_ENV} 的诺诺模拟服务 appKey"
+  ensure_secret "${NN_SECRET}_APP_SECRET" "$(rand_alnum 32)" "${DEPLOY_ENV} 的诺诺模拟服务 appSecret"
 fi
 if [ -n "${REPORT_DB_USERNAME:-}" ]; then
   ensure_secret REPORT_DB_PASSWORD "$(rand_alnum 32)" "${DEPLOY_ENV} 的报表只读账号 ${REPORT_DB_USERNAME} 密码"
@@ -150,7 +165,12 @@ if [ "${SHOP_SITE:-us}" = cn ]; then
   WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY="$(rsa_public_der_b64 "${!_mk}")"
   export WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY
   export WECHATPAY_MOCK_API_V3_KEY="${!_v3}" WECHATPAY_MOCK_MP_APP_SECRET="${!_mp}"
-  unset _id _sec _mk _v3 _mp
+  _ak="${ALI_SECRET}_APP_PRIVATE_KEY"
+  ALIPAY_MOCK_APP_PUBLIC_KEY="$(rsa_public_der_b64 "${!_ak}")"
+  export ALIPAY_MOCK_APP_PUBLIC_KEY ALIPAY_MOCK_PRIVATE_KEY
+  _nk="${NN_SECRET}_APP_KEY" _ns="${NN_SECRET}_APP_SECRET"
+  export NUONUO_MOCK_APP_KEY="${!_nk}" NUONUO_MOCK_APP_SECRET="${!_ns}"
+  unset _id _sec _mk _v3 _mp _ak _nk _ns
 fi
 # B2B 发信经 xs（b2b-#40）：Nacos 凭证文件与 Pandora 开关；SAR 暂存进镜像构建上下文
 export_xs_credentials "$DEPLOY_ENV"
@@ -217,7 +237,7 @@ ALL_MOCKS=(stripe-mock "${BUILT_MOCKS[@]}")
 MOCK_PROFILE=mocks
 if [ "${SHOP_SITE:-us}" = cn ]; then
   # 中国站只起中国渠道的模拟服务（profile cn-mocks，cn-#50）；不支持远端模拟服务
-  BUILT_MOCKS=(aliyun-sms-mock kdniao-mock wechatpay-mock)
+  BUILT_MOCKS=(aliyun-sms-mock kdniao-mock wechatpay-mock alipay-mock nuonuo-mock)
   ALL_MOCKS=("${BUILT_MOCKS[@]}")
   MOCK_PROFILE=cn-mocks
   [ "$MOCKS_REMOTE" = "1" ] && { echo "中国站部署不支持 MOCKS_HOST 远端模拟服务" >&2; exit 2; }

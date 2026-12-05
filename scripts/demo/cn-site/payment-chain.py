@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """中国站 staging 整链演示（C5-1c1，变更 cn-#50）：手机号验证码买家 → 微信支付（模拟服务扫码付款、加密回调）→ 快递鸟打单、轨迹签收
-→ 另一单付款后取消、微信退款（PROCESSING → SUCCESS 回调）→ 微信交易账单。
+→ 另一单付款后取消、微信退款（PROCESSING → SUCCESS 回调）→ 支付宝电脑网站支付（模拟服务支付页、异步通知）后取消、支付宝退款（C5-1c2）→ A 单申请个人抬头发票、确认收货后经诺诺开具（C5-1d）。
 
 在 m6 上运行（管理员凭据不离开 m6）：
   ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u scripts/demo/cn-site/payment-chain.py'
 读取 ~/.config/yuanyuan/cn-staging.secrets 的管理员邮箱与密码；首次登录绑定 TOTP，密钥存 ~/.config/yuanyuan/cn-staging.admin-totp（600，不入库）。
 geo_region 正式数据待用户同意下载（cn-site 计划 C0-5）；缺区县代码 330106 时脚本补三行样例（浙江省 / 杭州市 / 西湖区，与集成测试同一组），只写这三行。
-价内税税率表 tax.cn-inclusive.rates 为空时设演示值（正式税率待会计确认）。
+价内税税率表 tax.cn-inclusive.rates、运费发票税收分类编码 invoice.freight-tax-code 为空时设演示值（正式值待会计确认）。
 只对 compose 项目 shop-cn-staging 操作；SQL 只读（geo_region 样例除外）。
 """
 from __future__ import annotations
@@ -36,6 +36,7 @@ UA = "cn-site-demo/1.0"
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 TAX_CODE = "1090511010000000000"
 DEMO_TAX_RATES = f"{TAX_CODE}=0.13,SHIPPING=0.09"
+DEMO_FREIGHT_TAX_CODE = "3040408020000000000"
 
 
 class DemoError(Exception):
@@ -171,7 +172,7 @@ class Demo:
 
     def preflight(self):
         self.step("环境检查")
-        for name, base in (("wechatpay-mock", self.args.wechatpay), ("kdniao-mock", self.args.kdniao), ("aliyun-sms-mock", self.args.sms)):
+        for name, base in (("wechatpay-mock", self.args.wechatpay), ("alipay-mock", self.args.alipay), ("nuonuo-mock", self.args.nuonuo), ("kdniao-mock", self.args.kdniao), ("aliyun-sms-mock", self.args.sms)):
             st = mock(base, "GET", "/_mock/health").get("status")
             self.check(f"{name} 健康", "ok / UP", st, str(st).lower() in ("ok", "up"))
         site = json.dumps(self.buyer.get("/api/buyer/v1/site/settings"))
@@ -210,13 +211,13 @@ class Demo:
         self.admin.get("/api/admin/v1/session")
 
     def ensure_tax_rates(self):
-        """价内税税率表为空时商品不能上架与结算：staging 补演示值（与集成测试同一组；正式税率待会计确认，生产不经本脚本）。"""
-        item = next(c for c in self.admin.get("/api/admin/v1/system/configs") if c["key"] == "tax.cn-inclusive.rates")
-        if (item.get("value") or "").strip():
-            return
-        self.admin.put("/api/admin/v1/system/configs/tax.cn-inclusive.rates",
-                       {"value": DEMO_TAX_RATES, "version": item["version"], "reason": "cn-staging 演示：税率待会计确认"})
-        print(f"  tax.cn-inclusive.rates 为空：已设演示值 {DEMO_TAX_RATES}（只在 cn-staging；正式税率待会计确认）")
+        """价内税税率表为空时商品不能上架与结算、运费税收分类编码为空时发票缺运费行：staging 补演示值（与集成测试同一组；正式值待会计确认，生产不经本脚本）。"""
+        for key, value in (("tax.cn-inclusive.rates", DEMO_TAX_RATES), ("invoice.freight-tax-code", DEMO_FREIGHT_TAX_CODE)):
+            item = next(c for c in self.admin.get("/api/admin/v1/system/configs") if c["key"] == key)
+            if (item.get("value") or "").strip():
+                continue
+            self.admin.put(f"/api/admin/v1/system/configs/{key}", {"value": value, "version": item["version"], "reason": "cn-staging 演示：待会计确认"})
+            print(f"  {key} 为空：已设演示值 {value}（只在 cn-staging；正式值待会计确认）")
 
     def setup_catalog(self):
         self.step(f"后台准备（后缀 {self.tag}）：杭州仓（含发货地址）、商品、人民币价格、入库")
@@ -308,9 +309,10 @@ class Demo:
                         "regionCode": "330106"},
             "verified": False, "isDefault": True,
         })
+        self.phone = phone
         print(f"  买家 {phone[:3]}****{phone[-4:]}")
 
-    def submit(self, label: str):
+    def submit(self, label: str, method: str = "WECHAT_PAY"):
         b = self.buyer
         b.post("/api/buyer/v1/cart/items", {"offerId": self.kettle, "quantity": "1"})
         cart = b.get("/api/buyer/v1/cart")
@@ -321,12 +323,18 @@ class Demo:
         print(f"  [{label}] 结算：商品 {s['itemAmount']['amount']}，运费 {(s.get('freight') or {}).get('amount')}，应付 {s['payAmount']['amount']} {s['payAmount']['currency']}")
         r = b.post(f"/api/buyer/v1/checkout/sessions/{page['sid']}/submit", {
             "expectVersion": page["version"], "submitToken": token, "expectedPayAmount": s["payAmount"],
-            "paymentMethod": {"methodType": "WECHAT_PAY"},
+            "paymentMethod": {"methodType": method},
         })
         if r and "order" in r and "status" in r:  # 异步提交：轮询结果
             r = self.wait(lambda: (lambda x: x.get("order") if x.get("status") not in ("PENDING", "PROCESSING") else None)(
                 b.get(f"/api/buyer/v1/checkout/submit-results/{token}")) or r.get("order"), 60, "提交结果")
         action = r.get("nextAction") or {}
+        if method == "ALIPAY":
+            self.check(f"[{label}] 收银台下发支付宝支付页跳转地址", "REDIRECT_URL", action.get("type"))
+            url = urllib.parse.urlsplit(action["value"])
+            biz = json.loads(urllib.parse.parse_qs(url.query)["biz_content"][0])
+            self.check(f"[{label}] 电脑网站支付", "FAST_INSTANT_TRADE_PAY", biz.get("product_code"))
+            return r["parentOrderNo"], r["orderNos"][0], biz["out_trade_no"], s["payAmount"]["amount"], url.query
         self.check(f"[{label}] 收银台下发微信扫码链接", "QR_CODE", action.get("type"))
         txn = action["value"].rsplit("pr=", 1)[-1]
         self.check(f"[{label}] 扫码链接", "weixin://wxpay/bizpayurl", action["value"].split("?")[0])
@@ -339,6 +347,24 @@ class Demo:
         res = self.buyer.get(f"/api/buyer/v1/orders/parents/{parent}/payment-result")
         self.check(f"[{label}] 支付结果页", "SUCCEEDED", res.get("status"))
         self.check(f"[{label}] 支付流水", "SUCCEEDED", self.scalar(f"SELECT status FROM pay_transaction WHERE txn_no = '{self.q(txn)}'"))
+
+    def alipay_pay(self, label, parent, order, txn, query):
+        # 支付页地址里是容器内名字 alipay-mock:12123，从 m6 本机经宿主端口打开（与浏览器里换成 Tailscale 名同理）
+        with urllib.request.urlopen(f"{self.args.alipay}/gateway.do?{query}", timeout=30) as r:
+            self.check(f"[{label}] 打开支付宝支付页（模拟服务验签、建交易）", 200, r.status)
+        paid = mock(self.args.alipay, "POST", f"/_mock/trades/{txn}/pay")
+        self.check(f"[{label}] 异步通知（RSA2 签名表单）送达网关并应答 success", True, paid["notification"].get("delivered"))
+        self.wait(lambda: self.admin.get(f"/api/admin/v1/orders/{order}")["status"] == "WAIT_SHIP", 60, "订单待发货")
+        self.check(f"[{label}] 支付结果页", "SUCCEEDED", self.buyer.get(f"/api/buyer/v1/orders/parents/{parent}/payment-result").get("status"))
+        self.step(f"{label} 单：付款后买家取消 → 支付宝退款（同步应答 fund_change=Y）")
+        self.buyer.post(f"/api/buyer/v1/orders/{order}/cancel", {"reason": "不想要了"})
+        self.wait(lambda: self.scalar(f"SELECT status FROM refund_order WHERE txn_no = '{self.q(txn)}' ORDER BY created_at DESC LIMIT 1") == "SUCCEEDED",
+                  120, "平台退款单成功")
+        self.check(f"[{label}] 平台退款单", "SUCCEEDED", "SUCCEEDED")
+        trade = next(t for t in mock(self.args.alipay, "GET", "/_mock/trades")["trades"] if t["out_trade_no"] == txn)
+        self.check(f"[{label}] 支付宝交易全额退款后关闭", "TRADE_CLOSED", trade["trade_status"])
+        self.wait(lambda: self.admin.get(f"/api/admin/v1/orders/{order}")["status"] == "CLOSED", 60, "订单关闭")
+        self.check(f"[{label}] 订单状态（全额退款后关闭）", "CLOSED", "CLOSED")
 
     def package(self, order):
         for p in self.admin.get(f"/api/admin/v1/fulfillment/orders/{order}/packages"):
@@ -380,6 +406,21 @@ class Demo:
         self.wait(lambda: self.admin.get(f"/api/admin/v1/orders/{order}")["status"] == "CLOSED", 60, "订单关闭")
         self.check("订单状态（全额退款后关闭）", "CLOSED", self.admin.get(f"/api/admin/v1/orders/{order}")["status"])
 
+    def invoice(self, order):
+        self.step("A 单发票：申请个人抬头 → 买家确认收货（订单完成）→ 诺诺开具（模拟服务受理后约 3 秒开具，平台每分钟第 20 秒处理）")
+        v = self.buyer.put(f"/api/buyer/v1/invoices/{order}", {"company": False, "special": False, "name": "演示买家", "mobile": self.phone})
+        self.check("开票申请登记（订单未完成只登记）", "PENDING", v.get("status"))
+        self.buyer.post(f"/api/buyer/v1/orders/{order}/confirm-receipt")
+        self.wait(lambda: self.admin.get(f"/api/admin/v1/orders/{order}")["status"] == "COMPLETED", 60, "订单完成")
+        inv = self.wait(lambda: (lambda x: x if x.get("status") == "ISSUED" else None)(self.buyer.get(f"/api/buyer/v1/invoices/{order}")),
+                        8 * 60, "发票开具", interval=10)
+        rec = inv["records"][0]
+        self.check("发票已开具：数电发票号码 20 位", 20, len(rec.get("invoiceNo") or ""))
+        self.check("发票金额 = 实付（商品 + 运费行）", self.amount_a, rec["amount"]["amount"])
+        self.check("版式文件链接", "…/_mock/invoices/<流水号>.pdf", rec.get("pdfUrl"), ".pdf" in (rec.get("pdfUrl") or ""))
+        mine = [i for i in mock(self.args.nuonuo, "GET", "/_mock/invoices")["invoices"] if i.get("allElectronicInvoiceNumber") == rec.get("invoiceNo")]
+        self.check("诺诺模拟服务有这张发票（已开具）", "2", mine[0]["status"] if mine else "无")
+
     def bill(self):
         self.step("微信交易账单（北京时间今天，模拟服务生成）")
         today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))
@@ -395,13 +436,17 @@ class Demo:
         try:
             self.new_buyer()
             self.step("A 单：微信扫码付款")
-            pa, oa, ta, _ = self.submit("A")
+            pa, oa, ta, self.amount_a, *_ = self.submit("A")
             self.pay("A", pa, oa, ta)
             self.step("B 单：微信扫码付款")
-            pb, ob, tb, amount_b = self.submit("B")
+            pb, ob, tb, amount_b, *_ = self.submit("B")
             self.pay("B", pb, ob, tb)
             self.cancel_refund(pb, ob, tb, amount_b)
+            self.step("C 单：支付宝电脑网站支付")
+            pc, oc, tc, _, query = self.submit("C", "ALIPAY")
+            self.alipay_pay("C", pc, oc, tc, query)
             self.ship(oa)
+            self.invoice(oa)
             self.bill()
         finally:
             self.restore_cooling()
@@ -417,6 +462,8 @@ def main():
     p.add_argument("--wechatpay", default="http://localhost:22120")
     p.add_argument("--kdniao", default="http://localhost:22122")
     p.add_argument("--sms", default="http://localhost:22121")
+    p.add_argument("--alipay", default="http://localhost:22123")
+    p.add_argument("--nuonuo", default="http://localhost:22124")
     args = p.parse_args()
     try:
         sys.exit(Demo(args).run())
