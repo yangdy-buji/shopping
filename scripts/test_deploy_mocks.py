@@ -90,6 +90,44 @@ class DeriveMocksTest(unittest.TestCase):
         self.assertEqual(rc, 2)
 
 
+class PruneSwitchedMocksTest(unittest.TestCase):
+    """已切到真实测试环境的渠道（基址为 https://）不再构建与启动对应模拟服务；其余模拟服务照旧。"""
+
+    MOCKS = 'BUILT_MOCKS=(easypost-mock paypal-mock claude-mock); ALL_MOCKS=(stripe-mock "${BUILT_MOCKS[@]}"); '
+    OUT = 'printf "BUILT=%s\\n" "${BUILT_MOCKS[*]}"; printf "ALL=%s\\n" "${ALL_MOCKS[*]}"'
+
+    def run_prune(self, **env):
+        base_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", "/tmp"), **env}
+        script = f'set -euo pipefail; . "{LIB}"; {self.MOCKS}prune_switched_mocks; {self.OUT}'
+        p = subprocess.run(["bash", "-c", script], env=base_env, capture_output=True, text=True, check=True)
+        return dict(line.split("=", 1) for line in p.stdout.splitlines())
+
+    def test_keeps_all_while_pointing_at_mocks(self):
+        v = self.run_prune(STRIPE_BASE_URL="http://stripe-mock:12111", PAYPAL_BASE_URL=f"http://{VS}:12113")
+        self.assertEqual(v["ALL"], "stripe-mock easypost-mock paypal-mock claude-mock")
+        self.assertEqual(v["BUILT"], "easypost-mock paypal-mock claude-mock")
+
+    def test_drops_switched_channels(self):
+        v = self.run_prune(STRIPE_BASE_URL="https://api.stripe.com", EASYPOST_BASE_URL="https://api.easypost.com",
+                           PAYPAL_BASE_URL="https://api-m.sandbox.paypal.com")
+        self.assertEqual(v["ALL"], "claude-mock")
+        self.assertEqual(v["BUILT"], "claude-mock")
+
+    def test_all_pruned_under_nounset(self):
+        # 部署脚本 set -u、vs 与本机都是 bash 3.2：全部去掉后数组为空也不能报错
+        script = (f'set -euo pipefail; . "{LIB}"; BUILT_MOCKS=(paypal-mock); ALL_MOCKS=(stripe-mock paypal-mock); '
+                  'prune_switched_mocks; echo "n=${#ALL_MOCKS[@]}"')
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "STRIPE_BASE_URL": "https://api.stripe.com",
+               "PAYPAL_BASE_URL": "https://api-m.sandbox.paypal.com"}
+        p = subprocess.run(["/bin/bash", "-c", script], env=env, capture_output=True, text=True, check=False)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("n=0", p.stdout)
+
+    def test_drops_only_the_switched_one(self):
+        v = self.run_prune(PAYPAL_BASE_URL="https://api-m.sandbox.paypal.com")
+        self.assertEqual(v["ALL"], "stripe-mock easypost-mock claude-mock")
+
+
 class DerivePublicHostTest(unittest.TestCase):
     STAGING = {"BUYER_PORT": "9000", "ADMIN_PORT": "9001", "MINIO_HOST_PORT": "19100", "POSTHOG_MOCK_HOST_PORT": "22115"}
 
@@ -138,17 +176,25 @@ class ComposeMocksProfileTest(unittest.TestCase):
     def test_mocks_have_profile_and_optional_dependency(self):
         compose = (ROOT / "compose.yaml").read_text()
         for m in self.MOCKS:
-            self.assertIn(f"\n  {m}:\n    restart: unless-stopped\n    profiles: [mocks]\n", compose, m)
+            # 另带与服务同名的 profile：部署脚本按服务启用，已切到真实测试环境的模拟服务不启用（prune_switched_mocks）
+            self.assertIn(f"\n  {m}:\n    restart: unless-stopped\n    profiles: [mocks, {m}]\n", compose, m)
             self.assertIn(f"    {m}:\n      condition: service_started\n      required: false\n", compose, m)
         self.assertEqual(compose.count('ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:'), len(self.MOCKS) + len(self.CN_MOCKS))
 
     # 中国站的模拟服务（cn-#50）：profile cn-mocks，只在中国站部署（env 文件 SHOP_SITE=cn）启动，美国站的 --profile mocks 不带它们
     CN_MOCKS = ["aliyun-sms-mock", "kdniao-mock", "wechatpay-mock", "alipay-mock", "nuonuo-mock"]
 
+    def test_deploy_enables_mocks_per_service(self):
+        # 本项目内起模拟服务时按服务启用 profile，不整组启用 --profile mocks（否则 depends_on 会把已跳过的模拟服务拉起）
+        deploy = (ROOT / "scripts" / "deploy-dev-local.sh").read_text()
+        self.assertNotIn('PROFILES+=(--profile "$MOCK_PROFILE")', deploy)
+        self.assertIn('PROFILES+=(--profile "$m")', deploy)
+        self.assertLess(deploy.index("prune_switched_mocks\n"), deploy.index('PROFILES+=(--profile "$m")'))
+
     def test_cn_mocks_have_their_own_profile(self):
         compose = (ROOT / "compose.yaml").read_text()
         for m in self.CN_MOCKS:
-            self.assertIn(f"\n  {m}:\n    restart: unless-stopped\n    profiles: [cn-mocks]\n", compose, m)
+            self.assertIn(f"\n  {m}:\n    restart: unless-stopped\n    profiles: [cn-mocks, {m}]\n", compose, m)
 
     def test_callbacks_and_public_pages_configurable(self):
         compose = (ROOT / "compose.yaml").read_text()

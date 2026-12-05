@@ -377,7 +377,7 @@ services:
   # 切换真实 Stripe 测试环境见 docs/runbook/stripe-test-mode.md
   stripe-mock:
     restart: unless-stopped
-    profiles: [mocks]
+    profiles: [mocks, stripe-mock]
     image: stripe/stripe-mock:v0.206.0
     ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${STRIPE_MOCK_HOST_PORT:-12111}:12111"]
     mem_limit: ${STRIPE_MOCK_MEM_LIMIT:-128m}
@@ -389,7 +389,7 @@ services:
   # 切换真实 EasyPost 测试环境见 docs/runbook/easypost-test-mode.md
   easypost-mock:
     restart: unless-stopped
-    profiles: [mocks]
+    profiles: [mocks, easypost-mock]
     image: shop-easypost-mock:local
     build:
       context: deploy/docker/easypost-mock
@@ -410,7 +410,7 @@ services:
   # （PAYPAL_MOCK_PUBLIC_BASE_URL/checkoutnow，浏览器可达）批准。切换 PayPal 沙箱见 docs/runbook/paypal-test-mode.md
   paypal-mock:
     restart: unless-stopped
-    profiles: [mocks]
+    profiles: [mocks, paypal-mock]
     image: shop-paypal-mock:local
     build:
       context: deploy/docker/paypal-mock
@@ -433,7 +433,7 @@ services:
   # GET /_mock/requests 查看收到的请求（不含 key）。与 paypal-mock 一样挂在 profile mocks；切换真实 API 见 docs/runbook/claude-api.md
   claude-mock:
     restart: unless-stopped
-    profiles: [mocks]
+    profiles: [mocks, claude-mock]
     image: shop-claude-mock:local
     build:
       context: deploy/docker/claude-mock
@@ -445,7 +445,7 @@ services:
   # POST /_mock/fault 注入故障。与 claude-mock 一样挂在 profile mocks；本机浏览器经宿主端口直发
   posthog-mock:
     restart: unless-stopped
-    profiles: [mocks]
+    profiles: [mocks, posthog-mock]
     image: shop-posthog-mock:local
     build:
       context: deploy/docker/posthog-mock
@@ -457,7 +457,7 @@ services:
   # 与 claude-mock 一样挂在 profile mocks（生产叠加文件把它挂到 dev-mocks）
   trend-mock:
     restart: unless-stopped
-    profiles: [mocks]
+    profiles: [mocks, trend-mock]
     image: shop-trend-mock:local
     build:
       context: deploy/docker/trend-mock
@@ -469,7 +469,7 @@ services:
   # 推进订单：curl -X POST localhost:12116/_mock/orders/{采购单号}/advance。切换沙箱见 docs/runbook/cj-sandbox.md
   cj-mock:
     restart: unless-stopped
-    profiles: [mocks]
+    profiles: [mocks, cj-mock]
     image: shop-cj-mock:local
     build:
       context: deploy/docker/cj-mock
@@ -486,7 +486,7 @@ services:
   # 控制接口 /_mock/posts、/_mock/faults、/_mock/accounts、/_mock/reset。与 trend-mock 一样挂在 profile mocks（生产叠加文件把它们挂到 dev-mocks）
   ayrshare-mock:
     restart: unless-stopped
-    profiles: [mocks]
+    profiles: [mocks, ayrshare-mock]
     image: shop-ayrshare-mock:local
     build:
       context: deploy/docker/ayrshare-mock
@@ -495,7 +495,7 @@ services:
 
   zernio-mock:
     restart: unless-stopped
-    profiles: [mocks]
+    profiles: [mocks, zernio-mock]
     image: shop-zernio-mock:local
     build:
       context: deploy/docker/zernio-mock
@@ -509,7 +509,7 @@ services:
   # AccessKey 是部署脚本首次部署时随机生成的模拟值（secrets 文件），不是阿里云凭证。切换真实短信见 docs/runbook/cn-aliyun-sms.md
   aliyun-sms-mock:
     restart: unless-stopped
-    profiles: [cn-mocks]
+    profiles: [cn-mocks, aliyun-sms-mock]
     image: shop-aliyun-sms-mock:local
     build:
       context: deploy/docker/aliyun-sms-mock
@@ -524,7 +524,7 @@ services:
   # ApiKey 是部署脚本首次部署时随机生成的模拟值（secrets 文件），不是快递鸟凭证。切换真实快递鸟见 docs/runbook/cn-kdniao.md
   kdniao-mock:
     restart: unless-stopped
-    profiles: [cn-mocks]
+    profiles: [cn-mocks, kdniao-mock]
     image: shop-kdniao-mock:local
     build:
       context: deploy/docker/kdniao-mock
@@ -541,7 +541,7 @@ services:
   # 商户与平台两对 RSA 密钥、APIv3 密钥都是部署脚本首次部署时随机生成的模拟值（secrets 文件），不是微信支付凭证。切换真实商户见 docs/runbook/cn-staging-m6.md
   wechatpay-mock:
     restart: unless-stopped
-    profiles: [cn-mocks]
+    profiles: [cn-mocks, wechatpay-mock]
     image: shop-wechatpay-mock:local
     build:
       context: deploy/docker/wechatpay-mock
@@ -562,7 +562,7 @@ services:
   # 应用密钥对与支付宝密钥对是部署脚本首次部署时随机生成的模拟值（secrets 文件），不是支付宝凭证。账单下载地址缺省指向容器内 http://alipay-mock:12123
   alipay-mock:
     restart: unless-stopped
-    profiles: [cn-mocks]
+    profiles: [cn-mocks, alipay-mock]
     image: shop-alipay-mock:local
     build:
       context: deploy/docker/alipay-mock
@@ -580,7 +580,7 @@ services:
   # appKey / appSecret 是部署脚本首次部署时随机生成的模拟值（secrets 文件），不是诺诺凭证；版式文件地址缺省指向容器内 http://nuonuo-mock:12124
   nuonuo-mock:
     restart: unless-stopped
-    profiles: [cn-mocks]
+    profiles: [cn-mocks, nuonuo-mock]
     image: shop-nuonuo-mock:local
     build:
       context: deploy/docker/nuonuo-mock
