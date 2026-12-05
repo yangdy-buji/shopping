@@ -111,7 +111,7 @@ PAYPAL_ENVIRONMENT=sandbox             # 买家站加载 PayPal JS SDK 并在 CS
 4. 隧道终端和后端日志中 `POST /webhooks/paypal` 返回 2xx。验签失败（400）多半是 `PAYPAL_WEBHOOK_ID` 与后台不一致，或 webhook 指向了另一个应用。
 5. 退款：对未发货订单取消或卖家主动退款 → 沙箱商家账户能看到退款；退款单号写在 PayPal 退款的 `invoice_id` 里便于对照。
 6. 争议：沙箱 Personal 账号在 sandbox.paypal.com 的 Resolution Center 对该笔付款开争议 → 后台“拒付”出现记录（阶段 INQUIRY 只记录、不暂停退款；升级为 Claim 后暂停退款并发 DisputeOpened）。核对 `CUSTOMER.DISPUTE.*` 的 `status`、`dispute_life_cycle_stage`、`dispute_outcome.outcome_code` 与 `channel-payment` 的 `PayPalJson.disputeStatus` 映射一致（变更 iteration-5 #106，**待沙箱核实**）。
-7. 对账：Transaction Search 明细约在交易后 3 小时可查，次日（UTC 03:00 之后）在后台“渠道对账”对前一 UTC 日手动运行 provider = paypal；确认收款（T0006）、退款（T1107）与本地流水逐笔匹配，手续费一致。确认无误后在后台功能开关打开 `payment.reconcile.paypal`（每日自动对账，默认关闭）。
+7. 对账（dev 12-05 起已打开 `payment.reconcile.paypal`，每天 UTC 03:00 自动对前一 UTC 日；结果在后台“渠道对账”）：Transaction Search 明细约在交易后 3 小时可查，次日（UTC 03:00 之后）在后台“渠道对账”对前一 UTC 日手动运行 provider = paypal；确认收款（T0006）、退款（T1107）与本地流水逐笔匹配，手续费一致。确认无误后在后台功能开关打开 `payment.reconcile.paypal`（每日自动对账，默认关闭）。
 8. 演示脚本：`scripts/demo/iteration-5/paypal.py` 写的是模拟服务阶段的批准方式（`/_mock/orders/{id}/approve`）；沙箱阶段按上面第 1 步人工批准。
 
 ## 4. 验签方式
