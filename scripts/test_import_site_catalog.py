@@ -92,6 +92,7 @@ class Fake:
         self.login_code = "AUTH_BAD"
         self.login_failures = 0   # 前 N 次登录返回 AUTH_LOGIN_FAILED（同一步的验证码已用过）
         self.totps: list[str] = []
+        self.auth_mode = None   # 设为 "PASSPORT" 时 /auth/config 返回 PASSPORT（员工登录切到 Passport，变更 5-#785）
         self.n = 0
         outer = self
 
@@ -117,6 +118,8 @@ class Fake:
                 u = urlparse(self.path)
                 if u.path == "/api/admin/v1/session":
                     return self._send(200, {}, {"Set-Cookie": "XSRF-TOKEN=tok; Path=/"})
+                if u.path == "/api/admin/v1/auth/config" and outer.auth_mode:
+                    return self._send(200, {"mode": outer.auth_mode})
                 if u.path == "/api/admin/v1/b2b/listings":
                     page = int(parse_qs(u.query).get("page", ["1"])[0])
                     rows = outer.drafts[(page - 1) * 100: page * 100]
@@ -435,6 +438,57 @@ class SecretsTest(Base):
         self.assertEqual(self.run_main(env=env)[0], 0)
         login = next(b for m, p, b in self.fake.calls if p.endswith("/auth/login"))
         self.assertEqual(json.loads(login)["totp"], "123456")
+
+    def _fake_passport(self, fail: str | None = None):
+        """替换 scripts/lib/passport_login：记下调用参数（不连真的 Passport）；fail 非空时抛 PassportLoginError。"""
+        import sys
+        import types
+
+        mod = types.ModuleType("passport_login")
+        mod.calls = []
+
+        class PassportLoginError(RuntimeError):
+            pass
+
+        def load_account(key, path=None):
+            mod.calls.append(("load", key, path))
+            return {"username": "u", "password": PASSWORD, "totp": TOTP_SECRET}
+
+        def admin_login(base, jar, account):
+            mod.calls.append(("login", base, account["username"]))
+            if fail:
+                raise PassportLoginError(fail)
+            return {"permissions": ["*"]}
+
+        mod.PassportLoginError, mod.load_account, mod.admin_login = PassportLoginError, load_account, admin_login
+        old = sys.modules.get("passport_login")
+        sys.modules["passport_login"] = mod
+        self.addCleanup(lambda: sys.modules.pop("passport_login") if old is None else sys.modules.__setitem__("passport_login", old))
+        return mod
+
+    def test_passport_mode_logs_in_through_passport_not_local_login(self):
+        self.fake.auth_mode = "PASSPORT"
+        mod = self._fake_passport()
+        env = self.fake.env(B2B_PASSPORT_ADMIN="b2b_lead", PASSPORT_STAFF_FILE="/x/staff.json")
+        for k in ("B2B_IMPORT_EMAIL", "B2B_IMPORT_PASSWORD", "B2B_IMPORT_TOTP_SECRET"):
+            env.pop(k)
+        code, out, err = self.run_main(env=env)
+        self.assertEqual(code, 0, err)
+        self.assertIn(("load", "b2b_lead", "/x/staff.json"), mod.calls)
+        self.assertEqual([c[0] for c in mod.calls], ["load", "login"])
+        self.assertFalse(any(p.endswith("/auth/login") for _, p, _ in self.fake.calls))
+        self.assertEqual(len(self.fake.import_bodies), 1)
+        self.assertNotIn(PASSWORD, out + err)
+
+    def test_passport_mode_defaults_to_admin_account_and_reports_failure(self):
+        self.fake.auth_mode = "PASSPORT"
+        mod = self._fake_passport(fail="authorize 401")
+        code, out, err = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertEqual(mod.calls[0][:2], ("load", "admin"))
+        self.assertIn("Passport", out + err)
+        self.assertNotIn(PASSWORD, out + err)
+        self.assertEqual(self.fake.import_bodies, [])
 
     def test_totp_matches_rfc6238_vector(self):
         self.assertEqual(isc.totp(TOTP_SECRET, at=59), "287082")

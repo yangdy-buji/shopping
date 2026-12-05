@@ -250,7 +250,32 @@ class Admin:
             raise ImportFailed(f"上传图片连不上：{e.reason.__class__.__name__}", retryable=True) from e
 
 
+def staff_auth_mode(a: Admin) -> str:
+    """后台员工登录方式（GET /api/admin/v1/auth/config 的 mode）：LOCAL 或 PASSPORT；取不到按 LOCAL。"""
+    st, r = a.request("GET", "/api/admin/v1/auth/config", check=False)
+    if not 200 <= st < 300 or not isinstance(r, dict):
+        return "LOCAL"
+    return r.get("mode") or "LOCAL"
+
+
+def passport_login(a: Admin, env: dict) -> None:
+    """员工登录 PASSPORT 模式（变更 5-#785，staging 已切换）：本地 /auth/login 返回 404，改用 scripts/lib/passport_login.py
+    经授权码流程登录。账号取账号文件（PASSPORT_STAFF_FILE，缺省 ~/.config/yuanyuan/staging-walk-staff.json）里键为
+    B2B_PASSPORT_ADMIN（缺省 admin）的员工；口令与 TOTP 不打印。"""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+    import passport_login as pl  # noqa: PLC0415
+
+    key = env.get("B2B_PASSPORT_ADMIN") or "admin"
+    try:
+        pl.admin_login(a.base, a.jar, pl.load_account(key, env.get("PASSPORT_STAFF_FILE")))
+    except pl.PassportLoginError as e:
+        raise ImportFailed(f"管理员经 Passport 登录失败（账号键 {key}）：{e}") from e
+
+
 def login(a: Admin, env: dict) -> None:
+    if staff_auth_mode(a) == "PASSPORT":
+        passport_login(a, env)
+        return
     email, password = env.get("B2B_IMPORT_EMAIL"), env.get("B2B_IMPORT_PASSWORD")
     if not email or not password:
         raise ConfigError("缺少 B2B_IMPORT_EMAIL / B2B_IMPORT_PASSWORD")
