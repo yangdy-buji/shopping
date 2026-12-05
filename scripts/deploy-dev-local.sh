@@ -119,6 +119,19 @@ if [ "${SHOP_SITE:-us}" = cn ]; then
   # 快递鸟模拟服务的 ApiKey（C5-1b）：后端连接 kdniao-sf 经 SHOP_SECRET_<shop.env>_KDNIAO_API_KEY 读取，模拟服务用它验签与给推送签名
   KDNIAO_SECRET="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_KDNIAO_API_KEY"
   ensure_secret "$KDNIAO_SECRET" "mock$(rand_alnum 28)" "${DEPLOY_ENV} 的快递鸟模拟服务 ApiKey"
+  # 微信支付模拟服务（C5-1c1）：商户密钥对（私钥给后端签请求，公钥由此导出给模拟服务验签）、平台密钥对（私钥只给模拟服务、不带 SHOP_SECRET_ 前缀，
+  # 公钥给后端验应答与回调）、APIv3 密钥（32 位，回调加密）、小程序 AppSecret。密钥是单行 Base64 DER（私钥 PKCS#8、公钥 SPKI），接入包与模拟服务都认
+  WXP_SECRET="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_WECHATPAY"
+  ensure_secret "${WXP_SECRET}_MERCHANT_PRIVATE_KEY" "$(rsa_private_der_b64)" "${DEPLOY_ENV} 的微信支付模拟商户私钥"
+  if ! grep -q '^WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY=' "$SECRETS_FILE"; then
+    _wxp_platform=$(rsa_private_der_b64)
+    ensure_secret WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY "$_wxp_platform" "${DEPLOY_ENV} 的微信支付模拟服务平台私钥"
+    sed -i.bak "/^${WXP_SECRET}_PUBLIC_KEY=/d" "$SECRETS_FILE" && rm -f "$SECRETS_FILE.bak"
+    ensure_secret "${WXP_SECRET}_PUBLIC_KEY" "$(rsa_public_der_b64 "$_wxp_platform")" "${DEPLOY_ENV} 的微信支付模拟平台公钥"
+    unset _wxp_platform
+  fi
+  ensure_secret "${WXP_SECRET}_API_V3_KEY" "$(rand_alnum 32)" "${DEPLOY_ENV} 的微信支付模拟 APIv3 密钥"
+  ensure_secret "${WXP_SECRET}_MP_APP_SECRET" "$(rand_alnum 32)" "${DEPLOY_ENV} 的微信小程序模拟 AppSecret"
 fi
 if [ -n "${REPORT_DB_USERNAME:-}" ]; then
   ensure_secret REPORT_DB_PASSWORD "$(rand_alnum 32)" "${DEPLOY_ENV} 的报表只读账号 ${REPORT_DB_USERNAME} 密码"
@@ -133,7 +146,11 @@ if [ "${SHOP_SITE:-us}" = cn ]; then
   _id="${SMS_SECRET_PREFIX}_ACCESS_KEY_ID" _sec="${SMS_SECRET_PREFIX}_ACCESS_KEY_SECRET"
   export ALIYUN_SMS_MOCK_ACCESS_KEY_ID="${!_id}" ALIYUN_SMS_MOCK_ACCESS_KEY_SECRET="${!_sec}"
   export KDNIAO_MOCK_API_KEY="${!KDNIAO_SECRET}"
-  unset _id _sec
+  _mk="${WXP_SECRET}_MERCHANT_PRIVATE_KEY" _v3="${WXP_SECRET}_API_V3_KEY" _mp="${WXP_SECRET}_MP_APP_SECRET"
+  WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY="$(rsa_public_der_b64 "${!_mk}")"
+  export WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY
+  export WECHATPAY_MOCK_API_V3_KEY="${!_v3}" WECHATPAY_MOCK_MP_APP_SECRET="${!_mp}"
+  unset _id _sec _mk _v3 _mp
 fi
 # B2B 发信经 xs（b2b-#40）：Nacos 凭证文件与 Pandora 开关；SAR 暂存进镜像构建上下文
 export_xs_credentials "$DEPLOY_ENV"
@@ -200,7 +217,7 @@ ALL_MOCKS=(stripe-mock "${BUILT_MOCKS[@]}")
 MOCK_PROFILE=mocks
 if [ "${SHOP_SITE:-us}" = cn ]; then
   # 中国站只起中国渠道的模拟服务（profile cn-mocks，cn-#50）；不支持远端模拟服务
-  BUILT_MOCKS=(aliyun-sms-mock kdniao-mock)
+  BUILT_MOCKS=(aliyun-sms-mock kdniao-mock wechatpay-mock)
   ALL_MOCKS=("${BUILT_MOCKS[@]}")
   MOCK_PROFILE=cn-mocks
   [ "$MOCKS_REMOTE" = "1" ] && { echo "中国站部署不支持 MOCKS_HOST 远端模拟服务" >&2; exit 2; }

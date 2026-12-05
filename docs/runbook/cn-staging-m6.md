@@ -12,6 +12,7 @@
 | Mailpit | http://m6.lykoi-qilin.ts.net:28025 |
 | 短信模拟服务（验证码） | `curl 'http://m6.lykoi-qilin.ts.net:22121/_mock/messages?phone=<手机号>'` |
 | 快递鸟模拟服务（打单、轨迹） | `curl http://m6.lykoi-qilin.ts.net:22122/_mock/orders`；推进轨迹 `curl -X POST 'http://m6.lykoi-qilin.ts.net:22122/_mock/tracks/<运单号>/advance?state=1'`（1 揽收、2 在途、202 派件、3 签收） |
+| 微信支付模拟服务（付款、退款、对账） | 模拟付款页 http://m6.lykoi-qilin.ts.net:22120/_mock/pay；`curl http://m6.lykoi-qilin.ts.net:22120/_mock/orders`；回调结果 `/_mock/notifications`；退款缺省 3 秒后成功，`curl -X POST 'http://m6.lykoi-qilin.ts.net:22120/_mock/refunds/<退款单号>/result?status=ABNORMAL'` 定异常 |
 | MySQL / Redis / OpenSearch | m6 本机回环 23306 / 26379 / 29200 |
 
 compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后端站点变量 `deploy/env/cn-staging.site.env`（主机白名单 `SITE_HOSTS`、短信模拟服务地址）。m6 上的部署目录 `~/shop-deploy/cn-staging`（git 仓库，与 vs 的 staging 同一做法），secrets 与版本记录在 m6 的 `~/.config/yuanyuan/cn-staging.secrets`、`cn-staging.releases`。

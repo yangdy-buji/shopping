@@ -98,6 +98,8 @@ shop:
           read-timeout-ms: ${WECHATPAY_READ_TIMEOUT_MS:10000}
           # 平台快递编码 → 微信 delivery_id（get_delivery_list 核对后填，如 SF=SF,ZTO=ZTO）；接入包只内置已核实的 YD，映射不到的包裹不上传、后台列为失败
           express-codes: ${WECHATPAY_EXPRESS_CODES:}
+          # 小程序服务端接口地址（stable_token、发货信息录入）；中国站 staging 指向微信支付模拟服务
+          mp-base-url: ${WECHATPAY_MP_BASE_URL:https://api.weixin.qq.com}
       # 支付宝开放平台（C3-2，cn-#32）：公钥模式、RSA2。AppID 与卖家 ID（2088 开头，填了就核对通知）在部署环境里填；应用私钥与支付宝公钥放 secrets 文件
       # （SHOP_SECRET_<环境>_ALIPAY_APP_PRIVATE_KEY / _PUBLIC_KEY），不进仓库。沙箱网关 https://openapi-sandbox.dl.alipaydev.com/gateway.do。
       # 回调地址须是外网可达的 https；return-url 是付款后浏览器回到的结果页（{parent} 换成父单号）。未配齐时 health 为 DOWN，收银台按渠道不可用处理

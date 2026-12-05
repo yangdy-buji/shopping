@@ -55,6 +55,7 @@ jobs:
               - 'deploy/docker/zernio-mock/**'
               - 'deploy/docker/aliyun-sms-mock/**'
               - 'deploy/docker/kdniao-mock/**'
+              - 'deploy/docker/wechatpay-mock/**'
               - '.github/workflows/ci.yml'
 
   commitlint:
@@ -254,6 +255,8 @@ jobs:
         run: node --test deploy/docker/aliyun-sms-mock/test.mjs
       - name: kdniao-mock 测试
         run: node --test deploy/docker/kdniao-mock/test.mjs
+      - name: wechatpay-mock 测试
+        run: node --test deploy/docker/wechatpay-mock/test.mjs
 
   frontend:
     needs: changes
