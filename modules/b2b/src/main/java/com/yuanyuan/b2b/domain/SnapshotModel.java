@@ -1,5 +1,6 @@
 package com.yuanyuan.b2b.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.yuanyuan.b2b.api.Bilingual;
 import com.yuanyuan.b2b.api.BilingualList;
 import java.util.List;
@@ -50,7 +51,63 @@ public record SnapshotModel(
             BilingualList customOptions,
             BilingualList packaging,
             Terms terms,
-            List<Image> images) {}
+            List<Image> images,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Bilingual ingredients,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<Variant> variants,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<Image> detailImages) {
+
+        /** 没有成分、可选款式、详情图的商品（b2b-#44 之前的字段）。 */
+        public Listing(
+                String refNo,
+                String slug,
+                String category,
+                int sort,
+                Bilingual title,
+                Bilingual shortText,
+                Bilingual description,
+                Bilingual badge,
+                BilingualList highlights,
+                BilingualList tags,
+                Bilingual useCases,
+                List<Spec> specs,
+                Bilingual customization,
+                BilingualList customOptions,
+                BilingualList packaging,
+                Terms terms,
+                List<Image> images) {
+            this(
+                    refNo,
+                    slug,
+                    category,
+                    sort,
+                    title,
+                    shortText,
+                    description,
+                    badge,
+                    highlights,
+                    tags,
+                    useCases,
+                    specs,
+                    customization,
+                    customOptions,
+                    packaging,
+                    terms,
+                    images,
+                    null,
+                    null,
+                    null);
+        }
+    }
+
+    /**
+     * 可选款式的一款（b2b-#44）。ingredients / variants / detailImages 没有内容时为 null、不进 JSON（旧快照与哈希不变）。
+     *
+     * @param code 条码，没有为空串；image 没有为 null（不进 JSON）
+     */
+    public record Variant(
+            Bilingual name,
+            String code,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Image image) {}
 
     public record Kb(String code, String category, int sort, Bilingual title, Bilingual body) {}
 

@@ -191,6 +191,9 @@ public final class Permissions {
     /** B2B 贸易站：查看采购商联系方式明文（敏感）。 */
     public static final String B2B_CONTACT = "b2b:contact";
 
+    /** B2B 贸易站：查看与修改产品的内部贸易信息（EXW 底价、装箱原始数据，b2b-#44；敏感）。 */
+    public static final String B2B_COST = "b2b:cost";
+
     /** 在线聊天：坐席接待（B2B 步 3，权限点随步 2 预留）。 */
     public static final String CHAT_AGENT = "chat:agent";
 
@@ -283,6 +286,7 @@ public final class Permissions {
             new Definition(B2B_OPPORTUNITY, "B2B 商机与询盘", false),
             new Definition(B2B_OPPORTUNITY_LEAD, "B2B 全部商机与分派", true),
             new Definition(B2B_CONTACT, "B2B 查看采购商联系方式", true),
+            new Definition(B2B_COST, "B2B 查看与修改底价", true),
             new Definition(CHAT_AGENT, "聊天坐席", false),
             new Definition(CHAT_MANAGE, "聊天管理", true),
             new Definition(AGENT_INBOX, "AI 待我处理", false),

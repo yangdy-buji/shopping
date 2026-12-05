@@ -438,7 +438,9 @@ final class B2bOpportunityDtos {
             long quantity,
             String unit,
             String unitPrice,
-            B2bMoney lineTotal) {}
+            B2bMoney lineTotal,
+            /** 单价低于该商品关联产品的最低底价（b2b-#44）：只给提示，不给底价数值。 */
+            boolean belowFloor) {}
 
     record B2bQuote(
             String quoteNo,
@@ -482,7 +484,8 @@ final class B2bOpportunityDtos {
                                     l.quantity(),
                                     l.unit(),
                                     l.unitPrice().toPlainString(),
-                                    B2bMoney.of(l.lineTotal())))
+                                    B2bMoney.of(l.lineTotal()),
+                                    l.belowFloor()))
                             .toList(),
                     v.sentAt(),
                     v.updatedAt());

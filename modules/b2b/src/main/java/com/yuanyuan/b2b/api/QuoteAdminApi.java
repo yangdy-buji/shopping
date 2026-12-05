@@ -68,6 +68,9 @@ public interface QuoteAdminApi {
     record UpdateQuoteCommand(
             String opportunityNo, String quoteNo, int version, Long contactId, QuoteContent content) {}
 
+    /**
+     * @param belowFloor 单价低于该商品关联产品的最低 EXW 底价（同币种；b2b-#44）。只是提示，不拦发送，也不给底价数值；没有底价为 false
+     */
     record QuoteLineView(
             Long listingId,
             String refNo,
@@ -75,7 +78,8 @@ public interface QuoteAdminApi {
             long quantity,
             String unit,
             BigDecimal unitPrice,
-            Money lineTotal) {}
+            Money lineTotal,
+            boolean belowFloor) {}
 
     /**
      * @param versionNo 报价版本（对外）

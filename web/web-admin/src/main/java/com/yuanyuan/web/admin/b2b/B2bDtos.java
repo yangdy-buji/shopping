@@ -16,6 +16,7 @@ import com.yuanyuan.b2b.api.PublishTrigger;
 import com.yuanyuan.b2b.api.SitePublishApi.PublishRunView;
 import com.yuanyuan.b2b.api.SitePublishApi.PublishStatusView;
 import com.yuanyuan.b2b.api.SpecRow;
+import com.yuanyuan.b2b.api.VariantItem;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -130,6 +131,24 @@ final class B2bDtos {
         }
     }
 
+    /** 可选款式（b2b-#44）：productId 须是本商品关联的产品；code 是 8–14 位条码或空；imageKey 是已上传图片的对象键或空。 */
+    record B2bVariant(
+            Long productId,
+
+            @NotNull @B2bText(max = ListingTextLimits.LIST_ITEM)
+            B2bBilingual name,
+
+            @Size(max = 14) String code,
+            @Size(max = 255) String imageKey) {
+        static B2bVariant of(VariantItem v) {
+            return new B2bVariant(v.productId(), B2bBilingual.of(v.name()), v.code(), v.imageKey());
+        }
+
+        VariantItem toApi() {
+            return new VariantItem(productId, name == null ? null : name.toApi(), code, imageKey);
+        }
+    }
+
     /** 长度上限：标题 120、短描述 240、描述 4000；列表每种语言最多 12 条、每条 160；规格最多 30 行。 */
     record B2bListingContent(
             @B2bText(max = ListingTextLimits.TITLE) B2bBilingual title,
@@ -157,7 +176,10 @@ final class B2bDtos {
             @B2bText(max = ListingTextLimits.SAMPLE) B2bBilingual sample,
             @B2bText(max = ListingTextLimits.LEAD_TIME) B2bBilingual leadTime,
             @B2bText(max = ListingTextLimits.DOCUMENTS) B2bBilingual documents,
-            Integer moqQty) {
+            Integer moqQty,
+            @B2bText(max = ListingTextLimits.INGREDIENTS) B2bBilingual ingredients,
+            @Size(max = ListingTextLimits.VARIANTS) List<@Valid @NotNull B2bVariant> variants,
+            @Size(max = ListingTextLimits.DETAIL_IMAGES) List<@Valid @NotNull B2bMedia> detailImages) {
         static B2bListingContent of(ListingContent c) {
             return new B2bListingContent(
                     B2bBilingual.of(c.title()),
@@ -175,7 +197,10 @@ final class B2bDtos {
                     B2bBilingual.of(c.sample()),
                     B2bBilingual.of(c.leadTime()),
                     B2bBilingual.of(c.documents()),
-                    c.moqQty());
+                    c.moqQty(),
+                    B2bBilingual.of(c.ingredients()),
+                    c.variants().stream().map(B2bVariant::of).toList(),
+                    c.detailImages().stream().map(B2bMedia::of).toList());
         }
 
         ListingContent toApi() {
@@ -195,7 +220,14 @@ final class B2bDtos {
                     bi(sample),
                     bi(leadTime),
                     bi(documents),
-                    moqQty);
+                    moqQty,
+                    bi(ingredients),
+                    variants == null
+                            ? null
+                            : variants.stream().map(B2bVariant::toApi).toList(),
+                    detailImages == null
+                            ? null
+                            : detailImages.stream().map(B2bMedia::toApi).toList());
         }
 
         private static Bilingual bi(B2bBilingual b) {
@@ -228,8 +260,16 @@ final class B2bDtos {
             String status,
             Instant firstPublishedAt,
             String unpublishReason,
-            Instant updatedAt) {
+            Instant updatedAt,
+            /** 可选款式图与详情图的对象键 → 预览地址（b2b-#44）。 */
+            java.util.Map<String, String> contentImageUrls) {
         static B2bListing of(B2bListingView v, UnaryOperator<String> urls) {
+            java.util.Map<String, String> contentUrls = new java.util.LinkedHashMap<>();
+            v.content().variants().stream()
+                    .map(VariantItem::imageKey)
+                    .filter(k -> !k.isEmpty())
+                    .forEach(k -> contentUrls.putIfAbsent(k, urls.apply(k)));
+            v.content().detailImages().forEach(m -> contentUrls.putIfAbsent(m.objectKey(), urls.apply(m.objectKey())));
             return new B2bListing(
                     String.valueOf(v.id()),
                     v.version(),
@@ -244,7 +284,8 @@ final class B2bDtos {
                     v.status().name(),
                     v.firstPublishedAt(),
                     v.unpublishReason(),
-                    v.updatedAt());
+                    v.updatedAt(),
+                    contentUrls);
         }
     }
 

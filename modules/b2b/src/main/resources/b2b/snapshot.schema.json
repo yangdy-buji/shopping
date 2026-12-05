@@ -64,6 +64,17 @@
       "required": ["name", "value"],
       "properties": { "name": { "$ref": "#/$defs/textRequired" }, "value": { "$ref": "#/$defs/text" } }
     },
+    "variant": {
+      "description": "One variant of a listing. code is a barcode (8-14 digits) or empty; image is omitted when the variant has none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "code"],
+      "properties": {
+        "name": { "$ref": "#/$defs/textRequired" },
+        "code": { "type": "string", "pattern": "^([0-9]{8,14})?$" },
+        "image": { "$ref": "#/$defs/image" }
+      }
+    },
     "terms": {
       "type": "object",
       "additionalProperties": false,
@@ -97,7 +108,10 @@
         "customOptions": { "$ref": "#/$defs/textList" },
         "packaging": { "$ref": "#/$defs/textList" },
         "terms": { "$ref": "#/$defs/terms" },
-        "images": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/image" } }
+        "images": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/image" } },
+        "ingredients": { "$ref": "#/$defs/text", "description": "Ingredient list (INCI); omitted when empty." },
+        "variants": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "$ref": "#/$defs/variant" }, "description": "Variants (colour, scent, size); omitted when none." },
+        "detailImages": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "$ref": "#/$defs/image" }, "description": "Tall detail images shown in order below the product information; omitted when none." }
       }
     },
     "kbArticle": {

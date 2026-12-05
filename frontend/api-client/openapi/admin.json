@@ -2889,6 +2889,65 @@
         ]
       }
     },
+    "/api/admin/v1/b2b/import/spec-sheet": {
+      "post": {
+        "operationId": "b2bImportSpecSheet",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dryRun",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "in": "query",
+            "name": "overwriteManual",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bSpecSheetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bSpecSheetReport"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "导入供货商规格表（系列 = 展示商品草稿，颜色 / 规格 = 变体产品，底价进内部贸易信息；dryRun 只读预演）",
+        "tags": [
+          "admin-b2b-import"
+        ]
+      }
+    },
     "/api/admin/v1/b2b/kb": {
       "get": {
         "operationId": "b2bKbArticles",
@@ -3556,6 +3615,100 @@
         "summary": "下架（只能下架已发布的；原因必填，最长 64）",
         "tags": [
           "admin-b2b-listing"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/listings/{listingId}/trade": {
+      "get": {
+        "operationId": "b2bListingTrade",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/B2bProductTrade"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "展示商品各关联产品的内部贸易信息（底价、交货条件、起订量、规格表原始行）",
+        "tags": [
+          "admin-b2b-trade"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/listings/{listingId}/trade/{productId}": {
+      "put": {
+        "operationId": "b2bSaveProductTrade",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bProductTradeSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/B2bProductTrade"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "修改某产品的底价、币种、交货条件、起订量（version 为空 = 新建）",
+        "tags": [
+          "admin-b2b-trade"
         ]
       }
     },
@@ -30003,6 +30156,12 @@
           "content": {
             "$ref": "#/components/schemas/B2bListingContent"
           },
+          "contentImageUrls": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "familyId": {
             "type": "string"
           },
@@ -30080,11 +30239,22 @@
           "description": {
             "$ref": "#/components/schemas/B2bBilingual"
           },
+          "detailImages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bMedia"
+            },
+            "maxItems": 20,
+            "minItems": 0
+          },
           "documents": {
             "$ref": "#/components/schemas/B2bBilingual"
           },
           "highlights": {
             "$ref": "#/components/schemas/B2bBilingualList"
+          },
+          "ingredients": {
+            "$ref": "#/components/schemas/B2bBilingual"
           },
           "leadTime": {
             "$ref": "#/components/schemas/B2bBilingual"
@@ -30121,6 +30291,14 @@
           },
           "useCases": {
             "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bVariant"
+            },
+            "maxItems": 30,
+            "minItems": 0
           }
         }
       },
@@ -30803,6 +30981,80 @@
           }
         }
       },
+      "B2bProductTrade": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "floorPrice": {
+            "type": "string"
+          },
+          "gtin": {
+            "type": "string"
+          },
+          "incoterm": {
+            "type": "string"
+          },
+          "moqQty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "productTitle": {
+            "type": "string"
+          },
+          "raw": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "sourceRef": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "B2bProductTradeSaveRequest": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 0
+          },
+          "floorPrice": {
+            "type": "string",
+            "maxLength": 24,
+            "minLength": 0,
+            "pattern": "^$|[0-9]{1,16}(\\.[0-9]{1,2})?"
+          },
+          "incoterm": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 0
+          },
+          "moqQty": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "B2bPromptSize": {
         "type": "object",
         "properties": {
@@ -31022,6 +31274,9 @@
       "B2bQuoteLine": {
         "type": "object",
         "properties": {
+          "belowFloor": {
+            "type": "boolean"
+          },
           "lineTotal": {
             "$ref": "#/components/schemas/B2bMoney"
           },
@@ -31436,6 +31691,167 @@
           "catalogVersion"
         ]
       },
+      "B2bSheetCategory": {
+        "type": "object",
+        "properties": {
+          "backendCategoryName": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "cover": {
+            "$ref": "#/components/schemas/B2bImportImage"
+          },
+          "coverAlt": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "intro": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "name": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "B2bSheetListing": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/B2bListingContent"
+          },
+          "detailImages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bImportImage"
+            },
+            "maxItems": 20,
+            "minItems": 0
+          },
+          "familyNameEn": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bImportImage"
+            },
+            "maxItems": 8,
+            "minItems": 0
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bSheetProduct"
+            },
+            "maxItems": 30,
+            "minItems": 0
+          },
+          "refNo": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 0
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 0
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
+      "B2bSheetProduct": {
+        "type": "object",
+        "properties": {
+          "gtin": {
+            "type": "string",
+            "maxLength": 14,
+            "minLength": 0
+          },
+          "image": {
+            "$ref": "#/components/schemas/B2bImportImage"
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 0
+          },
+          "netUnit": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 0
+          },
+          "netValue": {
+            "type": "number"
+          },
+          "titleEn": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "trade": {
+            "$ref": "#/components/schemas/B2bSheetTrade"
+          },
+          "variantName": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "weightLb": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "trade"
+        ]
+      },
+      "B2bSheetTrade": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 0
+          },
+          "floorPrice": {
+            "type": "number"
+          },
+          "incoterm": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 0
+          },
+          "moqQty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "raw": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "sourceRef": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          }
+        }
+      },
       "B2bSpecRow": {
         "type": "object",
         "properties": {
@@ -31449,6 +31865,50 @@
         "required": [
           "name",
           "value"
+        ]
+      },
+      "B2bSpecSheetReport": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/B2bImportCounts"
+          },
+          "listings": {
+            "$ref": "#/components/schemas/B2bImportCounts"
+          },
+          "productsCreated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "todos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bImportTodo"
+            }
+          },
+          "trades": {
+            "$ref": "#/components/schemas/B2bImportCounts"
+          }
+        }
+      },
+      "B2bSpecSheetRequest": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/B2bSheetCategory"
+          },
+          "listings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bSheetListing"
+            },
+            "maxItems": 200,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "category",
+          "listings"
         ]
       },
       "B2bStaff": {
@@ -31601,6 +32061,31 @@
         "required": [
           "contentType",
           "fileName"
+        ]
+      },
+      "B2bVariant": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 14,
+            "minLength": 0
+          },
+          "imageKey": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "name": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "productId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "name"
         ]
       },
       "B2bVersionRequest": {

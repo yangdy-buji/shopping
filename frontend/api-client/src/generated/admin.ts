@@ -1200,6 +1200,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/b2b/import/spec-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导入供货商规格表（系列 = 展示商品草稿，颜色 / 规格 = 变体产品，底价进内部贸易信息；dryRun 只读预演） */
+        post: operations["b2bImportSpecSheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/b2b/kb": {
         parameters: {
             query?: never;
@@ -1402,6 +1419,40 @@ export interface paths {
         put?: never;
         /** 下架（只能下架已发布的；原因必填，最长 64） */
         post: operations["b2bUnpublishListing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/listings/{listingId}/trade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 展示商品各关联产品的内部贸易信息（底价、交货条件、起订量、规格表原始行） */
+        get: operations["b2bListingTrade"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/listings/{listingId}/trade/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改某产品的底价、币种、交货条件、起订量（version 为空 = 新建） */
+        put: operations["b2bSaveProductTrade"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11475,6 +11526,9 @@ export interface components {
         B2bListing: {
             categoryId?: string;
             content?: components["schemas"]["B2bListingContent"];
+            contentImageUrls?: {
+                [key: string]: string;
+            };
             familyId?: string;
             /** Format: date-time */
             firstPublishedAt?: string;
@@ -11501,8 +11555,10 @@ export interface components {
             customOptions?: components["schemas"]["B2bBilingualList"];
             customization?: components["schemas"]["B2bBilingual"];
             description?: components["schemas"]["B2bBilingual"];
+            detailImages?: components["schemas"]["B2bMedia"][];
             documents?: components["schemas"]["B2bBilingual"];
             highlights?: components["schemas"]["B2bBilingualList"];
+            ingredients?: components["schemas"]["B2bBilingual"];
             leadTime?: components["schemas"]["B2bBilingual"];
             moq?: components["schemas"]["B2bBilingual"];
             /** Format: int32 */
@@ -11514,6 +11570,7 @@ export interface components {
             tags?: components["schemas"]["B2bBilingualList"];
             title?: components["schemas"]["B2bBilingual"];
             useCases?: components["schemas"]["B2bBilingual"];
+            variants?: components["schemas"]["B2bVariant"][];
         };
         B2bListingPublishRequest: {
             /** Format: int32 */
@@ -11684,6 +11741,33 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        B2bProductTrade: {
+            currency?: string;
+            floorPrice?: string;
+            gtin?: string;
+            incoterm?: string;
+            /** Format: int32 */
+            moqQty?: number;
+            productId?: string;
+            productTitle?: string;
+            raw?: {
+                [key: string]: string;
+            };
+            sourceRef?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        B2bProductTradeSaveRequest: {
+            currency?: string;
+            floorPrice?: string;
+            incoterm?: string;
+            /** Format: int32 */
+            moqQty?: number;
+            /** Format: int32 */
+            version?: number;
+        };
         B2bPromptSize: {
             /** Format: int32 */
             articleCount?: number;
@@ -11761,6 +11845,7 @@ export interface components {
             versionNo?: number;
         };
         B2bQuoteLine: {
+            belowFloor?: boolean;
             lineTotal?: components["schemas"]["B2bMoney"];
             listingId?: string;
             /** Format: int64 */
@@ -11898,9 +11983,64 @@ export interface components {
         B2bRollbackRequest: {
             catalogVersion: string;
         };
+        B2bSheetCategory: {
+            backendCategoryName?: string;
+            cover?: components["schemas"]["B2bImportImage"];
+            coverAlt?: components["schemas"]["B2bBilingual"];
+            intro?: components["schemas"]["B2bBilingual"];
+            name?: components["schemas"]["B2bBilingual"];
+            slug?: string;
+            /** Format: int32 */
+            sort?: number;
+        };
+        B2bSheetListing: {
+            content: components["schemas"]["B2bListingContent"];
+            detailImages?: components["schemas"]["B2bImportImage"][];
+            familyNameEn?: string;
+            media?: components["schemas"]["B2bImportImage"][];
+            products?: components["schemas"]["B2bSheetProduct"][];
+            refNo?: string;
+            slug?: string;
+            /** Format: int32 */
+            sort?: number;
+        };
+        B2bSheetProduct: {
+            gtin?: string;
+            image?: components["schemas"]["B2bImportImage"];
+            key?: string;
+            netUnit?: string;
+            netValue?: number;
+            titleEn?: string;
+            trade: components["schemas"]["B2bSheetTrade"];
+            variantName?: components["schemas"]["B2bBilingual"];
+            weightLb?: number;
+        };
+        B2bSheetTrade: {
+            currency?: string;
+            floorPrice?: number;
+            incoterm?: string;
+            /** Format: int32 */
+            moqQty?: number;
+            raw?: {
+                [key: string]: string;
+            };
+            sourceRef?: string;
+        };
         B2bSpecRow: {
             name: components["schemas"]["B2bBilingual"];
             value: components["schemas"]["B2bBilingual"];
+        };
+        B2bSpecSheetReport: {
+            category?: components["schemas"]["B2bImportCounts"];
+            listings?: components["schemas"]["B2bImportCounts"];
+            /** Format: int32 */
+            productsCreated?: number;
+            todos?: components["schemas"]["B2bImportTodo"][];
+            trades?: components["schemas"]["B2bImportCounts"];
+        };
+        B2bSpecSheetRequest: {
+            category: components["schemas"]["B2bSheetCategory"];
+            listings: components["schemas"]["B2bSheetListing"][];
         };
         B2bStaff: {
             id?: string;
@@ -11943,6 +12083,13 @@ export interface components {
             fileName: string;
             /** Format: int64 */
             sizeBytes?: number;
+        };
+        B2bVariant: {
+            code?: string;
+            imageKey?: string;
+            name: components["schemas"]["B2bBilingual"];
+            /** Format: int64 */
+            productId?: number;
         };
         B2bVersionRequest: {
             /** Format: int32 */
@@ -20883,6 +21030,35 @@ export interface operations {
             };
         };
     };
+    b2bImportSpecSheet: {
+        parameters: {
+            query?: {
+                dryRun?: boolean;
+                overwriteManual?: boolean;
+            };
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bSpecSheetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bSpecSheetReport"];
+                };
+            };
+        };
+    };
     b2bKbArticles: {
         parameters: {
             query?: {
@@ -21282,6 +21458,57 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["B2bListing"];
+                };
+            };
+        };
+    };
+    b2bListingTrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bProductTrade"][];
+                };
+            };
+        };
+    };
+    b2bSaveProductTrade: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                listingId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bProductTradeSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bProductTrade"][];
                 };
             };
         };

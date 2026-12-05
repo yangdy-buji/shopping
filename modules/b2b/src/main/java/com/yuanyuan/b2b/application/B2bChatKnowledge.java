@@ -99,6 +99,16 @@ class B2bChatKnowledge implements ChatKnowledgeSource {
         put(facts, "sample", english(l.terms().sample()));
         put(facts, "leadTime", english(l.terms().leadTime()));
         put(facts, "documents", english(l.terms().documents()));
+        // b2b-#44：可选款式（款名与条码）与成分表（截断）
+        put(
+                facts,
+                "variants",
+                l.variants() == null
+                        ? ""
+                        : join(l.variants().stream()
+                                .map(v -> english(v.name()) + (v.code().isEmpty() ? "" : " (barcode " + v.code() + ")"))
+                                .toList()));
+        put(facts, "ingredients", l.ingredients() == null ? "" : cut(english(l.ingredients())));
         return new Item(l.refNo(), l.slug(), title(l.title()), facts);
     }
 

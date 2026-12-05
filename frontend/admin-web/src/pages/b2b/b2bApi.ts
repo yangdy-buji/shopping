@@ -25,6 +25,8 @@ export type B2bReport = S["B2bReport"];
 export type B2bRedirect = S["B2bRedirect"];
 export type UploadTicket = S["UploadTicket"];
 export type ProductItem = S["ProductItem"];
+export type B2bProductTrade = S["B2bProductTrade"];
+export type B2bProductTradeSave = S["B2bProductTradeSaveRequest"];
 export type KbCategory = NonNullable<B2bKbArticle["category"]>;
 
 /** 字段长度上限，与后端 B2bDtos 的校验一致（展示判定与服务端同一套数字）。 */
@@ -52,6 +54,8 @@ export const LIMITS = {
   kbTitle: 200,
   kbBody: 8000,
   unpublishReason: 64,
+  ingredients: 4000,
+  detailImages: 20,
 } as const;
 
 export const base = "/api/admin/v1/b2b";
@@ -133,6 +137,10 @@ export const b2bApi = {
     post<B2bListingTranslation>(`${base}/listings/translate`, body, key),
   publishListing: (id: string, version: number, key?: string) => post<B2bListing>(`${base}/listings/${id}/publish`, { version }, key),
   unpublishListing: (id: string, version: number, reason: string, key?: string) => post<B2bListing>(`${base}/listings/${id}/unpublish`, { version, reason }, key),
+  /** 内部贸易信息（b2b:cost，b2b-#44）：底价只在后台显示，不进站点。 */
+  listingTrade: (id: string) => request<B2bProductTrade[]>(`${base}/listings/${id}/trade`),
+  saveProductTrade: (id: string, productId: string, body: B2bProductTradeSave, key?: string) =>
+    put<B2bProductTrade[]>(`${base}/listings/${id}/trade/${productId}`, body, key),
   upload: (file: { name: string; type: string; size: number }) =>
     request<UploadTicket>(`${base}/media/uploads`, { method: "POST", body: { fileName: file.name, contentType: file.type, sizeBytes: file.size } }),
 
@@ -170,6 +178,8 @@ export function useB2bPerms() {
     canKb: hasPermission("b2b:kb", perms),
     canPublish: hasPermission("b2b:publish", perms),
     canPickProduct: hasPermission("product:offer|product:review", perms),
+    /** 底价与内部贸易信息（b2b-#44）。 */
+    canCost: hasPermission("b2b:cost", perms),
     /** 商机主管：看全部、合并、重开、分派规则、匿名化（后者还须 canContact）。 */
     isLead: hasPermission("b2b:opportunity-lead", perms),
     /** 联系方式明文。 */

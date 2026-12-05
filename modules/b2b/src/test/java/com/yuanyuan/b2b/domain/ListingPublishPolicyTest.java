@@ -188,6 +188,34 @@ class ListingPublishPolicyTest {
                         "i1", "i2");
     }
 
+    /** b2b-#44：成分、款式名、详情图替代文本也过违禁词。 */
+    @Test
+    void textsCoverIngredientsVariantsAndDetailImages() {
+        ListingContent c =
+                full().withVariants(List.of(new com.yuanyuan.b2b.api.VariantItem(1L, bi("x1", "x2"), "", "")));
+        ListingContent withExtras = new ListingContent(
+                c.title(),
+                c.shortText(),
+                c.description(),
+                c.badge(),
+                c.highlights(),
+                c.tags(),
+                c.useCases(),
+                c.specs(),
+                c.customization(),
+                c.customOptions(),
+                c.packaging(),
+                c.moq(),
+                c.sample(),
+                c.leadTime(),
+                c.documents(),
+                c.moqQty(),
+                bi("r1", "r2"),
+                c.variants(),
+                List.of(new MediaItem("product/2.jpg", bi("e1", "e2"))));
+        assertThat(ListingPublishPolicy.texts(withExtras, List.of())).contains("r1", "r2", "x1", "x2", "e1", "e2");
+    }
+
     /** 站点旧跳转占用的链接名：发出去也打不开，还会让整站快照不合格。 */
     @Test
     void slugTakenByALegacyRedirectIsNotPublishable() {

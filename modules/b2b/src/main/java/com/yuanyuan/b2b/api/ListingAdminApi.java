@@ -23,6 +23,19 @@ public interface ListingAdminApi {
      */
     long createWithProduct(CreateListingWithProductCommand cmd);
 
+    /**
+     * 一款多变体（b2b-#44）：同一事务里建款（变体维度为属性 {@code b2b_variant}「款式」）、每个变体一个产品（不建 offer，打标签 plat.b2b）、
+     * 展示草稿。listing.content.variants 与 products 一一对应（按位置；productId 不用填，建好后回填），没有给款名的变体不进可选款式。
+     * requestId 幂等：重复调用返回首次建的结果。backendCategoryId 同 {@link #createWithProduct}。
+     */
+    CreatedWithProducts createWithProducts(CreateListingWithProductsCommand cmd);
+
+    /**
+     * 给已有展示商品的款再加变体产品（b2b-#44，导入新增的行）：建产品、追加到关联产品，展示内容不动（调用方另行保存可选款式）。
+     * 返回新产品 id，顺序同入参。requestId 由每个产品的 key 推出，重复调用不重复建。
+     */
+    List<Long> addVariantProducts(long listingId, List<NewVariantProduct> products, long operatorId);
+
     /** 现在能不能发布，及不能发布的原因（与 publish 同一判定）。 */
     ListingPublishCheck check(long id);
 
@@ -58,6 +71,38 @@ public interface ListingAdminApi {
     /** @param backendCategoryId 产品库的后台叶子类目；productTitleEn 用作款名与产品标题 */
     record CreateListingWithProductCommand(
             String requestId, long backendCategoryId, String productTitleEn, SaveListingCommand listing) {}
+
+    /**
+     * 新建的一个变体产品。
+     *
+     * @param key 调用方的稳定键（幂等用，最长 40，如导入清单里的产品键）
+     * @param titleEn 产品标题（英文）
+     * @param gtin 条码，没有为 null（格式不对由产品库拒绝）
+     * @param variantValue 变体维度取值（英文款名，同一款内不能重复）
+     * @param weightLb 重量（磅），没有为 null
+     * @param netValue 净含量数值，没有为 null；netUnit 其单位（g、ml 等）
+     * @param imageKey 产品主图（对象存储 key），没有为 null
+     */
+    record NewVariantProduct(
+            String key,
+            String titleEn,
+            String gtin,
+            String variantValue,
+            java.math.BigDecimal weightLb,
+            java.math.BigDecimal netValue,
+            String netUnit,
+            String imageKey) {}
+
+    /** @param familyNameEn 款名（英文） */
+    record CreateListingWithProductsCommand(
+            String requestId,
+            long backendCategoryId,
+            String familyNameEn,
+            List<NewVariantProduct> products,
+            SaveListingCommand listing) {}
+
+    /** @param productIds 与入参 products 同序 */
+    record CreatedWithProducts(long listingId, long familyId, List<Long> productIds) {}
 
     /** @param content 表单里当前的内容（只取 from 一侧的文字）；from / to 为 en 或 zh 且不同 */
     record TranslateListingCommand(ListingContent content, String from, String to, long operatorId) {}

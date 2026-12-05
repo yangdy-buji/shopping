@@ -32,7 +32,7 @@ const valuesOf = (q: Quote): FormValues => ({
   leadTime: q.leadTime,
   paymentTerms: q.paymentTerms,
   remark: q.remark,
-  lines: (q.lines ?? []).map((l) => ({ listingId: l.listingId, refNo: l.refNo, title: l.title, quantity: l.quantity, unit: l.unit, unitPrice: l.unitPrice })),
+  lines: (q.lines ?? []).map((l) => ({ listingId: l.listingId, refNo: l.refNo, title: l.title, quantity: l.quantity, unit: l.unit, unitPrice: l.unitPrice, belowFloor: l.belowFloor, savedPrice: l.unitPrice })),
 });
 
 /** 由已发送的版本新建：带过来全部内容，过期的有效期不带。 */
@@ -421,6 +421,11 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
                       >
                         <Input aria-label={t("第 {{n}} 行单价", { n })} placeholder={t("单价")} prefix="$" inputMode="decimal" maxLength={24} />
                       </Form.Item>
+                      {lines[i]?.belowFloor && lines[i]?.unitPrice === lines[i]?.savedPrice && (
+                        <Tag color="red" style={{ lineHeight: "30px" }} data-testid={`quote-line-below-floor-${n}`}>
+                          {t("低于底价")}
+                        </Tag>
+                      )}
                       <span style={{ minWidth: 110, lineHeight: "32px", textAlign: "right" }} data-testid={`quote-line-total-${n}`}>
                         {formatCents(lineCents(lines[i]?.unitPrice, lines[i]?.quantity))}
                       </span>
@@ -504,7 +509,15 @@ function QuoteReadOnly({ quote: q, recipient }: { quote: Quote; recipient?: Cont
           { title: t("编号"), dataIndex: "refNo", render: (v?: string) => v || "—" },
           { title: t("品名"), dataIndex: "title" },
           { title: t("数量"), render: (_, l) => `${l.quantity ?? ""} ${l.unit ?? ""}` },
-          { title: t("单价"), dataIndex: "unitPrice", render: (v?: string) => `$${v ?? ""}` },
+          {
+            title: t("单价"),
+            render: (_, l) => (
+              <Space>
+                {`$${l.unitPrice ?? ""}`}
+                {l.belowFloor && <Tag color="red">{t("低于底价")}</Tag>}
+              </Space>
+            ),
+          },
           { title: t("小计"), render: (_, l) => formatQuoteTotal({ total: l.lineTotal }) },
         ]}
       />

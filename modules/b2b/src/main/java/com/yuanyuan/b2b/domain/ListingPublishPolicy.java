@@ -34,6 +34,12 @@ public final class ListingPublishPolicy {
     public static final String SLUG_RESERVED = PREFIX + "slugReserved";
     /** 内容红线（agent 的 ContentGuardApi，开关 agent.content-guard 打开时才查）。 */
     public static final String CONTENT_GUARD = PREFIX + "contentGuard";
+    /** 可选款式的款名缺一种语言（b2b-#44）。 */
+    public static final String VARIANT_NAME = PREFIX + "variantName";
+    /** 详情长图缺替代文本（b2b-#44）。 */
+    public static final String DETAIL_IMAGE_ALT = PREFIX + "detailImageAlt";
+    /** 成分表只填了一种语言（b2b-#44）。 */
+    public static final String INGREDIENTS = PREFIX + "ingredients";
 
     /** 展示图最多几张（设计 §4.1：1–8 张）。 */
     public static final int MAX_IMAGES = 8;
@@ -100,6 +106,9 @@ public final class ListingPublishPolicy {
         add(reasons, !f.blockedHits().isEmpty(), BLOCKED_TERM);
         add(reasons, !f.guardHits().isEmpty(), CONTENT_GUARD);
         add(reasons, ReservedSlugs.redirected(f.slug()), SLUG_RESERVED);
+        add(reasons, c.variants().stream().anyMatch(v -> !v.name().complete()), VARIANT_NAME);
+        add(reasons, c.detailImages().stream().anyMatch(m -> !m.alt().complete()), DETAIL_IMAGE_ALT);
+        add(reasons, halfFilled(c.ingredients()), INGREDIENTS);
         return new ListingPublishCheck(reasons.isEmpty(), reasons);
     }
 
@@ -127,10 +136,20 @@ public final class ListingPublishPolicy {
             add(out, r.name());
             add(out, r.value());
         }
+        if (!c.ingredients().en().isBlank() || !c.ingredients().zh().isBlank()) {
+            add(out, c.ingredients());
+        }
+        c.variants().forEach(v -> add(out, v.name()));
+        c.detailImages().forEach(m -> add(out, m.alt()));
         if (media != null) {
             media.forEach(m -> add(out, m.alt()));
         }
         return out;
+    }
+
+    /** 只填了一种语言（成分表可以两边都空，不能只有一边）。 */
+    private static boolean halfFilled(Bilingual b) {
+        return b.en().isBlank() != b.zh().isBlank();
     }
 
     private static boolean imagesOk(List<MediaItem> media) {
