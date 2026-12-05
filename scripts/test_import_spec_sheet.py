@@ -279,6 +279,130 @@ class BuildTest(Base):
         self.assertEqual(iss.image_size(self.tmp / "c2.png"), (119, 40))
 
 
+try:
+    from PIL import Image
+except ImportError:  # 门禁机器没有 Pillow 时跳过画布测试
+    Image = None
+
+
+def pil_png(size: tuple[int, int], box: tuple[int, int, int, int] | None, rgb=(200, 30, 30), alpha=False) -> bytes:
+    """白底（或透明底）上一块纯色；box 为空 = 整张都是纯色。"""
+    im = Image.new("RGBA", size, (0, 0, 0, 0) if alpha else (255, 255, 255, 255))
+    im.paste((*rgb, 255), box or (0, 0, *size))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def bbox(data: bytes, rgb) -> tuple[int, int, int, int]:
+    im = Image.open(io.BytesIO(data)).convert("RGB")
+    near = im.point(lambda v: v).split()
+    mask = Image.merge("RGB", near).point(lambda v: v)  # 复制
+    px = mask.load()
+    xs, ys = [], []
+    for y in range(0, mask.height, 2):
+        for x in range(0, mask.width, 2):
+            if all(abs(px[x, y][i] - rgb[i]) < 40 for i in range(3)):
+                xs.append(x)
+                ys.append(y)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+@unittest.skipUnless(Image, "统一画布需要 Pillow")
+class CanvasTest(Base):
+    def test_small_product_in_a_big_white_field_is_trimmed_centred_and_square(self):
+        c = iss.Canvas(size=600, margin=0.1, max_upscale=3)
+        out = c.compose([(pil_png((400, 300), (10, 20, 60, 120)), 1.0)])  # 50 × 100 的小块
+        im = Image.open(io.BytesIO(out))
+        self.assertEqual((im.size, im.format), ((600, 600), "JPEG"))
+        self.assertEqual(im.convert("RGB").getpixel((3, 3)), (255, 255, 255))
+        x0, y0, x1, y1 = bbox(out, (200, 30, 30))
+        self.assertAlmostEqual(y1 - y0, 300, delta=6)  # 放大上限 3 倍：100 → 300
+        self.assertAlmostEqual((x0 + x1) / 2, 300, delta=4)
+        self.assertAlmostEqual((y0 + y1) / 2, 300, delta=4)
+
+    def test_large_and_transparent_images_fill_the_same_inner_box(self):
+        c = iss.Canvas(size=600, margin=0.1)
+        for data in (pil_png((3000, 4000), (1000, 1000, 1500, 3000)), pil_png((900, 1800), (300, 200, 600, 1400), alpha=True)):
+            x0, y0, x1, y1 = bbox(c.compose([(data, 1.0)]), (200, 30, 30))
+            self.assertAlmostEqual(y1 - y0, 480, delta=6)  # 600 × (1 − 2 × 0.1)
+
+    def test_lineup_is_bottom_aligned_with_relative_scale_and_picks_rows(self):
+        c = iss.Canvas(size=600, margin=0.1)
+        tall = pil_png((120, 320), (10, 10, 110, 310))
+        short = pil_png((120, 320), (10, 10, 110, 310), rgb=(30, 30, 200))
+        out = c.compose([(tall, 1.0), (short, 0.5)])
+        a, b = bbox(out, (200, 30, 30)), bbox(out, (30, 30, 200))
+        self.assertAlmostEqual(a[3], b[3], delta=3)  # 底部对齐
+        self.assertAlmostEqual((b[3] - b[1]) / (a[3] - a[1]), 0.5, delta=0.03)
+        self.assertLess(a[2], b[0])
+        # 三个近方形：两行（2 + 1）比一行排得大
+        sq = [(pil_png((300, 300), (10, 10, 290, 290), rgb=k), 1.0) for k in ((200, 30, 30), (30, 30, 200), (30, 160, 30))]
+        out = c.compose(sq)
+        r, g = bbox(out, (200, 30, 30)), bbox(out, (30, 160, 30))
+        self.assertGreater(g[1], r[3])
+        self.assertGreater(r[3] - r[1], 200)
+
+    def test_image_with_its_own_background_gets_rounded_corners_on_white(self):
+        c = iss.Canvas(size=600, margin=0.1)
+        out = Image.open(io.BytesIO(c.compose([(pil_png((100, 300), None), 1.0)]))).convert("RGB")
+        x0 = 300 - 80  # 160 × 480 的条，左上角在 (220, 60)
+        self.assertGreater(min(out.getpixel((x0 + 1, 61))), 200)  # 圆角处露出白底
+        self.assertLess(out.getpixel((300, 300))[1], 80)
+
+    def test_build_with_canvas_puts_the_lineup_first_and_squares_every_display_image(self):
+        m = manifest()
+        m["canvas"] = {"size": 300}
+        img = lambda row, name: {"sheet": SHEET, "row": row, "image": name}  # noqa: E731
+        m["series"][0]["cover"] = {"images": [img(6, "image1.png"), dict(img(7, "image2.png"), scale=0.8)]}
+        built = self.build(m)
+        l = built.request["listings"][0]
+        self.assertEqual(len(l["media"]), 3)
+        shots = [built.images[x["sha256"]] for x in l["media"]] + [built.images[p["image"]["sha256"]] for p in l["products"]]
+        for p in shots:
+            self.assertEqual(p.ext, ".jpg")
+            self.assertEqual(Image.open(io.BytesIO(p.data)).size, (300, 300))
+        self.assertEqual(l["products"][0]["image"]["sha256"], l["media"][1]["sha256"])
+        self.assertNotEqual(l["media"][0]["sha256"], l["media"][1]["sha256"])
+        self.assertEqual(built.mapping[0]["main_sha256"], l["media"][0]["sha256"])
+        # 详情长图与品类封面不过画布
+        self.assertEqual(built.images[l["detailImages"][0]["sha256"]].ext, ".png")
+        # 写出来给人看
+        iss.write_images(self.tmp / "shots", built)
+        self.assertEqual(sorted(f.name for f in (self.tmp / "shots").iterdir()),
+                         ["T-01-m1.jpg", "T-01-m2.jpg", "T-01-m3.jpg", "T-01-v1.jpg", "T-01-v2.jpg", "T-02-m1.jpg", "T-02-v1.jpg"])
+
+    def test_cover_without_canvas_is_rejected(self):
+        m = manifest()
+        m["series"][0]["cover"] = {"images": [{"sheet": SHEET, "row": 6, "image": "image1.png"}]}
+        with self.assertRaisesRegex(iss.ManifestError, "canvas"):
+            self.build(m)
+
+
+class PackagingTest(Base):
+    def rows(self, **second) -> dict:
+        rows = copy.deepcopy(ROWS)
+        rows[7].update(second)
+        return rows
+
+    def test_groups_with_different_packing_get_one_line_each(self):
+        make_xlsx(self.tmp / "sheet.xlsx", self.rows(V="96"))
+        pk = self.build().request["listings"][0]["content"]["packaging"]
+        self.assertEqual(pk["zh"], ["蜂蜜：中包 24 件（28.8 × 20.8 × 14.8 cm, 0.84 kg）；外箱 192 件（59.6 × 43.6 × 32.6 cm, 8 kg）",
+                                    "葡萄：中包 24 件（28.8 × 20.8 × 14.8 cm, 0.84 kg）；外箱 96 件（59.6 × 43.6 × 32.6 cm, 8 kg）"])
+        self.assertEqual(len(pk["en"]), 2)
+        self.assertTrue(pk["en"][0].startswith("Honey: 24 pcs per inner box") and "; 192 pcs per carton" in pk["en"][0])
+
+    def test_same_packing_stays_two_plain_lines_and_a_too_long_line_is_not_merged(self):
+        pk = self.build().request["listings"][0]["content"]["packaging"]
+        self.assertEqual(pk["zh"], ["中包 24 件（28.8 × 20.8 × 14.8 cm, 0.84 kg）", "外箱 192 件（59.6 × 43.6 × 32.6 cm, 8 kg）"])
+        make_xlsx(self.tmp / "sheet.xlsx", self.rows(V="96"))
+        m = manifest()
+        m["series"][0]["variants"][0]["name"] = {"en": "Honey " + "x" * 70, "zh": "蜂蜜"}
+        pk = self.build(m).request["listings"][0]["content"]["packaging"]
+        self.assertEqual((len(pk["en"]), len(pk["zh"])), (4, 4))
+
+
 # ------------------------------------------------------------------ 对后台
 
 

@@ -40,9 +40,9 @@
 
 ## 规格表（供货商 Excel）导入（b2b-#44）
 
-设计 22 页 §4.5。脚本 `scripts/b2b/import_spec_sheet.py`（标准库 + macOS `sips` 做裁切与 gif 转 png；自测 `python3 -m unittest discover -s scripts -p 'test_import_spec_sheet.py'`），清单 `scripts/b2b/spec_sheet_cosmetics.json`（系列、款式与行、图片、英文文案、INCI 对照；图片与行的核对记录见 `docs/plans/b2b-cosmetics-import.md` 附录 A）。环境变量与登录同上；账号另需 **`b2b:cost`**（预置角色“B2B 主管”已有）。
+设计 22 页 §4.5。脚本 `scripts/b2b/import_spec_sheet.py`（标准库 + macOS `sips` 做裁切与 gif 转 png；清单开了 `canvas` 时另需 Pillow，把展示图与款式图统一排到白底方图、按 `cover.images` 合成系列合影主图，b2b-#45；自测 `python3 -m unittest discover -s scripts -p 'test_import_spec_sheet.py'`），清单 `scripts/b2b/spec_sheet_cosmetics.json`（系列、款式与行、图片、英文文案、INCI 对照；图片与行的核对记录见 `docs/plans/b2b-cosmetics-import.md` 附录 A）。环境变量与登录同上；账号另需 **`b2b:cost`**（预置角色“B2B 主管”已有）。
 
-1. 本地核对（不连后台）：`--specs-dir ~/works/specs --check --request-out ~/.cache/b2b-cosmetics-import/request.json --mapping-out ~/.cache/b2b-cosmetics-import/import-map.csv`。核对每个款式的行都在、每行恰好用一次、图片属于该行；请求 JSON **含底价**，只放本机缓存目录，不入库、不外发。对照表 CSV 不含价格。
+1. 本地核对（不连后台）：`--specs-dir ~/works/specs --check --request-out ~/.cache/b2b-cosmetics-import/request.json --mapping-out ~/.cache/b2b-cosmetics-import/import-map.csv`。核对每个款式的行都在、每行恰好用一次、图片属于该行；加 `--images-out ~/.cache/b2b-cosmetics-import/shots` 把每个系列要上传的展示图（m 序号）与款式图（v 序号）写出来，上传前先看一遍是否整齐；请求 JSON **含底价**，只放本机缓存目录，不入库、不外发。对照表 CSV 不含价格。
 2. 预演：`--specs-dir ~/works/specs --dry-run`（不上传、不写库，图片用占位 key）。
 3. 导入草稿：去掉 `--dry-run`；只导部分系列用 `--only MB-01 --only SR-01`（不做“每行都被用到”的核对）。
 4. 发布：后台逐个，或加 `--publish`（对本次涉及的草稿调普通发布接口，失败原因照实打印）；之后在“站点发布”页发布站点。
