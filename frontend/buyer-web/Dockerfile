@@ -22,6 +22,9 @@ RUN mkdir -p buyer-web/public
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+# 可选 Alpine 软件源（cn-#50：m6 访问 cdn.alpinelinux.org 不稳定，中国站 staging 设 ALPINE_MIRROR=https://mirrors.ustc.edu.cn/alpine）；不设时用镜像自带的源
+ARG ALPINE_MIRROR=
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i -E "s#^https?://[^ ]+/(v[0-9]+\.[0-9]+|edge)/#${ALPINE_MIRROR}/\1/#" /etc/apk/repositories; fi
 # 运行期只需要 node：去掉镜像自带的 npm / corepack（其内置依赖 undici、brace-expansion 有 HIGH 漏洞，trivy 镜像扫描，迭代 4 安全自查），并升级系统包
 RUN apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \

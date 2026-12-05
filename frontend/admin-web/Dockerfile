@@ -12,6 +12,9 @@ COPY admin-web/ admin-web/
 RUN npm run build -w admin-web
 
 FROM nginx:1.31.7-alpine
+# 可选 Alpine 软件源（cn-#50：m6 访问 cdn.alpinelinux.org 不稳定，中国站 staging 设 ALPINE_MIRROR=https://mirrors.ustc.edu.cn/alpine）；不设时用镜像自带的源
+ARG ALPINE_MIRROR=
+RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i -E "s#^https?://[^ ]+/(v[0-9]+\.[0-9]+|edge)/#${ALPINE_MIRROR}/\1/#" /etc/apk/repositories; fi
 # 以非 root 运行（trivy AVD-DS-0002，迭代 4 安全自查）：监听 8080，pid 与临时目录改到 nginx 用户可写的位置；升级系统包（基础镜像的 brotli、curl 有已修复的高危漏洞）
 RUN apk upgrade --no-cache \
     && sed -i -e '/^user /d' -e 's,^pid .*;,pid /tmp/nginx.pid;,' /etc/nginx/nginx.conf \

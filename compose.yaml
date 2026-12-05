@@ -612,6 +612,8 @@ services:
         NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
         # 站点语言在构建时固定（cn-#26）；中国站 env 文件设 SHOP_SITE_LOCALE=zh-CN（cn-#50）
         SHOP_SITE_LOCALE: ${SHOP_SITE_LOCALE:-en-US}
+        # 可选 Alpine 软件源（cn-#50，中国站 staging 用中科大源）；不设时用镜像自带的源
+        ALPINE_MIRROR: ${ALPINE_MIRROR:-}
     environment:
       API_INTERNAL_URL: http://web:8080
       REVALIDATE_SECRET: ${BUYER_REVALIDATE_SECRET:-}
@@ -635,6 +637,9 @@ services:
     build:
       context: frontend
       dockerfile: admin-web/Dockerfile
+      args:
+        # 可选 Alpine 软件源（cn-#50，中国站 staging 用中科大源）；不设时用镜像自带的源
+        ALPINE_MIRROR: ${ALPINE_MIRROR:-}
     environment:
       # CSP 额外放行：商品图（img-src）与预签名直传（connect-src）。本机为 MinIO 端口；域名方式为 static.{base} / media.{base}
       CSP_IMG_SRC: ${CSP_IMG_SRC:-http://localhost:${MINIO_HOST_PORT:-9100}}
