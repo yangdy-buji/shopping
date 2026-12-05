@@ -575,6 +575,24 @@ services:
     ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${ALIPAY_MOCK_HOST_PORT:-12123}:12123"]
     mem_limit: ${ALIPAY_MOCK_MEM_LIMIT:-96m}
 
+  # 诺诺电子发票本地模拟服务（deploy/docker/nuonuo-mock，Node 标准库；中国站 C5-1d，cn-#50）：中国站 staging 的发票连接 nuonuo-main 经 NUONUO_BASE_URL /
+  # NUONUO_TOKEN_URL 对接它（换 accessToken、开蓝票、查询），按官方算法核对 X-Nuonuo-Sign；受理后延时开具成功。profile cn-mocks。
+  # appKey / appSecret 是部署脚本首次部署时随机生成的模拟值（secrets 文件），不是诺诺凭证；版式文件地址缺省指向容器内 http://nuonuo-mock:12124
+  nuonuo-mock:
+    restart: unless-stopped
+    profiles: [cn-mocks]
+    image: shop-nuonuo-mock:local
+    build:
+      context: deploy/docker/nuonuo-mock
+    environment:
+      NUONUO_MOCK_APP_KEY: ${NUONUO_MOCK_APP_KEY:-}
+      NUONUO_MOCK_APP_SECRET: ${NUONUO_MOCK_APP_SECRET:-}
+      NUONUO_MOCK_SELLER_TAX_NO: ${NUONUO_MOCK_SELLER_TAX_NO:-}
+      NUONUO_MOCK_ISSUE_DELAY_MS: ${NUONUO_MOCK_ISSUE_DELAY_MS:-3000}
+      NUONUO_MOCK_PUBLIC_URL: ${NUONUO_MOCK_PUBLIC_URL:-http://nuonuo-mock:12124}
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${NUONUO_MOCK_HOST_PORT:-12124}:12124"]
+    mem_limit: ${NUONUO_MOCK_MEM_LIMIT:-96m}
+
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:
     <<: *backend
