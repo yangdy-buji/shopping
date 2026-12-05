@@ -76,7 +76,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>部分退款按 capture 发起（幂等键 attemptNo）→ RefundSucceeded、REFUND 流水；退款 webhook 幂等
  *   <li>拒绝路径：别人的订单 / 未批准 / 金额不一致（不扣款）/ 同一订单绑定两笔 / 资金来源被拒（FAILED、CARD_DECLINED）
  *   <li>日对账：Transaction Search 明细（收款、手续费、退款）与本地流水逐笔匹配
- *   <li>争议：正式拒付 → pay_dispute、暂停退款、DISPUTE 流水 → 卖家胜诉结案、解除暂停、DISPUTE_REVERSAL
+ *   <li>争议：正式拒付 → pay_dispute、暂停退款（PayPal 只冻结，不记 DISPUTE 流水）→ 卖家胜诉结案、解除暂停、无流水；买家胜诉结案按 fund_movements
+ *       记 DISPUTE 与争议费 FEE（争议号:fee），对账时 T1106 + T0114 按收款号查到争议后合成一条 DISPUTE 明细对平（2026-12-04 沙箱核实的形态）
  *   <li>补拉：webhooks-events 拉到的事件按 event_id 去重
  * </ul>
  */
@@ -433,7 +434,8 @@ class PayPalFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(15))
                 .untilAsserted(() -> assertThat(disputeStatus(disputeId)).isEqualTo("OPEN"));
         assertThat(txnColumn(paidTxnNo, "refund_hold")).isEqualTo("1");
-        assertThat(flowAmount("DISPUTE", disputeId)).isEqualByComparingTo("70.00");
+        // PayPal 立案只冻结（HOLD_PLACED），钱没有离开账户：不记 DISPUTE 流水
+        assertThat(flowAmount("DISPUTE", disputeId)).isNull();
         assertCode(
                 () -> payments.refund(new PaymentApi.RefundRequestCommand(
                         RefundBizType.AFTERSALE, "AS" + uuid(), paidPayNo, null, Money.usd("1.00"), "during dispute")),
@@ -446,7 +448,53 @@ class PayPalFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(15))
                 .untilAsserted(() -> assertThat(disputeStatus(disputeId)).isEqualTo("WON"));
         assertThat(txnColumn(paidTxnNo, "refund_hold")).isEqualTo("0");
-        assertThat(flowAmount("DISPUTE_REVERSAL", disputeId)).isEqualByComparingTo("70.00");
+        assertThat(flowAmount("DISPUTE_REVERSAL", disputeId)).isNull();
+
+        // 买家胜诉：结案通知的 DISPUTE_SETTLEMENT 记 DISPUTE、DISPUTE_FEE 记争议费
+        String lostId = mockPost(
+                        "/_mock/disputes",
+                        "{\"capture_id\":\"" + captureId
+                                + "\",\"reason\":\"MERCHANDISE_OR_SERVICE_NOT_RECEIVED\",\"stage\":\"CHARGEBACK\",\"amount\":\"10.00\"}")
+                .at("/dispute/dispute_id")
+                .asString();
+        assertThat(forward(delivery("CUSTOMER.DISPUTE.CREATED", lostId), null).statusCode())
+                .isEqualTo(200);
+        await().atMost(Duration.ofSeconds(15))
+                .untilAsserted(() -> assertThat(disputeStatus(lostId)).isEqualTo("OPEN"));
+        mockPost("/_mock/disputes/" + lostId + "/advance?outcome=RESOLVED_BUYER_FAVOUR", "");
+        assertThat(forward(delivery("CUSTOMER.DISPUTE.RESOLVED", lostId), null).statusCode())
+                .isEqualTo(200);
+        await().atMost(Duration.ofSeconds(15))
+                .untilAsserted(() -> assertThat(disputeStatus(lostId)).isEqualTo("LOST"));
+        assertThat(flowAmount("DISPUTE", lostId)).isEqualByComparingTo("10.00");
+        assertThat(flowAmount("FEE", lostId + ":fee")).isEqualByComparingTo("15.00");
+        assertThat(txnColumn(paidTxnNo, "refund_hold")).isEqualTo("0");
+
+        // 对账：扣回 T1106 与争议费 T0114 合成一条 DISPUTE 明细，与上面两条流水对平；冻结 / 释放（P / D）不进批次
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate day = today.minusDays(2);
+        channel.settlement = d -> new SettlementBatchView(
+                "paypal", d, channel.realFetch("paypal", today).lines());
+        try {
+            ReconcileAdminApi.ReconcileBatchView v = reconcile.runReconcile("paypal", day);
+            assertThat(v.diffCount()).isZero();
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM settlement_line WHERE batch_id ="
+                                    + " (SELECT id FROM settlement_batch WHERE provider = 'paypal' AND settle_date = ?)"
+                                    + " AND type = 'DISPUTE' AND channel_ref = ?")
+                            .param(day)
+                            .param(lostId)
+                            .query(Integer.class)
+                            .single())
+                    .isEqualTo(1);
+            assertThat(jdbc.sql("SELECT reconciled FROM pay_flow WHERE provider = 'paypal' AND type = 'FEE'"
+                                    + " AND channel_ref = ?")
+                            .param(lostId + ":fee")
+                            .query(Integer.class)
+                            .single())
+                    .isEqualTo(1);
+        } finally {
+            channel.reset();
+        }
     }
 
     @Test
@@ -476,11 +524,11 @@ class PayPalFlowIntegrationTest {
                     assertThat(x.payments()).isEqualTo(2);
                     assertThat(x.collected()).isEqualTo(Money.usd("115.00"));
                     assertThat(x.refunded()).isEqualTo(Money.usd("30.00"));
-                    // 3.98 + 15.00 × 3.49% + 0.49 = 3.98 + 1.01
-                    assertThat(x.fees()).isEqualTo(Money.usd("4.99"));
-                    // 拒付扣回后卖家胜诉返还：净 0
-                    assertThat(x.disputes()).isEqualTo(Money.usd("0.00"));
-                    assertThat(x.net()).isEqualTo(Money.usd("80.01"));
+                    // 3.98 + 15.00 × 3.49% + 0.49 = 3.98 + 1.01，另加买家胜诉的争议费 15.00
+                    assertThat(x.fees()).isEqualTo(Money.usd("19.99"));
+                    // 卖家胜诉的争议只冻结、不记账；买家胜诉扣回 10.00
+                    assertThat(x.disputes()).isEqualTo(Money.usd("10.00"));
+                    assertThat(x.net()).isEqualTo(Money.usd("55.01"));
                 });
         var csv = finance.exportCsv(
                 com.yuanyuan.report.api.FinanceReportApi.ReportType.PAYMENT_METHOD,

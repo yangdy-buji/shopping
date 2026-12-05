@@ -4,6 +4,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.payment.CardChecks;
 import com.yuanyuan.spi.payment.DisputeDetails;
+import com.yuanyuan.spi.payment.DisputeFunds;
 import com.yuanyuan.spi.payment.EventType;
 import com.yuanyuan.spi.payment.FailReason;
 import com.yuanyuan.spi.payment.FrontAction;
@@ -431,6 +432,48 @@ final class PayPalJson {
         return text(d.path("disputed_transactions").path(0), "seller_transaction_id");
     }
 
+    /** 争议费流水与对账明细的余额交易号：争议号 + 后缀（PayPal 的结案通知不带 T0114 的交易号，两边都用这个约定）。 */
+    static final String DISPUTE_FEE_SUFFIX = ":fee";
+
+    /**
+     * 争议的资金移动（fund_movements，只看卖家一方）→ 余额交易。PayPal 在索赔期只冻结（HOLD_PLACED / HOLD_RELEASED，交易明细 T1110 / T1111，
+     * 状态 P / D），钱没有离开账户，不记账；结案时的 DISPUTE_SETTLEMENT（卖家借记 = 扣回，明细 T1106）记 DISPUTE（channel_ref = 争议号），
+     * DISPUTE_FEE（明细 T0114）记争议费（余额交易号 = 争议号 + {@value #DISPUTE_FEE_SUFFIX}，正 = 平台付出）。2026-12-04 沙箱裁决核实。
+     *
+     * <p>没有可记账的移动时返回一条金额为 0 的占位，表示渠道已给出资金明细：支付模块对“没有资金明细”的正式争议会按事件类型兜底记一笔扣款
+     * （Stripe 立案即扣款），PayPal 冻结不是扣款，不能走兜底。连币种都拿不到时返回空。
+     */
+    static List<DisputeFunds> disputeFunds(JsonNode d) {
+        String disputeId = text(d, "dispute_id");
+        List<DisputeFunds> out = new ArrayList<>();
+        Currency currency = null;
+        for (JsonNode m : d.path("fund_movements")) {
+            Money amount = money(m.path("amount"));
+            if (amount == null || !"SELLER".equals(text(m, "party"))) {
+                continue;
+            }
+            currency = amount.currency();
+            boolean debit = "DEBIT".equals(text(m, "type"));
+            String reason = text(m, "reason");
+            if ("DISPUTE_SETTLEMENT".equals(reason)) {
+                out.add(new DisputeFunds(disputeId, debit ? amount.negate() : amount, Money.zero(currency)));
+            } else if ("DISPUTE_FEE".equals(reason)) {
+                out.add(new DisputeFunds(
+                        disputeId + DISPUTE_FEE_SUFFIX + (debit ? "" : "-refund"),
+                        Money.zero(currency),
+                        debit ? amount : amount.negate()));
+            }
+        }
+        if (out.isEmpty()) {
+            Money disputed = money(d.path("dispute_amount"));
+            Currency c = currency != null ? currency : disputed == null ? null : disputed.currency();
+            if (c != null) {
+                out.add(new DisputeFunds(disputeId + ":hold", Money.zero(c), Money.zero(c)));
+            }
+        }
+        return out;
+    }
+
     static DisputeDetails disputeResult(JsonNode d) {
         return new DisputeDetails(
                 text(d, "dispute_id"),
@@ -539,7 +582,7 @@ final class PayPalJson {
                         instant(text(res, "seller_response_due_date")),
                         null,
                         null,
-                        List.of());
+                        disputeFunds(res));
         };
         return new ParsedWebhook(id, type, view);
     }
@@ -547,8 +590,9 @@ final class PayPalJson {
     // ---------- 对账（Transaction Search） ----------
 
     /**
-     * 一笔交易明细 → 标准化明细（类型码见 PayPal Transaction Event Codes）：T00xx 收款 → CHARGE；T1107 等退款 → REFUND；
-     * T04xx 提现到银行 → PAYOUT；争议冻结 / 释放（T1110 / T1111）与拒付（T12xx）明细不带争议号、无法按拒付号匹配，记 ADJUSTMENT 进待办；其余 ADJUSTMENT。
+     * 一笔交易明细 → 标准化明细（类型码见 PayPal Transaction Event Codes）：T00xx 收款 → CHARGE；T1105 / T1107 / T1108 退款 → REFUND；
+     * T04xx 提现到银行 → PAYOUT；其余 ADJUSTMENT 进待办。争议冻结 / 释放（T1110 / T1111）状态是 P / D，不返回；争议结案的扣回（T1106）与争议费
+     * （T0114）不带争议号，由对账端口按收款号查出争议后用 {@link #disputeLine} 合成一条 DISPUTE 明细，查不到时才按本方法记 ADJUSTMENT。
      * 符号：gross 流入为正；PayPal 的 fee_amount 为负表示平台付出，翻转为“正 = 平台付出”。只返回状态 S（成功）的明细，其余返回空。
      */
     static SettlementLine settlementLine(JsonNode t) {
@@ -575,6 +619,86 @@ final class PayPalJson {
                 null);
     }
 
+    /** 争议结案的明细：扣回（Payment reversal, initiated by PayPal）与争议费。 */
+    static final Set<String> DISPUTE_SETTLEMENT_CODES = Set.of("T1106", "T0114");
+
+    /** 成功（S）的争议结案明细的事件码，其余返回 null。 */
+    static String disputeSettlementCode(JsonNode t) {
+        JsonNode info = t.path("transaction_info");
+        String code = text(info, "transaction_event_code");
+        return "S".equals(text(info, "transaction_status")) && DISPUTE_SETTLEMENT_CODES.contains(code) ? code : null;
+    }
+
+    /** 明细关联的收款号（paypal_reference_id）。 */
+    static String referenceId(JsonNode t) {
+        return text(t.path("transaction_info"), "paypal_reference_id");
+    }
+
+    /**
+     * 同一收款、同一天的争议结案明细（T1106 扣回 + T0114 争议费）→ 一条 DISPUTE 明细：channel_ref = 争议号，余额交易号 = 争议号 +
+     * {@value #DISPUTE_FEE_SUFFIX}，gross = 扣回金额（负），fee = 争议费（正 = 平台付出）。与结案通知按 {@link #disputeFunds} 记的流水一一对应。
+     * 没有扣回（只有争议费，如跨日）返回 null，由调用方按普通明细记 ADJUSTMENT。
+     */
+    static SettlementLine disputeLine(String disputeId, List<JsonNode> group) {
+        Money gross = null;
+        Money fee = null;
+        Instant at = null;
+        for (JsonNode t : group) {
+            JsonNode info = t.path("transaction_info");
+            Money amount = money(info.path("transaction_amount"));
+            if (amount == null) {
+                continue;
+            }
+            if ("T1106".equals(text(info, "transaction_event_code"))) {
+                gross = gross == null ? amount : gross.plus(amount);
+                at = instant(text(info, "transaction_initiation_date"));
+            } else {
+                fee = fee == null ? amount.negate() : fee.minus(amount);
+            }
+        }
+        if (gross == null) {
+            return null;
+        }
+        Money f = fee == null ? Money.zero(gross.currency()) : fee;
+        return new SettlementLine(
+                disputeId,
+                disputeId + DISPUTE_FEE_SUFFIX,
+                "DISPUTE",
+                gross,
+                f,
+                gross.minus(f),
+                at,
+                fee == null ? "T1106" : "T1106+T0114",
+                null);
+    }
+
+    /**
+     * 争议列表（按收款号过滤）里选结案明细对应的争议：排除问询阶段（问询的退款是卖家主动退款，走 T1107）；只剩一个即是它，否则按争议金额等于扣回金额再筛，
+     * 仍不唯一返回 null。
+     */
+    static String pickDispute(JsonNode list, Money reversed) {
+        List<JsonNode> formal = new ArrayList<>();
+        for (JsonNode d : list.path("items")) {
+            if (!"INQUIRY".equals(text(d, "dispute_life_cycle_stage"))) {
+                formal.add(d);
+            }
+        }
+        if (formal.size() == 1) {
+            return text(formal.get(0), "dispute_id");
+        }
+        if (reversed == null) {
+            return null;
+        }
+        List<JsonNode> sameAmount = formal.stream()
+                .filter(d -> {
+                    Money m = money(d.path("dispute_amount"));
+                    Money abs = reversed.isNegative() ? reversed.negate() : reversed;
+                    return m != null && m.currency().equals(abs.currency()) && m.compareTo(abs) == 0;
+                })
+                .toList();
+        return sameAmount.size() == 1 ? text(sameAmount.get(0), "dispute_id") : null;
+    }
+
     static String lineType(String code) {
         if (code == null) {
             return "ADJUSTMENT";
@@ -582,7 +706,7 @@ final class PayPalJson {
         if (code.startsWith("T00")) {
             return "CHARGE";
         }
-        if (Set.of("T1105", "T1106", "T1107", "T1108").contains(code)) {
+        if (Set.of("T1105", "T1107", "T1108").contains(code)) {
             return "REFUND";
         }
         if (code.startsWith("T04")) {

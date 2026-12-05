@@ -1,5 +1,6 @@
 package com.yuanyuan.plugin.paymentpaypal;
 
+import com.yuanyuan.common.Money;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -551,7 +552,7 @@ public final class PayPalPaymentProvider implements PaymentProvider {
 
         /**
          * Transaction Search（GET /v1/reporting/transactions，[day, day + 1) UTC，fields = all，每页 500）。超过翻页上限抛 RETRYABLE，
-         * 不用不完整的明细对账。
+         * 不用不完整的明细对账。争议结案明细（T1106 扣回、T0114 争议费）按收款号分组，查出争议号后合成一条 DISPUTE 明细（{@link #disputeLines}）。
          */
         @Override
         public SettlementBatch fetchSettlement(CallContext ctx, LocalDate day) {
@@ -559,11 +560,18 @@ public final class PayPalPaymentProvider implements PaymentProvider {
             String end = SEARCH_TIME.format(
                     day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
             List<SettlementLine> lines = new ArrayList<>();
+            Map<String, List<JsonNode>> disputeGroups = new LinkedHashMap<>();
             for (int page = 1; page <= MAX_SETTLEMENT_PAGES; page++) {
                 String path = "/v1/reporting/transactions?fields=all&page_size=500&page=" + page + "&start_date="
                         + enc(start) + "&end_date=" + enc(end);
                 JsonNode body = callOrFail(ctx, "GET", path, null, null);
                 for (JsonNode t : body.path("transaction_details")) {
+                    if (PayPalJson.disputeSettlementCode(t) != null && PayPalJson.referenceId(t) != null) {
+                        disputeGroups
+                                .computeIfAbsent(PayPalJson.referenceId(t), k -> new ArrayList<>())
+                                .add(t);
+                        continue;
+                    }
                     SettlementLine l = PayPalJson.settlementLine(t);
                     if (l != null) {
                         lines.add(l);
@@ -571,6 +579,7 @@ public final class PayPalPaymentProvider implements PaymentProvider {
                 }
                 int total = body.path("total_pages").asInt(1);
                 if (page >= total) {
+                    disputeGroups.forEach((capture, group) -> lines.addAll(disputeLines(ctx, capture, group)));
                     return new SettlementBatch(day, lines);
                 }
             }
@@ -579,6 +588,44 @@ public final class PayPalPaymentProvider implements PaymentProvider {
                     day,
                     MAX_SETTLEMENT_PAGES);
             throw SpiException.retryable("paypal settlement exceeds " + MAX_SETTLEMENT_PAGES + " pages");
+        }
+
+        /**
+         * 一笔收款当天的争议结案明细：按收款号查争议（GET /v1/customer/disputes?disputed_transaction_id=）选出正式争议，合成 DISPUTE 明细；
+         * 查不到、选不出唯一的或只有争议费时，逐笔按普通明细记（ADJUSTMENT 进待办）。查询失败不让整批对账失败，同样退回普通明细。
+         */
+        List<SettlementLine> disputeLines(CallContext ctx, String captureId, List<JsonNode> group) {
+            Money reversed = null;
+            for (JsonNode t : group) {
+                if ("T1106".equals(PayPalJson.disputeSettlementCode(t))) {
+                    reversed = PayPalJson.money(t.path("transaction_info").path("transaction_amount"));
+                }
+            }
+            SettlementLine merged = null;
+            if (reversed != null) {
+                try {
+                    JsonNode list = callOrFail(
+                            ctx, "GET", "/v1/customer/disputes?disputed_transaction_id=" + enc(captureId), null, null);
+                    String disputeId = PayPalJson.pickDispute(list, reversed);
+                    merged = disputeId == null ? null : PayPalJson.disputeLine(disputeId, group);
+                    if (disputeId == null) {
+                        log.warn("paypal settlement: no unique dispute for reversed capture {}", captureId);
+                    }
+                } catch (SpiException e) {
+                    log.warn("paypal settlement: dispute lookup for capture {} failed: {}", captureId, e.kind());
+                }
+            }
+            if (merged != null) {
+                return List.of(merged);
+            }
+            List<SettlementLine> plain = new ArrayList<>();
+            for (JsonNode t : group) {
+                SettlementLine l = PayPalJson.settlementLine(t);
+                if (l != null) {
+                    plain.add(l);
+                }
+            }
+            return plain;
         }
 
         @Override

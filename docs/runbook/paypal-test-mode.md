@@ -28,14 +28,25 @@
 ### 用沙箱核实到的事实
 
 - 建单（`POST /v2/checkout/orders`，带 `payment_source.paypal.experience_context`）后订单状态是 **`PAYER_ACTION_REQUIRED`**，不是 `CREATED`；批准链接 rel 为 `payer-action`。后端没有按 `CREATED` 判断，不影响流程。
-- #117 六项（`docs/design-changes/iteration-5.md`）进展：⑤ **已核实**——verify-webhook-signature 对原文逐字节拼接的做法在沙箱真实 webhook 上验签通过；① 部分核实——成功的退款推送 `PAYMENT.CAPTURE.REFUNDED`（部分退款也是这个事件名），`PAYMENT.REFUND.PENDING / FAILED` 与 `PAYMENT.CAPTURE.REVERSED` 未触发；②④ 已核实（见下节）；③ 部分核实——Transaction Search 已可查（见下节“对账核实”），平台日对账整日匹配待跑；⑥（金额上限与可退期限）沙箱不体现真实限额，以 PayPal 文档与 Live 账号为准。
+- #117 六项（`docs/design-changes/iteration-5.md`）进展：⑤ **已核实**——verify-webhook-signature 对原文逐字节拼接的做法在沙箱真实 webhook 上验签通过；① 已核实到沙箱能做到的程度——成功的退款推送 `PAYMENT.CAPTURE.REFUNDED`（部分退款也是这个事件名）；`PAYMENT.CAPTURE.REVERSED` 在拒付判买家胜时推送，平台忽略、无副作用（见“拒付结案核实”）；退款被拒的同步返回形态已用模拟响应头核实，异步的 `PAYMENT.REFUND.PENDING / FAILED` 沙箱造不出来，留到 Live；②④ 已核实（见下节）；③ 已核实——UTC 12-04 整日对账真实明细全部对平，拒付明细的缺口已修（见“对账核实”“拒付结案核实”）；⑥（金额上限与可退期限）沙箱不体现真实限额，以 PayPal 文档与 Live 账号为准。
 
 ### 对账核实（2026-12-04）
 
 - 沙箱 Transaction Search 实际返回的事件码：收款 `T0006`（状态 S，`fee_amount` 为负）、退款 `T1107`（状态 S，`paypal_reference_id` 指向原 capture，`invoice_id` 是平台退款单号，部分退款没有退手续费）、争议冻结 `T1110`（状态 **P**）与释放 `T1111`（状态 **D**）、沙箱账户充值 `T1900`（与平台无关）。
 - 接入包只取状态 S 的明细，所以 T1110 / T1111 不进对账（`PayPalJson.settlementLine` 注释写的“记 ADJUSTMENT 进待办”在沙箱数据上不会发生）；争议金额以 `CUSTOMER.DISPUTE.*` webhook 记的 DISPUTE 流水为准。T1900 记 ADJUSTMENT。
 - dev 对 UTC 2026-12-03 跑 provider = paypal：批次 RECONCILED、渠道明细 0 条、差异 10 条，全是切换前 paypal-mock 产生的退款（LOCAL_ONLY，mock 风格的 17 位 id），属预期。
-- 沙箱真实交易集中在 UTC 2026-12-04，整日匹配要等该 UTC 日结束后再跑，脚本 `~/.cache/shop-paypal/reconcile_run.py --repo <仓库> --day 2026-12-04`。
+- 沙箱真实交易集中在 UTC 2026-12-04，脚本 `~/.cache/shop-paypal/reconcile_run.py --repo <仓库> --day 2026-12-04`。
+- dev 对 UTC 2026-12-04 跑（12-05 00:20 UTC）：渠道明细 12 条，4 笔收款、4 笔手续费、5 笔退款逐笔对平；13 条差异 = 7 条切换前 paypal-mock 留下的（01:05–01:13 UTC，沙箱查无此单）+ 沙箱充值 T1900 + 5 条拒付缺口（本地 DISPUTE / DISPUTE_REVERSAL 对不上、T1106 被当退款、T0114 进调整）。拒付缺口已在 PR“PayPal 拒付按结案记账”修复（见下节），修复前的旧拒付流水在 dev 上仍会留着这几条差异，属预期。
+
+### 拒付结案核实（2026-12-04）
+
+用沙箱专用的 `POST /v1/customer/disputes/{id}/adjudicate`（`{"adjudication_outcome":"BUYER_FAVOR"|"SELLER_FAVOR"}`）把两笔已升级的拒付结案，PayPal 1–3 分钟后结案并推送：
+
+- **买家胜（PP-R-HUS-10204127）**：先推 `PAYMENT.CAPTURE.REVERSED`（接入包忽略，收件表 IGNORED，无副作用），再推 `CUSTOMER.DISPUTE.RESOLVED`（outcome `RESOLVED_BUYER_FAVOUR`）→ 拒付 LOST。`fund_movements`：SELLER DEBIT `HOLD_PLACED`（立案时）、BUYER CREDIT / SELLER DEBIT `DISPUTE_SETTLEMENT` $134.45、SELLER DEBIT **`DISPUTE_FEE` $15.00**。Transaction Search：**T1106**（Payment reversal）S −134.45、**T0114**（争议费）S −15.00、T1111 D +134.45（冻结释放），都只带收款号（`paypal_reference_id`），不带争议号。
+- **卖家胜（PP-R-VZC-10204120）**：只推 `CUSTOMER.DISPUTE.RESOLVED`（`RESOLVED_SELLER_FAVOUR`）→ 拒付 WON。`fund_movements` 多一条 SELLER CREDIT `HOLD_RELEASED`；明细只有 T1110 P / T1111 D。
+- **结论与修复**：PayPal 索赔期只冻结、钱没有离开账户，结案时才扣回并收争议费。原实现立案即记 DISPUTE、胜诉记 DISPUTE_REVERSAL、争议费不记，对账永远对不上。接入包改为按 `fund_movements` 记账：冻结 / 释放不记（给支付模块一条金额 0 的资金明细，不走“立案即扣款”的兜底），`DISPUTE_SETTLEMENT` 记 DISPUTE（channel_ref = 争议号），`DISPUTE_FEE` 记 FEE（channel_ref = 争议号`:fee`）；对账时把同一收款当天的 T1106 + T0114 按收款号查争议（`GET /v1/customer/disputes?disputed_transaction_id=`，排除问询阶段）合成一条 DISPUTE 明细（channel_ref = 争议号、余额交易号 = 争议号`:fee`），查不到才逐笔记 ADJUSTMENT；T1106 不再当退款。
+- **退款被拒的同步返回**（`PayPal-Mock-Response: {"mock_application_codes":"…"}`）：`REFUND_FAILED_INSUFFICIENT_FUNDS`、`REFUND_TIME_LIMIT_EXCEEDED`、`REFUND_NOT_ALLOWED`、`REFUND_AMOUNT_EXCEEDED` 都是 422 + issue，接入包按退款失败处理；`PENDING_CAPTURE`（收款仍 pending 时退款）422，不在拒绝清单，按请求无效处理；`TRANSACTION_REFUSED` 沙箱没有模拟桩（403 空正文，响应无 `matched-stub-id`），不作数。
+- 脚本与记录：`~/.cache/shop-paypal/`（`pp.sh` 调沙箱 API、`ts_dump.py` 看明细、`reconcile_run.py` 跑平台对账、`findings-2026-12-04-dispute.md`）。
 
 ### 争议核实（2026-12-03）
 
@@ -44,9 +55,9 @@
 - **问询（INQUIRY）冻结资金**：争议一建立，`GET /v1/customer/disputes/{id}` 的 `fund_movements` 就有 SELLER DEBIT `HOLD_PLACED` $134.45，capture 状态变 `PENDING`（`status_details.reason=BUYER_COMPLAINT`）。平台按问询只记录：`CUSTOMER.DISPUTE.CREATED` → DISPUTE_UPDATED（RECORDED），`pay_dispute.inquiry=1`、状态 UNDER_REVIEW，不记 DISPUTE 流水、不冻结售后。
 - **问询期间退款照常**：后台卖家主动退款 $134.45 成功；PayPal 把冻结转为 DISPUTE_SETTLEMENT（卖家只扣一次），争议以 `RESOLVED_BUYER_FAVOUR` / `SELLER_ISSUED_REFUND` 结案，`CUSTOMER.DISPUTE.RESOLVED` → 本地 `INQUIRY_CLOSED`。本地流水只有两笔 REFUND，没有重复。
 - **建单 webhook 的状态**：CREATED 里 `status=UNDER_REVIEW`，几秒后 PayPal 才变成 `WAITING_FOR_SELLER_RESPONSE`（后续 UPDATED 会带上），所以刚开的问询在后台先显示“审核中”。webhook 里没有 `seller_response_due_date`，要查详情才有。
-- **升级（卖家 `POST …/escalate`）**：沙箱直接进入 `CHARGEBACK` 阶段，`allowed_response_options` 只剩 accept_claim / provide_evidence，举证截止约 10 天。`CUSTOMER.DISPUTE.UPDATED` → DISPUTE_FUNDS_WITHDRAWN → 拒付 OPEN / `needs_response`，记一笔 DISPUTE 流水 $134.45，发货冻结（`dispute hold … deliveries=1`），后台卖家退款被拦（409 `AFTERSALE_DISPUTE_HOLD`），截止时间写入 `evidence_due_by`。UPDATED 比 CREATED 先到也正确处理。
+- **升级（卖家 `POST …/escalate`）**：沙箱直接进入 `CHARGEBACK` 阶段，`allowed_response_options` 只剩 accept_claim / provide_evidence，举证截止约 10 天。`CUSTOMER.DISPUTE.UPDATED` → DISPUTE_FUNDS_WITHDRAWN → 拒付 OPEN / `needs_response`，当时记了一笔 DISPUTE 流水 $134.45（12-04 起改为结案才记，见上节），发货冻结（`dispute hold … deliveries=1`），后台卖家退款被拦（409 `AFTERSALE_DISPUTE_HOLD`），截止时间写入 `evidence_due_by`。UPDATED 比 CREATED 先到也正确处理。
 - **提交证据（provide-evidence）**：multipart 的 `input` 部分（application/json，`{"evidences":[…]}`）可用。**一次发多条证据时 PayPal 返回 400 `ITEM_ID_IS_MANDATORY_FOR_MULTIPLE_EVIDENCES`**（要求每条带 item_id，而争议商品没有 item_id）。原实现有运单号时会发 PROOF_OF_FULFILLMENT + OTHER 两条，dev 上 EasyPost 自动打单后必然带运单号，提交失败（后台 503 `PAY_CHANNEL_UNAVAILABLE`）。接入包已改为只发一条：有运单号为 PROOF_OF_FULFILLMENT（带 tracking_info），否则 OTHER，其余字段都进这一条的 notes。单条 OTHER 在沙箱上直接调用返回 200。修复（PR #287）部署到 dev（`1945cb1b`）后用新争议复验：沙箱买家提交未收到货争议 PP-R-HUS-10204127，升级到 CHARGEBACK 后平台登记为拒付（OPEN / needs_response），后台组装并提交证据返回 200，PayPal 收到单条 OTHER 证据，争议转 UNDER_REVIEW。
-- 争议提交后 PayPal 进入审核（`UNDER_PAYPAL_REVIEW`），沙箱不会自动结案；要看拒付结案（won / lost）的映射，可在沙箱后台或用 `accept-claim` 触发。
+- 争议提交后 PayPal 进入审核（`UNDER_PAYPAL_REVIEW`），沙箱不会自动结案；结案用沙箱专用的 adjudicate 接口（见上节）或 `accept-claim`。
 
 ## 需要用户提供 / 在 PayPal 开发者后台完成
 
