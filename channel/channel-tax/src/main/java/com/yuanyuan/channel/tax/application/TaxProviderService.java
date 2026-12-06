@@ -32,6 +32,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -88,6 +91,8 @@ public class TaxProviderService implements TaxProvider {
     private boolean inclusive;
     /** 计价冷却截止（epoch 毫秒）：在此之前不调用 Stripe Tax 计价。 */
     private volatile long stripeCoolingUntil;
+    /** 冲回记录单独提交（REQUIRES_NEW）：Stripe 已冲回后外层事务回滚也不丢本地记录（变更 iteration-4 #47 修订）；没有事务管理器（单测）时直接执行。 */
+    private TransactionTemplate ownTx;
 
     public TaxProviderService(
             Optional<TaxEngine> stripe,
@@ -113,6 +118,25 @@ public class TaxProviderService implements TaxProvider {
     @Autowired(required = false)
     void setMeterRegistry(MeterRegistry meters) {
         this.meters = meters;
+    }
+
+    @Autowired(required = false)
+    void setTransactionManager(PlatformTransactionManager tm) {
+        TransactionTemplate t = new TransactionTemplate(tm);
+        t.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.ownTx = t;
+    }
+
+    private void inOwnTx(Runnable work) {
+        inOwnTx(() -> {
+            work.run();
+            return null;
+        });
+    }
+
+    /** 外层事务（可重复读）看不到内层提交的行，需要的行在内层读出返回。 */
+    private <T> T inOwnTx(java.util.function.Supplier<T> work) {
+        return ownTx == null ? work.get() : ownTx.execute(s -> work.get());
     }
 
     /** 站点是否价内含税：打开后计价只走 {@link CnInclusiveTaxEngineProvider}，不调 Stripe Tax、不按备用税率估算、不算州规定费用。 */
@@ -214,6 +238,14 @@ public class TaxProviderService implements TaxProvider {
 
     @Override
     public void commit(String calculationId, String orderNo) {
+        commit(calculationId, orderNo, orderNo);
+    }
+
+    /**
+     * @param reference Stripe 税务交易 reference：首次提交为子单号；改地址重新提交为“子单号-改地址单号”。Stripe 要求 reference 在全部交易（含冲回）中唯一，
+     *     重新提交沿用子单号会被拒绝（变更 iteration-4 #47 修订）
+     */
+    void commit(String calculationId, String orderNo, String reference) {
         if (calculationId == null || calculationId.isBlank()) {
             throw new IllegalArgumentException("calculationId is required (estimated orders are re-quoted first)");
         }
@@ -234,7 +266,7 @@ public class TaxProviderService implements TaxProvider {
         }
         TaxEngine.Transaction txn;
         try {
-            txn = client.createTransaction(calculationId, orderNo);
+            txn = client.createTransaction(calculationId, reference);
         } catch (TaxEngineException e) {
             if (e.unavailable()) {
                 throw new BizException(
@@ -292,17 +324,19 @@ public class TaxProviderService implements TaxProvider {
         boolean full = isFullReversal(orderNo, txn, committed, plan);
 
         // 先落 PENDING（refund_no 唯一，重放复用同一行），外部调用不包在数据库事务内；Stripe 以 reverse-{refundNo} 幂等
-        reversals.insertPending(
-                ids.nextId(),
-                refundNo,
-                orderNo,
-                txn.id,
-                full ? "FULL" : "PARTIAL",
-                plan.totalTaxable().amount(),
-                plan.totalTax().amount(),
-                SiteContext.currencyCode(),
-                now());
-        TaxReversalRow row = reversalOf(refundNo);
+        TaxReversalRow row = inOwnTx(() -> {
+            reversals.insertPending(
+                    ids.nextId(),
+                    refundNo,
+                    orderNo,
+                    txn.id,
+                    full ? "FULL" : "PARTIAL",
+                    plan.totalTaxable().amount(),
+                    plan.totalTax().amount(),
+                    SiteContext.currencyCode(),
+                    now());
+            return reversalOf(refundNo);
+        });
         String reversalId;
         try {
             reversalId = client.createReversal(
@@ -317,7 +351,8 @@ public class TaxProviderService implements TaxProvider {
             throw new BizException(
                     TaxError.CHANNEL_TAX_REVERSE_INVALID, TaxError.CHANNEL_TAX_REVERSE_INVALID.defaultMessage(), e);
         }
-        reversals.markCompleted(row.id, row.version, reversalId, now());
+        // 单独提交：调用方后续步骤失败回滚时，已在 Stripe 完成的冲回不丢（否则 24 小时后幂等键过期，重放因 reference 重复永远失败）
+        inOwnTx(() -> reversals.markCompleted(row.id, row.version, reversalId, now()));
     }
 
     /**
@@ -403,7 +438,7 @@ public class TaxProviderService implements TaxProvider {
 
     /**
      * 付款后改地址（变更 iteration-3 #23、#104）：按新地址重算（SUBMIT；Stripe 不可用时按州基础税率降级，返回 estimated）。
-     * 子单已有已提交的税务交易且新计算来自 Stripe：整笔冲回原交易（reference = changeNo，幂等）并提交新计算；新计算为降级估算时不能调整，
+     * 子单已有已提交的税务交易且新计算来自 Stripe：整笔冲回原交易（reference = AC-changeNo，幂等）并提交新计算（reference = 子单号-changeNo）；冲回记录单独提交；新计算为降级估算时不能调整，
      * 抛 CHANNEL_TAX_UNAVAILABLE 由交易的事件发布登记重试。子单尚未提交（降级估算待补算）时只返回新税额，由补算按新地址提交。
      */
     @Override
@@ -423,7 +458,7 @@ public class TaxProviderService implements TaxProvider {
                 txn = latestCommitted(orderNo);
             }
             if (txn == null) {
-                commit(engineCalculation(q, orderNo).calculationId(), orderNo);
+                commit(engineCalculation(q, orderNo).calculationId(), orderNo, recommitReference(orderNo, changeNo));
             }
             return q;
         }
@@ -442,30 +477,43 @@ public class TaxProviderService implements TaxProvider {
             taxable = taxable.plus(l.amount());
             taxTotal = taxTotal.plus(l.amountTax());
         }
-        reversals.insertPending(
-                ids.nextId(),
-                reference,
-                orderNo,
-                txn.id,
-                "FULL",
-                taxable.amount(),
-                taxTotal.amount(),
-                SiteContext.currencyCode(),
-                now());
-        TaxReversalRow row = reversalOf(reference);
+        Money taxableTotal = taxable;
+        Money taxSum = taxTotal;
+        TaxTransactionRow original = txn;
+        TaxReversalRow row = inOwnTx(() -> {
+            reversals.insertPending(
+                    ids.nextId(),
+                    reference,
+                    orderNo,
+                    original.id,
+                    "FULL",
+                    taxableTotal.amount(),
+                    taxSum.amount(),
+                    SiteContext.currencyCode(),
+                    now());
+            return reversalOf(reference);
+        });
         String reversalId;
         try {
-            reversalId = client.createReversal(txn.providerTxnId, reference, true, List.of(), null, null);
+            reversalId = client.createReversal(original.providerTxnId, reference, true, List.of(), null, null);
         } catch (TaxEngineException e) {
             throw new BizException(
                     TaxError.CHANNEL_TAX_UNAVAILABLE,
                     MessageText.variant(TaxError.CHANNEL_TAX_UNAVAILABLE, "taxReversalForAddressChange"),
                     e);
         }
-        reversals.markCompleted(row.id, row.version, reversalId, now());
-        transactions.markReversed(txn.id, now());
-        commit(g.calculationId(), orderNo);
+        // 冲回完成与原交易标记 REVERSED 单独提交：之后提交新计算失败回滚时，重放走上面的“已冲回”分支只补提交
+        inOwnTx(() -> {
+            reversals.markCompleted(row.id, row.version, reversalId, now());
+            transactions.markReversed(original.id, now());
+        });
+        commit(g.calculationId(), orderNo, recommitReference(orderNo, changeNo));
         return q;
+    }
+
+    /** 改地址后重新提交的 reference：子单号已被原交易占用（Stripe reference 全局唯一）。 */
+    static String recommitReference(String orderNo, String changeNo) {
+        return orderNo + "-" + changeNo;
     }
 
     /** 新计算须来自税务引擎（有 calculationId）；降级估算不能提交，抛 CHANNEL_TAX_UNAVAILABLE 由调用方重试。 */

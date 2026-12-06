@@ -554,7 +554,7 @@ class TaxProviderServiceTest {
         when(txns.selectOne(any())).thenReturn(txnRow("COMMITTED"), pending);
         when(stripe.createReversal(eq("tax_1"), eq("AC-AC1"), eq(true), anyList(), any(), any()))
                 .thenReturn("taxrv_1");
-        when(stripe.createTransaction("taxcalc_new", "S100"))
+        when(stripe.createTransaction("taxcalc_new", "S100-AC1"))
                 .thenReturn(new TaxEngine.Transaction("tax_2", List.of(), Money.usd("4.49"), Money.zero()));
         service.adjust("S100", "AC1", adjustRequest());
         // 整笔冲回记录的应税额 = 行合计 + 运费，税额 = 行税合计 + 运费税
@@ -571,7 +571,28 @@ class TaxProviderServiceTest {
                         any());
         verify(reversals).markCompleted(eq(9L), eq(0), eq("taxrv_1"), any());
         verify(txns).markReversed(eq(7L), any());
-        verify(stripe).createTransaction("taxcalc_new", "S100");
+        // Stripe 的 reference 全局唯一：子单号已被原交易占用，重新提交用“子单号-改地址单号”
+        verify(stripe).createTransaction("taxcalc_new", "S100-AC1");
+    }
+
+    @Test
+    void adjustRecordsTheReversalBeforeRecommitSoAFailedCommitOnlyRetriesTheCommit() {
+        // 基线 F07：重新提交失败时冲回记录与原交易 REVERSED 已单独提交（这里没有事务管理器，按调用顺序断言），重放只补提交
+        when(stripe.calculate(any(), any())).thenReturn(stripeResult("S100", "taxcalc_new"));
+        TaxTransactionRow pending = txnRow("PENDING");
+        pending.calculationId = "taxcalc_new";
+        when(reversals.selectOne(any())).thenReturn(null, reversalRow("PENDING"));
+        when(txns.selectOne(any())).thenReturn(txnRow("COMMITTED"), pending);
+        when(stripe.createReversal(eq("tax_1"), eq("AC-AC1"), eq(true), anyList(), any(), any()))
+                .thenReturn("taxrv_1");
+        when(stripe.createTransaction("taxcalc_new", "S100-AC1"))
+                .thenThrow(stripeError(400, "invalid_request_error", null, "reference already used", null));
+        assertThatThrownBy(() -> service.adjust("S100", "AC1", adjustRequest())).isInstanceOf(BizException.class);
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(reversals, txns, stripe);
+        order.verify(reversals).markCompleted(eq(9L), eq(0), eq("taxrv_1"), any());
+        order.verify(txns).markReversed(eq(7L), any());
+        order.verify(stripe).createTransaction("taxcalc_new", "S100-AC1");
+        assertThat(TaxProviderService.recommitReference("S100", "AC1")).isEqualTo("S100-AC1");
     }
 
     @Test
@@ -585,11 +606,11 @@ class TaxProviderServiceTest {
         pending.calculationId = "taxcalc_new2";
         when(txns.selectOne(any())).thenReturn(txnRow("COMMITTED"), null, pending);
         when(txns.selectById(7L)).thenReturn(txnRow("COMMITTED"));
-        when(stripe.createTransaction("taxcalc_new2", "S100"))
+        when(stripe.createTransaction("taxcalc_new2", "S100-AC1"))
                 .thenReturn(new TaxEngine.Transaction("tax_3", List.of(), Money.zero(), Money.zero()));
         service.adjust("S100", "AC1", adjustRequest());
         verify(txns).markReversed(eq(7L), any());
-        verify(stripe).createTransaction("taxcalc_new2", "S100");
+        verify(stripe).createTransaction("taxcalc_new2", "S100-AC1");
         verify(stripe, never()).createReversal(anyString(), anyString(), anyBoolean(), anyList(), any(), any());
     }
 

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.payment.DisputeClosed;
@@ -17,7 +16,6 @@ import com.yuanyuan.events.payment.EarlyFraudWarningReceived;
 import com.yuanyuan.trade.api.AutoCompleteHoldReason;
 import com.yuanyuan.trade.api.CancelRequestReason;
 import com.yuanyuan.trade.infrastructure.OrderDisputeMapper;
-import com.yuanyuan.trade.infrastructure.TaxRecalcMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -42,8 +40,7 @@ class OrderDisputeListenerTest {
             disputes,
             completion,
             cancels,
-            mock(TaxProvider.class),
-            mock(TaxRecalcMapper.class),
+            mock(DisputeShares.class),
             Clock.fixed(Instant.parse("2026-12-22T00:00:00Z"), ZoneOffset.UTC));
     final TradeOrderRow order = new TradeOrderRow();
 

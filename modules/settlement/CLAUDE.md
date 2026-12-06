@@ -50,7 +50,7 @@
 
 ## 迭代 4 切片 2（拒付分录，变更 iteration-4 #47）
 - `PostingRules.forPayFlow` 追加：DISPUTE（借 DISPUTE_HOLD 贷 PLATFORM_CLEARING）、DISPUTE_REVERSAL（反向）、refBizType = DISPUTE 的 FEE（付出借 DISPUTE_FEE、退回贷 DISPUTE_FEE）；凭证 bizType = DISPUTE、bizNo = 拒付号
-- `application/DisputeLedgerListener`：DisputeClosed LOST / ACCEPTED → 借 DISPUTE_LOSS（金额 − 税）、SALES_TAX_PAYABLE（税），贷 DISPUTE_HOLD；税额按收入确认台账的子单实付与税用 pricing-core `DisputeSplit` 拆分（与交易税务冲回同口径）；台账追加 parent_order_no、paid_booked、tax_booked（V202612215003，OrderPaid 时写入）
+- `application/DisputeLedgerListener`：DisputeClosed LOST / ACCEPTED → 借 DISPUTE_LOSS（金额 − 税）、SALES_TAX_PAYABLE（税），贷 DISPUTE_HOLD；税额取交易 `DisputeLossQueryApi`（按子单剩余额拆分、台账已结案读台账，与交易税务冲回逐分一致，iteration-4 #410；此前按本台账 paid_booked / tax_booked 自行拆分，部分退款后会多冲）；台账追加 parent_order_no、paid_booked、tax_booked（V202612215003，OrderPaid 时写入）
 - 依赖纯 Java 库 shop-pricing-core；一期 DisputeOpened 不记账（二期清分置 HELD）
 - 测试 `application/DisputeLedgerTest`
 

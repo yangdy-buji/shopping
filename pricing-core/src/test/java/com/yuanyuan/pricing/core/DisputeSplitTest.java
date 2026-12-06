@@ -63,6 +63,27 @@ class DisputeSplitTest {
     }
 
     @Test
+    void remainingSharesAfterPartialRefund() {
+        // 实付 160.45（税 13.10）已退 26.00（其中税 1.00）→ 剩余 134.45 / 12.10；按剩余额拒付全部冲回剩余税
+        List<DisputeSplit.Part> parts = DisputeSplit.split(Money.usd("134.45"), List.of(share("A", "134.45", "12.10")));
+        assertThat(parts.get(0).amount()).isEqualTo(Money.usd("134.45"));
+        assertThat(parts.get(0).tax()).isEqualTo(Money.usd("12.10"));
+    }
+
+    @Test
+    void disputeAboveRemainingCapsTaxAtRemainingTax() {
+        // 部分退款后买家仍按原额 160.45 拒付：税额不超过剩余税 12.10
+        assertThat(DisputeSplit.split(Money.usd("160.45"), List.of(share("A", "134.45", "12.10")))
+                        .get(0)
+                        .tax())
+                .isEqualTo(Money.usd("12.10"));
+        assertThat(DisputeSplit.split(Money.usd("8.00"), List.of(share("A", "5.00", "5.00")))
+                        .get(0)
+                        .tax())
+                .isEqualTo(Money.usd("5.00"));
+    }
+
+    @Test
     void rejectsInvalidInput() {
         assertThatThrownBy(() -> DisputeSplit.split(Money.usd("-1.00"), List.of(share("A", "1.00", "0.00"))))
                 .isInstanceOf(IllegalArgumentException.class);

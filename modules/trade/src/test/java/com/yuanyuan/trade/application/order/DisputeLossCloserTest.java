@@ -35,6 +35,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -46,6 +47,7 @@ class DisputeLossCloserTest {
     final ConsumedEventGuard guard = mock(ConsumedEventGuard.class);
     final OrderLines orders = mock(OrderLines.class);
     final OrderProgressMapper progress = mock(OrderProgressMapper.class);
+    final DisputeShares shares = mock(DisputeShares.class);
     final FulfillmentApi fulfillment = mock(FulfillmentApi.class);
     final StockApi stock = mock(StockApi.class);
     final IdGenerator ids = mock(IdGenerator.class);
@@ -54,6 +56,7 @@ class DisputeLossCloserTest {
             guard,
             orders,
             progress,
+            shares,
             fulfillment,
             stock,
             ids,
@@ -88,6 +91,9 @@ class DisputeLossCloserTest {
         item.payAmount = new BigDecimal("50.00");
         when(orders.ordersOf("P1")).thenReturn(List.of(order));
         when(orders.itemsOf("S1")).thenReturn(List.of(item));
+        // 拒付额 50.00 全落在 S1（DisputeShares 按剩余额拆分，见 DisputeSharesTest）
+        when(shares.parts(anyString(), any(), any()))
+                .thenReturn(Map.of("S1", new DisputeSplit.Part("S1", Money.usd("50.00"), Money.usd("0.00"))));
     }
 
     static DisputeClosed closed(String outcome, String amount) {
