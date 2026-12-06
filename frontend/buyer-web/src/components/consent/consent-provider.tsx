@@ -18,6 +18,8 @@ import {
   type ConsentState,
 } from "@/lib/consent";
 import type { ConsentBannerConfig } from "@/lib/site";
+import { collectionNoticeHref } from "@/lib/legal";
+import { useSiteCountry } from "@/components/site/site-params";
 import { useTranslations } from "next-intl";
 
 /**
@@ -158,6 +160,8 @@ function ConsentBanner({
   onManage: () => void;
 }) {
   const t = useTranslations("consent.consentProvider");
+  // 中国站没有 CCPA 收集说明页，链到隐私政策（C5-2b）
+  const country = useSiteCountry();
   return (
     <section
       aria-label={t("cookieConsent")}
@@ -167,7 +171,7 @@ function ConsentBanner({
         <h2 className="text-base font-semibold">{title ?? t("yourCookieChoices")}</h2>
         <p className="text-sm">{body ?? t("weUseEssentialCookiesTo")}{legalPages && (
             <>
-              {t.rich("seeOurNoticeAtCollection", { link: (chunks) => <Link className="text-brand-600 underline" href="/policies/notice-at-collection">{chunks}</Link> })}</>
+              {t.rich("seeOurNoticeAtCollection", { link: (chunks) => <Link className="text-brand-600 underline" href={collectionNoticeHref(country)}>{chunks}</Link> })}</>
           )}
         </p>
         {gpc && <GpcNotice />}

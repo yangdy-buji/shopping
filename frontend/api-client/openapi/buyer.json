@@ -11741,6 +11741,9 @@
       "SiteSettingsResponse": {
         "type": "object",
         "properties": {
+          "brandWordmark": {
+            "type": "string"
+          },
           "businessZone": {
             "type": "string"
           },
@@ -11810,11 +11813,18 @@
           "psbNo": {
             "type": "string"
           },
+          "returnWindowDays": {
+            "type": "integer",
+            "format": "int32"
+          },
           "serviceHours": {
             "type": "string"
           },
           "servicePhone": {
             "type": "string"
+          },
+          "taxInclusive": {
+            "type": "boolean"
           }
         }
       },

@@ -21,7 +21,12 @@ export function BrandMark({ size = 40 }: { size?: number }) {
  * axe / Lighthouse 的 color-contrast 判为违规；SVG 文字不在其检查范围。textLength 固定字宽，字体未加载时也不变形。
  * label 给出时作为图片名称（页脚）；在已有名称的链接里（页头）不传，整体对读屏器隐藏。
  */
-export function Wordmark({ onBrand = false, size = 24, label }: { onBrand?: boolean; size?: number; label?: string }) {
+export function Wordmark({ onBrand = false, size = 24, label, text }: { onBrand?: boolean; size?: number; label?: string; text?: string }) {
+  // 站点字标（sys_config site.brand.wordmark，C5-2b）：最后一个点之后的部分着强调色；未配置时为内置 vsmall.cc
+  const word = text || "vsmall.cc";
+  const dot = word.lastIndexOf(".");
+  const head = dot > 0 ? word.slice(0, dot) : word;
+  const tail = dot > 0 ? word.slice(dot) : "";
   const width = Math.round(size * 4.9);
   const height = Math.round(size * 1.25);
   return (
@@ -44,7 +49,8 @@ export function Wordmark({ onBrand = false, size = 24, label }: { onBrand?: bool
         fill={onBrand ? "#FFFFFF" : "#3A2A22"}
         style={{ fontFamily: "var(--font-display)" }}
       >
-        vsmall<tspan fill={onBrand ? "#FFD166" : "#FF6B57"}>.cc</tspan>
+        {head}
+        {tail && <tspan fill={onBrand ? "#FFD166" : "#FF6B57"}>{tail}</tspan>}
       </text>
     </svg>
   );

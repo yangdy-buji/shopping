@@ -86,6 +86,16 @@ describe("公告条与页头（#622、#623）", () => {
     expect(screen.getByTestId("announcement-bar").textContent).toBe("30-day returns · Ships from the US");
   });
 
+  it("退货天数取站点设置（C5-2b）；中国站页头不显示配送邮编、字标按配置", () => {
+    const site = { currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN", returnWindowDays: 7, taxInclusive: true, brandWordmark: "vsshop.cn" };
+    render(<AnnouncementBar freeShipping={null} site={site} />);
+    expect(screen.getByTestId("announcement-bar").textContent).toBe("7-day returns · Ships from the US");
+    cleanup();
+    render(<SiteHeader categories={[]} site={site} />);
+    expect(screen.queryByRole("button", { name: /ZIP/i })).toBeNull();
+    expect([...document.querySelectorAll("header svg text")].map((t) => t.textContent)).toContain("vsshop.cn");
+  });
+
   it("公告条可关闭：关闭后本浏览器记住同一内容，内容变了重新出现（#687）", async () => {
     window.localStorage.clear();
     const { unmount } = render(<AnnouncementBar freeShipping={STANDARD_75} />);

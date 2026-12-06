@@ -185,6 +185,8 @@ shop:
       "[site.psb-no]": ${SITE_PSB_NO:}
       "[site.service.phone]": ${SITE_SERVICE_PHONE:}
       "[site.service.hours]": ${SITE_SERVICE_HOURS:}
+      # 买家站字标（C5-2b，cn-#51）：中国站品牌名待用户定，先用站点域名
+      "[site.brand.wordmark]": ${SITE_BRAND_WORDMARK:vsshop.cn}
       # 售后与确认收货（§5.11 第 2、3 条，C4-1a，cn-#40）：七天无理由（自签收起算）、不按美国节假日顺延；签收后 10 天自动确认收货。
       # site-init 每次运行都会写回这些值；运营要改先改这里（或部署环境变量）再跑 site-init
       "[aftersale.return-window-days]": ${SITE_RETURN_WINDOW_DAYS:7}

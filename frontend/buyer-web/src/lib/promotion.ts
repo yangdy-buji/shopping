@@ -36,7 +36,7 @@ type Face = {
 };
 
 function money(m?: { amount?: string; currency?: string }): string | null {
-  return m?.amount ? formatMoney({ amount: m.amount, currency: m.currency ?? "USD" }) : null;
+  return m?.amount ? formatMoney({ amount: m.amount, currency: m.currency ?? "USD" }, DEFAULT_LOCALE) : null;
 }
 
 /** 券面（面向美国买家）：“$5 off”“10% off (up to $20)”“Free shipping”“Up to $8 off shipping”。 */

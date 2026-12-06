@@ -14,6 +14,7 @@ import { usePage } from "@/lib/use-page";
 import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 import { useTranslations } from "next-intl";
+import { useSiteParams } from "@/components/site/site-params";
 import { codeText, type Translator } from "@/i18n/types";
 
 interface LineData {
@@ -42,6 +43,7 @@ interface LineData {
  */
 export function CartView() {
   const t = useTranslations("trade.cartView");
+  const { taxInclusive } = useSiteParams();
   const { page, setPage, run } = usePage();
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -145,7 +147,7 @@ export function CartView() {
             </div>
           )}
         </dl>
-        <p className="text-xs text-ink-muted">{t("shippingAndTaxAreCalculated")}</p>
+        <p className="text-xs text-ink-muted">{taxInclusive ? t("shippingIsCalculated") : t("shippingAndTaxAreCalculated")}</p>
         <Button className="w-full" disabled={!s.checkoutEnabled || session.status === "loading"} loading={busy} onClick={checkout}>{t("checkOut")}</Button>
       </aside>
     </div>

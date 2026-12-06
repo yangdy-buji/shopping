@@ -11,6 +11,8 @@ import { AttrSelects, type AttrChoice } from "@/components/trade/line-attr-edito
 import { ServiceOptionsCard } from "@/components/services/services";
 import { limitText, maxQuantity, usePurchaseLimit } from "./buy-box-estimates";
 import { useTranslations } from "next-intl";
+import { useSiteParams } from "@/components/site/site-params";
+import { DEFAULT_LOCALE } from "@/i18n/config";
 
 /**
  * 加入购物车与立即购买（买家端 #4）：未登录也可加购（游客购物车）；立即购买需要登录，未登录跳登录页并带回当前商品页。
@@ -184,6 +186,7 @@ export function AddToCart({
  */
 export function PurchaseSubtotal({ offerId, quantity, withServices }: { offerId: string; quantity: number; withServices: boolean }) {
   const t = useTranslations("product.addToCart");
+  const { taxInclusive } = useSiteParams();
   const [estimate, setEstimate] = useState<SubtotalEstimate | null>(null);
   useEffect(() => {
     let alive = true;
@@ -198,7 +201,8 @@ export function PurchaseSubtotal({ offerId, quantity, withServices }: { offerId:
   const item = estimate?.itemAmount as { amount?: string; currency?: string } | undefined;
   const after = estimate?.estimatedSubtotal as { amount?: string; currency?: string } | undefined;
   if (!item?.amount || estimate?.quantity !== quantity) return null;
-  const fmt = (m: { amount?: string; currency?: string }) => formatMoney({ amount: m.amount ?? "0", currency: m.currency ?? "USD" });
+  // 按站点语言格式化（zh-CN 显示 ¥，不是 en-US 的 CN¥；C5-2b）
+  const fmt = (m: { amount?: string; currency?: string }) => formatMoney({ amount: m.amount ?? "0", currency: m.currency ?? "USD" }, DEFAULT_LOCALE);
   const discounted = after?.amount && after.amount !== item.amount;
   return (
     <div className="space-y-0.5 border-t border-line pt-3" data-testid="purchase-subtotal">
@@ -207,7 +211,7 @@ export function PurchaseSubtotal({ offerId, quantity, withServices }: { offerId:
         <span className="text-xl font-bold text-ink">{fmt(item)}</span>
       </p>
       {discounted && <p className="text-right text-sm font-semibold text-success-700">{t("afterDiscounts", { amount: fmt(after) })}</p>}
-      <p className="text-xs text-ink-muted">{t("subtotalNote")}</p>
+      <p className="text-xs text-ink-muted">{taxInclusive ? t("subtotalNoteTaxIncluded") : t("subtotalNote")}</p>
       {withServices && <p className="text-xs text-ink-muted">{t("servicesNotIncluded")}</p>}
     </div>
   );

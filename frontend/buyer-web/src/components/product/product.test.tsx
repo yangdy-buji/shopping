@@ -15,6 +15,14 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 afterEach(cleanup);
 
 describe("PriceBlock", () => {
+  it("价内含税站点写“价格已含税”，美国站仍写不含税（C5-2b）", () => {
+    const { rerender } = render(<PriceBlock offer={offerFixture()} />);
+    expect(screen.getByText("Price shown before tax.")).toBeTruthy();
+    rerender(<PriceBlock offer={offerFixture()} taxInclusive />);
+    expect(screen.getByText("Price includes tax.")).toBeTruthy();
+    expect(screen.queryByText("Price shown before tax.")).toBeNull();
+  });
+
   it("限时价：现价、MSRP 划线与截止时间", () => {
     render(<PriceBlock offer={offerFixture()} />);
     expect(screen.getByTestId("unit-price").textContent).toBe("Price: $179.00");

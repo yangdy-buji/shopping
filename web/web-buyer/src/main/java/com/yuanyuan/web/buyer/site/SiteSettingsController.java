@@ -1,5 +1,6 @@
 package com.yuanyuan.web.buyer.site;
 
+import com.yuanyuan.aftersale.api.AftersaleQueryApi;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.FlagContext;
 import com.yuanyuan.common.config.SysConfig;
@@ -47,6 +48,8 @@ class SiteSettingsController {
     static final String PSB_NO_CONFIG = "site.psb-no";
     static final String SERVICE_PHONE_CONFIG = "site.service.phone";
     static final String SERVICE_HOURS_CONFIG = "site.service.hours";
+    /** 页头与页脚的站点字标（中国站 C5-2b）：缺省为空，buyer-web 用内置 vsmall.cc；中国站品牌名定之前由 site-init 写站点域名。 */
+    static final String BRAND_WORDMARK_CONFIG = "site.brand.wordmark";
 
     /** 买家站直接发 PostHog 浏览事件的开关（平台 SPI K2，默认关闭；PostHog 是第三方，只在已同意分析时发送）。 */
     static final String POSTHOG_BROWSER_FLAG = "analytics.posthog.browser";
@@ -64,6 +67,8 @@ class SiteSettingsController {
     private final SysConfig config;
     private final RiskApi risk;
     private final AuthApi auth;
+    private final AftersaleQueryApi aftersales;
+    private final boolean taxInclusive;
     private final String posthogHost;
     private final String posthogKey;
     private final String siteLocale;
@@ -73,6 +78,8 @@ class SiteSettingsController {
             SysConfig config,
             RiskApi risk,
             AuthApi auth,
+            AftersaleQueryApi aftersales,
+            @Value("${shop.site.tax-inclusive:false}") boolean taxInclusive,
             @Value("${shop.analytics.posthog.browser-host:}") String posthogHost,
             @Value("${shop.analytics.posthog.browser-key:}") String posthogKey,
             @Value("${shop.i18n.supported-locales:en-US}") List<String> supportedLocales) {
@@ -80,6 +87,8 @@ class SiteSettingsController {
         this.config = config;
         this.risk = risk;
         this.auth = auth;
+        this.aftersales = aftersales;
+        this.taxInclusive = taxInclusive;
         this.siteLocale = supportedLocales == null || supportedLocales.isEmpty()
                 ? "en-US"
                 : supportedLocales.getFirst().strip();
@@ -117,6 +126,10 @@ class SiteSettingsController {
      *     登录页按它显示入口，接口执行用同一份判定
      * @param minAmountHints 站点币种下各支付方式的最低应付金额提示（键为支付方式，如 CARD → "0.50"；中国站 cn-#29）：只来自卡类下限
      *     （{@code CardMinimum}），没有下限的币种为空表；收银台以服务端路由选项为准
+     * @param returnWindowDays 站点缺省的无理由退货天数（售后配置 aftersale.return-window-days，与资格判定同源；中国站 C5-2b）：
+     *     公告条与政策页按它显示，不在前端另写
+     * @param taxInclusive 站点价内含税（shop.site.tax-inclusive，中国站 cn-#37）：商品价格已含税、结算不另加税，页面不写“价格不含税”
+     * @param brandWordmark 页头与页脚字标（sys_config site.brand.wordmark）；未配置为 null（buyer-web 用内置 vsmall.cc）
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -141,7 +154,10 @@ class SiteSettingsController {
             String servicePhone,
             String serviceHours,
             List<String> loginMethods,
-            Map<String, String> minAmountHints) {}
+            Map<String, String> minAmountHints,
+            int returnWindowDays,
+            boolean taxInclusive,
+            String brandWordmark) {}
 
     /** 卡类（卡、Apple Pay、Google Pay 同一下限）的最低应付金额，按站点币种。 */
     static Map<String, String> minAmountHints() {
@@ -183,7 +199,10 @@ class SiteSettingsController {
                 text(SERVICE_PHONE_CONFIG),
                 text(SERVICE_HOURS_CONFIG),
                 auth.loginMethods(),
-                minAmountHints());
+                minAmountHints(),
+                aftersales.returnWindowDays(),
+                taxInclusive,
+                text(BRAND_WORDMARK_CONFIG));
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

@@ -5,8 +5,7 @@ import { JsonLd, websiteJsonLd } from "@/components/seo/json-ld";
 import { TRUST_ICONS, TrustIcon } from "@/components/site/trust-icon";
 import { EmptyState } from "@/components/ui/states";
 import { catalogApi, categoryEntries, categoryHref, type CategoryNode, type Floor } from "@/lib/catalog";
-import { POLICY_FACTS } from "@/lib/legal";
-import { freeShippingTitle, getStoreFreeShipping, type StoreFreeShipping } from "@/lib/site";
+import { freeShippingTitle, getSiteSettings, getStoreFreeShipping, type StoreFreeShipping } from "@/lib/site";
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { ScopedMessages } from "@/i18n/scoped-messages";
@@ -26,10 +25,11 @@ function findApparel(categories: CategoryNode[]): CategoryNode | undefined {
 
 const ICONS = TRUST_ICONS;
 
-function TrustStrip({ freeShipping }: { freeShipping: StoreFreeShipping | null }) {
+/** 退货天数取站点设置（与售后资格判定同源，C5-2b）。 */
+function TrustStrip({ freeShipping, returnWindowDays }: { freeShipping: StoreFreeShipping | null; returnWindowDays: number }) {
   const t = useTranslations("page.home");
   const ts = useTranslations("lib.site");
-  const days = String(POLICY_FACTS.returnWindowDays);
+  const days = String(returnWindowDays);
   const items: { key: string; icon: string; title: string; sub: string; href?: string }[] = [
     ...(freeShipping
       ? [{ key: "ship", icon: ICONS.truck, title: freeShippingTitle(freeShipping, ts), sub: freeShipping.standardOnly ? t("trustShipSubStandard") : t("trustShipSub") }]
@@ -77,7 +77,7 @@ const EYEBROW = "text-[13px] font-bold uppercase tracking-[0.8px] text-brand-700
 
 export default async function HomePage() {
   const t = await getTranslations("page.home");
-  const [floors, categories, freeShipping] = await Promise.all([
+  const [floors, categories, freeShipping, settings] = await Promise.all([
     catalogApi
       .home()
       .then((h) => (Array.isArray(h?.floors) ? (h.floors as Floor[]) : []))
@@ -87,6 +87,7 @@ export default async function HomePage() {
       .then((c) => (Array.isArray(c) ? c : []))
       .catch(() => [] as CategoryNode[]),
     getStoreFreeShipping(),
+    getSiteSettings(),
   ]);
   const withImage = categoryEntries(categories);
   const apparel = findApparel(categories);
@@ -123,7 +124,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <TrustStrip freeShipping={freeShipping} />
+      <TrustStrip freeShipping={freeShipping} returnWindowDays={settings.site.returnWindowDays} />
 
       {withImage.length > 0 && (
         <section aria-labelledby="cat-title">

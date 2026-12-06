@@ -994,6 +994,7 @@
       "subtotal": "Subtotal ({count, plural, one {# item} other {# items}})",
       "afterDiscounts": "{amount} after discounts",
       "subtotalNote": "Shipping and tax are calculated at checkout.",
+      "subtotalNoteTaxIncluded": "Shipping is calculated at checkout.",
       "servicesNotIncluded": "Selected services are added in your cart."
     },
     "buyBoxEstimates": {
@@ -1055,7 +1056,8 @@
       "limitedTimeDeal": "Limited-time deal",
       "price": "Price: ",
       "dealEnds": "Deal ends {saleEndsAt}",
-      "priceShownBeforeTax": "Price shown before tax."
+      "priceShownBeforeTax": "Price shown before tax.",
+      "priceIncludesTax": "Price includes tax."
     },
     "productDetail": {
       "thisProductHasBeenDiscontinued": "This product has been discontinued.",
@@ -1386,6 +1388,7 @@
       "estimatedSubtotal": "Estimated subtotal",
       "youSave": "You save",
       "shippingAndTaxAreCalculated": "Shipping and tax are calculated at checkout.",
+      "shippingIsCalculated": "Shipping is calculated at checkout.",
       "checkOut": "Check out",
       "thisShop": "this shop",
       "storeName": "VS Mall",

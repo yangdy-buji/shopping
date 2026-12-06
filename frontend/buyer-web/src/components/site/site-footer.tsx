@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { CookieSettingsButton } from "@/components/consent/consent-provider";
-import { LEGAL_LINKS } from "@/lib/legal";
+import { legalLinksFor } from "@/lib/legal";
 import { useTranslations } from "next-intl";
-import type { SiteFooterInfo } from "@/lib/site";
+import { DEFAULT_SITE_PARAMS, type SiteFooterInfo, type SiteParams } from "@/lib/site";
 import { Wordmark } from "./brand-logo";
 
 /** 加州隐私选择图标（“Your Privacy Choices” 切换图标的简化版，装饰性，文字链接承载含义）。 */
@@ -27,17 +27,21 @@ const LINK = "text-on-brand-muted underline-offset-2 hover:text-white hover:unde
  * site.legal-pages 打开后显示（用户决定 #3）；帮助中心、召回公告（安全信息，#72）、“Cookie settings”（撤回同意必须随时可用）始终显示。
  * 中国站（cn-#26）：配置了 ICP 备案号时链接到工信部备案系统，公安备案号、客服电话与服务时间配置了才显示。
  */
-export function SiteFooter({ legalPages, info = {} }: { legalPages: boolean; info?: SiteFooterInfo }) {
+export function SiteFooter({ legalPages, info = {}, site = DEFAULT_SITE_PARAMS }: { legalPages: boolean; info?: SiteFooterInfo; site?: SiteParams }) {
   const tl = useTranslations("lib.legal");
   const t = useTranslations("site.siteFooter");
-  const help = legalPages ? LEGAL_LINKS.filter((l) => HELP_KEYS.has(l.key)) : [];
-  const legal = legalPages ? LEGAL_LINKS.filter((l) => !HELP_KEYS.has(l.key)) : [];
+  // 中国站不链接美国专有页（CCPA 收集说明、无障碍声明）与加州“隐私选择”（C5-2b，§5.13）
+  const china = site.country === "CN";
+  const links = legalLinksFor(site.country);
+  const help = legalPages ? links.filter((l) => HELP_KEYS.has(l.key)) : [];
+  const legal = legalPages ? links.filter((l) => !HELP_KEYS.has(l.key)) : [];
+  const wordmark = site.brandWordmark || "vsmall.cc";
   return (
     <footer className="mt-16 bg-brand-700 text-on-brand-muted md:mt-20">
       <nav aria-label={t("footer")} className="mx-auto flex max-w-[1280px] flex-col gap-10 px-4 pb-8 pt-12 md:px-6 md:pt-14">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex flex-col gap-3.5">
-            <Wordmark onBrand size={26} label="vsmall.cc" />
+            <Wordmark onBrand size={26} label={wordmark} text={wordmark} />
             <p className="text-[15px] leading-relaxed">
               {t("sloganLine1")}{" "}
               <br />
@@ -82,7 +86,7 @@ export function SiteFooter({ legalPages, info = {} }: { legalPages: boolean; inf
                 <Link href={l.href} className={LINK}>{tl(`links.${l.key}`)}</Link>
               </li>
             ))}
-            {legalPages && (
+            {legalPages && !china && (
               <li>
                 <Link href="/privacy-choices" className={`inline-flex items-center gap-1 ${LINK}`}>
                   {t.rich("yourPrivacyChoices", { privacyChoicesIcon: () => <PrivacyChoicesIcon /> })}</Link>

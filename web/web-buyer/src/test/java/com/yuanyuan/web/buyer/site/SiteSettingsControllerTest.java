@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.yuanyuan.aftersale.api.AftersaleQueryApi;
 import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.RiskApi;
 import java.util.List;
@@ -24,8 +25,19 @@ class SiteSettingsControllerTest {
                         locales.getFirst().strip().equals("zh-CN")
                                 ? List.of("phone-otp")
                                 : List.of("email-otp", "google", "apple"));
+        boolean cn = locales.getFirst().strip().equals("zh-CN");
+        AftersaleQueryApi aftersales = mock(AftersaleQueryApi.class);
+        when(aftersales.returnWindowDays()).thenReturn(cn ? 7 : 30);
         SiteSettingsController c = new SiteSettingsController(
-                (key, ctx) -> false, key -> Optional.ofNullable(config.get(key)), risk, auth, "", "", locales);
+                (key, ctx) -> false,
+                key -> Optional.ofNullable(config.get(key)),
+                risk,
+                auth,
+                aftersales,
+                cn,
+                "",
+                "",
+                locales);
         return c.settings().getBody();
     }
 
@@ -48,6 +60,10 @@ class SiteSettingsControllerTest {
                 .containsEntry("CARD", "0.50")
                 .containsEntry("APPLE_PAY", "0.50")
                 .doesNotContainKey("PAYPAL");
+        // C5-2b：退货天数来自售后配置，美国站不含税，字标未配置
+        assertThat(s.returnWindowDays()).isEqualTo(30);
+        assertThat(s.taxInclusive()).isFalse();
+        assertThat(s.brandWordmark()).isNull();
     }
 
     @Test
@@ -57,7 +73,8 @@ class SiteSettingsControllerTest {
                         "site.icp-no", " 浙ICP备2026000000号-1 ",
                         "site.psb-no", "浙公网安备33010602000000号",
                         "site.service.phone", "400-000-0000",
-                        "site.service.hours", "每天 9:00–21:00"),
+                        "site.service.hours", "每天 9:00–21:00",
+                        "site.brand.wordmark", "vsshop.cn"),
                 List.of(" zh-CN ", "en-US"));
         assertThat(s.locale()).isEqualTo("zh-CN");
         assertThat(s.icpNo()).isEqualTo("浙ICP备2026000000号-1");
@@ -65,5 +82,8 @@ class SiteSettingsControllerTest {
         assertThat(s.servicePhone()).isEqualTo("400-000-0000");
         assertThat(s.serviceHours()).isEqualTo("每天 9:00–21:00");
         assertThat(s.loginMethods()).containsExactly("phone-otp");
+        assertThat(s.returnWindowDays()).isEqualTo(7);
+        assertThat(s.taxInclusive()).isTrue();
+        assertThat(s.brandWordmark()).isEqualTo("vsshop.cn");
     }
 }

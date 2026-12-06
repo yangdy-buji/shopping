@@ -4,7 +4,7 @@ import { testT } from "@/test/i18n";
 import { ConsentProvider } from "@/components/consent/consent-provider";
 import { PrivacyChoicesPanel } from "@/components/legal/privacy-choices";
 import { SiteFooter } from "@/components/site/site-footer";
-import { LEGAL_DRAFT, LEGAL_LINKS, legalMetadata, POLICY_FACTS } from "@/lib/legal";
+import { collectionNoticeHref, LEGAL_DRAFT, LEGAL_LINKS, legalLinksFor, legalMetadata, POLICY_FACTS, policyFactsFor } from "@/lib/legal";
 import { readBrowserConsent } from "@/lib/consent";
 import { DEFAULT_LEGAL_IDENTITY, getSiteSettings } from "@/lib/site";
 import ContactPage, { generateMetadata as contactMeta } from "./contact/page";
@@ -105,7 +105,8 @@ describe("运行时设置", () => {
       ga4MeasurementId: undefined,
       legal: DEFAULT_LEGAL_IDENTITY,
       consent: { bannerEnabled: true },
-      site: { currency: "USD", locale: "en-US", businessZone: "America/Los_Angeles", country: "US" },
+      // C5-2b：退货天数缺省 30、不含税、字标未配置
+      site: { currency: "USD", locale: "en-US", businessZone: "America/Los_Angeles", country: "US", returnWindowDays: 30, taxInclusive: false },
       footer: {},
       // 中国站 cn-#27：后端故障时登录方式取美国站缺省
       loginMethods: ["email-otp", "google", "apple"],
@@ -399,5 +400,50 @@ describe("Your Privacy Choices", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Submit request" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Please sign in.");
+  });
+});
+
+describe("中国站按站点显示（C5-2b，cn-#51）", () => {
+  afterEach(() => {
+    settings.value = { legalPages: false, ga4MeasurementId: null };
+  });
+
+  it("站点设置下发退货天数、价内含税与字标；非法天数回落 30", async () => {
+    settings.value = { legalPages: true, country: "CN", currency: "CNY", returnWindowDays: 7, taxInclusive: true, brandWordmark: " vsshop.cn " };
+    const s = await getSiteSettings();
+    expect(s.site).toMatchObject({ country: "CN", returnWindowDays: 7, taxInclusive: true, brandWordmark: "vsshop.cn" });
+    settings.value = { legalPages: true, returnWindowDays: 0, taxInclusive: "yes" };
+    expect((await getSiteSettings()).site).toMatchObject({ returnWindowDays: 30, taxInclusive: false, brandWordmark: undefined });
+  });
+
+  it("中国站去掉 CCPA 收集说明与无障碍声明，收集说明链到隐私政策；美国站不变", () => {
+    expect(legalLinksFor("US")).toEqual([...LEGAL_LINKS]);
+    expect(legalLinksFor("CN").map((l) => l.key)).not.toContain("noticeAtCollection");
+    expect(legalLinksFor("CN").map((l) => l.key)).not.toContain("accessibility");
+    expect(collectionNoticeHref("US")).toBe("/policies/notice-at-collection");
+    expect(collectionNoticeHref("CN")).toBe("/policies/privacy");
+    expect(policyFactsFor({ returnWindowDays: 7 }).returnWindowDays).toBe(7);
+    expect(policyFactsFor({ returnWindowDays: 7 }).qualityWindowDays).toBe(POLICY_FACTS.qualityWindowDays);
+  });
+
+  it("中国站访问美国专有页 404", async () => {
+    settings.value = { legalPages: true, country: "CN" };
+    await expect(NoticePage()).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(AccessibilityPage()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("中国站页脚：不显示收集说明、无障碍声明与隐私选择，字标按配置", () => {
+    render(
+      <SiteFooter
+        legalPages
+        site={{ currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN", returnWindowDays: 7, taxInclusive: true, brandWordmark: "vsshop.cn" }}
+      />,
+    );
+    const hrefs = [...document.querySelectorAll("footer a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).not.toContain("/policies/notice-at-collection");
+    expect(hrefs).not.toContain("/policies/accessibility");
+    expect(hrefs).not.toContain("/privacy-choices");
+    expect(hrefs).toContain("/policies/privacy");
+    expect(screen.getByRole("img", { name: "vsshop.cn" })).toBeTruthy();
   });
 });
