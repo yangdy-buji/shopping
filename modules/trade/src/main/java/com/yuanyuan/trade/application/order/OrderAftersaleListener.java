@@ -9,6 +9,7 @@ import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
 import com.yuanyuan.events.aftersale.RefundSplitBrief;
 import com.yuanyuan.events.aftersale.RefundedItem;
 import com.yuanyuan.events.trade.OrderClosed;
+import com.yuanyuan.events.trade.OrderRefundRecorded;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.AftersaleSummary;
 import com.yuanyuan.trade.api.AutoCompleteHoldReason;
@@ -189,6 +190,16 @@ class OrderAftersaleListener {
                     o.bizCode));
         }
         releaseLossHolds(o.orderNo);
+        // 行已退与账本已在本事务更新：订阅方（如电子发票红冲）读子单时一定看到本次退款（cn-#53）
+        events.publishEvent(new OrderRefundRecorded(
+                UUID.randomUUID().toString(),
+                o.orderNo,
+                clock.instant(),
+                o.parentOrderNo,
+                o.sellerId,
+                e.aftersaleNo(),
+                e.refundNo(),
+                o.bizCode));
     }
 
     private void settleVirtual(TradeOrderRow o, String aftersaleNo, LocalDateTime now) {
