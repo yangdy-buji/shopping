@@ -153,7 +153,7 @@ function ZipDeliveryEstimate({ offerId, quantity = 1 }: { offerId: string; quant
         <label className="flex flex-col gap-1">
           <span className="text-ink-muted">{tr("deliverToZIP")}</span>
           <input
-            className="w-28 rounded border border-line px-2 py-1"
+            className="w-28 vs-field"
             inputMode="numeric"
             maxLength={5}
             value={zip}

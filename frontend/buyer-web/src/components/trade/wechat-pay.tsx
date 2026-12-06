@@ -80,12 +80,12 @@ export function WechatQrPanel({ codeUrl, parent, onDone }: { codeUrl: string; pa
   }, [parent, onDone]);
 
   return (
-    <section aria-label={t("scanToPay")} className="space-y-3 rounded-lg border border-line p-4" data-testid="wechat-qr">
+    <section aria-label={t("scanToPay")} className="space-y-3 vs-card p-4" data-testid="wechat-qr">
       <h2 className="font-semibold">{t("scanToPay")}</h2>
       <div
         role="img"
         aria-label={t("qrLabel")}
-        className="mx-auto w-56 rounded border border-line bg-white p-2"
+        className="mx-auto w-56 vs-box p-2"
         // 二维码 SVG 由 qrcode 库从服务端返回的微信 code_url 生成，不含用户输入
         dangerouslySetInnerHTML={{ __html: svg }}
       />

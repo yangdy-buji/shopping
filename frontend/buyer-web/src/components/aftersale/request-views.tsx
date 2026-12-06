@@ -130,7 +130,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       </fieldset>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{tr("quantity")}</span>
-        <select aria-label={tr("quantity")} value={qty} onChange={(e) => setQty(Number(e.target.value))} className="rounded border border-line p-2">
+        <select aria-label={tr("quantity")} value={qty} onChange={(e) => setQty(Number(e.target.value))} className="vs-box p-2">
           {Array.from({ length: maxQty }, (_, i) => i + 1).map((n) => (
             <option key={n} value={n}>
               {n}
@@ -140,7 +140,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       </label>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{tr("reason")}</span>
-        <select aria-label={tr("reason")} value={reason} onChange={(e) => setReason(e.target.value)} className="rounded border border-line p-2">
+        <select aria-label={tr("reason")} value={reason} onChange={(e) => setReason(e.target.value)} className="vs-box p-2">
           <option value="">{tr("chooseAReason")}</option>
           {reasons.map((r) => (
             <option key={r.code} value={r.code}>
@@ -184,14 +184,14 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       ))}
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{tr("tellUsMoreOptional")}</span>
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="rounded border border-line p-2" maxLength={1000} />
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="vs-box p-2" maxLength={1000} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{tr("photosOrVideo")}{chosen?.requireEvidence ? tr("required") : ""}</span>
         <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple onChange={(e) => onFiles(e.target.files)} />
         {files.length > 0 && <span className="text-ink-muted">{tr("fileSAdded", { length: String(files.length) })}</span>}
       </label>
-      <dl className="space-y-1 rounded border border-line p-3 text-sm" aria-label={tr("refundEstimate")}>
+      <dl className="space-y-1 vs-box p-3 text-sm" aria-label={tr("refundEstimate")}>
         <div className="flex justify-between">
           <dt>{tr("estimatedRefund")}</dt>
           <dd data-testid="refund-estimate">
@@ -260,7 +260,7 @@ export function NotReceivedView({ orderNo }: { orderNo: string }) {
       </fieldset>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{tr("anythingElseWeShouldKnow")}</span>
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="rounded border border-line p-2" maxLength={1000} />
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="vs-box p-2" maxLength={1000} />
       </label>
       {notice && (
         <p role="alert" className="text-sm text-danger-600">
@@ -330,7 +330,7 @@ function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId
           aria-label={voucher ? tr("usesToRefund") : tr("codesToRefund")}
           value={count}
           onChange={(e) => setCount(Number(e.target.value))}
-          className="rounded border border-line p-2"
+          className="vs-box p-2"
         >
           {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
             <option key={n} value={n}>
@@ -341,7 +341,7 @@ function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId
       </label>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{tr("reason")}</span>
-        <select aria-label={tr("reason")} value={reason} onChange={(e) => setReason(e.target.value)} className="rounded border border-line p-2">
+        <select aria-label={tr("reason")} value={reason} onChange={(e) => setReason(e.target.value)} className="vs-box p-2">
           <option value="">{tr("chooseAReason")}</option>
           {reasons.map((r) => (
             <option key={r.code} value={r.code}>
@@ -356,7 +356,7 @@ function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId
           aria-label={tr("details")}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          className="rounded border border-line p-2"
+          className="vs-box p-2"
           maxLength={1000}
         />
       </label>

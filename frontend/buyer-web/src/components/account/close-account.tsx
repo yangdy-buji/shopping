@@ -96,7 +96,7 @@ export function CloseAccount() {
         </div>
       )}
       {check.reauthRequired && check.canClose && (
-        <p role="note" className="rounded border border-line p-3 text-sm">{t.rich("forYourSecurityYoullNeed", { link: (chunks) => <Link href={reauthUrl("/account/close")} className="text-brand-600 underline">{chunks}</Link> })}</p>
+        <p role="note" className="vs-box p-3 text-sm">{t.rich("forYourSecurityYoullNeed", { link: (chunks) => <Link href={reauthUrl("/account/close")} className="text-brand-600 underline">{chunks}</Link> })}</p>
       )}
       {submitError && (
         <p role="alert" className="text-sm text-danger-600">

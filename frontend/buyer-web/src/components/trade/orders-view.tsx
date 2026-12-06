@@ -87,7 +87,7 @@ export function OrdersView() {
         ) : (
           <ul className="space-y-4">
             {groupByParent(page.items ?? []).map((g) => (
-              <li key={g.parentOrderNo} className="rounded-lg border border-line p-4" data-testid={`order-${g.parentOrderNo}`}>
+              <li key={g.parentOrderNo} className="vs-card p-4" data-testid={`order-${g.parentOrderNo}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-semibold">{statusText(g.status, tt)}</p>
                   <p className="text-sm text-ink-muted">{tr("order", { parentOrderNo: g.parentOrderNo })}</p>
@@ -162,7 +162,7 @@ function ConfirmReceipt({ deadline, onConfirm }: { deadline?: string; onConfirm:
     <div
       role="group"
       aria-label={tr("confirmReceipt")}
-      className="flex flex-col gap-2 rounded border border-line p-3"
+      className="flex flex-col gap-2 vs-box p-3"
       data-testid="confirm-receipt-ask"
     >
       <p className="text-sm">{tr("confirmReceiptQuestion")}</p>

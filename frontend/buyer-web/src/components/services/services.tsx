@@ -68,7 +68,7 @@ export function ServiceOptionsCard({
   };
 
   return (
-    <section aria-label={tr("serviceOptions")} className="space-y-2 rounded border border-line p-3 text-sm">
+    <section aria-label={tr("serviceOptions")} className="space-y-2 vs-box p-3 text-sm">
       <h3 className="font-semibold">{tr("addAService")}</h3>
       {options.map((o) => {
         const included = o.mode === "INCLUDED";
@@ -102,7 +102,7 @@ export function ServiceOptionsCard({
       <div className="flex items-center gap-2">
         <input
           aria-label={tr("zIPCodeForService")}
-          className="w-28 rounded border border-line px-2 py-1"
+          className="w-28 vs-field"
           inputMode="numeric"
           maxLength={5}
           placeholder={tr("zIPCode")}
@@ -149,7 +149,7 @@ export function CheckoutServices({
   if (!component) return null;
   const d = data<{ options?: CheckoutOption[]; slotPickers?: Picker[] }>(component);
   return (
-    <section aria-labelledby="services-heading" className="space-y-3 rounded-lg border border-line p-4">
+    <section aria-labelledby="services-heading" className="space-y-3 vs-card p-4">
       <h2 id="services-heading" className="font-semibold">{tr("deliveryInstallationServices")}</h2>
       {(d.options ?? []).map((o) => (
         <div key={`${o.lineKey}:${o.serviceOfferId}`} className="text-sm">
@@ -280,7 +280,7 @@ export function ServiceOrderView({ workOrderNo }: { workOrderNo: string }) {
         {serviceStatusText(w.status, tsv)}
       </p>
       {notice && (
-        <p role="status" className="rounded border border-line p-3 text-sm">
+        <p role="status" className="vs-box p-3 text-sm">
           {notice}
         </p>
       )}

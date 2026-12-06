@@ -378,7 +378,10 @@
     "accountNav": {
       "signIn": "Sign in",
       "hi": "Hi, {displayName}",
-      "signOut": "Sign out"
+      "signOut": "Sign out",
+      "yourOrders": "Your orders",
+      "yourAccount": "Your account",
+      "savedItems": "Saved items"
     },
     "accountOverview": {
       "yourAccount": "Your account",
@@ -413,7 +416,11 @@
       "signedIn": "Signed in ",
       "signOut": "Sign out",
       "signOutOfAllDevices": "Sign out of all devices",
-      "yourInvoices": "Your invoices"
+      "yourInvoices": "Your invoices",
+      "orders": "Orders",
+      "yourOrders": "Your orders",
+      "returnsAndRefunds": "Returns & refunds",
+      "signOutThisDevice": "Sign out of this browser"
     },
     "addressBook": {
       "yourAddresses": "Your addresses",
@@ -1336,7 +1343,11 @@
       "icpNo": "ICP filing number",
       "psbNo": "Public security filing number",
       "serviceHotline": "Customer service {phone}",
-      "serviceHours": "Hours {hours}"
+      "serviceHours": "Hours {hours}",
+      "account": "Account",
+      "yourAccount": "Your account",
+      "savedItems": "Saved items",
+      "coupons": "Coupons"
     },
     "announcementBar": {
       "returns": "{days}-day returns",
@@ -1447,7 +1458,6 @@
       "shippingMethod": "Shipping method",
       "expedited": "Expedited",
       "standard": "Standard",
-      "shipping2": "Shipping: <moneyText></moneyText>",
       "arrives": "Arrives {earliest} – {latest}",
       "promoCode": "Promo code",
       "apply": "Apply",

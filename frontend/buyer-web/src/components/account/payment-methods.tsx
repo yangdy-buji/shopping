@@ -59,7 +59,7 @@ export function PaymentMethods() {
       ) : (
         <ul className="space-y-3">
           {items.map((m) => (
-            <li key={m.id} className="flex items-center justify-between gap-4 rounded-lg border border-line p-4">
+            <li key={m.id} className="flex items-center justify-between gap-4 vs-card p-4">
               <div className="space-y-1">
                 <p className="font-medium">
                   {cardLabel(m, tpm)}

@@ -41,7 +41,7 @@ export function DeliveryZip() {
 
   if (editing) {
     return (
-      <span className="hidden items-center gap-1 md:flex">
+      <span className="hidden items-center gap-2 lg:flex">
         <input
           aria-label={t("deliveryZIPCode")}
           inputMode="numeric"
@@ -49,7 +49,7 @@ export function DeliveryZip() {
           value={draft}
           onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))}
           onKeyDown={(e) => e.key === "Enter" && save()}
-          className="w-20 rounded border border-line px-2 py-1 text-sm"
+          className="vs-field w-24 text-sm"
         />
         <button type="button" onClick={save} className="text-sm text-ink underline">{t("save")}</button>
       </span>
@@ -62,8 +62,12 @@ export function DeliveryZip() {
         setDraft(zip);
         setEditing(true);
       }}
-      className="hidden text-sm text-ink hover:underline md:inline"
+      className="hidden min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink hover:bg-surface hover:text-brand-700 lg:inline-flex"
     >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" />
+        <circle cx="12" cy="10" r="2.4" />
+      </svg>
       {zip ? t("deliverTo", { zip }) : t("setDeliveryZIP")}
     </button>
   );

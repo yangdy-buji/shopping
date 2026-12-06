@@ -48,16 +48,22 @@ export function QuantityStepper({
     }, 300);
   };
   return (
-    <div className="inline-flex items-center rounded border border-line" role="group" aria-label={label}>
-      <button type="button" className="min-h-9 px-3" aria-label={t("decreaseQuantity")} disabled={disabled || local <= 1} onClick={() => change(local - 1)}>
+    <div className="inline-flex h-11 items-center rounded-full border border-line-strong bg-surface" role="group" aria-label={label}>
+      <button
+        type="button"
+        className="flex h-11 w-11 items-center justify-center rounded-full text-lg text-ink hover:bg-brand-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:text-line-strong disabled:hover:bg-transparent"
+        aria-label={t("decreaseQuantity")}
+        disabled={disabled || local <= 1}
+        onClick={() => change(local - 1)}
+      >
         −
       </button>
-      <span className="min-w-8 text-center" aria-live="polite" data-testid="qty">
+      <span className="min-w-8 text-center font-semibold tabular-nums" aria-live="polite" data-testid="qty">
         {local}
       </span>
       <button
         type="button"
-        className="min-h-9 px-3"
+        className="flex h-11 w-11 items-center justify-center rounded-full text-lg text-ink hover:bg-brand-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:text-line-strong disabled:hover:bg-transparent"
         aria-label={t("increaseQuantity")}
         disabled={disabled || (max !== undefined && local >= max)}
         onClick={() => change(local + 1)}

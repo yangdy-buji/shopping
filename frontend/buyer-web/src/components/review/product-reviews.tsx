@@ -155,7 +155,7 @@ export function ProductReviews({
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-4 text-sm">
               <label className="flex items-center gap-2">{t("sortBy")}<select
-                  className="rounded border border-line px-2 py-1"
+                  className="vs-field"
                   value={filter.sort}
                   onChange={(e) => change({ sort: e.target.value as ReviewSort })}
                 >
@@ -205,7 +205,7 @@ export function ProductReviews({
                     )}
                     <button
                       type="button"
-                      className="rounded border border-line px-3 py-1"
+                      className="vs-box px-3 py-1"
                       onClick={() => act(() => reviewApi.helpful(r.reviewId ?? ""), t("thanksForFeedback"))}
                     >{t("helpful")}</button>
                     <ReportButton onReport={(reason) => act(() => reviewApi.report(r.reviewId ?? "", reason), "Thanks. We'll review this report.")} />
@@ -288,7 +288,7 @@ function ReportButton({ onReport }: { onReport: (reason: string) => void }) {
     <span className="flex items-center gap-2">
       <select
         aria-label={t("reportReason")}
-        className="rounded border border-line px-2 py-1"
+        className="vs-field"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
       >

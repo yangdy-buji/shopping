@@ -100,7 +100,7 @@ export function ProductDetail({
       </div>
 
       {(hasBullets || hasSpecs || physical) && (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-6 md:grid-flow-col md:auto-cols-fr">
           {hasBullets && (
             <section aria-labelledby="about-h" className={CARD}>
               <h2 id="about-h" className={CARD_TITLE}>{t("aboutThisItem")}</h2>

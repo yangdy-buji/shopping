@@ -61,10 +61,10 @@ function BannerFloor({ floor, first }: { floor: Floor; first: boolean }) {
 /** 圆形类目入口（首页“Shop by category”与 CMS 类目楼层共用）：没有图片的类目显示首字母圆。 */
 export function CategoryCircles({ categories }: { categories: Pick<CategoryNode, "id" | "name" | "slug" | "image">[] }) {
   return (
-    <ul className="grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 md:grid-cols-6">
+    <ul className="grid grid-cols-4 gap-x-3 gap-y-6 md:gap-x-4 lg:grid-cols-8">
       {categories.map((c) => (
         <li key={c.id}>
-          <Link href={categoryHref(c)} className="vs-zoom flex flex-col items-center gap-3 text-center text-[15px] font-semibold text-ink hover:text-brand-700">
+          <Link href={categoryHref(c)} className="vs-zoom flex flex-col items-center gap-2.5 text-center text-[13px] font-semibold leading-tight md:gap-3 md:text-[15px] text-ink hover:text-brand-700">
             <span className="block aspect-square w-full max-w-[148px] overflow-hidden rounded-full bg-warm-100">
               {c.image ? (
                 // eslint-disable-next-line @next/next/no-img-element

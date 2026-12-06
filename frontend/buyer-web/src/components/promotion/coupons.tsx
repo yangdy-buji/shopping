@@ -37,7 +37,7 @@ function CouponCard({
   children?: React.ReactNode;
 }) {
   return (
-    <li className={clsx("flex items-center justify-between gap-4 rounded-lg border border-line p-4", dimmed && "opacity-60")}>
+    <li className={clsx("flex items-center justify-between gap-4 vs-card p-4", dimmed && "opacity-60")}>
       <div className="space-y-1">
         <p className="text-lg font-semibold text-brand-700">{headline}</p>
         <p className="text-sm">{condition}</p>
@@ -221,7 +221,7 @@ export function MyCoupons() {
         <input
           aria-label={tr("promoCode")}
           placeholder={tr("enterAPromoCode")}
-          className="flex-1 rounded border border-line px-2 py-1"
+          className="flex-1 vs-field"
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />

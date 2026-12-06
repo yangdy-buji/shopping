@@ -102,7 +102,7 @@ export function ComplaintForm({ orderNo, offerId: initialOffer }: { orderNo: str
       {target === "OFFER" && (
         <div className="flex flex-col gap-1">
           <label htmlFor="complaint-item" className="text-sm font-medium">{tr("item")}</label>
-          <select id="complaint-item" className="rounded border border-line p-2" value={offerId} onChange={(e) => setOfferId(e.target.value)}>
+          <select id="complaint-item" className="vs-field" value={offerId} onChange={(e) => setOfferId(e.target.value)}>
             {items.map((i) => (
               <option key={i.offerId} value={i.offerId}>
                 {i.title}
@@ -115,7 +115,7 @@ export function ComplaintForm({ orderNo, offerId: initialOffer }: { orderNo: str
         <label htmlFor="complaint-reason" className="text-sm font-medium">{tr("reason")}</label>
         <select
           id="complaint-reason"
-          className="rounded border border-line p-2"
+          className="vs-field"
           value={reasonCode}
           onChange={(e) => setReasonCode(e.target.value)}
         >
@@ -131,7 +131,7 @@ export function ComplaintForm({ orderNo, offerId: initialOffer }: { orderNo: str
         <label htmlFor="complaint-description" className="text-sm font-medium">{tr("whatHappened")}</label>
         <textarea
           id="complaint-description"
-          className="rounded border border-line p-2"
+          className="vs-field"
           rows={5}
           maxLength={2000}
           value={description}

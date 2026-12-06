@@ -60,7 +60,7 @@ export function MyReviews({ order }: { order?: string }) {
         <p className="text-sm text-ink-muted">{t("honestReviewsHelpOtherShoppers")}</p>
       </header>
       {notice && (
-        <p role="status" className="rounded border border-line p-3 text-sm">
+        <p role="status" className="vs-box p-3 text-sm">
           {notice}
         </p>
       )}
@@ -72,7 +72,7 @@ export function MyReviews({ order }: { order?: string }) {
         ) : (
           <ul className="space-y-4">
             {pending.map((p) => (
-              <li key={p.itemId} className="space-y-3 rounded-lg border border-line p-4" data-testid="pending-item">
+              <li key={p.itemId} className="space-y-3 vs-card p-4" data-testid="pending-item">
                 <div className="flex gap-4">
                   {p.image && (
                     // eslint-disable-next-line @next/next/no-img-element -- 订单快照图片
@@ -122,7 +122,7 @@ export function MyReviews({ order }: { order?: string }) {
         ) : (
           <ul className="space-y-4">
             {mine.map((r) => (
-              <li key={r.reviewId} className="space-y-2 rounded-lg border border-line p-4 text-sm" data-testid="my-review">
+              <li key={r.reviewId} className="space-y-2 vs-card p-4 text-sm" data-testid="my-review">
                 <p className="font-medium">
                   {r.title}
                   {r.followUp && <span className="ml-2 text-ink-muted">{t("followUp")}</span>}
@@ -284,7 +284,7 @@ export function ReviewForm({
       <label className="block text-sm font-medium">
         {followUp ? t("yourFollowUp") : t("yourReview")}
         <textarea
-          className="mt-1 block w-full rounded border border-line p-2"
+          className="mt-1 block w-full vs-field"
           rows={5}
           maxLength={4000}
           value={content}

@@ -43,7 +43,7 @@ export function ReturnsView() {
       ) : (
         <ul className="space-y-3">
           {(page.items ?? []).map((s) => (
-            <li key={s.aftersaleNo} className="rounded-lg border border-line p-4 text-sm">
+            <li key={s.aftersaleNo} className="vs-card p-4 text-sm">
               <div className="flex flex-wrap justify-between gap-2">
                 <span className="font-semibold">{codeText(ta, "status", s.status)}</span>
                 <span className="text-ink-muted">
@@ -238,13 +238,13 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
       </section>
       {actions.has("SUBMIT_RETURN") && (ship?.method === "BUYER_SELF" || !!ship?.labelIssue) && (
         <section aria-label={t("shipItYourself")} className="flex flex-wrap items-end gap-2 text-sm">
-          <label className="flex flex-col gap-1">{t("carrier")}<select aria-label={t("carrier")} value={carrier} onChange={(e) => setCarrier(e.target.value)} className="rounded border border-line p-2">
+          <label className="flex flex-col gap-1">{t("carrier")}<select aria-label={t("carrier")} value={carrier} onChange={(e) => setCarrier(e.target.value)} className="vs-box p-2">
               {carriers.map((c) => (
                 <option key={c.code} value={c.code}>{c.name}</option>
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1">{t("trackingNumber")}<input aria-label={t("trackingNumber")} value={tracking} onChange={(e) => setTracking(e.target.value)} className="rounded border border-line p-2" />
+          <label className="flex flex-col gap-1">{t("trackingNumber")}<input aria-label={t("trackingNumber")} value={tracking} onChange={(e) => setTracking(e.target.value)} className="vs-box p-2" />
           </label>
           <Button loading={busy} onClick={() => run(() => aftersaleApi.submitTracking(aftersaleNo, carrier, tracking), t("trackingSubmitted"))}>{t("submitTracking")}</Button>
         </section>

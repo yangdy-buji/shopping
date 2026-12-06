@@ -86,7 +86,7 @@ export function InvoicePanel({
   return (
     <section
       aria-labelledby="invoice-h"
-      className="space-y-3 rounded-lg border border-line p-4"
+      className="space-y-3 vs-card p-4"
       data-testid="invoice-panel"
     >
       <h2 id="invoice-h" className="font-semibold">
@@ -378,7 +378,7 @@ export function MyInvoices() {
           {items.map((v) => (
             <li
               key={v.orderNo}
-              className="space-y-1 rounded-lg border border-line p-4"
+              className="space-y-1 vs-card p-4"
             >
               <Link
                 className="text-sm font-medium underline"

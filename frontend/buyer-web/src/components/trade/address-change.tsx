@@ -125,7 +125,7 @@ export function AddressChangePanel({
 
   const refund = preview?.refundAmount;
   return (
-    <section aria-label={t("changeShippingAddress")} className="space-y-3 rounded-lg border border-line p-4">
+    <section aria-label={t("changeShippingAddress")} className="space-y-3 vs-card p-4">
       <h2 className="font-semibold">{t("changeShippingAddress")}</h2>
       <p className="text-sm text-ink-muted">{t("theNewAddressAppliesTo")}</p>
       {addresses === null && !error && <p className="text-sm">{t("loadingAddresses")}</p>}

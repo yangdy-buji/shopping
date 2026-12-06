@@ -59,7 +59,7 @@ export function MessageCenter() {
           {unreadOnly ? t("youHaveNoUnreadMessages") : t("youHaveNoMessagesYet")}
         </p>
       ) : (
-        <ul className="divide-y divide-line rounded-lg border border-line" aria-label={t("messages")}>
+        <ul className="divide-y divide-line vs-card" aria-label={t("messages")}>
           {items.map((m) => {
             const link = safeLink(m.link);
             return (

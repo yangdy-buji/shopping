@@ -11,6 +11,7 @@ import { AttrSelects, type AttrChoice } from "@/components/trade/line-attr-edito
 import { ServiceOptionsCard } from "@/components/services/services";
 import { limitText, maxQuantity, usePurchaseLimit } from "./buy-box-estimates";
 import { useTranslations } from "next-intl";
+import { TRUST_ICONS, TrustIcon } from "@/components/site/trust-icon";
 import { useSiteParams } from "@/components/site/site-params";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 
@@ -172,8 +173,13 @@ export function AddToCart({
       </div>
       <Button className="h-14 w-full text-[17px]" variant="secondary" loading={busy === "buy"} disabled={busy !== null || reached || blocked} onClick={buyNow}>{t("buyNow")}</Button>
       {message && (
-        <p role="status" className="text-sm">
-          {message} <a className="text-brand-600 underline" href="/cart">{t("viewCart")}</a>
+        // 加购成功提示做成醒目的确认条，并给出去购物车的按钮（走查 2026-12-06：原来只是一行小字，容易漏看）
+        <p role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[var(--radius-control)] bg-brand-50 px-4 py-3 text-[15px] font-semibold text-brand-700" data-testid="added-to-cart">
+          <span className="flex items-center gap-2">
+            <TrustIcon d={TRUST_ICONS.check} size={20} />
+            {message}
+          </span>
+          <a className="inline-flex min-h-9 items-center rounded-full bg-brand-600 px-4 text-sm font-bold text-white hover:bg-brand-700 hover:no-underline" href="/cart">{t("viewCart")}</a>
         </p>
       )}
     </div>

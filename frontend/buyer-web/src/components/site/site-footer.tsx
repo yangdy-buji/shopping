@@ -67,14 +67,29 @@ export function SiteFooter({ legalPages, info = {}, site = DEFAULT_SITE_PARAMS }
                 {/* 帮助中心始终可见（买家端页脚；变更 iteration-5 #243） */}
                 <Link href="/help" className={LINK}>{t("helpCenter")}</Link>
               </li>
-              <li>
-                <Link href="/orders" className={LINK}>{t("trackAnOrder")}</Link>
-              </li>
               {help.map((l) => (
                 <li key={l.href}>
                   <Link href={l.href} className={LINK}>{tl(`links.${l.key}`)}</Link>
                 </li>
               ))}
+            </ul>
+          </div>
+          {/* 第四栏：账户入口（走查 2026-12-06：四栏网格原来只用了三栏，右侧空着） */}
+          <div className="flex flex-col gap-2.5 text-sm">
+            <h2 className="text-[15px] font-bold text-white">{t("account")}</h2>
+            <ul className="flex flex-col gap-2.5">
+              <li>
+                <Link href="/account" className={LINK}>{t("yourAccount")}</Link>
+              </li>
+              <li>
+                <Link href="/orders" className={LINK}>{t("trackAnOrder")}</Link>
+              </li>
+              <li>
+                <Link href="/account/favorites" className={LINK}>{t("savedItems")}</Link>
+              </li>
+              <li>
+                <Link href="/coupons" className={LINK}>{t("coupons")}</Link>
+              </li>
             </ul>
           </div>
         </div>

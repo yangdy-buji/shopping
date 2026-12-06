@@ -31,7 +31,7 @@ export function AttrSelects({
         <label key={c.code} className="flex flex-wrap items-center gap-2 text-sm">
           <span>{c.label}</span>
           <select
-            className="max-w-full rounded border border-line px-2 py-1"
+            className="max-w-full vs-field"
             aria-label={`${labelPrefix}${c.label}`}
             value={values[c.code ?? ""] ?? ""}
             onChange={(e) => {
@@ -87,7 +87,7 @@ export function LineAttrEditor({
     );
   }
   return (
-    <div className="space-y-2 rounded border border-line p-2" role="group" aria-label={t("optionsFor", { title: title ?? t("thisItem") })}>
+    <div className="space-y-2 vs-box p-2" role="group" aria-label={t("optionsFor", { title: title ?? t("thisItem") })}>
       {needsAttention && (
         <p role="alert" className="text-sm font-medium text-danger-600">{t("pleaseSelectOptions")}</p>
       )}

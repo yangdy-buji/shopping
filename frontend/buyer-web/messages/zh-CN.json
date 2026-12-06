@@ -378,7 +378,10 @@
     "accountNav": {
       "signIn": "登录",
       "hi": "你好，{displayName}",
-      "signOut": "退出登录"
+      "signOut": "退出登录",
+      "yourOrders": "我的订单",
+      "yourAccount": "我的账号",
+      "savedItems": "我的收藏"
     },
     "accountOverview": {
       "yourAccount": "我的账号",
@@ -413,7 +416,11 @@
       "signedIn": "登录于 ",
       "signOut": "退出",
       "signOutOfAllDevices": "退出所有设备",
-      "yourInvoices": "我的发票"
+      "yourInvoices": "我的发票",
+      "orders": "订单",
+      "yourOrders": "我的订单",
+      "returnsAndRefunds": "退货与退款",
+      "signOutThisDevice": "退出当前浏览器"
     },
     "addressBook": {
       "yourAddresses": "收货地址",
@@ -1336,7 +1343,11 @@
       "icpNo": "ICP 备案号",
       "psbNo": "公安备案号",
       "serviceHotline": "客服电话 {phone}",
-      "serviceHours": "服务时间 {hours}"
+      "serviceHours": "服务时间 {hours}",
+      "account": "我的",
+      "yourAccount": "我的账号",
+      "savedItems": "我的收藏",
+      "coupons": "领券中心"
     },
     "announcementBar": {
       "returns": "{days} 天无理由退货",
@@ -1447,7 +1458,6 @@
       "shippingMethod": "配送方式",
       "expedited": "加急",
       "standard": "标准",
-      "shipping2": "运费：<moneyText></moneyText>",
       "arrives": "预计 {earliest} – {latest} 送达",
       "promoCode": "优惠码",
       "apply": "使用",

@@ -62,7 +62,7 @@ export function ContactSupportForm({ orderNo }: { orderNo?: string }) {
       {orderNo && <p className="text-sm">{tr("order", { orderNo })}</p>}
       <div className="flex flex-col gap-1">
         <label htmlFor="cs-type" className="text-sm font-medium">{tr("whatDoYouNeedHelp")}</label>
-        <select id="cs-type" className="rounded border border-line p-2" value={subType} onChange={(e) => setSubType(e.target.value)}>
+        <select id="cs-type" className="vs-field" value={subType} onChange={(e) => setSubType(e.target.value)}>
           {INQUIRY_TYPES.map((type) => (
             <option key={type} value={type}>
               {tc(`inquiryTypes.${type}`)}
@@ -75,7 +75,7 @@ export function ContactSupportForm({ orderNo }: { orderNo?: string }) {
         <label htmlFor="cs-content" className="text-sm font-medium">{tr("message")}</label>
         <textarea
           id="cs-content"
-          className="rounded border border-line p-2"
+          className="vs-field"
           rows={5}
           maxLength={2000}
           value={content}
@@ -114,7 +114,7 @@ export function MyCases() {
       {(data.items ?? []).length === 0 ? (
         <EmptyState title={tr("noSupportRequests")} description={tr("questionsAboutAnOrderWere")} action={{ label: tr("contactUs"), href: "/account/cases/new" }} />
       ) : (
-        <ul className="divide-y divide-line rounded-lg border border-line">
+        <ul className="divide-y divide-line vs-card">
           {(data.items ?? []).map((c) => (
             <li key={c.caseNo} className="flex items-center justify-between p-4">
               <div>
@@ -193,7 +193,7 @@ export function CaseDetailView({ caseNo }: { caseNo: string }) {
         {data.resolutionSummary && <p className="mt-2">{tr("resolution", { resolutionSummary: data.resolutionSummary })}</p>}
       </div>
       {data.complaint && (
-        <section aria-labelledby="complaint-h" className="space-y-1 rounded-lg border border-line p-4 text-sm">
+        <section aria-labelledby="complaint-h" className="space-y-1 vs-card p-4 text-sm">
           <h2 id="complaint-h" className="font-semibold">{tr("yourComplaint")}</h2>
           <p>{data.complaint.description}</p>
           {(data.complaint.evidenceUrls ?? []).length > 0 && (
@@ -210,7 +210,7 @@ export function CaseDetailView({ caseNo }: { caseNo: string }) {
         {(data.messages ?? [])
           .filter((m) => m.content)
           .map((m, i) => (
-            <li key={i} className={m.fromSupport ? "rounded-lg bg-surface-muted p-3" : "rounded-lg border border-line p-3"}>
+            <li key={i} className={m.fromSupport ? "rounded-lg bg-surface-muted p-3" : "vs-card p-3"}>
               <p className="text-xs text-ink-muted">
                 {m.fromSupport ? tr("customerService") : tr("you")} · {dateText(m.at, locale)}
               </p>
@@ -226,7 +226,7 @@ export function CaseDetailView({ caseNo }: { caseNo: string }) {
       {can("REPLY") && (
         <div className="space-y-2">
           <label htmlFor="cs-reply" className="text-sm font-medium">{tr("addAReply")}</label>
-          <textarea id="cs-reply" className="w-full rounded border border-line p-2" rows={3} maxLength={2000} value={reply} onChange={(e) => setReply(e.target.value)} />
+          <textarea id="cs-reply" className="w-full vs-field" rows={3} maxLength={2000} value={reply} onChange={(e) => setReply(e.target.value)} />
           <Button
             loading={busy}
             disabled={!reply.trim()}
@@ -242,7 +242,7 @@ export function CaseDetailView({ caseNo }: { caseNo: string }) {
       {can("RATE") && (
         <div className="space-y-2">
           <label htmlFor="cs-score" className="text-sm font-medium">{tr("howDidWeDo")}</label>
-          <select id="cs-score" className="rounded border border-line p-2" value={score} onChange={(e) => setScore(Number(e.target.value))}>
+          <select id="cs-score" className="vs-field" value={score} onChange={(e) => setScore(Number(e.target.value))}>
             {[5, 4, 3, 2, 1].map((n) => (
               <option key={n} value={n}>
                 {tr("star", { n: String(n) })}{n > 1 ? "s" : ""}
@@ -298,7 +298,7 @@ function CompensationList({ items, onChanged }: { items: CaseCompensation[]; onC
           {notice}
         </p>
       )}
-      <ul className="divide-y divide-line rounded-lg border border-line">
+      <ul className="divide-y divide-line vs-card">
         {items.map((c) => (
           <li key={c.compensationNo} className="flex items-center justify-between p-4">
             <span>{compensationText(c, tc, locale)}</span>

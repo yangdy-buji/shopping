@@ -164,7 +164,7 @@ function RightsRequestForm() {
           </select>
         </div>
         {type === "DELETE" && (
-          <p role="note" className="rounded border border-line p-3 text-sm" data-testid="delete-goes-to-close">{tr.rich("deletingYourPersonalInformationCloses", { link: (chunks) => <Link className="text-brand-600 underline" href="/account/close">{chunks}</Link> })}</p>
+          <p role="note" className="vs-box p-3 text-sm" data-testid="delete-goes-to-close">{tr.rich("deletingYourPersonalInformationCloses", { link: (chunks) => <Link className="text-brand-600 underline" href="/account/close">{chunks}</Link> })}</p>
         )}
         <p id="rights-note" className="text-sm text-ink-muted">{tr("weMayKeepRecordsWe")}</p>
         <Button type="submit" loading={busy} disabled={type === "DELETE"}>{tr("submitRequest")}</Button>
@@ -177,7 +177,7 @@ function RightsRequestForm() {
       {items && items.length > 0 && (
         <div className="space-y-2">
           <h3 className="font-semibold">{tr("yourRequests")}</h3>
-          <ul className="divide-y divide-line rounded border border-line">
+          <ul className="divide-y divide-line vs-box">
             {items.map((i) => (
               <li key={i.requestNo} className="flex flex-wrap justify-between gap-2 px-3 py-2 text-sm">
                 <span>

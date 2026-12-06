@@ -29,7 +29,7 @@ import { PayPalButton } from "./paypal-button";
 import { CardMinimumNotice, MethodTabs, type PayWith } from "./method-tabs";
 import { cardOffered, qrCodeOf, wechatMethodBody, wechatOffered, WechatPayNote, WechatQrPanel } from "./wechat-pay";
 import { alipayMethodBody, alipayOffered, AlipayNote, browser, redirectOf } from "./alipay";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 interface Summary {
   itemAmount?: MoneyData;
@@ -286,10 +286,10 @@ export function CheckoutView({ sid }: { sid: string }) {
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8">
       <div className="space-y-6">
         {notice && (
-          <p role="alert" className="rounded border border-line p-3 text-sm">
+          <p role="alert" className="vs-box p-3 text-sm">
             {notice}
           </p>
         )}
@@ -302,8 +302,8 @@ export function CheckoutView({ sid }: { sid: string }) {
         <CouponSection component={page.components?.["coupon"]} apply={apply} />
         <PromoSection component={page.components?.["promoCode"]} apply={apply} />
         <GiftSection component={page.components?.["giftOptions"]} apply={apply} />
-        <section aria-labelledby="payment-heading" className="space-y-3 rounded-lg border border-line p-4">
-          <h2 id="payment-heading" className="font-semibold">{t("payment")}</h2>
+        <section aria-labelledby="payment-heading" className="space-y-3 vs-card p-4 md:p-6">
+          <h2 id="payment-heading" className="text-lg font-bold">{t("payment")}</h2>
           {noPaymentNeeded ? (
             <p className="text-sm" data-testid="no-payment-needed">{t("noPaymentNeeded")}</p>
           ) : (
@@ -327,9 +327,9 @@ export function CheckoutView({ sid }: { sid: string }) {
           )}
         </section>
       </div>
-      <aside aria-label={t("orderSummary")} className="h-fit space-y-3 rounded-lg border border-line p-4">
-        <h2 className="text-lg font-semibold">{t("orderSummary")}</h2>
-        <dl className="space-y-1 text-sm">
+      <aside aria-label={t("orderSummary")} className="h-fit space-y-4 vs-card p-5 md:p-6 lg:sticky lg:top-4">
+        <h2 className="text-xl font-bold">{t("orderSummary")}</h2>
+        <dl className="space-y-2 text-[15px]">
           <Row label={t("items")} value={summary.itemAmount} />
           {summary.orderPromo && summary.orderPromo.amount !== "0.00" && <Row label={t("promotions")} value={summary.orderPromo} negative />}
           {summary.coupon && summary.coupon.amount !== "0.00" && <Row label={t("coupons")} value={summary.coupon} negative />}
@@ -337,7 +337,7 @@ export function CheckoutView({ sid }: { sid: string }) {
           {summary.shippingDiscount && summary.shippingDiscount.amount !== "0.00" && <Row label={t("shippingDiscount")} value={summary.shippingDiscount} negative />}
           <Row label={t("salesTax")} value={summary.tax} />
           {summary.regulatoryFee && summary.regulatoryFee.amount !== "0.00" && <Row label={t("stateFees")} value={summary.regulatoryFee} />}
-          <div className="flex justify-between border-t border-line pt-2 text-base font-semibold">
+          <div className="flex items-baseline justify-between border-t border-line pt-3 text-lg font-bold">
             <dt>{t("orderTotal")}</dt>
             <dd data-testid="pay-amount"><MoneyText value={summary.payAmount} /></dd>
           </div>
@@ -349,7 +349,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         {challenge.widget}
         {noPaymentNeeded ? (
           <Button
-            className="w-full"
+            className="h-13 w-full text-base"
             disabled={!bar.submittable || (challenge.required && !challenge.token)}
             loading={paying}
             onClick={placeOrder}
@@ -364,17 +364,17 @@ export function CheckoutView({ sid }: { sid: string }) {
           />
         ) : (method === "WECHAT_PAY" && wechat) || (method === "ALIPAY" && alipay) ? (
           <Button
-            className="w-full"
+            className="h-13 w-full text-base"
             disabled={!bar.submittable || (challenge.required && !challenge.token)}
             loading={paying}
             onClick={() => payInChannel(method === "ALIPAY" ? alipayMethodBody() : wechatMethodBody())}
           >{t("pay")}</Button>
         ) : noCard ? (
           // 卡不可用且 PayPal 未就绪（未配置或加载中）：不能付款，原因见支付区说明
-          <Button className="w-full" disabled>{t("pay")}</Button>
+          <Button className="h-13 w-full text-base" disabled>{t("pay")}</Button>
         ) : (
           <Button
-            className="w-full"
+            className="h-13 w-full text-base"
             disabled={!bar.submittable || !publishableKey() || (challenge.required && !challenge.token)}
             loading={paying}
             onClick={pay}
@@ -406,10 +406,10 @@ function AddressSection({ component, apply }: { component: PageComponent | undef
     accountApi.addresses().then(setAddresses, () => setAddresses([]));
   }, []);
   return (
-    <section aria-labelledby="address-heading" className="space-y-3 rounded-lg border border-line p-4">
-      <h2 id="address-heading" className="font-semibold">{t("shippingAddress")}</h2>
+    <section aria-labelledby="address-heading" className="space-y-3 vs-card p-4 md:p-6">
+      <h2 id="address-heading" className="text-lg font-bold">{t("shippingAddress")}</h2>
       {d.shipTo ? (
-        <p className="text-sm" data-testid="ship-to">
+        <p className="text-[15px] font-medium leading-relaxed" data-testid="ship-to">
           {d.shipTo.country === "CN"
             ? formatAddressWithName({ ...d.shipTo, receiverName: d.shipTo.name, region: d.shipTo.state, postalCode: d.shipTo.zip })
             : `${d.shipTo.name}, ${d.shipTo.line1}, ${d.shipTo.city}, ${d.shipTo.state} ${d.shipTo.zip}`}
@@ -417,11 +417,12 @@ function AddressSection({ component, apply }: { component: PageComponent | undef
       ) : (
         <p className="text-sm text-danger-600">{t("pleaseAddAShippingAddress")}</p>
       )}
-      {action && addresses && addresses.length > 0 && (
+      {/* 只有一个地址且已选中时不再重复显示下拉框（走查 2026-12-06：同一地址上下出现两遍） */}
+      {action && addresses && addresses.length > 0 && !(addresses.length === 1 && String(addresses[0]?.id) === String(d.addressId ?? "")) && (
         <label className="block text-sm">
-          <span className="text-ink-muted">{t("shipTo")}</span>
+          <span className="font-medium text-ink-muted">{t("shipTo")}</span>
           <select
-            className="mt-1 w-full rounded border border-line px-2 py-1"
+            className="mt-1 w-full vs-field"
             value={d.addressId ?? ""}
             onChange={(e) => apply([toAction(action, { addressId: e.target.value })])}
           >
@@ -444,7 +445,7 @@ function AddressSection({ component, apply }: { component: PageComponent | undef
           }}
         />
       ) : (
-        <Button variant="ghost" onClick={() => setAdding(true)}>{t("addANewAddress")}</Button>
+        <Button variant="secondary" onClick={() => setAdding(true)}>{t("addANewAddress")}</Button>
       )}
     </section>
   );
@@ -492,9 +493,9 @@ function GroupSection({
   const shipping = items.find((c) => c.type === "shipping");
   const note = items.find((c) => c.id?.startsWith("note:"));
   return (
-    <section className="space-y-3 rounded-lg border border-line p-4" aria-label={t("shipmentOf", { index: String(index), total: String(total) })}>
+    <section className="space-y-3 vs-card p-4 md:p-6" aria-label={t("shipmentOf", { index: String(index), total: String(total) })}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-semibold">
+        <h2 className="text-lg font-bold">
           {total > 1 ? t("shipmentOf", { index: String(index), total: String(total) }) : t("items")} · {d.shopName ?? t("storeName")}
         </h2>
         <span className="text-sm text-ink-muted">
@@ -503,7 +504,7 @@ function GroupSection({
         </span>
       </div>
       {hints.map((h) => (
-        <p key={h.text} className="rounded bg-surface-muted px-3 py-2 text-sm" data-testid="shipping-hint">
+        <p key={h.text} className="rounded-[var(--radius-control)] bg-brand-50 px-4 py-2.5 text-sm font-medium" data-testid="shipping-hint">
           {h.text}{" "}
           {/* 有活动 id 时直达活动商品（变更 iteration-5 #760），旧报价没有 id 时回购物车 */}
           <Link className="text-brand-600 underline" href={qualifyingItemsHref(h) ?? "/cart"}>
@@ -529,10 +530,10 @@ function CheckoutLine({ page, line, apply }: { page: PageView; line: PageCompone
   const remove = findAction(line, "REMOVE_LINE");
   const attrs = findAction(line, "CHANGE_LINE_ATTRS");
   return (
-    <div className="flex gap-3 border-t border-line pt-3">
+    <div className="flex gap-3 border-t border-line pt-4 md:gap-4">
       {/* 商品图来自对象存储，尺寸固定，不经 next/image */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {d.image && <img src={d.image} alt="" width={64} height={64} className="h-16 w-16 shrink-0 rounded object-cover" />}
+      {d.image && <img src={d.image} alt="" width={80} height={80} className="h-20 w-20 shrink-0 rounded-[var(--radius-control)] bg-line object-cover" />}
       <div className="min-w-0 flex-1 space-y-1">
         <p className="font-medium">{d.title}</p>
         {d.saleAttrs && d.saleAttrs.length > 0 && <p className="text-sm text-ink-muted">{d.saleAttrs.join(" · ")}</p>}
@@ -571,33 +572,55 @@ function CheckoutLine({ page, line, apply }: { page: PageView; line: PageCompone
         </div>
       </div>
       {/* 行展示税前金额（单价 × 数量）；运费、优惠、税在订单摘要（变更 iteration-5 #698） */}
-      <p className="shrink-0 font-medium"><MoneyText value={d.itemAmount ?? d.payAmount} /></p>
+      <p className="shrink-0 text-base font-bold"><MoneyText value={d.itemAmount ?? d.payAmount} /></p>
     </div>
   );
+}
+
+/** 业务日（yyyy-MM-dd）显示成 “Fri, Dec 11”；按 UTC 解析，避免浏览器时区把日期挪一天。解析不了时原样返回。 */
+export function shortDate(day: string, locale: string): string {
+  const [y, m, dd] = day.split("-").map(Number);
+  if (!y || !m || !dd) return day;
+  const d = new Date(Date.UTC(y, m - 1, dd));
+  return d.toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 function ShippingChoice({ component, apply }: { component: PageComponent; apply: (a: Action[]) => Promise<unknown> }) {
   const t = useTranslations("trade.checkoutView");
   const d = data<{ options?: string[]; method?: string; freight?: MoneyData; estimate?: { earliest: string; latest: string } }>(component);
   const action = findAction(component, "SET_SHIPPING");
+  const locale = useLocale();
   return (
-    <fieldset className="space-y-1 text-sm">
-      <legend className="font-medium">{t("shippingMethod")}</legend>
-      {(d.options ?? []).map((o) => (
-        <label key={o} className="flex items-center gap-2">
-          <input
-            type="radio"
-            name={component.id}
-            checked={d.method === o}
-            disabled={!action}
-            onChange={() => action && apply([toAction(action, { method: o })])}
-          />
-          {o === "EXPEDITED" ? t("expedited") : t("standard")}
-        </label>
-      ))}
-      <p>{t.rich("shipping2", { moneyText: () => <MoneyText value={d.freight} /> })}
-        {d.estimate && <span className="ml-2 text-ink-muted">{t("arrives", { earliest: d.estimate.earliest, latest: d.estimate.latest })}</span>}
-      </p>
+    <fieldset className="space-y-2 text-sm">
+      <legend className="pb-1 text-[15px] font-semibold">{t("shippingMethod")}</legend>
+      {/* 每种配送方式一张可点的卡片；选中的那张显示运费与预计送达（后端只给当前所选方式的运费与时效） */}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(d.options ?? []).map((o) => {
+          const selected = d.method === o;
+          return (
+            <label
+              key={o}
+              className={`flex cursor-pointer items-start gap-3 rounded-[var(--radius-control)] border p-3.5 ${selected ? "border-brand-600 bg-brand-50" : "border-line-strong bg-surface hover:border-ink-muted"}`}
+            >
+              <input
+                type="radio"
+                className="mt-0.5"
+                name={component.id}
+                checked={selected}
+                disabled={!action}
+                onChange={() => action && apply([toAction(action, { method: o })])}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold">{o === "EXPEDITED" ? t("expedited") : t("standard")}</span>
+                {selected && d.estimate && (
+                  <span className="block text-ink-muted">{t("arrives", { earliest: shortDate(d.estimate.earliest, locale), latest: shortDate(d.estimate.latest, locale) })}</span>
+                )}
+              </span>
+              {selected && <span className="shrink-0 font-bold"><MoneyText value={d.freight} /></span>}
+            </label>
+          );
+        })}
+      </div>
     </fieldset>
   );
 }
@@ -609,12 +632,12 @@ function PromoSection({ component, apply }: { component: PageComponent | undefin
   const d = data<{ codes?: { code: string; valid: boolean; message?: string }[] }>(component);
   if (!component) return null;
   return (
-    <section aria-labelledby="promo-heading" className="space-y-2 rounded-lg border border-line p-4">
-      <h2 id="promo-heading" className="font-semibold">{t("promoCode")}</h2>
+    <section aria-labelledby="promo-heading" className="space-y-2 vs-card p-4 md:p-6">
+      <h2 id="promo-heading" className="text-lg font-bold">{t("promoCode")}</h2>
       <div className="flex gap-2">
         <input
           aria-label={t("promoCode")}
-          className="flex-1 rounded border border-line px-2 py-1"
+          className="flex-1 vs-field"
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
@@ -647,8 +670,8 @@ function GiftSection({ component, apply }: { component: PageComponent | undefine
   const message = component?.actions?.find((a) => a.fixedParams?.path === "orderAttrs.plat.gift_message");
   if (!component || !flag) return null;
   return (
-    <section className="space-y-2 rounded-lg border border-line p-4">
-      <label className="flex items-center gap-2 text-sm">
+    <section className="space-y-2 vs-card p-4 md:p-6">
+      <label className="flex cursor-pointer items-center gap-3 text-[15px]">
         <input
           type="checkbox"
           checked={gift}

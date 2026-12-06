@@ -13,6 +13,11 @@ import { ProfileForm } from "./profile-form";
 import { SocialIdentities } from "./social-identities";
 import { useTranslations } from "next-intl";
 
+const CARD = "vs-card p-5";
+const CARD_TITLE = "text-lg font-bold";
+const LINKS = "mt-2 flex flex-col";
+const LINK = "inline-flex min-h-9 items-center font-medium text-brand-600 hover:text-brand-700 hover:underline";
+
 /** 账号概览：资料（显示名）、地址、券、客服、消息、改邮箱 / 隐私选择 / 注销入口、登录设备列表与远程登出、登出全部设备。 */
 export function AccountOverview() {
   const t = useTranslations("account.accountOverview");
@@ -25,75 +30,101 @@ export function AccountOverview() {
     load();
   }, []);
 
+  const leave = () => {
+    notifySessionChanged();
+    notifyCartChanged();
+    router.push("/login");
+  };
+
   if (error) return <ErrorState error={error} onRetry={load} />;
   if (!sessions) return <PageSkeleton />;
   return (
-    <div className="space-y-8">
-      <h1 className="text-2xl font-semibold">{t("yourAccount")}</h1>
-      <section aria-labelledby="profile-h" className="space-y-2">
-        <h2 id="profile-h" className="text-lg font-semibold">{t("profile")}</h2>
-        <ProfileForm />
-      </section>
-      <section aria-labelledby="addr-h" className="space-y-2">
-        <h2 id="addr-h" className="text-lg font-semibold">{t("addresses")}</h2>
-        <a href="/account/addresses" className="underline">{t("manageYourAddresses")}</a>
-      </section>
-      <section aria-labelledby="pm-h" className="space-y-2">
-        <h2 id="pm-h" className="text-lg font-semibold">{t("paymentMethods")}</h2>
-        <a href="/account/payment-methods" className="underline">{t("manageSavedCards")}</a>
-      </section>
-      <section aria-labelledby="saved-h" className="space-y-2">
-        <h2 id="saved-h" className="text-lg font-semibold">{t("favoritesRecentlyViewed")}</h2>
-        <Link href="/account/favorites" className="underline">{t("yourFavoritesBackInStock")}</Link>
-      </section>
-      <section aria-labelledby="voucher-h" className="space-y-2">
-        <h2 id="voucher-h" className="text-lg font-semibold">{t("vouchersDigitalCodes")}</h2>
-        {chinaSite && (
-          <>
-            <Link href="/account/invoices" className="underline">{t("yourInvoices")}</Link>{" · "}
-          </>
-        )}
-        <Link href="/account/vouchers" className="underline">{t("yourVouchers")}</Link>{" "}
-        ·{" "}
-        <Link href="/account/codes" className="underline">{t("yourDigitalCodes")}</Link>
-      </section>
-      <section aria-labelledby="coupon-h" className="space-y-2">
-        <h2 id="coupon-h" className="text-lg font-semibold">{t("coupons")}</h2>
-        <a href="/account/coupons" className="underline">{t("viewYourCoupons")}</a>{" "}
-        ·{" "}
-        <a href="/coupons" className="underline">{t("couponCenter")}</a>
-      </section>
-      <section aria-labelledby="cs-h" className="space-y-2">
-        <h2 id="cs-h" className="text-lg font-semibold">{t("customerService")}</h2>
-        <Link href="/account/cases" className="underline">{t("yourSupportRequests")}</Link>{" "}
-        ·{" "}
-        <Link href="/account/cases/new" className="underline">{t("contactUs")}</Link>
-      </section>
-      <section aria-labelledby="rev-h" className="space-y-2">
-        <h2 id="rev-h" className="text-lg font-semibold">{t("reviews")}</h2>
-        <Link href="/account/reviews" className="underline">{t("reviewYourPurchases")}</Link>
-      </section>
-      <section aria-labelledby="msg-h" className="space-y-2">
-        <h2 id="msg-h" className="text-lg font-semibold">{t("messages")}</h2>
-        <Link href="/account/messages" className="underline">{t("yourMessages")}</Link> ·{" "}
-        <Link href="/account/recalls" className="underline">{t("recalledItems")}</Link>
-      </section>
-      <section aria-labelledby="sec-h" className="space-y-2">
-        <h2 id="sec-h" className="text-lg font-semibold">{t("signInAndPrivacy")}</h2>
-        <SocialIdentities />
-        <Link href="/account/email" className="underline">{t("changeYourEmail")}</Link>{" "}
-        ·{" "}
-        <Link href="/account/notifications" className="underline">{t("emailPreferences")}</Link>{" "}
-        ·{" "}
-        <Link href="/privacy-choices" className="underline">{t("yourPrivacyChoices")}</Link>{" "}
-        ·{" "}
-        <Link href="/account/close" className="underline">{t("closeYourAccount")}</Link>
-      </section>
-      <section aria-labelledby="dev-h" className="space-y-3">
-        <h2 id="dev-h" className="text-lg font-semibold">{t("signedInDevices")}</h2>
-        <ul className="divide-y divide-line rounded-lg border border-line">
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold md:text-[28px]">{t("yourAccount")}</h1>
+      {/* 账户首页（走查 2026-12-06）：入口排成卡片，订单放在第一位；此前是一长串下划线链接，而且没有订单入口 */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <section aria-labelledby="orders-h" className={CARD}>
+          <h2 id="orders-h" className={CARD_TITLE}>{t("orders")}</h2>
+          <ul className={LINKS}>
+            <li><Link href="/orders" className={LINK}>{t("yourOrders")}</Link></li>
+            <li><Link href="/returns" className={LINK}>{t("returnsAndRefunds")}</Link></li>
+          </ul>
+        </section>
+        <section aria-labelledby="addr-h" className={CARD}>
+          <h2 id="addr-h" className={CARD_TITLE}>{t("addresses")}</h2>
+          <ul className={LINKS}>
+            <li><a href="/account/addresses" className={LINK}>{t("manageYourAddresses")}</a></li>
+          </ul>
+        </section>
+        <section aria-labelledby="pm-h" className={CARD}>
+          <h2 id="pm-h" className={CARD_TITLE}>{t("paymentMethods")}</h2>
+          <ul className={LINKS}>
+            <li><a href="/account/payment-methods" className={LINK}>{t("manageSavedCards")}</a></li>
+          </ul>
+        </section>
+        <section aria-labelledby="saved-h" className={CARD}>
+          <h2 id="saved-h" className={CARD_TITLE}>{t("favoritesRecentlyViewed")}</h2>
+          <ul className={LINKS}>
+            <li><Link href="/account/favorites" className={LINK}>{t("yourFavoritesBackInStock")}</Link></li>
+          </ul>
+        </section>
+        <section aria-labelledby="coupon-h" className={CARD}>
+          <h2 id="coupon-h" className={CARD_TITLE}>{t("coupons")}</h2>
+          <ul className={LINKS}>
+            <li><a href="/account/coupons" className={LINK}>{t("viewYourCoupons")}</a></li>
+            <li><a href="/coupons" className={LINK}>{t("couponCenter")}</a></li>
+          </ul>
+        </section>
+        <section aria-labelledby="voucher-h" className={CARD}>
+          <h2 id="voucher-h" className={CARD_TITLE}>{t("vouchersDigitalCodes")}</h2>
+          <ul className={LINKS}>
+            {chinaSite && <li><Link href="/account/invoices" className={LINK}>{t("yourInvoices")}</Link></li>}
+            <li><Link href="/account/vouchers" className={LINK}>{t("yourVouchers")}</Link></li>
+            <li><Link href="/account/codes" className={LINK}>{t("yourDigitalCodes")}</Link></li>
+          </ul>
+        </section>
+        <section aria-labelledby="cs-h" className={CARD}>
+          <h2 id="cs-h" className={CARD_TITLE}>{t("customerService")}</h2>
+          <ul className={LINKS}>
+            <li><Link href="/account/cases" className={LINK}>{t("yourSupportRequests")}</Link></li>
+            <li><Link href="/account/cases/new" className={LINK}>{t("contactUs")}</Link></li>
+          </ul>
+        </section>
+        <section aria-labelledby="rev-h" className={CARD}>
+          <h2 id="rev-h" className={CARD_TITLE}>{t("reviews")}</h2>
+          <ul className={LINKS}>
+            <li><Link href="/account/reviews" className={LINK}>{t("reviewYourPurchases")}</Link></li>
+          </ul>
+        </section>
+        <section aria-labelledby="msg-h" className={CARD}>
+          <h2 id="msg-h" className={CARD_TITLE}>{t("messages")}</h2>
+          <ul className={LINKS}>
+            <li><Link href="/account/messages" className={LINK}>{t("yourMessages")}</Link></li>
+            <li><Link href="/account/recalls" className={LINK}>{t("recalledItems")}</Link></li>
+          </ul>
+        </section>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section aria-labelledby="profile-h" className={`${CARD} space-y-3`}>
+          <h2 id="profile-h" className={CARD_TITLE}>{t("profile")}</h2>
+          <ProfileForm />
+        </section>
+        <section aria-labelledby="sec-h" className={`${CARD} space-y-3`}>
+          <h2 id="sec-h" className={CARD_TITLE}>{t("signInAndPrivacy")}</h2>
+          <SocialIdentities />
+          <ul className={LINKS}>
+            <li><Link href="/account/email" className={LINK}>{t("changeYourEmail")}</Link></li>
+            <li><Link href="/account/notifications" className={LINK}>{t("emailPreferences")}</Link></li>
+            <li><Link href="/privacy-choices" className={LINK}>{t("yourPrivacyChoices")}</Link></li>
+            <li><Link href="/account/close" className={LINK}>{t("closeYourAccount")}</Link></li>
+          </ul>
+        </section>
+      </div>
+      <section aria-labelledby="dev-h" className={`${CARD} space-y-3`}>
+        <h2 id="dev-h" className={CARD_TITLE}>{t("signedInDevices")}</h2>
+        <ul className="divide-y divide-line vs-box">
           {sessions.map((s) => (
-            <li key={s.sessionId} className="flex items-center justify-between p-4">
+            <li key={s.sessionId} className="flex items-center justify-between gap-3 p-4">
               <div>
                 <p className="font-medium">
                   {s.deviceLabel} {s.current && <span className="ml-2 text-xs text-ink-muted">{t("thisDevice")}</span>}
@@ -106,7 +137,11 @@ export function AccountOverview() {
             </li>
           ))}
         </ul>
-        <Button variant="danger" onClick={() => accountApi.logoutAll().then(() => { notifySessionChanged(); notifyCartChanged(); router.push("/login"); })}>{t("signOutOfAllDevices")}</Button>
+        <div className="flex flex-wrap gap-3">
+          {/* 手机页头没有账户菜单，登出本设备的入口放在这里 */}
+          <Button variant="secondary" onClick={() => accountApi.logout().finally(leave)}>{t("signOutThisDevice")}</Button>
+          <Button variant="danger" onClick={() => accountApi.logoutAll().then(leave)}>{t("signOutOfAllDevices")}</Button>
+        </div>
       </section>
     </div>
   );

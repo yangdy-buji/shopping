@@ -99,15 +99,24 @@ export function CartView() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <section aria-label={t("cartItems")} className="space-y-6">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
+      <section aria-label={t("cartItems")} className="space-y-4">
+        {/* 全选放在商品列表上方（走查 2026-12-06：原来在右侧汇总里，离它控制的商品太远） */}
+        {findAction(summary, "SELECT_ALL") && (
+          <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 px-4 text-[15px] font-medium md:px-6">
+            <input
+              type="checkbox"
+              checked={findAction(summary, "SELECT_ALL")?.fixedParams?.selected === false}
+              onChange={() => apply([toAction(findAction(summary, "SELECT_ALL")!)])}
+            />{t("selectAll")}</label>
+        )}
         <Messages messages={messagesFor(page, null)} />
         {error instanceof ApiError && <p role="alert" className="text-sm text-danger-600">{error.message}</p>}
         {shops.map((shop) => (
           <ShopGroup key={shop.id} page={page} shop={shop} apply={apply} />
         ))}
         {invalid && (
-          <div className="space-y-3 rounded-lg border border-line p-4">
+          <div className="space-y-3 vs-card p-4 md:p-6">
             <div className="flex items-center justify-between">
               <h2 className="font-semibold">{t("unavailableItems")}</h2>
               {findAction(invalid, "CLEAR_INVALID") && (
@@ -119,26 +128,20 @@ export function CartView() {
             ))}
           </div>
         )}
-        <GiftMessage component={page.components?.["field:giftMessage"]} apply={apply} />
+        <div className="px-4 md:px-6">
+          <GiftMessage component={page.components?.["field:giftMessage"]} apply={apply} />
+        </div>
       </section>
-      <aside aria-label={t("orderSummary")} className="h-fit space-y-3 rounded-lg border border-line p-4">
-        <h2 className="text-lg font-semibold">{t("summary")}</h2>
-        {findAction(summary, "SELECT_ALL") && (
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={findAction(summary, "SELECT_ALL")?.fixedParams?.selected === false}
-              onChange={() => apply([toAction(findAction(summary, "SELECT_ALL")!)])}
-            />{t("selectAll")}</label>
-        )}
-        <dl className="space-y-1 text-sm">
+      <aside aria-label={t("orderSummary")} className="h-fit space-y-4 vs-card p-5 md:p-6 lg:sticky lg:top-4">
+        <h2 className="text-xl font-bold">{t("summary")}</h2>
+        <dl className="space-y-2 text-[15px]">
           <div className="flex justify-between">
             <dt>{t("items", { value: String(s.selectedCount ?? 0) })}</dt>
             <dd><MoneyText value={s.itemAmount} /></dd>
           </div>
-          <div className="flex justify-between font-semibold">
+          <div className="flex items-baseline justify-between border-t border-line pt-3 font-bold">
             <dt>{t("estimatedSubtotal")}</dt>
-            <dd data-testid="cart-subtotal"><MoneyText value={s.estimatedSubtotal} /></dd>
+            <dd data-testid="cart-subtotal" className="text-xl"><MoneyText value={s.estimatedSubtotal} /></dd>
           </div>
           {s.saved && s.saved.amount !== "0.00" && (
             <div className="flex justify-between text-success-700">
@@ -148,7 +151,10 @@ export function CartView() {
           )}
         </dl>
         <p className="text-xs text-ink-muted">{taxInclusive ? t("shippingIsCalculated") : t("shippingAndTaxAreCalculated")}</p>
-        <Button className="w-full" disabled={!s.checkoutEnabled || session.status === "loading"} loading={busy} onClick={checkout}>{t("checkOut")}</Button>
+        <Button className="h-13 w-full text-base" disabled={!s.checkoutEnabled || session.status === "loading"} loading={busy} onClick={checkout}>{t("checkOut")}</Button>
+        <p className="text-center text-sm">
+          <Link href="/" className="font-semibold text-brand-600 hover:underline">{t("continueShopping")}</Link>
+        </p>
       </aside>
     </div>
   );
@@ -162,8 +168,8 @@ function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof 
   const select = findAction(shop, "SELECT_SHOP");
   const note = findAction(shop, "SET_FIELD");
   return (
-    <div className="space-y-3 rounded-lg border border-line p-4">
-      <div className="flex items-center gap-2">
+    <div className="space-y-4 vs-card p-4 md:p-6">
+      <div className="flex items-center gap-3">
         {select && (
           <input
             type="checkbox"
@@ -172,7 +178,7 @@ function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof 
             onChange={() => apply([toAction(select)])}
           />
         )}
-        <h2 className="font-semibold">{d.shopName ?? t("storeName")}</h2>
+        <h2 className="text-lg font-bold">{d.shopName ?? t("storeName")}</h2>
       </div>
       {hints.length > 0 && (
         <ul className="space-y-1 text-sm text-success-700" aria-label={t("promotions")}>
@@ -198,7 +204,7 @@ function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof 
       {children(page, shop.id ?? "").map((l) => (
         <CartLine key={l.id} page={page} line={l} apply={apply} />
       ))}
-      {note && <NoteField label={t("deliveryNote")} initial={d.deliveryNote ?? ""} onSave={(value) => apply([toAction(note, { value })])} />}
+      {note && <NoteField collapsible label={t("deliveryNote")} initial={d.deliveryNote ?? ""} onSave={(value) => apply([toAction(note, { value })])} />}
     </div>
   );
 }
@@ -212,23 +218,23 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
   const attrs = findAction(line, "CHANGE_LINE_ATTRS");
   const max = d.maxPurchasable ? Number.parseInt(d.maxPurchasable, 10) : undefined;
   return (
-    <div className="flex gap-3 border-t border-line pt-3" data-testid={`line-${d.lineKey}`}>
+    <div className="flex items-start gap-3 border-t border-line pt-4 md:gap-4" data-testid={`line-${d.lineKey}`}>
       {toggle && (
-        <input type="checkbox" aria-label={t("selectLine", { title: d.title ?? "" })} checked={!!d.selected} onChange={() => apply([toAction(toggle, { lineKeys: [d.lineKey] })])} />
+        <input type="checkbox" className="mt-[31px] md:mt-[39px]" aria-label={t("selectLine", { title: d.title ?? "" })} checked={!!d.selected} onChange={() => apply([toAction(toggle, { lineKeys: [d.lineKey] })])} />
       )}
       {/* 商品图来自对象存储，尺寸固定，不经 next/image */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {d.image && <img src={d.image} alt="" width={72} height={72} className="h-18 w-18 shrink-0 rounded object-cover" />}
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="font-medium">{d.title}</p>
+      {d.image && <img src={d.image} alt="" width={96} height={96} className="h-20 w-20 shrink-0 rounded-[var(--radius-control)] bg-line object-cover md:h-24 md:w-24" />}
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <p className="text-base font-semibold leading-snug">{d.title}</p>
         {d.saleAttrs && d.saleAttrs.length > 0 && <p className="text-sm text-ink-muted">{d.saleAttrs.join(" · ")}</p>}
         {lineAttrText(d.extAttrs) && <p className="text-sm text-ink-muted">{lineAttrText(d.extAttrs)}</p>}
         {d.invalidReason ? (
           <p className="text-sm text-danger-600">{reasonText(d.invalidReason, t)}</p>
         ) : (
-          <p className="text-sm">
+          <p className="text-lg font-bold">
             <MoneyText value={d.currentPrice} />
-            {d.priceDropped && <span className="ml-2 text-success-700">{t("priceDropped")}</span>}
+            {d.priceDropped && <span className="ml-2 text-sm font-semibold text-success-700">{t("priceDropped")}</span>}
           </p>
         )}
         {attrs && (
@@ -243,7 +249,7 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
         )}
         <Messages messages={messagesFor(page, line.id ?? "")} />
         <CartLineServices lineKey={d.lineKey} services={d.services} apply={apply} />
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
           {qty && (
             <QuantityStepper
               label={t("quantityFor", { title: d.title ?? "" })}
@@ -312,26 +318,46 @@ function GiftMessage({ component, apply }: { component: PageComponent | undefine
   const action = findAction(component, "SET_FIELD");
   if (!component || !action) return null;
   const d = data<{ value?: string }>(component);
-  return <NoteField label={t("giftMessage")} initial={d.value ?? ""} onSave={(value) => apply([toAction(action, { value })])} />;
+  return <NoteField collapsible label={t("giftMessage")} initial={d.value ?? ""} onSave={(value) => apply([toAction(action, { value })])} />;
 }
 
-export function NoteField({ label, initial, onSave }: { label: string; initial: string; onSave: (value: string) => void }) {
+/**
+ * 备注输入（配送备注、礼物留言）。collapsible：默认收起成一行“+ 标题”，点开才出现输入框，已有内容时直接展开
+ * （走查 2026-12-06：购物车里常驻两个空输入框，抢了商品与结算按钮的注意力）。
+ */
+export function NoteField({ label, initial, onSave, collapsible = false }: { label: string; initial: string; onSave: (value: string) => void; collapsible?: boolean }) {
   const [value, setValue] = useState(initial);
   const [synced, setSynced] = useState(initial);
+  const [open, setOpen] = useState(initial !== "");
   if (synced !== initial) {
     setSynced(initial);
     setValue(initial);
   }
+  const input = (
+    <input
+      className="vs-field mt-1.5 w-full"
+      maxLength={240}
+      value={value}
+      aria-label={collapsible ? label : undefined}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => value !== initial && onSave(value)}
+    />
+  );
+  if (collapsible) {
+    return (
+      <details className="text-sm" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 font-semibold text-brand-600 hover:text-brand-700 [&::-webkit-details-marker]:hidden">
+          <span aria-hidden="true">{open ? "−" : "+"}</span>
+          {label}
+        </summary>
+        {input}
+      </details>
+    );
+  }
   return (
     <label className="block text-sm">
-      <span className="text-ink-muted">{label}</span>
-      <input
-        className="mt-1 w-full rounded border border-line px-2 py-1"
-        maxLength={240}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={() => value !== initial && onSave(value)}
-      />
+      <span className="font-medium text-ink-muted">{label}</span>
+      {input}
     </label>
   );
 }

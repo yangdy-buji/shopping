@@ -52,7 +52,7 @@ export function SourceSurvey({ orderNo }: { orderNo: string }) {
   if (!show) return null;
   return (
     <form
-      className="space-y-3 rounded-lg border border-line p-4"
+      className="space-y-3 vs-card p-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (choice) void send(choice);
@@ -76,7 +76,7 @@ export function SourceSurvey({ orderNo }: { orderNo: string }) {
             <input
               id={otherId}
               type="text"
-              className="w-full rounded border border-line-strong px-3 py-2"
+              className="w-full vs-field"
               maxLength={OTHER_MAX}
               value={other}
               aria-describedby={`${otherId}-hint`}

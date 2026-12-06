@@ -29,7 +29,7 @@ export function InboxBadge() {
   return (
     <Link
       href="/account/messages"
-      className="relative text-ink hover:underline"
+      className="relative flex min-h-11 flex-1 items-center text-ink hover:text-brand-700 hover:no-underline"
       aria-label={text ? tr("messagesUnread", { text }) : tr("messages")}
       data-testid="inbox-link"
     >{tr("messages")}{text && (

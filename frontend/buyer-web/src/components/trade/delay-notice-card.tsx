@@ -62,7 +62,7 @@ export function DelayNoticeCard({
   const pending = n.outcome === "PENDING";
   const actionNeeded = !!n.respondable && !!n.consentRequired;
   return (
-    <div role="region" aria-label={t("shippingDelay")} className="rounded border border-line p-3 text-sm">
+    <div role="region" aria-label={t("shippingDelay")} className="vs-box p-3 text-sm">
       <p className="font-medium">{actionNeeded ? t("actionNeededYourOrderIs") : t("yourOrderIsDelayed")}</p>
       <p>{t("weCouldntShipBy", { originalShipBy: date(n.originalShipBy, locale) })}
         {n.newShipBy ? t("newShipBy", { date: date(n.newShipBy, locale) }) : t("weCantGiveANew")}
