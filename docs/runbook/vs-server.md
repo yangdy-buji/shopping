@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | 开发机（Tailscale 名 `nym6.lykoi-qilin.ts.net`） | `shop`（dev） | mysql、redis、opensearch、minio、mailpit、web、worker、buyer-web、admin-web、gateway | 买家站 http://localhost:8000、后台 http://localhost:8001（局域网 / Tailscale 同样可达 8000 / 8001） |
 | vs（`vs.lykoi-qilin.ts.net`） | `shop-mocks`（dev 的模拟服务） | stripe-mock、easypost-mock、paypal-mock、claude-mock、posthog-mock、trend-mock、cj-mock、ayrshare-mock、zernio-mock | vs 上发布 12111–12119（全部网卡） |
-| vs | `shop-staging` | staging 全套（含 staging 自己的模拟服务 22111–22119，lgtm / alloy） | 买家站 http://vs.lykoi-qilin.ts.net:9000、后台 :9001、商品图 :19100、Mailpit :18025 |
+| vs | `shop-staging` | staging 全套（含 staging 自己的模拟服务 22111–22119，lgtm / alloy；2026-12-05 起 Stripe、PayPal、EasyPost 接真实测试环境，这三个模拟服务不再启动，见各自 runbook） | 买家站 http://vs.lykoi-qilin.ts.net:9000、后台 :9001、商品图 :19100、Mailpit :18025 |
 
 地址怎么走（跨机一律用 Tailscale MagicDNS 名，不写 IP：局域网地址是 DHCP 分配的；vs 上的容器经局域网访问开发机会被拒，Tailscale 可以）：
 

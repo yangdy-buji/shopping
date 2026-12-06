@@ -8,7 +8,8 @@
 
 **结论**：打单、作废、合并面单、交接单（ScanForm）、预付退货面单、买家自寄跟踪、webhook 轨迹与验签、地址校验都已在 dev 用真实测试接口验证；剩 UPS（Dashboard 未启用）与测试模式验证不了的退费完成、运费调整两类回调。
 
-- **dev 已切到 EasyPost 测试模式**：账号 VoyageSeek LLC（免费账号，未绑卡、未开生产模式）；测试 key 在 Roo 凭证库 `vk_b2705bc0…`（site easypost.com），已写进 `~/.config/yuanyuan/dev.secrets` 的 `# --- EasyPost 测试模式 ---` 块（`EASYPOST_BASE_URL`、`EASYPOST_API_KEY`、`EASYPOST_LABEL_FETCH_BASE_URL=`）；切换前备份 `dev.secrets.bak-20261203-easypost-mock`。staging 仍是 easypost-mock。
+- **dev 已切到 EasyPost 测试模式**：账号 VoyageSeek LLC（免费账号，未绑卡、未开生产模式）；测试 key 在 Roo 凭证库 `vk_b2705bc0…`（site easypost.com），已写进 `~/.config/yuanyuan/dev.secrets` 的 `# --- EasyPost 测试模式 ---` 块（`EASYPOST_BASE_URL`、`EASYPOST_API_KEY`、`EASYPOST_LABEL_FETCH_BASE_URL=`）；切换前备份 `dev.secrets.bak-20261203-easypost-mock`。
+- **staging 已切到 EasyPost 测试模式（2026-12-05）**：与 dev **共用同一测试 key**（免费账号只有一个测试 key），webhook `hook_88550034…` 登记在 `https://hooks-staging.vsmall.cc/webhooks/logistics/easypost/easypost-main`；地址校验同样切到 EasyPost（`ADDRESS_VERIFIER=easypost`）。凭证写在 vs 的 `staging.secrets` 的 `# --- EasyPost 测试模式 ---` 块。共用 key 意味着两个环境都会收到对方的轨迹事件，各自按运单号找不到包裹就忽略（已接受的取舍）。复验（12-05）：staging 两单由 worker 自动买到 USPS 面单，轨迹 webhook 200。切回 easypost-mock：删掉该块重新部署。
 - **webhook 已登记（2026-12-03）**：`https://hooks-dev.vsmall.cc/webhooks/logistics/easypost/easypost-main`（EasyPost `hook_f6206f40…`，mode test），签名密钥在 `dev.secrets` 的 `EASYPOST_WEBHOOK_SECRET`（登记时生成，备份 `dev.secrets.bak-20261203-easypost-webhook`）。入口见下面「dev 的固定 webhook 入口」。轮询兜底仍在。
 - **地址校验已切到 EasyPost（2026-12-03）**：`dev.secrets` 加 `ADDRESS_VERIFIER=easypost`（与生产 `prod.env` 一致；切换前备份 `dev.secrets.bak-20261203-address-stub`）。买家地址簿的校验、打单前预检、改地址都经接入包调 EasyPost `verify=["delivery"]`；渠道异常时降级为不拦截（`skipped = true`）。买家保存地址允许未通过校验（`verified = false`），所以演示脚本建地址不受影响；用虚构地址会卡住的是打单（见下文“地址必须真实”）和**改地址**（改到编造的地址会被拒）。开启后 12-04 的发布基线 T0 在 dev 47 个全过（基线用真实地址）。切回桩：删掉这一行重新部署。
 
