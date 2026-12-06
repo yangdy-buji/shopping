@@ -1,4 +1,5 @@
 import type { BuyerComponents } from "@yuanyuan/api-client";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import type { Translator } from "@/i18n/types";
 import { serverFetchPublic } from "./api";
 
@@ -65,7 +66,7 @@ export interface SiteFooterInfo {
   serviceHours?: string;
 }
 
-export const DEFAULT_SITE_PARAMS: SiteParams = {
+const US_SITE_PARAMS: SiteParams = {
   currency: "USD",
   locale: "en-US",
   businessZone: "America/Los_Angeles",
@@ -73,6 +74,26 @@ export const DEFAULT_SITE_PARAMS: SiteParams = {
   returnWindowDays: 30,
   taxInclusive: false,
 };
+
+const CN_SITE_PARAMS: SiteParams = {
+  currency: "CNY",
+  locale: "zh-CN",
+  businessZone: "Asia/Shanghai",
+  country: "CN",
+  returnWindowDays: 7,
+  taxInclusive: true,
+};
+
+/**
+ * 站点参数缺省值，按构建期站点语言（SHOP_SITE_LOCALE）取：站点设置接口取不到或字段缺失时用。
+ * 中国站镜像（zh-CN）回落中国站口径（人民币、上海时区、七天无理由、价内含税），
+ * 不能回落美国值（C5-2a 走查：设置接口偶发失败时中国站页头出现“30 天无理由退货”）。
+ */
+export function defaultSiteParams(locale: Locale): SiteParams {
+  return locale === "zh-CN" ? CN_SITE_PARAMS : US_SITE_PARAMS;
+}
+
+export const DEFAULT_SITE_PARAMS: SiteParams = defaultSiteParams(DEFAULT_LOCALE);
 
 export interface ConsentBannerConfig {
   bannerEnabled: boolean;
@@ -97,7 +118,8 @@ export const DEFAULT_LEGAL_IDENTITY: LegalIdentity = {
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   legalPages: false,
   ga4MeasurementId: undefined,
-  legal: DEFAULT_LEGAL_IDENTITY,
+  // 中国站镜像取不到设置时不显示美国主体，按“主体待配置”处理（同 legalIdentity 的中国站分支）
+  legal: DEFAULT_SITE_PARAMS.country === "CN" ? legalIdentity(true, undefined, undefined, undefined, undefined) : DEFAULT_LEGAL_IDENTITY,
   consent: DEFAULT_CONSENT_CONFIG,
   site: DEFAULT_SITE_PARAMS,
   footer: {},
@@ -147,7 +169,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
           Number.isInteger(s?.returnWindowDays) && s!.returnWindowDays! > 0 && s!.returnWindowDays! <= 365
             ? s!.returnWindowDays!
             : DEFAULT_SITE_PARAMS.returnWindowDays,
-        taxInclusive: s?.taxInclusive === true,
+        taxInclusive: typeof s?.taxInclusive === "boolean" ? s.taxInclusive : DEFAULT_SITE_PARAMS.taxInclusive,
         brandWordmark: text(s?.brandWordmark),
       },
       footer: {
