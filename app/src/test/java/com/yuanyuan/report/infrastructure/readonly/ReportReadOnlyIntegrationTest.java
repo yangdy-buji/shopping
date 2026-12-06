@@ -102,7 +102,13 @@ class ReportReadOnlyIntegrationTest {
     @BeforeAll
     void seed() {
         today = BusinessDay.of(clock.instant());
-        now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).minusMinutes(1);
+        // 种子时间取“一分钟前”，但不早于今天业务日的开始：洛杉矶午夜后一分钟内运行时，一分钟前落在前一个业务日，
+        // 按 today 查询的巡检与报表会查不到种子数据（门禁 2026-12-06 00:03 PST 曾因此失败）
+        java.time.Instant seedAt = clock.instant().minusSeconds(60);
+        if (seedAt.isBefore(BusinessDay.start(today))) {
+            seedAt = BusinessDay.start(today);
+        }
+        now = LocalDateTime.ofInstant(seedAt, ZoneOffset.UTC);
         // ---- P1 / S1：已付 30.00（CO，税 2.00），售后退款 R1 = 拆分 12.00 − 退货面单 2.00 = 10.00，全部一致
         parent("P1", "30.00");
         order("S1", "P1", "SHIPPED", "30.00", "12.00", "PARTIAL");
