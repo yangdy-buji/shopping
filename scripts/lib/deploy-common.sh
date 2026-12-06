@@ -333,6 +333,30 @@ derive_mocks() {
   export CJ_MOCK_WEBHOOK_URL=${CJ_MOCK_WEBHOOK_URL:-$cb/webhooks/supply/cj/cj-main}
 }
 
+# 已切到真实测试环境的渠道不再构建与启动对应模拟服务（2026-12-05，dev 与 staging 的 Stripe / EasyPost / PayPal 已切）：
+# STRIPE_BASE_URL / EASYPOST_BASE_URL / PAYPAL_BASE_URL 为 https:// 时，从调用方的 BUILT_MOCKS 与 ALL_MOCKS 数组里去掉
+# stripe-mock / easypost-mock / paypal-mock。在 derive_mocks 之后、构建与启动模拟服务之前调用。切回模拟服务只需删掉 secrets 里的基址。
+prune_switched_mocks() {
+  local m v keep_built=() keep_all=()
+  # bash 3.2 + set -u 下空数组展开会报错：一律用 ${a[@]+"${a[@]}"}
+  for m in ${ALL_MOCKS[@]+"${ALL_MOCKS[@]}"}; do
+    case $m in
+      stripe-mock) v=${STRIPE_BASE_URL:-} ;;
+      easypost-mock) v=${EASYPOST_BASE_URL:-} ;;
+      paypal-mock) v=${PAYPAL_BASE_URL:-} ;;
+      *) v= ;;
+    esac
+    if [[ $v == https://* ]]; then
+      echo "==> 跳过 ${m}（已切到 ${v}）"
+      continue
+    fi
+    keep_all+=("$m")
+    for v in ${BUILT_MOCKS[@]+"${BUILT_MOCKS[@]}"}; do [ "$v" = "$m" ] && keep_built+=("$m"); done
+  done
+  ALL_MOCKS=(${keep_all[@]+"${keep_all[@]}"})
+  BUILT_MOCKS=(${keep_built[@]+"${keep_built[@]}"})
+}
+
 # 远端模拟服务的 compose（derive_mocks 之后、MOCKS_REMOTE=1 时用）：只用 compose.yaml（模拟服务没有绑定挂载，build context 从本机发送），
 # 端口对外发布（后端容器跨机访问），项目名 MOCKS_PROJECT。用法：mocks_remote_compose build|up -d|ps … <服务…>
 mocks_remote_compose() {
