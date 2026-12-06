@@ -22,7 +22,7 @@ class ChineseMessagesTest {
     private static final Pattern ERROR_KEY = Pattern.compile("^[A-Z][A-Z0-9_]+(\\..+)?$");
     private static final Pattern CHINA_SITE_KEY = Pattern.compile("^user\\.address\\.cn\\.[A-Za-z0-9]+$");
     private static final Pattern CHINA_BUYER_KEY = Pattern.compile(
-            "^(price\\.warning|price\\.change|cart\\.adjustment|promo\\.code|promo\\.nudge|user\\.address)\\.[A-Za-z0-9_.]+$"
+            "^(price\\.warning|price\\.change|cart\\.adjustment|promo\\.code|promo\\.nudge|user\\.address|checkout\\.group)\\.[A-Za-z0-9_.]+$"
                     + "|^jakarta\\.validation\\.constraints\\.[A-Za-z]+\\.message$");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\d+[^}]*}");
 

@@ -258,7 +258,16 @@ public class CheckoutPageAssembler {
                 d.put("shopName", g.shopName() != null ? g.shopName() : name);
                 d.put("fulfillmentType", g.fulfillmentType());
                 d.put("deliveryBy", g.deliveryBy());
-                d.put("warehouseDisplayName", g.warehouseDisplayName());
+                // 发货地按请求语言（中国站“浙江省发货”，美国站“Ships from NJ”；cn-#55），没有仓库州省时沿用交易给的英文兜底
+                d.put(
+                        "warehouseDisplayName",
+                        g.warehouseState() == null
+                                ? g.warehouseDisplayName()
+                                : i18n.text(
+                                        "checkout.group.shipsFrom",
+                                        List.of(g.warehouseState()),
+                                        g.warehouseDisplayName(),
+                                        ctx.locale() == null ? Locale.US : Locale.forLanguageTag(ctx.locale())));
                 d.put("needsShipping", g.needsShipping());
                 // 包邮凑单提示（变更 iteration-5 #544），与购物车同形、同一套 Locale 解析
                 d.put("promotionHints", CartPageAssembler.hints(g.hints(), ctx, i18n));
