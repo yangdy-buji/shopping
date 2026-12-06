@@ -1370,31 +1370,15 @@ class CnSiteIntegrationTest {
         // 部分退款（退 1 件）→ 先红冲；诺诺不支持红冲 → 待人工，开具中不能改抬头
         jdbc.sql("UPDATE order_item SET refunded_amount = 56.50, refunded_quantity = 1 WHERE item_id = 990301")
                 .update();
-        tx.executeWithoutResult(s -> publisher.publishEvent(new com.yuanyuan.events.aftersale.AftersaleRefunded(
+        // 交易已把这笔售后退款记入子单（上一行模拟）后发 OrderRefundRecorded，发票据此对账（cn-#53）
+        tx.executeWithoutResult(s -> publisher.publishEvent(new com.yuanyuan.events.trade.OrderRefundRecorded(
                 com.yuanyuan.common.DomainEvent.newEventId(),
-                "ASINV1",
-                Instant.now(),
-                "ASINV1",
                 order,
+                Instant.now(),
                 parent,
-                user,
                 1L,
+                "ASINV1",
                 "RFINV1",
-                com.yuanyuan.common.Money.of("56.50", cny),
-                com.yuanyuan.common.Money.zero(cny),
-                com.yuanyuan.common.Money.zero(cny),
-                List.of(),
-                com.yuanyuan.common.Money.zero(cny),
-                com.yuanyuan.common.Money.zero(cny),
-                com.yuanyuan.common.Money.zero(cny),
-                "BUYER",
-                true,
-                List.of(),
-                List.of(),
-                "REFUND_ONLY_SHIPPED",
-                null,
-                false,
-                "OTHER",
                 "self.vsshop.2c")));
         org.awaitility.Awaitility.await()
                 .atMost(java.time.Duration.ofSeconds(10))

@@ -14,7 +14,7 @@
 ## 依赖
 - `trade :: api` 的 `InvoiceSourceApi`（行净额、未退数量、税码、下单税率、运费余额；只给 invoice）。
 - `channel-tax :: api` 的 `InvoiceChannelApi`（开蓝票、红冲、查询；只给 invoice）。
-- 订阅 `OrderCompleted`、`AftersaleRefunded`；运行参数 `invoice.freight-tax-code`（运费行税码，19 位，没配且有运费 → FAILED）。
+- 订阅 `OrderCompleted`、`OrderClosed`、`OrderRefundRecorded`（交易把售后退款记入子单之后发出；不要改回直接订阅 `AftersaleRefunded`：与交易并行消费会读到退款前的子单而漏掉红冲，cn-#53）；运行参数 `invoice.freight-tax-code`（运费行税码，19 位，没配且有运费 → FAILED）。
 
 ## 规则（改动前先读）
 - 决策是纯函数 `domain.InvoicePlan`：行税额按净额重算（不按比例摊原税额）；有效蓝票与应开一致 → ISSUED，否则先红冲（RETURN / WRONG_ISSUE）。

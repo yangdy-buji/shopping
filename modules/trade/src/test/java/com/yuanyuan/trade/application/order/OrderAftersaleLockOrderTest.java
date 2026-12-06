@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.application.order;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -42,13 +43,14 @@ class OrderAftersaleLockOrderTest {
     OrderLines orders = mock(OrderLines.class);
     OrderProgressMapper progress = mock(OrderProgressMapper.class);
     RefundLedger ledger = mock(RefundLedger.class);
+    ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     OrderAftersaleListener listener = new OrderAftersaleListener(
             guard,
             orders,
             progress,
             ledger,
             mock(OrderCompletionService.class),
-            mock(ApplicationEventPublisher.class),
+            events,
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(com.yuanyuan.fulfillment.api.FulfillmentApi.class));
 
@@ -67,6 +69,7 @@ class OrderAftersaleLockOrderTest {
         TradeOrderRow o = new TradeOrderRow();
         o.orderNo = "S1";
         o.parentOrderNo = "P1";
+        o.sellerId = 1L;
         when(orders.requireOrder("S1")).thenReturn(o);
     }
 
@@ -89,6 +92,37 @@ class OrderAftersaleLockOrderTest {
         order.verify(progress).lockOrder("S1");
         order.verify(ledger).record(eq("S1"), anyString(), anyString(), anyString(), anyList(), any());
         order.verify(progress).addItemRefunded(eq(11L), any(), any(), any());
+    }
+
+    @Test
+    void refundRecordedEventFollowsTheItemUpdate() {
+        // cn-#53：发票等需要“已退之后”子单的订阅方等这个事件，而不是与交易并行消费 AftersaleRefunded
+        when(ledger.record(eq("S1"), anyString(), anyString(), anyString(), anyList(), any()))
+                .thenReturn(true);
+        when(progress.addItemRefunded(eq(11L), any(), any(), any())).thenReturn(1);
+        listener.on(refunded());
+        InOrder order = inOrder(progress, events);
+        order.verify(progress).addItemRefunded(eq(11L), any(), any(), any());
+        org.mockito.ArgumentCaptor<Object> sent = org.mockito.ArgumentCaptor.forClass(Object.class);
+        order.verify(events, org.mockito.Mockito.atLeastOnce()).publishEvent(sent.capture());
+        assertThat(sent.getAllValues())
+                .filteredOn(com.yuanyuan.events.trade.OrderRefundRecorded.class::isInstance)
+                .singleElement()
+                .satisfies(ev -> {
+                    var r = (com.yuanyuan.events.trade.OrderRefundRecorded) ev;
+                    assertThat(r.bizNo()).isEqualTo("S1");
+                    assertThat(r.parentOrderNo()).isEqualTo("P1");
+                    assertThat(r.aftersaleNo()).isEqualTo("A1");
+                    assertThat(r.refundNo()).isEqualTo("R1");
+                });
+    }
+
+    @Test
+    void duplicateLedgerEntryPublishesNothing() {
+        when(ledger.record(eq("S1"), anyString(), anyString(), anyString(), anyList(), any()))
+                .thenReturn(false);
+        listener.on(refunded());
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
