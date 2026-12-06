@@ -37,8 +37,9 @@ class SiteInitRunner {
             TransactionTemplate tx,
             SiteInitProperties props,
             PaymentRouteSiteApi routes,
-            com.yuanyuan.inventory.api.SourcingSiteApi sourcing) {
-        return new SiteInitService(identities, config, audit, tx, props, routes, sourcing);
+            com.yuanyuan.inventory.api.SourcingSiteApi sourcing,
+            com.yuanyuan.search.api.CmsPageApi cms) {
+        return new SiteInitService(identities, config, audit, tx, props, routes, sourcing, cms);
     }
 
     @Bean

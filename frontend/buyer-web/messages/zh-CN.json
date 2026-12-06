@@ -189,7 +189,9 @@
       "metaTitle": "联系我们",
       "metaDescription": "如何联系 VS Mall 客服。",
       "legalNoticeSubject": "法律通知",
-      "supportHours": "客服在线时间：{hours}。留言随时可以发送。"
+      "supportHours": "客服在线时间：{hours}。留言随时可以发送。",
+      "sendAMessageAnyTime": "你可以随时留言，我们会尽快回复。",
+      "personalInfoRightsCn": "如需查阅、复制、更正或删除你的个人信息，撤回同意或注销账号，请<link>联系客服</link>，详见<link2>隐私政策</link2>。"
     },
     "coupons": {
       "couponCenter": "领券中心",
@@ -336,6 +338,7 @@
       "metaDescription": "使用 VS Mall 网站及在本站购物时适用的条款。"
     },
     "legalPage": {
+      "contactCustomerService": "联系客服",
       "lastUpdated": "最近更新：{LEGAL_LAST_UPDATED}",
       "byMailToOrBy": "邮寄至 {entityName}（{address}），或发邮件至 <contactEmail></contactEmail>",
       "byEmailToWeWill": "发邮件至 <contactEmail></contactEmail>（如有需要，我们会提供邮寄地址）"

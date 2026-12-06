@@ -11,15 +11,29 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param flagsOff 要关闭的功能开关
  * @param sysConfig 要写入的站点参数（键须已由迁移登记），如 {@code site.icp-no}
  * @param exit 完成后退出进程（命令角色）；测试里设 false 在同一上下文里断言
+ * @param cmsPages 要发布到 CMS 的页面（中国站中文政策页与帮助中心，C5-2c，cn-#52），见 {@link SiteInitCms}
  */
 @ConfigurationProperties("shop.site-init")
 public record SiteInitProperties(
-        List<String> disableRoots, List<String> flagsOff, Map<String, String> sysConfig, Boolean exit) {
+        List<String> disableRoots,
+        List<String> flagsOff,
+        Map<String, String> sysConfig,
+        Boolean exit,
+        List<CmsPage> cmsPages) {
 
     public SiteInitProperties {
         disableRoots = disableRoots == null ? List.of() : List.copyOf(disableRoots);
         flagsOff = flagsOff == null ? List.of() : List.copyOf(flagsOff);
         sysConfig = sysConfig == null ? Map.of() : Map.copyOf(sysConfig);
         exit = exit == null ? Boolean.TRUE : exit;
+        cmsPages = cmsPages == null ? List.of() : List.copyOf(cmsPages);
     }
+
+    /**
+     * @param type POLICY 或 HELP
+     * @param category 分组；空则不改
+     * @param sortOrder 排序；空则不改
+     * @param file 正文的 classpath 路径（政策页是受限 HTML 模板，帮助页是 Markdown）
+     */
+    public record CmsPage(String slug, String type, String title, String category, Integer sortOrder, String file) {}
 }

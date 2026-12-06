@@ -179,6 +179,22 @@ shop:
   site-init:
     disable-roots: [2b]
     flags-off: [b2b.site-publish, b2b.inquiry, b2b.account, chat.enabled, chat.ai, chat.translate]
+    # 中文政策页与帮助中心（§5.13，C5-2c，cn-#52）：site-init 每次运行把正文（app/src/main/resources/site-init/cn/）发布到 CMS，
+    # 与生效版本一致则跳过；运营在后台发布的版本保留到正文文件再改为止（规则见 SiteInitCms）。正文由 Agent 起草，上线前法务审阅
+    cms-pages:
+      - { slug: returns, type: POLICY, title: 退货退款政策, category: 政策, sort-order: 10, file: site-init/cn/policies/returns.html }
+      - { slug: shipping, type: POLICY, title: 配送政策, category: 政策, sort-order: 20, file: site-init/cn/policies/shipping.html }
+      - { slug: privacy, type: POLICY, title: 隐私政策, category: 政策, sort-order: 30, file: site-init/cn/policies/privacy.html }
+      - { slug: terms, type: POLICY, title: 用户协议, category: 政策, sort-order: 50, file: site-init/cn/policies/terms.html }
+      - { slug: intellectual-property, type: POLICY, title: 知识产权投诉规则, category: 政策, sort-order: 70, file: site-init/cn/policies/intellectual-property.html }
+      - { slug: track-your-order, type: HELP, title: 查看物流, category: 订单, sort-order: 10, file: site-init/cn/help/track-your-order.md }
+      - { slug: cancel-or-change-an-order, type: HELP, title: 取消或修改订单, category: 订单, sort-order: 20, file: site-init/cn/help/cancel-or-change-an-order.md }
+      - { slug: shipping-and-delivery, type: HELP, title: 配送与收货, category: 配送, sort-order: 10, file: site-init/cn/help/shipping-and-delivery.md }
+      - { slug: return-an-item, type: HELP, title: 申请退货, category: 退货与退款, sort-order: 10, file: site-init/cn/help/return-an-item.md }
+      - { slug: refund-timing, type: HELP, title: 退款什么时候到账, category: 退货与退款, sort-order: 20, file: site-init/cn/help/refund-timing.md }
+      - { slug: payment-methods, type: HELP, title: 支付方式, category: 支付, sort-order: 10, file: site-init/cn/help/payment-methods.md }
+      - { slug: account-and-privacy, type: HELP, title: 账号与个人信息, category: 账户, sort-order: 10, file: site-init/cn/help/account-and-privacy.md }
+      - { slug: invoices, type: HELP, title: 电子发票, category: 发票, sort-order: 10, file: site-init/cn/help/invoices.md }
     # 页脚备案号与客服信息（cn-#26）：备案下来后在部署环境里填，site-init 写入 sys_config（键已由迁移登记）
     sys-config:
       "[site.icp-no]": ${SITE_ICP_NO:}
@@ -187,6 +203,10 @@ shop:
       "[site.service.hours]": ${SITE_SERVICE_HOURS:}
       # 买家站字标（C5-2b，cn-#51）：中国站品牌名待用户定，先用站点域名
       "[site.brand.wordmark]": ${SITE_BRAND_WORDMARK:vsshop.cn}
+      # 运营主体（C5-2c，cn-#52）：迁移预置的是美国站主体，中国站缺省写空（买家站显示中性说明，不回落美国公司）；主体注册下来后在部署环境里填
+      "[site.legal.entity-name]": ${SITE_LEGAL_ENTITY_NAME:}
+      "[site.legal.contact-email]": ${SITE_LEGAL_CONTACT_EMAIL:}
+      "[site.legal.address]": ${SITE_LEGAL_ADDRESS:}
       # 售后与确认收货（§5.11 第 2、3 条，C4-1a，cn-#40）：七天无理由（自签收起算）、不按美国节假日顺延；签收后 10 天自动确认收货。
       # site-init 每次运行都会写回这些值；运营要改先改这里（或部署环境变量）再跑 site-init
       "[aftersale.return-window-days]": ${SITE_RETURN_WINDOW_DAYS:7}
