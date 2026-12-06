@@ -375,6 +375,34 @@ class TaxProviderServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void priorReversalsAreCountedOnlyForTheTransactionBeingReversed() {
+        // 改地址整笔冲回的是原交易；对重新提交的新交易（id 7）整单退款只看新交易上的冲回
+        when(txns.selectOne(any())).thenReturn(txnRow("COMMITTED"));
+        when(reversals.selectOne(any())).thenReturn(null, reversalRow("PENDING"));
+        when(reversals.selectCount(any())).thenReturn(0L);
+        when(stripe.createReversal(anyString(), anyString(), anyBoolean(), anyList(), any(), any()))
+                .thenReturn("tax_rev");
+        service.reverse(
+                "S100",
+                "R1",
+                List.of(
+                        new TaxReverseLine("A", Money.usd("74.28"), Money.usd("7.06")),
+                        new TaxReverseLine("B", Money.usd("27.86"), Money.usd("2.65")),
+                        new TaxReverseLine("SHIPPING:S100", Money.usd("6.50"), Money.usd("0.14"))));
+        org.mockito.ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper<TaxReversalRow>> query =
+                org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+        verify(reversals).selectCount(query.capture());
+        com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<TaxReversalRow> w =
+                (com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<TaxReversalRow>) query.getValue();
+        assertThat(w.getSqlSegment()).contains("tax_transaction_id").doesNotContain("order_no");
+        assertThat(w.getParamNameValuePairs()).containsValue(7L);
+        verify(stripe).createReversal(eq("tax_1"), eq("R1"), eq(true), anyList(), any(), any());
+        // 完成时记下实际冲回的交易
+        verify(reversals).markCompleted(eq(9L), eq(0), eq(7L), eq("tax_rev"), any());
+    }
+
+    @Test
     void reverseChoosesFullOrPartialMode() {
         when(txns.selectOne(any())).thenReturn(txnRow("COMMITTED"));
         when(reversals.selectOne(any())).thenReturn(null, reversalRow("PENDING"));
@@ -391,7 +419,7 @@ class TaxProviderServiceTest {
                         new TaxReverseLine("B", Money.usd("27.86"), Money.usd("2.65")),
                         new TaxReverseLine("SHIPPING:S100", Money.usd("6.50"), Money.usd("0.14"))));
         verify(stripe).createReversal(eq("tax_1"), eq("R1"), eq(true), anyList(), any(), any());
-        verify(reversals).markCompleted(9L, 0, "tax_rev", java.time.LocalDateTime.of(2026, 11, 20, 18, 0));
+        verify(reversals).markCompleted(9L, 0, 7L, "tax_rev", java.time.LocalDateTime.of(2026, 11, 20, 18, 0));
 
         // 部分冲回：同一行拆成两条也合并
         when(reversals.selectOne(any())).thenReturn(null, reversalRow("PENDING"));
@@ -469,7 +497,7 @@ class TaxProviderServiceTest {
                 .isInstanceOfSatisfying(
                         BizException.class,
                         e -> assertThat(e.code()).isEqualTo(TaxError.CHANNEL_TAX_REVERSE_INVALID.code()));
-        verify(reversals, never()).markCompleted(anyLong(), anyInt(), anyString(), any());
+        verify(reversals, never()).markCompleted(anyLong(), anyInt(), anyLong(), anyString(), any());
 
         when(reversals.selectOne(any())).thenReturn(null);
         assertThatThrownBy(() -> service(Optional.empty()).reverse("S100", "R6", List.of()))
@@ -569,7 +597,7 @@ class TaxProviderServiceTest {
                         eq(new BigDecimal("9.85")),
                         eq("USD"),
                         any());
-        verify(reversals).markCompleted(eq(9L), eq(0), eq("taxrv_1"), any());
+        verify(reversals).markCompleted(eq(9L), eq(0), eq(7L), eq("taxrv_1"), any());
         verify(txns).markReversed(eq(7L), any());
         // Stripe 的 reference 全局唯一：子单号已被原交易占用，重新提交用“子单号-改地址单号”
         verify(stripe).createTransaction("taxcalc_new", "S100-AC1");
@@ -589,7 +617,7 @@ class TaxProviderServiceTest {
                 .thenThrow(stripeError(400, "invalid_request_error", null, "reference already used", null));
         assertThatThrownBy(() -> service.adjust("S100", "AC1", adjustRequest())).isInstanceOf(BizException.class);
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(reversals, txns, stripe);
-        order.verify(reversals).markCompleted(eq(9L), eq(0), eq("taxrv_1"), any());
+        order.verify(reversals).markCompleted(eq(9L), eq(0), eq(7L), eq("taxrv_1"), any());
         order.verify(txns).markReversed(eq(7L), any());
         order.verify(stripe).createTransaction("taxcalc_new", "S100-AC1");
         assertThat(TaxProviderService.recommitReference("S100", "AC1")).isEqualTo("S100-AC1");
