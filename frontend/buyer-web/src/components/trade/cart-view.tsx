@@ -30,6 +30,8 @@ interface LineData {
   unresolvedAttrs?: string[];
   quantity: string;
   currentPrice?: MoneyData;
+  /** 行小计（现价 × 数量），后端给出（变更 iteration-5 #810）。 */
+  lineAmount?: MoneyData;
   addPrice?: MoneyData;
   priceDropped?: boolean;
   selected?: boolean;
@@ -235,6 +237,11 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
           <p className="text-lg font-bold">
             <MoneyText value={d.currentPrice} />
             {d.priceDropped && <span className="ml-2 text-sm font-semibold text-success-700">{t("priceDropped")}</span>}
+          </p>
+        )}
+        {!d.invalidReason && d.lineAmount && (amount(d.quantity) ?? 0) > 1 && (
+          <p className="text-sm text-ink-muted" data-testid="line-subtotal">
+            {t("lineSubtotal", { count: amount(d.quantity) ?? 0 })} <MoneyText value={d.lineAmount} />
           </p>
         )}
         {attrs && (

@@ -17,6 +17,7 @@ import java.util.Map;
  * @param availability IN_STOCK（任一 offer 可购买）/ OUT_OF_STOCK（全部下架、无货或无有效价）/ DISCONTINUED（产品停产）
  * @param canonicalUrl 款页 /p/{familySlug}-{familyId}，不带变体参数
  * @param url 本变体 /p/{familySlug}-{familyId}?v={productId}
+ * @param breadcrumbs 前台类目路径（一级类目 → 商品所在类目，变更 iteration-5 #810）；商品的后台类目没有绑定前台类目时为空
  * @param similar 同类推荐（只在停产时给出：同一后台类目下有货的其他款，最多 4 个；搜索不可用时为空）
  */
 public record ProductPageView(
@@ -44,9 +45,13 @@ public record ProductPageView(
         List<VariantValue> variantAttrs,
         List<Sibling> siblings,
         List<Offer> offers,
-        List<SimilarItem> similar) {
+        List<SimilarItem> similar,
+        List<CategoryCrumb> breadcrumbs) {
 
     /** 同类推荐卡片（与列表卡片同口径：索引价格与划线价；priceHidden 时不给价格）。 */
+    /** 面包屑的一级：链接 /c/{slug}-{id}。 */
+    public record CategoryCrumb(String id, String name, String slug) {}
+
     public record SimilarItem(
             String productId,
             String familyId,

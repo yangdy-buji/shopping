@@ -1092,7 +1092,9 @@
       "shippingCostAtCheckout": "国内仓发货。运费和送达日期会在付款前的结算页显示。",
       "returnsWithin": "签收后 {days} 天内支持无理由退货。",
       "notReturnableNote": "本商品不支持七天无理由退货。",
-      "shippingHelp": "配送与退货帮助"
+      "shippingHelp": "配送与退货帮助",
+      "breadcrumb": "面包屑导航",
+      "home": "首页"
     },
     "productGallery": {
       "noImageAvailable": "暂无图片",
@@ -1425,7 +1427,8 @@
         "SALE_MODE_UNSUPPORTED": "暂不支持预售",
         "DEFAULT": "已失效"
       },
-      "shopQualifyingItems": "查看适用商品"
+      "shopQualifyingItems": "查看适用商品",
+      "lineSubtotal": "小计（{count} 件）："
     },
     "checkoutView": {
       "payment": "付款",

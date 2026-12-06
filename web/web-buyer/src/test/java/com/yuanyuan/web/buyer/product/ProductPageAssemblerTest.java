@@ -140,6 +140,13 @@ class ProductPageAssemblerTest {
         public void recordClick(String query) {}
 
         @Override
+        public List<CategoryCrumb> categoryTrail(long backendCategoryId) {
+            return backendCategoryId == 5
+                    ? List.of(new CategoryCrumb(1, "Home", "home"), new CategoryCrumb(11, "Fans", "fans"))
+                    : List.of();
+        }
+
+        @Override
         public java.util.Optional<byte[]> sitemapFile(String name) {
             return java.util.Optional.empty();
         }
@@ -295,6 +302,11 @@ class ProductPageAssemblerTest {
         assertThat(view.productId()).isEqualTo("11");
         assertThat(view.familyId()).isEqualTo("77");
         assertThat(view.availability()).isEqualTo("IN_STOCK");
+        // 面包屑：后台类目 5 绑定的前台类目路径（id 一律字符串，变更 iteration-5 #810）
+        assertThat(view.breadcrumbs())
+                .containsExactly(
+                        new ProductPageView.CategoryCrumb("1", "Home", "home"),
+                        new ProductPageView.CategoryCrumb("11", "Fans", "fans"));
         assertThat(view.attrs().getFirst().number()).isEqualTo("8000");
         assertThat(view.attrs().getFirst().values()).isEmpty();
         assertThat(view.bulletPoints()).isEmpty();

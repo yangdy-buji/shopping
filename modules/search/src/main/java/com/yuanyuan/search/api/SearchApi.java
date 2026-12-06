@@ -19,6 +19,11 @@ public interface SearchApi {
     List<CategoryNodeView> categoryTree();
 
     /**
+     * 详情页面包屑（变更 iteration-5 #810）：绑定该后台类目的最深前台类目，自一级类目到该节点；没有绑定时为空列表，不抛异常。
+     */
+    List<CategoryCrumb> categoryTrail(long backendCategoryId);
+
+    /**
      * 同类推荐（停产详情页“同类推荐”，商品领域页“URL 与 SEO”）：同一后台类目下有货的其他款，按相关度取前 limit 个；
      * 排除 excludeFamilyId。搜索不可用或参数无效时返回空列表（推荐位不展示），不抛异常。
      */
@@ -254,6 +259,9 @@ public interface SearchApi {
     record Facet(String name, String key, List<FacetBucket> buckets) {}
 
     record FacetBucket(String value, String label, long count) {}
+
+    /** 面包屑的一级：买家类目页 /c/{slug}-{id}。 */
+    record CategoryCrumb(long id, String name, String slug) {}
 
     record CategoryNodeView(
             long id, Long parentId, String name, String slug, String image, List<CategoryNodeView> children) {}

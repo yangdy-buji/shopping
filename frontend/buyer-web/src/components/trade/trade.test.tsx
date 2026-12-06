@@ -75,6 +75,8 @@ describe("CartView", () => {
     expect(screen.getByText("Out of stock")).toBeTruthy();
     expect(screen.getByText("Only 10 available.")).toBeTruthy();
     expect(screen.getByTestId("cart-subtotal").textContent).toBe("$258.00");
+    // 行小计由后端给出，数量大于 1 才显示（变更 iteration-5 #810）
+    expect(screen.getAllByTestId("line-subtotal").map((e) => e.textContent)).toEqual(["Subtotal (2 items): $258.00"]);
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Air Purifier" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));

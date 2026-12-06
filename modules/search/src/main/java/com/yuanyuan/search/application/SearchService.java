@@ -417,6 +417,13 @@ class SearchService implements SearchApi {
     }
 
     @Override
+    public List<CategoryCrumb> categoryTrail(long backendCategoryId) {
+        return categories.tree().trailFor(backendCategoryId).stream()
+                .map(c -> new CategoryCrumb(c.id(), c.name(), c.slug()))
+                .toList();
+    }
+
+    @Override
     public List<SuggestItem> suggest(String prefix, int limit) {
         return suggest.suggest(prefix, limit);
     }

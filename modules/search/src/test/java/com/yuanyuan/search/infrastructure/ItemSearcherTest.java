@@ -43,6 +43,31 @@ class ItemSearcherTest {
                 .containsExactly(List.of("PHYSICAL"), List.of("VOUCHER"), List.of());
     }
 
+    /** 按 id 取的卡片（首页楼层）补同款规格数：多规格款列表上显示“选择规格”（变更 iteration-5 #810）。 */
+    @Test
+    void cardsByIdsGetVariantCountsFromFamilyAggregation() {
+        JsonMapper json = JsonMapper.builder().build();
+        ItemSearcher s = new ItemSearcher(null, json);
+        assertThat(s.variantCountRequest(List.of(7L, 8L)).toString())
+                .isEqualTo("{\"size\":0,\"track_total_hits\":false,"
+                        + "\"query\":{\"bool\":{\"filter\":[{\"terms\":{\"family_id\":[\"7\",\"8\"]}}]}},"
+                        + "\"aggs\":{\"families\":{\"terms\":{\"field\":\"family_id\",\"size\":2}}}}");
+        var items = s.parse(json.readTree("""
+                        {"hits":{"hits":[
+                          {"_source":{"product_id":"71","family_id":"7","lowest_offer_id":"70","title":"Tee"}},
+                          {"_source":{"product_id":"8","family_id":"8","lowest_offer_id":"80","title":"Mug"}},
+                          {"_source":{"product_id":"9","family_id":"9","lowest_offer_id":"90","title":"Cap"}}
+                        ]}}
+                        """), ruled(SortType.RELEVANCE, List.of(), List.of()))
+                .items();
+        var counted = ItemSearcher.withVariantCounts(items, json.readTree("""
+                {"aggregations":{"families":{"buckets":[{"key":"7","doc_count":4},{"key":"8","doc_count":1}]}}}
+                """));
+        assertThat(counted).extracting(c -> c.variantCount()).containsExactly(4, 1, 1);
+        assertThat(counted.getFirst().title()).isEqualTo("Tee");
+        assertThat(ItemSearcher.withVariantCounts(items, null)).isSameAs(items);
+    }
+
     @Test
     void excludedFamiliesBecomeMustNot() {
         ItemSearcher s = new ItemSearcher(null, JsonMapper.builder().build());

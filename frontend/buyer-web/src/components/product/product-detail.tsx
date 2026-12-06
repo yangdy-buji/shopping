@@ -10,7 +10,9 @@ import { PriceBlock } from "./price-block";
 import { ProductGallery, type GalleryImage } from "./product-gallery";
 import { SimilarItems } from "./similar-items";
 import { VariantSelector } from "./variant-selector";
+import { breadcrumbJsonLd, JsonLd } from "@/components/seo/json-ld";
 import { itemParams } from "@/lib/analytics";
+import { categoryHref } from "@/lib/catalog";
 import { primaryOffer, productJsonLd, serializeJsonLd, siteUrl, variantGroups, type ProductPage } from "@/lib/product";
 import { aggregateRatingLd, type RatingSummary } from "@/lib/reviews";
 import { freeShippingText, type StoreFreeShipping } from "@/lib/site";
@@ -54,7 +56,29 @@ export function ProductDetail({
   const returns = offer?.returnPolicy;
   const hasBullets = (page.bulletPoints ?? []).length > 0;
   const hasSpecs = (page.attrs ?? []).length > 0;
+  const crumbs = (page.breadcrumbs ?? []).filter((c) => c.id && c.name);
   return (
+    <div className="space-y-4">
+      {crumbs.length > 0 && (
+        <>
+          <JsonLd data={breadcrumbJsonLd(crumbs.map((c) => ({ name: c.name, path: categoryHref({ id: c.id!, slug: c.slug }) })))} />
+          <nav aria-label={t("breadcrumb")} data-testid="product-breadcrumb">
+            <ol className="flex flex-wrap gap-2 text-sm text-ink-muted">
+              <li>
+                <Link href="/" className="hover:underline">{t("home")}</Link>
+              </li>
+              {crumbs.map((c) => (
+                <li key={c.id}>
+                  <span aria-hidden="true">/ </span>
+                  <Link href={categoryHref({ id: c.id!, slug: c.slug })} className="hover:underline">
+                    {c.name}
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        </>
+      )}
     <article className="space-y-12 md:space-y-14">
       {offer?.offerId && <TrackEvent event="view_item" params={itemParams(offer.offerId, offer.price?.unitPrice)} />}
       {/* PostHog 浏览事件（平台 SPI K2）：只用内部 id、价格、是否有货、履约方式，不带标题 */}
@@ -189,6 +213,7 @@ export function ProductDetail({
       )}
       {page.status === "RETIRED" && <SimilarItems items={page.similar ?? []} />}
     </article>
+    </div>
   );
 }
 

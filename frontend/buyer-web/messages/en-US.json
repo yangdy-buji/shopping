@@ -1092,7 +1092,9 @@
       "shippingCostAtCheckout": "Ships within the US. Shipping cost and delivery date are shown at checkout before you pay.",
       "returnsWithin": "Returns accepted within {days} days of delivery.",
       "notReturnableNote": "This item can''t be returned.",
-      "shippingHelp": "Shipping & returns help"
+      "shippingHelp": "Shipping & returns help",
+      "breadcrumb": "Breadcrumb",
+      "home": "Home"
     },
     "productGallery": {
       "noImageAvailable": "No image available",
@@ -1425,7 +1427,8 @@
         "SALE_MODE_UNSUPPORTED": "Pre-orders aren''t supported yet",
         "DEFAULT": "No longer available"
       },
-      "shopQualifyingItems": "Shop qualifying items"
+      "shopQualifyingItems": "Shop qualifying items",
+      "lineSubtotal": "Subtotal ({count} items):"
     },
     "checkoutView": {
       "payment": "Payment",

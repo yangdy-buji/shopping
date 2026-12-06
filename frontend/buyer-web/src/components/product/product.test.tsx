@@ -300,6 +300,23 @@ describe("ProductDetail", () => {
     expect(screen.queryByRole("region", { name: "Similar items" })).toBeNull();
   });
 
+  it("面包屑：首页 → 前台类目路径，链接到类目页；没有类目路径时不渲染（变更 iteration-5 #810）", () => {
+    const breadcrumbs = [
+      { id: "1", name: "Home & Kitchen", slug: "home-kitchen" },
+      { id: "11", name: "Fans", slug: "fans" },
+    ];
+    const { rerender, container } = render(<ProductDetail page={pageFixture({ breadcrumbs })} />);
+    const nav = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect([...nav.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Home", "/"],
+      ["Home & Kitchen", "/c/home-kitchen-1"],
+      ["Fans", "/c/fans-11"],
+    ]);
+    expect(container.innerHTML).toContain('"@type":"BreadcrumbList"');
+    rerender(<ProductDetail page={pageFixture({ breadcrumbs: [] })} />);
+    expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+  });
+
   it("停产提示；Prop 65 生殖毒性与两者；缺省内容不渲染", () => {
     const { rerender } = render(
       <ProductDetail page={pageFixture({ status: "RETIRED", prop65: { warningType: "REPRO", chemicals: [] } })} />,
