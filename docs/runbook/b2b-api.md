@@ -76,6 +76,8 @@
 
 ## 8. 发信经 xs（变更 b2b-#40）
 
+**现状（2026-12-05，b2b-#48）**：staging 已开（vs `staging.local.env` 里 `B2B_MAIL_CONNECTION=xs-b2b`），官网真实询盘的邮件真实外发；dev 仍是 `smtp-b2b-shared`（Mailpit）。对 staging 跑验收脚本时收件人用 Resend 测试地址（`delivered@resend.dev`）或先切回。
+
 规范来源：Roo 知识库 rpc/readme。`B2B_MAIL_CONNECTION=xs-b2b` 时，VoyageSeek 的邮件（询盘确认、登录链接、报价、聊天待办……）由 channel-messaging 经 Pandora RPC 调 xs 的 `EmailNotificationPort:1.0`，xs 用 Resend 发出；零售邮件不变。缺省仍是 `smtp-b2b-shared`。
 
 **开启步骤**
