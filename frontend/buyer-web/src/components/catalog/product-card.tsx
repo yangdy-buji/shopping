@@ -5,9 +5,11 @@ import { productHref, quickAddMode, type ItemCard, type MoneyDto } from "@/lib/c
 import { useTranslations } from "next-intl";
 import { CardFavoriteButton } from "./card-favorite-button";
 import { CardQuickAdd } from "./card-quick-add";
+import { DEFAULT_LOCALE } from "@/i18n/config";
 
 function formatMoney(m: MoneyDto): string {
-  return format({ amount: m.amount ?? "0", currency: m.currency ?? "USD" } satisfies Money);
+  // 按站点语言格式化（zh-CN 显示 ¥；C5-2b）
+  return format({ amount: m.amount ?? "0", currency: m.currency ?? "USD" } satisfies Money, DEFAULT_LOCALE);
 }
 
 /**

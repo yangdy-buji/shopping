@@ -14,6 +14,8 @@ import { formatAddressWithName, isChinaAddress } from "@/lib/address";
 import { accountApi, type AddressResponse } from "@/lib/account";
 import { cardUnavailable, children, data, findAction, isZeroAmount, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData, qualifyingItemsHref } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
+import { collectionNoticeHref } from "@/lib/legal";
+import { useSiteCountry } from "@/components/site/site-params";
 import { NoteField } from "./cart-view";
 import { CheckoutServices } from "@/components/services/services";
 import { CouponSection } from "./coupon-section";
@@ -46,6 +48,7 @@ interface Summary {
  * 价格变化时弹出新明细，确认后再付款；需要 3DS 时完成验证后进入支付结果页。
  */
 export function CheckoutView({ sid }: { sid: string }) {
+  const country = useSiteCountry();
   const tg = useTranslations("common");
   const t = useTranslations("trade.checkoutView");
   const { page, setPage, run } = usePage();
@@ -378,7 +381,7 @@ export function CheckoutView({ sid }: { sid: string }) {
           >{t("pay")}</Button>
         )}
         {/* 下单时的条款告知（设计变更 iteration-4 #147）：条款含仲裁约定，结算页与登录页都就近告知 */}
-        <p className="text-xs text-ink-muted" data-testid="checkout-terms">{t.rich("byPlacingYourOrderYou", { link: (chunks) => <a href="/policies/terms" className="underline">{chunks}</a>, link2: (chunks) => <a href="/policies/returns" className="underline">{chunks}</a>, link3: (chunks) => <a href="/policies/shipping" className="underline">{chunks}</a>, link4: (chunks) => <a href="/policies/privacy" className="underline">{chunks}</a>, link5: (chunks) => <a href="/policies/notice-at-collection" className="underline">{chunks}</a> })}</p>
+        <p className="text-xs text-ink-muted" data-testid="checkout-terms">{t.rich("byPlacingYourOrderYou", { link: (chunks) => <a href="/policies/terms" className="underline">{chunks}</a>, link2: (chunks) => <a href="/policies/returns" className="underline">{chunks}</a>, link3: (chunks) => <a href="/policies/shipping" className="underline">{chunks}</a>, link4: (chunks) => <a href="/policies/privacy" className="underline">{chunks}</a>, link5: (chunks) => <a href={collectionNoticeHref(country)} className="underline">{chunks}</a> })}</p>
       </aside>
     </div>
   );

@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
  * 价格展示（价格模型“划线价规则”、买家端全局规范）：美元、不含税；划线价只在价格模块判定有效时出现，标注依据（Was / MSRP）；
  * 限时价标注截止时间（洛杉矶时区）；隐藏价格的 offer 不展示金额。前端只展示，不做金额运算（不显示自算的折扣）。
  */
-export function PriceBlock({ offer }: { offer: ProductOffer | undefined }) {
+export function PriceBlock({ offer, taxInclusive = false }: { offer: ProductOffer | undefined; taxInclusive?: boolean }) {
   const tpr = useTranslations("lib.product");
   const t = useTranslations("product.priceBlock");
   if (!offer) return null;
@@ -38,7 +38,8 @@ export function PriceBlock({ offer }: { offer: ProductOffer | undefined }) {
         <p className="text-sm text-ink-muted" data-testid="sale-ends">{t("dealEnds", { saleEndsAt: formatSaleEnds(p.saleEndsAt) })}
         </p>
       )}
-      <p className="text-xs text-ink-muted">{t("priceShownBeforeTax")}</p>
+      {/* 价内含税站点（中国站 cn-#37）价格已含税，C5-2b */}
+      <p className="text-xs text-ink-muted">{taxInclusive ? t("priceIncludesTax") : t("priceShownBeforeTax")}</p>
     </div>
   );
 }

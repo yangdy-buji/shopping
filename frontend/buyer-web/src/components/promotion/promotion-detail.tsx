@@ -5,6 +5,7 @@ import { formatMoney, type BuyerComponents } from "@yuanyuan/api-client";
 import { useLocale, useTranslations } from "next-intl";
 import { useSiteParams } from "@/components/site/site-params";
 import { formatDate } from "@/lib/format";
+import { DEFAULT_LOCALE } from "@/i18n/config";
 
 export type PromotionDetail =
   BuyerComponents["schemas"]["PromotionDetailResponse"];
@@ -16,7 +17,7 @@ function money(m: CouponMoney | undefined, fallbackCurrency: string): string {
     ? formatMoney({
         amount: m.amount,
         currency: m.currency || fallbackCurrency,
-      })
+      }, DEFAULT_LOCALE)
     : "";
 }
 

@@ -2,6 +2,7 @@ import { formatMoney } from "@yuanyuan/api-client";
 import Link from "next/link";
 import type { ProductPage } from "@/lib/product";
 import { useTranslations } from "next-intl";
+import { DEFAULT_LOCALE } from "@/i18n/config";
 
 type SimilarItem = NonNullable<ProductPage["similar"]>[number];
 
@@ -31,7 +32,7 @@ export function SimilarItems({ items }: { items: SimilarItem[] }) {
               <span className="text-lg font-bold">
                 {i.priceHidden || !i.minPrice
                   ? t("seePriceInCart")
-                  : formatMoney({ amount: i.minPrice.amount ?? "0", currency: i.minPrice.currency ?? t("uSD") })}
+                  : formatMoney({ amount: i.minPrice.amount ?? "0", currency: i.minPrice.currency ?? t("uSD") }, DEFAULT_LOCALE)}
               </span>
             </Link>
           </li>

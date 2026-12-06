@@ -48,6 +48,12 @@ export interface SiteParams {
   locale: string;
   businessZone: string;
   country: string;
+  /** 站点缺省的无理由退货天数（售后配置 aftersale.return-window-days，与资格判定同源；中国站 C5-2b，cn-#51）：公告条与政策页按它显示。 */
+  returnWindowDays: number;
+  /** 价内含税（shop.site.tax-inclusive，中国站 cn-#37）：价格已含税、结算不另加税。 */
+  taxInclusive: boolean;
+  /** 页头与页脚字标（sys_config site.brand.wordmark）；未配置时用内置 vsmall.cc。 */
+  brandWordmark?: string;
 }
 
 export interface SiteFooterInfo {
@@ -62,6 +68,8 @@ export const DEFAULT_SITE_PARAMS: SiteParams = {
   locale: "en-US",
   businessZone: "America/Los_Angeles",
   country: "US",
+  returnWindowDays: 30,
+  taxInclusive: false,
 };
 
 export interface ConsentBannerConfig {
@@ -137,6 +145,12 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         locale: text(s?.locale) ?? DEFAULT_SITE_PARAMS.locale,
         businessZone: text(s?.businessZone) ?? DEFAULT_SITE_PARAMS.businessZone,
         country: s?.country && /^[A-Z]{2}$/.test(s.country) ? s.country : DEFAULT_SITE_PARAMS.country,
+        returnWindowDays:
+          Number.isInteger(s?.returnWindowDays) && s!.returnWindowDays! > 0 && s!.returnWindowDays! <= 365
+            ? s!.returnWindowDays!
+            : DEFAULT_SITE_PARAMS.returnWindowDays,
+        taxInclusive: s?.taxInclusive === true,
+        brandWordmark: text(s?.brandWordmark),
       },
       footer: {
         icpNo: text(s?.icpNo),

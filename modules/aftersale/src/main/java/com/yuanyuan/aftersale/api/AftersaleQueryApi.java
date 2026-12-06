@@ -19,4 +19,10 @@ public interface AftersaleQueryApi {
      * 任一售后单退款中 → REFUND_IN_PROGRESS，否则拦截中 → CANCELING，都没有为空。调用方须先校验订单归属。
      */
     Optional<OrderAftersaleProgress> orderProgress(String orderNo);
+
+    /**
+     * 站点缺省的无理由退货天数（sys_config {@code aftersale.return-window-days}，美国站 30、中国站 site-init 写 7；中国站 C5-2b）：
+     * 买家站公告条与政策页展示用，与售后资格判定读同一份配置（商品 / 类目另设的天数以资格接口为准）。
+     */
+    int returnWindowDays();
 }

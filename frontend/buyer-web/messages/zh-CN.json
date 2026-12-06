@@ -504,7 +504,7 @@
       "thatDeviceHasBeenSigned": "该设备已退出登录。",
       "email": "邮箱",
       "continue": "获取验证码",
-      "byContinuingYouAgreeTo": "继续即表示你同意<link>用户协议</link>，并已阅读<link2>隐私政策</link2>与<link3>个人信息收集说明</link3>。",
+      "byContinuingYouAgreeTo": "继续即表示你同意<link>用户协议</link>，并已阅读<link2>隐私政策</link2>（含<link3>个人信息的收集与使用</link3>）。",
       "weSentA6Digit": "验证码已发送至 ",
       "itExpiresIn10Minutes": "，10 分钟内有效。",
       "verificationCode": "验证码",
@@ -849,7 +849,7 @@
       "cookieConsent": "Cookie 授权",
       "yourCookieChoices": "Cookie 设置",
       "weUseEssentialCookiesTo": "我们使用必要的 Cookie 来保障网站运行。经你同意后，我们还会使用分析类 Cookie 了解网站的使用情况。未经你允许，我们不会加载分析或广告工具。",
-      "seeOurNoticeAtCollection": "详见<link>个人信息收集说明</link>。",
+      "seeOurNoticeAtCollection": "详见<link>隐私政策</link>。",
       "acceptAll": "全部接受",
       "rejectNonEssential": "拒绝非必要",
       "managePreferences": "管理偏好",
@@ -994,6 +994,7 @@
       "subtotal": "小计（{count, plural, other {# 件商品}}）",
       "afterDiscounts": "优惠后 {amount}",
       "subtotalNote": "运费和税费在结算时计算。",
+      "subtotalNoteTaxIncluded": "运费在结算时计算。",
       "servicesNotIncluded": "所选服务会在购物车中添加。"
     },
     "buyBoxEstimates": {
@@ -1055,7 +1056,8 @@
       "limitedTimeDeal": "限时特价",
       "price": "价格：",
       "dealEnds": "{saleEndsAt} 结束",
-      "priceShownBeforeTax": "价格不含税。"
+      "priceShownBeforeTax": "价格不含税。",
+      "priceIncludesTax": "价格已含税。"
     },
     "productDetail": {
       "thisProductHasBeenDiscontinued": "本商品已停产。",
@@ -1076,7 +1078,7 @@
         "CANCER": "加州政府已知该物质会致癌"
       },
       "shippingAndReturns": "配送与退货",
-      "shippingCostAtCheckout": "仅限美国境内配送。运费和送达日期会在付款前的结算页显示。",
+      "shippingCostAtCheckout": "国内仓发货。运费和送达日期会在付款前的结算页显示。",
       "returnsWithin": "签收后 {days} 天内支持无理由退货。",
       "notReturnableNote": "本商品不支持七天无理由退货。",
       "shippingHelp": "配送与退货帮助"
@@ -1386,6 +1388,7 @@
       "estimatedSubtotal": "预估小计",
       "youSave": "已省",
       "shippingAndTaxAreCalculated": "运费和税费在结算时计算。",
+      "shippingIsCalculated": "运费在结算时计算。",
       "checkOut": "去结算",
       "thisShop": "本店",
       "storeName": "VS Mall",
@@ -1426,7 +1429,7 @@
       "pay": "付款",
       "placeOrder": "提交订单",
       "noPaymentNeeded": "无需付款，优惠券已抵扣全部金额。",
-      "byPlacingYourOrderYou": "提交订单即表示你同意<link>用户协议</link>（含仲裁协议）、<link2>退货与退款政策</link2>和<link3>配送政策</link3>，并已阅读<link4>隐私政策</link4>与<link5>个人信息收集说明</link5>。",
+      "byPlacingYourOrderYou": "提交订单即表示你同意<link>用户协议</link>、<link2>退货与退款政策</link2>和<link3>配送政策</link3>，并已阅读<link4>隐私政策</link4>（含<link5>个人信息的收集与使用</link5>）。",
       "shippingAddress": "收货地址",
       "pleaseAddAShippingAddress": "请添加收货地址。",
       "shipTo": "配送至",

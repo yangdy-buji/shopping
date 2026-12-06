@@ -52,6 +52,30 @@ export const POLICY_FACTS = {
   notReceivedWaitHours: 48,
 } as const;
 
+/** 美国专有的法律页（CCPA 收集说明、无障碍声明）：中国站不链接、页面 404（中国站 C5-2b，cn-#51；§5.13 中国站政策走 CMS 中文版）。 */
+const US_ONLY_LEGAL = new Set<string>(["noticeAtCollection", "accessibility"]);
+
+/** 本站页脚的法律链接：中国站去掉美国专有页。 */
+export function legalLinksFor(country: string): (typeof LEGAL_LINKS)[number][] {
+  return country === "CN" ? LEGAL_LINKS.filter((l) => !US_ONLY_LEGAL.has(l.key)) : [...LEGAL_LINKS];
+}
+
+/** “个人信息收集说明”的去处：美国站是 CCPA 收集说明页，中国站没有该页，指向隐私政策。 */
+export function collectionNoticeHref(country: string): string {
+  return country === "CN" ? "/policies/privacy" : "/policies/notice-at-collection";
+}
+
+/** 政策页与公告条引用的事实：退货天数取站点设置（与售后资格判定同源），其余沿用 POLICY_FACTS。 */
+export function policyFactsFor(site: { returnWindowDays: number }): Record<keyof typeof POLICY_FACTS, string | number> {
+  return { ...POLICY_FACTS, returnWindowDays: site.returnWindowDays };
+}
+
+/** 美国专有页在中国站 404。 */
+export async function requireUsOnlyLegalPage(): Promise<void> {
+  const s = await getSiteSettings();
+  if (s.site.country === "CN") notFound();
+}
+
 /** 页面级开关：关闭时 404；打开时返回页面引用的运营主体与联系方式。 */
 export async function requireLegalPages(): Promise<LegalIdentity> {
   const s = await getSiteSettings();

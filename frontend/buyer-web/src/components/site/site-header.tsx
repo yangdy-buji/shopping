@@ -2,8 +2,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { SearchBox } from "@/components/catalog/search-box";
 import { categoryHref, type CategoryNode } from "@/lib/catalog";
-import { POLICY_FACTS } from "@/lib/legal";
-import { freeShippingText, type StoreFreeShipping } from "@/lib/site";
+import { DEFAULT_SITE_PARAMS, freeShippingText, type SiteParams, type StoreFreeShipping } from "@/lib/site";
 import { BrandMark, Wordmark } from "./brand-logo";
 import { DeliveryZip } from "./delivery-zip";
 import { DismissibleBar } from "./dismissible-bar";
@@ -14,14 +13,15 @@ export const NAV_CATEGORY_LIMIT = 7;
 
 /**
  * 顶部公告条（阳光黄，VS Mall 改版 #623）：包邮项只在有生效的全店满额包邮时出现（门槛读促销，不写死）；
- * 退货天数与政策页同源（POLICY_FACTS.returnWindowDays）；“Ships from the US” 是一期事实（只发美国本土、美国仓发货）。
+ * 退货天数取站点设置（售后配置 aftersale.return-window-days，与资格判定同源；美国站 30、中国站 7，C5-2b）；“Ships from the US” 是一期事实
+ * （只发美国本土、美国仓发货；中国站文案为“国内仓发货”）。
  */
-export function AnnouncementBar({ freeShipping }: { freeShipping: StoreFreeShipping | null }) {
+export function AnnouncementBar({ freeShipping, site = DEFAULT_SITE_PARAMS }: { freeShipping: StoreFreeShipping | null; site?: SiteParams }) {
   const t = useTranslations("site.announcementBar");
   const ts = useTranslations("lib.site");
   const items = [
     freeShipping && freeShippingText(freeShipping, ts),
-    t("returns", { days: String(POLICY_FACTS.returnWindowDays) }),
+    t("returns", { days: String(site.returnWindowDays) }),
     t("shipsFromUs"),
   ].filter((x): x is string => !!x);
   const text = items.join(" · ");
@@ -38,7 +38,7 @@ export function AnnouncementBar({ freeShipping }: { freeShipping: StoreFreeShipp
  * 页头（VS Mall 改版 #622）：奶油底、VS 标志与 vsmall.cc 字标、青绿描边搜索框、账户 / 收藏 / 购物车图标、顶层前台类目导航。
  * 类目取前台类目树的顶层（缓存 60 秒）；取不到时只留 “All categories”。
  */
-export function SiteHeader({ categories }: { categories: CategoryNode[] }) {
+export function SiteHeader({ categories, site = DEFAULT_SITE_PARAMS }: { categories: CategoryNode[]; site?: SiteParams }) {
   const t = useTranslations("page.layout");
   const top = categories.slice(0, NAV_CATEGORY_LIMIT);
   return (
@@ -47,14 +47,15 @@ export function SiteHeader({ categories }: { categories: CategoryNode[] }) {
         {/* 名称用读屏文字而非 aria-label：标志里有可见的 “VS / vsmall.cc” 字样，aria-label 与之不符会触发 axe label-content-name-mismatch */}
         <Link href="/" className="flex items-center gap-2.5 text-ink hover:no-underline">
           <BrandMark />
-          <Wordmark />
+          <Wordmark text={site.brandWordmark} />
           <span className="sr-only">{t("homeLabel")}</span>
         </Link>
         <div className="order-3 w-full md:order-none md:w-auto md:flex-[1_1_420px]">
           <SearchBox />
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-3">
-          <DeliveryZip />
+          {/* 配送邮编是美国站的做法；中国站先不显示（预计送达在结算页按收货地址算，省市区选择后续再做；C5-2b） */}
+          {site.country !== "CN" && <DeliveryZip />}
           <HeaderActions label={t("account")} />
         </div>
       </div>

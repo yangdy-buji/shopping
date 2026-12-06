@@ -289,6 +289,11 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
     }
 
     @Override
+    public int returnWindowDays() {
+        return s.policy().defaultReturnDays();
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<com.yuanyuan.aftersale.api.OrderAftersaleProgress> orderProgress(String orderNo) {
         return com.yuanyuan.aftersale.domain.BuyerVisibility.orderProgress(store.orders.listByOrder(orderNo).stream()

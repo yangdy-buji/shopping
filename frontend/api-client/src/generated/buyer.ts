@@ -4777,6 +4777,7 @@ export interface components {
             url?: string;
         };
         SiteSettingsResponse: {
+            brandWordmark?: string;
             businessZone?: string;
             challengeProvider?: string;
             challengeSiteKey?: string;
@@ -4800,8 +4801,11 @@ export interface components {
             posthogHost?: string;
             posthogKey?: string;
             psbNo?: string;
+            /** Format: int32 */
+            returnWindowDays?: number;
             serviceHours?: string;
             servicePhone?: string;
+            taxInclusive?: boolean;
         };
         SocialIdentityItem: {
             /** Format: date-time */

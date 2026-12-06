@@ -63,26 +63,27 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="flex min-h-screen flex-col bg-surface-muted antialiased">
         {/* 页头、页脚、同意层等全站客户端组件的文案；各路由另外需要的由 app/{目录}/layout.tsx 下发（i18n/scopes.ts） */}
         <NextIntlClientProvider locale={locale} messages={pickMessages(messages as Messages, GLOBAL_NAMESPACES)}>
+        {/* 站点参数放在最外层：同意横幅（ConsentProvider 内）也按站点链接（C5-2b） */}
+        <SiteParamsProvider value={settings.site}>
         <ConsentProvider legalPages={settings.legalPages} config={settings.consent}>
           <ChallengeProvider siteKey={settings.challengeSiteKey}>
-          <SiteParamsProvider value={settings.site}>
           <SkipLink />
-          <AnnouncementBar freeShipping={freeShipping} />
-          <SiteHeader categories={categories} />
+          <AnnouncementBar freeShipping={freeShipping} site={settings.site} />
+          <SiteHeader categories={categories} site={settings.site} />
           {/* 主体至少一屏高：页脚始终在首屏之下，客户端渲染的内容长高或跳转时不会把可见的页脚推来推去（CLS） */}
           <main id="main" className="mx-auto min-h-screen w-full max-w-[1280px] flex-1 px-4 py-6 md:px-6 md:py-8">
             {children}
           </main>
-          <SiteFooter legalPages={settings.legalPages} info={settings.footer} />
+          <SiteFooter legalPages={settings.legalPages} info={settings.footer} site={settings.site} />
           {/* 手机底部标签栏占位：页脚最后一行不被遮住 */}
           <div className="h-12 bg-brand-700 md:hidden" aria-hidden="true" />
           <MobileTabBar />
           <AnalyticsLoader measurementId={settings.ga4MeasurementId} />
           {/* PostHog 浏览事件（平台 SPI K2，第三方先同意制；与 GA4 并存） */}
           <PosthogLoader config={settings.posthog} />
-          </SiteParamsProvider>
           </ChallengeProvider>
         </ConsentProvider>
+        </SiteParamsProvider>
         </NextIntlClientProvider>
       </body>
     </html>

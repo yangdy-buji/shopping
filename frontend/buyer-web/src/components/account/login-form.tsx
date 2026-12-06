@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi, safeNext } from "@/lib/account";
 import type { LoginMethod } from "@/lib/site";
+import { collectionNoticeHref } from "@/lib/legal";
+import { useSiteCountry } from "@/components/site/site-params";
 import { notifySessionChanged, useSession } from "@/lib/session";
 import { notifyCartChanged } from "@/lib/trade";
 import { useTranslations } from "next-intl";
@@ -29,6 +31,7 @@ const US_METHODS: LoginMethod[] = ["email-otp", "google", "apple"];
  * 首次微信登录回到 /login?wechat=bind，这里用手机号验证码完成绑定（绑定令牌在服务端会话里）。
  */
 export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?: LoginMethod[]; inWechat?: boolean }) {
+  const country = useSiteCountry();
   const params = useSearchParams();
   const wechatBind = params.get("wechat") === "bind" && methods.includes("wechat");
   const emailOn = methods.includes("email-otp") && !wechatBind;
@@ -178,7 +181,7 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
               {channel === "phone" ? tr("useEmailInstead") : tr("usePhoneInstead")}
             </button>
           )}
-          <p className="text-xs text-ink-muted">{tr.rich("byContinuingYouAgreeTo", { link: (chunks) => <a href="/policies/terms" className="underline">{chunks}</a>, link2: (chunks) => <a href="/policies/privacy" className="underline">{chunks}</a>, link3: (chunks) => <a href="/policies/notice-at-collection" className="underline">{chunks}</a> })}</p>
+          <p className="text-xs text-ink-muted">{tr.rich("byContinuingYouAgreeTo", { link: (chunks) => <a href="/policies/terms" className="underline">{chunks}</a>, link2: (chunks) => <a href="/policies/privacy" className="underline">{chunks}</a>, link3: (chunks) => <a href={collectionNoticeHref(country)} className="underline">{chunks}</a> })}</p>
         </form>
       )}
 

@@ -29,11 +29,14 @@ export function ProductDetail({
   page,
   ratingSummary,
   freeShipping = null,
+  taxInclusive = false,
 }: {
   page: ProductPage;
   ratingSummary?: RatingSummary | null;
   /** 全店满额包邮（变更 iteration-5 #625）；没有生效活动时为 null。 */
   freeShipping?: StoreFreeShipping | null;
+  /** 价内含税站点（中国站 cn-#37、C5-2b）：价格区写“价格已含税”。 */
+  taxInclusive?: boolean;
 }) {
   const t = useTranslations("product.productDetail");
   const ts = useTranslations("lib.site");
@@ -79,7 +82,7 @@ export function ProductDetail({
             {page.status === "RETIRED" && (
               <p role="note" className="rounded-[var(--radius-control)] border border-warning-700 p-3 text-sm text-warning-700">{t("thisProductHasBeenDiscontinued")}</p>
             )}
-            <PriceBlock offer={offer} />
+            <PriceBlock offer={offer} taxInclusive={taxInclusive} />
             {/* 全店包邮不在价格下单独再提示：促销标签与购买区保障清单已有（验收跟进，避免同屏重复） */}
             {offer?.offerId && offer.price?.unitPrice && !offer.priceHidden && <EstimatedPrice offerId={offer.offerId} />}
             {offer?.offerId && <PromotionTags offerId={offer.offerId} />}

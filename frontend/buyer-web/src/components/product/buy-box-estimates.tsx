@@ -7,6 +7,7 @@ import { money } from "@/lib/product";
 import { tradeApi, type DeliveryEstimate, type PriceEstimate, type PurchaseLimit } from "@/lib/trade";
 import { useTranslations } from "next-intl";
 import type { Translator } from "@/i18n/types";
+import { useSiteCountry } from "@/components/site/site-params";
 
 /**
  * 详情页预估到手价（价格与金额一致性 §6.2，买家端 #4；iteration-4 #332）：与结算同一计价引擎的 DISPLAY 结果。
@@ -86,7 +87,12 @@ const ZIP_KEY = "shop.deliveryZip";
  * 按邮编预计送达（买家端 #4，“首次购买”旅程第 2 步；iteration-4 #334）：选仓预演 + 承运商时效，不锁库存；
  * 不可配送时直接给原因。邮编只存在本浏览器（localStorage，失败忽略）。
  */
-export function DeliveryEstimateBox({ offerId, quantity = 1 }: { offerId: string; quantity?: number }) {
+/** 中国站不按邮编预估（中国地址无邮编依赖，预计送达在结算页按收货地址算；C5-2b）。 */
+export function DeliveryEstimateBox(props: { offerId: string; quantity?: number }) {
+  return useSiteCountry() === "CN" ? null : <ZipDeliveryEstimate {...props} />;
+}
+
+function ZipDeliveryEstimate({ offerId, quantity = 1 }: { offerId: string; quantity?: number }) {
   const tr = useTranslations("product.buyBoxEstimates");
   const [zip, setZip] = useState("");
   const [result, setResult] = useState<DeliveryEstimate | null>(null);
