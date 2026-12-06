@@ -44,4 +44,17 @@ class CategoryTreeTest {
         assertThat(tree.frontendIdsFor(null)).isEmpty();
         assertThat(CategoryTree.empty().toViews()).isEmpty();
     }
+
+    /** 详情页面包屑：绑定该后台类目的最深前台类目，自根到该节点（变更 iteration-5 #810）。 */
+    @Test
+    void trailRunsFromRootToTheDeepestBoundNode() {
+        assertThat(tree.trailFor(13L)).extracting(FrontendCategory::name).containsExactly("Kitchen", "Drinkware");
+        assertThat(tree.trailFor(10L)).extracting(FrontendCategory::name).containsExactly("Kitchen");
+        assertThat(tree.trailFor(777L)).isEmpty();
+        // 同一后台类目绑在一级与二级时取更深的
+        CategoryTree both = new CategoryTree(List.of(
+                new FrontendCategory(1, null, "Kitchen", "kitchen", null, 1, List.of(13L)),
+                new FrontendCategory(11, 1L, "Drinkware", "drinkware", null, 1, List.of(13L))));
+        assertThat(both.trailFor(13L)).extracting(FrontendCategory::id).containsExactly(1L, 11L);
+    }
 }

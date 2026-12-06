@@ -93,7 +93,7 @@ describe("结算页零元单", () => {
     // 未配置 Stripe 可发布密钥也能下零元单
     const button = await screen.findByRole("button", { name: "Place order" });
     expect(screen.getByTestId("no-payment-needed").textContent).toBe("No payment needed — your coupon covers this order.");
-    expect(screen.queryByRole("button", { name: "Pay" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pay(?:$| \$)/ })).toBeNull();
     expect(screen.queryByTestId("stripe-elements")).toBeNull();
     expect(screen.queryByTestId("payment-unconfigured")).toBeNull();
     expect(screen.queryByTestId("pay-with")).toBeNull();

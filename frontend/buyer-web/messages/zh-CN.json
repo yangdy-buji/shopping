@@ -8,7 +8,8 @@
       "metaDescription": "VS Mall 是一家家居与日常穿搭生活馆，退货省心，结算安全。",
       "homeLabel": "VS Mall 首页",
       "allCategories": "全部分类",
-      "categoriesNav": "商品分类"
+      "categoriesNav": "商品分类",
+      "secureCheckout": "安全结算"
     },
     "notFound": {
       "pageNotFound": "页面不存在",
@@ -1091,7 +1092,9 @@
       "shippingCostAtCheckout": "国内仓发货。运费和送达日期会在付款前的结算页显示。",
       "returnsWithin": "签收后 {days} 天内支持无理由退货。",
       "notReturnableNote": "本商品不支持七天无理由退货。",
-      "shippingHelp": "配送与退货帮助"
+      "shippingHelp": "配送与退货帮助",
+      "breadcrumb": "面包屑导航",
+      "home": "首页"
     },
     "productGallery": {
       "noImageAvailable": "暂无图片",
@@ -1424,7 +1427,8 @@
         "SALE_MODE_UNSUPPORTED": "暂不支持预售",
         "DEFAULT": "已失效"
       },
-      "shopQualifyingItems": "查看适用商品"
+      "shopQualifyingItems": "查看适用商品",
+      "lineSubtotal": "小计（{count} 件）："
     },
     "checkoutView": {
       "payment": "付款",
@@ -1472,13 +1476,13 @@
       "quantityFor": "{title}的数量",
       "shopQualifyingItems": "查看适用商品",
       "addItems": "去凑单",
-      "notReturnable": "不支持七天无理由退货"
+      "notReturnable": "不支持七天无理由退货",
+      "payAmount": "付款 {amount}"
     },
     "couponSection": {
       "coupons": "优惠券",
       "useBestCoupon": "使用最优优惠券",
-      "dontUseCoupons": "不使用优惠券",
-      "youHaveNoCouponsFor": "本订单没有可用的优惠券。"
+      "dontUseCoupons": "不使用优惠券"
     },
     "delayNoticeCard": {
       "shippingDelay": "发货延迟",

@@ -103,6 +103,12 @@ public class CartPageAssembler {
         d.put("quantity", qty(l.quantity()));
         d.put("currentPrice", money(l.currentPrice()));
         d.put("addPrice", money(l.addPrice()));
+        // 行小计 = 现价 × 数量（服务行另计）；前端不做金额运算（变更 iteration-5 #810）
+        d.put(
+                "lineAmount",
+                l.currentPrice() == null || l.quantity() == null
+                        ? null
+                        : money(l.currentPrice().times(l.quantity().value())));
         d.put("priceDropped", l.priceDropped());
         d.put("selected", l.selected());
         d.put("invalidReason", l.invalidReason());

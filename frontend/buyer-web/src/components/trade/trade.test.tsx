@@ -75,6 +75,8 @@ describe("CartView", () => {
     expect(screen.getByText("Out of stock")).toBeTruthy();
     expect(screen.getByText("Only 10 available.")).toBeTruthy();
     expect(screen.getByTestId("cart-subtotal").textContent).toBe("$258.00");
+    // 行小计由后端给出，数量大于 1 才显示（变更 iteration-5 #810）
+    expect(screen.getAllByTestId("line-subtotal").map((e) => e.textContent)).toEqual(["Subtotal (2 items): $258.00"]);
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Air Purifier" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
@@ -219,6 +221,8 @@ describe("CheckoutView", () => {
     expect(await screen.findByText(/Shipment 1 of 2/)).toBeTruthy();
     expect(screen.getByText(/Ships from NJ/)).toBeTruthy();
     expect(screen.getByTestId("pay-amount").textContent).toBe("$166.48");
+    // 付款按钮带应付金额（iteration-5 #808）
+    expect(screen.getByRole("button", { name: "Pay $166.48" })).toBeTruthy();
     const terms = screen.getByTestId("checkout-terms");
     expect(terms.textContent).toContain("By placing your order, you agree to our Terms of Use (including the arbitration agreement)");
     expect([...terms.querySelectorAll("a")].map((x) => x.getAttribute("href"))).toEqual([
@@ -318,7 +322,7 @@ describe("CheckoutView", () => {
     );
     render(<CheckoutView sid="sid-1" />);
     await screen.findByText(/Shipment 1 of 2/);
-    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1"));
     expect(elements.submit).toHaveBeenCalled();
     expect(stripe.handleNextAction).toHaveBeenCalledWith({ clientSecret: "pi_secret" });
@@ -344,7 +348,7 @@ describe("CheckoutView", () => {
     );
     render(<CheckoutView sid="sid-1" />);
     await screen.findByText(/Shipment 1 of 2/);
-    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
     expect(await screen.findByText("Prices have changed. Please review your order before paying.")).toBeTruthy();
     expect(screen.getByText("Review the new total, then pay again.")).toBeTruthy();
   });
@@ -371,7 +375,7 @@ describe("CheckoutView", () => {
     );
     render(<CheckoutView sid="sid-1" />);
     await screen.findByText(/Shipment 1 of 2/);
-    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
     expect(await screen.findByText("An option on your order is no longer available. Please review your order before paying.")).toBeTruthy();
     expect(screen.getByText("An option you chose for this item is no longer available and was removed.")).toBeTruthy();
     expect(screen.queryByText("Review the new total, then pay again.")).toBeNull();
@@ -383,7 +387,7 @@ describe("CheckoutView", () => {
     render(<CheckoutView sid="sid-1" />);
     expect(await screen.findByTestId("payment-unconfigured")).toBeTruthy();
     expect(screen.getByText("Limit 2 per customer.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Pay" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: /^Pay(?:$| \$)/ })).toHaveProperty("disabled", true);
   });
 
   it("可提交但未配置 Stripe：Pay 禁用，不会生成确认令牌", async () => {
@@ -391,7 +395,7 @@ describe("CheckoutView", () => {
     serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage({}, true) });
     render(<CheckoutView sid="sid-1" />);
     expect(await screen.findByTestId("payment-unconfigured")).toBeTruthy();
-    const pay = screen.getByRole("button", { name: "Pay" });
+    const pay = screen.getByRole("button", { name: /^Pay(?:$| \$)/ });
     expect(pay).toHaveProperty("disabled", true);
     fireEvent.click(pay);
     expect(stripe.createConfirmationToken).not.toHaveBeenCalled();
@@ -890,7 +894,7 @@ describe("Orders", () => {
       { method: "POST", path: "/api/buyer/v1/orders/parents/P1/pay", body: { parentOrderNo: "P1", paymentStatus: "SUCCEEDED" } },
     );
     render(<RepayView parent="P1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Pay" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Pay(?:$| \$)/ }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1"));
     cleanup();
     serve({ path: "/api/buyer/v1/orders/parents/P2/payment-result", body: { status: "SUCCEEDED", orders: [] } });
@@ -909,7 +913,7 @@ describe("RepayView 已保存的卡", () => {
     stripe.createConfirmationToken.mockClear();
     render(<RepayView parent="P1" />);
     await screen.findByText(/4242/);
-    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1"));
     expect(stripe.createConfirmationToken).not.toHaveBeenCalled();
     expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/pay"))?.body).toEqual({

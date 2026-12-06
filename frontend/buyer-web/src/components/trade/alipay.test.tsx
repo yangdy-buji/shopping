@@ -87,7 +87,7 @@ describe("结算页支付宝", () => {
     await screen.findByTestId("wechat-pay-note");
     fireEvent.click(screen.getByRole("radio", { name: "Alipay" }));
     expect(await screen.findByTestId("alipay-note")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
     await waitFor(() => expect(go).toHaveBeenCalledWith(GO.value));
     expect(calls.find((c) => c.path.endsWith("/submit"))?.body?.paymentMethod).toEqual({ methodType: "ALIPAY" });
     expect(router.push).not.toHaveBeenCalled();
@@ -106,7 +106,7 @@ describe("重新支付页支付宝", () => {
     render(<RepayView parent="P5" />);
     await screen.findByTestId("wechat-pay-note");
     fireEvent.click(screen.getByRole("radio", { name: "Alipay" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Pay" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Pay(?:$| \$)/ }));
     await waitFor(() => expect(go).toHaveBeenCalledWith(GO.value));
     expect(calls.find((c) => c.path.endsWith("/pay"))?.body?.paymentMethod).toEqual({ methodType: "ALIPAY" });
   });

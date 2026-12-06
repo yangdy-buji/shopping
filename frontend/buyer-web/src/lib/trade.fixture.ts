@@ -30,6 +30,7 @@ export function cartPage(overrides: Partial<PageView> = {}): PageView {
           saleAttrs: ["White"],
           quantity: "2",
           currentPrice: usd("129.00"),
+          lineAmount: usd("258.00"),
           addPrice: usd("139.00"),
           priceDropped: true,
           selected: true,

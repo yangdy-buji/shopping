@@ -36,7 +36,7 @@
 - OpenSearch 不可用不阻止启动；健康指示器 `opensearch` 如实反映（不在 readiness 组）；监听器失败时事件保持未完成，由 worker 补投
 
 ## 对外 api
-- 买家（web-buyer）：`SearchApi.search` / `categoryTree`、`HomeApi.getHome`（应用内缓存 60 秒，变更即失效本实例）
+- 买家（web-buyer）：`SearchApi.search` / `categoryTree` / `categoryTrail`（详情页面包屑，iteration-5 #810）、`HomeApi.getHome`（应用内缓存 60 秒，变更即失效本实例）
 - 管理后台（web-admin）：`MerchandisingAdminApi`（cms:home）、`SearchIndexAdminApi`（system:config）
 
 ## 依赖的模块

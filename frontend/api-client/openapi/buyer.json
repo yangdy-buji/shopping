@@ -7671,6 +7671,20 @@
           }
         }
       },
+      "CategoryCrumb": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
       "CategoryEntry": {
         "type": "object",
         "properties": {
@@ -10528,6 +10542,12 @@
           },
           "brandName": {
             "type": "string"
+          },
+          "breadcrumbs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryCrumb"
+            }
           },
           "bulletPoints": {
             "type": "array",

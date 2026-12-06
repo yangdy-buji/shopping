@@ -145,7 +145,10 @@ class ProductPageAssembler {
                                 s.onSale() && sellable.getOrDefault(s.productId(), false)))
                         .toList(),
                 offers,
-                d.status() == ProductStatus.RETIRED ? similar(d.categoryId(), d.familyId()) : List.of());
+                d.status() == ProductStatus.RETIRED ? similar(d.categoryId(), d.familyId()) : List.of(),
+                search.categoryTrail(d.categoryId()).stream()
+                        .map(c -> new ProductPageView.CategoryCrumb(String.valueOf(c.id()), c.name(), c.slug()))
+                        .toList());
     }
 
     /** 停产页同类推荐：同一后台类目下有货的其他款（商品领域页“URL 与 SEO”）。 */

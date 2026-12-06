@@ -117,7 +117,7 @@ describe("结算页应付低于 $0.50", () => {
     expect(screen.getByTestId("card-minimum").textContent).toBe(CARD_MINIMUM);
     expect(screen.queryByTestId("stripe-elements")).toBeNull();
     expect(screen.queryByTestId("pay-with")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Pay" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pay(?:$| \$)/ })).toBeNull();
     expect(calls.find((c) => c.path.includes("/payment-methods/options"))?.path).toContain("amount=0.30");
     fireEvent.click(button);
     await waitFor(() => expect(popup.location.href).toContain("ORDERC"));
@@ -132,7 +132,7 @@ describe("结算页应付低于 $0.50", () => {
     serve(...checkoutRoutes([]));
     render(<CheckoutView sid="sid-1" />);
     await waitFor(() => expect(screen.getByTestId("card-minimum").textContent).toBe(NO_PAYPAL));
-    const pay = screen.getByRole("button", { name: "Pay" });
+    const pay = screen.getByRole("button", { name: /^Pay(?:$| \$)/ });
     expect(pay.hasAttribute("disabled")).toBe(true);
     fireEvent.click(pay);
     expect(screen.queryByTestId("stripe-elements")).toBeNull();
@@ -146,7 +146,7 @@ describe("结算页应付低于 $0.50", () => {
     await screen.findByLabelText("PayPal");
     expect(screen.queryByTestId("card-minimum")).toBeNull();
     expect(screen.getByTestId("stripe-elements")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Pay" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Pay(?:$| \$)/ })).toBeTruthy();
   });
 });
 
@@ -172,7 +172,7 @@ describe("重新支付应付低于 $0.50", () => {
     );
     render(<RepayView parent="P3" />);
     await waitFor(() => expect(screen.getByTestId("card-minimum").textContent).toBe(NO_PAYPAL));
-    expect(screen.getByRole("button", { name: "Pay" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }).hasAttribute("disabled")).toBe(true);
     expect(screen.queryByTestId("stripe-elements")).toBeNull();
   });
 });

@@ -3347,6 +3347,11 @@ export interface components {
         CaseRequestIdRequest: {
             requestId?: string;
         };
+        CategoryCrumb: {
+            id?: string;
+            name?: string;
+            slug?: string;
+        };
         CategoryEntry: {
             id?: string;
             image?: string;
@@ -4364,6 +4369,7 @@ export interface components {
             attrs?: components["schemas"]["Attr"][];
             availability?: string;
             brandName?: string;
+            breadcrumbs?: components["schemas"]["CategoryCrumb"][];
             bulletPoints?: string[];
             canonicalUrl?: string;
             detailHtml?: string;

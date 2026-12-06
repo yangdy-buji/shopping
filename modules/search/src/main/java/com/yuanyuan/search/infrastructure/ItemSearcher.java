@@ -11,6 +11,7 @@ import com.yuanyuan.search.domain.TermRuleSet;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import tools.jackson.databind.JsonNode;
@@ -211,7 +212,69 @@ public class ItemSearcher {
         if (res == null) {
             return new Result(0, List.of(), List.of(), null);
         }
-        return parse(res, c);
+        Result r = parse(res, c);
+        if (c.productIds() == null || r.items().isEmpty()) {
+            return r;
+        }
+        // 按 id 取卡片不折叠，规格数另查一次（首页楼层的多规格款要显示“选择规格”，变更 iteration-5 #810）
+        List<Long> families =
+                r.items().stream().map(ItemCardView::familyId).distinct().toList();
+        return new Result(
+                r.total(),
+                withVariantCounts(r.items(), store.search(variantCountRequest(families))),
+                r.facets(),
+                r.didYouMean());
+    }
+
+    /** 各款在索引里的规格数：只聚合，不取文档。 */
+    ObjectNode variantCountRequest(List<Long> familyIds) {
+        ObjectNode req = json.createObjectNode();
+        req.put("size", 0);
+        req.put("track_total_hits", false);
+        terms(req.putObject("query").putObject("bool").putArray("filter"), "family_id", familyIds);
+        req.putObject("aggs")
+                .putObject("families")
+                .putObject("terms")
+                .put("field", "family_id")
+                .put("size", familyIds.size());
+        return req;
+    }
+
+    /** 把聚合出的规格数写回卡片；聚合缺失（别名不存在、款不在结果里）时保留原值。 */
+    static List<ItemCardView> withVariantCounts(List<ItemCardView> items, JsonNode res) {
+        if (res == null) {
+            return items;
+        }
+        Map<Long, Integer> counts = new HashMap<>();
+        for (JsonNode b : res.path("aggregations").path("families").path("buckets")) {
+            counts.put(
+                    Long.parseLong(b.path("key").asString()),
+                    b.path("doc_count").asInt(1));
+        }
+        return items.stream()
+                .map(i -> {
+                    Integer n = counts.get(i.familyId());
+                    return n == null || n <= i.variantCount()
+                            ? i
+                            : new ItemCardView(
+                                    i.productId(),
+                                    i.familyId(),
+                                    i.slug(),
+                                    i.lowestOfferId(),
+                                    i.title(),
+                                    i.mainImage(),
+                                    i.brandName(),
+                                    i.minPrice(),
+                                    i.minStrikePrice(),
+                                    i.priceHidden(),
+                                    i.offerCount(),
+                                    n,
+                                    i.inStock(),
+                                    i.hasInstallService(),
+                                    i.tags(),
+                                    i.fulfillmentTypes());
+                })
+                .toList();
     }
 
     ObjectNode buildRequest(Criteria c) {

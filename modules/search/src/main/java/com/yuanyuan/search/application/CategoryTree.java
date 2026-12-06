@@ -90,6 +90,32 @@ public final class CategoryTree {
         return out.stream().sorted().toList();
     }
 
+    /**
+     * 详情页面包屑：直接绑定该后台类目的前台类目里最深的一个，自根到该节点；没有绑定时为空（变更 iteration-5 #810）。
+     * 同深度取排序靠前、id 小的。
+     */
+    public List<FrontendCategory> trailFor(long backendCategoryId) {
+        List<FrontendCategory> best = List.of();
+        for (FrontendCategory n : byId.values().stream()
+                .sorted(Comparator.comparingInt(FrontendCategory::sort).thenComparingLong(FrontendCategory::id))
+                .toList()) {
+            if (n.backendCategoryIds() == null || !n.backendCategoryIds().contains(backendCategoryId)) {
+                continue;
+            }
+            List<FrontendCategory> trail = new ArrayList<>();
+            Set<Long> seen = new HashSet<>();
+            FrontendCategory cur = n;
+            while (cur != null && seen.add(cur.id())) {
+                trail.addFirst(cur);
+                cur = cur.parentId() == null ? null : byId.get(cur.parentId());
+            }
+            if (trail.size() > best.size()) {
+                best = trail;
+            }
+        }
+        return List.copyOf(best);
+    }
+
     public List<CategoryNodeView> toViews() {
         return views(roots, new HashSet<>());
     }

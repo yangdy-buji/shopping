@@ -23,6 +23,8 @@ export function CouponSection({ component, apply }: { component: PageComponent |
   if (!component) return null;
   const d = data<{ mode?: string; options?: CouponOption[] }>(component);
   const options = d.options ?? [];
+  // 没有任何券时整张卡不显示（走查 2026-12-06：空卡只占地方，促销码输入在下一张卡）
+  if (options.length === 0) return null;
   const modeAction = findAction(component, "SET_COUPON_MODE");
   const actionFor = (type: string, id: string) =>
     component.actions?.find((a) => a.type === type && a.fixedParams?.couponId === id);
@@ -41,9 +43,6 @@ export function CouponSection({ component, apply }: { component: PageComponent |
           </div>
         )}
       </div>
-      {options.length === 0 ? (
-        <p className="text-sm text-ink-muted">{t("youHaveNoCouponsFor")}</p>
-      ) : (
         <ul className="space-y-2">
           {options.map((o) => {
             const applyAction = actionFor("APPLY_COUPON", o.couponId);
@@ -73,7 +72,6 @@ export function CouponSection({ component, apply }: { component: PageComponent |
             );
           })}
         </ul>
-      )}
     </section>
   );
 }

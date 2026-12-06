@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { lineAttrText } from "@/lib/trade";
-import { ApiError, errorMessage } from "@yuanyuan/api-client";
+import { ApiError, errorMessage, formatMoney } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useChallenge } from "@/components/challenge/challenge";
@@ -48,6 +48,7 @@ interface Summary {
  * 价格变化时弹出新明细，确认后再付款；需要 3DS 时完成验证后进入支付结果页。
  */
 export function CheckoutView({ sid }: { sid: string }) {
+  const locale = useLocale();
   const country = useSiteCountry();
   const tg = useTranslations("common");
   const t = useTranslations("trade.checkoutView");
@@ -285,6 +286,11 @@ export function CheckoutView({ sid }: { sid: string }) {
     }
   };
 
+  // 付款按钮带应付金额（“Pay $49.92”，主流做法：按下去之前再确认一次金额）；取不到金额时只显示 “Pay”
+  const payLabel = summary.payAmount?.amount
+    ? t("payAmount", { amount: formatMoney({ amount: summary.payAmount.amount, currency: summary.payAmount.currency ?? "USD" }, locale) })
+    : t("pay");
+
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8">
       <div className="space-y-6">
@@ -368,17 +374,17 @@ export function CheckoutView({ sid }: { sid: string }) {
             disabled={!bar.submittable || (challenge.required && !challenge.token)}
             loading={paying}
             onClick={() => payInChannel(method === "ALIPAY" ? alipayMethodBody() : wechatMethodBody())}
-          >{t("pay")}</Button>
+          >{payLabel}</Button>
         ) : noCard ? (
           // 卡不可用且 PayPal 未就绪（未配置或加载中）：不能付款，原因见支付区说明
-          <Button className="h-13 w-full text-base" disabled>{t("pay")}</Button>
+          <Button className="h-13 w-full text-base" disabled>{payLabel}</Button>
         ) : (
           <Button
             className="h-13 w-full text-base"
             disabled={!bar.submittable || !publishableKey() || (challenge.required && !challenge.token)}
             loading={paying}
             onClick={pay}
-          >{t("pay")}</Button>
+          >{payLabel}</Button>
         )}
         {/* 下单时的条款告知（设计变更 iteration-4 #147）：条款含仲裁约定，结算页与登录页都就近告知 */}
         <p className="text-xs text-ink-muted" data-testid="checkout-terms">{t.rich("byPlacingYourOrderYou", { link: (chunks) => <a href="/policies/terms" className="underline">{chunks}</a>, link2: (chunks) => <a href="/policies/returns" className="underline">{chunks}</a>, link3: (chunks) => <a href="/policies/shipping" className="underline">{chunks}</a>, link4: (chunks) => <a href="/policies/privacy" className="underline">{chunks}</a>, link5: (chunks) => <a href={collectionNoticeHref(country)} className="underline">{chunks}</a> })}</p>

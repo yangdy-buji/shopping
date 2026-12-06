@@ -123,7 +123,7 @@ describe("已保存的支付方式", () => {
     render(<CheckoutView sid="sid-1" />);
     await screen.findByText("Visa ending in 4242");
     await waitFor(() => expect((screen.getByLabelText(/Visa ending in 4242/) as HTMLInputElement).checked).toBe(true));
-    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P9"));
     expect(stripe.createConfirmationToken).not.toHaveBeenCalled();
     expect(stripe.handleNextAction).toHaveBeenCalledWith({ clientSecret: "pi_s" });
@@ -141,7 +141,7 @@ describe("已保存的支付方式", () => {
     render(<CheckoutView sid="sid-1" />);
     fireEvent.click(await screen.findByLabelText("Save this card for future purchases"));
     expect(screen.getByTestId("stripe-elements").getAttribute("data-sfu")).toBe("on_session");
-    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P8"));
     expect(calls.find((c) => c.path.endsWith("/submit"))?.body?.paymentMethod).toEqual({
       methodType: "CARD",
