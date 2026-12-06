@@ -105,6 +105,8 @@
 | `no xs provider registered for EmailNotificationPort:1.0` | 命名空间不对（`XS_NACOS_NAMESPACE`）、xs 没在跑或没注册；用 Nacos 控制台看 `staging` 命名空间的实例 |
 | `RPC timed out` / `RPC failed (type=…)` | 容器到 xs 注册地址（Tailscale 100.x:18868）不通、Nacos 连不上（`Client not connected`）；在容器所在主机 `nc -z <地址> 18868` |
 | `errorCode=DOMAIN_NOT_CONFIGURED` / `DELIVERY_FAILED` / `DELIVERY_TIMEOUT` | xs 侧 Resend 密钥或下游问题，找 xs 维护方 |
+| `errorCode=DOMAIN_NOT_CONFIGURED`（xs 配置里有密钥） | xs 进程没加载 `config/secrets.sh`（手工启动漏了）：在 m2 用 `~/apps/xs/.ci/bin/appctl.sh restart` 重启，核对进程环境里有 `RESEND_*`（2026-12-06 遇到） |
+| `errorCode=DELIVERY_FAILED`、Resend 直连正常 | 多为建连超时：m2 出网经代理、TLS 握手约 3 秒；xs 0e916b1 起建连超时缺省 10 秒（`XS_EMAIL_CONNECT_TIMEOUT_MS`），整次 20 秒（`XS_EMAIL_TIMEOUT_MS`） |
 
 **回退**：`B2B_MAIL_CONNECTION` 改回 `smtp-b2b-shared`（或 `smtp-b2b`）重新部署；`PANDORA_ENABLED` 随之不再打开。
 
