@@ -611,7 +611,21 @@ class CnSiteIntegrationTest {
                 .contains("\"icpNo\":\"浙ICP备2026000000号-1\"")
                 .contains("\"loginMethods\":[\"phone-otp\",\"wechat\"]")
                 // 人民币没有卡类下限（cn-#29）
-                .contains("\"minAmountHints\":{}");
+                .contains("\"minAmountHints\":{}")
+                // 运营主体（C5-2c，cn-#52）：site-init 把迁移预置的美国主体写空
+                .doesNotContain("VoyageSeek");
+
+        // 中文政策页与帮助中心（§5.13，C5-2c，cn-#52）：site-init 把中文正文发布到 CMS，覆盖迁移预置的英文版本；新建电子发票帮助页
+        for (String path : List.of("/api/buyer/v1/policies/returns", "/api/buyer/v1/help/articles/invoices")) {
+            HttpResponse<String> page = http.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                            .header("X-Forwarded-Host", "localhost")
+                            .GET()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(page.statusCode()).as(path).isEqualTo(200);
+            assertThat(page.body()).as(path).containsAnyOf("退货退款政策", "电子发票");
+        }
 
         // 北京时间业务日：UTC 12-02 16:30 在洛杉矶仍是 12-02，在北京已是 12-03
         assertThat(LocalDate.ofInstant(Instant.parse("2026-12-02T16:30:00Z"), SiteContext.businessZone()))

@@ -55,8 +55,16 @@ export function Section({ id, title, children }: { id?: string; title: string; c
   );
 }
 
-/** 运行时配置的联系邮箱（sys_config site.legal.contact-email）。 */
+/** 运行时配置的联系邮箱（sys_config site.legal.contact-email）；未配置（中国站主体注册前，cn-#52）时链到联系页。 */
 export function ContactEmail({ legal, subject }: { legal: LegalIdentity; subject?: string }) {
+  const t = useTranslations("legal.legalPage");
+  if (!legal.contactEmail) {
+    return (
+      <a className="text-brand-600 underline" href="/contact">
+        {t("contactCustomerService")}
+      </a>
+    );
+  }
   const href = `mailto:${legal.contactEmail}${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`;
   return (
     <a className="text-brand-600 underline" href={href}>

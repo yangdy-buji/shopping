@@ -51,7 +51,7 @@ function interpolate(raw: string, ctx: PolicyTemplateContext): string {
       parts.push(String(ctx.facts[name]));
     } else {
       if (!(POLICY_LEGAL_VARS as readonly string[]).includes(name)) throw new PolicyTemplateError(`legal ${name}`);
-      parts.push(ctx.legal[name as keyof LegalIdentity] ?? "");
+      parts.push(ctx.legal[name as (typeof POLICY_LEGAL_VARS)[number]] ?? "");
     }
     last = m.index + m[0].length;
   }

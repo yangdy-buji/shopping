@@ -8,6 +8,7 @@ import com.yuanyuan.config.api.ConfigAdminApi;
 import com.yuanyuan.inventory.api.SourcingSiteApi;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.payment.api.PaymentRouteSiteApi;
+import com.yuanyuan.search.api.CmsPageApi;
 import com.yuanyuan.user.api.AuditApi;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -27,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>按 {@code shop.site-init.sys-config} 写站点参数（键须已由迁移登记）
  *   <li>支付路由对齐站点币种：启用币种含站点币种的 {@code provider_route} 行、停用其余（cn-#29）
  *   <li>选仓规则对齐站点国家：中国站自营商家规则链加按省份就近 NEAREST_PROVINCE（cn-#35）
+ *   <li>按 {@code shop.site-init.cms-pages} 发布 CMS 页面（中国站中文政策页与帮助中心，cn-#52；规则见 {@link SiteInitCms}）
  * </ol>
  *
  * 已在目标状态的跳过、不写审计；每一项变更与审计（SYSTEM / 0）同一事务。
@@ -38,6 +40,7 @@ public class SiteInitService {
     static final String ACTION_CONFIG = "system:config:update";
     static final String ACTION_ROUTE = "payment:route:update";
     static final String ACTION_SOURCING = "inventory:sourcing-rule:update";
+    static final String ACTION_CMS = "cms:page:publish";
 
     private final BizIdentityApi identities;
     private final ConfigAdminApi config;
@@ -46,6 +49,7 @@ public class SiteInitService {
     private final SiteInitProperties props;
     private final PaymentRouteSiteApi routes;
     private final SourcingSiteApi sourcing;
+    private final CmsPageApi cms;
 
     public SiteInitService(
             BizIdentityApi identities,
@@ -54,7 +58,8 @@ public class SiteInitService {
             TransactionTemplate tx,
             SiteInitProperties props,
             PaymentRouteSiteApi routes,
-            SourcingSiteApi sourcing) {
+            SourcingSiteApi sourcing,
+            CmsPageApi cms) {
         this.identities = identities;
         this.config = config;
         this.audit = audit;
@@ -62,6 +67,7 @@ public class SiteInitService {
         this.props = props;
         this.routes = routes;
         this.sourcing = sourcing;
+        this.cms = cms;
     }
 
     /** @return 做了的变更（每行一项），空表示库里已是目标状态 */
@@ -133,6 +139,14 @@ public class SiteInitService {
                 done.add("sourcing rule " + c.ruleCode() + " for seller " + c.sellerId());
             }
         });
+        SiteInitCms step = new SiteInitCms(cms);
+        for (SiteInitProperties.CmsPage p : props.cmsPages()) {
+            SiteInitCms.Content c = SiteInitCms.load(p);
+            tx.executeWithoutResult(st -> step.apply(c, cms.listPages()).ifPresent(d -> {
+                record(ACTION_CMS, "CMS_PAGE", c.slug(), Map.of("source", "site-init", "digest", c.digest()));
+                done.add(d);
+            }));
+        }
         return done;
     }
 

@@ -189,7 +189,9 @@
       "metaTitle": "Contact Us",
       "metaDescription": "How to reach VS Mall customer support.",
       "legalNoticeSubject": "Legal notice",
-      "supportHours": "Our support team answers messages during {hours}. You can send a message at any time."
+      "supportHours": "Our support team answers messages during {hours}. You can send a message at any time.",
+      "sendAMessageAnyTime": "You can send us a message at any time and we will reply as soon as we can.",
+      "personalInfoRightsCn": "To access, copy, correct or delete your personal information, withdraw consent or close your account, <link>contact customer service</link>. See the <link2>Privacy Policy</link2> for details."
     },
     "coupons": {
       "couponCenter": "Coupon center",
@@ -336,6 +338,7 @@
       "metaDescription": "The terms that apply when you use the VS Mall website and buy from us."
     },
     "legalPage": {
+      "contactCustomerService": "customer service",
       "lastUpdated": "Last updated: {LEGAL_LAST_UPDATED}",
       "byMailToOrBy": "by mail to {entityName}, {address}, or by email to <contactEmail></contactEmail>",
       "byEmailToWeWill": "by email to <contactEmail></contactEmail> (we will provide a postal mailing address on request)"

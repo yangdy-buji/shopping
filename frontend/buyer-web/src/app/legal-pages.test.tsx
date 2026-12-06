@@ -6,7 +6,7 @@ import { PrivacyChoicesPanel } from "@/components/legal/privacy-choices";
 import { SiteFooter } from "@/components/site/site-footer";
 import { collectionNoticeHref, LEGAL_DRAFT, LEGAL_LINKS, legalLinksFor, legalMetadata, POLICY_FACTS, policyFactsFor } from "@/lib/legal";
 import { readBrowserConsent } from "@/lib/consent";
-import { DEFAULT_LEGAL_IDENTITY, getSiteSettings } from "@/lib/site";
+import { DEFAULT_LEGAL_IDENTITY, getSiteSettings, legalIdentity } from "@/lib/site";
 import ContactPage, { generateMetadata as contactMeta } from "./contact/page";
 import AccessibilityPage from "./policies/accessibility/page";
 import IntellectualPropertyPage from "./policies/intellectual-property/page";
@@ -445,5 +445,32 @@ describe("中国站按站点显示（C5-2b，cn-#51）", () => {
     expect(hrefs).not.toContain("/privacy-choices");
     expect(hrefs).toContain("/policies/privacy");
     expect(screen.getByRole("img", { name: "vsshop.cn" })).toBeTruthy();
+  });
+});
+
+describe("中国站运营主体与联系页（C5-2c，cn-#52）", () => {
+  afterEach(() => {
+    settings.value = { legalPages: false, ga4MeasurementId: null };
+  });
+
+  it("中国站主体未配置时不回落美国主体：实体名用字标，邮箱为空；美国站照旧回落", async () => {
+    expect(legalIdentity(true, undefined, undefined, undefined, "vsshop.cn")).toEqual({ entityName: "vsshop.cn", contactEmail: "", address: undefined, entityPending: true });
+    expect(legalIdentity(true, "某某科技有限公司", "kefu@vsshop.cn", "杭州市", "vsshop.cn")).toEqual({ entityName: "某某科技有限公司", contactEmail: "kefu@vsshop.cn", address: "杭州市" });
+    expect(legalIdentity(false, undefined, undefined, undefined, undefined)).toEqual({ ...DEFAULT_LEGAL_IDENTITY, address: undefined });
+    settings.value = { legalPages: true, country: "CN", legalEntityName: "", legalContactEmail: "", brandWordmark: "vsshop.cn" };
+    expect((await getSiteSettings()).legal).toMatchObject({ entityName: "vsshop.cn", contactEmail: "", entityPending: true });
+  });
+
+  it("中国站联系页：不出现美国主体、邮箱段、美东时间与隐私选择，个人信息权利链到客服与隐私政策", async () => {
+    settings.value = { legalPages: true, country: "CN", brandWordmark: "vsshop.cn" };
+    render(await ContactPage());
+    const text = document.body.textContent ?? "";
+    expect(text).not.toContain("VoyageSeek");
+    expect(text).not.toContain("Eastern Time");
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+    expect(document.querySelector('a[href="/privacy-choices"]')).toBeNull();
+    expect(document.querySelector('a[href="/policies/privacy"]')).not.toBeNull();
+    expect(document.querySelector("#address")).toBeNull();
+    expect(text).toContain("You can send us a message at any time");
   });
 });

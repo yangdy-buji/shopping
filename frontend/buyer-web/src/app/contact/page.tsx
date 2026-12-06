@@ -23,6 +23,8 @@ export default async function ContactPage() {
   const legal = await requireLegalPages();
   // 中国站客服时段读站点设置（serviceHours，cn-#15）；没配时用美国站文案
   const site = await getSiteSettings();
+  // 中国站（C5-2c，cn-#52）：没有美国东部时间与“隐私选择”，个人信息权利经客服与隐私政策；邮箱与运营主体未配置时不显示
+  const cn = site.site.country === "CN";
   return (
     <LegalPage title={t("contactUs")} intro={<p>{t("weAreHappyToHelp")}</p>}>
       <Section id="message" title={t("sendUsAMessage")}>
@@ -30,15 +32,22 @@ export default async function ContactPage() {
         <p>{t("notSignedInSendUs")}</p>
         <GuestContactForm />
       </Section>
-      <Section id="email" title={t("email")}>
-        <p>{t.rich("emailUsAtWeUsually", { contactEmail: () => <ContactEmail legal={legal} /> })}</p>
-      </Section>
+      {legal.contactEmail ? (
+        <Section id="email" title={t("email")}>
+          <p>{t.rich("emailUsAtWeUsually", { contactEmail: () => <ContactEmail legal={legal} /> })}</p>
+        </Section>
+      ) : null}
       <Section id="hours" title={t("hours")}>
-        <p>{site.footer.serviceHours ? t("supportHours", { hours: site.footer.serviceHours }) : t("ourSupportTeamAnswersMessages")}</p>
+        <p>{site.footer.serviceHours ? t("supportHours", { hours: site.footer.serviceHours }) : cn ? t("sendAMessageAnyTime") : t("ourSupportTeamAnswersMessages")}</p>
       </Section>
       <Section id="privacy" title={t("privacyRequests")}>
-        <p>{t.rich("toAccessDeleteOrCorrect", { link: (chunks) => <Link className="text-brand-600 underline" href="/privacy-choices">{chunks}</Link> })}</p>
+        {cn ? (
+          <p>{t.rich("personalInfoRightsCn", { link: (chunks) => <Link className="text-brand-600 underline" href="/account/cases/new">{chunks}</Link>, link2: (chunks) => <Link className="text-brand-600 underline" href="/policies/privacy">{chunks}</Link> })}</p>
+        ) : (
+          <p>{t.rich("toAccessDeleteOrCorrect", { link: (chunks) => <Link className="text-brand-600 underline" href="/privacy-choices">{chunks}</Link> })}</p>
+        )}
       </Section>
+      {legal.entityPending ? null : (
       <Section id="address" title={t("companyInformation")}>
         <p>{t("vsMallIsOperatedBy", { entityName: legal.entityName })}</p>
         {legal.address ? (
@@ -51,6 +60,7 @@ export default async function ContactPage() {
           <p data-testid="legal-address-email">{t.rich("forLegalNoticesAndWritten", { contactEmail: () => <ContactEmail legal={legal} subject={t("legalNoticeSubject")} /> })}</p>
         )}
       </Section>
+      )}
     </LegalPage>
   );
 }

@@ -10,6 +10,8 @@ export interface LegalIdentity {
   contactEmail: string;
   /** 邮寄地址；未配置时为 undefined，页面改为“请通过邮箱联系”。 */
   address?: string;
+  /** 中国站运营主体未配置（主体注册前，cn-#52）：实体名是站点字标的占位，联系页不显示“由某某运营”。 */
+  entityPending?: boolean;
 }
 
 export interface SiteSettings {
@@ -124,11 +126,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
     return {
       legalPages: s?.legalPages === true,
       ga4MeasurementId: s?.ga4MeasurementId && /^G-[A-Z0-9]{4,20}$/.test(s.ga4MeasurementId) ? s.ga4MeasurementId : undefined,
-      legal: {
-        entityName: text(s?.legalEntityName) ?? DEFAULT_LEGAL_IDENTITY.entityName,
-        contactEmail: email && EMAIL.test(email) ? email : DEFAULT_LEGAL_IDENTITY.contactEmail,
-        address: text(s?.legalAddress),
-      },
+      legal: legalIdentity(s?.country === "CN", text(s?.legalEntityName), email && EMAIL.test(email) ? email : undefined, text(s?.legalAddress), text(s?.brandWordmark)),
       challengeSiteKey:
         s?.challengeProvider === "TURNSTILE" && typeof s?.challengeSiteKey === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(s.challengeSiteKey)
           ? s.challengeSiteKey
@@ -163,6 +161,32 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   } catch {
     return DEFAULT_SITE_SETTINGS;
   }
+}
+
+/**
+ * 运营主体（C5-2c，cn-#52）：美国站未配置时回落内置的美国主体；中国站不回落（主体注册前库里为空），
+ * 实体名用站点字标、联系邮箱留空（ContactEmail 改为链到联系页）。
+ */
+export function legalIdentity(
+  chinaSite: boolean,
+  entityName: string | undefined,
+  contactEmail: string | undefined,
+  address: string | undefined,
+  brandWordmark: string | undefined,
+): LegalIdentity {
+  if (chinaSite) {
+    return {
+      entityName: entityName ?? brandWordmark ?? "",
+      contactEmail: contactEmail ?? "",
+      address,
+      ...(entityName ? {} : { entityPending: true }),
+    };
+  }
+  return {
+    entityName: entityName ?? DEFAULT_LEGAL_IDENTITY.entityName,
+    contactEmail: contactEmail ?? DEFAULT_LEGAL_IDENTITY.contactEmail,
+    address,
+  };
 }
 
 /** PostHog 配置：host 为 http(s) 源（不带路径），key 为非空的公开项目 key；否则不发送。 */
