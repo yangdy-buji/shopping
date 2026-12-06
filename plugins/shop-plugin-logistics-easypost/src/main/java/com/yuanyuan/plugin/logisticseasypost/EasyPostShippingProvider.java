@@ -422,7 +422,8 @@ public class EasyPostShippingProvider implements ShippingProvider {
             }
             if (d.options().hazmatClass() != null) {
                 options.put(
-                        "hazmat", EasyPostCodec.HAZMAT.getOrDefault(d.options().hazmatClass(), "LIMITED_QUANTITY"));
+                        "hazmat",
+                        EasyPostCodec.hazmat(d.options().hazmatClass(), d.direction() == ShipmentDirection.RETURN));
             }
             if (d.options().labelRemark() != null && !d.options().labelRemark().isBlank()) {
                 String remark = d.options().labelRemark().trim();

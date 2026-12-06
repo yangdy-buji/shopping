@@ -48,13 +48,29 @@ final class EasyPostCodec {
             "UPS_2ND_DAY_AIR", new String[] {"UPS", "2ndDayAir"},
             "FEDEX_GROUND", new String[] {"FedEx", "FEDEX_GROUND"});
 
-    /** 平台危险品等级 → EasyPost options.hazmat。 */
+    /**
+     * 平台危险品等级 → EasyPost options.hazmat（USPS 2023-07-09 起的新取值）。旧取值 PRIMARY_* / SECONDARY_* / LITHIUM / ORMD
+     * 只给 FedEx、DHL eCommerce，USPS 报 “invalid hazmat value requested” 且不出报价（2026-12-06 用测试 key 实测，platform-spi #936）。
+     * 装在设备内的锂电池按“带标记的设备”申报（CLASS_9_NEW_LITHIUM_DEVICE；小电芯可免标记，平台没有电芯数与瓦时字段，按保守口径，请用户确认）；
+     * 单独电池只有 GroundAdvantage。UPS 启用后它的取值另有一套，到时再核实。
+     */
     static final Map<String, String> HAZMAT = Map.of(
             "LIMITED_QUANTITY", "LIMITED_QUANTITY",
-            "LITHIUM_ION_CONTAINED", "SECONDARY_CONTAINED",
-            "LITHIUM_ION_PACKED_WITH", "SECONDARY_PACKED",
-            "LITHIUM_ION_STANDALONE", "SECONDARY",
-            "LITHIUM_METAL_CONTAINED", "PRIMARY_CONTAINED");
+            "LITHIUM_ION_CONTAINED", "CLASS_9_NEW_LITHIUM_DEVICE",
+            "LITHIUM_ION_PACKED_WITH", "CLASS_9_NEW_LITHIUM_DEVICE",
+            "LITHIUM_ION_STANDALONE", "CLASS_9_NEW_LITHIUM_INDIVIDUAL",
+            "LITHIUM_METAL_CONTAINED", "CLASS_9_NEW_LITHIUM_DEVICE");
+
+    /** 退货面单上的锂电池（买家寄回的已用设备）按 USPS 的退货取值申报。 */
+    static final String HAZMAT_LITHIUM_RETURN = "CLASS_9_USED_LITHIUM";
+
+    /** 平台危险品等级 + 方向 → options.hazmat；未知等级按 LIMITED_QUANTITY（同迁移前）。 */
+    static String hazmat(String hazmatClass, boolean isReturn) {
+        if (isReturn && hazmatClass.startsWith("LITHIUM_")) {
+            return HAZMAT_LITHIUM_RETURN;
+        }
+        return HAZMAT.getOrDefault(hazmatClass, "LIMITED_QUANTITY");
+    }
 
     private EasyPostCodec() {}
 
@@ -142,7 +158,24 @@ final class EasyPostCodec {
                 text(label, "label_url"),
                 format,
                 qr,
-                Money.of(new BigDecimal(text(rate, "rate")).setScale(2, RoundingMode.HALF_UP), Money.USD));
+                Money.of(labelCost(s, rate).setScale(2, RoundingMode.HALF_UP), Money.USD));
+    }
+
+    /**
+     * 面单成本 = 所选运费 + 保价费（fees 里的 InsuranceFee，按保价额约 1% 另收，不在 selected_rate 里；platform-spi #937）。
+     * 没有 fees（模拟服务、旧响应）时只取运费，同迁移前。
+     */
+    static BigDecimal labelCost(JsonNode shipment, JsonNode rate) {
+        BigDecimal cost = new BigDecimal(text(rate, "rate"));
+        for (JsonNode f : shipment.path("fees")) {
+            String amount = text(f, "amount");
+            if ("InsuranceFee".equals(text(f, "type"))
+                    && amount != null
+                    && !f.path("refunded").asBoolean(false)) {
+                cost = cost.add(new BigDecimal(amount));
+            }
+        }
+        return cost;
     }
 
     static VoidStatus voidStatus(String refundStatus) {
