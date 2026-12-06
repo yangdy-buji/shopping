@@ -63,7 +63,7 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
 | 表 | 要点 |
 |---|---|
 | `b2b_category` | slug、name_en / name_zh、intro_en / intro_zh、封面、sort、status；`b2b_category_rel` 绑定后台叶子类目（同 `frontend_category_rel` 的做法） |
-| `b2b_listing` | family_id（产品库的款，必填）、关联产品 id 列表（该款下的变体，至少 1 个）、ref_no（如 VS-GC-101，唯一）、slug（唯一，发布后不可改，改名 = 下架旧商品、发布新商品、把旧商品页的跳转改指新商品，b2b-#42；站点旧跳转占用的 slug 不能用，b2b-#12）、category_id、双语：标题、短描述、描述、徽标、亮点、标签、适用场景、规格、定制选项、包装；MOQ / 样品 / 交期 / 文件状态（双语文字，缺省“按询盘确认”，另可填数字；站点显示规则见 b2b-#15，起订量数字与定制说明有值时显示在商品页，b2b-#42）；status DRAFT / PUBLISHED / UNPUBLISHED；request_id（同时建产品的幂等键，b2b-#5）；version |
+| `b2b_listing` | family_id（产品库的款，必填）、关联产品 id 列表（该款下的变体，至少 1 个）、ref_no（如 VS-GC-101，唯一）、slug（唯一，发布后不可改，改名 = 下架旧商品、发布新商品、把旧商品页的跳转改指新商品，b2b-#42；站点旧跳转占用的 slug 不能用，b2b-#12）、category_id、双语：标题、短描述、描述、徽标、亮点、标签、适用场景、规格、定制选项、包装；MOQ / 样品 / 交期 / 文件状态（双语文字，缺省“按询盘确认”，另可填数字；站点显示规则见 b2b-#15，起订量数字与定制说明有值时显示在商品页，b2b-#42）；定制说明与定制选项都为空的是非定制品（现货，如化妆品），商品页不显示“提交定制需求”，手机底栏“询问样品”按普通询盘提交（b2b-#48）；status DRAFT / PUBLISHED / UNPUBLISHED；request_id（同时建产品的幂等键，b2b-#5）；version |
 | `b2b_listing_media` | 图片对象 key（产品库媒体或本模块上传）、排序、双语 alt；1–8 张，首图必填 |
 | `b2b_redirect` | 旧路径 → 新路径（301），构建时写进 `_redirects`。kind AUTO / MANUAL（b2b-#42）：商品下架（人工或产品封禁）自动给中英两个商品页各写一条到同语言的类目页 `/product-catalog#{类目 slug}`，已有跳转落到这两页的改指类目页（站点不接受链）；重新上架删掉以这两页为来源的跳转。后台「站点发布 → 站点跳转」（`b2b:publish`）可增删查：两端须是以单个 / 开头的站内路径，不能自指、成链成环，来源不能是固定页、已上架商品页或站点旧跳转占用的商品页，最多 900 条 |
 | `b2b_product_trade` | 产品的内部贸易信息（b2b-#44）：按产品库产品 id，EXW 底价 + 币种、交货条件、起订量、来源（文件 / 工作表 / 行号）、规格表原始行（JSON）、导入键 `source_key`（唯一）、version。只给 `b2b:cost` 看与改；不进展示内容、快照、AI 知识与 web-b2b |
