@@ -218,8 +218,11 @@ describe("结算页选券", () => {
       { type: "SET_COUPON_MODE", mode: "NONE" },
     ]);
     cleanup();
-    render(<CouponSection component={component("NONE", [], [{ type: "SET_COUPON_MODE", fixedParams: {}, enabled: true }])} apply={apply} />);
-    expect(screen.getByText("You have no coupons for this order.")).toBeTruthy();
+    // 没有券：整张卡不显示
+    const none = render(<CouponSection component={component("NONE", [], [{ type: "SET_COUPON_MODE", fixedParams: {}, enabled: true }])} apply={apply} />);
+    expect(none.container.innerHTML).toBe("");
+    cleanup();
+    render(<CouponSection component={component("NONE", [{ couponId: "3", name: "$5 off", discount: usd("5.00"), selected: false, usable: true }], [{ type: "SET_COUPON_MODE", fixedParams: {}, enabled: true }])} apply={apply} />);
     fireEvent.click(screen.getByRole("button", { name: "Use best coupon" }));
     expect(apply).toHaveBeenLastCalledWith([{ type: "SET_COUPON_MODE", mode: "AUTO" }]);
     cleanup();

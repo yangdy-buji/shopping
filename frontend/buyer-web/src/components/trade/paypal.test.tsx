@@ -131,7 +131,7 @@ describe("结算页 PayPal（模拟环境）", () => {
     render(<CheckoutView sid="sid-1" />);
     fireEvent.click(await screen.findByLabelText("PayPal"));
     expect(screen.getByTestId("paypal-mock-note")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Pay" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pay(?:$| \$)/ })).toBeNull();
     fireEvent.click(screen.getByTestId("paypal-button"));
     await waitFor(() => expect(popup.location.href).toBe(`${MOCK_ORIGIN}/checkoutnow?token=ORDER9`));
     const order = calls.find((c) => c.path.endsWith("/paypal-order"));
@@ -171,7 +171,7 @@ describe("结算页 PayPal（模拟环境）", () => {
       r.path.endsWith("/options") ? { ...r, body: [PAYPAL_OPTIONS[0]] } : r,
     ));
     render(<CheckoutView sid="sid-1" />);
-    await screen.findByRole("button", { name: "Pay" });
+    await screen.findByRole("button", { name: /^Pay(?:$| \$)/ });
     await waitFor(() => expect(calls.some((c) => c.path.includes("/payment-methods/options"))).toBe(true));
     expect(screen.queryByTestId("pay-with")).toBeNull();
   });

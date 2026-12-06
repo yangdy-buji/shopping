@@ -8,7 +8,8 @@
       "metaDescription": "VS Mall is a lifestyle store for home and everyday wear, with easy returns and secure checkout.",
       "homeLabel": "VS Mall home",
       "allCategories": "All categories",
-      "categoriesNav": "Shop categories"
+      "categoriesNav": "Shop categories",
+      "secureCheckout": "Secure checkout"
     },
     "notFound": {
       "pageNotFound": "Page not found",
@@ -1472,13 +1473,13 @@
       "quantityFor": "Quantity for {title}",
       "shopQualifyingItems": "Shop qualifying items",
       "addItems": "Add items",
-      "notReturnable": "Not returnable"
+      "notReturnable": "Not returnable",
+      "payAmount": "Pay {amount}"
     },
     "couponSection": {
       "coupons": "Coupons",
       "useBestCoupon": "Use best coupon",
-      "dontUseCoupons": "Don''t use coupons",
-      "youHaveNoCouponsFor": "You have no coupons for this order."
+      "dontUseCoupons": "Don''t use coupons"
     },
     "delayNoticeCard": {
       "shippingDelay": "Shipping delay",

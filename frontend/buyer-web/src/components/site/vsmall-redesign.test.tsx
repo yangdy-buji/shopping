@@ -128,6 +128,22 @@ describe("公告条与页头（#622、#623）", () => {
     set.mockRestore();
   });
 
+  it("结算与支付页用精简页头：不显示搜索框、邮编与类目导航，显示 Secure checkout（#809）", () => {
+    pathname = "/checkout";
+    render(<SiteHeader categories={[{ id: "1", name: "Apparel", slug: "apparel" }]} />);
+    expect(screen.getByRole("link", { name: "VS Mall home" })).toBeTruthy();
+    expect(screen.getByTestId("secure-checkout").textContent).toBe("Secure checkout");
+    expect(screen.queryByRole("link", { name: "All categories" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /ZIP/i })).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    cleanup();
+    pathname = "/cart";
+    render(<SiteHeader categories={[]} />);
+    expect(screen.queryByTestId("secure-checkout")).toBeNull();
+    expect(screen.getByRole("link", { name: "All categories" })).toBeTruthy();
+  });
+
   it("标志链接、搜索框、顶层类目导航", () => {
     render(
       <SiteHeader
@@ -210,7 +226,7 @@ describe("首页楼层与列表（#626、#628）", () => {
     expect(chips.getByRole("link", { name: /\$10 – \$50/ }).getAttribute("href")).toBe("/search?q=mug&brand=7&inStock=true&sort=PRICE_ASC");
     expect(chips.getByRole("link", { name: /In stock only/ }).getAttribute("href")).toBe("/search?q=mug&brand=7&minPrice=10&maxPrice=50&sort=PRICE_ASC");
     expect(screen.getByTestId("filters-toggle").textContent).toContain("3");
-    expect(screen.getByRole("list", { name: "Products" }).className).toContain("lg:grid-cols-3");
+    expect(screen.getByRole("list", { name: "Products" }).className).toContain("lg:grid-cols-4");
     // 排序表单保留其他条件
     const sortForm = screen.getByLabelText("Sort by").closest("form")!;
     const hidden = [...sortForm.querySelectorAll("input[type=hidden]")].map((i) => `${(i as HTMLInputElement).name}=${(i as HTMLInputElement).value}`);

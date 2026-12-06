@@ -8,7 +8,8 @@
       "metaDescription": "VS Mall 是一家家居与日常穿搭生活馆，退货省心，结算安全。",
       "homeLabel": "VS Mall 首页",
       "allCategories": "全部分类",
-      "categoriesNav": "商品分类"
+      "categoriesNav": "商品分类",
+      "secureCheckout": "安全结算"
     },
     "notFound": {
       "pageNotFound": "页面不存在",
@@ -1472,13 +1473,13 @@
       "quantityFor": "{title}的数量",
       "shopQualifyingItems": "查看适用商品",
       "addItems": "去凑单",
-      "notReturnable": "不支持七天无理由退货"
+      "notReturnable": "不支持七天无理由退货",
+      "payAmount": "付款 {amount}"
     },
     "couponSection": {
       "coupons": "优惠券",
       "useBestCoupon": "使用最优优惠券",
-      "dontUseCoupons": "不使用优惠券",
-      "youHaveNoCouponsFor": "本订单没有可用的优惠券。"
+      "dontUseCoupons": "不使用优惠券"
     },
     "delayNoticeCard": {
       "shippingDelay": "发货延迟",

@@ -193,7 +193,7 @@ export function SearchResults({
         ) : (
           <>
             {list && <TrackEvent event="view_item_list" params={itemListParams(list.id, list.name, items, list.category)} />}
-            <ProductGrid items={items} label={t("products")} columns={3} />
+            <ProductGrid items={items} label={t("products")} />
           </>
         )}
         {pages > 1 && (

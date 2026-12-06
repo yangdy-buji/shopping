@@ -1,5 +1,4 @@
 import { formatMoney as format, type Money } from "@yuanyuan/api-client";
-import clsx from "clsx";
 import Link from "next/link";
 import { productHref, quickAddMode, type ItemCard, type MoneyDto } from "@/lib/catalog";
 import { useTranslations } from "next-intl";
@@ -106,17 +105,12 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
 }
 
 /**
- * 商品网格：手机 2 列；列表页（搜索 / 类目）桌面每行 3 个（VS Mall 改版 #628），首页楼层与推荐每行 4 个。
+ * 商品网格：手机 2 列、平板 3 列、桌面 4 列，列表页（搜索 / 类目）与首页楼层、推荐同一套。
+ * 列表页原为桌面 3 列（VS Mall 改版 #628），一屏只能看到一行；用户 2026-12-06 决定改为 4 列（iteration-5 #808）。
  */
-export function ProductGrid({ items, label, columns = 4 }: { items: ItemCard[]; label: string; columns?: 3 | 4 }) {
+export function ProductGrid({ items, label }: { items: ItemCard[]; label: string }) {
   return (
-    <ul
-      aria-label={label}
-      className={clsx(
-        "grid grid-cols-2 gap-x-4 gap-y-8 md:gap-x-6 md:gap-y-10",
-        columns === 3 ? "lg:grid-cols-3 lg:gap-x-7" : "md:grid-cols-3 lg:grid-cols-4",
-      )}
-    >
+    <ul aria-label={label} className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 md:gap-x-6 md:gap-y-10 lg:grid-cols-4">
       {items.map((item, i) => (
         <li key={item.productId}>
           <ProductCard item={item} priority={i < 4} />

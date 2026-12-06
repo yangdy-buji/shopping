@@ -6,7 +6,9 @@ import { DEFAULT_SITE_PARAMS, freeShippingText, type SiteParams, type StoreFreeS
 import { BrandMark, Wordmark } from "./brand-logo";
 import { DeliveryZip } from "./delivery-zip";
 import { DismissibleBar } from "./dismissible-bar";
+import { HideOnCheckout, OnlyOnCheckout } from "./checkout-chrome";
 import { HeaderActions } from "./header-actions";
+import { TRUST_ICONS, TrustIcon } from "./trust-icon";
 
 /** 页头顶层类目导航最多展示的前台类目数（其余从 “All categories” 进入）。 */
 export const NAV_CATEGORY_LIMIT = 7;
@@ -50,15 +52,28 @@ export function SiteHeader({ categories, site = DEFAULT_SITE_PARAMS }: { categor
           <Wordmark text={site.brandWordmark} />
           <span className="sr-only">{t("homeLabel")}</span>
         </Link>
-        <div className="order-3 w-full md:order-none md:w-auto md:flex-[1_1_420px]">
-          <SearchBox />
-        </div>
+        <HideOnCheckout>
+          <div className="order-3 w-full md:order-none md:w-auto md:flex-[1_1_420px]">
+            <SearchBox />
+          </div>
+        </HideOnCheckout>
+        <OnlyOnCheckout>
+          <p className="flex items-center gap-2 text-[15px] font-semibold text-brand-700" data-testid="secure-checkout">
+            <TrustIcon d={TRUST_ICONS.lock} size={18} />
+            {t("secureCheckout")}
+          </p>
+        </OnlyOnCheckout>
         <div className="ml-auto flex min-w-0 items-center gap-1 md:gap-3">
           {/* 配送邮编是美国站的做法；中国站先不显示（预计送达在结算页按收货地址算，省市区选择后续再做；C5-2b） */}
-          {site.country !== "CN" && <DeliveryZip />}
+          {site.country !== "CN" && (
+            <HideOnCheckout>
+              <DeliveryZip />
+            </HideOnCheckout>
+          )}
           <HeaderActions label={t("account")} />
         </div>
       </div>
+      <HideOnCheckout>
       <nav aria-label={t("categoriesNav")} className="mx-auto max-w-[1280px] px-4 pb-3 md:px-6">
         <ul className="flex gap-x-7 gap-y-1.5 overflow-x-auto whitespace-nowrap text-[15px] font-medium md:flex-wrap md:overflow-visible">
           <li>
@@ -75,6 +90,7 @@ export function SiteHeader({ categories, site = DEFAULT_SITE_PARAMS }: { categor
           ))}
         </ul>
       </nav>
+      </HideOnCheckout>
     </header>
   );
 }

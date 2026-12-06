@@ -7,6 +7,7 @@ import { ConsentProvider } from "@/components/consent/consent-provider";
 import { SiteParamsProvider } from "@/components/site/site-params";
 import { MobileTabBar } from "@/components/site/mobile-tab-bar";
 import { SiteFooter } from "@/components/site/site-footer";
+import { HideOnCheckout } from "@/components/site/checkout-chrome";
 import { AnnouncementBar, SiteHeader } from "@/components/site/site-header";
 import { SkipLink } from "@/components/ui/skip-link";
 import { catalogApi, type CategoryNode } from "@/lib/catalog";
@@ -68,7 +69,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ConsentProvider legalPages={settings.legalPages} config={settings.consent}>
           <ChallengeProvider siteKey={settings.challengeSiteKey}>
           <SkipLink />
-          <AnnouncementBar freeShipping={freeShipping} site={settings.site} />
+          <HideOnCheckout>
+            <AnnouncementBar freeShipping={freeShipping} site={settings.site} />
+          </HideOnCheckout>
           <SiteHeader categories={categories} site={settings.site} />
           {/* 主体至少一屏高：页脚始终在首屏之下，客户端渲染的内容长高或跳转时不会把可见的页脚推来推去（CLS） */}
           <main id="main" className="mx-auto min-h-screen w-full max-w-[1280px] flex-1 px-4 py-6 md:px-6 md:py-8">
@@ -76,7 +79,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </main>
           <SiteFooter legalPages={settings.legalPages} info={settings.footer} site={settings.site} />
           {/* 手机底部标签栏占位：页脚最后一行不被遮住 */}
-          <div className="h-12 bg-brand-700 md:hidden" aria-hidden="true" />
+          <div className="h-14 bg-brand-700 md:hidden" aria-hidden="true" />
           <MobileTabBar />
           <AnalyticsLoader measurementId={settings.ga4MeasurementId} />
           {/* PostHog 浏览事件（平台 SPI K2，第三方先同意制；与 GA4 并存） */}
