@@ -39,10 +39,20 @@
 
 - 商品卡每张都显示“VS Mall”：一期自营，品牌行全站相同；是否隐藏取决于后续是否上多品牌。
 - 详情页只有一张图：商品数据问题。
-- 真实支付未在走查中验证：本地预览没有配置 Stripe 公钥，dev 上的支付表单未重拍。
+- PayPal 付款未在走查中验证：沙箱付款每次要用户亲自登录。
 
 ## 验证
 
 - `npm run typecheck`、`npm run lint`、`npm test`（76 个文件 629 通过、1 跳过）、`npm run build` 通过。
 - 本地 `next dev` + dev 后端，桌面与手机两种视口重拍 24 页，账户菜单悬停展开核对通过。
 - Playwright（最小后端桩）：smoke、a11y、mobile-viewport、compliance 62 通过、4 跳过；需要真实后端的交易链路 E2E 与本地门禁未跑。
+
+## 合并后在 dev 的核实（2026-12-06）
+
+环境：dev `59f17d1e`（含 #321、#330），Stripe、PayPal、EasyPost 接真实测试环境。
+
+- 走查脚本桌面与手机两种视口重跑通过：列表 4 列、首页多规格款“Choose options”、详情面包屑、购物车行小计（2 件显示“Subtotal (2 items): $84.00”）、结算页精简页头、“Pay $49.92”、无券不显示 Coupons 卡均生效；控制台只有匿名会话 401 与故意访问的 404，buyer-web 日志无报错。
+- 银行卡支付：结算页出现 Stripe 支付表单，用 Stripe 公开测试卡付款成功，跳到“Thank you, your order is placed”，订单列表该单为 Ordered。
+- 首页整页截图里个别商品图空白：不是缺陷。首屏以下的图是懒加载，截图时没滚到；滚动后逐张检查全部加载成功，无 4xx 与请求失败。
+- 结算页曾显示“Payment isn't configured in this environment”：当时的 dev 镜像是在 dev 临时切到模拟通道期间构建的，买家站没带 Stripe 公钥（公钥是 buyer-web 镜像的构建参数）；密钥文件切回沙盒并重新部署后恢复。
+- 注意：手动部署 dev 用的工作区 `.worktrees/deploy` 若停在旧提交，会把 dev 退回旧代码（本次曾退到不含 #330 的 `65582a457`）；手动部署前先把它更新到 main。
