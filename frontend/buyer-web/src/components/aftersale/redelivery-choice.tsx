@@ -47,7 +47,7 @@ export function RedeliveryChoice({ aftersaleNo, deadline, onDone }: { aftersaleN
   };
 
   return (
-    <section aria-label={t("packageReturned")} className="space-y-3 rounded-lg border border-line p-4 text-sm">
+    <section aria-label={t("packageReturned")} className="space-y-3 vs-card p-4 text-sm">
       <h2 className="font-semibold">{t("yourPackageCouldntBeDelivered")}</h2>
       <p>{t("theCarrierReturnedItBecause")}{deadline && (
           <>
@@ -55,7 +55,7 @@ export function RedeliveryChoice({ aftersaleNo, deadline, onDone }: { aftersaleN
         )}
       </p>
       {addresses && addresses.length > 0 ? (
-        <label className="flex flex-col gap-1">{t("shipTo")}<select aria-label={t("shipTo")} value={addressId} onChange={(e) => setAddressId(e.target.value)} className="rounded border border-line p-2">
+        <label className="flex flex-col gap-1">{t("shipTo")}<select aria-label={t("shipTo")} value={addressId} onChange={(e) => setAddressId(e.target.value)} className="vs-box p-2">
             {addresses.map((a) => (
               <option key={a.id} value={a.id}>
                 {isChinaAddress(a.address)

@@ -46,7 +46,7 @@ export function ShipmentTracking({ orderNo }: { orderNo: string }) {
           <DelayNoticeCard key={`${n.deliveryNo}-${n.seq}`} notice={n} onRespond={(r) => respond(n, r)} />
         ))}
       {packages.map((p, i) => (
-        <div key={p.packageNo} className="rounded border border-line p-3 text-sm">
+        <div key={p.packageNo} className="vs-box p-3 text-sm">
           <div className="flex flex-wrap justify-between gap-2">
             <h2 className="font-semibold">{t("packageOf", { value: String(i + 1), length: String(packages.length), value2: codeText(ttk, "status", p.trackStatus) })}
             </h2>

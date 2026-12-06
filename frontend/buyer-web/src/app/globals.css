@@ -57,6 +57,54 @@ h1, h2, h3 {
   }
 }
 
+/*
+ * 交易与账户页的统一外观（买家体验走查 2026-12-06）：此前各页各写一套描边方框与输入框，
+ * 购物车 / 结算 / 订单 / 账户与详情页的白色卡片、全圆角按钮对不上。这里给出三种容器，页面只用类名。
+ * - vs-card：内容卡片（白底、圆角 20、沙色描边）
+ * - vs-box：卡片里的提示框、小块（白底、圆角 12）
+ * - vs-field：输入框、下拉框、多行文本（白底、圆角 12、最小高度 44，焦点描边为青绿）
+ */
+@layer components {
+  .vs-card {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .vs-box {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+  .vs-field {
+    min-height: 2.75rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    padding: 0.5rem 0.75rem;
+    font-size: 1rem;
+    line-height: 1.5rem;
+    color: var(--color-ink);
+  }
+  .vs-field:hover {
+    border-color: var(--color-ink-muted);
+  }
+  .vs-field:disabled {
+    background: var(--color-surface-muted);
+    color: var(--color-ink-muted);
+  }
+}
+
+/* 复选框与单选框用品牌青绿，不用浏览器默认蓝；点击区域由外层 label 保证 */
+@layer base {
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 1.125rem;
+    height: 1.125rem;
+    flex-shrink: 0;
+    accent-color: var(--color-brand-600);
+  }
+}
+
 /* 卡片悬停：图片 0.35 秒放大 4% */
 .vs-zoom img {
   transition: transform 0.35s ease;

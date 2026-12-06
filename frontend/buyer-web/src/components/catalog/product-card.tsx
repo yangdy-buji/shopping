@@ -90,12 +90,12 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
         <CardQuickAdd offerId={item.lowestOfferId} href={href} title={title} price={item.priceHidden ? null : price} />
       )}
       {mode === "options" && (
-        <div className="pt-1">
+        <div className="mt-auto pt-1">
           <Link
             href={href}
             aria-label={tq("chooseOptionsLabel", { title })}
             data-testid="card-choose-options"
-            className="inline-flex h-10 items-center rounded-full border border-line px-4 text-sm font-semibold text-ink hover:border-brand-600 hover:text-brand-700"
+            className="inline-flex h-10 items-center rounded-full border-[1.5px] border-brand-600 bg-surface px-4 text-sm font-bold text-brand-700 transition-colors duration-150 hover:bg-brand-600 hover:text-white hover:no-underline"
           >
             {tq("chooseOptions")}
           </Link>

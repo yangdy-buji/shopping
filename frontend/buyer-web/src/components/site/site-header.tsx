@@ -43,7 +43,7 @@ export function SiteHeader({ categories, site = DEFAULT_SITE_PARAMS }: { categor
   const top = categories.slice(0, NAV_CATEGORY_LIMIT);
   return (
     <header className="border-b border-line bg-surface-muted">
-      <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-6 gap-y-3 px-4 pb-3 pt-4 md:px-6 md:pt-5">
+      <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-3 gap-y-3 px-4 pb-3 pt-3 md:gap-x-6 md:px-6 md:pt-5">
         {/* 名称用读屏文字而非 aria-label：标志里有可见的 “VS / vsmall.cc” 字样，aria-label 与之不符会触发 axe label-content-name-mismatch */}
         <Link href="/" className="flex items-center gap-2.5 text-ink hover:no-underline">
           <BrandMark />
@@ -53,7 +53,7 @@ export function SiteHeader({ categories, site = DEFAULT_SITE_PARAMS }: { categor
         <div className="order-3 w-full md:order-none md:w-auto md:flex-[1_1_420px]">
           <SearchBox />
         </div>
-        <div className="ml-auto flex min-w-0 items-center gap-3">
+        <div className="ml-auto flex min-w-0 items-center gap-1 md:gap-3">
           {/* 配送邮编是美国站的做法；中国站先不显示（预计送达在结算页按收货地址算，省市区选择后续再做；C5-2b） */}
           {site.country !== "CN" && <DeliveryZip />}
           <HeaderActions label={t("account")} />

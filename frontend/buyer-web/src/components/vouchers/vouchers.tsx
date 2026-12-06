@@ -30,7 +30,7 @@ function VoucherCard({ v }: { v: Voucher }) {
   const tv = useTranslations("lib.vouchers");
   const locale = useLocale();
   return (
-    <li className={clsx("rounded-lg border border-line p-4", !v.redeemable && "opacity-70")}>
+    <li className={clsx("vs-card p-4", !v.redeemable && "opacity-70")}>
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <p className="font-semibold">{v.title}</p>
@@ -150,7 +150,7 @@ function RedeemCode({ voucherNo, onExpired }: { voucherNo: string; onExpired?: (
       <div
         role="img"
         aria-label={tr("qRCodeToShowAt")}
-        className="mx-auto w-56 rounded border border-line bg-white p-2"
+        className="mx-auto w-56 vs-box p-2"
         // 二维码 SVG 由 qrcode 库从服务端令牌生成，不含用户输入
         dangerouslySetInnerHTML={{ __html: svg }}
       />
@@ -326,7 +326,7 @@ export function CodeList({ items, title }: { items: Credential[]; title?: string
         {items.map((c) => {
           const s = shown[c.deliveryNo ?? ""];
           return (
-            <li key={c.deliveryNo} className="rounded-lg border border-line p-3 text-sm">
+            <li key={c.deliveryNo} className="vs-card p-3 text-sm">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="font-medium">{c.title}</p>

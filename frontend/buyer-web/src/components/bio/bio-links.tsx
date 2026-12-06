@@ -21,7 +21,7 @@ export function BioLinks({ page }: { page: BioPageData | null }) {
           {entries.map((e) => (
             <li key={e.entryId}>
               <a
-                className="flex min-h-14 items-center gap-3 rounded-lg border border-line bg-white p-3 font-medium shadow-sm hover:border-brand-600"
+                className="flex min-h-14 items-center gap-3 vs-card p-3 font-medium shadow-sm hover:border-brand-600"
                 href={e.url}
                 rel="noopener"
               >

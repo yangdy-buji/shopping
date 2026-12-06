@@ -40,7 +40,7 @@ export function RecallList() {
       {items.length === 0 ? (
         <p data-testid="recalls-empty">{t("thereAreNoProductRecalls")}</p>
       ) : (
-        <ul className="divide-y divide-line rounded-lg border border-line" aria-label={t("recalls")}>
+        <ul className="divide-y divide-line vs-card" aria-label={t("recalls")}>
           {items.map((r) => (
             <li key={r.recallNo} className="space-y-1 p-4">
               <Link href={`/recalls/${r.recallNo}`} className="font-semibold underline">
@@ -176,7 +176,7 @@ export function MyRecallItems({ recallNo }: { recallNo?: string }) {
       {lines.length === 0 ? (
         <p data-testid="recall-mine-empty">{t("noneOfYourOrdersInclude")}{recallNo ? t("thisRecalledItem") : t("aRecalledItem")}.</p>
       ) : (
-        <ul className="divide-y divide-line rounded-lg border border-line" aria-label={t("yourRecalledItems")}>
+        <ul className="divide-y divide-line vs-card" aria-label={t("yourRecalledItems")}>
           {lines.map((l) => {
             const key = `${l.recallNo}:${l.itemId}`;
             return (

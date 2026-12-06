@@ -31,7 +31,7 @@ export function EmptyState({
   action?: { label: string; href: string };
 }) {
   return (
-    <div className="rounded-lg border border-line p-8 text-center">
+    <div className="vs-card p-8 text-center">
       <h2 className="text-lg font-semibold">{title}</h2>
       {description && <p className="mt-2 text-ink-muted">{description}</p>}
       {action && (

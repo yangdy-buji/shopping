@@ -50,7 +50,7 @@ export function MethodTabs({
 export function CardMinimumNotice({ paypal, loaded }: { paypal: boolean; loaded: boolean }) {
   const t = useTranslations("trade.methodTabs");
   return (
-    <p role="status" className="rounded border border-line p-3 text-sm" data-testid="card-minimum">
+    <p role="status" className="vs-box p-3 text-sm" data-testid="card-minimum">
       {loaded && !paypal ? t("cardMinimumNoPayPal") : t("cardMinimum")}
     </p>
   );

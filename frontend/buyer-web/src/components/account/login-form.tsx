@@ -153,13 +153,13 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
     <div className="mx-auto max-w-sm space-y-6">
       <h1 className="text-2xl font-semibold">{step.kind === "bind" ? tr("confirmItsYou") : tr("signInOrCreateAn")}</h1>
       {params.get("reauth") === "1" && (
-        <p role="status" className="rounded border border-line p-3 text-sm">{tr("forYourSecurityPleaseSign")}</p>
+        <p role="status" className="vs-box p-3 text-sm">{tr("forYourSecurityPleaseSign")}</p>
       )}
       {params.get("revoked") === "1" && (
-        <p role="status" className="rounded border border-line p-3 text-sm">{tr("thatDeviceHasBeenSigned")}</p>
+        <p role="status" className="vs-box p-3 text-sm">{tr("thatDeviceHasBeenSigned")}</p>
       )}
       {wechatBind && (
-        <p role="status" className="rounded border border-line p-3 text-sm">{tr("wechatBindPhone")}</p>
+        <p role="status" className="vs-box p-3 text-sm">{tr("wechatBindPhone")}</p>
       )}
       {error && (
         <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">

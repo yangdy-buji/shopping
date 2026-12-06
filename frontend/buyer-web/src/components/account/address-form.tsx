@@ -104,7 +104,7 @@ export function AddressForm({ initial, ariaLabel, defaultToggle, onSave, onCance
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-lg border border-line p-6" noValidate aria-label={ariaLabel}>
+    <form onSubmit={submit} className="space-y-4 vs-card p-6" noValidate aria-label={ariaLabel}>
       {error && (
         <p role="alert" className="text-sm text-danger-600">
           {error}
@@ -167,7 +167,7 @@ export function AddressForm({ initial, ariaLabel, defaultToggle, onSave, onCance
       )}
 
       {verify && (
-        <div role="status" className="space-y-3 rounded border border-line p-4 text-sm">
+        <div role="status" className="space-y-3 vs-box p-4 text-sm">
           {verify.skipped ? (
             <p>{t("weCouldntVerifyThisAddress")}</p>
           ) : verify.deliverable && verify.suggested ? (

@@ -80,7 +80,7 @@ export function AddressBook() {
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2">
           {items.map((a) => (
-            <li key={a.id} className="rounded-lg border border-line p-4">
+            <li key={a.id} className="vs-card p-4">
               <p className="font-medium">
                 {a.address?.receiverName} {a.isDefault && <span className="ml-2 rounded bg-surface-muted px-2 py-0.5 text-xs">{t("default")}</span>}
               </p>

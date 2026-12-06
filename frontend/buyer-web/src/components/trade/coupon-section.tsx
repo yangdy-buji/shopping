@@ -27,9 +27,9 @@ export function CouponSection({ component, apply }: { component: PageComponent |
   const actionFor = (type: string, id: string) =>
     component.actions?.find((a) => a.type === type && a.fixedParams?.couponId === id);
   return (
-    <section aria-labelledby="coupon-heading" className="space-y-3 rounded-lg border border-line p-4">
+    <section aria-labelledby="coupon-heading" className="space-y-3 vs-card p-4 md:p-6">
       <div className="flex items-center justify-between">
-        <h2 id="coupon-heading" className="font-semibold">{t("coupons")}</h2>
+        <h2 id="coupon-heading" className="text-lg font-bold">{t("coupons")}</h2>
         {modeAction && (
           <div className="flex gap-2 text-sm">
             {d.mode !== "AUTO" && (

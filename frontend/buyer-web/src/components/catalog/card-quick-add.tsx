@@ -50,14 +50,14 @@ export function CardQuickAdd({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+    <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
       <button
         type="button"
         onClick={add}
         disabled={state === "busy"}
         aria-label={state === "added" ? t("addedLabel", { title }) : t("addLabel", { title })}
         data-testid="card-quick-add"
-        className="inline-flex h-10 items-center rounded-full border border-brand-600 px-4 text-sm font-semibold text-brand-700 transition-colors duration-150 hover:bg-brand-600 hover:text-white disabled:opacity-60"
+        className="inline-flex h-10 items-center rounded-full border-[1.5px] border-brand-600 bg-surface px-4 text-sm font-bold text-brand-700 transition-colors duration-150 hover:bg-brand-600 hover:text-white disabled:opacity-60"
       >
         {state === "added" ? t("added") : t("add")}
       </button>

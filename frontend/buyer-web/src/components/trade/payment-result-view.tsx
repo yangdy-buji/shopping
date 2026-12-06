@@ -87,7 +87,7 @@ export function PaymentResultView({ parent }: { parent: string }) {
       )}
       <section aria-label={tr("shipments")} className="space-y-3">
         {(result.orders ?? []).map((o, i) => (
-          <div key={o.orderNo} className="rounded-lg border border-line p-4">
+          <div key={o.orderNo} className="vs-card p-4">
             <h2 className="font-medium">
               {(result.orders?.length ?? 0) > 1 ? tr("shipmentOf", { index: String(i + 1), total: String(result.orders?.length) }) : tr("yourItems")}
               {o.subText ? ` · ${o.subText}` : ""}

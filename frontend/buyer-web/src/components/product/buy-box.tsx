@@ -85,10 +85,10 @@ export function BuyBox({
             </Assurance>
           )}
           {offer.fulfillmentType === "PHYSICAL" && (
-            <Assurance term={tr("shipsFrom")}>{tr("ourWarehouse")}</Assurance>
+            <Assurance icon={TRUST_ICONS.box} term={tr("shipsFrom")}>{tr("ourWarehouse")}</Assurance>
           )}
           {offer.warranty && (
-            <Assurance term={tr("warranty")}>{offer.warranty.name}</Assurance>
+            <Assurance icon={TRUST_ICONS.badge} term={tr("warranty")}>{offer.warranty.name}</Assurance>
           )}
         </dl>
       )}

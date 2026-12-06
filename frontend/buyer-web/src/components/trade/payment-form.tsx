@@ -24,7 +24,7 @@ export const PaymentForm = forwardRef<PaymentHandle, { amount: string; currency?
   const promise = stripePromise();
   if (!promise) {
     return (
-      <div role="status" className="rounded border border-line p-4 text-sm" data-testid="payment-unconfigured">{t("paymentIsntConfiguredInThis")}</div>
+      <div role="status" className="vs-box p-4 text-sm" data-testid="payment-unconfigured">{t("paymentIsntConfiguredInThis")}</div>
     );
   }
   const cents = Math.max(toMinorUnits(amount || "0"), 50);
