@@ -8,7 +8,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkoutPage, orderDetail } from "@/lib/trade.fixture";
 import { CheckoutView } from "./checkout-view";
+import { SiteParamsProvider } from "@/components/site/site-params";
+import { DEFAULT_SITE_PARAMS } from "@/lib/site";
 import { OrderDetailView } from "./orders-view";
+import { ReceiptView } from "./receipt-view";
 
 /** 中国站买家页（C4-2c，cn-#45）：结算页“不支持无理由退货”、确认收货先问一次并提示自动确认时间。 */
 const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() };
@@ -102,6 +105,77 @@ describe("结算页退货政策", () => {
     expect(screen.getByTestId("line-not-returnable").textContent).toBe(
       "Not returnable",
     );
+  });
+});
+
+describe("价内含税站点的结算摘要（cn-#55）", () => {
+  const zeroTax = () => {
+    const page = checkoutPage();
+    const summary = page.components!["summary"]!;
+    page.components!["summary"] = { ...summary, data: { ...summary.data, tax: { amount: "0.00", currency: "CNY" }, regulatoryFee: undefined } };
+    return page;
+  };
+
+  it("价内含税且税额为 0 时不显示销售税行", async () => {
+    serve(...base, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: zeroTax() });
+    render(
+      <SiteParamsProvider value={{ ...DEFAULT_SITE_PARAMS, country: "CN", currency: "CNY", taxInclusive: true }}>
+        <CheckoutView sid="sid-1" />
+      </SiteParamsProvider>,
+    );
+    await screen.findByText("Order total");
+    expect(screen.queryByText("Sales tax")).toBeNull();
+  });
+
+  it("价外税站点照常显示销售税行（税额为 0 也显示）", async () => {
+    serve(...base, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: zeroTax() });
+    render(<CheckoutView sid="sid-1" />);
+    await screen.findByText("Order total");
+    expect(screen.getByText("Sales tax")).toBeTruthy();
+  });
+
+  const cny = (amount: string) => ({ amount, currency: "CNY" });
+  const CN_TAX_INCLUSIVE = { ...DEFAULT_SITE_PARAMS, country: "CN", currency: "CNY", taxInclusive: true };
+  const zeroTaxOrder = () =>
+    orderDetail({ price: { itemAmount: cny("59.00"), freight: cny("5.95"), tax: cny("0.00"), payAmount: cny("64.95") } });
+  const receipt = {
+    receiptNo: "RP1",
+    revision: 1,
+    parentOrderNo: "P1",
+    orderedAt: "2026-12-01T10:00:00Z",
+    paidAt: "2026-12-01T10:01:00Z",
+    orders: [{ orderNo: "S1", lines: [{ itemId: "9", itemType: "GOODS", title: "电水壶", quantity: "1", unitPrice: cny("59.00"), payAmount: cny("59.00") }] }],
+    totals: { itemAmount: cny("59.00"), orderPromo: cny("0.00"), coupon: cny("0.00"), shippingDiscount: cny("0.00"), freight: cny("5.95"), tax: cny("0.00"), regulatoryFee: cny("0.00"), payAmount: cny("64.95") },
+  };
+
+  it("订单详情：价内含税且税额为 0 时不显示销售税行，价外税站点照常显示", async () => {
+    serve(...base, { path: "/api/buyer/v1/orders/S1", body: zeroTaxOrder() });
+    const { unmount } = render(
+      <SiteParamsProvider value={CN_TAX_INCLUSIVE}>
+        <OrderDetailView orderNo="S1" />
+      </SiteParamsProvider>,
+    );
+    await screen.findAllByText("Items");
+    expect(screen.queryByText("Sales tax")).toBeNull();
+    unmount();
+    render(<OrderDetailView orderNo="S1" />);
+    await screen.findAllByText("Items");
+    expect(screen.getByText("Sales tax")).toBeTruthy();
+  });
+
+  it("收据：价内含税且税额为 0 时不显示销售税行，价外税站点照常显示", async () => {
+    serve(...base, { path: "/api/buyer/v1/orders/parents/P1/receipt", body: receipt });
+    const { unmount } = render(
+      <SiteParamsProvider value={CN_TAX_INCLUSIVE}>
+        <ReceiptView parentOrderNo="P1" />
+      </SiteParamsProvider>,
+    );
+    await screen.findByText("Total paid");
+    expect(screen.queryByText("Sales tax")).toBeNull();
+    unmount();
+    render(<ReceiptView parentOrderNo="P1" />);
+    await screen.findByText("Total paid");
+    expect(screen.getByText("Sales tax")).toBeTruthy();
   });
 });
 

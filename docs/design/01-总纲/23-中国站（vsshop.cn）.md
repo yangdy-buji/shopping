@@ -263,7 +263,7 @@
 
 **实现（C1-2，cn-#26）**：站点设置接口已加 `currency`、`locale`、`businessZone`、`country`、`icpNo`、`psbNo`、`servicePhone`、`serviceHours`（后四项为 sys_config `site.icp-no` 等，中国站由 `site-init` 写入）；buyer-web 构建期语言 `SHOP_SITE_LOCALE`（Dockerfile `ARG`，缺省 en-US），`zh-CN.json` 先译全站共用命名空间、其余回退英文；页脚备案号已显示。`loginMethods` 已随 C2-1（cn-#27），`minAmountHints` 与 CSP 随 C3-1，全量中文、母语审校与后端买家中文文案随 C4-2。
 
-**实现（C5-2b，cn-#51）**：staging 走查后补齐按站点显示：站点设置加 `returnWindowDays`（与售后资格判定同源）、`taxInclusive`、`brandWordmark`（`site.brand.wordmark`，中国站先写站点域名）；公告条与政策页退货天数读站点设置；中国站不显示配送邮编、CCPA 收集说明、无障碍声明与“隐私选择”，收集说明链接改到隐私政策；价内含税文案；金额按站点语言格式化。中文政策页、帮助中心与运营主体随 C5-2c。 站点设置接口取不到或字段缺失时，买家站按构建期语言回落：中国站镜像用人民币、上海时区、七天无理由、价内含税与“主体待配置”，不回落美国值（cn-#54）。
+**实现（C5-2b，cn-#51）**：staging 走查后补齐按站点显示：站点设置加 `returnWindowDays`（与售后资格判定同源）、`taxInclusive`、`brandWordmark`（`site.brand.wordmark`，中国站先写站点域名）；公告条与政策页退货天数读站点设置；中国站不显示配送邮编、CCPA 收集说明、无障碍声明与“隐私选择”，收集说明链接改到隐私政策；价内含税文案；金额按站点语言格式化。中文政策页、帮助中心与运营主体随 C5-2c。 站点设置接口取不到或字段缺失时，买家站按构建期语言回落：中国站镜像用人民币、上海时区、七天无理由、价内含税与“主体待配置”，不回落美国值（cn-#54）。 结算页分组的发货地按请求语言（“浙江省发货”），价内含税且税额为 0 时结算页、订单详情与收据不显示“销售税”行（cn-#55）。
 
 ### 5.11 商品、交易与售后规则
 

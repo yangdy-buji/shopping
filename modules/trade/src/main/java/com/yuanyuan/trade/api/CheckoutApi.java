@@ -237,8 +237,9 @@ public interface CheckoutApi {
      * 结算页分组 = 预拆单结果。
      *
      * @param fulfillmentType PHYSICAL / VOUCHER / CREDENTIAL / SUBSCRIPTION
-     * @param warehouseDisplayName 如 "Ships from NJ"，虚拟分组为空
+     * @param warehouseDisplayName 如 "Ships from NJ"（英文兜底），虚拟分组为空；买家页面按请求语言用 warehouseState 重新取文案
      * @param shippingMethodOptions 可选配送方式（STANDARD / EXPEDITED）
+     * @param warehouseState 发货仓的州 / 省（美国两位代码，中国省份名），虚拟分组为空；接口层据此本地化“发货地”（中国站 C5-2，cn-#55）
      */
     record SplitGroupView(
             String groupKey,
@@ -253,7 +254,39 @@ public interface CheckoutApi {
             Money freight,
             DeliveryEstimateView deliveryEstimate,
             List<CheckoutLineView> lines,
-            List<CartApi.PromoHint> hints) {
+            List<CartApi.PromoHint> hints,
+            String warehouseState) {
+        public SplitGroupView(
+                String groupKey,
+                long sellerId,
+                String shopName,
+                FulfillmentType fulfillmentType,
+                DeliveryBy deliveryBy,
+                String warehouseDisplayName,
+                boolean needsShipping,
+                List<String> shippingMethodOptions,
+                String shippingMethod,
+                Money freight,
+                DeliveryEstimateView deliveryEstimate,
+                List<CheckoutLineView> lines,
+                List<CartApi.PromoHint> hints) {
+            this(
+                    groupKey,
+                    sellerId,
+                    shopName,
+                    fulfillmentType,
+                    deliveryBy,
+                    warehouseDisplayName,
+                    needsShipping,
+                    shippingMethodOptions,
+                    shippingMethod,
+                    freight,
+                    deliveryEstimate,
+                    lines,
+                    hints,
+                    null);
+        }
+
         public SplitGroupView(
                 String groupKey,
                 long sellerId,

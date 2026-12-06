@@ -1,7 +1,7 @@
 "use client";
 
 import { serviceStatusText } from "@/lib/services";
-import { useSiteCountry } from "@/components/site/site-params";
+import { useSiteCountry, useSiteParams } from "@/components/site/site-params";
 import { InvoicePanel } from "./invoices";
 import { errorMessage } from "@yuanyuan/api-client";
 import Link from "next/link";
@@ -179,6 +179,7 @@ function ConfirmReceipt({ deadline, onConfirm }: { deadline?: string; onConfirm:
 }
 
 export function OrderDetailView({ orderNo }: { orderNo: string }) {
+  const { taxInclusive } = useSiteParams();
   const ta = useTranslations("lib.aftersale");
   const tsv = useTranslations("lib.services");
   const tg = useTranslations("common");
@@ -376,7 +377,9 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           {p.shippingDiscount && p.shippingDiscount.amount !== "0.00" && (
             <div className="flex justify-between"><dt>{tr("shippingDiscount")}</dt><dd><MoneyText value={p.shippingDiscount} negative /></dd></div>
           )}
-          <div className="flex justify-between"><dt>{tr("salesTax")}</dt><dd><MoneyText value={p.tax} /></dd></div>
+          {!(taxInclusive && isZeroAmount(p.tax?.amount)) && (
+            <div className="flex justify-between"><dt>{tr("salesTax")}</dt><dd><MoneyText value={p.tax} /></dd></div>
+          )}
           {p.regulatoryFee && p.regulatoryFee.amount !== "0.00" && (
             <div className="flex justify-between"><dt>{tr("stateFees")}</dt><dd><MoneyText value={p.regulatoryFee} /></dd></div>
           )}

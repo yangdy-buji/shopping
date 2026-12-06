@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
-import { tradeApi, type Receipt } from "@/lib/trade";
+import { isZeroAmount, tradeApi, type Receipt } from "@/lib/trade";
+import { useSiteParams } from "@/components/site/site-params";
 import { MoneyText } from "./parts";
 import { useTranslations, useLocale } from "next-intl";
 import { formatDate } from "@/lib/format";
@@ -14,6 +15,7 @@ import { formatDate } from "@/lib/format";
  */
 export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
   const locale = useLocale();
+  const { taxInclusive } = useSiteParams();
   const tr = useTranslations("trade.receiptView");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -87,7 +89,9 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
             <div className="flex justify-between"><dt>{tr("savings")}</dt><dd><MoneyText value={{ amount: discount }} negative /></dd></div>
           )}
           <div className="flex justify-between"><dt>{tr("shipping")}</dt><dd><MoneyText value={t.freight} /></dd></div>
-          <div className="flex justify-between"><dt>{tr("salesTax")}</dt><dd><MoneyText value={t.tax} /></dd></div>
+          {!(taxInclusive && isZeroAmount(t.tax?.amount)) && (
+            <div className="flex justify-between"><dt>{tr("salesTax")}</dt><dd><MoneyText value={t.tax} /></dd></div>
+          )}
           {t.regulatoryFee && t.regulatoryFee.amount !== "0.00" && (
             <div className="flex justify-between"><dt>{tr("stateFees")}</dt><dd><MoneyText value={t.regulatoryFee} /></dd></div>
           )}

@@ -15,7 +15,7 @@ import { accountApi, type AddressResponse } from "@/lib/account";
 import { cardUnavailable, children, data, findAction, isZeroAmount, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData, qualifyingItemsHref } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { collectionNoticeHref } from "@/lib/legal";
-import { useSiteCountry } from "@/components/site/site-params";
+import { useSiteCountry, useSiteParams } from "@/components/site/site-params";
 import { NoteField } from "./cart-view";
 import { CheckoutServices } from "@/components/services/services";
 import { CouponSection } from "./coupon-section";
@@ -50,6 +50,8 @@ interface Summary {
 export function CheckoutView({ sid }: { sid: string }) {
   const locale = useLocale();
   const country = useSiteCountry();
+  // 价内含税站点（中国站 cn-#37）税额为 0 时不显示“销售税”行（cn-#55）
+  const { taxInclusive } = useSiteParams();
   const tg = useTranslations("common");
   const t = useTranslations("trade.checkoutView");
   const { page, setPage, run } = usePage();
@@ -341,7 +343,7 @@ export function CheckoutView({ sid }: { sid: string }) {
           {summary.coupon && summary.coupon.amount !== "0.00" && <Row label={t("coupons")} value={summary.coupon} negative />}
           <Row label={t("shipping")} value={summary.freight} />
           {summary.shippingDiscount && summary.shippingDiscount.amount !== "0.00" && <Row label={t("shippingDiscount")} value={summary.shippingDiscount} negative />}
-          <Row label={t("salesTax")} value={summary.tax} />
+          {!(taxInclusive && isZeroAmount(summary.tax?.amount)) && <Row label={t("salesTax")} value={summary.tax} />}
           {summary.regulatoryFee && summary.regulatoryFee.amount !== "0.00" && <Row label={t("stateFees")} value={summary.regulatoryFee} />}
           <div className="flex items-baseline justify-between border-t border-line pt-3 text-lg font-bold">
             <dt>{t("orderTotal")}</dt>

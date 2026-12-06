@@ -155,7 +155,8 @@ final class CheckoutViews {
                     gr == null ? zero : gr.freight(),
                     est == null ? null : new DeliveryEstimateView(est.earliest(), est.latest(), est.beforeCutoff()),
                     lines,
-                    hintsFor(g.sellerId(), facts, hintedSellers)));
+                    hintsFor(g.sellerId(), facts, hintedSellers),
+                    w == null ? null : w.state()));
             if (needsShipping && !options.isEmpty()) {
                 actions.add(new ActionPermission("SET_SHIPPING", g.groupKey(), true, null, Map.of("options", options)));
             }
