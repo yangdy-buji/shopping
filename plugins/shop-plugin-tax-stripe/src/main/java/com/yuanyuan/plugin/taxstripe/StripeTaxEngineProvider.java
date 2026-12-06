@@ -51,7 +51,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Stripe Tax 接入包（平台 SPI 计划 M4）：从平台 {@code channel-tax} 的 {@code StripeTaxClient} 移植，请求形态逐项不变——
  * POST /v1/tax/calculations、/v1/tax/transactions/create_from_calculation、create_reversal，GET 交易与计算的 line_items 分页；
- * 金额以分收发；写操作的 Idempotency-Key 由平台给（{@code commit-<calculationId>}、{@code reverse-<冲回单号>}）。
+ * 金额以分收发；写操作的 Idempotency-Key 由平台给（{@code commit-<calculationId>}、{@code reverse-<冲回单号>-<被冲回交易>}）。
  *
  * <ul>
  *   <li>HTTP 用 JDK {@link HttpClient}，固定 HTTP/1.1（dev / 测试指向明文 stripe-mock，默认 HTTP_2 会发 h2c 升级，iteration-5 #591）；

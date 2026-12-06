@@ -11,7 +11,7 @@
 
 ## 行为要点
 - HTTP 用 JDK HttpClient，固定 HTTP/1.1（iteration-5 #591），不跟随重定向；按超时缓存客户端。表单编码与 Spring `FormHttpMessageConverter` 相同（URLEncoder、UTF-8），线格式由 `StripeTaxWireParityTest` 对照迁移前录制的 `src/test/resources/stripe/wire-golden.txt` 锁定。
-- 幂等键由平台给（`commit-{calculationId}`、`reverse-{冲回单号}`），重试带同一个键。
+- 幂等键由平台给（`commit-{calculationId}`、`reverse-{冲回单号}-{被冲回交易}`（换交易即换键，iteration-4 #411）），重试带同一个键。
 - 重试：网络错误、超时、429、5xx、2xx 空响应或非 JSON 重试 `retries` 次；401 / 403 与其余 4xx 不重试。
 - 错误分类（契约 `TaxReasons`）：网络错误、5xx、空响应 → RETRYABLE；超时 → UNKNOWN_OUTCOME；429 → RATE_LIMITED；401 / 403 → AUTH_FAILED；地址无法定位（`*location_invalid`、`*address_invalid`）→ BUSINESS_REJECTED(ADDRESS_INVALID)；404 / resource_missing → INVALID_REQUEST(NOT_FOUND)；其余 4xx → INVALID_REQUEST；行或合计对不上 → INVALID_REQUEST(inconsistent_response)。
 - 零售配送费以平台规则表为准，响应里的只用于对账（合计 = 行税 + 运费税 + 零售配送费）。

@@ -22,7 +22,7 @@ public interface TaxEngine {
     Transaction createTransaction(String calculationId, String reference);
 
     /**
-     * 冲回：full 冲回整笔（含零售配送费）；partial 按行与运费冲回。幂等键 {@code reverse-<reference>}。
+     * 冲回：full 冲回整笔（含零售配送费）；partial 按行与运费冲回。幂等键 {@code reverse-<reference>-<originalTransaction>}（换交易即换键）。
      *
      * @return 冲回交易 id
      */
