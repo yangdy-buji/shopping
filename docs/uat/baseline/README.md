@@ -37,6 +37,7 @@
 - **模拟通道的环境**：dev 已改用沙箱，模拟通道的老脚本（`scripts/demo/e2e/*`、`iteration-*`）在 dev 上会失败，这是预期结果，不是回归。模拟通道只在 T1 跑，有两种做法：
   1. 约定窗口内把 dev 按三个 runbook（stripe-test-mode §4、paypal-test-mode §6、easypost-test-mode §4）切回模拟服务；跑完切回沙箱，并通知同机其他会话；
   2. 等 staging 改为沙箱之后，把模拟通道移到一个独立的 compose 项目。
+  2026-12-06 按做法 1 跑过一轮（全部通过），步骤与注意事项见 `runs/2026-12-06-mock-lane.md`。
 - 后续事项：staging 现在仍是模拟服务。上线前的最终基线应在 staging 用沙箱跑一遍（见第 7 节）。
 
 **方式**
