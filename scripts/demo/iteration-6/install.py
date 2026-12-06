@@ -460,10 +460,12 @@ def main():
                         fn()
             finally:
                 demo.restore_cooling()
-        demo.retire_provider()
     except (DemoError, urllib.error.URLError, KeyError, TypeError, ValueError, IndexError) as e:
         print(f"\n演示中止：{type(e).__name__}: {e}", file=sys.stderr)
         return demo.report(aborted=True)
+    finally:
+        # 中止时也停用本次服务方：留下的优先级 1 服务方会在结算合并时段时遮住下一次演示的服务方
+        demo.retire_provider()
     return demo.report()
 
 
