@@ -97,7 +97,8 @@ export function createMockServer(options = {}) {
     tracks: new Map(), // LogisticCode → {shipper, logisticCode, orderCode, customerName, type, state, traces}
     pushes: [],
     fault: null,
-    seq: 0,
+    // 运单号从当前秒数 × 100 起编：容器重启或 /_mock/reset 后不会再发出平台库里已有的运单号（package.uk_tracking），每秒最多 100 单
+    seq: Math.floor(now() / 1000) * 100,
   });
   let state = fresh();
 

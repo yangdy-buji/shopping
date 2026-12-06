@@ -152,7 +152,7 @@ class Demo:
 
     def _mysql(self, statement: str) -> str:
         env = {**os.environ, "MYSQL_PWD": self.secrets.get("DB_PASSWORD", "shop")}
-        cmd = ["docker", "exec", "-e", "MYSQL_PWD", f"{PROJECT}-mysql-1", "mysql", "-ushop", "-N", "-B", "shop", "-e", statement]
+        cmd = ["docker", "exec", "-e", "MYSQL_PWD", f"{PROJECT}-mysql-1", "mysql", "--default-character-set=utf8mb4", "-ushop", "-N", "-B", "shop", "-e", statement]
         out = subprocess.run(cmd, capture_output=True, text=True, check=False, env=env)
         if out.returncode != 0:
             raise DemoError(f"查询 {PROJECT}-mysql-1 失败：{out.stderr.strip()[:200]}")
@@ -247,12 +247,36 @@ class Demo:
             raise
         print(f"  仓库 {self.wh}（杭州西湖区）：电水壶 ¥59.00 × 10")
 
+    def demo_image(self):
+        """商品主图：经后台预签名直传对象存储（MinIO），买家站能真实显示（走查 W13）；同一次运行只传一张。"""
+        if getattr(self, "_demo_image", None):
+            return self._demo_image
+        import struct
+        import zlib
+
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+        w = h = 400
+        rows = b"".join(b"\x00" + bytes((0xE8, 0x6A, 0x2E)) * w for _ in range(h))  # 纯色 400×400，橙色
+        png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+               + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+        t = self.admin.post("/api/admin/v1/product-library/media/uploads",
+                            {"fileName": f"cn-demo-{self.tag}.png", "contentType": "image/png", "sizeBytes": len(png)})
+        put = urllib.request.Request(t["putUrl"], data=png, method="PUT", headers={"Content-Type": "image/png"})
+        with urllib.request.urlopen(put, timeout=30) as resp:
+            if resp.status >= 300:
+                raise DemoError(f"商品图上传失败：HTTP {resp.status}")
+        self._demo_image = t["publicUrl"]
+        print(f"  商品主图已传对象存储：{self._demo_image}")
+        return self._demo_image
+
     def offer(self, leaf, brand, sku, title, weight, price):
         a = self.admin
         family = a.post("/api/admin/v1/product-library/families", {"categoryId": leaf, "brandId": brand, "name": title, "variantAttrIds": []})["id"]
         product = a.post("/api/admin/v1/product-library/products", {
             "requestId": f"cn-demo-{self.tag}-{sku}", "familyId": family, "type": "GOODS", "modelNumber": f"CNDEMO-{self.tag}-{sku}",
-            "title": title, "variantAttrs": [], "attrs": [], "weightLb": weight, "mainImage": "https://img.example.invalid/demo.png",
+            "title": title, "variantAttrs": [], "attrs": [], "weightLb": weight, "mainImage": self.demo_image(),
         })["productId"]
         offer = a.post("/api/admin/v1/offers", {
             "sellerSku": f"CNDEMO-{self.tag}-{sku}", "productId": product, "fulfillmentType": "PHYSICAL",
