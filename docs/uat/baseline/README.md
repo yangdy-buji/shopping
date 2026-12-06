@@ -51,7 +51,7 @@
 python3 -u scripts/baseline/run.py --tier 0 --fast-label --totp-file ~/.config/yuanyuan/dev-admin-totp
 ```
 
-- `--only BL-P01 --only BL-R01`：只跑指定场景，自动补前置（准备商品、买家与编排步骤）。`--list`：列出场景与方式。`--no-record`：调试用，不写入库记录。T1 的自动场景尚未接入执行器，暂按目录人工或用旧脚本抽跑。
+- `--only BL-P01 --only BL-R01`：只跑指定场景，自动补前置（准备商品、买家与编排步骤）。`--list`：列出场景与方式。`--no-record`：调试用，不写入库记录。`--tier 1`：T1 里原为人工、已脚本化的 8 个场景（A04、A05、D06、P05、O05、L14、F06、C07，`bl_scenarios_t1.py`，每个场景自己造买家与订单，只依赖 BL-G01）；T1 其余自动场景仍用旧脚本抽跑，人工只剩 A07、R09、F05。
 - 结果写到两处：
   - `~/.cache/shop-baseline/<日期>-<sha>/`：`result.json`（含全部核对项）与 `record.md`；逐场景的过程输出看运行日志（建议重定向到同目录）；
   - [runs/](runs/) 下的同名 `.md` 记录，入库。人工场景与“待账号”场景的结论由协调人补在记录末尾。

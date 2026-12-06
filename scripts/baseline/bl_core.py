@@ -305,8 +305,12 @@ class Baseline(demo3.Demo):
         except urllib.error.HTTPError as e:
             return {"error": json.loads(e.read() or b"{}").get("error", {}), "httpStatus": e.code}
 
-    def ctoken(self, pm="pm_card_visa") -> str:
-        r = self.stripe("POST", "/v1/test_helpers/confirmation_tokens", {"payment_method": pm})
+    def ctoken(self, pm="pm_card_visa", setup_future_usage: str | None = None) -> str:
+        """测试接口生成 ConfirmationToken；勾选保存卡时须带与 PaymentIntent 相同的 setup_future_usage（前端 Elements 同样设置）。"""
+        form = {"payment_method": pm}
+        if setup_future_usage:
+            form["setup_future_usage"] = setup_future_usage
+        r = self.stripe("POST", "/v1/test_helpers/confirmation_tokens", form)
         if "id" not in r:
             raise DemoError(f"生成 ConfirmationToken 失败：{r.get('error', {}).get('message')}")
         return r["id"]

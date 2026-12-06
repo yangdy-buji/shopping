@@ -77,7 +77,9 @@ class RemainingDemo(it3.Demo):
         buyer = self.buyer_probe()
         for slug in SLUGS:
             p = buyer.get(f"{POLICIES}/{slug}")
-            self.must(f"{slug} 有生效版本", bool(p.get("body")) and p.get("effectiveAt", "").startswith("2026-11-04"))
+            # 生效时间随政策改版前进（returns / shipping 2026-11-29 改版），只要求已生效、不写死日期
+            eff = p.get("effectiveAt") or ""
+            self.must(f"{slug} 有生效版本", bool(p.get("body")) and bool(eff) and eff <= time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
             self.must(f"{slug} 正文不写死主体", "VoyageSeek" not in p["body"])
         terms = buyer.get(f"{POLICIES}/terms")["body"]
         self.must("Terms 用占位符插值主体与联系方式", "{{legal.entityName}}" in terms and "<contact-email" in terms)

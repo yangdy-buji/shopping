@@ -4,6 +4,7 @@
 用法：
   python3 -u scripts/baseline/run.py --tier 0 --totp-file ~/.config/yuanyuan/dev-admin-totp
   python3 -u scripts/baseline/run.py --only BL-P01 --only BL-O02     # 自动补前置（商品、买家、编排步骤）
+  python3 -u scripts/baseline/run.py --tier 1                        # T1 里已脚本化的原人工场景
   python3 -u scripts/baseline/run.py --list
 
 结果：~/.cache/shop-baseline/<日期>-<sha>/result.json 与 docs/uat/baseline/runs/<日期>-<sha>.md（--no-record 不写入库记录）。
@@ -22,17 +23,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from bl_core import CACHE, REPO, Baseline, DemoError, run_scenario  # noqa: E402
 from bl_scenarios import REGISTRY, SCENARIOS, T0_ORDER, hook, need_for  # noqa: E402
+from bl_scenarios_t1 import T1_SCRIPTED_ORDER  # noqa: E402
 
 
-def plan(only: list[str] | None) -> list[str]:
+def plan(only: list[str] | None, tier: str = "0") -> list[str]:
+    order = T1_SCRIPTED_ORDER if tier == "1" else T0_ORDER
     if not only:
-        return list(T0_ORDER)
+        return list(order)
+    if any(s in T1_SCRIPTED_ORDER and s not in T0_ORDER for s in only):
+        order = T0_ORDER + [s for s in T1_SCRIPTED_ORDER if s not in T0_ORDER]
     want: list[str] = []
     for sid in only:
         for x in need_for(sid) + [sid]:
             if x not in want:
                 want.append(x)
-    return [x for x in T0_ORDER if x in want]
+    return [x for x in order if x in want]
 
 
 def write_record(b: Baseline, steps: list[str], sha0: str, sha1: str, started: str, aborted: str | None):
@@ -74,7 +79,7 @@ def write_record(b: Baseline, steps: list[str], sha0: str, sha1: str, started: s
 
 def main():
     p = argparse.ArgumentParser(description="发布基线（dev 沙箱通道，不打印任何密钥）")
-    p.add_argument("--tier", default="0", choices=["0"])
+    p.add_argument("--tier", default="0", choices=["0", "1"], help="0 = T0；1 = T1 中已脚本化的原人工场景（bl_scenarios_t1）")
     p.add_argument("--only", action="append", help="只跑指定场景（自动补前置）")
     p.add_argument("--list", action="store_true")
     p.add_argument("--admin-email", default="admin@example.test")
@@ -89,7 +94,7 @@ def main():
     a.keep_risk_counters = True
     a.rehearsal_project = a.rehearsal_backend = a.rehearsal_mailpit = a.rehearsal_easypost = None
     b = Baseline(a)
-    steps = plan(a.only)
+    steps = plan(a.only, a.tier)
     started = time.strftime("%Y-%m-%dT%H:%M:%S")
     b.ctx["started_iso"] = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime())
     aborted = None
