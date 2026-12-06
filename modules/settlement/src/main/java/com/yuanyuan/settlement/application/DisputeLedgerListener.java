@@ -6,18 +6,17 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.events.trade.OrderClosed;
-import com.yuanyuan.pricing.core.DisputeSplit;
 import com.yuanyuan.settlement.api.SettlementError;
 import com.yuanyuan.settlement.domain.Journal;
 import com.yuanyuan.settlement.domain.PostingRules;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper.RecognitionRow;
+import com.yuanyuan.trade.api.DisputeLossQueryApi;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Currency;
-import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -29,9 +28,10 @@ import org.springframework.stereotype.Component;
  *
  * <ul>
  *   <li>WON：不记（返还走 DISPUTE_REVERSAL 流水）
- *   <li>LOST / ACCEPTED：父单下各子单按付款凭证的实付与应交税，用 pricing-core {@link DisputeSplit} 拆出税额（与交易 TaxProvider.reverse 同口径）；
+ *   <li>LOST / ACCEPTED：税额取交易拒付台账上的拆分（交易结案时按子单剩余额用 pricing-core DisputeSplit 算一次，{@link DisputeLossQueryApi}），
+ *       与交易提交给税务引擎的冲回逐分一致，已部分退款的子单不会重复冲回已退的税（变更 #47 修订）；
  *       借 DISPUTE_LOSS（拒付金额 − 税）、SALES_TAX_PAYABLE（税），贷 DISPUTE_HOLD（拒付金额）；凭证 DISPUTE / 拒付号，以来源 eventId 幂等
- *   <li>台账没有父单口径（迭代 4 之前付款的子单，迁移无法回填父单号）：税额记 0、整笔记 DISPUTE_LOSS 并告警，由财务按税务冲回记录手工调整
+ *   <li>拒付没有父单号：税额记 0、整笔记 DISPUTE_LOSS 并告警，由财务按税务冲回记录手工调整
  * </ul>
  * 一期自营无清分，DisputeOpened 不需要记账（二期在此把清分置 HELD）。
  *
@@ -46,11 +46,14 @@ class DisputeLedgerListener {
 
     private final LedgerService ledger;
     private final RecognitionMapper recognitions;
+    private final DisputeLossQueryApi disputeLoss;
     private final Clock clock;
 
-    DisputeLedgerListener(LedgerService ledger, RecognitionMapper recognitions, Clock clock) {
+    DisputeLedgerListener(
+            LedgerService ledger, RecognitionMapper recognitions, DisputeLossQueryApi disputeLoss, Clock clock) {
         this.ledger = ledger;
         this.recognitions = recognitions;
+        this.disputeLoss = disputeLoss;
         this.clock = clock;
     }
 
@@ -59,7 +62,7 @@ class DisputeLedgerListener {
         if (!"LOST".equals(e.outcome()) && !"ACCEPTED".equals(e.outcome())) {
             return;
         }
-        Money tax = taxShare(e.parentOrderNo(), e.amount());
+        Money tax = taxShare(e.disputeNo(), e.parentOrderNo(), e.amount());
         ledger.post(PostingRules.forDisputeLost(e.disputeNo(), e.eventId(), e.occurredAt(), e.amount(), tax)
                 .withBizCode(ledger.bizCodeOf(e.bizCode(), e.parentOrderNo())));
     }
@@ -101,22 +104,17 @@ class DisputeLedgerListener {
         return v == null ? BigDecimal.ZERO : v;
     }
 
-    Money taxShare(String parentOrderNo, Money amount) {
-        List<RecognitionRow> rows = parentOrderNo == null ? List.of() : recognitions.listByParent(parentOrderNo);
-        List<DisputeSplit.Share> shares = rows.stream()
-                .filter(r -> r.paidBooked != null && r.taxBooked != null)
-                .map(r -> new DisputeSplit.Share(
-                        r.orderNo, money(r.paidBooked, r.currency), money(r.taxBooked, r.currency)))
-                .toList();
-        if (shares.isEmpty() || shares.stream().allMatch(s -> s.paid().isZero())) {
+    /**
+     * 冲回 SALES_TAX_PAYABLE 的税额：取交易的拆分（按子单剩余额，台账已结案时读台账；变更 iteration-4 #47 修订），与交易提交给税务引擎的冲回逐分一致。
+     */
+    Money taxShare(String disputeNo, String parentOrderNo, Money amount) {
+        if (parentOrderNo == null) {
             log.error(
-                    "dispute loss without per-order basis, tax not reversed in ledger, manual adjustment required: parent={}",
-                    parentOrderNo);
+                    "dispute loss without parent order, tax not reversed in ledger, manual adjustment required: dispute={}",
+                    disputeNo);
             return Money.zero(amount.currency());
         }
-        return DisputeSplit.split(amount, shares).stream()
-                .map(DisputeSplit.Part::tax)
-                .reduce(Money.zero(amount.currency()), Money::plus);
+        return disputeLoss.lostTax(disputeNo, parentOrderNo, amount);
     }
 
     private static Money money(BigDecimal v, String currency) {

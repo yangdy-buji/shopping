@@ -16,6 +16,7 @@ import java.util.Map;
  * <ul>
  *   <li>税额按各行 TAX 明细（加上子单的 REGULATORY_FEE 一份）最大余数分摊；州规定费用那一份不提交税务引擎
  *   <li>应税金额（拒付金额 − 税额）按各行非税明细之和分摊
+ *   <li>明细由调用方给余额（原值 − 已退，变更 iteration-4 #47 修订）：已部分退款的行只冲回剩余部分
  *   <li>行键：商品行为 line_key，运费（子单级明细）为 SHIPPING:{子单号}，与提交税务交易时一致
  * </ul>
  */
@@ -77,6 +78,11 @@ public final class DisputeTaxLines {
         List<BigDecimal> baseW =
                 refs.stream().map(r -> nonNegative(taxable.get(r))).toList();
         Money base = part.amount().minus(part.tax());
+        // 明细为余额（原值 − 已退）时，冲回的应税额不超过剩余应税额（拒付额超过剩余实付时多出的部分无可冲回）
+        Money baseCap = Money.of(baseW.stream().reduce(BigDecimal.ZERO, BigDecimal::add), base.currency());
+        if (base.compareTo(baseCap) > 0) {
+            base = baseCap;
+        }
         List<Money> baseParts = baseW.stream().allMatch(w -> w.signum() == 0) || base.isZero()
                 ? refs.stream().map(r -> zero).toList()
                 : Allocator.allocate(base, baseW);

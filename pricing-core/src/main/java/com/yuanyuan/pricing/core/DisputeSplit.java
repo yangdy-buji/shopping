@@ -17,6 +17,8 @@ import java.util.Objects;
  * </ol>
  *
  * 税侧（taxSide）由调用方给出同一口径：TAX + REGULATORY_FEE（即付款凭证贷记 SALES_TAX_PAYABLE 的金额）。
+ * 交易按子单的剩余额给出 paid / taxSide（实付 − 已退、税 − 已退税），已部分退款的子单不会把已冲回的税再冲一次；
+ * 结算不再自行拆分，取交易台账上的结果（变更 iteration-4 #47 修订）。子单分到的金额超过剩余实付时，税额以剩余税为上限。
  */
 public final class DisputeSplit {
 
@@ -72,6 +74,10 @@ public final class DisputeSplit {
                         : Allocator.allocate(
                                         a, List.of(nonTax.amount(), s.taxSide().amount()))
                                 .get(1);
+                // 拒付金额超过剩余实付（部分退款后买家仍按原额拒付）时，税额不超过剩余税：多出的部分没有可冲回的税
+                if (tax.compareTo(s.taxSide()) > 0) {
+                    tax = s.taxSide();
+                }
             }
             out.add(new Part(s.key(), a, tax));
         }

@@ -62,6 +62,7 @@ class DisputeLossCloser {
     private final ConsumedEventGuard guard;
     private final OrderLines orders;
     private final OrderProgressMapper progress;
+    private final DisputeShares shares;
     private final FulfillmentApi fulfillment;
     private final StockApi stock;
     private final IdGenerator ids;
@@ -72,6 +73,7 @@ class DisputeLossCloser {
             ConsumedEventGuard guard,
             OrderLines orders,
             OrderProgressMapper progress,
+            DisputeShares shares,
             FulfillmentApi fulfillment,
             StockApi stock,
             IdGenerator ids,
@@ -80,6 +82,7 @@ class DisputeLossCloser {
         this.guard = guard;
         this.orders = orders;
         this.progress = progress;
+        this.shares = shares;
         this.fulfillment = fulfillment;
         this.stock = stock;
         this.ids = ids;
@@ -97,7 +100,8 @@ class DisputeLossCloser {
         List<TradeOrderRow> subs = orders.ordersOf(e.parentOrderNo()).stream()
                 .filter(o -> o.paidAt != null)
                 .toList();
-        Map<String, DisputeSplit.Part> parts = OrderDisputeListener.split(e.amount(), subs);
+        // 与台账、税务冲回同一拆分（按子单剩余额；台账已结案时读台账）
+        Map<String, DisputeSplit.Part> parts = shares.parts(e.disputeNo(), e.amount(), subs);
         for (TradeOrderRow o : subs) {
             DisputeSplit.Part p = parts.get(o.orderNo);
             String skip = skipReason(o, p);

@@ -15,6 +15,7 @@ import com.yuanyuan.settlement.domain.Posting;
 import com.yuanyuan.settlement.domain.PostingRules;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper.RecognitionRow;
+import com.yuanyuan.trade.api.DisputeLossQueryApi;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -26,7 +27,9 @@ class DisputeLedgerTest {
 
     final RecognitionMapper mapper = mock(RecognitionMapper.class);
     final LedgerService ledger = mock(LedgerService.class);
-    final DisputeLedgerListener listener = new DisputeLedgerListener(ledger, mapper, java.time.Clock.systemUTC());
+    final DisputeLossQueryApi disputeLoss = mock(DisputeLossQueryApi.class);
+    final DisputeLedgerListener listener =
+            new DisputeLedgerListener(ledger, mapper, disputeLoss, java.time.Clock.systemUTC());
 
     static PayFlowRecorded flow(String type, int direction, String amount, String refBizType) {
         return new PayFlowRecorded(
@@ -97,7 +100,7 @@ class DisputeLedgerTest {
 
     @Test
     void lostDisputeReversesTaxPerSubOrder() {
-        when(mapper.listByParent("PO1")).thenReturn(List.of(row("S1", "109.59", "7.60")));
+        when(disputeLoss.lostTax("DP1", "PO1", Money.usd("109.59"))).thenReturn(Money.usd("7.60"));
         listener.on(closed("LOST", "109.59"));
         ArgumentCaptor<Journal> j = ArgumentCaptor.forClass(Journal.class);
         verify(ledger).post(j.capture());
@@ -108,8 +111,9 @@ class DisputeLedgerTest {
     }
 
     @Test
-    void acceptedSplitsAcrossSubOrders() {
-        when(mapper.listByParent("PO1")).thenReturn(List.of(row("S1", "80.00", "6.40"), row("S2", "30.00", "0.00")));
+    void acceptedTakesTheTaxSplitFromTheTradeDisputeLedger() {
+        // 交易按子单剩余额拆好写在台账上（含已部分退款的子单）；结算不再按入账实付自行拆分
+        when(disputeLoss.lostTax("DP1", "PO1", Money.usd("50.00"))).thenReturn(Money.usd("2.91"));
         listener.on(closed("ACCEPTED", "50.00"));
         ArgumentCaptor<Journal> j = ArgumentCaptor.forClass(Journal.class);
         verify(ledger).post(j.capture());
@@ -118,10 +122,8 @@ class DisputeLedgerTest {
     }
 
     @Test
-    void legacyRowsWithoutBasisBookWholeLoss() {
-        when(mapper.listByParent("PO1")).thenReturn(List.of(row("S1", null, null)));
-        assertThat(listener.taxShare("PO1", Money.usd("10.00"))).isEqualTo(Money.usd("0.00"));
-        assertThat(listener.taxShare(null, Money.usd("10.00"))).isEqualTo(Money.usd("0.00"));
+    void disputeWithoutParentBooksWholeLoss() {
+        assertThat(listener.taxShare("DP1", null, Money.usd("10.00"))).isEqualTo(Money.usd("0.00"));
     }
 
     @Test

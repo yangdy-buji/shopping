@@ -83,14 +83,14 @@
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
 
 ## 迭代 4 切片 2（拒付与早期欺诈预警，变更 iteration-4 #46、#47、#49）
-- `application/order/OrderDisputeListener`：DisputeOpened → 父单下已付子单记 `trade_order_dispute`（OPEN）+ auto_complete_hold(DISPUTE)；DisputeClosed → 解除，败诉 / 接受按 pricing-core `DisputeSplit` 拆到子单回写台账并按行 TaxProvider.reverse（`domain/DisputeTaxLines`，幂等键 拒付号-序号，降级估算且补算未提交的跳过告警）；EarlyFraudWarningReceived → 未出库且无进行中拒付 `OrderCancelService.requestSystemCancel`（OrderCancelRequested(EARLY_FRAUD_WARNING)），否则订单日志 EFW_MANUAL_REVIEW 转人工
+- `application/order/OrderDisputeListener`：DisputeOpened → 父单下已付子单记 `trade_order_dispute`（OPEN）+ auto_complete_hold(DISPUTE)；DisputeClosed → 解除，败诉 / 接受按 `DisputeShares`（子单剩余额：实付 − 已退、税 − 已退税，pricing-core `DisputeSplit`）拆到子单回写台账（iteration-4 #410）；税务冲回在 `DisputeTaxReverseListener`（消费键 trade.disputeTaxReverse，按行组件余额 `domain/DisputeTaxLines`，幂等键 拒付号-序号，降级估算且补算未提交的跳过告警；渠道失败只重试它）；结算经 `api/DisputeLossQueryApi` 取同一拆分；EarlyFraudWarningReceived → 未出库且无进行中拒付 `OrderCancelService.requestSystemCancel`（OrderCancelRequested(EARLY_FRAUD_WARNING)），否则订单日志 EFW_MANUAL_REVIEW 转人工
 - disputeHold（订单可执行操作 `OrderFacts.disputeHold`、售后订单视图）取自 trade_order_dispute 的 OPEN 记录（`OrderViews.disputeHold`）
 - 表 trade_order_dispute（V202612215005）；测试 `domain/DisputeTaxLinesTest`，链路 app `DisputeChainIntegrationTest`
 
 ## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #130、#135）
-- `application/order/DisputeLossCloser`：DisputeClosed LOST / ACCEPTED → 整笔扣回（DisputeSplit 份额 + 已退 ≥ 实付）、WAIT_SHIP 未出库、无进行中售后、正向发货单无出库件的子单：同步 `FulfillmentApi.interceptDelivery`（幂等键 DL + 雪花号）→ `StockApi.releaseUnshipped`（拒付号:子单号）→ `OrderProgressMapper.closeDisputeLost` → OrderClosed(DISPUTE_LOST, wasPaid = true)；其余记订单日志 DISPUTE_LOST_MANUAL 转人工
+- `application/order/DisputeLossCloser`：DisputeClosed LOST / ACCEPTED → 整笔扣回（`DisputeShares.parts` 份额 + 已退 ≥ 实付；台账已结案读台账）、WAIT_SHIP 未出库、无进行中售后、正向发货单无出库件的子单：同步 `FulfillmentApi.interceptDelivery`（幂等键 DL + 雪花号）→ `StockApi.releaseUnshipped`（拒付号:子单号）→ `OrderProgressMapper.closeDisputeLost` → OrderClosed(DISPUTE_LOST, wasPaid = true)；其余记订单日志 DISPUTE_LOST_MANUAL 转人工
 - `CloseReason.DISPUTE_LOST`、`OrderTrigger.DISPUTE_LOST`；refund_status = CHARGEBACK（`OrderRefundStatus` 追加），退款账本与 refunded_amount 不变（拒付扣回金额记在 trade_order_dispute）；买家副标题说明经发卡行退回
-- 测试 `application/order/DisputeLossCloserTest`；链路 app `DisputeChainIntegrationTest` 场景 A
+- 测试 `application/order/DisputeLossCloserTest`、`DisputeSharesTest`（部分退款后拒付的精确金额）、`DisputeTaxReverseListenerTest`；链路 app `DisputeChainIntegrationTest` 场景 A
 
 ## 2026-11-02 全面 review（分支 refactor/review-trade）
 - 缺陷修复：`RefundLedger.record` 先 `OrderProgressMapper.lockOrder`（SELECT … FOR UPDATE 子单行）再做幂等、组件校验与 refunded_amount 回写，同一子单并发退款串行化；
