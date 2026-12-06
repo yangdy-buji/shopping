@@ -6,7 +6,7 @@ REQ POST /v2/shipments
 AUTH Basic ZWtfdGVzdF93aXJlOg==
 ACCEPT application/json
 TYPE application/json
-BODY {"shipment":{"from_address":{"city":"Oakland","company":"Yuanyuan","country":"US","email":null,"name":"Shipping Dept","phone":"5105550100","residential":false,"state":"CA","street1":"7901 Oakport St","street2":null,"zip":"94621"},"is_return":false,"options":{"delivery_confirmation":"SIGNATURE","hazmat":"SECONDARY_CONTAINED","label_format":"PDF","label_size":"4x6","print_custom_1":"Leave at the side door please,"},"parcel":{"height":4,"length":10,"weight":12.5,"width":8},"to_address":{"city":"Austin","company":null,"country":"US","email":"jane@example.test","name":"Jane Doe","phone":"5125550100","residential":true,"state":"TX","street1":"1 Main St","street2":"Apt 2","zip":"78701"}}}
+BODY {"shipment":{"from_address":{"city":"Oakland","company":"Yuanyuan","country":"US","email":null,"name":"Shipping Dept","phone":"5105550100","residential":false,"state":"CA","street1":"7901 Oakport St","street2":null,"zip":"94621"},"is_return":false,"options":{"delivery_confirmation":"SIGNATURE","hazmat":"CLASS_9_NEW_LITHIUM_DEVICE","label_format":"PDF","label_size":"4x6","print_custom_1":"Leave at the side door please,"},"parcel":{"height":4,"length":10,"weight":12.5,"width":8},"to_address":{"city":"Austin","company":null,"country":"US","email":"jane@example.test","name":"Jane Doe","phone":"5125550100","residential":true,"state":"TX","street1":"1 Main St","street2":"Apt 2","zip":"78701"}}}
 
 REQ POST /v2/shipments/shp_W1/buy
 AUTH Basic ZWtfdGVzdF93aXJlOg==

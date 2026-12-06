@@ -136,6 +136,42 @@ class EasyPostCodecTest {
     }
 
     @Test
+    void labelCostAddsInsuranceFeeButNotOtherFees() {
+        // 2026-12-06 真实测试接口的购买响应形态：保价 150 时 InsuranceFee 1.50 另列，不在 selected_rate 里（platform-spi #937）
+        JsonNode insured = JSON.readTree("""
+                {"id":"shp_3","tracking_code":"9400100000000000000001",
+                 "selected_rate":{"carrier":"USPS","service":"GroundAdvantage","rate":"6.47"},
+                 "postage_label":{"label_url":"http://x/labels/pl_3.pdf","label_file_type":"application/pdf"},
+                 "insurance":"150.00",
+                 "fees":[{"type":"LabelFee","amount":"0.00000"},{"type":"PostageFee","amount":"6.47000"},
+                         {"type":"InsuranceFee","amount":"1.50000"}]}
+                """);
+        assertThat(EasyPostCodec.purchased(insured, CARRIER).postage().amount().toPlainString())
+                .isEqualTo("7.97");
+        JsonNode noFees = JSON.readTree("""
+                {"id":"shp_4","tracking_code":"9400100000000000000002",
+                 "selected_rate":{"carrier":"USPS","service":"GroundAdvantage","rate":"6.47"},
+                 "postage_label":{"label_url":"http://x/labels/pl_4.pdf"}}
+                """);
+        assertThat(EasyPostCodec.purchased(noFees, CARRIER).postage().amount().toPlainString())
+                .isEqualTo("6.47");
+    }
+
+    @Test
+    void hazmatUsesUspsCodesAndReturnsDeclareUsedLithium() {
+        // USPS 2023-07 起只收 CLASS_9_* 等新取值；旧的 SECONDARY_* 不出报价（platform-spi #936）
+        assertThat(EasyPostCodec.hazmat("LIMITED_QUANTITY", false)).isEqualTo("LIMITED_QUANTITY");
+        assertThat(EasyPostCodec.hazmat("LITHIUM_ION_CONTAINED", false)).isEqualTo("CLASS_9_NEW_LITHIUM_DEVICE");
+        assertThat(EasyPostCodec.hazmat("LITHIUM_ION_PACKED_WITH", false)).isEqualTo("CLASS_9_NEW_LITHIUM_DEVICE");
+        assertThat(EasyPostCodec.hazmat("LITHIUM_ION_STANDALONE", false)).isEqualTo("CLASS_9_NEW_LITHIUM_INDIVIDUAL");
+        assertThat(EasyPostCodec.hazmat("LITHIUM_METAL_CONTAINED", false)).isEqualTo("CLASS_9_NEW_LITHIUM_DEVICE");
+        assertThat(EasyPostCodec.hazmat("LITHIUM_ION_CONTAINED", true)).isEqualTo("CLASS_9_USED_LITHIUM");
+        assertThat(EasyPostCodec.hazmat("LIMITED_QUANTITY", true)).isEqualTo("LIMITED_QUANTITY");
+        assertThat(EasyPostCodec.hazmat("SOMETHING_NEW", false)).isEqualTo("LIMITED_QUANTITY");
+        assertThat(EasyPostCodec.HAZMAT.values()).noneMatch(v -> v.startsWith("PRIMARY") || v.startsWith("SECONDARY"));
+    }
+
+    @Test
     void signatureMatchesOfficialSdkAndRejectsTampering() {
         byte[] body = TRACKER_EVENT.getBytes(StandardCharsets.UTF_8);
         String sig = EasyPostSignature.sign("ｓｅｃｒｅｔ", body); // 全角：NFKD 规范化后等同 "secret"

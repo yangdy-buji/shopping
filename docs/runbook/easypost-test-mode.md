@@ -60,6 +60,8 @@
 
 ### 用测试 key 核实到的事实
 
+- **打单选项（2026-12-06，直连测试接口，脚本 `~/.cache/shop-easypost/options_probe.py`，报文同接入包）**：保价 `insurance` 正常，另收 `InsuranceFee`（约 1%：150 → 1.50、620 → 6.20），现计入面单成本（platform-spi #937）；签收确认 `delivery_confirmation=SIGNATURE` 正常，运费随之上涨（GroundAdvantage 6.47 → 10.62）；面单备注 `print_custom_1` 正常回显；危险品 `LIMITED_QUANTITY` 正常，**锂电池旧取值 PRIMARY_* / SECONDARY_* / LITHIUM / ORMD 在 USPS 报 invalid、没有报价**，已改用 `CLASS_9_NEW_LITHIUM_DEVICE` / `CLASS_9_NEW_LITHIUM_INDIVIDUAL` / 退货 `CLASS_9_USED_LITHIUM`（#936；单独电池只有 GroundAdvantage）。经接入包在 dev 的复验待 dev 恢复真实测试模式后做。另：发货规则种子的退货规则不接危险品，锂电池商品的预付退货面单会因无匹配规则失败，要在后台发货规则里给退货加上锂电池等级（未改种子）。
+
 - 测试模式询价（SF→SF，1 lb）返回 USPS（GroundAdvantage / Priority / Express）与 **FedExDefault**（EasyPost 自带的 FedEx 账户，carrier 名是 `FedExDefault`，不是 `FedEx`）；**UPS 未启用**，要用须在 Dashboard → Carriers 开。接入包 `CARRIERS` 只认 USPS、UPS，所以现阶段只会买到 USPS。
 - `GET /v2/carrier_accounts` 在测试模式返回 `MODE.UNAUTHORIZED`（要生产 key），查承运商账户只能看 Dashboard。
 - 官方测试运单号的真实轨迹：`EZ5000000005` 为 `return_to_sender/return`，文字 “Address Does Not Exist - Returning to Sender”（原映射判为 OTHER，已补，checklist F1）；`EZ6000000006` 为 `failure/transit_exception` “Dead Mail”；`EZ4000000004` 为 `delivered/arrived_at_destination`。只用测试 key，不要放生产 key（`EZAK…`）。测试模式买的面单不扣费，也不会真的寄出。

@@ -14,6 +14,7 @@
 - 「先登记后购买、重试前先查已购」的前提：`findPurchased` 只有 404（或未购买）返回空，其余失败都抛异常，绝不能把故障当成「没买到」。
 - 错误分类见 `shop-spi-logistics/CLAUDE.md`；测试模式事件只标 `testMode`，是否丢弃由平台按 `accept-test-events` 判断。
 - 日志与异常消息不含请求体（收件人、地址、电话）；不打指标、不建线程。
+- 危险品（platform-spi #936）：`EasyPostCodec.hazmat` 按 USPS 新取值申报（CLASS_9_NEW_LITHIUM_DEVICE / _INDIVIDUAL，退货 CLASS_9_USED_LITHIUM）；旧 PRIMARY_* / SECONDARY_* 只给 FedEx、DHL，USPS 不出价。面单成本含 `fees` 里的 InsuranceFee（#937）。
 
 ## 依赖
 provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有（`privateArtifacts`，进 `lib/`）：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）。测试：shop-spi-tck、testcontainers。
