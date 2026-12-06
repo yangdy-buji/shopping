@@ -10,7 +10,7 @@
 
 - **dev 已切到 EasyPost 测试模式**：账号 VoyageSeek LLC（免费账号，未绑卡、未开生产模式）；测试 key 在 Roo 凭证库 `vk_b2705bc0…`（site easypost.com），已写进 `~/.config/yuanyuan/dev.secrets` 的 `# --- EasyPost 测试模式 ---` 块（`EASYPOST_BASE_URL`、`EASYPOST_API_KEY`、`EASYPOST_LABEL_FETCH_BASE_URL=`）；切换前备份 `dev.secrets.bak-20261203-easypost-mock`。staging 仍是 easypost-mock。
 - **webhook 已登记（2026-12-03）**：`https://hooks-dev.vsmall.cc/webhooks/logistics/easypost/easypost-main`（EasyPost `hook_f6206f40…`，mode test），签名密钥在 `dev.secrets` 的 `EASYPOST_WEBHOOK_SECRET`（登记时生成，备份 `dev.secrets.bak-20261203-easypost-webhook`）。入口见下面「dev 的固定 webhook 入口」。轮询兜底仍在。
-- **地址校验已切到 EasyPost（2026-12-03）**：`dev.secrets` 加 `ADDRESS_VERIFIER=easypost`（与生产 `prod.env` 一致；切换前备份 `dev.secrets.bak-20261203-address-stub`）。买家地址簿的校验、打单前预检、改地址都经接入包调 EasyPost `verify=["delivery"]`；渠道异常时降级为不拦截（`skipped = true`）。买家保存地址允许未通过校验（`verified = false`），所以演示脚本建地址不受影响，卡住的是打单（见下文“地址必须真实”）。切回桩：删掉这一行重新部署。
+- **地址校验已切到 EasyPost（2026-12-03）**：`dev.secrets` 加 `ADDRESS_VERIFIER=easypost`（与生产 `prod.env` 一致；切换前备份 `dev.secrets.bak-20261203-address-stub`）。买家地址簿的校验、打单前预检、改地址都经接入包调 EasyPost `verify=["delivery"]`；渠道异常时降级为不拦截（`skipped = true`）。买家保存地址允许未通过校验（`verified = false`），所以演示脚本建地址不受影响；用虚构地址会卡住的是打单（见下文“地址必须真实”）和**改地址**（改到编造的地址会被拒）。开启后 12-04 的发布基线 T0 在 dev 47 个全过（基线用真实地址）。切回桩：删掉这一行重新部署。
 
 ### dev 的固定 webhook 入口（Cloudflare Tunnel）
 
@@ -53,7 +53,7 @@
 | 预付面单改为买家自寄 | 已有预付面单的售后单登记自寄运单：原面单作废（VOIDED / 退费 SUBMITTED），新建 MANUAL 退货包裹并订阅 tracker；webhook 推进到 OUT_FOR_DELIVERY 后售后单按首扫即退（≤ $100）自动退款 REFUNDED |
 | 买家自寄跟踪（BUYER_SELF） | 登记运单后售后单进 WAIT_SELLER_RECEIVE、建 MANUAL 退货包裹并订阅 tracker；轨迹见下一条注意事项 |
 
-- **EasyPost 对同一运单号复用 tracker**：同一账号里已有该运单号的 tracker 时，再次订阅返回原 tracker、**不再推送 webhook**，包裹只能等轮询兜底更新。官方测试运单号是全账号共用的（`EZ2000000002`、`EZ4000000004`、`EZ5000000005`、`EZ6000000006` 在 dev 都已建过 tracker），复测自寄 webhook 时换一个没用过的（2026-12-03 起只剩 `EZ1000000001`、`EZ7000000007`），或改用新买的面单。生产运单号各不相同，只有买家重复登记同一单号时才会这样（照样有轮询兜底）。
+- **EasyPost 对同一运单号复用 tracker**：同一账号里已有该运单号的 tracker 时，再次订阅返回原 tracker、**不再推送 webhook**，包裹只能等轮询兜底更新。官方测试运单号是全账号共用的（`EZ2000000002`、`EZ4000000004`、`EZ5000000005`、`EZ6000000006` 在 dev 都已建过 tracker），复测自寄 webhook 时换一个没用过的（2026-12-03 起只剩 `EZ1000000001`、`EZ7000000007`），或改用新买的面单。生产运单号各不相同，只有同一账号里重复订阅同一单号时才会这样。**轮询兜底已实测**：自寄包裹 `EZ4000000004` 登记后没有 webhook，约 27 小时后（24 小时无新轨迹 + 每 6 小时一轮）由 `fulfillment.tracking-poll` 推进到 DELIVERED，售后单照常记首扫、签收并退款成功，不需要改代码。另：系统不允许两张售后单登记同一运单号（`AFTERSALE_TRACKING_INVALID`），所以测试运单号在一个环境里也只能用一次，基线 BL-R02 每轮用随机运单号。
 - 测试面单的签收轨迹带随机邮编，后端会记 `RISK delivered zip differs from shipping zip` 告警，只在测试模式出现。
 - **测试模式验证不了的**：`refund.successful`（作废后 EasyPost 退费一直停在 submitted，不会走完）与 `shipment.invoice.updated`（运费调整），两者只有对模拟服务的集成测试覆盖，生产首批真实面单后核对一次。
 
@@ -128,7 +128,7 @@ ADDRESS_VERIFIER=easypost              # 可选：买家地址校验也改走 Ea
 
 ## 4. 切回 easypost-mock
 
-1. 删除 secrets 文件里的 `EASYPOST_BASE_URL`、`EASYPOST_API_KEY` 两行（`ADDRESS_VERIFIER` 视需要保留或删除）。
+1. 删除 secrets 文件里的 `EASYPOST_BASE_URL`、`EASYPOST_API_KEY` 两行；`ADDRESS_VERIFIER=easypost` 可以保留——easypost-mock 也实现了地址校验（邮编 `00000` 判不可投递，其余都通过），要回到本地桩就一并删掉。
 2. 处理 `EASYPOST_WEBHOOK_SECRET`：换回任意随机值，或删掉该行让部署脚本重新生成。
 3. 重新部署。
 
