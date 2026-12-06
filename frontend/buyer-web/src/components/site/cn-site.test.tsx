@@ -6,7 +6,7 @@ import enUS from "../../../messages/en-US.json";
 import zhCN from "../../../messages/zh-CN.json";
 import { siteLocale } from "@/i18n/config";
 import { loadMessages, mergeMessages } from "@/i18n/messages";
-import { getSiteSettings } from "@/lib/site";
+import { defaultSiteParams, getSiteSettings } from "@/lib/site";
 import { SiteFooter } from "./site-footer";
 
 /** 中国站 C1-2（变更 cn-#26）：构建期语言、站点参数与页脚备案号。 */
@@ -22,6 +22,40 @@ type Tree = { [k: string]: string | Tree };
 function renderFooter(info: Parameters<typeof SiteFooter>[0]["info"]) {
   render(<SiteFooter legalPages={false} info={info} />);
 }
+
+describe("站点参数缺省值按构建期语言", () => {
+  it("中国站镜像取不到设置时回落中国站口径，不回落美国值", () => {
+    expect(defaultSiteParams("zh-CN")).toEqual({
+      currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN", returnWindowDays: 7, taxInclusive: true,
+    });
+    expect(defaultSiteParams("en-US")).toMatchObject({ currency: "USD", country: "US", returnWindowDays: 30, taxInclusive: false });
+  });
+
+  it("美国站镜像（测试环境缺省 en-US）设置接口失败时仍是美国口径", async () => {
+    settings.value = Promise.reject(new Error("down"));
+    const s = await getSiteSettings();
+    expect(s.site).toMatchObject({ currency: "USD", country: "US", returnWindowDays: 30 });
+    expect(s.legal.entityName).toBe("VoyageSeek LLC");
+    settings.value = {};
+  });
+
+  it("中国站镜像（SHOP_SITE_LOCALE=zh-CN）设置接口失败时整页按中国站口径，主体待配置", async () => {
+    vi.stubEnv("SHOP_SITE_LOCALE", "zh-CN");
+    vi.resetModules();
+    try {
+      settings.value = Promise.reject(new Error("down"));
+      const { getSiteSettings: load } = await import("@/lib/site");
+      const s = await load();
+      expect(s.site).toMatchObject({ currency: "CNY", country: "CN", returnWindowDays: 7, taxInclusive: true });
+      expect(s.legal.entityName).toBe("");
+      expect(s.legal.entityPending).toBe(true);
+    } finally {
+      settings.value = {};
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+});
 
 describe("构建期站点语言", () => {
   it("SHOP_SITE_LOCALE 认识的取原值，空或不认识回退 en-US", () => {
