@@ -799,6 +799,11 @@ shop:
       pool-size: ${REPORT_DB_POOL_SIZE:3}
   events:
     resubmit-older-than: PT5M
+    # 补投退避（变更 platform-spi #935）：第 n 次补投距上一次至少 resubmit-backoff × 2^(n-1)，上限 resubmit-max-backoff；
+    # 尝试次数到 resubmit-alert-attempts 时记 ERROR
+    resubmit-backoff: PT1M
+    resubmit-max-backoff: PT1H
+    resubmit-alert-attempts: 10
     # 事件监听器并发上限（变更 iteration-5 #454）：0 表示连接池的一半。超出的排队（不占连接、不阻塞请求线程）
     listener-concurrency: ${EVENT_LISTENER_CONCURRENCY:0}
     retain-completed: P7D
