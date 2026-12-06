@@ -321,7 +321,7 @@ public class TaxProviderService implements TaxProvider {
         TaxEngine client = stripe.orElseThrow(TaxProviderService::unavailable);
         Map<String, TaxEngine.TransactionLine> committed = committedLines(txn);
         ReversalPlan plan = plan(lines, committed);
-        boolean full = isFullReversal(orderNo, txn, committed, plan);
+        boolean full = isFullReversal(txn, committed, plan);
 
         // 先落 PENDING（refund_no 唯一，重放复用同一行），外部调用不包在数据库事务内；Stripe 以 reverse-{refundNo}-{被冲回交易} 幂等
         TaxReversalRow row = inOwnTx(() -> {
@@ -352,7 +352,7 @@ public class TaxProviderService implements TaxProvider {
                     TaxError.CHANNEL_TAX_REVERSE_INVALID, TaxError.CHANNEL_TAX_REVERSE_INVALID.defaultMessage(), e);
         }
         // 单独提交：调用方后续步骤失败回滚时，已在 Stripe 完成的冲回不丢（否则 24 小时后幂等键过期，重放因 reference 重复永远失败）
-        inOwnTx(() -> reversals.markCompleted(row.id, row.version, reversalId, now()));
+        inOwnTx(() -> reversals.markCompleted(row.id, row.version, txn.id, reversalId, now()));
     }
 
     /**
@@ -396,14 +396,14 @@ public class TaxProviderService implements TaxProvider {
         return new ReversalPlan(byRef, shipAmount, shipTax, totalTaxable, totalTax);
     }
 
-    /** 整笔冲回：此前无已完成的冲回，且本次覆盖已提交交易的每一行与运费的全部金额（Stripe 整笔冲回不传明细）。 */
+    /**
+     * 整笔冲回：这笔交易此前无已完成的冲回，且本次覆盖已提交交易的每一行与运费的全部金额（Stripe 整笔冲回不传明细）。只看这笔交易：
+     * 改地址整笔冲回的是原交易，之后对重新提交的新交易整单退款仍按整笔冲回。
+     */
     private boolean isFullReversal(
-            String orderNo,
-            TaxTransactionRow txn,
-            Map<String, TaxEngine.TransactionLine> committed,
-            ReversalPlan plan) {
+            TaxTransactionRow txn, Map<String, TaxEngine.TransactionLine> committed, ReversalPlan plan) {
         boolean priorReversal = reversals.selectCount(new QueryWrapper<TaxReversalRow>()
-                        .eq("order_no", orderNo)
+                        .eq("tax_transaction_id", txn.id)
                         .eq("status", COMPLETED))
                 > 0;
         return !priorReversal
@@ -504,7 +504,7 @@ public class TaxProviderService implements TaxProvider {
         }
         // 冲回完成与原交易标记 REVERSED 单独提交：之后提交新计算失败回滚时，重放走上面的“已冲回”分支只补提交
         inOwnTx(() -> {
-            reversals.markCompleted(row.id, row.version, reversalId, now());
+            reversals.markCompleted(row.id, row.version, original.id, reversalId, now());
             transactions.markReversed(original.id, now());
         });
         commit(g.calculationId(), orderNo, recommitReference(orderNo, changeNo));

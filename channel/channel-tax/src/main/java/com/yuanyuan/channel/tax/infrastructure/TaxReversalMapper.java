@@ -27,11 +27,14 @@ public interface TaxReversalMapper extends BaseMapper<TaxReversalRow> {
             @Param("currency") String currency,
             @Param("now") LocalDateTime now);
 
-    @Update("UPDATE tax_reversal SET status = 'COMPLETED', provider_reversal_id = #{reversalId}, version = version + 1,"
+    /** 完成时写入实际冲回的交易：PENDING 行在先前冲原交易被拒后，可能改冲改地址重新提交的新交易。 */
+    @Update("UPDATE tax_reversal SET status = 'COMPLETED', tax_transaction_id = #{taxTransactionId},"
+            + " provider_reversal_id = #{reversalId}, version = version + 1,"
             + " updated_at = #{now} WHERE id = #{id} AND status = 'PENDING' AND version = #{version}")
     int markCompleted(
             @Param("id") long id,
             @Param("version") int version,
+            @Param("taxTransactionId") long taxTransactionId,
             @Param("reversalId") String reversalId,
             @Param("now") LocalDateTime now);
 }
