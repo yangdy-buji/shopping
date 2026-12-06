@@ -247,7 +247,9 @@ public class ItemSearcher {
         }
         Map<Long, Integer> counts = new HashMap<>();
         for (JsonNode b : res.path("aggregations").path("families").path("buckets")) {
-            counts.put(Long.parseLong(b.path("key").asString()), b.path("doc_count").asInt(1));
+            counts.put(
+                    Long.parseLong(b.path("key").asString()),
+                    b.path("doc_count").asInt(1));
         }
         return items.stream()
                 .map(i -> {

@@ -14,8 +14,26 @@ class CartLineAmountTest {
 
     static CartApi.CartLineView line(Money price, Quantity quantity) {
         return new CartApi.CartLineView(
-                "k", 1, 1, 1, 1, "sku", "NEW", "Mug", null, List.of(), quantity, price, price, false, true, null,
-                Quantity.of(9), Map.of(), List.of(), List.of());
+                "k",
+                1,
+                1,
+                1,
+                1,
+                "sku",
+                "NEW",
+                "Mug",
+                null,
+                List.of(),
+                quantity,
+                price,
+                price,
+                false,
+                true,
+                null,
+                Quantity.of(9),
+                Map.of(),
+                List.of(),
+                List.of());
     }
 
     @Test
