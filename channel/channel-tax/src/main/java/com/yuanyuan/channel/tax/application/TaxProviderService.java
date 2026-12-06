@@ -323,7 +323,7 @@ public class TaxProviderService implements TaxProvider {
         ReversalPlan plan = plan(lines, committed);
         boolean full = isFullReversal(orderNo, txn, committed, plan);
 
-        // 先落 PENDING（refund_no 唯一，重放复用同一行），外部调用不包在数据库事务内；Stripe 以 reverse-{refundNo} 幂等
+        // 先落 PENDING（refund_no 唯一，重放复用同一行），外部调用不包在数据库事务内；Stripe 以 reverse-{refundNo}-{被冲回交易} 幂等
         TaxReversalRow row = inOwnTx(() -> {
             reversals.insertPending(
                     ids.nextId(),

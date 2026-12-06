@@ -85,7 +85,7 @@ public final class SpiTaxEngine implements TaxEngine {
         TaxReversalRequest request = new TaxReversalRequest(
                 originalTransaction,
                 reference,
-                "reverse-" + reference,
+                reversalKey(reference, originalTransaction),
                 full,
                 lines.stream()
                         .map(l -> new TaxReversalLine(l.originalLineItem(), l.reference(), l.amount(), l.amountTax()))
@@ -94,6 +94,14 @@ public final class SpiTaxEngine implements TaxEngine {
                 shippingTax);
         return call(document(reference), (p, ctx) -> transactions(p).reverse(ctx, request))
                 .reversalId();
+    }
+
+    /**
+     * 冲回的幂等键带上被冲回的交易：同一冲回单改冲另一笔交易（如改地址重新提交后，之前冲原交易被拒的退款冲回改冲新交易）时
+     * 参数不同，旧键在 Stripe 保留至少 24 小时、会报 idempotency_error；带上交易号后换交易即换键，对同一交易重试仍是同一个键。
+     */
+    static String reversalKey(String reference, String originalTransaction) {
+        return "reverse-" + reference + "-" + originalTransaction;
     }
 
     private BizContext document(String documentNo) {

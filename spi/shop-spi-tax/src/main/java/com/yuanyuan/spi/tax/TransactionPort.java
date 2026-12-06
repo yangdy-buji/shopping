@@ -5,7 +5,7 @@ import com.yuanyuan.spi.SpiOperation;
 import java.util.List;
 
 /**
- * 税务交易端口。写操作带平台生成的幂等键（提交 {@code commit-<calculationId>}、冲回 {@code reverse-<冲回单号>}），同样的输入重复调用得到同一结果。
+ * 税务交易端口。写操作带平台生成的幂等键（提交 {@code commit-<calculationId>}、冲回 {@code reverse-<冲回单号>-<被冲回交易>}），同样的输入重复调用得到同一结果。
  * 计算已过期或交易不存在抛 {@code INVALID_REQUEST}（{@link TaxReasons#NOT_FOUND}），其余被拒的请求抛 {@code INVALID_REQUEST}。
  */
 public interface TransactionPort {

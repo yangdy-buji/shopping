@@ -70,4 +70,12 @@ class SpiTaxEngineTest {
         assertThat(r.shipTo().state()).isEqualTo("CO");
         assertThat(r.shipping()).isEqualTo(Money.usd("6.50"));
     }
+
+    @Test
+    void reversalKeyChangesWithTheTransactionBeingReversed() {
+        // 改地址重新提交后，退款冲回改冲新交易：键必须不同，否则 Stripe 以 idempotency_error 拒绝 24 小时
+        assertThat(SpiTaxEngine.reversalKey("RF1", "tax_old")).isEqualTo("reverse-RF1-tax_old");
+        assertThat(SpiTaxEngine.reversalKey("RF1", "tax_new")).isNotEqualTo(SpiTaxEngine.reversalKey("RF1", "tax_old"));
+        assertThat(SpiTaxEngine.reversalKey("RF1", "tax_old")).isEqualTo(SpiTaxEngine.reversalKey("RF1", "tax_old"));
+    }
 }
