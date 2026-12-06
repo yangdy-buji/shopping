@@ -39,7 +39,6 @@
 
 - 商品卡每张都显示“VS Mall”：一期自营，品牌行全站相同；是否隐藏取决于后续是否上多品牌。
 - 详情页只有一张图：商品数据问题。
-- PayPal 付款未在走查中验证：沙箱付款每次要用户亲自登录。
 
 ## 验证
 
@@ -53,6 +52,8 @@
 
 - 走查脚本桌面与手机两种视口重跑通过：列表 4 列、首页多规格款“Choose options”、详情面包屑、购物车行小计（2 件显示“Subtotal (2 items): $84.00”）、结算页精简页头、“Pay $49.92”、无券不显示 Coupons 卡均生效；控制台只有匿名会话 401 与故意访问的 404，buyer-web 日志无报错。
 - 银行卡支付：结算页出现 Stripe 支付表单，用 Stripe 公开测试卡付款成功，跳到“Thank you, your order is placed”，订单列表该单为 Ordered。
+- PayPal 支付（用户亲自登录沙箱买家批准）：结算页选 PayPal，点按钮后建 PayPal 订单、批准、提交，跳到“Thank you, your order is placed”；父单与支付单 PAID，渠道交易 SUCCEEDED $49.92，流水 COLLECT 49.92 + FEE 2.23，`PAYMENT.CAPTURE.COMPLETED` webhook 已收并发布。
+- App 内置浏览器面板会拦截 PayPal 批准弹窗（连建单请求都不发），PayPal 要在普通浏览器窗口里验证（本次用 Playwright 打开可见的 Chromium 窗口）。
 - 首页整页截图里个别商品图空白：不是缺陷。首屏以下的图是懒加载，截图时没滚到；滚动后逐张检查全部加载成功，无 4xx 与请求失败。
 - 结算页曾显示“Payment isn't configured in this environment”：当时的 dev 镜像是在 dev 临时切到模拟通道期间构建的，买家站没带 Stripe 公钥（公钥是 buyer-web 镜像的构建参数）；密钥文件切回沙盒并重新部署后恢复。
 - 注意：手动部署 dev 用的工作区 `.worktrees/deploy` 若停在旧提交，会把 dev 退回旧代码（本次曾退到不含 #330 的 `65582a457`）；手动部署前先把它更新到 main。
