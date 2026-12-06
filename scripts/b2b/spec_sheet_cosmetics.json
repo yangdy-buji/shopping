@@ -9,7 +9,7 @@
   },
   "category": {
     "slug": "cosmetics",
-    "sort": 6,
+    "sort": 0,
     "backendCategoryName": "化妆品",
     "name": {
       "en": "Cosmetics",
