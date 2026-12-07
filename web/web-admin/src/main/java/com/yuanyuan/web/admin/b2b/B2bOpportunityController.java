@@ -24,6 +24,7 @@ import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.csv.Csv;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.user.api.Permissions;
+import com.yuanyuan.web.admin.ExportLimits;
 import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bContactReveal;
 import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bFollowUpRequest;
 import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bMergeRequest;
@@ -78,19 +79,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/v1/b2b")
 class B2bOpportunityController {
 
-    static final int EXPORT_MAX_ROWS = 10_000;
     private static final String TARGET = "b2b_opportunity";
 
     private final OpportunityAdminApi opportunities;
     private final AttachmentApi attachments;
     private final AdminIdempotency idempotency;
     private final B2bAdminSupport support;
+    private final ExportLimits limits;
 
     B2bOpportunityController(
             OpportunityAdminApi opportunities,
             AttachmentApi attachments,
             AdminIdempotency idempotency,
-            B2bAdminSupport support) {
+            B2bAdminSupport support,
+            ExportLimits limits) {
+        this.limits = limits;
         this.opportunities = opportunities;
         this.attachments = attachments;
         this.idempotency = idempotency;
@@ -145,7 +148,7 @@ class B2bOpportunityController {
 
     @Operation(
             operationId = "b2bOpportunitiesCsv",
-            summary = "导出商机 CSV（筛选与范围同列表，最多 10000 行；联系方式掩码，要明文用 POST /opportunities/export）")
+            summary = "导出商机 CSV（筛选与范围同列表，行数上限可配置、缺省 10000；联系方式掩码，要明文用 POST /opportunities/export）")
     @ApiResponse(responseCode = "200", content = @Content(mediaType = "text/csv", schema = @Schema(type = "string")))
     @GetMapping("/opportunities.csv")
     @RequirePermission({Permissions.B2B_OPPORTUNITY, Permissions.B2B_OPPORTUNITY_LEAD})
@@ -183,7 +186,7 @@ class B2bOpportunityController {
 
     @Operation(
             operationId = "b2bExportOpportunities",
-            summary = "导出商机 CSV，含联系方式明文（须有 b2b:contact；理由必填，审计 b2b:contact:export；最多 10000 行）")
+            summary = "导出商机 CSV，含联系方式明文（须有 b2b:contact；理由必填，审计 b2b:contact:export；行数上限可配置、缺省 10000）")
     @ApiResponse(responseCode = "200", content = @Content(mediaType = "text/csv", schema = @Schema(type = "string")))
     @PostMapping("/opportunities/export")
     @RequirePermission(Permissions.B2B_CONTACT)
@@ -220,7 +223,7 @@ class B2bOpportunityController {
                 detail,
                 reason,
                 () -> {
-                    List<ExportRow> rows = opportunities.export(q, viewer, EXPORT_MAX_ROWS, plainContact);
+                    List<ExportRow> rows = opportunities.export(q, viewer, limits.maxRows(), plainContact);
                     String csv = csv(rows);
                     detail.put("rows", rows.size());
                     detail.put("sha256", Csv.sha256(csv));

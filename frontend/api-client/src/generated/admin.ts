@@ -1501,7 +1501,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 导出商机 CSV（筛选与范围同列表，最多 10000 行；联系方式掩码，要明文用 POST /opportunities/export） */
+        /** 导出商机 CSV（筛选与范围同列表，行数上限可配置、缺省 10000；联系方式掩码，要明文用 POST /opportunities/export） */
         get: operations["b2bOpportunitiesCsv"];
         put?: never;
         post?: never;
@@ -1520,7 +1520,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 导出商机 CSV，含联系方式明文（须有 b2b:contact；理由必填，审计 b2b:contact:export；最多 10000 行） */
+        /** 导出商机 CSV，含联系方式明文（须有 b2b:contact；理由必填，审计 b2b:contact:export；行数上限可配置、缺省 10000） */
         post: operations["b2bExportOpportunities"];
         delete?: never;
         options?: never;
@@ -5653,7 +5653,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 导出订单 CSV（筛选同订单列表；最多 10000 行；记审计 trade:order:export；响应头 X-Content-SHA256） */
+        /** 导出订单 CSV（筛选同订单列表；行数上限可配置、缺省 10000；记审计 trade:order:export；响应头 X-Content-SHA256） */
         get: operations["export_1"];
         put?: never;
         post?: never;
