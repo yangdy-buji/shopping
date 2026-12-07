@@ -14501,6 +14501,81 @@
         ]
       }
     },
+    "/api/admin/v1/ops/event-dead-letters": {
+      "get": {
+        "operationId": "opsListEventDeadLetters",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultEventDeadLetterItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "事件死信（补投到上限被放弃的事件，最近被放弃的在前；不含事件正文）",
+        "tags": [
+          "admin-ops-event-dead-letters"
+        ]
+      }
+    },
+    "/api/admin/v1/ops/event-dead-letters/{id}/requeue": {
+      "post": {
+        "operationId": "opsRequeueEventDeadLetter",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDeadLetterRequeued"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "重投一条事件死信（放回事件发布登记、尝试次数清零，补投任务下一轮投出；记审计）",
+        "tags": [
+          "admin-ops-event-dead-letters"
+        ]
+      }
+    },
     "/api/admin/v1/orders": {
       "get": {
         "operationId": "search_1",
@@ -35883,6 +35958,48 @@
           }
         }
       },
+      "EventDeadLetterItem": {
+        "type": "object",
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deadAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "listenerId": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requeuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requeuedCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EventDeadLetterRequeued": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "EvidenceView": {
         "type": "object",
         "properties": {
@@ -40467,6 +40584,29 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DisputeRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultEventDeadLetterItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventDeadLetterItem"
             }
           },
           "page": {

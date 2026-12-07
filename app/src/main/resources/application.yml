@@ -804,6 +804,11 @@ shop:
     resubmit-backoff: PT1M
     resubmit-max-backoff: PT1H
     resubmit-alert-attempts: 10
+    # 放弃（死信，变更 iteration-5 #822）：未完成且补投次数到这个值的登记移到 event_publication_dead，不再自动重试，
+    # 由运营在后台“定时任务 / 事件死信”排查监听器后手动重投。按上面的退避 30 次约一天多；0 = 不放弃（一直按上限间隔重试）
+    resubmit-give-up-attempts: ${EVENT_RESUBMIT_GIVE_UP_ATTEMPTS:30}
+    # 每天清理已完成登记时每批删除的条数（每批一条语句一个事务，循环到删完或接近任务锁时长）
+    purge-batch-size: 5000
     # 事件监听器并发上限（变更 iteration-5 #454）：0 表示连接池的一半。超出的排队（不占连接、不阻塞请求线程）
     listener-concurrency: ${EVENT_LISTENER_CONCURRENCY:0}
     # 慢监听器通道（同步调模型的监听器）的并发上限；0 = 缺省通道上限的三分之一（变更 iteration-5 #817）

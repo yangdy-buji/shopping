@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import com.yuanyuan.common.event.EventDeadLetterStore;
 import com.yuanyuan.common.job.JobHeartbeat;
 import java.time.Clock;
 import java.time.Duration;
@@ -26,13 +27,15 @@ class EventPublicationBackoffTest {
     private final JobHeartbeat heartbeat = mock(JobHeartbeat.class);
     private final EventPublicationMaintenanceJob job = new EventPublicationMaintenanceJob(
             incomplete,
-            null,
+            mock(EventDeadLetterStore.class),
             heartbeat,
             Duration.ofMinutes(5),
             Duration.ofDays(7),
             Duration.ofMinutes(1),
             Duration.ofHours(1),
             10,
+            30,
+            5000,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test

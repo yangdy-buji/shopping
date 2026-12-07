@@ -7,6 +7,7 @@ import com.yuanyuan.common.crypto.AesGcmSecretCipher;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.event.EventDeadLetterStore;
 import com.yuanyuan.common.event.TransientLockRetryInterceptor;
 import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
@@ -73,6 +74,14 @@ public class CommonConfiguration {
     @ConditionalOnMissingBean
     ConsumedEventGuard consumedEventGuard(JdbcClient jdbcClient) {
         return new ConsumedEventGuard(jdbcClient);
+    }
+
+    /** 事件发布登记的死信与分批清理（变更 iteration-5 #822）：worker 的补投任务与管理后台（web）共用。 */
+    @Bean
+    @ConditionalOnBean(JdbcClient.class)
+    @ConditionalOnMissingBean
+    EventDeadLetterStore eventDeadLetterStore(JdbcClient jdbcClient) {
+        return new EventDeadLetterStore(jdbcClient);
     }
 
     @Bean

@@ -11,6 +11,7 @@ export type NotifyTemplateVersion = S["NotifyTemplateVersion"];
 export type NotifyMappingItem = S["NotifyMappingItem"];
 export type NotifyPreview = S["NotifyPreview"];
 export type JobReplayResult = S["JobReplayResult"];
+export type EventDeadLetterItem = S["EventDeadLetterItem"];
 export type NotifySendLogItem = S["NotifySendLogItem"];
 export type NotifyBroadcastItem = S["NotifyBroadcastItem"];
 export type ConsentConfigView = S["ConsentConfigView"];
@@ -32,6 +33,14 @@ export const jobApi = {
   /** 按单号重放（与任务同一逐单方法，读时判定；变更 iteration-5 #533）。 */
   replay: (job: string, bizNo: string, reason: string) =>
     request<JobReplayResult>(`${jobs}/${encodeURIComponent(job)}/replay`, { method: "POST", body: { bizNo, reason } }),
+};
+
+/** 事件死信（定时任务页的页签，权限 system:job，变更 iteration-5 #822）：补投到上限被放弃的事件，查看与重投。 */
+const deadLetters = "/api/admin/v1/ops/event-dead-letters";
+export const eventDeadLetterApi = {
+  list: (page: number) =>
+    request<{ items?: EventDeadLetterItem[]; total?: number }>(`${deadLetters}?${new URLSearchParams({ page: String(page), size: "20" })}`),
+  requeue: (id: string) => request<{ id?: string }>(`${deadLetters}/${encodeURIComponent(id)}/requeue`, { method: "POST" }),
 };
 
 /** 交易流程查看（管理后台 #23，权限 system:config，变更 iteration-5 #252）。 */

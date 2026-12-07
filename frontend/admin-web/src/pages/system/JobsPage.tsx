@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
 import { useMemo, useState } from "react";
 import { codeText } from "../../dict";
+import { EventDeadLettersTab } from "./EventDeadLettersTab";
 import { jobApi, type JobRunItem, type JobStatusItem } from "./opsApi";
 import { t as tr } from "../../i18n";
 import { useStaffNames } from "./useStaffNames";
@@ -304,7 +305,7 @@ function ReplayTab() {
   );
 }
 
-/** 系统设置 / 定时任务（管理后台 #16，变更 iteration-5 #240–#242）：大盘、手动执行、运行记录、按单号重放。 */
+/** 系统设置 / 定时任务（管理后台 #16，变更 iteration-5 #240–#242）：大盘、手动执行、运行记录、按单号重放、事件死信（#822）。 */
 export function JobsPage() {
   return (
     <Card title={tr("定时任务")}>
@@ -313,6 +314,7 @@ export function JobsPage() {
           { key: "jobs", label: tr("任务大盘"), children: <JobsTab /> },
           { key: "runs", label: tr("运行记录"), children: <RunsTab /> },
           { key: "replay", label: tr("按单号重放"), children: <ReplayTab /> },
+          { key: "dead-letters", label: tr("事件死信"), children: <EventDeadLettersTab /> },
         ]}
       />
     </Card>

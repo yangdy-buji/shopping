@@ -918,5 +918,19 @@
   "修改内部贸易信息：{{name}}": "Edit internal trade data: {{name}}",
   "底价最多两位小数，填底价时币种必填（三位字母）": "Floor price allows at most 2 decimals; currency (3 letters) is required with a floor price",
   "规格表原始数据": "Raw spec-sheet data",
-  "低于底价": "Below floor price"
+  "低于底价": "Below floor price",
+  "重投这条事件？": "Requeue this event?",
+  "事件会放回发布登记、尝试次数清零，补投任务下一分钟重新投给监听器。请先确认监听器的问题已经修复，否则约一天后会再次被放弃。": "The event goes back to the publication registry with its attempt count reset, and the resubmit job delivers it to the listener within a minute. Make sure the listener is fixed first; otherwise it will be given up again in about a day.",
+  "已重投，补投任务下一分钟投出": "Requeued; the resubmit job will deliver it within a minute",
+  "事件多次补投仍失败后会被放弃并列在这里，不再自动重试。先按监听器名查日志、修复原因，再点“重投”。这里不显示事件内容。": "Events that keep failing after many resubmissions are given up and listed here; they are no longer retried automatically. Check the logs by listener name and fix the cause, then click Requeue. Event content is not shown here.",
+  "没有被放弃的事件。事件补投失败到上限后才会出现在这里。": "No events have been given up. Events appear here only after resubmission fails the maximum number of times.",
+  "监听器": "Listener",
+  "事件类型": "Event type",
+  "放弃时间": "Given up at",
+  "重投次数": "Requeues",
+  "已重投": "Requeued",
+  "重投 {{id}}": "Requeue {{id}}",
+  "重投": "Requeue",
+  "事件死信": "Event dead letters",
+  "定时任务：重投事件死信": "Scheduled jobs: requeue dead-letter event"
 }
