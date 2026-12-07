@@ -72,8 +72,8 @@ class CsApplicationTest {
             CLOCK,
             orderNos -> java.util.Map.of());
     RequesterCaseService requester = new RequesterCaseService(cases, caseMapper, eventMapper, publisher);
-    CompensationService comps =
-            new CompensationService(compMapper, ruleMapper, cases, promotions, publisher, ids, CLOCK);
+    CompensationService comps = new CompensationService(
+            compMapper, ruleMapper, cases, promotions, publisher, ids, CLOCK, key -> java.util.Optional.empty());
 
     static CreateCompensationCommand cmd(CompensationSource source, String sourceNo, String amount, long userId) {
         return new CreateCompensationCommand(

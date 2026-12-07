@@ -10,6 +10,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.site.SiteContext;
@@ -53,7 +54,11 @@ import org.springframework.stereotype.Service;
 @Service
 class CompensationService {
 
+    /** 单笔赔付上限的缺省值；实际取 sys_config {@link #MAX_AMOUNT_KEY}（站点币种，变更 iteration-5 #820）。 */
     static final BigDecimal MAX_AMOUNT = new BigDecimal("10000.00");
+
+    static final String MAX_AMOUNT_KEY = "cs.compensation.max-amount";
+    static final String GOODWILL_LIMIT_KEY = "cs.compensation.goodwill-30d-limit";
     static final int COUPON_VALID_DAYS = 365;
 
     private final CompensationMapper comps;
@@ -63,6 +68,7 @@ class CompensationService {
     private final ApplicationEventPublisher publisher;
     private final IdGenerator ids;
     private final Clock clock;
+    private final SysConfig config;
 
     CompensationService(
             CompensationMapper comps,
@@ -71,7 +77,9 @@ class CompensationService {
             PromotionAdminApi promotions,
             ApplicationEventPublisher publisher,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            SysConfig config) {
+        this.config = config;
         this.comps = comps;
         this.rules = rules;
         this.cases = cases;
@@ -79,6 +87,20 @@ class CompensationService {
         this.publisher = publisher;
         this.ids = ids;
         this.clock = clock;
+    }
+
+    /** 金额阈值：读运行参数，没配或写错（非数字、负数）用缺省值，不让配置错误挡住赔付。 */
+    private BigDecimal threshold(String key, BigDecimal def) {
+        try {
+            return config.get(key)
+                    .map(String::trim)
+                    .filter(v -> !v.isEmpty())
+                    .map(BigDecimal::new)
+                    .filter(v -> v.signum() >= 0)
+                    .orElse(def);
+        } catch (NumberFormatException e) {
+            return def;
+        }
     }
 
     // ---------------------------------------------------------------- 建单
@@ -102,8 +124,8 @@ class CompensationService {
                     "amount",
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.compensationAmountPositive"));
         }
-        BigDecimal value = amount.amount(); // Money 已规整为 USD、2 位小数
-        if (value.compareTo(MAX_AMOUNT) > 0) {
+        BigDecimal value = amount.amount(); // Money 已规整为 2 位小数
+        if (value.compareTo(threshold(MAX_AMOUNT_KEY, MAX_AMOUNT)) > 0) {
             throw CsSupport.invalid(
                     "amount",
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.compensationAmountTooLarge"));
@@ -159,7 +181,8 @@ class CompensationService {
                 rules.active(cmd.type().name(), cmd.bearer().name()).stream()
                         .map(r -> new ApprovalPolicy.Rule(r.maxAmount, r.approvalLevel))
                         .toList(),
-                comps.goodwillSince(userId, ldt(now.minus(Duration.ofDays(30)))));
+                comps.goodwillSince(userId, ldt(now.minus(Duration.ofDays(30)))),
+                threshold(GOODWILL_LIMIT_KEY, ApprovalPolicy.GOODWILL_30D_LIMIT));
         CompensationOrder order = CompensationOrder.create(cmd.operatorId(), level, method);
 
         CompensationRow r = new CompensationRow();

@@ -2257,7 +2257,12 @@ class CnSiteIntegrationTest {
         assertThat(cfg)
                 .containsEntry("aftersale.return-window-days", "7")
                 .containsEntry("aftersale.holiday-extension", "false")
-                .containsEntry("trade.auto-complete.after-delivered", "P10D");
+                .containsEntry("trade.auto-complete.after-delivered", "P10D")
+                // 人民币初始阈值（变更 iteration-5 #820）
+                .containsEntry("aftersale.returnless-threshold", "20.00")
+                .containsEntry("aftersale.fast-refund-max", "300.00")
+                .containsEntry("cs.compensation.max-amount", "20000.00")
+                .containsEntry("fulfillment.signature-threshold", "3000");
 
         long user = 990_401L;
         String parent = "PCNRCV1";
