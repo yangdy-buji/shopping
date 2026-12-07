@@ -54,6 +54,16 @@ class AiBudgetTest {
     }
 
     @Test
+    void aMissingRowIsOnlyLoggedAndTheOtherScopeStillGetsItsCost() {
+        arrange();
+        when(repo.addSpent(anyString(), anyString(), any(), any(), anyInt(), any()))
+                .thenReturn(0);
+        when(repo.addSpentAtomic(anyString(), anyString(), any(), any(), any())).thenReturn(0);
+        budget.add("cs", new BigDecimal("0.25"));
+        verify(repo).addSpentAtomic(eq("2026-12"), eq("ROLE:cs"), eq(new BigDecimal("0.25")), any(), any());
+    }
+
+    @Test
     void zeroCostIsNotRecorded() {
         budget.add("cs", BigDecimal.ZERO);
         verify(repo, never()).ensureBudget(anyString(), anyString(), any(), any());

@@ -131,6 +131,9 @@ class AiModelGatewayIntegrationTest {
     @Autowired
     BatchEvents batchEvents;
 
+    @Autowired
+    com.yuanyuan.agent.infrastructure.AgentRepository agentRepo;
+
     @BeforeAll
     void registerPrompt() throws Exception {
         byte[] content;
@@ -604,6 +607,33 @@ class AiModelGatewayIntegrationTest {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (Exception e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /** 变更 iteration-5 #837：不带版本条件的累加直接加在行上，行不存在时返回 0。 */
+    @Test
+    @Order(16)
+    void atomicBudgetAddAccumulatesWithoutAVersion() {
+        java.time.LocalDateTime now = java.time.LocalDateTime.of(2026, 1, 1, 0, 0);
+        try {
+            agentRepo.ensureBudget("2026-01", "ROLE:atomic", new BigDecimal("5"), now);
+            assertThat(agentRepo.addSpentAtomic(
+                            "2026-01", "ROLE:atomic", new BigDecimal("0.25"), new BigDecimal("5"), now))
+                    .isEqualTo(1);
+            assertThat(agentRepo.addSpentAtomic(
+                            "2026-01", "ROLE:atomic", new BigDecimal("0.50"), new BigDecimal("6"), now))
+                    .isEqualTo(1);
+            Map<String, Object> row = jdbc.sql(
+                            "SELECT spent_usd, limit_usd, version FROM agt_ai_budget_month WHERE month = '2026-01' AND scope = 'ROLE:atomic'")
+                    .query()
+                    .singleRow();
+            assertThat((BigDecimal) row.get("spent_usd")).isEqualByComparingTo("0.75");
+            assertThat((BigDecimal) row.get("limit_usd")).isEqualByComparingTo("6");
+            assertThat(((Number) row.get("version")).intValue()).isEqualTo(2);
+            assertThat(agentRepo.addSpentAtomic("2026-01", "ROLE:missing", BigDecimal.ONE, BigDecimal.TEN, now))
+                    .isZero();
+        } finally {
+            jdbc.sql("DELETE FROM agt_ai_budget_month WHERE month = '2026-01'").update();
         }
     }
 }
