@@ -176,6 +176,17 @@ public class AgentRepository {
                         WHERE month = ? AND scope = ? AND version = ?""").params(amount, limit, now, month, scope, version).update();
     }
 
+    /**
+     * 不带版本条件的累加（变更 iteration-5 #837）：{@code spent_usd = spent_usd + ?} 本身是原子的，版本条件只是让并发的累加互相打回。
+     * 带版本的重试用完后用它兜底，花费不再丢。
+     */
+    public int addSpentAtomic(String month, String scope, BigDecimal amount, BigDecimal limit, LocalDateTime now) {
+        return jdbc.sql("""
+                        UPDATE agt_ai_budget_month SET spent_usd = spent_usd + ?, limit_usd = ?, version = version + 1,
+                          updated_at = ?
+                        WHERE month = ? AND scope = ?""").params(amount, limit, now, month, scope).update();
+    }
+
     // ---------------------------------------------------------------- 批次
 
     public record BatchRow(

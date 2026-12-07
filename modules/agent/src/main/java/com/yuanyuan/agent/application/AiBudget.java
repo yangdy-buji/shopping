@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
  *
  * <ul>
  *   <li>预检：本月累计 + 本次预估 &gt; 上限即拒绝（TOTAL 与 ROLE:&lt;角色&gt; 各查一次；角色没配子预算不查）。上限每次现读 sys_config。
- *   <li>累加：调用后按实际花费条件更新（{@code WHERE version = ?}，冲突重读重试）；TOTAL 与 ROLE 两行都记（角色花费归集用）。
+ *   <li>累加：调用后按实际花费条件更新（{@code WHERE version = ?}，冲突重读重试）；重试用完改用不带版本条件的原子累加兜底，
+ *       花费不丢（变更 iteration-5 #837）。TOTAL 与 ROLE 两行都记（角色花费归集用）。
  *   <li>并发调用可能同时通过预检、合计略超上限（预检不加锁）；超出部分以一次调用的花费为限，下一次调用即被拒。
  * </ul>
  */
@@ -80,11 +81,10 @@ class AiBudget {
                 return;
             }
         }
-        log.error(
-                "agent.ai budget {} {} could not be updated after {} retries; cost {} not recorded",
-                month,
-                scope,
-                MAX_RETRIES,
-                cost);
+        // 并发高时带版本的重试会用完：原来只记 ERROR、这笔花费不入账，预算被低估、上限形同虚设。
+        // 改用不带版本条件的原子累加兜底（变更 iteration-5 #837）
+        if (repo.addSpentAtomic(month, scope, cost, limit, now) == 0) {
+            log.error("agent.ai budget {} {} row missing; cost {} not recorded", month, scope, cost);
+        }
     }
 }

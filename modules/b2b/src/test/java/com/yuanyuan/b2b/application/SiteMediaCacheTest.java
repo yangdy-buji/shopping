@@ -63,9 +63,10 @@ class SiteMediaCacheTest {
                     throw new IllegalStateException();
                 }))
                 .isInstanceOf(IllegalStateException.class);
-        SiteMediaCache zero = new SiteMediaCache(clock, Duration.ZERO);
+        int max = 50;
+        SiteMediaCache zero = new SiteMediaCache(clock, Duration.ZERO, max);
         for (int round = 0; round < 2; round++) {
-            for (int i = 0; i <= SiteMediaCache.MAX; i++) {
+            for (int i = 0; i <= max; i++) {
                 zero.get("k" + i, k -> item(k));
             }
         }
