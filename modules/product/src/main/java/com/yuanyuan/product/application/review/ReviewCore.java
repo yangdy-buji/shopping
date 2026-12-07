@@ -15,9 +15,13 @@ import com.yuanyuan.product.infrastructure.review.ReviewStore.StatRow;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.core.type.TypeReference;
 
 /**
@@ -26,6 +30,8 @@ import tools.jackson.core.type.TypeReference;
  */
 @Component
 class ReviewCore {
+
+    private static final Logger log = LoggerFactory.getLogger(ReviewCore.class);
 
     static final String PENDING = "PENDING";
     static final String PUBLISHED = "PUBLISHED";
@@ -148,9 +154,35 @@ class ReviewCore {
         return n;
     }
 
+    /**
+     * 下线一张图：记录标 DELETED；对象存储里的文件在事务提交后再删（变更 iteration-5 #833）。
+     * 原来在事务里先删文件：事务随后回滚的话记录还指着已经不存在的图片，买家看到破图；并且慢的对象存储调用占着数据库连接与行锁。
+     * 提交后删除失败只记 WARN——记录已是 DELETED、不再展示，剩下的是孤儿文件。没有事务时立即删。
+     */
     void dropOne(MediaRow m) {
-        media.delete(m.objectKey());
-        media.delete(media.publicKey(m.url()));
         store.setMedia(m.id(), DELETED, null, now());
+        String objectKey = m.objectKey();
+        String publicKey = media.publicKey(m.url());
+        Runnable delete = () -> {
+            try {
+                media.delete(objectKey);
+                media.delete(publicKey);
+            } catch (RuntimeException e) {
+                log.warn(
+                        "review media object delete failed: media={} cause={}",
+                        m.id(),
+                        e.getClass().getSimpleName());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    delete.run();
+                }
+            });
+        } else {
+            delete.run();
+        }
     }
 }

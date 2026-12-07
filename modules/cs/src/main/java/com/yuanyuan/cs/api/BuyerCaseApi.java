@@ -35,6 +35,12 @@ public interface BuyerCaseApi {
     List<CompensationView> myCompensations(long buyerId, String caseNo);
 
     /**
+     * 这些赔付单里买家现在可以改为人工打款的单号（与 {@link #switchCompensationToManual} 同一套判定：已发放的券、未改过、
+     * 券仍可用且未过期）。买家端按它显示“改为人工打款”。
+     */
+    java.util.Set<String> switchableCompensations(long buyerId, java.util.Collection<String> compensationNos);
+
+    /**
      * 买家端“联系客服”打开外部客服工具时带上的签名令牌（设计 §3.1：带订单号与签名的买家令牌，用于自动识别买家，不依赖邮箱匹配）。
      * 令牌只含 buyerId、orderNo 与过期时间，HMAC 签名；订单号非空时校验归属。迭代 3 切片 5 追加（default，变更 #127）。
      */

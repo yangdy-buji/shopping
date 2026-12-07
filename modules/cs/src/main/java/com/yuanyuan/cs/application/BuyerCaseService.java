@@ -202,6 +202,12 @@ class BuyerCaseService implements BuyerCaseApi {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public java.util.Set<String> switchableCompensations(long buyerId, java.util.Collection<String> compensationNos) {
+        return comps.switchable(buyerId, compensationNos);
+    }
+
+    @Override
     @Transactional
     public void switchCompensationToManual(String requestId, long buyerId, String compensationNo) {
         comps.switchToManual(CsSupport.emptyToNull(requestId), buyerId, compensationNo);
