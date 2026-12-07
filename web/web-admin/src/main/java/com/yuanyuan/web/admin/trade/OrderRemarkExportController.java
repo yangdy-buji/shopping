@@ -10,6 +10,7 @@ import com.yuanyuan.trade.api.OpsOrderApi;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
+import com.yuanyuan.web.admin.ExportLimits;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,7 +42,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <ul>
  *   <li>备注：{@code GET/POST /orders/{orderNo}/remarks}，读 trade:order:read、写 trade:order:operate；审计在交易内与写入同一事务
- *   <li>导出：{@code GET /orders.csv}，筛选同订单列表，trade:order:read；同步生成，最多 {@value #EXPORT_MAX_ROWS} 行（超出提示缩小范围）；
+ *   <li>导出：{@code GET /orders.csv}，筛选同订单列表，trade:order:read；同步生成，行数上限取运行参数 admin.export.max-rows（缺省 10000，{@link ExportLimits}；超出提示缩小范围）；
  *       买家标识掩码、收货地只有州与邮编前 3 位；防公式注入；记审计 trade:order:export（筛选条件、行数、摘要），响应 no-store 与 X-Content-SHA256
  * </ul>
  */
@@ -50,13 +51,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/v1")
 class OrderRemarkExportController {
 
-    static final int EXPORT_MAX_ROWS = 10_000;
-
     private final OpsOrderApi ops;
     private final AuditApi audit;
     private final TransactionTemplate tx;
+    private final ExportLimits limits;
 
-    OrderRemarkExportController(OpsOrderApi ops, AuditApi audit, TransactionTemplate tx) {
+    OrderRemarkExportController(OpsOrderApi ops, AuditApi audit, TransactionTemplate tx, ExportLimits limits) {
+        this.limits = limits;
         this.ops = ops;
         this.audit = audit;
         this.tx = tx;
@@ -87,7 +88,7 @@ class OrderRemarkExportController {
         return new OrderRemarkItem(String.valueOf(v.id()), String.valueOf(v.operatorId()), v.content(), v.createdAt());
     }
 
-    @Operation(summary = "导出订单 CSV（筛选同订单列表；最多 10000 行；记审计 trade:order:export；响应头 X-Content-SHA256）")
+    @Operation(summary = "导出订单 CSV（筛选同订单列表；行数上限可配置、缺省 10000；记审计 trade:order:export；响应头 X-Content-SHA256）")
     @GetMapping("/orders.csv")
     @RequirePermission(Permissions.TRADE_ORDER_READ)
     ResponseEntity<byte[]> export(
@@ -112,7 +113,7 @@ class OrderRemarkExportController {
                 createdFrom,
                 createdTo,
                 null);
-        List<OpsOrderApi.OrderExportRow> rows = ops.export(q, EXPORT_MAX_ROWS);
+        List<OpsOrderApi.OrderExportRow> rows = ops.export(q, limits.maxRows());
         String content = csv(rows);
         String sha = Csv.sha256(content);
         long operator = Auth.admin(http).accountId();
