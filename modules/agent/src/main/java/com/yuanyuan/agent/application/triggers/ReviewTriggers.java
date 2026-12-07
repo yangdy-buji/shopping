@@ -9,6 +9,7 @@ import com.yuanyuan.agent.domain.ToolOutputRedactor;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.event.ListenerExecutors;
 import com.yuanyuan.events.product.ReviewPublished;
 import com.yuanyuan.product.api.CustomerReviewApi.ReviewStatus;
 import com.yuanyuan.product.api.CustomerReviewModerationApi;
@@ -23,6 +24,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 
@@ -44,6 +46,8 @@ public class ReviewTriggers {
 
     static final String MAX_RATING_KEY = "agent.review-reply.max-rating";
     static final int SCAN_PAGE = 50;
+    /** 一轮最多翻的页数：前面的评价都在等人工时，后面的也要轮得到（变更 iteration-5 #819）。 */
+    static final int MAX_PAGES = 10;
 
     private static final Logger log = LoggerFactory.getLogger(ReviewTriggers.class);
 
@@ -51,16 +55,25 @@ public class ReviewTriggers {
     private final SkillRunner runner;
     private final TriggerSubmitter submitter;
     private final SysConfig config;
+    private final ScanMemo memo;
 
     ReviewTriggers(
-            CustomerReviewModerationApi reviews, SkillRunner runner, TriggerSubmitter submitter, SysConfig config) {
+            CustomerReviewModerationApi reviews,
+            SkillRunner runner,
+            TriggerSubmitter submitter,
+            SysConfig config,
+            ScanMemo memo) {
+        this.memo = memo;
         this.reviews = reviews;
         this.runner = runner;
         this.submitter = submitter;
         this.config = config;
     }
 
-    /** 扫一轮待审队列（第一页，先到先审），返回提交的条数。 */
+    /**
+     * 扫一轮待审队列（先到先审，最多 {@link #MAX_PAGES} 页），返回提交的条数。
+     * 已提交过、或模型已判定不提交的评价不再调模型（{@link ScanMemo}）；一轮的模型调用次数有上限，剩下的留给下一轮。
+     */
     public int scanModeration() {
         if (!runner.enabled(AgentSkill.REVIEW_MODERATE) || !submitter.gatewayOn()) {
             runner.count(AgentSkill.REVIEW_MODERATE, "disabled");
@@ -68,27 +81,39 @@ public class ReviewTriggers {
         }
         int submitted = 0;
         BizContext biz = TriggerSubmitter.biz(null);
-        for (ModerationTaskView t : reviews.queue(new PageQuery(1, SCAN_PAGE)).items()) {
-            if (t.status() != ReviewStatus.PENDING
-                    || t.pendingMediaCount() > 0
-                    || t.reportCount() > 0
-                    || (t.ruleCodes() != null && !t.ruleCodes().isEmpty())) {
-                continue;
-            }
-            String key = "review.moderate:" + t.reviewId();
-            if (submitter.alreadySubmitted(key)) {
-                continue;
-            }
-            try {
-                if (moderate(t, biz, key)) {
-                    submitted++;
+        ScanMemo.Round round = memo.round();
+        for (int page = 1; page <= MAX_PAGES; page++) {
+            List<ModerationTaskView> tasks =
+                    reviews.queue(new PageQuery(page, SCAN_PAGE)).items();
+            for (ModerationTaskView t : tasks) {
+                if (t.status() != ReviewStatus.PENDING
+                        || t.pendingMediaCount() > 0
+                        || t.reportCount() > 0
+                        || (t.ruleCodes() != null && !t.ruleCodes().isEmpty())) {
+                    continue;
                 }
-            } catch (RuntimeException e) {
-                runner.count(AgentSkill.REVIEW_MODERATE, "error");
-                log.warn(
-                        "review moderation trigger failed for {}: {}",
-                        t.reviewId(),
-                        e.getClass().getSimpleName());
+                String key = "review.moderate:" + t.reviewId();
+                if (submitter.alreadySubmitted(key) || memo.settled(key)) {
+                    continue;
+                }
+                if (!round.take()) {
+                    return submitted;
+                }
+                try {
+                    if (moderate(t, biz, key)) {
+                        submitted++;
+                    }
+                } catch (RuntimeException e) {
+                    memo.failed(key, AgentSkill.REVIEW_MODERATE);
+                    runner.count(AgentSkill.REVIEW_MODERATE, "error");
+                    log.warn(
+                            "review moderation trigger failed for {}: {}",
+                            t.reviewId(),
+                            e.getClass().getSimpleName());
+                }
+            }
+            if (tasks.size() < SCAN_PAGE) {
+                break;
             }
         }
         return submitted;
@@ -100,7 +125,13 @@ public class ReviewTriggers {
         vars.put("reviewText", text(t.content()));
         vars.put("ruleHits", "none");
         Optional<Outcome> o = runner.run(AgentSkill.REVIEW_MODERATE, biz, vars, Facts.none());
-        if (o.isEmpty() || !o.get().result().actionable()) {
+        if (o.isEmpty()) {
+            memo.failed(key, AgentSkill.REVIEW_MODERATE);
+            return false;
+        }
+        if (!o.get().result().actionable()) {
+            // 模型判转人工：记下来，下一轮不再为它调模型
+            memo.noAction(key, AgentSkill.REVIEW_MODERATE);
             return false;
         }
         Map<String, Object> input = new LinkedHashMap<>();
@@ -119,6 +150,7 @@ public class ReviewTriggers {
                 .isPresent();
     }
 
+    @Async(ListenerExecutors.SLOW)
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(ReviewPublished e) {
         try {

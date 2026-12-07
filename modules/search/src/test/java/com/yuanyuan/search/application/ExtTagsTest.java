@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** extTags（变更 iteration-5 #480–#482）：文档取值、降级查询筛选、标签事件增量。 */
 class ExtTagsTest {
@@ -85,7 +86,8 @@ class ExtTagsTest {
     final ConsumedEventGuard guard = mock(ConsumedEventGuard.class);
     final ProductIndexer indexer = mock(ProductIndexer.class);
     final SearchCatalogSource source = mock(SearchCatalogSource.class);
-    final SearchIndexListener listener = new SearchIndexListener(guard, indexer, source);
+    final SearchIndexListener listener =
+            new SearchIndexListener(guard, indexer, source, mock(PlatformTransactionManager.class));
 
     private static EntityTagChanged event(String id, String type, String entityId, String op) {
         return new EntityTagChanged(id, type + ":" + entityId, Instant.now(), type, entityId, "plat.x", "", op, null);
@@ -93,7 +95,6 @@ class ExtTagsTest {
 
     @Test
     void productTagChangesReindexThatProductForEveryOp() {
-        when(guard.firstTime(anyString(), anyString())).thenReturn(true);
         listener.on(event("e1", "PRODUCT", "5", "TAG"));
         listener.on(event("e2", "PRODUCT", "6", "UNTAG"));
         listener.on(event("e3", "PRODUCT", "7", "EXPIRE"));
@@ -104,7 +105,6 @@ class ExtTagsTest {
 
     @Test
     void offerTagChangeLooksUpItsProduct() {
-        when(guard.firstTime(anyString(), anyString())).thenReturn(true);
         when(source.productIdOfOffer(9L)).thenReturn(Optional.of(90L));
         listener.on(event("e1", "OFFER", "9", "TAG"));
         verify(indexer).reindex(90L);
@@ -112,7 +112,6 @@ class ExtTagsTest {
 
     @Test
     void offerWithoutProductDoesNothing() {
-        when(guard.firstTime(anyString(), anyString())).thenReturn(true);
         when(source.productIdOfOffer(9L)).thenReturn(Optional.empty());
         listener.on(event("e1", "OFFER", "9", "TAG"));
         Mockito.verifyNoInteractions(indexer);
@@ -124,14 +123,29 @@ class ExtTagsTest {
         listener.on(event("e2", "PARENT_ORDER", "P1", "TAG"));
         listener.on(event("e3", "ORDER_ITEM", "11", "UNTAG"));
         Mockito.verifyNoInteractions(indexer);
+        verify(guard, never()).consumed(anyString(), anyString());
         verify(guard, never()).firstTime(anyString(), anyString());
     }
 
     @Test
     void replayIsDeduplicated() {
-        when(guard.firstTime(anyString(), anyString())).thenReturn(false);
+        when(guard.consumed(anyString(), anyString())).thenReturn(true);
         listener.on(event("e1", "PRODUCT", "5", "TAG"));
         listener.on(event("e1", "OFFER", "9", "TAG"));
         Mockito.verifyNoInteractions(indexer);
+    }
+
+    /** 重建成功后才登记消费；重建抛异常则不登记（事件保持未完成，补投时重做），见变更 iteration-5 #818。 */
+    @Test
+    void consumptionIsRecordedOnlyAfterTheIndexWriteSucceeds() {
+        listener.on(event("e1", "PRODUCT", "5", "TAG"));
+        org.mockito.InOrder order = Mockito.inOrder(indexer, guard);
+        order.verify(indexer).reindex(5L);
+        order.verify(guard).firstTime("e1", SearchIndexListener.CONSUMER);
+
+        Mockito.doThrow(new IllegalStateException("index down")).when(indexer).reindex(6L);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> listener.on(event("e2", "PRODUCT", "6", "TAG")))
+                .isInstanceOf(IllegalStateException.class);
+        verify(guard, never()).firstTime("e2", SearchIndexListener.CONSUMER);
     }
 }

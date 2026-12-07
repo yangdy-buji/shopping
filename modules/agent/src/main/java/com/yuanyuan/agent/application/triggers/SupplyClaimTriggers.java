@@ -39,8 +39,10 @@ public class SupplyClaimTriggers {
     private final SupplyClaimApi claims;
     private final SkillRunner runner;
     private final TriggerSubmitter submitter;
+    private final ScanMemo memo;
 
-    SupplyClaimTriggers(SupplyClaimApi claims, SkillRunner runner, TriggerSubmitter submitter) {
+    SupplyClaimTriggers(SupplyClaimApi claims, SkillRunner runner, TriggerSubmitter submitter, ScanMemo memo) {
+        this.memo = memo;
         this.claims = claims;
         this.runner = runner;
         this.submitter = submitter;
@@ -55,10 +57,18 @@ public class SupplyClaimTriggers {
         }
         BizContext biz = TriggerSubmitter.biz(null);
         int submitted = 0;
+        ScanMemo.Round round = memo.round();
         for (ClaimView c : claims.list("DRAFT", SCAN_LIMIT)) {
             String key = "supply.claim:" + c.claimNo();
-            if (c.offline() || !c.supportsClaims() || c.maxAmount() == null || submitter.alreadySubmitted(key)) {
+            if (c.offline()
+                    || !c.supportsClaims()
+                    || c.maxAmount() == null
+                    || submitter.alreadySubmitted(key)
+                    || memo.settled(key)) {
                 continue;
+            }
+            if (!round.take()) {
+                break;
             }
             try {
                 List<String> numbers = new ArrayList<>();
@@ -70,7 +80,12 @@ public class SupplyClaimTriggers {
                 // 说明里不得出现任何单号（knownRefs 为空：像单号的记号一律作废）
                 Facts facts = new Facts(Set.of(), List.of(), false, TYPES, numbers);
                 Optional<Outcome> o = runner.run(skill, biz, vars, facts);
-                if (o.isEmpty() || !o.get().result().actionable()) {
+                if (o.isEmpty()) {
+                    memo.failed(key, skill);
+                    continue;
+                }
+                if (!o.get().result().actionable()) {
+                    memo.noAction(key, skill);
                     continue;
                 }
                 String type = o.get().result().text("type");
@@ -95,6 +110,7 @@ public class SupplyClaimTriggers {
                     submitted++;
                 }
             } catch (RuntimeException ex) {
+                memo.failed(key, skill);
                 runner.count(skill, "error");
                 log.warn(
                         "supply claim draft failed for claim {}: {}",

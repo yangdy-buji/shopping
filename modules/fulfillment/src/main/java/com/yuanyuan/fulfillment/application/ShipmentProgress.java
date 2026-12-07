@@ -181,7 +181,9 @@ class ShipmentProgress {
         if (n == 0) {
             return false;
         }
-        DeliveryOrderRow d = s.delivery(p.bizNo);
+        // 先锁发货单再累加、读取行的已发数量：同一发货单的两个包裹并发发出时，READ_COMMITTED 下各自看不到对方未提交的累加，
+        // 会都判成“部分发出”，发货单永远到不了 SHIPPED。加锁顺序：包裹 → 发货单 → 履约单。
+        DeliveryOrderRow d = s.deliveryForUpdate(p.bizNo);
         List<PackageItemRow> pis = s.packageItems(packageNo);
         for (PackageItemRow pi : pis) {
             s.deliveryItems.update(
@@ -322,11 +324,15 @@ class ShipmentProgress {
         if (normal.isEmpty()) {
             return;
         }
-        FulfillmentOrderRow fo = s.orders.selectOne(
-                new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", normal.getFirst().fulfillmentNo));
+        // 先锁履约单再重读发货单：同一子单的两张发货单（多仓拆单）并发发出 / 签收时，各自看不到对方未提交的状态，
+        // 两边都判成“未全部完成”，OrderShipped / OrderDelivered 就不会再发。锁后重读保证后提交的一方看到全貌。
+        FulfillmentOrderRow fo = s.fulfillmentForUpdate(normal.getFirst().fulfillmentNo);
         if (fo == null) {
             return;
         }
+        normal = s.deliveriesOf(orderNo).stream()
+                .filter(d -> "NORMAL".equals(d.deliveryType))
+                .toList();
         boolean settled = normal.stream().allMatch(d -> FulfillmentStore.SETTLED.contains(d.status));
         List<DeliveryOrderRow> shipped = normal.stream()
                 .filter(d -> d.shippedAt != null
@@ -402,7 +408,8 @@ class ShipmentProgress {
 
     /** 包裹签收后：发货单下已发出的包裹全部签收且无未发数量 → DELIVERED。 */
     void deliveryDeliveredCheck(String deliveryNo, Instant at) {
-        DeliveryOrderRow d = s.delivery(deliveryNo);
+        // 锁发货单后再读兄弟包裹：两个包裹并发签收时各自看不到对方未提交的签收，都判成“未全部签收”，发货单会停在 SHIPPED
+        DeliveryOrderRow d = s.deliveryForUpdate(deliveryNo);
         if (!DeliveryStatus.SHIPPED.name().equals(d.status)) {
             return;
         }

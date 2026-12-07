@@ -45,4 +45,16 @@ public class ConsumedEventGuard {
             return false;
         }
     }
+
+    /**
+     * 只查是否已消费、不登记，可在事务外调用。给“先做幂等的外部写入、成功后再登记”的监听器用（如搜索索引重建：
+     * 不能把外部调用包在事务里占连接，见 SearchIndexListener）；这类监听器成功后在一个短事务里调 {@link #firstTime} 登记。
+     */
+    public boolean consumed(String eventId, String consumer) {
+        return jdbc.sql("SELECT COUNT(*) FROM consumed_event WHERE event_id = ? AND consumer = ?")
+                        .params(eventId, consumer)
+                        .query(Long.class)
+                        .single()
+                > 0;
+    }
 }
