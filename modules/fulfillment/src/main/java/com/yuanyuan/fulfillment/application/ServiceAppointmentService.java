@@ -57,7 +57,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -810,7 +809,7 @@ class ServiceAppointmentService
                     .or()
                     .gt("reassign_count", 0));
         } else if ("TODAY".equals(q.queue())) {
-            qw.eq("scheduled_date", LocalDate.now(s.clock.withZone(ZoneOffset.UTC)));
+            qw.eq("scheduled_date", slots.today());
         }
         int size = q.size() <= 0 ? 20 : Math.min(q.size(), 100);
         int page = Math.max(1, q.page());
@@ -1050,7 +1049,7 @@ class ServiceAppointmentService
     /** 资质扫描：30 天内到期 → EXPIRING + 提醒；已过期 → EXPIRED，基础资质过期的服务方停派。 */
     @Transactional
     public void scanLicenses() {
-        LocalDate today = LocalDate.now(s.clock);
+        LocalDate today = slots.today();
         for (ProviderLicenseRow l : slots.licenses.selectList(new QueryWrapper<ProviderLicenseRow>()
                 .eq("status", ServiceSlots.VALID)
                 .le("valid_to", today.plusDays(30))

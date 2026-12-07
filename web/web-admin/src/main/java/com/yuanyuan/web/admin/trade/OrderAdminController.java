@@ -8,6 +8,7 @@ import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.pii.PiiMasker;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
@@ -436,7 +437,7 @@ class OrderAdminController {
                 r.city(),
                 r.state().trim().toUpperCase(java.util.Locale.ROOT),
                 r.zip().trim(),
-                "US",
+                SiteContext.country(), // 站点国家（变更 iteration-5 #836）：原来写死 US，中国站代改地址会存成美国地址
                 false,
                 false,
                 false,

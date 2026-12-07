@@ -35,8 +35,24 @@ import org.springframework.stereotype.Component;
 @Component
 class PrivacyExportAssembler {
 
-    static final int MAX_PAGES = 10;
-    static final int PAGE_SIZE = 50;
+    /**
+     * 订单、售后、工单各自最多导出 MAX_PAGES × PAGE_SIZE = 10,000 条（变更 iteration-5 #836）。原来是 10 × 50 = 500 条、超出静默截断：
+     * 访问 / 导出请求要给本人的全部数据，少给而不说明不合规。个人买家到不了一万条；真到了记 ERROR（只带类别与总数），人工补导。
+     */
+    static final int MAX_PAGES = 100;
+
+    static final int PAGE_SIZE = 100;
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PrivacyExportAssembler.class);
+
+    /** 翻到上限还有剩余：记 ERROR（不带用户标识以外的个人信息）。 */
+    static boolean truncated(String kind, long total) {
+        if (total > (long) MAX_PAGES * PAGE_SIZE) {
+            log.error("privacy export truncated: kind={} total={} exported={}", kind, total, MAX_PAGES * PAGE_SIZE);
+            return true;
+        }
+        return false;
+    }
 
     private final PrivacyRequestApi requests;
     private final NotificationPrivacyApi notifications;
@@ -201,7 +217,7 @@ class PrivacyExportAssembler {
             PageResult<CaseSummaryView> page =
                     cases.listMyCases(userId, new BuyerCaseApi.CaseListQuery(null, null, new PageQuery(p, PAGE_SIZE)));
             page.items().forEach(c -> caseItems.add(exportCase(cases, userId, c)));
-            if ((long) p * PAGE_SIZE >= page.total()) {
+            if ((long) p * PAGE_SIZE >= page.total() || (p == MAX_PAGES && truncated("cases", page.total()))) {
                 break;
             }
         }
@@ -219,7 +235,7 @@ class PrivacyExportAssembler {
                             o.lines() == null
                                     ? List.of()
                                     : o.lines().stream().map(l -> l.title()).toList())));
-            if ((long) p * PAGE_SIZE >= page.total()) {
+            if ((long) p * PAGE_SIZE >= page.total() || (p == MAX_PAGES && truncated("orders", page.total()))) {
                 break;
             }
         }
@@ -236,7 +252,7 @@ class PrivacyExportAssembler {
                             a.status().name(),
                             money(a.refundTotal()),
                             a.createdAt())));
-            if ((long) p * PAGE_SIZE >= page.total()) {
+            if ((long) p * PAGE_SIZE >= page.total() || (p == MAX_PAGES && truncated("returns", page.total()))) {
                 break;
             }
         }
