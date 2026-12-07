@@ -158,6 +158,48 @@ class RefundEngineTest {
         assertThat(published).isEmpty();
     }
 
+    /** 变更 iteration-5 #831：同一业务幂等键再次请求但金额不同，仍返回原退款单，记指标（实际退的是第一次的数，需人工核对）。 */
+    @Test
+    void sameBizKeyWithADifferentAmountReturnsTheOriginalAndCounts() {
+        io.micrometer.core.instrument.simple.SimpleMeterRegistry registry =
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        io.micrometer.core.instrument.Metrics.addRegistry(registry);
+        try {
+            RefundOrderRow existing = new RefundOrderRow();
+            existing.refundNo = "RF9";
+            existing.bizType = "AFTERSALE";
+            existing.bizNo = "AS9";
+            existing.txnNo = "TXN1";
+            existing.amount = new BigDecimal("10.00");
+            existing.currency = "USD";
+            when(refunds.findByBiz("AFTERSALE", "AS9")).thenReturn(existing);
+
+            // 金额相同：不计数
+            assertThat(engine.create(
+                                    com.yuanyuan.payment.api.RefundBizType.AFTERSALE,
+                                    "AS9",
+                                    "P1",
+                                    "TXN1",
+                                    Money.usd("10.00"),
+                                    "r")
+                            .refund())
+                    .isSameAs(existing);
+            assertThat(registry.find("shop.payment.refund.idempotent_mismatch").counter())
+                    .isNull();
+            // 金额不同：仍返回原单，计数 1
+            RefundEngine.Created again = engine.create(
+                    com.yuanyuan.payment.api.RefundBizType.AFTERSALE, "AS9", "P1", "TXN1", Money.usd("12.00"), "r");
+            assertThat(again.refund()).isSameAs(existing);
+            assertThat(again.attemptNo()).isNull();
+            assertThat(registry.get("shop.payment.refund.idempotent_mismatch")
+                            .counter()
+                            .count())
+                    .isEqualTo(1.0);
+        } finally {
+            io.micrometer.core.instrument.Metrics.removeRegistry(registry);
+        }
+    }
+
     @Test
     void backoffDoublesUpToOneHourAndTotalStaysWellUnderTheIdempotencyKeyLifetime() {
         assertThat(RefundEngine.backoff(1)).isEqualTo(Duration.ofMinutes(1));

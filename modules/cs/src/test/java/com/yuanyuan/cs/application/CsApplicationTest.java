@@ -126,6 +126,22 @@ class CsApplicationTest {
         verify(compMapper, never()).insertIgnore(any());
     }
 
+    /** 变更 iteration-5 #829：安抚赔付建单先取买家锁行再读 30 天累计（并发建单不再各自漏算对方那笔）。 */
+    @Test
+    void goodwillLocksTheBuyerBeforeReadingThe30DayTotal() {
+        CompensationRow raced = new CompensationRow();
+        raced.compensationNo = "CP7";
+        when(compMapper.findBySource("GOODWILL", "req-1")).thenReturn(null, raced);
+        when(compMapper.goodwillSince(org.mockito.ArgumentMatchers.eq(7L), any()))
+                .thenReturn(BigDecimal.ZERO);
+        assertThat(comps.create(cmd(CompensationSource.GOODWILL, null, "5.00", 7)))
+                .isEqualTo("CP7");
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(compMapper);
+        order.verify(compMapper).lockGoodwill(org.mockito.ArgumentMatchers.eq(7L), any());
+        order.verify(compMapper).goodwillSince(org.mockito.ArgumentMatchers.eq(7L), any());
+        order.verify(compMapper).insertIgnore(any());
+    }
+
     static CompensationRow paidCoupon(long userId) {
         CompensationRow r = new CompensationRow();
         r.id = 1L;

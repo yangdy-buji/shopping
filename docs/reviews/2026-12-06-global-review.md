@@ -1,7 +1,7 @@
 # 一期全局代码 review（2026-12-06）
 
 基线 `75f12edbb`。10 路只读评审（交易计价、支付结算、履约库存、售后客服营销、商品搜索发品、底座横切、接口层、B2B 与增长、两个前端、数据库）。
-**状态（2026-12-07）：高优先级 H1–H13 全部修复并合并——H2、H3、H4、H7、H8、H9（PR #339，设计变更 iteration-5 #811–#814），H1、H5、H6、H12、H13（PR #341，#815–#819），H10、H11（PR #340）；五项待决定事项用户已按推荐方案确认：决定 1（阈值，#820）、决定 2（金额不符，#821）随 PR #341 合并，决定 3（死信，#822，PR #343）、决定 5（导出上限与分页规范，#823，PR #342）已合并；决定 4（接入包公共库）盘点后建议不建，等用户确认，代码未动；中优先级第 1 批（#824–#828：入口幂等、退款与对账、开票重提、首扫即退、客服任务隔离）在 PR 中，其余中优先级、拆分与补注释未开始。** 下面每条来自读代码，没有跑测试或执行计划；标「已核」的是协调人对照代码确认过的，其余修之前先对行号。评审自己标「待核实」的沿用。
+**状态（2026-12-07）：高优先级 H1–H13 全部修复并合并——H2、H3、H4、H7、H8、H9（PR #339，设计变更 iteration-5 #811–#814），H1、H5、H6、H12、H13（PR #341，#815–#819），H10、H11（PR #340）；五项待决定事项用户已按推荐方案确认：决定 1（阈值，#820）、决定 2（金额不符，#821）随 PR #341 合并，决定 3（死信，#822，PR #343）、决定 5（导出上限与分页规范，#823，PR #342）已合并；决定 4（接入包公共库）盘点后建议不建，等用户确认，代码未动；中优先级第 1 批（#824–#828，PR #345）已合并，第 2 批（#829–#831：评价汇总与安抚累计加锁、自动完成暂停加锁、退款幂等键金额告警）在 PR 中，其余中优先级、拆分与补注释未开始。** 下面每条来自读代码，没有跑测试或执行计划；标「已核」的是协调人对照代码确认过的，其余修之前先对行号。评审自己标「待核实」的沿用。
 
 规模：后端主代码约 40 万行；超过 660 行的类 44 个，超过 80 行的方法约 80 个。
 
@@ -26,7 +26,7 @@
 ## 二、中优先级（按领域）
 
 **交易**
-- 自动完成暂停标记与原因表并发失配：`OrderCompletionService.java:100-150`，入口先 `lockOrder`。
+- （已修 #830）自动完成暂停标记与原因表并发失配：`OrderCompletionService.java:100-150`，入口先 `lockOrder`。
 - 改地址重算运费把赠品算进去：`AddressChangePlanner.java:271-345`（改金额结果，要补用例并回写设计）。
 - 实付 0 的子单任一退款即整单关闭（待核实）：`OrderProgressMapper.java:228-233`。
 - 监听事务内调税务渠道 / 嵌套 REQUIRES_NEW：`OrderFollowUpListener.java:96`、`OrderTaxReverseListener.java:64`、`DisputeTaxReverseListener.java:89`。
@@ -38,7 +38,7 @@
 - 人机验证令牌只判非空：`CheckoutPaymentService.java:530-534`。
 - （已修 #825）接入包不可用时在途退款判失败：`RefundEngine.java:58-61, 211-216`，把 `PROVIDER_UNKNOWN` 归入可重试。
 - 关单与发起支付并发、pay_no 锁 30 秒短于锁内渠道耗时：`CheckoutPaymentService.java:166-179, 318-398`，建尝试时库内行锁复查。
-- 支付宝本地取消后漏通知无兜底；长期 PENDING 的退款无时限告警；同幂等键不核对金额：`PayTransactionMapper.java:173-178`、`RefundEngine.java:241-249, 101-104`。
+- （部分已修 #831：同幂等键金额不同时告警；另两项未做）支付宝本地取消后漏通知无兜底；长期 PENDING 的退款无时限告警；同幂等键不核对金额：`PayTransactionMapper.java:173-178`、`RefundEngine.java:241-249, 101-104`。
 - （已修 #825）日对账只捕获 BizException，前一渠道失败后面不跑：`ReconcileJob.java:62-74`。
 
 **履约 / 库存**
@@ -53,12 +53,12 @@
 - （已修 #827）首扫即退失败回滚整条首扫事件：`AftersaleEventListener` `on(ReturnShipmentScanned)`、`ReturnFlow.java:494-497`。
 - 节点超时处理失败无退避、每分钟原样重试：`AftersaleTimeoutService.java:52-167`。
 - （已修 #820）中国站沿用美元阈值，另有写死阈值：`ReturnPolicyEngine.java:87-92`、`ApprovalPolicy.java:15`、`CompensationService.java:56-57`（人民币数值需用户定）。
-- 安抚 30 天累计可并发绕过：`CompensationService.java:156-188`。
+- （已修 #829）安抚 30 天累计可并发绕过：`CompensationService.java:156-188`。
 - （已修 #826）开票「超时 + 查无」无限循环：`InvoiceProcessor.java:195-202, 272-278`。
 - 售后列表逐行查明细（N+1）：`AftersaleViews.java:98-104`。
 
 **商品 / 搜索 / 开放接口**
-- `review_stat` 并发重算丢更新：`ReviewStore.java:714-741`。
+- （已修 #829）`review_stat` 并发重算丢更新：`ReviewStore.java:714-741`。
 - 开放接口先读完请求体才判 256KB；公开接口与鉴权失败无限流：`ListingOpenController.java:82/99`、`ApiKeyInterceptor.java:56-68`。
 - 评价列表 N+1、索引回查逐产品查库、品牌 + 型号匹配只取无序前 500 行：`CustomerReviewService.java:427-432`、`OfferInternalService.java:378-419`、`CatalogListingConverter.java:296-300`。
 - 事务内删对象存储：`ReviewCore.java:136-155`。

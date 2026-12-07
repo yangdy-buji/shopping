@@ -175,6 +175,10 @@ class CompensationService {
         }
         PayoutMethod method = cmd.payoutMethod() == null ? PayoutMethod.COUPON : cmd.payoutMethod();
         Instant now = clock.instant();
+        if (cmd.type() == CompensationType.GOODWILL) {
+            // 同一买家的安抚赔付建单串行化：否则并发建单各自读到的 30 天累计都不含对方，审批级别都按低的定（变更 iteration-5 #829）
+            comps.lockGoodwill(userId, ldt(now));
+        }
         int level = ApprovalPolicy.level(
                 cmd.type(),
                 value,

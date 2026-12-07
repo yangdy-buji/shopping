@@ -35,6 +35,14 @@ public interface CompensationMapper extends BaseMapper<CompensationRow> {
                     + " version = version + 1, updated_at = #{r.updatedAt} WHERE id = #{r.id} AND version = #{r.version}")
     int updateGuarded(@Param("r") CompensationRow row);
 
+    /**
+     * 取买家的安抚赔付锁行（变更 iteration-5 #829）：upsert 拿行锁到事务结束，同一买家的安抚赔付建单排队，
+     * 后到的读累计时能看到先到的那笔。调用方必须在事务里，且在 {@link #goodwillSince} 之前调。
+     */
+    @Insert("INSERT INTO compensation_goodwill_guard (user_id, updated_at) VALUES (#{userId}, #{now})"
+            + " ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)")
+    int lockGoodwill(@Param("userId") long userId, @Param("now") LocalDateTime now);
+
     /** 同一买家近 30 天安抚赔付累计（不含驳回、取消）。 */
     @Select("SELECT COALESCE(SUM(amount), 0) FROM compensation_order WHERE user_id = #{userId} AND `type` = 'GOODWILL'"
             + " AND status NOT IN ('REJECTED', 'CANCELLED') AND created_at >= #{since}")

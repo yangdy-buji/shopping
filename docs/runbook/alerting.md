@@ -140,6 +140,7 @@ staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加�
 | `shop_event_listener_active`、`shop_event_listener_waiting` | common `ListenerConcurrencyLimit` | 事件监听器正在运行与排队的数量，上限 `shop.events.listener-concurrency`。waiting 长期不为 0 且 `event_publication_oldest_incomplete_age_seconds` 增长时调大上限或连接池 |
 | `shop_event_listener_slow_active`、`shop_event_listener_slow_waiting` | common `ListenerConcurrencyLimit`（慢通道） | 同步调模型的监听器的运行与排队数量，上限 `shop.events.slow-listener-concurrency`（变更 iteration-5 #817）。waiting 长期不为 0 说明模型慢或上限太小 |
 | `shop_trade_pay_amount_mismatch_total` | trade `OrderPaymentListener` | 到账金额或币种与应付不符的次数（变更 iteration-5 #821）。**任何增长即 P1**：订单未推进、款已收，客服待办里有一张 `PAY_AMOUNT_MISMATCH` 系统工单，人工核对后补差或在“支付与退款”里退款 |
+| `shop_payment_refund_idempotent_mismatch_total` | payment `RefundEngine` | 同一业务幂等键再次请求退款但金额、币种或原交易不同的次数（变更 iteration-5 #831）。任何增长即 P2：实际退的是第一次的金额，按日志里的退款单号核对售后单 / 取消单应退多少，差额在“支付与退款”里补退或追回 |
 | `shop_orders_created_total`、`shop_orders_created_amount_total{currency}`、`shop_orders_closed_total` | `BusinessEventMetrics`（领域事件，提交后计数） | 金额仅用于看板 |
 | `shop_payments_total{outcome,reason,class}` | 同上 | class = ok / business（卡拒绝、风控）/ technical |
 | `shop_refunds_total{outcome,permanent}` | 同上 | |
