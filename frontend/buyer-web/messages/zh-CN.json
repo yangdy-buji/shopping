@@ -1614,6 +1614,10 @@
       "returnedQty": "已退货 {count} 件",
       "confirmReceiptQuestion": "确认已收到本订单的全部商品？确认后订单完成。",
       "confirmReceiptYes": "确认收货",
+      "cancelQuestion": "确定取消这笔订单吗？取消后不能恢复。",
+      "cancelPaidQuestion": "确定取消这笔订单吗？取消后不能恢复，已付款项会原路退回。",
+      "cancelYes": "确定取消",
+      "keepOrder": "暂不取消",
       "notYet": "还没收到",
       "autoConfirmAt": "{time} 将自动确认收货。"
     },

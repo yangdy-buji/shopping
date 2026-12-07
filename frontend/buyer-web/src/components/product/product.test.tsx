@@ -130,6 +130,32 @@ describe("BuyBox", () => {
     vi.unstubAllGlobals();
   });
 
+  it("加购失败用错误提示，不出现成功确认条与去购物车按钮；再次成功后错误消失（变更 iteration-5 #838）", async () => {
+    let fail = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (!String(url).endsWith("/cart/items")) return new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
+        return fail
+          ? new Response(JSON.stringify({ code: "TRADE_CART_LIMIT", message: "Your cart is full." }), { status: 409, headers: { "content-type": "application/json" } })
+          : new Response(JSON.stringify({ messages: [] }), { status: 200, headers: { "content-type": "application/json" } });
+      }),
+    );
+    const offer = offerFixture();
+    render(<BuyBox page={pageFixture({ offers: [offer] })} offer={offer} />);
+    const add = await screen.findByRole("button", { name: "Add to cart" });
+    fireEvent.click(add);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Your cart is full.");
+    expect(screen.queryByTestId("added-to-cart")).toBeNull();
+    expect(screen.queryByRole("link", { name: "View cart" })).toBeNull();
+    fail = false;
+    fireEvent.click(add);
+    await screen.findByText("Added to your cart.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it("购买区小计：紧挨按钮、随数量重新取后端计价；有优惠给优惠后预估；隐藏价格不显示（#691）", async () => {
     const subtotal = (q: number) =>
       q === 1

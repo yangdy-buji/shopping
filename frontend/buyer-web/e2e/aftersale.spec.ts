@@ -42,6 +42,8 @@ test.describe("取消订单与退货", () => {
 
     await page.goto(`/orders/${orderNo}`);
     await page.getByRole("button", { name: "Cancel order" }).click();
+    // 取消先就地确认一次（变更 iteration-5 #838）
+    await page.getByRole("button", { name: "Yes, cancel it" }).click();
     await expect(page.getByRole("status")).toContainText("Your refund will go back to your original payment method");
     // 售后拦截 → stripe-mock 原路退款 → 子单关闭；页面刷新后显示 Refunded，不再有取消按钮
     await expect

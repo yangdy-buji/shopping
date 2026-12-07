@@ -154,6 +154,7 @@ describe("订单详情的售后入口", () => {
     );
     render(<OrderDetailView orderNo="S1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel it" }));
     expect(await screen.findByText(/Your order is being canceled/)).toBeTruthy();
     cleanup();
 
@@ -163,6 +164,7 @@ describe("订单详情的售后入口", () => {
     );
     render(<OrderDetailView orderNo="S1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Request cancellation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel it" }));
     expect(await screen.findByText(/trying to stop your shipment/)).toBeTruthy();
     cleanup();
 
@@ -172,6 +174,7 @@ describe("订单详情的售后入口", () => {
     );
     render(<OrderDetailView orderNo="S1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel it" }));
     expect(await screen.findByText(/We've received your cancellation request/)).toBeTruthy();
     cleanup();
 
@@ -181,6 +184,7 @@ describe("订单详情的售后入口", () => {
     );
     render(<OrderDetailView orderNo="S1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Request cancellation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel it" }));
     expect(await screen.findByText("This order can't be canceled.")).toBeTruthy();
     cleanup();
 

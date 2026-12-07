@@ -60,7 +60,7 @@ export function CartView() {
   if (!page) return <PageSkeleton />;
 
   const apply = (actions: Action[]) =>
-    run((seq) => tradeApi.cartActions(page.version ?? 0, seq, actions)).catch(setError);
+    run((seq, version) => tradeApi.cartActions(version, seq, actions)).catch(setError);
 
   const shops = children(page, "page").filter((c) => c.type === "shopGroup");
   const invalid = page.components?.["invalid"];

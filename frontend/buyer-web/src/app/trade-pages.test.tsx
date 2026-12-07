@@ -95,4 +95,23 @@ describe("lib/trade", () => {
     });
     expect(result.current.page?.version).toBe(5);
   });
+
+  it("usePage 排队的请求在发出时取最新版本号，不用点击那一刻的（变更 iteration-5 #838）", async () => {
+    const { result } = renderHook(() => usePage());
+    const versions: number[] = [];
+    await act(async () => {
+      result.current.setPage(cartPage({ version: 4 }));
+      const p1 = result.current.run(async (_seq, version) => {
+        versions.push(version);
+        return cartPage({ version: 5 });
+      });
+      const p2 = result.current.run(async (_seq, version) => {
+        versions.push(version);
+        return cartPage({ version: 6 });
+      });
+      await Promise.all([p1, p2]);
+    });
+    expect(versions).toEqual([4, 5]);
+    expect(result.current.page?.version).toBe(6);
+  });
 });

@@ -212,6 +212,44 @@ function ConfirmReceipt({ deadline, onConfirm }: { deadline?: string; onConfirm:
   );
 }
 
+/**
+ * 取消订单二次确认（变更 iteration-5 #838）：取消不可撤销，先问一句再调接口；与确认收货同一种就地确认，不弹窗。
+ */
+function ConfirmCancel({ label, question, onConfirm }: { label: string; question: string; onConfirm: () => Promise<void> }) {
+  const tr = useTranslations("trade.ordersView");
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!asking) {
+    return (
+      <Button variant="secondary" onClick={() => setAsking(true)}>
+        {label}
+      </Button>
+    );
+  }
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      await onConfirm();
+    } finally {
+      setBusy(false);
+      setAsking(false);
+    }
+  };
+  return (
+    <div role="group" aria-label={label} className="flex flex-col gap-2 vs-box p-3" data-testid="confirm-cancel-ask">
+      <p className="text-sm">{question}</p>
+      <div className="flex gap-2">
+        <Button variant="secondary" loading={busy} disabled={busy} onClick={confirm}>
+          {tr("cancelYes")}
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
+          {tr("keepOrder")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const { taxInclusive } = useSiteParams();
   const ta = useTranslations("lib.aftersale");
@@ -434,7 +472,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           <Button onClick={() => router.push(`/pay?parent=${encodeURIComponent(order.parentOrderNo ?? "")}`)}>{tr("payNow")}</Button>
         )}
         {cancel?.enabled && (
-          <Button variant="secondary" onClick={() => doCancel(false)}>{tr("cancelOrder")}</Button>
+          <ConfirmCancel label={tr("cancelOrder")} question={tr("cancelQuestion")} onConfirm={() => doCancel(false)} />
         )}
         <Button asChild variant="ghost">
           <a href={`/account/cases/new?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("contactCustomerService")}</a>
@@ -443,9 +481,11 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           <a href={`/account/cases/complaint?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("fileAComplaint")}</a>
         </Button>
         {cancelAfterPay?.enabled && (
-          <Button variant="secondary" onClick={doCancelAfterPay}>
-            {cancelLabel(cancelAfterPay.deadline, ta)}
-          </Button>
+          <ConfirmCancel
+            label={cancelLabel(cancelAfterPay.deadline, ta)}
+            question={zeroPay ? tr("cancelQuestion") : tr("cancelPaidQuestion")}
+            onConfirm={doCancelAfterPay}
+          />
         )}
         {confirmReceipt?.enabled && <ConfirmReceipt deadline={confirmReceipt.deadline} onConfirm={doConfirmReceipt} />}
         {rebuy?.enabled && (

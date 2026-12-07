@@ -75,6 +75,8 @@ export function AddToCart({
   const t = useTranslations("product.addToCart");
   const [busy, setBusy] = useState<"cart" | "buy" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // 失败的提示不能用成功的确认条（变更 iteration-5 #838）：单独一个状态，用错误样式、不带“去购物车”
+  const [failure, setFailure] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const router = useRouter();
   // 限购：数量上限随“每单上限 / 还可买”变化（iteration-4 A11）
@@ -86,6 +88,7 @@ export function AddToCart({
   const add = async () => {
     setBusy("cart");
     setMessage(null);
+    setFailure(null);
     try {
       const page =
         serviceOfferIds.length > 0 || Object.keys(extAttrs).length > 0
@@ -96,7 +99,7 @@ export function AddToCart({
       const adjusted = (page.messages ?? []).find((m) => m.code !== "MERGED");
       setMessage(adjusted?.text ?? t("addedToCart"));
     } catch (e) {
-      setMessage(errorMessage(e, t("addFailed")));
+      setFailure(errorMessage(e, t("addFailed")));
     } finally {
       setBusy(null);
     }
@@ -105,6 +108,7 @@ export function AddToCart({
   const buyNow = async () => {
     setBusy("buy");
     setMessage(null);
+    setFailure(null);
     try {
       const page =
         serviceOfferIds.length > 0 || Object.keys(extAttrs).length > 0
@@ -116,7 +120,7 @@ export function AddToCart({
         router.push(`/login?next=${encodeURIComponent(returnTo)}`);
         return;
       }
-      setMessage(errorMessage(e, tg("genericError")));
+      setFailure(errorMessage(e, tg("genericError")));
     } finally {
       setBusy(null);
     }
@@ -172,6 +176,11 @@ export function AddToCart({
         <Button className="h-14 flex-1 text-[17px]" loading={busy === "cart"} disabled={busy !== null || reached || blocked} onClick={add}>{t("addToCart")}</Button>
       </div>
       <Button className="h-14 w-full text-[17px]" variant="secondary" loading={busy === "buy"} disabled={busy !== null || reached || blocked} onClick={buyNow}>{t("buyNow")}</Button>
+      {failure && (
+        <p role="alert" className="rounded-[var(--radius-control)] border border-danger-600 bg-surface px-4 py-3 text-[15px] font-semibold text-danger-600" data-testid="add-to-cart-failed">
+          {failure}
+        </p>
+      )}
       {message && (
         // 加购成功提示做成醒目的确认条，并给出去购物车的按钮（走查 2026-12-06：原来只是一行小字，容易漏看）
         <p role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[var(--radius-control)] bg-brand-50 px-4 py-3 text-[15px] font-semibold text-brand-700" data-testid="added-to-cart">
