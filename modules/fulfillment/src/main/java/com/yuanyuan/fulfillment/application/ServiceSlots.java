@@ -129,7 +129,7 @@ class ServiceSlots {
         if (need.isEmpty()) {
             return true;
         }
-        LocalDate today = LocalDate.now(s.clock);
+        LocalDate today = today();
         List<ProviderLicenseRow> valid = licenses.selectList(new QueryWrapper<ProviderLicenseRow>()
                 .eq("provider_id", providerId)
                 .in("status", VALID, EXPIRING)
@@ -224,6 +224,19 @@ class ServiceSlots {
                 .eq(serviceType != null, "service_type", serviceType)
                 .last("LIMIT 1"));
         return a == null ? SiteContext.businessZone().getId() : a.timeZone;
+    }
+
+    /**
+     * 服务预约里的“今天”：站点业务日（变更 iteration-5 #835）。时钟是 UTC，直接取日期在美国西部每天下午 4 点（中国站早上 8 点前相反）
+     * 就跨日：“今日”队列提前切到明天、当天的时段被当成过期拒绝改约、资质在到期日当天下午就被判过期并停派。
+     * 资质有效期、时段日期都是不带时区的业务日期，统一按站点业务日比较。
+     */
+    LocalDate today() {
+        return today(s.clock);
+    }
+
+    static LocalDate today(java.time.Clock clock) {
+        return LocalDate.now(clock.withZone(SiteContext.businessZone()));
     }
 
     private SlotHoldRow activeHold(String token, String itemKey) {

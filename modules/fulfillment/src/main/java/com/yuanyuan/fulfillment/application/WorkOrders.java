@@ -538,7 +538,7 @@ class WorkOrders {
         if (!ok) {
             throw new BizException(FulfillmentError.FUL_SERVICE_NOT_COVERED);
         }
-        if (slot.serviceDate.isBefore(java.time.LocalDate.now(s.clock))) {
+        if (slot.serviceDate.isBefore(slots.today())) {
             throw new BizException(FulfillmentError.FUL_SLOT_FULL);
         }
     }
@@ -676,7 +676,7 @@ class WorkOrders {
                                     .eq("technician_id", technicianId)
                                     .eq("license_type", "EPA_608")
                                     .in("status", ServiceSlots.VALID, ServiceSlots.EXPIRING)
-                                    .ge("valid_to", java.time.LocalDate.now(s.clock)))
+                                    .ge("valid_to", slots.today()))
                     > 0;
             if (!ok) {
                 throw new BizException(FulfillmentError.FUL_LICENSE_INVALID);

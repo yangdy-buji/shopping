@@ -922,7 +922,8 @@ class ServiceAppointmentChainIntegrationTest {
                         .single())
                 .isEqualTo("EXPIRING");
         jdbc.sql("UPDATE provider_license SET valid_to = ? WHERE provider_id = ? AND license_type = 'WORKERS_COMP'")
-                .params(LocalDate.now().minusDays(1), pid)
+                // 过期判定按站点业务日（#835）：测试机时区的“昨天”可能正是站点的今天，取前天才稳定过期
+                .params(LocalDate.now().minusDays(2), pid)
                 .update();
         job("scanLicenses");
         assertThat(adminOk("GET", "/api/admin/v1/service/providers/" + provider, null)
@@ -1671,7 +1672,8 @@ class ServiceAppointmentChainIntegrationTest {
                 picker.get("slots").get(0).get("slotId").asString());
         Placed p = submit(page);
         jdbc.sql("UPDATE provider_license SET valid_to = ? WHERE provider_id = ?")
-                .params(LocalDate.now().minusDays(1), pid)
+                // 过期判定按站点业务日（#835）：测试机时区的“昨天”可能正是站点的今天，取前天才稳定过期
+                .params(LocalDate.now().minusDays(2), pid)
                 .update();
         pay(p);
         String wo =

@@ -235,7 +235,7 @@ class SupplierAdminController {
                 (name.length() > 110 ? name.substring(0, 110) : name) + " (dropship)",
                 "SUPPLIER",
                 "PLATFORM",
-                new AddressDto(w.line1(), w.line2(), w.city(), w.state(), w.postalCode(), "US"),
+                new AddressDto(w.line1(), w.line2(), w.city(), w.state(), w.postalCode(), SiteContext.country()),
                 w.timezone() == null || w.timezone().isBlank()
                         ? SiteContext.businessZone().getId()
                         : w.timezone(),
