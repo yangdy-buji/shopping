@@ -48,6 +48,10 @@ public final class AftersaleRows {
         public LocalDateTime refundRetryAt;
 
         public Long refundRetryBy;
+
+        /** 节点超时处理连续失败次数（变更 iteration-5 #839）：只经 markTimeoutFailed / clearTimeoutFailed 写。 */
+        public Integer timeoutFailCount;
+
         public String returnMethod;
         public String returnAddressSnapshot;
         public String refundNo;

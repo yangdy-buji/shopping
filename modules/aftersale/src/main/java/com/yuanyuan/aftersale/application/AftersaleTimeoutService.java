@@ -16,6 +16,7 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReturnShipmentRow;
 import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.cs.api.Priority;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -29,12 +30,19 @@ import org.springframework.stereotype.Component;
 /**
  * 节点超时处理（设计“超时自动处理”、专题“超时与定时任务”）：扫 node_deadline_at（idx_status_deadline，游标翻页、每轮限量），
  * 逐单在独立事务内读时判定后按 aftersale_timeout_config 执行；动作与人工操作走同一个领域方法，以 SYSTEM 身份记日志。
- * 告警 / 转客服不迁移状态，处理后清空节点截止时间（避免每分钟重复）。另负责补偿：未发出的退款、未建出的补发单。
+ * 告警 / 转客服不迁移状态，处理后清空节点截止时间（避免每分钟重复）。处理失败的单按间隔退避重试（变更 iteration-5 #839）。另负责补偿：未发出的退款、未建出的补发单。
  */
 @Component
 class AftersaleTimeoutService {
 
     private static final Logger log = LoggerFactory.getLogger(AftersaleTimeoutService.class);
+
+    /** 失败后的重试间隔（分钟，逗号分隔；第 N 次失败用第 N 个，用完沿用最后一个）与告警次数，都可在运行参数里调（变更 iteration-5 #839）。 */
+    static final String RETRY_BACKOFF_KEY = "aftersale.timeout.retry-backoff-minutes";
+
+    static final String DEFAULT_RETRY_BACKOFF = "5,15,60,240";
+    static final String ALERT_AFTER_KEY = "aftersale.timeout.alert-after-failures";
+    static final int DEFAULT_ALERT_AFTER = 5;
 
     private final AftersaleSupport s;
     private final AftersaleStore store;
@@ -65,16 +73,70 @@ class AftersaleTimeoutService {
                 // 游标取扫描时的截止时间：处理后截止时间会被清空或顺延，不影响本轮翻页
                 afterDeadline = row.nodeDeadlineAt;
                 afterNo = row.aftersaleNo;
+                int failedBefore = row.timeoutFailCount == null ? 0 : row.timeoutFailCount;
                 try {
                     handle(row.aftersaleNo, false);
+                    if (failedBefore > 0) {
+                        store.orders.clearTimeoutFailed(row.aftersaleNo);
+                    }
                 } catch (RuntimeException e) {
                     JobRound.itemFailed();
-                    log.error("aftersale timeout {} failed: {}", row.aftersaleNo, e.toString());
+                    backOff(row.aftersaleNo, failedBefore + 1, now, e);
                 }
                 handled++;
             }
         }
         return handled;
+    }
+
+    /**
+     * 失败退避（变更 iteration-5 #839）：原来失败的单每分钟原样重试，一直失败就一直占每轮名额、每分钟一条 ERROR。
+     * 记下失败次数与下次可重试时间，扫描在此之前跳过；达到告警次数才记 ERROR，之前记 WARN。记失败本身出错不影响其他单。
+     */
+    private void backOff(String no, int failures, LocalDateTime now, RuntimeException cause) {
+        Duration wait = retryDelay(s.config.getString(RETRY_BACKOFF_KEY, DEFAULT_RETRY_BACKOFF), failures);
+        try {
+            store.orders.markTimeoutFailed(no, now.plus(wait));
+        } catch (RuntimeException e) {
+            log.error("aftersale timeout {} could not record failure: {}", no, e.toString());
+        }
+        if (failures >= s.config.getInt(ALERT_AFTER_KEY, DEFAULT_ALERT_AFTER)) {
+            log.error(
+                    "aftersale timeout {} failed {} times, next retry in {}: {}", no, failures, wait, cause.toString());
+        } else {
+            log.warn(
+                    "aftersale timeout {} failed (attempt {}), next retry in {}: {}",
+                    no,
+                    failures,
+                    wait,
+                    cause.toString());
+        }
+    }
+
+    /** 第 failures 次失败后的等待：取配置里第 failures 个（用完沿用最后一个）；配置写坏时用缺省表。 */
+    static Duration retryDelay(String configured, int failures) {
+        List<Long> minutes = parseMinutes(configured);
+        if (minutes.isEmpty()) {
+            minutes = parseMinutes(DEFAULT_RETRY_BACKOFF);
+        }
+        int i = Math.min(Math.max(failures, 1), minutes.size()) - 1;
+        return Duration.ofMinutes(minutes.get(i));
+    }
+
+    private static List<Long> parseMinutes(String csv) {
+        List<Long> out = new java.util.ArrayList<>();
+        for (String part : (csv == null ? "" : csv).split(",")) {
+            try {
+                long m = Long.parseLong(part.trim());
+                if (m <= 0) {
+                    return List.of();
+                }
+                out.add(m);
+            } catch (NumberFormatException e) {
+                return List.of();
+            }
+        }
+        return out;
     }
 
     /** 处理一张单的超时；force = 管理后台按单号重放（不校验截止时间）。返回执行的动作，未执行为空。 */

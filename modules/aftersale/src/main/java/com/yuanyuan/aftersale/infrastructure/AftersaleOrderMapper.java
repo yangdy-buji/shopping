@@ -137,9 +137,10 @@ public interface AftersaleOrderMapper {
 
     /** 超时扫描（idx_status_deadline）：非终态、已到期、未拒付暂停；按截止时间升序、游标翻页。只带单号与截止时间（游标用）。 */
     @Select(
-            "SELECT aftersale_no, node_deadline_at FROM aftersale_order WHERE status IN ('INTERCEPTING', 'WAIT_SELLER_AUDIT',"
+            "SELECT aftersale_no, node_deadline_at, timeout_fail_count FROM aftersale_order WHERE status IN ('INTERCEPTING', 'WAIT_SELLER_AUDIT',"
                     + " 'WAIT_BUYER_RETURN', 'WAIT_SELLER_RECEIVE', 'REJECTED') AND node_deadline_at IS NOT NULL"
                     + " AND node_deadline_at <= #{now} AND dispute_hold = 0"
+                    + " AND (timeout_retry_at IS NULL OR timeout_retry_at <= #{now})"
                     + " AND (node_deadline_at > #{afterDeadline} OR (node_deadline_at = #{afterDeadline} AND aftersale_no > #{afterNo}))"
                     + " ORDER BY node_deadline_at, aftersale_no LIMIT #{limit}")
     List<OrderRow> dueForTimeout(
@@ -147,6 +148,16 @@ public interface AftersaleOrderMapper {
             @Param("afterDeadline") LocalDateTime afterDeadline,
             @Param("afterNo") String afterNo,
             @Param("limit") int limit);
+
+    /** 超时处理失败（变更 iteration-5 #839）：次数加一并写下次可重试时间，扫描在此之前跳过这张单。 */
+    @Update("UPDATE aftersale_order SET timeout_fail_count = timeout_fail_count + 1, timeout_retry_at = #{retryAt}"
+            + " WHERE aftersale_no = #{no}")
+    int markTimeoutFailed(@Param("no") String aftersaleNo, @Param("retryAt") LocalDateTime retryAt);
+
+    /** 超时处理成功后清掉失败次数与重试时间。 */
+    @Update("UPDATE aftersale_order SET timeout_fail_count = 0, timeout_retry_at = NULL"
+            + " WHERE aftersale_no = #{no} AND timeout_fail_count > 0")
+    int clearTimeoutFailed(@Param("no") String aftersaleNo);
 
     /** 退款未成功发出（提交后回调中断或支付暂不可用）：退款中但没有退款单号且不是失败状态。 */
     @Select("SELECT aftersale_no FROM aftersale_order WHERE status = 'REFUNDING' AND refund_no IS NULL"

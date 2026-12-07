@@ -27,9 +27,12 @@ class AftersaleJobDeadlines implements JobDeadlineSupport {
 
     @Override
     public Optional<Instant> oldestDue(Instant now) {
-        return jdbc.sql("SELECT MIN(node_deadline_at) FROM aftersale_order WHERE status IN ('INTERCEPTING',"
-                        + " 'WAIT_SELLER_AUDIT', 'WAIT_BUYER_RETURN', 'WAIT_SELLER_RECEIVE', 'REJECTED')"
-                        + " AND node_deadline_at <= :now AND dispute_hold = 0 HAVING MIN(node_deadline_at) IS NOT NULL")
+        return jdbc.sql(
+                        "SELECT MIN(node_deadline_at) FROM aftersale_order WHERE status IN ('INTERCEPTING',"
+                                + " 'WAIT_SELLER_AUDIT', 'WAIT_BUYER_RETURN', 'WAIT_SELLER_RECEIVE', 'REJECTED')"
+                                + " AND node_deadline_at <= :now AND dispute_hold = 0"
+                                // 失败退避中的单不算积压（变更 iteration-5 #839）：它们有自己的失败告警
+                                + " AND (timeout_retry_at IS NULL OR timeout_retry_at <= :now) HAVING MIN(node_deadline_at) IS NOT NULL")
                 .param("now", LocalDateTime.ofInstant(now, ZoneOffset.UTC))
                 .query(LocalDateTime.class)
                 .optional()

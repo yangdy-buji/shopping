@@ -153,3 +153,6 @@
 
 ## 中国站 C3-3b（变更 cn-#34）
 - 给买家与后台的退货面单链接经 `AftersaleViews.printable` 只放行 http(s)；快递鸟上门取件的面单引用不给，内部仍以 `label_url` 非空表示已有面单
+
+## 全局 review 中优先级（变更 iteration-5 #839）
+- 节点超时处理失败退避：aftersale_order `timeout_fail_count` / `timeout_retry_at`（V202612229801）。`AftersaleTimeoutService.scan` 失败时 `markTimeoutFailed`（次数加一、写下次可重试时间），`dueForTimeout` 与 `AftersaleJobDeadlines.oldestDue` 跳过未到时间的单；成功后 `clearTimeoutFailed`。间隔 sys_config `aftersale.timeout.retry-backoff-minutes`（缺省 5,15,60,240，用完沿用最后一个），连续失败达到 `aftersale.timeout.alert-after-failures`（缺省 5）记 ERROR、之前记 WARN。后台强制重放不看退避。测试 `application/AftersaleTimeoutBackoffTest`、app `AftersaleFlowIntegrationTest`（丢件选择超时段）

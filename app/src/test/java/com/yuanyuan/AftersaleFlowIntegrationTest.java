@@ -2003,8 +2003,33 @@ class AftersaleFlowIntegrationTest {
                                 == 1L);
         String second = aftersaleOfOrder(o.orderNo());
         expire(second);
+        // 失败退避中的单（变更 iteration-5 #839）：没到重试时间扫描跳过；到时间后照常处理，成功后失败次数清零
+        jdbc.sql("UPDATE aftersale_order SET timeout_fail_count = 2,"
+                        + " timeout_retry_at = UTC_TIMESTAMP(3) + INTERVAL 1 HOUR WHERE aftersale_no = ?")
+                .param(second)
+                .update();
+        String before = jdbc.sql("SELECT status FROM aftersale_order WHERE aftersale_no = ?")
+                .param(second)
+                .query(String.class)
+                .single();
+        runJob("timeout");
+        assertThat(jdbc.sql("SELECT status FROM aftersale_order WHERE aftersale_no = ?")
+                        .param(second)
+                        .query(String.class)
+                        .single())
+                .isEqualTo(before);
+        jdbc.sql(
+                        "UPDATE aftersale_order SET timeout_retry_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE aftersale_no = ?")
+                .param(second)
+                .update();
         runJob("timeout");
         awaitStatus(second, AftersaleStatus.REFUNDING);
+        assertThat(jdbc.sql(
+                                "SELECT timeout_fail_count FROM aftersale_order WHERE aftersale_no = ? AND timeout_retry_at IS NULL")
+                        .param(second)
+                        .query(Integer.class)
+                        .single())
+                .isZero();
         // 包裹又找到了：已退款的转客服跟进
         publish(new PackageRecovered(
                 DomainEvent.newEventId(),
