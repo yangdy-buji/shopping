@@ -9,6 +9,7 @@ import com.yuanyuan.agent.domain.AgentSkill;
 import com.yuanyuan.agent.domain.PromptFacts;
 import com.yuanyuan.agent.domain.SkillOutputCheck.Facts;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.event.ListenerExecutors;
 import com.yuanyuan.events.cs.CaseCreated;
 import com.yuanyuan.spi.BizContext;
 import java.util.LinkedHashMap;
@@ -20,6 +21,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import tools.jackson.databind.JsonNode;
@@ -52,6 +54,7 @@ public class CaseTrigger {
         this.submitter = submitter;
     }
 
+    @Async(ListenerExecutors.SLOW)
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(CaseCreated e) {
         if (!TYPES.contains(e.type()) || !REQUESTERS.contains(e.requesterType())) {

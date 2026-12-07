@@ -4,6 +4,7 @@ import com.yuanyuan.agent.api.ActionPolicyAdminApi;
 import com.yuanyuan.agent.application.skills.SkillRunner;
 import com.yuanyuan.agent.application.skills.TriggerSubmitter;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.event.ListenerExecutors;
 import com.yuanyuan.events.supply.SupplierCostChanged;
 import com.yuanyuan.product.api.PriceSellerApi;
 import com.yuanyuan.product.api.PriceType;
@@ -18,6 +19,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 
@@ -55,6 +57,7 @@ public class CostChangeTrigger {
         this.policies = policies;
     }
 
+    @Async(ListenerExecutors.SLOW)
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(SupplierCostChanged e) {
         try {

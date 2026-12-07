@@ -1,5 +1,6 @@
 package com.yuanyuan.selection.application;
 
+import com.yuanyuan.common.event.ListenerExecutors;
 import com.yuanyuan.events.agent.AiBatchCompleted;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,7 +24,7 @@ class BatchResultListener {
         this.runner = runner;
     }
 
-    @Async
+    @Async(ListenerExecutors.SLOW)
     @TransactionalEventListener
     void on(AiBatchCompleted e) {
         if (!TopicClusterer.PURPOSE.equals(e.purpose())) {

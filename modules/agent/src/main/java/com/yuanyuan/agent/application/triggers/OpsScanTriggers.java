@@ -51,12 +51,15 @@ public class OpsScanTriggers {
     private final ReconcileAdminApi reconcile;
     private final SkillRunner runner;
     private final TriggerSubmitter submitter;
+    private final ScanMemo memo;
 
     OpsScanTriggers(
             SupplyExceptionApi exceptions,
             ReconcileAdminApi reconcile,
             SkillRunner runner,
-            TriggerSubmitter submitter) {
+            TriggerSubmitter submitter,
+            ScanMemo memo) {
+        this.memo = memo;
         this.exceptions = exceptions;
         this.reconcile = reconcile;
         this.runner = runner;
@@ -72,18 +75,27 @@ public class OpsScanTriggers {
         }
         BizContext biz = TriggerSubmitter.biz(null);
         int submitted = 0;
+        ScanMemo.Round round = memo.round();
         for (ExceptionView e : exceptions.list(SupplyExceptionApi.OPEN, null, SCAN_LIMIT)) {
             Set<String> allowed = SupplyTriageRules.allowed(e.type());
             String key = "supply.triage:" + e.id();
-            if (allowed.isEmpty() || submitter.alreadySubmitted(key)) {
+            if (allowed.isEmpty() || submitter.alreadySubmitted(key) || memo.settled(key)) {
                 continue;
+            }
+            if (!round.take()) {
+                break;
             }
             try {
                 Map<String, String> vars = new LinkedHashMap<>();
                 vars.put("exceptionFacts", facts(e));
                 vars.put("allowedActions", String.join(", ", allowed));
                 Optional<Outcome> o = runner.run(skill, biz, vars, Facts.of(allowed, List.of()));
-                if (o.isEmpty() || !o.get().result().actionable()) {
+                if (o.isEmpty()) {
+                    memo.failed(key, skill);
+                    continue;
+                }
+                if (!o.get().result().actionable()) {
+                    memo.noAction(key, skill);
                     continue;
                 }
                 String action = o.get().result().text("action");
@@ -103,6 +115,7 @@ public class OpsScanTriggers {
                     submitted++;
                 }
             } catch (RuntimeException ex) {
+                memo.failed(key, skill);
                 runner.count(skill, "error");
                 log.warn(
                         "supply triage failed for exception {}: {}",
@@ -132,12 +145,16 @@ public class OpsScanTriggers {
         }
         BizContext biz = TriggerSubmitter.biz(null);
         int submitted = 0;
+        ScanMemo.Round round = memo.round();
         for (ReconcileDiffView d : reconcile
                 .listDiffs(new ReconcileDiffQuery(null, null, "OPEN", new PageQuery(1, SCAN_LIMIT)))
                 .items()) {
             String key = "recon.explain:" + d.id();
-            if (submitter.alreadySubmitted(key)) {
+            if (submitter.alreadySubmitted(key) || memo.settled(key)) {
                 continue;
+            }
+            if (!round.take()) {
+                break;
             }
             try {
                 List<String> numbers = new ArrayList<>();
@@ -151,7 +168,12 @@ public class OpsScanTriggers {
                 vars.put("difference", difference(d, numbers));
                 numbers.add(String.valueOf(d.day()));
                 Optional<Outcome> o = runner.run(skill, biz, vars, Facts.of(Set.of(), numbers));
-                if (o.isEmpty() || !o.get().result().actionable()) {
+                if (o.isEmpty()) {
+                    memo.failed(key, skill);
+                    continue;
+                }
+                if (!o.get().result().actionable()) {
+                    memo.noAction(key, skill);
                     continue;
                 }
                 Map<String, Object> input = new LinkedHashMap<>();
@@ -175,6 +197,7 @@ public class OpsScanTriggers {
                     submitted++;
                 }
             } catch (RuntimeException ex) {
+                memo.failed(key, skill);
                 runner.count(skill, "error");
                 log.warn(
                         "recon explain failed for diff {}: {}",

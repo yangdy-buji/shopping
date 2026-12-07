@@ -229,6 +229,16 @@ class FulfillmentStore {
         return d;
     }
 
+    /**
+     * 锁住履约单行；汇总同一子单下多张发货单的进度前先拿这把锁，并发事务串行后才能看到彼此已提交的发货单状态。
+     * 加锁顺序固定为“包裹 → 发货单 → 履约单”。履约单不存在时返回 null。
+     */
+    FulfillmentOrderRow fulfillmentForUpdate(String fulfillmentNo) {
+        return orders.selectOne(new QueryWrapper<FulfillmentOrderRow>()
+                .eq("fulfillment_no", fulfillmentNo)
+                .last("FOR UPDATE"));
+    }
+
     DeliveryOrderRow deliveryForUpdate(String deliveryNo) {
         DeliveryOrderRow d = deliveries.selectOne(new QueryWrapper<DeliveryOrderRow>()
                 .eq("delivery_no", deliveryNo)

@@ -14,7 +14,7 @@
 - `application`：
   - `SearchCatalogSource`（**数据源端口**，由 `infrastructure.ProductCatalogSource` 调商品模块读接口实现，见下）
   - `ItemDocumentFactory`（可索引判定与文档组装，纯函数）、`CategoryTree` / `CategoryCache`（前台类目树，缓存 60 秒）
-  - `ProductIndexer`（按产品回查重建）、`SearchIndexListener`（ProductChanged / OfferChanged / PriceChanged / StockChanged，ConsumedEventGuard 幂等）
+  - `ProductIndexer`（按产品回查重建）、`SearchIndexListener`（ProductChanged / OfferChanged / PriceChanged / StockChanged，ConsumedEventGuard 幂等；不开事务：先查是否消费 → 事务外重建 → 成功后短事务登记，变更 iteration-5 #818）
   - `IndexRebuildService` + `RebuildIndexJob`（worker 每日 04:20 LA）+ `IndexBootstrapJob`（worker，部署后首次全量重建）、`SearchService`、`HomeService`
 - `infrastructure`：`ProductCatalogSource`（数据源端口实现）、`OpenSearchClient`（RestClient + Jackson 3；查询 1 秒、写入 30 秒）、`ItemIndexStore`（别名、写入、bulk、切换）、`ItemSearcher`（查询构造与解析）、`RebuildLock`、`HomeConfigMapper`；映射在 `resources/search/item-index.json`
 

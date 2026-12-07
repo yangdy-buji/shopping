@@ -11,6 +11,7 @@ import com.yuanyuan.analytics.api.ProductTrafficApi;
 import com.yuanyuan.analytics.api.ProductTrafficApi.ProductOrders;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.event.ListenerExecutors;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.LineQuantity;
 import com.yuanyuan.events.fulfillment.PackageLost;
@@ -37,6 +38,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import tools.jackson.databind.json.JsonMapper;
@@ -84,6 +86,7 @@ public class MoneyTriggers {
 
     // ---------------------------------------------------------------- 丢件补救
 
+    @Async(ListenerExecutors.SLOW)
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(PackageLost e) {
         try {
@@ -130,6 +133,7 @@ public class MoneyTriggers {
 
     // ---------------------------------------------------------------- 拒付证据
 
+    @Async(ListenerExecutors.SLOW)
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(DisputeOpened e) {
         try {

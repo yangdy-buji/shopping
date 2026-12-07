@@ -118,6 +118,24 @@ public class SiteInitService {
             });
             done.add("config " + e.getKey());
         }
+        // 初始阈值：只写从未改过的参数（version = 0），运营在后台调过的值保留（变更 iteration-5 #820）
+        for (Map.Entry<String, String> e : props.sysConfigInitial().entrySet()) {
+            ConfigAdminApi.SysConfigView current = existing.get(e.getKey());
+            if (current == null) {
+                throw new IllegalStateException(
+                        "shop.site-init.sys-config-initial." + e.getKey() + " is not a registered sys_config key");
+            }
+            String value = e.getValue() == null ? "" : e.getValue();
+            if (current.version() != 0 || value.equals(current.value())) {
+                continue;
+            }
+            tx.executeWithoutResult(s -> {
+                var c = config.updateConfig(
+                        new ConfigAdminApi.UpdateConfigCommand(e.getKey(), value, current.version(), 0));
+                record(ACTION_CONFIG, c.kind(), e.getKey(), Map.of("source", "site-init", "initial", true));
+            });
+            done.add("config " + e.getKey());
+        }
         tx.executeWithoutResult(st -> {
             for (PaymentRouteSiteApi.RouteChange c : routes.alignToCurrency(SiteContext.currencyCode())) {
                 record(

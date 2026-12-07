@@ -311,6 +311,7 @@ agent:
   - agt_action_counter
   - agt_patrol_rule
   - agt_patrol_finding
+  - agt_scan_memo
 analytics:
   - ana_touchpoint
   - ana_short_link

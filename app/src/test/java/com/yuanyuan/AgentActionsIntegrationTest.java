@@ -558,6 +558,16 @@ class AgentActionsIntegrationTest {
         moderateOut = "{\"decision\":\"ESCALATE\",\"reasons\":[\"NOT_ABOUT_PRODUCT\"],\"note\":\"Off topic.\"}";
         reviewTriggers.scanModeration();
         assertThat(inbox.pending("review.moderate", "review:" + other)).isEmpty();
+
+        // 判定过“不提交”的评价留痕：再扫一轮不再为它调模型（变更 iteration-5 #819）
+        assertThat(jdbc.sql("SELECT outcome FROM agt_scan_memo WHERE memo_key = ?")
+                        .param("review.moderate:" + other)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("NO_ACTION");
+        int calls = STUB.requests().size();
+        reviewTriggers.scanModeration();
+        assertThat(STUB.requests()).hasSize(calls);
     }
 
     @Test

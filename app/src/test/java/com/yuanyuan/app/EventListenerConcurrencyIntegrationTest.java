@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
 import com.yuanyuan.common.event.ListenerConcurrencyLimit;
+import com.yuanyuan.common.event.ListenerExecutors;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -30,7 +31,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.mysql.MySQLContainer;
 
@@ -78,6 +81,29 @@ class EventListenerConcurrencyIntegrationTest {
         }
     }
 
+    public record SlowProbeEvent(String id) {}
+
+    /** 模拟慢监听器（同步调模型）：不开事务，走慢通道（变更 iteration-5 #817）。 */
+    public static class SlowProbeListener {
+        static final Set<String> threadNames = ConcurrentHashMap.newKeySet();
+        static final AtomicInteger running = new AtomicInteger();
+        static final AtomicInteger peak = new AtomicInteger();
+        static final AtomicInteger done = new AtomicInteger();
+
+        @Async(ListenerExecutors.SLOW)
+        @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+        public void on(SlowProbeEvent e) throws InterruptedException {
+            threadNames.add(Thread.currentThread().getName());
+            peak.accumulateAndGet(running.incrementAndGet(), Math::max);
+            try {
+                Thread.sleep(20);
+                done.incrementAndGet();
+            } finally {
+                running.decrementAndGet();
+            }
+        }
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class Infra {
         @Bean
@@ -94,6 +120,11 @@ class EventListenerConcurrencyIntegrationTest {
         @Bean
         ProbeListener probeListener(JdbcClient jdbc) {
             return new ProbeListener(jdbc);
+        }
+
+        @Bean
+        SlowProbeListener slowProbeListener() {
+            return new SlowProbeListener();
         }
     }
 
@@ -139,6 +170,30 @@ class EventListenerConcurrencyIntegrationTest {
         System.out.printf(
                 "[listener-concurrency] real listeners: events=%d publish=%dms peak=%d%n",
                 events, publish.toMillis(), ProbeListener.peak.get());
+    }
+
+    /** 慢监听器走自己的执行器与额度：线程名不同，并发不超过慢通道上限（缺省通道 2 的三分之一、至少 1），事件照常登记完成。 */
+    @Test
+    void slowListenersRunOnTheirOwnLaneAndStillComplete() {
+        int events = 12;
+        String marker = UUID.randomUUID().toString();
+        for (int i = 0; i < events; i++) {
+            String id = marker + "-" + i;
+            tx.executeWithoutResult(st -> publisher.publishEvent(new SlowProbeEvent(id)));
+        }
+        await().atMost(Duration.ofSeconds(60)).until(() -> SlowProbeListener.done.get() >= events);
+        assertThat(SlowProbeListener.threadNames).allMatch(n -> n.startsWith("slow-event-listener-"));
+        assertThat(SlowProbeListener.peak.get()).isEqualTo(1);
+        await().atMost(Duration.ofSeconds(30))
+                .until(
+                        () -> jdbc.sql("""
+                                        SELECT COUNT(*) FROM EVENT_PUBLICATION
+                                         WHERE completion_date IS NULL AND serialized_event LIKE ?""")
+                                .param("%" + marker + "%")
+                                .query(Long.class)
+                                .single(),
+                        n -> n == 0);
+        assertThat(meters.get("shop.event.listener.slow.active").gauge()).isNotNull();
     }
 
     record Outcome(int ok, int timedOut, long elapsedMs) {}

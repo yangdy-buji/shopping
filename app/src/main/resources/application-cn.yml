@@ -212,3 +212,15 @@ shop:
       "[aftersale.return-window-days]": ${SITE_RETURN_WINDOW_DAYS:7}
       "[aftersale.holiday-extension]": "false"
       "[trade.auto-complete.after-delivered]": ${SITE_AUTO_CONFIRM_AFTER_DELIVERED:P10D}
+    # 金额阈值的人民币初始值（全局 review 决定 1，变更 iteration-5 #820，用户 2026-12-07 确认）：只在参数没被改过时写入，
+    # 之后在后台“系统设置 / 参数”里调整即时生效，site-init 重跑不会覆盖。数值按国内快递成本与平台常见做法估的，上线后按实际退货率调。
+    sys-config-initial:
+      "[aftersale.returnless-threshold]": "20.00"          # 免退货退款上限：低于约两倍退货运费时不要求寄回
+      "[aftersale.fast-refund-max]": "300.00"              # 首扫即退上限
+      "[aftersale.inr-auto-max]": "300.00"                 # 未收到货自动退款上限（与首扫即退同档）
+      "[aftersale.return-label-fee-estimate]": "10.00"     # 退货面单费预估（上门取件首重）
+      "[aftersale.force-refund-review-threshold]": "2000.00"  # 强制退款需复核的金额
+      "[cs.compensation.goodwill-30d-limit]": "200.00"     # 安抚赔付 30 天累计升级线
+      "[cs.compensation.max-amount]": "20000.00"           # 单笔赔付上限
+      "[fulfillment.signature-threshold]": "3000"          # 签收确认金额门槛
+      "[fulfillment.insurance-threshold]": "1000"          # 保价金额门槛

@@ -806,6 +806,8 @@ shop:
     resubmit-alert-attempts: 10
     # 事件监听器并发上限（变更 iteration-5 #454）：0 表示连接池的一半。超出的排队（不占连接、不阻塞请求线程）
     listener-concurrency: ${EVENT_LISTENER_CONCURRENCY:0}
+    # 慢监听器通道（同步调模型的监听器）的并发上限；0 = 缺省通道上限的三分之一（变更 iteration-5 #817）
+    slow-listener-concurrency: ${EVENT_SLOW_LISTENER_CONCURRENCY:0}
     retain-completed: P7D
   search:
     # 搜索索引（OpenSearch，search 模块自有存储）；不可用不阻止启动，健康指示器 opensearch 如实反映（不在 readiness 组）

@@ -9,6 +9,7 @@ import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.events.trade.PaidAfterClosed;
+import com.yuanyuan.events.trade.PayAmountMismatch;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderStatus;
@@ -22,6 +23,7 @@ import com.yuanyuan.trade.infrastructure.ParentOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeJson;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeSqlMapper;
+import io.micrometer.core.instrument.Metrics;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -97,11 +99,26 @@ class OrderPaymentListener {
         }
         Money expected = Money.of(p.totalPayAmount, SiteContext.currency());
         if (e.amount() == null || !e.amount().equals(expected)) {
-            // 金额或币种不一致：不推进，转人工（告警）
+            // 金额或币种不一致：不推进（不发货）、不自动退款，转人工（变更 iteration-5 #821）。
+            // 日志与指标给告警用；事件让客服开 P1 系统工单进待办，人工核对后补差或退款。
             log.error(
                     "PaySucceeded amount mismatch, manual review required: parent={}, payNo={}",
                     p.parentOrderNo,
                     e.payNo());
+            Metrics.counter("shop.trade.pay.amount_mismatch").increment();
+            List<TradeOrderRow> mismatched = orders.ordersOf(p.parentOrderNo);
+            events.publishEvent(new PayAmountMismatch(
+                    UUID.randomUUID().toString(),
+                    p.parentOrderNo,
+                    clock.instant(),
+                    p.userId,
+                    mismatched.isEmpty() ? 0L : mismatched.getFirst().sellerId,
+                    mismatched.isEmpty() ? null : mismatched.getFirst().orderNo,
+                    e.payNo(),
+                    expected,
+                    e.amount(),
+                    BizCodes.commonAncestor(
+                            mismatched.stream().map(o -> o.bizCode).toList())));
             return;
         }
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);

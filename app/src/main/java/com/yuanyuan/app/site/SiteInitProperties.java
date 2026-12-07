@@ -10,6 +10,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param disableRoots 整棵停用的根身份（中国站 {@code [2b]}：B2B 贸易站只在美国站）
  * @param flagsOff 要关闭的功能开关
  * @param sysConfig 要写入的站点参数（键须已由迁移登记），如 {@code site.icp-no}
+ * @param sysConfigInitial 站点的初始阈值（键须已登记）：只在参数从未被改过（version = 0）时写入，之后运营在后台调整的值不会被
+ *     site-init 覆盖（变更 iteration-5 #820）。与 {@code sysConfig}（每次运行都写回）区分
  * @param exit 完成后退出进程（命令角色）；测试里设 false 在同一上下文里断言
  * @param cmsPages 要发布到 CMS 的页面（中国站中文政策页与帮助中心，C5-2c，cn-#52），见 {@link SiteInitCms}
  */
@@ -18,6 +20,7 @@ public record SiteInitProperties(
         List<String> disableRoots,
         List<String> flagsOff,
         Map<String, String> sysConfig,
+        Map<String, String> sysConfigInitial,
         Boolean exit,
         List<CmsPage> cmsPages) {
 
@@ -25,6 +28,7 @@ public record SiteInitProperties(
         disableRoots = disableRoots == null ? List.of() : List.copyOf(disableRoots);
         flagsOff = flagsOff == null ? List.of() : List.copyOf(flagsOff);
         sysConfig = sysConfig == null ? Map.of() : Map.copyOf(sysConfig);
+        sysConfigInitial = sysConfigInitial == null ? Map.of() : Map.copyOf(sysConfigInitial);
         exit = exit == null ? Boolean.TRUE : exit;
         cmsPages = cmsPages == null ? List.of() : List.copyOf(cmsPages);
     }

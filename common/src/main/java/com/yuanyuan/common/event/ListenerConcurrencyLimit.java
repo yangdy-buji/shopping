@@ -27,15 +27,22 @@ public final class ListenerConcurrencyLimit implements TaskDecorator {
 
     /** @param meters 可为空（单测） */
     public ListenerConcurrencyLimit(int limit, MeterRegistry meters) {
+        this(limit, meters, "shop.event.listener");
+    }
+
+    /**
+     * @param metricPrefix 指标名前缀：缺省通道 {@code shop.event.listener}，慢监听器通道 {@code shop.event.listener.slow}（各自一组 active / waiting）
+     */
+    public ListenerConcurrencyLimit(int limit, MeterRegistry meters, String metricPrefix) {
         if (limit < 1) {
             throw new IllegalArgumentException("listener concurrency limit must be positive");
         }
         this.permits = new Semaphore(limit, true);
         if (meters != null) {
-            Gauge.builder("shop.event.listener.active", active, AtomicInteger::get)
+            Gauge.builder(metricPrefix + ".active", active, AtomicInteger::get)
                     .description("Event listeners currently running")
                     .register(meters);
-            Gauge.builder("shop.event.listener.waiting", waiting, AtomicInteger::get)
+            Gauge.builder(metricPrefix + ".waiting", waiting, AtomicInteger::get)
                     .description("Event listeners queued behind the concurrency limit")
                     .register(meters);
         }
