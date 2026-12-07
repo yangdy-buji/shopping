@@ -2,7 +2,8 @@ import { errorMessage, request } from "@yuanyuan/api-client";
 import { Alert, Badge, Card, Col, Empty, Row, Select, Skeleton, Space, Statistic, Table, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
-import { t as tr } from "../i18n";
+import i18n, { t as tr } from "../i18n";
+import { currencyPrefix } from "../site";
 
 type DashMoney = { amount?: string; currency?: string };
 export type DashTodo = { type?: string; group?: string; title?: string; count?: number | null; link?: string };
@@ -48,7 +49,9 @@ export const TODO_GROUPS: [string, string][] = [
 ];
 
 export const money = (m?: DashMoney) =>
-  m?.amount === undefined ? "—" : `$${Number(m.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  m?.amount === undefined
+    ? "—"
+    : `${m.currency ? currencyPrefix(m.currency) : ""}${Number(m.amount).toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const percent = (v?: string | null) => (v === undefined || v === null ? "—" : `${(Number(v) * 100).toFixed(1)}%`);
 
 /**

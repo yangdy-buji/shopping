@@ -1,3 +1,4 @@
+import { currencySymbol, siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Checkbox, Form, Input, Modal, Select, Table, Tag } from "antd";
@@ -19,7 +20,7 @@ interface GuardrailForm {
 }
 
 const pct = (v?: string) => (v ? Number(v) : undefined);
-const usd = (v?: string) => (v ? { amount: v, currency: "USD" } : undefined);
+const toMoney = (v: string | undefined, currency: string) => (v ? { amount: v, currency } : undefined);
 
 /**
  * 价格护栏：就近匹配（商品 &gt; 类目 &gt; 全局）；低于最低价或高于最高价直接拦截，其余命中需二次确认或审批。
@@ -27,6 +28,9 @@ const usd = (v?: string) => (v ? { amount: v, currency: "USD" } : undefined);
  */
 export function GuardrailsPanel() {
   const { message, modal } = App.useApp();
+  // 站点币种（中国站人民币）：护栏金额的币种与输入框前缀
+  const china = useChinaSite();
+  const currency = siteCurrency(china);
   const qc = useQueryClient();
   const [editing, setEditing] = useState<PriceGuardrailItem | "new">();
   const list = useQuery({ queryKey: ["price-guardrails"], queryFn: priceApi.guardrails });
@@ -40,8 +44,8 @@ export function GuardrailsPanel() {
           await priceApi.saveGuardrail({
             scope: v.scope,
             scopeId: v.scope === "GLOBAL" ? "0" : v.scopeId,
-            minPrice: usd(v.minPrice),
-            maxPrice: usd(v.maxPrice),
+            minPrice: toMoney(v.minPrice, currency),
+            maxPrice: toMoney(v.maxPrice, currency),
             maxDropPct: pct(v.maxDropPct),
             maxRisePct: pct(v.maxRisePct),
             minMarginPct: pct(v.minMarginPct),
@@ -108,10 +112,10 @@ export function GuardrailsPanel() {
             }
           </Form.Item>
           <Form.Item label={t("最低价")} name="minPrice">
-            <Input prefix="$" />
+            <Input prefix={currencySymbol(china)} />
           </Form.Item>
           <Form.Item label={t("最高价")} name="maxPrice">
-            <Input prefix="$" />
+            <Input prefix={currencySymbol(china)} />
           </Form.Item>
           <Form.Item label={t("单次最大降幅（%）")} name="maxDropPct">
             <Input />

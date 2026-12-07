@@ -1,3 +1,4 @@
+import { moneyText } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Col, Collapse, Form, Input, InputNumber, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
@@ -236,8 +237,8 @@ function NexusTab() {
         pagination={false}
         columns={[
           { title: t("州"), dataIndex: "state" },
-          { title: t("累计销售额"), render: (_, r) => `$${r.sales?.amount}` },
-          { title: t("销售额阈值"), render: (_, r) => `$${r.salesThreshold?.amount}` },
+          { title: t("累计销售额"), render: (_, r) => moneyText(r.sales) },
+          { title: t("销售额阈值"), render: (_, r) => moneyText(r.salesThreshold) },
           { title: t("子单数"), dataIndex: "orders" },
           { title: t("笔数阈值"), dataIndex: "ordersThreshold", render: (v?: number) => v ?? t("无") },
           { title: t("比例"), dataIndex: "ratio", render: (v: number) => `${Math.round(v * 100)}%` },

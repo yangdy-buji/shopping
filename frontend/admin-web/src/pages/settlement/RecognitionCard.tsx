@@ -1,12 +1,11 @@
+import { moneyText } from "../../site";
 import { useQuery } from "@tanstack/react-query";
 import { Descriptions } from "antd";
 import { adminApi } from "../../api";
 import { useStaffSession } from "../../session";
 import { t } from "../../i18n";
 
-function money(m?: { amount?: string; currency?: string }) {
-  return m?.amount ? `$${m.amount}` : "—";
-}
+const money = (m?: { amount?: string; currency?: string }) => moneyText(m);
 
 /** 收入确认核对（settlement:read）：合同负债入账、已转收入、确认前后退款冲减与确认时点；未入账不显示。 */
 export function RecognitionCard({ orderNo }: { orderNo: string }) {

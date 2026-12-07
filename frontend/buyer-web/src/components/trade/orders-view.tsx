@@ -11,7 +11,7 @@ import { OrderVirtualSection } from "@/components/vouchers/vouchers";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { cancelLabel, isInstantCancel } from "@/lib/aftersale";
-import { cardUnavailable, groupByParent, isZeroAmount, lineAttrText, statusText, tradeApi, type BuyerActionCode, type OrderDetail, type OrderPage } from "@/lib/trade";
+import { SITE_CURRENCY, appendOrderPage, cardUnavailable, groupByParent, hasMoreOrders, isZeroAmount, lineAttrText, statusText, tradeApi, type BuyerActionCode, type OrderDetail, type OrderPage } from "@/lib/trade";
 import { ShipmentTracking } from "./tracking-view";
 import { AddressChangePanel } from "./address-change";
 import { MoneyText } from "./parts";
@@ -42,8 +42,14 @@ export function OrdersView() {
   const [tab, setTab] = useState<OrderTab>("ALL");
   const [page, setPage] = useState<OrderPage | null>(null);
   const [error, setError] = useState<unknown>(null);
+  // 加载更多（全局 review H11）：page 里累积已加载的各页；切换页签回到第一页
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<unknown>(null);
+  const [exhausted, setExhausted] = useState(false);
+  const currentTab = useRef(tab);
 
   useEffect(() => {
+    currentTab.current = tab;
     // 快速切换页签时丢弃旧页签晚到的响应，避免覆盖当前页签
     let stale = false;
     tradeApi.orders(tab).then(
@@ -54,6 +60,24 @@ export function OrdersView() {
       stale = true;
     };
   }, [tab]);
+
+  const loadMore = async () => {
+    if (!page || loadingMore) return;
+    const forTab = tab;
+    setLoadingMore(true);
+    setMoreError(null);
+    try {
+      const next = await tradeApi.orders(forTab, (page.page ?? 1) + 1);
+      if (currentTab.current !== forTab) return; // 加载期间切了页签：丢弃
+      setExhausted((next.items ?? []).length === 0);
+      setPage((loaded) => (loaded ? appendOrderPage(loaded, next) : next));
+    } catch (e) {
+      // 已加载的订单保留，只在按钮旁提示，可再点一次重试
+      if (currentTab.current === forTab) setMoreError(e);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -70,6 +94,8 @@ export function OrdersView() {
             onClick={() => {
               setPage(null);
               setError(null); // 上一个页签加载失败后切换页签要能重新加载
+              setMoreError(null);
+              setExhausted(false);
               setTab(code);
             }}
           >
@@ -85,6 +111,7 @@ export function OrdersView() {
         ) : (page.items ?? []).length === 0 ? (
           <EmptyState title={tr("noOrdersYet")} action={{ label: tr("startShopping"), href: "/" }} />
         ) : (
+          <>
           <ul className="space-y-4">
             {groupByParent(page.items ?? []).map((g) => (
               <li key={g.parentOrderNo} className="vs-card p-4" data-testid={`order-${g.parentOrderNo}`}>
@@ -116,6 +143,13 @@ export function OrdersView() {
               </li>
             ))}
           </ul>
+          {hasMoreOrders(page, exhausted) && (
+            <div className="mt-4 space-y-2">
+              {moreError ? <p role="alert" className="text-sm text-danger-600">{errorMessage(moreError, tr("showMoreFailed"))}</p> : null}
+              <Button variant="secondary" loading={loadingMore} onClick={loadMore}>{tr("showMoreOrders")}</Button>
+            </div>
+          )}
+          </>
         )}
       </div>
     </div>
@@ -184,6 +218,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const tsv = useTranslations("lib.services");
   const tg = useTranslations("common");
   const tr = useTranslations("trade.ordersView");
+  const locale = useLocale();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -307,7 +342,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         {(order.timeline ?? []).map((t) => (
           <li key={t.label}>
             <span className="font-medium">{t.label}</span>{" "}
-            <time dateTime={t.at}>{t.at ? new Date(t.at).toLocaleString("en-US") : ""}</time>
+            <time dateTime={t.at}>{formatDateTime(t.at, locale)}</time>
           </li>
         ))}
       </ol>
@@ -456,6 +491,8 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
 export function RepayView({ parent }: { parent: string }) {
   const tr = useTranslations("trade.ordersView");
   const [amount, setAmount] = useState<string | null>(null);
+  // 应付币种以后端为准；没给时用本站币种（中国站人民币），不写死美元
+  const [currency, setCurrency] = useState<string>(SITE_CURRENCY);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -510,6 +547,7 @@ export function RepayView({ parent }: { parent: string }) {
         return;
       }
       setAmount(r.payAmount?.amount ?? "0");
+      setCurrency(r.payAmount?.currency ?? SITE_CURRENCY);
     }, setError);
   }, [parent, router]);
 
@@ -591,7 +629,7 @@ export function RepayView({ parent }: { parent: string }) {
   return (
     <div className="max-w-xl space-y-4">
       <h1 className="text-2xl font-semibold">{tr("completeYourPayment")}</h1>
-      <p>{tr.rich("order2", { parent, moneyText: () => <MoneyText value={{ amount, currency: "USD" }} /> })}
+      <p>{tr.rich("order2", { parent, moneyText: () => <MoneyText value={{ amount, currency }} /> })}
       </p>
       {notice && <p role="alert" className="text-sm text-danger-600">{notice}</p>}
       {isZeroAmount(amount) ? (

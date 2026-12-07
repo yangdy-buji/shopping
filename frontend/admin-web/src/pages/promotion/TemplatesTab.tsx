@@ -1,3 +1,4 @@
+import { siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Checkbox, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
@@ -12,7 +13,7 @@ import {
   promotionApi,
   toIso,
   toLocal,
-  usd,
+  toMoney,
   type CodeBatch,
   type CodeItem,
   type TemplateItem,
@@ -41,14 +42,16 @@ type FormValues = {
   bearer: string;
 };
 
-export function toTemplateRequest(v: FormValues): TemplateRequest {
+export function toTemplateRequest(v: FormValues, china = false): TemplateRequest {
+  // 金额币种按站点（china 缺省美国站，同运费模板 toRules）
+  const money = (amount?: string | null) => toMoney(amount, siteCurrency(china));
   return {
     name: v.name,
     type: v.type,
-    faceValue: v.type === "PERCENT_OFF" ? undefined : usd(v.faceValue),
+    faceValue: v.type === "PERCENT_OFF" ? undefined : money(v.faceValue),
     percentOff: v.type === "PERCENT_OFF" ? v.percentOff : undefined,
-    maxDiscount: v.type === "PERCENT_OFF" ? usd(v.maxDiscount) : undefined,
-    threshold: usd(v.threshold),
+    maxDiscount: v.type === "PERCENT_OFF" ? money(v.maxDiscount) : undefined,
+    threshold: money(v.threshold),
     validityType: v.validityType,
     validDays: v.validityType === "RELATIVE" ? v.validDays : undefined,
     validFrom: v.validityType === "FIXED" ? toIso(v.validFrom) : undefined,
@@ -59,7 +62,7 @@ export function toTemplateRequest(v: FormValues): TemplateRequest {
     newBuyerOnly: !!v.newBuyerOnly,
     stackWithThreshold: v.stackWithThreshold !== false,
     returnOnRefund: v.returnOnRefund !== false,
-    budget: usd(v.budget),
+    budget: money(v.budget),
     bearer: v.bearer,
   };
 }
@@ -181,6 +184,7 @@ export function TemplatesTab({ creating, onCreated }: CreateProps) {
 }
 
 function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; onClose: () => void; onSaved: () => void }) {
+  const china = useChinaSite();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
   const [saving, setSaving] = useState(false);
@@ -191,7 +195,7 @@ function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; 
     if (!v) return;
     setSaving(true);
     try {
-      await promotionApi.saveTemplate(toTemplateRequest(v), initial?.id);
+      await promotionApi.saveTemplate(toTemplateRequest(v, china), initial?.id);
       message.success(tr("已保存"));
       onSaved();
     } catch (e) {
@@ -414,6 +418,7 @@ export function IssueModal({ template, onClose }: { template: TemplateItem; onCl
 
 /** 优惠码：创建通用码或生成一次性码批次（下载 CSV），列表可停用。 */
 export function CodesModal({ template, onClose }: { template: TemplateItem; onClose: () => void }) {
+  const currency = siteCurrency(useChinaSite());
   const { message } = App.useApp();
   const qc = useQueryClient();
   const [form] = Form.useForm<{ kind: string; publicCode?: string; count?: number; maxRedemptions?: number; budget?: string }>();
@@ -431,7 +436,7 @@ export function CodesModal({ template, onClose }: { template: TemplateItem; onCl
         publicCode: v.kind === "PUBLIC" ? v.publicCode : undefined,
         count: v.kind === "ONE_TIME" ? v.count : undefined,
         maxRedemptions: v.kind === "PUBLIC" ? v.maxRedemptions : undefined,
-        budget: v.kind === "PUBLIC" ? usd(v.budget) : undefined,
+        budget: v.kind === "PUBLIC" ? toMoney(v.budget, currency) : undefined,
       });
       setBatch(r);
       message.success(tr("已生成 {{count}} 个码", { count: r.count }));

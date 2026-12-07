@@ -1,3 +1,4 @@
+import { moneyText } from "../../site";
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
 import { qs } from "../../api";
 import { t } from "../../i18n";
@@ -225,9 +226,7 @@ export const MANUAL_RESOLUTION_CODES = Object.fromEntries(
   Object.entries(RESOLUTION_CODES).filter(([k]) => k !== "TAKEN_DOWN" && k !== "RESTORED"),
 );
 
-export function money(m?: Money) {
-  return m?.amount ? `$${m.amount}` : "—";
-}
+export const money = (m?: Money) => moneyText(m);
 
 export function time(v?: string) {
   return v ? new Date(v).toLocaleString("zh-CN") : "—";

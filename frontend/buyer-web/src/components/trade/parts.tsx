@@ -2,14 +2,14 @@
 
 import { formatMoney } from "@yuanyuan/api-client";
 import { useEffect, useRef, useState } from "react";
-import type { MoneyData, PageMessage } from "@/lib/trade";
+import { SITE_CURRENCY, type MoneyData, type PageMessage } from "@/lib/trade";
 import { useTranslations, useLocale } from "next-intl";
 
 export function MoneyText({ value, negative = false }: { value: { amount?: string; currency?: string } | null | undefined; negative?: boolean }) {
   const locale = useLocale();
   const t = useTranslations("trade.parts");
   if (!value?.amount) return <span>—</span>;
-  const text = formatMoney({ amount: value.amount, currency: value.currency ?? "USD" }, locale);
+  const text = formatMoney({ amount: value.amount, currency: value.currency ?? SITE_CURRENCY }, locale);
   return <span>{negative && value.amount !== "0.00" ? t("negativeAmount", { amount: text }) : text}</span>;
 }
 

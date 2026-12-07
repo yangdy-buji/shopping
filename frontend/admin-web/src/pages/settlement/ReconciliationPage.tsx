@@ -1,3 +1,4 @@
+import { currencySymbol, useChinaSite } from "../../site";
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, Card, Col, Input, Popover, Row, Space, Statistic, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
@@ -78,6 +79,8 @@ function sumLines(lines: string[]) {
 
 /** 钱货巡检快照：显示关键字段的中文摘要，原文点“原文”在气泡里看（变更 5-#798）。 */
 function SnapshotCell({ text }: { text: string }) {
+  // 快照里的金额是不带币种的字符串：按站点币种显示
+  const sym = currencySymbol(useChinaSite());
   let s: Snap | undefined;
   try {
     s = JSON.parse(text) as Snap;
@@ -106,11 +109,11 @@ function SnapshotCell({ text }: { text: string }) {
   if (s.payStatus) parts.push(`${tr("支付")} ${label(SNAP_PAY, s.payStatus)}`);
   if (s.refundStatus) parts.push(`${tr("退款")} ${label(SNAP_REFUND, s.refundStatus)}`);
   const pay = s.payment?.amount ?? s.payAmount;
-  if (pay) parts.push(`${tr("实付")} $${pay}`);
+  if (pay) parts.push(`${tr("实付")} ${sym}${pay}`);
   const refunded = s.payment?.refunded ?? s.refundedAmount;
-  if (refunded) parts.push(`${tr("已退")} $${refunded}`);
-  if (s.payment?.refunding && Number(s.payment.refunding) > 0) parts.push(`${tr("退款中")} $${s.payment.refunding}`);
-  if (s.ledgerRefunded) parts.push(`${tr("账本已退")} $${s.ledgerRefunded}`);
+  if (refunded) parts.push(`${tr("已退")} ${sym}${refunded}`);
+  if (s.payment?.refunding && Number(s.payment.refunding) > 0) parts.push(`${tr("退款中")} ${sym}${s.payment.refunding}`);
+  if (s.ledgerRefunded) parts.push(`${tr("账本已退")} ${sym}${s.ledgerRefunded}`);
   if (s.holdCount) parts.push(tr("暂停 {{n}} 个", { n: s.holdCount }));
   const lines = s.lines?.length ? sumLines(s.lines) : undefined;
   return (

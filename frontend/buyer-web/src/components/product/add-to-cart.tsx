@@ -6,7 +6,7 @@ import { formatMoney } from "@yuanyuan/api-client";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { itemParams, track } from "@/lib/analytics";
-import { notifyCartChanged, tradeApi, type SubtotalEstimate } from "@/lib/trade";
+import { SITE_CURRENCY, notifyCartChanged, tradeApi, type SubtotalEstimate } from "@/lib/trade";
 import { AttrSelects, type AttrChoice } from "@/components/trade/line-attr-editor";
 import { ServiceOptionsCard } from "@/components/services/services";
 import { limitText, maxQuantity, usePurchaseLimit } from "./buy-box-estimates";
@@ -208,7 +208,7 @@ export function PurchaseSubtotal({ offerId, quantity, withServices }: { offerId:
   const after = estimate?.estimatedSubtotal as { amount?: string; currency?: string } | undefined;
   if (!item?.amount || estimate?.quantity !== quantity) return null;
   // 按站点语言格式化（zh-CN 显示 ¥，不是 en-US 的 CN¥；C5-2b）
-  const fmt = (m: { amount?: string; currency?: string }) => formatMoney({ amount: m.amount ?? "0", currency: m.currency ?? "USD" }, DEFAULT_LOCALE);
+  const fmt = (m: { amount?: string; currency?: string }) => formatMoney({ amount: m.amount ?? "0", currency: m.currency ?? SITE_CURRENCY }, DEFAULT_LOCALE);
   const discounted = after?.amount && after.amount !== item.amount;
   return (
     <div className="space-y-0.5 border-t border-line pt-3" data-testid="purchase-subtotal">

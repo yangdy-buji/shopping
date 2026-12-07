@@ -103,7 +103,7 @@ export const tradeApi = {
       headers: clientTypeHeader(),
     }),
   submitResult: (token: string) => request<SubmitResultResponse>(`${BUYER}/checkout/submit-results/${encodeURIComponent(token)}`),
-  orders: (tab: string, page = 1) => request<OrderPage>(`${BUYER}/orders?tab=${tab}&page=${page}&size=20`),
+  orders: (tab: string, page = 1) => request<OrderPage>(`${BUYER}/orders?tab=${tab}&page=${page}&size=${ORDER_PAGE_SIZE}`),
   order: (orderNo: string) => request<OrderDetail>(`${BUYER}/orders/${encodeURIComponent(orderNo)}`),
   cancel: (orderNo: string) => request<void>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/cancel`, { method: "POST", body: {} }),
   /** 待付款父单重新支付：传确认令牌（新卡），或传 paymentMethod 对象（已保存的卡，见 saved-payment-methods.paymentMethodBody）。 */
@@ -248,6 +248,24 @@ export function groupByParent(cards: OrderCard[]): { parentOrderNo: string; card
     const status = open.length === 0 ? "CLOSED" : open.sort((a, b) => order.indexOf(a) - order.indexOf(b))[0];
     return { parentOrderNo, cards: list, status };
   });
+}
+
+/** 订单列表每页条数（按子单计，GET /orders 的 size）。 */
+export const ORDER_PAGE_SIZE = 20;
+
+/**
+ * 订单列表“加载更多”：把下一页接到已加载的后面（按子单号去重——两次请求之间有新订单时，后一页会带回已显示过的子单）。
+ * page / total 取新一页的；同一父单被分页切开时，接上后由 groupByParent 合回一张卡片。
+ */
+export function appendOrderPage(loaded: OrderPage, next: OrderPage): OrderPage {
+  const seen = new Set((loaded.items ?? []).map((c) => c.orderNo));
+  return { ...next, items: [...(loaded.items ?? []), ...(next.items ?? []).filter((c) => !seen.has(c.orderNo))] };
+}
+
+/** 还有没有更早的订单：按页码 × 每页条数与 total 比（不按已加载条数，去重后条数可能少于实际翻过的）；刚取回的一页为空时到底。 */
+export function hasMoreOrders(page: OrderPage, lastPageEmpty = false): boolean {
+  if (lastPageEmpty) return false;
+  return (page.page ?? 1) * (page.size ?? ORDER_PAGE_SIZE) < (page.total ?? 0);
 }
 
 /** 买家选择的扩展属性的展示：plat.packing_slip = GIFT → “Packing slip: Gift”。 */

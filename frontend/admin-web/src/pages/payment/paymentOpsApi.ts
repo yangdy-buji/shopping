@@ -1,3 +1,4 @@
+import { moneyText } from "../../site";
 import { request, type AdminComponents } from "@yuanyuan/api-client";
 import { qs } from "../../api";
 import { codeText } from "../../dict";
@@ -113,7 +114,7 @@ export const OFFLINE_CHANNELS = [
   { value: "BANK_TRANSFER", label: t("银行转账") },
 ];
 
-export const money = (m?: { amount?: string } | null) => (m?.amount ? `$${m.amount}` : "—");
+export const money = (m?: { amount?: string; currency?: string } | null) => moneyText(m);
 export const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
 
 const base = "/api/admin/v1/payment";

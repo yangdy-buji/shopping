@@ -65,6 +65,8 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
   const chosen = reasons.find((r) => r.code === reason);
   const needsReturn = type === "RETURN_REFUND";
   const estimate = refundEstimate(el, type, qty);
+  // 币种跟后端的预估金额走（换货补发的 0.00 没有对应金额时取任一档的币种）；都没有时 MoneyText 用本站币种
+  const estimateCurrency = el.refundByQuantity?.[qty - 1]?.currency ?? el.refundByQuantity?.[0]?.currency ?? el.estimatedLabelFee?.currency;
   const labelFee =
     needsReturn && chosen?.responsibility === "BUYER" && (method === "PREPAID_LABEL" || method === "QR_CODE")
       ? el.estimatedLabelFee?.amount
@@ -195,14 +197,14 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
         <div className="flex justify-between">
           <dt>{tr("estimatedRefund")}</dt>
           <dd data-testid="refund-estimate">
-            {estimate !== undefined ? <MoneyText value={{ amount: estimate, currency: "USD" }} /> : null}
+            {estimate !== undefined ? <MoneyText value={{ amount: estimate, currency: estimateCurrency }} /> : null}
           </dd>
         </div>
         {labelFee && (
           <div className="flex justify-between">
             <dt>{tr("returnLabelFee")}</dt>
             <dd>
-              <MoneyText value={{ amount: labelFee, currency: "USD" }} negative />
+              <MoneyText value={{ amount: labelFee, currency: el.estimatedLabelFee?.currency }} negative />
             </dd>
           </div>
         )}

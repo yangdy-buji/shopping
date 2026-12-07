@@ -1,3 +1,4 @@
+import { currencySymbol, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
 import { App, Button, Card, Col, Form, Input, Modal, Row, Select, Space, Table, Tag } from "antd";
@@ -25,6 +26,7 @@ interface FormValues {
 /** 调整单：先提交为待确认，确认后才变更库存（幂等键为打开表单时生成的 Idempotency-Key）。 */
 export function AdjustmentTab() {
   const { message, modal } = App.useApp();
+  const sym = currencySymbol(useChinaSite());
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<string>();
@@ -165,7 +167,7 @@ export function AdjustmentTab() {
                     </Form.Item>
                     {type === "INBOUND" && (
                       <Form.Item name={[f.name, "unitCost"]} rules={[{ required: true, pattern: /^\d+(\.\d{1,4})?$/, message: tr("请输入单价，最多 4 位小数") }]}>
-                        <Input aria-label={tr("采购单价 {{value}}", { value: idx + 1 })} placeholder={tr("采购单价")} addonBefore="$" style={{ width: 150 }} />
+                        <Input aria-label={tr("采购单价 {{value}}", { value: idx + 1 })} placeholder={tr("采购单价")} addonBefore={sym} style={{ width: 150 }} />
                       </Form.Item>
                     )}
                     {fields.length > 1 && <Button type="link" onClick={() => remove(f.name)}>{tr("删除")}</Button>}
@@ -185,7 +187,7 @@ export function AdjustmentTab() {
           )}
           {(type === "RTV" || type === "LIQUIDATE") && (
             <Form.Item label={type === "RTV" ? tr("索赔金额") : tr("回收金额")} name="recoveryAmount" rules={[{ pattern: /^\d+(\.\d{1,2})?$/, message: tr("请输入金额，最多 2 位小数") }]}>
-              <Input addonBefore="$" style={{ width: 200 }} />
+              <Input addonBefore={sym} style={{ width: 200 }} />
             </Form.Item>
           )}
           <Form.Item label={tr("备注")} name="remark"><Input maxLength={255} /></Form.Item>

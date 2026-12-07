@@ -22,6 +22,7 @@ import {
   type VoucherTab,
 } from "@/lib/vouchers";
 import { useLocale, useTranslations } from "next-intl";
+import { formatDateTime } from "@/lib/format";
 
 const TABS: readonly VoucherTab[] = ["ACTIVE", "USED", "CLOSED"];
 
@@ -214,7 +215,7 @@ export function VoucherDetailView({ voucherNo }: { voucherNo: string }) {
           <ul>
             {(detail.redemptions ?? []).map((r) => (
               <li key={r.redemptionNo}>
-                <time dateTime={r.redeemedAt}>{r.redeemedAt ? new Date(r.redeemedAt).toLocaleString("en-US") : ""}</time>{tr("use", { uses: String(r.uses ?? "") })}{r.uses === 1 ? "" : "s"}{tr("at")}{r.storeName ?? "store"}
+                <time dateTime={r.redeemedAt}>{formatDateTime(r.redeemedAt, locale)}</time>{tr("use", { uses: String(r.uses ?? "") })}{r.uses === 1 ? "" : "s"}{tr("at")}{r.storeName ?? "store"}
                 {r.reversedAt ? tr("reversed") : ""}
               </li>
             ))}

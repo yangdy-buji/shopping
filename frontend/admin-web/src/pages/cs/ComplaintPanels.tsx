@@ -1,3 +1,4 @@
+import { siteCurrency, useChinaSite } from "../../site";
 import { App, Button, Checkbox, Descriptions, Form, Input, Modal, Radio, Select, Space, Tag } from "antd";
 import { randomUuid } from "@yuanyuan/api-client";
 import { useState } from "react";
@@ -65,6 +66,7 @@ export function ComplaintPanel({ detail, onDone }: { detail: CaseDetail; onDone:
 }
 
 function RuleModal({ detail, onClose, onDone }: { detail: CaseDetail; onClose: () => void; onDone: () => void }) {
+  const currency = siteCurrency(useChinaSite());
   const { message } = App.useApp();
   const [requestId] = useState(() => randomUuid());
   const [form] = Form.useForm<{
@@ -96,7 +98,7 @@ function RuleModal({ detail, onClose, onDone }: { detail: CaseDetail; onClose: (
             takedownOfferIds: support && v.takedown && offerId ? [offerId] : [],
             compensation:
               support && v.compensate
-                ? { type: v.type, bearer: v.bearer, amount: { amount: v.amount, currency: "USD" }, payoutMethod: v.payoutMethod }
+                ? { type: v.type, bearer: v.bearer, amount: { amount: v.amount, currency }, payoutMethod: v.payoutMethod }
                 : undefined,
           });
           message.success(t("已判定并结案"));

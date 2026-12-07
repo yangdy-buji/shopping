@@ -12,7 +12,7 @@ import { amount, track } from "@/lib/analytics";
 import { AddressForm, useEmptyAddress } from "@/components/account/address-form";
 import { formatAddressWithName, isChinaAddress } from "@/lib/address";
 import { accountApi, type AddressResponse } from "@/lib/account";
-import { cardUnavailable, children, data, findAction, isZeroAmount, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData, qualifyingItemsHref } from "@/lib/trade";
+import { SITE_CURRENCY, cardUnavailable, children, data, findAction, isZeroAmount, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData, qualifyingItemsHref } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { collectionNoticeHref } from "@/lib/legal";
 import { useSiteCountry, useSiteParams } from "@/components/site/site-params";
@@ -157,7 +157,7 @@ export function CheckoutView({ sid }: { sid: string }) {
     setPaying(true);
     setNotice(null);
     try {
-      track("add_payment_info", { currency: summary.payAmount.currency ?? "USD", value: amount(summary.payAmount.amount), payment_type: "PAYPAL" });
+      track("add_payment_info", { currency: summary.payAmount.currency ?? SITE_CURRENCY, value: amount(summary.payAmount.amount), payment_type: "PAYPAL" });
       const r = await tradeApi.submit(sid, {
         expectVersion: page.version ?? 0,
         submitToken: bar.submitToken ?? "",
@@ -264,7 +264,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         return;
       }
       // 支付路由不加载分析脚本：事件先入队，离开支付页后补发（lib/analytics）
-      track("add_payment_info", { currency: summary.payAmount.currency ?? "USD", value: amount(summary.payAmount.amount), payment_type: "CARD" });
+      track("add_payment_info", { currency: summary.payAmount.currency ?? SITE_CURRENCY, value: amount(summary.payAmount.amount), payment_type: "CARD" });
       const r = await tradeApi.submit(sid, {
         expectVersion: page.version ?? 0,
         submitToken: bar.submitToken ?? "",
@@ -290,7 +290,7 @@ export function CheckoutView({ sid }: { sid: string }) {
 
   // 付款按钮带应付金额（“Pay $49.92”，主流做法：按下去之前再确认一次金额）；取不到金额时只显示 “Pay”
   const payLabel = summary.payAmount?.amount
-    ? t("payAmount", { amount: formatMoney({ amount: summary.payAmount.amount, currency: summary.payAmount.currency ?? "USD" }, locale) })
+    ? t("payAmount", { amount: formatMoney({ amount: summary.payAmount.amount, currency: summary.payAmount.currency ?? SITE_CURRENCY }, locale) })
     : t("pay");
 
   return (

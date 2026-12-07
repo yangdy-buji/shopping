@@ -1,3 +1,4 @@
+import { currencySymbol, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Descriptions, Drawer, Form, Input, List, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
@@ -24,6 +25,7 @@ const RESULT_COLOR: Record<string, string> = { PASS: "green", WARN: "gold", FAIL
 /** 选品详情抽屉：变体、自动校验、通过 / 驳回、生成发品草稿并提交到发品协议（只进发品审核，不直接建商品）。 */
 function Detail({ id, canManage, onClose, onChanged }: { id: string; canManage: boolean; onClose: () => void; onChanged: () => void }) {
   const { message } = App.useApp();
+  const sym = currencySymbol(useChinaSite());
   const product = useQuery({ queryKey: ["supply-product", id], queryFn: () => supplyApi.product(id) });
   const checks = useQuery({ queryKey: ["supply-checks", id], queryFn: () => supplyApi.checks(id) });
   const [rejecting, setRejecting] = useState(false);
@@ -96,7 +98,7 @@ function Detail({ id, canManage, onClose, onChanged }: { id: string; canManage: 
             columns={[
               { title: t("外部变体 id"), dataIndex: "extVariantId", render: (v: string) => <code>{v}</code> },
               { title: "SKU", dataIndex: "extSku", render: (v?: string) => v ?? "-" },
-              { title: t("成本"), dataIndex: "cost", render: (v?: string) => (v ? `$${v}` : "-") },
+              { title: t("成本"), dataIndex: "cost", render: (v?: string) => (v ? `${sym}${v}` : "-") },
               { title: t("重量（克）"), dataIndex: "weightG", render: (v?: number) => v ?? "-" },
               { title: t("尺寸（毫米）"), dataIndex: "dimsMm", render: (v?: string) => v ?? "-" },
               { title: t("状态"), dataIndex: "status" },
@@ -204,6 +206,7 @@ function Detail({ id, canManage, onClose, onChanged }: { id: string; canManage: 
  */
 export function SourceCatalogPage() {
   const { message } = App.useApp();
+  const sym = currencySymbol(useChinaSite());
   const qc = useQueryClient();
   const { canManage } = useSupplyPerms();
   const [status, setStatus] = useState("CANDIDATE");
@@ -375,7 +378,7 @@ export function SourceCatalogPage() {
               dataSource={results.items ?? []}
               columns={[
                 { title: t("标题"), dataIndex: "title" },
-                { title: t("最低成本"), dataIndex: "minCost", render: (v?: string) => (v ? `$${v}` : "-") },
+                { title: t("最低成本"), dataIndex: "minCost", render: (v?: string) => (v ? `${sym}${v}` : "-") },
                 { title: t("变体数"), dataIndex: "variantCount" },
                 {
                   title: t("操作"),

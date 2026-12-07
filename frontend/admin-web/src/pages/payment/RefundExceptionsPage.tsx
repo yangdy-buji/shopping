@@ -1,3 +1,4 @@
+import { moneyText } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import {
@@ -105,8 +106,7 @@ export function RefundExceptionsPage() {
             {
               title: t("金额"),
               dataIndex: "amount",
-              render: (m?: { amount?: string }) =>
-                m?.amount ? `$${m.amount}` : "—",
+              render: (m?: { amount?: string; currency?: string }) => moneyText(m),
             },
             {
               title: t("渠道代码"),

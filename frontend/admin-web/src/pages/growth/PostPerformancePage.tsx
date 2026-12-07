@@ -1,3 +1,4 @@
+import { currencySymbol, useChinaSite } from "../../site";
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, Button, Card, DatePicker, Select, Space, Table, Tag, Typography } from "antd";
@@ -17,9 +18,9 @@ export function laDay(d: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
-const money = (v?: string | null) => (v == null ? "-" : `$${v}`);
-
-function metricColumns<T extends { metrics: PerfMetrics }>() {
+/** 指标列；sym 为站点币种符号（销售额、毛利是站点币种的金额）。 */
+function metricColumns<T extends { metrics: PerfMetrics }>(sym: string) {
+  const money = (v?: string | null) => (v == null ? "-" : `${sym}${v}`);
   return [
     { title: t("曝光"), key: "impressions", render: (_: unknown, r: T) => r.metrics.impressions },
     { title: t("互动"), key: "engagements", render: (_: unknown, r: T) => r.metrics.engagements },
@@ -38,6 +39,7 @@ function metricColumns<T extends { metrics: PerfMetrics }>() {
  */
 export function PostPerformancePage() {
   const navigate = useNavigate();
+  const sym = currencySymbol(useChinaSite());
   const [today] = useState(() => laDay(new Date()));
   const [from, setFrom] = useState(() => laDay(new Date(Date.now() - 29 * 86_400_000)));
   const [to, setTo] = useState(today);
@@ -55,7 +57,7 @@ export function PostPerformancePage() {
     { title: t("发布时间"), dataIndex: "publishedAt", render: time },
     { title: "utm_content", dataIndex: "utmContent" },
     { title: t("券码"), dataIndex: "couponCode", render: (c?: string | null) => c ?? "-" },
-    ...metricColumns<PerfVariant>(),
+    ...metricColumns<PerfVariant>(sym),
   ];
   return (
     <Card title={t("帖子效果")} extra={<Button onClick={() => navigate("/growth/posts")}>{t("返回社媒帖子")}</Button>}>
@@ -123,7 +125,7 @@ export function PostPerformancePage() {
             },
             { title: t("状态"), dataIndex: "status", render: (s: string) => <Tag color={statusColor(s)}>{statusLabel(s)}</Tag> },
             { title: t("活动"), dataIndex: "campaignCode", render: (c?: string | null) => c ?? "-" },
-            ...metricColumns<PerfPost>(),
+            ...metricColumns<PerfPost>(sym),
           ]}
         />
       </Space>

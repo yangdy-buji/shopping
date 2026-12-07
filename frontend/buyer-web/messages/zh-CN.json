@@ -1543,6 +1543,8 @@
     "ordersView": {
       "yourOrders": "我的订单",
       "noOrdersYet": "还没有订单",
+      "showMoreOrders": "查看更多订单",
+      "showMoreFailed": "没能加载更多订单，请重试。",
       "order": "订单 {parentOrderNo}",
       "viewDetails": "查看详情",
       "payNow": "立即付款",

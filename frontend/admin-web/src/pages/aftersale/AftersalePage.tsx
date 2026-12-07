@@ -1,3 +1,4 @@
+import { siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import {
@@ -147,6 +148,7 @@ export function AftersalePage() {
 
 function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClose: () => void }) {
   const { message } = App.useApp();
+  const currency = siteCurrency(useChinaSite());
   const qc = useQueryClient();
   const detail = useQuery({ queryKey: ["aftersale", aftersaleNo], queryFn: () => aftersaleAdminApi.detail(aftersaleNo) });
   const [panel, setPanel] = useState<"approve" | "reject" | "negotiate" | "inspect" | "redo">();
@@ -251,7 +253,7 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
           {panel === "approve" && <ApprovePanel detail={d} onSubmit={(p) => done(p, t("已同意"))} />}
           {panel === "redo" && <ReasonPanel label={t("返工说明")} onSubmit={(v) => done(aftersaleAdminApi.redoService(aftersaleNo, v), t("已安排返工"))} />}
           {panel === "reject" && <ReasonPanel label={t("拒绝理由")} onSubmit={(v) => done(aftersaleAdminApi.reject(aftersaleNo, v), t("已拒绝"))} />}
-          {panel === "negotiate" && <NegotiatePanel onSubmit={(m, internal, amount) => done(aftersaleAdminApi.negotiate(aftersaleNo, m, internal, amount), t("已发送"))} />}
+          {panel === "negotiate" && <NegotiatePanel onSubmit={(m, internal, amount) => done(aftersaleAdminApi.negotiate(aftersaleNo, m, internal, amount, currency), t("已发送"))} />}
           {panel === "inspect" && <InspectPanel detail={d} onSubmit={(p) => done(p, t("已验收"))} />}
           <Card size="small" title={t("时间线")}>
             <Timeline
@@ -292,6 +294,7 @@ function EvidenceLinks({ urls }: { urls?: string[] | null }) {
 
 /** 审核：按行同意金额与追加退运费，提交前试算四层上限与拆分。 */
 function ApprovePanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit: (p: Promise<unknown>) => void }) {
+  const currency = siteCurrency(useChinaSite());
   const no = detail.summary?.aftersaleNo ?? "";
   const goods = (detail.items ?? []).filter((i) => i.itemType !== "GIFT");
   const [amounts, setAmounts] = useState<Record<string, string>>(
@@ -356,7 +359,7 @@ function ApprovePanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit: (p: P
           </Descriptions>
         )}
         <Space>
-          {!isReship && <Button onClick={async () => setPreview(await aftersaleAdminApi.preview(no, items, freight))}>{t("试算")}</Button>}
+          {!isReship && <Button onClick={async () => setPreview(await aftersaleAdminApi.preview(no, items, freight, currency))}>{t("试算")}</Button>}
           <Button
             type="primary"
             onClick={() =>
@@ -366,6 +369,7 @@ function ApprovePanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit: (p: P
                   freight,
                   returnMethod: isReturn ? returnMethod : undefined,
                   reshipWithReturn: withReturn,
+                  currency,
                 }),
               )
             }
@@ -411,6 +415,7 @@ function NegotiatePanel({ onSubmit }: { onSubmit: (m: string, internal: boolean,
 
 /** 验收：成色分级、可二次销售的行（其余计残次）、按行调低金额、赠品是否退回。 */
 function InspectPanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit: (p: Promise<unknown>) => void }) {
+  const currency = siteCurrency(useChinaSite());
   const no = detail.summary?.aftersaleNo ?? "";
   const goods = (detail.items ?? []).filter((i) => i.itemType !== "GIFT");
   const [result, setResult] = useState("RESELLABLE");
@@ -459,6 +464,7 @@ function InspectPanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit: (p: P
                 remark: remark || undefined,
                 restockItemIds: result === "MISMATCH" ? [] : restock,
                 giftReturned: gifts,
+                currency,
                 lowered: Object.entries(lowered)
                   .filter(([, v]) => v)
                   .map(([itemId, amount]) => ({ itemId, amount })),

@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, Card, Empty, Input, Radio, Space, Table, Tabs, Tag, Tooltip, Typography, theme } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { t } from "../../i18n";
+import i18n, { t } from "../../i18n";
+import { currencySymbol, useChinaSite } from "../../site";
 import { laToday, shiftDay } from "../settlement/FinanceReportsPage";
 import { analyticsApi, type ChannelRow, type DailyPoint, type Level, type Model, type SelfReportedRow } from "./analyticsApi";
 
@@ -58,7 +59,7 @@ function useWidth(fallback: number) {
   return [ref, width] as const;
 }
 
-/** 每日销售额折线（内联 SVG，不引图表库）：宽度随卡片自适应，左侧 Y 轴刻度（美元）；每个点带标题，读屏与悬停可读。 */
+/** 每日销售额折线（内联 SVG，不引图表库）：宽度随卡片自适应，左侧 Y 轴刻度（站点币种）；每个点带标题，读屏与悬停可读。 */
 export function RevenueLine({ points }: { points: DailyPoint[] }) {
   const { token } = theme.useToken();
   const [ref, w] = useWidth(640);
@@ -74,7 +75,8 @@ export function RevenueLine({ points }: { points: DailyPoint[] }) {
   const x = (i: number) => left + (points.length <= 1 ? 0 : (i * (w - left - right)) / (points.length - 1));
   const y = (v: number) => h - bottom - (v / max) * (h - top - bottom);
   const path = values.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const money = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  const sym = currencySymbol(useChinaSite());
+  const money = (v: number) => `${sym}${v.toLocaleString(i18n.language, { maximumFractionDigits: 2 })}`;
   return (
     <div ref={ref} style={{ width: "100%" }}>
       <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={t("每日销售额")} style={{ display: "block" }}>
@@ -89,7 +91,7 @@ export function RevenueLine({ points }: { points: DailyPoint[] }) {
         <path d={path} fill="none" stroke={token.colorPrimary} strokeWidth={2} />
         {points.map((p, i) => (
           <circle key={p.date} cx={x(i)} cy={y(values[i])} r={3} fill={token.colorPrimary}>
-            <title>{`${p.date} · $${p.revenue ?? "0"} · ${t("订单")} ${num(p.orders)}`}</title>
+            <title>{`${p.date} · ${sym}${p.revenue ?? "0"} · ${t("订单")} ${num(p.orders)}`}</title>
           </circle>
         ))}
         {points.length > 0 && (

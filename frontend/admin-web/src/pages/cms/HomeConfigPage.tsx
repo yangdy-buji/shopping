@@ -1,3 +1,4 @@
+import { moneyText } from "../../site";
 import { ArrowDownOutlined, ArrowUpOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
@@ -225,7 +226,7 @@ export function HomeConfigPage() {
                     <Typography.Text type="secondary">
                       {f.banners?.map((b) => b.alt).join("、")}
                       {f.categoryNames?.join("、")}
-                      {f.items?.map((it) => `${it.title}${it.minPrice ? ` $${it.minPrice.amount}` : ""}`).join("、")}
+                      {f.items?.map((it) => `${it.title}${it.minPrice?.amount ? ` ${moneyText(it.minPrice)}` : ""}`).join("、")}
                     </Typography.Text>
                   }
                 />

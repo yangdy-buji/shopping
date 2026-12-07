@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { accountApi, type AddressResponse } from "@/lib/account";
-import { tradeApi, type AddressChangePreview } from "@/lib/trade";
+import { SITE_CURRENCY, tradeApi, type AddressChangePreview } from "@/lib/trade";
 import { MoneyText } from "./parts";
 import { useTranslations, useLocale } from "next-intl";
 import type { Translator } from "@/i18n/types";
@@ -109,7 +109,7 @@ export function AddressChangePanel({
       challenge.reset();
       const refund = r.refundAmount?.amount && r.refundAmount.amount !== "0.00" ? r.refundAmount : null;
       onDone(
-        refund ? t("updatedWithRefund", { amount: formatMoney({ amount: refund.amount ?? "0", currency: refund.currency ?? "USD" }, locale) }) : t("updated"),
+        refund ? t("updatedWithRefund", { amount: formatMoney({ amount: refund.amount ?? "0", currency: refund.currency ?? SITE_CURRENCY }, locale) }) : t("updated"),
       );
     } catch (e) {
       key.current = newIdempotencyKey();
