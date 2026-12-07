@@ -1,3 +1,4 @@
+import { siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
 import { useState } from "react";
@@ -12,7 +13,7 @@ import {
   promotionApi,
   toIso,
   toLocal,
-  usd,
+  toMoney,
   type PromotionItem,
   type PromotionRequest,
   type Stats,
@@ -33,16 +34,17 @@ type FormValues = {
   tagCodes?: string[];
 };
 
-/** 表单 → 接口请求（金额字符串、时间转 ISO）。 */
-export function toPromotionRequest(v: FormValues): PromotionRequest {
+/** 表单 → 接口请求（金额字符串、时间转 ISO）；金额币种按站点（china 缺省美国站，同运费模板 toRules）。 */
+export function toPromotionRequest(v: FormValues, china = false): PromotionRequest {
+  const money = (amount?: string | null) => toMoney(amount, siteCurrency(china));
   return {
     type: v.type,
     name: v.name,
-    tiers: v.type === "ORDER_THRESHOLD" ? (v.tiers ?? []).map((t) => ({ threshold: usd(t.threshold), discount: usd(t.discount) })) : undefined,
-    freeShippingThreshold: v.type === "FREE_SHIPPING" ? usd(v.freeShippingThreshold ?? "0") : undefined,
+    tiers: v.type === "ORDER_THRESHOLD" ? (v.tiers ?? []).map((t) => ({ threshold: money(t.threshold), discount: money(t.discount) })) : undefined,
+    freeShippingThreshold: v.type === "FREE_SHIPPING" ? money(v.freeShippingThreshold ?? "0") : undefined,
     startAt: toIso(v.startAt),
     endAt: toIso(v.endAt),
-    budget: usd(v.budget),
+    budget: money(v.budget),
     bearer: v.bearer,
     includeSalePrice: v.includeSalePrice !== false,
     // 标签圈品（ScopeRule.tagCodes，专题“模型扩展与打标”§6）；不选不限范围
@@ -164,6 +166,7 @@ function PromotionsTab({ creating, onCreated }: CreateProps) {
 }
 
 function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem; onClose: () => void; onSaved: () => void }) {
+  const china = useChinaSite();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
   const [saving, setSaving] = useState(false);
@@ -173,7 +176,7 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
     if (!v) return;
     setSaving(true);
     try {
-      await promotionApi.savePromotion(toPromotionRequest(v), initial?.id);
+      await promotionApi.savePromotion(toPromotionRequest(v, china), initial?.id);
       message.success(tr("已保存"));
       onSaved();
     } catch (e) {

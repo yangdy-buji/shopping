@@ -1,3 +1,4 @@
+import { moneyText } from "../../site";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaffSession } from "../../session";
 import { Button, Card, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tabs, Tag, Timeline, message } from "antd";
@@ -19,13 +20,11 @@ export const ORDER_STATUS: Record<string, { label: string; color: string }> = {
   CLOSED: { label: tr("已关闭"), color: "default" },
 };
 
-function money(m?: { amount?: string; currency?: string }) {
-  return m?.amount ? `$${m.amount}` : "—";
-}
+const money = (m?: { amount?: string; currency?: string }) => moneyText(m);
 
 /** 优惠类金额（接口为正数）：显示为减项。 */
 function minus(m?: { amount?: string; currency?: string }) {
-  return m?.amount ? `-$${m.amount}` : "—";
+  return m?.amount ? `-${moneyText(m)}` : "—";
 }
 
 /**

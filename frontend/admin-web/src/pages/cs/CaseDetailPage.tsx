@@ -1,3 +1,4 @@
+import { siteCurrency, useChinaSite } from "../../site";
 import { newIdempotencyKey, randomUuid } from "@yuanyuan/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Radio, Row, Select, Space, Table, Tag, Timeline } from "antd";
@@ -347,6 +348,7 @@ function LinkModal({ caseNo, onClose, onDone }: { caseNo: string; onClose: () =>
 
 /** 安抚赔付：金额按阈值自动通过（≤ $20）或进入审批；默认平台承担、赔付券。requestId 由前端生成作为幂等键。 */
 export function CompensateModal({ detail, onClose, onDone }: { detail: CaseDetail; onClose: () => void; onDone: () => void }) {
+  const currency = siteCurrency(useChinaSite());
   const { message } = App.useApp();
   const [form] = Form.useForm<{ amount: string; payoutMethod: string; reason: string }>();
   const [requestId] = useState(() => randomUuid());
@@ -363,7 +365,7 @@ export function CompensateModal({ detail, onClose, onDone }: { detail: CaseDetai
             caseNo: detail.summary?.caseNo,
             type: "GOODWILL",
             bearer: "PLATFORM",
-            amount: { amount: v.amount, currency: "USD" },
+            amount: { amount: v.amount, currency },
             payoutMethod: v.payoutMethod,
             reason: v.reason,
           });

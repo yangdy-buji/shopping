@@ -1,14 +1,14 @@
+import { siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
-import { manualSupplyApi, type ManualPo, type ManualShipTo, type ManualTab, supplyApi } from "./supplyApi";
+import { manualSupplyApi, money, type ManualPo, type ManualShipTo, type ManualTab, supplyApi } from "./supplyApi";
 import { FeatureOffNotice, useFlagsOff } from "../../featureFlags";
 import { t } from "../../i18n";
 
 const REJECT_REASONS = ["OUT_OF_STOCK", "PRODUCT_DELISTED", "PRICE_CHANGED", "ADDRESS_UNREACHABLE", "OTHER"];
 
-const money = (m?: { amount?: string; currency?: string } | null) => (m?.amount ? `$${m.amount}` : "-");
 const time = (s?: string | null) => (s ? new Date(s).toLocaleString() : "-");
 
 type Dialog = { kind: "accept" | "ship" | "reject"; po: ManualPo } | null;
@@ -74,6 +74,7 @@ function StockDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
  */
 export function ManualOrdersPage() {
   const { message } = App.useApp();
+  const china = useChinaSite();
   const qc = useQueryClient();
   const [tab, setTab] = useState<ManualTab>("AWAITING_ACCEPT");
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -122,7 +123,10 @@ export function ManualOrdersPage() {
         () =>
           manualSupplyApi.accept(poNo, {
             extOrderId: v.extOrderId || undefined,
-            actualTotal: v.actualTotal ? { amount: String(v.actualTotal), currency: "USD" } : undefined,
+            // 实付成本沿用采购单预期成本的币种；采购单没带时用站点币种
+            actualTotal: v.actualTotal
+              ? { amount: String(v.actualTotal), currency: dialog.po.expectedTotal?.currency ?? siteCurrency(china) }
+              : undefined,
           }),
         t("已接单"),
       );

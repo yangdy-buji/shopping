@@ -1,3 +1,4 @@
+import { currencySymbol, siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Table, Tag } from "antd";
@@ -34,6 +35,10 @@ const hintText = (r?: PriceChangeResult) =>
 /** 按 offer 查看当前价、有效价、划线价与价格行；改价、限时价、MSRP 提交与核验、改价日志、划线价证据。 */
 export function OfferPricePanel() {
   const { message } = App.useApp();
+  // 站点币种（中国站人民币）：改价与 MSRP 提交的币种、输入框前缀
+  const china = useChinaSite();
+  const currency = siteCurrency(china);
+  const sym = currencySymbol(china);
   const qc = useQueryClient();
   // 从商品列表的“价格”链接进来（/prices?offerId=…）时直接查询该商品（变更 iteration-5 #777）
   const [params] = useSearchParams();
@@ -79,7 +84,7 @@ export function OfferPricePanel() {
 
   const change = async (type: PriceType, amount: string, startAt?: string, endAt?: string, reason?: string) => {
     try {
-      handleResult(await priceApi.change(offerId!, type, amount, startAt, endAt, reason));
+      handleResult(await priceApi.change(offerId!, type, { amount, currency }, startAt, endAt, reason));
     } catch (e) {
       message.error(errorText(e, tr("保存失败")));
     }
@@ -156,7 +161,7 @@ export function OfferPricePanel() {
           <Space wrap align="start">
             <Form name="regular" layout="inline" aria-label={tr("改价")} onFinish={(v: { amount: string; startAt?: string; reason?: string }) => change("REGULAR", v.amount, toIso(v.startAt), undefined, v.reason)}>
               <Form.Item label={tr("标准售价")} name="amount" rules={[{ required: true }]}>
-                <Input prefix="$" style={{ width: 120 }} />
+                <Input prefix={sym} style={{ width: 120 }} />
               </Form.Item>
               <Form.Item label={tr("生效时间")} name="startAt" tooltip={tr("留空为立即生效")}>
                 <Input type="datetime-local" aria-label={tr("生效时间")} />
@@ -169,7 +174,7 @@ export function OfferPricePanel() {
           </Space>
           <Form name="sale" layout="inline" aria-label={tr("限时价")} onFinish={(v: { amount: string; startAt: string; endAt: string }) => change("SALE", v.amount, toIso(v.startAt), toIso(v.endAt))}>
             <Form.Item label={tr("限时价")} name="amount" rules={[{ required: true }]}>
-              <Input prefix="$" style={{ width: 120 }} />
+              <Input prefix={sym} style={{ width: 120 }} />
             </Form.Item>
             <Form.Item label={tr("开始")} name="startAt" rules={[{ required: true }]}>
               <Input type="datetime-local" aria-label={tr("开始")} />
@@ -183,10 +188,10 @@ export function OfferPricePanel() {
             name="msrp"
             layout="inline"
             aria-label="MSRP"
-            onFinish={(v: { amount: string; evidenceRef: string }) => run(() => priceApi.submitMsrp(offerId!, v.amount, v.evidenceRef), tr("已提交，待核验"))}
+            onFinish={(v: { amount: string; evidenceRef: string }) => run(() => priceApi.submitMsrp(offerId!, { amount: v.amount, currency }, v.evidenceRef), tr("已提交，待核验"))}
           >
             <Form.Item label="MSRP" name="amount" rules={[{ required: true }]}>
-              <Input prefix="$" style={{ width: 120 }} />
+              <Input prefix={sym} style={{ width: 120 }} />
             </Form.Item>
             <Form.Item label={tr("依据")} name="evidenceRef" rules={[{ required: true }]} tooltip={tr("厂商价目表、包装印刷与主流零售商在售链接；也可上传 PDF 或图片")}>
               <Input style={{ width: 280 }} placeholder={tr("说明、链接或上传的文件")} />

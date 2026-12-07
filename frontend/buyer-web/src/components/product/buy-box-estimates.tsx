@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { money } from "@/lib/product";
 import { tradeApi, type DeliveryEstimate, type PriceEstimate, type PurchaseLimit } from "@/lib/trade";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { DEFAULT_LOCALE } from "@/i18n/config";
 import type { Translator } from "@/i18n/types";
 import { useSiteCountry } from "@/components/site/site-params";
 
@@ -171,6 +172,7 @@ function ZipDeliveryEstimate({ offerId, quantity = 1 }: { offerId: string; quant
 
 export function DeliveryLine({ result }: { result: DeliveryEstimate }) {
   const tr = useTranslations("product.buyBoxEstimates");
+  const locale = useLocale();
   if (result.shippable === false) return null;
   if (!result.deliverable) {
     return (
@@ -181,15 +183,15 @@ export function DeliveryLine({ result }: { result: DeliveryEstimate }) {
   }
   if (!result.earliest || !result.latest) return null;
   return (
-    <p role="status">{tr.rich("arrives", { strong: () => <strong>{range(result.earliest!, result.latest!)}</strong> })}
+    <p role="status">{tr.rich("arrives", { strong: () => <strong>{range(result.earliest!, result.latest!, locale)}</strong> })}
       {result.beforeCutoff ? tr("ifYouOrderToday") : ""}
     </p>
   );
 }
 
 /** 送达窗口文案：同一天显示一个日期，否则 “Nov 6 – Nov 8”。日期为收货地业务日（yyyy-MM-dd），按 UTC 解析避免时区偏移。 */
-export function range(from: string, to: string): string {
+export function range(from: string, to: string, locale: string = DEFAULT_LOCALE): string {
   const fmt = (d: string) =>
-    new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+    new Date(`${d}T00:00:00Z`).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   return from === to ? fmt(from) : `${fmt(from)} – ${fmt(to)}`;
 }

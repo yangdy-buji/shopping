@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { inboxApi, safeLink, type InboxPage } from "@/lib/inbox";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDateTime } from "@/lib/format";
 
 /**
  * 消息中心（买家端 #23；一期收尾 A3）：订单、物流、售后、券到期与客服回复的站内信，新到旧；可只看未读、单条已读（打开时）与全部已读。
@@ -13,6 +14,7 @@ import { useTranslations } from "next-intl";
  */
 export function MessageCenter() {
   const t = useTranslations("account.messageCenter");
+  const locale = useLocale();
   const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [data, setData] = useState<InboxPage | null>(null);
@@ -70,7 +72,7 @@ export function MessageCenter() {
                     {m.title}
                   </p>
                   <time className="text-xs text-ink-muted" dateTime={m.createdAt}>
-                    {m.createdAt ? new Date(m.createdAt).toLocaleString("en-US") : ""}
+                    {formatDateTime(m.createdAt, locale)}
                   </time>
                 </div>
                 <p className="text-sm">{m.body}</p>

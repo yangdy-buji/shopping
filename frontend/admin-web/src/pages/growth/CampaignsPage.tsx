@@ -1,3 +1,4 @@
+import { currencySymbol, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, InputNumber, Modal, Select, Space, Table, Tag } from "antd";
@@ -14,6 +15,7 @@ type FormValues = { code: string; name: string; budget?: number | null; status: 
  * 券规则（渠道券码）在 G4 接入。
  */
 export function CampaignsPage() {
+  const sym = currencySymbol(useChinaSite());
   const qc = useQueryClient();
   const { message } = App.useApp();
   const { data: session } = useStaffSession();
@@ -71,7 +73,7 @@ export function CampaignsPage() {
           columns={[
             { title: t("编码（utm_campaign）"), dataIndex: "code" },
             { title: t("名称"), dataIndex: "name" },
-            { title: t("预算"), dataIndex: "budget", render: (b?: number) => (b == null ? "-" : `$${b}`) },
+            { title: t("预算"), dataIndex: "budget", render: (b?: number) => (b == null ? "-" : `${sym}${b}`) },
             {
               title: t("状态"),
               dataIndex: "status",

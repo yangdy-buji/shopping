@@ -1,3 +1,4 @@
+import { moneyText } from "../../site";
 import { newIdempotencyKey, request, type AdminComponents } from "@yuanyuan/api-client";
 import { t } from "../../i18n";
 
@@ -19,7 +20,8 @@ export interface ItemAmountInput {
   amount: string;
 }
 
-const money = (amount: string): AfsMoney => ({ amount, currency: "USD" });
+/** 员工录入的金额 → 金额对象；币种由页面按站点币种给（siteCurrency，中国站人民币）。 */
+const money = (amount: string, currency: string): AfsMoney => ({ amount, currency });
 
 /** 售后异常队列接口（员工以自营商家视角；写操作带 Idempotency-Key）。 */
 export const aftersaleAdminApi = {
@@ -28,36 +30,36 @@ export const aftersaleAdminApi = {
       `${base}?queue=${encodeURIComponent(queue)}&page=${page}&size=20${keyword ? `&keyword=${encodeURIComponent(keyword)}` : ""}`,
     ),
   detail: (no: string) => request<AfsDetail>(`${base}/${encodeURIComponent(no)}`),
-  preview: (no: string, items: ItemAmountInput[], freight?: string) =>
+  preview: (no: string, items: ItemAmountInput[], freight: string | undefined, currency: string) =>
     request<AfsPreview>(`${base}/${encodeURIComponent(no)}/refund-preview`, {
       method: "POST",
       body: {
-        approvedItems: items.map((i) => ({ itemId: i.itemId, amount: money(i.amount) })),
-        refundFreight: freight ? money(freight) : undefined,
+        approvedItems: items.map((i) => ({ itemId: i.itemId, amount: money(i.amount, currency) })),
+        refundFreight: freight ? money(freight, currency) : undefined,
       },
     }),
-  approve: (no: string, body: { items: ItemAmountInput[]; freight?: string; returnMethod?: string; reshipWithReturn?: boolean }) =>
+  approve: (no: string, body: { items: ItemAmountInput[]; freight?: string; returnMethod?: string; reshipWithReturn?: boolean; currency: string }) =>
     request<AfsResult>(`${base}/${encodeURIComponent(no)}/approve`, {
       method: "POST",
       idempotencyKey: newIdempotencyKey(),
       body: {
-        approvedItems: body.items.length ? body.items.map((i) => ({ itemId: i.itemId, amount: money(i.amount) })) : undefined,
-        refundFreight: body.freight ? money(body.freight) : undefined,
+        approvedItems: body.items.length ? body.items.map((i) => ({ itemId: i.itemId, amount: money(i.amount, body.currency) })) : undefined,
+        refundFreight: body.freight ? money(body.freight, body.currency) : undefined,
         returnMethod: body.returnMethod,
         reshipWithReturn: body.reshipWithReturn,
       },
     }),
   reject: (no: string, reason: string) =>
     request<AfsResult>(`${base}/${encodeURIComponent(no)}/reject`, { method: "POST", idempotencyKey: newIdempotencyKey(), body: { reason } }),
-  negotiate: (no: string, message: string, internalNote: boolean, proposed?: string) =>
+  negotiate: (no: string, message: string, internalNote: boolean, proposed: string | undefined, currency: string) =>
     request<AfsResult>(`${base}/${encodeURIComponent(no)}/negotiate`, {
       method: "POST",
       idempotencyKey: newIdempotencyKey(),
-      body: { message, internalNote, proposedAmount: proposed ? money(proposed) : undefined },
+      body: { message, internalNote, proposedAmount: proposed ? money(proposed, currency) : undefined },
     }),
   inspect: (
     no: string,
-    body: { result: string; remark?: string; restockItemIds: string[]; giftReturned: Record<string, boolean>; lowered: ItemAmountInput[] },
+    body: { result: string; remark?: string; restockItemIds: string[]; giftReturned: Record<string, boolean>; lowered: ItemAmountInput[]; currency: string },
   ) =>
     request<AfsResult>(`${base}/${encodeURIComponent(no)}/inspect`, {
       method: "POST",
@@ -67,7 +69,7 @@ export const aftersaleAdminApi = {
         remark: body.remark,
         restockItemIds: body.restockItemIds,
         giftReturned: body.giftReturned,
-        inspectedAmounts: Object.fromEntries(body.lowered.map((l) => [l.itemId, money(l.amount)])),
+        inspectedAmounts: Object.fromEntries(body.lowered.map((l) => [l.itemId, money(l.amount, body.currency)])),
       },
     }),
   redoService: (no: string, reason: string) =>
@@ -331,6 +333,4 @@ export const FORCE_REVIEW_STATUS: Record<string, { label: string; color: string 
   AUTO_APPROVED: { label: t("未超阈值自动执行"), color: "default" },
 };
 
-export function fmt(m?: { amount?: string } | null) {
-  return m?.amount ? `$${m.amount}` : "—";
-}
+export const fmt = (m?: { amount?: string; currency?: string } | null) => moneyText(m);

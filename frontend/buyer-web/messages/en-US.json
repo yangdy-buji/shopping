@@ -1543,6 +1543,8 @@
     "ordersView": {
       "yourOrders": "Your orders",
       "noOrdersYet": "No orders yet",
+      "showMoreOrders": "Show more orders",
+      "showMoreFailed": "We couldn't load more orders. Please try again.",
       "order": "Order {parentOrderNo}",
       "viewDetails": "View details",
       "payNow": "Pay now",

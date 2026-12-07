@@ -1,3 +1,4 @@
+import { siteCurrency, useChinaSite } from "../../site";
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage, newIdempotencyKey, request } from "@yuanyuan/api-client";
 import { App, Button, Card, Col, Form, Input, Row, Select, Space, Switch, Table, Tabs, TreeSelect } from "antd";
@@ -38,7 +39,7 @@ const TAGS = { mode: "tags" as const, open: false, tokenSeparators: [",", "，"]
  * 新建服务商品：产品（type = SERVICE + serviceSpec）→ 服务 offer → 内容审核 → 设价，走既有接口，每一步按各自权限校验（迭代 6 切片 6A）。
  * 上架后在“商品搭配”里绑定到主商品；服务 offer 不能单独购买、不进搜索。
  */
-export async function createServiceOffer(v: CreateService): Promise<string> {
+export async function createServiceOffer(v: CreateService, china = false): Promise<string> {
   const family = await request<{ id: string }>("/api/admin/v1/product-library/families", {
     method: "POST",
     body: { categoryId: v.categoryId, brandId: v.brandId, name: v.title, variantAttrIds: [] },
@@ -84,7 +85,7 @@ export async function createServiceOffer(v: CreateService): Promise<string> {
     body: {
       requestId: newIdempotencyKey(),
       reason: "service offer",
-      items: [{ offerId: offer.offerId, type: "REGULAR", amount: { amount: v.price, currency: "USD" } }],
+      items: [{ offerId: offer.offerId, type: "REGULAR", amount: { amount: v.price, currency: siteCurrency(china) } }],
     },
   });
   return offer.offerId;
@@ -133,6 +134,7 @@ function BrandField({ value, onChange }: FieldProps) {
 /** 服务商品配置：新建服务、主商品搭配（offer_service）、仓库到仓提货能力。 */
 export function ServiceCatalogPage() {
   const { message } = App.useApp();
+  const china = useChinaSite();
   const [form] = Form.useForm<CreateService>();
   const [created, setCreated] = useState<string | null>(null);
   const [offerId, setOfferId] = useState("");
@@ -175,7 +177,7 @@ export function ServiceCatalogPage() {
                 initialValues={{ kind: "INSTALL", completedServiceRefund: "SELLER_FAULT" }}
                 onFinish={(v) =>
                   run(async () => {
-                    setCreated(await createServiceOffer(v));
+                    setCreated(await createServiceOffer(v, china));
                     message.success(tr("已创建"));
                   })
                 }

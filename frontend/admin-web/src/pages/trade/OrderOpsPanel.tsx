@@ -1,3 +1,4 @@
+import { moneyText, siteCurrency, useChinaSite } from "../../site";
 import { useQueryClient } from "@tanstack/react-query";
 import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
 import { Alert, App, Button, Descriptions, Form, Input, InputNumber, Modal, Space, Tooltip } from "antd";
@@ -142,6 +143,7 @@ function AddressModal({
   onDone: (refund?: string) => Promise<void>;
 }) {
   const { message } = App.useApp();
+  const currency = siteCurrency(useChinaSite());
   const [form] = Form.useForm<ReceiverInput & { reason: string }>();
   const [preview, setPreview] = useState<AddressChangePreview>();
   const [busy, setBusy] = useState(false);
@@ -233,7 +235,7 @@ function AddressModal({
       )}
       {preview?.modifiable && (
         <Descriptions size="small" column={1} style={{ marginTop: 12 }} aria-label={t("试算结果")}>
-          <Descriptions.Item label={t("应退差额")}>${preview.refundAmount?.amount ?? "0.00"}</Descriptions.Item>
+          <Descriptions.Item label={t("应退差额")}>{moneyText({ amount: preview.refundAmount?.amount ?? "0.00", currency: preview.refundAmount?.currency }, "—", currency)}</Descriptions.Item>
           <Descriptions.Item label={t("新的预计送达")}>{preview.newLatestDelivery ?? t("不变")}</Descriptions.Item>
           <Descriptions.Item label={t("剩余可改次数")}>{preview.remainingChanges}</Descriptions.Item>
         </Descriptions>

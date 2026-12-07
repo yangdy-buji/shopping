@@ -1,3 +1,4 @@
+import { moneyText } from "../../site";
 import { newIdempotencyKey, request, type AdminComponents, type Money } from "@yuanyuan/api-client";
 import { t } from "../../i18n";
 
@@ -15,22 +16,22 @@ export type PriceStrikeEvidence = S["PriceStrikeEvidenceResponse"];
 export type PriceType = "REGULAR" | "SALE" | "COST";
 
 const base = "/api/admin/v1/prices";
-const usd = (amount: string): Money => ({ amount, currency: "USD" });
 
 /** 价格管理与价格治理接口（员工以自营商家视角）。改价的 requestId 每次提交新生成，是后端幂等键。 */
 export const priceApi = {
   offer: (offerId: string) => request<PriceOfferOverview>(`${base}/offers/${encodeURIComponent(offerId)}`),
   logs: (offerId: string, page: number, size = 20) =>
     request<S["PageResultPriceLogItem"]>(`${base}/offers/${encodeURIComponent(offerId)}/logs?page=${page}&size=${size}`),
-  change: (offerId: string, type: PriceType, amount: string, startAt?: string, endAt?: string, reason?: string) =>
+  /** 改价：amount 为金额对象，币种由页面按站点币种给（siteCurrency，中国站人民币）。 */
+  change: (offerId: string, type: PriceType, amount: Money, startAt?: string, endAt?: string, reason?: string) =>
     request<PriceChangeResult>(`${base}/changes`, {
       method: "POST",
-      body: { requestId: newIdempotencyKey(), reason, items: [{ offerId, type, amount: usd(amount), startAt, endAt }] },
+      body: { requestId: newIdempotencyKey(), reason, items: [{ offerId, type, amount, startAt, endAt }] },
     }),
   confirm: (requestId: string) => request<PriceChangeResult>(`${base}/changes/${encodeURIComponent(requestId)}/confirm`, { method: "POST" }),
   cancelSale: (priceId: string) => request<void>(`${base}/sales/${priceId}/cancel`, { method: "POST" }),
-  submitMsrp: (offerId: string, amount: string, evidenceRef: string) =>
-    request<S["PriceIdResponse"]>(`${base}/msrp`, { method: "POST", body: { offerId, amount: usd(amount), evidenceRef } }),
+  submitMsrp: (offerId: string, amount: Money, evidenceRef: string) =>
+    request<S["PriceIdResponse"]>(`${base}/msrp`, { method: "POST", body: { offerId, amount, evidenceRef } }),
   /** MSRP 依据文件：预签名 PUT 上传到私有前缀，返回填进 evidenceRef 的文件键（变更 iteration-5 #542）。 */
   uploadMsrpEvidence: async (offerId: string, file: File): Promise<string> => {
     const t = await request<S["PriceMsrpEvidenceTicket"]>(`${base}/msrp/evidence-uploads`, {
@@ -85,9 +86,7 @@ export const priceReasonText = (v?: string | null) => (!v ? "—" : (SYSTEM_PRIC
 
 export const STRIKE_LABEL: Record<string, string> = { WAS_PRICE: t("Was（前期价）"), MSRP: "MSRP", NONE: t("不展示") };
 
-export function money(m?: { amount?: string } | null): string {
-  return m?.amount ? `$${m.amount}` : "—";
-}
+export const money = (m?: { amount?: string; currency?: string } | null): string => moneyText(m);
 
 export function time(v?: string | null): string {
   return v ? new Date(v).toLocaleString("zh-CN") : "—";

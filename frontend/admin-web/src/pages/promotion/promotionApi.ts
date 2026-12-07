@@ -1,3 +1,4 @@
+import { moneyText } from "../../site";
 import { type AdminComponents, errorMessage, newIdempotencyKey, request } from "@yuanyuan/api-client";
 import { qs } from "../../api";
 import { t as tr } from "../../i18n";
@@ -81,13 +82,17 @@ export const COUPON_SOURCE: Record<string, string> = {
 };
 export const CODE_STATUS: Record<string, string> = { ACTIVE: tr("可用"), DISABLED: tr("已停用"), EXHAUSTED: tr("已兑完") };
 
-export function usd(amount?: string | null): Money | undefined {
-  return amount && amount.trim() !== "" ? { amount: amount.trim(), currency: "USD" } : undefined;
+/** 表单金额 → 金额对象（空串为 undefined）；币种由页面按站点币种给（siteCurrency，中国站人民币）。 */
+export function toMoney(amount: string | null | undefined, currency: string): Money | undefined {
+  return amount && amount.trim() !== "" ? { amount: amount.trim(), currency } : undefined;
 }
 
-export function money(m?: Money | null): string {
-  return m?.amount ? `$${m.amount}` : "—";
+/** 美元金额：只为现有调用与测试保留，页面一律用 toMoney + 站点币种。 */
+export function usd(amount?: string | null): Money | undefined {
+  return toMoney(amount, "USD");
 }
+
+export const money = (m?: Money | null): string => moneyText(m);
 
 /** 满减阶梯 / 包邮门槛的一句话描述。 */
 export function describePromotion(p: PromotionItem): string {

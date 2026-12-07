@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { amount, track } from "@/lib/analytics";
 import { useSession } from "@/lib/session";
-import { children, data, findAction, messagesFor, qualifyingItemsHref, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PromoHintData } from "@/lib/trade";
+import { SITE_CURRENCY, children, data, findAction, messagesFor, qualifyingItemsHref, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PromoHintData } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
@@ -84,7 +84,7 @@ export function CartView() {
       const created = await tradeApi.createFromCart(ids);
       // 漏斗：结算页属于支付路由、不加载分析脚本，所以 begin_checkout 在购物车点“去结算”成功时记录（设计变更 iteration-4 #82）
       track("begin_checkout", {
-        currency: s.estimatedSubtotal?.currency ?? "USD",
+        currency: s.estimatedSubtotal?.currency ?? SITE_CURRENCY,
         value: amount(s.estimatedSubtotal?.amount),
         items: lines.map((l) => ({ item_id: l.offerId, price: amount(l.currentPrice?.amount), quantity: amount(l.quantity) })),
       });

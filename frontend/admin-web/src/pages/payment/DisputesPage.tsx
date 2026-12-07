@@ -1,3 +1,4 @@
+import { moneyText } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Col, Descriptions, Drawer, Form, Input, Popconfirm, Row, Select, Space, Table, Tabs, Tag, Typography } from "antd";
@@ -18,7 +19,7 @@ import { t } from "../../i18n";
 import { CARD_CHECK_FACT_KEYS, CardChecksTags, checksFromFacts } from "./CardChecksTags";
 
 type Money = { amount?: string; currency?: string } | undefined;
-const money = (m: Money) => (m?.amount ? `$${m.amount}` : "—");
+const money = (m: Money) => moneyText(m);
 const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
 const errorText = errorMessage;
 

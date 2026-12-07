@@ -11,7 +11,8 @@ import { notifyCartChanged } from "@/lib/trade";
 import { useSiteCountry } from "@/components/site/site-params";
 import { ProfileForm } from "./profile-form";
 import { SocialIdentities } from "./social-identities";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDateTime } from "@/lib/format";
 
 const CARD = "vs-card p-5";
 const CARD_TITLE = "text-lg font-bold";
@@ -21,6 +22,7 @@ const LINK = "inline-flex min-h-9 items-center font-medium text-brand-600 hover:
 /** 账号概览：资料（显示名）、地址、券、客服、消息、改邮箱 / 隐私选择 / 注销入口、登录设备列表与远程登出、登出全部设备。 */
 export function AccountOverview() {
   const t = useTranslations("account.accountOverview");
+  const locale = useLocale();
   const chinaSite = useSiteCountry() === "CN";
   const router = useRouter();
   const [sessions, setSessions] = useState<SessionItem[] | null>(null);
@@ -129,7 +131,7 @@ export function AccountOverview() {
                 <p className="font-medium">
                   {s.deviceLabel} {s.current && <span className="ml-2 text-xs text-ink-muted">{t("thisDevice")}</span>}
                 </p>
-                <p className="text-sm text-ink-muted">{t("signedIn")}{s.createdAt ? new Date(s.createdAt).toLocaleString("en-US") : ""}</p>
+                <p className="text-sm text-ink-muted">{t("signedIn")}{formatDateTime(s.createdAt, locale)}</p>
               </div>
               {!s.current && (
                 <Button variant="secondary" onClick={() => accountApi.revokeSession(s.sessionId!).then(load)}>{t("signOut")}</Button>

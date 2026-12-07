@@ -248,7 +248,7 @@ export async function getStoreFreeShipping(): Promise<StoreFreeShipping | null> 
 }
 
 /** 门槛金额的展示：整数美元不带分（“$75”），否则两位小数（“$74.50”）。 */
-export function freeShippingAmount(fs: StoreFreeShipping, locale = "en-US"): string {
+export function freeShippingAmount(fs: StoreFreeShipping, locale: string = DEFAULT_LOCALE): string {
   const whole = /^\d+(\.0{1,2})?$/.test(fs.threshold.amount);
   return new Intl.NumberFormat(locale, {
     style: "currency",

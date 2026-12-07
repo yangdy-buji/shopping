@@ -572,6 +572,54 @@ describe("Orders", () => {
     expect(await screen.findByText("No orders yet")).toBeTruthy();
   });
 
+  it("加载更多：接上下一页，同一父单合成一张卡片；到底后按钮消失；切换页签回到第一页（review H11）", async () => {
+    const card = (orderNo: string, parentOrderNo: string) => ({
+      orderNo, parentOrderNo, status: "COMPLETED", statusText: "Completed", lines: [], payAmount: { amount: "5.00", currency: "USD" }, actions: [],
+    });
+    serve(
+      // 路由后注册的优先：更具体的第 2 页放最后
+      { path: "/api/buyer/v1/orders?tab=SHIPPED", body: { items: [card("S9", "P9")], total: 1, page: 1, size: 20 } },
+      { path: "/api/buyer/v1/orders?tab=ALL", body: { items: [card("S1", "P1"), card("S20", "P20")], total: 22, page: 1, size: 20 } },
+      { path: "/api/buyer/v1/orders?tab=ALL&page=2", body: { items: [card("S21", "P20"), card("S22", "P22")], total: 22, page: 2, size: 20 } },
+    );
+    render(<OrdersView />);
+    expect(await screen.findByTestId("order-P1")).toBeTruthy();
+    expect(screen.queryByTestId("order-P22")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show more orders" }));
+    expect(await screen.findByTestId("order-P22")).toBeTruthy();
+    expect(calls.some((c) => c.path.includes("tab=ALL&page=2&size=20"))).toBe(true);
+    // 第一页的订单还在；被分页切开的父单 P20 只有一张卡片
+    expect(screen.getByTestId("order-P1")).toBeTruthy();
+    expect(screen.getAllByTestId("order-P20")).toHaveLength(1);
+    // 22 条都已加载：没有“加载更多”
+    expect(screen.queryByRole("button", { name: "Show more orders" })).toBeNull();
+    // 切换页签从第一页重新取
+    calls.length = 0;
+    fireEvent.click(screen.getByRole("tab", { name: "Shipped" }));
+    expect(await screen.findByTestId("order-P9")).toBeTruthy();
+    expect(calls.map((c) => c.path).filter((p) => p.includes("/orders?"))).toEqual(["/api/buyer/v1/orders?tab=SHIPPED&page=1&size=20"]);
+    expect(screen.queryByTestId("order-P22")).toBeNull();
+  });
+
+  it("只有一页时不显示加载更多；加载更多失败保留已加载的订单并提示", async () => {
+    serve({ path: "/api/buyer/v1/orders", body: cards });
+    const first = render(<OrdersView />);
+    expect(await screen.findByTestId("order-P1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show more orders" })).toBeNull();
+    first.unmount();
+
+    serve(
+      { path: "/api/buyer/v1/orders", body: { ...cards, total: 45 } },
+      { path: "/api/buyer/v1/orders?tab=ALL&page=2", status: 500, body: { code: "COMMON_INTERNAL", message: "Boom" } },
+    );
+    render(<OrdersView />);
+    expect(await screen.findByTestId("order-P1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show more orders" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Boom");
+    expect(screen.getByTestId("order-P1")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show more orders" })).toBeTruthy();
+  });
+
   it("详情：行上显示买家选的属性（变更 iteration-5 #432）", async () => {
     const detail = orderDetail();
     serve({ path: "/api/buyer/v1/orders/S1", body: { ...detail, lines: [{ ...detail.lines![0], extAttrs: { "plat.packing_slip": "GIFT" } }] } });

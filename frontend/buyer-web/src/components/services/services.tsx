@@ -16,7 +16,8 @@ import {
 } from "@/lib/services";
 import { data, type Action, type MoneyData, type PageComponent } from "@/lib/trade";
 import { MoneyText } from "@/components/trade/parts";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDateTime } from "@/lib/format";
 
 /**
  * 商品详情“服务选项”卡片（专题“增值服务”交互；迭代 6 切片 6A）：可选服务、价格、含与不含的内容；输入邮编校验覆盖，不在服务区的置灰。
@@ -208,6 +209,7 @@ export function ServiceOrderView({ workOrderNo }: { workOrderNo: string }) {
   const tsv = useTranslations("lib.services");
   const tg = useTranslations("common");
   const tr = useTranslations("services.services");
+  const locale = useLocale();
   const [detail, setDetail] = useState<ServiceOrderDetail | null>(null);
   const [slots, setSlots] = useState<ServiceSlot[]>([]);
   const [error, setError] = useState<unknown>(null);
@@ -371,7 +373,7 @@ export function ServiceOrderView({ workOrderNo }: { workOrderNo: string }) {
           <ul className="list-disc pl-5">
             {(detail.timeline ?? []).map((t, i) => (
               <li key={i}>
-                {serviceStatusText(t.status, tsv)} · {t.at ? new Date(t.at).toLocaleString("en-US") : ""}
+                {serviceStatusText(t.status, tsv)} · {formatDateTime(t.at, locale)}
               </li>
             ))}
           </ul>

@@ -16,6 +16,23 @@ export function useChinaSite(): boolean {
 export const siteCurrency = (china: boolean) => (china ? "CNY" : "USD");
 export const currencySymbol = (china: boolean) => (china ? "¥" : "$");
 
+/** 币种前缀：美元 "$"、人民币 "¥"，其他币种用代码加空格（如 "EUR "）。 */
+export const currencyPrefix = (currency: string) => (currency === "USD" ? "$" : currency === "CNY" ? "¥" : `${currency} `);
+
+/**
+ * 金额展示（各页面共用，全局 review H10）：按金额对象自带的币种加前缀，金额原样显示（不重新格式化）；空值显示 empty。
+ * 金额对象没带币种时用 fallbackCurrency（调用方传站点币种 siteCurrency(china)）；两者都没有只显示数字，不猜币种。
+ */
+export function moneyText(
+  m?: { amount?: string | null; currency?: string | null } | null,
+  empty = "—",
+  fallbackCurrency?: string,
+): string {
+  if (!m?.amount) return empty;
+  const currency = m.currency ?? fallbackCurrency;
+  return currency ? `${currencyPrefix(currency)}${m.amount}` : m.amount;
+}
+
 /** 1 盎司的克数（common-core Units.GRAMS_PER_OUNCE）。 */
 export const GRAMS_PER_OUNCE = 28.349523125;
 
