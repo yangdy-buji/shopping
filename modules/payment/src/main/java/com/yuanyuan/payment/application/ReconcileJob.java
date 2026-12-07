@@ -70,6 +70,15 @@ class ReconcileJob {
             } catch (BizException e) {
                 ok = false;
                 log.error("payment.reconcile {} {} failed: {}", provider, day, e.code());
+            } catch (RuntimeException e) {
+                // 非业务异常（数据库、渠道返回解析等）也只算这一家失败：不拦后面的渠道，不报心跳（任务告警会响）。
+                // 只记异常类名，消息里可能带渠道返回的原文
+                ok = false;
+                log.error(
+                        "payment.reconcile {} {} failed: {}",
+                        provider,
+                        day,
+                        e.getClass().getSimpleName());
             }
         }
         if (ok) {

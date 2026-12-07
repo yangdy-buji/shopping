@@ -6,6 +6,7 @@ import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.idempotency.IdempotencyKey;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
+import com.yuanyuan.common.idempotency.IdempotentAction;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -46,13 +47,7 @@ public class AdminIdempotency {
         if (begin instanceof IdempotencyStore.Begin.Mismatch) {
             throw new BizException(CommonError.COMMON_IDEMPOTENCY_KEY_REUSED);
         }
-        try {
-            T result = action.get();
-            store.complete(key, fingerprint, json.writeValueAsString(result));
-            return result;
-        } catch (RuntimeException e) {
-            store.release(key);
-            throw e;
-        }
+        // 业务成功后回写失败不释放 Key（否则同一 Key 重试会再执行一遍），见 IdempotentAction
+        return IdempotentAction.run(store, key, fingerprint, action, json::writeValueAsString);
     }
 }

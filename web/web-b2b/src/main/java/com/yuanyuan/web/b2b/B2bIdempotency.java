@@ -7,6 +7,7 @@ import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.idempotency.IdempotencyKey;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
+import com.yuanyuan.common.idempotency.IdempotentAction;
 import com.yuanyuan.common.web.auth.Auth;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.function.Supplier;
@@ -77,23 +78,7 @@ public class B2bIdempotency {
         if (begin instanceof IdempotencyStore.Begin.Mismatch) {
             throw new BizException(CommonError.COMMON_IDEMPOTENCY_KEY_REUSED);
         }
-        T result;
-        try {
-            result = action.get();
-        } catch (RuntimeException e) {
-            try {
-                store.release(key);
-            } catch (RuntimeException ex) {
-                unavailable("release", ex);
-            }
-            throw e;
-        }
-        try {
-            store.complete(key, fingerprint, json.writeValueAsString(result));
-        } catch (RuntimeException e) {
-            unavailable("complete", e);
-        }
-        return result;
+        return IdempotentAction.run(store, key, fingerprint, action, json::writeValueAsString);
     }
 
     private static void unavailable(String step, RuntimeException e) {

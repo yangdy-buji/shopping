@@ -68,9 +68,17 @@ class CaseAutoCloseJob {
                         : cases.waitingSince(before, BATCH);
                 int n = 0;
                 for (CaseRow r : batch) {
-                    Boolean ok = tx.execute(st -> service.autoClose(r));
-                    if (Boolean.TRUE.equals(ok)) {
-                        n++;
+                    // 逐条隔离（变更 iteration-5 #828）：一张工单关不掉（并发改动、数据问题）不中断后面的，下一轮再试
+                    try {
+                        Boolean ok = tx.execute(st -> service.autoClose(r));
+                        if (Boolean.TRUE.equals(ok)) {
+                            n++;
+                        }
+                    } catch (RuntimeException e) {
+                        log.error(
+                                "cs auto-close failed: case={} cause={}",
+                                r.caseNo,
+                                e.getClass().getSimpleName());
                     }
                 }
                 closed += n;

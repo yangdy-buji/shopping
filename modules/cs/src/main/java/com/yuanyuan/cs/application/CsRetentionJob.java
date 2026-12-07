@@ -9,6 +9,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -22,6 +24,8 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("worker")
 class CsRetentionJob {
+
+    private static final Logger log = LoggerFactory.getLogger(CsRetentionJob.class);
 
     static final String NAME = "cs.retention-anonymize";
     static final Duration RETENTION = Duration.ofDays(730);
@@ -74,9 +78,17 @@ class CsRetentionJob {
                             && holds.isHeld(LegalHoldApi.SCOPE_USER, String.valueOf(c.requesterId())))) {
                 continue;
             }
-            privacy.anonymizeCase(c.caseNo(), ts);
-            contacts.delete(c.caseNo());
-            n++;
+            // 逐条隔离（变更 iteration-5 #828）：一张工单匿名化失败不中断后面的，第二天再试
+            try {
+                privacy.anonymizeCase(c.caseNo(), ts);
+                contacts.delete(c.caseNo());
+                n++;
+            } catch (RuntimeException e) {
+                log.error(
+                        "cs retention anonymize failed: case={} cause={}",
+                        c.caseNo(),
+                        e.getClass().getSimpleName());
+            }
         }
         return n;
     }

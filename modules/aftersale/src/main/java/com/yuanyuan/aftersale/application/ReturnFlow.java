@@ -492,8 +492,17 @@ class ReturnFlow {
             return;
         }
         if (fastRefund && AftersaleType.RETURN_REFUND.name().equals(a.o.type) && a.o.riskFlag == null) {
-            a.o.refundOnScan = true;
-            refund.start(a, Actor.SYSTEM, AftersaleAction.RETURN_SCANNED, "Refund on first carrier scan");
+            // 首扫即退是附带动作：退不了（争议冻结、可退金额不足等业务拒绝）不能回滚上面的“退货在途”，否则首扫事件永远补投不成功、
+            // 售后单停在“待买家退货”直到超时关闭。保存点内执行，失败只撤销退款这部分，到仓验收后照常退款（变更 iteration-5 #827）。
+            // 非业务异常（数据库等）照旧整体回滚，由事件补投重试
+            try {
+                s.nested(() -> {
+                    a.o.refundOnScan = true;
+                    refund.start(a, Actor.SYSTEM, AftersaleAction.RETURN_SCANNED, "Refund on first carrier scan");
+                });
+            } catch (BizException e) {
+                log.warn("refund on first scan skipped: aftersale={} code={}", a.o.aftersaleNo, e.code());
+            }
         }
     }
 

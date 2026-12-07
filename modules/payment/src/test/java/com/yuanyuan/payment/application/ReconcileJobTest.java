@@ -87,4 +87,17 @@ class ReconcileJobTest {
         new ReconcileJob(failing, s, beats, flags).run();
         verify(beats, never()).success(anyString());
     }
+
+    /** 变更 iteration-5 #825：一家渠道抛非业务异常不拦后面的渠道，也不报心跳。 */
+    @Test
+    void unexpectedFailureOfOneProviderDoesNotStopTheOthers() {
+        when(flags.isOn(anyString())).thenReturn(true);
+        when(service.runReconcile(org.mockito.ArgumentMatchers.eq("alipay"), any()))
+                .thenThrow(new IllegalStateException("boom"));
+        job.run();
+        for (String provider : ReconcileService.PROVIDERS) {
+            verify(service).runReconcile(org.mockito.ArgumentMatchers.eq(provider), any());
+        }
+        verify(heartbeat, never()).success(anyString());
+    }
 }
