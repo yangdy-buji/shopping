@@ -804,6 +804,20 @@ class TradeFlowIntegrationTest {
         assertThat(closer.close(parent, CloseReason.PAY_TIMEOUT, OperatorType.SYSTEM, null))
                 .isEqualTo(OrderCloseService.Result.ALREADY_DONE);
 
+        // 到账金额不符（变更 iteration-5 #821）：不推进、不按“关单后到账”退款，客服开一张 P1 系统工单转人工
+        publishPaid(parent, total(parent).add(BigDecimal.ONE));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(
+                                jdbc.sql("SELECT priority FROM cs_case WHERE source_type = 'PAY_AMOUNT_MISMATCH'"
+                                                + " AND source_no = ?")
+                                        .param("PAY" + parent)
+                                        .query(String.class)
+                                        .list())
+                        .containsExactly("P1"));
+        assertThat(events.of(PaidAfterClosed.class).stream()
+                        .noneMatch(e -> e.bizNo().equals(parent)))
+                .isTrue();
+
         // 关单后到账：不推进、不扣库存，发 PaidAfterClosed；退款成功后记退款账本
         publishPaid(parent, total(parent));
         await().atMost(Duration.ofSeconds(20))
