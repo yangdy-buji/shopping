@@ -1614,6 +1614,10 @@
       "returnedQty": "{count} returned",
       "confirmReceiptQuestion": "Did you receive everything in this order? Once you confirm, the order is complete.",
       "confirmReceiptYes": "Yes, I received it",
+      "cancelQuestion": "Cancel this order? This cannot be undone.",
+      "cancelPaidQuestion": "Cancel this order? This cannot be undone. Any payment goes back to your original payment method.",
+      "cancelYes": "Yes, cancel it",
+      "keepOrder": "Keep order",
       "notYet": "Not yet",
       "autoConfirmAt": "Receipt is confirmed automatically on {time}."
     },

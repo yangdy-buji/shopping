@@ -640,6 +640,7 @@ describe("Orders", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pay now" }));
     expect(router.push).toHaveBeenCalledWith("/pay?parent=P1");
     fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel it" }));
     expect(await screen.findByText("Your order was canceled.")).toBeTruthy();
   });
 
@@ -724,6 +725,7 @@ describe("Orders", () => {
     );
     render(<OrderDetailView orderNo="S1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel it" }));
     expect(await screen.findByText("A payment for this order is in progress.")).toBeTruthy();
     cleanup();
     serve({ path: "/api/buyer/v1/orders/S9", status: 404, body: { code: "TRADE_ORDER_NOT_FOUND", message: "Order not found." } });
@@ -748,10 +750,22 @@ describe("Orders", () => {
     ],
   };
 
+  it("取消先就地确认：点“Keep order”不发请求、回到按钮（变更 iteration-5 #838）", async () => {
+    serve({ path: "/api/buyer/v1/orders/S1", body: paid() }, { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 204 });
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
+    expect(screen.getByTestId("confirm-cancel-ask").textContent).toContain("Any payment goes back to your original payment method");
+    fireEvent.click(screen.getByRole("button", { name: "Keep order" }));
+    expect(screen.queryByTestId("confirm-cancel-ask")).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel order" })).toBeTruthy();
+    expect(calls.some((c) => c.path.endsWith("/cancel"))).toBe(false);
+  });
+
   it("付款后取消：发起取消请求并提示退款", async () => {
     serve({ path: "/api/buyer/v1/orders/S1", body: paid() }, { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 204 });
     render(<OrderDetailView orderNo="S1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel it" }));
     expect(await screen.findByText(/received your cancellation request/)).toBeTruthy();
   });
 
@@ -767,6 +781,7 @@ describe("Orders", () => {
       const button = await screen.findByRole("button", { name: "Cancel order" });
       serve({ path: "/api/buyer/v1/orders/S1", body: after }, { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 204 });
       fireEvent.click(button);
+      fireEvent.click(screen.getByRole("button", { name: "Yes, cancel it" }));
     };
 
     await cancelThenServe(cooling(), closed());

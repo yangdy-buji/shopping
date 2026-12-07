@@ -142,7 +142,7 @@ export function CheckoutView({ sid }: { sid: string }) {
 
   const apply = (actions: Action[]) => {
     setNotice(null);
-    return run((seq) => tradeApi.checkoutActions(sid, page.version ?? 0, seq, actions)).catch(adopt);
+    return run((seq, version) => tradeApi.checkoutActions(sid, version, seq, actions)).catch(adopt);
   };
 
   const summary = data<Summary>(page.components?.["summary"]);

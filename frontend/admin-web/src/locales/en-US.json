@@ -932,5 +932,8 @@
   "重投 {{id}}": "Requeue {{id}}",
   "重投": "Requeue",
   "事件死信": "Event dead letters",
-  "定时任务：重投事件死信": "Scheduled jobs: requeue dead-letter event"
+  "定时任务：重投事件死信": "Scheduled jobs: requeue dead-letter event",
+  "页面出错了": "Something went wrong on this page",
+  "这个页面出错了，其他页面不受影响。可以刷新重试；一直出现请把下面的信息发给技术同事。": "This page ran into an error; other pages still work. Reload to try again. If it keeps happening, send the details below to the engineering team.",
+  "刷新页面": "Reload page"
 }
