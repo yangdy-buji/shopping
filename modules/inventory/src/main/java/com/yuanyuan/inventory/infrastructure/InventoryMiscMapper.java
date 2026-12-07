@@ -92,7 +92,7 @@ public interface InventoryMiscMapper {
             """)
     BigDecimal dropshipUnitCost(@Param("orderNo") String orderNo, @Param("itemId") long itemId);
 
-    /** 成本币种（offer_cost.currency）；没有成本记录返回 null（调用方按 USD）。 */
+    /** 成本币种（offer_cost.currency）；没有成本记录返回 null（调用方按站点币种）。 */
     @Select("SELECT currency FROM offer_cost WHERE offer_id = #{offerId}")
     String costCurrency(@Param("offerId") long offerId);
 
@@ -109,18 +109,19 @@ public interface InventoryMiscMapper {
     BigDecimal lockAvgCost(@Param("offerId") long offerId);
 
     /**
-     * 首次入库建成本行；已存在时不变并返回 0。不能先对不存在的行做 SELECT … FOR UPDATE 再 INSERT：
+     * 首次入库建成本行（币种由调用方传站点币种，不依赖列缺省值 USD）；已存在时不变并返回 0。不能先对不存在的行做 SELECT … FOR UPDATE 再 INSERT：
      * 那样会拿间隙锁，两个不同 offer 的首次入库并发时互相等待插入意向锁而死锁。
      */
     @Insert("""
             INSERT IGNORE INTO offer_cost (offer_id, seller_id, avg_unit_cost, qty_basis, currency, version, updated_at)
-            VALUES (#{offerId}, #{sellerId}, #{avg}, #{qty}, 'USD', 0, #{now})
+            VALUES (#{offerId}, #{sellerId}, #{avg}, #{qty}, #{currency}, 0, #{now})
             """)
     int insertCostIfAbsent(
             @Param("offerId") long offerId,
             @Param("sellerId") long sellerId,
             @Param("avg") BigDecimal avg,
             @Param("qty") BigDecimal qty,
+            @Param("currency") String currency,
             @Param("now") LocalDateTime now);
 
     @Update("""

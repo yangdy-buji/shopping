@@ -291,10 +291,13 @@ public class PublishExecutor {
             return outcome(t, lease, v, code, o);
         }
         String err = String.join(";", errors);
-        if (onlyAuth) {
+        // 已钉住（之前某次结果未定，帖子可能已经发出）：候选只有钉住的那一家，这一轮“未发出”不能说明上一次也没发出。
+        // 任何退出路径都必须保持钉住——清掉它下一轮会重新路由到另一家，同一变体发两遍；鉴权失败也只重试，次数用尽后转失败由人核对。
+        String pinned = t.providerCode();
+        if (onlyAuth && pinned == null) {
             return fail(t, lease, v, "AUTH:" + err, false);
         }
-        return retryOrFail(t, lease, null, err, retryAfter);
+        return retryOrFail(t, lease, pinned, err, retryAfter);
     }
 
     private Result outcome(Task t, LocalDateTime lease, VariantRow v, String code, PublishOutcome o) {

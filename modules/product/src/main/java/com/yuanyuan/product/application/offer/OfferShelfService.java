@@ -59,6 +59,9 @@ public class OfferShelfService {
 
     static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
 
+    /** 批量上下架、封禁、解封一次最多处理的 offer 数：整批在一个事务里，过大会形成长事务。 */
+    static final int MAX_BATCH = 200;
+
     private final OfferMapper offers;
     private final ProductMapper products;
     private final ProductSubmissionMapper submissions;
@@ -207,6 +210,7 @@ public class OfferShelfService {
 
     @Transactional
     public BatchResult onShelf(long sellerId, List<Long> offerIds) {
+        requireBatchSize(offerIds);
         List<Long> ok = new ArrayList<>();
         Map<Long, String> failed = new LinkedHashMap<>();
         Map<Long, OfferRow> rows = mine(sellerId, offerIds);
@@ -226,8 +230,9 @@ public class OfferShelfService {
                 failed.put(id, b.stream().map(ShelfBlocker::code).distinct().collect(Collectors.joining(",")));
                 continue;
             }
-            putOnShelf(o);
-            ok.add(id);
+            if (applied(id, failed, () -> putOnShelf(o))) {
+                ok.add(id);
+            }
         }
         return new BatchResult(ok, failed);
     }
@@ -281,6 +286,7 @@ public class OfferShelfService {
 
     @Transactional
     public BatchResult offShelf(long sellerId, List<Long> offerIds, String reason) {
+        requireBatchSize(offerIds);
         List<Long> ok = new ArrayList<>();
         Map<Long, String> failed = new LinkedHashMap<>();
         Map<Long, OfferRow> rows = mine(sellerId, offerIds);
@@ -290,8 +296,7 @@ public class OfferShelfService {
                 failed.put(id, ProductError.PRODUCT_OFFER_NOT_FOUND.name());
             } else if (!OfferStatus.ON_SHELF.name().equals(o.status)) {
                 failed.put(id, ProductError.PRODUCT_ILLEGAL_STATE.name());
-            } else {
-                takeOff(o);
+            } else if (applied(id, failed, () -> takeOff(o))) {
                 ok.add(id);
             }
         }
@@ -370,6 +375,7 @@ public class OfferShelfService {
         ProductSupport.require(
                 !ProductSupport.blank(reason),
                 MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.reasonRequired"));
+        requireBatchSize(offerIds);
         List<Long> ok = new ArrayList<>();
         Map<Long, String> failed = new LinkedHashMap<>();
         for (Long id : offerIds) {
@@ -378,8 +384,7 @@ public class OfferShelfService {
                 failed.put(id, ProductError.PRODUCT_OFFER_NOT_FOUND.name());
             } else if (OfferStatus.BANNED.name().equals(o.status)) {
                 failed.put(id, ProductError.PRODUCT_ILLEGAL_STATE.name());
-            } else {
-                doBan(o, reason);
+            } else if (applied(id, failed, () -> doBan(o, reason))) {
                 ok.add(id);
             }
         }
@@ -402,6 +407,7 @@ public class OfferShelfService {
     /** 解封：BANNED → OFF_SHELF；所属产品仍为 BLOCKED 的不能解封。 */
     @Transactional
     public BatchResult unban(List<Long> offerIds) {
+        requireBatchSize(offerIds);
         List<Long> ok = new ArrayList<>();
         Map<Long, String> failed = new LinkedHashMap<>();
         for (Long id : offerIds) {
@@ -420,10 +426,14 @@ public class OfferShelfService {
                 continue;
             }
             OfferRules.requireCanUnban(OfferStatus.BANNED);
-            update(o, w -> w.set("status", OfferStatus.OFF_SHELF.name()).set("ban_reason", null));
-            o.status = OfferStatus.OFF_SHELF.name();
-            emit(o, OfferChangeType.UNBANNED, Set.of());
-            ok.add(id);
+            boolean done = applied(id, failed, () -> {
+                update(o, w -> w.set("status", OfferStatus.OFF_SHELF.name()).set("ban_reason", null));
+                o.status = OfferStatus.OFF_SHELF.name();
+                emit(o, OfferChangeType.UNBANNED, Set.of());
+            });
+            if (done) {
+                ok.add(id);
+            }
         }
         return new BatchResult(ok, failed);
     }
@@ -530,6 +540,32 @@ public class OfferShelfService {
     }
 
     // ---------- 公共 ----------
+
+    private static void requireBatchSize(List<Long> offerIds) {
+        ProductSupport.require(
+                offerIds.size() <= MAX_BATCH,
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.batchTooLarge", MAX_BATCH));
+    }
+
+    /**
+     * 批量操作里执行一个 offer 的状态变更：该 offer 被并发改过（自动上架监听、标签物化、巡检）时只把它记入 failed，其余照常处理，
+     * 不让一行版本冲突回滚整批。
+     *
+     * <p>前提：{@code change} 的第一步就是 {@link #update} 的条件更新，冲突时影响 0 行、此前没有任何写入，所以在同一事务里跳过它是安全的；
+     * 往这些变更里加“条件更新之前的写入”会破坏这个前提。
+     */
+    private static boolean applied(Long id, Map<Long, String> failed, Runnable change) {
+        try {
+            change.run();
+            return true;
+        } catch (BizException e) {
+            if (!ProductError.PRODUCT_VERSION_CONFLICT.name().equals(e.code())) {
+                throw e;
+            }
+            failed.put(id, ProductError.PRODUCT_VERSION_CONFLICT.name());
+            return false;
+        }
+    }
 
     /** 条件更新（WHERE id + version），影响 0 行即版本冲突；成功后 o.version 自增。 */
     void update(OfferRow o, Consumer<UpdateWrapper<OfferRow>> sets) {

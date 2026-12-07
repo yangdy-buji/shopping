@@ -74,6 +74,9 @@ class TestCatalog implements ValidationLookups {
     final Map<String, ListingCatalog.SkuOwner> offers = new HashMap<>();
     final Map<String, String> skuRefs = new HashMap<>();
     final Map<String, ImageCheck> images = new HashMap<>();
+    /** inspectImage 被调用的次数（每次相当于一次外部抓取）。 */
+    int inspected;
+
     final ListingSpecGenerator specs = new ListingSpecGenerator();
 
     TestCatalog() {
@@ -119,6 +122,7 @@ class TestCatalog implements ValidationLookups {
 
     @Override
     public ImageCheck inspectImage(ListingDocument.Image image) {
+        inspected++;
         if (image.uploadId() != null) {
             return ImageCheck.failed("uploadId not found");
         }
