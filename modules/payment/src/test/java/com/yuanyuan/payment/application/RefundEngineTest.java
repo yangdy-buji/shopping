@@ -147,6 +147,17 @@ class RefundEngineTest {
         assertThat(published).isEmpty();
     }
 
+    /** 变更 iteration-5 #825：接入包不可用（包没加载 / 被停用）不是退款失败，退避重发，不释放预留、不发 RefundFailed。 */
+    @Test
+    void providerPackageUnavailableBacksOffInsteadOfFailing() {
+        when(channels.refund(any())).thenThrow(new BizException(ChannelPaymentError.CHANNEL_PAYMENT_PROVIDER_UNKNOWN));
+        engine.submit("RA1");
+        verify(refunds).scheduleRetry(eq("RA1"), eq(1), eq(LocalDateTime.parse("2026-11-23T10:01:00")), any());
+        verify(refunds, never()).finishAttempt(anyString(), anyString(), any(), anyBoolean(), any());
+        verify(txns, never()).releaseRefund(anyString(), any(), any());
+        assertThat(published).isEmpty();
+    }
+
     @Test
     void backoffDoublesUpToOneHourAndTotalStaysWellUnderTheIdempotencyKeyLifetime() {
         assertThat(RefundEngine.backoff(1)).isEqualTo(Duration.ofMinutes(1));

@@ -50,6 +50,15 @@ public class InvoiceProcessor {
             Duration.ofHours(6),
             Duration.ofHours(12),
             Duration.ofHours(24));
+    /**
+     * “提交结果未知 + 服务商查无”后重提前的等待：与可重试失败用同一张退避表，按已提交次数取；次数用完返回 null（记失败转人工）。
+     *
+     * @param attempts 已提交次数（≥ 1）
+     */
+    static Duration resubmitDelay(int attempts) {
+        return attempts > SUBMIT_BACKOFF.size() ? null : SUBMIT_BACKOFF.get(Math.max(attempts, 1) - 1);
+    }
+
     /** 第 n 次查询后的等待；之后每小时一次，共 {@link #MAX_POLLS} 次（约 2 天）后记 FAILED（TIMEOUT）。 */
     static final List<Duration> POLL_BACKOFF = List.of(
             Duration.ofSeconds(30),
@@ -270,9 +279,18 @@ public class InvoiceProcessor {
             return;
         }
         if (l.found() == Lookup.Found.NOT_FOUND && r.providerSerialNo == null) {
-            // 提交结果未知且服务商查无：按同一请求号重提
+            // 提交结果未知且服务商查无：按同一请求号重提。重提也受提交次数上限与退避约束（变更 iteration-5 #826）：
+            // 服务商持续超时时“提交超时 → 查无 → 立即重提”会无限循环、每 30 秒打一次服务商；到上限记失败转人工清单
+            Duration wait = resubmitDelay(r.attempts);
+            if (wait == null) {
+                fail(r, RETRY_EXHAUSTED, null);
+                save(r);
+                log.warn("invoice submit still unknown after {} attempts: record={}", r.attempts, r.recordNo);
+                service.recordFailed(q, r, now);
+                return;
+            }
             r.status = "SUBMITTING";
-            r.nextRetryAt = now;
+            r.nextRetryAt = now.plus(wait);
             save(r);
             return;
         }

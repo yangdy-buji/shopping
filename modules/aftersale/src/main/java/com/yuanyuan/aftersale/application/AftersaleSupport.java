@@ -46,6 +46,7 @@ class AftersaleSupport {
     private final TransactionTemplate txNew;
     private final TransactionTemplate tx;
     private final TransactionTemplate noTx;
+    private final TransactionTemplate nested;
 
     AftersaleSupport(
             IdGenerator ids,
@@ -62,6 +63,8 @@ class AftersaleSupport {
         this.tx = new TransactionTemplate(tm);
         this.noTx = new TransactionTemplate(tm);
         this.noTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+        this.nested = new TransactionTemplate(tm);
+        this.nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }
 
     /** 独立新事务（提交后回调里只能用新事务）。 */
@@ -75,6 +78,15 @@ class AftersaleSupport {
      */
     <T> T outsideTx(TransactionCallback<T> action) {
         return noTx.execute(action);
+    }
+
+    /**
+     * 在当前事务里开保存点执行：action 抛异常时只回滚到保存点（它已写的行撤销、事务的 rollback-only 标记清除），异常照常抛给调用方，
+     * 外层事务可以继续提交。用于“主操作必须落库、附带操作失败可以放弃”的场合（首扫即退，变更 iteration-5 #827）。
+     * action 里登记的 afterCommit 回调不会随保存点撤销，回调自己要按库里的状态复查。
+     */
+    void nested(Runnable action) {
+        nested.executeWithoutResult(st -> action.run());
     }
 
     /** 加入当前事务，没有则新建。 */

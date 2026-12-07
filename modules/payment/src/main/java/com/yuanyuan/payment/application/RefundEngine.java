@@ -53,12 +53,16 @@ class RefundEngine {
     private final PayTransactionMapper txns;
     private final RefundMapper refunds;
     /**
-     * 渠道暂时性错误（请求未被执行或结果未知，可按同一 attemptNo 重发）：5xx / 超时、限流、鉴权失败（修复密钥后自动恢复）。
+     * 渠道暂时性错误（请求未被执行或结果未知，可按同一 attemptNo 重发）：5xx / 超时、限流、鉴权失败（修复密钥后自动恢复）、
+     * 接入包不可用（PROVIDER_UNKNOWN，变更 iteration-5 #825）。后者在这里只可能是“包没加载 / 被停用”：退款单的 provider 取自
+     * 已成功的支付流水，当时一定有效；判成失败会释放可退额度并通知售后“退款失败”，而钱其实只是暂时退不出去。
+     * 按退避重发，超过上限转人工（RETRY_EXHAUSTED），预留不释放。
      */
     private static final Set<String> TRANSIENT = Set.of(
             ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE.code(),
             ChannelPaymentError.CHANNEL_PAYMENT_RATE_LIMITED.code(),
-            ChannelPaymentError.CHANNEL_PAYMENT_AUTH_FAILED.code());
+            ChannelPaymentError.CHANNEL_PAYMENT_AUTH_FAILED.code(),
+            ChannelPaymentError.CHANNEL_PAYMENT_PROVIDER_UNKNOWN.code());
     /**
      * 自动重发上限与指数退避（1、2、4 … 分钟，单次最长 1 小时）：10 次合计约 5 小时，远小于 Stripe 幂等键 24 小时有效期——
      * 超过 24 小时再用同一 attemptNo 重发，渠道不再识别为同一请求，可能退两次。超限转人工（退款异常 RETRY_EXHAUSTED）。

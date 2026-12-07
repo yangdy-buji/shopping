@@ -1286,6 +1286,40 @@ class AftersaleFlowIntegrationTest {
     }
 
     /**
+     * 首扫即退退不了不回滚首扫（变更 iteration-5 #827）：售后单被争议冻结时首扫事件到达，“退货在途”照常落库，
+     * 退款放弃（不置 refund_on_scan、不进退款中），到仓验收后再退；事件不再因退款被拒而反复补投。
+     */
+    @Test
+    @Order(54)
+    void firstScanStillMovesToInTransitWhenTheFastRefundIsRefused() throws Exception {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded o = seed(user, "SHIPPED", daysAgo(6), daysAgo(3), "0", new Line(a, "GOODS", 2, "50.00", "0"));
+        AftersaleView v = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.RETURN_REFUND,
+                List.of(item(a, 1)),
+                List.of(),
+                "NO_LONGER_NEEDED",
+                null,
+                List.of(),
+                ReturnMethod.PREPAID_LABEL));
+        String no = v.aftersaleNo();
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(buyer.getReturnLabel(user, no)).isNotNull());
+        jdbc.sql("UPDATE aftersale_order SET dispute_hold = 1 WHERE aftersale_no = ?")
+                .param(no)
+                .update();
+        publish(new ReturnShipmentScanned(
+                DomainEvent.newEventId(), no, Instant.now(), no, "USPS", "9400", Instant.now(), "self.vsmall.2c"));
+        awaitStatus(no, AftersaleStatus.WAIT_SELLER_RECEIVE);
+        assertThat(row(no).get("refund_on_scan")).isIn(null, false, 0, (byte) 0);
+        assertThat(row(no).get("refund_no")).isNull();
+    }
+
+    /**
      * 人工重试退款卡在处理中（变更 iteration-4 #241）：占位（PROCESSING）后、调支付前进程退出，aftersale.compensate 扫描超时的记录，
      * 按支付侧退款单推进——没重开（仍失败且完成时间早于占位）的按原退款单补发重试；重开后又失败的置失败等人工；已成功的推进到退款成功。
      */

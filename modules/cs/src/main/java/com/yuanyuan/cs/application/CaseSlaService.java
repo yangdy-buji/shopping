@@ -106,8 +106,16 @@ class CaseSlaService implements CsSettingsApi {
         List<CaseRow> due = cases.slaDue(CsSupport.ldt(now), before, MAX_LEVEL, batch);
         int n = 0;
         for (CaseRow r : due) {
-            Boolean did = tx.execute(st -> escalate(r, now));
-            n += Boolean.TRUE.equals(did) ? 1 : 0;
+            // 逐条隔离（变更 iteration-5 #828）：一张工单升级失败不中断同批后面的，下一轮再试
+            try {
+                Boolean did = tx.execute(st -> escalate(r, now));
+                n += Boolean.TRUE.equals(did) ? 1 : 0;
+            } catch (RuntimeException e) {
+                log.error(
+                        "cs sla escalation failed: case={} cause={}",
+                        r.caseNo,
+                        e.getClass().getSimpleName());
+            }
         }
         return n;
     }
