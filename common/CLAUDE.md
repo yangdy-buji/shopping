@@ -18,7 +18,7 @@
 - `CommonConfiguration`：自动装配以上组件
 
 ## 归属的表
-`consumed_event`（infra，见 `db/table-owners.yml`）。
+`consumed_event`、`event_publication_dead`（infra，见 `db/table-owners.yml`）；`EventDeadLetterStore` 另读写框架表 `EVENT_PUBLICATION`。
 
 ## 规则
 - 新增错误码前缀须先在设计文档登记，再加到 `ErrorCodePrefix`。
@@ -96,3 +96,6 @@
 - `web.ClientHeaderFilter`（买家接口）：MDC `clientType` / `appVersion`、指标 `shop_client_requests_total{client_type}`、`shop.client.min-version.{miniprogram,app}` 配了时缺版本或低于下限 426 `COMMON_CLIENT_UPGRADE_REQUIRED`
 - `CsrfFilter`：`shop.auth.header-session.enabled` 打开且 `headerSession` 成立时跳过双提交校验
 - 测试 `ClientHeadersTest`、`CsrfFilterTest`
+
+## 事件死信与分批清理（变更 iteration-5 #822）
+- `event.EventDeadLetterStore`（`CommonConfiguration` 注册，worker 与 web 都有）：`moveExhausted`（未完成且尝试次数到上限的登记移到 `event_publication_dead`，同一事务插入并删除，每批 200，跳过正在投递的）、`list`（不含事件正文）、`requeue`（条件更新占住死信行后放回 `EVENT_PUBLICATION`：状态 FAILED、次数 0；死信行保留作痕迹，`requeued_at` 非空 = 已重投）、`countPending`、`purgeCompleted` / `purgeRequeued`（带 LIMIT 的单条删除，调用方循环）。调用方：app `EventPublicationMaintenanceJob`、`EventPublicationMetrics`，web-admin `EventDeadLetterAdminController`。集成测试 app `EventDeadLetterIntegrationTest`

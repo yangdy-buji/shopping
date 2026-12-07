@@ -275,6 +275,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   "agent:patrol:rule": t("AI 巡检：规则开关"),
   "agent:patrol:run": t("AI 巡检：手动执行"),
   "agent:patrol:convert": t("AI 巡检：转为动作"),
+  "system:job:event-requeue": t("定时任务：重投事件死信"),
   "system:job:replay": t("定时任务：按单号重放"),
   "system:job:run": t("定时任务：手动执行"),
   "system:role:save": t("角色：保存"),

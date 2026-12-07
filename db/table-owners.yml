@@ -8,6 +8,7 @@
 # owner 取 Modulith 模块 id（与 @ApplicationModule(id) 一致）；infra 为应用基础设施表（由 shop-app / shop-common 访问）。
 infra:
   - event_publication
+  - event_publication_dead
   - consumed_event
   - shedlock
   - id_worker_lease

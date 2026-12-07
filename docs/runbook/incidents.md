@@ -182,6 +182,18 @@
 3. `events.resubmit-incomplete` 每分钟补投超过 5 分钟未完成的事件，监听器按 eventId 幂等（ConsumedEventGuard）；修复根因（或回滚）后积压会自动消化，**不要手工删除** EVENT_PUBLICATION 记录。
 4. 积压超过 1 小时且涉及资金（支付、退款、结算凭证）时升级为 P1，修复后核对当日账本借贷平衡与钱货巡检。
 
+## 事件被放弃（死信）
+
+指标 `event_publication_dead` > 0（P2，变更 iteration-5 #822）；worker 日志里有 ERROR `gave up N event publication(s) …`（带监听器 id、事件类型与条数，不带事件正文）。
+
+补投任务 `events.resubmit-incomplete` 每轮先把未完成且已补投 `shop.events.resubmit-give-up-attempts`（`EVENT_RESUBMIT_GIVE_UP_ATTEMPTS`，缺省 30，按退避约一天多；0 = 不放弃）次的登记从 `EVENT_PUBLICATION` 移到 `event_publication_dead`，之后**不再自动重试**。
+
+1. 管理后台“系统设置 / 定时任务 / 事件死信”（权限 `system:job`）看是哪个监听器、哪类事件、什么时候被放弃的。页面与接口都不显示事件正文；确需看正文时由有库权限的人只读查询 `event_publication_dead.serialized_event`，不要贴到工单或聊天里（可能含个人信息）。
+2. 按监听器类名在 Loki 查 ERROR，修复根因（代码缺陷发版、下游恢复、数据修正）。根因没修就重投只会再失败一天后又回到死信。
+3. 修复后在页面逐条点“重投”：登记放回 `EVENT_PUBLICATION`（尝试次数清零），补投任务下一分钟投出；监听器按 eventId 幂等，重复投递不会重复处理。重投记审计 `system:job:event-requeue`。死信行保留作痕迹（状态“已重投”、重投次数 + 1），7 天后随每日清理删除；重投后又失败到上限会再次回到“待处理”。
+4. 确认不需要再处理的（例如业务上已人工补偿）：留在死信表里不重投即可，但指标会一直 > 0；要消掉告警由有库权限的人删除该行并在工单里记录原因。**不要手工往 `EVENT_PUBLICATION` 插记录**。
+5. 涉及资金的事件（支付、退款、结算凭证）被放弃时升级为 P1，重投完成后核对当日账本借贷平衡与钱货巡检。
+
 ## 定时任务心跳缺失
 
 告警：`shop-job-heartbeat`（P2，任务超过 3 个周期没有成功；周期由 worker 启动时按 `@Scheduled` 登记）。

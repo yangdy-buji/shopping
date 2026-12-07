@@ -51,6 +51,7 @@
   - `CarrierMappingAdminController`：`carrier-mappings`（列表 / 保存，编码须在履约承运商字典）、`carrier-mappings/carriers`
   - `SupplyHealthAdminController`：`health`（连接健康 + 运行时近一小时调用量与失败率，按接入包）
   - 测试 `supply/SupplyAdminControllerTest`（写接口不接受 supply:read 的反射守护、发品草稿、包匹配）；HTTP 403 与掩码见 app `SupplyAdminHttpIntegrationTest`
+- `/api/admin/v1/ops/event-dead-letters`（`system/EventDeadLetterAdminController`，权限 system:job，变更 iteration-5 #822）：事件死信列表（分页，最近被放弃的在前；不返回事件正文）、`{id}/requeue`（放回事件发布登记，与审计 `system:job:event-requeue` 同一事务；不存在 404、已重投 409）。读写经 shop-common 的 `EventDeadLetterStore`（infra 表只有 common / app 能访问，不走 platform-config）；页面是 admin-web 定时任务页的“事件死信”页签
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 测试

@@ -5,7 +5,7 @@
 ## 职责
 组装全部模块，打包一个镜像。按 Spring profile 以三种角色运行：
 - `web`：处理 /api、/open、/webhooks 请求与提交后的事件监听
-- `worker`：定时任务（`@Scheduled` + `@SchedulerLock`）、事件发布登记补投（`EventPublicationMaintenanceJob`）
+- `worker`：定时任务（`@Scheduled` + `@SchedulerLock`）、事件发布登记补投（`EventPublicationMaintenanceJob`：按次数退避；补投到 `shop.events.resubmit-give-up-attempts`（缺省 30，0 = 不放弃）次仍未完成的移到死信表 `event_publication_dead`，后台“定时任务 / 事件死信”手动重投；已完成登记每天按批删除。变更 iteration-5 #822，SQL 在 common 的 `EventDeadLetterStore`，指标 `event_publication_dead`，处置见 docs/runbook/incidents.md“事件被放弃（死信）”）
 - `migrate`：执行 Flyway 后退出（部署前一次性任务）
 - `local`：本地开发叠加，启动时迁移、可读日志、开启 Swagger UI
 
@@ -164,3 +164,5 @@
 ## 中国站 C3-3a（变更 cn-#33）
 - `application-cn.yml`：`shop.channel.logistics.providers: kdniao`；`vsshop.2c` 物流绑定 `kdniao` 连接 `kdniao-sf`（`KDNIAO_*` 环境变量与 secrets，见 `docs/runbook/cn-kdniao.md`）；`app/pom.xml` 三处登记 `shop-plugin-logistics-kdniao`（与 `scripts/ci/change_scope.py` 一致）
 - C3-4b（cn-#38）：`application-cn.yml` 的 `vsshop.2c` 绑定 `invoice: [nuonuo]`，连接 `nuonuo-main`（`NUONUO_*` 环境变量与 secrets，见 `docs/runbook/cn-tax-invoice.md`）；`app/pom.xml` 三处登记 `shop-plugin-invoice-nuonuo`（与 `scripts/ci/change_scope.py` 一致）；ArchitectureRules 加「电子发票契约只经 channel-tax 调用」；中国站整链 `nuonuoIssuesAnInvoiceOnceAndQueriesIt`（进程内诺诺桩验签）。
+
+- 事件死信与分批清理（变更 iteration-5 #822）：`app/job/EventPublicationGiveUpTest`（放弃批次与每轮上限、0 = 不放弃、清理按批循环与时间预算）、`app/job/EventDeadLetterIntegrationTest`（MySQL + Redis：到上限的登记移入死信、没到上限与正在投递的不动、重投回登记表且次数为 0、重复重投不重复插入、再次放弃更新同一行、已完成登记与已重投痕迹按批清理）；`app/job/EventPublicationBackoffTest` 构造参数随之更新

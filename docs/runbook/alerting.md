@@ -130,6 +130,7 @@ staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加�
 | `deadline_scan_last_success_seconds{job}` | `JobHeartbeat.success` | 任务最近成功的 epoch 秒 |
 | `deadline_scan_period_seconds{job}`、`deadline_scan_tracking_since_seconds{job}` | `JobScheduleMetrics`（worker 启动时按 `@Scheduled` + `@SchedulerLock` 登记） | 周期与开始跟踪时间 |
 | `event_publication_incomplete`、`event_publication_oldest_incomplete_age_seconds` | `EventPublicationMetrics`（worker） | 查询失败为 -1 |
+| `event_publication_dead` | `EventPublicationMetrics`（worker，变更 iteration-5 #822） | 待处理的事件死信条数（补投到 `shop.events.resubmit-give-up-attempts` 次被放弃、还没有手动重投的），查询失败为 -1。任何 > 0 即 P2：有事件被放弃，需人工排查监听器后在后台“定时任务 / 事件死信”重投，见 [事件被放弃](incidents.md#事件被放弃死信) |
 | `shop_dependency_up{component=db\|redis\|opensearch}` | `DependencyHealthMetrics` | 1 UP / 0 DOWN / -1 未注册 |
 | `shop_search_breaker_state`、`shop_search_degraded_total{reason=unavailable\|forced}` | `SearchMetrics`（web） | 熔断状态 0 关闭 / 1 半开 / 2 打开；买家搜索走 MySQL 降级的次数 |
 | `shop_search_index_write_failed_total{op=incremental\|rebuild}` | `SearchMetrics` | 索引写入失败次数，预注册为 0 |

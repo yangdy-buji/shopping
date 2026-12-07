@@ -5595,6 +5595,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/ops/event-dead-letters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 事件死信（补投到上限被放弃的事件，最近被放弃的在前；不含事件正文） */
+        get: operations["opsListEventDeadLetters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/ops/event-dead-letters/{id}/requeue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重投一条事件死信（放回事件发布登记、尝试次数清零，补投任务下一轮投出；记审计） */
+        post: operations["opsRequeueEventDeadLetter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/orders": {
         parameters: {
             query?: never;
@@ -13374,6 +13408,24 @@ export interface components {
             /** Format: int64 */
             total?: number;
         };
+        EventDeadLetterItem: {
+            /** Format: int32 */
+            attempts?: number;
+            /** Format: date-time */
+            deadAt?: string;
+            eventType?: string;
+            id?: string;
+            listenerId?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+            /** Format: date-time */
+            requeuedAt?: string;
+            /** Format: int32 */
+            requeuedCount?: number;
+        };
+        EventDeadLetterRequeued: {
+            id?: string;
+        };
         EvidenceView: {
             /** Format: date */
             bizDate?: string;
@@ -15033,6 +15085,15 @@ export interface components {
         };
         PageResultDisputeRow: {
             items?: components["schemas"]["DisputeRow"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultEventDeadLetterItem: {
+            items?: components["schemas"]["EventDeadLetterItem"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -28247,6 +28308,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    opsListEventDeadLetters: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultEventDeadLetterItem"];
+                };
+            };
+        };
+    };
+    opsRequeueEventDeadLetter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EventDeadLetterRequeued"];
+                };
             };
         };
     };
