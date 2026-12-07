@@ -101,6 +101,9 @@ public class OrderCompletionService {
 
     /** 写入暂停原因（子单为 WAIT_SHIP / SHIPPED 时）；返回是否写入（已完成 / 已关闭返回 false）。幂等。 */
     public boolean pause(String orderNo, AutoCompleteHoldReason reason, String bizNo, String operatorType) {
+        // 先锁子单行（变更 iteration-5 #830）：暂停与恢复并发时，恢复删掉最后一条原因、数到 0 之后，暂停插入新原因并置标记，
+        // 恢复再把标记清掉——原因表里有记录而计时已恢复，订单会带着未结的售后 / 争议自动完成。锁住后两者串行，标记与原因表一致
+        progress.lockOrder(orderNo);
         TradeOrderRow o = orders.requireOrder(orderNo);
         if (!OrderStatus.WAIT_SHIP.name().equals(o.status)
                 && !OrderStatus.SHIPPED.name().equals(o.status)) {
@@ -124,6 +127,7 @@ public class OrderCompletionService {
 
     /** 删除对应原因（只解除该 bizNo；bizNo 为空则解除该原因的全部记录），全部解除才恢复计时。幂等。 */
     public void resume(String orderNo, AutoCompleteHoldReason reason, String bizNo, String operatorType) {
+        progress.lockOrder(orderNo); // 与 pause 串行，见 pause 的说明
         int removed = bizNo == null
                 ? progress.deleteHoldsByReason(orderNo, reason.name())
                 : progress.deleteHold(orderNo, reason.name(), bizNo);

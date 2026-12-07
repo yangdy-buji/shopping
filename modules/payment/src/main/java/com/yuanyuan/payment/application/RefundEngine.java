@@ -104,6 +104,7 @@ class RefundEngine {
         }
         RefundOrderRow existing = refunds.findByBiz(bizType.name(), bizNo);
         if (existing != null) {
+            warnIfDifferent(existing, txnNo, amount);
             return new Created(existing, null);
         }
         PayTransactionRow t = txns.findByTxnNo(txnNo);
@@ -132,7 +133,9 @@ class RefundEngine {
         r.reason = reason;
         r.createdAt = s.nowUtc();
         if (refunds.insertIgnoreOrder(r) == 0) {
-            return new Created(refunds.findByBiz(bizType.name(), bizNo), null);
+            RefundOrderRow raced = refunds.findByBiz(bizType.name(), bizNo);
+            warnIfDifferent(raced, txnNo, amount);
+            return new Created(raced, null);
         }
         // 先建单后预留：退款单唯一键挡住并发重复请求，预留是对交易行的条件更新（可退余额不足或拒付暂停影响 0 行），
         // 抛错让调用方事务整体回滚，退款单不会孤立存在
@@ -184,6 +187,33 @@ class RefundEngine {
         a.createdAt = s.nowUtc();
         refunds.insertAttempt(a);
         return a.attemptNo;
+    }
+
+    /**
+     * 同一业务幂等键（bizType, bizNo）再次请求但金额、币种或原交易不同（变更 iteration-5 #831）：仍返回原退款单（不改已有单据、
+     * 不多退），但这说明调用方两次算出的退款不一样，实际退出去的是第一次的数——记 ERROR 与指标，由人工核对。
+     */
+    private static void warnIfDifferent(RefundOrderRow existing, String txnNo, Money amount) {
+        if (existing == null) {
+            return;
+        }
+        boolean same = existing.amount != null
+                && existing.amount.compareTo(amount.amount()) == 0
+                && amount.currency().getCurrencyCode().equals(existing.currency)
+                && txnNo.equals(existing.txnNo);
+        if (!same) {
+            io.micrometer.core.instrument.Metrics.counter("shop.payment.refund.idempotent_mismatch")
+                    .increment();
+            log.error(
+                    "refund {} requested again with different amount or transaction: biz={}/{} kept={} {} requested={} {}",
+                    existing.refundNo,
+                    existing.bizType,
+                    existing.bizNo,
+                    existing.amount,
+                    existing.currency,
+                    amount.amount(),
+                    amount.currency().getCurrencyCode());
+        }
     }
 
     /** 发起（或按同一 attemptNo 重发，渠道幂等）渠道退款；不在数据库事务中调用。渠道不可用时尝试保持处理中，由兜底任务重发。 */

@@ -263,6 +263,7 @@ cs:
   - cs_case_event
   - compensation_order
   - compensation_approval_rule
+  - compensation_goodwill_guard
   - cs_queue
   - sla_policy
   - complaint

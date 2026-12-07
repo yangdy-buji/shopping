@@ -710,8 +710,13 @@ public class ReviewStore {
 
     // ---------------------------------------------------------------- 汇总
 
-    /** 按款从 review 表重算（只计已发布主评；图片数只计已通过），upsert review_stat。 */
+    /** 按款从 review 表重算（只计已发布主评；图片数只计已通过），upsert review_stat。调用方在事务里（行锁靠事务保持）。 */
     public StatRow recomputeStat(long familyId, LocalDateTime now) {
+        // 先拿这一款汇总行的行锁再重算（变更 iteration-5 #829）：两条评价同时发布时各自的事务看不到对方未提交的评价，
+        // 后提交的会用少一条的结果覆盖先提交的。upsert 取行锁到事务结束，后到的等先到的提交后再统计，就能看到它
+        jdbc.sql("""
+                        INSERT INTO review_stat (family_id, updated_at) VALUES (:f, :now)
+                        ON DUPLICATE KEY UPDATE family_id = family_id""").param("f", familyId).param("now", now).update();
         StatRow s = jdbc.sql("""
                         SELECT :f AS family_id, COUNT(*) AS review_count, COALESCE(SUM(rating), 0) AS rating_sum,
                                COALESCE(SUM(rating = 1), 0) AS star1, COALESCE(SUM(rating = 2), 0) AS star2,
