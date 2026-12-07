@@ -446,7 +446,7 @@ class PromotionApplicationTest {
         CouponIssuer issuer = mock(CouponIssuer.class);
         IssueBatchRunner runner = new IssueBatchRunner(
                 batches, templates, catalog, issuer, mock(PlatformTransactionManager.class), CLOCK);
-        when(batches.start(eq("B1"), any())).thenReturn(1);
+        when(batches.start(eq("B1"), any(), any())).thenReturn(1);
         CouponIssueBatchRow b = new CouponIssueBatchRow();
         b.batchNo = "B1";
         b.templateId = 9L;
@@ -465,13 +465,37 @@ class PromotionApplicationTest {
                 .thenThrow(new BizException(PromotionError.PROMO_TEMPLATE_EXHAUSTED));
         runner.run("B1", true);
         verify(batches).finish(eq("B1"), eq("DONE"), eq(1), eq(3), eq("TEMPLATE_EXHAUSTED"), any());
-        when(batches.start(eq("B2"), any())).thenReturn(0);
+        when(batches.start(eq("B2"), any(), any())).thenReturn(0);
         runner.run("B2", false);
         verify(batches, never()).selectById("B2");
+        // 独立事务模式：一个买家意外失败不拖垮批次，批次照常收尾并标出失败数；发放数以券表为准
+        when(batches.start(eq("B3"), any(), any())).thenReturn(1);
+        CouponIssueBatchRow b3 = new CouponIssueBatchRow();
+        b3.batchNo = "B3";
+        b3.templateId = 9L;
+        b3.buyerIds = "[1,3]";
+        b3.notify = false;
+        when(batches.selectById("B3")).thenReturn(b3);
+        when(batches.countIssued("B3")).thenReturn(1);
+        IssueBatchRunner isolated = new IssueBatchRunner(batches, templates, catalog, issuer, txManager(), CLOCK);
+        org.mockito.Mockito.reset(issuer);
+        when(issuer.issue(any()))
+                .thenThrow(new org.springframework.dao.CannotAcquireLockException("deadlock"))
+                .thenReturn(new CouponRow());
+        isolated.run("B3", false);
+        verify(batches).finish(eq("B3"), eq("DONE"), eq(1), eq(1), eq("PARTIAL_ERROR:1"), any());
         when(batches.selectList(any())).thenReturn(List.of(b));
         assertThat(runner.pending(5)).containsExactly("B1");
         IssueBatchJob job = new IssueBatchJob(runner, mock(JobHeartbeat.class));
         job.runPending();
+    }
+
+    /** 回调直接执行的事务管理器（单测里不需要真实事务）。 */
+    static PlatformTransactionManager txManager() {
+        PlatformTransactionManager tm = mock(PlatformTransactionManager.class);
+        when(tm.getTransaction(any()))
+                .thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
+        return tm;
     }
 
     @Test

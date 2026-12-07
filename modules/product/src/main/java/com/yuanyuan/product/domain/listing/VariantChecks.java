@@ -56,7 +56,9 @@ final class VariantChecks extends ListingCheck {
         }
         Set<String> firstKeys = doc.variants().getFirst().variantAttrs().keySet();
         List<Variant> out = new ArrayList<>();
-        for (int i = 0; i < doc.variants().size(); i++) {
+        // 超出上限的变体不再逐个检查（每个都要查 SKU 归属与 GTIN 映射）；文档已因超限被拒
+        int checked = Math.min(doc.variants().size(), MAX_VARIANTS);
+        for (int i = 0; i < checked; i++) {
             Variant v = doc.variants().get(i);
             String p = "variants[" + i + "]";
             sellerSku(v, p, i);

@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 @Profile("worker")
 class IssueBatchJob {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(IssueBatchJob.class);
+
     static final String NAME = "promotion.issue-batches";
 
     private final IssueBatchRunner runner;
@@ -25,7 +27,12 @@ class IssueBatchJob {
     @SchedulerLock(name = NAME, lockAtMostFor = "PT30M")
     public void runPending() {
         for (String batchNo : runner.pending(10)) {
-            runner.run(batchNo, false);
+            try {
+                runner.run(batchNo, false);
+            } catch (RuntimeException e) {
+                // 一个批次出错不挡住同轮后面的批次；它停在 RUNNING，租期过后会被重新认领
+                log.error("发券批次 {} 执行失败（{}），租期过后重试", batchNo, e.getClass().getSimpleName());
+            }
         }
         heartbeat.success(NAME);
     }

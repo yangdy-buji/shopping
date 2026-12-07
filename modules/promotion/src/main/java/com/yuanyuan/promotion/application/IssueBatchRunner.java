@@ -9,7 +9,11 @@ import com.yuanyuan.promotion.infrastructure.CouponIssueBatchRow;
 import com.yuanyuan.promotion.infrastructure.CouponTemplateMapper;
 import com.yuanyuan.promotion.infrastructure.CouponTemplateRow;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -22,6 +26,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 class IssueBatchRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(IssueBatchRunner.class);
+
+    /**
+     * RUNNING 批次的租期：超过它没有收尾就可以被重新认领。与 {@link IssueBatchJob} 的 lockAtMostFor 一致——
+     * 锁到期前不会有第二个执行者，到期后才可能是执行者已经不在了。
+     */
+    static final Duration RUNNING_LEASE = Duration.ofMinutes(30);
 
     private final CouponIssueBatchMapper batches;
     private final CouponTemplateMapper templates;
@@ -46,12 +58,14 @@ class IssueBatchRunner {
         this.clock = clock;
     }
 
-    /** 待执行的批次号（最早的若干个）。 */
+    /** 待执行的批次号（最早的若干个）：PENDING 的，以及 RUNNING 超过租期没有收尾的。 */
     List<String> pending(int limit) {
+        LocalDateTime staleBefore = PromoSupport.ldt(clock.instant().minus(RUNNING_LEASE));
         return batches
                 .selectList(new QueryWrapper<CouponIssueBatchRow>()
                         .select("batch_no")
-                        .eq("status", "PENDING")
+                        .and(w -> w.eq("status", "PENDING")
+                                .or(r -> r.eq("status", "RUNNING").lt("updated_at", staleBefore)))
                         .orderByAsc("created_at")
                         .last("LIMIT " + limit))
                 .stream()
@@ -63,13 +77,20 @@ class IssueBatchRunner {
      * @param inline true 时在调用方事务内逐个发放（单张补发），否则每个买家独立事务
      */
     void run(String batchNo, boolean inline) {
-        if (batches.start(batchNo, PromoSupport.ldt(clock.instant())) == 0) {
+        LocalDateTime now = PromoSupport.ldt(clock.instant());
+        if (batches.start(batchNo, now, PromoSupport.ldt(clock.instant().minus(RUNNING_LEASE))) == 0) {
             return;
         }
         CouponIssueBatchRow b = batches.selectById(batchNo);
         CouponTemplateRow t = templates.selectById(b.templateId);
+        if (t == null) {
+            // 模板已被删除：批次无法执行，直接收尾，不留在 RUNNING
+            batches.finish(batchNo, "DONE", 0, planned(b), "TEMPLATE_NOT_FOUND", PromoSupport.ldt(clock.instant()));
+            return;
+        }
         int issued = 0;
         int skipped = 0;
+        int errors = 0;
         boolean exhausted = false;
         for (Long buyer : CouponDistributionAdmin.parseBuyers(b.buyerIds)) {
             if (exhausted) {
@@ -89,15 +110,29 @@ class IssueBatchRunner {
             } catch (BizException e) {
                 skipped++;
                 exhausted = PromotionError.PROMO_TEMPLATE_EXHAUSTED.code().equals(e.code());
+            } catch (RuntimeException e) {
+                if (inline) {
+                    // 在调用方事务内：照旧抛出，由调用方整体回滚
+                    throw e;
+                }
+                // 独立事务里的意外失败（死锁、取连接超时等）只影响这一个买家：记数后继续，批次照常收尾并标出失败数
+                errors++;
+                skipped++;
+                log.warn("发券批次 {} 有买家发放失败（{}），继续处理其余买家", batchNo, e.getClass().getSimpleName());
             }
         }
-        batches.finish(
-                batchNo,
-                "DONE",
-                issued,
-                skipped,
-                exhausted ? "TEMPLATE_EXHAUSTED" : null,
-                PromoSupport.ldt(clock.instant()));
+        if (!inline) {
+            // 被重新认领的批次里，上一轮已发的买家本轮会记成 skipped；以券表为准
+            int actual = batches.countIssued(batchNo);
+            skipped = Math.max(0, issued + skipped - actual);
+            issued = actual;
+        }
+        String reason = exhausted ? "TEMPLATE_EXHAUSTED" : errors > 0 ? "PARTIAL_ERROR:" + errors : null;
+        batches.finish(batchNo, "DONE", issued, skipped, reason, PromoSupport.ldt(clock.instant()));
+    }
+
+    private static int planned(CouponIssueBatchRow b) {
+        return b.planned == null ? 0 : b.planned;
     }
 
     void run(String batchNo) {

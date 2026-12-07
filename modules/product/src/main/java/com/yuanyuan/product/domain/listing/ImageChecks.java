@@ -41,7 +41,9 @@ final class ImageChecks extends ListingCheck {
             }
         });
         boolean hasMain = false;
-        for (int i = 0; i < doc.images().size(); i++) {
+        // 超出上限的图片不再逐张检查：每张都会抓取外部地址，文档已因超限被拒，不能让一份文档触发上千次外呼
+        int checked = Math.min(doc.images().size(), MAX_IMAGES);
+        for (int i = 0; i < checked; i++) {
             hasMain |= image("images[" + i + "]", doc.images().get(i), skus);
         }
         if (!hasMain) {

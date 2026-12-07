@@ -50,7 +50,9 @@ class StockValuation {
         BigDecimal unit = unitCost.setScale(4, RoundingMode.HALF_UP);
         // 先普通读：已有成本行直接加行锁（不走 INSERT IGNORE，避免重复键 S 锁再升级 X 锁的死锁）；没有才尝试建行
         if (misc.avgCost(offerId) == null
-                && misc.insertCostIfAbsent(offerId, sellerId, unit, onHand.add(quantity), now) == 1) {
+                && misc.insertCostIfAbsent(
+                                offerId, sellerId, unit, onHand.add(quantity), SiteContext.currencyCode(), now)
+                        == 1) {
             return onHand.signum() > 0 ? onHand : BigDecimal.ZERO;
         }
         MovingAverageCost.Receipt r = MovingAverageCost.receive(onHand, misc.lockAvgCost(offerId), quantity, unitCost);

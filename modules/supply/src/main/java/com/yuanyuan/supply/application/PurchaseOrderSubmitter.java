@@ -182,6 +182,8 @@ public class PurchaseOrderSubmitter {
                 }
                 yield needsFreightQuote(po) ? quote(po) : submit(po);
             }
+            // last_action = PAID 是“已向供应商付过款”的唯一标记：之后只续传 submit 等供应商确认。
+            // 付款后的任何写回都不得把它改成别的值（见 actionAfterSubmit），否则下一轮会再付一次。
             case AWAITING_PAYMENT -> PAID.equals(po.lastAction()) ? submit(po) : pay(po);
             default -> false;
         };
@@ -219,7 +221,9 @@ public class PurchaseOrderSubmitter {
                 move(
                         po,
                         status,
-                        schedule(now.plus(wait), "SUBMIT").withState(state).withAttempt());
+                        schedule(now.plus(wait), actionAfterSubmit(po.status(), po.lastAction()))
+                                .withState(state)
+                                .withAttempt());
                 yield now0;
             }
             case SubmitOutcome.AwaitingPayment a -> {
@@ -243,11 +247,12 @@ public class PurchaseOrderSubmitter {
                                     .withState(state)
                                     .withExt(a.ref().supplierOrderId(), a.payable()));
                 }
-                // 付款后供应商仍显示待付款：稍后再看
+                // 付款后供应商仍显示待付款（对方状态滞后于扣款）：稍后再看，保持“已付”标记
                 move(
                         po,
                         status,
-                        schedule(now.plus(PAY_PENDING_RECHECK), "SUBMIT").withState(state));
+                        schedule(now.plus(PAY_PENDING_RECHECK), actionAfterSubmit(po.status(), po.lastAction()))
+                                .withState(state));
                 yield false;
             }
             case SubmitOutcome.Accepted a -> {
@@ -278,6 +283,16 @@ public class PurchaseOrderSubmitter {
                 yield false;
             }
         };
+    }
+
+    /** 已向供应商付过款（或付款结果处理中），正在等供应商确认受理。 */
+    static boolean paid(String status, String lastAction) {
+        return PurchaseOrderStatus.AWAITING_PAYMENT.name().equals(status) && PAID.equals(lastAction);
+    }
+
+    /** submit 之后留在提交循环时写回的 last_action：已付的保持不变（null = 不改），其余记 SUBMIT。 */
+    static String actionAfterSubmit(String status, String lastAction) {
+        return paid(status, lastAction) ? null : "SUBMIT";
     }
 
     // ---------------------------------------------------------------- 运费预询价（S3c，platform-spi #348）
@@ -555,7 +570,9 @@ public class PurchaseOrderSubmitter {
             PurchaseOrderStatus status = PurchaseOrderStatus.valueOf(po.status());
             switch (e.kind()) {
                 case UNKNOWN_OUTCOME -> {
-                    if (!"SUBMIT".equals(op)) {
+                    if (!"SUBMIT".equals(op) || paid(po.status(), po.lastAction())) {
+                        // 付款后的续传结果未知：退避重试（backoff 不改 last_action）。反查分支只在 SUBMITTING 下处理，
+                        // 这里写成 LOOKUP_REQUIRED 会丢掉“已付”标记
                         return backoff(po, op, e);
                     }
                     if (calls.declares(

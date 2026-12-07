@@ -539,6 +539,22 @@ class ListingValidatorTest {
         }
 
         @Test
+        void imagesBeyondTheLimitAreRejectedWithoutBeingFetched() {
+            StringBuilder extra = new StringBuilder();
+            for (int i = 0; i < 100; i++) {
+                extra.append("  - url: https://acme.example.com/k1/extra-")
+                        .append(i)
+                        .append(".jpg\n    role: GALLERY\n    source: MANUFACTURER\n");
+            }
+            ListingValidator.Validated v = validate(doc().replace("compliance:\n", extra + "compliance:\n"));
+            assertThat(v.passed()).isFalse();
+            assertThat(v.issues())
+                    .anyMatch(i -> i.code().equals("FIELD_TYPE")
+                            && "images".equals(i.location().path()));
+            assertThat(catalog.inspected).isEqualTo(ListingValidator.MAX_IMAGES);
+        }
+
+        @Test
         void uploadIdNotFoundAndNonHttpUrl() {
             String md =
                     doc().replace("  - url: https://acme.example.com/k1/white-front.jpg", "  - uploadId: up_8f2c41");

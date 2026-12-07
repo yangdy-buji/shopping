@@ -444,6 +444,26 @@ class GrowthPublishIntegrationTest {
                 .containsExactly("NEEDS_REAUTH");
     }
 
+    /** 已钉住的任务（上一次结果未定）遇到“未发出”类错误：保持钉住重试，不换家、不直接判失败（全局 review H4）。 */
+    @Test
+    void pinnedTaskStaysPinnedWhenProviderRejectsAuth() {
+        long pin = account(Platform.PINTEREST, 5, false);
+        PostView p = approved(Map.of(Platform.PINTEREST, pin));
+        long task = taskIds(p.postId()).getFirst();
+        due(p.postId());
+        jdbc.sql("UPDATE grw_publish_task SET provider_code = 'ayrshare' WHERE id = ?")
+                .param(task)
+                .update();
+        mockPost(AYR, 12118, "/_mock/faults", "{\"kind\":\"auth\"}");
+        assertThat(executor.process(task)).isEqualTo(Result.RETRY);
+        assertThat(taskRow(task).get("provider_code")).isEqualTo("ayrshare");
+        assertThat(mockPosts(ZER, 12119)).isEmpty();
+        retryNow(task);
+        assertThat(executor.process(task)).isEqualTo(Result.PUBLISHED);
+        assertThat(taskRow(task).get("provider_code")).isEqualTo("ayrshare");
+        assertThat(mockPosts(ZER, 12119)).isEmpty();
+    }
+
     @Test
     void serverErrorRetriesOnSameProviderWithBackoff() {
         long pin = account(Platform.PINTEREST, 5, false);

@@ -1852,6 +1852,12 @@ class CnSiteIntegrationTest {
                 null,
                 1));
         stockManage.confirmAdjustment(seller, adj, 1);
+        // 首次入库建的成本行记站点币种（全局 review H2：不能落到列缺省值 USD）
+        assertThat(jdbc.sql("SELECT currency FROM offer_cost WHERE offer_id = :o")
+                        .param("o", offer)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("CNY");
         stock.sourceAndLock(new com.yuanyuan.inventory.api.StockApi.SourceAndLockCommand(
                 parent,
                 seller,
