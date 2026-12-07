@@ -41,7 +41,12 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -344,16 +349,11 @@ class CompensationService {
             return; // 幂等：已改过
         }
         CompensationOrder order = domain(r);
-        if (!CompensationStatus.PAID.name().equals(r.status)
-                || order.payoutMethod() != PayoutMethod.COUPON
-                || r.couponId == null) {
+        if (!couponPaid(r)) {
             throw new BizException(CsError.CS_COMPENSATION_SWITCH_DENIED);
         }
         Instant now = clock.instant();
-        BuyerCouponApi.CouponView c = findCoupon(buyerId, r.couponId);
-        if (c == null
-                || c.status() != CouponStatus.AVAILABLE
-                || (c.validTo() != null && !c.validTo().isAfter(now))) {
+        if (!couponUnused(findCoupon(buyerId, r.couponId), now)) {
             throw new BizException(CsError.CS_COMPENSATION_SWITCH_DENIED);
         }
         try {
@@ -367,6 +367,56 @@ class CompensationService {
                 r.caseNo,
                 r.compensationNo + " switched to manual payout" + (requestId == null ? "" : " (" + requestId + ")"),
                 0);
+    }
+
+    /** 改人工打款的单据条件（展示与执行共用，变更 iteration-5 #832）：已发放、发的是券、券号在、还没改过。 */
+    static boolean couponPaid(CompensationRow r) {
+        return CompensationStatus.PAID.name().equals(r.status)
+                && PayoutMethod.COUPON.name().equals(r.payoutMethod)
+                && r.couponId != null
+                && !(r.switchedFromCoupon != null && r.switchedFromCoupon == 1);
+    }
+
+    /** 改人工打款的券条件（展示与执行共用）：券还在、可用、没过期。 */
+    static boolean couponUnused(BuyerCouponApi.CouponView c, Instant now) {
+        return c != null
+                && c.status() == CouponStatus.AVAILABLE
+                && (c.validTo() == null || c.validTo().isAfter(now));
+    }
+
+    /**
+     * 买家这些赔付单里现在可以改人工打款的单号（变更 iteration-5 #832）。判定与 {@link #switchToManual} 用同一组条件，
+     * 买家端按它显示按钮：原来接口层只看“已发放 + 券”，券已用或过期时按钮还在、点了报错。
+     * 没有候选时不查券；有候选时只翻一遍买家的券。
+     */
+    Set<String> switchable(long buyerId, Collection<String> compensationNos) {
+        List<CompensationRow> candidates = compensationNos.stream()
+                .distinct()
+                .map(comps::findByNo)
+                .filter(r -> r != null && r.userId == buyerId && couponPaid(r))
+                .toList();
+        if (candidates.isEmpty()) {
+            return Set.of();
+        }
+        Set<Long> wanted = candidates.stream().map(r -> r.couponId).collect(Collectors.toSet());
+        Map<Long, BuyerCouponApi.CouponView> coupons = new HashMap<>();
+        for (int page = 1; page <= 2000 / PageQuery.MAX_SIZE && coupons.size() < wanted.size(); page++) {
+            PageResult<BuyerCouponApi.CouponView> p =
+                    promotions.listCoupons(null, buyerId, null, new PageQuery(page, PageQuery.MAX_SIZE));
+            for (BuyerCouponApi.CouponView c : p.items()) {
+                if (c.couponId() != null && wanted.contains(c.couponId())) {
+                    coupons.put(c.couponId(), c);
+                }
+            }
+            if ((long) page * PageQuery.MAX_SIZE >= p.total()) {
+                break;
+            }
+        }
+        Instant now = clock.instant();
+        return candidates.stream()
+                .filter(r -> couponUnused(coupons.get(r.couponId), now))
+                .map(r -> r.compensationNo)
+                .collect(Collectors.toSet());
     }
 
     private BuyerCouponApi.CouponView findCoupon(long buyerId, long couponId) {

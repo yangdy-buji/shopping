@@ -113,15 +113,15 @@ class CaseController {
             String status,
             Instant paidAt,
             boolean switchable) {
-        static CaseCompensation of(CompensationView v) {
+        /** @param switchable 能否改人工打款：由 cs 模块按与执行相同的判定给出（BuyerCaseApi.switchableCompensations） */
+        static CaseCompensation of(CompensationView v, java.util.Set<String> switchable) {
             return new CaseCompensation(
                     v.compensationNo(),
                     CaseMoney.of(v.amount()),
                     v.payoutMethod().name(),
                     v.status().name(),
                     v.paidAt(),
-                    "PAID".equals(v.status().name())
-                            && "COUPON".equals(v.payoutMethod().name()));
+                    switchable.contains(v.compensationNo()));
         }
     }
 
@@ -158,13 +158,15 @@ class CaseController {
             List<CaseCompensation> compensations,
             CaseComplaint complaint,
             List<String> actions) {
-        static CaseDetail of(CaseDetailView d) {
+        static CaseDetail of(CaseDetailView d, java.util.Set<String> switchable) {
             return new CaseDetail(
                     CaseItem.of(d.summary()),
                     d.resolutionCode(),
                     d.resolutionSummary(),
                     d.timeline().stream().map(CaseMessage::of).toList(),
-                    d.compensations().stream().map(CaseCompensation::of).toList(),
+                    d.compensations().stream()
+                            .map(c -> CaseCompensation.of(c, switchable))
+                            .toList(),
                     CaseComplaint.of(d.complaint()),
                     d.actions());
         }
@@ -290,7 +292,9 @@ class CaseController {
     @BuyerOnly
     @GetMapping("/cases/{caseNo}")
     CaseDetail detail(@PathVariable String caseNo, HttpServletRequest http) {
-        return CaseDetail.of(cases.caseDetail(Auth.buyer(http).accountId(), caseNo));
+        long buyerId = Auth.buyer(http).accountId();
+        CaseDetailView d = cases.caseDetail(buyerId, caseNo);
+        return CaseDetail.of(d, switchable(buyerId, d.compensations()));
     }
 
     @Operation(summary = "补充说明（结案 7 天内回复即重开）")
@@ -331,13 +335,24 @@ class CaseController {
         cases.rate(Auth.buyer(http).accountId(), caseNo, req.score(), req.comment());
     }
 
+    /** 这些赔付里现在能改人工打款的单号；没有赔付时不调用。 */
+    private java.util.Set<String> switchable(long buyerId, List<CompensationView> compensations) {
+        if (compensations.isEmpty()) {
+            return java.util.Set.of();
+        }
+        return cases.switchableCompensations(
+                buyerId,
+                compensations.stream().map(CompensationView::compensationNo).toList());
+    }
+
     @Operation(summary = "我的赔付")
     @BuyerOnly
     @GetMapping("/compensations")
     List<CaseCompensation> compensations(HttpServletRequest http) {
-        return cases.myCompensations(Auth.buyer(http).accountId(), null).stream()
-                .map(CaseCompensation::of)
-                .toList();
+        long buyerId = Auth.buyer(http).accountId();
+        List<CompensationView> mine = cases.myCompensations(buyerId, null);
+        java.util.Set<String> switchable = switchable(buyerId, mine);
+        return mine.stream().map(c -> CaseCompensation.of(c, switchable)).toList();
     }
 
     @Operation(summary = "未使用的赔付券改为人工打款（券已用、锁定或过期时 CS_COMPENSATION_SWITCH_DENIED）")

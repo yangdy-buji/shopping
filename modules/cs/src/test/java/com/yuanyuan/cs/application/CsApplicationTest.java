@@ -218,6 +218,39 @@ class CsApplicationTest {
         comps.switchToManual("r", 42, "CP3"); // 幂等返回
     }
 
+    /** 变更 iteration-5 #832：买家端“改为人工打款”的展示与执行同一套判定——券已用、过期、单据不是已发放的券都不显示。 */
+    @Test
+    void switchableListsOnlyWhatSwitchToManualWouldAccept() {
+        CompensationRow ok = paidCoupon(42);
+        ok.compensationNo = "CP1";
+        CompensationRow notPaid = paidCoupon(42);
+        notPaid.compensationNo = "CP2";
+        notPaid.status = "APPROVED";
+        CompensationRow others = paidCoupon(43);
+        others.compensationNo = "CP3";
+        when(compMapper.findByNo("CP1")).thenReturn(ok);
+        when(compMapper.findByNo("CP2")).thenReturn(notPaid);
+        when(compMapper.findByNo("CP3")).thenReturn(others);
+
+        // 没有候选（不是已发放的券、别人的单、不存在）：不查券
+        assertThat(comps.switchable(42, List.of("CP2", "CP3", "CPX"))).isEmpty();
+        verify(promotions, never()).listCoupons(any(), anyLong(), any(), any(PageQuery.class));
+
+        when(promotions.listCoupons(any(), eq(42L), any(), any(PageQuery.class)))
+                .thenReturn(PageResult.of(
+                        List.of(coupon(CouponStatus.AVAILABLE, NOW.plusSeconds(3600))), 1, new PageQuery(1, 200)));
+        assertThat(comps.switchable(42, List.of("CP1", "CP2", "CP3"))).containsExactly("CP1");
+
+        when(promotions.listCoupons(any(), eq(42L), any(), any(PageQuery.class)))
+                .thenReturn(PageResult.of(
+                        List.of(coupon(CouponStatus.USED, NOW.plusSeconds(3600))), 1, new PageQuery(1, 200)));
+        assertThat(comps.switchable(42, List.of("CP1"))).isEmpty();
+
+        when(promotions.listCoupons(any(), eq(42L), any(), any(PageQuery.class)))
+                .thenReturn(PageResult.of(List.of(coupon(CouponStatus.AVAILABLE, NOW)), 1, new PageQuery(1, 200)));
+        assertThat(comps.switchable(42, List.of("CP1"))).isEmpty();
+    }
+
     @Test
     void autoCloseJobClosesStaleCasesAndPublishesNoResponse() {
         CaseRow waiting = row("CS-W", "WAIT_REQUESTER");

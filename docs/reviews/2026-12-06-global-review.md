@@ -1,7 +1,7 @@
 # 一期全局代码 review（2026-12-06）
 
 基线 `75f12edbb`。10 路只读评审（交易计价、支付结算、履约库存、售后客服营销、商品搜索发品、底座横切、接口层、B2B 与增长、两个前端、数据库）。
-**状态（2026-12-07）：高优先级 H1–H13 全部修复并合并——H2、H3、H4、H7、H8、H9（PR #339，设计变更 iteration-5 #811–#814），H1、H5、H6、H12、H13（PR #341，#815–#819），H10、H11（PR #340）；五项待决定事项用户已按推荐方案确认：决定 1（阈值，#820）、决定 2（金额不符，#821）随 PR #341 合并，决定 3（死信，#822，PR #343）、决定 5（导出上限与分页规范，#823，PR #342）已合并；决定 4（接入包公共库）盘点后建议不建，等用户确认，代码未动；中优先级第 1 批（#824–#828，PR #345）已合并，第 2 批（#829–#831：评价汇总与安抚累计加锁、自动完成暂停加锁、退款幂等键金额告警）在 PR 中，其余中优先级、拆分与补注释未开始。** 下面每条来自读代码，没有跑测试或执行计划；标「已核」的是协调人对照代码确认过的，其余修之前先对行号。评审自己标「待核实」的沿用。
+**状态（2026-12-07）：高优先级 H1–H13 全部修复并合并——H2、H3、H4、H7、H8、H9（PR #339，设计变更 iteration-5 #811–#814），H1、H5、H6、H12、H13（PR #341，#815–#819），H10、H11（PR #340）；五项待决定事项用户已按推荐方案确认：决定 1（阈值，#820）、决定 2（金额不符，#821）随 PR #341 合并，决定 3（死信，#822，PR #343）、决定 5（导出上限与分页规范，#823，PR #342）已合并；决定 4（接入包公共库）盘点后建议不建，等用户确认，代码未动；中优先级第 1 批（#824–#828，PR #345）已合并，第 2 批（#829–#831，PR #346）已合并，第 3 批（#832–#834：赔付改打款展示判定、评价删图提交后执行、清理索引）在 PR 中，其余中优先级、拆分与补注释未开始。** 下面每条来自读代码，没有跑测试或执行计划；标「已核」的是协调人对照代码确认过的，其余修之前先对行号。评审自己标「待核实」的沿用。
 
 规模：后端主代码约 40 万行；超过 660 行的类 44 个，超过 80 行的方法约 80 个。
 
@@ -61,16 +61,16 @@
 - （已修 #829）`review_stat` 并发重算丢更新：`ReviewStore.java:714-741`。
 - 开放接口先读完请求体才判 256KB；公开接口与鉴权失败无限流：`ListingOpenController.java:82/99`、`ApiKeyInterceptor.java:56-68`。
 - 评价列表 N+1、索引回查逐产品查库、品牌 + 型号匹配只取无序前 500 行：`CustomerReviewService.java:427-432`、`OfferInternalService.java:378-419`、`CatalogListingConverter.java:296-300`。
-- 事务内删对象存储：`ReviewCore.java:136-155`。
+- （已修 #833）事务内删对象存储：`ReviewCore.java:136-155`。
 
 **底座 / 接口层**
 - （已修 #824）入口幂等：业务成功后回写 Redis 失败会释放 Key：`BuyerIdempotency.java:39-56`、`AdminIdempotency`、`OpenIdempotency.java:50-57`，照 `B2bIdempotency` 收成一份。
-- `consumed_event`、`channel_event` 等只增不删；清理语句自身缺索引（`auth_session.expires_at`、`otp_challenge.created_at`、`notification_send_log.created_at`）。
+- （部分已修 #834：清理语句的索引已补；只增不删的表未做，要先定保留期）`consumed_event`、`channel_event` 等只增不删；清理语句自身缺索引（`auth_session.expires_at`、`otp_challenge.created_at`、`notification_send_log.created_at`）。
 - （已修 #822）事件发布登记无放弃路径、清理不分批：`EventPublicationMaintenanceJob.java:66-105`（死信是设计变更）。
 - （部分已修 #828：客服三个任务逐条隔离；`CancelProcessor` 取数顺序、`PoReconciler`、`DailyChannelStatsService` 未做）多个任务队头阻塞或无逐条隔离：`CancelProcessor.java:76-150`、`PoReconciler.java:70,158`、`CaseSlaService.java:106-214`、`CsRetentionJob.java:60-80`、`DailyChannelStatsService.java:100-128`、`CaseAutoCloseJob.java:70` 等。
 - 后台代改地址 / 供应商虚拟仓写死 US：`OrderAdminController.java:424-445`、`SupplierAdminController.java:238`。
 - 隐私导出静默截断 500 条；支付结果页轮询翻订单列表找子单：`PrivacyExportAssembler.java:38-39`、`OrderController.java:270-296, 377-379`。
-- 赔付「改人工打款」展示与执行判定不一致：`CaseController.java:123-124` 对 `CompensationService.java:316-331`。
+- （已修 #832）赔付「改人工打款」展示与执行判定不一致：`CaseController.java:123-124` 对 `CompensationService.java:316-331`。
 
 **B2B / Agent / 选品 / 报表**
 - `submitBatch` 先调服务商再落库；AI 预算累加乐观锁失败静默丢弃：`AiModelGateway.java:280-326`、`AiBudget.java:74-89`。
