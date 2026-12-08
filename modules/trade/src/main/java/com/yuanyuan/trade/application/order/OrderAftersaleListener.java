@@ -167,7 +167,9 @@ class OrderAftersaleListener {
             // 虚拟子单（迭代 5 切片 5A）：交付后、买家获得价值前（券未核销、凭证未查看）全额退款 → CLOSED；否则权益到终态即完成
             settleVirtual(o, e.aftersaleNo(), now);
         }
-        if (progress.closeAllRefunded(o.orderNo, now) == 1) {
+        // 实付 0 的子单“已退 ≥ 实付”恒成立：按件判断，还有没退完的行就不关单（变更 iteration-5 #845）
+        if (!zeroPayStillOpen(o.payAmount, orders.itemsOf(o.orderNo))
+                && progress.closeAllRefunded(o.orderNo, now) == 1) {
             orders.log(
                     o.orderNo,
                     OrderStatus.WAIT_SHIP.name(),
@@ -200,6 +202,31 @@ class OrderAftersaleListener {
                 e.aftersaleNo(),
                 e.refundNo(),
                 o.bizCode));
+    }
+
+    /**
+     * 实付 0 的子单（整单优惠抵满、零元单、只有赠品的拆单）是否还不能按“全额退款”关单。
+     *
+     * <p>关单条件 {@code refunded_amount >= pay_amount} 对实付 0 恒成立，0 元退款也会发 AftersaleRefunded，
+     * 原来退其中一行就把整个子单关掉、其余行不再发货。实付 0 时改按件数：非赠品行全部按件退完才算全额退款；
+     * 只有赠品的子单看赠品行。实付大于 0 的子单不受影响（返回 false，仍由 SQL 按金额判断）。
+     */
+    static boolean zeroPayStillOpen(BigDecimal payAmount, List<OrderItemRow> items) {
+        if (payAmount != null && payAmount.signum() > 0) {
+            return false;
+        }
+        boolean hasNonGift = items.stream().anyMatch(i -> !"GIFT".equals(i.itemType));
+        for (OrderItemRow i : items) {
+            if (hasNonGift && "GIFT".equals(i.itemType)) {
+                continue;
+            }
+            BigDecimal qty = i.quantity == null ? BigDecimal.ZERO : i.quantity;
+            BigDecimal refunded = i.refundedQuantity == null ? BigDecimal.ZERO : i.refundedQuantity;
+            if (refunded.compareTo(qty) < 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void settleVirtual(TradeOrderRow o, String aftersaleNo, LocalDateTime now) {
