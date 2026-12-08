@@ -37,7 +37,9 @@ class OrderControllerTest {
             aftersales,
             mock(com.yuanyuan.web.buyer.auth.WechatPayer.class),
             new org.springframework.beans.factory.support.StaticListableBeanFactory()
-                    .getBeanProvider(com.yuanyuan.product.api.CustomerReviewApi.class));
+                    .getBeanProvider(com.yuanyuan.product.api.CustomerReviewApi.class),
+            new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                    .getBeanProvider(com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.class));
 
     static BuyerOrderApi.OrderCardView card(String orderNo, String parent) {
         return new BuyerOrderApi.OrderCardView(

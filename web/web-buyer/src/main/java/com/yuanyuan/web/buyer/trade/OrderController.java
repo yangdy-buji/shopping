@@ -49,6 +49,8 @@ class OrderController {
     private final AftersaleQueryApi aftersales;
     private final com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer;
 
+    private final org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerFulfillmentApi>
+            fulfillment;
     private final org.springframework.beans.factory.ObjectProvider<com.yuanyuan.product.api.CustomerReviewApi> reviews;
 
     OrderController(
@@ -57,8 +59,11 @@ class OrderController {
             ShopMessages messages,
             AftersaleQueryApi aftersales,
             com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer,
-            org.springframework.beans.factory.ObjectProvider<com.yuanyuan.product.api.CustomerReviewApi> reviews) {
+            org.springframework.beans.factory.ObjectProvider<com.yuanyuan.product.api.CustomerReviewApi> reviews,
+            org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerFulfillmentApi>
+                    fulfillment) {
         this.reviews = reviews;
+        this.fulfillment = fulfillment;
         this.wechatPayer = wechatPayer;
         this.orders = orders;
         this.payment = payment;
@@ -99,7 +104,7 @@ class OrderController {
         PageResult<BuyerOrderApi.OrderCardView> r = orders.list(userId, t, new PageQuery(page, Math.min(size, 50)));
         return new OrderResponses.OrderPageResponse(
                 r.items().stream()
-                        .map(c -> OrderResponses.OrderCardResponse.of(c, this::reason))
+                        .map(c -> OrderResponses.OrderCardResponse.of(c, this::reason, logistics(userId, c)))
                         .toList(),
                 r.total(),
                 r.page(),
@@ -120,6 +125,22 @@ class OrderController {
         BuyerOrderApi.OrderCounts c = orders.counts(userId);
         return new OrderCountsResponse(
                 c.waitPay(), c.waitShip(), c.shipped(), c.completed(), c.aftersale(), toReview(userId));
+    }
+
+    /** 已发货子单的物流摘要（cn-#60）；履约模块不可用或查询失败为空，不影响列表。 */
+    private OrderResponses.LogisticsSummary logistics(long userId, BuyerOrderApi.OrderCardView c) {
+        if (c.status() != com.yuanyuan.trade.api.OrderStatus.SHIPPED) {
+            return null;
+        }
+        com.yuanyuan.fulfillment.api.BuyerFulfillmentApi f = fulfillment.getIfAvailable();
+        if (f == null) {
+            return null;
+        }
+        try {
+            return OrderResponses.LogisticsSummary.of(f.getTracking(userId, c.orderNo()));
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private long toReview(long userId) {
