@@ -66,6 +66,7 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 上门服务接口实现：交易与售后的 {@link ServiceAppointmentApi}、买家端、技师端与运营后台（迭代 6 切片 6A）。 */
 @Service
@@ -81,6 +82,7 @@ class ServiceAppointmentService
     private final SecretCipher cipher;
     private final ServiceProofFiles files;
     private final ServiceProofPurge purge;
+    private final TransactionTemplate tx;
 
     ServiceAppointmentService(
             WorkOrders w,
@@ -88,8 +90,10 @@ class ServiceAppointmentService
             FulfillmentStore s,
             SecretCipher cipher,
             ServiceProofFiles files,
-            ServiceProofPurge purge) {
+            ServiceProofPurge purge,
+            TransactionTemplate tx) {
         this.w = w;
+        this.tx = tx;
         this.slots = slots;
         this.s = s;
         this.cipher = cipher;
@@ -1051,37 +1055,96 @@ class ServiceAppointmentService
         }
     }
 
-    /** 资质扫描：30 天内到期 → EXPIRING + 提醒；已过期 → EXPIRED，基础资质过期的服务方停派。 */
-    @Transactional
+    /**
+     * 资质扫描（任务入口，不开事务）：30 天内到期 → EXPIRING + 提醒；已过期 → EXPIRED，基础资质过期的服务方停派。
+     * 按 id 游标分批取，每条资质（含它引起的停派）单独一个事务；单条失败只记日志、游标照常前进（变更 iteration-5 #850）。
+     */
     public void scanLicenses() {
         LocalDate today = slots.today();
-        for (ProviderLicenseRow l : slots.licenses.selectList(new QueryWrapper<ProviderLicenseRow>()
-                .eq("status", ServiceSlots.VALID)
-                .le("valid_to", today.plusDays(30))
-                .ge("valid_to", today))) {
-            l.status = ServiceSlots.EXPIRING;
-            l.updatedAt = s.nowLdt();
-            slots.licenses.updateById(l);
-            s.publish(new ProviderLicenseExpiring(
-                    DomainEvent.newEventId(),
-                    String.valueOf(l.id),
-                    s.now(),
-                    l.providerId,
-                    l.technicianId,
-                    l.licenseType,
-                    l.validTo,
-                    FulfillmentStore.NO_BIZ_CODE));
-        }
-        for (ProviderLicenseRow l : slots.licenses.selectList(new QueryWrapper<ProviderLicenseRow>()
-                .in("status", ServiceSlots.VALID, ServiceSlots.EXPIRING)
-                .lt("valid_to", today))) {
-            l.status = "EXPIRED";
-            l.updatedAt = s.nowLdt();
-            slots.licenses.updateById(l);
-            ServiceProviderRow p = slots.providers.selectById(l.providerId);
-            if (p != null && ServiceSlots.ACTIVE.equals(p.status) && !slots.licensesValid(p.id, null, Set.of())) {
-                suspendInternal(p, "LICENSE_EXPIRED");
+        eachLicense(
+                () -> new QueryWrapper<ProviderLicenseRow>()
+                        .eq("status", ServiceSlots.VALID)
+                        .le("valid_to", today.plusDays(30))
+                        .ge("valid_to", today),
+                id -> markExpiring(id, today));
+        eachLicense(
+                () -> new QueryWrapper<ProviderLicenseRow>()
+                        .in("status", ServiceSlots.VALID, ServiceSlots.EXPIRING)
+                        .lt("valid_to", today),
+                id -> markExpired(id, today));
+    }
+
+    static final int LICENSE_BATCH = 500;
+
+    private void eachLicense(
+            java.util.function.Supplier<QueryWrapper<ProviderLicenseRow>> due, java.util.function.LongConsumer action) {
+        long cursor = 0;
+        List<Long> ids;
+        do {
+            ids = slots
+                    .licenses
+                    .selectList(due.get()
+                            .select("id")
+                            .gt("id", cursor)
+                            .orderByAsc("id")
+                            .last("LIMIT " + LICENSE_BATCH))
+                    .stream()
+                    .map(l -> l.id)
+                    .toList();
+            FulfillmentStore.eachIsolated(
+                    ServiceJobs.LICENSE, ids, String::valueOf, id -> tx.executeWithoutResult(t -> action.accept(id)));
+            if (!ids.isEmpty()) {
+                cursor = ids.getLast();
             }
+        } while (ids.size() == LICENSE_BATCH);
+    }
+
+    /** 单条转 EXPIRING：条件更新（仍是 VALID）成功才发提醒，重放不重复。 */
+    void markExpiring(long id, LocalDate today) {
+        ProviderLicenseRow l = slots.licenses.selectById(id);
+        if (l == null
+                || !ServiceSlots.VALID.equals(l.status)
+                || l.validTo.isBefore(today)
+                || l.validTo.isAfter(today.plusDays(30))
+                || !moveLicense(l, ServiceSlots.EXPIRING)) {
+            return;
         }
+        s.publish(new ProviderLicenseExpiring(
+                DomainEvent.newEventId(),
+                String.valueOf(l.id),
+                s.now(),
+                l.providerId,
+                l.technicianId,
+                l.licenseType,
+                l.validTo,
+                FulfillmentStore.NO_BIZ_CODE));
+    }
+
+    /** 单条转 EXPIRED；基础资质不再齐全的在用服务方在同一事务内停派。 */
+    void markExpired(long id, LocalDate today) {
+        ProviderLicenseRow l = slots.licenses.selectById(id);
+        if (l == null
+                || !(ServiceSlots.VALID.equals(l.status) || ServiceSlots.EXPIRING.equals(l.status))
+                || !l.validTo.isBefore(today)
+                || !moveLicense(l, "EXPIRED")) {
+            return;
+        }
+        ServiceProviderRow p = slots.providers.selectById(l.providerId);
+        if (p != null && ServiceSlots.ACTIVE.equals(p.status) && !slots.licensesValid(p.id, null, Set.of())) {
+            suspendInternal(p, "LICENSE_EXPIRED");
+        }
+    }
+
+    /** 按读到的状态条件更新，影响 0 行（已被并发改走）返回 false。 */
+    private boolean moveLicense(ProviderLicenseRow l, String to) {
+        return slots.licenses.update(
+                        null,
+                        new UpdateWrapper<ProviderLicenseRow>()
+                                .set("status", to)
+                                .set("updated_at", s.nowLdt())
+                                .setSql("version = version + 1")
+                                .eq("id", l.id)
+                                .eq("status", l.status))
+                == 1;
     }
 }
