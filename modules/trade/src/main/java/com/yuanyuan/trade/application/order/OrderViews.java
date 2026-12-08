@@ -71,14 +71,61 @@ public class OrderViews {
         this.config = config;
     }
 
+    /**
+     * 订单事实的读取（变更 iteration-5 #847）：同一父单的子单、拒付中的子单、服务工单。按需查询并在本对象内记住，
+     * 一次组装里同一事实只查一次；列表页用 {@link #prefetch} 一次批量查好兄弟子单与拒付，每张卡不再逐个查库。
+     */
+    public final class Facts {
+        private final Map<String, List<TradeOrderRow>> siblings = new java.util.HashMap<>();
+        private final Map<String, Boolean> disputed = new java.util.HashMap<>();
+        private final Map<String, List<ServiceAppointmentApi.WorkOrderView>> workOrders = new java.util.HashMap<>();
+
+        List<TradeOrderRow> siblings(String parentOrderNo) {
+            return siblings.computeIfAbsent(parentOrderNo, orders::ordersOf);
+        }
+
+        boolean disputed(String orderNo) {
+            return disputed.computeIfAbsent(orderNo, no -> disputes.countOpen(no) > 0);
+        }
+
+        List<ServiceAppointmentApi.WorkOrderView> workOrders(String orderNo) {
+            return workOrders.computeIfAbsent(orderNo, appointments::listByOrder);
+        }
+    }
+
+    /** 单张订单用：按需查询。 */
+    public Facts facts() {
+        return new Facts();
+    }
+
+    /** 列表用：一次查好这些子单所在父单的全部子单与拒付中的子单（各一条 SQL）。 */
+    public Facts prefetch(List<TradeOrderRow> rows) {
+        Facts f = new Facts();
+        if (rows.isEmpty()) {
+            return f;
+        }
+        List<String> parents =
+                rows.stream().map(o -> o.parentOrderNo).distinct().toList();
+        Map<String, List<TradeOrderRow>> byParent = orders.ordersOfParents(parents);
+        parents.forEach(no -> f.siblings.put(no, byParent.getOrDefault(no, List.of())));
+        List<String> nos = rows.stream().map(o -> o.orderNo).toList();
+        java.util.Set<String> open = new java.util.HashSet<>(disputes.openAmong(nos));
+        nos.forEach(no -> f.disputed.put(no, open.contains(no)));
+        return f;
+    }
+
     public List<ActionView> actions(TradeOrderRow o, ParentOrderRow p, Viewer viewer) {
-        List<ActionView> out = new ArrayList<>(actions.compute(context(o, p, false), viewer, clock.instant()));
+        return actions(o, p, viewer, facts());
+    }
+
+    public List<ActionView> actions(TradeOrderRow o, ParentOrderRow p, Viewer viewer, Facts f) {
+        List<ActionView> out = new ArrayList<>(actions.compute(context(o, p, false, f), viewer, clock.instant()));
         // 改地址是父单维度：按“父单下任一实物子单已出库”重新判定
         for (int i = 0; i < out.size(); i++) {
             if (OrderActionCodes.MODIFY_ADDRESS.equals(out.get(i).code())) {
                 out.set(
                         i,
-                        actions.compute(context(o, p, true), viewer, clock.instant()).stream()
+                        actions.compute(context(o, p, true, f), viewer, clock.instant()).stream()
                                 .filter(a -> OrderActionCodes.MODIFY_ADDRESS.equals(a.code()))
                                 .findFirst()
                                 .orElse(out.get(i)));
@@ -105,14 +152,18 @@ public class OrderViews {
      * @param parentScope true = 改地址口径（父单下任一实物子单已出库即视为已出库）
      */
     public OrderActionPolicy.OrderActionContext context(TradeOrderRow o, ParentOrderRow p, boolean parentScope) {
+        return context(o, p, parentScope, facts());
+    }
+
+    OrderActionPolicy.OrderActionContext context(TradeOrderRow o, ParentOrderRow p, boolean parentScope, Facts f) {
         boolean outbound = o.outboundAt != null;
         if (parentScope && !outbound) {
-            outbound = orders.ordersOf(o.parentOrderNo).stream()
+            outbound = f.siblings(o.parentOrderNo).stream()
                     .anyMatch(s -> s.fulfillmentType == FulfillmentType.PHYSICAL && s.outboundAt != null);
         }
         boolean openAftersale = o.cancelRequestNo != null || "IN_PROGRESS".equals(o.aftersaleStatus);
         if (parentScope && !openAftersale) {
-            openAftersale = orders.ordersOf(o.parentOrderNo).stream()
+            openAftersale = f.siblings(o.parentOrderNo).stream()
                     .anyMatch(s -> s.cancelRequestNo != null || "IN_PROGRESS".equals(s.aftersaleStatus));
         }
         return DefaultOrderActionPolicy.context(
@@ -126,18 +177,18 @@ public class OrderViews {
                         instant(o.autoCompleteAt),
                         Boolean.TRUE.equals(o.autoCompleteHeld),
                         openAftersale,
-                        disputeHold(o.orderNo),
+                        f.disputed(o.orderNo),
                         o.paidAt != null),
-                serviceHints(o));
+                serviceHints(o, f));
     }
 
     /** 服务行的工单状态与可否预约 / 改约（履约判定，这里只转述）。返工单优先：同一服务行取最新一张。 */
-    private List<OrderActionPolicy.ServiceActionHint> serviceHints(TradeOrderRow o) {
+    private List<OrderActionPolicy.ServiceActionHint> serviceHints(TradeOrderRow o, Facts f) {
         if (!"PHYSICAL_WITH_INSTALL".equals(o.orderFlowType) || o.paidAt == null) {
             return List.of();
         }
         Map<Long, ServiceAppointmentApi.WorkOrderView> byItem = new java.util.LinkedHashMap<>();
-        appointments.listByOrder(o.orderNo).forEach(w -> byItem.put(w.itemId(), w));
+        f.workOrders(o.orderNo).forEach(w -> byItem.put(w.itemId(), w));
         return byItem.values().stream()
                 .map(w -> new OrderActionPolicy.ServiceActionHint(
                         w.itemId(), w.status(), w.bookable(), w.reschedulable()))
@@ -152,6 +203,7 @@ public class OrderViews {
     public OrderDetailView detail(TradeOrderRow o, ParentOrderRow p, Viewer viewer) {
         OrderStatus status = OrderStatus.valueOf(o.status);
         List<OrderItemRow> items = orders.itemsOf(o.orderNo);
+        Facts f = facts();
         List<OrderDetailView.TimelineEntry> timeline = new ArrayList<>();
         timeline.add(new OrderDetailView.TimelineEntry("Ordered", instant(o.createdAt)));
         // 零元单没有付款，买家时间线不显示 “Paid”（主流做法：只显示下单时间；后台照常显示；变更 iteration-5 #783）
@@ -184,7 +236,7 @@ public class OrderViews {
                 subText(o, p),
                 timeline,
                 TradeJson.read(o.receiverSnapshot, ReceiverSnapshot.class),
-                lines(items),
+                lines(items, f),
                 breakdown(o),
                 List.of(),
                 p.paymentBrief,
@@ -192,7 +244,7 @@ public class OrderViews {
                 instant(o.createdAt),
                 instant(o.paidAt),
                 o.closeReason == null ? null : CloseReason.valueOf(o.closeReason),
-                actions(o, p, viewer),
+                actions(o, p, viewer, f),
                 ext,
                 Money.of(
                         o.refundedAmount == null ? java.math.BigDecimal.ZERO : o.refundedAmount,
@@ -263,13 +315,17 @@ public class OrderViews {
     }
 
     public List<LineView> lines(List<OrderItemRow> items) {
+        return lines(items, facts());
+    }
+
+    public List<LineView> lines(List<OrderItemRow> items, Facts f) {
         List<LineView> out = new ArrayList<>();
         Map<Long, ServiceAppointmentApi.WorkOrderView> workOrders = new java.util.HashMap<>();
         items.stream()
                 .filter(i -> ItemType.SERVICE.name().equals(i.itemType))
                 .map(i -> i.orderNo)
                 .distinct()
-                .forEach(no -> appointments.listByOrder(no).forEach(w -> workOrders.put(w.itemId(), w)));
+                .forEach(no -> f.workOrders(no).forEach(w -> workOrders.put(w.itemId(), w)));
         for (OrderItemRow i : items) {
             List<SaleAttr> attrs = TradeJson.read(i.saleAttrs, new TypeReference<List<SaleAttr>>() {});
             out.add(new LineView(

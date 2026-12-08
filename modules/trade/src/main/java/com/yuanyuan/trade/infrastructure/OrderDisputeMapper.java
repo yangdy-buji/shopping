@@ -37,6 +37,15 @@ public interface OrderDisputeMapper {
     @Select("SELECT COUNT(*) FROM trade_order_dispute WHERE order_no = #{orderNo} AND status = 'OPEN'")
     int countOpen(@Param("orderNo") String orderNo);
 
+    /** 这些子单里拒付中的（有 OPEN 记录）；列表页批量判定用。 */
+    @Select("""
+            <script>
+            SELECT DISTINCT order_no FROM trade_order_dispute WHERE status = 'OPEN' AND order_no IN
+            <foreach collection="orderNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+            </script>
+            """)
+    List<String> openAmong(@Param("orderNos") List<String> orderNos);
+
     @Select("SELECT * FROM trade_order_dispute WHERE dispute_no = #{disputeNo} ORDER BY order_no")
     List<OrderDisputeRow> byDispute(@Param("disputeNo") String disputeNo);
 
