@@ -258,30 +258,36 @@ class AddressChangePlanner {
         return new Plan(false, reason, Map.of(), List.of(), BigDecimal.ZERO, null, Map.of(), version, remaining);
     }
 
-    /** 新地址下各子单运费（按“卖家 + 配送方 + 配送方式”一次计算、按重量分摊）；任一分组不可达返回 null。 */
+    /**
+     * 新地址下各子单运费（按“卖家 + 配送方 + 配送方式”一次计算、按重量分摊）；任一分组不可达返回 null。
+     *
+     * <p>与结算口径一致（变更 iteration-5 #844）：结算时运费在赠品加入之前算（OrderPromotionStep 早于 GiftStep），
+     * 赠品不计运费行、不参与重量分摊；只有赠品的子单（赠品与主商品不同仓拆出来的）运费为 0、不参与分组。
+     */
     private Map<String, Money> freight(List<TradeOrderRow> subs, ReceiverSnapshot to) {
         Map<String, List<TradeOrderRow>> groups = new LinkedHashMap<>();
         Map<String, Money> out = new LinkedHashMap<>();
+        Map<String, List<OrderItemRow>> items = new HashMap<>();
+        Set<Long> offerIds = new LinkedHashSet<>();
         for (TradeOrderRow o : subs) {
             // 服务方配送的子单不收快递运费（配送费含在服务费内，变更 iteration-5 #123、#287）：换地址也不按快递重算
             if ("PROVIDER_DELIVERY".equals(o.shipMode)) {
                 out.put(o.orderNo, Money.of(BigDecimal.ZERO, SiteContext.currency()));
                 continue;
             }
+            List<OrderItemRow> all = orders.itemsOf(o.orderNo);
+            if (giftOnly(all)) {
+                out.put(o.orderNo, Money.of(BigDecimal.ZERO, SiteContext.currency()));
+                continue;
+            }
+            List<OrderItemRow> rows = freightItems(all);
+            items.put(o.orderNo, rows);
+            rows.forEach(i -> offerIds.add(i.offerId));
             groups.computeIfAbsent(o.sellerId + ":" + o.deliveryBy + ":" + o.shippingMethod, k -> new ArrayList<>())
                     .add(o);
         }
         if (groups.isEmpty()) {
             return out;
-        }
-        Map<String, List<OrderItemRow>> items = new HashMap<>();
-        Set<Long> offerIds = new LinkedHashSet<>();
-        for (TradeOrderRow o : groups.values().stream().flatMap(List::stream).toList()) {
-            List<OrderItemRow> rows = orders.itemsOf(o.orderNo).stream()
-                    .filter(i -> !ItemType.SERVICE.name().equals(i.itemType))
-                    .toList();
-            items.put(o.orderNo, rows);
-            rows.forEach(i -> offerIds.add(i.offerId));
         }
         Map<Long, OfferInternalApi.OfferSnapshotView> current = new HashMap<>();
         if (!offerIds.isEmpty()) {
@@ -346,6 +352,27 @@ class AddressChangePlanner {
             }
         }
         return out;
+    }
+
+    /** 计运费的行：去掉服务行与赠品行（与结算一致，赠品不计运费）。 */
+    static List<OrderItemRow> freightItems(List<OrderItemRow> rows) {
+        return rows.stream()
+                .filter(i -> !ItemType.SERVICE.name().equals(i.itemType)
+                        && !ItemType.GIFT.name().equals(i.itemType))
+                .toList();
+    }
+
+    /** 子单只有赠品（服务行不算）：结算时这类拆单运费为 0，换地址也是 0。 */
+    static boolean giftOnly(List<OrderItemRow> rows) {
+        boolean anyGift = false;
+        for (OrderItemRow i : rows) {
+            if (ItemType.GIFT.name().equals(i.itemType)) {
+                anyGift = true;
+            } else if (!ItemType.SERVICE.name().equals(i.itemType)) {
+                return false;
+            }
+        }
+        return anyGift;
     }
 
     /** 每个子单的旧值：上一次改地址后的有效金额，第一次取下单金额明细。 */
