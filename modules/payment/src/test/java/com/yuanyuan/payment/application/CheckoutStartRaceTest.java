@@ -274,6 +274,63 @@ class CheckoutStartRaceTest {
                 .extracting(e -> ((BizException) e).code())
                 .isEqualTo(PaymentError.PAY_ORDER_CLOSED.code());
         verify(channels).cancelPayment(eq("wechatpay"), anyString());
+        verify(txns).recordAbandonedChannelPayment(anyString(), anyString(), any());
+    }
+
+    @Test
+    void anAbandonedChannelPaymentStaysFindableEvenWhenCancelingItFails() {
+        // 别的请求取消了这笔尝试（支付单仍待支付），而渠道撤单失败（如建单即已扣款）：渠道单号仍记到尝试上，回调能找到并自动退款
+        org.mockito.Mockito.doAnswer(a -> {
+                    txnRows.get(a.<String>getArgument(0)).status = "CANCELED";
+                    return 0;
+                })
+                .when(txns)
+                .bindChannelPayment(anyString(), anyString(), any(), any(), any());
+        when(txns.recordAbandonedChannelPayment(anyString(), anyString(), any()))
+                .thenAnswer(a -> {
+                    txnRows.get(a.<String>getArgument(0)).channelPaymentId = a.getArgument(1);
+                    return 1;
+                });
+        org.mockito.Mockito.doThrow(
+                        new BizException(com.yuanyuan.channel.payment.api.ChannelPaymentError.CHANNEL_PAYMENT_STATE))
+                .when(channels)
+                .cancelPayment(anyString(), anyString());
+        assertThatThrownBy(() -> service.start(cmd("P6", null, "web")))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo(PaymentError.PAY_IN_PROGRESS.code());
+        PayTransactionRow t = txnRows.values().iterator().next();
+        assertThat(t.status).isEqualTo("CANCELED");
+        assertThat(t.channelPaymentId).isNotNull();
+        verify(channels).cancelPayment(eq("wechatpay"), eq(t.channelPaymentId));
+    }
+
+    @Test
+    void anOrderPaidBeforeTheAttemptIsInsertedIsReportedAsAlreadyPaid() {
+        onLock(2, () -> order().status = "PAID");
+        assertThatThrownBy(() -> service.start(cmd("P7", null, "web")))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo(PaymentError.PAY_ALREADY_PAID.code());
+        assertThat(txnRows).isEmpty();
+    }
+
+    @Test
+    void anAttemptThatSucceededMeanwhileIsReportedAsAlreadyPaid() {
+        onLock(2, () -> {
+            PayTransactionRow other = new PayTransactionRow();
+            other.id = 9L;
+            other.txnNo = "TXN-PAID";
+            other.payNo = order().payNo;
+            other.status = "SUCCEEDED";
+            other.amount = new BigDecimal("12.30");
+            txnRows.put(other.txnNo, other);
+        });
+        assertThatThrownBy(() -> service.start(cmd("P8", null, "web")))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo(PaymentError.PAY_ALREADY_PAID.code());
+        verify(channels, never()).createPayment(any());
     }
 
     @Test
@@ -338,7 +395,51 @@ class CheckoutStartRaceTest {
     }
 
     @Test
-    void theLockTtlFallsBackToTheDefaultWhenUnset() {
+    void theLockTtlFallsBackToTheDefaultWhenUnsetOrNotPositive() {
         assertThat(CheckoutPaymentService.DEFAULT_LOCK_TTL).isEqualTo(Duration.ofMinutes(2));
+        assertThat(lockTtlUsed(null, "P9")).isEqualTo(Duration.ofMinutes(2));
+        assertThat(lockTtlUsed(Duration.ZERO, "P10")).isEqualTo(Duration.ofMinutes(2));
+        assertThat(lockTtlUsed(Duration.ofSeconds(45), "P11")).isEqualTo(Duration.ofSeconds(45));
+    }
+
+    private Duration lockTtlUsed(Duration configured, String parent) {
+        PayRedis redis = mock(PayRedis.class);
+        when(redis.tryLock(anyString(), any(Duration.class))).thenReturn("lock");
+        CheckoutPaymentService svc = new CheckoutPaymentService(
+                s,
+                orders,
+                txns,
+                channels,
+                results,
+                new PayTokens(mockProvider(signer), mock(ObjectProvider.class), mockProvider(identityCipher())),
+                redis,
+                mock(SavedMethodService.class),
+                router,
+                configured);
+        svc.start(cmd(parent, null, "web"));
+        ArgumentCaptor<Duration> ttl = ArgumentCaptor.forClass(Duration.class);
+        verify(redis, org.mockito.Mockito.atLeastOnce()).tryLock(anyString(), ttl.capture());
+        return ttl.getValue();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> ObjectProvider<T> mockProvider(T value) {
+        ObjectProvider<T> p = mock(ObjectProvider.class);
+        when(p.getObject()).thenReturn(value);
+        return p;
+    }
+
+    private static SecretCipher identityCipher() {
+        return new SecretCipher() {
+            @Override
+            public byte[] encrypt(byte[] plaintext) {
+                return plaintext;
+            }
+
+            @Override
+            public byte[] decrypt(byte[] ciphertext) {
+                return ciphertext;
+            }
+        };
     }
 }

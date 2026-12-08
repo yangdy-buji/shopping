@@ -434,7 +434,15 @@ class CheckoutPaymentService {
         });
         if (bound == 0) {
             // 建渠道单期间尝试已被关单（或别的请求）取消（变更 iteration-5 #840）：不把前端动作交给买家，撤掉刚建的渠道单。
-            // 撤单失败只记日志：前端动作没有返回，这张渠道单没人能付
+            // 先把渠道单号记到这条已取消的尝试上：撤单失败或建单即已扣款（已保存卡一键付款）时，回调与 tryClose 的查询
+            // 按渠道单号能找到它，到账由“关闭后到账 / 重复支付”自动退款兜住
+            s.tx(st -> {
+                int n = txns.recordAbandonedChannelPayment(t.txnNo, res.channelPaymentId(), s.nowUtc());
+                if (n == 1) {
+                    recordConnection(t.txnNo, res.connectionId());
+                }
+                return n;
+            });
             abandonChannelPayment(t, res.channelPaymentId());
             PayOrderRow after = orders.findByPayNo(payNo);
             throw new BizException(
