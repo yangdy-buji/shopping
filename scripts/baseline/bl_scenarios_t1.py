@@ -438,29 +438,44 @@ def f05(b: Baseline):
                  30 * 60, "CUSTOMER.DISPUTE.CREATED", interval=10)[0]
     dno, did = row[0], row[1]
     print(f"  争议：{dno} / {did} inquiry={row[2]} status={row[3]}")
-    b.ok("问询登记为 inquiry = 1", str(row[2]) == "1", row[2], "1")
-    b.ok("问询不记 DISPUTE 流水", b.journals(dno, "DISPUTE") == [], len(b.journals(dno, "DISPUTE")), 0)
-    b.ok("问询不冻结发货", b.scalar(f"SELECT IFNULL(MAX(dispute_hold),0) FROM delivery_order WHERE order_no = '{b.q(order)}'") in ("0", 0),
-         b.scalar(f"SELECT IFNULL(MAX(dispute_hold),0) FROM delivery_order WHERE order_no = '{b.q(order)}'"))
-    b.wait(lambda: b.paypal_get(f"/v1/customer/disputes/{did}").get("status") == "WAITING_FOR_SELLER_RESPONSE", 120,
-           "PayPal 争议进入 WAITING_FOR_SELLER_RESPONSE", interval=5)
-    st, r = paypal_post(b, f"/v1/customer/disputes/{did}/escalate", {"note": "baseline F05 escalate"})
-    b.ok("卖家升级争议（PayPal escalate）", st < 300, f"{st} {r.get('name', '')}")
+    escalated = str(row[2]) == "0"  # 续跑：上一轮已升级
+    if escalated:
+        print("  续跑：争议已升级为拒付，跳过问询检查与升级")
+    else:
+        b.ok("问询登记为 inquiry = 1", str(row[2]) == "1", row[2], "1")
+        b.ok("问询不记 DISPUTE 流水", b.journals(dno, "DISPUTE") == [], len(b.journals(dno, "DISPUTE")), 0)
+        b.ok("问询不冻结发货", b.scalar(f"SELECT IFNULL(MAX(dispute_hold),0) FROM delivery_order WHERE order_no = '{b.q(order)}'") in ("0", 0),
+             b.scalar(f"SELECT IFNULL(MAX(dispute_hold),0) FROM delivery_order WHERE order_no = '{b.q(order)}'"))
+        b.wait(lambda: b.paypal_get(f"/v1/customer/disputes/{did}").get("status") == "WAITING_FOR_SELLER_RESPONSE", 120,
+               "PayPal 争议进入 WAITING_FOR_SELLER_RESPONSE", interval=5)
+        st, r = paypal_post(b, f"/v1/customer/disputes/{did}/escalate", {"note": "baseline F05 escalate"})
+        b.ok("卖家升级争议（PayPal escalate）", st < 300, f"{st} {r.get('name', '')}")
     row = b.wait(lambda: (lambda x: x if x and str(x[0][0]) == "0" and x[0][1] not in ("UNDER_REVIEW", "INQUIRY_CLOSED") else None)(
         b.sql(f"SELECT inquiry, status, IFNULL(evidence_due_by,'') FROM pay_dispute WHERE dispute_no = '{b.q(dno)}'")),
         5 * 60, "升级 → 拒付", interval=10)[0]
     print(f"  升级后：inquiry={row[0]} status={row[1]} due={row[2]}")
     b.ok("升级后登记为拒付并有举证截止", bool(row[2]), f"{row[1]} {row[2]}")
     b.ok("拒付未结案前不记 DISPUTE 流水（结案才记）", b.journals(dno, "DISPUTE") == [], len(b.journals(dno, "DISPUTE")), 0)
-    b.wait(lambda: b.scalar(f"SELECT IFNULL(MAX(dispute_hold),0) FROM delivery_order WHERE order_no = '{b.q(order)}'") in ("1", 1),
-           120, "发货冻结（dispute_hold）", interval=5)
-    b.ok("升级后冻结发货", True)
+    b.wait(lambda: b.scalar(f"SELECT IFNULL(MAX(status),'') FROM trade_order_dispute WHERE order_no = '{b.q(order)}'") == "OPEN",
+           120, "订单登记进行中拒付（trade_order_dispute OPEN）", interval=5)
+    b.ok("升级后订单登记进行中拒付", True)
+    shipped = b.trade_row(order)["status"] != "WAIT_SHIP"
+    if not shipped:
+        b.wait(lambda: b.scalar(f"SELECT IFNULL(MAX(dispute_hold),0) FROM delivery_order WHERE order_no = '{b.q(order)}'") in ("1", 1),
+               120, "发货冻结（dispute_hold）", interval=5)
+        b.ok("升级后冻结发货（未出库）", True)
     det = b.admin.get(f"/api/admin/v1/orders/{order}")
     item = det["lines"][0]["itemId"]
     st, r = b.admin.request("POST", "/api/admin/v1/aftersales/on-behalf", {
-        "orderNo": order, "type": "REFUND_ONLY_UNSHIPPED", "items": [{"itemId": item, "quantity": "1"}],
-        "reasonCode": "OUT_OF_STOCK", "description": "baseline F05 seller refund during dispute"}, check=False)
-    b.ok("拒付进行中卖家退款被拦（4xx，DISPUTE_HOLD）", 400 <= st < 500 and "DISPUTE" in code_of(r), f"{st} {code_of(r)}")
+        "orderNo": order, "type": "REFUND_ONLY_SHIPPED" if shipped else "REFUND_ONLY_UNSHIPPED", "items": [{"itemId": item, "quantity": "1"}],
+        "reasonCode": "NOT_RECEIVED" if shipped else "OUT_OF_STOCK", "description": "baseline F05 seller refund during dispute"}, check=False)
+    print(f"  拒付中代客退款：{st} {json.dumps(r)[:200]}")
+    if st < 300 and (r or {}).get("aftersaleNo"):  # 建单成功时，审核通过进入退款那一步要被拦
+        st, r = b.admin.request("POST", f"/api/admin/v1/aftersales/{r['aftersaleNo']}/approve", {}, check=False)
+        print(f"  审核通过：{st} {json.dumps(r)[:200]}")
+    b.ok("拒付进行中卖家退款被拦（AFTERSALE_DISPUTE_HOLD）", 400 <= st < 500 and "DISPUTE" in code_of(r), f"{st} {code_of(r)}")
+    b.ok("没有发出任何退款", b.scalar("SELECT COUNT(*) FROM refund_order r JOIN pay_order o ON o.pay_no = r.pay_no "
+                                    f"WHERE o.parent_order_no = '{b.q(parent)}'") in ("0", 0), "")
     st, r = b.admin.request("POST", f"/api/admin/v1/payment/disputes/{dno}/evidence/assemble", {"overwrite": True}, check=False)
     b.ok("组装证据", st < 300, f"{st} {code_of(r)}")
     st, r = b.admin.request("POST", f"/api/admin/v1/payment/disputes/{dno}/evidence/submit", {}, check=False)

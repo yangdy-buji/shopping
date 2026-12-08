@@ -388,7 +388,9 @@ def p11(b: Baseline):
     st, r = c.request("POST", f"/api/buyer/v1/orders/parents/{parent}/pay",
                       {"paymentMethod": {"methodType": "CARD", "confirmationRef": b.ctoken("pm_card_visa")}}, check=False)
     fr = (r or {}).get("failReason") or code_of(r)
-    b.ok("达到阈值后正常卡也被暂停（PAY_CAPTCHA_REQUIRED）", fr == "PAY_CAPTCHA_REQUIRED", f"{st} {fr}")
+    # 场景：达到阈值后要求人机验证或暂停。dev 无 Turnstile，实测第 6 次起账号风控直接拒（PAY_RISK_REJECTED，对买家只给通用提示）
+    b.ok("达到阈值后正常卡也被拦（人机验证或风控拒绝）", fr in ("PAY_CAPTCHA_REQUIRED", "PAY_RISK_REJECTED"), f"{st} {fr}")
+    b.ok("被拦时不给渠道拒付原因（防试卡）", "declin" not in json.dumps(r or {}).lower(), (r or {}).get("message", "")[:80])
     b.ok("被暂停时不扣款", b.txn_count(parent) == 0, b.txn_count(parent), 0)
     b.clear_risk_counters()
     st, r = c.request("POST", f"/api/buyer/v1/orders/parents/{parent}/pay",
@@ -481,7 +483,8 @@ def l10(b: Baseline):
     page = b.checkout({b.a: 1}, c)
     groups = [x["data"] for x in page["components"].values() if x.get("type") == "shopGroup"]
     ships = [x["data"] for x in page["components"].values() if x.get("type") == "shipping"]
-    b.ok("结算页一个发货组，显示从波特兰发货", len(groups) == 1 and "Portland" in json.dumps(groups), [g.get("warehouseDisplayName") for g in groups])
+    b.ok("结算页一个发货组，显示从俄勒冈发货（只露州，不露仓库城市）", len(groups) == 1 and [g.get("warehouseDisplayName") for g in groups] == ["Ships from OR"],
+         [g.get("warehouseDisplayName") for g in groups])
     fr = [(s.get("freight") or {}).get("amount") for s in ships]
     b.ok("发货组给出运费（按发货仓算）", bool(fr) and all(f is not None for f in fr), fr)
     st, body = b.submit_card(page, "pm_card_visa", c)
@@ -525,7 +528,10 @@ def f08(b: Baseline):
     b.ok("登记凭证号后 PAID", det.get("status") == "PAID" and det.get("payoutRef") == ref and det.get("paidAt"), f"{det.get('status')} {det.get('payoutRef')}")
     tl = [x for x in cs.get(f"/api/admin/v1/cs/cases/{case}").get("timeline") or [] if x.get("eventType") == "COMPENSATION"]
     b.ok("工单时间线有发起、审批、打款三条", len(tl) >= 3, [str(x.get("content"))[:30] for x in tl])
-    b.ok("赔付记录对买家不可见", no not in json.dumps(c.get(f"/api/buyer/v1/cs/cases/{case}")), "")
+    # 买家端设计 #24“我的服务单 → 我的赔付”：买家能看到自己的赔付；内部审批意见不外露
+    bv = json.dumps(c.get(f"/api/buyer/v1/cs/cases/{case}"))
+    b.ok("买家在服务单里看到这笔赔付", no in bv, "有" if no in bv else "无")
+    b.ok("财务审批意见不对买家展示", "baseline approve" not in bv, "")
 
 
 # ====================================================================== C：强制退款
@@ -874,7 +880,7 @@ def _open(b: Baseline, key: str, method: str, path: str, body=None, ctype="appli
 def g10(b: Baseline):
     """开发者 Agent 用 API Key 走发品协议：查类目与规范 → 上传图片 → 校验 → 提交（IN_REVIEW）→ 运营审核产品提交 → 设价入库后按 publish 自动上架 → PUBLISHED。"""
     a = b.admin
-    k = a.post("/api/admin/v1/system/open-api-keys", {"name": f"BL agent {b.tag}", "scopes": ["listing:read", "listing:write"]})
+    k = a.post("/api/admin/v1/system/open-api-keys", {"name": f"BL agent {b.tag}", "scopes": ["listing:read", "listing:write", "listing:publish"]})  # publish: true 需 listing:publish 才自动上架
     key = k["plaintextKey"]
     b.restore.append(("revoke open key", lambda: a.request("POST", f"/api/admin/v1/system/open-api-keys/{k['keyId']}/revoke", None, check=False)))
     st, _ = _open(b, "bad-key", "POST", "/open/listing/v1/validate", {"markdown": "x"})
@@ -947,9 +953,10 @@ A compact wired mechanical keyboard used for release baseline testing.
 ## Sources
 - {up['uploadId']} (images)
 """
-    st, v = _open(b, key, "POST", "/open/listing/v1/validate", {"markdown": doc(1, "x")})
-    print(f"  故意写坏标题的校验：{st} {json.dumps(v)[:300]}")
-    b.ok("校验打回并按字段定位问题", st < 300 and (v.get("issues") or []) and not v.get("valid", False),
+    bad = doc(1, "Baseline keyboard").replace("  connectivity: Wired\n", "")  # 去掉类目必填属性
+    st, v = _open(b, key, "POST", "/open/listing/v1/validate", {"markdown": bad})
+    print(f"  缺必填属性的校验：{st} {json.dumps(v)[:300]}")
+    b.ok("校验打回并按字段定位问题", st < 300 and (v.get("issues") or []) and not v.get("passed", False),
          [(i.get("code"), (i.get("location") or {}).get("section") or (i.get("location") or {}).get("path")) for i in (v.get("issues") or [])][:3])
     good = doc(1, f"Baseline{b.tag} BLKB{b.tag} Tenkeyless Wired Mechanical Keyboard, Black")
     st, v = _open(b, key, "POST", "/open/listing/v1/validate", {"markdown": good})
