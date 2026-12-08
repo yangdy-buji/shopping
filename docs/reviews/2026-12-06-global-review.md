@@ -35,7 +35,7 @@
 - （已修 #821）支付成功但金额不符只打日志：`OrderPaymentListener.java:94-106`（是否自动退款需用户定）。
 
 **支付**
-- 人机验证令牌只判非空：`CheckoutPaymentService.java:530-534`。
+- （已修 #848）人机验证令牌只判非空：`CheckoutPaymentService.java:530-534`，交易只转交校验过的令牌，需要验证时停在 prepare。
 - （已修 #825）接入包不可用时在途退款判失败：`RefundEngine.java:58-61, 211-216`，把 `PROVIDER_UNKNOWN` 归入可重试。
 - （已修 #840）关单与发起支付并发、pay_no 锁 30 秒短于锁内渠道耗时：`CheckoutPaymentService.java:166-179, 318-398`，建尝试时库内行锁复查。
 - （部分已修 #831：同幂等键金额不同时告警；另两项未做）支付宝本地取消后漏通知无兜底；长期 PENDING 的退款无时限告警；同幂等键不核对金额：`PayTransactionMapper.java:173-178`、`RefundEngine.java:241-249, 101-104`。
