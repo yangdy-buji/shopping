@@ -1,17 +1,12 @@
 package com.yuanyuan.plugin.paymentalipay;
 
+import com.yuanyuan.pluginkit.RsaSha256;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.PublicKey;
-import java.security.Signature;
-import java.security.spec.PKCS8EncodedKeySpec;
-import java.security.spec.X509EncodedKeySpec;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -34,58 +29,19 @@ final class AlipayCrypto {
     private AlipayCrypto() {}
 
     static PrivateKey privateKey(String pem) {
-        try {
-            return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(pemBody(pem, "PRIVATE KEY")));
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new IllegalArgumentException("alipay app private key is not a PKCS#8 RSA key");
-        }
+        return RsaSha256.privateKey(pem, "alipay app private key is not a PKCS#8 RSA key");
     }
 
     static PublicKey publicKey(String pem) {
-        try {
-            return KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(pemBody(pem, "PUBLIC KEY")));
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new IllegalArgumentException("alipay public key is not an X.509 RSA key");
-        }
-    }
-
-    /** 支付宝开放平台给的密钥通常是不带 PEM 头的单行 Base64，两种都接受。 */
-    private static byte[] pemBody(String pem, String label) {
-        if (pem == null) {
-            throw new IllegalArgumentException("missing");
-        }
-        String body = pem.replace("-----BEGIN " + label + "-----", "")
-                .replace("-----END " + label + "-----", "")
-                .replace("-----BEGIN RSA " + label + "-----", "")
-                .replace("-----END RSA " + label + "-----", "")
-                .replace("\\n", "")
-                .replaceAll("\\s", "");
-        return Base64.getDecoder().decode(body);
+        return RsaSha256.publicKey(pem, "alipay public key is not an X.509 RSA key");
     }
 
     static String sign(PrivateKey key, String content) {
-        try {
-            Signature s = Signature.getInstance("SHA256withRSA");
-            s.initSign(key);
-            s.update(content.getBytes(StandardCharsets.UTF_8));
-            return Base64.getEncoder().encodeToString(s.sign());
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("sign failed", e);
-        }
+        return RsaSha256.sign(key, content);
     }
 
     static boolean verify(PublicKey key, String content, String signatureBase64) {
-        if (signatureBase64 == null || signatureBase64.isBlank()) {
-            return false;
-        }
-        try {
-            Signature s = Signature.getInstance("SHA256withRSA");
-            s.initVerify(key);
-            s.update(content.getBytes(StandardCharsets.UTF_8));
-            return s.verify(Base64.getDecoder().decode(signatureBase64.trim()));
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
-            return false;
-        }
+        return RsaSha256.verify(key, content, signatureBase64);
     }
 
     /** 待签串：排除 {@code exclude} 中的参数与空值，按名升序。 */

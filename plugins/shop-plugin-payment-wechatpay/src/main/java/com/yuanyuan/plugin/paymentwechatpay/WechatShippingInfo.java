@@ -1,5 +1,7 @@
 package com.yuanyuan.plugin.paymentwechatpay;
 
+import com.yuanyuan.pluginkit.PluginSettings;
+import com.yuanyuan.pluginkit.PluginText;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.TokenCache;
 import com.yuanyuan.spi.payment.ShippingInfoPort;
@@ -172,7 +174,7 @@ final class WechatShippingInfo implements ShippingInfoPort {
     }
 
     static String truncate(String s, int max) {
-        return s.codePointCount(0, s.length()) <= max ? s : s.substring(0, s.offsetByCodePoints(0, max));
+        return PluginText.limitCodePoints(s, max);
     }
 
     /** stable_token 普通模式：永不 force_refresh（见类注释）。提前 5 分钟过期。 */
@@ -208,7 +210,7 @@ final class WechatShippingInfo implements ShippingInfoPort {
                 .orElse(DEFAULT_MP_BASE_URL)
                 .replaceAll("/$", "");
         HttpRequest request = HttpRequest.newBuilder(URI.create(base + pathAndQuery))
-                .timeout(Duration.ofMillis(WechatPayPaymentProvider.longSetting(ctx, "read-timeout-ms", 10000)))
+                .timeout(Duration.ofMillis(PluginSettings.longValue(ctx, "read-timeout-ms", 10000)))
                 .header("Content-Type", "application/json")
                 .header("User-Agent", "shop-plugin-payment-wechatpay")
                 .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))

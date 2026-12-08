@@ -1,6 +1,8 @@
 package com.yuanyuan.plugin.paymentwechatpay;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.pluginkit.PluginSettings;
+import com.yuanyuan.pluginkit.PluginText;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -176,37 +178,18 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
     // ---------------------------------------------------------------- 配置
 
     static boolean configured(CallContext ctx) {
-        return Stream.of("mchid", "appid", "merchant-serial-no", "notify-url").allMatch(k -> present(ctx.setting(k)))
+        return Stream.of("mchid", "appid", "merchant-serial-no", "notify-url")
+                        .allMatch(k -> PluginSettings.present(ctx.setting(k)))
                 && Stream.of("merchantPrivateKey", "apiV3Key", "wechatpayPublicKey")
-                        .allMatch(k -> present(ctx.credentials().get(k)));
-    }
-
-    private static boolean present(Optional<String> v) {
-        return v.filter(s -> !s.isBlank()).isPresent();
-    }
-
-    private static String required(CallContext ctx, String key) {
-        return ctx.setting(key)
-                .filter(s -> !s.isBlank())
-                .orElseThrow(() -> SpiException.authFailed("wechatpay setting missing: " + key));
+                        .allMatch(k -> PluginSettings.present(ctx.credentials().get(k)));
     }
 
     static String baseUrl(CallContext ctx) {
-        return ctx.setting("base-url")
-                .filter(s -> !s.isBlank())
-                .orElse(DEFAULT_BASE_URL)
-                .replaceAll("/$", "");
-    }
-
-    static long longSetting(CallContext ctx, String key, long fallback) {
-        return ctx.setting(key)
-                .filter(s -> !s.isBlank())
-                .map(s -> Long.parseLong(s.trim()))
-                .orElse(fallback);
+        return PluginSettings.baseUrl(ctx, "base-url", DEFAULT_BASE_URL);
     }
 
     private HttpClient http(CallContext ctx) {
-        long connect = longSetting(ctx, "connect-timeout-ms", 3000);
+        long connect = PluginSettings.longValue(ctx, "connect-timeout-ms", 3000);
         return clients.computeIfAbsent(
                 connect,
                 c -> HttpClient.newBuilder()
@@ -231,12 +214,12 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
 
     Reply call(CallContext ctx, String method, String pathAndQuery, String body, boolean raw) {
         ctx.checkDeadline();
-        String mchid = required(ctx, "mchid");
-        String serial = required(ctx, "merchant-serial-no");
+        String mchid = PluginSettings.required(ctx, "mchid", "wechatpay");
+        String serial = PluginSettings.required(ctx, "merchant-serial-no", "wechatpay");
         long ts = ctx.clock().instant().getEpochSecond();
         String auth = WechatPayCrypto.authorization(mchid, serial, merchantKey(ctx), method, pathAndQuery, ts, body);
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(baseUrl(ctx) + pathAndQuery))
-                .timeout(Duration.ofMillis(longSetting(ctx, "read-timeout-ms", 10000)))
+                .timeout(Duration.ofMillis(PluginSettings.longValue(ctx, "read-timeout-ms", 10000)))
                 .header("Authorization", auth)
                 .header("Accept", raw ? "*/*" : "application/json")
                 .header("User-Agent", "shop-plugin-payment-wechatpay");
@@ -387,13 +370,6 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
         return v.isMissingNode() || v.isNull() ? null : yuan(v.asLong());
     }
 
-    private static String limit(String s, int codePoints) {
-        if (s == null) {
-            return null;
-        }
-        return s.codePointCount(0, s.length()) <= codePoints ? s : s.substring(0, s.offsetByCodePoints(0, codePoints));
-    }
-
     static Instant time(String rfc3339, Instant fallback) {
         if (rfc3339 == null || rfc3339.isBlank()) {
             return fallback;
@@ -431,7 +407,7 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
                 "query",
                 "GET",
                 "/v3/pay/transactions/out-trade-no/" + outNo(outTradeNo, "out_trade_no") + "?mchid="
-                        + required(ctx, "mchid"),
+                        + PluginSettings.required(ctx, "mchid", "wechatpay"),
                 null,
                 false);
     }
@@ -448,13 +424,13 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
             }
             long total = fen(req.amount());
             boolean jsapi = req.payerOpenId() != null && !req.payerOpenId().isBlank();
-            String appid = required(ctx, "appid");
+            String appid = PluginSettings.required(ctx, "appid", "wechatpay");
             ObjectNode body = JSON.createObjectNode();
             body.put("appid", appid);
-            body.put("mchid", required(ctx, "mchid"));
-            body.put("description", limit(description(ctx, req), 127));
+            body.put("mchid", PluginSettings.required(ctx, "mchid", "wechatpay"));
+            body.put("description", PluginText.limitCodePoints(description(ctx, req), 127));
             body.put("out_trade_no", outTradeNo);
-            body.put("notify_url", required(ctx, "notify-url"));
+            body.put("notify_url", PluginSettings.required(ctx, "notify-url", "wechatpay"));
             ObjectNode amount = body.putObject("amount");
             amount.put("total", total);
             amount.put("currency", "CNY");
@@ -532,7 +508,7 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
                 return;
             }
             ObjectNode body = JSON.createObjectNode();
-            body.put("mchid", required(ctx, "mchid"));
+            body.put("mchid", PluginSettings.required(ctx, "mchid", "wechatpay"));
             json(
                     ctx,
                     "close",
@@ -588,9 +564,9 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
             body.put("out_trade_no", outTradeNo);
             body.put("out_refund_no", outRefundNo);
             if (req.reason() != null && !req.reason().isBlank()) {
-                body.put("reason", limit(req.reason(), 80));
+                body.put("reason", PluginText.limitCodePoints(req.reason(), 80));
             }
-            body.put("notify_url", required(ctx, "notify-url"));
+            body.put("notify_url", PluginSettings.required(ctx, "notify-url", "wechatpay"));
             ObjectNode amount = body.putObject("amount");
             amount.put("refund", refund);
             amount.put("total", total);
@@ -641,7 +617,7 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
             } catch (NumberFormatException e) {
                 throw invalidSignature("timestamp malformed");
             }
-            long tolerance = longSetting(ctx, "webhook-tolerance-seconds", 300);
+            long tolerance = PluginSettings.longValue(ctx, "webhook-tolerance-seconds", 300);
             if (Math.abs(ctx.clock().instant().getEpochSecond() - ts) > tolerance) {
                 throw invalidSignature("timestamp outside tolerance");
             }
@@ -789,7 +765,7 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
          */
         private boolean pastReadyTime(CallContext ctx, LocalDate billDate) {
             Instant ready = LocalDateTime.of(billDate.plusDays(1), java.time.LocalTime.MIDNIGHT)
-                    .plusHours(longSetting(ctx, "bill-ready-hour", 10))
+                    .plusHours(PluginSettings.longValue(ctx, "bill-ready-hour", 10))
                     .plusMinutes(30)
                     .atZone(WechatPayBill.BEIJING)
                     .toInstant();

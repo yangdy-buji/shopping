@@ -19,7 +19,7 @@
 - 日志不记报文（含收寄件人）。
 
 ## 依赖
-provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）。
+provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）、shop-plugin-kit（接入包公共库，#843）。
 
 ## 测试
 `KdniaoShippingProviderTckTest`（物流 TCK；中国地址、人民币邮资、购买幂等钩子）；`KdniaoFlowTest`（签名与表单、退货对调、106、1157 面单文件、取消、多单推送与应答、去重键、账号核对、即时查询与订阅、技术文档签名示例）。

@@ -22,6 +22,7 @@ import com.stripe.param.PaymentIntentConfirmParams;
 import com.stripe.param.PaymentIntentCreateParams;
 import com.stripe.param.PaymentIntentRetrieveParams;
 import com.stripe.param.RefundCreateParams;
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -514,7 +515,7 @@ public final class StripePaymentProvider implements PaymentProvider {
                         secret == null || secret.isBlank() ? "secret missing" : "no signature");
                 throw signatureInvalid();
             }
-            long tolerance = longSetting(ctx, "webhook-tolerance-seconds", 300);
+            long tolerance = PluginSettings.longValue(ctx, "webhook-tolerance-seconds", 300);
             try {
                 Webhook.Signature.verifyHeader(payload, sig, secret, tolerance);
             } catch (SignatureVerificationException e) {
@@ -549,9 +550,9 @@ public final class StripePaymentProvider implements PaymentProvider {
             throw SpiException.authFailed("stripe apiKey missing");
         }
         String baseUrl = ctx.setting("base-url").filter(s -> !s.isBlank()).orElse("https://api.stripe.com");
-        int connectTimeout = (int) longSetting(ctx, "connect-timeout-ms", 2000);
-        int readTimeout = (int) longSetting(ctx, "read-timeout-ms", 10000);
-        int retries = (int) longSetting(ctx, "max-network-retries", 1);
+        int connectTimeout = (int) PluginSettings.longValue(ctx, "connect-timeout-ms", 2000);
+        int readTimeout = (int) PluginSettings.longValue(ctx, "read-timeout-ms", 10000);
+        int retries = (int) PluginSettings.longValue(ctx, "max-network-retries", 1);
         String key = ctx.connection().connectionId() + "|" + sha256Hex(apiKey) + "|" + baseUrl + "|" + connectTimeout
                 + "|" + readTimeout + "|" + retries;
         return clients.computeIfAbsent(key, k -> {
@@ -565,13 +566,6 @@ public final class StripePaymentProvider implements PaymentProvider {
                     .setMaxNetworkRetries(retries)
                     .build();
         });
-    }
-
-    static long longSetting(CallContext ctx, String key, long fallback) {
-        return ctx.setting(key)
-                .filter(s -> !s.isBlank())
-                .map(s -> Long.parseLong(s.trim()))
-                .orElse(fallback);
     }
 
     private static RequestOptions idem(String key) {

@@ -76,6 +76,7 @@ GATE_FILES = ("scripts/ci/", "scripts/diff-coverage.sh")
 #   channel/                       外部渠道适配（支付、物流、税、消息、客服）被 14–23 个模块依赖，且多以 HTTP 模拟服务间接走到
 #   scenes/、默认加载的接入包       集成测试缺省包目录 target/payment-plugins（app/pom.xml unpack-payment-plugins）里的包每个 Spring 上下文
 #                                  都会加载（关键包加载失败即启动失败），见 DEFAULT_LOADED_PLUGINS
+#   plugins/shop-plugin-kit/       接入包公共库（#843），随包打进缺省加载的接入包的 lib/，见 PLUGIN_LIBRARIES
 #   app/src/main/**、app/src/test/resources/**、app 测试里的非测试类（SharedMySql、*TestDoubles、*Support、*Stub、fixture/ 等共享夹具）
 #   db/migration/**               迁移在每个集成测试上下文的新库上全部执行
 #   scripts/ci/**、.github/**、admin-web menu.tsx 等既有“两端 / 门禁自身”规则（BOTH，直接全量；OpenAPI 快照见 RELATED_BOTH）
@@ -92,6 +93,8 @@ DEFAULT_LOADED_PLUGINS = (
     "shop-plugin-supply-manual", "shop-plugin-trend-youtube", "shop-plugin-supply-cj", "shop-plugin-publish-ayrshare",
     "shop-plugin-publish-zernio",
 )
+# 接入包公共库（不是包，#843）：缺省加载的接入包依赖它，改了按全局处理；plugins/ 已在 IMAGE_PREFIXES 里，改了照样构建镜像
+PLUGIN_LIBRARIES = ("shop-plugin-kit",)
 # app 测试类的文件名（与 surefire 缺省 includes 一致）；不匹配的是共享夹具，改了按全局处理
 APP_TEST_DIR = "app/src/test/java/"
 
@@ -121,7 +124,7 @@ def related_unit(path: str) -> str | None:
         return unit
     if top == "web":
         return unit
-    if top == "plugins" and name not in DEFAULT_LOADED_PLUGINS:
+    if top == "plugins" and name not in DEFAULT_LOADED_PLUGINS and name not in PLUGIN_LIBRARIES:
         return unit
     return None
 

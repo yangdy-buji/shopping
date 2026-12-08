@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-plugins-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>shop-plugin-kit</artifactId>
+  <name>shop-plugin-kit</name>
+  <description>接入包公共库（变更 iteration-5 #843）：接入包之间重复的小工具（连接参数读取、RSA-SHA256、按码点截断、常量时间比较）。不是包、不是契约：接入包以普通依赖引用并列进 privateArtifacts，随包私有打进 lib/，平台 classpath 上没有它</description>
+
+  <dependencies>
+    <!-- 只用契约里的 CallContext、SpiException：运行时从平台共享，不进 lib/ -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-base</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 测试用 TckCallContexts 构造 CallContext -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-tck</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

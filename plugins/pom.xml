@@ -25,6 +25,8 @@
     plugins/、spi/test-plugins 下的包不进平台 classpath：app 只以 type=zip、test 范围依赖测试包。
   -->
   <modules>
+    <!-- 接入包公共库（不是包：没有 BusinessPlugin 服务登记，打包 profile 不激活，collect-plugins 不收） -->
+    <module>shop-plugin-kit</module>
     <module>_template</module>
     <module>shop-plugin-payment-stripe</module>
     <module>shop-plugin-payment-paypal</module>
@@ -114,7 +116,7 @@
               </execution>
               <!--
                 依赖方向（平台 SPI 计划 R5，变更 platform-spi #230）：包只能依赖契约（shop-spi-*）与第三方库。
-                非 test 范围（含传递）禁止 com.yuanyuan 下除契约、shop-common-core（shop-spi-base 带进来的 Money、Quantity）与 bmf
+                非 test 范围（含传递）禁止 com.yuanyuan 下除契约、shop-common-core（shop-spi-base 带进来的 Money、Quantity）、bmf 与接入包公共库 shop-plugin-kit（#843）
                 之外的一切：shop-common、modules/*、channel/*、其他包；shop-spi-runtime 只给平台、shop-spi-tck 只在 test 范围。
                 test 范围不限（父 POM 给每个模块注入 spring-boot-starter-test；TCK 以 test 范围加入）。
                 违规夹具：spi/shop-spi-tck/src/test/enforcer-fixtures（PackageDependencyRulesTest 以嵌套 Maven 证明构建失败）。
@@ -135,6 +137,8 @@
                         <include>com.yuanyuan:shop-spi-*</include>
                         <include>com.yuanyuan:shop-common-core</include>
                         <include>com.yuanyuan:bmf</include>
+                        <!-- 接入包公共库（#843）：随包私有打进 lib/，须列进 privateArtifacts（TCK 核对 lib/ 里带着它） -->
+                        <include>com.yuanyuan:shop-plugin-kit</include>
                       </includes>
                       <message>[R5 plugin-dependencies] 包只能依赖契约 shop-spi-* 与第三方库，不得依赖 shop-common、modules/*、channel/*、其他包（plugins/CLAUDE.md）</message>
                     </bannedDependencies>

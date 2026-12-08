@@ -1,7 +1,7 @@
 # 一期全局代码 review（2026-12-06）
 
 基线 `75f12edbb`。10 路只读评审（交易计价、支付结算、履约库存、售后客服营销、商品搜索发品、底座横切、接口层、B2B 与增长、两个前端、数据库）。
-**状态（2026-12-07）：高优先级 H1–H13 全部修复并合并——H2、H3、H4、H7、H8、H9（PR #339，设计变更 iteration-5 #811–#814），H1、H5、H6、H12、H13（PR #341，#815–#819），H10、H11（PR #340）；五项待决定事项用户已按推荐方案确认：决定 1（阈值，#820）、决定 2（金额不符，#821）随 PR #341 合并，决定 3（死信，#822，PR #343）、决定 5（导出上限与分页规范，#823，PR #342）已合并；决定 4（接入包公共库）盘点后建议不建，等用户确认，代码未动；中优先级第 1 批（#824–#828，PR #345）已合并，第 2 批（#829–#831，PR #346）已合并，第 3 批（#832–#834，PR #347）已合并，第 4 批（#835–#836，PR #348）已合并，第 5 批（#837，PR #349）已合并，第 6 批（#838，PR #350）已合并，第 7 批（#839，PR #351）已合并，第 8 批（#840–#841，PR #352）已合并，第 9 批（#842：技术表保留 30 天）在 PR 中，其余中优先级、拆分与补注释未开始。** 下面每条来自读代码，没有跑测试或执行计划；标「已核」的是协调人对照代码确认过的，其余修之前先对行号。评审自己标「待核实」的沿用。
+**状态（2026-12-07）：高优先级 H1–H13 全部修复并合并——H2、H3、H4、H7、H8、H9（PR #339，设计变更 iteration-5 #811–#814），H1、H5、H6、H12、H13（PR #341，#815–#819），H10、H11（PR #340）；五项待决定事项用户已按推荐方案确认：决定 1（阈值，#820）、决定 2（金额不符，#821）随 PR #341 合并，决定 3（死信，#822，PR #343）、决定 5（导出上限与分页规范，#823，PR #342）已合并；决定 4（接入包公共库）用户 2026-12-08 确认建，方案见第六节，首批在 PR 中（#843）；中优先级第 1 批（#824–#828，PR #345）已合并，第 2 批（#829–#831，PR #346）已合并，第 3 批（#832–#834，PR #347）已合并，第 4 批（#835–#836，PR #348）已合并，第 5 批（#837，PR #349）已合并，第 6 批（#838，PR #350）已合并，第 7 批（#839，PR #351）已合并，第 8 批（#840–#841，PR #352）已合并，第 9 批（#842，PR #353）已合并，其余中优先级、拆分与补注释未开始。** 下面每条来自读代码，没有跑测试或执行计划；标「已核」的是协调人对照代码确认过的，其余修之前先对行号。评审自己标「待核实」的沿用。
 
 规模：后端主代码约 40 万行；超过 660 行的类 44 个，超过 80 行的方法约 80 个。
 
@@ -107,5 +107,33 @@
 - 中国站金额阈值：阈值一律可配置；人民币初始值免退 20、首扫即退 300、面单费 10、强制退款复核 2000、安抚累计 200、单笔赔付 20000、签收 3000、保价 1000（#820，已实现）。
 - 支付成功但金额不符：不自动退款，订单不推进，开 P1 系统工单转人工并告警（#821，已实现）。
 - 事件发布登记：引入死信（补投超过上限转入死信表、告警、后台查看与重投），清理分批（#822，PR #343 已合并）。
-- 支付包、物流包重复代码：上提到不属于契约的接入包公共库，不升契约版本（未实现：2026-12-07 盘点，六个包合计约 7,500 行，完全相同可直接搬走的约 150 行，新建公共库要改接入包依赖放行、镜像收集与校验脚本、契约测试依赖规则、门禁改动范围分类四处，`shop-spi-base` 不能放实现；建议不建，等用户确认）。
+- 支付包、物流包重复代码：上提到不属于契约的接入包公共库，不升契约版本（2026-12-07 盘点后曾建议不建；用户 2026-12-08 确认建，方案见第六节，设计变更 iteration-5 #843）。
 - 买家端页码分页：回写规范；导出保留同步、加行数上限，异步导出放二期（#823，PR #342 已合并；行数上限原来已有、写死 10000，改为运行参数 `admin.export.max-rows`）。
+
+## 六、接入包公共库方案（决定 4，用户 2026-12-08 确认建；#843）
+
+**盘点**：六个支付、物流包（stripe、paypal、alipay、wechatpay、easypost、kdniao）约 7,500 行，绝大部分是各家协议的报文与状态映射，不该合并。逐字或几乎逐字重复的只有下面四组（约 150 行）；同样的写法在其余接入包里也有（设置读取 18 个文件、HMAC 与常量时间比较 4 个包），列为后续批次。
+
+| 组 | 现状 | 公共库里的写法 |
+|----|------|----------------|
+| 连接参数读取 | `longSetting` 在 alipay、paypal、stripe、wechatpay 各一份；`present` / `required` 在 alipay、wechatpay 各一份；`duration`（纯数字按毫秒、否则 ISO-8601）在 easypost；`baseUrl` 去末尾斜杠在 wechatpay（`/$`）与 easypost（`/+$`） | `PluginSettings`：`nonBlank`、`present`、`required(ctx, key, 渠道名)`（异常仍是 `SpiException.authFailed("<渠道名> setting missing: <key>")`）、`longValue`、`duration`、`baseUrl`（统一去掉末尾所有斜杠） |
+| RSA-SHA256 | alipay `AlipayCrypto` 与 wechatpay `WechatPayCrypto` 的 `privateKey` / `publicKey` / `pemBody` / `sign` / `verify` 逐字相同，只差异常消息；alipay 多剥 `BEGIN RSA …` 头 | `RsaSha256`：密钥解析的异常消息由调用方传入（各包消息不变）；PEM 头取两者的并集（wechatpay 多接受带 `RSA` 字样的头，PKCS#1 内容照样解析失败、报同样的错） |
+| 按码点截断 | alipay、wechatpay 的 `limit`，wechatpay 发货信息的 `truncate` | `PluginText.limitCodePoints`（null 安全） |
+| 常量时间比较 | easypost、kdniao 的签名比较 | `PluginDigests.constantTimeEquals`（两边按 UTF-8 字节比，任一为 null 为 false） |
+
+不进首批：HTTP 客户端构建（各包超时、重定向、版本配置不同）、各家签名串拼法、金额换算（各家币种与精度规则不同）。
+
+**放在哪、怎么打包**
+
+- 模块 `plugins/shop-plugin-kit`（artifactId `shop-plugin-kit`，父 POM `shop-plugins-parent`），包名 `com.yuanyuan.pluginkit`。不放 `shop-spi-base`：契约只放类型不放实现，放进去就成了平台共享类，改一行要升契约版本。
+- **随包私有**：接入包以普通依赖引用，并列进 `privateArtifacts`，打进各包的 `lib/`。运行时类加载器是自己优先（bmf `self-first`），`com.yuanyuan.pluginkit` 不在共享白名单里，所以每个包用自己 `lib/` 里那一份，平台 classpath 上没有它；不能写 `provided`（会 `NoClassDefFoundError`），也不进共享白名单（否则又成了跨包共享的版本耦合）。
+- 公共库自己只依赖 `shop-spi-base`（`provided`，用 `CallContext`、`SpiException`），没有第三方依赖、不起线程。
+
+**要改的构建与门禁（四处）**
+
+1. 依赖放行：`plugins/pom.xml` 的 Enforcer `plugin-dependencies` 放行 `com.yuanyuan:shop-plugin-kit`；违规夹具测试 `PackageDependencyRulesTest` 照旧证明其他 `com.yuanyuan` 依赖会失败。
+2. 镜像收集：`scripts/collect-plugins.sh` 只收有 `META-INF/services/com.yuanyuan.bmf.plugin.BusinessPlugin` 的模块（公共库不是包，没有产物目录）。
+3. 契约测试（TCK）：`PackageChecks` 新增「随包私有的支持库」一类，包的类可以引用 `com.yuanyuan.pluginkit.`，但要求包的 `lib/` 里带着 `shop-plugin-kit-*.jar`，否则报错（防止有人误写成 `provided`）；与共享白名单 `ALLOWED_PLATFORM_PREFIXES` 分开，不改其含义。`PackageChecksTest` 补违规用例。semgrep `spi-package-sandbox.yml` 按 `plugins/**/src/main` 已覆盖公共库（它跑在包的类加载器里，同样不能起线程）。
+4. 门禁改动范围：`scripts/ci/change_scope.py` 把 `plugins/shop-plugin-kit` 当全局（缺省加载的 stripe、paypal 依赖它）；`plugins/` 已在镜像相关前缀里，不用改；`scripts/baseline/needs_baseline.py` 把它算进交易主链路（美国站支付包依赖它）；对应的 `test_change_scope.py` 补用例。
+
+**迁移**：六个包改用公共库，各包的异常消息、日志、对外行为逐字不变（已有测试断言不改）；kdniao 的整数参数读取是“非法值回落缺省”，语义不同，不迁。改动走全量门禁并重建镜像。规范页“商业能力 SPI 与业务身份规范”的“打包与依赖方向”、`plugins/CLAUDE.md` 同步改。

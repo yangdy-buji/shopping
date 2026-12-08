@@ -37,7 +37,9 @@ RULES = [
         or p.startswith(("pricing-core/", "web/web-buyer/", "web/web-hook/"))
         or any(p.startswith(f"channel/{c}/") for c in CHANNELS)
         or (p.startswith("plugins/") and any(p.split("/")[1].startswith(x) for x in PLUGIN_PREFIXES)
-            and p.split("/")[1] not in CN_ONLY_PLUGINS)),
+            and p.split("/")[1] not in CN_ONLY_PLUGINS)
+        # 接入包公共库（#843）随包打进 stripe、paypal 等美国站支付包
+        or p.startswith("plugins/shop-plugin-kit/")),
     ("2 迁移 / 契约 / common", lambda p: p.startswith(("db/migration/", "spi/", "events/", "common/", "common-core/"))),
     ("3 买家站结算 / 支付 / 订单 / 售后页面", lambda p: any(p.startswith(f"frontend/buyer-web/src/app/{x}/") for x in BUYER_PAGES)
         or p in ("frontend/api-client/openapi/buyer.json", "frontend/api-client/src/generated/buyer.ts")),

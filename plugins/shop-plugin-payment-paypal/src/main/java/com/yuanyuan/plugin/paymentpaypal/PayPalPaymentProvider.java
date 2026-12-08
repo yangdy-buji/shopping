@@ -1,6 +1,7 @@
 package com.yuanyuan.plugin.paymentpaypal;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -217,15 +218,8 @@ public final class PayPalPaymentProvider implements PaymentProvider {
         return "mock";
     }
 
-    static long longSetting(CallContext ctx, String key, long fallback) {
-        return ctx.setting(key)
-                .filter(s -> !s.isBlank())
-                .map(s -> Long.parseLong(s.trim()))
-                .orElse(fallback);
-    }
-
     private HttpClient http(CallContext ctx) {
-        long connect = longSetting(ctx, "connect-timeout-ms", 3000);
+        long connect = PluginSettings.longValue(ctx, "connect-timeout-ms", 3000);
         return clients.computeIfAbsent(
                 connect,
                 c -> HttpClient.newBuilder()
@@ -236,7 +230,7 @@ public final class PayPalPaymentProvider implements PaymentProvider {
     }
 
     private static Duration readTimeout(CallContext ctx) {
-        return Duration.ofMillis(longSetting(ctx, "read-timeout-ms", 15000));
+        return Duration.ofMillis(PluginSettings.longValue(ctx, "read-timeout-ms", 15000));
     }
 
     // ---------------------------------------------------------------- 鉴权

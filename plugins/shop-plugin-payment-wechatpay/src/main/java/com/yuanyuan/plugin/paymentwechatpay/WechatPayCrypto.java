@@ -1,14 +1,11 @@
 package com.yuanyuan.plugin.paymentwechatpay;
 
+import com.yuanyuan.pluginkit.RsaSha256;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.SecureRandom;
-import java.security.Signature;
-import java.security.spec.PKCS8EncodedKeySpec;
-import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import java.util.HexFormat;
 import javax.crypto.Cipher;
@@ -41,55 +38,19 @@ final class WechatPayCrypto {
     }
 
     static PrivateKey privateKey(String pem) {
-        try {
-            return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(pemBody(pem, "PRIVATE KEY")));
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new IllegalArgumentException("merchant private key is not a PKCS#8 RSA PEM");
-        }
+        return RsaSha256.privateKey(pem, "merchant private key is not a PKCS#8 RSA PEM");
     }
 
     static PublicKey publicKey(String pem) {
-        try {
-            return KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(pemBody(pem, "PUBLIC KEY")));
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new IllegalArgumentException("wechatpay public key is not an X.509 RSA PEM");
-        }
-    }
-
-    private static byte[] pemBody(String pem, String label) {
-        if (pem == null) {
-            throw new IllegalArgumentException("missing");
-        }
-        String body = pem.replace("-----BEGIN " + label + "-----", "")
-                .replace("-----END " + label + "-----", "")
-                .replace("\\n", "")
-                .replaceAll("\\s", "");
-        return Base64.getDecoder().decode(body);
+        return RsaSha256.publicKey(pem, "wechatpay public key is not an X.509 RSA PEM");
     }
 
     static String sign(PrivateKey key, String message) {
-        try {
-            Signature s = Signature.getInstance("SHA256withRSA");
-            s.initSign(key);
-            s.update(message.getBytes(StandardCharsets.UTF_8));
-            return Base64.getEncoder().encodeToString(s.sign());
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("sign failed", e);
-        }
+        return RsaSha256.sign(key, message);
     }
 
     static boolean verify(PublicKey key, String message, String signatureBase64) {
-        if (signatureBase64 == null || signatureBase64.isBlank()) {
-            return false;
-        }
-        try {
-            Signature s = Signature.getInstance("SHA256withRSA");
-            s.initVerify(key);
-            s.update(message.getBytes(StandardCharsets.UTF_8));
-            return s.verify(Base64.getDecoder().decode(signatureBase64.trim()));
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
-            return false;
-        }
+        return RsaSha256.verify(key, message, signatureBase64);
     }
 
     /** 请求签名串（URL 为路径加查询串）。 */

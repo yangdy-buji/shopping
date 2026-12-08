@@ -161,6 +161,7 @@ class RelatedUnitTest(unittest.TestCase):
             "channel/channel-payment/src/main/java/A.java",
             "scenes/shop-scene-gift/src/main/java/A.java",
             "plugins/shop-plugin-payment-stripe/src/main/java/A.java",
+            "plugins/shop-plugin-kit/src/main/java/com/yuanyuan/pluginkit/PluginSettings.java",
             "app/src/main/java/A.java",
             "app/src/main/resources/application.yml",
             "app/src/test/resources/application-test.yml",

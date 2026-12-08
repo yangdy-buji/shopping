@@ -1,8 +1,8 @@
 package com.yuanyuan.plugin.logisticseasypost;
 
+import com.yuanyuan.pluginkit.PluginDigests;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
 import java.text.Normalizer;
 import java.util.HexFormat;
 import java.util.Locale;
@@ -41,7 +41,6 @@ final class EasyPostSignature {
         if (actual.regionMatches(true, 0, PREFIX, 0, PREFIX.length())) {
             actual = PREFIX + actual.substring(PREFIX.length()).toLowerCase(Locale.ROOT);
         }
-        return MessageDigest.isEqual(
-                expected.getBytes(StandardCharsets.US_ASCII), actual.getBytes(StandardCharsets.US_ASCII));
+        return PluginDigests.constantTimeEquals(expected, actual);
     }
 }

@@ -11,7 +11,7 @@
   2. `maven-resources-plugin` → `target/plugin/<code>-<版本>/`（镜像与本机运行用这个）；
   3. `build-helper-maven-plugin` → 把 zip 挂成本模块的 `type=zip` 制品（app 的集成测试以 test 范围依赖并解压）。
 - 同一 profile 里的门禁（R5，platform-spi #230–#237）：
-  - Enforcer `plugin-dependencies`（validate）：非 test 范围（含传递）的 `com.yuanyuan` 依赖只放行 `shop-spi-*`、`shop-common-core`（`shop-spi-base` 带进来）与 `bmf`；`shop-spi-runtime` 一律禁止，`shop-spi-tck` 只能是 test 范围。test 范围不限。违规夹具 `spi/shop-spi-tck/src/test/enforcer-fixtures/`（`PackageDependencyRulesTest` 用嵌套 Maven 证明构建失败）。
+  - Enforcer `plugin-dependencies`（validate）：非 test 范围（含传递）的 `com.yuanyuan` 依赖只放行 `shop-spi-*`、`shop-common-core`（`shop-spi-base` 带进来）、`bmf` 与接入包公共库 `shop-plugin-kit`（#843）；`shop-spi-runtime` 一律禁止，`shop-spi-tck` 只能是 test 范围。test 范围不限。违规夹具 `spi/shop-spi-tck/src/test/enforcer-fixtures/`（`PackageDependencyRulesTest` 用嵌套 Maven 证明构建失败）。
   - TCK：自动以 test 范围加入 `shop-spi-tck`；普通单测阶段排除 `*TckTest`，package 之后的 `plugin-tck` 执行（integration-test）只跑 `*TckTest` 并经系统属性读 `target/plugin/<code>-<版本>/` 的真实清单；**没有 `*TckTest` 的包构建失败**；命令行 `-Dtest` 不影响这个执行。报告在 `target/surefire-reports-tck/`。
   - semgrep `.semgrep/spi-package-sandbox.yml`（门禁 semgrep 一道）：包的 `src/main` 里禁止 `System.exit` / `halt`、线程与线程池（含 `CompletableFuture.*Async`、`parallelStream`、`Timer`、`StructuredTaskScope`）、按字面量类名加载 `com.yuanyuan` 下非契约的类、`setAccessible(true)` 等压制访问检查。
 - 包 code = bmf `installId` = 属性 `plugin.code`（必填，小写字母、数字、连字符，enforcer 校验）。运行时以 `plugin-manifest.json` 的 `installId` 为包 code，目录名不参与。
@@ -33,13 +33,19 @@
    - `spiRequires`：实现的每个契约一行 `shop-spi-<能力>:[主.次,下一个主版本)`，如 `shop-spi-payment:[1.0,2.0)`；
    - `critical`：唯一的支付提供方这类包写 `true`（加载失败时应用起不来）；
    - `privateArtifacts`：要进 `lib/` 的第三方库（如 `com.stripe:stripe-java`），**不列就不进 lib/**，运行时 `NoClassDefFoundError`。
-3. 依赖：契约（`shop-spi-*`）、`bmf`、Spring、SLF4J 一律 `provided`；第三方库写普通依赖并列进 `privateArtifacts`。不得依赖 `shop-common`、`modules/*`、其他包（R5 用 Enforcer 拦）。
-4. 代码：包名用 `com.yuanyuan.plugin.<code 去掉连字符>`（场景包 `com.yuanyuan.scene.<名>`；**不能**放在 `com.yuanyuan.spi`、`com.yuanyuan.common.model` 下——那是共享白名单，类会从平台加载）。所有类在同一个包根下（TCK 校验）；平台的 ArchUnit 规则禁止平台类引用 `com.yuanyuan.plugin|scene|testplugin` 下的类。包代码只能用契约（`com.yuanyuan.spi`，运行时与 TCK 除外）、`Money`、`Quantity`、`com.yuanyuan.common.model`、bmf 与第三方库（TCK 的 ArchUnit 检查；`shop-common-core` 里的其他类如 `BizException` 也不行——它们不在共享白名单里）。
+3. 依赖：契约（`shop-spi-*`）、`bmf`、Spring、SLF4J 一律 `provided`；第三方库与接入包公共库 `shop-plugin-kit` 写普通依赖并列进 `privateArtifacts`。不得依赖 `shop-common`、`modules/*`、其他包（R5 用 Enforcer 拦）。
+4. 代码：包名用 `com.yuanyuan.plugin.<code 去掉连字符>`（场景包 `com.yuanyuan.scene.<名>`；**不能**放在 `com.yuanyuan.spi`、`com.yuanyuan.common.model` 下——那是共享白名单，类会从平台加载）。所有类在同一个包根下（TCK 校验）；平台的 ArchUnit 规则禁止平台类引用 `com.yuanyuan.plugin|scene|testplugin` 下的类。包代码只能用契约（`com.yuanyuan.spi`，运行时与 TCK 除外）、`Money`、`Quantity`、`com.yuanyuan.common.model`、bmf、第三方库与 `lib/` 里带着的公共库 `com.yuanyuan.pluginkit`（TCK 的 ArchUnit 检查；`shop-common-core` 里的其他类如 `BizException` 也不行——它们不在共享白名单里）。
    - 提供方实现契约入口接口，登记在 `META-INF/services/com.yuanyuan.spi.CapabilityProvider`（ServiceLoader，需要无参构造）；
    - 一个 `BusinessPlugin` 子类登记在 `META-INF/services/com.yuanyuan.bmf.plugin.BusinessPlugin`（插件管理的加载单位；只提供能力时用空的子类，构造器里 `setName(<code>)`）；包里有业务扩展时在构造器里 `withBusinessExtension(身份, 优先级, 实现类…)`。
 5. 测试：一个以 `TckTest` 结尾的类继承 `com.yuanyuan.spi.tck.PackageTck`（模板的 `TemplatePackageTckTest`）。实现了契约且该契约有可选能力时，覆盖 `contractSpecs()` 交出契约 TCK 的 `ContractSpec`（能力 → 端口），否则描述里不能声明能力。实现了契约就必须在 `spiRequires` 写它的范围（TCK 校验，契约版本与描述的 `contractVersion` 都要在范围内）。
 6. 构建与核对：`./mvnw -B -pl plugins/<模块> -am verify`（TCK 在 package 之后跑，只跑到 test 阶段看不到），看 `target/plugin/<code>-<版本>/` 与 `plugin.properties`。本机试跑见 `docs/runbook/spi-plugins.md`。
 7. 凭证：连接配置写 `credential-ref: secret:<路径>`，部署时在 secrets 文件里加 `SHOP_SECRET_<路径大写>`（runbook）；不要把密钥写进包或仓库。
+
+## 接入包公共库 `shop-plugin-kit`（#843）
+不是包（没有 `BusinessPlugin` 服务登记，打包 profile 不激活，`collect-plugins.sh` 不收），也不是契约：包名 `com.yuanyuan.pluginkit`，放接入包之间逐字重复的小工具——`PluginSettings`（连接参数 nonBlank / present / required / longValue / duration / baseUrl）、`RsaSha256`（PEM 或单行 Base64 密钥、SHA256withRSA）、`PluginText.limitCodePoints`、`PluginDigests.constantTimeEquals`。
+- 用法：包里写普通依赖 `com.yuanyuan:shop-plugin-kit` 并列进 `privateArtifacts`，随包私有打进 `lib/`（自己优先加载，不在共享白名单、不在平台 classpath）；写成 `provided` 或漏列时 TCK 报错。
+- 只放与渠道无关、行为稳定的小工具：只依赖 `shop-spi-base`（provided）与 JDK，不起线程、没有静态可变状态，不出现在契约签名里。各家协议、签名串、金额换算、HTTP 客户端构建留在各包。
+- 已迁移：stripe、paypal、alipay、wechatpay、easypost、kdniao；其余包里同类写法后续再迁。改它走全量门禁（`change_scope.py` 当全局）。
 
 ## 已有的包
 - 场景包在 `scenes/`（父 POM 链到本 POM，同一套打包、门禁与 TCK）：`scene-oversize`、`scene-gift`、`scene-lithium`（R4），见 `scenes/CLAUDE.md`。
