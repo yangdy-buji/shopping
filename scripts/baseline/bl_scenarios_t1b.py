@@ -829,11 +829,153 @@ def n02(b: Baseline):
     b.ok("列表里都标为已读", not [x for x in c.get("/api/buyer/v1/inbox?size=50").get("items") or [] if not x.get("read")], "")
 
 
+# ====================================================================== G10：开放平台发品
+
+def _png(size: int = 1000) -> bytes:
+    """纯白方图（发品图片下限按 1000 px 准备），不依赖第三方库。"""
+    import struct
+    import zlib
+    row = b"\x00" + b"\xff\xff\xff" * size
+    raw_ = zlib.compress(row * size, 9)
+
+    def chunk(t, data):
+        return struct.pack(">I", len(data)) + t + data + struct.pack(">I", zlib.crc32(t + data) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw_) + chunk(b"IEND", b"")
+
+
+def _gtin12(seed: str) -> str:
+    body = ("08" + str(abs(hash(seed)))[:9]).ljust(11, "7")[:11]
+    total = sum(int(ch) * (3 if i % 2 == 0 else 1) for i, ch in enumerate(body))
+    return body + str((10 - total % 10) % 10)
+
+
+def _open(b: Baseline, key: str, method: str, path: str, body=None, ctype="application/json") -> tuple[int, dict]:
+    data = None if body is None else (body.encode() if isinstance(body, str) else json.dumps(body).encode())
+    req = urllib.request.Request(b.buyer_url + path, data=data, method=method,
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": ctype, "User-Agent": demo3.UA})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+@sc("BL-G10", "开放平台发品", "T1")
+def g10(b: Baseline):
+    """开发者 Agent 用 API Key 走发品协议：查类目与规范 → 上传图片 → 校验 → 提交（IN_REVIEW）→ 运营审核产品提交 → 设价入库后按 publish 自动上架 → PUBLISHED。"""
+    a = b.admin
+    k = a.post("/api/admin/v1/system/open-api-keys", {"name": f"BL agent {b.tag}", "scopes": ["listing:read", "listing:write"]})
+    key = k["plaintextKey"]
+    b.restore.append(("revoke open key", lambda: a.request("POST", f"/api/admin/v1/system/open-api-keys/{k['keyId']}/revoke", None, check=False)))
+    st, _ = _open(b, "bad-key", "POST", "/open/listing/v1/validate", {"markdown": "x"})
+    b.ok("错误 Key 401", st == 401, st, 401)
+    p = b.buyer_probe()
+    cats = p.get("/open/listing/v1/categories?query=keyboard&limit=3")
+    if not cats:
+        raise Skip("dev 没有 Keyboards 类目（发品类目种子）")
+    leaf = cats[0]["categoryId"]
+    spec = p.get(f"/open/listing/v1/spec?categoryId={leaf}")
+    png = _png()
+    st, up = _open(b, key, "POST", "/open/listing/v1/uploads", {"contentType": "image/png", "contentLength": len(png)})
+    b.ok("签发图片上传", st == 201 and up.get("uploadId"), st)
+    req = urllib.request.Request(up["uploadUrl"], data=png, method="PUT", headers=up.get("headers") or {})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        b.ok("图片 PUT 到对象存储", r.status < 300, r.status)
+    ref, sku = f"BL-KB-{b.tag}", f"BL-KB-{b.tag}-BLK"
+    doc = lambda rev, title: f"""---
+specVersion: listing-md/v1
+categorySpecEtag: "{spec['etag']}"
+externalRef: {ref}
+revision: {rev}
+categoryId: "{leaf}"
+brand: Baseline{b.tag}
+modelNumber: BLKB{b.tag}
+variants:
+  - sellerSku: {sku}
+    gtin: "{_gtin12(b.tag)}"
+    variantAttrs: {{ color: Black }}
+    weightLb: 2.1
+    packageDimsIn: [18.0, 7.0, 2.5]
+attributes:
+  keyboard_layout: Tenkeyless
+  connectivity: Wired
+  switch_type: Mechanical
+images:
+  - uploadId: {up['uploadId']}
+    role: MAIN
+    altText: Keyboard front view
+    source: OWN_PHOTO
+compliance:
+  batteries: {{ type: NONE }}
+offer:
+  itemCondition: NEW
+  fulfillmentType: PHYSICAL
+  deliveryModes: [PLATFORM]
+publish: true
+---
+## Title
+{title}
+
+## Key Features
+- Tenkeyless layout saves desk space
+- Wired USB-C connection with detachable cable
+- Mechanical switches rated for 50 million keystrokes
+
+## Description
+A compact wired mechanical keyboard used for release baseline testing.
+
+## Specifications
+| Name | Value |
+| --- | --- |
+| Layout | Tenkeyless |
+| Connection | Wired USB-C |
+
+## In the Box
+- Keyboard
+- USB-C cable
+
+## Sources
+- {up['uploadId']} (images)
+"""
+    st, v = _open(b, key, "POST", "/open/listing/v1/validate", {"markdown": doc(1, "x")})
+    print(f"  故意写坏标题的校验：{st} {json.dumps(v)[:300]}")
+    b.ok("校验打回并按字段定位问题", st < 300 and (v.get("issues") or []) and not v.get("valid", False),
+         [(i.get("code"), (i.get("location") or {}).get("section") or (i.get("location") or {}).get("path")) for i in (v.get("issues") or [])][:3])
+    good = doc(1, f"Baseline{b.tag} BLKB{b.tag} Tenkeyless Wired Mechanical Keyboard, Black")
+    st, v = _open(b, key, "POST", "/open/listing/v1/validate", {"markdown": good})
+    errs = [i for i in v.get("issues") or [] if i.get("severity") in ("ERROR", None)]
+    b.ok("修正后校验通过", st < 300 and not errs, [(i.get("code"), i.get("message", "")[:60]) for i in errs][:3])
+    st, sub = _open(b, key, "POST", "/open/listing/v1/submissions", {"markdown": good})
+    no = sub.get("submissionNo")
+    b.ok("提交 → IN_REVIEW（待审核）", st == 201 and sub.get("status") == "IN_REVIEW", f"{st} {sub.get('status')} {[i.get('code') for i in sub.get('issues') or []][:3]}")
+    if not no:
+        return
+    offer = str((sub.get("offers") or [{}])[0].get("offerId"))
+    b.offers.append(offer)
+    psid = b.scalar(f"SELECT IFNULL(product_submission_id,'') FROM listing_submission WHERE submission_no = '{b.q(no)}'")
+    b.ok("生成产品提交（进入运营审核队列）", bool(psid), psid)
+    r = a.post(f"/api/admin/v1/product-reviews/submissions/{psid}/review", {"approve": True, "note": "baseline G10"})
+    b.ok("运营审核通过产品提交", r.get("status") in ("APPROVED", "MERGED"), r.get("status"))
+    b.wait(lambda: _open(b, key, "GET", f"/open/listing/v1/submissions/{no}")[1].get("status") in ("APPROVED", "PUBLISHED"), 60, "提交 APPROVED", interval=3)
+    det = a.get(f"/api/admin/v1/offers/{offer}")
+    if det.get("contentReviewStatus") not in (None, "APPROVED", "PASSED"):
+        a.request("POST", f"/api/admin/v1/product-reviews/offers/{offer}/content-review", {"approve": True}, check=False)
+    a.post("/api/admin/v1/prices/changes", {"requestId": str(uuid.uuid4()), "reason": "baseline G10",
+                                            "items": [{"offerId": offer, "type": "REGULAR", "amount": money("49.00")}]})
+    no_ = a.post("/api/admin/v1/inventory/adjustments", {"requestId": str(uuid.uuid4()), "warehouseId": b.wh, "type": "INBOUND", "supplierName": "Baseline",
+                                                          "lines": [{"offerId": offer, "quantity": "3", "unitCost": "20.00"}]})["adjustmentNo"]
+    a.post(f"/api/admin/v1/inventory/adjustments/{no_}/confirm")
+    b.wait(lambda: a.get(f"/api/admin/v1/offers/{offer}")["status"] == "ON_SHELF", 120, "自动上架", interval=3)
+    b.ok("设价入库后按 publish 自动上架", a.get(f"/api/admin/v1/offers/{offer}")["status"] == "ON_SHELF", "ON_SHELF")
+    b.wait(lambda: _open(b, key, "GET", f"/open/listing/v1/submissions/{no}")[1].get("status") == "PUBLISHED", 60, "提交 PUBLISHED", interval=3)
+    b.ok("Agent 查到提交状态 PUBLISHED", True)
+
+
 # ====================================================================== 编排
 
 T1B_ORDER = [
     "@t1-delivered", "BL-O06", "BL-L06", "BL-P04", "BL-K07", "BL-K08", "BL-K09", "BL-C05", "BL-F08", "BL-C03", "BL-N02",
-    "BL-G03", "BL-G04", "BL-G05", "BL-G06", "BL-C02", "BL-L10", "BL-A02", "BL-S04", "BL-C04", "BL-R06", "BL-L07", "BL-P11",
+    "BL-G03", "BL-G04", "BL-G05", "BL-G06", "BL-G10", "BL-C02", "BL-L10", "BL-A02", "BL-S04", "BL-C04", "BL-R06", "BL-L07", "BL-P11",
 ]
 
 # --only 时补的前置（除 need_for 的 G01、A03 外）

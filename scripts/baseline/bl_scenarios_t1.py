@@ -415,7 +415,7 @@ def f05(b: Baseline):
     parent = os.environ.get("BL_F05_PARENT")  # 上一轮已付款、等争议超时的父单：接着用，不再付款
     if parent:
         b.ok("沿用已付款的 PayPal 订单", (b.pay_row(parent) or {}).get("status") == "PAID", parent)
-        cap_id = b.scalar("SELECT t.channel_payment_id FROM pay_transaction t JOIN pay_order o ON o.pay_no = t.pay_no "
+        cap_id = b.scalar("SELECT t.channel_charge_id FROM pay_transaction t JOIN pay_order o ON o.pay_no = t.pay_no "
                           f"WHERE o.parent_order_no = '{b.q(parent)}' AND t.status = 'SUCCEEDED' LIMIT 1")
         cap = b.paypal_get(f"/v2/payments/captures/{cap_id}")
     else:
