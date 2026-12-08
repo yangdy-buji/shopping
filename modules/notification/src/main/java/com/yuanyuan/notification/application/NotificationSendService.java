@@ -89,6 +89,11 @@ class NotificationSendService implements NotificationSendApi {
     static final String RETRY_EXPIRED = "NOTIFY_RETRY_EXPIRED";
     static final String CONDITION_NOT_MET = "NOTIFY_CONDITION_NOT_MET";
     static final String DEFAULT_LOCALE = "en-US";
+
+    /** 站点语言（cn-#57）：按部署固定，中国站 zh-CN、其余 en-US；与 {@link NoticeText} 生成的变量文字同一口径。 */
+    static String siteLocale() {
+        return com.yuanyuan.common.site.SiteContext.chinaSite() ? "zh-CN" : DEFAULT_LOCALE;
+    }
     /** 收件人类型：B2B 采购商联系人（不是用户，id 与买家 id 可能相同）。 */
     static final String B2B_CONTACT = "B2B_CONTACT";
 
@@ -576,9 +581,10 @@ class NotificationSendService implements NotificationSendApi {
     }
 
     /**
-     * 选语言（变更 iteration-5 #529）：只有这个模板发布过其他语言才查收件人，收件人语言没有 ACTIVE 版本时回退 en-US。
-     * 一期账号语言固定 en-US（UserRecipientResolver），其他语言版本要等账号有语言偏好才会被选中。
-     * 调用方指定了语言就直接用它，不查收件人；B2B_CONTACT 的 id 不是用户 id，任何时候都不拿去解析（b2b-#20）。
+     * 选语言（变更 iteration-5 #529；站点语言 cn-#57）：调用方指定了语言就直接用它（没有 ACTIVE 版本用 en-US），不查收件人；
+     * 否则依次取收件人语言、站点语言（{@link #siteLocale()}），哪个有 ACTIVE 版本用哪个，都没有回退 en-US。
+     * 只有这个模板发布过其他语言才查收件人；B2B_CONTACT 的 id 不是用户 id，任何时候都不拿去解析（b2b-#20）。
+     * 中国站只有手机号的买家解析不到收件人，按站点语言选中文模板。
      */
     private String localeFor(SendNowCommand cmd, SendOptions options) {
         List<NotificationTemplateRow> active = templates.selectList(new QueryWrapper<NotificationTemplateRow>()
@@ -589,22 +595,37 @@ class NotificationSendService implements NotificationSendApi {
         Set<String> locales = active == null
                 ? Set.of()
                 : active.stream().map(r -> r.locale).filter(Objects::nonNull).collect(Collectors.toSet());
-        if (options.locale() != null) {
-            return locales.contains(options.locale()) ? options.locale() : DEFAULT_LOCALE;
+        boolean resolvable = recipients != null && !B2B_CONTACT.equals(cmd.recipientType());
+        return pickLocale(locales, options.locale(), siteLocale(), () -> {
+            if (!resolvable) {
+                return null;
+            }
+            RecipientResolver resolver = recipients.getIfAvailable();
+            return resolver == null
+                    ? null
+                    : resolver.resolve(cmd.recipientId())
+                            .map(RecipientResolver.Recipient::locale)
+                            .orElse(null);
+        });
+    }
+
+    /**
+     * 选语言的纯判定（便于单测）：指定了语言按它（没有 ACTIVE 用 en-US）；模板只有 en-US 直接 en-US、不查收件人；
+     * 否则收件人语言 → 站点语言 → en-US，取第一个有 ACTIVE 版本的。
+     */
+    static String pickLocale(
+            Set<String> locales, String requested, String site, java.util.function.Supplier<String> recipientLocale) {
+        if (requested != null) {
+            return locales.contains(requested) ? requested : DEFAULT_LOCALE;
         }
-        if (locales.isEmpty()
-                || locales.equals(Set.of(DEFAULT_LOCALE))
-                || recipients == null
-                || B2B_CONTACT.equals(cmd.recipientType())) {
+        if (locales.isEmpty() || locales.equals(Set.of(DEFAULT_LOCALE))) {
             return DEFAULT_LOCALE;
         }
-        RecipientResolver resolver = recipients.getIfAvailable();
-        String wanted = resolver == null
-                ? null
-                : resolver.resolve(cmd.recipientId())
-                        .map(RecipientResolver.Recipient::locale)
-                        .orElse(null);
-        return wanted != null && locales.contains(wanted) ? wanted : DEFAULT_LOCALE;
+        String wanted = recipientLocale.get();
+        if (wanted != null && locales.contains(wanted)) {
+            return wanted;
+        }
+        return site != null && locales.contains(site) ? site : DEFAULT_LOCALE;
     }
 
     /** 模板：version 为空取该语言最新 ACTIVE 版本，否则取占位时记录的版本（重发与首发内容一致）。 */

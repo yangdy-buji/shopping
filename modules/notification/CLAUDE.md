@@ -156,3 +156,4 @@
 - `ChannelDeliverer.Delivery` 末尾加 `templateCode`、`variables`（保留 11 参构造器）；`ExternalChannelDeliverer` 只在短信时把变量交给 channel-messaging（邮件变量里可能有链接令牌，不外传）
 - 模板 9630、9631（V202612229630）：`AUTH_OTP` / `SMS`（en-US、zh-CN，变量 `code`）
 - 小程序对接（C5-3，cn-#56）：`InboxApi` 加带 `category` 的 `list` / `unreadCount`（取值 `InboxApi.CATEGORIES`，null 不筛选，不认识的抛 COMMON_INVALID_ARGUMENT）与 `get(recipientType, recipientId, messageId)`（`InboxMapper.findOwned` 带收件人条件，不改已读）。
+- 站内信中文（cn-#57）：选模板语言 `NotificationSendService.pickLocale`（收件人语言 → 站点语言 `siteLocale()`（中国站 zh-CN）→ en-US）；通知变量里代码生成的文字一律经 `application/NoticeText`（按站点语言；金额按金额币种加符号），**新监听器不要再写英文字面量或 “$”**；INBOX 模板 zh-CN 版本 9640–9656（V202612229806），**新增 INBOX 模板要同时加 zh-CN 版本**（中国站 `CnSiteIntegrationTest#inboxMessagesUseChineseTemplatesOnTheChinaSite` 检查）。测试 `application/NoticeTextTest`

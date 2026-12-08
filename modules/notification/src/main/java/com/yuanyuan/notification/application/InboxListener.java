@@ -2,7 +2,6 @@ package com.yuanyuan.notification.application;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.NoLockRetry;
-import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleChoiceRequired;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
@@ -19,9 +18,7 @@ import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.events.user.StockAlertTriggered;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
-import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,9 +36,6 @@ import org.springframework.transaction.annotation.Propagation;
 class InboxListener {
 
     private static final Logger log = LoggerFactory.getLogger(InboxListener.class);
-    private static final DateTimeFormatter DATE =
-            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(SiteContext.businessZone());
-
     private final EventTemplateMappingMapper mappings;
     private final NotificationSendApi sender;
 
@@ -74,7 +68,7 @@ class InboxListener {
     void on(PackageShipped e) {
         Map<String, String> v = new LinkedHashMap<>();
         v.put("orderNo", e.orderNo());
-        v.put("carrierLine", e.carrierCode() == null || e.carrierCode().isBlank() ? "" : " with " + e.carrierCode());
+        v.put("carrierLine", NoticeText.carrierLine(e.carrierCode()));
         v.put("link", "/orders/" + e.orderNo());
         send("PackageShipped", "ORDER_SHIPPED", "INBOX:ORDER_SHIPPED:" + e.packageNo(), e.buyerId(), v);
     }
@@ -119,7 +113,7 @@ class InboxListener {
         v.put("aftersaleNo", e.aftersaleNo());
         v.put("link", "/returns/" + e.aftersaleNo());
         if ("LOST_CHOICE".equals(e.choiceNode())) {
-            v.put("choiceDeadline", e.deadlineAt() == null ? "the deadline" : DATE.format(e.deadlineAt()));
+            v.put("choiceDeadline", e.deadlineAt() == null ? NoticeText.deadlineFallback() : date(e.deadlineAt()));
             send(
                     "AftersaleChoiceRequired",
                     AftersaleMailListener.PACKAGE_LOST_CHOICE,
@@ -127,7 +121,7 @@ class InboxListener {
                     e.userId(),
                     v);
         } else {
-            v.put("statusText", "waiting for your choice");
+            v.put("statusText", NoticeText.awaitingChoice());
             send(
                     "AftersaleStatusChanged",
                     "AFTERSALE_UPDATE",
@@ -178,8 +172,8 @@ class InboxListener {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(CouponExpiring e) {
         Map<String, String> v = new LinkedHashMap<>();
-        v.put("couponName", e.name() == null || e.name().isBlank() ? "Your coupon" : e.name());
-        v.put("validTo", e.validTo() == null ? "" : DATE.format(e.validTo()));
+        v.put("couponName", NoticeText.couponName(e.name()));
+        v.put("validTo", e.validTo() == null ? "" : date(e.validTo()));
         v.put("link", "/account/coupons");
         send("CouponExpiring", "COUPON_NOTICE", "INBOX:COUPON_NOTICE:" + e.couponId(), e.buyerId(), v);
     }
@@ -247,36 +241,19 @@ class InboxListener {
     }
 
     static String closeReason(String reason, boolean wasPaid) {
-        if (wasPaid) {
-            return "it was canceled and refunded.";
-        }
-        return "PAY_TIMEOUT".equals(reason) ? "payment was not completed in time." : "it was canceled before payment.";
+        return NoticeText.closeReason(reason, wasPaid);
     }
 
-    /** 只对买家有意义的节点发站内信；其他内部状态（INTERCEPTING 等）不发。 */
+    /** 只对买家有意义的节点发站内信；其他内部状态（INTERCEPTING 等）不发。文字按站点语言（{@link NoticeText}）。 */
     static String aftersaleStatus(String to) {
-        if (to == null) {
-            return null;
-        }
-        return switch (to) {
-            case "WAIT_SELLER_AUDIT" -> "under review";
-            case "WAIT_BUYER_RETURN" -> "approved — please send the item back";
-            case "WAIT_SELLER_RECEIVE" -> "return on its way to us";
-            case "REJECTED" -> "not approved";
-            case "REFUNDING" -> "refund in progress";
-            case "RESHIPPING" -> "replacement on its way";
-            case "CLOSED" -> "closed";
-            default -> null;
-        };
+        return NoticeText.aftersaleStatus(to);
     }
 
     static String date(java.time.Instant at) {
-        return DATE.format(at);
+        return NoticeText.date(at);
     }
 
     static String money(Money m) {
-        return m == null
-                ? ""
-                : "$" + m.amount().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+        return NoticeText.money(m);
     }
 }

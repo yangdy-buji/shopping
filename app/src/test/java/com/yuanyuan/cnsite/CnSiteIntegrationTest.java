@@ -2392,6 +2392,37 @@ class CnSiteIntegrationTest {
         assertThat(paused.body()).contains("PROMO_PROMOTION_NOT_FOUND");
     }
 
+    /**
+     * 站内信中文（cn-#57）：只有手机号的买家解析不到收件人，按站点语言选 zh-CN 模板；INBOX 模板都有 zh-CN 版本。
+     */
+    @Test
+    void inboxMessagesUseChineseTemplatesOnTheChinaSite(
+            @Autowired com.yuanyuan.notification.api.NotificationSendApi notifications) {
+        long buyer = 990_777L;
+        notifications.sendNow(new com.yuanyuan.notification.api.NotificationSendApi.SendNowCommand(
+                "cn57-refund",
+                "REFUND_ISSUED",
+                "INBOX",
+                "BUYER",
+                buyer,
+                null,
+                Map.of("orderNo", "S990777", "refundAmount", "¥64.95", "link", "/returns/AS1")));
+        Map<String, Object> row = jdbc.sql(
+                        "SELECT title, body FROM inbox_message WHERE recipient_type = 'BUYER' AND recipient_id = ?")
+                .param(buyer)
+                .query()
+                .singleRow();
+        assertThat(row.get("title")).isEqualTo("退款已发起：¥64.95");
+        assertThat((String) row.get("body")).contains("订单 S990777 的退款 ¥64.95 已原路退回");
+        List<String> missing = jdbc.sql(
+                        "SELECT DISTINCT e.template_code FROM notification_template e WHERE e.channel = 'INBOX'"
+                                + " AND e.status = 'ACTIVE' AND e.locale = 'en-US' AND NOT EXISTS (SELECT 1 FROM notification_template z"
+                                + " WHERE z.template_code = e.template_code AND z.channel = 'INBOX' AND z.locale = 'zh-CN' AND z.status = 'ACTIVE')")
+                .query(String.class)
+                .list();
+        assertThat(missing).as("INBOX 模板缺 zh-CN 版本").isEmpty();
+    }
+
     /** 中国仓地址、发货地址与仓到省份时效（C4-2d2，cn-#47）：省市区以区划代码为准，邮编选填；美国地址在中国站被拒。 */
     @Test
     void chinaWarehouseAddressShipFromAndProvinceTransit() {
