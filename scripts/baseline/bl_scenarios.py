@@ -245,7 +245,7 @@ def k04(b: Baseline):
     a.post(f"/api/admin/v1/promotion/promotions/{promo}/status", {"status": "ACTIVE"})
     tpl = a.post("/api/admin/v1/promotion/templates", {
         "name": f"BL $3 off {b.tag}", "type": "AMOUNT_OFF", "faceValue": money("3.00"), "scope": scope,
-        "thresholdAmount": money("20.00"), "validityType": "RELATIVE", "validDays": 30, "distribution": "CLAIM", "perUserLimit": 1,
+        "threshold": money("20.00"), "validityType": "RELATIVE", "validDays": 30, "distribution": "CLAIM", "perUserLimit": 1,
         "budget": money("300.00")})["id"]
     a.post(f"/api/admin/v1/promotion/templates/{tpl}/status", {"status": "ACTIVE"})
     for path in (f"promotions/{promo}", f"templates/{tpl}"):

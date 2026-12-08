@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -361,4 +362,136 @@ def c07(b: Baseline):
     b.ok("买家在售后列表看到这张单", no in json.dumps(mine))
 
 
-T1_SCRIPTED_ORDER = ["BL-G01", "BL-L14", "BL-A04", "BL-A05", "BL-P05", "BL-O05", "BL-C07", "BL-F06", "BL-D06"]
+# ====================================================================== P / F：PayPal
+
+def paypal_post(b: Baseline, path: str, body: dict) -> tuple[int, dict]:
+    req = urllib.request.Request(PAYPAL_API + path, data=json.dumps(body).encode(), method="POST",
+                                 headers={"Authorization": f"Bearer {b.paypal_token()}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+PAYPAL_API = "https://api-m.sandbox.paypal.com"
+
+
+@sc("BL-P07", "PayPal 取消批准后改用卡", "T1")
+def p07(b: Baseline):
+    """买家在 PayPal 窗口里不批准（取消）：PayPal 订单停在 CREATED，提交不扣款，订单待付款不丢单；订单详情补付选卡成功。"""
+    c = b.new_buyer("p07")
+    page = b.checkout({b.b: 1}, c)
+    token = page["components"]["submitBar"]["data"]["submitToken"]
+    po = c.post(f"/api/buyer/v1/checkout/sessions/{page['sid']}/paypal-order", {"submitToken": token})["orderId"]
+    remote = b.paypal_get(f"/v2/checkout/orders/{po}")
+    b.ok("PayPal 沙箱订单未批准（CREATED）", remote.get("status") in ("CREATED", "PAYER_ACTION_REQUIRED"), remote.get("status"))
+    st, body = card_submit(b, page, {"methodType": "PAYPAL", "confirmationRef": po}, c)
+    print(f"  未批准提交：{st} {json.dumps(body)[:200]}")
+    parent = body.get("parentOrderNo")
+    b.ok("未批准仍生成待付款订单（不丢单）", bool(parent), f"{st} {parent}")
+    if not parent:
+        return
+    b.ok("支付单 WAIT_PAY、无成功交易", (b.pay_row(parent) or {}).get("status") == "WAIT_PAY" and b.txn_count(parent) == 0,
+         (b.pay_row(parent) or {}).get("status"))
+    order = b.orders_of(parent)[0]
+    det = c.get(f"/api/buyer/v1/orders/{order}")
+    acts = [a.get("code") for a in det.get("actions") or []]
+    b.ok("订单详情可补付（PAY）", "PAY" in acts, acts)
+    st, rb = c.request("POST", f"/api/buyer/v1/orders/parents/{parent}/pay",
+                       {"paymentMethod": {"methodType": "CARD", "confirmationRef": b.ctoken("pm_card_visa")}}, check=False)
+    print(f"  改用卡补付：{st} {json.dumps(rb)[:200]}")
+    wait_paid(b, parent)
+    b.ok("补付后只有一笔成功交易（卡）", b.txn_count(parent) == 1, b.txn_count(parent), 1)
+    b.ok("PayPal 订单没有被扣款", b.paypal_get(f"/v2/checkout/orders/{po}").get("status") != "COMPLETED",
+         b.paypal_get(f"/v2/checkout/orders/{po}").get("status"))
+    b.balanced(parent, "PAY", "收款")
+
+
+@sc("BL-F05", "PayPal 争议", "T1", mode="半")
+def f05(b: Baseline):
+    """沙箱买家付款后在 Resolution Center 开“未收到商品”争议（人工）→ 问询只记录 → 卖家升级 → 拒付、拦卖家退款、证据只发一条。"""
+    hold_shipping(b)
+    parent = os.environ.get("BL_F05_PARENT")  # 上一轮已付款、等争议超时的父单：接着用，不再付款
+    if parent:
+        b.ok("沿用已付款的 PayPal 订单", (b.pay_row(parent) or {}).get("status") == "PAID", parent)
+        cap_id = b.scalar("SELECT t.channel_charge_id FROM pay_transaction t JOIN pay_order o ON o.pay_no = t.pay_no "
+                          f"WHERE o.parent_order_no = '{b.q(parent)}' AND t.status = 'SUCCEEDED' LIMIT 1")
+        cap = b.paypal_get(f"/v2/payments/captures/{cap_id}")
+    else:
+        c = b.new_buyer("f05")
+        page = b.checkout({b.b: 1}, c)
+        st, body, po = b.submit_paypal(page, c)
+        b.ok("PayPal 付款成功", st < 300 and body.get("parentOrderNo"), f"{st} {json.dumps(body)[:120]}")
+        parent = body["parentOrderNo"]
+        b.wait(lambda: (b.pay_row(parent) or {}).get("status") == "PAID", 60, "已支付")
+        cap = b.paypal_get(f"/v2/checkout/orders/{po}")["purchase_units"][0]["payments"]["captures"][0]
+    order = b.orders_of(parent)[0]
+    print(f"  父单 {parent}（续跑：BL_F05_PARENT={parent}）")
+    print("\n  ===== 请在 PayPal 沙箱 Resolution Center 发起争议 =====")
+    print("  1. 浏览器打开 https://www.sandbox.paypal.com/resolutioncenter ，用沙箱买家（Personal）登录")
+    print(f"  2. 找到刚才这笔付款（{cap['amount']['value']} {cap['amount']['currency_code']}，capture {cap['id']}）→ Report a problem")
+    print("  3. 选 I didn't receive an item I paid for → 提交（金额用全额）")
+    print("  脚本等待争议 webhook（最多 30 分钟）……\n", flush=True)
+    row = b.wait(lambda: b.sql(f"SELECT dispute_no, channel_dispute_id, inquiry, status, IFNULL(evidence_due_by,'') FROM pay_dispute "
+                               f"WHERE parent_order_no = '{b.q(parent)}' AND provider = 'paypal'") or None,
+                 30 * 60, "CUSTOMER.DISPUTE.CREATED", interval=10)[0]
+    dno, did = row[0], row[1]
+    print(f"  争议：{dno} / {did} inquiry={row[2]} status={row[3]}")
+    escalated = str(row[2]) == "0"  # 续跑：上一轮已升级
+    if escalated:
+        print("  续跑：争议已升级为拒付，跳过问询检查与升级")
+    else:
+        b.ok("问询登记为 inquiry = 1", str(row[2]) == "1", row[2], "1")
+        b.ok("问询不记 DISPUTE 流水", b.journals(dno, "DISPUTE") == [], len(b.journals(dno, "DISPUTE")), 0)
+        b.ok("问询不冻结发货", b.scalar(f"SELECT IFNULL(MAX(dispute_hold),0) FROM delivery_order WHERE order_no = '{b.q(order)}'") in ("0", 0),
+             b.scalar(f"SELECT IFNULL(MAX(dispute_hold),0) FROM delivery_order WHERE order_no = '{b.q(order)}'"))
+        b.wait(lambda: b.paypal_get(f"/v1/customer/disputes/{did}").get("status") == "WAITING_FOR_SELLER_RESPONSE", 120,
+               "PayPal 争议进入 WAITING_FOR_SELLER_RESPONSE", interval=5)
+        st, r = paypal_post(b, f"/v1/customer/disputes/{did}/escalate", {"note": "baseline F05 escalate"})
+        b.ok("卖家升级争议（PayPal escalate）", st < 300, f"{st} {r.get('name', '')}")
+    row = b.wait(lambda: (lambda x: x if x and str(x[0][0]) == "0" and x[0][1] not in ("UNDER_REVIEW", "INQUIRY_CLOSED") else None)(
+        b.sql(f"SELECT inquiry, status, IFNULL(evidence_due_by,'') FROM pay_dispute WHERE dispute_no = '{b.q(dno)}'")),
+        5 * 60, "升级 → 拒付", interval=10)[0]
+    print(f"  升级后：inquiry={row[0]} status={row[1]} due={row[2]}")
+    b.ok("升级后登记为拒付并有举证截止", bool(row[2]), f"{row[1]} {row[2]}")
+    b.ok("拒付未结案前不记 DISPUTE 流水（结案才记）", b.journals(dno, "DISPUTE") == [], len(b.journals(dno, "DISPUTE")), 0)
+    b.wait(lambda: b.scalar(f"SELECT IFNULL(MAX(status),'') FROM trade_order_dispute WHERE order_no = '{b.q(order)}'") == "OPEN",
+           120, "订单登记进行中拒付（trade_order_dispute OPEN）", interval=5)
+    b.ok("升级后订单登记进行中拒付", True)
+    shipped = b.trade_row(order)["status"] != "WAIT_SHIP"
+    if not shipped:
+        b.wait(lambda: b.scalar(f"SELECT IFNULL(MAX(dispute_hold),0) FROM delivery_order WHERE order_no = '{b.q(order)}'") in ("1", 1),
+               120, "发货冻结（dispute_hold）", interval=5)
+        b.ok("升级后冻结发货（未出库）", True)
+    det = b.admin.get(f"/api/admin/v1/orders/{order}")
+    item = det["lines"][0]["itemId"]
+    st, r = b.admin.request("POST", "/api/admin/v1/aftersales/on-behalf", {
+        "orderNo": order, "type": "REFUND_ONLY_SHIPPED" if shipped else "REFUND_ONLY_UNSHIPPED", "items": [{"itemId": item, "quantity": "1"}],
+        "reasonCode": "NOT_RECEIVED" if shipped else "OUT_OF_STOCK", "description": "baseline F05 seller refund during dispute"}, check=False)
+    print(f"  拒付中代客退款：{st} {json.dumps(r)[:200]}")
+    if st < 300 and (r or {}).get("aftersaleNo"):
+        # 售后单可建，但拒付期间 AftersaleActionPolicy 去掉 APPROVE（展示与执行共用），同意走不通、不会退款
+        asn = r["aftersaleNo"]
+        b.ok("拒付期间售后单不给“同意”", "APPROVE" not in (r.get("actions") or []), r.get("actions"))
+        st, r = b.admin.request("POST", f"/api/admin/v1/aftersales/{asn}/approve", {}, check=False)
+        print(f"  硬调同意：{st} {code_of(r)}")
+        b.ok("硬调同意被拒（4xx）", 400 <= st < 500, f"{st} {code_of(r)}")
+        b.admin.request("POST", f"/api/admin/v1/aftersales/{asn}/reject", {"reason": "baseline F05: order under dispute"}, check=False)
+    else:
+        b.ok("拒付进行中卖家退款被拦（AFTERSALE_DISPUTE_HOLD）", 400 <= st < 500 and "DISPUTE" in code_of(r), f"{st} {code_of(r)}")
+    b.ok("没有发出任何退款", b.scalar("SELECT COUNT(*) FROM refund_order r JOIN pay_order o ON o.pay_no = r.pay_no "
+                                    f"WHERE o.parent_order_no = '{b.q(parent)}'") in ("0", 0), "")
+    st, r = b.admin.request("POST", f"/api/admin/v1/payment/disputes/{dno}/evidence/assemble", {"overwrite": True}, check=False)
+    b.ok("组装证据", st < 300, f"{st} {code_of(r)}")
+    st, r = b.admin.request("POST", f"/api/admin/v1/payment/disputes/{dno}/evidence/submit", {}, check=False)
+    b.ok("提交证据成功", st < 300, f"{st} {code_of(r)}")
+    # evidences 里还有买家开争议的 CREATE 与卖家升级时的备注（OTHER）；本次提交的是卖家的非 OTHER 证据
+    sub = lambda: [e for e in b.paypal_get(f"/v1/customer/disputes/{did}").get("evidences") or []
+                   if e.get("source") == "SUBMITTED_BY_SELLER" and e.get("evidence_type") != "OTHER"]
+    ev = b.wait(lambda: sub() or None, 120, "PayPal 收到证据", interval=5)
+    b.ok("PayPal 只收到一条卖家证据", len(ev) == 1, [e.get("evidence_type") for e in ev], 1)
+    print(f"  争议 {did} 停在 PayPal 审核；沙箱不会自动结案（结案见 paypal-test-mode 争议核实）")
+
+
+T1_SCRIPTED_ORDER = ["BL-G01", "BL-L14", "BL-A04", "BL-A05", "BL-P05", "BL-O05", "BL-C07", "BL-F06", "BL-D06", "BL-P07", "BL-F05"]
