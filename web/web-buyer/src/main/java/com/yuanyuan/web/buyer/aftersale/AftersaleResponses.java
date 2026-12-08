@@ -13,6 +13,7 @@ import com.yuanyuan.aftersale.api.ReturnShipmentView;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.web.buyer.site.StatusTexts;
 import java.time.Instant;
 import java.util.List;
 
@@ -52,7 +53,10 @@ final class AftersaleResponses {
             String firstItemTitle,
             Instant createdAt,
             Instant nodeDeadlineAt,
-            boolean policyIn) {
+            boolean policyIn,
+            String statusText,
+            List<String> actions,
+            String firstItemImage) {
         static AfsSummary of(AftersaleSummaryView v) {
             return new AfsSummary(
                     v.aftersaleNo(),
@@ -67,7 +71,10 @@ final class AftersaleResponses {
                     v.firstItemTitle(),
                     v.createdAt(),
                     v.nodeDeadlineAt(),
-                    v.policyIn());
+                    v.policyIn(),
+                    StatusTexts.aftersale(v.status().name()),
+                    v.actions(),
+                    v.firstItemImage());
         }
     }
 
@@ -97,7 +104,8 @@ final class AftersaleResponses {
             AfsMoney maxRefundable,
             AfsMoney applyAmount,
             AfsMoney approvedAmount,
-            AfsMoney inspectedAmount) {
+            AfsMoney inspectedAmount,
+            String image) {
         static AfsItem of(AftersaleItemView v) {
             return new AfsItem(
                     String.valueOf(v.itemId()),
@@ -108,7 +116,8 @@ final class AftersaleResponses {
                     AfsMoney.of(v.maxRefundable()),
                     AfsMoney.of(v.applyAmount()),
                     AfsMoney.of(v.approvedAmount()),
-                    AfsMoney.of(v.inspectedAmount()));
+                    AfsMoney.of(v.inspectedAmount()),
+                    v.image());
         }
     }
 

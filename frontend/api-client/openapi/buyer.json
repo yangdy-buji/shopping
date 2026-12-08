@@ -735,11 +735,15 @@
         "operationId": "list_1",
         "parameters": [
           {
+            "description": "售后状态，可多选：重复参数或逗号分隔（如 status=REFUNDING,REFUNDED）；空为全部",
             "in": "query",
             "name": "status",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
@@ -3893,6 +3897,16 @@
     "/api/buyer/v1/inbox/read-all": {
       "post": {
         "operationId": "markAllRead",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3905,7 +3919,7 @@
             "description": "OK"
           }
         },
-        "summary": "全部已读",
+        "summary": "全部已读（category 可选：只标该分类）",
         "tags": [
           "buyer-inbox"
         ]
@@ -6747,6 +6761,9 @@
           "approvedAmount": {
             "$ref": "#/components/schemas/AfsMoney"
           },
+          "image": {
+            "type": "string"
+          },
           "inspectedAmount": {
             "$ref": "#/components/schemas/AfsMoney"
           },
@@ -7061,6 +7078,12 @@
       "AfsSummary": {
         "type": "object",
         "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "aftersaleNo": {
             "type": "string"
           },
@@ -7070,6 +7093,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "firstItemImage": {
+            "type": "string"
           },
           "firstItemTitle": {
             "type": "string"
@@ -7097,6 +7123,9 @@
             "$ref": "#/components/schemas/AfsMoney"
           },
           "status": {
+            "type": "string"
+          },
+          "statusText": {
             "type": "string"
           },
           "type": {
@@ -7414,6 +7443,9 @@
           "status": {
             "type": "string"
           },
+          "statusText": {
+            "type": "string"
+          },
           "templateId": {
             "type": "string"
           },
@@ -7470,6 +7502,9 @@
             "type": "string"
           },
           "status": {
+            "type": "string"
+          },
+          "statusText": {
             "type": "string"
           },
           "templateId": {
@@ -10020,6 +10055,10 @@
             "format": "int64"
           },
           "shipped": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "toReview": {
             "type": "integer",
             "format": "int64"
           },

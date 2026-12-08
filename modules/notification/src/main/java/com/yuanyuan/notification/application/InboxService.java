@@ -97,6 +97,14 @@ class InboxService implements InboxApi, NotificationPrivacyApi {
     }
 
     @Override
+    public int markAllRead(String recipientType, long recipientId, String category) {
+        String c = category(category);
+        return c == null
+                ? markAllRead(recipientType, recipientId)
+                : inbox.markAllReadIn(recipientType, recipientId, c, now());
+    }
+
+    @Override
     public List<InboxMessageView> exportInbox(String recipientType, long recipientId) {
         return inbox.page(recipientType, recipientId, false, null, 1000, 0).stream()
                 .map(InboxService::view)

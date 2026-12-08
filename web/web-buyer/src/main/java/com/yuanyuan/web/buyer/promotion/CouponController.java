@@ -12,6 +12,7 @@ import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
 import com.yuanyuan.promotion.api.CouponTab;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
+import com.yuanyuan.web.buyer.site.StatusTexts;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.Cookie;
@@ -86,7 +87,8 @@ class CouponController {
             String status,
             String usedOrderNo,
             String termsVersion,
-            boolean expiringSoon) {}
+            boolean expiringSoon,
+            String statusText) {}
 
     /** 适用范围摘要（与活动详情同一结构；id 为字符串）。allItems = 不限商品（排除仍生效）。 */
     record CouponScope(
@@ -121,7 +123,8 @@ class CouponController {
             String termsVersion,
             boolean expiringSoon,
             CouponScope scope,
-            String qualifyingItemsPath) {}
+            String qualifyingItemsPath,
+            String statusText) {}
 
     record CouponClaimRequest(String templateId, String requestId) {}
 
@@ -246,7 +249,8 @@ class CouponController {
                         ids(s.productIds()),
                         ids(s.excludeProductIds()),
                         s.fulfillmentTypes().stream().sorted().toList()),
-                "/search?coupon=" + i.templateId());
+                "/search?coupon=" + i.templateId(),
+                i.statusText());
     }
 
     private static List<String> ids(java.util.Set<Long> ids) {
@@ -299,7 +303,8 @@ class CouponController {
                 c.status().name(),
                 c.usedOrderNo(),
                 c.termsVersion(),
-                c.expiringSoon());
+                c.expiringSoon(),
+                StatusTexts.coupon(c.status().name()));
     }
 
     private static String plain(BigDecimal v) {

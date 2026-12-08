@@ -2161,6 +2161,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   aftersale?: number
   completed?: number
   shipped?: number
+  toReview?: number
   waitPay?: number
   waitShip?: number
 }
@@ -3322,7 +3323,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
-| `status` | 查询 | string | 否 |  |
+| `status` | 查询 | string[] | 否 | 售后状态，可多选：重复参数或逗号分隔（如 status=REFUNDING,REFUNDED）；空为全部 |
 | `orderNo` | 查询 | string | 否 |  |
 | `page` | 查询 | number，缺省 1 | 否 |  |
 | `size` | 查询 | number，缺省 20 | 否 | Page size, at most 50; larger values are truncated to 50. |
@@ -3332,12 +3333,14 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
 ```ts
 {
   items?: {
+    actions?: string[]
     aftersaleNo?: string
     applyAmount?: {
       amount?: string
       currency?: string
     }
     createdAt?: string（ISO-8601 时间）
+    firstItemImage?: string
     firstItemTitle?: string
     initiator?: string
     nodeDeadlineAt?: string（ISO-8601 时间）
@@ -3350,6 +3353,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
       currency?: string
     }
     status?: string
+    statusText?: string
     type?: string
   }[]
   page?: number
@@ -3566,6 +3570,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
       amount?: string
       currency?: string
     }
+    image?: string
     inspectedAmount?: {
       amount?: string
       currency?: string
@@ -3609,12 +3614,14 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     trackingNo?: string
   }
   summary?: {
+    actions?: string[]
     aftersaleNo?: string
     applyAmount?: {
       amount?: string
       currency?: string
     }
     createdAt?: string（ISO-8601 时间）
+    firstItemImage?: string
     firstItemTitle?: string
     initiator?: string
     nodeDeadlineAt?: string（ISO-8601 时间）
@@ -3627,6 +3634,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
       currency?: string
     }
     status?: string
+    statusText?: string
     type?: string
   }
   systemTrigger?: string
@@ -3860,6 +3868,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     scopeText?: string
     source?: string
     status?: string
+    statusText?: string
     templateId?: string
     termsVersion?: string
     threshold?: {
@@ -3914,6 +3923,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   scopeText?: string
   source?: string
   status?: string
+  statusText?: string
   templateId?: string
   termsVersion?: string
   threshold?: {
@@ -3999,6 +4009,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   scopeText?: string
   source?: string
   status?: string
+  statusText?: string
   templateId?: string
   termsVersion?: string
   threshold?: {
@@ -4049,6 +4060,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   scopeText?: string
   source?: string
   status?: string
+  statusText?: string
   templateId?: string
   termsVersion?: string
   threshold?: {
@@ -4445,7 +4457,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
 | --- | --- | --- |
 | GET | `/inbox` | 站内信列表（新到旧，size ≤ 50；category 可选 TRANSACTIONAL / MARKETING） |
 | POST | `/inbox/read` | 标记已读（ids 为空 = 全部已读；只影响自己的未读消息） |
-| POST | `/inbox/read-all` | 全部已读 |
+| POST | `/inbox/read-all` | 全部已读（category 可选：只标该分类） |
 | GET | `/inbox/unread-count` | 未读站内信数（顶栏角标；category 可选，按分类计） |
 | GET | `/inbox/{id}` | 单条站内信（只能看自己的；不改已读状态） |
 
@@ -4501,7 +4513,11 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
 
 ### POST /inbox/read-all
 
-全部已读
+全部已读（category 可选：只标该分类）
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `category` | 查询 | string | 否 |  |
 
 响应：
 

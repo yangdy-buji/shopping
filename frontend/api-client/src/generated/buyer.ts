@@ -1789,7 +1789,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 全部已读 */
+        /** 全部已读（category 可选：只标该分类） */
         post: operations["markAllRead"];
         delete?: never;
         options?: never;
@@ -3040,6 +3040,7 @@ export interface components {
         AfsItem: {
             applyAmount?: components["schemas"]["AfsMoney"];
             approvedAmount?: components["schemas"]["AfsMoney"];
+            image?: string;
             inspectedAmount?: components["schemas"]["AfsMoney"];
             itemId?: string;
             itemType?: string;
@@ -3148,10 +3149,12 @@ export interface components {
             trackingNo?: string;
         };
         AfsSummary: {
+            actions?: string[];
             aftersaleNo?: string;
             applyAmount?: components["schemas"]["AfsMoney"];
             /** Format: date-time */
             createdAt?: string;
+            firstItemImage?: string;
             firstItemTitle?: string;
             initiator?: string;
             /** Format: date-time */
@@ -3162,6 +3165,7 @@ export interface components {
             refundStatus?: string;
             refundTotal?: components["schemas"]["AfsMoney"];
             status?: string;
+            statusText?: string;
             type?: string;
         };
         AfsUpload: {
@@ -3269,6 +3273,7 @@ export interface components {
             scopeText?: string;
             source?: string;
             status?: string;
+            statusText?: string;
             templateId?: string;
             termsVersion?: string;
             threshold?: components["schemas"]["CouponMoney"];
@@ -3290,6 +3295,7 @@ export interface components {
             scopeText?: string;
             source?: string;
             status?: string;
+            statusText?: string;
             templateId?: string;
             termsVersion?: string;
             threshold?: components["schemas"]["CouponMoney"];
@@ -4198,6 +4204,8 @@ export interface components {
             completed?: number;
             /** Format: int64 */
             shipped?: number;
+            /** Format: int64 */
+            toReview?: number;
             /** Format: int64 */
             waitPay?: number;
             /** Format: int64 */
@@ -5741,7 +5749,8 @@ export interface operations {
     list_1: {
         parameters: {
             query?: {
-                status?: string;
+                /** @description 售后状态，可多选：重复参数或逗号分隔（如 status=REFUNDING,REFUNDED）；空为全部 */
+                status?: string[];
                 orderNo?: string;
                 page?: number;
                 /** @description Page size, at most 50; larger values are truncated to 50. */
@@ -7839,7 +7848,9 @@ export interface operations {
     };
     markAllRead: {
         parameters: {
-            query?: never;
+            query?: {
+                category?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

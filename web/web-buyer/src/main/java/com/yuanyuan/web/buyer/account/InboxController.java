@@ -114,10 +114,11 @@ class InboxController {
         return new MarkReadResponse(inbox.markRead(BUYER, buyer(http), ids));
     }
 
-    @Operation(summary = "全部已读")
+    @Operation(summary = "全部已读（category 可选：只标该分类）")
     @PostMapping("/read-all")
-    MarkReadResponse markAllRead(HttpServletRequest http) {
-        return new MarkReadResponse(inbox.markAllRead(BUYER, buyer(http)));
+    MarkReadResponse markAllRead(@RequestParam(required = false) String category, HttpServletRequest http) {
+        // category 可选（小程序审计 S2，cn-#58）：只把该分类标为已读；空为全部
+        return new MarkReadResponse(inbox.markAllRead(BUYER, buyer(http), category(category)));
     }
 
     private static InboxItem item(InboxApi.InboxMessageView v) {

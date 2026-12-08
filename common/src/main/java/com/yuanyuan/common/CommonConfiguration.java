@@ -298,6 +298,16 @@ public class CommonConfiguration {
             return bean;
         }
 
+        /** 请求编号（cn-#58）：紧跟可信代理，之后的过滤器报错也带编号。 */
+        @Bean
+        FilterRegistrationBean<com.yuanyuan.common.web.RequestIdFilter> requestIdFilter() {
+            FilterRegistrationBean<com.yuanyuan.common.web.RequestIdFilter> bean =
+                    new FilterRegistrationBean<>(new com.yuanyuan.common.web.RequestIdFilter());
+            bean.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ASYNC, DispatcherType.ERROR);
+            bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+            return bean;
+        }
+
         /**
          * 买家接口 Host 校验（中国站设计 §5.3，变更 cn-#4）：shop.site.hosts 为空不校验（美国站）；排在可信代理与安全头之后，
          * 主机取可信代理改写后的值。

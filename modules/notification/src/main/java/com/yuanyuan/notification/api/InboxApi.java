@@ -34,6 +34,11 @@ public interface InboxApi {
 
     int markAllRead(String recipientType, long recipientId);
 
+    /** 按分类全部已读（cn-#58）；category 为 null 时等同 {@link #markAllRead(String, long)}。 */
+    default int markAllRead(String recipientType, long recipientId, String category) {
+        return markAllRead(recipientType, recipientId);
+    }
+
     /** @param link 站内相对路径（如 /orders/S…），可为空字符串 */
     record InboxMessageView(
             long id, String category, String title, String body, String link, Instant createdAt, boolean read) {}

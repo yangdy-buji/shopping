@@ -35,7 +35,9 @@ class OrderControllerTest {
             mock(PaymentApi.class),
             new com.yuanyuan.common.i18n.ShopMessages(new org.springframework.context.support.StaticMessageSource()),
             aftersales,
-            mock(com.yuanyuan.web.buyer.auth.WechatPayer.class));
+            mock(com.yuanyuan.web.buyer.auth.WechatPayer.class),
+            new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                    .getBeanProvider(com.yuanyuan.product.api.CustomerReviewApi.class));
 
     static BuyerOrderApi.OrderCardView card(String orderNo, String parent) {
         return new BuyerOrderApi.OrderCardView(

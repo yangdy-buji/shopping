@@ -41,6 +41,14 @@ public interface TradeInternalApi {
     /** 行与组件级可退余额（原值、已退）与子单运费余额；只读 order_amount_detail 与 order_refund_detail；是 RefundCalculator.maxRefundable 与 split 的输入。 */
     RefundableView getRefundable(String orderNo);
 
+    /**
+     * 订单行下单时的商品图（order_item.image 快照），售后列表与详情展示用（小程序审计 S2，cn-#58）。
+     * 不存在的行不在结果里；缺省实现返回空（测试桩不用实现）。
+     */
+    default Map<Long, String> itemImages(java.util.Collection<Long> itemIds) {
+        return Map.of();
+    }
+
     /** @param refunded 已退（含改地址差额退款） */
     record FreightBalance(Money paid, Money refunded, List<ComponentBalance> components) {
         public Money balance() {

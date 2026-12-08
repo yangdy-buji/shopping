@@ -347,10 +347,57 @@ public interface CheckoutApi {
             Map<String, String> extAttrs,
             List<ExtAttrOption> attrOptions,
             List<String> unresolvedAttrs,
-            Boolean returnable) {
+            Boolean returnable,
+            Long familyId) {
         public CheckoutLineView {
             attrOptions = attrOptions == null ? List.of() : List.copyOf(attrOptions);
             unresolvedAttrs = unresolvedAttrs == null ? List.of() : List.copyOf(unresolvedAttrs);
+        }
+
+        /** 旧签名：没有商品族 id（小程序审计 S2，cn-#58 追加；商品已下线取不到时为 null）。 */
+        public CheckoutLineView(
+                String lineKey,
+                ItemType itemType,
+                String parentLineKey,
+                long offerId,
+                long productId,
+                String title,
+                String image,
+                List<SaleAttr> saleAttrs,
+                Money unitPrice,
+                Money regularPrice,
+                Quantity quantity,
+                Money itemAmount,
+                Money discount,
+                Money tax,
+                Money payAmount,
+                Quantity maxPurchasable,
+                Map<String, String> extAttrs,
+                List<ExtAttrOption> attrOptions,
+                List<String> unresolvedAttrs,
+                Boolean returnable) {
+            this(
+                    lineKey,
+                    itemType,
+                    parentLineKey,
+                    offerId,
+                    productId,
+                    title,
+                    image,
+                    saleAttrs,
+                    unitPrice,
+                    regularPrice,
+                    quantity,
+                    itemAmount,
+                    discount,
+                    tax,
+                    payAmount,
+                    maxPurchasable,
+                    extAttrs,
+                    attrOptions,
+                    unresolvedAttrs,
+                    returnable,
+                    null);
         }
 
         /** 旧签名：没有退货政策标记。 */

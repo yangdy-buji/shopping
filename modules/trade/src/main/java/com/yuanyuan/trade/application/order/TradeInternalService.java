@@ -151,6 +151,11 @@ class TradeInternalService implements TradeInternalApi {
     }
 
     @Override
+    public Map<Long, String> itemImages(java.util.Collection<Long> itemIds) {
+        return orders.itemImages(itemIds);
+    }
+
+    @Override
     public RefundableView getRefundable(String orderNo) {
         TradeOrderRow o = orders.requireOrder(orderNo);
         List<AmountDetailRow> details = orders.detailsOf(orderNo);
