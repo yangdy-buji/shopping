@@ -172,10 +172,14 @@ def zh(c: Client, method: str, path: str, body=None) -> tuple[int, dict]:
         return st, {"raw": text[:200]}
 
 
-def coupon_template(b: Baseline, name: str, face: str, offers: list[str], per_user: int = 1, distribution: str = "CLAIM") -> str:
-    tpl = b.admin.post("/api/admin/v1/promotion/templates", {
-        "name": f"{name} {b.tag}", "type": "AMOUNT_OFF", "faceValue": money(face), "scope": {"offerIds": offers},
-        "validityType": "RELATIVE", "validDays": 7, "distribution": distribution, "perUserLimit": per_user, "budget": money("1000.00")})["id"]
+def coupon_template(b: Baseline, name: str, face: str | None, offers: list[str], per_user: int = 1, distribution: str = "CLAIM",
+                    ctype: str = "AMOUNT_OFF") -> str:
+    """face 为 None 且 ctype = SHIPPING_OFF 时运费全免。"""
+    body = {"name": f"{name} {b.tag}", "type": ctype, "scope": {"offerIds": offers},
+            "validityType": "RELATIVE", "validDays": 7, "distribution": distribution, "perUserLimit": per_user, "budget": money("1000.00")}
+    if face is not None:
+        body["faceValue"] = money(face)
+    tpl = b.admin.post("/api/admin/v1/promotion/templates", body)["id"]
     b.admin.post(f"/api/admin/v1/promotion/templates/{tpl}/status", {"status": "ACTIVE"})
     b.restore.append((f"template {tpl}", lambda: b.admin.request("POST", f"/api/admin/v1/promotion/templates/{tpl}/status", {"status": "ENDED"}, check=False)))
     return tpl
@@ -250,8 +254,10 @@ def k07(b: Baseline):
     hold_shipping(b)
     b.config_set("trade.zero-pay.daily-limit", "1", "baseline K07")
     tpl = coupon_template(b, "BL zero pay", "100.00", [b.c], per_user=2)
+    ship = coupon_template(b, "BL zero pay ship", None, [b.c], per_user=2, ctype="SHIPPING_OFF")  # 一单一张商品券 + 一张运费券
     c = b.new_buyer("k07")
     claim(b, c, tpl, 2)
+    claim(b, c, ship, 2)
     time.sleep(31)  # 运行参数缓存最长 30 秒
     page = b.checkout({b.c: 1}, c)
     s = b.summary(page)
@@ -281,8 +287,10 @@ def k08(b: Baseline):
     硬用卡提交：建单、付款失败 PAY_AMOUNT_BELOW_CARD_MINIMUM、不扣款。"""
     hold_shipping(b)
     tpl = coupon_template(b, "BL small pay", "89.70", [b.c])
+    ship = coupon_template(b, "BL small pay ship", None, [b.c], ctype="SHIPPING_OFF")
     c = b.new_buyer("k08")
     claim(b, c, tpl)
+    claim(b, c, ship)
     page = b.checkout({b.c: 1}, c)
     pay = b.summary(page)["payAmount"]
     b.ok("应付在 $0.01–$0.49 之间", Decimal("0.01") <= pay <= Decimal("0.49"), pay)
@@ -334,8 +342,10 @@ def k09(b: Baseline):
         return
     order = wait_paid(b, body["parentOrderNo"])
     det = c.get(f"/api/buyer/v1/orders/{order}")
-    b.ok("订单详情带出配送备注", note in json.dumps(det), "有" if note in json.dumps(det) else "无")
-    b.ok("后台订单详情也能看到备注", note in json.dumps(b.admin.get(f"/api/admin/v1/orders/{order}")), "")
+    # 设计（履约 §作业指引、模型扩展与打标）：配送备注冻结进子单参数，带到发货单的面单备注（拣货单与面单），订单详情不要求展示
+    b.ok("配送备注冻结进子单参数", note in (b.scalar(f"SELECT IFNULL(ext_attrs,'') FROM trade_order WHERE order_no = '{b.q(order)}'") or ""), "plat.delivery_note")
+    rm = b.wait(lambda: b.scalar(f"SELECT IFNULL(MAX(ship_remark),'') FROM delivery_order WHERE order_no = '{b.q(order)}'") or None, 60, "发货单生成", interval=2)
+    b.ok("发货单带上面单备注（ship_remark）", rm == note, rm)
     left = c.get(f"/api/buyer/v1/purchase-limits?offerIds={b.z}")
     b.ok("剩余可买 0", str(next((x for x in left or []), {}).get("remaining")) in ("0", "0.0"), left)
     st, r = c.request("POST", "/api/buyer/v1/cart/items", {"offerId": b.z, "quantity": "1"}, check=False)
