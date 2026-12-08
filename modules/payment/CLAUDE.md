@@ -177,3 +177,6 @@
 
 ## 全局 review 中优先级（变更 iteration-5 #840）
 - 关单与发起支付在支付单行锁上串行：`CheckoutPaymentService.newTxn` 锁 pay_order 复查仍待支付、无本次没看到过的未终结尝试再插入；`bindChannelPayment` 影响 0 行（建渠道单期间被取消）→ 先 `recordAbandonedChannelPayment` 把渠道单号记到已取消的尝试上（回调按渠道单号找尝试，到账走自动退款），再 `abandonChannelPayment` 撤渠道单并报 PAY_ORDER_CLOSED / PAY_IN_PROGRESS；`PayCloseService.settle` 对未建渠道单的尝试用 `PaymentResultProcessor.cancelIfUnbound`（`PayTransactionMapper.markCanceledIfUnbound`，`channel_payment_id IS NULL`），取消不了按渠道状态处理。pay_no 的 Redis 锁时长 `shop.payment.start-lock-ttl`（缺省 PT2M）。测试 `application/CheckoutStartRaceTest`
+
+## 渠道事件到期删除（变更 iteration-5 #842）
+- `ChannelEventRetentionJob`（worker，`payment.channel-event-retention`）：`ChannelEventMapper.deleteSettledBefore` 只删 DONE / IGNORED 且收到满 `payment.channel-event.retention-days`（缺省 30，不低于 7）天的行

@@ -59,6 +59,12 @@ class EventDeadLetterIntegrationTest {
     @Autowired
     AutowireCapableBeanFactory beans;
 
+    @Autowired
+    com.yuanyuan.payment.infrastructure.ChannelEventMapper channelEvents;
+
+    @Autowired
+    com.yuanyuan.supply.infrastructure.InboxRepository supplyInbox;
+
     private String insert(int attempts, String status, String lastResubmission, String completion) {
         String id = UUID.randomUUID().toString();
         jdbc.sql("INSERT INTO EVENT_PUBLICATION (id, listener_id, event_type, serialized_event, publication_date,"
@@ -224,5 +230,54 @@ class EventDeadLetterIntegrationTest {
         assertThat(deadRow(oldTrace)).isNull();
         assertThat(deadRow(pending)).isNotNull();
         assertThat(deadRow(freshTrace)).isNotNull();
+    }
+
+    /** 只增不删的技术表到期删除（变更 iteration-5 #842）：只删超过保留期的；渠道事件只删已终结的，入站消息只删已处理的。 */
+    @Test
+    void technicalTablesArePurgedAfterTheirRetention() {
+        jdbc.sql("INSERT INTO consumed_event (event_id, consumer, consumed_at) VALUES"
+                        + " ('old-e', 'probe', UTC_TIMESTAMP(3) - INTERVAL 31 DAY),"
+                        + " ('new-e', 'probe', UTC_TIMESTAMP(3) - INTERVAL 29 DAY)")
+                .update();
+        beans.createBean(ConsumedEventRetentionJob.class).run();
+        assertThat(jdbc.sql("SELECT event_id FROM consumed_event WHERE consumer = 'probe'")
+                        .query(String.class)
+                        .list())
+                .containsExactly("new-e");
+
+        String[][] events = {
+            {"9001", "DONE", "31"}, {"9002", "IGNORED", "31"}, {"9003", "FAILED", "31"},
+            {"9004", "AMOUNT_MISMATCH", "31"}, {"9005", "PENDING", "31"}, {"9006", "DONE", "29"}
+        };
+        for (String[] e : events) {
+            jdbc.sql("INSERT INTO channel_event (id, provider, event_id, event_type, raw_type, payload, process_status,"
+                            + " retry_count, received_at) VALUES (?, 'probe', ?, 'PAYMENT_SUCCEEDED', 'raw', '{}', ?, 0,"
+                            + " UTC_TIMESTAMP(3) - INTERVAL " + e[2] + " DAY)")
+                    .params(Long.parseLong(e[0]), "evt_" + e[0], e[1])
+                    .update();
+        }
+        java.time.LocalDateTime cutoff =
+                java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(30);
+        assertThat(channelEvents.deleteSettledBefore(cutoff, 1)).isEqualTo(1);
+        assertThat(channelEvents.deleteSettledBefore(cutoff, 100)).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT id FROM channel_event WHERE provider = 'probe' ORDER BY id")
+                        .query(Long.class)
+                        .list())
+                .containsExactly(9003L, 9004L, 9005L, 9006L);
+
+        String[][] inbox = {{"9101", "PROCESSED", "31"}, {"9102", "FAILED", "31"}, {"9103", "PROCESSED", "29"}};
+        for (String[] r : inbox) {
+            jdbc.sql("INSERT INTO supply_inbox (id, supplier_id, provider_code, connection_id, dedup_key, payload_size,"
+                            + " status, attempt, received_at, processed_at, version) VALUES (?, 1, 'probe', 'probe-conn', ?,"
+                            + " 0, ?, 0, UTC_TIMESTAMP(3) - INTERVAL 40 DAY, UTC_TIMESTAMP(3) - INTERVAL " + r[2]
+                            + " DAY, 0)")
+                    .params(Long.parseLong(r[0]), "k" + r[0], r[1])
+                    .update();
+        }
+        assertThat(supplyInbox.deleteProcessedBefore(cutoff, 100)).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT id FROM supply_inbox WHERE provider_code = 'probe' ORDER BY id")
+                        .query(Long.class)
+                        .list())
+                .containsExactly(9102L, 9103L);
     }
 }

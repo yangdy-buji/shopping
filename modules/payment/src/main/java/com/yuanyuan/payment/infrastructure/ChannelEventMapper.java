@@ -4,6 +4,7 @@ import com.yuanyuan.payment.infrastructure.RefundRows.ChannelEventRow;
 import com.yuanyuan.payment.infrastructure.RefundRows.PayFlowRow;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -38,6 +39,11 @@ public interface ChannelEventMapper {
             @Param("maxRetry") int maxRetry,
             @Param("pendingBefore") LocalDateTime pendingBefore,
             @Param("limit") int limit);
+
+    /** 到期删除已终结的渠道事件（变更 iteration-5 #842，ChannelEventRetentionJob）：FAILED、AMOUNT_MISMATCH、PENDING 不删。 */
+    @Delete(
+            "DELETE FROM channel_event WHERE process_status IN ('DONE', 'IGNORED') AND received_at < #{cutoff} LIMIT #{limit}")
+    int deleteSettledBefore(@Param("cutoff") LocalDateTime cutoff, @Param("limit") int limit);
 
     @Insert("INSERT IGNORE INTO pay_flow (id, flow_no, type, direction, amount, currency, provider, channel_ref,"
             + " balance_txn_id, pay_no, biz_no, reconciled, occurred_at, created_at) VALUES (#{f.id}, #{f.flowNo}, #{f.type},"
