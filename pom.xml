@@ -93,7 +93,7 @@
     <spotless.version>3.10.4</spotless.version>
     <cyclonedx.version>2.9.3</cyclonedx.version>
     <jacoco.version>0.8.16</jacoco.version>
-    <bouncycastle.version>1.86</bouncycastle.version>
+    <bouncycastle.version>1.87</bouncycastle.version>
     <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
     <!-- 对象存储（S3；本地与 dev 为 MinIO）：只用 s3 与轻量的 url-connection-client -->
     <aws-sdk.version>2.57.4</aws-sdk.version>
