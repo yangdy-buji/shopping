@@ -219,7 +219,7 @@ class Baseline(demo3.Demo):
         for attempt in range(6):
             st, sent = c.request("POST", "/api/buyer/v1/auth/otp/send", {"email": email}, check=False)
             if st == 429:
-                wait = int((sent or {}).get("retryAfterSeconds") or 120)
+                wait = int(((sent or {}).get("details") or {}).get("retryAfterSeconds") or (sent or {}).get("retryAfterSeconds") or 120)
                 print(f"  发码限频（429），{wait} 秒后重试")
                 time.sleep(min(wait + 5, 900))
                 continue

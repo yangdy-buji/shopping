@@ -23,7 +23,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from bl_core import CACHE, REPO, Baseline, DemoError, run_scenario  # noqa: E402
 from bl_scenarios import REGISTRY, SCENARIOS, T0_ORDER, hook, need_for  # noqa: E402
-from bl_scenarios_t1 import T1_SCRIPTED_ORDER  # noqa: E402
+from bl_scenarios_t1 import T1_SCRIPTED_ORDER as _T1A  # noqa: E402
+from bl_scenarios_t1b import T1B_ORDER, T1B_NEEDS, ship_fixture  # noqa: E402
+
+# T1：G01 准备商品 → 原人工场景第一部分（bl_scenarios_t1）→ 第二部分（bl_scenarios_t1b；F05 要人在 PayPal 沙箱开争议，放最后）
+T1_SCRIPTED_ORDER = [s for s in _T1A if s != "BL-F05"] + T1B_ORDER + ["BL-F05"]
 
 
 def plan(only: list[str] | None, tier: str = "0") -> list[str]:
@@ -34,7 +38,7 @@ def plan(only: list[str] | None, tier: str = "0") -> list[str]:
         order = T0_ORDER + [s for s in T1_SCRIPTED_ORDER if s not in T0_ORDER]
     want: list[str] = []
     for sid in only:
-        for x in need_for(sid) + [sid]:
+        for x in need_for(sid) + T1B_NEEDS.get(sid, []) + [sid]:
             if x not in want:
                 want.append(x)
     return [x for x in order if x in want]
@@ -107,7 +111,7 @@ def main():
         for s in steps:
             if s.startswith("@"):
                 b.step(f"编排步骤 {s}")
-                hook(b, s)
+                ship_fixture(b) if s == "@t1-delivered" else hook(b, s)
                 continue
             b.begin(s, REGISTRY[s].title)
             run_scenario(b, s, lambda s=s: REGISTRY[s](b))
