@@ -2,6 +2,7 @@ package com.yuanyuan.web.buyer.trade;
 
 import com.yuanyuan.aftersale.api.OrderAftersaleProgress;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi;
 import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.CheckoutApi;
@@ -149,8 +150,14 @@ final class OrderResponses {
             TradeMoney payAmount,
             List<ActionResponse> actions,
             Instant createdAt,
-            String bizCode) {
+            String bizCode,
+            LogisticsSummary logistics) {
         static OrderCardResponse of(BuyerOrderApi.OrderCardView c, Function<ActionView, String> reasons) {
+            return of(c, reasons, null);
+        }
+
+        static OrderCardResponse of(
+                BuyerOrderApi.OrderCardView c, Function<ActionView, String> reasons, LogisticsSummary logistics) {
             return new OrderCardResponse(
                     c.orderNo(),
                     c.parentOrderNo(),
@@ -160,7 +167,39 @@ final class OrderResponses {
                     TradeMoney.of(c.payAmount()),
                     c.actions().stream().map(a -> ActionResponse.of(a, reasons)).toList(),
                     c.createdAt(),
-                    c.bizCode());
+                    c.bizCode(),
+                    logistics);
+        }
+    }
+
+    /**
+     * 订单卡片上的物流摘要（小程序审计 S3，cn-#60）：只给已发货（SHIPPED）的子单。包裹数不含已作废的；最新一条轨迹取全部包裹里时间最晚的，
+     * 还没有轨迹时 latest* 为空；承运商与运单号取第一个包裹。详细轨迹仍走 {@code GET /orders/{orderNo}/tracking}。
+     */
+    record LogisticsSummary(
+            int packageCount,
+            String carrierName,
+            String trackingNo,
+            String latestStatus,
+            String latestText,
+            Instant latestAt) {
+        static LogisticsSummary of(List<BuyerFulfillmentApi.PackageTrackingView> packages) {
+            if (packages == null || packages.isEmpty()) {
+                return null;
+            }
+            BuyerFulfillmentApi.PackageTrackingView first = packages.get(0);
+            BuyerFulfillmentApi.TrackingEventView latest = packages.stream()
+                    .flatMap(p -> p.events().stream())
+                    .filter(e -> e.eventTime() != null)
+                    .max(java.util.Comparator.comparing(BuyerFulfillmentApi.TrackingEventView::eventTime))
+                    .orElse(null);
+            return new LogisticsSummary(
+                    packages.size(),
+                    first.carrierName(),
+                    first.trackingNo(),
+                    latest == null ? null : latest.status().name(),
+                    latest == null ? null : latest.description(),
+                    latest == null ? null : latest.eventTime());
         }
     }
 

@@ -119,6 +119,7 @@
 | --- | --- |
 | 列表 | `GET /orders?tab=&page=&size=`，`tab`：`ALL / WAIT_PAY / WAIT_SHIP / SHIPPED / COMPLETED / AFTERSALE`。返回子单卡片，`parentOrderNo` 相同的合并成一张订单卡片 |
 | 各页签数量 | `GET /orders/counts` → `{ waitPay, waitShip, shipped, completed, aftersale, toReview }`；`toReview` 是还没评价的商品行数（与 `GET /reviews/pending` 同一来源，已评价可追评的不算） |
+| 列表卡片物流 | 已发货（`SHIPPED`）的卡片带 `logistics { packageCount, carrierName, trackingNo, latestStatus, latestText, latestAt }`：最新一条轨迹取全部包裹里最晚的，还没有轨迹时 `latest*` 为空；其他状态为 null。详细轨迹用 `GET /orders/{orderNo}/tracking` |
 | 详情 | `GET /orders/{orderNo}`：状态 `WAIT_PAY / WAIT_SHIP / SHIPPED / COMPLETED / CLOSED`，`statusText` 可直接显示，`actions[]` 是可执行操作 |
 | 取消 | `POST /orders/{orderNo}/cancel`，`{ reason }` |
 | 确认收货（中国站） | `POST /orders/{orderNo}/confirm-receipt`，前端先二次确认 |
@@ -134,7 +135,7 @@
 2. 要凭证时先 `POST /aftersales/evidence-uploads` 签发上传地址（见 §3.9）。
 3. `POST /aftersales` 加 `Idempotency-Key`，请求体 `{ orderNo, type, reasonCode, description, items: [{ itemId, quantity, amount }], returnMethod, evidenceFileKeys }`。
 4. `GET /aftersales?status=&orderNo=&page=&size=`：`status` 可多选（重复参数或逗号分隔，如 `status=REFUNDING,REFUNDED`），列表项带 `statusText`、`actions`、`firstItemImage`；`GET /aftersales/{aftersaleNo}`（时间线、退货方式、退款金额、`actions`，商品行 `items[].image`）。
-5. 买家自寄：`POST /aftersales/{aftersaleNo}/return-shipment`，`{ carrierCode, trackingNo, requestId }`，快递公司取 `GET /carriers`。中国站另有“上门取件”退货方式（看 `returnMethods`）。
+5. 买家自寄：详情的 `returnAddress { name, phone, country, region, city, district, regionCode, line1, line2, postalCode }` 是寄回地址（只在自寄且 `WAIT_BUYER_RETURN` / `WAIT_SELLER_RECEIVE` 时有值；仓库没登记发货地址时 `name` 是仓库名、`phone` 为空）。寄出后 `POST /aftersales/{aftersaleNo}/return-shipment`，`{ carrierCode, trackingNo, requestId }`，快递公司取 `GET /carriers`。中国站另有“上门取件”退货方式（看 `returnMethods`）。
 6. 撤销 `POST /aftersales/{aftersaleNo}/cancel`；对结果有异议 `POST …/escalate`。
 
 售后状态：`INTERCEPTING / WAIT_SELLER_AUDIT / WAIT_BUYER_RETURN / WAIT_SELLER_RECEIVE / REJECTED / INTERVENING / REFUNDING / REFUNDED / RESHIPPING / RESHIPPED / CLOSED`。

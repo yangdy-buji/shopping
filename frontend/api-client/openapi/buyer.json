@@ -6605,6 +6605,9 @@
           "responsibility": {
             "type": "string"
           },
+          "returnAddress": {
+            "$ref": "#/components/schemas/AfsReturnAddress"
+          },
           "returnLabelFee": {
             "$ref": "#/components/schemas/AfsMoney"
           },
@@ -7010,6 +7013,41 @@
             "format": "date-time"
           },
           "status": {
+            "type": "string"
+          }
+        }
+      },
+      "AfsReturnAddress": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "regionCode": {
             "type": "string"
           }
         }
@@ -9619,6 +9657,31 @@
           "code"
         ]
       },
+      "LogisticsSummary": {
+        "type": "object",
+        "properties": {
+          "carrierName": {
+            "type": "string"
+          },
+          "latestAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestStatus": {
+            "type": "string"
+          },
+          "latestText": {
+            "type": "string"
+          },
+          "packageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "trackingNo": {
+            "type": "string"
+          }
+        }
+      },
       "MarkReadRequest": {
         "type": "object",
         "properties": {
@@ -10025,6 +10088,9 @@
             "items": {
               "$ref": "#/components/schemas/LineResponse"
             }
+          },
+          "logistics": {
+            "$ref": "#/components/schemas/LogisticsSummary"
           },
           "orderNo": {
             "type": "string"

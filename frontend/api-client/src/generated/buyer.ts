@@ -2991,6 +2991,7 @@ export interface components {
             refundFreight?: components["schemas"]["AfsMoney"];
             refundTo?: string;
             responsibility?: string;
+            returnAddress?: components["schemas"]["AfsReturnAddress"];
             returnLabelFee?: components["schemas"]["AfsMoney"];
             returnShipment?: components["schemas"]["AfsShipment"];
             summary?: components["schemas"]["AfsSummary"];
@@ -3124,6 +3125,18 @@ export interface components {
             /** Format: date-time */
             nodeDeadlineAt?: string;
             status?: string;
+        };
+        AfsReturnAddress: {
+            city?: string;
+            country?: string;
+            district?: string;
+            line1?: string;
+            line2?: string;
+            name?: string;
+            phone?: string;
+            postalCode?: string;
+            region?: string;
+            regionCode?: string;
         };
         AfsReturnShipmentRequest: {
             carrierCode?: string;
@@ -4049,6 +4062,16 @@ export interface components {
             app: string;
             code: string;
         };
+        LogisticsSummary: {
+            carrierName?: string;
+            /** Format: date-time */
+            latestAt?: string;
+            latestStatus?: string;
+            latestText?: string;
+            /** Format: int32 */
+            packageCount?: number;
+            trackingNo?: string;
+        };
         MarkReadRequest: {
             ids?: string[];
         };
@@ -4191,6 +4214,7 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             lines?: components["schemas"]["LineResponse"][];
+            logistics?: components["schemas"]["LogisticsSummary"];
             orderNo?: string;
             parentOrderNo?: string;
             payAmount?: components["schemas"]["TradeMoney"];

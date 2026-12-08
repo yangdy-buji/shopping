@@ -8,6 +8,7 @@ import com.yuanyuan.aftersale.api.AftersaleSummaryView;
 import com.yuanyuan.aftersale.api.AftersaleView;
 import com.yuanyuan.aftersale.api.LogView;
 import com.yuanyuan.aftersale.api.RefundSplit;
+import com.yuanyuan.aftersale.api.ReturnAddressView;
 import com.yuanyuan.aftersale.api.ReturnLabelView;
 import com.yuanyuan.aftersale.api.ReturnShipmentView;
 import com.yuanyuan.common.Money;
@@ -200,7 +201,8 @@ final class AftersaleResponses {
             AfsShipment returnShipment,
             List<AfsLog> timeline,
             List<String> actions,
-            String refundTo) {
+            String refundTo,
+            AfsReturnAddress returnAddress) {
         static AfsDetail of(AftersaleDetailView d) {
             return of(d, null);
         }
@@ -221,7 +223,42 @@ final class AftersaleResponses {
                     AfsShipment.of(d.returnShipment()),
                     d.timeline().stream().map(AfsLog::of).toList(),
                     d.actions(),
-                    refundTo);
+                    refundTo,
+                    AfsReturnAddress.of(d.returnAddress()));
+        }
+    }
+
+    /** 自寄退货的收件地址（小程序审计 S3，cn-#60）：只在自寄且等待寄回 / 寄回途中时有值；仓库没登记发货地址时 name 是仓库名、phone 为空。 */
+    record AfsReturnAddress(
+            String name,
+            String phone,
+            String country,
+            String region,
+            String city,
+            String district,
+            String regionCode,
+            String line1,
+            String line2,
+            String postalCode) {
+        static AfsReturnAddress of(ReturnAddressView a) {
+            return a == null
+                    ? null
+                    : new AfsReturnAddress(
+                            a.name(),
+                            a.phone(),
+                            a.country(),
+                            a.region(),
+                            a.city(),
+                            a.district(),
+                            a.regionCode(),
+                            a.line1(),
+                            a.line2(),
+                            a.postalCode());
+        }
+
+        @Override
+        public String toString() {
+            return "AfsReturnAddress[region=" + region + ", city=" + city + "]";
         }
     }
 

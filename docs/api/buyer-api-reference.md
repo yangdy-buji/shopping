@@ -2135,6 +2135,14 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
         currency?: string
       }
     }[]
+    logistics?: {
+      carrierName?: string
+      latestAt?: string（ISO-8601 时间）
+      latestStatus?: string
+      latestText?: string
+      packageCount?: number
+      trackingNo?: string
+    }
     orderNo?: string
     parentOrderNo?: string
     payAmount?: {
@@ -3591,6 +3599,18 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   }
   refundTo?: string
   responsibility?: string
+  returnAddress?: {
+    city?: string
+    country?: string
+    district?: string
+    line1?: string
+    line2?: string
+    name?: string
+    phone?: string
+    postalCode?: string
+    region?: string
+    regionCode?: string
+  }
   returnLabelFee?: {
     amount?: string
     currency?: string

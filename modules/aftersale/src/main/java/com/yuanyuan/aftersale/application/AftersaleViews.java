@@ -17,6 +17,7 @@ import com.yuanyuan.aftersale.api.InspectResult;
 import com.yuanyuan.aftersale.api.LogView;
 import com.yuanyuan.aftersale.api.RefundSplit;
 import com.yuanyuan.aftersale.api.Responsibility;
+import com.yuanyuan.aftersale.api.ReturnAddressView;
 import com.yuanyuan.aftersale.api.ReturnLabelView;
 import com.yuanyuan.aftersale.api.ReturnMethod;
 import com.yuanyuan.aftersale.api.ReturnShipmentView;
@@ -35,6 +36,9 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.storage.ObjectStorage;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipFromDto;
+import com.yuanyuan.inventory.api.WarehouseAdminApi;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.trade.api.TradeInternalApi;
@@ -42,6 +46,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -52,12 +57,20 @@ class AftersaleViews {
     private final AftersaleStore store;
     private final ObjectProvider<ObjectStorage> storage;
     private final ObjectProvider<TradeInternalApi> trade;
+    private final ObjectProvider<SellerFulfillmentApi> fulfillment;
+    private final ObjectProvider<WarehouseAdminApi> warehouses;
 
     AftersaleViews(
-            AftersaleStore store, ObjectProvider<ObjectStorage> storage, ObjectProvider<TradeInternalApi> trade) {
+            AftersaleStore store,
+            ObjectProvider<ObjectStorage> storage,
+            ObjectProvider<TradeInternalApi> trade,
+            ObjectProvider<SellerFulfillmentApi> fulfillment,
+            ObjectProvider<WarehouseAdminApi> warehouses) {
         this.store = store;
         this.storage = storage;
         this.trade = trade;
+        this.fulfillment = fulfillment;
+        this.warehouses = warehouses;
     }
 
     static Facts facts(Agg a) {
@@ -198,7 +211,61 @@ class AftersaleViews {
                 o.caseNo,
                 shipment,
                 timeline(o.aftersaleNo, internal),
-                internal ? sellerActions(a) : buyerActions(a));
+                internal ? sellerActions(a) : buyerActions(a),
+                showsReturnAddress(o) ? returnAddress(o.sellerId, o.returnWarehouseId) : null);
+    }
+
+    /** 自寄退货、等待寄回或寄回途中、已定退货仓（小程序审计 S3，cn-#60）。 */
+    static boolean showsReturnAddress(OrderRow o) {
+        return ReturnMethod.BUYER_SELF.name().equals(o.returnMethod)
+                && o.returnWarehouseId != null
+                && o.sellerId != null
+                && (AftersaleStatus.WAIT_BUYER_RETURN.name().equals(o.status)
+                        || AftersaleStatus.WAIT_SELLER_RECEIVE.name().equals(o.status));
+    }
+
+    /** 退货收件地址：仓库登记的发货地址，没登记时用仓库地址（无联系人与电话）；都取不到为空，不影响详情。 */
+    ReturnAddressView returnAddress(long sellerId, long warehouseId) {
+        try {
+            SellerFulfillmentApi f = fulfillment.getIfAvailable();
+            Optional<ShipFromDto> from = f == null ? Optional.empty() : f.getShipFrom(sellerId, warehouseId);
+            if (from.isPresent()) {
+                ShipFromDto a = from.get();
+                String name = a.name() != null && !a.name().isBlank() ? a.name() : a.company();
+                return new ReturnAddressView(
+                        name,
+                        a.phone(),
+                        a.country(),
+                        a.state(),
+                        a.city(),
+                        a.district(),
+                        a.regionCode(),
+                        a.street1(),
+                        a.street2(),
+                        a.zip());
+            }
+            WarehouseAdminApi w = warehouses.getIfAvailable();
+            if (w == null) {
+                return null;
+            }
+            return w.listWarehouses(sellerId).stream()
+                    .filter(v -> v.id() == warehouseId && v.address() != null)
+                    .findFirst()
+                    .map(v -> new ReturnAddressView(
+                            v.name(),
+                            null,
+                            v.address().country(),
+                            v.address().state(),
+                            v.address().city(),
+                            v.address().district(),
+                            v.address().regionCode(),
+                            v.address().line1(),
+                            v.address().line2(),
+                            v.address().postalCode()))
+                    .orElse(null);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     static AftersaleGiftView gift(GiftRow g) {
