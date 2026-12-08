@@ -174,3 +174,6 @@
 - `ShippingInfoService`：表 `pay_shipping_upload`（V202612229710，txn_no 主键，INSERT IGNORE 幂等）；登记事务提交后上传（`PaySupport.afterCommit`），openid 发送时经 `WechatAuthApi.openidOf(userId, 连接 appId)` 现查不落库；RETRY 按 `BACKOFF` 退避，用完或 REJECTED 记 FAILED
 - 任务 `payment.shipping-info-upload`（`PaymentJobs`，每分钟第 45 秒）；错误码 `PAY_SHIPPING_UPLOAD_NOT_FOUND`、`PAY_SHIPPING_UPLOAD_NOT_RETRYABLE`
 - 整链 app `CnSiteIntegrationTest#miniProgramOrdersUploadShippingInfoOnceWithRetry`
+
+## 全局 review 中优先级（变更 iteration-5 #840）
+- 关单与发起支付在支付单行锁上串行：`CheckoutPaymentService.newTxn` 锁 pay_order 复查仍待支付、无本次没看到过的未终结尝试再插入；`bindChannelPayment` 影响 0 行（建渠道单期间被取消）→ `abandonChannelPayment` 撤渠道单并报 PAY_ORDER_CLOSED / PAY_IN_PROGRESS；`PayCloseService.settle` 对未建渠道单的尝试用 `PaymentResultProcessor.cancelIfUnbound`（`PayTransactionMapper.markCanceledIfUnbound`，`channel_payment_id IS NULL`），取消不了按渠道状态处理。pay_no 的 Redis 锁时长 `shop.payment.start-lock-ttl`（缺省 PT2M）。测试 `application/CheckoutStartRaceTest`

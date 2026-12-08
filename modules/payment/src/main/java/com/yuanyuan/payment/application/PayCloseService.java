@@ -127,8 +127,13 @@ class PayCloseService {
             }
         }
         if (t.channelPaymentId == null) {
-            results.cancel(t.txnNo);
-            return true;
+            // 还没建渠道单：只在仍未绑定时取消（变更 iteration-5 #840）。发起支付恰好刚绑定时取消不了，按渠道状态处理（本次返回 PAYING，
+            // 交易 5 分钟后再试时走下面的查询）；原来按版本重读后取消，会把买家刚拿到前端动作的尝试取消掉
+            if (results.cancelIfUnbound(t.txnNo) == PaymentResultProcessor.Outcome.CANCELED) {
+                return true;
+            }
+            PayTransactionRow cur = txns.findByTxnNo(t.txnNo);
+            return cur != null && "CANCELED".equals(cur.status);
         }
         try {
             ChannelPaymentQueryResult q = channels.queryPayment(t.provider, t.channelPaymentId);
