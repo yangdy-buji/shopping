@@ -152,6 +152,36 @@ describe("类目与属性", () => {
     // 负载高时（并行全量测试）多弹窗流程会超过默认 5 秒
   }, 20_000);
 
+  it("前台类目编辑：显示图标与停用状态，带出原值保存（cn-#61）", async () => {
+    serve(
+      { method: "PUT", path: "/api/admin/v1/catalog/frontend-categories/50", status: 204 },
+      {
+        path: "/api/admin/v1/catalog/frontend-categories",
+        body: [{ frontendCategoryId: "50", parentId: "0", name: "Cooling", sort: 3, icon: "https://cdn.test/icon.png", status: "DISABLED", categoryIds: [], children: [] }],
+      },
+      { path: "/api/admin/v1/catalog/categories", body: categories },
+    );
+    renderPage(<CategoriesPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "前台类目" }));
+    expect(await screen.findByText("Cooling")).toBeTruthy();
+    expect(screen.getByText("已停用")).toBeTruthy();
+    expect(document.querySelector('img[src="https://cdn.test/icon.png"]')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /编\s*辑/ }).at(-1)!);
+    const dialog = await lastDialog();
+    expect(within(dialog).getByText("编辑前台类目")).toBeTruthy();
+    expect((within(dialog).getByLabelText("名称") as HTMLInputElement).value).toBe("Cooling");
+    fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "Cooling 2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.path.endsWith("/frontend-categories/50"))).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({
+      name: "Cooling 2",
+      parentId: "0",
+      sort: 3,
+      icon: "https://cdn.test/icon.png",
+      enabled: false,
+    });
+  }, 20_000);
+
   it("保存失败时提示后端文案", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/catalog/brands", status: 409, body: { code: "PRODUCT_BRAND_NAME_TAKEN", message: "A brand with this name already exists." } },
