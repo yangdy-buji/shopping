@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Checkbox, Col, Empty, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tabs, Tag, Tree, TreeSelect } from "antd";
+import { App, Button, Card, Checkbox, Col, Empty, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Table, Tabs, Tag, Tree, TreeSelect } from "antd";
 import { useState } from "react";
 import {
   catalogApi,
@@ -386,7 +386,8 @@ function FrontendTab() {
   const qc = useQueryClient();
   const nodes = useQuery({ queryKey: ["catalog-frontend"], queryFn: catalogApi.frontendCategories });
   const categories = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories });
-  const [creating, setCreating] = useState<{ parentId?: string }>();
+  // 新建（parentId）或编辑（current）；图标给买家站与小程序的类目入口（小程序审计 S4，cn-#61）
+  const [creating, setCreating] = useState<{ parentId?: string; current?: FrontendCategoryItem }>();
   const [binding, setBinding] = useState<FrontendCategoryItem>();
   const refresh = () => qc.invalidateQueries({ queryKey: ["catalog-frontend"] });
 
@@ -403,11 +404,14 @@ function FrontendTab() {
         expandable={{ childrenColumnName: "children", defaultExpandAllRows: true }}
         columns={[
           { title: t("名称"), dataIndex: "name" },
+          { title: t("图标"), width: 72, render: (_, n) => (n.icon ? <Image src={n.icon} width={32} height={32} preview={false} alt="" /> : null) },
+          { title: t("状态"), width: 80, render: (_, n) => (n.status === "DISABLED" ? <Tag>{t("已停用")}</Tag> : <Tag color="green">{t("启用")}</Tag>) },
           { title: t("绑定后台类目"), render: (_, n) => n.categoryIds?.map((id) => <Tag key={id}>{find(categories.data, id)?.name ?? id}</Tag>) },
           {
             title: t("操作"),
             render: (_, n) => (
               <Space>
+                <Button size="small" onClick={() => setCreating({ current: n })}>{t("编辑")}</Button>
                 <Button size="small" onClick={() => setCreating({ parentId: n.frontendCategoryId })}>{t("子类目")}</Button>
                 <Button size="small" onClick={() => setBinding(n)}>{t("绑定")}</Button>
               </Space>
@@ -415,13 +419,23 @@ function FrontendTab() {
           },
         ]}
       />
-      <Modal title={t("新建前台类目")} open={!!creating} onCancel={() => setCreating(undefined)} footer={null} destroyOnHidden>
+      <Modal title={creating?.current ? t("编辑前台类目") : t("新建前台类目")} open={!!creating} onCancel={() => setCreating(undefined)} footer={null} destroyOnHidden>
         <Form
           name="categories-4"
           layout="vertical"
-          onFinish={async (v: { name: string; sort?: number }) => {
+          initialValues={
+            creating?.current
+              ? { name: creating.current.name, sort: creating.current.sort, icon: creating.current.icon, enabled: creating.current.status !== "DISABLED" }
+              : { enabled: true }
+          }
+          onFinish={async (v: { name: string; sort?: number; icon?: string; enabled?: boolean }) => {
             try {
-              await catalogApi.createFrontend({ ...v, parentId: creating?.parentId, enabled: true });
+              const cur = creating?.current;
+              if (cur) {
+                await catalogApi.updateFrontend(cur.frontendCategoryId!, { ...v, parentId: cur.parentId, enabled: v.enabled !== false });
+              } else {
+                await catalogApi.createFrontend({ ...v, parentId: creating?.parentId, enabled: v.enabled !== false });
+              }
               setCreating(undefined);
               void refresh();
             } catch (e) {
@@ -434,6 +448,12 @@ function FrontendTab() {
           </Form.Item>
           <Form.Item label={t("排序")} name="sort">
             <InputNumber min={0} />
+          </Form.Item>
+          <Form.Item label={t("图标")} name="icon" extra={t("方形图片，建议 120×120；买家站与小程序的类目入口显示")}>
+            <ImageInput />
+          </Form.Item>
+          <Form.Item name="enabled" valuePropName="checked">
+            <Checkbox>{t("启用")}</Checkbox>
           </Form.Item>
           <Button type="primary" htmlType="submit">{t("保存")}</Button>
         </Form>
