@@ -132,4 +132,45 @@ class CouponControllerTest {
         assertThat(out.get("1").getFirst().text()).isEqualTo("Save $5 on $50+");
         assertThatThrownBy(() -> controller.tags("x")).isInstanceOf(BizException.class);
     }
+
+    // ------------------------------------------------------------ 券详情（cn-#56）
+
+    @Test
+    void detailIsTheListItemPlusScopeAndQualifyingItemsPath() {
+        when(api.couponDetail(42L, 3L))
+                .thenReturn(java.util.Optional.of(new BuyerCouponApi.CouponDetailView(
+                        view(),
+                        new BuyerCouponApi.ScopeSummary(
+                                false,
+                                Set.of(10L),
+                                Set.of(),
+                                Set.of(301L, 30L),
+                                Set.of(31L),
+                                Set.of("PHYSICAL"),
+                                false))));
+
+        var d = controller.detail("3", buyer());
+
+        assertThat(d.couponId()).isEqualTo("3");
+        assertThat(d.templateId()).isEqualTo("9");
+        assertThat(d.status()).isEqualTo("AVAILABLE");
+        assertThat(d.scopeText()).isEqualTo("Sitewide");
+        assertThat(d.scope().allItems()).isFalse();
+        assertThat(d.scope().categoryIds()).containsExactly("10");
+        assertThat(d.scope().productIds()).containsExactly("30", "301");
+        assertThat(d.scope().excludeProductIds()).containsExactly("31");
+        assertThat(d.scope().fulfillmentTypes()).containsExactly("PHYSICAL");
+        assertThat(d.qualifyingItemsPath()).isEqualTo("/search?coupon=9");
+    }
+
+    @Test
+    void detailOfAnotherBuyersOrUnknownCouponIsNotFound() {
+        when(api.couponDetail(42L, 4L)).thenReturn(java.util.Optional.empty());
+        for (String id : List.of("4", "abc")) {
+            assertThatThrownBy(() -> controller.detail(id, buyer()))
+                    .isInstanceOfSatisfying(
+                            BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(com.yuanyuan.common.CommonError.COMMON_NOT_FOUND));
+        }
+    }
 }

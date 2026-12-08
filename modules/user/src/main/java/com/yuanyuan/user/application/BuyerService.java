@@ -96,7 +96,7 @@ class BuyerService implements BuyerApi {
         if (u == null) {
             throw new BizException(CommonError.COMMON_NOT_FOUND);
         }
-        return new BuyerView(u.id, u.email, u.nickname, u.status);
+        return new BuyerView(u.id, u.email, u.nickname, u.status, BuyerProfileRules.maskPhone(u.phone));
     }
 
     @Override
@@ -116,7 +116,7 @@ class BuyerService implements BuyerApi {
             throw new BizException(CommonError.COMMON_NOT_FOUND);
         }
         if (nickname.equals(u.nickname)) {
-            return new BuyerView(u.id, u.email, u.nickname, u.status);
+            return new BuyerView(u.id, u.email, u.nickname, u.status, BuyerProfileRules.maskPhone(u.phone));
         }
         // 条件更新：WHERE version = 读到的版本且未注销，影响 0 行即冲突（总纲 §11）
         int updated = users.update(
@@ -131,7 +131,7 @@ class BuyerService implements BuyerApi {
         if (updated == 0) {
             throw new BizException(CommonError.COMMON_CONFLICT);
         }
-        return new BuyerView(u.id, u.email, nickname, u.status);
+        return new BuyerView(u.id, u.email, nickname, u.status, BuyerProfileRules.maskPhone(u.phone));
     }
 
     @Override

@@ -33,6 +33,24 @@ public final class BuyerProfileRules {
 
     private BuyerProfileRules() {}
 
+    /**
+     * 资料页显示的手机号（cn-#56）：中国大陆手机号 138****1234，其他号码只留末两位，没有或太短为 null。明文不下发给客户端。
+     */
+    public static String maskPhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
+        // 带国际区号又不是 +86 的（如 +1 415…，去掉符号后同样是 1 开头 11 位）不能按大陆手机号处理
+        String trimmed = phone.strip();
+        boolean foreign = trimmed.startsWith("+") && !trimmed.startsWith("+86");
+        String cn = foreign ? null : com.yuanyuan.common.pii.PiiMasker.maskCnMobile(trimmed);
+        if (cn != null) {
+            return cn.substring(cn.indexOf('-') + 1);
+        }
+        String digits = phone.replaceAll("\\D", "");
+        return digits.length() < 4 ? null : "***" + digits.substring(digits.length() - 2);
+    }
+
     /** 规范化后的昵称；输入为空返回空字符串。 */
     public static String normalizeNickname(String raw) {
         if (raw == null) {

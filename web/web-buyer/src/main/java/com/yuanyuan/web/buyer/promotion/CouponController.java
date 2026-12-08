@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -86,6 +87,41 @@ class CouponController {
             String usedOrderNo,
             String termsVersion,
             boolean expiringSoon) {}
+
+    /** 适用范围摘要（与活动详情同一结构；id 为字符串）。allItems = 不限商品（排除仍生效）。 */
+    record CouponScope(
+            boolean allItems,
+            List<String> categoryIds,
+            List<String> brandIds,
+            List<String> productIds,
+            List<String> excludeProductIds,
+            List<String> fulfillmentTypes) {}
+
+    /**
+     * 券详情（cn-#56）：“我的券”列表项的全部字段，加适用范围摘要与适用商品入口。
+     *
+     * @param qualifyingItemsPath 适用商品列表（搜索按券筛选，与活动详情的同名字段同一写法）
+     */
+    record BuyerCouponDetail(
+            String couponId,
+            String templateId,
+            String name,
+            String type,
+            String purpose,
+            String source,
+            CouponMoney faceValue,
+            String percentOff,
+            CouponMoney maxDiscount,
+            CouponMoney threshold,
+            String scopeText,
+            Instant validFrom,
+            Instant validTo,
+            String status,
+            String usedOrderNo,
+            String termsVersion,
+            boolean expiringSoon,
+            CouponScope scope,
+            String qualifyingItemsPath) {}
 
     record CouponClaimRequest(String templateId, String requestId) {}
 
@@ -168,6 +204,53 @@ class CouponController {
         }
         return coupons.myCoupons(buyerId, t, new PageQuery(page, Math.min(size, 50)))
                 .map(CouponController::item);
+    }
+
+    @Operation(summary = "券详情（只能看自己的券；不存在或不是本人的 404）")
+    @BuyerOnly
+    @GetMapping("/coupons/{couponId}")
+    BuyerCouponDetail detail(@PathVariable String couponId, HttpServletRequest http) {
+        long buyerId = Auth.buyer(http).accountId();
+        long id;
+        try {
+            id = Long.parseLong(couponId);
+        } catch (NumberFormatException e) {
+            throw new BizException(CommonError.COMMON_NOT_FOUND);
+        }
+        BuyerCouponApi.CouponDetailView v =
+                coupons.couponDetail(buyerId, id).orElseThrow(() -> new BizException(CommonError.COMMON_NOT_FOUND));
+        BuyerCouponApi.ScopeSummary s = v.scope();
+        BuyerCouponItem i = item(v.coupon());
+        return new BuyerCouponDetail(
+                i.couponId(),
+                i.templateId(),
+                i.name(),
+                i.type(),
+                i.purpose(),
+                i.source(),
+                i.faceValue(),
+                i.percentOff(),
+                i.maxDiscount(),
+                i.threshold(),
+                i.scopeText(),
+                i.validFrom(),
+                i.validTo(),
+                i.status(),
+                i.usedOrderNo(),
+                i.termsVersion(),
+                i.expiringSoon(),
+                new CouponScope(
+                        s.allItems(),
+                        ids(s.categoryIds()),
+                        ids(s.brandIds()),
+                        ids(s.productIds()),
+                        ids(s.excludeProductIds()),
+                        s.fulfillmentTypes().stream().sorted().toList()),
+                "/search?coupon=" + i.templateId());
+    }
+
+    private static List<String> ids(java.util.Set<Long> ids) {
+        return ids.stream().sorted().map(String::valueOf).toList();
     }
 
     @Operation(summary = "活动标签（详情页、列表页；offerIds 逗号分隔，最多 500）")

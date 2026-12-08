@@ -116,7 +116,14 @@ class SearchService implements SearchApi {
         SearchQuery q = visibleTags(query);
         validate(q);
         PromotionScopeFilter promotion = null;
-        if (q.promotionId() != null) {
+        if (q.couponTemplateId() != null) {
+            // 按券适用范围筛选（cn-#56）：与按活动筛选同一套条件；券模板未启用或不存在同样给空结果
+            Optional<PromotionScopeFilter> resolved = couponFilter(q.couponTemplateId());
+            if (resolved.isEmpty()) {
+                return empty(q);
+            }
+            promotion = resolved.get();
+        } else if (q.promotionId() != null) {
             // 活动未生效或不存在：空结果、不带活动说明（买家端显示“活动已结束”），不退化为不过滤（变更 iteration-5 #760）
             Optional<PromotionScopeFilter> resolved = promotionFilter(q.promotionId());
             if (resolved.isEmpty()) {
@@ -184,6 +191,13 @@ class SearchService implements SearchApi {
         return promotions.qualifyingScope(promotionId).map(SearchService::scopeFilter);
     }
 
+    private Optional<PromotionScopeFilter> couponFilter(long templateId) {
+        if (promotions == null) {
+            return Optional.empty();
+        }
+        return promotions.couponQualifyingScope(templateId).map(SearchService::scopeFilter);
+    }
+
     /**
      * 与营销 ScopeMatcher 同口径：包含条件取并集，offer 级范围用营销换算好的所属产品；履约类型、排除原样带过来。
      * 服务子行与订阅续费的限制在搜索里没有对应（服务产品不进索引）。
@@ -227,6 +241,9 @@ class SearchService implements SearchApi {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.pageRange"));
+        }
+        if (q.promotionId() != null && q.couponTemplateId() != null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
         if ((long) q.page() * q.size() > MAX_WINDOW) {
             throw new BizException(SearchError.SEARCH_PAGE_TOO_DEEP);
@@ -282,6 +299,7 @@ class SearchService implements SearchApi {
                 && q.deliveryBy() == null
                 && (q.tags() == null || q.tags().isEmpty())
                 && q.promotionId() == null
+                && q.couponTemplateId() == null
                 && (q.sort() == null || q.sort() == SortType.RELEVANCE);
     }
 

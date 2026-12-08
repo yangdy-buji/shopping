@@ -32,7 +32,8 @@ class ProfileController {
     }
 
     /** @param nickname 显示名，为空时页面按邮箱前缀显示 */
-    record ProfileResponse(String userId, String email, String nickname) {}
+    /** phoneMasked：掩码后的手机号（如 138****1234），没有为 null（小程序个人信息页，cn-#56）。 */
+    record ProfileResponse(String userId, String email, String nickname, String phoneMasked) {}
 
     record ProfileUpdateRequest(String nickname) {}
 
@@ -55,6 +56,6 @@ class ProfileController {
     }
 
     private static ProfileResponse response(BuyerApi.BuyerView v) {
-        return new ProfileResponse(String.valueOf(v.userId()), v.email(), v.nickname());
+        return new ProfileResponse(String.valueOf(v.userId()), v.email(), v.nickname(), v.phoneMasked());
     }
 }

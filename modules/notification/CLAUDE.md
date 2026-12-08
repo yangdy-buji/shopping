@@ -155,3 +155,4 @@
 ## 中国站 C2-1（变更 cn-#27）
 - `ChannelDeliverer.Delivery` 末尾加 `templateCode`、`variables`（保留 11 参构造器）；`ExternalChannelDeliverer` 只在短信时把变量交给 channel-messaging（邮件变量里可能有链接令牌，不外传）
 - 模板 9630、9631（V202612229630）：`AUTH_OTP` / `SMS`（en-US、zh-CN，变量 `code`）
+- 小程序对接（C5-3，cn-#56）：`InboxApi` 加带 `category` 的 `list` / `unreadCount`（取值 `InboxApi.CATEGORIES`，null 不筛选，不认识的抛 COMMON_INVALID_ARGUMENT）与 `get(recipientType, recipientId, messageId)`（`InboxMapper.findOwned` 带收件人条件，不改已读）。

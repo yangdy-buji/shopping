@@ -480,6 +480,33 @@ class PrivacyRightsIntegrationTest {
         assertThat(list.get("items").get(0).get("link").asString()).isEqualTo("/account/coupons");
         String id = list.get("items").get(0).get("id").asString();
 
+        // 按分类筛选与单条详情（cn-#56）：分类只认目录里的值，别人的消息 404
+        String category = list.get("items").get(0).get("category").asString();
+        String otherCategory = "MARKETING".equals(category) ? "TRANSACTIONAL" : "MARKETING";
+        assertThat(body(b.get("/api/buyer/v1/inbox?category=" + category))
+                        .get("total")
+                        .asLong())
+                .isEqualTo(2);
+        assertThat(body(b.get("/api/buyer/v1/inbox?category=" + otherCategory))
+                        .get("total")
+                        .asLong())
+                .isZero();
+        assertThat(body(b.get("/api/buyer/v1/inbox/unread-count?category=" + category))
+                        .get("unread")
+                        .asLong())
+                .isEqualTo(2);
+        assertThat(body(b.get("/api/buyer/v1/inbox/unread-count?category=" + otherCategory))
+                        .get("unread")
+                        .asLong())
+                .isZero();
+        assertThat(b.get("/api/buyer/v1/inbox?category=OTHER").statusCode()).isEqualTo(400);
+        JsonNode one = body(b.get("/api/buyer/v1/inbox/" + id));
+        assertThat(one.get("id").asString()).isEqualTo(id);
+        assertThat(one.get("title").asString()).isEqualTo("Your coupon expires soon");
+        assertThat(one.get("read").asBoolean()).isFalse();
+        assertThat(other.get("/api/buyer/v1/inbox/" + id).statusCode()).isEqualTo(404);
+        assertThat(b.get("/api/buyer/v1/inbox/not-a-number").statusCode()).isEqualTo(404);
+
         // 别人不能标记我的消息；也看不到
         assertThat(body(other.post("/api/buyer/v1/inbox/read", "{\"ids\":[\"" + id + "\"]}"))
                         .get("marked")

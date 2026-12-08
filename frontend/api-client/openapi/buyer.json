@@ -942,7 +942,7 @@
     },
     "/api/buyer/v1/aftersales/{aftersaleNo}": {
       "get": {
-        "operationId": "detail_5",
+        "operationId": "detail_6",
         "parameters": [
           {
             "in": "path",
@@ -2281,7 +2281,7 @@
     },
     "/api/buyer/v1/catalog/search": {
       "get": {
-        "description": "attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。tag 为标签 code，可重复，多个为“且”，只接受买家可见的标签。promotion 为活动 id（购物车凑单提示 “Shop qualifying items”）：只返回该活动适用范围内的商品，活动未生效或不存在时返回空结果且 promotion 为空。page × size ≤ 1000，size ≤ 48。",
+        "description": "attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。tag 为标签 code，可重复，多个为“且”，只接受买家可见的标签。promotion 为活动 id（购物车凑单提示 “Shop qualifying items”）：只返回该活动适用范围内的商品，活动未生效或不存在时返回空结果且 promotion 为空。coupon 为券模板 id（券详情页“适用商品”）：只返回该券适用范围内的商品，券模板未启用或不存在时返回空结果且 coupon 为空；promotion 与 coupon 不能同时传。page × size ≤ 1000，size ≤ 48。",
         "operationId": "search",
         "parameters": [
           {
@@ -2404,6 +2404,14 @@
           {
             "in": "query",
             "name": "promotion",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "coupon",
             "required": false,
             "schema": {
               "type": "string"
@@ -2597,7 +2605,7 @@
     },
     "/api/buyer/v1/checkout/sessions/{sid}": {
       "get": {
-        "operationId": "get_2",
+        "operationId": "get_3",
         "parameters": [
           {
             "in": "path",
@@ -2944,6 +2952,37 @@
           }
         },
         "summary": "兑换优惠码为可用券（输错过多 PROMO_CODE_CHALLENGE_REQUIRED，无效 PROMO_CODE_INVALID）",
+        "tags": [
+          "buyer-coupon"
+        ]
+      }
+    },
+    "/api/buyer/v1/coupons/{couponId}": {
+      "get": {
+        "operationId": "detail_5",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "couponId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerCouponDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "券详情（只能看自己的券；不存在或不是本人的 404）",
         "tags": [
           "buyer-coupon"
         ]
@@ -3774,6 +3813,14 @@
           },
           {
             "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -3806,7 +3853,7 @@
             "description": "OK"
           }
         },
-        "summary": "站内信列表（新到旧，size ≤ 50）",
+        "summary": "站内信列表（新到旧，size ≤ 50；category 可选 TRANSACTIONAL / MARKETING）",
         "tags": [
           "buyer-inbox"
         ]
@@ -3867,6 +3914,16 @@
     "/api/buyer/v1/inbox/unread-count": {
       "get": {
         "operationId": "unread",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3879,7 +3936,38 @@
             "description": "OK"
           }
         },
-        "summary": "未读站内信数（顶栏角标）",
+        "summary": "未读站内信数（顶栏角标；category 可选，按分类计）",
+        "tags": [
+          "buyer-inbox"
+        ]
+      }
+    },
+    "/api/buyer/v1/inbox/{id}": {
+      "get": {
+        "operationId": "get_2",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "单条站内信（只能看自己的；不改已读状态）",
         "tags": [
           "buyer-inbox"
         ]
@@ -4258,6 +4346,27 @@
           }
         },
         "summary": "订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片）",
+        "tags": [
+          "buyer-order"
+        ]
+      }
+    },
+    "/api/buyer/v1/orders/counts": {
+      "get": {
+        "operationId": "counts",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderCountsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "各页签的订单数量（子单数，判定与订单列表页签相同；个人中心角标与小程序订单页签，cn-#56）",
         "tags": [
           "buyer-order"
         ]
@@ -7266,6 +7375,70 @@
           }
         }
       },
+      "BuyerCouponDetail": {
+        "type": "object",
+        "properties": {
+          "couponId": {
+            "type": "string"
+          },
+          "expiringSoon": {
+            "type": "boolean"
+          },
+          "faceValue": {
+            "$ref": "#/components/schemas/CouponMoney"
+          },
+          "maxDiscount": {
+            "$ref": "#/components/schemas/CouponMoney"
+          },
+          "name": {
+            "type": "string"
+          },
+          "percentOff": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "qualifyingItemsPath": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CouponScope"
+          },
+          "scopeText": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "termsVersion": {
+            "type": "string"
+          },
+          "threshold": {
+            "$ref": "#/components/schemas/CouponMoney"
+          },
+          "type": {
+            "type": "string"
+          },
+          "usedOrderNo": {
+            "type": "string"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "BuyerCouponItem": {
         "type": "object",
         "properties": {
@@ -8007,6 +8180,17 @@
           }
         }
       },
+      "CouponFilter": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "CouponMoney": {
         "type": "object",
         "properties": {
@@ -8029,6 +8213,44 @@
           },
           "requestId": {
             "type": "string"
+          }
+        }
+      },
+      "CouponScope": {
+        "type": "object",
+        "properties": {
+          "allItems": {
+            "type": "boolean"
+          },
+          "brandIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludeProductIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fulfillmentTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -9786,6 +10008,31 @@
           }
         }
       },
+      "OrderCountsResponse": {
+        "type": "object",
+        "properties": {
+          "aftersale": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shipped": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitPay": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitShip": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "OrderDetailResponse": {
         "type": "object",
         "properties": {
@@ -10650,6 +10897,9 @@
           "nickname": {
             "type": "string"
           },
+          "phoneMasked": {
+            "type": "string"
+          },
           "userId": {
             "type": "string"
           }
@@ -11435,6 +11685,9 @@
       "SearchResponse": {
         "type": "object",
         "properties": {
+          "coupon": {
+            "$ref": "#/components/schemas/CouponFilter"
+          },
           "degraded": {
             "type": "boolean"
           },

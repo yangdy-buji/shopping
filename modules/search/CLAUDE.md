@@ -111,3 +111,4 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 - 不输出运费（Merchant Center 账号级配置）、google_product_category、item_group_id；不调用 Google API
 - 归属的表追加：`merchant_feed_item`
 - 测试：`domain/MerchantFeedXmlTest`（规则文件 `src/test/resources/merchant-feed/rules.json` + 独立 DOM 校验器 `MerchantFeedValidator`）、`application/MerchantFeedRulesTest`；app `MerchantFeedIntegrationTest`（真实商品链路，内存对象存储）
+- 小程序对接（C5-3，cn-#56）：`SearchQuery` 末尾加 `couponTemplateId`（14 参构造器保留，`withCoupon`）；`SearchService` 经 `PromotionQueryApi.couponQualifyingScope` 取范围、复用 `PromotionScopeFilter`，结果的 `promotion` 带券模板 id 与券名（接口层放到响应的 `coupon`）；与 `promotionId` 同传抛 COMMON_INVALID_ARGUMENT；按券筛选不进查询统计。

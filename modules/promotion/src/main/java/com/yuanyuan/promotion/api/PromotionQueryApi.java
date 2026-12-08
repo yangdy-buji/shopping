@@ -19,6 +19,15 @@ public interface PromotionQueryApi {
     Optional<QualifyingScopeView> qualifyingScope(long promotionId);
 
     /**
+     * 券适用商品筛选（买家搜索 {@code coupon} 参数、券详情页“适用商品”，cn-#56）：券模板的适用范围。草稿（未启用）或不存在的模板为空；
+     * 已暂停、已结束的模板仍给范围（已发出的券在有效期内照常可用）。返回值里 promotionId 为券模板 id、type 为 null、
+     * label 为券名（买家在“我的券”里看到的同一名称）、includeSalePrice 恒为 true。
+     */
+    default Optional<QualifyingScopeView> couponQualifyingScope(long templateId) {
+        return Optional.empty();
+    }
+
+    /**
      * 搜索按产品建索引，offer 级范围换算成所属产品（一期自营一个产品一个 offer，换算等价）。
      *
      * @param label 买家可见的活动说明（与活动标签同一文案，如 “Save $10 on $150+”），不是运营填写的活动名

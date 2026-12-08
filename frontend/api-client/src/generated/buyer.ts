@@ -377,7 +377,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后详情（进度时间线、退货方式与标签、退款金额） */
-        get: operations["detail_5"];
+        get: operations["detail_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1113,7 +1113,7 @@ export interface paths {
         };
         /**
          * 搜索与类目列表（按款折叠）
-         * @description attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。tag 为标签 code，可重复，多个为“且”，只接受买家可见的标签。promotion 为活动 id（购物车凑单提示 “Shop qualifying items”）：只返回该活动适用范围内的商品，活动未生效或不存在时返回空结果且 promotion 为空。page × size ≤ 1000，size ≤ 48。
+         * @description attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。tag 为标签 code，可重复，多个为“且”，只接受买家可见的标签。promotion 为活动 id（购物车凑单提示 “Shop qualifying items”）：只返回该活动适用范围内的商品，活动未生效或不存在时返回空结果且 promotion 为空。coupon 为券模板 id（券详情页“适用商品”）：只返回该券适用范围内的商品，券模板未启用或不存在时返回空结果且 coupon 为空；promotion 与 coupon 不能同时传。page × size ≤ 1000，size ≤ 48。
          */
         get: operations["search"];
         put?: never;
@@ -1226,7 +1226,7 @@ export interface paths {
             cookie?: never;
         };
         /** 刷新结算页：按会话输入与最新价格、库存重算（过期 CHECKOUT_SESSION_EXPIRED，details.source） */
-        get: operations["get_2"];
+        get: operations["get_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1365,6 +1365,23 @@ export interface paths {
         put?: never;
         /** 兑换优惠码为可用券（输错过多 PROMO_CODE_CHALLENGE_REQUIRED，无效 PROMO_CODE_INVALID） */
         post: operations["redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/coupons/{couponId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 券详情（只能看自己的券；不存在或不是本人的 404） */
+        get: operations["detail_5"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1736,7 +1753,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 站内信列表（新到旧，size ≤ 50） */
+        /** 站内信列表（新到旧，size ≤ 50；category 可选 TRANSACTIONAL / MARKETING） */
         get: operations["list_7"];
         put?: never;
         post?: never;
@@ -1787,8 +1804,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 未读站内信数（顶栏角标） */
+        /** 未读站内信数（顶栏角标；category 可选，按分类计） */
         get: operations["unread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/inbox/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 单条站内信（只能看自己的；不改已读状态） */
+        get: operations["get_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1927,6 +1961,23 @@ export interface paths {
         };
         /** 订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片） */
         get: operations["list_5"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 各页签的订单数量（子单数，判定与订单列表页签相同；个人中心角标与小程序订单页签，cn-#56） */
+        get: operations["counts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3205,6 +3256,29 @@ export interface components {
             title?: string;
             url?: string;
         };
+        BuyerCouponDetail: {
+            couponId?: string;
+            expiringSoon?: boolean;
+            faceValue?: components["schemas"]["CouponMoney"];
+            maxDiscount?: components["schemas"]["CouponMoney"];
+            name?: string;
+            percentOff?: string;
+            purpose?: string;
+            qualifyingItemsPath?: string;
+            scope?: components["schemas"]["CouponScope"];
+            scopeText?: string;
+            source?: string;
+            status?: string;
+            templateId?: string;
+            termsVersion?: string;
+            threshold?: components["schemas"]["CouponMoney"];
+            type?: string;
+            usedOrderNo?: string;
+            /** Format: date-time */
+            validFrom?: string;
+            /** Format: date-time */
+            validTo?: string;
+        };
         BuyerCouponItem: {
             couponId?: string;
             expiringSoon?: boolean;
@@ -3468,6 +3542,10 @@ export interface components {
             requestId?: string;
             templateId?: string;
         };
+        CouponFilter: {
+            id?: string;
+            label?: string;
+        };
         CouponMoney: {
             amount?: string;
             currency?: string;
@@ -3476,6 +3554,14 @@ export interface components {
             challengeToken?: string;
             code?: string;
             requestId?: string;
+        };
+        CouponScope: {
+            allItems?: boolean;
+            brandIds?: string[];
+            categoryIds?: string[];
+            excludeProductIds?: string[];
+            fulfillmentTypes?: string[];
+            productIds?: string[];
         };
         CreateSessionRequest: {
             addressId?: string;
@@ -4105,6 +4191,18 @@ export interface components {
             status?: string;
             statusText?: string;
         };
+        OrderCountsResponse: {
+            /** Format: int64 */
+            aftersale?: number;
+            /** Format: int64 */
+            completed?: number;
+            /** Format: int64 */
+            shipped?: number;
+            /** Format: int64 */
+            waitPay?: number;
+            /** Format: int64 */
+            waitShip?: number;
+        };
         OrderDetailResponse: {
             actions?: components["schemas"]["ActionResponse"][];
             bizCode?: string;
@@ -4396,6 +4494,7 @@ export interface components {
         ProfileResponse: {
             email?: string;
             nickname?: string;
+            phoneMasked?: string;
             userId?: string;
         };
         ProfileUpdateRequest: {
@@ -4669,6 +4768,7 @@ export interface components {
             productIds?: string[];
         };
         SearchResponse: {
+            coupon?: components["schemas"]["CouponFilter"];
             degraded?: boolean;
             didYouMean?: string;
             facets?: components["schemas"]["Facet"][];
@@ -5763,7 +5863,7 @@ export interface operations {
             };
         };
     };
-    detail_5: {
+    detail_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -6769,6 +6869,7 @@ export interface operations {
                 size?: number;
                 tag?: string[];
                 promotion?: string;
+                coupon?: string;
             };
             header?: never;
             path?: never;
@@ -6898,7 +6999,7 @@ export interface operations {
             };
         };
     };
-    get_2: {
+    get_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -7115,6 +7216,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["BuyerCouponItem"];
+                };
+            };
+        };
+    };
+    detail_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                couponId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerCouponDetail"];
                 };
             };
         };
@@ -7668,6 +7791,7 @@ export interface operations {
         parameters: {
             query?: {
                 unreadOnly?: boolean;
+                category?: string;
                 page?: number;
                 /** @description Page size, at most 50; larger values are truncated to 50. */
                 size?: number;
@@ -7735,7 +7859,9 @@ export interface operations {
     };
     unread: {
         parameters: {
-            query?: never;
+            query?: {
+                category?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7749,6 +7875,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["UnreadCount"];
+                };
+            };
+        };
+    };
+    get_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InboxItem"];
                 };
             };
         };
@@ -7983,6 +8131,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OrderPageResponse"];
+                };
+            };
+        };
+    };
+    counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderCountsResponse"];
                 };
             };
         };

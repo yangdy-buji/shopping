@@ -22,20 +22,30 @@ public interface InboxMapper {
 
     @Select("<script>SELECT * FROM inbox_message WHERE recipient_type = #{type} AND recipient_id = #{id}"
             + "<if test='unreadOnly'> AND read_at IS NULL</if>"
+            + "<if test='category != null'> AND category = #{category}</if>"
             + " ORDER BY created_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}</script>")
     List<InboxMessageRow> page(
             @Param("type") String recipientType,
             @Param("id") long recipientId,
             @Param("unreadOnly") boolean unreadOnly,
+            @Param("category") String category,
             @Param("limit") int limit,
             @Param("offset") long offset);
 
     @Select("<script>SELECT COUNT(*) FROM inbox_message WHERE recipient_type = #{type} AND recipient_id = #{id}"
-            + "<if test='unreadOnly'> AND read_at IS NULL</if></script>")
+            + "<if test='unreadOnly'> AND read_at IS NULL</if>"
+            + "<if test='category != null'> AND category = #{category}</if></script>")
     long count(
             @Param("type") String recipientType,
             @Param("id") long recipientId,
-            @Param("unreadOnly") boolean unreadOnly);
+            @Param("unreadOnly") boolean unreadOnly,
+            @Param("category") String category);
+
+    /** 单条；带收件人条件，别人的消息查不到。 */
+    @Select("SELECT * FROM inbox_message WHERE id = #{messageId} AND recipient_type = #{type}"
+            + " AND recipient_id = #{id}")
+    InboxMessageRow findOwned(
+            @Param("type") String recipientType, @Param("id") long recipientId, @Param("messageId") long messageId);
 
     /** 只标记属于该收件人的未读消息。 */
     @Update("<script>UPDATE inbox_message SET read_at = #{now} WHERE recipient_type = #{type} AND recipient_id = #{id}"

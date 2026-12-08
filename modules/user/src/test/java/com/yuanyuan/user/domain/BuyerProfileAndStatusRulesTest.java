@@ -50,4 +50,14 @@ class BuyerProfileAndStatusRulesTest {
         assertThat(BuyerStatus.of("BANNED")).isEqualTo(BuyerStatus.BANNED);
         assertThat(BuyerStatus.of(null)).isNull();
     }
+
+    @Test
+    void profilePhoneIsMaskedAndNeverReturnedInClear() {
+        assertThat(BuyerProfileRules.maskPhone("+8613812345678")).isEqualTo("138****5678");
+        assertThat(BuyerProfileRules.maskPhone("13812345678")).isEqualTo("138****5678");
+        assertThat(BuyerProfileRules.maskPhone("+14155550123")).isEqualTo("***23");
+        assertThat(BuyerProfileRules.maskPhone(null)).isNull();
+        assertThat(BuyerProfileRules.maskPhone(" ")).isNull();
+        assertThat(BuyerProfileRules.maskPhone("123")).isNull();
+    }
 }

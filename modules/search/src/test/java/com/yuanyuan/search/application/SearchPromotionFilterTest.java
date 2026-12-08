@@ -1,8 +1,10 @@
 package com.yuanyuan.search.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -10,6 +12,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.CursorPage;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.promotion.api.PromotionQueryApi;
@@ -176,5 +180,47 @@ class SearchPromotionFilterTest {
         assertThat(f.restricted()).isFalse();
         assertThat(f.fulfillmentTypes()).isEmpty();
         assertThat(f.label()).isEqualTo("Free shipping on $35+");
+    }
+
+    // ------------------------------------------------------------ 按券筛选（cn-#56）
+
+    @Test
+    void couponFilterUsesTheTemplateScopeAndCarriesTheCouponName() {
+        when(promotions.couponQualifyingScope(77L))
+                .thenReturn(Optional.of(new QualifyingScopeView(
+                        77L, 1L, null, "新人券", true, scope(Set.of(10L), null, Set.of(31L)), Set.of(), Set.of())));
+        ArgumentCaptor<Criteria> criteria = ArgumentCaptor.forClass(Criteria.class);
+        when(searcher.search(criteria.capture())).thenReturn(new Result(0, List.of(), List.of(), null));
+
+        SearchResultView v = service.search(q(null, null).withCoupon(77L));
+
+        assertThat(v.promotion()).isEqualTo(new PromotionInfo(77L, "新人券"));
+        assertThat(criteria.getAllValues()).isNotEmpty().allSatisfy(c -> {
+            assertThat(c.promotion().restricted()).isTrue();
+            assertThat(c.promotion().categoryIds()).containsExactly(10L);
+            assertThat(c.promotion().excludeProductIds()).containsExactly(31L);
+        });
+        verify(promotions, never()).qualifyingScope(anyLong());
+        verify(stats, never()).recordSearch(anyString(), anyBoolean());
+    }
+
+    @Test
+    void draftOrUnknownCouponTemplateIsEmptyWithoutQueryingTheIndex() {
+        when(promotions.couponQualifyingScope(8L)).thenReturn(Optional.empty());
+
+        SearchResultView v = service.search(q(null, null).withCoupon(8L));
+
+        assertThat(v.total()).isZero();
+        assertThat(v.promotion()).isNull();
+        verify(searcher, never()).search(any());
+    }
+
+    @Test
+    void couponAndPromotionTogetherAreRejected() {
+        assertThatThrownBy(() -> service.search(q(null, 42L).withCoupon(77L)))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(CommonError.COMMON_INVALID_ARGUMENT));
+        verify(searcher, never()).search(any());
     }
 }
