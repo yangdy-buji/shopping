@@ -602,16 +602,20 @@ public class CheckoutApplicationService {
     }
 
     /**
-     * 转给支付的人机验证令牌（变更 iteration-4 #300）：支付不能调用户模块校验令牌（#65），只检查“带了令牌”，所以由交易先校验：
-     * 人机验证未启用时原样转交（与迭代 2 相同）；启用时未经校验的令牌经 RiskApi.verifyChallenge 校验，不通过不转交（支付随之要求验证）。
+     * 转给支付的人机验证令牌（变更 iteration-4 #300、iteration-5 #848）：支付不能调用户模块校验令牌（#65），只检查“带了令牌”，
+     * 所以只转交校验过的令牌：提交时已通过（captchaVerified），或人机验证启用且经 RiskApi.verifyChallenge 通过。
+     * 人机验证未启用时任何令牌都不转交——否则随便一个字符串就能绕过支付的失败计数挑战；按 RiskApi 的口径，未启用时 CHALLENGE 即“稍后再试”。
      */
-    private String captchaForPayment(PayRequest req) {
+    String captchaForPayment(PayRequest req) {
         String token = req.captchaToken();
-        if (token == null
-                || token.isBlank()
-                || req.captchaVerified()
-                || risk.challengeConfig().provider() == null) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        if (req.captchaVerified()) {
             return token;
+        }
+        if (risk.challengeConfig().provider() == null) {
+            return null;
         }
         return risk.verifyChallenge("PAY:" + req.parentOrderNo(), token, req.clientIp()) ? token : null;
     }
@@ -687,6 +691,20 @@ public class CheckoutApplicationService {
                             captchaForPayment(req),
                             req.clientIp(),
                             req.sessionId()));
+            if (preview.captchaRequired()) {
+                // 支付失败计数要求人机验证（#848）：不再做风控与确认，返回与渠道支付风控同一错误码，前端按人机验证配置挑战或提示稍后再试
+                log.info("payment needs human verification: parent={}", req.parentOrderNo());
+                return new SubmitOrderView(
+                        req.parentOrderNo(),
+                        req.orderNos(),
+                        req.amount(),
+                        req.payDeadline(),
+                        token,
+                        payNo,
+                        "FAILED",
+                        null,
+                        UserError.RISK_CHALLENGE_REQUIRED.name());
+            }
             RiskTicketView ticket = checkPaymentRisk(new CheckPaymentRiskCommand(
                     req.userId(),
                     req.parentOrderNo(),

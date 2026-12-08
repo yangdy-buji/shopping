@@ -606,7 +606,7 @@ class CheckoutPaymentService {
         if (level == PayRedis.Level.BLOCK) {
             throw new BizException(PaymentError.PAY_CAPTCHA_REQUIRED);
         }
-        // 人机验证令牌的校验在用户模块（RiskApi.verifyChallenge），支付不能调用；迭代 2 只要求带令牌，不校验（变更 #65）
+        // 人机验证令牌的校验在用户模块（RiskApi.verifyChallenge），支付不能调用，只判带了令牌（变更 #65）；交易只转交校验过的令牌（iteration-5 #848）
         if (level == PayRedis.Level.CHALLENGE
                 && (cmd.captchaToken() == null || cmd.captchaToken().isBlank())) {
             return new PaymentMethodPreviewView(t.txnNo, null, null, null, true);
