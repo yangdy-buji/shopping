@@ -226,7 +226,7 @@ public class OrderViews {
     static String buyerStatusText(TradeOrderRow o) {
         OrderStatus status = OrderStatus.valueOf(o.status);
         if (status == OrderStatus.SHIPPED && o.deliveredAt != null) {
-            return "Delivered";
+            return BuiltinFlow.buyerDeliveredText();
         }
         return BuiltinFlow.buyerStatusText(status, o.fulfillmentType);
     }

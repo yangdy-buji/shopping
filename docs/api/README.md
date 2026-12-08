@@ -15,7 +15,7 @@
 | --- | --- |
 | 前缀 | `/api/buyer/v1` |
 | 格式 | 请求与响应都是 JSON（UTF-8）。成功时响应体直接是数据，没有外层信封 |
-| 失败 | HTTP 4xx / 5xx，响应体 `{ code, message, details, traceId }`。`code` 是带模块前缀的错误码（`COMMON_`、`AUTH_`、`USER_`、`TRADE_`、`CHECKOUT_`、`PAY_`、`PROMO_`、`INVOICE_` 等）；`message` 可直接展示给买家；`details` 是结构化补充（如最新组件树）；报问题时带上 `traceId` |
+| 失败 | HTTP 4xx / 5xx，响应体 `{ code, message, details, traceId }`。`code` 是带模块前缀的错误码（`COMMON_`、`AUTH_`、`USER_`、`TRADE_`、`CHECKOUT_`、`PAY_`、`PROMO_`、`INVOICE_` 等）；`message` 可直接展示给买家；`details` 是结构化补充（如最新组件树；表单校验类错误带 `details.fields`）；报问题时带上 `traceId`（没有链路追踪时也有值，与响应头 `X-Request-Id` 相同；客户端可以自己带 `X-Request-Id`（8–64 位字母、数字、短横线），服务端沿用） |
 | 语言 | 带 `Accept-Language: zh-CN` 时提示文案出中文（中国站只出中文） |
 | id | 一律是字符串（订单号、商品 id、地址 id 等都是），不要转成数字 |
 | 金额 | `{ amount: "12.34", currency: "CNY" }`，`amount` 是字符串，不要用浮点数运算 |
@@ -24,7 +24,8 @@
 | 分页 | `page` 从 1 起、`size` 有上限（各接口摘要里写了）；返回 `{ items, total, page, size }` |
 | 幂等 | 写接口带请求头 `Idempotency-Key`（或请求体里的 `requestId` / `submitToken`，各接口摘要里写了用哪个）。同一个键重试返回同一个结果，超时后重试必须用原来的键 |
 | 乐观锁 | 带 `version` / `expectVersion` 的接口，版本不一致返回 409，`details` 里通常带最新数据，直接用它重新渲染 |
-| 按钮 | 订单、售后详情返回 `actions[]`（`code`、`enabled`、`reason`）。**按它渲染按钮，不要在前端按状态自己推** |
+| 按钮 | 订单详情返回 `actions[]`（`code`、`enabled`、`reason`）；售后列表与详情返回 `actions`（字符串数组，只列可执行的）。**按它渲染按钮，不要在前端按状态自己推** |
+| 状态文案 | 订单、售后、券都带 `statusText`，按站点语言（中国站中文）直接显示；状态码仍以 `status` 为准 |
 
 ### 1.1 客户端请求头（小程序、App）
 
@@ -90,6 +91,7 @@
 - `GET /cart`、`GET /cart/count`（角标）。
 - `POST /cart/items` 加购（带 `Idempotency-Key`；同 offer 合并数量）。
 - `POST /cart/actions`：勾选、改数量、换规格、删除等放在一个操作列表里，同批原子；版本不一致时按最新数据执行。
+- 购物车行与结算行的 `data` 带 `productId`（规格）与 `familyId`（款，商品已下线时为 null）；换规格弹层用 `GET /product-families/{familyId}?v={productId}` 取同款变体。
 
 ### 3.3 结算、提交、支付
 
@@ -116,7 +118,7 @@
 | 场景 | 接口 |
 | --- | --- |
 | 列表 | `GET /orders?tab=&page=&size=`，`tab`：`ALL / WAIT_PAY / WAIT_SHIP / SHIPPED / COMPLETED / AFTERSALE`。返回子单卡片，`parentOrderNo` 相同的合并成一张订单卡片 |
-| 各页签数量 | `GET /orders/counts` → `{ waitPay, waitShip, shipped, completed, aftersale }`；待评价数用 `GET /reviews/pending` |
+| 各页签数量 | `GET /orders/counts` → `{ waitPay, waitShip, shipped, completed, aftersale, toReview }`；`toReview` 是还没评价的商品行数（与 `GET /reviews/pending` 同一来源，已评价可追评的不算） |
 | 详情 | `GET /orders/{orderNo}`：状态 `WAIT_PAY / WAIT_SHIP / SHIPPED / COMPLETED / CLOSED`，`statusText` 可直接显示，`actions[]` 是可执行操作 |
 | 取消 | `POST /orders/{orderNo}/cancel`，`{ reason }` |
 | 确认收货（中国站） | `POST /orders/{orderNo}/confirm-receipt`，前端先二次确认 |
@@ -131,7 +133,7 @@
 1. `GET /aftersales/eligibility?orderNo=&itemId=`：一次返回可申请的类型、原因列表（`reasons[]`，`requireEvidence`）、可退上限、退货方式。
 2. 要凭证时先 `POST /aftersales/evidence-uploads` 签发上传地址（见 §3.9）。
 3. `POST /aftersales` 加 `Idempotency-Key`，请求体 `{ orderNo, type, reasonCode, description, items: [{ itemId, quantity, amount }], returnMethod, evidenceFileKeys }`。
-4. `GET /aftersales`、`GET /aftersales/{aftersaleNo}`（时间线、退货方式、退款金额、`actions[]`）。
+4. `GET /aftersales?status=&orderNo=&page=&size=`：`status` 可多选（重复参数或逗号分隔，如 `status=REFUNDING,REFUNDED`），列表项带 `statusText`、`actions`、`firstItemImage`；`GET /aftersales/{aftersaleNo}`（时间线、退货方式、退款金额、`actions`，商品行 `items[].image`）。
 5. 买家自寄：`POST /aftersales/{aftersaleNo}/return-shipment`，`{ carrierCode, trackingNo, requestId }`，快递公司取 `GET /carriers`。中国站另有“上门取件”退货方式（看 `returnMethods`）。
 6. 撤销 `POST /aftersales/{aftersaleNo}/cancel`；对结果有异议 `POST …/escalate`。
 
@@ -147,7 +149,7 @@
 
 | 场景 | 接口 |
 | --- | --- |
-| 我的券 | `GET /coupons?tab=AVAILABLE\|USED\|EXPIRED` |
+| 我的券 | `GET /coupons?tab=AVAILABLE\|USED\|EXPIRED`；`status` 有 `AVAILABLE / LOCKED（下单占用中）/ USED / EXPIRED / VOIDED` 五种，文案用 `statusText` |
 | 券详情 | `GET /coupons/{couponId}`：列表项全部字段，加 `scope`（适用范围摘要）与 `qualifyingItemsPath` |
 | 券适用商品 | `GET /catalog/search?coupon={templateId}`，响应带 `coupon { id, label }` |
 | 领券、兑换优惠码 | `GET /coupons/claimable?offerId=`、`POST /coupons/claim`、`POST /coupons/redeem` |
@@ -160,6 +162,7 @@
 
 - `PUT /invoices/{orderNo}` 申请或改抬头：`{ company, name, taxNo, email, mobile, special, address, phone, bankName, bankAccount }`（单位抬头要 15–20 位税号）。子单已付款、未关闭才能申请，子单完成后开具，开具后最多改一次抬头。
 - `GET /invoices/{orderNo}`（含 `pdfUrl / ofdUrl`；没申请时 `INVOICE_NOT_FOUND`）、`GET /invoices`。
+- 抬头不合法返回 400 `INVOICE_TITLE_INVALID`，`details.fields` 是出错字段名数组（`name`、`taxNo`、`special`、`mobile`、`email`、`address`、`phone`、`bankName`、`bankAccount`），一次列全。注意：地址接口的 `details.fields` 是“字段 → 文案”的对象，两者形状不同。
 
 ### 3.9 上传图片（评价、售后凭证、投诉证据）
 
@@ -171,9 +174,9 @@
 
 | 场景 | 接口 |
 | --- | --- |
-| 待评价 | `GET /reviews/pending` |
+| 待评价 | `GET /reviews/pending`（评价邀请目前只发邮件，不进站内信；角标用 `GET /orders/counts` 的 `toReview`） |
 | 提交、追评、我的评价 | `POST /reviews`、`POST /reviews/follow-ups`、`GET /reviews/mine` |
-| 站内信 | `GET /inbox?category=&unreadOnly=&page=&size=`（`category`：`TRANSACTIONAL` 交易物流、`MARKETING` 优惠活动）、`GET /inbox/{id}`、`GET /inbox/unread-count?category=`、`POST /inbox/read`（`{ ids }`，空为全部已读） |
+| 站内信 | `GET /inbox?category=&unreadOnly=&page=&size=`（`category`：`TRANSACTIONAL` 交易物流、`MARKETING` 优惠活动）、`GET /inbox/{id}`、`GET /inbox/unread-count?category=`、`POST /inbox/read`（`{ ids }`，空为全部已读）、`POST /inbox/read-all?category=`（只标该分类，空为全部） |
 | 资料 | `GET /account/profile` → `{ userId, email, nickname, phoneMasked }`；`PUT /account/profile` 只能改昵称。手机号只下发掩码（`138****1234`） |
 | 收藏、足迹、到货通知 | `/account/favorites`、`/account/recent-views`、`/account/stock-alerts` |
 | 客服 | `POST /cs/cases` 提交咨询、`GET /cs/cases`、`…/replies`；客服电话与时段在 `GET /site/settings` |

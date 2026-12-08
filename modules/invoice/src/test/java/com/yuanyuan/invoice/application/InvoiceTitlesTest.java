@@ -50,6 +50,21 @@ class InvoiceTitlesTest {
     }
 
     @Test
+    void invalidTitleListsEveryBadFieldAtOnce() {
+        // 小程序审计 S2（cn-#58）：details.fields 一次带出全部出错字段，表单据此标红
+        assertThatThrownBy(() -> InvoiceTitles.normalize(
+                        new InvoiceTitleInput(true, false, " ", "123", null, null, null, null, "12345", "bad")))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.details())
+                                .containsEntry("fields", java.util.List.of("name", "taxNo", "mobile", "email")));
+        assertThatThrownBy(() -> InvoiceTitles.normalize(null))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.details()).containsEntry("fields", java.util.List.of("title")));
+    }
+
+    @Test
     void masksForAdmin() {
         assertThat(InvoiceTitles.maskName("某某科技有限公司")).isEqualTo("某***");
         assertThat(InvoiceTitles.maskTaxNo("91310000MA1K2L3X4Y")).isEqualTo("***3X4Y");

@@ -93,6 +93,7 @@ public class CartPageAssembler {
         d.put("cartItemId", String.valueOf(l.cartItemId()));
         d.put("offerId", String.valueOf(l.offerId()));
         d.put("productId", String.valueOf(l.productId()));
+        d.put("familyId", l.familyId() == null ? null : String.valueOf(l.familyId()));
         d.put("sellerSku", l.sellerSku());
         d.put("title", l.title());
         d.put("image", l.image());

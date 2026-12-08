@@ -19,4 +19,34 @@ public record AftersaleItemView(
         Money applyAmount,
         Money approvedAmount,
         Money inspectedAmount,
-        List<RefundSplit> splits) {}
+        List<RefundSplit> splits,
+        String image) {
+
+    /** 旧签名：没有商品图（小程序审计 S2，cn-#58 追加）。 */
+    public AftersaleItemView(
+            long itemId,
+            long offerId,
+            String title,
+            ItemType itemType,
+            Long parentItemId,
+            Quantity quantity,
+            Money maxRefundable,
+            Money applyAmount,
+            Money approvedAmount,
+            Money inspectedAmount,
+            List<RefundSplit> splits) {
+        this(
+                itemId,
+                offerId,
+                title,
+                itemType,
+                parentItemId,
+                quantity,
+                maxRefundable,
+                applyAmount,
+                approvedAmount,
+                inspectedAmount,
+                splits,
+                null);
+    }
+}

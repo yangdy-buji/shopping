@@ -37,6 +37,7 @@ import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.ItemType;
+import com.yuanyuan.trade.api.TradeInternalApi;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -50,15 +51,20 @@ class AftersaleViews {
 
     private final AftersaleStore store;
     private final ObjectProvider<ObjectStorage> storage;
+    private final ObjectProvider<TradeInternalApi> trade;
 
-    AftersaleViews(AftersaleStore store, ObjectProvider<ObjectStorage> storage) {
+    AftersaleViews(
+            AftersaleStore store, ObjectProvider<ObjectStorage> storage, ObjectProvider<TradeInternalApi> trade) {
         this.store = store;
         this.storage = storage;
+        this.trade = trade;
     }
 
     static Facts facts(Agg a) {
-        OrderRow o = a.o;
-        ReturnShipmentRow r = a.shipment;
+        return facts(a.o, a.shipment);
+    }
+
+    static Facts facts(OrderRow o, ReturnShipmentRow r) {
         return new Facts(
                 AftersaleStatus.valueOf(o.status),
                 o.subNode,
@@ -97,11 +103,17 @@ class AftersaleViews {
 
     AftersaleSummaryView summary(OrderRow o, boolean internal) {
         List<ItemRow> items = store.lines.items(o.aftersaleNo);
-        String title = items.stream()
+        ItemRow first = items.stream()
                 .filter(i -> ItemType.GOODS.name().equals(i.itemType))
-                .map(i -> i.title)
                 .findFirst()
-                .orElse(items.isEmpty() ? null : items.get(0).title);
+                .orElse(items.isEmpty() ? null : items.get(0));
+        String title = first == null ? null : first.title;
+        // 买家列表（小程序审计 S2，cn-#58）：可执行动作与详情同一个判定；首图取下单时的商品图。后台视图不带，免得多查
+        List<String> actions =
+                internal ? List.of() : AftersaleActionPolicy.buyer(facts(o, store.misc.shipment(o.aftersaleNo)));
+        String image = internal || first == null || first.itemId == null
+                ? null
+                : images(List.of(first.itemId)).get(first.itemId);
         return new AftersaleSummaryView(
                 o.aftersaleNo,
                 o.orderNo,
@@ -116,7 +128,22 @@ class AftersaleViews {
                 AftersaleSupport.instant(o.createdAt),
                 AftersaleSupport.instant(o.nodeDeadlineAt),
                 Boolean.TRUE.equals(o.policyIn),
-                internal ? o.riskFlag : null);
+                internal ? o.riskFlag : null,
+                actions,
+                image);
+    }
+
+    /** 订单行下单时的商品图；交易模块不可用或查询失败时为空，不影响售后视图。 */
+    Map<Long, String> images(List<Long> itemIds) {
+        TradeInternalApi t = trade.getIfAvailable();
+        if (t == null || itemIds.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            return t.itemImages(itemIds);
+        } catch (RuntimeException e) {
+            return Map.of();
+        }
     }
 
     AftersaleDetailView detail(Agg a, boolean internal) {
@@ -131,6 +158,12 @@ class AftersaleViews {
                             r.bearer,
                             Money.of(r.amount, SiteContext.currency())));
         }
+        Map<Long, String> images = internal
+                ? Map.of()
+                : images(a.items.stream()
+                        .map(i -> i.itemId)
+                        .filter(java.util.Objects::nonNull)
+                        .toList());
         List<AftersaleItemView> items = a.items.stream()
                 .map(i -> new AftersaleItemView(
                         i.itemId,
@@ -143,7 +176,8 @@ class AftersaleViews {
                         Money.of(i.applyAmount, SiteContext.currency()),
                         AftersaleSupport.money(i.approvedAmount),
                         AftersaleSupport.money(i.inspectedAmount),
-                        splits.getOrDefault(i.itemId, List.of())))
+                        splits.getOrDefault(i.itemId, List.of()),
+                        images.get(i.itemId)))
                 .toList();
         List<AftersaleGiftView> gifts =
                 a.gifts.stream().map(AftersaleViews::gift).toList();

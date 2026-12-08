@@ -94,7 +94,8 @@ class ReviewMailListener {
         v.put(
                 "optOutUrl",
                 baseUrl + "/reviews/opt-out?token=" + URLEncoder.encode(e.optOutToken(), StandardCharsets.UTF_8));
-        v.put("link", v.get("reviewUrl"));
+        // 站内信只收站内相对路径（InboxDeliverer.safeLink），绝对地址会被清空；评价邀请目前只发邮件，这里先给相对路径（cn-#58）
+        v.put("link", "/account/reviews?order=" + URLEncoder.encode(e.orderNo(), StandardCharsets.UTF_8));
         v.put("companyAddress", companyAddress == null ? "" : companyAddress);
         return v;
     }

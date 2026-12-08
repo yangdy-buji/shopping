@@ -2,6 +2,7 @@ package com.yuanyuan.trade.domain;
 
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.trade.api.OrderActionCodes;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.Viewer;
@@ -123,22 +124,35 @@ public final class BuiltinFlow {
         if (fulfillmentType == null || fulfillmentType == FulfillmentType.PHYSICAL) {
             return buyerStatusText(status);
         }
+        boolean zh = SiteContext.chinaSite();
         return switch (status) {
-            case SHIPPED -> fulfillmentType == FulfillmentType.VOUCHER ? "Ready to use" : "Code issued";
-            case COMPLETED -> "Completed";
+            case SHIPPED ->
+                fulfillmentType == FulfillmentType.VOUCHER
+                        ? (zh ? "待使用" : "Ready to use")
+                        : (zh ? "已发码" : "Code issued");
+            case COMPLETED -> zh ? "已完成" : "Completed";
             default -> buyerStatusText(status);
         };
     }
 
-    /** 买家视角的阶段文案（买家端全局规范：Payment pending / Ordered / Shipped / Delivered / Canceled）。 */
+    /**
+     * 买家视角的阶段文案（买家端全局规范：Payment pending / Ordered / Shipped / Delivered / Canceled）。
+     * 中国站给中文（小程序审计 S2，cn-#58；站点语言部署固定，与站内信 cn-#57 同一口径）。
+     */
     public static String buyerStatusText(OrderStatus status) {
+        boolean zh = SiteContext.chinaSite();
         return switch (status) {
-            case WAIT_PAY -> "Payment pending";
-            case WAIT_SHIP -> "Ordered";
-            case SHIPPED -> "Shipped";
-            case COMPLETED -> "Delivered";
-            case CLOSED -> "Canceled";
+            case WAIT_PAY -> zh ? "待付款" : "Payment pending";
+            case WAIT_SHIP -> zh ? "待发货" : "Ordered";
+            case SHIPPED -> zh ? "已发货" : "Shipped";
+            case COMPLETED -> zh ? "已完成" : "Delivered";
+            case CLOSED -> zh ? "已取消" : "Canceled";
         };
+    }
+
+    /** 已签收未完成（SHIPPED 且有签收时间）的买家文案。 */
+    public static String buyerDeliveredText() {
+        return SiteContext.chinaSite() ? "已签收" : "Delivered";
     }
 
     /** 管理后台文案。 */

@@ -49,12 +49,16 @@ class OrderController {
     private final AftersaleQueryApi aftersales;
     private final com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer;
 
+    private final org.springframework.beans.factory.ObjectProvider<com.yuanyuan.product.api.CustomerReviewApi> reviews;
+
     OrderController(
             BuyerOrderApi orders,
             PaymentApi payment,
             ShopMessages messages,
             AftersaleQueryApi aftersales,
-            com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer) {
+            com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer,
+            org.springframework.beans.factory.ObjectProvider<com.yuanyuan.product.api.CustomerReviewApi> reviews) {
+        this.reviews = reviews;
         this.wechatPayer = wechatPayer;
         this.orders = orders;
         this.payment = payment;
@@ -102,14 +106,29 @@ class OrderController {
                 r.size());
     }
 
-    /** 各页签的子单数；待评价数不在这里（评价模块 {@code GET /reviews/pending}）。 */
-    record OrderCountsResponse(long waitPay, long waitShip, long shipped, long completed, long aftersale) {}
+    /**
+     * 各页签的子单数。toReview 是待评价的商品行数（小程序审计 S2，cn-#58）：与 {@code GET /reviews/pending} 同一来源，
+     * 只数还没评价过的行（已评价、可追评的不算），评价模块不可用时为 0。
+     */
+    record OrderCountsResponse(
+            long waitPay, long waitShip, long shipped, long completed, long aftersale, long toReview) {}
 
     @Operation(summary = "各页签的订单数量（子单数，判定与订单列表页签相同；个人中心角标与小程序订单页签，cn-#56）")
     @GetMapping("/counts")
     OrderCountsResponse counts(HttpServletRequest http) {
-        BuyerOrderApi.OrderCounts c = orders.counts(Auth.buyer(http).accountId());
-        return new OrderCountsResponse(c.waitPay(), c.waitShip(), c.shipped(), c.completed(), c.aftersale());
+        long userId = Auth.buyer(http).accountId();
+        BuyerOrderApi.OrderCounts c = orders.counts(userId);
+        return new OrderCountsResponse(
+                c.waitPay(), c.waitShip(), c.shipped(), c.completed(), c.aftersale(), toReview(userId));
+    }
+
+    private long toReview(long userId) {
+        com.yuanyuan.product.api.CustomerReviewApi r = reviews.getIfAvailable();
+        return r == null
+                ? 0
+                : r.pendingToReview(userId).stream()
+                        .filter(e -> e.reviewedReviewId() == null)
+                        .count();
     }
 
     @Operation(summary = "订单详情（含可执行操作）")

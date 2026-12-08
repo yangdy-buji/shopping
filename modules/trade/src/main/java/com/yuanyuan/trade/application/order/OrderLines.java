@@ -75,6 +75,22 @@ public class OrderLines {
                 new QueryWrapper<OrderItemRow>().eq("order_no", orderNo).orderByAsc("item_id"));
     }
 
+    /** 行 id → 下单时的商品图（只查 item_id、image 两列；没有图的行不在结果里）。 */
+    public java.util.Map<Long, String> itemImages(java.util.Collection<Long> itemIds) {
+        if (itemIds == null || itemIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<Long, String> out = new java.util.HashMap<>();
+        for (OrderItemRow r : items.selectList(new QueryWrapper<OrderItemRow>()
+                .select("item_id", "image")
+                .in("item_id", new java.util.LinkedHashSet<>(itemIds)))) {
+            if (r.image != null && !r.image.isBlank()) {
+                out.put(r.itemId, r.image);
+            }
+        }
+        return out;
+    }
+
     public List<OrderItemRow> itemsOf(List<String> orderNos) {
         if (orderNos.isEmpty()) {
             return List.of();

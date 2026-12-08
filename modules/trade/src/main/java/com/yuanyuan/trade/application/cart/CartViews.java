@@ -90,7 +90,8 @@ public class CartViews {
                                 .toList(),
                 List.of(),
                 o == null ? List.of() : o.extAttrOptions(),
-                o == null ? List.of() : LineAttrs.check(defs, o, l.extAttrs).unresolved());
+                o == null ? List.of() : LineAttrs.check(defs, o, l.extAttrs).unresolved(),
+                o == null || o.familyId() <= 0 ? null : o.familyId());
     }
 
     /** 有效行的操作：改数量（1 ~ 可购上限）、换规格、勾选 / 取消勾选、删除；有可选属性或有待处理属性时可改属性。 */

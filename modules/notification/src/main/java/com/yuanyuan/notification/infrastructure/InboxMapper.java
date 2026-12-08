@@ -62,6 +62,15 @@ public interface InboxMapper {
     int markAllRead(
             @Param("type") String recipientType, @Param("id") long recipientId, @Param("now") LocalDateTime now);
 
+    /** 按分类全部已读（小程序审计 S2，cn-#58）。 */
+    @Update("UPDATE inbox_message SET read_at = #{now} WHERE recipient_type = #{type} AND recipient_id = #{id}"
+            + " AND category = #{category} AND read_at IS NULL")
+    int markAllReadIn(
+            @Param("type") String recipientType,
+            @Param("id") long recipientId,
+            @Param("category") String category,
+            @Param("now") LocalDateTime now);
+
     @Delete("DELETE FROM inbox_message WHERE recipient_type = #{type} AND recipient_id = #{id}")
     int deleteAll(@Param("type") String recipientType, @Param("id") long recipientId);
 

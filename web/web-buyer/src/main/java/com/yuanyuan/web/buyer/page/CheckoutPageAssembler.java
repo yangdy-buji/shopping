@@ -277,6 +277,9 @@ public class CheckoutPageAssembler {
                     ld.put("lineKey", l.lineKey());
                     ld.put("itemType", l.itemType().name());
                     ld.put("offerId", String.valueOf(l.offerId()));
+                    // 小程序换规格要商品与商品族 id（审计 S2，cn-#58）；id 一律字符串，商品已下线时 familyId 为 null
+                    ld.put("productId", String.valueOf(l.productId()));
+                    ld.put("familyId", l.familyId() == null ? null : String.valueOf(l.familyId()));
                     ld.put("title", l.title());
                     ld.put("image", l.image());
                     ld.put(

@@ -27,6 +27,7 @@ import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsPage;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsResult;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsUpload;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
@@ -168,13 +169,14 @@ class AftersaleController {
     @Operation(summary = "我的售后单")
     @GetMapping
     AfsPage list(
-            @RequestParam(required = false) String status,
+            @Parameter(description = "售后状态，可多选：重复参数或逗号分隔（如 status=REFUNDING,REFUNDED）；空为全部")
+                    @RequestParam(required = false)
+                    List<String> status,
             @RequestParam(required = false) String orderNo,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             HttpServletRequest http) {
-        List<AftersaleStatus> statuses =
-                status == null || status.isBlank() ? List.of() : List.of(enumOf(AftersaleStatus.class, status));
+        List<AftersaleStatus> statuses = statuses(status);
         return AfsPage.of(aftersale.list(
                 buyer(http),
                 new AftersaleListQuery(
@@ -360,6 +362,25 @@ class AftersaleController {
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.idIsInvalid"));
         }
+    }
+
+    /** 多个状态（小程序审计 S2，cn-#58）：重复参数与逗号分隔都收，去空去重；任一个不认识 400。 */
+    static List<AftersaleStatus> statuses(List<String> raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        java.util.LinkedHashSet<AftersaleStatus> out = new java.util.LinkedHashSet<>();
+        for (String r : raw) {
+            if (r == null) {
+                continue;
+            }
+            for (String v : r.split(",")) {
+                if (!v.isBlank()) {
+                    out.add(enumOf(AftersaleStatus.class, v.trim()));
+                }
+            }
+        }
+        return List.copyOf(out);
     }
 
     static <E extends Enum<E>> E enumOf(Class<E> type, String v) {
