@@ -135,9 +135,14 @@ class ServiceAppointmentService
     @Override
     @Transactional
     public List<WorkOrderView> cancelWorkOrders(CancelWorkOrdersCommand cmd) {
+        // 取消主工单会连带取消合并上门的从属工单（同一主行）：逐个重读，避免拿旧行再写撞版本冲突（变更 iteration-5 #849）
         List<WorkOrderView> out = new ArrayList<>();
-        for (ServiceWorkOrderRow r : w.ofOrder(cmd.orderNo())) {
-            if (r.parentItemId == cmd.parentItemId() && w.cancel(r, cmd.reason(), WorkOrders.Actor.SYSTEM)) {
+        for (ServiceWorkOrderRow listed : w.ofOrder(cmd.orderNo())) {
+            if (listed.parentItemId != cmd.parentItemId()) {
+                continue;
+            }
+            ServiceWorkOrderRow r = w.require(listed.workOrderNo);
+            if (w.cancel(r, cmd.reason(), WorkOrders.Actor.SYSTEM)) {
                 out.add(w.view(r));
             }
         }

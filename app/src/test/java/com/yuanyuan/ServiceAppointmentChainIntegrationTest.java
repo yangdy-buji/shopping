@@ -1316,6 +1316,34 @@ class ServiceAppointmentChainIntegrationTest {
                     .containsEntry("status", "REFUNDED")
                     .containsEntry("system_trigger", "LINKED_SERVICE");
         });
+
+        // 按主行取消：主工单先带走回收工单，循环里回收工单的旧行不再撞版本冲突（变更 iteration-5 #849）
+        Placed r = submit(sessionFor(goodsHaul, 1, install, haul));
+        pay(r);
+        await().atMost(Duration.ofSeconds(30)).until(() -> workOrder(r.orderNo, "PENDING_SCHEDULE") != null);
+        String primary3 = jdbc.sql(
+                        "SELECT work_order_no FROM service_work_order WHERE order_no = ? AND service_type = 'INSTALL'")
+                .param(r.orderNo)
+                .query(String.class)
+                .single();
+        String companion3 = jdbc.sql(
+                        "SELECT work_order_no FROM service_work_order WHERE order_no = ? AND service_type = 'HAUL_AWAY'")
+                .param(r.orderNo)
+                .query(String.class)
+                .single();
+        long parentItem = ((Number) workOrderRow(primary3).get("parent_item_id")).longValue();
+        assertThat(((Number) workOrderRow(companion3).get("parent_item_id")).longValue())
+                .isEqualTo(parentItem);
+        var api = ctx.getBean(com.yuanyuan.fulfillment.api.ServiceAppointmentApi.class);
+        var cancelled =
+                api.cancelWorkOrders(new com.yuanyuan.fulfillment.api.ServiceAppointmentApi.CancelWorkOrdersCommand(
+                        r.orderNo, parentItem, "SERVICE_NOT_NEEDED", "cw-" + primary3));
+        assertThat(cancelled)
+                .extracting(com.yuanyuan.fulfillment.api.ServiceAppointmentApi.WorkOrderView::workOrderNo)
+                .containsExactlyInAnyOrder(primary3, companion3);
+        assertThat(status(primary3)).isEqualTo("CANCELLED");
+        assertThat(status(companion3)).isEqualTo("CANCELLED");
+        assertThat(workOrderRow(companion3).get("cancel_reason")).isEqualTo("COMBINED_CANCELLED");
         assertNoStuckListeners();
     }
 
