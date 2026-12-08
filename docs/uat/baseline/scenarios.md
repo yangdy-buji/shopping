@@ -137,7 +137,7 @@
 | BL-F02 | 渠道手续费 | 财务 | 查 Stripe balance_transaction 与 PayPal capture 的手续费 | 手续费金额与渠道一致，FEE 凭证借 CHANNEL_FEE | P1 | T0 | 自 | 沙 | FW F3 |
 | BL-F03 | 渠道对账 | 财务 | 手动对账上一个业务日（Stripe 沙盒；对账只能对已结束的业务日） | 批次完成、没有待人工处理的差异；重跑幂等。本轮当天的单由次日对账覆盖（T1 BL-F07）。PayPal 等应用开通 Transaction Search 后再做 | P0 | T0 | 自 | 沙 | FW F1 / F5 |
 | BL-F04 | Stripe 拒付 | 财务 ×2 | 用 `pm_card_createDispute` 付款 → 拒付 webhook → 拒付列表 → 提交证据，或接受（双人复核） | 拒付单建立并显示举证截止时间；记 DISPUTE 流水；本人复核被拒，另一人通过 | P0 | T0 | 自 | 沙 | FW F7 |
-| BL-F05 | PayPal 争议 | 财务 | 沙箱买家在 Resolution Center 提交 → 升级 | INQUIRY 不记流水；升级后记 DISPUTE、阻止卖家退款；证据只发一条 | P1 | T1 | 人 | 沙 | paypal-test-mode 争议核实 |
+| BL-F05 | PayPal 争议 | 财务 | 沙箱买家在 Resolution Center 提交（人工）→ 脚本升级、举证 | INQUIRY 不记流水；升级后只冻结、不记 DISPUTE（结案才记，支付 #807），订单登记进行中拒付、卖家退款走不通；证据只发一条、重复提交被拒 | P1 | T1 | 半 | 沙 | paypal-test-mode 争议核实 |
 | BL-F06 | 财务报表 | 财务 | 本月按州销售税（按日）、按日收入与退款、科目余额，各下载 CSV；区间颠倒 | CSV 行数与页面一致、带 X-Content-SHA256；页面交叉核对全部一致；科目余额借贷平衡且 CSV 合计行一致；非法区间 400 | P1 | T1 | 自 | 内 | FW F2、UAT-财务 |
 | BL-F07 | 次日巡检 | 财务 | 基线跑完的次日，查钱货一致性巡检与库存对账 | 本轮订单无差异 | P0 | T1 | 自 | 内 | E2E 11.5 |
 | BL-F08 | 赔付审批与打款登记 | 财务 + 客服 | 客服提 $30 人工打款 → 财务审批并登记凭证号 | 赔付单完成，工单时间线有记录 | P1 | T1 | 自 | 内 | FW C7 / F9 |
@@ -192,6 +192,7 @@
 | 层 | 场景数 | 自动 | 半自动 | 人工 |
 |---|---|---|---|---|
 | T0 | 47 | 44 | 3 | 0 |
-| T1 | 50 | 47 | 0 | 3 |
+| T1 | 50 | 47 | 1 | 2 |
 
 T0 中的半自动场景：BL-P03（3DS，脚本只断言 requires_action，浏览器完成那一步可以选做）、BL-P06、BL-R10（PayPal 沙箱批准）。
+T1 中的半自动场景：BL-F05（沙箱买家在 Resolution Center 开争议是人工，之后升级、举证由脚本完成；续跑设 `BL_F05_PARENT=父单号`）。人工：BL-A07（待 Google / Apple 测试账号）、BL-R09（换货 / 补发）。

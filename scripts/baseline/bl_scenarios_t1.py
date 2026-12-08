@@ -470,18 +470,27 @@ def f05(b: Baseline):
         "orderNo": order, "type": "REFUND_ONLY_SHIPPED" if shipped else "REFUND_ONLY_UNSHIPPED", "items": [{"itemId": item, "quantity": "1"}],
         "reasonCode": "NOT_RECEIVED" if shipped else "OUT_OF_STOCK", "description": "baseline F05 seller refund during dispute"}, check=False)
     print(f"  拒付中代客退款：{st} {json.dumps(r)[:200]}")
-    if st < 300 and (r or {}).get("aftersaleNo"):  # 建单成功时，审核通过进入退款那一步要被拦
-        st, r = b.admin.request("POST", f"/api/admin/v1/aftersales/{r['aftersaleNo']}/approve", {}, check=False)
-        print(f"  审核通过：{st} {json.dumps(r)[:200]}")
-    b.ok("拒付进行中卖家退款被拦（AFTERSALE_DISPUTE_HOLD）", 400 <= st < 500 and "DISPUTE" in code_of(r), f"{st} {code_of(r)}")
+    if st < 300 and (r or {}).get("aftersaleNo"):
+        # 售后单可建，但拒付期间 AftersaleActionPolicy 去掉 APPROVE（展示与执行共用），同意走不通、不会退款
+        asn = r["aftersaleNo"]
+        b.ok("拒付期间售后单不给“同意”", "APPROVE" not in (r.get("actions") or []), r.get("actions"))
+        st, r = b.admin.request("POST", f"/api/admin/v1/aftersales/{asn}/approve", {}, check=False)
+        print(f"  硬调同意：{st} {code_of(r)}")
+        b.ok("硬调同意被拒（4xx）", 400 <= st < 500, f"{st} {code_of(r)}")
+        b.admin.request("POST", f"/api/admin/v1/aftersales/{asn}/reject", {"reason": "baseline F05: order under dispute"}, check=False)
+    else:
+        b.ok("拒付进行中卖家退款被拦（AFTERSALE_DISPUTE_HOLD）", 400 <= st < 500 and "DISPUTE" in code_of(r), f"{st} {code_of(r)}")
     b.ok("没有发出任何退款", b.scalar("SELECT COUNT(*) FROM refund_order r JOIN pay_order o ON o.pay_no = r.pay_no "
                                     f"WHERE o.parent_order_no = '{b.q(parent)}'") in ("0", 0), "")
     st, r = b.admin.request("POST", f"/api/admin/v1/payment/disputes/{dno}/evidence/assemble", {"overwrite": True}, check=False)
     b.ok("组装证据", st < 300, f"{st} {code_of(r)}")
     st, r = b.admin.request("POST", f"/api/admin/v1/payment/disputes/{dno}/evidence/submit", {}, check=False)
     b.ok("提交证据成功", st < 300, f"{st} {code_of(r)}")
-    ev = b.wait(lambda: b.paypal_get(f"/v1/customer/disputes/{did}").get("evidences") or None, 120, "PayPal 收到证据", interval=5)
-    b.ok("PayPal 只收到一条证据", len(ev) == 1, [e.get("evidence_type") for e in ev], 1)
+    # evidences 里还有买家开争议的 CREATE 与卖家升级时的备注（OTHER）；本次提交的是卖家的非 OTHER 证据
+    sub = lambda: [e for e in b.paypal_get(f"/v1/customer/disputes/{did}").get("evidences") or []
+                   if e.get("source") == "SUBMITTED_BY_SELLER" and e.get("evidence_type") != "OTHER"]
+    ev = b.wait(lambda: sub() or None, 120, "PayPal 收到证据", interval=5)
+    b.ok("PayPal 只收到一条卖家证据", len(ev) == 1, [e.get("evidence_type") for e in ev], 1)
     print(f"  争议 {did} 停在 PayPal 审核；沙箱不会自动结案（结案见 paypal-test-mode 争议核实）")
 
 
