@@ -26,6 +26,13 @@
 - 登录：`wx.login` 拿到 code → `POST /api/buyer/v1/auth/wechat/login {app:"miniprogram", code}`；返回 `PHONE_REQUIRED` 时用手机号组件拿 phoneCode → `POST /auth/wechat/bind-phone {bindToken, phoneCode}`，或先 `POST /auth/otp/send {phone}` 再 `bind-phone {bindToken, phone, challengeId, code}`。绑定令牌 10 分钟有效、用一次就失效。
 - 公众号 H5：跳 `GET /api/buyer/v1/auth/wechat/authorize?next=/...`；需要绑手机号时回到 `/login?wechat=bind`。
 
+## 中国站 staging（m6）用模拟服务登录（cn-#59）
+真实小程序 AppID 就绪前，m6 的后端换码也走 wechatpay-mock（`deploy/env/cn-staging.site.env`：`WECHAT_MP_APP_ID=wxmock0000000001`、`SHOP_WECHAT_APIBASE=http://wechatpay-mock:12120`；AppSecret 由部署脚本导出 `WECHAT_MP_APP_SECRET`，与模拟服务同一个）。
+- 小程序开发者工具：项目 AppID 用测试号或“游客模式”都行，`wx.login` 的 code 会原样发给后端；模拟服务对任意 code 给同一个 openid，所以开发者工具里始终是同一个微信用户。
+- 要模拟另一个微信用户（首次登录走 `PHONE_REQUIRED`），code 传 `mock-<名字>`，名字不同 openid 就不同。
+- 绑手机号：手机号组件在开发者工具里拿到的 code 发给 `bind-phone {bindToken, phoneCode}`，模拟服务按 code 派生一个 139 号段号码；想绑到指定号码（如已有账号要合并），`phoneCode` 直接传 11 位手机号。也可以走短信验证码（阿里云短信模拟服务，验证码见 cn-staging-m6 runbook）。
+- 真机联调仍要真实 AppID 与公网 https 入口（用户待办）。
+
 ## 排障
 - 日志只记微信 `errcode`：40029 code 无效或已用过；40163 code 已被使用；40001 / 42001 凭据失效（会自动刷新重试一次）；-2 正文无法解析。
 - 指标 `shop_client_requests_total{client_type}` 看各端请求量；MDC 字段 `clientType`、`appVersion`。

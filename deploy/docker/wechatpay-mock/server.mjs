@@ -8,6 +8,9 @@
 //   GET  /v3/refund/domestic/refunds/{no}                查退款（RESOURCE_NOT_EXISTS 404）
 //   GET  /v3/bill/tradebill?bill_date=&bill_type=ALL     交易账单元数据（当日无交易 400 NO_STATEMENT_EXIST），download_url 指向 /v3/billdownload/file
 //   POST /cgi-bin/stable_token、/wxa/sec/order/upload_shipping_info   小程序接口调用凭证与发货信息录入
+//   GET  /sns/jscode2session、/sns/oauth2/access_token  小程序 / App 登录换 openid（小程序审计 S5，cn-#59）：校验 appid 与 secret；
+//        code 形如 mock-<名字> 时 openid 由名字决定（同名同一个人），其他 code（开发者工具里 wx.login 的随机值）一律给同一个 openid
+//   POST /wxa/business/getuserphonenumber?access_token=  手机号快速验证组件的 code 换手机号：code 是 11 位大陆号码就用它，否则按 code 派生 139 号段
 // 签名：设了 WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY 时按官方算法验请求签名（Authorization: WECHATPAY2-SHA256-RSA2048，SHA256withRSA，
 //   签名串 METHOD\nURL\nTIMESTAMP\nNONCE\nBODY\n），不对回 401 SIGN_ERROR；应答与回调用 WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY 签名
 //   （Wechatpay-Timestamp / Nonce / Serial / Signature，序列号 WECHATPAY_MOCK_PUBLIC_KEY_ID）；回调 resource 用 WECHATPAY_MOCK_API_V3_KEY 做 AEAD_AES_256_GCM。
@@ -393,6 +396,19 @@ export function createMockServer(options = {}) {
     };
   }
 
+  /** 登录换 openid：与官方一样出错时 HTTP 200、正文带 errcode；jscode2session 的 Content-Type 是 text/plain。 */
+  function login(url) {
+    const q = url.searchParams;
+    if (q.get('grant_type') !== 'authorization_code') return { errcode: 40002, errmsg: 'invalid grant_type' };
+    if (mpAppId && q.get('appid') !== mpAppId) return { errcode: 40013, errmsg: 'invalid appid' };
+    if (mpSecret && q.get('secret') !== mpSecret) return { errcode: 40125, errmsg: 'invalid appsecret' };
+    const code = q.get('js_code') ?? q.get('code') ?? '';
+    if (!code) return { errcode: 40029, errmsg: 'invalid code' };
+    const name = code.startsWith('mock-') ? code.slice(5) : 'devtools';
+    const openid = `oMOCK${createHash('sha256').update(`openid:${name}`).digest('hex').slice(0, 23)}`;
+    return { openid, session_key: randomBytes(16).toString('base64') };
+  }
+
   function mp(path, url, body) {
     if (path === '/cgi-bin/stable_token') {
       const b = JSON.parse(body || '{}');
@@ -402,6 +418,13 @@ export function createMockServer(options = {}) {
       const token = `MOCKTOKEN${randomBytes(12).toString('hex')}`;
       state.tokens.add(token);
       return { access_token: token, expires_in: 7200 };
+    }
+    if (path === '/wxa/business/getuserphonenumber') {
+      if (!state.tokens.has(url.searchParams.get('access_token') ?? '')) return { errcode: 40001, errmsg: 'invalid credential, access_token is invalid or not latest' };
+      const code = String(JSON.parse(body || '{}').code ?? '');
+      if (!code) return { errcode: 40029, errmsg: 'invalid code' };
+      const phone = /^1\d{10}$/.test(code) ? code : `139${String(parseInt(createHash('sha256').update(code).digest('hex').slice(0, 12), 16) % 100000000).padStart(8, '0')}`;
+      return { errcode: 0, errmsg: 'ok', phone_info: { phoneNumber: phone, purePhoneNumber: phone, countryCode: '86', watermark: { appid: mpAppId, timestamp: Math.floor(now() / 1000) } } };
     }
     // upload_shipping_info
     if (!state.tokens.has(url.searchParams.get('access_token') ?? '')) return { errcode: 40001, errmsg: 'invalid credential, access_token is invalid or not latest' };
@@ -467,7 +490,10 @@ export function createMockServer(options = {}) {
       throw new ApiError(404, 'NOT_FOUND', 'no route');
     }
     // ---- 小程序服务端接口（access_token 鉴权，不走商户签名） ----
-    if (req.method === 'POST' && (path === '/cgi-bin/stable_token' || path === '/wxa/sec/order/upload_shipping_info')) {
+    if (req.method === 'GET' && (path === '/sns/jscode2session' || path === '/sns/oauth2/access_token')) {
+      return [200, login(url), 'text/plain', true];
+    }
+    if (req.method === 'POST' && (path === '/cgi-bin/stable_token' || path === '/wxa/sec/order/upload_shipping_info' || path === '/wxa/business/getuserphonenumber')) {
       return [200, mp(path, url, body), null, true];
     }
     // ---- 微信支付 APIv3 ----

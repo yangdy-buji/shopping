@@ -13,6 +13,8 @@
 | `GET /v3/refund/domestic/refunds/{no}` | 查退款 |
 | `GET /v3/bill/tradebill?bill_date=&bill_type=ALL` | 交易账单（北京时间的自然日）：返回 `download_url` 与 SHA1 `hash_value`；当天没有交易返回 `NO_STATEMENT_EXIST`。下载地址是 `/v3/billdownload/file?token=`，CSV 与官方同列：字段带反引号，最后是汇总行；手续费按 0.6% 计 |
 | `POST /cgi-bin/stable_token`、`POST /wxa/sec/order/upload_shipping_info` | 小程序接口调用凭证与发货信息录入；token 不对返回 `40001` |
+| `GET /sns/jscode2session`、`GET /sns/oauth2/access_token` | 小程序 / App 登录换 openid（cn-#59）。校验 appid 与 secret（`40013` / `40125`）；code 形如 `mock-<名字>` 时 openid 由名字决定（同名是同一个微信用户），其他 code（开发者工具 `wx.login` 的随机值）一律对应同一个 openid；不发 unionid |
+| `POST /wxa/business/getuserphonenumber` | 手机号快速验证组件的 code 换手机号（cn-#59）。code 本身是 11 位大陆号码时就用它，否则按 code 派生一个 139 号段号码；token 不对返回 `40001` |
 
 ## 签名与加密
 - 设了 `WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY` 时，按官方算法验请求的 `Authorization: WECHATPAY2-SHA256-RSA2048 …`，签名串为 `METHOD\nURL\nTIMESTAMP\nNONCE\nBODY\n`。签名不对、时间戳超过 5 分钟、商户号与 `WECHATPAY_MOCK_MCHID` 不符时返回 401 `SIGN_ERROR`。
