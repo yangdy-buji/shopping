@@ -39,6 +39,7 @@ import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipFromDto;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
+import com.yuanyuan.inventory.api.WarehouseAdminApi.WarehouseView;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.trade.api.TradeInternalApi;
@@ -224,48 +225,59 @@ class AftersaleViews {
                         || AftersaleStatus.WAIT_SELLER_RECEIVE.name().equals(o.status));
     }
 
-    /** 退货收件地址：仓库登记的发货地址，没登记时用仓库地址（无联系人与电话）；都取不到为空，不影响详情。 */
+    /**
+     * 退货收件地址：仓库登记的发货地址，没登记时用仓库地址（无联系人与电话）；都取不到为空，不影响详情。
+     * 先用不抛异常的仓库列表确认仓库属于该商家，再查发货地址：getShipFrom 对非本商家仓库抛业务异常，
+     * 在详情的只读事务里会把整个事务标成只能回滚。
+     */
     ReturnAddressView returnAddress(long sellerId, long warehouseId) {
+        WarehouseAdminApi w = warehouses.getIfAvailable();
+        if (w == null) {
+            return null;
+        }
+        Optional<WarehouseView> wh;
         try {
-            SellerFulfillmentApi f = fulfillment.getIfAvailable();
-            Optional<ShipFromDto> from = f == null ? Optional.empty() : f.getShipFrom(sellerId, warehouseId);
-            if (from.isPresent()) {
-                ShipFromDto a = from.get();
-                String name = a.name() != null && !a.name().isBlank() ? a.name() : a.company();
-                return new ReturnAddressView(
-                        name,
-                        a.phone(),
-                        a.country(),
-                        a.state(),
-                        a.city(),
-                        a.district(),
-                        a.regionCode(),
-                        a.street1(),
-                        a.street2(),
-                        a.zip());
-            }
-            WarehouseAdminApi w = warehouses.getIfAvailable();
-            if (w == null) {
-                return null;
-            }
-            return w.listWarehouses(sellerId).stream()
-                    .filter(v -> v.id() == warehouseId && v.address() != null)
-                    .findFirst()
-                    .map(v -> new ReturnAddressView(
-                            v.name(),
-                            null,
-                            v.address().country(),
-                            v.address().state(),
-                            v.address().city(),
-                            v.address().district(),
-                            v.address().regionCode(),
-                            v.address().line1(),
-                            v.address().line2(),
-                            v.address().postalCode()))
-                    .orElse(null);
+            wh = w.listWarehouses(sellerId).stream()
+                    .filter(v -> v.id() == warehouseId)
+                    .findFirst();
         } catch (RuntimeException e) {
             return null;
         }
+        if (wh.isEmpty()) {
+            return null;
+        }
+        SellerFulfillmentApi f = fulfillment.getIfAvailable();
+        Optional<ShipFromDto> from = f == null ? Optional.empty() : f.getShipFrom(sellerId, warehouseId);
+        if (from.isPresent()) {
+            ShipFromDto a = from.get();
+            String name = a.name() != null && !a.name().isBlank() ? a.name() : a.company();
+            return new ReturnAddressView(
+                    name,
+                    a.phone(),
+                    a.country(),
+                    a.state(),
+                    a.city(),
+                    a.district(),
+                    a.regionCode(),
+                    a.street1(),
+                    a.street2(),
+                    a.zip());
+        }
+        WarehouseView v = wh.get();
+        if (v.address() == null) {
+            return null;
+        }
+        return new ReturnAddressView(
+                v.name(),
+                null,
+                v.address().country(),
+                v.address().state(),
+                v.address().city(),
+                v.address().district(),
+                v.address().regionCode(),
+                v.address().line1(),
+                v.address().line2(),
+                v.address().postalCode());
     }
 
     static AftersaleGiftView gift(GiftRow g) {
