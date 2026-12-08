@@ -935,5 +935,8 @@
   "定时任务：重投事件死信": "Scheduled jobs: requeue dead-letter event",
   "页面出错了": "Something went wrong on this page",
   "这个页面出错了，其他页面不受影响。可以刷新重试；一直出现请把下面的信息发给技术同事。": "This page ran into an error; other pages still work. Reload to try again. If it keeps happening, send the details below to the engineering team.",
-  "刷新页面": "Reload page"
+  "刷新页面": "Reload page",
+  "图标": "Icon",
+  "编辑前台类目": "Edit storefront category",
+  "方形图片，建议 120×120；买家站与小程序的类目入口显示": "Square image, 120×120 recommended; shown on category entries in the storefront and mini program"
 }

@@ -317,6 +317,8 @@ export const catalogApi = {
   updateBrand: (id: string, body: S["SaveBrandRequest"]) => request<void>(`${C}/brands/${id}`, { method: "PUT", body }),
   frontendCategories: () => request<FrontendCategoryItem[]>(`${C}/frontend-categories`),
   createFrontend: (body: S["SaveFrontendCategoryRequest"]) => request<IdResponse>(`${C}/frontend-categories`, { method: "POST", body }),
+  updateFrontend: (id: string, body: S["SaveFrontendCategoryRequest"]) =>
+    request<void>(`${C}/frontend-categories/${id}`, { method: "PUT", body }),
   bindFrontend: (id: string, categoryIds: string[]) =>
     request<void>(`${C}/frontend-categories/${id}/bindings`, { method: "PUT", body: { categoryIds } }),
 };
