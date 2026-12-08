@@ -347,7 +347,8 @@ class AftersaleFlow {
                     MessageText.variant(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "item", l.itemId()));
         }
         Money amount = l.amount() != null ? l.amount() : RefundMath.quantityCap(lf, q);
-        if (it.itemType() == ItemType.GIFT) {
+        // 赠品不退款；补发（换同款）金额为 0（07-售后“补发”：申请金额为 0，无货转退款时再按件上限改写）
+        if (it.itemType() == ItemType.GIFT || type == AftersaleType.RESHIP) {
             amount = Money.zero(SiteContext.currency());
         }
         String v = RefundMath.lineViolation(lf, q, amount);

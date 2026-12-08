@@ -1022,7 +1022,8 @@ def _reship_ship(b: Baseline, no: str) -> str:
 def r09(b: Baseline):
     """已签收订单两行：A 行质量问题（DEFECTIVE）申请补发 → 政策外转客服审核 → 同意（无需寄回）→ 补发中 → 补发包裹出库 → 已补发；
     B 行少件（MISSING_ITEM）申请补发 → 政策内自动同意进补发中。补发金额 0、不退款；库存按售后单号扣减（RESHIP_DEDUCT）；
-    买家售后详情与订单页的链接都能打开（无死链）。设计 07-售后 §补发、“换货：一期换同款用补发”。"""
+    补发申请金额为 0；买家售后详情、订单详情与售后列表的站内链接都能打开（无死链，scripts/baseline/links.mjs），补发单不显示退款金额。
+    设计 07-售后 §补发、“换货：一期换同款用补发”。"""
     parent, order = delivered(b, "r09")
     c = b.buyers["dlv"]["client"]
     ia, ib = b.item_of(order, b.a), b.item_of(order, b.b)
@@ -1069,6 +1070,20 @@ def r09(b: Baseline):
             _reship_ship(b, no2)
             b.wait(lambda: b.as_full(no2)["status"] == "RESHIPPED", 120, "少件已补发", interval=3)
             b.ok("少件补发出库后 RESHIPPED", b.as_full(no2)["status"] == "RESHIPPED", b.as_full(no2)["status"], "RESHIPPED")
+    amt = b.scalar(f"SELECT apply_amount FROM aftersale_order WHERE aftersale_no = '{b.q(no)}'")
+    b.ok("补发申请金额为 0（07-售后：补发金额为 0）", d(amt) == Decimal("0"), amt, "0")
+
+    # 买家站页面：售后详情、订单详情、售后列表上的站内链接逐个打开；补发单不显示退款金额与退款去向（iteration-5 #870）
+    pages = [f"/returns/{x}" for x in (no, no2) if x] + [f"/orders/{order}", "/returns"]
+    env = {**os.environ, "BL_BASE": b.buyer_url, "BL_MAILPIT": b.mailpit, "BL_EMAIL": b.buyers["dlv"]["email"],
+           "BL_PAGES": ",".join(pages), "BL_DUMP": "1"}
+    out = subprocess.run(["node", str(demo3.REPO / "scripts" / "baseline" / "links.mjs")], capture_output=True, text=True,
+                         timeout=600, check=False, env=env)
+    lines = (out.stdout + out.stderr).strip().splitlines()
+    print("  " + "\n  ".join(l for l in lines if not l.startswith("  ok"))[-3000:])
+    b.ok("售后详情、订单详情与售后列表的站内链接都能打开（无死链）", out.returncode == 0, lines[-1] if lines else out.returncode, "死链 0")
+    detail = next((l for l in lines if "Replacement" in l and "History" in l), "")
+    b.ok("补发详情不显示退款金额与退款去向", bool(detail) and "Refund to" not in detail and " Refund |" not in detail, detail[:160] or "未取到正文")
 
 
 # ====================================================================== 编排
