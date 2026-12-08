@@ -8,6 +8,8 @@ IMAGE=${1:?usage: check-image-plugins.sh <image>}
 expected=()
 for pom in plugins/*/pom.xml scenes/*/pom.xml; do
   [ -f "$pom" ] || continue
+  # 只看包模块（有 bmf BusinessPlugin 服务登记，与 collect-plugins.sh 同口径）；接入包公共库 shop-plugin-kit 不是包（#843）
+  [ -f "$(dirname "$pom")/src/main/resources/META-INF/services/com.yuanyuan.bmf.plugin.BusinessPlugin" ] || continue
   code=$(sed -n 's:.*<plugin.code>\(.*\)</plugin.code>.*:\1:p' "$pom" | head -n 1)
   [ -n "$code" ] || { echo "check-image-plugins: $pom 没有 plugin.code" >&2; exit 1; }
   expected+=("$code")
