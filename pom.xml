@@ -100,7 +100,7 @@
     <!-- B2B 站点快照按站点契约校验（Jackson 3） -->
     <json-schema-validator.version>3.0.6</json-schema-validator.version>
     <!-- 商品图文 HTML 白名单净化 -->
-    <jsoup.version>1.23.2</jsoup.version>
+    <jsoup.version>1.24.1</jsoup.version>
     <!-- 发品协议：Description（Markdown）渲染为 HTML 后再经 jsoup 白名单净化 -->
     <commonmark.version>0.31.0</commonmark.version>
     <!-- 发品协议抓图：ImageIO 的 WebP 解码插件 -->
