@@ -27,7 +27,7 @@
 
 **交易**
 - （已修 #830）自动完成暂停标记与原因表并发失配：`OrderCompletionService.java:100-150`，入口先 `lockOrder`。
-- 改地址重算运费把赠品算进去：`AddressChangePlanner.java:271-345`（改金额结果，要补用例并回写设计）。
+- （已修 #844）改地址重算运费把赠品算进去：`AddressChangePlanner.java:271-345`（改金额结果，要补用例并回写设计）。
 - 实付 0 的子单任一退款即整单关闭（待核实）：`OrderProgressMapper.java:228-233`。
 - 监听事务内调税务渠道 / 嵌套 REQUIRES_NEW：`OrderFollowUpListener.java:96`、`OrderTaxReverseListener.java:64`、`DisputeTaxReverseListener.java:89`。
 - （部分已修 #841：跨模块读已挪到锁库存之前；时段续期依赖付款时限、逐行写改批量收益有限，不做）落单拿库存锁后仍做跨模块读与逐行写：`OrderPlacementService.java:239` 之后。
