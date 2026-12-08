@@ -118,6 +118,9 @@ class TaxPromotionIntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate txTemplate;
+
     static TaxLine line(String ref, int qty, String amount) {
         return new TaxLine(ref, Quantity.of(qty), Money.usd(amount), null, "txcd_99999999");
     }
@@ -252,6 +255,20 @@ class TaxPromotionIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isEqualTo(1L);
+    }
+
+    /** 调用方事务回滚时，已在 Stripe 建好的税务交易的本地记录仍在（单独提交，变更 iteration-5 #846）。 */
+    @Test
+    @Order(4)
+    void commitRecordSurvivesTheCallersRollback() {
+        txTemplate.executeWithoutResult(status -> {
+            tax.commit("taxcalc_mock_rb", "S150");
+            status.setRollbackOnly();
+        });
+        assertThat(jdbc.sql("SELECT status FROM tax_transaction WHERE calculation_id = 'taxcalc_mock_rb'")
+                        .query(String.class)
+                        .single())
+                .isEqualTo("COMMITTED");
     }
 
     @Test

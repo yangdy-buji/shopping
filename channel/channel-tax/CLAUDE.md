@@ -90,3 +90,6 @@
 ## C3-4c（cn-#39）
 - `InvoiceChannelApi` 只给 invoice 模块用（ArchUnit「开票渠道只给 invoice 模块用」）；channel-tax 的调用方为 trade（税务计价）与 invoice（电子发票）。
 - 发布基线 F07 修复（iteration-4 #410）：`adjust` 重新提交新计算的 reference 为“子单号-改地址单号”（`recommitReference`；`commit(calculationId, orderNo, reference)`），Stripe 要求 reference 全局唯一；`reverse` 与 `adjust` 的 `tax_reversal` PENDING / COMPLETED（及原交易 REVERSED）经 `TransactionTemplate`（REQUIRES_NEW，`setTransactionManager`）单独提交，需要的行在内层读出（外层可重复读看不到内层提交）
+
+## 全局 review 中优先级（变更 iteration-5 #846）
+- `commit` 的 tax_transaction PENDING 与 COMMITTED 经 `inOwnTx`（REQUIRES_NEW）单独提交，与 reverse / adjust 一致；调用方（交易的税务监听已不持事务）回滚不丢已在 Stripe 建好的交易。测试 app `TaxPromotionIntegrationTest#commitRecordSurvivesTheCallersRollback`

@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.order;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.event.ListenerExecutors;
 import com.yuanyuan.events.trade.CartItemRemoved;
 import com.yuanyuan.events.trade.OrderCreated;
 import com.yuanyuan.events.trade.OrderPaid;
@@ -17,7 +18,9 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * 交易订阅自身事件的后续动作（失败经事件发布登记重试，不阻塞主流程）：
@@ -76,14 +79,13 @@ class OrderFollowUpListener {
         }
     }
 
-    @ApplicationModuleListener
+    // 调税务渠道（外部 HTTP）：不包在监听事务里、走慢监听通道；幂等靠渠道层按 calculationId（变更 iteration-5 #846），不写消费记录
+    @Async(ListenerExecutors.SLOW)
+    @TransactionalEventListener
     void on(OrderPaid e) {
         if (e.taxEstimated()) {
             // 登记幂等（INSERT IGNORE），不需要消费记录
             taxRecalc.enroll(e.bizNo());
-            return;
-        }
-        if (!guard.firstTime(e.eventId(), "trade.taxCommit")) {
             return;
         }
         Set<String> calculations = new LinkedHashSet<>();

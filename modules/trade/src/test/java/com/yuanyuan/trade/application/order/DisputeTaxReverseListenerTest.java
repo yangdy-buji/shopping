@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.Money;
-import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.pricing.core.DisputeSplit;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
@@ -30,16 +29,14 @@ import org.mockito.ArgumentCaptor;
 /** 拒付税务冲回从结案监听拆出（变更 iteration-4 #47 修订）：按剩余额冲回，渠道失败只重试本监听。 */
 class DisputeTaxReverseListenerTest {
 
-    final ConsumedEventGuard guard = mock(ConsumedEventGuard.class);
     final OrderLines orders = mock(OrderLines.class);
     final DisputeShares shares = mock(DisputeShares.class);
     final TaxProvider tax = mock(TaxProvider.class);
     final DisputeTaxReverseListener listener =
-            new DisputeTaxReverseListener(guard, orders, shares, tax, mock(TaxRecalcMapper.class));
+            new DisputeTaxReverseListener(orders, shares, tax, mock(TaxRecalcMapper.class));
 
     @BeforeEach
     void setUp() {
-        when(guard.firstTime(anyString(), anyString())).thenReturn(true);
         TradeOrderRow o = new TradeOrderRow();
         o.orderNo = "S1";
         o.parentOrderNo = "P1";

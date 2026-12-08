@@ -250,10 +250,13 @@ public class TaxProviderService implements TaxProvider {
             throw new IllegalArgumentException("calculationId is required (estimated orders are re-quoted first)");
         }
         TaxEngine client = stripe.orElseThrow(TaxProviderService::unavailable);
-        transactions.insertPending(
-                ids.nextId(), calculationId, orderNo, PROVIDER_STRIPE, SiteContext.currencyCode(), now());
-        TaxTransactionRow row =
-                transactions.selectOne(new QueryWrapper<TaxTransactionRow>().eq("calculation_id", calculationId));
+        // 本地记录单独提交（与 reverse 同一做法，变更 iteration-5 #846）：调用方之后的步骤失败回滚时，已在 Stripe 建好的交易不丢，
+        // 否则 24 小时后幂等键过期，重放会因 reference 重复永远失败
+        TaxTransactionRow row = inOwnTx(() -> {
+            transactions.insertPending(
+                    ids.nextId(), calculationId, orderNo, PROVIDER_STRIPE, SiteContext.currencyCode(), now());
+            return transactions.selectOne(new QueryWrapper<TaxTransactionRow>().eq("calculation_id", calculationId));
+        });
         if (COMMITTED.equals(row.status)) {
             if (!orderNo.equals(row.orderNo)) {
                 log.warn(
@@ -287,14 +290,15 @@ public class TaxProviderService implements TaxProvider {
                     .put("amount", l.amount().toPlainString())
                     .put("amountTax", l.amountTax().toPlainString());
         }
-        int updated = transactions.markCommitted(
+        String linesJson = json.writeValueAsString(lines);
+        int updated = inOwnTx(() -> transactions.markCommitted(
                 row.id,
                 row.version,
                 txn.id(),
-                json.writeValueAsString(lines),
+                linesJson,
                 txn.shippingAmount().amount(),
                 txn.shippingTax().amount(),
-                now());
+                now()));
         if (updated == 0) {
             log.info("tax transaction committed concurrently: calculation={}", calculationId);
         }
