@@ -42,7 +42,7 @@
 - （已修 #825）日对账只捕获 BizException，前一渠道失败后面不跑：`ReconcileJob.java:62-74`。
 
 **履约 / 库存**
-- `cancelWorkOrders` 遇合并回收工单必冲突（当前无调用方）：`ServiceAppointmentService.java:136-146`。
+- （已修 #849）`cancelWorkOrders` 遇合并回收工单必冲突（当前无调用方）：`ServiceAppointmentService.java:136-146`。
 - （已修 #835）服务预约按 UTC 判「今天」：`ServiceAppointmentService.java:813, 1053`、`WorkOrders.java:541, 679`、`ServiceSlots.java:132`。
 - 资质扫描与停派是无上限大事务：`ServiceAppointmentService.java:1051-1082`。
 - 快递鸟把限流 / 配置故障判成终态：`KdniaoShippingProvider.java:293-302, 393-399`（终态码待对手册）。
