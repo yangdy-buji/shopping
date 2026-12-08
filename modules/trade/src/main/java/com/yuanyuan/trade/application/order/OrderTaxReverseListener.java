@@ -3,7 +3,7 @@ package com.yuanyuan.trade.application.order;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.Money;
-import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.event.ListenerExecutors;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.RefundSplitBrief;
@@ -19,8 +19,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * 售后退款的税务冲回（专题“价格与金额一致性”§5.6“税务”）：按 AftersaleRefunded 的拆分，每行提交“应税金额（行原价与优惠拆分之和）+ 税额（TAX 拆分）”，
@@ -32,22 +33,22 @@ class OrderTaxReverseListener {
 
     private static final Logger log = LoggerFactory.getLogger(OrderTaxReverseListener.class);
 
-    private final ConsumedEventGuard guard;
     private final OrderLines orders;
     private final TaxRecalcMapper recalc;
     private final TaxProvider tax;
 
-    OrderTaxReverseListener(ConsumedEventGuard guard, OrderLines orders, TaxRecalcMapper recalc, TaxProvider tax) {
-        this.guard = guard;
+    OrderTaxReverseListener(OrderLines orders, TaxRecalcMapper recalc, TaxProvider tax) {
         this.orders = orders;
         this.recalc = recalc;
         this.tax = tax;
     }
 
-    @ApplicationModuleListener
+    // 调税务渠道（外部 HTTP）：不包在监听事务里、走慢监听通道；幂等靠渠道层按退款单号（变更 iteration-5 #846），不写消费记录
+    @Async(ListenerExecutors.SLOW)
+    @TransactionalEventListener
     void on(AftersaleRefunded e) {
         List<TaxProvider.TaxReverseLine> lines = lines(e, orders.itemsOf(e.orderNo()));
-        if (lines.isEmpty() || !guard.firstTime(e.eventId(), "trade.taxReverse")) {
+        if (lines.isEmpty()) {
             return;
         }
         TradeOrderRow o = orders.requireOrder(e.orderNo());

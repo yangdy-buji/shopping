@@ -291,3 +291,8 @@
 ## 全局 review 中优先级（变更 iteration-5 #841）
 - `OrderPlacementService.place`：品牌卡片（`brands`）、扩展属性定义、条款版本在预占资源之前读，库存行锁持有期间不再跨模块查库；送装时段续期仍在锁库存之后（依赖付款时限）
 - 小程序对接（C5-3，cn-#56）：`BuyerOrderApi.counts(userId)` → `OrderCounts(waitPay, waitShip, shipped, completed, aftersale)`（default 为全 0）；`BuyerOrderService.counts` 一次按状态分组计数加一次售后计数，售后条件与页签 AFTERSALE 共用 `aftersaleOnly`。
+
+## 全局 review 中优先级（变更 iteration-5 #844–#846）
+- 改地址运费不计赠品（`AddressChangePlanner.freightItems` / `giftOnly`，测试 `AddressChangeFreightItemsTest`）
+- 实付 0 的子单退款关单按件（`OrderAftersaleListener.zeroPayStillOpen`，测试 `ZeroPayRefundCloseTest`）
+- 税务监听（`OrderFollowUpListener.on(OrderPaid)`、`OrderTaxReverseListener`、`DisputeTaxReverseListener`）改为 `@Async(ListenerExecutors.SLOW)` + `@TransactionalEventListener`：不持事务调渠道、不写消费记录，幂等靠 channel-tax

@@ -2,7 +2,7 @@ package com.yuanyuan.trade.application.order;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.channel.tax.api.TaxProvider;
-import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.event.ListenerExecutors;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.pricing.core.DisputeSplit;
 import com.yuanyuan.trade.domain.DisputeTaxLines;
@@ -15,8 +15,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * 拒付败诉的税务冲回（变更 iteration-4 #47 修订）：从 {@link OrderDisputeListener} 拆出。
@@ -33,30 +34,23 @@ class DisputeTaxReverseListener {
 
     private static final Logger log = LoggerFactory.getLogger(DisputeTaxReverseListener.class);
 
-    private final ConsumedEventGuard guard;
     private final OrderLines orders;
     private final DisputeShares shares;
     private final TaxProvider tax;
     private final TaxRecalcMapper recalc;
 
-    DisputeTaxReverseListener(
-            ConsumedEventGuard guard,
-            OrderLines orders,
-            DisputeShares shares,
-            TaxProvider tax,
-            TaxRecalcMapper recalc) {
-        this.guard = guard;
+    DisputeTaxReverseListener(OrderLines orders, DisputeShares shares, TaxProvider tax, TaxRecalcMapper recalc) {
         this.orders = orders;
         this.shares = shares;
         this.tax = tax;
         this.recalc = recalc;
     }
 
-    @ApplicationModuleListener
+    // 调税务渠道（外部 HTTP）：不包在监听事务里、走慢监听通道；幂等靠渠道层按“拒付号-序号”（变更 iteration-5 #846），不写消费记录
+    @Async(ListenerExecutors.SLOW)
+    @TransactionalEventListener
     void on(DisputeClosed e) {
-        if (!DisputeLossCloser.loss(e.outcome())
-                || e.parentOrderNo() == null
-                || !guard.firstTime(e.eventId(), "trade.disputeTaxReverse")) {
+        if (!DisputeLossCloser.loss(e.outcome()) || e.parentOrderNo() == null) {
             return;
         }
         List<TradeOrderRow> subs = orders.ordersOf(e.parentOrderNo()).stream()
