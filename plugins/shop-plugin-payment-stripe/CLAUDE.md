@@ -16,7 +16,7 @@
 - 不打指标、不建线程；日志只记 code 与 request id。
 
 ## 依赖
-provided：shop-spi-payment、bmf、spring-context、slf4j-api。私有（`privateArtifacts`，进 `lib/`）：stripe-java、gson、error_prone_annotations、jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）——改依赖后以 `dependency:tree` 核对，漏列只有 app 的 `com.yuanyuan.spi.payment` 测试（从 zip 加载）查得出。
+provided：shop-spi-payment、bmf、spring-context、slf4j-api。私有（`privateArtifacts`，进 `lib/`）：stripe-java、gson、error_prone_annotations、jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）、shop-plugin-kit（接入包公共库，#843）——改依赖后以 `dependency:tree` 核对，漏列只有 app 的 `com.yuanyuan.spi.payment` 测试（从 zip 加载）查得出。
 
 ## 测试
 `StripePaymentProviderTckTest`（支付 TCK）、`StripeJsonTest`（样本与断言同平台）、`StripePluginStubTest`。线格式与旧实现逐项相同曾由 app `StripePaymentWireParityTest` 核对（M5；MC 删除旧实现时一并删除）；从 zip 加载的端到端：app `PaymentFlowIntegrationTest`、`com.yuanyuan.spi.payment.*`。

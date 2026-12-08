@@ -6,7 +6,10 @@ import com.yuanyuan.bmf.plugin.BusinessPlugin;
 import com.yuanyuan.spi.CapabilityProvider;
 import com.yuanyuan.spi.ProviderDescriptor;
 import com.yuanyuan.spi.SpiContract;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -19,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * TCK 的各项检查（平台 SPI 计划 R5，变更 platform-spi #232–#236）。每项返回违规说明，空表示通过；{@link PackageTck} 逐项断言。
@@ -46,6 +50,13 @@ public final class PackageChecks {
 
     private static final Set<String> ALLOWED_PLATFORM_CLASSES =
             Set.of("com.yuanyuan.common.Money", "com.yuanyuan.common.Quantity");
+
+    /**
+     * 随包私有的支持库（变更 iteration-5 #843）：包名前缀 → 包 {@code lib/} 里 jar 文件名前缀。这些类不在共享白名单里，运行时由包自己的
+     * 类加载器从 {@code lib/} 加载，所以包引用它们时 {@code lib/} 里必须带着这个 jar（写成 provided 或漏列 privateArtifacts 会在运行时
+     * {@code NoClassDefFoundError}）。与 {@link #ALLOWED_PLATFORM_PREFIXES}（从平台共享）是两回事。
+     */
+    static final Map<String, String> BUNDLED_LIBRARIES = Map.of("com.yuanyuan.pluginkit.", "shop-plugin-kit-");
 
     private static final List<String> FORBIDDEN_SPI_PREFIXES =
             List.of("com.yuanyuan.spi.runtime.", "com.yuanyuan.spi.tck.");
@@ -123,20 +134,47 @@ public final class PackageChecks {
 
     /**
      * 依赖：包的类只能用 JDK、第三方库、契约（{@code com.yuanyuan.spi}，运行时与 TCK 除外）、{@code Money}、{@code Quantity}、
-     * {@code com.yuanyuan.common.model}、bmf 与自己包根下的类；不能用平台其他类与别的包。
+     * {@code com.yuanyuan.common.model}、bmf、自己包根下的类与 {@code lib/} 里带着的支持库（{@link #BUNDLED_LIBRARIES}）；不能用平台其他类与别的包。
      */
     public static List<String> dependencies(PackageUnderTest pkg) {
         Set<String> out = new LinkedHashSet<>();
+        Set<String> bundled = bundledLibraries(pkg.packageDir());
         for (JavaClass c : pkg.classes()) {
             String ownRoot = packageRoot(c.getName());
             for (Dependency d : c.getDirectDependenciesFromSelf()) {
                 String target = d.getTargetClass().getBaseComponentType().getName();
-                if (!allowedTarget(target, ownRoot)) {
-                    out.add(c.getName() + " depends on " + target + " (" + d.getDescription() + ")");
+                if (!allowedTarget(target, ownRoot, bundled)) {
+                    String hint = BUNDLED_LIBRARIES.keySet().stream().anyMatch(target::startsWith)
+                            ? " (support library must be bundled: a normal dependency listed in privateArtifacts, so lib/"
+                                    + " contains its jar)"
+                            : "";
+                    out.add(c.getName() + " depends on " + target + " (" + d.getDescription() + ")" + hint);
                 }
             }
         }
         return List.copyOf(out);
+    }
+
+    /** 包 {@code lib/} 里带着的支持库（{@link #BUNDLED_LIBRARIES} 的包名前缀）；没有产物目录（单元测试夹具）时为空。 */
+    static Set<String> bundledLibraries(Path packageDir) {
+        if (packageDir == null || !Files.isDirectory(packageDir.resolve("lib"))) {
+            return Set.of();
+        }
+        Set<String> jars = new TreeSet<>();
+        try (Stream<Path> files = Files.list(packageDir.resolve("lib"))) {
+            files.map(f -> f.getFileName().toString())
+                    .filter(n -> n.endsWith(".jar"))
+                    .forEach(jars::add);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        Set<String> out = new TreeSet<>();
+        BUNDLED_LIBRARIES.forEach((pkgPrefix, jarPrefix) -> {
+            if (jars.stream().anyMatch(n -> n.startsWith(jarPrefix))) {
+                out.add(pkgPrefix);
+            }
+        });
+        return out;
     }
 
     /** 描述：能取到、名称非空、两次取值一致；同一契约下提供方 code 唯一。 */
@@ -318,10 +356,18 @@ public final class PackageChecks {
     }
 
     static boolean allowedTarget(String target, String ownRoot) {
+        return allowedTarget(target, ownRoot, Set.of());
+    }
+
+    /** bundled：包 {@code lib/} 里带着的支持库包名前缀（{@link #bundledLibraries}）。 */
+    static boolean allowedTarget(String target, String ownRoot, Set<String> bundled) {
         if (!target.startsWith("com.yuanyuan.")) {
             return true;
         }
         if (ownRoot != null && target.startsWith(ownRoot)) {
+            return true;
+        }
+        if (bundled.stream().anyMatch(target::startsWith)) {
             return true;
         }
         if (FORBIDDEN_SPI_PREFIXES.stream().anyMatch(target::startsWith)) {

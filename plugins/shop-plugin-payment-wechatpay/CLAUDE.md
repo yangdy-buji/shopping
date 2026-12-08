@@ -20,7 +20,7 @@
 - 日志只记状态码与错误码，不记请求 / 应答体（含 openid）。
 
 ## 依赖
-provided：shop-spi-payment、bmf、spring-context、slf4j-api。私有：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）。
+provided：shop-spi-payment、bmf、spring-context、slf4j-api。私有：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）、shop-plugin-kit（接入包公共库，#843）。
 
 ## 测试
 `WechatPayPaymentProviderTckTest`（支付 TCK，`idempotencyKey` 读请求体、`hasConfirmStep()=false`）；`WechatPayFlowTest`（进程内签名桩 `StubWechatPay`：请求签名、应答验签与伪造、JSAPI paySign、Native、只收人民币、路径注入、先查后关、退款带原总额、余额不足可重试、回调解密与拒收、跨北京日账单、出账时间、哈希不符）。密钥一律测试时生成（`TestKeys`），不入库 PEM。app `CnSiteIntegrationTest#wechatPayCallbacksAreVerifiedDecryptedAndInboxedOnce` 从正式产物 zip 加载本包走回调全链路。

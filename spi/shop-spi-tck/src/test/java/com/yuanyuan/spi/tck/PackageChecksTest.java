@@ -12,8 +12,12 @@ import com.yuanyuan.plugin.tckgood.ProbeProvider;
 import com.yuanyuan.spi.CapabilityProvider;
 import com.yuanyuan.spi.tckfixture.FixtureSpecs;
 import fixture.tck.Misplaced;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** 每项检查对合规夹具通过、对故意违规的夹具失败（平台 SPI 计划 R5 验收）。 */
 class PackageChecksTest {
@@ -144,6 +148,30 @@ class PackageChecksTest {
         assertThat(PackageChecks.allowedTarget("com.yuanyuan.bmf.plugin.BusinessPlugin", null))
                 .isTrue();
         assertThat(PackageChecks.allowedTarget("com.stripe.Stripe", null)).isTrue();
+    }
+
+    @Test
+    void supportLibraryIsAllowedOnlyWhenBundledInLib(@TempDir Path dir) throws Exception {
+        String kit = "com.yuanyuan.pluginkit.PluginSettings";
+        // 没有产物目录、没有 lib/、lib/ 里没带公共库：都不放行（写成 provided 或漏列 privateArtifacts）
+        assertThat(PackageChecks.bundledLibraries(null)).isEmpty();
+        assertThat(PackageChecks.bundledLibraries(dir)).isEmpty();
+        Files.createDirectories(dir.resolve("lib"));
+        Files.writeString(dir.resolve("lib/jackson-core-3.0.0.jar"), "");
+        assertThat(PackageChecks.bundledLibraries(dir)).isEmpty();
+        assertThat(PackageChecks.allowedTarget(kit, "com.yuanyuan.plugin.mine.", PackageChecks.bundledLibraries(dir)))
+                .isFalse();
+
+        Files.writeString(dir.resolve("lib/shop-plugin-kit-0.1.0-SNAPSHOT.jar"), "");
+        assertThat(PackageChecks.bundledLibraries(dir)).containsExactly("com.yuanyuan.pluginkit.");
+        assertThat(PackageChecks.allowedTarget(kit, "com.yuanyuan.plugin.mine.", PackageChecks.bundledLibraries(dir)))
+                .isTrue();
+        // 带着公共库也不放行平台其他类
+        assertThat(PackageChecks.allowedTarget(
+                        "com.yuanyuan.common.BizException",
+                        "com.yuanyuan.plugin.mine.",
+                        Set.of("com.yuanyuan.pluginkit.")))
+                .isFalse();
     }
 
     @Test

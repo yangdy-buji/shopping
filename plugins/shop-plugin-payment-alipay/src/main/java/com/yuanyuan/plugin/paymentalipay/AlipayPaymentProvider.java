@@ -1,6 +1,8 @@
 package com.yuanyuan.plugin.paymentalipay;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.pluginkit.PluginSettings;
+import com.yuanyuan.pluginkit.PluginText;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -168,34 +170,17 @@ public final class AlipayPaymentProvider implements PaymentProvider {
     // ---------------------------------------------------------------- 配置
 
     static boolean configured(CallContext ctx) {
-        return Stream.of("app-id", "notify-url").allMatch(k -> present(ctx.setting(k)))
+        return Stream.of("app-id", "notify-url").allMatch(k -> PluginSettings.present(ctx.setting(k)))
                 && Stream.of("appPrivateKey", "alipayPublicKey")
-                        .allMatch(k -> present(ctx.credentials().get(k)));
-    }
-
-    private static boolean present(Optional<String> v) {
-        return v.filter(s -> !s.isBlank()).isPresent();
-    }
-
-    private static String required(CallContext ctx, String key) {
-        return ctx.setting(key)
-                .filter(s -> !s.isBlank())
-                .orElseThrow(() -> SpiException.authFailed("alipay setting missing: " + key));
+                        .allMatch(k -> PluginSettings.present(ctx.credentials().get(k)));
     }
 
     static String gateway(CallContext ctx) {
         return ctx.setting("gateway-url").filter(s -> !s.isBlank()).orElse(DEFAULT_GATEWAY);
     }
 
-    static long longSetting(CallContext ctx, String key, long fallback) {
-        return ctx.setting(key)
-                .filter(s -> !s.isBlank())
-                .map(s -> Long.parseLong(s.trim()))
-                .orElse(fallback);
-    }
-
     private HttpClient http(CallContext ctx) {
-        long connect = longSetting(ctx, "connect-timeout-ms", 3000);
+        long connect = PluginSettings.longValue(ctx, "connect-timeout-ms", 3000);
         return clients.computeIfAbsent(
                 connect,
                 c -> HttpClient.newBuilder()
@@ -228,7 +213,7 @@ public final class AlipayPaymentProvider implements PaymentProvider {
     /** 公共参数加业务参数并签名（timestamp 按北京时间）。 */
     static Map<String, String> signed(CallContext ctx, String method, Map<String, String> extra, ObjectNode biz) {
         Map<String, String> p = new LinkedHashMap<>();
-        p.put("app_id", required(ctx, "app-id"));
+        p.put("app_id", PluginSettings.required(ctx, "app-id", "alipay"));
         p.put("method", method);
         p.put("format", "JSON");
         p.put("charset", "utf-8");
@@ -258,7 +243,7 @@ public final class AlipayPaymentProvider implements PaymentProvider {
         ctx.checkDeadline();
         String form = AlipayCrypto.form(signed(ctx, method, Map.of(), biz));
         HttpRequest req = HttpRequest.newBuilder(URI.create(gateway(ctx) + "?charset=utf-8"))
-                .timeout(Duration.ofMillis(longSetting(ctx, "read-timeout-ms", 10000)))
+                .timeout(Duration.ofMillis(PluginSettings.longValue(ctx, "read-timeout-ms", 10000)))
                 .header("Content-Type", "application/x-www-form-urlencoded;charset=utf-8")
                 .header("Accept", "application/json")
                 .header("User-Agent", "shop-plugin-payment-alipay")
@@ -387,13 +372,6 @@ public final class AlipayPaymentProvider implements PaymentProvider {
         return Money.of(new BigDecimal(text.trim()), CNY);
     }
 
-    private static String limit(String s, int codePoints) {
-        if (s == null) {
-            return null;
-        }
-        return s.codePointCount(0, s.length()) <= codePoints ? s : s.substring(0, s.offsetByCodePoints(0, codePoints));
-    }
-
     static Instant beijing(String text, Instant fallback) {
         if (text == null || text.isBlank()) {
             return fallback;
@@ -449,15 +427,16 @@ public final class AlipayPaymentProvider implements PaymentProvider {
             ObjectNode biz = JSON.createObjectNode();
             biz.put("out_trade_no", outTradeNo);
             biz.put("total_amount", yuanText(req.amount()));
-            biz.put("subject", limit(subject(ctx, req), 256));
+            biz.put("subject", PluginText.limitCodePoints(subject(ctx, req), 256));
             biz.put("product_code", wap ? "QUICK_WAP_WAY" : "FAST_INSTANT_TRADE_PAY");
-            Instant expire =
-                    ctx.clock().instant().plus(Duration.ofMinutes(longSetting(ctx, "time-expire-minutes", 30)));
+            Instant expire = ctx.clock()
+                    .instant()
+                    .plus(Duration.ofMinutes(PluginSettings.longValue(ctx, "time-expire-minutes", 30)));
             biz.put(
                     "time_expire",
                     LocalDateTime.ofInstant(expire, AlipayBill.BEIJING).format(TIME));
             Map<String, String> extra = new LinkedHashMap<>();
-            extra.put("notify_url", required(ctx, "notify-url"));
+            extra.put("notify_url", PluginSettings.required(ctx, "notify-url", "alipay"));
             String ret = returnUrl(ctx, req.transferGroup());
             if (ret != null) {
                 extra.put("return_url", ret);
@@ -581,7 +560,7 @@ public final class AlipayPaymentProvider implements PaymentProvider {
             biz.put("refund_amount", yuanText(req.amount()));
             biz.put("out_request_no", outRequestNo);
             if (req.reason() != null && !req.reason().isBlank()) {
-                biz.put("refund_reason", limit(req.reason(), 256));
+                biz.put("refund_reason", PluginText.limitCodePoints(req.reason(), 256));
             }
             Reply r = call(ctx, "alipay.trade.refund", biz);
             if (!r.ok()) {
@@ -743,7 +722,7 @@ public final class AlipayPaymentProvider implements PaymentProvider {
             HttpRequest req;
             try {
                 req = HttpRequest.newBuilder(URI.create(url))
-                        .timeout(Duration.ofMillis(longSetting(ctx, "read-timeout-ms", 10000)))
+                        .timeout(Duration.ofMillis(PluginSettings.longValue(ctx, "read-timeout-ms", 10000)))
                         .header("User-Agent", "shop-plugin-payment-alipay")
                         .GET()
                         .build();
@@ -768,7 +747,7 @@ public final class AlipayPaymentProvider implements PaymentProvider {
         /** 账单 date 在北京时间 date + 1 的 bill-ready-hour（缺省 10 点）后可下载，留 30 分钟余量；过了仍「账单不存在」就是当日没有交易。 */
         private boolean pastReadyTime(CallContext ctx, LocalDate billDate) {
             Instant ready = LocalDateTime.of(billDate.plusDays(1), LocalTime.MIDNIGHT)
-                    .plusHours(longSetting(ctx, "bill-ready-hour", 10))
+                    .plusHours(PluginSettings.longValue(ctx, "bill-ready-hour", 10))
                     .plusMinutes(30)
                     .atZone(AlipayBill.BEIJING)
                     .toInstant();

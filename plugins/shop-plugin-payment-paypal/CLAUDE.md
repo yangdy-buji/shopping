@@ -17,7 +17,7 @@
 - 日志只记状态码与 issue，不记请求 / 响应体。
 
 ## 依赖
-provided：shop-spi-payment、bmf、spring-context、slf4j-api。私有：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）。
+provided：shop-spi-payment、bmf、spring-context、slf4j-api。私有：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）、shop-plugin-kit（接入包公共库，#843）。
 
 ## 测试
 `PayPalPaymentProviderTckTest`、`PayPalJsonTest`、`PayPalPluginTest`。线格式与旧实现逐项相同曾由 app `PayPalWireParityTest` 核对（M5；MC 删除旧实现时一并删除）；对 paypal-mock 的端到端：app `PayPalFlowIntegrationTest`。

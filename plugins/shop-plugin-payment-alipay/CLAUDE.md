@@ -22,7 +22,7 @@
 - 日志只记接口名与错误码，不记请求 / 应答体。
 
 ## 依赖
-provided：shop-spi-payment、bmf、spring-context、slf4j-api。私有：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）。
+provided：shop-spi-payment、bmf、spring-context、slf4j-api。私有：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）、shop-plugin-kit（接入包公共库，#843）。
 
 ## 测试
 `AlipayPaymentProviderTckTest`（支付 TCK；`createCallsChannel()` / `unknownPaymentIsAwaiting()` / `reportsDeclines()` 钩子，幂等键读 biz_content）；`AlipayFlowTest`（进程内网关桩 `StubAlipay`：跳转地址签名、应答伪造、查单 / 关单、退款与退款查询、通知验签与拒收、GBK zip 账单跨北京日、出账时间）。密钥测试时生成（`TestKeys`），不入库。app `CnSiteIntegrationTest#alipayRedirectsToThePagePayAndRecoversAMissedNotice` 从正式产物加载本包走整链。

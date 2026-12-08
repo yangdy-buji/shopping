@@ -17,7 +17,7 @@
 - 危险品（platform-spi #936）：`EasyPostCodec.hazmat` 按 USPS 新取值申报（CLASS_9_NEW_LITHIUM_DEVICE / _INDIVIDUAL，退货 CLASS_9_USED_LITHIUM）；旧 PRIMARY_* / SECONDARY_* 只给 FedEx、DHL，USPS 不出价。面单成本含 `fees` 里的 InsuranceFee（#937）。
 
 ## 依赖
-provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有（`privateArtifacts`，进 `lib/`）：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）。测试：shop-spi-tck、testcontainers。
+provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有（`privateArtifacts`，进 `lib/`）：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）、shop-plugin-kit（接入包公共库，#843）。测试：shop-spi-tck、testcontainers。
 
 ## 测试
 - `EasyPostShippingProviderTckTest`（物流 TCK）

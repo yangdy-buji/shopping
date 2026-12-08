@@ -1,5 +1,6 @@
 package com.yuanyuan.plugin.logisticskdniao;
 
+import com.yuanyuan.pluginkit.PluginDigests;
 import com.yuanyuan.spi.logistics.TrackStatus;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -49,8 +50,7 @@ final class KdniaoCodec {
         if (requestData == null || apiKey == null || apiKey.isBlank() || dataSign == null) {
             return false;
         }
-        return MessageDigest.isEqual(
-                sign(requestData, apiKey).getBytes(StandardCharsets.UTF_8), dataSign.getBytes(StandardCharsets.UTF_8));
+        return PluginDigests.constantTimeEquals(sign(requestData, apiKey), dataSign);
     }
 
     /** 表单请求体：RequestData、EBusinessID、RequestType、DataSign、DataType=2。 */

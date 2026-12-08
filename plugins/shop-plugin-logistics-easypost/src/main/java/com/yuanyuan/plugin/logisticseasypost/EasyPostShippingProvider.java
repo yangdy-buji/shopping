@@ -1,5 +1,6 @@
 package com.yuanyuan.plugin.logisticseasypost;
 
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -586,32 +587,19 @@ public class EasyPostShippingProvider implements ShippingProvider {
     }
 
     static String baseUrl(CallContext ctx) {
-        return ctx.setting("base-url")
-                .filter(s -> !s.isBlank())
-                .orElse(DEFAULT_BASE_URL)
-                .replaceAll("/+$", "");
+        return PluginSettings.baseUrl(ctx, "base-url", DEFAULT_BASE_URL);
     }
 
     static Timeouts labelTimeouts(CallContext ctx) {
         return new Timeouts(
-                duration(ctx, "connect-timeout", Duration.ofSeconds(3)),
-                duration(ctx, "read-timeout", Duration.ofSeconds(10)));
+                PluginSettings.duration(ctx, "connect-timeout", Duration.ofSeconds(3)),
+                PluginSettings.duration(ctx, "read-timeout", Duration.ofSeconds(10)));
     }
 
     static Timeouts addressTimeouts(CallContext ctx) {
         return new Timeouts(
-                duration(ctx, "address-connect-timeout", Duration.ofSeconds(2)),
-                duration(ctx, "address-read-timeout", Duration.ofSeconds(3)));
-    }
-
-    static Duration duration(CallContext ctx, String key, Duration fallback) {
-        return ctx.setting(key)
-                .filter(s -> !s.isBlank())
-                .map(String::trim)
-                .map(s -> s.chars().allMatch(Character::isDigit)
-                        ? Duration.ofMillis(Long.parseLong(s))
-                        : Duration.parse(s.toUpperCase(Locale.ROOT)))
-                .orElse(fallback);
+                PluginSettings.duration(ctx, "address-connect-timeout", Duration.ofSeconds(2)),
+                PluginSettings.duration(ctx, "address-read-timeout", Duration.ofSeconds(3)));
     }
 
     // ---------------------------------------------------------------- 承运商映射

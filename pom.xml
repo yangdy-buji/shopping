@@ -278,6 +278,8 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-scene</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-runtime</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-tck</artifactId><version>${project.version}</version></dependency>
+      <!-- 接入包公共库（#843）：接入包以普通依赖引用并列进 privateArtifacts，随包私有打进 lib/ -->
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-plugin-kit</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-payment</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-tax</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-messaging</artifactId><version>${project.version}</version></dependency>

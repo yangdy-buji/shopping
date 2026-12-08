@@ -4,7 +4,7 @@
 #
 #   scripts/collect-plugins.sh <目标目录>
 #
-# 收 plugins/ 下的包与 scenes/ 下的场景包（平台 SPI 计划 R4）；spi/test-plugins 是测试包，不收。每个包模块必须恰好有一个产物目录，
+# 收 plugins/ 下的包与 scenes/ 下的场景包（平台 SPI 计划 R4），没有 BusinessPlugin 服务登记的模块（接入包公共库）跳过；spi/test-plugins 是测试包，不收。每个包模块必须恰好有一个产物目录，
 # 否则失败（防止镜像里悄悄少了包）。目标目录先清空。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,6 +17,8 @@ count=0
 for pom in plugins/*/pom.xml scenes/*/pom.xml; do
   [ -f "$pom" ] || continue
   module=$(dirname "$pom")
+  # 只收包模块（有 bmf BusinessPlugin 服务登记，与 plugins/pom.xml 打包 profile 的激活条件一致）；接入包公共库 shop-plugin-kit 不是包（#843）
+  [ -f "$module/src/main/resources/META-INF/services/com.yuanyuan.bmf.plugin.BusinessPlugin" ] || continue
   built=()
   for d in "$module"/target/plugin/*/; do
     [ -f "${d}plugin-manifest.json" ] && built+=("${d%/}")
