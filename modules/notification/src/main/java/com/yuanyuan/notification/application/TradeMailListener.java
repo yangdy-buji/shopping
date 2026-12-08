@@ -355,7 +355,7 @@ class TradeMailListener {
     }
 
     static String usd(BigDecimal amount) {
-        return "$" + Money.of(amount, SiteContext.currency()).toPlainString();
+        return NoticeText.money(Money.of(amount, SiteContext.currency()));
     }
 
     /** 邮件里的支付方式：“Visa ending in 4242”；PayPal 只写 PayPal。显示名统一用 {@link PaymentLabels}（UAT E8，变更 iteration-5 #752）。 */

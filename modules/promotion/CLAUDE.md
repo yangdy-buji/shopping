@@ -96,3 +96,4 @@
 - `tagText` / `giftText` 按站点：中国站 “满¥X减¥Y”（多档用“，”连接）、“满¥X包邮” / “包邮”；美国站英文不变；金额符号按币种（USD $、CNY ¥）
 - 测试：`QualifyingScopeTest`（阶梯排序、范围映射、赠品文案）、`CnSiteIntegrationTest#promotionDetailIsPublicAndLabelledInChinese`
 - 小程序对接（C5-3，cn-#56）：`BuyerCouponApi.couponDetail(buyerId, couponId)` → `CouponDetailView(coupon, scope)`（只给本人的券，`scopeSummary` 与活动详情共用）；`PromotionQueryApi.couponQualifyingScope(templateId)`：草稿或不存在为空，已暂停 / 已结束仍给范围（已发出的券照常可用）；返回的 `QualifyingScopeView.type` 为 null、label 为券名。
+- 券适用范围摘要 `BuyerCouponService.scopeText` 按站点语言（cn-#57）：中国站“全场通用 / 全场通用（部分商品除外）/ 指定商品可用”，美国站不变；测试 `PromotionApplicationTest`

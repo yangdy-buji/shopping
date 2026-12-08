@@ -79,21 +79,14 @@ class RecallMailListener {
         Map<String, String> v = new LinkedHashMap<>();
         v.put("orderNo", e.bizNo());
         v.put("recallNo", e.recallNo());
-        v.put("recallTitle", e.recallTitle() == null ? "Product safety recall" : e.recallTitle());
+        v.put("recallTitle", NoticeText.recallTitle(e.recallTitle()));
         v.put("remedyText", remedyText(e.remedy()));
         v.put("recallUrl", baseUrl + "/recalls/" + e.recallNo());
         return v;
     }
 
-    /** 补救方式的英文说明（邮件正文变量）。 */
+    /** 补救方式的说明（邮件与站内信正文变量），按站点语言。 */
     static String remedyText(String remedy) {
-        if (remedy == null) {
-            return "a refund";
-        }
-        return switch (remedy) {
-            case "REPLACE" -> "a free replacement";
-            case "REPAIR" -> "a free repair";
-            default -> "a full refund";
-        };
+        return NoticeText.remedy(remedy);
     }
 }

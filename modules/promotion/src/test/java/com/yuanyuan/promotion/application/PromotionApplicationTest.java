@@ -559,6 +559,18 @@ class PromotionApplicationTest {
         assertThat(BuyerCouponService.scopeText(new com.yuanyuan.promotion.api.ScopeRule(
                         null, java.util.Set.of(1L), null, null, null, null, null, null, null, false, true)))
                 .isEqualTo("Selected items");
+        // 中国站中文（cn-#57）
+        assertThat(BuyerCouponService.scopeText(PromoSupport.ALL, true)).isEqualTo("全场通用");
+        assertThat(BuyerCouponService.scopeText(
+                        new com.yuanyuan.promotion.api.ScopeRule(
+                                null, null, null, null, null, java.util.Set.of(1L), null, null, null, false, true),
+                        true))
+                .isEqualTo("全场通用（部分商品除外）");
+        assertThat(BuyerCouponService.scopeText(
+                        new com.yuanyuan.promotion.api.ScopeRule(
+                                null, java.util.Set.of(1L), null, null, null, null, null, null, null, false, true),
+                        true))
+                .isEqualTo("指定商品可用");
         Function<String, String> n = PromoCodeService::normalize;
         assertThat(n.apply(" save10 ")).isEqualTo("SAVE10");
         assertThat(n.apply(null)).isEmpty();

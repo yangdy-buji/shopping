@@ -542,7 +542,12 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
                 soon);
     }
 
+    /** 适用范围摘要，按站点语言（中国站中文，cn-#57）。 */
     static String scopeText(ScopeRule s) {
+        return scopeText(s, SiteContext.chinaSite());
+    }
+
+    static String scopeText(ScopeRule s, boolean cn) {
         boolean all = empty(s.categoryIds())
                 && empty(s.brandIds())
                 && empty(s.productIds())
@@ -550,9 +555,12 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
                 && empty(s.tagCodes());
         boolean excludes = !empty(s.excludeProductIds()) || !empty(s.excludeOfferIds()) || !empty(s.excludeTagCodes());
         if (all) {
-            return excludes ? "Sitewide, some exclusions apply" : "Sitewide";
+            if (excludes) {
+                return cn ? "全场通用（部分商品除外）" : "Sitewide, some exclusions apply";
+            }
+            return cn ? "全场通用" : "Sitewide";
         }
-        return "Selected items";
+        return cn ? "指定商品可用" : "Selected items";
     }
 
     private static boolean empty(java.util.Collection<?> c) {
