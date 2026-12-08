@@ -275,6 +275,12 @@
 4. **活动详情**（G10）：`GET /api/buyer/v1/promotions/{id}`（规则、满减阶梯、适用商品），两站共用。
    **实现（C4-1b，cn-#41）**：公开接口只给当前生效的活动（其余 404 PROMO\_PROMOTION\_NOT\_FOUND），返回阶梯（按门槛升序）、包邮门槛、赠品、适用范围（品类 / 品牌 / 产品 / 标签与排除项）与“查看适用商品”路径 `/search?promotion={id}`；活动标签文案按站点：中国站“满¥99减¥10”“满¥59包邮”，美国站不变。买家站活动页随 C4-2。
 5. 包邮门槛、定价：按 B13 由运营配置，不在代码里。
+6. **小程序对接补充接口**（C5-3，cn-#56；两站共用，方案 `docs/plans/miniprogram-api-gaps.md`）：
+   - 订单各状态数量：`GET /api/buyer/v1/orders/counts` → `{ waitPay, waitShip, shipped, completed, aftersale }`（子单数，与订单列表页签同一套条件；待评价数用 `GET /reviews/pending`）。
+   - 资料手机号：`GET /api/buyer/v1/account/profile` 响应带 `phoneMasked`（中国大陆手机号 `138****1234`，其他号码只留末两位，没有为 null）；明文手机号不下发。
+   - 站内信：`GET /inbox`、`GET /inbox/unread-count` 可按 `category`（`TRANSACTIONAL` / `MARKETING`）筛选，其他值 400；`GET /inbox/{id}` 取单条，不是本人的或不存在 404，不改已读状态。
+   - 券详情与适用商品：`GET /coupons/{couponId}`（本人的券：列表项字段、适用范围摘要、`qualifyingItemsPath` = `/search?coupon={templateId}`）；`GET /catalog/search?coupon={templateId}` 只返回该券适用范围内的商品，响应带 `coupon { id, label }`；草稿或不存在的券模板结果为空，已暂停、已结束的模板仍给范围（已发出的券照常可用）；`promotion` 与 `coupon` 不能同传。
+   - 不提供：删除订单、拼团、积分、删除消息、性别；头像存服务端待用户确认（一期只存小程序本机）。
 
 ### 5.12 部署与运维
 

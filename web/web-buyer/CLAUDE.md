@@ -220,3 +220,5 @@
 - `auth/WechatPayer`：支付宝只补发起端（不查 openid、丢弃确认令牌）；收银台选项 `payment-methods/options` 对原生客户端（小程序、App）去掉支付宝
 - 前端 `components/trade/alipay.tsx`（`redirectOf` 只认 http / https，`browser.go` 整页跳转）；收银台与重新支付页加支付宝，`PayWith` 加 ALIPAY；文案 `trade.alipay`、`trade.methodTabs.alipay`（scopes 已登记）
 - 测试 `account/PaymentOptionsClientTest`、`auth/WechatPayerTest`、`alipay.test.tsx`
+- 小程序对接（C5-3，cn-#56，方案 `docs/plans/miniprogram-api-gaps.md`）：`GET /orders/counts`（`OrderController`）；`GET /account/profile` 响应加 `phoneMasked`；`GET /inbox`、`/inbox/unread-count` 加可选 `category`，`GET /inbox/{id}`（别人的或不存在 404）；`GET /coupons/{couponId}`（列表项字段平铺 + `scope` + `qualifyingItemsPath`）；`GET /catalog/search?coupon={templateId}`（响应 `coupon { id, label }`，与 `promotion` 同传 400）。
+- 对接文档：`docs/api/README.md`（约定与主流程）与 `docs/api/buyer-api-reference.md`（生成）；改了买家接口，更新契约快照后跑 `python3 scripts/docs/gen-buyer-api-reference.py` 一并提交。

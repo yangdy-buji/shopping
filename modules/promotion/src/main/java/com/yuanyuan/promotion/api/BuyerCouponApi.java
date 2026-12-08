@@ -72,6 +72,16 @@ public interface BuyerCouponApi {
             String termsVersion,
             boolean expiringSoon) {}
 
+    /**
+     * 券详情（小程序券详情页，cn-#56）：只给本人的券；不是本人的或不存在为空。适用范围摘要与活动详情同一口径。
+     */
+    default java.util.Optional<CouponDetailView> couponDetail(long buyerId, long couponId) {
+        return java.util.Optional.empty();
+    }
+
+    /** @param scope 券模板的适用范围摘要（offer 级范围换算成所属产品） */
+    record CouponDetailView(CouponView coupon, ScopeSummary scope) {}
+
     record GiftPreview(Long offerId, String title, String imageUrl, Money unitValue, Quantity qty, boolean available) {}
 
     /**

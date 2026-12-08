@@ -57,7 +57,14 @@ public interface BuyerApi {
         }
     }
 
-    record BuyerView(long userId, String email, String nickname, String status) {}
+    /**
+     * @param phoneMasked 掩码后的手机号（中国大陆 138****1234，其他号码只留末两位），没有手机号为 null；明文不出用户模块（cn-#56）
+     */
+    record BuyerView(long userId, String email, String nickname, String status, String phoneMasked) {
+        public BuyerView(long userId, String email, String nickname, String status) {
+            this(userId, email, nickname, status, null);
+        }
+    }
 
     /** @param avatarUrl 设计字段，一期不支持（须为空） */
     record UpdateProfileCommand(String nickname, String avatarUrl) {}

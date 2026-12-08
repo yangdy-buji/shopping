@@ -1,5 +1,7 @@
 package com.yuanyuan.notification.application;
 
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.notification.api.InboxApi;
@@ -11,6 +13,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,12 +36,19 @@ class InboxService implements InboxApi, NotificationPrivacyApi {
     @Override
     public PageResult<InboxMessageView> list(
             String recipientType, long recipientId, boolean unreadOnly, PageQuery page) {
+        return list(recipientType, recipientId, unreadOnly, null, page);
+    }
+
+    @Override
+    public PageResult<InboxMessageView> list(
+            String recipientType, long recipientId, boolean unreadOnly, String category, PageQuery page) {
         PageQuery p = page == null ? new PageQuery(1, 20) : page;
-        long total = inbox.count(recipientType, recipientId, unreadOnly);
+        String c = category(category);
+        long total = inbox.count(recipientType, recipientId, unreadOnly, c);
         List<InboxMessageView> items = total == 0
                 ? List.of()
                 : inbox
-                        .page(recipientType, recipientId, unreadOnly, p.size(), (long) (p.page() - 1) * p.size())
+                        .page(recipientType, recipientId, unreadOnly, c, p.size(), (long) (p.page() - 1) * p.size())
                         .stream()
                         .map(InboxService::view)
                         .toList();
@@ -47,7 +57,29 @@ class InboxService implements InboxApi, NotificationPrivacyApi {
 
     @Override
     public long unreadCount(String recipientType, long recipientId) {
-        return inbox.count(recipientType, recipientId, true);
+        return inbox.count(recipientType, recipientId, true, null);
+    }
+
+    @Override
+    public long unreadCount(String recipientType, long recipientId, String category) {
+        return inbox.count(recipientType, recipientId, true, category(category));
+    }
+
+    @Override
+    public Optional<InboxMessageView> get(String recipientType, long recipientId, long messageId) {
+        return Optional.ofNullable(inbox.findOwned(recipientType, recipientId, messageId))
+                .map(InboxService::view);
+    }
+
+    /** 分类只接受目录里的值；不认识的按参数错误拒绝，不当作“不筛选”。 */
+    private static String category(String category) {
+        if (category == null || category.isBlank()) {
+            return null;
+        }
+        if (!CATEGORIES.contains(category)) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        return category;
     }
 
     @Override
@@ -66,7 +98,7 @@ class InboxService implements InboxApi, NotificationPrivacyApi {
 
     @Override
     public List<InboxMessageView> exportInbox(String recipientType, long recipientId) {
-        return inbox.page(recipientType, recipientId, false, 1000, 0).stream()
+        return inbox.page(recipientType, recipientId, false, null, 1000, 0).stream()
                 .map(InboxService::view)
                 .toList();
     }

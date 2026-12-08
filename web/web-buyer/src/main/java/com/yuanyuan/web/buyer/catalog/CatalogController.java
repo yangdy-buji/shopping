@@ -114,7 +114,16 @@ class CatalogController {
             String didYouMean,
             String redirectUrl,
             boolean degraded,
-            PromotionFilter promotion) {}
+            PromotionFilter promotion,
+            CouponFilter coupon) {}
+
+    /**
+     * 按券筛选时的说明（cn-#56）：券模板可用时返回；带了 coupon 参数但券模板未启用或不存在时为空且结果为空。
+     *
+     * @param id 券模板 id（字符串）
+     * @param label 券名（与“我的券”里的名称相同）
+     */
+    record CouponFilter(String id, String label) {}
 
     /**
      * 按活动筛选时的活动说明（变更 iteration-5 #760）：活动生效时返回，结果页标题 “Items in this promotion: {label}”；
@@ -196,7 +205,9 @@ class CatalogController {
             summary = "搜索与类目列表（按款折叠）",
             description = "attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。tag 为标签 code，可重复，多个为“且”，只接受买家可见的标签。"
                     + "promotion 为活动 id（购物车凑单提示 “Shop qualifying items”）：只返回该活动适用范围内的商品，"
-                    + "活动未生效或不存在时返回空结果且 promotion 为空。page × size ≤ 1000，size ≤ 48。")
+                    + "活动未生效或不存在时返回空结果且 promotion 为空。"
+                    + "coupon 为券模板 id（券详情页“适用商品”）：只返回该券适用范围内的商品，券模板未启用或不存在时返回空结果且 coupon 为空；"
+                    + "promotion 与 coupon 不能同时传。page × size ≤ 1000，size ≤ 48。")
     @GetMapping("/search")
     ResponseEntity<SearchResponse> search(
             @RequestParam(required = false) String q,
@@ -213,7 +224,12 @@ class CatalogController {
             @RequestParam(defaultValue = "24") int size,
             @RequestParam(required = false) List<String> tag,
             @RequestParam(required = false) String promotion,
+            @RequestParam(required = false) String coupon,
             jakarta.servlet.http.HttpServletRequest http) {
+        boolean byCoupon = coupon != null && !coupon.isBlank();
+        if (byCoupon && promotion != null && !promotion.isBlank()) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
         SearchApi.SearchResultView r = search.search(new SearchApi.SearchQuery(
                 q,
                 categoryId == null || categoryId.isBlank() ? null : parseId(categoryId),
@@ -230,7 +246,8 @@ class CatalogController {
                 page,
                 size,
                 tag == null ? List.of() : tag,
-                promotion == null || promotion.isBlank() ? null : parseId(promotion)));
+                promotion == null || promotion.isBlank() ? null : parseId(promotion),
+                byCoupon ? parseId(coupon) : null));
         SearchResponse body = new SearchResponse(
                 r.total(),
                 r.page(),
@@ -248,9 +265,14 @@ class CatalogController {
                 r.didYouMean(),
                 r.redirectUrl(),
                 r.degraded(),
-                r.promotion() == null
+                byCoupon || r.promotion() == null
                         ? null
                         : new PromotionFilter(
+                                String.valueOf(r.promotion().id()),
+                                r.promotion().label()),
+                !byCoupon || r.promotion() == null
+                        ? null
+                        : new CouponFilter(
                                 String.valueOf(r.promotion().id()),
                                 r.promotion().label()));
         searchNoResult(http, q, page, r);

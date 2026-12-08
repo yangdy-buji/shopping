@@ -24,6 +24,7 @@ import com.yuanyuan.promotion.api.PromotionError;
 import com.yuanyuan.promotion.api.PromotionQueryApi;
 import com.yuanyuan.promotion.api.PromotionType;
 import com.yuanyuan.promotion.api.ScopeRule;
+import com.yuanyuan.promotion.api.TemplateStatus;
 import com.yuanyuan.promotion.api.ThresholdRules;
 import com.yuanyuan.promotion.api.Tier;
 import com.yuanyuan.promotion.domain.LineFacts;
@@ -325,6 +326,57 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
     }
 
     @Override
+    public java.util.Optional<QualifyingScopeView> couponQualifyingScope(long templateId) {
+        CouponTemplateRow t = template(templateId);
+        if (t == null || TemplateStatus.DRAFT.name().equals(t.status)) {
+            return java.util.Optional.empty();
+        }
+        ScopeRule scope = PromoSupport.scope(t.scope);
+        return java.util.Optional.of(new QualifyingScopeView(
+                t.id,
+                t.sellerId,
+                null,
+                t.name,
+                true,
+                scope,
+                productsOf(scope.offerIds()),
+                productsOf(scope.excludeOfferIds())));
+    }
+
+    @Override
+    public java.util.Optional<CouponDetailView> couponDetail(long buyerId, long couponId) {
+        CouponRow c = coupons.selectById(couponId);
+        if (c == null || c.buyerId == null || c.buyerId != buyerId) {
+            return java.util.Optional.empty();
+        }
+        CouponTemplateRow t = template(c.templateId);
+        if (t == null) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(new CouponDetailView(view(c, t), scopeSummary(PromoSupport.scope(t.scope))));
+    }
+
+    /** 适用范围摘要（活动详情与券详情共用）：offer 级范围换算成所属产品；没有任何包含条件即不限商品。 */
+    private ScopeSummary scopeSummary(ScopeRule scope) {
+        Set<Long> products = new java.util.LinkedHashSet<>(orEmpty(scope.productIds()));
+        products.addAll(productsOf(scope.offerIds()));
+        Set<Long> excluded = new java.util.LinkedHashSet<>(orEmpty(scope.excludeProductIds()));
+        excluded.addAll(productsOf(scope.excludeOfferIds()));
+        boolean all = orEmpty(scope.categoryIds()).isEmpty()
+                && orEmpty(scope.brandIds()).isEmpty()
+                && products.isEmpty()
+                && orEmpty(scope.tagCodes()).isEmpty();
+        return new ScopeSummary(
+                all,
+                Set.copyOf(orEmpty(scope.categoryIds())),
+                Set.copyOf(orEmpty(scope.brandIds())),
+                Set.copyOf(products),
+                Set.copyOf(excluded),
+                Set.copyOf(orEmpty(scope.fulfillmentTypes())),
+                scope.includeServices());
+    }
+
+    @Override
     public java.util.Optional<PromotionDetailView> promotionDetail(long promotionId) {
         return catalog.effectiveAnyType(promotionId, clock.instant()).map(r -> {
             ScopeRule scope = PromoSupport.scope(r.scope);
@@ -357,14 +409,6 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
                     }
                 }
             }
-            Set<Long> products = new java.util.LinkedHashSet<>(orEmpty(scope.productIds()));
-            products.addAll(productsOf(scope.offerIds()));
-            Set<Long> excluded = new java.util.LinkedHashSet<>(orEmpty(scope.excludeProductIds()));
-            excluded.addAll(productsOf(scope.excludeOfferIds()));
-            boolean all = orEmpty(scope.categoryIds()).isEmpty()
-                    && orEmpty(scope.brandIds()).isEmpty()
-                    && products.isEmpty()
-                    && orEmpty(scope.tagCodes()).isEmpty();
             return new PromotionDetailView(
                     r.id,
                     type,
@@ -375,14 +419,7 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
                     free,
                     gift,
                     Boolean.TRUE.equals(r.includeSalePrice),
-                    new ScopeSummary(
-                            all,
-                            Set.copyOf(orEmpty(scope.categoryIds())),
-                            Set.copyOf(orEmpty(scope.brandIds())),
-                            Set.copyOf(products),
-                            Set.copyOf(excluded),
-                            Set.copyOf(orEmpty(scope.fulfillmentTypes())),
-                            scope.includeServices()),
+                    scopeSummary(scope),
                     r.termsVersion);
         });
     }

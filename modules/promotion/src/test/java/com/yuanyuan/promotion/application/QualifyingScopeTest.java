@@ -15,6 +15,8 @@ import com.yuanyuan.promotion.api.PromotionQueryApi.QualifyingScopeView;
 import com.yuanyuan.promotion.api.PromotionType;
 import com.yuanyuan.promotion.api.ScopeRule;
 import com.yuanyuan.promotion.infrastructure.CouponMapper;
+import com.yuanyuan.promotion.infrastructure.CouponRow;
+import com.yuanyuan.promotion.infrastructure.CouponTemplateRow;
 import com.yuanyuan.promotion.infrastructure.PromoCodeMapper;
 import com.yuanyuan.promotion.infrastructure.PromotionRow;
 import com.yuanyuan.user.api.RiskApi;
@@ -22,6 +24,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -33,10 +36,11 @@ class QualifyingScopeTest {
 
     private final PromotionCatalog catalog = mock(PromotionCatalog.class);
     private final OfferInternalApi offers = mock(OfferInternalApi.class);
+    private final CouponMapper couponRows = mock(CouponMapper.class);
     private final BuyerCouponService service = new BuyerCouponService(
             catalog,
             mock(CouponIssuer.class),
-            mock(CouponMapper.class),
+            couponRows,
             mock(PromoCodeMapper.class),
             mock(PromoCodeService.class),
             mock(NewBuyers.class),
@@ -173,5 +177,99 @@ class QualifyingScopeTest {
         assertThat(g.gift().pool()).extracting(o -> o.offerId()).containsExactly(801L);
         assertThat(g.scope().allItems()).isTrue();
         verify(offers, never()).batchGetOfferSnapshot(List.of());
+    }
+
+    // ------------------------------------------------------------ 券适用范围与券详情（cn-#56）
+
+    static CouponTemplateRow template(String status, ScopeRule scope) {
+        CouponTemplateRow t = new CouponTemplateRow();
+        t.id = 77L;
+        t.sellerId = 1L;
+        t.name = "New buyer $5 off";
+        t.type = "AMOUNT_OFF";
+        t.purpose = "MARKETING";
+        t.faceValue = new java.math.BigDecimal("5.00");
+        t.currency = "USD";
+        t.status = status;
+        t.scope = scope == null ? null : PromoSupport.write(scope);
+        return t;
+    }
+
+    static ScopeRule offerScope() {
+        return new ScopeRule(
+                Set.of("PHYSICAL"),
+                Set.of(10L),
+                null,
+                Set.of(30L),
+                Set.of(501L),
+                Set.of(31L),
+                null,
+                null,
+                null,
+                false,
+                true);
+    }
+
+    @Test
+    void couponScopeIsGivenForIssuedTemplatesButNotForDraftsOrUnknown() {
+        when(catalog.templatesById(List.of(77L))).thenReturn(Map.of(77L, template("DRAFT", offerScope())));
+        assertThat(service.couponQualifyingScope(77L)).isEmpty();
+        when(catalog.templatesById(List.of(78L))).thenReturn(Map.of());
+        assertThat(service.couponQualifyingScope(78L)).isEmpty();
+        verify(offers, never()).batchGetOfferSnapshot(anyList());
+
+        // 已结束的模板仍给范围：已发出的券在有效期内照常可用
+        OfferSnapshotView included = offer(301L);
+        when(offers.batchGetOfferSnapshot(List.of(501L))).thenReturn(List.of(included));
+        for (String status : List.of("ACTIVE", "PAUSED", "ENDED")) {
+            when(catalog.templatesById(List.of(77L))).thenReturn(Map.of(77L, template(status, offerScope())));
+            QualifyingScopeView v = service.couponQualifyingScope(77L).orElseThrow();
+            assertThat(v.promotionId()).isEqualTo(77L);
+            assertThat(v.type()).isNull();
+            assertThat(v.label()).isEqualTo("New buyer $5 off");
+            assertThat(v.scope()).isEqualTo(offerScope());
+            assertThat(v.offerProductIds()).containsExactly(301L);
+        }
+    }
+
+    @Test
+    void couponDetailIsOnlyForTheOwnerAndSummarisesTheScope() {
+        CouponRow c = new CouponRow();
+        c.id = 3L;
+        c.templateId = 77L;
+        c.buyerId = 42L;
+        c.source = "CLAIM";
+        c.status = "AVAILABLE";
+        when(couponRows.selectById(3L)).thenReturn(c);
+        when(catalog.templatesById(List.of(77L))).thenReturn(Map.of(77L, template("ACTIVE", offerScope())));
+        OfferSnapshotView included = offer(301L);
+        when(offers.batchGetOfferSnapshot(List.of(501L))).thenReturn(List.of(included));
+
+        assertThat(service.couponDetail(43L, 3L)).isEmpty();
+        assertThat(service.couponDetail(42L, 4L)).isEmpty();
+
+        var d = service.couponDetail(42L, 3L).orElseThrow();
+        assertThat(d.coupon().couponId()).isEqualTo(3L);
+        assertThat(d.coupon().name()).isEqualTo("New buyer $5 off");
+        assertThat(d.scope().allItems()).isFalse();
+        assertThat(d.scope().categoryIds()).containsExactly(10L);
+        assertThat(d.scope().productIds()).containsExactlyInAnyOrder(30L, 301L);
+        assertThat(d.scope().excludeProductIds()).containsExactly(31L);
+        assertThat(d.scope().fulfillmentTypes()).containsExactly("PHYSICAL");
+    }
+
+    @Test
+    void sitewideCouponDetailHasAllItemsScope() {
+        CouponRow c = new CouponRow();
+        c.id = 3L;
+        c.templateId = 77L;
+        c.buyerId = 42L;
+        c.source = "CLAIM";
+        c.status = "AVAILABLE";
+        when(couponRows.selectById(3L)).thenReturn(c);
+        when(catalog.templatesById(List.of(77L))).thenReturn(Map.of(77L, template("ACTIVE", null)));
+
+        assertThat(service.couponDetail(42L, 3L).orElseThrow().scope().allItems())
+                .isTrue();
     }
 }

@@ -87,7 +87,7 @@ class BuyerOrderService implements BuyerOrderApi {
             case WAIT_SHIP -> q.eq("status", OrderStatus.WAIT_SHIP.name());
             case SHIPPED -> q.eq("status", OrderStatus.SHIPPED.name());
             case COMPLETED -> q.eq("status", OrderStatus.COMPLETED.name());
-            case AFTERSALE -> q.and(w -> w.ne("aftersale_status", "NONE").or().ne("refund_status", "NONE"));
+            case AFTERSALE -> aftersaleOnly(q);
             case ALL -> {}
         }
         long total = orderMapper.selectCount(q);
@@ -115,6 +115,40 @@ class BuyerOrderService implements BuyerOrderApi {
                 })
                 .toList();
         return PageResult.of(cards, total, page);
+    }
+
+    /** 售后页签的条件：有售后或退款记录；列表与计数共用。 */
+    private static QueryWrapper<TradeOrderRow> aftersaleOnly(QueryWrapper<TradeOrderRow> q) {
+        return q.and(w -> w.ne("aftersale_status", "NONE").or().ne("refund_status", "NONE"));
+    }
+
+    @Override
+    public OrderCounts counts(long userId) {
+        Map<String, Long> byStatus = new HashMap<>();
+        orderMapper
+                .selectMaps(new QueryWrapper<TradeOrderRow>()
+                        .select("status", "COUNT(*) AS cnt")
+                        .eq("user_id", userId)
+                        .groupBy("status"))
+                .forEach(m -> byStatus.put(String.valueOf(value(m, "status")), ((Number) value(m, "cnt")).longValue()));
+        long aftersale =
+                orderMapper.selectCount(aftersaleOnly(new QueryWrapper<TradeOrderRow>().eq("user_id", userId)));
+        return new OrderCounts(
+                byStatus.getOrDefault(OrderStatus.WAIT_PAY.name(), 0L),
+                byStatus.getOrDefault(OrderStatus.WAIT_SHIP.name(), 0L),
+                byStatus.getOrDefault(OrderStatus.SHIPPED.name(), 0L),
+                byStatus.getOrDefault(OrderStatus.COMPLETED.name(), 0L),
+                aftersale);
+    }
+
+    /** 分组查询的列名大小写随驱动与别名设置不同，按不区分大小写取。 */
+    private static Object value(Map<String, Object> row, String column) {
+        for (Map.Entry<String, Object> e : row.entrySet()) {
+            if (e.getKey().equalsIgnoreCase(column)) {
+                return e.getValue();
+            }
+        }
+        return null;
     }
 
     @Override

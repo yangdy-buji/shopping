@@ -215,3 +215,4 @@
 ## 中国站 C3-1c（变更 cn-#31）
 - `WechatAuthApi.openidOf(userId, appId)`：微信支付 JSAPI 的付款人 openid（`UserAccounts.openidOf`）；openid 不进日志
 - 测试 `WechatAuthServiceTest#openidOfLooksUpByUserAndAppId`
+- 小程序对接（C5-3，cn-#56）：`BuyerApi.BuyerView` 末尾加 `phoneMasked`（4 参构造器保留）；`BuyerProfileRules.maskPhone`：大陆手机号 `138****1234`，带其他国际区号或非大陆号码 `***` + 末两位，没有或不足 4 位为 null；资料接口不下发明文手机号。

@@ -1,0 +1,196 @@
+# 买家接口对接指南
+
+给买家端（买家站、微信小程序、App）对接后端用。两份文档配合看：
+
+- 本文：通用约定、登录、主流程怎么串、常用枚举、联调环境。
+- [buyer-api-reference.md](buyer-api-reference.md)：全部买家接口的入参与返回结构，由脚本从契约快照生成（`python3 scripts/docs/gen-buyer-api-reference.py`）。
+- 契约原件：`frontend/api-client/openapi/buyer.json`（OpenAPI 3，后端测试保证与代码一致）。字段有疑问以它为准。
+- 参考实现：买家站 `frontend/buyer-web/src`（结算页组件树、支付结果页、中国版地址表单都有现成写法）。
+
+管理后台（`/api/admin/v1`）、B2B 站（`/api/b2b/v1`）、开放接口（`/open/…`）不在本文范围。
+
+## 1. 通用约定
+
+| 项 | 约定 |
+| --- | --- |
+| 前缀 | `/api/buyer/v1` |
+| 格式 | 请求与响应都是 JSON（UTF-8）。成功时响应体直接是数据，没有外层信封 |
+| 失败 | HTTP 4xx / 5xx，响应体 `{ code, message, details, traceId }`。`code` 是带模块前缀的错误码（`COMMON_`、`AUTH_`、`USER_`、`TRADE_`、`CHECKOUT_`、`PAY_`、`PROMO_`、`INVOICE_` 等）；`message` 可直接展示给买家；`details` 是结构化补充（如最新组件树）；报问题时带上 `traceId` |
+| 语言 | 带 `Accept-Language: zh-CN` 时提示文案出中文（中国站只出中文） |
+| id | 一律是字符串（订单号、商品 id、地址 id 等都是），不要转成数字 |
+| 金额 | `{ amount: "12.34", currency: "CNY" }`，`amount` 是字符串，不要用浮点数运算 |
+| 数量 | 字符串或整数，以接口参考为准 |
+| 时间 | ISO-8601 UTC（如 `2026-12-07T08:00:00Z`），展示时换成站点时区（`GET /site/settings` 的 `businessZone`） |
+| 分页 | `page` 从 1 起、`size` 有上限（各接口摘要里写了）；返回 `{ items, total, page, size }` |
+| 幂等 | 写接口带请求头 `Idempotency-Key`（或请求体里的 `requestId` / `submitToken`，各接口摘要里写了用哪个）。同一个键重试返回同一个结果，超时后重试必须用原来的键 |
+| 乐观锁 | 带 `version` / `expectVersion` 的接口，版本不一致返回 409，`details` 里通常带最新数据，直接用它重新渲染 |
+| 按钮 | 订单、售后详情返回 `actions[]`（`code`、`enabled`、`reason`）。**按它渲染按钮，不要在前端按状态自己推** |
+
+### 1.1 客户端请求头（小程序、App）
+
+| 请求头 | 说明 |
+| --- | --- |
+| `X-Client-Type` | `miniprogram`、`app`、`h5`（手机浏览器）、`web`。小程序每个请求都带 `miniprogram` |
+| `X-App-Version` | 客户端版本，数字点分（如 `1.2.0`）。后端配置了最低版本时，版本过低或没带返回 **426** `COMMON_CLIENT_UPGRADE_REQUIRED`，要提示升级 |
+| `X-Device-Id` | 16–64 位字母、数字、`-`、`_`，本机生成一次后保存（风控与领券限次用） |
+| `X-Session-Token` | 登录后拿到的 `sessionToken`，之后每个请求都带 |
+
+### 1.2 会话与 CSRF
+
+- **小程序、App**：用请求头会话。登录接口返回 `sessionToken`，存本地，之后带 `X-Session-Token`。请求头会话不校验 CSRF。**不要同时带 `SHOP_SID` Cookie**：带了会话 Cookie 后端就按浏览器处理并要求 CSRF 头。
+- **浏览器**：会话在 HttpOnly Cookie `SHOP_SID`，写请求要带 CSRF 头 `X-XSRF-TOKEN`（值取 Cookie `XSRF-TOKEN`）。
+- **游客购物车**：令牌在 HttpOnly Cookie `SHOP_CART`（30 天）。小程序未登录加购时要自己保存并回带这一个 Cookie；登录后第一次访问购物车或结算接口时后端自动合并。
+- **401**：`COMMON_UNAUTHENTICATED` 表示没登录或会话失效——清掉本地 `sessionToken`，重新登录后重放一次。`AUTH_REAUTH_REQUIRED` 表示这个操作要求近期登录过（如注销账户），提示重新验证即可。
+- **403 / 404**：访问别人的订单、券、消息等一律按不存在处理（404），不会泄露是否存在。
+
+### 1.3 公开与需登录
+
+不带会话也能调的：站点设置、首页、类目、搜索、商品详情与估价、活动详情与活动标签、可领的券列表、帮助与政策页、行政区划、承运商、购物车（游客）、游客联系客服。其余接口要登录，未登录返回 401。
+
+## 2. 登录
+
+站点开了哪些登录方式看 `GET /site/settings` 的 `loginMethods`。
+
+### 2.1 微信小程序
+
+1. `wx.login()` 拿 `code` → `POST /auth/wechat/login`，请求体 `{ app: "miniprogram", code }`。
+2. 看返回的 `status`：
+   - 已有账号：带 `sessionToken`、`userId`、`displayName`，登录完成。
+   - `PHONE_REQUIRED`：带 `bindToken`，要绑定手机号。
+3. `POST /auth/wechat/bind-phone`，二选一：
+   - `{ bindToken, phoneCode }`：`<button open-type="getPhoneNumber">` 回调里的 `code`（推荐）；
+   - `{ bindToken, phone, challengeId, code }`：先 `POST /auth/otp/send` 给手机号发验证码。
+
+   返回 `sessionToken`。手机号已有账号时后端自动合并。
+4. `GET /auth/session` 校验当前会话（启动时调一次）；`POST /auth/logout` 退出。
+
+### 2.2 手机号或邮箱验证码
+
+`POST /auth/otp/send`（手机号或邮箱二选一，60 秒冷却）→ `POST /auth/otp/verify`（未注册则同时注册）。小程序、App 的返回里带 `sessionToken`。
+
+## 3. 主流程
+
+### 3.1 浏览
+
+| 场景 | 接口 |
+| --- | --- |
+| 站点参数（币种、语言、时区、客服电话与时段、退货天数、是否价内含税、登录方式） | `GET /site/settings`（公开，可缓存） |
+| 首页 | `GET /catalog/home` |
+| 类目树 | `GET /catalog/categories` |
+| 搜索与类目列表 | `GET /catalog/search`（`q`、`categoryId`、`brand`、`minPrice`、`maxPrice`、`attr`、`inStock`、`sort`、`page`、`size`；`promotion={活动 id}` 或 `coupon={券模板 id}` 只看适用商品，两者不能同传）。结果按“款”折叠，卡片里 `familyId` 是款、`productId` 是代表规格 |
+| 联想词、热搜 | `GET /catalog/search/suggest`、`GET /catalog/search/hot` |
+| 商品详情 | `GET /product-families/{familyId}?v={productId}`：产品、offers、有效价、可售、同款变体 |
+| 商品页的活动与可领券 | `GET /promotions/tags?offerIds=`、`GET /coupons/claimable?offerId=` |
+| 评价 | `GET /product-families/{familyId}/rating-summary`、`…/reviews` |
+
+商品的层级：款（family）→ 产品（product，一个规格）→ offer（可售卖的报价，带价格与库存）。加购、下单用 `offerId`。
+
+### 3.2 购物车
+
+- `GET /cart`、`GET /cart/count`（角标）。
+- `POST /cart/items` 加购（带 `Idempotency-Key`；同 offer 合并数量）。
+- `POST /cart/actions`：勾选、改数量、换规格、删除等放在一个操作列表里，同批原子；版本不一致时按最新数据执行。
+
+### 3.3 结算、提交、支付
+
+结算页是**服务端驱动的组件树**：后端返回地址、商品分组、配送、优惠券、金额明细、提交栏等组件和各自的数据，前端按组件渲染、把买家操作发回去。
+
+1. `POST /checkout/sessions` 创建会话（`FROM_CART` 带勾选的购物车行，或 `BUY_NOW` 带 `offerId` 与数量），返回组件树与 `sid`、`version`。
+2. 买家改地址、选配送、选券：`POST /checkout/sessions/{sid}/actions`，请求体 `{ expectVersion, requestSeq, actions: [{ code, … }] }`。常用 `code`：`SET_ADDRESS`（`addressId`）、`SET_SHIPPING`、`APPLY_COUPON`（`couponId`）、`REMOVE_COUPON`、`SET_COUPON_MODE`。返回新的组件树；409 `CHECKOUT_VERSION_CONFLICT` 时 `details.latest` 就是最新组件树。
+3. 提交：`POST /checkout/sessions/{sid}/submit`，请求体 `{ submitToken, expectVersion, expectedPayAmount: { amount, currency }, acceptedTermsVersions, paymentMethod: { methodType } }`。`submitToken` 取组件树提交栏的数据（`submitBar.data.submitToken`），它也是幂等键。
+   - `methodType`：中国站 `WECHAT_PAY`、`ALIPAY`；美国站银行卡与 `PAYPAL`（银行卡的取值与确认方式见买家站实现）。可用方式查 `GET /payment-methods/options?amount=`。
+   - 价格变了返回 `TRADE_PRICE_CHANGED`，`details.latest` 是最新组件树，重新渲染后让买家再确认。
+4. 调起支付：看返回的 `nextAction`。
+   - `WECHAT_JSAPI`：`JSON.parse(nextAction.value)` 就是 `wx.requestPayment` 的参数包（小程序；付款人 openid 后端按登录用户查，不用传）。
+   - `REDIRECT_URL`：整页跳转（支付宝网页支付）。
+   - 微信网页扫码：`nextAction.value` 是二维码内容。
+   - 应付为 0 时没有 `nextAction`，直接成功。
+5. 提交请求超时：`GET /checkout/submit-results/{submitToken}` 轮询 `PROCESSING / CREATED / ABORTED`，不要换一个 token 重新提交。
+6. 支付结果页：`GET /orders/parents/{parentOrderNo}/payment-result?sync=true`，状态 `SUCCEEDED / PROCESSING / FAILED / CLOSED`。`sync=true` 会向支付渠道查一次，回调丢了也能推进。
+7. 待支付订单重新支付：`POST /orders/parents/{parentOrderNo}/pay`，请求体 `{ paymentMethod: { methodType } }` 加 `Idempotency-Key`，返回同第 4 步。
+
+订单以**父单**（`parentOrderNo`）为支付单位，**子单**（`orderNo`）为履约单位：一次提交可能按发货仓拆成多个子单，付款、支付结果、收据按父单，发货、物流、售后、发票按子单。
+
+### 3.4 订单
+
+| 场景 | 接口 |
+| --- | --- |
+| 列表 | `GET /orders?tab=&page=&size=`，`tab`：`ALL / WAIT_PAY / WAIT_SHIP / SHIPPED / COMPLETED / AFTERSALE`。返回子单卡片，`parentOrderNo` 相同的合并成一张订单卡片 |
+| 各页签数量 | `GET /orders/counts` → `{ waitPay, waitShip, shipped, completed, aftersale }`；待评价数用 `GET /reviews/pending` |
+| 详情 | `GET /orders/{orderNo}`：状态 `WAIT_PAY / WAIT_SHIP / SHIPPED / COMPLETED / CLOSED`，`statusText` 可直接显示，`actions[]` 是可执行操作 |
+| 取消 | `POST /orders/{orderNo}/cancel`，`{ reason }` |
+| 确认收货（中国站） | `POST /orders/{orderNo}/confirm-receipt`，前端先二次确认 |
+| 再次购买 | `POST /orders/{orderNo}/rebuy` |
+| 物流 | `GET /orders/{orderNo}/tracking`：逐包裹，`events[]` 是轨迹 |
+| 付款后改地址 | `GET /orders/parents/{parentOrderNo}/address-change/preview` → `POST …/address-change` |
+
+`actions[].code` 常见取值：`PAY`、`CANCEL`、`CANCEL_AFTER_PAY`、`CONFIRM_RECEIPT`、`APPLY_RETURN`、`VIEW_LOGISTICS`、`REBUY`、`MODIFY_ADDRESS`、`DOWNLOAD_RECEIPT`。`enabled = false` 时显示 `reason`。
+
+### 3.5 售后
+
+1. `GET /aftersales/eligibility?orderNo=&itemId=`：一次返回可申请的类型、原因列表（`reasons[]`，`requireEvidence`）、可退上限、退货方式。
+2. 要凭证时先 `POST /aftersales/evidence-uploads` 签发上传地址（见 §3.9）。
+3. `POST /aftersales` 加 `Idempotency-Key`，请求体 `{ orderNo, type, reasonCode, description, items: [{ itemId, quantity, amount }], returnMethod, evidenceFileKeys }`。
+4. `GET /aftersales`、`GET /aftersales/{aftersaleNo}`（时间线、退货方式、退款金额、`actions[]`）。
+5. 买家自寄：`POST /aftersales/{aftersaleNo}/return-shipment`，`{ carrierCode, trackingNo, requestId }`，快递公司取 `GET /carriers`。中国站另有“上门取件”退货方式（看 `returnMethods`）。
+6. 撤销 `POST /aftersales/{aftersaleNo}/cancel`；对结果有异议 `POST …/escalate`。
+
+售后状态：`INTERCEPTING / WAIT_SELLER_AUDIT / WAIT_BUYER_RETURN / WAIT_SELLER_RECEIVE / REJECTED / INTERVENING / REFUNDING / REFUNDED / RESHIPPING / RESHIPPED / CLOSED`。
+
+### 3.6 地址
+
+- `GET /addresses`（没有单条查询，从列表取）、`POST /addresses`、`PUT /addresses/{addressId}`（带 `version`）、`DELETE /addresses/{addressId}`；最多 20 个。
+- 中国站地址：`{ receiverName, phone, country: "CN", region: 省, city: 市, district: 区县, regionCode: 6 位区划码, line1: 详细地址, postalCode }`。省市区用 `GET /geo/regions?parent=` 逐级取（`parent` 为空取省级）。
+- `wx.chooseAddress` 返回的 `nationalCode` 即 `regionCode`，`provinceName / cityName / countyName` 对应 `region / city / district`。
+
+### 3.7 优惠券与活动
+
+| 场景 | 接口 |
+| --- | --- |
+| 我的券 | `GET /coupons?tab=AVAILABLE\|USED\|EXPIRED` |
+| 券详情 | `GET /coupons/{couponId}`：列表项全部字段，加 `scope`（适用范围摘要）与 `qualifyingItemsPath` |
+| 券适用商品 | `GET /catalog/search?coupon={templateId}`，响应带 `coupon { id, label }` |
+| 领券、兑换优惠码 | `GET /coupons/claimable?offerId=`、`POST /coupons/claim`、`POST /coupons/redeem` |
+| 活动标签 | `GET /promotions/tags?offerIds=`（key 是 offerId，`text` 如“满¥50减¥5”） |
+| 活动详情与适用商品 | `GET /promotions/{promotionId}`；适用商品 `GET /catalog/search?promotion={id}` |
+
+`qualifyingItemsPath` 是买家站的页面路径（如 `/search?coupon=123`）。小程序取其中的查询参数去调 `GET /catalog/search`，不要直接当接口地址用。
+
+### 3.8 发票（中国站）
+
+- `PUT /invoices/{orderNo}` 申请或改抬头：`{ company, name, taxNo, email, mobile, special, address, phone, bankName, bankAccount }`（单位抬头要 15–20 位税号）。子单已付款、未关闭才能申请，子单完成后开具，开具后最多改一次抬头。
+- `GET /invoices/{orderNo}`（含 `pdfUrl / ofdUrl`；没申请时 `INVOICE_NOT_FOUND`）、`GET /invoices`。
+
+### 3.9 上传图片（评价、售后凭证、投诉证据）
+
+用**预签名 PUT**：先调签发接口（`POST /reviews/media-uploads`、`POST /aftersales/evidence-uploads`、`POST /cs/complaints/evidence-uploads`）拿到上传地址、要带的请求头和 `fileKey`，再把文件内容 PUT 到那个地址，最后在业务请求里提交 `fileKey`。
+
+小程序里 `wx.uploadFile` 只能发 multipart POST，用不了；要读出文件内容后用 `wx.request` 发 PUT（`data` 传 ArrayBuffer，请求头照签发接口返回的带）。
+
+### 3.10 评价、消息、个人中心
+
+| 场景 | 接口 |
+| --- | --- |
+| 待评价 | `GET /reviews/pending` |
+| 提交、追评、我的评价 | `POST /reviews`、`POST /reviews/follow-ups`、`GET /reviews/mine` |
+| 站内信 | `GET /inbox?category=&unreadOnly=&page=&size=`（`category`：`TRANSACTIONAL` 交易物流、`MARKETING` 优惠活动）、`GET /inbox/{id}`、`GET /inbox/unread-count?category=`、`POST /inbox/read`（`{ ids }`，空为全部已读） |
+| 资料 | `GET /account/profile` → `{ userId, email, nickname, phoneMasked }`；`PUT /account/profile` 只能改昵称。手机号只下发掩码（`138****1234`） |
+| 收藏、足迹、到货通知 | `/account/favorites`、`/account/recent-views`、`/account/stock-alerts` |
+| 客服 | `POST /cs/cases` 提交咨询、`GET /cs/cases`、`…/replies`；客服电话与时段在 `GET /site/settings` |
+
+## 4. 平台没有的能力
+
+删除订单、拼团、积分、删除站内信（保留 180 天自动清理）、性别、服务端头像（一期不支持，客户端只存本机）、修改已提交的退货运单号。前端不要留这些入口。
+
+## 5. 联调环境
+
+| 环境 | 地址 | 说明 |
+| --- | --- | --- |
+| 中国站 staging | `http://m6.lykoi-qilin.ts.net:9010`（接口 `…:9010/api/buyer/v1`） | 只在 Tailscale 内可达、http；微信登录、微信支付、支付宝、快递、开票都指向模拟服务。小程序只能在开发者工具里关掉域名校验联调。门禁在这台机器上跑的时候站点会停约 25 分钟 |
+| 真机联调 | 未就绪 | 需要公网 https 入口与真实小程序 AppID、密钥 |
+
+## 6. 接口变更时
+
+1. 后端改接口后重新生成契约快照（`./mvnw -pl app verify -Dtest=AppIntegrationTest -Dopenapi.write=true`）与前端类型（`frontend` 下 `npm run api:types`）。
+2. 重新生成接口参考：`python3 scripts/docs/gen-buyer-api-reference.py`。
+3. 约定有变化时同步改本文。

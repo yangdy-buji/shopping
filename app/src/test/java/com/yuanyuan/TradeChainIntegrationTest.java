@@ -675,6 +675,32 @@ class TradeChainIntegrationTest {
             assertThat(body(buyer.get("/api/buyer/v1/coupons?tab=AVAILABLE")).toString())
                     .contains(couponId);
 
+            // 券详情与按券筛选的搜索（小程序券详情页，cn-#56）
+            JsonNode detail = body(buyer.get("/api/buyer/v1/coupons/" + couponId));
+            assertThat(detail.get("couponId").asString()).isEqualTo(couponId);
+            assertThat(detail.get("templateId").asString()).isEqualTo(templateId);
+            assertThat(detail.get("status").asString()).isEqualTo("AVAILABLE");
+            assertThat(detail.get("scope").get("allItems").asBoolean()).isTrue();
+            assertThat(detail.get("qualifyingItemsPath").asString()).isEqualTo("/search?coupon=" + templateId);
+            assertThat(buyer.get("/api/buyer/v1/coupons/999999999").statusCode())
+                    .isEqualTo(404);
+            assertThat(new Browser().get("/api/buyer/v1/coupons/" + couponId).statusCode())
+                    .isEqualTo(401);
+            JsonNode byCoupon = body(buyer.get("/api/buyer/v1/catalog/search?coupon=" + templateId));
+            assertThat(byCoupon.get("coupon").get("id").asString()).isEqualTo(templateId);
+            assertThat(byCoupon.get("coupon").get("label").asString()).isEqualTo("$5 off " + tag);
+            assertThat(byCoupon.path("promotion").isMissingNode()
+                            || byCoupon.path("promotion").isNull())
+                    .isTrue();
+            JsonNode unknownCoupon = body(buyer.get("/api/buyer/v1/catalog/search?coupon=999999999"));
+            assertThat(unknownCoupon.get("total").asLong()).isZero();
+            assertThat(unknownCoupon.path("coupon").isMissingNode()
+                            || unknownCoupon.path("coupon").isNull())
+                    .isTrue();
+            assertThat(buyer.get("/api/buyer/v1/catalog/search?coupon=" + templateId + "&promotion=" + promotionId)
+                            .statusCode())
+                    .isEqualTo(400);
+
             add(offerA, 1);
             add(offerB, 2);
             JsonNode page = checkoutFromCart();

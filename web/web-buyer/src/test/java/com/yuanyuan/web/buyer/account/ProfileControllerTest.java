@@ -39,6 +39,13 @@ class ProfileControllerTest {
         assertThat(r.userId()).isEqualTo("42");
         assertThat(r.email()).isEqualTo("ann@example.com");
         assertThat(r.nickname()).isNull();
+        assertThat(r.phoneMasked()).isNull();
+    }
+
+    @Test
+    void getReturnsTheMaskedPhoneGivenByTheUserModule() {
+        when(buyers.getBuyer(42L)).thenReturn(new BuyerApi.BuyerView(42L, null, "小安", "NORMAL", "138****5678"));
+        assertThat(controller.get(buyer()).phoneMasked()).isEqualTo("138****5678");
     }
 
     @Test

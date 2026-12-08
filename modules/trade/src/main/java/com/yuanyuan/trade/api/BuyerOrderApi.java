@@ -19,6 +19,18 @@ public interface BuyerOrderApi {
     /** 子单卡片列表（按创建时间倒序）。 */
     PageResult<OrderCardView> list(long userId, BuyerOrderTab tab, PageQuery page);
 
+    /**
+     * 各页签的子单数量（小程序个人中心角标与订单列表页签，cn-#56）：判定与 {@link #list} 的页签同一套条件，售后页签与状态页签可以重叠。
+     */
+    default OrderCounts counts(long userId) {
+        return OrderCounts.EMPTY;
+    }
+
+    /** 子单数；aftersale 为有售后或退款记录的子单数（与 {@link BuyerOrderTab#AFTERSALE} 相同）。 */
+    record OrderCounts(long waitPay, long waitShip, long shipped, long completed, long aftersale) {
+        public static final OrderCounts EMPTY = new OrderCounts(0, 0, 0, 0, 0);
+    }
+
     /** 子单详情，含 actions。 */
     OrderDetailView detail(long userId, String orderNo);
 

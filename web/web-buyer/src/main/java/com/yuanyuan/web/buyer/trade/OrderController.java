@@ -102,6 +102,16 @@ class OrderController {
                 r.size());
     }
 
+    /** 各页签的子单数；待评价数不在这里（评价模块 {@code GET /reviews/pending}）。 */
+    record OrderCountsResponse(long waitPay, long waitShip, long shipped, long completed, long aftersale) {}
+
+    @Operation(summary = "各页签的订单数量（子单数，判定与订单列表页签相同；个人中心角标与小程序订单页签，cn-#56）")
+    @GetMapping("/counts")
+    OrderCountsResponse counts(HttpServletRequest http) {
+        BuyerOrderApi.OrderCounts c = orders.counts(Auth.buyer(http).accountId());
+        return new OrderCountsResponse(c.waitPay(), c.waitShip(), c.shipped(), c.completed(), c.aftersale());
+    }
+
     @Operation(summary = "订单详情（含可执行操作）")
     @GetMapping("/{orderNo}")
     OrderResponses.OrderDetailResponse detail(@PathVariable String orderNo, HttpServletRequest http) {

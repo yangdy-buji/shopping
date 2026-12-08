@@ -290,3 +290,4 @@
 
 ## 全局 review 中优先级（变更 iteration-5 #841）
 - `OrderPlacementService.place`：品牌卡片（`brands`）、扩展属性定义、条款版本在预占资源之前读，库存行锁持有期间不再跨模块查库；送装时段续期仍在锁库存之后（依赖付款时限）
+- 小程序对接（C5-3，cn-#56）：`BuyerOrderApi.counts(userId)` → `OrderCounts(waitPay, waitShip, shipped, completed, aftersale)`（default 为全 0）；`BuyerOrderService.counts` 一次按状态分组计数加一次售后计数，售后条件与页签 AFTERSALE 共用 `aftersaleOnly`。

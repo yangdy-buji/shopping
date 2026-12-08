@@ -147,4 +147,12 @@ class OrderControllerTest {
                         detail("A", true, false), Optional.of(OrderAftersaleProgress.REFUND_IN_PROGRESS)))
                 .isEqualTo("REFUND_IN_PROGRESS");
     }
+
+    @Test
+    void countsDefaultToZeroWhenTheTradeModuleGivesNone() {
+        // 模块接口的缺省实现（测试装配、旧实现）给全 0，不是 null
+        assertThat(mock(BuyerOrderApi.class, org.mockito.Mockito.CALLS_REAL_METHODS)
+                        .counts(42L))
+                .isEqualTo(new BuyerOrderApi.OrderCounts(0, 0, 0, 0, 0));
+    }
 }

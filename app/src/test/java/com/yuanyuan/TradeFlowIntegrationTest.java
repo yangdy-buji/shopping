@@ -645,6 +645,20 @@ class TradeFlowIntegrationTest {
         assertThat(mail.last("trade.buyer@example.test").textBody()).contains("  $" + firstLineItemAmount + "\n");
         JsonNode list = body(buyer.get("/api/buyer/v1/orders?tab=WAIT_SHIP"));
         assertThat(list.get("total").asLong()).isEqualTo(1);
+        // 各页签数量与列表页签同一口径（小程序个人中心角标，cn-#56）
+        JsonNode counts = body(buyer.get("/api/buyer/v1/orders/counts"));
+        assertThat(counts.get("waitShip").asLong()).isEqualTo(1);
+        for (String[] tab : new String[][] {
+            {"WAIT_PAY", "waitPay"}, {"SHIPPED", "shipped"}, {"COMPLETED", "completed"}, {"AFTERSALE", "aftersale"}
+        }) {
+            assertThat(counts.get(tab[1]).asLong())
+                    .as(tab[0])
+                    .isEqualTo(body(buyer.get("/api/buyer/v1/orders?tab=" + tab[0] + "&size=1"))
+                            .get("total")
+                            .asLong());
+        }
+        assertThat(new Browser().get("/api/buyer/v1/orders/counts").statusCode())
+                .isEqualTo(401);
         JsonNode result = body(buyer.get("/api/buyer/v1/orders/parents/" + paidParent + "/payment-result"));
         assertThat(result.get("status").asString()).isEqualTo("SUCCEEDED");
         assertThat(result.get("orders")).hasSize(1);

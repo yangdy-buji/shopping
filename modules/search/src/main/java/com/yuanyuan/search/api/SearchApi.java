@@ -80,7 +80,8 @@ public interface SearchApi {
             int page,
             int size,
             List<String> tags,
-            Long promotionId) {
+            Long promotionId,
+            Long couponTemplateId) {
 
         /** 价格区间 min > max 时自动交换（主流做法，变更 iteration-5 #737，UAT E13），不静默返回 0 结果。 */
         public SearchQuery {
@@ -89,6 +90,40 @@ public interface SearchApi {
                 minPrice = maxPrice;
                 maxPrice = swap;
             }
+        }
+
+        /** 不按券筛选的旧构造器（cn-#56 追加 couponTemplateId 前的全部字段）。 */
+        public SearchQuery(
+                String keyword,
+                Long frontendCategoryId,
+                List<Long> brandIds,
+                BigDecimal minPrice,
+                BigDecimal maxPrice,
+                Map<Long, List<Long>> attrFilters,
+                boolean inStockOnly,
+                String fulfillmentType,
+                String deliveryBy,
+                SortType sort,
+                int page,
+                int size,
+                List<String> tags,
+                Long promotionId) {
+            this(
+                    keyword,
+                    frontendCategoryId,
+                    brandIds,
+                    minPrice,
+                    maxPrice,
+                    attrFilters,
+                    inStockOnly,
+                    fulfillmentType,
+                    deliveryBy,
+                    sort,
+                    page,
+                    size,
+                    tags,
+                    promotionId,
+                    null);
         }
 
         public SearchQuery(
@@ -119,6 +154,7 @@ public interface SearchApi {
                     page,
                     size,
                     tags,
+                    null,
                     null);
         }
 
@@ -166,7 +202,8 @@ public interface SearchApi {
                     page,
                     size,
                     codes,
-                    promotionId);
+                    promotionId,
+                    couponTemplateId);
         }
 
         public SearchQuery withPromotion(Long id) {
@@ -184,7 +221,28 @@ public interface SearchApi {
                     page,
                     size,
                     tags,
-                    id);
+                    id,
+                    couponTemplateId);
+        }
+
+        /** 按券适用范围筛选（cn-#56）；与按活动筛选互斥。 */
+        public SearchQuery withCoupon(Long templateId) {
+            return new SearchQuery(
+                    keyword,
+                    frontendCategoryId,
+                    brandIds,
+                    minPrice,
+                    maxPrice,
+                    attrFilters,
+                    inStockOnly,
+                    fulfillmentType,
+                    deliveryBy,
+                    sort,
+                    page,
+                    size,
+                    tags,
+                    promotionId,
+                    templateId);
         }
     }
 
@@ -194,7 +252,7 @@ public interface SearchApi {
      * @param didYouMean 零结果时的拼写建议，没有为空
      * @param redirectUrl 搜索词干预的跳转（站内路径），此时没有结果
      * @param degraded OpenSearch 不可用，结果来自 MySQL 降级查询：可能不完整，没有分面
-     * @param promotion 按活动筛选且活动生效时的活动说明（结果页标题），其他情况为空（变更 iteration-5 #760）
+     * @param promotion 按活动筛选且活动生效时的活动说明（结果页标题），其他情况为空（变更 iteration-5 #760）；按券筛选（cn-#56）时为券模板 id 与券名
      */
     record SearchResultView(
             long total,
