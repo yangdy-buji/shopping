@@ -16,6 +16,7 @@ import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /** 订单读写的公共查询（父单、子单、订单行、明细、日志）。 */
@@ -56,6 +57,32 @@ public class OrderLines {
         return orders.selectList(new QueryWrapper<TradeOrderRow>()
                 .eq("parent_order_no", parentOrderNo)
                 .orderByAsc("id"));
+    }
+
+    /** 多个父单的子单（一条 SQL），按父单号分组、组内按 id 升序。 */
+    public Map<String, List<TradeOrderRow>> ordersOfParents(java.util.Collection<String> parentOrderNos) {
+        if (parentOrderNos.isEmpty()) {
+            return Map.of();
+        }
+        return orders
+                .selectList(new QueryWrapper<TradeOrderRow>()
+                        .in("parent_order_no", new java.util.LinkedHashSet<>(parentOrderNos))
+                        .orderByAsc("id"))
+                .stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        o -> o.parentOrderNo, java.util.LinkedHashMap::new, java.util.stream.Collectors.toList()));
+    }
+
+    /** 多个父单（一条 SQL），按父单号。 */
+    public Map<String, ParentOrderRow> parents(java.util.Collection<String> parentOrderNos) {
+        if (parentOrderNos.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, ParentOrderRow> out = new java.util.HashMap<>();
+        parents.selectList(new QueryWrapper<ParentOrderRow>()
+                        .in("parent_order_no", new java.util.LinkedHashSet<>(parentOrderNos)))
+                .forEach(p -> out.put(p.parentOrderNo, p));
+        return out;
     }
 
     public TradeOrderRow order(String orderNo) {

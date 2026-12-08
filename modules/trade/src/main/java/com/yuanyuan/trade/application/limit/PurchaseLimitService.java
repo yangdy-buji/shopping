@@ -3,6 +3,8 @@ package com.yuanyuan.trade.application.limit;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.cache.LocalCacheInvalidation;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.trade.api.CountDimension;
@@ -68,6 +70,16 @@ public class PurchaseLimitService implements PurchaseLimitApi {
     private final IdGenerator ids;
     private final AuditApi audit;
     private final Clock clock;
+    private final SysConfig config;
+    private final LocalCacheInvalidation invalidation;
+
+    /** 只读校验与展示用的生效规则缓存（变更 iteration-5 #847）；提交计数与付款前复核不用它。 */
+    private record CachedRules(List<LimitRule> rules, Instant expiresAt) {}
+
+    static final String RULES_TOPIC = "trade.limit-rules";
+    static final String RULES_CACHE_KEY = "trade.limit.rules-cache-seconds";
+
+    private volatile CachedRules cachedRules;
 
     PurchaseLimitService(
             PurchaseLimitMapper limits,
@@ -76,7 +88,9 @@ public class PurchaseLimitService implements PurchaseLimitApi {
             StringRedisTemplate redis,
             IdGenerator ids,
             AuditApi audit,
-            Clock clock) {
+            Clock clock,
+            SysConfig config,
+            LocalCacheInvalidation invalidation) {
         this.limits = limits;
         this.records = records;
         this.sql = sql;
@@ -84,6 +98,9 @@ public class PurchaseLimitService implements PurchaseLimitApi {
         this.ids = ids;
         this.audit = audit;
         this.clock = clock;
+        this.config = config;
+        this.invalidation = invalidation;
+        invalidation.subscribe(RULES_TOPIC, payload -> cachedRules = null);
     }
 
     // ---------------------------------------------------------------- 买家身份与行
@@ -117,11 +134,34 @@ public class PurchaseLimitService implements PurchaseLimitApi {
 
     // ---------------------------------------------------------------- 只读校验
 
+    /** 当前生效的规则（直接读库）：提交计数用，不能读到陈旧规则。 */
     public List<LimitRule> activeRules(Instant at) {
+        return loadActive().stream().filter(r -> r.activeAt(at)).toList();
+    }
+
+    private List<LimitRule> loadActive() {
         return limits.selectList(new QueryWrapper<PurchaseLimitRow>().eq("status", "ACTIVE")).stream()
                 .map(PurchaseLimitService::toRule)
-                .filter(r -> r.activeAt(at))
                 .toList();
+    }
+
+    /**
+     * 只读校验与展示用的生效规则：进程内缓存 {@code trade.limit.rules-cache-seconds}（sys_config，缺省 30，0 不缓存）秒，
+     * 保存规则后本实例立即失效、其他实例经 {@link LocalCacheInvalidation} 失效（广播丢失最多陈旧一个周期）。
+     * 缓存的是全部 ACTIVE 规则，按 at 过滤生效时段，定时生效的规则不受缓存影响。提交时 {@link #reserve} 直接读库，最终以它为准。
+     */
+    List<LimitRule> cachedActiveRules(Instant at) {
+        int seconds = config.getInt(RULES_CACHE_KEY, 30);
+        if (seconds <= 0) {
+            return activeRules(at);
+        }
+        Instant now = clock.instant();
+        CachedRules c = cachedRules;
+        if (c == null || !now.isBefore(c.expiresAt())) {
+            c = new CachedRules(loadActive(), now.plusSeconds(seconds));
+            cachedRules = c;
+        }
+        return c.rules().stream().filter(r -> r.activeAt(at)).toList();
     }
 
     /**
@@ -129,7 +169,13 @@ public class PurchaseLimitService implements PurchaseLimitApi {
      * 无规则覆盖的行 maxPurchasable 为空。
      */
     public Map<String, LineVerdict> check(BuyerIdentity who, List<LimitLine> lines, Instant at) {
-        List<LimitRule> rules = activeRules(at);
+        return check(who, lines, at, cachedActiveRules(at));
+    }
+
+    private Map<String, LineVerdict> check(
+            BuyerIdentity who, List<LimitLine> lines, Instant at, List<LimitRule> rules) {
+        // 同一规则覆盖多行时已购数量只查一次（规则 + 周期，身份在一次调用内不变）
+        Map<String, BigDecimal> usedMemo = new HashMap<>();
         Map<Long, Quantity> qtyByOffer = new HashMap<>();
         lines.forEach(l -> qtyByOffer.merge(l.offerId(), l.quantity(), Quantity::plus));
         Map<String, LineVerdict> out = new LinkedHashMap<>();
@@ -151,7 +197,8 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                     }
                 }
                 if (r.counts() && who != null) {
-                    BigDecimal used = used(r, who, r.windowKey(at), null);
+                    BigDecimal used = usedMemo.computeIfAbsent(
+                            r.id() + "|" + r.windowKey(at), k -> used(r, who, r.windowKey(at), null));
                     Quantity m = new Quantity(r.perBuyerMax().value().subtract(used)).minus(others);
                     if (max == null || m.compareTo(max) < 0) {
                         max = m;
@@ -202,7 +249,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
     @Transactional
     public void reserve(String parentOrderNo, BuyerIdentity who, List<LimitLine> lines, Instant at) {
         List<LimitRule> rules = activeRules(at);
-        Map<String, LineVerdict> verdicts = check(who, lines, at);
+        Map<String, LineVerdict> verdicts = check(who, lines, at, rules);
         for (LimitLine l : lines) {
             if (verdicts.get(l.lineKey()).exceeded(l.quantity())) {
                 throw new BizException(TradeError.TRADE_LIMIT_EXCEEDED);
@@ -434,6 +481,10 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                 detail,
                 null,
                 null));
+        afterCommit(() -> {
+            cachedRules = null;
+            invalidation.broadcast(RULES_TOPIC, "*");
+        });
         return row.id;
     }
 
@@ -509,7 +560,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
     @Override
     public Map<Long, LimitView> getLimitView(List<Long> offerIds, Long userId) {
         Instant at = clock.instant();
-        List<LimitRule> rules = activeRules(at);
+        List<LimitRule> rules = cachedActiveRules(at);
         Map<Long, LimitView> out = new LinkedHashMap<>();
         for (Long offerId : offerIds) {
             Quantity perOrder = null;
@@ -566,5 +617,18 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                 r.startAt == null ? null : r.startAt.toInstant(ZoneOffset.UTC),
                 r.endAt == null ? null : r.endAt.toInstant(ZoneOffset.UTC),
                 r.priority == null ? 0 : r.priority);
+    }
+
+    private static void afterCommit(Runnable work) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    work.run();
+                }
+            });
+        } else {
+            work.run();
+        }
     }
 }

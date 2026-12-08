@@ -97,19 +97,22 @@ class BuyerOrderService implements BuyerOrderApi {
                 .itemsOf(rows.stream().map(o -> o.orderNo).toList())
                 .stream()
                 .collect(Collectors.groupingBy(i -> i.orderNo));
-        Map<String, ParentOrderRow> parents = new HashMap<>();
+        // 父单、兄弟子单与拒付一次批量查好，每张卡不再逐个查库（变更 iteration-5 #847）
+        Map<String, ParentOrderRow> parents =
+                orders.parents(rows.stream().map(o -> o.parentOrderNo).toList());
+        OrderViews.Facts facts = views.prefetch(rows);
         List<OrderCardView> cards = rows.stream()
                 .map(o -> {
-                    ParentOrderRow parent = parents.computeIfAbsent(o.parentOrderNo, orders::parent);
+                    ParentOrderRow parent = parents.get(o.parentOrderNo);
                     OrderStatus status = OrderStatus.valueOf(o.status);
                     return new OrderCardView(
                             o.orderNo,
                             o.parentOrderNo,
                             status,
                             OrderViews.buyerStatusText(o),
-                            views.lines(items.getOrDefault(o.orderNo, List.of())),
+                            views.lines(items.getOrDefault(o.orderNo, List.of()), facts),
                             Money.of(o.payAmount, SiteContext.currency()),
-                            views.actions(o, parent, Viewer.BUYER),
+                            views.actions(o, parent, Viewer.BUYER, facts),
                             o.createdAt.toInstant(ZoneOffset.UTC),
                             o.bizCode);
                 })

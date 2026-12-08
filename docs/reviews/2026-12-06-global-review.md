@@ -31,7 +31,7 @@
 - （已修 #845，核实属实）实付 0 的子单任一退款即整单关闭：`OrderProgressMapper.java:228-233`。
 - （已修 #846）监听事务内调税务渠道 / 嵌套 REQUIRES_NEW：`OrderFollowUpListener.java:96`、`OrderTaxReverseListener.java:64`、`DisputeTaxReverseListener.java:89`。
 - （部分已修 #841：跨模块读已挪到锁库存之前；时段续期依赖付款时限、逐行写改批量收益有限，不做）落单拿库存锁后仍做跨模块读与逐行写：`OrderPlacementService.java:239` 之后。
-- 限购规则无缓存、逐行 SUM；买家订单列表每卡多次查库：`PurchaseLimitService.java:120-205`、`BuyerOrderService.java:104-118`。
+- （已修 #847）限购规则无缓存、逐行 SUM；买家订单列表每卡多次查库：`PurchaseLimitService.java:120-205`、`BuyerOrderService.java:104-118`。
 - （已修 #821）支付成功但金额不符只打日志：`OrderPaymentListener.java:94-106`（是否自动退款需用户定）。
 
 **支付**
