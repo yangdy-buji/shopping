@@ -220,6 +220,39 @@ class KdniaoFlowTest {
                 .isEqualTo(VoidStatus.REJECTED);
     }
 
+    /** 取消与查询的限流、鉴权、临时故障与请求问题不当终态（变更 iteration-5 #851）。 */
+    @Test
+    void voidAndQueryFailuresThatAreNotBusinessResultsThrow() {
+        Map<String, SpiException.Kind> kinds = Map.of(
+                "405", SpiException.Kind.RATE_LIMITED,
+                "104", SpiException.Kind.AUTH_FAILED,
+                "211", SpiException.Kind.AUTH_FAILED,
+                "224", SpiException.Kind.RETRYABLE,
+                "", SpiException.Kind.RETRYABLE,
+                "101", SpiException.Kind.INVALID_REQUEST);
+        kinds.forEach((code, kind) -> {
+            server.clear();
+            server.respondWith(r -> Response.json("{\"Success\":false,\"ResultCode\":\"" + code + "\"}"));
+            assertThat(catchThrowableOfType(
+                                    SpiException.class,
+                                    () -> provider.labels().orElseThrow().voidShipment(ctx(Map.of()), "ZTO:O-2:73"))
+                            .kind())
+                    .as("void %s", code)
+                    .isEqualTo(kind);
+            assertThat(catchThrowableOfType(
+                                    SpiException.class,
+                                    () -> provider.tracking().orElseThrow().query(ctx(Map.of()), "ZTO", "73"))
+                            .kind())
+                    .as("query %s", code)
+                    .isEqualTo(kind);
+        });
+        // 其余业务结果：查无轨迹仍为空列表
+        server.clear();
+        server.respondWith(r -> Response.json("{\"Success\":false,\"ResultCode\":\"301\"}"));
+        assertThat(provider.tracking().orElseThrow().query(ctx(Map.of()), "ZTO", "73"))
+                .isEmpty();
+    }
+
     @Test
     void pushCarriesSeveralWaybillsAndAnswersInKdniaosFormat() {
         ParsedWebhook p = provider.webhooks()

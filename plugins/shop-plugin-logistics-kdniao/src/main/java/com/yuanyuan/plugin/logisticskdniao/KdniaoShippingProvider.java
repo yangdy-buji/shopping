@@ -296,9 +296,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
                 return new VoidResult(VoidStatus.REFUNDED, null);
             }
             String code = r.path("ResultCode").asString("");
-            if ("104".equals(code) || "203".equals(code)) {
-                throw SpiException.authFailed("kdniao 1147 " + code);
-            }
+            throwIfNotBusiness("1147", code);
             return new VoidResult(VoidStatus.REJECTED, "kdniao " + code);
         }
     }
@@ -332,6 +330,24 @@ public class KdniaoShippingProvider implements ShippingProvider {
                 throw SpiException.invalidRequest("kdniao " + op + " " + code);
             default -> throw SpiException.unknownOutcome("kdniao " + op + " " + code, null);
         };
+    }
+
+    /**
+     * 取消与轨迹查询的失败：鉴权 / 配置、限流、临时故障与请求格式问题抛异常（与打单 {@link #rejectOrThrow} 同一张码表），
+     * 只有其余业务结果（如 105 已揽件不能取消、查无轨迹）由调用方按终态处理（变更 iteration-5 #851）。
+     */
+    static void throwIfNotBusiness(String op, String code) {
+        switch (code) {
+            case "104", "203", "211" -> throw SpiException.authFailed("kdniao " + op + " " + code);
+            case "405" -> throw SpiException.rateLimited("kdniao " + op + " " + code, null);
+            case "", "224" ->
+                throw SpiException.retryable("kdniao " + op + " " + (code.isEmpty() ? "no result code" : code));
+            case "101", "102", "103", "206", "208", "214", "215", "217", "218", "222", "223", "401" ->
+                throw SpiException.invalidRequest("kdniao " + op + " " + code);
+            default -> {
+                // 业务结果
+            }
+        }
     }
 
     private ObjectNode party(ShippingParty p) {
@@ -391,10 +407,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
             body.put("OrderCode", "");
             JsonNode r = call(ctx, type, url(ctx, QUERY_URL), body, false);
             if (!r.path("Success").asBoolean(false)) {
-                String code = r.path("ResultCode").asString("");
-                if ("405".equals(code)) {
-                    throw SpiException.rateLimited("kdniao " + type + " query limit", null);
-                }
+                throwIfNotBusiness(type, r.path("ResultCode").asString(""));
                 return List.of();
             }
             return events(r, mapping(ctx));
