@@ -127,6 +127,27 @@ public interface PayTransactionMapper extends BaseMapper<PayTransactionRow> {
             + " WHERE id = #{id} AND version = #{version} AND status IN ('CREATED', 'PROCESSING', 'FAILED')")
     int markCanceled(@Param("id") long id, @Param("version") int version, @Param("now") LocalDateTime now);
 
+    /**
+     * 取消还没绑定渠道支付单的尝试（关单用，变更 iteration-5 #840）：不看版本、只在仍未绑定时取消。发起支付刚绑定渠道单时影响 0 行，
+     * 由关单按渠道状态处理，不会把买家手上可付的尝试取消掉。
+     */
+    @Update(
+            "UPDATE pay_transaction SET status = 'CANCELED', updated_at = #{now}, version = version + 1"
+                    + " WHERE txn_no = #{txnNo} AND channel_payment_id IS NULL AND status IN ('CREATED', 'PROCESSING', 'FAILED')")
+    int markCanceledIfUnbound(@Param("txnNo") String txnNo, @Param("now") LocalDateTime now);
+
+    /**
+     * 建渠道单期间尝试已被取消时，仍把渠道单号记到这条尝试上（变更 iteration-5 #840）：撤单失败或渠道单建出即已扣款时，
+     * 回调与查询按渠道单号能找到它，到账按“关闭后到账 / 重复支付”自动退款。不改状态。
+     */
+    @Update(
+            "UPDATE pay_transaction SET channel_payment_id = #{channelPaymentId}, updated_at = #{now}, version = version + 1"
+                    + " WHERE txn_no = #{txnNo} AND channel_payment_id IS NULL")
+    int recordAbandonedChannelPayment(
+            @Param("txnNo") String txnNo,
+            @Param("channelPaymentId") String channelPaymentId,
+            @Param("now") LocalDateTime now);
+
     /** 退款预留：可退 = 实收 − 已退 − 退款中 − 拒付已扣回；拒付中（refund_hold）不允许。影响 0 行即超额或暂停。 */
     @Update("UPDATE pay_transaction SET refunding_amount = refunding_amount + #{amount}, updated_at = #{now},"
             + " version = version + 1 WHERE txn_no = #{txnNo} AND status = 'SUCCEEDED' AND refund_hold = 0"

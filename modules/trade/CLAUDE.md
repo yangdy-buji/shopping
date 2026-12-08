@@ -287,3 +287,6 @@
 - 动作 `CONFIRM_RECEIPT`：`BuiltinFlow.stageActions` 只在中国站（`SiteContext.chinaSite()`）实物子单 SHIPPED 时加给买家；`DefaultOrderActionPolicy` 判定已发货且无暂停原因（不可用原因 receiptShippedOnly / receiptHeld），deadline 带 auto_complete_at
 - 执行 `BuyerOrderApi.confirmReceipt` → `OrderCompletionService.completeByBuyer`（`OrderProgressMapper.completeByBuyer` 条件更新，complete_type `BUYER_CONFIRMED`，日志 `BUYER_CONFIRM_RECEIPT`，发 OrderCompleted）；已完成直接返回
 - 买家接口 `POST /api/buyer/v1/orders/{orderNo}/confirm-receipt`（web-buyer `OrderController`，返回详情）；单测 `domain/ConfirmReceiptPolicyTest`，中国站整链 `CnSiteIntegrationTest#buyerConfirmsReceiptUnlessAfterSalesHoldsIt`
+
+## 全局 review 中优先级（变更 iteration-5 #841）
+- `OrderPlacementService.place`：品牌卡片（`brands`）、扩展属性定义、条款版本在预占资源之前读，库存行锁持有期间不再跨模块查库；送装时段续期仍在锁库存之后（依赖付款时限）

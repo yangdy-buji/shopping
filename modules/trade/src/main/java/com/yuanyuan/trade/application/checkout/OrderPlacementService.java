@@ -225,6 +225,11 @@ public class OrderPlacementService {
         Keys keys = keys(ctx, userId);
         String addressHash = receiver == null ? null : receiver.normalizedHash();
         String deviceHash = s.deviceId() == null || s.deviceId().isBlank() ? null : Hashes.sha256Hex(s.deviceId());
+        // 与预占结果无关的读放在预占之前（变更 iteration-5 #841）：库存预占对库存行 SELECT … FOR UPDATE，锁持有到本事务提交；
+        // 原来品牌卡片（商品模块查库）、扩展属性定义、条款版本都在锁库存之后读，热门商品的库存行锁被拉长
+        Map<Long, String> brands = brands(ctx);
+        Map<String, com.yuanyuan.config.api.ExtDefinitionView> extDefs = extDefinitions.all();
+        String termsVersion = LegalVersions.termsVersion(config);
 
         // 资源按固定顺序预占（10 → 20 → 30 → 40）；任一步抛异常整个事务回滚，Redis 计数由各自的回滚回调扣回，
         // attempt.resources 记录已尝试的资源供废单事件（SubmitAborted）使用
@@ -253,7 +258,7 @@ public class OrderPlacementService {
         ParentOrderRow p = OrderRows.parent(
                 ids.nextId(), s, r, parentOrderNo, submitToken, addressHash, deviceHash, payDeadline, nowDb);
         // 下单即接受当时有效的条款：服务端按当前版本记录（隐私与合规“下单时记录所接受的条款版本”，review 跟进 D #204）
-        p.termsVersion = LegalVersions.termsVersion(config);
+        p.termsVersion = termsVersion;
         parents.insert(p);
 
         Written written = writeOrders(
@@ -268,6 +273,8 @@ public class OrderPlacementService {
                 appointmentByLine,
                 anonId,
                 stockOutcome.warehouseTypes(),
+                brands,
+                extDefs,
                 nowDb);
         List<OrderCreated.AppliedDiscount> discounts =
                 writeDetails(r, parentOrderNo, keys, stockOutcome.droppedGiftKeys(), emptyGroups, nowDb);
@@ -340,8 +347,9 @@ public class OrderPlacementService {
             Map<String, String> appointmentByLine,
             String anonId,
             Map<Long, String> warehouseTypes,
+            Map<Long, String> brands,
+            Map<String, com.yuanyuan.config.api.ExtDefinitionView> extDefs,
             LocalDateTime nowDb) {
-        Map<Long, String> brands = brands(ctx);
         Map<String, PriceResult.GroupResult> groupResults = new HashMap<>();
         r.groups().forEach(g -> groupResults.put(g.groupKey(), g));
         Map<String, PriceResult.LineResult> lineResults = lineResults(r);
@@ -402,7 +410,7 @@ public class OrderPlacementService {
                         key,
                         orderNo,
                         brands,
-                        extDefinitions.all(),
+                        extDefs,
                         nowDb);
                 it.serviceAppointment = appointmentByLine.get(key);
                 items.insert(it);

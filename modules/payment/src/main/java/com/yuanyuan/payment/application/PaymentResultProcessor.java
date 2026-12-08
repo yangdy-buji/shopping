@@ -239,6 +239,11 @@ class PaymentResultProcessor {
         });
     }
 
+    /** 只在仍未绑定渠道支付单时取消（关单用，变更 iteration-5 #840）；已绑定返回 IGNORED，调用方按渠道状态处理。 */
+    Outcome cancelIfUnbound(String txnNo) {
+        return s.tx(st -> txns.markCanceledIfUnbound(txnNo, s.nowUtc()) == 1 ? Outcome.CANCELED : Outcome.IGNORED);
+    }
+
     /** 3DS 停在待验证：支付单仍待支付才发（变更 iteration-5 #323）；通知按父单去重，所以每轮重复发事件不会重复发信。 */
     void actionRequired(String txnNo) {
         s.tx(st -> {

@@ -79,7 +79,12 @@ class CheckoutPaymentService {
     /** 内部“无需支付”（零元单，变更 iteration-5 #781）：没有渠道，不调用 ChannelPaymentApi，不参与路由、对账与退款。 */
     static final String INTERNAL = "internal";
 
-    private static final Duration LOCK_TTL = Duration.ofSeconds(30);
+    /**
+     * pay_no 锁的缺省时长（变更 iteration-5 #840）：锁内可能连调四五次渠道（刷新、取消旧尝试、建单），单次最坏约 24 秒（Stripe 读超时 10 秒、
+     * 重试 1 次），原来的 30 秒会在锁内过期。锁只用来减少并发调渠道；关单与重复发起的正确性靠新建与绑定尝试时的支付单行锁复查。
+     */
+    static final Duration DEFAULT_LOCK_TTL = Duration.ofMinutes(2);
+
     private static final Duration CONFIRM_GRACE = Duration.ofMinutes(1);
     /** 3DS 停在 requires_action 超过多久（自确认提交起）视为买家放弃，再次发起支付时可取消并换卡重付。 */
     static final Duration STALE_ACTION = Duration.ofMinutes(5);
@@ -95,6 +100,7 @@ class CheckoutPaymentService {
     private final PayRedis redis;
     private final SavedMethodService savedMethods;
     private final ChannelRouter router;
+    private final Duration lockTtl;
 
     CheckoutPaymentService(
             PaySupport s,
@@ -106,6 +112,23 @@ class CheckoutPaymentService {
             PayRedis redis,
             SavedMethodService savedMethods,
             ChannelRouter router) {
+        this(s, orders, txns, channels, results, tokens, redis, savedMethods, router, DEFAULT_LOCK_TTL);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    CheckoutPaymentService(
+            PaySupport s,
+            PayOrderMapper orders,
+            PayTransactionMapper txns,
+            ChannelPaymentApi channels,
+            PaymentResultProcessor results,
+            PayTokens tokens,
+            PayRedis redis,
+            SavedMethodService savedMethods,
+            ChannelRouter router,
+            @org.springframework.beans.factory.annotation.Value("${shop.payment.start-lock-ttl:PT2M}")
+                    Duration lockTtl) {
+        this.lockTtl = lockTtl == null || lockTtl.isZero() || lockTtl.isNegative() ? DEFAULT_LOCK_TTL : lockTtl;
         this.router = router;
         this.s = s;
         this.orders = orders;
@@ -168,7 +191,7 @@ class CheckoutPaymentService {
         SavedMethodService.Setup setup = "BUYER".equals(order.payerType) && STRIPE.equals(provider)
                 ? savedMethods.setupFor(provider, order.userId, cmd.savedMethodId(), cmd.savePaymentMethod())
                 : SavedMethodService.Setup.NONE;
-        String lock = redis.tryLock(order.payNo, LOCK_TTL);
+        String lock = redis.tryLock(order.payNo, lockTtl);
         if (lock == null) {
             throw new BizException(PaymentError.PAY_IN_PROGRESS);
         }
@@ -204,7 +227,7 @@ class CheckoutPaymentService {
             }
             throw e;
         }
-        String lock = redis.tryLock(order.payNo, LOCK_TTL);
+        String lock = redis.tryLock(order.payNo, lockTtl);
         if (lock == null) {
             throw new BizException(PaymentError.PAY_IN_PROGRESS);
         }
@@ -239,7 +262,8 @@ class CheckoutPaymentService {
                                     cmd.bizCode(),
                                     NO_PAYER_OPENID,
                                     NO_CLIENT_TYPE),
-                            SavedMethodService.Setup.NONE));
+                            SavedMethodService.Setup.NONE,
+                            known(all)));
             PaymentResultProcessor.Outcome out =
                     results.succeed(t.txnNo, PaymentMappings.money(BigDecimal.ZERO, cur.currency), null, null);
             PayOrderRow after = orders.findByPayNo(cur.payNo);
@@ -357,7 +381,7 @@ class CheckoutPaymentService {
         // 取消被拒（刚成功）时 cancelQuietly 已按渠道状态推进：再核对一次，避免在已成功 / 处理中的尝试旁再建一笔
         all = txns.listByPayNo(payNo);
         assertNoneInFlight(all);
-        PayTransactionRow t = newTxn(order, method, provider, all.size() + 1, cmd, setup);
+        PayTransactionRow t = newTxn(order, method, provider, all.size() + 1, cmd, setup, known(all));
         if (PAYPAL.equals(provider)) {
             // 渠道订单已在落单前建好，prepare 时绑定
             return startView(order, t, null);
@@ -400,13 +424,47 @@ class CheckoutPaymentService {
         String actionType = secret == null ? null : actionType(res.frontAction());
         // 支付宝的跳转地址不复用（地址里有签名时间，每次点支付重新签；旧尝试先取消），也就不留密文（地址约 1–2 KB）
         String stored = alipay ? null : secret;
-        s.tx(st -> {
-            int bound = txns.bindChannelPayment(
+        int bound = s.tx(st -> {
+            int n = txns.bindChannelPayment(
                     t.txnNo, res.channelPaymentId(), actionType, tokens.encrypt(stored), s.nowUtc());
-            recordConnection(t.txnNo, res.connectionId());
-            return bound;
+            if (n == 1) {
+                recordConnection(t.txnNo, res.connectionId());
+            }
+            return n;
         });
+        if (bound == 0) {
+            // 建渠道单期间尝试已被关单（或别的请求）取消（变更 iteration-5 #840）：不把前端动作交给买家，撤掉刚建的渠道单。
+            // 先把渠道单号记到这条已取消的尝试上：撤单失败或建单即已扣款（已保存卡一键付款）时，回调与 tryClose 的查询
+            // 按渠道单号能找到它，到账由“关闭后到账 / 重复支付”自动退款兜住
+            s.tx(st -> {
+                int n = txns.recordAbandonedChannelPayment(t.txnNo, res.channelPaymentId(), s.nowUtc());
+                if (n == 1) {
+                    recordConnection(t.txnNo, res.connectionId());
+                }
+                return n;
+            });
+            abandonChannelPayment(t, res.channelPaymentId());
+            PayOrderRow after = orders.findByPayNo(payNo);
+            throw new BizException(
+                    "CLOSED".equals(after.status) ? PaymentError.PAY_ORDER_CLOSED : PaymentError.PAY_IN_PROGRESS);
+        }
         return startView(order, txns.findByTxnNo(t.txnNo), actionType, secret);
+    }
+
+    private void abandonChannelPayment(PayTransactionRow t, String channelPaymentId) {
+        log.warn("pay txn {} was canceled while creating channel payment {}, canceling it", t.txnNo, channelPaymentId);
+        try {
+            channels.cancelPayment(t.provider, channelPaymentId);
+        } catch (BizException e) {
+            log.error("pay txn {} could not cancel channel payment {}: {}", t.txnNo, channelPaymentId, e.code());
+        }
+    }
+
+    /** 本次请求在 pay_no 锁内看到过的尝试（新建前复查用）。 */
+    private static Set<String> known(List<PayTransactionRow> all) {
+        Set<String> out = new java.util.HashSet<>();
+        all.forEach(t -> out.add(t.txnNo));
+        return out;
     }
 
     /** 记下渠道调用选中的收款连接（平台 SPI 计划 M5；旧实现不返回连接，为空时不写）。 */
@@ -455,7 +513,8 @@ class CheckoutPaymentService {
             String provider,
             int seq,
             StartPaymentCommand cmd,
-            SavedMethodService.Setup setup) {
+            SavedMethodService.Setup setup,
+            Set<String> known) {
         PayTransactionRow t = new PayTransactionRow();
         t.id = s.ids.nextId();
         t.txnNo = s.no("TXN");
@@ -478,7 +537,27 @@ class CheckoutPaymentService {
         t.createdAt = s.nowUtc();
         t.updatedAt = t.createdAt;
         t.version = 0;
-        s.tx(st -> txns.insert(t));
+        // 支付单行锁内复查再插入（变更 iteration-5 #840）：关单（PayCloseService.tryClose）在同一行锁内核对未终结尝试后才关，
+        // 两边串行——关单在先则这里看到 CLOSED，插入在先则关单看到这笔尝试返回 PAYING。pay_no 的 Redis 锁过期后并发进来的请求
+        // 新建的未终结尝试（本次没看到过的）也在这里挡住
+        s.tx(st -> {
+            PayOrderRow locked = orders.lockByPayNo(order.payNo);
+            if ("CLOSED".equals(locked.status)) {
+                throw new BizException(PaymentError.PAY_ORDER_CLOSED);
+            }
+            if ("PAID".equals(locked.status)) {
+                throw new BizException(PaymentError.PAY_ALREADY_PAID);
+            }
+            for (PayTransactionRow x : txns.listByPayNo(order.payNo)) {
+                if ("SUCCEEDED".equals(x.status)) {
+                    throw new BizException(PaymentError.PAY_ALREADY_PAID);
+                }
+                if (!known.contains(x.txnNo) && Set.of("CREATED", "PROCESSING").contains(x.status)) {
+                    throw new BizException(PaymentError.PAY_IN_PROGRESS);
+                }
+            }
+            return txns.insert(t);
+        });
         log.info("pay txn created: payNo={} txnNo={} seq={}", order.payNo, t.txnNo, seq);
         return t;
     }
