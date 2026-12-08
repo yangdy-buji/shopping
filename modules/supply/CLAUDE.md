@@ -89,4 +89,4 @@ SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseO
 - `PurchaseOrderWriter.goodsUnitCost`：`SupplierCostIncurred.lines[].goodsUnitCost` = 行货款 ÷ 平台件数（向下取两位，不高于该行实付）
 
 ## 入站消息到期删除（变更 iteration-5 #842）
-- `SupplyInboxRetentionJob`（worker，`supply.inbox-retention`）：`InboxRepository.deleteProcessedBefore` 只删 PROCESSED 且处理满 `supply.inbox.retention-days`（缺省 30，不低于 7）天的行（迁移 V202612229804 补索引 (status, processed_at)）
+- `SupplyInboxRetentionJob`（worker，`supply.inbox-retention`）：`InboxRepository.deleteProcessedBefore` 删 PROCESSED 且处理满 `supply.inbox.retention-days`（缺省 30，不低于 7）天的行；`deleteFailedBefore` 删满 `supply.inbox.failed-retention-days`（缺省 90）天的 FAILED（迁移 V202612229804 补索引 (status, processed_at)）

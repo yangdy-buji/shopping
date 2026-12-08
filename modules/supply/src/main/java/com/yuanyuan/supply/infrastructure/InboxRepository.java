@@ -140,6 +140,13 @@ public class InboxRepository {
                 .update();
     }
 
+    /** 到期删除 FAILED 的入站消息（变更 iteration-5 #842）：保留期更长，期间运营可在后台重新入队。cutoff 为 UTC。 */
+    public int deleteFailedBefore(java.time.LocalDateTime cutoff, int limit) {
+        return jdbc.sql("DELETE FROM supply_inbox WHERE status = 'FAILED' AND processed_at < ? LIMIT ?")
+                .params(cutoff, limit)
+                .update();
+    }
+
     /** 某连接各主题最近收到时间（健康看板与 webhook-health 用）。 */
     public record TopicSeen(String topic, Instant lastReceivedAt) {}
 

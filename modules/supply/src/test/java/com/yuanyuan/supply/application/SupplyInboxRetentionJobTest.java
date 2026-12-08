@@ -30,6 +30,7 @@ class SupplyInboxRetentionJobTest {
         new SupplyInboxRetentionJob(inbox, config, heartbeat, clock).run();
 
         verify(inbox).deleteProcessedBefore(eq(cutoff), eq(1000));
+        verify(inbox).deleteFailedBefore(LocalDateTime.of(2026, 9, 9, 3, 0), 1000);
         verify(heartbeat).success(SupplyInboxRetentionJob.NAME);
     }
 }

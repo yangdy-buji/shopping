@@ -34,6 +34,8 @@ class ChannelEventRetentionJobTest {
         new ChannelEventRetentionJob(events, config, heartbeat, clock).run();
 
         verify(events, times(2)).deleteSettledBefore(any(), eq(200));
+        verify(events)
+                .deleteExhaustedFailedBefore(LocalDateTime.of(2026, 9, 9, 3, 0), ChannelEventProcessor.MAX_RETRY, 200);
         verify(heartbeat).success(ChannelEventRetentionJob.NAME);
     }
 }
