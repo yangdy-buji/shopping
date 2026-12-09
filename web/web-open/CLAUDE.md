@@ -31,7 +31,7 @@
 ## 2026-11-02 全面 review（分支 refactor/review-edge）
 - `ApiKeyInterceptor`：scope 判定为“满足其一即可”（Stream noneMatch）；未声明 `@OpenAccess` 默认拒绝；`/open/**` 拦截器路径匹配与处理器匹配同口径（不依赖原始 URI）
 - `OpenIdempotency`：`IdempotencyStore.Begin`（sealed）用 switch + record 模式穷举
-- 风险（未改）：公开接口（spec、categories）与未认证请求不限流，限流只按已认证 Key；如需按 IP 限流须网关或设计决定
+- 风险：公开接口（spec、categories）与未认证请求不限流（已在 iteration-5 #855 补上，见文末）
 
 
 ## 一期收尾切片 O（2026-11-03，变更 iteration-4 #384）
@@ -45,3 +45,8 @@
 - 网关：域名方式 open.{base} 与旧端口 8000 均转发 `location = /mcp`（共用开放接口每 IP 限流区）；`SecurityHeadersFilter` 覆盖 /mcp
 - 技能包 1.3.0（SKILL.md MCP 工具表、CHANGELOG）；agent-skills.json `mcp.available = true`、`transport = streamable-http`；llms.txt 链接 /mcp
 - 测试：app `ListingProtocolIntegrationTest#mcpServerExposesTheSameProtocolWithPerToolScopes`（协议级：401 + 质询头、版本协商、202 / 405 / 400 / 403、-32700 / -32601 / -32602、tools/list、只读 Key 写工具 isError、validate → submit（client_type = MCP）→ status → list → withdraw、入口幂等、版本冲突、限频工具错误、发现文件）
+
+## 全局 review 中优先级（变更 iteration-5 #855）
+- 请求体上限：`OpenWebConfiguration` 注册 common `BodyLimitFilter`（`/open/`、`/mcp`，sys_config `open.max-body-bytes` 缺省 1 MiB，413）；发品文档 256 KB 仍由商品模块判 LISTING_DOCUMENT_TOO_LARGE
+- 限流：公开接口 `OpenRateLimiter.publicPerIp`（`open.rate.public-per-ip-per-minute`，300）；鉴权前 `rejectIfAuthFailuresExceeded`（只读，`open.rate.auth-fail-per-ip-per-minute`，30），失败后 `authFailed` 计数；`perKey` 在 scope 判定之前。来源 IP 为 `getRemoteAddr()`（TrustedProxyFilter 已解析）
+- 测试：`auth/ApiKeyInterceptorTest`、`auth/OpenRateLimiterTest`；app `ListingProtocolIntegrationTest#oversizedBodiesAreRejectedBeforeTheyAreRead`

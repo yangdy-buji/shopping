@@ -1,7 +1,5 @@
-package com.yuanyuan.web.b2b;
+package com.yuanyuan.common.web;
 
-import com.yuanyuan.common.web.FilterErrors;
-import com.yuanyuan.common.web.RequestPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -15,38 +13,48 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Set;
+import java.util.function.IntSupplier;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * /api/b2b/** 的请求体上限 256KB（附件上传除外，它走 multipart 的上限）。声明了更大的 Content-Length 直接 413；没声明或声明不实的，
- * 最多读到上限多一个字节就拒绝。读到的内容放在内存里交给后面，所以上限要小。排在边缘密钥之后、会话与 CSRF 之前。
+ * 请求体上限（传输层）：路径以 {@code prefixes} 之一开头的请求，声明的 Content-Length 超过上限直接 413；没声明或声明不实的，
+ * 最多读到上限多一个字节就拒绝，读到的内容放在内存里交给后面（所以上限要小）。{@code exempt} 里的路径（如走 multipart 上限的附件上传）不经过。
+ * 用于 B2B（/api/b2b/**，256KB）与开放接口（/open/**、/mcp，sys_config open.max-body-bytes）；全局 review，变更 iteration-5 #855。
  */
-class BodyLimitFilter extends OncePerRequestFilter {
+public class BodyLimitFilter extends OncePerRequestFilter {
 
-    static final int MAX_BYTES = 256 * 1024;
-    static final String UPLOADS = EdgeKeyFilter.PREFIX + "v1/uploads";
-
+    private final List<String> prefixes;
+    private final Set<String> exempt;
+    private final IntSupplier maxBytes;
     private final FilterErrors errors;
 
-    BodyLimitFilter(FilterErrors errors) {
+    public BodyLimitFilter(List<String> prefixes, Set<String> exempt, IntSupplier maxBytes, FilterErrors errors) {
+        this.prefixes = List.copyOf(prefixes);
+        this.exempt = Set.copyOf(exempt);
+        this.maxBytes = maxBytes;
         this.errors = errors;
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = RequestPaths.of(request);
-        return !path.startsWith(EdgeKeyFilter.PREFIX) || UPLOADS.equals(path) || request.getContentLengthLong() == 0;
+        return prefixes.stream().noneMatch(path::startsWith)
+                || exempt.contains(path)
+                || request.getContentLengthLong() == 0;
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (request.getContentLengthLong() > MAX_BYTES) {
+        int max = maxBytes.getAsInt();
+        if (request.getContentLengthLong() > max) {
             errors.tooLarge(request, response);
             return;
         }
-        byte[] body = request.getInputStream().readNBytes(MAX_BYTES + 1);
-        if (body.length > MAX_BYTES) {
+        byte[] body = request.getInputStream().readNBytes(max + 1);
+        if (body.length > max) {
             errors.tooLarge(request, response);
             return;
         }
