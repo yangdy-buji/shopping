@@ -1,18 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
-import {
-  Alert,
-  App,
-  Button,
-  Card,
-  Input,
-  Modal,
-  Segmented,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from "antd";
+import { Alert, App, Card, Input, Modal, Segmented, Space, Table, Tag, Typography } from "antd";
+import { Button } from "../../ui/async";
 import { useState } from "react";
 import {
   INVOICE_STATUS,

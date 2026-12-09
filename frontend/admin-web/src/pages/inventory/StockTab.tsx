@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Checkbox, Form, Input, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
+import { App, Card, Checkbox, Input, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
+import { Button, Form } from "../../ui/async";
 import { useState } from "react";
 import { adminApi, type StockItem } from "../../api";
 import { t } from "../../i18n";

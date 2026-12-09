@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
-import { App, Button, Form, Input, Modal, Space, Table } from "antd";
+import { App, Form, Input, Modal, Space, Table } from "antd";
+import { Button } from "../../ui/async";
 import { useState } from "react";
 import { money, priceApi, time } from "./priceApi";
 import { t } from "../../i18n";

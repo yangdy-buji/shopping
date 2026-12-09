@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
-import { App, Button, DatePicker, Input, Select, Space, Table, Typography } from "antd";
+import { App, DatePicker, Input, Select, Space, Table, Typography } from "antd";
+import { Button } from "../../ui/async";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { t } from "../../i18n";

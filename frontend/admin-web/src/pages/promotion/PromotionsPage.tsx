@@ -1,6 +1,7 @@
 import { siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import { App, Card, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import { Button } from "../../ui/async";
 import { useState } from "react";
 import { CouponsTab } from "./CouponsTab";
 import { TemplatesTab, type CreateProps } from "./TemplatesTab";

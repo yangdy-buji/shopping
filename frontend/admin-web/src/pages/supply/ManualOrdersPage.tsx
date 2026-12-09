@@ -1,7 +1,8 @@
 import { siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Checkbox, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { App, Card, Checkbox, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Button } from "../../ui/async";
 import { useState } from "react";
 import { manualSupplyApi, money, type ManualPo, type ManualShipTo, type ManualTab, supplyApi } from "./supplyApi";
 import { FeatureOffNotice, useFlagsOff } from "../../featureFlags";

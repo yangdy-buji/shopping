@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Form, Input, InputNumber, Modal, Space, Table } from "antd";
+import { Alert, App, Form, Input, InputNumber, Modal, Space, Table } from "antd";
+import { Button } from "../../ui/async";
 import { useState } from "react";
 import { ChinaRegionSelect, useProvinces } from "../../ChinaRegionSelect";
 import { t } from "../../i18n";
