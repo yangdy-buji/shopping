@@ -8,6 +8,7 @@ import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.Attribute
 import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.DimCount;
 import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.Dims;
 import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.LinkClicks;
+import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.MarginCandidate;
 import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.MarginTarget;
 import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.PackageRow;
 import com.yuanyuan.analytics.infrastructure.AnalyticsReportRepository.StatRow;
@@ -35,8 +36,12 @@ import java.util.Set;
 import java.util.TreeSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -77,11 +82,33 @@ public class DailyChannelStatsService {
     private final JsonMapper json;
     private final Clock clock;
 
+    private final TransactionOperations tx;
+
     DailyChannelStatsService(AnalyticsReportRepository repo, LedgerQueryApi ledger, JsonMapper json, Clock clock) {
+        this(repo, ledger, json, clock, TransactionOperations.withoutTransaction());
+    }
+
+    @Autowired
+    DailyChannelStatsService(
+            AnalyticsReportRepository repo,
+            LedgerQueryApi ledger,
+            JsonMapper json,
+            Clock clock,
+            PlatformTransactionManager txm) {
+        this(repo, ledger, json, clock, new TransactionTemplate(txm));
+    }
+
+    private DailyChannelStatsService(
+            AnalyticsReportRepository repo,
+            LedgerQueryApi ledger,
+            JsonMapper json,
+            Clock clock,
+            TransactionOperations tx) {
         this.repo = repo;
         this.ledger = ledger;
         this.json = json;
         this.clock = clock;
+        this.tx = tx;
     }
 
     /** 当前业务日。 */
@@ -97,21 +124,35 @@ public class DailyChannelStatsService {
     /**
      * 为已发货子单补算毛利；返回受影响子单的支付业务日（这些日期的汇总需要重算）。
      */
-    @Transactional
     public Set<LocalDate> fillMargins() {
         Instant now = clock.instant();
-        List<String> orders = repo.ordersAwaitingMargin(
-                TouchpointService.utc(now.minus(MARGIN_LOOKBACK)),
-                TouchpointService.utc(now.minus(MARGIN_SETTLE)),
-                MARGIN_BATCH);
+        LocalDateTime from = TouchpointService.utc(now.minus(MARGIN_LOOKBACK));
+        LocalDateTime to = TouchpointService.utc(now.minus(MARGIN_SETTLE));
         Set<LocalDate> days = new TreeSet<>();
-        for (String orderNo : orders) {
-            LocalDate paidDay = fillMargin(orderNo);
-            if (paidDay != null) {
-                days.add(paidDay);
+        // 回看期内按游标扫完，每张子单一个事务、失败只记日志（全局 review，变更 iteration-5 #860）：原先整批一个事务、
+        // 固定取最早 500 张，成本未知的子单占满批次，一张出错整批回滚
+        MarginCandidate after = null;
+        while (true) {
+            List<MarginCandidate> page = repo.ordersAwaitingMargin(from, to, after, MARGIN_BATCH);
+            for (MarginCandidate c : page) {
+                try {
+                    LocalDate paidDay = tx.execute(s -> fillMargin(c.orderNo()));
+                    if (paidDay != null) {
+                        days.add(paidDay);
+                    }
+                } catch (RuntimeException e) {
+                    log.error(
+                            "margin of order {} failed: {}",
+                            c.orderNo(),
+                            e.getClass().getSimpleName(),
+                            e);
+                }
             }
+            if (page.size() < MARGIN_BATCH) {
+                return days;
+            }
+            after = page.getLast();
         }
-        return days;
     }
 
     /** 算出并写入该子单各归因行的毛利；成本未知或未入账返回 null。 */

@@ -65,14 +65,29 @@ public class AnalyticsReportRepository {
      * 已发货（shipped_at 在 [from, to)）、还有毛利为空的归因行、且有包裹并且每个包裹出库都带成本的子单。成本未知（没有包裹或出库无成本）的子单永远算不出毛利，
      * 不进候选，免得它们占满批次、让后来能算的子单轮不到。
      */
-    public List<String> ordersAwaitingMargin(LocalDateTime from, LocalDateTime to, int limit) {
+    /** 待补算毛利的子单（发货时间 + 子单号游标）。 */
+    public record MarginCandidate(String orderNo, LocalDateTime shippedAt) {}
+
+    /**
+     * [from, to) 内发货、归因行还没有毛利的子单，按 (shipped_at, order_no) 游标翻页（after 不含；为 null 从头取）；
+     * 变更 iteration-5 #860：原先固定取最早 500 条，成本迟迟算不出的子单占满批次后新子单永远轮不到。
+     */
+    public List<MarginCandidate> ordersAwaitingMargin(
+            LocalDateTime from, LocalDateTime to, MarginCandidate after, int limit) {
+        LocalDateTime afterAt = after == null ? from : after.shippedAt();
+        String afterNo = after == null ? "" : after.orderNo();
         return jdbc.sql("""
-                        SELECT o.order_no FROM ana_order_anon o
+                        SELECT o.order_no, o.shipped_at FROM ana_order_anon o
                         WHERE o.shipped_at >= ? AND o.shipped_at < ?
+                          AND (o.shipped_at > ? OR (o.shipped_at = ? AND o.order_no > ?))
                           AND EXISTS (SELECT 1 FROM ana_order_attribution a WHERE a.order_no = o.order_no AND a.margin IS NULL)
                           AND EXISTS (SELECT 1 FROM ana_order_package p WHERE p.order_no = o.order_no)
                           AND NOT EXISTS (SELECT 1 FROM ana_order_package p WHERE p.order_no = o.order_no AND p.cost_expected = 0)
-                        ORDER BY o.shipped_at LIMIT ?""").params(from, to, limit).query(String.class).list();
+                        ORDER BY o.shipped_at, o.order_no LIMIT ?""")
+                .params(from, to, afterAt, afterAt, afterNo, limit)
+                .query((rs, n) ->
+                        new MarginCandidate(rs.getString("order_no"), rs.getObject("shipped_at", LocalDateTime.class)))
+                .list();
     }
 
     public record PackageRow(String packageNo, boolean costExpected) {}

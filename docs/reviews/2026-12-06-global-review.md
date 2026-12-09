@@ -67,7 +67,7 @@
 - （已修 #824）入口幂等：业务成功后回写 Redis 失败会释放 Key：`BuyerIdempotency.java:39-56`、`AdminIdempotency`、`OpenIdempotency.java:50-57`，照 `B2bIdempotency` 收成一份。
 - （已修 #834、#842：清理语句的索引已补；consumed_event、channel_event、supply_inbox 保留 30 天，可配置）`consumed_event`、`channel_event` 等只增不删；清理语句自身缺索引（`auth_session.expires_at`、`otp_challenge.created_at`、`notification_send_log.created_at`）。
 - （已修 #822）事件发布登记无放弃路径、清理不分批：`EventPublicationMaintenanceJob.java:66-105`（死信是设计变更）。
-- （部分已修 #828：客服三个任务逐条隔离；`CancelProcessor` 取数顺序、`PoReconciler`、`DailyChannelStatsService` 未做）多个任务队头阻塞或无逐条隔离：`CancelProcessor.java:76-150`、`PoReconciler.java:70,158`、`CaseSlaService.java:106-214`、`CsRetentionJob.java:60-80`、`DailyChannelStatsService.java:100-128`、`CaseAutoCloseJob.java:70` 等。
+- （已修 #828、#860：客服三个任务逐条隔离；`CancelProcessor`、`PoReconciler`、`DailyChannelStatsService` 改游标扫完）多个任务队头阻塞或无逐条隔离：`CancelProcessor.java:76-150`、`PoReconciler.java:70,158`、`CaseSlaService.java:106-214`、`CsRetentionJob.java:60-80`、`DailyChannelStatsService.java:100-128`、`CaseAutoCloseJob.java:70` 等。
 - （已修 #836；中国站代改地址的区县与区划码未带）后台代改地址 / 供应商虚拟仓写死 US：`OrderAdminController.java:424-445`、`SupplierAdminController.java:238`。
 - （部分已修 #836：隐私导出上限提到一万条并在超出时报错；支付结果页未做）隐私导出静默截断 500 条；支付结果页轮询翻订单列表找子单：`PrivacyExportAssembler.java:38-39`、`OrderController.java:270-296, 377-379`。
 - （已修 #832）赔付「改人工打款」展示与执行判定不一致：`CaseController.java:123-124` 对 `CompensationService.java:316-331`。

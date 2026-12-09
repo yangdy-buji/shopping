@@ -58,3 +58,6 @@
 
 ## 平台 SPI 计划 X4：上架后复盘的只读 api（2026-11-20，变更 platform-spi #661）
 - `ProductTrafficApi` 追加 `channelsByOffers(offerIds, from, to)`（`ana_order_offer` × LAST_NON_DIRECT，按来源四元组汇总权重和与收入；没有归因行的子单记 direct）与 `shortLinkClicksForFamilies(familyIds, from, to)`（商品详情页短链点击，按款）；≤ 500 个 id、区间 ≤ 92 天。调用方：selection 复盘（渠道与帖子、流量参考）。按商品的漏斗（曝光、详情页访问、加购）仍没有：K2 的漏斗经 PostHog 只到全站。
+
+## 全局 review 中优先级（变更 iteration-5 #860）
+- `DailyChannelStatsService.fillMargins`：回看期内按 (shipped_at, order_no) 游标扫完（`AnalyticsReportRepository.ordersAwaitingMargin(from, to, after, limit)`），每张子单一个事务、失败只记日志；测试 `DailyChannelStatsServiceTest#marginFillScansPastAFullBatchAndIsolatesFailures`

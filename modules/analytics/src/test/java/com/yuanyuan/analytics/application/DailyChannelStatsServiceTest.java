@@ -2,6 +2,7 @@ package com.yuanyuan.analytics.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -88,5 +89,27 @@ class DailyChannelStatsServiceTest {
         assertThat(DailyChannelStatsService.startOf(LocalDate.of(2026, 7, 1)))
                 .isEqualTo(LocalDateTime.of(2026, 7, 1, 7, 0));
         assertThat(service.today()).isEqualTo(LocalDate.of(2026, 11, 20));
+    }
+
+    /** 回看期内按游标扫完、每张子单单独处理（全局 review，变更 iteration-5 #860）。 */
+    @Test
+    void marginFillScansPastAFullBatchAndIsolatesFailures() {
+        LocalDateTime t = LocalDateTime.of(2026, 11, 19, 10, 0);
+        List<AnalyticsReportRepository.MarginCandidate> first = new java.util.ArrayList<>();
+        for (int i = 0; i < DailyChannelStatsService.MARGIN_BATCH; i++) {
+            first.add(new AnalyticsReportRepository.MarginCandidate("O" + i, t));
+        }
+        AnalyticsReportRepository.MarginCandidate last = first.getLast();
+        when(repo.ordersAwaitingMargin(any(), any(), org.mockito.ArgumentMatchers.isNull(), anyInt()))
+                .thenReturn(first);
+        when(repo.ordersAwaitingMargin(any(), any(), org.mockito.ArgumentMatchers.eq(last), anyInt()))
+                .thenReturn(List.of(new AnalyticsReportRepository.MarginCandidate("LATE", t.plusHours(1))));
+        // 第一张出错、其余成本未知：不影响后面的子单
+        when(repo.packagesOf("O0")).thenThrow(new IllegalStateException("boom"));
+        when(repo.packagesOf(org.mockito.ArgumentMatchers.argThat(no -> no != null && !no.equals("O0"))))
+                .thenReturn(List.of());
+
+        assertThat(service.fillMargins()).isEmpty();
+        org.mockito.Mockito.verify(repo).packagesOf("LATE");
     }
 }

@@ -90,3 +90,6 @@ SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseO
 
 ## 入站消息到期删除（变更 iteration-5 #842）
 - `SupplyInboxRetentionJob`（worker，`supply.inbox-retention`）：`InboxRepository.deleteProcessedBefore` 删 PROCESSED 且处理满 `supply.inbox.retention-days`（缺省 30，不低于 7）天的行；`deleteFailedBefore` 删满 `supply.inbox.failed-retention-days`（缺省 90）天的 FAILED（迁移 V202612229804 补索引 (status, processed_at)）
+
+## 全局 review 中优先级（变更 iteration-5 #860）
+- `CancelProcessor.runDue`（每页 50）与 `PoReconciler.runDue`（每页 500）按 id 游标扫完全部待处理 / 受理后未完结的记录，不再只看队头一批；测试 `application/SupplyScanPagingTest`

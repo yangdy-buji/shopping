@@ -73,16 +73,28 @@ public class CancelProcessor {
         if (!settings.enabled()) {
             return 0;
         }
-        List<CancelRow> pending = pos.pendingCancels(50);
-        for (CancelRow r : pending) {
-            try {
-                process(r);
-            } catch (RuntimeException e) {
-                log.error("cancel request {} failed", r.requestNo(), e);
+        // 按 id 游标扫完全部待处理请求（全局 review，变更 iteration-5 #860）：原先固定取最早 50 条，
+        // 等提交、租约中、调用失败而长期待处理的请求占满队头后，新的请求永远轮不到
+        int seen = 0;
+        long cursor = 0;
+        while (true) {
+            List<CancelRow> page = pos.pendingCancels(cursor, CANCEL_PAGE);
+            for (CancelRow r : page) {
+                try {
+                    process(r);
+                } catch (RuntimeException e) {
+                    log.error("cancel request {} failed", r.requestNo(), e);
+                }
             }
+            seen += page.size();
+            if (page.size() < CANCEL_PAGE) {
+                return seen;
+            }
+            cursor = page.getLast().id();
         }
-        return pending.size();
     }
+
+    static final int CANCEL_PAGE = 50;
 
     void process(CancelRow r) {
         Optional<PoRow> found = pos.findPo(r.poNo());

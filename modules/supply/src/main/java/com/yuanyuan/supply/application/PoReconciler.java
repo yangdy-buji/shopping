@@ -67,20 +67,29 @@ public class PoReconciler {
         if (!settings.enabled()) {
             return 0;
         }
-        List<PoRow> open = pos.openAfterAcceptance(1000).stream()
-                .filter(p -> p.extOrderId() != null)
-                .toList();
-        Map<String, List<PoRow>> byConnection = open.stream()
-                .collect(Collectors.groupingBy(
-                        p -> p.providerCode() + "|" + p.connectionId(), LinkedHashMap::new, Collectors.toList()));
+        // 按 id 游标扫完全部受理后未完结的采购单（全局 review，变更 iteration-5 #860）：原先按 updated_at 取前 1000 张，
+        // 对账只写调用记录不更新 updated_at，状态不变的单永远排在前面，第 1001 张起从不对账
         int seen = 0;
-        for (List<PoRow> group : byConnection.values()) {
-            for (int i = 0; i < group.size(); i += BATCH) {
-                seen += reconcile(group.subList(i, Math.min(group.size(), i + BATCH)));
+        long cursor = 0;
+        while (true) {
+            List<PoRow> page = pos.openAfterAcceptance(cursor, SCAN_PAGE);
+            Map<String, List<PoRow>> byConnection = page.stream()
+                    .filter(p -> p.extOrderId() != null)
+                    .collect(Collectors.groupingBy(
+                            p -> p.providerCode() + "|" + p.connectionId(), LinkedHashMap::new, Collectors.toList()));
+            for (List<PoRow> group : byConnection.values()) {
+                for (int i = 0; i < group.size(); i += BATCH) {
+                    seen += reconcile(group.subList(i, Math.min(group.size(), i + BATCH)));
+                }
             }
+            if (page.size() < SCAN_PAGE) {
+                return seen;
+            }
+            cursor = page.getLast().id();
         }
-        return seen;
     }
+
+    static final int SCAN_PAGE = 500;
 
     private int reconcile(List<PoRow> batch) {
         PoRow first = batch.getFirst();
