@@ -126,7 +126,7 @@ public class DropshipIssueService implements DropshipIssueApi {
             List<PackageRow> page = s.packages.selectList(new QueryWrapper<PackageRow>()
                     .eq("status", PackageStatus.OUTBOUND.name())
                     .eq("direction", Direction.OUTBOUND.name())
-                    .notIn("track_status", FulfillmentStore.names(TrackStatus.DELIVERED, TrackStatus.RETURN_TO_SENDER))
+                    .in("track_status", FulfillmentStore.OPEN_TRACK)
                     .lt("outbound_at", s.ldt(now.minus(Duration.ofDays(graceDays))))
                     .gt("id", cursor)
                     .orderByAsc("id")

@@ -14,6 +14,7 @@ import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.TrackStatus;
 import com.yuanyuan.fulfillment.domain.ParcelEstimator;
 import com.yuanyuan.fulfillment.domain.ShipRules;
 import com.yuanyuan.fulfillment.infrastructure.CarrierMapper;
@@ -45,6 +46,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,6 +55,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -109,6 +112,16 @@ class FulfillmentStore {
     static final Set<String> SETTLED = names(
             DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED, DeliveryStatus.INTERCEPTED, DeliveryStatus.CANCELLED);
 
+    /**
+     * 轨迹未终结的状态（除 DELIVERED、RETURN_TO_SENDER 外的全部，随枚举自动扩充）。包裹签收后 status 仍是 OUTBOUND，
+     * 扫描未终结包裹（兜底轮询、丢件判定、代发签收兜底）一律写 {@code in("track_status", OPEN_TRACK)}：
+     * 正向列举能走 (track_status, …) 索引只扫未终结包裹，{@code notIn} 会被优化器按主键或 status 扫完全部历史已签收包裹（全局 review，变更 iteration-5 #853）。
+     */
+    static final Set<String> OPEN_TRACK = Arrays.stream(TrackStatus.values())
+            .filter(t -> t != TrackStatus.DELIVERED && t != TrackStatus.RETURN_TO_SENDER)
+            .map(Enum::name)
+            .collect(Collectors.toUnmodifiableSet());
+
     static final JsonMapper JSON = JsonMapper.builder().build();
 
     final FulfillmentOrderMapper orders;
@@ -164,7 +177,7 @@ class FulfillmentStore {
     }
 
     static Set<String> names(Enum<?>... values) {
-        return java.util.Arrays.stream(values).map(Enum::name).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return Arrays.stream(values).map(Enum::name).collect(Collectors.toUnmodifiableSet());
     }
 
     /** 正向包裹（package.direction = OUTBOUND）；退货包裹为 RETURN。 */

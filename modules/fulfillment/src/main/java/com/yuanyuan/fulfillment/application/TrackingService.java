@@ -481,7 +481,7 @@ class TrackingService {
                                 PackageStatus.LABELED,
                                 PackageStatus.MANUAL))
                 .isNotNull("tracking_no")
-                .notIn("track_status", FulfillmentStore.names(TrackStatus.DELIVERED, TrackStatus.RETURN_TO_SENDER))
+                .in("track_status", FulfillmentStore.OPEN_TRACK)
                 .and(w -> w.and(x -> x.isNull("last_track_at").lt("created_at", staleBefore))
                         .or()
                         .lt("last_track_at", staleBefore))
@@ -556,7 +556,7 @@ class TrackingService {
             List<PackageRow> page = s.packages.selectList(new QueryWrapper<PackageRow>()
                     .eq("status", PackageStatus.OUTBOUND.name())
                     .eq("direction", Direction.OUTBOUND.name())
-                    .notIn("track_status", FulfillmentStore.names(TrackStatus.DELIVERED, TrackStatus.RETURN_TO_SENDER))
+                    .in("track_status", FulfillmentStore.OPEN_TRACK)
                     .lt("outbound_at", quietSince)
                     .and(w -> w.isNull("last_track_at").or().lt("last_track_at", quietSince))
                     .gt("id", cursor)
