@@ -173,77 +173,120 @@ public class CrossModuleQueries {
                         GROUP BY d.s, x.state""".formatted(d.table());
     }
 
-    /** [from, to) 内写入交易退款账本的退款（不含关单后到账的全额退回：那笔从未计入销售），按子单 + 退款单汇总。 */
+    /**
+     * [from, to) 内写入交易退款账本的退款（不含关单后到账的全额退回：那笔从未计入销售）：内层按子单 + 退款单汇总（时间取最早一行），
+     * 外层按业务日 + 州聚合（变更 iteration-5 #858：原先逐退款单回传，366 天全部进内存）。refundedAt 为业务日起点。
+     */
     public List<TaxRefundLine> taxRefunds(Instant from, Instant to) {
-        return jdbc.sql("""
-                        SELECT JSON_UNQUOTE(JSON_EXTRACT(o.receiver_snapshot, '$.state')) AS state,
-                        MIN(r.created_at) AS refunded_at,
-                        SUM(CASE WHEN r.component = 'TAX' THEN r.amount ELSE 0 END) AS tax,
-                        SUM(CASE WHEN r.component = 'REGULATORY_FEE' THEN r.amount ELSE 0 END) AS fee,
-                        SUM(CASE WHEN r.component NOT IN ('TAX', 'REGULATORY_FEE') THEN r.amount ELSE 0 END) AS net
-                        FROM order_refund_detail r JOIN trade_order o ON o.order_no = r.order_no
-                        WHERE r.created_at >= ? AND r.created_at < ? AND r.biz_type <> 'PAID_AFTER_CLOSED'
-                        GROUP BY r.order_no, r.refund_no, state""")
-                .params(utc(from), utc(to))
+        DayBuckets d = dayBuckets(from, to);
+        return jdbc.sql(taxRefundsSql(d))
+                .params(d.paramsWith(utc(from), utc(to)))
                 .query((rs, n) -> new TaxRefundLine(
                         nullToEmpty(rs.getString("state")),
-                        instant(rs, "refunded_at"),
-                        rs.getBigDecimal("tax"),
-                        rs.getBigDecimal("fee"),
-                        rs.getBigDecimal("net")))
+                        instant(rs, "day_start"),
+                        nz(rs.getBigDecimal("tax")),
+                        nz(rs.getBigDecimal("fee")),
+                        nz(rs.getBigDecimal("net"))))
                 .list();
     }
 
-    /** [from, to) 内付款的降级估算子单的补算记录。 */
+    static String taxRefundsSql(DayBuckets d) {
+        return """
+                SELECT d.s AS day_start, x.state, SUM(x.tax) AS tax, SUM(x.fee) AS fee, SUM(x.net) AS net
+                FROM %s
+                JOIN (SELECT JSON_UNQUOTE(JSON_EXTRACT(o.receiver_snapshot, '$.state')) AS state,
+                      MIN(r.created_at) AS refunded_at,
+                      SUM(CASE WHEN r.component = 'TAX' THEN r.amount ELSE 0 END) AS tax,
+                      SUM(CASE WHEN r.component = 'REGULATORY_FEE' THEN r.amount ELSE 0 END) AS fee,
+                      SUM(CASE WHEN r.component NOT IN ('TAX', 'REGULATORY_FEE') THEN r.amount ELSE 0 END) AS net
+                      FROM order_refund_detail r JOIN trade_order o ON o.order_no = r.order_no
+                      WHERE r.created_at >= ? AND r.created_at < ? AND r.biz_type <> 'PAID_AFTER_CLOSED'
+                      GROUP BY r.order_no, r.refund_no, state) x
+                ON x.refunded_at >= d.s AND x.refunded_at < d.e
+                GROUP BY d.s, x.state""".formatted(d.table());
+    }
+
+    /** [from, to) 内付款的降级估算子单的补算记录，按业务日 + 州 + 状态聚合（条数与差额合计；#858）。paidAt 为业务日起点。 */
     public List<RecalcLine> recalcs(Instant from, Instant to) {
-        return jdbc.sql("""
-                        SELECT ship_to_state, paid_at, status, diff_amount FROM order_tax_recalc
-                        WHERE paid_at >= ? AND paid_at < ?""")
-                .params(utc(from), utc(to))
+        DayBuckets d = dayBuckets(from, to);
+        return jdbc.sql(recalcsSql(d))
+                .params(d.paramsWith(utc(from), utc(to)))
                 .query((rs, n) -> new RecalcLine(
                         nullToEmpty(rs.getString("ship_to_state")),
-                        instant(rs, "paid_at"),
+                        instant(rs, "day_start"),
                         rs.getString("status"),
-                        rs.getBigDecimal("diff_amount")))
+                        nz(rs.getBigDecimal("diff_amount")),
+                        rs.getInt("cnt")))
                 .list();
     }
 
-    /** [from, to) 内付款的子单金额汇总（含赔付券抵扣合计）。 */
+    static String recalcsSql(DayBuckets d) {
+        return """
+                SELECT d.s AS day_start, r.ship_to_state, r.status, COUNT(*) AS cnt, SUM(r.diff_amount) AS diff_amount
+                FROM %s
+                JOIN order_tax_recalc r ON r.paid_at >= d.s AND r.paid_at < d.e
+                WHERE r.paid_at >= ? AND r.paid_at < ?
+                GROUP BY d.s, r.ship_to_state, r.status""".formatted(d.table());
+    }
+
+    /** [from, to) 内付款的子单金额按业务日汇总（含子单数与赔付券抵扣合计；#858：原先逐子单回传）。paidAt 为业务日起点。 */
     public List<OrderTotals> orderTotals(Instant from, Instant to) {
-        return jdbc.sql("""
-                        SELECT o.paid_at, o.pay_amount, o.item_amount, o.discount_amount, o.freight_amount,
-                        o.shipping_discount_amount, o.tax_amount, o.regulatory_fee_amount,
-                        (SELECT COALESCE(SUM(d.amount), 0) FROM order_amount_detail d WHERE d.order_no = o.order_no
-                        AND d.type = 'COUPON' AND d.purpose = 'COMPENSATION') AS compensation
-                        FROM trade_order o WHERE o.paid_at >= ? AND o.paid_at < ?""")
-                .params(utc(from), utc(to))
+        DayBuckets d = dayBuckets(from, to);
+        return jdbc.sql(orderTotalsSql(d))
+                .params(d.paramsWith(utc(from), utc(to)))
                 .query((rs, n) -> new OrderTotals(
-                        instant(rs, "paid_at"),
-                        rs.getBigDecimal("pay_amount"),
-                        rs.getBigDecimal("item_amount"),
-                        rs.getBigDecimal("discount_amount"),
-                        rs.getBigDecimal("freight_amount"),
-                        rs.getBigDecimal("shipping_discount_amount"),
-                        rs.getBigDecimal("tax_amount"),
-                        rs.getBigDecimal("regulatory_fee_amount"),
-                        rs.getBigDecimal("compensation")))
+                        instant(rs, "day_start"),
+                        nz(rs.getBigDecimal("pay_amount")),
+                        nz(rs.getBigDecimal("item_amount")),
+                        nz(rs.getBigDecimal("discount_amount")),
+                        nz(rs.getBigDecimal("freight_amount")),
+                        nz(rs.getBigDecimal("shipping_discount_amount")),
+                        nz(rs.getBigDecimal("tax_amount")),
+                        nz(rs.getBigDecimal("regulatory_fee_amount")),
+                        nz(rs.getBigDecimal("compensation")),
+                        rs.getInt("orders")))
                 .list();
+    }
+
+    static String orderTotalsSql(DayBuckets d) {
+        return """
+                SELECT d.s AS day_start, COUNT(*) AS orders, SUM(x.pay_amount) AS pay_amount,
+                SUM(x.item_amount) AS item_amount, SUM(x.discount_amount) AS discount_amount,
+                SUM(x.freight_amount) AS freight_amount, SUM(x.shipping_discount_amount) AS shipping_discount_amount,
+                SUM(x.tax_amount) AS tax_amount, SUM(x.regulatory_fee_amount) AS regulatory_fee_amount,
+                SUM(x.compensation) AS compensation
+                FROM %s
+                JOIN (SELECT o.paid_at, o.pay_amount, o.item_amount, o.discount_amount, o.freight_amount,
+                      o.shipping_discount_amount, o.tax_amount, o.regulatory_fee_amount,
+                      (SELECT COALESCE(SUM(c.amount), 0) FROM order_amount_detail c WHERE c.order_no = o.order_no
+                      AND c.type = 'COUPON' AND c.purpose = 'COMPENSATION') AS compensation
+                      FROM trade_order o WHERE o.paid_at >= ? AND o.paid_at < ?) x
+                ON x.paid_at >= d.s AND x.paid_at < d.e
+                GROUP BY d.s""".formatted(d.table());
     }
 
     // ---------------------------------------------------------------- 支付（payment）
 
-    /** [from, to) 内成功的退款单。 */
+    /** [from, to) 内成功的退款单，按业务日 + 业务类型 + 退款方式汇总（#858）。finishedAt 为业务日起点。 */
     public List<RefundPaid> refundsPaid(Instant from, Instant to) {
-        return jdbc.sql("""
-                        SELECT finished_at, biz_type, refund_method, amount FROM refund_order
-                        WHERE status IN ('SUCCEEDED', 'OFFLINE_DONE') AND finished_at >= ? AND finished_at < ?""")
-                .params(utc(from), utc(to))
+        DayBuckets d = dayBuckets(from, to);
+        return jdbc.sql(refundsPaidSql(d))
+                .params(d.paramsWith(utc(from), utc(to)))
                 .query((rs, n) -> new RefundPaid(
-                        instant(rs, "finished_at"),
+                        instant(rs, "day_start"),
                         rs.getString("biz_type"),
                         rs.getString("refund_method"),
-                        rs.getBigDecimal("amount")))
+                        nz(rs.getBigDecimal("amount"))))
                 .list();
+    }
+
+    static String refundsPaidSql(DayBuckets d) {
+        return """
+                SELECT d.s AS day_start, r.biz_type, r.refund_method, SUM(r.amount) AS amount
+                FROM %s
+                JOIN refund_order r ON r.finished_at >= d.s AND r.finished_at < d.e
+                WHERE r.status IN ('SUCCEEDED', 'OFFLINE_DONE') AND r.finished_at >= ? AND r.finished_at < ?
+                GROUP BY d.s, r.biz_type, r.refund_method""".formatted(d.table());
     }
 
     // ---------------------------------------------------------------- 金额一致性巡检

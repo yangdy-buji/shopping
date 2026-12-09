@@ -60,7 +60,12 @@ public final class FinanceRows {
     public record TaxRefundLine(String state, Instant refundedAt, BigDecimal tax, BigDecimal fee, BigDecimal net) {}
 
     /** 税务补算记录（order_tax_recalc）。 */
-    public record RecalcLine(String state, Instant paidAt, String status, BigDecimal diff) {}
+    public record RecalcLine(String state, Instant paidAt, String status, BigDecimal diff, int count) {
+        /** 单条记录（count = 1）。 */
+        public RecalcLine(String state, Instant paidAt, String status, BigDecimal diff) {
+            this(state, paidAt, status, diff, 1);
+        }
+    }
 
     /** 已付款子单的金额汇总；compensationCoupon 为赔付券抵扣（负数，不冲减合同负债）。 */
     public record OrderTotals(
@@ -72,7 +77,22 @@ public final class FinanceRows {
             BigDecimal shippingDiscount,
             BigDecimal tax,
             BigDecimal fee,
-            BigDecimal compensationCoupon) {}
+            BigDecimal compensationCoupon,
+            int orders) {
+        /** 单张子单（orders = 1）。 */
+        public OrderTotals(
+                Instant paidAt,
+                BigDecimal payAmount,
+                BigDecimal itemAmount,
+                BigDecimal discount,
+                BigDecimal freight,
+                BigDecimal shippingDiscount,
+                BigDecimal tax,
+                BigDecimal fee,
+                BigDecimal compensationCoupon) {
+            this(paidAt, payAmount, itemAmount, discount, freight, shippingDiscount, tax, fee, compensationCoupon, 1);
+        }
+    }
 
     /** 成功的退款单（method：ONLINE / OFFLINE）。 */
     public record RefundPaid(Instant finishedAt, String bizType, String method, BigDecimal amount) {}

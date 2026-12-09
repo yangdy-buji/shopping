@@ -287,6 +287,10 @@ class ReportReadOnlyIntegrationTest {
                 BusinessDay.utc(BusinessDay.start(today.minusDays(30))), BusinessDay.utc(BusinessDay.end(today)));
         assertPlanCanUse(CrossModuleQueries.postingsSql(d), args, "idx_occurred");
         assertPlanCanUse(CrossModuleQueries.taxDayTotalsSql(d), args, "idx_paid");
+        // 变更 iteration-5 #858：按业务日聚合后的子单金额、退款税额、补算
+        assertPlanCanUse(CrossModuleQueries.orderTotalsSql(d), args, "idx_paid");
+        assertPlanCanUse(CrossModuleQueries.taxRefundsSql(d), args, "idx_created");
+        assertPlanCanUse(CrossModuleQueries.recalcsSql(d), args, "idx_paid");
     }
 
     private void assertPlanCanUse(String sql, Object[] args, String index) {
