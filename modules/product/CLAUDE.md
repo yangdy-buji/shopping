@@ -225,3 +225,9 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 发品提交自己管事务（图片转存在事务外），web-admin 导入接口的审计在提交后单独记；导出审计 `product:product:export`、导入 `product:product:import`（留存归 `product:product:` 一年）
 - 限制：按单个产品导出，款（family）的分组不保留，导入后各自成新产品；包装尺寸来源站没有时由运营在导入时填
 - 测试：`ListingMarkdownTest`（渲染结果本站解析器可解析、属性过滤）、`HtmlTest`、`ProductChainIntegrationTest#exportedProductImportsAsDraftSubmission`
+
+## 全局 review 中优先级（变更 iteration-5 #856）
+- 评价列表“已编辑”一次查一页（`ReviewStore.revisedIds`）
+- 搜索回查 `OfferInternalService.IndexBatch`：款、品牌名、属性（`ProductLibraryService.indexAttrs` / `ProductAttributeViews.indexAttrs`）批量取，类目、路径、前台类目每个类目一次；单个回查同一路径
+- 品牌 + 型号匹配一律 `ProductLibraryService.productsByModel`（id 游标每批 500 扫完，不再只看无序前 500 行），发品转换与提交匹配共用
+- 测试 `application/catalog/IndexBatchLookupTest`

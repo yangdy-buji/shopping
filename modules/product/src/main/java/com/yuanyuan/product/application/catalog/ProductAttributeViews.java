@@ -49,11 +49,51 @@ class ProductAttributeViews {
     /** 展示用规格属性（按类目模板排序，searchable 来自模板）。 */
     public List<com.yuanyuan.product.api.AttrDisplay> attrDisplays(ProductRow p) {
         List<ProductAttributeValueRow> rows = attrValueRows(p.id);
+        Set<Long> attrIds = attrIds(rows);
+        return displays(
+                rows, catalog.attributesById(attrIds), catalog.valueNames(attrIds), catalog.templateOf(p.categoryId));
+    }
+
+    /**
+     * 一批产品的展示属性与搜索属性（搜索回查批量版，全局 review，变更 iteration-5 #856）：属性值、属性定义、取值名各查一次，
+     * 类目模板每个类目查一次；结果与逐个调用 {@link #attrDisplays} / {@link #searchableAttrValues} 相同。
+     */
+    public Map<Long, ProductLibraryService.IndexAttrs> indexAttrs(java.util.Collection<ProductRow> products) {
+        if (products.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<ProductAttributeValueRow>> rowsByProduct = attrValues
+                .selectList(new QueryWrapper<ProductAttributeValueRow>()
+                        .in("product_id", products.stream().map(p -> p.id).toList())
+                        .orderByAsc("id"))
+                .stream()
+                .collect(Collectors.groupingBy(r -> r.productId, LinkedHashMap::new, Collectors.toList()));
         Set<Long> attrIds =
-                rows.stream().map(r -> r.attributeId).collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+                attrIds(rowsByProduct.values().stream().flatMap(List::stream).toList());
         Map<Long, AttributeRow> attrs = catalog.attributesById(attrIds);
         Map<Long, Map<Long, String>> names = catalog.valueNames(attrIds);
-        Map<Long, CategoryAttributeRow> template = catalog.templateOf(p.categoryId);
+        Map<Long, Map<Long, CategoryAttributeRow>> templates = new java.util.HashMap<>();
+        Map<Long, ProductLibraryService.IndexAttrs> out = new java.util.HashMap<>();
+        for (ProductRow p : products) {
+            List<ProductAttributeValueRow> rows = rowsByProduct.getOrDefault(p.id, List.of());
+            Map<Long, CategoryAttributeRow> template = templates.computeIfAbsent(p.categoryId, catalog::templateOf);
+            out.put(
+                    p.id,
+                    new ProductLibraryService.IndexAttrs(
+                            displays(rows, attrs, names, template), searchable(rows, attrs, names, template)));
+        }
+        return out;
+    }
+
+    private static Set<Long> attrIds(List<ProductAttributeValueRow> rows) {
+        return rows.stream().map(r -> r.attributeId).collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+    }
+
+    private static List<com.yuanyuan.product.api.AttrDisplay> displays(
+            List<ProductAttributeValueRow> rows,
+            Map<Long, AttributeRow> attrs,
+            Map<Long, Map<Long, String>> names,
+            Map<Long, CategoryAttributeRow> template) {
         Map<Long, List<ProductAttributeValueRow>> byAttr = rows.stream()
                 .collect(Collectors.groupingBy(r -> r.attributeId, LinkedHashMap::new, Collectors.toList()));
         return byAttr.entrySet().stream()
@@ -92,7 +132,17 @@ class ProductAttributeViews {
     /** 搜索索引用：类目模板中 searchable 的属性值，枚举属性每个取值一条（带 valueId），按模板排序。 */
     public List<com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue> searchableAttrValues(ProductRow p) {
         Map<Long, CategoryAttributeRow> template = catalog.templateOf(p.categoryId);
-        List<ProductAttributeValueRow> rows = attrValueRows(p.id).stream()
+        List<ProductAttributeValueRow> rows = searchableRows(attrValueRows(p.id), template);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> attrIds = attrIds(rows);
+        return searchable(rows, catalog.attributesById(attrIds), catalog.valueNames(attrIds), template);
+    }
+
+    private static List<ProductAttributeValueRow> searchableRows(
+            List<ProductAttributeValueRow> all, Map<Long, CategoryAttributeRow> template) {
+        return all.stream()
                 .filter(r -> template.containsKey(r.attributeId)
                         && Boolean.TRUE.equals(template.get(r.attributeId).searchable))
                 .sorted(Comparator.comparingInt((ProductAttributeValueRow r) -> {
@@ -101,13 +151,15 @@ class ProductAttributeViews {
                         })
                         .thenComparingLong(r -> r.attributeId))
                 .toList();
-        if (rows.isEmpty()) {
-            return List.of();
-        }
-        Set<Long> attrIds =
-                rows.stream().map(r -> r.attributeId).collect(Collectors.toCollection(java.util.LinkedHashSet::new));
-        Map<Long, AttributeRow> attrs = catalog.attributesById(attrIds);
-        Map<Long, Map<Long, String>> names = catalog.valueNames(attrIds);
+    }
+
+    /** 搜索属性：rows 为全部属性值行，这里按模板筛选与排序。 */
+    private static List<com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue> searchable(
+            List<ProductAttributeValueRow> all,
+            Map<Long, AttributeRow> attrs,
+            Map<Long, Map<Long, String>> names,
+            Map<Long, CategoryAttributeRow> template) {
+        List<ProductAttributeValueRow> rows = searchableRows(all, template);
         List<com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue> out = new ArrayList<>();
         for (ProductAttributeValueRow r : rows) {
             AttributeRow a = attrs.get(r.attributeId);

@@ -424,12 +424,7 @@ class CustomerReviewService implements CustomerReviewApi {
                         Collectors.mapping(MediaRow::url, Collectors.toList())));
         Map<Long, ReplyRow> replies = core.store.replies(ids).stream()
                 .collect(Collectors.toMap(ReplyRow::reviewId, Function.identity(), (a, b) -> a));
-        Set<Long> edited = new java.util.HashSet<>();
-        for (Long id : ids) {
-            if (!core.store.revisions(id).isEmpty()) {
-                edited.add(id);
-            }
-        }
+        Set<Long> edited = core.store.revisedIds(ids);
         List<ReviewView> out = new ArrayList<>();
         for (ReviewRow r : mains) {
             ReviewRow f = followUps.get(r.id());

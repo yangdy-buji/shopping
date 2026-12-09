@@ -50,6 +50,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -163,6 +164,58 @@ public class ProductLibraryService {
     private String familySlug(String name, Long brandId, long id) {
         String brand = brandId == null ? "" : catalog.brand(brandId).name + " ";
         return CatalogRules.slug(brand + name, "family-" + id);
+    }
+
+    /** 一批款（不存在的不返回）。 */
+    public Map<Long, ProductFamilyRow> families(java.util.Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return families.selectByIds(ids).stream().collect(Collectors.toMap(f -> f.id, f -> f, (a, b) -> a));
+    }
+
+    static final int MODEL_SCAN_BATCH = 500;
+
+    /**
+     * 同品牌、型号规范化（{@link com.yuanyuan.product.domain.catalog.ProductMatching#normalizeModel}）后相等的产品，按 id 升序。
+     * 规范化在 SQL 里做不了，按 id 游标每批 {@link #MODEL_SCAN_BATCH} 条扫完该品牌全部有型号的产品——原先只取无序的前 500 行，
+     * 品牌产品多时会漏掉真正的命中而重复建品（全局 review，变更 iteration-5 #856）。
+     *
+     * @param categoryId 非空时只看该类目
+     * @param status 非空时只看该状态
+     */
+    public List<ProductRow> productsByModel(long brandId, String modelNumber, Long categoryId, ProductStatus status) {
+        return scanByModel(
+                modelNumber,
+                cursor -> products.selectList(new QueryWrapper<ProductRow>()
+                        .eq("brand_id", brandId)
+                        .isNotNull("model_number")
+                        .eq(categoryId != null, "category_id", categoryId)
+                        .eq(status != null, "status", status == null ? null : status.name())
+                        .gt("id", cursor)
+                        .orderByAsc("id")
+                        .last("LIMIT " + MODEL_SCAN_BATCH)));
+    }
+
+    /** 按 id 游标翻页直到不满一批，保留型号规范化后相等的行。 */
+    static List<ProductRow> scanByModel(
+            String modelNumber, java.util.function.LongFunction<List<ProductRow>> pageAfter) {
+        String model = com.yuanyuan.product.domain.catalog.ProductMatching.normalizeModel(modelNumber);
+        List<ProductRow> out = new ArrayList<>();
+        long cursor = 0;
+        while (true) {
+            List<ProductRow> page = pageAfter.apply(cursor);
+            for (ProductRow p : page) {
+                if (com.yuanyuan.product.domain.catalog.ProductMatching.normalizeModel(p.modelNumber)
+                        .equals(model)) {
+                    out.add(p);
+                }
+            }
+            if (page.size() < MODEL_SCAN_BATCH) {
+                return out;
+            }
+            cursor = page.getLast().id;
+        }
     }
 
     public ProductFamilyRow family(long id) {
@@ -576,6 +629,16 @@ public class ProductLibraryService {
     /** 展示用规格属性，见 {@link ProductAttributeViews#attrDisplays}。 */
     public List<com.yuanyuan.product.api.AttrDisplay> attrDisplays(ProductRow p) {
         return attributeViews.attrDisplays(p);
+    }
+
+    /** 一个产品的展示属性与搜索属性。 */
+    public record IndexAttrs(
+            List<com.yuanyuan.product.api.AttrDisplay> displays,
+            List<com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue> searchable) {}
+
+    /** 一批产品的展示属性与搜索属性，见 {@link ProductAttributeViews#indexAttrs}。 */
+    public Map<Long, IndexAttrs> indexAttrs(java.util.Collection<ProductRow> products) {
+        return attributeViews.indexAttrs(products);
     }
 
     /** 搜索索引用属性值，见 {@link ProductAttributeViews#searchableAttrValues}。 */

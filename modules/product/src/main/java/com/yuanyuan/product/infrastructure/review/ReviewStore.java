@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -527,6 +528,17 @@ public class ReviewStore {
                 .param("r", reviewId)
                 .query(RevisionRow.class)
                 .list();
+    }
+
+    /** 有编辑历史的评价 id（列表页一次查一页，全局 review，变更 iteration-5 #856）。 */
+    public Set<Long> revisedIds(List<Long> reviewIds) {
+        if (reviewIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(jdbc.sql("SELECT DISTINCT review_id FROM review_revision WHERE review_id IN (:ids)")
+                .param("ids", reviewIds)
+                .query(Long.class)
+                .list());
     }
 
     public int deleteRevisions(long reviewId) {

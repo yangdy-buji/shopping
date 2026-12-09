@@ -349,7 +349,7 @@ public class OfferInternalService implements OfferInternalApi {
         if (p == null) {
             throw new BizException(ProductError.PRODUCT_NOT_FOUND);
         }
-        return indexView(p, listOnShelfOffersByProduct(p.id));
+        return new IndexBatch(List.of(p)).view(p, listOnShelfOffersByProduct(p.id));
     }
 
     @Override
@@ -375,20 +375,61 @@ public class OfferInternalService implements OfferInternalApi {
                         .orderByAsc("id")))
                 .stream()
                 .collect(Collectors.groupingBy(OfferSnapshotView::productId));
+        IndexBatch batch = new IndexBatch(byId.values());
         return ids.stream()
                 .map(byId::get)
                 .filter(Objects::nonNull)
-                .map(p -> indexView(p, onShelf.getOrDefault(p.id, List.of())))
+                .map(p -> batch.view(p, onShelf.getOrDefault(p.id, List.of())))
                 .toList();
     }
 
-    private ProductIndexView indexView(ProductRow p, List<OfferSnapshotView> onShelf) {
-        ProductFamilyRow f = library.family(p.familyId);
-        CategoryRow leaf = catalog.category(p.categoryId);
-        List<CategoryRow> path = catalog.pathOf(leaf);
-        String brandName = p.brandId == null
-                ? null
-                : catalog.brandNames(List.of(p.brandId)).get(p.brandId);
+    /**
+     * 一批产品建索引视图要的关联数据（全局 review，变更 iteration-5 #856）：款、品牌名、属性一次批量取，类目、路径、前台类目每个类目只查一次；
+     * 原先每个产品各查约 12 次，200 个产品的回查要两千多次查询。
+     */
+    private final class IndexBatch {
+
+        private final Map<Long, ProductFamilyRow> families;
+        private final Map<Long, String> brandNames;
+        private final Map<Long, ProductLibraryService.IndexAttrs> attrs;
+        private final Map<Long, CategoryRow> leaves = new java.util.HashMap<>();
+        private final Map<Long, List<CategoryRow>> paths = new java.util.HashMap<>();
+        private final Map<Long, List<Long>> frontend = new java.util.HashMap<>();
+
+        IndexBatch(java.util.Collection<ProductRow> rows) {
+            families = library.families(
+                    rows.stream().map(p -> p.familyId).distinct().toList());
+            brandNames = catalog.brandNames(rows.stream()
+                    .map(p -> p.brandId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList());
+            attrs = library.indexAttrs(rows);
+        }
+
+        ProductIndexView view(ProductRow p, List<OfferSnapshotView> onShelf) {
+            ProductFamilyRow f = families.get(p.familyId);
+            if (f == null) {
+                // 与逐个读取同口径：款不存在抛 PRODUCT_FAMILY_NOT_FOUND
+                f = library.family(p.familyId);
+            }
+            CategoryRow leaf = leaves.computeIfAbsent(p.categoryId, catalog::category);
+            List<CategoryRow> path = paths.computeIfAbsent(p.categoryId, id -> catalog.pathOf(leaf));
+            List<Long> frontendIds = frontend.computeIfAbsent(p.categoryId, frontendCategories::frontendCategoriesOf);
+            ProductLibraryService.IndexAttrs a =
+                    attrs.getOrDefault(p.id, new ProductLibraryService.IndexAttrs(List.of(), List.of()));
+            return indexView(p, onShelf, f, path, frontendIds, p.brandId == null ? null : brandNames.get(p.brandId), a);
+        }
+    }
+
+    private ProductIndexView indexView(
+            ProductRow p,
+            List<OfferSnapshotView> onShelf,
+            ProductFamilyRow f,
+            List<CategoryRow> path,
+            List<Long> frontendCategoryIds,
+            String brandName,
+            ProductLibraryService.IndexAttrs attrs) {
         return new ProductIndexView(
                 p.id,
                 f.id,
@@ -397,7 +438,7 @@ public class OfferInternalService implements OfferInternalApi {
                 p.categoryId,
                 path.stream().map(c -> c.id).toList(),
                 path.stream().map(c -> c.name).toList(),
-                frontendCategories.frontendCategoriesOf(p.categoryId),
+                frontendCategoryIds,
                 p.brandId,
                 brandName,
                 ProductType.valueOf(p.productType),
@@ -408,14 +449,14 @@ public class OfferInternalService implements OfferInternalApi {
                 p.slug,
                 productUrl(f, p.id),
                 support.readList(p.variantAttrs, VARIANTS),
-                library.attrDisplays(p),
+                attrs.displays(),
                 support.readList(p.bulletPoints, STRINGS),
                 ProductStatus.valueOf(p.status),
                 p.version,
                 ProductSupport.instant(p.createdAt),
                 ProductSupport.instant(p.updatedAt),
                 onShelf,
-                library.searchableAttrValues(p));
+                attrs.searchable());
     }
 
     public static String canonicalUrl(ProductFamilyRow f) {
