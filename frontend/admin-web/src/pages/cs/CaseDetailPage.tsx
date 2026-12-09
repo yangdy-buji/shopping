@@ -1,7 +1,8 @@
 import { siteCurrency, useChinaSite } from "../../site";
 import { newIdempotencyKey, randomUuid } from "@yuanyuan/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Radio, Row, Select, Space, Table, Tag, Timeline } from "antd";
+import { App, Card, Col, Descriptions, Empty, Form, Input, Radio, Row, Select, Space, Table, Tag, Timeline } from "antd";
+import { Button, Modal } from "../../ui/async";
 import { useState } from "react";
 import { useParams } from "react-router";
 import {

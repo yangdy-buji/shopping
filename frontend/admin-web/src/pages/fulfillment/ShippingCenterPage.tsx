@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Col, Drawer, Empty, Form, Input, Modal, Row, Select, Space, Table, Tabs, Tag } from "antd";
+import { Alert, App, Card, Col, Drawer, Empty, Form, Input, Row, Select, Space, Table, Tabs, Tag } from "antd";
+import { Button, Modal } from "../../ui/async";
 import { useRef, useState } from "react";
 import { useStaffSession } from "../../session";
 import {

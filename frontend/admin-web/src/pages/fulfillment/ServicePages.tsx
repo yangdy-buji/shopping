@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import { Alert, App, Card, DatePicker, Descriptions, Drawer, Empty, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import { Button, Form } from "../../ui/async";
 import dayjs from "dayjs";
 import { useRef, useState } from "react";
 import { label } from "../../dict";

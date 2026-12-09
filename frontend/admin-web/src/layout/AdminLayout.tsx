@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Alert, Button, Layout, Menu, Result, Space, Spin } from "antd";
+import { Alert, Layout, Menu, Result, Space, Spin } from "antd";
+import { Button } from "../ui/async";
 import type { MenuProps } from "antd";
 import { ApiError, browserNavigation, canRedirectToPassportSignIn, redirectToPassportSignIn, setStaffAuthMode } from "@yuanyuan/api-client";
 import { useEffect, useMemo, useState } from "react";

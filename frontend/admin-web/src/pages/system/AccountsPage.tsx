@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
+import { App, Card, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
+import { Button, Form } from "../../ui/async";
 import { useState } from "react";
 import { adminApi, type AccountItem, type CreatedAccount } from "../../api";
 import { t } from "../../i18n";
@@ -156,7 +157,7 @@ function LocalAccountsPage() {
                     <Button type="link" size="small" danger>{t("停用")}</Button>
                   </Popconfirm>
                 ) : (
-                  <Button type="link" size="small" onClick={() => act.mutate(() => adminApi.enable(a.accountId!))}>{t("启用")}</Button>
+                  <Button type="link" size="small" onClick={() => act.mutateAsync(() => adminApi.enable(a.accountId!))}>{t("启用")}</Button>
                 )}
                 <Button type="link" size="small" onClick={() => reset.confirm(a)}>
                   {t("重置")}</Button>

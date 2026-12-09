@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AdminComponents, errorMessage, request, randomUuid } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Form, Input, Modal, Popconfirm, Row, Select, Space, Table, Tabs, Tag, TreeSelect, Typography } from "antd";
+import { Alert, App, Card, Checkbox, Col, DatePicker, Input, Modal, Popconfirm, Row, Select, Space, Table, Tabs, Tag, TreeSelect, Typography } from "antd";
+import { Button, Form } from "../../ui/async";
 import type { Dayjs } from "dayjs";
 import { useState } from "react";
 import { catalogApi, type CategoryItem } from "../../api";

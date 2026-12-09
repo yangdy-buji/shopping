@@ -1,27 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, randomUuid } from "@yuanyuan/api-client";
 import { useStaffSession } from "../../session";
-import {
-  Alert,
-  App,
-  Button,
-  Card,
-  Checkbox,
-  DatePicker,
-  Drawer,
-  Form,
-  Input,
-  InputNumber,
-  List,
-  Modal,
-  Select,
-  Space,
-  Table,
-  Tabs,
-  Tag,
-  TreeSelect,
-  Typography,
-} from "antd";
+import { Alert, App, Card, Checkbox, DatePicker, Drawer, Input, InputNumber, List, Modal, Select, Space, Table, Tabs, Tag, TreeSelect, Typography } from "antd";
+import { Button, Form } from "../../ui/async";
 import { useState } from "react";
 import { Link } from "react-router";
 import { type AdminComponents, request } from "@yuanyuan/api-client";

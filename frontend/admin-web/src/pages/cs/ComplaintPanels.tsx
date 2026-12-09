@@ -1,5 +1,6 @@
 import { siteCurrency, useChinaSite } from "../../site";
-import { App, Button, Checkbox, Descriptions, Form, Input, Modal, Radio, Select, Space, Tag } from "antd";
+import { App, Checkbox, Descriptions, Form, Input, Radio, Select, Space, Tag } from "antd";
+import { Button, Modal } from "../../ui/async";
 import { randomUuid } from "@yuanyuan/api-client";
 import { useState } from "react";
 import {
