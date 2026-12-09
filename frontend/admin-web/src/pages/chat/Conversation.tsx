@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
-import { Alert, App, Button, Descriptions, Empty, Input, List, Modal, Popconfirm, Segmented, Select, Space, Spin, Tag, Timeline, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Descriptions, Empty, Input, List, Popconfirm, Segmented, Select, Space, Spin, Tag, Timeline, Tooltip, Typography } from "antd";
+import { Modal } from "../../ui/async";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 import { label } from "../../dict";

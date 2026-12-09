@@ -1,5 +1,6 @@
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, AutoComplete, Button, Descriptions, Drawer, Form, Input, InputNumber, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, AutoComplete, Descriptions, Drawer, Form, Input, InputNumber, Select, Space, Table, Tag, Typography } from "antd";
+import { Button } from "../../ui/async";
 import { useState } from "react";
 import { label } from "../../dict";
 import { t } from "../../i18n";

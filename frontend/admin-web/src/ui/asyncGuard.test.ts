@@ -11,21 +11,8 @@ import { describe, expect, it } from "vitest";
  */
 const SRC = join(__dirname, "..");
 
-/** 还没改造的目录（逐批清空）。 */
-const PENDING = [
-  "pages/fulfillment/",
-  "pages/product/",
-  "pages/cs/",
-  "pages/listing/",
-  "pages/growth/",
-  "pages/cms/",
-  "pages/system/",
-  "pages/b2b/",
-  "pages/agent/",
-  "pages/chat/",
-  "layout/",
-  "pages/ChangePasswordPage.tsx",
-];
+/** 还没改造的目录（已全部改造，留空；新目录不要加进来）。 */
+const PENDING: string[] = [];
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
+import { App, Card, Form, Input, Select, Space, Table, Tag } from "antd";
+import { Button, Modal } from "../../ui/async";
 import { useState } from "react";
 import { useStaffSession } from "../../session";
 import { COMP_STATUS, csApi, errorText, money, NOTIFY_ROLE, time, type CompensationFilter, type CompensationItem } from "./csApi";

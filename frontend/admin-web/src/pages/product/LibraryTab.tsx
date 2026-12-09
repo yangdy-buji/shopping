@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, randomUuid } from "@yuanyuan/api-client";
-import { App, Button, Form, Input, Modal, Select, Space, Table, Tag, TreeSelect } from "antd";
+import { App, Input, Select, Space, Table, Tag, TreeSelect } from "antd";
+import { Button, Form, Modal } from "../../ui/async";
 import { useState } from "react";
 import { catalogApi, libraryApi, type FamilyItem, type ProductItem } from "../../api";
 import { leafTreeData } from "./CategoriesPage";

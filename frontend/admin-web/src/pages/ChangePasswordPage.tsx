@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Form, Input, Result } from "antd";
+import { App, Card, Input, Result } from "antd";
+import { Button, Form } from "../ui/async";
 import { useNavigate } from "react-router";
 import { adminApi } from "../api";
 import { t } from "../i18n";

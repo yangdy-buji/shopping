@@ -1,19 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import {
-  Alert,
-  App,
-  Button,
-  Card,
-  Descriptions,
-  Image,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Tag,
-  Typography,
-} from "antd";
+import { Alert, App, Card, Descriptions, Image, Input, Select, Space, Tag, Typography } from "antd";
+import { Button, Modal } from "../../ui/async";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { t } from "../../i18n";

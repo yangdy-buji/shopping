@@ -1,5 +1,6 @@
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Modal } from "antd";
+import { Alert, App, Modal } from "antd";
+import { Button } from "../../ui/async";
 import { type ReactNode, useState } from "react";
 import { t } from "../../i18n";
 import { CONFLICT_TEXT, isConflict } from "./b2bApi";

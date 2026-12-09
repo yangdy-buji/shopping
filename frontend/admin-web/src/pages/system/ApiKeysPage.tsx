@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Checkbox, DatePicker, Form, Input, Modal, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Card, Checkbox, DatePicker, Input, Modal, Space, Table, Tag, Typography } from "antd";
+import { Button, Form } from "../../ui/async";
 import { useState } from "react";
 import { adminApi, type ApiKeyItem, type CreatedApiKey } from "../../api";
 import { t } from "../../i18n";
