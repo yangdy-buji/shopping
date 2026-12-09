@@ -218,7 +218,7 @@ export function SourceCatalogPage() {
   const [searchForm] = Form.useForm();
   const [results, setResults] = useState<Awaited<ReturnType<typeof supplyApi.search>> | null>(null);
   const suppliers = useQuery({ queryKey: ["supply-suppliers"], queryFn: supplyApi.suppliers });
-  const list = useQuery({ queryKey: ["supply-sources", status, supplierId], queryFn: () => supplyApi.sourceProducts({ supplierId, curationStatus: status }) });
+  const list = useQuery({ meta: { silentError: true }, queryKey: ["supply-sources", status, supplierId], queryFn: () => supplyApi.sourceProducts({ supplierId, curationStatus: status }) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["supply-sources"] });
   const supplierOptions = (suppliers.data ?? []).map((s: Supplier) => ({ value: s.supplierId!, label: s.name }));
 

@@ -172,9 +172,9 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
   // 编辑器里的内容与版本只来自同一次“新鲜载入”（snap）：不用缓存、后台刷新来了更新的版本也不静默替换（保存时让后端判冲突）
   const fresh = { staleTime: 0, gcTime: 0 } as const;
   const [snap, setSnap] = useState<B2bListing>();
-  const listing = useQuery({ queryKey: ["b2b-listing", id], queryFn: () => b2bApi.listing(id!), enabled: !!id, ...fresh });
+  const listing = useQuery({ meta: { silentError: true }, queryKey: ["b2b-listing", id], queryFn: () => b2bApi.listing(id!), enabled: !!id, ...fresh });
   if (!snap && listing.data && listing.isFetchedAfterMount) setSnap(listing.data);
-  const check = useQuery({ queryKey: ["b2b-listing-check", id], queryFn: () => b2bApi.check(id!), enabled: !!id && !!snap, ...fresh });
+  const check = useQuery({ meta: { silentError: true }, queryKey: ["b2b-listing-check", id], queryFn: () => b2bApi.check(id!), enabled: !!id && !!snap, ...fresh });
   const categories = useQuery({ queryKey: ["b2b-categories"], queryFn: b2bApi.categories });
   const backend = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories, enabled: perms.canPickProduct, retry: false });
   const names = flattenNames(backend.data);

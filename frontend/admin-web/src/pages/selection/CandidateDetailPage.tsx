@@ -198,7 +198,7 @@ function Links({ urls }: { urls: string[] }) {
 
 /** 改价试算：按防抖后的售价请求服务端（不在前端复制成本公式）。 */
 function PriceCheckPanel({ candidateId, amount, currency }: { candidateId: string; amount: string | null; currency: string }) {
-  const q = useQuery({
+  const q = useQuery({ meta: { silentError: true },
     queryKey: ["selection-price-check", candidateId, amount, currency],
     queryFn: () => selectionApi.priceCheck(candidateId, { amount: amount!, currency }),
     enabled: !!amount,
@@ -835,7 +835,7 @@ export function CandidateDetailPage() {
   const { data: session } = useStaffSession();
   const perms = new Set(session?.permissions ?? []);
   const canManage = perms.has("*") || perms.has("selection:manage");
-  const ws = useQuery({ queryKey: ["selection-candidate", candidateId], queryFn: () => selectionApi.candidate(candidateId) });
+  const ws = useQuery({ meta: { silentError: true }, queryKey: ["selection-candidate", candidateId], queryFn: () => selectionApi.candidate(candidateId) });
   if (ws.error) return <Result status="404" title={t("找不到该候选")} subTitle={errorMessage(ws.error, t("加载失败"))} />;
   if (!ws.data) return <Spin />;
   return <Workspace key={candidateId} candidateId={candidateId} ws={ws.data} canManage={canManage} />;

@@ -24,7 +24,7 @@ export function ClaimsPage() {
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
   const [offlineForm] = Form.useForm();
-  const list = useQuery({ queryKey: ["supply-claims", status], queryFn: () => supplyApi.claims(status || undefined) });
+  const list = useQuery({ meta: { silentError: true }, queryKey: ["supply-claims", status], queryFn: () => supplyApi.claims(status || undefined) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["supply-claims"] });
 
   const run = async (fn: () => Promise<unknown>, ok: string, done?: () => void) => {

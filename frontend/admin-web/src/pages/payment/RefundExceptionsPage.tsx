@@ -38,7 +38,7 @@ export function RefundExceptionsPage() {
     row: RefundExceptionRow;
     action: RefundExceptionAction;
   }>();
-  const list = useQuery({
+  const list = useQuery({ meta: { silentError: true },
     queryKey: ["refund-exceptions", status, page],
     queryFn: () =>
       refundExceptionApi.list(status === "ALL" ? undefined : status, page),

@@ -7,7 +7,7 @@ import { b2bApi, type B2bListing } from "./b2bApi";
 /** 按编号、标题搜展示商品（须有 b2b:listing，没有的不要渲染它）。 */
 export function ListingPicker({ label, publishedOnly, onPick }: { label: string; publishedOnly?: boolean; onPick: (l: B2bListing) => void }) {
   const [keyword, setKeyword] = useState("");
-  const q = useQuery({
+  const q = useQuery({ meta: { silentError: true },
     queryKey: ["b2b-listing-pick", keyword, !!publishedOnly],
     queryFn: () => b2bApi.listings({ keyword, status: publishedOnly ? "PUBLISHED" : undefined, page: 1, size: 20 }),
     placeholderData: keepPreviousData,

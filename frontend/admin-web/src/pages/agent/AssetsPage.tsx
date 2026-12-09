@@ -154,7 +154,7 @@ export function AssetsPage() {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Asset | null>(null);
   const key = ["agent-assets", source, status, scope, page];
-  const list = useQuery({ queryKey: key, queryFn: () => agentApi.assets({ source, status, scope, page, size: 20 }) });
+  const list = useQuery({ meta: { silentError: true }, queryKey: key, queryFn: () => agentApi.assets({ source, status, scope, page, size: 20 }) });
   return (
     <Card title={t("素材库")}>
       <Space direction="vertical" size={16} style={{ width: "100%" }}>

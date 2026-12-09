@@ -28,7 +28,7 @@ function percent(spent?: number, limit?: number | null): number | undefined {
  * 与各角色子预算（agent.ai.role-budget.*）的已用与上限。改预算在「参数与功能开关」里改 sys_config。
  */
 export function AiUsagePage() {
-  const q = useQuery({ queryKey: ["agent-ai-usage"], queryFn: agentApi.aiUsage });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["agent-ai-usage"], queryFn: agentApi.aiUsage });
   const u = q.data;
   const total = percent(u?.spentUsd, u?.budgetUsd);
   return (

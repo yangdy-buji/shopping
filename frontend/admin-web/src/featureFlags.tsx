@@ -28,7 +28,7 @@ export const flagStatusApi = {
 };
 
 function useFlagStatus() {
-  return useQuery({ queryKey: ["flag-status"], queryFn: flagStatusApi.status, staleTime: 30_000 });
+  return useQuery({ meta: { silentError: true }, queryKey: ["flag-status"], queryFn: flagStatusApi.status, staleTime: 30_000 });
 }
 
 /**

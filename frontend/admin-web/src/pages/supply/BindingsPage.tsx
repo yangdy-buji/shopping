@@ -21,7 +21,7 @@ export function BindingsPage() {
   const [form] = Form.useForm();
   const formSupplier = Form.useWatch("supplierId", form) as string | undefined;
   const suppliers = useQuery({ queryKey: ["supply-suppliers"], queryFn: supplyApi.suppliers });
-  const list = useQuery({ queryKey: ["supply-bindings", supplierId, offerId], queryFn: () => supplyApi.bindings({ supplierId, offerId: offerId || undefined }) });
+  const list = useQuery({ meta: { silentError: true }, queryKey: ["supply-bindings", supplierId, offerId], queryFn: () => supplyApi.bindings({ supplierId, offerId: offerId || undefined }) });
   const sources = useQuery({
     queryKey: ["supply-sources-of", formSupplier],
     queryFn: () => supplyApi.sourceProducts({ supplierId: formSupplier }),

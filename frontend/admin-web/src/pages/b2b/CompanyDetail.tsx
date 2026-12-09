@@ -35,7 +35,7 @@ export function CompanyDetail({ id }: { id: string }) {
   const perms = useB2bPerms();
   const [dialog, setDialog] = useState<Dialog>();
   const key = ["b2b-company", id];
-  const q = useQuery({ queryKey: key, queryFn: () => companyApi.get(id), staleTime: 0 });
+  const q = useQuery({ meta: { silentError: true }, queryKey: key, queryFn: () => companyApi.get(id), staleTime: 0 });
   const d = q.data;
   const lost = isGone(q.error);
   const open = !!dialog;

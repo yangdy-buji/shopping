@@ -45,7 +45,7 @@ export function InvoicesPage() {
     "trade:order:operate",
     new Set(useStaffSession().data?.permissions ?? []),
   );
-  const list = useQuery({
+  const list = useQuery({ meta: { silentError: true },
     queryKey: ["admin-invoices", status, orderNo],
     queryFn: () =>
       invoiceAdminApi.list(orderNo ? "ALL" : status, orderNo || undefined),

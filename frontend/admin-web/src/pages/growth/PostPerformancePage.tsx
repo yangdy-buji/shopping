@@ -47,7 +47,7 @@ export function PostPerformancePage() {
   const [platform, setPlatform] = useState<string | undefined>();
   const [campaignId, setCampaignId] = useState<string | undefined>();
   const campaigns = useQuery({ queryKey: ["growth-campaigns"], queryFn: () => growthApi.campaigns() });
-  const q = useQuery({
+  const q = useQuery({ meta: { silentError: true },
     queryKey: ["growth-performance", from, to, model, platform, campaignId],
     queryFn: () => growthApi.performance({ from, to, model, platform, campaignId }),
   });

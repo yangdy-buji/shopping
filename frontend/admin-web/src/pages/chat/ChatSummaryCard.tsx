@@ -52,7 +52,7 @@ export function ChatSummaryCard({
   /** 会话还会有新总结：隔一会儿取一次。 */
   live?: boolean;
 }) {
-  const q = useQuery({
+  const q = useQuery({ meta: { silentError: true },
     queryKey,
     queryFn: load,
     gcTime: 0,

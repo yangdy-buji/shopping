@@ -11,7 +11,7 @@ export const geoRegions = (parent?: string) =>
   request<AdminGeoRegion[]>(`/api/admin/v1/geo/regions${parent ? `?parent=${encodeURIComponent(parent)}` : ""}`);
 
 export function useGeoRegions(parent?: string, enabled = true) {
-  return useQuery({
+  return useQuery({ meta: { silentError: true },
     queryKey: ["admin-geo", parent ?? ""],
     queryFn: () => geoRegions(parent),
     enabled,

@@ -147,7 +147,7 @@ export function B2bReportsPage() {
   const [to, setTo] = useState(() => businessDay(Date.now()));
   const [from, setFrom] = useState(() => businessDay(Date.now() - 29 * DAY));
   const bad = from > to;
-  const q = useQuery({ queryKey: ["b2b-reports", from, to], queryFn: () => b2bApi.reports(from, to), enabled: !bad });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["b2b-reports", from, to], queryFn: () => b2bApi.reports(from, to), enabled: !bad });
   return (
     <Card title={t("B2B 报表")}>
       <Space wrap align="center" style={{ marginBottom: 16 }}>

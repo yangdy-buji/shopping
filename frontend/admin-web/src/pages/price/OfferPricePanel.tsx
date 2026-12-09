@@ -49,9 +49,9 @@ export function OfferPricePanel() {
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [rejecting, setRejecting] = useState<PriceLineItem>();
 
-  const overview = useQuery({ queryKey: ["price-offer", offerId], queryFn: () => priceApi.offer(offerId!), enabled: !!offerId });
-  const logs = useQuery({ queryKey: ["price-logs", offerId, logPage], queryFn: () => priceApi.logs(offerId!, logPage), enabled: !!offerId });
-  const evidence = useQuery({ queryKey: ["price-evidence", offerId], queryFn: () => priceApi.strikeEvidence(offerId!), enabled: !!offerId && evidenceOpen });
+  const overview = useQuery({ meta: { silentError: true }, queryKey: ["price-offer", offerId], queryFn: () => priceApi.offer(offerId!), enabled: !!offerId });
+  const logs = useQuery({ queryKey: ["price-logs", offerId, logPage], queryFn: () => priceApi.logs(offerId!, logPage), enabled: !!offerId && overview.isSuccess });
+  const evidence = useQuery({ queryKey: ["price-evidence", offerId], queryFn: () => priceApi.strikeEvidence(offerId!), enabled: !!offerId && evidenceOpen && overview.isSuccess });
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["price-offer", offerId] });

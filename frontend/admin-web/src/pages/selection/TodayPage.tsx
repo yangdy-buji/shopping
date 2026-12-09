@@ -50,7 +50,7 @@ function RunSummary({ run }: { run: PipelineRunView }) {
 
 function Recommendations() {
   const navigate = useNavigate();
-  const today = useQuery({ queryKey: ["selection-today"], queryFn: selectionApi.today });
+  const today = useQuery({ meta: { silentError: true }, queryKey: ["selection-today"], queryFn: selectionApi.today });
   const [category, setCategory] = useState<string | undefined>();
   const [minScore, setMinScore] = useState<number | null>(null);
   const [minMargin, setMinMargin] = useState<number | null>(null);
@@ -126,7 +126,7 @@ function Recommendations() {
 function Listings() {
   const navigate = useNavigate();
   const [status, setStatus] = useState<string | undefined>();
-  const listings = useQuery({ queryKey: ["selection-listings", status], queryFn: () => selectionApi.listings(status, 50) });
+  const listings = useQuery({ meta: { silentError: true }, queryKey: ["selection-listings", status], queryFn: () => selectionApi.listings(status, 50) });
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
       {listings.error && <Alert type="error" showIcon message={errorMessage(listings.error, t("加载失败"))} />}

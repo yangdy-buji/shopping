@@ -13,7 +13,7 @@ const nameOf = (r: AssignRule) => r.categoryName?.zh || r.categoryName?.en || r.
 
 function RuleModal({ rule, onClose, onDone }: { rule: AssignRule; onClose: () => void; onDone: () => void }) {
   const attempt = useAttempt();
-  const staff = useQuery({ queryKey: ["b2b-assignable-staff"], queryFn: oppApi.assignableStaff });
+  const staff = useQuery({ meta: { silentError: true }, queryKey: ["b2b-assignable-staff"], queryFn: oppApi.assignableStaff });
   const [staffId, setStaffId] = useState(rule.staffActive ? rule.staff?.id : undefined);
   return (
     <ActionModal
@@ -46,7 +46,7 @@ function RuleModal({ rule, onClose, onDone }: { rule: AssignRule; onClose: () =>
 export function AssignRulesPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: KEY, queryFn: oppApi.assignRules });
+  const q = useQuery({ meta: { silentError: true }, queryKey: KEY, queryFn: oppApi.assignRules });
   const [editing, setEditing] = useState<AssignRule>();
 
   const remove = async (r: AssignRule) => {

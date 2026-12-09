@@ -35,7 +35,7 @@ export function CreateOpportunityDrawer({ onClose, onCreated }: { onClose: () =>
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const staff = useQuery({ queryKey: ["b2b-assignable-staff"], queryFn: oppApi.assignableStaff, enabled: perms.isLead });
+  const staff = useQuery({ meta: { silentError: true }, queryKey: ["b2b-assignable-staff"], queryFn: oppApi.assignableStaff, enabled: perms.isLead });
   const close = useCloseGuard(dirty, onClose);
   useUnloadGuard(dirty);
 

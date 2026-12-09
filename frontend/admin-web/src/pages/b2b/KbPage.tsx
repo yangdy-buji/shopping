@@ -33,7 +33,7 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
   const [dirty, setDirty] = useState(false);
   const attempt = useAttempt();
   // 表单只用新鲜载入的数据做初值（不用缓存）；之后后台刷新不替换表单里的输入
-  const q = useQuery({ queryKey: ["b2b-kb-article", articleId], queryFn: () => b2bApi.kbGet(articleId!), enabled: !!articleId, staleTime: 0, gcTime: 0 });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["b2b-kb-article", articleId], queryFn: () => b2bApi.kbGet(articleId!), enabled: !!articleId, staleTime: 0, gcTime: 0 });
   const a = q.data;
   const loading = !!articleId && !(a && q.isFetchedAfterMount);
   const close = useCloseGuard(dirty, onClose);
@@ -191,7 +191,7 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
 
 /** AI 接待系统提示的水位（设计 22-B2B 贸易站 §7.4）：过线就该改成先检索再回答。 */
 function PromptSizeBar() {
-  const q = useQuery({ queryKey: ["b2b-kb", "prompt-size"], queryFn: b2bApi.kbPromptSize });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["b2b-kb", "prompt-size"], queryFn: b2bApi.kbPromptSize });
   const s = q.data;
   if (!s?.limit) return null;
   return (
@@ -223,7 +223,7 @@ export function KbPage() {
   const perms = useB2bPerms();
   const [category, setCategory] = useState<string>();
   const [editing, setEditing] = useState<string | "new">();
-  const q = useQuery({ queryKey: ["b2b-kb", category], queryFn: () => b2bApi.kbList(category) });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["b2b-kb", category], queryFn: () => b2bApi.kbList(category) });
 
   return (
     <Card

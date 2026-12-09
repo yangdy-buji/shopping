@@ -34,10 +34,10 @@ export function PublishPage() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [rollbackTo, setRollbackTo] = useState<string>();
-  const status = useQuery({ queryKey: ["b2b-publish-status"], queryFn: b2bApi.publishStatus, refetchInterval: POLL_MS });
+  const status = useQuery({ meta: { silentError: true }, queryKey: ["b2b-publish-status"], queryFn: b2bApi.publishStatus, refetchInterval: POLL_MS });
   const [runsSize, setRunsSize] = useState(PAGE);
   const attempt = useAttempt();
-  const runs = useQuery({ queryKey: ["b2b-publish-runs", runsSize], queryFn: () => b2bApi.publishRuns(1, runsSize), refetchInterval: POLL_MS, placeholderData: keepPreviousData });
+  const runs = useQuery({ meta: { silentError: true }, queryKey: ["b2b-publish-runs", runsSize], queryFn: () => b2bApi.publishRuns(1, runsSize), refetchInterval: POLL_MS, placeholderData: keepPreviousData });
   const s = status.data;
   const cur = stateOf(s);
   const rows = runs.data?.items ?? [];
