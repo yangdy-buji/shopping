@@ -607,13 +607,18 @@ class DeliveryControl {
                 .set("risk_hold", 0)
                 .set("updated_at", s.nowLdt())
                 .setSql("version = version + 1")
-                .eq("delivery_no", deliveryNo);
+                .eq("delivery_no", deliveryNo)
+                // 按读到的版本条件更新：是否补自动打单时间取决于读到的状态（变更 iteration-5 #852）
+                .eq("risk_hold", 1)
+                .eq("version", d.version);
         if (DeliveryStatus.PENDING_LABEL.name().equals(d.status)
                 && d.autoLabelAt == null
                 && d.labelFailReason == null) {
             u.set("auto_label_at", relabelAt(d));
         }
-        s.deliveries.update(null, u);
+        if (s.deliveries.update(null, u) == 0 && Boolean.TRUE.equals(s.ownedDelivery(sellerId, deliveryNo).riskHold)) {
+            throw new BizException(FulfillmentError.FUL_STATE_INVALID);
+        }
     }
 
     // ---------------- 补发 ----------------

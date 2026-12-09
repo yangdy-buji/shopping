@@ -1089,7 +1089,9 @@ class WorkOrders {
                         .set("status", FulfillmentOrderStatus.IN_PROGRESS.name())
                         .set("updated_at", s.nowLdt())
                         .setSql("version = version + 1")
-                        .eq("fulfillment_no", r.fulfillmentNo));
+                        .eq("fulfillment_no", r.fulfillmentNo)
+                        // 只把已完结的服务履约单重新打开（已是 IN_PROGRESS 不用改；变更 iteration-5 #852）
+                        .eq("status", FulfillmentOrderStatus.FULFILLED.name()));
         publish(new WorkOrderCreated(
                 DomainEvent.newEventId(),
                 n.workOrderNo,
@@ -1174,14 +1176,20 @@ class WorkOrders {
                     || TrackStatus.DELIVERED.name().equals(p.trackStatus)) {
                 continue;
             }
-            s.packages.update(
+            int n = s.packages.update(
                     null,
                     new UpdateWrapper<PackageRow>()
                             .set("track_status", TrackStatus.DELIVERED.name())
                             .set("delivered_at", FulfillmentStore.ldt(at))
                             .set("updated_at", s.nowLdt())
                             .setSql("version = version + 1")
-                            .eq("package_no", p.packageNo));
+                            .eq("package_no", p.packageNo)
+                            // 并发的轨迹回写已签收时不再重复发 PackageDelivered（变更 iteration-5 #852）
+                            .eq("status", PackageStatus.OUTBOUND.name())
+                            .and(w -> w.isNull("track_status").or().ne("track_status", TrackStatus.DELIVERED.name())));
+            if (n == 0) {
+                continue;
+            }
             s.publish(new PackageDelivered(
                     DomainEvent.newEventId(),
                     p.packageNo,

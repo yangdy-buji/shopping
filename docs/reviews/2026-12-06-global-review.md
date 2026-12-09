@@ -46,7 +46,7 @@
 - （已修 #835）服务预约按 UTC 判「今天」：`ServiceAppointmentService.java:813, 1053`、`WorkOrders.java:541, 679`、`ServiceSlots.java:132`。
 - （已修 #850）资质扫描与停派是无上限大事务：`ServiceAppointmentService.java:1051-1082`。
 - （已修 #851，终态码仍待对手册）快递鸟把限流 / 配置故障判成终态：`KdniaoShippingProvider.java:293-302, 393-399`（终态码待对手册）。
-- 读后无条件 UPDATE：`DeliveryControl.java:606`、`WorkOrders.java:1086, 1176`。
+- （已修 #852）读后无条件 UPDATE：`DeliveryControl.java:606`、`WorkOrders.java:1086, 1176`。
 - 包裹无「已签收」终态，丢件判定与轮询随历史增长（待 EXPLAIN）：`TrackingService.java:474, 556`。
 
 **售后 / 客服 / 营销 / 发票**
