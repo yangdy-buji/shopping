@@ -71,6 +71,8 @@ x-backend: &backend
     PASSPORT_CONSOLE_URL: ${PASSPORT_CONSOLE_URL:-}
     PASSPORT_APP_KEY: ${PASSPORT_APP_KEY:-shopping}
     PASSPORT_CATALOG_SYNC: ${PASSPORT_CATALOG_SYNC:-false}
+    # 小程序登录的 AppSecret（中国站 cn-#28）：中国站 staging 由部署脚本从 secrets 文件取模拟值导出（与 wechatpay-mock 同一个，cn-#59）；美国站为空
+    WECHAT_MP_APP_SECRET: ${WECHAT_MP_APP_SECRET:-}
     # staff-import 角色的报告目录（容器内路径，须挂卷）
     STAFF_IMPORT_REPORT_DIR: ${STAFF_IMPORT_REPORT_DIR:-/staff-import}
     BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}

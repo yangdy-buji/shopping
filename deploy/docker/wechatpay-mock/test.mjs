@@ -212,6 +212,30 @@ test('小程序 stable_token 与发货信息录入；token 不对回 40001', asy
   assert.equal(list.json.uploads[0].shipping_list[0].contact, undefined);
 });
 
+test('小程序登录换 openid 与手机号快速验证', async () => {
+  const get = async (q) => {
+    const r = await fetch(`${base}/sns/jscode2session?${q}`);
+    assert.match(r.headers.get('content-type'), /text\/plain/);
+    return JSON.parse(await r.text());
+  };
+  const ok = (code) => get(`appid=${APPID}&secret=mock-secret&js_code=${code}&grant_type=authorization_code`);
+  assert.equal((await get(`appid=${APPID}&secret=wrong&js_code=x&grant_type=authorization_code`)).errcode, 40125);
+  assert.equal((await get(`appid=wxother&secret=mock-secret&js_code=x&grant_type=authorization_code`)).errcode, 40013);
+  const a = await ok('mock-alice');
+  assert.match(a.openid, /^oMOCK/);
+  assert.equal((await ok('mock-alice')).openid, a.openid);
+  assert.notEqual((await ok('mock-bob')).openid, a.openid);
+  assert.equal((await ok('0a1B2c')).openid, (await ok('9z8Y7x')).openid);
+  const post = async (path, body) => (await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+  const t = await post('/cgi-bin/stable_token', { grant_type: 'client_credential', appid: APPID, secret: 'mock-secret' });
+  assert.equal((await post('/wxa/business/getuserphonenumber?access_token=bad', { code: 'x' })).errcode, 40001);
+  const p1 = await post(`/wxa/business/getuserphonenumber?access_token=${t.access_token}`, { code: '13800138000' });
+  assert.equal(p1.phone_info.purePhoneNumber, '13800138000');
+  assert.equal(p1.phone_info.countryCode, '86');
+  const p2 = await post(`/wxa/business/getuserphonenumber?access_token=${t.access_token}`, { code: 'devtools-code' });
+  assert.match(p2.phone_info.purePhoneNumber, /^139\d{8}$/);
+});
+
 test('故障注入：下单 SYSTEM_ERROR 一次后恢复；reset 清空', async () => {
   await ctl('POST', '/_mock/fault', { op: 'create', status: 500, code: 'SYSTEM_ERROR', count: 1 });
   assert.equal((await call('POST', '/v3/pay/transactions/native', order('FAULT00001'))).status, 500);

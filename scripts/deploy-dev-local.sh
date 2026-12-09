@@ -165,6 +165,8 @@ if [ "${SHOP_SITE:-us}" = cn ]; then
   WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY="$(rsa_public_der_b64 "${!_mk}")"
   export WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY
   export WECHATPAY_MOCK_API_V3_KEY="${!_v3}" WECHATPAY_MOCK_MP_APP_SECRET="${!_mp}"
+  # 小程序登录（cn-#59）：后端换 openid 与手机号也走 wechatpay-mock，AppSecret 与模拟服务同一个
+  export WECHAT_MP_APP_SECRET="${!_mp}"
   _ak="${ALI_SECRET}_APP_PRIVATE_KEY"
   ALIPAY_MOCK_APP_PUBLIC_KEY="$(rsa_public_der_b64 "${!_ak}")"
   export ALIPAY_MOCK_APP_PUBLIC_KEY ALIPAY_MOCK_PRIVATE_KEY

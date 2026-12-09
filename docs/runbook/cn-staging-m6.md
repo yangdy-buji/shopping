@@ -13,6 +13,7 @@
 | 短信模拟服务（验证码） | `curl 'http://m6.lykoi-qilin.ts.net:22121/_mock/messages?phone=<手机号>'` |
 | 快递鸟模拟服务（打单、轨迹） | `curl http://m6.lykoi-qilin.ts.net:22122/_mock/orders`；推进轨迹 `curl -X POST 'http://m6.lykoi-qilin.ts.net:22122/_mock/tracks/<运单号>/advance?state=1'`（1 揽收、2 在途、202 派件、3 签收） |
 | 微信支付模拟服务（付款、退款、对账） | 模拟付款页 http://m6.lykoi-qilin.ts.net:22120/_mock/pay；`curl http://m6.lykoi-qilin.ts.net:22120/_mock/orders`；回调结果 `/_mock/notifications`；退款缺省 3 秒后成功，`curl -X POST 'http://m6.lykoi-qilin.ts.net:22120/_mock/refunds/<退款单号>/result?status=ABNORMAL'` 定异常 |
+| 微信登录（小程序换 openid 与手机号，cn-#59） | 后端经 wechatpay-mock 换码：开发者工具 `wx.login` 的任意 code 对应同一个微信用户，code 传 `mock-<名字>` 模拟其他用户；`bind-phone` 的 `phoneCode` 传 11 位手机号即绑到该号码。见 `docs/runbook/cn-wechat-login.md` |
 | 支付宝模拟服务（支付页、退款） | 收银台跳转地址里的 `alipay-mock:12123` 换成 `m6.lykoi-qilin.ts.net:22123` 打开支付页；已打开待付款的交易 http://m6.lykoi-qilin.ts.net:22123/_mock/pay；`curl http://m6.lykoi-qilin.ts.net:22123/_mock/trades` |
 | 诺诺模拟服务（电子发票） | `curl http://m6.lykoi-qilin.ts.net:22124/_mock/invoices`；立即定结果 `curl -X POST 'http://m6.lykoi-qilin.ts.net:22124/_mock/invoices/<订单号>/result?status=22&reason=测试'`；令牌换取次数 `/_mock/tokens` |
 | MySQL / Redis / OpenSearch | m6 本机回环 23306 / 26379 / 29200 |
