@@ -1,6 +1,7 @@
 import { siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Checkbox, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tag } from "antd";
+import { App, Checkbox, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tag } from "antd";
+import { Button } from "../../ui/async";
 import { useState } from "react";
 import {
   CODE_STATUS,

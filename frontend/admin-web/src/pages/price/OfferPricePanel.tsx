@@ -1,7 +1,8 @@
 import { currencySymbol, siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Table, Tag } from "antd";
+import { Alert, App, Descriptions, Input, Modal, Popconfirm, Space, Table, Tag } from "antd";
+import { Button, Form } from "../../ui/async";
 import { MsrpEvidenceUpload } from "./MsrpPanel";
 import { useState } from "react";
 import { useSearchParams } from "react-router";

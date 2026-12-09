@@ -1,7 +1,8 @@
 import { moneyText, siteCurrency, useChinaSite } from "../../site";
 import { useQueryClient } from "@tanstack/react-query";
 import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
-import { Alert, App, Button, Descriptions, Form, Input, InputNumber, Modal, Space, Tooltip } from "antd";
+import { Alert, App, Descriptions, Form, Input, InputNumber, Modal, Space, Tooltip } from "antd";
+import { Button } from "../../ui/async";
 import { useRef, useState } from "react";
 import { tradeAdminApi, type AddressChangePreview, type OrderDetail, type ReceiverInput } from "../../api";
 import { useStaffSession } from "../../session";

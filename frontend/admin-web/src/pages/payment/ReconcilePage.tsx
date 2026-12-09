@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Col, Form, Input, Modal, Radio, Row, Segmented, Space, Statistic, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Card, Col, Form, Input, Modal, Radio, Row, Segmented, Space, Statistic, Table, Tabs, Tag, Typography } from "antd";
+import { Button } from "../../ui/async";
 import { useState } from "react";
 import { useStaffSession } from "../../session";
 import { DIFF_STATUS, DIFF_TYPE, money, paymentOpsApi, time, type ReconcileBatch, type ReconcileDiff } from "./paymentOpsApi";

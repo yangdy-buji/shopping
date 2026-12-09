@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Form, Input, Modal, Space, Table, Tag } from "antd";
+import { App, Form, Input, Modal, Space, Table, Tag } from "antd";
+import { Button } from "../../ui/async";
 import { useState } from "react";
 import { label } from "../../dict";
 import { CHANGE_SOURCE_LABEL, HIT_LABEL, PRICE_TYPE_LABEL, money, priceApi, priceReasonText, time, type PriceApprovalItem } from "./priceApi";

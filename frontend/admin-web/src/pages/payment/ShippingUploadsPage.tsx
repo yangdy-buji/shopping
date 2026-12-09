@@ -4,7 +4,8 @@ import {
   request,
   type AdminComponents,
 } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Segmented, Space, Table, Tag } from "antd";
+import { Alert, App, Card, Segmented, Space, Table, Tag } from "antd";
+import { Button } from "../../ui/async";
 import { useState } from "react";
 import { useStaffSession } from "../../session";
 import { hasPermission } from "../../menu";
