@@ -218,6 +218,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `FreightCalculator`：区域类型 PROVINCE（省级区划代码前两位）按收货 6 位区划代码前两位匹配，先于 STATE / ALL；`FreightQuery.shipToRegionCode` 末尾追加（旧构造器保留）。`SellerFulfillmentService` 保存与校验 PROVINCE（两位数字）。
 - 承运商字典 `carrier.country`（V202612229690）：`SellerShipService.carriers` / `validateCarrier` 只认 country 为空或等于站点国家；`BuyerFulfillmentApi.listCarriers`（不含 OTHER）供 web-buyer `GET /api/buyer/v1/carriers`。
 
-## 全局 review 中优先级（变更 iteration-5 #849、#850）
+## 全局 review 中优先级（变更 iteration-5 #849、#850、#852）
 - `ServiceAppointmentService.cancelWorkOrders`（按主行取消）逐个重读工单再取消：取消主工单会连带取消合并上门的回收工单，不能再用循环开始时读出的旧行（version 冲突抛 FUL_WORK_ORDER_STATE）；测试 app `ServiceAppointmentChainIntegrationTest` Order 14
 - 资质扫描 `scanLicenses`（任务 fulfillment.provider-license）不开事务：按 id 游标每批 `LICENSE_BATCH` 条，每条资质经 `TransactionTemplate` 单独事务（`markExpiring` / `markExpired`，条件更新 `moveLicense`），过期引起的停派在该条事务内；单条失败跳过
+- 读后写一律条件更新：`DeliveryControl.releaseRiskHold`（risk_hold = 1 + version，0 行重读仍暂停则 FUL_STATE_INVALID）、返工重开服务履约单只从 FULFILLED、服务方配送签收只改 OUTBOUND 且未签收的包裹（0 行不发 PackageDelivered）
