@@ -55,7 +55,7 @@
 - （已修 #820）中国站沿用美元阈值，另有写死阈值：`ReturnPolicyEngine.java:87-92`、`ApprovalPolicy.java:15`、`CompensationService.java:56-57`（人民币数值需用户定）。
 - （已修 #829）安抚 30 天累计可并发绕过：`CompensationService.java:156-188`。
 - （已修 #826）开票「超时 + 查无」无限循环：`InvoiceProcessor.java:195-202, 272-278`。
-- 售后列表逐行查明细（N+1）：`AftersaleViews.java:98-104`。
+- （已修 #854）售后列表逐行查明细（N+1）：`AftersaleViews.java:98-104`。
 
 **商品 / 搜索 / 开放接口**
 - （已修 #829）`review_stat` 并发重算丢更新：`ReviewStore.java:714-741`。
