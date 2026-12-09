@@ -781,4 +781,30 @@ class SelectionPipelineIntegrationTest {
         assertThat(query.today()).hasSize(30);
         assertThat(took).isLessThan(Duration.ofMinutes(2));
     }
+
+    /** 认领看状态（全局 review，变更 iteration-5 #857）：正在执行的不能被另一个实例接手，中断超时的、失败的可以。 */
+    @Test
+    @Order(10)
+    void runningPipelineCannotBeClaimedByAnotherInstanceUntilStale() {
+        LocalDate day = LocalDate.of(2020, 1, 1);
+        pipeline.clearDay(day);
+        java.time.LocalDateTime t0 = java.time.LocalDateTime.of(2026, 12, 1, 0, 0);
+        assertThat(pipeline.insertRun(990_001L, day, t0)).isTrue();
+        // 插入的实例认领自己的新行
+        assertThat(pipeline.claim(990_001L, 0, false, true, t0.minusMinutes(180), t0))
+                .isTrue();
+        // 另一个实例读到同一版本：RUNNING 且未超时，不能接手
+        assertThat(pipeline.claim(990_001L, 1, false, false, t0.minusMinutes(180), t0.plusMinutes(5)))
+                .isFalse();
+        // 超过中断时限没写断点，可以接手
+        assertThat(pipeline.claim(990_001L, 1, false, false, t0.plusMinutes(1), t0.plusMinutes(200)))
+                .isTrue();
+        // 失败的运行可以重新认领（次数加一）
+        pipeline.fail(990_001L, "MATCH", "MATCH: Boom", t0.plusMinutes(201));
+        PipelineRepository.RunRow failed = pipeline.run(day).orElseThrow();
+        assertThat(pipeline.claim(failed.id(), failed.version(), true, false, t0.plusMinutes(22), t0.plusMinutes(202)))
+                .isTrue();
+        assertThat(pipeline.run(day).orElseThrow().attempts()).isEqualTo(2);
+        pipeline.clearDay(day);
+    }
 }

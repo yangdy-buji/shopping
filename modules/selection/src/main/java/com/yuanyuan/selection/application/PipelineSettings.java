@@ -129,6 +129,14 @@ public class PipelineSettings {
                 : "BATCH";
     }
 
+    /**
+     * RUNNING 超过这么久没有写断点视为执行它的实例已中断，可被接管（全局 review，变更 iteration-5 #857）；
+     * 要大于单步最长耗时（报告步骤前 N 名逐个调模型），缺省 180 分钟。
+     */
+    public int staleRunMinutes() {
+        return clamp(intValue("selection.pipeline.stale-minutes", 180), 10, 1440);
+    }
+
     public int batchTimeoutHours() {
         return clamp(intValue("selection.cluster.batch-timeout-hours", 6), 1, 24);
     }

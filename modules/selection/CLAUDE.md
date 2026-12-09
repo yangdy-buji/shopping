@@ -68,3 +68,6 @@ X3：单测 `application/ListingFlowTest`（替身按外部接口幂等语义；
 - 发给 AI 的变量只放检索式、地区、日期（个人信息守卫在网关）；提示词改正文必须升版本并新增 `__agent__` 迁移登记 SHA-256。
 - 信号与日志不得含个人信息：摘录、标题有邮箱 / 电话形态即丢弃（`TextGuards`）；接入包的 key 不进日志。
 - 不访问其他模块的表与内部包；站内数据只经 analytics、search 的 api。
+
+## 全局 review 中优先级（变更 iteration-5 #857）
+- 流水线认领 `PipelineRepository.claim` 带状态：RUNNING 的行只有刚插入它的调用或超过 `selection.pipeline.stale-minutes`（缺省 180 分钟）没写断点时才能认领，否则 BUSY；测试 app `SelectionPipelineIntegrationTest#runningPipelineCannotBeClaimedByAnotherInstanceUntilStale`
