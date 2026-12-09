@@ -5,6 +5,7 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.SplitRow;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
@@ -31,6 +32,12 @@ public interface AftersaleLineMapper {
 
     @Select("SELECT * FROM aftersale_item WHERE aftersale_no = #{no} ORDER BY id")
     List<ItemRow> items(@Param("no") String aftersaleNo);
+
+    /** 列表页一次取一页售后单的行（全局 review，变更 iteration-5 #854）。 */
+    @Select("<script>SELECT * FROM aftersale_item WHERE aftersale_no IN"
+            + "<foreach collection='nos' item='n' open='(' separator=',' close=')'>#{n}</foreach>"
+            + " ORDER BY id</script>")
+    List<ItemRow> itemsOf(@Param("nos") Collection<String> aftersaleNos);
 
     @Update("UPDATE aftersale_item SET quantity = #{r.quantity}, max_refundable = #{r.maxRefundable},"
             + " apply_amount = #{r.applyAmount}, approved_amount = #{r.approvedAmount}, inspected_amount = #{r.inspectedAmount},"

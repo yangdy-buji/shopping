@@ -39,6 +39,6 @@ final class AftersaleQueries {
         List<OrderRow> rows = store.orders.search(
                 userId, sellerId, statuses, type, queue, orderNo, keyword, from, to, page.size(), page.offset());
         long total = store.orders.count(userId, sellerId, statuses, type, queue, orderNo, keyword, from, to);
-        return PageResult.of(rows.stream().map(o -> views.summary(o, internal)).toList(), total, page);
+        return PageResult.of(views.summaries(rows, internal), total, page);
     }
 }

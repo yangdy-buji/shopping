@@ -277,9 +277,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
     @Override
     @Transactional(readOnly = true)
     public List<AftersaleSummaryView> listByOrder(String orderNo) {
-        return store.orders.listByOrder(orderNo).stream()
-                .map(o -> views.summary(o, true))
-                .toList();
+        return views.summaries(store.orders.listByOrder(orderNo), true);
     }
 
     @Override

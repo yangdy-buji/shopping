@@ -6,6 +6,7 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReasonRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReturnShipmentRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.TimeoutConfigRow;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -50,6 +51,11 @@ public interface AftersaleMiscMapper {
 
     @Select("SELECT * FROM return_shipment WHERE aftersale_no = #{no}")
     ReturnShipmentRow shipment(@Param("no") String aftersaleNo);
+
+    /** 列表页一次取一页售后单的退货运单（每个售后单至多一条）。 */
+    @Select("<script>SELECT * FROM return_shipment WHERE aftersale_no IN"
+            + "<foreach collection='nos' item='n' open='(' separator=',' close=')'>#{n}</foreach></script>")
+    List<ReturnShipmentRow> shipmentsOf(@Param("nos") Collection<String> aftersaleNos);
 
     @Select("SELECT * FROM return_shipment WHERE carrier_code = #{carrier} AND tracking_no = #{trackingNo} LIMIT 1")
     ReturnShipmentRow shipmentByTracking(@Param("carrier") String carrierCode, @Param("trackingNo") String trackingNo);

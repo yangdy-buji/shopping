@@ -116,18 +116,56 @@ class AftersaleViews {
     }
 
     AftersaleSummaryView summary(OrderRow o, boolean internal) {
-        List<ItemRow> items = store.lines.items(o.aftersaleNo);
-        ItemRow first = items.stream()
+        return summaries(List.of(o), internal).getFirst();
+    }
+
+    /**
+     * 列表摘要：一页售后单的行、退货运单各查一次，商品图一次批量向交易取（全局 review，变更 iteration-5 #854；原先每行 2 次查库 + 1 次跨模块调用）。
+     */
+    List<AftersaleSummaryView> summaries(List<OrderRow> rows, boolean internal) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<String> nos = rows.stream().map(o -> o.aftersaleNo).toList();
+        Map<String, List<ItemRow>> items = new HashMap<>();
+        for (ItemRow i : store.lines.itemsOf(nos)) {
+            items.computeIfAbsent(i.aftersaleNo, k -> new ArrayList<>()).add(i);
+        }
+        Map<String, ItemRow> firsts = new HashMap<>();
+        items.forEach((no, list) -> firsts.put(no, firstItem(list)));
+        // 买家列表（小程序审计 S2，cn-#58）：可执行动作与详情同一个判定；首图取下单时的商品图。后台视图不带，免得多查
+        Map<String, ReturnShipmentRow> shipments = new HashMap<>();
+        Map<Long, String> images = Map.of();
+        if (!internal) {
+            for (ReturnShipmentRow r : store.misc.shipmentsOf(nos)) {
+                shipments.putIfAbsent(r.aftersaleNo, r);
+            }
+            images = images(firsts.values().stream()
+                    .map(i -> i.itemId)
+                    .filter(java.util.Objects::nonNull)
+                    .distinct()
+                    .toList());
+        }
+        List<AftersaleSummaryView> out = new ArrayList<>(rows.size());
+        for (OrderRow o : rows) {
+            out.add(summary(o, internal, firsts.get(o.aftersaleNo), shipments.get(o.aftersaleNo), images));
+        }
+        return out;
+    }
+
+    /** 首个商品行（没有商品行取第一行）。 */
+    private static ItemRow firstItem(List<ItemRow> items) {
+        return items.stream()
                 .filter(i -> ItemType.GOODS.name().equals(i.itemType))
                 .findFirst()
                 .orElse(items.isEmpty() ? null : items.get(0));
+    }
+
+    private AftersaleSummaryView summary(
+            OrderRow o, boolean internal, ItemRow first, ReturnShipmentRow shipment, Map<Long, String> images) {
         String title = first == null ? null : first.title;
-        // 买家列表（小程序审计 S2，cn-#58）：可执行动作与详情同一个判定；首图取下单时的商品图。后台视图不带，免得多查
-        List<String> actions =
-                internal ? List.of() : AftersaleActionPolicy.buyer(facts(o, store.misc.shipment(o.aftersaleNo)));
-        String image = internal || first == null || first.itemId == null
-                ? null
-                : images(List.of(first.itemId)).get(first.itemId);
+        List<String> actions = internal ? List.of() : AftersaleActionPolicy.buyer(facts(o, shipment));
+        String image = internal || first == null || first.itemId == null ? null : images.get(first.itemId);
         return new AftersaleSummaryView(
                 o.aftersaleNo,
                 o.orderNo,
