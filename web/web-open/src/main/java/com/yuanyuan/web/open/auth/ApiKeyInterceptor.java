@@ -16,7 +16,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
  * /open/** 鉴权（API 与鉴权规范 §9）：默认拒绝；{@link OpenAccess#public_()} 放行；其余要求
- * {@code Authorization: Bearer <key>}，经 open-auth 校验后按 scope 授权并按 Key 限流。
+ * {@code Authorization: Bearer <key>}，经 open-auth 校验后按 Key 限流并按 scope 授权。公开接口按来源 IP 限流；
+ * 同一 IP 鉴权失败过多时本分钟内不再校验 Key（变更 iteration-5 #855）。
  * 调用日志只记 Key 前缀、接口与结果，不记明文 Key 与请求体。
  */
 public class ApiKeyInterceptor implements HandlerInterceptor {
@@ -53,21 +54,27 @@ public class ApiKeyInterceptor implements HandlerInterceptor {
             log.warn("open endpoint without access declaration denied: {}", hm.getShortLogMessage());
             throw new BizException(OpenError.OPEN_ENDPOINT_NOT_DECLARED);
         }
+        String ip = request.getRemoteAddr();
         if (access.public_()) {
+            limiter.publicPerIp(ip);
             return true;
         }
+        limiter.rejectIfAuthFailuresExceeded(ip);
         String header = request.getHeader("Authorization");
         String presented = header != null && header.regionMatches(true, 0, "Bearer ", 0, 7)
                 ? header.substring(7).trim()
                 : null;
         Optional<ApiKeyPrincipal> principal = presented == null ? Optional.empty() : keys.authenticate(presented);
         if (principal.isEmpty()) {
+            limiter.authFailed(ip);
             // RFC 6750：401 带质询头（MCP 客户端据此提示配置 API Key）
             response.setHeader("WWW-Authenticate", "Bearer realm=\"open\"");
             throw new BizException(OpenError.OPEN_UNAUTHENTICATED);
         }
         ApiKeyPrincipal p = principal.get();
         request.setAttribute(PRINCIPAL_ATTR, p);
+        // 先按 Key 限流再判 scope：缺 scope 的调用同样计入
+        limiter.perKey(p.prefix());
         // 声明多个 scope 时满足其一即可
         List<String> required = List.of(access.scopes());
         if (!required.isEmpty() && required.stream().noneMatch(p.scopes()::contains)) {
@@ -76,7 +83,6 @@ public class ApiKeyInterceptor implements HandlerInterceptor {
                     OpenError.OPEN_SCOPE_MISSING.defaultMessage(),
                     Map.of("requiredScopes", required));
         }
-        limiter.perKey(p.prefix());
         return true;
     }
 

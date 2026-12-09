@@ -1,8 +1,10 @@
 package com.yuanyuan.web.b2b;
 
 import com.yuanyuan.common.i18n.ShopMessages;
+import com.yuanyuan.common.web.BodyLimitFilter;
 import com.yuanyuan.common.web.FilterErrors;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -17,6 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class B2bWebConfiguration {
+
+    /** /api/b2b/** 的请求体上限。 */
+    static final int MAX_BODY_BYTES = 256 * 1024;
 
     @Bean
     FilterRegistrationBean<EdgeKeyFilter> edgeKeyFilter(
@@ -36,7 +41,11 @@ class B2bWebConfiguration {
     @Bean
     FilterRegistrationBean<BodyLimitFilter> b2bBodyLimitFilter(
             JsonMapper json, ObjectProvider<ShopMessages> messages, ObjectProvider<LocaleResolver> localeResolver) {
+        // /api/b2b/** 请求体上限 256KB（附件上传走 multipart 的上限，不经过）
         FilterRegistrationBean<BodyLimitFilter> bean = new FilterRegistrationBean<>(new BodyLimitFilter(
+                List.of(EdgeKeyFilter.PREFIX),
+                Set.of(EdgeKeyFilter.PREFIX + "v1/uploads"),
+                () -> MAX_BODY_BYTES,
                 new FilterErrors(json, messages.getIfAvailable(), localeResolver.getIfAvailable())));
         bean.addUrlPatterns("/*");
         // 边缘密钥（+20）、MultipartScopeFilter（+30）之后，会话（+50）之前

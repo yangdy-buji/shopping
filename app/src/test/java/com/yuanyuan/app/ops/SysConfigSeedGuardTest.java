@@ -33,6 +33,7 @@ class SysConfigSeedGuardTest {
             "web.rate.",
             "listing.rate.",
             "open.rate.",
+            "open.max-body-bytes",
             "aftersale.label-claim-lease",
             "aftersale.refund-retry-stuck");
 

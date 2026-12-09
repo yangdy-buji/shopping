@@ -659,6 +659,33 @@ class ListingProtocolIntegrationTest {
     }
 
     /**
+     * 请求体上限（全局 review，变更 iteration-5 #855）：略超 256 KB 的文档仍由发品协议返回 LISTING_DOCUMENT_TOO_LARGE；
+     * 超过传输层上限（缺省 1 MiB）的请求体不读进内存，声明了长度与分块传输都直接 413。
+     */
+    @Test
+    void oversizedBodiesAreRejectedBeforeTheyAreRead() throws Exception {
+        String key = apiKeys.create(1, 1, "Size agent", Set.of("listing:write"), null)
+                .plaintextKey();
+        String doc = "x".repeat(256 * 1024 + 1);
+        HttpResponse<String> business = open("POST", "/open/listing/v1/validate", key, "text/markdown", doc, Map.of());
+        assertThat(body(business).get("code").asString()).as(business.body()).isEqualTo("LISTING_DOCUMENT_TOO_LARGE");
+
+        String huge = "x".repeat(1024 * 1024 + 1);
+        HttpResponse<String> declared = open("POST", "/open/listing/v1/validate", key, "text/markdown", huge, Map.of());
+        assertThat(declared.statusCode()).isEqualTo(413);
+        assertThat(body(declared).get("code").asString()).isEqualTo("COMMON_INVALID_ARGUMENT");
+
+        HttpResponse<String> chunked = anon.send(
+                HttpRequest.newBuilder(uri("/open/listing/v1/validate"))
+                        .header("Authorization", "Bearer " + key)
+                        .header("Content-Type", "text/markdown")
+                        .POST(HttpRequest.BodyPublishers.fromPublisher(HttpRequest.BodyPublishers.ofString(huge)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(chunked.statusCode()).isEqualTo(413);
+    }
+
+    /**
      * MCP 协议级：无 Key 401 + 质询头、initialize 版本协商、通知 202、GET 405、tools/list 带 inputSchema、类目与规范、
      * 只读 Key 写工具返回 isError（OPEN_SCOPE_MISSING）、validate → submit（clientType = MCP 落库）→ status → list → withdraw、
      * 上传参数、限频以工具错误返回、未知方法 / 工具 / 参数缺失为 JSON-RPC 错误、跨站 Origin 403、不支持的协议版本 400。

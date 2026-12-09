@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.BizException;
@@ -56,5 +58,40 @@ class OpenRateLimiterTest {
         assertThatCode(() -> limiter.perKey("yy_live_abcd1234")).doesNotThrowAnyException();
         when(ops.increment(anyString())).thenThrow(new IllegalStateException("redis down"));
         assertThatCode(() -> limiter.submit(1, null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void publicEndpointsAreLimitedPerClientIp() {
+        when(ops.increment("open:rl:pub:203.0.113.9:m" + 1_794_556_770L / 60)).thenReturn(301L);
+        BizException e = catchThrowableOfType(BizException.class, () -> limiter.publicPerIp("203.0.113.9"));
+        assertThat(e.code()).isEqualTo("OPEN_RATE_LIMITED");
+        assertThat(e.details()).containsEntry("limit", 300);
+    }
+
+    @Test
+    void authFailuresBlockTheIpOnlyAfterTheLimitWithoutCountingTheCheck() {
+        String key = "open:rl:authfail:203.0.113.9:m" + 1_794_556_770L / 60;
+        when(ops.get(key)).thenReturn("29");
+        assertThatCode(() -> limiter.rejectIfAuthFailuresExceeded("203.0.113.9"))
+                .doesNotThrowAnyException();
+        when(ops.get(key)).thenReturn("30");
+        BizException e =
+                catchThrowableOfType(BizException.class, () -> limiter.rejectIfAuthFailuresExceeded("203.0.113.9"));
+        assertThat(e.details()).containsEntry("retryAfterSeconds", 30L).containsEntry("limit", 30);
+        verify(ops, never()).increment(anyString());
+
+        when(ops.increment(key)).thenReturn(1L);
+        limiter.authFailed("203.0.113.9");
+        verify(ops).increment(key);
+        verify(redis).expire(key, java.time.Duration.ofSeconds(70));
+    }
+
+    @Test
+    void authFailureCountingTreatsRedisOutageAsAllowed() {
+        when(ops.get(anyString())).thenThrow(new IllegalStateException("redis down"));
+        when(ops.increment(anyString())).thenThrow(new IllegalStateException("redis down"));
+        assertThatCode(() -> limiter.rejectIfAuthFailuresExceeded("203.0.113.9"))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> limiter.authFailed("203.0.113.9")).doesNotThrowAnyException();
     }
 }

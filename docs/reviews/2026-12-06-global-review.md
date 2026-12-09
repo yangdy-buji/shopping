@@ -59,7 +59,7 @@
 
 **商品 / 搜索 / 开放接口**
 - （已修 #829）`review_stat` 并发重算丢更新：`ReviewStore.java:714-741`。
-- 开放接口先读完请求体才判 256KB；公开接口与鉴权失败无限流：`ListingOpenController.java:82/99`、`ApiKeyInterceptor.java:56-68`。
+- （已修 #855）开放接口先读完请求体才判 256KB；公开接口与鉴权失败无限流：`ListingOpenController.java:82/99`、`ApiKeyInterceptor.java:56-68`。
 - 评价列表 N+1、索引回查逐产品查库、品牌 + 型号匹配只取无序前 500 行：`CustomerReviewService.java:427-432`、`OfferInternalService.java:378-419`、`CatalogListingConverter.java:296-300`。
 - （已修 #833）事务内删对象存储：`ReviewCore.java:136-155`。
 
