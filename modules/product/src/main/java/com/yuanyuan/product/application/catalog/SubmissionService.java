@@ -161,19 +161,11 @@ public class SubmissionService implements ProductSubmissionApi {
         if (q.brandId() == null || ProductSupport.blank(q.modelNumber())) {
             return List.of();
         }
-        String model = ProductMatching.normalizeModel(q.modelNumber());
-        List<ProductRow> candidates = products.selectList(new QueryWrapper<ProductRow>()
-                .eq("brand_id", q.brandId())
-                .isNotNull("model_number")
-                .eq(q.categoryId() != null, "category_id", q.categoryId())
-                .last("LIMIT 500"));
         Map<Long, String> wanted = normalizedAttrs(q.keyAttrs());
         List<MatchCandidate> out = new ArrayList<>();
-        for (ProductRow p : candidates) {
-            if (ProductMatching.normalizeModel(p.modelNumber).equals(model)) {
-                out.add(new MatchCandidate(
-                        p, ProductMatching.modelScore(wanted, actualAttrs(p.id)), ProductMatching.BY_MODEL));
-            }
+        for (ProductRow p : library.productsByModel(q.brandId(), q.modelNumber(), q.categoryId(), null)) {
+            out.add(new MatchCandidate(
+                    p, ProductMatching.modelScore(wanted, actualAttrs(p.id)), ProductMatching.BY_MODEL));
         }
         return out;
     }

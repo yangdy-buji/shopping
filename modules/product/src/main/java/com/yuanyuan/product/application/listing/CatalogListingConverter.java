@@ -35,7 +35,6 @@ import com.yuanyuan.product.application.catalog.ProductLibraryService;
 import com.yuanyuan.product.application.catalog.SubmissionService;
 import com.yuanyuan.product.application.offer.BrandAuthorizationService;
 import com.yuanyuan.product.application.offer.OfferShelfService;
-import com.yuanyuan.product.domain.catalog.ProductMatching;
 import com.yuanyuan.product.domain.listing.ListingDocument;
 import com.yuanyuan.product.domain.listing.ListingDocument.Image;
 import com.yuanyuan.product.domain.listing.ListingDocument.Variant;
@@ -291,17 +290,9 @@ class CatalogListingConverter implements ListingConverter {
         if (brandId == null || ProductSupport.blank(modelNumber)) {
             return null;
         }
-        String model = ProductMatching.normalizeModel(modelNumber);
-        List<ProductRow> hits = new ArrayList<>();
-        for (ProductRow p : products.selectList(new QueryWrapper<ProductRow>()
-                .eq("brand_id", brandId)
-                .eq("status", ProductStatus.ACTIVE.name())
-                .isNotNull("model_number")
-                .last("LIMIT 500"))) {
-            if (ProductMatching.normalizeModel(p.modelNumber).equals(model) && sameVariant(p, v)) {
-                hits.add(p);
-            }
-        }
+        List<ProductRow> hits = library.productsByModel(brandId, modelNumber, null, ProductStatus.ACTIVE).stream()
+                .filter(p -> sameVariant(p, v))
+                .toList();
         return hits.size() == 1 ? hits.getFirst() : null;
     }
 
