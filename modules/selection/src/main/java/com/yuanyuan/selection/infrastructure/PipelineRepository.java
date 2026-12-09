@@ -95,12 +95,26 @@ public class PipelineRepository {
                         VALUES (?, ?, 'NORMALIZE', 'RUNNING', 1, ?, 0, ?)""").params(id, bizDate, now, now).update() > 0;
     }
 
-    /** 认领（条件更新 version）：把状态改为 RUNNING；返回是否认领成功。 */
-    public boolean claim(long id, int version, boolean newAttempt, LocalDateTime now) {
+    /**
+     * 认领（条件更新 version + 状态）：把状态改为 RUNNING；返回是否认领成功。正在别的实例上执行（RUNNING 且 updated_at 不早于
+     * {@code staleBefore}）的不能认领，只有自己刚插入的行或中断超时的 RUNNING 可以（全局 review，变更 iteration-5 #857；
+     * 原先只比 version，另一个实例读到同一版本就能接手正在跑的流水线）。
+     */
+    public boolean claim(
+            long id,
+            int version,
+            boolean newAttempt,
+            boolean justInserted,
+            LocalDateTime staleBefore,
+            LocalDateTime now) {
         return jdbc.sql("""
                         UPDATE sel_pipeline_run SET status = 'RUNNING', attempts = attempts + ?, finished_at = NULL,
                                version = version + 1, updated_at = ?
-                         WHERE id = ? AND version = ?""").params(newAttempt ? 1 : 0, now, id, version).update() > 0;
+                         WHERE id = ? AND version = ?
+                           AND (status <> 'RUNNING' OR ? OR updated_at < ?)""")
+                        .params(newAttempt ? 1 : 0, now, id, version, justInserted, staleBefore)
+                        .update()
+                > 0;
     }
 
     /** 写断点（下一步与计数）。 */

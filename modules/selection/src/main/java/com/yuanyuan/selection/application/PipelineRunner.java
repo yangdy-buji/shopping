@@ -97,12 +97,13 @@ public class PipelineRunner {
         if (!settings.enabled()) {
             return new Outcome("DISABLED", repo.run(bizDate));
         }
-        repo.insertRun(ids.nextId(), bizDate, now());
+        boolean inserted = repo.insertRun(ids.nextId(), bizDate, now());
         RunRow row = repo.run(bizDate).orElseThrow();
         if (DONE.equals(row.step())) {
             return new Outcome(row.status(), Optional.of(row));
         }
-        if (!repo.claim(row.id(), row.version(), "FAILED".equals(row.status()), now())) {
+        LocalDateTime staleBefore = now().minusMinutes(settings.staleRunMinutes());
+        if (!repo.claim(row.id(), row.version(), "FAILED".equals(row.status()), inserted, staleBefore, now())) {
             return new Outcome("BUSY", repo.run(bizDate));
         }
         String step = row.step();

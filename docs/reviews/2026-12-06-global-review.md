@@ -74,7 +74,7 @@
 
 **B2B / Agent / 选品 / 报表**
 - （部分已修 #837：预算累加不再丢；`submitBatch` 未做）`submitBatch` 先调服务商再落库；AI 预算累加乐观锁失败静默丢弃：`AiModelGateway.java:280-326`、`AiBudget.java:74-89`。
-- 选品流水线认领不看状态：`PipelineRepository.java:99-138`。
+- （已修 #857）选品流水线认领不看状态：`PipelineRepository.java:99-138`。
 - （已修 #837：上限可配，缺省 20000）B2B 图片哈希缓存超过 5000 条后全部失效：`SiteMediaCache.java:23-58`。
 - 财务报表 366 天子单逐行进内存：`CrossModuleQueries.java:97-247`。
 
