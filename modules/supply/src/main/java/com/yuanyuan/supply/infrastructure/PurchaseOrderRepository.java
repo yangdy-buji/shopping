@@ -419,10 +419,11 @@ public class PurchaseOrderRepository {
     // ---------------------------------------------------------------- 对账与 SLA
 
     /** 受理后未终态的采购单（对账用，按最近更新先后）。 */
-    public List<PoRow> openAfterAcceptance(int limit) {
+    /** 受理后未完结的采购单，按 id 游标翻页（afterId 不含）。 */
+    public List<PoRow> openAfterAcceptance(long afterId, int limit) {
         return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order"
-                        + " WHERE status IN ('ACCEPTED', 'IN_FULFILLMENT', 'SHIPPED') ORDER BY updated_at, id LIMIT ?")
-                .param(limit)
+                        + " WHERE status IN ('ACCEPTED', 'IN_FULFILLMENT', 'SHIPPED') AND id > ? ORDER BY id LIMIT ?")
+                .params(afterId, limit)
                 .query(PurchaseOrderRepository::po)
                 .list();
     }
@@ -861,10 +862,11 @@ public class PurchaseOrderRepository {
                 .optional();
     }
 
-    public List<CancelRow> pendingCancels(int limit) {
-        return jdbc.sql("SELECT " + CANCEL_COLS + " FROM supply_cancel_request WHERE status = 'PENDING'"
+    /** 待处理的取消请求，按 id 游标翻页（afterId 不含）。 */
+    public List<CancelRow> pendingCancels(long afterId, int limit) {
+        return jdbc.sql("SELECT " + CANCEL_COLS + " FROM supply_cancel_request WHERE status = 'PENDING' AND id > ?"
                         + " ORDER BY id LIMIT ?")
-                .param(limit)
+                .params(afterId, limit)
                 .query(PurchaseOrderRepository::cancel)
                 .list();
     }
