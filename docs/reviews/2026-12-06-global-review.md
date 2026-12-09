@@ -47,7 +47,7 @@
 - （已修 #850）资质扫描与停派是无上限大事务：`ServiceAppointmentService.java:1051-1082`。
 - （已修 #851，终态码仍待对手册）快递鸟把限流 / 配置故障判成终态：`KdniaoShippingProvider.java:293-302, 393-399`（终态码待对手册）。
 - （已修 #852）读后无条件 UPDATE：`DeliveryControl.java:606`、`WorkOrders.java:1086, 1176`。
-- 包裹无「已签收」终态，丢件判定与轮询随历史增长（待 EXPLAIN）：`TrackingService.java:474, 556`。
+- （已修 #853）包裹无「已签收」终态，丢件判定与轮询随历史增长（已 EXPLAIN，改为正向列举未终结状态走索引）：`TrackingService.java:474, 556`。
 
 **售后 / 客服 / 营销 / 发票**
 - （已修 #827）首扫即退失败回滚整条首扫事件：`AftersaleEventListener` `on(ReturnShipmentScanned)`、`ReturnFlow.java:494-497`。
