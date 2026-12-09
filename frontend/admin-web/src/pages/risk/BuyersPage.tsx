@@ -37,7 +37,7 @@ export function BuyersPage() {
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string>();
   const [form] = Form.useForm<Filter>();
-  const buyers = useQuery({
+  const buyers = useQuery({ meta: { silentError: true },
     queryKey: ["admin-buyers", filter, page],
     queryFn: () => buyerAdminApi.search({ page, size: 20, ...filter }),
   });
@@ -121,7 +121,7 @@ export function BuyerDrawer({ userId, onClose }: { userId: string; onClose: () =
   const [mode, setMode] = useState<"ban" | "unban">();
   const [reason, setReason] = useState("");
   const [key, setKey] = useState("");
-  const detail = useQuery({ queryKey: ["admin-buyer", userId], queryFn: () => buyerAdminApi.detail(userId) });
+  const detail = useQuery({ meta: { silentError: true }, queryKey: ["admin-buyer", userId], queryFn: () => buyerAdminApi.detail(userId) });
   const b = detail.data?.buyer;
   const open = (m: "ban" | "unban") => {
     setMode(m);

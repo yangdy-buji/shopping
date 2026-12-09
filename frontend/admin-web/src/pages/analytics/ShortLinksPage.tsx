@@ -61,7 +61,7 @@ export function ShortLinksPage() {
   const perms = new Set(session?.permissions ?? []);
   const canManage = perms.has("*") || perms.has("analytics:link");
   const [creating, setCreating] = useState(false);
-  const links = useQuery({ queryKey: ["analytics-short-links"], queryFn: analyticsApi.shortLinks });
+  const links = useQuery({ meta: { silentError: true }, queryKey: ["analytics-short-links"], queryFn: analyticsApi.shortLinks });
   const refresh = () => qc.invalidateQueries({ queryKey: ["analytics-short-links"] });
   const disable = async (l: ShortLink) => {
     try {

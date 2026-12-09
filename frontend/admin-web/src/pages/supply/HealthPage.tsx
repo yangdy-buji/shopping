@@ -13,7 +13,7 @@ type Conn = NonNullable<SupplyHealth["connections"]>[number];
  * （取运行时统计，与「扩展与接入」同源；找不到接入包时显示「未接入」），以及未结工单与积压。
  */
 export function HealthPage() {
-  const q = useQuery({ queryKey: ["supply-health"], queryFn: supplyApi.health });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["supply-health"], queryFn: supplyApi.health });
   const h = q.data;
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>

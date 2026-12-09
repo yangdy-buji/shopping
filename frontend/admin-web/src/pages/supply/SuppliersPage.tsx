@@ -91,7 +91,7 @@ export function SuppliersPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
-  const suppliers = useQuery({ queryKey: ["supply-suppliers"], queryFn: supplyApi.suppliers });
+  const suppliers = useQuery({ meta: { silentError: true }, queryKey: ["supply-suppliers"], queryFn: supplyApi.suppliers });
   const warehouses = useQuery({ queryKey: ["supply-warehouses"], queryFn: supplyApi.supplierWarehouses, enabled: dialog?.kind === "supplier" });
   const conn = dialog?.kind === "connection" ? dialog : null;
   const available = useQuery({

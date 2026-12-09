@@ -157,7 +157,7 @@ export function TransferModal({ onTransferred, ...p }: Omit<ActionProps, "onDone
   const attempt = useAttempt();
   const [staffId, setStaffId] = useState<string>();
   const [note, setNote] = useState("");
-  const staff = useQuery({ queryKey: ["b2b-assignable-staff"], queryFn: oppApi.assignableStaff });
+  const staff = useQuery({ meta: { silentError: true }, queryKey: ["b2b-assignable-staff"], queryFn: oppApi.assignableStaff });
   const no = p.detail.opportunityNo!;
   const options = (staff.data ?? []).filter((s) => s.id !== p.detail.owner?.id);
   return (

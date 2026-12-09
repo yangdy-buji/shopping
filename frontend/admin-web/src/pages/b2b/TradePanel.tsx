@@ -15,7 +15,7 @@ export function TradePanel({ listingId }: { listingId: string }) {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const attempt = useAttempt();
-  const rows = useQuery({ queryKey: ["b2b-listing-trade", listingId], queryFn: () => b2bApi.listingTrade(listingId) });
+  const rows = useQuery({ meta: { silentError: true }, queryKey: ["b2b-listing-trade", listingId], queryFn: () => b2bApi.listingTrade(listingId) });
   const [editing, setEditing] = useState<B2bProductTrade>();
   const [raw, setRaw] = useState<B2bProductTrade>();
   const [form, setForm] = useState<{ floorPrice: string; currency: string; incoterm: string; moqQty?: number }>({ floorPrice: "", currency: "", incoterm: "" });

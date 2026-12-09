@@ -368,15 +368,15 @@ export function TrendSourcesPage() {
   const [enabling, setEnabling] = useState<SourceView | null>(null);
   const [signalSource, setSignalSource] = useState<string | undefined>();
   const [importing, setImporting] = useState(false);
-  const sources = useQuery({
+  const sources = useQuery({ meta: { silentError: true },
     queryKey: ["selection-sources"],
     queryFn: selectionApi.sources,
   });
-  const runs = useQuery({
+  const runs = useQuery({ meta: { silentError: true },
     queryKey: ["selection-runs"],
     queryFn: () => selectionApi.runs(50),
   });
-  const signals = useQuery({
+  const signals = useQuery({ meta: { silentError: true },
     queryKey: ["selection-signals", signalSource],
     queryFn: () => selectionApi.signals(signalSource, 50),
   });

@@ -23,7 +23,7 @@ function LogTab() {
   const [query, setQuery] = useState<Record<string, string>>();
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
-  const result = useQuery({
+  const result = useQuery({ meta: { silentError: true },
     queryKey: ["notify-send-log", query, page],
     queryFn: () => notifyApi.searchLog(query!, page),
     enabled: !!query,

@@ -71,7 +71,7 @@ export function OpportunityDetail({ no }: { no: string }) {
   // 明文只放这里：不进查询缓存，离开页面即丢
   const [plain, setPlain] = useState<Record<string, ContactReveal>>({});
   const key = ["b2b-opportunity", no];
-  const q = useQuery({ queryKey: key, queryFn: () => oppApi.get(no), staleTime: 0 });
+  const q = useQuery({ meta: { silentError: true }, queryKey: key, queryFn: () => oppApi.get(no), staleTime: 0 });
   const d = q.data;
 
   const gone = (text?: string) => {

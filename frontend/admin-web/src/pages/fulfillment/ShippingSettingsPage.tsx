@@ -115,7 +115,7 @@ export function ShippingSettingsPage() {
 function SettingTab() {
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["ship-setting"], queryFn: settingsApi.setting });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["ship-setting"], queryFn: settingsApi.setting });
   const [form] = Form.useForm<ShipSetting>();
   const [saving, setSaving] = useState(false);
   useEffect(() => {
@@ -177,7 +177,7 @@ type RuleForm = Omit<ShipRuleItem, "weightMinOz" | "weightMaxOz" | "maxLengthIn"
 function RulesTab() {
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["ship-rules"], queryFn: settingsApi.rules });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["ship-rules"], queryFn: settingsApi.rules });
   // 本地草稿：未修改时直接用服务端数据，保存成功后清空草稿重新读取
   const [draft, setRules] = useState<ShipRuleItem[] | null>(null);
   const rules = draft ?? q.data?.rules ?? [];
@@ -338,7 +338,7 @@ function RuleModal({ rule, onOk, onCancel }: { rule: ShipRuleItem; onOk: (r: Shi
 function PresetsTab() {
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["ship-presets"], queryFn: settingsApi.presets });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["ship-presets"], queryFn: settingsApi.presets });
   const [draft, setPresets] = useState<ShipPreset[] | null>(null);
   const presets = draft ?? q.data ?? [];
   const [editing, setEditing] = useState<{ index: number; preset: ShipPreset } | null>(null);

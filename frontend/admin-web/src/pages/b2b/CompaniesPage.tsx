@@ -14,7 +14,7 @@ export function CompaniesPage() {
   const [params, setParams] = useSearchParams();
   const filter = companyFilterOf(params);
   const change = (patch: Partial<CompanyFilter>) => setParams(companyUrlParams({ ...filter, page: 1, ...patch }));
-  const list = useQuery({
+  const list = useQuery({ meta: { silentError: true },
     queryKey: ["b2b-companies", companyUrlParams(filter).toString()],
     queryFn: () => companyApi.list(filter, SIZE),
     placeholderData: keepPreviousData,

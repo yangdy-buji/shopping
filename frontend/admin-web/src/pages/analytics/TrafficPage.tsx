@@ -173,9 +173,9 @@ export function TrafficPage() {
   const [to, setTo] = useState(today);
   const [model, setModel] = useState<Model>("LAST_NON_DIRECT");
   const [level, setLevel] = useState<Level>("SOURCE");
-  const channels = useQuery({ queryKey: ["analytics-channels", from, to, model, level], queryFn: () => analyticsApi.channels(from, to, model, level) });
-  const daily = useQuery({ queryKey: ["analytics-daily", from, to, model], queryFn: () => analyticsApi.daily(from, to, model) });
-  const selfReported = useQuery({ queryKey: ["analytics-self", from, to], queryFn: () => analyticsApi.selfReported(from, to) });
+  const channels = useQuery({ meta: { silentError: true }, queryKey: ["analytics-channels", from, to, model, level], queryFn: () => analyticsApi.channels(from, to, model, level) });
+  const daily = useQuery({ meta: { silentError: true }, queryKey: ["analytics-daily", from, to, model], queryFn: () => analyticsApi.daily(from, to, model) });
+  const selfReported = useQuery({ meta: { silentError: true }, queryKey: ["analytics-self", from, to], queryFn: () => analyticsApi.selfReported(from, to) });
   const funnel = useQuery({ queryKey: ["analytics-funnel", from, to], queryFn: () => analyticsApi.funnel(from, to) });
   const error = channels.error ?? daily.error ?? selfReported.error;
 

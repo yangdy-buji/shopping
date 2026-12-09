@@ -44,7 +44,7 @@ export function OpportunitiesPage() {
   const [claiming, setClaiming] = useState<string>();
 
   const change = (patch: Partial<OpportunityFilter>) => setParams(urlParams({ ...filter, page: 1, ...patch }));
-  const list = useQuery({
+  const list = useQuery({ meta: { silentError: true },
     queryKey: ["b2b-opportunities", urlParams(filter).toString()],
     queryFn: () => oppApi.list(filter, SIZE),
     placeholderData: keepPreviousData,

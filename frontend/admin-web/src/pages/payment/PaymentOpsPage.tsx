@@ -90,7 +90,7 @@ function RefundsTab() {
   const [keyword, setKeyword] = useState<string | undefined>(() => (params.get("tab") === "orders" ? undefined : params.get("keyword")?.trim() || undefined));
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string>();
-  const list = useQuery({
+  const list = useQuery({ meta: { silentError: true },
     queryKey: ["payment-refunds", status, keyword, page],
     queryFn: () => paymentOpsApi.refunds({ status, keyword, page }),
   });
@@ -176,7 +176,7 @@ function RefundDrawer({ refundNo, onClose }: { refundNo: string; onClose: () => 
   const perms = new Set(session.data?.permissions ?? []);
   const canManage = perms.has("*") || perms.has("payment:refund:manage");
   const [offline, setOffline] = useState(false);
-  const detail = useQuery({ queryKey: ["payment-refund", refundNo], queryFn: () => paymentOpsApi.refund(refundNo) });
+  const detail = useQuery({ meta: { silentError: true }, queryKey: ["payment-refund", refundNo], queryFn: () => paymentOpsApi.refund(refundNo) });
   const d = detail.data;
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["payment-refund", refundNo] });
@@ -341,7 +341,7 @@ function OrdersTab() {
   const [keyword, setKeyword] = useState<string | undefined>(() => (params.get("tab") === "orders" ? params.get("keyword")?.trim() || undefined : undefined));
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string>();
-  const list = useQuery({
+  const list = useQuery({ meta: { silentError: true },
     queryKey: ["payment-orders", status, keyword, page],
     queryFn: () => paymentOpsApi.orders({ status, keyword, page }),
   });
@@ -410,7 +410,7 @@ function OrdersTab() {
 }
 
 function OrderDrawer({ payNo, onClose }: { payNo: string; onClose: () => void }) {
-  const detail = useQuery({ queryKey: ["payment-order", payNo], queryFn: () => paymentOpsApi.order(payNo) });
+  const detail = useQuery({ meta: { silentError: true }, queryKey: ["payment-order", payNo], queryFn: () => paymentOpsApi.order(payNo) });
   const d = detail.data;
   return (
     <Drawer open width={860} title={tr("支付单 {{payNo}}", { payNo })} onClose={onClose}>

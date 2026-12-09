@@ -36,7 +36,7 @@ export function CaseDetailPage() {
   const { caseNo = "" } = useParams();
   const qc = useQueryClient();
   const { message } = App.useApp();
-  const detail = useQuery({ queryKey: ["cs-case", caseNo], queryFn: () => csApi.detail(caseNo) });
+  const detail = useQuery({ meta: { silentError: true }, queryKey: ["cs-case", caseNo], queryFn: () => csApi.detail(caseNo) });
   const [modal, setModal] = useState<"resolve" | "compensate" | "transfer" | "link">();
   const refresh = () => qc.invalidateQueries({ queryKey: ["cs-case", caseNo] });
   const run = async (action: () => Promise<unknown>, ok: string) => {

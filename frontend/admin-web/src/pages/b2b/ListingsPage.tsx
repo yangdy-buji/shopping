@@ -19,7 +19,7 @@ export function ListingsPage() {
   const [keyword, setKeyword] = useState("");
   const [editing, setEditing] = useState<string | "new">();
   const categories = useQuery({ queryKey: ["b2b-categories"], queryFn: b2bApi.categories });
-  const list = useQuery({
+  const list = useQuery({ meta: { silentError: true },
     queryKey: ["b2b-listings", page, status, categoryId, keyword],
     queryFn: () => b2bApi.listings({ page, size: SIZE, status, categoryId, keyword }),
     placeholderData: keepPreviousData,

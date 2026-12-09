@@ -11,7 +11,7 @@ const BOARD = ["PENDING", "SUBMITTING", "AWAITING_PAYMENT", "AWAITING_FUNDS", "N
 
 /** 采购单详情：状态流水（对供应商的每次调用）、续传阶段名、行、发货、关联工单；收件人只显示掩码。 */
 function Detail({ poNo, onClose }: { poNo: string; onClose: () => void }) {
-  const q = useQuery({ queryKey: ["supply-po", poNo], queryFn: () => supplyApi.purchaseOrder(poNo) });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["supply-po", poNo], queryFn: () => supplyApi.purchaseOrder(poNo) });
   const d = q.data;
   const s = d?.summary;
   return (
@@ -95,9 +95,9 @@ export function PurchaseOrderBoardPage() {
   const [supplierId, setSupplierId] = useState<string>();
   const [keyword, setKeyword] = useState("");
   const [detail, setDetail] = useState<string | null>(null);
-  const board = useQuery({ queryKey: ["supply-board"], queryFn: supplyApi.board });
+  const board = useQuery({ meta: { silentError: true }, queryKey: ["supply-board"], queryFn: supplyApi.board });
   const suppliers = useQuery({ queryKey: ["supply-suppliers"], queryFn: supplyApi.suppliers });
-  const list = useQuery({
+  const list = useQuery({ meta: { silentError: true },
     queryKey: ["supply-pos", status, supplierId, keyword],
     queryFn: () => supplyApi.purchaseOrders({ status, supplierId, keyword: keyword || undefined }),
   });

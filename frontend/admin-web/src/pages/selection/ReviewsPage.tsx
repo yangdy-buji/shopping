@@ -215,7 +215,7 @@ function ActionResult({ r }: { r: ReviewView }) {
 function Detail({ id, canAct, onDone }: { id: string; canAct: boolean; onDone: () => void }) {
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["selection-review", id], queryFn: () => reviewApi.get(id) });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["selection-review", id], queryFn: () => reviewApi.get(id) });
   const [busy, setBusy] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [declineOpen, setDeclineOpen] = useState(false);
@@ -356,7 +356,7 @@ function Detail({ id, canAct, onDone }: { id: string; canAct: boolean; onDone: (
 
 function ReviewTable({ status, canManage }: { status: string; canManage: boolean }) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["selection-reviews", status], queryFn: () => reviewApi.list(status) });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["selection-reviews", status], queryFn: () => reviewApi.list(status) });
   const [open, setOpen] = useState<string | null>(null);
   const enabled = q.data?.enabled ?? true;
   return (

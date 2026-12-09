@@ -15,6 +15,7 @@ export function PresenceControl() {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const presence = useQuery({
+    meta: { silentError: true }, // 后台心跳，失败不打扰
     queryKey: ["cs-presence"],
     queryFn: () => request<{ status?: string }>(`${path}/heartbeat`, { method: "POST" }),
     refetchInterval: HEARTBEAT_MS,

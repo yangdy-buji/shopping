@@ -6,7 +6,7 @@ export type { StaffSession } from "./api";
 
 /** 员工会话（GET /api/admin/v1/session：员工信息、权限点；未登录 401）。 */
 export function useStaffSession() {
-  return useQuery({
+  return useQuery({ meta: { silentError: true },
     queryKey: ["admin-session"],
     queryFn: adminApi.session,
     staleTime: 60_000,
@@ -18,7 +18,7 @@ export function useStaffSession() {
  * Passport 登录。取不到时按 LOCAL（现有行为）。
  */
 export function useAuthConfig() {
-  return useQuery({
+  return useQuery({ meta: { silentError: true },
     queryKey: ["admin-auth-config"],
     queryFn: async () => {
       const config = await adminApi.authConfig();

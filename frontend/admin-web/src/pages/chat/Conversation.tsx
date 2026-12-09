@@ -40,7 +40,7 @@ export const TEXT_MAX = 4000;
 export type Drafts = Map<string, string>;
 
 function TransferModal({ staffId, onPick, onClose }: { staffId?: string; onPick: (agentId: string) => Promise<boolean>; onClose: () => void }) {
-  const agents = useQuery({ queryKey: ["chat-agents"], queryFn: chatApi.agents, staleTime: 0 });
+  const agents = useQuery({ meta: { silentError: true }, queryKey: ["chat-agents"], queryFn: chatApi.agents, staleTime: 0 });
   const [to, setTo] = useState<string>();
   const [busy, setBusy] = useState(false);
   const options = (agents.data ?? [])
@@ -93,7 +93,7 @@ function AiState({ ai, session }: { ai: ChatAi; session: ChatSession }) {
 
 function Context({ id, session, onJump }: { id: string; session: ChatSession; onJump: (seq: number) => void }) {
   const perms = useChatPerms();
-  const detail = useQuery({
+  const detail = useQuery({ meta: { silentError: true },
     // 会话有实质变化才重取（每条消息都会加版本，不按版本取）
     queryKey: ["chat-session", id, session.status, session.agentId, session.listingSlug, session.opportunityNo, session.contactSubmitted, session.needsFollowup],
     queryFn: () => chatApi.detail(id),

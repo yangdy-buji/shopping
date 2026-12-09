@@ -123,7 +123,7 @@ function SettingsForm({ settings }: { settings: ChatSettings }) {
 /** 聊天设置（chat:manage）：接待时间与节假日。等待秒数、接待上限等是系统参数 chat.*。 */
 export function ChatSettingsPage() {
   const perms = useChatPerms();
-  const settings = useQuery({ queryKey: KEY, queryFn: chatApi.settings, staleTime: 0, refetchOnWindowFocus: false });
+  const settings = useQuery({ meta: { silentError: true }, queryKey: KEY, queryFn: chatApi.settings, staleTime: 0, refetchOnWindowFocus: false });
   return (
     <Card title={t("聊天设置")}>
       <Space direction="vertical" size={16} style={{ width: "100%" }}>

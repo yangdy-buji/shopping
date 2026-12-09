@@ -29,7 +29,7 @@ function Tickets({ canOperate }: { canOperate: boolean }) {
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
   const action = Form.useWatch("action", form) as string | undefined;
-  const list = useQuery({ queryKey: ["supply-exceptions", status, type], queryFn: () => supplyApi.exceptions({ status, type }) });
+  const list = useQuery({ meta: { silentError: true }, queryKey: ["supply-exceptions", status, type], queryFn: () => supplyApi.exceptions({ status, type }) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["supply-exceptions"] });
 
   const claim = async (e: SupplyException) => {
@@ -147,7 +147,7 @@ function DeliveryIssues({ canOperate }: { canOperate: boolean }) {
   const [issue, setIssue] = useState<string>();
   const [resolving, setResolving] = useState<DeliveryIssue | null>(null);
   const [note, setNote] = useState("");
-  const list = useQuery({ queryKey: ["supply-delivery-issues", issue], queryFn: () => supplyApi.deliveryIssues(issue) });
+  const list = useQuery({ meta: { silentError: true }, queryKey: ["supply-delivery-issues", issue], queryFn: () => supplyApi.deliveryIssues(issue) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["supply-delivery-issues"] });
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     try {

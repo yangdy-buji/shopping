@@ -20,7 +20,7 @@ interface Query {
 /** 历史会话：按掩码文关键词、状态、时间找；没有 chat:manage 只有自己接待过的（后端限定）。 */
 export function HistoryList({ canManage, selected, onSelect }: { canManage: boolean; selected?: string; onSelect: (s: ChatSession) => void }) {
   const [filter, setFilter] = useState<HistoryFilter>({ page: 1, size: SIZE });
-  const list = useQuery({ queryKey: ["chat-history", filter], queryFn: () => chatApi.history(filter), placeholderData: keepPreviousData });
+  const list = useQuery({ meta: { silentError: true }, queryKey: ["chat-history", filter], queryFn: () => chatApi.history(filter), placeholderData: keepPreviousData });
   return (
     <div>
       <Form<Query>

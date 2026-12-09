@@ -43,7 +43,7 @@ export function ShippingUploadsPage() {
     new Set(useStaffSession().data?.permissions ?? []),
   );
   const [status, setStatus] = useState("FAILED");
-  const list = useQuery({
+  const list = useQuery({ meta: { silentError: true },
     queryKey: ["shipping-uploads", status],
     queryFn: () => shippingUploadApi.list(status),
   });

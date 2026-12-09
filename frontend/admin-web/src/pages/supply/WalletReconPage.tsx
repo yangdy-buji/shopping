@@ -18,8 +18,8 @@ export function WalletReconPage() {
   const [resolving, setResolving] = useState<ReconDiff | null>(null);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
-  const wallets = useQuery({ queryKey: ["supply-wallets"], queryFn: supplyApi.wallets });
-  const diffs = useQuery({ queryKey: ["supply-recon-diffs", status], queryFn: () => supplyApi.reconDiffs(status || undefined) });
+  const wallets = useQuery({ meta: { silentError: true }, queryKey: ["supply-wallets"], queryFn: supplyApi.wallets });
+  const diffs = useQuery({ meta: { silentError: true }, queryKey: ["supply-recon-diffs", status], queryFn: () => supplyApi.reconDiffs(status || undefined) });
 
   const resolve = async () => {
     if (!resolving) return;

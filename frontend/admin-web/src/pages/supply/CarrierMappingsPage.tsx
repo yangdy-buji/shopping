@@ -19,7 +19,7 @@ export function CarrierMappingsPage() {
   const [form] = Form.useForm();
   const suppliers = useQuery({ queryKey: ["supply-suppliers"], queryFn: supplyApi.suppliers });
   const carriers = useQuery({ queryKey: ["supply-platform-carriers"], queryFn: supplyApi.platformCarriers });
-  const list = useQuery({ queryKey: ["supply-carrier-mappings", supplierId], queryFn: () => supplyApi.carrierMappings(supplierId!), enabled: !!supplierId });
+  const list = useQuery({ meta: { silentError: true }, queryKey: ["supply-carrier-mappings", supplierId], queryFn: () => supplyApi.carrierMappings(supplierId!), enabled: !!supplierId });
   const refresh = () => qc.invalidateQueries({ queryKey: ["supply-carrier-mappings"] });
 
   const save = async (body: { extCarrierName: string; carrierCode: string; active: boolean }) => {

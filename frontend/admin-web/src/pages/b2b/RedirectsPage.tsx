@@ -28,7 +28,7 @@ export function RedirectsPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const attempt = useAttempt();
-  const q = useQuery({ queryKey: KEY, queryFn: b2bApi.redirects });
+  const q = useQuery({ meta: { silentError: true }, queryKey: KEY, queryFn: b2bApi.redirects });
   const [form] = Form.useForm<{ fromPath: string; toPath: string }>();
   const [busy, setBusy] = useState(false);
   const refresh = () => void qc.invalidateQueries({ queryKey: KEY });

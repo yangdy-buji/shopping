@@ -28,7 +28,7 @@ export function SubmissionDetailPage() {
   const session = useStaffSession();
   const [selected, setSelected] = useState<number>();
   const [rejecting, setRejecting] = useState(false);
-  const detail = useQuery({ queryKey: ["listing-submission", submissionNo], queryFn: () => adminApi.listingSubmission(submissionNo) });
+  const detail = useQuery({ meta: { silentError: true }, queryKey: ["listing-submission", submissionNo], queryFn: () => adminApi.listingSubmission(submissionNo) });
   const perms = new Set(session.data?.permissions ?? []);
   const canReview = perms.has("*") || perms.has("product:review");
   // 会创建新产品的提交只能在产品审核队列批（后端 approve 对有 productSubmissionId 的提交返回 409，变更 iteration-5 #793）

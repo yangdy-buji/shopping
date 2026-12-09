@@ -11,6 +11,7 @@ const HEARTBEAT_MS = 30_000;
 /** 我的在线状态（30 秒心跳，后台标签页也跳；心跳不改状态）。 */
 export function useChatPresence(enabled: boolean) {
   return useQuery({
+    meta: { silentError: true },
     queryKey: PRESENCE_KEY,
     queryFn: chatApi.heartbeat,
     enabled,
@@ -22,6 +23,7 @@ export function useChatPresence(enabled: boolean) {
 /** 坐席台各队列（5 秒一次；标签页在后台 15 秒一次，回到前台立即取）。 */
 export function useChatDesk(enabled: boolean) {
   return useQuery<ChatOverview>({
+    meta: { silentError: true },
     queryKey: DESK_KEY,
     queryFn: chatApi.desk,
     enabled,

@@ -48,7 +48,7 @@ function StatsTable({ rows }: { rows: MonthStats[] }) {
  */
 export function AiStatsPage() {
   const [months, setMonths] = useState(6);
-  const q = useQuery({ queryKey: ["selection-ai-stats", months], queryFn: () => reviewApi.aiStats(months) });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["selection-ai-stats", months], queryFn: () => reviewApi.aiStats(months) });
   const rows = q.data?.months ?? [];
   return (
     <Card

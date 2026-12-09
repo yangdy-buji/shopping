@@ -65,7 +65,7 @@ function CategoryDrawer({ categoryId, onClose }: { categoryId?: string; onClose:
   const [formKey, setFormKey] = useState(0);
   const attempt = useAttempt();
   // 编辑时从服务端新鲜读一次（不用表格行的旧数据），内容与版本来自同一份；冲突后由用户选择“加载最新”
-  const fresh = useQuery({ queryKey: ["b2b-categories-fresh", categoryId], queryFn: b2bApi.categories, enabled: !!categoryId, staleTime: 0, gcTime: 0 });
+  const fresh = useQuery({ meta: { silentError: true }, queryKey: ["b2b-categories-fresh", categoryId], queryFn: b2bApi.categories, enabled: !!categoryId, staleTime: 0, gcTime: 0 });
   const [snap, setSnap] = useState<B2bCategory>();
   const found = fresh.data?.find((c) => c.id === categoryId);
   if (!snap && found && fresh.isFetchedAfterMount) setSnap(found);
@@ -199,7 +199,7 @@ function CategoryDrawer({ categoryId, onClose }: { categoryId?: string; onClose:
 export function B2bCategoriesPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["b2b-categories"], queryFn: b2bApi.categories });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["b2b-categories"], queryFn: b2bApi.categories });
   const [editing, setEditing] = useState<string | "new">();
   // 绑定类目显示名称：类目树要产品库权限，没有或查不到时退回编号
   const perms = useB2bPerms();

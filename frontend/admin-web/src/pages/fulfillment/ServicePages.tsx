@@ -36,7 +36,7 @@ const STATUS_COLOR: Record<string, string> = {
 export function ServiceProvidersPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["svc-providers"], queryFn: serviceAdminApi.providers });
+  const list = useQuery({ meta: { silentError: true }, queryKey: ["svc-providers"], queryFn: serviceAdminApi.providers });
   const [creating, setCreating] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
   const [form] = Form.useForm();
@@ -384,7 +384,7 @@ export function WorkOrdersPage() {
   const [page, setPage] = useState(1);
   const [orderNo, setOrderNo] = useState("");
   const [current, setCurrent] = useState<string | null>(null);
-  const list = useQuery({
+  const list = useQuery({ meta: { silentError: true },
     queryKey: ["work-orders", queue, page, orderNo],
     queryFn: () => serviceAdminApi.workOrders({ queue: queue === "ALL" ? undefined : queue, orderNo: orderNo || undefined, page }),
   });
@@ -637,7 +637,7 @@ function TechnicianCard({ w, run }: { w: SvcWorkOrder; run: (fn: () => Promise<u
 export function TechnicianPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["my-work-orders"], queryFn: () => serviceAdminApi.myWorkOrders(dayjs().format("YYYY-MM-DD")) });
+  const list = useQuery({ meta: { silentError: true }, queryKey: ["my-work-orders"], queryFn: () => serviceAdminApi.myWorkOrders(dayjs().format("YYYY-MM-DD")) });
 
   const run = async (fn: () => Promise<unknown>) => {
     try {

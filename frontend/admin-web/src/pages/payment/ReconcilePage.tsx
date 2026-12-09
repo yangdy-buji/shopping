@@ -48,7 +48,7 @@ export function ReconcilePage() {
   const [resolving, setResolving] = useState<ReconcileDiff>();
   const counts = useQuery({ queryKey: ["reconcile-counts"], queryFn: paymentOpsApi.reconcileCounts });
   const batches = useQuery({ queryKey: ["reconcile-batches"], queryFn: () => paymentOpsApi.batches(1) });
-  const diffs = useQuery({
+  const diffs = useQuery({ meta: { silentError: true },
     queryKey: ["reconcile-diffs", status, page],
     queryFn: () => paymentOpsApi.diffs({ status: status === "ALL" ? undefined : status, page }),
   });

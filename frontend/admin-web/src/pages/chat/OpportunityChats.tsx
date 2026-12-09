@@ -13,7 +13,7 @@ const PAGE = 200;
 
 /** 商机的原始对话列表（不含正文），新的在前。 */
 export function useOpportunityChats(no: string) {
-  return useQuery({ queryKey: ["b2b-opportunity-chats", no], queryFn: () => chatApi.opportunityChats(no) });
+  return useQuery({ meta: { silentError: true }, queryKey: ["b2b-opportunity-chats", no], queryFn: () => chatApi.opportunityChats(no) });
 }
 
 async function wholeTranscript(no: string, id: string): Promise<ChatMessage[]> {
@@ -64,7 +64,7 @@ export function OpportunityChatDrawer({ no, sessionId, seq, onClose }: { no: str
   const log = useRef<HTMLDivElement>(null);
   const [translating, setTranslating] = useState(false);
   const [note, setNote] = useState("");
-  const transcript = useQuery({
+  const transcript = useQuery({ meta: { silentError: true },
     queryKey: key,
     queryFn: () => wholeTranscript(no, id),
     gcTime: 0,
