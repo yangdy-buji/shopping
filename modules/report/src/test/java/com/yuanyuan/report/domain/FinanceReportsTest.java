@@ -295,4 +295,36 @@ class FinanceReportsTest {
                 .orElseThrow();
         assertThat(card.net()).isEqualTo(Money.usd("193.60"));
     }
+
+    /** 取数已在 SQL 按业务日聚合（变更 iteration-5 #858）：日汇总行的子单数与补算条数按 count 计入，结果与逐行相同。 */
+    @Test
+    void dayAggregatedRowsCountOrdersAndPendingRecalcs() {
+        Instant day1 = com.yuanyuan.report.domain.BusinessDay.start(D1);
+        DailyRevenueReport r = FinanceReports.dailyRevenue(
+                D1,
+                D1,
+                List.of(new OrderTotals(
+                        day1, d("173.46"), d("149.96"), d("0"), d("10.00"), d("0"), d("12.94"), d("0.56"), d("0"), 2)),
+                List.of(),
+                List.of(),
+                BigDecimal.ZERO);
+        assertThat(r.rows().getFirst().paidOrders()).isEqualTo(2);
+        assertThat(r.rows().getFirst().orderPayAmount()).isEqualTo(usd("173.46"));
+
+        SalesTaxReport t = FinanceReports.salesTaxFromTotals(
+                D1,
+                D1,
+                Granularity.DAY,
+                List.of(),
+                List.of(new TaxRefundLine("CA", day1, d("1.03"), d("0"), d("12.61"))),
+                List.of(
+                        new RecalcLine("CA", day1, "PENDING", d("0"), 3),
+                        new RecalcLine("CA", day1, "DONE", d("0.42"), 2)),
+                List.of());
+        SalesTaxRow ca = t.rows().getFirst();
+        assertThat(ca.period()).isEqualTo(D1.toString());
+        assertThat(ca.recalcPending()).isEqualTo(3);
+        assertThat(ca.recalcDifference()).isEqualTo(usd("0.42"));
+        assertThat(ca.taxRefunded()).isEqualTo(usd("1.03"));
+    }
 }

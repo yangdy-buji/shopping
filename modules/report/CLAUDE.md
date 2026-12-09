@@ -104,3 +104,7 @@
 
 ## 中国站 C0-4（变更 cn-#2、cn-#23）
 - `domain.BusinessDay.ZONE` = 站点业务日时区；带 `ZoneId` 的重载只给测试与跨站核对；测试 `domain/BusinessDayZoneTest`（北京时间切日、无夏令时）
+
+## 全局 review 中优先级（变更 iteration-5 #858）
+- `CrossModuleQueries.orderTotals` / `refundsPaid` / `taxRefunds` / `recalcs` 在 SQL 内按业务日派生表聚合（每天几行，不再逐单回传）；`OrderTotals.orders`、`RecalcLine.count` 为聚合条数（旧构造器缺省 1），时间字段为业务日起点
+- 测试 `domain/FinanceReportsTest#dayAggregatedRowsCountOrdersAndPendingRecalcs`；app `ReportReadOnlyIntegrationTest#reportRangeQueriesCanUseTheirIndexes`（新 SQL 的 EXPLAIN）

@@ -197,7 +197,7 @@ public final class FinanceReports {
         for (RecalcLine r : recalcs) {
             Acc a = acc.computeIfAbsent(key(granularity, r.paidAt(), r.state()), k -> new Acc());
             if ("PENDING".equals(r.status())) {
-                a.pending++;
+                a.pending += r.count();
             } else {
                 a.recalcDiff = a.recalcDiff.add(nz(r.diff()));
             }
@@ -274,7 +274,7 @@ public final class FinanceReports {
             if (d == null) {
                 continue;
             }
-            d.orders++;
+            d.orders += o.orders();
             d.item = d.item.add(nz(o.itemAmount()));
             d.discount = d.discount.add(nz(o.discount())).add(nz(o.shippingDiscount()));
             d.freight = d.freight.add(nz(o.freight()));
