@@ -159,3 +159,6 @@
 
 ## 全局 review 中优先级（变更 iteration-5 #854）
 - 列表摘要批量：`AftersaleViews.summaries(rows, internal)` 一页的售后行、退货运单（只买家视图）各一次 IN 查询（`itemsOf` / `shipmentsOf`），首图一次 `itemImages`；`AftersaleQueries.list`、`listByOrder` 用它，单个 `summary` 委托它。测试 `application/AftersaleSummaryBatchTest`
+
+## 发布基线 BL-R09（变更 iteration-5 #870）
+- 补发（RESHIP）建单行金额为 0（`AftersaleFlow.itemRow`，与赠品同；买家申请、代客、召回换新都走这里）；无货转退款仍由 `ReshipFlow.reshipToRefund` 按件上限改写

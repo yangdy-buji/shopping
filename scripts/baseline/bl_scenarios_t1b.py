@@ -18,14 +18,14 @@ from bl_scenarios_t1 import card_submit, code_of, hold_shipping, wait_paid
 # ====================================================================== 编排：已出库订单
 
 def ship_fixture(b: Baseline):
-    """@t1-delivered：买家 dlv 下两单（O06 / R06 用 A×1，L07 用 B×1），冷静期 1 分钟自动打单、扫码出库；之后恢复长冷静期。"""
+    """@t1-delivered：买家 dlv 下三单（O06 / R06 用 A×1，L07 用 B×1，R09 用 A×1 + B×1），冷静期 1 分钟自动打单、扫码出库；之后恢复长冷静期。"""
     b.set_cooling(1)
     # L07：自动完成截止在签收时算定（签收 + after-delivered），须在签收前调短
     b.config_set("trade.auto-complete.after-delivered", "PT1M", "baseline L07")
     c = b.new_buyer("dlv")
     fx = {}
-    for key, offer in (("r06", b.a), ("l07", b.b)):
-        parent, order = b.paid_order({offer: 1}, "pm_card_visa", c)
+    for key, offers in (("r06", {b.a: 1}), ("l07", {b.b: 1}), ("r09", {b.a: 1, b.b: 1})):
+        parent, order = b.paid_order(offers, "pm_card_visa", c)
         fx[key] = (parent, order)
     for key, (parent, order) in fx.items():
         pkg = b.ship(order)
@@ -988,15 +988,113 @@ A compact wired mechanical keyboard used for release baseline testing.
     b.ok("Agent 查到提交状态 PUBLISHED", True)
 
 
+# ====================================================================== R：补发（换同款）
+
+def _evidence(b: Baseline, c: Client) -> list[str]:
+    """申请凭证：取预签名 PUT 上传一张 PNG，返回 fileKey；对象存储不可用时返回空（申请仍可提交，按政策外转人工）。"""
+    img = _png(400)
+    st, up = c.request("POST", "/api/buyer/v1/aftersales/evidence-uploads", {"contentType": "image/png", "contentLength": len(img)}, check=False)
+    if st >= 300 or not (up or {}).get("uploadUrl") and not (up or {}).get("url"):
+        print(f"  凭证上传不可用：{st} {code_of(up)}")
+        return []
+    url = up.get("uploadUrl") or up.get("url")
+    req = urllib.request.Request(url, data=img, method="PUT", headers={"Content-Type": "image/png"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            ok = r.status < 300
+    except (urllib.error.URLError, OSError) as e:
+        print(f"  凭证 PUT 失败：{e}")
+        ok = False
+    return [up.get("fileKey")] if ok and up.get("fileKey") else []
+
+
+def _reship_ship(b: Baseline, no: str) -> str:
+    """补发发货单自动打单 → 扫码出库；返回补发包裹号。"""
+    dl = b.wait(lambda: b.scalar(f"SELECT IFNULL(reship_delivery_no,'') FROM aftersale_order WHERE aftersale_no = '{b.q(no)}'") or None,
+                120, "建补发发货单", interval=3)
+    row = b.wait(lambda: (b.sql(f"SELECT package_no, IFNULL(tracking_no,'') FROM package WHERE biz_no = '{b.q(dl)}' AND direction = 'OUTBOUND' "
+                                "AND tracking_no IS NOT NULL LIMIT 1") or [None])[0], 5 * 60, "补发包裹自动打单", interval=10)
+    b.admin.post("/api/admin/v1/fulfillment/outbound/scan", {"trackingNo": row[1]})
+    return row[0]
+
+
+@sc("BL-R09", "换货 / 补发", "T1")
+def r09(b: Baseline):
+    """已签收订单两行：A 行质量问题（DEFECTIVE）申请补发 → 政策外转客服审核 → 同意（无需寄回）→ 补发中 → 补发包裹出库 → 已补发；
+    B 行少件（MISSING_ITEM）申请补发 → 政策内自动同意进补发中。补发金额 0、不退款；库存按售后单号扣减（RESHIP_DEDUCT）；
+    补发申请金额为 0；买家售后详情、订单详情与售后列表的站内链接都能打开（无死链，scripts/baseline/links.mjs），补发单不显示退款金额。
+    设计 07-售后 §补发、“换货：一期换同款用补发”。"""
+    parent, order = delivered(b, "r09")
+    c = b.buyers["dlv"]["client"]
+    ia, ib = b.item_of(order, b.a), b.item_of(order, b.b)
+    el = c.get(f"/api/buyer/v1/aftersales/eligibility?orderNo={order}&itemId={ia}")
+    b.ok("可申请类型含补发 RESHIP", "RESHIP" in (el.get("allowedTypes") or []), el.get("allowedTypes"))
+    reasons = {r.get("code"): r for r in el.get("reasons") or []}
+    b.ok("原因含质量问题 DEFECTIVE（须凭证）", "DEFECTIVE" in reasons, list(reasons)[:12])
+    keys = _evidence(b, c)
+    b.ok("凭证照片上传成功", bool(keys), keys or "对象存储不可用")
+    st, r = c.request("POST", "/api/buyer/v1/aftersales", {"requestId": str(uuid.uuid4()), "orderNo": order, "type": "RESHIP",
+                                                           "items": [{"itemId": ia, "quantity": "1"}], "reasonCode": "DEFECTIVE",
+                                                           "description": "baseline R09: stopped working, need a replacement",
+                                                           "evidenceFileKeys": keys}, check=False)
+    no = (r or {}).get("aftersaleNo")
+    b.ok("质量问题补发申请受理", st < 300 and bool(no), f"{st} {no or code_of(r)}")
+    if not no:
+        return
+    b.ok("质量问题补发转客服审核（WAIT_SELLER_AUDIT）", b.as_full(no)["status"] == "WAIT_SELLER_AUDIT", b.as_full(no)["status"], "WAIT_SELLER_AUDIT")
+    st, ap = b.admin.request("POST", f"/api/admin/v1/aftersales/{no}/approve", {"reshipWithReturn": False}, check=False)
+    b.ok("客服同意补发（无需寄回）", st < 300, f"{st} {code_of(ap)}")
+    b.ok("进入补发中 RESHIPPING", b.as_full(no)["status"] in ("RESHIPPING", "RESHIPPED"), b.as_full(no)["status"], "RESHIPPING")
+    pkg = _reship_ship(b, no)
+    b.wait(lambda: b.as_full(no)["status"] == "RESHIPPED", 120, "已补发", interval=3)
+    b.ok("补发包裹出库后售后单 RESHIPPED", b.as_full(no)["status"] == "RESHIPPED", b.as_full(no)["status"], "RESHIPPED")
+    ded = b.scalar("SELECT COUNT(*) FROM stock_log WHERE biz_no = '" + b.q(no) + "' AND biz_type = 'RESHIP_DEDUCT'")
+    b.ok("库存按售后单号扣减（RESHIP_DEDUCT）", ded not in (None, "0"), ded)
+    b.ok("补发不退款", b.as_full(no)["refundTotal"] == Decimal("0") and not b.refunds_of(parent), b.as_full(no)["refundTotal"], "0")
+    mine = c.get(f"/api/buyer/v1/aftersales/{no}")
+    status = (mine.get("summary") or {}).get("status") or mine.get("status")
+    b.ok("买家看到已补发", status == "RESHIPPED", status, "RESHIPPED")
+    b.ctx["r09"] = {"order": order, "aftersale": no, "package": pkg}
+
+    st, r = c.request("POST", "/api/buyer/v1/aftersales", {"requestId": str(uuid.uuid4()), "orderNo": order, "type": "RESHIP",
+                                                           "items": [{"itemId": ib, "quantity": "1"}], "reasonCode": "MISSING_ITEM",
+                                                           "description": "baseline R09: item missing from the box", "evidenceFileKeys": _evidence(b, c)},
+                      check=False)
+    no2 = (r or {}).get("aftersaleNo")
+    b.ok("少件补发申请受理", st < 300 and bool(no2), f"{st} {no2 or code_of(r)}")
+    if no2:
+        s2 = b.as_full(no2)["status"]
+        b.ok("少件补发政策内自动同意（RESHIPPING）", s2 in ("RESHIPPING", "RESHIPPED"), f"{s2}/{b.as_full(no2)['subNode']}", "RESHIPPING")
+        b.ctx["r09"]["aftersale2"] = no2
+        if s2 == "RESHIPPING":
+            _reship_ship(b, no2)
+            b.wait(lambda: b.as_full(no2)["status"] == "RESHIPPED", 120, "少件已补发", interval=3)
+            b.ok("少件补发出库后 RESHIPPED", b.as_full(no2)["status"] == "RESHIPPED", b.as_full(no2)["status"], "RESHIPPED")
+    amt = b.scalar(f"SELECT apply_amount FROM aftersale_order WHERE aftersale_no = '{b.q(no)}'")
+    b.ok("补发申请金额为 0（07-售后：补发金额为 0）", d(amt) == Decimal("0"), amt, "0")
+
+    # 买家站页面：售后详情、订单详情、售后列表上的站内链接逐个打开；补发单不显示退款金额与退款去向（iteration-5 #870）
+    pages = [f"/returns/{x}" for x in (no, no2) if x] + [f"/orders/{order}", "/returns"]
+    env = {**os.environ, "BL_BASE": b.buyer_url, "BL_MAILPIT": b.mailpit, "BL_EMAIL": b.buyers["dlv"]["email"],
+           "BL_PAGES": ",".join(pages), "BL_DUMP": "1"}
+    out = subprocess.run(["node", str(demo3.REPO / "scripts" / "baseline" / "links.mjs")], capture_output=True, text=True,
+                         timeout=600, check=False, env=env)
+    lines = (out.stdout + out.stderr).strip().splitlines()
+    print("  " + "\n  ".join(l for l in lines if not l.startswith("  ok"))[-3000:])
+    b.ok("售后详情、订单详情与售后列表的站内链接都能打开（无死链）", out.returncode == 0, lines[-1] if lines else out.returncode, "死链 0")
+    detail = next((l for l in lines if "Replacement" in l and "History" in l), "")
+    b.ok("补发详情不显示退款金额与退款去向", bool(detail) and "Refund to" not in detail and " Refund |" not in detail, detail[:160] or "未取到正文")
+
+
 # ====================================================================== 编排
 
 T1B_ORDER = [
     "@t1-delivered", "BL-O06", "BL-L06", "BL-P04", "BL-K07", "BL-K08", "BL-K09", "BL-C05", "BL-F08", "BL-C03", "BL-N02",
-    "BL-G03", "BL-G04", "BL-G05", "BL-G06", "BL-G10", "BL-C02", "BL-L10", "BL-A02", "BL-S04", "BL-C04", "BL-R06", "BL-L07", "BL-P11",
+    "BL-G03", "BL-G04", "BL-G05", "BL-G06", "BL-G10", "BL-C02", "BL-L10", "BL-A02", "BL-S04", "BL-C04", "BL-R06", "BL-R09", "BL-L07", "BL-P11",
 ]
 
 # --only 时补的前置（除 need_for 的 G01、A03 外）
 T1B_NEEDS = {
-    "BL-O06": ["@t1-delivered"], "BL-L06": ["@t1-delivered"], "BL-R06": ["@t1-delivered"], "BL-L07": ["@t1-delivered"],
+    "BL-O06": ["@t1-delivered"], "BL-L06": ["@t1-delivered"], "BL-R06": ["@t1-delivered"], "BL-R09": ["@t1-delivered"], "BL-L07": ["@t1-delivered"],
     "BL-N02": ["BL-C03"], "BL-S04": ["BL-A02"],
 }

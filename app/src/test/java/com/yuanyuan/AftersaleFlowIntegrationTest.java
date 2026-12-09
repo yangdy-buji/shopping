@@ -2692,6 +2692,8 @@ class AftersaleFlowIntegrationTest {
         var replaced = recallClaims.claim(new com.yuanyuan.aftersale.api.AftersaleRecallApi.ClaimRecallCommand(
                 rid(), user, replaceRecall, d, "REPLACE"));
         assertThat(row(replaced.aftersaleNo()).get("type")).isEqualTo("RESHIP");
+        // 补发申请金额为 0（买家站不显示“Refund $行金额”，BL-R09）
+        assertThat((BigDecimal) row(replaced.aftersaleNo()).get("apply_amount")).isEqualByComparingTo("0");
         assertThat(status(replaced.aftersaleNo())).isEqualTo(AftersaleStatus.WAIT_SELLER_AUDIT.name());
         assertThat(aftersaleOfOrder(replace.orderNo())).isEqualTo(replaced.aftersaleNo());
         // 运营确认换新件后同意：走已有补发流程到 RESHIPPED，看板算完成（变更 iteration-5 #186，处理 #73⑦）

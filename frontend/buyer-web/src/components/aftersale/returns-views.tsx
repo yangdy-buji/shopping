@@ -52,7 +52,7 @@ export function ReturnsView() {
               </div>
               <p>{s.firstItemTitle}</p>
               <div className="mt-1 flex justify-between">
-                <MoneyText value={s.refundTotal ?? s.applyAmount} />
+                {noRefund(s) ? <span /> : <MoneyText value={s.refundTotal ?? s.applyAmount} />}
                 <a className="text-brand-600 underline" href={`/returns/${encodeURIComponent(s.aftersaleNo ?? "")}`}>{t("viewDetails")}</a>
               </div>
             </li>
@@ -61,6 +61,13 @@ export function ReturnsView() {
       )}
     </div>
   );
+}
+
+/** 补发（换同款）且没有退款金额：不显示退款金额与退款去向（无货转退款后有金额，照常显示；BL-R09）。 */
+function noRefund(s?: { type?: string; refundTotal?: { amount?: string }; applyAmount?: { amount?: string } }): boolean {
+  if (s?.type !== "RESHIP") return false;
+  const v = s.refundTotal ?? s.applyAmount;
+  return !v?.amount || Number(v.amount) === 0;
 }
 
 /**
@@ -110,6 +117,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
   const actions = new Set(d.actions ?? []);
   const ship = d.returnShipment;
   const isReturn = s?.type === "RETURN_REFUND" || ship;
+  const reshipOnly = noRefund(s);
   // 中国站预付退货单由快递员上门取件，买家不打印面单（C3-3b，文案 C4-2c，cn-#45）
   const pickup = chinaSite && ship?.method === "PREPAID_LABEL";
   const step = progressIndex(s?.status, ship);
@@ -163,7 +171,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
               {i.title} × {i.quantity}
               {i.itemType === "GIFT" ? t("freeGift") : ""}
             </span>
-            <MoneyText value={i.inspectedAmount ?? i.approvedAmount ?? i.applyAmount} />
+            {!reshipOnly && <MoneyText value={i.inspectedAmount ?? i.approvedAmount ?? i.applyAmount} />}
           </div>
         ))}
       </section>
@@ -177,12 +185,14 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
         {d.giftDeduction && d.giftDeduction.amount !== "0.00" && (
           <div className="flex justify-between"><dt>{t("giftNotReturned")}</dt><dd><MoneyText value={d.giftDeduction} negative /></dd></div>
         )}
-        <div className="flex justify-between font-semibold">
-          <dt>{t("refund")}</dt>
-          <dd><MoneyText value={s?.refundTotal ?? s?.applyAmount} /></dd>
-        </div>
+        {!reshipOnly && (
+          <div className="flex justify-between font-semibold">
+            <dt>{t("refund")}</dt>
+            <dd><MoneyText value={s?.refundTotal ?? s?.applyAmount} /></dd>
+          </div>
+        )}
         {/* 原路退回的支付方式（迭代 5 切片 5E）：如 PayPal、Visa •••• 4242 */}
-        {d.refundTo && (
+        {d.refundTo && !reshipOnly && (
           <div className="flex justify-between text-ink-muted" data-testid="refund-to">
             <dt>{t("refundTo")}</dt>
             <dd>{d.refundTo}</dd>

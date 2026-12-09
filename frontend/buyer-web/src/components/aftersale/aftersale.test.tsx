@@ -338,6 +338,25 @@ describe("售后列表与详情", () => {
     expect(screen.getByText("$46.50")).toBeTruthy();
   });
 
+  it("补发详情与列表不显示退款金额与退款去向（BL-R09）", async () => {
+    const base = detail({ refundTo: "Visa •••• 4242" });
+    const body = { ...base, returnShipment: undefined, refundFreight: undefined, returnLabelFee: undefined, giftDeduction: undefined,
+      summary: { ...base.summary, type: "RESHIP", status: "RESHIPPED", refundTotal: undefined, applyAmount: usd("0.00") } };
+    serve({ path: "/api/buyer/v1/aftersales/AS1", body });
+    render(<ReturnDetailView aftersaleNo="AS1" />);
+    expect(await screen.findByRole("heading", { name: "Replacement shipped" })).toBeTruthy();
+    expect(screen.queryByTestId("refund-to")).toBeNull();
+    expect(screen.queryByText("$0.00")).toBeNull();
+    cleanup();
+    serve({
+      path: "/api/buyer/v1/aftersales",
+      body: { items: [{ aftersaleNo: "AS2", type: "RESHIP", status: "RESHIPPED", applyAmount: usd("0.00"), firstItemTitle: "Mug" }], total: 1 },
+    });
+    render(<ReturnsView />);
+    expect(await screen.findByText("Mug")).toBeTruthy();
+    expect(screen.queryByText("$0.00")).toBeNull();
+  });
+
   it("详情：进度、扣减、打印标签、撤销与联系客服", async () => {
     const open = vi.fn();
     vi.stubGlobal("open", open);
