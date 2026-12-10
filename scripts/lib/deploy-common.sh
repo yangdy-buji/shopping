@@ -5,9 +5,15 @@
 #   RELEASES_FILE  本环境已部署版本记录（每行一个标签，最新在末尾）
 
 # 内部随机密钥：secrets 文件缺哪项补哪项（只追加，不改已有值）。用法：ensure_secret KEY "值" "说明"
+# secrets 文件由 MTL 配置中心下发（MTL_CONFIG_REQUIRED=1，scripts/lib/mtl-config.sh 的 enforce 模式）时不追加：
+# 本机追加的值下次下发就会被覆盖，所以缺项直接报错，须先在 MTL 录入后重新部署。
 ensure_secret() {
   local key=$1 value=$2 desc=${3:-$1}
   if ! grep -q "^${key}=" "$SECRETS_FILE" 2>/dev/null; then
+    if [ "${MTL_CONFIG_REQUIRED:-}" = 1 ]; then
+      echo "错误：secrets 文件由 MTL 配置中心下发，缺少 ${key}（${desc}）：请先在 MTL 的 ${DEPLOY_ENV:-本} 环境录入后重新部署" >&2
+      return 1
+    fi
     (umask 077; echo "${key}=${value}" >> "$SECRETS_FILE")
     echo "已生成 ${desc}：${SECRETS_FILE}（${key}）"
   fi
