@@ -88,7 +88,7 @@
 
 纯重构、行为不变，按体量排：
 - （已拆 #871）`WorkOrders`（1315）→ Store / Views / Creator / Scheduling / Dispatch / Execution。
-- `ChatReplyRules`（1108）→ 门面 + 7 个规则类（正则不能动，靠 `blocked.tsv` / `safe.tsv`）。
+- （已拆 #872）`ChatReplyRules`（1108）→ 门面 + 7 个规则类（正则不能动，靠 `blocked.tsv` / `safe.tsv`）。
 - `CheckoutApplicationService`（1103）→ Submit / Payment / PaymentRisk / SubmitResultQuery。
 - `ServiceAppointmentService`（1083）→ 按接口 5 个类。
 - `StaffImportCommand`（917）→ 按子命令 5 个类。
