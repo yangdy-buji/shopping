@@ -128,7 +128,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 测试：`domain/DelayResponsePolicyTest`；app `FulfillmentReturnChainIntegrationTest#renewedDelayNeedsExpressConsentThroughSignedLinkOtherwiseAutoCancelsAndRefunds`
 ## 迭代 6 切片 6A（上门服务，变更 iteration-5 #120–#139）
 - api：`ServiceAppointmentApi`（交易、售后：listSlots、holdSlot、releaseSlot、releaseByOrder、checkCoverage、listByOrder、hold / release / cancel / redo 工单、confirmProviderPickup、updateServiceAddress）、`ServiceWorkOrderOpsApi`（BuyerServiceApi、TechnicianApi、ServiceProviderAdminApi）、`WorkOrderStatus`；`FulfillmentLineDto.service`；`DeliveryStatus.PENDING_PROVIDER_PICKUP`；错误码 FUL_SLOT_FULL、FUL_SERVICE_NOT_COVERED、FUL_RESCHEDULE_TOO_LATE、FUL_WORK_ORDER_*、FUL_PROOF_REQUIRED、FUL_LICENSE_INVALID、FUL_PROVIDER_*
-- `domain/WorkOrderRules`（展示与执行共用）；`application/ServiceSlots`（区域、资质、产能、占用；不开事务、不被代理）、`WorkOrders`（工单状态推进，version 条件更新；建单、派单、改派、完工、爽约、失败、取消、暂停、返工、提货、改地址）、`ServiceAppointmentService`（全部接口实现与事务边界）、`ServiceDeliveredListener`、`ServiceJobs`（worker：fulfillment.slot-hold-expire、service-dispatch、service-schedule、service-visit-remind、provider-license）
+- `domain/WorkOrderRules`（展示与执行共用）；`application/ServiceSlots`（区域、资质、产能、占用；不开事务、不被代理）、工单状态推进（version 条件更新，不开事务，iteration-5 #871 拆自 `WorkOrders`，依赖单向）：`WorkOrderStore`（读写基础）← `WorkOrderViews`（展示）、`WorkOrderDelivery`（提货、上门结束后的发货单）、`WorkOrderDispatch`（派单、改派）← `WorkOrderScheduling`（预约、改约、改地址）← `WorkOrderCreator`（建单）；`WorkOrderExecution`（开工、完工、爽约、失败、取消、暂停、返工）、`ServiceAppointmentService`（全部接口实现与事务边界）、`ServiceDeliveredListener`、`ServiceJobs`（worker：fulfillment.slot-hold-expire、service-dispatch、service-schedule、service-visit-remind、provider-license）
 - `FulfillCreator.fulfill`：同一次调用建 PHYSICAL 与 SERVICE_APPOINTMENT 履约单；`DeliveryControl.updateReceiver` 同步更新工单地址
 - 表（V202612224401）：service_provider、provider_license、service_technician、service_area、service_capacity_slot、slot_hold、service_work_order、work_order_log、work_order_proof；delivery_order 追加 service_provider_id、work_order_no
 - 事件：WorkOrderCreated / Scheduled / Dispatched / Started / Completed / Failed / Cancelled / Reassigned / NoShow / ScheduleOverdue / VisitUpcoming、ProviderLicenseExpiring、ProviderSuspended
@@ -138,11 +138,11 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 依赖追加 user（`PrivacyTaskApi`、`LegalHoldApi`；无环，用户不依赖履约）
 - 凭证文件：`application/ServiceProofFiles`（预签名上传、`requireIssued` 只收本工单签发且已上传的键、签名 GET）；`TechnicianApi.presignProof`、`ServiceProviderAdminApi.presignProof`、`ProofView.url`；错误码 FUL_PROOF_FILE_INVALID。键 `service/{工单号}/{uuid}.{ext}`，私有
 - 隐私：`application/FulfillmentPrivacyHandler`（处理模块 fulfillment）、`application/ServiceProofPurge`（删除请求与到期共用；序列号保留）；`BuyerServiceApi.exportProofs`；任务 `fulfillment.service-proof-retention`（sys_config `fulfillment.service.proof-retention`，默认 P730D）
-- `WorkOrders.applyWindow`：换服务方时窗口跟随目标时段；`reduceQuantity` + `ServiceAppointmentApi.reduceWorkOrderQuantity`（主商品退部分件数）
+- `WorkOrderStore.applyWindow`：换服务方时窗口跟随目标时段；`reduceQuantity` + `ServiceAppointmentApi.reduceWorkOrderQuantity`（主商品退部分件数）
 - 测试：`application/ServiceProofFilesTest`、`FulfillmentPrivacyHandlerTest`、`ServiceJobsTest`；app `ServiceAppointmentChainIntegrationTest` Order 10–41
 
 ## 验收修复 B（变更 iteration-5 #320–#349）
-- `application/AddressRetentionJob`（fulfillment.address-retention，V202612225104）；事件 WorkOrderFailed / Cancelled / ScheduleOverdue 带 feePaid（`WorkOrders.feePaid`）；VoucherRedemptionReversed 带 buyerId、remainingUses、noRedemptionLeft、itemId
+- `application/AddressRetentionJob`（fulfillment.address-retention，V202612225104）；事件 WorkOrderFailed / Cancelled / ScheduleOverdue 带 feePaid（`WorkOrderStore.feePaid`）；VoucherRedemptionReversed 带 buyerId、remainingUses、noRedemptionLeft、itemId
 
 ## 功能收尾 C（变更 iteration-5 #358）
 - `domain/WorkInstructions`：建发货单时按行与订单级标签、属性生成作业指引，存 delivery_order.work_instructions（V202612225204），打印在拣货单；改派与拆分时跟着走
@@ -171,7 +171,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 平台 SPI 计划 A5：业务身份（2026-11-17，变更 platform-spi #30–#36）
 - `fulfillment_order.biz_code`、`delivery_order.biz_code`（V202612229030，默认空串，索引 idx_biz_created；存量回填：履约单按 seller_id + fulfillment_type 用与交易 V202612229010 相同的 CASE，发货单取所属履约单）
-- 写入：`FulfillCommand.bizCode`（交易传子单 `trade_order.biz_code`；原 16 参构造器已在 A7 删除）→ `FulfillCreator`（实物履约单与发货单，含送装 PROVIDER_DELIVERY）、`VirtualFulfiller`（券、凭证）、`WorkOrders.createFor`（SERVICE_APPOINTMENT 履约单）；`ReallocationListener.newSplit`、`DeliveryControl.newReshipDelivery` 沿用原发货单。只存储与传递，不参与任何判定；履约不调用交易接口（交易依赖履约，platform-spi #15）
+- 写入：`FulfillCommand.bizCode`（交易传子单 `trade_order.biz_code`；原 16 参构造器已在 A7 删除）→ `FulfillCreator`（实物履约单与发货单，含送装 PROVIDER_DELIVERY）、`VirtualFulfiller`（券、凭证）、`WorkOrderCreator.createFor`（SERVICE_APPOINTMENT 履约单）；`ReallocationListener.newSplit`、`DeliveryControl.newReshipDelivery` 沿用原发货单。只存储与传递，不参与任何判定；履约不调用交易接口（交易依赖履约，platform-spi #15）
 - 事件末尾 `bizCode`（缺失归一为空串，保留旧签名构造器）：FulfillmentSucceeded、FulfillmentFailed、OrderShipped、OrderDelivered、PackageShipped、PackageDelivered、DeliveryLabeled、ReshipDeliveryShipped、ShippingLabelCharged；只有包裹在手的（退货面单、作废退费、运费调整）用 `FulfillmentStore.bizCodeOf(orderNo)` 取该子单履约单上的身份。工单、券、凭证、轨迹异常等其他 35 个事件由 A8 补齐（见下）
 - 测试：app `FulfillmentAftersaleBizCodeIntegrationTest`、`FulfillmentAftersaleBizCodeMigrationIntegrationTest`
 

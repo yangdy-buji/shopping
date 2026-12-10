@@ -76,7 +76,12 @@ class ServiceAppointmentService
     private static final Set<String> PROVIDER_TYPES = Set.of("SELF", "THIRD_PARTY");
     private static final Set<String> MODES = Set.of("APP", "MANUAL");
 
-    private final WorkOrders w;
+    private final WorkOrderStore workOrders;
+    private final WorkOrderViews workOrderViews;
+    private final WorkOrderDispatch dispatch;
+    private final WorkOrderScheduling scheduling;
+    private final WorkOrderExecution execution;
+    private final WorkOrderDelivery providerDelivery;
     private final ServiceSlots slots;
     private final FulfillmentStore s;
     private final SecretCipher cipher;
@@ -85,14 +90,24 @@ class ServiceAppointmentService
     private final TransactionTemplate tx;
 
     ServiceAppointmentService(
-            WorkOrders w,
+            WorkOrderStore workOrders,
+            WorkOrderViews workOrderViews,
+            WorkOrderDispatch dispatch,
+            WorkOrderScheduling scheduling,
+            WorkOrderExecution execution,
+            WorkOrderDelivery providerDelivery,
             ServiceSlots slots,
             FulfillmentStore s,
             SecretCipher cipher,
             ServiceProofFiles files,
             ServiceProofPurge purge,
             TransactionTemplate tx) {
-        this.w = w;
+        this.workOrders = workOrders;
+        this.workOrderViews = workOrderViews;
+        this.dispatch = dispatch;
+        this.scheduling = scheduling;
+        this.execution = execution;
+        this.providerDelivery = providerDelivery;
         this.tx = tx;
         this.slots = slots;
         this.s = s;
@@ -141,13 +156,13 @@ class ServiceAppointmentService
     public List<WorkOrderView> cancelWorkOrders(CancelWorkOrdersCommand cmd) {
         // 取消主工单会连带取消合并上门的从属工单（同一主行）：逐个重读，避免拿旧行再写撞版本冲突（变更 iteration-5 #849）
         List<WorkOrderView> out = new ArrayList<>();
-        for (ServiceWorkOrderRow listed : w.ofOrder(cmd.orderNo())) {
+        for (ServiceWorkOrderRow listed : workOrders.ofOrder(cmd.orderNo())) {
             if (listed.parentItemId != cmd.parentItemId()) {
                 continue;
             }
-            ServiceWorkOrderRow r = w.require(listed.workOrderNo);
-            if (w.cancel(r, cmd.reason(), WorkOrders.Actor.SYSTEM)) {
-                out.add(w.view(r));
+            ServiceWorkOrderRow r = workOrders.require(listed.workOrderNo);
+            if (execution.cancel(r, cmd.reason(), WorkOrderStore.Actor.SYSTEM)) {
+                out.add(workOrderViews.view(r));
             }
         }
         return out;
@@ -156,71 +171,72 @@ class ServiceAppointmentService
     @Override
     @Transactional(readOnly = true)
     public List<WorkOrderView> listByOrder(String orderNo) {
-        return w.ofOrder(orderNo).stream().map(w::view).toList();
+        return workOrders.ofOrder(orderNo).stream().map(workOrderViews::view).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public WorkOrderView getWorkOrder(String workOrderNo) {
         ServiceWorkOrderRow r =
-                w.orders.selectOne(new QueryWrapper<ServiceWorkOrderRow>().eq("work_order_no", workOrderNo));
-        return r == null ? null : w.view(r);
+                workOrders.orders.selectOne(new QueryWrapper<ServiceWorkOrderRow>().eq("work_order_no", workOrderNo));
+        return r == null ? null : workOrderViews.view(r);
     }
 
     @Override
     @Transactional
     public WorkOrderView holdWorkOrder(WorkOrderHoldCommand cmd) {
-        ServiceWorkOrderRow r = w.require(cmd.workOrderNo());
-        w.hold(r, cmd.bizNo(), WorkOrders.Actor.SYSTEM);
-        return w.view(r);
+        ServiceWorkOrderRow r = workOrders.require(cmd.workOrderNo());
+        execution.hold(r, cmd.bizNo(), WorkOrderStore.Actor.SYSTEM);
+        return workOrderViews.view(r);
     }
 
     @Override
     @Transactional
     public WorkOrderView releaseWorkOrderHold(WorkOrderHoldCommand cmd) {
-        ServiceWorkOrderRow r = w.require(cmd.workOrderNo());
-        w.releaseHold(r, cmd.bizNo(), WorkOrders.Actor.SYSTEM);
-        return w.view(r);
+        ServiceWorkOrderRow r = workOrders.require(cmd.workOrderNo());
+        execution.releaseHold(r, cmd.bizNo(), WorkOrderStore.Actor.SYSTEM);
+        return workOrderViews.view(r);
     }
 
     @Override
     @Transactional
     public CancelWorkOrderResult cancelWorkOrder(CancelWorkOrderCommand cmd) {
-        ServiceWorkOrderRow r = w.require(cmd.workOrderNo());
-        boolean ok = w.cancel(r, cmd.reason(), WorkOrders.Actor.SYSTEM);
-        return new CancelWorkOrderResult(ok, w.view(r));
+        ServiceWorkOrderRow r = workOrders.require(cmd.workOrderNo());
+        boolean ok = execution.cancel(r, cmd.reason(), WorkOrderStore.Actor.SYSTEM);
+        return new CancelWorkOrderResult(ok, workOrderViews.view(r));
     }
 
     @Override
     @Transactional
     public WorkOrderView reduceWorkOrderQuantity(ReduceWorkOrderQuantityCommand cmd) {
-        ServiceWorkOrderRow r = w.require(cmd.workOrderNo());
-        w.reduceQuantity(r, cmd.quantity().value(), cmd.bizNo(), WorkOrders.Actor.SYSTEM);
-        return w.view(r);
+        ServiceWorkOrderRow r = workOrders.require(cmd.workOrderNo());
+        execution.reduceQuantity(r, cmd.quantity().value(), cmd.bizNo(), WorkOrderStore.Actor.SYSTEM);
+        return workOrderViews.view(r);
     }
 
     @Override
     @Transactional
     public WorkOrderView createRedoWorkOrder(RedoWorkOrderCommand cmd) {
-        return w.view(w.redo(w.require(cmd.workOrderNo()), cmd.bizNo(), cmd.remark(), WorkOrders.Actor.SYSTEM));
+        return workOrderViews.view(execution.redo(
+                workOrders.require(cmd.workOrderNo()), cmd.bizNo(), cmd.remark(), WorkOrderStore.Actor.SYSTEM));
     }
 
     @Override
     @Transactional
     public void confirmProviderPickup(String deliveryNo, long providerId) {
-        w.providerPickup(deliveryNo, providerId);
+        providerDelivery.providerPickup(deliveryNo, providerId);
     }
 
     @Override
     @Transactional
     public void updateServiceAddress(UpdateServiceAddressCommand cmd) {
-        w.updateAddress(cmd.orderNo(), cmd.shipTo(), cmd.buyerEmail());
+        scheduling.updateAddress(cmd.orderNo(), cmd.shipTo(), cmd.buyerEmail());
     }
 
     // ================================================================ 买家端
 
     private ServiceWorkOrderRow owned(long buyerId, String no) {
-        ServiceWorkOrderRow r = w.require(no);
+        ServiceWorkOrderRow r = workOrders.require(no);
         if (r.buyerId != buyerId) {
             throw new BizException(FulfillmentError.FUL_WORK_ORDER_NOT_FOUND);
         }
@@ -236,16 +252,16 @@ class ServiceAppointmentService
     @Override
     @Transactional(readOnly = true)
     public List<SlotView> slots(long buyerId, String workOrderNo, LocalDate from, int days) {
-        return w.slotsFor(owned(buyerId, workOrderNo), from, days);
+        return workOrderViews.slotsFor(owned(buyerId, workOrderNo), from, days);
     }
 
     @Override
     @Transactional
     public WorkOrderView schedule(long buyerId, String workOrderNo, ScheduleCommand cmd) {
-        return w.schedule(
+        return scheduling.schedule(
                 owned(buyerId, workOrderNo),
                 cmd.slotId(),
-                WorkOrders.Actor.buyer(buyerId),
+                WorkOrderStore.Actor.buyer(buyerId),
                 cmd.idempotencyKey(),
                 false);
     }
@@ -255,8 +271,8 @@ class ServiceAppointmentService
     public List<ProofExportView> exportProofs(long buyerId) {
         List<ProofExportView> out = new ArrayList<>();
         for (ServiceWorkOrderRow r :
-                w.orders.selectList(new QueryWrapper<ServiceWorkOrderRow>().eq("buyer_id", buyerId))) {
-            for (var p : w.proofsOf(r.workOrderNo)) {
+                workOrders.orders.selectList(new QueryWrapper<ServiceWorkOrderRow>().eq("buyer_id", buyerId))) {
+            for (var p : workOrderViews.proofsOf(r.workOrderNo)) {
                 if (!"SERIAL_NO".equals(p.proofType)) {
                     out.add(new ProofExportView(
                             r.workOrderNo,
@@ -281,12 +297,12 @@ class ServiceAppointmentService
                             .filter(x -> x != null && !x.isBlank())
                             .toList());
         }
-        ServiceTechnicianRow t = r.technicianId == null ? null : w.technicians.selectById(r.technicianId);
-        List<ProofView> proofs = w.proofsOf(r.workOrderNo).stream()
+        ServiceTechnicianRow t = r.technicianId == null ? null : workOrders.technicians.selectById(r.technicianId);
+        List<ProofView> proofs = workOrderViews.proofsOf(r.workOrderNo).stream()
                 .map(p -> new ProofView(
                         p.proofType, p.fileKey, files.url(p.fileKey), p.content, FulfillmentStore.instant(p.createdAt)))
                 .toList();
-        List<WorkOrderLogView> logs = w
+        List<WorkOrderLogView> logs = workOrders
                 .logs
                 .selectList(new QueryWrapper<WorkOrderLogRow>()
                         .eq("work_order_no", r.workOrderNo)
@@ -296,7 +312,7 @@ class ServiceAppointmentService
                         l.action, l.toStatus, l.operatorType, FulfillmentStore.instant(l.createdAt), l.remark))
                 .toList();
         return new WorkOrderDetailView(
-                w.view(r),
+                workOrderViews.view(r),
                 line,
                 t == null ? null : t.phoneMasked,
                 r.noShowCount,
@@ -309,7 +325,7 @@ class ServiceAppointmentService
     // ================================================================ 技师端
 
     private ServiceTechnicianRow technician(long userId) {
-        ServiceTechnicianRow t = w.technicians.selectOne(new QueryWrapper<ServiceTechnicianRow>()
+        ServiceTechnicianRow t = workOrders.technicians.selectOne(new QueryWrapper<ServiceTechnicianRow>()
                 .eq("user_id", userId)
                 .eq("status", "ACTIVE")
                 .last("LIMIT 1"));
@@ -322,7 +338,7 @@ class ServiceAppointmentService
     /** 工单须派给本技师，且未被售后暂停（暂停时技师端不展示）。 */
     private ServiceWorkOrderRow assigned(long userId, String no) {
         ServiceTechnicianRow t = technician(userId);
-        ServiceWorkOrderRow r = w.require(no);
+        ServiceWorkOrderRow r = workOrders.require(no);
         if (!t.id.equals(r.technicianId) || r.holdBizNo != null) {
             throw new BizException(FulfillmentError.FUL_WORK_ORDER_NOT_FOUND);
         }
@@ -333,7 +349,7 @@ class ServiceAppointmentService
     @Transactional(readOnly = true)
     public List<WorkOrderView> myWorkOrders(long technicianUserId, LocalDate date) {
         ServiceTechnicianRow t = technician(technicianUserId);
-        return w
+        return workOrders
                 .orders
                 .selectList(new QueryWrapper<ServiceWorkOrderRow>()
                         .eq("technician_id", t.id)
@@ -341,7 +357,7 @@ class ServiceAppointmentService
                         .isNull("hold_biz_no")
                         .orderByAsc("window_start"))
                 .stream()
-                .map(w::view)
+                .map(workOrderViews::view)
                 .toList();
     }
 
@@ -355,12 +371,12 @@ class ServiceAppointmentService
     @Transactional
     public void start(long technicianUserId, String workOrderNo, GeoPoint at) {
         ServiceWorkOrderRow r = assigned(technicianUserId, workOrderNo);
-        WorkOrders.Actor actor = WorkOrders.Actor.technician(r.technicianId);
-        w.start(r, null, actor, null);
+        WorkOrderStore.Actor actor = WorkOrderStore.Actor.technician(r.technicianId);
+        execution.start(r, null, actor, null);
     }
 
     private ProofUploadView presignFor(ServiceWorkOrderRow r, ProofUploadCommand cmd) {
-        if (WorkOrders.status(r).terminal()) {
+        if (WorkOrderStore.status(r).terminal()) {
             throw new BizException(FulfillmentError.FUL_WORK_ORDER_STATE);
         }
         return files.presign(r.workOrderNo, cmd);
@@ -375,32 +391,32 @@ class ServiceAppointmentService
     @Override
     @Transactional(readOnly = true)
     public ProofUploadView presignProof(String workOrderNo, ProofUploadCommand cmd) {
-        return presignFor(w.require(workOrderNo), cmd);
+        return presignFor(workOrders.require(workOrderNo), cmd);
     }
 
     @Override
     @Transactional
     public void addProof(long technicianUserId, String workOrderNo, ProofCommand cmd) {
         ServiceWorkOrderRow r = assigned(technicianUserId, workOrderNo);
-        w.addProof(r, cmd, WorkOrders.Actor.technician(r.technicianId));
+        execution.addProof(r, cmd, WorkOrderStore.Actor.technician(r.technicianId));
     }
 
     @Override
     @Transactional
     public void complete(long technicianUserId, String workOrderNo, CompleteCommand cmd) {
         ServiceWorkOrderRow r = assigned(technicianUserId, workOrderNo);
-        WorkOrders.Actor actor = WorkOrders.Actor.technician(r.technicianId);
+        WorkOrderStore.Actor actor = WorkOrderStore.Actor.technician(r.technicianId);
         if (cmd.serialNo() != null && !cmd.serialNo().isBlank()) {
-            w.addProof(r, new ProofCommand("SERIAL_NO", null, cmd.serialNo(), null), actor);
+            execution.addProof(r, new ProofCommand("SERIAL_NO", null, cmd.serialNo(), null), actor);
         }
-        w.complete(r, actor, cmd.idempotencyKey(), true);
+        execution.complete(r, actor, cmd.idempotencyKey(), true);
     }
 
     @Override
     @Transactional
     public void reportException(long technicianUserId, String workOrderNo, ExceptionCommand cmd) {
         ServiceWorkOrderRow r = assigned(technicianUserId, workOrderNo);
-        WorkOrders.Actor actor = WorkOrders.Actor.technician(r.technicianId);
+        WorkOrderStore.Actor actor = WorkOrderStore.Actor.technician(r.technicianId);
         applyException(r, cmd.type(), cmd.fileKeys(), cmd.remark(), cmd.idempotencyKey(), actor);
     }
 
@@ -410,18 +426,18 @@ class ServiceAppointmentService
             List<String> files,
             String remark,
             String requestId,
-            WorkOrders.Actor actor) {
+            WorkOrderStore.Actor actor) {
         if ("BUYER_NO_SHOW".equals(type)) {
-            w.noShow(r, actor, requestId);
+            execution.noShow(r, actor, requestId);
             return;
         }
         if (WorkOrderRules.failureNeedsPhoto(type) && (files == null || files.isEmpty())) {
             throw new BizException(FulfillmentError.FUL_PROOF_REQUIRED);
         }
         if (files != null) {
-            files.forEach(f -> w.addProof(r, new ProofCommand("SITE_PHOTO", f, null, null), actor));
+            files.forEach(f -> execution.addProof(r, new ProofCommand("SITE_PHOTO", f, null, null), actor));
         }
-        w.fail(r, type == null ? "OTHER" : type, actor, requestId, remark);
+        execution.fail(r, type == null ? "OTHER" : type, actor, requestId, remark);
     }
 
     // ================================================================ 运营后台
@@ -520,7 +536,7 @@ class ServiceAppointmentService
                         l.validTo,
                         l.status))
                 .toList();
-        List<TechnicianView> techs = w
+        List<TechnicianView> techs = workOrders
                 .technicians
                 .selectList(new QueryWrapper<ServiceTechnicianRow>()
                         .eq("provider_id", providerId)
@@ -610,7 +626,7 @@ class ServiceAppointmentService
         t.version = 0;
         t.createdAt = s.nowLdt();
         t.updatedAt = t.createdAt;
-        w.technicians.insert(t);
+        workOrders.technicians.insert(t);
         return t.id;
     }
 
@@ -758,12 +774,12 @@ class ServiceAppointmentService
         p.suspendReason = reason;
         p.updatedAt = s.nowLdt();
         slots.providers.updateById(p);
-        List<ServiceWorkOrderRow> affected = w.orders.selectList(new QueryWrapper<ServiceWorkOrderRow>()
+        List<ServiceWorkOrderRow> affected = workOrders.orders.selectList(new QueryWrapper<ServiceWorkOrderRow>()
                 .eq("provider_id", p.id)
                 .in("status", WorkOrderStatus.SCHEDULED.name(), WorkOrderStatus.DISPATCHED.name())
                 .isNull("combined_with"));
         for (ServiceWorkOrderRow r : affected) {
-            w.reassign(r, "PROVIDER_SUSPENDED", WorkOrders.Actor.SYSTEM);
+            dispatch.reassign(r, "PROVIDER_SUSPENDED", WorkOrderStore.Actor.SYSTEM);
         }
         s.publish(new ProviderSuspended(
                 DomainEvent.newEventId(),
@@ -810,7 +826,7 @@ class ServiceAppointmentService
         } else if ("OVERDUE_SCHEDULE".equals(q.queue())) {
             qw.eq("status", WorkOrderStatus.PENDING_SCHEDULE.name())
                     .isNotNull("goods_delivered_at")
-                    .le("goods_delivered_at", now.minus(w.remindAfter()));
+                    .le("goods_delivered_at", now.minus(workOrders.remindAfter()));
         } else if ("EXCEPTION".equals(q.queue())) {
             qw.and(x -> x.eq("status", WorkOrderStatus.FAILED.name())
                     .or()
@@ -823,10 +839,10 @@ class ServiceAppointmentService
         int size = q.size() <= 0 ? 20 : Math.min(q.size(), 100);
         int page = Math.max(1, q.page());
         // 项目没有装 MyBatis-Plus 分页插件：selectPage 不加 LIMIT、total 恒为 0（变更 iteration-5 #558），计数与取页分两条
-        long total = w.orders.selectCount(qw);
+        long total = workOrders.orders.selectCount(qw);
         qw.orderByDesc("id").last("LIMIT " + size + " OFFSET " + ((long) (page - 1) * size));
-        List<WorkOrderRowView> rows = w.orders.selectList(qw).stream()
-                .map(r -> new WorkOrderRowView(w.view(r), r.providerId, r.technicianId, r.serviceZip))
+        List<WorkOrderRowView> rows = workOrders.orders.selectList(qw).stream()
+                .map(r -> new WorkOrderRowView(workOrderViews.view(r), r.providerId, r.technicianId, r.serviceZip))
                 .toList();
         return new PageResult<>(rows, total, page, size);
     }
@@ -834,76 +850,79 @@ class ServiceAppointmentService
     @Override
     @Transactional(readOnly = true)
     public WorkOrderDetailView workOrderDetail(String workOrderNo) {
-        ServiceWorkOrderRow r = w.require(workOrderNo);
-        return detail(r, WorkOrders.status(r) != WorkOrderStatus.PENDING_SCHEDULE);
+        ServiceWorkOrderRow r = workOrders.require(workOrderNo);
+        return detail(r, WorkOrderStore.status(r) != WorkOrderStatus.PENDING_SCHEDULE);
     }
 
     @Override
     @Transactional
     public WorkOrderView dispatch(String workOrderNo, long providerId, Long technicianId, long operatorId) {
-        return w.manualDispatch(w.require(workOrderNo), providerId, technicianId, WorkOrders.Actor.ops(operatorId));
+        return dispatch.manualDispatch(
+                workOrders.require(workOrderNo), providerId, technicianId, WorkOrderStore.Actor.ops(operatorId));
     }
 
     @Override
     @Transactional
     public WorkOrderView scheduleByOps(String workOrderNo, long slotId, long operatorId, String requestId) {
-        return w.schedule(w.require(workOrderNo), slotId, WorkOrders.Actor.ops(operatorId), requestId, true);
+        return scheduling.schedule(
+                workOrders.require(workOrderNo), slotId, WorkOrderStore.Actor.ops(operatorId), requestId, true);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<SlotView> slotsFor(String workOrderNo, LocalDate from, int days) {
-        return w.slotsFor(w.require(workOrderNo), from, days);
+        return workOrderViews.slotsFor(workOrders.require(workOrderNo), from, days);
     }
 
     @Override
     @Transactional
     public WorkOrderView recordOnBehalf(String workOrderNo, ProviderStatusUpdate u, long operatorId) {
-        ServiceWorkOrderRow r = w.require(workOrderNo);
-        WorkOrders.Actor actor = WorkOrders.Actor.ops(operatorId);
+        ServiceWorkOrderRow r = workOrders.require(workOrderNo);
+        WorkOrderStore.Actor actor = WorkOrderStore.Actor.ops(operatorId);
         String status = u.status() == null ? "" : u.status();
         switch (status) {
-            case "STARTED" -> w.start(r, u.technicianId(), actor, u.requestId());
+            case "STARTED" -> execution.start(r, u.technicianId(), actor, u.requestId());
             case "COMPLETED" -> {
                 if (u.fileKeys() == null || u.fileKeys().isEmpty()) {
                     throw new BizException(FulfillmentError.FUL_PROOF_REQUIRED);
                 }
-                if (!w.replayed(r.workOrderNo, u.requestId())) {
-                    u.fileKeys().forEach(f -> w.addProof(r, new ProofCommand("AFTER_PHOTO", f, null, null), actor));
+                if (!workOrders.replayed(r.workOrderNo, u.requestId())) {
+                    u.fileKeys()
+                            .forEach(f -> execution.addProof(r, new ProofCommand("AFTER_PHOTO", f, null, null), actor));
                     if (u.serialNo() != null && !u.serialNo().isBlank()) {
-                        w.addProof(r, new ProofCommand("SERIAL_NO", null, u.serialNo(), null), actor);
+                        execution.addProof(r, new ProofCommand("SERIAL_NO", null, u.serialNo(), null), actor);
                     }
                 }
                 // 运营代录：凭证来自服务方线下回传，只要求完工照片，不要求签名（设计“没有对接能力的由运营代录”）
-                w.complete(r, actor, u.requestId(), false);
+                execution.complete(r, actor, u.requestId(), false);
             }
-            case "TECHNICIAN_NO_SHOW" -> w.reassign(r, "TECHNICIAN_NO_SHOW", actor);
+            case "TECHNICIAN_NO_SHOW" -> dispatch.reassign(r, "TECHNICIAN_NO_SHOW", actor);
             case "BUYER_NO_SHOW", "SITE_NOT_READY", "PRODUCT_DAMAGED" ->
                 applyException(r, status, u.fileKeys(), u.remark(), u.requestId(), actor);
             case "FAILED" -> applyException(r, "OTHER", u.fileKeys(), u.remark(), u.requestId(), actor);
             default -> throw new BizException(FulfillmentError.FUL_WORK_ORDER_STATE);
         }
-        return w.view(r);
+        return workOrderViews.view(r);
     }
 
     /** 运营代录提货：服务方取送装工单上的服务方（未派的不能提货）。 */
     @Override
     @Transactional
     public void confirmPickup(String deliveryNo, long operatorId) {
-        ServiceWorkOrderRow r = w.orders.selectOne(new QueryWrapper<ServiceWorkOrderRow>()
+        ServiceWorkOrderRow r = workOrders.orders.selectOne(new QueryWrapper<ServiceWorkOrderRow>()
                 .eq("delivery_no", deliveryNo)
                 .isNotNull("provider_id")
                 .last("LIMIT 1"));
         if (r == null) {
             throw new BizException(FulfillmentError.FUL_WORK_ORDER_STATE);
         }
-        w.providerPickup(deliveryNo, r.providerId);
+        providerDelivery.providerPickup(deliveryNo, r.providerId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public long todoUnassigned() {
-        return w.orders.selectCount(new QueryWrapper<ServiceWorkOrderRow>()
+        return workOrders.orders.selectCount(new QueryWrapper<ServiceWorkOrderRow>()
                 .eq("status", WorkOrderStatus.SCHEDULED.name())
                 .isNull("combined_with"));
     }
@@ -930,7 +949,7 @@ class ServiceAppointmentService
 
     /** 重试自动派单：SCHEDULED、未暂停、有服务方。 */
     List<String> dueDispatch(int limit) {
-        return w
+        return workOrders
                 .orders
                 .selectList(new QueryWrapper<ServiceWorkOrderRow>()
                         .eq("status", WorkOrderStatus.SCHEDULED.name())
@@ -945,12 +964,12 @@ class ServiceAppointmentService
 
     @Transactional
     public void dispatchOne(String no) {
-        w.tryDispatch(w.require(no), WorkOrders.Actor.SYSTEM);
+        dispatch.tryDispatch(workOrders.require(no), WorkOrderStore.Actor.SYSTEM);
     }
 
     /** 到期的待预约提醒：下一个提醒点 + 7 天；60 天到期的工单由 {@link #dueExpire} 取消。 */
     List<String> dueReminders(int limit) {
-        return w
+        return workOrders
                 .orders
                 .selectList(new QueryWrapper<ServiceWorkOrderRow>()
                         .eq("status", WorkOrderStatus.PENDING_SCHEDULE.name())
@@ -964,12 +983,12 @@ class ServiceAppointmentService
 
     @Transactional
     public void remindOne(String no) {
-        ServiceWorkOrderRow r = w.require(no);
-        if (WorkOrders.status(r) != WorkOrderStatus.PENDING_SCHEDULE) {
+        ServiceWorkOrderRow r = workOrders.require(no);
+        if (WorkOrderStore.status(r) != WorkOrderStatus.PENDING_SCHEDULE) {
             return;
         }
         Instant now = s.now();
-        int updated = w.orders.update(
+        int updated = workOrders.orders.update(
                 null,
                 new UpdateWrapper<ServiceWorkOrderRow>()
                         .set("schedule_due_at", FulfillmentStore.ldt(now.plus(Duration.ofDays(7))))
@@ -988,13 +1007,13 @@ class ServiceAppointmentService
                     r.buyerId,
                     days,
                     false,
-                    w.feePaid(r),
+                    workOrders.feePaid(r),
                     s.bizCodeOf(r.orderNo)));
         }
     }
 
     List<String> dueExpire(int limit) {
-        return w
+        return workOrders
                 .orders
                 .selectList(new QueryWrapper<ServiceWorkOrderRow>()
                         .eq("status", WorkOrderStatus.PENDING_SCHEDULE.name())
@@ -1007,16 +1026,16 @@ class ServiceAppointmentService
 
     @Transactional
     public void expireOne(String no) {
-        ServiceWorkOrderRow r = w.require(no);
-        if (WorkOrders.status(r) == WorkOrderStatus.PENDING_SCHEDULE) {
-            w.cancel(r, WorkOrders.CANCEL_SCHEDULE_EXPIRED, WorkOrders.Actor.SYSTEM);
+        ServiceWorkOrderRow r = workOrders.require(no);
+        if (WorkOrderStore.status(r) == WorkOrderStatus.PENDING_SCHEDULE) {
+            execution.cancel(r, WorkOrderStore.CANCEL_SCHEDULE_EXPIRED, WorkOrderStore.Actor.SYSTEM);
         }
     }
 
     /** 上门前一天提醒：时段开始在 24 小时内、未开工、未提醒。 */
     List<String> dueVisitReminders(int limit) {
         Instant now = s.now();
-        return w
+        return workOrders
                 .orders
                 .selectList(new QueryWrapper<ServiceWorkOrderRow>()
                         .in("status", WorkOrderStatus.SCHEDULED.name(), WorkOrderStatus.DISPATCHED.name())
@@ -1033,8 +1052,8 @@ class ServiceAppointmentService
 
     @Transactional
     public void visitRemindOne(String no) {
-        ServiceWorkOrderRow r = w.require(no);
-        int updated = w.orders.update(
+        ServiceWorkOrderRow r = workOrders.require(no);
+        int updated = workOrders.orders.update(
                 null,
                 new UpdateWrapper<ServiceWorkOrderRow>()
                         .set("visit_reminded_at", s.nowLdt())

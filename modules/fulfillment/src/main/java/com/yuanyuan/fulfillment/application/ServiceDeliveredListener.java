@@ -14,12 +14,15 @@ import org.springframework.stereotype.Component;
 class ServiceDeliveredListener {
 
     private final ConsumedEventGuard guard;
-    private final WorkOrders workOrders;
+    private final WorkOrderStore workOrders;
+    private final WorkOrderScheduling scheduling;
     private final FulfillmentStore s;
 
-    ServiceDeliveredListener(ConsumedEventGuard guard, WorkOrders workOrders, FulfillmentStore s) {
+    ServiceDeliveredListener(
+            ConsumedEventGuard guard, WorkOrderStore workOrders, WorkOrderScheduling scheduling, FulfillmentStore s) {
         this.guard = guard;
         this.workOrders = workOrders;
+        this.scheduling = scheduling;
         this.s = s;
     }
 
@@ -29,7 +32,7 @@ class ServiceDeliveredListener {
             return;
         }
         Instant at = e.deliveredAt() == null ? e.occurredAt() : e.deliveredAt();
-        for (ServiceWorkOrderRow r : workOrders.onGoodsDelivered(e.orderNo(), at)) {
+        for (ServiceWorkOrderRow r : scheduling.onGoodsDelivered(e.orderNo(), at)) {
             s.publish(new WorkOrderScheduleOverdue(
                     DomainEvent.newEventId(),
                     r.workOrderNo,

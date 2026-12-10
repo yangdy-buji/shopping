@@ -86,7 +86,7 @@ class ServiceProofPurge {
             if (rows.isEmpty()) {
                 continue;
             }
-            boolean inUse = !WorkOrders.status(w).terminal() || w.holdBizNo != null;
+            boolean inUse = !WorkOrderStore.status(w).terminal() || w.holdBizNo != null;
             if (inUse || holds.isHeld(LegalHoldApi.SCOPE_ORDER, w.orderNo)) {
                 kept += rows.size();
                 continue;
