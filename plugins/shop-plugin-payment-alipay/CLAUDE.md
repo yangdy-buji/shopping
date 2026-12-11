@@ -5,6 +5,9 @@
 ## 职责
 实现 `shop-spi-payment` 1.1 的 `PaymentProvider`（包 code `payment-alipay`，提供方 code `alipay`，`critical=false`）：支付宝开放平台经典网关（`gateway.do`），公钥模式 RSA2。HTTP 用 JDK `HttpClient`（HTTP/1.1，不跟随重定向），签名与验签用 JCA（`AlipayCrypto`），JSON 用包私有的 Jackson，不依赖支付宝 SDK。能力 ALIPAY、REFUND、PARTIAL_REFUND、SETTLEMENT_REPORT。
 
+## 代码结构（iteration-5 #880）
+`AlipayPaymentProvider`（能力声明与装配）、`AlipayClient`（参数、请求签名、应答验签、错误分类）、`AlipayMapping`（单号、金额、状态与报文转换）、`AlipayPayments`、`AlipayRefunds`、`AlipayWebhooks`、`AlipayReconciliation`、`AlipayBill`、`AlipayCrypto`。
+
 ## 连接
 - 凭证：`appPrivateKey`（应用私钥，PKCS#8，单行 Base64 或 PEM）、`alipayPublicKey`（支付宝公钥）。
 - 参数：`app-id`、`notify-url`（必填）、`return-url`（`{parent}` 换父单号）、`seller-id`（填了就核对通知）、`gateway-url`（缺省 https://openapi.alipay.com/gateway.do）、`subject`、`time-expire-minutes`（30）、`verify-responses`（缺省 true，只有 TCK 关）、`bill-ready-hour`（10）、`connect-timeout-ms`（3000）、`read-timeout-ms`（10000）。
