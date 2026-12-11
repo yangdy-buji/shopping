@@ -53,19 +53,19 @@
 - 强制退款双人复核：`AftersaleAdminApi` 追加 `requestForceRefund` / `reviewForceRefund` / `listForceRefundReviews`（View `ForceRefundReviewView`、`ForceRefundResult`，错误码追加 `AFTERSALE_SELF_REVIEW`）。同一订单强制退款累计（已执行 + 待复核 + 本次，服务端估算 `AftersaleApplications.requestedAmount`）严格大于 sys_config `aftersale.force-refund-review-threshold`（默认 500.00）时只登记 PENDING，否则直接执行记 AUTO_APPROVED；复核人 ≠ 发起人，条件更新；通过后以发起人的申请执行。`createOnBehalf(force = true)` 超过阈值拒绝（AFTERSALE_REVIEW_REQUIRED）。规则 `domain/ForceRefundReviewRule`（测试 `ForceRefundReviewRuleTest`），读写 `application/ForceRefundReviews`；表 aftersale_force_refund_review（迁移 V202612217501）。集成见 app `AftersaleFlowIntegrationTest#forceRefundAboveThresholdNeedsASecondReviewer`、`#forceRefundReviewOverHttpIsAuditedAndRejectsSelfReview`
 
 ## 全面 review（2026-11-02，分支 refactor/review-reverse）
-- 拆分：`AftersaleFlow` 只保留建单、须退赠品与同意路由；`InterceptFlow`（拦截、先锁货再退钱）、`ReturnFlow`（退货仓、面单、自寄、首扫、签收、验收，`InspectInput`）、`ReshipFlow`（补发、无货转退款）、`AftersaleCloser`（关闭、转客服）经 `AftersaleFlow` 同名字段访问（`flow.returns.inspect(...)` 等），协作类不反向依赖 `AftersaleFlow`；`keepAllGifts` / `addEvidence` 在 `AftersaleStore`
+- 拆分：`AftersaleFlow` 只保留建单、须退赠品与同意路由；`InterceptFlow`（拦截、先锁货再退钱）、`ReturnFlow`（退货仓、面单、自寄、首扫、签收、验收，`InspectInput`；面单拆在 `ReturnLabels`、验收拆在 `ReturnInspection`，入口仍在 `ReturnFlow`，iteration-5 #888）、`ReshipFlow`（补发、无货转退款）、`AftersaleCloser`（关闭、转客服）经 `AftersaleFlow` 同名字段访问（`flow.returns.inspect(...)` 等），协作类不反向依赖 `AftersaleFlow`；`keepAllGifts` / `addEvidence` 在 `AftersaleStore`
 - 枚举：`domain.TimeoutAction`（超时动作，未识别按 ALERT）、`domain.ForceRefundReviewStatus`、`domain.RestockCondition`
 - 强制退款按订单串行：`requestForceRefund` 以 `INSERT … ON DUPLICATE KEY UPDATE` 在 aftersale_request 建锚点行或对已有行加排他锁（`FORCE_ORDER_LOCK:{orderNo}`，`AftersaleMiscMapper.lockAnchor`；不用 INSERT IGNORE + FOR UPDATE，撞键时共享锁升级会死锁），再读累计与登记；回归 app `AftersaleFlowIntegrationTest#concurrentForceRefundsOnOneOrderCannotBypassTheReviewThreshold`、`#simultaneousForceRefundsOnAnOrderWithAnExistingAnchorDoNotDeadlock`、`#forceRefundAcceptsEmptyDescriptionAndReviewRemark`（说明 / 备注可空）
 - 超时扫描 `dueForTimeout` 直接带回截止时间作游标（去掉逐单查询）
 
 ## review 跟进 C（2026-11-02，变更 iteration-4 #193、#194）
-- `ReturnFlow.ensureLabel` 三段（短事务校验 → 事务外买面单 → 短事务回写），购买期间单已关闭 / 改自寄时自行作废；`submitReturn` / `AftersaleCloser.close` 的 `voidReturnLabel` 只是同事务登记（渠道提交后调用）
+- `ReturnLabels.ensureLabel`（入口 `ReturnFlow.ensureLabel`）三段（短事务校验 → 事务外买面单 → 短事务回写），购买期间单已关闭 / 改自寄时自行作废；`submitReturn` / `AftersaleCloser.close` 的 `voidReturnLabel` 只是同事务登记（渠道提交后调用）
 - `RefundFlow.retry(no, operatorId)` 自管短事务：置 PROCESSING 提交后在事务外调 `PaymentApi.retryRefund`，失败恢复原 refund_status 并抛出；`AdminAftersaleService.retryRefund` 不再 @Transactional
 - 报表索引迁移 V202612219102（aftersale_order idx_updated）
 - 测试：app `AftersaleFlowIntegrationTest#labelBoughtWhileTheBuyerCancelsIsVoidedWithoutBlockingTheCancel`、`#policyReturnWithPrepaidLabelRefundsOnFirstScanAndRestocksOnInspection`（支付拒绝重试恢复状态）
 
 ## review 跟进 C 残余风险（2026-11-03，变更 iteration-4 #240–#242）
-- 面单购买占位：return_shipment `label_claim_token` / `label_claim_until`（V202612219601）。`ReturnFlow.ensureLabel` ①段条件更新抢占（`AftersaleMiscMapper.claimLabel`），没抢到返回当前行（无面单 = 生成中）；②失败、③回写后按令牌释放（`releaseLabelClaim`）；租约 sys_config `aftersale.label-claim-lease`（缺省 5 分钟），过期可接管，履约 / 渠道按幂等键先查已购
+- 面单购买占位：return_shipment `label_claim_token` / `label_claim_until`（V202612219601）。`ReturnLabels.ensureLabel` ①段条件更新抢占（`AftersaleMiscMapper.claimLabel`），没抢到返回当前行（无面单 = 生成中）；②失败、③回写后按令牌释放（`releaseLabelClaim`）；租约 sys_config `aftersale.label-claim-lease`（缺省 5 分钟），过期可接管，履约 / 渠道按幂等键先查已购
 - 重试退款卡单：aftersale_order `refund_retry_at` / `refund_retry_by`（idx_refund_retry）；`RefundFlow.retry` 占位时记录，调支付在 `outsideTx`；`aftersale.compensate` 追加 `RefundFlow.reconcileStuckRetries`（阈值 sys_config `aftersale.refund-retry-stuck`，缺省 10 分钟）：按 `PaymentApi.queryRefund` 对账推进成功 / 续期 / 置失败 / 补调 `retryRefund`
 - 测试：app `AftersaleFlowIntegrationTest#concurrentLabelRequestsBuyTheLabelOnlyOnce`、`#stuckRefundRetryIsReconciledByTheCompensationJob`；`AftersaleTestDoubles.Payment` 追加 `refundStates`（queryRefund）与 `crashRetryNext`
 
@@ -118,7 +118,7 @@
 
 ## 售后跟进 E27–E30（2026-11-11，变更 iteration-5 #710–#715，分支 fix/aftersale-followup）
 - E27 未收到货 / 丢件退运费：`domain/NotReceivedFreightRule`（原因 NOT_RECEIVED / PACKAGE_LOST；本单退完子单剩余 GOODS 才退运费余额）+ `application/NotReceivedFreight`（持子单运费锁、写 refund_freight_amount 与 seller_borne_freight；锁冲突不退并记内部日志）。`AftersaleFlow.approve` 的 freight 为 null 时按规则（INR 自动、丢件选择 / 超时默认退款、客服同意未填退运费）；`ReshipFlow.reshipToRefund` 同样套用；`RefundFlow.preview` freight 为 null 时取 `previewDefault`（试算与执行同一判定）
-- E28 面单失败：`ReturnFlow.recordLabelFailure`（原因取履约 details.reason，`LabelFailReason.retryable` 共用判定；非业务异常按 PROVIDER_ERROR）→ `domain/ReturnFollowUpRules.afterLabelFailure`（5 / 15 分钟退避，共 3 次）；最终失败 `markLabelFailed` 条件更新只成功一次 → 买家可见日志 RETURN_LABEL_FAILED + 转客服 RETURN_LABEL_FAILED；`aftersale.compensate` 追加 `ReturnFlow.retryDueLabels`；`ReturnShipmentView.labelIssue`（RETRYING / FAILED）；取面单失败返回 `AFTERSALE_RETURN_LABEL_FAILED`（variant retrying）
+- E28 面单失败：`ReturnLabels.recordLabelFailure`（原因取履约 details.reason，`LabelFailReason.retryable` 共用判定；非业务异常按 PROVIDER_ERROR）→ `domain/ReturnFollowUpRules.afterLabelFailure`（5 / 15 分钟退避，共 3 次）；最终失败 `markLabelFailed` 条件更新只成功一次 → 买家可见日志 RETURN_LABEL_FAILED + 转客服 RETURN_LABEL_FAILED；`aftersale.compensate` 追加 `ReturnFlow.retryDueLabels`；`ReturnShipmentView.labelIssue`（RETRYING / FAILED）；取面单失败返回 `AFTERSALE_RETURN_LABEL_FAILED`（variant retrying）
 - E29 在途超时：`AftersaleTimeoutService.scanOverdueReturns`（随 aftersale.timeout，idx_in_transit 游标翻页，不限售后单状态）→ `overdueReturn`（锁内复核、`markOverdueCase` 只转一次、RETURN_OVERDUE 日志、RETURN_IN_TRANSIT 工单，已退款的标题标明）；节点超时 IN_TRANSIT 共用同一标记
 - E30 轨迹异常：订阅 `ReturnShipmentException` → `ReturnFlow.onReturnException`（track_exception、买家可见 RETURN_EXCEPTION 日志；已退款立即转客服 RETURN_EXCEPTION，未退款的退回发件人转客服，其余只记录；`markExceptionCase` 只一次）
 - 迁移 V202612227001（return_shipment 跟进列与 idx_label_retry）；`AftersaleAction` 追加 RETURN_LABEL_FAILED / RETURN_EXCEPTION / RETURN_OVERDUE
