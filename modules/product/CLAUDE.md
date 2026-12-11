@@ -147,7 +147,7 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 规格：14-评价（全文）；隐私与合规 FTC 16 CFR 465 行；通知与统计 §2 ReviewInvitationDue。包：`product.api`（`CustomerReviewApi`、`CustomerReviewModerationApi`、`CustomerReviewError`，DTO 嵌套在接口内；类型名用 CustomerReview 前缀，避免与商品审核 product:review 混淆）、`product.{domain,application,infrastructure}.review`。
 - `domain.review`：`ReviewAutoModerator`（个人信息 / 链接广告 / 敏感词 / 无关内容 → PASS 或 SUSPECT，**入参不含星级**，自动审核不直接驳回）、`ReviewRules`（平均分 HALF_UP 一位小数、昵称脱敏、上传 key 归属、正文长度、资格读时判定）
 - `application.review`：`ReviewEligibilityListener`（OrderCompleted 实物子单的 GOODS 行、VoucherRedeemed 首次核销、FulfillmentSucceeded 凭证发放 → review_eligibility；实付为 0 记激励来源 FREE_PRODUCT）、`CustomerReviewService`（提交 = 同款更新原评价并写 review_revision、追评一次、删除、投票、举报、列表 / 汇总 / 我的评价、隐私导出、邀评退出）、`ReviewModerationService`（队列、列表、详情、人工审核、作者身份、商家回复、隐私删除）、`ReviewCore`（自动审核留痕、按款重算 review_stat 并发 ReviewPublished / ReviewRemoved、图片下线）、`ReviewMedia`（预签名上传、审核通过重新编码去 EXIF 转存 product/review/、删除）、`ReviewInvitationService` + `ReviewJobs`（worker：product.review-invite 每 15 分钟按子单发 ReviewInvitationDue；product.review-expire 每小时）、`ReviewInvitationTokens`（一键退出邀评的 HMAC 令牌）、`ReviewPrivacyHandler`（PrivacyRequestCreated：导出回执条数 / 删除匿名化，经 user 的 PrivacyTaskApi 回执）
-- `infrastructure.review`：`ReviewStore`（JdbcClient；状态迁移条件更新）、`ReviewImageProcessor`
+- `infrastructure.review`：`ReviewStore`（JdbcClient；评价、审核队列、图片、汇总；状态迁移条件更新）、`ReviewEligibilityStore`（资格与邀评）、`ReviewInteractionStore`（修改记录、审核记录、举报、投票、回复；iteration-5 #885 拆出）、`ReviewImageProcessor`
 - 待办 `ProductTodoCounts` 追加 CUSTOMER_REVIEW_PENDING
 - 表：review_eligibility、review、review_revision、review_media、review_reply、review_moderation、review_report、review_stat、review_helpful_vote、review_invite_optout（V202612223301）；参数 sys_config review.*（V202612223302）
 - 依赖追加 `user :: api`（隐私处理器回执与法律保留，#47 待用户确认）
@@ -227,7 +227,7 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 测试：`ListingMarkdownTest`（渲染结果本站解析器可解析、属性过滤）、`HtmlTest`、`ProductChainIntegrationTest#exportedProductImportsAsDraftSubmission`
 
 ## 全局 review 中优先级（变更 iteration-5 #856）
-- 评价列表“已编辑”一次查一页（`ReviewStore.revisedIds`）
+- 评价列表“已编辑”一次查一页（`ReviewInteractionStore.revisedIds`）
 - 搜索回查 `OfferInternalService.IndexBatch`：款、品牌名、属性（`ProductLibraryService.indexAttrs` / `ProductAttributeViews.indexAttrs`）批量取，类目、路径、前台类目每个类目一次；单个回查同一路径
 - 品牌 + 型号匹配一律 `ProductLibraryService.productsByModel`（id 游标每批 500 扫完，不再只看无序前 500 行），发品转换与提交匹配共用
 - 测试 `application/catalog/IndexBatchLookupTest`

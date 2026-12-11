@@ -4,7 +4,7 @@ import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.events.product.ReviewInvitationDue;
-import com.yuanyuan.product.infrastructure.review.ReviewStore.EligibilityRow;
+import com.yuanyuan.product.infrastructure.review.ReviewEligibilityStore.EligibilityRow;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -51,7 +51,7 @@ class ReviewInvitationService {
         Duration delay = c == null ? Duration.ofDays(3) : c.getDuration("review.invite-delay", Duration.ofDays(3));
         LocalDateTime now = core.now();
         int sent = 0;
-        for (String orderNo : core.store.inviteDueOrders(now.minus(delay), now, BATCH)) {
+        for (String orderNo : core.eligibilities.inviteDueOrders(now.minus(delay), now, BATCH)) {
             Boolean ok = tx.execute(st -> inviteOrder(orderNo));
             if (Boolean.TRUE.equals(ok)) {
                 sent++;
@@ -62,12 +62,12 @@ class ReviewInvitationService {
 
     boolean inviteOrder(String orderNo) {
         LocalDateTime now = core.now();
-        List<EligibilityRow> rows = core.store.eligibilitiesOfOrder(orderNo).stream()
+        List<EligibilityRow> rows = core.eligibilities.eligibilitiesOfOrder(orderNo).stream()
                 .filter(e -> "OPEN".equals(e.status())
                         && e.invitedAt() == null
                         && e.expiresAt().isAfter(now))
                 .toList();
-        if (rows.isEmpty() || core.store.markInvited(orderNo, now) == 0) {
+        if (rows.isEmpty() || core.eligibilities.markInvited(orderNo, now) == 0) {
             return false;
         }
         long userId = rows.get(0).userId();
@@ -98,12 +98,12 @@ class ReviewInvitationService {
         int total = 0;
         int n;
         do {
-            n = tx.execute(st -> core.store.expireEligibilities(core.now(), 500));
+            n = tx.execute(st -> core.eligibilities.expireEligibilities(core.now(), 500));
             total += n;
         } while (n == 500);
         int purged;
         do {
-            purged = tx.execute(st -> core.store.purgeExpired(core.now(), 500));
+            purged = tx.execute(st -> core.eligibilities.purgeExpired(core.now(), 500));
             total += purged;
         } while (purged >= 500);
         return total;

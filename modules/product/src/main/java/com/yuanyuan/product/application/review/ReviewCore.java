@@ -8,6 +8,8 @@ import com.yuanyuan.events.product.ReviewRemoved;
 import com.yuanyuan.product.application.ProductSupport;
 import com.yuanyuan.product.domain.review.ReviewAutoModerator;
 import com.yuanyuan.product.domain.review.ReviewRules;
+import com.yuanyuan.product.infrastructure.review.ReviewEligibilityStore;
+import com.yuanyuan.product.infrastructure.review.ReviewInteractionStore;
 import com.yuanyuan.product.infrastructure.review.ReviewStore;
 import com.yuanyuan.product.infrastructure.review.ReviewStore.MediaRow;
 import com.yuanyuan.product.infrastructure.review.ReviewStore.ReviewRow;
@@ -45,6 +47,8 @@ class ReviewCore {
 
     final ProductSupport s;
     final ReviewStore store;
+    final ReviewEligibilityStore eligibilities;
+    final ReviewInteractionStore interactions;
     final ReviewMedia media;
     private final ApplicationEventPublisher events;
     private final ObjectProvider<SysConfig> config;
@@ -52,11 +56,15 @@ class ReviewCore {
     ReviewCore(
             ProductSupport s,
             ReviewStore store,
+            ReviewEligibilityStore eligibilities,
+            ReviewInteractionStore interactions,
             ReviewMedia media,
             ApplicationEventPublisher events,
             ObjectProvider<SysConfig> config) {
         this.s = s;
         this.store = store;
+        this.eligibilities = eligibilities;
+        this.interactions = interactions;
         this.media = media;
         this.events = events;
         this.config = config;
@@ -100,7 +108,7 @@ class ReviewCore {
             }
         }
         ReviewAutoModerator.Outcome o = ReviewAutoModerator.moderate(content, extra);
-        store.insertModeration(
+        interactions.insertModeration(
                 s.nextId(),
                 reviewId,
                 "AUTO",

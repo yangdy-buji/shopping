@@ -5,14 +5,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
  * 评价子域持久化（review_* 表，迁移 V202612223301；迭代 5 切片 5B）。只被评价应用服务使用；状态迁移用条件更新（WHERE 当前状态 + version），
  * 影响 0 行由调用方按冲突处理。JSON 列读为文本（CAST AS CHAR）。
+ *
+ * <p>本类管评价、审核队列、图片与汇总；资格与邀评在 {@link ReviewEligibilityStore}，修改记录、审核记录、举报、投票、回复在
+ * {@link ReviewInteractionStore}（iteration-5 #885）。
  */
 @Repository
 public class ReviewStore {
@@ -24,22 +25,6 @@ public class ReviewStore {
     }
 
     // ---------------------------------------------------------------- 行
-
-    public record EligibilityRow(
-            long itemId,
-            String orderNo,
-            long userId,
-            long sellerId,
-            long productId,
-            long familyId,
-            long offerId,
-            String offerSnapshot,
-            String sourceEvent,
-            String incentiveSource,
-            LocalDateTime eligibleFrom,
-            LocalDateTime expiresAt,
-            String status,
-            LocalDateTime invitedAt) {}
 
     public record ReviewRow(
             long id,
@@ -69,20 +54,6 @@ public class ReviewStore {
     public record MediaRow(
             long id, long reviewId, String objectKey, String url, String status, int sort, LocalDateTime createdAt) {}
 
-    public record ReplyRow(long reviewId, long sellerId, String content, String status, LocalDateTime updatedAt) {}
-
-    public record RevisionRow(Integer rating, String content, long itemId, LocalDateTime createdAt) {}
-
-    public record ModerationRow(
-            String stage,
-            String result,
-            String ruleCodes,
-            String reasonCode,
-            Long operatorId,
-            LocalDateTime createdAt) {}
-
-    public record ReportRow(String reason, String status, LocalDateTime createdAt) {}
-
     public record StatRow(
             long familyId,
             int reviewCount,
@@ -99,124 +70,6 @@ public class ReviewStore {
             CAST(r.offer_snapshot AS CHAR) AS offer_snapshot, r.rating, r.content, r.has_media, r.family_id, r.incentivized,
             r.author_relation, r.author_name, r.status, r.reject_reason, r.helpful_count, r.version, r.created_at, r.published_at,
             r.updated_at""";
-
-    private static final String ELIG_COLS = """
-            item_id, order_no, user_id, seller_id, product_id, family_id, offer_id, CAST(offer_snapshot AS CHAR) AS offer_snapshot,
-            source_event, incentive_source, eligible_from, expires_at, status, invited_at""";
-
-    // ---------------------------------------------------------------- 资格
-
-    /** 撤销首次核销后收回资格：只删未评价的（变更 iteration-5 #325）。 */
-    public int deleteOpenEligibility(long itemId, String sourceEvent) {
-        return jdbc.sql(
-                        "DELETE FROM review_eligibility WHERE item_id = :id AND status = 'OPEN' AND source_event = :src")
-                .param("id", itemId)
-                .param("src", sourceEvent)
-                .update();
-    }
-
-    /** 已存在（同一订单行）返回 false。 */
-    public boolean insertEligibility(EligibilityRow e, LocalDateTime now) {
-        try {
-            return jdbc.sql("""
-                            INSERT INTO review_eligibility (item_id, order_no, user_id, seller_id, product_id, family_id, offer_id,
-                              offer_snapshot, source_event, incentive_source, eligible_from, expires_at, status, created_at, updated_at)
-                            VALUES (:item, :order, :user, :seller, :product, :family, :offer, :snap, :src, :inc, :from, :exp, 'OPEN',
-                              :now, :now)""")
-                            .param("item", e.itemId())
-                            .param("order", e.orderNo())
-                            .param("user", e.userId())
-                            .param("seller", e.sellerId())
-                            .param("product", e.productId())
-                            .param("family", e.familyId())
-                            .param("offer", e.offerId())
-                            .param("snap", e.offerSnapshot())
-                            .param("src", e.sourceEvent())
-                            .param("inc", e.incentiveSource())
-                            .param("from", e.eligibleFrom())
-                            .param("exp", e.expiresAt())
-                            .param("now", now)
-                            .update()
-                    > 0;
-        } catch (DuplicateKeyException dup) {
-            return false;
-        }
-    }
-
-    public Optional<EligibilityRow> eligibility(long itemId, boolean forUpdate) {
-        return jdbc.sql("SELECT " + ELIG_COLS + " FROM review_eligibility WHERE item_id = :id"
-                        + (forUpdate ? " FOR UPDATE" : ""))
-                .param("id", itemId)
-                .query(EligibilityRow.class)
-                .optional();
-    }
-
-    public List<EligibilityRow> eligibilitiesOf(long userId, LocalDateTime now) {
-        return jdbc.sql("SELECT " + ELIG_COLS
-                        + " FROM review_eligibility WHERE user_id = :u AND status <> 'EXPIRED' AND expires_at > :now"
-                        + " ORDER BY eligible_from DESC LIMIT 200")
-                .param("u", userId)
-                .param("now", now)
-                .query(EligibilityRow.class)
-                .list();
-    }
-
-    public void setEligibilityStatus(long itemId, String status, LocalDateTime now) {
-        jdbc.sql(
-                        "UPDATE review_eligibility SET status = :s, updated_at = :now WHERE item_id = :id AND status <> 'EXPIRED'")
-                .param("s", status)
-                .param("now", now)
-                .param("id", itemId)
-                .update();
-    }
-
-    public int expireEligibilities(LocalDateTime now, int limit) {
-        return jdbc.sql("""
-                        UPDATE review_eligibility SET status = 'EXPIRED', updated_at = :now
-                         WHERE status IN ('OPEN', 'REVIEWED') AND expires_at <= :now LIMIT :lim""").param("now", now).param("lim", limit).update();
-    }
-
-    /** 留存清理：过期满 30 天的资格行、处理完满 2 年的举报（data_inventory 口径）。返回删除行数。 */
-    public int purgeExpired(LocalDateTime now, int limit) {
-        int n = jdbc.sql("DELETE FROM review_eligibility WHERE status = 'EXPIRED' AND expires_at < :cut LIMIT :lim")
-                .param("cut", now.minusDays(30))
-                .param("lim", limit)
-                .update();
-        n += jdbc.sql("DELETE FROM review_report WHERE status <> 'OPEN' AND updated_at < :cut LIMIT :lim")
-                .param("cut", now.minusYears(2))
-                .param("lim", limit)
-                .update();
-        return n;
-    }
-
-    /** 邀评候选：可评价、未邀请、已到邀请时点、未过期（按子单）。 */
-    public List<String> inviteDueOrders(LocalDateTime dueBefore, LocalDateTime now, int limit) {
-        return jdbc.sql("""
-                        SELECT DISTINCT order_no FROM review_eligibility
-                         WHERE status = 'OPEN' AND invited_at IS NULL AND eligible_from <= :due AND expires_at > :now
-                         LIMIT :lim""")
-                .param("due", dueBefore)
-                .param("now", now)
-                .param("lim", limit)
-                .query(String.class)
-                .list();
-    }
-
-    public List<EligibilityRow> eligibilitiesOfOrder(String orderNo) {
-        return jdbc.sql("SELECT " + ELIG_COLS + " FROM review_eligibility WHERE order_no = :o ORDER BY item_id")
-                .param("o", orderNo)
-                .query(EligibilityRow.class)
-                .list();
-    }
-
-    /** 整单写 invited_at（只写尚未邀请的行，返回影响行数；为 0 表示并发的另一实例已处理）。 */
-    public int markInvited(String orderNo, LocalDateTime now) {
-        return jdbc.sql(
-                        "UPDATE review_eligibility SET invited_at = :now, updated_at = :now WHERE order_no = :o AND invited_at IS NULL")
-                .param("now", now)
-                .param("o", orderNo)
-                .update();
-    }
 
     // ---------------------------------------------------------------- 评价
 
@@ -507,183 +360,6 @@ public class ReviewStore {
                 .list();
     }
 
-    // ---------------------------------------------------------------- 历史、审核记录、举报、投票、回复
-
-    public void insertRevision(long id, long reviewId, Integer rating, String content, long itemId, LocalDateTime now) {
-        jdbc.sql("""
-                        INSERT INTO review_revision (id, review_id, rating, content, item_id, created_at)
-                        VALUES (:id, :r, :rating, :content, :item, :now)""")
-                .param("id", id)
-                .param("r", reviewId)
-                .param("rating", rating)
-                .param("content", content)
-                .param("item", itemId)
-                .param("now", now)
-                .update();
-    }
-
-    public List<RevisionRow> revisions(long reviewId) {
-        return jdbc.sql(
-                        "SELECT rating, content, item_id, created_at FROM review_revision WHERE review_id = :r ORDER BY created_at DESC, id DESC")
-                .param("r", reviewId)
-                .query(RevisionRow.class)
-                .list();
-    }
-
-    /** 有编辑历史的评价 id（列表页一次查一页，全局 review，变更 iteration-5 #856）。 */
-    public Set<Long> revisedIds(List<Long> reviewIds) {
-        if (reviewIds.isEmpty()) {
-            return Set.of();
-        }
-        return Set.copyOf(jdbc.sql("SELECT DISTINCT review_id FROM review_revision WHERE review_id IN (:ids)")
-                .param("ids", reviewIds)
-                .query(Long.class)
-                .list());
-    }
-
-    public int deleteRevisions(long reviewId) {
-        return jdbc.sql("DELETE FROM review_revision WHERE review_id = :r")
-                .param("r", reviewId)
-                .update();
-    }
-
-    public void insertModeration(
-            long id,
-            long reviewId,
-            String stage,
-            String result,
-            String ruleCodesJson,
-            String ruleVersion,
-            String reasonCode,
-            Long operatorId,
-            LocalDateTime now) {
-        jdbc.sql("""
-                        INSERT INTO review_moderation (id, review_id, stage, result, rule_codes, rule_version, reason_code, operator_id,
-                          created_at) VALUES (:id, :r, :stage, :result, :codes, :ver, :reason, :op, :now)""")
-                .param("id", id)
-                .param("r", reviewId)
-                .param("stage", stage)
-                .param("result", result)
-                .param("codes", ruleCodesJson)
-                .param("ver", ruleVersion)
-                .param("reason", reasonCode)
-                .param("op", operatorId)
-                .param("now", now)
-                .update();
-    }
-
-    public List<ModerationRow> moderations(long reviewId) {
-        return jdbc.sql("""
-                        SELECT stage, result, CAST(rule_codes AS CHAR) AS rule_codes, reason_code, operator_id, created_at
-                          FROM review_moderation WHERE review_id = :r ORDER BY created_at DESC, id DESC""").param("r", reviewId).query(ModerationRow.class).list();
-    }
-
-    public Optional<String> latestAutoRuleCodes(long reviewId) {
-        return jdbc.sql("""
-                        SELECT CAST(rule_codes AS CHAR) FROM review_moderation WHERE review_id = :r AND stage = 'AUTO'
-                         ORDER BY created_at DESC, id DESC LIMIT 1""").param("r", reviewId).query(String.class).optional();
-    }
-
-    public boolean insertReport(long id, long reviewId, long reporterId, String reason, LocalDateTime now) {
-        try {
-            return jdbc.sql("""
-                            INSERT INTO review_report (id, review_id, reporter_id, reason, status, created_at, updated_at)
-                            VALUES (:id, :r, :u, :reason, 'OPEN', :now, :now)""")
-                            .param("id", id)
-                            .param("r", reviewId)
-                            .param("u", reporterId)
-                            .param("reason", reason)
-                            .param("now", now)
-                            .update()
-                    > 0;
-        } catch (DuplicateKeyException dup) {
-            return false;
-        }
-    }
-
-    public int countOpenReports(long reviewId) {
-        return jdbc.sql("SELECT COUNT(*) FROM review_report WHERE review_id = :r AND status = 'OPEN'")
-                .param("r", reviewId)
-                .query(Integer.class)
-                .single();
-    }
-
-    public List<ReportRow> reports(long reviewId) {
-        return jdbc.sql(
-                        "SELECT reason, status, created_at FROM review_report WHERE review_id = :r ORDER BY created_at DESC")
-                .param("r", reviewId)
-                .query(ReportRow.class)
-                .list();
-    }
-
-    public int closeReports(long reviewId, String status, LocalDateTime now) {
-        return jdbc.sql(
-                        "UPDATE review_report SET status = :s, updated_at = :now WHERE review_id = :r AND status = 'OPEN'")
-                .param("s", status)
-                .param("now", now)
-                .param("r", reviewId)
-                .update();
-    }
-
-    public int deleteReportsBy(long reporterId) {
-        return jdbc.sql("DELETE FROM review_report WHERE reporter_id = :u")
-                .param("u", reporterId)
-                .update();
-    }
-
-    /** 首次投票返回 true（并累加 helpful_count）。 */
-    public boolean vote(long reviewId, long userId, LocalDateTime now) {
-        try {
-            jdbc.sql("INSERT INTO review_helpful_vote (review_id, user_id, created_at) VALUES (:r, :u, :now)")
-                    .param("r", reviewId)
-                    .param("u", userId)
-                    .param("now", now)
-                    .update();
-        } catch (DuplicateKeyException dup) {
-            return false;
-        }
-        jdbc.sql("UPDATE review SET helpful_count = helpful_count + 1 WHERE id = :r")
-                .param("r", reviewId)
-                .update();
-        return true;
-    }
-
-    /** 隐私删除投票：被投评价的计数同步减回。 */
-    public int deleteVotesBy(long userId) {
-        jdbc.sql("""
-                        UPDATE review r JOIN review_helpful_vote v ON v.review_id = r.id
-                           SET r.helpful_count = GREATEST(r.helpful_count - 1, 0) WHERE v.user_id = :u""").param("u", userId).update();
-        return jdbc.sql("DELETE FROM review_helpful_vote WHERE user_id = :u")
-                .param("u", userId)
-                .update();
-    }
-
-    public void upsertReply(long id, long reviewId, long sellerId, long operatorId, String content, LocalDateTime now) {
-        jdbc.sql("""
-                        INSERT INTO review_reply (id, review_id, seller_id, operator_id, content, status, created_at, updated_at)
-                        VALUES (:id, :r, :seller, :op, :content, 'PUBLISHED', :now, :now)
-                        ON DUPLICATE KEY UPDATE operator_id = VALUES(operator_id), content = VALUES(content), status = 'PUBLISHED',
-                          updated_at = VALUES(updated_at)""")
-                .param("id", id)
-                .param("r", reviewId)
-                .param("seller", sellerId)
-                .param("op", operatorId)
-                .param("content", content)
-                .param("now", now)
-                .update();
-    }
-
-    public List<ReplyRow> replies(List<Long> reviewIds) {
-        if (reviewIds.isEmpty()) {
-            return List.of();
-        }
-        return jdbc.sql(
-                        "SELECT review_id, seller_id, content, status, updated_at FROM review_reply WHERE review_id IN (:ids) AND status = 'PUBLISHED'")
-                .param("ids", reviewIds)
-                .query(ReplyRow.class)
-                .list();
-    }
-
     // ---------------------------------------------------------------- 图片
 
     public void insertMedia(long id, long reviewId, String objectKey, int sort, LocalDateTime now) {
@@ -773,20 +449,7 @@ public class ReviewStore {
                                star_5 AS star5, media_count FROM review_stat WHERE family_id IN (:ids)""").param("ids", familyIds).query(StatRow.class).list());
     }
 
-    // ---------------------------------------------------------------- 邀评退出、产品查询、隐私
-
-    /** 历史行的隐私删除（退出状态已迁入通知模块，本表不再写入，变更 iteration-5 #157）。 */
-    public int deleteOptOut(long userId) {
-        return jdbc.sql("DELETE FROM review_invite_optout WHERE user_id = :u")
-                .param("u", userId)
-                .update();
-    }
-
-    public int deleteEligibilities(long userId) {
-        return jdbc.sql("DELETE FROM review_eligibility WHERE user_id = :u")
-                .param("u", userId)
-                .update();
-    }
+    // ---------------------------------------------------------------- 产品查询
 
     /** 产品（本模块表）：款、类型、标题、规格、主图。 */
     public record ProductFacts(
