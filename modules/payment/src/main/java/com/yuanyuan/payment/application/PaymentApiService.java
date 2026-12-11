@@ -25,11 +25,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-/** PaymentApi 实现（支付“服务接口”）：收银台委托 CheckoutPaymentService，关单委托 PayCloseService，退款委托 RefundEngine。 */
+/** PaymentApi 实现（支付“服务接口”）：收银台委托 CheckoutPaymentService（发起与零元单）、PaymentMethodPreparer（准备）、PaymentConfirmer（确认），关单委托 PayCloseService，退款委托 RefundEngine。 */
 @Service
 class PaymentApiService implements PaymentApi {
 
     private final CheckoutPaymentService checkout;
+    private final PaymentMethodPreparer preparer;
+    private final PaymentConfirmer confirmer;
     private final PayCloseService close;
     private final RefundEngine refunds;
     private final PaySupport s;
@@ -47,6 +49,8 @@ class PaymentApiService implements PaymentApi {
 
     PaymentApiService(
             CheckoutPaymentService checkout,
+            PaymentMethodPreparer preparer,
+            PaymentConfirmer confirmer,
             PayCloseService close,
             RefundEngine refunds,
             PaySupport s,
@@ -62,6 +66,8 @@ class PaymentApiService implements PaymentApi {
         this.router = router;
         this.channels = channels;
         this.checkout = checkout;
+        this.preparer = preparer;
+        this.confirmer = confirmer;
         this.close = close;
         this.refunds = refunds;
         this.s = s;
@@ -82,7 +88,7 @@ class PaymentApiService implements PaymentApi {
 
     @Override
     public WalletOrderStartView createWalletOrder(CreateWalletOrderCommand cmd) {
-        return checkout.createWalletOrder(cmd);
+        return preparer.createWalletOrder(cmd);
     }
 
     @Override
@@ -103,12 +109,12 @@ class PaymentApiService implements PaymentApi {
 
     @Override
     public PaymentMethodPreviewView preparePaymentMethod(PreparePaymentMethodCommand cmd) {
-        return checkout.prepare(cmd);
+        return preparer.prepare(cmd);
     }
 
     @Override
     public PaymentConfirmView confirmPayment(ConfirmPaymentCommand cmd) {
-        return checkout.confirm(cmd);
+        return confirmer.confirm(cmd);
     }
 
     @Override
