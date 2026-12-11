@@ -55,39 +55,55 @@ class ZeroPayOrderTest {
     final SysConfig config = mock(SysConfig.class);
     final com.yuanyuan.trade.application.order.OrderBizCodeService bizCodes =
             mock(com.yuanyuan.trade.application.order.OrderBizCodeService.class);
-    CheckoutApplicationService service;
+    CheckoutPayments service;
+    CheckoutApplicationService submitter;
+    SubmitResultQuery results;
 
     @BeforeEach
     void setUp() {
         PlatformTransactionManager tm = mock(PlatformTransactionManager.class);
         when(tm.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         AtomicLong ids = new AtomicLong(1);
-        service = new CheckoutApplicationService(
-                mock(CheckoutStore.class),
-                mock(CheckoutCalculator.class),
-                mock(OrderPlacementService.class),
-                orders,
-                sql,
+        CheckoutStore store = mock(CheckoutStore.class);
+        OrderLines orderLines = orders;
+        TradeSqlMapper tradeSql = sql;
+        PayTokenSigner signer = PayTokenSigner.fromHmacKey("t".repeat(32).getBytes(StandardCharsets.UTF_8));
+        TransactionTemplate template = new TransactionTemplate(tm);
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        service = new CheckoutPayments(
+                store,
+                tradeSql,
                 payment,
                 risk,
-                promotion,
-                limits,
-                PayTokenSigner.fromHmacKey("t".repeat(32).getBytes(StandardCharsets.UTF_8)),
+                signer,
+                template,
+                clock,
+                bizCodes,
+                new CheckoutPaymentRisk(orderLines, tradeSql, risk, promotion, limits, signer, template, clock));
+        results = new SubmitResultQuery(store, orderLines, tradeSql, payment, clock, service);
+        submitter = new CheckoutApplicationService(
+                store,
+                mock(CheckoutCalculator.class),
+                mock(OrderPlacementService.class),
+                orderLines,
+                tradeSql,
+                risk,
                 ids::incrementAndGet,
                 e -> {},
-                new TransactionTemplate(tm),
-                Clock.fixed(NOW, ZoneOffset.UTC),
+                template,
+                clock,
                 mock(com.yuanyuan.config.api.ExtDefinitionQueryApi.class),
                 mock(com.yuanyuan.spi.runtime.ext.ExtensionExecutor.class),
                 config,
-                bizCodes);
+                service,
+                results);
         when(risk.challengeConfig()).thenReturn(new RiskApi.ChallengeConfig(null, null));
         when(config.getInt(eq(CheckoutApplicationService.ZERO_PAY_DAILY_LIMIT), anyInt()))
                 .thenAnswer(a -> a.getArgument(1));
     }
 
-    private static CheckoutApplicationService.PayRequest request(String amount, boolean withCard) {
-        return new CheckoutApplicationService.PayRequest(
+    private static CheckoutPayments.PayRequest request(String amount, boolean withCard) {
+        return new CheckoutPayments.PayRequest(
                 "P1",
                 List.of("O1"),
                 Money.usd(amount),
@@ -193,9 +209,9 @@ class ZeroPayOrderTest {
     @Test
     void dailyLimitCountsSinceStartOfLosAngelesBusinessDay() {
         when(sql.countZeroPayOrdersSince(eq(7L), any())).thenReturn(2);
-        assertThat(service.zeroPayLimitReached(7L)).isFalse();
+        assertThat(submitter.zeroPayLimitReached(7L)).isFalse();
         when(sql.countZeroPayOrdersSince(eq(7L), any())).thenReturn(3);
-        assertThat(service.zeroPayLimitReached(7L)).isTrue();
+        assertThat(submitter.zeroPayLimitReached(7L)).isTrue();
         ArgumentCaptor<LocalDateTime> since = ArgumentCaptor.forClass(LocalDateTime.class);
         verify(sql, org.mockito.Mockito.atLeastOnce()).countZeroPayOrdersSince(eq(7L), since.capture());
         // 洛杉矶 11-14 00:00（PST）= UTC 08:00
@@ -207,7 +223,7 @@ class ZeroPayOrderTest {
         when(config.getInt(eq(CheckoutApplicationService.ZERO_PAY_DAILY_LIMIT), anyInt()))
                 .thenReturn(0);
         when(sql.countZeroPayOrdersSince(anyLong(), any())).thenReturn(100);
-        assertThat(service.zeroPayLimitReached(7L)).isFalse();
+        assertThat(submitter.zeroPayLimitReached(7L)).isFalse();
     }
 
     @Test
@@ -233,8 +249,8 @@ class ZeroPayOrderTest {
                         NOW.plusSeconds(900),
                         List.of()));
 
-        assertThat(service.replay(p).paymentStatus()).isEqualTo("SUCCEEDED");
+        assertThat(results.replay(p).paymentStatus()).isEqualTo("SUCCEEDED");
         p.payStatus = "PAID";
-        assertThat(service.replay(p).paymentStatus()).isEqualTo("SUCCEEDED");
+        assertThat(results.replay(p).paymentStatus()).isEqualTo("SUCCEEDED");
     }
 }

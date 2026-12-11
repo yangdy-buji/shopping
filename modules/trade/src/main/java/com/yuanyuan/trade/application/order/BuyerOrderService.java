@@ -18,7 +18,7 @@ import com.yuanyuan.trade.api.OrderDetailView;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.api.Viewer;
-import com.yuanyuan.trade.application.checkout.CheckoutApplicationService;
+import com.yuanyuan.trade.application.checkout.CheckoutPayments;
 import com.yuanyuan.trade.domain.DefaultOrderActionPolicy;
 import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
@@ -46,7 +46,7 @@ class BuyerOrderService implements BuyerOrderApi {
     private final OrderViews views;
     private final OrderActionPolicy policy;
     private final OrderCloseService closer;
-    private final CheckoutApplicationService checkout;
+    private final CheckoutPayments checkout;
     private final OrderCancelService cancels;
     private final com.yuanyuan.trade.application.address.AddressChangeService addresses;
     private final RebuyReceiptService rebuyReceipts;
@@ -59,7 +59,7 @@ class BuyerOrderService implements BuyerOrderApi {
             OrderViews views,
             OrderActionPolicy policy,
             OrderCloseService closer,
-            CheckoutApplicationService checkout,
+            CheckoutPayments checkout,
             OrderCancelService cancels,
             com.yuanyuan.trade.application.address.AddressChangeService addresses,
             RebuyReceiptService rebuyReceipts,
@@ -220,7 +220,7 @@ class BuyerOrderService implements BuyerOrderApi {
         String requestId = cmd.requestId() == null || cmd.requestId().isBlank()
                 ? cmd.parentOrderNo() + ":repay:" + java.util.UUID.randomUUID()
                 : cmd.parentOrderNo() + ":repay:" + cmd.requestId();
-        return checkout.pay(new CheckoutApplicationService.PayRequest(
+        return checkout.pay(new CheckoutPayments.PayRequest(
                 cmd.parentOrderNo(),
                 orderNos,
                 v.amount(),

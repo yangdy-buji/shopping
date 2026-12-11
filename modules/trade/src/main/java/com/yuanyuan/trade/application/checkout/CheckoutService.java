@@ -32,7 +32,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * 结算会话（交易“服务接口”CheckoutApi；专题“结算页与购物车组件化协议”§3–§4）：createSession / getSession / applyActions；
- * 提交与付款风控、提交结果查询由 {@link CheckoutApplicationService} 编排。会话只存买家选择，每次计算按 CONFIRM 模式重算并签发新的 submitToken。
+ * 提交与付款风控、提交结果查询由 {@link CheckoutApplicationService}、{@link CheckoutPayments} 等编排。会话只存买家选择，每次计算按 CONFIRM 模式重算并签发新的 submitToken。
  *
  * <p>链路位置：购物车 → <b>结算会话（本类）</b> → 计价管线（CheckoutCalculator → PricingService，CONFIRM）→ 下单
  * （CheckoutApplicationService → OrderPlacementService，SUBMIT）→ 支付。
@@ -57,6 +57,9 @@ class CheckoutService implements CheckoutApi {
     private final CheckoutCalculator calculator;
     private final CartStores carts;
     private final CheckoutApplicationService submitter;
+    private final CheckoutPayments payments;
+    private final CheckoutPaymentRisk paymentRisk;
+    private final SubmitResultQuery results;
     private final RebuyReceiptService rebuys;
     private final StringRedisTemplate redis;
     private final Clock clock;
@@ -68,6 +71,9 @@ class CheckoutService implements CheckoutApi {
             CheckoutCalculator calculator,
             CartStores carts,
             CheckoutApplicationService submitter,
+            CheckoutPayments payments,
+            CheckoutPaymentRisk paymentRisk,
+            SubmitResultQuery results,
             RebuyReceiptService rebuys,
             StringRedisTemplate redis,
             Clock clock,
@@ -78,6 +84,9 @@ class CheckoutService implements CheckoutApi {
         this.calculator = calculator;
         this.carts = carts;
         this.submitter = submitter;
+        this.payments = payments;
+        this.paymentRisk = paymentRisk;
+        this.results = results;
         this.rebuys = rebuys;
         this.redis = redis;
         this.clock = clock;
@@ -450,7 +459,8 @@ class CheckoutService implements CheckoutApi {
         }
     }
 
-    // ---------------------------------------------------------------- 提交（编排在 CheckoutApplicationService）
+    // ---------------------------------------------------------------- 提交（编排在 CheckoutApplicationService，支付在
+    // CheckoutPayments）
 
     @Override
     public SubmitOrderView submit(SubmitOrderCommand cmd) {
@@ -459,16 +469,16 @@ class CheckoutService implements CheckoutApi {
 
     @Override
     public RiskTicketView checkPaymentRisk(CheckPaymentRiskCommand cmd) {
-        return submitter.checkPaymentRisk(cmd);
+        return paymentRisk.checkPaymentRisk(cmd);
     }
 
     @Override
     public SubmitResultView getSubmitResult(long userId, String submitToken) {
-        return submitter.getSubmitResult(userId, submitToken);
+        return results.getSubmitResult(userId, submitToken);
     }
 
     @Override
     public WalletOrderView createPayPalOrder(long userId, String sid, String submitToken) {
-        return submitter.createPayPalOrder(owned(userId, sid), submitToken);
+        return payments.createPayPalOrder(owned(userId, sid), submitToken);
     }
 }

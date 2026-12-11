@@ -11,14 +11,12 @@ class PayPalMethodTest {
 
     @Test
     void methodAndIdentityType() {
-        assertThat(CheckoutApplicationService.methodOf("PAYPAL")).isEqualTo(PaymentMethodType.PAYPAL);
-        assertThat(CheckoutApplicationService.methodOf("paypal")).isEqualTo(PaymentMethodType.PAYPAL);
-        assertThat(CheckoutApplicationService.methodOf("APPLE_PAY")).isEqualTo(PaymentMethodType.CARD);
-        assertThat(CheckoutApplicationService.methodOf(null)).isEqualTo(PaymentMethodType.CARD);
-        assertThat(CheckoutApplicationService.identityType(PaymentMethodType.PAYPAL))
-                .isEqualTo("PAYPAL");
-        assertThat(CheckoutApplicationService.identityType(PaymentMethodType.CARD))
-                .isEqualTo("CARD");
+        assertThat(CheckoutPayments.methodOf("PAYPAL")).isEqualTo(PaymentMethodType.PAYPAL);
+        assertThat(CheckoutPayments.methodOf("paypal")).isEqualTo(PaymentMethodType.PAYPAL);
+        assertThat(CheckoutPayments.methodOf("APPLE_PAY")).isEqualTo(PaymentMethodType.CARD);
+        assertThat(CheckoutPayments.methodOf(null)).isEqualTo(PaymentMethodType.CARD);
+        assertThat(CheckoutPayments.identityType(PaymentMethodType.PAYPAL)).isEqualTo("PAYPAL");
+        assertThat(CheckoutPayments.identityType(PaymentMethodType.CARD)).isEqualTo("CARD");
         // 旧构造器默认 CARD（源码兼容）
         assertThat(new CheckPaymentRiskCommand(1L, "P", "T", "h", "ip", "s", "d").paymentIdentityType())
                 .isEqualTo("CARD");

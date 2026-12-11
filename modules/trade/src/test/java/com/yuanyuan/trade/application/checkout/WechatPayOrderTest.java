@@ -26,7 +26,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -51,32 +50,28 @@ class WechatPayOrderTest {
     final SysConfig config = mock(SysConfig.class);
     final com.yuanyuan.trade.application.order.OrderBizCodeService bizCodes =
             mock(com.yuanyuan.trade.application.order.OrderBizCodeService.class);
-    CheckoutApplicationService service;
+    CheckoutPayments service;
 
     @BeforeEach
     void setUp() {
         PlatformTransactionManager tm = mock(PlatformTransactionManager.class);
         when(tm.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        AtomicLong ids = new AtomicLong(1);
-        service = new CheckoutApplicationService(
-                mock(CheckoutStore.class),
-                mock(CheckoutCalculator.class),
-                mock(OrderPlacementService.class),
-                orders,
-                sql,
+        CheckoutStore store = mock(CheckoutStore.class);
+        OrderLines orderLines = orders;
+        TradeSqlMapper tradeSql = sql;
+        PayTokenSigner signer = PayTokenSigner.fromHmacKey("t".repeat(32).getBytes(StandardCharsets.UTF_8));
+        TransactionTemplate template = new TransactionTemplate(tm);
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        service = new CheckoutPayments(
+                store,
+                tradeSql,
                 payment,
                 risk,
-                promotion,
-                limits,
-                PayTokenSigner.fromHmacKey("t".repeat(32).getBytes(StandardCharsets.UTF_8)),
-                ids::incrementAndGet,
-                e -> {},
-                new TransactionTemplate(tm),
-                Clock.fixed(NOW, ZoneOffset.UTC),
-                mock(com.yuanyuan.config.api.ExtDefinitionQueryApi.class),
-                mock(com.yuanyuan.spi.runtime.ext.ExtensionExecutor.class),
-                config,
-                bizCodes);
+                signer,
+                template,
+                clock,
+                bizCodes,
+                new CheckoutPaymentRisk(orderLines, tradeSql, risk, promotion, limits, signer, template, clock));
         when(risk.challengeConfig()).thenReturn(new RiskApi.ChallengeConfig(null, null));
         when(config.getInt(eq(CheckoutApplicationService.ZERO_PAY_DAILY_LIMIT), anyInt()))
                 .thenAnswer(a -> a.getArgument(1));
@@ -84,8 +79,8 @@ class WechatPayOrderTest {
 
     static final java.util.Currency CNY = java.util.Currency.getInstance("CNY");
 
-    private static CheckoutApplicationService.PayRequest request(String openid, String client) {
-        return new CheckoutApplicationService.PayRequest(
+    private static CheckoutPayments.PayRequest request(String openid, String client) {
+        return new CheckoutPayments.PayRequest(
                 "P1",
                 List.of("O1"),
                 Money.of("88.00", CNY),
@@ -186,15 +181,12 @@ class WechatPayOrderTest {
 
     @Test
     void methodOfOnlyAddsWechatAndAlipay() {
-        assertThat(CheckoutApplicationService.methodOf("WECHAT_PAY"))
+        assertThat(CheckoutPayments.methodOf("WECHAT_PAY"))
                 .isEqualTo(com.yuanyuan.payment.api.PaymentMethodType.WECHAT_PAY);
-        assertThat(CheckoutApplicationService.methodOf("alipay"))
-                .isEqualTo(com.yuanyuan.payment.api.PaymentMethodType.ALIPAY);
-        assertThat(CheckoutApplicationService.methodOf("PAYPAL"))
-                .isEqualTo(com.yuanyuan.payment.api.PaymentMethodType.PAYPAL);
+        assertThat(CheckoutPayments.methodOf("alipay")).isEqualTo(com.yuanyuan.payment.api.PaymentMethodType.ALIPAY);
+        assertThat(CheckoutPayments.methodOf("PAYPAL")).isEqualTo(com.yuanyuan.payment.api.PaymentMethodType.PAYPAL);
         for (String wallet : List.of("APPLE_PAY", "GOOGLE_PAY", "CARD")) {
-            assertThat(CheckoutApplicationService.methodOf(wallet))
-                    .isEqualTo(com.yuanyuan.payment.api.PaymentMethodType.CARD);
+            assertThat(CheckoutPayments.methodOf(wallet)).isEqualTo(com.yuanyuan.payment.api.PaymentMethodType.CARD);
         }
     }
 

@@ -5,43 +5,24 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
-import com.yuanyuan.common.log.BizLogContext;
-import com.yuanyuan.common.paytoken.PayTokenSigner;
-import com.yuanyuan.common.paytoken.PayableToken;
-import com.yuanyuan.common.paytoken.PayerType;
-import com.yuanyuan.common.paytoken.RiskTicket;
-import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.trade.SubmitAborted;
-import com.yuanyuan.payment.api.PaymentApi;
-import com.yuanyuan.payment.api.PaymentMethodType;
-import com.yuanyuan.payment.api.TxnStatus;
 import com.yuanyuan.pricing.core.PriceSnapshot;
 import com.yuanyuan.pricing.core.PriceWarning;
 import com.yuanyuan.pricing.core.PricingMode;
-import com.yuanyuan.promotion.api.PromotionCalcApi;
 import com.yuanyuan.trade.api.CheckoutApi;
-import com.yuanyuan.trade.api.CheckoutApi.CheckPaymentRiskCommand;
-import com.yuanyuan.trade.api.CheckoutApi.RiskTicketView;
 import com.yuanyuan.trade.api.CheckoutApi.SubmitOrderCommand;
 import com.yuanyuan.trade.api.CheckoutApi.SubmitOrderView;
-import com.yuanyuan.trade.api.CheckoutApi.SubmitResultView;
 import com.yuanyuan.trade.api.TradeError;
-import com.yuanyuan.trade.application.limit.PurchaseLimitService;
-import com.yuanyuan.trade.application.order.OrderBizCodeService;
 import com.yuanyuan.trade.application.order.OrderLines;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.CheckoutSnapshot;
-import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradeKeys;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
-import com.yuanyuan.trade.infrastructure.TradeJson;
 import com.yuanyuan.trade.infrastructure.TradeSqlMapper;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.UserError;
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
@@ -54,7 +35,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.core.type.TypeReference;
 
 /**
  * “下单即支付”编排（交易“提交订单 submit”“下单即支付”；专题“结算页与购物车组件化协议”§4.5、“废单与资源补偿”）。本方法不在事务内：
@@ -64,17 +44,17 @@ import tools.jackson.core.type.TypeReference;
  *   <li>SUBMIT 模式重算并与快照、expectedPayAmount 比对：不一致返回 TRADE_PRICE_CHANGED（details.latest = 最新结果与新 submitToken，会话保留）；
  *       阻断类警告返回 TRADE_SUBMIT_BLOCKED</li>
  *   <li>{@link OrderPlacementService#place} 同一本地事务预占资源并落单（失败整体回滚、记废单并发 SubmitAborted）</li>
- *   <li>事务提交后：签发 PayableToken → 支付 startPayment → preparePaymentMethod → 本服务 checkPaymentRisk 签发 RiskTicket → confirmPayment
+ *   <li>事务提交后交 {@link CheckoutPayments}：签发 PayableToken → 支付 startPayment → preparePaymentMethod → {@link CheckoutPaymentRisk} 签发 RiskTicket → confirmPayment
  *       （按 PaymentApi 契约的顺序，变更 #87）；支付失败不影响订单，订单停在待支付，可在 pay_deadline 前重新支付</li>
  * </ol>
  *
  * <p>链路位置：购物车 → 结算会话（CheckoutService）→ 计价管线 → <b>下单（本类编排 + OrderPlacementService 落单）→ 支付</b>。
  *
- * <p>事务边界：只有落单（place）与废单记录（abort）、支付单号回写、风控身份回写各自是独立的短事务；SUBMIT 重算、外部支付调用都在事务外，
+ * <p>事务边界：只有落单（place）与废单记录（abort）、支付单号回写、风控身份回写（后两者在支付类里）各自是独立的短事务；SUBMIT 重算、外部支付调用都在事务外，
  * 避免长事务持有库存行锁。落单事务提交之后才调支付——“先收钱再发货”由支付成功事件推进订单（OrderPaymentListener）保证，
  * 支付中途失败只是订单停在待支付，到期由超时关单释放资源（专题 10 §2；08-超时与定时任务）。
  *
- * <p>幂等（三层）：① parent_order.uk_submit_token 唯一键——同一 token 已落单直接 {@link #replay}；② Redis 处理中标记
+ * <p>幂等（三层）：① parent_order.uk_submit_token 唯一键——同一 token 已落单直接 {@link SubmitResultQuery#replay}；② Redis 处理中标记
  * trade:submit_token:{token}:processing（SETNX，2 分钟 TTL）——并发重复提交返回 TRADE_SUBMIT_IN_PROGRESS；③ submitToken 必须等于
  * 会话 currentToken 且会话版本一致——旧页面、旧价格不能提交。处理中标记无论成败都在 finally 清除，失败后同一 token 可重试。
  */
@@ -82,32 +62,27 @@ import tools.jackson.core.type.TypeReference;
 public class CheckoutApplicationService {
 
     private static final Logger log = LoggerFactory.getLogger(CheckoutApplicationService.class);
-    static final Duration RISK_TICKET_TTL = Duration.ofMinutes(5);
+
+    /** 零元单每账号每业务日上限（sys_config，可热调；≤ 0 表示不限，变更 iteration-5 #781）。 */
+    static final String ZERO_PAY_DAILY_LIMIT = "trade.zero-pay.daily-limit";
+
+    static final int ZERO_PAY_DAILY_LIMIT_DEFAULT = 3;
 
     private final CheckoutStore store;
     private final CheckoutCalculator calculator;
     private final OrderPlacementService placement;
     private final OrderLines orders;
     private final TradeSqlMapper sql;
-    private final PaymentApi payment;
     private final RiskApi risk;
-    private final PromotionCalcApi promotion;
-    private final PurchaseLimitService limits;
-    private final PayTokenSigner signer;
     private final IdGenerator ids;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
     private final Clock clock;
-
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
     private final com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions;
     private final com.yuanyuan.common.config.SysConfig config;
-    private final OrderBizCodeService bizCodes;
-
-    /** 零元单每账号每业务日上限（sys_config，可热调；≤ 0 表示不限，变更 iteration-5 #781）。 */
-    static final String ZERO_PAY_DAILY_LIMIT = "trade.zero-pay.daily-limit";
-
-    static final int ZERO_PAY_DAILY_LIMIT_DEFAULT = 3;
+    private final CheckoutPayments payments;
+    private final SubmitResultQuery results;
 
     CheckoutApplicationService(
             CheckoutStore store,
@@ -115,11 +90,7 @@ public class CheckoutApplicationService {
             OrderPlacementService placement,
             OrderLines orders,
             TradeSqlMapper sql,
-            PaymentApi payment,
             RiskApi risk,
-            PromotionCalcApi promotion,
-            PurchaseLimitService limits,
-            PayTokenSigner signer,
             IdGenerator ids,
             ApplicationEventPublisher events,
             TransactionTemplate tx,
@@ -127,28 +98,24 @@ public class CheckoutApplicationService {
             com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
             com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions,
             com.yuanyuan.common.config.SysConfig config,
-            OrderBizCodeService bizCodes) {
-        this.config = config;
-        this.bizCodes = bizCodes;
-        this.extDefinitions = extDefinitions;
-        this.extensions = extensions;
+            CheckoutPayments payments,
+            SubmitResultQuery results) {
         this.store = store;
         this.calculator = calculator;
         this.placement = placement;
         this.orders = orders;
         this.sql = sql;
-        this.payment = payment;
         this.risk = risk;
-        this.promotion = promotion;
-        this.limits = limits;
-        this.signer = signer;
         this.ids = ids;
         this.events = events;
         this.tx = tx;
         this.clock = clock;
+        this.extDefinitions = extDefinitions;
+        this.extensions = extensions;
+        this.config = config;
+        this.payments = payments;
+        this.results = results;
     }
-
-    // ---------------------------------------------------------------- 提交并支付
 
     /**
      * 提交订单并发起支付。
@@ -167,7 +134,7 @@ public class CheckoutApplicationService {
             if (existing.userId != cmd.userId()) {
                 throw new BizException(TradeError.CHECKOUT_SUBMIT_TOKEN_INVALID);
             }
-            return replay(existing);
+            return results.replay(existing);
         }
         CheckoutSession s = session.get();
         if (cmd.expectVersion() != s.version()) {
@@ -539,11 +506,9 @@ public class CheckoutApplicationService {
         }
     }
 
-    // ---------------------------------------------------------------- 支付编排
-
     private SubmitOrderView pay(
             OrderPlacementService.Placed placed, long userId, SubmitOrderCommand cmd, boolean captchaVerified) {
-        return pay(new PayRequest(
+        return payments.pay(new CheckoutPayments.PayRequest(
                 placed.parentOrderNo(),
                 placed.orderNos(),
                 placed.payAmount(),
@@ -556,566 +521,5 @@ public class CheckoutApplicationService {
                 cmd.sessionId(),
                 cmd.deviceId(),
                 captchaVerified));
-    }
-
-    /** 支付编排的输入（下单即支付与重新支付共用）。 */
-    public record PayRequest(
-            String parentOrderNo,
-            List<String> orderNos,
-            Money amount,
-            Instant payDeadline,
-            long userId,
-            CheckoutApi.PaymentMethodConfirmation paymentMethod,
-            String captchaToken,
-            String requestId,
-            String clientIp,
-            String sessionId,
-            String deviceId,
-            boolean captchaVerified) {
-
-        public PayRequest(
-                String parentOrderNo,
-                List<String> orderNos,
-                Money amount,
-                Instant payDeadline,
-                long userId,
-                CheckoutApi.PaymentMethodConfirmation paymentMethod,
-                String captchaToken,
-                String requestId,
-                String clientIp,
-                String sessionId,
-                String deviceId) {
-            this(
-                    parentOrderNo,
-                    orderNos,
-                    amount,
-                    payDeadline,
-                    userId,
-                    paymentMethod,
-                    captchaToken,
-                    requestId,
-                    clientIp,
-                    sessionId,
-                    deviceId,
-                    false);
-        }
-    }
-
-    /**
-     * 转给支付的人机验证令牌（变更 iteration-4 #300、iteration-5 #848）：支付不能调用户模块校验令牌（#65），只检查“带了令牌”，
-     * 所以只转交校验过的令牌：提交时已通过（captchaVerified），或人机验证启用且经 RiskApi.verifyChallenge 通过。
-     * 人机验证未启用时任何令牌都不转交——否则随便一个字符串就能绕过支付的失败计数挑战；按 RiskApi 的口径，未启用时 CHALLENGE 即“稍后再试”。
-     */
-    String captchaForPayment(PayRequest req) {
-        String token = req.captchaToken();
-        if (token == null || token.isBlank()) {
-            return null;
-        }
-        if (req.captchaVerified()) {
-            return token;
-        }
-        if (risk.challengeConfig().provider() == null) {
-            return null;
-        }
-        return risk.verifyChallenge("PAY:" + req.parentOrderNo(), token, req.clientIp()) ? token : null;
-    }
-
-    /**
-     * startPayment → preparePaymentMethod → checkPaymentRisk → confirmPayment；支付失败返回 FAILED，不抛异常（订单已提交）。
-     *
-     * <p>PayableToken 由交易签名（父单号、应付金额、截止时间），支付模块只认签名金额，防止前端篡改；令牌只在服务端使用、不下发浏览器
-     * （变更 iteration-2 #87）。requestId = 父单号:submitToken，作为支付侧幂等键。3DS 等需要买家操作时返回 REQUIRES_ACTION 与下一步。
-     * 支付结果最终以支付成功事件为准，本方法返回的状态只用于页面跳转。
-     */
-    public SubmitOrderView pay(PayRequest req) {
-        // 支付单按父单建，取父单业务身份（各子单身份的最近公共祖先，平台 SPI A4，platform-spi #16）；只在建支付单时写入。
-        // 支付编排期间日志带业务身份（MDC biz_code，A7，platform-spi #62）
-        String bizCode = bizCodes.parentBizCode(req.parentOrderNo());
-        try (BizLogContext.Scope ignored = BizLogContext.open(bizCode)) {
-            log.info(
-                    "pay order: parent={}, orders={}, amount={}",
-                    req.parentOrderNo(),
-                    req.orderNos(),
-                    req.amount() == null ? null : req.amount().amount());
-            return payWithBizCode(req, bizCode);
-        }
-    }
-
-    private SubmitOrderView payWithBizCode(PayRequest req, String bizCode) {
-        PayableToken token = issue(req.parentOrderNo(), req.userId(), req.amount(), req.payDeadline());
-        // 零元单：应付以服务端金额为准，为 0 时不走支付渠道（忽略前端带来的支付方式），内部记“无需支付”后直接进入待发货（变更 iteration-5 #781）
-        if (req.amount() != null && req.amount().isZero()) {
-            return payZero(req, token, bizCode);
-        }
-        if (req.paymentMethod() == null || !req.paymentMethod().present()) {
-            return new SubmitOrderView(
-                    req.parentOrderNo(),
-                    req.orderNos(),
-                    req.amount(),
-                    req.payDeadline(),
-                    token,
-                    null,
-                    "FAILED",
-                    null,
-                    "PAYMENT_METHOD_REQUIRED");
-        }
-        if (req.paymentMethod().paidInChannel()) {
-            return payInChannel(
-                    req, token, bizCode, methodOf(req.paymentMethod().methodType()));
-        }
-        String payNo = null;
-        try {
-            PaymentMethodType method = methodOf(req.paymentMethod().methodType());
-            PaymentApi.PaymentStartView start = payment.startPayment(new PaymentApi.StartPaymentCommand(
-                    req.requestId(),
-                    token,
-                    method,
-                    req.paymentMethod().savedMethodId(),
-                    req.paymentMethod().savePaymentMethod(),
-                    req.clientIp(),
-                    req.sessionId(),
-                    bizCode,
-                    req.paymentMethod().payerOpenId(),
-                    req.paymentMethod().clientType()));
-            payNo = start.payNo();
-            String no = payNo;
-            // 先记支付单号（短事务），便于关单前 tryClose 与订单页查询；即使后续步骤失败也保留
-            tx.executeWithoutResult(st ->
-                    sql.setPayNo(req.parentOrderNo(), no, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
-            PaymentApi.PaymentMethodPreviewView preview =
-                    payment.preparePaymentMethod(new PaymentApi.PreparePaymentMethodCommand(
-                            req.userId(),
-                            start.payNo(),
-                            start.txnNo(),
-                            req.paymentMethod().confirmationRef(),
-                            captchaForPayment(req),
-                            req.clientIp(),
-                            req.sessionId()));
-            if (preview.captchaRequired()) {
-                // 支付失败计数要求人机验证（#848）：不再做风控与确认，返回与渠道支付风控同一错误码，前端按人机验证配置挑战或提示稍后再试
-                log.info("payment needs human verification: parent={}", req.parentOrderNo());
-                return new SubmitOrderView(
-                        req.parentOrderNo(),
-                        req.orderNos(),
-                        req.amount(),
-                        req.payDeadline(),
-                        token,
-                        payNo,
-                        "FAILED",
-                        null,
-                        UserError.RISK_CHALLENGE_REQUIRED.name());
-            }
-            RiskTicketView ticket = checkPaymentRisk(new CheckPaymentRiskCommand(
-                    req.userId(),
-                    req.parentOrderNo(),
-                    start.txnNo(),
-                    preview.paymentIdentity(),
-                    req.clientIp(),
-                    req.sessionId(),
-                    req.deviceId(),
-                    identityType(method)));
-            PaymentApi.PaymentConfirmView confirm = payment.confirmPayment(new PaymentApi.ConfirmPaymentCommand(
-                    req.userId(),
-                    start.payNo(),
-                    start.txnNo(),
-                    req.paymentMethod().confirmationRef(),
-                    ticket.riskTicket(),
-                    req.clientIp(),
-                    req.sessionId()));
-            String status = status(confirm.status(), confirm.nextAction());
-            return new SubmitOrderView(
-                    req.parentOrderNo(),
-                    req.orderNos(),
-                    req.amount(),
-                    req.payDeadline(),
-                    token,
-                    start.payNo(),
-                    status,
-                    "REQUIRES_ACTION".equals(status) && confirm.nextAction() != null
-                            ? confirm.nextAction().value()
-                            : null,
-                    confirm.failReason() == null ? null : confirm.failReason().name());
-        } catch (BizException e) {
-            // 订单已提交：支付失败不影响订单，买家可在 pay_deadline 前重新支付
-            log.info("payment failed: parent={}, code={}", req.parentOrderNo(), e.code());
-            return new SubmitOrderView(
-                    req.parentOrderNo(),
-                    req.orderNos(),
-                    req.amount(),
-                    req.payDeadline(),
-                    token,
-                    payNo,
-                    "FAILED",
-                    null,
-                    e.code());
-        }
-    }
-
-    /**
-     * 微信支付（中国站 C3-1c，cn-#31）、支付宝（C3-2，cn-#32）：没有服务端确认，start 即在微信建单并下发调起参数（JSAPI）或二维码（Native），
-     * 或签好支付宝收银台的跳转地址，买家此后随时可付；
-     * 所以风控在 start 之前按账号评估（与零元单同口径：账号、IP、设备，没有支付方式身份），BLOCK / 未过的 CHALLENGE 不下发。
-     * 按卡限购与营销按支付方式身份复核没有口径，不调用。返回 REQUIRES_ACTION 与下一步动作；结果以回调与查单为准，前端轮询支付结果。
-     */
-    private SubmitOrderView payInChannel(PayRequest req, PayableToken token, String bizCode, PaymentMethodType method) {
-        String payNo = null;
-        try {
-            String verdict = zeroPayRisk(req);
-            if (!"ALLOW".equals(verdict)) {
-                log.info("{} held by risk: parent={}, verdict={}", method, req.parentOrderNo(), verdict);
-                return new SubmitOrderView(
-                        req.parentOrderNo(),
-                        req.orderNos(),
-                        req.amount(),
-                        req.payDeadline(),
-                        token,
-                        null,
-                        "FAILED",
-                        null,
-                        "BLOCK".equals(verdict)
-                                ? UserError.RISK_BLOCKED.name()
-                                : UserError.RISK_CHALLENGE_REQUIRED.name());
-            }
-            PaymentApi.PaymentStartView start = payment.startPayment(new PaymentApi.StartPaymentCommand(
-                    req.requestId(),
-                    token,
-                    method,
-                    null,
-                    false,
-                    req.clientIp(),
-                    req.sessionId(),
-                    bizCode,
-                    req.paymentMethod().payerOpenId(),
-                    req.paymentMethod().clientType()));
-            payNo = start.payNo();
-            String no = payNo;
-            tx.executeWithoutResult(st ->
-                    sql.setPayNo(req.parentOrderNo(), no, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
-            PaymentApi.FrontAction fa = start.frontAction();
-            boolean action = fa != null && fa.value() != null && !"NONE".equals(fa.type());
-            return new SubmitOrderView(
-                    req.parentOrderNo(),
-                    req.orderNos(),
-                    req.amount(),
-                    req.payDeadline(),
-                    token,
-                    payNo,
-                    action ? "REQUIRES_ACTION" : "PROCESSING",
-                    action ? fa.value() : null,
-                    null,
-                    action ? fa.type() : null);
-        } catch (BizException e) {
-            log.info("{} start failed: parent={}, code={}", method, req.parentOrderNo(), e.code());
-            return new SubmitOrderView(
-                    req.parentOrderNo(),
-                    req.orderNos(),
-                    req.amount(),
-                    req.payDeadline(),
-                    token,
-                    payNo,
-                    "FAILED",
-                    null,
-                    e.code());
-        }
-    }
-
-    /**
-     * 零元单的“付款”（变更 iteration-5 #781）：没有支付方式身份，按账号做付款风控 assess(CONFIRM_PAYMENT)（账号、IP、设备；不带支付方式属性），
-     * BLOCK 不结算（订单停在待支付，到期关单释放券与库存）；CHALLENGE 须本次带的人机验证令牌校验通过。按卡限购与营销 checkIdentityOnPay
-     * 都以支付方式身份为口径，零元单没有，不调用（券的每人限领在领券时已按账号校验，补偿券本就不按支付方式复核）。
-     * 通过后 PaymentApi.settleWithoutCharge：支付单 PAID 并发 PaySucceeded，订单推进与卡支付同一监听器（OrderPaymentListener）。
-     */
-    private SubmitOrderView payZero(PayRequest req, PayableToken token, String bizCode) {
-        String payNo = null;
-        try {
-            String verdict = zeroPayRisk(req);
-            if (!"ALLOW".equals(verdict)) {
-                log.info("zero-pay order held by risk: parent={}, verdict={}", req.parentOrderNo(), verdict);
-                return new SubmitOrderView(
-                        req.parentOrderNo(),
-                        req.orderNos(),
-                        req.amount(),
-                        req.payDeadline(),
-                        token,
-                        null,
-                        "FAILED",
-                        null,
-                        "BLOCK".equals(verdict)
-                                ? UserError.RISK_BLOCKED.name()
-                                : UserError.RISK_CHALLENGE_REQUIRED.name());
-            }
-            PaymentApi.PaymentStartView v = payment.settleWithoutCharge(
-                    new PaymentApi.SettleZeroCommand(req.requestId(), token, req.clientIp(), req.sessionId(), bizCode));
-            payNo = v.payNo();
-            String no = payNo;
-            tx.executeWithoutResult(st ->
-                    sql.setPayNo(req.parentOrderNo(), no, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
-            return new SubmitOrderView(
-                    req.parentOrderNo(),
-                    req.orderNos(),
-                    req.amount(),
-                    req.payDeadline(),
-                    token,
-                    payNo,
-                    "SUCCEEDED",
-                    null,
-                    null);
-        } catch (BizException e) {
-            log.info("zero-pay settle failed: parent={}, code={}", req.parentOrderNo(), e.code());
-            return new SubmitOrderView(
-                    req.parentOrderNo(),
-                    req.orderNos(),
-                    req.amount(),
-                    req.payDeadline(),
-                    token,
-                    payNo,
-                    "FAILED",
-                    null,
-                    e.code());
-        }
-    }
-
-    /** 零元单付款风控：ALLOW / CHALLENGE / BLOCK；CHALLENGE 带了经校验的人机验证令牌按 ALLOW。风控不可用放行（与卡支付一致）。 */
-    private String zeroPayRisk(PayRequest req) {
-        try {
-            RiskApi.RiskAssessment a = risk.assess(new RiskApi.RiskAssessRequest(
-                    UUID.randomUUID().toString(),
-                    RiskApi.RiskScene.CONFIRM_PAYMENT,
-                    "BUYER",
-                    String.valueOf(req.userId()),
-                    null,
-                    null,
-                    req.clientIp(),
-                    req.deviceId(),
-                    req.parentOrderNo(),
-                    Map.of()));
-            if (a == null || a.verdict() == RiskApi.RiskVerdict.ALLOW) {
-                return "ALLOW";
-            }
-            if (a.verdict() == RiskApi.RiskVerdict.CHALLENGE && challengeVerified(req)) {
-                return "ALLOW";
-            }
-            return a.verdict().name();
-        } catch (RuntimeException e) {
-            log.warn("zero-pay risk assess degraded to ALLOW: parent={}", req.parentOrderNo(), e);
-            return "ALLOW";
-        }
-    }
-
-    /** 本次提交已通过人机验证（提交时校验过），或启用人机验证且带来的令牌经 RiskApi.verifyChallenge 通过。 */
-    private boolean challengeVerified(PayRequest req) {
-        if (req.captchaVerified()) {
-            return true;
-        }
-        String token = req.captchaToken();
-        return token != null
-                && !token.isBlank()
-                && risk.challengeConfig().provider() != null
-                && risk.verifyChallenge("PAY:" + req.parentOrderNo(), token, req.clientIp());
-    }
-
-    /**
-     * 迭代 2 只有卡：Apple Pay / Google Pay 是卡的钱包形态，一律按 CARD 发起（变更 iteration-2 #61）；迭代 5 切片 5E 追加 PAYPAL
-     * （confirmationRef 为已批准的 PayPal 订单号）；中国站 C3-1c 追加 WECHAT_PAY、ALIPAY（Apple Pay / Google Pay 仍按 CARD）。
-     */
-    static PaymentMethodType methodOf(String type) {
-        if ("PAYPAL".equalsIgnoreCase(type)) {
-            return PaymentMethodType.PAYPAL;
-        }
-        if ("WECHAT_PAY".equalsIgnoreCase(type)) {
-            return PaymentMethodType.WECHAT_PAY;
-        }
-        if ("ALIPAY".equalsIgnoreCase(type)) {
-            return PaymentMethodType.ALIPAY;
-        }
-        return PaymentMethodType.CARD;
-    }
-
-    /** 风控的支付方式身份类型（RiskApi.ATTR_PAYMENT_TYPE）：PayPal 为 PAYPAL（payer id），其余为 CARD（卡指纹，含钱包）。 */
-    static String identityType(PaymentMethodType method) {
-        return method == PaymentMethodType.PAYPAL ? "PAYPAL" : "CARD";
-    }
-
-    // ---------------------------------------------------------------- PayPal 落单前建单（迭代 5 切片 5E）
-
-    /** 结算页 PayPal 按钮：按本 token 的 CONFIRM 快照应付金额建 PayPal 订单（幂等：会话 + token）。 */
-    public CheckoutApi.WalletOrderView createPayPalOrder(CheckoutSession s, String submitToken) {
-        if (submitToken == null || !submitToken.equals(s.currentToken())) {
-            throw new BizException(TradeError.CHECKOUT_SUBMIT_TOKEN_INVALID);
-        }
-        CheckoutSnapshot snapshot = store.snapshot(submitToken);
-        if (snapshot == null
-                || snapshot.payAmount() == null
-                || !snapshot.payAmount().isPositive()) {
-            throw new BizException(TradeError.CHECKOUT_SUBMIT_TOKEN_INVALID);
-        }
-        return walletOrder("chk:" + s.sid() + ":" + submitToken, s.userId(), snapshot.payAmount());
-    }
-
-    /** 经支付建 PayPal 订单（结算页与重新支付共用）。 */
-    public CheckoutApi.WalletOrderView walletOrder(String requestId, long userId, Money amount) {
-        PaymentApi.WalletOrderStartView w = payment.createWalletOrder(new PaymentApi.CreateWalletOrderCommand(
-                requestId, PaymentMethodType.PAYPAL, userId, amount, null, null));
-        return new CheckoutApi.WalletOrderView(w.provider(), w.channelOrderId(), w.approveUrl(), w.amount());
-    }
-
-    static String status(TxnStatus s, PaymentApi.FrontAction next) {
-        if (s == null) {
-            return "PROCESSING";
-        }
-        return switch (s) {
-            case SUCCEEDED -> "SUCCEEDED";
-            case FAILED, CANCELED -> "FAILED";
-            default -> next != null && next.value() != null ? "REQUIRES_ACTION" : "PROCESSING";
-        };
-    }
-
-    public PayableToken issue(String parentOrderNo, long userId, Money amount, Instant payDeadline) {
-        return signer.signed(new PayableToken(
-                parentOrderNo, PayerType.BUYER, userId, amount, "NORMAL", payDeadline, clock.instant(), null));
-    }
-
-    /**
-     * 同一 submitToken 的重复提交：返回首次结果，支付状态取支付模块当前状态。
-     * 仍待支付且未过期时重新签发 PayableToken，前端可直接继续支付；已关闭返回 FAILED（ORDER_CLOSED）。
-     */
-    SubmitOrderView replay(ParentOrderRow p) {
-        List<String> orderNos =
-                orders.ordersOf(p.parentOrderNo).stream().map(o -> o.orderNo).toList();
-        Money amount = Money.of(p.totalPayAmount, SiteContext.currency());
-        Instant deadline = p.payDeadline.toInstant(ZoneOffset.UTC);
-        String status;
-        String failReason = null;
-        String payNo = p.payNo;
-        if (PayStatus.PAID.is(p.payStatus)) {
-            status = "SUCCEEDED";
-        } else if (PayStatus.CLOSED.is(p.payStatus)) {
-            status = "FAILED";
-            failReason = "ORDER_CLOSED";
-        } else {
-            status = "FAILED";
-            try {
-                PaymentApi.PayOrderView v = payment.queryByParentOrder(p.parentOrderNo);
-                payNo = v.payNo();
-                if (v.status() == com.yuanyuan.payment.api.PayOrderStatus.PAID) {
-                    status = "SUCCEEDED";
-                } else if (v.transactions() != null && !v.transactions().isEmpty()) {
-                    PaymentApi.TxnView last = v.transactions().getLast();
-                    status = last.status() == TxnStatus.SUCCEEDED
-                            ? "SUCCEEDED"
-                            : last.status().isFinal() ? "FAILED" : "PROCESSING";
-                    failReason =
-                            last.failReason() == null ? null : last.failReason().name();
-                }
-            } catch (BizException e) {
-                failReason = e.code();
-            }
-        }
-        PayableToken token = PayStatus.UNPAID.is(p.payStatus) && clock.instant().isBefore(deadline)
-                ? issue(p.parentOrderNo, p.userId, amount, deadline)
-                : null;
-        return new SubmitOrderView(p.parentOrderNo, orderNos, amount, deadline, token, payNo, status, null, failReason);
-    }
-
-    // ---------------------------------------------------------------- 付款风控
-
-    /**
-     * 付款确认前：按支付方式身份限购（CARD）、用户风控 assess(CONFIRM_PAYMENT)、营销 checkIdentityOnPay；回填 purchase_record.card_fingerprint 与
-     * parent_order.risk_identity.paymentIdentityHash；ALLOW / CHALLENGE / BLOCK 都签发 RiskTicket（5 分钟，绑定父单号、txnNo 与支付方式身份）。
-     */
-    public RiskTicketView checkPaymentRisk(CheckPaymentRiskCommand cmd) {
-        ParentOrderRow p = orders.parent(cmd.parentOrderNo());
-        if (p == null || p.userId != cmd.userId()) {
-            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
-        }
-        String decision = "ALLOW";
-        String reason = null;
-        String message = null;
-        Boolean cardOk = tx.execute(st -> limits.checkCard(p.parentOrderNo, cmd.paymentIdentity()));
-        if (!Boolean.TRUE.equals(cardOk)) {
-            decision = "BLOCK";
-            reason = "LIMIT_EXCEEDED_BY_PAYMENT";
-            message = "You've reached the purchase limit for an item in this order.";
-        }
-        if ("ALLOW".equals(decision)) {
-            PromotionCalcApi.IdentityCheckResult promo =
-                    promotion.checkIdentityOnPay(p.parentOrderNo, cmd.paymentIdentity());
-            if (promo != null && !promo.allowed()) {
-                decision = "BLOCK";
-                reason = promo.reasonCode();
-                message = "A promotion in this order can't be used with this payment method.";
-            }
-        }
-        if ("ALLOW".equals(decision)) {
-            try {
-                RiskApi.RiskAssessment a = risk.assess(new RiskApi.RiskAssessRequest(
-                        UUID.randomUUID().toString(),
-                        RiskApi.RiskScene.CONFIRM_PAYMENT,
-                        "BUYER",
-                        String.valueOf(cmd.userId()),
-                        null,
-                        null,
-                        cmd.clientIp(),
-                        cmd.deviceId(),
-                        cmd.parentOrderNo(),
-                        cmd.paymentIdentity() == null
-                                ? Map.of()
-                                : Map.of(
-                                        RiskApi.ATTR_PAYMENT_TYPE,
-                                        cmd.paymentIdentityType() == null ? "CARD" : cmd.paymentIdentityType(),
-                                        RiskApi.ATTR_PAYMENT_HASH,
-                                        cmd.paymentIdentity())));
-                if (a != null && a.verdict() != RiskApi.RiskVerdict.ALLOW) {
-                    decision = a.verdict().name();
-                    reason = a.reasonCodes() == null || a.reasonCodes().isEmpty()
-                            ? null
-                            : a.reasonCodes().getFirst();
-                    message = a.verdict() == RiskApi.RiskVerdict.BLOCK
-                            ? UserError.RISK_BLOCKED.defaultMessage()
-                            : UserError.RISK_CHALLENGE_REQUIRED.defaultMessage();
-                }
-            } catch (RuntimeException e) {
-                // 风控不可用时放行（fail-open）：不因风控故障阻断已落单订单的支付；支付渠道侧仍有 3DS 等校验
-                log.warn("payment risk assess degraded to ALLOW: parent={}", cmd.parentOrderNo(), e);
-            }
-        }
-        if (cmd.paymentIdentity() != null) {
-            Map<String, String> identity = new LinkedHashMap<>(
-                    TradeJson.read(p.riskIdentity, new TypeReference<Map<String, String>>() {}) == null
-                            ? Map.of()
-                            : TradeJson.read(p.riskIdentity, new TypeReference<Map<String, String>>() {}));
-            identity.put("paymentIdentityHash", cmd.paymentIdentity());
-            tx.executeWithoutResult(st -> sql.setRiskIdentity(
-                    p.parentOrderNo,
-                    TradeJson.write(identity),
-                    LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
-        }
-        RiskTicket ticket = signer.signed(new RiskTicket(
-                p.parentOrderNo,
-                cmd.txnNo(),
-                cmd.paymentIdentity(),
-                decision,
-                reason,
-                clock.instant().plus(RISK_TICKET_TTL),
-                null));
-        return new RiskTicketView(decision, reason, ticket, message);
-    }
-
-    // ---------------------------------------------------------------- 提交结果
-
-    /** 提交结果查询（前端提交超时后轮询）：已落单 CREATED、处理中 PROCESSING、否则按废单记录返回 ABORTED 与原因。 */
-    public SubmitResultView getSubmitResult(long userId, String submitToken) {
-        ParentOrderRow p = orders.parentByToken(submitToken);
-        if (p != null) {
-            if (p.userId != userId) {
-                throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
-            }
-            return new SubmitResultView("CREATED", p.parentOrderNo, replay(p), null);
-        }
-        if (store.processing(submitToken)) {
-            return new SubmitResultView("PROCESSING", null, null, null);
-        }
-        String reason = sql.abortReason(submitToken, userId);
-        return new SubmitResultView("ABORTED", null, null, reason == null ? "NOT_SUBMITTED" : reason);
     }
 }

@@ -27,7 +27,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -45,32 +44,36 @@ class CardPayCaptchaTest {
     final PaymentApi payment = mock(PaymentApi.class);
     final RiskApi risk = mock(RiskApi.class);
     final SysConfig config = mock(SysConfig.class);
-    CheckoutApplicationService service;
+    CheckoutPayments service;
 
     @BeforeEach
     void setUp() {
         PlatformTransactionManager tm = mock(PlatformTransactionManager.class);
         when(tm.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        AtomicLong ids = new AtomicLong(1);
-        service = new CheckoutApplicationService(
-                mock(CheckoutStore.class),
-                mock(CheckoutCalculator.class),
-                mock(OrderPlacementService.class),
-                mock(OrderLines.class),
-                mock(TradeSqlMapper.class),
+        CheckoutStore store = mock(CheckoutStore.class);
+        OrderLines orderLines = mock(OrderLines.class);
+        TradeSqlMapper tradeSql = mock(TradeSqlMapper.class);
+        PayTokenSigner signer = PayTokenSigner.fromHmacKey("t".repeat(32).getBytes(StandardCharsets.UTF_8));
+        TransactionTemplate template = new TransactionTemplate(tm);
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        service = new CheckoutPayments(
+                store,
+                tradeSql,
                 payment,
                 risk,
-                mock(PromotionCalcApi.class),
-                mock(PurchaseLimitService.class),
-                PayTokenSigner.fromHmacKey("t".repeat(32).getBytes(StandardCharsets.UTF_8)),
-                ids::incrementAndGet,
-                e -> {},
-                new TransactionTemplate(tm),
-                Clock.fixed(NOW, ZoneOffset.UTC),
-                mock(com.yuanyuan.config.api.ExtDefinitionQueryApi.class),
-                mock(com.yuanyuan.spi.runtime.ext.ExtensionExecutor.class),
-                config,
-                mock(OrderBizCodeService.class));
+                signer,
+                template,
+                clock,
+                mock(OrderBizCodeService.class),
+                new CheckoutPaymentRisk(
+                        orderLines,
+                        tradeSql,
+                        risk,
+                        mock(PromotionCalcApi.class),
+                        mock(PurchaseLimitService.class),
+                        signer,
+                        template,
+                        clock));
         when(config.getInt(eq(CheckoutApplicationService.ZERO_PAY_DAILY_LIMIT), anyInt()))
                 .thenAnswer(a -> a.getArgument(1));
         when(payment.startPayment(any()))
@@ -78,8 +81,8 @@ class CardPayCaptchaTest {
                         "PAY1", "TXN1", "stripe", Money.usd("20.00"), NOW.plusSeconds(900), true, null, List.of()));
     }
 
-    private static CheckoutApplicationService.PayRequest request(String captcha, boolean verified) {
-        return new CheckoutApplicationService.PayRequest(
+    private static CheckoutPayments.PayRequest request(String captcha, boolean verified) {
+        return new CheckoutPayments.PayRequest(
                 "P1",
                 List.of("O1"),
                 Money.usd("20.00"),

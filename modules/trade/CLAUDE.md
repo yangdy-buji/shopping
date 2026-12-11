@@ -42,7 +42,7 @@
 ## 实现（迭代 2 切片 4）
 - 计价：`application/pricing` 的交易步骤只往上下文放输入，不写金额组件——OfferCheck 3（offer 快照、在售 / gift_only / 预售 / 不可售位 / 配送限制）、LimitCheck 5（限购只读校验 + 可售量提示）、BasePrice 10（PriceQueryApi.getEffectivePrices）、Split 20（previewSourcing + `domain/SplitPlanner`，预计送达）、OrderPromotion 30（calculateFreight 按“卖家 + 配送方 + 配送方式”一次、Allocator 按重量分摊；营销 quote）、Gift 35、Tax 60（TaxBases 取计税基数，摘要一致复用税计算）。引擎 `TradeConfiguration` 用 pricing-core `DefaultPricingEngine.withLibrarySteps`（落账 11–61 与汇总 90 在库内）；上下文 `domain/TradePriceContext`（携带 `TradePricingInput` 与 `TradePricingFacts`）
 - 购物车 `application/cart`：内存模型 `CartModel` → 登录（cart_item / cart_meta，本地事务，version + 1）或游客（Redis cart:guest:{token}，Lua 比较 version）写回；`CartCatalog` 读快照、有效价、可售量与限购；`CartViews` 组装 CartResult（CART 模式计价）
-- 结算 `application/checkout`：会话与结果缓存、计价快照（`domain/CheckoutSnapshot` 内含 pricing-core PriceSnapshot）在 `CheckoutStore`（Redis）；`CheckoutCalculator` 一次计算（地址快照 → 计价 → 风控 → 组装 → 新 submitToken）；操作处理器 `CheckoutActionHandlers`（CHANGE_QTY / CHANGE_SKU / REMOVE_LINE / CHANGE_LINE_ATTRS / SET_ADDRESS / SET_SHIPPING / APPLY_PROMO_CODE / REMOVE_PROMO_CODE / SET_FIELD）；`CheckoutApplicationService` 编排提交与支付（幂等 submitToken、处理中标记、SUBMIT 重算比对、废单记录与 SubmitAborted、付款风控签发 RiskTicket）；`OrderPlacementService` 同一事务内限购计数 → 待付款配额 → 营销 lock → sourceAndLock → 落单 → OrderCreated
+- 结算 `application/checkout`：会话与结果缓存、计价快照（`domain/CheckoutSnapshot` 内含 pricing-core PriceSnapshot）在 `CheckoutStore`（Redis）；`CheckoutCalculator` 一次计算（地址快照 → 计价 → 风控 → 组装 → 新 submitToken）；操作处理器 `CheckoutActionHandlers`（CHANGE_QTY / CHANGE_SKU / REMOVE_LINE / CHANGE_LINE_ATTRS / SET_ADDRESS / SET_SHIPPING / APPLY_PROMO_CODE / REMOVE_PROMO_CODE / SET_FIELD）；`CheckoutApplicationService` 编排提交（幂等 submitToken、处理中标记、SUBMIT 重算比对、废单记录与 SubmitAborted），支付在 `CheckoutPayments`，付款风控签发 RiskTicket 在 `CheckoutPaymentRisk`，重复提交与提交结果查询在 `SubmitResultQuery`（iteration-5 #873；依赖单向：提交 → 结果 → 支付 → 付款风控）；`OrderPlacementService` 同一事务内限购计数 → 待付款配额 → 营销 lock → sourceAndLock → 落单 → OrderCreated
 - 订单 `application/order`：`OrderPaymentListener`（PaySucceeded → 父单条件更新 → 子单 WAIT_SHIP、库存 deduct、买家已付统计、OrderPaid；父单已关闭发 PaidAfterClosed；RefundSucceeded(PAID_AFTER_CLOSED) 记退款账本）、`OrderCloseService`（先 tryClose，再本地事务关单、unlock、回退限购与配额、OrderClosed）、`PayTimeoutCloseJob`（worker，trade.pay-timeout-close，每分钟）、`OrderFollowUpListener`（OrderCreated 删购物车行、OrderPaid 税务 commit）、买家 / 卖家 / 运营查询与 `OrderViews`
 - 限购 `application/limit`：`PurchaseLimitService`（规则维护与审计、只读校验、提交时 Redis Lua 原子计数 + purchase_record、关单返还、付款前 CARD 维度复核）、`UnpaidQuota`（账号 / 地址 / 设备三维待付款配额，默认 3，sys_config trade.unpaid-quota）
 - 计数校正 `application/limit/CounterReconciler`（任务 `CounterReconcileJobs`，worker）：待付款配额以 UNPAID 父单数、限购计数以 purchase_record 为准；只修正连续两轮观察到的同一差异（观察存 trade:reconcile:{unpaid|limit}），Lua 比较后设置
@@ -141,7 +141,7 @@
 
 ## 一期收尾 · 切片 P（变更 iteration-4 #360、#366）
 - `TradeInternalService.getRefundable` 的组件余额带出 order_amount_detail.purpose（赔付券拆分记账）
-- `CheckoutApi.PaymentMethodConfirmation` 追加 `savedMethodId`、`savePaymentMethod`（2 参构造器保留）与 `present()`；`CheckoutApplicationService.pay` 透传给 startPayment，使用已保存的卡时允许没有确认令牌
+- `CheckoutApi.PaymentMethodConfirmation` 追加 `savedMethodId`、`savePaymentMethod`（2 参构造器保留）与 `present()`；`CheckoutPayments.pay` 透传给 startPayment，使用已保存的卡时允许没有确认令牌
 
 ## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #330–#339）
 - 换仓直接落单：`CheckoutApplicationService.placeOrAbort` 捕获 WarehouseChanged → 清预演缓存 → `resubmitIfUnchanged`（复用风控结论按当前库存重算 SUBMIT，比 CONFIRM 快照 sameBuyerVisible、expectedPayAmount、各行预计送达 `sameDelivery`、无阻断）→ 同父单号再 place 一次；否则 TRADE_PRICE_CHANGED（#330）
@@ -219,7 +219,7 @@
 - 交易不调售后（售后已依赖交易）：退款中 / 拦截中由 web-buyer 取售后 `AftersaleQueryApi.orderProgress` 合成
 
 ## 零元单（2026-11-14，变更 iteration-5 #781）
-- `CheckoutApplicationService.pay`：服务端应付为 0 → `payZero`（忽略支付方式；按账号 `RiskApi.assess(CONFIRM_PAYMENT)`，BLOCK / 未通过的 CHALLENGE 返回 FAILED 不结算；通过后 `PaymentApi.settleWithoutCharge` 并回写 pay_no，返回 SUCCEEDED）；不调 checkCard 与 checkIdentityOnPay；重新支付经 `BuyerOrderService.pay` 走同一分支
+- `CheckoutPayments.pay`：服务端应付为 0 → `payZero`（忽略支付方式；按账号 `RiskApi.assess(CONFIRM_PAYMENT)`，BLOCK / 未通过的 CHALLENGE 返回 FAILED 不结算；通过后 `PaymentApi.settleWithoutCharge` 并回写 pay_no，返回 SUCCEEDED）；不调 checkCard 与 checkIdentityOnPay；重新支付经 `BuyerOrderService.pay` 走同一分支
 - 每账号每业务日上限：sys_config `trade.zero-pay.daily-limit`（默认 3，≤ 0 不限，V202612228601），`verifySubmit` 最后一步按 `TradeSqlMapper.countZeroPayOrdersSince` 判定，超限废单（VALIDATION）抛 `TRADE_ZERO_PAY_DAILY_LIMIT`
 - 支付摘要 method NONE → “No payment needed”（common-core `PaymentLabels`）
 - 测试：`application/checkout/ZeroPayOrderTest`；链路 app `AftersaleChainIntegrationTest` Order 3
@@ -234,13 +234,13 @@
 - 测试：`domain/BizCodesTest`；app `TradeBizCodeMigrationIntegrationTest`、`AppIntegrationTest#tradeEventsRegisteredBeforeBizCodeStillDeserialize`、`TradeChainIntegrationTest` Order 2、`VirtualGoodsChainIntegrationTest` Order 1
 
 ## 平台 SPI 计划 A4：支付单业务身份（变更 platform-spi #16、#18、#19）
-- `CheckoutApplicationService.pay` 用 `OrderBizCodeService.parentBizCode` 算父单身份，传给 `StartPaymentCommand` / `SettleZeroCommand`；`OrderCloseService.close` 调 `PaymentApi.tryClose(parent, reason, bizCode)`（从未发起支付时的墓碑支付单）。只改传参，不改业务逻辑
+- `CheckoutPayments.pay` 用 `OrderBizCodeService.parentBizCode` 算父单身份，传给 `StartPaymentCommand` / `SettleZeroCommand`；`OrderCloseService.close` 调 `PaymentApi.tryClose(parent, reason, bizCode)`（从未发起支付时的墓碑支付单）。只改传参，不改业务逻辑
 - 回填 `application/order/PaymentBizCodeBackfill`（支付 `PaymentBizCodeApi` 列缺身份的父单号 → `OrderBizCodeQueryApi` 查 → 写回；查不到的跳过、游标前进）与任务 `PaymentBizCodeBackfillJob`（worker，trade.payment-biz-code-backfill，启动后 2 分钟、之后每小时，`shop.trade.payment-biz-code-backfill.initial-delay / interval` 可调；手动执行白名单）
 - 测试：`application/order/PaymentBizCodeBackfillTest`、`OrderCloseServiceBizCodeTest`、`application/checkout/ZeroPayOrderTest#bothPaymentPathsCarryTheParentBizCode`；app `PaymentBizCodeIntegrationTest`
 
 ## 平台 SPI 计划 A7（变更 platform-spi #60、#62）
 - api 视图 `OrderForAftersaleView`、`OrderCardView`、`OrderDetailView`、`SellerOrderRowView` 与六个交易事件只保留规范构造器
-- 日志 MDC `biz_code`：`CheckoutApplicationService.pay`（父单身份，INFO `pay order: parent=…`）、`OrderCancelService.requestCancel`（子单）、`OrderCloseService.close`（父单）
+- 日志 MDC `biz_code`：`CheckoutPayments.pay`（父单身份，INFO `pay order: parent=…`）、`OrderCancelService.requestCancel`（子单）、`OrderCloseService.close`（父单）
 
 ## 平台 SPI 计划 K1：订单保存匿名访客 id（变更 platform-spi #403）
 - `CheckoutApi.SubmitOrderCommand` 末尾加 `anonId`（买家站 Cookie yy_aid，可空；保留原 12 参构造器）；`OrderPlacementService.place` 把它写进各子单 `ext_attrs["plat.anon_id"]`（格式不合格不写；不进 OrderCreated 的子单参数）
@@ -266,7 +266,7 @@
 
 ## 中国站 C3-1c（变更 cn-#31）
 - `PaymentMethodConfirmation` 末尾加 `payerOpenId`、`clientType`（4 参、2 参构造器保留，toString 掩码）；`wechatPay()`，`present()` 对微信支付为真
-- `CheckoutApplicationService.payWechat`：先 `zeroPayRisk` 同口径的账号风控，再 startPayment（WECHAT_PAY），不 prepare / confirm、不按卡限购；返回 REQUIRES_ACTION 与下一步动作；`methodOf` 加 WECHAT_PAY / ALIPAY（Apple / Google Pay 仍按 CARD）
+- `CheckoutPayments.payInChannel`：先 `zeroPayRisk` 同口径的账号风控，再 startPayment（WECHAT_PAY），不 prepare / confirm、不按卡限购；返回 REQUIRES_ACTION 与下一步动作；`methodOf` 加 WECHAT_PAY / ALIPAY（Apple / Google Pay 仍按 CARD）
 - `SubmitOrderView` 末尾加 `nextActionType`（9 参构造器保留）
 - 测试 `checkout/WechatPayOrderTest`
 
@@ -297,4 +297,4 @@
 - 实付 0 的子单退款关单按件（`OrderAftersaleListener.zeroPayStillOpen`，测试 `ZeroPayRefundCloseTest`）
 - 税务监听（`OrderFollowUpListener.on(OrderPaid)`、`OrderTaxReverseListener`、`DisputeTaxReverseListener`）改为 `@Async(ListenerExecutors.SLOW)` + `@TransactionalEventListener`：不持事务调渠道、不写消费记录，幂等靠 channel-tax
 - 限购只读校验规则缓存 `trade.limit.rules-cache-seconds`（保存后失效并广播 `trade.limit-rules`，`reserve` 读库），已购数量一次校验内按规则 + 周期只查一次（测试 `PurchaseLimitCacheTest`）；买家订单列表批量预取 `OrderViews.prefetch` / `Facts`（#847）
-- 转给支付的人机验证令牌只转校验过的（`CheckoutApplicationService.captchaForPayment`，未启用人机验证时不转交），支付要求验证时停在 prepare 返回 RISK_CHALLENGE_REQUIRED（#848，测试 `CardPayCaptchaTest`）
+- 转给支付的人机验证令牌只转校验过的（`CheckoutPayments.captchaForPayment`，未启用人机验证时不转交），支付要求验证时停在 prepare 返回 RISK_CHALLENGE_REQUIRED（#848，测试 `CardPayCaptchaTest`）
