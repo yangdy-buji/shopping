@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 导入记录（b2b_import_item）的写入，站点导入各部分共用。 */
+/** 导入记录（b2b_import_item）的写入，站点导入与规格表导入共用。 */
 @Component
 class ImportRecords {
 
@@ -28,7 +28,7 @@ class ImportRecords {
 
     /** 记下“这个内容哈希已经上传为这个对象键”，重跑时脚本据此跳过上传。 */
     void recordImage(ImportImage i) {
-        if (i != null && i.sha256() != null && SHA256.matcher(i.sha256()).matches() && MediaKeys.valid(i.key())) {
+        if (validImage(i)) {
             items.upsert(
                     ImportItemRepository.IMAGE, i.sha256().strip(), i.sha256().strip(), i.key(), now());
         }
@@ -43,5 +43,13 @@ class ImportRecords {
 
     LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+
+    /** 图片的内容哈希与对象键都合法。 */
+    static boolean validImage(ImportImage i) {
+        return i != null
+                && MediaKeys.valid(i.key())
+                && i.sha256() != null
+                && SHA256.matcher(i.sha256()).matches();
     }
 }
