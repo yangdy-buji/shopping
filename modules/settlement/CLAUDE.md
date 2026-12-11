@@ -27,7 +27,7 @@
 - 待确认：逐包裹还是按子单转收入（变更 #31）；自营 COGS 已于切片 D 实现（见文末）
 
 ## 实现（迭代 2 切片 3）
-- `domain.PostingRules`（纯函数记账规则）、`Journal`（去 0 分录 + 借贷平衡校验）、`Posting`（负数金额反向记）
+- `domain.PostingRules`（纯函数记账规则；科目常量与收付、收入、退款、拒付规则；成本与库存在 `InventoryPostingRules`，直发成本、索赔与预充值在 `DropshipPostingRules`，iteration-5 #889）、`Journal`（去 0 分录 + 借贷平衡校验）、`Posting`（负数金额反向记）
 - `application.LedgerService`：订阅 PayFlowRecorded / OrderPaid 写 ledger_journal（uk_source_event 幂等）与 ledger_posting；实现 LedgerQueryApi（业务日按 America/Los_Angeles）
 - 凭证口径：收款 PAY / 父单号，OrderPaid PAY / 子单号，退款 REFUND / 退款单号；赔付券不冲减合同负债（变更 #69）
 
@@ -71,8 +71,8 @@
 - 测试 `domain/RevenuePostingRulesTest#compensationCouponSplitRestoresLiabilityInsteadOfRevenue`、`domain/PostingRulesTest#offlineRefundCreditsBank`
 
 ## 用户决定落地 · 切片 D（2026-11-03，自营 COGS，检查表 D3，变更 iteration-4 #400、#401）
-- `PostingRules.forShipmentCost(PackageShipped)`：自营包裹按行成本合计借 SELF_COGS、贷 INVENTORY_ASSET（凭证 COGS / 包裹号）；无成本的行不计，合计 0 不出凭证
-- `PostingRules.forReturnRestocked(ReturnRestocked)`：resellable 时按原出库成本借 INVENTORY_ASSET、贷 SELF_COGS（凭证 COGS / 售后单号）；残次、无成本、非自营不记
+- `InventoryPostingRules.forShipmentCost(PackageShipped)`：自营包裹按行成本合计借 SELF_COGS、贷 INVENTORY_ASSET（凭证 COGS / 包裹号）；无成本的行不计，合计 0 不出凭证
+- `InventoryPostingRules.forReturnRestocked(ReturnRestocked)`：resellable 时按原出库成本借 INVENTORY_ASSET、贷 SELF_COGS（凭证 COGS / 售后单号）；残次、无成本、非自营不记
 - `application/CogsLedgerListener` 订阅两事件（eventId 幂等），无成本打告警日志（包裹号 / 售后单号 + offerId）
 - 已知限制：采购入库、盘点、残次处置不记账，INVENTORY_ASSET 为贷方余额（待财务录期初，#401；已由切片 D2 补齐，见下节）；成本按包裹出库确认，与收入确认时点可能不同
 - 赔付券补发（D5，#402）不在本模块记账：退款凭证已贷回 COMPENSATION_COUPON_LIABILITY（#360），不订阅 CouponIssued
@@ -80,13 +80,13 @@
 
 ## 用户决定落地 · 切片 D2（2026-11-03，库存账务补齐，变更 iteration-4 #403–#406）
 - 新科目 PURCHASE_PAYABLE（应付采购款）、INVENTORY_GAIN_LOSS（存货盘盈盘亏）、OPENING_BALANCE_EQUITY（期初权益）
-- `PostingRules.forStockValue(StockValueChanged)`：各行带符号金额借 / 贷 INVENTORY_ASSET，对方按 reason（PURCHASE → 应付采购款；OPENING → 期初权益；COUNT / DAMAGE → 盘盈盘亏；COST_ADOPTION → 期初时期初权益、否则盘盈盘亏），同一对方科目增减分别汇总；只记自营，全 0 不出凭证；凭证 INVENTORY / 调整单号或售后单号
+- `InventoryPostingRules.forStockValue(StockValueChanged)`：各行带符号金额借 / 贷 INVENTORY_ASSET，对方按 reason（PURCHASE → 应付采购款；OPENING → 期初权益；COUNT / DAMAGE → 盘盈盘亏；COST_ADOPTION → 期初时期初权益、否则盘盈盘亏），同一对方科目增减分别汇总；只记自营，全 0 不出凭证；凭证 INVENTORY / 调整单号或售后单号
 - `CogsLedgerListener.on(StockValueChanged)`（eventId 幂等）。INVENTORY_ASSET 不再只有贷方；残次零账面（报损时转入损失，处置不记账）
 - 未做：向供应商付款（借 PURCHASE_PAYABLE 贷 PLATFORM_BANK）随财务付款登记；RTV / LIQUIDATE 回收金额不入账
 - 测试 `domain/InventoryPostingRulesTest`
 
 ## UAT 对账修复（2026-11-11，变更 iteration-5 #726、#727，请用户确认）
-- 唯一的同步写接口 `api/InventoryOpeningApi.postOpeningValuation`（`application/InventoryOpeningService`）：期初库存估值补记，`PostingRules.forOpeningValuation` 凭证 INVENTORY / OPENING-VALUATION、固定来源键 `settlement:opening-inventory-valuation:v1`（全库一次），借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY（负数反向），凭证日期为记账当时；金额由报表试算、web-admin 调用
+- 唯一的同步写接口 `api/InventoryOpeningApi.postOpeningValuation`（`application/InventoryOpeningService`）：期初库存估值补记，`InventoryPostingRules.forOpeningValuation` 凭证 INVENTORY / OPENING-VALUATION、固定来源键 `settlement:opening-inventory-valuation:v1`（全库一次），借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY（负数反向），凭证日期为记账当时；金额由报表试算、web-admin 调用
 - 测试 `domain/OpeningValuationPostingRulesTest`、`application/InventoryOpeningServiceTest`
 
 ## 平台 SPI 计划 A6（2026-11-17，变更 platform-spi #45–#49、#54）
@@ -102,11 +102,11 @@
 ## 平台 SPI 计划 S7（2026-11-21，直发成本入账，变更 platform-spi #897–#903）
 用户 2026-11-21 决定按主流电商做法落地、不等会计（上线前建议会计复核，改科目只改 `PostingRules` 常量）。
 - 新科目：`DROPSHIP_COGS`（直发销售成本，单列，S7-1）、`SUPPLIER_PREPAID`（供应商预付款，CJ 预充值，S9-2）、`SUPPLIER_CLAIM_RECEIVABLE`（索赔应收）
-- `application/SupplyLedgerListener`（同时实现 `api/SettlementOpsApi`）：订阅 `SupplierCostIncurred`（写 `ledger_supplier_cost`，po_no 唯一）、`PackageShipped`（biz_code `dropship.*` 且行上无库存成本，写 `ledger_dropship_package`）、`SupplierClaimSettled`（写 `ledger_supplier_claim`）。按发货单配对：先 upsert 锁 `ledger_dropship_delivery` 行，再加锁读暂存，后到的一方给每个待配对包裹出凭证 COGS / 包裹号（借 DROPSHIP_COGS，贷 SUPPLIER_PREPAID（payment_mode = PREPAID_WALLET）或 PURCHASE_PAYABLE），金额 `PostingRules.dropshipPackageAmount`（按行累计件数分摊，补齐的包裹吃尾差，合计 = 采购单实付）；来源键 `settlement:dropship-cogs:<包裹号>`。索赔 REFUND_TO_BALANCE / RECEIVABLE 借 SUPPLIER_PREPAID / SUPPLIER_CLAIM_RECEIVABLE、贷 DROPSHIP_COGS（凭证 SUPPLIER_CLAIM / 索赔单号，来源键 `settlement:supplier-claim:<索赔单号>`），RESHIP、REJECTED 不出凭证
+- `application/SupplyLedgerListener`（同时实现 `api/SettlementOpsApi`）：订阅 `SupplierCostIncurred`（写 `ledger_supplier_cost`，po_no 唯一）、`PackageShipped`（biz_code `dropship.*` 且行上无库存成本，写 `ledger_dropship_package`）、`SupplierClaimSettled`（写 `ledger_supplier_claim`）。按发货单配对：先 upsert 锁 `ledger_dropship_delivery` 行，再加锁读暂存，后到的一方给每个待配对包裹出凭证 COGS / 包裹号（借 DROPSHIP_COGS，贷 SUPPLIER_PREPAID（payment_mode = PREPAID_WALLET）或 PURCHASE_PAYABLE），金额 `DropshipPostingRules.dropshipPackageAmount`（按行累计件数分摊，补齐的包裹吃尾差，合计 = 采购单实付）；来源键 `settlement:dropship-cogs:<包裹号>`。索赔 REFUND_TO_BALANCE / RECEIVABLE 借 SUPPLIER_PREPAID / SUPPLIER_CLAIM_RECEIVABLE、贷 DROPSHIP_COGS（凭证 SUPPLIER_CLAIM / 索赔单号，来源键 `settlement:supplier-claim:<索赔单号>`），RESHIP、REJECTED 不出凭证
 - 开关 `settlement.dropship-cost`（V202612229415，缺省 0）：关闭时只暂存；打开后实时出凭证。打开前的暂存由 `SettlementOpsApi.postPendingDropshipCosts(asOf)` 补出（同一来源键，幂等；开关关闭时 SETTLE_DROPSHIP_COST_DISABLED），调用方 web-admin `DropshipCostAdminController`（`POST /api/admin/v1/settlement/dropship-costs/backfill`，inventory:opening-balance，理由必填，审计 settlement:dropship-cost:backfill）
 - `CogsLedgerListener` 对直发包裹不再打「COGS missing」告警
 - 已知限制：直发退货入平台仓按均价估值（对方 INVENTORY_GAIN_LOSS），DROPSHIP_COGS 不冲回（#903）；钱包付款到发货之间 SUPPLIER_PREPAID 账面高于钱包余额（在途）；充值入账随 S9
 - 测试：`domain/DropshipPostingRulesTest`；app `DropshipFulfillmentIntegrationTest` Order 9（关开关只暂存、打开后补记与实时凭证金额 = 采购单实付、索赔冲减、当日试算平衡）
 
 ## 平台 SPI S11：直发退货冲回（2026-11-24，变更 platform-spi #926，取代 #903①）
-- `CogsLedgerListener.on(ReturnRestocked)`：costSource = SUPPLIER 时 `PostingRules.forDropshipReturnRestocked`——该行已出过直发成本凭证（`SupplyLedgerListener.costBooked`，索引 V202612229441）贷 DROPSHIP_COGS，否则贷 INVENTORY_GAIN_LOSS；不看开关，存货科目随库存计价同步
+- `CogsLedgerListener.on(ReturnRestocked)`：costSource = SUPPLIER 时 `InventoryPostingRules.forDropshipReturnRestocked`——该行已出过直发成本凭证（`SupplyLedgerListener.costBooked`，索引 V202612229441）贷 DROPSHIP_COGS，否则贷 INVENTORY_GAIN_LOSS；不看开关，存货科目随库存计价同步

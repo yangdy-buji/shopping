@@ -69,7 +69,7 @@ class CogsPostingRulesTest {
 
     @Test
     void shipmentDebitsCogsAndCreditsInventoryForLinesWithCost() {
-        Journal j = PostingRules.forShipmentCost(
+        Journal j = InventoryPostingRules.forShipmentCost(
                 shipped(1L, List.of(line(11L, 2, "15.1250", "30.25"), line(12L, 1, null, null))));
         assertThat(j.bizType()).isEqualTo("COGS");
         assertThat(j.bizNo()).isEqualTo("PK1");
@@ -80,19 +80,19 @@ class CogsPostingRulesTest {
 
     @Test
     void shipmentWithoutAnyCostOrOldEventOrNonSelfPostsNothing() {
-        assertThat(PostingRules.forShipmentCost(shipped(1L, List.of(line(12L, 1, null, null)))))
+        assertThat(InventoryPostingRules.forShipmentCost(shipped(1L, List.of(line(12L, 1, null, null)))))
                 .isNull();
-        assertThat(PostingRules.forShipmentCost(
+        assertThat(InventoryPostingRules.forShipmentCost(
                         shipped(1L, List.of(new PackageLineBrief(1, 2, 3, "Old", Quantity.of(1))))))
                 .isNull();
-        assertThat(PostingRules.forShipmentCost(shipped(1L, null))).isNull();
-        assertThat(PostingRules.forShipmentCost(shipped(9L, List.of(line(11L, 1, "15", "15.00")))))
+        assertThat(InventoryPostingRules.forShipmentCost(shipped(1L, null))).isNull();
+        assertThat(InventoryPostingRules.forShipmentCost(shipped(9L, List.of(line(11L, 1, "15", "15.00")))))
                 .isNull();
     }
 
     @Test
     void resellableReturnReversesCogsAtOriginalCost() {
-        Journal j = PostingRules.forReturnRestocked(restocked(1L, true, "15.00"));
+        Journal j = InventoryPostingRules.forReturnRestocked(restocked(1L, true, "15.00"));
         assertThat(j.bizType()).isEqualTo("COGS");
         assertThat(j.bizNo()).isEqualTo("AS1");
         assertThat(RevenuePostingRulesTest.amount(j, "INVENTORY_ASSET", "D")).isEqualTo(Money.usd("15.00"));
@@ -101,30 +101,31 @@ class CogsPostingRulesTest {
 
     @Test
     void defectiveOrCostlessOrNonSelfReturnPostsNothing() {
-        assertThat(PostingRules.forReturnRestocked(restocked(1L, false, "15.00")))
+        assertThat(InventoryPostingRules.forReturnRestocked(restocked(1L, false, "15.00")))
                 .isNull();
-        assertThat(PostingRules.forReturnRestocked(restocked(1L, true, null))).isNull();
-        assertThat(PostingRules.forReturnRestocked(restocked(9L, true, "15.00")))
+        assertThat(InventoryPostingRules.forReturnRestocked(restocked(1L, true, null)))
+                .isNull();
+        assertThat(InventoryPostingRules.forReturnRestocked(restocked(9L, true, "15.00")))
                 .isNull();
     }
 
     /** 直发退货（平台 SPI S11）：已确认过直发成本的冲 DROPSHIP_COGS；没有确认过的贷盘盈盘亏；残次、无成本不出凭证。 */
     @Test
     void dropshipReturnCreditsDropshipCogsOnlyWhenItWasBooked() {
-        Journal booked = PostingRules.forDropshipReturnRestocked(restocked(1L, true, "9.00"), true);
+        Journal booked = InventoryPostingRules.forDropshipReturnRestocked(restocked(1L, true, "9.00"), true);
         assertThat(booked.bizType()).isEqualTo("COGS");
         assertThat(booked.bizNo()).isEqualTo("AS1");
         assertThat(RevenuePostingRulesTest.amount(booked, "INVENTORY_ASSET", "D"))
                 .isEqualTo(Money.usd("9.00"));
         assertThat(RevenuePostingRulesTest.amount(booked, "DROPSHIP_COGS", "C")).isEqualTo(Money.usd("9.00"));
 
-        Journal unbooked = PostingRules.forDropshipReturnRestocked(restocked(1L, true, "9.00"), false);
+        Journal unbooked = InventoryPostingRules.forDropshipReturnRestocked(restocked(1L, true, "9.00"), false);
         assertThat(RevenuePostingRulesTest.amount(unbooked, "INVENTORY_GAIN_LOSS", "C"))
                 .isEqualTo(Money.usd("9.00"));
 
-        assertThat(PostingRules.forDropshipReturnRestocked(restocked(1L, false, "9.00"), true))
+        assertThat(InventoryPostingRules.forDropshipReturnRestocked(restocked(1L, false, "9.00"), true))
                 .isNull();
-        assertThat(PostingRules.forDropshipReturnRestocked(restocked(1L, true, null), true))
+        assertThat(InventoryPostingRules.forDropshipReturnRestocked(restocked(1L, true, null), true))
                 .isNull();
     }
 

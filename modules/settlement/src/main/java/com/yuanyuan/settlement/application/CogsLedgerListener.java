@@ -4,6 +4,7 @@ import com.yuanyuan.events.fulfillment.PackageLineBrief;
 import com.yuanyuan.events.fulfillment.PackageShipped;
 import com.yuanyuan.events.inventory.ReturnRestocked;
 import com.yuanyuan.events.inventory.StockValueChanged;
+import com.yuanyuan.settlement.domain.InventoryPostingRules;
 import com.yuanyuan.settlement.domain.Journal;
 import com.yuanyuan.settlement.domain.PostingRules;
 import org.slf4j.Logger;
@@ -53,7 +54,7 @@ class CogsLedgerListener {
                 }
             }
         }
-        Journal j = PostingRules.forShipmentCost(e);
+        Journal j = InventoryPostingRules.forShipmentCost(e);
         if (j != null) {
             ledger.post(j.withBizCode(ledger.bizCodeOf(e.bizCode(), e.orderNo(), e.parentOrderNo())));
         }
@@ -72,8 +73,8 @@ class CogsLedgerListener {
             return;
         }
         Journal j = ReturnRestocked.COST_SUPPLIER.equals(e.costSource())
-                ? PostingRules.forDropshipReturnRestocked(e, dropship.costBooked(e.orderNo(), e.itemId()))
-                : PostingRules.forReturnRestocked(e);
+                ? InventoryPostingRules.forDropshipReturnRestocked(e, dropship.costBooked(e.orderNo(), e.itemId()))
+                : InventoryPostingRules.forReturnRestocked(e);
         if (j != null) {
             ledger.post(j.withBizCode(ledger.bizCodeOf(null, e.orderNo())));
         }
@@ -85,7 +86,7 @@ class CogsLedgerListener {
      */
     @ApplicationModuleListener
     void on(StockValueChanged e) {
-        Journal j = PostingRules.forStockValue(e);
+        Journal j = InventoryPostingRules.forStockValue(e);
         if (j != null) {
             // 库存价值变动与订单无关（含退货入库的价值调整，按库存口径），biz_code 留空（变更 platform-spi #47）
             ledger.post(j);

@@ -2,6 +2,7 @@ package com.yuanyuan.settlement.application;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.settlement.api.InventoryOpeningApi;
+import com.yuanyuan.settlement.domain.InventoryPostingRules;
 import com.yuanyuan.settlement.domain.Journal;
 import com.yuanyuan.settlement.domain.PostingRules;
 import java.time.Clock;
@@ -27,7 +28,7 @@ class InventoryOpeningService implements InventoryOpeningApi {
     @Override
     @Transactional
     public OpeningPostResult postOpeningValuation(Money amount) {
-        Journal j = PostingRules.forOpeningValuation(amount, clock.instant());
+        Journal j = InventoryPostingRules.forOpeningValuation(amount, clock.instant());
         if (j == null) {
             return new OpeningPostResult(Outcome.NOTHING, null);
         }

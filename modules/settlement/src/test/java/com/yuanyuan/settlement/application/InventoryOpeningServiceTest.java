@@ -9,8 +9,8 @@ import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.settlement.api.InventoryOpeningApi.Outcome;
+import com.yuanyuan.settlement.domain.InventoryPostingRules;
 import com.yuanyuan.settlement.domain.Journal;
-import com.yuanyuan.settlement.domain.PostingRules;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -36,7 +36,7 @@ class InventoryOpeningServiceTest {
         ArgumentCaptor<Journal> c = ArgumentCaptor.forClass(Journal.class);
         verify(ledger, org.mockito.Mockito.times(2)).postNo(c.capture());
         assertThat(c.getAllValues()).allSatisfy(j -> {
-            assertThat(j.sourceEventId()).isEqualTo(PostingRules.OPENING_VALUATION_SOURCE);
+            assertThat(j.sourceEventId()).isEqualTo(InventoryPostingRules.OPENING_VALUATION_SOURCE);
             assertThat(j.occurredAt()).isEqualTo(Instant.parse("2026-11-12T18:00:00Z"));
         });
     }

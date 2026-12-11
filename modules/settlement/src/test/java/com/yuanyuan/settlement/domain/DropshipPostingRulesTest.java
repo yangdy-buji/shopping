@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.events.supply.SupplierClaimSettled;
-import com.yuanyuan.settlement.domain.PostingRules.DropshipCost;
-import com.yuanyuan.settlement.domain.PostingRules.DropshipCostLine;
-import com.yuanyuan.settlement.domain.PostingRules.DropshipPackage;
+import com.yuanyuan.settlement.domain.DropshipPostingRules.DropshipCost;
+import com.yuanyuan.settlement.domain.DropshipPostingRules.DropshipCostLine;
+import com.yuanyuan.settlement.domain.DropshipPostingRules.DropshipPackage;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
@@ -53,7 +53,7 @@ class DropshipPostingRulesTest {
 
     @Test
     void lineTotalsCarryTheRoundingTailOnTheLastLine() {
-        Map<Long, Money> t = PostingRules.dropshipLineTotals(cost("PREPAID_WALLET"));
+        Map<Long, Money> t = DropshipPostingRules.dropshipLineTotals(cost("PREPAID_WALLET"));
         assertThat(t.get(11L)).isEqualTo(Money.usd("19.98"));
         assertThat(t.get(12L)).isEqualTo(Money.usd("10.02"));
     }
@@ -64,12 +64,12 @@ class DropshipPostingRulesTest {
         Map<Long, BigDecimal> shipped = new HashMap<>();
         // 包裹 1：行 1 一件 + 行 2 一件
         DropshipPackage p1 = pkg("PK1", Map.of(11L, BigDecimal.ONE, 12L, BigDecimal.ONE));
-        Journal j1 = PostingRules.forDropshipShipment(c, shipped, p1);
+        Journal j1 = DropshipPostingRules.forDropshipShipment(c, shipped, p1);
         shipped.merge(11L, BigDecimal.ONE, BigDecimal::add);
         shipped.merge(12L, BigDecimal.ONE, BigDecimal::add);
         // 包裹 2：行 1 剩下一件，补齐全部件数
         DropshipPackage p2 = pkg("PK2", Map.of(11L, BigDecimal.ONE));
-        Journal j2 = PostingRules.forDropshipShipment(c, shipped, p2);
+        Journal j2 = DropshipPostingRules.forDropshipShipment(c, shipped, p2);
 
         assertThat(j1.bizType()).isEqualTo("COGS");
         assertThat(j1.bizNo()).isEqualTo("PK1");
@@ -90,15 +90,15 @@ class DropshipPostingRulesTest {
         Map<Long, BigDecimal> shipped = new HashMap<>();
         Money sum = Money.usd("0");
         for (int i = 1; i <= 3; i++) {
-            Money a = PostingRules.dropshipPackageAmount(c, shipped, pkg("P" + i, Map.of(21L, BigDecimal.ONE)));
+            Money a = DropshipPostingRules.dropshipPackageAmount(c, shipped, pkg("P" + i, Map.of(21L, BigDecimal.ONE)));
             sum = sum.plus(a);
             shipped.merge(21L, BigDecimal.ONE, BigDecimal::add);
         }
         assertThat(sum).isEqualTo(Money.usd("10.00"));
         // 超发（供应商多报件数）不超过行总成本
-        assertThat(PostingRules.dropshipPackageAmount(c, shipped, pkg("P4", Map.of(21L, BigDecimal.ONE))))
+        assertThat(DropshipPostingRules.dropshipPackageAmount(c, shipped, pkg("P4", Map.of(21L, BigDecimal.ONE))))
                 .isEqualTo(Money.usd("0.00"));
-        assertThat(PostingRules.forDropshipShipment(c, shipped, pkg("P4", Map.of(21L, BigDecimal.ONE))))
+        assertThat(DropshipPostingRules.forDropshipShipment(c, shipped, pkg("P4", Map.of(21L, BigDecimal.ONE))))
                 .isNull();
     }
 
@@ -106,10 +106,10 @@ class DropshipPostingRulesTest {
     void creditAccountFollowsTheSupplierPaymentMode() {
         Map<Long, BigDecimal> none = Map.of();
         DropshipPackage all = pkg("PK9", Map.of(11L, new BigDecimal("2"), 12L, BigDecimal.ONE));
-        Journal prepaid = PostingRules.forDropshipShipment(cost("PREPAID_WALLET"), none, all);
+        Journal prepaid = DropshipPostingRules.forDropshipShipment(cost("PREPAID_WALLET"), none, all);
         assertThat(credit(prepaid, PostingRules.SUPPLIER_PREPAID)).isEqualTo(Money.usd("30.00"));
         for (String mode : new String[] {"CREDIT_TERMS", "OFFLINE", "PAY_PER_ORDER", "", null}) {
-            Journal j = PostingRules.forDropshipShipment(cost(mode), none, all);
+            Journal j = DropshipPostingRules.forDropshipShipment(cost(mode), none, all);
             assertThat(credit(j, PostingRules.PURCHASE_PAYABLE)).as(mode).isEqualTo(Money.usd("30.00"));
             assertThat(debit(j, PostingRules.DROPSHIP_COGS)).as(mode).isEqualTo(Money.usd("30.00"));
         }
@@ -117,14 +117,14 @@ class DropshipPostingRulesTest {
 
     @Test
     void linesOutsideThePurchaseOrderAreIgnored() {
-        assertThat(PostingRules.forDropshipShipment(
+        assertThat(DropshipPostingRules.forDropshipShipment(
                         cost("PREPAID_WALLET"), Map.of(), pkg("PKX", Map.of(99L, BigDecimal.ONE))))
                 .isNull();
     }
 
     @Test
     void claimRefundToBalanceOrReceivableReducesDropshipCogs() {
-        Journal wallet = PostingRules.forSupplierClaimSettled(
+        Journal wallet = DropshipPostingRules.forSupplierClaimSettled(
                 "CL1", SupplierClaimSettled.REFUND_TO_BALANCE, Money.usd("12.30"), AT);
         assertThat(wallet.bizType()).isEqualTo("SUPPLIER_CLAIM");
         assertThat(wallet.bizNo()).isEqualTo("CL1");
@@ -132,32 +132,34 @@ class DropshipPostingRulesTest {
         assertThat(debit(wallet, PostingRules.SUPPLIER_PREPAID)).isEqualTo(Money.usd("12.30"));
         assertThat(credit(wallet, PostingRules.DROPSHIP_COGS)).isEqualTo(Money.usd("12.30"));
 
-        Journal receivable =
-                PostingRules.forSupplierClaimSettled("CL2", SupplierClaimSettled.RECEIVABLE, Money.usd("5.00"), AT);
+        Journal receivable = DropshipPostingRules.forSupplierClaimSettled(
+                "CL2", SupplierClaimSettled.RECEIVABLE, Money.usd("5.00"), AT);
         assertThat(debit(receivable, PostingRules.SUPPLIER_CLAIM_RECEIVABLE)).isEqualTo(Money.usd("5.00"));
         assertThat(credit(receivable, PostingRules.DROPSHIP_COGS)).isEqualTo(Money.usd("5.00"));
     }
 
     @Test
     void reshipRejectedOrZeroClaimPostsNothing() {
-        assertThat(PostingRules.forSupplierClaimSettled("CL3", SupplierClaimSettled.RESHIP, Money.usd("0"), AT))
+        assertThat(DropshipPostingRules.forSupplierClaimSettled("CL3", SupplierClaimSettled.RESHIP, Money.usd("0"), AT))
                 .isNull();
-        assertThat(PostingRules.forSupplierClaimSettled("CL4", SupplierClaimSettled.REJECTED, Money.usd("0"), AT))
+        assertThat(DropshipPostingRules.forSupplierClaimSettled(
+                        "CL4", SupplierClaimSettled.REJECTED, Money.usd("0"), AT))
                 .isNull();
-        assertThat(PostingRules.forSupplierClaimSettled(
+        assertThat(DropshipPostingRules.forSupplierClaimSettled(
                         "CL5", SupplierClaimSettled.REFUND_TO_BALANCE, Money.usd("0"), AT))
                 .isNull();
-        assertThat(PostingRules.forSupplierClaimSettled("CL6", "UNKNOWN", Money.usd("3.00"), AT))
+        assertThat(DropshipPostingRules.forSupplierClaimSettled("CL6", "UNKNOWN", Money.usd("3.00"), AT))
                 .isNull();
     }
 
     @Test
     void walletTopUpDebitsPrepaidAndCreditsBank() {
-        Journal j = PostingRules.forSupplierTopUp("cj-main:TXN1", Money.usd("500.00"), AT);
+        Journal j = DropshipPostingRules.forSupplierTopUp("cj-main:TXN1", Money.usd("500.00"), AT);
         assertThat(j.bizType()).isEqualTo("SUPPLIER_TOPUP");
         assertThat(j.sourceEventId()).isEqualTo("settlement:supplier-topup:cj-main:TXN1");
         assertThat(debit(j, PostingRules.SUPPLIER_PREPAID)).isEqualTo(Money.usd("500.00"));
         assertThat(credit(j, PostingRules.PLATFORM_BANK)).isEqualTo(Money.usd("500.00"));
-        assertThat(PostingRules.forSupplierTopUp("x", Money.usd("0"), AT)).isNull();
+        assertThat(DropshipPostingRules.forSupplierTopUp("x", Money.usd("0"), AT))
+                .isNull();
     }
 }

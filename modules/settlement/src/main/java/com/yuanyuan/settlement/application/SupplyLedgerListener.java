@@ -13,11 +13,12 @@ import com.yuanyuan.events.supply.SupplierCostIncurred;
 import com.yuanyuan.events.supply.SupplierWalletToppedUp;
 import com.yuanyuan.settlement.api.SettlementError;
 import com.yuanyuan.settlement.api.SettlementOpsApi;
+import com.yuanyuan.settlement.domain.DropshipPostingRules;
+import com.yuanyuan.settlement.domain.DropshipPostingRules.DropshipCost;
+import com.yuanyuan.settlement.domain.DropshipPostingRules.DropshipCostLine;
+import com.yuanyuan.settlement.domain.DropshipPostingRules.DropshipPackage;
 import com.yuanyuan.settlement.domain.Journal;
 import com.yuanyuan.settlement.domain.PostingRules;
-import com.yuanyuan.settlement.domain.PostingRules.DropshipCost;
-import com.yuanyuan.settlement.domain.PostingRules.DropshipCostLine;
-import com.yuanyuan.settlement.domain.PostingRules.DropshipPackage;
 import com.yuanyuan.settlement.infrastructure.DropshipCostMapper;
 import com.yuanyuan.settlement.infrastructure.DropshipCostMapper.ClaimRow;
 import com.yuanyuan.settlement.infrastructure.DropshipCostMapper.CostRow;
@@ -196,7 +197,7 @@ class SupplyLedgerListener implements SettlementOpsApi {
      */
     @ApplicationModuleListener
     void on(SupplierWalletToppedUp e) {
-        Journal j = PostingRules.forSupplierTopUp(
+        Journal j = DropshipPostingRules.forSupplierTopUp(
                 e.bizNo(), e.amount(), e.toppedUpAt() != null ? e.toppedUpAt() : e.occurredAt());
         if (j != null) {
             // 与订单无关，凭证身份留空（同库存价值变动，platform-spi #47）
@@ -267,8 +268,8 @@ class SupplyLedgerListener implements SettlementOpsApi {
                 pkg.quantities().forEach((item, q) -> shipped.merge(item, q, BigDecimal::add));
                 continue;
             }
-            Money amount = PostingRules.dropshipPackageAmount(cost, shipped, pkg);
-            Journal j = PostingRules.forDropshipShipment(cost, shipped, pkg);
+            Money amount = DropshipPostingRules.dropshipPackageAmount(cost, shipped, pkg);
+            Journal j = DropshipPostingRules.forDropshipShipment(cost, shipped, pkg);
             String journalNo = null;
             if (j != null) {
                 journalNo = ledger.postNo(j.withBizCode(ledger.bizCodeOf(p.bizCode, p.orderNo, p.parentOrderNo)));
@@ -297,7 +298,7 @@ class SupplyLedgerListener implements SettlementOpsApi {
             return -1;
         }
         Money amount = Money.of(r.amount, Currency.getInstance(r.currency));
-        Journal j = PostingRules.forSupplierClaimSettled(
+        Journal j = DropshipPostingRules.forSupplierClaimSettled(
                 r.claimNo, r.settlementType, amount, r.settledAt.toInstant(ZoneOffset.UTC));
         String journalNo = null;
         if (j != null) {
