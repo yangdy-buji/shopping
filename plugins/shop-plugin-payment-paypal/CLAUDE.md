@@ -5,6 +5,9 @@
 ## 职责
 实现 `shop-spi-payment` 的 `PaymentProvider`（包 code `payment-paypal`，提供方 code `paypal`，`critical=true`）：Orders v2、Payments v2、Disputes v1、Transaction Search、webhook 事件补拉与验签。移植自平台旧实现（M5 时的 `channel/channel-payment-legacy`，MC 已删除），请求形态逐项不变；HTTP 用 JDK `HttpClient`（固定 HTTP/1.1，不跟随重定向），JSON 用包私有的 Jackson。
 
+## 代码结构（iteration-5 #878）
+`PayPalPaymentProvider`（能力声明与装配）、`PayPalClient`（OAuth、HTTP、错误翻译）、`PayPalPayments`、`PayPalRefunds`、`PayPalDisputes`、`PayPalReconciliation`、`PayPalWallet`、`PayPalWebhooks`、`PayPalJson`（报文转换）、`PayPalWebhookVerifier`（证书验签）。
+
 ## 连接
 - 凭证：`clientSecret`、`webhookId`。
 - 参数：`base-url`（缺省 api-m.paypal.com）、`client-id`、`webhook-verification`（api | cert）、`cert-hosts`、`cert-trust-pem`、`environment`、`brand-name`、`connect-timeout-ms`（3000）、`read-timeout-ms`（15000）。

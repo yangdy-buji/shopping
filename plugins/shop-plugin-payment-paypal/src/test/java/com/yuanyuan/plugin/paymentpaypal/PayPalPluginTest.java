@@ -370,16 +370,13 @@ class PayPalPluginTest {
 
     @Test
     void translatesHttpErrors() {
-        assertSpi(PayPalPaymentProvider.translate(401, null), SpiException.Kind.AUTH_FAILED, null);
-        assertSpi(PayPalPaymentProvider.translate(403, "PERMISSION_DENIED"), SpiException.Kind.AUTH_FAILED, null);
-        assertSpi(PayPalPaymentProvider.translate(429, "RATE_LIMIT_REACHED"), SpiException.Kind.RATE_LIMITED, null);
+        assertSpi(PayPalClient.translate(401, null), SpiException.Kind.AUTH_FAILED, null);
+        assertSpi(PayPalClient.translate(403, "PERMISSION_DENIED"), SpiException.Kind.AUTH_FAILED, null);
+        assertSpi(PayPalClient.translate(429, "RATE_LIMIT_REACHED"), SpiException.Kind.RATE_LIMITED, null);
         assertSpi(
-                PayPalPaymentProvider.translate(404, "INVALID_RESOURCE_ID"),
-                SpiException.Kind.INVALID_REQUEST,
-                "TOKEN_INVALID");
-        assertSpi(
-                PayPalPaymentProvider.translate(422, "ORDER_NOT_APPROVED"), SpiException.Kind.INVALID_REQUEST, "STATE");
-        assertSpi(PayPalPaymentProvider.translate(503, null), SpiException.Kind.UNKNOWN_OUTCOME, null);
+                PayPalClient.translate(404, "INVALID_RESOURCE_ID"), SpiException.Kind.INVALID_REQUEST, "TOKEN_INVALID");
+        assertSpi(PayPalClient.translate(422, "ORDER_NOT_APPROVED"), SpiException.Kind.INVALID_REQUEST, "STATE");
+        assertSpi(PayPalClient.translate(503, null), SpiException.Kind.UNKNOWN_OUTCOME, null);
         routes.put("GET /v2/checkout/orders/ABC", ex -> new Reply(503, "{}"));
         assertThrowsSpi(() -> payments().query(ctx, "ABC"), SpiException.Kind.UNKNOWN_OUTCOME, null);
         assertThrowsSpi(() -> payments().query(ctx, "../evil"), SpiException.Kind.INVALID_REQUEST, "TOKEN_INVALID");
