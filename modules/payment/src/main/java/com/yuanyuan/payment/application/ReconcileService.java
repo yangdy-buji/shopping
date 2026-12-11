@@ -7,22 +7,14 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.job.JobRound;
-import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.payment.api.PaymentError;
 import com.yuanyuan.payment.api.ReconcileAdminApi;
 import com.yuanyuan.payment.domain.DualControl;
 import com.yuanyuan.payment.domain.PaymentMappings;
-import com.yuanyuan.payment.infrastructure.PayOrderMapper;
-import com.yuanyuan.payment.infrastructure.PayOrderRow;
-import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
-import com.yuanyuan.payment.infrastructure.PayTransactionRow;
 import com.yuanyuan.payment.infrastructure.ReconcileMapper;
 import com.yuanyuan.payment.infrastructure.ReconcileMapper.BatchRow;
 import com.yuanyuan.payment.infrastructure.ReconcileMapper.DiffRow;
 import com.yuanyuan.payment.infrastructure.ReconcileMapper.LineRow;
-import com.yuanyuan.payment.infrastructure.RefundMapper;
-import com.yuanyuan.payment.infrastructure.RefundRows.PayFlowRow;
-import com.yuanyuan.payment.infrastructure.RefundRows.RefundAttemptRow;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -51,11 +43,14 @@ import org.springframework.stereotype.Service;
  *   <li>到期复核：上一日留下的 PENDING_NEXT_DAY 重新查，已对平记 RESOLVED（note = MATCHED_NEXT_DAY），否则转 OPEN（处理时限 2 天）进待办
  * </ol>
  * 渠道调用一律在事务外；每条匹配一个短事务。线下退款流水（provider = offline）不参与。
+ *
+ * <p>本类管入口、查询与处置；逐行匹配与自动补单在 {@link ReconcileMatcher}，差异登记与复核在 {@link ReconcileDiffs}（iteration-5 #891）。
  */
 @Service
 class ReconcileService implements ReconcileAdminApi {
 
     private static final Logger log = LoggerFactory.getLogger(ReconcileService.class);
+
     /**
      * 参与日对账的渠道（迭代 5 切片 5E 追加 paypal：Transaction Search；中国站 C3-1b 追加 wechatpay：交易账单，UTC 日跨两份北京日账单，
      * 由接入包按交易时间过滤，cn-#30；C3-2 追加 alipay：交易账单 zip，同样跨两份北京日账单，cn-#32）。定时任务按渠道开关 payment.reconcile.&lt;provider&gt; 跳过；没有该渠道连接的部署打开开关会对账失败。
@@ -67,34 +62,26 @@ class ReconcileService implements ReconcileAdminApi {
             CheckoutPaymentService.ALIPAY);
 
     static final Duration DUE = Duration.ofDays(2);
+
     static final String MATCHED_NEXT_DAY = "MATCHED_NEXT_DAY";
 
     private final PaySupport s;
     private final ReconcileMapper rec;
-    private final PayTransactionMapper txns;
-    private final PayOrderMapper orders;
-    private final RefundMapper refunds;
     private final ChannelPaymentApi channels;
-    private final PaymentResultProcessor results;
-    private final RefundEngine refundEngine;
+    private final ReconcileMatcher matcher;
+    private final ReconcileDiffs diffs;
 
     ReconcileService(
             PaySupport s,
             ReconcileMapper rec,
-            PayTransactionMapper txns,
-            PayOrderMapper orders,
-            RefundMapper refunds,
             ChannelPaymentApi channels,
-            PaymentResultProcessor results,
-            RefundEngine refundEngine) {
+            ReconcileMatcher matcher,
+            ReconcileDiffs diffs) {
         this.s = s;
         this.rec = rec;
-        this.txns = txns;
-        this.orders = orders;
-        this.refunds = refunds;
         this.channels = channels;
-        this.results = results;
-        this.refundEngine = refundEngine;
+        this.matcher = matcher;
+        this.diffs = diffs;
     }
 
     /** 一次对账的计数。 */
@@ -141,12 +128,12 @@ class ReconcileService implements ReconcileAdminApi {
         for (LineRow l : lines) {
             JobRound.item();
             try {
-                match(batch, l, paymentIntents.get(l.balanceTxnId), tally, matchedFlows);
+                matcher.match(batch, l, paymentIntents.get(l.balanceTxnId), tally, matchedFlows);
             } catch (RuntimeException e) {
                 JobRound.itemFailed();
                 // 单条异常不中断整批：记差异，留人工
                 log.error("reconcile line {} failed: {}", l.balanceTxnId, e.toString());
-                diff(
+                diffs.diff(
                         batch,
                         l.channelRef,
                         l.balanceTxnId,
@@ -161,8 +148,8 @@ class ReconcileService implements ReconcileAdminApi {
                         tally);
             }
         }
-        localOnly(batch, tally);
-        recheck(provider, day);
+        diffs.localOnly(batch, tally);
+        diffs.recheck(provider, day);
         s.tx(st -> rec.updateBatch(
                 batch.id, "RECONCILED", lines.size(), tally.diffs, tally.autos, null, null, s.nowUtc(), s.nowUtc()));
         log.info(
@@ -193,387 +180,6 @@ class ReconcileService implements ReconcileAdminApi {
         l.occurredAt = PaymentMappings.utc(v.occurredAt());
         l.createdAt = s.nowUtc();
         return l;
-    }
-
-    private void match(BatchRow batch, LineRow l, String paymentIntent, Tally tally, Set<String> matched) {
-        switch (l.type) {
-            case "CHARGE" -> {
-                PayFlowRow f = rec.findFlow(l.provider, l.channelRef, "COLLECT");
-                boolean fixed = false;
-                if (f == null && refreshPayment(l, paymentIntent)) {
-                    f = rec.findFlow(l.provider, l.channelRef, "COLLECT");
-                    fixed = f != null;
-                }
-                compare(batch, l, "COLLECT", f, abs(l.grossAmount), fixed, tally, matched);
-                fee(batch, l, l.channelRef, tally, matched, true);
-            }
-            case "REFUND" -> {
-                PayFlowRow f = rec.findFlow(l.provider, l.channelRef, "REFUND");
-                boolean fixed = false;
-                if (f == null && refreshRefund(l.channelRef)) {
-                    f = rec.findFlow(l.provider, l.channelRef, "REFUND");
-                    fixed = f != null;
-                }
-                compare(batch, l, "REFUND", f, abs(l.grossAmount), fixed, tally, matched);
-                fee(batch, l, l.channelRef, tally, matched, true);
-            }
-            case "DISPUTE" -> {
-                String type = l.grossAmount.signum() >= 0 ? "DISPUTE_REVERSAL" : "DISPUTE";
-                compare(
-                        batch,
-                        l,
-                        type,
-                        rec.findFlow(l.provider, l.channelRef, type),
-                        abs(l.grossAmount),
-                        false,
-                        tally,
-                        matched);
-                // 拒付费按余额交易 ID 记（变更 iteration-4 #44），不自动补写：拒付事件补拉后由拒付处理器写入
-                fee(batch, l, l.balanceTxnId, tally, matched, false);
-            }
-            case "PAYOUT" -> payout(l, matched);
-            default -> {
-                diff(
-                        batch,
-                        l.channelRef,
-                        l.balanceTxnId,
-                        "ADJUSTMENT",
-                        "CHANNEL_ONLY",
-                        l.grossAmount,
-                        null,
-                        null,
-                        l.currency,
-                        "OPEN",
-                        l.category,
-                        tally);
-                s.tx(st -> rec.markLine(l.id, "DIFF"));
-            }
-        }
-    }
-
-    /** 比对一条主流水；我方缺 → 待次日复核，金额不符 → 待处理。 */
-    private void compare(
-            BatchRow batch,
-            LineRow l,
-            String flowType,
-            PayFlowRow f,
-            BigDecimal channelAmount,
-            boolean fixed,
-            Tally tally,
-            Set<String> matched) {
-        if (f == null) {
-            diff(
-                    batch,
-                    l.channelRef,
-                    l.balanceTxnId,
-                    flowType,
-                    "CHANNEL_ONLY",
-                    channelAmount,
-                    null,
-                    null,
-                    l.currency,
-                    "PENDING_NEXT_DAY",
-                    null,
-                    tally);
-            s.tx(st -> rec.markLine(l.id, "DIFF"));
-            return;
-        }
-        if (f.amount.compareTo(channelAmount) != 0 || !f.currency.equals(l.currency)) {
-            diff(
-                    batch,
-                    l.channelRef,
-                    l.balanceTxnId,
-                    flowType,
-                    "AMOUNT_MISMATCH",
-                    channelAmount,
-                    f.amount,
-                    f.flowNo,
-                    l.currency,
-                    "OPEN",
-                    null,
-                    tally);
-            matched.add(f.flowNo);
-            s.tx(st -> rec.markLine(l.id, "DIFF"));
-            return;
-        }
-        matched.add(f.flowNo);
-        s.tx(st -> {
-            rec.markReconciled(f.flowNo);
-            rec.markLine(l.id, fixed ? "AUTO_FIXED" : "MATCHED");
-            return null;
-        });
-        if (fixed) {
-            diff(
-                    batch,
-                    l.channelRef,
-                    l.balanceTxnId,
-                    flowType,
-                    "CHANNEL_ONLY",
-                    channelAmount,
-                    f.amount,
-                    f.flowNo,
-                    l.currency,
-                    "AUTO_FIXED",
-                    "missed channel event replayed",
-                    tally);
-        }
-    }
-
-    /** 手续费：渠道明细 fee ≠ 0 时比对 FEE 流水；收款 / 退款的手续费我方缺失时按渠道明细补写（AUTO_FIXED）。 */
-    private void fee(BatchRow batch, LineRow l, String ref, Tally tally, Set<String> matched, boolean autoRecord) {
-        if (l.feeAmount == null || l.feeAmount.signum() == 0) {
-            return;
-        }
-        BigDecimal amount = l.feeAmount.abs();
-        PayFlowRow f = rec.findFlow(l.provider, ref, "FEE");
-        if (f == null && autoRecord && recordFee(l, ref)) {
-            PayFlowRow written = rec.findFlow(l.provider, ref, "FEE");
-            if (written != null) {
-                matched.add(written.flowNo);
-                s.tx(st -> rec.markReconciled(written.flowNo));
-                diff(
-                        batch,
-                        ref,
-                        l.balanceTxnId,
-                        "FEE",
-                        "CHANNEL_ONLY",
-                        amount,
-                        amount,
-                        written.flowNo,
-                        l.currency,
-                        "AUTO_FIXED",
-                        "fee recorded from settlement",
-                        tally);
-                return;
-            }
-        }
-        if (f == null) {
-            diff(
-                    batch,
-                    ref,
-                    l.balanceTxnId,
-                    "FEE",
-                    "CHANNEL_ONLY",
-                    amount,
-                    null,
-                    null,
-                    l.currency,
-                    "PENDING_NEXT_DAY",
-                    null,
-                    tally);
-            return;
-        }
-        matched.add(f.flowNo);
-        if (f.amount.compareTo(amount) != 0) {
-            diff(
-                    batch,
-                    ref,
-                    l.balanceTxnId,
-                    "FEE",
-                    "FEE_MISMATCH",
-                    amount,
-                    f.amount,
-                    f.flowNo,
-                    l.currency,
-                    "OPEN",
-                    null,
-                    tally);
-            return;
-        }
-        s.tx(st -> rec.markReconciled(f.flowNo));
-    }
-
-    /** 按渠道明细补写收款 / 退款手续费（找不到所属支付尝试时不补，留差异）。 */
-    private boolean recordFee(LineRow l, String ref) {
-        PayTransactionRow t = "CHARGE".equals(l.type) ? txns.findByCharge(l.provider, ref) : txnOfRefund(ref);
-        if (t == null) {
-            return false;
-        }
-        PayOrderRow o = orders.findByPayNo(t.payNo);
-        int direction = l.feeAmount.signum() > 0 ? -1 : 1;
-        return Boolean.TRUE.equals(s.tx(st -> s.recordFlow(
-                "FEE",
-                direction,
-                PaymentMappings.money(l.feeAmount.abs(), l.currency),
-                l.provider,
-                ref,
-                l.balanceTxnId,
-                t.payNo,
-                o == null ? null : o.parentOrderNo,
-                t.txnNo,
-                "PAY",
-                t.payNo,
-                DisputeProcessor.bizCode(o))));
-    }
-
-    private PayTransactionRow txnOfRefund(String channelRefundId) {
-        RefundAttemptRow a = refunds.findAttemptByChannelRefund(channelRefundId);
-        if (a == null) {
-            return null;
-        }
-        var r = refunds.findByRefundNo(a.refundNo);
-        return r == null ? null : txns.findByTxnNo(r.txnNo);
-    }
-
-    /** 提现：本地不另记，按渠道明细写 PAYOUT 流水（幂等）后即对平。 */
-    private void payout(LineRow l, Set<String> matched) {
-        PayFlowRow f = rec.findFlow(l.provider, l.channelRef, "PAYOUT");
-        if (f == null) {
-            int direction = l.grossAmount.signum() < 0 ? -1 : 1;
-            s.tx(st -> s.recordFlow(
-                    "PAYOUT",
-                    direction,
-                    PaymentMappings.money(l.grossAmount.abs(), l.currency),
-                    l.provider,
-                    l.channelRef,
-                    l.balanceTxnId,
-                    null,
-                    null,
-                    l.channelRef,
-                    "PAYOUT",
-                    l.channelRef,
-                    ""));
-            f = rec.findFlow(l.provider, l.channelRef, "PAYOUT");
-        }
-        if (f != null) {
-            String flowNo = f.flowNo;
-            matched.add(flowNo);
-            s.tx(st -> {
-                rec.markReconciled(flowNo);
-                rec.markLine(l.id, "MATCHED");
-                return null;
-            });
-        }
-    }
-
-    /** 漏处理的支付事件：按 charge 或 PaymentIntent 找到尝试后查渠道并推进（写 COLLECT 流水）。 */
-    private boolean refreshPayment(LineRow l, String paymentIntent) {
-        PayTransactionRow t = txns.findByCharge(l.provider, l.channelRef);
-        if (t == null && paymentIntent != null) {
-            t = txns.findByChannelPayment(l.provider, paymentIntent);
-        }
-        if (t == null || t.channelPaymentId == null) {
-            return false;
-        }
-        try {
-            results.apply(t.txnNo, channels.queryPayment(t.provider, t.channelPaymentId));
-            return true;
-        } catch (BizException e) {
-            log.warn("reconcile refresh payment {} failed: {}", t.txnNo, e.code());
-            return false;
-        }
-    }
-
-    /** 漏处理的退款事件：按渠道退款 ID 找到尝试后查询推进（写 REFUND 流水）。 */
-    private boolean refreshRefund(String channelRefundId) {
-        RefundAttemptRow a = refunds.findAttemptByChannelRefund(channelRefundId);
-        if (a == null) {
-            return false;
-        }
-        try {
-            refundEngine.query(a.attemptNo);
-            return true;
-        } catch (BizException e) {
-            log.warn("reconcile refresh refund {} failed: {}", a.attemptNo, e.code());
-            return false;
-        }
-    }
-
-    /** 当日写入、仍未对平的本地渠道流水：我方有渠道无，先待次日复核（跨日时点差）。 */
-    private void localOnly(BatchRow batch, Tally tally) {
-        LocalDateTime from = batch.settleDate.atStartOfDay();
-        LocalDateTime to = batch.settleDate.plusDays(1).atStartOfDay();
-        for (PayFlowRow f : rec.unreconciledFlows(batch.provider, from, to)) {
-            diff(
-                    batch,
-                    f.channelRef,
-                    f.balanceTxnId,
-                    f.type,
-                    "LOCAL_ONLY",
-                    null,
-                    f.amount,
-                    f.flowNo,
-                    f.currency,
-                    "PENDING_NEXT_DAY",
-                    null,
-                    tally);
-        }
-    }
-
-    /** 到期复核：已对平 → RESOLVED（MATCHED_NEXT_DAY），否则转 OPEN 进待办。 */
-    private void recheck(String provider, LocalDate day) {
-        for (DiffRow d : rec.dueRechecks(provider, day)) {
-            boolean ok = settled(d);
-            LocalDateTime now = s.nowUtc();
-            s.tx(st -> rec.settleRecheck(
-                    d.id,
-                    ok ? "RESOLVED" : "OPEN",
-                    ok ? MATCHED_NEXT_DAY : d.note,
-                    ok ? null : now.plus(DUE),
-                    ok ? now : null,
-                    now));
-        }
-    }
-
-    private boolean settled(DiffRow d) {
-        if ("LOCAL_ONLY".equals(d.diffType)) {
-            PayFlowRow f = d.channelRef == null ? null : rec.findFlow(d.provider, d.channelRef, d.flowType);
-            return f != null && Boolean.TRUE.equals(f.reconciled);
-        }
-        PayFlowRow f = d.channelRef == null ? null : rec.findFlow(d.provider, d.channelRef, d.flowType);
-        if (f == null || d.channelAmount == null || f.amount.compareTo(d.channelAmount) != 0) {
-            return false;
-        }
-        s.tx(st -> rec.markReconciled(f.flowNo));
-        return true;
-    }
-
-    private void diff(
-            BatchRow batch,
-            String channelRef,
-            String balanceTxnId,
-            String flowType,
-            String diffType,
-            BigDecimal channelAmount,
-            BigDecimal localAmount,
-            String flowNo,
-            String currency,
-            String status,
-            String note,
-            Tally tally) {
-        DiffRow d = new DiffRow();
-        d.id = s.ids.nextId();
-        d.provider = batch.provider;
-        d.batchId = batch.id;
-        d.bizDate = batch.settleDate;
-        d.diffType = diffType;
-        d.flowType = flowType;
-        d.channelRef = channelRef;
-        d.balanceTxnId = balanceTxnId;
-        d.flowNo = flowNo;
-        d.channelAmount = channelAmount;
-        d.localAmount = localAmount;
-        d.currency = currency == null ? SiteContext.currencyCode() : currency;
-        d.status = status;
-        d.note = note == null ? null : note.length() > 255 ? note.substring(0, 255) : note;
-        d.createdAt = s.nowUtc();
-        if ("PENDING_NEXT_DAY".equals(status)) {
-            d.recheckOn = batch.settleDate.plusDays(1);
-        } else if ("OPEN".equals(status)) {
-            d.dueAt = d.createdAt.plus(DUE);
-        } else if ("AUTO_FIXED".equals(status)) {
-            d.resolvedAt = d.createdAt;
-        }
-        if (s.tx(st -> rec.insertDiffIgnore(d)) > 0) {
-            if ("AUTO_FIXED".equals(status)) {
-                tally.autos++;
-            } else {
-                tally.diffs++;
-            }
-            if ("OPEN".equals(status)) {
-                log.warn("reconcile diff {} {} {} ref={}", batch.settleDate, diffType, flowType, channelRef);
-            }
-        }
     }
 
     // ---------------------------------------------------------------- 查询与处置
@@ -698,7 +304,7 @@ class ReconcileService implements ReconcileAdminApi {
                 PaymentMappings.instant(d.createdAt));
     }
 
-    private static String flowTypeOf(LineRow l) {
+    static String flowTypeOf(LineRow l) {
         return switch (l.type) {
             case "CHARGE" -> "COLLECT";
             case "REFUND" -> "REFUND";
@@ -708,7 +314,7 @@ class ReconcileService implements ReconcileAdminApi {
         };
     }
 
-    private static BigDecimal abs(BigDecimal v) {
+    static BigDecimal abs(BigDecimal v) {
         return v == null ? null : v.abs();
     }
 
