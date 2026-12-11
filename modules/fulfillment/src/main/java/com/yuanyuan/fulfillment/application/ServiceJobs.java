@@ -31,10 +31,10 @@ public class ServiceJobs {
     static final String PROOF_RETENTION = "fulfillment.service-proof-retention";
     private static final int BATCH = 500;
 
-    private final ServiceAppointmentService service;
+    private final ServiceJobSteps service;
     private final JobHeartbeat heartbeat;
 
-    ServiceJobs(ServiceAppointmentService service, JobHeartbeat heartbeat) {
+    ServiceJobs(ServiceJobSteps service, JobHeartbeat heartbeat) {
         this.service = service;
         this.heartbeat = heartbeat;
     }

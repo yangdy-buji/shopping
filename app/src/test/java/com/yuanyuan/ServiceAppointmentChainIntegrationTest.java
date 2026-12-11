@@ -608,7 +608,7 @@ class ServiceAppointmentChainIntegrationTest {
                 .param(wo)
                 .update();
         // 任务只在 worker 配置下注册；直接调用同一入口
-        var api = ctx.getBean(com.yuanyuan.fulfillment.api.ServiceAppointmentApi.class);
+        var api = ctx.getBean("serviceJobSteps");
         var expire = org.springframework.aop.support.AopUtils.getTargetClass(api)
                 .getDeclaredMethod("expireOne", String.class);
         expire.setAccessible(true);
@@ -709,7 +709,7 @@ class ServiceAppointmentChainIntegrationTest {
     // ---------------------------------------------------------------- 9. 后台看板、技师端、改派、定时任务入口
 
     Object job(String method, Object... args) throws Exception {
-        var api = ctx.getBean(com.yuanyuan.fulfillment.api.ServiceAppointmentApi.class);
+        var api = ctx.getBean("serviceJobSteps");
         for (var m :
                 org.springframework.aop.support.AopUtils.getTargetClass(api).getDeclaredMethods()) {
             if (m.getName().equals(method) && m.getParameterCount() == args.length) {
