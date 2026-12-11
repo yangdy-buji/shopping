@@ -82,6 +82,7 @@ class AftersaleFlow {
     final VirtualAftersale virtual;
     final ServiceWorkOrders services;
     final NotReceivedFreight notReceivedFreight;
+    final RefundRetries refundRetries;
 
     AftersaleFlow(
             AftersaleSupport s,
@@ -97,7 +98,9 @@ class AftersaleFlow {
             TradeInternalApi trade,
             VirtualAftersale virtual,
             ServiceWorkOrders services,
-            NotReceivedFreight notReceivedFreight) {
+            NotReceivedFreight notReceivedFreight,
+            RefundRetries refundRetries) {
+        this.refundRetries = refundRetries;
         this.notReceivedFreight = notReceivedFreight;
         this.services = services;
         this.virtual = virtual;

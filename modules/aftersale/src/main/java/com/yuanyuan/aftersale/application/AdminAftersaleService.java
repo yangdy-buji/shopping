@@ -214,10 +214,10 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
                         .no());
     }
 
-    /** 不加 @Transactional：RefundFlow.retry 自己管理短事务，调支付在事务与售后单行锁之外（变更 iteration-4 #194）。 */
+    /** 不加 @Transactional：RefundRetries.retry 自己管理短事务，调支付在事务与售后单行锁之外（变更 iteration-4 #194）。 */
     @Override
     public AftersaleView retryRefund(String aftersaleNo, long operatorId) {
-        flow.refund.retry(aftersaleNo, operatorId);
+        flow.refundRetries.retry(aftersaleNo, operatorId);
         return views.sellerView(store.get(aftersaleNo));
     }
 
