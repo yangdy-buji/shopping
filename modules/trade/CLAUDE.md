@@ -42,6 +42,7 @@
 ## 实现（迭代 2 切片 4）
 - 计价：`application/pricing` 的交易步骤只往上下文放输入，不写金额组件——OfferCheck 3（offer 快照、在售 / gift_only / 预售 / 不可售位 / 配送限制）、LimitCheck 5（限购只读校验 + 可售量提示）、BasePrice 10（PriceQueryApi.getEffectivePrices）、Split 20（previewSourcing + `domain/SplitPlanner`，预计送达）、OrderPromotion 30（calculateFreight 按“卖家 + 配送方 + 配送方式”一次、Allocator 按重量分摊；营销 quote）、Gift 35、Tax 60（TaxBases 取计税基数，摘要一致复用税计算）。引擎 `TradeConfiguration` 用 pricing-core `DefaultPricingEngine.withLibrarySteps`（落账 11–61 与汇总 90 在库内）；上下文 `domain/TradePriceContext`（携带 `TradePricingInput` 与 `TradePricingFacts`）
 - 购物车 `application/cart`：内存模型 `CartModel` → 登录（cart_item / cart_meta，本地事务，version + 1）或游客（Redis cart:guest:{token}，Lua 比较 version）写回；`CartCatalog` 读快照、有效价、可售量与限购；`CartViews` 组装 CartResult（CART 模式计价）
+- 购物车代码结构（iteration-5 #884）：`CartService`（CartApi 入口：读、加购、操作列表、可售标记、游客合并）、`CartAddPolicy`（加购判定）、`CartLineEditor`（操作执行与数量截断）、`CartWriter`（写回与冲突重试）、`CartSpecOptions`（换规格候选）、`CartChecks`（入参与行查找校验）。
 - 结算 `application/checkout`：会话与结果缓存、计价快照（`domain/CheckoutSnapshot` 内含 pricing-core PriceSnapshot）在 `CheckoutStore`（Redis）；`CheckoutCalculator` 一次计算（地址快照 → 计价 → 风控 → 组装 → 新 submitToken）；操作处理器 `CheckoutActionHandlers`（CHANGE_QTY / CHANGE_SKU / REMOVE_LINE / CHANGE_LINE_ATTRS / SET_ADDRESS / SET_SHIPPING / APPLY_PROMO_CODE / REMOVE_PROMO_CODE / SET_FIELD）；`CheckoutApplicationService` 编排提交（幂等 submitToken、处理中标记、SUBMIT 重算比对、废单记录与 SubmitAborted），支付在 `CheckoutPayments`，付款风控签发 RiskTicket 在 `CheckoutPaymentRisk`，重复提交与提交结果查询在 `SubmitResultQuery`（iteration-5 #873；依赖单向：提交 → 结果 → 支付 → 付款风控）；`OrderPlacementService` 同一事务内限购计数 → 待付款配额 → 营销 lock → sourceAndLock → 落单 → OrderCreated
 - 订单 `application/order`：`OrderPaymentListener`（PaySucceeded → 父单条件更新 → 子单 WAIT_SHIP、库存 deduct、买家已付统计、OrderPaid；父单已关闭发 PaidAfterClosed；RefundSucceeded(PAID_AFTER_CLOSED) 记退款账本）、`OrderCloseService`（先 tryClose，再本地事务关单、unlock、回退限购与配额、OrderClosed）、`PayTimeoutCloseJob`（worker，trade.pay-timeout-close，每分钟）、`OrderFollowUpListener`（OrderCreated 删购物车行、OrderPaid 税务 commit）、买家 / 卖家 / 运营查询与 `OrderViews`
 - 限购 `application/limit`：`PurchaseLimitService`（规则维护与审计、只读校验、提交时 Redis Lua 原子计数 + purchase_record、关单返还、付款前 CARD 维度复核）、`UnpaidQuota`（账号 / 地址 / 设备三维待付款配额，默认 3，sys_config trade.unpaid-quota）
@@ -130,7 +131,7 @@
 - 后续项（#286）：`PriceCalcApi.display` 60 秒匿名缓存（随详情页接入）、购物车凑单提示（需营销 Nudge 带卖家与文案 key）
 
 ## 提示文案 I18N 第二阶段 · 交易（2026-11-03，变更 iteration-4 #290–#299）
-- 错误与提示只给 key + 参数：`new BizException(code, MessageText.variant(...))`；`CheckoutActionHandler.Invalid(MessageText)`、`FieldWhitelist.validate` → `Optional<MessageText>`、`CartService.addVerdict` → MessageText；semgrep `biz-message-literal` 覆盖全模块（含 formatted / 三元）
+- 错误与提示只给 key + 参数：`new BizException(code, MessageText.variant(...))`；`CheckoutActionHandler.Invalid(MessageText)`、`FieldWhitelist.validate` → `Optional<MessageText>`、`CartAddPolicy.addVerdict` → MessageText；semgrep `biz-message-literal` 覆盖全模块（含 formatted / 三元）
 - api 记录带 key：`PriceChange.keyed`（`price.change.*`）、`CartAdjustment.keyed`（`cart.adjustment.*`）、`PromoCodeView.keyed`、`ActionView.disabled(code, MessageText, deadline)`（`reasonKey` / `reasonArgs`，`DefaultOrderActionPolicy.check` 按同一 key 抛错）；英文 message 构造时从资源填（Redis 旧数据只有英文）
 - `PriceWarnings.blockedDetails`：TRADE_SUBMIT_BLOCKED 的 details（code / lineKey / reason + reasonKey / reasonArgs，web-buyer 本地化 reason 后去掉内部字段）
 - `OrderPromotionStep.undeliverable`：履约给出 `undeliverableText` 时按 key 构造 UNDELIVERABLE 警告
@@ -182,7 +183,7 @@
 ## 迭代 6 切片 6A（送装与安装，变更 iteration-5 #122、#123、#129、#130）
 - `application/pricing/ServiceLineStep`（order 4）：按 offer_service 展开服务子行，SERVICE_NOT_AVAILABLE / SLOT_REQUIRED；`TradePricingFacts.providerDelivery`；`SplitPlanner` SHIP_MODE 维度；服务方配送分组不收运费
 - 结算：`CheckoutServices`（服务选项、时段、连带失效）、处理器 ToggleService / HoldSlot；`CheckoutSession.Input.slotHolds`；`OrderPlacementService.renewSlots` 续期到 pay_deadline（同事务）；`OrderCloseService` 关单释放
-- 购物车：`domain/ServiceSelection`（互斥、依赖）、`CartService.changeServices`；再次购买带回可选服务
+- 购物车：`domain/ServiceSelection`（互斥、依赖）、`CartLineEditor.changeServices`；再次购买带回可选服务
 - 流程：`BuiltinFlow.orderFlowType(…, hasInstall)`；`OrderFulfillmentListener` 工单事件维护 SERVICE_PENDING；`OrderViews.serviceHints`、`LineView.service`；改地址校验覆盖 SERVICE_NOT_COVERED
 - 依赖：fulfillment `ServiceAppointmentApi`；测试 `domain/ServiceSelectionTest`
 
@@ -211,7 +212,7 @@
 - 订单支付摘要 `OrderPaymentListener.brief`（“Visa •••• 4242”、PayPal）显示名统一用 common `PaymentLabels`（UAT E8，变更 iteration-5 #752）
 
 ## 结算与浏览体验 C1（变更 iteration-5 #738）
-- `CartApi.sellableProducts(productIds)`：各产品在售非赠品 offer 任一通过 `CartService.addVerdict`（与加购同一判定）即可售，只返回布尔；web-buyer 商详 `Sibling.sellable` 用它（规格选择器标 out of stock）
+- `CartApi.sellableProducts(productIds)`：各产品在售非赠品 offer 任一通过 `CartAddPolicy.addVerdict`（与加购同一判定）即可售，只返回布尔；web-buyer 商详 `Sibling.sellable` 用它（规格选择器标 out of stock）
 - 测试 `application/cart/CartSellableProductsTest`
 
 ## 订单详情退款与进度事实（2026-11-12，变更 iteration-5 #742、#743、#746，分支 fix/aftersale-order-display）
