@@ -94,7 +94,7 @@ class SavedMethodService implements SavedMethodApi {
         try {
             id = channels.ensureCustomer(provider, BUYER + ":" + userId);
         } catch (BizException e) {
-            throw CheckoutPaymentService.channelError(e);
+            throw PaymentAttempts.channelError(e);
         }
         CustomerRow n = new CustomerRow();
         n.id = s.ids.nextId();

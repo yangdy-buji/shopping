@@ -82,7 +82,17 @@ class ZeroSettleTest {
         SavedMethodService saved = mock(SavedMethodService.class);
         PaymentResultProcessor results =
                 new PaymentResultProcessor(s, orders, txns, refunds, redis, mock(PostPaymentService.class));
-        service = new CheckoutPaymentService(s, orders, txns, channels, results, tokens, redis, saved, router);
+        service = new CheckoutPaymentService(
+                s,
+                orders,
+                txns,
+                channels,
+                results,
+                tokens,
+                redis,
+                saved,
+                router,
+                new PaymentAttempts(orders, txns, channels, results));
         fakeTables();
     }
 

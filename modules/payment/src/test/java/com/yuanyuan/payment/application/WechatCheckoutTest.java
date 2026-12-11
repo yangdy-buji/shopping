@@ -112,7 +112,16 @@ class WechatCheckoutTest {
         PaymentResultProcessor results = new PaymentResultProcessor(
                 s, orders, txns, mock(RefundEngine.class), redis, mock(PostPaymentService.class));
         service = new CheckoutPaymentService(
-                s, orders, txns, channels, results, tokens, redis, mock(SavedMethodService.class), router);
+                s,
+                orders,
+                txns,
+                channels,
+                results,
+                tokens,
+                redis,
+                mock(SavedMethodService.class),
+                router,
+                new PaymentAttempts(orders, txns, channels, results));
         when(router.route(eq(PaymentMethodType.WECHAT_PAY), any(), anyLong())).thenReturn("wechatpay");
         fakeTables();
     }

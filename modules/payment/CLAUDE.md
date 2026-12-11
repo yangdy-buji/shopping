@@ -24,7 +24,7 @@
 - 后续：offSessionCharge、FundTransferApi、SavedMethodApi、PaymentAdminApi
 
 ## 实现（迭代 2 切片 3）
-- `application.PaymentApiService`（PaymentApi）→ `CheckoutPaymentService`（start / prepare / confirm）、`PayCloseService`（tryClose）、`RefundEngine`（退款）
+- `application.PaymentApiService`（PaymentApi）→ `CheckoutPaymentService`（start、零元单）、`PaymentMethodPreparer`（prepare、PayPal 落单前建单）、`PaymentConfirmer`（confirm），三者共用 `PaymentAttempts`（iteration-5 #877）、`PayCloseService`（tryClose）、`RefundEngine`（退款）
 - `PaymentResultProcessor`：尝试与支付单的唯一状态推进入口（webhook、同步确认、兜底查询、tryClose 共用），每个迁移一个 REQUIRES_NEW 事务（`PaySupport.tx`），条件更新保证乱序 / 重复只生效一次；成功：锁支付单 → 锁尝试 → 校验实收 → COLLECT 流水 + PayFlowRecorded → WAIT_PAY → PAID + PaySucceeded；支付单已关闭 / 已被另一笔支付 → 不发 PaySucceeded，自动全额退款 PAID_AFTER_CLOSED / DUPLICATE_PAYMENT（变更 #63）
 - `ChannelEventProcessor`：订阅 ChannelPaymentEvent（监听器 NOT_SUPPORTED，不占外层连接），channel_event (provider, event_id) 去重，处理失败置 FAILED 由重试任务再处理
 - `TradeEventListener`：OrderClosed 兜底 tryClose（提交后执行）、PaidAfterClosed 退款（与支付侧退款同一幂等键）
@@ -97,7 +97,7 @@
 
 ## 迭代 5 切片 5E：PayPal 与渠道路由（变更 iteration-5 #101–#115）
 - 渠道路由 `application/ChannelRouter` + `domain/RouteRule` + 表 provider_route（V202612223501，种子 stripe / paypal）：按支付方式、币种、金额区间、灰度选第一条命中且就绪的渠道，缓存 30 秒，坏规则跳过、表空退回内置默认；`PaymentApi.paymentOptions(userId, amount)`（收银台选项 + 前端公开参数）
-- `CheckoutPaymentService`：provider 由路由给出（常量 STRIPE / PAYPAL 取代 PROVIDER）；PayPal：`createWalletOrder`（`PaymentApi.createWalletOrder`，custom_id = `PayTokens.walletBinding`）→ start 只建本地尝试 → prepare `preparePayPal` 核对已批准 / 绑定 / 金额 / 未被他人使用后 `PayTransactionMapper.bindWalletOrder`，身份 = HMAC("pmid:paypal:" + payer id) → confirm = capture；金额不符作废尝试 PAY_AMOUNT_MISMATCH，其余 PAY_WALLET_ORDER_INVALID；PayPal 不支持已保存的支付方式
+- `CheckoutPaymentService`：provider 由路由给出（常量 STRIPE / PAYPAL 取代 PROVIDER）；PayPal：`createWalletOrder`（`PaymentApi.createWalletOrder`，custom_id = `PayTokens.walletBinding`）→ start 只建本地尝试 → `PaymentMethodPreparer.preparePayPal` 核对已批准 / 绑定 / 金额 / 未被他人使用后 `PayTransactionMapper.bindWalletOrder`，身份 = HMAC("pmid:paypal:" + payer id) → confirm = capture；金额不符作废尝试 PAY_AMOUNT_MISMATCH，其余 PAY_WALLET_ORDER_INVALID；PayPal 不支持已保存的支付方式
 - `RefundEngine`：渠道请求带 channelChargeId；PERMANENT 追加 REFUND_TIME_LIMIT_EXCEEDED
 - 补拉 `PaymentCompensation.backfill` 遍历路由里就绪的渠道；对账 `ReconcileService.PROVIDERS` = stripe、paypal、wechatpay（cn-#30），`ReconcileJob` 按渠道开关（stripe：payment.reconcile；paypal：payment.reconcile.paypal，V202612223502 默认关闭；wechatpay：payment.reconcile.wechatpay，V202612229660 默认关闭）与对账日距今天数 `lagDays`（缺省 1，wechatpay 2）
 - 后台支付单搜索按 PayPal 订单号 / capture id 也能命中
@@ -130,7 +130,7 @@
 
 ## 平台 SPI 计划 M5：收款连接（设计变更 platform-spi #852–#853）
 - `pay_transaction`、`refund_order`、`pay_dispute`、`pay_customer`、`saved_payment_method` 有 `connection_id`（迁移 V202612229307）：渠道调用选中的收款连接的副本，供查询与报表；渠道路由以 channel-payment 的绑定表为准。
-- 写入点：`CheckoutPaymentService` 建单与确认后 `PayTransactionMapper.recordConnection`（只写空值行）；`RefundEngine`、`DisputeProcessor` 从原交易复制；`SavedMethodService` 写 Customer（`ChannelPaymentApi.connectionOf`）与已保存的卡（原交易）。
+- 写入点：`CheckoutPaymentService` 建单、`PaymentConfirmer` 确认后经 `PaymentAttempts.recordConnection` 调 `PayTransactionMapper.recordConnection`（只写空值行）；`RefundEngine`、`DisputeProcessor` 从原交易复制；`SavedMethodService` 写 Customer（`ChannelPaymentApi.connectionOf`）与已保存的卡（原交易）。
 - 渠道命令不带业务身份（A7 守护，platform-spi #853）：渠道按站点身份选连接；退款回到原交易的连接，不按当前身份配置重新路由。
 
 
