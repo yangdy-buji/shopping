@@ -69,8 +69,18 @@ class ReconcileServiceTest {
                 events::add,
                 flowWriter,
                 tm);
-        service = new ReconcileService(
-                s, rec, txns, orders, refunds, channels, mock(PaymentResultProcessor.class), mock(RefundEngine.class));
+        ReconcileDiffs diffRecorder = new ReconcileDiffs(s, rec);
+        ReconcileMatcher matcher = new ReconcileMatcher(
+                s,
+                rec,
+                txns,
+                orders,
+                refunds,
+                channels,
+                mock(PaymentResultProcessor.class),
+                mock(RefundEngine.class),
+                diffRecorder);
+        service = new ReconcileService(s, rec, channels, matcher, diffRecorder);
         batch = new BatchRow();
         batch.id = 9L;
         batch.provider = "stripe";
