@@ -1,0 +1,358 @@
+package com.yuanyuan.agent.application;
+
+import com.yuanyuan.agent.api.AgentError;
+import com.yuanyuan.agent.api.AiBatchCommand;
+import com.yuanyuan.agent.api.AiBatchItemResult;
+import com.yuanyuan.agent.api.AiOutcome;
+import com.yuanyuan.agent.domain.AiPricing;
+import com.yuanyuan.agent.domain.Hashes;
+import com.yuanyuan.agent.domain.PiiGuard;
+import com.yuanyuan.agent.domain.PromptTemplate;
+import com.yuanyuan.agent.infrastructure.AgentRepository;
+import com.yuanyuan.agent.infrastructure.AgentRepository.BatchRow;
+import com.yuanyuan.channel.ai.api.AiChannelApi;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.events.agent.AiBatchCompleted;
+import com.yuanyuan.spi.BizContext;
+import com.yuanyuan.spi.SpiException;
+import com.yuanyuan.spi.ai.AiModelProvider;
+import com.yuanyuan.spi.ai.BatchItem;
+import com.yuanyuan.spi.ai.BatchItemResult;
+import com.yuanyuan.spi.ai.BatchStatus;
+import com.yuanyuan.spi.ai.CompletionResult;
+import com.yuanyuan.spi.runtime.ProviderResult;
+import com.yuanyuan.spi.runtime.SpiInvoker;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** 批量调用：提交、轮询到期批次、取结果（从 {@link AiModelGateway} 拆出，iteration-5 #887）。批次按提交时记下的 providerCode 轮询。 */
+@Component
+class AiBatches {
+
+    private static final Logger log = LoggerFactory.getLogger(AiBatches.class);
+
+    static final Duration FIRST_POLL = Duration.ofMinutes(1);
+    static final Duration POLL_INTERVAL = Duration.ofMinutes(5);
+
+    private final AgentAiSettings settings;
+    private final PromptRegistry prompts;
+    private final AiBudget budget;
+    private final AgentRepository repo;
+    private final SpiInvoker spi;
+    private final IdGenerator ids;
+    private final Clock clock;
+    private final TransactionTemplate tx;
+    private final ApplicationEventPublisher events;
+    private final MeterRegistry meters;
+    private final AiChannelApi channel;
+    private final AiOutputJudge judge;
+
+    AiBatches(
+            AgentAiSettings settings,
+            PromptRegistry prompts,
+            AiBudget budget,
+            AgentRepository repo,
+            SpiInvoker spi,
+            IdGenerator ids,
+            Clock clock,
+            TransactionTemplate tx,
+            ApplicationEventPublisher events,
+            MeterRegistry meters,
+            AiChannelApi channel,
+            AiOutputJudge judge) {
+        this.settings = settings;
+        this.prompts = prompts;
+        this.budget = budget;
+        this.repo = repo;
+        this.spi = spi;
+        this.ids = ids;
+        this.clock = clock;
+        this.tx = tx;
+        this.events = events;
+        this.meters = meters;
+        this.channel = channel;
+        this.judge = judge;
+    }
+
+    long submitBatch(AiBatchCommand cmd) {
+        PromptTemplate template = prompts.load(cmd.promptCode(), cmd.promptVersion());
+        String model = settings.model(cmd.modelTier());
+        AiCallAudit audit = new AiCallAudit(
+                repo,
+                meters,
+                clock,
+                cmd.biz(),
+                cmd.role(),
+                cmd.skill(),
+                cmd.promptCode(),
+                cmd.promptVersion(),
+                cmd.modelTier(),
+                model);
+        for (AiBatchCommand.Item item : cmd.items()) {
+            Optional<PiiGuard.Finding> pii = PiiGuard.check(item.variables());
+            if (pii.isPresent()) {
+                audit.write(
+                        ids.nextId(),
+                        "",
+                        null,
+                        null,
+                        AiOutcome.PII_BLOCKED,
+                        "PII:" + pii.get().kind(),
+                        0);
+                throw AiRequests.piiBlocked(pii.get());
+            }
+        }
+        BigDecimal discount = settings.batchDiscount();
+        AiPricing price = settings.pricing(model);
+        List<BatchItem> items = new ArrayList<>();
+        Map<String, String> inputHashes = new HashMap<>();
+        BigDecimal estimate = BigDecimal.ZERO;
+        for (AiBatchCommand.Item item : cmd.items()) {
+            PromptTemplate rendered = AiRequests.render(template, item.variables());
+            inputHashes.put(item.customId(), Hashes.sha256(rendered.fullText()));
+            estimate = estimate.add(price.estimateInput(rendered.fullText().length(), discount));
+            items.add(new BatchItem(
+                    item.customId(),
+                    AiRequests.request(
+                            cmd.modelTier(),
+                            model,
+                            rendered,
+                            List.of(),
+                            cmd.schema(),
+                            cmd.maxOutputTokens(),
+                            cmd.effort())));
+        }
+        Optional<String> exceeded = budget.exceeded(cmd.role(), estimate);
+        if (exceeded.isPresent()) {
+            audit.write(ids.nextId(), "", null, null, AiOutcome.BUDGET_EXHAUSTED, exceeded.get(), 0);
+            throw new BizException(AgentError.AGT_AI_BUDGET_EXHAUSTED);
+        }
+        ProviderResult<String> r;
+        try {
+            Optional<String> octopus =
+                    channel.boundConnection(cmd.biz().identity().code());
+            if (octopus.isPresent()) {
+                r = new ProviderResult<>(
+                        AiChannelApi.PROVIDER,
+                        octopus.get(),
+                        channel.submitBatch(
+                                octopus.get(),
+                                items,
+                                AiRequests.meta(
+                                        cmd.biz(), cmd.role(), cmd.skill(), cmd.promptCode(), cmd.promptVersion())));
+            } else {
+                r = spi.provider(AiModelProvider.class, cmd.biz())
+                        .execute((p, ctx) -> p.batches()
+                                .orElseThrow(() -> SpiException.unsupported("batches"))
+                                .submit(ctx, items));
+            }
+        } catch (SpiException e) {
+            audit.write(ids.nextId(), "", null, null, AiOutcome.FAILED, e.kind().name(), 0);
+            throw new BizException(AgentError.AGT_AI_UNAVAILABLE, AgentError.AGT_AI_UNAVAILABLE.defaultMessage(), e);
+        }
+        long batchId = ids.nextId();
+        LocalDateTime now = now();
+        AiCallAudit itemAudit = audit.withProvider(r.providerCode());
+        tx.executeWithoutResult(s -> {
+            repo.insertBatch(
+                    new BatchRow(
+                            batchId,
+                            r.providerCode(),
+                            r.connectionId(),
+                            r.value(),
+                            cmd.biz().identity().code(),
+                            cmd.role(),
+                            cmd.skill(),
+                            cmd.purpose(),
+                            items.size(),
+                            cmd.schema().orElse(null),
+                            "IN_PROGRESS",
+                            0,
+                            0),
+                    now.plus(FIRST_POLL),
+                    now);
+            for (BatchItem item : items) {
+                itemAudit.writePending(ids.nextId(), batchId, item.customId(), inputHashes.get(item.customId()));
+            }
+        });
+        log.info(
+                "agent.ai batch {} submitted: provider={} items={} purpose={}",
+                batchId,
+                r.providerCode(),
+                items.size(),
+                cmd.purpose());
+        return batchId;
+    }
+
+    /** 轮询到期的批次（任务 {@code agent.ai-batch-poll}）；返回本轮结束的批次数。 */
+    int pollDue(int limit) {
+        int ended = 0;
+        for (BatchRow b : repo.dueBatches(now(), limit)) {
+            try {
+                if (poll(b)) {
+                    ended++;
+                }
+            } catch (RuntimeException e) {
+                log.warn(
+                        "agent.ai batch {} poll failed: {}",
+                        b.id(),
+                        e instanceof SpiException s ? s.kind() : e.getClass().getSimpleName());
+                repo.reschedule(b.id(), b.version(), now().plus(POLL_INTERVAL), now());
+            }
+        }
+        return ended;
+    }
+
+    boolean poll(BatchRow b) {
+        BatchStatus status = viaOctopus(b)
+                ? channel.pollBatch(b.connectionId(), b.providerBatchId())
+                : providerCall(b)
+                        .call((p, ctx) -> p.batches()
+                                .orElseThrow(() -> SpiException.unsupported("batches"))
+                                .poll(ctx, b.providerBatchId()));
+        if (!status.ended()) {
+            repo.reschedule(b.id(), b.version(), now().plus(POLL_INTERVAL), now());
+            return false;
+        }
+        List<BatchItemResult> results = fetchResults(b);
+        Optional<String> schema = Optional.ofNullable(b.outputSchema());
+        BigDecimal discount = settings.batchDiscount();
+        int succeeded = 0;
+        int failed = 0;
+        List<Runnable> writes = new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        LocalDateTime now = now();
+        for (BatchItemResult item : results) {
+            if (item.result().isPresent()) {
+                succeeded++;
+                CompletionResult res = item.result().get();
+                BigDecimal cost = settings.pricing(res.model()).cost(res.usage(), discount);
+                total = total.add(cost);
+                AiOutcome outcome = judge.judge(res, schema);
+                writes.add(() -> repo.finishBatchItem(
+                        b.id(),
+                        item.customId(),
+                        res.model(),
+                        Hashes.sha256(res.text()),
+                        res.usage().inputTokens(),
+                        res.usage().outputTokens(),
+                        res.usage().cacheReadTokens(),
+                        res.usage().cacheWriteTokens(),
+                        cost,
+                        outcome.name(),
+                        null,
+                        now));
+            } else {
+                failed++;
+                writes.add(() -> repo.finishBatchItem(
+                        b.id(),
+                        item.customId(),
+                        "",
+                        null,
+                        0,
+                        0,
+                        0,
+                        0,
+                        BigDecimal.ZERO,
+                        AiOutcome.FAILED.name(),
+                        (item.outcome() + " " + item.errorType()).strip(),
+                        now));
+            }
+        }
+        int ok = succeeded;
+        int ko = failed;
+        BigDecimal cost = total;
+        Boolean done = tx.execute(s -> {
+            if (repo.markEnded(b.id(), b.version(), ok, ko, 0, 0, now) != 1) {
+                return false;
+            }
+            writes.forEach(Runnable::run);
+            events.publishEvent(new AiBatchCompleted(
+                    UUID.randomUUID().toString(),
+                    String.valueOf(b.id()),
+                    clock.instant(),
+                    b.purpose(),
+                    b.skill(),
+                    ok,
+                    ko,
+                    b.bizCode()));
+            return true;
+        });
+        if (Boolean.TRUE.equals(done)) {
+            budget.add(b.role(), cost);
+            meters.counter("shop.agent.ai.cost.usd", "role", b.role()).increment(cost.doubleValue());
+            log.info("agent.ai batch {} ended: succeeded={} failed={} cost={}", b.id(), ok, ko, cost);
+        }
+        return Boolean.TRUE.equals(done);
+    }
+
+    List<AiBatchItemResult> batchResults(long batchId) {
+        BatchRow b = repo.batch(batchId).orElseThrow(() -> new BizException(AgentError.AGT_AI_BATCH_NOT_FOUND));
+        if (!"ENDED".equals(b.status())) {
+            throw new BizException(AgentError.AGT_AI_BATCH_NOT_ENDED);
+        }
+        Map<String, AgentRepository.BatchItemCall> calls = new HashMap<>();
+        repo.batchItemCalls(batchId).forEach(c -> calls.put(c.customId(), c));
+        List<BatchItemResult> results;
+        try {
+            results = fetchResults(b);
+        } catch (SpiException e) {
+            throw new BizException(AgentError.AGT_AI_UNAVAILABLE, AgentError.AGT_AI_UNAVAILABLE.defaultMessage(), e);
+        }
+        List<AiBatchItemResult> out = new ArrayList<>();
+        for (BatchItemResult item : results) {
+            AgentRepository.BatchItemCall call = calls.get(item.customId());
+            if (call == null) {
+                continue;
+            }
+            AiOutcome outcome = AiOutcome.valueOf(call.outcome());
+            out.add(new AiBatchItemResult(
+                    item.customId(),
+                    call.id(),
+                    outcome,
+                    item.result().map(CompletionResult::model).orElse(""),
+                    item.result().map(CompletionResult::text).orElse("")));
+        }
+        return out;
+    }
+
+    private static boolean viaOctopus(BatchRow b) {
+        return AiChannelApi.PROVIDER.equals(b.providerCode());
+    }
+
+    private List<BatchItemResult> fetchResults(BatchRow b) {
+        if (viaOctopus(b)) {
+            return channel.batchResults(b.connectionId(), b.providerBatchId());
+        }
+        return providerCall(b)
+                .call((p, ctx) -> p.batches()
+                        .orElseThrow(() -> SpiException.unsupported("batches"))
+                        .results(ctx, b.providerBatchId()));
+    }
+
+    private com.yuanyuan.spi.runtime.ProviderCall<AiModelProvider> providerCall(BatchRow b) {
+        return spi.provider(AiModelProvider.class, BizContext.of(b.bizCode()))
+                .byCode(b.providerCode())
+                .connection(b.connectionId());
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+}

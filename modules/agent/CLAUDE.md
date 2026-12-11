@@ -75,6 +75,8 @@ INSERT IGNORE INTO agt_action_policy (id, action_code, biz_code, level, limits, 
 - 迁移 V202612229419（提示词 5600011、策略 21 perDay 50）、V202612229420（开关）；评测 `evals/supply-claim` 10 条；测试 app `CjSupplierFlowIntegrationTest#claimSubmitActionDraftedApprovedAndUndoneOnlyBeforeAcceptance`。
 
 ## 流程（`application.AiModelGateway`）
+代码结构（iteration-5 #887）：`AiModelGateway` 是 `AiCompletionApi` 实现与同步调用；批量（提交、轮询、取结果、`FIRST_POLL` / `POLL_INTERVAL`）在 `AiBatches`，审计行与指标在 `AiCallAudit`（原内部类 Audit），请求组装与个人信息守卫在静态工具 `AiRequests`，拒答 / 截断 / schema 判定在 `AiOutputJudge`。
+
 开关 `agent.ai`（关即 AGT_AI_DISABLED，不记审计）→ 提示词（`PromptRegistry`：classpath `prompts/<code>/v<n>.md` + `agt_prompt` 登记的 SHA-256，不一致拒绝）→ 个人信息守卫（`domain.PiiGuard`：变量名为姓名 / 邮箱 / 电话 / 地址 / 完整邮编，或值里有邮箱、美国电话、卡号、街道地址；键名以 id / no / number 结尾的纯数字不查电话与卡号；**姓名只能按变量名拦**）→ 渲染（`{{变量}}`，`=== user ===` 分隔系统提示与用户消息）→ 预算预检（`AiBudget`：本月累计 + 输入预估 > 上限即拒绝，TOTAL 与 `ROLE:<角色>`）→ 事务外调模型：身份的 AI 绑定为 `octopus` 时经 `channel-ai :: api` 的 `AiChannelApi`（Pandora RPC 调 Octopus，provider_code 记 `octopus`，变更 ao-#1），否则 `SpiInvoker.provider(AiModelProvider.class, biz).execute(...)`（模型名取 sys_config 档位，系统提示要缓存）→ 按实际作答模型计价（`AiPricing`，单价缺失按已知最高价 + WARN）→ 累加预算（条件更新 + 重试）→ 判定（拒答 REFUSED；max_tokens 或 schema 不符 INVALID_OUTPUT；`domain.JsonSubsetSchema` 是结构化输出常用子集的校验器，平台不加第三方 JSON Schema 库）→ 审计。被拦、超预算、提供方失败也各记一行审计。
 批量：提交时同样守卫与预检（预估 × `agent.ai.batch-discount`），写 `agt_ai_batch` 与每条一行 PENDING 审计；任务 `agent.ai-batch-poll`（worker，每 5 分钟，ShedLock，每轮 ≤ 20 个）查状态，结束后取结果、逐条写审计与花费、与批次状态同一事务发 `AiBatchCompleted`（条件更新防重复）；不看开关（已提交的批次已计费）。
 
