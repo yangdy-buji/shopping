@@ -12,6 +12,7 @@ import stat
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -85,6 +86,7 @@ class MtlConfigTest(unittest.TestCase):
             'printf "%s\\n" "$*" > "$STUB_LOG.args"\n'
             'printf "%s|%s|%s\\n" "$MTL_DELIVERY_TOKEN" "$MTL_RELEASE_UNITS" "$MTL_DELIVERY_URL" > "$STUB_LOG.env"\n'
             '[ "${STUB_FAIL:-}" = 1 ] && exit 4\n'
+            '[ -z "${STUB_SLEEP:-}" ] || sleep "$STUB_SLEEP"\n'
             'mkdir -p "$(dirname "$STUB_TARGET")" && (umask 077; printf "%s" "$STUB_CONTENT" > "$STUB_TARGET")\n'
         )
         self.stub.chmod(0o700)
@@ -197,6 +199,43 @@ class MtlConfigTest(unittest.TestCase):
         p, _ = self.run_sync("enforce", extra={"MTL_CONFIG_URL": "http://mtl.example.test"})
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("https", p.stderr)
+        self.assertEqual(FakeMtl.requests, [])
+
+    def test_credential_file_open_to_group_or_others_is_rejected(self):
+        for mode in (0o640, 0o604, 0o620, 0o602):
+            with self.subTest(mode=oct(mode)):
+                self.cred.chmod(mode)
+                p, _ = self.run_sync("enforce")
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn("chmod 600", p.stderr)
+        self.assertEqual(FakeMtl.requests, [])
+        self.cred.chmod(0o400)
+        p, _ = self.run_sync("shadow")
+        self.assertIn("一致（2 项）", p.stdout, p.stderr)
+
+    def test_hanging_fetch_is_killed_after_the_time_limit(self):
+        slow = {"STUB_SLEEP": "20", "MTL_FETCH_TIMEOUT": "1"}
+        began = time.monotonic()
+        p, target = self.run_sync("shadow", extra=slow)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("超时（1 秒）", p.stderr)
+        self.assertIn("shadow 模式继续部署", p.stderr)
+        self.assertFalse(target.exists())
+
+        before = self.secrets.read_text()
+        p, _ = self.run_sync("enforce", extra=slow, after="echo SHOULD-NOT-RUN")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertNotIn("SHOULD-NOT-RUN", p.stdout)
+        self.assertIn("超时（1 秒）", p.stderr)
+        self.assertEqual(self.secrets.read_text(), before)
+        # 连同它起的子进程一起结束，不等 sleep 跑完
+        self.assertLess(time.monotonic() - began, 15)
+
+    def test_invalid_time_limit_is_rejected(self):
+        for value in ("abc", "0"):
+            p, _ = self.run_sync("enforce", extra={"MTL_FETCH_TIMEOUT": value})
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("MTL_FETCH_TIMEOUT", p.stderr)
         self.assertEqual(FakeMtl.requests, [])
 
     def test_enforce_writes_secrets_file_and_ensure_secret_refuses_to_append(self):

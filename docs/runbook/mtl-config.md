@@ -19,7 +19,7 @@ staging 的 `~/.config/yuanyuan/staging.secrets` 改由摩天轮（MTL）配置�
 | `shadow`（当前） | 创建 Release，由 `mtl-fetch` 写到影子路径 `MTL_CONFIG_SHADOW_FILE`（相对 `~/.config/yuanyuan`），再与现有 secrets 按 KEY 比对，只输出 KEY 名 | 只警告，部署照常 |
 | `enforce` | MTL 直接写 `staging.secrets`；`ensure_secret` 不再往文件里追加，缺项直接报错 | 中止部署，secrets 文件不改动 |
 
-其他设置：`MTL_CONFIG_URL`（只接受 https）、`MTL_CONFIG_CREDENTIAL_FILE`（缺省 `~/.config/yuanyuan/mtl-<环境>.credential`）。凭证和交付令牌只经 600 临时文件与环境变量传递，不会出现在命令行参数和部署日志里。
+其他设置：`MTL_CONFIG_URL`（只接受 https）、`MTL_CONFIG_CREDENTIAL_FILE`（缺省 `~/.config/yuanyuan/mtl-<环境>.credential`，须 600：同组或其他用户有任何权限都拒绝）、`MTL_FETCH_TIMEOUT`（`mtl-fetch` 的时间上限，缺省 120 秒，超时按失败处理，不会卡住部署）。凭证和交付令牌只经 600 临时文件与环境变量传递，不会出现在命令行参数和部署日志里。
 
 ## 从 shadow 切到 enforce
 
@@ -29,6 +29,8 @@ staging 的 `~/.config/yuanyuan/staging.secrets` 改由摩天轮（MTL）配置�
    - 共享单元的允许路径前缀改为 `~/.config/yuanyuan/`；
    - 修改后发布。
 3. 把 `deploy/env/staging.env` 的 `MTL_CONFIG_MODE` 改为 `enforce` 并合并，下一次部署起生效。切换前先备份：`cp ~/.config/yuanyuan/staging.secrets ~/.config/yuanyuan/staging.secrets.pre-mtl`。
+
+切换前还须决定（platform-spi #938）：每次部署都从 MTL 下载 `mtl-fetch` 并执行，校验和也来自同一台服务器，只能防传输损坏，防不住 MTL 被入侵。可选做法是把校过的客户端或其 sha256 固定在仓库里。
 
 ## enforce 之后的日常操作
 
