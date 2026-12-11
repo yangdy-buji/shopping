@@ -8,8 +8,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.yuanyuan.supply.infrastructure.CancelRequestRepository;
+import com.yuanyuan.supply.infrastructure.CancelRequestRepository.CancelRow;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderQueries;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
-import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.CancelRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -23,6 +25,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 class SupplyScanPagingTest {
 
     PurchaseOrderRepository pos = mock(PurchaseOrderRepository.class);
+    PurchaseOrderQueries poQueries = mock(PurchaseOrderQueries.class);
+    CancelRequestRepository cancelRequests = mock(CancelRequestRepository.class);
     SupplySettings settings = mock(SupplySettings.class);
 
     static CancelRow cancel(long id) {
@@ -36,12 +40,13 @@ class SupplyScanPagingTest {
         for (long i = 1; i <= CancelProcessor.CANCEL_PAGE; i++) {
             first.add(cancel(i));
         }
-        when(pos.pendingCancels(0L, CancelProcessor.CANCEL_PAGE)).thenReturn(first);
-        when(pos.pendingCancels(CancelProcessor.CANCEL_PAGE, CancelProcessor.CANCEL_PAGE))
+        when(cancelRequests.pendingCancels(0L, CancelProcessor.CANCEL_PAGE)).thenReturn(first);
+        when(cancelRequests.pendingCancels(CancelProcessor.CANCEL_PAGE, CancelProcessor.CANCEL_PAGE))
                 .thenReturn(List.of(cancel(999)));
         when(pos.findPo(anyString())).thenReturn(Optional.empty());
         CancelProcessor processor = new CancelProcessor(
                 pos,
+                cancelRequests,
                 mock(PurchaseOrderWriter.class),
                 mock(SupplierCalls.class),
                 mock(SupplyExceptions.class),
@@ -63,10 +68,11 @@ class SupplyScanPagingTest {
             when(p.id()).thenReturn(i);
             first.add(p); // 没有供应商订单号的不对账，只推进游标
         }
-        when(pos.openAfterAcceptance(anyLong(), anyInt()))
+        when(poQueries.openAfterAcceptance(anyLong(), anyInt()))
                 .thenAnswer(inv -> (long) inv.getArgument(0) == 0L ? first : List.of());
         PoReconciler reconciler = new PoReconciler(
                 pos,
+                poQueries,
                 mock(PurchaseOrderWriter.class),
                 mock(ShipmentRecorder.class),
                 mock(SupplierEventHandler.class),
@@ -77,6 +83,6 @@ class SupplyScanPagingTest {
                 mock(PlatformTransactionManager.class));
 
         assertThat(reconciler.runDue()).isZero();
-        verify(pos).openAfterAcceptance(PoReconciler.SCAN_PAGE, PoReconciler.SCAN_PAGE);
+        verify(poQueries).openAfterAcceptance(PoReconciler.SCAN_PAGE, PoReconciler.SCAN_PAGE);
     }
 }

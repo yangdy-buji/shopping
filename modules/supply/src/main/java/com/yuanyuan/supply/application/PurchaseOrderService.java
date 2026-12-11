@@ -14,8 +14,9 @@ import com.yuanyuan.supply.api.ShipToDto;
 import com.yuanyuan.supply.api.SupplyError;
 import com.yuanyuan.supply.domain.PurchaseOrderStatus;
 import com.yuanyuan.supply.domain.SourceRouter.DemandLine;
+import com.yuanyuan.supply.infrastructure.CancelRequestRepository;
+import com.yuanyuan.supply.infrastructure.CancelRequestRepository.CancelRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
-import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.CancelRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.LineRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoUpdate;
@@ -45,6 +46,7 @@ class PurchaseOrderService implements PurchaseOrderApi {
     static final String VOIDED_MARK = "VOIDED";
 
     private final PurchaseOrderRepository pos;
+    private final CancelRequestRepository cancelRequests;
     private final PurchaseOrderWriter writer;
     private final ShipToCodec codec;
     private final SupplierCalls calls;
@@ -56,6 +58,7 @@ class PurchaseOrderService implements PurchaseOrderApi {
 
     PurchaseOrderService(
             PurchaseOrderRepository pos,
+            CancelRequestRepository cancelRequests,
             PurchaseOrderWriter writer,
             ShipToCodec codec,
             SupplierCalls calls,
@@ -65,6 +68,7 @@ class PurchaseOrderService implements PurchaseOrderApi {
             Clock clock,
             PlatformTransactionManager txm) {
         this.pos = pos;
+        this.cancelRequests = cancelRequests;
         this.writer = writer;
         this.codec = codec;
         this.calls = calls;
@@ -151,7 +155,7 @@ class PurchaseOrderService implements PurchaseOrderApi {
                 || cmd.deliveryNo() == null) {
             throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
         }
-        Optional<CancelRow> replay = pos.findCancel(cmd.requestNo());
+        Optional<CancelRow> replay = cancelRequests.findCancel(cmd.requestNo());
         if (replay.isPresent()) {
             CancelRow r = replay.get();
             boolean voided = "SUCCEEDED".equals(r.status()) && VOIDED_MARK.equals(r.detail());
@@ -175,16 +179,16 @@ class PurchaseOrderService implements PurchaseOrderApi {
             nothingAtSupplier = writer.move(po, PurchaseOrderStatus.CANCELLED, closed(now, "VOID"));
         }
         if (nothingAtSupplier) {
-            pos.insertCancel(cancelRow(cmd, po, lines, "SUCCEEDED", VOIDED_MARK), now, now);
+            cancelRequests.insertCancel(cancelRow(cmd, po, lines, "SUCCEEDED", VOIDED_MARK), now, now);
             log.info("purchase order {} voided for cancel request {}", po.poNo(), cmd.requestNo());
             return CancelDecision.VOIDED;
         }
         if (status == PurchaseOrderStatus.SHIPPED || status == PurchaseOrderStatus.DELIVERED) {
-            pos.insertCancel(cancelRow(cmd, po, lines, "FAILED", "SHIPPED"), now, now);
+            cancelRequests.insertCancel(cancelRow(cmd, po, lines, "FAILED", "SHIPPED"), now, now);
             events.publishEvent(resolved(cmd.requestNo(), po, cmd.lines(), false, now));
             return CancelDecision.PENDING;
         }
-        pos.insertCancel(cancelRow(cmd, po, lines, "PENDING", null), null, now);
+        cancelRequests.insertCancel(cancelRow(cmd, po, lines, "PENDING", null), null, now);
         if (status == PurchaseOrderStatus.AWAITING_PAYMENT || status == PurchaseOrderStatus.AWAITING_FUNDS) {
             // 不再付款，交给取消处理（supply.po-cancel）
             pos.reschedule(po.id(), po.status(), null, now);

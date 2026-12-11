@@ -8,8 +8,11 @@ import com.yuanyuan.supply.api.ShipToDto;
 import com.yuanyuan.supply.api.SupplyError;
 import com.yuanyuan.supply.domain.PurchaseOrderStatus;
 import com.yuanyuan.supply.infrastructure.ExceptionRepository;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderCallRepository;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderQueries;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
+import com.yuanyuan.supply.infrastructure.PurchaseShipmentRepository;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -44,6 +47,9 @@ class PurchaseOrderBoardService implements PurchaseOrderBoardApi {
     private static final Pattern STAGE = Pattern.compile("\"(?:stage|step|phase)\"\\s*:\\s*\"([A-Za-z0-9_.-]{1,40})\"");
 
     private final PurchaseOrderRepository pos;
+    private final PurchaseOrderQueries poQueries;
+    private final PurchaseShipmentRepository poShipments;
+    private final PurchaseOrderCallRepository poCalls;
     private final SupplierRepository suppliers;
     private final ExceptionRepository exceptions;
     private final ShipToCodec codec;
@@ -51,11 +57,17 @@ class PurchaseOrderBoardService implements PurchaseOrderBoardApi {
 
     PurchaseOrderBoardService(
             PurchaseOrderRepository pos,
+            PurchaseOrderQueries poQueries,
+            PurchaseShipmentRepository poShipments,
+            PurchaseOrderCallRepository poCalls,
             SupplierRepository suppliers,
             ExceptionRepository exceptions,
             ShipToCodec codec,
             Clock clock) {
         this.pos = pos;
+        this.poQueries = poQueries;
+        this.poShipments = poShipments;
+        this.poCalls = poCalls;
         this.suppliers = suppliers;
         this.exceptions = exceptions;
         this.codec = codec;
@@ -65,19 +77,19 @@ class PurchaseOrderBoardService implements PurchaseOrderBoardApi {
     @Override
     public BoardView board() {
         Instant now = clock.instant();
-        Map<String, Long> open = pos.countOpenByStatus();
+        Map<String, Long> open = poQueries.countOpenByStatus();
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String s : BOARD_STATUSES) {
             counts.put(s, open.getOrDefault(s, 0L));
         }
         return new BoardView(
                 counts,
-                pos.countOlderThan(List.of("PENDING"), "created_at", now.minus(PENDING_BACKLOG_AFTER)),
-                pos.countOlderThan(
+                poQueries.countOlderThan(List.of("PENDING"), "created_at", now.minus(PENDING_BACKLOG_AFTER)),
+                poQueries.countOlderThan(
                         List.of("AWAITING_PAYMENT", "AWAITING_FUNDS"),
                         "submitted_at",
                         now.minus(PAYMENT_BACKLOG_AFTER)),
-                pos.countAcceptedNotShippedBefore(now.minus(NOT_SHIPPED_AFTER)),
+                poQueries.countAcceptedNotShippedBefore(now.minus(NOT_SHIPPED_AFTER)),
                 now);
     }
 
@@ -93,7 +105,7 @@ class PurchaseOrderBoardService implements PurchaseOrderBoardApi {
         }
         String kw = keyword == null || keyword.isBlank() ? null : keyword.trim();
         Map<Long, String> names = new HashMap<>();
-        return pos.search(st, supplierId, kw, Math.max(1, Math.min(limit, 200))).stream()
+        return poQueries.search(st, supplierId, kw, Math.max(1, Math.min(limit, 200))).stream()
                 .map(po -> summary(po, names))
                 .toList();
     }
@@ -127,7 +139,7 @@ class PurchaseOrderBoardService implements PurchaseOrderBoardApi {
                                 Money.of(l.expectedUnitCost(), cur),
                                 l.actualUnitCost() == null ? null : Money.of(l.actualUnitCost(), cur)))
                         .toList(),
-                pos.shipments(po.id()).stream()
+                poShipments.shipments(po.id()).stream()
                         .map(s -> new PoShipment(
                                 s.trackingNo(),
                                 s.carrierCode(),
@@ -136,7 +148,7 @@ class PurchaseOrderBoardService implements PurchaseOrderBoardApi {
                                 s.shippedAt(),
                                 s.deliveredAt()))
                         .toList(),
-                pos.calls(po.id()).stream()
+                poCalls.calls(po.id()).stream()
                         .map(c -> new PoCall(c.operation(), c.outcome(), c.detail(), c.createdAt()))
                         .toList(),
                 exceptions.byRef("PO", po.poNo()).stream()

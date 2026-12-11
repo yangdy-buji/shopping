@@ -12,7 +12,7 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 采购单、行、供应商订单、发货、调用轨迹与取消请求（supply_purchase_order*、supply_supplier_order、supply_shipment、supply_po_call、supply_cancel_request）。 */
+/** 采购单与行（supply_purchase_order、supply_purchase_order_line）：写入、条件更新与按单号读取；列表与扫描见 {@link PurchaseOrderQueries}。 */
 @Repository
 public class PurchaseOrderRepository {
 
@@ -21,8 +21,6 @@ public class PurchaseOrderRepository {
     public PurchaseOrderRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
-
-    // ---------------------------------------------------------------- 采购单
 
     public record PoRow(
             long id,
@@ -67,14 +65,14 @@ public class PurchaseOrderRepository {
             int version,
             Instant createdAt) {}
 
-    private static final String PO_COLS = "id, po_no, root_po_no, delivery_no, route_seq, fulfillment_no, order_no,"
+    static final String PO_COLS = "id, po_no, root_po_no, delivery_no, route_seq, fulfillment_no, order_no,"
             + " seller_id, supplier_id, provider_code, connection_id, biz_code, warehouse_id, mode, ship_to_enc,"
             + " ship_to_state, ship_to_zip3, address_version, address_change_no, status, expected_total,"
             + " max_acceptable_total, actual_total, currency, adapter_state, ext_order_id, payable, attempt,"
             + " next_attempt_at, lease_until, last_action, last_error, reject_code, promised_ship_by, submitted_at,"
             + " accepted_at, shipped_at, delivered_at, closed_at, version, created_at";
 
-    private static PoRow po(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
+    static PoRow po(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new PoRow(
                 rs.getLong("id"),
                 rs.getString("po_no"),
@@ -191,17 +189,6 @@ public class PurchaseOrderRepository {
     public List<PoRow> listByOrder(String orderNo) {
         return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order WHERE order_no = ? ORDER BY created_at, id")
                 .param(orderNo)
-                .query(PurchaseOrderRepository::po)
-                .list();
-    }
-
-    /** 某提供方在给定状态下的采购单（人工采购单工作台，S4），新的在前。 */
-    public List<PoRow> listByProvider(String providerCode, Collection<String> statuses, int limit) {
-        return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order WHERE provider_code = :p AND status IN (:st)"
-                        + " ORDER BY created_at DESC, id DESC LIMIT :limit")
-                .param("p", providerCode)
-                .param("st", statuses)
-                .param("limit", limit)
                 .query(PurchaseOrderRepository::po)
                 .list();
     }
@@ -416,104 +403,6 @@ public class PurchaseOrderRepository {
                 .update();
     }
 
-    // ---------------------------------------------------------------- 对账与 SLA
-
-    /** 受理后未终态的采购单（对账用，按最近更新先后）。 */
-    /** 受理后未完结的采购单，按 id 游标翻页（afterId 不含）。 */
-    public List<PoRow> openAfterAcceptance(long afterId, int limit) {
-        return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order"
-                        + " WHERE status IN ('ACCEPTED', 'IN_FULFILLMENT', 'SHIPPED') AND id > ? ORDER BY id LIMIT ?")
-                .params(afterId, limit)
-                .query(PurchaseOrderRepository::po)
-                .list();
-    }
-
-    /** 提交早于 before 仍未受理的采购单。 */
-    public List<PoRow> notAcceptedSince(Instant before, int limit) {
-        return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order"
-                        + " WHERE status IN ('SUBMITTING', 'AWAITING_PAYMENT', 'AWAITING_FUNDS', 'NEEDS_ACTION')"
-                        + " AND submitted_at < ? ORDER BY submitted_at, id LIMIT ?")
-                .params(utc(before), limit)
-                .query(PurchaseOrderRepository::po)
-                .list();
-    }
-
-    /** 受理早于 before 仍未发货的采购单。 */
-    public List<PoRow> notShippedSince(Instant before, int limit) {
-        return jdbc.sql(
-                        "SELECT " + PO_COLS + " FROM supply_purchase_order"
-                                + " WHERE status IN ('ACCEPTED', 'IN_FULFILLMENT') AND accepted_at < ? ORDER BY accepted_at, id LIMIT ?")
-                .params(utc(before), limit)
-                .query(PurchaseOrderRepository::po)
-                .list();
-    }
-
-    /** 承诺发货时间已过仍未发货的采购单（未终态）。 */
-    public List<PoRow> pastPromise(Instant now, int limit) {
-        return jdbc.sql(
-                        "SELECT " + PO_COLS + " FROM supply_purchase_order"
-                                + " WHERE status IN ('PENDING', 'SUBMITTING', 'AWAITING_PAYMENT', 'AWAITING_FUNDS', 'NEEDS_ACTION',"
-                                + " 'ACCEPTED', 'IN_FULFILLMENT') AND promised_ship_by < ? ORDER BY promised_ship_by, id LIMIT ?")
-                .params(utc(now), limit)
-                .query(PurchaseOrderRepository::po)
-                .list();
-    }
-
-    /** 后台看板列表（状态、供应商、单号可空），新的在前。 */
-    public List<PoRow> search(String status, Long supplierId, String keyword, int limit) {
-        return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order WHERE (:st IS NULL OR status = :st)"
-                        + " AND (:sup IS NULL OR supplier_id = :sup)"
-                        + " AND (:kw IS NULL OR po_no = :kw OR order_no = :kw OR delivery_no = :kw)"
-                        + " ORDER BY created_at DESC, id DESC LIMIT :limit")
-                .param("st", status)
-                .param("sup", supplierId)
-                .param("kw", keyword)
-                .param("limit", limit)
-                .query(PurchaseOrderRepository::po)
-                .list();
-    }
-
-    /** 某状态集合里、给定时间列早于 before 的采购单数（看板积压指标）。column 只取本类常量。 */
-    public long countOlderThan(Collection<String> statuses, String column, Instant before) {
-        if (!List.of("created_at", "submitted_at", "accepted_at").contains(column)) {
-            throw new IllegalArgumentException(column);
-        }
-        return jdbc.sql("SELECT COUNT(*) FROM supply_purchase_order WHERE status IN (:st) AND " + column + " < :before")
-                .param("st", statuses)
-                .param("before", utc(before))
-                .query(Long.class)
-                .single();
-    }
-
-    /** 未终态采购单按状态计数。 */
-    public java.util.Map<String, Long> countOpenByStatus() {
-        java.util.Map<String, Long> out = new java.util.TreeMap<>();
-        jdbc.sql("SELECT status, COUNT(*) AS n FROM supply_purchase_order"
-                        + " WHERE status NOT IN ('DELIVERED', 'CANCELLED', 'REJECTED') GROUP BY status")
-                .query((rs, i) -> out.put(rs.getString("status"), rs.getLong("n")))
-                .list();
-        return out;
-    }
-
-    public long countAcceptedNotShippedBefore(Instant before) {
-        return jdbc.sql("SELECT COUNT(*) FROM supply_purchase_order WHERE status IN ('ACCEPTED', 'IN_FULFILLMENT')"
-                        + " AND accepted_at < ?")
-                .param(utc(before))
-                .query(Long.class)
-                .single();
-    }
-
-    /** 近 since 以来有采购单的 offer（库存拉取的热度分层）。 */
-    public java.util.Set<Long> offersOrderedSince(Instant since) {
-        return new java.util.HashSet<>(jdbc.sql("SELECT DISTINCT l.offer_id FROM supply_purchase_order_line l"
-                        + " JOIN supply_purchase_order p ON p.id = l.po_id WHERE p.created_at >= ?")
-                .param(utc(since))
-                .query(Long.class)
-                .list());
-    }
-
-    // ---------------------------------------------------------------- 行
-
     public record LineRow(
             long id,
             long supplierId,
@@ -589,300 +478,5 @@ public class PurchaseOrderRepository {
                 .param(deliveryNo)
                 .query(Long.class)
                 .list();
-    }
-
-    // ---------------------------------------------------------------- 供应商订单
-
-    public record SupplierOrderRow(
-            long id, long poId, String extOrderId, String rawStatus, String status, BigDecimal payable) {}
-
-    /** 新增或更新状态；返回行 id。 */
-    public long upsertSupplierOrder(
-            long id,
-            long supplierId,
-            long poId,
-            String extOrderId,
-            String rawStatus,
-            String status,
-            BigDecimal payable,
-            String currency,
-            Instant paidAt,
-            String payTxnId,
-            Instant now) {
-        jdbc.sql("""
-                        INSERT INTO supply_supplier_order (id, supplier_id, po_id, ext_order_id, raw_status, status, payable,
-                          currency, paid_at, pay_txn_id, version, created_at, updated_at)
-                        VALUES (:id, :sup, :po, :ext, :raw, :status, :payable, :cur, :paid, :txn, 0, :now, :now)
-                        ON DUPLICATE KEY UPDATE raw_status = COALESCE(VALUES(raw_status), raw_status),
-                          status = VALUES(status), payable = COALESCE(VALUES(payable), payable),
-                          paid_at = COALESCE(paid_at, VALUES(paid_at)), pay_txn_id = COALESCE(pay_txn_id, VALUES(pay_txn_id)),
-                          version = version + 1, updated_at = VALUES(updated_at)""")
-                .param("id", id)
-                .param("sup", supplierId)
-                .param("po", poId)
-                .param("ext", extOrderId)
-                .param("raw", rawStatus)
-                .param("status", status)
-                .param("payable", payable)
-                .param("cur", currency)
-                .param("paid", utc(paidAt))
-                .param("txn", payTxnId)
-                .param("now", utc(now))
-                .update();
-        return jdbc.sql("SELECT id FROM supply_supplier_order WHERE po_id = ? AND ext_order_id = ?")
-                .params(poId, extOrderId)
-                .query(Long.class)
-                .single();
-    }
-
-    /**
-     * 供应商订单 id 变了或原单被拆走（S5-1，platform-spi #362）：旧行置 {@code REPLACED}（不再是活订单），新行继承旧行的应付与付款信息；
-     * 采购单的主供应商订单 id 还是旧 id 时改指新 id（对账按它查；不动 version，免得打断提交循环的条件写回）。
-     *
-     * @return 是否替换了旧行（旧行不存在、已替换或与新 id 相同时为 false）
-     */
-    public boolean replaceSupplierOrder(long poId, String oldExtOrderId, String newExtOrderId, Instant now) {
-        if (oldExtOrderId == null || oldExtOrderId.isBlank() || oldExtOrderId.equals(newExtOrderId)) {
-            return false;
-        }
-        int replaced = jdbc.sql("UPDATE supply_supplier_order SET status = 'REPLACED', version = version + 1,"
-                        + " updated_at = ? WHERE po_id = ? AND ext_order_id = ? AND status <> 'REPLACED'")
-                .params(utc(now), poId, oldExtOrderId)
-                .update();
-        if (replaced == 0) {
-            return false;
-        }
-        jdbc.sql("""
-                        UPDATE supply_supplier_order n
-                          JOIN supply_supplier_order o ON o.po_id = n.po_id AND o.ext_order_id = :old
-                        SET n.payable = COALESCE(n.payable, o.payable), n.paid_at = COALESCE(n.paid_at, o.paid_at),
-                          n.pay_txn_id = COALESCE(n.pay_txn_id, o.pay_txn_id), n.version = n.version + 1, n.updated_at = :now
-                        WHERE n.po_id = :po AND n.ext_order_id = :neu""")
-                .param("old", oldExtOrderId)
-                .param("now", utc(now))
-                .param("po", poId)
-                .param("neu", newExtOrderId)
-                .update();
-        jdbc.sql("UPDATE supply_purchase_order SET ext_order_id = ?, updated_at = ? WHERE id = ? AND ext_order_id = ?")
-                .params(newExtOrderId, utc(now), poId, oldExtOrderId)
-                .update();
-        return true;
-    }
-
-    public List<SupplierOrderRow> supplierOrders(long poId) {
-        return jdbc.sql("SELECT id, po_id, ext_order_id, raw_status, status, payable FROM supply_supplier_order"
-                        + " WHERE po_id = ? ORDER BY id")
-                .param(poId)
-                .query((rs, i) -> new SupplierOrderRow(
-                        rs.getLong("id"),
-                        rs.getLong("po_id"),
-                        rs.getString("ext_order_id"),
-                        rs.getString("raw_status"),
-                        rs.getString("status"),
-                        rs.getBigDecimal("payable")))
-                .list();
-    }
-
-    // ---------------------------------------------------------------- 发货
-
-    public record ShipmentRow(
-            long id,
-            long poId,
-            String extCarrierName,
-            String carrierCode,
-            String trackingNo,
-            String previousTrackingNo,
-            String status,
-            String linesJson,
-            Instant shippedAt,
-            Instant deliveredAt) {}
-
-    /** 新增发货；（采购单, 运单号）已存在返回 false（幂等）。 */
-    public boolean insertShipment(
-            long id,
-            long supplierId,
-            long poId,
-            Long supplierOrderId,
-            String extOrderId,
-            String extCarrierName,
-            String carrierCode,
-            String trackingNo,
-            String previousTrackingNo,
-            String linesJson,
-            Instant shippedAt,
-            Instant now) {
-        return jdbc.sql("""
-                                INSERT IGNORE INTO supply_shipment (id, supplier_id, po_id, supplier_order_id, ext_order_id,
-                                  ext_carrier_name, carrier_code, tracking_no, previous_tracking_no, status, line_items, shipped_at,
-                                  version, created_at, updated_at)
-                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SHIPPED', ?, ?, 0, ?, ?)""")
-                        .params(
-                                id,
-                                supplierId,
-                                poId,
-                                supplierOrderId,
-                                extOrderId,
-                                extCarrierName,
-                                carrierCode,
-                                trackingNo,
-                                previousTrackingNo,
-                                linesJson,
-                                utc(shippedAt),
-                                utc(now),
-                                utc(now))
-                        .update()
-                > 0;
-    }
-
-    public void markShipmentReplaced(long poId, String trackingNo, Instant now) {
-        jdbc.sql("UPDATE supply_shipment SET status = 'REPLACED', version = version + 1, updated_at = ?"
-                        + " WHERE po_id = ? AND tracking_no = ? AND status = 'SHIPPED'")
-                .params(utc(now), poId, trackingNo)
-                .update();
-    }
-
-    /** 未签收的发货标为签收；返回这些运单号。 */
-    public List<String> markShipmentsDelivered(long poId, Instant deliveredAt, Instant now) {
-        List<String> open = jdbc.sql("SELECT tracking_no FROM supply_shipment WHERE po_id = ? AND status = 'SHIPPED'")
-                .param(poId)
-                .query(String.class)
-                .list();
-        jdbc.sql(
-                        "UPDATE supply_shipment SET status = 'DELIVERED', delivered_at = ?, version = version + 1, updated_at = ?"
-                                + " WHERE po_id = ? AND status = 'SHIPPED'")
-                .params(utc(deliveredAt), utc(now), poId)
-                .update();
-        return open;
-    }
-
-    public List<ShipmentRow> shipments(long poId) {
-        return jdbc.sql(
-                        "SELECT id, po_id, ext_carrier_name, carrier_code, tracking_no, previous_tracking_no, status, line_items,"
-                                + " shipped_at, delivered_at FROM supply_shipment WHERE po_id = ? ORDER BY id")
-                .param(poId)
-                .query((rs, i) -> new ShipmentRow(
-                        rs.getLong("id"),
-                        rs.getLong("po_id"),
-                        rs.getString("ext_carrier_name"),
-                        rs.getString("carrier_code"),
-                        rs.getString("tracking_no"),
-                        rs.getString("previous_tracking_no"),
-                        rs.getString("status"),
-                        rs.getString("line_items"),
-                        instant(rs, "shipped_at"),
-                        instant(rs, "delivered_at")))
-                .list();
-    }
-
-    // ---------------------------------------------------------------- 调用轨迹
-
-    public void insertCall(
-            long id, long supplierId, long poId, String poNo, String op, String outcome, String detail, Instant now) {
-        jdbc.sql("INSERT INTO supply_po_call (id, supplier_id, po_id, po_no, operation, outcome, detail, created_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-                .params(id, supplierId, poId, poNo, op, truncate(outcome, 32), truncate(detail, 255), utc(now))
-                .update();
-    }
-
-    public record CallRow(String operation, String outcome, String detail, Instant createdAt) {}
-
-    /** 调用轨迹明细（后台详情），按发生顺序。 */
-    public List<CallRow> calls(long poId) {
-        return jdbc.sql("SELECT operation, outcome, detail, created_at FROM supply_po_call WHERE po_id = ? ORDER BY id")
-                .param(poId)
-                .query((rs, i) -> new CallRow(
-                        rs.getString("operation"),
-                        rs.getString("outcome"),
-                        rs.getString("detail"),
-                        instant(rs, "created_at")))
-                .list();
-    }
-
-    /** 调用轨迹「操作:结果」按发生顺序。 */
-    public List<String> callTrail(long poId) {
-        return jdbc.sql("SELECT CONCAT(operation, ':', outcome) FROM supply_po_call WHERE po_id = ? ORDER BY id")
-                .param(poId)
-                .query(String.class)
-                .list();
-    }
-
-    // ---------------------------------------------------------------- 取消请求
-
-    public record CancelRow(
-            long id,
-            long supplierId,
-            String requestNo,
-            String poNo,
-            String deliveryNo,
-            String linesJson,
-            String status,
-            String detail,
-            int version) {}
-
-    private static final String CANCEL_COLS =
-            "id, supplier_id, request_no, po_no, delivery_no, line_items, status, detail, version";
-
-    private static CancelRow cancel(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
-        return new CancelRow(
-                rs.getLong("id"),
-                rs.getLong("supplier_id"),
-                rs.getString("request_no"),
-                rs.getString("po_no"),
-                rs.getString("delivery_no"),
-                rs.getString("line_items"),
-                rs.getString("status"),
-                rs.getString("detail"),
-                rs.getInt("version"));
-    }
-
-    public void insertCancel(CancelRow r, Instant resolvedAt, Instant now) {
-        jdbc.sql("""
-                        INSERT INTO supply_cancel_request (id, supplier_id, request_no, po_no, delivery_no, line_items, status,
-                          detail, resolved_at, version, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)""")
-                .params(
-                        r.id(),
-                        r.supplierId(),
-                        r.requestNo(),
-                        r.poNo(),
-                        r.deliveryNo(),
-                        r.linesJson(),
-                        r.status(),
-                        truncate(r.detail(), 255),
-                        utc(resolvedAt),
-                        utc(now),
-                        utc(now))
-                .update();
-    }
-
-    public Optional<CancelRow> findCancel(String requestNo) {
-        return jdbc.sql("SELECT " + CANCEL_COLS + " FROM supply_cancel_request WHERE request_no = ?")
-                .param(requestNo)
-                .query(PurchaseOrderRepository::cancel)
-                .optional();
-    }
-
-    /** 待处理的取消请求，按 id 游标翻页（afterId 不含）。 */
-    public List<CancelRow> pendingCancels(long afterId, int limit) {
-        return jdbc.sql("SELECT " + CANCEL_COLS + " FROM supply_cancel_request WHERE status = 'PENDING' AND id > ?"
-                        + " ORDER BY id LIMIT ?")
-                .params(afterId, limit)
-                .query(PurchaseOrderRepository::cancel)
-                .list();
-    }
-
-    public List<CancelRow> pendingCancelsOf(String poNo) {
-        return jdbc.sql("SELECT " + CANCEL_COLS + " FROM supply_cancel_request WHERE po_no = ? AND status = 'PENDING'")
-                .param(poNo)
-                .query(PurchaseOrderRepository::cancel)
-                .list();
-    }
-
-    public int resolveCancel(long id, int version, String status, String detail, Instant now) {
-        return jdbc.sql(
-                        "UPDATE supply_cancel_request SET status = ?, detail = ?, resolved_at = ?, version = version + 1,"
-                                + " updated_at = ? WHERE id = ? AND version = ? AND status = 'PENDING'")
-                .params(status, truncate(detail, 255), utc(now), utc(now), id, version)
-                .update();
     }
 }

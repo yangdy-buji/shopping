@@ -6,7 +6,7 @@ import com.yuanyuan.spi.supply.StockLevel;
 import com.yuanyuan.spi.supply.SupplierCapability;
 import com.yuanyuan.supply.infrastructure.CatalogRepository;
 import com.yuanyuan.supply.infrastructure.CatalogRepository.BoundVariant;
-import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderQueries;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
 import com.yuanyuan.supply.infrastructure.SupplierRepository.ConnectionRow;
 import com.yuanyuan.supply.infrastructure.SupplierRepository.SupplierRow;
@@ -42,7 +42,7 @@ public class StockPuller {
 
     private final SupplierRepository suppliers;
     private final CatalogRepository catalog;
-    private final PurchaseOrderRepository pos;
+    private final PurchaseOrderQueries poQueries;
     private final SourceStockApplier applier;
     private final SupplierCalls calls;
     private final SupplySettings settings;
@@ -53,7 +53,7 @@ public class StockPuller {
     public StockPuller(
             SupplierRepository suppliers,
             CatalogRepository catalog,
-            PurchaseOrderRepository pos,
+            PurchaseOrderQueries poQueries,
             SourceStockApplier applier,
             SupplierCalls calls,
             SupplySettings settings,
@@ -62,7 +62,7 @@ public class StockPuller {
             PlatformTransactionManager txm) {
         this.suppliers = suppliers;
         this.catalog = catalog;
-        this.pos = pos;
+        this.poQueries = poQueries;
         this.applier = applier;
         this.calls = calls;
         this.settings = settings;
@@ -77,7 +77,7 @@ public class StockPuller {
             return 0;
         }
         Instant now = clock.instant();
-        Set<Long> hotOffers = pos.offersOrderedSince(now.minus(HOT_WINDOW));
+        Set<Long> hotOffers = poQueries.offersOrderedSince(now.minus(HOT_WINDOW));
         int applied = 0;
         for (SupplierRow s : suppliers.listSuppliers()) {
             if (!"ACTIVE".equals(s.status())) {

@@ -7,8 +7,9 @@ import com.yuanyuan.spi.supply.SupplierCapability;
 import com.yuanyuan.spi.supply.SupplierOrderRef;
 import com.yuanyuan.supply.api.PurchaseOrderApi.CancelLine;
 import com.yuanyuan.supply.domain.PurchaseOrderStatus;
+import com.yuanyuan.supply.infrastructure.CancelRequestRepository;
+import com.yuanyuan.supply.infrastructure.CancelRequestRepository.CancelRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
-import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.CancelRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
 import java.time.Clock;
 import java.time.Instant;
@@ -42,6 +43,7 @@ public class CancelProcessor {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final PurchaseOrderRepository pos;
+    private final CancelRequestRepository cancelRequests;
     private final PurchaseOrderWriter writer;
     private final SupplierCalls calls;
     private final SupplyExceptions exceptions;
@@ -52,6 +54,7 @@ public class CancelProcessor {
 
     public CancelProcessor(
             PurchaseOrderRepository pos,
+            CancelRequestRepository cancelRequests,
             PurchaseOrderWriter writer,
             SupplierCalls calls,
             SupplyExceptions exceptions,
@@ -60,6 +63,7 @@ public class CancelProcessor {
             Clock clock,
             PlatformTransactionManager txm) {
         this.pos = pos;
+        this.cancelRequests = cancelRequests;
         this.writer = writer;
         this.calls = calls;
         this.exceptions = exceptions;
@@ -78,7 +82,7 @@ public class CancelProcessor {
         int seen = 0;
         long cursor = 0;
         while (true) {
-            List<CancelRow> page = pos.pendingCancels(cursor, CANCEL_PAGE);
+            List<CancelRow> page = cancelRequests.pendingCancels(cursor, CANCEL_PAGE);
             for (CancelRow r : page) {
                 try {
                     process(r);
@@ -200,7 +204,7 @@ public class CancelProcessor {
     /** 工单处理（人工拦截结果）与本类共用：请求结单并发结果事件。 */
     public void resolve(CancelRow r, PoRow po, boolean success, String detail) {
         Instant now = clock.instant();
-        if (pos.resolveCancel(r.id(), r.version(), success ? "SUCCEEDED" : "FAILED", detail, now) == 0) {
+        if (cancelRequests.resolveCancel(r.id(), r.version(), success ? "SUCCEEDED" : "FAILED", detail, now) == 0) {
             return;
         }
         List<CancelLine> lines = lines(r);

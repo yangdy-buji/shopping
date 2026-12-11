@@ -3,7 +3,7 @@ package com.yuanyuan.supply.application;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.events.supply.PurchaseOrderDelayed;
 import com.yuanyuan.supply.domain.PurchaseOrderStatus;
-import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderQueries;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
 import java.time.Clock;
@@ -30,7 +30,7 @@ public class SlaChecker {
     static final Duration NOT_SHIPPED_AFTER = Duration.ofHours(24);
     static final String PAST_PROMISE = "SLA_PAST_PROMISE";
 
-    private final PurchaseOrderRepository pos;
+    private final PurchaseOrderQueries poQueries;
     private final SupplierRepository suppliers;
     private final SupplyExceptions exceptions;
     private final SupplySettings settings;
@@ -39,14 +39,14 @@ public class SlaChecker {
     private final TransactionTemplate tx;
 
     public SlaChecker(
-            PurchaseOrderRepository pos,
+            PurchaseOrderQueries poQueries,
             SupplierRepository suppliers,
             SupplyExceptions exceptions,
             SupplySettings settings,
             ApplicationEventPublisher events,
             Clock clock,
             PlatformTransactionManager txm) {
-        this.pos = pos;
+        this.poQueries = poQueries;
         this.suppliers = suppliers;
         this.exceptions = exceptions;
         this.settings = settings;
@@ -62,14 +62,14 @@ public class SlaChecker {
         }
         Instant now = clock.instant();
         int n = 0;
-        for (PoRow po : pos.notAcceptedSince(now.minus(NOT_ACCEPTED_AFTER), 500)) {
+        for (PoRow po : poQueries.notAcceptedSince(now.minus(NOT_ACCEPTED_AFTER), 500)) {
             n += open(
                     po, SupplyExceptions.SLA_NOT_ACCEPTED, "submitted " + po.submittedAt() + ", status " + po.status());
         }
-        for (PoRow po : pos.notShippedSince(now.minus(NOT_SHIPPED_AFTER), 500)) {
+        for (PoRow po : poQueries.notShippedSince(now.minus(NOT_SHIPPED_AFTER), 500)) {
             n += open(po, SupplyExceptions.SLA_NOT_SHIPPED, "accepted " + po.acceptedAt());
         }
-        for (PoRow po : pos.pastPromise(now, 500)) {
+        for (PoRow po : poQueries.pastPromise(now, 500)) {
             n += Boolean.TRUE.equals(tx.execute(s -> delayed(po, now))) ? 1 : 0;
         }
         return n;
