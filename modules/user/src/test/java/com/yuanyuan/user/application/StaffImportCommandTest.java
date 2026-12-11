@@ -30,17 +30,7 @@ class StaffImportCommandTest {
         JdbcClient jdbc = mock(JdbcClient.class);
         AuditApi audit = mock(AuditApi.class);
         PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
-        StaffImportCommand command = new StaffImportCommand(
-                jdbc,
-                mock(AdminPermissions.class),
-                mock(SecretCipher.class),
-                mock(PassportApi.class),
-                new StaffAuthProperties(StaffMode.LOCAL, new StaffAuthProperties.BreakGlass()),
-                JsonMapper.builder().build(),
-                Clock.systemUTC(),
-                audit,
-                transactions,
-                "target/staff-import-unit");
+        StaffImportCommand command = command(StaffMode.LOCAL, jdbc, mock(PassportApi.class), audit, transactions);
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
 
         int code = command.run(
@@ -53,18 +43,25 @@ class StaffImportCommandTest {
         verifyNoInteractions(jdbc, audit, transactions);
     }
 
-    StaffImportCommand command(StaffMode mode, JdbcClient jdbc, PassportApi passport, AuditApi audit) {
+    StaffImportCommand command(
+            StaffMode mode,
+            JdbcClient jdbc,
+            PassportApi passport,
+            AuditApi audit,
+            PlatformTransactionManager transactions) {
+        StaffAuthProperties auth = new StaffAuthProperties(mode, new StaffAuthProperties.BreakGlass());
+        Clock clock = Clock.systemUTC();
+        AdminPermissions permissions = mock(AdminPermissions.class);
+        StaffImportSource source = new StaffImportSource(jdbc, permissions, mock(SecretCipher.class));
+        StaffImportReports reports =
+                new StaffImportReports(JsonMapper.builder().build(), clock, "target/staff-import-unit");
+        StaffImportState state = new StaffImportState(jdbc, audit);
         return new StaffImportCommand(
-                jdbc,
-                mock(AdminPermissions.class),
-                mock(SecretCipher.class),
-                passport,
-                new StaffAuthProperties(mode, new StaffAuthProperties.BreakGlass()),
-                JsonMapper.builder().build(),
-                Clock.systemUTC(),
-                audit,
-                mock(PlatformTransactionManager.class),
-                "target/staff-import-unit");
+                auth,
+                new StaffImportLoad(source, reports, state, jdbc, passport, clock, transactions),
+                new StaffImportVerify(source, reports, jdbc, permissions, passport),
+                new StaffImportActivations(source, passport),
+                new StaffImportMfaClear(state, jdbc, auth, clock, transactions));
     }
 
     @Test
@@ -75,7 +72,7 @@ class StaffImportCommandTest {
         AuditApi audit = mock(AuditApi.class);
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
 
-        int code = command(StaffMode.PASSPORT, jdbc, passport, audit)
+        int code = command(StaffMode.PASSPORT, jdbc, passport, audit, mock(PlatformTransactionManager.class))
                 .run(
                         List.of("--execute"),
                         new BufferedReader(new StringReader("")),
