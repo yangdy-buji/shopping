@@ -90,7 +90,7 @@
 - （已拆 #871）`WorkOrders`（1315）→ Store / Views / Creator / Scheduling / Dispatch / Execution。
 - （已拆 #872）`ChatReplyRules`（1108）→ 门面 + 7 个规则类（正则不能动，靠 `blocked.tsv` / `safe.tsv`）。
 - （已拆 #873）`CheckoutApplicationService`（1103）→ Submit / Payment / PaymentRisk / SubmitResultQuery。
-- `ServiceAppointmentService`（1083）→ 按接口 5 个类。
+- （已拆 #874）`ServiceAppointmentService`（1083）→ 按接口 5 个类。
 - `StaffImportCommand`（917）→ 按子命令 5 个类。
 - `PurchaseOrderRepository`（886）、`CheckoutPaymentService`（871）、三个支付 Provider（约 800）、`CatalogImporter` / `SpecSheetImporter`、`OpportunityService`、`CartService`、`ReviewStore`、`DeliveryControl`、`AiModelGateway`、`ReturnFlow`、`PostingRules`、`CrossModuleQueries`、`ReconcileService`、`RefundFlow`、`BuyerAftersaleService`、`ItemSearcher`、`OfferService`、`PassportOidc`。
 - 超长方法：`ReturnFlow.inspect`（160）、`PostService.createDraft`（163）、`SkillOutputCheck.check`（155）、`FinanceReportService.exportCsv`（155）、`ListingMcpTools.register`（143）、`PriceResultAssembler.assemble`（124）等。
