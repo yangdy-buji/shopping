@@ -66,7 +66,7 @@ public class OrderBizCodeService implements OrderBizCodeQueryApi {
 
     /**
      * 父单身份：各子单身份的最近公共祖先（规则同父单级事件，变更 platform-spi #11）；父单没有子单时为空串。
-     * A4 在 {@code CheckoutApplicationService} 发起支付处调用。
+     * A4 在 {@code CheckoutPayments} 发起支付处调用。
      */
     @Transactional(readOnly = true)
     public String parentBizCode(String parentOrderNo) {

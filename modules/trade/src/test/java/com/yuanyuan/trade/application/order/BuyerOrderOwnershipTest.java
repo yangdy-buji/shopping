@@ -14,7 +14,7 @@ import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.OrderActionPolicy;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.address.AddressChangeService;
-import com.yuanyuan.trade.application.checkout.CheckoutApplicationService;
+import com.yuanyuan.trade.application.checkout.CheckoutPayments;
 import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import java.time.Clock;
@@ -30,7 +30,7 @@ class BuyerOrderOwnershipTest {
             mock(OrderViews.class),
             mock(OrderActionPolicy.class),
             mock(OrderCloseService.class),
-            mock(CheckoutApplicationService.class),
+            mock(CheckoutPayments.class),
             mock(OrderCancelService.class),
             mock(AddressChangeService.class),
             mock(RebuyReceiptService.class),
