@@ -1,6 +1,7 @@
 package com.yuanyuan.b2b.application;
 
 import com.yuanyuan.b2b.api.B2bError;
+import com.yuanyuan.b2b.api.Bilingual;
 import com.yuanyuan.common.BizException;
 import java.util.List;
 import java.util.Objects;
@@ -57,5 +58,9 @@ final class ImportTexts {
 
     static String cut(String s) {
         return s.length() <= MAX_TEXT ? s : s.substring(0, MAX_TEXT);
+    }
+
+    static Bilingual trim(Bilingual b) {
+        return b == null ? new Bilingual("", "") : new Bilingual(strip(b.en()), strip(b.zh()));
     }
 }
