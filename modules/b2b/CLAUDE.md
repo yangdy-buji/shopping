@@ -64,6 +64,7 @@
 - 买家看报价经 `api.BuyerQuoteApi`（T6 定义，T7 实现；web-b2b 可选注入）：只有 SENT、发给本人的。
 - 报价按 `b2b_quote.contact_id` 可见：同一会话并入的商机可能有两个邮箱的询盘。合并商机时要把询盘的 `opportunity_id` 一起改指保留的一条。
 - 后台商机（步 2 T7，b2b-#30）：`api.OpportunityAdminApi`、`QuoteAdminApi`、`BuyerQuoteApi`、`AssignRuleApi`、`ContactPrivacyApi`，查看人 `B2bViewer`。可见范围与动作只在 `OpportunityAccess` + `OpportunityActionPolicy`（归属 `Ownership`）判，列表 SQL 条件与它一致；写方法 `MANDATORY` 事务、先锁商机行再判版本；`createManual` 自己开新事务。
+- 后台商机实现：`application.OpportunityService`（事务边界与入口，`@Transactional` 只在这里）委托 `OpportunityQueries`（列表、导出、待办计数、详情）、`OpportunityActions`（改状态、重开、认领、转交、备注、约跟进）、`OpportunityMerger`（合并），共用格式转换 `OpportunityFormat`（iteration-5 #883）。
 - 加锁顺序：公司 → 联系人 → 原商机 → 保留商机 → 报价。合并先锁两条涉及的全部联系人，与匿名化、提交询盘串行。死锁在合并与匿名化里转成 `B2B_CONFLICT`。
 - 负责人（可见范围、列表、导出）一律按保留的一条算（`OpportunityAdminRepository.OWNER`），不要直接用被合并那条的 `owner_id`。
 - `merged_into` 永远直接指向最后保留的一条（再合并时改指）；报价不跟着改 `opportunity_id`（草稿除外），查报价按“整组”（`COALESCE(merged_into, id)`）。
