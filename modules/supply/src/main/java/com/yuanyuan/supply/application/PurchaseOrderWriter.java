@@ -20,10 +20,12 @@ import com.yuanyuan.supply.domain.SourceRouter.DemandLine;
 import com.yuanyuan.supply.domain.SourceRouter.Route;
 import com.yuanyuan.supply.domain.SourceRouter.RoutedLine;
 import com.yuanyuan.supply.infrastructure.CatalogRepository;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderCallRepository;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.LineRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoUpdate;
+import com.yuanyuan.supply.infrastructure.SupplierOrderRepository;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
 import com.yuanyuan.supply.infrastructure.SupplierRepository.ConnectionRow;
 import java.math.BigDecimal;
@@ -59,6 +61,8 @@ public class PurchaseOrderWriter {
             "ACCOUNT_SUSPENDED");
 
     private final PurchaseOrderRepository pos;
+    private final SupplierOrderRepository supplierOrders;
+    private final PurchaseOrderCallRepository poCalls;
     private final CatalogRepository catalog;
     private final SupplierRepository suppliers;
     private final SupplySettings settings;
@@ -68,6 +72,8 @@ public class PurchaseOrderWriter {
 
     public PurchaseOrderWriter(
             PurchaseOrderRepository pos,
+            SupplierOrderRepository supplierOrders,
+            PurchaseOrderCallRepository poCalls,
             CatalogRepository catalog,
             SupplierRepository suppliers,
             SupplySettings settings,
@@ -75,6 +81,8 @@ public class PurchaseOrderWriter {
             IdGenerator ids,
             Clock clock) {
         this.pos = pos;
+        this.supplierOrders = supplierOrders;
+        this.poCalls = poCalls;
         this.catalog = catalog;
         this.suppliers = suppliers;
         this.settings = settings;
@@ -151,7 +159,8 @@ public class PurchaseOrderWriter {
     }
 
     public void recordCall(PoRow po, String operation, String outcome, String detail) {
-        pos.insertCall(ids.nextId(), po.supplierId(), po.id(), po.poNo(), operation, outcome, detail, clock.instant());
+        poCalls.insertCall(
+                ids.nextId(), po.supplierId(), po.id(), po.poNo(), operation, outcome, detail, clock.instant());
     }
 
     // ---------------------------------------------------------------- 受理
@@ -186,7 +195,7 @@ public class PurchaseOrderWriter {
             return false;
         }
         for (SupplierOrderRef r : refs) {
-            pos.upsertSupplierOrder(
+            supplierOrders.upsertSupplierOrder(
                     ids.nextId(),
                     po.supplierId(),
                     po.id(),

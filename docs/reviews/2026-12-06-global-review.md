@@ -92,7 +92,7 @@
 - （已拆 #873）`CheckoutApplicationService`（1103）→ Submit / Payment / PaymentRisk / SubmitResultQuery。
 - （已拆 #874）`ServiceAppointmentService`（1083）→ 按接口 5 个类。
 - （已拆 #875）`StaffImportCommand`（917）→ 按子命令 5 个类。
-- `PurchaseOrderRepository`（886）、`CheckoutPaymentService`（871）、三个支付 Provider（约 800）、`CatalogImporter` / `SpecSheetImporter`、`OpportunityService`、`CartService`、`ReviewStore`、`DeliveryControl`、`AiModelGateway`、`ReturnFlow`、`PostingRules`、`CrossModuleQueries`、`ReconcileService`、`RefundFlow`、`BuyerAftersaleService`、`ItemSearcher`、`OfferService`、`PassportOidc`。
+- `PurchaseOrderRepository`（886，已拆 #876）、`CheckoutPaymentService`（871）、三个支付 Provider（约 800）、`CatalogImporter` / `SpecSheetImporter`、`OpportunityService`、`CartService`、`ReviewStore`、`DeliveryControl`、`AiModelGateway`、`ReturnFlow`、`PostingRules`、`CrossModuleQueries`、`ReconcileService`、`RefundFlow`、`BuyerAftersaleService`、`ItemSearcher`、`OfferService`、`PassportOidc`。
 - 超长方法：`ReturnFlow.inspect`（160）、`PostService.createDraft`（163）、`SkillOutputCheck.check`（155）、`FinanceReportService.exportCsv`（155）、`ListingMcpTools.register`（143）、`PriceResultAssembler.assemble`（124）等。
 - 前端：`CandidateDetailPage`、`TagsPage`、`ListingEditor`、`OffersPage`、`SearchOpsPage`、`ServicePages`、`AftersalePage`、`checkout-view`、`orders-view`。
 

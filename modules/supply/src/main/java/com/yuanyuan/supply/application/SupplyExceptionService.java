@@ -8,11 +8,12 @@ import com.yuanyuan.spi.supply.SupplierOrderRef;
 import com.yuanyuan.supply.api.SupplyError;
 import com.yuanyuan.supply.api.SupplyExceptionApi;
 import com.yuanyuan.supply.domain.PurchaseOrderStatus;
+import com.yuanyuan.supply.infrastructure.CancelRequestRepository;
+import com.yuanyuan.supply.infrastructure.CancelRequestRepository.CancelRow;
 import com.yuanyuan.supply.infrastructure.ExceptionRepository;
 import com.yuanyuan.supply.infrastructure.ExceptionRepository.ExceptionRow;
 import com.yuanyuan.supply.infrastructure.InboxRepository;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
-import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.CancelRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoUpdate;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
@@ -34,6 +35,7 @@ class SupplyExceptionService implements SupplyExceptionApi {
 
     private final ExceptionRepository repo;
     private final PurchaseOrderRepository pos;
+    private final CancelRequestRepository cancelRequests;
     private final InboxRepository inbox;
     private final SupplierRepository suppliers;
     private final PurchaseOrderWriter writer;
@@ -47,6 +49,7 @@ class SupplyExceptionService implements SupplyExceptionApi {
     SupplyExceptionService(
             ExceptionRepository repo,
             PurchaseOrderRepository pos,
+            CancelRequestRepository cancelRequests,
             InboxRepository inbox,
             SupplierRepository suppliers,
             PurchaseOrderWriter writer,
@@ -58,6 +61,7 @@ class SupplyExceptionService implements SupplyExceptionApi {
             PlatformTransactionManager txm) {
         this.repo = repo;
         this.pos = pos;
+        this.cancelRequests = cancelRequests;
         this.inbox = inbox;
         this.suppliers = suppliers;
         this.writer = writer;
@@ -204,7 +208,9 @@ class SupplyExceptionService implements SupplyExceptionApi {
         if (cmd.interceptSucceeded() == null) {
             throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
         }
-        CancelRow r = pos.findCancel(e.refId()).orElseThrow(() -> new BizException(SupplyError.SUP_EXCEPTION_STATUS));
+        CancelRow r = cancelRequests
+                .findCancel(e.refId())
+                .orElseThrow(() -> new BizException(SupplyError.SUP_EXCEPTION_STATUS));
         PoRow po = pos.findPo(r.poNo()).orElseThrow();
         if (cmd.interceptSucceeded()) {
             PurchaseOrderStatus st = PurchaseOrderStatus.valueOf(po.status());

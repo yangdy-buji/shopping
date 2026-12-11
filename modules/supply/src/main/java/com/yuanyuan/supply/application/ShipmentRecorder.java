@@ -9,6 +9,7 @@ import com.yuanyuan.supply.domain.PurchaseOrderStatus;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.LineRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
+import com.yuanyuan.supply.infrastructure.PurchaseShipmentRepository;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -36,6 +37,7 @@ public class ShipmentRecorder {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final PurchaseOrderRepository pos;
+    private final PurchaseShipmentRepository poShipments;
     private final SupplierRepository suppliers;
     private final PurchaseOrderWriter writer;
     private final SupplyExceptions exceptions;
@@ -45,6 +47,7 @@ public class ShipmentRecorder {
 
     public ShipmentRecorder(
             PurchaseOrderRepository pos,
+            PurchaseShipmentRepository poShipments,
             SupplierRepository suppliers,
             PurchaseOrderWriter writer,
             SupplyExceptions exceptions,
@@ -52,6 +55,7 @@ public class ShipmentRecorder {
             IdGenerator ids,
             Clock clock) {
         this.pos = pos;
+        this.poShipments = poShipments;
         this.suppliers = suppliers;
         this.writer = writer;
         this.exceptions = exceptions;
@@ -85,7 +89,7 @@ public class ShipmentRecorder {
                 ? Optional.of(knownCarrierCode)
                 : suppliers.carrierCodeFor(po.supplierId(), SupplierAdminService.normalizeCarrier(carrierName));
         long shipmentId = ids.nextId();
-        boolean inserted = pos.insertShipment(
+        boolean inserted = poShipments.insertShipment(
                 shipmentId,
                 po.supplierId(),
                 po.id(),
@@ -102,7 +106,7 @@ public class ShipmentRecorder {
             return false;
         }
         if (s.previousTrackingNo() != null && !s.previousTrackingNo().isBlank()) {
-            pos.markShipmentReplaced(po.id(), s.previousTrackingNo(), now);
+            poShipments.markShipmentReplaced(po.id(), s.previousTrackingNo(), now);
         }
         if (carrierCode.isEmpty()) {
             exceptions.open(

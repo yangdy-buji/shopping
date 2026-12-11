@@ -17,6 +17,8 @@ import com.yuanyuan.supply.infrastructure.CatalogRepository.VariantRow;
 import com.yuanyuan.supply.infrastructure.InboxRepository.InboxRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
+import com.yuanyuan.supply.infrastructure.PurchaseShipmentRepository;
+import com.yuanyuan.supply.infrastructure.SupplierOrderRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -57,6 +59,8 @@ public class SupplierEventHandler {
 
     private final CatalogRepository catalog;
     private final PurchaseOrderRepository pos;
+    private final SupplierOrderRepository supplierOrders;
+    private final PurchaseShipmentRepository poShipments;
     private final PurchaseOrderWriter writer;
     private final ShipmentRecorder shipments;
     private final SourceStockApplier stockApplier;
@@ -72,6 +76,8 @@ public class SupplierEventHandler {
     public SupplierEventHandler(
             CatalogRepository catalog,
             PurchaseOrderRepository pos,
+            SupplierOrderRepository supplierOrders,
+            PurchaseShipmentRepository poShipments,
             PurchaseOrderWriter writer,
             ShipmentRecorder shipments,
             SourceStockApplier stockApplier,
@@ -87,6 +93,8 @@ public class SupplierEventHandler {
         this.wallets = wallets;
         this.catalog = catalog;
         this.pos = pos;
+        this.supplierOrders = supplierOrders;
+        this.poShipments = poShipments;
         this.writer = writer;
         this.shipments = shipments;
         this.stockApplier = stockApplier;
@@ -255,7 +263,7 @@ public class SupplierEventHandler {
         PoRow po = found.get();
         Instant now = clock.instant();
         if (o.ref().supplierOrderId() != null && !o.ref().supplierOrderId().isBlank()) {
-            pos.upsertSupplierOrder(
+            supplierOrders.upsertSupplierOrder(
                     ids.nextId(),
                     po.supplierId(),
                     po.id(),
@@ -267,7 +275,7 @@ public class SupplierEventHandler {
                     null,
                     null,
                     now);
-            pos.replaceSupplierOrder(
+            supplierOrders.replaceSupplierOrder(
                     po.id(),
                     o.ref().attributes().get(PREVIOUS_SUPPLIER_ORDER_ID),
                     o.ref().supplierOrderId(),
@@ -317,7 +325,7 @@ public class SupplierEventHandler {
                 PurchaseOrderService.closed(now, "DELIVERED").withDelivered(at))) {
             return;
         }
-        for (String tracking : pos.markShipmentsDelivered(po.id(), at, now)) {
+        for (String tracking : poShipments.markShipmentsDelivered(po.id(), at, now)) {
             events.publishEvent(new SupplierShipmentDelivered(
                     DomainEvent.newEventId(),
                     po.poNo() + ":" + tracking,
@@ -348,7 +356,7 @@ public class SupplierEventHandler {
         PoRow po = found.get();
         Instant now = clock.instant();
         for (SupplierOrderRef part : s.parts()) {
-            pos.upsertSupplierOrder(
+            supplierOrders.upsertSupplierOrder(
                     ids.nextId(),
                     po.supplierId(),
                     po.id(),
@@ -364,7 +372,7 @@ public class SupplierEventHandler {
         // 原单不在拆出的订单里：原单不再是活订单，对账改查第一个子单（其余子单经 webhook 得知，#362）
         if (s.parts().stream()
                 .noneMatch(p -> p.supplierOrderId().equals(s.original().supplierOrderId()))) {
-            pos.replaceSupplierOrder(
+            supplierOrders.replaceSupplierOrder(
                     po.id(),
                     s.original().supplierOrderId(),
                     s.parts().getFirst().supplierOrderId(),

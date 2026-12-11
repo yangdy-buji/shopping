@@ -11,10 +11,12 @@ import com.yuanyuan.supply.api.ManualFulfillmentApi;
 import com.yuanyuan.supply.api.ShipToDto;
 import com.yuanyuan.supply.api.SupplyError;
 import com.yuanyuan.supply.domain.PurchaseOrderStatus;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderQueries;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.LineRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoUpdate;
+import com.yuanyuan.supply.infrastructure.PurchaseShipmentRepository;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -77,6 +79,8 @@ public class ManualFulfillmentService implements ManualFulfillmentApi {
             List.of(PurchaseOrderStatus.SHIPPED.name(), PurchaseOrderStatus.DELIVERED.name()));
 
     private final PurchaseOrderRepository pos;
+    private final PurchaseOrderQueries poQueries;
+    private final PurchaseShipmentRepository poShipments;
     private final SupplierRepository suppliers;
     private final PurchaseOrderWriter writer;
     private final PurchaseOrderSubmitter submitter;
@@ -91,6 +95,8 @@ public class ManualFulfillmentService implements ManualFulfillmentApi {
 
     public ManualFulfillmentService(
             PurchaseOrderRepository pos,
+            PurchaseOrderQueries poQueries,
+            PurchaseShipmentRepository poShipments,
             SupplierRepository suppliers,
             PurchaseOrderWriter writer,
             PurchaseOrderSubmitter submitter,
@@ -103,6 +109,8 @@ public class ManualFulfillmentService implements ManualFulfillmentApi {
             Clock clock,
             PlatformTransactionManager txm) {
         this.pos = pos;
+        this.poQueries = poQueries;
+        this.poShipments = poShipments;
         this.suppliers = suppliers;
         this.writer = writer;
         this.submitter = submitter;
@@ -125,7 +133,7 @@ public class ManualFulfillmentService implements ManualFulfillmentApi {
         }
         int n = Math.max(1, Math.min(limit <= 0 ? 50 : limit, MAX_LIST));
         Map<Long, String> names = new HashMap<>();
-        return pos.listByProvider(PROVIDER, TAB_STATUSES.get(tab), n).stream()
+        return poQueries.listByProvider(PROVIDER, TAB_STATUSES.get(tab), n).stream()
                 .map(po -> view(po, names))
                 .toList();
     }
@@ -371,7 +379,7 @@ public class ManualFulfillmentService implements ManualFulfillmentApi {
                         l.qty(),
                         Money.of(l.expectedUnitCost(), cur)))
                 .toList();
-        List<ManualShipment> shipped = pos.shipments(po.id()).stream()
+        List<ManualShipment> shipped = poShipments.shipments(po.id()).stream()
                 .map(s -> new ManualShipment(
                         s.trackingNo(), s.carrierCode(), s.extCarrierName(), s.status(), s.shippedAt()))
                 .toList();

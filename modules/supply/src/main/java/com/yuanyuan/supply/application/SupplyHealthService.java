@@ -4,7 +4,7 @@ import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.supply.api.SupplyHealthApi;
 import com.yuanyuan.supply.infrastructure.ExceptionRepository;
 import com.yuanyuan.supply.infrastructure.InboxRepository;
-import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderQueries;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
 import com.yuanyuan.supply.infrastructure.SupplierRepository.SupplierRow;
 import java.time.Clock;
@@ -22,7 +22,7 @@ class SupplyHealthService implements SupplyHealthApi {
 
     private final SupplierRepository suppliers;
     private final InboxRepository inbox;
-    private final PurchaseOrderRepository pos;
+    private final PurchaseOrderQueries poQueries;
     private final ExceptionRepository exceptions;
     private final SupplierCalls calls;
     private final Clock clock;
@@ -30,13 +30,13 @@ class SupplyHealthService implements SupplyHealthApi {
     SupplyHealthService(
             SupplierRepository suppliers,
             InboxRepository inbox,
-            PurchaseOrderRepository pos,
+            PurchaseOrderQueries poQueries,
             ExceptionRepository exceptions,
             SupplierCalls calls,
             Clock clock) {
         this.suppliers = suppliers;
         this.inbox = inbox;
-        this.pos = pos;
+        this.poQueries = poQueries;
         this.exceptions = exceptions;
         this.calls = calls;
         this.clock = clock;
@@ -75,8 +75,8 @@ class SupplyHealthService implements SupplyHealthApi {
         }
         return new HealthView(
                 out,
-                pos.countOpenByStatus(),
-                pos.countAcceptedNotShippedBefore(now.minus(Duration.ofHours(24))),
+                poQueries.countOpenByStatus(),
+                poQueries.countAcceptedNotShippedBefore(now.minus(Duration.ofHours(24))),
                 exceptions.countOpen(),
                 now);
     }

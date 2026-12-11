@@ -20,10 +20,12 @@ import com.yuanyuan.spi.supply.SupplierOrderView;
 import com.yuanyuan.supply.api.ShipToDto;
 import com.yuanyuan.supply.domain.FreightCheck;
 import com.yuanyuan.supply.domain.PurchaseOrderStatus;
+import com.yuanyuan.supply.infrastructure.CancelRequestRepository;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.FreightQuoteRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoUpdate;
+import com.yuanyuan.supply.infrastructure.SupplierOrderRepository;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -86,6 +88,8 @@ public class PurchaseOrderSubmitter {
             PurchaseOrderStatus.AWAITING_FUNDS.name());
 
     private final PurchaseOrderRepository pos;
+    private final SupplierOrderRepository supplierOrders;
+    private final CancelRequestRepository cancelRequests;
     private final SupplierRepository suppliers;
     private final PurchaseOrderWriter writer;
     private final SupplierCalls calls;
@@ -98,6 +102,8 @@ public class PurchaseOrderSubmitter {
 
     public PurchaseOrderSubmitter(
             PurchaseOrderRepository pos,
+            SupplierOrderRepository supplierOrders,
+            CancelRequestRepository cancelRequests,
             SupplierRepository suppliers,
             PurchaseOrderWriter writer,
             SupplierCalls calls,
@@ -108,6 +114,8 @@ public class PurchaseOrderSubmitter {
             Clock clock,
             PlatformTransactionManager txm) {
         this.pos = pos;
+        this.supplierOrders = supplierOrders;
+        this.cancelRequests = cancelRequests;
         this.suppliers = suppliers;
         this.writer = writer;
         this.calls = calls;
@@ -228,7 +236,7 @@ public class PurchaseOrderSubmitter {
             }
             case SubmitOutcome.AwaitingPayment a -> {
                 if (status == PurchaseOrderStatus.SUBMITTING) {
-                    pos.upsertSupplierOrder(
+                    supplierOrders.upsertSupplierOrder(
                             idFor(),
                             po.supplierId(),
                             po.id(),
@@ -479,7 +487,7 @@ public class PurchaseOrderSubmitter {
         }
         Money payable = Money.of(po.payable(), cur);
         Money max = Money.of(po.maxAcceptableTotal(), cur);
-        if (!pos.pendingCancelsOf(po.poNo()).isEmpty()) {
+        if (!cancelRequests.pendingCancelsOf(po.poNo()).isEmpty()) {
             return write(() -> move(po, PurchaseOrderStatus.AWAITING_PAYMENT, stop("PAY_HELD", "cancel requested")));
         }
         Optional<FreightQuoteRow> fq = pos.freightQuote(po.id());
@@ -522,7 +530,7 @@ public class PurchaseOrderSubmitter {
             Instant t = clock.instant();
             return switch (outcome.result()) {
                 case PAID -> {
-                    pos.upsertSupplierOrder(
+                    supplierOrders.upsertSupplierOrder(
                             idFor(),
                             po.supplierId(),
                             po.id(),

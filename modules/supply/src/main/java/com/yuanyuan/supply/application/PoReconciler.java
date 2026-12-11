@@ -5,6 +5,7 @@ import com.yuanyuan.spi.supply.SupplierOrderRef;
 import com.yuanyuan.spi.supply.SupplierOrderView;
 import com.yuanyuan.spi.supply.SupplierShipment;
 import com.yuanyuan.supply.domain.PurchaseOrderStatus;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderQueries;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
 import java.time.Clock;
@@ -32,6 +33,7 @@ public class PoReconciler {
     static final int BATCH = 100;
 
     private final PurchaseOrderRepository pos;
+    private final PurchaseOrderQueries poQueries;
     private final PurchaseOrderWriter writer;
     private final ShipmentRecorder shipments;
     private final SupplierEventHandler handler;
@@ -43,6 +45,7 @@ public class PoReconciler {
 
     public PoReconciler(
             PurchaseOrderRepository pos,
+            PurchaseOrderQueries poQueries,
             PurchaseOrderWriter writer,
             ShipmentRecorder shipments,
             SupplierEventHandler handler,
@@ -52,6 +55,7 @@ public class PoReconciler {
             Clock clock,
             PlatformTransactionManager txm) {
         this.pos = pos;
+        this.poQueries = poQueries;
         this.writer = writer;
         this.shipments = shipments;
         this.handler = handler;
@@ -72,7 +76,7 @@ public class PoReconciler {
         int seen = 0;
         long cursor = 0;
         while (true) {
-            List<PoRow> page = pos.openAfterAcceptance(cursor, SCAN_PAGE);
+            List<PoRow> page = poQueries.openAfterAcceptance(cursor, SCAN_PAGE);
             Map<String, List<PoRow>> byConnection = page.stream()
                     .filter(p -> p.extOrderId() != null)
                     .collect(Collectors.groupingBy(
