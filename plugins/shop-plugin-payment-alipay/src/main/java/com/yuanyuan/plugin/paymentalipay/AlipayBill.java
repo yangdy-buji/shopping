@@ -112,7 +112,7 @@ final class AlipayBill {
                         tradeNo, tradeNo, "CHARGE", gross, fee, gross.minus(fee), at, "charge", outTradeNo);
             }
             case "退款" -> {
-                String ref = AlipayPaymentProvider.refundId(outTradeNo, get(col, f, "退款批次号/请求号"));
+                String ref = AlipayMapping.refundId(outTradeNo, get(col, f, "退款批次号/请求号"));
                 Money gross = Money.of(received.abs().negate(), CNY);
                 return new SettlementLine(ref, ref, "REFUND", gross, fee, gross.minus(fee), at, "refund", outTradeNo);
             }
