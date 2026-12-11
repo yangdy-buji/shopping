@@ -22,7 +22,7 @@ class RefundByQuantityTest {
     void estimatesEachQuantityWithTheApplyAlgorithm() {
         LineFacts l = new LineFacts(
                 12L, ItemType.GOODS, null, Quantity.of(3), Quantity.ZERO, usd("10.00"), usd("0.00"), List.of());
-        List<Money> r = BuyerAftersaleService.refundByQuantity(l);
+        List<Money> r = AftersaleEligibility.refundByQuantity(l);
         assertThat(r).containsExactly(usd("3.33"), usd("6.66"), usd("10.00"));
         for (int q = 1; q <= 3; q++) {
             assertThat(r.get(q - 1)).isEqualTo(RefundMath.quantityCap(l, Quantity.of(q)));
@@ -30,17 +30,17 @@ class RefundByQuantityTest {
         // 已退 2 件后只剩 1 件：取行余额
         LineFacts after = new LineFacts(
                 12L, ItemType.GOODS, null, Quantity.of(3), Quantity.of(2), usd("10.00"), usd("6.66"), List.of());
-        assertThat(BuyerAftersaleService.refundByQuantity(after)).containsExactly(usd("3.34"));
+        assertThat(AftersaleEligibility.refundByQuantity(after)).containsExactly(usd("3.34"));
         // 已全部退完：空
         LineFacts done = new LineFacts(
                 12L, ItemType.GOODS, null, Quantity.of(3), Quantity.of(3), usd("10.00"), usd("10.00"), List.of());
-        assertThat(BuyerAftersaleService.refundByQuantity(done)).isEmpty();
+        assertThat(AftersaleEligibility.refundByQuantity(done)).isEmpty();
     }
 
     @Test
     void capsTheList() {
         LineFacts many = new LineFacts(
                 1L, ItemType.GOODS, null, Quantity.of(500), Quantity.ZERO, usd("500.00"), usd("0.00"), List.of());
-        assertThat(BuyerAftersaleService.refundByQuantity(many)).hasSize(BuyerAftersaleService.MAX_ESTIMATED_QUANTITY);
+        assertThat(AftersaleEligibility.refundByQuantity(many)).hasSize(AftersaleEligibility.MAX_ESTIMATED_QUANTITY);
     }
 }

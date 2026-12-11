@@ -1,0 +1,231 @@
+package com.yuanyuan.aftersale.application;
+
+import com.yuanyuan.aftersale.api.AftersaleBuyerApi.ReportNotReceivedCommand;
+import com.yuanyuan.aftersale.api.AftersaleError;
+import com.yuanyuan.aftersale.api.AftersaleStatus;
+import com.yuanyuan.aftersale.api.AftersaleType;
+import com.yuanyuan.aftersale.api.Initiator;
+import com.yuanyuan.aftersale.api.ItemApply;
+import com.yuanyuan.aftersale.application.AftersaleFlow.CreateSpec;
+import com.yuanyuan.aftersale.application.AftersaleFlow.LineSpec;
+import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
+import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
+import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
+import com.yuanyuan.aftersale.domain.RefundMath;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.BuyerRisk;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.InrOutcome;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.PolicyConfig;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.ReasonDef;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.cs.api.Priority;
+import com.yuanyuan.fulfillment.api.Direction;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.PackageView;
+import com.yuanyuan.pricing.core.ItemType;
+import com.yuanyuan.trade.api.TradeInternalApi.ItemForAftersale;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+/** 未收到货（INR）申请、签收证明判定与丢件后的补发 / 退款选择（从 {@link BuyerAftersaleService} 拆出，iteration-5 #893）。 */
+@Component
+class NotReceivedClaims {
+
+    private static final Logger log = LoggerFactory.getLogger(NotReceivedClaims.class);
+
+    private final AftersaleSupport s;
+    private final AftersaleStore store;
+    private final AftersaleFlow flow;
+    private final AftersaleApplications apps;
+    private final OrderFactsService facts;
+    private final ReasonCatalog reasons;
+    private final FulfillmentApi fulfillment;
+
+    NotReceivedClaims(
+            AftersaleSupport s,
+            AftersaleStore store,
+            AftersaleFlow flow,
+            AftersaleApplications apps,
+            OrderFactsService facts,
+            ReasonCatalog reasons,
+            FulfillmentApi fulfillment) {
+        this.s = s;
+        this.store = store;
+        this.flow = flow;
+        this.apps = apps;
+        this.facts = facts;
+        this.reasons = reasons;
+        this.fulfillment = fulfillment;
+    }
+
+    String notReceived(ReportNotReceivedCommand cmd) {
+        OrderContext ctx = facts.load(cmd.orderNo(), "", false);
+        if (ctx.order().userId() != cmd.buyerId()) {
+            throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND);
+        }
+        List<ItemApply> items = cmd.items();
+        if (items == null || items.isEmpty()) {
+            items = new ArrayList<>();
+            for (ItemForAftersale it : ctx.items().values()) {
+                if (it.itemType() == ItemType.GOODS && it.shippedAt() != null) {
+                    items.add(new ItemApply(it.itemId(), null, null));
+                }
+            }
+        }
+        // 丢件系统单在等买家选择：按选择处理
+        for (ItemApply i : items) {
+            String owner = store.lines.itemLockOwner(i.itemId());
+            if (owner != null) {
+                Agg lost = store.lock(owner);
+                if (lost.o.userId == cmd.buyerId()
+                        && lost.status() == AftersaleStatus.WAIT_SELLER_AUDIT
+                        && "LOST_CHOICE".equals(lost.o.subNode)) {
+                    resolveLost(lost, cmd.preferReship(), Actor.buyer(cmd.buyerId()));
+                    return lost.no();
+                }
+                throw new BizException(AftersaleError.AFTERSALE_ITEM_LOCKED);
+            }
+        }
+        List<LineSpec> lines = apps.lines(ctx, items, true);
+        PolicyConfig cfg = s.policy();
+        Instant now = s.now();
+        Money amount = Money.zero(SiteContext.currency());
+        for (LineSpec l : lines) {
+            ItemForAftersale it = ctx.item(l.itemId());
+            if (it.shippedAt() == null) {
+                throw new BizException(
+                        AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                        MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "notShipped"));
+            }
+            Instant opens = ReturnPolicyEngine.inrOpensAt(
+                    ctx.timing(l.itemId()), ctx.order().promisedDeliveryLatest(), cfg);
+            if (opens != null && now.isBefore(opens)) {
+                throw new BizException(AftersaleError.AFTERSALE_NOT_RECEIVED_TOO_EARLY);
+            }
+            amount = amount.plus(RefundMath.quantityCap(ctx.line(l.itemId()), l.quantity()));
+        }
+        BuyerRisk risk = apps.risk(ctx.order().userId());
+        boolean proof = deliveryProof(cmd.orderNo(), lines, ctx.order().shipToZip3());
+        InrOutcome outcome = ReturnPolicyEngine.judgeInr(proof, risk, amount, cfg);
+        ReasonDef reason = reasons.require("NOT_RECEIVED");
+        AftersaleType type = cmd.preferReship() ? AftersaleType.RESHIP : AftersaleType.REFUND_ONLY_SHIPPED;
+        if (type == AftersaleType.RESHIP) {
+            List<LineSpec> zero = new ArrayList<>();
+            for (LineSpec l : lines) {
+                zero.add(new LineSpec(l.itemId(), l.quantity(), Money.zero(SiteContext.currency())));
+            }
+            lines = zero;
+        }
+        boolean auto = outcome == InrOutcome.AUTO;
+        Agg a = flow.create(new CreateSpec(
+                ctx,
+                type,
+                Initiator.BUYER,
+                null,
+                reason,
+                cmd.description(),
+                cmd.evidenceFileKeys(),
+                lines,
+                List.of(),
+                false,
+                auto,
+                Actor.buyer(cmd.buyerId()),
+                null,
+                null));
+        if (auto) {
+            flow.approve(
+                    a,
+                    null,
+                    null, // 退运费按未收到货规则（E27）
+                    null,
+                    null,
+                    false,
+                    false,
+                    Actor.SYSTEM,
+                    "Not received: no delivery proof, low risk");
+        } else {
+            Instant d = flow.timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_AUDIT.name(), "INR_REVIEW", now);
+            store.touchNode(a, "INR_REVIEW", d);
+            flow.closer.openCase(a, "NOT_RECEIVED_REVIEW", "Package not received, needs review", Priority.P2);
+        }
+        return a.no();
+    }
+
+    /** 丢件后买家选择：补发（RESHIP，金额 0）或退款。 */
+    void resolveLost(Agg a, boolean reship, Actor actor) {
+        if (reship) {
+            a.o.type = AftersaleType.RESHIP.name();
+            Map<Long, Money> zero = new HashMap<>();
+            for (ItemRow it : a.items) {
+                zero.put(it.itemId, Money.zero(SiteContext.currency()));
+                it.applyAmount = BigDecimal.ZERO;
+                store.lines.updateItem(it);
+            }
+            a.o.applyAmount = BigDecimal.ZERO;
+            flow.approve(
+                    a,
+                    zero,
+                    Money.zero(SiteContext.currency()),
+                    null,
+                    null,
+                    false,
+                    false,
+                    actor,
+                    "Customer chose a replacement");
+        } else {
+            // 退运费按未收到货 / 丢件规则（E27）；退回发件人原因不适用
+            flow.approve(a, null, null, null, null, false, false, actor, "Customer chose a refund");
+        }
+    }
+
+    /**
+     * 签收证明：已签收包裹有签名或承运商投递照片；履约查询不可用时按“有证明”处理（转客服核实）。
+     * 签收邮编与收货邮编比对（iteration-3 #94 推后项，iteration-4 #339）：两者前 3 位都有且不一致的包裹视为投递到别处，
+     * 其签收证明不算数（承运商误投不由买家承担，主流平台做法）。
+     */
+    private boolean deliveryProof(String orderNo, List<LineSpec> lines, String shipToZip3) {
+        try {
+            List<PackageView> packages = fulfillment.listPackages(orderNo);
+            for (PackageView p : packages) {
+                if (p.direction() != Direction.OUTBOUND || p.deliveredAt() == null) {
+                    continue;
+                }
+                boolean covers = p.items() == null
+                        || p.items().isEmpty()
+                        || p.items().stream().anyMatch(i -> lines.stream().anyMatch(l -> l.itemId() == i.itemId()));
+                if (covers
+                        && (p.signatureObtained() || p.deliveryPhotoAvailable())
+                        && !zipMismatch(p.deliveredZip(), shipToZip3)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (RuntimeException e) {
+            log.warn("delivery proof unavailable for {}: {}", orderNo, e.toString());
+            return true;
+        }
+    }
+
+    /** 签收邮编与收货邮编前 3 位都有值且不同；任一缺失按一致处理（不因数据缺失否定证明）。 */
+    static boolean zipMismatch(String deliveredZip, String shipToZip3) {
+        if (deliveredZip == null || shipToZip3 == null) {
+            return false;
+        }
+        String d = deliveredZip.trim();
+        if (d.length() < 3 || shipToZip3.length() < 3) {
+            return false;
+        }
+        return !d.substring(0, 3).equals(shipToZip3.substring(0, 3));
+    }
+}
