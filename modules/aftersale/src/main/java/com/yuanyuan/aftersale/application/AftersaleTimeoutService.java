@@ -346,7 +346,7 @@ class AftersaleTimeoutService {
         // 退货面单购买失败的退避重试（E28，变更 iteration-5 #711）
         n += flow.returns.retryDueLabels(50);
         // 人工重试退款卡在处理中（占位后、调支付前进程退出）：按支付侧退款单推进（变更 iteration-4 #241）
-        n += flow.refund.reconcileStuckRetries(50);
+        n += flow.refundRetries.reconcileStuckRetries(50);
         for (String no : store.orders.pendingReships(before, 50)) {
             JobRound.item();
             try {
