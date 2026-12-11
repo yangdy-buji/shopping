@@ -26,7 +26,7 @@
 ## 实现（迭代 3 切片 3，设计变更 iteration-3 #80–#99）
 - `domain`（纯函数，单测覆盖状态机与金额分支）：`AftersaleTransitions`（迁移表，与设计 NEXT 一致）、`RefundMath`（四层上限：按件 → 行可退余额 → 子单可退 → 支付单可退；拆分走 pricing-core RefundCalculator；有效已退 = max(交易账本, 本模块已成功) + 本模块退款中）、`ReturnPolicyEngine`（窗口 30 天 / 质量 90 天 / 11–12 月延至 1 月 31 日、不可退、凭证、滥用名单、免退货阈值、面单费承担、首扫即退、INR 开放与判定）、`AftersaleActionPolicy`（买家 / 后台可执行动作，展示与执行共用）、`TimeoutRules`（超时配置匹配与工作日截止）
 - `application`：`AftersaleApplications`（申请公共流程：幂等登记 aftersale_request → 订单事实 → 政策判定 → 建单 → 路由；系统建“仅退款（未发货）”）、`AftersaleFlow`（建单与行锁、自动完成暂停、须退赠品、同意与路由、拦截、预付面单、自寄 / 首扫 / 签收、验收、补发与无货转退款、关闭作废面单、转客服）、`RefundFlow`（进入退款中复核与拆分、提交后调支付、成功回补库存与释放、AftersaleRefunded、失败与重试）、`OrderFactsService`（交易 getOrderForAftersale / getRefundable + 本模块退款 → 四层上限输入；支付单可退预检）、`AftersaleStore`（聚合读取、按版本条件更新、迁移同事务写日志并发 AftersaleStatusChanged）、`AftersaleViews`、`ReasonCatalog`、`TimeoutConfigs`、`AftersaleTimeoutService` + `AftersaleJobs`（worker：aftersale.timeout、aftersale.compensate）、`AftersaleEventListener`
-- 服务：`BuyerAftersaleService`（AftersaleBuyerApi）、`SellerAftersaleService`（AftersaleSellerApi）、`AdminAftersaleService`（AftersaleAdminApi + AftersaleQueryApi）
+- 服务：`BuyerAftersaleService`（AftersaleBuyerApi；资格判定在 `AftersaleEligibility`，未收到货申请与丢件选择在 `NotReceivedClaims`，iteration-5 #893）、`SellerAftersaleService`（AftersaleSellerApi）、`AdminAftersaleService`（AftersaleAdminApi + AftersaleQueryApi）
 - 订阅：RefundSucceeded / RefundFailed（只处理 AFTERSALE）、OrderCancelRequested、OrderRecallRefundRequired、ShipmentCancelRequired、InterceptResult、ReturnShipmentScanned / Signed、ReshipDeliveryShipped、ReturnToSenderReceived、PackageLost / PackageRecovered、PackageReturnedToSender（只记录）、ShipmentDelayed / TrackingNotActivated（写免审资格）、OrderShipped / ShipmentPickedUp（撤销）；系统建单在独立事务内执行，业务上不成立只记错误不重试
 - sys_config：aftersale.return-window-days（30）、quality-window-days（90）、holiday-extension（true）、returnless-threshold（10.00）、fast-refund-max（100.00）、inr-wait（PT48H）、inr-auto-max（100.00）、inr-max-count-90d（2）、return-label-fee-estimate（7.99）；节点超时在 aftersale_timeout_config（管理后台可改）
 - 表：aftersale_order、aftersale_item、aftersale_item_lock、aftersale_freight_lock、aftersale_fast_track、aftersale_gift、aftersale_refund_split、aftersale_log、aftersale_evidence、return_shipment、aftersale_reason、aftersale_timeout_config、aftersale_request（迁移 V202612084301）
@@ -80,7 +80,7 @@
 - 测试：app `AftersaleFlowIntegrationTest#addressReturnToSenderOffersOneFreeRedeliveryWithinSevenDays`
 
 ## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #339）
-- INR 签收证明：签收邮编与交易 `OrderForAftersaleView.shipToZip3` 前 3 位都有值且不同的包裹不算证明（`BuyerAftersaleService.zipMismatch`）；测试 `application/InrZipMatchTest`
+- INR 签收证明：签收邮编与交易 `OrderForAftersaleView.shipToZip3` 前 3 位都有值且不同的包裹不算证明（`NotReceivedClaims.zipMismatch`）；测试 `application/InrZipMatchTest`
 
 ## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #67、#69、#70）
 - 召回类售后：`api/AftersaleRecallApi`（listForBuyer、claim、stats；`RecallLineView.claimable` 供买家端显示按钮）；`application/RecallClaims`：`register`（OrderRecallRefundRequired 带 recallNo：逐行登记 aftersale_recall_line，未出库行 `systemUnshipped(PRODUCT_RECALL)` 拦截退款并回填售后单号）、`claim`（REFUND → 仅退款（已发货）自动同意免退货；REPLACE → 补发进待审核；REPAIR → `CsCaseInternalApi.openSystemCase(RECALL_REPAIR)`，不建售后单）；不经 ReturnPolicyEngine（无窗口 / 质量期 / 不可退 / 滥用名单限制）
@@ -108,7 +108,7 @@
 - `OrderFactsService.policy`：订单行带 plat.final_sale（下单快照，propagate 含 AFTERSALE）时无理由窗口为 0；测试 `application/FinalSalePolicyTest`
 
 ## 功能收尾 E（变更 iteration-5 #413）
-- `BuyerAftersaleService` 资格：不可无理由退货（`PolicySnapshot.nonReturnable`，含 plat.final_sale）的截止日取质量问题 90 天，`policyIn` 为 false；测试 app `AftersaleChainIntegrationTest` Order 3
+- 买家售后资格（`AftersaleEligibility`）：不可无理由退货（`PolicySnapshot.nonReturnable`，含 plat.final_sale）的截止日取质量问题 90 天，`policyIn` 为 false；测试 app `AftersaleChainIntegrationTest` Order 3
 
 ## 小功能收尾 F2（变更 iteration-5 #501）
 - 扩展点 `domain/ext/AftersalePolicyExt`（`FinalSaleAftersalePolicy`）；`OrderFactsService.policyOf`，静态 `policy` 只给单测用标准实现集

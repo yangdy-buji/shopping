@@ -9,10 +9,10 @@ class InrZipMatchTest {
 
     @Test
     void mismatchOnlyWhenBothZip3KnownAndDifferent() {
-        assertThat(BuyerAftersaleService.zipMismatch("94105-1234", "941")).isFalse();
-        assertThat(BuyerAftersaleService.zipMismatch("10001", "941")).isTrue();
-        assertThat(BuyerAftersaleService.zipMismatch(null, "941")).isFalse();
-        assertThat(BuyerAftersaleService.zipMismatch("94105", null)).isFalse();
-        assertThat(BuyerAftersaleService.zipMismatch("94", "941")).isFalse();
+        assertThat(NotReceivedClaims.zipMismatch("94105-1234", "941")).isFalse();
+        assertThat(NotReceivedClaims.zipMismatch("10001", "941")).isTrue();
+        assertThat(NotReceivedClaims.zipMismatch(null, "941")).isFalse();
+        assertThat(NotReceivedClaims.zipMismatch("94105", null)).isFalse();
+        assertThat(NotReceivedClaims.zipMismatch("94", "941")).isFalse();
     }
 }
