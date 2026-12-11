@@ -8,9 +8,9 @@ import com.yuanyuan.product.api.CustomerReviewApi.ReviewStatus;
 import com.yuanyuan.product.api.CustomerReviewError;
 import com.yuanyuan.product.api.CustomerReviewModerationApi;
 import com.yuanyuan.product.domain.review.ReviewRules;
-import com.yuanyuan.product.infrastructure.review.ReviewStore.EligibilityRow;
+import com.yuanyuan.product.infrastructure.review.ReviewEligibilityStore.EligibilityRow;
+import com.yuanyuan.product.infrastructure.review.ReviewInteractionStore.ReplyRow;
 import com.yuanyuan.product.infrastructure.review.ReviewStore.MediaRow;
-import com.yuanyuan.product.infrastructure.review.ReviewStore.ReplyRow;
 import com.yuanyuan.product.infrastructure.review.ReviewStore.ReviewRow;
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -52,9 +52,10 @@ class ReviewModerationService implements CustomerReviewModerationApi {
                                 r.rating(),
                                 r.content(),
                                 ReviewStatus.valueOf(r.status()),
-                                core.codes(
-                                        core.store.latestAutoRuleCodes(r.id()).orElse(null)),
-                                core.store.countOpenReports(r.id()),
+                                core.codes(core.interactions
+                                        .latestAutoRuleCodes(r.id())
+                                        .orElse(null)),
+                                core.interactions.countOpenReports(r.id()),
                                 (int) core.store.media(r.id()).stream()
                                         .filter(m -> ReviewCore.PENDING.equals(m.status()))
                                         .count(),
@@ -87,7 +88,7 @@ class ReviewModerationService implements CustomerReviewModerationApi {
                         page.offset(),
                         page.size());
         Map<Long, ReplyRow> replies = core
-                .store
+                .interactions
                 .replies(rows.stream().map(ReviewRow::id).toList())
                 .stream()
                 .collect(Collectors.toMap(ReplyRow::reviewId, Function.identity(), (a, b) -> a));
@@ -124,8 +125,8 @@ class ReviewModerationService implements CustomerReviewModerationApi {
     public AdminReviewDetail detail(long reviewId) {
         ReviewRow r = found(reviewId, false);
         ReplyRow reply =
-                core.store.replies(List.of(r.id())).stream().findFirst().orElse(null);
-        Optional<EligibilityRow> e = core.store.eligibility(r.itemId(), false);
+                core.interactions.replies(List.of(r.id())).stream().findFirst().orElse(null);
+        Optional<EligibilityRow> e = core.eligibilities.eligibility(r.itemId(), false);
         AdminReviewView followUp = r.seq() == 0
                 ? core.store.followUpOf(r.id()).map(f -> admin(f, null)).orElse(null)
                 : null;
@@ -140,11 +141,11 @@ class ReviewModerationService implements CustomerReviewModerationApi {
                                 m.status(),
                                 "APPROVED".equals(m.status()) ? m.url() : core.media.viewUrl(m.objectKey())))
                         .toList(),
-                core.store.revisions(r.id()).stream()
+                core.interactions.revisions(r.id()).stream()
                         .map(v -> new RevisionItem(
                                 v.rating(), v.content(), v.itemId(), CustomerReviewService.instant(v.createdAt())))
                         .toList(),
-                core.store.moderations(r.id()).stream()
+                core.interactions.moderations(r.id()).stream()
                         .map(m -> new ModerationItem(
                                 m.stage(),
                                 m.result(),
@@ -153,7 +154,7 @@ class ReviewModerationService implements CustomerReviewModerationApi {
                                 m.operatorId(),
                                 CustomerReviewService.instant(m.createdAt())))
                         .toList(),
-                core.store.reports(r.id()).stream()
+                core.interactions.reports(r.id()).stream()
                         .map(x -> new ReportItem(x.reason(), x.status(), CustomerReviewService.instant(x.createdAt())))
                         .toList());
     }
@@ -193,7 +194,7 @@ class ReviewModerationService implements CustomerReviewModerationApi {
                 }
             }
             core.store.setHasMedia(r.id(), anyApproved, now);
-            core.store.closeReports(r.id(), "DISMISSED", now);
+            core.interactions.closeReports(r.id(), "DISMISSED", now);
         } else {
             String reason = cmd.reasonCode();
             if (reason == null || !REJECT_REASONS.contains(reason)) {
@@ -206,9 +207,9 @@ class ReviewModerationService implements CustomerReviewModerationApi {
                     core.store.setMedia(m.id(), ReviewCore.REJECTED, null, now);
                 }
             }
-            core.store.closeReports(r.id(), "UPHELD", now);
+            core.interactions.closeReports(r.id(), "UPHELD", now);
         }
-        core.store.insertModeration(
+        core.interactions.insertModeration(
                 core.s.nextId(),
                 r.id(),
                 "MANUAL",
@@ -248,7 +249,7 @@ class ReviewModerationService implements CustomerReviewModerationApi {
         if (r.seq() != 0 || !ReviewCore.PUBLISHED.equals(r.status())) {
             throw new BizException(CustomerReviewError.REVIEW_STATE_CONFLICT);
         }
-        core.store.upsertReply(core.s.nextId(), r.id(), sellerId, operatorId, text, core.now());
+        core.interactions.upsertReply(core.s.nextId(), r.id(), sellerId, operatorId, text, core.now());
     }
 
     @Override
@@ -259,14 +260,14 @@ class ReviewModerationService implements CustomerReviewModerationApi {
         for (ReviewRow r : core.store.reviewsOfUser(userId)) {
             boolean wasPublished = ReviewCore.PUBLISHED.equals(r.status());
             n += core.dropMedia(r.id());
-            n += core.store.deleteRevisions(r.id());
+            n += core.interactions.deleteRevisions(r.id());
             n += core.store.anonymize(r.id(), now);
             core.afterChange(r, wasPublished, false, "PRIVACY");
         }
-        n += core.store.deleteVotesBy(userId);
-        n += core.store.deleteReportsBy(userId);
-        n += core.store.deleteEligibilities(userId);
-        n += core.store.deleteOptOut(userId);
+        n += core.interactions.deleteVotesBy(userId);
+        n += core.interactions.deleteReportsBy(userId);
+        n += core.eligibilities.deleteEligibilities(userId);
+        n += core.eligibilities.deleteOptOut(userId);
         return n;
     }
 

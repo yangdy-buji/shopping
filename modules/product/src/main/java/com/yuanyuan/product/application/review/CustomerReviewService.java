@@ -8,9 +8,9 @@ import com.yuanyuan.product.api.CustomerReviewApi;
 import com.yuanyuan.product.api.CustomerReviewError;
 import com.yuanyuan.product.domain.review.ReviewAutoModerator;
 import com.yuanyuan.product.domain.review.ReviewRules;
-import com.yuanyuan.product.infrastructure.review.ReviewStore.EligibilityRow;
+import com.yuanyuan.product.infrastructure.review.ReviewEligibilityStore.EligibilityRow;
+import com.yuanyuan.product.infrastructure.review.ReviewInteractionStore.ReplyRow;
 import com.yuanyuan.product.infrastructure.review.ReviewStore.MediaRow;
-import com.yuanyuan.product.infrastructure.review.ReviewStore.ReplyRow;
 import com.yuanyuan.product.infrastructure.review.ReviewStore.ReviewRow;
 import com.yuanyuan.product.infrastructure.review.ReviewStore.StatRow;
 import java.time.Instant;
@@ -58,7 +58,7 @@ class CustomerReviewService implements CustomerReviewApi {
         LocalDateTime now = core.now();
         List<EligibleItemView> out = new ArrayList<>();
         Map<Long, Optional<ReviewRow>> mains = new LinkedHashMap<>();
-        for (EligibilityRow e : core.store.eligibilitiesOf(userId, now)) {
+        for (EligibilityRow e : core.eligibilities.eligibilitiesOf(userId, now)) {
             Optional<ReviewRow> main = mains.computeIfAbsent(
                     e.familyId(), f -> core.store.reviewOf(userId, f, 0, false).filter(r -> !deleted(r)));
             boolean followedUp = main.isPresent()
@@ -142,7 +142,8 @@ class CustomerReviewService implements CustomerReviewApi {
                 return new SubmitResult(old.id(), ReviewStatus.valueOf(old.status()), true);
             }
             if (!deleted(old) && !old.content().isEmpty()) {
-                core.store.insertRevision(core.s.nextId(), old.id(), old.rating(), old.content(), old.itemId(), now);
+                core.interactions.insertRevision(
+                        core.s.nextId(), old.id(), old.rating(), old.content(), old.itemId(), now);
             }
             wasPublished = ReviewCore.PUBLISHED.equals(old.status());
             saved = new ReviewRow(
@@ -176,7 +177,7 @@ class CustomerReviewService implements CustomerReviewApi {
         }
         syncMedia(saved.id(), keys);
         ReviewRow done = moderateAndPublish(saved);
-        core.store.setEligibilityStatus(e.itemId(), "REVIEWED", now);
+        core.eligibilities.setEligibilityStatus(e.itemId(), "REVIEWED", now);
         boolean nowPublished = ReviewCore.PUBLISHED.equals(done.status());
         // 已发布 → 已发布（更新了星级或内容）也发 ReviewPublished：汇总已变，搜索按款重建评分
         core.afterChange(done, wasPublished && !nowPublished, nowPublished, "EDIT_PENDING");
@@ -260,9 +261,9 @@ class CustomerReviewService implements CustomerReviewApi {
         }
         syncMedia(saved.id(), keys);
         ReviewRow done = moderateAndPublish(saved);
-        core.store.setEligibilityStatus(e.itemId(), "FOLLOWED_UP", now);
+        core.eligibilities.setEligibilityStatus(e.itemId(), "FOLLOWED_UP", now);
         if (main.itemId() != e.itemId()) {
-            core.store.setEligibilityStatus(main.itemId(), "FOLLOWED_UP", now);
+            core.eligibilities.setEligibilityStatus(main.itemId(), "FOLLOWED_UP", now);
         }
         core.afterChange(done, false, ReviewCore.PUBLISHED.equals(done.status()), null);
         return new SubmitResult(done.id(), ReviewStatus.valueOf(done.status()), false);
@@ -306,7 +307,7 @@ class CustomerReviewService implements CustomerReviewApi {
     }
 
     private EligibilityRow eligible(long userId, long itemId) {
-        EligibilityRow e = core.store
+        EligibilityRow e = core.eligibilities
                 .eligibility(itemId, true)
                 .filter(x -> x.userId() == userId)
                 .orElseThrow(() -> new BizException(CustomerReviewError.REVIEW_NOT_ELIGIBLE));
@@ -361,7 +362,7 @@ class CustomerReviewService implements CustomerReviewApi {
         if (r.userId() == userId) {
             throw new BizException(CustomerReviewError.REVIEW_OWN_REVIEW);
         }
-        core.store.vote(reviewId, userId, core.now());
+        core.interactions.vote(reviewId, userId, core.now());
     }
 
     @Override
@@ -374,7 +375,7 @@ class CustomerReviewService implements CustomerReviewApi {
         if (r.userId() == userId) {
             throw new BizException(CustomerReviewError.REVIEW_OWN_REVIEW);
         }
-        core.store.insertReport(core.s.nextId(), reviewId, userId, reason.name(), core.now());
+        core.interactions.insertReport(core.s.nextId(), reviewId, userId, reason.name(), core.now());
     }
 
     private ReviewRow published(long reviewId) {
@@ -422,9 +423,9 @@ class CustomerReviewService implements CustomerReviewApi {
                         MediaRow::reviewId,
                         LinkedHashMap::new,
                         Collectors.mapping(MediaRow::url, Collectors.toList())));
-        Map<Long, ReplyRow> replies = core.store.replies(ids).stream()
+        Map<Long, ReplyRow> replies = core.interactions.replies(ids).stream()
                 .collect(Collectors.toMap(ReplyRow::reviewId, Function.identity(), (a, b) -> a));
-        Set<Long> edited = core.store.revisedIds(ids);
+        Set<Long> edited = core.interactions.revisedIds(ids);
         List<ReviewView> out = new ArrayList<>();
         for (ReviewRow r : mains) {
             ReviewRow f = followUps.get(r.id());

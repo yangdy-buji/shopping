@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.product.application.ProductSupport;
+import com.yuanyuan.product.infrastructure.review.ReviewEligibilityStore;
+import com.yuanyuan.product.infrastructure.review.ReviewInteractionStore;
 import com.yuanyuan.product.infrastructure.review.ReviewStore;
 import com.yuanyuan.product.infrastructure.review.ReviewStore.MediaRow;
 import java.time.LocalDateTime;
@@ -30,8 +32,13 @@ class ReviewMediaDropTest {
 
     @SuppressWarnings("unchecked")
     final ReviewCore core = new ReviewCore(
-            mock(ProductSupport.class), store, media, mock(ApplicationEventPublisher.class), (ObjectProvider<SysConfig>)
-                    mock(ObjectProvider.class));
+            mock(ProductSupport.class),
+            store,
+            mock(ReviewEligibilityStore.class),
+            mock(ReviewInteractionStore.class),
+            media,
+            mock(ApplicationEventPublisher.class),
+            (ObjectProvider<SysConfig>) mock(ObjectProvider.class));
 
     final MediaRow row = new MediaRow(9L, 1L, "raw/9.jpg", "https://static/p/9.jpg", "APPROVED", 0, LocalDateTime.MIN);
 

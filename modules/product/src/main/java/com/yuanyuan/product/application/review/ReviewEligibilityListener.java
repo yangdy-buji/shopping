@@ -8,7 +8,7 @@ import com.yuanyuan.events.fulfillment.VoucherRedeemed;
 import com.yuanyuan.events.fulfillment.VoucherRedemptionReversed;
 import com.yuanyuan.events.trade.OrderCompleted;
 import com.yuanyuan.events.trade.OrderLineBrief;
-import com.yuanyuan.product.infrastructure.review.ReviewStore.EligibilityRow;
+import com.yuanyuan.product.infrastructure.review.ReviewEligibilityStore.EligibilityRow;
 import com.yuanyuan.product.infrastructure.review.ReviewStore.ProductFacts;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -108,7 +108,7 @@ class ReviewEligibilityListener {
     @ApplicationModuleListener
     void on(VoucherRedemptionReversed e) {
         if (e.noRedemptionLeft() && e.itemId() > 0 && guard.firstTime(e.eventId(), CONSUMER)) {
-            core.store.deleteOpenEligibility(e.itemId(), "VOUCHER_FIRST_REDEEMED");
+            core.eligibilities.deleteOpenEligibility(e.itemId(), "VOUCHER_FIRST_REDEEMED");
         }
     }
 
@@ -164,7 +164,7 @@ class ReviewEligibilityListener {
                 title == null ? p.title() : title,
                 variantText(p.variantAttrs()),
                 image == null ? p.mainImage() : image);
-        core.store.insertEligibility(
+        core.eligibilities.insertEligibility(
                 new EligibilityRow(
                         itemId,
                         orderNo,
