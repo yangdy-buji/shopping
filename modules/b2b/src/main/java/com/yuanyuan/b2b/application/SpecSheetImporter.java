@@ -250,27 +250,27 @@ class SpecSheetImporter implements SpecSheetImportApi {
                 String backendName) {
             catCreated++;
             if (dry) {
-                if (!CatalogImporter.leafExists(catalog, backendName)) {
-                    todo(slug, "backendCategory", "BACKEND_WOULD_CREATE", backendName, CatalogImporter.B2B_ROOT);
+                if (!BackendCategories.leafExists(catalog, backendName)) {
+                    todo(slug, "backendCategory", "BACKEND_WOULD_CREATE", backendName, BackendCategories.B2B_ROOT);
                 }
                 return new Cat(-1, null);
             }
             boolean[] createdLeaf = {false};
             Cat out = tx.execute(st -> {
-                long leaf = CatalogImporter.ensureLeaf(catalog, items, backendName, sort, now(), createdLeaf);
+                long leaf = BackendCategories.ensureLeaf(catalog, items, backendName, sort, now(), createdLeaf);
                 List<Long> rel = List.of(leaf);
                 long id = categories.save(
                         new SaveB2bCategoryCommand(null, null, slug, name, intro, coverKey, coverAlt, sort, rel, op));
                 items.upsert(
                         ImportItemRepository.CATEGORY,
                         slug,
-                        CatalogImporter.categoryHash(slug, name, intro, coverKey, coverAlt, sort, rel),
+                        ImportHashes.categoryHash(slug, name, intro, coverKey, coverAlt, sort, rel),
                         null,
                         now());
                 return new Cat(id, leaf);
             });
             if (createdLeaf[0]) {
-                todo(slug, "backendCategory", "BACKEND_CREATED", backendName, CatalogImporter.B2B_ROOT);
+                todo(slug, "backendCategory", "BACKEND_CREATED", backendName, BackendCategories.B2B_ROOT);
             }
             return out;
         }
@@ -284,9 +284,9 @@ class SpecSheetImporter implements SpecSheetImportApi {
                 String coverKey,
                 Bilingual coverAlt) {
             List<Long> rels = ex.categoryIds();
-            String current = CatalogImporter.categoryHash(
+            String current = ImportHashes.categoryHash(
                     slug, ex.name(), ex.intro(), ex.coverKey(), ex.coverAlt(), ex.sort(), rels);
-            String fresh = CatalogImporter.categoryHash(slug, name, intro, coverKey, coverAlt, sort, rels);
+            String fresh = ImportHashes.categoryHash(slug, name, intro, coverKey, coverAlt, sort, rels);
             String recorded = items.hash(ImportItemRepository.CATEGORY, slug).orElse(null);
             if (current.equals(fresh)) {
                 catUnchanged++;
@@ -326,7 +326,7 @@ class SpecSheetImporter implements SpecSheetImportApi {
                     updateListing(l, ref, prep, cat, existingId.get());
                 }
             } catch (BizException e) {
-                todo(ref, CatalogImporter.fieldOfError(e), "FAILED", e.code());
+                todo(ref, ImportTexts.fieldOf(e), "FAILED", e.code());
             } catch (RuntimeException e) {
                 log.warn("spec-sheet listing {} failed", ref, e);
                 todo(ref, "error", "INTERNAL_ERROR");
@@ -397,7 +397,7 @@ class SpecSheetImporter implements SpecSheetImportApi {
                     ids.put(p.key().strip(), row.get().productId());
                 }
             }
-            String current = CatalogImporter.listingHash(
+            String current = ImportHashes.listingHash(
                     view.refNo(), view.categoryId(), view.sort(), view.content(), view.media());
             String recorded = items.hash(ImportItemRepository.LISTING, ref).orElse(null);
             boolean manual = !current.equals(recorded) && !overwrite;
@@ -405,7 +405,7 @@ class SpecSheetImporter implements SpecSheetImportApi {
             if (dry) {
                 productsCreated += missing.size();
                 tradeCreated += missing.size();
-                String fresh = CatalogImporter.listingHash(ref, catId, l.sort(), filled(prep, ids), prep.media());
+                String fresh = ImportHashes.listingHash(ref, catId, l.sort(), filled(prep, ids), prep.media());
                 count(current.equals(fresh), manual, ref);
                 existingTrades(ref, prep.products(), ids);
                 return;
@@ -419,7 +419,7 @@ class SpecSheetImporter implements SpecSheetImportApi {
                     }
                 }
                 ListingContent content = filled(prep, ids);
-                String fresh = CatalogImporter.listingHash(ref, catId, l.sort(), content, prep.media());
+                String fresh = ImportHashes.listingHash(ref, catId, l.sort(), content, prep.media());
                 if (current.equals(fresh)) {
                     if (!fresh.equals(recorded)) {
                         recordListing(ref, listingId, l);
@@ -507,7 +507,7 @@ class SpecSheetImporter implements SpecSheetImportApi {
             items.upsert(
                     ImportItemRepository.LISTING,
                     ref,
-                    CatalogImporter.listingHash(v.refNo(), v.categoryId(), v.sort(), v.content(), v.media()),
+                    ImportHashes.listingHash(v.refNo(), v.categoryId(), v.sort(), v.content(), v.media()),
                     null,
                     now());
             list(l.media()).forEach(this::recordImage);
@@ -722,7 +722,7 @@ class SpecSheetImporter implements SpecSheetImportApi {
             Integer moq,
             String sourceRef,
             Map<String, String> raw) {
-        return CatalogImporter.sha256(B2bJson.JSON.writeValueAsString(new TradeFingerprint(
+        return ImportHashes.sha256(B2bJson.JSON.writeValueAsString(new TradeFingerprint(
                 floor == null
                         ? null
                         : (floor.scale() <= 2 ? floor.setScale(2, RoundingMode.UNNECESSARY) : floor).toPlainString(),
