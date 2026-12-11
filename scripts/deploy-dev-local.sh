@@ -83,6 +83,10 @@ export RELEASES_FILE=$SECRETS_DIR/${DEPLOY_ENV}.releases
 . scripts/lib/deploy-common.sh
 # 仓库外的本机覆盖 <SECRETS_DIR>/<环境>.local.env（如 vs 宕机时 MOCKS_HOST=local；platform-spi #920）
 load_local_overrides "$DEPLOY_ENV"
+# MTL 配置中心下发 secrets 文件（MTL_CONFIG_MODE；staging 试点为 shadow，docs/runbook/mtl-config.md）
+# shellcheck source=lib/mtl-config.sh
+. scripts/lib/mtl-config.sh
+mtl_sync_config "$DEPLOY_ENV"
 
 if [ ! -f "$SECRETS_FILE" ]; then
   mkdir -p "$SECRETS_DIR" && chmod 700 "$SECRETS_DIR"
