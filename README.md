@@ -72,6 +72,8 @@ cd buyer-web && npx playwright test    # E2E 冒烟 + axe 无障碍
 
 ## Docker 部署（AWS 就绪前的 dev 环境）
 
+> 部署总览（应用拓扑、外部应用、机器与环境、配置分层、各环境部署流程、需用户批准的操作）：[docs/runbook/deployment-overview.md](docs/runbook/deployment-overview.md)。
+
 ```bash
 docker compose --profile app --profile mocks up -d --build # 迁移 → web + worker → 前端 → 网关（含本机模拟服务；部署脚本见下）
 docker compose --profile app --profile obs up -d --build   # 加 Grafana（链路 / 指标 / 日志）；需设 OTEL_SDK_DISABLED=false
