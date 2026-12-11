@@ -5,6 +5,9 @@
 ## 职责
 实现 `shop-spi-payment` 1.1 的 `PaymentProvider`（包 code `payment-wechatpay`，提供方 code `wechatpay`，`critical=false`）：微信支付 APIv3 直连商户。HTTP 用 JDK `HttpClient`（HTTP/1.1，不跟随重定向），签名、验签、AES-GCM 解密用 JCA（`WechatPayCrypto`），JSON 用包私有的 Jackson，不依赖微信 SDK。能力 WECHAT_PAY、REFUND、PARTIAL_REFUND、SETTLEMENT_REPORT。
 
+## 代码结构（iteration-5 #879）
+`WechatPayPaymentProvider`（能力声明与装配）、`WechatPayClient`（参数、请求签名、应答验签、错误分类）、`WechatPayMapping`（单号、金额、状态与报文转换）、`WechatPayPayments`、`WechatPayRefunds`、`WechatPayWebhooks`、`WechatPayReconciliation`、`WechatShippingInfo`、`WechatPayBill`、`WechatPayCrypto`。
+
 ## 连接
 - 凭证：`merchantPrivateKey`（商户 API 私钥，PKCS#8 PEM）、`apiV3Key`（32 字节）、`wechatpayPublicKey`（微信支付公钥 PEM）。
 - 参数：`mchid`、`appid`、`merchant-serial-no`、`notify-url`（必填，https、无查询串）、`wechatpay-public-key-id`（PUB_KEY_ID_…，填了就核对 Wechatpay-Serial）、`base-url`（缺省 https://api.mch.weixin.qq.com）、`description`、`verify-responses`（缺省 true，只有 TCK 关）、`webhook-tolerance-seconds`（300）、`bill-ready-hour`（10）、`connect-timeout-ms`（3000）、`read-timeout-ms`（10000）。
