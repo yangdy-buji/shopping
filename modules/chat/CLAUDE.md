@@ -32,7 +32,7 @@
 - 路由的“AI 可用” = `ChatAiAvailability.available()` 且会话、访客轮数没到上限（`ChatWriter.aiUsable`）；缺后一半会在 AI 与留言之间来回跳。
 - 按来源 IP 的每日 AI 轮数（b2b-#38）：`ChatAiIpQuota`（Redis `shop:chat:ai-ip:*`，只有 HMAC，两天过期，故障放行），`chat.ai.ip-daily` 0 = 不限。IP 随 `SendCommand.clientIp` 进来，在事务之前记到会话，AI 那一轮按会话取；不要落库、不要进日志。
 - AI 回答过**两层检查**才发（b2b-#35，两层看的都是最终要发的文字）：
-  - 第一层 `ChatReplyRules`（代码硬底线）：归一（`ChatText`）→ 小分句；每个数字要么紧跟允许的单位、要么与知识库或**被引用商品**的肯定原文一致（`ChatClaims`；金额限定词、认证主语也要对上）；具体日期、免费、库存、认证的明示词、声称已执行的动作（含被动、省略主语）、货源产地（按句式，不枚举城市）、内部词、联系方式。它**拦不住换一种说法的承诺**，也不为此加词：误杀要低。反例 `src/test/resources/chat-reply-rules/blocked.tsv`、正例 `safe.tsv`，改规则先加例子。英文按词表 `src/main/resources/chat/english-words.txt` 的占比判。
+  - 第一层 `ChatReplyRules`（代码硬底线；门面，规则在 `ReplyLinks` / `ReplyText` / `ReplyBasis` / `ReplyAssertions` / `ReplyNumbers` / `ReplyForbidden`，iteration-5 #872）：归一（`ChatText`）→ 小分句；每个数字要么紧跟允许的单位、要么与知识库或**被引用商品**的肯定原文一致（`ChatClaims`；金额限定词、认证主语也要对上）；具体日期、免费、库存、认证的明示词、声称已执行的动作（含被动、省略主语）、货源产地（按句式，不枚举城市）、内部词、联系方式。它**拦不住换一种说法的承诺**，也不为此加词：误杀要低。反例 `src/test/resources/chat-reply-rules/blocked.tsv`、正例 `safe.tsv`，改规则先加例子。英文按词表 `src/main/resources/chat/english-words.txt` 的占比判。
   - 第二层 `ChatReviewer`（模型，LIGHT）：判定任一为真、超时、出错、拒答、输出不合法、预算、熔断都按没过；**必经，不要加开关或“失败放行”**。时间够（剩 10 秒）就重写一次；剩不到 2 秒不发起（不计熔断），仍不过发固定文案 + 转人工，会话事件记 `BLOCKED`，明细看指标 `shop.chat.ai.review{result}`。复核的 `reason` 不进日志、不回传给模型。样例 `src/test/resources/evals/b2b-chat-review`（output 是手写的）。**真实模型评测通过前 `chat.ai` 不开。**
   - 复核看到的就是要发出去的：送审前只把知识库公开邮箱换成固定词（`ChatReplyRules.forReview`），**不要脱敏后送审**（被脱敏吞掉的字买家看得到、复核看不到）；其余像联系方式的（`ChatPiiScrubber.found`、`@`）第一层按 `CONTACT` 拦。尖括号（含全角、形近的）一律转义，买家的话只送最后 2000 字。
   - 给买家的文字不还原任何占位（`ChatPiiScrubber.generic`）。AI 没有任何工具，固定文案 `CHAT_AI.*` 以 AI 消息落库（不加 `ChatSystemCode`，站点只认已有的）。
