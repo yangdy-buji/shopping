@@ -79,7 +79,7 @@ class DeliveryControl {
     private final AddressVerifier verifier;
     private final FulfillCreator creator;
     private final ConsumedEventGuard guard;
-    private final WorkOrders workOrders;
+    private final WorkOrderScheduling workOrderScheduling;
     private final DropshipSupply dropship;
 
     DeliveryControl(
@@ -91,7 +91,7 @@ class DeliveryControl {
             AddressVerifier verifier,
             FulfillCreator creator,
             ConsumedEventGuard guard,
-            WorkOrders workOrders,
+            WorkOrderScheduling workOrderScheduling,
             DropshipSupply dropship) {
         this.s = s;
         this.voids = voids;
@@ -101,7 +101,7 @@ class DeliveryControl {
         this.verifier = verifier;
         this.creator = creator;
         this.guard = guard;
-        this.workOrders = workOrders;
+        this.workOrderScheduling = workOrderScheduling;
         this.dropship = dropship;
     }
 
@@ -499,7 +499,7 @@ class DeliveryControl {
         }
         // 上门服务地址随之更新；邮编变化且已约时段的回到待预约（专题“交易状态机与钱货一致性”§8.3）
         if (!ds.isEmpty()) {
-            workOrders.updateAddress(
+            workOrderScheduling.updateAddress(
                     cmd.orderNo(),
                     cmd.shipTo(),
                     s.decrypt(ds.getFirst().receiverSnapshot).email());

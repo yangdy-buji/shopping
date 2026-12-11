@@ -49,7 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 建履约单（FulfillmentApi.fulfill，变更 iteration-3 #10）：在交易支付成功推进的同一事务内调用，只写库、不发外部请求。
- * 按库存分配（getAllocations）每仓一张发货单（实物行与赠品行；服务子行另建 SERVICE_APPOINTMENT 履约单与工单，见 WorkOrders.createFor）。平台配送：auto_label_at = 支付时间 + 冷静期
+ * 按库存分配（getAllocations）每仓一张发货单（实物行与赠品行；服务子行另建 SERVICE_APPOINTMENT 履约单与工单，见 WorkOrderCreator.createFor）。平台配送：auto_label_at = 支付时间 + 冷静期
  * （BATCH_AT_CUTOFF 为冷静期后的下一个仓库截单时间；自动打单关闭时为空，进人工队列）；商家配送：PENDING_SELLER_SHIP，不自动打单。
  * 幂等键 (orderNo, periodNo, fulfillmentType)：重复调用返回已建结果。
  */
@@ -64,19 +64,19 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
     private final FulfillmentStore s;
     private final FulfillmentItemMapper fulfillmentItems;
     private final StockApi stock;
-    private final WorkOrders workOrders;
+    private final WorkOrderCreator workOrderCreator;
     private final ExtensionExecutor extensions;
 
     FulfillCreator(
             FulfillmentStore s,
             FulfillmentItemMapper fulfillmentItems,
             StockApi stock,
-            WorkOrders workOrders,
+            WorkOrderCreator workOrderCreator,
             ExtensionExecutor extensions) {
         this.s = s;
         this.fulfillmentItems = fulfillmentItems;
         this.stock = stock;
-        this.workOrders = workOrders;
+        this.workOrderCreator = workOrderCreator;
         this.extensions = extensions;
     }
 
@@ -164,7 +164,7 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
                 d.workInstructions = workInstructions(identity(cmd, type), e.getValue(), lineById, cmd.orderExtAttrs());
             }
             if (providerDelivery) {
-                d.shipMode = WorkOrders.PROVIDER_DELIVERY;
+                d.shipMode = WorkOrderStore.PROVIDER_DELIVERY;
                 d.status = DeliveryStatus.PENDING_PROVIDER_PICKUP.name();
                 d.autoLabelAt = null;
             }
@@ -182,7 +182,7 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
             }
             deliveryNos.add(d.deliveryNo);
         }
-        workOrders.createFor(cmd, providerDelivery ? deliveryNos : List.of(), receiver);
+        workOrderCreator.createFor(cmd, providerDelivery ? deliveryNos : List.of(), receiver);
         return new FulfillmentView(fo.fulfillmentNo, fo.orderNo, fo.periodNo, type, fo.status, deliveryNos);
     }
 
@@ -224,7 +224,7 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
         s.orders.insert(fo);
         for (FulfillmentLineDto l : cmd.lines()) {
             if ("SERVICE".equals(l.itemType())) {
-                continue; // 服务行进 SERVICE_APPOINTMENT 履约单（WorkOrders.createFor）
+                continue; // 服务行进 SERVICE_APPOINTMENT 履约单（WorkOrderCreator.createFor）
             }
             FulfillmentItemRow i = new FulfillmentItemRow();
             i.id = s.ids.nextId();
