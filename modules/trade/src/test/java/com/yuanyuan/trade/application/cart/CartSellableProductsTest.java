@@ -27,7 +27,19 @@ class CartSellableProductsTest {
     final OfferInternalApi offers = mock(OfferInternalApi.class);
     final CartCatalog catalog = mock(CartCatalog.class);
     final CartService cart = new CartService(
-            null, catalog, null, null, offers, null, null, null, null, null, null, mock(ExtensionExecutor.class));
+            null,
+            catalog,
+            null,
+            offers,
+            null,
+            null,
+            null,
+            null,
+            null,
+            new CartAddPolicy(mock(ExtensionExecutor.class)),
+            null,
+            null,
+            null);
 
     static OfferSnapshotView offer(long id, boolean giftOnly) {
         OfferSnapshotView o = mock(OfferSnapshotView.class);
