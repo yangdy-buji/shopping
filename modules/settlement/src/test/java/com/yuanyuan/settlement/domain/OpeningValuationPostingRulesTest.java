@@ -14,10 +14,10 @@ class OpeningValuationPostingRulesTest {
 
     @Test
     void positiveGapDebitsInventoryAgainstOpeningEquity() {
-        Journal j = PostingRules.forOpeningValuation(Money.usd("99812.00"), AT);
+        Journal j = InventoryPostingRules.forOpeningValuation(Money.usd("99812.00"), AT);
         assertThat(j.bizType()).isEqualTo(PostingRules.INVENTORY);
-        assertThat(j.bizNo()).isEqualTo(PostingRules.OPENING_VALUATION_BIZ_NO);
-        assertThat(j.sourceEventId()).isEqualTo(PostingRules.OPENING_VALUATION_SOURCE);
+        assertThat(j.bizNo()).isEqualTo(InventoryPostingRules.OPENING_VALUATION_BIZ_NO);
+        assertThat(j.sourceEventId()).isEqualTo(InventoryPostingRules.OPENING_VALUATION_SOURCE);
         assertThat(j.occurredAt()).isEqualTo(AT);
         assertThat(InventoryPostingRulesTest.posting(j, PostingRules.INVENTORY_ASSET, "D"))
                 .isEqualByComparingTo("99812.00");
@@ -27,7 +27,7 @@ class OpeningValuationPostingRulesTest {
 
     @Test
     void negativeGapCreditsInventory() {
-        Journal j = PostingRules.forOpeningValuation(Money.usd("-12.34"), AT);
+        Journal j = InventoryPostingRules.forOpeningValuation(Money.usd("-12.34"), AT);
         assertThat(InventoryPostingRulesTest.posting(j, PostingRules.INVENTORY_ASSET, "C"))
                 .isEqualByComparingTo("12.34");
         assertThat(InventoryPostingRulesTest.posting(j, PostingRules.OPENING_BALANCE_EQUITY, "D"))
@@ -36,8 +36,9 @@ class OpeningValuationPostingRulesTest {
 
     @Test
     void zeroGapHasNoJournal() {
-        assertThat(PostingRules.forOpeningValuation(Money.usd("0.00"), AT)).isNull();
-        assertThat(PostingRules.forOpeningValuation(null, AT)).isNull();
+        assertThat(InventoryPostingRules.forOpeningValuation(Money.usd("0.00"), AT))
+                .isNull();
+        assertThat(InventoryPostingRules.forOpeningValuation(null, AT)).isNull();
         assertThat(BigDecimal.ZERO).isZero();
     }
 }

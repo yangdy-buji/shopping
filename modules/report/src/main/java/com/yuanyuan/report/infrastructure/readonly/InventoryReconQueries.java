@@ -68,7 +68,7 @@ public class InventoryReconQueries {
             BigDecimal alreadyPosted,
             Valuation valuation) {}
 
-    /** 补记凭证业务号（与结算 PostingRules.OPENING_VALUATION_BIZ_NO 一致；结算不对报表开放 api，这里按值引用）。 */
+    /** 补记凭证业务号（与结算 InventoryPostingRules.OPENING_VALUATION_BIZ_NO 一致；结算不对报表开放 api，这里按值引用）。 */
     static final String OPENING_BIZ_NO = "OPENING-VALUATION";
 
     public OpeningFacts openingFacts() {

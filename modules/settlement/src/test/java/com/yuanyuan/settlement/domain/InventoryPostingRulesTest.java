@@ -29,7 +29,7 @@ class InventoryPostingRulesTest {
 
     @Test
     void purchaseDebitsInventoryAndCreditsPurchasePayable() {
-        Journal j = PostingRules.forStockValue(event(
+        Journal j = InventoryPostingRules.forStockValue(event(
                 1,
                 "INBOUND",
                 List.of(
@@ -46,7 +46,7 @@ class InventoryPostingRulesTest {
 
     @Test
     void openingCreditsOpeningBalanceEquityIncludingAdoption() {
-        Journal j = PostingRules.forStockValue(event(
+        Journal j = InventoryPostingRules.forStockValue(event(
                 1,
                 "OPENING",
                 List.of(
@@ -58,7 +58,7 @@ class InventoryPostingRulesTest {
 
     @Test
     void stocktakeGainAndLossAreBookedGrossAndDamageIsALoss() {
-        Journal j = PostingRules.forStockValue(event(
+        Journal j = InventoryPostingRules.forStockValue(event(
                 1,
                 "STOCKTAKE",
                 List.of(
@@ -69,7 +69,7 @@ class InventoryPostingRulesTest {
         assertThat(posting(j, "INVENTORY_GAIN_LOSS", "D")).isEqualByComparingTo("3.00");
         assertThat(posting(j, "INVENTORY_ASSET", "C")).isEqualByComparingTo("3.00");
 
-        Journal damage = PostingRules.forStockValue(
+        Journal damage = InventoryPostingRules.forStockValue(
                 event(1, "DAMAGE", List.of(line(StockValueChanged.DAMAGE, "-2", "6.0000", "-12.00"))));
         assertThat(posting(damage, "INVENTORY_GAIN_LOSS", "D")).isEqualByComparingTo("12.00");
         assertThat(posting(damage, "INVENTORY_ASSET", "C")).isEqualByComparingTo("12.00");
@@ -77,12 +77,13 @@ class InventoryPostingRulesTest {
 
     @Test
     void nonSelfSellerOrZeroLinesPostNothing() {
-        assertThat(PostingRules.forStockValue(
+        assertThat(InventoryPostingRules.forStockValue(
                         event(2, "INBOUND", List.of(line(StockValueChanged.PURCHASE, "1", "1", "1.00")))))
                 .isNull();
-        assertThat(PostingRules.forStockValue(
+        assertThat(InventoryPostingRules.forStockValue(
                         event(1, "ADJUST", List.of(line(StockValueChanged.COUNT, "1", "0", "0.00")))))
                 .isNull();
-        assertThat(PostingRules.forStockValue(event(1, "ADJUST", List.of()))).isNull();
+        assertThat(InventoryPostingRules.forStockValue(event(1, "ADJUST", List.of())))
+                .isNull();
     }
 }
