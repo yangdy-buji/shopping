@@ -16,7 +16,7 @@
 - `api`：`FinanceReportApi`（salesTaxByState / dailyRevenue / ledgerBalances / exportCsv）、`ReconciliationApi`（daily）、`ReportError`（REPORT_INVALID_PERIOD、REPORT_LEDGER_UNBALANCED）
 - `domain`：纯函数 `ConsistencyRules`（组合 1–12）、`AmountRules`（金额核对项）、`FinanceReports`（报表口径与交叉核对）、`FinanceRows`、`LedgerAccounts`（科目名）、`BusinessDay`、`Csv`
 - `application`：`FinanceReportService`、`ConsistencyCheckService`、`AmountCheckService`、`ReconciliationService`、`ReportJobs`（worker）
-- `infrastructure`：`ReportMapper`（自有表）；`infrastructure/readonly`：`ReadOnlyDb`、`CrossModuleQueries`（全部跨模块 SQL）
+- `infrastructure`：`ReportMapper`（自有表）；`infrastructure/readonly`：`ReadOnlyDb`、`CrossModuleQueries`（全部跨模块 SQL 的入口）、`ConsistencyQueries`（钱货互锁巡检的候选与事实查询，iteration-5 #890 拆出，入口与 `CANDIDATE_PAGE` 仍在 `CrossModuleQueries`）
 
 ## 对外 api
 - `FinanceReportApi`：期间为业务日（America/Los_Angeles）[from, to]，最长 366 天；口径见 `FinanceReports` 类注释；CSV 文件名 `{type}_{from}_{to}.csv`、SHA-256；账本借贷不平时导出抛 REPORT_LEDGER_UNBALANCED
