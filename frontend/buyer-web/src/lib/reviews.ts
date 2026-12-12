@@ -3,6 +3,7 @@ import { DEFAULT_LOCALE } from "@/i18n/config";
 import { codeText, type Translator } from "@/i18n/types";
 import { UploadError } from "./aftersale";
 import { serverFetchPublic } from "./api";
+import { SITE_BUSINESS_ZONE } from "@/lib/site";
 
 type T = Translator<"lib.reviews">;
 
@@ -130,10 +131,11 @@ export function rejectReasonText(code: string | null | undefined, t: T): string 
   return code ? codeText(t, "rejectReason", code, t("rejectReason.OTHER")) : "";
 }
 
-export function reviewDate(iso?: string, locale: string = DEFAULT_LOCALE): string {
+/** 评价日期按站点业务日时区显示。 */
+export function reviewDate(iso?: string, locale: string = DEFAULT_LOCALE, zone: string = SITE_BUSINESS_ZONE): string {
   if (!iso) return "";
   return new Intl.DateTimeFormat(locale, {
-    timeZone: "America/Los_Angeles",
+    timeZone: zone,
     month: "short",
     day: "numeric",
     year: "numeric",

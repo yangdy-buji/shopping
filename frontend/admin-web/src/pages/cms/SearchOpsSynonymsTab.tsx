@@ -29,7 +29,7 @@ export function SynonymsTab() {
   };
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
-      <Typography.Text type="secondary">{t("一组等价词，逗号分隔。保存后要重建索引才生效：每天 04:20（洛杉矶）自动重建，或点“立即生效”（几分钟）。")}</Typography.Text>
+      <Typography.Text type="secondary">{t("一组等价词，逗号分隔。保存后要重建索引才生效：每天 04:20（站点业务日时区）自动重建，或点“立即生效”（几分钟）。")}</Typography.Text>
       <Space>
         <Button type="primary" onClick={() => open("new")}>
           {t("新建同义词")}</Button>

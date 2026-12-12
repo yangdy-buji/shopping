@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createElement, type ReactNode } from "react";
 import { ContactEmail, MailingAddress } from "@/components/legal/legal-page";
-import type { LegalIdentity } from "@/lib/site";
+import { SITE_BUSINESS_ZONE, type LegalIdentity } from "@/lib/site";
 
 /**
  * 政策页正文模板（变更 iteration-5 #520、#521）：受限 HTML + 占位符，解析成 React 元素，不用 dangerouslySetInnerHTML（运营账号被盗也不能注入脚本）。
@@ -139,9 +139,7 @@ export function renderPolicyTemplate(body: string, ctx: PolicyTemplateContext): 
   return root;
 }
 
-const DATE = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "long", day: "numeric", year: "numeric" });
-
-/** Last updated = 当前版本生效日（业务日按洛杉矶）。 */
-export function formatPolicyDate(effectiveAt: string): string {
-  return DATE.format(new Date(effectiveAt));
+/** Last updated = 当前版本生效日（按站点业务日时区）。 */
+export function formatPolicyDate(effectiveAt: string, zone: string = SITE_BUSINESS_ZONE): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: zone, month: "long", day: "numeric", year: "numeric" }).format(new Date(effectiveAt));
 }

@@ -3,8 +3,8 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, Card, Empty, Input, Radio, Space, Table, Tabs, Tag, Tooltip, Typography, theme } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import i18n, { t } from "../../i18n";
-import { currencySymbol, useChinaSite } from "../../site";
-import { laToday, shiftDay } from "../settlement/FinanceReportsPage";
+import { currencySymbol, useBusinessZone, useChinaSite } from "../../site";
+import { siteToday, shiftDay } from "../settlement/FinanceReportsPage";
 import { analyticsApi, type ChannelRow, type DailyPoint, type Level, type Model, type SelfReportedRow } from "./analyticsApi";
 
 const MODELS: { value: Model; label: string }[] = [
@@ -168,7 +168,7 @@ function SelfReported({ rows }: { rows: SelfReportedRow[] }) {
  * 毛利（只含已发货订单）与新客；归因模型可切换；每日销售额折线；自报来源与自动归因并排；漏斗在接入 PostHog（K2）前显示“未接入”。
  */
 export function TrafficPage() {
-  const today = laToday();
+  const today = siteToday(new Date(), useBusinessZone());
   const [from, setFrom] = useState(shiftDay(today, -29));
   const [to, setTo] = useState(today);
   const [model, setModel] = useState<Model>("LAST_NON_DIRECT");
@@ -189,7 +189,7 @@ export function TrafficPage() {
           <Radio.Group aria-label={t("归因模型")} value={model} onChange={(e) => setModel(e.target.value)} optionType="button" options={MODELS} />
           <Radio.Group aria-label={t("层级")} value={level} onChange={(e) => setLevel(e.target.value)} optionType="button" options={LEVELS} />
         </Space>
-        <Typography.Text type="secondary">{t("日期按洛杉矶业务日；数据每小时汇总一次。销售额为商品金额减优惠（不含运费与税）。")}</Typography.Text>
+        <Typography.Text type="secondary">{t("日期按站点业务日；数据每小时汇总一次。销售额为商品金额减优惠（不含运费与税）。")}</Typography.Text>
         {error && <Alert type="error" showIcon message={errorMessage(error, t("加载失败"))} />}
         <Card size="small" title={t("每日销售额")}>
           {daily.data?.length ? <RevenueLine points={daily.data} /> : <Empty />}

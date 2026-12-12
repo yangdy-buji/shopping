@@ -3,13 +3,14 @@ import { Alert, Button, Card, Input, Radio, Space, Table, Tabs, Tag, Tooltip, Ty
 import { useState } from "react";
 import { adminApi, type ReportCrossCheck, type ReportPaymentMethodRow } from "../../api";
 import { t } from "../../i18n";
+import { DEFAULT_BUSINESS_ZONE, businessDayOf, useBusinessZone } from "../../site";
 
 type Money = { amount?: string; currency?: string } | undefined;
 const fmt = (m: Money) => (m?.amount ? m.amount : "");
 
-/** 业务日（America/Los_Angeles）的今天，yyyy-MM-dd。 */
-export function laToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(now);
+/** 站点业务日时区（zone，缺省美国站）的今天，yyyy-MM-dd。 */
+export function siteToday(now: Date = new Date(), zone: string = DEFAULT_BUSINESS_ZONE): string {
+  return businessDayOf(now, zone);
 }
 
 /** yyyy-MM-dd 加减天数。 */
@@ -243,11 +244,11 @@ function PaymentMethodTab({ from, to }: { from: string; to: string }) {
 }
 
 /**
- * 资金与结算 · 财务报表（settlement:read；通知与统计 §7.1）：按州销售税、按日收入与退款、账本科目余额，期间为业务日（America/Los_Angeles），
+ * 资金与结算 · 财务报表（settlement:read；通知与统计 §7.1）：按州销售税、按日收入与退款、账本科目余额，期间为站点业务日，
  * 口径以账本为准并与订单金额交叉核对；CSV 下载由后端记审计。
  */
 export function FinanceReportsPage() {
-  const today = laToday();
+  const today = siteToday(new Date(), useBusinessZone());
   const [from, setFrom] = useState(shiftDay(today, -6));
   const [to, setTo] = useState(today);
   return (

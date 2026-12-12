@@ -3,13 +3,14 @@ import { Alert, Card, Col, Empty, Input, Progress, Row, Space, Spin, Statistic, 
 import { useState } from "react";
 import { label } from "../../dict";
 import { t } from "../../i18n";
+import { DEFAULT_BUSINESS_ZONE, businessDayOf, useBusinessZone } from "../../site";
 import { b2bApi, type B2bReport } from "./b2bApi";
 import { LoadError } from "./LoadError";
 import { OPP_SOURCE, OPP_STATUS } from "./opportunityApi";
 
 const DAY = 86_400_000;
-/** 业务日（America/Los_Angeles）yyyy-MM-dd。 */
-export const businessDay = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(ms));
+/** 站点业务日 yyyy-MM-dd（zone 缺省美国站）。 */
+export const businessDay = (ms: number, zone: string = DEFAULT_BUSINESS_ZONE) => businessDayOf(ms, zone);
 
 export const percent = (part?: number, whole?: number) => (whole ? `${Math.round(((part ?? 0) / whole) * 1000) / 10}%` : "—");
 
@@ -142,10 +143,11 @@ function Report({ r }: { r: B2bReport }) {
   );
 }
 
-/** B2B 报表（设计 22-B2B 贸易站 §8）：主管可看。时间按业务日（洛杉矶），商机与会话按建立时间归入、按现在的状态统计。 */
+/** B2B 报表（设计 22-B2B 贸易站 §8）：主管可看。时间按站点业务日，商机与会话按建立时间归入、按现在的状态统计。 */
 export function B2bReportsPage() {
-  const [to, setTo] = useState(() => businessDay(Date.now()));
-  const [from, setFrom] = useState(() => businessDay(Date.now() - 29 * DAY));
+  const zone = useBusinessZone();
+  const [to, setTo] = useState(() => businessDay(Date.now(), zone));
+  const [from, setFrom] = useState(() => businessDay(Date.now() - 29 * DAY, zone));
   const bad = from > to;
   const q = useQuery({ meta: { silentError: true }, queryKey: ["b2b-reports", from, to], queryFn: () => b2bApi.reports(from, to), enabled: !bad });
   return (
@@ -154,7 +156,7 @@ export function B2bReportsPage() {
         <Input type="date" aria-label={t("开始日期")} value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} style={{ width: 170 }} />
         <span>—</span>
         <Input type="date" aria-label={t("结束日期")} value={to} onChange={(e) => e.target.value && setTo(e.target.value)} style={{ width: 170 }} />
-        <Typography.Text type="secondary">{t("洛杉矶时间，含两端，最多 366 天；按建立时间归入")}</Typography.Text>
+        <Typography.Text type="secondary">{t("站点业务日，含两端，最多 366 天；按建立时间归入")}</Typography.Text>
       </Space>
       {bad ? <Alert type="warning" showIcon message={t("开始日期不能晚于结束日期")} /> : null}
       {q.error && !bad ? <LoadError error={q.error} onRetry={() => void q.refetch()} /> : null}

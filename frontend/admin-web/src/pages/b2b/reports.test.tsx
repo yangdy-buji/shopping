@@ -35,6 +35,14 @@ afterEach(() => {
 });
 
 describe("B2B 报表", () => {
+  it("默认区间按会话给的站点业务日时区算（中国站上海）", async () => {
+    serve({ path: "/api/admin/v1/session", body: { staffId: "1", permissions: [], siteCountry: "CN", siteBusinessZone: "Asia/Shanghai" } }, { path: `${BASE}/reports`, body: report() });
+    renderPage(<B2bReportsPage />);
+    expect(await screen.findByText("商机漏斗")).toBeTruthy();
+    const url = new URL(calls.find((c) => c.path.includes("/reports"))!.path, "http://x");
+    expect(url.searchParams.get("to")).toBe(businessDay(Date.now(), "Asia/Shanghai"));
+  });
+
   it("漏斗、来源、首次响应、聊天与 AI 花费；比率按口径算", async () => {
     serve({ path: `${BASE}/reports`, body: report() });
     renderPage(<B2bReportsPage />);
@@ -53,7 +61,8 @@ describe("B2B 报表", () => {
     expect(screen.getByText(/另有 2 稿没拿到判定/)).toBeTruthy();
     expect(screen.getByText(/AI 花费（当月 2026-11/)).toBeTruthy();
     expect(screen.queryByText(/预算已用完/)).toBeNull();
-    const url = new URL(calls[0].path, "http://x");
+    // 页面另会取员工会话（站点业务日时区），按路径找报表请求
+    const url = new URL(calls.find((c) => c.path.includes("/reports"))!.path, "http://x");
     const days = (Date.parse(url.searchParams.get("to")!) - Date.parse(url.searchParams.get("from")!)) / 86_400_000;
     expect(days).toBe(29);
   });

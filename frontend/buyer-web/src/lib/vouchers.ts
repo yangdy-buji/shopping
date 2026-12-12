@@ -2,6 +2,7 @@ import { request, type BuyerComponents } from "@yuanyuan/api-client";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import type { Translator } from "@/i18n/types";
 import { formatDate } from "@/lib/format";
+import { SITE_BUSINESS_ZONE } from "@/lib/site";
 
 type T = Translator<"lib.vouchers">;
 
@@ -84,10 +85,10 @@ export function credentialStatusText(c: Pick<Credential, "status">, t: T): strin
   }
 }
 
-/** 到期日（洛杉矶业务日）。 */
-export function validToText(validTo: string | undefined, t: T, locale: string = DEFAULT_LOCALE): string {
+/** 到期日（站点业务日）。 */
+export function validToText(validTo: string | undefined, t: T, locale: string = DEFAULT_LOCALE, zone: string = SITE_BUSINESS_ZONE): string {
   if (!validTo) return "";
   return t("validUntil", {
-    date: formatDate(validTo, locale, { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" }),
+    date: formatDate(validTo, locale, { month: "short", day: "numeric", year: "numeric", timeZone: zone }),
   });
 }

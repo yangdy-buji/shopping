@@ -93,6 +93,7 @@ class AdminAuthController {
      * @param breakGlass 应急账号会话（前端显示告警条）
      * @param authMode 本会话的登录方式：LOCAL / PASSPORT
      * @param siteCountry 站点国家（US / CN，中国站 C4-2d2，cn-#47）：后台页按站点显示公斤、省份等录入方式
+     * @param siteBusinessZone 站点业务日时区（shop.site.business-zone，cn-#2）：后台页按它算“今天”、显示业务日口径的时间
      */
     record StaffSession(
             String staffId,
@@ -102,7 +103,30 @@ class AdminAuthController {
             boolean mustChangePassword,
             boolean breakGlass,
             String authMode,
-            String siteCountry) {
+            String siteCountry,
+            String siteBusinessZone) {
+
+        /** 旧构造器（变更 iteration-5 #919 之前）：业务日时区取当前站点。 */
+        StaffSession(
+                String staffId,
+                String displayName,
+                String sellerId,
+                Set<String> permissions,
+                boolean mustChangePassword,
+                boolean breakGlass,
+                String authMode,
+                String siteCountry) {
+            this(
+                    staffId,
+                    displayName,
+                    sellerId,
+                    permissions,
+                    mustChangePassword,
+                    breakGlass,
+                    authMode,
+                    siteCountry,
+                    SiteContext.businessZone().getId());
+        }
 
         /** 旧构造器（C4-2d2 之前）：站点国家取当前站点。 */
         StaffSession(
@@ -243,6 +267,7 @@ class AdminAuthController {
                 Boolean.TRUE.equals(session.getAttribute(MUST_CHANGE_PASSWORD_ATTR)),
                 Boolean.TRUE.equals(session.getAttribute(BREAK_GLASS_ATTR)),
                 mode instanceof String m ? m : MODE_LOCAL,
-                SiteContext.country());
+                SiteContext.country(),
+                SiteContext.businessZone().getId());
     }
 }

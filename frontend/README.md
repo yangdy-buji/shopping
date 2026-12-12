@@ -43,7 +43,7 @@ npm workspaces：`buyer-web`（Next.js App Router）、`admin-web`（React + Vit
 
 - 状态码在 `src/proxy.ts` 决定（`lib/product-route.ts`）：先调后端路由判定接口，slug 或变体参数不规范 301、封禁 410（重写到 `/product-unavailable`）、不存在 404；页面只渲染 200。
 - 页面服务端动态渲染，每次请求取当前有效价与可售（不缓存，改价下一次刷新即生效，设计变更 #90）；变体切换是普通的 `?v=` 链接（可分享、可抓取、软导航）。
-- 价格展示与 JSON-LD 的规则在 `lib/product.ts`：划线价标注 Was / MSRP，限时价截止按洛杉矶时区，隐藏价格不输出金额；JSON-LD 转义 `<`。
+- 价格展示与 JSON-LD 的规则在 `lib/product.ts`：划线价标注 Was / MSRP，限时价截止按站点业务日时区，隐藏价格不输出金额；JSON-LD 转义 `<`。
 
 ### 走查与手机视口（需要真实后端，变更 iteration-5 #394、#395）
 

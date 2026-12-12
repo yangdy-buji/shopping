@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, renderPage, serve } from "../../test-utils";
-import { FinanceReportsPage, laToday, shiftDay } from "./FinanceReportsPage";
+import { FinanceReportsPage, siteToday, shiftDay } from "./FinanceReportsPage";
 import { ReconciliationPage } from "./ReconciliationPage";
 
 const usd = (amount: string) => ({ amount, currency: "USD" });
@@ -23,7 +23,7 @@ describe("财务报表", () => {
   });
 
   it("工具函数按洛杉矶业务日计算", () => {
-    expect(laToday(new Date("2026-12-11T07:30:00Z"))).toBe("2026-12-10");
+    expect(siteToday(new Date("2026-12-11T07:30:00Z"))).toBe("2026-12-10");
     expect(shiftDay("2026-12-01", -1)).toBe("2026-11-30");
   });
 
@@ -76,7 +76,7 @@ describe("财务报表", () => {
     expect(await screen.findByText("5.72")).toBeTruthy();
     expect(screen.getByText("未知")).toBeTruthy();
     expect(screen.getByText("不一致")).toBeTruthy();
-    const today = laToday();
+    const today = siteToday();
     const from = shiftDay(today, -6);
     expect(calls.some((c) => c.path === `/api/admin/v1/reports/finance/sales-tax?from=${from}&to=${today}&granularity=MONTH`)).toBe(true);
     expect(screen.getByText("下载 CSV").closest("a")?.getAttribute("href")).toBe(

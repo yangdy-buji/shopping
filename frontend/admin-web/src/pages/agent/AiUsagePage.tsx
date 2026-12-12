@@ -37,7 +37,7 @@ export function AiUsagePage() {
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message={tr("按业务月（洛杉矶时间）统计每次 AI 调用的实际花费。预算在「参数与功能开关」里改：月度总预算 agent.ai.monthly-budget-usd，角色子预算 agent.ai.role-budget.角色名；用完后该范围的 AI 调用会被拒绝。")}
+        message={tr("按业务月（站点业务日时区）统计每次 AI 调用的实际花费。预算在「参数与功能开关」里改：月度总预算 agent.ai.monthly-budget-usd，角色子预算 agent.ai.role-budget.角色名；用完后该范围的 AI 调用会被拒绝。")}
       />
       {q.isError && <Alert type="error" showIcon style={{ marginBottom: 16 }} message={errorMessage(q.error, tr("加载失败"))} />}
       {u && (

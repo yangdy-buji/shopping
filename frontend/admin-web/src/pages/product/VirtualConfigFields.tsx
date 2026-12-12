@@ -90,7 +90,7 @@ function VoucherFields({ mode, all }: { mode: string; all: boolean }) {
           <InputNumber aria-label={t("有效天数")} min={1} max={1825} />
         </Form.Item>
       ) : (
-        <Form.Item label={t("截止日（洛杉矶日末）")} name="vcValidTo" rules={[{ required: true, pattern: /^\d{4}-\d{2}-\d{2}$/ }]}>
+        <Form.Item label={t("截止日（站点业务日日末）")} name="vcValidTo" rules={[{ required: true, pattern: /^\d{4}-\d{2}-\d{2}$/ }]}>
           <Input aria-label={t("截止日")} placeholder="2027-12-31" />
         </Form.Item>
       )}

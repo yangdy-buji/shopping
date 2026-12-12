@@ -33,7 +33,7 @@ export function HotTab() {
   };
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
-      <Typography.Text type="secondary">{t("运营配置的词排在前面（排序值小的优先）；统计合成的词每天 03:40（洛杉矶）按近 7 天更新，只能上下线，下线后不会被重新启用。")}</Typography.Text>
+      <Typography.Text type="secondary">{t("运营配置的词排在前面（排序值小的优先）；统计合成的词每天 03:40（站点业务日时区）按近 7 天更新，只能上下线，下线后不会被重新启用。")}</Typography.Text>
       <Button type="primary" onClick={() => open("new")}>
         {t("新建热搜词")}</Button>
       <Table

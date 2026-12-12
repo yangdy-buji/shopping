@@ -2,6 +2,7 @@ package com.yuanyuan.web.admin.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.common.site.SiteContext;
 import java.time.Duration;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -22,5 +23,12 @@ class AdminAuthControllerConstantsTest {
         assertThat(s.breakGlass()).isTrue();
         assertThat(s.authMode()).isEqualTo("LOCAL");
         assertThat(s.permissions()).containsExactly("order:read");
+    }
+
+    @Test
+    void staffSessionCarriesSiteBusinessZone() {
+        var s = new AdminAuthController.StaffSession("7", "Ops", null, Set.of(), false, false, "LOCAL", "CN");
+
+        assertThat(s.siteBusinessZone()).isEqualTo(SiteContext.businessZone().getId());
     }
 }
