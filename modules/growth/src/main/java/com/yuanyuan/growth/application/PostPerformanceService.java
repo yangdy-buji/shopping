@@ -55,6 +55,12 @@ class PostPerformanceService implements PostPerformanceApi {
 
     record Traffic(long clicks, long sessions, BigDecimal orders, Money revenue, Money margin) {}
 
+    /**
+     * 按变体出帖子效果：日期区间不合法抛 GRW_INVALID，归因模型缺省 LAST_NON_DIRECT；流量取 analytics 渠道日汇总 CONTENT 层级里 pv_ 开头的 utm_content，
+     * 同 content 相加。
+     * 变体取区间内（业务日时区）发布或在流量里出现的，可按活动、平台、商品筛选，最多 MAX_VARIANTS 个；
+     * 平台指标取 grw_post_metrics 截至结束日的最新一天，券为渠道券码的兑换与使用次数；按收入、链接点击倒序，再按变体 id 排序。
+     */
     @Override
     public List<VariantPerformance> byVariant(PerformanceQuery q) {
         if (q == null || q.from() == null || q.to() == null || q.to().isBefore(q.from())) {

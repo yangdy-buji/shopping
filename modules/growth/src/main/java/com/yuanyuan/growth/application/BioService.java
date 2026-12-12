@@ -156,6 +156,11 @@ class BioService implements BioApi, BioAdminApi {
         return rows.stream().map(r -> view(r, sellable, now)).toList();
     }
 
+    /**
+     * 新建一条 link-in-bio 条目：账号须存在，标题 1–120 字；目标路径未给时取商品页地址，须以 / 开头、不以 // 开头且不超过 512 字，否则 GRW_INVALID。
+     * 图片素材须可用于站内（GRW_ASSET_UNUSABLE），结束时间须晚于开始（开始缺省为现在），位置缺省 100、限 0–10000。
+     * 事务内经短链服务建短链（campaign bio、content bio_<id base36>），写一条 MANUAL、ACTIVE 的条目。
+     */
     @Override
     public BioEntryView create(CreateBioEntryCommand cmd) {
         settings.requireEnabled();

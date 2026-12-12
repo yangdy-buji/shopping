@@ -310,6 +310,12 @@ class ListingDraftWriter {
         return "SEL-" + decisionId;
     }
 
+    /**
+     * 生成发品协议文档：YAML 头写规格版本、类目规格 etag、externalRef（SEL-决策 id）、revision、类目与品牌（空为 Generic），
+     * 唯一变体的 sellerSku 同 externalRef，重量克换算为磅、尺寸毫米换算为英寸；属性只保留类目规格里有的编码，按类型写数组、数字或字符串。
+     * 图片首张 MAIN、其余 GALLERY，来源 SUPPLIER_LICENSED；类目要求的合规项按无需警示、非危险品、不含电池申报；offer 固定全新、实物、平台配送，publish: false。
+     * 正文为 Title、Key Features、Description（去掉行首 #）与 Sources（货源商品 id）。
+     */
     static String markdown(DocInput in) {
         ListingContent c = in.content();
         StringBuilder y = new StringBuilder("---\n");

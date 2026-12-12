@@ -79,6 +79,12 @@ class TemplateRenderer {
         this.clock = clock;
     }
 
+    /**
+     * 用模板为帖子变体出一张图：模板或比例不合法抛 GRW_INVALID，出图未配置或没有对象存储抛 GRW_RENDER_UNAVAILABLE，帖子或变体不存在抛对应错误。
+     * 图片取变体里可用于社媒的素材（collage 最多 4 张，其余 1 张），标题取叠字、帖子标题或主题，副标题为首个商品价格；签名 5 分钟内有效。
+     * 经买家站内网 /api/internal/post-template/<模板> 取 PNG（非 200、非 PNG、为空或超过 8 MB 抛 GRW_RENDER_UNAVAILABLE），
+     * 存 assets/<sha256>.png 并登记为 OWN 素材（来源 POST:<帖子 id>），返回素材 id、地址与宽高。
+     */
     RenderedImage render(RenderCommand cmd) {
         settings.requireEnabled();
         String template = cmd.template() == null ? "" : cmd.template().strip().toLowerCase();

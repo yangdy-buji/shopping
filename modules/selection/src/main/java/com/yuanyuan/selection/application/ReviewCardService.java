@@ -152,6 +152,12 @@ class ReviewCardService {
         return out;
     }
 
+    /**
+     * 为一个已上架实例生成某个复盘周期的卡片：按上架时间算统计窗口、汇总指标，按预期销量给出 verdict，并取上一周期结论与同类目同周期的中位数。
+     * 调 STANDARD 档提示词 selection-review 取建议，不在 ReviewRules.RECOMMENDATIONS 内视为无效输出；
+     * 结果不是 DISABLED 或有调用 id 时写一条 sel_ai_run。
+     * 再由 ReviewRules.apply 定最终建议与下架条件，INSERT IGNORE 写 sel_review（唯一键 listing_id + period，同周期只写一次）；返回是否新写入。
+     */
     boolean generate(ListedRow l, Period p, LocalDate today, LocalDate oosSince) {
         Instant listedAt = l.listedAt().toInstant(ZoneOffset.UTC);
         Instant from = listedAt.plus(Duration.ofDays(p.windowStartDay()));

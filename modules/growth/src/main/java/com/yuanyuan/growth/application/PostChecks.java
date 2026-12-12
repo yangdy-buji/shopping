@@ -64,6 +64,11 @@ class PostChecks {
         this.settings = settings;
     }
 
+    /**
+     * 对帖子跑自动检查，返回全部问题（不抛错）：引用商品须在售（PRODUCT_NOT_ON_SALE），可售库存不低于 growth.stock.min-for-post（STOCK_TOO_LOW），标题过内容红线。
+     * 每个变体：须选启用中的同平台账号（ACCOUNT_REQUIRED）；平台字数、话题标签、图片数限制；正文、话题标签行、叠字过内容红线（CONTENT）；
+     * 文案里的 $ 金额须等于引用商品的某个在售价格（PRICE_MISMATCH）；素材须可用于社媒自然流量（ASSET_UNUSABLE）。
+     */
     List<CheckIssue> run(PostRow post, List<VariantRow> variants, LongFunction<AccountRow> accounts) {
         List<CheckIssue> out = new ArrayList<>();
         List<Long> productIds = GrowthJson.longs(post.productIdsJson());

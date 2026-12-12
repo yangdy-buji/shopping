@@ -169,6 +169,12 @@ public class PublishExecutor {
 
     // ---------------------------------------------------------------- 发布
 
+    /**
+     * 执行一个发布任务：帖子或变体已不存在取消（POST_GONE），帖子版本变了或状态不是 SCHEDULED / PUBLISHED / FAILED 取消（POST_CHANGED）；
+     * 平台开关 growth.publish.<平台> 关闭 15 分钟后再试；账号未启用、发布前检查不过、素材出错直接失败，素材未就绪每 5 分钟再试，累计顺延 24 次失败。
+     * 候选为账号已绑定（LINKED）的提供方（钉住时只用那一家）；锁账号行按业务日用量核对每日上限（账号上限与平台上限一半取小），到上限顺延到下一业务日同一时刻。
+     * 依次调用：结果未定钉住该家重试，参数错误或业务拒绝直接失败，账号未绑定标 NEEDS_REAUTH 换下一家；都没发出时未钉住且只有鉴权类错误为失败，否则保持钉住重试。
+     */
     private Result publish(Task t, LocalDateTime lease) {
         Optional<PostRow> postOpt = growth.findPost(t.postId());
         List<VariantRow> vs = growth.variantsByIds(List.of(t.variantId()));

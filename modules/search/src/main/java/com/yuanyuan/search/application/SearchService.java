@@ -111,6 +111,12 @@ class SearchService implements SearchApi {
         this.metrics = metrics;
     }
 
+    /**
+     * 买家搜索：只保留买家可见的标签，校验分页（过深抛 SEARCH_PAGE_TOO_DEEP），按券与按活动筛选不能同时给。
+     * 券模板或活动的范围取不到、搜索词规则屏蔽、前台类目不存在时返回空结果；规则命中跳转时只返回跳转地址。
+     * 开关 search.force-degraded 打开或 OpenSearch 不可用时走降级搜索（降级结果不计统计），否则走索引搜索。
+     * 只有无筛选、默认排序的关键词第 1 页计入搜索统计（并记是否零结果）。
+     */
     @Override
     public SearchResultView search(SearchQuery query) {
         SearchQuery q = visibleTags(query);

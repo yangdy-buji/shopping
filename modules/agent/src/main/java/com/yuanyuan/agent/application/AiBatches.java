@@ -90,6 +90,12 @@ class AiBatches {
         this.judge = judge;
     }
 
+    /**
+     * 提交一批 AI 调用：任一条变量命中个人信息守卫记审计 PII_BLOCKED 并抛 AGT_PII_IN_PROMPT；按 agent.ai.batch-discount 折扣预估全部输入花费，
+     * 超预算记 BUDGET_EXHAUSTED 并抛 AGT_AI_BUDGET_EXHAUSTED。
+     * 业务身份绑定 Octopus 时经 AiChannelApi 提交，否则经 SPI 接入包的批量能力；提供方出错记 FAILED 并抛 AGT_AI_UNAVAILABLE。
+     * 成功后在一个事务里写批次 agt_ai_batch（IN_PROGRESS，记下 providerCode，1 分钟后首次轮询）与每条的待定审计，返回批次 id。
+     */
     long submitBatch(AiBatchCommand cmd) {
         PromptTemplate template = prompts.load(cmd.promptCode(), cmd.promptVersion());
         String model = settings.model(cmd.modelTier());
@@ -219,6 +225,11 @@ class AiBatches {
         return ended;
     }
 
+    /**
+     * 轮询一个批次：按提交时记下的 providerCode 经 Octopus 或原接入包查状态，未结束则 5 分钟后再查。
+     * 结束后取全部结果，成功的按批量折扣计价并判定输出，失败的记 FAILED 与错误类型；事务内按版本条件把批次标为结束，成功才回写各条审计并发布 AiBatchCompleted。
+     * 标记成功后累加角色预算与花费指标；返回是否由本次结束（并发已被结束返回 false）。
+     */
     boolean poll(BatchRow b) {
         BatchStatus status = viaOctopus(b)
                 ? channel.pollBatch(b.connectionId(), b.providerBatchId())

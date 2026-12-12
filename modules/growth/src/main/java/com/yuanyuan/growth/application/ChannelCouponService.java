@@ -83,6 +83,14 @@ class ChannelCouponService implements ChannelCouponApi {
         this.clock = clock;
     }
 
+    /**
+     * 为草稿帖子的每个变体发渠道券码：开关 growth.channel-coupon 关闭抛 GRW_COUPON_DISABLED，版本不符 GRW_VERSION_CONFLICT，
+     * 不是草稿 GRW_POST_STATE。
+     * 券模板取命令指定或活动的 couponRuleId，须为 CODE 发放、每人限 1 次、ACTIVE，否则 GRW_COUPON_TEMPLATE_INVALID；平台承担时每码预算取活动预算，
+     * 未设用 growth.coupon.budget。
+     * 已有码的变体跳过，其余按批次号 grw-<变体 id base36> 幂等经营销中心生成；再锁帖子复核版本与状态，写 grw_channel_coupon（并发重复以库里为准），
+     * 文案里没有码的追加 "Use code … at checkout."、重记内容检查并更新帖子版本。
+     */
     @Override
     public List<ChannelCouponView> issueForPost(IssueCouponCommand cmd) {
         settings.requireEnabled();
