@@ -96,156 +96,168 @@ class FinanceReportService implements FinanceReportApi {
         Csv csv = new Csv();
         String name;
         switch (type) {
-            case SALES_TAX_BY_STATE -> {
-                SalesTaxReport r = salesTaxByState(from, to, granularity);
-                csv.header(
-                        "period",
-                        "state",
-                        "orders",
-                        "taxable_sales",
-                        "exempt_sales",
-                        "tax_collected",
-                        "regulatory_fee",
-                        "tax_refunded",
-                        "regulatory_fee_refunded",
-                        "net_tax",
-                        "estimated_orders",
-                        "recalc_pending",
-                        "recalc_difference",
-                        "currency");
-                for (SalesTaxRow x : r.rows()) {
-                    csv.row(
-                            x.period(),
-                            x.state(),
-                            x.orders(),
-                            a(x.taxableSales()),
-                            a(x.exemptSales()),
-                            a(x.taxCollected()),
-                            a(x.regulatoryFee()),
-                            a(x.taxRefunded()),
-                            a(x.regulatoryFeeRefunded()),
-                            a(x.netTax()),
-                            x.estimatedOrders(),
-                            x.recalcPending(),
-                            a(x.recalcDifference()),
-                            SiteContext.currencyCode());
-                }
-                name = "sales-tax-by-state";
-            }
-            case DAILY_REVENUE_REFUND -> {
-                DailyRevenueReport r = dailyRevenue(from, to);
-                csv.header(
-                        "business_day",
-                        "paid_orders",
-                        "item_sales",
-                        "discounts",
-                        "freight",
-                        "tax_collected",
-                        "order_pay_amount",
-                        "deferred_booked",
-                        "revenue_recognized",
-                        "refund_deferred",
-                        "refund_revenue",
-                        "refund_tax",
-                        "refund_paid",
-                        "net_revenue",
-                        "deferred_opening",
-                        "deferred_closing",
-                        "currency");
-                for (DailyRevenueRow x : r.rows()) {
-                    csv.row(
-                            x.businessDay(),
-                            x.paidOrders(),
-                            a(x.itemSales()),
-                            a(x.discounts()),
-                            a(x.freight()),
-                            a(x.taxCollected()),
-                            a(x.orderPayAmount()),
-                            a(x.deferredBooked()),
-                            a(x.revenueRecognized()),
-                            a(x.refundDeferred()),
-                            a(x.refundRevenue()),
-                            a(x.refundTax()),
-                            a(x.refundPaid()),
-                            a(x.netRevenue()),
-                            a(x.deferredOpening()),
-                            a(x.deferredClosing()),
-                            SiteContext.currencyCode());
-                }
-                name = "daily-revenue-refund";
-            }
-            case LEDGER_BALANCE -> {
-                LedgerBalanceReport r = ledgerBalances(from, to);
-                if (!r.balanced()) {
-                    throw new BizException(ReportError.REPORT_LEDGER_UNBALANCED);
-                }
-                csv.header("account_code", "account_name", "opening", "debit", "credit", "closing", "currency");
-                for (LedgerBalanceRow x : r.rows()) {
-                    csv.row(
-                            x.accountCode(),
-                            x.accountName(),
-                            a(x.opening()),
-                            a(x.debit()),
-                            a(x.credit()),
-                            a(x.closing()),
-                            SiteContext.currencyCode());
-                }
-                csv.row(
-                        "TOTAL",
-                        "",
-                        "",
-                        a(r.totalDebit()),
-                        a(r.totalCredit()),
-                        a(r.closingTotal()),
-                        SiteContext.currencyCode());
-                name = "ledger-balance";
-            }
-            case PAYMENT_METHOD -> {
-                PaymentMethodReport r = paymentMethods(from, to);
-                csv.header(
-                        "business_day",
-                        "provider",
-                        "method",
-                        "payments",
-                        "collected",
-                        "refunded",
-                        "fees",
-                        "disputes",
-                        "net",
-                        "currency");
-                for (PaymentMethodRow x : r.rows()) {
-                    csv.row(
-                            x.businessDay(),
-                            x.provider(),
-                            x.method(),
-                            x.payments(),
-                            a(x.collected()),
-                            a(x.refunded()),
-                            a(x.fees()),
-                            a(x.disputes()),
-                            a(x.net()),
-                            SiteContext.currencyCode());
-                }
-                for (PaymentMethodRow x : r.totals()) {
-                    csv.row(
-                            "TOTAL",
-                            x.provider(),
-                            x.method(),
-                            x.payments(),
-                            a(x.collected()),
-                            a(x.refunded()),
-                            a(x.fees()),
-                            a(x.disputes()),
-                            a(x.net()),
-                            SiteContext.currencyCode());
-                }
-                name = "payment-methods";
-            }
+            case SALES_TAX_BY_STATE -> name = salesTaxCsv(csv, from, to, granularity);
+            case DAILY_REVENUE_REFUND -> name = dailyRevenueCsv(csv, from, to);
+            case LEDGER_BALANCE -> name = ledgerBalanceCsv(csv, from, to);
+            case PAYMENT_METHOD -> name = paymentMethodCsv(csv, from, to);
             default -> throw new IllegalArgumentException(type.name());
         }
         String content = csv.content();
         String filename = String.format(Locale.ROOT, "%s_%s_%s.csv", name, from, to);
         return new CsvFile(filename, content, csv.rows(), Csv.sha256(content));
+    }
+
+    /** 按州销售税：每州每期一行。写表头与行，返回文件名前缀。 */
+    private String salesTaxCsv(Csv csv, LocalDate from, LocalDate to, Granularity granularity) {
+        SalesTaxReport r = salesTaxByState(from, to, granularity);
+        csv.header(
+                "period",
+                "state",
+                "orders",
+                "taxable_sales",
+                "exempt_sales",
+                "tax_collected",
+                "regulatory_fee",
+                "tax_refunded",
+                "regulatory_fee_refunded",
+                "net_tax",
+                "estimated_orders",
+                "recalc_pending",
+                "recalc_difference",
+                "currency");
+        for (SalesTaxRow x : r.rows()) {
+            csv.row(
+                    x.period(),
+                    x.state(),
+                    x.orders(),
+                    a(x.taxableSales()),
+                    a(x.exemptSales()),
+                    a(x.taxCollected()),
+                    a(x.regulatoryFee()),
+                    a(x.taxRefunded()),
+                    a(x.regulatoryFeeRefunded()),
+                    a(x.netTax()),
+                    x.estimatedOrders(),
+                    x.recalcPending(),
+                    a(x.recalcDifference()),
+                    SiteContext.currencyCode());
+        }
+        return "sales-tax-by-state";
+    }
+
+    /** 每日收入与退款：每个业务日一行。写表头与行，返回文件名前缀。 */
+    private String dailyRevenueCsv(Csv csv, LocalDate from, LocalDate to) {
+        DailyRevenueReport r = dailyRevenue(from, to);
+        csv.header(
+                "business_day",
+                "paid_orders",
+                "item_sales",
+                "discounts",
+                "freight",
+                "tax_collected",
+                "order_pay_amount",
+                "deferred_booked",
+                "revenue_recognized",
+                "refund_deferred",
+                "refund_revenue",
+                "refund_tax",
+                "refund_paid",
+                "net_revenue",
+                "deferred_opening",
+                "deferred_closing",
+                "currency");
+        for (DailyRevenueRow x : r.rows()) {
+            csv.row(
+                    x.businessDay(),
+                    x.paidOrders(),
+                    a(x.itemSales()),
+                    a(x.discounts()),
+                    a(x.freight()),
+                    a(x.taxCollected()),
+                    a(x.orderPayAmount()),
+                    a(x.deferredBooked()),
+                    a(x.revenueRecognized()),
+                    a(x.refundDeferred()),
+                    a(x.refundRevenue()),
+                    a(x.refundTax()),
+                    a(x.refundPaid()),
+                    a(x.netRevenue()),
+                    a(x.deferredOpening()),
+                    a(x.deferredClosing()),
+                    SiteContext.currencyCode());
+        }
+        return "daily-revenue-refund";
+    }
+
+    /** 科目余额：借贷不平不导出，末行合计。写表头与行，返回文件名前缀。 */
+    private String ledgerBalanceCsv(Csv csv, LocalDate from, LocalDate to) {
+        LedgerBalanceReport r = ledgerBalances(from, to);
+        if (!r.balanced()) {
+            throw new BizException(ReportError.REPORT_LEDGER_UNBALANCED);
+        }
+        csv.header("account_code", "account_name", "opening", "debit", "credit", "closing", "currency");
+        for (LedgerBalanceRow x : r.rows()) {
+            csv.row(
+                    x.accountCode(),
+                    x.accountName(),
+                    a(x.opening()),
+                    a(x.debit()),
+                    a(x.credit()),
+                    a(x.closing()),
+                    SiteContext.currencyCode());
+        }
+        csv.row(
+                "TOTAL",
+                "",
+                "",
+                a(r.totalDebit()),
+                a(r.totalCredit()),
+                a(r.closingTotal()),
+                SiteContext.currencyCode());
+        return "ledger-balance";
+    }
+
+    /** 按支付方式：每日每方式一行，末尾按方式合计。写表头与行，返回文件名前缀。 */
+    private String paymentMethodCsv(Csv csv, LocalDate from, LocalDate to) {
+        PaymentMethodReport r = paymentMethods(from, to);
+        csv.header(
+                "business_day",
+                "provider",
+                "method",
+                "payments",
+                "collected",
+                "refunded",
+                "fees",
+                "disputes",
+                "net",
+                "currency");
+        for (PaymentMethodRow x : r.rows()) {
+            csv.row(
+                    x.businessDay(),
+                    x.provider(),
+                    x.method(),
+                    x.payments(),
+                    a(x.collected()),
+                    a(x.refunded()),
+                    a(x.fees()),
+                    a(x.disputes()),
+                    a(x.net()),
+                    SiteContext.currencyCode());
+        }
+        for (PaymentMethodRow x : r.totals()) {
+            csv.row(
+                    "TOTAL",
+                    x.provider(),
+                    x.method(),
+                    x.payments(),
+                    a(x.collected()),
+                    a(x.refunded()),
+                    a(x.fees()),
+                    a(x.disputes()),
+                    a(x.net()),
+                    SiteContext.currencyCode());
+        }
+        return "payment-methods";
     }
 
     static void validate(LocalDate from, LocalDate to) {
