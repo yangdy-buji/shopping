@@ -159,6 +159,10 @@ class ReviewModerationService implements CustomerReviewModerationApi {
                         .toList());
     }
 
+    /**
+     * 人工审核评价（已删除的不能审）：通过时待审或已拒的改为发布，待审图片逐张发布（列入拒绝的或发布失败的删除），记是否有图并驳回举报；
+     * 拒绝须给出允许的原因码，评价记为已拒、待审图片删除并认定举报成立。记审核记录，按发布状态变化通知汇总与搜索。
+     */
     @Override
     @Transactional
     public void decide(DecideCommand cmd) {

@@ -68,6 +68,10 @@ class OfferEditor {
         this.support = support;
     }
 
+    /**
+     * 新建 offer（草稿）：挂已有产品（须启用中）或挂本卖家待审核的新产品提交，二者只能选一。内容审核初始状态按品牌授权判定（挂提交的为待审），
+     * 其余字段按请求填写；卖家 SKU 重复时报重复错误。建好后发 offer 变更（CREATED）。
+     */
     OfferRow create(long sellerId, SaveOfferCommand cmd) {
         ProductRow product = null;
         ProductSubmissionRow submission = null;
