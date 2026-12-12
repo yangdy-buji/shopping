@@ -1,0 +1,398 @@
+"use client";
+
+import { serviceStatusText } from "@/lib/services";
+import { useSiteCountry, useSiteParams } from "@/components/site/site-params";
+import { InvoicePanel } from "./invoices";
+import { errorMessage } from "@yuanyuan/api-client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { OrderVirtualSection } from "@/components/vouchers/vouchers";
+import { Button } from "@/components/ui/button";
+import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { cancelLabel, isInstantCancel } from "@/lib/aftersale";
+import {
+  isZeroAmount,
+  lineAttrText,
+  tradeApi,
+  type BuyerActionCode,
+  type OrderDetail,
+} from "@/lib/trade";
+import { ShipmentTracking } from "./tracking-view";
+import { AddressChangePanel } from "./address-change";
+import { MoneyText } from "./parts";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDateTime } from "@/lib/format";
+import { codeText } from "@/i18n/types";
+
+/** 订单详情页与确认收货、取消确认（从 orders-view 拆出）。 */
+/** 订单详情（买家端 #11）：状态时间线、收货地址、商品、价格明细、支付方式；去支付、取消（只在后端给出可执行时显示）。 */
+/**
+ * 确认收货（中国站，C4-2c，cn-#45）：先问一次再提交（与国内主流一致，确认后订单完成、开始算售后期）；
+ * 动作的 deadline 是自动确认时间，按钮下提示。
+ */
+export function ConfirmReceipt({ deadline, onConfirm }: { deadline?: string; onConfirm: () => Promise<void> }) {
+  const tr = useTranslations("trade.ordersView");
+  const locale = useLocale();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const auto = deadline
+    ? tr("autoConfirmAt", {
+        time: formatDateTime(deadline, locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+      })
+    : null;
+  if (!asking) {
+    return (
+      <div className="flex flex-col gap-1">
+        <Button onClick={() => setAsking(true)}>{tr("confirmReceipt")}</Button>
+        {auto && (
+          <p className="text-xs text-ink-muted" data-testid="auto-confirm">
+            {auto}
+          </p>
+        )}
+      </div>
+    );
+  }
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      await onConfirm();
+    } finally {
+      setBusy(false);
+      setAsking(false);
+    }
+  };
+  return (
+    <div
+      role="group"
+      aria-label={tr("confirmReceipt")}
+      className="flex flex-col gap-2 vs-box p-3"
+      data-testid="confirm-receipt-ask"
+    >
+      <p className="text-sm">{tr("confirmReceiptQuestion")}</p>
+      <div className="flex gap-2">
+        <Button disabled={busy} onClick={confirm}>
+          {tr("confirmReceiptYes")}
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
+          {tr("notYet")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 取消订单二次确认（变更 iteration-5 #838）：取消不可撤销，先问一句再调接口；与确认收货同一种就地确认，不弹窗。
+ */
+export function ConfirmCancel({ label, question, onConfirm }: { label: string; question: string; onConfirm: () => Promise<void> }) {
+  const tr = useTranslations("trade.ordersView");
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!asking) {
+    return (
+      <Button variant="secondary" onClick={() => setAsking(true)}>
+        {label}
+      </Button>
+    );
+  }
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      await onConfirm();
+    } finally {
+      setBusy(false);
+      setAsking(false);
+    }
+  };
+  return (
+    <div role="group" aria-label={label} className="flex flex-col gap-2 vs-box p-3" data-testid="confirm-cancel-ask">
+      <p className="text-sm">{question}</p>
+      <div className="flex gap-2">
+        <Button variant="secondary" loading={busy} disabled={busy} onClick={confirm}>
+          {tr("cancelYes")}
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
+          {tr("keepOrder")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function OrderDetailView({ orderNo }: { orderNo: string }) {
+  const { taxInclusive } = useSiteParams();
+  const ta = useTranslations("lib.aftersale");
+  const tsv = useTranslations("lib.services");
+  const tg = useTranslations("common");
+  const tr = useTranslations("trade.ordersView");
+  const locale = useLocale();
+  const [order, setOrder] = useState<OrderDetail | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [changingAddress, setChangingAddress] = useState(false);
+  const router = useRouter();
+  // 电子发票只在中国站（cn-#45）
+  const chinaSite = useSiteCountry() === "CN";
+
+  /** 重新取详情；返回取到的订单（失败为 null），取消后按实际状态选提示。 */
+  const load = () =>
+    tradeApi.order(orderNo).then(
+      (o) => {
+        setOrder(o);
+        return o;
+      },
+      (e) => {
+        setError(e);
+        return null;
+      },
+    );
+  useEffect(() => {
+    tradeApi.order(orderNo).then(setOrder, setError);
+  }, [orderNo]);
+
+  if (error) return <ErrorState error={error} />;
+  if (!order) return <PageSkeleton />;
+
+  const action = (code: BuyerActionCode) => order.actions?.find((a) => a.code === code);
+  const pay = action("PAY");
+  const cancel = action("CANCEL");
+  const cancelAfterPay = action("CANCEL_AFTER_PAY");
+  const modifyAddress = action("MODIFY_ADDRESS");
+  const rebuy = action("REBUY");
+  const confirmReceipt = action("CONFIRM_RECEIPT");
+  const receipt = action("DOWNLOAD_RECEIPT");
+  const p = order.price;
+  const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
+  // 零元单（应付为 0）取消 / 退货没有退回的钱：行上写 “canceled / returned”，不写 “refunded”（变更 iteration-5 #783）
+  const zeroPay = p?.payAmount?.amount !== undefined && Number(p.payAmount.amount) === 0;
+  const refundedQtyKey = !zeroPay ? "refundedQty" : order.status === "CLOSED" ? "canceledQty" : "returnedQty";
+  // 服务券 / 数字凭证（迭代 5 切片 5A）：没有物流，展示券与凭证；退款按次 / 按份
+  const viewCode = action("VIEW_CODE");
+
+  const doCancel = async (paid: boolean) => {
+    try {
+      await tradeApi.cancel(orderNo);
+      await load();
+      setNotice(
+        paid
+          ? tr("cancelRequested")
+          : tr("orderCanceled"),
+      );
+    } catch (e) {
+      setNotice(errorMessage(e, tr("cancelFailed")));
+    }
+  };
+
+  /** 确认收货（中国站）：成功后用返回的详情刷新。 */
+  const doConfirmReceipt = async () => {
+    try {
+      setOrder(await tradeApi.confirmReceipt(orderNo));
+      setNotice(tr("receiptConfirmed"));
+    } catch (e) {
+      setNotice(errorMessage(e, tr("confirmReceiptFailed")));
+    }
+  };
+
+  /** 再次购买：加入购物车后提示；有未能加入的商品时列出标题。 */
+  const doRebuy = async () => {
+    try {
+      const r = await tradeApi.rebuy(orderNo);
+      const skipped = r.unavailableTitles ?? [];
+      setNotice(
+        (r.added ?? 0) > 0
+          ? tr("rebuyAdded", { count: r.added ?? 0 }) + (skipped.length > 0 ? tr("rebuySkipped", { titles: skipped.join(", ") }) : "")
+          : tr("rebuyNone"),
+      );
+      if ((r.added ?? 0) > 0) router.push("/cart");
+    } catch (e) {
+      setNotice(errorMessage(e, tg("genericError")));
+    }
+  };
+
+  const doCancelAfterPay = async () => {
+    const deadline = cancelAfterPay?.deadline;
+    try {
+      await tradeApi.cancel(orderNo);
+      const after = await load();
+      // 冷静期内即时取消：刷新后已是 CLOSED 时用完成时态（staging 走查 B13-1）；零元单没有退款，不提退款（变更 iteration-5 #783）
+      setNotice(
+        after?.status === "CLOSED"
+          ? zeroPay
+            ? tr("orderCanceled")
+            : tr("canceledWithRefund")
+          : !deadline
+            ? tr("cancelRequested")
+            : isInstantCancel(deadline)
+              ? tr("cancelingWithRefund")
+              : tr("stoppingShipment"),
+      );
+    } catch (e) {
+      setNotice(errorMessage(e, tr("cancelFailed")));
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        {/* 承运商退回途中不再显示 “Shipped”（变更 iteration-5 #746） */}
+        <h1 className="text-2xl font-semibold">{order.returningToSender ? tr("returningToSender") : order.statusText}</h1>
+        <p className="text-sm text-ink-muted">{tr("order", { parentOrderNo: order.parentOrderNo ?? "" })}</p>
+        {/* 进行中的取消 / 退款（后端判定，变更 iteration-5 #743）优先于副标题 */}
+        {order.progress ? (
+          <p className="text-sm font-medium" data-testid="order-progress">{codeText(tr, "progress", order.progress, order.subText)}</p>
+        ) : (
+          order.subText && <p className="text-sm">{order.subText}</p>
+        )}
+      </div>
+      {notice && <p role="status" className="text-sm">{notice}</p>}
+      <ol className="flex flex-wrap gap-4 text-sm" aria-label={tr("orderTimeline")}>
+        {(order.timeline ?? []).map((t) => (
+          <li key={t.label}>
+            <span className="font-medium">{t.label}</span>{" "}
+            <time dateTime={t.at}>{formatDateTime(t.at, locale)}</time>
+          </li>
+        ))}
+      </ol>
+      {order.receiver && (
+        <section aria-label={tr("shippingAddress")} className="text-sm">
+          <h2 className="font-semibold">{tr("shipTo")}</h2>
+          <p>
+            {order.receiver.name}, {order.receiver.line1}, {order.receiver.city}, {order.receiver.state} {order.receiver.zip}
+          </p>
+        </section>
+      )}
+      {viewCode ? <OrderVirtualSection orderNo={orderNo} /> : <ShipmentTracking orderNo={orderNo} />}
+      <section aria-label={tr("items")} className="space-y-2">
+        {(order.lines ?? []).map((l) => (
+          <div key={l.itemId} className="flex justify-between border-t border-line pt-2 text-sm">
+            <span>
+              {l.title}
+              {l.saleAttrs && l.saleAttrs.length > 0 ? ` (${l.saleAttrs.join(" · ")})` : ""} × {l.quantity}
+              {l.itemType === "GIFT" ? tr("freeGift") : ""}
+              {lineAttrText(l.extAttrs) && <span className="block text-ink-muted">{lineAttrText(l.extAttrs)}</span>}
+              {/* 行上已退件数（变更 iteration-5 #742） */}
+              {Number(l.refundedQuantity ?? "0") > 0 && (
+                <span className="block text-ink-muted" data-testid="line-refunded">{tr(refundedQtyKey, { count: l.refundedQuantity ?? "" })}</span>
+              )}
+              {l.service ? (
+                <span className="block text-ink-muted" data-testid="service-line">
+                  {serviceStatusText(l.service.status, tsv)}
+                  {l.service.appointmentText ? ` · ${l.service.appointmentText}` : ""}
+                </span>
+              ) : null}
+            </span>
+            <span className="flex items-center gap-3">
+              {l.service?.workOrderNo && (
+                <a className="text-brand-600 underline" href={`/account/services/${encodeURIComponent(l.service.workOrderNo)}`}>
+                  {order.actions?.some((a) => a.code === `BOOK_SERVICE:${l.itemId}`)
+                    ? tr("bookATime")
+                    : order.actions?.some((a) => a.code === `RESCHEDULE_SERVICE:${l.itemId}`)
+                      ? tr("changeTime")
+                      : tr("viewService")}
+                </a>
+              )}
+              {delivered && l.itemType !== "GIFT" && l.itemType !== "SERVICE" && (
+                <a
+                  className="text-brand-600 underline"
+                  href={`/orders/${encodeURIComponent(orderNo)}/return?item=${encodeURIComponent(l.itemId ?? "")}`}
+                >
+                  {viewCode ? tr("requestARefund") : tr("returnOrRefund")}
+                </a>
+              )}
+              {/* 行展示税前金额（单价 × 数量），各行相加等于下方 Items；优惠与税只在价格明细里（变更 iteration-5 #698） */}
+              <MoneyText value={l.itemAmount ?? l.payAmount} />
+            </span>
+          </div>
+        ))}
+      </section>
+      {p && (
+        <dl className="max-w-sm space-y-1 text-sm" aria-label={tr("priceDetails")}>
+          <div className="flex justify-between"><dt>{tr("items")}</dt><dd><MoneyText value={p.itemAmount} /></dd></div>
+          {/* 优惠逐项展示（与结算页一致），否则明细加不出合计（变更 iteration-5 #697） */}
+          {p.orderPromo && p.orderPromo.amount !== "0.00" && (
+            <div className="flex justify-between"><dt>{tr("promotions")}</dt><dd><MoneyText value={p.orderPromo} negative /></dd></div>
+          )}
+          {p.coupon && p.coupon.amount !== "0.00" && (
+            <div className="flex justify-between"><dt>{tr("coupons")}</dt><dd><MoneyText value={p.coupon} negative /></dd></div>
+          )}
+          <div className="flex justify-between"><dt>{tr("shipping")}</dt><dd><MoneyText value={p.freight} /></dd></div>
+          {p.shippingDiscount && p.shippingDiscount.amount !== "0.00" && (
+            <div className="flex justify-between"><dt>{tr("shippingDiscount")}</dt><dd><MoneyText value={p.shippingDiscount} negative /></dd></div>
+          )}
+          {!(taxInclusive && isZeroAmount(p.tax?.amount)) && (
+            <div className="flex justify-between"><dt>{tr("salesTax")}</dt><dd><MoneyText value={p.tax} /></dd></div>
+          )}
+          {p.regulatoryFee && p.regulatoryFee.amount !== "0.00" && (
+            <div className="flex justify-between"><dt>{tr("stateFees")}</dt><dd><MoneyText value={p.regulatoryFee} /></dd></div>
+          )}
+          <div className="flex justify-between font-semibold"><dt>{tr("total")}</dt><dd><MoneyText value={p.payAmount} /></dd></div>
+          {/* 已退金额由后端给出（退款账本合计，变更 iteration-5 #742） */}
+          {order.refundedAmount && order.refundedAmount.amount !== "0.00" && (
+            <div className="flex justify-between" data-testid="order-refunded"><dt>{tr("refunded")}</dt><dd><MoneyText value={order.refundedAmount} negative /></dd></div>
+          )}
+          {/* dl 里只能有 dt / dd（或包住它们的 div），付款方式也写成一组（axe definition-list） */}
+          {order.paymentMethodBrief && (
+            <div className="flex justify-between text-ink-muted"><dt>{tr("paidWith")}</dt><dd>{order.paymentMethodBrief}</dd></div>
+          )}
+        </dl>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {pay?.enabled && (
+          <Button onClick={() => router.push(`/pay?parent=${encodeURIComponent(order.parentOrderNo ?? "")}`)}>{tr("payNow")}</Button>
+        )}
+        {cancel?.enabled && (
+          <ConfirmCancel label={tr("cancelOrder")} question={tr("cancelQuestion")} onConfirm={() => doCancel(false)} />
+        )}
+        <Button asChild variant="ghost">
+          <a href={`/account/cases/new?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("contactCustomerService")}</a>
+        </Button>
+        <Button asChild variant="ghost">
+          <a href={`/account/cases/complaint?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("fileAComplaint")}</a>
+        </Button>
+        {cancelAfterPay?.enabled && (
+          <ConfirmCancel
+            label={cancelLabel(cancelAfterPay.deadline, ta)}
+            question={zeroPay ? tr("cancelQuestion") : tr("cancelPaidQuestion")}
+            onConfirm={doCancelAfterPay}
+          />
+        )}
+        {confirmReceipt?.enabled && <ConfirmReceipt deadline={confirmReceipt.deadline} onConfirm={doConfirmReceipt} />}
+        {rebuy?.enabled && (
+          <Button variant="secondary" onClick={doRebuy}>{tr("buyItAgain")}</Button>
+        )}
+        {receipt?.enabled && order.parentOrderNo && (
+          <Button asChild variant="ghost">
+            <a href={`/orders/receipt/${encodeURIComponent(order.parentOrderNo)}`}>{tr("viewReceipt")}</a>
+          </Button>
+        )}
+        {modifyAddress?.enabled && !changingAddress && (
+          <Button variant="secondary" onClick={() => setChangingAddress(true)}>{tr("changeAddress")}</Button>
+        )}
+        {cancelAfterPay && !cancelAfterPay.enabled && cancelAfterPay.reason && (
+          <p className="text-sm text-ink-muted">{cancelAfterPay.reason}</p>
+        )}
+        {delivered && !viewCode && (
+          <a className="self-center text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}/not-received`}>{tr("didntGetYourPackage")}</a>
+        )}
+        <Link className="self-center text-sm text-brand-600 underline" href="/returns">{tr("returnsRefunds")}</Link>
+      </div>
+      {modifyAddress && !modifyAddress.enabled && modifyAddress.reason && (
+        <p className="text-sm text-ink-muted">{modifyAddress.reason}</p>
+      )}
+      {changingAddress && (
+        <AddressChangePanel
+          parentOrderNo={order.parentOrderNo ?? ""}
+          onClose={() => setChangingAddress(false)}
+          onLimitReached={() => void load()}
+          onDone={async (message) => {
+            setChangingAddress(false);
+            setNotice(message);
+            await load();
+          }}
+        />
+      )}
+      {chinaSite && <InvoicePanel orderNo={order.orderNo ?? orderNo} orderStatus={order.status} />}
+    </div>
+  );
+}
