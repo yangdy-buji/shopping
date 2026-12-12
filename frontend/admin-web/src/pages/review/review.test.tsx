@@ -84,7 +84,10 @@ describe("评价管理", () => {
       }),
     );
     await pick("不通过原因", "含个人信息");
-    fireEvent.click(screen.getByRole("button", { name: /不通过/ }));
+    // 上一次“通过”的请求结束前按钮处于 loading，点击会被忽略（机器忙时偶发）：等按钮可点再点
+    const reject = screen.getByRole("button", { name: /不通过/ }) as HTMLButtonElement;
+    await waitFor(() => expect(reject.disabled || reject.classList.contains("ant-btn-loading")).toBe(false));
+    fireEvent.click(reject);
     await waitFor(() =>
       expect(calls.filter((c) => c.path.endsWith("/501/decision")).at(-1)?.body).toEqual({
         pass: false,
