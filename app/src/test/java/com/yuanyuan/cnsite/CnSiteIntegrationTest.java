@@ -70,6 +70,7 @@ import org.testcontainers.mysql.MySQLContainer;
             "shop.site-init.exit=false",
             "shop.site.hosts=www.vsshop.cn,localhost",
             "shop.site-init.sys-config[site.icp-no]=浙ICP备2026000000号-1",
+            "shop.site-init.sys-config[site.business-license.credit-code]=91330106MA2KXXXX0B",
             "shop.wechat.miniprogram.app-id=wxTESTMP",
             "shop.wechat.miniprogram.app-secret=test-mp-secret",
             "shop.client.min-version.miniprogram=1.2.0"
@@ -609,6 +610,8 @@ class CnSiteIntegrationTest {
                 .contains("\"businessZone\":\"Asia/Shanghai\"")
                 .contains("\"country\":\"CN\"")
                 .contains("\"icpNo\":\"浙ICP备2026000000号-1\"")
+                // 营业执照公示（cn-#62）：site-init 写入的统一社会信用代码
+                .contains("\"businessLicenseCreditCode\":\"91330106MA2KXXXX0B\"")
                 .contains("\"loginMethods\":[\"phone-otp\",\"wechat\"]")
                 // 人民币没有卡类下限（cn-#29）
                 .contains("\"minAmountHints\":{}")
