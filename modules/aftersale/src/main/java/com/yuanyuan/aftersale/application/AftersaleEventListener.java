@@ -2,6 +2,8 @@ package com.yuanyuan.aftersale.application;
 
 import com.yuanyuan.aftersale.api.AftersaleStatus;
 import com.yuanyuan.aftersale.api.AftersaleType;
+import com.yuanyuan.aftersale.api.GiftHandling;
+import com.yuanyuan.aftersale.api.GiftResult;
 import com.yuanyuan.aftersale.api.Initiator;
 import com.yuanyuan.aftersale.api.SystemTrigger;
 import com.yuanyuan.aftersale.application.AftersaleFlow.CreateSpec;
@@ -250,7 +252,10 @@ class AftersaleEventListener {
             Money total = flow.refund
                     .preview(a, null, AftersaleSupport.moneyOrZero(a.o.refundFreightAmount))
                     .refundTotal();
-            fast = ReturnPolicyEngine.fastRefund(risk, total, a.o.riskFlag, s.policy());
+            boolean returnGiftPending = a.gifts.stream()
+                    .anyMatch(g -> GiftHandling.RETURN.name().equals(g.handling)
+                            && GiftResult.PENDING.name().equals(g.result));
+            fast = ReturnPolicyEngine.fastRefund(risk, total, a.o.riskFlag, s.policy(), returnGiftPending);
         }
         flow.returns.onReturnScanned(a, e.scannedAt() == null ? s.now() : e.scannedAt(), fast);
     }

@@ -278,8 +278,12 @@ final class AftersaleResponses {
             boolean policyIn,
             List<AfsGiftToReturn> giftsToReturn,
             AfsVirtual virtual,
-            List<AfsMoney> refundByQuantity) {
-        /** refundByQuantity：第 i 项 = 申请 i + 1 件时的预估可退（后端按件折算，前端只展示，变更 iteration-5 #744）。 */
+            List<AfsMoney> refundByQuantity,
+            String deadlineKind) {
+        /**
+         * refundByQuantity：第 i 项 = 申请 i + 1 件时的预估可退（后端按件折算，前端只展示，变更 iteration-5 #744）。
+         * deadlineKind：RETURN 无理由退货截止、QUALITY 只能按质量问题申请的截止（cn-#64）；没有 deadline 时为 null。
+         */
         static AfsEligibility of(AftersaleBuyerApi.EligibilityView v) {
             return new AfsEligibility(
                     v.allowedTypes().stream().map(Enum::name).toList(),
@@ -304,7 +308,8 @@ final class AftersaleResponses {
                     AfsVirtual.of(v.virtual()),
                     v.refundByQuantity() == null
                             ? List.of()
-                            : v.refundByQuantity().stream().map(AfsMoney::of).toList());
+                            : v.refundByQuantity().stream().map(AfsMoney::of).toList(),
+                    v.deadlineKind());
         }
     }
 

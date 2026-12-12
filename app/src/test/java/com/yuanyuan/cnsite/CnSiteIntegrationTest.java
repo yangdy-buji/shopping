@@ -1986,6 +1986,15 @@ class CnSiteIntegrationTest {
                         .single())
                 .isEqualTo("kdniao");
 
+        // 揽收后先行退款（cn-#64）：上门取件的退货件首个揽收轨迹（State 1）→ 履约发 ReturnShipmentScanned（带售后单号）→ 售后判定首扫即退
+        String pickup = "{\"PushTime\":\"2026-12-05 10:00:00\",\"EBusinessID\":\"1237100\",\"Count\":\"1\",\"Data\":["
+                + "{\"EBusinessID\":\"1237100\",\"ShipperCode\":\"SF\",\"LogisticCode\":\"" + ret.trackingNo() + "\","
+                + "\"Success\":true,\"State\":\"1\",\"StateEx\":\"1\","
+                + "\"Traces\":[{\"AcceptTime\":\"2026-12-05 09:40:00\",\"AcceptStation\":\"顺丰速运已收取快件\",\"Action\":\"1\"}]}]}";
+        HttpResponse<String> picked = kdniaoPost(HttpClient.newHttpClient(), pickup, KDNIAO_KEY);
+        assertThat(picked.statusCode()).as(picked.body()).isEqualTo(200);
+        awaitReturnScanned("ASCN1");
+
         // 买家改为自寄（C3-3e，cn-#49）：订阅走增值版 8008，顺丰带手机号后四位（取原订单收货人，即寄件的买家）
         int beforeSelf = KDNIAO_CALLS.size();
         fulfillment.trackReturn(new com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand(
@@ -1998,6 +2007,22 @@ class CnSiteIntegrationTest {
                         .contains("\"CustomerName\":\"0000\"")
                         .doesNotContain("13900000000"));
 
+        // 没有预付面单、直接自寄（cn-#64）：包裹 order_no 记售后单号，订阅改按售后带来的原子单号取买家手机号后四位；
+        // 首个揽收轨迹同样发出 ReturnShipmentScanned
+        int beforeDirect = KDNIAO_CALLS.size();
+        fulfillment.trackReturn(new com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand(
+                "ASCN2", "SF", "SF7900000000002", null, orderNo));
+        assertThat(KDNIAO_CALLS.subList(beforeDirect, KDNIAO_CALLS.size()))
+                .filteredOn(f -> "8008".equals(f.get("RequestType")))
+                .singleElement()
+                .satisfies(f -> assertThat(f.get("RequestData"))
+                        .contains("\"LogisticCode\":\"SF7900000000002\"")
+                        .contains("\"CustomerName\":\"0000\""));
+        String selfPickup = pickup.replace(ret.trackingNo(), "SF7900000000002");
+        HttpResponse<String> selfPicked = kdniaoPost(HttpClient.newHttpClient(), selfPickup, KDNIAO_KEY);
+        assertThat(selfPicked.statusCode()).as(selfPicked.body()).isEqualTo(200);
+        awaitReturnScanned("ASCN2");
+
         // 0 元面单计费事件被消费（月结邮资，事件登记无未完成项）
         org.awaitility.Awaitility.await()
                 .atMost(java.time.Duration.ofSeconds(20))
@@ -2007,6 +2032,19 @@ class CnSiteIntegrationTest {
                                         .query(Long.class)
                                         .single())
                                 .isZero());
+    }
+
+    /** 退货件首扫事件已发布（事件登记里有带该售后单号的 ReturnShipmentScanned）。 */
+    private void awaitReturnScanned(String aftersaleNo) {
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT COUNT(*) FROM EVENT_PUBLICATION"
+                                                + " WHERE event_type LIKE '%ReturnShipmentScanned%' AND serialized_event LIKE :n")
+                                .param("n", "%\"" + aftersaleNo + "\"%")
+                                .query(Long.class)
+                                .single())
+                        .isPositive());
     }
 
     private List<String> kdniaoInbox() {
@@ -2256,6 +2294,7 @@ class CnSiteIntegrationTest {
                 .collect(Collectors.toMap(c -> c.key(), c -> c.value() == null ? "" : c.value()));
         assertThat(cfg)
                 .containsEntry("aftersale.return-window-days", "7")
+                .containsEntry("aftersale.return-window-min-days", "7")
                 .containsEntry("aftersale.holiday-extension", "false")
                 .containsEntry("trade.auto-complete.after-delivered", "P10D")
                 // 人民币初始阈值（变更 iteration-5 #820）
