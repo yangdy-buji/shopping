@@ -71,6 +71,44 @@ class ReturnInspection {
                     AftersaleError.AFTERSALE_STATE_INVALID,
                     MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "resultRequired"));
         }
+        recordInspection(a, in);
+        long logId = logInspection(o, in);
+
+        if (in.result() == InspectResult.MISMATCH) {
+            rejectMismatch(a, in, waiting, postRefund);
+            return;
+        }
+
+        settleGifts(a, in, postRefund);
+        markRestock(a, in, postRefund);
+        if (postRefund) {
+            if (a.status() == AftersaleStatus.REFUNDED) {
+                refund.restock(a);
+            }
+            return;
+        }
+        if (AftersaleType.RESHIP.name().equals(o.type)) {
+            refund.restock(a);
+            store.move(
+                    a,
+                    AftersaleStatus.RESHIPPING,
+                    null,
+                    null,
+                    in.actor(),
+                    AftersaleAction.RESHIP_APPROVED,
+                    null,
+                    in.result().name());
+            reships.scheduleReship(o.aftersaleNo);
+            return;
+        }
+        // 验收日志已在上面写过（挂凭证）；进入退款中的迁移并入这一行，时间线不再出现两条“验收”（变更 iteration-5 #770）
+        refund.start(a, in.actor(), AftersaleAction.INSPECT, in.result().name(), logId);
+    }
+
+    /** 写验收结果到退货物流行（没有物流行的先建一行），签收时间缺省取验收时间。 */
+    private void recordInspection(Agg a, ReturnFlow.InspectInput in) {
+        OrderRow o = a.o;
+        ReturnShipmentRow r = a.shipment;
         if (r == null) {
             r = new ReturnShipmentRow();
             r.id = s.id();
@@ -95,6 +133,10 @@ class ReturnInspection {
         r.updatedAt = s.nowUtc();
         store.misc.updateShipment(r);
         r.version++;
+    }
+
+    /** 写“验收”日志并挂凭证，返回日志 id（进入退款中的迁移并入这一行）。 */
+    private long logInspection(OrderRow o, ReturnFlow.InspectInput in) {
         long logId = store.logId(
                 o.aftersaleNo,
                 in.actor(),
@@ -107,31 +149,36 @@ class ReturnInspection {
                 store.addEvidence(o.aftersaleNo, logId, in.actor(), k);
             }
         }
+        return logId;
+    }
 
-        if (in.result() == InspectResult.MISMATCH) {
-            if (waiting) {
-                Instant d = timeouts.deadline(o.type, AftersaleStatus.REJECTED.name(), TimeoutRules.ANY, s.now());
-                store.move(
-                        a,
-                        AftersaleStatus.REJECTED,
-                        null,
-                        d,
-                        in.actor(),
-                        AftersaleAction.REJECT,
-                        "Returned item doesn't match",
-                        InspectResult.MISMATCH.name());
-            } else {
-                s.publisher.publishEvent(store.statusChanged(a, o.status, InspectResult.MISMATCH.name()));
-            }
-            closer.openCase(
+    /** 货不对版：待收货的转已拒绝，首扫已退的只发状态事件；都开客服工单（已退款的 P1 追回）。 */
+    private void rejectMismatch(Agg a, ReturnFlow.InspectInput in, boolean waiting, boolean postRefund) {
+        OrderRow o = a.o;
+        if (waiting) {
+            Instant d = timeouts.deadline(o.type, AftersaleStatus.REJECTED.name(), TimeoutRules.ANY, s.now());
+            store.move(
                     a,
-                    "AFTERSALE_TRANSFER",
-                    postRefund ? "Mismatch after refund, recover funds" : "Return mismatch",
-                    postRefund ? Priority.P1 : Priority.P2);
-            return;
+                    AftersaleStatus.REJECTED,
+                    null,
+                    d,
+                    in.actor(),
+                    AftersaleAction.REJECT,
+                    "Returned item doesn't match",
+                    InspectResult.MISMATCH.name());
+        } else {
+            s.publisher.publishEvent(store.statusChanged(a, o.status, InspectResult.MISMATCH.name()));
         }
+        closer.openCase(
+                a,
+                "AFTERSALE_TRANSFER",
+                postRefund ? "Mismatch after refund, recover funds" : "Return mismatch",
+                postRefund ? Priority.P1 : Priority.P2);
+    }
 
-        // 赠品
+    /** 赠品：按是否退回记结果；未退回的改为扣款（已退款的只记结果）。 */
+    private void settleGifts(Agg a, ReturnFlow.InspectInput in, boolean postRefund) {
+        OrderRow o = a.o;
         for (GiftRow g : a.gifts) {
             if (!GiftResult.PENDING.name().equals(g.result)) {
                 continue;
@@ -160,7 +207,10 @@ class ReturnInspection {
                         true);
             }
         }
-        // 回补标记与调低金额
+    }
+
+    /** 各行标记回补（可售 / 残次，留下的赠品行不回补），未退款的按验收调低金额（不得超过核准额）。 */
+    private void markRestock(Agg a, ReturnFlow.InspectInput in, boolean postRefund) {
         Set<Long> resellable = in.restockItemIds() == null ? null : new HashSet<>(in.restockItemIds());
         for (ItemRow it : a.items) {
             boolean giftKept = false;
@@ -192,27 +242,5 @@ class ReturnInspection {
             it.updatedAt = s.nowUtc();
             store.lines.updateItem(it);
         }
-        if (postRefund) {
-            if (a.status() == AftersaleStatus.REFUNDED) {
-                refund.restock(a);
-            }
-            return;
-        }
-        if (AftersaleType.RESHIP.name().equals(o.type)) {
-            refund.restock(a);
-            store.move(
-                    a,
-                    AftersaleStatus.RESHIPPING,
-                    null,
-                    null,
-                    in.actor(),
-                    AftersaleAction.RESHIP_APPROVED,
-                    null,
-                    in.result().name());
-            reships.scheduleReship(o.aftersaleNo);
-            return;
-        }
-        // 验收日志已在上面写过（挂凭证）；进入退款中的迁移并入这一行，时间线不再出现两条“验收”（变更 iteration-5 #770）
-        refund.start(a, in.actor(), AftersaleAction.INSPECT, in.result().name(), logId);
     }
 }
