@@ -11,7 +11,7 @@
 - `domain.offer`：`OfferShelfPolicy`（上架前置条件的唯一判定）、`OfferRules`（状态迁移、快速通道、授权有效期读时判定）、`CapFlags`（cap_flags 位：0 不可搜索 / 1 不可加购 / 2 不可售 / 3 隐藏价格）
 - `application`：`ProductSupport`（JSON 列、UTC 时间与 LA 业务日、雪花 id、requestId 幂等、事件发布）
 - `application.catalog`：`CategoryService`、`ProductLibraryService`、`SubmissionService`（实现 ProductSubmissionApi）、`CatalogAdminService`（实现 CatalogAdminApi，按子域委派）、`ProductMediaService`（实现 ProductMediaApi）
-- `application.offer`：`OfferService`（实现 OfferSellerApi）、`OfferShelfService`（上下架、封禁、审核联动、自动上架）、`BrandAuthorizationService`、`OfferInternalService`（实现 OfferInternalApi）、`ProductBuyerService`（实现 ProductBuyerApi）、`PricedOfferLookupAdapter`（实现价格子域端口 PricedOfferLookup）、`PublishIntentListener`
+- `application.offer`：`OfferService`（实现 OfferSellerApi；保存的新建 / 编辑在 `OfferEditor`，列表与编辑视图在 `OfferReads`，iteration-5 #895）、`OfferShelfService`（上下架、封禁、审核联动、自动上架）、`BrandAuthorizationService`、`OfferInternalService`（实现 OfferInternalApi）、`ProductBuyerService`（实现 ProductBuyerApi）、`PricedOfferLookupAdapter`（实现价格子域端口 PricedOfferLookup）、`PublishIntentListener`
 - `infrastructure.catalog` / `infrastructure.offer`：MyBatis-Plus 行对象（public 字段、`IdType.INPUT` + IdGenerator）与 Mapper；无单列主键的表（前台类目绑定、图文、幂等记录）用 `CatalogSqlMapper` 注解 SQL
 - 领域事件在 shop-events 的 `com.yuanyuan.events.product`，只有本模块构造
 
