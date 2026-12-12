@@ -1,5 +1,6 @@
 package com.yuanyuan.plugin.trendyoutube;
 
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -361,21 +362,11 @@ public class YoutubeTrendSource implements TrendSourceProvider {
     }
 
     static String baseUrl(CallContext ctx) {
-        String b = ctx.setting("base-url")
-                .filter(s -> !s.isBlank())
-                .orElse(DEFAULT_BASE_URL)
-                .strip();
-        while (b.endsWith("/")) {
-            b = b.substring(0, b.length() - 1);
-        }
-        return b;
+        return PluginSettings.baseUrl(ctx, "base-url", DEFAULT_BASE_URL);
     }
 
     static Duration timeout(CallContext ctx) {
-        return ctx.setting("timeout-ms")
-                .filter(s -> !s.isBlank())
-                .map(s -> Duration.ofMillis(Long.parseLong(s.strip())))
-                .orElse(DEFAULT_TIMEOUT);
+        return Duration.ofMillis(PluginSettings.longValue(ctx, "timeout-ms", DEFAULT_TIMEOUT.toMillis()));
     }
 
     private HttpClient client(Duration timeout) {

@@ -1,5 +1,6 @@
 package com.yuanyuan.plugin.publishayrshare;
 
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -380,8 +381,7 @@ public class AyrsharePublisher implements PublisherProvider {
                             r.body().path("url").asString(""),
                             ctx.clock().instant().plus(Duration.ofMinutes(5)));
                 }
-                String base =
-                        ctx.setting("connect-url").filter(s -> !s.isBlank()).orElse(DEFAULT_CONNECT_URL);
+                String base = PluginSettings.nonBlank(ctx, "connect-url").orElse(DEFAULT_CONNECT_URL);
                 String url = base + (base.contains("?") ? "&" : "?") + "platform=" + enc(network(request.platform()))
                         + "&redirect=" + enc(request.redirectUrl());
                 return new ConnectLink(url, null);
@@ -585,21 +585,11 @@ public class AyrsharePublisher implements PublisherProvider {
     }
 
     static String baseUrl(CallContext ctx) {
-        String b = ctx.setting("base-url")
-                .filter(s -> !s.isBlank())
-                .orElse(DEFAULT_BASE_URL)
-                .strip();
-        while (b.endsWith("/")) {
-            b = b.substring(0, b.length() - 1);
-        }
-        return b;
+        return PluginSettings.baseUrl(ctx, "base-url", DEFAULT_BASE_URL);
     }
 
     static Duration timeout(CallContext ctx) {
-        return ctx.setting("timeout-ms")
-                .filter(s -> !s.isBlank())
-                .map(s -> Duration.ofMillis(Long.parseLong(s.strip())))
-                .orElse(DEFAULT_TIMEOUT);
+        return Duration.ofMillis(PluginSettings.longValue(ctx, "timeout-ms", DEFAULT_TIMEOUT.toMillis()));
     }
 
     private HttpClient client(Duration timeout) {

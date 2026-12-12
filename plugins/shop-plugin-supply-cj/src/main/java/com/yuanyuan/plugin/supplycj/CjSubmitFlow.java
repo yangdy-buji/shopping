@@ -1,6 +1,7 @@
 package com.yuanyuan.plugin.supplycj;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.supply.Interception;
 import com.yuanyuan.spi.supply.PurchaseLine;
@@ -118,7 +119,7 @@ final class CjSubmitFlow {
         if (req.preferredShippingOption().isPresent()) {
             return req.preferredShippingOption().get();
         }
-        Optional<String> configured = s.ctx.setting("logistic-name").filter(v -> !v.isBlank());
+        Optional<String> configured = PluginSettings.nonBlank(s.ctx, "logistic-name");
         if (configured.isPresent()) {
             return configured.get();
         }
@@ -357,8 +358,7 @@ final class CjSubmitFlow {
     }
 
     private static Set<String> outOfStockCodes(CjHttp.Session s) {
-        return s.ctx.setting("out-of-stock-codes")
-                .filter(v -> !v.isBlank())
+        return PluginSettings.nonBlank(s.ctx, "out-of-stock-codes")
                 .map(v -> Arrays.stream(v.split(","))
                         .map(x -> x.trim().toUpperCase(Locale.ROOT))
                         .filter(x -> !x.isEmpty())

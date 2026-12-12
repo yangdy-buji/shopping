@@ -1,6 +1,7 @@
 package com.yuanyuan.plugin.logisticskdniao;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.Address;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
@@ -131,7 +132,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
     /** 用户 ID 与 ApiKey 齐全才 UP（不访问快递鸟）。 */
     @Override
     public HealthStatus health(CallContext ctx) {
-        boolean ok = ctx.setting("ebusiness-id").filter(s -> !s.isBlank()).isPresent()
+        boolean ok = PluginSettings.nonBlank(ctx, "ebusiness-id").isPresent()
                 && ctx.credentials().get("apiKey").filter(s -> !s.isBlank()).isPresent();
         return ok
                 ? HealthStatus.up(clock.instant())
@@ -186,7 +187,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
             body.put("OrderCode", orderCode);
             body.put("ShipperCode", shipper);
             body.put("PayType", Integer.parseInt(ctx.setting("pay-type").orElse("3")));
-            ctx.setting("month-code").filter(s -> !s.isBlank()).ifPresent(v -> body.put("MonthCode", v));
+            PluginSettings.nonBlank(ctx, "month-code").ifPresent(v -> body.put("MonthCode", v));
             ctx.credentials().get("customerName").filter(s -> !s.isBlank()).ifPresent(v -> body.put("CustomerName", v));
             ctx.credentials().get("customerPwd").filter(s -> !s.isBlank()).ifPresent(v -> body.put("CustomerPwd", v));
             body.put("ExpType", ctx.setting("exp-type").orElse("1"));
@@ -212,7 +213,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
                 body.put("Remark", remark.length() > REMARK_MAX ? remark.substring(0, REMARK_MAX) : remark);
             }
             body.put("IsReturnPrintTemplate", "1");
-            ctx.setting("template-size").filter(s -> !s.isBlank()).ifPresent(v -> body.put("TemplateSize", v));
+            PluginSettings.nonBlank(ctx, "template-size").ifPresent(v -> body.put("TemplateSize", v));
             JsonNode r = call(ctx, "1007", eorderUrl(ctx), body, true);
             String code = r.path("ResultCode").asString("");
             JsonNode order = r.path("Order");
@@ -557,8 +558,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
 
     JsonNode call(CallContext ctx, String requestType, String url, ObjectNode body, boolean purchase) {
         ctx.checkDeadline();
-        String eBusinessId = ctx.setting("ebusiness-id")
-                .filter(s -> !s.isBlank())
+        String eBusinessId = PluginSettings.nonBlank(ctx, "ebusiness-id")
                 .orElseThrow(() -> SpiException.authFailed("kdniao ebusiness-id missing"));
         String apiKey = ctx.credentials()
                 .get("apiKey")
@@ -630,7 +630,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
     }
 
     private static String url(CallContext ctx, String production) {
-        return ctx.setting("base-url").filter(s -> !s.isBlank()).orElse(production);
+        return PluginSettings.nonBlank(ctx, "base-url").orElse(production);
     }
 
     private static String eorderUrl(CallContext ctx) {
@@ -639,7 +639,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
 
     private String shipper(CallContext ctx) {
         return mapping(ctx)
-                .provider(ctx.setting("shipper-code").filter(s -> !s.isBlank()).orElse("SF"));
+                .provider(PluginSettings.nonBlank(ctx, "shipper-code").orElse("SF"));
     }
 
     private static CarrierMapping mapping(CallContext ctx) {

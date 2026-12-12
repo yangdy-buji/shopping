@@ -1,5 +1,6 @@
 package com.yuanyuan.plugin.messagingaliyunsms;
 
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -84,9 +85,9 @@ public final class AliyunSmsProvider implements MessagingProvider {
 
     @Override
     public HealthStatus health(CallContext ctx) {
-        boolean ok = present(ctx.credentials().get("accessKeyId"))
-                && present(ctx.credentials().get("accessKeySecret"))
-                && present(ctx.setting("sign-name"));
+        boolean ok = PluginSettings.present(ctx.credentials().get("accessKeyId"))
+                && PluginSettings.present(ctx.credentials().get("accessKeySecret"))
+                && PluginSettings.present(ctx.setting("sign-name"));
         return ok
                 ? HealthStatus.up(clock.instant())
                 : HealthStatus.down("aliyun-sms accessKeyId / accessKeySecret / sign-name missing", clock.instant());
@@ -132,8 +133,7 @@ public final class AliyunSmsProvider implements MessagingProvider {
         params.put("Action", "SendSms");
         params.put("Format", "JSON");
         params.put("PhoneNumbers", phone);
-        params.put(
-                "RegionId", ctx.setting("region-id").filter(s -> !s.isBlank()).orElse(DEFAULT_REGION));
+        params.put("RegionId", PluginSettings.nonBlank(ctx, "region-id").orElse(DEFAULT_REGION));
         params.put("SignName", signName);
         params.put("SignatureMethod", "HMAC-SHA1");
         params.put("SignatureNonce", UUID.randomUUID().toString());
@@ -280,10 +280,6 @@ public final class AliyunSmsProvider implements MessagingProvider {
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
-    }
-
-    private static boolean present(Optional<String> v) {
-        return v.filter(s -> !s.isBlank()).isPresent();
     }
 
     @Override

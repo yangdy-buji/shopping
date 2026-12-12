@@ -139,3 +139,5 @@
 4. 门禁改动范围：`scripts/ci/change_scope.py` 把 `plugins/shop-plugin-kit` 当全局（缺省加载的 stripe、paypal 依赖它）；`plugins/` 已在镜像相关前缀里，不用改；`scripts/baseline/needs_baseline.py` 把它算进交易主链路（美国站支付包依赖它）；对应的 `test_change_scope.py` 补用例。
 
 **迁移**：六个包改用公共库，各包的异常消息、日志、对外行为逐字不变（已有测试断言不改）；kdniao 的整数参数读取是“非法值回落缺省”，语义不同，不迁。改动走全量门禁并重建镜像。规范页“商业能力 SPI 与业务身份规范”的“打包与依赖方向”、`plugins/CLAUDE.md` 同步改。
+
+**第二批（#920）**：其余接入包改用公共库——12 个包里 `ctx.setting(k).filter(非空白)` 一律改为 `PluginSettings.nonBlank`；cj、tax-stripe、ayrshare、zernio、youtube、paypal 的根地址、超时、整数参数，nuonuo、aliyun-sms 的 `present`；公共库新增 `PluginDigests.hmac`，nuonuo、aliyun-sms、easypost、cj、support-stub 的 HMAC 与 cj、support-stub 的常量时间比较改用它。公共库 `baseUrl` 另去首尾空白。不迁：kdniao、nuonuo 的整数参数（非法值回落缺省）、smtp 的设置读取。至此第六节完成。
