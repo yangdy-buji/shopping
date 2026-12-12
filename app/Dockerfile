@@ -10,7 +10,12 @@ ARG MAVEN_MIRROR_URL=
 RUN if [ -n "$MAVEN_MIRROR_URL" ]; then mkdir -p /root/.m2 \
  && printf '<settings><mirrors><mirror><id>build-mirror</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' "$MAVEN_MIRROR_URL" > /root/.m2/settings.xml; fi
 COPY . .
-RUN MVNW_REPOURL=${MAVEN_MIRROR_URL:-} ./mvnw -B -q -DskipTests package \
+# 内部 Maven 仓库 repo.yangdy.com 在 GitHub 托管 runner 上解析不到：CI 以 BuildKit secret maven_settings 挂入 settings.xml，
+# 把 yangdy-releases 镜像到本仓库的 GitHub Packages（docs/runbook/github-packages-maven.md）。secret 只在本步可见、不进镜像层；
+# 不带 secret 时（本机、m6、deploy-dev-local）行为与之前相同
+RUN --mount=type=secret,id=maven_settings,required=false \
+    S=; if [ -s /run/secrets/maven_settings ]; then S="-s /run/secrets/maven_settings"; fi \
+ && MVNW_REPOURL=${MAVEN_MIRROR_URL:-} ./mvnw -B -q $S -DskipTests package \
  && java -Djarmode=tools -jar app/target/shop-app.jar extract --layers --launcher --destination /extracted \
  && bash scripts/collect-plugins.sh /plugins \
  && mkdir -p /pandora/mw.sar \

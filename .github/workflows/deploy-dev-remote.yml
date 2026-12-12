@@ -34,12 +34,16 @@ jobs:
           registry: ${{ vars.REGISTRY }}
           username: ${{ secrets.REGISTRY_USERNAME }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
+      # 内部 Maven 构件从 GitHub Packages 取，settings.xml 以 BuildKit secret 挂入后端镜像构建（docs/runbook/github-packages-maven.md）
+      - uses: ./.github/actions/maven-internal-mirror
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: 构建并推送镜像
         run: |
           set -euo pipefail
           PUSH=$([ -n "$REGISTRY" ] && echo "--push" || echo "--load")
           P=${REGISTRY:-local}
-          docker buildx build $PUSH -f app/Dockerfile -t $P/shop-app:$TAG .
+          docker buildx build $PUSH --secret "id=maven_settings,src=$HOME/.m2/settings.xml" -f app/Dockerfile -t $P/shop-app:$TAG .
           docker buildx build $PUSH -f frontend/buyer-web/Dockerfile -t $P/shop-buyer-web:$TAG frontend
           docker buildx build $PUSH -f frontend/admin-web/Dockerfile -t $P/shop-admin-web:$TAG frontend
       - name: 镜像漏洞扫描（高危阻断）

@@ -1,0 +1,16 @@
+# GitHub 托管 runner 上把内部 Maven 仓库（repo.yangdy.com，公网解析不到）镜像到本仓库的 GitHub Packages。
+# 用法：在 setup-java 之后调用；job 须有 permissions: packages: read。写 ~/.m2/settings.xml（setup-java 生成的会被替换）。
+# 镜像构建用 BuildKit secret 挂这份文件：docker build --secret id=maven_settings,src=$HOME/.m2/settings.xml …
+name: maven-internal-mirror
+description: 内部 Maven 仓库镜像到 GitHub Packages
+inputs:
+  token:
+    description: 读取 GitHub Packages 的令牌（secrets.GITHUB_TOKEN）
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GHPKG_TOKEN: ${{ inputs.token }}
+      run: scripts/ci/maven-internal-settings.sh "$HOME/.m2/settings.xml"
