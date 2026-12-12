@@ -16,46 +16,55 @@
 ## 2. 应用拓扑
 
 ```mermaid
-flowchart LR
-  subgraph Browser[浏览器 / 小程序 / Agent]
-    B1[买家]
-    B2[运营]
-    B3[外部回调<br/>Stripe·PayPal·EasyPost·微信·支付宝·快递鸟]
-    B4[Agent 发品 / MCP]
+flowchart TB
+  subgraph Callers[请求方]
+    direction LR
+    B1[买家<br/>浏览器 / 小程序]
+    B2[运营<br/>管理后台]
+    B3[外部回调<br/>Stripe·PayPal·微信等]
+    B4[Agent<br/>发品协议 / MCP]
   end
-  subgraph Compose[compose 项目（shop / shop-staging / shop-cn-staging / shop-prod）]
-    GW[gateway nginx<br/>端口方式 8000/8001<br/>或域名方式 www·admin·open·hooks·static·media·go·ops·b2b-api]
-    BW[buyer-web :3000<br/>Next.js]
-    AW[admin-web :8080<br/>静态站]
-    WEB[web :8080<br/>shop-app 接口角色]
-    WK[worker<br/>定时任务·事件补投]
-    MG[migrate<br/>Flyway 后退出]
-    SI[site-init<br/>仅中国站]
+  GW[gateway（nginx）<br/>端口方式 8000 / 8001，或域名方式 www · admin · open · hooks · static · b2b-api]
+  subgraph Roles[应用角色]
+    direction LR
+    BW[buyer-web<br/>Next.js 买家站 :3000]
+    AW[admin-web<br/>管理后台静态站 :8080]
+    WEB[web<br/>shop-app 接口角色<br/>全部 HTTP 接口]
+    WK[worker<br/>shop-app 定时任务<br/>事件发布登记补投]
+  end
+  subgraph Deps[依赖（同一 compose 项目，端口只绑 127.0.0.1）]
+    direction LR
     MY[(MySQL 8.4)]
     RD[(Redis 7.4)]
     OS[(OpenSearch 2.19)]
     MN[(MinIO)]
     MP[Mailpit]
-    LG[lgtm + alloy<br/>可选 OBS=1]
-    MK[模拟服务<br/>profile mocks / cn-mocks]
   end
-  B1 --> GW
-  B2 --> GW
-  B3 --> GW
-  B4 --> GW
+  subgraph Extra[部署时一次性角色与可选组件]
+    direction LR
+    MG[migrate<br/>一次性：Flyway 迁移<br/>每次部署先跑]
+    SI[site-init<br/>一次性：仅中国站<br/>在迁移之后跑]
+    MK[模拟服务<br/>mocks / cn-mocks<br/>非生产替代外部渠道]
+    LG[lgtm + alloy<br/>可观测性，OBS=1 启用]
+  end
+  Callers --> GW
   GW -->|/| BW
   GW -->|admin| AW
-  GW -->|/api/buyer /api/admin /api/b2b /open /mcp /webhooks /healthz| WEB
-  BW -->|API_INTERNAL_URL=http://web:8080| WEB
-  GW -->|static / media| MN
-  WEB --> MY & RD & OS & MN & MP
-  WK --> MY & RD & OS & MN & MP
-  MG --> MY
-  SI --> MY
+  GW -->|/api /open /mcp /webhooks| WEB
+  GW -.->|static / media| MN
+  BW -->|服务端渲染调 http://web:8080| WEB
+  WEB -->|读写| Deps
+  WK -->|读写| Deps
+  MG -->|建表 / 迁移| MY
+  SI -->|写站点参数| MY
   WEB -. 非生产 .-> MK
   WK -. 非生产 .-> MK
   WEB -. OTLP .-> LG
+  classDef core stroke-width:2px
+  class WEB,WK core
 ```
+
+外部请求只经网关；web 与 worker 是同一镜像的两种角色，共用依赖；migrate 与 site-init 只在部署时跑一次。网关另把 static / media 直接转给 MinIO，web 与 worker 在非生产环境调用模拟服务。四个 compose 项目（`shop` / `shop-staging` / `shop-cn-staging` / `shop-prod`）都是这一套结构。
 
 | 组件 | 镜像 / 来源 | 说明 |
 | --- | --- | --- |
