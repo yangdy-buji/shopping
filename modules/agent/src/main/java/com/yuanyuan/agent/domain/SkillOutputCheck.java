@@ -111,142 +111,176 @@ public final class SkillOutputCheck {
         List<String> errors = new ArrayList<>();
         boolean handoff = false;
         switch (skill) {
-            case CS_CLASSIFY -> {
-                errors.addAll(ReplyRules.internalSummary(out.get("summary").asString(), CLASSIFY_SUMMARY_MAX));
-                String orderNo = out.get("orderNo").asString().strip();
-                if (!orderNo.isEmpty() && !f.knownRefs().contains(orderNo)) {
-                    errors.add("order.unknown");
-                }
-                // wantsHuman 不挡分类本身（内部备注照写），只让触发器不再起草回复
+            case CS_CLASSIFY -> classify(out, f, errors);
+            case CS_REPLY_ORDER_STATUS, CS_REPLY_GENERAL -> handoff = caseReply(skill, out, f, errors);
+            case REVIEW_MODERATE -> handoff = reviewModerate(out, f, errors);
+            case SUPPLY_TRIAGE -> handoff = supplyTriage(out, f, errors);
+            case RECON_EXPLAIN -> reconExplain(out, f, errors);
+            case PATROL_SUMMARIZE -> patrolSummarize(out, f, errors);
+            case DISPUTE_EVIDENCE -> handoff = disputeEvidence(out, f, errors);
+            case SUPPLY_CLAIM -> handoff = supplyClaim(out, f, errors);
+            case PROMOTION_PLAN -> promotionPlan(out, f, errors);
+            case REVIEW_REPLY -> handoff = reviewReply(out, f, errors);
+        }
+        return new Result(errors, handoff, out);
+    }
+
+    /** 客服分类：内部摘要合规、订单号须已查到（买家要人工不挡分类）。 */
+    private static void classify(JsonNode out, Facts f, List<String> errors) {
+        errors.addAll(ReplyRules.internalSummary(out.get("summary").asString(), CLASSIFY_SUMMARY_MAX));
+        String orderNo = out.get("orderNo").asString().strip();
+        if (!orderNo.isEmpty() && !f.knownRefs().contains(orderNo)) {
+            errors.add("order.unknown");
+        }
+        // wantsHuman 不挡分类本身（内部备注照写），只让触发器不再起草回复
+    }
+
+    /** 客服回复（订单状态 / 通用）：引用的订单号须已查到；不转人时订单状态类须有订单，回复正文过回复规则。 */
+    private static boolean caseReply(AgentSkill skill, JsonNode out, Facts f, List<String> errors) {
+        boolean handoff = out.get("handoff").asBoolean();
+        for (JsonNode n : out.get("citedOrderNos")) {
+            if (!f.knownRefs().contains(n.asString().strip())) {
+                errors.add("order.unknown");
+                break;
             }
-            case CS_REPLY_ORDER_STATUS, CS_REPLY_GENERAL -> {
-                handoff = out.get("handoff").asBoolean();
-                for (JsonNode n : out.get("citedOrderNos")) {
-                    if (!f.knownRefs().contains(n.asString().strip())) {
-                        errors.add("order.unknown");
-                        break;
-                    }
-                }
-                if (!handoff) {
-                    if (skill == AgentSkill.CS_REPLY_ORDER_STATUS && !f.orderPresent()) {
-                        errors.add("order.missing");
-                    }
-                    for (String e : ReplyRules.caseReply(out.get("reply").asString(), f.knownRefs())) {
-                        if (!errors.contains(e)) {
-                            errors.add(e);
-                        }
-                    }
-                }
+        }
+        if (!handoff) {
+            if (skill == AgentSkill.CS_REPLY_ORDER_STATUS && !f.orderPresent()) {
+                errors.add("order.missing");
             }
-            case REVIEW_MODERATE -> {
-                boolean approve = "APPROVE".equals(out.get("decision").asString());
-                if (approve && !out.get("reasons").isEmpty()) {
-                    errors.add("decision.inconsistent");
-                }
-                if (approve && !f.ruleHits().isEmpty()) {
-                    errors.add("ruleHits.present");
-                }
-                String note = out.get("note").asString();
-                if (note.length() > MODERATE_NOTE_MAX) {
-                    errors.add("note.tooLong");
-                }
-                if (PiiGuard.checkOne("note", note).isPresent()) {
-                    errors.add("pii");
-                }
-                handoff = !approve;
-            }
-            case SUPPLY_TRIAGE -> {
-                String action = out.get("action").asString();
-                handoff = "HUMAN".equals(action);
-                if (!handoff && !f.allowed().contains(action)) {
-                    errors.add("action.notAllowed");
-                }
-                errors.addAll(ReplyRules.internalSummary(out.get("note").asString(), NOTE_MAX));
-            }
-            case RECON_EXPLAIN -> {
-                String explanation = out.get("explanation").asString();
-                errors.addAll(ReplyRules.internalSummary(explanation, EXPLANATION_MAX));
-                if (!DigestNumbers.grounded(List.of(explanation), f.numbers(), List.of())) {
-                    errors.add("number.ungrounded");
-                }
-            }
-            case PATROL_SUMMARIZE -> {
-                String summary = out.get("summary").asString();
-                errors.addAll(ReplyRules.internalSummary(summary, PATROL_SUMMARY_MAX));
-                if (!DigestNumbers.grounded(List.of(summary), f.numbers(), List.of())) {
-                    errors.add("number.ungrounded");
-                }
-            }
-            case DISPUTE_EVIDENCE -> {
-                handoff = out.get("handoff").asBoolean();
-                if (!handoff) {
-                    errors.addAll(ReplyRules.evidenceText(
-                            out.get("productDescription").asString(), DESCRIPTION_MAX));
-                    for (String e : ReplyRules.evidenceText(out.get("rebuttal").asString(), REBUTTAL_MAX)) {
-                        if (!errors.contains(e)) {
-                            errors.add(e);
-                        }
-                    }
-                    for (String token :
-                            ReplyRules.orderTokens(out.get("rebuttal").asString())) {
-                        if (!f.knownRefs().contains(token) && !errors.contains("order.unknown")) {
-                            errors.add("order.unknown");
-                        }
-                    }
-                    if (!DigestNumbers.grounded(List.of(out.get("rebuttal").asString()), f.numbers(), List.of())) {
-                        errors.add("number.ungrounded");
-                    }
-                }
-            }
-            case SUPPLY_CLAIM -> {
-                handoff = "HUMAN".equals(out.get("decision").asString());
-                if (!handoff) {
-                    if (!f.allowed().contains(out.get("type").asString())) {
-                        errors.add("type.notAllowed");
-                    }
-                    String description = out.get("description").asString();
-                    errors.addAll(ReplyRules.evidenceText(description, CLAIM_DESCRIPTION_MAX));
-                    for (String token : ReplyRules.orderTokens(description)) {
-                        if (!f.knownRefs().contains(token) && !errors.contains("order.unknown")) {
-                            errors.add("order.unknown");
-                        }
-                    }
-                    if (!DigestNumbers.grounded(List.of(description), f.numbers(), List.of())) {
-                        errors.add("number.ungrounded");
-                    }
-                }
-            }
-            case PROMOTION_PLAN -> {
-                errors.addAll(ReplyRules.internalSummary(out.get("headline").asString(), HEADLINE_MAX));
-                for (String e : ReplyRules.internalSummary(out.get("rationale").asString(), RATIONALE_MAX)) {
-                    if (!errors.contains(e)) {
-                        errors.add(e);
-                    }
-                }
-                if (out.get("ideas").size() > 3) {
-                    errors.add("ideas.tooMany");
-                }
-                for (JsonNode idea : out.get("ideas")) {
-                    for (String e : ReplyRules.internalSummary(idea.asString(), RATIONALE_MAX)) {
-                        if (!errors.contains(e)) {
-                            errors.add(e);
-                        }
-                    }
-                }
-                for (JsonNode id : out.get("productIds")) {
-                    if (!f.knownRefs().contains(id.asString())) {
-                        errors.add("product.unknown");
-                        break;
-                    }
-                }
-            }
-            case REVIEW_REPLY -> {
-                handoff = out.get("handoff").asBoolean();
-                if (!handoff) {
-                    errors.addAll(ReplyRules.reviewReply(out.get("reply").asString()));
+            for (String e : ReplyRules.caseReply(out.get("reply").asString(), f.knownRefs())) {
+                if (!errors.contains(e)) {
+                    errors.add(e);
                 }
             }
         }
-        return new Result(errors, handoff, out);
+        return handoff;
+    }
+
+    /** 评价审核：通过时不得带理由、不得有系统规则命中；备注限长且不含个人信息；不通过即转人。 */
+    private static boolean reviewModerate(JsonNode out, Facts f, List<String> errors) {
+        boolean approve = "APPROVE".equals(out.get("decision").asString());
+        if (approve && !out.get("reasons").isEmpty()) {
+            errors.add("decision.inconsistent");
+        }
+        if (approve && !f.ruleHits().isEmpty()) {
+            errors.add("ruleHits.present");
+        }
+        String note = out.get("note").asString();
+        if (note.length() > MODERATE_NOTE_MAX) {
+            errors.add("note.tooLong");
+        }
+        if (PiiGuard.checkOne("note", note).isPresent()) {
+            errors.add("pii");
+        }
+        boolean handoff = !approve;
+        return handoff;
+    }
+
+    /** 供应链分诊：HUMAN 转人，否则处理须在允许范围内；备注合规。 */
+    private static boolean supplyTriage(JsonNode out, Facts f, List<String> errors) {
+        String action = out.get("action").asString();
+        boolean handoff = "HUMAN".equals(action);
+        if (!handoff && !f.allowed().contains(action)) {
+            errors.add("action.notAllowed");
+        }
+        errors.addAll(ReplyRules.internalSummary(out.get("note").asString(), NOTE_MAX));
+        return handoff;
+    }
+
+    /** 对账差异说明：说明合规，数字只能来自给定事实。 */
+    private static void reconExplain(JsonNode out, Facts f, List<String> errors) {
+        String explanation = out.get("explanation").asString();
+        errors.addAll(ReplyRules.internalSummary(explanation, EXPLANATION_MAX));
+        if (!DigestNumbers.grounded(List.of(explanation), f.numbers(), List.of())) {
+            errors.add("number.ungrounded");
+        }
+    }
+
+    /** 巡检摘要：摘要合规，数字只能来自给定事实。 */
+    private static void patrolSummarize(JsonNode out, Facts f, List<String> errors) {
+        String summary = out.get("summary").asString();
+        errors.addAll(ReplyRules.internalSummary(summary, PATROL_SUMMARY_MAX));
+        if (!DigestNumbers.grounded(List.of(summary), f.numbers(), List.of())) {
+            errors.add("number.ungrounded");
+        }
+    }
+
+    /** 拒付举证：不转人时商品描述与反驳合规、反驳里的订单号已查到、数字有据。 */
+    private static boolean disputeEvidence(JsonNode out, Facts f, List<String> errors) {
+        boolean handoff = out.get("handoff").asBoolean();
+        if (!handoff) {
+            errors.addAll(ReplyRules.evidenceText(out.get("productDescription").asString(), DESCRIPTION_MAX));
+            for (String e : ReplyRules.evidenceText(out.get("rebuttal").asString(), REBUTTAL_MAX)) {
+                if (!errors.contains(e)) {
+                    errors.add(e);
+                }
+            }
+            for (String token : ReplyRules.orderTokens(out.get("rebuttal").asString())) {
+                if (!f.knownRefs().contains(token) && !errors.contains("order.unknown")) {
+                    errors.add("order.unknown");
+                }
+            }
+            if (!DigestNumbers.grounded(List.of(out.get("rebuttal").asString()), f.numbers(), List.of())) {
+                errors.add("number.ungrounded");
+            }
+        }
+        return handoff;
+    }
+
+    /** 供应商索赔：不转人时类型须允许、描述合规、订单号已查到、数字有据。 */
+    private static boolean supplyClaim(JsonNode out, Facts f, List<String> errors) {
+        boolean handoff = "HUMAN".equals(out.get("decision").asString());
+        if (!handoff) {
+            if (!f.allowed().contains(out.get("type").asString())) {
+                errors.add("type.notAllowed");
+            }
+            String description = out.get("description").asString();
+            errors.addAll(ReplyRules.evidenceText(description, CLAIM_DESCRIPTION_MAX));
+            for (String token : ReplyRules.orderTokens(description)) {
+                if (!f.knownRefs().contains(token) && !errors.contains("order.unknown")) {
+                    errors.add("order.unknown");
+                }
+            }
+            if (!DigestNumbers.grounded(List.of(description), f.numbers(), List.of())) {
+                errors.add("number.ungrounded");
+            }
+        }
+        return handoff;
+    }
+
+    /** 活动方案：标题、理由与创意合规，创意不超过 3 条，商品须已查到。 */
+    private static void promotionPlan(JsonNode out, Facts f, List<String> errors) {
+        errors.addAll(ReplyRules.internalSummary(out.get("headline").asString(), HEADLINE_MAX));
+        for (String e : ReplyRules.internalSummary(out.get("rationale").asString(), RATIONALE_MAX)) {
+            if (!errors.contains(e)) {
+                errors.add(e);
+            }
+        }
+        if (out.get("ideas").size() > 3) {
+            errors.add("ideas.tooMany");
+        }
+        for (JsonNode idea : out.get("ideas")) {
+            for (String e : ReplyRules.internalSummary(idea.asString(), RATIONALE_MAX)) {
+                if (!errors.contains(e)) {
+                    errors.add(e);
+                }
+            }
+        }
+        for (JsonNode id : out.get("productIds")) {
+            if (!f.knownRefs().contains(id.asString())) {
+                errors.add("product.unknown");
+                break;
+            }
+        }
+    }
+
+    /** 评价回复：不转人时回复过评价回复规则。 */
+    private static boolean reviewReply(JsonNode out, Facts f, List<String> errors) {
+        boolean handoff = out.get("handoff").asBoolean();
+        if (!handoff) {
+            errors.addAll(ReplyRules.reviewReply(out.get("reply").asString()));
+        }
+        return handoff;
     }
 }
