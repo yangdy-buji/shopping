@@ -570,7 +570,7 @@ class ListingProtocolService implements ListingProtocolApi {
                 BizCoded.NONE));
     }
 
-    /** 进入 IN_REVIEW 起 2 个工作日（业务日按 America/Los_Angeles，跳过周末；节假日表待运营日历上线）。 */
+    /** 进入 IN_REVIEW 起 2 个工作日（业务日按站点业务日时区，跳过周末；节假日表待运营日历上线）。 */
     static LocalDateTime reviewDeadline(LocalDateTime nowUtc) {
         ZonedDateTime t = nowUtc.atZone(ZoneOffset.UTC).withZoneSameInstant(BUSINESS_ZONE);
         int added = 0;

@@ -9,7 +9,7 @@ import java.util.Optional;
 
 /**
  * 节点超时规则（aftersale_timeout_config）：按 (类型, 节点, 细分节点) 匹配，精确优先于 *；截止时间计算。
- * 细分节点 RECEIVED（到仓待验收）按工作日计：timeout_minutes / 1440 个工作日（America/Los_Angeles，跳过周六日）。
+ * 细分节点 RECEIVED（到仓待验收）按工作日计：timeout_minutes / 1440 个工作日（站点业务日时区，跳过周六日）。
  */
 public final class TimeoutRules {
 
@@ -53,7 +53,7 @@ public final class TimeoutRules {
         return from.plus(Duration.ofMinutes(r.minutes()));
     }
 
-    /** 加 n 个工作日（周一至周五，洛杉矶时区），保留时刻。 */
+    /** 加 n 个工作日（周一至周五，站点业务日时区），保留时刻。 */
     public static Instant plusWorkingDays(Instant from, int days) {
         ZonedDateTime t = from.atZone(ReturnPolicyEngine.BUSINESS_ZONE);
         int added = 0;

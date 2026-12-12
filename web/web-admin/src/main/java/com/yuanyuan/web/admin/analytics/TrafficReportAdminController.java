@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 流量分析报表（平台 SPI 计划 K3；引流页「来源归因」报表、「交易漏斗分析」看板）：日期为业务日（America/Los_Angeles，含两端，最多 366 天）。
+ * 流量分析报表（平台 SPI 计划 K3；引流页「来源归因」报表、「交易漏斗分析」看板）：日期为站点业务日（含两端，最多 366 天）。
  * 权限 analytics:read（无权限 403）。金额以字符串返回（两位小数）。
  */
 @Tag(name = "admin-analytics")

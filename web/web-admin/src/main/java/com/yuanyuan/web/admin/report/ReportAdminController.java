@@ -38,7 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 资金与结算 · 财务报表与每日对账（管理后台 #20；通知与统计 §7.1；迭代 4 切片 1，变更 iteration-4 #21、#25）。
  * 权限 settlement:read（与账本查询相同，财务角色持有）；查询只读不写审计，CSV 下载记审计 report:finance:export（与审计同一事务）。
- * 日期参数为业务日（America/Los_Angeles，yyyy-MM-dd）。
+ * 日期参数为站点业务日（yyyy-MM-dd）。
  */
 @Tag(name = "admin-report")
 @RestController

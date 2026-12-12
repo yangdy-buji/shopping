@@ -3,7 +3,7 @@ package com.yuanyuan.agent.api;
 import java.util.List;
 
 /**
- * 主动巡检（平台 SPI 计划 AI1 第二批步骤 5，设计变更 platform-spi #584 起）：每天洛杉矶 06:40 跑一组规则，发现的问题连同建议动作进收件箱
+ * 主动巡检（平台 SPI 计划 AI1 第二批步骤 5，设计变更 platform-spi #584 起）：每天站点业务日时区 06:40 跑一组规则，发现的问题连同建议动作进收件箱
  * （动作 {@code patrol.finding}，L0 只建议）。调用方 web-admin（审计由调用方记）。
  */
 public interface PatrolApi {

@@ -6,7 +6,7 @@ import org.springframework.stereotype.Repository;
 
 /**
  * 日报用的本模块统计（平台 SPI 计划 N3）：收件箱与动作记录（agt_inbox_item、agt_action_run，N2 的表）。时间窗为 UTC 的半开区间
- * {@code [from, to)}（调用方按洛杉矶业务日换算）。只计数，不读输入与依据。
+ * {@code [from, to)}（调用方按站点业务日换算）。只计数，不读输入与依据。
  */
 @Repository
 public class DigestRepository {

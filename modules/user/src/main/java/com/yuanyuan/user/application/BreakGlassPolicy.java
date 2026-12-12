@@ -34,7 +34,7 @@ import org.springframework.util.StringUtils;
  *       {@code break_glass=1} 的账号，其余账号与密码错误同样按登录失败处理（不暴露谁是应急账号）。仍要密码 + TOTP。</li>
  * </ul>
  * 每次应急登录写审计 {@code system:break-glass:login}（与设备登录记录同一事务），并给 {@code shop.auth.break-glass.notify}
- * 的每个邮箱发一封通知（经通知模块，事务提交后发送）：时间（UTC 与洛杉矶）、账号掩码、来源 IP。开关每次现读，不缓存。
+ * 的每个邮箱发一封通知（经通知模块，事务提交后发送）：时间（UTC 与站点业务日时区）、账号掩码、来源 IP。开关每次现读，不缓存。
  */
 @Component
 class BreakGlassPolicy {

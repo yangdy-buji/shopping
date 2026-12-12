@@ -157,7 +157,7 @@ public interface SellerFulfillmentApi {
         throw notYet();
     }
 
-    /** 交接单列表（按仓与业务日，America/Los_Angeles）。 */
+    /** 交接单列表（按仓与业务日，站点业务日时区）。 */
     default List<HandoverView> listHandovers(long sellerId, Long warehouseId, LocalDate date) {
         throw notYet();
     }

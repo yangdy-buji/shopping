@@ -145,7 +145,7 @@ public final class ReturnPolicyEngine {
             boolean reshipWithReturn,
             Instant deadline) {}
 
-    /** 无理由退货截止：起算点 + 天数（洛杉矶业务日末）；11–12 月下单延到次年 1 月 31 日；未起算（无签收也未完成）为空。 */
+    /** 无理由退货截止：起算点 + 天数（站点业务日末）；11–12 月下单延到次年 1 月 31 日；未起算（无签收也未完成）为空。 */
     public static Instant returnDeadline(PolicySnapshot p, LineTiming t, PolicyConfig cfg) {
         Instant start = t.windowStart();
         if (start == null) {

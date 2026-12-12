@@ -281,7 +281,7 @@ public final class NoticeRules {
         return Math.max(MIN_WAIT_BUSINESS_DAYS, Math.min(MAX_WAIT_BUSINESS_DAYS, configured));
     }
 
-    /** 从 from 起加 n 个工作日（洛杉矶日历，周六日不计；联邦假日暂不扣除），保留当天时刻。 */
+    /** 从 from 起加 n 个工作日（站点业务日时区的日历，周六日不计；联邦假日暂不扣除），保留当天时刻。 */
     public static Instant plusBusinessDays(Instant from, int n) {
         ZonedDateTime t = from.atZone(BUSINESS_ZONE);
         int added = 0;

@@ -13,10 +13,10 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>fulfillment.slot-hold-expire：每分钟释放到期的时段占用（截止以 slot_hold.expires_at 为准）
  *   <li>fulfillment.service-dispatch：每 5 分钟重试自动派单
- *   <li>fulfillment.service-schedule：洛杉矶每天 09:20 待预约提醒（签收后 14 天起每 7 天）与 60 天到期取消
+ *   <li>fulfillment.service-schedule：每天站点业务日时区 09:20 待预约提醒（签收后 14 天起每 7 天）与 60 天到期取消
  *   <li>fulfillment.service-visit-remind：每小时第 25 分，上门前一天提醒
- *   <li>fulfillment.provider-license：洛杉矶每天 06:40 扫描资质到期（30 天提醒、到期停派）
- *   <li>fulfillment.service-proof-retention：洛杉矶每天 03:35 删除工单终结满 2 年的完工照片、签名与定位（变更 iteration-5 #285）
+ *   <li>fulfillment.provider-license：每天站点业务日时区 06:40 扫描资质到期（30 天提醒、到期停派）
+ *   <li>fulfillment.service-proof-retention：每天站点业务日时区 03:35 删除工单终结满 2 年的完工照片、签名与定位（变更 iteration-5 #285）
  * </ul>
  */
 @Component

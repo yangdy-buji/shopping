@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 漏斗事件转发 {@code analytics.event-forward}（worker，每分钟；平台 SPI 计划 K2 步骤 5）：一次最多 20 批（每批 ≤ 500 条），没有到期行即停。
- * 发件箱清理 {@code analytics.event-outbox-purge}（每天洛杉矶 04:17）：删除超过保留期（默认 7 天）的已发送、已放弃行。
+ * 发件箱清理 {@code analytics.event-outbox-purge}（每天站点业务日时区 04:17）：删除超过保留期（默认 7 天）的已发送、已放弃行。
  */
 @Component
 @Profile("worker")

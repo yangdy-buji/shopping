@@ -95,7 +95,7 @@ public final class DelayPolicy {
         return half.compareTo(configured) < 0 ? half : configured;
     }
 
-    /** 业务日当天结束（洛杉矶 23:59:59.999）。 */
+    /** 业务日当天结束（站点业务日时区 23:59:59.999）。 */
     public static Instant endOfDay(LocalDate day) {
         return day.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant().minusMillis(1);
     }

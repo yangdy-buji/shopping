@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 触点保留 13 个月（引流页「模块与数据表」）：每月 1 日洛杉矶 04:47 删除 13 个月前的触点，每批 1000 行。归因结果表保存了来源快照，不受影响。
+ * 触点保留 13 个月（引流页「模块与数据表」）：每月 1 日站点业务日时区 04:47 删除 13 个月前的触点，每批 1000 行。归因结果表保存了来源快照，不受影响。
  */
 @Component
 @Profile("worker")

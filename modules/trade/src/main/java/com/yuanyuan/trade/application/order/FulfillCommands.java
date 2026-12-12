@@ -114,7 +114,7 @@ final class FulfillCommands {
                 r.regionCode());
     }
 
-    /** 买家业务日（America/Los_Angeles）的日末。 */
+    /** 站点业务日 d 的日末（23:59:59.999，存 UTC）。 */
     static Instant endOfDay(LocalDate d) {
         return d == null
                 ? null

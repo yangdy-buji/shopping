@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 选品流水线 {@code selection.pipeline}（worker；平台 SPI 计划 X2 步骤 1）：每天洛杉矶 04:30 起每小时一次（采集 03:10 之后）——当天还没跑就开跑，
+ * 选品流水线 {@code selection.pipeline}（worker；平台 SPI 计划 X2 步骤 1）：每天站点业务日时区 04:30 起每小时一次（采集 03:10 之后）——当天还没跑就开跑，
  * 在等聚类批次的就看批次结果（已出继续、超时改同步兜底），当天已完成的直接结束。开关关闭时直接结束。可手动执行（JobCatalog.MANUAL_ALLOWED）。
  */
 @Component

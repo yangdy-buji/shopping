@@ -78,7 +78,7 @@ class AgentAiSettings {
         return decimal("agent.ai.batch-discount").orElse(new BigDecimal("0.5"));
     }
 
-    /** 业务月（洛杉矶时区）yyyy-MM。 */
+    /** 业务月（站点业务日时区）yyyy-MM。 */
     String month() {
         return LocalDate.now(clock.withZone(BUSINESS_ZONE)).format(DateTimeFormatter.ofPattern("yyyy-MM"));
     }

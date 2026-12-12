@@ -274,7 +274,7 @@ public class CheckoutApplicationService {
     }
 
     /**
-     * 本业务日（America/Los_Angeles）该账号已有的零元单（应付为 0 且未在待支付时关闭）是否已达上限。先数后落单不加锁：
+     * 本站点业务日该账号已有的零元单（应付为 0 且未在待支付时关闭）是否已达上限。先数后落单不加锁：
      * 并发提交可能多出一两单，作为软上限接受（与限购的强一致计数不同）。
      */
     boolean zeroPayLimitReached(long userId) {

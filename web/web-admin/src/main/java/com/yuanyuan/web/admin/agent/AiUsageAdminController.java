@@ -38,7 +38,7 @@ class AiUsageAdminController {
     }
 
     /**
-     * @param month 业务月 yyyy-MM（America/Los_Angeles）
+     * @param month 业务月 yyyy-MM（站点业务日时区）
      * @param aiEnabled 开关 agent.ai 是否打开
      * @param spentUsd 本月合计已用（美元）
      * @param budgetUsd 月度总预算 agent.ai.monthly-budget-usd

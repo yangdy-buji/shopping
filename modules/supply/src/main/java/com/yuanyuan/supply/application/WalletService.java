@@ -54,7 +54,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 供应商资金（平台 SPI S9 步骤 4–6，供应链页「7. 对账 · 资金」「监控告警」；platform-spi #907、#908）。
  *
  * <ul>
- *   <li>{@link #syncStatement}（worker supply.wallet-statement，每天 04:20 洛杉矶，补拉前 3 天）：对支持余额流水的连接分页拉流水，按
+ *   <li>{@link #syncStatement}（worker supply.wallet-statement，每天 04:20 站点业务日时区，补拉前 3 天）：对支持余额流水的连接分页拉流水，按
  *       (connection_id, ext_txn_id) upsert（同一流水后到的覆盖）；新的 RECHARGE 发 {@code SupplierWalletToppedUp}
  *   <li>{@link #reconcile}（同一任务，流水之后）：{@link WalletRecon#diff} 的差异先 PENDING_NEXT_DAY，次日复核仍在转 OPEN 并开 RECON_DIFF 工单，
  *       不在了 AUTO_CLOSED（跨日时点差，照 payment reconcile_diff）

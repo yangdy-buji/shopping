@@ -12,7 +12,7 @@ import java.util.List;
 public interface OpsDashboardApi {
 
     /**
-     * @param today 业务日（America/Los_Angeles）；为空取今天
+     * @param today 站点业务日；为空取今天
      * @param sellerId 为空不限卖家（一期自营 = 1）
      */
     default DashboardMetrics metrics(LocalDate today, Long sellerId) {

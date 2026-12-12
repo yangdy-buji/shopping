@@ -15,7 +15,7 @@ import java.util.Map;
  * 同一商品在不同平台的发布时间错开（引流页「排期」：把流量打散；sys_config {@code growth.schedule.min-gap}，缺省 PT2H）。
  *
  * <p>按希望时间（相同时按变体 id）依次安排：与已安排的时间、以及同商品的其他已排期变体（{@code occupied}）距离都不小于最小间隔，
- * 否则推到冲突时间 + 间隔，直到没有冲突。时间一律 UTC；「当日」按洛杉矶业务日（{@link #businessDay}）。
+ * 否则推到冲突时间 + 间隔，直到没有冲突。时间一律 UTC；「当日」按站点业务日（{@link #businessDay}）。
  */
 public final class ScheduleSpreader {
 
@@ -56,7 +56,7 @@ public final class ScheduleSpreader {
         return ordered;
     }
 
-    /** 洛杉矶业务日。 */
+    /** 站点业务日。 */
     public static LocalDate businessDay(Instant t) {
         return t.atZone(BUSINESS_ZONE).toLocalDate();
     }

@@ -9,8 +9,8 @@ import org.springframework.stereotype.Component;
 /**
  * 虚拟履约定时任务（worker 角色；迭代 5 切片 5A，变更 iteration-5 #6、#4；登记在专题“超时与定时任务”）：
  * <ul>
- *   <li>fulfillment.voucher-expire：每日洛杉矶 00:20 处理已到期的服务券（voucher.idx_expire）
- *   <li>fulfillment.voucher-expiry-remind：每日洛杉矶 09:10 到期前 7 天提醒
+ *   <li>fulfillment.voucher-expire：每日站点业务日时区 00:20 处理已到期的服务券（voucher.idx_expire）
+ *   <li>fulfillment.voucher-expiry-remind：每日站点业务日时区 09:10 到期前 7 天提醒
  *   <li>fulfillment.virtual-retry：每 10 分钟重试失败的发券 / 发凭证（fulfillment_order.idx_retry）
  * </ul>
  */

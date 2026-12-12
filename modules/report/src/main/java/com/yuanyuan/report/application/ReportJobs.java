@@ -9,13 +9,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 报表模块的每日巡检与汇总（worker；登记在专题“超时与定时任务”）。均处理前一业务日（America/Los_Angeles），可重跑（结果表幂等）。
+ * 报表模块的每日巡检与汇总（worker；登记在专题“超时与定时任务”）。均处理前一站点业务日，可重跑（结果表幂等）。
  *
  * <ul>
- *   <li>report.consistency-check 洛杉矶 03:00：钱货互锁禁止组合巡检（迁自 trade.consistency-check）
- *   <li>report.amount-check 洛杉矶 03:20：金额一致性巡检（设计 AmountCheckJob）
- *   <li>report.inventory-recon 洛杉矶 03:40：库存每日对账（变更 iteration-4 #383）
- *   <li>report.recon-summary 洛杉矶 04:00：每日对账差异汇总与连续零差异天数（在两项巡检之后）
+ *   <li>report.consistency-check 站点业务日时区 03:00：钱货互锁禁止组合巡检（迁自 trade.consistency-check）
+ *   <li>report.amount-check 站点业务日时区 03:20：金额一致性巡检（设计 AmountCheckJob）
+ *   <li>report.inventory-recon 站点业务日时区 03:40：库存每日对账（变更 iteration-4 #383）
+ *   <li>report.recon-summary 站点业务日时区 04:00：每日对账差异汇总与连续零差异天数（在两项巡检之后）
  * </ul>
  */
 @Component

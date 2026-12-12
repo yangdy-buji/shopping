@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 每日经营摘要邮件（平台 SPI 计划 N3 步骤 4）：worker，洛杉矶业务日每天 07:00 汇总前一业务日，见 {@link DailyDigestService}。
+ * 每日经营摘要邮件（平台 SPI 计划 N3 步骤 4）：worker，站点业务日每天 07:00 汇总前一业务日，见 {@link DailyDigestService}。
  * 开关 {@code agent.daily-digest} 关闭时什么都不做。发送按 {@code digest:<业务日>:<员工 id>} 幂等，重跑与手动执行不重复发信。
  */
 @Component

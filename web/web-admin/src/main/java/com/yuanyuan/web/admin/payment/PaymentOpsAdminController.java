@@ -497,7 +497,7 @@ class PaymentOpsAdminController {
         }
     }
 
-    /** 业务日（洛杉矶）的开始；end = true 时取次日开始（不含）。 */
+    /** 业务日（站点业务日时区）的开始；end = true 时取次日开始（不含）。 */
     static Instant day(String v, boolean end) {
         if (v == null || v.isBlank()) {
             return null;

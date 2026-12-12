@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 帖子效果报表（平台 SPI 计划 G4；页面「社媒帖子 → 帖子效果」）：按帖子 / 变体看曝光、互动、点击、访问、订单、销售额、毛利与渠道券码使用。
- * 查看 growth:read。日期为洛杉矶业务日（含两端）；模型缺省最后一次非直接访问。金额为字符串（两位小数），64 位 id 以字符串返回。
+ * 查看 growth:read。日期为站点业务日（含两端）；模型缺省最后一次非直接访问。金额为字符串（两位小数），64 位 id 以字符串返回。
  */
 @Tag(name = "admin-growth-performance")
 @RestController

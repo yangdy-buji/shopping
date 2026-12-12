@@ -63,7 +63,7 @@ class CaseSla {
                 .orElseGet(() -> start.plus(Duration.ofMinutes(minutes)));
     }
 
-    /** 高峰档（客服 §6，变更 iteration-5 #493）：建单日（洛杉矶）落在 cs.sla.peak 的窗口内时放宽时限；写错时不放宽并记日志，不影响建单。 */
+    /** 高峰档（客服 §6，变更 iteration-5 #493）：建单日（站点业务日时区）落在 cs.sla.peak 的窗口内时放宽时限；写错时不放宽并记日志，不影响建单。 */
     int peakAdjusted(int minutes, Instant at) {
         Optional<String> raw = config.get(PEAK);
         if (raw.isEmpty() || raw.get().isBlank()) {

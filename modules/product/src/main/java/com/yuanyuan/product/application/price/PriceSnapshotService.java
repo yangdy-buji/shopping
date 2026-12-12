@@ -37,7 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 每日价格快照与参考价（价格模型“生效与一致性”：当地午夜后生成）：
  * <ol>
- *   <li>price_daily：对有标准价或限时价的 offer 计算业务日 bizDate（America/Los_Angeles）的时间加权价；
+ *   <li>price_daily：对有标准价或限时价的 offer 计算业务日 bizDate（站点业务日时区）的时间加权价；
  *       on_shelf 取运行时 offer 是否在售且有货（库存模块 inStock；服务类 offer 不在库存结果中，只看在售）
  *   <li>offer_reference_price：由近 90 天 price_daily 计算前期价，并记录计算时有效的已核验 MSRP
  * </ol>
@@ -77,7 +77,7 @@ public class PriceSnapshotService {
         this.tx = tx;
     }
 
-    /** 上一个已结束的业务日（任务在洛杉矶午夜后运行时即“昨天”）。 */
+    /** 上一个已结束的业务日（任务在站点业务日时区午夜后运行时即“昨天”）。 */
     public static LocalDate lastClosedBizDate(Instant now) {
         return DailyPriceCalculator.bizDateOf(now).minusDays(1);
     }

@@ -20,7 +20,7 @@ import java.util.Map;
  */
 final class OrderSnapshotFactory {
 
-    /** 业务日时区（总纲 §11：业务日按 America/Los_Angeles）。 */
+    /** 业务日时区（总纲 §11：业务日按站点业务日时区）。 */
     static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private OrderSnapshotFactory() {}
@@ -102,7 +102,7 @@ final class OrderSnapshotFactory {
                                 os.returnPolicy().policyVersion()));
     }
 
-    /** 承诺发货日的业务日末（America/Los_Angeles 当天 23:59:59.999，存 UTC）；FulfillCommand.promisedShipBy 与 FTC 迟发判定用。 */
+    /** 承诺发货日的业务日末（站点业务日时区当天 23:59:59.999，存 UTC）；FulfillCommand.promisedShipBy 与 FTC 迟发判定用。 */
     static LocalDateTime promisedShipBy(LocalDate shipBy) {
         return LocalDateTime.ofInstant(
                 shipBy.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant().minusMillis(1), ZoneOffset.UTC);

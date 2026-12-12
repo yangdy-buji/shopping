@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** AI 调用审计保留 13 个月（平台 SPI 计划 N1 步骤 5）：每月 1 日洛杉矶 04:53 删除 13 个月前的 agt_ai_call，每批 1000 行。预算月表不删。 */
+/** AI 调用审计保留 13 个月（平台 SPI 计划 N1 步骤 5）：每月 1 日站点业务日时区 04:53 删除 13 个月前的 agt_ai_call，每批 1000 行。预算月表不删。 */
 @Component
 @Profile("worker")
 class AiCallPurgeJob {

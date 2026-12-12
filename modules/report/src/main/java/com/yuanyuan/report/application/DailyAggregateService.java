@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 经营汇总（通知与统计 §7：OrderPaid / AftersaleRefunded → report_daily_seller_category；累加幂等用公共 consumed_event，
  * listener_id = report.daily-aggregate，与累加同一事务；变更 iteration-4 #387）与工作台指标查询（OpsDashboardApi）。
- * 类目经只读例外按 product.category_id 归集（事件不带类目）；业务日按 America/Los_Angeles（付款按 paidAt，退款按事件时间）。
+ * 类目经只读例外按 product.category_id 归集（事件不带类目）；业务日按站点业务日时区（付款按 paidAt，退款按事件时间）。
  */
 @Service
 class DailyAggregateService implements OpsDashboardApi {

@@ -67,7 +67,7 @@ public final class PrivacyRules {
         return receivedAt.plus(RESPONSE_PERIOD);
     }
 
-    /** 回执邮件中的期限（洛杉矶业务日）。 */
+    /** 回执邮件中的期限（站点业务日）。 */
     public static String formatDueDate(Instant dueAt) {
         return DUE_DATE.format(dueAt);
     }

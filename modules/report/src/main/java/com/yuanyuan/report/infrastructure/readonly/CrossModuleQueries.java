@@ -44,7 +44,7 @@ public class CrossModuleQueries {
 
     /**
      * [from, to) 内凭证的分录，按业务日 + 业务类型 + 科目 + 方向聚合（变更 iteration-4 #195：最长 366 天的期间不再逐凭证取回）；
-     * occurredAt 为所在业务日的开始时刻。业务日边界由 {@link #dayBuckets} 在 Java 里按洛杉矶时区算好传入，不依赖 MySQL 时区表。
+     * occurredAt 为所在业务日的开始时刻。业务日边界由 {@link #dayBuckets} 在 Java 里按站点业务日时区算好传入，不依赖 MySQL 时区表。
      */
     public List<PostingLine> postings(Instant from, Instant to) {
         DayBuckets d = dayBuckets(from, to);
@@ -436,7 +436,7 @@ public class CrossModuleQueries {
     // ---------------------------------------------------------------- 工具
 
     /**
-     * 业务日分桶：[from, to) 按洛杉矶业务日切开，作为派生表 d(s, e) 参与 JOIN（每个业务日一行，含夏令时切换日的 23 / 25 小时）。
+     * 业务日分桶：[from, to) 按站点业务日切开，作为派生表 d(s, e) 参与 JOIN（每个业务日一行，含夏令时切换日的 23 / 25 小时）。
      * 期间最长 366 天，参数最多 734 个。
      */
     record DayBuckets(String table, List<Object> params) {
@@ -470,7 +470,7 @@ public class CrossModuleQueries {
         return new DayBuckets("(VALUES " + rows + ") AS d (s, e)", List.copyOf(params));
     }
 
-    /** 承诺送达上限日的结束时刻（洛杉矶），与交易自动完成同一口径。 */
+    /** 承诺送达上限日的结束时刻（站点业务日时区），与交易自动完成同一口径。 */
     static Instant endOfDay(LocalDate d) {
         return d == null ? null : BusinessDay.start(d.plusDays(1)).minusMillis(1);
     }

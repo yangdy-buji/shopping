@@ -73,7 +73,7 @@ class SupplierAdminController {
             int slaDays,
             SupVirtualWarehouseRequest virtualWarehouse) {}
 
-    /** 虚拟仓的发货地址（州两位字母、5 位邮编）；时区缺省 America/Los_Angeles，截单 14:00。 */
+    /** 虚拟仓的发货地址（州两位字母、5 位邮编）；时区缺省为站点业务日时区，截单 14:00。 */
     record SupVirtualWarehouseRequest(
             String line1, String line2, String city, String state, String postalCode, String timezone) {}
 

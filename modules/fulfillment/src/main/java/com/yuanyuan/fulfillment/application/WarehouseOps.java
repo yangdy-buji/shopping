@@ -44,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 仓库作业：每日交接单（履约“每日交接”）与合并打印面单。
  * <ul>
- *   <li>交接：当日（洛杉矶业务日）该仓该承运商已出库未交接的包裹挂到交接批次（挂上即视为已出库，不再拦截）；USPS 向渠道申请 ScanForm，
+ *   <li>交接：当日（站点业务日）该仓该承运商已出库未交接的包裹挂到交接批次（挂上即视为已出库，不再拦截）；USPS 向渠道申请 ScanForm，
  *       模拟服务未实现或 UPS 揽收时只生成本地批次（provider_handover_id / document_url 为空）。幂等键 (warehouseId, carrierCode, date)：同日再次生成把新出库的包裹并入同一批次</li>
  *   <li>合并打印：按包裹顺序先放一页拣货单（商品与数量、配送备注），再放该包裹的 4×6 面单；PDF 含收件地址，存 label_print_batch（24 小时后清理），
  *       只经管理后台鉴权下载，不放公开存储（变更 #45）</li>

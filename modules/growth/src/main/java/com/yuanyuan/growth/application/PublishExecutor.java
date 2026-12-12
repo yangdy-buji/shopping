@@ -50,7 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>认领：条件更新为 RUNNING 并写租约（两个线程或实例同时处理同一任务只有一个抢到）；
  *   <li>核对：帖子仍是审核通过时的版本（审核后改过的不发）；开关 growth.publish 与 growth.publish.&lt;平台&gt; 打开（关闭则顺延）；账号启用；
  *       <b>重跑自动检查 {@link PostChecks}</b>（价格、库存、素材授权可能已变，不过即 FAILED）；素材都已转存到公开前缀（转存中顺延，转存失败 FAILED）；
- *   <li>每日上限：锁账号行，按洛杉矶业务日数已占用（执行中占位、处理中、已发出、人工已发），上限 = min(账号 daily_cap, 平台配额的一半)，到上限顺延到下一业务日同一时刻；
+ *   <li>每日上限：锁账号行，按站点业务日数已占用（执行中占位、处理中、已发出、人工已发），上限 = min(账号 daily_cap, 平台配额的一半)，到上限顺延到下一业务日同一时刻；
  *   <li>路由：按身份绑定顺序（主用在前）取该账号已连接、覆盖该平台的提供方；任务已钉住提供方（上次已发出但结果未定）时只用它；
  *   <li>结果：Published → DONE、回写变体外部 id 与链接；Pending → POLLING（之后查状态）；Rejected → FAILED、不重试、发事件 PostPublishFailed；
  *       请求没发出、限流、额度、鉴权、账号未连接 → 换下一家，都不行则退避重试（1 分钟 × 2^n，上限 1 小时，最多 growth.publish.max-attempts 次）；
