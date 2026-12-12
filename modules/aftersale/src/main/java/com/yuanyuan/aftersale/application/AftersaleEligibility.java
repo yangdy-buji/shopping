@@ -147,11 +147,13 @@ class AftersaleEligibility {
                 }
             }
         }
+        boolean noReasonOpen = returnDeadline != null && !policy.nonReturnable() && !now.isAfter(returnDeadline);
         Instant deadline = timing.shipped()
-                ? (returnDeadline != null && !policy.nonReturnable() && !now.isAfter(returnDeadline)
-                        ? returnDeadline
-                        : ReturnPolicyEngine.qualityDeadline(timing, cfg))
+                ? (noReasonOpen ? returnDeadline : ReturnPolicyEngine.qualityDeadline(timing, cfg))
                 : null;
+        String deadlineKind = deadline == null
+                ? null
+                : noReasonOpen ? EligibilityView.DEADLINE_RETURN : EligibilityView.DEADLINE_QUALITY;
         return new EligibilityView(
                 types,
                 options,
@@ -166,7 +168,8 @@ class AftersaleEligibility {
                 gifts,
                 List.of(),
                 null,
-                notAllowed == null ? refundByQuantity(line) : List.of());
+                notAllowed == null ? refundByQuantity(line) : List.of(),
+                deadlineKind);
     }
 
     /** 申请上限：按件预估最多列出的件数（下拉框同此上限）。 */

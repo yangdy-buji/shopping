@@ -67,6 +67,8 @@ public final class ReturnPolicyEngine {
      * @param fastRefundMax 首扫即退金额上限（默认 $100）
      * @param inrAutoMax INR 低风险小额自动处理上限
      * @param labelFeeEstimate 退货面单费估算（判定免退货与申请页展示）
+     * @param minReturnDays 无理由退货天数下限（sys_config aftersale.return-window-min-days；缺省 0 = 不设下限；中国站 site-init 写 7，
+     *     《网络购买商品七日无理由退货暂行办法》，cn-#64）：商品报价快照的天数少于它时按它算
      */
     public record PolicyConfig(
             int defaultReturnDays,
@@ -77,7 +79,46 @@ public final class ReturnPolicyEngine {
             Duration inrWait,
             Money inrAutoMax,
             int inrMaxCount90d,
-            Money labelFeeEstimate) {
+            Money labelFeeEstimate,
+            int minReturnDays) {
+
+        /** 不设天数下限（cn-#64 之前的构造器，保留）。 */
+        public PolicyConfig(
+                int defaultReturnDays,
+                int qualityDays,
+                boolean holidayExtension,
+                Money returnlessThreshold,
+                Money fastRefundMax,
+                Duration inrWait,
+                Money inrAutoMax,
+                int inrMaxCount90d,
+                Money labelFeeEstimate) {
+            this(
+                    defaultReturnDays,
+                    qualityDays,
+                    holidayExtension,
+                    returnlessThreshold,
+                    fastRefundMax,
+                    inrWait,
+                    inrAutoMax,
+                    inrMaxCount90d,
+                    labelFeeEstimate,
+                    0);
+        }
+
+        public PolicyConfig withMinReturnDays(int days) {
+            return new PolicyConfig(
+                    defaultReturnDays,
+                    qualityDays,
+                    holidayExtension,
+                    returnlessThreshold,
+                    fastRefundMax,
+                    inrWait,
+                    inrAutoMax,
+                    inrMaxCount90d,
+                    labelFeeEstimate,
+                    Math.max(0, days));
+        }
 
         public static PolicyConfig defaults() {
             return new PolicyConfig(
@@ -151,7 +192,7 @@ public final class ReturnPolicyEngine {
         if (start == null) {
             return null;
         }
-        int days = p.returnDays() > 0 ? p.returnDays() : cfg.defaultReturnDays();
+        int days = Math.max(p.returnDays() > 0 ? p.returnDays() : cfg.defaultReturnDays(), cfg.minReturnDays());
         Instant deadline =
                 endOfBusinessDay(start.atZone(BUSINESS_ZONE).toLocalDate().plusDays(days));
         if (cfg.holidayExtension() && t.paidAt() != null) {
@@ -307,6 +348,15 @@ public final class ReturnPolicyEngine {
     /** 首扫即退：风险低、不在滥用名单、无风控标记且本单退款总额不超过阈值。 */
     public static boolean fastRefund(BuyerRisk risk, Money refundTotal, String riskFlag, PolicyConfig cfg) {
         return risk.low() && riskFlag == null && !refundTotal.greaterThan(cfg.fastRefundMax());
+    }
+
+    /**
+     * 首扫即退，且没有买家选择“随包裹退回”而还没验收的赠品（cn-#64）：首扫时还不知道赠品有没有寄回，先退就扣不回赠品价值，
+     * 这种单等到仓验收后再退（买家选“保留赠品”的，扣款额在退款里已确定，不受影响）。
+     */
+    public static boolean fastRefund(
+            BuyerRisk risk, Money refundTotal, String riskFlag, PolicyConfig cfg, boolean returnGiftPending) {
+        return !returnGiftPending && fastRefund(risk, refundTotal, riskFlag, cfg);
     }
 
     /** INR 开放时刻：已签收为签收后 48 小时；未签收为承诺送达上限（缺失时按发货后 14 天）。 */

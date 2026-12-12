@@ -210,6 +210,8 @@ shop:
       # 售后与确认收货（§5.11 第 2、3 条，C4-1a，cn-#40）：七天无理由（自签收起算）、不按美国节假日顺延；签收后 10 天自动确认收货。
       # site-init 每次运行都会写回这些值；运营要改先改这里（或部署环境变量）再跑 site-init
       "[aftersale.return-window-days]": ${SITE_RETURN_WINDOW_DAYS:7}
+      # 无理由退货天数下限（cn-#64）：商品报价写的天数少于 7 天时也按 7 天算截止（法定下限，不随部署环境改）
+      "[aftersale.return-window-min-days]": "7"
       "[aftersale.holiday-extension]": "false"
       "[trade.auto-complete.after-delivered]": ${SITE_AUTO_CONFIRM_AFTER_DELIVERED:P10D}
     # 金额阈值的人民币初始值（全局 review 决定 1，变更 iteration-5 #820，用户 2026-12-07 确认）：只在参数没被改过时写入，

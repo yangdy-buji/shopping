@@ -263,8 +263,10 @@ class ReturnService {
             return;
         }
         if (!reused) {
-            // 退货件寄件人是买家：取原订单收货人手机号后四位（顺丰查轨迹要，cn-#49）
-            channel.subscribeTracking(s.provider(), carrier, tracking, s.trackingPhoneLast4(p.orderNo, p.warehouseId));
+            // 退货件寄件人是买家：取原订单收货人手机号后四位（顺丰查轨迹要，cn-#49）。没有预付面单时包裹 order_no 是售后单号（#53），
+            // 按命令带来的原子单号取（cn-#64；否则顺丰自寄件订阅不上，首扫即退永远不触发）
+            String phoneOrder = label == null && cmd.orderNo() != null ? cmd.orderNo() : p.orderNo;
+            channel.subscribeTracking(s.provider(), carrier, tracking, s.trackingPhoneLast4(phoneOrder, p.warehouseId));
         }
     }
 

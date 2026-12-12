@@ -383,6 +383,30 @@ class ReturnPolicyEngineTest {
     }
 
     @Test
+    void fastRefundWaitsForGiftsTheBuyerSendsBack() {
+        // cn-#64：选了“退回赠品”的，首扫就退会在赠品没寄回时少扣钱（验收发现时退款已发出）；等到仓验收后再退
+        assertThat(ReturnPolicyEngine.fastRefund(BuyerRisk.LOW, Money.usd("10"), null, CFG, false))
+                .isTrue();
+        assertThat(ReturnPolicyEngine.fastRefund(BuyerRisk.LOW, Money.usd("10"), null, CFG, true))
+                .isFalse();
+    }
+
+    @Test
+    void minimumReturnDaysFloorsShorterOfferWindows() {
+        // 中国站七天无理由（cn-#64）：商品报价写的天数少于站点下限时按下限；签收当天不计，北京时间第 7 天 23:59:59.999 截止
+        PolicySnapshot p3 = new PolicySnapshot(3, false, false, "v1");
+        LineTiming t = new LineTiming(SIGNED.minus(Duration.ofDays(2)), SIGNED.minus(Duration.ofDays(1)), SIGNED, null);
+        PolicyConfig floor7 = CFG.withMinReturnDays(7);
+        Instant d3 = ReturnPolicyEngine.returnDeadline(p3, t, CFG);
+        Instant d7 = ReturnPolicyEngine.returnDeadline(p3, t, floor7);
+        assertThat(Duration.between(d3, d7)).isEqualTo(Duration.ofDays(4));
+        // 下限不缩短更长的窗口，也不把“不可无理由退货”变成可退（截止仍按快照算，资格判定另看 nonReturnable）
+        assertThat(ReturnPolicyEngine.returnDeadline(P30, t, floor7))
+                .isEqualTo(ReturnPolicyEngine.returnDeadline(P30, t, CFG));
+        assertThat(CFG.minReturnDays()).isZero();
+    }
+
+    @Test
     void inrOpensAfter48HoursOrPromisedDelivery() {
         assertThat(ReturnPolicyEngine.inrOpensAt(DELIVERED, null, CFG)).isEqualTo(SIGNED.plus(Duration.ofHours(48)));
         LineTiming inTransit = new LineTiming(PAID, PAID, null, null);

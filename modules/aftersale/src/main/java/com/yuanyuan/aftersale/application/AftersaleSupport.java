@@ -186,7 +186,8 @@ class AftersaleSupport {
                 config.getDuration("aftersale.inr-wait", d.inrWait()),
                 configMoney("aftersale.inr-auto-max", d.inrAutoMax()),
                 config.getInt("aftersale.inr-max-count-90d", d.inrMaxCount90d()),
-                configMoney("aftersale.return-label-fee-estimate", d.labelFeeEstimate()));
+                configMoney("aftersale.return-label-fee-estimate", d.labelFeeEstimate()),
+                config.getInt("aftersale.return-window-min-days", d.minReturnDays()));
     }
 
     Money configMoney(String key, Money def) {

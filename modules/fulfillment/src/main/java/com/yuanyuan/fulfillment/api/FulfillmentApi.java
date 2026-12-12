@@ -521,10 +521,18 @@ public interface FulfillmentApi {
      *
      * @param bizCode 原子单业务身份（售后单上的 biz_code），写入退货包裹 package.biz_code，退货件事件从包裹取值；
      *     缺失为空串（平台 SPI A9，platform-spi #72）
+     * @param orderNo 售后单的原子单号（可空，cn-#64）：没有预付面单的自寄件按它取原订单收货人手机号后四位订阅轨迹（顺丰要求），
+     *     不改变包裹 order_no 记售后单号的约定（变更 #53）
      */
-    record TrackReturnCommand(String aftersaleNo, String carrierCode, String trackingNo, String bizCode) {
+    record TrackReturnCommand(
+            String aftersaleNo, String carrierCode, String trackingNo, String bizCode, String orderNo) {
         public TrackReturnCommand {
             bizCode = bizCode == null ? "" : bizCode;
+        }
+
+        /** 不带原子单号（cn-#64 之前的构造器，保留）。 */
+        public TrackReturnCommand(String aftersaleNo, String carrierCode, String trackingNo, String bizCode) {
+            this(aftersaleNo, carrierCode, trackingNo, bizCode, null);
         }
     }
 

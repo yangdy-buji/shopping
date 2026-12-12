@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import { MoneyText } from "@/components/trade/parts";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
-import { UploadError, aftersaleApi, refundEstimate, type AfsEligibility } from "@/lib/aftersale";
+import { UploadError, aftersaleApi, giftDeduction, giftHandling, refundEstimate, type AfsEligibility } from "@/lib/aftersale";
+import { SITE_BUSINESS_ZONE } from "@/lib/site";
 import { useTranslations, useLocale } from "next-intl";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { codeText } from "@/i18n/types";
@@ -64,7 +65,16 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
   const reasons = (el.reasons ?? []).filter((r) => r.code);
   const chosen = reasons.find((r) => r.code === reason);
   const needsReturn = type === "RETURN_REFUND";
-  const estimate = refundEstimate(el, type, qty);
+  // 赠品（cn-#64）：按本行剩余件数全部申请时才须处理；退货退款缺省随包裹退回，其他类型与免退货保留并扣款（后端同一规则）
+  const giftLines = qty === remaining ? (el.giftsToReturn ?? []) : [];
+  const giftChoiceOpen = needsReturn && method !== "RETURNLESS";
+  const giftPlan = giftLines.map((g) => ({
+    giftItemId: g.giftItemId ?? "",
+    amount: g.deductIfNotReturned?.amount,
+    handling: giftHandling(type, method, gifts[g.giftItemId ?? ""]),
+  }));
+  const deduction = type === "RESHIP" ? "0.00" : giftDeduction(giftPlan);
+  const estimate = refundEstimate(el, type, qty, deduction);
   // 币种跟后端的预估金额走（换货补发的 0.00 没有对应金额时取任一档的币种）；都没有时 MoneyText 用本站币种
   const estimateCurrency = el.refundByQuantity?.[qty - 1]?.currency ?? el.refundByQuantity?.[0]?.currency ?? el.estimatedLabelFee?.currency;
   const labelFee =
@@ -100,7 +110,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
         orderNo,
         type,
         items: [{ itemId, quantity: String(qty) }],
-        giftChoices: Object.entries(gifts).map(([giftItemId, handling]) => ({ giftItemId, handling })),
+        giftChoices: giftPlan.map(({ giftItemId, handling }) => ({ giftItemId, handling })),
         reasonCode: reason,
         description: description || undefined,
         evidenceFileKeys: files,
@@ -118,7 +128,12 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
     <div className="max-w-xl space-y-5">
       <h1 className="text-2xl font-semibold">{tr("returnOrRefund")}</h1>
       {el.deadline && (
-        <p className="text-sm text-ink-muted">{tr.rich("eligibleUntilDate", { date: formatDate(el.deadline, locale), time: (chunks) => <time dateTime={el.deadline}>{chunks}</time> })}
+        // 截止按站点业务日显示（中国站北京时间当天 23:59 截止）；无理由期已过时说明只能按质量问题申请（cn-#64）
+        <p className="text-sm text-ink-muted">
+          {tr.rich(el.deadlineKind === "QUALITY" ? "qualityEligibleUntilDate" : "eligibleUntilDate", {
+            date: formatDate(el.deadline, locale, { timeZone: SITE_BUSINESS_ZONE }),
+            time: (chunks) => <time dateTime={el.deadline}>{chunks}</time>,
+          })}
         </p>
       )}
       <fieldset className="space-y-2">
@@ -162,7 +177,13 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
           ))}
         </fieldset>
       )}
-      {(el.giftsToReturn ?? []).map((g) => (
+      {!giftChoiceOpen &&
+        giftLines.map((g) => (
+          <p key={g.giftItemId} className="text-sm" data-testid="gift-kept">
+            {tr.rich("giftKeptDeducted", { title: g.title ?? "", moneyText: () => <MoneyText value={g.deductIfNotReturned} /> })}
+          </p>
+        ))}
+      {giftChoiceOpen && giftLines.map((g) => (
         <fieldset key={g.giftItemId} className="space-y-1 text-sm">
           <legend className="font-medium">{tr.rich("freeGiftReturnItWith", { title: g.title ?? "", moneyText: () => <MoneyText value={g.deductIfNotReturned} /> })}
           </legend>
@@ -176,7 +197,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
               <input
                 type="radio"
                 name={`gift-${g.giftItemId}`}
-                checked={gifts[g.giftItemId ?? ""] === v}
+                checked={giftHandling(type, method, gifts[g.giftItemId ?? ""]) === v}
                 onChange={() => setGifts((prev) => ({ ...prev, [g.giftItemId ?? ""]: v }))}
               />
               {label}
@@ -200,6 +221,14 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
             {estimate !== undefined ? <MoneyText value={{ amount: estimate, currency: estimateCurrency }} /> : null}
           </dd>
         </div>
+        {deduction !== "0.00" && (
+          <div className="flex justify-between">
+            <dt>{tr("giftKeptDeduction")}</dt>
+            <dd data-testid="gift-deduction">
+              <MoneyText value={{ amount: deduction, currency: estimateCurrency }} negative />
+            </dd>
+          </div>
+        )}
         {labelFee && (
           <div className="flex justify-between">
             <dt>{tr("returnLabelFee")}</dt>
