@@ -207,6 +207,8 @@ shop:
       "[site.service.hours]": ${SITE_SERVICE_HOURS:}
       # 中国站条款与隐私政策版本（cn-#63）：注册与下单记录的版本号，不沿用美国站页面日期；中文政策正文改动时与 shop.legal.privacy-version 一起改
       "[site.legal.terms-version]": "cn-2026-12-12"
+      # 弃购提醒（cn-#65）：隐私政策承诺目前不做个性化推荐或定向推送，中国站每次部署写关（后台改开会被下次部署覆盖）
+      "[notification.abandoned-cart.enabled]": "false"
       # 买家站字标（C5-2b，cn-#51）：中国站品牌名待用户定，先用站点域名
       "[site.brand.wordmark]": ${SITE_BRAND_WORDMARK:vsshop.cn}
       # 运营主体（C5-2c，cn-#52）：迁移预置的是美国站主体，中国站缺省写空（买家站显示中性说明，不回落美国公司）；主体注册下来后在部署环境里填

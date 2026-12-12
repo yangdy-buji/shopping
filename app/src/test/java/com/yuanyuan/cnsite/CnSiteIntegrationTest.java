@@ -614,6 +614,12 @@ class CnSiteIntegrationTest {
                 .contains("\"minAmountHints\":{}")
                 // 运营主体（C5-2c，cn-#52）：site-init 把迁移预置的美国主体写空
                 .doesNotContain("VoyageSeek");
+        // 弃购提醒中国站写关（cn-#65）
+        assertThat(jdbc.sql(
+                                "SELECT config_value FROM sys_config WHERE config_key = 'notification.abandoned-cart.enabled'")
+                        .query(String.class)
+                        .single())
+                .isEqualTo("false");
 
         // 中文政策页与帮助中心（§5.13，C5-2c，cn-#52）：site-init 把中文正文发布到 CMS，覆盖迁移预置的英文版本；新建电子发票帮助页
         for (String path : List.of("/api/buyer/v1/policies/returns", "/api/buyer/v1/help/articles/invoices")) {
