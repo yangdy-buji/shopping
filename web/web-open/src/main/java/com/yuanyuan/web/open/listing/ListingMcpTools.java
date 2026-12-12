@@ -149,7 +149,19 @@ class ListingMcpTools {
     // ---------------------------------------------------------------- 工具定义
 
     private void register() {
-        add(new Tool(
+        add(searchCategoriesTool());
+        add(getListingSpecTool());
+        add(validateListingTool());
+        add(submitListingTool());
+        add(getListingStatusTool());
+        add(listListingSubmissionsTool());
+        add(withdrawListingTool());
+        add(uploadListingImageTool());
+    }
+
+    /** MCP 工具 search_categories。 */
+    private Tool searchCategoriesTool() {
+        return new Tool(
                 "search_categories",
                 "Search listing categories",
                 "Find leaf categories you can list products in, best matches first (same leaf name ignoring"
@@ -161,8 +173,12 @@ class ListingMcpTools {
                         List.of("query")),
                 true,
                 List.of(),
-                (p, a) -> Map.of("categories", service.categories(text(a, "query", true), integer(a, "limit", 10)))));
-        add(new Tool(
+                (p, a) -> Map.of("categories", service.categories(text(a, "query", true), integer(a, "limit", 10))));
+    }
+
+    /** MCP 工具 get_listing_spec。 */
+    private Tool getListingSpecTool() {
+        return new Tool(
                 "get_listing_spec",
                 "Get the listing spec of a category",
                 "Return the category's Listing Markdown template, example (fictional values), field table, front-matter"
@@ -183,8 +199,12 @@ class ListingMcpTools {
                         return Map.of("notModified", true, "etag", s.etag() == null ? etag : s.etag());
                     }
                     return OpenListingViews.SpecView.of(s);
-                }));
-        add(new Tool(
+                });
+    }
+
+    /** MCP 工具 validate_listing。 */
+    private Tool validateListingTool() {
+        return new Tool(
                 "validate_listing",
                 "Validate a listing (dry run)",
                 "Validate a Listing Markdown document (listing-md/v1) without submitting it. Returns passed and issues"
@@ -193,8 +213,12 @@ class ListingMcpTools {
                 schema(Map.of("markdown", prop("string", "The whole Listing Markdown document")), List.of("markdown")),
                 true,
                 WRITE,
-                (p, a) -> service.validate(p, ClientType.MCP, text(a, "markdown", true))));
-        add(new Tool(
+                (p, a) -> service.validate(p, ClientType.MCP, text(a, "markdown", true)));
+    }
+
+    /** MCP 工具 submit_listing。 */
+    private Tool submitListingTool() {
+        return new Tool(
                 "submit_listing",
                 "Submit a listing",
                 "Submit a Listing Markdown document. Same externalRef + revision with the same content is a retry and"
@@ -210,9 +234,13 @@ class ListingMcpTools {
                         List.of("markdown")),
                 false,
                 WRITE,
-                (p, a) -> service.submit(
-                        p, ClientType.MCP, text(a, "markdown", true), text(a, "idempotencyKey", false))));
-        add(new Tool(
+                (p, a) ->
+                        service.submit(p, ClientType.MCP, text(a, "markdown", true), text(a, "idempotencyKey", false)));
+    }
+
+    /** MCP 工具 get_listing_status。 */
+    private Tool getListingStatusTool() {
+        return new Tool(
                 "get_listing_status",
                 "Get submission status",
                 "Return a submission's status (IN_REVIEW, APPROVED, PUBLISHED, VALIDATION_FAILED, REJECTED, WITHDRAWN,"
@@ -222,8 +250,12 @@ class ListingMcpTools {
                         List.of("submissionNo")),
                 true,
                 READ,
-                (p, a) -> service.get(p, ClientType.MCP, text(a, "submissionNo", true))));
-        add(new Tool(
+                (p, a) -> service.get(p, ClientType.MCP, text(a, "submissionNo", true)));
+    }
+
+    /** MCP 工具 list_listing_submissions。 */
+    private Tool listListingSubmissionsTool() {
+        return new Tool(
                 "list_listing_submissions",
                 "List submissions",
                 "List your submissions, newest first, optionally filtered by externalRef and status.",
@@ -247,16 +279,24 @@ class ListingMcpTools {
                             integer(a, "page", 1),
                             integer(a, "size", 20));
                     return page;
-                }));
-        add(new Tool(
+                });
+    }
+
+    /** MCP 工具 withdraw_listing。 */
+    private Tool withdrawListingTool() {
+        return new Tool(
                 "withdraw_listing",
                 "Withdraw a submission",
                 "Withdraw a submission that is IN_REVIEW. To change a listing in review, submit revision + 1 instead.",
                 schema(Map.of("submissionNo", prop("string", "submissionNo to withdraw")), List.of("submissionNo")),
                 false,
                 WRITE,
-                (p, a) -> service.withdraw(p, ClientType.MCP, text(a, "submissionNo", true), null)));
-        add(new Tool(
+                (p, a) -> service.withdraw(p, ClientType.MCP, text(a, "submissionNo", true), null));
+    }
+
+    /** MCP 工具 upload_listing_image。 */
+    private Tool uploadListingImageTool() {
+        return new Tool(
                 "upload_listing_image",
                 "Get an image upload URL",
                 "Get a presigned URL to upload one product image (JPEG, PNG or WebP, max 10 MB, valid 15 minutes)."
@@ -289,7 +329,7 @@ class ListingMcpTools {
                                     String.valueOf(t.contentLength())));
                     v.put("expiresAt", t.expiresAt());
                     return v;
-                }));
+                });
     }
 
     private void add(Tool t) {
