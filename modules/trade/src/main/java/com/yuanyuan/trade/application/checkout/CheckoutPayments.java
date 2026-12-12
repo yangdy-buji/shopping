@@ -156,6 +156,12 @@ public class CheckoutPayments {
         }
     }
 
+    /**
+     * 下单后立即支付：签发应付令牌；应付为 0 走零元单，未选支付方式返回 PAYMENT_METHOD_REQUIRED，微信支付、支付宝（买家在渠道侧付款）走 payInChannel。
+     * 其余依次发起支付（先记支付单号）、准备支付方式、风控、确认，返回提交结果（成功、处理中、需要买家动作或失败原因）。
+     *
+     * 支付失败不影响已提交的订单：返回 FAILED 与错误码，买家可在支付截止前重新支付；支付失败次数要求人机验证时返回 RISK_CHALLENGE_REQUIRED。
+     */
     private SubmitOrderView payWithBizCode(PayRequest req, String bizCode) {
         PayableToken token = issue(req.parentOrderNo(), req.userId(), req.amount(), req.payDeadline());
         // 零元单：应付以服务端金额为准，为 0 时不走支付渠道（忽略前端带来的支付方式），内部记“无需支付”后直接进入待发货（变更 iteration-5 #781）

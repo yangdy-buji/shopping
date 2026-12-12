@@ -101,6 +101,12 @@ class NoticeService implements ReportNoticeApi {
 
     // ---------------------------------------------------------------- 受理
 
+    /**
+     * 提交举报或侵权通知（按提交人与 requestId 幂等，重放返回原工单）：校验类型、商品数上限与各字段长度，按类型检查法定要素（缺的报
+     * cs.noticeElementMissing 并列出全部缺项）。侵权通知建 IP_NOTICE 工单（P2，提交人为权利人），其余建 REPORT 工单（违禁品 P2，其余 P3）。
+     *
+     * 新建时记通知详情与联系人（邮箱等只存联系人表），侵权通知加法务保全；非登录买家提交且留了邮箱的发受理回执。
+     */
     @Override
     @Transactional
     public ReportResult submit(SubmitReportCommand cmd) {
@@ -348,6 +354,11 @@ class NoticeService implements ReportNoticeApi {
         notifyRequester(c, "CS_NOTICE_TAKEN_DOWN", Map.of("takenDownOn", DATE.format(now)));
     }
 
+    /**
+     * 登记反通知（坐席代录，须在允许反通知的阶段）：校验法定要素（缺的报 cs.noticeElementMissing 并列出全部缺项），通知进入等待期，
+     * 恢复日 = 现在加若干工作日（运行参数 cs.counter-notice.wait-business-days，限定在允许范围内）。反通知内容存通知行，联系方式加密另存；时间线写一条
+     * 双方可见的说明并通知原通知人。
+     */
     void counterNotice(String caseNo, CounterNoticeInput in, long operatorId) {
         CaseRow c = cases.require(caseNo);
         NoticeRow n = require(c);

@@ -97,6 +97,14 @@ class AnalysisReporter {
         this.tx = tx;
     }
 
+    /**
+     * 为业务日排名前 selection.report.top-n 的候选生成 AI 分析报告，其余标 NOT_REQUESTED；
+     * 开关 selection.ai-report 关闭或候选不存在标 NOT_GENERATED。
+     * selection.report.reuse-days 天内已有成功报告时复用（REUSED），否则调 STANDARD 档提示词 selection-analysis（检索次数上限
+     * selection.report.max-searches），
+     * 写一条 sel_ai_run，调用失败或输出不是合法 JSON 标 NOT_GENERATED。
+     * 报告经双重校验后把结果写回 sel_ai_run.verification，只用已核实的竞品价格重算竞争维；最后在一个事务里回写 sel_score 的分数与报告状态，并按新总分重排名次。
+     */
     Counts report(LocalDate bizDate, CategoryIndex categories, PipelineSettings s, LocalDateTime now) {
         List<ScoreRow> scores = repo.scoresOf(bizDate);
         int topN = s.reportTopN();
@@ -199,6 +207,10 @@ class AnalysisReporter {
 
     // ---------------------------------------------------------------- 提示变量（只放内部数字、州与邮编前 3 位）
 
+    /**
+     * 组装分析报告提示词的变量：主题名、候选标题、类目路径（未映射为 (unmapped)）、货源成本、运费、到手成本、建议价、毛利额与毛利率（百分比一位小数），
+     * cost_detail 里的库存与送达天数、参考州与邮编前 3 位、各维度分数，以及当天该主题信号里最多 8 条 https 证据（来源|标题|链接）。
+     */
     Map<String, String> variables(
             CandidateRow c,
             TopicRow topic,

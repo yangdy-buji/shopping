@@ -414,6 +414,11 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
 
     // ---------------- 迭代 2：运费模板 ----------------
 
+    /**
+     * 新建或修改运费模板（含全部规则，修改时整组替换）：新建时卖家该配送方还没有缺省模板的自动设为缺省；修改要求模板启用中并带 version
+     * （条件更新，冲突报 FUL_FREIGHT_TEMPLATE_CONFLICT），缺省模板不能直接取消缺省或改配送方，须先把另一个设为缺省。
+     * 设为缺省时清掉同卖家同配送方的其他缺省。返回模板 id。
+     */
     @Override
     @Transactional
     public long saveFreightTemplate(FreightTemplateDto t) {
@@ -550,6 +555,10 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
         return t;
     }
 
+    /**
+     * 校验运费模板：名称、计费方式、至少一条规则；每条规则的服务等级、地区类型（ALL、美国州两位字母、中国省级区划码前两位），
+     * 可配送的规则首重（件）为正（固定运费可为 0）、费用非负且不超过上限、有续费时须有续重单位；每个服务等级恰好一条 ALL 规则兜底。
+     */
     static void validate(FreightTemplateDto t, DeliveryBy deliveryBy) {
         if (t.name() == null || t.name().isBlank() || t.name().trim().length() > 64) {
             throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "nameRequired"));

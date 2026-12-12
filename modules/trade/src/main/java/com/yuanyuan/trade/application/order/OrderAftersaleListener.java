@@ -104,6 +104,11 @@ class OrderAftersaleListener {
         syncOrderSummary(e.orderNo(), now);
     }
 
+    /**
+     * 售后退款到账（按事件 id 去重）：锁子单，把各行的退款拆分（件数记在 ITEM_PRICE 行）与运费拆分写入退款账本（重复退款单直接返回），
+     * 再累加行已退金额与件数（超过实付或件数即失败回滚）、刷新行与子单的售后汇总。虚拟子单按权益状态结算；全部退完的子单关单并发
+     * OrderClosed（实付 0 的按件判断）。最后恢复因丢件、退回发件人暂停的自动完成，并发 OrderRefundRecorded。
+     */
     @ApplicationModuleListener
     void on(AftersaleRefunded e) {
         if (!guard.firstTime(e.eventId(), "trade.aftersaleRefunded")) {

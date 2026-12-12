@@ -92,6 +92,10 @@ class ReconcileService implements ReconcileAdminApi {
 
     // ---------------------------------------------------------------- 对账
 
+    /**
+     * 渠道日对账（只对已结束的业务日）：登记批次，拉渠道结算明细，重写该批次明细与未处理差异，逐条与本地流水匹配（单条异常记差异，不中断整批），
+     * 再补“只有本地有”的差异并复核以前的差异，最后记批次已对账。同一渠道同一天可重跑。
+     */
     @Override
     public ReconcileBatchView runReconcile(String provider, LocalDate day) {
         if (provider == null || !PROVIDERS.contains(provider) || day == null || !day.isBefore(today())) {

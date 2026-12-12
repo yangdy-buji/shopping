@@ -93,6 +93,10 @@ final class ShippingPromoStage {
         return new Outcome(shipping, evals, allocs);
     }
 
+    /**
+     * 为一个卖家选最优的包邮活动：活动覆盖该卖家运费为正、配送方式在活动范围内的分组；参与行（按范围与是否含特价）优惠后的金额达到门槛
+     * 且预算够付这些运费时可用，减免多的优先，相同时优先级高、id 小的优先。都没达门槛时给差额最小的凑单提示（没有参与行的不提示）。
+     */
     private static ShipHit bestFreeShipping(
             Input in,
             List<QuoteLine> lines,

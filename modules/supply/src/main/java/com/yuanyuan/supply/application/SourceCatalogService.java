@@ -194,6 +194,12 @@ class SourceCatalogService implements SourceCatalogApi {
         return s == null ? "" : s.trim();
     }
 
+    /**
+     * 导入供应商商品与变体（一个事务）：外部商品号、标题、变体号为空或超长，或变体成本为空、为负，抛 SUP_INVALID_ARGUMENT；供应商不存在抛 SUP_SUPPLIER_NOT_FOUND。
+     * 商品按 (supplierId, extProductId) 已有的更新内容，否则新建（ACTIVE、选品状态 CANDIDATE）；变体按 extVariantId 同样新建或更新属性。
+     * 新变体记一条 IMPORT 成本历史；已有变体成本变了且条件更新成功才改成本并记成本历史（带变动比例）。
+     * 带图片 URL 时发 SourceProductImported 事件。
+     */
     @Override
     @Transactional
     public SourceProductView importProduct(ImportSourceProductCommand cmd) {

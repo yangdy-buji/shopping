@@ -67,6 +67,10 @@ public class CheckoutServices {
 
     record Views(List<CheckoutServiceOption> options, List<SlotPickerView> pickers) {}
 
+    /**
+     * 结算页的服务选项与预约时段：列出各商品行可加的服务（随附的价格为 0、是否已选、收货地是否覆盖），已选且由服务商上门的服务按收货地
+     * 给出可约时段（带上已占的时段）。没有收货地时不查覆盖、不出时段。
+     */
     Views views(CheckoutSession.Input input, ReceiverSnapshot receiver) {
         List<CheckoutServiceOption> options = new ArrayList<>();
         List<SlotPickerView> pickers = new ArrayList<>();

@@ -95,6 +95,15 @@ class ClaimService implements SupplyClaimApi {
         return view(load(claimNo));
     }
 
+    /**
+     * 把草稿索赔提交给供应商：索赔开关 supply.claims 关闭抛 SUP_CLAIM_DISABLED；已提交（有 extClaimId 且非线下）的重复调用返回当前视图，
+     * 其他非 DRAFT 抛 SUP_CLAIM_STATUS。
+     * 类型只收 REFUND / RESHIP，退款须带正金额；金额超过所选行可索赔上限或供应商给的 maxRefund 抛 SUP_CLAIM_AMOUNT_EXCEEDS，
+     * 供应商不支持索赔抛 SUP_CLAIM_UNSUPPORTED。
+     * 先查 claimOptions 再 createClaim；返回 SUP_CLAIM_UNAVAILABLE 时以 claimNo 为幂等键同号再调一次。
+     * 成功后在事务里条件更新为已提交（影响 0 行抛 SUP_CONCURRENT_UPDATE），关闭 CLAIM_PENDING、CLAIM_DEADLINE 异常；
+     * 供应商返回状态不是 SUBMITTED 的按返回结果推进。
+     */
     @Override
     public ClaimView submit(String claimNo, ClaimSubmitCommand cmd) {
         requireEnabled();

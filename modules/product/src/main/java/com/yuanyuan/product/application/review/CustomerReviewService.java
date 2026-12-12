@@ -89,6 +89,11 @@ class CustomerReviewService implements CustomerReviewApi {
 
     // ---------------------------------------------------------------- 提交 / 更新
 
+    /**
+     * 买家提交或修改主评价（同一买家同一款式只有一条，按资格行校验可评）：星级与正文校验，昵称打码。没有就新建；已有且内容、星级、图片都没变的
+     * 直接返回原状态；否则把旧内容记入修订历史并整条改回待审（按 version 条件更新）。同步图片后走自动审核与发布，资格记为已评，
+     * 按发布状态变化通知汇总与搜索（已发布的改后仍发布也会通知）。
+     */
     @Override
     @Transactional
     public SubmitResult submit(SubmitReviewCommand cmd) {
@@ -184,6 +189,10 @@ class CustomerReviewService implements CustomerReviewApi {
         return new SubmitResult(done.id(), ReviewStatus.valueOf(done.status()), updated);
     }
 
+    /**
+     * 买家追评（每条主评价一次；主评价须存在且未删除、未被拒）：已有未删除的追评时拒绝，删过的追评覆盖重写。追评没有星级，沿用主评价的
+     * 作者与激励标记，进待审后走自动审核与发布；本行与主评价的订单行资格都记为已追评。
+     */
     @Override
     @Transactional
     public SubmitResult followUp(FollowUpCommand cmd) {

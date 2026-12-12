@@ -21,6 +21,11 @@ final class ListingMarkdown {
 
     record Result(String markdown, List<String> droppedAttributes) {}
 
+    /**
+     * 生成一份发品协议文档：frontmatter 写类目与规格 etag、外部引用与修订号、品牌（缺省 Generic）、单个变体（销售属性、重量、包装尺寸）、
+     * 目标类目有的属性（类型不对或类目没有的记入 droppedAttributes）、图片（第一张为主图）、固定的实物平台配送报价，publish: false；
+     * 正文写标题、卖点、描述（去掉二级标题）、包装清单与来源说明。
+     */
     static Result render(TransferDocument d, ListingSpec spec, String ref, int revision, List<BigDecimal> dims) {
         Map<String, String> attrTypes = ProductTransferService.fieldTypes(spec, "attributes.");
         Map<String, String> variantTypes = ProductTransferService.fieldTypes(spec, "variants[].variantAttrs.");

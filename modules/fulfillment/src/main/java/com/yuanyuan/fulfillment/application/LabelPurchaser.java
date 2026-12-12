@@ -69,6 +69,11 @@ class LabelPurchaser {
         }
     }
 
+    /**
+     * 买面单（失败不抛异常，返回失败原因）：估算包裹尺寸重量，按配送规则（方向、重量、尺寸、地址类型、危险品）匹配候选服务；
+     * 货值达到签收阈值的要签收，超过保价阈值的按包裹货值保价（阈值见运行参数 fulfillment.signature-threshold / insurance-threshold）。
+     * 物流提供方能询价的先询价，按规则选价后买对应的价；不能询价的直接按候选服务下单。渠道拒绝按拒绝原因归类，其余渠道错误记 PROVIDER_ERROR。
+     */
     Outcome buy(Request r) {
         ParcelEstimator.Result est = ParcelEstimator.estimate(
                 r.lines(), s.presets(r.sellerId()), r.packagingOverride(), r.weightOverrideOz());

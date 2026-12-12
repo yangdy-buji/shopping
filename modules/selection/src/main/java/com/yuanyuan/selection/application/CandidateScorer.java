@@ -103,6 +103,11 @@ class CandidateScorer {
         this.tx = tx;
     }
 
+    /**
+     * 对业务日的全部候选按主题分组：逐个取货源事实，每个主题做一次品牌初筛，再逐个测算与硬过滤（见 measure）。
+     * 通过的按 selection.score.weights 打分（有供应商历史的补上供应维 v2），总分倒序、同分按候选 id 排名；主题已不存在的候选跳过。
+     * 在一个事务里先删当天 sel_score 再逐条写入（重跑可重复）；返回候选数、未通过数（含 UNPRICED）与打分数。
+     */
     Counts scoreDay(LocalDate bizDate, CategoryIndex categories, PipelineSettings s, LocalDateTime now) {
         List<CandidateRow> all = repo.candidatesOf(bizDate);
         List<String> brandWords = brandWords();
@@ -328,6 +333,12 @@ class CandidateScorer {
             Optional<Integer> fastestQualifyingDays,
             String error) {}
 
+    /**
+     * 经 SourceQuoteApi 取一个候选的货源详情、各变体库存，并按传入的目的地试算首选变体的运费。
+     * 首选变体 = 库存达到 limits.minStock（selection.stock.min）的最低价变体，都不达标取最低价，同价按外部变体 id；库存查询失败时库存记为未知。
+     * 运费方式按价格、时效、编码排序，取时效不超过 selection.delivery.max-days 的最便宜一个，没有就取最便宜的；试算失败只记日志。
+     * 取不到货源详情时记其错误码，没有变体时记 NO_VARIANT。
+     */
     Detail detail(CandidateRow c, HardFilters.Limits limits, QuoteDestination dest) {
         SourceProductDetail p;
         try {
@@ -409,6 +420,11 @@ class CandidateScorer {
         }
     }
 
+    /**
+     * 一个主题的品牌 / IP 初筛：把各候选标题（优先货源标题，空标题跳过）编号拼成一份，用 LIGHT 档提示词 selection-brand-screen。
+     * 按主题、输入哈希与业务日复用 sel_ai_run 里已有的输出；没有才调模型并写一条 sel_ai_run（失败也记，输出为空）。
+     * 输出映射为各候选的 NONE / POSSIBLE / LIKELY（其他值为 UNCHECKED），同一候选多条取枚举序靠后的；没有输出或解析失败返回空表。
+     */
     Map<Long, BrandRisk> brandScreen(
             TopicRow topic, List<CandidateRow> rows, Map<Long, Detail> details, LocalDate bizDate, LocalDateTime now) {
         StringBuilder titles = new StringBuilder();
@@ -486,6 +502,12 @@ class CandidateScorer {
 
     // ---------------------------------------------------------------- 测算与过滤
 
+    /**
+     * 对一个候选做测算与硬过滤，结果写回 sel_candidate（变体、成本、建议价、毛利、cost_detail、filter_result 与状态）。
+     * 货源详情或首选变体取不到时记 SOURCE_UNAVAILABLE、状态 UNPRICED；否则按 LandedCost 算到手成本、建议价与毛利，
+     * 连同类目、品牌词命中、品牌初筛风险、库存、达标时效、重量尺寸交给 HardFilters.check，命中为 FILTERED，通过为 PASSED。
+     * 只有 PASSED 返回打分输入，是否在关注类目按 selection.focus-category-ids（为空视为全部在内）。
+     */
     Measured measure(
             CandidateRow c,
             TopicRow topic,

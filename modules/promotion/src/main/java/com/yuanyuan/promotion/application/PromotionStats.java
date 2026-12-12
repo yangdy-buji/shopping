@@ -52,6 +52,10 @@ class PromotionStats {
         this.usages = usages;
     }
 
+    /**
+     * 营销效果统计（按活动、券模板或优惠码，可限卖家与站点业务日区间）：汇总已使用与已退回的使用记录的优惠额、已退额、订单数与退款率，
+     * 不含赔付券。券模板另给发放数、已用张数与预算已用，优惠码给核销数与预算已用；未知类型报参数错误。
+     */
     public PromotionStatsView stats(StatsQuery q) {
         Money zero = Money.zero(SiteContext.currency());
         QueryWrapper<PromotionUsageRow> w = new QueryWrapper<PromotionUsageRow>()

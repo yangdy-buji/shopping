@@ -382,6 +382,11 @@ public final class ConsistencyRules {
     public record Durations(
             Duration afterDelivered, Duration promiseBuffer, Duration noPromise, Duration sellerShipGrace) {}
 
+    /**
+     * 对一张子单按钱货互锁禁止组合逐条判定，返回命中的组合编号（1–14 见类注释，15–17 为服务子单的工单与退款联动）。
+     * 自动完成（排除 OPS 与中国站 BUYER_CONFIRMED）才判 5、6，虚拟子单的完成方式不判 5；13、14 只对虚拟子单。
+     * 时长参数由调用方传入（签收后、承诺缓冲、无承诺、商家发货宽限）；11 用 now 判定待发货是否超期。
+     */
     public static List<Integer> check(Facts f, Durations d, Instant now) {
         List<Integer> hits = new ArrayList<>();
         List<DeliveryFact> ds = f.deliveries() == null ? List.of() : f.deliveries();

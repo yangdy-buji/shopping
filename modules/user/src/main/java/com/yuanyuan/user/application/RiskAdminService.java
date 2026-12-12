@@ -77,6 +77,10 @@ class RiskAdminService implements RiskAdminApi {
 
     // ---------- 黑名单 ----------
 
+    /**
+     * 加入风控黑名单（手工）：值按类型规范化后以 HMAC 哈希存储，只留打码的展示值；理由必填（≤255），到期时间须在未来。先 INSERT IGNORE 建行
+     * （避免对不存在的行加间隙锁）；已在名单且仍有效的直接返回（幂等），已移除或已过期的按 version 条件重新启用。记审计并返回名单行 id。
+     */
     @Override
     @Transactional
     public Long addBlock(AddBlockCommand cmd) {

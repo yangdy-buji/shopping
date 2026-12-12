@@ -45,6 +45,10 @@ class CsTodoCounts implements TodoCountApi {
         return TYPES;
     }
 
+    /**
+     * 客服待办计数（types 为空时取全部，未知类型不返回）：未分派工单、2 小时内到响应或解决时限的工单（解决时限暂停的不算）、已升级工单、
+     * 待审批赔付、待判定投诉、待审核的通知、等待期已到可恢复的通知。不按卖家过滤。
+     */
     @Override
     public Map<String, Long> countTodo(TodoScope scope, Long sellerId, List<String> types) {
         Map<String, Long> out = new LinkedHashMap<>();

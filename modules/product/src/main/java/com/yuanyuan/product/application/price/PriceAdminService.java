@@ -162,6 +162,10 @@ class PriceAdminService implements PriceAdminApi {
                 .notIn("status", PriceStatus.CANCELED.name(), PriceStatus.EXPIRED.name());
     }
 
+    /**
+     * 保存改价护栏（按范围与范围 id 唯一，GLOBAL 的范围 id 为 0）：校验降价、涨价、最低毛利百分比与价格上下限，没有就新建，已有的整行覆盖
+     * （显式写 null 以便清空阈值）。
+     */
     @Override
     @Transactional
     public void saveGuardrail(SaveGuardrailCommand cmd) {
@@ -304,6 +308,10 @@ class PriceAdminService implements PriceAdminApi {
                 now);
     }
 
+    /**
+     * 划线价证据（后台，只读）：区间缺省为截至今天（站点业务日）的 90 天，最长 366 天。返回当前生效的划线价与类型、参考价、
+     * 各条未取消的 MSRP 及核验状态（核验通过的带生效区间），以及区间内每日的成交价、常规价、是否促销、是否在架与销量。
+     */
     @Override
     @Transactional(readOnly = true)
     public StrikeEvidenceView getStrikeEvidence(long offerId, LocalDate from, LocalDate to) {

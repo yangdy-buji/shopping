@@ -23,6 +23,11 @@ final class OfferChecks extends ListingCheck {
         super(context);
     }
 
+    /**
+     * 校验发品文档的 offer 段并规范化（缺 offer 段时记必填并返回 null）：成色（缺省 NEW）、履约类型、配送方式取枚举，保修条款须是本店可用的，
+     * 类目没有默认退货政策时 returnPolicy 必填且天数 1–365，标题后缀不超过 128 字且不含价格或促销词；服务券与数字凭证的履约配置按后台同一套
+     * 规则校验，实物商品丢弃履约配置。问题都记入 issues，返回规范化后的 offer。
+     */
     Offer offer() {
         Offer o = doc.offer();
         if (o == null) {

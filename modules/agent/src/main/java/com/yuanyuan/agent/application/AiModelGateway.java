@@ -97,6 +97,13 @@ class AiModelGateway implements AiCompletionApi {
         this.batches = batches;
     }
 
+    /**
+     * 一次同步 AI 调用：开关关闭抛 AGT_AI_DISABLED；校验技能档位与公开变量，模型按档位取 agent.ai.model.light / standard。
+     * 个人信息守卫命中记审计 PII_BLOCKED 并抛 AGT_PII_IN_PROMPT；按输入字符与服务端工具次数预估花费，
+     * 超预算记 BUDGET_EXHAUSTED 并抛 AGT_AI_BUDGET_EXHAUSTED。
+     * 业务身份绑定 Octopus 时经 AiChannelApi 调用，否则经 SPI 调接入包；提供方出错记 FAILED 并抛 AGT_AI_UNAVAILABLE。
+     * 成功后按实际模型与用量计价、累加角色预算、判定输出并写审计 agt_ai_call，返回结果、花费与引用。
+     */
     @Override
     public AiCallResult complete(AiCallCommand cmd) {
         requireEnabled();

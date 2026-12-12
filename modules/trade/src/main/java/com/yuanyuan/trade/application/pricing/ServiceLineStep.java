@@ -53,6 +53,11 @@ public class ServiceLineStep implements PriceStep {
         return mode != PricingMode.DISPLAY;
     }
 
+    /**
+     * 服务行：为每个商品行加上随附（INCLUDED）与买家勾选的服务，作为 SERVICE 行（数量同主行）。服务已不属于该 offer、服务 offer 不在售、
+     * 主商品由商家配送或不是实物时提示 SERVICE_NOT_AVAILABLE（提交时拦截）；收货地不在服务覆盖范围也提示。由服务商上门的服务记入
+     * providerDelivery，完整计价时还没选时段的提示 SLOT_REQUIRED。
+     */
     @Override
     public void apply(PriceContext ctx) {
         TradePriceContext t = TradePriceContext.trade(ctx);

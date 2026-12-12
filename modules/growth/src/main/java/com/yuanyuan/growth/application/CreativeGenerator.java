@@ -84,6 +84,11 @@ class CreativeGenerator {
         this.settings = settings;
     }
 
+    /**
+     * 生成帖子文案：不用 AI 时给空白模板（aiStatus NONE），开关 growth.ai-creative 关闭为 UNAVAILABLE。
+     * 商品与素材编成 P1、A1 等引用，调 STANDARD 档提示词 growth-creative（结构化输出）；调用抛错为 UNAVAILABLE，结果不可用或解析失败为 FALLBACK，都给空白模板。
+     * 解析时按平台匹配变体（找不到按顺序取），图片引用换回素材 id（没有则用第一张候选），按平台规则截字数、标签与图片数；空白模板每个平台带第一张候选素材。
+     */
     Creative generate(
             boolean useAi,
             String topic,

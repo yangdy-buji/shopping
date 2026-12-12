@@ -64,6 +64,12 @@ class ListingImporter {
 
     record Prepared(String slug, ListingContent content, List<MediaItem> media) {}
 
+    /**
+     * 站点导入单个商品：映射与校验不过的记待补；同一批里 ref 或 slug 重复记 DUPLICATE_REF_OR_SLUG。
+     * 按 ref 找不到展示商品就连产品一起新建：slug 已被占用记 SLUG_TAKEN，所选类目没绑定叶子类目记 CATEGORY_NOT_BOUND。
+     * 已有的比内容哈希：一致只补记导入记录；库里被人工改过（与上次导入哈希不同）且未选覆盖记 MANUAL_LISTING，否则沿用库里 slug 更新内容。
+     * 试运行只计数不写库；写库一个商品一个事务并记导入哈希与图片；BizException 记 FAILED，其他异常记 INTERNAL_ERROR。
+     */
     void importProduct(ImportRun run, ImportProduct p, CategoryImporter.CategoryOutcome cat, int sort) {
         String ref = ImportTexts.nz(p.ref()).strip();
         Prepared prep = prepare(run, p, ref);

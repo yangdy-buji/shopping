@@ -140,6 +140,11 @@ class SpecSheetListings {
         run.tradeCreated += prep.products().size();
     }
 
+    /**
+     * 按规格表更新已有展示商品：产品键已属于别的展示商品记 PRODUCT_KEY_ELSEWHERE 并跳过，库里没有的产品键作为新增变体产品。
+     * 内容哈希与库里一致记为未变（补记导入记录）；库里被人工改过（与上次导入哈希不同）且未选覆盖记 MANUAL_LISTING，否则沿用库里 slug 保存新内容。
+     * 非试运行时一个事务里先建缺的变体产品并写贸易信息（人工改过的也照建），试运行只计数；最后核对已有产品的贸易信息。
+     */
     void updateListing(
             SpecSheetRun run,
             SheetListing l,

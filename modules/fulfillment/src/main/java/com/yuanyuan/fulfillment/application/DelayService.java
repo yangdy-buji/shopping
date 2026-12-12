@@ -156,6 +156,11 @@ class DelayService {
                         FulfillmentStore.instant(d.currentShipBy));
     }
 
+    /**
+     * 发一次 FTC 延迟通知（锁发货单；未发货、本轮未发过且已到提前量时才发）：新的应发日取登记的日期或按缺省延迟天数推后，
+     * 按第几次延迟与是否超过承诺判定是否需要买家同意及答复截止；写通知记录，发货单记延迟次数、新的应发日并清空上一次的同意，
+     * 商家配送的同时记逾期。发布 ShipmentDelayed 与带签名链接的 DelayNoticeSent。续发通知晚于原应发日时记告警。
+     */
     private boolean sendNotice(String deliveryNo) {
         DeliveryOrderRow d = s.deliveryForUpdate(deliveryNo);
         Instant now = s.now();

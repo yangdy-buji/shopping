@@ -392,6 +392,11 @@ public class SubmissionService implements ProductSubmissionApi {
         return required && submittedBy != null && submittedBy == reviewerId;
     }
 
+    /**
+     * 审核产品提交（须待审核；开启“须另一人审核”时提交人不能自己通过）。驳回须写备注。通过时按提交类型得到结果产品：修改建议直接应用到目标产品；
+     * 指定合并时绑定到已有的启用产品；否则按提交内容建产品（多变体按 sellerSku 对应）。新产品提交通过后把挂在该提交上的 offer 绑定到对应变体
+     * （没有对应的绑第一个），来自发品协议的同时回写绑定结果。返回结果产品与已绑定的 offer。
+     */
     @Transactional
     public ReviewResult review(ReviewSubmissionCommand cmd) {
         ProductSubmissionRow s = submission(cmd.submissionId());

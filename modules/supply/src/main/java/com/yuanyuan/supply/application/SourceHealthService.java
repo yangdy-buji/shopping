@@ -35,6 +35,12 @@ class SourceHealthService implements SourceHealthApi {
         this.jdbc = jdbc;
     }
 
+    /**
+     * 按 offer 汇总区间 [from, to) 的货源健康度：offer 超 MAX_IDS（200）、区间为空或超 MAX_DAYS（92 天）抛 SUP_INVALID_ARGUMENT。
+     * 可用库存 = 启用绑定的货源库存按 pack_qty 向下取整求和；采购单数只计已受理状态，缺货数计 REJECTED 且 reject_code = OUT_OF_STOCK，另计关联索赔数。
+     * 采购实付 = 行成本 + 实付总额高出行成本的部分按比例分摊；成本变动取首选绑定（启用优先、按 priority）区间内首末成本的变动比例。
+     * 没有任何绑定的 offer 不出现在结果里；只读，不写库。
+     */
     @Override
     public Map<Long, OfferSourceHealth> byOffer(Collection<Long> offerIds, Instant from, Instant to) {
         List<Long> ids = check(offerIds, from, to);

@@ -334,6 +334,13 @@ class CompanyService implements CompanyAdminApi {
         });
     }
 
+    /**
+     * 主管更正联系人邮箱（须在已有事务内调用）：非主管抛 B2B_ACTION_NOT_ALLOWED，新旧邮箱相同按 email 非法；先锁公司再锁联系人并校验版本。
+     * 每个联系人每天（UTC）最多改 EmailChanges.PER_DAY（3）次，超了抛 COMMON_RATE_LIMITED 并给 retryAfterSeconds；
+     * 新邮箱已被占用抛 B2B_EMAIL_TAKEN。
+     * 写邮箱变更记录、更新邮箱哈希与密文、作废该联系人的令牌；公司只有本人时去重键跟着新邮箱重算，并清理过时的资料差异。
+     * 该联系人各商机写 CONTACT 时间线，发 ContactEmailChanged 事件；锁冲突与唯一键冲突转 B2B_CONFLICT。
+     */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void correctEmail(long contactId, int version, String email, B2bViewer viewer) {
