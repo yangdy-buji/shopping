@@ -21,7 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * 帖子指标（平台 SPI 计划 G3 步骤 7）：对 30 天内发出的变体，经发出它的提供方的指标端口取累计曝光、互动、外链点击、保存，按洛杉矶业务日写
+ * 帖子指标（平台 SPI 计划 G3 步骤 7）：对 30 天内发出的变体，经发出它的提供方的指标端口取累计曝光、互动、外链点击、保存，按站点业务日写
  * {@code grw_post_metrics}（同日重拉覆盖）。没有 METRICS 能力的提供方跳过；单条失败不影响其他。
  */
 @Service

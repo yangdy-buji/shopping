@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** 对账差异原因说明的定时扫描（AI1 第二批，platform-spi #583）：worker，洛杉矶每天 05:30（渠道日对账 UTC 03:00 之后），见 {@link OpsScanTriggers#explainReconDiffs}。 开关关闭时什么都不做。 */
+/** 对账差异原因说明的定时扫描（AI1 第二批，platform-spi #583）：worker，每天站点业务日时区 05:30（渠道日对账 UTC 03:00 之后），见 {@link OpsScanTriggers#explainReconDiffs}。 开关关闭时什么都不做。 */
 @Component
 @Profile("worker")
 class ReconExplainScanJob {

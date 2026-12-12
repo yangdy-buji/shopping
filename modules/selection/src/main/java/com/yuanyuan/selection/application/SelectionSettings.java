@@ -65,7 +65,7 @@ public class SelectionSettings {
         return Math.max(0, Math.min(50, config.getInt("selection.verify.max-keywords", 10)));
     }
 
-    /** 今天（业务日，洛杉矶）。 */
+    /** 今天（站点业务日）。 */
     public LocalDate today() {
         return LocalDate.now(clock.withZone(BUSINESS_ZONE));
     }

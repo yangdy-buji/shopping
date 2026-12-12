@@ -42,7 +42,7 @@ public final class LimitCheck {
     public record Plan(Optional<String> violation, List<Reservation> reservations) {}
 
     /**
-     * @param businessDay 洛杉矶业务日
+     * @param businessDay 站点业务日
      */
     public static Plan plan(LimitSpec spec, Map<String, BigDecimal> limits, DryRunResult usage, LocalDate businessDay) {
         Integer dayCount = null;

@@ -33,7 +33,7 @@ public final class VirtualConfig {
 
     public static final int MAX_TOTAL_USES = 1000;
 
-    /** 服务券固定有效期截止日按业务日（America/Los_Angeles）日末。 */
+    /** 服务券固定有效期截止日按站点业务日日末。 */
     public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     private VirtualConfig() {}
@@ -66,7 +66,7 @@ public final class VirtualConfig {
             int maxUsesPerRedemption,
             RefundPolicy refundPolicy) {
 
-        /** 有效期止（购买后 N 天，或固定日期的洛杉矶日末）。 */
+        /** 有效期止（购买后 N 天，或固定日期的站点业务日日末）。 */
         public Instant validToFrom(Instant purchasedAt) {
             if (validTo != null) {
                 return validTo.plusDays(1)

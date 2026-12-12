@@ -103,7 +103,7 @@ class CouponMailListener {
                 v));
     }
 
-    /** 邮件与站内信共用的变量：金额、有效期（洛杉矶日期）、售后单号。 */
+    /** 邮件与站内信共用的变量：金额、有效期（站点业务日日期）、售后单号。 */
     static Map<String, String> variables(CouponIssued e) {
         Map<String, String> v = new LinkedHashMap<>();
         v.put("amount", InboxListener.money(e.faceValue()));

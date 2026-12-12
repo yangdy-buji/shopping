@@ -44,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ol>
  *   <li>开关 {@code agent.daily-digest}（默认关）关闭时什么都不做。
- *   <li>数字（前一洛杉矶业务日）：report {@link OpsDashboardApi#metrics}（GMV、实付、支付单数、买家数、退款、支付成功率、退款率，近 7 日合计）、
+ *   <li>数字（前一站点业务日）：report {@link OpsDashboardApi#metrics}（GMV、实付、支付单数、买家数、退款、支付成功率、退款率，近 7 日合计）、
  *       inventory {@link StockManageApi#listStock}（低于预警阈值的库存行，当前快照）、supply {@link SupplyExceptionApi#list}（未结的供应链异常工单，
  *       当前快照）、本模块收件箱与动作记录（待我处理、当天新进、自动执行、批准后执行、驳回、撤销）。数字由 {@link DigestNumbers} 格式化，不经 AI。
  *   <li>解读：开关 {@code agent.daily-digest.ai} 打开时把上述数字（不含任何个人信息、不含编号）交给 {@link AiCompletionApi}（角色 finance、技能
@@ -156,7 +156,7 @@ public class DailyDigestService {
             boolean interpretation,
             String aiOutcome) {}
 
-    /** 前一洛杉矶业务日。 */
+    /** 前一站点业务日。 */
     public LocalDate previousBusinessDay() {
         return LocalDate.now(clock.withZone(BUSINESS_ZONE)).minusDays(1);
     }

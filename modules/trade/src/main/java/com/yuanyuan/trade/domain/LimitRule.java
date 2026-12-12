@@ -31,7 +31,7 @@ public record LimitRule(
         Instant endAt,
         int priority) {
 
-    /** 业务日按 America/Los_Angeles（总纲 §11）。 */
+    /** 业务日按站点业务日时区（总纲 §11）。 */
     public static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
 
     public String windowKey(Instant now) {

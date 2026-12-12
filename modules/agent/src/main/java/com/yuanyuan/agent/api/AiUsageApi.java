@@ -7,7 +7,7 @@ import java.util.List;
 /** AI 花费的只读查询（后台报表与告警；B2B 步 4 b2b-#36）。 */
 public interface AiUsageApi {
 
-    /** 该角色本业务月（America/Los_Angeles）的花费；没有花费过为 0。 */
+    /** 该角色本业务月（站点业务日时区）的花费；没有花费过为 0。 */
     MonthUsage month(String role);
 
     /**
@@ -28,7 +28,7 @@ public interface AiUsageApi {
             String month, BigDecimal spentUsd, BigDecimal limitUsd, boolean exhausted, String exhaustedScope) {}
 
     /**
-     * @param month 业务月 yyyy-MM（洛杉矶时区）
+     * @param month 业务月 yyyy-MM（站点业务日时区）
      * @param aiEnabled 开关 {@code agent.ai} 是否打开
      * @param spentUsd 本月全部角色合计已用
      * @param budgetUsd 月度总预算

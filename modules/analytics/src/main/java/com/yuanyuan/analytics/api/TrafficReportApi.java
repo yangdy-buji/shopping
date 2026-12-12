@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * 流量分析报表（引流页「来源归因」报表、「交易漏斗分析」看板；评审页 A4：流量指标统一由分析模块提供；平台 SPI 计划 K3）。
- * 日期为业务日（America/Los_Angeles，含两端，最多 366 天）。渠道表读日汇总 {@code ana_daily_channel_stats}（每小时滚动重算当天与前一天）。
+ * 日期为站点业务日（含两端，最多 366 天）。渠道表读日汇总 {@code ana_daily_channel_stats}（每小时滚动重算当天与前一天）。
  */
 public interface TrafficReportApi {
 

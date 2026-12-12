@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
  *   <li>鉴权失败每个来源 IP 每分钟 open.rate.auth-fail-per-ip-per-minute（默认 30）：超过后本分钟内该 IP 不再校验 Key，直接 429（变更 iteration-5 #855）</li>
  *   <li>validate（dryRun）每个商家每分钟 listing.rate.validate-per-minute（默认 60）</li>
  *   <li>submit 每个商家每日 listing.rate.submit-per-day（默认 500）、同一 externalRef 每日 listing.rate.submit-per-ref-per-day（默认 20）；
- *       日窗口按业务日 America/Los_Angeles</li>
+ *       日窗口按站点业务日</li>
  * </ul>
  * 超限抛 OPEN_RATE_LIMITED（429 + Retry-After）。Redis 不可用时放行（记日志），不阻断发品。
  */

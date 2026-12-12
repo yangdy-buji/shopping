@@ -12,8 +12,8 @@ import java.time.ZonedDateTime;
  *
  * <ul>
  *   <li>退避：第 n 次失败后等 1 分钟 × 2^(n−1)，上限 1 小时；平台给了 retry-after 且更长时取它；
- *   <li>每日上限 = min(账号 daily_cap, 平台配额的一半)，按洛杉矶业务日计；
- *   <li>到上限的任务顺延到下一业务日的同一本地时刻（按洛杉矶时区加一天，夏令时切换日不是 24 小时）。
+ *   <li>每日上限 = min(账号 daily_cap, 平台配额的一半)，按站点业务日计；
+ *   <li>到上限的任务顺延到下一业务日的同一本地时刻（按站点业务日时区加一天，夏令时切换日不是 24 小时）。
  * </ul>
  */
 public final class PublishPolicy {
@@ -42,7 +42,7 @@ public final class PublishPolicy {
         return Math.max(0, Math.min(accountCap, platformHalf));
     }
 
-    /** {@code at} 所在洛杉矶业务日的 [开始, 结束)（UTC 时刻）。 */
+    /** {@code at} 所在站点业务日的 [开始, 结束)（UTC 时刻）。 */
     public static Instant[] businessDay(Instant at) {
         LocalDate d = at.atZone(BUSINESS_ZONE).toLocalDate();
         return new Instant[] {

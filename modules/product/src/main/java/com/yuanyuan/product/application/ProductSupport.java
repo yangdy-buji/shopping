@@ -31,7 +31,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 商品模块应用层共用：JSON 列转换、时间（UTC 存储、业务日 America/Los_Angeles）、雪花 id、
+ * 商品模块应用层共用：JSON 列转换、时间（UTC 存储、站点业务日）、雪花 id、
  * 写接口幂等（product_request_log，与业务同事务）、事件发布（ApplicationEventPublisher，事件发布登记与业务同事务落库）。
  */
 @Component

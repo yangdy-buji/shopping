@@ -10,7 +10,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 日汇总 {@code analytics.daily-channel-stats}（worker；平台 SPI 计划 K3 步骤 4）：每小时第 30 分（洛杉矶）先补算已发货子单的毛利，
+ * 日汇总 {@code analytics.daily-channel-stats}（worker；平台 SPI 计划 K3 步骤 4）：每小时第 30 分（站点业务日时区）先补算已发货子单的毛利，
  * 再整日重算前一业务日与当天（00:30 那次即“汇总前一日”，其余为当天滚动），以及毛利有变化的子单的支付日。重算幂等，可手动执行。
  */
 @Component

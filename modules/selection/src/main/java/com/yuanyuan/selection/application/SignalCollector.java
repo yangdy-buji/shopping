@@ -46,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>清理：全部来源保留 {@code selection.signal.retention-days}（90）天，来源条款更短的按来源期限。
  * </ol>
  * <b>每个来源独立 try / catch、独立事务</b>：外部调用在事务外，拿到结果后一个短事务落信号与采集记录；失败写 FAILED 与分类（{@code SpiException.Kind}），
- * 不影响其他来源。窗口：截至当天零点（洛杉矶）的最近 7 天。
+ * 不影响其他来源。窗口：截至当天零点（站点业务日时区）的最近 7 天。
  */
 @Service
 public class SignalCollector {

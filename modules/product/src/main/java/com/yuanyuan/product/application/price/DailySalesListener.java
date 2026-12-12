@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 每日净销量（phase1-closeout A16，iteration-4 #338）：price_daily.units_sold 的来源。
- * OrderPaid 的商品行（GOODS）按付款业务日（America/Los_Angeles）加数量；AftersaleRefunded 的商品行按退款业务日减数量（不低于 0）。
+ * OrderPaid 的商品行（GOODS）按付款所在的站点业务日加数量；AftersaleRefunded 的商品行按退款所在的站点业务日减数量（不低于 0）。
  * 赠品与服务行不计。按 eventId 幂等（ConsumedEventGuard），同一事务写 offer_daily_sales 并回写当天已生成的 price_daily。
  *
  * <p>口径：退款冲减记在退款当天而不是原付款日（事件不带原付款时间；划线价证据看 90 天窗口，跨日偏差可接受）。

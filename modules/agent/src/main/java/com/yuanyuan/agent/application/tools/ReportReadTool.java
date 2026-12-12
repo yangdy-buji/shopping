@@ -12,7 +12,7 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
- * {@code reports.dashboard}：经 report {@link OpsDashboardApi#metrics}（一期自营 sellerId = 1；平台 SPI 计划 N3 步骤 2）：指定业务日（洛杉矶）的
+ * {@code reports.dashboard}：经 report {@link OpsDashboardApi#metrics}（一期自营 sellerId = 1；平台 SPI 计划 N3 步骤 2）：指定业务日（站点业务日时区）的
  * GMV、实付、支付单数、买家数、退款、支付成功率、退款率，近 7 日合计与逐日、类目下钻。数字与后台工作台同一接口同一口径。
  */
 @Component
@@ -26,7 +26,7 @@ class ReportReadTool implements ReadTool<ReportReadTool.Query, ReportReadTool.Ou
         this.dashboard = dashboard;
     }
 
-    /** @param businessDay yyyy-MM-dd（洛杉矶业务日），为空取今天；@param bizCode 业务身份（含子身份），为空不筛选 */
+    /** @param businessDay yyyy-MM-dd（站点业务日），为空取今天；@param bizCode 业务身份（含子身份），为空不筛选 */
     record Query(String businessDay, String bizCode) {}
 
     record Period(

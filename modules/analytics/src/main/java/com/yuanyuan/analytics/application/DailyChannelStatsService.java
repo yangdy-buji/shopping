@@ -46,7 +46,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 流量分析日汇总（平台 SPI 计划 K3 步骤 4，引流页「报表」：汇总每天计算一次，当天按小时滚动）。按业务日（America/Los_Angeles）× 归因模型 ×
+ * 流量分析日汇总（平台 SPI 计划 K3 步骤 4，引流页「报表」：汇总每天计算一次，当天按小时滚动）。按站点业务日 × 归因模型 ×
  * 来源四元组整日重算 ana_daily_channel_stats（先删后插）：
  *
  * <ul>

@@ -23,7 +23,7 @@ public interface LedgerQueryApi {
     /** 截至 asOf（含）的科目余额；accountPrefix 为空表示全部科目，如 "DEFERRED_REVENUE"、"SELLER_PENDING:"。 */
     List<AccountBalanceView> balances(Instant asOf, String accountPrefix);
 
-    /** 按业务日（America/Los_Angeles）汇总分录发生额；借贷不平时抛 SETTLE_LEDGER_UNBALANCED 并告警。 */
+    /** 按站点业务日汇总分录发生额；借贷不平时抛 SETTLE_LEDGER_UNBALANCED 并告警。 */
     List<AccountBalanceView> dailySummary(LocalDate businessDay);
 
     /**

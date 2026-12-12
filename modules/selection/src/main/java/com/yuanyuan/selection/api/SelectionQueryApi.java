@@ -13,7 +13,7 @@ import java.util.Optional;
  */
 public interface SelectionQueryApi {
 
-    /** 今天（洛杉矶业务日）的推荐列表。 */
+    /** 今天（站点业务日）的推荐列表。 */
     List<RecommendationView> today();
 
     /** 某个业务日的推荐列表：通过硬过滤、按名次，最多 sys_config {@code selection.recommend.daily-limit} 个。 */

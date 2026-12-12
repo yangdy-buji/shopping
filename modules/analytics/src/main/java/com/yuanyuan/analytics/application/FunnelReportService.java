@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 后台漏斗卡片（平台 SPI 计划 K3 步骤 5 留给 K2）：开关 {@code analytics.posthog} 打开、接入包声明 FUNNEL_QUERY 时经漏斗端口查询 8 步
- * （{@link FunnelEvents#FUNNEL_STEPS}，业务日 America/Los_Angeles），结果缓存在 Redis {@code ana:funnel:<from>:<to>}（
+ * （{@link FunnelEvents#FUNNEL_STEPS}，站点业务日），结果缓存在 Redis {@code ana:funnel:<from>:<to>}（
  * {@code analytics.posthog.funnel-cache}，默认 1 小时；卡写「每天拉一次」，改短是为了当天数据能看到）。未打开、没有提供方或查询失败时
  * {@code connected = false}（页面显示「未接入」），失败只告警。
  */

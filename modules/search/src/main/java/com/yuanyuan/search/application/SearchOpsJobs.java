@@ -47,7 +47,7 @@ class SearchOpsJobs {
         run(SUGGEST_SYNC, suggest::syncAll);
     }
 
-    /** 每天 03:40（洛杉矶）按近 7 天统计合成热搜词，并清理过期统计。 */
+    /** 每天 03:40（站点业务日时区）按近 7 天统计合成热搜词，并清理过期统计。 */
     @Scheduled(cron = "0 40 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = HOT_TERMS, lockAtMostFor = "PT30M")
     public void hotTerms() {
@@ -65,7 +65,7 @@ class SearchOpsJobs {
         run(SITEMAP_GENERATE, sitemap::generate);
     }
 
-    /** 每天 03:10（洛杉矶）全量校正 sitemap_entry：补漏、移除、清理保留期满的停产款。 */
+    /** 每天 03:10（站点业务日时区）全量校正 sitemap_entry：补漏、移除、清理保留期满的停产款。 */
     @Scheduled(cron = "0 10 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = SITEMAP_RECONCILE, lockAtMostFor = "PT30M")
     public void reconcileSitemap() {
@@ -82,7 +82,7 @@ class SearchOpsJobs {
         run(MERCHANT_FEED_GENERATE, merchantFeed::generate);
     }
 
-    /** 每天 03:25（洛杉矶）校正 merchant_feed_item：补漏在售 offer、删除离线超过 30 天的条目；开关关闭时跳过。 */
+    /** 每天 03:25（站点业务日时区）校正 merchant_feed_item：补漏在售 offer、删除离线超过 30 天的条目；开关关闭时跳过。 */
     @Scheduled(cron = "0 25 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = MERCHANT_FEED_RECONCILE, lockAtMostFor = "PT30M")
     public void reconcileMerchantFeed() {

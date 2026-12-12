@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 钱货互锁禁止组合巡检（专题“交易状态机与钱货一致性”§7）：迭代 3 在交易模块（trade.consistency-check，变更 iteration-3 #106），
- * 迭代 4 随用户决定 #4 迁到报表模块（变更 iteration-4 #23）。扫描前一业务日（America/Los_Angeles）子单、售后单、发货单或退款单有变化的已付款子单，
+ * 迭代 4 随用户决定 #4 迁到报表模块（变更 iteration-4 #23）。扫描前一站点业务日子单、售后单、发货单或退款单有变化的已付款子单，
  * 经只读数据源取五个维度事实交给 {@link ConsistencyRules} 判定，命中写 consistency_diff（同日同组合同单幂等）、错误日志告警，
  * 指标 report.consistency.violations（按组合计数）与 report.consistency.open（未处置数）。单张子单取数失败不影响其他子单。
  */

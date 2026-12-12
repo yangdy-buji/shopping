@@ -13,7 +13,7 @@ import java.util.Locale;
  * @param amount 每次收取的金额
  * @param scope ORDER：一次结算（父单）收一次，落在第一个符合条件的子单；SHIPMENT：每个符合条件的子单各收一次
  * @param minTaxableAmount 门槛：应税商品金额（优惠后）不低于此值才收；ORDER 按父单合计、SHIPMENT 按子单
- * @param effectiveFrom 生效日（含，业务日 America/Los_Angeles），可空
+ * @param effectiveFrom 生效日（含，站点业务日），可空
  * @param effectiveTo 失效日（不含），可空
  */
 public record RegulatoryFeeRule(

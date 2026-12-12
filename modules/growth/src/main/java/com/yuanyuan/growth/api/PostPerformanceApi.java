@@ -11,7 +11,7 @@ import java.util.List;
  *
  * <p>点击、访问、订单、销售额、毛利来自 analytics 的渠道日汇总（{@code TrafficReportApi.channels(level = CONTENT)}），按
  * {@code utm_content = pv_<变体 id 的 base36>} 对回变体（待定 G4-2，utm_content 由 G2 生成、后台不可改）；曝光、互动、平台点击、收藏取
- * {@code grw_post_metrics} 在区间结束日及之前最新一天的累计值；券取渠道券码的兑换与使用次数。日期为洛杉矶业务日（含两端，最多 366 天，同
+ * {@code grw_post_metrics} 在区间结束日及之前最新一天的累计值；券取渠道券码的兑换与使用次数。日期为站点业务日（含两端，最多 366 天，同
  * analytics）。行的范围：区间内发布的变体，以及区间内有带该变体 utm_content 流量的变体。
  */
 public interface PostPerformanceApi {

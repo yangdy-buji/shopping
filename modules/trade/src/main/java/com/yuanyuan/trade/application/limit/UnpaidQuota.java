@@ -14,7 +14,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * 待付款配额（专题“防恶意占库存与限购”§2）：同一买家按账号、标准化地址哈希、设备三个维度分别计数，任一维度达上限（默认 3，sys_config
  * trade.unpaid-quota）即拒绝提交。Redis 键 trade:unpaid:{维度}:{值}：提交成功加 1（事务回滚时扣回），付款或关单时减 1。
- * 计数以 WAIT_PAY 父单为准，残留由校正任务修正（迭代 2 未做校正任务，键带 1 天过期兜底，变更 #85）。
+ * 计数以待付款父单为准：进程中断等留下的残留由 {@link CounterReconciler#reconcileUnpaid()} 修正（worker 任务
+ * trade.unpaid-quota-reconcile，每小时第 17 分，连续两轮观察到同一差异才改）；键另带 1 天过期兜底（变更 #85）。
  */
 @Component
 public class UnpaidQuota {

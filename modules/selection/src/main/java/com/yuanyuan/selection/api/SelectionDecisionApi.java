@@ -31,7 +31,7 @@ public interface SelectionDecisionApi {
     List<String> STEPS =
             List.of("SOURCE_APPROVE", "ASSET_REGISTER", "LISTING_SUBMIT", "REVIEW", "BIND", "PRICE", "ON_SHELF");
 
-    /** 今天（洛杉矶业务日）。 */
+    /** 今天（站点业务日）。 */
     LocalDate today();
 
     /** 开关 selection.enabled 与 selection.listing 都打开（否则决策只能观察 / 驳回）。 */

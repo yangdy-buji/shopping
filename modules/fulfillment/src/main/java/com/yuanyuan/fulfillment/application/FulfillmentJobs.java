@@ -125,7 +125,7 @@ public class FulfillmentJobs {
         heartbeat.success(PICKUP_CHECK);
     }
 
-    /** 合并打印批次清理（label_print_batch.expires_at），洛杉矶 03:53。 */
+    /** 合并打印批次清理（label_print_batch.expires_at），站点业务日时区 03:53。 */
     @Scheduled(cron = "0 53 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = LABEL_BATCH_PURGE, lockAtMostFor = "PT30M")
     public void labelBatchPurge() {
@@ -133,7 +133,7 @@ public class FulfillmentJobs {
         heartbeat.success(LABEL_BATCH_PURGE);
     }
 
-    /** 承运商理赔截止前 7 天提醒（package.claim_deadline_at，idx_claim_deadline；ClaimDeadlineJob，变更 iteration-4 #381），洛杉矶 08:17。 */
+    /** 承运商理赔截止前 7 天提醒（package.claim_deadline_at，idx_claim_deadline；ClaimDeadlineJob，变更 iteration-4 #381），站点业务日时区 08:17。 */
     @Scheduled(cron = "0 17 8 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = CLAIM_DEADLINE, lockAtMostFor = "PT30M")
     public void claimDeadline() {

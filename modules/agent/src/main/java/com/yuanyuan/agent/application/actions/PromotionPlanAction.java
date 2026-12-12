@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 /**
  * {@code promotion.plan} 促销与优惠券方案（平台 SPI 计划 AI1 第三批；AI 自动化页「定价与营销 → 促销与优惠券方案：起始 L0，预算由人定」）：
  * 只出方案、没有写入口——迁移把策略定为 L0，收件箱 SUGGESTION，人看过后自己在营销后台建活动或券。执行与回滚都不改业务数据。
- * 输入：weekOf（洛杉矶业务周一）、headline、rationale、ideas（最多 3 条）、productIds（只能是方案依据里给出的商品）。
+ * 输入：weekOf（站点业务周的周一）、headline、rationale、ideas（最多 3 条）、productIds（只能是方案依据里给出的商品）。
  */
 @Component
 class PromotionPlanAction implements AgentAction<PromotionPlanAction.Input, PromotionPlanAction.Output> {

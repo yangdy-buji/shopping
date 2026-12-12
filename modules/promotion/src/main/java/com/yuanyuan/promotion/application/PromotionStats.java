@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 营销统计（PromotionAdminApi.stats；从 PromotionAdminService 拆出）：按活动 / 券模板 / 优惠码汇总已使用与已返还的占用，
- * 净优惠 = 优惠 − 已退分摊；赔付券成本记为赔付，不进营销统计；日期按 America/Los_Angeles 业务日。
+ * 净优惠 = 优惠 − 已退分摊；赔付券成本记为赔付，不进营销统计；日期按站点业务日。
  */
 @Component
 class PromotionStats {

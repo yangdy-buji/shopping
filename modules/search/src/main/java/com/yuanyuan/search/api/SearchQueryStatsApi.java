@@ -18,7 +18,7 @@ public interface SearchQueryStatsApi {
     List<QueryDayStat> queryStats(LocalDate from, LocalDate to, int limit);
 
     /**
-     * @param bizDate 业务日（America/Los_Angeles）
+     * @param bizDate 站点业务日
      * @param query 归一化后的查询词
      */
     record QueryDayStat(LocalDate bizDate, String query, long searchCount, long zeroResultCount, long clickCount) {}

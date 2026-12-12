@@ -83,12 +83,14 @@ class LogisticsWebhookService implements LogisticsWebhookApi {
         List<String> statuses = new java.util.ArrayList<>();
         String firstEventId = null;
         for (TrackingNotification n : batch.notifications()) {
+            // 供应商没给事件 id 时生成一次性 id：这类推送无法按 id 去重，重推一次就会再进收件箱、再发布一次
             String eventId = n.providerEventId() == null ? "missing-" + ids.nextId() : n.providerEventId();
             if (firstEventId == null) {
                 firstEventId = eventId;
             }
             statuses.add(store(p, n, eventId, payloadEnc));
         }
+        // 整批应答取最“有效”的一单：有一单发布即 PUBLISHED，否则有重复即 DUPLICATE，其余（含空批、测试事件）为 IGNORED
         String status =
                 statuses.contains("PUBLISHED") ? "PUBLISHED" : statuses.contains("DUPLICATE") ? "DUPLICATE" : "IGNORED";
         return new WebhookAck(p.code(), firstEventId, status, batch.ackBody(), batch.ackContentType());

@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
  *   <li>{@link #triageSupplyExceptions}（worker 任务 {@code agent.supply-triage-scan}，每 30 分钟）：未处理、且类型允许 AI 分诊的供应链工单
  *       （{@link SupplyTriageRules}）→ {@code supply-triage} → 重试 / 换源提交 {@code supply.exception.retry} /
  *       {@code supply.exception.switch-source}（L1），转人的不生成动作。工单说明来自供应商返回，掩码后交给模型，提交 {@code taintedInput = true}；
- *   <li>{@link #explainReconDiffs}（worker 任务 {@code agent.recon-explain-scan}，洛杉矶每天 05:30，渠道日对账 UTC 03:00 之后）：待处理（OPEN）的
+ *   <li>{@link #explainReconDiffs}（worker 任务 {@code agent.recon-explain-scan}，每天站点业务日时区 05:30，渠道日对账 UTC 03:00 之后）：待处理（OPEN）的
  *       渠道对账差异 → {@code recon-explain} → 提交 {@code recon.explain}（内部 L2：限额内自动生效，只出说明不调账）。差异的数字都来自支付模块，
  *       不含外部自由文本（{@code taintedInput = false}）；说明里只能出现交给模型的数字。
  * </ul>

@@ -52,7 +52,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       {@code aftersale.logistics-remedy:<包裹号>}；超出单笔上限、买家本月已补救过等由动作校验拒绝（REJECTED，不进收件箱，人在售后页照常处理）；
  *   <li><b>拒付证据</b>：订阅 {@link DisputeOpened} → 取父单下各子单的订单事实（读工具出口同样的脱敏字段）→ {@code dispute-evidence} 写商品描述与抗辩说明，
  *       代码填承运商、运单号与发货日期 → 提交 {@code dispute.evidence.prepare}（L1，只存草稿，提交永远人工）；
- *   <li><b>促销方案</b>：{@link #planPromotion}（worker 任务 {@code agent.promotion-plan}，洛杉矶每周一 07:30）→ 近 14 天按商品订单数前 20 →
+ *   <li><b>促销方案</b>：{@link #planPromotion}（worker 任务 {@code agent.promotion-plan}，每周一站点业务日时区 07:30）→ 近 14 天按商品订单数前 20 →
  *       {@code promotion-plan} → 提交 {@code promotion.plan}（L0 只建议，幂等键 {@code promotion.plan:<业务周一>}）。
  * </ul>
  */

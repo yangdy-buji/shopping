@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.TreeSet;
 
 /**
- * 每日价格快照（price_daily）：业务日按 America/Los_Angeles 自然日（夏令时切换日为 23 或 25 小时）。
+ * 每日价格快照（price_daily）：业务日按站点业务日时区的自然日（夏令时切换日为 23 或 25 小时）。
  * <ul>
  *   <li>effective_price：当日时间加权价，只在有价格的时段内加权，四舍五入到分
  *   <li>regular_price：当日最后一个有价格时段的标准售价

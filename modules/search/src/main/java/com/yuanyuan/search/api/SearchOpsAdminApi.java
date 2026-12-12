@@ -30,7 +30,7 @@ public interface SearchOpsAdminApi {
 
     SuggestTermView saveSuggestTerm(SaveSuggestTermCommand cmd);
 
-    /** @param zeroOnly 只看最终零结果次数大于 0 的词（零结果报表）；区间最长 92 天，按业务日（America/Los_Angeles） */
+    /** @param zeroOnly 只看最终零结果次数大于 0 的词（零结果报表）；区间最长 92 天，按站点业务日 */
     PageResult<QueryStatView> queryReport(LocalDate from, LocalDate to, boolean zeroOnly, PageQuery page);
 
     OpsStatusView status();

@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * 财务报表（通知与统计 §7.1；迭代 4 切片 1，变更 iteration-4 #21）。调用方：web-admin“资金与结算 · 财务报表”（settlement:read）。
- * 期间 [from, to] 为业务日（America/Los_Angeles），含两端，最长 {@link #MAX_DAYS} 天。口径以账本为准，并与订单金额交叉核对（{@link CrossCheck}）。
+ * 期间 [from, to] 为站点业务日，含两端，最长 {@link #MAX_DAYS} 天。口径以账本为准，并与订单金额交叉核对（{@link CrossCheck}）。
  * 取数经报表模块跨模块只读例外（用户决定 #4）：交易金额明细与退款账本、支付退款单、结算凭证与分录。
  */
 public interface FinanceReportApi {

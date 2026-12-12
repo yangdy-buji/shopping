@@ -12,8 +12,8 @@ import org.springframework.stereotype.Component;
  * 复盘的两个定时任务（worker；平台 SPI 计划 X4；登记 JobCatalog.MANUAL_ALLOWED 与专题「超时与定时任务」）：
  *
  * <ul>
- *   <li>{@code selection.review-cards}：每天洛杉矶 06:15，维护货源缺货起点并生成到期的复盘卡片；
- *   <li>{@code selection.hit-rate}：每天洛杉矶 06:45，回填 30 天结果、重算 AI 采纳率与命中率月度汇总、来源可信度。
+ *   <li>{@code selection.review-cards}：每天站点业务日时区 06:15，维护货源缺货起点并生成到期的复盘卡片；
+ *   <li>{@code selection.hit-rate}：每天站点业务日时区 06:45，回填 30 天结果、重算 AI 采纳率与命中率月度汇总、来源可信度。
  * </ul>
  *
  * 开关 {@code selection.enabled} 与 {@code selection.review} 任一关闭即跳过（心跳照写）。逻辑在常驻服务里，集成测试在 web 角色直接调用。
