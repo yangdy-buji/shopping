@@ -139,6 +139,8 @@ describe("售后处理（异常队列）", () => {
     fireEvent.change(within(drawer).getByLabelText("拒绝理由"), { target: { value: "outside policy" } });
     fireEvent.click(within(drawer).getByRole("button", { name: /提\s*交/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/reject"))).toBe(true));
+    // 等拒绝完成（提示出现后才收起面板）：否则机器忙时“收起面板”落在下一步点开协商之后，协商面板被关掉
+    await screen.findByText("已拒绝");
 
     fireEvent.click(await within(drawer).findByRole("button", { name: "留言 / 协商" }));
     fireEvent.change(within(drawer).getByLabelText("留言内容"), { target: { value: "checking" } });
