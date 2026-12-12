@@ -131,6 +131,46 @@ class PostService implements PostDraftApi {
         if (productIds.size() > MAX_PRODUCTS) {
             throw invalid();
         }
+        Map<Platform, Long> targets = targets(cmd);
+        CampaignRow campaign = cmd.campaignId() == null
+                ? null
+                : repo.findCampaign(cmd.campaignId())
+                        .orElseThrow(() -> new BizException(GrowthError.GRW_CAMPAIGN_NOT_FOUND));
+        String campaignCode = campaign == null ? VariantLinks.NO_CAMPAIGN : campaign.code();
+
+        Map<Long, ProductFacts.Fact> fs = facts.load(productIds);
+        List<CreativeGenerator.AssetInput> candidates = candidateAssets(productIds);
+        List<CreativeGenerator.ProductInput> productInputs = productInputs(productIds, fs);
+        List<Platform> platforms = new ArrayList<>(targets.keySet());
+        CreativeGenerator.Creative c = generator.generate(
+                cmd.useAi(),
+                topic,
+                campaign == null ? null : campaign.code(),
+                evidence,
+                productInputs,
+                candidates,
+                platforms);
+
+        String landing = landing(productIds, fs);
+        LocalDateTime now = now();
+        long postId = ids.nextId();
+        try {
+            tx.executeWithoutResult(s -> {
+                insertPost(cmd, postId, campaign, topic, evidence, productIds, source, c, now);
+                for (Platform p : platforms) {
+                    insertVariant(
+                            cmd, postId, p, c.variants().get(p), targets.get(p), landing, campaign, campaignCode, now);
+                }
+            });
+        } catch (DuplicateKeyException e) {
+            return repo.findPostByRequest(cmd.requestId()).map(views::view).orElseThrow(() -> e);
+        }
+        log.info("帖子草稿 {} 已生成（{} 个平台，AI {}）", postId, platforms.size(), c.aiStatus());
+        return get(postId);
+    }
+
+    /** 目标平台与账号（同平台取第一个）：至少一个平台，指定的账号须存在且属于该平台。 */
+    private Map<Platform, Long> targets(CreatePostDraftCommand cmd) {
         Map<Platform, Long> targets = new LinkedHashMap<>();
         if (cmd.targets() != null) {
             for (VariantTarget t : cmd.targets()) {
@@ -151,14 +191,11 @@ class PostService implements PostDraftApi {
                 }
             }
         });
-        CampaignRow campaign = cmd.campaignId() == null
-                ? null
-                : repo.findCampaign(cmd.campaignId())
-                        .orElseThrow(() -> new BizException(GrowthError.GRW_CAMPAIGN_NOT_FOUND));
-        String campaignCode = campaign == null ? VariantLinks.NO_CAMPAIGN : campaign.code();
+        return targets;
+    }
 
-        Map<Long, ProductFacts.Fact> fs = facts.load(productIds);
-        List<CreativeGenerator.AssetInput> candidates = candidateAssets(productIds);
+    /** 生成文案用的商品输入：只含能取到商品事实的。 */
+    private List<CreativeGenerator.ProductInput> productInputs(List<Long> productIds, Map<Long, ProductFacts.Fact> fs) {
         List<CreativeGenerator.ProductInput> productInputs = new ArrayList<>();
         for (Long pid : productIds) {
             ProductFacts.Fact f = fs.get(pid);
@@ -167,102 +204,102 @@ class PostService implements PostDraftApi {
                         pid, f.title(), f.price() == null ? null : f.price().toPlainString()));
             }
         }
-        List<Platform> platforms = new ArrayList<>(targets.keySet());
-        CreativeGenerator.Creative c = generator.generate(
-                cmd.useAi(),
-                topic,
-                campaign == null ? null : campaign.code(),
-                evidence,
-                productInputs,
-                candidates,
-                platforms);
+        return productInputs;
+    }
 
-        String landing = landing(productIds, fs);
-        LocalDateTime now = now();
-        long postId = ids.nextId();
-        try {
-            tx.executeWithoutResult(s -> {
-                repo.insertPost(new PostRow(
-                        postId,
-                        cmd.requestId(),
-                        campaign == null ? null : campaign.id(),
-                        topic,
-                        cmd.trendTopicId(),
-                        evidence,
-                        GrowthJson.write(productIds),
-                        PostStatus.DRAFT.name(),
-                        source,
-                        c.aiStatus(),
-                        c.aiCallId(),
-                        c.title(),
-                        c.body(),
-                        GrowthJson.write(c.sellingPoints()),
-                        c.cta(),
-                        GrowthJson.write(c.hashtags()),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        cmd.operatorId(),
-                        0,
-                        now,
-                        now));
-                for (Platform p : platforms) {
-                    CreativeGenerator.VariantDraft d = c.variants().get(p);
-                    long variantId = ids.nextId();
-                    ShortLinkView link = shortLinks.create(new CreateShortLinkCommand(
-                            landing,
-                            p.utmSource(),
-                            VariantLinks.MEDIUM,
-                            campaignCode,
-                            VariantLinks.utmContent(variantId),
-                            variantId,
-                            campaign == null ? null : campaign.id(),
-                            cmd.operatorId()));
-                    String postLink = VariantLinks.postLink(
-                            p, VariantLinks.withUtm(landing, p, campaignCode, variantId), link.shortUrl());
-                    List<Long> assetIds = d.assetIds();
-                    if (!assetIds.isEmpty()) {
-                        UsableResult u = assets.bindUsage(
-                                AssetApi.REF_POST_VARIANT,
-                                String.valueOf(variantId),
-                                assetIds,
-                                LicenseScope.SOCIAL_ORGANIC);
-                        if (!u.allUsable()) {
-                            assetIds = List.of();
-                        }
-                    }
-                    repo.insertVariant(new VariantRow(
-                            variantId,
-                            postId,
-                            p.name(),
-                            targets.get(p),
-                            d.text(),
-                            GrowthJson.write(d.hashtags()),
-                            GrowthJson.write(assetIds),
-                            d.overlayText(),
-                            postLink,
-                            link.id(),
-                            link.shortUrl(),
-                            VariantLinks.utmContent(variantId),
-                            null,
-                            "AUTO",
-                            "NONE",
-                            GrowthJson.write(checks.contentIssues(variantId, d.text(), "text")),
-                            0,
-                            now,
-                            now));
-                }
-            });
-        } catch (DuplicateKeyException e) {
-            return repo.findPostByRequest(cmd.requestId()).map(views::view).orElseThrow(() -> e);
+    /** 写帖子主行（草稿）。在调用方事务内。 */
+    private void insertPost(
+            CreatePostDraftCommand cmd,
+            long postId,
+            CampaignRow campaign,
+            String topic,
+            String evidence,
+            List<Long> productIds,
+            String source,
+            CreativeGenerator.Creative c,
+            LocalDateTime now) {
+        repo.insertPost(new PostRow(
+                postId,
+                cmd.requestId(),
+                campaign == null ? null : campaign.id(),
+                topic,
+                cmd.trendTopicId(),
+                evidence,
+                GrowthJson.write(productIds),
+                PostStatus.DRAFT.name(),
+                source,
+                c.aiStatus(),
+                c.aiCallId(),
+                c.title(),
+                c.body(),
+                GrowthJson.write(c.sellingPoints()),
+                c.cta(),
+                GrowthJson.write(c.hashtags()),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                cmd.operatorId(),
+                0,
+                now,
+                now));
+    }
+
+    /** 写一个平台的变体：建短链、拼帖文链接、绑定素材用途（有不可用素材时不带图）、记内容检查结果。在调用方事务内。 */
+    private void insertVariant(
+            CreatePostDraftCommand cmd,
+            long postId,
+            Platform p,
+            CreativeGenerator.VariantDraft d,
+            Long accountId,
+            String landing,
+            CampaignRow campaign,
+            String campaignCode,
+            LocalDateTime now) {
+        long variantId = ids.nextId();
+        ShortLinkView link = shortLinks.create(new CreateShortLinkCommand(
+                landing,
+                p.utmSource(),
+                VariantLinks.MEDIUM,
+                campaignCode,
+                VariantLinks.utmContent(variantId),
+                variantId,
+                campaign == null ? null : campaign.id(),
+                cmd.operatorId()));
+        String postLink =
+                VariantLinks.postLink(p, VariantLinks.withUtm(landing, p, campaignCode, variantId), link.shortUrl());
+        List<Long> assetIds = d.assetIds();
+        if (!assetIds.isEmpty()) {
+            UsableResult u = assets.bindUsage(
+                    AssetApi.REF_POST_VARIANT, String.valueOf(variantId), assetIds, LicenseScope.SOCIAL_ORGANIC);
+            if (!u.allUsable()) {
+                assetIds = List.of();
+            }
         }
-        log.info("帖子草稿 {} 已生成（{} 个平台，AI {}）", postId, platforms.size(), c.aiStatus());
-        return get(postId);
+        repo.insertVariant(new VariantRow(
+                variantId,
+                postId,
+                p.name(),
+                accountId,
+                d.text(),
+                GrowthJson.write(d.hashtags()),
+                GrowthJson.write(assetIds),
+                d.overlayText(),
+                postLink,
+                link.id(),
+                link.shortUrl(),
+                VariantLinks.utmContent(variantId),
+                null,
+                "AUTO",
+                "NONE",
+                GrowthJson.write(checks.contentIssues(variantId, d.text(), "text")),
+                0,
+                now,
+                now));
     }
 
     /** 引用商品的社媒可用素材（每个商品最多取 10 张，总数最多 10 张）。 */
