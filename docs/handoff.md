@@ -58,12 +58,12 @@
 | # | 问题 | 建议 |
 |---|---|---|
 | A1 | 拒付证据：记录卡片地址校验（AVS）、安全码校验（CVC）、3DS 结果。**已完成**（2026-12-01，PR #229 变更 5-#805、#230 订单详情跳转 5-#806） | **冻结前补上**。改动小：从 Stripe 的 `card.checks` / `three_d_secure` 和 PayPal 的处理器响应读取，存进支付尝试记录，后台订单与拒付页显示。Shopify、Stripe Dashboard 都把这些放在订单风险信息里，拒付申诉（Visa CE3.0）也要用。先写设计变更，再实现 |
-| A2 | 首批真实 SKU 数量（D1 里写了 10 个和 1+2 个两种口径） | **10 个 Tier A SKU，小批量**：3 个主推、7 个加购或套装件，每款 50–150 件。只有 3 件商品的站点看起来不可信，也凑不出 $79 的套装；主流 DTC 新站首发通常是 10–20 个精选 SKU。预算按 D1 §8 控制在 $3–6k |
-| A3 | T-Mobile 申诉上线前没有结果，怎么办 | **现在就申诉，同时准备 .com 主域名**。`.cc` 这类域名本身信誉偏低，主流品牌站的主域名都是 .com。建议注册一个品牌 .com 作为长期主域名，vsmall.cc 做跳转。12-20 前申诉没解决就用 .com 上线。购买域名需要你操作 |
-| A4 | 政策页写的是 "our own U.S. warehouses"，但计划用 3PL。**政策页已改**（2026-12-01，PR #228，变更 5-#804）；3PL 签约仍待用户 | **签一家 3PL**（ShipMonk / ShipHero 询价），政策页改成 "U.S. fulfillment centers"。FTC 要求描述属实，不宣称自营仓 |
-| A5 | Airwallex 什么时候开户 | **现在申请开户**：审核周期长，开户本身不花钱；对接代码放到阶段 2 |
-| A6 | B2B 站正式上线（步 5）放在零售站之前还是之后；`chat.ai` 什么时候打开 | **零售站上线约 2 周后**再上 B2B 正式站，错开排障。`chat.ai` 跟 B2B 正式上线一起打开，先运行在“只建议、人工确认后发出”的模式两周，再改成自动回答。阿里国际站、Shopify Inbox 的 AI 回复也都是先给建议再放量 |
-| A7 | B2B 的 T/T 收款账户要不要和零售分开 | **分开**：B2B 用单独的银行账户收 T/T，零售卡款进 Stripe / PayPal。这和 D1 的隔离原则一致，大额 T/T 不进卡通道 |
+| A2 | 首批真实 SKU 数量（D1 里写了 10 个和 1+2 个两种口径）。**已决定（2026-12-12）**：用户同意按建议——10 个 Tier A SKU、小批量（3 主推 + 7 加购 / 套装件，每款 50–150 件，预算 $3–6k）；SKU 名单、打样与备证书仍待用户 | **10 个 Tier A SKU，小批量**：3 个主推、7 个加购或套装件，每款 50–150 件。只有 3 件商品的站点看起来不可信，也凑不出 $79 的套装；主流 DTC 新站首发通常是 10–20 个精选 SKU。预算按 D1 §8 控制在 $3–6k |
+| A3 | T-Mobile 申诉上线前没有结果，怎么办。**已决定（2026-12-12）**：T-Mobile 继续申诉，同时用户自己另申请一个品牌 .com 域名（尚未购买，域名名称待用户告知）；12-20 前申诉未解决就用 .com 上线，vsmall.cc 跳转。T-Mobile 申诉仍待用户提交 | **现在就申诉，同时准备 .com 主域名**。`.cc` 这类域名本身信誉偏低，主流品牌站的主域名都是 .com。建议注册一个品牌 .com 作为长期主域名，vsmall.cc 做跳转。12-20 前申诉没解决就用 .com 上线。购买域名需要你操作 |
+| A4 | 政策页写的是 "our own U.S. warehouses"，但计划用 3PL。**政策页已改**（2026-12-01，PR #228，变更 5-#804）；3PL 签约仍待用户。**已决定（2026-12-12）**：用户同意签一家 3PL（ShipMonk / ShipHero 询价），签约仍待用户。风险：一期没有 3PL 的 WMS 适配器，也不支持 3PL 回传出库（见 `docs/design/01-总纲/11-履约与物流.md`、`04-库存与仓储.md`），签约后发货交接方式（后台手工录入或其他）需另定 | **签一家 3PL**（ShipMonk / ShipHero 询价），政策页改成 "U.S. fulfillment centers"。FTC 要求描述属实，不宣称自营仓 |
+| A5 | Airwallex 什么时候开户。**已完成**（2026-12-12）：用户告知 Airwallex 已完成申请与开户，Stripe 基于该账户接入 | **现在申请开户**：审核周期长，开户本身不花钱；对接代码放到阶段 2 |
+| A6 | B2B 站正式上线（步 5）放在零售站之前还是之后；`chat.ai` 什么时候打开。**已决定（2026-12-12）**：用户同意按建议——零售站上线约 2 周后上 B2B 正式站；`chat.ai` 随 B2B 正式上线打开，先“只建议、人工确认后发出”两周再改自动回答 | **零售站上线约 2 周后**再上 B2B 正式站，错开排障。`chat.ai` 跟 B2B 正式上线一起打开，先运行在“只建议、人工确认后发出”的模式两周，再改成自动回答。阿里国际站、Shopify Inbox 的 AI 回复也都是先给建议再放量 |
+| A7 | B2B 的 T/T 收款账户要不要和零售分开。**已决定（2026-12-12）**：用户同意 B2B T/T 用单独银行账户收款，与零售卡款分开；开户仍待用户（B2B 正式上线前） | **分开**：B2B 用单独的银行账户收 T/T，零售卡款进 Stripe / PayPal。这和 D1 的隔离原则一致，大额 T/T 不进卡通道 |
 
 **B. 中国站设计前要定（阶段 2，2027-01）**
 
@@ -102,10 +102,10 @@
    - alphaMountain 回复“站点在建设中，完工后再重新分类”；用户回信**承诺 2027-01-20 前上线并通知**（比计划上线日 01-04 留余量），并请其先改为中性分类。
    - **2026-12-01 alphaMountain 已重新扫描并改为 shopping 类**（合作方系统 24 小时内更新）；12-03 前后查一次 VirusTotal 确认 alphaMountain 不再判可疑。Forcepoint 仍待回复。
    - **上线当天必做**：正式站上线、两个域名从预告页改绑到买家站后，给 Forcepoint 发上线通知请求重新分类（alphaMountain 已改为 shopping，上线时回原线程告知已上线即可，兑现 01-20 前通知的承诺），再查 VirusTotal；最迟 2027-01-20。T-Mobile 申诉仍待用户提交。
-2. **备用 / 主域名**：按 A3 决定是否购买品牌 .com。
+2. **备用 / 主域名**：用户已决定（2026-12-12，A3）另申请一个品牌 .com 作主域名，vsmall.cc 跳转；待用户购买并告知域名。
 3. **中国实体**：公司注册 → `vsshop.cn` 实名 → 境内云 + ICP 备案 → 微信认证（¥300/年）、微信开放平台、微信支付 / 支付宝商户号。
 4. **开发者账号**：Apple Developer（$99/年）、Google Play（$25 一次性）。
-5. **支付**：Stripe 企业验证与正式账号、账单描述符；Stripe Tax 的各州 nexus 登记（财务）；PayPal 沙箱 key（2026-12-03 已到位，dev 已切换）；申请 Airwallex 开户；拒付预警（Ethoca / Verifi / RDR）。按支付通道逐个确认开通方式。
+5. **支付**：Stripe 企业验证与正式账号、账单描述符；Stripe Tax 的各州 nexus 登记（财务）；PayPal 沙箱 key（2026-12-03 已到位，dev 已切换）；~~申请 Airwallex 开户~~（**已完成**，2026-12-12）；拒付预警（Ethoca / Verifi / RDR）。按支付通道逐个确认开通方式。
 6. **履约与商品**：3PL 询价签约；首批 10 个 SKU 打样，备齐证书（GCC / Prop 65 / 食品接触声明等，满足 CPSC 电子报关要求）。
 7. **uxapp 手动验证**：在微信开发者工具里关掉 urlCheck、配置 apiBase，用真机验证；用多端框架打一个 Android 包。步骤写在 uxapp `Docs/buyer-api-integration.md`。
 8. **安全**：在 Roo 界面重置口令（11-29 会话用过口令）；更换 Passport admin 口令（11-27 曾出现在工具输出中）。
@@ -147,7 +147,7 @@
 - **步 1（商品与发布）完成**：PR #165–#169、#173–#179；staging 与预览站验收通过，后台页面在 dev `e79a0f61` 复验通过，记录 [`docs/demos/b2b-step1/README.md`](demos/b2b-step1/README.md)。dev 的开关 `b2b.site-publish` 关着（dev 没配 R2）；staging 打开。
 - **步 2–4（询盘与商机、人工聊天、AI 接待）完成**：PR #182（共用代码）、#184（步 2）、#185（步 3）、#186（步 4）、#187（采购商页、按 IP 的 AI 上限、终审收尾）。dev `5e0729fa` 上最后一轮演示：步 2 16 / 16、步 3 20 / 20、步 4 20 通过 + 1 项跳过（复核拦下在 mock 下触发不了，由自动化用例覆盖）、采购商 12 / 12，浏览器走查 4 种组合 + 后台 0 问题，记录 `docs/demos/b2b-step2|3|4/`。站点分支 `b2b`（预览站已更新，未接后端时自动退回邮件流程）；站点 `master` 未动。开关 `b2b.inquiry`、`b2b.account`、`chat.enabled`、`chat.ai`、`chat.translate` 在 dev、staging 都关着。真实模型评测（`5e0729fa`，用户同意花费，三次约 $0.55）**达标**：回答 55 / 55、复核漏判 0 / 103、误判 1 / 36、总结 12 / 12、翻译 13 / 13，首次未达标的经过见 `docs/demos/b2b-step4/eval.md`。staging 已部署 `5e0729fa`（迁移到 `V202612229509`，启动后 ERROR 0，B2B 与聊天开关全关，`/api/b2b` 未接通）。
 - **没有验证的**：真实模型走 dev / staging 部署环境（只在评测进程里跑过）；预览站 → Function → staging 后端整条链路（要 Tunnel、Pages 预览变量，办法见 `docs/runbook/b2b-api.md`，用本机 `wrangler pages dev` + dev 后端代替验过）；真实发信（SPF / DKIM）；真实 Turnstile 的后端校验（站点侧用公开测试 key 验过）；`deploy-prod.sh --profile b2b` 真实部署；Safari / Firefox / iOS 真机；Word / Excel 原生附件。
-- **步 2–4 请用户确认**：2026-11-26 已按主流做法逐项定稿（b2b-#41）；剩下 `chat.ai` 开启等用户，#15 起订量与定制说明上站、#19 下架自动 301 与后台跳转管理已做（b2b-#42；站点改动只推了预览分支 b2b，推 master 前问用户；商品编辑页两处“不显示在站点”说明待改，见 #42）。
+- **步 2–4 请用户确认**：2026-11-26 已按主流做法逐项定稿（b2b-#41）；剩下 `chat.ai` 开启等用户（2026-12-12 已决定，见上方 A6：随 B2B 正式上线打开，先只建议、人工确认两周），#15 起订量与定制说明上站、#19 下架自动 301 与后台跳转管理已做（b2b-#42；站点改动只推了预览分支 b2b，推 master 前问用户；商品编辑页两处“不显示在站点”说明待改，见 #42）。
 - **步 2–4 需要用户提供**：业务员与主管账号（没有主管时新询盘通知走运营邮箱）、营业时间与时区、发信服务与域名验证、Turnstile 站点、Cloudflare Tunnel 与 Pages 变量、知识库文章审核发布（现在 0 篇已发布，AI 只有商品目录可答）、`chat.ai.blocked-terms` 里的供应商名称。
 - **2026-11-26 跟进**（PR #190）：业务员 Stella（cmo@voyageseekllc.com，B2B 业务员）已在 dev 与 staging 建号，聊天营业时间美东周一至周五 9:00–17:00；初始口令在本机 `~/.config/yuanyuan/stella-{dev,staging}.txt`（0600），首次登录改口令并绑定 TOTP。知识库新增 10 篇（`scripts/b2b/kb_articles.json`、`kb_seed.py`，来源对照 `docs/b2b/kb-sources.md`），dev 已发布全部 19 篇；staging 只有原 9 篇。B2B 发信可选经 xs 的 `EmailNotificationPort`（b2b-#40，Pandora Starter + Nacos，runbook `b2b-api.md` 第 8 节）：dev 实测 RPC 打通，xs 返回 `DOMAIN_NOT_CONFIGURED`——**xs 服务端还没配 voyageseekllc.com 的 Resend 密钥（`RESEND_VOYAGESEEKLLC_KEY`）**，配好前真实邮件发不出；dev 已切回 Mailpit。SAR 已升级（2026-11-26，atlas-mw 分支 `fix/sar-dependency-cves` 8294439：netty 4.1.137、jackson 2.21.7、guava 33.7.2、httpcore5 5.4.3；trivy HIGH+ 42 → 1，剩 nacos-client 3.2.4 内部 shaded 的 guava 33.5.0-android，nacos 3.3.0 也未升级，等上游），本机与 vs 的 `~/.pandora/mw.sar` 已换（旧版备份 `mw.sar.bak.20261126030852`），清单 `deploy/pandora/manifest.sha256` 已更新；**atlas-mw 分支合入 master 待用户**（自动权限不允许我推 master）。xs 实例在 m2 上、用自己的 SAR，同样需要换新 SAR 后重启。生产共用这个 xs 实例（用户 2026-11-26 确认）。Nacos 口令在本地测试中出现过（对话记录与 `~/logs/nacos`、`~/logs/mw`、`~/nacos` 调试残留），建议更换并删除这些目录。
 - **2026-11-26 预发验收**（用户：先在预发跑通全部场景再考虑线上）：staging 经 Cloudflare Tunnel `b2b-api-staging.vsmall.cc` 接到预览站，B2B 步 2–4、采购商、站点发布、浏览器走查（人工与 AI）、后端断开与零售合成流量全部通过，记录 `docs/uat/staging-acceptance-2026-11-26.md`；修了中文 AI 回答误判（#196）。staging 现在开着 `agent.ai`、`chat.ai`、`chat.enabled`、`b2b.inquiry`、`b2b.account`，用真实 Claude API 与 Turnstile 测试 key。官网暂不切到 staging（用户选择），仍是旧站。
