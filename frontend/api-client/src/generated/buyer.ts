@@ -3231,6 +3231,7 @@ export interface components {
             link?: string;
         };
         BindPhoneRequest: {
+            agreementAccepted?: boolean;
             bindToken?: string;
             challengeId?: string;
             challengeToken?: string;
@@ -5158,6 +5159,7 @@ export interface components {
             valueId?: string;
         };
         VerifyOtpRequest: {
+            agreementAccepted?: boolean;
             challengeId: string;
             challengeToken?: string;
             code: string;

@@ -146,6 +146,8 @@ class AuthService implements AuthApi {
         String phone = requirePhone(cmd.phone());
         UserRow u = accounts.findByPhone(phone);
         if (u == null) {
+            // 将新建账号：站点要求的注册同意在消耗验证码之前校验（cn-#63），没勾选的不建账号、验证码仍可再用
+            loginMethods.requireSignUpAgreement(cmd.agreementAccepted());
             String target = OtpService.phoneHash(phone);
             risk.require(
                     new RiskApi.RiskAssessRequest(
@@ -164,12 +166,25 @@ class AuthService implements AuthApi {
         otp.verifySms(cmd.challengeId(), phone, PURPOSE_LOGIN, cmd.code());
         u = accounts.findByPhone(phone);
         if (u == null) {
-            u = accounts.registerByPhone(phone, cmd.termsVersion(), cmd.privacyVersion(), cmd.ip(), cmd.userAgent());
+            loginMethods.requireSignUpAgreement(cmd.agreementAccepted());
+            u = accounts.registerByPhone(
+                    phone,
+                    UserAccounts.SOURCE_SMS,
+                    cmd.termsVersion(),
+                    cmd.privacyVersion(),
+                    cmd.ip(),
+                    cmd.userAgent(),
+                    agreement(cmd.agreementAccepted(), cmd.channel()));
             return new BuyerLoginResult(u.id, UserAccounts.displayName(u), true);
         }
         accounts.ensureCanLogin(u);
         accounts.markLogin(u, false);
         return new BuyerLoginResult(u.id, UserAccounts.displayName(u), false);
+    }
+
+    /** 勾选了注册同意时的证据（cn-#63）；没勾选（站点不要求）为空。 */
+    static UserAccounts.SignUpAgreement agreement(Boolean accepted, String channel) {
+        return Boolean.TRUE.equals(accepted) ? new UserAccounts.SignUpAgreement(true, channel) : null;
     }
 
     private static RiskApi.RiskAssessRequest signUp(String requestId, String email, String ip) {

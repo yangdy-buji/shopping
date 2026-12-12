@@ -57,6 +57,8 @@ class PrivacyAdminController {
 
     record PrivacyHoldRequest(String scopeType, String scopeId, String reason) {}
 
+    record PrivacyDeleteOnBehalfRequest(Long userId, String requestId, String reason) {}
+
     @Operation(summary = "隐私请求列表（status、type、dueWithinDays 只看 N 天内到期的进行中请求、requestNo）")
     @RequirePermission(Permissions.PRIVACY_HANDLE)
     @GetMapping("/requests")
@@ -135,6 +137,19 @@ class PrivacyAdminController {
                 req.status(),
                 req.note(),
                 Auth.admin(http).accountId());
+    }
+
+    @Operation(
+            summary = "代买家提交删除请求（如监护人反映不满十四周岁的儿童未经同意注册；原因必填，requestId 幂等；"
+                    + "走与买家注销同一删除流程；记审计 privacy:request:create-on-behalf；中国站 cn-#63）")
+    @RequirePermission(Permissions.PRIVACY_HANDLE)
+    @PostMapping("/requests/delete-on-behalf")
+    PrivacyRequestDetail deleteOnBehalf(@RequestBody PrivacyDeleteOnBehalfRequest req, HttpServletRequest http) {
+        if (req == null || req.userId() == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        return privacy.submitDeleteOnBehalf(
+                req.userId(), req.requestId(), req.reason(), Auth.admin(http).accountId());
     }
 
     @Operation(summary = "法律保留列表")

@@ -938,5 +938,14 @@
   "刷新页面": "Reload page",
   "图标": "Icon",
   "编辑前台类目": "Edit storefront category",
-  "方形图片，建议 120×120；买家站与小程序的类目入口显示": "Square image, 120×120 recommended; shown on category entries in the storefront and mini program"
+  "方形图片，建议 120×120；买家站与小程序的类目入口显示": "Square image, 120×120 recommended; shown on category entries in the storefront and mini program",
+  "已提交删除请求 {{requestNo}}": "Deletion request {{requestNo}} submitted",
+  "代买家提交删除": "Submit deletion for buyer",
+  "代买家提交删除请求": "Submit a deletion request for a buyer",
+  "用于监护人反映不满十四周岁的儿童未经同意注册等情形。核实后提交，走与买家注销同一删除流程（法律要求保存的交易和税务记录除外），操作记审计。": "For cases such as a guardian reporting that a child under 14 signed up without consent. Submit after verifying; it follows the same deletion flow as a buyer closing the account (records the law requires us to keep are retained) and is audited.",
+  "提交": "Submit",
+  "买家 id": "Buyer ID",
+  "原因": "Reason",
+  "客户端": "Client",
+  "确认年满十四周岁": "Confirmed age 14+"
 }

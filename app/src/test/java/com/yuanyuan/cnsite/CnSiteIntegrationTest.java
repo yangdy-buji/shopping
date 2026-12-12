@@ -701,12 +701,28 @@ class CnSiteIntegrationTest {
         Matcher code = Pattern.compile("\"code\":\"(\\d{6})\"").matcher(sms.get("TemplateParam"));
         assertThat(code.find()).as(sms.get("TemplateParam")).isTrue();
 
-        HttpResponse<String> verified = post(
+        // 注册须勾选协议并确认年满十四周岁（cn-#63）：未勾选 400，不建账号
+        HttpResponse<String> noAgreement = post(
                 http,
                 cookies,
                 "/api/buyer/v1/auth/otp/verify",
                 "{\"challengeId\":\"" + challengeId + "\",\"phone\":\"+8613800138001\",\"code\":\"" + code.group(1)
                         + "\"}");
+        assertThat(noAgreement.statusCode()).as(noAgreement.body()).isEqualTo(400);
+        assertThat(noAgreement.body())
+                .contains("AUTH_SIGNUP_AGREEMENT_REQUIRED")
+                .contains("十四周岁");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM `user` WHERE phone = '+8613800138001'")
+                        .query(Long.class)
+                        .single())
+                .isZero();
+
+        HttpResponse<String> verified = post(
+                http,
+                cookies,
+                "/api/buyer/v1/auth/otp/verify",
+                "{\"challengeId\":\"" + challengeId + "\",\"phone\":\"+8613800138001\",\"code\":\"" + code.group(1)
+                        + "\",\"agreementAccepted\":true}");
         assertThat(verified.statusCode()).as(verified.body()).isEqualTo(200);
         assertThat(verified.body()).contains("\"newlyRegistered\":true").contains("\"displayName\":\"138****8001\"");
         Map<String, Object> user = jdbc.sql("SELECT email, phone, register_source FROM `user` WHERE phone = :p")
@@ -715,6 +731,15 @@ class CnSiteIntegrationTest {
                 .singleRow();
         assertThat(user.get("email")).isNull();
         assertThat(user.get("register_source")).isEqualTo("SMS");
+        // 同意证据：用户协议、隐私政策（中国站版本）与年满十四周岁的确认，带客户端渠道
+        assertThat(jdbc.sql("""
+                                SELECT r.purpose, r.text_version, r.channel FROM consent_record r
+                                  JOIN `user` u ON r.subject_type = 'USER' AND r.subject_id = CAST(u.id AS CHAR)
+                                 WHERE u.phone = '+8613800138001' AND r.status = 'GRANTED' ORDER BY r.purpose""")
+                        .query((rs, i) -> rs.getString(1) + "|" + rs.getString(2) + "|" + rs.getString(3))
+                        .list())
+                .containsExactly(
+                        "MINIMUM_AGE|cn-2026-12-12|web", "PRIVACY_POLICY|cn-2026-12-12|web", "TERMS|cn-2026-12-12|web");
         assertThat(jdbc.sql("SELECT channel FROM otp_challenge WHERE id = :id")
                         .param("id", Long.parseLong(challengeId))
                         .query(String.class)
@@ -749,11 +774,21 @@ class CnSiteIntegrationTest {
         assertThat(first.body()).contains("\"status\":\"PHONE_REQUIRED\"");
         String bindToken = field(first.body(), "bindToken");
 
+        // 新注册未勾选协议与年龄（cn-#63）：拒绝，绑定令牌仍可用
+        HttpResponse<String> noAgreement = nativePost(
+                http,
+                "/api/buyer/v1/auth/wechat/bind-phone",
+                "{\"bindToken\":\"" + bindToken + "\",\"phoneCode\":\"pc1\"}",
+                "1.2.0",
+                null);
+        assertThat(noAgreement.statusCode()).as(noAgreement.body()).isEqualTo(400);
+        assertThat(noAgreement.body()).contains("AUTH_SIGNUP_AGREEMENT_REQUIRED");
+
         // 手机号快速验证组件：服务端向微信换号，注册来源 WECHAT，返回会话令牌
         HttpResponse<String> bound = nativePost(
                 http,
                 "/api/buyer/v1/auth/wechat/bind-phone",
-                "{\"bindToken\":\"" + bindToken + "\",\"phoneCode\":\"pc1\"}",
+                "{\"bindToken\":\"" + bindToken + "\",\"phoneCode\":\"pc1\",\"agreementAccepted\":true}",
                 "1.2.0",
                 null);
         assertThat(bound.statusCode()).as(bound.body()).isEqualTo(200);
@@ -765,6 +800,12 @@ class CnSiteIntegrationTest {
                 .query()
                 .singleRow();
         assertThat(user.get("register_source")).isEqualTo("WECHAT");
+        assertThat(jdbc.sql("SELECT channel FROM consent_record WHERE subject_type = 'USER' AND subject_id = :u"
+                                + " AND purpose = 'MINIMUM_AGE'")
+                        .param("u", String.valueOf(user.get("id")))
+                        .query(String.class)
+                        .single())
+                .isEqualTo("miniprogram");
         assertThat(jdbc.sql("SELECT COUNT(*) FROM user_wechat_openid WHERE user_id = :u AND app_id = 'wxTESTMP'"
                                 + " AND openid = 'o-c9'")
                         .param("u", user.get("id"))

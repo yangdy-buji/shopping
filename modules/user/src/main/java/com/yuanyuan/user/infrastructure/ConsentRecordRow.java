@@ -18,5 +18,8 @@ public class ConsentRecordRow {
     public String textVersion;
     public String ip;
     public String userAgent;
+    /** 同意发生的端（web / h5 / miniprogram / app，cn-#63）；旧记录与非注册来源为空。 */
+    public String channel;
+
     public LocalDateTime createdAt;
 }

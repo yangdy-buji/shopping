@@ -17105,6 +17105,37 @@
         ]
       }
     },
+    "/api/admin/v1/privacy/requests/delete-on-behalf": {
+      "post": {
+        "operationId": "deleteOnBehalf",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyDeleteOnBehalfRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "代买家提交删除请求（如监护人反映不满十四周岁的儿童未经同意注册；原因必填，requestId 幂等；走与买家注销同一删除流程；记审计 privacy:request:create-on-behalf；中国站 cn-#63）",
+        "tags": [
+          "admin-privacy"
+        ]
+      }
+    },
     "/api/admin/v1/privacy/requests/{requestNo}": {
       "get": {
         "operationId": "detail_1",
@@ -33809,6 +33840,9 @@
       "ConsentRecordView": {
         "type": "object",
         "properties": {
+          "channel": {
+            "type": "string"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -42627,6 +42661,21 @@
           },
           "strikeType": {
             "type": "string"
+          }
+        }
+      },
+      "PrivacyDeleteOnBehalfRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

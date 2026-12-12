@@ -49,6 +49,10 @@ public interface WechatAuthApi {
      * @param phoneVerified true：phone 来自微信服务端换码，不再校验验证码
      * @param challengeId 短信验证码挑战（phoneVerified 为 false 时必填）
      */
+    /**
+     * @param agreementAccepted 勾选了“同意用户协议与隐私政策、确认已年满十四周岁”（cn-#63）；站点要求时，手机号还没有账号（将新建）而没勾选的拒绝
+     * @param channel 请求端（h5 / miniprogram / app），记入同意证据
+     */
     record WechatBindPhoneCommand(
             String bindToken,
             String phone,
@@ -59,7 +63,37 @@ public interface WechatAuthApi {
             String privacyVersion,
             String ip,
             String userAgent,
-            String challengeToken) {
+            String challengeToken,
+            Boolean agreementAccepted,
+            String channel) {
+
+        /** 不带注册同意（cn-#63 之前的构造器，保留）。 */
+        public WechatBindPhoneCommand(
+                String bindToken,
+                String phone,
+                boolean phoneVerified,
+                Long challengeId,
+                String code,
+                String termsVersion,
+                String privacyVersion,
+                String ip,
+                String userAgent,
+                String challengeToken) {
+            this(
+                    bindToken,
+                    phone,
+                    phoneVerified,
+                    challengeId,
+                    code,
+                    termsVersion,
+                    privacyVersion,
+                    ip,
+                    userAgent,
+                    challengeToken,
+                    null,
+                    null);
+        }
+
         @Override
         public String toString() {
             return "WechatBindPhoneCommand[phoneVerified=" + phoneVerified + "]";
