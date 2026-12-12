@@ -60,6 +60,11 @@ class SupplierStockSync {
         this.config = config;
     }
 
+    /**
+     * 供应商虚拟仓库存同步（须在调用方事务内；开关关闭时拒绝）：按 requestId 去重，首次同步先建库存行；观察时间早于上次同步的丢弃（STALE）。
+     * 可售量由 {@link SupplierAvailability#available} 按上报量、上限、安全库存（行上未设时按缺省件数与比例）及已锁定、已扣减算出，与当前可售量的差额记 SUPPLIER_SYNC 流水，
+     * 并记下上报量与观察时间。
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     SupplierSyncResult sync(SyncSupplierStockCommand cmd) {
         if (!flags.isOn(WarehouseAdminService.SUPPLIER_FLAG)) {

@@ -321,6 +321,13 @@ class CheckoutPaymentService {
         });
     }
 
+    /**
+     * 发起支付（持支付单锁）：先刷新处理中的尝试，仍有在途的拒绝（PAY_IN_PROGRESS）；同一渠道可继续的尝试直接复用并返回原前端动作
+     * （Stripe 同额同卡、PayPal 未绑定渠道订单、微信 prepay 未过期）；否则取消旧尝试、新建尝试并向渠道建单，绑定渠道单号与前端动作。
+     *
+     * 建单期间尝试已被关单取消（绑定影响 0 行）时撤掉刚建的渠道单并报错，渠道单号仍记在已取消的尝试上，以便到账后自动退款。
+     * PayPal 的渠道订单在落单前已建好，这里只建本地尝试。
+     */
     private PaymentStartView startLocked(
             String payNo,
             PaymentMethodType method,

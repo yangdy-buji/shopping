@@ -123,6 +123,10 @@ class OrderCancelService {
         return publishRequest(o, OperatorType.SYSTEM, null, note, reason, clock.instant());
     }
 
+    /**
+     * 付款后取消申请：子单按条件更新记申请单号（已有申请的返回原申请号；系统发起且不可申请时返回 null，其余报不允许取消），
+     * 记状态日志并发 OrderCancelRequested（售后据此建系统售后单处理退款）；运营发起的另记审计。返回申请单号。
+     */
     private String publishRequest(
             TradeOrderRow o,
             OperatorType operatorType,

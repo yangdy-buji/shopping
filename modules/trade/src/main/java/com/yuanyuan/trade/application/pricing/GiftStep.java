@@ -74,6 +74,10 @@ public class GiftStep implements PriceStep {
         return StepOrder.GIFT;
     }
 
+    /**
+     * 赠品行：按营销报价的赠品加 GIFT 行（行键用营销的 giftLineKey，单价取活动给出的赠品价值，不参与价格版本比对），挂在第一个触发行下；
+     * 已拆单时先把赠品追加到触发行所在分组，再按赠品的预演仓重拆，重拆失败时保留追加后的分组。
+     */
     @Override
     public void apply(PriceContext ctx) {
         TradePriceContext t = TradePriceContext.trade(ctx);

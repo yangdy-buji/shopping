@@ -49,6 +49,13 @@ class PaymentConfirmer {
         this.attempts = attempts;
     }
 
+    /**
+     * 确认支付：校验归属、截止时间（含宽限）、风控票据与 PayPal 订单号；同一尝试同一确认令牌重复提交时返回当前状态（幂等）。
+     * 风控 BLOCK 记失败，ALLOW 以外要求人机验证；熔断打开时不写“已提交”，买家可直接重试。
+     *
+     * 标记“已提交”后调渠道确认：确定没发出的撤回提交；可能已到达渠道的保持处理中，由兜底查询推进。成功时按渠道状态刷新，
+     * 3DS 等需要买家动作的返回前端动作，最终结果以 webhook 为准。
+     */
     PaymentConfirmView confirm(ConfirmPaymentCommand cmd) {
         PayOrderRow order = attempts.ownedOrder(cmd.payNo(), cmd.userId());
         PayTransactionRow t = attempts.txnOf(order, cmd.txnNo());

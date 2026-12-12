@@ -396,6 +396,10 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
         return w;
     }
 
+    /**
+     * 校验保存仓库的请求并转成行（不落库）：名称、仓类型、运营方（供应商虚拟仓只能由平台运营）、国家须为本站点国家、地址
+     * （中国站要省市区与区划码，美国站要州与 5 位邮编）、时区、截单时间与备货天数（0–30）、仓能力枚举。不通过时抛参数错误并带具体原因。
+     */
     private WarehouseRow validated(SaveWarehouseCommand cmd) {
         if (cmd.name() == null || cmd.name().isBlank() || cmd.name().length() > 128) {
             throw new BizException(

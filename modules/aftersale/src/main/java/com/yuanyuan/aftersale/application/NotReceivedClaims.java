@@ -69,6 +69,11 @@ class NotReceivedClaims {
         this.fulfillment = fulfillment;
     }
 
+    /**
+     * 买家报“未收到货”（未指定行时取全部已发货的商品行）：行上有等买家选择的丢件系统单时按本次选择处理它；行被其他售后占用则拒绝。
+     * 各行须已发货且已到可报未收到的时间，按可退上限累计金额，再按签收证明、买家风险与金额判定：可自动的建单后系统直接同意，
+     * 否则建单进人工审核节点并开 P2 客服工单。买家要求补发时建补发单（行金额为 0），否则建已发货仅退款单。返回售后单号。
+     */
     String notReceived(ReportNotReceivedCommand cmd) {
         OrderContext ctx = facts.load(cmd.orderNo(), "", false);
         if (ctx.order().userId() != cmd.buyerId()) {

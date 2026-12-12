@@ -49,6 +49,10 @@ class DeliveryPreviewService {
         this.clock = clock;
     }
 
+    /**
+     * 商品详情页的配送预估（按邮编，数量缺省 1）：offer 不存在、军邮地址、州限售、无可发货仓、运费模板不可达时返回不可配送及原因；
+     * 非实物商品不预估。否则按选中的仓（商家配送用 offer 的备货天数）与标准配送估算最早、最晚送达日及是否赶上截单。
+     */
     DeliveryPreviewView preview(long offerId, String zip, Quantity quantity) {
         Quantity qty = quantity == null || !quantity.isPositive() ? Quantity.ONE : quantity;
         OfferSnapshotView o = offers.batchGetOfferSnapshot(List.of(offerId)).stream()

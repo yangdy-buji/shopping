@@ -92,6 +92,11 @@ class StockOrderService implements StockApi {
 
     // ---------------------------------------------------------------- 预占
 
+    /**
+     * 下单选仓并锁库存（同一事务）：父单已作废（墓碑）时拒绝；已有分配时按原结果重放（幂等）。规则链选仓后商品缺货抛
+     * StockShortageException（赠品缺货不拦，随结果返回），否则按方案锁库存、为每个分配建 LOCKED 行并写选仓日志，
+     * 返回分配、是否拆单、低库存与赠品缺货。
+     */
     @Override
     @Transactional
     public SourceAndLockResult sourceAndLock(SourceAndLockCommand cmd) {
@@ -448,6 +453,10 @@ class StockOrderService implements StockApi {
         }
     }
 
+    /**
+     * 发货出库：按 (offer, 仓, 行) 升序逐行加锁（与预占、扣减同序，避免死锁）；按发货单、行、仓幂等。每行从该仓已扣减未出库的分配里
+     * 出库（超过剩余报 INV_SHIP_EXCEEDS），按出库成本记流水，再按分配顺序分摊已出库数量，出完的分配记 SHIPPED。
+     */
     @Override
     @Transactional
     public void ship(ShipCommand cmd) {

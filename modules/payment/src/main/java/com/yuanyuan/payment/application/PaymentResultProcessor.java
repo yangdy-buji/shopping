@@ -88,6 +88,11 @@ class PaymentResultProcessor {
         };
     }
 
+    /**
+     * 支付成功入账（webhook、兜底查询与确认结果共用，幂等）：锁支付单与尝试，到账金额与尝试金额不一致时不推进（AMOUNT_MISMATCH）；
+     * 否则尝试记成功、写 COLLECT 流水（零元除外）。尝试金额等于当前应付且支付单仍可付时记已付并发 PaySucceeded；关单后到账或重复支付
+     * （含改价后的旧尝试）按全额自动退款。退款提交、手续费与保存卡在事务提交后执行。
+     */
     Outcome succeed(String txnNo, Money received, String chargeId, String balanceTxnId) {
         List<String> refundAttempts = new ArrayList<>();
         Outcome out = s.tx(st -> {

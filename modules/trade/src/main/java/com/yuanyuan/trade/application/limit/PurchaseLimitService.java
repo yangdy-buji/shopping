@@ -417,6 +417,10 @@ public class PurchaseLimitService implements PurchaseLimitApi {
 
     // ---------------------------------------------------------------- PurchaseLimitApi
 
+    /**
+     * 新建或修改限购规则（后台）：校验后写入（计数维度为空时取全部维度，修改按 version 条件更新，冲突报 concurrentChange），
+     * 记审计（前后对比），事务提交后清本机规则缓存并广播其他节点失效。
+     */
     @Override
     @Transactional
     public long save(PurchaseLimitCommand cmd) {

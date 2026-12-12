@@ -130,6 +130,13 @@ class StockReturns {
         return total;
     }
 
+    /**
+     * 售后回补库存（按售后单、行、仓幂等；可二次销售记 RESTORE，否则 RESTORE_DEFECTIVE）：
+     *
+     * 该行在该仓还有足量未出库的已扣减分配时，视为发货前退款，释放 committed 并推进分配状态（全部释放为 RELEASED，部分出过库的为 SHIPPED）。
+     * 否则按退货入仓：要求该行出过库、且退货仓不是供应商虚拟仓；按原出库成本（直发行取采购货款单价）入账，可二次销售的重估成本，并发
+     * ReturnRestocked。退货仓没有该 offer 的库存行时先建一行。
+     */
     void restore(RestoreCommand cmd) {
         StockOrderService.requireWholePositive(cmd.quantity());
         StockBizType type = cmd.resellable() ? StockBizType.RESTORE : StockBizType.RESTORE_DEFECTIVE;
