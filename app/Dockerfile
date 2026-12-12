@@ -49,4 +49,7 @@ ENV SPRING_PROFILES_ACTIVE=web \
     OTEL_LOGS_EXPORTER=none \
     OTEL_INSTRUMENTATION_LOGBACK_APPENDER_ENABLED=false
 # 日志不经 OTel 导出：OTel 的日志采集绕过 logback 编码器的 PII 掩码；日志只写 stdout，由运行环境收集
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -javaagent:/opt/otel/opentelemetry-javaagent.jar org.springframework.boot.loader.launch.JarLauncher"]
+# 启动前清掉上次进程留下的临时目录：插件工作目录 shop-plugins-*、Pandora 的 pandora-shared-*、Tomcat 的 tomcat.* / tomcat-docbase.*
+# 只在正常退出时删除，被强杀或超时（docker stop 超过宽限期、OOM）后会留在容器 /tmp；容器重启不清 /tmp，dev 门禁反复停启时一个容器积到约 4GB。
+# 容器里只有这一个 JVM，启动前没有其他进程在用这些目录
+ENTRYPOINT ["sh", "-c", "rm -rf /tmp/shop-plugins-* /tmp/pandora-shared-* /tmp/tomcat.* /tmp/tomcat-docbase.* 2>/dev/null; exec java $JAVA_OPTS -javaagent:/opt/otel/opentelemetry-javaagent.jar org.springframework.boot.loader.launch.JarLauncher"]
