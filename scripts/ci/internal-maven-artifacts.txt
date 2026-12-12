@@ -1,0 +1,18 @@
+# 从 repo.yangdy.com（pom 里的 yangdy-releases）解析的内部构件，GitHub 托管 runner 上改从 GitHub Packages 取（docs/runbook/github-packages-maven.md）。
+# 格式：groupId:artifactId:version:packaging（pom 只有 POM；jar / maven-plugin 带 jar）。内部包升级或新增时改这里并重新发布。
+# 2026-12-12 核对：./mvnw package 在只有这些构件的模拟仓库上全量构建通过。
+com.yuanyuan:jdk21-parent:0.0.2:pom
+com.yuanyuan:bmf-parent:1.2.0:pom
+com.yuanyuan:bmf:1.2.0:jar
+com.yuanyuan:bmf-plugin-manager:1.2.0:jar
+com.yuanyuan:bmf-repackage-maven-plugin:1.2.0:maven-plugin
+com.yuanyuan:atlas-sdk:0.0.1:pom
+com.yuanyuan:atlas-mw:0.0.1:pom
+com.yuanyuan:mw-light-rpc:0.0.1:pom
+com.yuanyuan:mw-light-rpc-sdk:0.0.1:jar
+com.yuanyuan:mw-logging:0.0.2:jar
+com.yuanyuan:mw-pandora-sdk:0.0.1:jar
+com.yuanyuan:mw-pandora-boot:0.0.1:jar
+com.yuanyuan:mw-pandora-springboot-starter:0.0.1:jar
+com.yuanyuan:mw-sdk-loader:0.0.2:jar
+com.yuanyuan:mw-sdk-configservice:0.0.1:jar

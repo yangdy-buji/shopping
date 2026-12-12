@@ -85,6 +85,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    # packages: read：内部 Maven 构件（bmf 等）从本仓库的 GitHub Packages 取（docs/runbook/github-packages-maven.md）
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -94,6 +99,10 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      # repo.yangdy.com 在公网解析不到：yangdy-releases / yangdy-snapshots 镜像到 GitHub Packages
+      - uses: ./.github/actions/maven-internal-mirror
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: 格式检查（Spotless）
         run: ./mvnw -B -q spotless:check
       - name: 表归属校验
@@ -151,6 +160,10 @@ jobs:
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
@@ -171,9 +184,16 @@ jobs:
       # job 级 if 不能引用 matrix：每个步骤按本镜像对应的改动路径判断是否执行
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: github.event_name == 'push' || needs.changes.outputs[matrix.paths] == 'true'
+      # 后端镜像里的 Maven 构建取内部构件：settings.xml 以 BuildKit secret 挂入（不进镜像层），见 app/Dockerfile
+      - uses: ./.github/actions/maven-internal-mirror
+        if: matrix.name == 'shop-app' && (github.event_name == 'push' || needs.changes.outputs[matrix.paths] == 'true')
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: 构建镜像（不推送）
         if: github.event_name == 'push' || needs.changes.outputs[matrix.paths] == 'true'
-        run: docker build -f ${{ matrix.dockerfile }} -t ${{ matrix.name }}:ci ${{ matrix.context }}
+        run: |
+          if [ "${{ matrix.name }}" = shop-app ]; then set -- --secret "id=maven_settings,src=$HOME/.m2/settings.xml"; fi
+          docker build "$@" -f ${{ matrix.dockerfile }} -t ${{ matrix.name }}:ci ${{ matrix.context }}
       - name: 镜像漏洞扫描（高危阻断）
         if: github.event_name == 'push' || needs.changes.outputs[matrix.paths] == 'true'
         run: |
