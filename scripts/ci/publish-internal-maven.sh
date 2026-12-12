@@ -4,6 +4,7 @@
 # 前提：~/.m2/settings.xml 里有 <server><id>ghpkg-internal</id>…</server>，密码是带 write:packages 的经典令牌。
 # 用法：scripts/ci/publish-internal-maven.sh [--dry-run]
 # 已发布的版本 GitHub Packages 不允许覆盖（409），脚本跳过并继续。
+# -N：只在根 POM 上执行一次（不带时多模块反应堆会对每个模块重复上传）。
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 SRC=${INTERNAL_MAVEN_SRC:-https://repo.yangdy.com/releases}
@@ -19,7 +20,7 @@ while IFS=: read -r g a v p; do
   if [[ "$p" == pom ]]; then file="$work/$a-$v.pom"; else curl -fsSL -o "$work/$a-$v.jar" "$base.jar"; file="$work/$a-$v.jar"; fi
   echo "== $g:$a:$v ($p)"
   if [[ "$DRY" == --dry-run ]]; then ok=$((ok + 1)); continue; fi
-  if out=$(./mvnw -B -q org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy-file \
+  if out=$(./mvnw -B -q -N org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy-file \
       -DrepositoryId=ghpkg-internal -Durl="$DEST" -DpomFile="$work/$a-$v.pom" -Dfile="$file" 2>&1); then
     ok=$((ok + 1))
   elif grep -q "409" <<<"$out"; then
