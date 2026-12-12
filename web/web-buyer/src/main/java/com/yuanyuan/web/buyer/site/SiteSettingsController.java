@@ -48,6 +48,13 @@ class SiteSettingsController {
     static final String PSB_NO_CONFIG = "site.psb-no";
     static final String SERVICE_PHONE_CONFIG = "site.service.phone";
     static final String SERVICE_HOURS_CONFIG = "site.service.hours";
+    /**
+     * 营业执照公示（《电子商务法》第 15 条，中国站 cn-#62）：统一社会信用代码与执照照面信息的公示链接（https），缺省为空不显示；
+     * 中国站由 site-init 从部署环境 SITE_BUSINESS_LICENSE_* 写入。
+     */
+    static final String LICENSE_CREDIT_CODE_CONFIG = "site.business-license.credit-code";
+
+    static final String LICENSE_URL_CONFIG = "site.business-license.url";
     /** 页头与页脚的站点字标（中国站 C5-2b）：缺省为空，buyer-web 用内置 vsmall.cc；中国站品牌名定之前由 site-init 写站点域名。 */
     static final String BRAND_WORDMARK_CONFIG = "site.brand.wordmark";
 
@@ -59,6 +66,10 @@ class SiteSettingsController {
     private static final Pattern GA4_ID = Pattern.compile("^G-[A-Z0-9]{4,20}$");
     private static final Pattern EMAIL =
             Pattern.compile("^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\\.[A-Za-z]{2,24}$");
+    /** 统一社会信用代码：18 位，登记管理部门码 + 机构类别码 + 6 位区划码 + 9 位组织机构代码 + 校验码（GB 32100，不含 I、O、S、V、Z）。 */
+    private static final Pattern CREDIT_CODE = Pattern.compile("^[0-9A-HJ-NP-RTUWXY]{2}\\d{6}[0-9A-HJ-NP-RTUWXY]{10}$");
+
+    private static final Pattern HTTPS_URL = Pattern.compile("^https://[A-Za-z0-9.-]+(:\\d{1,5})?(/[^\\s\"'<>]*)?$");
     private static final int MAX_TEXT = 200;
     private static final CacheControl PUBLIC_60S =
             CacheControl.maxAge(Duration.ofSeconds(60)).cachePublic().sMaxAge(Duration.ofSeconds(60));
@@ -130,6 +141,9 @@ class SiteSettingsController {
      *     公告条与政策页按它显示，不在前端另写
      * @param taxInclusive 站点价内含税（shop.site.tax-inclusive，中国站 cn-#37）：商品价格已含税、结算不另加税，页面不写“价格不含税”
      * @param brandWordmark 页头与页脚字标（sys_config site.brand.wordmark）；未配置为 null（buyer-web 用内置 vsmall.cc）
+     * @param businessLicenseCreditCode 营业执照统一社会信用代码（sys_config site.business-license.credit-code，cn-#62）；未配置或格式不对为
+     *     null，页脚不显示
+     * @param businessLicenseUrl 营业执照照面信息公示链接（https，sys_config site.business-license.url）；未配置或不是 https 为 null
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -157,7 +171,9 @@ class SiteSettingsController {
             Map<String, String> minAmountHints,
             int returnWindowDays,
             boolean taxInclusive,
-            String brandWordmark) {}
+            String brandWordmark,
+            String businessLicenseCreditCode,
+            String businessLicenseUrl) {}
 
     /** 卡类（卡、Apple Pay、Google Pay 同一下限）的最低应付金额，按站点币种。 */
     static Map<String, String> minAmountHints() {
@@ -202,7 +218,9 @@ class SiteSettingsController {
                 minAmountHints(),
                 aftersales.returnWindowDays(),
                 taxInclusive,
-                text(BRAND_WORDMARK_CONFIG));
+                text(BRAND_WORDMARK_CONFIG),
+                matching(LICENSE_CREDIT_CODE_CONFIG, CREDIT_CODE),
+                matching(LICENSE_URL_CONFIG, HTTPS_URL));
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 
@@ -210,6 +228,12 @@ class SiteSettingsController {
     private String text(String key) {
         String v = config.getString(key, "").trim();
         return v.isEmpty() || v.length() > MAX_TEXT ? null : v;
+    }
+
+    /** 配置值去空白后须整体匹配格式，否则为 null（不把配置错误的值显示出去）。 */
+    private String matching(String key, Pattern format) {
+        String v = text(key);
+        return v != null && format.matcher(v).matches() ? v : null;
     }
 
     private static String blankToNull(String v) {

@@ -53,6 +53,8 @@ class SiteSettingsControllerTest {
         assertThat(s.psbNo()).isNull();
         assertThat(s.servicePhone()).isNull();
         assertThat(s.serviceHours()).isNull();
+        assertThat(s.businessLicenseCreditCode()).isNull();
+        assertThat(s.businessLicenseUrl()).isNull();
         // 登录方式（cn-#27）：原样下发 AuthApi 的判定
         assertThat(s.loginMethods()).containsExactly("email-otp", "google", "apple");
         // 最低额提示（cn-#29）：美元站卡类 0.50
@@ -85,5 +87,27 @@ class SiteSettingsControllerTest {
         assertThat(s.returnWindowDays()).isEqualTo(7);
         assertThat(s.taxInclusive()).isTrue();
         assertThat(s.brandWordmark()).isEqualTo("vsshop.cn");
+    }
+
+    @Test
+    void businessLicenseIsReturnedOnlyWhenWellFormed() {
+        // 营业执照公示（《电子商务法》第 15 条，cn-#62）：统一社会信用代码 18 位、链接只认 https
+        var ok = settings(
+                Map.of(
+                        "site.business-license.credit-code", " 91330106MA2KXXXX0B ",
+                        "site.business-license.url", "https://static.vsshop.cn/license.jpg"),
+                List.of("zh-CN"));
+        assertThat(ok.businessLicenseCreditCode()).isEqualTo("91330106MA2KXXXX0B");
+        assertThat(ok.businessLicenseUrl()).isEqualTo("https://static.vsshop.cn/license.jpg");
+
+        var bad = settings(
+                Map.of(
+                        "site.business-license.credit-code", "12345",
+                        "site.business-license.url", "javascript:alert(1)"),
+                List.of("zh-CN"));
+        assertThat(bad.businessLicenseCreditCode()).isNull();
+        assertThat(bad.businessLicenseUrl()).isNull();
+        var http = settings(Map.of("site.business-license.url", "http://example.cn/l.jpg"), List.of("zh-CN"));
+        assertThat(http.businessLicenseUrl()).isNull();
     }
 }
