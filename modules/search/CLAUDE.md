@@ -17,6 +17,7 @@
   - `ProductIndexer`（按产品回查重建）、`SearchIndexListener`（ProductChanged / OfferChanged / PriceChanged / StockChanged，ConsumedEventGuard 幂等；不开事务：先查是否消费 → 事务外重建 → 成功后短事务登记，变更 iteration-5 #818）
   - `IndexRebuildService` + `RebuildIndexJob`（worker 每日 04:20 LA）+ `IndexBootstrapJob`（worker，部署后首次全量重建）、`SearchService`、`HomeService`
 - `infrastructure`：`ProductCatalogSource`（数据源端口实现）、`OpenSearchClient`（RestClient + Jackson 3；查询 1 秒、写入 30 秒）、`ItemIndexStore`（别名、写入、bulk、切换）、`ItemSearcher`（查询构造与解析）、`RebuildLock`、`HomeConfigMapper`；映射在 `resources/search/item-index.json`
+- `ItemSearcher`（iteration-5 #894 拆分）：入口 `search`、`Criteria` / `Result` 与委托留在本类；请求构造（查询、筛选、排序、提权、折叠、分面、规格数聚合）在 `ItemSearchRequests`，结果解析（卡片、分面、拼写建议、规格数回写）在 `ItemSearchResults`；查询体快照不变
 
 ## 数据源端口 SearchCatalogSource（实现：`infrastructure.ProductCatalogSource`，设计变更 #84、#86）
 - `getProductsForIndex(productIds)`：调 `OfferInternalApi.getProductsForIndex`（≤ 200，批量）。产品 + 在售 offer（只放 ON_SHELF，含 gift_only、不可搜索的，由搜索排除）；不存在的 id 不返回；slug 取款式 slug（familySlug）；categoryPath 为后台类目路径（根到叶）；属性取 `searchableAttrValues`（带 valueId）
@@ -94,7 +95,7 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 - 测试 `domain/PolicyTemplateValidatorTest`；app `notification/application/RemainingFeaturesIntegrationTest`
 
 ## 列表一键加购（变更 iteration-5 #690）
-- `ItemCardView.fulfillmentTypes`：`ItemSearcher.card` 读索引 `fulfillment_types`，`DegradedSearch` 取 `ItemDocument.fulfillmentTypes`；买家端据此只对纯实物显示一键加购
+- `ItemCardView.fulfillmentTypes`：`ItemSearchResults.card` 读索引 `fulfillment_types`，`DegradedSearch` 取 `ItemDocument.fulfillmentTypes`；买家端据此只对纯实物显示一键加购
 
 ## 结算与浏览体验 C1（变更 iteration-5 #737）
 - `SearchApi.SearchQuery` 紧凑构造器：minPrice > maxPrice 时自动交换（OpenSearch 与降级查询同口径）；测试 `api/SearchQueryTest`
