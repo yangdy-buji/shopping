@@ -95,6 +95,12 @@ export function defaultSiteParams(locale: Locale): SiteParams {
 
 export const DEFAULT_SITE_PARAMS: SiteParams = defaultSiteParams(DEFAULT_LOCALE);
 
+/**
+ * 本镜像站点的业务日时区（美国站 America/Los_Angeles，中国站 Asia/Shanghai；cn-#2，变更 iteration-5 #919）：
+ * 日期格式化函数的缺省时区，服务端与浏览器一致（不会水合不一致）。组件里拿得到运行时站点参数时传 useSiteParams().businessZone。
+ */
+export const SITE_BUSINESS_ZONE: string = DEFAULT_SITE_PARAMS.businessZone;
+
 export interface ConsentBannerConfig {
   bannerEnabled: boolean;
   title?: string;

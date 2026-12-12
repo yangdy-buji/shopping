@@ -226,7 +226,7 @@ function Metrics({ metrics }: { metrics: NonNullable<DashboardView["metrics"]> }
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={12}>
-          <PeriodCard title={tr("今日（{{value}}，洛杉矶业务日）", { value: metrics.businessDay ?? "" })} p={metrics.today} />
+          <PeriodCard title={tr("今日（{{value}}，站点业务日）", { value: metrics.businessDay ?? "" })} p={metrics.today} />
         </Col>
         <Col xs={24} xl={12}>
           <PeriodCard title={tr("近 7 日")} p={metrics.last7Days} />

@@ -804,7 +804,7 @@
   "今天还没有交接单": "No handovers today",
   "B2B 聊天接待": "B2B chat assistant",
   "AI 花费": "AI spend",
-  "按业务月（洛杉矶时间）统计每次 AI 调用的实际花费。预算在「参数与功能开关」里改：月度总预算 agent.ai.monthly-budget-usd，角色子预算 agent.ai.role-budget.角色名；用完后该范围的 AI 调用会被拒绝。": "Actual spend of every AI call, by business month (Los Angeles time). Change budgets under \"Parameters and feature flags\": monthly total agent.ai.monthly-budget-usd, per-role agent.ai.role-budget.<role>. Once a budget is used up, AI calls in that scope are refused.",
+  "按业务月（站点业务日时区）统计每次 AI 调用的实际花费。预算在「参数与功能开关」里改：月度总预算 agent.ai.monthly-budget-usd，角色子预算 agent.ai.role-budget.角色名；用完后该范围的 AI 调用会被拒绝。": "Actual spend of every AI call, by business month (site business time zone). Change budgets under \"Parameters and feature flags\": monthly total agent.ai.monthly-budget-usd, per-role agent.ai.role-budget.<role>. Once a budget is used up, AI calls in that scope are refused.",
   "AI 调用未开启（开关 agent.ai），不会产生新的花费": "AI calls are off (flag agent.ai); no new spend will occur",
   "本月已用（{{month}}）": "Spent this month ({{month}})",
   "月度总预算": "Monthly budget",

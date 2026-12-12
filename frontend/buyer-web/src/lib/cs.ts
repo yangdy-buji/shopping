@@ -2,6 +2,7 @@ import { request, newIdempotencyKey, formatMoney, type BuyerComponents } from "@
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import { codeText, type Translator } from "@/i18n/types";
 import { formatDateTime } from "@/lib/format";
+import { SITE_BUSINESS_ZONE } from "@/lib/site";
 
 type T = Translator<"lib.cs">;
 
@@ -88,6 +89,7 @@ export function compensationText(c: CaseCompensation, t: T, locale: string = DEF
   return t("compensation", { amount, method, status });
 }
 
-export function dateText(iso?: string, locale: string = DEFAULT_LOCALE): string {
-  return formatDateTime(iso, locale, { timeZone: "America/Los_Angeles" });
+/** 时间按站点业务日时区显示。 */
+export function dateText(iso?: string, locale: string = DEFAULT_LOCALE, zone: string = SITE_BUSINESS_ZONE): string {
+  return formatDateTime(iso, locale, { timeZone: zone });
 }

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, renderPage, serve } from "../../test-utils";
-import { PostPerformancePage, laDay } from "./PostPerformancePage";
+import { PostPerformancePage, siteDay } from "./PostPerformancePage";
 
 const metrics = (over: Record<string, unknown> = {}) => ({
   impressions: 1200,
@@ -66,7 +66,7 @@ describe("帖子效果（平台 SPI G4）", () => {
     expect(within(second).getByText("$22.00")).toBeTruthy();
     const q = calls.find((c) => c.path.startsWith("/api/admin/v1/growth/performance"))!;
     expect(q.path).toContain("model=LAST_NON_DIRECT");
-    expect(q.path).toContain(`to=${laDay(new Date())}`);
+    expect(q.path).toContain(`to=${siteDay(new Date())}`);
     fireEvent.click(within(row).getByRole("button", { name: /展开|Expand row/ }));
     expect(await screen.findByText("VSAB12CD")).toBeTruthy();
     expect(screen.getByText("pv_b")).toBeTruthy();
@@ -91,7 +91,7 @@ describe("帖子效果（平台 SPI G4）", () => {
   });
 
   it("洛杉矶业务日", () => {
-    expect(laDay(new Date("2026-11-20T06:00:00Z"))).toBe("2026-11-19");
-    expect(laDay(new Date("2026-11-20T09:00:00Z"))).toBe("2026-11-20");
+    expect(siteDay(new Date("2026-11-20T06:00:00Z"))).toBe("2026-11-19");
+    expect(siteDay(new Date("2026-11-20T09:00:00Z"))).toBe("2026-11-20");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currencyPrefix, moneyText, siteCurrency } from "./site";
+import { DEFAULT_BUSINESS_ZONE, businessDayOf, currencyPrefix, moneyText, siteCurrency } from "./site";
 
 /** 公共金额展示（全局 review H10）：按金额自带的币种显示，不写死美元。 */
 describe("moneyText", () => {
@@ -27,5 +27,15 @@ describe("moneyText", () => {
     expect(currencyPrefix("USD")).toBe("$");
     expect(currencyPrefix("CNY")).toBe("¥");
     expect(currencyPrefix("JPY")).toBe("JPY ");
+  });
+});
+
+/** 站点业务日（变更 iteration-5 #919）：按会话给的时区算日期，不写死洛杉矶。 */
+describe("businessDayOf", () => {
+  it("同一时刻在美国站与中国站是不同的业务日", () => {
+    const at = Date.parse("2026-12-11T20:00:00Z");
+    expect(businessDayOf(at)).toBe("2026-12-11");
+    expect(businessDayOf(at, DEFAULT_BUSINESS_ZONE)).toBe("2026-12-11");
+    expect(businessDayOf(at, "Asia/Shanghai")).toBe("2026-12-12");
   });
 });

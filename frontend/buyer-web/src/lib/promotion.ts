@@ -2,6 +2,7 @@ import { request, newIdempotencyKey, formatMoney, type BuyerComponents } from "@
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import { codeText, type Translator } from "@/i18n/types";
 import { formatDate } from "@/lib/format";
+import { SITE_BUSINESS_ZONE } from "@/lib/site";
 
 type T = Translator<"lib.promotion">;
 
@@ -59,10 +60,10 @@ export function couponCondition(c: Face, t: T): string {
   return th && th !== "0.00" && th !== "0" ? t("minimum", { amount: money(c.threshold) ?? "" }) : t("noMinimum");
 }
 
-/** 到期日按业务时区（洛杉矶）展示。 */
-export function expiryText(iso: string | undefined, t: T, locale: string = DEFAULT_LOCALE): string {
+/** 到期日按站点业务日时区展示。 */
+export function expiryText(iso: string | undefined, t: T, locale: string = DEFAULT_LOCALE, zone: string = SITE_BUSINESS_ZONE): string {
   if (!iso) return "";
-  return t("expires", { date: formatDate(iso, locale, { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" }) });
+  return t("expires", { date: formatDate(iso, locale, { month: "short", day: "numeric", year: "numeric", timeZone: zone }) });
 }
 
 /** 后端错误码 → 面向买家的文案（未知码用后端 message）。 */

@@ -1,11 +1,11 @@
-import { currencySymbol, useChinaSite } from "../../site";
+import { currencySymbol, useBusinessZone, useChinaSite } from "../../site";
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, Card, Col, Input, Popover, Row, Space, Statistic, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type ReportDaySummary } from "../../api";
 import { codeText, label } from "../../dict";
 import { ORDER_STATUS } from "../trade/OrdersPage";
-import { laToday, shiftDay } from "./FinanceReportsPage";
+import { siteToday, shiftDay } from "./FinanceReportsPage";
 import { t as tr } from "../../i18n";
 
 type Money = { amount?: string; currency?: string } | undefined;
@@ -145,10 +145,11 @@ const tabLabel = (text: string, n?: number) => (
 
 /**
  * 资金与结算 · 每日对账（settlement:read，只读）：前一业务日的钱货互锁巡检差异、金额一致性差异、税务补算差异与事件发布登记未完成数，
- * 以及连续零差异天数（每日 04:00 洛杉矶汇总；当天未汇总时按当前数据现算）。差异处置（双人复核）不在本页。
+ * 以及连续零差异天数（每日 04:00（站点业务日时区）汇总；当天未汇总时按当前数据现算）。差异处置（双人复核）不在本页。
  */
 export function ReconciliationPage() {
-  const [day, setDay] = useState(shiftDay(laToday(), -1));
+  const zone = useBusinessZone();
+  const [day, setDay] = useState(() => shiftDay(siteToday(new Date(), zone), -1));
   const q = useQuery({ queryKey: ["reconciliation", day], queryFn: () => adminApi.reconciliation(day) });
   const v = q.data;
   const s = v?.summary;

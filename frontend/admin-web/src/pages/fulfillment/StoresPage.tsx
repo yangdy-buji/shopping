@@ -4,6 +4,7 @@ import { App, Button, Card, Form, Input, Modal, Select, Table, Tag } from "antd"
 import { useState } from "react";
 import { storeApi, type StoreItem, type StoreSaveRequest } from "./virtualApi";
 import { t } from "../../i18n";
+import { useBusinessZone } from "../../site";
 
 /** 门店管理（服务券适用门店；迭代 5 切片 5A）：新建、修改（version 乐观锁）、启用 / 停用。 */
 export function StoresPage() {
@@ -12,12 +13,13 @@ export function StoresPage() {
   const stores = useQuery({ queryKey: ["stores"], queryFn: storeApi.list });
   const [editing, setEditing] = useState<StoreItem | "new" | null>(null);
   const [form] = Form.useForm<StoreSaveRequest>();
+  const zone = useBusinessZone();
 
   const open = (s: StoreItem | "new") => {
     setEditing(s);
     form.setFieldsValue(
       s === "new"
-        ? { name: "", address: "", city: "", state: "", zip: "", timezone: "America/Los_Angeles", status: "ACTIVE" }
+        ? { name: "", address: "", city: "", state: "", zip: "", timezone: zone, status: "ACTIVE" }
         : s,
     );
   };

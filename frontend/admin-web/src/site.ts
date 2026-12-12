@@ -12,6 +12,23 @@ export function useChinaSite(): boolean {
   return useSiteCountry() === "CN";
 }
 
+/** 美国站业务日时区（后端 SiteContext.DEFAULT_BUSINESS_ZONE）：会话取不到时的缺省。 */
+export const DEFAULT_BUSINESS_ZONE = "America/Los_Angeles";
+
+/**
+ * 站点业务日时区（shop.site.business-zone，cn-#2；变更 iteration-5 #919）：取员工会话的 siteBusinessZone；旧后端没有这个字段时
+ * 按站点国家推（中国站 Asia/Shanghai），都取不到按美国站。报表“今天”、业务日口径的日期都按它算，不要再写死洛杉矶。
+ */
+export function useBusinessZone(): string {
+  const s = useStaffSession().data;
+  return s?.siteBusinessZone ?? (s?.siteCountry === "CN" ? "Asia/Shanghai" : DEFAULT_BUSINESS_ZONE);
+}
+
+/** 某一时刻在站点业务日时区里的日期，yyyy-MM-dd。 */
+export function businessDayOf(at: Date | number, zone: string = DEFAULT_BUSINESS_ZONE): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
+}
+
 /** 站点币种：中国站人民币，美国站美元（写运费等金额的 currency）。 */
 export const siteCurrency = (china: boolean) => (china ? "CNY" : "USD");
 export const currencySymbol = (china: boolean) => (china ? "¥" : "$");

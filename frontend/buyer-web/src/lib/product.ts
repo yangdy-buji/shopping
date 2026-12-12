@@ -2,6 +2,7 @@ import { formatMoney, type BuyerComponents } from "@yuanyuan/api-client";
 import { serverFetchPublic } from "./api";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import type { Translator } from "@/i18n/types";
+import { SITE_BUSINESS_ZONE } from "@/lib/site";
 
 /** 商品详情（GET /api/buyer/v1/product-families/{familyId}?v=）。id 一律字符串，不转 Number（雪花 id 超出安全整数）。 */
 export type ProductPage = BuyerComponents["schemas"]["ProductPageView"];
@@ -55,10 +56,10 @@ export function strikeLabel(strikeType: string | undefined, t: Translator<"lib.p
   return null;
 }
 
-/** 限时价截止时间：按洛杉矶时区展示（业务日口径），服务端与浏览器输出一致，避免水合不一致。 */
-export function formatSaleEnds(iso: string, locale: string = DEFAULT_LOCALE): string {
+/** 限时价截止时间：按站点业务日时区展示（业务日口径），服务端与浏览器输出一致，避免水合不一致。 */
+export function formatSaleEnds(iso: string, locale: string = DEFAULT_LOCALE, zone: string = SITE_BUSINESS_ZONE): string {
   return new Intl.DateTimeFormat(locale, {
-    timeZone: "America/Los_Angeles",
+    timeZone: zone,
     month: "short",
     day: "numeric",
     hour: "numeric",

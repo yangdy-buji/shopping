@@ -1,5 +1,6 @@
 import { type AdminComponents, ApiError, request } from "@yuanyuan/api-client";
 import { t } from "../../i18n";
+import { DEFAULT_BUSINESS_ZONE, businessDayOf } from "../../site";
 import { base, post, put } from "./b2bApi";
 
 type S = AdminComponents["schemas"];
@@ -239,8 +240,8 @@ export function toLocal(iso?: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** 业务日（美西）的今天，YYYY-MM-DD。 */
-export const businessToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
+/** 站点业务日时区（zone，缺省美国站）的今天，YYYY-MM-DD。 */
+export const businessToday = (zone: string = DEFAULT_BUSINESS_ZONE) => businessDayOf(Date.now(), zone);
 
 export const fileSize = (bytes?: number) =>
   bytes === undefined ? "" : bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;

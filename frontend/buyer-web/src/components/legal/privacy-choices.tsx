@@ -17,6 +17,7 @@ import {
 import { useSession } from "@/lib/session";
 import { useTranslations, useLocale } from "next-intl";
 import { formatDate } from "@/lib/format";
+import { useSiteParams } from "@/components/site/site-params";
 import { codeText } from "@/i18n/types";
 
 /**
@@ -98,6 +99,7 @@ export function PrivacyChoicesPanel() {
 
 function RightsRequestForm() {
   const locale = useLocale();
+  const zone = useSiteParams().businessZone;
   const tp = useTranslations("lib.privacy");
   const tr = useTranslations("legal.privacyChoices");
   const [type, setType] = useState<PrivacyRequestType>("ACCESS");
@@ -117,7 +119,7 @@ function RightsRequestForm() {
     setResult(null);
     try {
       const r = await privacyApi.submit({ requestId, type, jurisdiction: state || undefined });
-      const due = formatDate(r.dueAt, locale, { dateStyle: "long", timeZone: "America/Los_Angeles" });
+      const due = formatDate(r.dueAt, locale, { dateStyle: "long", timeZone: zone });
       setResult({ ok: true, text: tr("requestReceived", { requestNo: r.requestNo ?? "", due }) });
       setRequestId(newRequestId());
       privacyApi.mine().then(setItems, () => undefined);

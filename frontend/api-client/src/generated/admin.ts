@@ -17862,6 +17862,7 @@ export interface components {
             mustChangePassword?: boolean;
             permissions?: string[];
             sellerId?: string;
+            siteBusinessZone?: string;
             siteCountry?: string;
             staffId?: string;
         };

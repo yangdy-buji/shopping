@@ -32,6 +32,7 @@ import {
 } from "./serviceApi";
 import { t as tr } from "../../i18n";
 import { STATUS_COLOR } from "./serviceShared";
+import { useBusinessZone } from "../../site";
 
 /** 服务方管理页与服务方抽屉（从 ServicePages 拆出）。 */
 /** 服务商管理（页面 19；迭代 6 切片 6A）：服务方、资质审核、技师、服务区域、产能，暂停与恢复。 */
@@ -122,6 +123,7 @@ export function ServiceProvidersPage() {
 }
 
 export function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
+  const zone = useBusinessZone();
   const { message } = App.useApp();
   const qc = useQueryClient();
   const detail = useQuery({ queryKey: ["svc-provider", id], queryFn: () => serviceAdminApi.provider(id) });
@@ -292,7 +294,7 @@ export function ProviderDrawer({ id, onClose }: { id: string; onClose: () => voi
                   form={areaForm}
                   layout="inline"
                   style={{ marginTop: 12 }}
-                  initialValues={{ timeZone: "America/Los_Angeles", leadDays: 2 }}
+                  initialValues={{ timeZone: zone, leadDays: 2 }}
                   onFinish={(v) => run(() => serviceAdminApi.saveAreas(id, [...(d?.areas ?? []), v] as Record<string, unknown>[]))}
                 >
                   <Form.Item name="zipPrefix" rules={[{ required: true, pattern: /^(\d{3}|\d{5})$/, message: tr("3 或 5 位") }]}>

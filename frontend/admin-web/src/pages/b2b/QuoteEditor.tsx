@@ -11,6 +11,7 @@ import { formatQuoteTotal, latestDraft, type LineValues } from "./quoteLines";
 import { LANGUAGE, OPP_LIMITS, QUOTE_FIELD, businessToday, errorField, hasCode, isGone, missingFields, oppApi, type ContactCardData, type Quote, type QuoteSave } from "./opportunityApi";
 import { useCloseGuard, useUnloadGuard } from "./useCloseGuard";
 import { usePdf } from "./usePdf";
+import { useBusinessZone } from "../../site";
 
 interface FormValues {
   contactId?: string;
@@ -37,9 +38,9 @@ const valuesOf = (q: Quote): FormValues => ({
 });
 
 /** 由已发送的版本新建：带过来全部内容，过期的有效期不带。 */
-function copyOf(q: Quote): FormValues {
+function copyOf(q: Quote, zone: string): FormValues {
   const v = valuesOf(q);
-  return { ...v, validUntil: v.validUntil && v.validUntil >= businessToday() ? v.validUntil : undefined };
+  return { ...v, validUntil: v.validUntil && v.validUntil >= businessToday(zone) ? v.validUntil : undefined };
 }
 
 const text = (v?: string | null) => v?.trim() || undefined;
@@ -74,6 +75,7 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
 }) {
   const { message, modal } = App.useApp();
   const perms = useB2bPerms();
+  const zone = useBusinessZone();
   const attempt = useAttempt();
   const [form] = Form.useForm<FormValues>();
   // 内容与版本号来自同一份：打开时的、保存后返回的，或冲突后用户选择载入的；后台刷新不静默替换
@@ -89,7 +91,7 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
     quote
       ? usable(valuesOf(quote))
       : from
-        ? usable(copyOf(from))
+        ? usable(copyOf(from, zone))
         : { contactId: (active.find((c) => c.primary) ?? active[0])?.contactId, lines: inquiryLines },
   );
   const lines = Form.useWatch("lines", form) ?? initial.lines;

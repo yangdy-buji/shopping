@@ -48524,6 +48524,9 @@
           "sellerId": {
             "type": "string"
           },
+          "siteBusinessZone": {
+            "type": "string"
+          },
           "siteCountry": {
             "type": "string"
           },

@@ -1,4 +1,4 @@
-import { currencySymbol, useChinaSite } from "../../site";
+import { DEFAULT_BUSINESS_ZONE, businessDayOf, currencySymbol, useBusinessZone, useChinaSite } from "../../site";
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, Button, Card, DatePicker, Select, Space, Table, Tag, Typography } from "antd";
@@ -13,9 +13,9 @@ const MODELS = ["LAST_NON_DIRECT", "FIRST", "LINEAR"] as const;
 const modelLabel = (m: string) =>
   ({ LAST_NON_DIRECT: t("最后一次非直接访问"), FIRST: t("首次访问"), LINEAR: t("线性") } as Record<string, string>)[m] ?? m;
 
-/** 洛杉矶业务日（YYYY-MM-DD）。 */
-export function laDay(d: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+/** 站点业务日（YYYY-MM-DD；zone 缺省美国站）。 */
+export function siteDay(d: Date, zone: string = DEFAULT_BUSINESS_ZONE): string {
+  return businessDayOf(d, zone);
 }
 
 /** 指标列；sym 为站点币种符号（销售额、毛利是站点币种的金额）。 */
@@ -35,13 +35,14 @@ function metricColumns<T extends { metrics: PerfMetrics }>(sym: string) {
 
 /**
  * 营销与导购 / 社媒帖子 / 帖子效果（平台 SPI 计划 G4；主计划验收「报表能按帖子看到点击、订单、销售额」）：曝光与互动来自平台指标（累计），
- * 点击、访问、订单、销售额、毛利来自流量分析的日汇总（按变体的 utm_content 对应），券兑换来自渠道券码。日期为洛杉矶业务日；入口在社媒帖子页头。
+ * 点击、访问、订单、销售额、毛利来自流量分析的日汇总（按变体的 utm_content 对应），券兑换来自渠道券码。日期为站点业务日；入口在社媒帖子页头。
  */
 export function PostPerformancePage() {
   const navigate = useNavigate();
   const sym = currencySymbol(useChinaSite());
-  const [today] = useState(() => laDay(new Date()));
-  const [from, setFrom] = useState(() => laDay(new Date(Date.now() - 29 * 86_400_000)));
+  const zone = useBusinessZone();
+  const [today] = useState(() => siteDay(new Date(), zone));
+  const [from, setFrom] = useState(() => siteDay(new Date(Date.now() - 29 * 86_400_000), zone));
   const [to, setTo] = useState(today);
   const [model, setModel] = useState<string>("LAST_NON_DIRECT");
   const [platform, setPlatform] = useState<string | undefined>();

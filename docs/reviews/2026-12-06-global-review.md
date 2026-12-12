@@ -103,6 +103,7 @@
 各路共列出约 120 处关键逻辑缺注释或注释过期（如多处仍写 America/Los_Angeles、`UnpaidQuota.java:17`、`LogisticsWebhookService.java:82`）。明细未落到本文件，补注释时按上面各类重新过一遍。
 
 - 第一批（#912）：后端注释里的“洛杉矶 / America/Los_Angeles”统一改为站点业务日时区；`UnpaidQuota`（校正任务已存在）、`LogisticsWebhookService.receive`（缺事件 id、整批应答状态）补正。
+- 前端写死洛杉矶时区（中国站日期差一天）与后台“洛杉矶”提示文案：改按站点业务日时区（#919）。
 
 ## 五、需要用户决定（2026-12-07 已全部按推荐方案确认）
 

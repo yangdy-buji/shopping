@@ -16,7 +16,7 @@ const qs = (p: Record<string, string>) => new URLSearchParams(p).toString();
 
 /**
  * 流量分析（平台 SPI 计划 K1 短链、K3 报表；变更 platform-spi #400–#439）：报表 analytics:read，短链 analytics:link。
- * 日期为业务日（America/Los_Angeles）yyyy-MM-dd，含两端。
+ * 日期为站点业务日 yyyy-MM-dd，含两端。
  */
 export const analyticsApi = {
   channels: (from: string, to: string, model: Model, level: Level) =>
