@@ -1,0 +1,14 @@
+# 中国站境内部署验证机 cn-trial 的 compose 覆盖（本地分支 c5-1e-trial，只给 deploy/env/cn-trial.env 用；不合并）。
+# 1. 不开新端口：网关的买家站 / 管理后台端口只绑 127.0.0.1，本机经 SSH 隧道访问（ssh -L 9010:127.0.0.1:9010 -L 9011:127.0.0.1:9011 cn-trial）。
+# 2. 后端构建要从内部制品仓库 repo.yangdy.com 取 bmf（只在 Tailscale 内网可达，阿里云机器上解析不到）：构建期由开发机开
+#    反向隧道 ssh -R 127.0.0.1:443:repo.yangdy.com:443 cn-trial，构建容器用宿主网络、把 repo.yangdy.com 指到 127.0.0.1（TLS 原样透传，证书照常校验）。
+services:
+  gateway:
+    ports: !override
+      - "127.0.0.1:${BUYER_PORT:-8000}:8000"
+      - "127.0.0.1:${ADMIN_PORT:-8001}:8001"
+  migrate:
+    build:
+      network: host
+      extra_hosts:
+        - "repo.yangdy.com:127.0.0.1"
