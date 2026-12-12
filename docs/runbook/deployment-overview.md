@@ -44,8 +44,8 @@ flowchart TB
     direction LR
     MG[migrate<br/>一次性：Flyway 迁移<br/>每次部署先跑]
     SI[site-init<br/>一次性：仅中国站<br/>在迁移之后跑]
-    MK[模拟服务<br/>mocks / cn-mocks<br/>非生产替代外部渠道]
-    LG[lgtm + alloy<br/>可观测性，OBS=1 启用]
+    MK[模拟服务<br/>mocks / cn-mocks<br/>非生产时 web / worker 调用]
+    LG[lgtm + alloy<br/>可观测性，OBS=1 启用<br/>web 上报 OTLP]
   end
   Callers --> GW
   GW -->|/| BW
@@ -55,11 +55,9 @@ flowchart TB
   BW -->|服务端渲染调 http://web:8080| WEB
   WEB -->|读写| Deps
   WK -->|读写| Deps
-  MG -->|建表 / 迁移| MY
-  SI -->|写站点参数| MY
-  WEB -. 非生产 .-> MK
-  WK -. 非生产 .-> MK
-  WEB -. OTLP .-> LG
+  Deps ~~~ Extra
+  MY <---|建表 / 迁移| MG
+  MY <---|写站点参数| SI
   classDef core stroke-width:2px
   class WEB,WK core
 ```
