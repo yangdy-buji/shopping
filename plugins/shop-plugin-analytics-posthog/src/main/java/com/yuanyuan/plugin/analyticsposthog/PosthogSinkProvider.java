@@ -1,5 +1,6 @@
 package com.yuanyuan.plugin.analyticsposthog;
 
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -285,10 +286,7 @@ public class PosthogSinkProvider implements AnalyticsSinkProvider {
     }
 
     static URI uri(CallContext ctx, String path) {
-        String host = ctx.setting("host")
-                .filter(s -> !s.isBlank())
-                .orElse(DEFAULT_HOST)
-                .strip();
+        String host = PluginSettings.nonBlank(ctx, "host").orElse(DEFAULT_HOST).strip();
         while (host.endsWith("/")) {
             host = host.substring(0, host.length() - 1);
         }
@@ -296,8 +294,7 @@ public class PosthogSinkProvider implements AnalyticsSinkProvider {
     }
 
     static Duration timeout(CallContext ctx) {
-        return ctx.setting("timeout-ms")
-                .filter(s -> !s.isBlank())
+        return PluginSettings.nonBlank(ctx, "timeout-ms")
                 .map(s -> Duration.ofMillis(Long.parseLong(s.trim())))
                 .orElse(DEFAULT_TIMEOUT);
     }

@@ -1,18 +1,15 @@
 package com.yuanyuan.plugin.supportstub;
 
+import com.yuanyuan.pluginkit.PluginDigests;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.support.SupportReasons;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 /**
  * 通用桩协议的共享密钥 HMAC 验签（iteration-3 #133；从平台 {@code channel-open} 的 {@code domain.SharedSecretSigner} 移植，口径逐项不变）：请求头
@@ -53,9 +50,7 @@ final class SharedSecretSigner {
         if (Duration.between(signedAt, now).abs().compareTo(tolerance) > 0) {
             throw invalid("timestamp outside tolerance");
         }
-        byte[] expected = sign(ts.trim(), body).getBytes(StandardCharsets.UTF_8);
-        byte[] actual = sig.trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8);
-        if (!MessageDigest.isEqual(expected, actual)) {
+        if (!PluginDigests.constantTimeEquals(sign(ts.trim(), body), sig.trim().toLowerCase(Locale.ROOT))) {
             throw invalid("signature mismatch");
         }
     }
@@ -64,15 +59,9 @@ final class SharedSecretSigner {
         if (secret == null) {
             throw invalid("support tool secret not configured");
         }
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secret, "HmacSHA256"));
-            byte[] payload = (timestamp + "." + new String(body == null ? new byte[0] : body, StandardCharsets.UTF_8))
-                    .getBytes(StandardCharsets.UTF_8);
-            return HexFormat.of().formatHex(mac.doFinal(payload));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("HmacSHA256 unavailable", e);
-        }
+        byte[] payload = (timestamp + "." + new String(body == null ? new byte[0] : body, StandardCharsets.UTF_8))
+                .getBytes(StandardCharsets.UTF_8);
+        return HexFormat.of().formatHex(PluginDigests.hmac("HmacSHA256", secret, payload));
     }
 
     private static SpiException invalid(String why) {

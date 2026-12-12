@@ -68,12 +68,12 @@ final class AlipayPayments implements PaymentsPort {
         if (req.statementDescriptor() != null && !req.statementDescriptor().isBlank()) {
             return req.statementDescriptor();
         }
-        String base = ctx.setting("subject").filter(s -> !s.isBlank()).orElse("订单支付");
+        String base = PluginSettings.nonBlank(ctx, "subject").orElse("订单支付");
         return req.transferGroup() == null ? base : base + " " + req.transferGroup();
     }
 
     private String returnUrl(CallContext ctx, String parent) {
-        String t = ctx.setting("return-url").filter(s -> !s.isBlank()).orElse(null);
+        String t = PluginSettings.nonBlank(ctx, "return-url").orElse(null);
         if (t == null) {
             return null;
         }

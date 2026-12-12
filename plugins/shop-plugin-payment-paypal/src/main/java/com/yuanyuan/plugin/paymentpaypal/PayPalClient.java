@@ -35,7 +35,7 @@ final class PayPalClient {
     }
 
     static boolean configured(CallContext ctx) {
-        return ctx.setting("client-id").filter(s -> !s.isBlank()).isPresent()
+        return PluginSettings.nonBlank(ctx, "client-id").isPresent()
                 && ctx.credentials()
                         .get("clientSecret")
                         .filter(s -> !s.isBlank())
@@ -43,10 +43,7 @@ final class PayPalClient {
     }
 
     static String baseUrl(CallContext ctx) {
-        return ctx.setting("base-url")
-                .filter(s -> !s.isBlank())
-                .orElse("https://api-m.paypal.com")
-                .replaceAll("/$", "");
+        return PluginSettings.baseUrl(ctx, "base-url", "https://api-m.paypal.com");
     }
 
     private HttpClient http(CallContext ctx) {

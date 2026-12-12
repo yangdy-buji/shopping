@@ -43,8 +43,8 @@ public final class PluginSettings {
                 .orElse(fallback);
     }
 
-    /** 接口根地址：缺失或空白用 fallback，去掉末尾所有斜杠。 */
+    /** 接口根地址：缺失或空白用 fallback，去掉首尾空白与末尾所有斜杠。 */
     public static String baseUrl(CallContext ctx, String key, String fallback) {
-        return nonBlank(ctx, key).orElse(fallback).replaceAll("/+$", "");
+        return nonBlank(ctx, key).orElse(fallback).strip().replaceAll("/+$", "");
     }
 }

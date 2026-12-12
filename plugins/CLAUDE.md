@@ -42,10 +42,10 @@
 7. 凭证：连接配置写 `credential-ref: secret:<路径>`，部署时在 secrets 文件里加 `SHOP_SECRET_<路径大写>`（runbook）；不要把密钥写进包或仓库。
 
 ## 接入包公共库 `shop-plugin-kit`（#843）
-不是包（没有 `BusinessPlugin` 服务登记，打包 profile 不激活，`collect-plugins.sh` 不收），也不是契约：包名 `com.yuanyuan.pluginkit`，放接入包之间逐字重复的小工具——`PluginSettings`（连接参数 nonBlank / present / required / longValue / duration / baseUrl）、`RsaSha256`（PEM 或单行 Base64 密钥、SHA256withRSA）、`PluginText.limitCodePoints`、`PluginDigests.constantTimeEquals`。
+不是包（没有 `BusinessPlugin` 服务登记，打包 profile 不激活，`collect-plugins.sh` 不收），也不是契约：包名 `com.yuanyuan.pluginkit`，放接入包之间逐字重复的小工具——`PluginSettings`（连接参数 nonBlank / present / required / longValue / duration / baseUrl）、`RsaSha256`（PEM 或单行 Base64 密钥、SHA256withRSA）、`PluginText.limitCodePoints`、`PluginDigests`（hmac / constantTimeEquals）。
 - 用法：包里写普通依赖 `com.yuanyuan:shop-plugin-kit` 并列进 `privateArtifacts`，随包私有打进 `lib/`（自己优先加载，不在共享白名单、不在平台 classpath）；写成 `provided` 或漏列时 TCK 报错。
 - 只放与渠道无关、行为稳定的小工具：只依赖 `shop-spi-base`（provided）与 JDK，不起线程、没有静态可变状态，不出现在契约签名里。各家协议、签名串、金额换算、HTTP 客户端构建留在各包。
-- 已迁移：stripe、paypal、alipay、wechatpay、easypost、kdniao；其余包里同类写法后续再迁。改它走全量门禁（`change_scope.py` 当全局）。
+- 已迁移（#843 首批、#920 第二批）：全部接入包的连接参数读取（`ctx.setting(k).filter(非空白)` 一律写 `PluginSettings.nonBlank`）、根地址、超时、整数参数，以及 HMAC 与常量时间比较；新代码直接用公共库。不迁的：kdniao、nuonuo 的整数参数“非法值回落缺省”、smtp 的设置读取（语义不同）。改它走全量门禁（`change_scope.py` 当全局）。
 
 ## 已有的包
 - 场景包在 `scenes/`（父 POM 链到本 POM，同一套打包、门禁与 TCK）：`scene-oversize`、`scene-gift`、`scene-lithium`（R4），见 `scenes/CLAUDE.md`。

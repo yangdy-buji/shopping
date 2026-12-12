@@ -64,8 +64,8 @@ final class WechatShippingInfo implements ShippingInfoPort {
 
     @Override
     public ShippingInfoResult upload(CallContext ctx, ShippingInfoRequest req) {
-        String mchid = ctx.setting("mchid").filter(s -> !s.isBlank()).orElse(null);
-        String appid = ctx.setting("appid").filter(s -> !s.isBlank()).orElse(null);
+        String mchid = PluginSettings.nonBlank(ctx, "mchid").orElse(null);
+        String appid = PluginSettings.nonBlank(ctx, "appid").orElse(null);
         String secret = ctx.credentials()
                 .get("miniProgramAppSecret")
                 .filter(s -> !s.isBlank())
@@ -205,8 +205,7 @@ final class WechatShippingInfo implements ShippingInfoPort {
 
     private JsonNode post(CallContext ctx, String pathAndQuery, String body) throws IOException {
         ctx.checkDeadline();
-        String base = ctx.setting("mp-base-url")
-                .filter(s -> !s.isBlank())
+        String base = PluginSettings.nonBlank(ctx, "mp-base-url")
                 .orElse(DEFAULT_MP_BASE_URL)
                 .replaceAll("/$", "");
         HttpRequest request = HttpRequest.newBuilder(URI.create(base + pathAndQuery))

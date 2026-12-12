@@ -2,12 +2,9 @@ package com.yuanyuan.plugin.logisticseasypost;
 
 import com.yuanyuan.pluginkit.PluginDigests;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.text.Normalizer;
 import java.util.HexFormat;
 import java.util.Locale;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 /**
  * EasyPost webhook v1 签名（官方 SDK validate_webhook）：X-Hmac-Signature = "hmac-sha256-hex=" + hex(HMAC-SHA256(NFKD(webhook_secret), 原始请求体))，
@@ -22,14 +19,8 @@ final class EasyPostSignature {
     private EasyPostSignature() {}
 
     static String sign(String secret, byte[] body) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            byte[] key = Normalizer.normalize(secret, Normalizer.Form.NFKD).getBytes(StandardCharsets.UTF_8);
-            mac.init(new SecretKeySpec(key, "HmacSHA256"));
-            return PREFIX + HexFormat.of().formatHex(mac.doFinal(body));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        byte[] key = Normalizer.normalize(secret, Normalizer.Form.NFKD).getBytes(StandardCharsets.UTF_8);
+        return PREFIX + HexFormat.of().formatHex(PluginDigests.hmac("HmacSHA256", key, body));
     }
 
     static boolean verify(String secret, String header, byte[] body) {

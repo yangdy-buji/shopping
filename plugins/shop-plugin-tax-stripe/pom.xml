@@ -43,6 +43,11 @@
       <groupId>tools.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>
     </dependency>
+    <!-- 接入包公共库（#843）：普通依赖、列进 privateArtifacts，随包私有打进 lib/ -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-kit</artifactId>
+    </dependency>
   </dependencies>
 
   <build>
@@ -59,6 +64,7 @@
           <critical>false</critical>
           <!-- 以本模块 dependency:tree 为准（Jackson 3 带 jackson-core 与 2.x 的 jackson-annotations） -->
           <privateArtifacts>
+            <privateArtifact>com.yuanyuan:shop-plugin-kit</privateArtifact>
             <privateArtifact>tools.jackson.core:jackson-databind</privateArtifact>
             <privateArtifact>tools.jackson.core:jackson-core</privateArtifact>
             <privateArtifact>com.fasterxml.jackson.core:jackson-annotations</privateArtifact>
