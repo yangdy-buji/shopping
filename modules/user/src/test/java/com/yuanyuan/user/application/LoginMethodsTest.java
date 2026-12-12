@@ -20,6 +20,18 @@ class LoginMethodsTest {
         assertThatThrownBy(() -> m.require("google")).isInstanceOf(BizException.class);
     }
 
+    /** 中国站注册须勾选协议与年龄（cn-#63）；美国站缺省不要求。 */
+    @Test
+    void signUpAgreementIsRequiredOnlyWhenConfigured() {
+        new LoginMethods(List.of("email-otp")).requireSignUpAgreement(null);
+        LoginMethods cn = new LoginMethods(List.of("phone-otp"), true);
+        cn.requireSignUpAgreement(true);
+        assertThatThrownBy(() -> cn.requireSignUpAgreement(null))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("AUTH_SIGNUP_AGREEMENT_REQUIRED"));
+        assertThatThrownBy(() -> cn.requireSignUpAgreement(false)).isInstanceOf(BizException.class);
+    }
+
     @Test
     void unknownOrEmptyConfigFailsAtStartup() {
         assertThatThrownBy(() -> new LoginMethods(List.of("email-otp", "fax")))

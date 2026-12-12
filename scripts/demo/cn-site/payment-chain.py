@@ -326,7 +326,7 @@ class Demo:
             return None
 
         c = self.wait(code, 30, "验证码短信")
-        r = self.buyer.post("/api/buyer/v1/auth/otp/verify", {"challengeId": sent["challengeId"], "phone": f"+86{phone}", "code": c})
+        r = self.buyer.post("/api/buyer/v1/auth/otp/verify", {"challengeId": sent["challengeId"], "phone": f"+86{phone}", "code": c, "agreementAccepted": True})
         self.check("手机号验证码注册", True, r.get("newlyRegistered"))
         self.buyer.post("/api/buyer/v1/addresses", {
             "address": {"receiverName": "演示买家", "phone": phone, "country": "CN", "line1": "文三路 90 号", "postalCode": "310000",

@@ -8,5 +8,10 @@ public enum ConsentPurpose {
     ADVERTISING,
     SALE_SHARING,
     MARKETING_EMAIL,
-    MARKETING_SMS
+    MARKETING_SMS,
+    /**
+     * 注册时确认已年满十四周岁（中国站 cn-#63）：只记 consent_record 证据（来源 SIGN_UP、版本为隐私政策版本、带渠道），不进 consent_state，
+     * 不发 ConsentChanged。
+     */
+    MINIMUM_AGE
 }

@@ -97,14 +97,20 @@ class BuyerAuthController {
     /** challengeId 为字符串：雪花 id 超出 JavaScript 安全整数范围。 */
     record SendOtpResponse(String challengeId, int cooldownSeconds) {}
 
-    /** 邮箱与手机号二选一，须与发送时相同；marketingEmailOptIn 只对邮箱注册有效。 */
+    /**
+     * 邮箱与手机号二选一，须与发送时相同；marketingEmailOptIn 只对邮箱注册有效。
+     *
+     * @param agreementAccepted 勾选了“已阅读并同意《用户协议》《隐私政策》，并确认已年满十四周岁”（中国站 cn-#63）：站点要求时手机号新注册必须为 true，
+     *     否则 422 AUTH_SIGNUP_AGREEMENT_REQUIRED（验证码不消耗）；已有账号登录不看
+     */
     record VerifyOtpRequest(
             @NotBlank String challengeId,
             String email,
             String phone,
             @NotBlank String code,
             Boolean marketingEmailOptIn,
-            String challengeToken) {
+            String challengeToken,
+            Boolean agreementAccepted) {
         @Override
         public String toString() {
             return "VerifyOtpRequest[challengeId=" + challengeId + ", email=***, phone=***]";
@@ -152,7 +158,9 @@ class BuyerAuthController {
                     privacyVersion,
                     clientIp(http),
                     http.getHeader("User-Agent"),
-                    req.challengeToken()));
+                    req.challengeToken(),
+                    req.agreementAccepted(),
+                    ClientHeaders.clientType(http)));
             String sid = establish(r, http, res);
             return new BuyerSessionResponse(
                     String.valueOf(r.userId()), r.displayName(), r.newlyRegistered(), sessionTokenFor(http, sid));

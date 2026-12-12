@@ -94,6 +94,8 @@ class WechatAuthService implements WechatAuthApi {
         String phone = AuthService.requirePhone(cmd.phone());
         UserRow u = accounts.findByPhone(phone);
         if (u == null) {
+            // 手机号还没有账号、将新建：先校验注册同意（cn-#63），再过注册风控与验证码
+            loginMethods.requireSignUpAgreement(cmd.agreementAccepted());
             signUpRisk(phone, cmd.ip(), cmd.challengeToken());
         }
         if (!cmd.phoneVerified()) {
@@ -105,13 +107,15 @@ class WechatAuthService implements WechatAuthApi {
         }
         boolean created = false;
         if (u == null) {
+            loginMethods.requireSignUpAgreement(cmd.agreementAccepted());
             u = accounts.registerByPhone(
                     phone,
                     UserAccounts.SOURCE_WECHAT,
                     cmd.termsVersion(),
                     cmd.privacyVersion(),
                     cmd.ip(),
-                    cmd.userAgent());
+                    cmd.userAgent(),
+                    AuthService.agreement(cmd.agreementAccepted(), cmd.channel()));
             created = true;
         } else {
             accounts.ensureCanLogin(u);

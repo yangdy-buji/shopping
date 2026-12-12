@@ -103,7 +103,7 @@ class WechatAuthServiceTest {
         verify(limiter.redis().opsForValue())
                 .set(key.capture(), eq("miniprogram|wxAPP|oOPEN|"), eq(WechatAuthService.BIND_TTL));
         assertThat(key.getValue()).startsWith("auth:wechat-bind:").doesNotContain(r.bindToken());
-        verify(accounts, never()).registerByPhone(any(), any(), any(), any(), any(), any());
+        verify(accounts, never()).registerByPhone(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -132,7 +132,7 @@ class WechatAuthServiceTest {
     @Test
     void verifiedPhoneFromWechatRegistersAWechatSourcedAccount() {
         when(limiter.redis().opsForValue().get(anyString())).thenReturn("miniprogram|wxAPP|oOPEN|uUNION");
-        when(accounts.registerByPhone(eq(PHONE), eq(UserAccounts.SOURCE_WECHAT), any(), any(), any(), any()))
+        when(accounts.registerByPhone(eq(PHONE), eq(UserAccounts.SOURCE_WECHAT), any(), any(), any(), any(), any()))
                 .thenReturn(user(9));
 
         var r = svc.bindPhone(bind(true, null));
@@ -158,7 +158,7 @@ class WechatAuthServiceTest {
         verify(otp).verifySms(31L, PHONE, AuthService.PURPOSE_LOGIN, "123456");
         verify(risk, never()).require(any(), any());
         verify(accounts).linkOpenid(5L, "h5", "wxH5", "oH5");
-        verify(accounts, never()).registerByPhone(any(), any(), any(), any(), any(), any());
+        verify(accounts, never()).registerByPhone(any(), any(), any(), any(), any(), any(), any());
         verify(accounts).markLogin(any(), eq(false));
     }
 
@@ -187,6 +187,51 @@ class WechatAuthServiceTest {
         assertThat(svc.openidOf(7L, "wxOTHER")).isEmpty();
         assertThat(svc.openidOf(7L, " ")).isEmpty();
         assertThat(svc.openidOf(7L, null)).isEmpty();
+    }
+
+    static WechatAuthApi.WechatBindPhoneCommand bindWithAgreement(Boolean accepted) {
+        return new WechatAuthApi.WechatBindPhoneCommand(
+                "TOKEN", PHONE, true, null, null, "t1", "p1", "1.1.1.1", "ua", null, accepted, "miniprogram");
+    }
+
+    /** 中国站（cn-#63）：新注册须勾选协议与年满十四周岁，未勾选在风控与验证码之前拒绝。 */
+    @Test
+    void newAccountNeedsTheSignUpAgreementWhenTheSiteRequiresIt() {
+        WechatAuthService cn = new WechatAuthService(
+                accounts, otp, risk, limiter, new LoginMethods(List.of("phone-otp", "wechat"), true));
+        when(limiter.redis().opsForValue().get(anyString())).thenReturn("miniprogram|wxAPP|oOPEN|uUNION");
+
+        assertThatThrownBy(() -> cn.bindPhone(bindWithAgreement(null)))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(UserError.AUTH_SIGNUP_AGREEMENT_REQUIRED.code()));
+        assertThatThrownBy(() -> cn.bindPhone(bindWithAgreement(false))).isInstanceOf(BizException.class);
+        verify(risk, never()).require(any(), any());
+        verify(accounts, never()).registerByPhone(any(), any(), any(), any(), any(), any(), any());
+
+        when(accounts.registerByPhone(eq(PHONE), eq(UserAccounts.SOURCE_WECHAT), any(), any(), any(), any(), any()))
+                .thenReturn(user(9));
+        cn.bindPhone(bindWithAgreement(true));
+        verify(accounts)
+                .registerByPhone(
+                        eq(PHONE),
+                        eq(UserAccounts.SOURCE_WECHAT),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        eq(new UserAccounts.SignUpAgreement(true, "miniprogram")));
+    }
+
+    /** 已有账号的手机号登录不需要勾选（只约束新注册）。 */
+    @Test
+    void existingAccountLogsInWithoutTheAgreement() {
+        WechatAuthService cn = new WechatAuthService(
+                accounts, otp, risk, limiter, new LoginMethods(List.of("phone-otp", "wechat"), true));
+        when(limiter.redis().opsForValue().get(anyString())).thenReturn("miniprogram|wxAPP|oOPEN|");
+        when(accounts.findByPhone(PHONE)).thenReturn(user(5));
+
+        assertThat(cn.bindPhone(bindWithAgreement(null)).userId()).isEqualTo(5L);
     }
 
     @Test

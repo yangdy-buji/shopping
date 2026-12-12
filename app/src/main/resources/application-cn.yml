@@ -167,8 +167,12 @@ shop:
     enabled: true
   # 买家登录方式（cn-#12、cn-#27、cn-#28）：中国站手机号验证码与微信登录；站点设置接口下发同一列表，未开放的方式接口拒绝
   # 微信 AppID 与密钥见 application.yml 的 shop.wechat（环境变量 WECHAT_*）
+  legal:
+    privacy-version: ${PRIVACY_VERSION:cn-2026-12-12}
   auth:
     login-methods: phone-otp,wechat
+    # 注册须勾选“已阅读并同意《用户协议》《隐私政策》，并确认已年满十四周岁”（cn-#63）：手机号、微信、小程序新建账号都校验，同意证据带渠道
+    signup-agreement-required: true
     # 小程序 / App 用请求头会话（X-Session-Token + X-Client-Type）
     header-session:
       enabled: true
@@ -201,6 +205,8 @@ shop:
       "[site.psb-no]": ${SITE_PSB_NO:}
       "[site.service.phone]": ${SITE_SERVICE_PHONE:}
       "[site.service.hours]": ${SITE_SERVICE_HOURS:}
+      # 中国站条款与隐私政策版本（cn-#63）：注册与下单记录的版本号，不沿用美国站页面日期；中文政策正文改动时与 shop.legal.privacy-version 一起改
+      "[site.legal.terms-version]": "cn-2026-12-12"
       # 买家站字标（C5-2b，cn-#51）：中国站品牌名待用户定，先用站点域名
       "[site.brand.wordmark]": ${SITE_BRAND_WORDMARK:vsshop.cn}
       # 运营主体（C5-2c，cn-#52）：迁移预置的是美国站主体，中国站缺省写空（买家站显示中性说明，不回落美国公司）；主体注册下来后在部署环境里填

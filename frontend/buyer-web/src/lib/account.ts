@@ -22,10 +22,10 @@ export const accountApi = {
   // 手机号验证码（中国站，cn-#27）：与邮箱同一接口，只带 phone
   sendPhoneOtp: (phone: string, challengeToken?: string) =>
     request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { phone, challengeToken } }),
-  verifyPhoneOtp: (body: { challengeId: string; phone: string; code: string; challengeToken?: string }) =>
+  verifyPhoneOtp: (body: { challengeId: string; phone: string; code: string; challengeToken?: string; agreementAccepted?: boolean }) =>
     request<BuyerSession>("/api/buyer/v1/auth/otp/verify", { method: "POST", body }),
   // 微信登录首次绑定手机号（中国站 cn-#28）：H5 的绑定令牌在服务端会话里，不用传
-  wechatBindPhone: (body: { phone: string; challengeId: string; code: string; challengeToken?: string }) =>
+  wechatBindPhone: (body: { phone: string; challengeId: string; code: string; challengeToken?: string; agreementAccepted?: boolean }) =>
     request<BuyerSession>("/api/buyer/v1/auth/wechat/bind-phone", { method: "POST", body }),
   verifyOtp: (body: { challengeId: string; email: string; code: string; marketingEmailOptIn: boolean; challengeToken?: string }) =>
     request<BuyerSession>("/api/buyer/v1/auth/otp/verify", { method: "POST", body }),

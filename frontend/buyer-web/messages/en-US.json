@@ -516,6 +516,7 @@
       "email": "Email",
       "continue": "Continue",
       "byContinuingYouAgreeTo": "By continuing, you agree to our <link>Terms of Use</link> and acknowledge our <link2>Privacy Policy</link2> and <link3>Notice at Collection</link3>.",
+      "agreeTermsAndAge": "I have read and agree to the <link>Terms of Use</link> and <link2>Privacy Policy</link2>, and confirm I am at least 14 years old.",
       "weSentA6Digit": "We sent a 6-digit code to ",
       "itExpiresIn10Minutes": ". It expires in 10 minutes.",
       "verificationCode": "Verification code",

@@ -7312,6 +7312,9 @@
       "BindPhoneRequest": {
         "type": "object",
         "properties": {
+          "agreementAccepted": {
+            "type": "boolean"
+          },
           "bindToken": {
             "type": "string"
           },
@@ -12786,6 +12789,9 @@
       "VerifyOtpRequest": {
         "type": "object",
         "properties": {
+          "agreementAccepted": {
+            "type": "boolean"
+          },
           "challengeId": {
             "type": "string",
             "minLength": 1
