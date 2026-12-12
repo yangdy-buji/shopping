@@ -94,7 +94,7 @@
 - （已拆 #875）`StaffImportCommand`（917）→ 按子命令 5 个类。
 - `PurchaseOrderRepository`（886，已拆 #876）、`CheckoutPaymentService`（871，已拆 #877）、三个支付 Provider（约 800，已拆 #878–#880）、`CatalogImporter`（已拆 #881）、`SpecSheetImporter`（已拆 #882）、`OpportunityService`（已拆 #883）、`CartService`（已拆 #884）、`ReviewStore`（已拆 #885）、`DeliveryControl`（已拆 #886）、`AiModelGateway`（已拆 #887）、`ReturnFlow`（已拆 #888）、`PostingRules`（已拆 #889）、`CrossModuleQueries`（已拆 #890）、`ReconcileService`（已拆 #891）、`RefundFlow`（已拆 #892）、`BuyerAftersaleService`（已拆 #893）、`ItemSearcher`（已拆 #894）、`OfferService`（已拆 #895）、`PassportOidc`（已拆 #896）。
 - 超长方法：`ReturnFlow.inspect`（160，现 `ReturnInspection.inspect`，已拆 #897）、`PostService.createDraft`（163，已拆 #898）、`SkillOutputCheck.check`（155，已拆 #899）、`FinanceReportService.exportCsv`（155，已拆 #900）、`ListingMcpTools.register`（143，已拆 #901）、`PriceResultAssembler.assemble`（124，已拆 #902）等。
-- 前端：`CandidateDetailPage`（已拆 #903）、`TagsPage`（已拆 #904）、`ListingEditor`（已拆 #905）、`OffersPage`（已拆 #906）、`SearchOpsPage`、`ServicePages`、`AftersalePage`、`checkout-view`、`orders-view`。
+- 前端：`CandidateDetailPage`（已拆 #903）、`TagsPage`（已拆 #904）、`ListingEditor`（已拆 #905）、`OffersPage`（已拆 #906）、`SearchOpsPage`（已拆 #907）、`ServicePages`、`AftersalePage`、`checkout-view`、`orders-view`。
 
 注意：监听器类名决定发布登记的监听 id，带 `@ApplicationModuleListener` 的方法不要搬类；修缺陷与拆分分两个提交。
 
