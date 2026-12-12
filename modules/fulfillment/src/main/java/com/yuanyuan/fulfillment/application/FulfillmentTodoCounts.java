@@ -56,6 +56,10 @@ class FulfillmentTodoCounts implements TodoCountApi {
         return TYPES;
     }
 
+    /**
+     * 履约待办计数（types 为空时取全部类型，未知类型记 0）：面单失败、待出库、待商家发货、24 小时内到应发日、商家发货逾期、物流异常、
+     * 退回发件人（已登记入库的不算）、理赔将截止、上门服务待派、虚拟履约失败。sellerId 为空时不按卖家过滤；包裹类的计数不分卖家。
+     */
     @Override
     public Map<String, Long> countTodo(TodoScope scope, Long sellerId, List<String> types) {
         Map<String, Long> out = new LinkedHashMap<>();

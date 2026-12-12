@@ -334,6 +334,11 @@ class VirtualRefunds {
                 parts);
     }
 
+    /**
+     * 数字凭证行的退款方案：优先退未查看的凭证；只剩已查看的时可以退但标 CREDENTIAL_VIEWED（不能直接退），override 时已查看的也算可退且不标。
+     * 按请求数量（缺省全部可退）从发放序号小的起选，退款总额按该行实付、已退与退款中的金额及已退件数算出，再逐件分摊（最后一件取余额）。
+     * 没有发放或没有可退的返回对应的阻断原因。
+     */
     private Plan credentialPlan(FulfillmentOrderRow fo, long itemId, RefundAsk a, boolean override) {
         List<CredentialDeliveryRow> list = v.credentialsOf(fo.orderNo).stream()
                 .filter(d -> d.itemId == itemId)

@@ -316,6 +316,10 @@ class ServiceProviderAdminService implements ServiceProviderAdminApi {
         }
     }
 
+    /**
+     * 批量设置服务商的时段容量（最长 180 天；weekdays 为空表示每天）：对区间内每一天的每个时段，没有就新建（开放），已有的改时段起止，
+     * 容量不低于已占用与已预约之和。返回写入的时段数。
+     */
     @Override
     @Transactional
     public int saveCapacity(long providerId, CapacityCommand c) {

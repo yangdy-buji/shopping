@@ -205,6 +205,10 @@ class VoucherService {
         return new BizException(FulfillmentError.FUL_REDEEM_CODE_INVALID);
     }
 
+    /**
+     * 核销服务券（门店或商家操作，按 requestId 幂等，重放返回原核销记录）：校验券属于该商家、在有效期内、门店可用、次数足够，
+     * 扣减次数并记核销记录，发 VoucherRedeemed（带剩余次数与是否首次核销）。同一 requestId 并发时回滚本次扣减并报冲突，由调用方重试。
+     */
     @Transactional
     RedemptionView redeem(RedeemCommand cmd) {
         if (cmd.requestId() == null
