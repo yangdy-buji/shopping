@@ -513,6 +513,11 @@ public class PurchaseOrderWriter {
         return Optional.empty();
     }
 
+    /**
+     * 按路由结果建一张采购单（PENDING、DROPSHIP_TO_CONSUMER）及其各行：单号沿用 rootPoNo（没有则为 "PO" + id），第 2 条起的路由加 "-序号" 后缀。
+     * 预期总额、可接受上限与币种取自路由，attempt 为 0、下次处理时间为当前；行按需求数量、货源数量与货源单位成本写入。
+     * 写完按 id 重新读出返回。
+     */
     private PoRow insert(RouteTemplate t, Route route, ConnectionRow conn, int routeSeq) {
         Instant now = clock.instant();
         long id = ids.nextId();

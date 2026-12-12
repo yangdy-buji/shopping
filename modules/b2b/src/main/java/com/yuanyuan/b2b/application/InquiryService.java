@@ -235,6 +235,12 @@ class InquiryService implements InquiryApi {
         return Optional.of(new InquiryReceipt(r.inquiryNo(), r.opportunityNo()));
     }
 
+    /**
+     * 在事务内落一条询盘（submit 已按 requestId 幂等）：已登录的归本人，否则按邮箱哈希找联系人；找不到就按公司去重键找或新建公司，再建联系人（个人信息加密存）。
+     * 联系人或公司在锁到前变了抛 ChangedMeanwhileException 让外层重来；所选商品只取已发布的；上传附件按 token 绑定（24 小时内上传、未绑定），失败抛 B2B_UPLOAD_INVALID。
+     * 带聊天会话的并入该会话未关闭的商机（表单只在商机生成 24 小时内），否则新建商机并分派（后台手工指定负责人优先）；销售类询盘并入 OTHER 队列商机时升为 SALES。
+     * 写商机 INQUIRY 时间线，发 InquirySubmitted 事件；新建商机另发 OpportunityCreated，升队列另发 OpportunityMovedToSales。
+     */
     private InquiryReceipt create(Form f, Roster roster, Manual manual) {
         LocalDateTime now = now();
         ContactRow existing = existingContact(f).orElse(null);

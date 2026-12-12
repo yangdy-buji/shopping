@@ -218,6 +218,13 @@ public class PurchaseOrderSubmitter {
         });
     }
 
+    /**
+     * 按供应商提交结果写回采购单（调用方事务内）：InProgress 存续传状态、attempt 加一，按 retryAfter 排下一轮，retryAfter 为 0 时返回 true 立即继续。
+     * AwaitingPayment：提交中的写供应商订单（AWAITING_PAYMENT、应付金额），转 AWAITING_PAYMENT 并记外部单号与应付；已付款后供应商仍显示待付款的 30 秒后再看，
+     * 保持 PAID 标记。
+     * Accepted 交 writer.accepted；NeedsAction 提交中的转 NEEDS_ACTION（其余停在原状态）并开 NEEDS_ACTION 异常；
+     * Rejected 交 writer.rejected 按拒单处理。
+     */
     private boolean onOutcome(PoRow po, SubmitOutcome outcome) {
         Instant now = clock.instant();
         PurchaseOrderStatus status = PurchaseOrderStatus.valueOf(po.status());
@@ -479,6 +486,13 @@ public class PurchaseOrderSubmitter {
 
     // ---------------------------------------------------------------- 付款
 
+    /**
+     * 向供应商付采购单应付款：还没有应付金额或供应商单号时不调付款，直接记 last_action = PAID；有待处理的取消请求时停住（PAY_HELD）。
+     * 付款前比上限：有运费预询价的货款与运费分开判定，否则比 max_acceptable_total；超了停住（PAY_BLOCKED）并开 PRICE_ABOVE_MAX 异常。
+     * 以 poNo + ":pay" 为幂等键调用付款，SpiException 交 onError；PAID 写供应商订单 ACCEPTED 并记 last_action = PAID（之后只续传 submit），
+     * PENDING 30 秒后再查。
+     * 余额不足转 AWAITING_FUNDS、1 小时后重付，并开 AWAITING_FUNDS 异常。
+     */
     private boolean pay(PoRow po) {
         Instant now = clock.instant();
         Currency cur = Currency.getInstance(po.currency());
@@ -565,6 +579,14 @@ public class PurchaseOrderSubmitter {
 
     // ---------------------------------------------------------------- 错误
 
+    /**
+     * 供应商调用抛 SpiException 时按错误类型写回采购单：事务内先比版本，已被改过就放弃，否则记调用日志。
+     * 结果未知：提交且未付款时，声明 ORDER_LOOKUP_BY_EXTERNAL_REF 的转 LOOKUP_REQUIRED 反查，不能反查的转人工（UNKNOWN_OUTCOME 异常）；
+     * 付款或付款后续传的退避重试。
+     * 可重试、限流、额度用完退避（30 秒 × 2^attempt，上限配置 supply.po.retry-max-backoff，限流优先用 retryAfter）；鉴权失败记连接 ERROR、
+     * 开 CONNECTION_AUTH 异常并退避；账号冻结记 FROZEN、开 ACCOUNT_SUSPENDED 异常，提交中或待付款的按拒单处理。
+     * 业务拒绝：提交中的按拒单，其余停住并开 PAYMENT_FAILED 异常；INVALID_REQUEST、UNSUPPORTED 等转人工（INVALID_REQUEST 异常）。
+     */
     private boolean onError(PoRow po, String op, SpiException e) {
         Instant now = clock.instant();
         String kind = e.kind().name();

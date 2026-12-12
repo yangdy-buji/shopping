@@ -73,6 +73,12 @@ class OpportunityMerger {
         }
     }
 
+    /**
+     * 把原商机合并进保留商机：先锁联系人再锁两条商机；保留商机须有 MERGE 权限且版本一致，原商机不可被合并抛 B2B_ACTION_NOT_ALLOWED，锁到前又并进了别人的询盘抛 B2B_CONFLICT。
+     * 双方都有报价草稿抛 B2B_QUOTE_DRAFT_EXISTS；原商机的草稿按版本号续接移到保留商机，时间线、询盘、已并入的商机都改指保留商机，原商机标记已合并。
+     * 保留商机吸收原商机的负责人、类目等空字段；原在 SALES、保留在 OTHER 的升为 SALES；任一方发过报价的，状态按报价已发推进。
+     * 双方写 MERGED 时间线（原商机记为 INVALID），原商机原来不是 INVALID 的发 OpportunityStatusChanged 事件。
+     */
     private void doMerge(String keepNo, int keepVersion, String sourceNo, B2bViewer viewer) {
         // 联系人 → 原商机 → 保留商机（与提交询盘、匿名化同一顺序）：锁住联系人就与匿名化、提交串行
         List<Long> contactIds = repo.contactIds(List.of(sourceNo, keepNo));

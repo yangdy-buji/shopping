@@ -371,6 +371,11 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
 
     private record Checked(Content content, List<LineRow> lines) {}
 
+    /**
+     * 校验报价内容并算行金额与总额：币种只收 USD，行数不超过 MAX_LINES（100），有效期不得晚于业务日今天加 2 年。
+     * 每行校验数量、单价（QuoteMath 规则）与关联展示商品存在，文本按长度上限收；总额算不出按 lines 非法。
+     * 不合格一律抛 COMMON_INVALID_ARGUMENT 并带字段名；公司名与语言取自联系人；不写库。
+     */
     private Checked check(QuoteContent in, ContactRow contact) {
         if (in == null) {
             throw B2bFields.invalid("content");
