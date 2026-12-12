@@ -5,18 +5,18 @@ import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.KeySourceException;
 import com.nimbusds.jose.jwk.source.JWKSource;
-import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jose.proc.BadJOSEException;
 import com.nimbusds.jose.proc.DefaultJOSEObjectTypeVerifier;
 import com.nimbusds.jose.proc.JWSVerificationKeySelector;
 import com.nimbusds.jose.proc.SecurityContext;
-import com.nimbusds.jose.util.DefaultResourceRetriever;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.user.api.PassportProperties;
+import com.yuanyuan.web.admin.auth.PassportTransport.Discovered;
+import com.yuanyuan.web.admin.auth.PassportTransport.Response;
 import java.io.Serializable;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -174,22 +174,12 @@ public class PassportOidc {
 
     record Endpoints(String authorization, String token, String userinfo, String jwks, String endSession) {}
 
-    private record Discovered(Endpoints endpoints, Instant fetchedAt) {}
-
-    private record Response(int status, String body) {
-        boolean ok() {
-            return status >= 200 && status < 300;
-        }
-    }
-
     private final PassportProperties props;
     private final String adminBaseUrl;
     private final Clock clock;
     private final JsonMapper json;
     private final RestClient http;
-    private volatile Discovered discovered;
-    private volatile JWKSource<SecurityContext> keys;
-    private volatile String keysUri;
+    private final PassportTransport transport;
 
     PassportOidc(
             PassportProperties props,
@@ -207,6 +197,7 @@ public class PassportOidc {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(jdk);
         factory.setReadTimeout(TIMEOUT);
         this.http = RestClient.builder().requestFactory(factory).build();
+        this.transport = new PassportTransport(props, clock, json, http);
     }
 
     // ---------- 授权请求 ----------
@@ -246,7 +237,7 @@ public class PassportOidc {
         form.put("code", code);
         form.put("redirect_uri", redirectUri());
         form.put("code_verifier", pending.codeVerifier());
-        Response token = send(() -> http.post()
+        Response token = transport.send(() -> http.post()
                 .uri(URI.create(ep.token()))
                 .headers(h -> h.setBasicAuth(formEncode(props.clientId()), formEncode(props.clientSecret())))
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -256,7 +247,7 @@ public class PassportOidc {
             throw new LoginFailure(
                     token.status() >= 500 ? PASSPORT_UNAVAILABLE : TOKEN_INVALID, "token endpoint " + token.status());
         }
-        JsonNode t = readJson(token.body());
+        JsonNode t = transport.readJson(token.body());
         String idToken = text(t, "id_token");
         String accessToken = text(t, "access_token");
         if (idToken == null || accessToken == null) {
@@ -271,7 +262,7 @@ public class PassportOidc {
         Instant authTime = authTime(claims);
         List<String> permissions = permissions(claims);
 
-        Response info = send(() -> http.get()
+        Response info = transport.send(() -> http.get()
                 .uri(URI.create(ep.userinfo()))
                 .headers(h -> h.setBearerAuth(accessToken))
                 .accept(MediaType.APPLICATION_JSON));
@@ -279,7 +270,7 @@ public class PassportOidc {
             throw new LoginFailure(
                     info.status() >= 500 ? PASSPORT_UNAVAILABLE : TOKEN_INVALID, "userinfo " + info.status());
         }
-        JsonNode u = readJson(info.body());
+        JsonNode u = transport.readJson(info.body());
         if (!subject.equals(text(u, "sub"))) {
             throw new LoginFailure(TOKEN_INVALID, "userinfo subject mismatch");
         }
@@ -299,7 +290,8 @@ public class PassportOidc {
 
     JWTClaimsSet verify(String idToken, String nonce, Endpoints ep) throws LoginFailure {
         DefaultJWTProcessor<SecurityContext> processor = new DefaultJWTProcessor<>();
-        processor.setJWSKeySelector(new JWSVerificationKeySelector<>(Set.of(JWSAlgorithm.RS256), keys(ep.jwks())));
+        processor.setJWSKeySelector(
+                new JWSVerificationKeySelector<>(Set.of(JWSAlgorithm.RS256), transport.keys(ep.jwks())));
         DefaultJWTClaimsVerifier<SecurityContext> verifier = new DefaultJWTClaimsVerifier<>(
                 props.clientId(),
                 new JWTClaimsSet.Builder().issuer(props.issuer()).build(),
@@ -354,7 +346,7 @@ public class PassportOidc {
         }
         JWKSource<SecurityContext> jwks;
         try {
-            jwks = keys(ep.jwks());
+            jwks = transport.keys(ep.jwks());
         } catch (LoginFailure e) {
             throw new EventRejected(true, "jwks unavailable");
         }
@@ -486,7 +478,7 @@ public class PassportOidc {
         if (idToken == null || idToken.isBlank()) {
             return after;
         }
-        Discovered d = discovered;
+        Discovered d = transport.discovered();
         String endpoint = d != null && d.endpoints().endSession() != null
                 ? d.endpoints().endSession()
                 : stripSlash(props.issuer()) + "/connect/logout";
@@ -508,110 +500,12 @@ public class PassportOidc {
         return v == null || v.isBlank() ? adminBaseUrl + "/login" : v;
     }
 
-    /** 发现文档缓存 1 小时；过期后刷新失败时继续用旧的。 */
+    /** 发现文档缓存 1 小时；过期后刷新失败时继续用旧的（缓存在 {@link PassportTransport}）。 */
     Endpoints endpoints() throws LoginFailure {
-        Discovered d = discovered;
-        Instant now = clock.instant();
-        if (d != null && now.isBefore(d.fetchedAt().plus(DISCOVERY_TTL))) {
-            return d.endpoints();
-        }
-        try {
-            Endpoints fresh = discover();
-            discovered = new Discovered(fresh, now);
-            return fresh;
-        } catch (LoginFailure e) {
-            if (d != null) {
-                return d.endpoints();
-            }
-            throw e;
-        }
-    }
-
-    private Endpoints discover() throws LoginFailure {
-        String issuer = props.issuer();
-        if (issuer == null || issuer.isBlank()) {
-            throw new LoginFailure(PASSPORT_UNAVAILABLE, "issuer not configured");
-        }
-        Response r = send(() -> http.get()
-                .uri(URI.create(stripSlash(issuer) + "/.well-known/openid-configuration"))
-                .accept(MediaType.APPLICATION_JSON));
-        if (!r.ok()) {
-            throw new LoginFailure(PASSPORT_UNAVAILABLE, "discovery " + r.status());
-        }
-        JsonNode doc;
-        try {
-            doc = json.readTree(r.body());
-        } catch (RuntimeException e) {
-            throw new LoginFailure(PASSPORT_UNAVAILABLE, "discovery malformed");
-        }
-        // OpenID Connect Discovery §4.3：发现文档里的 issuer 必须与配置一致
-        if (!issuer.equals(text(doc, "issuer"))) {
-            throw new LoginFailure(PASSPORT_UNAVAILABLE, "discovery issuer mismatch");
-        }
-        Endpoints ep = new Endpoints(
-                text(doc, "authorization_endpoint"),
-                text(doc, "token_endpoint"),
-                text(doc, "userinfo_endpoint"),
-                text(doc, "jwks_uri"),
-                text(doc, "end_session_endpoint"));
-        if (ep.authorization() == null || ep.token() == null || ep.userinfo() == null || ep.jwks() == null) {
-            throw new LoginFailure(PASSPORT_UNAVAILABLE, "discovery incomplete");
-        }
-        return ep;
-    }
-
-    private JWKSource<SecurityContext> keys(String uri) throws LoginFailure {
-        JWKSource<SecurityContext> k = keys;
-        if (k != null && uri.equals(keysUri)) {
-            return k;
-        }
-        synchronized (this) {
-            if (keys == null || !uri.equals(keysUri)) {
-                try {
-                    keys = JWKSourceBuilder.<SecurityContext>create(
-                                    URI.create(uri).toURL(),
-                                    new DefaultResourceRetriever(
-                                            (int) TIMEOUT.toMillis(), (int) TIMEOUT.toMillis(), 256 * 1024))
-                            .cache(JWKS_TTL.toMillis(), TIMEOUT.toMillis())
-                            .refreshAheadCache(false)
-                            .retrying(false)
-                            .build();
-                    keysUri = uri;
-                } catch (Exception e) {
-                    throw new LoginFailure(PASSPORT_UNAVAILABLE, "jwks uri invalid");
-                }
-            }
-            return keys;
-        }
+        return transport.endpoints();
     }
 
     // ---------- HTTP 与解析 ----------
-
-    private interface Call {
-        RestClient.RequestHeadersSpec<?> spec();
-    }
-
-    /** 网络错误（连不上、超时）按 Passport 不可用。 */
-    private Response send(Call call) throws LoginFailure {
-        try {
-            return call.spec()
-                    .exchange((req, res) -> new Response(
-                            res.getStatusCode().value(),
-                            new String(res.getBody().readAllBytes(), StandardCharsets.UTF_8)));
-        } catch (RuntimeException e) {
-            throw new LoginFailure(
-                    PASSPORT_UNAVAILABLE,
-                    "passport unreachable: " + e.getClass().getSimpleName());
-        }
-    }
-
-    private JsonNode readJson(String body) throws LoginFailure {
-        try {
-            return json.readTree(body);
-        } catch (RuntimeException e) {
-            throw new LoginFailure(TOKEN_INVALID, "response is not json");
-        }
-    }
 
     private static boolean emailVerifiedFalse(JsonNode u) {
         JsonNode v = u.get("email_verified");
@@ -621,7 +515,7 @@ public class PassportOidc {
         return v.isBoolean() ? !v.asBoolean() : "false".equalsIgnoreCase(v.asString());
     }
 
-    private static String text(JsonNode n, String field) {
+    static String text(JsonNode n, String field) {
         JsonNode v = n == null ? null : n.get(field);
         return v == null || !v.isString() ? null : v.asString();
     }
@@ -675,7 +569,7 @@ public class PassportOidc {
         return URLEncoder.encode(v == null ? "" : v, StandardCharsets.UTF_8);
     }
 
-    private static String stripSlash(String v) {
+    static String stripSlash(String v) {
         if (v == null) {
             return "";
         }
