@@ -110,6 +110,13 @@ class CompensationService {
 
     // ---------------------------------------------------------------- 建单
 
+    /**
+     * 建赔付单（按来源类型与来源单号幂等，返回已有单号）：金额为正且不超过 cs.compensation.max-amount；投诉判定赔付只能由判定流程建，
+     * 来源单号即工单号；挂工单时只能是买家发起的工单，买家与订单取自工单。安抚赔付没有来源单号时用 requestId，并按买家串行化建单。
+     *
+     * 审批级别按类型、金额、承担方的规则及买家 30 天安抚赔付累计（上限 cs.compensation.goodwill-30d-limit）定；工单记一条赔付备注，
+     * 无需审批的直接执行发放。返回赔付单号。
+     */
     String create(CreateCompensationCommand cmd) {
         if (cmd.sourceType() == null || cmd.type() == null || cmd.bearer() == null) {
             throw CsSupport.invalid(

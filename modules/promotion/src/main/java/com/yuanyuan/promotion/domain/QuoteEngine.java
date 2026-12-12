@@ -89,6 +89,11 @@ public final class QuoteEngine {
     /** 运费优惠命中（满包邮）。 */
     record ShipHit(PromotionRule rule, Map<String, Money> groupFreights, Money discount) {}
 
+    /**
+     * 优惠求解（纯计算）：每个卖家取一个最优满减；商品券按满减后的金额判断门槛，选中“不与满减同享”的券时该卖家满减失效；依次把满减与商品券分摊到行。
+     * 确认与提交模式再算运费优惠（门槛按优惠后的商品金额）；非展示模式给出满减凑单提示。返回已应用的优惠、行与运费分摊、可选券、选择结果、
+     * 优惠合计与结果摘要。
+     */
     public static QuoteResult quote(Input in) {
         Money zero = Money.zero(in.currency());
         List<QuoteLine> lines = in.lines() == null ? List.of() : in.lines();

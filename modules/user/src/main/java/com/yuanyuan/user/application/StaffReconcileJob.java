@@ -101,6 +101,10 @@ public class StaffReconcileJob {
         heartbeat.success(NAME);
     }
 
+    /**
+     * 一轮员工对账：从上次成功时间（减重叠窗口）起分页拉 Passport 成员，逐个同步资料与状态（资料冲突时只同步状态，计为失败）；
+     * 停用的或角色变化的删其会话，删成功后才记下新的角色指纹。有删会话失败时不推进游标并抛出（本轮记失败，下一轮补删），否则记下本轮开始时间。
+     */
     private void reconcile() {
         Instant started = clock.instant().truncatedTo(ChronoUnit.MILLIS);
         Instant last = lastSuccess();

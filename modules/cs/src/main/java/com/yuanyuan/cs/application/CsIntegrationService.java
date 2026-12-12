@@ -114,6 +114,10 @@ class CsIntegrationService implements CsIntegrationApi, CsSidebarApi {
         return r.caseNo;
     }
 
+    /**
+     * 为外部客服工具的会话建咨询工单（按工具与会话 id 幂等）并绑定：买家优先按联系令牌识别，没有令牌时按邮箱哈希；订单号只在属于该买家时挂上。
+     * 主题取工具侧会话主题（取不到时用缺省主题）。新建时未识别的请求方的联系方式加密存联系人表，时间线记一条内部的识别结果。
+     */
     private CaseRow openForTicket(String provider, String ticketId, ExternalTicketEvent e) {
         BuyerToken.Claims claims = e.buyerToken() == null ? null : buyers.verifyToken(e.buyerToken());
         long buyerId = claims == null ? 0 : claims.buyerId();

@@ -94,6 +94,10 @@ class ComplaintService {
 
     // ---------------------------------------------------------------- 买家发起
 
+    /**
+     * 买家投诉（按买家与 requestId 幂等）：校验对象、原因码、描述与证据，订单须属于该买家，投诉商品时须指定且在该订单里。同一订单同一原因
+     * 已有未结的投诉时返回那张工单；否则建投诉工单（优先级按原因定）并记投诉详情。返回工单摘要。
+     */
     CaseSummaryView create(CreateComplaintCommand cmd) {
         String requestId = CsSupport.require(cmd.requestId(), "requestId", 64);
         String orderNo = CsSupport.require(cmd.orderNo(), "orderNo", 32);
@@ -181,6 +185,11 @@ class ComplaintService {
 
     // ---------------------------------------------------------------- 判定
 
+    /**
+     * 投诉判定（按 requestId 幂等；已判定的再判报状态错误）：校验判定结果、理由与处置组合，依次执行附带的赔付（建赔付单）、下架
+     * （全部失败报 CS_TAKEDOWN_FAILED，部分失败记内部备注）与建议处罚，记判定与处置结果（条件更新，冲突报 COMMON_CONFLICT）。
+     * 时间线写一条买家可见的判定说明，发 ComplaintRuled，再按判定结果把工单解决。
+     */
     void rule(RuleComplaintCommand cmd) {
         String requestId = CsSupport.require(cmd.requestId(), "requestId", 64);
         CaseRow c = cases.require(cmd.caseNo());

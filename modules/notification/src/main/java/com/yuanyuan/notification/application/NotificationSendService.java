@@ -353,6 +353,13 @@ class NotificationSendService implements NotificationSendApi {
         return deliver(cmd, SendOptions.NONE, mode);
     }
 
+    /**
+     * 发送一条通知（发送记录先占位，同一请求只发一次）：已有终态记录的直接返回；处理中的记录到了重试时间才重新占用，否则事件模式等在途结果、
+     * 其余返回当前状态。占位后按合规关口判定（退订等被拦的记对应终态），渲染模板（需要时追加退订页脚）后经渠道发送。
+     *
+     * 渠道明确拒绝记 FAILED 不再重试；临时失败时事件模式抛出（由补投重发），持久模式按退避延后重发，一次性内容（验证码）记 FAILED。
+     * 其他异常向上抛出，占位保持处理中，由补投或 SendLogSweepJob 收尾。
+     */
     SendResult deliver(SendNowCommand cmd, SendOptions options, Mode mode) {
         SendLogRow row = findExisting(cmd);
         if (row != null) {

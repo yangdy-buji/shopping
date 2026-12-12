@@ -71,6 +71,10 @@ class CouponDistributionAdmin {
         this.clock = clock;
     }
 
+    /**
+     * 后台定向发券（按批次号幂等，重放返回原批次）：模板须启用且不是赔付券；对象为买家名单（去重）、单个买家（可带客服单号）或上传文件，
+     * 人群包暂不支持；人数 1–MAX_LIST_ISSUE。登记待执行的批次，单个买家的补发同步执行，其余由批次任务发放。返回批次状态。
+     */
     public IssueBatchView issue(IssueCommand cmd) {
         if (cmd.batchNo() == null || cmd.batchNo().isBlank() || cmd.batchNo().length() > 64) {
             throw invalid("batchNo", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "batchNoRequired"));

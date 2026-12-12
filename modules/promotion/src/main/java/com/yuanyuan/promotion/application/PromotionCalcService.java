@@ -126,6 +126,10 @@ public class PromotionCalcService implements PromotionCalcApi {
         return compute(request, null).result();
     }
 
+    /**
+     * 一次优惠计算：取生效中的活动与买家可用的券（新客专享券只在买家仍是新客时参与，新客判定一次计算只查一次）；展示模式另加买家还没领的
+     * 可领模板；带优惠码时校验并作为候选。连同商品与运费、范围事实交给 {@link QuoteEngine#quote} 求最优组合，返回结果与参与的活动和券。
+     */
     Computation compute(QuoteRequest req, String ownOrderNo) {
         Instant now = req.at() == null ? clock.instant() : req.at();
         Currency currency = Currency.getInstance(req.currency() == null ? SiteContext.currencyCode() : req.currency());
@@ -248,6 +252,10 @@ public class PromotionCalcService implements PromotionCalcApi {
         return result;
     }
 
+    /**
+     * 下单锁定一项已应用的优惠，记一条 LOCKED 的使用记录（带分摊）。活动扣活动预算；优惠码先核销码并扣码的预算，再给买家发一张对应模板的券；
+     * 已持有的券按订单锁定。非赔付券还扣券模板预算，新客专享券另占新客名额。任一步失败（预算不足、券已被占等）都报锁定失败，由调用方整单回滚。
+     */
     private void occupy(
             String no,
             Long buyerId,
@@ -509,6 +517,10 @@ public class PromotionCalcService implements PromotionCalcApi {
         return new GiftReturnRequirement(List.of());
     }
 
+    /**
+     * 售后退款回冲优惠（按售后单幂等）：把本次退款里各优惠的分摊累加到父单的使用记录（优惠码的同时按码 id 计）。对已使用的券：整单退完且模板
+     * 允许退款返还时把原券还给买家并发 CouponReturned；赔付券退过款又补发过的不再整张返还，返还失败或不返还时按本次退款金额补发赔付券。
+     */
     @Override
     @Transactional
     public void onRefund(RefundNotice notice) {

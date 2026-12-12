@@ -166,6 +166,11 @@ class CaseService {
 
     // ---------------------------------------------------------------- 建单
 
+    /**
+     * 建工单（按 requestId 幂等，已有的返回 created = false）：指定的队列不存在或已停用时落到 GENERAL，优先级缺省 P3，业务身份按订单取；
+     * 按队列、优先级与渠道的时限策略算首次响应截止（服务时间内）与解决截止（自然时间），高峰期按配置放宽。时间线记创建与首条留言，
+     * 发 CaseCreated。
+     */
     @Transactional
     Opened open(OpenSpec s) {
         CaseRow existing = cases.findByRequest(s.requestId());
