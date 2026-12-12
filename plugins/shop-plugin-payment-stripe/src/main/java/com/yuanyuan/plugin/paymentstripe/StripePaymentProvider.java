@@ -549,7 +549,7 @@ public final class StripePaymentProvider implements PaymentProvider {
                     ctx.connection().connectionId());
             throw SpiException.authFailed("stripe apiKey missing");
         }
-        String baseUrl = ctx.setting("base-url").filter(s -> !s.isBlank()).orElse("https://api.stripe.com");
+        String baseUrl = PluginSettings.nonBlank(ctx, "base-url").orElse("https://api.stripe.com");
         int connectTimeout = (int) PluginSettings.longValue(ctx, "connect-timeout-ms", 2000);
         int readTimeout = (int) PluginSettings.longValue(ctx, "read-timeout-ms", 10000);
         int retries = (int) PluginSettings.longValue(ctx, "max-network-retries", 1);

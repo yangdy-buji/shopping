@@ -1,5 +1,6 @@
 package com.yuanyuan.plugin.supplycj;
 
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.supply.PurchaseLine;
 import com.yuanyuan.spi.supply.QuotePort;
@@ -48,7 +49,7 @@ final class CjQuotePort implements QuotePort {
                 request.destPostalCode(),
                 request.lines());
         // 连接固定了物流方式（logistic-name）时只报该方式：核心按报价选方式并指定给下单（S3c，platform-spi #348），固定值才不会被绕过
-        Optional<String> pinned = ctx.setting("logistic-name").filter(v -> !v.isBlank());
+        Optional<String> pinned = PluginSettings.nonBlank(ctx, "logistic-name");
         return pinned.map(name ->
                         all.stream().filter(q -> q.optionCode().equals(name)).toList())
                 .orElse(all);

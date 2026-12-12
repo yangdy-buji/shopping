@@ -1,5 +1,6 @@
 package com.yuanyuan.plugin.publishzernio;
 
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -273,8 +274,7 @@ public class ZernioPublisher implements PublisherProvider {
             public ConnectLink connectLink(CallContext ctx, ConnectRequest request) {
                 requireKey(ctx);
                 StringBuilder q = new StringBuilder("?redirect_url=").append(enc(request.redirectUrl()));
-                ctx.setting("profile-id")
-                        .filter(s -> !s.isBlank())
+                PluginSettings.nonBlank(ctx, "profile-id")
                         .ifPresent(id -> q.append("&profileId=").append(enc(id)));
                 ctx.budget().acquire("connect", 1);
                 Response r = send(ctx, "connect", "GET", "/connect/" + network(request.platform()) + q, null, null);
@@ -457,21 +457,11 @@ public class ZernioPublisher implements PublisherProvider {
     }
 
     static String baseUrl(CallContext ctx) {
-        String b = ctx.setting("base-url")
-                .filter(s -> !s.isBlank())
-                .orElse(DEFAULT_BASE_URL)
-                .strip();
-        while (b.endsWith("/")) {
-            b = b.substring(0, b.length() - 1);
-        }
-        return b;
+        return PluginSettings.baseUrl(ctx, "base-url", DEFAULT_BASE_URL);
     }
 
     static Duration timeout(CallContext ctx) {
-        return ctx.setting("timeout-ms")
-                .filter(s -> !s.isBlank())
-                .map(s -> Duration.ofMillis(Long.parseLong(s.strip())))
-                .orElse(DEFAULT_TIMEOUT);
+        return Duration.ofMillis(PluginSettings.longValue(ctx, "timeout-ms", DEFAULT_TIMEOUT.toMillis()));
     }
 
     private HttpClient client(Duration timeout) {

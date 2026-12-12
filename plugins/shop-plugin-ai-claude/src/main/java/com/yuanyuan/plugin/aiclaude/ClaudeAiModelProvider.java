@@ -26,6 +26,7 @@ import com.anthropic.models.beta.messages.batches.BetaMessageBatchIndividualResp
 import com.anthropic.models.beta.messages.batches.BetaMessageBatchResult;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -260,10 +261,8 @@ public class ClaudeAiModelProvider implements AiModelProvider {
     static String model(CallContext ctx, CompletionRequest request) {
         return request.model()
                 .orElseGet(() -> request.modelTier() == ModelTier.LIGHT
-                        ? ctx.setting("model.light").filter(s -> !s.isBlank()).orElse(DEFAULT_LIGHT_MODEL)
-                        : ctx.setting("model.standard")
-                                .filter(s -> !s.isBlank())
-                                .orElse(DEFAULT_STANDARD_MODEL));
+                        ? PluginSettings.nonBlank(ctx, "model.light").orElse(DEFAULT_LIGHT_MODEL)
+                        : PluginSettings.nonBlank(ctx, "model.standard").orElse(DEFAULT_STANDARD_MODEL));
     }
 
     /** 服务端拒答回落：缺省开启，Haiku 没有回落不发（发了会被拒）。 */
@@ -434,7 +433,7 @@ public class ClaudeAiModelProvider implements AiModelProvider {
         String key = apiKey(ctx)
                 .orElseThrow(() -> SpiException.authFailed(
                         "apiKey missing for connection " + ctx.connection().connectionId()));
-        String baseUrl = ctx.setting("base-url").filter(s -> !s.isBlank()).orElse(DEFAULT_BASE_URL);
+        String baseUrl = PluginSettings.nonBlank(ctx, "base-url").orElse(DEFAULT_BASE_URL);
         Duration timeout = ctx.setting("timeout-ms")
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())

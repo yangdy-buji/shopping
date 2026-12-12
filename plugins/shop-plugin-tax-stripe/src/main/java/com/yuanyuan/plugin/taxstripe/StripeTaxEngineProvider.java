@@ -1,6 +1,7 @@
 package com.yuanyuan.plugin.taxstripe;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.Address;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
@@ -438,28 +439,16 @@ public class StripeTaxEngineProvider implements TaxEngineProvider {
     // ---------------------------------------------------------------- 参数与编码
 
     static String baseUrl(CallContext ctx) {
-        return ctx.setting("base-url")
-                .filter(s -> !s.isBlank())
-                .orElse("https://api.stripe.com")
-                .replaceAll("/$", "");
+        return PluginSettings.baseUrl(ctx, "base-url", "https://api.stripe.com");
     }
 
     /** {@code timeout}：ISO-8601（如 {@code PT1.5S}，与平台配置 shop.channel.tax.stripe.timeout 同写法）或毫秒数。 */
     static Duration timeout(CallContext ctx) {
-        return ctx.setting("timeout")
-                .filter(s -> !s.isBlank())
-                .map(String::trim)
-                .map(s -> s.chars().allMatch(Character::isDigit)
-                        ? Duration.ofMillis(Long.parseLong(s))
-                        : Duration.parse(s.toUpperCase(Locale.ROOT)))
-                .orElse(DEFAULT_TIMEOUT);
+        return PluginSettings.duration(ctx, "timeout", DEFAULT_TIMEOUT);
     }
 
     static long longSetting(CallContext ctx, String key, long fallback) {
-        return ctx.setting(key)
-                .filter(s -> !s.isBlank())
-                .map(s -> Long.parseLong(s.trim()))
-                .orElse(fallback);
+        return PluginSettings.longValue(ctx, key, fallback);
     }
 
     private static void address(Form form, String prefix, Address a) {
