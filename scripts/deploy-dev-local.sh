@@ -206,6 +206,7 @@ export SHOP_IMAGE=shop-app:$TAG
 BUYER_WEB_SUFFIX=$(printf '%s' "${SHOP_SITE_LOCALE:-}" | tr '[:upper:]' '[:lower:]')
 export BUYER_WEB_IMAGE=shop-buyer-web${BUYER_WEB_SUFFIX:+-$BUYER_WEB_SUFFIX}:$TAG
 export ADMIN_WEB_IMAGE=shop-admin-web:$TAG
+derive_prebuilt_images  # 设了 SHOP_IMAGE_REGISTRY 时改用仓库里的预构建镜像（deploy-common.sh）
 
 PROFILES=(--profile app)
 if [ "${OBS:-0}" = "1" ]; then
@@ -257,7 +258,13 @@ else
   # 按服务启用模拟服务的 profile（compose.yaml 里每个模拟服务另带同名 profile）：整组启用 $MOCK_PROFILE 时，
   # 后端的 depends_on（required: false）会把 prune_switched_mocks 跳过的模拟服务重新拉起
   for m in ${ALL_MOCKS[@]+"${ALL_MOCKS[@]}"}; do PROFILES+=(--profile "$m"); done
-  docker compose "${PROFILES[@]}" build migrate buyer-web admin-web "${BUILT_MOCKS[@]}"
+  if [ "$PREBUILT" = 1 ]; then
+    # 预构建镜像：不构建，应用、模拟服务与基础镜像都从 SHOP_IMAGE_REGISTRY 拉（名字见 deploy/compose.prebuilt.yaml）
+    echo "==> 从 ${SHOP_IMAGE_REGISTRY} 拉取预构建镜像（不构建）"
+    docker compose "${PROFILES[@]}" pull migrate buyer-web admin-web "${BUILT_MOCKS[@]}" mysql redis opensearch mailpit minio gateway
+  else
+    docker compose "${PROFILES[@]}" build migrate buyer-web admin-web "${BUILT_MOCKS[@]}"
+  fi
 fi
 resume_staging
 

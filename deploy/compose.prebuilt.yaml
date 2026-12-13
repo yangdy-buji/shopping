@@ -1,0 +1,30 @@
+# 预构建镜像部署的 compose 覆盖（中国站境内部署，docs/runbook/cn-image-registry.md）：部署机拉不到 Docker Hub、也不在部署机上构建，
+# 所有镜像都从 SHOP_IMAGE_REGISTRY（阿里云 ACR，如 registry.cn-hangzhou.aliyuncs.com/voyageseek）拉取。env 文件里
+#   COMPOSE_FILE=compose.yaml:deploy/compose.prebuilt.yaml
+#   SHOP_IMAGE_REGISTRY=registry.cn-hangzhou.aliyuncs.com/voyageseek
+# 应用镜像（shop-app、buyer-web、admin-web）由 scripts/lib/deploy-common.sh derive_prebuilt_images 指向仓库；这里改基础镜像与模拟服务。
+# 命名规则（scripts/cn/push-images-acr.sh 按同一规则推送）：基础镜像 = <仓库>/<上游名去掉组织前缀>:<上游标签>；
+# 本仓库构建的镜像 = <仓库>/<镜像名>:<12 位短 sha>（SHOP_IMAGE_TAG）。升级基础镜像版本时两处一起改。
+services:
+  mysql:
+    image: ${SHOP_IMAGE_REGISTRY:?}/mysql:8.4.13
+  redis:
+    image: ${SHOP_IMAGE_REGISTRY:?}/redis:7.4.12-alpine
+  opensearch:
+    image: ${SHOP_IMAGE_REGISTRY:?}/opensearch:2.19.7
+  mailpit:
+    image: ${SHOP_IMAGE_REGISTRY:?}/mailpit:v1.31.6
+  minio:
+    image: ${SHOP_IMAGE_REGISTRY:?}/minio:RELEASE.2025-10-15T17-29-55Z
+  gateway:
+    image: ${SHOP_IMAGE_REGISTRY:?}/nginx:1.30.6-alpine
+  aliyun-sms-mock:
+    image: ${SHOP_IMAGE_REGISTRY:?}/shop-aliyun-sms-mock:${SHOP_IMAGE_TAG:-unset}
+  kdniao-mock:
+    image: ${SHOP_IMAGE_REGISTRY:?}/shop-kdniao-mock:${SHOP_IMAGE_TAG:-unset}
+  wechatpay-mock:
+    image: ${SHOP_IMAGE_REGISTRY:?}/shop-wechatpay-mock:${SHOP_IMAGE_TAG:-unset}
+  alipay-mock:
+    image: ${SHOP_IMAGE_REGISTRY:?}/shop-alipay-mock:${SHOP_IMAGE_TAG:-unset}
+  nuonuo-mock:
+    image: ${SHOP_IMAGE_REGISTRY:?}/shop-nuonuo-mock:${SHOP_IMAGE_TAG:-unset}
