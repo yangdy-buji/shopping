@@ -15,12 +15,14 @@ import com.yuanyuan.trade.api.OrderActionPolicy;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.address.AddressChangeService;
 import com.yuanyuan.trade.application.checkout.CheckoutPayments;
+import com.yuanyuan.trade.infrastructure.ParentOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import java.time.Clock;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** requireOwned：本人订单通过；他人与不存在的订单 TRADE_ORDER_NOT_FOUND（与详情同一判定；staging 走查 SEC2-1）。 */
+/** requireOwned、subOrderNos：本人订单通过；他人与不存在的订单 TRADE_ORDER_NOT_FOUND（与详情同一判定；staging 走查 SEC2-1）。 */
 class BuyerOrderOwnershipTest {
 
     final OrderLines lines = mock(OrderLines.class);
@@ -51,6 +53,30 @@ class BuyerOrderOwnershipTest {
         assertThatThrownBy(() -> service.requireOwned(42L, "S404"))
                 .isInstanceOfSatisfying(
                         BizException.class, e -> assertThat(e.code()).isEqualTo("TRADE_ORDER_NOT_FOUND"));
+    }
+
+    @Test
+    void subOrderNosOfTheBuyersOwnParentOnly() {
+        // 全局 review 2026-12-13（#1001）：支付结果页按父单取子单，父单归属与 checkPayable 同一判定
+        ParentOrderRow parent = new ParentOrderRow();
+        parent.parentOrderNo = "P1";
+        parent.userId = 42L;
+        when(lines.parent("P1")).thenReturn(parent);
+        when(lines.ordersOf("P1")).thenReturn(List.of(row("S2"), row("S1")));
+
+        assertThat(service.subOrderNos(42L, "P1")).containsExactly("S1", "S2");
+        assertThatThrownBy(() -> service.subOrderNos(7L, "P1"))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("TRADE_ORDER_NOT_FOUND"));
+        assertThatThrownBy(() -> service.subOrderNos(42L, "P404"))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("TRADE_ORDER_NOT_FOUND"));
+    }
+
+    static TradeOrderRow row(String orderNo) {
+        TradeOrderRow r = new TradeOrderRow();
+        r.orderNo = orderNo;
+        return r;
     }
 
     @Test

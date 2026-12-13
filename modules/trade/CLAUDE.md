@@ -299,3 +299,6 @@
 - 税务监听（`OrderFollowUpListener.on(OrderPaid)`、`OrderTaxReverseListener`、`DisputeTaxReverseListener`）改为 `@Async(ListenerExecutors.SLOW)` + `@TransactionalEventListener`：不持事务调渠道、不写消费记录，幂等靠 channel-tax
 - 限购只读校验规则缓存 `trade.limit.rules-cache-seconds`（保存后失效并广播 `trade.limit-rules`，`reserve` 读库），已购数量一次校验内按规则 + 周期只查一次（测试 `PurchaseLimitCacheTest`）；买家订单列表批量预取 `OrderViews.prefetch` / `Facts`（#847）
 - 转给支付的人机验证令牌只转校验过的（`CheckoutPayments.captchaForPayment`，未启用人机验证时不转交），支付要求验证时停在 prepare 返回 RISK_CHALLENGE_REQUIRED（#848，测试 `CardPayCaptchaTest`）
+
+## 全局 review 2026-12-13（变更 iteration-5 #1001）
+- `BuyerOrderApi.subOrderNos(userId, parentOrderNo)`：父单下全部子单号（子单号升序），父单归属与 `checkPayable` 同一判定；调用方 web-buyer 支付结果页
