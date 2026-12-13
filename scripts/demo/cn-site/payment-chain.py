@@ -4,6 +4,7 @@
 
 在 m6 上运行（管理员凭据不离开 m6）：
   ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u scripts/demo/cn-site/payment-chain.py'
+其他中国站环境（如阿里云验证机 cn-trial）设 SHOP_DEMO_ENV：ssh cn-trial 'cd ~/shop-deploy/cn-trial && SHOP_DEMO_ENV=cn-trial python3 -u scripts/demo/cn-site/payment-chain.py'
 读取 ~/.config/yuanyuan/cn-staging.secrets 的管理员邮箱与密码；首次登录绑定 TOTP，密钥存 ~/.config/yuanyuan/cn-staging.admin-totp（600，不入库）。
 geo_region 正式数据待用户同意下载（cn-site 计划 C0-5）；缺区县代码 330106 时脚本补三行样例（浙江省 / 杭州市 / 西湖区，与集成测试同一组），只写这三行。
 价内税税率表 tax.cn-inclusive.rates、运费发票税收分类编码 invoice.freight-tax-code 为空时设演示值（正式值待会计确认）。
@@ -30,7 +31,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-PROJECT = "shop-cn-staging"
+ENV_NAME = os.environ.get("SHOP_DEMO_ENV", "cn-staging")  # 环境名：compose 项目 shop-<环境>、secrets 文件 <环境>.secrets
+PROJECT = f"shop-{ENV_NAME}"
 CONFIG = Path(os.environ.get("SHOP_SECRETS_DIR", Path.home() / ".config" / "yuanyuan"))
 UA = "cn-site-demo/1.0"
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -104,7 +106,7 @@ def mock(base: str, method: str, path: str, body=None):
 class Demo:
     def __init__(self, args):
         self.args = args
-        self.secrets = self.read_kv(CONFIG / "cn-staging.secrets")
+        self.secrets = self.read_kv(CONFIG / f"{ENV_NAME}.secrets")
         self.admin = Client(args.admin, "/api/admin/v1/session")
         self.buyer = Client(args.buyer, "/api/buyer/v1/auth/providers")
         self.tag = uuid.uuid4().hex[:6].upper()
@@ -190,8 +192,8 @@ class Demo:
         email = self.secrets.get("BOOTSTRAP_ADMIN_EMAIL", "admin@example.test")
         password = self.secrets.get("BOOTSTRAP_ADMIN_PASSWORD")
         if not password:
-            raise DemoError(f"缺少管理员密码：{CONFIG / 'cn-staging.secrets'}")
-        totp_file = CONFIG / "cn-staging.admin-totp"
+            raise DemoError(f"缺少管理员密码：{CONFIG / (ENV_NAME + '.secrets')}")
+        totp_file = CONFIG / f"{ENV_NAME}.admin-totp"
         secret = totp_file.read_text().strip() if totp_file.exists() else None
         body = {"email": email, "password": password}
         if secret:
@@ -216,8 +218,8 @@ class Demo:
             item = next(c for c in self.admin.get("/api/admin/v1/system/configs") if c["key"] == key)
             if (item.get("value") or "").strip():
                 continue
-            self.admin.put(f"/api/admin/v1/system/configs/{key}", {"value": value, "version": item["version"], "reason": "cn-staging 演示：待会计确认"})
-            print(f"  {key} 为空：已设演示值 {value}（只在 cn-staging；正式值待会计确认）")
+            self.admin.put(f"/api/admin/v1/system/configs/{key}", {"value": value, "version": item["version"], "reason": f"{ENV_NAME} 演示：待会计确认"})
+            print(f"  {key} 为空：已设演示值 {value}（只在 {ENV_NAME}；正式值待会计确认）")
 
     def setup_catalog(self):
         self.step(f"后台准备（后缀 {self.tag}）：杭州仓（含发货地址）、商品、人民币价格、入库")
