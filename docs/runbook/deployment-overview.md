@@ -168,7 +168,7 @@ gh workflow run deploy-staging.yml --repo yangdy-buji/shopping -f ref=<40 位 sh
 DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh             # 中国站 staging（转到 m6）
 ```
 
-各环境特有的坑：vs 见 [vs-server.md](vs-server.md)（Colima、DNS、端口转发、回退）；m6 见 [cn-staging-m6.md](cn-staging-m6.md)（外网慢用国内镜像源、与 m6 门禁互斥、门禁期间停中国站 staging 约 25 分钟、ssh 断开即中断可重跑）；runner 见 [self-hosted-runner.md](self-hosted-runner.md)。
+各环境特有的坑：vs 见 [vs-server.md](vs-server.md)（Colima、DNS、端口转发、回退）；m6 见 [cn-staging-m6.md](cn-staging-m6.md)（外网慢用国内镜像源、与 m6 门禁互斥、门禁期间停中国站 staging 约 25 分钟、ssh 断开即中断可重跑）；runner 见 [self-hosted-runner.md](self-hosted-runner.md)。中国站境内（阿里云）部署不在服务器上构建：构建机推阿里云 ACR、部署机只拉镜像，构建依赖走境内源，见 [cn-image-registry.md](cn-image-registry.md)。
 
 ### 6.2 生产：`scripts/deploy-prod.sh`
 
