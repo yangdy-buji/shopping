@@ -274,6 +274,24 @@ class AiBatches {
             return false;
         }
         List<BatchItemResult> results = fetchResults(b);
+        Settled st = settle(b, results);
+        int ok = st.ok();
+        int ko = st.ko();
+        BigDecimal cost = st.cost();
+        Boolean done = markEnded(b, st);
+        if (Boolean.TRUE.equals(done)) {
+            budget.add(b.role(), cost);
+            meters.counter("shop.agent.ai.cost.usd", "role", b.role()).increment(cost.doubleValue());
+            log.info("agent.ai batch {} ended: succeeded={} failed={} cost={}", b.id(), ok, ko, cost);
+        }
+        return Boolean.TRUE.equals(done);
+    }
+
+    /** 批次结果汇总：成功 / 失败条数、总花费、待在结束事务里执行的各条审计回写与取时间。 */
+    private record Settled(int ok, int ko, BigDecimal cost, List<Runnable> writes, LocalDateTime now) {}
+
+    /** 逐条计价（批量折扣）并判定输出，失败的记 FAILED 与错误类型；只准备回写，不落库。 */
+    private Settled settle(BatchRow b, List<BatchItemResult> results) {
         Optional<String> schema = Optional.ofNullable(b.outputSchema());
         BigDecimal discount = settings.batchDiscount();
         int succeeded = 0;
@@ -288,40 +306,62 @@ class AiBatches {
                 BigDecimal cost = settings.pricing(res.model()).cost(res.usage(), discount);
                 total = total.add(cost);
                 AiOutcome outcome = judge.judge(res, schema);
-                writes.add(() -> repo.finishBatchItem(
-                        b.id(),
-                        item.customId(),
-                        res.model(),
-                        Hashes.sha256(res.text()),
-                        res.usage().inputTokens(),
-                        res.usage().outputTokens(),
-                        res.usage().cacheReadTokens(),
-                        res.usage().cacheWriteTokens(),
-                        cost,
-                        outcome.name(),
-                        null,
-                        now));
+                writes.add(itemSucceeded(b, item, res, cost, outcome, now));
             } else {
                 failed++;
-                writes.add(() -> repo.finishBatchItem(
-                        b.id(),
-                        item.customId(),
-                        "",
-                        null,
-                        0,
-                        0,
-                        0,
-                        0,
-                        BigDecimal.ZERO,
-                        AiOutcome.FAILED.name(),
-                        (item.outcome() + " " + item.errorType()).strip(),
-                        now));
+                writes.add(itemFailed(b, item, now));
             }
         }
-        int ok = succeeded;
-        int ko = failed;
-        BigDecimal cost = total;
-        Boolean done = tx.execute(s -> {
+        return new Settled(succeeded, failed, total, writes, now);
+    }
+
+    /** 成功一条的审计回写（模型、输出摘要、用量、花费与判定）。 */
+    private Runnable itemSucceeded(
+            BatchRow b,
+            BatchItemResult item,
+            CompletionResult res,
+            BigDecimal cost,
+            AiOutcome outcome,
+            LocalDateTime now) {
+        return () -> repo.finishBatchItem(
+                b.id(),
+                item.customId(),
+                res.model(),
+                Hashes.sha256(res.text()),
+                res.usage().inputTokens(),
+                res.usage().outputTokens(),
+                res.usage().cacheReadTokens(),
+                res.usage().cacheWriteTokens(),
+                cost,
+                outcome.name(),
+                null,
+                now);
+    }
+
+    /** 失败一条的审计回写（FAILED 与提供方给的结果、错误类型）。 */
+    private Runnable itemFailed(BatchRow b, BatchItemResult item, LocalDateTime now) {
+        return () -> repo.finishBatchItem(
+                b.id(),
+                item.customId(),
+                "",
+                null,
+                0,
+                0,
+                0,
+                0,
+                BigDecimal.ZERO,
+                AiOutcome.FAILED.name(),
+                (item.outcome() + " " + item.errorType()).strip(),
+                now);
+    }
+
+    /** 事务内按版本条件把批次标为结束，成功才回写各条审计并发布 AiBatchCompleted；并发已被结束返回 false。 */
+    private Boolean markEnded(BatchRow b, Settled st) {
+        int ok = st.ok();
+        int ko = st.ko();
+        LocalDateTime now = st.now();
+        List<Runnable> writes = st.writes();
+        return tx.execute(s -> {
             if (repo.markEnded(b.id(), b.version(), ok, ko, 0, 0, now) != 1) {
                 return false;
             }
@@ -337,12 +377,6 @@ class AiBatches {
                     b.bizCode()));
             return true;
         });
-        if (Boolean.TRUE.equals(done)) {
-            budget.add(b.role(), cost);
-            meters.counter("shop.agent.ai.cost.usd", "role", b.role()).increment(cost.doubleValue());
-            log.info("agent.ai batch {} ended: succeeded={} failed={} cost={}", b.id(), ok, ko, cost);
-        }
-        return Boolean.TRUE.equals(done);
     }
 
     List<AiBatchItemResult> batchResults(long batchId) {
