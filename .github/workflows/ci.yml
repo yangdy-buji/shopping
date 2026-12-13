@@ -103,6 +103,13 @@ jobs:
       - uses: ./.github/actions/maven-internal-mirror
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+      # shop-spi-tck 的 PackageDependencyRulesTest 用 mvnw -o 跑嵌套构建，要用到 bmf-repackage-maven-plugin；
+      # 它在外层 reactor 里要到 plugins/ 才会被解析，先取到本地仓库（经上面的镜像，记为 ghpkg-internal）
+      - name: 预取内部 Maven 插件（嵌套离线构建用）
+        run: |
+          bmf_version=$(sed -n 's:.*<bmf.version>\(.*\)</bmf.version>.*:\1:p' pom.xml)
+          ./mvnw -B -ntp dependency:get -Dartifact="com.yuanyuan:bmf-repackage-maven-plugin:${bmf_version}" \
+            -DremoteRepositories=yangdy-releases::default::https://repo.yangdy.com/releases
       - name: 格式检查（Spotless）
         run: ./mvnw -B -q spotless:check
       - name: 表归属校验
