@@ -117,19 +117,9 @@ class ClaimService implements SupplyClaimApi {
         PoRow po = po(c);
         Map<Long, Integer> wanted = lines(c);
         Money max = maxAmount(po, wanted);
-        String type = cmd.type() == null || cmd.type().isBlank()
-                ? c.type()
-                : cmd.type().trim().toUpperCase(Locale.ROOT);
-        if (!"REFUND".equals(type) && !"RESHIP".equals(type)) {
-            throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
-        }
+        String type = resolveType(c, cmd);
         Money amount = cmd.amount();
-        if ("REFUND".equals(type) && (amount == null || !amount.isPositive())) {
-            throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
-        }
-        if (amount != null && amount.greaterThan(max)) {
-            throw new BizException(SupplyError.SUP_CLAIM_AMOUNT_EXCEEDS);
-        }
+        checkAmount(type, amount, max);
         if (!supportsClaims(po)) {
             throw new BizException(SupplyError.SUP_CLAIM_UNSUPPORTED);
         }
@@ -141,6 +131,46 @@ class ClaimService implements SupplyClaimApi {
         List<ClaimLine> claimLines = claimLines(po, wanted);
         ClaimOptions options = claimCall(po, (port, ctx) -> port.claimOptions(ctx, ref, claimLines));
         ClaimType claimType = ClaimType.valueOf(type);
+        checkOptions(options, claimType, amount);
+        String reason = resolveReason(c, cmd, options);
+        ClaimRequest req =
+                new ClaimRequest(c.claimNo(), ref, claimType, claimLines, reason, cmd.description(), evidence);
+        com.yuanyuan.spi.supply.ClaimView v = createClaim(po, req);
+        String evidenceJson =
+                JSON.writeValueAsString(evidence.stream().map(URI::toString).toList());
+        markSubmitted(c, claimNo, cmd, type, reason, amount, evidenceJson, v);
+        log.info(
+                "supplier claim submitted: claim={} po={} ext={} type={}",
+                claimNo,
+                po.poNo(),
+                v.ref().claimId(),
+                type);
+        return get(claimNo);
+    }
+
+    /** 解析索赔类型：命令没给时沿用草稿的类型；只收 REFUND / RESHIP，否则抛 SUP_INVALID_ARGUMENT。 */
+    private static String resolveType(ClaimRow c, ClaimSubmitCommand cmd) {
+        String type = cmd.type() == null || cmd.type().isBlank()
+                ? c.type()
+                : cmd.type().trim().toUpperCase(Locale.ROOT);
+        if (!"REFUND".equals(type) && !"RESHIP".equals(type)) {
+            throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
+        }
+        return type;
+    }
+
+    /** 金额校验：退款须带正金额（SUP_INVALID_ARGUMENT），超过所选行可索赔上限抛 SUP_CLAIM_AMOUNT_EXCEEDS。 */
+    private static void checkAmount(String type, Money amount, Money max) {
+        if ("REFUND".equals(type) && (amount == null || !amount.isPositive())) {
+            throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
+        }
+        if (amount != null && amount.greaterThan(max)) {
+            throw new BizException(SupplyError.SUP_CLAIM_AMOUNT_EXCEEDS);
+        }
+    }
+
+    /** 按供应商给的索赔选项校验：类型不在可选范围抛 SUP_CLAIM_STATUS，金额超过 maxRefund 抛 SUP_CLAIM_AMOUNT_EXCEEDS。 */
+    private static void checkOptions(ClaimOptions options, ClaimType claimType, Money amount) {
         if (!options.types().isEmpty() && !options.types().contains(claimType)) {
             throw new BizException(SupplyError.SUP_CLAIM_STATUS);
         }
@@ -148,13 +178,19 @@ class ClaimService implements SupplyClaimApi {
         if (amount != null && maxRefund != null && amount.amount().compareTo(new BigDecimal(maxRefund)) > 0) {
             throw new BizException(SupplyError.SUP_CLAIM_AMOUNT_EXCEEDS);
         }
-        String reason = cmd.reasonCode() != null && !cmd.reasonCode().isBlank()
+    }
+
+    /** 索赔原因：命令给了用命令的，否则取供应商选项的第一个原因码，选项没有时沿用草稿的原因码。 */
+    private static String resolveReason(ClaimRow c, ClaimSubmitCommand cmd, ClaimOptions options) {
+        return cmd.reasonCode() != null && !cmd.reasonCode().isBlank()
                 ? cmd.reasonCode().trim()
                 : options.reasonCodes().isEmpty()
                         ? c.reasonCode()
                         : options.reasonCodes().getFirst();
-        ClaimRequest req =
-                new ClaimRequest(c.claimNo(), ref, claimType, claimLines, reason, cmd.description(), evidence);
+    }
+
+    /** 向供应商建索赔；返回 SUP_CLAIM_UNAVAILABLE 时以 claimNo 为幂等键同号再调一次。 */
+    private com.yuanyuan.spi.supply.ClaimView createClaim(PoRow po, ClaimRequest req) {
         com.yuanyuan.spi.supply.ClaimView created;
         try {
             created = claimCall(po, (port, ctx) -> port.createClaim(ctx, req));
@@ -165,9 +201,22 @@ class ClaimService implements SupplyClaimApi {
             // 结果未知或暂时不可用：claimNo 是幂等键，同号再调一次（供应商按业务单号去重，不会重复建单）
             created = claimCall(po, (port, ctx) -> port.createClaim(ctx, req));
         }
-        com.yuanyuan.spi.supply.ClaimView v = created;
-        String evidenceJson =
-                JSON.writeValueAsString(evidence.stream().map(URI::toString).toList());
+        return created;
+    }
+
+    /**
+     * 在事务里条件更新为已提交（影响 0 行抛 SUP_CONCURRENT_UPDATE），关闭 CLAIM_PENDING、CLAIM_DEADLINE 异常；
+     * 供应商返回状态不是 SUBMITTED 的按返回结果推进。
+     */
+    private void markSubmitted(
+            ClaimRow c,
+            String claimNo,
+            ClaimSubmitCommand cmd,
+            String type,
+            String reason,
+            Money amount,
+            String evidenceJson,
+            com.yuanyuan.spi.supply.ClaimView v) {
         tx.executeWithoutResult(s -> {
             if (claims.markSubmitted(
                             c.id(),
@@ -190,13 +239,6 @@ class ClaimService implements SupplyClaimApi {
                 tracker.apply(claimNo, v);
             }
         });
-        log.info(
-                "supplier claim submitted: claim={} po={} ext={} type={}",
-                claimNo,
-                po.poNo(),
-                v.ref().claimId(),
-                type);
-        return get(claimNo);
     }
 
     @Override
