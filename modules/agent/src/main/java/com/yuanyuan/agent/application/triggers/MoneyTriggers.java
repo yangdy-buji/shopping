@@ -155,6 +155,38 @@ public class MoneyTriggers {
             runner.count(skill, "disabled");
             return false;
         }
+        List<OrderDetailView> details = orderDetails(parentOrderNo);
+        if (details.isEmpty()) {
+            return false;
+        }
+        OrderEvidence ev = collect(details);
+        Map<String, String> vars = new LinkedHashMap<>();
+        vars.put("reason", reason == null ? "unknown" : reason);
+        vars.put("orderFacts", ev.facts().toString().strip());
+        Optional<Outcome> o =
+                runner.run(skill, biz, vars, new Facts(ev.refs(), List.of(), true, Set.of(), ev.numbers()));
+        if (o.isEmpty() || !o.get().result().actionable()) {
+            return false;
+        }
+        Map<String, String> fields = evidenceFields(o.get(), ev);
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("disputeNo", disputeNo);
+        input.put("fields", fields);
+        return submitter
+                .submit(
+                        skill,
+                        "dispute.evidence.prepare",
+                        biz,
+                        input,
+                        null,
+                        o.get().callId(),
+                        key,
+                        false)
+                .isPresent();
+    }
+
+    /** 查父单下的子单详情（最多 20 个，查不到的跳过）。 */
+    private List<OrderDetailView> orderDetails(String parentOrderNo) {
         List<OrderDetailView> details = new ArrayList<>();
         for (SellerOrderRowView row : orders.search(
                         new OpsOrderQuery(null, parentOrderNo, null, null, null, null, null, new PageQuery(1, 20)))
@@ -165,9 +197,20 @@ public class MoneyTriggers {
                 // 查不到的子单跳过
             }
         }
-        if (details.isEmpty()) {
-            return false;
-        }
+        return details;
+    }
+
+    /** 从子单详情收集的证据素材：可引用编号、数字核对用的订单事实、给模型的事实文本、第一个有运单号的包裹与首个发货日。 */
+    private record OrderEvidence(
+            Set<String> refs,
+            List<String> numbers,
+            StringBuilder facts,
+            String carrier,
+            String tracking,
+            String shipped) {}
+
+    /** 汇总各子单的编号、订单事实、承运商与运单号、发货日。 */
+    private OrderEvidence collect(List<OrderDetailView> details) {
         Set<String> refs = new LinkedHashSet<>();
         List<String> numbers = new ArrayList<>();
         StringBuilder facts = new StringBuilder();
@@ -198,41 +241,24 @@ public class MoneyTriggers {
                         .orElse(null);
             }
         }
-        Map<String, String> vars = new LinkedHashMap<>();
-        vars.put("reason", reason == null ? "unknown" : reason);
-        vars.put("orderFacts", facts.toString().strip());
-        Optional<Outcome> o = runner.run(skill, biz, vars, new Facts(refs, List.of(), true, Set.of(), numbers));
-        if (o.isEmpty() || !o.get().result().actionable()) {
-            return false;
-        }
+        return new OrderEvidence(refs, numbers, facts, carrier, tracking, shipped);
+    }
+
+    /** 证据字段：模型给的商品描述与反驳正文，有则加承运商、运单号与发货日。 */
+    private static Map<String, String> evidenceFields(Outcome o, OrderEvidence ev) {
         Map<String, String> fields = new LinkedHashMap<>();
-        fields.put(
-                "product_description",
-                o.get().result().text("productDescription").strip());
-        fields.put("uncategorized_text", o.get().result().text("rebuttal").strip());
-        if (carrier != null) {
-            fields.put("shipping_carrier", carrier);
+        fields.put("product_description", o.result().text("productDescription").strip());
+        fields.put("uncategorized_text", o.result().text("rebuttal").strip());
+        if (ev.carrier() != null) {
+            fields.put("shipping_carrier", ev.carrier());
         }
-        if (tracking != null) {
-            fields.put("shipping_tracking_number", tracking);
+        if (ev.tracking() != null) {
+            fields.put("shipping_tracking_number", ev.tracking());
         }
-        if (shipped != null) {
-            fields.put("shipping_date", shipped);
+        if (ev.shipped() != null) {
+            fields.put("shipping_date", ev.shipped());
         }
-        Map<String, Object> input = new LinkedHashMap<>();
-        input.put("disputeNo", disputeNo);
-        input.put("fields", fields);
-        return submitter
-                .submit(
-                        skill,
-                        "dispute.evidence.prepare",
-                        biz,
-                        input,
-                        null,
-                        o.get().callId(),
-                        key,
-                        false)
-                .isPresent();
+        return fields;
     }
 
     /** 交给模型的订单事实：只放状态、商品行标题与件数、金额、承运商与最近轨迹、时间线（不放收件人与联系方式）。 */
