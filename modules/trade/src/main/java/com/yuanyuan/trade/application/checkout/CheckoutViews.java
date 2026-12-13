@@ -105,8 +105,9 @@ final class CheckoutViews {
                 ctx.lines().stream().filter(l -> l.itemType() == ItemType.GOODS).count();
         Map<String, PriceResult.GroupResult> groupResults = new HashMap<>();
         r.groups().forEach(g -> groupResults.put(g.groupKey(), g));
+        // 同一卖家多个分组只在第一个分组放包邮凑单提示：去重集合跨分组共用
+        java.util.Set<Long> hintedSellers = new java.util.HashSet<>();
         for (SplitGroup g : splitGroups(ctx)) {
-            java.util.Set<Long> hintedSellers = new java.util.HashSet<>();
             List<CheckoutLineView> lines = groupLines(g, ctx, lineResults, inputs, goodsLines, actions, defs);
             groups.add(groupView(g, groupResults.get(g.groupKey()), facts, zero, lines, hintedSellers, actions));
         }

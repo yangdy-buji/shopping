@@ -5,9 +5,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.pricing.core.PriceResult;
+import com.yuanyuan.pricing.core.PricingMode;
+import com.yuanyuan.pricing.core.SplitGroup;
 import com.yuanyuan.promotion.api.PromoKind;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
+import com.yuanyuan.trade.domain.CheckoutSession;
+import com.yuanyuan.trade.domain.TradePriceContext;
 import com.yuanyuan.trade.domain.TradePricingFacts;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -53,5 +61,29 @@ class CheckoutShippingHintTest {
         assertThat(CheckoutViews.hintsFor(1, null, new HashSet<>())).isEmpty();
         assertThat(CheckoutViews.hintsFor(1, new TradePricingFacts(), new HashSet<>()))
                 .isEmpty();
+    }
+
+    /** 同一卖家拆成两个分组：只有第一个分组带包邮凑单提示（去重集合跨分组共用）。 */
+    @Test
+    void groupsOfTheSameSellerShareTheHintOnce() {
+        PromotionCalcApi.QuoteResult q = mock(PromotionCalcApi.QuoteResult.class);
+        when(q.nudges()).thenReturn(List.of(nudge(PromoKind.SHIPPING_PROMO, 1)));
+        TradePriceContext ctx =
+                new TradePriceContext(PricingMode.CONFIRM, 1L, null, Money.USD, Instant.EPOCH, List.of(), null);
+        ctx.facts().quoteResult = q;
+        ctx.setGroups(List.of(
+                new SplitGroup("G1", 1, FulfillmentType.PHYSICAL, null, null, null, null, null, List.of()),
+                new SplitGroup("G2", 1, FulfillmentType.PHYSICAL, null, null, null, null, null, List.of())));
+        CheckoutSession.Input input = mock(CheckoutSession.Input.class);
+        when(input.lines()).thenReturn(List.of());
+        PriceResult r = mock(PriceResult.class);
+        when(r.lines()).thenReturn(List.of());
+        when(r.groups()).thenReturn(List.of());
+
+        var groups = CheckoutViews.groups(input, r, ctx, new ArrayList<>(), java.util.Map.of());
+
+        assertThat(groups).hasSize(2);
+        assertThat(groups.get(0).hints()).hasSize(1);
+        assertThat(groups.get(1).hints()).isEmpty();
     }
 }
