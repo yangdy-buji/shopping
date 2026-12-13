@@ -79,58 +79,22 @@ class NotReceivedClaims {
         if (ctx.order().userId() != cmd.buyerId()) {
             throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND);
         }
-        List<ItemApply> items = cmd.items();
-        if (items == null || items.isEmpty()) {
-            items = new ArrayList<>();
-            for (ItemForAftersale it : ctx.items().values()) {
-                if (it.itemType() == ItemType.GOODS && it.shippedAt() != null) {
-                    items.add(new ItemApply(it.itemId(), null, null));
-                }
-            }
-        }
-        // 丢件系统单在等买家选择：按选择处理
-        for (ItemApply i : items) {
-            String owner = store.lines.itemLockOwner(i.itemId());
-            if (owner != null) {
-                Agg lost = store.lock(owner);
-                if (lost.o.userId == cmd.buyerId()
-                        && lost.status() == AftersaleStatus.WAIT_SELLER_AUDIT
-                        && "LOST_CHOICE".equals(lost.o.subNode)) {
-                    resolveLost(lost, cmd.preferReship(), Actor.buyer(cmd.buyerId()));
-                    return lost.no();
-                }
-                throw new BizException(AftersaleError.AFTERSALE_ITEM_LOCKED);
-            }
+        List<ItemApply> items = itemsOrShipped(cmd, ctx);
+        String lostNo = resolveLostChoice(cmd, items);
+        if (lostNo != null) {
+            return lostNo;
         }
         List<LineSpec> lines = apps.lines(ctx, items, true);
         PolicyConfig cfg = s.policy();
         Instant now = s.now();
-        Money amount = Money.zero(SiteContext.currency());
-        for (LineSpec l : lines) {
-            ItemForAftersale it = ctx.item(l.itemId());
-            if (it.shippedAt() == null) {
-                throw new BizException(
-                        AftersaleError.AFTERSALE_NOT_ELIGIBLE,
-                        MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "notShipped"));
-            }
-            Instant opens = ReturnPolicyEngine.inrOpensAt(
-                    ctx.timing(l.itemId()), ctx.order().promisedDeliveryLatest(), cfg);
-            if (opens != null && now.isBefore(opens)) {
-                throw new BizException(AftersaleError.AFTERSALE_NOT_RECEIVED_TOO_EARLY);
-            }
-            amount = amount.plus(RefundMath.quantityCap(ctx.line(l.itemId()), l.quantity()));
-        }
+        Money amount = claimAmount(ctx, lines, cfg, now);
         BuyerRisk risk = apps.risk(ctx.order().userId());
         boolean proof = deliveryProof(cmd.orderNo(), lines, ctx.order().shipToZip3());
         InrOutcome outcome = ReturnPolicyEngine.judgeInr(proof, risk, amount, cfg);
         ReasonDef reason = reasons.require("NOT_RECEIVED");
         AftersaleType type = cmd.preferReship() ? AftersaleType.RESHIP : AftersaleType.REFUND_ONLY_SHIPPED;
         if (type == AftersaleType.RESHIP) {
-            List<LineSpec> zero = new ArrayList<>();
-            for (LineSpec l : lines) {
-                zero.add(new LineSpec(l.itemId(), l.quantity(), Money.zero(SiteContext.currency())));
-            }
-            lines = zero;
+            lines = zeroAmounts(lines);
         }
         boolean auto = outcome == InrOutcome.AUTO;
         Agg a = flow.create(new CreateSpec(
@@ -148,6 +112,74 @@ class NotReceivedClaims {
                 Actor.buyer(cmd.buyerId()),
                 null,
                 null));
+        routeClaim(a, auto, now);
+        return a.no();
+    }
+
+    /** 申请的行：未指定时取全部已发货的商品行。 */
+    private static List<ItemApply> itemsOrShipped(ReportNotReceivedCommand cmd, OrderContext ctx) {
+        List<ItemApply> items = cmd.items();
+        if (items == null || items.isEmpty()) {
+            items = new ArrayList<>();
+            for (ItemForAftersale it : ctx.items().values()) {
+                if (it.itemType() == ItemType.GOODS && it.shippedAt() != null) {
+                    items.add(new ItemApply(it.itemId(), null, null));
+                }
+            }
+        }
+        return items;
+    }
+
+    /** 行被占用时：是本买家等选择的丢件系统单则按本次选择处理并返回其单号，否则拒绝；都未占用返回 null。 */
+    private String resolveLostChoice(ReportNotReceivedCommand cmd, List<ItemApply> items) {
+        // 丢件系统单在等买家选择：按选择处理
+        for (ItemApply i : items) {
+            String owner = store.lines.itemLockOwner(i.itemId());
+            if (owner != null) {
+                Agg lost = store.lock(owner);
+                if (lost.o.userId == cmd.buyerId()
+                        && lost.status() == AftersaleStatus.WAIT_SELLER_AUDIT
+                        && "LOST_CHOICE".equals(lost.o.subNode)) {
+                    resolveLost(lost, cmd.preferReship(), Actor.buyer(cmd.buyerId()));
+                    return lost.no();
+                }
+                throw new BizException(AftersaleError.AFTERSALE_ITEM_LOCKED);
+            }
+        }
+        return null;
+    }
+
+    /** 校验各行已发货且已到可报未收到的时间，累计按件可退上限作为申请金额。 */
+    private static Money claimAmount(OrderContext ctx, List<LineSpec> lines, PolicyConfig cfg, Instant now) {
+        Money amount = Money.zero(SiteContext.currency());
+        for (LineSpec l : lines) {
+            ItemForAftersale it = ctx.item(l.itemId());
+            if (it.shippedAt() == null) {
+                throw new BizException(
+                        AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                        MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "notShipped"));
+            }
+            Instant opens = ReturnPolicyEngine.inrOpensAt(
+                    ctx.timing(l.itemId()), ctx.order().promisedDeliveryLatest(), cfg);
+            if (opens != null && now.isBefore(opens)) {
+                throw new BizException(AftersaleError.AFTERSALE_NOT_RECEIVED_TOO_EARLY);
+            }
+            amount = amount.plus(RefundMath.quantityCap(ctx.line(l.itemId()), l.quantity()));
+        }
+        return amount;
+    }
+
+    /** 补发单的行：件数不变、金额置 0。 */
+    private static List<LineSpec> zeroAmounts(List<LineSpec> lines) {
+        List<LineSpec> zero = new ArrayList<>();
+        for (LineSpec l : lines) {
+            zero.add(new LineSpec(l.itemId(), l.quantity(), Money.zero(SiteContext.currency())));
+        }
+        return zero;
+    }
+
+    /** 建单后：可自动的由系统直接同意，否则进人工审核节点并开 P2 客服工单。 */
+    private void routeClaim(Agg a, boolean auto, Instant now) {
         if (auto) {
             flow.approve(
                     a,
@@ -164,7 +196,6 @@ class NotReceivedClaims {
             store.touchNode(a, "INR_REVIEW", d);
             flow.closer.openCase(a, "NOT_RECEIVED_REVIEW", "Package not received, needs review", Priority.P2);
         }
-        return a.no();
     }
 
     /** 丢件后买家选择：补发（RESHIP，金额 0）或退款。 */
