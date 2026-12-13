@@ -41,7 +41,7 @@ final class AlipayClient {
     }
 
     static String gateway(CallContext ctx) {
-        return ctx.setting("gateway-url").filter(s -> !s.isBlank()).orElse(DEFAULT_GATEWAY);
+        return PluginSettings.nonBlank(ctx, "gateway-url").orElse(DEFAULT_GATEWAY);
     }
 
     HttpClient http(CallContext ctx) {

@@ -1,6 +1,7 @@
 package com.yuanyuan.plugin.invoicenuonuo;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.ProviderDescriptor;
@@ -92,10 +93,10 @@ public class NuonuoInvoiceProvider implements InvoiceProvider {
     /** 凭证与销方税号、开票员齐全才 UP（不访问诺诺）。 */
     @Override
     public HealthStatus health(CallContext ctx) {
-        boolean ok = present(ctx.credentials().get("appKey"))
-                && present(ctx.credentials().get("appSecret"))
-                && present(ctx.setting("seller-tax-no"))
-                && present(ctx.setting("clerk"));
+        boolean ok = PluginSettings.present(ctx.credentials().get("appKey"))
+                && PluginSettings.present(ctx.credentials().get("appSecret"))
+                && PluginSettings.present(ctx.setting("seller-tax-no"))
+                && PluginSettings.present(ctx.setting("clerk"));
         return ok
                 ? HealthStatus.up(ctx.clock().instant())
                 : HealthStatus.down(
@@ -220,7 +221,7 @@ public class NuonuoInvoiceProvider implements InvoiceProvider {
         order.put(
                 "pushMode",
                 ctx.setting("push-mode").filter(s -> s.matches("-1|0|1|2")).orElse(pushMode(b)));
-        ctx.setting("callback-url").filter(s -> !s.isBlank()).ifPresent(u -> order.put("callBackUrl", u));
+        PluginSettings.nonBlank(ctx, "callback-url").ifPresent(u -> order.put("callBackUrl", u));
         order.put("naturalPersonFlag", b.type() == InvoiceTitle.Type.PERSONAL ? "1" : "0");
         if (r.remark() != null && !r.remark().isBlank()) {
             order.put("remark", r.remark().length() > 200 ? r.remark().substring(0, 200) : r.remark());
@@ -247,8 +248,8 @@ public class NuonuoInvoiceProvider implements InvoiceProvider {
     }
 
     private static String pushMode(InvoiceTitle b) {
-        boolean mobile = present(Optional.ofNullable(b.mobile()));
-        boolean email = present(Optional.ofNullable(b.email()));
+        boolean mobile = PluginSettings.present(Optional.ofNullable(b.mobile()));
+        boolean email = PluginSettings.present(Optional.ofNullable(b.email()));
         return mobile && email ? "2" : mobile ? "1" : email ? "0" : "-1";
     }
 
@@ -280,8 +281,8 @@ public class NuonuoInvoiceProvider implements InvoiceProvider {
         String senid = UUID.randomUUID().toString().replace("-", "");
         String nonce = String.valueOf(ThreadLocalRandom.current().nextInt(10_000_000, 100_000_000));
         long ts = ctx.clock().instant().getEpochSecond();
-        String url = ctx.setting("base-url").filter(s -> !s.isBlank()).orElse(GATEWAY) + "?senid=" + senid + "&nonce="
-                + nonce + "&timestamp=" + ts + "&appkey=" + enc(appKey);
+        String url = PluginSettings.nonBlank(ctx, "base-url").orElse(GATEWAY) + "?senid=" + senid + "&nonce=" + nonce
+                + "&timestamp=" + ts + "&appkey=" + enc(appKey);
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofMillis(longSetting(ctx, "read-timeout-ms", 10000)))
                 .header("Content-Type", "application/json;charset=utf-8")
@@ -309,7 +310,7 @@ public class NuonuoInvoiceProvider implements InvoiceProvider {
     }
 
     private TokenCache.Token fetchToken(CallContext ctx, String appKey, String appSecret) {
-        String url = ctx.setting("token-url").filter(s -> !s.isBlank()).orElse(TOKEN_URL);
+        String url = PluginSettings.nonBlank(ctx, "token-url").orElse(TOKEN_URL);
         String form =
                 "client_id=" + enc(appKey) + "&client_secret=" + enc(appSecret) + "&grant_type=client_credentials";
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
@@ -409,10 +410,6 @@ public class NuonuoInvoiceProvider implements InvoiceProvider {
         if (value != null && !value.isBlank()) {
             n.put(field, value);
         }
-    }
-
-    private static boolean present(Optional<String> v) {
-        return v.filter(s -> !s.isBlank()).isPresent();
     }
 
     private static String nz(String s) {
