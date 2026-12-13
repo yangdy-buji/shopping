@@ -233,6 +233,7 @@ scripts/deploy-prod.sh --profile b2b --check    # B2B 先行档（deploy/env/pro
 | --- | --- |
 | 发布、迁移兼容、回滚 | [release.md](release.md)、[rollback.md](rollback.md) |
 | 生产 Docker 主机 | [prod-docker.md](prod-docker.md) |
+| 美国站线上环境资源清单与搭建顺序 | [../launch/us-prod-resources.md](../launch/us-prod-resources.md) |
 | 域名、证书、网关模板 | [domains.md](domains.md) |
 | vs（staging、dev 模拟服务） | [vs-server.md](vs-server.md) |
 | 中国站 staging（m6） | [cn-staging-m6.md](cn-staging-m6.md) |
