@@ -522,13 +522,7 @@ class CandidateScorer {
             LocalDateTime now) {
         String title = title(c, d);
         if (d.product().isEmpty() || d.variant().isEmpty()) {
-            ObjectNode fr = json.createObjectNode();
-            fr.put("passed", false);
-            fr.putArray("hits").addObject().put("code", SOURCE_UNAVAILABLE).put("detail", String.valueOf(d.error()));
-            fr.putArray("notes");
-            repo.updateMeasurement(
-                    c.id(), null, null, null, null, null, null, null, null, null, null, fr.toString(), "UNPRICED", now);
-            return new Measured(c, Optional.empty());
+            return markUnpriced(c, d, now);
         }
         SourceVariantDetail v = d.variant().get();
         Money shipping = d.chosen().map(QuoteOption::cost).orElse(Money.zero(SiteContext.currency()));
@@ -539,7 +533,58 @@ class CandidateScorer {
                 ? null
                 : d.product().get().images().getFirst().toString();
         List<String> wordHits = HardFilters.brandWordHits(title, brandWords);
-        HardFilters.Facts facts = new HardFilters.Facts(
+        HardFilters.Facts facts = facts(d, v, cat, wordHits, brandRisk, cost, limits, title, image);
+        HardFilters.Outcome outcome = HardFilters.check(facts, limits);
+
+        ObjectNode detail = costDetail(d, v, cost, stats, brandRisk, wordHits, params);
+        ObjectNode fr = filterResult(outcome);
+
+        repo.updateMeasurement(
+                c.id(),
+                v.extVariantId(),
+                image,
+                v.cost().amount(),
+                shipping.amount(),
+                b.landedCost().amount(),
+                cost.floorPrice().map(Money::amount).orElse(null),
+                b.price().amount(),
+                b.marginAmount().amount(),
+                b.marginRate(),
+                detail.toString(),
+                fr.toString(),
+                outcome.passed() ? "PASSED" : "FILTERED",
+                now);
+        if (!outcome.passed()) {
+            return new Measured(c, Optional.empty());
+        }
+        boolean inFocus = focus.isEmpty() || categories.within(topic.platformCategoryId(), focus);
+        return new Measured(c, Optional.of(scoreInputs(stats, d, b, params, limits, cat, inFocus, brandRisk)));
+    }
+
+    /** 货源详情或首选变体取不到：filter_result 记 SOURCE_UNAVAILABLE，状态 UNPRICED，不给打分输入。 */
+    private Measured markUnpriced(CandidateRow c, Detail d, LocalDateTime now) {
+        ObjectNode fr = json.createObjectNode();
+        fr.put("passed", false);
+        fr.putArray("hits").addObject().put("code", SOURCE_UNAVAILABLE).put("detail", String.valueOf(d.error()));
+        fr.putArray("notes");
+        repo.updateMeasurement(
+                c.id(), null, null, null, null, null, null, null, null, null, null, fr.toString(), "UNPRICED", now);
+        return new Measured(c, Optional.empty());
+    }
+
+    /** 组装硬过滤要检查的事实：类目、品牌词命中与初筛风险、毛利、库存、达标时效、重量尺寸、标题与主图。 */
+    private static HardFilters.Facts facts(
+            Detail d,
+            SourceVariantDetail v,
+            Optional<CategoryIndex.Info> cat,
+            List<String> wordHits,
+            BrandRisk brandRisk,
+            LandedCost.Result cost,
+            HardFilters.Limits limits,
+            String title,
+            String image) {
+        LandedCost.Breakdown b = cost.suggested();
+        return new HardFilters.Facts(
                 cat.map(CategoryIndex.Info::ancestors).orElse(Set.of()),
                 cat.map(CategoryIndex.Info::restrictedType).orElse(null),
                 cat.map(CategoryIndex.Info::flags).orElse(Set.of()),
@@ -557,8 +602,18 @@ class CandidateScorer {
                 image,
                 b.price().isPositive(),
                 false);
-        HardFilters.Outcome outcome = HardFilters.check(facts, limits);
+    }
 
+    /** sel_candidate.cost_detail：变体、库存、运费选项、费用拆分、价格上限、市场价、品牌风险与测算参数。 */
+    private ObjectNode costDetail(
+            Detail d,
+            SourceVariantDetail v,
+            LandedCost.Result cost,
+            TopicStats stats,
+            BrandRisk brandRisk,
+            List<String> wordHits,
+            LandedCost.Params params) {
+        LandedCost.Breakdown b = cost.suggested();
         ObjectNode detail = json.createObjectNode();
         detail.put("variantSku", v.sku());
         detail.put("stock", d.stock().map(String::valueOf).orElse(null));
@@ -582,54 +637,49 @@ class CandidateScorer {
         p.put("cac", params.cac().toPlainString());
         p.put("marginFloor", params.marginFloor().toPlainString());
         p.put("maxMarkup", params.maxMarkup().toPlainString());
+        return detail;
+    }
 
+    /** sel_candidate.filter_result：是否通过、命中项（code + detail）与提示。 */
+    private ObjectNode filterResult(HardFilters.Outcome outcome) {
         ObjectNode fr = json.createObjectNode();
         fr.put("passed", outcome.passed());
         ArrayNode hits = fr.putArray("hits");
         outcome.hits().forEach(h -> hits.addObject().put("code", h.code()).put("detail", h.detail()));
         ArrayNode notes = fr.putArray("notes");
         outcome.notes().forEach(notes::add);
+        return fr;
+    }
 
-        repo.updateMeasurement(
-                c.id(),
-                v.extVariantId(),
-                image,
-                v.cost().amount(),
-                shipping.amount(),
-                b.landedCost().amount(),
-                cost.floorPrice().map(Money::amount).orElse(null),
-                b.price().amount(),
-                b.marginAmount().amount(),
+    /** 通过硬过滤的候选的打分输入：热度、毛利、库存与时效、价格、类目与关注类目、品牌是否未初筛。 */
+    private static ScoreModel.Inputs scoreInputs(
+            TopicStats stats,
+            Detail d,
+            LandedCost.Breakdown b,
+            LandedCost.Params params,
+            HardFilters.Limits limits,
+            Optional<CategoryIndex.Info> cat,
+            boolean inFocus,
+            BrandRisk brandRisk) {
+        return new ScoreModel.Inputs(
+                stats.todayStrength(),
+                stats.todaySignals(),
+                stats.sourceCount(),
+                stats.recentDaily(),
+                stats.baseDaily(),
+                stats.activeDays7(),
                 b.marginRate(),
-                detail.toString(),
-                fr.toString(),
-                outcome.passed() ? "PASSED" : "FILTERED",
-                now);
-        if (!outcome.passed()) {
-            return new Measured(c, Optional.empty());
-        }
-        boolean inFocus = focus.isEmpty() || categories.within(topic.platformCategoryId(), focus);
-        return new Measured(
-                c,
-                Optional.of(new ScoreModel.Inputs(
-                        stats.todayStrength(),
-                        stats.todaySignals(),
-                        stats.sourceCount(),
-                        stats.recentDaily(),
-                        stats.baseDaily(),
-                        stats.activeDays7(),
-                        b.marginRate(),
-                        b.marginAmount().amount(),
-                        params.marginFloor(),
-                        d.stock().orElse(0L),
-                        d.chosen().map(QuoteOption::maxDays).orElse(limits.maxDeliveryDays()),
-                        limits.maxDeliveryDays(),
-                        List.of(),
-                        b.price().amount(),
-                        cat.isPresent(),
-                        inFocus,
-                        cat.map(CategoryIndex.Info::flags).orElse(Set.of()),
-                        brandRisk == BrandRisk.UNCHECKED)));
+                b.marginAmount().amount(),
+                params.marginFloor(),
+                d.stock().orElse(0L),
+                d.chosen().map(QuoteOption::maxDays).orElse(limits.maxDeliveryDays()),
+                limits.maxDeliveryDays(),
+                List.of(),
+                b.price().amount(),
+                cat.isPresent(),
+                inFocus,
+                cat.map(CategoryIndex.Info::flags).orElse(Set.of()),
+                brandRisk == BrandRisk.UNCHECKED);
     }
 
     String dimensionsJson(ScoreModel.Score score, ScoreWeights weights) {
