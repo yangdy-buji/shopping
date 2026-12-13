@@ -24,6 +24,13 @@ import { MoneyText } from "./parts";
 import { useLocale, useTranslations } from "next-intl";
 import { formatDateTime } from "@/lib/format";
 import { codeText } from "@/i18n/types";
+import { formatReceiver } from "@/lib/address";
+import { paymentBriefText } from "@/lib/payment-methods";
+
+/** 时间线标签是服务端固定的英文（OrderViews.detail），按它找文案 key：“Cancellation requested” → CancellationRequested。 */
+export function timelineKey(label?: string | null): string {
+  return (label ?? "").replace(/\s+(\w)/g, (_, c: string) => c.toUpperCase());
+}
 
 /** 订单详情页与确认收货、取消确认（从 orders-view 拆出）。 */
 /** 订单详情（买家端 #11）：状态时间线、收货地址、商品、价格明细、支付方式；去支付、取消（只在后端给出可执行时显示）。 */
@@ -126,6 +133,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const tsv = useTranslations("lib.services");
   const tg = useTranslations("common");
   const tr = useTranslations("trade.ordersView");
+  const tpm = useTranslations("lib.paymentMethods");
   const locale = useLocale();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -249,7 +257,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       <ol className="flex flex-wrap gap-4 text-sm" aria-label={tr("orderTimeline")}>
         {(order.timeline ?? []).map((t) => (
           <li key={t.label}>
-            <span className="font-medium">{t.label}</span>{" "}
+            <span className="font-medium">{codeText(tr, "timeline", timelineKey(t.label), t.label)}</span>{" "}
             <time dateTime={t.at}>{formatDateTime(t.at, locale)}</time>
           </li>
         ))}
@@ -258,7 +266,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         <section aria-label={tr("shippingAddress")} className="text-sm">
           <h2 className="font-semibold">{tr("shipTo")}</h2>
           <p>
-            {order.receiver.name}, {order.receiver.line1}, {order.receiver.city}, {order.receiver.state} {order.receiver.zip}
+            {formatReceiver(order.receiver)}
           </p>
         </section>
       )}
@@ -333,7 +341,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           )}
           {/* dl 里只能有 dt / dd（或包住它们的 div），付款方式也写成一组（axe definition-list） */}
           {order.paymentMethodBrief && (
-            <div className="flex justify-between text-ink-muted"><dt>{tr("paidWith")}</dt><dd>{order.paymentMethodBrief}</dd></div>
+            <div className="flex justify-between text-ink-muted"><dt>{tr("paidWith")}</dt><dd>{paymentBriefText(order.paymentMethodBrief, tpm)}</dd></div>
           )}
         </dl>
       )}

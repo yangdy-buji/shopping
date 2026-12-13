@@ -1619,7 +1619,16 @@
       "cancelYes": "确定取消",
       "keepOrder": "暂不取消",
       "notYet": "还没收到",
-      "autoConfirmAt": "{time} 将自动确认收货。"
+      "autoConfirmAt": "{time} 将自动确认收货。",
+      "timeline": {
+        "Ordered": "下单",
+        "Paid": "付款",
+        "Shipped": "发货",
+        "Delivered": "签收",
+        "Completed": "完成",
+        "CancellationRequested": "申请取消",
+        "Canceled": "已取消"
+      }
     },
     "parts": {
       "decreaseQuantity": "减少数量",
@@ -2097,7 +2106,9 @@
       "card": "银行卡",
       "endingIn": "{brand}（尾号 {last4}）",
       "withWallet": "{label}（{wallet}）",
-      "expires": "有效期 {month}/{year}"
+      "expires": "有效期 {month}/{year}",
+      "wechatPay": "微信支付",
+      "alipay": "支付宝"
     },
     "trade": {
       "status": {

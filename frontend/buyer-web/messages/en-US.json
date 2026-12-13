@@ -1619,7 +1619,16 @@
       "cancelYes": "Yes, cancel it",
       "keepOrder": "Keep order",
       "notYet": "Not yet",
-      "autoConfirmAt": "Receipt is confirmed automatically on {time}."
+      "autoConfirmAt": "Receipt is confirmed automatically on {time}.",
+      "timeline": {
+        "Ordered": "Ordered",
+        "Paid": "Paid",
+        "Shipped": "Shipped",
+        "Delivered": "Delivered",
+        "Completed": "Completed",
+        "CancellationRequested": "Cancellation requested",
+        "Canceled": "Canceled"
+      }
     },
     "parts": {
       "decreaseQuantity": "Decrease quantity",
@@ -2097,7 +2106,9 @@
       "card": "Card",
       "endingIn": "{brand} ending in {last4}",
       "withWallet": "{label} ({wallet})",
-      "expires": "Expires {month}/{year}"
+      "expires": "Expires {month}/{year}",
+      "wechatPay": "WeChat Pay",
+      "alipay": "Alipay"
     },
     "trade": {
       "status": {
