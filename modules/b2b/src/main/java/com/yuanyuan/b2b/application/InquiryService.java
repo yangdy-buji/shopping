@@ -248,6 +248,43 @@ class InquiryService implements InquiryApi {
                 && existing != null
                 && Long.valueOf(existing.id()).equals(f.contactId())
                 && existing.active();
+        ContactIds who = contactOf(f, existing, now);
+        long contactId = who.contactId();
+        long companyId = who.companyId();
+
+        Map<String, ListingRow> published = listings.publishedBySlugs(f.slugs()).stream()
+                .collect(Collectors.toMap(ListingRow::slug, Function.identity()));
+        List<ListingRow> chosen =
+                f.slugs().stream().map(published::get).filter(x -> x != null).toList();
+        OpportunityRow current = openOpportunityOfChat(f, now).orElse(null);
+        long opportunityId = current == null ? ids.nextId() : current.id();
+        String opportunityNo = current == null ? numbers.opportunityNo() : current.opportunityNo();
+
+        long inquiryId = ids.nextId();
+        String inquiryNo = numbers.inquiryNo();
+        insertInquiry(f, existing, signedIn, inquiryId, inquiryNo, contactId, companyId, opportunityId, published, now);
+        insertItems(inquiryId, chosen, now);
+        bindUploads(f, inquiryId, now);
+
+        if (current == null) {
+            createOpportunity(f, opportunityId, opportunityNo, contactId, companyId, chosen, roster, manual, now);
+        } else {
+            opportunities.touch(opportunityId, now);
+            if (f.type().queue() == OpportunityQueue.SALES
+                    && OpportunityQueue.OTHER.name().equals(current.queue())) {
+                moveToSales(f, current, chosen, roster, now);
+            }
+        }
+        inquiryRecorded(
+                f, manual, signedIn, contactId, opportunityId, opportunityNo, inquiryId, inquiryNo, current, now);
+        return new InquiryReceipt(inquiryNo, opportunityNo);
+    }
+
+    /** create 落下的联系人与公司。 */
+    private record ContactIds(long contactId, long companyId) {}
+
+    /** 联系人：没有就按公司去重键找或建公司、再建联系人（个人信息加密）；已有的刷新活跃时间，读到后邮箱被更正的抛 ChangedMeanwhileException。 */
+    private ContactIds contactOf(Form f, ContactRow existing, LocalDateTime now) {
         long contactId;
         long companyId;
         if (existing == null) {
@@ -272,17 +309,21 @@ class InquiryService implements InquiryApi {
                 throw new ChangedMeanwhileException();
             }
         }
+        return new ContactIds(contactId, companyId);
+    }
 
-        Map<String, ListingRow> published = listings.publishedBySlugs(f.slugs()).stream()
-                .collect(Collectors.toMap(ListingRow::slug, Function.identity()));
-        List<ListingRow> chosen =
-                f.slugs().stream().map(published::get).filter(x -> x != null).toList();
-        OpportunityRow current = openOpportunityOfChat(f, now).orElse(null);
-        long opportunityId = current == null ? ids.nextId() : current.id();
-        String opportunityNo = current == null ? numbers.opportunityNo() : current.opportunityNo();
-
-        long inquiryId = ids.nextId();
-        String inquiryNo = numbers.inquiryNo();
+    /** 写询盘行：留言、数量、商品备注与资料差异加密存。 */
+    private void insertInquiry(
+            Form f,
+            ContactRow existing,
+            boolean signedIn,
+            long inquiryId,
+            String inquiryNo,
+            long contactId,
+            long companyId,
+            long opportunityId,
+            Map<String, ListingRow> published,
+            LocalDateTime now) {
         inquiries.insert(
                 new NewInquiry(
                         inquiryId,
@@ -306,6 +347,10 @@ class InquiryService implements InquiryApi {
                         signedIn,
                         f.consentVersion()),
                 now);
+    }
+
+    /** 写询盘商品行：按提交顺序，标题取展示内容的双语标题。 */
+    private void insertItems(long inquiryId, List<ListingRow> chosen, LocalDateTime now) {
         for (int i = 0; i < chosen.size(); i++) {
             ListingRow l = chosen.get(i);
             String title = B2bJson.write(B2bJson.readContent(l.content()).title());
@@ -321,6 +366,10 @@ class InquiryService implements InquiryApi {
                             title == null ? B2bJson.write(new Bilingual("", "")) : title),
                     now);
         }
+    }
+
+    /** 按上传 token 绑定附件（24 小时内上传、未绑定），有一个绑不上抛 B2B_UPLOAD_INVALID。 */
+    private void bindUploads(Form f, long inquiryId, LocalDateTime now) {
         for (String token : f.uploadTokens()) {
             if (attachments.bind(
                             secrets.uploadTokenHash(token), inquiryId, now.minus(AttachmentService.UNBOUND_TTL), now)
@@ -328,16 +377,20 @@ class InquiryService implements InquiryApi {
                 throw new BizException(B2bError.B2B_UPLOAD_INVALID);
             }
         }
+    }
 
-        if (current == null) {
-            createOpportunity(f, opportunityId, opportunityNo, contactId, companyId, chosen, roster, manual, now);
-        } else {
-            opportunities.touch(opportunityId, now);
-            if (f.type().queue() == OpportunityQueue.SALES
-                    && OpportunityQueue.OTHER.name().equals(current.queue())) {
-                moveToSales(f, current, chosen, roster, now);
-            }
-        }
+    /** 写商机 INQUIRY 时间线并发 InquirySubmitted。 */
+    private void inquiryRecorded(
+            Form f,
+            Manual manual,
+            boolean signedIn,
+            long contactId,
+            long opportunityId,
+            String opportunityNo,
+            long inquiryId,
+            String inquiryNo,
+            OpportunityRow current,
+            LocalDateTime now) {
         opportunities.insertEvent(
                 ids.nextId(),
                 opportunityId,
@@ -361,7 +414,6 @@ class InquiryService implements InquiryApi {
                 current == null,
                 f.chatSessionId(),
                 B2bIdentity.CODE));
-        return new InquiryReceipt(inquiryNo, opportunityNo);
     }
 
     private void createOpportunity(
