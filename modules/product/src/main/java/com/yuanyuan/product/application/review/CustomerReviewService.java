@@ -113,31 +113,7 @@ class CustomerReviewService implements CustomerReviewApi {
         boolean updated;
         boolean wasPublished;
         if (existing.isEmpty()) {
-            long id = core.s.nextId();
-            saved = new ReviewRow(
-                    id,
-                    null,
-                    0,
-                    e.itemId(),
-                    e.userId(),
-                    e.sellerId(),
-                    e.productId(),
-                    e.offerId(),
-                    e.offerSnapshot(),
-                    cmd.rating(),
-                    content,
-                    keys.isEmpty() ? 0 : 1,
-                    e.familyId(),
-                    e.incentiveSource() == null ? 0 : 1,
-                    AuthorRelation.BUYER.name(),
-                    name,
-                    ReviewCore.PENDING,
-                    null,
-                    0,
-                    0,
-                    now,
-                    null,
-                    now);
+            saved = newReview(cmd, e, content, keys, name, now);
             core.store.insertReview(saved);
             updated = false;
             wasPublished = false;
@@ -151,30 +127,7 @@ class CustomerReviewService implements CustomerReviewApi {
                         core.s.nextId(), old.id(), old.rating(), old.content(), old.itemId(), now);
             }
             wasPublished = ReviewCore.PUBLISHED.equals(old.status());
-            saved = new ReviewRow(
-                    old.id(),
-                    null,
-                    0,
-                    e.itemId(),
-                    old.userId(),
-                    old.sellerId(),
-                    e.productId(),
-                    e.offerId(),
-                    e.offerSnapshot(),
-                    cmd.rating(),
-                    content,
-                    keys.isEmpty() ? 0 : 1,
-                    old.familyId(),
-                    e.incentiveSource() == null ? 0 : 1,
-                    old.authorRelation(),
-                    name,
-                    ReviewCore.PENDING,
-                    null,
-                    old.helpfulCount(),
-                    old.version(),
-                    old.createdAt(),
-                    null,
-                    now);
+            saved = revisedReview(old, e, cmd, content, keys, name, now);
             if (core.store.updateContent(saved, old.version()) == 0) {
                 throw new BizException(CustomerReviewError.REVIEW_STATE_CONFLICT);
             }
@@ -187,6 +140,76 @@ class CustomerReviewService implements CustomerReviewApi {
         // 已发布 → 已发布（更新了星级或内容）也发 ReviewPublished：汇总已变，搜索按款重建评分
         core.afterChange(done, wasPublished && !nowPublished, nowPublished, "EDIT_PENDING");
         return new SubmitResult(done.id(), ReviewStatus.valueOf(done.status()), updated);
+    }
+
+    /** 新建主评价行（待审核，取新 id）。 */
+    private ReviewRow newReview(
+            SubmitReviewCommand cmd,
+            EligibilityRow e,
+            String content,
+            List<String> keys,
+            String name,
+            LocalDateTime now) {
+        long id = core.s.nextId();
+        return new ReviewRow(
+                id,
+                null,
+                0,
+                e.itemId(),
+                e.userId(),
+                e.sellerId(),
+                e.productId(),
+                e.offerId(),
+                e.offerSnapshot(),
+                cmd.rating(),
+                content,
+                keys.isEmpty() ? 0 : 1,
+                e.familyId(),
+                e.incentiveSource() == null ? 0 : 1,
+                AuthorRelation.BUYER.name(),
+                name,
+                ReviewCore.PENDING,
+                null,
+                0,
+                0,
+                now,
+                null,
+                now);
+    }
+
+    /** 用新内容改写已有主评价行（整条改回待审核，保留 id、作者关系、有用数、version 与创建时间）。 */
+    private static ReviewRow revisedReview(
+            ReviewRow old,
+            EligibilityRow e,
+            SubmitReviewCommand cmd,
+            String content,
+            List<String> keys,
+            String name,
+            LocalDateTime now) {
+        return new ReviewRow(
+                old.id(),
+                null,
+                0,
+                e.itemId(),
+                old.userId(),
+                old.sellerId(),
+                e.productId(),
+                e.offerId(),
+                e.offerSnapshot(),
+                cmd.rating(),
+                content,
+                keys.isEmpty() ? 0 : 1,
+                old.familyId(),
+                e.incentiveSource() == null ? 0 : 1,
+                old.authorRelation(),
+                name,
+                ReviewCore.PENDING,
+                null,
+                old.helpfulCount(),
+                old.version(),
+                old.createdAt(),
+                null,
+                now);
     }
 
     /**
