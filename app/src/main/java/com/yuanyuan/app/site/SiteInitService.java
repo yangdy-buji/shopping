@@ -76,6 +76,21 @@ public class SiteInitService {
         List<String> done = new ArrayList<>();
         List<BizIdentityView> all = identities.list();
         Plan plan = plan(site, all, props.disableRoots());
+        applyIdentities(plan, done);
+        turnFlagsOff(done);
+        Map<String, ConfigAdminApi.SysConfigView> existing = new LinkedHashMap<>();
+        config.listConfigs().forEach(c -> existing.put(c.key(), c));
+        writeSysConfig(existing, done);
+        // 初始阈值：只写从未改过的参数（version = 0），运营在后台调过的值保留（变更 iteration-5 #820）
+        writeInitialSysConfig(existing, done);
+        alignRoutes(done);
+        alignSourcing(done);
+        publishCmsPages(done);
+        return done;
+    }
+
+    /** 启用本站点子树（从根往下）、停用其他子树（从叶往上）。 */
+    private void applyIdentities(Plan plan, List<String> done) {
         for (BizIdentityView v : plan.enable()) {
             setStatus(v, true);
             done.add("enabled " + v.code());
@@ -84,6 +99,10 @@ public class SiteInitService {
             setStatus(v, false);
             done.add("disabled " + v.code());
         }
+    }
+
+    /** 关闭 {@code shop.site-init.flags-off} 列出且当前开着的功能开关。 */
+    private void turnFlagsOff(List<String> done) {
         for (ConfigAdminApi.FeatureFlagView f : config.listFlags()) {
             if (f.enabled() && props.flagsOff().contains(f.key())) {
                 tx.executeWithoutResult(s -> {
@@ -98,8 +117,10 @@ public class SiteInitService {
                 done.add("flag off " + f.key());
             }
         }
-        Map<String, ConfigAdminApi.SysConfigView> existing = new LinkedHashMap<>();
-        config.listConfigs().forEach(c -> existing.put(c.key(), c));
+    }
+
+    /** 按 {@code shop.site-init.sys-config} 写站点参数（键须已登记，值相同跳过）。 */
+    private void writeSysConfig(Map<String, ConfigAdminApi.SysConfigView> existing, List<String> done) {
         for (Map.Entry<String, String> e : props.sysConfig().entrySet()) {
             ConfigAdminApi.SysConfigView current = existing.get(e.getKey());
             if (current == null) {
@@ -118,7 +139,10 @@ public class SiteInitService {
             });
             done.add("config " + e.getKey());
         }
-        // 初始阈值：只写从未改过的参数（version = 0），运营在后台调过的值保留（变更 iteration-5 #820）
+    }
+
+    /** 按 {@code shop.site-init.sys-config-initial} 写初始阈值（只写 version = 0 的参数）。 */
+    private void writeInitialSysConfig(Map<String, ConfigAdminApi.SysConfigView> existing, List<String> done) {
         for (Map.Entry<String, String> e : props.sysConfigInitial().entrySet()) {
             ConfigAdminApi.SysConfigView current = existing.get(e.getKey());
             if (current == null) {
@@ -136,6 +160,10 @@ public class SiteInitService {
             });
             done.add("config " + e.getKey());
         }
+    }
+
+    /** 支付路由对齐站点币种（cn-#29）。 */
+    private void alignRoutes(List<String> done) {
         tx.executeWithoutResult(st -> {
             for (PaymentRouteSiteApi.RouteChange c : routes.alignToCurrency(SiteContext.currencyCode())) {
                 record(
@@ -146,6 +174,10 @@ public class SiteInitService {
                 done.add((c.enabled() ? "route on " : "route off ") + c.id() + " " + c.provider());
             }
         });
+    }
+
+    /** 自营商家选仓规则对齐站点国家（cn-#35）。 */
+    private void alignSourcing(List<String> done) {
         tx.executeWithoutResult(st -> {
             for (SourcingSiteApi.RuleChange c :
                     sourcing.alignToCountry(SiteContext.country(), MerchantApi.SELF_SELLER_ID)) {
@@ -157,6 +189,10 @@ public class SiteInitService {
                 done.add("sourcing rule " + c.ruleCode() + " for seller " + c.sellerId());
             }
         });
+    }
+
+    /** 按 {@code shop.site-init.cms-pages} 发布 CMS 页面（cn-#52）。 */
+    private void publishCmsPages(List<String> done) {
         SiteInitCms step = new SiteInitCms(cms);
         for (SiteInitProperties.CmsPage p : props.cmsPages()) {
             SiteInitCms.Content c = SiteInitCms.load(p);
@@ -165,7 +201,6 @@ public class SiteInitService {
                 done.add(d);
             }));
         }
-        return done;
     }
 
     private void setStatus(BizIdentityView v, boolean active) {

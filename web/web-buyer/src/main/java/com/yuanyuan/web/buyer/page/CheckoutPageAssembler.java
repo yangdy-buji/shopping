@@ -251,92 +251,112 @@ public class CheckoutPageAssembler {
                         return null;
                     }
                 });
-                Map<String, Object> d = new LinkedHashMap<>();
-                d.put("groupKey", g.groupKey());
-                d.put("index", index);
-                d.put("sellerId", String.valueOf(g.sellerId()));
-                d.put("shopName", g.shopName() != null ? g.shopName() : name);
-                d.put("fulfillmentType", g.fulfillmentType());
-                d.put("deliveryBy", g.deliveryBy());
-                // 发货地按请求语言（中国站“浙江省发货”，美国站“Ships from NJ”；cn-#55），没有仓库州省时沿用交易给的英文兜底
-                d.put(
-                        "warehouseDisplayName",
-                        g.warehouseState() == null
-                                ? g.warehouseDisplayName()
-                                : i18n.text(
-                                        "checkout.group.shipsFrom",
-                                        List.of(g.warehouseState()),
-                                        g.warehouseDisplayName(),
-                                        ctx.locale() == null ? Locale.US : Locale.forLanguageTag(ctx.locale())));
-                d.put("needsShipping", g.needsShipping());
-                // 包邮凑单提示（变更 iteration-5 #544），与购物车同形、同一套 Locale 解析
-                d.put("promotionHints", CartPageAssembler.hints(g.hints(), ctx, i18n));
-                out.add(component(groupId(g.groupKey()), "shopGroup", d, List.of()));
+                out.add(groupComponent(g, index, name, ctx));
                 for (CheckoutApi.CheckoutLineView l : g.lines()) {
-                    Map<String, Object> ld = new LinkedHashMap<>();
-                    ld.put("lineKey", l.lineKey());
-                    ld.put("itemType", l.itemType().name());
-                    ld.put("offerId", String.valueOf(l.offerId()));
-                    // 小程序换规格要商品与商品族 id（审计 S2，cn-#58）；id 一律字符串，商品已下线时 familyId 为 null
-                    ld.put("productId", String.valueOf(l.productId()));
-                    ld.put("familyId", l.familyId() == null ? null : String.valueOf(l.familyId()));
-                    ld.put("title", l.title());
-                    ld.put("image", l.image());
-                    ld.put(
-                            "saleAttrs",
-                            l.saleAttrs().stream().map(SaleAttr::value).toList());
-                    ld.put("extAttrs", l.extAttrs() == null ? Map.of() : l.extAttrs());
-                    ld.put("attrOptions", PageSupport.attrOptions(l.attrOptions()));
-                    ld.put("unresolvedAttrs", l.unresolvedAttrs());
-                    ld.put("unitPrice", money(l.unitPrice()));
-                    ld.put("regularPrice", money(l.regularPrice()));
-                    ld.put("quantity", qty(l.quantity()));
-                    ld.put("itemAmount", money(l.itemAmount()));
-                    ld.put("discount", money(l.discount()));
-                    ld.put("payAmount", money(l.payAmount()));
-                    ld.put("maxPurchasable", qty(l.maxPurchasable()));
-                    if (l.returnable() != null) {
-                        // 中国站结算页据此标“不支持七天无理由”（C4-2c，cn-#45）
-                        ld.put("returnable", l.returnable());
-                    }
-                    out.add(component(
-                            lineId(l.lineKey()),
-                            "line",
-                            ld,
-                            actions(
-                                    r.allowedActions(),
-                                    l.lineKey(),
-                                    "lineKey",
-                                    "CHANGE_QTY",
-                                    "CHANGE_SKU",
-                                    "CHANGE_LINE_ATTRS",
-                                    "REMOVE_LINE")));
+                    out.add(lineComponent(r, l));
                 }
                 if (g.needsShipping()) {
-                    Map<String, Object> sd = new LinkedHashMap<>();
-                    sd.put("options", g.shippingMethodOptions());
-                    sd.put("method", g.shippingMethod());
-                    sd.put("freight", money(g.freight()));
-                    if (g.deliveryEstimate() != null) {
-                        Map<String, Object> est = new LinkedHashMap<>();
-                        est.put("earliest", String.valueOf(g.deliveryEstimate().earliest()));
-                        est.put("latest", String.valueOf(g.deliveryEstimate().latest()));
-                        sd.put("estimate", est);
-                    }
-                    out.add(component(
-                            shippingId(g.groupKey()),
-                            "shipping",
-                            sd,
-                            actions(r.allowedActions(), g.groupKey(), "groupKey", "SET_SHIPPING")));
+                    out.add(shippingComponent(r, g));
                 }
-                String notePath = "groupAttrs." + g.groupKey() + ".plat.delivery_note";
-                out.add(component(
-                        noteId(g.groupKey()),
-                        "fieldInput",
-                        Map.of("label", "Delivery note"),
-                        actions(r.allowedActions(), notePath, null, "SET_FIELD")));
+                out.add(noteComponent(r, g));
             }
             return out;
+        }
+
+        /** 店铺分组头：序号、商家与店铺名、履约方式、发货地与包邮凑单提示。 */
+        private PageView.Component groupComponent(
+                CheckoutApi.SplitGroupView g, int index, String name, PageContext ctx) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("groupKey", g.groupKey());
+            d.put("index", index);
+            d.put("sellerId", String.valueOf(g.sellerId()));
+            d.put("shopName", g.shopName() != null ? g.shopName() : name);
+            d.put("fulfillmentType", g.fulfillmentType());
+            d.put("deliveryBy", g.deliveryBy());
+            // 发货地按请求语言（中国站“浙江省发货”，美国站“Ships from NJ”；cn-#55），没有仓库州省时沿用交易给的英文兜底
+            d.put(
+                    "warehouseDisplayName",
+                    g.warehouseState() == null
+                            ? g.warehouseDisplayName()
+                            : i18n.text(
+                                    "checkout.group.shipsFrom",
+                                    List.of(g.warehouseState()),
+                                    g.warehouseDisplayName(),
+                                    ctx.locale() == null ? Locale.US : Locale.forLanguageTag(ctx.locale())));
+            d.put("needsShipping", g.needsShipping());
+            // 包邮凑单提示（变更 iteration-5 #544），与购物车同形、同一套 Locale 解析
+            d.put("promotionHints", CartPageAssembler.hints(g.hints(), ctx, i18n));
+            return component(groupId(g.groupKey()), "shopGroup", d, List.of());
+        }
+
+        /** 结算行：商品、规格属性、价格与数量，带改数量 / 换规格 / 删行动作。 */
+        private static PageView.Component lineComponent(CheckoutApi.CheckoutResult r, CheckoutApi.CheckoutLineView l) {
+            Map<String, Object> ld = new LinkedHashMap<>();
+            ld.put("lineKey", l.lineKey());
+            ld.put("itemType", l.itemType().name());
+            ld.put("offerId", String.valueOf(l.offerId()));
+            // 小程序换规格要商品与商品族 id（审计 S2，cn-#58）；id 一律字符串，商品已下线时 familyId 为 null
+            ld.put("productId", String.valueOf(l.productId()));
+            ld.put("familyId", l.familyId() == null ? null : String.valueOf(l.familyId()));
+            ld.put("title", l.title());
+            ld.put("image", l.image());
+            ld.put("saleAttrs", l.saleAttrs().stream().map(SaleAttr::value).toList());
+            ld.put("extAttrs", l.extAttrs() == null ? Map.of() : l.extAttrs());
+            ld.put("attrOptions", PageSupport.attrOptions(l.attrOptions()));
+            ld.put("unresolvedAttrs", l.unresolvedAttrs());
+            ld.put("unitPrice", money(l.unitPrice()));
+            ld.put("regularPrice", money(l.regularPrice()));
+            ld.put("quantity", qty(l.quantity()));
+            ld.put("itemAmount", money(l.itemAmount()));
+            ld.put("discount", money(l.discount()));
+            ld.put("payAmount", money(l.payAmount()));
+            ld.put("maxPurchasable", qty(l.maxPurchasable()));
+            if (l.returnable() != null) {
+                // 中国站结算页据此标“不支持七天无理由”（C4-2c，cn-#45）
+                ld.put("returnable", l.returnable());
+            }
+            return component(
+                    lineId(l.lineKey()),
+                    "line",
+                    ld,
+                    actions(
+                            r.allowedActions(),
+                            l.lineKey(),
+                            "lineKey",
+                            "CHANGE_QTY",
+                            "CHANGE_SKU",
+                            "CHANGE_LINE_ATTRS",
+                            "REMOVE_LINE"));
+        }
+
+        /** 配送方式（只对需要发货的分组）：可选方式、已选方式、运费与预计送达。 */
+        private static PageView.Component shippingComponent(
+                CheckoutApi.CheckoutResult r, CheckoutApi.SplitGroupView g) {
+            Map<String, Object> sd = new LinkedHashMap<>();
+            sd.put("options", g.shippingMethodOptions());
+            sd.put("method", g.shippingMethod());
+            sd.put("freight", money(g.freight()));
+            if (g.deliveryEstimate() != null) {
+                Map<String, Object> est = new LinkedHashMap<>();
+                est.put("earliest", String.valueOf(g.deliveryEstimate().earliest()));
+                est.put("latest", String.valueOf(g.deliveryEstimate().latest()));
+                sd.put("estimate", est);
+            }
+            return component(
+                    shippingId(g.groupKey()),
+                    "shipping",
+                    sd,
+                    actions(r.allowedActions(), g.groupKey(), "groupKey", "SET_SHIPPING"));
+        }
+
+        /** 分组的配送备注输入框。 */
+        private static PageView.Component noteComponent(CheckoutApi.CheckoutResult r, CheckoutApi.SplitGroupView g) {
+            String notePath = "groupAttrs." + g.groupKey() + ".plat.delivery_note";
+            return component(
+                    noteId(g.groupKey()),
+                    "fieldInput",
+                    Map.of("label", "Delivery note"),
+                    actions(r.allowedActions(), notePath, null, "SET_FIELD"));
         }
     }
 
