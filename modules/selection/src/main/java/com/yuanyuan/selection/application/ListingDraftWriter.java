@@ -328,6 +328,22 @@ class ListingDraftWriter {
                 .append(q(c.brand() == null || c.brand().isBlank() ? GENERIC_BRAND : oneLine(c.brand())))
                 .append('\n');
         y.append("variants:\n");
+        appendVariant(y, in);
+        appendAttributes(y, c, in);
+        appendImages(y, c);
+        appendCompliance(y, in);
+        y.append("offer:\n");
+        y.append("  itemCondition: NEW\n");
+        y.append("  fulfillmentType: PHYSICAL\n");
+        y.append("  deliveryModes: [PLATFORM]\n");
+        y.append("publish: false\n");
+        y.append("---\n");
+        appendBody(y, c, in);
+        return y.toString();
+    }
+
+    /** 唯一变体：sellerSku 同 externalRef，重量克换算为磅（不足 0.01 记 0.01）、尺寸毫米换算为英寸。 */
+    private static void appendVariant(StringBuilder y, DocInput in) {
         y.append("  - sellerSku: ").append(externalRef(in.decisionId())).append('\n');
         SourceVariantView v = in.variant();
         if (v != null && v.weightG() != null && v.weightG() > 0) {
@@ -349,6 +365,10 @@ class ListingDraftWriter {
                         .append("]\n");
             }
         }
+    }
+
+    /** 属性：只保留类目规格里有的编码，按类型写数组、数字或字符串。 */
+    private static void appendAttributes(StringBuilder y, ListingContent c, DocInput in) {
         // 只写类目规格里有的属性（AI 或人填了类目没有的编码时丢掉，否则整份校验不过）
         Map<String, String> attrs = new TreeMap<>();
         c.attributes().forEach((code, value) -> {
@@ -377,6 +397,10 @@ class ListingDraftWriter {
                 y.append('\n');
             });
         }
+    }
+
+    /** 图片：首张 MAIN、其余 GALLERY，替代文本为标题前 120 字，来源 SUPPLIER_LICENSED。 */
+    private static void appendImages(StringBuilder y, ListingContent c) {
         y.append("images:\n");
         for (int i = 0; i < c.imageUrls().size(); i++) {
             y.append("  - url: ").append(q(c.imageUrls().get(i))).append('\n');
@@ -386,6 +410,10 @@ class ListingDraftWriter {
                     .append('\n');
             y.append("    source: SUPPLIER_LICENSED\n");
         }
+    }
+
+    /** 合规：类目要求的合规项按无需警示、非危险品、不含电池申报。 */
+    private static void appendCompliance(StringBuilder y, DocInput in) {
         if (!in.complianceFlags().isEmpty()) {
             y.append("compliance:\n");
             if (in.complianceFlags().contains("PROP65")) {
@@ -398,12 +426,10 @@ class ListingDraftWriter {
                 y.append("  batteries: { type: NONE }\n");
             }
         }
-        y.append("offer:\n");
-        y.append("  itemCondition: NEW\n");
-        y.append("  fulfillmentType: PHYSICAL\n");
-        y.append("  deliveryModes: [PLATFORM]\n");
-        y.append("publish: false\n");
-        y.append("---\n");
+    }
+
+    /** 正文：Title、Key Features、Description（去掉行首 #）与 Sources（货源商品 id）。 */
+    private static void appendBody(StringBuilder y, ListingContent c, DocInput in) {
         y.append("## Title\n").append(oneLine(c.title())).append("\n\n");
         y.append("## Key Features\n");
         for (String f : c.features()) {
@@ -419,7 +445,6 @@ class ListingDraftWriter {
         y.append("- supplier source ")
                 .append(oneLine(in.extProductId()).replaceAll("[^A-Za-z0-9._-]", "-"))
                 .append(" (images, variant, weight, dimensions)\n");
-        return y.toString();
     }
 
     private static String q(String s) {
