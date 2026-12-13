@@ -255,6 +255,18 @@ class AftersaleFlow {
         LocalLocks.lock(store, s, no, items.keySet());
         trade.pauseAutoComplete(ctx.order().orderNo(), AutoCompleteHoldReason.AFTERSALE, no);
 
+        OrderRow o = newOrderRow(no, spec, ctx, items);
+        Instant now = s.now();
+        initNode(o, unshipped, now);
+        persist(no, spec, o, items, gifts);
+        Agg a = store.get(no);
+        publishCreated(a, o, no, now);
+        services.holdChildren(a);
+        return a;
+    }
+
+    /** 新售后单主行：订单快照、发起方、类型与原因、申请金额（行申请金额之和）及各金额与标记的初始值。 */
+    private OrderRow newOrderRow(String no, CreateSpec spec, OrderContext ctx, Map<Long, ItemRow> items) {
         OrderRow o = new OrderRow();
         o.id = s.id();
         o.aftersaleNo = no;
@@ -292,7 +304,11 @@ class AftersaleFlow {
         o.resubmitCount = 0;
         o.caseNo = spec.caseNo();
         o.returnWarehouseId = spec.restockAtWarehouse();
-        Instant now = s.now();
+        return o;
+    }
+
+    /** 初始节点：未发货仅退款进拦截中，其余进待审核（政策复核）；按超时配置算节点截止，写创建与更新时间、版本 0。 */
+    private void initNode(OrderRow o, boolean unshipped, Instant now) {
         if (unshipped) {
             o.status = AftersaleStatus.INTERCEPTING.name();
             o.subNode = TimeoutRules.ANY;
@@ -304,6 +320,10 @@ class AftersaleFlow {
         o.createdAt = AftersaleSupport.utc(now);
         o.updatedAt = o.createdAt;
         o.version = 0;
+    }
+
+    /** 落库：主行、售后行、赠品行，再写申请日志与凭证。 */
+    private void persist(String no, CreateSpec spec, OrderRow o, Map<Long, ItemRow> items, List<GiftRow> gifts) {
         store.orders.insert(o);
         for (ItemRow it : items.values()) {
             store.lines.insertItem(it);
@@ -317,7 +337,10 @@ class AftersaleFlow {
                 store.addEvidence(no, logId, spec.actor(), key);
             }
         }
-        Agg a = store.get(no);
+    }
+
+    /** 发布 AftersaleCreated 与首个 AftersaleStatusChanged。 */
+    private void publishCreated(Agg a, OrderRow o, String no, Instant now) {
         s.publisher.publishEvent(new AftersaleCreated(
                 DomainEvent.newEventId(),
                 no,
@@ -336,8 +359,6 @@ class AftersaleFlow {
                 null,
                 o.bizCode));
         s.publisher.publishEvent(store.statusChanged(a, null, null));
-        services.holdChildren(a);
-        return a;
     }
 
     private ItemRow itemRow(String no, OrderContext ctx, LineSpec l, AftersaleType type) {
