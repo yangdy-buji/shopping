@@ -285,11 +285,13 @@ class RefundEngine {
     /** 推进退款尝试与退款单（同步返回、webhook、查询共用；终态条件更新保证只处理一次）。 */
     void apply(String attemptNo, String channelRefundId, RefundChannelStatus status, String failCode) {
         s.tx(st -> {
-            RefundAttemptRow a = refunds.findAttempt(attemptNo);
-            if (a == null) {
+            RefundAttemptRow a0 = refunds.findAttempt(attemptNo);
+            if (a0 == null) {
                 return null;
             }
-            RefundOrderRow r = refunds.lockByRefundNo(a.refundNo);
+            RefundOrderRow r = refunds.lockByRefundNo(a0.refundNo);
+            // 加锁后重读尝试：并发的成功推进已在锁内提交时，失败分支须按最新状态判定“成功后转失败”（READ COMMITTED 下能读到）
+            RefundAttemptRow a = refunds.findAttempt(attemptNo);
             if (channelRefundId != null) {
                 refunds.bindAttemptChannelRefund(attemptNo, channelRefundId, s.nowUtc());
                 refunds.bindOrderChannelRefund(r.refundNo, channelRefundId, s.nowUtc());

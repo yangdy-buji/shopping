@@ -150,7 +150,7 @@ public class SiteInitService {
                         "shop.site-init.sys-config-initial." + e.getKey() + " is not a registered sys_config key");
             }
             String value = e.getValue() == null ? "" : e.getValue();
-            if (current.version() != 0 || value.equals(current.value())) {
+            if (!initialApplies(e.getKey(), value, current, props.sysConfig())) {
                 continue;
             }
             tx.executeWithoutResult(s -> {
@@ -160,6 +160,15 @@ public class SiteInitService {
             });
             done.add("config " + e.getKey());
         }
+    }
+
+    /**
+     * 初始阈值是否要写：同一键已在 {@code sys-config} 强制写过的以强制值为准（上一步已改，快照里的 version 已过时），
+     * 运营调过（version ≠ 0）或值相同的不写。
+     */
+    static boolean initialApplies(
+            String key, String value, ConfigAdminApi.SysConfigView current, Map<String, String> forced) {
+        return !forced.containsKey(key) && current.version() == 0 && !value.equals(current.value());
     }
 
     /** 支付路由对齐站点币种（cn-#29）。 */
