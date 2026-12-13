@@ -163,13 +163,27 @@ class CandidateScorer {
         }
         ScoreWeights weights = s.weights();
         String version = weights.version();
-        record Scored(Measured m, ScoreModel.Score score) {}
-        List<Scored> scored = passed.stream()
+        List<Scored> scored = scoreAndSort(passed, weights);
+        saveScores(bizDate, version, weights, scored, now);
+        return new Counts(all.size(), filtered, scored.size());
+    }
+
+    /** 通过硬过滤的候选与其分数。 */
+    private record Scored(Measured m, ScoreModel.Score score) {}
+
+    /** 按权重给通过的候选打分，总分倒序、同分按候选 id 排。 */
+    private static List<Scored> scoreAndSort(List<Measured> passed, ScoreWeights weights) {
+        return passed.stream()
                 .map(m -> new Scored(m, ScoreModel.score(m.inputs().orElseThrow(), weights)))
                 .sorted(Comparator.comparing((Scored x) -> x.score().total())
                         .reversed()
                         .thenComparingLong(x -> x.m().candidate().id()))
                 .toList();
+    }
+
+    /** 在一个事务里先删当天 sel_score，再按名次逐条写入（重跑可重复）。 */
+    private void saveScores(
+            LocalDate bizDate, String version, ScoreWeights weights, List<Scored> scored, LocalDateTime now) {
         tx.executeWithoutResult(st -> {
             repo.deleteScores(bizDate);
             int rank = 1;
@@ -188,7 +202,6 @@ class CandidateScorer {
                         now);
             }
         });
-        return new Counts(all.size(), filtered, scored.size());
     }
 
     /**
