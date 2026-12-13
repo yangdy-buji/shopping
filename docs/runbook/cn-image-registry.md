@@ -82,4 +82,4 @@ BASE_IMAGE_PREFIX=registry.cn-hangzhou.aliyuncs.com/voyageseek/
 - 基础镜像 11 个从 cn-trial 推 ACR 共 2 分 49 秒（最大的 opensearch 2.54G 98 秒、mysql 1.09G 22 秒）。
 - walle 构建并推送应用与模拟服务镜像：首次 8 分钟（后端 163 秒、buyer-web 148 秒、admin-web 86 秒，推 shop-app 50 秒）。
 - cn-trial 清空本地镜像与构建缓存后只从 ACR 拉取：基础镜像约 3.5 分钟，一次部署（拉应用镜像、迁移、site-init、启动、冒烟）5 分 39 秒；磁盘占用从 16G 降到约 7G。
-- 境内源加速前后的构建耗时见 PR 说明（walle 上同一提交，构建缓存清空后对比）。
+- 境内源加速前后（walle，同一提交，两轮都清空构建缓存、`--no-cache`）：buyer-web 272 → 58 秒（`npm ci` 4 分钟 → 23 秒）、admin-web 156 → 21 秒；后端 193 → 190 秒（Maven 早已走阿里云，加速后还包含从 ACR 拉 JDK / JRE 基础镜像）。walle 有代理能连 npm 官方源，在阿里云服务器上差距更大（npm 官方约 2.2 MB/s、npmmirror 约 18 MB/s）。
