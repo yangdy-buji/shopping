@@ -174,7 +174,25 @@ public class PurchaseOrderWriter {
         Instant now = clock.instant();
         Money total = cost.total();
         String primary = refs.isEmpty() ? po.extOrderId() : refs.getFirst().supplierOrderId();
-        PoUpdate u = new PoUpdate(
+        PoUpdate u = acceptedUpdate(state, primary, total, now);
+        if (!move(po, PurchaseOrderStatus.ACCEPTED, u)) {
+            return false;
+        }
+        upsertAcceptedSupplierOrders(po, refs, now);
+        List<SupplierCostIncurred.Line> costLines = applyLineCosts(po, cost, total);
+        publishAccepted(po, refs, total, costLines, now);
+        log.info(
+                "purchase order {} accepted by {} (delivery {}), total {}",
+                po.poNo(),
+                po.providerCode(),
+                po.deliveryNo(),
+                total);
+        return true;
+    }
+
+    /** 受理的写回内容：续传状态、主供应商单号、实付总额、last_action = ACCEPTED 与受理时间。 */
+    private static PoUpdate acceptedUpdate(String state, String primary, Money total, Instant now) {
+        return new PoUpdate(
                 null,
                 state,
                 false,
@@ -191,9 +209,10 @@ public class PurchaseOrderWriter {
                 null,
                 null,
                 null);
-        if (!move(po, PurchaseOrderStatus.ACCEPTED, u)) {
-            return false;
-        }
+    }
+
+    /** 逐个登记供应商订单（状态 ACCEPTED）。 */
+    private void upsertAcceptedSupplierOrders(PoRow po, List<SupplierOrderRef> refs, Instant now) {
         for (SupplierOrderRef r : refs) {
             supplierOrders.upsertSupplierOrder(
                     ids.nextId(),
@@ -208,6 +227,10 @@ public class PurchaseOrderWriter {
                     null,
                     now);
         }
+    }
+
+    /** 按行分摊实付并写行实付单价，返回成本事件的行（平台单位成本与货款单位成本）。 */
+    private List<SupplierCostIncurred.Line> applyLineCosts(PoRow po, CostBreakdown cost, Money total) {
         List<LineRow> lines = pos.lines(po.id());
         Map<Long, Money> lineTotals = allocate(lines, cost);
         Map<Long, Money> goodsTotals = goodsTotals(lines, cost);
@@ -226,6 +249,16 @@ public class PurchaseOrderWriter {
                     perPlatformUnit,
                     goodsUnitCost(goodsTotals.get(l.id()), lineTotal, l.orderQty())));
         }
+        return costLines;
+    }
+
+    /** 发 PurchaseOrderAccepted 与 SupplierCostIncurred（带供应商付款方式）。 */
+    private void publishAccepted(
+            PoRow po,
+            List<SupplierOrderRef> refs,
+            Money total,
+            List<SupplierCostIncurred.Line> costLines,
+            Instant now) {
         List<String> extIds =
                 refs.stream().map(SupplierOrderRef::supplierOrderId).toList();
         events.publishEvent(new PurchaseOrderAccepted(
@@ -256,13 +289,6 @@ public class PurchaseOrderWriter {
                         .map(SupplierRepository.SupplierRow::paymentMode)
                         .orElse(null),
                 po.bizCode()));
-        log.info(
-                "purchase order {} accepted by {} (delivery {}), total {}",
-                po.poNo(),
-                po.providerCode(),
-                po.deliveryNo(),
-                total);
-        return true;
     }
 
     /**
