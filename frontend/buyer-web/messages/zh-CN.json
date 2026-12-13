@@ -1347,6 +1347,8 @@
       "psbNo": "公安备案号",
       "serviceHotline": "客服电话 {phone}",
       "serviceHours": "服务时间 {hours}",
+      "businessLicense": "营业执照",
+      "creditCode": "统一社会信用代码 {code}",
       "account": "我的",
       "yourAccount": "我的账号",
       "savedItems": "我的收藏",

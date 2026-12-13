@@ -64,6 +64,10 @@ export interface SiteFooterInfo {
   psbNo?: string;
   servicePhone?: string;
   serviceHours?: string;
+  /** 营业执照统一社会信用代码（sys_config site.business-license.credit-code，cn-#62）；后端已校验格式。 */
+  businessLicenseCreditCode?: string;
+  /** 营业执照公示链接（https；sys_config site.business-license.url）。 */
+  businessLicenseUrl?: string;
 }
 
 const US_SITE_PARAMS: SiteParams = {
@@ -183,6 +187,9 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         psbNo: text(s?.psbNo),
         servicePhone: text(s?.servicePhone),
         serviceHours: text(s?.serviceHours),
+        businessLicenseCreditCode: text(s?.businessLicenseCreditCode),
+        businessLicenseUrl:
+          typeof s?.businessLicenseUrl === "string" && /^https:\/\//.test(s.businessLicenseUrl.trim()) ? s.businessLicenseUrl.trim() : undefined,
       },
       loginMethods: parseLoginMethods(s?.loginMethods),
     };
