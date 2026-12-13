@@ -1,14 +1,30 @@
 # 中国站境内部署验证机 cn-trial 的 compose 覆盖（本地分支 c5-1e-trial，只给 deploy/env/cn-trial.env 用；不合并）。
 # 1. 不开新端口：网关的买家站 / 管理后台端口只绑 127.0.0.1，本机经 SSH 隧道访问（ssh -L 9010:127.0.0.1:9010 -L 9011:127.0.0.1:9011 cn-trial）。
-# 2. 后端构建要从内部制品仓库 repo.yangdy.com 取 bmf（只在 Tailscale 内网可达，阿里云机器上解析不到）：构建期由开发机开
-#    反向隧道 ssh -R 127.0.0.1:443:repo.yangdy.com:443 cn-trial，构建容器用宿主网络、把 repo.yangdy.com 指到 127.0.0.1（TLS 原样透传，证书照常校验）。
+# 2. 不在 cn-trial 上构建：所有镜像从阿里云 ACR（SHOP_IMAGE_REGISTRY，命名空间 voyageseek）拉取。阿里云上拉不到 Docker Hub，
+#    基础镜像也放在 ACR，名字是 <仓库>/<上游名去掉组织前缀>:<上游标签>；应用与模拟服务用提交短 sha 作标签（scripts/cn/push-images-acr.sh）。
 services:
   gateway:
+    image: ${SHOP_IMAGE_REGISTRY}/nginx:1.30.6-alpine
     ports: !override
       - "127.0.0.1:${BUYER_PORT:-8000}:8000"
       - "127.0.0.1:${ADMIN_PORT:-8001}:8001"
-  migrate:
-    build:
-      network: host
-      extra_hosts:
-        - "repo.yangdy.com:127.0.0.1"
+  mysql:
+    image: ${SHOP_IMAGE_REGISTRY}/mysql:8.4.13
+  redis:
+    image: ${SHOP_IMAGE_REGISTRY}/redis:7.4.12-alpine
+  opensearch:
+    image: ${SHOP_IMAGE_REGISTRY}/opensearch:2.19.7
+  mailpit:
+    image: ${SHOP_IMAGE_REGISTRY}/mailpit:v1.31.6
+  minio:
+    image: ${SHOP_IMAGE_REGISTRY}/minio:RELEASE.2025-10-15T17-29-55Z
+  aliyun-sms-mock:
+    image: ${SHOP_IMAGE_REGISTRY}/shop-aliyun-sms-mock:${SHOP_IMAGE_TAG}
+  kdniao-mock:
+    image: ${SHOP_IMAGE_REGISTRY}/shop-kdniao-mock:${SHOP_IMAGE_TAG}
+  wechatpay-mock:
+    image: ${SHOP_IMAGE_REGISTRY}/shop-wechatpay-mock:${SHOP_IMAGE_TAG}
+  alipay-mock:
+    image: ${SHOP_IMAGE_REGISTRY}/shop-alipay-mock:${SHOP_IMAGE_TAG}
+  nuonuo-mock:
+    image: ${SHOP_IMAGE_REGISTRY}/shop-nuonuo-mock:${SHOP_IMAGE_TAG}
