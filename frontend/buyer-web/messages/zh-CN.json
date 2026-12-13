@@ -36,7 +36,7 @@
       "trustReturnsTitle": "{days} 天无理由退货",
       "trustReturnsSub": "不想要了？{days} 天内可退回",
       "trustSecureTitle": "安全结算",
-      "trustSecureSub": "支付信息加密传输，我们从不保存你的卡号",
+      "trustSecureSub": "付款在微信支付或支付宝内完成，我们不保存你的支付账户信息",
       "trustHelpTitle": "真人客服，用心帮忙",
       "trustHelpSub": "在帮助中心查找答案或联系我们",
       "shopByCategory": "按分类选购",
@@ -1058,7 +1058,7 @@
       "storeCount": " · {count} 家门店",
       "shipping": "运费",
       "secureCheckout": "安全结算",
-      "secureCheckoutText": "支付信息全程加密，我们不会保存你的卡号",
+      "secureCheckoutText": "付款在微信支付或支付宝内完成，我们不保存你的支付账户信息",
       "returnDays": "{days} 天无理由退货"
     },
     "priceBlock": {
@@ -1633,7 +1633,7 @@
     "paymentResultView": {
       "thankYouYourOrderIs": "下单成功，谢谢！",
       "order": "订单 {parentOrderNo} · <moneyText></moneyText>",
-      "weveEmailedYourOrderConfirmation": "订单确认与收据已发送给你。",
+      "weveEmailedYourOrderConfirmation": "订单确认已发送到“我的消息”，收据可在订单详情查看。",
       "wereConfirmingYourPayment": "正在确认付款",
       "werePlacingYourOrder": "正在提交订单",
       "thisIsTakingLongerThan": "比平时慢一些，请过几分钟到“我的订单”查看。",
@@ -1709,7 +1709,7 @@
       "failed": "提交失败，请重试。"
     },
     "wechatPay": {
-      "note": "下单后用微信扫码付款。",
+      "note": "确认后用微信扫码付款。",
       "scanToPay": "微信扫码支付",
       "qrLabel": "微信支付二维码",
       "scanHint": "打开微信“扫一扫”，确认付款。付款成功后本页会自动更新。",
@@ -1717,7 +1717,7 @@
       "mobileHint": "在手机上可以截屏，在微信“扫一扫”里从相册选择这张图片付款；也可以改用支付宝。"
     },
     "alipay": {
-      "note": "下单后跳转到支付宝付款，付款完成后回到本站。",
+      "note": "确认后跳转到支付宝付款，付款完成后回到本站。",
       "openInBrowser": "微信里不能打开支付宝。请点右上角“···”，选择“在浏览器打开”后再付款。"
     },
     "invoices": {
