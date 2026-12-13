@@ -144,14 +144,14 @@ class PromotionStats {
     private static void filterByPurposeAndPeriod(StatsQuery q, QueryWrapper<PromotionUsageRow> w) {
         // 赔付券成本记为赔付，不进营销统计
         w.and(x -> x.isNull("purpose").or().ne("purpose", "COMPENSATION"));
-        ZoneId la = BuyerCouponService.BUSINESS_ZONE;
+        ZoneId zone = BuyerCouponService.BUSINESS_ZONE;
         if (q.from() != null) {
-            w.ge("created_at", PromoSupport.ldt(q.from().atStartOfDay(la).toInstant()));
+            w.ge("created_at", PromoSupport.ldt(q.from().atStartOfDay(zone).toInstant()));
         }
         if (q.to() != null) {
             w.lt(
                     "created_at",
-                    PromoSupport.ldt(q.to().plusDays(1).atStartOfDay(la).toInstant()));
+                    PromoSupport.ldt(q.to().plusDays(1).atStartOfDay(zone).toInstant()));
         }
     }
 
