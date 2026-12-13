@@ -395,6 +395,8 @@ services:
     image: shop-easypost-mock:local
     build:
       context: deploy/docker/easypost-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       EASYPOST_MOCK_WEBHOOK_URL: ${EASYPOST_MOCK_WEBHOOK_URL:-http://gateway:8000/webhooks/logistics/easypost}
       EASYPOST_MOCK_WEBHOOK_SECRET: ${EASYPOST_WEBHOOK_SECRET:-}
@@ -416,6 +418,8 @@ services:
     image: shop-paypal-mock:local
     build:
       context: deploy/docker/paypal-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       PAYPAL_MOCK_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
       PAYPAL_MOCK_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
@@ -439,6 +443,8 @@ services:
     image: shop-claude-mock:local
     build:
       context: deploy/docker/claude-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${CLAUDE_MOCK_HOST_PORT:-12114}:12114"]
     mem_limit: ${CLAUDE_MOCK_MEM_LIMIT:-96m}
 
@@ -451,6 +457,8 @@ services:
     image: shop-posthog-mock:local
     build:
       context: deploy/docker/posthog-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${POSTHOG_MOCK_HOST_PORT:-12115}:12115"]
     mem_limit: ${POSTHOG_MOCK_MEM_LIMIT:-96m}
 
@@ -463,6 +471,8 @@ services:
     image: shop-trend-mock:local
     build:
       context: deploy/docker/trend-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${TREND_MOCK_HOST_PORT:-12117}:12117"]
     mem_limit: ${TREND_MOCK_MEM_LIMIT:-96m}
   # CJdropshipping 本地模拟服务（deploy/docker/cj-mock，Node 标准库，状态在内存；平台 SPI 计划 S5）：货源接入包 supply-cj 在 CJ 沙箱账号到位前
@@ -475,6 +485,8 @@ services:
     image: shop-cj-mock:local
     build:
       context: deploy/docker/cj-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       CJ_MOCK_WEBHOOK_URL: ${CJ_MOCK_WEBHOOK_URL:-http://gateway:8000/webhooks/supply/cj/cj-main}
       CJ_MOCK_API_KEY: mock_cj_api_key
@@ -492,6 +504,8 @@ services:
     image: shop-ayrshare-mock:local
     build:
       context: deploy/docker/ayrshare-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${AYRSHARE_MOCK_HOST_PORT:-12118}:12118"]
     mem_limit: ${AYRSHARE_MOCK_MEM_LIMIT:-96m}
 
@@ -501,6 +515,8 @@ services:
     image: shop-zernio-mock:local
     build:
       context: deploy/docker/zernio-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       ZERNIO_MOCK_PUBLIC_URL: ${ZERNIO_MOCK_PUBLIC_URL:-http://${MOCKS_PUBLIC_HOST:-localhost}:${ZERNIO_MOCK_HOST_PORT:-12119}}
     ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${ZERNIO_MOCK_HOST_PORT:-12119}:12119"]
@@ -515,6 +531,8 @@ services:
     image: shop-aliyun-sms-mock:local
     build:
       context: deploy/docker/aliyun-sms-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       ALIYUN_SMS_MOCK_ACCESS_KEY_ID: ${ALIYUN_SMS_MOCK_ACCESS_KEY_ID:-}
       ALIYUN_SMS_MOCK_ACCESS_KEY_SECRET: ${ALIYUN_SMS_MOCK_ACCESS_KEY_SECRET:-}
@@ -530,6 +548,8 @@ services:
     image: shop-kdniao-mock:local
     build:
       context: deploy/docker/kdniao-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       KDNIAO_MOCK_API_KEY: ${KDNIAO_MOCK_API_KEY:-}
       KDNIAO_MOCK_EBUSINESS_ID: ${KDNIAO_MOCK_EBUSINESS_ID:-}
@@ -547,6 +567,8 @@ services:
     image: shop-wechatpay-mock:local
     build:
       context: deploy/docker/wechatpay-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       WECHATPAY_MOCK_MCHID: ${WECHATPAY_MOCK_MCHID:-}
       WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY: ${WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY:-}
@@ -568,6 +590,8 @@ services:
     image: shop-alipay-mock:local
     build:
       context: deploy/docker/alipay-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       ALIPAY_MOCK_APP_ID: ${ALIPAY_MOCK_APP_ID:-}
       ALIPAY_MOCK_SELLER_ID: ${ALIPAY_MOCK_SELLER_ID:-}
@@ -586,6 +610,8 @@ services:
     image: shop-nuonuo-mock:local
     build:
       context: deploy/docker/nuonuo-mock
+      args:
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       NUONUO_MOCK_APP_KEY: ${NUONUO_MOCK_APP_KEY:-}
       NUONUO_MOCK_APP_SECRET: ${NUONUO_MOCK_APP_SECRET:-}
@@ -604,6 +630,8 @@ services:
       args:
         # Maven 中央仓库镜像（中国站 staging 的 env 文件设阿里云源，cn-#50）；缺省为空、直连中央仓库
         MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
+        APT_MIRROR: ${APT_MIRROR:-}
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: migrate
@@ -674,6 +702,8 @@ services:
         SHOP_SITE_LOCALE: ${SHOP_SITE_LOCALE:-en-US}
         # 可选 Alpine 软件源（cn-#50，中国站 staging 用中科大源）；不设时用镜像自带的源
         ALPINE_MIRROR: ${ALPINE_MIRROR:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       API_INTERNAL_URL: http://web:8080
       REVALIDATE_SECRET: ${BUYER_REVALIDATE_SECRET:-}
@@ -700,6 +730,8 @@ services:
       args:
         # 可选 Alpine 软件源（cn-#50，中国站 staging 用中科大源）；不设时用镜像自带的源
         ALPINE_MIRROR: ${ALPINE_MIRROR:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+        BASE_IMAGE_PREFIX: ${BASE_IMAGE_PREFIX:-}
     environment:
       # CSP 额外放行：商品图（img-src）与预签名直传（connect-src）。本机为 MinIO 端口；域名方式为 static.{base} / media.{base}
       CSP_IMG_SRC: ${CSP_IMG_SRC:-http://localhost:${MINIO_HOST_PORT:-9100}}

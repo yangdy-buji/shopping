@@ -1,7 +1,10 @@
 # 后端镜像：同一镜像按 SPRING_PROFILES_ACTIVE 以 web / worker / migrate 角色运行（工程与交付规范 §10）。
 # 构建上下文为仓库根目录：docker build -f app/Dockerfile .
 
-FROM eclipse-temurin:25.0.5.1_2-jdk-noble AS build
+# 可选的基础镜像仓库前缀（构建参数 BASE_IMAGE_PREFIX，缺省为空 = Docker Hub 官方镜像）：境内构建机拉不到 Docker Hub 时设为
+# 阿里云 ACR 里同名镜像的前缀，如 registry.cn-hangzhou.aliyuncs.com/voyageseek/（末尾带 /；docs/runbook/cn-image-registry.md）
+ARG BASE_IMAGE_PREFIX=
+FROM ${BASE_IMAGE_PREFIX}eclipse-temurin:25.0.5.1_2-jdk-noble AS build
 WORKDIR /src
 # 可选的 Maven 中央仓库镜像（构建参数 MAVEN_MIRROR_URL，缺省不设、直连中央仓库）：外网慢的构建机（中国站 staging 所在的 m6、
 # 将来的阿里云构建）设为境内镜像源，如 https://maven.aliyun.com/repository/public（变更 cn-#50，设计 23 §5.12 第 2 条）。
@@ -16,15 +19,21 @@ RUN MVNW_REPOURL=${MAVEN_MIRROR_URL:-} ./mvnw -B -q -DskipTests package \
  && mkdir -p /pandora/mw.sar \
  && if [ -d deploy/pandora/mw.sar/lib ]; then cp -R deploy/pandora/mw.sar/. /pandora/mw.sar/; fi
 
-FROM eclipse-temurin:25.0.5.1_2-jre-noble
+FROM ${BASE_IMAGE_PREFIX}eclipse-temurin:25.0.5.1_2-jre-noble
 ARG OTEL_AGENT_VERSION=2.33.1
+# OpenTelemetry Java agent 同样从 MAVEN_MIRROR_URL 下载（设了的话；境内镜像源同样提供 central 的内容），缺省 Maven 中央仓库
+ARG MAVEN_MIRROR_URL=
+# 可选的 Ubuntu 软件源（构建参数 APT_MIRROR，缺省为空 = 镜像自带的官方源）：境内构建机设为如 http://mirrors.aliyun.com/ubuntu
+#（官方源 archive.ubuntu.com 在阿里云上约 80KB/s，有的境内网络直接连不上）
+ARG APT_MIRROR=
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+RUN if [ -n "$APT_MIRROR" ]; then sed -i -e "s#http://archive.ubuntu.com/ubuntu#${APT_MIRROR}#g" -e "s#http://security.ubuntu.com/ubuntu#${APT_MIRROR}#g" /etc/apt/sources.list.d/ubuntu.sources; fi \
+ && apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
  && groupadd --system app && useradd --system --gid app --home /app app \
  && mkdir -p /app/nacos /app/logs && chown app:app /app/nacos /app/logs \
  && mkdir -p /opt/otel \
  && curl -fsSL -o /opt/otel/opentelemetry-javaagent.jar \
-    https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/${OTEL_AGENT_VERSION}/opentelemetry-javaagent-${OTEL_AGENT_VERSION}.jar
+    "${MAVEN_MIRROR_URL:-https://repo1.maven.org/maven2}"/io/opentelemetry/javaagent/opentelemetry-javaagent/${OTEL_AGENT_VERSION}/opentelemetry-javaagent-${OTEL_AGENT_VERSION}.jar
 COPY --from=build /extracted/dependencies/ ./
 COPY --from=build /extracted/spring-boot-loader/ ./
 COPY --from=build /extracted/snapshot-dependencies/ ./

@@ -1,11 +1,19 @@
 # buyer-web 镜像（Next.js standalone）。构建上下文为 frontend/：docker build -f buyer-web/Dockerfile frontend
-FROM node:24-alpine AS build
+# 可选的基础镜像仓库前缀（构建参数 BASE_IMAGE_PREFIX，缺省为空 = Docker Hub 官方镜像）：境内构建机拉不到 Docker Hub 时设为
+# 阿里云 ACR 里同名镜像的前缀，如 registry.cn-hangzhou.aliyuncs.com/voyageseek/（末尾带 /；docs/runbook/cn-image-registry.md）
+ARG BASE_IMAGE_PREFIX=
+FROM ${BASE_IMAGE_PREFIX}node:24-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY api-client/package.json api-client/
 COPY buyer-web/package.json buyer-web/
 COPY admin-web/package.json admin-web/
-RUN npm ci --workspace buyer-web --include-workspace-root
+# 可选的 npm 源（构建参数 NPM_REGISTRY，缺省为空 = registry.npmjs.org）：境内构建机设为如 https://registry.npmmirror.com
+#（npm 缺省 replace-registry-host=npmjs，会把 package-lock 里的 registry.npmjs.org 换成这里的地址；完整性校验值不变。
+# Next.js 的 SWC、sharp 等平台二进制也是 npm 包，一并走这个源）
+ARG NPM_REGISTRY=
+RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
+ && npm ci --workspace buyer-web --include-workspace-root
 COPY api-client/ api-client/
 COPY buyer-web/ buyer-web/
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -19,7 +27,7 @@ RUN npm run build -w buyer-web
 # public 可能为空（git 不跟踪空目录，robots 等改由路由提供）；运行阶段 COPY 依赖该目录存在
 RUN mkdir -p buyer-web/public
 
-FROM node:24-alpine
+FROM ${BASE_IMAGE_PREFIX}node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 # 可选 Alpine 软件源（cn-#50：m6 访问 cdn.alpinelinux.org 不稳定，中国站 staging 设 ALPINE_MIRROR=https://mirrors.ustc.edu.cn/alpine）；不设时用镜像自带的源
