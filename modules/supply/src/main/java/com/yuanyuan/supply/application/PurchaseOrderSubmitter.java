@@ -509,36 +509,57 @@ public class PurchaseOrderSubmitter {
                 ? prepaymentVerdict(po, payable, max, fq.get())
                 : payable.greaterThan(max) ? FreightCheck.Verdict.PRICE_ABOVE_MAX : FreightCheck.Verdict.OK;
         if (verdict != FreightCheck.Verdict.OK) {
-            String detail = fq.isPresent()
-                    ? "payable " + payable + " vs goods max "
-                            + max.minus(Money.of(fq.get().maxAcceptableFreight(), cur))
-                            + " + freight max " + Money.of(fq.get().maxAcceptableFreight(), cur) + " (quoted "
-                            + Money.of(fq.get().quotedFreight(), cur) + ")"
-                    : "payable " + payable + " > max " + max;
-            return write(() -> {
-                move(po, PurchaseOrderStatus.AWAITING_PAYMENT, stop("PAY_BLOCKED", "payable above max"));
-                exceptions.open(
-                        po.supplierId(),
-                        SupplyExceptions.PRICE_ABOVE_MAX,
-                        SupplyExceptions.REF_PO,
-                        po.poNo(),
-                        verdict.name(),
-                        detail);
-                return false;
-            });
+            return blockPayment(po, verdict, fq, payable, max, cur);
         }
         PaymentOutcome outcome;
         try {
-            outcome = calls.call(
-                    po.providerCode(),
-                    po.connectionId(),
-                    po.bizCode(),
-                    (p, ctx) -> p.payment()
-                            .orElseThrow(() -> SpiException.unsupported("payment"))
-                            .pay(ctx, SupplierOrderRef.of(po.extOrderId(), po.poNo()), payable, po.poNo() + ":pay"));
+            outcome = callPay(po, payable);
         } catch (SpiException e) {
             return onError(po, "PAY", e);
         }
+        return applyPayOutcome(po, outcome, payable);
+    }
+
+    /** 应付超上限：停住（PAY_BLOCKED）并开 PRICE_ABOVE_MAX 异常，明细写货款与运费上限或总额上限。 */
+    private boolean blockPayment(
+            PoRow po,
+            FreightCheck.Verdict verdict,
+            Optional<FreightQuoteRow> fq,
+            Money payable,
+            Money max,
+            Currency cur) {
+        String detail = fq.isPresent()
+                ? "payable " + payable + " vs goods max "
+                        + max.minus(Money.of(fq.get().maxAcceptableFreight(), cur))
+                        + " + freight max " + Money.of(fq.get().maxAcceptableFreight(), cur) + " (quoted "
+                        + Money.of(fq.get().quotedFreight(), cur) + ")"
+                : "payable " + payable + " > max " + max;
+        return write(() -> {
+            move(po, PurchaseOrderStatus.AWAITING_PAYMENT, stop("PAY_BLOCKED", "payable above max"));
+            exceptions.open(
+                    po.supplierId(),
+                    SupplyExceptions.PRICE_ABOVE_MAX,
+                    SupplyExceptions.REF_PO,
+                    po.poNo(),
+                    verdict.name(),
+                    detail);
+            return false;
+        });
+    }
+
+    /** 以 poNo + ":pay" 为幂等键调用供应商付款（事务外）；不支持付款抛 SpiException.unsupported。 */
+    private PaymentOutcome callPay(PoRow po, Money payable) {
+        return calls.call(
+                po.providerCode(),
+                po.connectionId(),
+                po.bizCode(),
+                (p, ctx) -> p.payment()
+                        .orElseThrow(() -> SpiException.unsupported("payment"))
+                        .pay(ctx, SupplierOrderRef.of(po.extOrderId(), po.poNo()), payable, po.poNo() + ":pay"));
+    }
+
+    /** 新事务写回付款结果：PAID 写供应商订单并记 PAID，PENDING 稍后再查，余额不足转 AWAITING_FUNDS 并开异常。 */
+    private boolean applyPayOutcome(PoRow po, PaymentOutcome outcome, Money payable) {
         return tx.execute(s -> {
             writer.recordCall(po, "PAY", outcome.result().name(), null);
             Instant t = clock.instant();
