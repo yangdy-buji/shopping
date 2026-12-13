@@ -938,5 +938,7 @@
   "刷新页面": "Reload page",
   "图标": "Icon",
   "编辑前台类目": "Edit storefront category",
-  "方形图片，建议 120×120；买家站与小程序的类目入口显示": "Square image, 120×120 recommended; shown on category entries in the storefront and mini program"
+  "方形图片，建议 120×120；买家站与小程序的类目入口显示": "Square image, 120×120 recommended; shown on category entries in the storefront and mini program",
+  "微信支付": "WeChat Pay",
+  "支付宝": "Alipay"
 }
