@@ -361,32 +361,11 @@ class NotificationSendService implements NotificationSendApi {
      * 其他异常向上抛出，占位保持处理中，由补投或 SendLogSweepJob 收尾。
      */
     SendResult deliver(SendNowCommand cmd, SendOptions options, Mode mode) {
-        SendLogRow row = findExisting(cmd);
-        if (row != null) {
-            if (!PENDING.equals(row.status)) {
-                return new SendResult(row.messageNo, row.status);
-            }
-            int maxAttempts = mode == Mode.DURABLE ? payloads.maxAttempts(cmd.templateCode()) : MAX_ATTEMPTS;
-            if (!reclaim(row, maxAttempts)) {
-                // 还没到下一次尝试时间、另一方正在发送；或次数已用尽（此时 row 已是 FAILED）
-                if (mode == Mode.EVENT && PENDING.equals(row.status)) {
-                    return awaitInFlight(cmd, row);
-                }
-                return new SendResult(row.messageNo, row.status);
-            }
-        } else {
-            row = newRow(cmd, options);
-            if (!insertClaim(row)) {
-                // 并发的同一请求：另一方已占位（读不到时按处理中返回，不重复发送）
-                SendLogRow first = findExisting(cmd);
-                return first == null
-                        ? new SendResult(row.messageNo, PENDING)
-                        : new SendResult(first.messageNo, first.status);
-            }
-            if (SUPPRESSED.equals(row.status)) {
-                return new SendResult(row.messageNo, row.status);
-            }
+        Claim claim = claim(cmd, options, mode);
+        if (claim.result() != null) {
+            return claim.result();
         }
+        SendLogRow row = claim.row();
         NotificationTemplateRow tpl =
                 template(cmd.templateCode(), cmd.channel(), row.templateLocale, row.templateVersion);
         MessageChannel channel = channelOf(cmd.channel());
@@ -401,25 +380,64 @@ class NotificationSendService implements NotificationSendApi {
         if (verdict.footer() != null) {
             body = body + "\n\n" + verdict.footer();
         }
-        try {
-            ChannelDeliverer deliverer = deliverers.get(channel);
-            if (deliverer == null) {
-                throw new BizException(NotificationError.NOTIFY_CHANNEL_NOT_SUPPORTED);
+        return dispatch(cmd, options, mode, row, tpl, channel, verdict, subject, body);
+    }
+
+    /** 占位结果：result 非空表示不必发送、直接返回它；否则 row 是本次占到的发送记录。 */
+    private record Claim(SendLogRow row, SendResult result) {
+        static Claim done(SendResult result) {
+            return new Claim(null, result);
+        }
+    }
+
+    /**
+     * 占位：已有终态记录的直接返回；处理中的到了重试时间才重新占用，否则事件模式等在途结果、其余返回当前状态；
+     * 没有记录时插入占位，并发的同一请求返回对方的结果。
+     */
+    private Claim claim(SendNowCommand cmd, SendOptions options, Mode mode) {
+        SendLogRow row = findExisting(cmd);
+        if (row != null) {
+            if (!PENDING.equals(row.status)) {
+                return Claim.done(new SendResult(row.messageNo, row.status));
             }
-            SendReceipt r = deliverer.deliver(new ChannelDeliverer.Delivery(
-                    channel,
-                    row.messageNo,
-                    cmd.recipientType(),
-                    cmd.recipientId(),
-                    cmd.address(),
-                    subject,
-                    body,
-                    tpl.category,
-                    cmd.variables() == null ? null : cmd.variables().get("link"),
-                    headers(channel, verdict.headers(), options),
-                    options.bizIdentity(),
-                    row.templateCode,
-                    cmd.variables()));
+            int maxAttempts = mode == Mode.DURABLE ? payloads.maxAttempts(cmd.templateCode()) : MAX_ATTEMPTS;
+            if (!reclaim(row, maxAttempts)) {
+                // 还没到下一次尝试时间、另一方正在发送；或次数已用尽（此时 row 已是 FAILED）
+                if (mode == Mode.EVENT && PENDING.equals(row.status)) {
+                    return Claim.done(awaitInFlight(cmd, row));
+                }
+                return Claim.done(new SendResult(row.messageNo, row.status));
+            }
+        } else {
+            row = newRow(cmd, options);
+            if (!insertClaim(row)) {
+                // 并发的同一请求：另一方已占位（读不到时按处理中返回，不重复发送）
+                SendLogRow first = findExisting(cmd);
+                return Claim.done(
+                        first == null
+                                ? new SendResult(row.messageNo, PENDING)
+                                : new SendResult(first.messageNo, first.status));
+            }
+            if (SUPPRESSED.equals(row.status)) {
+                return Claim.done(new SendResult(row.messageNo, row.status));
+            }
+        }
+        return new Claim(row, null);
+    }
+
+    /** 经渠道发送并回写结果：渠道明确拒绝记 FAILED；临时失败按模式抛出、延后重发或记 FAILED。 */
+    private SendResult dispatch(
+            SendNowCommand cmd,
+            SendOptions options,
+            Mode mode,
+            SendLogRow row,
+            NotificationTemplateRow tpl,
+            MessageChannel channel,
+            SendPolicy.Verdict verdict,
+            String subject,
+            String body) {
+        try {
+            SendReceipt r = deliverTo(cmd, options, row, tpl, channel, verdict, subject, body);
             finish(row, SENT, r.provider(), r.providerMessageId(), "");
         } catch (BizException e) {
             // 渠道明确拒绝（地址无效、未配置等）：终态 FAILED，不再重试
@@ -453,6 +471,36 @@ class NotificationSendService implements NotificationSendApi {
         }
         // 其他异常（数据库等）向上抛出：占位保持 PENDING，事件路径由补投重新占用，其余由 SendLogSweepJob 收尾
         return new SendResult(row.messageNo, row.status);
+    }
+
+    /** 按渠道取发送器并发送（没有发送器报 NOTIFY_CHANNEL_NOT_SUPPORTED）。 */
+    private SendReceipt deliverTo(
+            SendNowCommand cmd,
+            SendOptions options,
+            SendLogRow row,
+            NotificationTemplateRow tpl,
+            MessageChannel channel,
+            SendPolicy.Verdict verdict,
+            String subject,
+            String body) {
+        ChannelDeliverer deliverer = deliverers.get(channel);
+        if (deliverer == null) {
+            throw new BizException(NotificationError.NOTIFY_CHANNEL_NOT_SUPPORTED);
+        }
+        return deliverer.deliver(new ChannelDeliverer.Delivery(
+                channel,
+                row.messageNo,
+                cmd.recipientType(),
+                cmd.recipientId(),
+                cmd.address(),
+                subject,
+                body,
+                tpl.category,
+                cmd.variables() == null ? null : cmd.variables().get("link"),
+                headers(channel, verdict.headers(), options),
+                options.bizIdentity(),
+                row.templateCode,
+                cmd.variables()));
     }
 
     /**
