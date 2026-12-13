@@ -92,6 +92,24 @@ class ListingDraftWriter {
 
     /** 生成草稿（不在事务里调用：要调供应链与 AI）。 */
     Draft generate(CandidateRow c, TopicRow topic, String categoryPath, LocalDate bizDate, LocalDateTime now) {
+        Optional<SourceProductDetail> detail = sourceDetail(c);
+        List<String> images = sourceImages(detail, c);
+        Map<String, String> vars = promptVariables(c, topic, categoryPath, detail);
+        SelectionAi.Reply r = ai.complete(PURPOSE, PROMPT, vars, SCHEMA, "LIGHT", 2048, 0);
+        ObjectNode out = json.createObjectNode();
+        Draft draft;
+        if (r.ok()) {
+            draft = aiDraft(r, c, topic, images);
+        } else {
+            draft = fallback(c, topic, images);
+            draft = new Draft(draft.content(), draft.sourceImages(), "DEFAULT", r.outcome());
+        }
+        saveDraft(out, draft, images, r, c, bizDate, now);
+        return draft;
+    }
+
+    /** 经供应链只读接口取货源详情；取不到时记日志并返回空。 */
+    private Optional<SourceProductDetail> sourceDetail(CandidateRow c) {
         Optional<SourceProductDetail> detail = Optional.empty();
         try {
             detail = Optional.of(quotes.product(c.supplierId(), c.extProductId()));
@@ -101,6 +119,11 @@ class ListingDraftWriter {
                     c.id(),
                     e.getClass().getSimpleName());
         }
+        return detail;
+    }
+
+    /** 货源图片：只取 http(s)、去重、最多 MAX_IMAGES 张；没有时用候选主图。 */
+    private static List<String> sourceImages(Optional<SourceProductDetail> detail, CandidateRow c) {
         List<String> images = new ArrayList<>();
         detail.ifPresent(d -> d.images().stream()
                 .map(URI::toString)
@@ -111,6 +134,12 @@ class ListingDraftWriter {
         if (images.isEmpty() && c.imageUrl() != null && !c.imageUrl().isBlank()) {
             images.add(c.imageUrl());
         }
+        return images;
+    }
+
+    /** 发给 AI 的变量：主题、类目路径、货源标题、首选变体的选项与包裹、类目属性清单。 */
+    private Map<String, String> promptVariables(
+            CandidateRow c, TopicRow topic, String categoryPath, Optional<SourceProductDetail> detail) {
         Optional<SourceVariantDetail> variant = detail.flatMap(d -> d.variants().stream()
                 .filter(v -> v.extVariantId().equals(c.extVariantId()))
                 .findFirst());
@@ -129,44 +158,52 @@ class ListingDraftWriter {
                                 + (v.dimsMm() == null || v.dimsMm().isBlank() ? "size unknown" : v.dimsMm() + " mm"))
                         .orElse("unknown"));
         vars.put("attributes", attributeLines(topic));
-        SelectionAi.Reply r = ai.complete(PURPOSE, PROMPT, vars, SCHEMA, "LIGHT", 2048, 0);
-        ObjectNode out = json.createObjectNode();
-        Draft draft;
-        if (r.ok()) {
-            JsonNode n = readTree(r.text());
-            Map<String, String> attrs = new LinkedHashMap<>();
-            n.path("attributes").forEach(a -> {
-                String code = a.path("code").asString("").strip();
-                String value = a.path("value").asString("").strip();
-                if (!code.isEmpty() && !value.isEmpty()) {
-                    attrs.put(code, value);
-                }
-            });
-            List<String> features = new ArrayList<>();
-            n.path("features").forEach(f -> {
-                String t = oneLine(f.asString(""));
-                if (!t.isEmpty()) {
-                    features.add(t);
-                }
-            });
-            String title = oneLine(n.path("title").asString(""));
-            draft = new Draft(
-                    new ListingContent(
-                            title.isEmpty() ? oneLine(c.title()) : title,
-                            features,
-                            n.path("description").asString("").strip(),
-                            images,
-                            topic == null ? null : topic.platformCategoryId(),
-                            GENERIC_BRAND,
-                            attrs,
-                            false),
-                    images,
-                    "AI",
-                    r.outcome());
-        } else {
-            draft = fallback(c, topic, images);
-            draft = new Draft(draft.content(), draft.sourceImages(), "DEFAULT", r.outcome());
-        }
+        return vars;
+    }
+
+    /** 由 AI 输出组装草稿：属性与卖点去空，标题为空时用货源标题，品牌 Generic。 */
+    private Draft aiDraft(SelectionAi.Reply r, CandidateRow c, TopicRow topic, List<String> images) {
+        JsonNode n = readTree(r.text());
+        Map<String, String> attrs = new LinkedHashMap<>();
+        n.path("attributes").forEach(a -> {
+            String code = a.path("code").asString("").strip();
+            String value = a.path("value").asString("").strip();
+            if (!code.isEmpty() && !value.isEmpty()) {
+                attrs.put(code, value);
+            }
+        });
+        List<String> features = new ArrayList<>();
+        n.path("features").forEach(f -> {
+            String t = oneLine(f.asString(""));
+            if (!t.isEmpty()) {
+                features.add(t);
+            }
+        });
+        String title = oneLine(n.path("title").asString(""));
+        return new Draft(
+                new ListingContent(
+                        title.isEmpty() ? oneLine(c.title()) : title,
+                        features,
+                        n.path("description").asString("").strip(),
+                        images,
+                        topic == null ? null : topic.platformCategoryId(),
+                        GENERIC_BRAND,
+                        attrs,
+                        false),
+                images,
+                "AI",
+                r.outcome());
+    }
+
+    /** 草稿与货源图片写一条 sel_ai_run（purpose selection.listing-draft，ref = 候选）。 */
+    private void saveDraft(
+            ObjectNode out,
+            Draft draft,
+            List<String> images,
+            SelectionAi.Reply r,
+            CandidateRow c,
+            LocalDate bizDate,
+            LocalDateTime now) {
         out.put("source", draft.source());
         out.put("title", draft.content().title());
         ArrayNode fs = out.putArray("features");
@@ -193,7 +230,6 @@ class ListingDraftWriter {
                 r.costUsd(),
                 r.callId(),
                 now);
-        return draft;
     }
 
     /** 类目属性清单（code|type|required|allowed），发给 AI；类目未映射或取不到规格时为 (none)。 */
