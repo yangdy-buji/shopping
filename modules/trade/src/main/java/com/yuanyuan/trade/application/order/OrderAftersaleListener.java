@@ -120,6 +120,33 @@ class OrderAftersaleListener {
         }
         TradeOrderRow o = orders.requireOrder(e.orderNo());
         LocalDateTime now = now();
+        List<RefundLedger.Entry> entries = ledgerEntries(e);
+        if (!ledger.record(o.orderNo, "AFTERSALE", e.aftersaleNo(), e.refundNo(), entries, now)) {
+            return;
+        }
+        addItemRefunds(e, now);
+        refreshRefundedItems(e, o.orderNo, now);
+        syncOrderSummary(o.orderNo, now);
+        if (o.fulfillmentType != null && o.fulfillmentType != FulfillmentType.PHYSICAL) {
+            // 虚拟子单（迭代 5 切片 5A）：交付后、买家获得价值前（券未核销、凭证未查看）全额退款 → CLOSED；否则权益到终态即完成
+            settleVirtual(o, e.aftersaleNo(), now);
+        }
+        closeIfAllRefunded(o, e.aftersaleNo(), now);
+        releaseLossHolds(o.orderNo);
+        // 行已退与账本已在本事务更新：订阅方（如电子发票红冲）读子单时一定看到本次退款（cn-#53）
+        events.publishEvent(new OrderRefundRecorded(
+                UUID.randomUUID().toString(),
+                o.orderNo,
+                clock.instant(),
+                o.parentOrderNo,
+                o.sellerId,
+                e.aftersaleNo(),
+                e.refundNo(),
+                o.bizCode));
+    }
+
+    /** 把各行的退款拆分（件数记在 ITEM_PRICE 行）与运费拆分转成退款账本条目。 */
+    private static List<RefundLedger.Entry> ledgerEntries(AftersaleRefunded e) {
         List<RefundLedger.Entry> entries = new ArrayList<>();
         for (RefundedItem item : e.items() == null ? List.<RefundedItem>of() : e.items()) {
             BigDecimal qty =
@@ -145,9 +172,11 @@ class OrderAftersaleListener {
             entries.add(new RefundLedger.Entry(
                     0, s.component(), s.sourceId(), s.bearer(), s.amount().amount(), null));
         }
-        if (!ledger.record(o.orderNo, "AFTERSALE", e.aftersaleNo(), e.refundNo(), entries, now)) {
-            return;
-        }
+        return entries;
+    }
+
+    /** 累加各行已退金额与件数，超过实付或件数即失败（整个事务回滚）。 */
+    private void addItemRefunds(AftersaleRefunded e, LocalDateTime now) {
         for (RefundedItem item : e.items() == null ? List.<RefundedItem>of() : e.items()) {
             BigDecimal amount =
                     item.amount() == null ? BigDecimal.ZERO : item.amount().amount();
@@ -157,21 +186,24 @@ class OrderAftersaleListener {
                 throw new IllegalStateException("item refund exceeds pay amount or quantity: item=" + item.itemId());
             }
         }
+    }
+
+    /** 按最新的已退金额 / 件数刷新本次退款的行与非进行中的行的售后汇总。 */
+    private void refreshRefundedItems(AftersaleRefunded e, String orderNo, LocalDateTime now) {
         // 行已退刚更新：这里一次读取最新行，按已退金额 / 件数刷新汇总（本次退款的行与非进行中的行）
         Set<Long> refundedIds = e.items() == null
                 ? Set.of()
                 : e.items().stream().map(RefundedItem::itemId).collect(Collectors.toSet());
-        for (OrderItemRow i : orders.itemsOf(o.orderNo)) {
+        for (OrderItemRow i : orders.itemsOf(orderNo)) {
             if (!AftersaleSummary.IN_PROGRESS.name().equals(i.aftersaleStatus) || refundedIds.contains(i.itemId)) {
                 progress.setItemAftersale(
-                        o.orderNo, List.of(i.itemId), byAmounts(i).name(), now);
+                        orderNo, List.of(i.itemId), byAmounts(i).name(), now);
             }
         }
-        syncOrderSummary(o.orderNo, now);
-        if (o.fulfillmentType != null && o.fulfillmentType != FulfillmentType.PHYSICAL) {
-            // 虚拟子单（迭代 5 切片 5A）：交付后、买家获得价值前（券未核销、凭证未查看）全额退款 → CLOSED；否则权益到终态即完成
-            settleVirtual(o, e.aftersaleNo(), now);
-        }
+    }
+
+    /** 子单全部退完时关单（ALL_REFUNDED），记日志并发 OrderClosed（wasPaid = true）。 */
+    private void closeIfAllRefunded(TradeOrderRow o, String aftersaleNo, LocalDateTime now) {
         // 实付 0 的子单“已退 ≥ 实付”恒成立：按件判断，还有没退完的行就不关单（变更 iteration-5 #845）
         if (!zeroPayStillOpen(o.payAmount, orders.itemsOf(o.orderNo))
                 && progress.closeAllRefunded(o.orderNo, now) == 1) {
@@ -182,7 +214,7 @@ class OrderAftersaleListener {
                     OrderTrigger.ALL_REFUNDED.name(),
                     OperatorType.SYSTEM.name(),
                     null,
-                    e.aftersaleNo(),
+                    aftersaleNo,
                     now);
             events.publishEvent(new OrderClosed(
                     UUID.randomUUID().toString(),
@@ -196,17 +228,6 @@ class OrderAftersaleListener {
                     OrderEvents.lines(orders.itemsOf(o.orderNo)),
                     o.bizCode));
         }
-        releaseLossHolds(o.orderNo);
-        // 行已退与账本已在本事务更新：订阅方（如电子发票红冲）读子单时一定看到本次退款（cn-#53）
-        events.publishEvent(new OrderRefundRecorded(
-                UUID.randomUUID().toString(),
-                o.orderNo,
-                clock.instant(),
-                o.parentOrderNo,
-                o.sellerId,
-                e.aftersaleNo(),
-                e.refundNo(),
-                o.bizCode));
     }
 
     /**
