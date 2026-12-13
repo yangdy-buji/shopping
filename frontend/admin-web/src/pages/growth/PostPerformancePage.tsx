@@ -1,4 +1,4 @@
-import { DEFAULT_BUSINESS_ZONE, businessDayOf, currencySymbol, useBusinessZone, useChinaSite } from "../../site";
+import { DEFAULT_BUSINESS_ZONE, businessDayOf, currencySymbol, useBusinessZone, useBusinessZoneReady, useChinaSite } from "../../site";
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, Button, Card, DatePicker, Select, Space, Table, Tag, Typography } from "antd";
@@ -41,9 +41,13 @@ export function PostPerformancePage() {
   const navigate = useNavigate();
   const sym = currencySymbol(useChinaSite());
   const zone = useBusinessZone();
-  const [today] = useState(() => siteDay(new Date(), zone));
-  const [from, setFrom] = useState(() => siteDay(new Date(Date.now() - 29 * 86_400_000), zone));
-  const [to, setTo] = useState(today);
+  const zoneReady = useBusinessZoneReady();
+  // 缺省日期跟着站点业务日时区算：时区来自会话，首屏时可能还没加载完（先按缺省时区），所以不在 useState 初始化里固定，用户改过才用用户的值
+  const today = siteDay(new Date(), zone);
+  const [fromPicked, setFrom] = useState<string>();
+  const [toPicked, setTo] = useState<string>();
+  const from = fromPicked ?? siteDay(new Date(Date.now() - 29 * 86_400_000), zone);
+  const to = toPicked ?? today;
   const [model, setModel] = useState<string>("LAST_NON_DIRECT");
   const [platform, setPlatform] = useState<string | undefined>();
   const [campaignId, setCampaignId] = useState<string | undefined>();
@@ -51,6 +55,7 @@ export function PostPerformancePage() {
   const q = useQuery({ meta: { silentError: true },
     queryKey: ["growth-performance", from, to, model, platform, campaignId],
     queryFn: () => growthApi.performance({ from, to, model, platform, campaignId }),
+    enabled: zoneReady,
   });
   const variantColumns = [
     { title: t("平台"), dataIndex: "platform", render: (p: string) => <Tag>{platformLabel(p)}</Tag> },

@@ -24,6 +24,11 @@ export function useBusinessZone(): string {
   return s?.siteBusinessZone ?? (s?.siteCountry === "CN" ? "Asia/Shanghai" : DEFAULT_BUSINESS_ZONE);
 }
 
+/** 会话是否已加载完（成败都算）：缺省日期依赖站点业务日时区的查询等它，免得先按缺省时区发一次错误日期的请求。 */
+export function useBusinessZoneReady(): boolean {
+  return !useStaffSession().isLoading;
+}
+
 /** 某一时刻在站点业务日时区里的日期，yyyy-MM-dd。 */
 export function businessDayOf(at: Date | number, zone: string = DEFAULT_BUSINESS_ZONE): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
