@@ -165,12 +165,7 @@ class ReviewCardService {
         Metrics m = assembler.assemble(l.offerId(), l.productId(), l.topicId(), from, to, today);
         ReviewRules.Expectation exp = expectation(l.expectationJson()).orElse(null);
         ReviewRules.Verdict verdict = ReviewRules.verdict(exp, p.windowDays(), m.units());
-        Period prev = ReviewPeriods.previous(p);
-        ReviewRules.Verdict previous = prev == null
-                ? null
-                : repo.byPeriod(l.listingId(), prev.code())
-                        .map(r -> ReviewRules.Verdict.valueOf(r.verdict()))
-                        .orElse(null);
+        ReviewRules.Verdict previous = previousVerdict(l, p);
         int oosDays = oosSince == null ? 0 : (int) ChronoUnit.DAYS.between(oosSince, today);
         String categoryId = text(l.contentJson(), "categoryId");
         List<String> peerRows = repo.peerMetrics(l.listingId(), categoryId, p.code());
@@ -180,6 +175,38 @@ class ReviewCardService {
         long reviewId = ids.nextId();
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         Map<String, String> vars = variables(l, p, m, exp, verdict, previous, oosDays, peerMedian);
+        AiAdvice advice = askAi(vars);
+        Long runId = recordAiRun(advice, reviewId, today, now);
+        ReviewRules.Result rules = applyRules(advice.raw(), verdict, previous, m, oosDays);
+        boolean inserted = repo.insertReview(
+                reviewRow(reviewId, l, p, from, to, today, metricsJson, verdict, advice, rules, runId, now), now);
+        if (inserted) {
+            log.info(
+                    "review card listing={} period={} verdict={} ai={} final={}",
+                    l.listingId(),
+                    p.code(),
+                    verdict,
+                    advice.raw(),
+                    rules.recommendation());
+        }
+        return inserted;
+    }
+
+    /** AI 建议：调用结果、解析出的输出（无效时为空）与建议的原始取值（不在 RECOMMENDATIONS 内时为空）。 */
+    private record AiAdvice(SelectionAi.Reply reply, JsonNode out, String raw) {}
+
+    /** 上一复盘周期的结论；没有上一周期或上一周期没有卡片时为空。 */
+    private ReviewRules.Verdict previousVerdict(ListedRow l, Period p) {
+        Period prev = ReviewPeriods.previous(p);
+        return prev == null
+                ? null
+                : repo.byPeriod(l.listingId(), prev.code())
+                        .map(r -> ReviewRules.Verdict.valueOf(r.verdict()))
+                        .orElse(null);
+    }
+
+    /** 调 STANDARD 档提示词 selection-review 取建议；建议不在 ReviewRules.RECOMMENDATIONS 内视为无效输出。 */
+    private AiAdvice askAi(Map<String, String> vars) {
         SelectionAi.Reply reply = ai.complete(PURPOSE, PROMPT, vars, SCHEMA, "STANDARD", 1500, 0);
         JsonNode out = reply.ok() ? parse(reply.text()) : null;
         String raw = out == null ? null : out.path("recommendation").asString(null);
@@ -187,6 +214,13 @@ class ReviewCardService {
             out = null;
             raw = null;
         }
+        return new AiAdvice(reply, out, raw);
+    }
+
+    /** 结果不是 DISABLED 或有调用 id 时写一条 sel_ai_run（调用成功但输出无效记 INVALID_OUTPUT），返回其 id；否则为空。 */
+    private Long recordAiRun(AiAdvice advice, long reviewId, LocalDate today, LocalDateTime now) {
+        SelectionAi.Reply reply = advice.reply();
+        JsonNode out = advice.out();
         Long runId = null;
         if (!"DISABLED".equals(reply.outcome()) || reply.callId() != null) {
             runId = ids.nextId();
@@ -208,7 +242,13 @@ class ReviewCardService {
                     reply.callId(),
                     now);
         }
-        ReviewRules.Result rules = ReviewRules.apply(
+        return runId;
+    }
+
+    /** 由 ReviewRules.apply 按 AI 建议、结论、趋势、漏斗、售后与缺货天数定最终建议与下架条件。 */
+    private ReviewRules.Result applyRules(
+            String raw, ReviewRules.Verdict verdict, ReviewRules.Verdict previous, Metrics m, int oosDays) {
+        return ReviewRules.apply(
                 new ReviewRules.Inputs(
                         raw,
                         verdict,
@@ -221,49 +261,55 @@ class ReviewCardService {
                         m.disputes(),
                         oosDays),
                 settings.limits());
+    }
+
+    /** 组装要写入 sel_review 的卡片行（未处理状态，下架条件转成 JSON 数组）。 */
+    private ReviewRow reviewRow(
+            long reviewId,
+            ListedRow l,
+            Period p,
+            Instant from,
+            Instant to,
+            LocalDate today,
+            String metricsJson,
+            ReviewRules.Verdict verdict,
+            AiAdvice advice,
+            ReviewRules.Result rules,
+            Long runId,
+            LocalDateTime now) {
+        JsonNode out = advice.out();
+        String raw = advice.raw();
         ArrayNode conds = json.createArrayNode();
         rules.delistConditions().forEach(conds::add);
-        boolean inserted = repo.insertReview(
-                new ReviewRow(
-                        reviewId,
-                        l.listingId(),
-                        l.decisionId(),
-                        l.offerId(),
-                        l.productId(),
-                        p.code(),
-                        p.days(),
-                        LocalDateTime.ofInstant(from, ZoneOffset.UTC),
-                        LocalDateTime.ofInstant(to, ZoneOffset.UTC),
-                        today,
-                        metricsJson,
-                        verdict.name(),
-                        out == null ? "NOT_GENERATED" : "OK",
-                        rules.recommendation(),
-                        raw,
-                        rules.guardCode(),
-                        conds.toString(),
-                        out == null ? null : out.toString(),
-                        runId,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        0,
-                        now),
+        return new ReviewRow(
+                reviewId,
+                l.listingId(),
+                l.decisionId(),
+                l.offerId(),
+                l.productId(),
+                p.code(),
+                p.days(),
+                LocalDateTime.ofInstant(from, ZoneOffset.UTC),
+                LocalDateTime.ofInstant(to, ZoneOffset.UTC),
+                today,
+                metricsJson,
+                verdict.name(),
+                out == null ? "NOT_GENERATED" : "OK",
+                rules.recommendation(),
+                raw,
+                rules.guardCode(),
+                conds.toString(),
+                out == null ? null : out.toString(),
+                runId,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0,
                 now);
-        if (inserted) {
-            log.info(
-                    "review card listing={} period={} verdict={} ai={} final={}",
-                    l.listingId(),
-                    p.code(),
-                    verdict,
-                    raw,
-                    rules.recommendation());
-        }
-        return inserted;
     }
 
     /** 发给 AI 的变量：只放数字、比率、标题与主题名（不放任何雪花 id：个人信息守卫会把 19 位数字当成卡号，#634）。 */
@@ -277,6 +323,21 @@ class ReviewCardService {
             int oosDays,
             Optional<BigDecimal> peerMedian) {
         Map<String, String> v = new LinkedHashMap<>();
+        putExpectation(v, p, exp, verdict, previous);
+        putSales(v, m);
+        putAftersale(v, m);
+        putSupply(v, m, oosDays);
+        putContext(v, l, m, peerMedian);
+        return v;
+    }
+
+    /** 周期、预期销量与转化（没有预期时为 unknown）、本期与上一期结论。 */
+    private static void putExpectation(
+            Map<String, String> v,
+            Period p,
+            ReviewRules.Expectation exp,
+            ReviewRules.Verdict verdict,
+            ReviewRules.Verdict previous) {
         v.put("period", p.code());
         v.put("days", String.valueOf(p.windowDays()));
         v.put("expected_low", exp == null ? "unknown" : plain(exp.unitsLow()));
@@ -286,6 +347,10 @@ class ReviewCardService {
         v.put("window_low", exp == null ? "unknown" : plain(exp.lowFor(p.windowDays())));
         v.put("verdict", verdict.name());
         v.put("previous_verdict", previous == null ? "none" : previous.name());
+    }
+
+    /** 单量、件数、销售额、优惠、采购实付、毛利、点击与渠道（最多 8 个）。 */
+    private static void putSales(Map<String, String> v, Metrics m) {
         v.put("orders", String.valueOf(m.orders()));
         v.put("units", String.valueOf(m.units()));
         v.put("revenue", m.sales() == null ? "unknown" : m.sales().revenue().toPlainString());
@@ -306,6 +371,10 @@ class ReviewCardService {
                                         + (c.content() != null && c.content().startsWith("pv_") ? " (post)" : "")
                                         + "|" + plain(c.orders()))
                                 .collect(Collectors.joining("; ")));
+    }
+
+    /** 退货、未收到、纠纷、退货率与纠纷率、评分。 */
+    private static void putAftersale(Map<String, String> v, Metrics m) {
         v.put("returns", String.valueOf(m.returns()));
         v.put(
                 "not_received",
@@ -319,6 +388,10 @@ class ReviewCardService {
                         .map(r ->
                                 (r.average() == null ? "none" : plain(r.average())) + " from " + r.count() + " reviews")
                         .orElse("none"));
+    }
+
+    /** 货源可售、缺货次数与天数、成本变化、索赔。 */
+    private static void putSupply(Map<String, String> v, Metrics m, int oosDays) {
         v.put(
                 "available",
                 m.supply() == null ? "unknown" : String.valueOf(m.supply().available()));
@@ -334,6 +407,10 @@ class ReviewCardService {
         v.put(
                 "claims",
                 m.supply() == null ? "unknown" : String.valueOf(m.supply().claims()));
+    }
+
+    /** 主题名、趋势、同类中位数、标题与图片张数。 */
+    private void putContext(Map<String, String> v, ListedRow l, Metrics m, Optional<BigDecimal> peerMedian) {
         v.put(
                 "topic",
                 pipeline.topic(l.topicId())
@@ -349,7 +426,6 @@ class ReviewCardService {
         v.put(
                 "image_count",
                 String.valueOf(m.product().map(f -> f.images().size()).orElse(0)));
-        return v;
     }
 
     Optional<ReviewRules.Expectation> expectation(String expectationJson) {
