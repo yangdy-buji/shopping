@@ -203,6 +203,21 @@ class SourceCatalogService implements SourceCatalogApi {
     @Override
     @Transactional
     public SourceProductView importProduct(ImportSourceProductCommand cmd) {
+        validateImport(cmd);
+        suppliers
+                .findSupplier(cmd.supplierId())
+                .orElseThrow(() -> new BizException(SupplyError.SUP_SUPPLIER_NOT_FOUND));
+        Instant now = clock.instant();
+        long productId = upsertProduct(cmd, now);
+        for (VariantInput v : cmd.variants()) {
+            importVariant(cmd, productId, v, now);
+        }
+        publishImported(cmd, productId, now);
+        return getProduct(productId);
+    }
+
+    /** 校验导入命令：外部商品号、标题、变体号为空或超长，或变体成本为空、为负，抛 SUP_INVALID_ARGUMENT。 */
+    private static void validateImport(ImportSourceProductCommand cmd) {
         if (blank(cmd.extProductId(), 64)
                 || blank(cmd.title(), 255)
                 || cmd.variants() == null
@@ -213,10 +228,10 @@ class SourceCatalogService implements SourceCatalogApi {
                                 || v.cost().isNegative())) {
             throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
         }
-        suppliers
-                .findSupplier(cmd.supplierId())
-                .orElseThrow(() -> new BizException(SupplyError.SUP_SUPPLIER_NOT_FOUND));
-        Instant now = clock.instant();
+    }
+
+    /** 按 (supplierId, extProductId) 更新已有商品的内容，没有则新建（ACTIVE、选品状态 CANDIDATE），返回商品 id。 */
+    private long upsertProduct(ImportSourceProductCommand cmd, Instant now) {
         String attrs = json(cmd.attributes());
         Optional<ProductRow> existing = catalog.findProduct(cmd.supplierId(), cmd.extProductId());
         long productId;
@@ -241,57 +256,69 @@ class SourceCatalogService implements SourceCatalogApi {
                     cmd.operatorId(),
                     now);
         }
-        for (VariantInput v : cmd.variants()) {
-            Optional<VariantRow> cur = catalog.findVariant(cmd.supplierId(), v.extVariantId());
-            VariantRow row = new VariantRow(
-                    cur.map(VariantRow::id).orElseGet(ids::nextId),
+        return productId;
+    }
+
+    /** 导入一个变体：新变体插入并记 IMPORT 成本历史；已有变体更新属性，成本变了且条件更新成功才改成本并记成本历史。 */
+    private void importVariant(ImportSourceProductCommand cmd, long productId, VariantInput v, Instant now) {
+        Optional<VariantRow> cur = catalog.findVariant(cmd.supplierId(), v.extVariantId());
+        VariantRow row = new VariantRow(
+                cur.map(VariantRow::id).orElseGet(ids::nextId),
+                cmd.supplierId(),
+                productId,
+                v.extVariantId(),
+                v.extSku(),
+                json(v.options()),
+                v.weightG(),
+                v.dimsMm(),
+                v.hsCode(),
+                v.cost().amount(),
+                v.cost().currency().getCurrencyCode(),
+                "ACTIVE",
+                now,
+                0);
+        if (cur.isEmpty()) {
+            catalog.insertVariant(row, now);
+            catalog.insertCostHistory(
+                    ids.nextId(),
                     cmd.supplierId(),
-                    productId,
-                    v.extVariantId(),
-                    v.extSku(),
-                    json(v.options()),
-                    v.weightG(),
-                    v.dimsMm(),
-                    v.hsCode(),
-                    v.cost().amount(),
-                    v.cost().currency().getCurrencyCode(),
-                    "ACTIVE",
+                    row.id(),
+                    null,
+                    row.costAmount(),
+                    row.costCurrency(),
+                    null,
+                    "IMPORT",
+                    null,
                     now,
-                    0);
-            if (cur.isEmpty()) {
-                catalog.insertVariant(row, now);
-                catalog.insertCostHistory(
-                        ids.nextId(),
-                        cmd.supplierId(),
-                        row.id(),
-                        null,
-                        row.costAmount(),
-                        row.costCurrency(),
-                        null,
-                        "IMPORT",
-                        null,
-                        now,
-                        now);
-            } else {
-                catalog.updateVariantAttributes(row, now);
-                BigDecimal old = cur.get().costAmount();
-                if (old.compareTo(row.costAmount()) != 0
-                        && catalog.updateVariantCost(row.id(), row.costAmount(), row.costCurrency(), now, now)) {
-                    catalog.insertCostHistory(
-                            ids.nextId(),
-                            cmd.supplierId(),
-                            row.id(),
-                            old,
-                            row.costAmount(),
-                            row.costCurrency(),
-                            ratio(old, row.costAmount()),
-                            "IMPORT",
-                            null,
-                            now,
-                            now);
-                }
-            }
+                    now);
+        } else {
+            updateVariant(cmd, row, cur.get(), now);
         }
+    }
+
+    /** 已有变体：更新属性；成本变了且条件更新成功才改成本并记带变动比例的成本历史。 */
+    private void updateVariant(ImportSourceProductCommand cmd, VariantRow row, VariantRow current, Instant now) {
+        catalog.updateVariantAttributes(row, now);
+        BigDecimal old = current.costAmount();
+        if (old.compareTo(row.costAmount()) != 0
+                && catalog.updateVariantCost(row.id(), row.costAmount(), row.costCurrency(), now, now)) {
+            catalog.insertCostHistory(
+                    ids.nextId(),
+                    cmd.supplierId(),
+                    row.id(),
+                    old,
+                    row.costAmount(),
+                    row.costCurrency(),
+                    ratio(old, row.costAmount()),
+                    "IMPORT",
+                    null,
+                    now,
+                    now);
+        }
+    }
+
+    /** 带图片 URL 时发 SourceProductImported（与导入同一事务）。 */
+    private void publishImported(ImportSourceProductCommand cmd, long productId, Instant now) {
         if (!cmd.imageUrls().isEmpty()) {
             events.publishEvent(new SourceProductImported(
                     DomainEvent.newEventId(),
@@ -303,7 +330,6 @@ class SourceCatalogService implements SourceCatalogApi {
                     cmd.imageUrls(),
                     SupplySettings.dropshipIdentity()));
         }
-        return getProduct(productId);
     }
 
     @Override
