@@ -93,6 +93,28 @@ class ChannelCouponService implements ChannelCouponApi {
      */
     @Override
     public List<ChannelCouponView> issueForPost(IssueCouponCommand cmd) {
+        PostRow post = requireDraftPost(cmd);
+        CouponSource src = couponSource(cmd, post);
+        CampaignRow campaign = src.campaign();
+        Long templateId = src.templateId();
+        Money budget = src.budget();
+        Map<Long, CouponRow> existing = new HashMap<>();
+        repo.couponsOfPost(post.id()).forEach(c -> existing.put(c.variantId(), c));
+        List<VariantRow> variants = growth.variantsOf(post.id());
+        Map<Long, CouponRow> created = new HashMap<>();
+        for (VariantRow v : variants) {
+            if (existing.containsKey(v.id())) {
+                continue;
+            }
+            created.put(v.id(), generate(post, campaign, v, templateId, budget, cmd.operatorId()));
+        }
+        saveCoupons(cmd, post, variants, created);
+        log.info("帖子 {} 的渠道券码已就绪（新生成 {} 个，模板 {}）", post.id(), created.size(), templateId);
+        return ofPost(post.id());
+    }
+
+    /** 前置校验：开关打开、帖子存在、版本相符且仍是草稿。 */
+    private PostRow requireDraftPost(IssueCouponCommand cmd) {
         settings.requireEnabled();
         if (!settings.channelCouponEnabled()) {
             throw new BizException(GrowthError.GRW_COUPON_DISABLED);
@@ -106,6 +128,14 @@ class ChannelCouponService implements ChannelCouponApi {
         if (PostStatus.valueOf(post.status()) != PostStatus.DRAFT) {
             throw new BizException(GrowthError.GRW_POST_STATE);
         }
+        return post;
+    }
+
+    /** 发码依据：帖子所属活动、券模板 id 与平台承担时的每码预算。 */
+    private record CouponSource(CampaignRow campaign, Long templateId, Money budget) {}
+
+    /** 取券模板并校验（CODE 发放、每人限 1 次、ACTIVE），平台承担时定每码预算（活动预算优先，否则 growth.coupon.budget）。 */
+    private CouponSource couponSource(IssueCouponCommand cmd, PostRow post) {
         CampaignRow campaign = post.campaignId() == null
                 ? null
                 : growth.findCampaign(post.campaignId()).orElse(null);
@@ -134,16 +164,12 @@ class ChannelCouponService implements ChannelCouponApi {
                     ? Money.of(campaign.budget().toPlainString(), SiteContext.currency())
                     : Money.of(settings.couponBudget().toPlainString(), SiteContext.currency());
         }
-        Map<Long, CouponRow> existing = new HashMap<>();
-        repo.couponsOfPost(post.id()).forEach(c -> existing.put(c.variantId(), c));
-        List<VariantRow> variants = growth.variantsOf(post.id());
-        Map<Long, CouponRow> created = new HashMap<>();
-        for (VariantRow v : variants) {
-            if (existing.containsKey(v.id())) {
-                continue;
-            }
-            created.put(v.id(), generate(post, campaign, v, templateId, budget, cmd.operatorId()));
-        }
+        return new CouponSource(campaign, templateId, budget);
+    }
+
+    /** 锁帖子复核版本与状态，写入新生成的码（并发重复以库里为准），文案里没有码的追加并在有改动时更新帖子版本。 */
+    private void saveCoupons(
+            IssueCouponCommand cmd, PostRow post, List<VariantRow> variants, Map<Long, CouponRow> created) {
         tx.executeWithoutResult(s -> {
             PostRow locked = growth.findPostForUpdate(post.id())
                     .orElseThrow(() -> new BizException(GrowthError.GRW_POST_NOT_FOUND));
@@ -168,19 +194,7 @@ class ChannelCouponService implements ChannelCouponApi {
                 if (mine == null) {
                     continue;
                 }
-                String text = v.text() == null ? "" : v.text().strip();
-                if (!text.contains(mine.code())) {
-                    String next = (text.isEmpty() ? "" : text + "\n\n") + "Use code " + mine.code() + " at checkout.";
-                    growth.updateVariant(
-                            v.id(),
-                            v.accountId(),
-                            next,
-                            v.hashtagsJson(),
-                            v.assetIdsJson(),
-                            v.overlayText(),
-                            v.scheduledAt(),
-                            GrowthJson.write(checks.contentIssues(v.id(), next, "text")),
-                            now);
+                if (appendCode(v, mine, now)) {
                     changed = true;
                 }
             }
@@ -188,8 +202,26 @@ class ChannelCouponService implements ChannelCouponApi {
                 growth.touchPost(locked.id(), locked.version(), now);
             }
         });
-        log.info("帖子 {} 的渠道券码已就绪（新生成 {} 个，模板 {}）", post.id(), created.size(), templateId);
-        return ofPost(post.id());
+    }
+
+    /** 文案里还没有码时追加 "Use code … at checkout." 并重记内容检查；有改动返回 true。 */
+    private boolean appendCode(VariantRow v, CouponRow mine, LocalDateTime now) {
+        String text = v.text() == null ? "" : v.text().strip();
+        if (!text.contains(mine.code())) {
+            String next = (text.isEmpty() ? "" : text + "\n\n") + "Use code " + mine.code() + " at checkout.";
+            growth.updateVariant(
+                    v.id(),
+                    v.accountId(),
+                    next,
+                    v.hashtagsJson(),
+                    v.assetIdsJson(),
+                    v.overlayText(),
+                    v.scheduledAt(),
+                    GrowthJson.write(checks.contentIssues(v.id(), next, "text")),
+                    now);
+            return true;
+        }
+        return false;
     }
 
     /** 经营销中心生成一个公开码（批次号幂等），回读码与码 id。 */

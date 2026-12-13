@@ -99,7 +99,16 @@ class AiBatches {
     long submitBatch(AiBatchCommand cmd) {
         PromptTemplate template = prompts.load(cmd.promptCode(), cmd.promptVersion());
         String model = settings.model(cmd.modelTier());
-        AiCallAudit audit = new AiCallAudit(
+        AiCallAudit audit = newAudit(cmd, model);
+        guardPii(cmd, audit);
+        PreparedBatch p = prepare(cmd, template, model, audit);
+        ProviderResult<String> r = invoke(cmd, p.items(), audit);
+        return recordBatch(cmd, r, audit, p);
+    }
+
+    /** 本批的审计记录器（业务身份、角色、技能、提示词、档位与模型）。 */
+    private AiCallAudit newAudit(AiBatchCommand cmd, String model) {
+        return new AiCallAudit(
                 repo,
                 meters,
                 clock,
@@ -110,6 +119,10 @@ class AiBatches {
                 cmd.promptVersion(),
                 cmd.modelTier(),
                 model);
+    }
+
+    /** 个人信息守卫：任一条变量命中记审计 PII_BLOCKED 并抛 AGT_PII_IN_PROMPT。 */
+    private void guardPii(AiBatchCommand cmd, AiCallAudit audit) {
         for (AiBatchCommand.Item item : cmd.items()) {
             Optional<PiiGuard.Finding> pii = PiiGuard.check(item.variables());
             if (pii.isPresent()) {
@@ -124,6 +137,13 @@ class AiBatches {
                 throw AiRequests.piiBlocked(pii.get());
             }
         }
+    }
+
+    /** 渲染好的各条请求与按 customId 的输入摘要。 */
+    private record PreparedBatch(List<BatchItem> items, Map<String, String> inputHashes) {}
+
+    /** 逐条渲染提示词并组装请求，按批量折扣预估全部输入花费；超预算记 BUDGET_EXHAUSTED 并抛错。 */
+    private PreparedBatch prepare(AiBatchCommand cmd, PromptTemplate template, String model, AiCallAudit audit) {
         BigDecimal discount = settings.batchDiscount();
         AiPricing price = settings.pricing(model);
         List<BatchItem> items = new ArrayList<>();
@@ -149,6 +169,11 @@ class AiBatches {
             audit.write(ids.nextId(), "", null, null, AiOutcome.BUDGET_EXHAUSTED, exceeded.get(), 0);
             throw new BizException(AgentError.AGT_AI_BUDGET_EXHAUSTED);
         }
+        return new PreparedBatch(items, inputHashes);
+    }
+
+    /** 提交批次：业务身份绑定 Octopus 时经 AiChannelApi，否则经 SPI 接入包的批量能力；提供方出错记 FAILED 并抛 AGT_AI_UNAVAILABLE。 */
+    private ProviderResult<String> invoke(AiBatchCommand cmd, List<BatchItem> items, AiCallAudit audit) {
         ProviderResult<String> r;
         try {
             Optional<String> octopus =
@@ -172,6 +197,13 @@ class AiBatches {
             audit.write(ids.nextId(), "", null, null, AiOutcome.FAILED, e.kind().name(), 0);
             throw new BizException(AgentError.AGT_AI_UNAVAILABLE, AgentError.AGT_AI_UNAVAILABLE.defaultMessage(), e);
         }
+        return r;
+    }
+
+    /** 一个事务里写批次（IN_PROGRESS，1 分钟后首次轮询）与每条的待定审计，返回批次 id。 */
+    private long recordBatch(AiBatchCommand cmd, ProviderResult<String> r, AiCallAudit audit, PreparedBatch p) {
+        List<BatchItem> items = p.items();
+        Map<String, String> inputHashes = p.inputHashes();
         long batchId = ids.nextId();
         LocalDateTime now = now();
         AiCallAudit itemAudit = audit.withProvider(r.providerCode());
@@ -242,6 +274,24 @@ class AiBatches {
             return false;
         }
         List<BatchItemResult> results = fetchResults(b);
+        Settled st = settle(b, results);
+        int ok = st.ok();
+        int ko = st.ko();
+        BigDecimal cost = st.cost();
+        Boolean done = markEnded(b, st);
+        if (Boolean.TRUE.equals(done)) {
+            budget.add(b.role(), cost);
+            meters.counter("shop.agent.ai.cost.usd", "role", b.role()).increment(cost.doubleValue());
+            log.info("agent.ai batch {} ended: succeeded={} failed={} cost={}", b.id(), ok, ko, cost);
+        }
+        return Boolean.TRUE.equals(done);
+    }
+
+    /** 批次结果汇总：成功 / 失败条数、总花费、待在结束事务里执行的各条审计回写与取时间。 */
+    private record Settled(int ok, int ko, BigDecimal cost, List<Runnable> writes, LocalDateTime now) {}
+
+    /** 逐条计价（批量折扣）并判定输出，失败的记 FAILED 与错误类型；只准备回写，不落库。 */
+    private Settled settle(BatchRow b, List<BatchItemResult> results) {
         Optional<String> schema = Optional.ofNullable(b.outputSchema());
         BigDecimal discount = settings.batchDiscount();
         int succeeded = 0;
@@ -256,40 +306,62 @@ class AiBatches {
                 BigDecimal cost = settings.pricing(res.model()).cost(res.usage(), discount);
                 total = total.add(cost);
                 AiOutcome outcome = judge.judge(res, schema);
-                writes.add(() -> repo.finishBatchItem(
-                        b.id(),
-                        item.customId(),
-                        res.model(),
-                        Hashes.sha256(res.text()),
-                        res.usage().inputTokens(),
-                        res.usage().outputTokens(),
-                        res.usage().cacheReadTokens(),
-                        res.usage().cacheWriteTokens(),
-                        cost,
-                        outcome.name(),
-                        null,
-                        now));
+                writes.add(itemSucceeded(b, item, res, cost, outcome, now));
             } else {
                 failed++;
-                writes.add(() -> repo.finishBatchItem(
-                        b.id(),
-                        item.customId(),
-                        "",
-                        null,
-                        0,
-                        0,
-                        0,
-                        0,
-                        BigDecimal.ZERO,
-                        AiOutcome.FAILED.name(),
-                        (item.outcome() + " " + item.errorType()).strip(),
-                        now));
+                writes.add(itemFailed(b, item, now));
             }
         }
-        int ok = succeeded;
-        int ko = failed;
-        BigDecimal cost = total;
-        Boolean done = tx.execute(s -> {
+        return new Settled(succeeded, failed, total, writes, now);
+    }
+
+    /** 成功一条的审计回写（模型、输出摘要、用量、花费与判定）。 */
+    private Runnable itemSucceeded(
+            BatchRow b,
+            BatchItemResult item,
+            CompletionResult res,
+            BigDecimal cost,
+            AiOutcome outcome,
+            LocalDateTime now) {
+        return () -> repo.finishBatchItem(
+                b.id(),
+                item.customId(),
+                res.model(),
+                Hashes.sha256(res.text()),
+                res.usage().inputTokens(),
+                res.usage().outputTokens(),
+                res.usage().cacheReadTokens(),
+                res.usage().cacheWriteTokens(),
+                cost,
+                outcome.name(),
+                null,
+                now);
+    }
+
+    /** 失败一条的审计回写（FAILED 与提供方给的结果、错误类型）。 */
+    private Runnable itemFailed(BatchRow b, BatchItemResult item, LocalDateTime now) {
+        return () -> repo.finishBatchItem(
+                b.id(),
+                item.customId(),
+                "",
+                null,
+                0,
+                0,
+                0,
+                0,
+                BigDecimal.ZERO,
+                AiOutcome.FAILED.name(),
+                (item.outcome() + " " + item.errorType()).strip(),
+                now);
+    }
+
+    /** 事务内按版本条件把批次标为结束，成功才回写各条审计并发布 AiBatchCompleted；并发已被结束返回 false。 */
+    private Boolean markEnded(BatchRow b, Settled st) {
+        int ok = st.ok();
+        int ko = st.ko();
+        LocalDateTime now = st.now();
+        List<Runnable> writes = st.writes();
+        return tx.execute(s -> {
             if (repo.markEnded(b.id(), b.version(), ok, ko, 0, 0, now) != 1) {
                 return false;
             }
@@ -305,12 +377,6 @@ class AiBatches {
                     b.bizCode()));
             return true;
         });
-        if (Boolean.TRUE.equals(done)) {
-            budget.add(b.role(), cost);
-            meters.counter("shop.agent.ai.cost.usd", "role", b.role()).increment(cost.doubleValue());
-            log.info("agent.ai batch {} ended: succeeded={} failed={} cost={}", b.id(), ok, ko, cost);
-        }
-        return Boolean.TRUE.equals(done);
     }
 
     List<AiBatchItemResult> batchResults(long batchId) {

@@ -71,6 +71,28 @@ class PostChecks {
      */
     List<CheckIssue> run(PostRow post, List<VariantRow> variants, LongFunction<AccountRow> accounts) {
         List<CheckIssue> out = new ArrayList<>();
+        Set<BigDecimal> allowedPrices = productIssues(out, post);
+        content(out, null, post.title(), "title");
+        for (VariantRow v : variants) {
+            Platform p = Platform.valueOf(v.platform());
+            AccountRow a = v.accountId() == null ? null : accounts.apply(v.accountId());
+            if (a == null || !"ACTIVE".equals(a.status()) || !a.platform().equals(v.platform())) {
+                out.add(issue("ACCOUNT_REQUIRED", v.id(), null, v.accountId(), null, -1, -1, List.of(p.name())));
+            }
+            List<String> tags = GrowthJson.strings(v.hashtagsJson());
+            List<Long> assetIds = GrowthJson.longs(v.assetIdsJson());
+            platformIssues(out, v, p, tags, assetIds);
+            out.addAll(contentIssues(v.id(), v.text(), "text"));
+            content(out, v.id(), PlatformRules.hashtagLine(tags), "hashtags");
+            content(out, v.id(), v.overlayText(), "overlay");
+            priceIssues(out, v, allowedPrices);
+            assetIssues(out, v, assetIds);
+        }
+        return out;
+    }
+
+    /** 引用商品须在售、可售库存不低于下限；返回在售商品的全部价格（文案金额核对用）。 */
+    private Set<BigDecimal> productIssues(List<CheckIssue> out, PostRow post) {
         List<Long> productIds = GrowthJson.longs(post.productIdsJson());
         Map<Long, ProductFacts.Fact> fs = facts.load(productIds);
         int minStock = settings.minStockForPost();
@@ -97,67 +119,67 @@ class PostChecks {
                                 String.valueOf(minStock))));
             }
         }
-        content(out, null, post.title(), "title");
-        for (VariantRow v : variants) {
-            Platform p = Platform.valueOf(v.platform());
-            AccountRow a = v.accountId() == null ? null : accounts.apply(v.accountId());
-            if (a == null || !"ACTIVE".equals(a.status()) || !a.platform().equals(v.platform())) {
-                out.add(issue("ACCOUNT_REQUIRED", v.id(), null, v.accountId(), null, -1, -1, List.of(p.name())));
-            }
-            List<String> tags = GrowthJson.strings(v.hashtagsJson());
-            List<Long> assetIds = GrowthJson.longs(v.assetIdsJson());
-            PlatformRules.Limits l = PlatformRules.limits(p);
-            for (String code : PlatformRules.violations(p, v.text(), tags, v.linkUrl(), assetIds.size())) {
-                List<String> args = switch (code) {
-                    case "TEXT_TOO_LONG" ->
+        return allowedPrices;
+    }
+
+    /** 平台字数、话题标签、图片数限制。 */
+    private void platformIssues(
+            List<CheckIssue> out, VariantRow v, Platform p, List<String> tags, List<Long> assetIds) {
+        PlatformRules.Limits l = PlatformRules.limits(p);
+        for (String code : PlatformRules.violations(p, v.text(), tags, v.linkUrl(), assetIds.size())) {
+            List<String> args = switch (code) {
+                case "TEXT_TOO_LONG" ->
+                    List.of(
+                            p.name(),
+                            String.valueOf(PlatformRules.composedLength(p, v.text(), tags, v.linkUrl())),
+                            String.valueOf(l.maxTextLength()));
+                case "TOO_MANY_HASHTAGS" -> List.of(p.name(), String.valueOf(l.maxHashtags()));
+                case "TOO_MANY_MEDIA" -> List.of(p.name(), String.valueOf(l.maxMedia()));
+                default -> List.of(p.name(), String.valueOf(l.minMedia()));
+            };
+            out.add(issue(code, v.id(), null, null, null, -1, -1, args));
+        }
+    }
+
+    /** 文案里的 $ 金额须等于引用商品的某个在售价格。 */
+    private void priceIssues(List<CheckIssue> out, VariantRow v, Set<BigDecimal> allowedPrices) {
+        for (PriceMentions.Mention m : PriceMentions.find(v.text())) {
+            if (!PriceMentions.matchesAny(m.amount(), allowedPrices)) {
+                out.add(issue(
+                        "PRICE_MISMATCH",
+                        v.id(),
+                        null,
+                        null,
+                        m.matched(),
+                        m.start(),
+                        m.end(),
                         List.of(
-                                p.name(),
-                                String.valueOf(PlatformRules.composedLength(p, v.text(), tags, v.linkUrl())),
-                                String.valueOf(l.maxTextLength()));
-                    case "TOO_MANY_HASHTAGS" -> List.of(p.name(), String.valueOf(l.maxHashtags()));
-                    case "TOO_MANY_MEDIA" -> List.of(p.name(), String.valueOf(l.maxMedia()));
-                    default -> List.of(p.name(), String.valueOf(l.minMedia()));
-                };
-                out.add(issue(code, v.id(), null, null, null, -1, -1, args));
-            }
-            out.addAll(contentIssues(v.id(), v.text(), "text"));
-            content(out, v.id(), PlatformRules.hashtagLine(tags), "hashtags");
-            content(out, v.id(), v.overlayText(), "overlay");
-            for (PriceMentions.Mention m : PriceMentions.find(v.text())) {
-                if (!PriceMentions.matchesAny(m.amount(), allowedPrices)) {
-                    out.add(issue(
-                            "PRICE_MISMATCH",
-                            v.id(),
-                            null,
-                            null,
-                            m.matched(),
-                            m.start(),
-                            m.end(),
-                            List.of(
-                                    m.matched(),
-                                    allowedPrices.stream()
-                                            .map(b -> "$" + b.toPlainString())
-                                            .toList()
-                                            .toString())));
-                }
-            }
-            if (!assetIds.isEmpty()) {
-                UsableResult u = assets.usable(assetIds, LicenseScope.SOCIAL_ORGANIC);
-                for (Unusable x : u.unusable()) {
-                    out.add(new CheckIssue(
-                            "ASSET_UNUSABLE",
-                            v.id(),
-                            x.reason(),
-                            x.assetId(),
-                            null,
-                            -1,
-                            -1,
-                            x.messageKey(),
-                            List.of(String.valueOf(x.assetId()))));
-                }
+                                m.matched(),
+                                allowedPrices.stream()
+                                        .map(b -> "$" + b.toPlainString())
+                                        .toList()
+                                        .toString())));
             }
         }
-        return out;
+    }
+
+    /** 素材须可用于社媒自然流量。 */
+    private void assetIssues(List<CheckIssue> out, VariantRow v, List<Long> assetIds) {
+        if (!assetIds.isEmpty()) {
+            UsableResult u = assets.usable(assetIds, LicenseScope.SOCIAL_ORGANIC);
+            for (Unusable x : u.unusable()) {
+                out.add(new CheckIssue(
+                        "ASSET_UNUSABLE",
+                        v.id(),
+                        x.reason(),
+                        x.assetId(),
+                        null,
+                        -1,
+                        -1,
+                        x.messageKey(),
+                        List.of(String.valueOf(x.assetId()))));
+            }
+        }
     }
 
     /** 一段文案的红线问题（带位置，前端高亮）。 */

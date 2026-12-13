@@ -267,6 +267,25 @@ public final class FinanceReports {
         for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
             days.put(d, new Day());
         }
+        OrderSums o = addOrders(days, orders);
+        LedgerSums l = addPostings(days, postings);
+        BigDecimal refundOnline = refundOnline(days, refunds);
+        List<DailyRevenueRow> rows = revenueRows(days, deferredOpening);
+        return new DailyRevenueReport(
+                from,
+                to,
+                rows,
+                List.of(
+                        check("订单实付 ↔ 账本 PAY 借 BUYER_RECEIPT_SUSPENSE", o.orderPay(), l.receipt()),
+                        check("订单净额（实付 − 税 − 州规定费用，赔付券不冲减）↔ 账本 PAY 贷 DEFERRED_REVENUE", o.orderNet(), l.deferred()),
+                        check("线上成功退款 ↔ 账本 REFUND 借 REFUND_SUSPENSE（现金侧）", refundOnline, l.refundCash())));
+    }
+
+    /** 期间内订单的实付合计与净额合计（交叉核对用）。 */
+    private record OrderSums(BigDecimal orderPay, BigDecimal orderNet) {}
+
+    /** 按付款业务日累计订单金额到各日，返回实付合计与净额合计（实付 − 税 − 州规定费用 − 赔付券）。 */
+    private static OrderSums addOrders(Map<LocalDate, Day> days, List<OrderTotals> orders) {
         BigDecimal orderPay = BigDecimal.ZERO;
         BigDecimal orderNet = BigDecimal.ZERO;
         for (OrderTotals o : orders) {
@@ -286,6 +305,14 @@ public final class FinanceReports {
                     .subtract(nz(o.fee()))
                     .subtract(nz(o.compensationCoupon())));
         }
+        return new OrderSums(orderPay, orderNet);
+    }
+
+    /** 期间内账本侧合计：PAY 借 BUYER_RECEIPT_SUSPENSE、PAY 贷 DEFERRED_REVENUE、退款借 REFUND_SUSPENSE。 */
+    private record LedgerSums(BigDecimal receipt, BigDecimal deferred, BigDecimal refundCash) {}
+
+    /** 按发生业务日把分录累计到各日（合同负债变动、入账、确认收入、各类退款），返回账本侧合计。 */
+    private static LedgerSums addPostings(Map<LocalDate, Day> days, List<PostingLine> postings) {
         BigDecimal ledgerReceipt = BigDecimal.ZERO;
         BigDecimal ledgerDeferred = BigDecimal.ZERO;
         BigDecimal ledgerRefundCash = BigDecimal.ZERO;
@@ -330,12 +357,22 @@ public final class FinanceReports {
                 default -> {}
             }
         }
+        return new LedgerSums(ledgerReceipt, ledgerDeferred, ledgerRefundCash);
+    }
+
+    /** 期间内线上成功退款合计（按完成业务日）。 */
+    private static BigDecimal refundOnline(Map<LocalDate, Day> days, List<RefundPaid> refunds) {
         BigDecimal refundOnline = BigDecimal.ZERO;
         for (RefundPaid r : refunds) {
             if ("ONLINE".equals(r.method()) && days.containsKey(BusinessDay.of(r.finishedAt()))) {
                 refundOnline = refundOnline.add(nz(r.amount()));
             }
         }
+        return refundOnline;
+    }
+
+    /** 逐日生成报表行，合同负债期初接上一日期末。 */
+    private static List<DailyRevenueRow> revenueRows(Map<LocalDate, Day> days, BigDecimal deferredOpening) {
         List<DailyRevenueRow> rows = new ArrayList<>();
         BigDecimal opening = nz(deferredOpening);
         for (Map.Entry<LocalDate, Day> e : days.entrySet()) {
@@ -360,14 +397,7 @@ public final class FinanceReports {
                     usd(closing)));
             opening = closing;
         }
-        return new DailyRevenueReport(
-                from,
-                to,
-                rows,
-                List.of(
-                        check("订单实付 ↔ 账本 PAY 借 BUYER_RECEIPT_SUSPENSE", orderPay, ledgerReceipt),
-                        check("订单净额（实付 − 税 − 州规定费用，赔付券不冲减）↔ 账本 PAY 贷 DEFERRED_REVENUE", orderNet, ledgerDeferred),
-                        check("线上成功退款 ↔ 账本 REFUND 借 REFUND_SUSPENSE（现金侧）", refundOnline, ledgerRefundCash)));
+        return rows;
     }
 
     private static final class Day {
