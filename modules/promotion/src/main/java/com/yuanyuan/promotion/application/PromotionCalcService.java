@@ -264,6 +264,17 @@ public class PromotionCalcService implements PromotionCalcApi {
             QuoteResult r,
             Computation c,
             LocalDateTime now) {
+        PromotionUsageRow u = newUsage(no, buyerId, a, r, now);
+        if (REF_PROMOTION.equals(a.refType())) {
+            occupyPromotion(u, a, c);
+        } else {
+            occupyCoupon(u, no, buyerId, req, a, c, now);
+        }
+        usages.insert(u);
+    }
+
+    /** 新建一条 LOCKED 的使用记录（带分摊），归属字段由后续步骤填写。 */
+    private PromotionUsageRow newUsage(String no, Long buyerId, AppliedPromo a, QuoteResult r, LocalDateTime now) {
         PromotionUsageRow u = new PromotionUsageRow();
         u.id = ids.nextId();
         u.parentOrderNo = no;
@@ -278,74 +289,98 @@ public class PromotionCalcService implements PromotionCalcApi {
         u.version = 0;
         u.createdAt = now;
         u.updatedAt = now;
-        if (REF_PROMOTION.equals(a.refType())) {
-            PromotionRule p = c.promotions().stream()
-                    .filter(x -> x.id() == a.refId())
-                    .findFirst()
-                    .orElseThrow();
-            if (!budgets.consume(BudgetRef.PROMOTION, p.id(), u.amount)) {
-                throw lockFailed();
-            }
-            u.sellerId = p.sellerId();
-            u.refType = REF_PROMOTION;
-            u.refId = p.id();
-        } else {
-            CouponCandidate cc = c.coupons().stream()
-                    .filter(x -> x.refType().equals(a.refType()) && x.refId() == a.refId())
-                    .findFirst()
-                    .orElseThrow();
-            if (buyerId == null) {
-                throw lockFailed();
-            }
-            long couponId;
-            if (CouponCandidate.REF_PROMO_CODE.equals(a.refType())) {
-                long codeId = cc.codeId();
-                if (codes.redeem(codeId, now) == 0 || !budgets.consume(BudgetRef.PROMO_CODE, codeId, u.amount)) {
-                    throw lockFailed();
-                }
-                CouponTemplateRow t =
-                        catalog.templatesById(List.of(cc.templateId())).get(cc.templateId());
-                CouponRow coupon = issuer.issue(new CouponIssuer.Spec(
-                        t,
-                        buyerId,
-                        CouponSource.CODE,
-                        codeId,
-                        null,
-                        null,
-                        null,
-                        null,
-                        no,
-                        req.client() == null ? null : req.client().deviceId(),
-                        true,
-                        false));
-                couponId = coupon.id;
-                u.codeId = codeId;
-            } else if (CouponCandidate.REF_COUPON.equals(a.refType())) {
-                couponId = cc.couponId();
-                if (coupons.lock(couponId, buyerId, no, now) == 0) {
-                    throw lockFailed();
-                }
-            } else {
-                throw lockFailed();
-            }
-            if (cc.purpose() != CouponPurpose.COMPENSATION
-                    && !budgets.consume(BudgetRef.COUPON_TEMPLATE, cc.templateId(), u.amount)) {
+        return u;
+    }
+
+    /** 活动：扣活动预算，记卖家与活动引用。 */
+    private void occupyPromotion(PromotionUsageRow u, AppliedPromo a, Computation c) {
+        PromotionRule p = c.promotions().stream()
+                .filter(x -> x.id() == a.refId())
+                .findFirst()
+                .orElseThrow();
+        if (!budgets.consume(BudgetRef.PROMOTION, p.id(), u.amount)) {
+            throw lockFailed();
+        }
+        u.sellerId = p.sellerId();
+        u.refType = REF_PROMOTION;
+        u.refId = p.id();
+    }
+
+    /** 券（优惠码或已持有的券）：先锁定券，再扣券模板预算（赔付券不扣）、新客专享券另占新客名额，记卖家、券、模板与用途。 */
+    private void occupyCoupon(
+            PromotionUsageRow u,
+            String no,
+            Long buyerId,
+            QuoteRequest req,
+            AppliedPromo a,
+            Computation c,
+            LocalDateTime now) {
+        CouponCandidate cc = c.coupons().stream()
+                .filter(x -> x.refType().equals(a.refType()) && x.refId() == a.refId())
+                .findFirst()
+                .orElseThrow();
+        if (buyerId == null) {
+            throw lockFailed();
+        }
+        long couponId = lockCoupon(u, no, buyerId, req, a, cc, now);
+        if (cc.purpose() != CouponPurpose.COMPENSATION
+                && !budgets.consume(BudgetRef.COUPON_TEMPLATE, cc.templateId(), u.amount)) {
+            throw lockFailed();
+        }
+        CouponTemplateRow t = catalog.templatesById(List.of(cc.templateId())).get(cc.templateId());
+        if (t != null && NewBuyers.newBuyerOnly(PromoSupport.audience(t))) {
+            occupyNewBuyerQuota(no, buyerId, req, now);
+        }
+        u.sellerId = cc.sellerId();
+        u.refType = CouponCandidate.REF_COUPON;
+        u.refId = couponId;
+        u.templateId = cc.templateId();
+        u.purpose = cc.purpose() == null
+                ? CouponPurpose.MARKETING.name()
+                : cc.purpose().name();
+    }
+
+    /** 锁定券并返回券 id：优惠码先核销码并扣码的预算，再给买家发一张对应模板的券；已持有的券按订单锁定；其他引用类型报锁定失败。 */
+    private long lockCoupon(
+            PromotionUsageRow u,
+            String no,
+            Long buyerId,
+            QuoteRequest req,
+            AppliedPromo a,
+            CouponCandidate cc,
+            LocalDateTime now) {
+        long couponId;
+        if (CouponCandidate.REF_PROMO_CODE.equals(a.refType())) {
+            long codeId = cc.codeId();
+            if (codes.redeem(codeId, now) == 0 || !budgets.consume(BudgetRef.PROMO_CODE, codeId, u.amount)) {
                 throw lockFailed();
             }
             CouponTemplateRow t =
                     catalog.templatesById(List.of(cc.templateId())).get(cc.templateId());
-            if (t != null && NewBuyers.newBuyerOnly(PromoSupport.audience(t))) {
-                occupyNewBuyerQuota(no, buyerId, req, now);
+            CouponRow coupon = issuer.issue(new CouponIssuer.Spec(
+                    t,
+                    buyerId,
+                    CouponSource.CODE,
+                    codeId,
+                    null,
+                    null,
+                    null,
+                    null,
+                    no,
+                    req.client() == null ? null : req.client().deviceId(),
+                    true,
+                    false));
+            couponId = coupon.id;
+            u.codeId = codeId;
+        } else if (CouponCandidate.REF_COUPON.equals(a.refType())) {
+            couponId = cc.couponId();
+            if (coupons.lock(couponId, buyerId, no, now) == 0) {
+                throw lockFailed();
             }
-            u.sellerId = cc.sellerId();
-            u.refType = CouponCandidate.REF_COUPON;
-            u.refId = couponId;
-            u.templateId = cc.templateId();
-            u.purpose = cc.purpose() == null
-                    ? CouponPurpose.MARKETING.name()
-                    : cc.purpose().name();
+        } else {
+            throw lockFailed();
         }
-        usages.insert(u);
+        return couponId;
     }
 
     /** 新客名额：账号与设备任一口径已被其他父单占用即不可用新客优惠。 */

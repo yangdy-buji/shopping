@@ -61,10 +61,49 @@ class PromotionStats {
         QueryWrapper<PromotionUsageRow> w = new QueryWrapper<PromotionUsageRow>()
                 .in("status", List.of("USED", "RETURNED"))
                 .eq(q.sellerId() != null, "seller_id", q.sellerId());
+        String refType = q.refType() == null ? "PROMOTION" : q.refType();
+        RefFigures ref = filterByRef(q, refType, w, zero);
+        int issued = ref.issued();
+        int used = ref.used();
+        Money budgetUsed = ref.budgetUsed();
+        filterByPurposeAndPeriod(q, w);
+        List<PromotionUsageRow> rows = usages.selectList(w);
+        UsageTotals totals = totals(rows, zero);
+        Money discount = totals.discount();
+        Money refunded = totals.refunded();
+        Set<String> orders = totals.orders();
+        if (!"COUPON_TEMPLATE".equals(refType)) {
+            used = orders.size();
+        }
+        BigDecimal refundRate = discount.isZero()
+                ? BigDecimal.ZERO
+                : refunded.amount().divide(discount.amount(), 4, java.math.RoundingMode.HALF_UP);
+        return new PromotionStatsView(
+                orders.size(),
+                discount,
+                discount.minus(refunded),
+                zero,
+                zero,
+                refundRate,
+                issued,
+                used,
+                budgetUsed,
+                0,
+                0,
+                zero);
+    }
+
+    /** 按引用类型统计的发放数、已用张数与预算已用。 */
+    private record RefFigures(int issued, int used, Money budgetUsed) {}
+
+    /** 使用记录汇总：优惠额、已退额与涉及的父单。 */
+    private record UsageTotals(Money discount, Money refunded, Set<String> orders) {}
+
+    /** 按引用类型（活动 / 券模板 / 优惠码）加筛选条件，并取发放数、已用张数与预算已用；未知类型报参数错误。 */
+    private RefFigures filterByRef(StatsQuery q, String refType, QueryWrapper<PromotionUsageRow> w, Money zero) {
         int issued = 0;
         int used = 0;
         Money budgetUsed = zero;
-        String refType = q.refType() == null ? "PROMOTION" : q.refType();
         switch (refType) {
             case "PROMOTION" -> {
                 w.eq("ref_type", "PROMOTION").eq(q.refId() != null, "ref_id", q.refId());
@@ -98,6 +137,11 @@ class PromotionStats {
             }
             default -> throw invalid("refType", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "statsRefType"));
         }
+        return new RefFigures(issued, used, budgetUsed);
+    }
+
+    /** 排除赔付券，按站点业务日限定起止日期。 */
+    private static void filterByPurposeAndPeriod(StatsQuery q, QueryWrapper<PromotionUsageRow> w) {
         // 赔付券成本记为赔付，不进营销统计
         w.and(x -> x.isNull("purpose").or().ne("purpose", "COMPENSATION"));
         ZoneId la = BuyerCouponService.BUSINESS_ZONE;
@@ -109,7 +153,10 @@ class PromotionStats {
                     "created_at",
                     PromoSupport.ldt(q.to().plusDays(1).atStartOfDay(la).toInstant()));
         }
-        List<PromotionUsageRow> rows = usages.selectList(w);
+    }
+
+    /** 汇总使用记录的优惠额与已退额，收集涉及的父单。 */
+    private static UsageTotals totals(List<PromotionUsageRow> rows, Money zero) {
         Money discount = zero;
         Money refunded = zero;
         Set<String> orders = new HashSet<>();
@@ -118,25 +165,7 @@ class PromotionStats {
             refunded = refunded.plus(PromoSupport.money(u.refundedAmount, u.currency));
             orders.add(u.parentOrderNo);
         }
-        if (!"COUPON_TEMPLATE".equals(refType)) {
-            used = orders.size();
-        }
-        BigDecimal refundRate = discount.isZero()
-                ? BigDecimal.ZERO
-                : refunded.amount().divide(discount.amount(), 4, java.math.RoundingMode.HALF_UP);
-        return new PromotionStatsView(
-                orders.size(),
-                discount,
-                discount.minus(refunded),
-                zero,
-                zero,
-                refundRate,
-                issued,
-                used,
-                budgetUsed,
-                0,
-                0,
-                zero);
+        return new UsageTotals(discount, refunded, orders);
     }
 
     private static BizException invalid(String field, MessageText message) {
