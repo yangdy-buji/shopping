@@ -231,35 +231,18 @@ public class OrderPlacementService {
         Map<String, com.yuanyuan.config.api.ExtDefinitionView> extDefs = extDefinitions.all();
         String termsVersion = LegalVersions.termsVersion(config);
 
-        // 资源按固定顺序预占（10 → 20 → 30 → 40）；任一步抛异常整个事务回滚，Redis 计数由各自的回滚回调扣回，
-        // attempt.resources 记录已尝试的资源供废单事件（SubmitAborted）使用
-        attempt.resources.add("LIMIT_COUNTER");
-        reserveLimits(
-                ctx, keys, parentOrderNo, new PurchaseLimitService.BuyerIdentity(userId, addressHash, deviceHash), now);
-        attempt.resources.add("UNPAID_QUOTA");
-        unpaid.acquire(userId, addressHash, deviceHash);
-        attempt.resources.add("PROMOTION");
-        lockPromotion(ctx, parentOrderNo);
-        attempt.resources.add("INVENTORY");
-        StockOutcome stockOutcome = lockStock(ctx, priced, receiver, parentOrderNo, keys);
+        StockOutcome stockOutcome = reserveResources(
+                ctx, priced, receiver, keys, parentOrderNo, userId, addressHash, deviceHash, now, attempt);
         // 只缺赠品时被放弃的赠品行不落单：从计价结果中去掉它们，子单与父单金额随之扣减，与落库的行和明细之和一致（#281）；
         // 赠品单独成组且赠品全被放弃的分组不建子单
         PriceResult r = OrderRows.withoutLines(priced, stockOutcome.droppedGiftKeys());
         Set<String> emptyGroups = emptyGroups(ctx, r, stockOutcome.droppedGiftKeys());
 
-        // 落单：付款时限按是否低库存取不同的 sys_config（低库存缩短，减少恶意占库存；专题 14 §4）。
-        // 低库存取预演与实际预占两者之一为真即可（lockStock 合并了两者）
-        Duration timeout = stockOutcome.lowStock()
-                ? config.getDuration("trade.pay-timeout-low-stock", Duration.ofMinutes(5))
-                : config.getDuration("trade.pay-timeout", Duration.ofMinutes(15));
-        Instant payDeadline = now.plus(timeout);
+        Instant payDeadline = now.plus(payTimeout(stockOutcome));
         attempt.resources.add("SERVICE_SLOT");
         Map<String, String> appointmentByLine = renewSlots(s, parentOrderNo, payDeadline);
-        ParentOrderRow p = OrderRows.parent(
-                ids.nextId(), s, r, parentOrderNo, submitToken, addressHash, deviceHash, payDeadline, nowDb);
-        // 下单即接受当时有效的条款：服务端按当前版本记录（隐私与合规“下单时记录所接受的条款版本”，review 跟进 D #204）
-        p.termsVersion = termsVersion;
-        parents.insert(p);
+        ParentOrderRow p = insertParent(
+                s, r, parentOrderNo, submitToken, addressHash, deviceHash, payDeadline, termsVersion, nowDb);
 
         Written written = writeOrders(
                 s,
@@ -279,27 +262,99 @@ public class OrderPlacementService {
         List<OrderCreated.AppliedDiscount> discounts =
                 writeDetails(r, parentOrderNo, keys, stockOutcome.droppedGiftKeys(), emptyGroups, nowDb);
         sql.insertSaga(parentOrderNo, submitToken, userId, "", "DONE", nowDb);
-        List<String> orderNos = keys.orderNoByGroup().entrySet().stream()
+        List<String> orderNos = orderNos(keys, emptyGroups);
+        PriceResult.Totals t = r.totals();
+        publishOrderCreated(s, p, parentOrderNo, now, orderNos, written, discounts, t.pay(), payDeadline);
+        return new Placed(parentOrderNo, orderNos, t.pay(), payDeadline);
+    }
+
+    /** 建了子单的子单号（按分组顺序，跳过整组被放弃的分组）。 */
+    private static List<String> orderNos(Keys keys, Set<String> emptyGroups) {
+        return keys.orderNoByGroup().entrySet().stream()
                 .filter(e -> !emptyGroups.contains(e.getKey()))
                 .map(Map.Entry::getValue)
                 .toList();
-        PriceResult.Totals t = r.totals();
+    }
+
+    /** 按固定顺序预占限购计数、待付款配额、营销与库存，返回库存预占结果。 */
+    private StockOutcome reserveResources(
+            TradePriceContext ctx,
+            PriceResult priced,
+            ReceiverSnapshot receiver,
+            Keys keys,
+            String parentOrderNo,
+            long userId,
+            String addressHash,
+            String deviceHash,
+            Instant now,
+            Attempt attempt) {
+        // 资源按固定顺序预占（10 → 20 → 30 → 40）；任一步抛异常整个事务回滚，Redis 计数由各自的回滚回调扣回，
+        // attempt.resources 记录已尝试的资源供废单事件（SubmitAborted）使用
+        attempt.resources.add("LIMIT_COUNTER");
+        reserveLimits(
+                ctx, keys, parentOrderNo, new PurchaseLimitService.BuyerIdentity(userId, addressHash, deviceHash), now);
+        attempt.resources.add("UNPAID_QUOTA");
+        unpaid.acquire(userId, addressHash, deviceHash);
+        attempt.resources.add("PROMOTION");
+        lockPromotion(ctx, parentOrderNo);
+        attempt.resources.add("INVENTORY");
+        return lockStock(ctx, priced, receiver, parentOrderNo, keys);
+    }
+
+    /** 付款时限：低库存取较短的配置。 */
+    private Duration payTimeout(StockOutcome stockOutcome) {
+        // 落单：付款时限按是否低库存取不同的 sys_config（低库存缩短，减少恶意占库存；专题 14 §4）。
+        // 低库存取预演与实际预占两者之一为真即可（lockStock 合并了两者）
+        return stockOutcome.lowStock()
+                ? config.getDuration("trade.pay-timeout-low-stock", Duration.ofMinutes(5))
+                : config.getDuration("trade.pay-timeout", Duration.ofMinutes(15));
+    }
+
+    /** 组装并写入父单，记录下单时接受的条款版本。 */
+    private ParentOrderRow insertParent(
+            CheckoutSession s,
+            PriceResult r,
+            String parentOrderNo,
+            String submitToken,
+            String addressHash,
+            String deviceHash,
+            Instant payDeadline,
+            String termsVersion,
+            LocalDateTime nowDb) {
+        ParentOrderRow p = OrderRows.parent(
+                ids.nextId(), s, r, parentOrderNo, submitToken, addressHash, deviceHash, payDeadline, nowDb);
+        // 下单即接受当时有效的条款：服务端按当前版本记录（隐私与合规“下单时记录所接受的条款版本”，review 跟进 D #204）
+        p.termsVersion = termsVersion;
+        parents.insert(p);
+        return p;
+    }
+
+    /** 发布 OrderCreated（业务身份取各子单身份的最近公共祖先）。 */
+    private void publishOrderCreated(
+            CheckoutSession s,
+            ParentOrderRow p,
+            String parentOrderNo,
+            Instant now,
+            List<String> orderNos,
+            Written written,
+            List<OrderCreated.AppliedDiscount> discounts,
+            Money pay,
+            Instant payDeadline) {
         events.publishEvent(new OrderCreated(
                 UUID.randomUUID().toString(),
                 parentOrderNo,
                 now,
-                userId,
+                s.userId(),
                 p.source,
                 OrderRows.cartItemIds(s),
                 orderNos,
                 written.briefs(),
                 discounts,
-                t.pay(),
+                pay,
                 payDeadline,
                 s.input().orderAttrs(),
                 written.orderExtAttrs(),
                 BizCodes.commonAncestor(written.bizCodes())));
-        return new Placed(parentOrderNo, orderNos, t.pay(), payDeadline);
     }
 
     /**
