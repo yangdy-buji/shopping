@@ -1,4 +1,4 @@
-import { currencySymbol, useBusinessZone, useChinaSite } from "../../site";
+import { currencySymbol, useBusinessZone, useBusinessZoneReady, useChinaSite } from "../../site";
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, Card, Col, Input, Popover, Row, Space, Statistic, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
@@ -149,8 +149,11 @@ const tabLabel = (text: string, n?: number) => (
  */
 export function ReconciliationPage() {
   const zone = useBusinessZone();
-  const [day, setDay] = useState(() => shiftDay(siteToday(new Date(), zone), -1));
-  const q = useQuery({ queryKey: ["reconciliation", day], queryFn: () => adminApi.reconciliation(day) });
+  const zoneReady = useBusinessZoneReady();
+  // 缺省日期跟着站点业务日时区算：时区来自会话，首屏时可能还没加载完（先按缺省时区），所以不在 useState 初始化里固定，用户改过才用用户的值
+  const [dayPicked, setDay] = useState<string>();
+  const day = dayPicked ?? shiftDay(siteToday(new Date(), zone), -1);
+  const q = useQuery({ queryKey: ["reconciliation", day], queryFn: () => adminApi.reconciliation(day), enabled: zoneReady });
   const v = q.data;
   const s = v?.summary;
   return (

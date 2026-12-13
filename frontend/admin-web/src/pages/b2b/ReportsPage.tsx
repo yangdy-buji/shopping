@@ -3,7 +3,7 @@ import { Alert, Card, Col, Empty, Input, Progress, Row, Space, Spin, Statistic, 
 import { useState } from "react";
 import { label } from "../../dict";
 import { t } from "../../i18n";
-import { DEFAULT_BUSINESS_ZONE, businessDayOf, useBusinessZone } from "../../site";
+import { DEFAULT_BUSINESS_ZONE, businessDayOf, useBusinessZone, useBusinessZoneReady } from "../../site";
 import { b2bApi, type B2bReport } from "./b2bApi";
 import { LoadError } from "./LoadError";
 import { OPP_SOURCE, OPP_STATUS } from "./opportunityApi";
@@ -146,10 +146,14 @@ function Report({ r }: { r: B2bReport }) {
 /** B2B 报表（设计 22-B2B 贸易站 §8）：主管可看。时间按站点业务日，商机与会话按建立时间归入、按现在的状态统计。 */
 export function B2bReportsPage() {
   const zone = useBusinessZone();
-  const [to, setTo] = useState(() => businessDay(Date.now(), zone));
-  const [from, setFrom] = useState(() => businessDay(Date.now() - 29 * DAY, zone));
+  const zoneReady = useBusinessZoneReady();
+  // 缺省日期跟着站点业务日时区算：时区来自会话，首屏时可能还没加载完（先按缺省时区），所以不在 useState 初始化里固定，用户改过才用用户的值
+  const [toPicked, setTo] = useState<string>();
+  const [fromPicked, setFrom] = useState<string>();
+  const to = toPicked ?? businessDay(Date.now(), zone);
+  const from = fromPicked ?? businessDay(Date.now() - 29 * DAY, zone);
   const bad = from > to;
-  const q = useQuery({ meta: { silentError: true }, queryKey: ["b2b-reports", from, to], queryFn: () => b2bApi.reports(from, to), enabled: !bad });
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["b2b-reports", from, to], queryFn: () => b2bApi.reports(from, to), enabled: !bad && zoneReady });
   return (
     <Card title={t("B2B 报表")}>
       <Space wrap align="center" style={{ marginBottom: 16 }}>
