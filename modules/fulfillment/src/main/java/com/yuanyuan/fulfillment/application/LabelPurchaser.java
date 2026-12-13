@@ -81,17 +81,7 @@ class LabelPurchaser {
             return Outcome.fail(est.failure());
         }
         ParcelEstimator.Parcel parcel = est.parcel();
-        String addressType =
-                r.poBox() ? "PO_BOX" : Boolean.FALSE.equals(r.to().residential()) ? "COMMERCIAL" : "RESIDENTIAL";
-        Optional<ShipRules.Rule> rule = ShipRules.match(
-                s.rules(r.sellerId()),
-                r.direction(),
-                parcel.weightOz(),
-                parcel.lengthIn(),
-                parcel.widthIn(),
-                parcel.heightIn(),
-                addressType,
-                r.hazmatClass());
+        Optional<ShipRules.Rule> rule = matchRule(r, parcel);
         if (rule.isEmpty()) {
             return Outcome.fail(r.hazmatClass() != null ? LabelFailReason.RESTRICTED : LabelFailReason.NO_RATE);
         }
@@ -106,6 +96,30 @@ class LabelPurchaser {
         if (rated && candidates.isEmpty()) {
             return Outcome.fail(LabelFailReason.RESTRICTED);
         }
+        PreparedDraft prepared = prepareDraft(r, parcel, candidates);
+        return purchase(r, rule.get(), candidates, provider, rated, parcel, prepared);
+    }
+
+    /** 组装好的运单草稿，连同是否签名件与保价金额（为空表示不保价）。 */
+    private record PreparedDraft(ChannelLogisticsApi.ShipmentDraft draft, boolean signature, BigDecimal insured) {}
+
+    /** 按收件地址类型（PO Box / 商业 / 住宅）与包裹尺寸重量、危险品匹配配送规则。 */
+    private Optional<ShipRules.Rule> matchRule(Request r, ParcelEstimator.Parcel parcel) {
+        String addressType =
+                r.poBox() ? "PO_BOX" : Boolean.FALSE.equals(r.to().residential()) ? "COMMERCIAL" : "RESIDENTIAL";
+        return ShipRules.match(
+                s.rules(r.sellerId()),
+                r.direction(),
+                parcel.weightOz(),
+                parcel.lengthIn(),
+                parcel.widthIn(),
+                parcel.heightIn(),
+                addressType,
+                r.hazmatClass());
+    }
+
+    /** 按签名与保价阈值定签名件、保价金额，组装运单草稿（包裹、方向、候选服务、附加选项）。 */
+    private PreparedDraft prepareDraft(Request r, ParcelEstimator.Parcel parcel, List<String> candidates) {
         BigDecimal signatureThreshold = new BigDecimal(s.config.getString("fulfillment.signature-threshold", "500"));
         BigDecimal insuranceThreshold = new BigDecimal(s.config.getString("fulfillment.insurance-threshold", "100"));
         boolean signature = r.maxLineAmount() != null && r.maxLineAmount().compareTo(signatureThreshold) >= 0;
@@ -129,6 +143,21 @@ class LabelPurchaser {
                         r.hazmatClass(),
                         r.poBox(),
                         r.remark()));
+        return new PreparedDraft(draft, signature, insured);
+    }
+
+    /** 向渠道购买：不能询价的直接下单，能询价的询价选价后按选中报价下单；渠道拒绝按原因归类，其余渠道错误记 PROVIDER_ERROR。 */
+    private Outcome purchase(
+            Request r,
+            ShipRules.Rule rule,
+            List<String> candidates,
+            String provider,
+            boolean rated,
+            ParcelEstimator.Parcel parcel,
+            PreparedDraft prepared) {
+        ChannelLogisticsApi.ShipmentDraft draft = prepared.draft();
+        boolean signature = prepared.signature();
+        BigDecimal insured = prepared.insured();
         try {
             if (!rated) {
                 CreateShipmentResult bought = channel.createShipment(
@@ -137,30 +166,7 @@ class LabelPurchaser {
                                 r.idempotencyKey(), draft, null, "PDF", r.bizNo()));
                 return new Outcome(bought, parcel, null, signature, insured, null, provider);
             }
-            List<RateQuote> quotes = channel.quote(provider, draft);
-            Optional<ShipRules.Quote> chosen = ShipRules.choose(
-                    rule.get(),
-                    candidates,
-                    quotes.stream()
-                            .map(q -> new ShipRules.Quote(
-                                    q.rateId(),
-                                    q.carrierCode(),
-                                    q.serviceLevel(),
-                                    q.rate().amount(),
-                                    q.estDays()))
-                            .toList());
-            if (chosen.isEmpty()) {
-                return Outcome.fail(LabelFailReason.NO_RATE);
-            }
-            RateQuote quote = quotes.stream()
-                    .filter(q -> q.rateId().equals(chosen.get().rateId()))
-                    .findFirst()
-                    .orElseThrow();
-            CreateShipmentResult bought = channel.createShipment(
-                    provider,
-                    new ChannelLogisticsApi.CreateShipmentCommand(
-                            r.idempotencyKey(), draft, quote.rateId(), "PDF", r.bizNo()));
-            return new Outcome(bought, parcel, quote, signature, insured, null, provider);
+            return buyAtChosenRate(r, rule, candidates, provider, parcel, prepared);
         } catch (BizException e) {
             if ("CHANNEL_LOGISTICS_LABEL_REJECTED".equals(e.code())) {
                 Object reason = e.details() == null ? null : e.details().get("reason");
@@ -168,5 +174,40 @@ class LabelPurchaser {
             }
             return Outcome.fail(LabelFailReason.PROVIDER_ERROR);
         }
+    }
+
+    /** 询价，按规则在候选服务里选价，再按选中报价下单；无可选报价返回 NO_RATE。渠道异常原样抛给调用方归类。 */
+    private Outcome buyAtChosenRate(
+            Request r,
+            ShipRules.Rule rule,
+            List<String> candidates,
+            String provider,
+            ParcelEstimator.Parcel parcel,
+            PreparedDraft prepared) {
+        ChannelLogisticsApi.ShipmentDraft draft = prepared.draft();
+        List<RateQuote> quotes = channel.quote(provider, draft);
+        Optional<ShipRules.Quote> chosen = ShipRules.choose(
+                rule,
+                candidates,
+                quotes.stream()
+                        .map(q -> new ShipRules.Quote(
+                                q.rateId(),
+                                q.carrierCode(),
+                                q.serviceLevel(),
+                                q.rate().amount(),
+                                q.estDays()))
+                        .toList());
+        if (chosen.isEmpty()) {
+            return Outcome.fail(LabelFailReason.NO_RATE);
+        }
+        RateQuote quote = quotes.stream()
+                .filter(q -> q.rateId().equals(chosen.get().rateId()))
+                .findFirst()
+                .orElseThrow();
+        CreateShipmentResult bought = channel.createShipment(
+                provider,
+                new ChannelLogisticsApi.CreateShipmentCommand(
+                        r.idempotencyKey(), draft, quote.rateId(), "PDF", r.bizNo()));
+        return new Outcome(bought, parcel, quote, prepared.signature(), prepared.insured(), null, provider);
     }
 }
