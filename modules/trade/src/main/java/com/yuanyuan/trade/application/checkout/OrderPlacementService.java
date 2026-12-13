@@ -363,24 +363,10 @@ public class OrderPlacementService {
             String orderNo = keys.orderNoByGroup().get(g.groupKey());
             TradeOrderRow o = OrderRows.order(
                     ids.nextId(), s, ctx, g, groupResults.get(g.groupKey()), orderNo, parentOrderNo, receiver, nowDb);
-            // 业务身份（平台 SPI 计划 A3）：每个子单各算各的。发货节点类型取该子单实际预占仓的类型（sourceAndLock 返回的 WarehouseBrief.type；
-            // 拆单按仓分组，换仓已在 lockStock 回滚，所以一个子单只有一个仓）：供应商虚拟仓 SUPPLIER → dropship.self.vsmall.2c（供应链 S1，
-            // 变更 platform-spi #10、#300 段）；无仓（券码、凭证）或未知类型为空，按普通实物 / 履约类型解析
-            String shipNode = g.warehouseId() == null ? null : warehouseTypes.get(g.warehouseId());
-            o.bizCode = bizIdentities
-                    .resolve(
-                            o.sellerId,
-                            o.fulfillmentType,
-                            ShipNodeType.parse(shipNode).orElse(null))
-                    .code();
+            o.bizCode = resolveBizCode(o, g, warehouseTypes);
             bizCodes.add(o.bizCode);
             boolean hasGroupAttrs = o.extAttrs != null;
-            if (anonId != null && ANON_ID.matcher(anonId).matches()) {
-                // 匿名访客 id 随子单保存（平台 SPI K1，评审页 B10）：系统写入的 plat. 键，不经子单参数白名单，也不进 OrderCreated 的子单参数
-                Map<String, String> ext = new LinkedHashMap<>(TradeJson.readStringMap(o.extAttrs));
-                ext.put(OrderAttributionQueryApi.ANON_ID_ATTR, anonId);
-                o.extAttrs = TradeJson.write(ext);
-            }
+            attachAnonId(o, anonId);
             orders.insert(o);
             if (hasGroupAttrs) {
                 orderExtAttrs.put(orderNo, s.input().groupAttrs().get(g.groupKey()));
@@ -394,44 +380,92 @@ public class OrderPlacementService {
                     s.userId(),
                     null,
                     nowDb);
-            for (String key : g.lineKeys()) {
-                if (droppedGiftKeys.contains(key)) {
-                    continue; // 赠品送完即止：不落单
-                }
-                PriceLine pl = ctx.line(key).orElseThrow();
-                PriceResult.LineResult lr = lineResults.get(key);
-                OrderItemRow it = OrderRows.item(
-                        keys.itemIds().get(key),
-                        pl.parentLineKey() == null ? null : keys.itemIds().get(pl.parentLineKey()),
-                        s,
-                        ctx,
-                        pl,
-                        lr,
-                        key,
-                        orderNo,
-                        brands,
-                        extDefs,
-                        nowDb);
-                it.serviceAppointment = appointmentByLine.get(key);
-                items.insert(it);
-                briefs.add(new OrderLineBrief(
-                        orderNo,
-                        it.itemId,
-                        it.itemType,
-                        it.parentItemId,
-                        it.offerId,
-                        it.productId,
-                        it.title,
-                        it.image,
-                        pl.quantity(),
-                        lr.unitPrice(),
-                        lr.payAmount(),
-                        TradeJson.readStringMap(it.extAttrs),
-                        it.tags == null ? Map.of() : TradeJson.readStringMap(it.tags),
-                        it.itemAmount == null ? null : Money.of(it.itemAmount, SiteContext.currency())));
-            }
+            briefs.addAll(writeItems(
+                    s, ctx, g, orderNo, keys, lineResults, droppedGiftKeys, appointmentByLine, brands, extDefs, nowDb));
         }
         return new Written(briefs, orderExtAttrs, bizCodes);
+    }
+
+    /** 解析子单的业务身份：按卖家、履约类型与该子单实际预占仓的发货节点类型。 */
+    private String resolveBizCode(TradeOrderRow o, SplitGroup g, Map<Long, String> warehouseTypes) {
+        // 业务身份（平台 SPI 计划 A3）：每个子单各算各的。发货节点类型取该子单实际预占仓的类型（sourceAndLock 返回的 WarehouseBrief.type；
+        // 拆单按仓分组，换仓已在 lockStock 回滚，所以一个子单只有一个仓）：供应商虚拟仓 SUPPLIER → dropship.self.vsmall.2c（供应链 S1，
+        // 变更 platform-spi #10、#300 段）；无仓（券码、凭证）或未知类型为空，按普通实物 / 履约类型解析
+        String shipNode = g.warehouseId() == null ? null : warehouseTypes.get(g.warehouseId());
+        return bizIdentities
+                .resolve(
+                        o.sellerId,
+                        o.fulfillmentType,
+                        ShipNodeType.parse(shipNode).orElse(null))
+                .code();
+    }
+
+    /** 匿名访客 id 合法时写入子单 ext_attrs 的 plat.anon_id。 */
+    private static void attachAnonId(TradeOrderRow o, String anonId) {
+        if (anonId != null && ANON_ID.matcher(anonId).matches()) {
+            // 匿名访客 id 随子单保存（平台 SPI K1，评审页 B10）：系统写入的 plat. 键，不经子单参数白名单，也不进 OrderCreated 的子单参数
+            Map<String, String> ext = new LinkedHashMap<>(TradeJson.readStringMap(o.extAttrs));
+            ext.put(OrderAttributionQueryApi.ANON_ID_ATTR, anonId);
+            o.extAttrs = TradeJson.write(ext);
+        }
+    }
+
+    /** 写一个子单的订单行（跳过被放弃的赠品行），返回 OrderCreated 用的行摘要。 */
+    private List<OrderLineBrief> writeItems(
+            CheckoutSession s,
+            TradePriceContext ctx,
+            SplitGroup g,
+            String orderNo,
+            Keys keys,
+            Map<String, PriceResult.LineResult> lineResults,
+            Set<String> droppedGiftKeys,
+            Map<String, String> appointmentByLine,
+            Map<Long, String> brands,
+            Map<String, com.yuanyuan.config.api.ExtDefinitionView> extDefs,
+            LocalDateTime nowDb) {
+        List<OrderLineBrief> briefs = new ArrayList<>();
+        for (String key : g.lineKeys()) {
+            if (droppedGiftKeys.contains(key)) {
+                continue; // 赠品送完即止：不落单
+            }
+            PriceLine pl = ctx.line(key).orElseThrow();
+            PriceResult.LineResult lr = lineResults.get(key);
+            OrderItemRow it = OrderRows.item(
+                    keys.itemIds().get(key),
+                    pl.parentLineKey() == null ? null : keys.itemIds().get(pl.parentLineKey()),
+                    s,
+                    ctx,
+                    pl,
+                    lr,
+                    key,
+                    orderNo,
+                    brands,
+                    extDefs,
+                    nowDb);
+            it.serviceAppointment = appointmentByLine.get(key);
+            items.insert(it);
+            briefs.add(brief(orderNo, it, pl, lr));
+        }
+        return briefs;
+    }
+
+    /** 已落库订单行的 OrderCreated 行摘要。 */
+    private static OrderLineBrief brief(String orderNo, OrderItemRow it, PriceLine pl, PriceResult.LineResult lr) {
+        return new OrderLineBrief(
+                orderNo,
+                it.itemId,
+                it.itemType,
+                it.parentItemId,
+                it.offerId,
+                it.productId,
+                it.title,
+                it.image,
+                pl.quantity(),
+                lr.unitPrice(),
+                lr.payAmount(),
+                TradeJson.readStringMap(it.extAttrs),
+                it.tags == null ? Map.of() : TradeJson.readStringMap(it.tags),
+                it.itemAmount == null ? null : Money.of(it.itemAmount, SiteContext.currency()));
     }
 
     /** 子单号按分组顺序生成（号内嵌 user_id 基因），订单行 id 按计价行生成；赠品行的 parentItemId 用主行的预生成 id。 */
