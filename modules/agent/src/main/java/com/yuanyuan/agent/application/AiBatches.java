@@ -99,7 +99,16 @@ class AiBatches {
     long submitBatch(AiBatchCommand cmd) {
         PromptTemplate template = prompts.load(cmd.promptCode(), cmd.promptVersion());
         String model = settings.model(cmd.modelTier());
-        AiCallAudit audit = new AiCallAudit(
+        AiCallAudit audit = newAudit(cmd, model);
+        guardPii(cmd, audit);
+        PreparedBatch p = prepare(cmd, template, model, audit);
+        ProviderResult<String> r = invoke(cmd, p.items(), audit);
+        return recordBatch(cmd, r, audit, p);
+    }
+
+    /** 本批的审计记录器（业务身份、角色、技能、提示词、档位与模型）。 */
+    private AiCallAudit newAudit(AiBatchCommand cmd, String model) {
+        return new AiCallAudit(
                 repo,
                 meters,
                 clock,
@@ -110,6 +119,10 @@ class AiBatches {
                 cmd.promptVersion(),
                 cmd.modelTier(),
                 model);
+    }
+
+    /** 个人信息守卫：任一条变量命中记审计 PII_BLOCKED 并抛 AGT_PII_IN_PROMPT。 */
+    private void guardPii(AiBatchCommand cmd, AiCallAudit audit) {
         for (AiBatchCommand.Item item : cmd.items()) {
             Optional<PiiGuard.Finding> pii = PiiGuard.check(item.variables());
             if (pii.isPresent()) {
@@ -124,6 +137,13 @@ class AiBatches {
                 throw AiRequests.piiBlocked(pii.get());
             }
         }
+    }
+
+    /** 渲染好的各条请求与按 customId 的输入摘要。 */
+    private record PreparedBatch(List<BatchItem> items, Map<String, String> inputHashes) {}
+
+    /** 逐条渲染提示词并组装请求，按批量折扣预估全部输入花费；超预算记 BUDGET_EXHAUSTED 并抛错。 */
+    private PreparedBatch prepare(AiBatchCommand cmd, PromptTemplate template, String model, AiCallAudit audit) {
         BigDecimal discount = settings.batchDiscount();
         AiPricing price = settings.pricing(model);
         List<BatchItem> items = new ArrayList<>();
@@ -149,6 +169,11 @@ class AiBatches {
             audit.write(ids.nextId(), "", null, null, AiOutcome.BUDGET_EXHAUSTED, exceeded.get(), 0);
             throw new BizException(AgentError.AGT_AI_BUDGET_EXHAUSTED);
         }
+        return new PreparedBatch(items, inputHashes);
+    }
+
+    /** 提交批次：业务身份绑定 Octopus 时经 AiChannelApi，否则经 SPI 接入包的批量能力；提供方出错记 FAILED 并抛 AGT_AI_UNAVAILABLE。 */
+    private ProviderResult<String> invoke(AiBatchCommand cmd, List<BatchItem> items, AiCallAudit audit) {
         ProviderResult<String> r;
         try {
             Optional<String> octopus =
@@ -172,6 +197,13 @@ class AiBatches {
             audit.write(ids.nextId(), "", null, null, AiOutcome.FAILED, e.kind().name(), 0);
             throw new BizException(AgentError.AGT_AI_UNAVAILABLE, AgentError.AGT_AI_UNAVAILABLE.defaultMessage(), e);
         }
+        return r;
+    }
+
+    /** 一个事务里写批次（IN_PROGRESS，1 分钟后首次轮询）与每条的待定审计，返回批次 id。 */
+    private long recordBatch(AiBatchCommand cmd, ProviderResult<String> r, AiCallAudit audit, PreparedBatch p) {
+        List<BatchItem> items = p.items();
+        Map<String, String> inputHashes = p.inputHashes();
         long batchId = ids.nextId();
         LocalDateTime now = now();
         AiCallAudit itemAudit = audit.withProvider(r.providerCode());
