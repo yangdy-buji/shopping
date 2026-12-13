@@ -36,7 +36,8 @@ rand_b64() { openssl rand -base64 "$1"; }
 # 只含字母数字（可安全放进 SQL 字面量与 URL）
 rand_alnum() { openssl rand -base64 $(($1 * 2)) | tr -d '/+=\n' | cut -c1-"$1"; }
 # RSA 2048 私钥（PKCS#8 DER）与其公钥（SubjectPublicKeyInfo DER）的单行 Base64：可以直接 source、可以进 compose env_file（中国站支付模拟服务用）
-rsa_private_der_b64() { openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER 2>/dev/null | base64 | tr -d '\n'; }
+# 私钥一律转成 PKCS#8：OpenSSL 3.0（Ubuntu 22.04）的 genpkey -outform DER 输出 PKCS#1，模拟服务（Node）与接入包只认 PKCS#8（cn-trial 验证发现）
+rsa_private_der_b64() { openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 | tr -d '\n'; }
 rsa_public_der_b64() { printf '%s' "$1" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 | tr -d '\n'; }
 
 # 业务包凭证（平台 SPI 计划 R2，变更 platform-spi #209、#218）：包的连接配置以 `secret:<路径>` 引用凭证，运行时读环境变量
