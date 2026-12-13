@@ -105,7 +105,17 @@ final class CheckoutViews {
                 ctx.lines().stream().filter(l -> l.itemType() == ItemType.GOODS).count();
         Map<String, PriceResult.GroupResult> groupResults = new HashMap<>();
         r.groups().forEach(g -> groupResults.put(g.groupKey(), g));
-        List<SplitGroup> splitGroups = ctx.groups().isEmpty()
+        for (SplitGroup g : splitGroups(ctx)) {
+            java.util.Set<Long> hintedSellers = new java.util.HashSet<>();
+            List<CheckoutLineView> lines = groupLines(g, ctx, lineResults, inputs, goodsLines, actions, defs);
+            groups.add(groupView(g, groupResults.get(g.groupKey()), facts, zero, lines, hintedSellers, actions));
+        }
+        return groups;
+    }
+
+    /** 展示用的拆单分组；未拆单（如缺地址）时所有行放进一个 G-ALL 分组。 */
+    private static List<SplitGroup> splitGroups(TradePriceContext ctx) {
+        return ctx.groups().isEmpty()
                 ? List.of(new SplitGroup(
                         "G-ALL",
                         ctx.lines().isEmpty() ? 0 : ctx.lines().getFirst().sellerId(),
@@ -117,57 +127,77 @@ final class CheckoutViews {
                         null,
                         ctx.lines().stream().map(PriceLine::lineKey).toList()))
                 : ctx.groups();
-        for (SplitGroup g : splitGroups) {
-            List<CheckoutLineView> lines = new ArrayList<>();
-            java.util.Set<Long> hintedSellers = new java.util.HashSet<>();
-            for (String key : g.lineKeys()) {
-                PriceLine pl = ctx.line(key).orElse(null);
-                PriceResult.LineResult lr = lineResults.get(key);
-                if (pl == null || lr == null) {
-                    continue;
-                }
-                Quantity max = facts.maxPurchasable.get(key);
-                lines.add(lineView(pl, lr, facts.offers.get(pl.offerId()), inputs.get(key), max, defs));
-                // 赠品、服务行不可单独改数量 / 换规格 / 删除（随主商品与活动规则变化）
-                if (pl.itemType() == ItemType.GOODS) {
-                    lineActions(key, max, goodsLines, actions);
-                    if (!lines.getLast().attrOptions().isEmpty()
-                            || !lines.getLast().unresolvedAttrs().isEmpty()) {
-                        actions.add(new ActionPermission("CHANGE_LINE_ATTRS", key, true, null, Map.of()));
-                    }
+    }
+
+    /** 分组内的行视图，并登记商品行的行级操作（改数量、换规格、删除、改行参数）。 */
+    private static List<CheckoutLineView> groupLines(
+            SplitGroup g,
+            TradePriceContext ctx,
+            Map<String, PriceResult.LineResult> lineResults,
+            Map<String, CheckoutSession.LineInput> inputs,
+            long goodsLines,
+            List<ActionPermission> actions,
+            Map<String, ExtDefinitionView> defs) {
+        TradePricingFacts facts = ctx.facts();
+        List<CheckoutLineView> lines = new ArrayList<>();
+        for (String key : g.lineKeys()) {
+            PriceLine pl = ctx.line(key).orElse(null);
+            PriceResult.LineResult lr = lineResults.get(key);
+            if (pl == null || lr == null) {
+                continue;
+            }
+            Quantity max = facts.maxPurchasable.get(key);
+            lines.add(lineView(pl, lr, facts.offers.get(pl.offerId()), inputs.get(key), max, defs));
+            // 赠品、服务行不可单独改数量 / 换规格 / 删除（随主商品与活动规则变化）
+            if (pl.itemType() == ItemType.GOODS) {
+                lineActions(key, max, goodsLines, actions);
+                if (!lines.getLast().attrOptions().isEmpty()
+                        || !lines.getLast().unresolvedAttrs().isEmpty()) {
+                    actions.add(new ActionPermission("CHANGE_LINE_ATTRS", key, true, null, Map.of()));
                 }
             }
-            PriceResult.GroupResult gr = groupResults.get(g.groupKey());
-            List<String> options = facts.shippingOptions.getOrDefault(g.groupKey(), List.of());
-            boolean needsShipping = g.fulfillmentType() == FulfillmentType.PHYSICAL;
-            TradePricingFacts.Estimate est = facts.estimates.get(g.groupKey());
-            StockApi.WarehouseBrief w = g.warehouseId() == null ? null : facts.warehouses.get(g.warehouseId());
-            groups.add(new SplitGroupView(
-                    g.groupKey(),
-                    g.sellerId(),
-                    null,
-                    g.fulfillmentType(),
-                    g.deliveryBy(),
-                    w == null ? null : "Ships from %s".formatted(w.state()),
-                    needsShipping,
-                    options,
-                    g.shippingMethod(),
-                    gr == null ? zero : gr.freight(),
-                    est == null ? null : new DeliveryEstimateView(est.earliest(), est.latest(), est.beforeCutoff()),
-                    lines,
-                    hintsFor(g.sellerId(), facts, hintedSellers),
-                    w == null ? null : w.state()));
-            if (needsShipping && !options.isEmpty()) {
-                actions.add(new ActionPermission("SET_SHIPPING", g.groupKey(), true, null, Map.of("options", options)));
-            }
-            actions.add(new ActionPermission(
-                    "SET_FIELD",
-                    "groupAttrs.%s.plat.delivery_note".formatted(g.groupKey()),
-                    true,
-                    null,
-                    Map.of("maxLength", 240)));
         }
-        return groups;
+        return lines;
+    }
+
+    /** 分组视图（发货地、配送方式、运费、预计送达、提示），并登记分组级操作（选配送方式、配送备注）。 */
+    private static SplitGroupView groupView(
+            SplitGroup g,
+            PriceResult.GroupResult gr,
+            TradePricingFacts facts,
+            Money zero,
+            List<CheckoutLineView> lines,
+            java.util.Set<Long> hintedSellers,
+            List<ActionPermission> actions) {
+        List<String> options = facts.shippingOptions.getOrDefault(g.groupKey(), List.of());
+        boolean needsShipping = g.fulfillmentType() == FulfillmentType.PHYSICAL;
+        TradePricingFacts.Estimate est = facts.estimates.get(g.groupKey());
+        StockApi.WarehouseBrief w = g.warehouseId() == null ? null : facts.warehouses.get(g.warehouseId());
+        SplitGroupView view = new SplitGroupView(
+                g.groupKey(),
+                g.sellerId(),
+                null,
+                g.fulfillmentType(),
+                g.deliveryBy(),
+                w == null ? null : "Ships from %s".formatted(w.state()),
+                needsShipping,
+                options,
+                g.shippingMethod(),
+                gr == null ? zero : gr.freight(),
+                est == null ? null : new DeliveryEstimateView(est.earliest(), est.latest(), est.beforeCutoff()),
+                lines,
+                hintsFor(g.sellerId(), facts, hintedSellers),
+                w == null ? null : w.state());
+        if (needsShipping && !options.isEmpty()) {
+            actions.add(new ActionPermission("SET_SHIPPING", g.groupKey(), true, null, Map.of("options", options)));
+        }
+        actions.add(new ActionPermission(
+                "SET_FIELD",
+                "groupAttrs.%s.plat.delivery_note".formatted(g.groupKey()),
+                true,
+                null,
+                Map.of("maxLength", 240)));
+        return view;
     }
 
     private static CheckoutLineView lineView(
