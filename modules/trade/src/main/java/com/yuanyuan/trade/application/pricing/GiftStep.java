@@ -161,6 +161,34 @@ public class GiftStep implements PriceStep {
         if (!anyGift) {
             return null;
         }
+        previewGifts(t, facts, bySeller);
+        List<SplitGroup> groups;
+        try {
+            groups = SplitPlanner.split(
+                    SplitStep.splitLines(t, facts, extensions),
+                    t.input().shippingByGroup(),
+                    config.getInt("trade.split.max-groups", 10));
+        } catch (SplitPlanner.SplitInvariantException ex) {
+            // 赠品单独成组后超过分组上限：保持赠品并入主商品分组（提交时若库存确把赠品分到别的仓，按换仓让买家重新确认）
+            log.warn("gift regroup rejected, keep gifts with their main items: {}", ex.getMessage());
+            return null;
+        }
+        Set<String> before = new HashSet<>();
+        fallback.forEach(g -> before.add(g.groupKey()));
+        Set<String> after = new HashSet<>();
+        groups.forEach(g -> after.add(g.groupKey()));
+        if (!after.containsAll(before)) {
+            log.warn(
+                    "gift regroup changed goods groups, keep gifts with their main items: before={}, after={}",
+                    before,
+                    after);
+            return null;
+        }
+        return withOwnGiftGroups(t, facts, groups, before);
+    }
+
+    /** 按卖家预演含赠品的实物行，只把赠品行的预演仓记入计价事实。 */
+    private void previewGifts(TradePriceContext t, TradePricingFacts facts, Map<Long, List<PriceLine>> bySeller) {
         String zip = t.shipTo() == null ? null : t.shipTo().zip();
         for (Map.Entry<Long, List<PriceLine>> e : bySeller.entrySet()) {
             if (e.getValue().stream().noneMatch(l -> l.itemType() == ItemType.GIFT)) {
@@ -192,28 +220,11 @@ public class GiftStep implements PriceStep {
                     new StockApi.PreviewSourcingResult(
                             giftAllocations, r.warehouses(), r.allDeliverable(), r.split(), r.lowStock()));
         }
-        List<SplitGroup> groups;
-        try {
-            groups = SplitPlanner.split(
-                    SplitStep.splitLines(t, facts, extensions),
-                    t.input().shippingByGroup(),
-                    config.getInt("trade.split.max-groups", 10));
-        } catch (SplitPlanner.SplitInvariantException ex) {
-            // 赠品单独成组后超过分组上限：保持赠品并入主商品分组（提交时若库存确把赠品分到别的仓，按换仓让买家重新确认）
-            log.warn("gift regroup rejected, keep gifts with their main items: {}", ex.getMessage());
-            return null;
-        }
-        Set<String> before = new HashSet<>();
-        fallback.forEach(g -> before.add(g.groupKey()));
-        Set<String> after = new HashSet<>();
-        groups.forEach(g -> after.add(g.groupKey()));
-        if (!after.containsAll(before)) {
-            log.warn(
-                    "gift regroup changed goods groups, keep gifts with their main items: before={}, after={}",
-                    before,
-                    after);
-            return null;
-        }
+    }
+
+    /** 重拆后的分组：原有商品分组照旧，新出现的赠品分组改为标准配送、运费选项只有标准配送并估算预计送达。 */
+    private List<SplitGroup> withOwnGiftGroups(
+            TradePriceContext t, TradePricingFacts facts, List<SplitGroup> groups, Set<String> before) {
         List<SplitGroup> out = new ArrayList<>();
         for (SplitGroup g : groups) {
             if (before.contains(g.groupKey())) {

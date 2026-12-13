@@ -169,16 +169,7 @@ public class CheckoutPayments {
             return payZero(req, token, bizCode);
         }
         if (req.paymentMethod() == null || !req.paymentMethod().present()) {
-            return new SubmitOrderView(
-                    req.parentOrderNo(),
-                    req.orderNos(),
-                    req.amount(),
-                    req.payDeadline(),
-                    token,
-                    null,
-                    "FAILED",
-                    null,
-                    "PAYMENT_METHOD_REQUIRED");
+            return failedView(req, token, null, "PAYMENT_METHOD_REQUIRED");
         }
         if (req.paymentMethod().paidInChannel()) {
             return payInChannel(
@@ -187,89 +178,118 @@ public class CheckoutPayments {
         String payNo = null;
         try {
             PaymentMethodType method = methodOf(req.paymentMethod().methodType());
-            PaymentApi.PaymentStartView start = payment.startPayment(new PaymentApi.StartPaymentCommand(
-                    req.requestId(),
-                    token,
-                    method,
-                    req.paymentMethod().savedMethodId(),
-                    req.paymentMethod().savePaymentMethod(),
-                    req.clientIp(),
-                    req.sessionId(),
-                    bizCode,
-                    req.paymentMethod().payerOpenId(),
-                    req.paymentMethod().clientType()));
+            PaymentApi.PaymentStartView start = startCardPayment(req, token, bizCode, method);
             payNo = start.payNo();
-            String no = payNo;
             // 先记支付单号（短事务），便于关单前 tryClose 与订单页查询；即使后续步骤失败也保留
-            tx.executeWithoutResult(st ->
-                    sql.setPayNo(req.parentOrderNo(), no, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
-            PaymentApi.PaymentMethodPreviewView preview =
-                    payment.preparePaymentMethod(new PaymentApi.PreparePaymentMethodCommand(
-                            req.userId(),
-                            start.payNo(),
-                            start.txnNo(),
-                            req.paymentMethod().confirmationRef(),
-                            captchaForPayment(req),
-                            req.clientIp(),
-                            req.sessionId()));
+            recordPayNo(req.parentOrderNo(), payNo);
+            PaymentApi.PaymentMethodPreviewView preview = preparePaymentMethod(req, start);
             if (preview.captchaRequired()) {
                 // 支付失败计数要求人机验证（#848）：不再做风控与确认，返回与渠道支付风控同一错误码，前端按人机验证配置挑战或提示稍后再试
                 log.info("payment needs human verification: parent={}", req.parentOrderNo());
-                return new SubmitOrderView(
-                        req.parentOrderNo(),
-                        req.orderNos(),
-                        req.amount(),
-                        req.payDeadline(),
-                        token,
-                        payNo,
-                        "FAILED",
-                        null,
-                        UserError.RISK_CHALLENGE_REQUIRED.name());
+                return failedView(req, token, payNo, UserError.RISK_CHALLENGE_REQUIRED.name());
             }
-            RiskTicketView ticket = paymentRisk.checkPaymentRisk(new CheckPaymentRiskCommand(
-                    req.userId(),
-                    req.parentOrderNo(),
-                    start.txnNo(),
-                    preview.paymentIdentity(),
-                    req.clientIp(),
-                    req.sessionId(),
-                    req.deviceId(),
-                    identityType(method)));
-            PaymentApi.PaymentConfirmView confirm = payment.confirmPayment(new PaymentApi.ConfirmPaymentCommand(
-                    req.userId(),
-                    start.payNo(),
-                    start.txnNo(),
-                    req.paymentMethod().confirmationRef(),
-                    ticket.riskTicket(),
-                    req.clientIp(),
-                    req.sessionId()));
-            String status = status(confirm.status(), confirm.nextAction());
-            return new SubmitOrderView(
-                    req.parentOrderNo(),
-                    req.orderNos(),
-                    req.amount(),
-                    req.payDeadline(),
-                    token,
-                    start.payNo(),
-                    status,
-                    "REQUIRES_ACTION".equals(status) && confirm.nextAction() != null
-                            ? confirm.nextAction().value()
-                            : null,
-                    confirm.failReason() == null ? null : confirm.failReason().name());
+            PaymentApi.PaymentConfirmView confirm = riskAndConfirm(req, start, preview, method);
+            return confirmedView(req, token, start, confirm);
         } catch (BizException e) {
             // 订单已提交：支付失败不影响订单，买家可在 pay_deadline 前重新支付
             log.info("payment failed: parent={}, code={}", req.parentOrderNo(), e.code());
-            return new SubmitOrderView(
-                    req.parentOrderNo(),
-                    req.orderNos(),
-                    req.amount(),
-                    req.payDeadline(),
-                    token,
-                    payNo,
-                    "FAILED",
-                    null,
-                    e.code());
+            return failedView(req, token, payNo, e.code());
         }
+    }
+
+    /** 下单即支付的失败结果：状态 FAILED、无下一步动作，带错误码。 */
+    private static SubmitOrderView failedView(PayRequest req, PayableToken token, String payNo, String failCode) {
+        return new SubmitOrderView(
+                req.parentOrderNo(),
+                req.orderNos(),
+                req.amount(),
+                req.payDeadline(),
+                token,
+                payNo,
+                "FAILED",
+                null,
+                failCode);
+    }
+
+    /** 卡 / PayPal：按应付令牌发起支付（建支付单）。 */
+    private PaymentApi.PaymentStartView startCardPayment(
+            PayRequest req, PayableToken token, String bizCode, PaymentMethodType method) {
+        return payment.startPayment(new PaymentApi.StartPaymentCommand(
+                req.requestId(),
+                token,
+                method,
+                req.paymentMethod().savedMethodId(),
+                req.paymentMethod().savePaymentMethod(),
+                req.clientIp(),
+                req.sessionId(),
+                bizCode,
+                req.paymentMethod().payerOpenId(),
+                req.paymentMethod().clientType()));
+    }
+
+    /** 短事务回写父单的支付单号。 */
+    private void recordPayNo(String parentOrderNo, String payNo) {
+        tx.executeWithoutResult(
+                st -> sql.setPayNo(parentOrderNo, payNo, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
+    }
+
+    /** 准备支付方式：取支付方式身份，并按支付失败计数判断是否要求人机验证。 */
+    private PaymentApi.PaymentMethodPreviewView preparePaymentMethod(
+            PayRequest req, PaymentApi.PaymentStartView start) {
+        return payment.preparePaymentMethod(new PaymentApi.PreparePaymentMethodCommand(
+                req.userId(),
+                start.payNo(),
+                start.txnNo(),
+                req.paymentMethod().confirmationRef(),
+                captchaForPayment(req),
+                req.clientIp(),
+                req.sessionId()));
+    }
+
+    /** 付款风控签发风控票据，再凭票据确认支付。 */
+    private PaymentApi.PaymentConfirmView riskAndConfirm(
+            PayRequest req,
+            PaymentApi.PaymentStartView start,
+            PaymentApi.PaymentMethodPreviewView preview,
+            PaymentMethodType method) {
+        RiskTicketView ticket = paymentRisk.checkPaymentRisk(new CheckPaymentRiskCommand(
+                req.userId(),
+                req.parentOrderNo(),
+                start.txnNo(),
+                preview.paymentIdentity(),
+                req.clientIp(),
+                req.sessionId(),
+                req.deviceId(),
+                identityType(method)));
+        return payment.confirmPayment(new PaymentApi.ConfirmPaymentCommand(
+                req.userId(),
+                start.payNo(),
+                start.txnNo(),
+                req.paymentMethod().confirmationRef(),
+                ticket.riskTicket(),
+                req.clientIp(),
+                req.sessionId()));
+    }
+
+    /** 按确认结果组装提交结果：需要买家操作时带下一步动作，失败时带失败原因。 */
+    private SubmitOrderView confirmedView(
+            PayRequest req,
+            PayableToken token,
+            PaymentApi.PaymentStartView start,
+            PaymentApi.PaymentConfirmView confirm) {
+        String status = status(confirm.status(), confirm.nextAction());
+        return new SubmitOrderView(
+                req.parentOrderNo(),
+                req.orderNos(),
+                req.amount(),
+                req.payDeadline(),
+                token,
+                start.payNo(),
+                status,
+                "REQUIRES_ACTION".equals(status) && confirm.nextAction() != null
+                        ? confirm.nextAction().value()
+                        : null,
+                confirm.failReason() == null ? null : confirm.failReason().name());
     }
 
     /**
