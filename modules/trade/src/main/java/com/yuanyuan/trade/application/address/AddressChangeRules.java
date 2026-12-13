@@ -75,6 +75,20 @@ final class AddressChangeRules {
     }
 
     /** 收件地址转换（与建履约单同口径）。 */
+    /**
+     * 新地址是否有可配送的基本要素：中国地址邮编选填，看省份与区划码（cn-#24，设计 23 §5.5）；
+     * 美国地址要州与邮编。
+     */
+    static boolean deliverableShape(ReceiverSnapshot r) {
+        if (r.state() == null) {
+            return false;
+        }
+        if ("CN".equals(r.country())) {
+            return r.regionCode() != null && !r.regionCode().isBlank();
+        }
+        return r.zip() != null;
+    }
+
     static FulfillmentApi.PostalAddressDto address(ReceiverSnapshot r) {
         return r == null
                 ? null
