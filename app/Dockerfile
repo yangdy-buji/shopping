@@ -24,7 +24,8 @@ RUN --mount=type=secret,id=maven_settings,required=false \
 FROM eclipse-temurin:25.0.5.1_2-jre-noble
 ARG OTEL_AGENT_VERSION=2.33.1
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+# 基础镜像发布后 Ubuntu 又出的安全更新（如 glibc CVE）在构建时补上，image-scan 才不会被已有修复版的 HIGH 漏洞拦下
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
  && groupadd --system app && useradd --system --gid app --home /app app \
  && mkdir -p /app/nacos /app/logs && chown app:app /app/nacos /app/logs \
  && mkdir -p /opt/otel \
