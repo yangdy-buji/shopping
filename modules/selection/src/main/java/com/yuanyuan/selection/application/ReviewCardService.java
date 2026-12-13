@@ -323,6 +323,21 @@ class ReviewCardService {
             int oosDays,
             Optional<BigDecimal> peerMedian) {
         Map<String, String> v = new LinkedHashMap<>();
+        putExpectation(v, p, exp, verdict, previous);
+        putSales(v, m);
+        putAftersale(v, m);
+        putSupply(v, m, oosDays);
+        putContext(v, l, m, peerMedian);
+        return v;
+    }
+
+    /** 周期、预期销量与转化（没有预期时为 unknown）、本期与上一期结论。 */
+    private static void putExpectation(
+            Map<String, String> v,
+            Period p,
+            ReviewRules.Expectation exp,
+            ReviewRules.Verdict verdict,
+            ReviewRules.Verdict previous) {
         v.put("period", p.code());
         v.put("days", String.valueOf(p.windowDays()));
         v.put("expected_low", exp == null ? "unknown" : plain(exp.unitsLow()));
@@ -332,6 +347,10 @@ class ReviewCardService {
         v.put("window_low", exp == null ? "unknown" : plain(exp.lowFor(p.windowDays())));
         v.put("verdict", verdict.name());
         v.put("previous_verdict", previous == null ? "none" : previous.name());
+    }
+
+    /** 单量、件数、销售额、优惠、采购实付、毛利、点击与渠道（最多 8 个）。 */
+    private static void putSales(Map<String, String> v, Metrics m) {
         v.put("orders", String.valueOf(m.orders()));
         v.put("units", String.valueOf(m.units()));
         v.put("revenue", m.sales() == null ? "unknown" : m.sales().revenue().toPlainString());
@@ -352,6 +371,10 @@ class ReviewCardService {
                                         + (c.content() != null && c.content().startsWith("pv_") ? " (post)" : "")
                                         + "|" + plain(c.orders()))
                                 .collect(Collectors.joining("; ")));
+    }
+
+    /** 退货、未收到、纠纷、退货率与纠纷率、评分。 */
+    private static void putAftersale(Map<String, String> v, Metrics m) {
         v.put("returns", String.valueOf(m.returns()));
         v.put(
                 "not_received",
@@ -365,6 +388,10 @@ class ReviewCardService {
                         .map(r ->
                                 (r.average() == null ? "none" : plain(r.average())) + " from " + r.count() + " reviews")
                         .orElse("none"));
+    }
+
+    /** 货源可售、缺货次数与天数、成本变化、索赔。 */
+    private static void putSupply(Map<String, String> v, Metrics m, int oosDays) {
         v.put(
                 "available",
                 m.supply() == null ? "unknown" : String.valueOf(m.supply().available()));
@@ -380,6 +407,10 @@ class ReviewCardService {
         v.put(
                 "claims",
                 m.supply() == null ? "unknown" : String.valueOf(m.supply().claims()));
+    }
+
+    /** 主题名、趋势、同类中位数、标题与图片张数。 */
+    private void putContext(Map<String, String> v, ListedRow l, Metrics m, Optional<BigDecimal> peerMedian) {
         v.put(
                 "topic",
                 pipeline.topic(l.topicId())
@@ -395,7 +426,6 @@ class ReviewCardService {
         v.put(
                 "image_count",
                 String.valueOf(m.product().map(f -> f.images().size()).orElse(0)));
-        return v;
     }
 
     Optional<ReviewRules.Expectation> expectation(String expectationJson) {
