@@ -378,4 +378,24 @@ class RefundEngineTest {
                         .count())
                 .isEqualTo(1.0);
     }
+
+    /** 成功与失败并发：加锁前读到 PROCESSING、锁内成功已提交，失败分支按锁后重读的 SUCCEEDED 登记“成功后转失败”待办。 */
+    @Test
+    void failedRacingWithSucceededUsesAttemptReadAfterLock() {
+        RefundAttemptRow before = new RefundAttemptRow();
+        before.attemptNo = "RA1";
+        before.refundNo = "RF1";
+        before.status = "PROCESSING";
+        RefundAttemptRow after = new RefundAttemptRow();
+        after.attemptNo = "RA1";
+        after.refundNo = "RF1";
+        after.status = "SUCCEEDED";
+        when(refunds.findAttempt("RA1")).thenReturn(before, after);
+
+        engine.apply("RA1", "re_1", RefundChannelStatus.FAILED, "charge_for_pending_refund_disputed");
+
+        verify(exceptionRows).insertIgnore(argThat(e -> e.type.equals("FAILED_AFTER_SUCCEEDED")));
+        verify(txns, never()).releaseRefund(anyString(), any(), any());
+        assertThat(published).isEmpty();
+    }
 }
