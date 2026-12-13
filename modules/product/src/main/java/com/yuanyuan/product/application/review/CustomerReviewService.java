@@ -236,57 +236,11 @@ class CustomerReviewService implements CustomerReviewApi {
         LocalDateTime now = core.now();
         ReviewRow saved;
         if (existing.isEmpty()) {
-            saved = new ReviewRow(
-                    core.s.nextId(),
-                    main.id(),
-                    1,
-                    e.itemId(),
-                    main.userId(),
-                    main.sellerId(),
-                    e.productId(),
-                    e.offerId(),
-                    e.offerSnapshot(),
-                    null,
-                    content,
-                    keys.isEmpty() ? 0 : 1,
-                    main.familyId(),
-                    main.incentivized(),
-                    main.authorRelation(),
-                    main.authorName(),
-                    ReviewCore.PENDING,
-                    null,
-                    0,
-                    0,
-                    now,
-                    null,
-                    now);
+            saved = newFollowUp(main, e, content, keys, now);
             core.store.insertReview(saved);
         } else {
             ReviewRow old = existing.get();
-            saved = new ReviewRow(
-                    old.id(),
-                    main.id(),
-                    1,
-                    e.itemId(),
-                    old.userId(),
-                    old.sellerId(),
-                    e.productId(),
-                    e.offerId(),
-                    e.offerSnapshot(),
-                    null,
-                    content,
-                    keys.isEmpty() ? 0 : 1,
-                    old.familyId(),
-                    main.incentivized(),
-                    main.authorRelation(),
-                    main.authorName(),
-                    ReviewCore.PENDING,
-                    null,
-                    0,
-                    old.version(),
-                    old.createdAt(),
-                    null,
-                    now);
+            saved = rewrittenFollowUp(old, main, e, content, keys, now);
             if (core.store.updateContent(saved, old.version()) == 0) {
                 throw new BizException(CustomerReviewError.REVIEW_STATE_CONFLICT);
             }
@@ -299,6 +253,64 @@ class CustomerReviewService implements CustomerReviewApi {
         }
         core.afterChange(done, false, ReviewCore.PUBLISHED.equals(done.status()), null);
         return new SubmitResult(done.id(), ReviewStatus.valueOf(done.status()), false);
+    }
+
+    /** 新建追评行（seq = 1，没有星级，沿用主评价的作者与激励标记，待审核，取新 id）。 */
+    private ReviewRow newFollowUp(
+            ReviewRow main, EligibilityRow e, String content, List<String> keys, LocalDateTime now) {
+        return new ReviewRow(
+                core.s.nextId(),
+                main.id(),
+                1,
+                e.itemId(),
+                main.userId(),
+                main.sellerId(),
+                e.productId(),
+                e.offerId(),
+                e.offerSnapshot(),
+                null,
+                content,
+                keys.isEmpty() ? 0 : 1,
+                main.familyId(),
+                main.incentivized(),
+                main.authorRelation(),
+                main.authorName(),
+                ReviewCore.PENDING,
+                null,
+                0,
+                0,
+                now,
+                null,
+                now);
+    }
+
+    /** 覆盖重写删过的追评行（保留 id、version 与创建时间，待审核）。 */
+    private static ReviewRow rewrittenFollowUp(
+            ReviewRow old, ReviewRow main, EligibilityRow e, String content, List<String> keys, LocalDateTime now) {
+        return new ReviewRow(
+                old.id(),
+                main.id(),
+                1,
+                e.itemId(),
+                old.userId(),
+                old.sellerId(),
+                e.productId(),
+                e.offerId(),
+                e.offerSnapshot(),
+                null,
+                content,
+                keys.isEmpty() ? 0 : 1,
+                old.familyId(),
+                main.incentivized(),
+                main.authorRelation(),
+                main.authorName(),
+                ReviewCore.PENDING,
+                null,
+                0,
+                old.version(),
+                old.createdAt(),
+                null,
+                now);
     }
 
     /** 自动审核：通过即发布，可疑留在 PENDING 进人工队列。 */
