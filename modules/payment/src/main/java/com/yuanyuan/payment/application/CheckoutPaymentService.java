@@ -337,14 +337,53 @@ class CheckoutPaymentService {
         PayOrderRow order = orders.findByPayNo(payNo);
         List<PayTransactionRow> all = txns.listByPayNo(payNo);
         // 处理中不重入：先按渠道状态刷新；已没有进行中买家动作的陈旧尝试取消（见 settleInProgress），其余仍处理中提示“上一笔支付处理中”
+        refreshSubmitted(all);
+        all = txns.listByPayNo(payNo);
+        assertNoneInFlight(all);
+        // 复用优先：同一 provider、金额一致、可继续确认（CREATED 或非风控失败）且保存 / 使用的卡一致的尝试返回原前端动作
+        PaymentStartView reused = reuseAttempt(order, all, provider, cmd, setup);
+        if (reused != null) {
+            return reused;
+        }
+        // 切换才新建：先取消旧的未终结尝试（含可复用但金额不一致的）
+        cancelOpenAttempts(all);
+        // 取消被拒（刚成功）时 cancelQuietly 已按渠道状态推进：再核对一次，避免在已成功 / 处理中的尝试旁再建一笔
+        all = txns.listByPayNo(payNo);
+        assertNoneInFlight(all);
+        PayTransactionRow t = newTxn(order, method, provider, all.size() + 1, cmd, setup, known(all));
+        if (PAYPAL.equals(provider)) {
+            // 渠道订单已在落单前建好，prepare 时绑定
+            return startView(order, t, null);
+        }
+        ChannelPaymentResult res = createChannelPayment(order, t, provider, cmd, setup);
+        boolean alipay = ALIPAY.equals(provider);
+        String secret = res.frontAction() == null ? null : res.frontAction().value();
+        String actionType = secret == null ? null : PaymentAttempts.actionType(res.frontAction());
+        // 支付宝的跳转地址不复用（地址里有签名时间，每次点支付重新签；旧尝试先取消），也就不留密文（地址约 1–2 KB）
+        String stored = alipay ? null : secret;
+        int bound = bindChannelPayment(t, res, actionType, stored);
+        if (bound == 0) {
+            abandonCanceledAttempt(payNo, t, res);
+        }
+        return startView(order, txns.findByTxnNo(t.txnNo), actionType, secret);
+    }
+
+    /** 已提交确认且已建渠道单的尝试先按渠道状态刷新（陈旧的取消）。 */
+    private void refreshSubmitted(List<PayTransactionRow> all) {
         for (PayTransactionRow t : all) {
             if (confirmSubmitted(t) && t.channelPaymentId != null) {
                 settleInProgress(t);
             }
         }
-        all = txns.listByPayNo(payNo);
-        assertNoneInFlight(all);
-        // 复用优先：同一 provider、金额一致、可继续确认（CREATED 或非风控失败）且保存 / 使用的卡一致的尝试返回原前端动作
+    }
+
+    /** 找可复用的尝试（Stripe 同额同卡、PayPal 未绑定渠道订单、微信 prepay 未过期），返回原前端动作；没有可复用的返回 null。 */
+    private PaymentStartView reuseAttempt(
+            PayOrderRow order,
+            List<PayTransactionRow> all,
+            String provider,
+            StartPaymentCommand cmd,
+            SavedMethodService.Setup setup) {
         for (PayTransactionRow t : all) {
             if (STRIPE.equals(provider)
                     && PaymentAttempts.reusable(t, order.amount)
@@ -365,7 +404,11 @@ class CheckoutPaymentService {
                 return startView(order, t, t.frontActionType, tokens.decrypt(t.clientSecretEnc));
             }
         }
-        // 切换才新建：先取消旧的未终结尝试（含可复用但金额不一致的）
+        return null;
+    }
+
+    /** 取消旧的未终结尝试：已建渠道单的 CREATED / FAILED 连渠道单一起取消，未建渠道单的 CREATED 只取消本地。 */
+    private void cancelOpenAttempts(List<PayTransactionRow> all) {
         for (PayTransactionRow t : all) {
             if (Set.of("CREATED", "FAILED").contains(t.status) && t.channelPaymentId != null) {
                 cancelQuietly(t);
@@ -373,14 +416,15 @@ class CheckoutPaymentService {
                 results.cancel(t.txnNo);
             }
         }
-        // 取消被拒（刚成功）时 cancelQuietly 已按渠道状态推进：再核对一次，避免在已成功 / 处理中的尝试旁再建一笔
-        all = txns.listByPayNo(payNo);
-        assertNoneInFlight(all);
-        PayTransactionRow t = newTxn(order, method, provider, all.size() + 1, cmd, setup, known(all));
-        if (PAYPAL.equals(provider)) {
-            // 渠道订单已在落单前建好，prepare 时绑定
-            return startView(order, t, null);
-        }
+    }
+
+    /** 向渠道建单（事务外）；渠道没建成时本地尝试作废并抛渠道错误。 */
+    private ChannelPaymentResult createChannelPayment(
+            PayOrderRow order,
+            PayTransactionRow t,
+            String provider,
+            StartPaymentCommand cmd,
+            SavedMethodService.Setup setup) {
         Money amount = PaymentMappings.money(order.amount, order.currency);
         ChannelPaymentResult res;
         boolean wechat = WECHATPAY.equals(provider);
@@ -389,7 +433,7 @@ class CheckoutPaymentService {
             res = channels.createPayment(new ChannelCreatePaymentCommand(
                     provider,
                     t.txnNo,
-                    payNo,
+                    order.payNo,
                     amount,
                     wechat
                             ? Set.of(com.yuanyuan.channel.payment.api.PaymentMethodType.WECHAT_PAY)
@@ -415,11 +459,12 @@ class CheckoutPaymentService {
             results.cancel(t.txnNo);
             throw PaymentAttempts.channelError(e);
         }
-        String secret = res.frontAction() == null ? null : res.frontAction().value();
-        String actionType = secret == null ? null : PaymentAttempts.actionType(res.frontAction());
-        // 支付宝的跳转地址不复用（地址里有签名时间，每次点支付重新签；旧尝试先取消），也就不留密文（地址约 1–2 KB）
-        String stored = alipay ? null : secret;
-        int bound = s.tx(st -> {
+        return res;
+    }
+
+    /** 把渠道单号与前端动作绑定到尝试（条件更新，尝试已被取消时影响 0 行），绑定成功记连接参数。 */
+    private int bindChannelPayment(PayTransactionRow t, ChannelPaymentResult res, String actionType, String stored) {
+        return s.tx(st -> {
             int n = txns.bindChannelPayment(
                     t.txnNo, res.channelPaymentId(), actionType, tokens.encrypt(stored), s.nowUtc());
             if (n == 1) {
@@ -427,23 +472,24 @@ class CheckoutPaymentService {
             }
             return n;
         });
-        if (bound == 0) {
-            // 建渠道单期间尝试已被关单（或别的请求）取消（变更 iteration-5 #840）：不把前端动作交给买家，撤掉刚建的渠道单。
-            // 先把渠道单号记到这条已取消的尝试上：撤单失败或建单即已扣款（已保存卡一键付款）时，回调与 tryClose 的查询
-            // 按渠道单号能找到它，到账由“关闭后到账 / 重复支付”自动退款兜住
-            s.tx(st -> {
-                int n = txns.recordAbandonedChannelPayment(t.txnNo, res.channelPaymentId(), s.nowUtc());
-                if (n == 1) {
-                    attempts.recordConnection(t.txnNo, res.connectionId());
-                }
-                return n;
-            });
-            abandonChannelPayment(t, res.channelPaymentId());
-            PayOrderRow after = orders.findByPayNo(payNo);
-            throw new BizException(
-                    "CLOSED".equals(after.status) ? PaymentError.PAY_ORDER_CLOSED : PaymentError.PAY_IN_PROGRESS);
-        }
-        return startView(order, txns.findByTxnNo(t.txnNo), actionType, secret);
+    }
+
+    /** 建单期间尝试已被取消：渠道单号记到已取消的尝试上，撤掉渠道单，按支付单状态报错。 */
+    private void abandonCanceledAttempt(String payNo, PayTransactionRow t, ChannelPaymentResult res) {
+        // 建渠道单期间尝试已被关单（或别的请求）取消（变更 iteration-5 #840）：不把前端动作交给买家，撤掉刚建的渠道单。
+        // 先把渠道单号记到这条已取消的尝试上：撤单失败或建单即已扣款（已保存卡一键付款）时，回调与 tryClose 的查询
+        // 按渠道单号能找到它，到账由“关闭后到账 / 重复支付”自动退款兜住
+        s.tx(st -> {
+            int n = txns.recordAbandonedChannelPayment(t.txnNo, res.channelPaymentId(), s.nowUtc());
+            if (n == 1) {
+                attempts.recordConnection(t.txnNo, res.connectionId());
+            }
+            return n;
+        });
+        abandonChannelPayment(t, res.channelPaymentId());
+        PayOrderRow after = orders.findByPayNo(payNo);
+        throw new BizException(
+                "CLOSED".equals(after.status) ? PaymentError.PAY_ORDER_CLOSED : PaymentError.PAY_IN_PROGRESS);
     }
 
     private void abandonChannelPayment(PayTransactionRow t, String channelPaymentId) {

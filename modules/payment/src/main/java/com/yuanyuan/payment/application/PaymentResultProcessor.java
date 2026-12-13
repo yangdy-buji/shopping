@@ -124,52 +124,15 @@ class PaymentResultProcessor {
             String charge = chargeId != null ? chargeId : t.channelChargeId;
             // 金额为 0 不写 COLLECT 流水、不发 PayFlowRecorded：空分录会让账本校验失败反复重试（变更 iteration-4 #287、iteration-5 #781）
             if (!zero) {
-                s.recordFlow(
-                        "COLLECT",
-                        1,
-                        amount,
-                        t.provider,
-                        charge != null ? charge : t.channelPaymentId,
-                        balanceTxnId,
-                        t.payNo,
-                        order.parentOrderNo,
-                        txnNo,
-                        "PAY",
-                        t.payNo,
-                        order.bizCode);
+                recordCollect(order, t, txnNo, amount, charge, balanceTxnId);
             }
             // 尝试金额须等于支付单当前应付（交易改价重签令牌后，旧尝试取消失败又扣款成功的情况按重复支付退款，支付单保持待支付）
             boolean amountMatches = t.amount.compareTo(order.amount) == 0;
-            if (amountMatches
-                    && orders.markPaid(order.id, order.version, txnNo, t.amount, s.nowUtc(), s.nowUtc()) == 1) {
-                s.publisher.publishEvent(new PaySucceeded(
-                        DomainEvent.newEventId(),
-                        order.parentOrderNo,
-                        s.now(),
-                        order.payNo,
-                        order.parentOrderNo,
-                        order.bizType,
-                        order.payerType,
-                        txnNo,
-                        amount,
-                        t.provider,
-                        t.method,
-                        charge,
-                        t.cardBrand,
-                        t.cardLast4,
-                        null,
-                        s.now(),
-                        order.bizCode));
+            if (amountMatches && markPaidAndPublish(order, t, txnNo, amount, charge)) {
                 return Outcome.PAID;
             }
             // 关单后到账或重复支付（含金额与当前应付不一致的旧尝试）：该笔全额自动退款，不占用订单货款的可退额度
-            RefundBizType type =
-                    "CLOSED".equals(order.status) ? RefundBizType.PAID_AFTER_CLOSED : RefundBizType.DUPLICATE_PAYMENT;
-            log.warn("late or duplicate payment: txn={} payOrderStatus={} -> refund {}", txnNo, order.status, type);
-            RefundEngine.Created c = refunds.create(type, txnNo, t.payNo, txnNo, amount, type.name());
-            if (c.attemptNo() != null) {
-                refundAttempts.add(c.attemptNo());
-            }
+            refundLateOrDuplicate(order, t, txnNo, amount, refundAttempts);
             return Outcome.LATE_REFUNDED;
         });
         refundAttempts.forEach(a -> s.afterCommit("refund " + a, () -> refunds.submit(a)));
@@ -178,6 +141,63 @@ class PaymentResultProcessor {
             s.afterCommit("post-payment " + txnNo, () -> post.afterSucceeded(txnNo));
         }
         return out;
+    }
+
+    /** 写 COLLECT 资金流水（并发 PayFlowRecorded）；渠道参考号取扣款号，没有时取渠道单号。 */
+    private void recordCollect(
+            PayOrderRow order, PayTransactionRow t, String txnNo, Money amount, String charge, String balanceTxnId) {
+        s.recordFlow(
+                "COLLECT",
+                1,
+                amount,
+                t.provider,
+                charge != null ? charge : t.channelPaymentId,
+                balanceTxnId,
+                t.payNo,
+                order.parentOrderNo,
+                txnNo,
+                "PAY",
+                t.payNo,
+                order.bizCode);
+    }
+
+    /** 支付单 WAIT_PAY → PAID（条件更新），生效时发 PaySucceeded 并返回 true；影响 0 行返回 false。 */
+    private boolean markPaidAndPublish(
+            PayOrderRow order, PayTransactionRow t, String txnNo, Money amount, String charge) {
+        if (orders.markPaid(order.id, order.version, txnNo, t.amount, s.nowUtc(), s.nowUtc()) == 1) {
+            s.publisher.publishEvent(new PaySucceeded(
+                    DomainEvent.newEventId(),
+                    order.parentOrderNo,
+                    s.now(),
+                    order.payNo,
+                    order.parentOrderNo,
+                    order.bizType,
+                    order.payerType,
+                    txnNo,
+                    amount,
+                    t.provider,
+                    t.method,
+                    charge,
+                    t.cardBrand,
+                    t.cardLast4,
+                    null,
+                    s.now(),
+                    order.bizCode));
+            return true;
+        }
+        return false;
+    }
+
+    /** 关单后到账（PAID_AFTER_CLOSED）或重复支付（DUPLICATE_PAYMENT）：建全额退款单，新建的尝试号留给事务提交后提交渠道。 */
+    private void refundLateOrDuplicate(
+            PayOrderRow order, PayTransactionRow t, String txnNo, Money amount, List<String> refundAttempts) {
+        RefundBizType type =
+                "CLOSED".equals(order.status) ? RefundBizType.PAID_AFTER_CLOSED : RefundBizType.DUPLICATE_PAYMENT;
+        log.warn("late or duplicate payment: txn={} payOrderStatus={} -> refund {}", txnNo, order.status, type);
+        RefundEngine.Created c = refunds.create(type, txnNo, t.payNo, txnNo, amount, type.name());
+        if (c.attemptNo() != null) {
+            refundAttempts.add(c.attemptNo());
+        }
     }
 
     Outcome fail(String txnNo, FailReason reason, String channelFailCode) {
