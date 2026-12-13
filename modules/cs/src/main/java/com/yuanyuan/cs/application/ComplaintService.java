@@ -194,14 +194,42 @@ class ComplaintService {
         String requestId = CsSupport.require(cmd.requestId(), "requestId", 64);
         CaseRow c = cases.require(cmd.caseNo());
         ComplaintRow p = requireComplaint(c);
+        if (replayed(c, p, requestId)) {
+            return;
+        }
+        RuleInput in = validateRule(c, cmd);
+        String reason = in.reason();
+        List<Long> takedowns = in.takedowns();
+        boolean penalty = in.penalty();
+        Instant now = cases.now();
+        List<Disposition> dispositions = executeDispositions(c, cmd, in, now);
+        recordRuling(p, cmd, reason, dispositions, requestId, now);
+        announceRuling(c, cmd, reason, dispositions, penalty, now);
+        ResolutionCode code = ComplaintRules.resolution(cmd.ruling(), cmd.compensation() != null, !takedowns.isEmpty());
+        // 赔付建单与下架不改工单行，重读以拿到最新 version
+        CaseRow fresh = cases.require(c.caseNo);
+        cases.resolveVia(
+                fresh, code, reason.length() > 500 ? reason.substring(0, 500) : reason, "AGENT", cmd.operatorId(), now);
+    }
+
+    /** 判定的已校验输入：理由、去重后的下架商品、是否附建议处罚。 */
+    private record RuleInput(String reason, List<Long> takedowns, boolean penalty) {}
+
+    /** 已判定的投诉：同一 requestId 视为幂等重放返回 true，否则报状态错误；未判定返回 false。 */
+    private static boolean replayed(CaseRow c, ComplaintRow p, String requestId) {
         if (p.ruling != null) {
             if (requestId.equals(p.rulingRequestId)) {
-                return; // 幂等重放
+                return true; // 幂等重放
             }
             throw new BizException(
                     CsError.CS_CASE_STATE,
                     MessageText.variant(CsError.CS_CASE_STATE, "actionNotAllowed", "RULE", c.status));
         }
+        return false;
+    }
+
+    /** 校验工单状态、判定结果、理由与处置组合。 */
+    private static RuleInput validateRule(CaseRow c, RuleComplaintCommand cmd) {
         ComplaintRules.requireRule(CaseStatus.valueOf(c.status), false);
         if (cmd.ruling() == null) {
             throw CsSupport.invalid(
@@ -221,7 +249,14 @@ class ComplaintService {
         if (bad != null) {
             throw CsSupport.invalid("dispositions", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, bad));
         }
-        Instant now = cases.now();
+        return new RuleInput(reason, takedowns, penalty);
+    }
+
+    /** 依次执行附带的处置：赔付建单、下架（全部失败报错，部分失败记内部备注）、建议处罚；返回处置清单。 */
+    private List<Disposition> executeDispositions(CaseRow c, RuleComplaintCommand cmd, RuleInput in, Instant now) {
+        String reason = in.reason();
+        List<Long> takedowns = in.takedowns();
+        boolean penalty = in.penalty();
         List<Disposition> dispositions = new ArrayList<>();
         if (cmd.compensation() != null) {
             dispositions.add(
@@ -256,6 +291,17 @@ class ComplaintService {
                     DispositionType.PENALTY_SUGGESTED.name(),
                     cmd.suggestedPenalty().toPlainString()));
         }
+        return dispositions;
+    }
+
+    /** 记判定与处置结果（条件更新，影响 0 行报 COMMON_CONFLICT）。 */
+    private void recordRuling(
+            ComplaintRow p,
+            RuleComplaintCommand cmd,
+            String reason,
+            List<Disposition> dispositions,
+            String requestId,
+            Instant now) {
         p.ruling = cmd.ruling().name();
         p.rulingReason = reason;
         p.dispositions = JSON.writeValueAsString(dispositions.stream()
@@ -268,6 +314,16 @@ class ComplaintService {
         if (complaints.rule(p) == 0) {
             throw new BizException(CommonError.COMMON_CONFLICT);
         }
+    }
+
+    /** 时间线写买家可见的判定说明，并发 ComplaintRuled。 */
+    private void announceRuling(
+            CaseRow c,
+            RuleComplaintCommand cmd,
+            String reason,
+            List<Disposition> dispositions,
+            boolean penalty,
+            Instant now) {
         cases.timeline(
                 c.caseNo,
                 null,
@@ -292,11 +348,6 @@ class ComplaintService {
                 List.copyOf(dispositions),
                 penalty ? cmd.suggestedPenalty() : null,
                 c.bizCode));
-        ResolutionCode code = ComplaintRules.resolution(cmd.ruling(), cmd.compensation() != null, !takedowns.isEmpty());
-        // 赔付建单与下架不改工单行，重读以拿到最新 version
-        CaseRow fresh = cases.require(c.caseNo);
-        cases.resolveVia(
-                fresh, code, reason.length() > 500 ? reason.substring(0, 500) : reason, "AGENT", cmd.operatorId(), now);
     }
 
     /** 赔付参数由服务端补齐：来源 COMPLAINT_RULING、来源单号与工单号取工单、买家取工单请求方；出资方缺省平台。 */
