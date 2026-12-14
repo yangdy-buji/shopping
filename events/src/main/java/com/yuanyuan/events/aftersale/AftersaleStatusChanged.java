@@ -43,42 +43,4 @@ public record AftersaleStatusChanged(
         bizCode = bizCode == null ? "" : bizCode;
         releasedItemIds = releasedItemIds == null ? List.of() : List.copyOf(releasedItemIds);
     }
-
-    /** cn-#69 之前的签名：没有移除的行。 */
-    public AftersaleStatusChanged(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String aftersaleNo,
-            String orderNo,
-            long userId,
-            long sellerId,
-            String type,
-            String from,
-            String to,
-            List<Long> itemIds,
-            Instant nodeDeadlineAt,
-            String returnMethod,
-            String inspectResult,
-            String systemTrigger,
-            String bizCode) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                aftersaleNo,
-                orderNo,
-                userId,
-                sellerId,
-                type,
-                from,
-                to,
-                itemIds,
-                nodeDeadlineAt,
-                returnMethod,
-                inspectResult,
-                systemTrigger,
-                bizCode,
-                List.of());
-    }
 }
