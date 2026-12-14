@@ -8,6 +8,8 @@ import { useSiteParams } from "@/components/site/site-params";
 import { MoneyText } from "./parts";
 import { useTranslations, useLocale } from "next-intl";
 import { formatDate } from "@/lib/format";
+import { formatReceiver } from "@/lib/address";
+import { paymentBriefText } from "@/lib/payment-methods";
 
 /**
  * 收据（买家端 #11 “下载收据”；iteration-4 #335）：付款后按订单快照即时生成，可打印（浏览器“另存为 PDF”）。
@@ -17,6 +19,7 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
   const locale = useLocale();
   const { taxInclusive } = useSiteParams();
   const tr = useTranslations("trade.receiptView");
+  const tpm = useTranslations("lib.paymentMethods");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -46,13 +49,13 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
         <div><dt className="text-ink-muted">{tr("orderPlaced")}</dt><dd>{date(receipt.orderedAt, locale)}</dd></div>
         <div><dt className="text-ink-muted">{tr("paid")}</dt><dd>{date(receipt.paidAt, locale)}</dd></div>
         {receipt.paymentMethodBrief && (
-          <div><dt className="text-ink-muted">{tr("paymentMethod")}</dt><dd>{receipt.paymentMethodBrief}</dd></div>
+          <div><dt className="text-ink-muted">{tr("paymentMethod")}</dt><dd>{paymentBriefText(receipt.paymentMethodBrief, tpm)}</dd></div>
         )}
         {receipt.shipTo && (
           <div>
             <dt className="text-ink-muted">{tr("shipTo")}</dt>
             <dd>
-              {receipt.shipTo.name}, {receipt.shipTo.city}, {receipt.shipTo.state} {receipt.shipTo.zip}
+              {formatReceiver(receipt.shipTo, false)}
             </dd>
           </div>
         )}

@@ -103,6 +103,10 @@ class AftersaleEligibility {
             collectGifts(ctx, it, line, gifts);
         }
         Instant deadline = deadline(timing, policy, returnDeadline, cfg, now);
+        boolean noReasonOpen = returnDeadline != null && !policy.nonReturnable() && !now.isAfter(returnDeadline);
+        String deadlineKind = deadline == null
+                ? null
+                : noReasonOpen ? EligibilityView.DEADLINE_RETURN : EligibilityView.DEADLINE_QUALITY;
         return new EligibilityView(
                 types,
                 options,
@@ -117,7 +121,8 @@ class AftersaleEligibility {
                 gifts,
                 List.of(),
                 null,
-                notAllowed == null ? refundByQuantity(line) : List.of());
+                notAllowed == null ? refundByQuantity(line) : List.of(),
+                deadlineKind);
     }
 
     /** 实物行不可申请的原因（附带行、已退完、已有进行中的申请、窗口已过）；可申请时为 null。 */

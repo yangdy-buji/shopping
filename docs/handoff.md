@@ -10,6 +10,37 @@
 
 > 仓库现在是 **yangdy-buji/shopping**（remote `github`）：2026-11-10 迁到 voyageseekllc/shopping，2026-11-24 迁回，voyageseekllc/shopping 已无法访问。PR 编号：yangdy-buji 的 #1–#142 写“旧 #135”；voyageseekllc 的 #1–#160 写“新 #1”或不加前缀，合并记录在 git 历史里；#161 起是 yangdy-buji 的 PR。yangdy-buji 的 #143 是改到新仓库重提的关闭 PR、#144–#160 是 Dependabot 的，不要与 voyageseekllc 的同号 PR 混淆。
 
+## 需要你本人做的事（总清单，2026-12-14 起统一看这里）
+
+用户 2026-12-14 决定：所有要你本人操作或决定的事都记在本文件，统一在这里处理。本节是总清单，按急迫程度排；细节已在下文的，只写“见 …”，不重复。新增的用户待办先加到本节。
+
+**近期（本周）**
+
+1. **对公账户**：12-15 去开户（中国实体；微信支付 / 支付宝直连商户号的结算账户，见“请用户确认”B3）。
+2. **阿里云 ACR 凭证**：登录密码 12-14 已验证可用，凭证库（Roo）里的记录待你更新；该密码在聊天里以明文出现过，建议之后更换，换后同步凭证库。
+3. **冻结前（12-18）要定**：冻结后 M1–M6 的范围（见一节“staging 观察项”）。
+
+**中国站上线前**
+
+4. **公众号 JSAPI 支付的三项后台配置**（JSAPI 支付见 PR #491）：
+   - 在微信商户平台把已认证的服务号与商户号绑定；
+   - 商户平台“JSAPI 支付授权目录”加 `https://vsshop.cn/checkout/` 与 `https://vsshop.cn/pay/`；
+   - 公众号后台把“网页授权域名”设为买家站域名。
+5. **小程序（uxapp）登录页**：改成只保留微信一键登录，手机号只在绑定那一步用（2026-12-14 决定：小程序一律微信登录，否则拿不到 openid 无法付款；后端不用改）。
+6. **中国各渠道账号与凭证**：阿里云短信、微信登录、微信支付、支付宝、快递鸟、小程序发货信息、诺诺电子发票，见“用户待办”第 3、9–13、15 条；中国实体、ICP 备案、运营主体信息见“用户待办”第 3 条与“中国站政策页、帮助中心与运营主体”。
+7. **待讨论（我先给建议，你定）**：①中国站现在沿用美国站的仓库时区与运费模板种子数据，要换成中国站自己的（仓库时区 Asia/Shanghai、按省份的运费模板）；②财务报表还没有增值税口径（现有销售税报表按美国州税），中国站要补价内税、销项税额的报表口径。
+
+**外部账号与凭证（美国站与通用）**
+
+8. Stripe 正式账号与 live key、EasyPost 正式账号、SES：见三节 P0“生产目标与 live 密钥”与“用户待办”第 5 条。
+9. CJ 沙箱账号、Ayrshare / Zernio、PostHog、YouTube Data API key、Claude API key 与预算：见一节“待账号到位后复演”与三节对应行。
+
+**律师、会计、采购**
+
+10. **律师审阅**：美国站约 30 条（清单 `docs/legal/review-checklist.md`，三节 P0“律师审阅”与“配送政策第 2 版律师审阅”）；中国站政策页（见“中国站政策页、帮助中心与运营主体”第 2 条）。
+11. **会计**：中国站税率表与各类目税收分类编码、运费税码 `invoice.freight-tax-code`（见“用户待办”第 14、15 条）；美国站已登记州 `tax.registered-states`（三节 P1“财务”，上线前必填）。
+12. **采购**：品牌 .com 主域名（“用户待办”第 2 条）、生产服务器（三节 P0“生产目标与 live 密钥”）、3PL 签约（“请用户确认”A4、“用户待办”第 6 条）。
+
 ## D1–D3 方案的待确认事项与用户待办（2026-11-29）
 
 方案文档在 Roo 文档库 shopping 空间：D1 北美一体化 v2.1、D2 中美双站点 v1.2、D3 移动多端 v2.0、D4 uxapp 接口对照表。本地副本在 `~/.cache/shop-plans/`。三份方案顶部是同一份统一执行顺序。
@@ -20,7 +51,7 @@
 
 正文在 `app/src/main/resources/site-init/cn/`（政策页 5 个：退货退款、配送、隐私、用户协议、知识产权投诉规则；帮助页 8 个，含新增“电子发票”），由 Agent 起草，site-init 每次部署发布到 CMS。上线前要做：
 
-1. **运营主体**：主体注册下来后，在中国站部署环境里填 `SITE_LEGAL_ENTITY_NAME`、`SITE_LEGAL_CONTACT_EMAIL`、`SITE_LEGAL_ADDRESS`，然后重跑 site-init。没填时页面用站点字标代替主体名，会出现“本站的运营者和个人信息处理者是 vsshop.cn”这类句子；联系邮箱显示为“联系客服”链接。
+1. **运营主体、营业执照、备案号、客服**（cn-#62）：信息都填在站点信息配置文件里（staging `deploy/env/cn-staging.site.env`，生产模板 `deploy/env/cn-prod.site.env`，“站点信息”一节已留好空位），填好后重跑 site-init 即生效，办法见 `docs/runbook/cn-site-info.md`。要填：主体全称、联系邮箱、通信地址、营业执照统一社会信用代码与公示链接（页脚公示，《电子商务法》第 15 条）、ICP 备案号（用户说下周内完成备案）、公安备案号、客服电话与时间。没填时页面用站点字标代替主体名，会出现“本站的运营者和个人信息处理者是 vsshop.cn”这类句子；联系邮箱显示为“联系客服”链接；页脚不显示执照与备案。
 2. **法务审阅**，重点条款：
    - 合同成立时点：写的是“付款成功后成立”，《电子商务法》第 49 条的默认规则是提交订单即成立。
    - 价格明显错误：写的是发货前协商，不接受就取消并全额退款。
@@ -28,15 +59,15 @@
    - 加粗的免责条款（不可抗力、第三方原因、间接损失）：是否满足《民法典》第 496 条的提示说明义务。
    - 知识产权：不侵权声明转送后十五日的规则，以及恶意投诉的赔偿表述。自营模式下这套投诉流程的适用范围是否合适。
    - 隐私政策里的保存期限（交易信息不少于三年、税务凭证），以及“一般十五个工作日答复”的依据。
-   - 不满十四周岁需监护人同意：现在没有年龄识别和同意记录流程。
-   - 不完好商品的认定（电子产品已激活、贴身包装已拆开）：对照《网络购买商品七日无理由退货暂行办法》第 8 条。赠品缺失怎么处理、揽收后先行退款，中国站都尚未实现。
+   - 不满十四周岁：已改为“本站不面向不满十四周岁的儿童”，注册（手机号、微信、小程序）须勾选协议并确认年满十四周岁，同意记时间、版本与客户端；监护人反映的由后台“代买家提交删除”走删除流程（cn-#63）。政策正文改动时须同步改 `shop.legal.privacy-version` 与 `site.legal.terms-version`（application-cn.yml）。
+   - 不完好商品的认定（电子产品已激活、贴身包装已拆开）：对照《网络购买商品七日无理由退货暂行办法》第 8 条。赠品处理与揽收后先行退款已按实际规则实现并改写政策（cn-#64）。
    - 质量问题退换没有写具体期限（“三包”措辞）。
    - 如果前台展示划线价，协议里缺划线价或参考价说明（明码标价规定）。
-3. **工程核实隐私政策里的声明是否属实**：
-   - 敏感数据加密存储。
-   - 员工访问个人信息需审批、留痕。
-   - 目前不做个性化推荐或定向推送：弃购邮件开关缺省关闭，打开前要改隐私政策。
-   - 关闭分析类 Cookie 后不保留浏览记录。
+3. **隐私政策工程声明（cn-#65 已核实并改写）**：
+   - “敏感数据加密存储”原本不属实（手机号、地址、发票抬头在库里是明文），已改为“数据库和备份存放在启用了存储加密的云服务上”。**上线前置**：中国站生产库与备份须开启云盘 / 数据库存储加密（阿里云 RDS 云盘加密或 TDE），否则这句仍不属实。字段级加密约 2–3 周工作量，未做。
+   - “访问个人信息需要审批”原本不属实（没有审批流程），已改为“后台默认脱敏，只有工作需要的岗位（如发货、上门安装）才能看到完整收货信息；查看订单收货人、投诉联系人等完整信息需要相应权限并留下记录”。订单详情查看未脱敏收货人已记审计 `trade:order:pii:view`（中国站）；客服查看游客 / 投诉联系人本来要填理由并记审计；发票抬头掩码；发货、上门服务、代发页面为履约必需的明文、不留痕。“安全和保密培训”是组织措施，须运营主体自己落实。
+   - 不做个性化推荐或定向推送：属实（没有基于浏览的推荐）；弃购邮件中国站 site-init 每次部署写关。
+   - 浏览记录：网页端关闭分析类 Cookie 时会清除并不再记录，属实；已补“可以随时清空浏览记录”。小程序没有 Cookie 设置入口，浏览记录照常记录，小程序须提供清空入口（接口 `DELETE /api/buyer/v1/account/recent-views` 已有）。
 4. **运营确认**：配送范围只到中国大陆（港澳台与海外暂不支持）。
 5. **改正文的方式**：改仓库里的文件，下次部署自动发布。也可以在后台直接发布，后台版本会保留到仓库文件再次改动为止。
 
@@ -114,7 +145,7 @@
 11. **中国站支付宝（C3-2 已实现，2026-12-03）**：支付宝开放平台应用（签约电脑 / 手机网站支付，公钥模式 RSA2）的 AppID、应用私钥、支付宝公钥、卖家 ID（放 secrets，见 `docs/runbook/cn-alipay.md`）；设计验收要先在支付宝**沙箱**跑通 授权 → 支付 → 通知 → 部分 / 全额退款 → 次日对账，需要你的开放平台账号开沙箱应用。之后同微信支付在中国站 staging 做真实小额验证。
 12. **中国站快递鸟（C3-3a 已实现，2026-12-03）**：快递鸟账号（用户 ID、ApiKey，开通电子面单与轨迹推送）；顺丰月结卡号，备用中通 / 圆通的电子面单客户号与密码（网点开通、充值单号）；放 secrets，见 `docs/runbook/cn-kdniao.md`。推送地址在快递鸟后台填写。
 13. **中国站小程序发货信息（C3-3d 已实现，2026-12-03）**：在小程序后台开通“发货信息管理服务”；用 get_delivery_list 核对快递公司编码后填 `WECHATPAY_EXPRESS_CODES`（如 `SF=SF,ZTO=ZTO`）；小程序 AppSecret 与登录用的不同时另配 `WECHATPAY_MP_APP_SECRET_REF`。见 `docs/runbook/cn-wechatpay.md`。
-14. **中国站价内含税（C3-4a 已实现，2026-12-03，上线阻塞）**：请会计确认纳税人类型（一般纳税人 / 小规模），定各类目的 19 位税收分类编码与税率、运费税率（混合销售时可能随货物税率）；在类目上填税码、在后台运行参数 `tax.cn-inclusive.rates` 填税率表（空表时中国站商品不能上架与结算）。见 `docs/runbook/cn-tax-invoice.md`。
+14. **中国站价内含税（C3-4a 已实现，2026-12-03，上线阻塞）**：用户 2026-12-12 确认是**小规模纳税人**（cn-#62）：按财政部 税务总局公告 2026 年第 10 号，2027-12-31 前依 3% 减按 1%，税率表各编码与 `SHIPPING` 都填 `0.01`；**2028-01-01 起若无延续公告，改回 `0.03`**。还要会计给出各类目的 19 位税收分类编码、运费编码 `invoice.freight-tax-code`，并确认起征点（月 10 万 / 季 30 万）以下是否开免税发票。在类目上填税码、在后台运行参数 `tax.cn-inclusive.rates` 填税率表（空表时中国站商品不能上架与结算）。见 `docs/runbook/cn-tax-invoice.md`。
 15. **中国站电子发票（C3-4b 渠道与诺诺包、C3-4c 开票流程已实现，2026-12-03）**：注册诺诺开放平台自用型应用（appKey / appSecret 放 secrets）、销方税号授权给诺诺、定开票员；给我沙箱 appKey / appSecret 联调开票与查询；请会计给出运费的税收分类编码（后台运行参数 `invoice.freight-tax-code`，没配时含运费的子单开票失败待重试）。诺诺不支持自动红冲，退款后由运营在诺诺后台红冲再回填（runbook“开票处理”）；cn-#39 请复核。见 `docs/runbook/cn-tax-invoice.md`。
 16. **中国站售后金额阈值（C4-1a，2026-12-03）**：售后金额阈值（运行参数 `aftersale.returnless-threshold` 免退货仅退款、`aftersale.fast-refund-max` 极速退款、`aftersale.inr-auto-max` 未收到货自动退款、`aftersale.return-label-fee-estimate` 退货面单费估算）的缺省数值按美元定，中国站上线前请运营按人民币重设；七天无理由与签收后 10 天自动确认已由 site-init 写好（`SITE_RETURN_WINDOW_DAYS`、`SITE_AUTO_CONFIRM_AFTER_DELIVERED` 可覆盖）。
 
@@ -147,7 +178,7 @@
 - **步 1（商品与发布）完成**：PR #165–#169、#173–#179；staging 与预览站验收通过，后台页面在 dev `e79a0f61` 复验通过，记录 [`docs/demos/b2b-step1/README.md`](demos/b2b-step1/README.md)。dev 的开关 `b2b.site-publish` 关着（dev 没配 R2）；staging 打开。
 - **步 2–4（询盘与商机、人工聊天、AI 接待）完成**：PR #182（共用代码）、#184（步 2）、#185（步 3）、#186（步 4）、#187（采购商页、按 IP 的 AI 上限、终审收尾）。dev `5e0729fa` 上最后一轮演示：步 2 16 / 16、步 3 20 / 20、步 4 20 通过 + 1 项跳过（复核拦下在 mock 下触发不了，由自动化用例覆盖）、采购商 12 / 12，浏览器走查 4 种组合 + 后台 0 问题，记录 `docs/demos/b2b-step2|3|4/`。站点分支 `b2b`（预览站已更新，未接后端时自动退回邮件流程）；站点 `master` 未动。开关 `b2b.inquiry`、`b2b.account`、`chat.enabled`、`chat.ai`、`chat.translate` 在 dev、staging 都关着。真实模型评测（`5e0729fa`，用户同意花费，三次约 $0.55）**达标**：回答 55 / 55、复核漏判 0 / 103、误判 1 / 36、总结 12 / 12、翻译 13 / 13，首次未达标的经过见 `docs/demos/b2b-step4/eval.md`。staging 已部署 `5e0729fa`（迁移到 `V202612229509`，启动后 ERROR 0，B2B 与聊天开关全关，`/api/b2b` 未接通）。
 - **没有验证的**：真实模型走 dev / staging 部署环境（只在评测进程里跑过）；预览站 → Function → staging 后端整条链路（要 Tunnel、Pages 预览变量，办法见 `docs/runbook/b2b-api.md`，用本机 `wrangler pages dev` + dev 后端代替验过）；真实发信（SPF / DKIM）；真实 Turnstile 的后端校验（站点侧用公开测试 key 验过）；`deploy-prod.sh --profile b2b` 真实部署；Safari / Firefox / iOS 真机；Word / Excel 原生附件。
-- **步 2–4 请用户确认**：2026-11-26 已按主流做法逐项定稿（b2b-#41）；剩下 `chat.ai` 开启等用户（2026-12-12 已决定，见上方 A6：随 B2B 正式上线打开，先只建议、人工确认两周），#15 起订量与定制说明上站、#19 下架自动 301 与后台跳转管理已做（b2b-#42；站点改动只推了预览分支 b2b，推 master 前问用户；商品编辑页两处“不显示在站点”说明待改，见 #42）。
+- **步 2–4 请用户确认**：2026-11-26 已按主流做法逐项定稿（b2b-#41）；剩下 `chat.ai` 开启等用户（2026-12-12 已决定，见上方 A6：随 B2B 正式上线打开，先只建议、人工确认两周），#15 起订量与定制说明上站、#19 下架自动 301 与后台跳转管理已做（b2b-#42；站点改动只推了预览分支 b2b，推 master 前问用户；商品编辑页“定制服务”“起订量”两处说明已改为“填了就显示在站点商品页，空着不显示”（`c40ee11c4`），用户 2026-12-14 确认按此）。
 - **步 2–4 需要用户提供**：业务员与主管账号（没有主管时新询盘通知走运营邮箱）、营业时间与时区、发信服务与域名验证、Turnstile 站点、Cloudflare Tunnel 与 Pages 变量、知识库文章审核发布（现在 0 篇已发布，AI 只有商品目录可答）、`chat.ai.blocked-terms` 里的供应商名称。
 - **2026-11-26 跟进**（PR #190）：业务员 Stella（cmo@voyageseekllc.com，B2B 业务员）已在 dev 与 staging 建号，聊天营业时间美东周一至周五 9:00–17:00；初始口令在本机 `~/.config/yuanyuan/stella-{dev,staging}.txt`（0600），首次登录改口令并绑定 TOTP。知识库新增 10 篇（`scripts/b2b/kb_articles.json`、`kb_seed.py`，来源对照 `docs/b2b/kb-sources.md`），dev 已发布全部 19 篇；staging 只有原 9 篇。B2B 发信可选经 xs 的 `EmailNotificationPort`（b2b-#40，Pandora Starter + Nacos，runbook `b2b-api.md` 第 8 节）：dev 实测 RPC 打通，xs 返回 `DOMAIN_NOT_CONFIGURED`——**xs 服务端还没配 voyageseekllc.com 的 Resend 密钥（`RESEND_VOYAGESEEKLLC_KEY`）**，配好前真实邮件发不出；dev 已切回 Mailpit。SAR 已升级（2026-11-26，atlas-mw 分支 `fix/sar-dependency-cves` 8294439：netty 4.1.137、jackson 2.21.7、guava 33.7.2、httpcore5 5.4.3；trivy HIGH+ 42 → 1，剩 nacos-client 3.2.4 内部 shaded 的 guava 33.5.0-android，nacos 3.3.0 也未升级，等上游），本机与 vs 的 `~/.pandora/mw.sar` 已换（旧版备份 `mw.sar.bak.20261126030852`），清单 `deploy/pandora/manifest.sha256` 已更新；**atlas-mw 分支合入 master 待用户**（自动权限不允许我推 master）。xs 实例在 m2 上、用自己的 SAR，同样需要换新 SAR 后重启。生产共用这个 xs 实例（用户 2026-11-26 确认）。Nacos 口令在本地测试中出现过（对话记录与 `~/logs/nacos`、`~/logs/mw`、`~/nacos` 调试残留），建议更换并删除这些目录。
 - **2026-11-26 预发验收**（用户：先在预发跑通全部场景再考虑线上）：staging 经 Cloudflare Tunnel `b2b-api-staging.vsmall.cc` 接到预览站，B2B 步 2–4、采购商、站点发布、浏览器走查（人工与 AI）、后端断开与零售合成流量全部通过，记录 `docs/uat/staging-acceptance-2026-11-26.md`；修了中文 AI 回答误判（#196）。staging 现在开着 `agent.ai`、`chat.ai`、`chat.enabled`、`b2b.inquiry`、`b2b.account`，用真实 Claude API 与 Turnstile 测试 key。官网暂不切到 staging（用户选择），仍是旧站。
@@ -181,12 +212,13 @@
 
 不计入：波次 0 准备（P1–P4 已完成，P5 是你的外部确认，见三节）、门禁改进 GATE3（已完成，PR #121）、GATE4（已完成，PR #152）、补充卡 S3c（已完成，PR #123，只在 wave4）。**不在本期范围**：AI2、AI3（上线后运行满 30 天起，需要真实运行数据）；Z1–Z3（二期设计，只出设计不编码）。
 
+**12/8 评估点（2026-12-14 补记结论）**：不需要逐卡判定。wave5 各卡（M1–M5、MC）在 11-21～11-22 已全部合并，早于 12/8 评估点与 12/11 合并截止，没有推迟或整项退回旧实现的卡；支付按接入包上线（MC 已删旧实现）。
+
 **剩余任务**
 
 | 任务 | 状态 | 卡在什么 | 谁来推进 |
 | --- | --- | --- | --- |
-| M5 staging 运行一周 | 待开始 | 随 12/11 前后的 staging 部署；每天按一节「staging 观察项」记录（MC 后只有接入包一条路径，第 ⑧ 项切换演练取消） | 总控 |
-| 12/8 评估点 | 待做 | wave5「时间：12/8 评估点与 12/11 合并截止」：逐卡判定，结论写在本节 | 总控 |
+| M5 staging 运行一周 | 进行中（12/11–12/17） | staging `f6dda686`（12-11 部署）；每天按一节「staging 观察项」记录（MC 后只有接入包一条路径，第 ⑧ 项切换演练取消）。12-14 第一次记录见该节 | 总控 |
 
 ## 一、平台 SPI 剩余事项（按类）
 
@@ -201,7 +233,7 @@
 - **YouTube Data API key**：Google Cloud 建项目、开 YouTube Data API v3、建 API key，写进 secrets 文件 `SHOP_SECRET_<环境>_YOUTUBE_API_KEY` 并设 `YOUTUBE_BASE_URL` 为官方地址，dev 跑一次采集核对配额与数据（每日采集 verify 约 1,010 单位 / 天）（归档：X1）。
 - **PostHog 项目**：按 `docs/runbook/posthog.md`「复演」（归档：K2；配置见二节）。
 - **Ayrshare / Zernio 账号**（归档：G3）：
-  - **对模拟服务通过，待 Ayrshare / Zernio 账号到位后复演**：①开通 Ayrshare Premium 与 Zernio，secrets 文件放 `SHOP_SECRET_<环境>_PUBLISH_AYRSHARE_API_KEY`、`SHOP_SECRET_<环境>_PUBLISH_ZERNIO_API_KEY`，把 `AYRSHARE_BASE_URL` / `AYRSHARE_CONNECT_URL` / `ZERNIO_BASE_URL` **显式设成官方地址**（不能留空：compose 用 `${VAR:-默认}`，变量为空时回落到 mock 地址；compose.yaml 第 158 行注释同样有误，待下次改 compose 时一并更正）、`*_API_KEY_REF=secret:<环境>/publish/<服务>/api-key`、`ZERNIO_PROFILE_ID`；②Pinterest、Instagram、Facebook、TikTok 测试账号在两家各连接一次，后台「同步授权状态」；③在 dev 各发一条，核对回执、链接与次日指标；④**先核对**（模拟服务按假设实现）：Ayrshare 重复 idempotencyKey 的返回码与 `/history` 是否带回 notes（包的先查后发依赖它）、`tikTokOptions` 草稿字段、Premium 档 `/user` 能否列账号；Zernio Pinterest 的 board 选择与 `platformSpecificData` 链接字段；⑤上线前两周主备对比试用（同一批帖子分别经两家发，比较成功率、TikTok 是否直接公开、图片比例处理、状态与指标），再定主备顺序（`application.yml` 的 `publish.providers` 顺序）。
+  - **对模拟服务通过，待 Ayrshare / Zernio 账号到位后复演**：①开通 Ayrshare Premium 与 Zernio，secrets 文件放 `SHOP_SECRET_<环境>_PUBLISH_AYRSHARE_API_KEY`、`SHOP_SECRET_<环境>_PUBLISH_ZERNIO_API_KEY`，把 `AYRSHARE_BASE_URL` / `AYRSHARE_CONNECT_URL` / `ZERNIO_BASE_URL` **显式设成官方地址**（不能留空：compose 用 `${VAR:-默认}`，变量为空时回落到 mock 地址；官方地址见 compose.yaml 注释）、`*_API_KEY_REF=secret:<环境>/publish/<服务>/api-key`、`ZERNIO_PROFILE_ID`；②Pinterest、Instagram、Facebook、TikTok 测试账号在两家各连接一次，后台「同步授权状态」；③在 dev 各发一条，核对回执、链接与次日指标；④**先核对**（模拟服务按假设实现）：Ayrshare 重复 idempotencyKey 的返回码与 `/history` 是否带回 notes（包的先查后发依赖它）、`tikTokOptions` 草稿字段、Premium 档 `/user` 能否列账号；Zernio Pinterest 的 board 选择与 `platformSpecificData` 链接字段；⑤上线前两周主备对比试用（同一批帖子分别经两家发，比较成功率、TikTok 是否直接公开、图片比例处理、状态与指标），再定主备顺序（`application.yml` 的 `publish.providers` 顺序）。
 - **CJ 沙箱账号**（归档：S5；runbook `docs/runbook/cj-sandbox.md`）：
   - **待 CJ 沙箱账号到位后复演（用户待办）**：开通 CJ 沙箱账号 1 个（dev）、预发与生产各 1 个正式账号（每个 webhook 主题只能登记一个回调，预发账号每月需一笔小额交易防 `1600014` 停用）；复演步骤见 runbook，顺带实测 DISPUTE status 写法、ORDER 报文的 orderStatus 与订单 id 变化时是否带原 id、LOGISTIC 换运单号时是否带旧号、重复单号 `1603003` 的回显形态、`order/list` 能否按 orderNumber 查、缺货拦截的原因码。复演前只记「对 cj-mock 通过」。
   - 同时复演 X3 一键上架第 ③ 步之后（审核、绑定、设价、上架、买家站搜到）：dev 上 cj-mock 图片地址不可抓取，需 cj-mock 提供可抓取图片或用 CJ 沙箱（归档：X3、AGW）。
@@ -236,6 +268,17 @@
 - **M4 税**（同 wave5 M4 卡）：staging 的 `tax.stripe` 须打开；`shop_tax_fallback_total{stripe_enabled="true"}` 日计数不高于切换前、`tax_transaction` PENDING 超过 1 小时为 0、`shop_channel_breaker_state{channel="stripe-tax"}` 无打开、计价 p95 不高于切换前 + 50 毫秒。
 - **M2 客服工具**（同 wave5 M2 卡）：`open_webhook_inbox` 无新增验签失败（除演示脚本那一条）；`support_tool_call_log` 每日调用量与切换前持平、没有 FAILED。
 
+- **2026-12-14 第一次记录**（staging `f6dda686`，12-11 部署；Prometheus 取近 3 天、库里取 12-11 起；本机 vs 上查）：
+  - M5 ②：`PaymentProvider` 非成功调用 77 次，熔断 `stripe` / `paypal` / `stripe-tax` / `easypost*` 全程未打开。其中 **PayPal 72 次是缺陷**：worker 每小时的漏回调兜底拉 `/v1/notifications/webhooks-events?page_size=300`，PayPal 只接受不超过 100，每次 400，兜底从没成功过（修复见下一条 PR）；Stripe 5 次是合成流量造成的（见 ④）。
+  - M5 ③④：`payment_webhook_inbox` 4 条都是合成流量自签的 Stripe 事件；`refund_order` 12-11 起 4 张 FAILED（`CHANNEL_PAYMENT_STATE`，每张 130.00，冷静期取消）。原因是 **staging 合成流量自 12-06 起每天失败**：12-05 staging 改接真实 Stripe 沙盒与 EasyPost 测试模式后，`scripts/ops/synthetic-traffic.py` 仍按模拟服务自签 `payment_intent.succeeded`，订单被记为已付但沙盒里的付款意图并没有付款，退款必然失败，脚本在“退款关单”超时中止（GitHub Actions `staging-synthetic` 12-06 起连续失败）。脚本改造见下一条 PR。
+  - M5 ⑤：staging 的 `payment.reconcile`、`payment.reconcile.paypal` 都是关的，日对账没有跑（日志 skipped），这一项现在无法观察，见下方“请用户确认”。每日一致性巡检 12-10～12-13 都是零差异（连续 8 天），但合成流量中途失败，这个零差异只说明已有数据一致。
+  - M1：`notification_send_log` 32 条全部 SENT，`shop_messaging_send_total` 只有 sent。
+  - M4：`tax.stripe` 打开，`tax_transaction` 4 条全部 COMMITTED，`shop_tax_fallback_total` 无增量。
+  - M2：`support_tool_call_log`、`open_webhook_inbox` 12-11 起都是 0 条（staging 没有客服工具流量）。
+  - 其他：worker 3 天里 10 次 Passport 取令牌超时（`passport.yangdy.com/oauth2/token`，员工对账任务），下一轮自动重试，未见影响。
+  - 12-14 跟进：PayPal page_size 改 100（PR #482）；合成流量改走真实 Stripe 沙盒（test_helpers 确认令牌 + 真实 webhook）与 EasyPost 测试模式（等真实轨迹签收），合成仓与收货地址换成能过 EasyPost 地址校验的真实地址（PR #485）。手动对 staging 跑下单、退货、满减加券三个场景：付款、出库、签收、退货退款全部走真实沙盒通过。改造前试跑留下一张打单失败的子单 `S213244723307033805089`（地址校验不过），不影响其他数据。
+  - 12-14 用户同意后在 staging 打开 `payment.reconcile`、`payment.reconcile.paypal`（后台功能开关接口，记审计 system:config:update），从下一次日对账起可观察 M5 ⑤。
+
 ### 请用户确认（未决定；不回复就按当前实现）
 
 - **N3 日报**（#558、N3-1）：①收件人现按本地角色取持有 `agent:inbox`（或 `*`）的员工；**切换到 Passport 后本地角色表冻结**，须在 sys_config `agent.daily-digest.recipients` 填员工 id 名单；②生产是否打开日报 `agent.daily-digest`，以及 Claude key 到位后是否打开 AI 解读 `agent.daily-digest.ai`（归档：N3）。
@@ -263,7 +306,7 @@
   - 开关全部关回原值（`agent.gateway`、`agent.patrol`、`agent.triggers`、`agent.trigger.*` 为 0，`agent.ai` 原本是 1）。dev 收件箱留有 188 条巡检建议（只建议，可在「待我处理 → 巡检发现」忽略）。
 - **AI1 遗留**：对账页不显示 AI 差异说明（#583）；巡检「有流量没转化」「差评率异常」缺按商品数据（#586）；真实模型评测待 Claude API key（#569）；`supply.claim.submit` 已接入（2026-11-22，#915–#917，L1：AI 起草、金额取采购实付上限、证据由批准人补；供应商受理前可撤回，受理后不可回滚）；dev 核对（`51953b5`，#919）10 过 2 未过：未过一项是脚本断言位置，另一项是 cj-mock 状态只在内存、部署重启丢单导致批准提交时 CJ 报 NOT_FOUND，提交 → 撤销链路待 CJ 沙箱复演（集成测试已覆盖）；守护测试补齐第二、三批并修正供应链分诊的技能映射（#918）；**需要你决定**：AI1-2 客服回复是否标明 AI 生成（律师，确认前回复一律 L1、以批准人身份发出）、AI1-3 风控订单放行（本期没接，含取消建议）。开关全部默认关：`agent.triggers`、`agent.trigger.<技能>`、`agent.patrol`（另需 `agent.ai`、`agent.gateway`）。
 - **供应链**：S10 后台商品页不显示下架原因码（要改 OpenAPI 与前端）、「毛利低于底线也暂停」随 `pricing.adjust`；S6 已交接后不支持部分取消（#372）（直发退回发件人与退货成本冲回已由 S11 补上，platform-spi #921–#926）、K3 单笔毛利不含直发包裹（#903②，需改 analytics）；S5 对账只按一个供应商订单号查（#362）、令牌桶进程内（多副本各算，统一计量卡 R7，#365）、`supply_supplier_order.status` 可能是不在枚举里的 `REPLACED`（S9 读时不要直接 `valueOf`）；S3c 预询后、首次提交前改址不重新询价；S8 看板积压阈值为常量、连接健康统计按包与本实例、发品草稿由运营补全、停用绑定不立即清零虚拟仓；S2 契约金额只支持 USD（#315）；S1 report 账实核对没排除虚拟仓（#302，S7 注意）；A9 买家自寄无面单的存量退货包裹回填不到（按设计）（归档：各任务条目）。
-- **选品与引流**：X4 按商品的曝光、详情页访问、加购拿不到（#665）、X4 / X1 未接入 `PostPerformanceApi`（#673 ②）；X3 预览里改价试算的成本表在窄列里竖排显示；X2 合规规则集没有品牌 / IP 词类（以后加在 `CandidateScorer.brandWords`）；G1b 后台素材列表不显示转存状态与重复关系、FAILED 后不自动再试；G3 按篇计费的月度预算未做（等 R7），compose.yaml 第 158 行注释有误（变量为空时回落到 mock 地址），待下次改 compose 时更正；G4 ONE_TIME 批量码未做（归档：各任务条目）。
+- **选品与引流**：X4 按商品的曝光、详情页访问、加购拿不到（#665）、X4 / X1 未接入 `PostPerformanceApi`（#673 ②）；X3 预览里改价试算的成本表在窄列里竖排显示；X2 合规规则集没有品牌 / IP 词类（以后加在 `CandidateScorer.brandWords`）；G1b 后台素材列表不显示转存状态与重复关系、FAILED 后不自动再试；G3 按篇计费的月度预算未做（等 R7）；G4 ONE_TIME 批量码未做（归档：各任务条目）。
 - **运行时与门禁**：R6 / R1 的 #209 其余项（sys_config 配置源、配置留痕与回滚、「每个可下单身份能解析出支付与履约」的整体校验、按 SPI / 按身份停用与灰度）留后续（#279）；R6 近一小时统计是单实例的（#273）；B3 差异（#104：超时换线程后 ThreadLocal 不可见、并发上限只按业务包）；B5 基线文档里「删除 EagleEye / Diamond」未做（#107）；GATE3 pub/sub 不分库（缓存失效广播跨上下文送达，只多清一次本地缓存）（归档：R1、R6、泳道 B、GATE3）。
 
 ### 暂不处理（买生产服务器后一次做齐）
@@ -316,7 +359,7 @@
 
 | 优先级 | 事项 | 怎么做 / 解锁什么 |
 | --- | --- | --- |
-| P0 | **GitHub Actions** | 仓库现为 yangdy-buji/shopping。确认账号的托管分钟数与账单（见运维待办）后在 main 重跑 CI，首跑 e2e-nightly 与 Lighthouse。Dependabot 的升级 PR（含旧 #2 #5 #8 #9 #11）要重新评估。停摆期间一直用本地门禁替代 |
+| P0 | **GitHub Actions** | **已解决（2026-12-14）**：仓库改为公开，托管 runner 不限分钟，`ci` 在 PR 与 main 上自动跑并作为主门禁（`docs/runbook/local-gate.md` 第 4 节）。剩：Dependabot 的升级 PR 逐个评估 |
 | P0 | **Stripe 测试 key** | **已到位（2026-12-02）**：沙盒 “VOYAGESEEK LLC sandbox”（`acct_1UiJwb…`）的 key 在 `~/.config/yuanyuan/stripe-test.secrets` 并已写入 dev.secrets，Stripe Tax 已开通（CA / CO / NJ / TX 测试登记），转发服务 `com.yuanyuan.stripe-listen` 常驻；dev 已切到沙盒，自签 Stripe webhook 的演示脚本在 dev 上预期失败（先按 runbook §4 切回）。dev 卡付款已通（Payment Element 只收卡、关闭 Link，12-03；EasyPost 与 PayPal 验证都用沙盒卡下单）。剩余：真实复演、日对账、3DS 回归、PAYMENT_ACTION_REQUIRED 复跑、Stripe Tax 交易核对。步骤 `docs/runbook/stripe-test-mode.md` |
 | P0 | **生产目标与 live 密钥**（Stripe、EasyPost、SES） | 压测、数据初始化、生产冒烟都依赖它。建议首发单台 Docker 主机 + 托管 MySQL / Redis。`docs/runbook/prod-docker.md`、`data-init.md` |
 | P0 | **律师审阅**（含 DMCA 指定代理人登记） | 清单 `docs/legal/review-checklist.md`，事项见附录 A 与 D1。代理人须在美国版权局登记后才有避风港保护，登记后在后台 CMS 改政策页（政策页已进 CMS） |
@@ -363,7 +406,7 @@
 | **Docker 磁盘** | 2026-11-13 复核：Docker 数据盘 40GB 用 27GB（71%）；卷可回收只剩 116MB（原 6.5GB 匿名卷已不在），未用镜像约 9GB 可回收 | 门禁前保持在 85% 以下；需要时 `docker image prune` 清未用镜像（先确认不是 staging 回滚要用的版本） |
 | **web / worker 内存余量偏小** | `81ef18d` 验证期间 web 1.046GiB、worker 1012MiB，上限 1.125GiB；没有 OOM | 压测前用 NativeMemoryTracking 复核，必要时 dev / staging 上调到 1.5GiB |
 | **GitHub 迁移** | 2026-11-24 迁回 yangdy-buji/shopping，远端与 runner 都已切换 | voyageseekllc/shopping 用现账号访问返回 404（见三节 P2） |
-| **GitHub Actions 托管分钟数** | 私有仓库按分钟计费，nightly E2E 与 Lighthouse 用量较大 | 确认套餐额度；不够时 nightly 改为每周，或继续用本机自托管 runner |
+| **GitHub Actions 托管分钟数** | **已解决（2026-12-14）**：仓库公开后托管 runner 不限分钟 | — |
 
 ### 一期明确推后（有理由，不算遗漏）
 

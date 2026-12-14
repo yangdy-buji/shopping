@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTranslator } from "next-intl";
+import zhCN from "../../../messages/zh-CN.json";
 import { testT } from "@/test/i18n";
 import { credentialStatusText, refundPolicyText, validToText, voucherStatusText } from "@/lib/vouchers";
 import { CodeList, MyVouchers, OrderVirtualSection, VoucherDetailView } from "./vouchers";
@@ -93,7 +95,11 @@ describe("券详情", () => {
         body: {
           voucher,
           stores: [{ id: "1", name: "Oakland", address: "1 Main St, Oakland, CA 94607", timezone: "America/Los_Angeles" }],
-          redemptions: [{ redemptionNo: "RD1", storeName: "Oakland", uses: 1, redeemedAt: "2026-11-02T00:00:00Z" }],
+          redemptions: [
+            { redemptionNo: "RD1", storeName: "Oakland", uses: 1, redeemedAt: "2026-11-02T00:00:00Z" },
+            { redemptionNo: "RD2", uses: 2, redeemedAt: "2026-11-03T00:00:00Z" },
+            { redemptionNo: "RD3", storeName: "Berkeley", redeemedAt: "2026-11-04T00:00:00Z" },
+          ],
         },
       },
       {
@@ -108,7 +114,20 @@ describe("券详情", () => {
     expect(screen.getByText("12345678")).toBeTruthy();
     expect(screen.getByText(/Oakland — 1 Main St/)).toBeTruthy();
     expect(screen.getByText(/1 use at Oakland/)).toBeTruthy();
+    expect(screen.getByText(/2 uses at the store/)).toBeTruthy();
+    expect(screen.getByText(/0 uses at Berkeley/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Refund unused uses" }).getAttribute("href")).toBe("/orders/S1/return?item=11");
+  });
+});
+
+describe("核销记录文案", () => {
+  it("整句按语言出：英文按次数单复数，中文不拼英文复数后缀", () => {
+    const en = testT("vouchers.vouchers") as unknown as (k: string, v?: Record<string, unknown>) => string;
+    expect(en("usedAt", { uses: 1, store: "Oakland" })).toBe(" · 1 use at Oakland");
+    expect(en("usedAt", { uses: 2, store: "Oakland" })).toBe(" · 2 uses at Oakland");
+    const zh = createTranslator({ locale: "zh-CN", messages: zhCN, namespace: "vouchers.vouchers" });
+    expect(zh("usedAt", { uses: 2, store: "西湖店" })).toBe(" · 在西湖店使用 2 次");
+    expect(zh("storeFallback")).toBe("门店");
   });
 });
 

@@ -6641,6 +6641,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "deadlineKind": {
+            "type": "string"
+          },
           "estimatedLabelFee": {
             "$ref": "#/components/schemas/AfsMoney"
           },
@@ -7312,6 +7315,9 @@
       "BindPhoneRequest": {
         "type": "object",
         "properties": {
+          "agreementAccepted": {
+            "type": "boolean"
+          },
           "bindToken": {
             "type": "string"
           },
@@ -12122,6 +12128,12 @@
           "brandWordmark": {
             "type": "string"
           },
+          "businessLicenseCreditCode": {
+            "type": "string"
+          },
+          "businessLicenseUrl": {
+            "type": "string"
+          },
           "businessZone": {
             "type": "string"
           },
@@ -12786,6 +12798,9 @@
       "VerifyOtpRequest": {
         "type": "object",
         "properties": {
+          "agreementAccepted": {
+            "type": "boolean"
+          },
           "challengeId": {
             "type": "string",
             "minLength": 1

@@ -36,7 +36,7 @@
       "trustReturnsTitle": "{days} 天无理由退货",
       "trustReturnsSub": "不想要了？{days} 天内可退回",
       "trustSecureTitle": "安全结算",
-      "trustSecureSub": "支付信息加密传输，我们从不保存你的卡号",
+      "trustSecureSub": "付款在微信支付或支付宝内完成，我们不保存你的支付账户信息",
       "trustHelpTitle": "真人客服，用心帮忙",
       "trustHelpSub": "在帮助中心查找答案或联系我们",
       "shopByCategory": "按分类选购",
@@ -516,6 +516,7 @@
       "email": "邮箱",
       "continue": "获取验证码",
       "byContinuingYouAgreeTo": "继续即表示你同意<link>用户协议</link>，并已阅读<link2>隐私政策</link2>（含<link3>个人信息的收集与使用</link3>）。",
+      "agreeTermsAndAge": "我已阅读并同意<link>《用户协议》</link><link2>《隐私政策》</link2>，并确认已年满十四周岁。",
       "weSentA6Digit": "验证码已发送至 ",
       "itExpiresIn10Minutes": "，10 分钟内有效。",
       "verificationCode": "验证码",
@@ -687,7 +688,10 @@
       "submitFailed": "申请提交失败。",
       "eligibleUntilDate": "可申请至 <time>{date}</time>",
       "returnTheGift": "退回赠品",
-      "keepTheGift": "保留赠品"
+      "keepTheGift": "保留赠品",
+      "qualityEligibleUntilDate": "七天无理由退货期已过；商品有质量问题的，可申请至 <time>{date}</time>",
+      "giftKeptDeducted": "赠品：{title}——本次申请不用寄回赠品，将从退款中扣除赠品价值 <moneyText></moneyText>",
+      "giftKeptDeduction": "保留赠品扣款"
     },
     "returnsViews": {
       "returnsRefunds": "退货 / 退款",
@@ -1058,7 +1062,7 @@
       "storeCount": " · {count} 家门店",
       "shipping": "运费",
       "secureCheckout": "安全结算",
-      "secureCheckoutText": "支付信息全程加密，我们不会保存你的卡号",
+      "secureCheckoutText": "付款在微信支付或支付宝内完成，我们不保存你的支付账户信息",
       "returnDays": "{days} 天无理由退货"
     },
     "priceBlock": {
@@ -1347,6 +1351,8 @@
       "psbNo": "公安备案号",
       "serviceHotline": "客服电话 {phone}",
       "serviceHours": "服务时间 {hours}",
+      "businessLicense": "营业执照",
+      "creditCode": "统一社会信用代码 {code}",
       "account": "我的",
       "yourAccount": "我的账号",
       "savedItems": "我的收藏",
@@ -1619,7 +1625,16 @@
       "cancelYes": "确定取消",
       "keepOrder": "暂不取消",
       "notYet": "还没收到",
-      "autoConfirmAt": "{time} 将自动确认收货。"
+      "autoConfirmAt": "{time} 将自动确认收货。",
+      "timeline": {
+        "Ordered": "下单",
+        "Paid": "付款",
+        "Shipped": "发货",
+        "Delivered": "签收",
+        "Completed": "完成",
+        "CancellationRequested": "申请取消",
+        "Canceled": "已取消"
+      }
     },
     "parts": {
       "decreaseQuantity": "减少数量",
@@ -1633,7 +1648,7 @@
     "paymentResultView": {
       "thankYouYourOrderIs": "下单成功，谢谢！",
       "order": "订单 {parentOrderNo} · <moneyText></moneyText>",
-      "weveEmailedYourOrderConfirmation": "订单确认与收据已发送给你。",
+      "weveEmailedYourOrderConfirmation": "订单确认已发送到“我的消息”，收据可在订单详情查看。",
       "wereConfirmingYourPayment": "正在确认付款",
       "werePlacingYourOrder": "正在提交订单",
       "thisIsTakingLongerThan": "比平时慢一些，请过几分钟到“我的订单”查看。",
@@ -1709,7 +1724,7 @@
       "failed": "提交失败，请重试。"
     },
     "wechatPay": {
-      "note": "下单后用微信扫码付款。",
+      "note": "确认后用微信扫码付款。",
       "scanToPay": "微信扫码支付",
       "qrLabel": "微信支付二维码",
       "scanHint": "打开微信“扫一扫”，确认付款。付款成功后本页会自动更新。",
@@ -1717,7 +1732,7 @@
       "mobileHint": "在手机上可以截屏，在微信“扫一扫”里从相册选择这张图片付款；也可以改用支付宝。"
     },
     "alipay": {
-      "note": "下单后跳转到支付宝付款，付款完成后回到本站。",
+      "note": "确认后跳转到支付宝付款，付款完成后回到本站。",
       "openInBrowser": "微信里不能打开支付宝。请点右上角“···”，选择“在浏览器打开”后再付款。"
     },
     "invoices": {
@@ -1798,8 +1813,8 @@
       "validAt": "适用门店",
       "history": "使用记录",
       "notUsedYet": "还没有使用过。",
-      "use": " · 使用 {uses} 次",
-      "at": " 于 ",
+      "usedAt": " · 在{store}使用 {uses} 次",
+      "storeFallback": "门店",
       "reversed": "（已撤销）",
       "refundUnusedUses": "退未使用次数",
       "forYourSecurityWellEmail": "为了账号安全，查看卡密前我们会向你的邮箱发送验证码。",
@@ -2097,7 +2112,9 @@
       "card": "银行卡",
       "endingIn": "{brand}（尾号 {last4}）",
       "withWallet": "{label}（{wallet}）",
-      "expires": "有效期 {month}/{year}"
+      "expires": "有效期 {month}/{year}",
+      "wechatPay": "微信支付",
+      "alipay": "支付宝"
     },
     "trade": {
       "status": {

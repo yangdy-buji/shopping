@@ -133,5 +133,38 @@ class DemoImageTest(unittest.TestCase):
             self.assertEqual(len(puts), 1)
 
 
+class ChannelModeTest(unittest.TestCase):
+    """staging 接 Stripe 沙盒与 EasyPost 测试模式后按 secrets 判定渠道；只接受测试 key（2026-12-14，合成流量 12-06 起失败）。"""
+
+    def synthetic(self, tmp, text):
+        secrets = pathlib.Path(tmp) / "staging.secrets"
+        secrets.write_text(text)
+        args = type("A", (), {"project": "shop-staging", "secrets_file": str(secrets),
+                              "state_file": str(pathlib.Path(tmp) / "state.json")})()
+        with contextlib.redirect_stdout(io.StringIO()):
+            return st.Synthetic(args)
+
+    def test_mock_mode_when_base_urls_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self.synthetic(tmp, "STRIPE_BASE_URL=http://stripe-mock:12111\n")
+            self.assertFalse(s.real_stripe)
+            self.assertFalse(s.real_easypost)
+            self.assertTrue(s.confirmation_ref().startswith("ctoken_syn_"))
+
+    def test_real_mode_with_test_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self.synthetic(tmp, "STRIPE_BASE_URL=https://api.stripe.com/\nSTRIPE_API_KEY=sk_test_x\n"
+                                    "EASYPOST_BASE_URL=https://api.easypost.com\nEASYPOST_API_KEY=EZTKx\n")
+            self.assertTrue(s.real_stripe)
+            self.assertTrue(s.real_easypost)
+
+    def test_live_keys_are_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(st.SyntheticError):
+                self.synthetic(tmp, "STRIPE_BASE_URL=https://api.stripe.com\nSTRIPE_API_KEY=sk_live_x\n")
+            with self.assertRaises(st.SyntheticError):
+                self.synthetic(tmp, "EASYPOST_BASE_URL=https://api.easypost.com\nEASYPOST_API_KEY=EZAKx\n")
+
+
 if __name__ == "__main__":
     unittest.main()

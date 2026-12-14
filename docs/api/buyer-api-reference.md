@@ -73,6 +73,8 @@
 ```ts
 {
   brandWordmark?: string
+  businessLicenseCreditCode?: string
+  businessLicenseUrl?: string
   businessZone?: string
   challengeProvider?: string
   challengeSiteKey?: string
@@ -255,6 +257,7 @@
 
 ```ts
 {
+  agreementAccepted?: boolean
   challengeId: string
   challengeToken?: string
   code: string
@@ -495,6 +498,7 @@
 
 ```ts
 {
+  agreementAccepted?: boolean
   bindToken?: string
   challengeId?: string
   challengeToken?: string
@@ -3431,6 +3435,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
 {
   allowedTypes?: string[]
   deadline?: string（ISO-8601 时间）
+  deadlineKind?: string
   estimatedLabelFee?: {
     amount?: string
     currency?: string

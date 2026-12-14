@@ -8,6 +8,8 @@ import { AddressForm, EMPTY_ADDRESS } from "./address-form";
 import { AddressBook } from "./address-book";
 import { LoginForm } from "./login-form";
 import { RequireBuyer } from "./require-buyer";
+import { SiteParamsProvider } from "@/components/site/site-params";
+import { DEFAULT_SITE_PARAMS } from "@/lib/site";
 
 const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn() };
 let search = new URLSearchParams();
@@ -159,6 +161,47 @@ describe("LoginForm 手机号验证码（中国站 cn-#27）", () => {
     render(<LoginForm methods={["email-otp", "apple"]} />);
     expect(await screen.findByRole("link", { name: "Continue with Apple" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Continue with Google" })).toBeNull();
+  });
+});
+
+describe("LoginForm 注册同意与年龄（中国站 cn-#63）", () => {
+  const cn = (ui: React.ReactNode) => (
+    <SiteParamsProvider value={{ ...DEFAULT_SITE_PARAMS, country: "CN", currency: "CNY" }}>{ui}</SiteParamsProvider>
+  );
+
+  it("未勾选协议与年满十四周岁不能收码；勾选后校验请求带 agreementAccepted", async () => {
+    serve(
+      { path: "/api/buyer/v1/auth/providers", body: { providers: [] } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/send", body: { challengeId: "77", cooldownSeconds: 60 } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/verify", body: { userId: "2", displayName: "138****8001", newlyRegistered: true } },
+    );
+    render(cn(<LoginForm methods={["phone-otp"]} />));
+    fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: "13800138001" } });
+    const go = screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    expect(screen.getByText(/at least 14 years old/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("signup-agreement"));
+    expect(go.disabled).toBe(false);
+    fireEvent.click(go);
+    fireEvent.change(await screen.findByLabelText(/Verification code/), { target: { value: "552177" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(calls.find((c) => c.path.endsWith("/otp/verify"))!.body).toEqual({ challengeId: "77", phone: "13800138001", code: "552177", agreementAccepted: true });
+  });
+
+  it("微信内置浏览器：勾选前微信登录不可用", () => {
+    serve({ path: "/api/buyer/v1/auth/providers", body: { providers: [] } });
+    render(cn(<LoginForm methods={["phone-otp", "wechat"]} inWechat />));
+    expect(screen.queryByRole("link", { name: "Continue with WeChat" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Continue with WeChat" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId("signup-agreement"));
+    expect(screen.getByRole("link", { name: "Continue with WeChat" })).toBeTruthy();
+  });
+
+  it("美国站不显示勾选框、请求不带 agreementAccepted", () => {
+    serve({ path: "/api/buyer/v1/auth/providers", body: { providers: [] } });
+    render(<LoginForm methods={["email-otp"]} />);
+    expect(screen.queryByTestId("signup-agreement")).toBeNull();
   });
 });
 

@@ -33,6 +33,8 @@ export const privacyApi = {
   retry: (no: string) => request<PrivacyRequestDetail>(`${base}/requests/${encodeURIComponent(no)}/retry`, { method: "POST" }),
   markTask: (no: string, body: { module: string; action: string; status: string; note?: string }) =>
     request<PrivacyRequestDetail>(`${base}/requests/${encodeURIComponent(no)}/tasks/mark`, { method: "POST", body }),
+  deleteOnBehalf: (userId: string, requestId: string, reason: string) =>
+    request<PrivacyRequestDetail>(`${base}/requests/delete-on-behalf`, { method: "POST", body: { userId, requestId, reason } }),
   holds: (activeOnly: boolean) => request<LegalHold[]>(`${base}/holds?activeOnly=${activeOnly}`),
   createHold: (scopeType: string, scopeId: string, reason: string) =>
     request<LegalHold>(`${base}/holds`, { method: "POST", body: { scopeType, scopeId, reason } }),
@@ -110,6 +112,7 @@ export const CONSENT_PURPOSE: Record<string, string> = {
   SALE_SHARING: t("出售 / 共享个人信息"),
   MARKETING_EMAIL: t("营销邮件"),
   MARKETING_SMS: t("营销短信"),
+  MINIMUM_AGE: t("确认年满十四周岁"),
 };
 
 export const CONSENT_STATUS: Record<string, string> = {
