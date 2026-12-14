@@ -114,6 +114,9 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      # Maven 发行包（~/.m2/wrapper）不在 setup-java 的缓存里，每个作业从 Maven Central 下载，偶发失败（wget: Failed to fetch）；重试 4 次
+      - name: 下载 Maven（重试）
+        run: for i in 1 2 3 4; do ./mvnw -v -q > /dev/null && exit 0; echo "mvnw 下载失败，第 $i 次"; sleep $((i * 15)); done; exit 1
       - uses: ./.github/actions/maven-internal-mirror
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -146,6 +149,9 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      # Maven 发行包（~/.m2/wrapper）不在 setup-java 的缓存里，每个作业从 Maven Central 下载，偶发失败（wget: Failed to fetch）；重试 4 次
+      - name: 下载 Maven（重试）
+        run: for i in 1 2 3 4; do ./mvnw -v -q > /dev/null && exit 0; echo "mvnw 下载失败，第 $i 次"; sleep $((i * 15)); done; exit 1
       # repo.yangdy.com 在公网解析不到：yangdy-releases / yangdy-snapshots 镜像到 GitHub Packages
       - uses: ./.github/actions/maven-internal-mirror
         with:
@@ -191,6 +197,9 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      # Maven 发行包（~/.m2/wrapper）不在 setup-java 的缓存里，每个作业从 Maven Central 下载，偶发失败（wget: Failed to fetch）；重试 4 次
+      - name: 下载 Maven（重试）
+        run: for i in 1 2 3 4; do ./mvnw -v -q > /dev/null && exit 0; echo "mvnw 下载失败，第 $i 次"; sleep $((i * 15)); done; exit 1
       - uses: ./.github/actions/maven-internal-mirror
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -235,6 +244,9 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      # Maven 发行包（~/.m2/wrapper）不在 setup-java 的缓存里，每个作业从 Maven Central 下载，偶发失败（wget: Failed to fetch）；重试 4 次
+      - name: 下载 Maven（重试）
+        run: for i in 1 2 3 4; do ./mvnw -v -q > /dev/null && exit 0; echo "mvnw 下载失败，第 $i 次"; sleep $((i * 15)); done; exit 1
       - uses: ./.github/actions/maven-internal-mirror
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
