@@ -245,6 +245,7 @@ export function ShippingChoice({ component, apply }: { component: PageComponent;
                 type="radio"
                 className="mt-0.5"
                 name={component.id}
+                value={o}
                 checked={selected}
                 disabled={!action}
                 onChange={() => action && apply([toAction(action, { method: o })])}
