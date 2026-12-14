@@ -96,6 +96,21 @@ describe("按设备的支付提示", () => {
     );
     expect(screen.queryByTestId("wechat-mobile-hint")).toBeNull();
   });
+
+  it("扫码面板显示应付金额与订单号，扫码前可以核对", () => {
+    setUa(MAC);
+    render(
+      <WechatQrPanel
+        codeUrl="weixin://wxpay/bizpayurl?pr=abc"
+        parent="P213"
+        amount={{ amount: "128.00", currency: "USD" }}
+        onDone={vi.fn()}
+      />,
+    );
+    const summary = screen.getByTestId("wechat-qr-summary").textContent ?? "";
+    expect(summary).toContain("128.00");
+    expect(summary).toContain("P213");
+  });
 });
 
 describe("下单与重新支付带发起端", () => {

@@ -98,6 +98,7 @@ export function OrdersPage() {
 function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => void }) {
   const detail = useQuery({ queryKey: ["admin-order", orderNo], queryFn: () => tradeAdminApi.order(orderNo) });
   const logs = useQuery({ queryKey: ["admin-order-logs", orderNo], queryFn: () => tradeAdminApi.logs(orderNo) });
+  const china = useChinaSite();
   const d = detail.data;
   // 卡校验等支付风控信息在“支付与退款”页（payment:read），订单详情只给有该权限的人一个跳转，不放宽权限（决定 A1 后续）
   const canSeePayment = hasPermission("payment:read", new Set(useStaffSession().data?.permissions ?? []));
@@ -126,7 +127,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
             </Descriptions.Item>
             <Descriptions.Item label={tr("父单号")}>{d.parentOrderNo}</Descriptions.Item>
             <Descriptions.Item label={tr("收货人")}>{d.receiver ? `${d.receiver.name} ${d.receiver.phone ?? ""}` : "—"}</Descriptions.Item>
-            <Descriptions.Item label={tr("地址")}>{d.receiver ? `${d.receiver.address} ${d.receiver.state} ${d.receiver.zip}` : "—"}</Descriptions.Item>
+            <Descriptions.Item label={tr("地址")}>{receiverAddressText(d.receiver, china)}</Descriptions.Item>
             <Descriptions.Item label={tr("支付方式")}>{paymentBriefText(d.paymentMethodBrief)}</Descriptions.Item>
             <Descriptions.Item label={tr("付款截止")}>{d.payDeadline ? new Date(d.payDeadline).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
             {d.closeReason && <Descriptions.Item label={tr("关闭原因")}>{d.closeReason}</Descriptions.Item>}
@@ -255,5 +256,24 @@ export function RemarksCard({ orderNo }: { orderNo: string }) {
 /** 支付方式摘要：服务端写的是买家可见的英文（PaymentLabels）；零元单 “No payment needed” 在后台显示中文（变更 iteration-5 #781）。 */
 export function paymentBriefText(brief?: string | null): string {
   if (!brief) return "—";
-  return brief === "No payment needed" ? tr("无需支付（券抵扣）") : brief;
+  if (brief === "No payment needed") return tr("无需支付（券抵扣）");
+  // 国内渠道名（服务端 PaymentLabels；早期订单存的是 “Wechat Pay”）
+  const channel = brief.trim().toLowerCase();
+  if (channel === "wechat pay") return tr("微信支付");
+  if (channel === "alipay") return tr("支付宝");
+  return brief;
+}
+
+/**
+ * 收货地址一行：中国站的 address 已是“省 市 区 详细地址”（脱敏时为 ***，再带省份），后接邮编（选填）；
+ * 美国站 “line1, City” 后接州与邮编。空值不显示（原来缺邮编时显示 null）。
+ */
+export function receiverAddressText(
+  r: { address?: string | null; state?: string | null; zip?: string | null } | null | undefined,
+  china: boolean,
+): string {
+  if (!r) return "—";
+  const masked = r.address === "***";
+  const parts = china && !masked ? [r.address, r.zip] : [r.address, r.state, r.zip];
+  return parts.filter((x) => x && x.trim().length > 0).join(" ") || "—";
 }

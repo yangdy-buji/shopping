@@ -97,7 +97,7 @@ class AftersaleEligibility {
         EnumSet<AftersaleType> set = types.isEmpty() ? EnumSet.noneOf(AftersaleType.class) : EnumSet.copyOf(types);
         List<ReasonOption> options = reasonOptions(set, it, timing, policy, returnDeadline, now);
         Money balance = line.balance();
-        List<ReturnMethod> methods = returnMethods(set, risk, balance, cfg);
+        List<ReturnMethod> methods = returnMethods(set, risk, balance, cfg, SiteContext.chinaSite());
         List<GiftToReturnView> gifts = new ArrayList<>();
         if (notAllowed == null && timing.shipped()) {
             collectGifts(ctx, it, line, gifts);
@@ -157,9 +157,9 @@ class AftersaleEligibility {
                 .toList();
     }
 
-    /** 退货方式：可退货退款时，非滥用名单且金额不超过免退货阈值（或面单费高于余额）只给免退货，否则给三种寄回方式。 */
-    private static List<ReturnMethod> returnMethods(
-            EnumSet<AftersaleType> set, BuyerRisk risk, Money balance, PolicyConfig cfg) {
+    /** 退货方式：可退货退款时，非滥用名单且金额不超过免退货阈值（或面单费高于余额）只给免退货，否则给寄回方式（中国站没有二维码）。 */
+    static List<ReturnMethod> returnMethods(
+            EnumSet<AftersaleType> set, BuyerRisk risk, Money balance, PolicyConfig cfg, boolean chinaSite) {
         List<ReturnMethod> methods = new ArrayList<>();
         if (set.contains(AftersaleType.RETURN_REFUND)) {
             boolean returnless = !risk.abuseListed()
@@ -169,7 +169,10 @@ class AftersaleEligibility {
                 methods.add(ReturnMethod.RETURNLESS);
             } else {
                 methods.add(ReturnMethod.PREPAID_LABEL);
-                methods.add(ReturnMethod.QR_CODE);
+                // 中国站预付退货是快递上门取件（快递鸟），没有免打印二维码（cn-#70）
+                if (!chinaSite) {
+                    methods.add(ReturnMethod.QR_CODE);
+                }
                 methods.add(ReturnMethod.BUYER_SELF);
             }
         }

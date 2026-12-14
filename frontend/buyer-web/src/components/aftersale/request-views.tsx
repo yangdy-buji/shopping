@@ -161,7 +161,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
           <option value="">{tr("chooseAReason")}</option>
           {reasons.map((r) => (
             <option key={r.code} value={r.code}>
-              {r.name}
+              {codeText(ta, "reason", r.code, r.name)}
             </option>
           ))}
         </select>
@@ -309,6 +309,7 @@ export function NotReceivedView({ orderNo }: { orderNo: string }) {
  */
 function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId: string; el: AfsEligibility }) {
   const tr = useTranslations("aftersale.requestViews");
+  const ta = useTranslations("lib.aftersale");
   const v = el.virtual!;
   const voucher = v.type === "VOUCHER";
   const max = voucher ? Math.max(1, v.maxUses ?? 1) : Math.max(1, Math.floor(Number(v.maxQuantity ?? "1")));
@@ -376,7 +377,7 @@ function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId
           <option value="">{tr("chooseAReason")}</option>
           {reasons.map((r) => (
             <option key={r.code} value={r.code}>
-              {r.name}
+              {codeText(ta, "reason", r.code, r.name)}
             </option>
           ))}
         </select>
