@@ -243,10 +243,13 @@ jobs:
           cd "$RUNNER_TEMP/cov"
           find . -name jacoco.exec | while read -r f; do
             shard=${f#./}; shard=${shard%%/*}; rel=${f#./$shard/}
+            # cov-app-* 只上传了 app/target/jacoco.exec 一个文件，upload-artifact 去掉了目录，放回 app/target
+            case "$shard" in cov-app-*) rel=app/target/jacoco.exec ;; esac
             mkdir -p "$GITHUB_WORKSPACE/$(dirname "$rel")"
             cp "$f" "$GITHUB_WORKSPACE/$(dirname "$rel")/jacoco-$shard.exec"
           done
           find "$GITHUB_WORKSPACE" -name 'jacoco-cov-*.exec' | wc -l
+          ls "$GITHUB_WORKSPACE"/app/target/jacoco-cov-app-*.exec
       # 不跑测试，只编译并生成报告（app 的 report-aggregate 汇总全部模块）
       - name: 覆盖率聚合
         run: ./mvnw -B -ntp verify -DskipTests
