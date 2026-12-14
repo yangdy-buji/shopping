@@ -4,6 +4,7 @@ import { Alert, App, Card, Col, Drawer, Empty, Form, Input, Row, Select, Space, 
 import { Button, Modal } from "../../ui/async";
 import { useRef, useState } from "react";
 import { useStaffSession } from "../../session";
+import { useChinaSite } from "../../site";
 import {
   FAIL_REASON_LABELS,
   STATUS_LABELS,
@@ -14,7 +15,7 @@ import {
   type ShipReturnReceiveResult,
   type ShipScanResult,
 } from "./shippingApi";
-import { t } from "../../i18n";
+import i18n, { t } from "../../i18n";
 
 function errorText(e: unknown): string {
   return errorMessage(e, t("操作失败"));
@@ -42,7 +43,17 @@ export function ShippingCenterPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [handoverOpen, setHandoverOpen] = useState(false);
   const [csv, setCsv] = useState("");
-  const [carrier, setCarrier] = useState("USPS");
+  // 交接承运商：美国站 USPS / UPS；中国站取本站承运商字典（不含须填名称的“其他”），缺省第一项（cn-trial 走查 #24）
+  const chinaSite = useChinaSite();
+  const carrierDict = useQuery({ queryKey: ["ship-carriers"], queryFn: shippingApi.carriers, enabled: chinaSite });
+  const carrierOptions = chinaSite
+    ? (carrierDict.data ?? []).filter((c) => !c.requireNameAndUrl).map((c) => ({ value: c.carrierCode ?? "", label: c.name ?? c.carrierCode ?? "" }))
+    : [
+        { value: "USPS", label: "USPS" },
+        { value: "UPS", label: "UPS" },
+      ];
+  const [carrierPicked, setCarrier] = useState<string>();
+  const carrier = carrierPicked ?? carrierOptions[0]?.value ?? "";
   const [scanValue, setScanValue] = useState("");
   const scanRef = useRef<HTMLInputElement>(null);
   const [returnLog, setReturnLog] = useState<{ tracking: string; result?: ShipReturnReceiveResult; error?: string }[]>([]);
@@ -245,12 +256,9 @@ export function ShippingCenterPage() {
             <Space>
               <Select
                 aria-label={t("交接承运商")}
-                value={carrier}
+                value={carrier || undefined}
                 onChange={setCarrier}
-                options={[
-                  { value: "USPS", label: "USPS" },
-                  { value: "UPS", label: "UPS" },
-                ]}
+                options={carrierOptions}
               />
               <Button onClick={handover}>{t("生成交接单")}</Button>
               <Button onClick={() => setHandoverOpen(true)}>
@@ -317,8 +325,9 @@ export function ShippingCenterPage() {
                   </Space>
                 ),
               },
-              { title: t("运单号"), render: (_, r) => (r.trackingNo ? `${r.serviceLevel ?? ""} ${r.trackingNo}` : "—") },
-              { title: t("发货期限"), render: (_, r) => (r.currentShipBy ? new Date(r.currentShipBy).toLocaleString() : "—") },
+              // 中国站服务代码是快递鸟内部编码（如 SF_1），不给员工看（cn-trial 走查 #24）
+              { title: t("运单号"), render: (_, r) => (r.trackingNo ? (chinaSite ? r.trackingNo : `${r.serviceLevel ?? ""} ${r.trackingNo}`) : "—") },
+              { title: t("发货期限"), render: (_, r) => (r.currentShipBy ? new Date(r.currentShipBy).toLocaleString(i18n.language) : "—") },
               {
                 title: t("操作"),
                 render: (_, r) => (
@@ -427,6 +436,7 @@ function SellerShipModal({ row, onClose, onDone }: { row: ShipDeliveryRow; onClo
   const { message } = App.useApp();
   const [form] = Form.useForm<ShipForm>();
   const carriers = useQuery({ queryKey: ["ship-carriers"], queryFn: shippingApi.carriers });
+  const chinaSite = useChinaSite();
   const code = Form.useWatch("carrierCode", form);
   const needsName = carriers.data?.find((c) => c.carrierCode === code)?.requireNameAndUrl;
 
@@ -448,7 +458,7 @@ function SellerShipModal({ row, onClose, onDone }: { row: ShipDeliveryRow; onClo
   return (
     <Modal title={t("发货 {{deliveryNo}}", { deliveryNo: row.deliveryNo })} open onCancel={onClose} onOk={submit} okText={t("确认发货")}>
       {row.addressChanged && <Alert type="warning" message={t("买家改过收货地址，请按最新地址发货")} style={{ marginBottom: 12 }} />}
-      <Form form={form} layout="vertical" initialValues={{ carrierCode: "USPS" }}>
+      <Form form={form} layout="vertical" initialValues={{ carrierCode: chinaSite ? undefined : "USPS" }}>
         <Form.Item name="carrierCode" label={t("承运商")} rules={[{ required: true }]}>
           <Select aria-label={t("承运商")} options={(carriers.data ?? []).map((c) => ({ value: c.carrierCode, label: c.name }))} />
         </Form.Item>

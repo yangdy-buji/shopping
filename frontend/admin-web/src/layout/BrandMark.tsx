@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { useChinaSite } from "../site";
 import { BRAND } from "../theme";
 
 /**
@@ -8,6 +9,8 @@ import { BRAND } from "../theme";
 export function BrandMark({ collapsed = false, tone = "dark" }: { collapsed?: boolean; tone?: "dark" | "light" }) {
   const wordColor = tone === "dark" ? "#FFFFFF" : BRAND.navy;
   const subColor = tone === "dark" ? BRAND.siderMuted : "#5B6478";
+  // 中国站字标 vsshop.cn（cn-trial 走查 #24）；会话取不到时按美国站
+  const [word, tld] = useChinaSite() ? ["vsshop", ".cn"] : ["vsmall", ".cc"];
   return (
     <div
       style={{
@@ -28,7 +31,7 @@ export function BrandMark({ collapsed = false, tone = "dark" }: { collapsed?: bo
       {!collapsed && (
         <span style={{ display: "flex", flexDirection: "column", lineHeight: 1.2 }}>
           <span style={{ fontWeight: 800, fontSize: 17, color: wordColor }}>
-            vsmall<span style={{ color: BRAND.coral }}>.cc</span>
+            {word}<span style={{ color: BRAND.coral }}>{tld}</span>
           </span>
           <span style={{ fontSize: 12, color: subColor }}>{t("管理后台")}</span>
         </span>

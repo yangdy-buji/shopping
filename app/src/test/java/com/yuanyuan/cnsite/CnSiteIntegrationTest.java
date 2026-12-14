@@ -2502,7 +2502,7 @@ class CnSiteIntegrationTest {
                 .query()
                 .singleRow();
         assertThat(row.get("title")).isEqualTo("退款已发起：¥64.95");
-        assertThat((String) row.get("body")).contains("订单 S990777 的退款 ¥64.95 已原路退回");
+        assertThat((String) row.get("body")).contains("订单 S990777 的退款 ¥64.95 已发起，将原路退回");
         List<String> missing = jdbc.sql(
                         "SELECT DISTINCT e.template_code FROM notification_template e WHERE e.channel = 'INBOX'"
                                 + " AND e.status = 'ACTIVE' AND e.locale = 'en-US' AND NOT EXISTS (SELECT 1 FROM notification_template z"

@@ -27,6 +27,7 @@ describe("站点参数缺省值按构建期语言", () => {
   it("中国站镜像取不到设置时回落中国站口径，不回落美国值", () => {
     expect(defaultSiteParams("zh-CN")).toEqual({
       currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN", returnWindowDays: 7, taxInclusive: true,
+      brandWordmark: "vsshop.cn",
     });
     expect(defaultSiteParams("en-US")).toMatchObject({ currency: "USD", country: "US", returnWindowDays: 30, taxInclusive: false });
   });
