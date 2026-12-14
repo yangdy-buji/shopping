@@ -68,7 +68,7 @@ class PaymentMethodController {
                         MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.amountIsInvalid"));
             }
         }
-        // 只列出本发起端能用的方式，判定与发起付款共用 PaymentMethodType.availableOn（支付宝在小程序与 App 不出，cn-#32）
+        // 只列出本发起端能用的方式，判定与发起付款共用 PaymentMethodType.availableOn（微信小程序只有微信支付，App 没有支付宝）
         String clientType = ClientHeaders.clientType(http);
         return payment.paymentOptions(userId, m).stream()
                 .filter(o -> o.method().availableOn(clientType))

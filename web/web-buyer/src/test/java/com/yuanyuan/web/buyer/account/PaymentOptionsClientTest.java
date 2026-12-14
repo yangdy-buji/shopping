@@ -55,4 +55,21 @@ class PaymentOptionsClientTest {
                 .extracting(PaymentMethodController.PaymentOption::method)
                 .containsExactly("WECHAT_PAY");
     }
+
+    @Test
+    void wechatMiniProgramSeesWechatPayOnly() {
+        when(payment.paymentOptions(eq(42L), any()))
+                .thenReturn(List.of(
+                        new PaymentApi.PaymentOptionView(PaymentMethodType.CARD, "stripe", Map.of()),
+                        new PaymentApi.PaymentOptionView(PaymentMethodType.PAYPAL, "paypal", Map.of()),
+                        new PaymentApi.PaymentOptionView(PaymentMethodType.WECHAT_PAY, "wechatpay", Map.of()),
+                        new PaymentApi.PaymentOptionView(PaymentMethodType.ALIPAY, "alipay", Map.of())));
+
+        assertThat(controller.options(null, buyer("miniprogram")))
+                .extracting(PaymentMethodController.PaymentOption::method)
+                .containsExactly("WECHAT_PAY");
+        assertThat(controller.options(null, buyer("app")))
+                .extracting(PaymentMethodController.PaymentOption::method)
+                .containsExactly("CARD", "PAYPAL", "WECHAT_PAY");
+    }
 }
