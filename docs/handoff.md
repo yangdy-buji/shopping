@@ -245,6 +245,7 @@
   - M4：`tax.stripe` 打开，`tax_transaction` 4 条全部 COMMITTED，`shop_tax_fallback_total` 无增量。
   - M2：`support_tool_call_log`、`open_webhook_inbox` 12-11 起都是 0 条（staging 没有客服工具流量）。
   - 其他：worker 3 天里 10 次 Passport 取令牌超时（`passport.yangdy.com/oauth2/token`，员工对账任务），下一轮自动重试，未见影响。
+  - 12-14 跟进：PayPal page_size 改 100（PR #482）；合成流量改走真实 Stripe 沙盒（test_helpers 确认令牌 + 真实 webhook）与 EasyPost 测试模式（等真实轨迹签收），合成仓与收货地址换成能过 EasyPost 地址校验的真实地址（PR #485）。手动对 staging 跑下单、退货、满减加券三个场景：付款、出库、签收、退货退款全部走真实沙盒通过。改造前试跑留下一张打单失败的子单 `S213244723307033805089`（地址校验不过），不影响其他数据。
 
 ### 请用户确认（未决定；不回复就按当前实现）
 

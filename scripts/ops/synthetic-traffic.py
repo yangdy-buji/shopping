@@ -4,13 +4,21 @@
 每天经网关的真实接口在 staging 走一遍四类交易，次日洛杉矶 03:00–04:00 的巡检（report.consistency-check、report.amount-check）
 与对账汇总（report.recon-summary）会核对这些订单；连续零差异天数见管理后台“资金与结算 · 每日对账”。
 
-  1. 下单：下单 → 付款（stripe-mock 自签 payment_intent.succeeded）→ 自动打单 → 扫码出库 → 轨迹签收
+  1. 下单：下单 → 付款 → 自动打单 → 扫码出库 → 轨迹签收
   2. 冷静期取消：付款后冷静期内一键取消 → 售后拦截 → 原路退款
   3. 退货：下单发货签收 → 政策内退货 → 预付面单 → 退货签收 → 到仓验收 → 退款
   4. 满减加券单：满 100 减 10 + $5 券（范围只含合成商品）→ 发货签收 → 部分退货（首扫即退）
 
-只操作 compose 项目 shop-staging（买家站 9000、管理后台 9001、Mailpit 18025、easypost-mock 22112，见 deploy/env/staging.env）。
-外部渠道全部是模拟服务；不访问真实 Stripe / EasyPost。
+只操作 compose 项目 shop-staging（买家站 9000、管理后台 9001、Mailpit 18025，见 deploy/env/staging.env）。
+
+外部渠道按 staging secrets 文件判定（2026-12-05 起 staging 接 Stripe 沙盒与 EasyPost 测试模式，模拟服务已删）：
+  - STRIPE_BASE_URL 为 https://api.stripe.com 时走沙盒：用 STRIPE_API_KEY（必须是 sk_test_）经测试接口
+    /v1/test_helpers/confirmation_tokens 以 pm_card_visa 生成 ConfirmationToken，按买家站同样的方式提交，付款结果由沙盒真实
+    webhook（hooks-staging 隧道）回传；否则（stripe-mock）照旧自签 payment_intent.succeeded。
+    沙盒里付款意图真的付过款，冷静期取消与退货的退款才会成功（自签付款时沙盒里的意图没有付款，退款必然失败，12-06 起每天中止）。
+  - EASYPOST_BASE_URL 为 https://api.easypost.com 时走测试模式：EasyPost 对测试面单自动推送模拟轨迹（约每分钟一次，约 10 分钟到签收，
+    不能手动推进），脚本只等待；否则经 easypost-mock（22112）的 /_mock/trackers/{运单号}/advance 自签推进。
+  - 两者都只接受测试 key（sk_test_ / EZTK）；secrets 里出现正式 key 时中止。
 
 数据：合成目录（仓库、两个商品）首次运行时创建，ID 记在状态文件（缺省 ~/.config/yuanyuan/staging-synthetic.json），之后复用并在可售不足时补货；
 主图用 staging 上已有的演示商品图（买家搜索 / 首页楼层里第一个 http(s) 的 mainImage，跳过合成商品与占位图），取不到时退回占位图；
@@ -65,7 +73,16 @@ STAGING = {
     "admin": "http://localhost:9001",
     "mailpit": "http://localhost:18025",
     "easypost": "http://localhost:22112",
+    "stripe": "https://api.stripe.com",
+    "easypost_api": "https://api.easypost.com",
 }
+# EasyPost 测试模式模拟轨迹约 10 分钟到签收；留足余量
+REAL_TRACKING_SECONDS = 25 * 60
+# 真实存在的地址（2026-12-14 用 EasyPost 测试 key 校验 delivery 通过）：EasyPost 打单要校验收发地址，编造的门牌号报 ADDRESS_INVALID。
+# 买家地址仍在丹佛 80202（税率与运费不变），每个买家另带不同的 Ste，退款滥用按合并身份统计时地址各不相同。
+BUYER_STREETS = ("1701 Wynkoop St", "1600 Glenarm Pl", "1550 Wewatta St", "1801 California St", "1144 15th St", "1660 17th St")
+WAREHOUSE_ADDRESS = {"line1": "2 Lincoln Hwy", "city": "Edison", "state": "NJ", "postalCode": "08820"}
+OLD_WAREHOUSE_LINE1 = "1 Main St"  # 2026-12-14 前的合成仓地址（不存在，EasyPost 测试模式下打单失败）
 SECRETS_DIR = Path(os.environ.get("SHOP_SECRETS_DIR", Path.home() / ".config" / "yuanyuan"))
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) Chrome/130.0 Safari/537.36 yuanyuan-synthetic"
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -210,6 +227,13 @@ class Synthetic:
         self.scenario = "-"
         self.original_setting = None
         self._image: str | None = None
+        self.real_stripe = self.secrets.get("STRIPE_BASE_URL", "").rstrip("/") == STAGING["stripe"]
+        self.real_easypost = self.secrets.get("EASYPOST_BASE_URL", "").rstrip("/") == STAGING["easypost_api"]
+        if self.real_stripe and not self.secrets.get("STRIPE_API_KEY", "").startswith("sk_test_"):
+            raise SyntheticError("STRIPE_BASE_URL 指向 Stripe，但 STRIPE_API_KEY 不是测试 key（sk_test_），合成流量拒绝运行")
+        if self.real_easypost and not self.secrets.get("EASYPOST_API_KEY", "").startswith("EZTK"):
+            raise SyntheticError("EASYPOST_BASE_URL 指向 EasyPost，但 EASYPOST_API_KEY 不是测试 key（EZTK），合成流量拒绝运行")
+        print(f"  渠道：Stripe {'沙盒' if self.real_stripe else 'stripe-mock'}，EasyPost {'测试模式' if self.real_easypost else 'easypost-mock'}")
 
     # ------------------------------------------------ 输出
 
@@ -322,6 +346,7 @@ class Synthetic:
         if st.get("warehouseId") and self.offer_on_shelf(st.get("kettle")) and self.offer_on_shelf(st.get("filter")):
             self.wh, self.kettle, self.filter, self.zip = st["warehouseId"], st["kettle"], st["filter"], st.get("zip", "08817")
             print(f"  复用仓库 {self.wh}、商品 {self.kettle} / {self.filter}")
+            self.fix_warehouse_address()
             for offer in (self.kettle, self.filter):
                 self.ensure_image(offer)
         else:
@@ -377,14 +402,27 @@ class Synthetic:
         status, body = self.admin.request("GET", f"/api/admin/v1/offers/{self.q(offer)}", check=False)
         return status == 200 and (body or {}).get("status") == "ON_SHELF"
 
+    def fix_warehouse_address(self):
+        """2026-12-14 前建的合成仓地址不存在（EasyPost 打单报 ADDRESS_INVALID）：复用时改成真实地址，只改一次。"""
+        w = self.admin.get(f"/api/admin/v1/inventory/warehouses/{self.q(self.wh)}")
+        if w.get("line1") != OLD_WAREHOUSE_LINE1:
+            return
+        keep = ("code", "name", "type", "operatorType", "line2", "timezone", "cutoffTime", "handlingDays", "capabilities", "priority",
+                "isDefault", "version")
+        self.admin.put(f"/api/admin/v1/inventory/warehouses/{self.q(self.wh)}", {**{k: w.get(k) for k in keep}, **WAREHOUSE_ADDRESS})
+        self.zip = WAREHOUSE_ADDRESS["postalCode"]
+        self.state["zip"] = self.zip
+        self.state_file.write_text(json.dumps(self.state, indent=2))
+        print(f"  合成仓地址改为 {WAREHOUSE_ADDRESS['line1']}, {WAREHOUSE_ADDRESS['city']} {WAREHOUSE_ADDRESS['postalCode']}")
+
     def create_catalog(self):
         a = self.admin
-        self.zip = "08817"
+        self.zip = WAREHOUSE_ADDRESS["postalCode"]
         self.wh = a.post(
             "/api/admin/v1/inventory/warehouses",
             {
                 "code": f"SYN{self.tag}", "name": f"Synthetic Edison NJ {self.tag}", "type": "SELF_OPERATED",
-                "operatorType": "PLATFORM", "line1": "1 Main St", "city": "Edison", "state": "NJ", "postalCode": self.zip,
+                "operatorType": "PLATFORM", **WAREHOUSE_ADDRESS,
                 "timezone": "America/New_York", "cutoffTime": "14:00", "handlingDays": 1, "capabilities": [], "priority": 100,
             },
         )["warehouseId"]
@@ -483,9 +521,13 @@ class Synthetic:
         self.buyer.post(
             "/api/buyer/v1/addresses",
             {"address": {"receiverName": "Synthetic Buyer", "phone": "+13035550100", "country": "US", "region": "CO", "city": "Denver",
-                         "line1": f"{1000 + (int(self.tag, 16) + int(email.split('@')[0][-4:], 16)) % 8000} Glenarm Pl", "postalCode": "80202"},
+                         **self.buyer_street(email), "postalCode": "80202"},
              "verified": False, "isDefault": True},
         )
+
+    def buyer_street(self, email: str) -> dict:
+        n = int(self.tag, 16) + int(email.split("@")[0][-4:], 16)
+        return {"line1": BUYER_STREETS[n % len(BUYER_STREETS)], "line2": f"Ste {100 + n % 9800}"}
 
     def otp_code(self, email):
         q = urllib.parse.quote(f'to:"{email}"')
@@ -509,20 +551,42 @@ class Synthetic:
             f"/api/buyer/v1/checkout/sessions/{page['sid']}/submit",
             {"expectVersion": page["version"], "submitToken": page["components"]["submitBar"]["data"]["submitToken"],
              "expectedPayAmount": s["payAmount"],
-             "paymentMethod": {"methodType": "CARD", "confirmationRef": f"ctoken_syn_{uuid.uuid4().hex[:12]}"}},
+             "paymentMethod": {"methodType": "CARD", "confirmationRef": self.confirmation_ref()}},
         )
         parent, orders = r["parentOrderNo"], r["orderNos"]
-        pi = self.scalar(
-            "SELECT t.channel_payment_id FROM pay_transaction t JOIN pay_order o ON o.pay_no = t.pay_no "
-            f"WHERE o.parent_order_no = '{self.q(parent)}' ORDER BY t.attempt_no DESC LIMIT 1"
-        )
-        status, body = self.stripe_webhook(pi, d(s["payAmount"]["amount"]))
-        self.check("付款 webhook（自签 payment_intent.succeeded）", status == 200, f"{status} {body.get('status', '')}")
         order = orders[0]
-        self.wait(lambda: self.order(order)["status"] == "WAIT_SHIP", 90, "订单变为待发货")
+        if self.real_stripe:
+            self.wait(lambda: self.order(order)["status"] == "WAIT_SHIP", 180, "订单变为待发货（沙盒 webhook）", interval=3)
+            self.check("付款（Stripe 沙盒 pm_card_visa，真实 webhook）", True)
+        else:
+            pi = self.scalar(
+                "SELECT t.channel_payment_id FROM pay_transaction t JOIN pay_order o ON o.pay_no = t.pay_no "
+                f"WHERE o.parent_order_no = '{self.q(parent)}' ORDER BY t.attempt_no DESC LIMIT 1"
+            )
+            status, body = self.stripe_webhook(pi, d(s["payAmount"]["amount"]))
+            self.check("付款 webhook（自签 payment_intent.succeeded）", status == 200, f"{status} {body.get('status', '')}")
+            self.wait(lambda: self.order(order)["status"] == "WAIT_SHIP", 90, "订单变为待发货")
         self.orders.extend(orders)
         print(f"  父单 {parent}，子单 {', '.join(orders)}，应付 {s['payAmount']['amount']}")
         return order
+
+    def confirmation_ref(self) -> str:
+        """沙盒：测试接口生成真实 ConfirmationToken（与买家站 Elements 生成的同类）；stripe-mock：随机占位。"""
+        if not self.real_stripe:
+            return f"ctoken_syn_{uuid.uuid4().hex[:12]}"
+        auth = base64.b64encode((self.secrets["STRIPE_API_KEY"] + ":").encode()).decode()
+        req = urllib.request.Request(
+            STAGING["stripe"] + "/v1/test_helpers/confirmation_tokens", data=b"payment_method=pm_card_visa", method="POST",
+            headers={"Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=40) as r:
+                token = json.loads(r.read().decode()).get("id", "")
+        except urllib.error.HTTPError as e:
+            raise SyntheticError(f"生成 ConfirmationToken 失败：{e.code} {e.read().decode()[:200]}") from None
+        if not token.startswith("ctoken_"):
+            raise SyntheticError("生成 ConfirmationToken 失败：响应没有 id")
+        return token
 
     def stripe_webhook(self, pi: str, amount: Decimal):
         secret = os.environ.get("STRIPE_WEBHOOK_SECRET") or self.secrets.get("STRIPE_WEBHOOK_SECRET")
@@ -572,9 +636,14 @@ class Synthetic:
         scan = self.admin.post("/api/admin/v1/fulfillment/outbound/scan", {"trackingNo": tracking})
         self.check("扫码出库", bool(scan.get("allShipped")))
         self.wait(lambda: self.order(order)["status"] == "SHIPPED", 90, "订单变为已发货")
+        delivered = lambda: self.scalar(f"SELECT delivered_at IS NOT NULL FROM trade_order WHERE order_no = '{self.q(order)}'") == "1"
+        if self.real_easypost:
+            self.wait(delivered, REAL_TRACKING_SECONDS, "签收（EasyPost 测试模式模拟轨迹）", interval=20)
+            self.check("轨迹到签收（EasyPost 测试模式 webhook）", True, tracking)
+            return
         hooks = [self.advance(tracking, "in_transit"), self.advance(tracking, "delivered")]
         self.check("轨迹推进（easypost-mock 自签 webhook）", hooks == [200, 200], str(hooks))
-        self.wait(lambda: self.scalar(f"SELECT delivered_at IS NOT NULL FROM trade_order WHERE order_no = '{self.q(order)}'") == "1", 90, "签收")
+        self.wait(delivered, 90, "签收")
 
     # ------------------------------------------------ 售后
 
@@ -615,7 +684,12 @@ class Synthetic:
         self.new_buyer("O")
         order = self.place_and_pay({self.filter: 1})
         self.ship_and_deliver(order)
-        self.check("签收后订单仍为已发货（等待自动完成）", self.order(order)["status"] == "SHIPPED")
+        status = self.order(order)["status"]
+        if self.real_easypost:
+            # 测试模式的轨迹时间戳是假的（倒推到约一个月前，easypost-test-mode runbook），签收后自动完成的时限立即到期
+            self.check("签收后订单为已发货或已自动完成（测试模式签收时间在过去）", status in ("SHIPPED", "COMPLETED"), status)
+        else:
+            self.check("签收后订单仍为已发货（等待自动完成）", status == "SHIPPED", status)
 
     def scenario_return(self):
         self.scenario = "return"
@@ -625,9 +699,11 @@ class Synthetic:
         self.ship_and_deliver(order)
         no = self.apply_return(order, self.kettle, 1)
         tracking = self.return_label(no)
-        self.advance(tracking, "in_transit")
-        self.advance(tracking, "delivered")
-        self.wait(lambda: "INSPECT" in json.dumps(self.admin.get(f"/api/admin/v1/aftersales/{no}").get("actions")), 120, "待验收")
+        if not self.real_easypost:
+            self.advance(tracking, "in_transit")
+            self.advance(tracking, "delivered")
+        self.wait(lambda: "INSPECT" in json.dumps(self.admin.get(f"/api/admin/v1/aftersales/{no}").get("actions")),
+                  REAL_TRACKING_SECONDS if self.real_easypost else 120, "待验收", interval=20 if self.real_easypost else 2)
         item = self.scalar(f"SELECT item_id FROM order_item WHERE order_no = '{self.q(order)}'")
         self.admin.post(f"/api/admin/v1/aftersales/{no}/inspect", {"result": "RESELLABLE", "remark": "synthetic", "restockItemIds": [item]})
         self.wait(lambda: self.aftersale_status(no) == "REFUNDED", 120, "退款成功")
@@ -662,10 +738,13 @@ class Synthetic:
             self.ship_and_deliver(order)
             no = self.apply_return(order, self.filter, 1)
             tracking = self.return_label(no)
-            self.advance(tracking, "in_transit")
-            self.wait(lambda: self.aftersale_status(no) == "REFUNDED", 120, "首扫即退")
+            if not self.real_easypost:
+                self.advance(tracking, "in_transit")
+            self.wait(lambda: self.aftersale_status(no) == "REFUNDED",
+                      REAL_TRACKING_SECONDS if self.real_easypost else 120, "首扫即退", interval=20 if self.real_easypost else 2)
             self.check("部分退货首扫即退", True, no)
-            self.advance(tracking, "delivered")
+            if not self.real_easypost:
+                self.advance(tracking, "delivered")
         finally:
             for path in (f"promotions/{promo}", f"templates/{template}"):
                 self.admin.request("POST", f"/api/admin/v1/promotion/{path}/status", {"status": "ENDED"}, check=False)
