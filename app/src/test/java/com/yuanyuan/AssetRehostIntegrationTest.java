@@ -12,6 +12,7 @@ import com.yuanyuan.agent.application.AgentTestAccess;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.storage.ObjectStorage;
+import com.yuanyuan.common.storage.S3ObjectStorage;
 import com.yuanyuan.config.application.DbFeatureFlags;
 import com.yuanyuan.supply.api.SourceCatalogApi;
 import com.yuanyuan.supply.api.SourceCatalogApi.ImportSourceProductCommand;
@@ -36,6 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -181,6 +183,16 @@ class AssetRehostIntegrationTest {
             throw new IllegalStateException(e);
         }
         return out.toByteArray();
+    }
+
+    /**
+     * 桶由启动线程 storage-bucket-init 异步创建；新拉起的 MinIO（如 GitHub 托管 runner）上第一次转存可能早于建桶完成，
+     * 报 NoSuchBucket 记为 STORAGE_ERROR 并排到下一轮。先确认桶可用再开始。
+     */
+    @BeforeEach
+    void bucketReady() {
+        S3ObjectStorage s3 = (S3ObjectStorage) storage;
+        await().atMost(Duration.ofSeconds(30)).until(s3::ensureBucket);
     }
 
     void flag(String key, boolean on) {

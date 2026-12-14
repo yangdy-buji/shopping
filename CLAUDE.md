@@ -60,6 +60,7 @@
 - 2026-11-05 验收修复与功能收尾（PR #123–#131）：标签与扩展属性、规则库与巡检、工单时限与自动分派、SMTP 重投、Redis 启动不再强依赖；设计变更 iteration-5 #300–#416 已回写主文档与 `docs/design/`。本地门禁 14 道（新增 images），以 `target/local-ci/summary.md` 全“通过”为准。用户待办、非功能待办、“请用户确认”汇总见 `docs/handoff.md`；最后一轮验证结果由协调人写入该文件。
 - 提示文案：用户可见的错误与提示一律写资源 key（`common-core/src/main/resources/i18n/messages.properties`，规范见 `docs/design-changes/i18n-plan.md`），不要在 `new BizException(…)` 里写字面量（semgrep `biz-message-literal` 拦截）；履约类型、配送方用 `com.yuanyuan.common.model.FulfillmentType` / `DeliveryBy`，不要用字符串比较；对外消息经 channel-messaging 的 `ChannelProvider` SPI 接入。
 - 远端：`origin` 为内部 Gogs，`github` 为 GitHub（yangdy-buji/shopping，私有；2026-11-10 至 11-23 曾迁到 voyageseekllc/shopping，该仓库已无法访问；gh 命令带 `--repo yangdy-buji/shopping`），CI 跑在 GitHub Actions。提交邮箱 founder@voyageseekllc.com。
+- 内部 Maven 包（bmf、Pandora Starter 等，repo.yangdy.com）在 GitHub 托管 runner 上改从本仓库 GitHub Packages 取：内部包发新版时同时更新 `scripts/ci/internal-maven-artifacts.txt` 并发布到 GitHub Packages（`docs/runbook/github-packages-maven.md`）。
 - 部署总览（应用关系、各环境在哪台机器、怎么部署、哪些操作要先问用户）：`docs/runbook/deployment-overview.md`，部署相关任务先读它。
 - 常用命令（详见 README.md）：
   - 依赖：`docker compose up -d`；全套部署：`docker compose --profile app up -d --build`
