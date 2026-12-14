@@ -1998,7 +1998,7 @@ class CnSiteIntegrationTest {
         // 买家改为自寄（C3-3e，cn-#49）：订阅走增值版 8008，顺丰带手机号后四位（取原订单收货人，即寄件的买家）
         int beforeSelf = KDNIAO_CALLS.size();
         fulfillment.trackReturn(new com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand(
-                "ASCN1", "SF", "SF7900000000001", null));
+                "ASCN1", "SF", "SF7900000000001", null, null));
         assertThat(KDNIAO_CALLS.subList(beforeSelf, KDNIAO_CALLS.size()))
                 .filteredOn(f -> "8008".equals(f.get("RequestType")))
                 .singleElement()

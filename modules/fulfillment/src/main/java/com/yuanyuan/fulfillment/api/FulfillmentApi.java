@@ -529,11 +529,6 @@ public interface FulfillmentApi {
         public TrackReturnCommand {
             bizCode = bizCode == null ? "" : bizCode;
         }
-
-        /** 不带原子单号（cn-#64 之前的构造器，保留）。 */
-        public TrackReturnCommand(String aftersaleNo, String carrierCode, String trackingNo, String bizCode) {
-            this(aftersaleNo, carrierCode, trackingNo, bizCode, null);
-        }
     }
 
     /** @param claimStatus FILED / PAID / DENIED */
