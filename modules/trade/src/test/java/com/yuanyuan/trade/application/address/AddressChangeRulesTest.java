@@ -33,6 +33,36 @@ class AddressChangeRulesTest {
                 "h");
     }
 
+    static ReceiverSnapshot cn(String zip, String regionCode) {
+        return new ReceiverSnapshot(
+                "张三",
+                "13900000000",
+                null,
+                "文三路 90 号",
+                null,
+                "杭州市",
+                "浙江省",
+                zip,
+                "CN",
+                true,
+                false,
+                false,
+                true,
+                "h",
+                "西湖区",
+                regionCode);
+    }
+
+    @Test
+    void chinaAddressesNeedARegionCodeButNotAPostcode() {
+        assertThat(AddressChangeRules.deliverableShape(cn(null, "330106"))).isTrue();
+        assertThat(AddressChangeRules.deliverableShape(cn("310000", null))).isFalse();
+        assertThat(AddressChangeRules.deliverableShape(receiver("US"))).isTrue();
+        ReceiverSnapshot noZip = new ReceiverSnapshot(
+                "A", "1", null, "1 Main", null, "Portland", "OR", null, "US", true, false, false, true, "h");
+        assertThat(AddressChangeRules.deliverableShape(noZip)).isFalse();
+    }
+
     @Test
     void requestKeysAreStoredAsIsOrHashedAndRiskIdsAreDeterministic() {
         assertThat(AddressChangeRules.requestKey("B:abc")).isEqualTo("B:abc");

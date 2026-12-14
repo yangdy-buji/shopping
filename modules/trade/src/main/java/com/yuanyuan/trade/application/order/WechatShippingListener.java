@@ -4,6 +4,7 @@ import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
 import com.yuanyuan.events.fulfillment.OrderShipped;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.Direction;
@@ -31,7 +32,9 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>只在中国站；是否需要上传（小程序内微信支付）由支付判定，其余返回 NOT_APPLICABLE
  *   <li>不参与首次上传：补发（RESHIP）发货单、退货包裹；首次上传之后才有的包裹不重传（微信每笔支付只有一次修改与一次重新发货机会，第二轮处理）
- *   <li>没有带运单号的包裹（自提、虚拟商品）暂不上传，记日志（随 C4-2 自提文案一起做）
+ *   <li>没有带运单号的实物包裹（自提）暂不上传，记日志
+ *   <li>纯虚拟父单（未关闭的子单都是服务券 / 数字凭证）：虚拟子单交付完成（FulfillmentSucceeded）后，若每个未关闭的虚拟子单都已发券 / 发放，
+ *       按虚拟发货（logistics_type 3，不带运单号与快递公司，只有商品描述）登记一次；父单里还有未关闭的实物子单时仍按快递走上面的实物路径（cn-#67）
  *   <li>顺丰要收件人联系方式：收货人手机号按 {@link PiiMasker#maskCnMobile} 掩码后传；包裹多于 15 个只传前 15 个
  * </ul>
  * 监听器不向外抛异常（登记失败只记日志，不让事件重投与支付的重试叠加）。
@@ -42,6 +45,7 @@ class WechatShippingListener {
     private static final Logger log = LoggerFactory.getLogger(WechatShippingListener.class);
     static final int MAX_PACKAGES = 15;
     private static final Set<DeliveryStatus> SENT = Set.of(DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED);
+    private static final Set<FulfillmentType> VIRTUAL = Set.of(FulfillmentType.VOUCHER, FulfillmentType.CREDENTIAL);
     private static final Set<DeliveryStatus> DROPPED = Set.of(DeliveryStatus.CANCELLED, DeliveryStatus.INTERCEPTED);
 
     private final ConsumedEventGuard guard;
@@ -70,6 +74,59 @@ class WechatShippingListener {
         } catch (RuntimeException ex) {
             log.warn("wechat shipping info request failed: parent={}, {}", e.parentOrderNo(), ex.toString());
         }
+    }
+
+    @ApplicationModuleListener
+    void on(FulfillmentSucceeded e) {
+        if (!SiteContext.chinaSite() || e.parentOrderNo() == null || !VIRTUAL.contains(e.type())) {
+            return;
+        }
+        if (!guard.firstTime(e.eventId(), "trade.wechatShippingInfo.virtual")) {
+            return;
+        }
+        try {
+            requestVirtual(e.parentOrderNo());
+        } catch (RuntimeException ex) {
+            log.warn("wechat virtual shipping info request failed: parent={}, {}", e.parentOrderNo(), ex.toString());
+        }
+    }
+
+    /**
+     * 纯虚拟父单的虚拟发货登记。交付事实以履约为准（{@link FulfillmentApi#virtualState}，履约在发事件前已提交），并发交付的两个虚拟子单至少后处理的一方
+     * 能看到全部已发放；重复登记由支付按支付尝试幂等。
+     */
+    void requestVirtual(String parentOrderNo) {
+        List<TradeOrderRow> open = orders.ordersOf(parentOrderNo).stream()
+                .filter(o -> !OrderStatus.CLOSED.name().equals(o.status))
+                .toList();
+        if (open.isEmpty()
+                || open.stream().anyMatch(o -> !VIRTUAL.contains(FulfillmentType.orPhysical(o.fulfillmentType)))) {
+            return; // 有实物子单：按快递在 OrderShipped 时上传
+        }
+        List<String> lines = new ArrayList<>();
+        for (TradeOrderRow o : open) {
+            FulfillmentApi.VirtualOrderState st = fulfillment.virtualState(o.orderNo);
+            if (st == null || !st.issued()) {
+                return; // 还有虚拟子单没发完，等它的 FulfillmentSucceeded
+            }
+            for (OrderItemRow i : orders.itemsOf(o.orderNo)) {
+                String title = i.title == null ? "" : i.title.trim();
+                if (!title.isEmpty()) {
+                    lines.add(
+                            i.quantity == null
+                                    ? title
+                                    : title + "*"
+                                            + i.quantity.stripTrailingZeros().toPlainString());
+                }
+            }
+        }
+        String desc = lines.isEmpty() ? null : String.join("；", lines);
+        PaymentShippingApi.RequestOutcome r =
+                shipping.requestShippingUpload(new PaymentShippingApi.ShippingUploadRequest(
+                        parentOrderNo,
+                        "VIRTUAL",
+                        List.of(new PaymentShippingApi.ShippingPackage(null, null, desc, null))));
+        log.info("wechat virtual shipping info {}: parent={}", r, parentOrderNo);
     }
 
     void request(String parentOrderNo) {

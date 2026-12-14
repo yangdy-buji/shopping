@@ -157,4 +157,67 @@ class WechatShippingListenerTest {
 
         verify(shipping, never()).requestShippingUpload(any());
     }
+
+    private static FulfillmentApi.VirtualOrderState virtual(String orderNo, FulfillmentType type, boolean issued) {
+        return new FulfillmentApi.VirtualOrderState(
+                orderNo, type, issued ? "SUCCEEDED" : "PENDING", issued, false, false, 1, null, 3);
+    }
+
+    private static OrderItemRow item(String title, String qty) {
+        OrderItemRow i = new OrderItemRow();
+        i.itemId = 21L;
+        i.title = title;
+        i.quantity = new java.math.BigDecimal(qty);
+        return i;
+    }
+
+    @Test
+    void pureVirtualParentIsRegisteredAsVirtualDeliveryOnceEveryVirtualSubOrderIsIssued() {
+        when(orders.ordersOf("P1"))
+                .thenReturn(List.of(
+                        order("O1", FulfillmentType.VOUCHER, "SHIPPED"),
+                        order("O2", FulfillmentType.CREDENTIAL, "WAIT_SHIP"),
+                        order("O3", FulfillmentType.PHYSICAL, "CLOSED")));
+        when(fulfillment.virtualState("O1")).thenReturn(virtual("O1", FulfillmentType.VOUCHER, true));
+        when(fulfillment.virtualState("O2")).thenReturn(virtual("O2", FulfillmentType.CREDENTIAL, true));
+        when(orders.itemsOf("O1")).thenReturn(List.of(item("洗车次卡", "1.000")));
+        when(orders.itemsOf("O2")).thenReturn(List.of(item("视频会员月卡", "2")));
+        when(shipping.requestShippingUpload(any())).thenReturn(PaymentShippingApi.RequestOutcome.REQUESTED);
+
+        listener.requestVirtual("P1");
+
+        ArgumentCaptor<PaymentShippingApi.ShippingUploadRequest> c =
+                ArgumentCaptor.forClass(PaymentShippingApi.ShippingUploadRequest.class);
+        verify(shipping).requestShippingUpload(c.capture());
+        assertThat(c.getValue().parentOrderNo()).isEqualTo("P1");
+        assertThat(c.getValue().logisticsType()).isEqualTo("VIRTUAL");
+        assertThat(c.getValue().packages())
+                .containsExactly(new PaymentShippingApi.ShippingPackage(null, null, "洗车次卡*1；视频会员月卡*2", null));
+    }
+
+    @Test
+    void virtualWaitsWhileAnotherVirtualSubOrderIsNotIssued() {
+        when(orders.ordersOf("P1"))
+                .thenReturn(List.of(
+                        order("O1", FulfillmentType.VOUCHER, "SHIPPED"),
+                        order("O2", FulfillmentType.CREDENTIAL, "WAIT_SHIP")));
+        when(fulfillment.virtualState("O1")).thenReturn(virtual("O1", FulfillmentType.VOUCHER, true));
+        when(fulfillment.virtualState("O2")).thenReturn(virtual("O2", FulfillmentType.CREDENTIAL, false));
+        when(orders.itemsOf("O1")).thenReturn(List.of(item("洗车次卡", "1")));
+
+        listener.requestVirtual("P1");
+
+        verify(shipping, never()).requestShippingUpload(any());
+    }
+
+    @Test
+    void mixedParentIsLeftToTheExpressPath() {
+        when(orders.ordersOf("P1"))
+                .thenReturn(List.of(order("O1", FulfillmentType.VOUCHER, "SHIPPED"), order("O2", null, "WAIT_SHIP")));
+        when(fulfillment.virtualState("O1")).thenReturn(virtual("O1", FulfillmentType.VOUCHER, true));
+
+        listener.requestVirtual("P1");
+
+        verify(shipping, never()).requestShippingUpload(any());
+    }
 }
