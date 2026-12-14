@@ -3,6 +3,7 @@ package com.yuanyuan.user.application;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleCreated;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
@@ -153,8 +154,15 @@ class RefundRiskService {
     private void record(long userId, String kind, String bizNo, BigDecimal amount, Instant at) {
         jdbc.sql("""
             INSERT IGNORE INTO refund_risk_event (id, user_id, kind, biz_no, amount, currency, occurred_at)
-            VALUES (?, ?, ?, ?, ?, 'USD', ?)""")
-                .params(ids.nextId(), userId, kind, bizNo, amount, utc(at == null ? clock.instant() : at))
+            VALUES (?, ?, ?, ?, ?, ?, ?)""")
+                .params(
+                        ids.nextId(),
+                        userId,
+                        kind,
+                        bizNo,
+                        amount,
+                        SiteContext.currencyCode(),
+                        utc(at == null ? clock.instant() : at))
                 .update();
     }
 

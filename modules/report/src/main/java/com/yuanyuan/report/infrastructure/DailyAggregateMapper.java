@@ -1,5 +1,6 @@
 package com.yuanyuan.report.infrastructure;
 
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -24,12 +25,12 @@ public interface DailyAggregateMapper {
             "INSERT INTO report_daily_seller_category (biz_date, seller_id, category_id, biz_code, paid_orders, paid_units,"
                     + " gmv, paid_amount, refund_amount, buyers, currency, updated_at) VALUES (#{day}, #{seller}, #{category},"
                     + " COALESCE(#{biz}, ''), #{orders},"
-                    + " #{units}, #{gmv}, #{paid}, #{refund}, #{buyers}, 'USD', #{now}) ON DUPLICATE KEY UPDATE"
+                    + " #{units}, #{gmv}, #{paid}, #{refund}, #{buyers}, #{currency}, #{now}) ON DUPLICATE KEY UPDATE"
                     + " paid_orders = paid_orders + VALUES(paid_orders), paid_units = paid_units + VALUES(paid_units),"
                     + " gmv = gmv + VALUES(gmv), paid_amount = paid_amount + VALUES(paid_amount),"
                     + " refund_amount = refund_amount + VALUES(refund_amount), buyers = buyers + VALUES(buyers),"
                     + " updated_at = VALUES(updated_at)")
-    int add(
+    int addIn(
             @Param("day") LocalDate day,
             @Param("seller") long sellerId,
             @Param("category") long categoryId,
@@ -40,7 +41,36 @@ public interface DailyAggregateMapper {
             @Param("paid") BigDecimal paidAmount,
             @Param("refund") BigDecimal refundAmount,
             @Param("buyers") int buyers,
-            @Param("now") LocalDateTime now);
+            @Param("now") LocalDateTime now,
+            @Param("currency") String currency);
+
+    /** 币种为站点币种（中国站 CNY，cn-#71；原写死 USD）。 */
+    default int add(
+            LocalDate day,
+            long sellerId,
+            long categoryId,
+            String bizCode,
+            int orders,
+            BigDecimal units,
+            BigDecimal gmv,
+            BigDecimal paidAmount,
+            BigDecimal refundAmount,
+            int buyers,
+            LocalDateTime now) {
+        return addIn(
+                day,
+                sellerId,
+                categoryId,
+                bizCode,
+                orders,
+                units,
+                gmv,
+                paidAmount,
+                refundAmount,
+                buyers,
+                now,
+                SiteContext.currencyCode());
+    }
 
     /** 首次登记返回 1（当日该商家该业务身份下的新买家）。 */
     @Insert("INSERT IGNORE INTO report_daily_buyer (biz_date, seller_id, biz_code, user_id, created_at)"

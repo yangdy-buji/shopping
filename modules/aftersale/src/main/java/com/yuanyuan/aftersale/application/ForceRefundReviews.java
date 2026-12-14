@@ -57,7 +57,7 @@ class ForceRefundReviews {
                         INSERT INTO aftersale_force_refund_review (id, review_no, request_key, order_no, aftersale_type, items,
                           reason_code, description, case_no, amount, order_forced_total, threshold, currency, status,
                           requested_by, requested_at, version, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, 0, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
                         """)
                 .params(
                         s.id(),
@@ -73,6 +73,7 @@ class ForceRefundReviews {
                         r.amount().amount(),
                         r.orderForcedTotal(),
                         r.threshold().amount(),
+                        r.amount().currency().getCurrencyCode(),
                         r.status().name(),
                         r.requestedBy(),
                         now,
