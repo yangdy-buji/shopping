@@ -23,8 +23,11 @@ class LoginMethodsTest {
     /** 中国站注册须勾选协议与年龄（cn-#63）；美国站缺省不要求。 */
     @Test
     void signUpAgreementIsRequiredOnlyWhenConfigured() {
-        new LoginMethods(List.of("email-otp")).requireSignUpAgreement(null);
+        LoginMethods us = new LoginMethods(List.of("email-otp"));
+        assertThat(us.signUpAgreementRequired()).isFalse();
+        us.requireSignUpAgreement(null);
         LoginMethods cn = new LoginMethods(List.of("phone-otp"), true);
+        assertThat(cn.signUpAgreementRequired()).isTrue();
         cn.requireSignUpAgreement(true);
         assertThatThrownBy(() -> cn.requireSignUpAgreement(null))
                 .isInstanceOfSatisfying(
