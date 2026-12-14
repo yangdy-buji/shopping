@@ -181,12 +181,13 @@
 
 不计入：波次 0 准备（P1–P4 已完成，P5 是你的外部确认，见三节）、门禁改进 GATE3（已完成，PR #121）、GATE4（已完成，PR #152）、补充卡 S3c（已完成，PR #123，只在 wave4）。**不在本期范围**：AI2、AI3（上线后运行满 30 天起，需要真实运行数据）；Z1–Z3（二期设计，只出设计不编码）。
 
+**12/8 评估点（2026-12-14 补记结论）**：不需要逐卡判定。wave5 各卡（M1–M5、MC）在 11-21～11-22 已全部合并，早于 12/8 评估点与 12/11 合并截止，没有推迟或整项退回旧实现的卡；支付按接入包上线（MC 已删旧实现）。
+
 **剩余任务**
 
 | 任务 | 状态 | 卡在什么 | 谁来推进 |
 | --- | --- | --- | --- |
-| M5 staging 运行一周 | 待开始 | 随 12/11 前后的 staging 部署；每天按一节「staging 观察项」记录（MC 后只有接入包一条路径，第 ⑧ 项切换演练取消） | 总控 |
-| 12/8 评估点 | 待做 | wave5「时间：12/8 评估点与 12/11 合并截止」：逐卡判定，结论写在本节 | 总控 |
+| M5 staging 运行一周 | 进行中（12/11–12/17） | staging `f6dda686`（12-11 部署）；每天按一节「staging 观察项」记录（MC 后只有接入包一条路径，第 ⑧ 项切换演练取消）。12-14 第一次记录见该节 | 总控 |
 
 ## 一、平台 SPI 剩余事项（按类）
 
@@ -201,7 +202,7 @@
 - **YouTube Data API key**：Google Cloud 建项目、开 YouTube Data API v3、建 API key，写进 secrets 文件 `SHOP_SECRET_<环境>_YOUTUBE_API_KEY` 并设 `YOUTUBE_BASE_URL` 为官方地址，dev 跑一次采集核对配额与数据（每日采集 verify 约 1,010 单位 / 天）（归档：X1）。
 - **PostHog 项目**：按 `docs/runbook/posthog.md`「复演」（归档：K2；配置见二节）。
 - **Ayrshare / Zernio 账号**（归档：G3）：
-  - **对模拟服务通过，待 Ayrshare / Zernio 账号到位后复演**：①开通 Ayrshare Premium 与 Zernio，secrets 文件放 `SHOP_SECRET_<环境>_PUBLISH_AYRSHARE_API_KEY`、`SHOP_SECRET_<环境>_PUBLISH_ZERNIO_API_KEY`，把 `AYRSHARE_BASE_URL` / `AYRSHARE_CONNECT_URL` / `ZERNIO_BASE_URL` **显式设成官方地址**（不能留空：compose 用 `${VAR:-默认}`，变量为空时回落到 mock 地址；compose.yaml 第 158 行注释同样有误，待下次改 compose 时一并更正）、`*_API_KEY_REF=secret:<环境>/publish/<服务>/api-key`、`ZERNIO_PROFILE_ID`；②Pinterest、Instagram、Facebook、TikTok 测试账号在两家各连接一次，后台「同步授权状态」；③在 dev 各发一条，核对回执、链接与次日指标；④**先核对**（模拟服务按假设实现）：Ayrshare 重复 idempotencyKey 的返回码与 `/history` 是否带回 notes（包的先查后发依赖它）、`tikTokOptions` 草稿字段、Premium 档 `/user` 能否列账号；Zernio Pinterest 的 board 选择与 `platformSpecificData` 链接字段；⑤上线前两周主备对比试用（同一批帖子分别经两家发，比较成功率、TikTok 是否直接公开、图片比例处理、状态与指标），再定主备顺序（`application.yml` 的 `publish.providers` 顺序）。
+  - **对模拟服务通过，待 Ayrshare / Zernio 账号到位后复演**：①开通 Ayrshare Premium 与 Zernio，secrets 文件放 `SHOP_SECRET_<环境>_PUBLISH_AYRSHARE_API_KEY`、`SHOP_SECRET_<环境>_PUBLISH_ZERNIO_API_KEY`，把 `AYRSHARE_BASE_URL` / `AYRSHARE_CONNECT_URL` / `ZERNIO_BASE_URL` **显式设成官方地址**（不能留空：compose 用 `${VAR:-默认}`，变量为空时回落到 mock 地址；官方地址见 compose.yaml 注释）、`*_API_KEY_REF=secret:<环境>/publish/<服务>/api-key`、`ZERNIO_PROFILE_ID`；②Pinterest、Instagram、Facebook、TikTok 测试账号在两家各连接一次，后台「同步授权状态」；③在 dev 各发一条，核对回执、链接与次日指标；④**先核对**（模拟服务按假设实现）：Ayrshare 重复 idempotencyKey 的返回码与 `/history` 是否带回 notes（包的先查后发依赖它）、`tikTokOptions` 草稿字段、Premium 档 `/user` 能否列账号；Zernio Pinterest 的 board 选择与 `platformSpecificData` 链接字段；⑤上线前两周主备对比试用（同一批帖子分别经两家发，比较成功率、TikTok 是否直接公开、图片比例处理、状态与指标），再定主备顺序（`application.yml` 的 `publish.providers` 顺序）。
 - **CJ 沙箱账号**（归档：S5；runbook `docs/runbook/cj-sandbox.md`）：
   - **待 CJ 沙箱账号到位后复演（用户待办）**：开通 CJ 沙箱账号 1 个（dev）、预发与生产各 1 个正式账号（每个 webhook 主题只能登记一个回调，预发账号每月需一笔小额交易防 `1600014` 停用）；复演步骤见 runbook，顺带实测 DISPUTE status 写法、ORDER 报文的 orderStatus 与订单 id 变化时是否带原 id、LOGISTIC 换运单号时是否带旧号、重复单号 `1603003` 的回显形态、`order/list` 能否按 orderNumber 查、缺货拦截的原因码。复演前只记「对 cj-mock 通过」。
   - 同时复演 X3 一键上架第 ③ 步之后（审核、绑定、设价、上架、买家站搜到）：dev 上 cj-mock 图片地址不可抓取，需 cj-mock 提供可抓取图片或用 CJ 沙箱（归档：X3、AGW）。
@@ -236,8 +237,18 @@
 - **M4 税**（同 wave5 M4 卡）：staging 的 `tax.stripe` 须打开；`shop_tax_fallback_total{stripe_enabled="true"}` 日计数不高于切换前、`tax_transaction` PENDING 超过 1 小时为 0、`shop_channel_breaker_state{channel="stripe-tax"}` 无打开、计价 p95 不高于切换前 + 50 毫秒。
 - **M2 客服工具**（同 wave5 M2 卡）：`open_webhook_inbox` 无新增验签失败（除演示脚本那一条）；`support_tool_call_log` 每日调用量与切换前持平、没有 FAILED。
 
+- **2026-12-14 第一次记录**（staging `f6dda686`，12-11 部署；Prometheus 取近 3 天、库里取 12-11 起；本机 vs 上查）：
+  - M5 ②：`PaymentProvider` 非成功调用 77 次，熔断 `stripe` / `paypal` / `stripe-tax` / `easypost*` 全程未打开。其中 **PayPal 72 次是缺陷**：worker 每小时的漏回调兜底拉 `/v1/notifications/webhooks-events?page_size=300`，PayPal 只接受不超过 100，每次 400，兜底从没成功过（修复见下一条 PR）；Stripe 5 次是合成流量造成的（见 ④）。
+  - M5 ③④：`payment_webhook_inbox` 4 条都是合成流量自签的 Stripe 事件；`refund_order` 12-11 起 4 张 FAILED（`CHANNEL_PAYMENT_STATE`，每张 130.00，冷静期取消）。原因是 **staging 合成流量自 12-06 起每天失败**：12-05 staging 改接真实 Stripe 沙盒与 EasyPost 测试模式后，`scripts/ops/synthetic-traffic.py` 仍按模拟服务自签 `payment_intent.succeeded`，订单被记为已付但沙盒里的付款意图并没有付款，退款必然失败，脚本在“退款关单”超时中止（GitHub Actions `staging-synthetic` 12-06 起连续失败）。脚本改造见下一条 PR。
+  - M5 ⑤：staging 的 `payment.reconcile`、`payment.reconcile.paypal` 都是关的，日对账没有跑（日志 skipped），这一项现在无法观察，见下方“请用户确认”。每日一致性巡检 12-10～12-13 都是零差异（连续 8 天），但合成流量中途失败，这个零差异只说明已有数据一致。
+  - M1：`notification_send_log` 32 条全部 SENT，`shop_messaging_send_total` 只有 sent。
+  - M4：`tax.stripe` 打开，`tax_transaction` 4 条全部 COMMITTED，`shop_tax_fallback_total` 无增量。
+  - M2：`support_tool_call_log`、`open_webhook_inbox` 12-11 起都是 0 条（staging 没有客服工具流量）。
+  - 其他：worker 3 天里 10 次 Passport 取令牌超时（`passport.yangdy.com/oauth2/token`，员工对账任务），下一轮自动重试，未见影响。
+
 ### 请用户确认（未决定；不回复就按当前实现）
 
+- **staging 日对账**（2026-12-14）：M5 观察项 ⑤ 要求 `payment.reconcile` 每天跑完，但 staging 上它和 `payment.reconcile.paypal` 都关着。建议在 staging 打开这两个开关（dev 已于 12-05 经你同意打开 PayPal 日对账），之后的观察记录才能覆盖 ⑤。
 - **N3 日报**（#558、N3-1）：①收件人现按本地角色取持有 `agent:inbox`（或 `*`）的员工；**切换到 Passport 后本地角色表冻结**，须在 sys_config `agent.daily-digest.recipients` 填员工 id 名单；②生产是否打开日报 `agent.daily-digest`，以及 Claude key 到位后是否打开 AI 解读 `agent.daily-digest.ai`（归档：N3）。
 - **X2 选品**（#620、#622、X2-4）：建议价上限（「(货源价 + 运费) × 4」与信号里观察到的同类售价中位数取小）；六维的具体公式；一期重点品类 `selection.focus-category-ids`（空 = 不限）（归档：X2）。
 - **X3 一键上架合规申报**（#647）：类目要求申报时由运营确认「无需 Prop 65 警示、非危险品、不含电池」，带电或危险品走供应链后台的发品草稿（归档：X3）。
@@ -263,7 +274,7 @@
   - 开关全部关回原值（`agent.gateway`、`agent.patrol`、`agent.triggers`、`agent.trigger.*` 为 0，`agent.ai` 原本是 1）。dev 收件箱留有 188 条巡检建议（只建议，可在「待我处理 → 巡检发现」忽略）。
 - **AI1 遗留**：对账页不显示 AI 差异说明（#583）；巡检「有流量没转化」「差评率异常」缺按商品数据（#586）；真实模型评测待 Claude API key（#569）；`supply.claim.submit` 已接入（2026-11-22，#915–#917，L1：AI 起草、金额取采购实付上限、证据由批准人补；供应商受理前可撤回，受理后不可回滚）；dev 核对（`51953b5`，#919）10 过 2 未过：未过一项是脚本断言位置，另一项是 cj-mock 状态只在内存、部署重启丢单导致批准提交时 CJ 报 NOT_FOUND，提交 → 撤销链路待 CJ 沙箱复演（集成测试已覆盖）；守护测试补齐第二、三批并修正供应链分诊的技能映射（#918）；**需要你决定**：AI1-2 客服回复是否标明 AI 生成（律师，确认前回复一律 L1、以批准人身份发出）、AI1-3 风控订单放行（本期没接，含取消建议）。开关全部默认关：`agent.triggers`、`agent.trigger.<技能>`、`agent.patrol`（另需 `agent.ai`、`agent.gateway`）。
 - **供应链**：S10 后台商品页不显示下架原因码（要改 OpenAPI 与前端）、「毛利低于底线也暂停」随 `pricing.adjust`；S6 已交接后不支持部分取消（#372）（直发退回发件人与退货成本冲回已由 S11 补上，platform-spi #921–#926）、K3 单笔毛利不含直发包裹（#903②，需改 analytics）；S5 对账只按一个供应商订单号查（#362）、令牌桶进程内（多副本各算，统一计量卡 R7，#365）、`supply_supplier_order.status` 可能是不在枚举里的 `REPLACED`（S9 读时不要直接 `valueOf`）；S3c 预询后、首次提交前改址不重新询价；S8 看板积压阈值为常量、连接健康统计按包与本实例、发品草稿由运营补全、停用绑定不立即清零虚拟仓；S2 契约金额只支持 USD（#315）；S1 report 账实核对没排除虚拟仓（#302，S7 注意）；A9 买家自寄无面单的存量退货包裹回填不到（按设计）（归档：各任务条目）。
-- **选品与引流**：X4 按商品的曝光、详情页访问、加购拿不到（#665）、X4 / X1 未接入 `PostPerformanceApi`（#673 ②）；X3 预览里改价试算的成本表在窄列里竖排显示；X2 合规规则集没有品牌 / IP 词类（以后加在 `CandidateScorer.brandWords`）；G1b 后台素材列表不显示转存状态与重复关系、FAILED 后不自动再试；G3 按篇计费的月度预算未做（等 R7），compose.yaml 第 158 行注释有误（变量为空时回落到 mock 地址），待下次改 compose 时更正；G4 ONE_TIME 批量码未做（归档：各任务条目）。
+- **选品与引流**：X4 按商品的曝光、详情页访问、加购拿不到（#665）、X4 / X1 未接入 `PostPerformanceApi`（#673 ②）；X3 预览里改价试算的成本表在窄列里竖排显示；X2 合规规则集没有品牌 / IP 词类（以后加在 `CandidateScorer.brandWords`）；G1b 后台素材列表不显示转存状态与重复关系、FAILED 后不自动再试；G3 按篇计费的月度预算未做（等 R7）；G4 ONE_TIME 批量码未做（归档：各任务条目）。
 - **运行时与门禁**：R6 / R1 的 #209 其余项（sys_config 配置源、配置留痕与回滚、「每个可下单身份能解析出支付与履约」的整体校验、按 SPI / 按身份停用与灰度）留后续（#279）；R6 近一小时统计是单实例的（#273）；B3 差异（#104：超时换线程后 ThreadLocal 不可见、并发上限只按业务包）；B5 基线文档里「删除 EagleEye / Diamond」未做（#107）；GATE3 pub/sub 不分库（缓存失效广播跨上下文送达，只多清一次本地缓存）（归档：R1、R6、泳道 B、GATE3）。
 
 ### 暂不处理（买生产服务器后一次做齐）
@@ -316,7 +327,7 @@
 
 | 优先级 | 事项 | 怎么做 / 解锁什么 |
 | --- | --- | --- |
-| P0 | **GitHub Actions** | 仓库现为 yangdy-buji/shopping。确认账号的托管分钟数与账单（见运维待办）后在 main 重跑 CI，首跑 e2e-nightly 与 Lighthouse。Dependabot 的升级 PR（含旧 #2 #5 #8 #9 #11）要重新评估。停摆期间一直用本地门禁替代 |
+| P0 | **GitHub Actions** | **已解决（2026-12-14）**：仓库改为公开，托管 runner 不限分钟，`ci` 在 PR 与 main 上自动跑并作为主门禁（`docs/runbook/local-gate.md` 第 4 节）。剩：Dependabot 的升级 PR 逐个评估 |
 | P0 | **Stripe 测试 key** | **已到位（2026-12-02）**：沙盒 “VOYAGESEEK LLC sandbox”（`acct_1UiJwb…`）的 key 在 `~/.config/yuanyuan/stripe-test.secrets` 并已写入 dev.secrets，Stripe Tax 已开通（CA / CO / NJ / TX 测试登记），转发服务 `com.yuanyuan.stripe-listen` 常驻；dev 已切到沙盒，自签 Stripe webhook 的演示脚本在 dev 上预期失败（先按 runbook §4 切回）。dev 卡付款已通（Payment Element 只收卡、关闭 Link，12-03；EasyPost 与 PayPal 验证都用沙盒卡下单）。剩余：真实复演、日对账、3DS 回归、PAYMENT_ACTION_REQUIRED 复跑、Stripe Tax 交易核对。步骤 `docs/runbook/stripe-test-mode.md` |
 | P0 | **生产目标与 live 密钥**（Stripe、EasyPost、SES） | 压测、数据初始化、生产冒烟都依赖它。建议首发单台 Docker 主机 + 托管 MySQL / Redis。`docs/runbook/prod-docker.md`、`data-init.md` |
 | P0 | **律师审阅**（含 DMCA 指定代理人登记） | 清单 `docs/legal/review-checklist.md`，事项见附录 A 与 D1。代理人须在美国版权局登记后才有避风港保护，登记后在后台 CMS 改政策页（政策页已进 CMS） |
@@ -363,7 +374,7 @@
 | **Docker 磁盘** | 2026-11-13 复核：Docker 数据盘 40GB 用 27GB（71%）；卷可回收只剩 116MB（原 6.5GB 匿名卷已不在），未用镜像约 9GB 可回收 | 门禁前保持在 85% 以下；需要时 `docker image prune` 清未用镜像（先确认不是 staging 回滚要用的版本） |
 | **web / worker 内存余量偏小** | `81ef18d` 验证期间 web 1.046GiB、worker 1012MiB，上限 1.125GiB；没有 OOM | 压测前用 NativeMemoryTracking 复核，必要时 dev / staging 上调到 1.5GiB |
 | **GitHub 迁移** | 2026-11-24 迁回 yangdy-buji/shopping，远端与 runner 都已切换 | voyageseekllc/shopping 用现账号访问返回 404（见三节 P2） |
-| **GitHub Actions 托管分钟数** | 私有仓库按分钟计费，nightly E2E 与 Lighthouse 用量较大 | 确认套餐额度；不够时 nightly 改为每周，或继续用本机自托管 runner |
+| **GitHub Actions 托管分钟数** | **已解决（2026-12-14）**：仓库公开后托管 runner 不限分钟 | — |
 
 ### 一期明确推后（有理由，不算遗漏）
 
