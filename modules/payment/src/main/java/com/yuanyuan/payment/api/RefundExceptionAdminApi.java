@@ -9,13 +9,15 @@ import java.util.Set;
 
 /**
  * 管理后台“支付与退款 · 退款异常”待办（review 跟进 B 资金正确性，变更 iteration-4 #183–#185）。调用方：web-admin（权限点 payment:refund:exception，
- * 审计由 web-admin 记录）。三类退款异常不会自动处理，在这里转人工：
+ * 审计由 web-admin 记录）。四类退款异常不会自动处理，在这里转人工：
  *
  * <ul>
  *   <li>{@link Type#FAILED_AFTER_SUCCEEDED}：渠道先报退款成功、之后又报失败（Stripe refund.failed，款未退到买家）。本地已记成功、已发
  *       RefundSucceeded、账本已记退款；自动冲回需要财务口径，一期只登记待办，财务线下处理（联系买家、重新退款或冲账）后标记已处理
  *   <li>{@link Type#RETRY_EXHAUSTED}：渠道不可用 / 限流 / 鉴权失败的自动重发超过上限，退款单保持处理中（预留不释放：请求可能已到达渠道）
  *   <li>{@link Type#CHANNEL_ALREADY_REFUNDED}：渠道报该笔已全额退款（charge_already_refunded），不当作失败释放可退额度，须到渠道后台核对
+ *   <li>{@link Type#PENDING_TOO_LONG}：已提交渠道的退款一直处于处理中，超过运行参数 payment.refund.pending-alert-days（缺省 7 天）。
+ *       兜底查询照常进行，渠道出结果后自动关闭；否则到渠道后台核对后标记成功 / 失败（全局 review 第二轮 M1）
  * </ul>
  */
 public interface RefundExceptionAdminApi {
@@ -34,7 +36,8 @@ public interface RefundExceptionAdminApi {
     enum Type {
         FAILED_AFTER_SUCCEEDED(Set.of(Action.ACKNOWLEDGE)),
         RETRY_EXHAUSTED(Set.of(Action.RESUBMIT, Action.MARK_SUCCEEDED, Action.MARK_FAILED)),
-        CHANNEL_ALREADY_REFUNDED(Set.of(Action.MARK_SUCCEEDED, Action.MARK_FAILED));
+        CHANNEL_ALREADY_REFUNDED(Set.of(Action.MARK_SUCCEEDED, Action.MARK_FAILED)),
+        PENDING_TOO_LONG(Set.of(Action.MARK_SUCCEEDED, Action.MARK_FAILED));
 
         private final Set<Action> allowed;
 

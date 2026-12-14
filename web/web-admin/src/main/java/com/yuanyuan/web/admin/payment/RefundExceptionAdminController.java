@@ -61,7 +61,7 @@ class RefundExceptionAdminController {
     }
 
     /**
-     * @param type FAILED_AFTER_SUCCEEDED / RETRY_EXHAUSTED / CHANNEL_ALREADY_REFUNDED
+     * @param type FAILED_AFTER_SUCCEEDED / RETRY_EXHAUSTED / CHANNEL_ALREADY_REFUNDED / PENDING_TOO_LONG
      * @param allowedActions ACKNOWLEDGE / RESUBMIT / MARK_SUCCEEDED / MARK_FAILED（已处理为空）
      */
     record RefundExceptionRow(

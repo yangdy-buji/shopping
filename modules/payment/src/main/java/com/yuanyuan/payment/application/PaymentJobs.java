@@ -1,5 +1,6 @@
 package com.yuanyuan.payment.application;
 
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.job.JobHeartbeat;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -20,7 +21,13 @@ class PaymentJobs {
     static final String EVIDENCE_REMINDER = "payment.dispute-evidence-reminder";
     static final String SHIPPING_UPLOAD = "payment.shipping-info-upload";
 
+    /** 已提交渠道的退款处理中超过这么多天登记“处理中过久”待办（全局 review 第二轮 M1；不低于 1）。 */
+    static final String PENDING_ALERT_DAYS = "payment.refund.pending-alert-days";
+
+    static final int DEFAULT_PENDING_ALERT_DAYS = 7;
+
     private final PaymentCompensation comp;
+    private final SysConfig config;
     private final PaySupport s;
     private final JobHeartbeat heartbeat;
     private final DisputeEvidenceReminder reminder;
@@ -31,7 +38,9 @@ class PaymentJobs {
             PaySupport s,
             JobHeartbeat heartbeat,
             DisputeEvidenceReminder reminder,
-            ShippingInfoService shipping) {
+            ShippingInfoService shipping,
+            SysConfig config) {
+        this.config = config;
         this.shipping = shipping;
         this.comp = comp;
         this.s = s;
@@ -58,7 +67,9 @@ class PaymentJobs {
     @SchedulerLock(name = REFUND_QUERY, lockAtMostFor = "PT5M")
     public void pendingRefundQuery() {
         LocalDateTime now = s.nowUtc();
-        comp.queryStaleRefunds(now.minusMinutes(1), now.minusMinutes(10));
+        int days = Math.max(1, config.getInt(PENDING_ALERT_DAYS, DEFAULT_PENDING_ALERT_DAYS));
+        comp.queryStaleRefunds(
+                now.minusMinutes(1), now.minusMinutes(10), now.minusDays(days), "PENDING_OVER_" + days + "D");
         heartbeat.success(REFUND_QUERY);
     }
 

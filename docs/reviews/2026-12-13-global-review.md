@@ -23,7 +23,7 @@
 
 | # | 类别 | 问题 | 位置 | 建议 |
 |---|---|---|---|---|
-| M1 | 稳定性 / 资金 | 长期处理中的退款没有时限告警：兜底任务每 10 分钟查一次，渠道一直回 PENDING 就一直查，没有待办或告警（上一轮 #831 未做的一项） | `PaymentCompensation.queryStaleRefunds`、`RefundMapper.findStaleAttempts` | 处理中超过阈值（`sys_config`，如 7 天）登记退款异常待办并计指标 |
+| M1 | 稳定性 / 资金 | 长期处理中的退款没有时限告警：兜底任务每 10 分钟查一次，渠道一直回 PENDING 就一直查，没有待办或告警（上一轮 #831 未做的一项） | `PaymentCompensation.queryStaleRefunds`、`RefundMapper.findStaleAttempts` | 处理中超过阈值（`sys_config`，如 7 天）登记退款异常待办并计指标。已实现（#1002，分支 `fix/m1-stale-refund-alert`，冻结后合并） |
 | M2 | 稳定性 / 中国站 | 支付宝每次点支付都取消旧尝试另签；买家若在旧链接付了款且通知丢失，只能靠日对账发现（上一轮未做） | `CheckoutPaymentService` 支付宝分支 | 中国站上线前打开 `payment.reconcile.alipay`（缺省关）；或取消旧尝试时向支付宝关单 |
 | M3 | 稳定性 | AI 批处理 `submitBatch` 先调服务商再落库，落库失败会留下没人管的服务商批次（上一轮 #837 未做的一项） | `agent/application/AiBatches.java` | 先落 PENDING 行再提交；文件在 #458 内，等它合并 |
 | M4 | 正确性 / 中国站 | 后台代客改地址没带区县与区划码（上一轮 #836 留下的） | `web-admin/.../trade/OrderAdminController.java` | 文件在 #440 内，等它合并 |

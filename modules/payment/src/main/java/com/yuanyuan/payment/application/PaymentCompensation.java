@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
  *
  * <ul>
  *   <li>payment.pending-txn-query（每分钟）：处理中超过 10 分钟、或已提交确认仍为 CREATED 超过 10 分钟的尝试主动查询（PendingTxnQueryJob）
- *   <li>payment.pending-refund-query（每分钟）：未拿到渠道退款 ID 超过 1 分钟的尝试按同一 attemptNo 重发；处理中超过 10 分钟的查询（PendingRefundQueryJob）
+ *   <li>payment.pending-refund-query（每分钟）：未拿到渠道退款 ID 超过 1 分钟的尝试按同一 attemptNo 重发；处理中超过 10 分钟的查询；创建超过 payment.refund.pending-alert-days 天仍处理中的登记“处理中过久”退款异常（PendingRefundQueryJob，M1）
  *   <li>payment.event-backfill（每小时）：listEvents 补拉最近 2 小时的渠道事件，按 event_id 去重处理（EventBackfillJob）
  *   <li>payment.channel-event-retry（每 5 分钟）：FAILED 与遗留 PENDING 的渠道事件重试，最多 10 次（ChannelEventRetryJob）
  * </ul>
@@ -107,8 +107,19 @@ public class PaymentCompensation {
                         .contains(t.frontActionType);
     }
 
-    /** 未提交的退款重发、处理中超时的退款查询；逐条容错（同 {@link #queryStaleTxns}）。 */
+    /** 未提交的退款重发、处理中超时的退款查询；不登记“处理中过久”待办（见三参重载）。 */
     public int queryStaleRefunds(LocalDateTime unsubmittedBefore, LocalDateTime pendingBefore) {
+        return queryStaleRefunds(unsubmittedBefore, pendingBefore, null, null);
+    }
+
+    /**
+     * 未提交的退款重发、处理中超时的退款查询；逐条容错（同 {@link #queryStaleTxns}）。查询后仍处理中、创建早于 {@code alertBefore}
+     * 的登记“处理中过久”待办（M1，{@code alertBefore} 为空不登记）。
+     *
+     * @param alertCode 待办上记录的原因码（如 PENDING_OVER_7D）
+     */
+    public int queryStaleRefunds(
+            LocalDateTime unsubmittedBefore, LocalDateTime pendingBefore, LocalDateTime alertBefore, String alertCode) {
         List<RefundAttemptRow> stale = refunds.findStaleAttempts(unsubmittedBefore, pendingBefore, s.nowUtc(), BATCH);
         for (RefundAttemptRow a : stale) {
             JobRound.item();
@@ -117,6 +128,16 @@ public class PaymentCompensation {
                     refundEngine.submit(a.attemptNo);
                 } else {
                     refundEngine.query(a.attemptNo);
+                    if (alertBefore != null
+                            && a.createdAt != null
+                            && a.createdAt.isBefore(alertBefore)
+                            && refundEngine.flagIfPendingTooLong(a.attemptNo, alertBefore, alertCode)) {
+                        log.warn(
+                                "refund {} attempt {} still pending at the channel ({})",
+                                a.refundNo,
+                                a.attemptNo,
+                                alertCode);
+                    }
                 }
             } catch (BizException e) {
                 JobRound.itemFailed();

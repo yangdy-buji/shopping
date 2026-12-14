@@ -76,11 +76,11 @@ public interface RefundExceptionMapper {
             @Param("failCode") String failCode,
             @Param("now") LocalDateTime now);
 
-    /** 渠道结果到达（webhook / 查询）后自动关闭仍在等待核对的“超限 / 渠道已退”待办（成功后又失败的待办须人工确认，不自动关）。 */
+    /** 渠道结果到达（webhook / 查询）后自动关闭仍在等待核对的“超限 / 渠道已退 / 处理中过久”待办（成功后又失败的待办须人工确认，不自动关）。 */
     @Update("""
             UPDATE pay_refund_exception SET status = 'RESOLVED', resolution = 'AUTO', resolved_at = #{now}, updated_at = #{now},
               version = version + 1
-            WHERE refund_no = #{refundNo} AND status = 'OPEN' AND type IN ('RETRY_EXHAUSTED', 'CHANNEL_ALREADY_REFUNDED')
+            WHERE refund_no = #{refundNo} AND status = 'OPEN' AND type IN ('RETRY_EXHAUSTED', 'CHANNEL_ALREADY_REFUNDED', 'PENDING_TOO_LONG')
             """)
     int autoResolve(@Param("refundNo") String refundNo, @Param("now") LocalDateTime now);
 }

@@ -282,6 +282,29 @@ class RefundEngine {
         apply(attemptNo, a.channelRefundId, res.status(), res.channelFailCode());
     }
 
+    /**
+     * 已提交渠道、创建早于 {@code createdBefore} 仍处理中的尝试登记“处理中过久”待办（全局 review 第二轮 M1）。(refund_no, type) 唯一：
+     * 已有 OPEN 待办时不重复登记、不重复计数；兜底查询照常进行，渠道出结果后自动关闭。
+     *
+     * @return 是否新登记
+     */
+    boolean flagIfPendingTooLong(String attemptNo, LocalDateTime createdBefore, String failCode) {
+        return Boolean.TRUE.equals(s.tx(st -> {
+            RefundAttemptRow a = refunds.findAttempt(attemptNo);
+            if (a == null
+                    || !"PROCESSING".equals(a.status)
+                    || a.channelRefundId == null
+                    || a.createdAt == null
+                    || !a.createdAt.isBefore(createdBefore)) {
+                return false;
+            }
+            RefundOrderRow r = refunds.findByRefundNo(a.refundNo);
+            return r != null
+                    && "PROCESSING".equals(r.status)
+                    && exceptions.open(r, attemptNo, Type.PENDING_TOO_LONG, failCode);
+        }));
+    }
+
     /** 推进退款尝试与退款单（同步返回、webhook、查询共用；终态条件更新保证只处理一次）。 */
     void apply(String attemptNo, String channelRefundId, RefundChannelStatus status, String failCode) {
         s.tx(st -> {

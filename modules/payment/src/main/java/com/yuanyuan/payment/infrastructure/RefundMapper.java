@@ -80,7 +80,7 @@ public interface RefundMapper {
 
     /**
      * 兜底：未拿到渠道退款 ID 的尝试（渠道调用失败或进程中断）按同一 attemptNo 重发；处理中超时的按渠道退款 ID 查询。
-     * 渠道暂不可用后按 next_retry_at 退避；已转人工（有未处理的退款异常）的退款不再自动处理。
+     * 渠道暂不可用后按 next_retry_at 退避；已转人工（有未处理的退款异常）的退款不再自动处理；“处理中过久”待办只是告警，照常查询（M1）。
      */
     @Select("""
             SELECT a.* FROM refund_attempt a
@@ -88,7 +88,8 @@ public interface RefundMapper {
               AND ((a.channel_refund_id IS NULL AND a.created_at < #{unsubmittedBefore})
                 OR (a.channel_refund_id IS NOT NULL AND a.updated_at < #{pendingBefore}))
               AND (a.next_retry_at IS NULL OR a.next_retry_at <= #{now})
-              AND NOT EXISTS (SELECT 1 FROM pay_refund_exception e WHERE e.refund_no = a.refund_no AND e.status = 'OPEN')
+              AND NOT EXISTS (SELECT 1 FROM pay_refund_exception e
+                              WHERE e.refund_no = a.refund_no AND e.status = 'OPEN' AND e.type <> 'PENDING_TOO_LONG')
             ORDER BY a.id LIMIT #{limit}
             """)
     List<RefundAttemptRow> findStaleAttempts(
