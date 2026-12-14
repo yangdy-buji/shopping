@@ -63,7 +63,7 @@ class PaymentOptionsClientTest {
         when(wechatPayer.officialAccountPayer(eq(42L), any())).thenReturn(WechatPayer.OfficialAccountPayer.READY);
         assertThat(controller.options(null, wechatOnPhone()))
                 .extracting(PaymentMethodController.PaymentOption::method)
-                .isEmpty();
+                .containsExactly("WECHAT_PAY");
         MockHttpServletRequest wechatOnDesktop = buyer("web");
         wechatOnDesktop.addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0) WindowsWechat MicroMessenger/7.0");
         assertThat(controller.options(null, wechatOnDesktop))
