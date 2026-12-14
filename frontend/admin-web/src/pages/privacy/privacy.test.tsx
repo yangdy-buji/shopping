@@ -148,6 +148,24 @@ describe("隐私与同意", () => {
     expect(screen.queryByText("payment")).toBeNull();
   });
 
+  it("代买家提交删除请求（cn-#63）：填买家 id 与原因，带一次性 requestId", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/privacy/requests/delete-on-behalf", body: { summary: { requestNo: "PR-9" }, tasks: [] } },
+      { path: "/api/admin/v1/privacy/requests", body: requests },
+    );
+    renderPage(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "代买家提交删除" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("买家 id"), { target: { value: " 42 " } });
+    fireEvent.change(within(dialog).getByLabelText("原因"), { target: { value: "监护人来信，孩子 12 岁" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /提\s*交/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/delete-on-behalf"))).toBe(true));
+    const body = calls.find((c) => c.path.endsWith("/delete-on-behalf"))!.body as { userId: string; requestId: string; reason: string };
+    expect(body.userId).toBe("42");
+    expect(body.reason).toBe("监护人来信，孩子 12 岁");
+    expect(body.requestId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
   it("法律保留：建立", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/privacy/holds", body: { holdNo: "LH1" } },

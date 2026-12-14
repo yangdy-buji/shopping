@@ -3036,6 +3036,7 @@ export interface components {
             allowedTypes?: string[];
             /** Format: date-time */
             deadline?: string;
+            deadlineKind?: string;
             estimatedLabelFee?: components["schemas"]["AfsMoney"];
             giftsToReturn?: components["schemas"]["AfsGiftToReturn"][];
             maxQuantity?: string;
@@ -3265,6 +3266,7 @@ export interface components {
             link?: string;
         };
         BindPhoneRequest: {
+            agreementAccepted?: boolean;
             bindToken?: string;
             challengeId?: string;
             challengeToken?: string;
@@ -5194,6 +5196,7 @@ export interface components {
             valueId?: string;
         };
         VerifyOtpRequest: {
+            agreementAccepted?: boolean;
             challengeId: string;
             challengeToken?: string;
             code: string;
