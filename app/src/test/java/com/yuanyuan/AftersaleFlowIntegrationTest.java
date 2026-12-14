@@ -623,6 +623,9 @@ class AftersaleFlowIntegrationTest {
                 .isEqualTo(1L);
         refundSucceeds(cancel);
         FULFILLMENT.interceptFail.clear();
+        // 拦截失败移出的 b 回到未售后（不再“售后中”，签收后可退货，cn-#69）
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(itemAftersale(o.orderNo(), b)).isEqualTo("NONE"));
 
         // 重复的取消请求（同一请求号）不再建单
         publish(new OrderCancelRequested(
@@ -638,7 +641,10 @@ class AftersaleFlowIntegrationTest {
                 "CR-1",
                 "self.vsmall.2c"));
 
-        // 客服代取消剩余的 b：全部失败 → 关闭 INTERCEPT_FAILED（OPS 发起转客服待办）
+        // 客服代取消剩余的 b：全部失败 → 关闭 INTERCEPT_FAILED（OPS 发起转客服待办）；交易上的取消请求号随之清掉（cn-#69）
+        jdbc.sql("UPDATE trade_order SET cancel_request_no = 'CR-2' WHERE order_no = ?")
+                .param(o.orderNo())
+                .update();
         FULFILLMENT.interceptFail.add(b);
         publish(new OrderCancelRequested(
                 DomainEvent.newEventId(),
@@ -660,11 +666,27 @@ class AftersaleFlowIntegrationTest {
                                 .list())
                         .containsExactly("INTERCEPT_FAILED"));
         FULFILLMENT.interceptFail.clear();
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(itemAftersale(o.orderNo(), b)).isEqualTo("NONE");
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM trade_order WHERE order_no = ? AND cancel_request_no IS NOT NULL")
+                            .param(o.orderNo())
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+        });
         assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_item_lock WHERE item_id = ?")
                         .param(b)
                         .query(Long.class)
                         .single())
                 .isZero();
+    }
+
+    private String itemAftersale(String orderNo, long itemId) {
+        return jdbc.sql("SELECT aftersale_status FROM order_item WHERE order_no = ? AND item_id = ?")
+                .param(orderNo)
+                .param(itemId)
+                .query(String.class)
+                .single();
     }
 
     @Test
