@@ -57,3 +57,6 @@
 
 ## 未做（交 N2 / X4 之后）
 X4 / X1 接入 `PostPerformanceApi`（selection 侧）；ONE_TIME 批量券码；Pinterest 直连与可写凭证来源（G3-1）；按篇计费的月度预算（等统一计量 R7）；删帖回滚的后台入口；帖子效果与 bio 两页进左侧菜单（`menu.test.tsx` 精确断言，改须先报告）。
+
+## 发布预热的地址拦截（全局 review 2026-12-13 M6，变更 iteration-5 #1004）
+- `application/PrewarmService`：HttpClient 不自动跟随跳转，`warm` 逐跳处理（最多 3 跳），每跳先用 common-core `PrivateAddresses.resolvesToPrivate` 判主机，内网或保留段即停；`shop.growth.prewarm.allow-private-hosts`（缺省 false）放开。测试 `application/PrewarmServiceTest`

@@ -75,3 +75,6 @@
 
 ## 中国站 C3-1a（变更 cn-#29）
 - `model.CardMinimum` 按币种查表（`of(Currency)`、`below` 按金额自己的币种；只有 USD 0.50），测试 `CardMinimumTest`
+
+## 内网地址判定（变更 iteration-5 #1004）
+- `com.yuanyuan.common.net.PrivateAddresses`：`isPrivate(InetAddress)`、`resolvesToPrivate(host)`（解析失败按内网）；服务端按外部链接发请求前用（发品抓图 `SafeImageFetcher`、发布预热 `PrewarmService`）。测试 `net/PrivateAddressesTest`
