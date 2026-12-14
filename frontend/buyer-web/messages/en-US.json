@@ -1951,6 +1951,25 @@
         "BUYER_SELF": "I''ll ship it myself",
         "RETURNLESS": "Keep the item, get a refund"
       },
+      "reason": {
+        "NO_LONGER_NEEDED": "No longer needed",
+        "ORDERED_BY_MISTAKE": "Ordered by mistake",
+        "BETTER_PRICE": "Found a better price",
+        "ARRIVED_LATE": "Arrived too late",
+        "DEFECTIVE": "Defective or doesn't work",
+        "DAMAGED_IN_SHIPPING": "Damaged in shipping",
+        "NOT_AS_DESCRIBED": "Not as described",
+        "WRONG_ITEM": "Wrong item was sent",
+        "MISSING_ITEM": "Missing item or parts",
+        "CHANGED_MIND": "Changed my mind",
+        "SERVICE_NOT_NEEDED": "Service no longer needed",
+        "SITE_NOT_READY": "Site not ready for installation",
+        "INSTALL_QUALITY": "Installation quality issue",
+        "OTHER": "Other",
+        "UNUSED_VOUCHER": "I no longer need the remaining uses",
+        "CODE_NOT_NEEDED": "I no longer need this code",
+        "CODE_INVALID": "The code doesn't work"
+      },
       "progress": {
         "approved": "Approved",
         "shipBack": "Ship back",

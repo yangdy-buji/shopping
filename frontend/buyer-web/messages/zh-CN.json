@@ -1946,10 +1946,29 @@
         "RESHIP": "补发"
       },
       "returnMethod": {
-        "PREPAID_LABEL": "打印预付运单",
+        "PREPAID_LABEL": "快递上门取件（无需打印面单）",
         "QR_CODE": "二维码（无需打印）",
         "BUYER_SELF": "自行寄回",
         "RETURNLESS": "无需退货，直接退款"
+      },
+      "reason": {
+        "NO_LONGER_NEEDED": "不想要了",
+        "ORDERED_BY_MISTAKE": "拍错了",
+        "BETTER_PRICE": "找到更便宜的",
+        "ARRIVED_LATE": "送达太晚",
+        "DEFECTIVE": "质量问题 / 无法使用",
+        "DAMAGED_IN_SHIPPING": "运输途中损坏",
+        "NOT_AS_DESCRIBED": "与描述不符",
+        "WRONG_ITEM": "发错货",
+        "MISSING_ITEM": "少件 / 缺配件",
+        "CHANGED_MIND": "改变主意",
+        "SERVICE_NOT_NEEDED": "不需要这项服务了",
+        "SITE_NOT_READY": "现场不具备安装条件",
+        "INSTALL_QUALITY": "安装质量问题",
+        "OTHER": "其他",
+        "UNUSED_VOUCHER": "剩余次数不需要了",
+        "CODE_NOT_NEEDED": "不需要这个兑换码了",
+        "CODE_INVALID": "兑换码无法使用"
       },
       "progress": {
         "approved": "已同意",
