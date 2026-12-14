@@ -42,7 +42,7 @@
 
 “关键包”（`plugin.critical=true`）加载失败时应用起不来；其余包加载失败时应用照常启动，相关调用按渠道不可用处理。
 
-场景包（大件、礼品、锂电池）不在本目录，见 `scenes/CLAUDE.md`。
+场景包（大件、礼品、锂电池）不在本目录，见 [`scenes/README.md`](../scenes/README.md)。
 
 ## 核对
 
