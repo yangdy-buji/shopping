@@ -68,10 +68,10 @@ class PaymentMethodController {
                         MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.amountIsInvalid"));
             }
         }
-        // 支付宝只有网页跳转：小程序（微信内不能用）与 App 不出这个选项（cn-#32；支付另有校验）
-        boolean nativeClient = ClientHeaders.nativeClient(http);
+        // 只列出本发起端能用的方式，判定与发起付款共用 PaymentMethodType.availableOn（支付宝在小程序与 App 不出，cn-#32）
+        String clientType = ClientHeaders.clientType(http);
         return payment.paymentOptions(userId, m).stream()
-                .filter(o -> !(nativeClient && "ALIPAY".equals(o.method().name())))
+                .filter(o -> o.method().availableOn(clientType))
                 .map(o -> new PaymentOption(o.method().name(), o.provider(), o.clientConfig()))
                 .toList();
     }
