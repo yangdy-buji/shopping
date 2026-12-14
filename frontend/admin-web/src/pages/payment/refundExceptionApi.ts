@@ -34,6 +34,11 @@ export const REFUND_EXCEPTION_TYPES: Record<
     color: "gold",
     hint: t("渠道报该笔已全额退款，系统没有释放可退额度。请在 Stripe 后台核对：确属本次退款的标记成功，否则标记失败。"),
   },
+  PENDING_TOO_LONG: {
+    label: t("处理中过久"),
+    color: "blue",
+    hint: t("退款已提交渠道，但长时间仍在处理中（天数见运行参数 payment.refund.pending-alert-days）。系统会继续查询，渠道出结果后自动关闭；也可在渠道后台按退款单号核对后标记成功或失败。"),
+  },
 };
 
 export const REFUND_EXCEPTION_ACTION_LABELS: Record<

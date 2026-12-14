@@ -151,4 +151,28 @@ class PaymentCompensationTest {
         verify(events).markProcessed(eq(11L), eq("FAILED"), eq("payload unreadable"), eq(1), any());
         verify(events).markProcessed(eq(12L), eq("IGNORED"), eq("not handled"), eq(1), any());
     }
+
+    /** M1：查询后仍处理中、创建早于告警阈值的退款交给退款引擎登记“处理中过久”；没到阈值的、两参重载都不登记。 */
+    @Test
+    void oldPendingRefundsAreFlaggedAfterTheQuery() {
+        LocalDateTime alertBefore = LocalDateTime.of(2026, 11, 16, 10, 0);
+        RefundAttemptRow old = new RefundAttemptRow();
+        old.attemptNo = "RA_OLD";
+        old.channelRefundId = "re_old";
+        old.createdAt = alertBefore.minusDays(1);
+        RefundAttemptRow young = new RefundAttemptRow();
+        young.attemptNo = "RA_NEW";
+        young.channelRefundId = "re_new";
+        young.createdAt = alertBefore.plusDays(1);
+        when(refunds.findStaleAttempts(any(), any(), any(), anyInt())).thenReturn(List.of(old, young));
+
+        comp.queryStaleRefunds(BEFORE, BEFORE, alertBefore, "PENDING_OVER_7D");
+
+        verify(refundEngine).query("RA_OLD");
+        verify(refundEngine).flagIfPendingTooLong("RA_OLD", alertBefore, "PENDING_OVER_7D");
+        verify(refundEngine, never()).flagIfPendingTooLong(eq("RA_NEW"), any(), any());
+
+        comp.queryStaleRefunds(BEFORE, BEFORE);
+        verify(refundEngine).flagIfPendingTooLong(any(), any(), any());
+    }
 }

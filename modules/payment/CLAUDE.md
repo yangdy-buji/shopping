@@ -180,3 +180,8 @@
 
 ## 渠道事件到期删除（变更 iteration-5 #842）
 - `ChannelEventRetentionJob`（worker，`payment.channel-event-retention`）：`ChannelEventMapper.deleteSettledBefore` 删 DONE / IGNORED 且收到满 `payment.channel-event.retention-days`（缺省 30，不低于 7）天的行；`deleteExhaustedFailedBefore` 删重试用尽（`ChannelEventProcessor.MAX_RETRY`）且满 `payment.channel-event.failed-retention-days`（缺省 90）天的 FAILED；AMOUNT_MISMATCH 不删
+
+## 退款长期处理中告警（全局 review 2026-12-13 M1，变更 iteration-5 #1002）
+- 退款异常类型 `PENDING_TOO_LONG`：`PaymentJobs.pendingRefundQuery` 读运行参数 `payment.refund.pending-alert-days`（缺省 7，V202612229852），`PaymentCompensation.queryStaleRefunds` 四参重载在查询后调 `RefundEngine.flagIfPendingTooLong`（已提交渠道、尝试与退款单仍处理中、创建早于阈值才登记）
+- 这类待办只是告警：`RefundMapper.findStaleAttempts` 不因它排除尝试；`RefundExceptionMapper.autoResolve` 在渠道结果到达时一并关闭；人工动作 MARK_SUCCEEDED / MARK_FAILED
+- 测试：`RefundEngineTest#pendingTooLongIsFlaggedOnceForSubmittedProcessingRefunds`、`PaymentCompensationTest#oldPendingRefundsAreFlaggedAfterTheQuery`、`PaymentJobsTest`

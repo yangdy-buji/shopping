@@ -398,4 +398,43 @@ class RefundEngineTest {
         verify(txns, never()).releaseRefund(anyString(), any(), any());
         assertThat(published).isEmpty();
     }
+
+    /** M1：已提交渠道、创建早于阈值仍处理中的退款登记“处理中过久”待办，只计数一次；没到阈值、未提交或已终结的不登记。 */
+    @Test
+    void pendingTooLongIsFlaggedOnceForSubmittedProcessingRefunds() {
+        RefundAttemptRow a = refunds.findAttempt("RA1");
+        RefundOrderRow r = refunds.findByRefundNo("RF1");
+        r.status = "PROCESSING";
+        a.channelRefundId = "re_1";
+        a.createdAt = java.time.LocalDateTime.of(2026, 11, 1, 0, 0);
+        java.time.LocalDateTime cutoff = java.time.LocalDateTime.of(2026, 11, 16, 0, 0);
+
+        assertThat(engine.flagIfPendingTooLong("RA1", cutoff, "PENDING_OVER_7D"))
+                .isTrue();
+        verify(exceptionRows)
+                .insertIgnore(argThat(e -> e.type.equals("PENDING_TOO_LONG")
+                        && e.attemptNo.equals("RA1")
+                        && e.failCode.equals("PENDING_OVER_7D")));
+        assertThat(meters.counter(RefundExceptions.METRIC, "type", "PENDING_TOO_LONG")
+                        .count())
+                .isEqualTo(1.0);
+
+        when(exceptionRows.insertIgnore(any())).thenReturn(0);
+        assertThat(engine.flagIfPendingTooLong("RA1", cutoff, "PENDING_OVER_7D"))
+                .isFalse();
+        assertThat(meters.counter(RefundExceptions.METRIC, "type", "PENDING_TOO_LONG")
+                        .count())
+                .isEqualTo(1.0);
+
+        assertThat(engine.flagIfPendingTooLong("RA1", a.createdAt, "PENDING_OVER_7D"))
+                .isFalse();
+        a.channelRefundId = null;
+        assertThat(engine.flagIfPendingTooLong("RA1", cutoff, "PENDING_OVER_7D"))
+                .isFalse();
+        a.channelRefundId = "re_1";
+        a.status = "SUCCEEDED";
+        assertThat(engine.flagIfPendingTooLong("RA1", cutoff, "PENDING_OVER_7D"))
+                .isFalse();
+        verify(exceptionRows, org.mockito.Mockito.times(2)).insertIgnore(any());
+    }
 }

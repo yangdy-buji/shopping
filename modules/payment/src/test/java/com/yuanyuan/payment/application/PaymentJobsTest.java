@@ -23,7 +23,13 @@ class PaymentJobsTest {
         when(s.nowUtc()).thenReturn(now);
         DisputeEvidenceReminder reminder = mock(DisputeEvidenceReminder.class);
         ShippingInfoService shipping = mock(ShippingInfoService.class);
-        PaymentJobs jobs = new PaymentJobs(comp, s, new JobHeartbeat(new SimpleMeterRegistry()), reminder, shipping);
+        PaymentJobs jobs = new PaymentJobs(
+                comp,
+                s,
+                new JobHeartbeat(new SimpleMeterRegistry()),
+                reminder,
+                shipping,
+                key -> java.util.Optional.empty());
 
         jobs.pendingTxnQuery();
         jobs.pendingRefundQuery();
@@ -33,7 +39,9 @@ class PaymentJobsTest {
         jobs.shippingInfoUpload();
 
         verify(comp).queryStaleTxns(now.minusMinutes(10));
-        verify(comp).queryStaleRefunds(eq(now.minusMinutes(1)), eq(now.minusMinutes(10)));
+        verify(comp)
+                .queryStaleRefunds(
+                        eq(now.minusMinutes(1)), eq(now.minusMinutes(10)), eq(now.minusDays(7)), eq("PENDING_OVER_7D"));
         verify(comp).backfill(Duration.ofHours(2));
         verify(comp).retryEvents();
         verify(reminder).remind();
