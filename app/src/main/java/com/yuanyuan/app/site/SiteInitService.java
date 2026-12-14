@@ -78,6 +78,7 @@ public class SiteInitService {
         Plan plan = plan(site, all, props.disableRoots());
         applyIdentities(plan, done);
         turnFlagsOff(done);
+        turnInitialFlagsOn(done);
         Map<String, ConfigAdminApi.SysConfigView> existing = new LinkedHashMap<>();
         config.listConfigs().forEach(c -> existing.put(c.key(), c));
         writeSysConfig(existing, done);
@@ -117,6 +118,45 @@ public class SiteInitService {
                 done.add("flag off " + f.key());
             }
         }
+    }
+
+    /** 打开 {@code shop.site-init.flags-on-initial} 列出、关着且从未改过（version = 0）的功能开关；没登记的键报错。 */
+    private void turnInitialFlagsOn(List<String> done) {
+        if (props.flagsOnInitial().isEmpty()) {
+            return;
+        }
+        Map<String, ConfigAdminApi.FeatureFlagView> flags = new LinkedHashMap<>();
+        config.listFlags().forEach(f -> flags.put(f.key(), f));
+        for (String key : props.flagsOnInitial()) {
+            ConfigAdminApi.FeatureFlagView f = flags.get(key);
+            if (f == null) {
+                throw new IllegalStateException(
+                        "shop.site-init.flags-on-initial " + key + " is not a registered feature flag");
+            }
+            if (!initialFlagApplies(f, props.flagsOff())) {
+                continue;
+            }
+            tx.executeWithoutResult(s -> {
+                var c = config.updateFlag(new ConfigAdminApi.UpdateFlagCommand(key, true, f.rules(), f.version(), 0));
+                record(
+                        ACTION_CONFIG,
+                        c.kind(),
+                        key,
+                        Map.of(
+                                "old",
+                                String.valueOf(c.oldValue()),
+                                "new",
+                                String.valueOf(c.newValue()),
+                                "initial",
+                                true));
+            });
+            done.add("flag on " + key);
+        }
+    }
+
+    /** 初始打开是否要做：同时列在 flags-off 的以关闭为准，开着的或运营改过（version ≠ 0）的不动。 */
+    static boolean initialFlagApplies(ConfigAdminApi.FeatureFlagView f, List<String> forcedOff) {
+        return !forcedOff.contains(f.key()) && !f.enabled() && f.version() == 0;
     }
 
     /** 按 {@code shop.site-init.sys-config} 写站点参数（键须已登记，值相同跳过）。 */

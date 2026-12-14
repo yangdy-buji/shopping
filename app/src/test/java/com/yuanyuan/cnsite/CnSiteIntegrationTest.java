@@ -585,6 +585,12 @@ class CnSiteIntegrationTest {
         assertThat(config.listFlags())
                 .filteredOn(f -> f.key().startsWith("b2b.") || f.key().startsWith("chat."))
                 .allMatch(f -> !f.enabled());
+        // 上线即打开的开关（全局 review 2026-12-13 M2）：支付宝、微信支付日对账
+        assertThat(config.listFlags())
+                .filteredOn(f ->
+                        f.key().equals("payment.reconcile.alipay") || f.key().equals("payment.reconcile.wechatpay"))
+                .hasSize(2)
+                .allMatch(f -> f.enabled());
 
         // 启动校验：中国站子树每个身份都绑定了支付、物流、税；美国站与 B2B 身份不看
         assertThat(violations()).isEmpty();

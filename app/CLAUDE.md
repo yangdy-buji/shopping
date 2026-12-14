@@ -169,3 +169,6 @@
 
 ## 技术表到期删除（变更 iteration-5 #842）
 - `app/job/ConsumedEventRetentionJob`（worker，`events.consumed-retention`）：consumed_event 满 `events.consumed.retention-days`（缺省 30，不低于 7）天分批删除，分批逻辑 common `RetentionPurge`；`JobCatalog.MANUAL_DENIED` 已登记。测试 `app/job/ConsumedEventRetentionJobTest`、`EventDeadLetterIntegrationTest#technicalTablesArePurgedAfterTheirRetention`（同时在 MySQL 上验证 channel_event、supply_inbox 的删除语句）
+
+## site-init 初始打开的开关（全局 review 2026-12-13 M2，变更 iteration-5 #1003）
+- `shop.site-init.flags-on-initial`：只在开关从未改过（version = 0）且关着时打开，同列 flags-off 的以关闭为准；profile `cn` 列支付宝、微信支付日对账。测试 `site/SiteInitInitialConfigTest`、`cnsite/CnSiteIntegrationTest`

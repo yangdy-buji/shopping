@@ -43,7 +43,7 @@
 - 父单里有子单在别的子单发货之后才关单（未发货取消、整单拦截）时不会自动上传：在后台按父单号查到发货单与运单号，到小程序后台「发货信息管理」手工录入。
 
 ## 对账
-- 开关 `payment.reconcile.wechatpay` 缺省关；在 staging 验证过账单下载后在后台打开。
+- 开关 `payment.reconcile.wechatpay` 迁移缺省关；中国站 site-init 首次运行时打开（`shop.site-init.flags-on-initial`，iteration-5 #1003），运营在后台关掉后不再被打开。上线前在 staging 验证过账单下载。
 - 每天 UTC 03:00 对**前两日**（UTC 日 D 要用北京日 D 与 D + 1 两份账单，D + 1 的账单北京时间 D + 2 的 10 点后才生成）。
 - 北京时间次日 10:30 前「账单不存在 / 生成中」本次失败、次日或后台手动重跑；之后仍「账单不存在」视为当日无交易。
 - 退款被微信按业务规则拒绝（400 INVALID_REQUEST，含超过可退金额）进人工核对（退款异常待办 `CHANNEL_ALREADY_REFUNDED`），到商户平台查实后在后台标记。

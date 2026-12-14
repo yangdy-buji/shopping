@@ -168,6 +168,7 @@
 - 兜底查询 `findStale` / `touchProcessing` / `awaitsBuyerOnFrontAction` 的前端动作类型加 REDIRECT_URL（PayPal 尝试不记前端动作，不受影响）
 - 对账：`ReconcileService.PROVIDERS` 加 alipay，`ReconcileJob.lagDays` 支付宝 2 天，开关 `payment.reconcile.alipay`（迁移 V202612229670，缺省关）
 - 整链 app `CnSiteIntegrationTest#alipayRedirectsToThePagePayAndRecoversAMissedNotice`
+- 中国站 site-init 首次运行打开 `payment.reconcile.alipay` 与 `payment.reconcile.wechatpay`（app `shop.site-init.flags-on-initial`，iteration-5 #1003）：取消旧尝试时 `AlipayPayments.cancel` 会关单，但买家没打开过旧地址时支付宝上没单可关，旧地址到 time_expire 前仍可付，通知丢失只能靠对账
 
 ## 中国站 C3-3d（变更 cn-#36）
 - 对外 `PaymentShippingApi`：`requestShippingUpload`（交易在父单全部实物子单发货后登记；只对 SUCCEEDED、wechatpay、front_action_type = WECHAT_JSAPI 的支付尝试登记，其余 NOT_APPLICABLE）、后台 `listShippingUploads` / `retryShippingUpload`
