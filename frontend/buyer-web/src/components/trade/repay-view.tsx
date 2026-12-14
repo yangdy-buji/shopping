@@ -157,6 +157,7 @@ export function RepayView({ parent }: { parent: string }) {
         <WechatQrPanel
           codeUrl={wechatQr}
           parent={parent}
+          amount={amount ? { amount, currency } : null}
           onDone={() => router.push(`/checkout/result?parent=${encodeURIComponent(parent)}`)}
         />
       </div>
