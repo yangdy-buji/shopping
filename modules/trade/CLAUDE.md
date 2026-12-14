@@ -276,7 +276,7 @@
 - `payWechat` 改为 `payInChannel(req, token, bizCode, method)`，微信支付与支付宝共用：账号风控 → startPayment → REQUIRES_ACTION 与下一步动作
 
 ## 中国站 C3-3d（变更 cn-#36）
-- `WechatShippingListener`（OrderShipped allShipped，只在中国站）：父单全部实物子单的正常发货单（不含补发、已取消 / 拦截）发出后，把各子单带运单号的正向包裹（≤ 15）交给 `PaymentShippingApi.requestShippingUpload`；联系方式 `PiiMasker.maskCnMobile`；不向外抛异常
+- `WechatShippingListener`（OrderShipped allShipped，只在中国站）：父单全部实物子单的正常发货单（不含补发、已取消 / 拦截）发出后，把各子单带运单号的正向包裹（≤ 15）交给 `PaymentShippingApi.requestShippingUpload`；联系方式 `PiiMasker.maskCnMobile`；不向外抛异常。另监听 `FulfillmentSucceeded`（cn-#67）：纯虚拟父单（未关闭子单都是 VOUCHER / CREDENTIAL）全部 `virtualState.issued` 后按 `VIRTUAL` 登记一个无运单号的包裹
 - 依赖已有的 `fulfillment :: api`（listDeliveries / listPackages）与 `payment :: api`；单测 `WechatShippingListenerTest`
 
 ## 中国站 C3-4a 价内含税（变更 cn-#37）
