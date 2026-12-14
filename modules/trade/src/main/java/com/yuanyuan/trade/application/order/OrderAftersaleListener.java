@@ -25,6 +25,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -98,10 +99,86 @@ class OrderAftersaleListener {
                     }
                 }
             } else {
-                progress.setItemAftersale(e.orderNo(), e.itemIds(), AftersaleSummary.IN_PROGRESS.name(), now);
+                List<Long> active = withoutReleased(e);
+                if (!active.isEmpty()) {
+                    progress.setItemAftersale(e.orderNo(), active, AftersaleSummary.IN_PROGRESS.name(), now);
+                }
             }
         }
+        // 拦截失败从售后单移除的行：按已退金额恢复汇总（不再“售后中”，签收后可退货，cn-#69）
+        restoreReleasedItems(e, now);
         syncOrderSummary(e.orderNo(), now);
+        clearFailedCancel(e, now);
+    }
+
+    /**
+     * 同一事务里先后发出的两个状态事件（建单 INTERCEPTING 带全部行、拦截后带移除的行）并行投递，先后不定：
+     * 移除的行记一条订单日志 {@value #RELEASED_EVENT}（备注为售后单号与行号），晚到的进行中事件据此跳过已移除的行（cn-#69）。
+     */
+    private List<Long> withoutReleased(AftersaleStatusChanged e) {
+        String prefix = e.aftersaleNo() + ":";
+        Set<Long> released = new HashSet<>();
+        for (var l : orders.logsOf(e.orderNo())) {
+            if (RELEASED_EVENT.equals(l.event) && l.remark != null && l.remark.startsWith(prefix)) {
+                for (String id : l.remark.substring(prefix.length()).split(",")) {
+                    if (!id.isBlank()) {
+                        released.add(Long.valueOf(id.trim()));
+                    }
+                }
+            }
+        }
+        return e.itemIds().stream().filter(id -> !released.contains(id)).toList();
+    }
+
+    static final String RELEASED_EVENT = "AFTERSALE_ITEMS_RELEASED";
+
+    private void restoreReleasedItems(AftersaleStatusChanged e, LocalDateTime now) {
+        if (e.releasedItemIds().isEmpty()) {
+            return;
+        }
+        TradeOrderRow o = orders.requireOrder(e.orderNo());
+        orders.log(
+                o.orderNo,
+                o.status,
+                o.status,
+                RELEASED_EVENT,
+                OperatorType.SYSTEM.name(),
+                null,
+                e.aftersaleNo() + ":"
+                        + e.releasedItemIds().stream().map(String::valueOf).collect(Collectors.joining(",")),
+                now);
+        for (OrderItemRow i : orders.itemsOf(e.orderNo())) {
+            if (e.releasedItemIds().contains(i.itemId)
+                    && (e.itemIds() == null || !e.itemIds().contains(i.itemId))) {
+                progress.setItemAftersale(
+                        e.orderNo(), List.of(i.itemId), byAmounts(i).name(), now);
+            }
+        }
+    }
+
+    /**
+     * 付款后取消的售后单（未发货仅退款）没有退款就关闭（拦截失败）：取消请求结束，清掉请求号并记日志，订单照常履约，
+     * 买家可再次取消（仍未出库时）或签收后申请退货（设计 07 售后“全部行拦截失败”；cn-#69）。还有其他售后进行中时不动。
+     */
+    private void clearFailedCancel(AftersaleStatusChanged e, LocalDateTime now) {
+        if (!"CLOSED".equals(e.to()) || !"REFUND_ONLY_UNSHIPPED".equals(e.type())) {
+            return;
+        }
+        TradeOrderRow o = orders.requireOrder(e.orderNo());
+        if (o.cancelRequestNo == null || AftersaleSummary.IN_PROGRESS.name().equals(o.aftersaleStatus)) {
+            return;
+        }
+        if (progress.clearCancelRequest(o.orderNo, o.cancelRequestNo, now) == 1) {
+            orders.log(
+                    o.orderNo,
+                    o.status,
+                    o.status,
+                    OrderTrigger.CANCEL_AFTER_PAY.name(),
+                    OperatorType.SYSTEM.name(),
+                    null,
+                    "CANCEL_FAILED: " + e.aftersaleNo(),
+                    now);
+        }
     }
 
     /**

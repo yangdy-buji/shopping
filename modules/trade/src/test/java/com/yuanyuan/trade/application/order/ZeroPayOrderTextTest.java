@@ -25,6 +25,21 @@ class ZeroPayOrderTextTest {
         assertThat(OrderViews.zeroPay(null)).isFalse();
     }
 
+    @Test
+    void chinaSiteSubtitlesAreChinese() {
+        assertThat(OrderViews.subText(closed("FULL"), parent("64.95"), true)).isEqualTo("已退款");
+        assertThat(OrderViews.subText(closed("PARTIAL"), parent("64.95"), true)).isEqualTo("部分退款");
+        assertThat(OrderViews.subText(closed("FULL"), parent("0.00"), true)).isNull();
+        TradeOrderRow cancelling = new TradeOrderRow();
+        cancelling.status = "WAIT_SHIP";
+        cancelling.cancelRequestNo = "CR1";
+        assertThat(OrderViews.subText(cancelling, parent("64.95"), true)).isEqualTo("取消处理中");
+        assertThat(OrderViews.subText(cancelling, parent("64.95"), false)).isEqualTo("Cancellation requested");
+        TradeOrderRow unpaid = new TradeOrderRow();
+        unpaid.status = "WAIT_PAY";
+        assertThat(OrderViews.subText(unpaid, null, true)).contains("付款期限");
+    }
+
     private static TradeOrderRow closed(String refundStatus) {
         TradeOrderRow o = new TradeOrderRow();
         o.status = "CLOSED";

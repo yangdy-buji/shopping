@@ -41,3 +41,5 @@ test-results/
 # Pandora SAR 的镜像构建暂存（scripts/stage-pandora-sar.sh，变更 b2b-#40）与 Nacos 凭证文件：不进 Git
 /deploy/pandora/mw.sar/
 .credentials
+# CI 镜像构建时临时放入的 Maven settings（含 GITHUB_TOKEN，app/Dockerfile）
+.ci-maven-settings.xml

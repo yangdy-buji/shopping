@@ -50,6 +50,10 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [marketing, setMarketing] = useState(false);
+  // 中国站注册须勾选协议并确认年满十四周岁（cn-#63）：未勾选不能收码，勾选结果随校验请求带给后端（后端记录同意并拒绝未勾选的新注册）
+  const agreementRequired = country === "CN";
+  const [agreed, setAgreed] = useState(false);
+  const agreement = agreementRequired ? { agreementAccepted: agreed } : {};
   const [error, setError] = useState<string | undefined>(() =>
     params.get("social") === "error"
       ? tr("socialSignInFailed")
@@ -122,6 +126,7 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
           challengeId: step.challengeId,
           code,
           challengeToken: challenge.token,
+          ...agreement,
         });
       } else if (step.kind === "code" && step.channel === "phone") {
         await accountApi.verifyPhoneOtp({
@@ -129,6 +134,7 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
           phone: step.address,
           code,
           challengeToken: challenge.token,
+          ...agreement,
         });
       } else if (step.kind === "code") {
         await accountApi.verifyOtp({
@@ -175,13 +181,20 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
             <TextField label={tr("email")} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           )}
           {challenge.widget}
-          <Button type="submit" loading={busy} className="w-full" disabled={!(channel === "phone" ? phone.trim() : email) || (challenge.required && !challenge.token)}>{tr("continue")}</Button>
+          <Button type="submit" loading={busy} className="w-full" disabled={!(channel === "phone" ? phone.trim() : email) || (challenge.required && !challenge.token) || (agreementRequired && !agreed)}>{tr("continue")}</Button>
           {emailOn && phoneOn && (
             <button type="button" className="text-sm underline" onClick={() => setChannel(channel === "phone" ? "email" : "phone")}>
               {channel === "phone" ? tr("useEmailInstead") : tr("usePhoneInstead")}
             </button>
           )}
+          {agreementRequired ? (
+            <label className="flex items-start gap-2 text-xs text-ink-muted">
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5" data-testid="signup-agreement" />
+              <span>{tr.rich("agreeTermsAndAge", { link: (chunks) => <a href="/policies/terms" className="underline">{chunks}</a>, link2: (chunks) => <a href="/policies/privacy" className="underline">{chunks}</a> })}</span>
+            </label>
+          ) : (
           <p className="text-xs text-ink-muted">{tr.rich("byContinuingYouAgreeTo", { link: (chunks) => <a href="/policies/terms" className="underline">{chunks}</a>, link2: (chunks) => <a href="/policies/privacy" className="underline">{chunks}</a>, link3: (chunks) => <a href={collectionNoticeHref(country)} className="underline">{chunks}</a> })}</p>
+          )}
         </form>
       )}
 
@@ -219,9 +232,13 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
       )}
 
       {step.kind === "email" && !wechatBind && inWechat && methods.includes("wechat") && (
-        <Button asChild className="w-full">
-          <a href={`/api/buyer/v1/auth/wechat/authorize?next=${encodeURIComponent(next)}`}>{tr("continueWithWechat")}</a>
-        </Button>
+        agreementRequired && !agreed ? (
+          <Button className="w-full" disabled>{tr("continueWithWechat")}</Button>
+        ) : (
+          <Button asChild className="w-full">
+            <a href={`/api/buyer/v1/auth/wechat/authorize?next=${encodeURIComponent(next)}`}>{tr("continueWithWechat")}</a>
+          </Button>
+        )
       )}
 
       {step.kind === "email" && !wechatBind && shownProviders.length > 0 && (

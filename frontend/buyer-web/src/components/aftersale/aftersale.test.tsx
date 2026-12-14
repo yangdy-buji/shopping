@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createTranslator } from "next-intl";
+import zhCN from "../../../messages/zh-CN.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testT } from "@/test/i18n";
 import { orderDetail } from "@/lib/trade.fixture";
@@ -116,6 +118,9 @@ describe("lib/aftersale", () => {
     expect(refundEstimate(el, "RETURN_REFUND", 3)).toBe("10.00");
     expect(refundEstimate(el, "RESHIP", 2)).toBe("0.00");
     expect(refundEstimate({}, "RETURN_REFUND", 1)).toBeUndefined();
+    // 保留赠品扣款（cn-#64）：按分相减，不低于 0
+    expect(refundEstimate(el, "RETURN_REFUND", 1, "1.11")).toBe("2.22");
+    expect(refundEstimate(el, "RETURN_REFUND", 1, "9.99")).toBe("0.00");
     expect(progressIndex("WAIT_BUYER_RETURN")).toBe(1);
     expect(progressIndex("WAIT_SELLER_RECEIVE")).toBe(2);
     expect(progressIndex("WAIT_SELLER_RECEIVE", { signedAt: "2026-11-01" })).toBe(3);
@@ -204,6 +209,24 @@ describe("订单详情的售后入口", () => {
 });
 
 describe("ReturnRequestView", () => {
+  it("原因按代码取本站语言文案，没有文案的用后端名称；中国站中文与上门取件（cn-#70）", async () => {
+    serve({
+      path: "/api/buyer/v1/aftersales/eligibility",
+      body: eligibility({
+        reasons: [
+          { code: "NO_LONGER_NEEDED", name: "后端名称", responsibility: "BUYER", requireEvidence: false },
+          { code: "X_CUSTOM", name: "Custom reason", responsibility: "BUYER", requireEvidence: false },
+        ],
+      }),
+    });
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    expect(await screen.findByRole("option", { name: "No longer needed" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Custom reason" })).toBeTruthy();
+    const zh = createTranslator({ locale: "zh-CN", messages: zhCN, namespace: "lib.aftersale" });
+    expect(zh("reason.NO_LONGER_NEEDED")).toBe("不想要了");
+    expect(zh("returnMethod.PREPAID_LABEL")).toBe("快递上门取件（无需打印面单）");
+  });
+
   it("服务券：按次退款，提交 uses 与虚拟商品原因（迭代 5 切片 5A）", async () => {
     serve(
       {
@@ -244,9 +267,11 @@ describe("ReturnRequestView", () => {
     expect(await screen.findByText("Please choose a reason.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "NO_LONGER_NEEDED" } });
     expect(screen.getByText("Return label fee")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Return the gift"));
+    // 赠品只在本行剩余件数全部申请时须处理（cn-#64）
+    expect(screen.queryByLabelText("Return the gift")).toBeNull();
     fireEvent.click(screen.getByLabelText("QR code (no printer needed)"));
     fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "2" } });
+    expect((screen.getByLabelText("Return the gift") as HTMLInputElement).checked).toBe(true);
     expect(screen.getByTestId("refund-estimate").textContent).toBe("$106.00");
     fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/returns/AS9"));
@@ -259,6 +284,33 @@ describe("ReturnRequestView", () => {
       reasonCode: "NO_LONGER_NEEDED",
       returnMethod: "QR_CODE",
     });
+  });
+
+  it("赠品：保留时预估减去赠品价值；仅退款不寄回时直接按保留扣款；无理由期已过说明只能按质量问题申请（cn-#64）", async () => {
+    serve(
+      {
+        path: "/api/buyer/v1/aftersales/eligibility",
+        body: eligibility({ maxQuantity: "1", refundByQuantity: [usd("53.00")], deadlineKind: "QUALITY" }),
+      },
+      { method: "POST", path: "/api/buyer/v1/aftersales", body: { aftersaleNo: "AS10", status: "REFUNDING" } },
+    );
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    expect(await screen.findByText(/For defects, you can request until/)).toBeTruthy();
+    expect(screen.queryByText(/^Eligible until/)).toBeNull();
+    expect(screen.getByTestId("refund-estimate").textContent).toBe("$53.00");
+    fireEvent.click(screen.getByLabelText("Keep the gift"));
+    expect(screen.getByTestId("refund-estimate").textContent).toBe("$41.00");
+    expect(screen.getByTestId("gift-deduction").textContent).toContain("12.00");
+    // 已发货仅退款：赠品不寄回，不给选项，按保留扣款
+    fireEvent.click(screen.getByRole("radio", { name: "Refund only" }));
+    expect(screen.queryByLabelText("Return the gift")).toBeNull();
+    expect(screen.getByTestId("gift-kept").textContent).toContain("Filter");
+    expect(screen.getByTestId("refund-estimate").textContent).toBe("$41.00");
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "NO_LONGER_NEEDED" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/returns/AS10"));
+    const sent = calls.find((c) => c.method === "POST" && c.path === "/api/buyer/v1/aftersales")!;
+    expect(sent.body).toMatchObject({ type: "REFUND_ONLY_SHIPPED", giftChoices: [{ giftItemId: "77", handling: "KEEP_DEDUCT" }] });
   });
 
   it("需要凭证的原因先上传照片；补发与失败提示", async () => {
@@ -361,7 +413,7 @@ describe("售后列表与详情", () => {
     const open = vi.fn();
     vi.stubGlobal("open", open);
     serve(
-      { path: "/api/buyer/v1/aftersales/AS1", body: detail({ refundTo: "PayPal" }) },
+      { path: "/api/buyer/v1/aftersales/AS1", body: detail({ refundTo: "Wechat Pay" }) },
       { path: "/api/buyer/v1/aftersales/AS1/return-label", body: { labelUrl: "https://labels/AS1.pdf" } },
       { method: "POST", path: "/api/buyer/v1/aftersales/AS1/cancel", body: { aftersaleNo: "AS1", status: "CLOSED" } },
       { method: "POST", path: "/api/buyer/v1/aftersales/AS1/escalate", body: { caseNo: "CS1" } },
@@ -371,7 +423,7 @@ describe("售后列表与详情", () => {
     expect(screen.getByText("Return label fee")).toBeTruthy();
     expect(screen.getByText("Gift not returned")).toBeTruthy();
     // 退款去向（迭代 5 切片 5E）：原路退回的支付方式
-    expect(screen.getByTestId("refund-to").textContent).toBe("Refund toPayPal");
+    expect(screen.getByTestId("refund-to").textContent).toBe("Refund toWeChat Pay");
     expect(screen.getByRole("link", { name: "Show QR code at the carrier" })).toBeTruthy();
     // 凭证为短时签名链接（迭代 4 #121）
     expect(screen.getByRole("link", { name: "Photo 1" }).getAttribute("href")).toContain("X-Amz-Signature=");

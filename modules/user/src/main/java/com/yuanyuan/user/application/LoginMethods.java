@@ -5,6 +5,7 @@ import com.yuanyuan.user.api.UserError;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -25,8 +26,22 @@ class LoginMethods {
     private static final Set<String> KNOWN = Set.of(EMAIL_OTP, PHONE_OTP, GOOGLE, APPLE, WECHAT);
 
     private final List<String> enabled;
+    private final boolean signUpAgreementRequired;
 
-    LoginMethods(@Value("${shop.auth.login-methods:email-otp,google,apple}") List<String> configured) {
+    /** 不要求注册同意勾选（单元测试与美国站缺省）。 */
+    LoginMethods(List<String> configured) {
+        this(configured, false);
+    }
+
+    /**
+     * @param signUpAgreementRequired 新注册须勾选同意（站点参数 {@code shop.auth.signup-agreement-required}，中国站 true，cn-#63）：
+     *     “已阅读并同意《用户协议》《隐私政策》，并确认已年满十四周岁”；没勾选的不建账号（已有账号登录不受影响）
+     */
+    @Autowired
+    LoginMethods(
+            @Value("${shop.auth.login-methods:email-otp,google,apple}") List<String> configured,
+            @Value("${shop.auth.signup-agreement-required:false}") boolean signUpAgreementRequired) {
+        this.signUpAgreementRequired = signUpAgreementRequired;
         List<String> m = configured.stream()
                 .map(s -> s.trim().toLowerCase(Locale.ROOT))
                 .filter(s -> !s.isEmpty())
@@ -50,6 +65,17 @@ class LoginMethods {
 
     boolean isEnabled(String method) {
         return enabled.contains(method);
+    }
+
+    boolean signUpAgreementRequired() {
+        return signUpAgreementRequired;
+    }
+
+    /** 将要新建账号时校验注册同意（cn-#63）；站点不要求时不校验。 */
+    void requireSignUpAgreement(Boolean accepted) {
+        if (signUpAgreementRequired && !Boolean.TRUE.equals(accepted)) {
+            throw new BizException(UserError.AUTH_SIGNUP_AGREEMENT_REQUIRED);
+        }
     }
 
     void require(String method) {

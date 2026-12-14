@@ -86,6 +86,8 @@ const CN_SITE_PARAMS: SiteParams = {
   country: "CN",
   returnWindowDays: 7,
   taxInclusive: true,
+  // 设置接口取不到（构建期预渲染、偶发失败）时中国站镜像也显示本站字标，不闪现 vsmall.cc（cn-trial 走查 #21）
+  brandWordmark: "vsshop.cn",
 };
 
 /**
@@ -180,7 +182,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
             ? s!.returnWindowDays!
             : DEFAULT_SITE_PARAMS.returnWindowDays,
         taxInclusive: typeof s?.taxInclusive === "boolean" ? s.taxInclusive : DEFAULT_SITE_PARAMS.taxInclusive,
-        brandWordmark: text(s?.brandWordmark),
+        brandWordmark: text(s?.brandWordmark) ?? DEFAULT_SITE_PARAMS.brandWordmark,
       },
       footer: {
         icpNo: text(s?.icpNo),

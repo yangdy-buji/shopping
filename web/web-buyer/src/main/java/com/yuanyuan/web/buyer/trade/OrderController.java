@@ -19,7 +19,6 @@ import com.yuanyuan.trade.api.OrderDetailView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.ArrayList;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -317,32 +316,12 @@ class OrderController {
         CLOSED
     }
 
-    static final int SUB_ORDER_PAGE_SIZE = 50;
-    static final int SUB_ORDER_MAX_PAGES = 20;
-
     /**
-     * 父单下的子单号。BuyerOrderApi 没有按父单列子单的接口，只能翻买家订单列表（按创建时间倒序，同一父单的子单同时创建、相邻）：
-     * 找到后遇到第一条其他父单的卡片即停。曾只看第 1 页 50 条，买家在该父单之后又下过 50 张以上子单时，结果页的子单为空。
-     * 最多翻 {@link #SUB_ORDER_MAX_PAGES} 页，防止无界扫描。
+     * 父单下的子单号：交易按父单直接取（{@link BuyerOrderApi#subOrderNos}，同时校验父单归属）。曾翻买家订单列表（最多 20 页 × 50 条）
+     * 找相邻的子单，结果页每 2 秒轮询一次，订单多的买家每次轮询都要扫上千张子单（全局 review 2026-12-13，变更 iteration-5 #1001）。
      */
     List<String> subOrderNos(long userId, String parentOrderNo) {
-        List<String> found = new ArrayList<>();
-        for (int page = 1; page <= SUB_ORDER_MAX_PAGES; page++) {
-            List<BuyerOrderApi.OrderCardView> items = orders.list(
-                            userId, BuyerOrderTab.ALL, new PageQuery(page, SUB_ORDER_PAGE_SIZE))
-                    .items();
-            for (BuyerOrderApi.OrderCardView c : items) {
-                if (parentOrderNo.equals(c.parentOrderNo())) {
-                    found.add(c.orderNo());
-                } else if (!found.isEmpty()) {
-                    return found;
-                }
-            }
-            if (items.size() < SUB_ORDER_PAGE_SIZE) {
-                break;
-            }
-        }
-        return found;
+        return orders.subOrderNos(userId, parentOrderNo);
     }
 
     private static long id(String s) {

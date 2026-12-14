@@ -31,6 +31,14 @@ public interface PrivacyAdminApi {
     PrivacyRequestDetail markTask(
             String requestNo, String module, String action, String status, String note, long operatorId);
 
+    /**
+     * 员工代买家提交删除请求（中国站 cn-#63）：例如监护人反映不满十四周岁的儿童未经同意注册，核实后由员工发起，走与买家注销同一条删除流程
+     * （各模块去标识化，法律保留与依法保存的交易、税务记录除外）。原因必填，记审计 {@code privacy:request:create-on-behalf}。
+     *
+     * @return 新建的请求（同一 requestId 幂等）
+     */
+    PrivacyRequestDetail submitDeleteOnBehalf(long userId, String requestId, String reason, long operatorId);
+
     LegalHoldView createHold(String scopeType, String scopeId, String reason, long operatorId);
 
     LegalHoldView releaseHold(String holdNo, String reason, long operatorId);
@@ -101,9 +109,20 @@ public interface PrivacyAdminApi {
 
     record ConsentStateView(String purpose, String status, String textVersion, Instant updatedAt) {}
 
-    /** ip 已掩码。 */
+    /** ip 已掩码；channel 为客户端渠道（web / h5 / miniprogram / app，中国站注册同意 cn-#63 起记录，旧记录为空）。 */
     record ConsentRecordView(
-            String purpose, String status, String source, String textVersion, String ipMasked, Instant createdAt) {}
+            String purpose,
+            String status,
+            String source,
+            String textVersion,
+            String ipMasked,
+            Instant createdAt,
+            String channel) {
+        public ConsentRecordView(
+                String purpose, String status, String source, String textVersion, String ipMasked, Instant createdAt) {
+            this(purpose, status, source, textVersion, ipMasked, createdAt, null);
+        }
+    }
 
     record DataInventoryItem(
             String module,

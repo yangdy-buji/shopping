@@ -13,7 +13,12 @@ ARG MAVEN_MIRROR_URL=
 RUN if [ -n "$MAVEN_MIRROR_URL" ]; then mkdir -p /root/.m2 \
  && printf '<settings><mirrors><mirror><id>build-mirror</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' "$MAVEN_MIRROR_URL" > /root/.m2/settings.xml; fi
 COPY . .
-RUN MVNW_REPOURL=${MAVEN_MIRROR_URL:-} ./mvnw -B -q -DskipTests package \
+# 内部 Maven 仓库 repo.yangdy.com 在 GitHub 托管 runner 上解析不到：CI 构建前把 settings.xml 复制成构建上下文里的
+# .ci-maven-settings.xml（已 gitignore），把 yangdy-releases 镜像到本仓库的 GitHub Packages（docs/runbook/github-packages-maven.md）。
+# 不用 BuildKit secret：本机 nym6 的 Docker 没有 buildx，旧构建器不认 RUN --mount。文件只在构建阶段（本阶段不进最终镜像），
+# 令牌是 CI 作业结束即失效的 GITHUB_TOKEN；没有这个文件时（本机、m6、deploy-dev-local）行为与之前相同
+RUN S=; if [ -s .ci-maven-settings.xml ]; then S="-s .ci-maven-settings.xml"; fi \
+ && MVNW_REPOURL=${MAVEN_MIRROR_URL:-} ./mvnw -B -q $S -DskipTests package \
  && java -Djarmode=tools -jar app/target/shop-app.jar extract --layers --launcher --destination /extracted \
  && bash scripts/collect-plugins.sh /plugins \
  && mkdir -p /pandora/mw.sar \
@@ -28,7 +33,7 @@ ARG MAVEN_MIRROR_URL=
 ARG APT_MIRROR=
 WORKDIR /app
 RUN if [ -n "$APT_MIRROR" ]; then sed -i -e "s#http://archive.ubuntu.com/ubuntu#${APT_MIRROR}#g" -e "s#http://security.ubuntu.com/ubuntu#${APT_MIRROR}#g" /etc/apt/sources.list.d/ubuntu.sources; fi \
- && apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+ && apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
  && groupadd --system app && useradd --system --gid app --home /app app \
  && mkdir -p /app/nacos /app/logs && chown app:app /app/nacos /app/logs \
  && mkdir -p /opt/otel \

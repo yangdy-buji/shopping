@@ -75,6 +75,8 @@ public interface AftersaleBuyerApi {
      * @param policyIn 按当前选择预判是否政策内
      * @param refundByQuantity 按件预估可退（第 i 项 = 申请 i + 1 件，至剩余件数；与 apply 同一算法 RefundMath.quantityCap，
      *     买家端申请页只展示，不在前端折算；变更 iteration-5 #744）。不可申请或非实物商品行为空
+     * @param deadlineKind deadline 是哪种截止（cn-#64）：{@code RETURN} 无理由退货截止，{@code QUALITY} 无理由期已过或商品不可无理由退货、
+     *     只能按质量问题申请的截止；没有 deadline 时为 null。申请页按它显示不同说明，不让买家把质量问题期限当成无理由期限
      */
     record EligibilityView(
             List<AftersaleType> allowedTypes,
@@ -89,7 +91,43 @@ public interface AftersaleBuyerApi {
             List<GiftToReturnView> giftsToReturn,
             List<LinkedServiceView> linkedServices,
             VirtualRefundView virtual,
-            List<Money> refundByQuantity) {
+            List<Money> refundByQuantity,
+            String deadlineKind) {
+
+        public static final String DEADLINE_RETURN = "RETURN";
+        public static final String DEADLINE_QUALITY = "QUALITY";
+
+        /** 追加 deadlineKind 前的构造器（有 deadline 时按无理由截止）。 */
+        public EligibilityView(
+                List<AftersaleType> allowedTypes,
+                List<ReasonOption> reasons,
+                Quantity maxQuantity,
+                Money maxRefundable,
+                Instant deadline,
+                String notAllowedReason,
+                List<ReturnMethod> returnMethods,
+                Money estimatedLabelFee,
+                boolean policyIn,
+                List<GiftToReturnView> giftsToReturn,
+                List<LinkedServiceView> linkedServices,
+                VirtualRefundView virtual,
+                List<Money> refundByQuantity) {
+            this(
+                    allowedTypes,
+                    reasons,
+                    maxQuantity,
+                    maxRefundable,
+                    deadline,
+                    notAllowedReason,
+                    returnMethods,
+                    estimatedLabelFee,
+                    policyIn,
+                    giftsToReturn,
+                    linkedServices,
+                    virtual,
+                    refundByQuantity,
+                    deadline == null ? null : DEADLINE_RETURN);
+        }
 
         /** 追加 refundByQuantity 前的构造器（按件预估为空）。 */
         public EligibilityView(

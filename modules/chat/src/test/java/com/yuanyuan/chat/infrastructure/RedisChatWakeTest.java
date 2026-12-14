@@ -59,6 +59,11 @@ class RedisChatWakeTest {
         // 构造已返回，且前几次订阅在后台失败
         assertThat(container.subscribed.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(container.calls.get()).isEqualTo(3);
+        // 替身在 addMessageListener 里先放行闩，RedisChatWake 随后才置 subscribed，这里要等它，不能立即断言
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!wake.subscribed() && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
         assertThat(wake.subscribed()).isTrue();
         wake.close();
     }

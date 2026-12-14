@@ -102,6 +102,8 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
   const d = detail.data;
   // 卡校验等支付风控信息在“支付与退款”页（payment:read），订单详情只给有该权限的人一个跳转，不放宽权限（决定 A1 后续）
   const canSeePayment = hasPermission("payment:read", new Set(useStaffSession().data?.permissions ?? []));
+  // 州规定费用只有美国站有；中国站价内含税，“税”为价内税额（cn-trial 走查 #24）
+  const chinaSite = useChinaSite();
   return (
     <Drawer
       title={tr("订单 {{orderNo}}", { orderNo })}
@@ -156,7 +158,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                         <Descriptions.Item label={tr("商品")}>{money(d.price.itemAmount)}</Descriptions.Item>
                         <Descriptions.Item label={tr("运费")}>{money(d.price.freight)}</Descriptions.Item>
                         <Descriptions.Item label={tr("税")}>{money(d.price.tax)}</Descriptions.Item>
-                        <Descriptions.Item label={tr("州规定费用")}>{money(d.price.regulatoryFee)}</Descriptions.Item>
+                        {!chinaSite && <Descriptions.Item label={tr("州规定费用")}>{money(d.price.regulatoryFee)}</Descriptions.Item>}
                         {/* 优惠逐项列出，否则包邮订单看起来“付了运费”、各项加不出实付（变更 iteration-5 #697） */}
                         <Descriptions.Item label={tr("订单优惠")}>{minus(d.price.orderPromo)}</Descriptions.Item>
                         <Descriptions.Item label={tr("优惠券")}>{minus(d.price.coupon)}</Descriptions.Item>

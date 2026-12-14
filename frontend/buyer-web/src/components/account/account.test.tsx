@@ -8,6 +8,8 @@ import { AddressForm, EMPTY_ADDRESS } from "./address-form";
 import { AddressBook } from "./address-book";
 import { LoginForm } from "./login-form";
 import { RequireBuyer } from "./require-buyer";
+import { SiteParamsProvider } from "@/components/site/site-params";
+import { DEFAULT_SITE_PARAMS } from "@/lib/site";
 
 const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn() };
 let search = new URLSearchParams();
@@ -162,6 +164,47 @@ describe("LoginForm 手机号验证码（中国站 cn-#27）", () => {
   });
 });
 
+describe("LoginForm 注册同意与年龄（中国站 cn-#63）", () => {
+  const cn = (ui: React.ReactNode) => (
+    <SiteParamsProvider value={{ ...DEFAULT_SITE_PARAMS, country: "CN", currency: "CNY" }}>{ui}</SiteParamsProvider>
+  );
+
+  it("未勾选协议与年满十四周岁不能收码；勾选后校验请求带 agreementAccepted", async () => {
+    serve(
+      { path: "/api/buyer/v1/auth/providers", body: { providers: [] } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/send", body: { challengeId: "77", cooldownSeconds: 60 } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/verify", body: { userId: "2", displayName: "138****8001", newlyRegistered: true } },
+    );
+    render(cn(<LoginForm methods={["phone-otp"]} />));
+    fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: "13800138001" } });
+    const go = screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    expect(screen.getByText(/at least 14 years old/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("signup-agreement"));
+    expect(go.disabled).toBe(false);
+    fireEvent.click(go);
+    fireEvent.change(await screen.findByLabelText(/Verification code/), { target: { value: "552177" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(calls.find((c) => c.path.endsWith("/otp/verify"))!.body).toEqual({ challengeId: "77", phone: "13800138001", code: "552177", agreementAccepted: true });
+  });
+
+  it("微信内置浏览器：勾选前微信登录不可用", () => {
+    serve({ path: "/api/buyer/v1/auth/providers", body: { providers: [] } });
+    render(cn(<LoginForm methods={["phone-otp", "wechat"]} inWechat />));
+    expect(screen.queryByRole("link", { name: "Continue with WeChat" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Continue with WeChat" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId("signup-agreement"));
+    expect(screen.getByRole("link", { name: "Continue with WeChat" })).toBeTruthy();
+  });
+
+  it("美国站不显示勾选框、请求不带 agreementAccepted", () => {
+    serve({ path: "/api/buyer/v1/auth/providers", body: { providers: [] } });
+    render(<LoginForm methods={["email-otp"]} />);
+    expect(screen.queryByTestId("signup-agreement")).toBeNull();
+  });
+});
+
 describe("LoginForm 微信登录（中国站 cn-#28）", () => {
   it("微信内置浏览器里显示微信登录，跳公众号网页授权；不在微信里不显示", () => {
     search = new URLSearchParams("next=/orders");
@@ -307,6 +350,20 @@ describe("账号页与页头", () => {
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path.endsWith("/sessions/2"))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Sign out of all devices" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/login"));
+  });
+
+  it("中国站账户首页不显示存卡入口（cn-trial #20）", async () => {
+    serve({ path: "/api/buyer/v1/auth/sessions", body: [{ sessionId: "1", deviceLabel: "Safari on iOS", current: true, createdAt: "2026-11-09T00:00:00Z" }] });
+    const { unmount } = render(<AccountOverview />);
+    expect(await screen.findByRole("link", { name: "Manage saved cards" })).toBeTruthy();
+    unmount();
+    render(
+      <SiteParamsProvider value={{ ...DEFAULT_SITE_PARAMS, country: "CN", currency: "CNY" }}>
+        <AccountOverview />
+      </SiteParamsProvider>,
+    );
+    expect(await screen.findByText(/this device/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Manage saved cards" })).toBeNull();
   });
 
   it("页头：未登录显示 Sign in，登录后显示名字并可登出", async () => {

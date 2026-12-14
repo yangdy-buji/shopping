@@ -22,7 +22,7 @@ export const ROUTE_NAMESPACES = {
   "privacy-choices": ["legal.privacyChoices", "lib.privacy"],
   recalls: ["lib.recall", "recall.recallViews"],
   report: ["cs.reportForm", "lib.cs"],
-  returns: ["aftersale.redeliveryChoice", "aftersale.returnsViews", "lib.aftersale", "trade.parts"],
+  returns: ["aftersale.redeliveryChoice", "aftersale.returnsViews", "lib.aftersale", "lib.paymentMethods", "trade.parts"],
   reviews: ["review.optOut"],
   unsubscribe: ["account.unsubscribe"],
 } as const satisfies Record<string, readonly string[]>;

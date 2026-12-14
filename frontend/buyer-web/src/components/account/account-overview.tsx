@@ -58,12 +58,15 @@ export function AccountOverview() {
             <li><a href="/account/addresses" className={LINK}>{t("manageYourAddresses")}</a></li>
           </ul>
         </section>
-        <section aria-labelledby="pm-h" className={CARD}>
-          <h2 id="pm-h" className={CARD_TITLE}>{t("paymentMethods")}</h2>
-          <ul className={LINKS}>
-            <li><a href="/account/payment-methods" className={LINK}>{t("manageSavedCards")}</a></li>
-          </ul>
-        </section>
+        {/* 中国站只有微信支付、支付宝，没有存卡（cn-trial 走查 #20） */}
+        {!chinaSite && (
+          <section aria-labelledby="pm-h" className={CARD}>
+            <h2 id="pm-h" className={CARD_TITLE}>{t("paymentMethods")}</h2>
+            <ul className={LINKS}>
+              <li><a href="/account/payment-methods" className={LINK}>{t("manageSavedCards")}</a></li>
+            </ul>
+          </section>
+        )}
         <section aria-labelledby="saved-h" className={CARD}>
           <h2 id="saved-h" className={CARD_TITLE}>{t("favoritesRecentlyViewed")}</h2>
           <ul className={LINKS}>

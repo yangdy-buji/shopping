@@ -291,25 +291,30 @@ public class OrderViews {
     }
 
     static String subText(TradeOrderRow o, ParentOrderRow p) {
+        return subText(o, p, SiteContext.chinaSite());
+    }
+
+    /** @param zh 中国站：买家副标题出中文（cn-#71，与 BuiltinFlow.buyerStatusText 同一做法） */
+    static String subText(TradeOrderRow o, ParentOrderRow p, boolean zh) {
         if (OrderStatus.WAIT_PAY.name().equals(o.status)) {
-            return "Complete payment by the deadline or the order will be canceled.";
+            return zh ? "请在付款期限内完成付款，逾期订单将自动取消。" : "Complete payment by the deadline or the order will be canceled.";
         }
         if (CloseReason.DISPUTE_LOST.name().equals(o.closeReason)) {
             // 拒付败诉 / 接受：钱已由发卡行退回买家，不再发货（变更 iteration-4 #130）
-            return "Canceled. The payment was returned through your card issuer.";
+            return zh ? "已取消，款项已由发卡行退回。" : "Canceled. The payment was returned through your card issuer.";
         }
         // 零元单取消 / 退货没有退回的钱，不显示 “Refunded”（变更 iteration-5 #783）
         if ("FULL".equals(o.refundStatus) && !zeroPay(p)) {
-            return "Refunded";
+            return zh ? "已退款" : "Refunded";
         }
         if ("PARTIAL".equals(o.refundStatus) && !zeroPay(p)) {
-            return "Partially refunded";
+            return zh ? "部分退款" : "Partially refunded";
         }
         if (o.cancelRequestNo != null && OrderStatus.WAIT_SHIP.name().equals(o.status)) {
-            return "Cancellation requested";
+            return zh ? "取消处理中" : "Cancellation requested";
         }
         if (OrderStatus.WAIT_SHIP.name().equals(o.status) && o.promisedDeliveryTo != null) {
-            return "Arrives by " + o.promisedDeliveryTo;
+            return zh ? "预计 " + o.promisedDeliveryTo + " 前送达" : "Arrives by " + o.promisedDeliveryTo;
         }
         return null;
     }

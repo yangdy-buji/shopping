@@ -1,5 +1,6 @@
 package com.yuanyuan.promotion.infrastructure;
 
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import org.apache.ibatis.annotations.Insert;
@@ -44,9 +45,17 @@ public interface PromotionOrderLockMapper {
 
     /** 释放：未锁定也写一行 RELEASED（空回滚 + 墓碑）；已释放的刷新墓碑期限。 */
     @Insert("INSERT INTO promotion_order_lock (parent_order_no, status, discount, currency, tombstone_until, version,"
-            + " created_at, updated_at) VALUES (#{no}, 'RELEASED', 0, 'USD', #{until}, 0, #{now}, #{now})"
+            + " created_at, updated_at) VALUES (#{no}, 'RELEASED', 0, #{currency}, #{until}, 0, #{now}, #{now})"
             + " ON DUPLICATE KEY UPDATE status = 'RELEASED', tombstone_until = #{until}, version = version + 1,"
             + " updated_at = #{now}")
-    int release(
-            @Param("no") String parentOrderNo, @Param("until") LocalDateTime until, @Param("now") LocalDateTime now);
+    int releaseIn(
+            @Param("no") String parentOrderNo,
+            @Param("until") LocalDateTime until,
+            @Param("now") LocalDateTime now,
+            @Param("currency") String currency);
+
+    /** 墓碑行币种为站点币种（cn-#71；原写死 USD）。 */
+    default int release(String parentOrderNo, LocalDateTime until, LocalDateTime now) {
+        return releaseIn(parentOrderNo, until, now, SiteContext.currencyCode());
+    }
 }

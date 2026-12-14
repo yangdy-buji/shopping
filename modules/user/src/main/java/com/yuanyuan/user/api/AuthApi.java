@@ -142,6 +142,10 @@ public interface AuthApi {
         }
     }
 
+    /**
+     * @param agreementAccepted 买家勾选了“同意用户协议与隐私政策、确认已年满十四周岁”（cn-#63）；站点要求时，新注册没勾选拒绝
+     * @param channel 请求端（web / h5 / miniprogram / app），记入同意证据
+     */
     record VerifyPhoneOtpCommand(
             long challengeId,
             String phone,
@@ -150,7 +154,23 @@ public interface AuthApi {
             String privacyVersion,
             String ip,
             String userAgent,
-            String challengeToken) {
+            String challengeToken,
+            Boolean agreementAccepted,
+            String channel) {
+
+        /** 不带注册同意（cn-#63 之前的构造器，保留）。 */
+        public VerifyPhoneOtpCommand(
+                long challengeId,
+                String phone,
+                String code,
+                String termsVersion,
+                String privacyVersion,
+                String ip,
+                String userAgent,
+                String challengeToken) {
+            this(challengeId, phone, code, termsVersion, privacyVersion, ip, userAgent, challengeToken, null, null);
+        }
+
         @Override
         public String toString() {
             return "VerifyPhoneOtpCommand[challengeId=" + challengeId + ", phone=***]";

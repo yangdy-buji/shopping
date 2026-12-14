@@ -28,7 +28,7 @@ public class WechatPayer {
         if (c == null || !c.paidInChannel()) {
             return c;
         }
-        String client = ClientHeaders.clientType(http);
+        String client = PaymentClient.of(http);
         if (c.alipay()) {
             return new CheckoutApi.PaymentMethodConfirmation(c.methodType(), null, null, false, null, client);
         }

@@ -195,7 +195,8 @@ x-backend: &backend
     CJ_QPS: ${CJ_QPS:-1}
     CJ_ENVIRONMENT: ${CJ_ENVIRONMENT:-SANDBOX}
     # 社媒发布（平台 SPI 计划 G3）：Ayrshare（主用）、Zernio（备用）账号开通前，两个发布接入包指向本地模拟服务 ayrshare-mock、zernio-mock，
-    # key 引用指向下面的占位值（不是密钥）；开通后设 AYRSHARE_BASE_URL / ZERNIO_BASE_URL 为空（用包缺省的官方地址）、*_API_KEY_REF=secret:<环境>/publish/<服务>/api-key，
+    # key 引用指向下面的占位值（不是密钥）；开通后把 AYRSHARE_BASE_URL=https://api.ayrshare.com/api、AYRSHARE_CONNECT_URL=https://app.ayrshare.com/social-accounts、
+    # ZERNIO_BASE_URL=https://zernio.com/api/v1 显式设成官方地址（不能留空：${VAR:-默认} 在变量为空时也回落到下面的 mock 地址）、*_API_KEY_REF=secret:<环境>/publish/<服务>/api-key，
     # 并在仓库外的 secrets 文件里放 SHOP_SECRET_<环境>_PUBLISH_AYRSHARE_API_KEY / _ZERNIO_API_KEY。开关 growth.publish 默认关闭
     AYRSHARE_BASE_URL: ${AYRSHARE_BASE_URL:-http://ayrshare-mock:12118/api}
     AYRSHARE_CONNECT_URL: ${AYRSHARE_CONNECT_URL:-http://${MOCKS_PUBLIC_HOST:-localhost}:${AYRSHARE_MOCK_HOST_PORT:-12118}/connect}
