@@ -10,6 +10,7 @@ import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.LegalHoldApi;
 import com.yuanyuan.user.api.PrivacyAdminApi;
+import com.yuanyuan.user.api.PrivacyRequestApi;
 import com.yuanyuan.user.api.PrivacyRequestStatus;
 import com.yuanyuan.user.api.PrivacyRequestType;
 import com.yuanyuan.user.api.PrivacyTaskApi.TaskStatus;
@@ -51,6 +52,7 @@ class PrivacyAdminService implements PrivacyAdminApi {
     private final AuditApi audit;
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final PrivacyRequestService submitter;
 
     PrivacyAdminService(
             PrivacyRequestMapper requests,
@@ -61,7 +63,9 @@ class PrivacyAdminService implements PrivacyAdminApi {
             UserMapper users,
             AuditApi audit,
             JdbcClient jdbc,
-            Clock clock) {
+            Clock clock,
+            PrivacyRequestService submitter) {
+        this.submitter = submitter;
         this.requests = requests;
         this.store = store;
         this.tasks = tasks;
@@ -239,6 +243,30 @@ class PrivacyAdminService implements PrivacyAdminApi {
 
     @Override
     @Transactional
+    public PrivacyRequestDetail submitDeleteOnBehalf(long userId, String requestId, String reason, long operatorId) {
+        String why = requireText(reason, "reasonRequired");
+        // 请求号、用户是否存在由 submit 校验（与买家自己提交同一套）
+        // 与买家自己提交同一流程（登录态即视为已验证）；来源记在审计里
+        PrivacyRequestApi.SubmitResult r = submitter.submit(new PrivacyRequestApi.SubmitPrivacyRequestCommand(
+                requestId == null ? null : "adm:" + requestId.trim(),
+                PrivacyRequestType.DELETE,
+                userId,
+                null,
+                null,
+                false,
+                null,
+                null));
+        audit(
+                operatorId,
+                "privacy:request:create-on-behalf",
+                r.requestNo(),
+                Map.of("userId", String.valueOf(userId), "type", "DELETE"),
+                why);
+        return detail(r.requestNo());
+    }
+
+    @Override
+    @Transactional
     public LegalHoldView createHold(String scopeType, String scopeId, String reason, long operatorId) {
         String why = requireText(reason, "reasonRequired");
         String scope = scopeType == null ? null : scopeType.trim().toUpperCase(java.util.Locale.ROOT);
@@ -295,7 +323,7 @@ class PrivacyAdminService implements PrivacyAdminApi {
                         rs.getTimestamp("updated_at").toLocalDateTime().toInstant(ZoneOffset.UTC)))
                 .list();
         List<ConsentRecordView> records = jdbc.sql("""
-                        SELECT purpose, status, source, text_version, ip, created_at FROM consent_record
+                        SELECT purpose, status, source, text_version, ip, created_at, channel FROM consent_record
                          WHERE subject_type = :t AND subject_id = :id ORDER BY created_at DESC LIMIT 100""")
                 .param("t", type)
                 .param("id", subjectId.trim())
@@ -305,7 +333,8 @@ class PrivacyAdminService implements PrivacyAdminApi {
                         rs.getString("source"),
                         rs.getString("text_version"),
                         maskIp(rs.getString("ip")),
-                        rs.getTimestamp("created_at").toLocalDateTime().toInstant(ZoneOffset.UTC)))
+                        rs.getTimestamp("created_at").toLocalDateTime().toInstant(ZoneOffset.UTC),
+                        rs.getString("channel")))
                 .list();
         return new ConsentLookup(type, subjectId.trim(), current, records);
     }

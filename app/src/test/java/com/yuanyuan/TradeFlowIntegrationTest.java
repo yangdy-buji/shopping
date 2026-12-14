@@ -998,6 +998,13 @@ class TradeFlowIntegrationTest {
         JsonNode adminDetail = body(admin.get("/api/admin/v1/orders/" + orderNo));
         assertThat(adminDetail.get("status").asString()).isEqualTo("WAIT_SHIP");
         assertThat(adminDetail.get("receiver").get("zip").asString()).isEqualTo("73301");
+        // 查看未脱敏收货人留痕（cn-#65）
+        assertThat(jdbc.sql(
+                                "SELECT COUNT(*) FROM operation_log WHERE action = 'trade:order:pii:view' AND target_id = ?")
+                        .param(orderNo)
+                        .query(Long.class)
+                        .single())
+                .isGreaterThanOrEqualTo(1L);
         JsonNode logs = body(admin.get("/api/admin/v1/orders/" + orderNo + "/logs"));
         assertThat(logs.toString()).contains("CREATE").contains("PAY");
     }

@@ -649,9 +649,9 @@ class FulfillmentFlowIntegrationTest {
                 .anySatisfy(e -> assertThat(e.aftersaleNo()).isEqualTo("AS-R1"));
         // 自寄冒用同一运单号：记风险，原运单签收时以 TRACKING_REUSED 发出
         fulfillment.trackReturn(
-                new FulfillmentApi.TrackReturnCommand("AS-R2", "USPS", label.trackingNo(), "self.vsmall.2c"));
+                new FulfillmentApi.TrackReturnCommand("AS-R2", "USPS", label.trackingNo(), "self.vsmall.2c", null));
         fulfillment.trackReturn(
-                new FulfillmentApi.TrackReturnCommand("AS-R2", "USPS", label.trackingNo(), "self.vsmall.2c"));
+                new FulfillmentApi.TrackReturnCommand("AS-R2", "USPS", label.trackingNo(), "self.vsmall.2c", null));
         advance(label.trackingNo(), "in_transit");
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(events.of(ReturnShipmentScanned.class))
@@ -691,7 +691,7 @@ class FulfillmentFlowIntegrationTest {
                         }));
         // 买家自寄（订阅轨迹）与售后关闭作废未使用的退货面单
         fulfillment.trackReturn(
-                new FulfillmentApi.TrackReturnCommand("AS-R3", "UPS", "1ZSELF0000000000A1", "self.vsmall.2c"));
+                new FulfillmentApi.TrackReturnCommand("AS-R3", "UPS", "1ZSELF0000000000A1", "self.vsmall.2c", null));
         assertThat(count("SELECT COUNT(*) FROM package WHERE biz_no = 'AS-R3' AND status = 'MANUAL'"))
                 .isEqualTo(1);
         var unused = fulfillment.createReturnLabel(new FulfillmentApi.CreateReturnLabelCommand(

@@ -132,9 +132,37 @@ export function collapseRepeats(timeline: AfsLog[] | undefined): AfsLog[] {
   return out;
 }
 
-export function refundEstimate(el: Pick<AfsEligibility, "refundByQuantity">, type: string, quantity: number): string | undefined {
+export function refundEstimate(
+  el: Pick<AfsEligibility, "refundByQuantity">,
+  type: string,
+  quantity: number,
+  giftDeduction = "0.00",
+): string | undefined {
   if (type === "RESHIP") return "0.00";
-  return el.refundByQuantity?.[quantity - 1]?.amount;
+  const base = el.refundByQuantity?.[quantity - 1]?.amount;
+  if (base === undefined) return undefined;
+  // 保留赠品的扣款（cn-#64）：与后端退款同一口径，不低于 0；两位小数按分计算，避免浮点误差
+  const cents = Math.max(0, toCents(base) - toCents(giftDeduction));
+  return (cents / 100).toFixed(2);
+}
+
+function toCents(amount: string): number {
+  return Math.round(Number(amount) * 100);
+}
+
+/**
+ * 申请页的赠品处理（cn-#64，与后端 AftersaleFlow 同一规则）：本行剩余件数全部申请时才出现须处理的赠品；退货退款可选随包裹退回（缺省）或保留并扣款，
+ * 其他类型与免退货不寄回，赠品一律保留、按标价从退款中扣除。
+ */
+export function giftHandling(type: string, method: string, choice: string | undefined): "RETURN" | "KEEP_DEDUCT" {
+  if (type !== "RETURN_REFUND" || method === "RETURNLESS") return "KEEP_DEDUCT";
+  return choice === "KEEP_DEDUCT" ? "KEEP_DEDUCT" : "RETURN";
+}
+
+/** 保留赠品的扣款合计（两位小数字符串）。 */
+export function giftDeduction(gifts: { amount?: string; handling: string }[]): string {
+  const cents = gifts.reduce((sum, g) => sum + (g.handling === "KEEP_DEDUCT" ? toCents(g.amount ?? "0") : 0), 0);
+  return (cents / 100).toFixed(2);
 }
 
 /** 付款后取消：冷静期内一键取消（deadline 在未来，或后端未给截止时间），之后为申请取消。 */
