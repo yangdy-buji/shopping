@@ -75,7 +75,12 @@ MAIN_WT=$(g worktree list --porcelain | sed -n '1s/^worktree //p')
 wt_of() { # 分支所在 worktree 路径（没有就空）
   g worktree list --porcelain | awk -v ref="refs/heads/$1" '/^worktree /{w=substr($0,10)} $0=="branch " ref {print w}'
 }
-mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0; }
+mtime() { # 修改时间（秒）：GNU stat 用 -c %Y，BSD / macOS 用 -f %m（GNU 的 -f 是文件系统信息，会先输出再报错，所以先试 -c 并核对是整数）
+  local t
+  t=$(stat -c %Y "$1" 2>/dev/null) && [[ $t =~ ^[0-9]+$ ]] && { echo "$t"; return; }
+  t=$(stat -f %m "$1" 2>/dev/null) && [[ $t =~ ^[0-9]+$ ]] && { echo "$t"; return; }
+  echo 0
+}
 wt_busy() { # 有理由不删这个 worktree 时输出原因
   local wt=$1 gd dirty now newest f
   [ "$wt" = "$MAIN_WT" ] && { echo "主 worktree"; return; }
