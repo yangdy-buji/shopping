@@ -29,9 +29,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -275,21 +277,41 @@ class OrderAdminController {
                 d.bizCode());
     }
 
+    /**
+     * 收货地址一行（不含收货人）：中国地址按“省 市 区 详细地址”（直辖市省市同名只写一次，与买家站一致，cn-#43）；
+     * 美国地址 “line1, line2, City”（州与邮编另有字段）。
+     */
+    static String address(ReceiverSnapshot r) {
+        if ("CN".equals(r.country())) {
+            List<String> parts = new ArrayList<>();
+            for (String s : new String[] {
+                r.state(), Objects.equals(r.city(), r.state()) ? null : r.city(), r.district(), r.line1(), r.line2()
+            }) {
+                if (s != null && !s.isBlank()) {
+                    parts.add(s.trim());
+                }
+            }
+            return String.join(" ", parts);
+        }
+        return (r.line1() == null ? "" : r.line1())
+                + (r.line2() == null || r.line2().isBlank() ? "" : ", " + r.line2())
+                + (r.city() == null ? "" : ", " + r.city())
+                + (r.district() == null ? "" : ", " + r.district());
+    }
+
     static OrderReceiver receiver(ReceiverSnapshot r, boolean plain) {
         if (r == null) {
             return null;
         }
-        String address = (r.line1() == null ? "" : r.line1())
-                + (r.line2() == null || r.line2().isBlank() ? "" : ", " + r.line2())
-                + (r.city() == null ? "" : ", " + r.city())
-                + (r.district() == null ? "" : ", " + r.district());
+        String address = address(r);
         if (plain) {
             return new OrderReceiver(r.name(), r.phone(), r.email(), address, r.state(), r.zip());
         }
         return new OrderReceiver(
-                PiiMasker.maskName(r.name()),
-                PiiMasker.maskPhone(r.phone()),
-                PiiMasker.maskEmail(r.email()),
+                // 中国站买家只有手机号、收货快照没有邮箱（cn-trial 走查：原来无 user:read 的员工打开详情 500）
+                r.name() == null ? null : PiiMasker.maskName(r.name()),
+                r.phone() == null ? null : PiiMasker.maskPhone(r.phone()),
+                r.email() == null ? null : PiiMasker.maskEmail(r.email()),
                 "***",
                 r.state(),
                 r.zip() == null || r.zip().length() < 3 ? "***" : r.zip().substring(0, 3) + "**");
