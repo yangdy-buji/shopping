@@ -1,6 +1,6 @@
 # 本机门禁（local-ci）与分层门禁
 
-GitHub Actions 账单停摆期间，PR 门禁在开发机上跑 `scripts/ci/local-ci.sh`（14 道，与 `.github/workflows/ci.yml` 同口径），合并前用
+PR 门禁在开发机上跑（2026-12-14 起 Actions 只手动触发作后备，见第 4 节）， `scripts/ci/local-ci.sh`（14 道，与 `.github/workflows/ci.yml` 同口径），合并前用
 `scripts/ci/merge-check.sh` 核对 `target/local-ci/summary.md`。2026-11-30 起分层（用户批准，设计变更 platform-spi #930）：
 **PR 只跑与改动相关的测试，全量每晚在 main 上跑一次，staging 部署前核对全量已通过。**
 
@@ -139,7 +139,23 @@ deploy/launchd/install-colima-autostart.sh --remove   # 卸载（不停 Colima�
 所以夜间全量之后 main 上的新合并要等下一次全量通过才进 staging；没有 last-green 时工作流失败并提示。手动触发可填 `ref` 指定提交，仍须通过上面的核对。
 自托管 runner 须与开发者同一用户（HOME 下能读到 `~/.cache/shop-gate/nightly/last-green`）。
 
-## 4. 常见问题
+## 4. 免费额度下的门禁安排（2026-12-14 起，用户决定）
+
+GitHub 账号用免费额度（私有仓库每月 2000 分钟，预算 0），撑不起每个 PR 自动跑 Actions：
+
+- **PR 门禁以本机为准，多个 PR 攒批跑。** 3–5 个改完的 PR 用合并列车 `~/.cache/shop-spi/train.sh <PR> <PR> …`
+  合到一个临时分支只跑一次门禁（按 `gate-any.sh` 选空闲通道，优先 m6），通过后整列快进推 main。单个急 PR 仍可单独跑。
+- **Actions 只手动触发。** `ci`、`semgrep`、`e2e-nightly` 工作流去掉了 PR、push 与定时触发，只留 workflow_dispatch：
+  本机通道都不可用时，在 Actions 页对列车分支手动运行 `ci`（一律按全量，迁移检查、覆盖率与契约比对以 main 为基线；
+  commitlint 只在 PR 事件跑，本机已覆盖）。一次约 70 runner 分钟，每月约够 20–28 次。部署类工作流跑在自托管 runner，不占额度。
+- **trivy 漏洞库不每次联网更新。** `scripts/security/trivy-scan.sh` 在缓存的库 7 天内（`TRIVY_DB_MAX_AGE_HOURS`，缺省 168）
+  加 `--skip-db-update`；每晚全量设 0 强制更新。m6 外网下载约 50 KB/s，曾因下载超时记失败。某台机器的库过期又下载很慢时，
+  从 nym6 的 `~/.cache/shop-ci/trivy-cache/db` 打包拷过去（约 190 MB）。
+- **环境注意**：nym6 上 docker / colima 在 `~/opt/bin`，非交互 ssh 启动门禁要自己带上 PATH；nym6 的 Colima 虚拟机 8 GB，
+  dev 常驻约 4 GB，门禁 MySQL 可能被 OOM 杀（`colima ssh -- sudo dmesg -T | grep "Killed process"`），优先用 m6 通道；
+  m6 / walle 从 nym6 连接时若提示 Tailscale SSH 二次验证，要用户在浏览器批准。
+
+## 5. 常见问题
 
 - 「相关」判定不符合预期：看 `target/local-ci/mode.log`（判定理由与选择器输出）和 `selected-tests.txt`（每个类的选中原因）。
 - 想强制整套：`SHOP_GATE_FORCE_FULL=1 scripts/ci/local-ci.sh <wt> github/main`。

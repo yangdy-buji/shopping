@@ -124,7 +124,7 @@ flowchart TB
 
 端口规律：dev 8000 系、staging 9000 系 / 1xxxx、cn-staging 9010 系 / 2xxxx、prod 只开 80 / 443（完整端口表见 [prod-docker.md](prod-docker.md) 第 2 节，cn-staging 见 [cn-staging-m6.md](cn-staging-m6.md)）。
 
-未使用：`.github/workflows/deploy-dev-remote.yml`（留给将来的远程 dev 主机）、`infra/`（Terraform，AWS 就绪后再补）。GitHub 托管的 `ci`、`e2e-nightly`、`semgrep` 工作流在 Actions 账单停摆期间以本机门禁替代（[local-gate.md](local-gate.md)）。
+未使用：`.github/workflows/deploy-dev-remote.yml`（留给将来的远程 dev 主机）、`infra/`（Terraform，AWS 就绪后再补）。GitHub 托管的 `ci`、`e2e-nightly`、`semgrep` 工作流 2026-12-14 起只手动触发（免费额度），PR 门禁以本机为准（[local-gate.md](local-gate.md) 第 4 节）。
 
 ## 5. 配置分层（从低到高，后加载的覆盖先加载的）
 
