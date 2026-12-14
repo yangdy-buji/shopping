@@ -687,7 +687,10 @@
       "submitFailed": "We couldn''t submit your request.",
       "eligibleUntilDate": "Eligible until <time>{date}</time>",
       "returnTheGift": "Return the gift",
-      "keepTheGift": "Keep the gift"
+      "keepTheGift": "Keep the gift",
+      "qualityEligibleUntilDate": "The no-reason return window has closed. For defects, you can request until <time>{date}</time>",
+      "giftKeptDeducted": "Free gift: {title} — keep it; we''ll deduct its value of <moneyText></moneyText>",
+      "giftKeptDeduction": "Gift kept"
     },
     "returnsViews": {
       "returnsRefunds": "Returns & refunds",

@@ -3002,6 +3002,7 @@ export interface components {
             allowedTypes?: string[];
             /** Format: date-time */
             deadline?: string;
+            deadlineKind?: string;
             estimatedLabelFee?: components["schemas"]["AfsMoney"];
             giftsToReturn?: components["schemas"]["AfsGiftToReturn"][];
             maxQuantity?: string;

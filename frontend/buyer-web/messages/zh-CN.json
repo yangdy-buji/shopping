@@ -687,7 +687,10 @@
       "submitFailed": "申请提交失败。",
       "eligibleUntilDate": "可申请至 <time>{date}</time>",
       "returnTheGift": "退回赠品",
-      "keepTheGift": "保留赠品"
+      "keepTheGift": "保留赠品",
+      "qualityEligibleUntilDate": "七天无理由退货期已过；商品有质量问题的，可申请至 <time>{date}</time>",
+      "giftKeptDeducted": "赠品：{title}——本次申请不用寄回赠品，将从退款中扣除赠品价值 <moneyText></moneyText>",
+      "giftKeptDeduction": "保留赠品扣款"
     },
     "returnsViews": {
       "returnsRefunds": "退货 / 退款",

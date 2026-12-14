@@ -6641,6 +6641,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "deadlineKind": {
+            "type": "string"
+          },
           "estimatedLabelFee": {
             "$ref": "#/components/schemas/AfsMoney"
           },
