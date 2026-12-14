@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createTranslator } from "next-intl";
+import zhCN from "../../../messages/zh-CN.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testT } from "@/test/i18n";
 import { orderDetail } from "@/lib/trade.fixture";
@@ -207,6 +209,24 @@ describe("订单详情的售后入口", () => {
 });
 
 describe("ReturnRequestView", () => {
+  it("原因按代码取本站语言文案，没有文案的用后端名称；中国站中文与上门取件（cn-#70）", async () => {
+    serve({
+      path: "/api/buyer/v1/aftersales/eligibility",
+      body: eligibility({
+        reasons: [
+          { code: "NO_LONGER_NEEDED", name: "后端名称", responsibility: "BUYER", requireEvidence: false },
+          { code: "X_CUSTOM", name: "Custom reason", responsibility: "BUYER", requireEvidence: false },
+        ],
+      }),
+    });
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    expect(await screen.findByRole("option", { name: "No longer needed" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Custom reason" })).toBeTruthy();
+    const zh = createTranslator({ locale: "zh-CN", messages: zhCN, namespace: "lib.aftersale" });
+    expect(zh("reason.NO_LONGER_NEEDED")).toBe("不想要了");
+    expect(zh("returnMethod.PREPAID_LABEL")).toBe("快递上门取件（无需打印面单）");
+  });
+
   it("服务券：按次退款，提交 uses 与虚拟商品原因（迭代 5 切片 5A）", async () => {
     serve(
       {
