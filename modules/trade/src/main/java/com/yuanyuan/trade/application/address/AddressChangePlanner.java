@@ -187,7 +187,7 @@ class AddressChangePlanner {
         if (limitReached) {
             return "LIMIT_REACHED";
         }
-        if (neu == null || neu.poBox() || neu.military() || neu.state() == null || neu.zip() == null) {
+        if (neu == null || neu.poBox() || neu.military() || !AddressChangeRules.deliverableShape(neu)) {
             return "UNDELIVERABLE";
         }
         FulfillmentApi.AddressCheckView check = fulfillment.verifyAddress(AddressChangeRules.address(neu));

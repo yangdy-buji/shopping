@@ -17,5 +17,46 @@ public enum PaymentMethodType {
     WECHAT_PAY,
     /** 支付宝（支付契约 1.1，中国站 cn-#7）。 */
     ALIPAY,
-    NONE
+    NONE;
+
+    /**
+     * 这种支付方式能否在该发起端使用：收银台列表与发起付款共用这一处判定，列出来的就付得了。
+     *
+     * <ul>
+     *   <li>{@code miniprogram} 微信小程序：只有微信支付（JSAPI，{@code wx.requestPayment}）；
+     *   <li>{@code app}：没有支付宝、微信支付（App 支付都没做；微信扫码不支持长按与相册识别，扫不了自己的屏幕）；
+     *   <li>{@code h5} 手机浏览器：没有微信支付（同上，只有扫码；没开通微信 H5 支付）；
+     *   <li>{@code wechat-h5} 手机上的微信内置浏览器：没有支付宝（微信不放行支付宝收银台）、没有微信支付（公众号 JSAPI 没做，扫码同上）；
+     *   <li>{@code wechat-web} 电脑版微信里的浏览器：没有支付宝，微信支付扫码用手机扫；
+     *   <li>{@code web} 电脑浏览器或缺省：都可用。
+     * </ul>
+     * 站点实际给哪些仍由支付路由决定。
+     *
+     * <p>以后加支付宝小程序时加一个发起端、只放行支付宝；须先让支付宝接入包支持小程序收银台（{@code my.tradePay}），否则会列出付不了的选项。
+     *
+     * @param clientType 发起端（web-buyer {@code PaymentClient.of}），为空按电脑浏览器
+     */
+    public boolean availableOn(String clientType) {
+        return switch (clientType == null ? CLIENT_WEB : clientType) {
+            case CLIENT_MINIPROGRAM -> this == WECHAT_PAY;
+            case CLIENT_APP -> this != ALIPAY && this != WECHAT_PAY;
+            case CLIENT_H5 -> this != WECHAT_PAY;
+            case CLIENT_WECHAT_H5 -> this != ALIPAY && this != WECHAT_PAY;
+            case CLIENT_WECHAT_WEB -> this != ALIPAY;
+            default -> true;
+        };
+    }
+
+    /** 发起端取值与 common {@code ClientHeaders}、web-buyer {@code PaymentClient} 一致（本模块不依赖 Servlet 层）。 */
+    private static final String CLIENT_WEB = "web";
+
+    private static final String CLIENT_H5 = "h5";
+
+    private static final String CLIENT_MINIPROGRAM = "miniprogram";
+
+    private static final String CLIENT_APP = "app";
+
+    private static final String CLIENT_WECHAT_H5 = "wechat-h5";
+
+    private static final String CLIENT_WECHAT_WEB = "wechat-web";
 }

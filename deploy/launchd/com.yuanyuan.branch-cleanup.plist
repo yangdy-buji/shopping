@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  每晚清理已合并进 main 的本地分支、worktree 与 GitHub / Gogs 远程分支（用户 2026-12-14 要求；docs/runbook/branch-cleanup.md）。
+  每天 00:00 按本机时区（vs 为 America/New_York）；本机睡眠错过时，launchd 在唤醒后补跑一次。
+  模板：__HOME__、__REPO__ 由 install-branch-cleanup.sh 替换后装到 ~/Library/LaunchAgents（不要手工复制本文件）。
+  跑的是安装时复制到 ~/.cache/shop-branch-cleanup/ 的脚本副本，主仓库停在哪个分支都不影响；脚本更新后重新安装。
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.yuanyuan.branch-cleanup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__HOME__/.cache/shop-branch-cleanup/cleanup-merged-branches.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>__HOME__</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>SHOP_CLEANUP_REPO</key>
+    <string>__REPO__</string>
+    <key>LANG</key>
+    <string>en_US.UTF-8</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>0</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/shop-branch-cleanup.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/shop-branch-cleanup.log</string>
+</dict>
+</plist>
