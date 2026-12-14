@@ -201,6 +201,24 @@ describe("发货中心", () => {
     expect(await screen.findByText(/DL9：TRACKING_REUSED/)).toBeTruthy();
   });
 
+  it("中国站：交接承运商取本站字典（不含“其他”），缺省第一项（cn-trial 走查 #24）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"], siteCountry: "CN" } },
+      { method: "POST", path: `${base}/handovers`, body: { batchNo: "HB9", carrierCode: "SF", packageCount: 1 } },
+      { path: `${base}/carriers`, body: [
+        { carrierCode: "SF", name: "顺丰速运", requireNameAndUrl: false },
+        { carrierCode: "OTHER", name: "其他", requireNameAndUrl: true },
+      ] },
+      { path: `${base}/deliveries`, body: page([row()]) },
+      { path: `${base}/handovers`, body: [] },
+    );
+    renderPage(<ShippingCenterPage />);
+    await screen.findByText("Widget x2");
+    await screen.findByText("顺丰速运");
+    fireEvent.click(screen.getByRole("button", { name: "生成交接单" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/handovers"))!.body).toEqual({ warehouseId: "1", carrierCode: "SF" }));
+  });
+
   it("商家配送发货弹窗：OTHER 须填名称与链接，带地址版本提交", async () => {
     serve(
       { method: "POST", path: `${base}/deliveries/DL5/ship`, body: { deliveryNo: "DL5", status: "SHIPPED", packageNos: ["PK5"], allShipped: true } },
