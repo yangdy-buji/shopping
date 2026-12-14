@@ -4,6 +4,7 @@ import com.yuanyuan.common.web.ClientHeaders;
 import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.user.api.WechatAuthApi;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Component;
 
 /**
