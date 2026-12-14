@@ -215,7 +215,7 @@ export function VoucherDetailView({ voucherNo }: { voucherNo: string }) {
           <ul>
             {(detail.redemptions ?? []).map((r) => (
               <li key={r.redemptionNo}>
-                <time dateTime={r.redeemedAt}>{formatDateTime(r.redeemedAt, locale)}</time>{tr("use", { uses: String(r.uses ?? "") })}{r.uses === 1 ? "" : "s"}{tr("at")}{r.storeName ?? "store"}
+                <time dateTime={r.redeemedAt}>{formatDateTime(r.redeemedAt, locale)}</time>{tr("usedAt", { uses: r.uses ?? 0, store: r.storeName ?? tr("storeFallback") })}
                 {r.reversedAt ? tr("reversed") : ""}
               </li>
             ))}

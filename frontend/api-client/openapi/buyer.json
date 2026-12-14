@@ -12125,6 +12125,12 @@
           "brandWordmark": {
             "type": "string"
           },
+          "businessLicenseCreditCode": {
+            "type": "string"
+          },
+          "businessLicenseUrl": {
+            "type": "string"
+          },
           "businessZone": {
             "type": "string"
           },

@@ -11,7 +11,7 @@ let base;
 let token;
 
 before(async () => {
-  server = createMockServer({ log: () => {}, appKey: APP_KEY, appSecret: APP_SECRET, sellerTaxNo: TAX_NO, issueDelayMs: 50 });
+  server = createMockServer({ log: () => {}, appKey: APP_KEY, appSecret: APP_SECRET, sellerTaxNo: TAX_NO, issueDelayMs: 400 });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });

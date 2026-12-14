@@ -201,6 +201,9 @@ shop:
       "[site.psb-no]": ${SITE_PSB_NO:}
       "[site.service.phone]": ${SITE_SERVICE_PHONE:}
       "[site.service.hours]": ${SITE_SERVICE_HOURS:}
+      # 营业执照公示（《电子商务法》第 15 条，cn-#62）：统一社会信用代码与执照公示链接（https）；空 = 页脚不显示
+      "[site.business-license.credit-code]": ${SITE_BUSINESS_LICENSE_CREDIT_CODE:}
+      "[site.business-license.url]": ${SITE_BUSINESS_LICENSE_URL:}
       # 买家站字标（C5-2b，cn-#51）：中国站品牌名待用户定，先用站点域名
       "[site.brand.wordmark]": ${SITE_BRAND_WORDMARK:vsshop.cn}
       # 运营主体（C5-2c，cn-#52）：迁移预置的是美国站主体，中国站缺省写空（买家站显示中性说明，不回落美国公司）；主体注册下来后在部署环境里填

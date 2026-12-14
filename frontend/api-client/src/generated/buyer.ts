@@ -4917,6 +4917,8 @@ export interface components {
         };
         SiteSettingsResponse: {
             brandWordmark?: string;
+            businessLicenseCreditCode?: string;
+            businessLicenseUrl?: string;
             businessZone?: string;
             challengeProvider?: string;
             challengeSiteKey?: string;
