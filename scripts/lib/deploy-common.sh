@@ -36,7 +36,8 @@ rand_b64() { openssl rand -base64 "$1"; }
 # 只含字母数字（可安全放进 SQL 字面量与 URL）
 rand_alnum() { openssl rand -base64 $(($1 * 2)) | tr -d '/+=\n' | cut -c1-"$1"; }
 # RSA 2048 私钥（PKCS#8 DER）与其公钥（SubjectPublicKeyInfo DER）的单行 Base64：可以直接 source、可以进 compose env_file（中国站支付模拟服务用）
-rsa_private_der_b64() { openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER 2>/dev/null | base64 | tr -d '\n'; }
+# 私钥一律转成 PKCS#8：OpenSSL 3.0（Ubuntu 22.04）的 genpkey -outform DER 输出 PKCS#1，模拟服务（Node）与接入包只认 PKCS#8（cn-trial 验证发现）
+rsa_private_der_b64() { openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 | tr -d '\n'; }
 rsa_public_der_b64() { printf '%s' "$1" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 | tr -d '\n'; }
 
 # 业务包凭证（平台 SPI 计划 R2，变更 platform-spi #209、#218）：包的连接配置以 `secret:<路径>` 引用凭证，运行时读环境变量
@@ -403,4 +404,21 @@ load_local_overrides() {
     set +a
     echo "已读取本机覆盖：${f}"
   fi
+}
+
+# 预构建镜像（中国站境内部署，用户 2026-12-13 选“境外 / 内网构建、推阿里云 ACR，境内只拉镜像运行”；docs/runbook/cn-image-registry.md）：
+# env 文件设 SHOP_IMAGE_REGISTRY（如 registry.cn-hangzhou.aliyuncs.com/voyageseek）时，应用镜像改用该仓库里同一提交的标签，
+# 部署机只拉不构建（镜像由构建机上的 scripts/cn/push-images-acr.sh 推送）。标签固定 12 位短 sha：git 缺省的短 sha 长度随
+# 仓库对象数变化，构建机与部署机会不一致。要求工作区干净（镜像按提交打标签）。没设 SHOP_IMAGE_REGISTRY 时什么也不做。
+# 输入 TAG、BUYER_WEB_SUFFIX；输出 PREBUILT=1、SHOP_IMAGE_TAG、SHOP_IMAGE、BUYER_WEB_IMAGE、ADMIN_WEB_IMAGE（模拟服务与基础镜像名见 deploy/compose.prebuilt.yaml）
+derive_prebuilt_images() {
+  PREBUILT=0
+  [ -n "${SHOP_IMAGE_REGISTRY:-}" ] || return 0
+  case "$TAG" in *-dirty) echo "预构建镜像部署要求工作区干净（镜像按提交打标签）" >&2; return 2 ;; esac
+  PREBUILT=1
+  TAG=$(git rev-parse --short=12 HEAD)
+  export SHOP_IMAGE_TAG=$TAG
+  export SHOP_IMAGE=$SHOP_IMAGE_REGISTRY/shop-app:$TAG
+  export BUYER_WEB_IMAGE=$SHOP_IMAGE_REGISTRY/shop-buyer-web${BUYER_WEB_SUFFIX:+-$BUYER_WEB_SUFFIX}:$TAG
+  export ADMIN_WEB_IMAGE=$SHOP_IMAGE_REGISTRY/shop-admin-web:$TAG
 }
