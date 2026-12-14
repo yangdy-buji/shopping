@@ -27,7 +27,7 @@
 | M2 | 稳定性 / 中国站 | 支付宝每次点支付都取消旧尝试另签；买家若在旧链接付了款且通知丢失，只能靠日对账发现（上一轮未做） | `CheckoutPaymentService` 支付宝分支 | 中国站上线前打开 `payment.reconcile.alipay`（缺省关）；或取消旧尝试时向支付宝关单 |
 | M3 | 稳定性 | AI 批处理 `submitBatch` 先调服务商再落库，落库失败会留下没人管的服务商批次（上一轮 #837 未做的一项） | `agent/application/AiBatches.java` | 先落 PENDING 行再提交；文件在 #458 内，等它合并 |
 | M4 | 正确性 / 中国站 | 后台代客改地址没带区县与区划码（上一轮 #836 留下的） | `web-admin/.../trade/OrderAdminController.java` | 文件在 #440 内，等它合并 |
-| M5 | 易用 / 性能 | 管理后台路由全部静态引入，打成一个约 3 MB 的包，首屏要下完整个后台 | `frontend/admin-web/src/router.tsx`（104 个 import） | 改为按需加载（react-router `lazy`）；上一轮加了出错页但没做按需加载 |
+| M5 | 易用 / 性能 | 管理后台路由全部静态引入，打成一个约 3 MB 的包，首屏要下完整个后台 | `frontend/admin-web/src/router.tsx`（104 个 import） | 改为按需加载（react-router `lazy`）；上一轮加了出错页但没做按需加载。**已实现**（iteration-5 #1006）：首屏脚本 3.0 MB → 约 1.7 MB（gzip 877 KB → 533 KB） |
 | M6 | 安全（低，待核） | 发布预热对变体的落地页 / 短链发 HEAD 请求、跟随重定向，没有走 `SafeImageFetcher` 的内网地址拦截。链接应来自后台运营配置（未逐一核对来源），风险低 | `growth/application/PrewarmService.java` | 不跟随重定向，并复用内网地址判定 |
 
 ## 三、超大类与超长方法拆分
