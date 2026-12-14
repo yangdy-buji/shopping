@@ -128,6 +128,8 @@ class InterceptFlow {
             store.lines.updateItem(it);
         }
         a.items = store.lines.items(o.aftersaleNo);
+        // 移除的行随之后的状态事件带给交易，恢复行的售后汇总（否则一直“售后中”，挡住签收后的退货与再次取消，cn-#69）
+        a.released = List.copyOf(failed);
         boolean systemCase = o.systemTrigger != null
                 && !SystemTrigger.BUYER_CANCEL_IN_COOLING.name().equals(o.systemTrigger)
                 && !SystemTrigger.BUYER_CANCEL_REQUEST.name().equals(o.systemTrigger);
@@ -137,7 +139,7 @@ class InterceptFlow {
                     "INTERCEPT_FAILED",
                     Actor.SYSTEM,
                     AftersaleAction.INTERCEPT_FAILED,
-                    "Items already shipped: " + failed);
+                    "Items not intercepted: " + failed);
             if (systemCase || "SELLER".equals(o.initiator)) {
                 closer.openCase(a, "INTERCEPT_FAILED", "Intercept failed, items already shipped", Priority.P2);
             }
