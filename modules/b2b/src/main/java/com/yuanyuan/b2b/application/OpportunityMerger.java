@@ -73,7 +73,39 @@ class OpportunityMerger {
         }
     }
 
+    /**
+     * 把原商机合并进保留商机：先锁联系人再锁两条商机；保留商机须有 MERGE 权限且版本一致，原商机不可被合并抛 B2B_ACTION_NOT_ALLOWED，锁到前又并进了别人的询盘抛 B2B_CONFLICT。
+     * 双方都有报价草稿抛 B2B_QUOTE_DRAFT_EXISTS；原商机的草稿按版本号续接移到保留商机，时间线、询盘、已并入的商机都改指保留商机，原商机标记已合并。
+     * 保留商机吸收原商机的负责人、类目等空字段；原在 SALES、保留在 OTHER 的升为 SALES；任一方发过报价的，状态按报价已发推进。
+     * 双方写 MERGED 时间线（原商机记为 INVALID），原商机原来不是 INVALID 的发 OpportunityStatusChanged 事件。
+     */
     private void doMerge(String keepNo, int keepVersion, String sourceNo, B2bViewer viewer) {
+        Locked locked = lockPair(keepNo, keepVersion, sourceNo, viewer);
+        Row source = locked.source();
+        Row keep = locked.keep();
+        OpportunityStatus sourceStatus = locked.sourceStatus();
+        LocalDateTime now = now();
+        Quotes versions = moveDrafts(source, keep, now);
+        repo.moveEvents(source.id(), keep.id());
+        repo.moveInquiries(source.id(), keep.id(), now);
+        repo.repointMerged(source.id(), keep.id(), now);
+        OpportunityAccess.changed(repo.markMerged(source.id(), source.version(), keep.id(), now));
+        Absorbed a = absorb(source, keep, versions, now);
+        keepEvents(source, keep, a, viewer, now);
+        mergedEvents(source, keep, sourceStatus, viewer, now);
+    }
+
+    /** 加锁后的两条商机与原商机合并前的状态。 */
+    private record Locked(Row source, Row keep, OpportunityStatus sourceStatus) {}
+
+    /** 双方的报价版本（已加锁）。 */
+    private record Quotes(List<VersionRow> source, List<VersionRow> keep) {}
+
+    /** 保留商机吸收后的结果：是否升 SALES、原状态、合并后的状态。 */
+    private record Absorbed(boolean toSales, OpportunityStatus keepStatus, OpportunityStatus merged) {}
+
+    /** 按“联系人 → 原商机 → 保留商机”加锁并校验权限、可合并、版本，以及锁到前没有并进别人的询盘。 */
+    private Locked lockPair(String keepNo, int keepVersion, String sourceNo, B2bViewer viewer) {
         // 联系人 → 原商机 → 保留商机（与提交询盘、匿名化同一顺序）：锁住联系人就与匿名化、提交串行
         List<Long> contactIds = repo.contactIds(List.of(sourceNo, keepNo));
         contactIds.forEach(contacts::lock);
@@ -91,7 +123,11 @@ class OpportunityMerger {
                 throw new BizException(B2bError.B2B_CONFLICT);
             }
         }
-        LocalDateTime now = now();
+        return new Locked(source, keep, sourceStatus);
+    }
+
+    /** 锁双方报价；双方都有草稿抛 B2B_QUOTE_DRAFT_EXISTS，原商机的草稿按版本号续接移到保留商机。 */
+    private Quotes moveDrafts(Row source, Row keep, LocalDateTime now) {
         List<VersionRow> sourceQuotes = quotes.versionsLocking(source.id());
         List<VersionRow> keepQuotes = quotes.versionsLocking(keep.id());
         List<VersionRow> drafts =
@@ -108,10 +144,13 @@ class OpportunityMerger {
         for (VersionRow d : drafts) {
             quotes.moveDraft(d.id(), keep.id(), ++max, now);
         }
-        repo.moveEvents(source.id(), keep.id());
-        repo.moveInquiries(source.id(), keep.id(), now);
-        repo.repointMerged(source.id(), keep.id(), now);
-        OpportunityAccess.changed(repo.markMerged(source.id(), source.version(), keep.id(), now));
+        return new Quotes(sourceQuotes, keepQuotes);
+    }
+
+    /** 保留商机吸收原商机的空字段；原在 SALES、保留在 OTHER 的升 SALES；任一方发过报价的按报价已发推进状态。 */
+    private Absorbed absorb(Row source, Row keep, Quotes versions, LocalDateTime now) {
+        List<VersionRow> sourceQuotes = versions.source();
+        List<VersionRow> keepQuotes = versions.keep();
         boolean toSales = OpportunityQueue.SALES.name().equals(source.queue())
                 && OpportunityQueue.OTHER.name().equals(keep.queue());
         OpportunityStatus keepStatus = OpportunityAccess.status(keep);
@@ -126,7 +165,12 @@ class OpportunityMerger {
                 toSales ? source.type() : keep.type(),
                 merged.name(),
                 now));
-        if (toSales) {
+        return new Absorbed(toSales, keepStatus, merged);
+    }
+
+    /** 保留商机因合并而变的时间线：升队列、接手负责人、状态推进。 */
+    private void keepEvents(Row source, Row keep, Absorbed a, B2bViewer viewer, LocalDateTime now) {
+        if (a.toSales()) {
             opportunities.insertEvent(
                     ids.nextId(),
                     keep.id(),
@@ -154,9 +198,14 @@ class OpportunityMerger {
                     null,
                     now);
         }
-        if (merged != keepStatus) {
-            actions.statusEvent(keep, keepStatus, merged, viewer.staffId(), null, now);
+        if (a.merged() != a.keepStatus()) {
+            actions.statusEvent(keep, a.keepStatus(), a.merged(), viewer.staffId(), null, now);
         }
+    }
+
+    /** 双方写 MERGED 时间线（原商机记为 INVALID），原商机原来不是 INVALID 的发 OpportunityStatusChanged。 */
+    private void mergedEvents(
+            Row source, Row keep, OpportunityStatus sourceStatus, B2bViewer viewer, LocalDateTime now) {
         opportunities.insertEvent(
                 ids.nextId(),
                 keep.id(),

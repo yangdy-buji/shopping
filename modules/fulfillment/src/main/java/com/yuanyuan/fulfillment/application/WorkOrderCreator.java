@@ -55,12 +55,7 @@ class WorkOrderCreator {
 
     /** SERVICE 行的履约单与工单（fulfill 时调用，幂等键 (order_no, 0, SERVICE_APPOINTMENT) 与 uk_item）。 */
     void createFor(FulfillCommand cmd, List<String> providerDeliveryNos, byte[] address) {
-        List<FulfillmentLineDto> lines = cmd.lines().stream()
-                .filter(l -> "SERVICE".equals(l.itemType()) && l.service() != null)
-                .filter(l -> !ServiceType.WARRANTY_EXTENSION
-                        .name()
-                        .equals(l.service().serviceType()))
-                .toList();
+        List<FulfillmentLineDto> lines = serviceLines(cmd);
         if (lines.isEmpty()) {
             return;
         }
@@ -72,6 +67,33 @@ class WorkOrderCreator {
             return;
         }
         Instant now = s.now();
+        FulfillmentOrderRow fo = insertOrder(cmd, now);
+        // 先建上门工单，再建合并上门的工单（combined_with 指向同主行的上门工单）
+        Map<Long, String> primaryByParent = new HashMap<>();
+        List<FulfillmentLineDto> ordered = new ArrayList<>(lines);
+        ordered.sort((a, b) -> Boolean.compare(combined(a), combined(b)));
+        for (FulfillmentLineDto l : ordered) {
+            insertItem(fo, l);
+            ServiceWorkOrderRow r = insertWorkOrder(cmd, fo, l, providerDeliveryNos, address, now, primaryByParent);
+            bookSlot(cmd, l, r, now);
+        }
+        for (String no : providerDeliveryNos) {
+            linkDelivery(no, cmd.orderNo());
+        }
+    }
+
+    /** 取要建工单的服务行：SERVICE 行且带服务信息，延保除外。 */
+    private static List<FulfillmentLineDto> serviceLines(FulfillCommand cmd) {
+        return cmd.lines().stream()
+                .filter(l -> "SERVICE".equals(l.itemType()) && l.service() != null)
+                .filter(l -> !ServiceType.WARRANTY_EXTENSION
+                        .name()
+                        .equals(l.service().serviceType()))
+                .toList();
+    }
+
+    /** 建上门服务履约单（IN_PROGRESS）并落库。 */
+    private FulfillmentOrderRow insertOrder(FulfillCommand cmd, Instant now) {
         FulfillmentOrderRow fo = new FulfillmentOrderRow();
         fo.id = s.ids.nextId();
         fo.fulfillmentNo = "FO" + fo.id;
@@ -88,63 +110,74 @@ class WorkOrderCreator {
         fo.createdAt = FulfillmentStore.ldt(now);
         fo.updatedAt = fo.createdAt;
         s.orders.insert(fo);
-        // 先建上门工单，再建合并上门的工单（combined_with 指向同主行的上门工单）
-        Map<Long, String> primaryByParent = new HashMap<>();
-        List<FulfillmentLineDto> ordered = new ArrayList<>(lines);
-        ordered.sort((a, b) -> Boolean.compare(combined(a), combined(b)));
-        for (FulfillmentLineDto l : ordered) {
-            FulfillmentItemRow i = new FulfillmentItemRow();
-            i.id = s.ids.nextId();
-            i.fulfillmentNo = fo.fulfillmentNo;
-            i.itemId = l.itemId();
-            i.offerId = l.offerId();
-            i.productId = l.productId();
-            i.itemType = l.itemType();
-            i.parentItemId = l.parentItemId();
-            i.quantity = l.quantity().value();
-            i.title = FulfillmentStore.truncate(l.title(), 255);
-            i.payAmount = l.payAmount() == null ? null : l.payAmount().amount();
-            i.serviceType = l.service().serviceType();
-            items.insert(i);
-            ServiceWorkOrderRow r = newRow(cmd, fo.fulfillmentNo, l, address, now);
-            ServiceType type = ServiceType.valueOf(l.service().serviceType());
-            if (type.deliveredByProvider() && !providerDeliveryNos.isEmpty()) {
-                r.deliveryNo = providerDeliveryNos.getFirst();
-            }
-            if (type.combinedVisit()) {
-                r.combinedWith = primaryByParent.get(l.parentItemId());
-            } else {
-                primaryByParent.putIfAbsent(l.parentItemId(), r.workOrderNo);
-            }
-            store.orders.insert(r);
-            store.log(r, null, "CREATE", Actor.SYSTEM, null, null);
-            s.publish(new WorkOrderCreated(
-                    DomainEvent.newEventId(),
-                    r.workOrderNo,
-                    now,
-                    r.orderNo,
-                    r.itemId,
-                    r.parentItemId,
-                    r.serviceType,
-                    r.status,
-                    null,
-                    fo.bizCode));
-            String holdNo = l.service().slotHoldNo();
-            if (holdNo != null && !holdNo.isBlank() && r.combinedWith == null) {
-                ServiceCapacitySlotRow slot = slots.bookHold(holdNo, cmd.orderNo());
-                if (slot != null) {
-                    scheduling.applySlot(r, slot, holdNo, false, Actor.SYSTEM, null);
-                } else {
-                    // 占用已失效且时段已满：工单留在待预约，买家重选；开始计提醒与到期
-                    store.resetScheduleClock(r, now);
-                    store.save(r);
-                    store.log(
-                            r, r.status, "SCHEDULE", Actor.SYSTEM, null, "Slot no longer available; buyer must rebook");
-                }
-            }
+        return fo;
+    }
+
+    /** 写履约单的服务行明细。 */
+    private void insertItem(FulfillmentOrderRow fo, FulfillmentLineDto l) {
+        FulfillmentItemRow i = new FulfillmentItemRow();
+        i.id = s.ids.nextId();
+        i.fulfillmentNo = fo.fulfillmentNo;
+        i.itemId = l.itemId();
+        i.offerId = l.offerId();
+        i.productId = l.productId();
+        i.itemType = l.itemType();
+        i.parentItemId = l.parentItemId();
+        i.quantity = l.quantity().value();
+        i.title = FulfillmentStore.truncate(l.title(), 255);
+        i.payAmount = l.payAmount() == null ? null : l.payAmount().amount();
+        i.serviceType = l.service().serviceType();
+        items.insert(i);
+    }
+
+    /** 建工单：送装类关联首个发货单，合并上门的指向同主行的上门工单；落库、记日志、发 WorkOrderCreated。 */
+    private ServiceWorkOrderRow insertWorkOrder(
+            FulfillCommand cmd,
+            FulfillmentOrderRow fo,
+            FulfillmentLineDto l,
+            List<String> providerDeliveryNos,
+            byte[] address,
+            Instant now,
+            Map<Long, String> primaryByParent) {
+        ServiceWorkOrderRow r = newRow(cmd, fo.fulfillmentNo, l, address, now);
+        ServiceType type = ServiceType.valueOf(l.service().serviceType());
+        if (type.deliveredByProvider() && !providerDeliveryNos.isEmpty()) {
+            r.deliveryNo = providerDeliveryNos.getFirst();
         }
-        for (String no : providerDeliveryNos) {
-            linkDelivery(no, cmd.orderNo());
+        if (type.combinedVisit()) {
+            r.combinedWith = primaryByParent.get(l.parentItemId());
+        } else {
+            primaryByParent.putIfAbsent(l.parentItemId(), r.workOrderNo);
+        }
+        store.orders.insert(r);
+        store.log(r, null, "CREATE", Actor.SYSTEM, null, null);
+        s.publish(new WorkOrderCreated(
+                DomainEvent.newEventId(),
+                r.workOrderNo,
+                now,
+                r.orderNo,
+                r.itemId,
+                r.parentItemId,
+                r.serviceType,
+                r.status,
+                null,
+                fo.bizCode));
+        return r;
+    }
+
+    /** 下单时带了时段占用且不是合并上门的工单：确认占用并排期；占用失效且时段已满则留在待预约并开始计时。 */
+    private void bookSlot(FulfillCommand cmd, FulfillmentLineDto l, ServiceWorkOrderRow r, Instant now) {
+        String holdNo = l.service().slotHoldNo();
+        if (holdNo != null && !holdNo.isBlank() && r.combinedWith == null) {
+            ServiceCapacitySlotRow slot = slots.bookHold(holdNo, cmd.orderNo());
+            if (slot != null) {
+                scheduling.applySlot(r, slot, holdNo, false, Actor.SYSTEM, null);
+            } else {
+                // 占用已失效且时段已满：工单留在待预约，买家重选；开始计提醒与到期
+                store.resetScheduleClock(r, now);
+                store.save(r);
+                store.log(r, r.status, "SCHEDULE", Actor.SYSTEM, null, "Slot no longer available; buyer must rebook");
+            }
         }
     }
 

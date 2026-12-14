@@ -110,7 +110,56 @@ class CompensationService {
 
     // ---------------------------------------------------------------- 建单
 
+    /**
+     * 建赔付单（按来源类型与来源单号幂等，返回已有单号）：金额为正且不超过 cs.compensation.max-amount；投诉判定赔付只能由判定流程建，
+     * 来源单号即工单号；挂工单时只能是买家发起的工单，买家与订单取自工单。安抚赔付没有来源单号时用 requestId，并按买家串行化建单。
+     *
+     * 审批级别按类型、金额、承担方的规则及买家 30 天安抚赔付累计（上限 cs.compensation.goodwill-30d-limit）定；工单记一条赔付备注，
+     * 无需审批的直接执行发放。返回赔付单号。
+     */
     String create(CreateCompensationCommand cmd) {
+        BigDecimal value = checkAmount(cmd);
+        Money amount = cmd.amount();
+        String reason = CsSupport.require(cmd.reason(), "reason", 500);
+        Party party = resolveParty(cmd);
+        long userId = party.userId();
+        String caseNo = party.caseNo();
+        String sourceNo = sourceNo(cmd);
+        String aftersaleNo = party.aftersaleNo();
+        if (aftersaleNo == null && cmd.sourceType() == CompensationSource.AFTERSALE_ARBITRATION) {
+            aftersaleNo = sourceNo;
+        }
+        CompensationRow existing = comps.findBySource(cmd.sourceType().name(), sourceNo);
+        if (existing != null) {
+            return existing.compensationNo;
+        }
+        PayoutMethod method = cmd.payoutMethod() == null ? PayoutMethod.COUPON : cmd.payoutMethod();
+        Instant now = clock.instant();
+        int level = approvalLevel(cmd, userId, value, now);
+        CompensationOrder order = CompensationOrder.create(cmd.operatorId(), level, method);
+
+        CompensationRow r = newRow(cmd, party, aftersaleNo, sourceNo, amount, method, level, reason, now);
+        if (comps.insertIgnore(r) == 0) {
+            return comps.findBySource(r.sourceType, r.sourceNo).compensationNo;
+        }
+        r.version = 0;
+        r.switchedFromCoupon = 0;
+        cases.compensationNote(
+                caseNo,
+                r.compensationNo + " " + value.toPlainString() + " " + r.currency + " level " + level,
+                cmd.operatorId());
+        if (order.status() == CompensationStatus.APPROVED) {
+            apply(r, order, now);
+            approved(r, order, now);
+        }
+        return r.compensationNo;
+    }
+
+    /** 赔付单的买家与关联单号：挂工单时取自工单。 */
+    private record Party(long userId, String caseNo, String orderNo, String aftersaleNo) {}
+
+    /** 建单校验第一步：必填字段、投诉判定的来源单号、金额为正且不超过上限；返回金额数值（2 位小数）。 */
+    private BigDecimal checkAmount(CreateCompensationCommand cmd) {
         if (cmd.sourceType() == null || cmd.type() == null || cmd.bearer() == null) {
             throw CsSupport.invalid(
                     "sourceType",
@@ -135,7 +184,11 @@ class CompensationService {
                     "amount",
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.compensationAmountTooLarge"));
         }
-        String reason = CsSupport.require(cmd.reason(), "reason", 500);
+        return value;
+    }
+
+    /** 定买家与关联单号：挂工单时只能是买家发起的工单，买家、订单与售后单取自工单；买家必须有效。 */
+    private Party resolveParty(CreateCompensationCommand cmd) {
         long userId = cmd.userId();
         String caseNo = CsSupport.emptyToNull(cmd.caseNo());
         String orderNo = CsSupport.emptyToNull(cmd.orderNo());
@@ -163,6 +216,11 @@ class CompensationService {
             throw CsSupport.invalid(
                     "userId", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.userIdRequired"));
         }
+        return new Party(userId, caseNo, orderNo, aftersaleNo);
+    }
+
+    /** 来源单号：安抚赔付没有来源单号时用 requestId，其他来源必填。 */
+    private static String sourceNo(CreateCompensationCommand cmd) {
         String sourceNo = cmd.sourceNo();
         if (sourceNo == null || sourceNo.isBlank()) {
             if (cmd.sourceType() != CompensationSource.GOODWILL) {
@@ -171,20 +229,16 @@ class CompensationService {
             }
             sourceNo = CsSupport.require(cmd.requestId(), "requestId", 64);
         }
-        if (aftersaleNo == null && cmd.sourceType() == CompensationSource.AFTERSALE_ARBITRATION) {
-            aftersaleNo = sourceNo;
-        }
-        CompensationRow existing = comps.findBySource(cmd.sourceType().name(), sourceNo);
-        if (existing != null) {
-            return existing.compensationNo;
-        }
-        PayoutMethod method = cmd.payoutMethod() == null ? PayoutMethod.COUPON : cmd.payoutMethod();
-        Instant now = clock.instant();
+        return sourceNo;
+    }
+
+    /** 定审批级别：安抚赔付先按买家串行化，再按类型、金额、承担方的规则与 30 天安抚累计计算。 */
+    private int approvalLevel(CreateCompensationCommand cmd, long userId, BigDecimal value, Instant now) {
         if (cmd.type() == CompensationType.GOODWILL) {
             // 同一买家的安抚赔付建单串行化：否则并发建单各自读到的 30 天累计都不含对方，审批级别都按低的定（变更 iteration-5 #829）
             comps.lockGoodwill(userId, ldt(now));
         }
-        int level = ApprovalPolicy.level(
+        return ApprovalPolicy.level(
                 cmd.type(),
                 value,
                 rules.active(cmd.type().name(), cmd.bearer().name()).stream()
@@ -192,8 +246,23 @@ class CompensationService {
                         .toList(),
                 comps.goodwillSince(userId, ldt(now.minus(Duration.ofDays(30)))),
                 threshold(GOODWILL_LIMIT_KEY, ApprovalPolicy.GOODWILL_30D_LIMIT));
-        CompensationOrder order = CompensationOrder.create(cmd.operatorId(), level, method);
+    }
 
+    /** 组装待插入的赔付单行（状态待审批）。 */
+    private CompensationRow newRow(
+            CreateCompensationCommand cmd,
+            Party party,
+            String aftersaleNo,
+            String sourceNo,
+            Money amount,
+            PayoutMethod method,
+            int level,
+            String reason,
+            Instant now) {
+        BigDecimal value = amount.amount();
+        long userId = party.userId();
+        String caseNo = party.caseNo();
+        String orderNo = party.orderNo();
         CompensationRow r = new CompensationRow();
         r.id = ids.nextId();
         r.compensationNo = "CP" + r.id;
@@ -217,20 +286,7 @@ class CompensationService {
         r.createdBy = cmd.operatorId();
         r.createdAt = ldt(now);
         r.updatedAt = r.createdAt;
-        if (comps.insertIgnore(r) == 0) {
-            return comps.findBySource(r.sourceType, r.sourceNo).compensationNo;
-        }
-        r.version = 0;
-        r.switchedFromCoupon = 0;
-        cases.compensationNote(
-                caseNo,
-                r.compensationNo + " " + value.toPlainString() + " " + r.currency + " level " + level,
-                cmd.operatorId());
-        if (order.status() == CompensationStatus.APPROVED) {
-            apply(r, order, now);
-            approved(r, order, now);
-        }
-        return r.compensationNo;
+        return r;
     }
 
     // ---------------------------------------------------------------- 审批与发放

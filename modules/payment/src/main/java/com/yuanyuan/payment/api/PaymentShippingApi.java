@@ -6,7 +6,7 @@ import java.util.List;
 /**
  * 小程序发货信息上传（中国站 C3-3d，变更 cn-#36）。微信小程序要求小程序内微信支付（JSAPI）的订单发货后上传快递公司与运单号，否则资金结算受影响。
  *
- * <p>交易在父单全部实物子单发货后登记一次（{@link #requestShippingUpload}），支付找到该父单已成功的小程序微信支付尝试、落一行记录并在事务提交后上传，
+ * <p>交易在父单全部实物子单发货后（纯虚拟父单为全部虚拟子单发券 / 发放后，按 VIRTUAL，cn-#67）登记一次（{@link #requestShippingUpload}），支付找到该父单已成功的小程序微信支付尝试、落一行记录并在事务提交后上传，
  * 失败按退避由定时任务重试；网页扫码（Native）、其他支付方式不登记。运营在后台看失败行并重试。
  */
 public interface PaymentShippingApi {

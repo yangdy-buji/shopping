@@ -6,10 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.tck.payment.TckCallContexts;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -84,5 +86,21 @@ class PluginKitTest {
         assertThat(PluginDigests.constantTimeEquals("abc", "abd")).isFalse();
         assertThat(PluginDigests.constantTimeEquals(null, "abc")).isFalse();
         assertThat(PluginDigests.constantTimeEquals("abc", null)).isFalse();
+    }
+
+    @Test
+    void hmacReturnsRawDigestAndBaseUrlStripsWhitespace() {
+        // RFC 4231 测试用例 2
+        byte[] sig = PluginDigests.hmac(
+                "HmacSHA256",
+                "Jefe".getBytes(StandardCharsets.UTF_8),
+                "what do ya want for nothing?".getBytes(StandardCharsets.UTF_8));
+        assertThat(HexFormat.of().formatHex(sig))
+                .isEqualTo("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+        assertThatThrownBy(() -> PluginDigests.hmac("HmacNope", new byte[] {1}, new byte[0]))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("HmacNope unavailable");
+        assertThat(PluginSettings.baseUrl(ctx(Map.of("url", " https://x.test/ ")), "url", "https://d.test"))
+                .isEqualTo("https://x.test");
     }
 }

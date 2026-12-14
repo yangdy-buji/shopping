@@ -243,6 +243,30 @@ class ReviewMetricsAssembler {
         w.put("to", m.to().toString());
         w.put("days", windowDays);
 
+        putSales(root, m);
+        putTraffic(root, m);
+        putAftersale(root, m);
+        putRating(root, m);
+        putSupply(root, m, oosDays);
+
+        ObjectNode trend = root.putObject("trend");
+        trend.put("direction", m.trend().name());
+        trend.put("recentDaily", m.recentDaily().toPlainString());
+        trend.put("baseDaily", m.baseDaily().toPlainString());
+
+        putExpectation(root, expectation, windowDays, verdict);
+
+        ObjectNode peers = root.putObject("peers");
+        peers.put("count", peerCount);
+        peers.put("medianUnits", peerMedianUnits.map(BigDecimal::toPlainString).orElse(null));
+
+        ArrayNode notes = root.putArray("unavailable");
+        m.unavailable().forEach(notes::add);
+        return root.toString();
+    }
+
+    /** sales 与 margin 两节：交易口径的单量、件数、金额，实际毛利与毛利率。 */
+    private static void putSales(ObjectNode root, Metrics m) {
         ObjectNode sales = root.putObject("sales");
         sales.put("source", "trade");
         if (m.sales() != null) {
@@ -264,7 +288,10 @@ class ReviewMetricsAssembler {
                             .divide(m.sales().revenue().amount(), 4, RoundingMode.HALF_UP)
                             .toPlainString());
         }
+    }
 
+    /** traffic 与 channels 两节：短链点击（漏斗不可得）与按渠道的单量、金额。 */
+    private static void putTraffic(ObjectNode root, Metrics m) {
         ObjectNode traffic = root.putObject("traffic");
         traffic.put("clicks", m.clicks());
         traffic.putNull("exposure");
@@ -286,7 +313,10 @@ class ReviewMetricsAssembler {
                     c.orders() == null ? "0" : c.orders().stripTrailingZeros().toPlainString());
             n.put("revenue", c.revenue() == null ? "0.00" : c.revenue().toPlainString());
         }
+    }
 
+    /** aftersale 一节：售后、退货、未收到、纠纷与退款，退货率与纠纷率。 */
+    private static void putAftersale(ObjectNode root, Metrics m) {
         ObjectNode as = root.putObject("aftersale");
         as.put("source", "aftersale");
         if (m.aftersale() != null) {
@@ -298,14 +328,20 @@ class ReviewMetricsAssembler {
         }
         as.put("returnRate", ReviewRules.rate(m.returns(), m.orders()).toPlainString());
         as.put("disputeRate", ReviewRules.rate(m.disputes(), m.orders()).toPlainString());
+    }
 
+    /** rating 一节：按款的评分均值与条数。 */
+    private static void putRating(ObjectNode root, Metrics m) {
         ObjectNode rating = root.putObject("rating");
         rating.put("note", RATING_NOTE);
         m.rating().ifPresent(r -> {
             rating.put("average", r.average() == null ? null : r.average().toPlainString());
             rating.put("count", r.count());
         });
+    }
 
+    /** supply 一节：货源可售、采购、缺货、索赔、采购实付、成本变化与缺货天数。 */
+    private static void putSupply(ObjectNode root, Metrics m, int oosDays) {
         ObjectNode supply = root.putObject("supply");
         supply.put("source", "supply");
         if (m.supply() != null) {
@@ -323,12 +359,11 @@ class ReviewMetricsAssembler {
                             : m.supply().costChangeRatio().toPlainString());
         }
         supply.put("oosDays", oosDays);
+    }
 
-        ObjectNode trend = root.putObject("trend");
-        trend.put("direction", m.trend().name());
-        trend.put("recentDaily", m.recentDaily().toPlainString());
-        trend.put("baseDaily", m.baseDaily().toPlainString());
-
+    /** expectation 一节：预期销量与转化（含按窗口折算）和对比结论。 */
+    private static void putExpectation(
+            ObjectNode root, ReviewRules.Expectation expectation, int windowDays, ReviewRules.Verdict verdict) {
         ObjectNode exp = root.putObject("expectation");
         if (expectation != null) {
             exp.put("sales30dLow", expectation.unitsLow().toPlainString());
@@ -339,14 +374,6 @@ class ReviewMetricsAssembler {
             exp.put("windowHigh", expectation.highFor(windowDays).toPlainString());
         }
         exp.put("verdict", verdict.name());
-
-        ObjectNode peers = root.putObject("peers");
-        peers.put("count", peerCount);
-        peers.put("medianUnits", peerMedianUnits.map(BigDecimal::toPlainString).orElse(null));
-
-        ArrayNode notes = root.putArray("unavailable");
-        m.unavailable().forEach(notes::add);
-        return root.toString();
     }
 
     /** 同类对照：其他选品商品同周期卡片的销量中位数。 */

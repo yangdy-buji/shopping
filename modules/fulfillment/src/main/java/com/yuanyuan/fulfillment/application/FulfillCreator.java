@@ -14,6 +14,7 @@ import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillmentLineDto;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillmentView;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.domain.DelayNoticeStatus;
 import com.yuanyuan.fulfillment.domain.FulfillmentOrderStatus;
@@ -367,11 +368,25 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
 
     /** 实物须有收件地址（虚拟子单没有收货地址）。 */
     private static void requireShipTo(FulfillCommand cmd) {
-        if (cmd.shipTo() == null || cmd.shipTo().zip() == null) {
+        if (!shipToComplete(cmd.shipTo())) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.orderNoLinesAndShipToAre"));
         }
+    }
+
+    /**
+     * 收件地址可以建发货单：美国地址须有邮编；中国地址邮编选填（设计 §5.5，cn-#24：买家站地址表单“邮政编码（选填）”），以 6 位区划代码定位，
+     * 没有邮编不拦（cn-trial 线上测试：不填邮编的中国订单付款后建不了发货单，既不发货也取消不了）。
+     */
+    static boolean shipToComplete(PostalAddressDto a) {
+        if (a == null) {
+            return false;
+        }
+        if ("CN".equals(a.country())) {
+            return a.regionCode() != null && !a.regionCode().isBlank();
+        }
+        return a.zip() != null;
     }
 
     FulfillmentView view(FulfillmentOrderRow fo) {

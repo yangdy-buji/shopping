@@ -127,6 +127,14 @@ public class CancelProcessor {
         }
     }
 
+    /**
+     * 到供应商侧取消采购单：受理前要求能力 ORDER_CANCEL_BEFORE_PAYMENT，之后要求 ORDER_CANCEL_AFTER_PAYMENT；
+     * 没有供应商单号或没声明的开 CANCEL_INTERCEPT 异常转人工。
+     * 以 CUSTOMER_REQUEST 调用 cancel：错误为 UNSUPPORTED / INVALID_REQUEST 的开 CANCEL_INTERCEPT 异常，其余错误只记日志等下一轮。
+     * 事务内记调用日志：CANCELLED 把采购单推到 CANCELLED（AWAITING_FUNDS 先经 AWAITING_PAYMENT）并按成功结单；REFUSED 按失败结单，
+     * 仍在提交循环且未排期的立即重新排期；PENDING 等下一轮。
+     * 结单时发 PurchaseOrderCancelResolved 事件。
+     */
     private void cancelAtSupplier(CancelRow r, PoRow po, PurchaseOrderStatus status) {
         SupplierCapability needed = status.beforeAcceptance()
                 ? SupplierCapability.ORDER_CANCEL_BEFORE_PAYMENT

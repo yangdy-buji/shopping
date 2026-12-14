@@ -77,6 +77,10 @@ class ReturnService {
         this.tx = tx;
     }
 
+    /**
+     * 为售后单买预付退货面单（按售后单幂等，重放返回已有面单）：从原订单的正常发货单取退货行的重量与危险品类别，按原收货地址与退货仓地址
+     * 经 {@link LabelPurchaser} 买退货方向的面单；买不到时报 FUL_RETURN_LABEL_FAILED 并带失败原因，买到后另起事务保存退货包裹。
+     */
     ReturnLabelView createReturnLabel(CreateReturnLabelCommand cmd) {
         if (cmd == null
                 || cmd.aftersaleNo() == null
@@ -191,6 +195,11 @@ class ReturnService {
                         : FulfillmentStore.instant(p.labeledAt).plus(LABEL_VALIDITY));
     }
 
+    /**
+     * 买家自寄退货登记单号（按售后单幂等）：建一个人工录入的退货包裹，订单、卖家、仓与业务身份沿用同一售后单的预付面单（没有面单时订单号记售后单号、
+     * 卖家按自营 1）；单号已被其他包裹用过的不订阅轨迹，只记为声称单号并打 TRACKING_REUSED 风险标记。原预付面单已出单的作废退费。
+     * 单号可用时订阅轨迹（带原收货人手机号后四位，顺丰查轨迹要用）。
+     */
     void trackReturn(TrackReturnCommand cmd) {
         if (cmd == null
                 || cmd.aftersaleNo() == null

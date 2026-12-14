@@ -84,16 +84,7 @@ class AftersaleEligibility {
         Instant now = s.now();
         BuyerRisk risk = apps.risk(ctx.order().userId());
         List<AftersaleType> types = new ArrayList<>(ReturnPolicyEngine.allowedTypes(policy, timing, cfg, now));
-        String notAllowed = null;
-        if (it.itemType() != ItemType.GOODS) {
-            notAllowed = "This item is returned together with the item it came with.";
-        } else if (!line.remainingQty().isPositive()) {
-            notAllowed = "This item has already been refunded.";
-        } else if (store.lines.itemLockOwner(q.itemId()) != null) {
-            notAllowed = "There is already an open request for this item.";
-        } else if (types.isEmpty()) {
-            notAllowed = "The return window for this item has closed.";
-        }
+        String notAllowed = notAllowedReason(q, it, line, types);
         Instant returnDeadline = ReturnPolicyEngine.returnDeadline(policy, timing, cfg);
         if (types.contains(AftersaleType.RETURN_REFUND)
                 && (policy.nonReturnable() || (returnDeadline != null && now.isAfter(returnDeadline)))) {
@@ -104,53 +95,15 @@ class AftersaleEligibility {
             types = List.of();
         }
         EnumSet<AftersaleType> set = types.isEmpty() ? EnumSet.noneOf(AftersaleType.class) : EnumSet.copyOf(types);
-        List<ReasonOption> options = reasons.selectable(set, it.itemType().name()).stream()
-                .filter(d -> !(d.responsibility() == com.yuanyuan.aftersale.api.Responsibility.BUYER
-                        && timing.shipped()
-                        && (policy.nonReturnable() || (returnDeadline != null && now.isAfter(returnDeadline)))))
-                .map(d -> new ReasonOption(d.code(), d.name(), d.responsibility(), d.requireEvidence()))
-                .toList();
+        List<ReasonOption> options = reasonOptions(set, it, timing, policy, returnDeadline, now);
         Money balance = line.balance();
-        List<ReturnMethod> methods = new ArrayList<>();
-        if (set.contains(AftersaleType.RETURN_REFUND)) {
-            boolean returnless = !risk.abuseListed()
-                    && (!balance.greaterThan(cfg.returnlessThreshold())
-                            || cfg.labelFeeEstimate().greaterThan(balance));
-            if (returnless) {
-                methods.add(ReturnMethod.RETURNLESS);
-            } else {
-                methods.add(ReturnMethod.PREPAID_LABEL);
-                methods.add(ReturnMethod.QR_CODE);
-                methods.add(ReturnMethod.BUYER_SELF);
-            }
-        }
+        List<ReturnMethod> methods = returnMethods(set, risk, balance, cfg);
         List<GiftToReturnView> gifts = new ArrayList<>();
         if (notAllowed == null && timing.shipped()) {
-            ItemRow probe = new ItemRow();
-            probe.itemId = it.itemId();
-            probe.itemType = ItemType.GOODS.name();
-            probe.quantity = line.remainingQty().value();
-            for (GiftReturnItem g : flow.giftsToReturn(ctx, List.of(probe))) {
-                for (ItemForAftersale gi : ctx.items().values()) {
-                    if (gi.itemType() == ItemType.GIFT
-                            && (g.giftLineKey().equals(gi.giftLineKey())
-                                    || g.giftLineKey().equals(String.valueOf(gi.itemId())))) {
-                        gifts.add(new GiftToReturnView(
-                                gi.itemId(),
-                                gi.offerId(),
-                                gi.title(),
-                                g.qtyToReturn() == null ? gi.quantity() : g.qtyToReturn(),
-                                g.deductIfNotReturned() == null
-                                        ? Money.zero(SiteContext.currency())
-                                        : g.deductIfNotReturned()));
-                    }
-                }
-            }
+            collectGifts(ctx, it, line, gifts);
         }
+        Instant deadline = deadline(timing, policy, returnDeadline, cfg, now);
         boolean noReasonOpen = returnDeadline != null && !policy.nonReturnable() && !now.isAfter(returnDeadline);
-        Instant deadline = timing.shipped()
-                ? (noReasonOpen ? returnDeadline : ReturnPolicyEngine.qualityDeadline(timing, cfg))
-                : null;
         String deadlineKind = deadline == null
                 ? null
                 : noReasonOpen ? EligibilityView.DEADLINE_RETURN : EligibilityView.DEADLINE_QUALITY;
@@ -170,6 +123,91 @@ class AftersaleEligibility {
                 null,
                 notAllowed == null ? refundByQuantity(line) : List.of(),
                 deadlineKind);
+    }
+
+    /** 实物行不可申请的原因（附带行、已退完、已有进行中的申请、窗口已过）；可申请时为 null。 */
+    private String notAllowedReason(
+            EligibilityQuery q, ItemForAftersale it, LineFacts line, List<AftersaleType> types) {
+        String notAllowed = null;
+        if (it.itemType() != ItemType.GOODS) {
+            notAllowed = "This item is returned together with the item it came with.";
+        } else if (!line.remainingQty().isPositive()) {
+            notAllowed = "This item has already been refunded.";
+        } else if (store.lines.itemLockOwner(q.itemId()) != null) {
+            notAllowed = "There is already an open request for this item.";
+        } else if (types.isEmpty()) {
+            notAllowed = "The return window for this item has closed.";
+        }
+        return notAllowed;
+    }
+
+    /** 可选原因：已发货且无理由退货已过期或不可退时去掉买家责任原因。 */
+    private List<ReasonOption> reasonOptions(
+            EnumSet<AftersaleType> set,
+            ItemForAftersale it,
+            LineTiming timing,
+            PolicySnapshot policy,
+            Instant returnDeadline,
+            Instant now) {
+        return reasons.selectable(set, it.itemType().name()).stream()
+                .filter(d -> !(d.responsibility() == com.yuanyuan.aftersale.api.Responsibility.BUYER
+                        && timing.shipped()
+                        && (policy.nonReturnable() || (returnDeadline != null && now.isAfter(returnDeadline)))))
+                .map(d -> new ReasonOption(d.code(), d.name(), d.responsibility(), d.requireEvidence()))
+                .toList();
+    }
+
+    /** 退货方式：可退货退款时，非滥用名单且金额不超过免退货阈值（或面单费高于余额）只给免退货，否则给三种寄回方式。 */
+    private static List<ReturnMethod> returnMethods(
+            EnumSet<AftersaleType> set, BuyerRisk risk, Money balance, PolicyConfig cfg) {
+        List<ReturnMethod> methods = new ArrayList<>();
+        if (set.contains(AftersaleType.RETURN_REFUND)) {
+            boolean returnless = !risk.abuseListed()
+                    && (!balance.greaterThan(cfg.returnlessThreshold())
+                            || cfg.labelFeeEstimate().greaterThan(balance));
+            if (returnless) {
+                methods.add(ReturnMethod.RETURNLESS);
+            } else {
+                methods.add(ReturnMethod.PREPAID_LABEL);
+                methods.add(ReturnMethod.QR_CODE);
+                methods.add(ReturnMethod.BUYER_SELF);
+            }
+        }
+        return methods;
+    }
+
+    /** 退完本行剩余件数时须一并退回的赠品（按营销结果换回订单赠品行），追加到 gifts。 */
+    private void collectGifts(OrderContext ctx, ItemForAftersale it, LineFacts line, List<GiftToReturnView> gifts) {
+        ItemRow probe = new ItemRow();
+        probe.itemId = it.itemId();
+        probe.itemType = ItemType.GOODS.name();
+        probe.quantity = line.remainingQty().value();
+        for (GiftReturnItem g : flow.giftsToReturn(ctx, List.of(probe))) {
+            for (ItemForAftersale gi : ctx.items().values()) {
+                if (gi.itemType() == ItemType.GIFT
+                        && (g.giftLineKey().equals(gi.giftLineKey())
+                                || g.giftLineKey().equals(String.valueOf(gi.itemId())))) {
+                    gifts.add(new GiftToReturnView(
+                            gi.itemId(),
+                            gi.offerId(),
+                            gi.title(),
+                            g.qtyToReturn() == null ? gi.quantity() : g.qtyToReturn(),
+                            g.deductIfNotReturned() == null
+                                    ? Money.zero(SiteContext.currency())
+                                    : g.deductIfNotReturned()));
+                }
+            }
+        }
+    }
+
+    /** 展示的申请截止：已发货时无理由退货期内取退货截止，否则取质量问题截止；未发货为 null。 */
+    private static Instant deadline(
+            LineTiming timing, PolicySnapshot policy, Instant returnDeadline, PolicyConfig cfg, Instant now) {
+        return timing.shipped()
+                ? (returnDeadline != null && !policy.nonReturnable() && !now.isAfter(returnDeadline)
+                        ? returnDeadline
+                        : ReturnPolicyEngine.qualityDeadline(timing, cfg))
+                : null;
     }
 
     /** 申请上限：按件预估最多列出的件数（下拉框同此上限）。 */

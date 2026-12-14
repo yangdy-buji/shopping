@@ -414,85 +414,102 @@ final class StripeJson {
             return new ParsedWebhook(id, type, null);
         }
         PaymentEvent view = switch (st) {
-            case PAYMENT_PROCESSING, PAYMENT_SUCCEEDED, PAYMENT_FAILED, PAYMENT_CANCELED -> {
-                JsonNode err = obj.path("last_payment_error");
-                Money amount = st == EventType.PAYMENT_SUCCEEDED ? money(obj, "amount_received") : money(obj, "amount");
-                yield new PaymentEvent(
-                        id,
-                        st,
-                        type,
-                        text(obj, "id"),
-                        idOf(obj.path("latest_charge")),
-                        null,
-                        null,
-                        null,
-                        amount,
-                        null,
-                        st == EventType.PAYMENT_FAILED ? failCode(err) : null,
-                        st == EventType.PAYMENT_FAILED ? failReason(err) : null,
-                        at);
-            }
-            case REFUND_SUCCEEDED, REFUND_FAILED, REFUND_UPDATED ->
-                new PaymentEvent(
-                        id,
-                        st,
-                        type,
-                        idOf(obj.path("payment_intent")),
-                        idOf(obj.path("charge")),
-                        text(obj, "id"),
-                        null,
-                        idOf(obj.path("balance_transaction")),
-                        money(obj, "amount"),
-                        null,
-                        text(obj, "failure_reason"),
-                        null,
-                        at);
+            case PAYMENT_PROCESSING, PAYMENT_SUCCEEDED, PAYMENT_FAILED, PAYMENT_CANCELED ->
+                paymentIntentEvent(id, st, type, obj, at);
+            case REFUND_SUCCEEDED, REFUND_FAILED, REFUND_UPDATED -> refundEvent(id, st, type, obj, at);
             case DISPUTE_OPENED, DISPUTE_UPDATED, DISPUTE_FUNDS_WITHDRAWN, DISPUTE_FUNDS_REINSTATED, DISPUTE_CLOSED ->
-                new PaymentEvent(
-                        id,
-                        st,
-                        type,
-                        idOf(obj.path("payment_intent")),
-                        idOf(obj.path("charge")),
-                        null,
-                        text(obj, "id"),
-                        null,
-                        money(obj, "amount"),
-                        null,
-                        null,
-                        null,
-                        at,
-                        text(obj, "status"),
-                        text(obj, "reason"),
-                        evidenceDueBy(obj),
-                        null,
-                        null,
-                        disputeFunds(obj));
-            case EARLY_FRAUD_WARNING ->
-                new PaymentEvent(
-                        id,
-                        st,
-                        type,
-                        idOf(obj.path("payment_intent")),
-                        idOf(obj.path("charge")),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        at,
-                        null,
-                        null,
-                        null,
-                        text(obj, "id"),
-                        text(obj, "fraud_type"),
-                        List.of());
+                disputeEvent(id, st, type, obj, at);
+            case EARLY_FRAUD_WARNING -> earlyFraudWarningEvent(id, st, type, obj, at);
             case PAYMENT_METHOD_UPDATED ->
                 new PaymentEvent(id, st, type, null, null, null, null, null, null, null, null, null, at);
         };
         return new ParsedWebhook(id, type, view);
+    }
+
+    /** 支付意图事件（处理中、成功、失败、取消）：成功取实收金额，失败带失败码与原因。 */
+    private static PaymentEvent paymentIntentEvent(String id, EventType st, String type, JsonNode obj, Instant at) {
+        JsonNode err = obj.path("last_payment_error");
+        Money amount = st == EventType.PAYMENT_SUCCEEDED ? money(obj, "amount_received") : money(obj, "amount");
+        return new PaymentEvent(
+                id,
+                st,
+                type,
+                text(obj, "id"),
+                idOf(obj.path("latest_charge")),
+                null,
+                null,
+                null,
+                amount,
+                null,
+                st == EventType.PAYMENT_FAILED ? failCode(err) : null,
+                st == EventType.PAYMENT_FAILED ? failReason(err) : null,
+                at);
+    }
+
+    /** 退款事件：退款 id、余额交易、退款金额与失败原因。 */
+    private static PaymentEvent refundEvent(String id, EventType st, String type, JsonNode obj, Instant at) {
+        return new PaymentEvent(
+                id,
+                st,
+                type,
+                idOf(obj.path("payment_intent")),
+                idOf(obj.path("charge")),
+                text(obj, "id"),
+                null,
+                idOf(obj.path("balance_transaction")),
+                money(obj, "amount"),
+                null,
+                text(obj, "failure_reason"),
+                null,
+                at);
+    }
+
+    /** 拒付事件：拒付 id、状态、原因、举证截止与拒付余额交易。 */
+    private static PaymentEvent disputeEvent(String id, EventType st, String type, JsonNode obj, Instant at) {
+        return new PaymentEvent(
+                id,
+                st,
+                type,
+                idOf(obj.path("payment_intent")),
+                idOf(obj.path("charge")),
+                null,
+                text(obj, "id"),
+                null,
+                money(obj, "amount"),
+                null,
+                null,
+                null,
+                at,
+                text(obj, "status"),
+                text(obj, "reason"),
+                evidenceDueBy(obj),
+                null,
+                null,
+                disputeFunds(obj));
+    }
+
+    /** 早期欺诈预警：预警 id 与欺诈类型。 */
+    private static PaymentEvent earlyFraudWarningEvent(String id, EventType st, String type, JsonNode obj, Instant at) {
+        return new PaymentEvent(
+                id,
+                st,
+                type,
+                idOf(obj.path("payment_intent")),
+                idOf(obj.path("charge")),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                at,
+                null,
+                null,
+                null,
+                text(obj, "id"),
+                text(obj, "fraud_type"),
+                List.of());
     }
 
     // ---------- 拒付 ----------

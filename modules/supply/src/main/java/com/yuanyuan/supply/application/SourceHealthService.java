@@ -35,6 +35,12 @@ class SourceHealthService implements SourceHealthApi {
         this.jdbc = jdbc;
     }
 
+    /**
+     * 按 offer 汇总区间 [from, to) 的货源健康度：offer 超 MAX_IDS（200）、区间为空或超 MAX_DAYS（92 天）抛 SUP_INVALID_ARGUMENT。
+     * 可用库存 = 启用绑定的货源库存按 pack_qty 向下取整求和；采购单数只计已受理状态，缺货数计 REJECTED 且 reject_code = OUT_OF_STOCK，另计关联索赔数。
+     * 采购实付 = 行成本 + 实付总额高出行成本的部分按比例分摊；成本变动取首选绑定（启用优先、按 priority）区间内首末成本的变动比例。
+     * 没有任何绑定的 offer 不出现在结果里；只读，不写库。
+     */
     @Override
     public Map<Long, OfferSourceHealth> byOffer(Collection<Long> offerIds, Instant from, Instant to) {
         List<Long> ids = check(offerIds, from, to);
@@ -43,7 +49,21 @@ class SourceHealthService implements SourceHealthApi {
         }
         LocalDateTime f = utc(from);
         LocalDateTime t = utc(to);
-        record Stock(long available, boolean known) {}
+        Map<Long, Stock> stock = stockByOffer(ids);
+        Map<Long, Po> po = poCountsByOffer(ids, f, t);
+        Map<Long, Paid> paid = paidByOffer(ids, f, t);
+        Map<Long, BigDecimal> cost = costChangeByOffer(ids, f, t);
+        return assemble(ids, stock, po, paid, cost);
+    }
+
+    private record Stock(long available, boolean known) {}
+
+    private record Po(long orders, long stockouts, long claims) {}
+
+    private record Paid(BigDecimal amount, long units, String currency) {}
+
+    /** 可用库存：启用绑定的货源库存按 pack_qty 向下取整求和，另记是否有过库存数据。 */
+    private Map<Long, Stock> stockByOffer(List<Long> ids) {
         Map<Long, Stock> stock = new HashMap<>();
         jdbc.sql("""
                         SELECT b.offer_id,
@@ -59,8 +79,11 @@ class SourceHealthService implements SourceHealthApi {
                         Map.entry(rs.getLong("offer_id"), new Stock(rs.getLong("available"), rs.getInt("known") == 1)))
                 .list()
                 .forEach(e -> stock.put(e.getKey(), e.getValue()));
+        return stock;
+    }
 
-        record Po(long orders, long stockouts, long claims) {}
+    /** 区间内的采购单数（已受理）、缺货拒单数与关联索赔数。 */
+    private Map<Long, Po> poCountsByOffer(List<Long> ids, LocalDateTime f, LocalDateTime t) {
         Map<Long, Po> po = new HashMap<>();
         jdbc.sql("""
                         SELECT l.offer_id,
@@ -82,9 +105,12 @@ class SourceHealthService implements SourceHealthApi {
                         new Po(rs.getLong("orders"), rs.getLong("stockouts"), rs.getLong("claims"))))
                 .list()
                 .forEach(e -> po.put(e.getKey(), e.getValue()));
+        return po;
+    }
 
+    /** 区间内已受理采购单的采购实付、件数与币种。 */
+    private Map<Long, Paid> paidByOffer(List<Long> ids, LocalDateTime f, LocalDateTime t) {
         // 采购实付：该 offer 的行成本 + 采购单实付总额高出行成本合计部分按行成本比例分摊（CJ 的应付含运费，#368）
-        record Paid(BigDecimal amount, long units, String currency) {}
         Map<Long, Paid> paid = new HashMap<>();
         jdbc.sql("""
                         SELECT x.offer_id,
@@ -111,7 +137,11 @@ class SourceHealthService implements SourceHealthApi {
                         new Paid(rs.getBigDecimal("paid"), rs.getLong("units"), rs.getString("currency"))))
                 .list()
                 .forEach(e -> paid.put(e.getKey(), e.getValue()));
+        return paid;
+    }
 
+    /** 首选绑定（启用优先、按 priority）区间内首末成本的变动比例；算不出的 offer 不放进结果。 */
+    private Map<Long, BigDecimal> costChangeByOffer(List<Long> ids, LocalDateTime f, LocalDateTime t) {
         Map<Long, BigDecimal> cost = new HashMap<>();
         jdbc.sql("""
                         SELECT b.offer_id,
@@ -142,7 +172,16 @@ class SourceHealthService implements SourceHealthApi {
                         cost.put((Long) r[0], (BigDecimal) r[1]);
                     }
                 });
+        return cost;
+    }
 
+    /** 按入参顺序组装结果：没有绑定（无库存行）的 offer 跳过，采购实付保留两位小数，币种缺省取站点币种。 */
+    private static Map<Long, OfferSourceHealth> assemble(
+            List<Long> ids,
+            Map<Long, Stock> stock,
+            Map<Long, Po> po,
+            Map<Long, Paid> paid,
+            Map<Long, BigDecimal> cost) {
         Map<Long, OfferSourceHealth> out = new LinkedHashMap<>();
         for (Long id : ids) {
             Stock s = stock.get(id);

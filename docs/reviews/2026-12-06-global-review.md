@@ -1,7 +1,7 @@
 # 一期全局代码 review（2026-12-06）
 
 基线 `75f12edbb`。10 路只读评审（交易计价、支付结算、履约库存、售后客服营销、商品搜索发品、底座横切、接口层、B2B 与增长、两个前端、数据库）。
-**状态（2026-12-07）：高优先级 H1–H13 全部修复并合并——H2、H3、H4、H7、H8、H9（PR #339，设计变更 iteration-5 #811–#814），H1、H5、H6、H12、H13（PR #341，#815–#819），H10、H11（PR #340）；五项待决定事项用户已按推荐方案确认：决定 1（阈值，#820）、决定 2（金额不符，#821）随 PR #341 合并，决定 3（死信，#822，PR #343）、决定 5（导出上限与分页规范，#823，PR #342）已合并；决定 4（接入包公共库）用户 2026-12-08 确认建，方案见第六节，首批已合并（#843，PR #355），设置读取与 HMAC 的后续批次未做；中优先级第 1 批（#824–#828，PR #345）已合并，第 2 批（#829–#831，PR #346）已合并，第 3 批（#832–#834，PR #347）已合并，第 4 批（#835–#836，PR #348）已合并，第 5 批（#837，PR #349）已合并，第 6 批（#838，PR #350）已合并，第 7 批（#839，PR #351）已合并，第 8 批（#840–#841，PR #352）已合并，第 9 批（#842，PR #353）已合并；2026-12-08–09 其余中优先级逐项修完（#844–#862，PR #356–#382 中各自的 PR，逐条标在第二节），中优先级全部完成。拆分（第三节）2026-12-10–11 全部完成：超大类 #871–#896、超长方法 #897–#902、前端页面 #903–#911（PR #384–#426 中各自的 PR，逐项标在第三节），均为纯重构、行为不变；清单外按 80 行标准另有约 70 个超长方法，是否继续拆待用户决定。补注释（第四节）未开始。** 下面每条来自读代码，没有跑测试或执行计划；标「已核」的是协调人对照代码确认过的，其余修之前先对行号。评审自己标「待核实」的沿用。
+**状态（2026-12-13）：高优先级 H1–H13 全部修复并合并——H2、H3、H4、H7、H8、H9（PR #339，设计变更 iteration-5 #811–#814），H1、H5、H6、H12、H13（PR #341，#815–#819），H10、H11（PR #340）；五项待决定事项用户已按推荐方案确认：决定 1（阈值，#820）、决定 2（金额不符，#821）随 PR #341 合并，决定 3（死信，#822，PR #343）、决定 5（导出上限与分页规范，#823，PR #342）已合并；决定 4（接入包公共库）用户 2026-12-08 确认建，方案见第六节，首批已合并（#843，PR #355），第二批（其余接入包的设置读取与 HMAC，#920，PR #436）2026-12-12 已合并；中优先级第 1 批（#824–#828，PR #345）已合并，第 2 批（#829–#831，PR #346）已合并，第 3 批（#832–#834，PR #347）已合并，第 4 批（#835–#836，PR #348）已合并，第 5 批（#837，PR #349）已合并，第 6 批（#838，PR #350）已合并，第 7 批（#839，PR #351）已合并，第 8 批（#840–#841，PR #352）已合并，第 9 批（#842，PR #353）已合并；2026-12-08–09 其余中优先级逐项修完（#844–#862，PR #356–#382 中各自的 PR，逐条标在第二节），中优先级全部完成。拆分（第三节）2026-12-10–11 全部完成：超大类 #871–#896、超长方法 #897–#902、前端页面 #903–#911（PR #384–#426 中各自的 PR，逐项标在第三节），均为纯重构、行为不变；清单外按 80 行标准的超长方法 2026-12-13 也已拆完（71 个，#921–#991，PR #448–#458；扫描报的另 1 个 `AlipayClient.reply` 是把字符串里的花括号算进去的误报，实际 31 行，未拆；`ListingFieldDocs` 的 TABLE 常量与 11 个 record 声明不算方法），拆分中发现的三处缺陷另行修复（#993–#995，PR #463）。补注释（第四节）2026-12-12 完成：第一批（#912，PR #429）、第二至七批（#913–#918，PR #435），梳理中发现的前端写死洛杉矶时区一并修复（#919，PR #433）。review 以来设计分页的变更 2026-12-12 已同步到 Claude Docs 主文档。** 下面每条来自读代码，没有跑测试或执行计划；标「已核」的是协调人对照代码确认过的，其余修之前先对行号。评审自己标「待核实」的沿用。
 
 规模：后端主代码约 40 万行；超过 660 行的类 44 个，超过 80 行的方法约 80 个。
 
@@ -93,7 +93,7 @@
 - （已拆 #874）`ServiceAppointmentService`（1083）→ 按接口 5 个类。
 - （已拆 #875）`StaffImportCommand`（917）→ 按子命令 5 个类。
 - `PurchaseOrderRepository`（886，已拆 #876）、`CheckoutPaymentService`（871，已拆 #877）、三个支付 Provider（约 800，已拆 #878–#880）、`CatalogImporter`（已拆 #881）、`SpecSheetImporter`（已拆 #882）、`OpportunityService`（已拆 #883）、`CartService`（已拆 #884）、`ReviewStore`（已拆 #885）、`DeliveryControl`（已拆 #886）、`AiModelGateway`（已拆 #887）、`ReturnFlow`（已拆 #888）、`PostingRules`（已拆 #889）、`CrossModuleQueries`（已拆 #890）、`ReconcileService`（已拆 #891）、`RefundFlow`（已拆 #892）、`BuyerAftersaleService`（已拆 #893）、`ItemSearcher`（已拆 #894）、`OfferService`（已拆 #895）、`PassportOidc`（已拆 #896）。
-- 超长方法：`ReturnFlow.inspect`（160，现 `ReturnInspection.inspect`，已拆 #897）、`PostService.createDraft`（163，已拆 #898）、`SkillOutputCheck.check`（155，已拆 #899）、`FinanceReportService.exportCsv`（155，已拆 #900）、`ListingMcpTools.register`（143，已拆 #901）、`PriceResultAssembler.assemble`（124，已拆 #902）等。
+- 超长方法：`ReturnFlow.inspect`（160，现 `ReturnInspection.inspect`，已拆 #897）、`PostService.createDraft`（163，已拆 #898）、`SkillOutputCheck.check`（155，已拆 #899）、`FinanceReportService.exportCsv`（155，已拆 #900）、`ListingMcpTools.register`（143，已拆 #901）、`PriceResultAssembler.assemble`（124，已拆 #902）等；清单外 80 行以上的 71 个已拆 #921–#991（PR #448–#458，#992 误报未用）。
 - 前端：`CandidateDetailPage`（已拆 #903）、`TagsPage`（已拆 #904）、`ListingEditor`（已拆 #905）、`OffersPage`（已拆 #906）、`SearchOpsPage`（已拆 #907）、`ServicePages`（已拆 #908）、`AftersalePage`（已拆 #909）、`checkout-view`（已拆 #910）、`orders-view`（已拆 #911）。
 
 注意：监听器类名决定发布登记的监听 id，带 `@ApplicationModuleListener` 的方法不要搬类；修缺陷与拆分分两个提交。
@@ -102,8 +102,9 @@
 
 各路共列出约 120 处关键逻辑缺注释或注释过期（如多处仍写 America/Los_Angeles、`UnpaidQuota.java:17`、`LogisticsWebhookService.java:82`）。明细未落到本文件，补注释时按上面各类重新过一遍。
 
-- 第一批（#912）：后端注释里的“洛杉矶 / America/Los_Angeles”统一改为站点业务日时区；`UnpaidQuota`（校正任务已存在）、`LogisticsWebhookService.receive`（缺事件 id、整批应答状态）补正。
-- 前端写死洛杉矶时区（中国站日期差一天）与后台“洛杉矶”提示文案：改按站点业务日时区（#919）。
+- 第一批（#912，PR #429）：后端注释里的“洛杉矶 / America/Los_Angeles”统一改为站点业务日时区；`UnpaidQuota`（校正任务已存在）、`LogisticsWebhookService.receive`（缺事件 id、整批应答状态）补正。
+- 第二至七批（#913–#918，PR #435）：领域层与应用层 60 行以上、没有方法注释的 116 个方法补 Javadoc（按模块分六个提交）。还没补的：约 198 个没有类注释的类，以及 40–60 行的较短方法；以后改到相关代码时顺手补。
+- 前端写死洛杉矶时区（中国站日期差一天）与后台“洛杉矶”提示文案：改按站点业务日时区（#919，PR #433）。
 
 ## 五、需要用户决定（2026-12-07 已全部按推荐方案确认）
 
@@ -140,3 +141,5 @@
 4. 门禁改动范围：`scripts/ci/change_scope.py` 把 `plugins/shop-plugin-kit` 当全局（缺省加载的 stripe、paypal 依赖它）；`plugins/` 已在镜像相关前缀里，不用改；`scripts/baseline/needs_baseline.py` 把它算进交易主链路（美国站支付包依赖它）；对应的 `test_change_scope.py` 补用例。
 
 **迁移**：六个包改用公共库，各包的异常消息、日志、对外行为逐字不变（已有测试断言不改）；kdniao 的整数参数读取是“非法值回落缺省”，语义不同，不迁。改动走全量门禁并重建镜像。规范页“商业能力 SPI 与业务身份规范”的“打包与依赖方向”、`plugins/CLAUDE.md` 同步改。
+
+**第二批（#920）**：其余接入包改用公共库——12 个包里 `ctx.setting(k).filter(非空白)` 一律改为 `PluginSettings.nonBlank`；cj、tax-stripe、ayrshare、zernio、youtube、paypal 的根地址、超时、整数参数，nuonuo、aliyun-sms 的 `present`；公共库新增 `PluginDigests.hmac`，nuonuo、aliyun-sms、easypost、cj、support-stub 的 HMAC 与 cj、support-stub 的常量时间比较改用它。公共库 `baseUrl` 另去首尾空白。不迁：kdniao、nuonuo 的整数参数（非法值回落缺省）、smtp 的设置读取。至此第六节完成。

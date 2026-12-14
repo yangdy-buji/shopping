@@ -182,6 +182,11 @@ public final class RuleChainSourcing {
         return first;
     }
 
+    /**
+     * 一次选仓（useSafety 为 true 时扣除安全库存后的可分配量）：只有一个候选仓时直接在该仓分配；多仓时每轮按规则链选一个仓，
+     * 承接它能整行承接的全部剩余商品行（一行不跨仓拆），直到分完或达到发货仓上限。分不出去的商品行记缺货，赠品另行分配，
+     * 结果带是否拆单与决策轨迹。
+     */
     private static Plan run(Request req, boolean useSafety) {
         Map<Long, Map<Long, BigDecimal>> remaining = new HashMap<>();
         Map<Long, Site> byId = new HashMap<>();

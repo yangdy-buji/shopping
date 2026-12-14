@@ -214,6 +214,17 @@ class ChatWriter {
     @Transactional(propagation = Propagation.MANDATORY)
     Decision route(ChatSessionRow r, Event event, ChatHandoffReason reason, Actor actor) {
         LocalDateTime now = time.now();
+        Decision d = decide(r, event, reason, now);
+        ChatSessionStatus from = ChatSessionStatus.valueOf(r.status);
+        boolean wasClosed = from == ChatSessionStatus.CLOSED;
+        transition(r, d, from, event, reason, actor, now);
+        applyDecision(r, d, event, wasClosed, actor, now);
+        publishOutcome(r, d, event, reason, wasClosed, now);
+        return d;
+    }
+
+    /** 按当前会话状态与路由策略算出决定；不允许时抛 CHAT_CONFLICT。 */
+    private Decision decide(ChatSessionRow r, Event event, ChatHandoffReason reason, LocalDateTime now) {
         Decision d = ChatRoutingPolicy.decide(new ChatRoutingPolicy.Input(
                 ChatSessionStatus.valueOf(r.status),
                 event,
@@ -232,8 +243,18 @@ class ChatWriter {
         if (!d.allowed()) {
             throw new BizException(ChatError.CHAT_CONFLICT);
         }
-        ChatSessionStatus from = ChatSessionStatus.valueOf(r.status);
-        boolean wasClosed = from == ChatSessionStatus.CLOSED;
+        return d;
+    }
+
+    /** 状态有变时迁移，并记一条 STATUS 事件消息。 */
+    private void transition(
+            ChatSessionRow r,
+            Decision d,
+            ChatSessionStatus from,
+            Event event,
+            ChatHandoffReason reason,
+            Actor actor,
+            LocalDateTime now) {
         if (d.to() != from) {
             move(r, from, d.to(), event, now);
             messages.insertEvent(
@@ -247,6 +268,11 @@ class ChatWriter {
                     actor.id(),
                     now);
         }
+    }
+
+    /** 按决定更新会话字段：活动时间、转人工轮次、系统消息、名片轮次、自动保持，需要时登记留言跟进。 */
+    private void applyDecision(
+            ChatSessionRow r, Decision d, Event event, boolean wasClosed, Actor actor, LocalDateTime now) {
         if (wasClosed || event == Event.HANDOFF) {
             r.lastActivityAt = now;
         }
@@ -269,6 +295,11 @@ class ChatWriter {
                     true,
                     actor);
         }
+    }
+
+    /** 转人工或关闭时请求会话总结，并发 ChatHandoffRequested / ChatSessionClosed。 */
+    private void publishOutcome(
+            ChatSessionRow r, Decision d, Event event, ChatHandoffReason reason, boolean wasClosed, LocalDateTime now) {
         // 新会话直接进队列的不算“转人工”，还没有什么可总结
         if ((d.handoffRequested() && event != Event.BUYER_MESSAGE)
                 || (d.to() == ChatSessionStatus.CLOSED && !wasClosed)) {
@@ -294,7 +325,6 @@ class ChatWriter {
                     r.opportunityNo,
                     ChatIdentity.CODE));
         }
-        return d;
     }
 
     /** 本会话现在能不能由 AI 接待：全局可用，且会话与访客的轮数都没到上限。 */

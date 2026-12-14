@@ -45,6 +45,11 @@
       <artifactId>anthropic-java</artifactId>
       <version>${anthropic-java.version}</version>
     </dependency>
+    <!-- 接入包公共库（#843）：普通依赖、列进 privateArtifacts，随包私有打进 lib/ -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-kit</artifactId>
+    </dependency>
   </dependencies>
 
   <build>
@@ -60,6 +65,7 @@
           <!-- AI 不是关键能力：包加载失败或没有 key 时 AI 类动作停止，规则类自动化与买家下单不受影响（AI 自动化页「护栏 → 降级」） -->
           <critical>false</critical>
           <privateArtifacts>
+            <privateArtifact>com.yuanyuan:shop-plugin-kit</privateArtifact>
             <!-- 以本模块 dependency:tree 为准（SDK 带 Jackson 2、Kotlin、OkHttp、OpenTelemetry API 等；bmf 自己优先加载，与平台的同名库互不影响） -->
             <privateArtifact>com.anthropic:anthropic-java</privateArtifact>
             <privateArtifact>com.anthropic:anthropic-java-client-okhttp</privateArtifact>

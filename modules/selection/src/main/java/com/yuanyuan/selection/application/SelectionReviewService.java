@@ -79,6 +79,12 @@ class SelectionReviewService implements SelectionReviewApi {
         return view(load(reviewId), true);
     }
 
+    /**
+     * 处理运营对复盘卡片的决定：功能关闭抛 SEL_REVIEW_DISABLED，已处理过抛 SEL_REVIEW_ALREADY_ACTED，备注截到 500 字。
+     * 不采纳时按版本条件记 DECLINED（更新 0 行同样抛 SEL_REVIEW_ALREADY_ACTED）；采纳而卡片没有 AI 建议抛 SEL_REVIEW_NO_RECOMMENDATION。
+     * 采纳下架或调整先做执行前检查，再经动作网关提交 listing.delist / listing.retitle（已有待处理的不重复提交，被拒抛 SEL_REVIEW_ACTION_FAILED），批准后才执行；
+     * 其余建议直接经 ReviewAdoption.adopt 执行。返回处理后的卡片。
+     */
     @Override
     public ReviewView act(ActCommand cmd) {
         if (!settings.enabled()) {

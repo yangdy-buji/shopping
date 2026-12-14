@@ -97,6 +97,14 @@ class AnalysisReporter {
         this.tx = tx;
     }
 
+    /**
+     * 为业务日排名前 selection.report.top-n 的候选生成 AI 分析报告，其余标 NOT_REQUESTED；
+     * 开关 selection.ai-report 关闭或候选不存在标 NOT_GENERATED。
+     * selection.report.reuse-days 天内已有成功报告时复用（REUSED），否则调 STANDARD 档提示词 selection-analysis（检索次数上限
+     * selection.report.max-searches），
+     * 写一条 sel_ai_run，调用失败或输出不是合法 JSON 标 NOT_GENERATED。
+     * 报告经双重校验后把结果写回 sel_ai_run.verification，只用已核实的竞品价格重算竞争维；最后在一个事务里回写 sel_score 的分数与报告状态，并按新总分重排名次。
+     */
     Counts report(LocalDate bizDate, CategoryIndex categories, PipelineSettings s, LocalDateTime now) {
         List<ScoreRow> scores = repo.scoresOf(bizDate);
         int topN = s.reportTopN();
@@ -106,7 +114,6 @@ class AnalysisReporter {
         int generated = 0;
         int reused = 0;
         int notGenerated = 0;
-        record Updated(ScoreRow row, BigDecimal total, BigDecimal weighted, String dims, String status, Long runId) {}
         List<Updated> updates = new ArrayList<>();
         for (ScoreRow sc : scores) {
             if (sc.rankNo() > topN) {
@@ -132,56 +139,94 @@ class AnalysisReporter {
                 output = prior.get().outputJson();
                 citedUrls = urls(prior.get().citationsJson());
             } else {
-                TopicRow topic = repo.topic(c.topicId()).orElse(null);
-                Map<String, String> vars = variables(c, topic, sc, categories, s, bizDate);
-                SelectionAi.Reply r =
-                        ai.complete(PURPOSE, PROMPT, vars, SCHEMA, "STANDARD", 8192, s.reportMaxSearches());
-                runId = ids.nextId();
-                String citations = citationsJson(r.citations());
-                repo.insertAiRun(
-                        runId,
-                        "CANDIDATE",
-                        c.id(),
-                        bizDate,
-                        PURPOSE,
-                        r.model(),
-                        PROMPT,
-                        1,
-                        r.inputHash(),
-                        r.outcome(),
-                        r.ok() ? validJson(r.text()) : null,
-                        citations,
-                        null,
-                        r.costUsd(),
-                        r.callId(),
-                        now);
-                if (!r.ok() || validJson(r.text()) == null) {
+                Optional<Fresh> fresh = generateReport(sc, c, categories, s, bizDate, now);
+                if (fresh.isEmpty()) {
                     updates.add(new Updated(sc, sc.total(), sc.weighted(), sc.dimensionsJson(), NOT_GENERATED, null));
                     notGenerated++;
                     continue;
                 }
                 status = GENERATED;
-                output = r.text();
-                citedUrls = r.citations().stream().map(AiCitation::url).toList();
+                runId = fresh.get().runId();
+                output = fresh.get().output();
+                citedUrls = fresh.get().citedUrls();
             }
-            JsonNode report = json.readTree(output);
-            Verification v = verify(report, citedUrls, c, params);
-            repo.updateAiRunVerification(runId, v.json());
-            // 只用已核实的竞品价格重算竞争维
-            ScoreModel.Score rescored = rescore(sc, v.verifiedPrices(), weights);
-            updates.add(new Updated(
-                    sc,
-                    rescored.total(),
-                    rescored.weighted(),
-                    scorer.dimensionsJson(rescored, weights),
-                    status,
-                    runId));
+            updates.add(verifyAndRescore(sc, c, status, runId, output, citedUrls, params, weights));
             if (status.equals(GENERATED)) {
                 generated++;
             } else {
                 reused++;
             }
         }
+        saveRanked(updates);
+        return new Counts(generated, reused, notGenerated);
+    }
+
+    /** 报告后要回写 sel_score 的一行：分数、维度、报告状态与 AI 调用 id。 */
+    private record Updated(
+            ScoreRow row, BigDecimal total, BigDecimal weighted, String dims, String status, Long runId) {}
+
+    /** 新生成的报告：AI 调用 id、报告原文与引用链接。 */
+    private record Fresh(long runId, String output, List<String> citedUrls) {}
+
+    /** 调 AI 生成新报告并写一条 sel_ai_run；调用失败或输出不是合法 JSON 时返回空。 */
+    private Optional<Fresh> generateReport(
+            ScoreRow sc,
+            CandidateRow c,
+            CategoryIndex categories,
+            PipelineSettings s,
+            LocalDate bizDate,
+            LocalDateTime now) {
+        TopicRow topic = repo.topic(c.topicId()).orElse(null);
+        Map<String, String> vars = variables(c, topic, sc, categories, s, bizDate);
+        SelectionAi.Reply r = ai.complete(PURPOSE, PROMPT, vars, SCHEMA, "STANDARD", 8192, s.reportMaxSearches());
+        long runId = ids.nextId();
+        String citations = citationsJson(r.citations());
+        repo.insertAiRun(
+                runId,
+                "CANDIDATE",
+                c.id(),
+                bizDate,
+                PURPOSE,
+                r.model(),
+                PROMPT,
+                1,
+                r.inputHash(),
+                r.outcome(),
+                r.ok() ? validJson(r.text()) : null,
+                citations,
+                null,
+                r.costUsd(),
+                r.callId(),
+                now);
+        if (!r.ok() || validJson(r.text()) == null) {
+            return Optional.empty();
+        }
+        String output = r.text();
+        List<String> citedUrls = r.citations().stream().map(AiCitation::url).toList();
+        return Optional.of(new Fresh(runId, output, citedUrls));
+    }
+
+    /** 双重校验报告并把结果写回 sel_ai_run.verification，只用已核实的竞品价格重算竞争维。 */
+    private Updated verifyAndRescore(
+            ScoreRow sc,
+            CandidateRow c,
+            String status,
+            long runId,
+            String output,
+            List<String> citedUrls,
+            LandedCost.Params params,
+            ScoreWeights weights) {
+        JsonNode report = json.readTree(output);
+        Verification v = verify(report, citedUrls, c, params);
+        repo.updateAiRunVerification(runId, v.json());
+        // 只用已核实的竞品价格重算竞争维
+        ScoreModel.Score rescored = rescore(sc, v.verifiedPrices(), weights);
+        return new Updated(
+                sc, rescored.total(), rescored.weighted(), scorer.dimensionsJson(rescored, weights), status, runId);
+    }
+
+    /** 按新总分倒序（同分按候选 id）在一个事务里回写 sel_score 的分数、报告状态与名次。 */
+    private void saveRanked(List<Updated> updates) {
         List<Updated> ranked = updates.stream()
                 .sorted(Comparator.comparing(Updated::total)
                         .reversed()
@@ -194,11 +239,14 @@ class AnalysisReporter {
                 repo.updateRank(u.row().id(), rank++);
             }
         });
-        return new Counts(generated, reused, notGenerated);
     }
 
     // ---------------------------------------------------------------- 提示变量（只放内部数字、州与邮编前 3 位）
 
+    /**
+     * 组装分析报告提示词的变量：主题名、候选标题、类目路径（未映射为 (unmapped)）、货源成本、运费、到手成本、建议价、毛利额与毛利率（百分比一位小数），
+     * cost_detail 里的库存与送达天数、参考州与邮编前 3 位、各维度分数，以及当天该主题信号里最多 8 条 https 证据（来源|标题|链接）。
+     */
     Map<String, String> variables(
             CandidateRow c,
             TopicRow topic,

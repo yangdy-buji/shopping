@@ -124,7 +124,7 @@ flowchart TB
 
 端口规律：dev 8000 系、staging 9000 系 / 1xxxx、cn-staging 9010 系 / 2xxxx、prod 只开 80 / 443（完整端口表见 [prod-docker.md](prod-docker.md) 第 2 节，cn-staging 见 [cn-staging-m6.md](cn-staging-m6.md)）。
 
-未使用：`.github/workflows/deploy-dev-remote.yml`（留给将来的远程 dev 主机）、`infra/`（Terraform，AWS 就绪后再补）。GitHub 托管的 `ci`、`e2e-nightly`、`semgrep` 工作流在 Actions 账单停摆期间以本机门禁替代（[local-gate.md](local-gate.md)）。
+未使用：`.github/workflows/deploy-dev-remote.yml`（留给将来的远程 dev 主机）、`infra/`（Terraform，AWS 就绪后再补）。GitHub 托管的 `ci`、`e2e-nightly`、`semgrep` 工作流 2026-12-14 起在公开仓库上自动跑，`ci` 为 PR 主门禁，本机门禁为备用（[local-gate.md](local-gate.md) 第 4 节）。
 
 ## 5. 配置分层（从低到高，后加载的覆盖先加载的）
 
@@ -233,6 +233,7 @@ scripts/deploy-prod.sh --profile b2b --check    # B2B 先行档（deploy/env/pro
 | --- | --- |
 | 发布、迁移兼容、回滚 | [release.md](release.md)、[rollback.md](rollback.md) |
 | 生产 Docker 主机 | [prod-docker.md](prod-docker.md) |
+| 美国站线上环境资源清单与搭建顺序 | [../launch/us-prod-resources.md](../launch/us-prod-resources.md) |
 | 域名、证书、网关模板 | [domains.md](domains.md) |
 | vs（staging、dev 模拟服务） | [vs-server.md](vs-server.md) |
 | 中国站 staging（m6） | [cn-staging-m6.md](cn-staging-m6.md) |

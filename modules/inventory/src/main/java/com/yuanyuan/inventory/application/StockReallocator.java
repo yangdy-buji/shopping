@@ -68,6 +68,11 @@ class StockReallocator {
         this.clock = clock;
     }
 
+    /**
+     * 改派：把一行的未出库数量从原仓移到目标仓（按 requestId 幂等，重放返回目标仓的分配）。原分配须为已锁定或已扣减且仍有未出库数量，
+     * 目标仓须为本卖家启用中的仓；移动库存后原分配全部移走时记 SHIPPED（出过库）或 REALLOCATED，部分移走状态不变；目标仓的分配新建或累加，
+     * 写改派日志并发 AllocationReallocated。
+     */
     AllocationView reallocate(ReallocateCommand cmd) {
         if (cmd.requestId() == null
                 || cmd.requestId().isBlank()

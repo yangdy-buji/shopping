@@ -187,7 +187,7 @@ class AddressChangePlanner {
         if (limitReached) {
             return "LIMIT_REACHED";
         }
-        if (neu == null || neu.poBox() || neu.military() || neu.state() == null || neu.zip() == null) {
+        if (neu == null || neu.poBox() || neu.military() || !AddressChangeRules.deliverableShape(neu)) {
             return "UNDELIVERABLE";
         }
         FulfillmentApi.AddressCheckView check = fulfillment.verifyAddress(AddressChangeRules.address(neu));
@@ -265,6 +265,29 @@ class AddressChangePlanner {
      * 赠品不计运费行、不参与重量分摊；只有赠品的子单（赠品与主商品不同仓拆出来的）运费为 0、不参与分组。
      */
     private Map<String, Money> freight(List<TradeOrderRow> subs, ReceiverSnapshot to) {
+        FreightGroups fg = freightGroups(subs);
+        Map<String, List<TradeOrderRow>> groups = fg.groups();
+        Map<String, Money> out = fg.out();
+        if (groups.isEmpty()) {
+            return out;
+        }
+        Map<Long, OfferInternalApi.OfferSnapshotView> current = currentOffers(fg.offerIds());
+        FreightQueries fq = freightQueries(groups, fg.items(), current, to);
+        return quoteAndAllocate(groups, fq.queries(), fq.weights(), out);
+    }
+
+    /** 按“卖家 + 配送方 + 配送方式”分组的子单、已定为 0 的运费、各子单计运费的行与涉及的 offer。 */
+    private record FreightGroups(
+            Map<String, List<TradeOrderRow>> groups,
+            Map<String, Money> out,
+            Map<String, List<OrderItemRow>> items,
+            Set<Long> offerIds) {}
+
+    /** 运费查询与各子单的计费重量。 */
+    private record FreightQueries(List<FulfillmentApi.FreightQuery> queries, Map<String, BigDecimal> weights) {}
+
+    /** 子单分组：服务方配送与只有赠品的子单运费直接记 0，其余按“卖家 + 配送方 + 配送方式”分组。 */
+    private FreightGroups freightGroups(List<TradeOrderRow> subs) {
         Map<String, List<TradeOrderRow>> groups = new LinkedHashMap<>();
         Map<String, Money> out = new LinkedHashMap<>();
         Map<String, List<OrderItemRow>> items = new HashMap<>();
@@ -286,15 +309,26 @@ class AddressChangePlanner {
             groups.computeIfAbsent(o.sellerId + ":" + o.deliveryBy + ":" + o.shippingMethod, k -> new ArrayList<>())
                     .add(o);
         }
-        if (groups.isEmpty()) {
-            return out;
-        }
+        return new FreightGroups(groups, out, items, offerIds);
+    }
+
+    /** 取 offer 当前快照（下单快照缺重量与运费模板时用）。 */
+    private Map<Long, OfferInternalApi.OfferSnapshotView> currentOffers(Set<Long> offerIds) {
         Map<Long, OfferInternalApi.OfferSnapshotView> current = new HashMap<>();
         if (!offerIds.isEmpty()) {
             for (OfferInternalApi.OfferSnapshotView v : offers.batchGetOfferSnapshot(new ArrayList<>(offerIds))) {
                 current.put(v.offerId(), v);
             }
         }
+        return current;
+    }
+
+    /** 每个分组一条运费查询（新地址），同时累计各子单的计费重量（重量优先取下单快照）。 */
+    private static FreightQueries freightQueries(
+            Map<String, List<TradeOrderRow>> groups,
+            Map<String, List<OrderItemRow>> items,
+            Map<Long, OfferInternalApi.OfferSnapshotView> current,
+            ReceiverSnapshot to) {
         List<FulfillmentApi.FreightQuery> queries = new ArrayList<>();
         Map<String, BigDecimal> weights = new HashMap<>();
         for (Map.Entry<String, List<TradeOrderRow>> e : groups.entrySet()) {
@@ -330,6 +364,15 @@ class AddressChangePlanner {
                     lines,
                     to.regionCode()));
         }
+        return new FreightQueries(queries, weights);
+    }
+
+    /** 一次询价后按重量把各分组运费分摊到子单（全为 0 时均分）；任一分组不可达返回 null。 */
+    private Map<String, Money> quoteAndAllocate(
+            Map<String, List<TradeOrderRow>> groups,
+            List<FulfillmentApi.FreightQuery> queries,
+            Map<String, BigDecimal> weights,
+            Map<String, Money> out) {
         Map<String, FulfillmentApi.FreightQuote> quotes = new HashMap<>();
         for (FulfillmentApi.FreightQuote fq : fulfillment.calculateFreight(queries)) {
             quotes.put(fq.queryKey(), fq);

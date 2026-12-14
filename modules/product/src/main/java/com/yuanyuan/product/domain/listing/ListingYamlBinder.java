@@ -243,6 +243,10 @@ final class ListingYamlBinder {
         return out;
     }
 
+    /**
+     * 绑定 frontmatter 的 compliance 段（没有时为 null；未知键与类型错误记问题）：prop65、hazmat（可写 NONE / 布尔 / 类别字符串，
+     * 或 {hazmatClass, unNumber}）、batteries（只写 contained 时换算为 IN_EQUIPMENT / STANDALONE）、children、ageRestricted。
+     */
     private Compliance compliance(Y y) {
         YMap m = map(y, "compliance");
         if (m == null) {

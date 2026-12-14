@@ -64,6 +64,12 @@ class ListingImporter {
 
     record Prepared(String slug, ListingContent content, List<MediaItem> media) {}
 
+    /**
+     * 站点导入单个商品：映射与校验不过的记待补；同一批里 ref 或 slug 重复记 DUPLICATE_REF_OR_SLUG。
+     * 按 ref 找不到展示商品就连产品一起新建：slug 已被占用记 SLUG_TAKEN，所选类目没绑定叶子类目记 CATEGORY_NOT_BOUND。
+     * 已有的比内容哈希：一致只补记导入记录；库里被人工改过（与上次导入哈希不同）且未选覆盖记 MANUAL_LISTING，否则沿用库里 slug 更新内容。
+     * 试运行只计数不写库；写库一个商品一个事务并记导入哈希与图片；BizException 记 FAILED，其他异常记 INTERNAL_ERROR。
+     */
     void importProduct(ImportRun run, ImportProduct p, CategoryImporter.CategoryOutcome cat, int sort) {
         String ref = ImportTexts.nz(p.ref()).strip();
         Prepared prep = prepare(run, p, ref);
@@ -78,79 +84,104 @@ class ListingImporter {
             String hash = ImportHashes.listingHash(ref, cat.id(), sort, prep.content(), prep.media());
             Optional<Long> existingId = listingRepo.findIdByRef(ref);
             if (existingId.isEmpty()) {
-                if (listingRepo.findIdBySlug(prep.slug()).isPresent()) {
-                    run.todo(ref, "slug", "SLUG_TAKEN", prep.slug());
-                    return;
-                }
-                if (cat.id() > 0 && cat.leafId() == null) {
-                    // 绑定由人决定：产品只能建在所选类目绑定的叶子类目下
-                    run.todo(ref, "backendCategory", "CATEGORY_NOT_BOUND");
-                    return;
-                }
-                if (!run.dry) {
-                    tx.executeWithoutResult(st -> {
-                        listings.createWithProduct(new CreateListingWithProductCommand(
-                                "import-" + ref,
-                                cat.leafId(),
-                                ImportTexts.strip(p.titleEn()),
-                                new SaveListingCommand(
-                                        null,
-                                        null,
-                                        0,
-                                        List.of(),
-                                        ref,
-                                        prep.slug(),
-                                        cat.id(),
-                                        sort,
-                                        prep.content(),
-                                        prep.media(),
-                                        run.op)));
-                        record(ref, hash, p);
-                    });
-                }
-                run.created++;
+                createListing(run, p, cat, sort, ref, prep, hash);
                 return;
             }
-            B2bListingView view = listings.get(existingId.get());
-            String current = ImportHashes.listingHash(
-                    view.refNo(), view.categoryId(), view.sort(), view.content(), view.media());
-            String recorded = items.hash(ImportItemRepository.LISTING, ref).orElse(null);
-            if (current.equals(hash)) {
-                if (!run.dry && !hash.equals(recorded)) {
-                    tx.executeWithoutResult(st -> record(ref, hash, p));
-                }
-                run.unchanged++;
-                return;
-            }
-            if (!current.equals(recorded) && !run.overwrite) {
-                run.todo(ref, "manual", "MANUAL_LISTING");
-                return;
-            }
-            if (!run.dry) {
-                tx.executeWithoutResult(st -> {
-                    // slug 沿用库里的；款与产品不动
-                    listings.save(new SaveListingCommand(
-                            view.id(),
-                            view.version(),
-                            view.familyId(),
-                            view.productIds(),
-                            ref,
-                            view.slug(),
-                            cat.id(),
-                            sort,
-                            prep.content(),
-                            prep.media(),
-                            run.op));
-                    record(ref, hash, p);
-                });
-            }
-            run.updated++;
+            updateListing(run, p, cat, sort, ref, prep, hash, existingId.get());
         } catch (BizException e) {
             run.todo(ref, ImportTexts.fieldOf(e), "FAILED", e.code());
         } catch (RuntimeException e) {
             log.warn("import listing {} failed", ref, e);
             run.todo(ref, "error", "INTERNAL_ERROR");
         }
+    }
+
+    /** 按 ref 找不到时连产品一起新建：slug 被占用记 SLUG_TAKEN，所选类目没绑定叶子记 CATEGORY_NOT_BOUND；试运行只计数。 */
+    private void createListing(
+            ImportRun run,
+            ImportProduct p,
+            CategoryImporter.CategoryOutcome cat,
+            int sort,
+            String ref,
+            Prepared prep,
+            String hash) {
+        if (listingRepo.findIdBySlug(prep.slug()).isPresent()) {
+            run.todo(ref, "slug", "SLUG_TAKEN", prep.slug());
+            return;
+        }
+        if (cat.id() > 0 && cat.leafId() == null) {
+            // 绑定由人决定：产品只能建在所选类目绑定的叶子类目下
+            run.todo(ref, "backendCategory", "CATEGORY_NOT_BOUND");
+            return;
+        }
+        if (!run.dry) {
+            tx.executeWithoutResult(st -> {
+                listings.createWithProduct(new CreateListingWithProductCommand(
+                        "import-" + ref,
+                        cat.leafId(),
+                        ImportTexts.strip(p.titleEn()),
+                        new SaveListingCommand(
+                                null,
+                                null,
+                                0,
+                                List.of(),
+                                ref,
+                                prep.slug(),
+                                cat.id(),
+                                sort,
+                                prep.content(),
+                                prep.media(),
+                                run.op)));
+                record(ref, hash, p);
+            });
+        }
+        run.created++;
+    }
+
+    /** 已有的比内容哈希：一致只补记导入记录；后台改过且未选覆盖记 MANUAL_LISTING；否则沿用库里 slug 更新内容。试运行只计数。 */
+    private void updateListing(
+            ImportRun run,
+            ImportProduct p,
+            CategoryImporter.CategoryOutcome cat,
+            int sort,
+            String ref,
+            Prepared prep,
+            String hash,
+            long existingId) {
+        B2bListingView view = listings.get(existingId);
+        String current =
+                ImportHashes.listingHash(view.refNo(), view.categoryId(), view.sort(), view.content(), view.media());
+        String recorded = items.hash(ImportItemRepository.LISTING, ref).orElse(null);
+        if (current.equals(hash)) {
+            if (!run.dry && !hash.equals(recorded)) {
+                tx.executeWithoutResult(st -> record(ref, hash, p));
+            }
+            run.unchanged++;
+            return;
+        }
+        if (!current.equals(recorded) && !run.overwrite) {
+            run.todo(ref, "manual", "MANUAL_LISTING");
+            return;
+        }
+        if (!run.dry) {
+            tx.executeWithoutResult(st -> {
+                // slug 沿用库里的；款与产品不动
+                listings.save(new SaveListingCommand(
+                        view.id(),
+                        view.version(),
+                        view.familyId(),
+                        view.productIds(),
+                        ref,
+                        view.slug(),
+                        cat.id(),
+                        sort,
+                        prep.content(),
+                        prep.media(),
+                        run.op));
+                record(ref, hash, p);
+            });
+        }
+        run.updated++;
     }
 
     void record(String ref, String hash, ImportProduct p) {

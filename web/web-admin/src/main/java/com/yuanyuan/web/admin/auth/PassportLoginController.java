@@ -189,6 +189,28 @@ class PassportLoginController {
         requirePassportMode();
         String binding = readCookie(http, BINDING_COOKIE);
         bindingCookie(res, "", Duration.ZERO);
+        PassportOidc.Pending pending = takeBoundState(state, binding, res);
+        if (pending == null) {
+            return;
+        }
+        if (rejectWithoutCode(error, code, res)) {
+            return;
+        }
+        // 登录开始时刻（换令牌之前）：之后写下的删会话标记（安全事件、对账）使本次建的会话作废。减去 REVOCATION_SKEW 容忍
+        // 写标记的实例与本实例的时钟偏差（代价：停用后 REVOCATION_SKEW 内恰好发起的登录会被作废一次，重新登录即可）
+        Instant started = clock.instant().minus(REVOCATION_SKEW);
+        PassportOidc.Verified v = completeLogin(pending, code, res);
+        if (v == null) {
+            return;
+        }
+        if (!signIn(v, started, http, res)) {
+            return;
+        }
+        redirect(res, PassportOidc.safeReturn(pending.returnTo()));
+    }
+
+    /** 取出 state（只能用一次）并核对浏览器绑定；不通过时回登录页并返回 null。 */
+    private PassportOidc.Pending takeBoundState(String state, String binding, HttpServletResponse res) {
         // 取出即删：state 只能用一次；且只能由发起登录的同一浏览器使用（登录 CSRF、授权码注入）
         PassportOidc.Pending pending = states.take(state);
         if (pending == null
@@ -196,40 +218,44 @@ class PassportLoginController {
                 || pending.browserHash() == null
                 || !Hashes.constantTimeEquals(pending.browserHash(), Hashes.sha256Hex(binding))) {
             fail(res, PassportOidc.STATE_INVALID);
-            return;
+            return null;
         }
+        return pending;
+    }
+
+    /** Passport 没回授权码（含拒绝访问）时回登录页并返回 true。 */
+    private boolean rejectWithoutCode(String error, String code, HttpServletResponse res) {
         if (error != null || code == null || code.isBlank()) {
             log.warn("passport sign-in returned without a code: error={}", error == null ? "none" : clip(error));
             // Passport 对非本应用成员（requireMembership）回 access_denied：按“没有访问权限”提示，并给出切换账号的入口；
             // 不当作“凭证无效”，否则用户点“使用 Passport 登录”会被同一个 Passport 会话再次拒绝、看似死循环（2026-11-28 staging）
             fail(res, "access_denied".equals(error) ? PassportOidc.NOT_MEMBER : PassportOidc.TOKEN_INVALID);
-            return;
+            return true;
         }
-        // 登录开始时刻（换令牌之前）：之后写下的删会话标记（安全事件、对账）使本次建的会话作废。减去 REVOCATION_SKEW 容忍
-        // 写标记的实例与本实例的时钟偏差（代价：停用后 REVOCATION_SKEW 内恰好发起的登录会被作废一次，重新登录即可）
-        Instant started = clock.instant().minus(REVOCATION_SKEW);
+        return false;
+    }
+
+    /** 用授权码换令牌并校验；被拒时回登录页并返回 null。 */
+    private PassportOidc.Verified completeLogin(PassportOidc.Pending pending, String code, HttpServletResponse res) {
         PassportOidc.Verified v;
         try {
             v = oidc.complete(pending, code);
         } catch (PassportOidc.LoginFailure f) {
             log.warn("passport sign-in rejected: code={} reason={}", f.code(), f.getMessage());
             fail(res, f.code());
-            return;
+            return null;
         }
+        return v;
+    }
+
+    /** 令牌通过后建会话：确认员工可用、建会话、记角色基线与权限快照、检查登录期间的删会话标记；失败已回登录页时返回 false。 */
+    private boolean signIn(PassportOidc.Verified v, Instant started, HttpServletRequest http, HttpServletResponse res) {
         StaffDirectoryApi.Staff staff = null;
         Long authSessionId = null;
         try {
-            try {
-                staff = directory.resolveForLogin(v.subject(), v.email(), v.name());
-            } catch (BizException e) {
-                log.warn("passport sign-in refused: sub={} error={}", shortSub(v.subject()), e.code());
-                fail(res, PassportOidc.ACCOUNT_DISABLED);
-                return;
-            }
-            if (!"ACTIVE".equals(staff.status())) {
-                log.warn("passport sign-in refused, staff account not active: accountId={}", staff.accountId());
-                fail(res, PassportOidc.ACCOUNT_DISABLED);
-                return;
+            staff = activeStaff(v, res);
+            if (staff == null) {
+                return false;
             }
             authSessionId = establish(v, staff, http);
             // 角色指纹基线（已有基线时不覆盖）：事件关闭时对账据此发现之后的角色变更
@@ -243,23 +269,52 @@ class PassportLoginController {
                         staff.accountId());
                 revokeNew(staff.accountId(), authSessionId, http);
                 fail(res, PassportOidc.SESSION_REVOKED);
-                return;
+                return false;
             }
         } catch (RuntimeException e) {
-            // 令牌已校验通过之后的意外故障（库、Redis、审计）：不留半建的会话，按暂不可用回登录页
-            log.error(
-                    "passport sign-in failed unexpectedly: sub={} cause={}",
-                    shortSub(v.subject()),
-                    e.getClass().getSimpleName());
-            if (staff != null && authSessionId != null) {
-                revokeNew(staff.accountId(), authSessionId, http);
-            } else {
-                SessionLogin.logout(http);
-            }
-            fail(res, PassportOidc.PASSPORT_UNAVAILABLE);
-            return;
+            abortUnexpected(v, staff, authSessionId, e, http, res);
+            return false;
         }
-        redirect(res, PassportOidc.safeReturn(pending.returnTo()));
+        return true;
+    }
+
+    /** 按 Passport 身份找员工并要求 ACTIVE；找不到或已停用时回登录页并返回 null。 */
+    private StaffDirectoryApi.Staff activeStaff(PassportOidc.Verified v, HttpServletResponse res) {
+        StaffDirectoryApi.Staff staff;
+        try {
+            staff = directory.resolveForLogin(v.subject(), v.email(), v.name());
+        } catch (BizException e) {
+            log.warn("passport sign-in refused: sub={} error={}", shortSub(v.subject()), e.code());
+            fail(res, PassportOidc.ACCOUNT_DISABLED);
+            return null;
+        }
+        if (!"ACTIVE".equals(staff.status())) {
+            log.warn("passport sign-in refused, staff account not active: accountId={}", staff.accountId());
+            fail(res, PassportOidc.ACCOUNT_DISABLED);
+            return null;
+        }
+        return staff;
+    }
+
+    /** 令牌通过后的意外故障：作废已建的会话（或清掉浏览器会话），回登录页提示暂不可用。 */
+    private void abortUnexpected(
+            PassportOidc.Verified v,
+            StaffDirectoryApi.Staff staff,
+            Long authSessionId,
+            RuntimeException e,
+            HttpServletRequest http,
+            HttpServletResponse res) {
+        // 令牌已校验通过之后的意外故障（库、Redis、审计）：不留半建的会话，按暂不可用回登录页
+        log.error(
+                "passport sign-in failed unexpectedly: sub={} cause={}",
+                shortSub(v.subject()),
+                e.getClass().getSimpleName());
+        if (staff != null && authSessionId != null) {
+            revokeNew(staff.accountId(), authSessionId, http);
+        } else {
+            SessionLogin.logout(http);
+        }
+        fail(res, PassportOidc.PASSPORT_UNAVAILABLE);
     }
 
     @Operation(operationId = "passportLogout", summary = "退出（删本地会话，返回 Passport 结束会话地址，由前端跳转）")
