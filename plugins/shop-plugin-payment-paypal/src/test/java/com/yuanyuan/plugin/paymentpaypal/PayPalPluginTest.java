@@ -464,6 +464,14 @@ class PayPalPluginTest {
                 .containsExactly("WH-8", "WH-9");
     }
 
+    /** PayPal 事件列表 page_size 上限 100：超过回 400，漏回调兜底从不成功（2026-12-14 staging 每小时失败）。 */
+    @Test
+    void listEventsRequestsAtMostOneHundredPerPage() {
+        routes.put("GET /v1/notifications/webhooks-events", ex -> new Reply(200, "{\"events\":[],\"links\":[]}"));
+        reconciliation().listEvents(ctx, java.time.Instant.now().minusSeconds(7200));
+        assertThat(last("/v1/notifications/webhooks-events").path()).contains("page_size=100&");
+    }
+
     @Test
     void settlementPagesThroughTransactionSearch() {
         routes.put("GET /v1/reporting/transactions", ex -> {
