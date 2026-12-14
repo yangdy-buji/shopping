@@ -36,7 +36,7 @@
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 测试
-- 单测：`OidcClientTest`、`CspReportControllerTest`、`promotion/CouponControllerTest`、`ProductPageAssemblerTest`（价格、划线、限时价、隐藏价格、可售口径、410、no-cache）、`trade/OrderControllerTest`（支付结果页按父单翻页找子单）
+- 单测：`OidcClientTest`、`CspReportControllerTest`、`promotion/CouponControllerTest`、`ProductPageAssemblerTest`（价格、划线、限时价、隐藏价格、可售口径、410、no-cache）、`trade/OrderControllerTest`（支付结果页按父单取子单）
 - 集成：app 的 `ProductChainIntegrationTest#buyerDetailReflectsPriceStockAndStatusImmediately`（真实 HTTP，不用替身）；交易接口见 app 的 `TradeFlowIntegrationTest`（游客购物车与合并、结算组件树、提交与幂等、订单只能看自己的）
 
 ## 归属的表
@@ -222,3 +222,6 @@
 - 测试 `account/PaymentOptionsClientTest`、`auth/WechatPayerTest`、`alipay.test.tsx`
 - 小程序对接（C5-3，cn-#56，方案 `docs/plans/miniprogram-api-gaps.md`）：`GET /orders/counts`（`OrderController`）；`GET /account/profile` 响应加 `phoneMasked`；`GET /inbox`、`/inbox/unread-count` 加可选 `category`，`GET /inbox/{id}`（别人的或不存在 404）；`GET /coupons/{couponId}`（列表项字段平铺 + `scope` + `qualifyingItemsPath`）；`GET /catalog/search?coupon={templateId}`（响应 `coupon { id, label }`，与 `promotion` 同传 400）。
 - 对接文档：`docs/api/README.md`（约定与主流程）与 `docs/api/buyer-api-reference.md`（生成）；改了买家接口，更新契约快照后跑 `python3 scripts/docs/gen-buyer-api-reference.py` 一并提交。
+
+## 全局 review 2026-12-13（变更 iteration-5 #1001）
+- 支付结果页的子单改由 `BuyerOrderApi.subOrderNos` 按父单直接取，不再翻买家订单列表（上文 2026-11-02 的“翻页找子单”与“需 trade 追加 api”已被取代）
