@@ -1,16 +1,21 @@
 "use client";
 
 import QRCode from "qrcode";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import { isMobileBrowser } from "@/lib/device";
+import { inWechatBrowser, isMobileBrowser } from "@/lib/device";
 import { tradeApi } from "@/lib/trade";
+import { browser } from "./alipay";
 
 /**
  * 微信支付（中国站 C3-1c，cn-#31）：网页端走扫码（Native）。提交后服务端返回 nextAction = QR_CODE（微信 code_url），本组件画二维码，
  * 每 2 秒按父单查支付结果（sync=true：服务端对等待买家操作的微信尝试先向微信查一次，回调丢失也能推进），付款成功即跳结果页。
  * 小程序端（JSAPI，wx.requestPayment）在小程序代码里调起，不经本组件。
+ *
+ * 手机微信内置浏览器（cn-#68）：扫码付不了（不支持长按与相册识别），走公众号 JSAPI。还没有公众号 openid 的买家，收银台选项带
+ * clientConfig.payerAuthUrl：点付款先整页跳去微信静默授权、回来再点；提交后服务端返回 nextAction = WECHAT_JSAPI（调起参数包），
+ * 用 WeixinJSBridge 调起支付，付完、取消或失败都去结果页查单。
  */
 
 const POLL_MS = 2000;
@@ -37,10 +42,76 @@ export function qrCodeOf(r: { paymentStatus?: string; nextAction?: { type?: stri
     : null;
 }
 
-/** 支付区说明：用微信扫码付款。 */
+/** 手机微信内置浏览器里还没有公众号 openid 时，微信支付选项带的静默授权地址；没有返回 null。 */
+export function wechatPayerAuthUrl(options: { method?: string; clientConfig?: Record<string, string> }[] | null | undefined): string | null {
+  const url = (options ?? []).find((o) => o?.method === "WECHAT_PAY")?.clientConfig?.payerAuthUrl;
+  return url && url.startsWith("/") && !url.startsWith("//") ? url : null;
+}
+
+/** 付款前：要先授权就整页跳去静默授权（回到当前页），返回 true，本次不提交。 */
+export function authorizeWechatPayerFirst(
+  options: { method?: string; clientConfig?: Record<string, string> }[] | null | undefined,
+  body: { methodType: string },
+): boolean {
+  const url = body.methodType === "WECHAT_PAY" ? wechatPayerAuthUrl(options) : null;
+  if (!url) return false;
+  browser.go(`${url}?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+  return true;
+}
+
+/** 提交结果里的公众号 JSAPI 调起参数包（nextAction.type = WECHAT_JSAPI，JSON）；没有返回 null。 */
+export function jsapiParamsOf(r: { paymentStatus?: string; nextAction?: { type?: string; value?: string } | null }): Record<string, string> | null {
+  if (r.paymentStatus !== "REQUIRES_ACTION" || r.nextAction?.type !== "WECHAT_JSAPI" || !r.nextAction.value) return null;
+  try {
+    const p = JSON.parse(r.nextAction.value) as Record<string, string>;
+    return p && typeof p === "object" && p.package ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+type Bridge = { invoke: (api: string, params: Record<string, string>, cb: (res: { err_msg?: string }) => void) => void };
+
+/** 微信内置浏览器的 WeixinJSBridge（单独成对象，测试里替换）；页面刚打开时可能还没就绪，等 WeixinJSBridgeReady。 */
+export const wechatBridge = {
+  ready(): Promise<Bridge | null> {
+    const w = window as unknown as { WeixinJSBridge?: Bridge };
+    if (w.WeixinJSBridge) return Promise.resolve(w.WeixinJSBridge);
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => resolve(null), 3000);
+      document.addEventListener(
+        "WeixinJSBridgeReady",
+        () => {
+          window.clearTimeout(timer);
+          resolve(w.WeixinJSBridge ?? null);
+        },
+        { once: true },
+      );
+    });
+  },
+};
+
+/** 用 WeixinJSBridge 调起公众号支付：ok 付款完成、cancel 买家取消、fail 失败或不在微信里。结果以服务端查单为准。 */
+export async function invokeWechatJsapi(params: Record<string, string>): Promise<"ok" | "cancel" | "fail"> {
+  const bridge = await wechatBridge.ready();
+  if (!bridge) return "fail";
+  return new Promise((resolve) => {
+    bridge.invoke("getBrandWCPayRequest", params, (res) => {
+      const msg = res?.err_msg ?? "";
+      resolve(msg.endsWith(":ok") ? "ok" : msg.endsWith(":cancel") ? "cancel" : "fail");
+    });
+  });
+}
+
+/** UA 不会变：不订阅。 */
+const subscribeNever = () => () => undefined;
+
+/** 支付区说明：用微信扫码付款；在微信内置浏览器里是直接在微信里付（公众号 JSAPI，cn-#68）。 */
 export function WechatPayNote() {
   const t = useTranslations("trade.wechatPay");
-  return <p className="text-sm text-ink-muted" data-testid="wechat-pay-note">{t("note")}</p>;
+  // 服务端渲染按不在微信里，水合后读 UA
+  const wechat = useSyncExternalStore(subscribeNever, () => inWechatBrowser(), () => false);
+  return <p className="text-sm text-ink-muted" data-testid="wechat-pay-note">{t(wechat ? "noteInWechat" : "note")}</p>;
 }
 
 /** 扫码付款面板：二维码 + 轮询；付款成功或买家点“已完成付款”时 onDone。 */
@@ -90,7 +161,7 @@ export function WechatQrPanel({ codeUrl, parent, onDone }: { codeUrl: string; pa
         dangerouslySetInnerHTML={{ __html: svg }}
       />
       <p className="text-center text-xs text-ink-muted">{t("scanHint")}</p>
-      {/* 手机浏览器扫不了自己屏幕上的码（H5 支付待商户号开通后评估，cn-#44）：提示截屏从相册识别或改用支付宝 */}
+      {/* 手机扫不了自己屏幕上的码，微信支付码也不支持相册识别（手机浏览器本不列微信支付，兜底提示）：用另一台手机扫或改用支付宝 */}
       {isMobileBrowser() && <p className="text-center text-xs text-ink-muted" data-testid="wechat-mobile-hint">{t("mobileHint")}</p>}
       <Button className="w-full" variant="secondary" onClick={onDone}>{t("done")}</Button>
     </section>

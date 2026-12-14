@@ -95,6 +95,10 @@ class WechatPayFlowTest {
     }
 
     private static CreatePaymentRequest create(String openid) {
+        return create(openid, openid == null ? "web" : "miniprogram");
+    }
+
+    private static CreatePaymentRequest create(String openid, String clientType) {
         return new CreatePaymentRequest(
                 "TXN1234567890",
                 "PAY1",
@@ -108,7 +112,7 @@ class WechatPayFlowTest {
                 "P20261203001",
                 Map.of(),
                 openid,
-                openid == null ? "web" : "miniprogram");
+                clientType);
     }
 
     @Test
@@ -138,6 +142,37 @@ class WechatPayFlowTest {
         assertThat(WechatPayCrypto.verify(
                         TestKeys.MERCHANT.getPublic(), msg, p.path("paySign").asString()))
                 .isTrue();
+    }
+
+    @Test
+    void officialAccountJsapiUsesTheOfficialAccountAppId() {
+        stub.responder = r -> new StubWechatPay.Res(200, "{\"prepay_id\":\"wx-oa-prepay\"}");
+        Map<String, String> settings = settings();
+        settings.put("oa-appid", "wx-oa");
+        CallContext ctx = TckCallContexts.of(creds(), settings);
+
+        PaymentOutcome o = provider.payments().orElseThrow().create(ctx, create("o-oa-openid", "wechat-h5"));
+
+        JsonNode body = WechatPayPaymentProvider.JSON.readTree(stub.requests.getFirst().body());
+        assertThat(body.path("appid").asString()).isEqualTo("wx-oa");
+        assertThat(body.path("payer").path("openid").asString()).isEqualTo("o-oa-openid");
+        JsonNode p = WechatPayPaymentProvider.JSON.readTree(o.frontAction().value());
+        assertThat(p.path("appId").asString()).isEqualTo("wx-oa");
+        String msg = "wx-oa\n" + p.path("timeStamp").asString() + "\n"
+                + p.path("nonceStr").asString() + "\n" + p.path("package").asString() + "\n";
+        assertThat(WechatPayCrypto.verify(
+                        TestKeys.MERCHANT.getPublic(), msg, p.path("paySign").asString()))
+                .isTrue();
+    }
+
+    @Test
+    void officialAccountJsapiWithoutOaAppIdIsRejectedBeforeCallingWechat() {
+        SpiException e = catchThrowableOfType(
+                SpiException.class,
+                () -> provider.payments().orElseThrow().create(ctx(), create("o-oa-openid", "wechat-h5")));
+        assertThat(e).isNotNull();
+        assertThat(e.getMessage()).contains("oa-appid");
+        assertThat(stub.requests).isEmpty();
     }
 
     @Test

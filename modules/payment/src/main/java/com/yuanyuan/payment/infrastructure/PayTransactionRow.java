@@ -24,6 +24,8 @@ public class PayTransactionRow {
     public String clientSecretEnc;
     /** 前端动作类型（为空即 CLIENT_SECRET；中国站 cn-#29）。 */
     public String frontActionType;
+    /** 发起端（cn-#68，web-buyer PaymentClient）：小程序与公众号内付款同为 WECHAT_JSAPI、AppID 不同，按它区分；旧数据为空。 */
+    public String clientType;
     /** 已保存的支付方式（切片 P A28）：使用已保存的卡时填 saved_payment_method.id；保存本次的卡时 setup_future_usage = ON_SESSION。 */
     public Long savedMethodId;
 

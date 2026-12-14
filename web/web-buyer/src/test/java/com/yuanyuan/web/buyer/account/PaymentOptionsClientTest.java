@@ -11,6 +11,7 @@ import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.payment.api.PaymentMethodType;
 import com.yuanyuan.payment.api.SavedMethodApi;
+import com.yuanyuan.web.buyer.auth.WechatPayer;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -18,13 +19,15 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-/** 收银台支付方式（cn-#32）：支付宝只有网页跳转，小程序与 App 不出这个选项；浏览器照常。 */
+/** 收银台支付方式（cn-#32、cn-#68）：只列本发起端付得了的；手机微信内置浏览器的微信支付走公众号 JSAPI。 */
 class PaymentOptionsClientTest {
 
     static final Instant NOW = Instant.parse("2026-12-03T00:00:00Z");
 
     final PaymentApi payment = mock(PaymentApi.class);
-    final PaymentMethodController controller = new PaymentMethodController(mock(SavedMethodApi.class), payment);
+    final WechatPayer wechatPayer = mock(WechatPayer.class);
+    final PaymentMethodController controller =
+            new PaymentMethodController(mock(SavedMethodApi.class), payment, wechatPayer);
 
     static MockHttpServletRequest buyer(String clientType) {
         MockHttpServletRequest http = new MockHttpServletRequest();
@@ -57,9 +60,8 @@ class PaymentOptionsClientTest {
         assertThat(controller.options(null, buyer("h5")))
                 .extracting(PaymentMethodController.PaymentOption::method)
                 .containsExactly("ALIPAY");
-        MockHttpServletRequest wechatOnPhone = buyer("h5");
-        wechatOnPhone.addHeader("User-Agent", "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 MicroMessenger/8.0.50");
-        assertThat(controller.options(null, wechatOnPhone))
+        when(wechatPayer.officialAccountPayer(eq(42L), any())).thenReturn(WechatPayer.OfficialAccountPayer.READY);
+        assertThat(controller.options(null, wechatOnPhone()))
                 .extracting(PaymentMethodController.PaymentOption::method)
                 .isEmpty();
         MockHttpServletRequest wechatOnDesktop = buyer("web");
@@ -67,6 +69,30 @@ class PaymentOptionsClientTest {
         assertThat(controller.options(null, wechatOnDesktop))
                 .extracting(PaymentMethodController.PaymentOption::method)
                 .containsExactly("WECHAT_PAY");
+    }
+
+    static MockHttpServletRequest wechatOnPhone() {
+        MockHttpServletRequest http = buyer("h5");
+        http.addHeader("User-Agent", "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 MicroMessenger/8.0.50");
+        return http;
+    }
+
+    /** 手机微信内置浏览器（cn-#68）：微信支付走公众号 JSAPI；还没有 openid 带静默授权地址，没配公众号不列。 */
+    @Test
+    void wechatBrowserOnPhoneOffersOfficialAccountJsapi() {
+        when(payment.paymentOptions(eq(42L), any()))
+                .thenReturn(List.of(
+                        new PaymentApi.PaymentOptionView(PaymentMethodType.WECHAT_PAY, "wechatpay", Map.of()),
+                        new PaymentApi.PaymentOptionView(PaymentMethodType.ALIPAY, "alipay", Map.of())));
+
+        when(wechatPayer.officialAccountPayer(eq(42L), any())).thenReturn(WechatPayer.OfficialAccountPayer.NEEDS_AUTH);
+        assertThat(controller.options(null, wechatOnPhone())).singleElement().satisfies(o -> {
+            assertThat(o.method()).isEqualTo("WECHAT_PAY");
+            assertThat(o.clientConfig()).containsEntry("payerAuthUrl", "/api/buyer/v1/auth/wechat/payer");
+        });
+
+        when(wechatPayer.officialAccountPayer(eq(42L), any())).thenReturn(WechatPayer.OfficialAccountPayer.UNAVAILABLE);
+        assertThat(controller.options(null, wechatOnPhone())).isEmpty();
     }
 
     @Test

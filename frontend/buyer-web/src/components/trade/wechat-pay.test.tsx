@@ -4,7 +4,16 @@ import type { PaymentOption } from "@/lib/paypal";
 import { checkoutPage } from "@/lib/trade.fixture";
 import { CheckoutView } from "./checkout-view";
 import { RepayView } from "./orders-view";
-import { cardOffered, qrCodeOf, wechatMethodBody, wechatOffered } from "./wechat-pay";
+import { browser } from "./alipay";
+import {
+  cardOffered,
+  jsapiParamsOf,
+  qrCodeOf,
+  wechatBridge,
+  wechatMethodBody,
+  wechatOffered,
+  wechatPayerAuthUrl,
+} from "./wechat-pay";
 
 const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
@@ -130,5 +139,62 @@ describe("重新支付页微信支付", () => {
     expect(calls.find((c) => c.path.endsWith("/pay"))?.body?.paymentMethod).toEqual({ methodType: "WECHAT_PAY" });
     fireEvent.click(screen.getByRole("button", { name: "I’ve paid" }));
     expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P5");
+  });
+});
+
+/** 手机微信内置浏览器（公众号 JSAPI，cn-#68）。 */
+describe("微信内置浏览器公众号支付", () => {
+  const JSAPI_PARAMS = { appId: "wx-oa", timeStamp: "1", nonceStr: "n", package: "prepay_id=wx1", signType: "RSA", paySign: "s" };
+  const JSAPI = { type: "WECHAT_JSAPI", value: JSON.stringify(JSAPI_PARAMS) };
+  const AUTH_OPTIONS: PaymentOption[] = [
+    { method: "WECHAT_PAY", provider: "wechatpay", clientConfig: { payerAuthUrl: "/api/buyer/v1/auth/wechat/payer" } },
+  ];
+  const repayRoutes = (options: PaymentOption[], ...extra: Route[]): Route[] => [
+    { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
+    { path: "/api/buyer/v1/payment-methods", body: [] },
+    { path: "/api/buyer/v1/payment-methods/options", body: options },
+    { path: "/api/buyer/v1/orders/parents/P5/payment-result", body: { status: "FAILED", parentOrderNo: "P5", payAmount: { amount: "88.00", currency: "CNY" }, orders: [] } },
+    ...extra,
+  ];
+
+  it("授权地址与调起参数包只认合法的", () => {
+    expect(wechatPayerAuthUrl(AUTH_OPTIONS)).toBe("/api/buyer/v1/auth/wechat/payer");
+    expect(wechatPayerAuthUrl(CN_OPTIONS)).toBeNull();
+    expect(wechatPayerAuthUrl([{ method: "WECHAT_PAY", clientConfig: { payerAuthUrl: "//evil.test/x" } }])).toBeNull();
+    expect(jsapiParamsOf({ paymentStatus: "REQUIRES_ACTION", nextAction: JSAPI })).toEqual(JSAPI_PARAMS);
+    expect(jsapiParamsOf({ paymentStatus: "REQUIRES_ACTION", nextAction: { type: "WECHAT_JSAPI", value: "not json" } })).toBeNull();
+    expect(jsapiParamsOf({ paymentStatus: "REQUIRES_ACTION", nextAction: QR })).toBeNull();
+  });
+
+  it("还没有公众号 openid：点付款先跳去静默授权（带回当前页），不提交", async () => {
+    const go = vi.spyOn(browser, "go").mockImplementation(() => undefined);
+    serve(...repayRoutes(AUTH_OPTIONS));
+    render(<RepayView parent="P5" />);
+    await screen.findByTestId("wechat-pay-note");
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
+    expect(go).toHaveBeenCalledWith(`/api/buyer/v1/auth/wechat/payer?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    expect(calls.some((c) => c.path.endsWith("/pay"))).toBe(false);
+    go.mockRestore();
+  });
+
+  it("有 openid：提交 → WeixinJSBridge 调起 → 去结果页", async () => {
+    const invoke = vi.fn((_api: string, _p: Record<string, string>, cb: (r: { err_msg?: string }) => void) =>
+      cb({ err_msg: "get_brand_wcpay_request:ok" }),
+    );
+    const ready = vi.spyOn(wechatBridge, "ready").mockResolvedValue({ invoke });
+    serve(
+      ...repayRoutes(CN_OPTIONS, {
+        method: "POST",
+        path: "/api/buyer/v1/orders/parents/P5/pay",
+        body: { parentOrderNo: "P5", paymentStatus: "REQUIRES_ACTION", nextAction: JSAPI },
+      }),
+    );
+    render(<RepayView parent="P5" />);
+    await screen.findByTestId("wechat-pay-note");
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P5"));
+    expect(invoke).toHaveBeenCalledWith("getBrandWCPayRequest", JSAPI_PARAMS, expect.any(Function));
+    expect(screen.queryByTestId("wechat-qr")).toBeNull();
+    ready.mockRestore();
   });
 });

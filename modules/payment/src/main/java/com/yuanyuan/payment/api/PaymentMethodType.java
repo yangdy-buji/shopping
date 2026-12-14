@@ -26,7 +26,8 @@ public enum PaymentMethodType {
      *   <li>{@code miniprogram} 微信小程序：只有微信支付（JSAPI，{@code wx.requestPayment}）；
      *   <li>{@code app}：没有支付宝、微信支付（App 支付都没做；微信扫码不支持长按与相册识别，扫不了自己的屏幕）；
      *   <li>{@code h5} 手机浏览器：没有微信支付（同上，只有扫码；没开通微信 H5 支付）；
-     *   <li>{@code wechat-h5} 手机上的微信内置浏览器：没有支付宝（微信不放行支付宝收银台）、没有微信支付（公众号 JSAPI 没做，扫码同上）；
+     *   <li>{@code wechat-h5} 手机上的微信内置浏览器：没有支付宝（微信不放行支付宝收银台）；微信支付走公众号 JSAPI
+     *       （{@code WeixinJSBridge}，cn-#68），还没有公众号 openid 的买家先经微信静默授权取得（收银台选项给出授权地址）；
      *   <li>{@code wechat-web} 电脑版微信里的浏览器：没有支付宝，微信支付扫码用手机扫；
      *   <li>{@code web} 电脑浏览器或缺省：都可用。
      * </ul>
@@ -41,8 +42,7 @@ public enum PaymentMethodType {
             case CLIENT_MINIPROGRAM -> this == WECHAT_PAY;
             case CLIENT_APP -> this != ALIPAY && this != WECHAT_PAY;
             case CLIENT_H5 -> this != WECHAT_PAY;
-            case CLIENT_WECHAT_H5 -> this != ALIPAY && this != WECHAT_PAY;
-            case CLIENT_WECHAT_WEB -> this != ALIPAY;
+            case CLIENT_WECHAT_H5, CLIENT_WECHAT_WEB -> this != ALIPAY;
             default -> true;
         };
     }

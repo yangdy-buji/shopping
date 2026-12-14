@@ -27,7 +27,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 小程序发货信息上传（中国站 C3-3d，变更 cn-#36）。
  *
  * <ul>
- *   <li>登记：父单已支付、成功的尝试是微信支付且前端动作为 WECHAT_JSAPI（小程序内付款）才登记；网页扫码（Native）与其他支付方式不登记
+ *   <li>登记：父单已支付、成功的尝试是微信支付且前端动作为 WECHAT_JSAPI（小程序内付款）才登记；网页扫码（Native）、公众号内付款
+ *       （手机微信内置浏览器的 JSAPI，发起端 wechat-h5，cn-#68）与其他支付方式不登记
  *   <li>上传在登记事务提交后进行（渠道调用不放在数据库事务里），失败按 {@link #BACKOFF} 退避由定时任务重试，用完或渠道拒绝记 FAILED，后台列出与重试
  *   <li>openid 发送时按付款用户经用户模块现查（与收款同一 AppID），不落库；upload_time 每次发送现取，满足“晚于上次上传”的要求
  * </ul>
@@ -88,7 +89,8 @@ public class ShippingInfoService implements PaymentShippingApi {
         if (t == null
                 || !"SUCCEEDED".equals(t.status)
                 || !PROVIDER.equals(t.provider)
-                || !"WECHAT_JSAPI".equals(t.frontActionType)) {
+                || !"WECHAT_JSAPI".equals(t.frontActionType)
+                || CheckoutPaymentService.officialAccount(t.clientType)) {
             return RequestOutcome.NOT_APPLICABLE;
         }
         LocalDateTime now = s.nowUtc();

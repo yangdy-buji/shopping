@@ -26,10 +26,12 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>连接凭证：{@code merchantPrivateKey}（商户 API 私钥 PKCS#8 PEM）、{@code apiV3Key}（32 字节）、{@code wechatpayPublicKey}（微信支付公钥 PEM）；
  *       参数：{@code mchid}、{@code appid}、{@code merchant-serial-no}、{@code notify-url}（必填）、{@code wechatpay-public-key-id}（PUB_KEY_ID_…，填了就
  *       核对应答与回调的 Wechatpay-Serial）、{@code base-url}（缺省 https://api.mch.weixin.qq.com）、{@code description}、{@code verify-responses}（缺省
- *       true）、{@code webhook-tolerance-seconds}（300）、{@code bill-ready-hour}（北京时间 10 点）、{@code connect-timeout-ms}（3000）、{@code read-timeout-ms}（10000）
+ *       true）、{@code oa-appid}（公众号 AppID，手机微信内置浏览器的公众号 JSAPI 用，须与商户号绑定，cn-#68；不用可不填）、
+ *       {@code webhook-tolerance-seconds}（300）、{@code bill-ready-hour}（北京时间 10 点）、{@code connect-timeout-ms}（3000）、{@code read-timeout-ms}（10000）
  *   <li>渠道支付号 = 商户订单号 out_trade_no = 平台 txnNo（幂等键在请求体里）；扣款号 = 微信订单号 transaction_id；渠道退款号 = 商户退款单号
  *       out_refund_no = 平台 attemptNo（查询退款、回调、账单同口径）
- *   <li>建单：带付款人 openid 走 JSAPI（小程序 / 公众号，前端动作 WECHAT_JSAPI = wx.requestPayment 参数包），否则 Native（QR_CODE = code_url）；
+ *   <li>建单：带付款人 openid 走 JSAPI（小程序用 {@code appid}；发起端 {@code wechat-h5} 为公众号，用 {@code oa-appid}；前端动作 WECHAT_JSAPI =
+ *       wx.requestPayment / WeixinJSBridge 参数包），否则 Native（QR_CODE = code_url）；
  *       只收人民币。没有服务端确认：买家在微信里付款，结果以回调与查询为准（inspect / confirm 不支持）
  *   <li>小程序发货信息录入（契约 1.2，cn-#36）见 {@link WechatShippingInfo}：另需凭证 {@code miniProgramAppSecret}
  *   <li>取消 = 先查单，已支付抛 INVALID_REQUEST（STATE）让平台按成功推进，否则关单
