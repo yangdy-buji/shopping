@@ -276,7 +276,7 @@
 - `payWechat` 改为 `payInChannel(req, token, bizCode, method)`，微信支付与支付宝共用：账号风控 → startPayment → REQUIRES_ACTION 与下一步动作
 
 ## 中国站 C3-3d（变更 cn-#36）
-- `WechatShippingListener`（OrderShipped allShipped，只在中国站）：父单全部实物子单的正常发货单（不含补发、已取消 / 拦截）发出后，把各子单带运单号的正向包裹（≤ 15）交给 `PaymentShippingApi.requestShippingUpload`；联系方式 `PiiMasker.maskCnMobile`；不向外抛异常
+- `WechatShippingListener`（OrderShipped allShipped，只在中国站）：父单全部实物子单的正常发货单（不含补发、已取消 / 拦截）发出后，把各子单带运单号的正向包裹（≤ 15）交给 `PaymentShippingApi.requestShippingUpload`；联系方式 `PiiMasker.maskCnMobile`；不向外抛异常。另监听 `FulfillmentSucceeded`（cn-#67）：纯虚拟父单（未关闭子单都是 VOUCHER / CREDENTIAL）全部 `virtualState.issued` 后按 `VIRTUAL` 登记一个无运单号的包裹
 - 依赖已有的 `fulfillment :: api`（listDeliveries / listPackages）与 `payment :: api`；单测 `WechatShippingListenerTest`
 
 ## 中国站 C3-4a 价内含税（变更 cn-#37）
@@ -299,3 +299,6 @@
 - 税务监听（`OrderFollowUpListener.on(OrderPaid)`、`OrderTaxReverseListener`、`DisputeTaxReverseListener`）改为 `@Async(ListenerExecutors.SLOW)` + `@TransactionalEventListener`：不持事务调渠道、不写消费记录，幂等靠 channel-tax
 - 限购只读校验规则缓存 `trade.limit.rules-cache-seconds`（保存后失效并广播 `trade.limit-rules`，`reserve` 读库），已购数量一次校验内按规则 + 周期只查一次（测试 `PurchaseLimitCacheTest`）；买家订单列表批量预取 `OrderViews.prefetch` / `Facts`（#847）
 - 转给支付的人机验证令牌只转校验过的（`CheckoutPayments.captchaForPayment`，未启用人机验证时不转交），支付要求验证时停在 prepare 返回 RISK_CHALLENGE_REQUIRED（#848，测试 `CardPayCaptchaTest`）
+
+## 全局 review 2026-12-13（变更 iteration-5 #1001）
+- `BuyerOrderApi.subOrderNos(userId, parentOrderNo)`：父单下全部子单号（子单号升序），父单归属与 `checkPayable` 同一判定；调用方 web-buyer 支付结果页

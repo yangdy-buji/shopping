@@ -1,5 +1,9 @@
 import "./i18n";
+import { configure } from "@testing-library/react";
 import { vi } from "vitest";
+
+// findBy / waitFor 缺省只等 1s：CI 机器负载高时 antd 弹窗、表格渲染可能更久，放宽到 3s（只影响失败前的等待时长）
+configure({ asyncUtilTimeout: 3000 });
 
 // antd 的 Tabs / Tree / Table 等依赖 ResizeObserver，jsdom 未实现
 class ResizeObserverStub {

@@ -13,6 +13,11 @@
   <name>shop-app</name>
   <description>启动模块：组装全部模块，打包一个镜像；按 profile 以 web 或 worker 角色运行</description>
 
+  <properties>
+    <!-- CI 把 app 测试拆成多片并行时，中国站整链（cn-site-test）只在一片里跑，其余片设 true（.github/workflows/ci.yml） -->
+    <shop.skip.cn-site-test>false</shop.skip.cn-site-test>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>com.yuanyuan</groupId>
@@ -613,6 +618,7 @@
               <goal>test</goal>
             </goals>
             <configuration>
+              <skip>${shop.skip.cn-site-test}</skip>
               <test>com/yuanyuan/cnsite/**/*Test.java</test>
               <failIfNoSpecifiedTests>true</failIfNoSpecifiedTests>
               <reportsDirectory>${project.build.directory}/surefire-reports-cn-site</reportsDirectory>

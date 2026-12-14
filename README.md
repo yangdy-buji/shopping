@@ -28,6 +28,8 @@
 | `infra/` | Terraform（AWS 就绪后补齐） |
 | `docs/` | 设计文档快照、runbook、安全清单、设计变更记录 |
 
+各模块的作用与依赖关系图见 [docs/architecture/modules.md](docs/architecture/modules.md)。
+
 ## 本地开发
 
 前置：JDK 25、Node 22+、Docker。

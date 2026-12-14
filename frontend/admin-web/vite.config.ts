@@ -18,6 +18,10 @@ export default defineConfig({
   build: { sourcemap: false },
   test: {
     environment: "jsdom",
+    // 单条用例是整页走查（antd 渲染 + 多次 getByRole，CPU 密集）：本机 10 核满并行带覆盖率时最长约 3s，
+    // GitHub 托管 runner（私有仓库核数少、单核慢）上会超过缺省 5s 而偶发超时（offers / disputes / cs 等）。耗时随 CPU 争用增长，不是等待写法的问题，放宽上限
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
     setupFiles: ["src/test-setup.ts", "src/test-utils.tsx"],
     coverage: {
       provider: "v8",

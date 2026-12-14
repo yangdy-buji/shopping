@@ -39,7 +39,7 @@
 - 失败行：`GET /api/admin/v1/payment/shipping-uploads?status=FAILED`（payment:read）。常见原因：`EXPRESS_CODE_MISSING`（补映射后重试）、`NOT_CONFIGURED`（缺 AppSecret / 商户号）、`PAYER_MISSING`（找不到买家小程序 openid）、`10060031`（付款人不符）、`10060001`（订单不存在，多见于 AppID 与商户号未绑定）。修好后 `POST /api/admin/v1/payment/shipping-uploads/{支付尝试号}/retry`（payment:refund:exception，记审计）。
 - 系统繁忙（-1）与令牌失效自动退避重试（1 分钟起，约 45 小时内共 8 次），任务 `payment.shipping-info-upload`。
 - 令牌用 stable_token 普通模式，与小程序登录共用 AppID 互不影响；**不要**在任何地方用 force_refresh=true 换令牌，会让另一方缓存的令牌失效。
-- 自提、虚拟商品（没有运单号）暂不上传；补发包裹不重传（每笔支付只有一次修改机会），需要时在小程序后台手工处理。
+- 纯虚拟父单（只有服务券 / 数字凭证）在全部发券 / 发放后按虚拟发货（logistics_type 3）自动上传（cn-#67）；实物与虚拟混买的父单在实物发出后按快递上传。自提暂不上传；补发包裹不重传（每笔支付只有一次修改机会），需要时在小程序后台手工处理。
 - 父单里有子单在别的子单发货之后才关单（未发货取消、整单拦截）时不会自动上传：在后台按父单号查到发货单与运单号，到小程序后台「发货信息管理」手工录入。
 
 ## 对账
