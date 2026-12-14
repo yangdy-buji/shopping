@@ -58,10 +58,11 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      # 后端镜像单独构建：settings.xml 以 BuildKit secret 挂入（compose build 不带 secret）；镜像名与 compose 的 SHOP_IMAGE 缺省值一致
+      # 后端镜像单独构建：settings.xml 复制成构建上下文的 .ci-maven-settings.xml（compose build 不带它）；镜像名与 compose 的 SHOP_IMAGE 缺省值一致
       - name: 构建镜像
         run: |
-          docker build --secret "id=maven_settings,src=$HOME/.m2/settings.xml" -f app/Dockerfile -t shop-app:local .
+          cp "$HOME/.m2/settings.xml" .ci-maven-settings.xml
+          docker build -f app/Dockerfile -t shop-app:local .
           docker compose --profile app build buyer-web admin-web easypost-mock paypal-mock claude-mock posthog-mock trend-mock cj-mock ayrshare-mock zernio-mock
 
       - name: 启动依赖并执行迁移

@@ -35,5 +35,5 @@
 ## CI 怎么用
 
 - 复合动作 `.github/actions/maven-internal-mirror`（调 `scripts/ci/maven-internal-settings.sh`）在 setup-java 之后写 `~/.m2/settings.xml`：server `ghpkg-internal` 用 `GITHUB_TOKEN`，mirror 把 `yangdy-releases,yangdy-snapshots` 指向 GitHub Packages。
-- 镜像构建：`app/Dockerfile` 的 Maven 步骤带 `RUN --mount=type=secret,id=maven_settings,required=false`；CI 用 `docker build --secret id=maven_settings,src=$HOME/.m2/settings.xml` 挂入。secret 不进镜像层；不带 secret 时与之前相同。
+- 镜像构建：CI 在 `docker build` 前把 `~/.m2/settings.xml` 复制成构建上下文根目录的 `.ci-maven-settings.xml`（已 gitignore），`app/Dockerfile` 的 Maven 步骤有这个文件时带 `-s` 使用。文件只在构建阶段、不进最终镜像；没有它时与之前相同。不用 BuildKit secret（`RUN --mount`）：开发机 nym6 的 Docker 没有 buildx，旧构建器不认这个写法，dev 部署会失败（2026-12-14 发现）。
 - 用到的 workflow：ci.yml（backend、image-scan 的 shop-app）、e2e-nightly.yml（后端镜像改为单独 `docker build`）、deploy-dev-remote.yml。
