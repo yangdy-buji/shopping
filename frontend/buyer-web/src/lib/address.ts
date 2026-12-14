@@ -58,3 +58,34 @@ export function formatAddressWithName(a?: AddressLike): string {
     return [a.receiverName, body].filter(Boolean).join("，");
   return [a.receiverName, body].filter(Boolean).join(", ");
 }
+
+/** 订单与收据上的收货地址（ReceiverResponse：state / zip 即省份 / 邮编）。 */
+type ReceiverLike = {
+  name?: string;
+  line1?: string;
+  line2?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  country?: string;
+  district?: string;
+};
+
+/**
+ * 订单详情与收据的收货地址一行：中国地址“收货人，省 市 区 详细地址”（与地址簿同一格式，cn-#43）；
+ * 美国地址保持 “Name, line1, City, ST 12345”。withStreet = false 时不带街道（收据）。
+ */
+export function formatReceiver(r?: ReceiverLike, withStreet = true): string {
+  if (!r) return "";
+  const a: AddressLike = {
+    receiverName: r.name,
+    country: r.country,
+    region: r.state,
+    city: r.city,
+    district: r.district,
+    line1: withStreet ? r.line1 : undefined,
+    line2: withStreet && isChinaAddress({ country: r.country }) ? r.line2 : undefined,
+    postalCode: r.zip,
+  };
+  return formatAddressWithName(a);
+}

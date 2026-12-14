@@ -41,3 +41,16 @@ export function expiryLabel(m: Pick<SavedPaymentMethod, "expMonth" | "expYear">,
   if (!m.expMonth || !m.expYear) return "";
   return t("expires", { month: String(m.expMonth).padStart(2, "0"), year: String(m.expYear) });
 }
+
+/** 服务端支付摘要里的国内渠道名（common-core PaymentLabels；早期订单存的是 “Wechat Pay”）→ 文案 key。 */
+const CHANNEL_BRIEFS: Record<string, "wechatPay" | "alipay"> = {
+  "wechat pay": "wechatPay",
+  alipay: "alipay",
+};
+
+/** 订单详情与收据的支付方式：微信支付、支付宝按页面语言显示（中国站为中文）；卡号摘要等其余原样。 */
+export function paymentBriefText(brief: string | null | undefined, t: T): string {
+  if (!brief) return "";
+  const key = CHANNEL_BRIEFS[brief.trim().toLowerCase()];
+  return key ? t(key) : brief;
+}
