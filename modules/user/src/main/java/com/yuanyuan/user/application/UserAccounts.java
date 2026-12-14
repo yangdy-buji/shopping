@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.events.user.ConsentChanged;
 import com.yuanyuan.events.user.UserRegistered;
+import com.yuanyuan.user.api.ConsentPurpose;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.BuyerStatus;
 import com.yuanyuan.user.domain.PhoneNumbers;
@@ -128,6 +129,30 @@ class UserAccounts {
     @Transactional
     public UserRow registerByPhone(
             String e164, String source, String termsVersion, String privacyVersion, String ip, String userAgent) {
+        return registerByPhone(e164, source, termsVersion, privacyVersion, ip, userAgent, null);
+    }
+
+    /**
+     * 注册时买家勾选的同意（中国站 cn-#63）。
+     *
+     * @param ageConfirmed 确认已年满十四周岁（与同意用户协议、隐私政策同一个勾选）
+     * @param channel 请求端（web / h5 / miniprogram / app）
+     */
+    public record SignUpAgreement(boolean ageConfirmed, String channel) {}
+
+    /**
+     * @param agreement 买家勾选的注册同意；为空表示站点不要求勾选（美国站“继续即同意”）。有勾选时条款与隐私政策同意记录带渠道，另记一条
+     *     {@code MINIMUM_AGE}（已年满十四周岁）证据
+     */
+    @Transactional
+    public UserRow registerByPhone(
+            String e164,
+            String source,
+            String termsVersion,
+            String privacyVersion,
+            String ip,
+            String userAgent,
+            SignUpAgreement agreement) {
         LocalDateTime now = now();
         UserRow u = new UserRow();
         u.phone = e164;
@@ -144,9 +169,17 @@ class UserAccounts {
         u.updatedAt = now;
         users.insert(u);
         String sid = String.valueOf(u.id);
-        consent(sid, "TERMS", "GRANTED", termsVersion, ip, userAgent, now);
-        consent(sid, "PRIVACY_POLICY", "GRANTED", privacyVersion, ip, userAgent, now);
-        consent(sid, "MARKETING_SMS", "DENIED", privacyVersion, ip, userAgent, now);
+        String channel = agreement == null ? null : agreement.channel();
+        consent(sid, "TERMS", "GRANTED", termsVersion, ip, userAgent, now, channel);
+        consent(sid, "PRIVACY_POLICY", "GRANTED", privacyVersion, ip, userAgent, now, channel);
+        consent(sid, "MARKETING_SMS", "DENIED", privacyVersion, ip, userAgent, now, channel);
+        if (agreement != null && agreement.ageConfirmed()) {
+            // 年满十四周岁的确认只留证据，不是可撤回的同意（不进 consent_state、不发事件）
+            ConsentRecordRow r =
+                    consentRow(sid, ConsentPurpose.MINIMUM_AGE.name(), "GRANTED", privacyVersion, ip, userAgent, now);
+            r.channel = channel;
+            consentRecords.insert(r);
+        }
         events.publishEvent(new UserRegistered(
                 DomainEvent.newEventId(), "U" + u.id, clock.instant(), u.id, source, false, BizCoded.NONE));
         return u;
@@ -255,6 +288,11 @@ class UserAccounts {
 
     private void consent(
             String subjectId, String purpose, String status, String version, String ip, String ua, LocalDateTime now) {
+        consent(subjectId, purpose, status, version, ip, ua, now, null);
+    }
+
+    private static ConsentRecordRow consentRow(
+            String subjectId, String purpose, String status, String version, String ip, String ua, LocalDateTime now) {
         ConsentRecordRow r = new ConsentRecordRow();
         r.subjectType = "USER";
         r.subjectId = subjectId;
@@ -265,6 +303,20 @@ class UserAccounts {
         r.ip = ip;
         r.userAgent = ua == null ? null : ua.substring(0, Math.min(ua.length(), 512));
         r.createdAt = now;
+        return r;
+    }
+
+    private void consent(
+            String subjectId,
+            String purpose,
+            String status,
+            String version,
+            String ip,
+            String ua,
+            LocalDateTime now,
+            String channel) {
+        ConsentRecordRow r = consentRow(subjectId, purpose, status, version, ip, ua, now);
+        r.channel = channel;
         consentRecords.insert(r);
         consentStates.upsert("USER", subjectId, purpose, status, r.textVersion, now);
         // 注册不经 ConsentService，这里同样发布（通知模块的营销同意副本；变更 iteration-5 #151）
