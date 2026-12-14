@@ -95,7 +95,10 @@ describe("券详情", () => {
         body: {
           voucher,
           stores: [{ id: "1", name: "Oakland", address: "1 Main St, Oakland, CA 94607", timezone: "America/Los_Angeles" }],
-          redemptions: [{ redemptionNo: "RD1", storeName: "Oakland", uses: 1, redeemedAt: "2026-11-02T00:00:00Z" }],
+          redemptions: [
+            { redemptionNo: "RD1", storeName: "Oakland", uses: 1, redeemedAt: "2026-11-02T00:00:00Z" },
+            { redemptionNo: "RD2", uses: 2, redeemedAt: "2026-11-03T00:00:00Z" },
+          ],
         },
       },
       {
@@ -110,6 +113,7 @@ describe("券详情", () => {
     expect(screen.getByText("12345678")).toBeTruthy();
     expect(screen.getByText(/Oakland — 1 Main St/)).toBeTruthy();
     expect(screen.getByText(/1 use at Oakland/)).toBeTruthy();
+    expect(screen.getByText(/2 uses at the store/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Refund unused uses" }).getAttribute("href")).toBe("/orders/S1/return?item=11");
   });
 });
