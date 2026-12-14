@@ -516,6 +516,7 @@
       "email": "邮箱",
       "continue": "获取验证码",
       "byContinuingYouAgreeTo": "继续即表示你同意<link>用户协议</link>，并已阅读<link2>隐私政策</link2>（含<link3>个人信息的收集与使用</link3>）。",
+      "agreeTermsAndAge": "我已阅读并同意<link>《用户协议》</link><link2>《隐私政策》</link2>，并确认已年满十四周岁。",
       "weSentA6Digit": "验证码已发送至 ",
       "itExpiresIn10Minutes": "，10 分钟内有效。",
       "verificationCode": "验证码",

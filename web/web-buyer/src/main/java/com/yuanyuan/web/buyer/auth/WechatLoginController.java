@@ -110,8 +110,18 @@ class WechatLoginController {
      * 两种取手机号的方式二选一：{@code phoneCode}（小程序“手机号快速验证”组件，服务端向微信换号）；或 {@code phone} + {@code challengeId}
      * + {@code code}（先用 {@code POST /auth/otp/send} 给该手机号发验证码）。H5 不传 bindToken（在会话里）。
      */
+    /**
+     * @param agreementAccepted 勾选了“已阅读并同意《用户协议》《隐私政策》，并确认已年满十四周岁”（中国站 cn-#63）：手机号还没有账号（将新建）时必须为
+     *     true，否则 422 AUTH_SIGNUP_AGREEMENT_REQUIRED；手机号已有账号（合并登录）不看
+     */
     record BindPhoneRequest(
-            String bindToken, String phoneCode, String phone, String challengeId, String code, String challengeToken) {
+            String bindToken,
+            String phoneCode,
+            String phone,
+            String challengeId,
+            String code,
+            String challengeToken,
+            Boolean agreementAccepted) {
         @Override
         public String toString() {
             return "BindPhoneRequest[phoneCode=" + (phoneCode == null ? "null" : "***") + "]";
@@ -181,7 +191,9 @@ class WechatLoginController {
                 privacyVersion,
                 BuyerAuthController.clientIp(http),
                 http.getHeader("User-Agent"),
-                req.challengeToken()));
+                req.challengeToken(),
+                req.agreementAccepted(),
+                com.yuanyuan.common.web.ClientHeaders.clientType(http)));
         if (session != null) {
             session.removeAttribute(BIND_ATTR);
         }

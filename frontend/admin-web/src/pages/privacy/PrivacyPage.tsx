@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@yuanyuan/api-client";
+import { errorMessage, randomUuid } from "@yuanyuan/api-client";
 import { App, Button, Card, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { label } from "../../dict";
 import {
   CONSENT_PURPOSE,
@@ -55,6 +55,24 @@ export function PrivacyPage() {
 }
 
 export function RequestsTab() {
+  const qc = useQueryClient();
+  const fail = useFail();
+  const { message } = App.useApp();
+  const navigate = useNavigate();
+  // 代买家提交删除请求（cn-#63）：监护人反映不满十四周岁的儿童未经同意注册等；requestId 每次打开对话框生成一次，重复提交幂等
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [delForm] = Form.useForm();
+  const submitDelete = useMutation({
+    mutationFn: (v: { userId: string; reason: string }) => privacyApi.deleteOnBehalf(v.userId.trim(), deleting!, v.reason),
+    onSuccess: (d) => {
+      const no = d.summary?.requestNo;
+      message.success(tr("已提交删除请求 {{requestNo}}", { requestNo: no ?? "" }));
+      setDeleting(null);
+      qc.invalidateQueries({ queryKey: ["privacy-requests"] });
+      if (no) navigate(`/privacy/requests/${no}`);
+    },
+    onError: fail,
+  });
   const [filter, setFilter] = useState<PrivacyFilter>({ status: "IN_PROGRESS" });
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
@@ -101,6 +119,7 @@ export function RequestsTab() {
             setFilter((f) => ({ ...f, dueWithinDays }));
           }}
         />
+        <Button onClick={() => setDeleting(randomUuid())}>{tr("代买家提交删除")}</Button>
         <Input.Search
           aria-label={tr("请求号")}
           placeholder={tr("请求号 PR-…")}
@@ -158,6 +177,27 @@ export function RequestsTab() {
           },
         ]}
       />
+      <Modal
+        title={tr("代买家提交删除请求")}
+        open={deleting !== null}
+        onCancel={() => setDeleting(null)}
+        okText={tr("提交")}
+        confirmLoading={submitDelete.isPending}
+        onOk={() => delForm.validateFields().then((v) => submitDelete.mutate(v))}
+        destroyOnHidden
+      >
+        <Typography.Paragraph type="secondary">
+          {tr("用于监护人反映不满十四周岁的儿童未经同意注册等情形。核实后提交，走与买家注销同一删除流程（法律要求保存的交易和税务记录除外），操作记审计。")}
+        </Typography.Paragraph>
+        <Form form={delForm} layout="vertical" preserve={false}>
+          <Form.Item name="userId" label={tr("买家 id")} rules={[{ required: true, whitespace: true, pattern: /^\s*\d+\s*$/ }]}>
+            <Input maxLength={20} />
+          </Form.Item>
+          <Form.Item name="reason" label={tr("原因")} rules={[{ required: true, whitespace: true }]}>
+            <Input.TextArea rows={2} maxLength={255} />
+          </Form.Item>
+        </Form>
+      </Modal>
     </Space>
   );
 }
@@ -484,6 +524,7 @@ export function ConsentsTab() {
               { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(CONSENT_STATUS, v) },
               { title: tr("来源"), dataIndex: "source", render: (v?: string) => label(CONSENT_SOURCE, v) },
               { title: tr("文案版本"), dataIndex: "textVersion" },
+              { title: tr("客户端"), dataIndex: "channel", render: (v?: string) => v ?? "" },
               { title: "IP", dataIndex: "ipMasked" },
             ]}
           />

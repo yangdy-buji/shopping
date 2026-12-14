@@ -22,6 +22,10 @@ public enum UserError implements ErrorCode {
     AUTH_LOGIN_METHOD_DISABLED(ErrorCategory.FORBIDDEN, "This sign-in method isn't available here."),
     /** 手机号所在账号已绑定另一个微信，或该微信已属于别的账号（中国站 cn-#28）：不替换，提示换号或联系客服。 */
     AUTH_WECHAT_ALREADY_BOUND(ErrorCategory.CONFLICT, "This account is already linked to a different WeChat account."),
+    /** 新注册没有勾选“同意用户协议与隐私政策、确认已年满十四周岁”（中国站 cn-#63）：不建账号、验证码不消耗。 */
+    AUTH_SIGNUP_AGREEMENT_REQUIRED(
+            ErrorCategory.INVALID_ARGUMENT,
+            "Please agree to the Terms of Use and Privacy Policy and confirm you are 14 or older."),
     /** 微信接口失败或授权码无效（中国站 cn-#28）。 */
     AUTH_WECHAT_FAILED(ErrorCategory.UNAVAILABLE, "We couldn't sign you in with WeChat. Please try again."),
     USER_ADDRESS_NOT_FOUND(ErrorCategory.NOT_FOUND, "That address was not found."),

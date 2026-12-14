@@ -6637,6 +6637,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/privacy/requests/delete-on-behalf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 代买家提交删除请求（如监护人反映不满十四周岁的儿童未经同意注册；原因必填，requestId 幂等；走与买家注销同一删除流程；记审计 privacy:request:create-on-behalf；中国站 cn-#63） */
+        post: operations["deleteOnBehalf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/privacy/requests/{requestNo}": {
         parameters: {
             query?: never;
@@ -12659,6 +12676,7 @@ export interface components {
             subjectType?: string;
         };
         ConsentRecordView: {
+            channel?: string;
             /** Format: date-time */
             createdAt?: string;
             ipMasked?: string;
@@ -15831,6 +15849,12 @@ export interface components {
             reference?: components["schemas"]["PriceReferenceItem"];
             strikePrice?: components["schemas"]["PriceMoney"];
             strikeType?: string;
+        };
+        PrivacyDeleteOnBehalfRequest: {
+            reason?: string;
+            requestId?: string;
+            /** Format: int64 */
+            userId?: number;
         };
         PrivacyExtendRequest: {
             /** Format: int32 */
@@ -29896,6 +29920,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResultPrivacyRequestRow"];
+                };
+            };
+        };
+    };
+    deleteOnBehalf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyDeleteOnBehalfRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyRequestDetail"];
                 };
             };
         };

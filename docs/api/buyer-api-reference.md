@@ -257,6 +257,7 @@
 
 ```ts
 {
+  agreementAccepted?: boolean
   challengeId: string
   challengeToken?: string
   code: string
@@ -497,6 +498,7 @@
 
 ```ts
 {
+  agreementAccepted?: boolean
   bindToken?: string
   challengeId?: string
   challengeToken?: string
