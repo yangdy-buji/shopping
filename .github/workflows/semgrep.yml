@@ -6,10 +6,12 @@
 # 误报处理：在代码行尾加 `// nosemgrep: <规则 id>` 并写明原因，评审时确认。
 name: semgrep
 
-# 2026-12-14 起只手动触发（用户决定：GitHub 账号用免费额度，每月 2000 分钟撑不起每个 PR 自动跑）：
-# PR 门禁以本机 scripts/ci/local-ci.sh 为准（多个 PR 用合并列车攒批，docs/runbook/local-gate.md），
-# 本机门禁通道都不可用时在 Actions 页手动选分支运行本工作流，作为后备。
 on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 6 * * 1'
   workflow_dispatch:
 
 permissions:

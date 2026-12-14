@@ -1,6 +1,6 @@
 # 本机门禁（local-ci）与分层门禁
 
-PR 门禁在开发机上跑（2026-12-14 起 Actions 只手动触发作后备，见第 4 节）， `scripts/ci/local-ci.sh`（14 道，与 `.github/workflows/ci.yml` 同口径），合并前用
+PR 门禁 2026-12-14 起以 GitHub Actions 为主、本机为备用（见第 4 节）；本机门禁在开发机上跑 `scripts/ci/local-ci.sh`（14 道，与 `.github/workflows/ci.yml` 同口径），合并前用
 `scripts/ci/merge-check.sh` 核对 `target/local-ci/summary.md`。2026-11-30 起分层（用户批准，设计变更 platform-spi #930）：
 **PR 只跑与改动相关的测试，全量每晚在 main 上跑一次，staging 部署前核对全量已通过。**
 
@@ -139,15 +139,20 @@ deploy/launchd/install-colima-autostart.sh --remove   # 卸载（不停 Colima�
 所以夜间全量之后 main 上的新合并要等下一次全量通过才进 staging；没有 last-green 时工作流失败并提示。手动触发可填 `ref` 指定提交，仍须通过上面的核对。
 自托管 runner 须与开发者同一用户（HOME 下能读到 `~/.cache/shop-gate/nightly/last-green`）。
 
-## 4. 免费额度下的门禁安排（2026-12-14 起，用户决定）
+## 4. GitHub Actions 为主门禁、本机为备用（2026-12-14 起）
 
-GitHub 账号用免费额度（私有仓库每月 2000 分钟，预算 0），撑不起每个 PR 自动跑 Actions：
+当天先按私有仓库的免费额度（每月 2000 分钟）改成 Actions 只手动触发、本机攒批（PR #469）；随后用户把仓库改为公开，
+公开仓库的 GitHub 托管 runner 不限分钟、不收费，于是改回自动触发并拆分并行（PR #474 起）：
 
-- **PR 门禁以本机为准，多个 PR 攒批跑。** 3–5 个改完的 PR 用合并列车 `~/.cache/shop-spi/train.sh <PR> <PR> …`
-  合到一个临时分支只跑一次门禁（按 `gate-any.sh` 选空闲通道，优先 m6），通过后整列快进推 main。单个急 PR 仍可单独跑。
-- **Actions 只手动触发。** `ci`、`semgrep`、`e2e-nightly` 工作流去掉了 PR、push 与定时触发，只留 workflow_dispatch：
-  本机通道都不可用时，在 Actions 页对列车分支手动运行 `ci`（一律按全量，迁移检查、覆盖率与契约比对以 main 为基线；
-  commitlint 只在 PR 事件跑，本机已覆盖）。一次约 70 runner 分钟，每月约够 20–28 次。部署类工作流跑在自托管 runner，不占额度。
+- **PR 与 push 到 main 自动跑 `ci`**，后端拆成并行作业：`backend-checks`（格式、表归属、迁移、脚本自测）、
+  `backend-modules`（除 app 外全部模块）、`backend-app` 5 片（app 测试按 `scripts/ci/app-test-timings.tsv` 的历史耗时
+  由 `scripts/ci/shard_app_tests.py` 均衡分配；中国站整链 `cn-site-test` 只在第 1 片，其余片 `-Dshop.skip.cn-site-test=true`）、
+  `backend-coverage`（合并各片 JaCoCo 数据后做全模块覆盖率聚合、新代码覆盖率门禁与 SBOM）。新测试类不在耗时表里时按中位数估算，
+  分片偏斜明显时用最近一次每晚全量的 surefire 报告重新生成耗时表。
+- **合并依据**：PR 的 `ci` 全绿即可合并（仍可用合并列车 `~/.cache/shop-spi/train.sh` 一次合多个）。本机 `local-ci.sh`
+  与每晚全量照旧保留：Actions 不可用时用本机门禁，每晚全量继续产出 staging 部署用的 last-green。
+- **安全设置**（用户 2026-12-14 已设）：外部贡献者的 PR 一律要批准才跑工作流；只放行 GitHub 官方与名单内的 action，
+  且必须固定到完整提交 SHA。工作流里新增第三方 action 时，先请用户把它加进 Settings → Actions → General 的放行名单。
 - **trivy 漏洞库不每次联网更新。** `scripts/security/trivy-scan.sh` 在缓存的库 7 天内（`TRIVY_DB_MAX_AGE_HOURS`，缺省 168）
   加 `--skip-db-update`；每晚全量设 0 强制更新。m6 外网下载约 50 KB/s，曾因下载超时记失败。某台机器的库过期又下载很慢时，
   从 nym6 的 `~/.cache/shop-ci/trivy-cache/db` 打包拷过去（约 190 MB）。
