@@ -213,12 +213,16 @@ export function VoucherDetailView({ voucherNo }: { voucherNo: string }) {
           <p className="text-ink-muted">{tr("notUsedYet")}</p>
         ) : (
           <ul>
-            {(detail.redemptions ?? []).map((r) => (
-              <li key={r.redemptionNo}>
-                <time dateTime={r.redeemedAt}>{formatDateTime(r.redeemedAt, locale)}</time>{tr("usedAt", { uses: r.uses ?? 0, store: r.storeName ?? tr("storeFallback") })}
-                {r.reversedAt ? tr("reversed") : ""}
-              </li>
-            ))}
+            {(detail.redemptions ?? []).map((r) => {
+              const usedAt = tr("usedAt", { uses: r.uses ?? 0, store: r.storeName ?? tr("storeFallback") });
+              return (
+                <li key={r.redemptionNo}>
+                  <time dateTime={r.redeemedAt}>{formatDateTime(r.redeemedAt, locale)}</time>
+                  {usedAt}
+                  {r.reversedAt ? tr("reversed") : ""}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
