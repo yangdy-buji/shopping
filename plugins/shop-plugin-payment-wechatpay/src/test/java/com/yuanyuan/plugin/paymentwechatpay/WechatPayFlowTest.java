@@ -153,7 +153,8 @@ class WechatPayFlowTest {
 
         PaymentOutcome o = provider.payments().orElseThrow().create(ctx, create("o-oa-openid", "wechat-h5"));
 
-        JsonNode body = WechatPayPaymentProvider.JSON.readTree(stub.requests.getFirst().body());
+        JsonNode body =
+                WechatPayPaymentProvider.JSON.readTree(stub.requests.getFirst().body());
         assertThat(body.path("appid").asString()).isEqualTo("wx-oa");
         assertThat(body.path("payer").path("openid").asString()).isEqualTo("o-oa-openid");
         JsonNode p = WechatPayPaymentProvider.JSON.readTree(o.frontAction().value());
