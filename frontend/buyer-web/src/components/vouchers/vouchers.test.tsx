@@ -98,6 +98,7 @@ describe("券详情", () => {
           redemptions: [
             { redemptionNo: "RD1", storeName: "Oakland", uses: 1, redeemedAt: "2026-11-02T00:00:00Z" },
             { redemptionNo: "RD2", uses: 2, redeemedAt: "2026-11-03T00:00:00Z" },
+            { redemptionNo: "RD3", storeName: "Berkeley", redeemedAt: "2026-11-04T00:00:00Z" },
           ],
         },
       },
@@ -114,6 +115,7 @@ describe("券详情", () => {
     expect(screen.getByText(/Oakland — 1 Main St/)).toBeTruthy();
     expect(screen.getByText(/1 use at Oakland/)).toBeTruthy();
     expect(screen.getByText(/2 uses at the store/)).toBeTruthy();
+    expect(screen.getByText(/0 uses at Berkeley/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Refund unused uses" }).getAttribute("href")).toBe("/orders/S1/return?item=11");
   });
 });
