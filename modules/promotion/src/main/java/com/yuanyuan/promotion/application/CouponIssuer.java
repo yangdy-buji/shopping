@@ -113,6 +113,11 @@ class CouponIssuer {
         }
     }
 
+    /**
+     * 发一张券：模板发放量按条件加 1（发完报 PROMO_TEMPLATE_EXHAUSTED），有效期取指定天数或模板的有效期（无截止时按 3650 天），
+     * 带下单号时直接锁定在该订单上。撞唯一键（同一 requestId 或赔付单并发）时冲回发放量再抛出，由调用方回查已有券。
+     * 需要时按账号与设备计领取次数；未锁定的券发 CouponIssued。
+     */
     CouponRow issue(Spec s) {
         CouponTemplateRow t = s.template();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);

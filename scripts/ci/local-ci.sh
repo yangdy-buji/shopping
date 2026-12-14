@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 本地 CI（GitHub Actions 计费停摆期间，与 .github/workflows/ci.yml 同口径的门禁）。
+# 本地 CI（PR 门禁以它为准；与 .github/workflows/ci.yml 同口径，Actions 2026-12-14 起只手动触发作后备）。
 # 用法：local-ci.sh <worktree 目录> [基线分支，默认 main] [--stage light|heavy]；结果摘要写到 <worktree>/target/local-ci/summary.md
 # 四种模式，summary.md 首行写模式；判定脚本一律取基线上的版本（改判定脚本的 PR 自身不能被判成简化模式）：
 # - 纯文档（platform-spi #95）：scripts/ci/docs_only.py 判定改动全部在文档白名单内，只跑 commitlint、table-owners、migrations、

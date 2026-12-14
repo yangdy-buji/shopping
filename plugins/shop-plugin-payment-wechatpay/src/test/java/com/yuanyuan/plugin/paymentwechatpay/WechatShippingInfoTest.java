@@ -135,6 +135,28 @@ class WechatShippingInfoTest {
     }
 
     @Test
+    void virtualDeliveryCarriesNoTrackingNumberOrCarrier() {
+        ShippingInfoRequest v = new ShippingInfoRequest(
+                "TXN1234567890",
+                "oPAYER",
+                ShippingInfoRequest.LogisticsType.VIRTUAL,
+                true,
+                List.of(new ShippingInfoRequest.ShippingPackage(null, null, "洗车次卡*1", null)),
+                Instant.parse("2026-12-03T02:00:00Z"));
+
+        assertThat(upload(v).outcome()).isEqualTo(ShippingInfoResult.Outcome.UPLOADED);
+
+        JsonNode b = WechatPayPaymentProvider.JSON.readTree(calls.getLast().body());
+        assertThat(b.path("logistics_type").asInt()).isEqualTo(3);
+        assertThat(b.path("delivery_mode").asInt()).isEqualTo(1);
+        JsonNode p = b.path("shipping_list").get(0);
+        assertThat(p.has("tracking_no")).isFalse();
+        assertThat(p.has("express_company")).isFalse();
+        assertThat(p.has("contact")).isFalse();
+        assertThat(p.path("item_desc").asString()).isEqualTo("洗车次卡*1");
+    }
+
+    @Test
     void errcodesAreClassified() {
         uploadErrcodes.add(10060002L);
         assertThat(upload(express(1)).outcome()).isEqualTo(ShippingInfoResult.Outcome.ALREADY_UPLOADED);

@@ -169,27 +169,65 @@ public class PublishExecutor {
 
     // ---------------------------------------------------------------- 发布
 
+    /**
+     * 执行一个发布任务：帖子或变体已不存在取消（POST_GONE），帖子版本变了或状态不是 SCHEDULED / PUBLISHED / FAILED 取消（POST_CHANGED）；
+     * 平台开关 growth.publish.<平台> 关闭 15 分钟后再试；账号未启用、发布前检查不过、素材出错直接失败，素材未就绪每 5 分钟再试，累计顺延 24 次失败。
+     * 候选为账号已绑定（LINKED）的提供方（钉住时只用那一家）；锁账号行按业务日用量核对每日上限（账号上限与平台上限一半取小），到上限顺延到下一业务日同一时刻。
+     * 依次调用：结果未定钉住该家重试，参数错误或业务拒绝直接失败，账号未绑定标 NEEDS_REAUTH 换下一家；都没发出时未钉住且只有鉴权类错误为失败，否则保持钉住重试。
+     */
     private Result publish(Task t, LocalDateTime lease) {
+        Prepared p = prepare(t, lease);
+        if (p.early() != null) {
+            return p.early();
+        }
+        Routes r = routes(t, p.platform(), p.account());
+        if (r.candidates().isEmpty()) {
+            if (t.providerCode() != null) {
+                // 钉住的提供方暂不可用：结果未定，不换家，稍后再试
+                return retryOrFail(t, lease, t.providerCode(), "PROVIDER_UNAVAILABLE", null);
+            }
+            return fail(t, lease, p.v(), "NO_LINKED_PROVIDER", false);
+        }
+
+        // 每日上限（锁账号行，同账号串行）
+        Result capped = reserveDailySlot(t, lease, p.account(), r.half());
+        if (capped != null) {
+            return capped;
+        }
+        return publishVia(t, lease, p, r);
+    }
+
+    /** 发布前核对的结果：early 非空即本轮到此为止（取消、顺延或失败），否则带上后面要用的帖子、变体、平台、账号与素材。 */
+    private record Prepared(
+            Result early, PostRow post, VariantRow v, Platform platform, AccountRow account, Media media) {
+
+        static Prepared stop(Result r) {
+            return new Prepared(r, null, null, null, null, null);
+        }
+    }
+
+    /** 发布前核对：帖子与变体仍在且版本未变、平台开关、账号启用、重跑自动检查、素材已就绪。 */
+    private Prepared prepare(Task t, LocalDateTime lease) {
         Optional<PostRow> postOpt = growth.findPost(t.postId());
         List<VariantRow> vs = growth.variantsByIds(List.of(t.variantId()));
         if (postOpt.isEmpty() || vs.isEmpty()) {
-            return cancel(t, lease, "POST_GONE");
+            return Prepared.stop(cancel(t, lease, "POST_GONE"));
         }
         PostRow post = postOpt.get();
         VariantRow v = vs.getFirst();
         String st = post.status();
         if (post.version() != t.postVersion()
                 || !(st.equals("SCHEDULED") || st.equals("PUBLISHED") || st.equals("FAILED"))) {
-            return cancel(t, lease, "POST_CHANGED");
+            return Prepared.stop(cancel(t, lease, "POST_CHANGED"));
         }
         Platform platform = Platform.valueOf(v.platform());
         if (!settings.platformPublishEnabled(platform)) {
-            return defer(t, lease, null, now().plus(FLAG_OFF_RETRY), 0, "PLATFORM_DISABLED");
+            return Prepared.stop(defer(t, lease, null, now().plus(FLAG_OFF_RETRY), 0, "PLATFORM_DISABLED"));
         }
         AccountRow account =
                 v.accountId() == null ? null : growth.findAccount(v.accountId()).orElse(null);
         if (account == null || !"ACTIVE".equals(account.status())) {
-            return fail(t, lease, v, "ACCOUNT_DISABLED", false);
+            return Prepared.stop(fail(t, lease, v, "ACCOUNT_DISABLED", false));
         }
         Map<Long, AccountRow> acc = new HashMap<>();
         acc.put(account.id(), account);
@@ -198,19 +236,28 @@ public class PublishExecutor {
                 List.of(v),
                 id -> acc.computeIfAbsent(id, k -> growth.findAccount(k).orElse(null)));
         if (!issues.isEmpty()) {
-            return fail(t, lease, v, "CHECK_FAILED:" + issues.getFirst().code(), false);
+            return Prepared.stop(
+                    fail(t, lease, v, "CHECK_FAILED:" + issues.getFirst().code(), false));
         }
         Media media = media(v);
         if (media.failure() != null) {
-            return fail(t, lease, v, media.failure(), false);
+            return Prepared.stop(fail(t, lease, v, media.failure(), false));
         }
         if (media.notReady()) {
             if (t.deferCount() + 1 >= MEDIA_MAX_DEFERS) {
-                return fail(t, lease, v, "MEDIA_NOT_READY", false);
+                return Prepared.stop(fail(t, lease, v, "MEDIA_NOT_READY", false));
             }
-            return defer(t, lease, null, now().plus(MEDIA_RETRY), 1, "MEDIA_NOT_READY");
+            return Prepared.stop(defer(t, lease, null, now().plus(MEDIA_RETRY), 1, "MEDIA_NOT_READY"));
         }
+        return new Prepared(null, post, v, platform, account, media);
+    }
 
+    /** 路由候选：SPI 平台、账号在各提供方的授权链接、可用的提供方编码（按顺序）与其中最小的平台配额一半。 */
+    private record Routes(
+            com.yuanyuan.spi.publish.Platform sp, Map<String, Link> links, List<String> candidates, int half) {}
+
+    /** 取候选提供方：已钉住时只用那一家，否则按身份绑定顺序；要求账号已连接（LINKED）且提供方覆盖该平台。 */
+    private Routes routes(Task t, Platform platform, AccountRow account) {
         com.yuanyuan.spi.publish.Platform sp = com.yuanyuan.spi.publish.Platform.valueOf(platform.name());
         Map<String, Link> links = new HashMap<>();
         repo.linksOf(account.id()).forEach(l -> links.put(l.providerCode(), l));
@@ -225,15 +272,11 @@ public class PublishExecutor {
                 half = Math.min(half, pp.get().dailyCap().half());
             }
         }
-        if (candidates.isEmpty()) {
-            if (t.providerCode() != null) {
-                // 钉住的提供方暂不可用：结果未定，不换家，稍后再试
-                return retryOrFail(t, lease, t.providerCode(), "PROVIDER_UNAVAILABLE", null);
-            }
-            return fail(t, lease, v, "NO_LINKED_PROVIDER", false);
-        }
+        return new Routes(sp, links, candidates, half);
+    }
 
-        // 每日上限（锁账号行，同账号串行）
+    /** 锁账号行核对每日上限并占位；到上限顺延到下一业务日同一时刻并返回结果，占位成功返回 null。 */
+    private Result reserveDailySlot(Task t, LocalDateTime lease, AccountRow account, int half) {
         int cap = PublishPolicy.dailyCap(account.dailyCap(), half);
         Instant nowI = clock.instant();
         Instant[] day = PublishPolicy.businessDay(nowI);
@@ -250,21 +293,28 @@ public class PublishExecutor {
             log.info("发布任务 {} 账号 {} 已到今日上限 {}，顺延到 {}", t.id(), account.id(), cap, next);
             return defer(t, lease, utc(next), null, 0, "DAILY_CAP");
         }
+        return null;
+    }
 
+    /** 依次经候选提供方发布：结果未定钉住重试、参数错误或业务拒绝失败、账号未绑定标 NEEDS_REAUTH 换下一家；都没发出按鉴权与钉住情况失败或退避。 */
+    private Result publishVia(Task t, LocalDateTime lease, Prepared p, Routes r) {
+        VariantRow v = p.v();
+        AccountRow account = p.account();
+        com.yuanyuan.spi.publish.Platform sp = r.sp();
         List<String> errors = new ArrayList<>();
         boolean onlyAuth = true;
         Duration retryAfter = null;
-        for (String code : candidates) {
-            Link l = links.get(code);
+        for (String code : r.candidates()) {
+            Link l = r.links().get(code);
             PlatformProfile pp =
-                    providers.profile(code).flatMap(p -> p.platform(sp)).orElseThrow();
-            PublishRequest req = request(t, v, sp, l.accountRef(), media.items(), pp, post);
+                    providers.profile(code).flatMap(x -> x.platform(sp)).orElseThrow();
+            PublishRequest req = request(t, v, sp, l.accountRef(), p.media().items(), pp, p.post());
             PublishOutcome o;
             try {
-                o = providers.call(code, (p, ctx) -> p.publish(ctx, req));
+                o = providers.call(code, (x, ctx) -> x.publish(ctx, req));
             } catch (SpiException e) {
                 SpiException.Kind k = e.kind();
-                String err = code + ":" + k + e.reasonCode().map(r -> ":" + r).orElse("");
+                String err = code + ":" + k + e.reasonCode().map(rc -> ":" + rc).orElse("");
                 if (k == SpiException.Kind.UNKNOWN_OUTCOME || (k == SpiException.Kind.RETRYABLE && !e.notSent())) {
                     // 可能已经发出：钉住这一家重试（包按变体 id 先查后发）
                     log.warn("发布任务 {} 经 {} 结果未定（{}），钉住该提供方重试", t.id(), code, k);

@@ -255,6 +255,18 @@ class AftersaleFlow {
         LocalLocks.lock(store, s, no, items.keySet());
         trade.pauseAutoComplete(ctx.order().orderNo(), AutoCompleteHoldReason.AFTERSALE, no);
 
+        OrderRow o = newOrderRow(no, spec, ctx, items);
+        Instant now = s.now();
+        initNode(o, unshipped, now);
+        persist(no, spec, o, items, gifts);
+        Agg a = store.get(no);
+        publishCreated(a, o, no, now);
+        services.holdChildren(a);
+        return a;
+    }
+
+    /** 新售后单主行：订单快照、发起方、类型与原因、申请金额（行申请金额之和）及各金额与标记的初始值。 */
+    private OrderRow newOrderRow(String no, CreateSpec spec, OrderContext ctx, Map<Long, ItemRow> items) {
         OrderRow o = new OrderRow();
         o.id = s.id();
         o.aftersaleNo = no;
@@ -292,7 +304,11 @@ class AftersaleFlow {
         o.resubmitCount = 0;
         o.caseNo = spec.caseNo();
         o.returnWarehouseId = spec.restockAtWarehouse();
-        Instant now = s.now();
+        return o;
+    }
+
+    /** 初始节点：未发货仅退款进拦截中，其余进待审核（政策复核）；按超时配置算节点截止，写创建与更新时间、版本 0。 */
+    private void initNode(OrderRow o, boolean unshipped, Instant now) {
         if (unshipped) {
             o.status = AftersaleStatus.INTERCEPTING.name();
             o.subNode = TimeoutRules.ANY;
@@ -304,6 +320,10 @@ class AftersaleFlow {
         o.createdAt = AftersaleSupport.utc(now);
         o.updatedAt = o.createdAt;
         o.version = 0;
+    }
+
+    /** 落库：主行、售后行、赠品行，再写申请日志与凭证。 */
+    private void persist(String no, CreateSpec spec, OrderRow o, Map<Long, ItemRow> items, List<GiftRow> gifts) {
         store.orders.insert(o);
         for (ItemRow it : items.values()) {
             store.lines.insertItem(it);
@@ -317,7 +337,10 @@ class AftersaleFlow {
                 store.addEvidence(no, logId, spec.actor(), key);
             }
         }
-        Agg a = store.get(no);
+    }
+
+    /** 发布 AftersaleCreated 与首个 AftersaleStatusChanged。 */
+    private void publishCreated(Agg a, OrderRow o, String no, Instant now) {
         s.publisher.publishEvent(new AftersaleCreated(
                 DomainEvent.newEventId(),
                 no,
@@ -336,8 +359,6 @@ class AftersaleFlow {
                 null,
                 o.bizCode));
         s.publisher.publishEvent(store.statusChanged(a, null, null));
-        services.holdChildren(a);
-        return a;
     }
 
     private ItemRow itemRow(String no, OrderContext ctx, LineSpec l, AftersaleType type) {
@@ -520,6 +541,24 @@ class AftersaleFlow {
         AftersaleTransitions.require(a.status(), AftersaleStatus.WAIT_SELLER_AUDIT);
         OrderRow o = a.o;
         OrderContext ctx = facts.load(o.orderNo, o.aftersaleNo, false);
+        approveLines(a, approved, ctx);
+        applyFreight(a, ctx, freight);
+        BigDecimal sum = BigDecimal.ZERO;
+        for (ItemRow it : a.items) {
+            sum = sum.add(it.approvedAmount);
+        }
+        o.approvedAmount = sum;
+        AftersaleType type = AftersaleType.valueOf(o.type);
+        switch (type) {
+            case RETURN_REFUND -> routeReturnRefund(a, ctx, method, warehouseId, chargeLabel, actor, content);
+            case REFUND_ONLY_SHIPPED -> routeRefundOnlyShipped(a, actor, content);
+            case RESHIP -> routeReship(a, ctx, warehouseId, reshipWithReturn, actor, content);
+            case REFUND_ONLY_UNSHIPPED -> throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID);
+        }
+    }
+
+    /** 逐行定同意金额（未给的取申请金额），校验不超过按件上限与行可退余额后写回。 */
+    private void approveLines(Agg a, Map<Long, Money> approved, OrderContext ctx) {
         for (ItemRow it : a.items) {
             Money amount = approved != null && approved.containsKey(it.itemId)
                     ? approved.get(it.itemId)
@@ -534,6 +573,11 @@ class AftersaleFlow {
             it.updatedAt = s.nowUtc();
             store.lines.updateItem(it);
         }
+    }
+
+    /** 退运费：未显式给时按未收到货 / 丢件规则；给了正数时取子单运费锁、校验不超过运费余额并累计卖家承担运费。 */
+    private void applyFreight(Agg a, OrderContext ctx, Money freight) {
+        OrderRow o = a.o;
         // 未显式给退运费（null）：未收到货 / 丢件的仅退款按规则退运费（E27，#710），其余不退
         if (freight == null) {
             if (AftersaleType.REFUND_ONLY_SHIPPED.name().equals(o.type)) {
@@ -556,50 +600,56 @@ class AftersaleFlow {
             o.sellerBorneFreight =
                     AftersaleSupport.moneyOrZero(o.sellerBorneFreight).plus(f).amount();
         }
-        BigDecimal sum = BigDecimal.ZERO;
-        for (ItemRow it : a.items) {
-            sum = sum.add(it.approvedAmount);
+    }
+
+    /** 退货退款路由：免退货直接退款（赠品全留），否则建退货并进待买家退货。 */
+    private void routeReturnRefund(
+            Agg a,
+            OrderContext ctx,
+            ReturnMethod method,
+            Long warehouseId,
+            boolean chargeLabel,
+            Actor actor,
+            String content) {
+        OrderRow o = a.o;
+        if (method == ReturnMethod.RETURNLESS) {
+            o.returnMethod = ReturnMethod.RETURNLESS.name();
+            store.keepAllGifts(a);
+            refund.start(a, actor, AftersaleAction.APPROVE, content);
+        } else {
+            returns.setupReturn(a, method == null ? ReturnMethod.PREPAID_LABEL : method, warehouseId, chargeLabel, ctx);
+            returns.moveToWaitReturn(a, actor, content);
         }
-        o.approvedAmount = sum;
-        AftersaleType type = AftersaleType.valueOf(o.type);
-        switch (type) {
-            case RETURN_REFUND -> {
-                if (method == ReturnMethod.RETURNLESS) {
-                    o.returnMethod = ReturnMethod.RETURNLESS.name();
-                    store.keepAllGifts(a);
-                    refund.start(a, actor, AftersaleAction.APPROVE, content);
-                } else {
-                    returns.setupReturn(
-                            a, method == null ? ReturnMethod.PREPAID_LABEL : method, warehouseId, chargeLabel, ctx);
-                    returns.moveToWaitReturn(a, actor, content);
-                }
+    }
+
+    /** 已发货仅退款路由：赠品全留，虚拟商品按申请金额冻结，然后进入退款中。 */
+    private void routeRefundOnlyShipped(Agg a, Actor actor, String content) {
+        OrderRow o = a.o;
+        store.keepAllGifts(a);
+        if (VirtualAftersale.isVirtual(o.fulfillmentType)) {
+            // 虚拟商品：金额以冻结结果为准（客服同意即 override：已查看凭证、不可退券经核实后退）
+            for (ItemRow it : a.items) {
+                it.approvedAmount = it.applyAmount;
+                store.lines.updateItem(it);
             }
-            case REFUND_ONLY_SHIPPED -> {
-                store.keepAllGifts(a);
-                if (VirtualAftersale.isVirtual(o.fulfillmentType)) {
-                    // 虚拟商品：金额以冻结结果为准（客服同意即 override：已查看凭证、不可退券经核实后退）
-                    for (ItemRow it : a.items) {
-                        it.approvedAmount = it.applyAmount;
-                        store.lines.updateItem(it);
-                    }
-                    o.approvedAmount = o.applyAmount;
-                    virtual.freeze(a, true);
-                }
-                refund.start(a, actor, AftersaleAction.APPROVE, content);
-            }
-            case RESHIP -> {
-                if (reshipWithReturn) {
-                    o.reshipWithReturn = true;
-                    returns.setupReturn(a, ReturnMethod.PREPAID_LABEL, warehouseId, false, ctx);
-                    returns.moveToWaitReturn(a, actor, content);
-                } else {
-                    store.keepAllGifts(a);
-                    store.move(
-                            a, AftersaleStatus.RESHIPPING, null, null, actor, AftersaleAction.RESHIP_APPROVED, content);
-                    reships.scheduleReship(o.aftersaleNo);
-                }
-            }
-            case REFUND_ONLY_UNSHIPPED -> throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID);
+            o.approvedAmount = o.applyAmount;
+            virtual.freeze(a, true);
+        }
+        refund.start(a, actor, AftersaleAction.APPROVE, content);
+    }
+
+    /** 补发路由：须寄回时建退货并进待买家退货，否则赠品全留、进补发中并排补发。 */
+    private void routeReship(
+            Agg a, OrderContext ctx, Long warehouseId, boolean reshipWithReturn, Actor actor, String content) {
+        OrderRow o = a.o;
+        if (reshipWithReturn) {
+            o.reshipWithReturn = true;
+            returns.setupReturn(a, ReturnMethod.PREPAID_LABEL, warehouseId, false, ctx);
+            returns.moveToWaitReturn(a, actor, content);
+        } else {
+            store.keepAllGifts(a);
+            store.move(a, AftersaleStatus.RESHIPPING, null, null, actor, AftersaleAction.RESHIP_APPROVED, content);
+            reships.scheduleReship(o.aftersaleNo);
         }
     }
 }

@@ -1,19 +1,17 @@
 package com.yuanyuan.plugin.invoicenuonuo;
 
+import com.yuanyuan.pluginkit.PluginDigests;
 import com.yuanyuan.spi.invoice.InvoiceReasons;
 import com.yuanyuan.spi.invoice.InvoiceTitle;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.Locale;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 /**
  * 诺诺开放平台的签名与格式换算（纯函数）。
@@ -33,13 +31,11 @@ final class NuonuoCodec {
     static String sign(String appSecret, String appKey, String senid, String nonce, long timestamp, String body) {
         String content =
                 "a=services&l=v1&p=open&k=" + appKey + "&i=" + senid + "&n=" + nonce + "&t=" + timestamp + "&f=" + body;
-        try {
-            Mac mac = Mac.getInstance("HmacSHA1");
-            mac.init(new SecretKeySpec(appSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
-            return Base64.getEncoder().encodeToString(mac.doFinal(content.getBytes(StandardCharsets.UTF_8)));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("HmacSHA1 unavailable", e);
-        }
+        return Base64.getEncoder()
+                .encodeToString(PluginDigests.hmac(
+                        "HmacSHA1",
+                        appSecret.getBytes(StandardCharsets.UTF_8),
+                        content.getBytes(StandardCharsets.UTF_8)));
     }
 
     /** 含税单价 = 金额 ÷ 数量（最多 8 位小数，去掉末尾的 0）。 */

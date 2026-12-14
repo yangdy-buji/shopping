@@ -97,13 +97,30 @@ class AiModelGateway implements AiCompletionApi {
         this.batches = batches;
     }
 
+    /**
+     * 一次同步 AI 调用：开关关闭抛 AGT_AI_DISABLED；校验技能档位与公开变量，模型按档位取 agent.ai.model.light / standard。
+     * 个人信息守卫命中记审计 PII_BLOCKED 并抛 AGT_PII_IN_PROMPT；按输入字符与服务端工具次数预估花费，
+     * 超预算记 BUDGET_EXHAUSTED 并抛 AGT_AI_BUDGET_EXHAUSTED。
+     * 业务身份绑定 Octopus 时经 AiChannelApi 调用，否则经 SPI 调接入包；提供方出错记 FAILED 并抛 AGT_AI_UNAVAILABLE。
+     * 成功后按实际模型与用量计价、累加角色预算、判定输出并写审计 agt_ai_call，返回结果、花费与引用。
+     */
     @Override
     public AiCallResult complete(AiCallCommand cmd) {
         requireEnabled();
         AiRequests.requirePiiModeAllowed(cmd);
         PromptTemplate template = prompts.load(cmd.promptCode(), cmd.promptVersion());
         String model = settings.model(cmd.modelTier());
-        AiCallAudit audit = new AiCallAudit(
+        AiCallAudit audit = newAudit(cmd, model);
+        guardPii(cmd, audit);
+        Prepared p = prepare(cmd, template, model, audit);
+        long start = System.nanoTime();
+        ProviderResult<CompletionResult> r = invoke(cmd, p.request(), p.inputHash(), audit, start);
+        return finish(cmd, r, p.inputHash(), audit, start);
+    }
+
+    /** 本次调用的审计记录器（业务身份、角色、技能、提示词、档位与模型）。 */
+    private AiCallAudit newAudit(AiCallCommand cmd, String model) {
+        return new AiCallAudit(
                 repo,
                 meters,
                 clock,
@@ -114,6 +131,10 @@ class AiModelGateway implements AiCompletionApi {
                 cmd.promptVersion(),
                 cmd.modelTier(),
                 model);
+    }
+
+    /** 个人信息守卫：变量命中时记审计 PII_BLOCKED 并抛 AGT_PII_IN_PROMPT。 */
+    private void guardPii(AiCallCommand cmd, AiCallAudit audit) {
         Optional<PiiGuard.Finding> pii = AiRequests.checkPii(cmd);
         if (pii.isPresent()) {
             audit.write(
@@ -126,6 +147,13 @@ class AiModelGateway implements AiCompletionApi {
                     0);
             throw AiRequests.piiBlocked(pii.get());
         }
+    }
+
+    /** 渲染好的请求与输入摘要。 */
+    private record Prepared(String inputHash, CompletionRequest request) {}
+
+    /** 渲染提示词、按输入字符与服务端工具次数预检预算（超了记 BUDGET_EXHAUSTED 并抛错），组装补全请求。 */
+    private Prepared prepare(AiCallCommand cmd, PromptTemplate template, String model, AiCallAudit audit) {
         PromptTemplate rendered = AiRequests.render(template, cmd.variables());
         String inputText = AiRequests.withHistory(rendered.fullText(), cmd.history());
         String inputHash = Hashes.sha256(inputText);
@@ -146,7 +174,12 @@ class AiModelGateway implements AiCompletionApi {
                         cmd.maxOutputTokens(),
                         cmd.effort())
                 .withServerTools(AiRequests.serverTools(cmd.serverTools()));
-        long start = System.nanoTime();
+        return new Prepared(inputHash, request);
+    }
+
+    /** 调用模型：业务身份绑定 Octopus 时经 AiChannelApi，否则经 SPI 调接入包；提供方出错记 FAILED 并抛 AGT_AI_UNAVAILABLE。 */
+    private ProviderResult<CompletionResult> invoke(
+            AiCallCommand cmd, CompletionRequest request, String inputHash, AiCallAudit audit, long start) {
         ProviderResult<CompletionResult> r;
         try {
             Optional<String> octopus =
@@ -180,6 +213,12 @@ class AiModelGateway implements AiCompletionApi {
             log.warn("agent.ai call {}/{} failed: {}", cmd.role(), cmd.skill(), e.kind());
             throw new BizException(AgentError.AGT_AI_UNAVAILABLE, AgentError.AGT_AI_UNAVAILABLE.defaultMessage(), e);
         }
+        return r;
+    }
+
+    /** 按实际模型与用量计价、累加角色预算、判定输出并写审计，组装返回结果。 */
+    private AiCallResult finish(
+            AiCallCommand cmd, ProviderResult<CompletionResult> r, String inputHash, AiCallAudit audit, long start) {
         CompletionResult res = r.value();
         BigDecimal cost = settings.pricing(res.model())
                 .cost(res.usage(), BigDecimal.ONE)

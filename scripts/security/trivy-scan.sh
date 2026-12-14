@@ -18,6 +18,22 @@ ROOT="$(pwd)"
 # shellcheck disable=SC2054  # HIGH,CRITICAL 是 trivy 的单个参数值（逗号分隔），不是数组分隔
 common=(--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile /repo/.trivyignore)
 
+# 漏洞库够新时不联网更新（2026-12-14 门禁提速）：库约 150 MB，门禁机 m6 外网慢时下载要半小时以上、曾超时记失败。
+# 缓存里的库下载于 TRIVY_DB_MAX_AGE_HOURS（缺省 168，即 7 天）以内就加 --skip-db-update；每晚全量在 nym6 上设
+# TRIVY_DB_MAX_AGE_HOURS=0 强制更新。库不存在、元数据读不出或已超龄时照常下载。
+db_fresh() {
+  local meta="$CACHE/db/metadata.json" max=${TRIVY_DB_MAX_AGE_HOURS:-168} at
+  [ "$max" -gt 0 ] && [ -f "$meta" ] || return 1
+  at=$(python3 -c 'import json,sys,datetime as d
+t=json.load(open(sys.argv[1]))["DownloadedAt"][:19]
+print(int((d.datetime.utcnow()-d.datetime.strptime(t,"%Y-%m-%dT%H:%M:%S")).total_seconds()//3600))' "$meta" 2>/dev/null) || return 1
+  [ "$at" -lt "$max" ]
+}
+if db_fresh; then
+  common+=(--skip-db-update)
+  [ -d "$CACHE/java-db" ] && common+=(--skip-java-db-update)
+fi
+
 case "$MODE" in
   fs)
     docker run --rm \

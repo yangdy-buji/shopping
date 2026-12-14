@@ -21,11 +21,32 @@ final class ListingMarkdown {
 
     record Result(String markdown, List<String> droppedAttributes) {}
 
+    /**
+     * 生成一份发品协议文档：frontmatter 写类目与规格 etag、外部引用与修订号、品牌（缺省 Generic）、单个变体（销售属性、重量、包装尺寸）、
+     * 目标类目有的属性（类型不对或类目没有的记入 droppedAttributes）、图片（第一张为主图）、固定的实物平台配送报价，publish: false；
+     * 正文写标题、卖点、描述（去掉二级标题）、包装清单与来源说明。
+     */
     static Result render(TransferDocument d, ListingSpec spec, String ref, int revision, List<BigDecimal> dims) {
         Map<String, String> attrTypes = ProductTransferService.fieldTypes(spec, "attributes.");
         Map<String, String> variantTypes = ProductTransferService.fieldTypes(spec, "variants[].variantAttrs.");
         List<String> dropped = new ArrayList<>();
         StringBuilder y = new StringBuilder("---\n");
+        appendHeader(y, d, spec, ref, revision);
+        appendVariant(y, d, ref, dims, variantTypes, dropped);
+        appendAttributes(y, d, attrTypes, dropped);
+        appendImages(y, d);
+        y.append("offer:\n");
+        y.append("  itemCondition: NEW\n");
+        y.append("  fulfillmentType: PHYSICAL\n");
+        y.append("  deliveryModes: [PLATFORM]\n");
+        y.append("publish: false\n");
+        y.append("---\n");
+        appendBody(y, d);
+        return new Result(y.toString(), List.copyOf(dropped));
+    }
+
+    /** frontmatter 头部：规格版本、类目规格 etag、外部引用与修订号、类目、品牌（缺省 Generic）与型号。 */
+    private static void appendHeader(StringBuilder y, TransferDocument d, ListingSpec spec, String ref, int revision) {
         y.append("specVersion: ").append(ListingProtocolApi.SPEC_VERSION).append('\n');
         y.append("categorySpecEtag: ").append(q(spec.etag())).append('\n');
         y.append("externalRef: ").append(ref).append('\n');
@@ -37,6 +58,16 @@ final class ListingMarkdown {
         if (!blank(d.modelNumber())) {
             y.append("modelNumber: ").append(q(oneLine(d.modelNumber()))).append('\n');
         }
+    }
+
+    /** 单个变体：sellerSku、GTIN、目标类目有的销售属性（其余记入 dropped）、重量与包装尺寸。 */
+    private static void appendVariant(
+            StringBuilder y,
+            TransferDocument d,
+            String ref,
+            List<BigDecimal> dims,
+            Map<String, String> variantTypes,
+            List<String> dropped) {
         y.append("variants:\n");
         y.append("  - sellerSku: ").append(ref).append('\n');
         if (!blank(d.gtin())) {
@@ -75,6 +106,11 @@ final class ListingMarkdown {
                                     .toList()))
                     .append("]\n");
         }
+    }
+
+    /** 目标类目有的属性（按字段类型写数组、数字或字符串；类型不对或类目没有的记入 dropped）。 */
+    private static void appendAttributes(
+            StringBuilder y, TransferDocument d, Map<String, String> attrTypes, List<String> dropped) {
         Map<String, List<String>> attrs = d.attributes() == null ? Map.of() : d.attributes();
         StringBuilder a = new StringBuilder();
         attrs.forEach((code, values) -> {
@@ -102,6 +138,10 @@ final class ListingMarkdown {
         if (!a.isEmpty()) {
             y.append("attributes:\n").append(a);
         }
+    }
+
+    /** 图片：第一张为主图，altText 缺省用标题，来源一律 OWN_PHOTO。 */
+    private static void appendImages(StringBuilder y, TransferDocument d) {
         List<TransferImage> images = d.images() == null ? List.of() : d.images();
         if (!images.isEmpty()) {
             y.append("images:\n");
@@ -114,12 +154,10 @@ final class ListingMarkdown {
                 y.append("    source: OWN_PHOTO\n");
             }
         }
-        y.append("offer:\n");
-        y.append("  itemCondition: NEW\n");
-        y.append("  fulfillmentType: PHYSICAL\n");
-        y.append("  deliveryModes: [PLATFORM]\n");
-        y.append("publish: false\n");
-        y.append("---\n");
+    }
+
+    /** 正文：标题、卖点（缺省用标题）、描述（去掉二级标题）、包装清单与来源说明。 */
+    private static void appendBody(StringBuilder y, TransferDocument d) {
         y.append("## Title\n").append(oneLine(d.title())).append("\n\n");
         y.append("## Key Features\n");
         List<String> features = d.keyFeatures() == null
@@ -148,7 +186,6 @@ final class ListingMarkdown {
                 .append(" product ")
                 .append(d.sourceProductId())
                 .append(" (title, attributes, images)\n");
-        return new Result(y.toString(), List.copyOf(dropped));
     }
 
     static boolean blank(String s) {

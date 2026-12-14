@@ -149,6 +149,11 @@ class ProductBuyerService implements ProductBuyerApi {
         return rows.stream().map(s -> s.id).toList();
     }
 
+    /**
+     * 组装买家商品详情：在售的 offer 摘要（排除只作赠品的，带虚拟商品的购买前条款、退货与保修、可加服务、隐藏价格与禁止加购标记）、
+     * 品牌名、图片与属性、销售属性维度、同款式下可选的变体（排除封禁与草稿，标出是否在售）、合规信息、详情与卖点、包装清单、
+     * 净含量与规范链接。
+     */
     private ProductDetailView detail(ProductRow p, ProductFamilyRow f, List<ProductRow> siblings, Set<Long> onSale) {
         List<OfferBrief> briefs = internal.snapshots(internal.onShelf(p.id)).stream()
                 .filter(s -> !s.giftOnly())

@@ -181,6 +181,11 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
                 .toList();
     }
 
+    /**
+     * 新建或修改首页楼层：类型必填，标题不超过 128 字，结束时间须晚于开始，内容按类型规范化后存 JSON。
+     * 新建写 home_config（DRAFT，排在该页最后，sort 步长 10）；修改须带版本，按 id + version 条件更新，影响 0 行抛 COMMON_CONFLICT。
+     * 保存后清掉该页的缓存；不改发布状态（发布与下线另有方法）。
+     */
     @Override
     @Transactional
     public FloorAdminView saveFloor(SaveFloorCommand cmd) {

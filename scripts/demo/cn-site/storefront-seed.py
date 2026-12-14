@@ -5,7 +5,7 @@
 - 首页楼层：BANNER（买家站自带 /brand/*.webp，站内相对路径）、CATEGORY_ENTRY、PRODUCT_LIST（新品推荐）、COUPON_ENTRY，全部发布；
 - 下架主图是 img.example.invalid 的历史 E2E 商品（只下架，不删除）。
 幂等：前台类目按名称、楼层按标题判断已存在就跳过；商品每次运行新建一批（后缀不同），前台类目只在首次绑定。
-在 m6 上运行（工作目录 ~/shop-deploy/cn-staging）：python3 -u scripts/demo/cn-site/storefront-seed.py
+在 m6 上运行（工作目录 ~/shop-deploy/cn-staging；其他环境设 SHOP_DEMO_ENV，如 cn-trial）：python3 -u scripts/demo/cn-site/storefront-seed.py
 参数与整链演示 payment-chain.py 相同（--buyer / --admin 等），管理员凭据也按它的方式取。
 """
 import importlib.util

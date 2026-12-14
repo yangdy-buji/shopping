@@ -337,6 +337,10 @@ class LabelService {
     /** 包裹计划：人工可按行拆包并指定箱规与称重；否则一个包裹装下所有未打单数量。 */
     record Plan(Map<DeliveryItemRow, BigDecimal> lines, String packaging, BigDecimal weightOz) {}
 
+    /**
+     * 把发货单拆成待买面单的包裹方案：每行可装数量 = 未发数量减去已出面单（LABELED）包裹里的数量。有本发货单的分包输入时按输入逐包装
+     * （某包没列行时装下全部剩余，超过剩余或数量非正报错），否则剩余的全部装一个包裹；空包裹不出方案。
+     */
     List<Plan> plans(DeliveryOrderRow d, List<DeliveryItemRow> items, List<PackageInput> overrides) {
         Map<Long, BigDecimal> open = new HashMap<>();
         for (DeliveryItemRow i : items) {

@@ -43,6 +43,14 @@ public interface BuyerOrderApi {
     }
 
     /**
+     * 父单下全部子单号（按子单号升序）：父单不存在或不属于该买家抛 TRADE_ORDER_NOT_FOUND（与 {@link #checkPayable} 同一判定）。
+     * 支付结果页按它取子单，不再翻买家订单列表（全局 review 2026-12-13，变更 iteration-5 #1001）。
+     */
+    default List<String> subOrderNos(long userId, String parentOrderNo) {
+        throw new UnsupportedOperationException("subOrderNos");
+    }
+
+    /**
      * 取消。待支付：先调支付 tryClose，CLOSABLE 则按父单关闭全部子单、释放库存与营销占用、发 OrderClosed（reason = BUYER_CANCEL）；
      * PAYING 抛 TRADE_PAYMENT_IN_PROGRESS。已付款未出库（迭代 3）：冷静期内发 OrderCancelRequested（BUYER_CANCEL_IN_COOLING，售后免审拦截后立即退款），
      * 冷静期后发 OrderCancelRequested（BUYER_CANCEL_REQUEST，拦截成功才退款，失败转退货并告知）；已有包裹出库抛 TRADE_CANCEL_NOT_ALLOWED。

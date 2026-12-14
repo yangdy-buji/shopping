@@ -285,88 +285,97 @@ class RefundEngine {
     /** 推进退款尝试与退款单（同步返回、webhook、查询共用；终态条件更新保证只处理一次）。 */
     void apply(String attemptNo, String channelRefundId, RefundChannelStatus status, String failCode) {
         s.tx(st -> {
-            RefundAttemptRow a = refunds.findAttempt(attemptNo);
-            if (a == null) {
+            RefundAttemptRow a0 = refunds.findAttempt(attemptNo);
+            if (a0 == null) {
                 return null;
             }
-            RefundOrderRow r = refunds.lockByRefundNo(a.refundNo);
+            RefundOrderRow r = refunds.lockByRefundNo(a0.refundNo);
+            // 加锁后重读尝试：并发的成功推进已在锁内提交时，失败分支须按最新状态判定“成功后转失败”（READ COMMITTED 下能读到）
+            RefundAttemptRow a = refunds.findAttempt(attemptNo);
             if (channelRefundId != null) {
                 refunds.bindAttemptChannelRefund(attemptNo, channelRefundId, s.nowUtc());
                 refunds.bindOrderChannelRefund(r.refundNo, channelRefundId, s.nowUtc());
             }
             Money amount = PaymentMappings.money(r.amount, r.currency);
             switch (status) {
-                case SUCCEEDED -> {
-                    if (refunds.finishAttempt(attemptNo, "SUCCEEDED", null, false, s.nowUtc()) == 0) {
-                        return null;
-                    }
-                    refunds.finishOrder(r.refundNo, "SUCCEEDED", null, s.nowUtc());
-                    exceptions.autoResolve(r.refundNo);
-                    txns.confirmRefund(r.txnNo, r.amount, s.nowUtc());
-                    orders.addRefunded(r.payNo, r.txnNo, r.amount, s.nowUtc());
-                    PayOrderRow o = orders.findByPayNo(r.payNo);
-                    String ref = channelRefundId != null ? channelRefundId : a.channelRefundId;
-                    s.recordFlow(
-                            "REFUND",
-                            -1,
-                            amount,
-                            r.provider,
-                            ref != null ? ref : r.refundNo,
-                            null,
-                            r.payNo,
-                            o.parentOrderNo,
-                            r.refundNo,
-                            "REFUND",
-                            r.refundNo,
-                            o.bizCode);
-                    s.publisher.publishEvent(new RefundSucceeded(
-                            DomainEvent.newEventId(),
-                            r.bizNo,
-                            s.now(),
-                            r.refundNo,
-                            r.bizType,
-                            r.payNo,
-                            o.parentOrderNo,
-                            r.txnNo,
-                            amount,
-                            "ONLINE",
-                            s.now(),
-                            o.bizCode));
-                }
-                case FAILED, CANCELED -> {
-                    boolean permanent = failCode != null && PERMANENT.contains(failCode);
-                    if (refunds.finishAttempt(attemptNo, "FAILED", failCode, permanent, s.nowUtc()) == 0) {
-                        if ("SUCCEEDED".equals(a.status)) {
-                            // Stripe 退款可能在 succeeded 之后转为 failed（款未退到买家）：本地已记成功、已发 RefundSucceeded、账本已记退款。
-                            // 自动冲回需要财务口径（账本冲销、交易退款状态、是否重新退款），一期不自动处理：登记退款异常待办（后台可见、告警），
-                            // 财务线下处理后标记（变更 iteration-4 #183）
-                            exceptions.open(r, attemptNo, Type.FAILED_AFTER_SUCCEEDED, failCode);
-                        }
-                        return null;
-                    }
-                    refunds.finishOrder(r.refundNo, "FAILED", failCode, s.nowUtc());
-                    exceptions.autoResolve(r.refundNo);
-                    txns.releaseRefund(r.txnNo, r.amount, s.nowUtc());
-                    PayOrderRow o = orders.findByPayNo(r.payNo);
-                    log.error("refund {} failed: code={} permanent={}", r.refundNo, failCode, permanent);
-                    s.publisher.publishEvent(new RefundFailed(
-                            DomainEvent.newEventId(),
-                            r.bizNo,
-                            s.now(),
-                            r.refundNo,
-                            r.bizType,
-                            r.payNo,
-                            o.parentOrderNo,
-                            amount,
-                            failCode,
-                            permanent,
-                            o.bizCode));
-                }
+                case SUCCEEDED -> applySucceeded(a, r, attemptNo, channelRefundId, amount);
+                case FAILED, CANCELED -> applyFailed(a, r, attemptNo, failCode, amount);
                 case PENDING -> {
                     // 等 webhook 或兜底查询
                 }
             }
             return null;
         });
+    }
+
+    /** 退款成功（在 apply 的事务内、退款单已锁）：尝试终态条件更新只生效一次，退款单记成功、交易确认已退、支付单累加已退，写 REFUND 流水并发 RefundSucceeded。 */
+    private void applySucceeded(
+            RefundAttemptRow a, RefundOrderRow r, String attemptNo, String channelRefundId, Money amount) {
+        if (refunds.finishAttempt(attemptNo, "SUCCEEDED", null, false, s.nowUtc()) == 0) {
+            return;
+        }
+        refunds.finishOrder(r.refundNo, "SUCCEEDED", null, s.nowUtc());
+        exceptions.autoResolve(r.refundNo);
+        txns.confirmRefund(r.txnNo, r.amount, s.nowUtc());
+        orders.addRefunded(r.payNo, r.txnNo, r.amount, s.nowUtc());
+        PayOrderRow o = orders.findByPayNo(r.payNo);
+        String ref = channelRefundId != null ? channelRefundId : a.channelRefundId;
+        s.recordFlow(
+                "REFUND",
+                -1,
+                amount,
+                r.provider,
+                ref != null ? ref : r.refundNo,
+                null,
+                r.payNo,
+                o.parentOrderNo,
+                r.refundNo,
+                "REFUND",
+                r.refundNo,
+                o.bizCode);
+        s.publisher.publishEvent(new RefundSucceeded(
+                DomainEvent.newEventId(),
+                r.bizNo,
+                s.now(),
+                r.refundNo,
+                r.bizType,
+                r.payNo,
+                o.parentOrderNo,
+                r.txnNo,
+                amount,
+                "ONLINE",
+                s.now(),
+                o.bizCode));
+    }
+
+    /** 退款失败 / 取消（在 apply 的事务内、退款单已锁）：尝试终态条件更新只生效一次（已成功的转失败登记异常待办），退款单记失败、释放预留并发 RefundFailed。 */
+    private void applyFailed(RefundAttemptRow a, RefundOrderRow r, String attemptNo, String failCode, Money amount) {
+        boolean permanent = failCode != null && PERMANENT.contains(failCode);
+        if (refunds.finishAttempt(attemptNo, "FAILED", failCode, permanent, s.nowUtc()) == 0) {
+            if ("SUCCEEDED".equals(a.status)) {
+                // Stripe 退款可能在 succeeded 之后转为 failed（款未退到买家）：本地已记成功、已发 RefundSucceeded、账本已记退款。
+                // 自动冲回需要财务口径（账本冲销、交易退款状态、是否重新退款），一期不自动处理：登记退款异常待办（后台可见、告警），
+                // 财务线下处理后标记（变更 iteration-4 #183）
+                exceptions.open(r, attemptNo, Type.FAILED_AFTER_SUCCEEDED, failCode);
+            }
+            return;
+        }
+        refunds.finishOrder(r.refundNo, "FAILED", failCode, s.nowUtc());
+        exceptions.autoResolve(r.refundNo);
+        txns.releaseRefund(r.txnNo, r.amount, s.nowUtc());
+        PayOrderRow o = orders.findByPayNo(r.payNo);
+        log.error("refund {} failed: code={} permanent={}", r.refundNo, failCode, permanent);
+        s.publisher.publishEvent(new RefundFailed(
+                DomainEvent.newEventId(),
+                r.bizNo,
+                s.now(),
+                r.refundNo,
+                r.bizType,
+                r.payNo,
+                o.parentOrderNo,
+                amount,
+                failCode,
+                permanent,
+                o.bizCode));
     }
 }

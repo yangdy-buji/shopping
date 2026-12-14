@@ -311,11 +311,47 @@ public final class ListingSpecGenerator {
 
     private static final String ID_SCHEMA = "{\"type\":\"string\",\"pattern\":\"^[0-9]{1,19}$\"}";
 
+    /** offer 的 required 片段（缺省与类目没有默认退货政策时；放在常量里，字符串里的花括号不算进方法长度）。 */
+    private static final String OFFER_REQUIRED = "\"offer\":{\"type\":\"object\",\"required\":[\"fulfillmentType\"]";
+
+    private static final String OFFER_REQUIRED_WITH_RETURN_POLICY =
+            "\"offer\":{\"type\":\"object\",\"required\":[\"fulfillmentType\",\"returnPolicy\"]";
+
     /**
      * 类目 JSON Schema：与校验器同口径——类目属性的可选值与必填、类目要求的合规字段（compliance.required）与净含量都体现在
      * required 中，scripts/check_listing.py 能在本地查出。
      */
     public String jsonSchema(Category c) {
+        AttributesSection attributes = attributesSection(c);
+        String variantAttrs = variantAttrsProperties(c);
+        List<String> complianceRequired = complianceRequired(c);
+        String rootRequired = rootRequired(c, attributes.required(), complianceRequired);
+        String schema = offerRequiredFor(c, genericSchema());
+        return schema.replace("$ROOT_REQUIRED$", rootRequired)
+                .replace(
+                        "\"$ATTRIBUTES$\"",
+                        "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{" + attributes.properties()
+                                + "}"
+                                + (attributes.required().isEmpty()
+                                        ? ""
+                                        : ",\"required\":[" + String.join(",", attributes.required()) + "]")
+                                + "}")
+                .replace(
+                        "\"$VARIANT_ATTRS$\"",
+                        "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{" + variantAttrs + "}}")
+                .replace(
+                        "\"$CATEGORY$\"",
+                        "{\"type\":\"string\",\"pattern\":\"^[0-9]{1,19}$\",\"const\":\"" + c.id() + "\"}")
+                .replace(
+                        "\"$COMPLIANCE_REQUIRED$\"",
+                        complianceRequired.isEmpty() ? "[]" : "[" + String.join(",", complianceRequired) + "]");
+    }
+
+    /** 普通属性一节：properties 内容与必填属性名（已加引号）。 */
+    private record AttributesSection(String properties, List<String> required) {}
+
+    /** 普通属性（非销售属性）的 properties 内容与必填列表。 */
+    private static AttributesSection attributesSection(Category c) {
         StringBuilder attrs = new StringBuilder();
         List<String> required = new ArrayList<>();
         for (Attribute a : c.nonVariantAttributes()) {
@@ -327,6 +363,11 @@ public final class ListingSpecGenerator {
                 required.add("\"" + a.code() + "\"");
             }
         }
+        return new AttributesSection(attrs.toString(), required);
+    }
+
+    /** 销售属性（variantAttrs）的 properties 内容。 */
+    private static String variantAttrsProperties(Category c) {
         StringBuilder variantAttrs = new StringBuilder();
         for (Attribute a : c.variantAttributes()) {
             if (!variantAttrs.isEmpty()) {
@@ -334,10 +375,19 @@ public final class ListingSpecGenerator {
             }
             variantAttrs.append("\"").append(a.code()).append("\":").append(attrSchema(a));
         }
-        List<String> complianceRequired = COMPLIANCE_SHAPES.entrySet().stream()
+        return variantAttrs.toString();
+    }
+
+    /** 类目要求的合规字段（compliance.required，已加引号）。 */
+    private static List<String> complianceRequired(Category c) {
+        return COMPLIANCE_SHAPES.entrySet().stream()
                 .filter(e -> c.complianceFlags().contains(e.getKey()))
                 .map(e -> "\"" + e.getValue().split("\\|", 2)[0] + "\"")
                 .toList();
+    }
+
+    /** 根对象 required 的追加部分：有必填属性时 attributes、要求净含量时 netContent、有合规要求时 compliance。 */
+    private static String rootRequired(Category c, List<String> required, List<String> complianceRequired) {
         StringBuilder rootRequired = new StringBuilder();
         if (!required.isEmpty()) {
             rootRequired.append(",\"attributes\"");
@@ -348,27 +398,15 @@ public final class ListingSpecGenerator {
         if (!complianceRequired.isEmpty()) {
             rootRequired.append(",\"compliance\"");
         }
-        String schema = genericSchema();
+        return rootRequired.toString();
+    }
+
+    /** 类目没有默认退货政策时，offer 的 required 加上 returnPolicy。 */
+    private static String offerRequiredFor(Category c, String schema) {
         if (!c.hasDefaultReturnPolicy()) {
-            schema = schema.replace(
-                    "\"offer\":{\"type\":\"object\",\"required\":[\"fulfillmentType\"]",
-                    "\"offer\":{\"type\":\"object\",\"required\":[\"fulfillmentType\",\"returnPolicy\"]");
+            schema = schema.replace(OFFER_REQUIRED, OFFER_REQUIRED_WITH_RETURN_POLICY);
         }
-        return schema.replace("$ROOT_REQUIRED$", rootRequired)
-                .replace(
-                        "\"$ATTRIBUTES$\"",
-                        "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{" + attrs + "}"
-                                + (required.isEmpty() ? "" : ",\"required\":[" + String.join(",", required) + "]")
-                                + "}")
-                .replace(
-                        "\"$VARIANT_ATTRS$\"",
-                        "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{" + variantAttrs + "}}")
-                .replace(
-                        "\"$CATEGORY$\"",
-                        "{\"type\":\"string\",\"pattern\":\"^[0-9]{1,19}$\",\"const\":\"" + c.id() + "\"}")
-                .replace(
-                        "\"$COMPLIANCE_REQUIRED$\"",
-                        complianceRequired.isEmpty() ? "[]" : "[" + String.join(",", complianceRequired) + "]");
+        return schema;
     }
 
     private static String attrSchema(Attribute a) {

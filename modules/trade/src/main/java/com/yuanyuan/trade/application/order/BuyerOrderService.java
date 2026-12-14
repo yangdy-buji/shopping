@@ -166,6 +166,18 @@ class BuyerOrderService implements BuyerOrderApi {
     }
 
     @Override
+    public List<String> subOrderNos(long userId, String parentOrderNo) {
+        ParentOrderRow p = orders.parent(parentOrderNo);
+        if (p == null || p.userId == null || p.userId != userId) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+        return orders.ordersOf(parentOrderNo).stream()
+                .map(o -> o.orderNo)
+                .sorted()
+                .toList();
+    }
+
+    @Override
     public void cancel(long userId, String orderNo, String reason) {
         TradeOrderRow o = owned(userId, orderNo);
         if (OrderStatus.CLOSED.name().equals(o.status)) {

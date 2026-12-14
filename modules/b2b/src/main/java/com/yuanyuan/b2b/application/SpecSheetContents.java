@@ -40,6 +40,32 @@ class SpecSheetContents {
 
     /** 只读结构化字段；不合格返回 null（已记待补）。 */
     Prepared prepare(SpecSheetRun run, SheetListing l, String ref) {
+        Head head = head(run, l, ref);
+        if (head == null) {
+            return null;
+        }
+        String slug = head.slug();
+        ListingContent c = head.content();
+        List<SheetProduct> products = products(run, l, ref);
+        if (products == null) {
+            return null;
+        }
+        List<MediaItem> media = images(run, ref, l.media(), ListingPublishPolicy.MAX_IMAGES, c.title(), null);
+        List<MediaItem> details =
+                images(run, ref, l.detailImages(), ListingTextLimits.DETAIL_IMAGES, c.title(), "detail");
+        if (media == null || details == null) {
+            return null;
+        }
+        ListingContent content = content(c, products, details);
+        flagContent(run, ref, c, content, media);
+        return new Prepared(slug, content, media, products);
+    }
+
+    /** 系列头部校验通过后的 slug 与原始展示内容。 */
+    private record Head(String slug, ListingContent content) {}
+
+    /** 校验参考编号、slug（含站点占用与旧跳转占用）、英文标题与款名；不合格记待补并返回 null。 */
+    private static Head head(SpecSheetRun run, SheetListing l, String ref) {
         if (ref.isEmpty() || ref.length() > MAX_REF) {
             run.todo(ref, "ref", "REF_INVALID", String.valueOf(MAX_REF));
             return null;
@@ -62,6 +88,11 @@ class SpecSheetContents {
             run.todo(ref, "family", "FAMILY_NAME_INVALID", String.valueOf(ImportTexts.MAX_TEXT));
             return null;
         }
+        return new Head(slug, c);
+    }
+
+    /** 校验变体产品：个数、导入键（格式与整批不重复）、款式名、款式图、交易信息；缺条码只记待补。不合格返回 null。 */
+    private static List<SheetProduct> products(SpecSheetRun run, SheetListing l, String ref) {
         List<SheetProduct> products = ImportTexts.list(l.products());
         if (products.isEmpty() || products.size() > ListingTextLimits.VARIANTS) {
             run.todo(ref, "products", "PRODUCTS_COUNT", String.valueOf(ListingTextLimits.VARIANTS));
@@ -94,12 +125,11 @@ class SpecSheetContents {
                 run.todo(ref, "gtin", "GTIN_MISSING", p.key());
             }
         }
-        List<MediaItem> media = images(run, ref, l.media(), ListingPublishPolicy.MAX_IMAGES, c.title(), null);
-        List<MediaItem> details =
-                images(run, ref, l.detailImages(), ListingTextLimits.DETAIL_IMAGES, c.title(), "detail");
-        if (media == null || details == null) {
-            return null;
-        }
+        return products;
+    }
+
+    /** 整理展示内容：款式按 products 顺序（产品 id 待回填），详情图替换原来的。 */
+    private static ListingContent content(ListingContent c, List<SheetProduct> products, List<MediaItem> details) {
         List<VariantItem> variants = products.stream()
                 .map(p -> new VariantItem(
                         null,
@@ -107,7 +137,7 @@ class SpecSheetContents {
                         ImportTexts.nz(p.gtin()).strip(),
                         p.image() == null ? "" : p.image().key()))
                 .toList();
-        ListingContent content = new ListingContent(
+        return new ListingContent(
                 c.title(),
                 c.shortText(),
                 c.description(),
@@ -127,6 +157,11 @@ class SpecSheetContents {
                 c.ingredients(),
                 variants,
                 details);
+    }
+
+    /** 不拦导入、只记待补的问题：三项文案不全、命中违禁词、没有展示图。 */
+    private void flagContent(
+            SpecSheetRun run, String ref, ListingContent c, ListingContent content, List<MediaItem> media) {
         if (!c.title().complete()
                 || !c.shortText().complete()
                 || !c.description().complete()) {
@@ -139,7 +174,6 @@ class SpecSheetContents {
         if (media.isEmpty()) {
             run.todo(ref, "images", "NO_IMAGES");
         }
-        return new Prepared(slug, content, media, products);
     }
 
     /** 图片：替代文本 = 标题（详情图加“详情图 n”）。 */
