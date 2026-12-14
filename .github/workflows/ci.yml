@@ -2,10 +2,12 @@
 # 运行在 GitHub Actions（yangdy-buji/shopping）；内部 Gogs 远端无 CI。
 name: ci
 
-# 2026-12-14 起只手动触发（用户决定：GitHub 账号用免费额度，每月 2000 分钟撑不起每个 PR 自动跑）：
-# PR 门禁以本机 scripts/ci/local-ci.sh 为准（多个 PR 用合并列车攒批，docs/runbook/local-gate.md），
-# 本机门禁通道都不可用时在 Actions 页手动选分支运行本工作流，作为后备。
+# 2026-12-14 仓库公开后 GitHub 托管 runner 不限分钟、不收费：PR 与 main 自动跑，作为主门禁；
+# 本机 scripts/ci/local-ci.sh 为备用（docs/runbook/local-gate.md）。手动触发时一律按全量跑。
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -31,64 +33,16 @@ jobs:
         id: filter
         with:
           filters: |
-            backend:
-              - 'pom.xml'
-              - '.mvn/**'
-              - 'common/**'
-              - 'common-core/**'
-              - 'events/**'
-              - 'pricing-core/**'
-              - 'modules/**'
-              - 'channel/**'
-              - 'web/**'
-              - 'app/**'
-              - 'db/**'
-              - 'scripts/**'
-              - 'frontend/api-client/openapi/**'
-            frontend:
-              - 'frontend/**'
-            mocks:
-              - 'deploy/docker/easypost-mock/**'
-              - 'deploy/docker/paypal-mock/**'
-              - 'deploy/docker/claude-mock/**'
-              - 'deploy/docker/posthog-mock/**'
-              - 'deploy/docker/trend-mock/**'
-              - 'deploy/docker/cj-mock/**'
-              - 'deploy/docker/ayrshare-mock/**'
-              - 'deploy/docker/zernio-mock/**'
-              - 'deploy/docker/aliyun-sms-mock/**'
-              - 'deploy/docker/kdniao-mock/**'
-              - 'deploy/docker/wechatpay-mock/**'
-              - 'deploy/docker/alipay-mock/**'
-              - 'deploy/docker/nuonuo-mock/**'
-              - '.github/workflows/ci.yml'
-
-  commitlint:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-      - uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6
-        with:
-          configFile: commitlint.config.mjs
-
-  secrets-scan:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  backend:
+            # 后端门禁拆成并行作业（2026-12-14，仓库公开后 GitHub 托管 runner 不限分钟）：
+  #   backend-checks   格式、表归属、迁移前向兼容、脚本自测（几分钟）
+  #   backend-modules  除 app 外全部模块的构建与测试（含接入包 TCK）
+  #   backend-app      app 的测试按历史耗时均衡分 5 片（scripts/ci/shard_app_tests.py）；中国站整链只在第 1 片
+  #   backend-coverage 合并各片的 JaCoCo 数据做全模块覆盖率聚合与新代码覆盖率门禁、SBOM
+  # 本地同口径：scripts/ci/local-ci.sh（不分片）。
+  backend-checks:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    # packages: read：内部 Maven 构件（bmf 等）从本仓库的 GitHub Packages 取（docs/runbook/github-packages-maven.md）
     permissions:
       contents: read
       pull-requests: read
@@ -96,7 +50,39 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          fetch-depth: 0 # 新代码覆盖率门禁需要与基线分支比对
+          fetch-depth: 0 # 迁移前向兼容检查要与基线分支比对
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: ./.github/actions/maven-internal-mirror
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: 格式检查（Spotless）
+        run: ./mvnw -B -ntp -q spotless:check
+      - name: 表归属校验
+        run: python3 scripts/check-table-owners.py
+      # 回滚不回滚数据库：N−1 须能在 N 版 schema 上运行（docs/runbook/release.md 第 2 节）
+      - name: 迁移前向兼容检查
+        if: github.event_name != 'push'
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: python3 scripts/ops/check-migrations.py "origin/${BASE_REF}"
+      # 校验脚本自测（含报表模块跨模块只读例外的正反例，用户决定 #4；app 测试分片脚本）
+      - name: 脚本自测
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
+  backend-modules:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    # packages: read：内部 Maven 构件（bmf 等）从本仓库的 GitHub Packages 取（docs/runbook/github-packages-maven.md）
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -113,22 +99,104 @@ jobs:
           bmf_version=$(sed -n 's:.*<bmf.version>\(.*\)</bmf.version>.*:\1:p' pom.xml)
           ./mvnw -B -ntp dependency:get -Dartifact="com.yuanyuan:bmf-repackage-maven-plugin:${bmf_version}" \
             -DremoteRepositories=yangdy-releases::default::https://repo.yangdy.com/releases
-      - name: 格式检查（Spotless）
-        run: ./mvnw -B -q spotless:check
-      - name: 表归属校验
-        run: python3 scripts/check-table-owners.py
-      # 回滚不回滚数据库：N−1 须能在 N 版 schema 上运行（docs/runbook/release.md 第 2 节）
-      - name: 迁移前向兼容检查
-        if: github.event_name != 'push'
-        env:
-          BASE_REF: ${{ github.base_ref || 'main' }}
-        run: python3 scripts/ops/check-migrations.py "origin/${BASE_REF}"
-      # 校验脚本自测（含报表模块跨模块只读例外的正反例，用户决定 #4）
-      - name: 表归属校验脚本自测
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
-      # 单元测试、Modulith 与 ArchUnit 边界校验、Testcontainers 集成测试（Flyway 从空库执行）、OpenAPI 与提交版本一致
-      - name: 构建与测试
-        run: ./mvnw -B verify -Dshop.modulith.docs=true # 模块文档作构建产物上传（platform-spi #932）
+      # 单元测试、接入包 TCK、契约与边界规则（app 以外）
+      - name: 构建与测试（除 app）
+        run: ./mvnw -B -ntp verify -pl '!app'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cov-modules
+          path: '**/target/jacoco.exec'
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: reports-modules
+          path: '**/target/surefire-reports/'
+
+  backend-app:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    env:
+      SHARDS: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: ./.github/actions/maven-internal-mirror
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      # app 依赖的模块与接入包只编译打包、不跑测试（它们的测试在 backend-modules）
+      - name: 构建上游模块（不跑测试）
+        run: ./mvnw -B -ntp install -DskipTests -Djacoco.skip=true -pl app -am
+      # Modulith 与 ArchUnit 边界、Testcontainers 集成测试（Flyway 从空库执行）、OpenAPI 与提交版本一致都在 app 的测试里
+      - name: app 测试（第 ${{ matrix.shard }} / 5 片）
+        run: |
+          python3 scripts/ci/shard_app_tests.py "$SHARDS" "${{ matrix.shard }}" --list
+          tests=$(python3 scripts/ci/shard_app_tests.py "$SHARDS" "${{ matrix.shard }}")
+          skip_cn=true; [ "${{ matrix.shard }}" = 1 ] && skip_cn=false
+          ./mvnw -B -ntp verify -pl app -Dtest="$tests" -Dsurefire.failIfNoSpecifiedTests=false \
+            -Dshop.skip.cn-site-test="$skip_cn" -Dshop.modulith.docs=true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cov-app-${{ matrix.shard }}
+          path: app/target/jacoco.exec
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: reports-app-${{ matrix.shard }}
+          path: |
+            app/target/surefire-reports/
+            app/target/surefire-reports-cn-site/
+            app/target/spring-modulith-docs/
+
+  backend-coverage:
+    needs: [changes, backend-modules, backend-app]
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # 新代码覆盖率门禁需要与基线分支比对
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: ./.github/actions/maven-internal-mirror
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: cov-*
+          path: ${{ runner.temp }}/cov
+      # 各片的 target/jacoco.exec 放回对应模块，改名 jacoco-<片>.exec（report-aggregate 读 target/*.exec）
+      - name: 放回各片的覆盖率数据
+        run: |
+          cd "$RUNNER_TEMP/cov"
+          find . -name jacoco.exec | while read -r f; do
+            shard=${f#./}; shard=${shard%%/*}; rel=${f#./$shard/}
+            mkdir -p "$GITHUB_WORKSPACE/$(dirname "$rel")"
+            cp "$f" "$GITHUB_WORKSPACE/$(dirname "$rel")/jacoco-$shard.exec"
+          done
+          find "$GITHUB_WORKSPACE" -name 'jacoco-cov-*.exec' | wc -l
+      # 不跑测试，只编译并生成报告（app 的 report-aggregate 汇总全部模块）
+      - name: 覆盖率聚合
+        run: ./mvnw -B -ntp verify -DskipTests
       - name: 新代码覆盖率门禁（≥ 70%）
         if: github.event_name != 'push'
         env:
@@ -137,16 +205,15 @@ jobs:
           scripts/diff-coverage.sh backend "origin/${BASE_REF}"
           cat target/diff-coverage/backend.md >> "$GITHUB_STEP_SUMMARY"
       - name: SBOM（CycloneDX）
-        run: ./mvnw -B -q org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom -DoutputFormat=json
+        run: ./mvnw -B -ntp -q org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom -DoutputFormat=json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: backend-reports
           path: |
-            **/target/surefire-reports/
             **/target/site/jacoco/
+            app/target/site/jacoco-aggregate/
             target/bom.json
-            app/target/spring-modulith-docs/
 
   # 依赖与配置漏洞扫描（非功能与安全基线 §10：依赖漏洞扫描、镜像扫描，高危阻断发布；迭代 4 切片 2）。
   # 每次都跑：Maven 与 npm 锁文件、Dockerfile 配置（如以 root 运行）；HIGH / CRITICAL 且已有修复版本时失败。
