@@ -2,10 +2,11 @@
 # 运行在 GitHub Actions（yangdy-buji/shopping）；内部 Gogs 远端无 CI。
 name: ci
 
+# 2026-12-14 起只手动触发（用户决定：GitHub 账号用免费额度，每月 2000 分钟撑不起每个 PR 自动跑）：
+# PR 门禁以本机 scripts/ci/local-ci.sh 为准（多个 PR 用合并列车攒批，docs/runbook/local-gate.md），
+# 本机门禁通道都不可用时在 Actions 页手动选分支运行本工作流，作为后备。
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -19,12 +20,14 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      backend: ${{ steps.filter.outputs.backend }}
-      frontend: ${{ steps.filter.outputs.frontend }}
-      mocks: ${{ steps.filter.outputs.mocks }}
+      backend: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.backend }}
+      frontend: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.frontend }}
+      mocks: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.mocks }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
+      # 手动触发（后备门禁）一律按全量跑，不按改动路径筛
+      - if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
         id: filter
         with:
           filters: |
@@ -100,9 +103,9 @@ jobs:
         run: python3 scripts/check-table-owners.py
       # 回滚不回滚数据库：N−1 须能在 N 版 schema 上运行（docs/runbook/release.md 第 2 节）
       - name: 迁移前向兼容检查
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
         run: python3 scripts/ops/check-migrations.py "origin/${BASE_REF}"
       # 校验脚本自测（含报表模块跨模块只读例外的正反例，用户决定 #4）
       - name: 表归属校验脚本自测
@@ -111,9 +114,9 @@ jobs:
       - name: 构建与测试
         run: ./mvnw -B verify -Dshop.modulith.docs=true # 模块文档作构建产物上传（platform-spi #932）
       - name: 新代码覆盖率门禁（≥ 70%）
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
         run: |
           scripts/diff-coverage.sh backend "origin/${BASE_REF}"
           cat target/diff-coverage/backend.md >> "$GITHUB_STEP_SUMMARY"
@@ -185,7 +188,7 @@ jobs:
 
   contract:
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.backend == 'true'
+    if: github.event_name != 'push' && needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -194,7 +197,7 @@ jobs:
       # 与基线分支比对破坏性变更；确认后在合并请求上加标签 api-breaking-approved 放行（API 与鉴权规范 §6）
       - name: 取基线版本
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
         run: |
           # 放在工作区内：oasdiff action 在容器中运行，只挂载工作区
           mkdir -p .ci-base
@@ -286,10 +289,10 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:coverage
       - name: 新代码覆盖率门禁（≥ 70%）
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
         working-directory: .
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
         run: |
           scripts/diff-coverage.sh frontend "origin/${BASE_REF}"
           cat target/diff-coverage/frontend.md >> "$GITHUB_STEP_SUMMARY"

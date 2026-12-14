@@ -1,4 +1,5 @@
 import { request } from "@yuanyuan/api-client";
+import { clientTypeHeader } from "./device";
 
 /**
  * PayPal（迭代 5 切片 5E；支付“PayPal 渠道（一期，直连）”）：买家点 PayPal → 后端按当前应付金额建 PayPal 订单（落单前）→ 买家在 PayPal 批准
@@ -32,8 +33,11 @@ export interface PayPalConfig {
 }
 
 export const paypalApi = {
+  // 带发起端（手机浏览器 h5）：服务端按端只列能付的方式（手机浏览器不列微信扫码，微信内置浏览器不列支付宝）
   options: (amount?: string) =>
-    request<PaymentOption[]>(`${BUYER}/payment-methods/options${amount ? `?amount=${encodeURIComponent(amount)}` : ""}`),
+    request<PaymentOption[]>(`${BUYER}/payment-methods/options${amount ? `?amount=${encodeURIComponent(amount)}` : ""}`, {
+      headers: clientTypeHeader(),
+    }),
   checkoutOrder: (sid: string, submitToken: string) =>
     request<PayPalOrder>(`${BUYER}/checkout/sessions/${encodeURIComponent(sid)}/paypal-order`, {
       method: "POST",

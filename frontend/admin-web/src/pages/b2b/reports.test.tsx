@@ -1,8 +1,15 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useStaffSession } from "../../session";
 import { calls, renderPage, serve } from "../../test-utils";
 import { KbPage } from "./KbPage";
 import { B2bReportsPage, businessDay, duration, percent } from "./ReportsPage";
+
+/** 与 AdminLayout 一样等会话加载完再渲染页面：默认区间在首次渲染时按会话的时区定下（不等会话时会按缺省洛杉矶算，上海与洛杉矶不同日时失败）。 */
+function AfterSession({ children }: { children: ReactElement }) {
+  return useStaffSession().isPending ? null : children;
+}
 
 const BASE = "/api/admin/v1/b2b";
 const stage = (status: string, current: number, reached: number) => ({ status, current, reached });
@@ -37,7 +44,11 @@ afterEach(() => {
 describe("B2B 报表", () => {
   it("默认区间按会话给的站点业务日时区算（中国站上海）", async () => {
     serve({ path: "/api/admin/v1/session", body: { staffId: "1", permissions: [], siteCountry: "CN", siteBusinessZone: "Asia/Shanghai" } }, { path: `${BASE}/reports`, body: report() });
-    renderPage(<B2bReportsPage />);
+    renderPage(
+      <AfterSession>
+        <B2bReportsPage />
+      </AfterSession>,
+    );
     expect(await screen.findByText("商机漏斗")).toBeTruthy();
     const url = new URL(calls.find((c) => c.path.includes("/reports"))!.path, "http://x");
     expect(url.searchParams.get("to")).toBe(businessDay(Date.now(), "Asia/Shanghai"));

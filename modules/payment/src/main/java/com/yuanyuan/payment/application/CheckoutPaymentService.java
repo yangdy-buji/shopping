@@ -58,7 +58,6 @@ class CheckoutPaymentService {
     static final Duration WECHAT_PREPAY_REUSE = Duration.ofMinutes(110);
 
     static final String CLIENT_MINIPROGRAM = "miniprogram";
-    static final String CLIENT_APP = "app";
     /** 支付宝（中国站 C3-2，cn-#32）：电脑 / 手机网站支付，前端动作是跳转地址。 */
     static final String ALIPAY = "alipay";
     /** 内部“无需支付”没有付款人 openid 与发起端（带 bizCode 的 api record 主代码不以字面量 null 收尾，BizCodeConstructorGuardTest）。 */
@@ -153,9 +152,8 @@ class CheckoutPaymentService {
         boolean wallet = method == PaymentMethodType.PAYPAL
                 || method == PaymentMethodType.WECHAT_PAY
                 || method == PaymentMethodType.ALIPAY;
-        // 支付宝只有网页跳转（电脑 / 手机网站支付）：微信小程序里不能用，App 支付没做（cn-#32）
-        if (method == PaymentMethodType.ALIPAY
-                && (CLIENT_MINIPROGRAM.equals(cmd.clientType()) || CLIENT_APP.equals(cmd.clientType()))) {
+        // 按发起端的可用性与收银台列表共用 PaymentMethodType.availableOn（各发起端允许的方式见该方法）
+        if (!method.availableOn(cmd.clientType())) {
             throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
         // 小程序只能用 JSAPI 调起（wx.requestPayment），须有付款人 openid；网页 / App 没有时走扫码（cn-#31）
