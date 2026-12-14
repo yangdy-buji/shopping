@@ -39,7 +39,7 @@ class PaymentOptionsClientTest {
     }
 
     @Test
-    void alipayIsOfferedToBrowsersOnly() {
+    void eachClientSeesOnlyMethodsItCanPayWith() {
         when(payment.paymentOptions(eq(42L), any()))
                 .thenReturn(List.of(
                         new PaymentApi.PaymentOptionView(PaymentMethodType.WECHAT_PAY, "wechatpay", Map.of()),
@@ -52,6 +52,19 @@ class PaymentOptionsClientTest {
                 .extracting(PaymentMethodController.PaymentOption::method)
                 .containsExactly("WECHAT_PAY");
         assertThat(controller.options(null, buyer("app")))
+                .extracting(PaymentMethodController.PaymentOption::method)
+                .isEmpty();
+        assertThat(controller.options(null, buyer("h5")))
+                .extracting(PaymentMethodController.PaymentOption::method)
+                .containsExactly("ALIPAY");
+        MockHttpServletRequest wechatOnPhone = buyer("h5");
+        wechatOnPhone.addHeader("User-Agent", "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 MicroMessenger/8.0.50");
+        assertThat(controller.options(null, wechatOnPhone))
+                .extracting(PaymentMethodController.PaymentOption::method)
+                .isEmpty();
+        MockHttpServletRequest wechatOnDesktop = buyer("web");
+        wechatOnDesktop.addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0) WindowsWechat MicroMessenger/7.0");
+        assertThat(controller.options(null, wechatOnDesktop))
                 .extracting(PaymentMethodController.PaymentOption::method)
                 .containsExactly("WECHAT_PAY");
     }
@@ -70,6 +83,6 @@ class PaymentOptionsClientTest {
                 .containsExactly("WECHAT_PAY");
         assertThat(controller.options(null, buyer("app")))
                 .extracting(PaymentMethodController.PaymentOption::method)
-                .containsExactly("CARD", "PAYPAL", "WECHAT_PAY");
+                .containsExactly("CARD", "PAYPAL");
     }
 }

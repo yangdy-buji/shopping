@@ -5,12 +5,12 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.site.SiteContext;
-import com.yuanyuan.common.web.ClientHeaders;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.payment.api.PaymentApi.SavedMethodView;
 import com.yuanyuan.payment.api.SavedMethodApi;
+import com.yuanyuan.web.buyer.auth.PaymentClient;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -68,8 +68,8 @@ class PaymentMethodController {
                         MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.amountIsInvalid"));
             }
         }
-        // 只列出本发起端能用的方式，判定与发起付款共用 PaymentMethodType.availableOn（微信小程序只有微信支付，App 没有支付宝）
-        String clientType = ClientHeaders.clientType(http);
+        // 只列出本发起端能用的方式，判定与发起付款共用 PaymentMethodType.availableOn（发起端含微信内置浏览器，PaymentClient）
+        String clientType = PaymentClient.of(http);
         return payment.paymentOptions(userId, m).stream()
                 .filter(o -> o.method().availableOn(clientType))
                 .map(o -> new PaymentOption(o.method().name(), o.provider(), o.clientConfig()))

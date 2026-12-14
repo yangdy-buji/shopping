@@ -152,7 +152,7 @@ class CheckoutPaymentService {
         boolean wallet = method == PaymentMethodType.PAYPAL
                 || method == PaymentMethodType.WECHAT_PAY
                 || method == PaymentMethodType.ALIPAY;
-        // 按发起端的可用性与收银台列表共用 PaymentMethodType.availableOn（微信小程序只有微信支付，App 没有支付宝）
+        // 按发起端的可用性与收银台列表共用 PaymentMethodType.availableOn（各发起端允许的方式见该方法）
         if (!method.availableOn(cmd.clientType())) {
             throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
