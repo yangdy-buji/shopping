@@ -74,6 +74,10 @@ describe("政策页 CMS 种子与静态页逐字一致", () => {
     }
   });
 
+  it("中国站按站点语言显示生效日（cn-#71）", () => {
+    expect(formatPolicyDate("2026-12-13T08:00:00Z", "Asia/Shanghai", "zh-CN")).toBe("2026年12月13日");
+  });
+
   it("配送政策是第 3 版、退货政策是第 2 版（#679 官网口径；#804 履约措辞），其余仍是第 1 版", () => {
     const latest: Record<string, number> = { shipping: 3, returns: 2 };
     for (const slug of POLICY_SEED_ORDER) expect(seedOf(slug).version).toBe(latest[slug] ?? 1);
