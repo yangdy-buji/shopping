@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { isMobileBrowser } from "@/lib/device";
-import { tradeApi } from "@/lib/trade";
+import { tradeApi, type MoneyData } from "@/lib/trade";
+import { MoneyText } from "./parts";
 
 /**
  * 微信支付（中国站 C3-1c，cn-#31）：网页端走扫码（Native）。提交后服务端返回 nextAction = QR_CODE（微信 code_url），本组件画二维码，
@@ -44,7 +45,18 @@ export function WechatPayNote() {
 }
 
 /** 扫码付款面板：二维码 + 轮询；付款成功或买家点“已完成付款”时 onDone。 */
-export function WechatQrPanel({ codeUrl, parent, onDone }: { codeUrl: string; parent: string; onDone: () => void }) {
+export function WechatQrPanel({
+  codeUrl,
+  parent,
+  amount,
+  onDone,
+}: {
+  codeUrl: string;
+  parent: string;
+  /** 应付金额：扫码前让买家核对（微信付款页也会显示，但扫码前看不到） */
+  amount?: MoneyData | null;
+  onDone: () => void;
+}) {
   const t = useTranslations("trade.wechatPay");
   const [svg, setSvg] = useState("");
 
@@ -82,6 +94,14 @@ export function WechatQrPanel({ codeUrl, parent, onDone }: { codeUrl: string; pa
   return (
     <section aria-label={t("scanToPay")} className="space-y-3 vs-card p-4" data-testid="wechat-qr">
       <h2 className="font-semibold">{t("scanToPay")}</h2>
+      <p className="text-sm" data-testid="wechat-qr-summary">
+        {amount && (
+          <>
+            {t("amount")} <strong><MoneyText value={amount} /></strong>{" · "}
+          </>
+        )}
+        {t("orderNo", { parent })}
+      </p>
       <div
         role="img"
         aria-label={t("qrLabel")}

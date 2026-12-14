@@ -236,7 +236,8 @@ class AgentReadToolsIntegrationTest {
                 .doesNotContain("Larkspur")
                 .doesNotContain(BUYER_LINE2)
                 .doesNotContain(BUYER_CITY)
-                .doesNotContain(BUYER_ZIP)
+                // 邮编按独立数字串查：雪花 id 里偶尔恰好含 94965，按子串查会随机失败
+                .doesNotContainPattern("(?<![0-9])" + BUYER_ZIP + "(?![0-9])")
                 .doesNotContain("4242 4242 4242");
     }
 

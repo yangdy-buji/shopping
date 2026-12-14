@@ -281,6 +281,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         <WechatQrPanel
           codeUrl={wechatQr.codeUrl}
           parent={wechatQr.parent}
+          amount={summary.payAmount}
           onDone={() => router.push(`/checkout/result?parent=${encodeURIComponent(wechatQr.parent)}`)}
         />
       </div>
