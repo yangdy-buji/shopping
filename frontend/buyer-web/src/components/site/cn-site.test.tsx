@@ -130,6 +130,23 @@ describe("页脚备案号（中国站）", () => {
     expect(screen.queryByText(/^Hours/)).toBeNull();
   });
 
+  it("营业执照公示（cn-#62）：有链接时“营业执照”链到公示页并显示统一社会信用代码；只有代码时不出链接", () => {
+    renderFooter({ businessLicenseCreditCode: "91330106MA2KXXXX0B", businessLicenseUrl: "https://static.vsshop.cn/license.jpg" });
+    const link = screen.getByRole("link", { name: "Business license" });
+    expect(link.getAttribute("href")).toBe("https://static.vsshop.cn/license.jpg");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(screen.getByTestId("business-license").textContent).toContain("Unified social credit code 91330106MA2KXXXX0B");
+    cleanup();
+    renderFooter({ businessLicenseCreditCode: "91330106MA2KXXXX0B" });
+    expect(screen.queryByRole("link", { name: "Business license" })).toBeNull();
+    expect(screen.getByTestId("business-license").textContent).toContain("91330106MA2KXXXX0B");
+  });
+
+  it("站点设置的执照链接只认 https", async () => {
+    settings.value = { businessLicenseCreditCode: "91330106MA2KXXXX0B", businessLicenseUrl: "javascript:alert(1)" };
+    expect((await getSiteSettings()).footer).toMatchObject({ businessLicenseCreditCode: "91330106MA2KXXXX0B", businessLicenseUrl: undefined });
+  });
+
   it("美国站不配置时不显示备案区", () => {
     renderFooter({});
     expect(screen.queryByTestId("site-filing")).toBeNull();

@@ -31,6 +31,9 @@ final class PayPalReconciliation implements ReconciliationPort {
 
     /** 补拉最多翻页数（每页 300 条）。 */
     static final int MAX_EVENT_PAGES = 50;
+
+    /** 事件列表每页条数：PayPal 只接受 1–100（超过回 400 “must be less than or equal to 100”，2026-12-14 staging 实测）。 */
+    static final int EVENT_PAGE_SIZE = 100;
     /** 对账翻页上限（每页 500 条）。 */
     static final int MAX_SETTLEMENT_PAGES = 100;
 
@@ -126,7 +129,7 @@ final class PayPalReconciliation implements ReconciliationPort {
     @Override
     public EventPage listEvents(CallContext ctx, Instant since) {
         List<PaymentEvent> out = new ArrayList<>();
-        String path = "/v1/notifications/webhooks-events?page_size=300&start_time="
+        String path = "/v1/notifications/webhooks-events?page_size=" + EVENT_PAGE_SIZE + "&start_time="
                 + DateTimeFormatter.ISO_INSTANT.format(since) + "&end_time="
                 + DateTimeFormatter.ISO_INSTANT.format(clock.instant());
         boolean more = false;

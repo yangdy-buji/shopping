@@ -688,7 +688,10 @@
       "submitFailed": "申请提交失败。",
       "eligibleUntilDate": "可申请至 <time>{date}</time>",
       "returnTheGift": "退回赠品",
-      "keepTheGift": "保留赠品"
+      "keepTheGift": "保留赠品",
+      "qualityEligibleUntilDate": "七天无理由退货期已过；商品有质量问题的，可申请至 <time>{date}</time>",
+      "giftKeptDeducted": "赠品：{title}——本次申请不用寄回赠品，将从退款中扣除赠品价值 <moneyText></moneyText>",
+      "giftKeptDeduction": "保留赠品扣款"
     },
     "returnsViews": {
       "returnsRefunds": "退货 / 退款",
@@ -1348,6 +1351,8 @@
       "psbNo": "公安备案号",
       "serviceHotline": "客服电话 {phone}",
       "serviceHours": "服务时间 {hours}",
+      "businessLicense": "营业执照",
+      "creditCode": "统一社会信用代码 {code}",
       "account": "我的",
       "yourAccount": "我的账号",
       "savedItems": "我的收藏",
@@ -1799,8 +1804,8 @@
       "validAt": "适用门店",
       "history": "使用记录",
       "notUsedYet": "还没有使用过。",
-      "use": " · 使用 {uses} 次",
-      "at": " 于 ",
+      "usedAt": " · 在{store}使用 {uses} 次",
+      "storeFallback": "门店",
       "reversed": "（已撤销）",
       "refundUnusedUses": "退未使用次数",
       "forYourSecurityWellEmail": "为了账号安全，查看卡密前我们会向你的邮箱发送验证码。",

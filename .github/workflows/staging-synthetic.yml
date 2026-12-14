@@ -30,7 +30,7 @@ jobs:
   synthetic:
     if: github.event_name == 'workflow_dispatch' || vars.STAGING_SYNTHETIC_ENABLED == 'true'
     runs-on: [self-hosted, macOS, ARM64, dev-local]
-    timeout-minutes: 45
+    timeout-minutes: 90 # 沙盒与 EasyPost 测试模式下每单等模拟轨迹约 10 分钟（4 个场景约 45–60 分钟）
     env:
       SYNTHETIC_SECRETS_FILE: ${{ vars.SYNTHETIC_SECRETS_FILE }}
       SYNTHETIC_TOTP_FILE: ${{ vars.SYNTHETIC_TOTP_FILE }}
