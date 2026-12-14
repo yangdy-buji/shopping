@@ -23,6 +23,7 @@ import {
 import { useTranslations, useLocale } from "next-intl";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { codeText } from "@/i18n/types";
+import { paymentBriefText } from "@/lib/payment-methods";
 
 /** 我的退货与退款（买家端订单列表“Returns & refunds”页签的明细）。 */
 export function ReturnsView() {
@@ -79,6 +80,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
   const ta = useTranslations("lib.aftersale");
   const tg = useTranslations("common");
   const t = useTranslations("aftersale.returnsViews");
+  const tpm = useTranslations("lib.paymentMethods");
   const [d, setD] = useState<AfsDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -195,7 +197,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
         {d.refundTo && !reshipOnly && (
           <div className="flex justify-between text-ink-muted" data-testid="refund-to">
             <dt>{t("refundTo")}</dt>
-            <dd>{d.refundTo}</dd>
+            <dd>{paymentBriefText(d.refundTo, tpm)}</dd>
           </div>
         )}
       </dl>

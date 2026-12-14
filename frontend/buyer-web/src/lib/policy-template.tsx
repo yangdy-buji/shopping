@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createElement, type ReactNode } from "react";
 import { ContactEmail, MailingAddress } from "@/components/legal/legal-page";
+import { DEFAULT_LOCALE } from "@/i18n/config";
 import { SITE_BUSINESS_ZONE, type LegalIdentity } from "@/lib/site";
 
 /**
@@ -140,6 +141,7 @@ export function renderPolicyTemplate(body: string, ctx: PolicyTemplateContext): 
 }
 
 /** Last updated = 当前版本生效日（按站点业务日时区）。 */
-export function formatPolicyDate(effectiveAt: string, zone: string = SITE_BUSINESS_ZONE): string {
-  return new Intl.DateTimeFormat("en-US", { timeZone: zone, month: "long", day: "numeric", year: "numeric" }).format(new Date(effectiveAt));
+export function formatPolicyDate(effectiveAt: string, zone: string = SITE_BUSINESS_ZONE, locale: string = DEFAULT_LOCALE): string {
+  // 按站点语言（中国站 “2026年12月13日”，cn-#71）
+  return new Intl.DateTimeFormat(locale, { timeZone: zone, month: "long", day: "numeric", year: "numeric" }).format(new Date(effectiveAt));
 }
