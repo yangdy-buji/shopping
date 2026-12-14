@@ -31,7 +31,12 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-ENV_NAME = os.environ.get("SHOP_DEMO_ENV", "cn-staging")  # 环境名：compose 项目 shop-<环境>、secrets 文件 <环境>.secrets
+# 环境名：compose 项目 shop-<环境>、secrets 文件 <环境>.secrets。只认已知环境（名字会进 docker exec 命令）
+KNOWN_ENVS = ("cn-staging", "cn-trial")
+_env = os.environ.get("SHOP_DEMO_ENV", "cn-staging")
+ENV_NAME = next((n for n in KNOWN_ENVS if n == _env), None)
+if ENV_NAME is None:
+    sys.exit(f"SHOP_DEMO_ENV 只能是 {', '.join(KNOWN_ENVS)}：{_env!r}")
 PROJECT = f"shop-{ENV_NAME}"
 CONFIG = Path(os.environ.get("SHOP_SECRETS_DIR", Path.home() / ".config" / "yuanyuan"))
 UA = "cn-site-demo/1.0"
