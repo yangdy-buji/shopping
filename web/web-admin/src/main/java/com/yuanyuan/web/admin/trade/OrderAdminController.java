@@ -22,6 +22,7 @@ import com.yuanyuan.trade.api.PurchaseLimitApi;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.SaleAttr;
 import com.yuanyuan.trade.api.SellerOrderRowView;
+import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,6 +31,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -56,11 +58,13 @@ class OrderAdminController {
     private final PurchaseLimitApi limits;
 
     private final AdminIdempotency idempotency;
+    private final AuditApi audit;
 
-    OrderAdminController(OpsOrderApi ops, PurchaseLimitApi limits, AdminIdempotency idempotency) {
+    OrderAdminController(OpsOrderApi ops, PurchaseLimitApi limits, AdminIdempotency idempotency, AuditApi audit) {
         this.ops = ops;
         this.limits = limits;
         this.idempotency = idempotency;
+        this.audit = audit;
     }
 
     record OrderMoney(String amount, String currency) {
@@ -210,6 +214,20 @@ class OrderAdminController {
         SessionPrincipal p = Auth.admin(http);
         OrderDetailView d = ops.detail(orderNo);
         boolean plain = p.hasPermission(Permissions.USER_READ);
+        if (plain && d.receiver() != null) {
+            // 查看未脱敏的收货人信息留痕（cn-#65：隐私政策“查看完整个人信息会留下记录”）
+            audit.record(new AuditApi.AuditRecordCommand(
+                    null,
+                    "ADMIN",
+                    p.accountId(),
+                    null,
+                    "trade:order:pii:view",
+                    "ORDER",
+                    d.orderNo(),
+                    Map.of(),
+                    null,
+                    http.getRemoteAddr()));
+        }
         return new OrderDetail(
                 d.orderNo(),
                 d.parentOrderNo(),
