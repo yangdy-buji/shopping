@@ -179,6 +179,9 @@ shop:
   site-init:
     disable-roots: [2b]
     flags-off: [b2b.site-publish, b2b.inquiry, b2b.account, chat.enabled, chat.ai, chat.translate]
+    # 上线即打开、之后由运营在后台管的开关（只在从未改过时打开）：支付宝跳转地址每次点支付另签，旧地址在 time_expire 前仍可付；
+    # 旧尝试取消时支付宝上还没建单就关不了，买家在旧地址付了款而通知又丢了只有日对账能发现（全局 review 2026-12-13 M2）。微信同样打开
+    flags-on-initial: [payment.reconcile.alipay, payment.reconcile.wechatpay]
     # 中文政策页与帮助中心（§5.13，C5-2c，cn-#52）：site-init 每次运行把正文（app/src/main/resources/site-init/cn/）发布到 CMS，
     # 与生效版本一致则跳过；运营在后台发布的版本保留到正文文件再改为止（规则见 SiteInitCms）。正文由 Agent 起草，上线前法务审阅
     cms-pages:

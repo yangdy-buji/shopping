@@ -9,6 +9,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param disableRoots 整棵停用的根身份（中国站 {@code [2b]}：B2B 贸易站只在美国站）
  * @param flagsOff 要关闭的功能开关
+ * @param flagsOnInitial 站点上线要打开的功能开关（如中国站支付宝、微信支付日对账，全局 review 2026-12-13 M2）：只在开关从未被改过
+ *     （version = 0）且关着时打开，之后运营在后台关掉的不会被 site-init 再打开（同 {@code sysConfigInitial}）
  * @param sysConfig 要写入的站点参数（键须已由迁移登记），如 {@code site.icp-no}
  * @param sysConfigInitial 站点的初始阈值（键须已登记）：只在参数从未被改过（version = 0）时写入，之后运营在后台调整的值不会被
  *     site-init 覆盖（变更 iteration-5 #820）。与 {@code sysConfig}（每次运行都写回）区分
@@ -19,6 +21,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record SiteInitProperties(
         List<String> disableRoots,
         List<String> flagsOff,
+        List<String> flagsOnInitial,
         Map<String, String> sysConfig,
         Map<String, String> sysConfigInitial,
         Boolean exit,
@@ -27,6 +30,7 @@ public record SiteInitProperties(
     public SiteInitProperties {
         disableRoots = disableRoots == null ? List.of() : List.copyOf(disableRoots);
         flagsOff = flagsOff == null ? List.of() : List.copyOf(flagsOff);
+        flagsOnInitial = flagsOnInitial == null ? List.of() : List.copyOf(flagsOnInitial);
         sysConfig = sysConfig == null ? Map.of() : Map.copyOf(sysConfig);
         sysConfigInitial = sysConfigInitial == null ? Map.of() : Map.copyOf(sysConfigInitial);
         exit = exit == null ? Boolean.TRUE : exit;
