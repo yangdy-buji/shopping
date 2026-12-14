@@ -33,6 +33,8 @@ done
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@25}
+# 每晚全量强制更新 trivy 漏洞库（PR 门禁在库 7 天内不联网更新，见 scripts/security/trivy-scan.sh）
+export TRIVY_DB_MAX_AGE_HOURS=0
 SELF_DIR=$(cd "$(dirname "$0")" && pwd)
 default_repo() { # 主 worktree（git worktree list 第一行）
   git -C "$SELF_DIR" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p'
