@@ -33,7 +33,60 @@ jobs:
         id: filter
         with:
           filters: |
-            # 后端门禁拆成并行作业（2026-12-14，仓库公开后 GitHub 托管 runner 不限分钟）：
+            backend:
+              - 'pom.xml'
+              - '.mvn/**'
+              - 'common/**'
+              - 'common-core/**'
+              - 'events/**'
+              - 'pricing-core/**'
+              - 'modules/**'
+              - 'channel/**'
+              - 'web/**'
+              - 'app/**'
+              - 'db/**'
+              - 'scripts/**'
+              - 'frontend/api-client/openapi/**'
+            frontend:
+              - 'frontend/**'
+            mocks:
+              - 'deploy/docker/easypost-mock/**'
+              - 'deploy/docker/paypal-mock/**'
+              - 'deploy/docker/claude-mock/**'
+              - 'deploy/docker/posthog-mock/**'
+              - 'deploy/docker/trend-mock/**'
+              - 'deploy/docker/cj-mock/**'
+              - 'deploy/docker/ayrshare-mock/**'
+              - 'deploy/docker/zernio-mock/**'
+              - 'deploy/docker/aliyun-sms-mock/**'
+              - 'deploy/docker/kdniao-mock/**'
+              - 'deploy/docker/wechatpay-mock/**'
+              - 'deploy/docker/alipay-mock/**'
+              - 'deploy/docker/nuonuo-mock/**'
+              - '.github/workflows/ci.yml'
+
+  commitlint:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6
+        with:
+          configFile: commitlint.config.mjs
+
+  secrets-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 后端门禁拆成并行作业（2026-12-14，仓库公开后 GitHub 托管 runner 不限分钟）：
   #   backend-checks   格式、表归属、迁移前向兼容、脚本自测（几分钟）
   #   backend-modules  除 app 外全部模块的构建与测试（含接入包 TCK）
   #   backend-app      app 的测试按历史耗时均衡分 5 片（scripts/ci/shard_app_tests.py）；中国站整链只在第 1 片
