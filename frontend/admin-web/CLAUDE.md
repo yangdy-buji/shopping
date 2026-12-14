@@ -8,3 +8,6 @@ React + Vite + Ant Design，按角色菜单（`src/menu.tsx`）；接口经 `@yu
 - 提交加载态：异步的提交按钮 / 弹窗确定 / 表单提交，从 `src/ui/async` 引入 `Button` / `Modal` / `Form`（同名替换 antd 的），处理函数返回 Promise 即自动加载、防连点；onClick 要把 Promise 返回出去（不写 `void`，mutation 用 `mutateAsync`）。守护 `src/ui/asyncGuard.test.ts`（全部页面受检查；变更 iteration-5 #861、#862）。
 - 提示文案用 `t("中文")`，键在 `src/locales/*.json`。
 - 测试：`npm test`（vitest），`src/test-utils.tsx` 的 `serve` / `renderPage`。
+
+## 页面按需加载（全局 review 2026-12-13 M5，变更 iteration-5 #1006）
+- `src/router.tsx` 的布局内页面一律 `lazy: page(() => import("./pages/…"), "导出名")`（导出名受类型检查），只有登录、首页与出错页同步引入；新页面照此登记。`src/router.test.tsx` 断言每个 lazy 都能解析出组件
