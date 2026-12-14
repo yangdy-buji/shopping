@@ -396,7 +396,29 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
         return w;
     }
 
+    /**
+     * 校验保存仓库的请求并转成行（不落库）：名称、仓类型、运营方（供应商虚拟仓只能由平台运营）、国家须为本站点国家、地址
+     * （中国站要省市区与区划码，美国站要州与 5 位邮编）、时区、截单时间与备货天数（0–30）、仓能力枚举。不通过时抛参数错误并带具体原因。
+     */
     private WarehouseRow validated(SaveWarehouseCommand cmd) {
+        String operatorType = validatedOperatorType(cmd);
+        AddressDto a = cmd.address();
+        String country = validatedCountry(a);
+        boolean china = "CN".equals(country);
+        if (a == null || blank(a.line1()) || blank(a.city()) || (china ? !chinaAddress(a) : !usAddress(a))) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT,
+                            china ? "inventory.warehouseAddressCn" : "inventory.warehouseAddress"));
+        }
+        validateSchedule(cmd);
+        Set<String> caps = validatedCapabilities(cmd);
+        return toRow(cmd, operatorType, country, china, caps);
+    }
+
+    /** 校验名称与仓类型，取运营方（缺省 PLATFORM）并校验；供应商虚拟仓只能由平台运营。 */
+    private String validatedOperatorType(SaveWarehouseCommand cmd) {
         if (cmd.name() == null || cmd.name().isBlank() || cmd.name().length() > 128) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
@@ -419,7 +441,11 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.supplierWarehouseOperator"));
         }
-        AddressDto a = cmd.address();
+        return operatorType;
+    }
+
+    /** 取仓库国家（未填按本站点国家，大写），须为本站点国家。 */
+    private String validatedCountry(AddressDto a) {
         String country = a == null || a.country() == null || a.country().isBlank()
                 ? SiteContext.country()
                 : a.country().trim().toUpperCase(Locale.ROOT);
@@ -431,14 +457,11 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
                             CommonError.COMMON_INVALID_ARGUMENT,
                             SiteContext.chinaSite() ? "inventory.warehouseCountryCn" : "inventory.warehouseCountry"));
         }
-        boolean china = "CN".equals(country);
-        if (a == null || blank(a.line1()) || blank(a.city()) || (china ? !chinaAddress(a) : !usAddress(a))) {
-            throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(
-                            CommonError.COMMON_INVALID_ARGUMENT,
-                            china ? "inventory.warehouseAddressCn" : "inventory.warehouseAddress"));
-        }
+        return country;
+    }
+
+    /** 校验时区可解析、截单时间必填、备货天数 0–30。 */
+    private void validateSchedule(SaveWarehouseCommand cmd) {
         try {
             ZoneId.of(cmd.timezone());
         } catch (DateTimeException | NullPointerException e) {
@@ -451,6 +474,10 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.cutoffRequired"));
         }
+    }
+
+    /** 校验仓能力都是已知枚举，按原顺序去重。 */
+    private Set<String> validatedCapabilities(SaveWarehouseCommand cmd) {
         Set<String> caps = new LinkedHashSet<>();
         for (String c : cmd.capabilities() == null ? Set.<String>of() : cmd.capabilities()) {
             if (!CAPABILITIES.contains(c)) {
@@ -461,6 +488,13 @@ class WarehouseAdminService implements WarehouseAdminApi, com.yuanyuan.inventory
             }
             caps.add(c);
         }
+        return caps;
+    }
+
+    /** 把校验过的请求转成仓库行：中国站写省市区与区划码、邮编选填，美国站州大写、邮编取前 5 位。 */
+    private WarehouseRow toRow(
+            SaveWarehouseCommand cmd, String operatorType, String country, boolean china, Set<String> caps) {
+        AddressDto a = cmd.address();
         WarehouseRow w = new WarehouseRow();
         w.name = cmd.name().trim();
         w.type = cmd.type();

@@ -100,6 +100,11 @@ class PostService implements PostDraftApi {
 
     // ---------------------------------------------------------------- 生成
 
+    /**
+     * 生成帖子草稿，按 requestId 幂等：已有帖子直接返回，并发写入撞唯一键时回读原帖。主题 1–255 字，趋势证据不超过 2000 字，
+     * 来源只能是 MANUAL / SELECTION_REVIEW / TREND，商品去重后不超过 10 个，目标平台至少一个且指定账号须属于该平台，活动须存在。
+     * 按商品事实与候选素材生成文案，在一个事务里写帖子（DRAFT）与各平台变体（建短链、绑定素材、记内容检查结果）。
+     */
     @Override
     public PostView createDraft(CreatePostDraftCommand cmd) {
         settings.requireEnabled();
@@ -373,6 +378,11 @@ class PostService implements PostDraftApi {
         return get(cmd.postId());
     }
 
+    /**
+     * 修改帖子的一个变体：正文不超过 10000 字、话题标签不超过 60 个、素材不超过 40 个、叠字不超过 120 字，否则 GRW_INVALID。
+     * 事务内锁帖子校验版本（GRW_VERSION_CONFLICT）与可编辑状态（GRW_POST_STATE），指定账号须同平台且启用；审核通过或暂停的帖子撤出发布队列、回到草稿。
+     * 先释放变体原有素材用途再按社媒自然流量重新绑定，有不可用素材抛 GRW_ASSET_UNUSABLE（details.issues 带明细）；最后写变体、记内容检查结果并更新帖子版本。
+     */
     PostView editVariant(EditVariantCommand cmd) {
         settings.requireEnabled();
         String text = cmd.text() == null ? "" : cmd.text().strip();

@@ -89,6 +89,11 @@ public final class QuoteEngine {
     /** 运费优惠命中（满包邮）。 */
     record ShipHit(PromotionRule rule, Map<String, Money> groupFreights, Money discount) {}
 
+    /**
+     * 优惠求解（纯计算）：每个卖家取一个最优满减；商品券按满减后的金额判断门槛，选中“不与满减同享”的券时该卖家满减失效；依次把满减与商品券分摊到行。
+     * 确认与提交模式再算运费优惠（门槛按优惠后的商品金额）；非展示模式给出满减凑单提示。返回已应用的优惠、行与运费分摊、可选券、选择结果、
+     * 优惠合计与结果摘要。
+     */
     public static QuoteResult quote(Input in) {
         Money zero = Money.zero(in.currency());
         List<QuoteLine> lines = in.lines() == null ? List.of() : in.lines();
@@ -98,24 +103,10 @@ public final class QuoteEngine {
         lines.forEach(l -> sellers.add(l.sellerId()));
 
         // 30 满减：每个卖家取一个最优活动
-        Map<Long, ThresholdHit> promoBySeller = new LinkedHashMap<>();
-        for (Long seller : sellers) {
-            ThresholdHit best = bestThreshold(in, lines, facts, seller);
-            if (best != null) {
-                promoBySeller.put(seller, best);
-            }
-        }
+        Map<Long, ThresholdHit> promoBySeller = thresholdsBySeller(in, lines, facts, sellers);
 
         // 40 商品券：门槛按满减后的金额判断；“不与满减同享”的券选中时该卖家满减失效
-        List<CouponEval> goodsEvals = new ArrayList<>();
-        for (CouponCandidate c : candidates(in)) {
-            if (!c.shipping()) {
-                CouponEval e = evalGoods(in, lines, facts, c, promoBySeller, zero);
-                if (e != null) {
-                    goodsEvals.add(e);
-                }
-            }
-        }
+        List<CouponEval> goodsEvals = goodsEvals(in, lines, facts, promoBySeller, zero);
         CouponEval goods = chooseGoods(in, sel, goodsEvals);
         if (goods != null && goods.dropsPromo()) {
             promoBySeller.remove(goods.c().sellerId());
@@ -136,6 +127,52 @@ public final class QuoteEngine {
                 ? ShippingPromoStage.apply(in, lines, facts, sellers, afterDiscount, nudges, applied, zero)
                 : ShippingPromoStage.Outcome.NONE;
 
+        thresholdNudges(in, lines, facts, sellers, promoBySeller, nudges);
+
+        Money total = total(applied, zero);
+        return result(in, sel, applied, lineAllocs, ship, goodsEvals, goods, nudges, total);
+    }
+
+    /** 30 满减：每个卖家取一个最优活动（没有命中的卖家不在结果里）。 */
+    private static Map<Long, ThresholdHit> thresholdsBySeller(
+            Input in, List<QuoteLine> lines, Map<String, LineFacts> facts, Set<Long> sellers) {
+        Map<Long, ThresholdHit> promoBySeller = new LinkedHashMap<>();
+        for (Long seller : sellers) {
+            ThresholdHit best = bestThreshold(in, lines, facts, seller);
+            if (best != null) {
+                promoBySeller.put(seller, best);
+            }
+        }
+        return promoBySeller;
+    }
+
+    /** 40 商品券：逐张评估商品券候选（运费券跳过），门槛按满减后的金额判断。 */
+    private static List<CouponEval> goodsEvals(
+            Input in,
+            List<QuoteLine> lines,
+            Map<String, LineFacts> facts,
+            Map<Long, ThresholdHit> promoBySeller,
+            Money zero) {
+        List<CouponEval> goodsEvals = new ArrayList<>();
+        for (CouponCandidate c : candidates(in)) {
+            if (!c.shipping()) {
+                CouponEval e = evalGoods(in, lines, facts, c, promoBySeller, zero);
+                if (e != null) {
+                    goodsEvals.add(e);
+                }
+            }
+        }
+        return goodsEvals;
+    }
+
+    /** 满减凑单提示：DISPLAY 清空全部提示，其他模式按卖家插到最前。 */
+    private static void thresholdNudges(
+            Input in,
+            List<QuoteLine> lines,
+            Map<String, LineFacts> facts,
+            Set<Long> sellers,
+            Map<Long, ThresholdHit> promoBySeller,
+            List<Nudge> nudges) {
         if (in.mode() == QuoteMode.DISPLAY) {
             nudges.clear();
         } else {
@@ -146,11 +183,28 @@ public final class QuoteEngine {
                 }
             }
         }
+    }
 
+    /** 已应用优惠的合计。 */
+    private static Money total(List<AppliedPromo> applied, Money zero) {
         Money total = zero;
         for (AppliedPromo a : applied) {
             total = total.plus(a.amount());
         }
+        return total;
+    }
+
+    /** 组装结果：选中的商品券与运费券、可选券、分摊、提示、合计与结果摘要。 */
+    private static QuoteResult result(
+            Input in,
+            Selection sel,
+            List<AppliedPromo> applied,
+            List<LineAllocation> lineAllocs,
+            ShippingPromoStage.Outcome ship,
+            List<CouponEval> goodsEvals,
+            CouponEval goods,
+            List<Nudge> nudges,
+            Money total) {
         CouponEval shipping = ship.chosen();
         Selection chosen = new Selection(
                 goods == null ? null : goods.c().couponId(),

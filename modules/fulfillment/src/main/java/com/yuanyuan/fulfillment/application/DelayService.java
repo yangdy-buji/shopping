@@ -156,6 +156,11 @@ class DelayService {
                         FulfillmentStore.instant(d.currentShipBy));
     }
 
+    /**
+     * 发一次 FTC 延迟通知（锁发货单；未发货、本轮未发过且已到提前量时才发）：新的应发日取登记的日期或按缺省延迟天数推后，
+     * 按第几次延迟与是否超过承诺判定是否需要买家同意及答复截止；写通知记录，发货单记延迟次数、新的应发日并清空上一次的同意，
+     * 商家配送的同时记逾期。发布 ShipmentDelayed 与带签名链接的 DelayNoticeSent。续发通知晚于原应发日时记告警。
+     */
     private boolean sendNotice(String deliveryNo) {
         DeliveryOrderRow d = s.deliveryForUpdate(deliveryNo);
         Instant now = s.now();
@@ -165,6 +170,23 @@ class DelayService {
                 || FulfillmentStore.instant(d.currentShipBy).isAfter(now.plus(leadFor(d)))) {
             return false;
         }
+        NoticePlan plan = planNotice(d, now);
+        recordNotice(d, plan, now);
+        publishNotice(d, plan, now);
+        return true;
+    }
+
+    /** 一次延迟通知的判定结果：第几次、是否商家配送、新的应发日、原承诺发货时间、是否须买家同意、答复截止。 */
+    private record NoticePlan(
+            int seq,
+            boolean seller,
+            LocalDate newShipBy,
+            Instant promised,
+            boolean consentRequired,
+            Instant deadline) {}
+
+    /** 定新的应发日（登记的日期或按缺省延迟天数推后）、是否须买家同意与答复截止；续发通知晚于原应发日时记告警。 */
+    private NoticePlan planNotice(DeliveryOrderRow d, Instant now) {
         int seq = d.delaySeq + 1;
         boolean seller = d.deliveryBy == DeliveryBy.SELLER;
         int defaultDays = seller
@@ -180,6 +202,14 @@ class DelayService {
         if (seq > 1 && DelayPolicy.renewedNoticeLate(now, oldShipBy)) {
             log.warn("ALERT renewed delay notice sent late, reply window used: delivery={} seq={}", d.deliveryNo, seq);
         }
+        return new NoticePlan(seq, seller, newShipBy, promised, consentRequired, deadline);
+    }
+
+    /** 写通知记录；发货单记延迟次数、新的应发日并清空上一次的同意，商家配送的同时记逾期。 */
+    private void recordNotice(DeliveryOrderRow d, NoticePlan plan, Instant now) {
+        int seq = plan.seq();
+        LocalDate newShipBy = plan.newShipBy();
+        Instant deadline = plan.deadline();
         DelayNoticeRow n = new DelayNoticeRow();
         n.id = s.ids.nextId();
         n.deliveryNo = d.deliveryNo;
@@ -188,7 +218,7 @@ class DelayService {
         n.seq = seq;
         n.originalShipBy = d.currentShipBy;
         n.newShipBy = newShipBy;
-        n.consentRequired = consentRequired;
+        n.consentRequired = plan.consentRequired();
         n.consentDeadlineAt = s.ldt(deadline);
         n.sentAt = s.ldt(now);
         n.channel = "EMAIL";
@@ -203,10 +233,16 @@ class DelayService {
                         .set("current_ship_by", s.ldt(DelayPolicy.endOfDay(newShipBy)))
                         .set("registered_new_ship_by", null)
                         .set("ship_reminded", 0)
-                        .set(seller, "overdue_flag", 1)
+                        .set(plan.seller(), "overdue_flag", 1)
                         .set("updated_at", s.nowLdt())
                         .setSql("version = version + 1")
                         .eq("delivery_no", d.deliveryNo));
+    }
+
+    /** 发布 ShipmentDelayed 与带签名答复链接的 DelayNoticeSent（原应发日取发货单行上更新前的值）。 */
+    private void publishNotice(DeliveryOrderRow d, NoticePlan plan, Instant now) {
+        int seq = plan.seq();
+        LocalDate newShipBy = plan.newShipBy();
         s.publish(new ShipmentDelayed(
                 DomainEvent.newEventId(),
                 d.deliveryNo,
@@ -215,7 +251,7 @@ class DelayService {
                 d.buyerId,
                 d.sellerId,
                 d.deliveryNo,
-                promised,
+                plan.promised(),
                 newShipBy,
                 d.deliveryBy,
                 s.bizCodeOfDelivery(d)));
@@ -229,15 +265,14 @@ class DelayService {
                 seq,
                 LocalDate.ofInstant(FulfillmentStore.instant(d.currentShipBy), DelayPolicy.BUSINESS_ZONE),
                 newShipBy,
-                consentRequired,
-                deadline,
+                plan.consentRequired(),
+                plan.deadline(),
                 SignedTokens.issue(
                         keys.hmacKey(),
                         LINK_PURPOSE,
                         d.deliveryNo + "." + seq,
                         DelayPolicy.endOfDay(newShipBy).plus(LINK_GRACE)),
                 s.bizCodeOfDelivery(d)));
-        return true;
     }
 
     /** ShipDelayConsentJob：到截止仍未回复的通知——可视为同意的记 DEEMED，须明确同意的自动取消。 */

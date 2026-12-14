@@ -430,6 +430,10 @@ class RefundFlow {
         }
     }
 
+    /**
+     * 组装退款到账事件：按售后单的退款拆分归到各行与运费（行 id 为 0 的是运费），列出退款行（跳过未退回的赠品）与赠品处理结果
+     * （已扣价值的带扣款金额），带退款与运费金额、退货面单费、赠品扣款、责任方、是否已发货、是否扫描即退等。
+     */
     private AftersaleRefunded refundedEvent(Agg a) {
         OrderRow o = a.o;
         List<SplitRow> splits = store.lines.splits(o.aftersaleNo);

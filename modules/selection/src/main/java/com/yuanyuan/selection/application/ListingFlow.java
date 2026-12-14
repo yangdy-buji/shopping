@@ -362,6 +362,13 @@ public class ListingFlow {
                 null);
     }
 
+    /**
+     * 上架流程的提交发品步骤：文案（标题、卖点、描述）先过内容红线，不通过为业务失败 SEL_LISTING_CONTENT_BLOCKED；没有类目为 SEL_CATEGORY_NOT_ALLOWED。
+     * 内容哈希（内容 + 类目规格 etag）与本步上次输出相同时沿用原 revision，否则取已有提交的最大 revision + 1，并在调用前先写本步断点。
+     * 同一 revision 已有被受理的提交就复用，否则按类目规格生成文档经发品协议提交；状态不是 SUBMITTED / IN_REVIEW / APPROVED / PUBLISHED 为
+     * SEL_LISTING_VALIDATION_FAILED。
+     * 输出 revision、内容哈希、提交号与首个 offerId。
+     */
     private Outcome listingSubmit(StepRow s, ListingRow l) {
         ListingContent c = content(l);
         String text = copyText(c);

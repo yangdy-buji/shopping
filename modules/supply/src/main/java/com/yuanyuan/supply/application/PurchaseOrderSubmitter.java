@@ -218,6 +218,13 @@ public class PurchaseOrderSubmitter {
         });
     }
 
+    /**
+     * 按供应商提交结果写回采购单（调用方事务内）：InProgress 存续传状态、attempt 加一，按 retryAfter 排下一轮，retryAfter 为 0 时返回 true 立即继续。
+     * AwaitingPayment：提交中的写供应商订单（AWAITING_PAYMENT、应付金额），转 AWAITING_PAYMENT 并记外部单号与应付；已付款后供应商仍显示待付款的 30 秒后再看，
+     * 保持 PAID 标记。
+     * Accepted 交 writer.accepted；NeedsAction 提交中的转 NEEDS_ACTION（其余停在原状态）并开 NEEDS_ACTION 异常；
+     * Rejected 交 writer.rejected 按拒单处理。
+     */
     private boolean onOutcome(PoRow po, SubmitOutcome outcome) {
         Instant now = clock.instant();
         PurchaseOrderStatus status = PurchaseOrderStatus.valueOf(po.status());
@@ -479,6 +486,13 @@ public class PurchaseOrderSubmitter {
 
     // ---------------------------------------------------------------- 付款
 
+    /**
+     * 向供应商付采购单应付款：还没有应付金额或供应商单号时不调付款，直接记 last_action = PAID；有待处理的取消请求时停住（PAY_HELD）。
+     * 付款前比上限：有运费预询价的货款与运费分开判定，否则比 max_acceptable_total；超了停住（PAY_BLOCKED）并开 PRICE_ABOVE_MAX 异常。
+     * 以 poNo + ":pay" 为幂等键调用付款，SpiException 交 onError；PAID 写供应商订单 ACCEPTED 并记 last_action = PAID（之后只续传 submit），
+     * PENDING 30 秒后再查。
+     * 余额不足转 AWAITING_FUNDS、1 小时后重付，并开 AWAITING_FUNDS 异常。
+     */
     private boolean pay(PoRow po) {
         Instant now = clock.instant();
         Currency cur = Currency.getInstance(po.currency());
@@ -495,36 +509,57 @@ public class PurchaseOrderSubmitter {
                 ? prepaymentVerdict(po, payable, max, fq.get())
                 : payable.greaterThan(max) ? FreightCheck.Verdict.PRICE_ABOVE_MAX : FreightCheck.Verdict.OK;
         if (verdict != FreightCheck.Verdict.OK) {
-            String detail = fq.isPresent()
-                    ? "payable " + payable + " vs goods max "
-                            + max.minus(Money.of(fq.get().maxAcceptableFreight(), cur))
-                            + " + freight max " + Money.of(fq.get().maxAcceptableFreight(), cur) + " (quoted "
-                            + Money.of(fq.get().quotedFreight(), cur) + ")"
-                    : "payable " + payable + " > max " + max;
-            return write(() -> {
-                move(po, PurchaseOrderStatus.AWAITING_PAYMENT, stop("PAY_BLOCKED", "payable above max"));
-                exceptions.open(
-                        po.supplierId(),
-                        SupplyExceptions.PRICE_ABOVE_MAX,
-                        SupplyExceptions.REF_PO,
-                        po.poNo(),
-                        verdict.name(),
-                        detail);
-                return false;
-            });
+            return blockPayment(po, verdict, fq, payable, max, cur);
         }
         PaymentOutcome outcome;
         try {
-            outcome = calls.call(
-                    po.providerCode(),
-                    po.connectionId(),
-                    po.bizCode(),
-                    (p, ctx) -> p.payment()
-                            .orElseThrow(() -> SpiException.unsupported("payment"))
-                            .pay(ctx, SupplierOrderRef.of(po.extOrderId(), po.poNo()), payable, po.poNo() + ":pay"));
+            outcome = callPay(po, payable);
         } catch (SpiException e) {
             return onError(po, "PAY", e);
         }
+        return applyPayOutcome(po, outcome, payable);
+    }
+
+    /** 应付超上限：停住（PAY_BLOCKED）并开 PRICE_ABOVE_MAX 异常，明细写货款与运费上限或总额上限。 */
+    private boolean blockPayment(
+            PoRow po,
+            FreightCheck.Verdict verdict,
+            Optional<FreightQuoteRow> fq,
+            Money payable,
+            Money max,
+            Currency cur) {
+        String detail = fq.isPresent()
+                ? "payable " + payable + " vs goods max "
+                        + max.minus(Money.of(fq.get().maxAcceptableFreight(), cur))
+                        + " + freight max " + Money.of(fq.get().maxAcceptableFreight(), cur) + " (quoted "
+                        + Money.of(fq.get().quotedFreight(), cur) + ")"
+                : "payable " + payable + " > max " + max;
+        return write(() -> {
+            move(po, PurchaseOrderStatus.AWAITING_PAYMENT, stop("PAY_BLOCKED", "payable above max"));
+            exceptions.open(
+                    po.supplierId(),
+                    SupplyExceptions.PRICE_ABOVE_MAX,
+                    SupplyExceptions.REF_PO,
+                    po.poNo(),
+                    verdict.name(),
+                    detail);
+            return false;
+        });
+    }
+
+    /** 以 poNo + ":pay" 为幂等键调用供应商付款（事务外）；不支持付款抛 SpiException.unsupported。 */
+    private PaymentOutcome callPay(PoRow po, Money payable) {
+        return calls.call(
+                po.providerCode(),
+                po.connectionId(),
+                po.bizCode(),
+                (p, ctx) -> p.payment()
+                        .orElseThrow(() -> SpiException.unsupported("payment"))
+                        .pay(ctx, SupplierOrderRef.of(po.extOrderId(), po.poNo()), payable, po.poNo() + ":pay"));
+    }
+
+    /** 新事务写回付款结果：PAID 写供应商订单并记 PAID，PENDING 稍后再查，余额不足转 AWAITING_FUNDS 并开异常。 */
+    private boolean applyPayOutcome(PoRow po, PaymentOutcome outcome, Money payable) {
         return tx.execute(s -> {
             writer.recordCall(po, "PAY", outcome.result().name(), null);
             Instant t = clock.instant();
@@ -565,6 +600,14 @@ public class PurchaseOrderSubmitter {
 
     // ---------------------------------------------------------------- 错误
 
+    /**
+     * 供应商调用抛 SpiException 时按错误类型写回采购单：事务内先比版本，已被改过就放弃，否则记调用日志。
+     * 结果未知：提交且未付款时，声明 ORDER_LOOKUP_BY_EXTERNAL_REF 的转 LOOKUP_REQUIRED 反查，不能反查的转人工（UNKNOWN_OUTCOME 异常）；
+     * 付款或付款后续传的退避重试。
+     * 可重试、限流、额度用完退避（30 秒 × 2^attempt，上限配置 supply.po.retry-max-backoff，限流优先用 retryAfter）；鉴权失败记连接 ERROR、
+     * 开 CONNECTION_AUTH 异常并退避；账号冻结记 FROZEN、开 ACCOUNT_SUSPENDED 异常，提交中或待付款的按拒单处理。
+     * 业务拒绝：提交中的按拒单，其余停住并开 PAYMENT_FAILED 异常；INVALID_REQUEST、UNSUPPORTED 等转人工（INVALID_REQUEST 异常）。
+     */
     private boolean onError(PoRow po, String op, SpiException e) {
         Instant now = clock.instant();
         String kind = e.kind().name();
@@ -578,67 +621,19 @@ public class PurchaseOrderSubmitter {
             PurchaseOrderStatus status = PurchaseOrderStatus.valueOf(po.status());
             switch (e.kind()) {
                 case UNKNOWN_OUTCOME -> {
-                    if (!"SUBMIT".equals(op) || paid(po.status(), po.lastAction())) {
-                        // 付款后的续传结果未知：退避重试（backoff 不改 last_action）。反查分支只在 SUBMITTING 下处理，
-                        // 这里写成 LOOKUP_REQUIRED 会丢掉“已付”标记
-                        return backoff(po, op, e);
-                    }
-                    if (calls.declares(
-                            po.providerCode(), po.connectionId(), SupplierCapability.ORDER_LOOKUP_BY_EXTERNAL_REF)) {
-                        return move(po, status, schedule(now, LOOKUP_REQUIRED).withError(kind));
-                    }
-                    needsAction(
-                            po,
-                            SupplyExceptions.UNKNOWN_OUTCOME,
-                            kind,
-                            "result unknown and supplier cannot be queried");
-                    return false;
+                    return onUnknownOutcome(po, op, e, status, kind, now);
                 }
                 case RETRYABLE, RATE_LIMITED, QUOTA_EXHAUSTED -> {
                     return backoff(po, op, e);
                 }
                 case AUTH_FAILED -> {
-                    suppliers.updateHealth(po.connectionId(), "ERROR", kind + ": " + e.getMessage(), now);
-                    exceptions.open(
-                            po.supplierId(),
-                            SupplyExceptions.CONNECTION_AUTH,
-                            SupplyExceptions.REF_CONNECTION,
-                            po.connectionId(),
-                            kind,
-                            "authentication failed");
-                    return backoff(po, op, e);
+                    return onAuthFailed(po, op, e, kind, now);
                 }
                 case ACCOUNT_SUSPENDED -> {
-                    suppliers.updateHealth(po.connectionId(), "FROZEN", kind + ": " + e.getMessage(), now);
-                    exceptions.open(
-                            po.supplierId(),
-                            SupplyExceptions.ACCOUNT_SUSPENDED,
-                            SupplyExceptions.REF_CONNECTION,
-                            po.connectionId(),
-                            kind,
-                            "supplier account suspended");
-                    if (status == PurchaseOrderStatus.SUBMITTING || status == PurchaseOrderStatus.AWAITING_PAYMENT) {
-                        writer.rejected(po, "ACCOUNT_SUSPENDED", e.getMessage(), null, true);
-                    } else {
-                        move(po, status, stop(op, kind));
-                    }
-                    return false;
+                    return onAccountSuspended(po, op, e, status, kind, now);
                 }
                 case BUSINESS_REJECTED -> {
-                    String reason = e.reasonCode().orElse("OTHER");
-                    if (status == PurchaseOrderStatus.SUBMITTING) {
-                        writer.rejected(po, reason, e.getMessage(), null, false);
-                    } else {
-                        move(po, status, stop(op, kind));
-                        exceptions.open(
-                                po.supplierId(),
-                                SupplyExceptions.PAYMENT_FAILED,
-                                SupplyExceptions.REF_PO,
-                                po.poNo(),
-                                reason,
-                                e.getMessage());
-                    }
-                    return false;
+                    return onBusinessRejected(po, op, e, status, kind);
                 }
                 default -> {
                     // INVALID_REQUEST、UNSUPPORTED：不重试，人工
@@ -647,6 +642,71 @@ public class PurchaseOrderSubmitter {
                 }
             }
         });
+    }
+
+    /** 结果未知：付款或付款后续传的退避重试；提交且未付款时能反查的转 LOOKUP_REQUIRED，不能反查的转人工。 */
+    private boolean onUnknownOutcome(
+            PoRow po, String op, SpiException e, PurchaseOrderStatus status, String kind, Instant now) {
+        if (!"SUBMIT".equals(op) || paid(po.status(), po.lastAction())) {
+            // 付款后的续传结果未知：退避重试（backoff 不改 last_action）。反查分支只在 SUBMITTING 下处理，
+            // 这里写成 LOOKUP_REQUIRED 会丢掉“已付”标记
+            return backoff(po, op, e);
+        }
+        if (calls.declares(po.providerCode(), po.connectionId(), SupplierCapability.ORDER_LOOKUP_BY_EXTERNAL_REF)) {
+            return move(po, status, schedule(now, LOOKUP_REQUIRED).withError(kind));
+        }
+        needsAction(po, SupplyExceptions.UNKNOWN_OUTCOME, kind, "result unknown and supplier cannot be queried");
+        return false;
+    }
+
+    /** 鉴权失败：连接健康记 ERROR、开 CONNECTION_AUTH 异常并退避。 */
+    private boolean onAuthFailed(PoRow po, String op, SpiException e, String kind, Instant now) {
+        suppliers.updateHealth(po.connectionId(), "ERROR", kind + ": " + e.getMessage(), now);
+        exceptions.open(
+                po.supplierId(),
+                SupplyExceptions.CONNECTION_AUTH,
+                SupplyExceptions.REF_CONNECTION,
+                po.connectionId(),
+                kind,
+                "authentication failed");
+        return backoff(po, op, e);
+    }
+
+    /** 账号冻结：连接健康记 FROZEN、开 ACCOUNT_SUSPENDED 异常；提交中或待付款的按拒单处理，其余停住。 */
+    private boolean onAccountSuspended(
+            PoRow po, String op, SpiException e, PurchaseOrderStatus status, String kind, Instant now) {
+        suppliers.updateHealth(po.connectionId(), "FROZEN", kind + ": " + e.getMessage(), now);
+        exceptions.open(
+                po.supplierId(),
+                SupplyExceptions.ACCOUNT_SUSPENDED,
+                SupplyExceptions.REF_CONNECTION,
+                po.connectionId(),
+                kind,
+                "supplier account suspended");
+        if (status == PurchaseOrderStatus.SUBMITTING || status == PurchaseOrderStatus.AWAITING_PAYMENT) {
+            writer.rejected(po, "ACCOUNT_SUSPENDED", e.getMessage(), null, true);
+        } else {
+            move(po, status, stop(op, kind));
+        }
+        return false;
+    }
+
+    /** 业务拒绝：提交中的按拒单，其余停住并开 PAYMENT_FAILED 异常。 */
+    private boolean onBusinessRejected(PoRow po, String op, SpiException e, PurchaseOrderStatus status, String kind) {
+        String reason = e.reasonCode().orElse("OTHER");
+        if (status == PurchaseOrderStatus.SUBMITTING) {
+            writer.rejected(po, reason, e.getMessage(), null, false);
+        } else {
+            move(po, status, stop(op, kind));
+            exceptions.open(
+                    po.supplierId(),
+                    SupplyExceptions.PAYMENT_FAILED,
+                    SupplyExceptions.REF_PO,
+                    po.poNo(),
+                    reason,
+                    e.getMessage());
+        }
+        return false;
     }
 
     private void needsAction(PoRow po, String type, String reason, String detail) {

@@ -131,6 +131,10 @@ class ListingAdminService implements ListingProtocolAdminApi {
                 r.reviewDeadlineAt == null ? null : r.reviewDeadlineAt.toInstant(ZoneOffset.UTC));
     }
 
+    /**
+     * 审核驳回发品提交（须在审核中）：驳回意见至少一条，且每条都定位到字段、问题码已知；意见一律按 ERROR 与已有问题合并保存，提交记为 REJECTED，
+     * 同步驳回对应的产品提交（备注最长 500 字），并发 ListingSubmissionRejected。
+     */
     @Override
     @Transactional
     public SubmissionView reject(String submissionNo, long reviewerId, List<Issue> issues) {

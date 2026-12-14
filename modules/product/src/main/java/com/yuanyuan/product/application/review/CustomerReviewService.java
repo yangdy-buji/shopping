@@ -89,6 +89,11 @@ class CustomerReviewService implements CustomerReviewApi {
 
     // ---------------------------------------------------------------- 提交 / 更新
 
+    /**
+     * 买家提交或修改主评价（同一买家同一款式只有一条，按资格行校验可评）：星级与正文校验，昵称打码。没有就新建；已有且内容、星级、图片都没变的
+     * 直接返回原状态；否则把旧内容记入修订历史并整条改回待审（按 version 条件更新）。同步图片后走自动审核与发布，资格记为已评，
+     * 按发布状态变化通知汇总与搜索（已发布的改后仍发布也会通知）。
+     */
     @Override
     @Transactional
     public SubmitResult submit(SubmitReviewCommand cmd) {
@@ -108,31 +113,7 @@ class CustomerReviewService implements CustomerReviewApi {
         boolean updated;
         boolean wasPublished;
         if (existing.isEmpty()) {
-            long id = core.s.nextId();
-            saved = new ReviewRow(
-                    id,
-                    null,
-                    0,
-                    e.itemId(),
-                    e.userId(),
-                    e.sellerId(),
-                    e.productId(),
-                    e.offerId(),
-                    e.offerSnapshot(),
-                    cmd.rating(),
-                    content,
-                    keys.isEmpty() ? 0 : 1,
-                    e.familyId(),
-                    e.incentiveSource() == null ? 0 : 1,
-                    AuthorRelation.BUYER.name(),
-                    name,
-                    ReviewCore.PENDING,
-                    null,
-                    0,
-                    0,
-                    now,
-                    null,
-                    now);
+            saved = newReview(cmd, e, content, keys, name, now);
             core.store.insertReview(saved);
             updated = false;
             wasPublished = false;
@@ -146,30 +127,7 @@ class CustomerReviewService implements CustomerReviewApi {
                         core.s.nextId(), old.id(), old.rating(), old.content(), old.itemId(), now);
             }
             wasPublished = ReviewCore.PUBLISHED.equals(old.status());
-            saved = new ReviewRow(
-                    old.id(),
-                    null,
-                    0,
-                    e.itemId(),
-                    old.userId(),
-                    old.sellerId(),
-                    e.productId(),
-                    e.offerId(),
-                    e.offerSnapshot(),
-                    cmd.rating(),
-                    content,
-                    keys.isEmpty() ? 0 : 1,
-                    old.familyId(),
-                    e.incentiveSource() == null ? 0 : 1,
-                    old.authorRelation(),
-                    name,
-                    ReviewCore.PENDING,
-                    null,
-                    old.helpfulCount(),
-                    old.version(),
-                    old.createdAt(),
-                    null,
-                    now);
+            saved = revisedReview(old, e, cmd, content, keys, name, now);
             if (core.store.updateContent(saved, old.version()) == 0) {
                 throw new BizException(CustomerReviewError.REVIEW_STATE_CONFLICT);
             }
@@ -184,6 +142,80 @@ class CustomerReviewService implements CustomerReviewApi {
         return new SubmitResult(done.id(), ReviewStatus.valueOf(done.status()), updated);
     }
 
+    /** 新建主评价行（待审核，取新 id）。 */
+    private ReviewRow newReview(
+            SubmitReviewCommand cmd,
+            EligibilityRow e,
+            String content,
+            List<String> keys,
+            String name,
+            LocalDateTime now) {
+        long id = core.s.nextId();
+        return new ReviewRow(
+                id,
+                null,
+                0,
+                e.itemId(),
+                e.userId(),
+                e.sellerId(),
+                e.productId(),
+                e.offerId(),
+                e.offerSnapshot(),
+                cmd.rating(),
+                content,
+                keys.isEmpty() ? 0 : 1,
+                e.familyId(),
+                e.incentiveSource() == null ? 0 : 1,
+                AuthorRelation.BUYER.name(),
+                name,
+                ReviewCore.PENDING,
+                null,
+                0,
+                0,
+                now,
+                null,
+                now);
+    }
+
+    /** 用新内容改写已有主评价行（整条改回待审核，保留 id、作者关系、有用数、version 与创建时间）。 */
+    private static ReviewRow revisedReview(
+            ReviewRow old,
+            EligibilityRow e,
+            SubmitReviewCommand cmd,
+            String content,
+            List<String> keys,
+            String name,
+            LocalDateTime now) {
+        return new ReviewRow(
+                old.id(),
+                null,
+                0,
+                e.itemId(),
+                old.userId(),
+                old.sellerId(),
+                e.productId(),
+                e.offerId(),
+                e.offerSnapshot(),
+                cmd.rating(),
+                content,
+                keys.isEmpty() ? 0 : 1,
+                old.familyId(),
+                e.incentiveSource() == null ? 0 : 1,
+                old.authorRelation(),
+                name,
+                ReviewCore.PENDING,
+                null,
+                old.helpfulCount(),
+                old.version(),
+                old.createdAt(),
+                null,
+                now);
+    }
+
+    /**
+     * 买家追评（每条主评价一次；主评价须存在且未删除、未被拒）：已有未删除的追评时拒绝，删过的追评覆盖重写。追评没有星级，沿用主评价的
+     * 作者与激励标记，进待审后走自动审核与发布；本行与主评价的订单行资格都记为已追评。
+     */
     @Override
     @Transactional
     public SubmitResult followUp(FollowUpCommand cmd) {
@@ -204,57 +236,11 @@ class CustomerReviewService implements CustomerReviewApi {
         LocalDateTime now = core.now();
         ReviewRow saved;
         if (existing.isEmpty()) {
-            saved = new ReviewRow(
-                    core.s.nextId(),
-                    main.id(),
-                    1,
-                    e.itemId(),
-                    main.userId(),
-                    main.sellerId(),
-                    e.productId(),
-                    e.offerId(),
-                    e.offerSnapshot(),
-                    null,
-                    content,
-                    keys.isEmpty() ? 0 : 1,
-                    main.familyId(),
-                    main.incentivized(),
-                    main.authorRelation(),
-                    main.authorName(),
-                    ReviewCore.PENDING,
-                    null,
-                    0,
-                    0,
-                    now,
-                    null,
-                    now);
+            saved = newFollowUp(main, e, content, keys, now);
             core.store.insertReview(saved);
         } else {
             ReviewRow old = existing.get();
-            saved = new ReviewRow(
-                    old.id(),
-                    main.id(),
-                    1,
-                    e.itemId(),
-                    old.userId(),
-                    old.sellerId(),
-                    e.productId(),
-                    e.offerId(),
-                    e.offerSnapshot(),
-                    null,
-                    content,
-                    keys.isEmpty() ? 0 : 1,
-                    old.familyId(),
-                    main.incentivized(),
-                    main.authorRelation(),
-                    main.authorName(),
-                    ReviewCore.PENDING,
-                    null,
-                    0,
-                    old.version(),
-                    old.createdAt(),
-                    null,
-                    now);
+            saved = rewrittenFollowUp(old, main, e, content, keys, now);
             if (core.store.updateContent(saved, old.version()) == 0) {
                 throw new BizException(CustomerReviewError.REVIEW_STATE_CONFLICT);
             }
@@ -267,6 +253,64 @@ class CustomerReviewService implements CustomerReviewApi {
         }
         core.afterChange(done, false, ReviewCore.PUBLISHED.equals(done.status()), null);
         return new SubmitResult(done.id(), ReviewStatus.valueOf(done.status()), false);
+    }
+
+    /** 新建追评行（seq = 1，没有星级，沿用主评价的作者与激励标记，待审核，取新 id）。 */
+    private ReviewRow newFollowUp(
+            ReviewRow main, EligibilityRow e, String content, List<String> keys, LocalDateTime now) {
+        return new ReviewRow(
+                core.s.nextId(),
+                main.id(),
+                1,
+                e.itemId(),
+                main.userId(),
+                main.sellerId(),
+                e.productId(),
+                e.offerId(),
+                e.offerSnapshot(),
+                null,
+                content,
+                keys.isEmpty() ? 0 : 1,
+                main.familyId(),
+                main.incentivized(),
+                main.authorRelation(),
+                main.authorName(),
+                ReviewCore.PENDING,
+                null,
+                0,
+                0,
+                now,
+                null,
+                now);
+    }
+
+    /** 覆盖重写删过的追评行（保留 id、version 与创建时间，待审核）。 */
+    private static ReviewRow rewrittenFollowUp(
+            ReviewRow old, ReviewRow main, EligibilityRow e, String content, List<String> keys, LocalDateTime now) {
+        return new ReviewRow(
+                old.id(),
+                main.id(),
+                1,
+                e.itemId(),
+                old.userId(),
+                old.sellerId(),
+                e.productId(),
+                e.offerId(),
+                e.offerSnapshot(),
+                null,
+                content,
+                keys.isEmpty() ? 0 : 1,
+                old.familyId(),
+                main.incentivized(),
+                main.authorRelation(),
+                main.authorName(),
+                ReviewCore.PENDING,
+                null,
+                0,
+                old.version(),
+                old.createdAt(),
+                null,
+                now);
     }
 
     /** 自动审核：通过即发布，可疑留在 PENDING 进人工队列。 */

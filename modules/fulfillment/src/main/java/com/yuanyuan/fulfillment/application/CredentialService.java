@@ -53,6 +53,10 @@ class CredentialService {
 
     // ================================================================ 凭证池（商家）
 
+    /**
+     * 导入一批数字凭证（按卖家与批次号幂等，重放返回原批次的统计）：每批 1–MAX_BATCH 条；空的或过长的计为拒绝，按 offer 维度的 HMAC 指纹去重
+     * （批内重复与库里已有的都计为重复），其余加密后入池为可用。记批次统计并返回导入、重复、拒绝数与该 offer 当前可用数。
+     */
     @Transactional
     ImportResult importCredentials(ImportCredentialsCommand cmd) {
         if (cmd.batchNo() == null || cmd.batchNo().isBlank() || cmd.batchNo().length() > 64) {

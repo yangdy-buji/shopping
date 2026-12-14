@@ -33,6 +33,10 @@ final class PromotionRules {
         return new BizException(PromotionError.PROMO_RULE_INVALID, message, Map.of("field", field));
     }
 
+    /**
+     * 校验活动：类型与名称必填，满赠暂不开放、互斥只用于满赠，结束时间须晚于开始。满减 1–5 档，每档门槛大于优惠、门槛不重复且门槛越高优惠越大；
+     * 包邮门槛不为负。平台承担的活动必须设正的预算（PROMO_BUDGET_REQUIRED）。
+     */
     static void validatePromotion(PromotionUpsertCommand cmd) {
         if (cmd.sellerId() == null || cmd.type() == null) {
             throw invalid("type", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "promotionTypeRequired"));
@@ -94,6 +98,10 @@ final class PromotionRules {
         }
     }
 
+    /**
+     * 校验券模板：类型与名称必填，营销券必须选发放方式；满减券面额为正且有门槛时门槛须大于面额，折扣券折扣在 (0, 100) 之间且封顶为正，
+     * 运费券封顶为正；门槛不为负；有效期（固定区间或领取后 1–3650 天）与总量合法。平台承担的营销券必须设正的预算（PROMO_BUDGET_REQUIRED）。
+     */
     static void validateTemplate(CouponTemplateUpsertCommand cmd) {
         if (cmd.sellerId() == null || cmd.type() == null) {
             throw invalid("type", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "couponTypeRequired"));

@@ -192,13 +192,7 @@ final class OrderRows {
         o.parentOrderNo = parentOrderNo;
         o.userId = s.userId();
         o.sellerId = g.sellerId();
-        OfferSnapshotView first = g.lineKeys().stream()
-                .map(k -> ctx.line(k)
-                        .map(pl -> ctx.facts().offers.get(pl.offerId()))
-                        .orElse(null))
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
+        OfferSnapshotView first = firstOffer(ctx, g);
         // 店铺取分组内第一个有快照的行；一期自营一个卖家一个店铺
         o.shopId = first == null ? g.sellerId() : first.shopId();
         o.orderType = "NORMAL";
@@ -207,6 +201,34 @@ final class OrderRows {
         o.splitKey = g.groupKey();
         o.warehouseId = g.warehouseId();
         o.deliveryBy = g.deliveryBy();
+        fillFlow(o, ctx, g, nowDb);
+        fillAmounts(o, ctx, g, gr);
+        o.receiverSnapshot = receiver == null ? null : TradeJson.write(receiver);
+        o.addressVersion = 1;
+        o.aftersaleStatus = "NONE";
+        o.refundStatus = "NONE";
+        fillPromise(o, ctx, g);
+        Map<String, String> groupAttrs = s.input().groupAttrs().get(g.groupKey());
+        o.extAttrs = groupAttrs == null || groupAttrs.isEmpty() ? null : TradeJson.write(groupAttrs);
+        o.createdAt = nowDb;
+        o.updatedAt = nowDb;
+        o.version = 0;
+        return o;
+    }
+
+    /** 分组内第一个有 offer 快照的行的快照（没有时为 null）。 */
+    private static OfferSnapshotView firstOffer(TradePriceContext ctx, SplitGroup g) {
+        return g.lineKeys().stream()
+                .map(k -> ctx.line(k)
+                        .map(pl -> ctx.facts().offers.get(pl.offerId()))
+                        .orElse(null))
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** 子单的配送模式、配送方式、状态与内置流程、阶段。 */
+    private static void fillFlow(TradeOrderRow o, TradePriceContext ctx, SplitGroup g, LocalDateTime nowDb) {
         // 一期实物一律快递（送装一体 PROVIDER_DELIVERY 未上线，SHIP_MODE 拆单维度恒不区分，变更 #81）
         boolean provider = g.lineKeys().stream().anyMatch(ctx.facts().providerDelivery::containsKey);
         o.shipMode =
@@ -222,6 +244,10 @@ final class OrderRows {
         o.flowVersion = BuiltinFlow.FLOW_VERSION;
         o.stage = BuiltinFlow.stageOf(OrderStatus.WAIT_PAY);
         o.stageEnteredAt = nowDb;
+    }
+
+    /** 子单金额取分组计价结果（没有时为 0），以及估算税标记与运费的价内税额、税率。 */
+    private static void fillAmounts(TradeOrderRow o, TradePriceContext ctx, SplitGroup g, PriceResult.GroupResult gr) {
         o.currency = SiteContext.currencyCode();
         Money zero = Money.zero(SiteContext.currency());
         o.itemAmount = (gr == null ? zero : gr.itemAmount()).amount();
@@ -245,10 +271,10 @@ final class OrderRows {
                     o.includedFreightTax = gt.includedFreight().tax().amount();
                     o.freightTaxRate = gt.includedFreight().rate();
                 });
-        o.receiverSnapshot = receiver == null ? null : TradeJson.write(receiver);
-        o.addressVersion = 1;
-        o.aftersaleStatus = "NONE";
-        o.refundStatus = "NONE";
+    }
+
+    /** 冻结承诺送达区间与承诺发货时间（取 SPLIT 步骤的预计送达）。 */
+    private static void fillPromise(TradeOrderRow o, TradePriceContext ctx, SplitGroup g) {
         // 承诺送达区间与承诺发货时间在下单时冻结（FTC 邮购规则按承诺发货时间考核；04-库存“仓库对其他领域的影响”合规行）
         TradePricingFacts.Estimate est = ctx.facts().estimates.get(g.groupKey());
         if (est != null) {
@@ -258,12 +284,6 @@ final class OrderRows {
                 o.promisedShipBy = OrderSnapshotFactory.promisedShipBy(est.shipBy());
             }
         }
-        Map<String, String> groupAttrs = s.input().groupAttrs().get(g.groupKey());
-        o.extAttrs = groupAttrs == null || groupAttrs.isEmpty() ? null : TradeJson.write(groupAttrs);
-        o.createdAt = nowDb;
-        o.updatedAt = nowDb;
-        o.version = 0;
-        return o;
     }
 
     /** 订单行：单价与金额取计价行结果，商品 / offer / 售后政策快照在下单时冻结。 */

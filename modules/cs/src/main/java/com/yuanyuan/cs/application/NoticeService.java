@@ -101,10 +101,49 @@ class NoticeService implements ReportNoticeApi {
 
     // ---------------------------------------------------------------- 受理
 
+    /**
+     * 提交举报或侵权通知（按提交人与 requestId 幂等，重放返回原工单）：校验类型、商品数上限与各字段长度，按类型检查法定要素（缺的报
+     * cs.noticeElementMissing 并列出全部缺项）。侵权通知建 IP_NOTICE 工单（P2，提交人为权利人），其余建 REPORT 工单（违禁品 P2，其余 P3）。
+     *
+     * 新建时记通知详情与联系人（邮箱等只存联系人表），侵权通知加法务保全；非登录买家提交且留了邮箱的发受理回执。
+     */
     @Override
     @Transactional
     public ReportResult submit(SubmitReportCommand cmd) {
         String requestId = CsSupport.require(cmd.requestId(), "requestId", 64);
+        Form f = parseForm(cmd);
+        requireElements(f, cmd);
+        String email = f.email();
+        boolean ip = f.ip();
+        boolean buyer = f.buyer();
+        String emailHash = email == null ? null : Hashes.emailHash(email);
+        RequesterType requester = ip ? RequesterType.RIGHTS_HOLDER : buyer ? RequesterType.BUYER : RequesterType.GUEST;
+        long requesterId = requester == RequesterType.BUYER ? cmd.buyerId() : 0;
+        String subjectKey = buyer ? "B" + cmd.buyerId() : emailHash;
+        CaseService.Opened o = openCase(f, requestId, requester, requesterId, subjectKey);
+        if (o.created()) {
+            recordNotice(o, f, cmd, emailHash, requester);
+        }
+        return new ReportResult(o.row().caseNo, o.row().type, o.created());
+    }
+
+    /** 已规整的提交内容。 */
+    private record Form(
+            String kind,
+            boolean ip,
+            List<Long> offerIds,
+            List<String> urls,
+            String description,
+            String work,
+            String name,
+            String email,
+            String phone,
+            String address,
+            String signature,
+            boolean buyer) {}
+
+    /** 校验类型、商品数上限与各字段长度，规整提交内容。 */
+    private Form parseForm(SubmitReportCommand cmd) {
         String kind = CsSupport.require(cmd.kind(), "kind", 16).toUpperCase(Locale.ROOT);
         if (!NoticeRules.KINDS.contains(kind)) {
             throw CsSupport.invalid(
@@ -128,6 +167,22 @@ class NoticeService implements ReportNoticeApi {
         String address = CsSupport.optional(cmd.address(), "address", 300);
         String signature = CsSupport.optional(cmd.signature(), "signature", 128);
         boolean buyer = cmd.buyerId() > 0;
+        return new Form(kind, ip, offerIds, urls, description, work, name, email, phone, address, signature, buyer);
+    }
+
+    /** 按类型检查法定要素，缺的报 cs.noticeElementMissing 并列出全部缺项。 */
+    private static void requireElements(Form f, SubmitReportCommand cmd) {
+        String kind = f.kind();
+        List<Long> offerIds = f.offerIds();
+        List<String> urls = f.urls();
+        String description = f.description();
+        String work = f.work();
+        String name = f.name();
+        String email = f.email();
+        String phone = f.phone();
+        String address = f.address();
+        String signature = f.signature();
+        boolean buyer = f.buyer();
         List<String> missing = NoticeRules.missing(
                 new NoticeRules.Submission(
                         kind,
@@ -150,11 +205,18 @@ class NoticeService implements ReportNoticeApi {
                             CommonError.COMMON_INVALID_ARGUMENT, "cs.noticeElementMissing", missing.getFirst()),
                     Map.of("field", missing.getFirst(), "missing", missing));
         }
-        String emailHash = email == null ? null : Hashes.emailHash(email);
-        RequesterType requester = ip ? RequesterType.RIGHTS_HOLDER : buyer ? RequesterType.BUYER : RequesterType.GUEST;
-        long requesterId = requester == RequesterType.BUYER ? cmd.buyerId() : 0;
-        String subjectKey = buyer ? "B" + cmd.buyerId() : emailHash;
-        CaseService.Opened o = cases.open(new CaseService.OpenSpec(
+    }
+
+    /** 建 IP_NOTICE 或 REPORT 工单（按提交人与 requestId 幂等）。 */
+    private CaseService.Opened openCase(
+            Form f, String requestId, RequesterType requester, long requesterId, String subjectKey) {
+        String kind = f.kind();
+        boolean ip = f.ip();
+        List<Long> offerIds = f.offerIds();
+        List<String> urls = f.urls();
+        String description = f.description();
+        String work = f.work();
+        return cases.open(new CaseService.OpenSpec(
                 "RPT:" + Hashes.sha256Hex(subjectKey + ":" + requestId).substring(0, 56),
                 ip ? CaseType.IP_NOTICE : CaseType.REPORT,
                 kind,
@@ -173,34 +235,47 @@ class NoticeService implements ReportNoticeApi {
                 ip ? work : description,
                 CaseVisibility.ALL,
                 offerIds.isEmpty() ? 0L : offerIds.getFirst()));
-        if (o.created()) {
-            Instant now = cases.now();
-            NoticeRow n = new NoticeRow();
-            n.caseNo = o.row().caseNo;
-            n.kind = kind;
-            n.offerIds = JSON.writeValueAsString(offerIds);
-            n.description = description;
-            n.workDescription = work;
-            n.infringingUrls = urls.isEmpty() ? null : JSON.writeValueAsString(urls);
-            n.goodFaithStatement = cmd.goodFaithStatement() ? 1 : 0;
-            n.accuracyStatement = cmd.accuracyStatement() ? 1 : 0;
-            n.signature = signature;
-            n.completeness = "COMPLETE"; // 要素已在上面校验；实质性判定由 reviewNotice 完成
-            n.stage = NoticeStage.RECEIVED.name();
-            n.createdAt = ldt(now);
-            n.updatedAt = n.createdAt;
-            notices.insertIgnore(n);
-            if (email != null) {
-                contacts.save(n.caseNo, emailHash, email, name, ip ? phone : null, ip ? address : null);
-            }
-            if (ip) {
-                cases.legalHold(o.row(), true, "IP_NOTICE", "SYSTEM", 0, now);
-            }
-            if (requester != RequesterType.BUYER && email != null) {
-                send(n.caseNo, "CS_NOTICE_RECEIVED", email, Map.of("reviewWithin", ip ? "2 business days" : "2 days"));
-            }
+    }
+
+    /** 新建工单时记通知详情与联系人，侵权通知加法务保全，非登录买家留了邮箱的发受理回执。 */
+    private void recordNotice(
+            CaseService.Opened o, Form f, SubmitReportCommand cmd, String emailHash, RequesterType requester) {
+        String kind = f.kind();
+        boolean ip = f.ip();
+        List<Long> offerIds = f.offerIds();
+        List<String> urls = f.urls();
+        String description = f.description();
+        String work = f.work();
+        String name = f.name();
+        String email = f.email();
+        String phone = f.phone();
+        String address = f.address();
+        String signature = f.signature();
+        Instant now = cases.now();
+        NoticeRow n = new NoticeRow();
+        n.caseNo = o.row().caseNo;
+        n.kind = kind;
+        n.offerIds = JSON.writeValueAsString(offerIds);
+        n.description = description;
+        n.workDescription = work;
+        n.infringingUrls = urls.isEmpty() ? null : JSON.writeValueAsString(urls);
+        n.goodFaithStatement = cmd.goodFaithStatement() ? 1 : 0;
+        n.accuracyStatement = cmd.accuracyStatement() ? 1 : 0;
+        n.signature = signature;
+        n.completeness = "COMPLETE"; // 要素已在上面校验；实质性判定由 reviewNotice 完成
+        n.stage = NoticeStage.RECEIVED.name();
+        n.createdAt = ldt(now);
+        n.updatedAt = n.createdAt;
+        notices.insertIgnore(n);
+        if (email != null) {
+            contacts.save(n.caseNo, emailHash, email, name, ip ? phone : null, ip ? address : null);
         }
-        return new ReportResult(o.row().caseNo, o.row().type, o.created());
+        if (ip) {
+            cases.legalHold(o.row(), true, "IP_NOTICE", "SYSTEM", 0, now);
+        }
+        if (requester != RequesterType.BUYER && email != null) {
+            send(n.caseNo, "CS_NOTICE_RECEIVED", email, Map.of("reviewWithin", ip ? "2 business days" : "2 days"));
+        }
     }
 
     /** 涉及商品数：链接通常指向同一批商品，取两者较大者，不相加（1 个商品 + 它的链接算 1 个，变更 iteration-5 #770）。 */
@@ -348,6 +423,11 @@ class NoticeService implements ReportNoticeApi {
         notifyRequester(c, "CS_NOTICE_TAKEN_DOWN", Map.of("takenDownOn", DATE.format(now)));
     }
 
+    /**
+     * 登记反通知（坐席代录，须在允许反通知的阶段）：校验法定要素（缺的报 cs.noticeElementMissing 并列出全部缺项），通知进入等待期，
+     * 恢复日 = 现在加若干工作日（运行参数 cs.counter-notice.wait-business-days，限定在允许范围内）。反通知内容存通知行，联系方式加密另存；时间线写一条
+     * 双方可见的说明并通知原通知人。
+     */
     void counterNotice(String caseNo, CounterNoticeInput in, long operatorId) {
         CaseRow c = cases.require(caseNo);
         NoticeRow n = require(c);

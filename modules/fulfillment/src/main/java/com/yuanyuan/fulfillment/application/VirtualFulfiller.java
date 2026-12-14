@@ -110,6 +110,10 @@ class VirtualFulfiller {
         return FulfillmentOrderStatus.FULFILLED.name().equals(fo.status);
     }
 
+    /**
+     * 虚拟履约一次尝试：下单快照里的虚拟配置不合法时直接转人工（不再重试）。服务券按件发券（交付件数为券数，有效期取最早到期的一张），
+     * 数字凭证从凭证池发放（池里不够时记失败等重试）。成功后履约单按 version 条件更新为已履约，发 FulfillmentSucceeded。
+     */
     private void attempt(FulfillmentOrderRow fo, List<FulfillmentItemRow> rows, String phoneHash, Instant now) {
         List<FulfillmentItemRow> goods = rows.stream()
                 .filter(r -> !"SERVICE".equals(r.itemType) && r.quantity.signum() > 0)

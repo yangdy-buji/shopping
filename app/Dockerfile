@@ -10,7 +10,12 @@ ARG MAVEN_MIRROR_URL=
 RUN if [ -n "$MAVEN_MIRROR_URL" ]; then mkdir -p /root/.m2 \
  && printf '<settings><mirrors><mirror><id>build-mirror</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' "$MAVEN_MIRROR_URL" > /root/.m2/settings.xml; fi
 COPY . .
-RUN MVNW_REPOURL=${MAVEN_MIRROR_URL:-} ./mvnw -B -q -DskipTests package \
+# 内部 Maven 仓库 repo.yangdy.com 在 GitHub 托管 runner 上解析不到：CI 构建前把 settings.xml 复制成构建上下文里的
+# .ci-maven-settings.xml（已 gitignore），把 yangdy-releases 镜像到本仓库的 GitHub Packages（docs/runbook/github-packages-maven.md）。
+# 不用 BuildKit secret：本机 nym6 的 Docker 没有 buildx，旧构建器不认 RUN --mount。文件只在构建阶段（本阶段不进最终镜像），
+# 令牌是 CI 作业结束即失效的 GITHUB_TOKEN；没有这个文件时（本机、m6、deploy-dev-local）行为与之前相同
+RUN S=; if [ -s .ci-maven-settings.xml ]; then S="-s .ci-maven-settings.xml"; fi \
+ && MVNW_REPOURL=${MAVEN_MIRROR_URL:-} ./mvnw -B -q $S -DskipTests package \
  && java -Djarmode=tools -jar app/target/shop-app.jar extract --layers --launcher --destination /extracted \
  && bash scripts/collect-plugins.sh /plugins \
  && mkdir -p /pandora/mw.sar \
@@ -19,7 +24,8 @@ RUN MVNW_REPOURL=${MAVEN_MIRROR_URL:-} ./mvnw -B -q -DskipTests package \
 FROM eclipse-temurin:25.0.5.1_2-jre-noble
 ARG OTEL_AGENT_VERSION=2.33.1
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+# 基础镜像发布后 Ubuntu 又出的安全更新（如 glibc CVE）在构建时补上，image-scan 才不会被已有修复版的 HIGH 漏洞拦下
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
  && groupadd --system app && useradd --system --gid app --home /app app \
  && mkdir -p /app/nacos /app/logs && chown app:app /app/nacos /app/logs \
  && mkdir -p /opt/otel \
@@ -49,4 +55,7 @@ ENV SPRING_PROFILES_ACTIVE=web \
     OTEL_LOGS_EXPORTER=none \
     OTEL_INSTRUMENTATION_LOGBACK_APPENDER_ENABLED=false
 # 日志不经 OTel 导出：OTel 的日志采集绕过 logback 编码器的 PII 掩码；日志只写 stdout，由运行环境收集
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -javaagent:/opt/otel/opentelemetry-javaagent.jar org.springframework.boot.loader.launch.JarLauncher"]
+# 启动前清掉上次进程留下的临时目录：插件工作目录 shop-plugins-*、Pandora 的 pandora-shared-*、Tomcat 的 tomcat.* / tomcat-docbase.*
+# 只在正常退出时删除，被强杀或超时（docker stop 超过宽限期、OOM）后会留在容器 /tmp；容器重启不清 /tmp，dev 门禁反复停启时一个容器积到约 4GB。
+# 容器里只有这一个 JVM，启动前没有其他进程在用这些目录
+ENTRYPOINT ["sh", "-c", "rm -rf /tmp/shop-plugins-* /tmp/pandora-shared-* /tmp/tomcat.* /tmp/tomcat-docbase.* 2>/dev/null; exec java $JAVA_OPTS -javaagent:/opt/otel/opentelemetry-javaagent.jar org.springframework.boot.loader.launch.JarLauncher"]

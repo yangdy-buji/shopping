@@ -1,5 +1,6 @@
 package com.yuanyuan.plugin.supplycj;
 
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.supply.InventoryPort;
 import com.yuanyuan.spi.supply.StockLevel;
@@ -23,7 +24,7 @@ final class CjInventoryPort implements InventoryPort {
     @Override
     public List<StockLevel> queryStock(CallContext ctx, List<String> sourceVariantIds) {
         CjHttp.Session s = http.session(ctx);
-        String from = ctx.setting("ship-from").filter(v -> !v.isBlank()).orElse("US");
+        String from = PluginSettings.nonBlank(ctx, "ship-from").orElse("US");
         Instant now = Instant.now(ctx.clock());
         List<StockLevel> out = new ArrayList<>();
         for (String vid : sourceVariantIds) {

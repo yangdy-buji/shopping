@@ -9,6 +9,7 @@
 
 在 m6 上运行（读取同目录的 payment-chain.py，所以须在部署目录执行）：
   ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u -' < scripts/demo/cn-site/aftersale-chain.py
+  其他环境设 SHOP_DEMO_ENV（如 ssh cn-trial 'cd ~/shop-deploy/cn-trial && SHOP_DEMO_ENV=cn-trial python3 -u -' < …）
 凭据、geo_region 样例与演示税率的处理同 payment-chain.py。
 """
 from __future__ import annotations

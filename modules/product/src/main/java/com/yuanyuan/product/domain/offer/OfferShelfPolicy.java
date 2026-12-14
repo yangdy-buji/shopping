@@ -205,6 +205,10 @@ public final class OfferShelfPolicy {
         return out;
     }
 
+    /**
+     * 上架前的配置完整性检查，阻断原因追加到 out：只支持现货、全新、一期开放的履约类型；退货政策必填（可退时天数为正）。实物还要求配送方式完整、
+     * 商家配送填备货天数、商品重量为正、有可用运费模板；服务预约不检查履约配置；服务券与数字凭证要求履约配置存在且按履约同一套规则校验通过。
+     */
     private static void incompleteConfig(Facts f, boolean physical, List<ShelfBlocker> out) {
         if (f.saleMode() != SaleMode.IN_STOCK) {
             out.add(new ShelfBlocker(

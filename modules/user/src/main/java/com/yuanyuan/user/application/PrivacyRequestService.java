@@ -81,6 +81,11 @@ class PrivacyRequestService implements PrivacyRequestApi {
         this.buyerBaseUrl = buyerBaseUrl;
     }
 
+    /**
+     * 提交隐私请求（按 requestId 幂等；同一 requestId 用于别的主体或类型时报 requestIdReused）：须登录的类型未登录时拒绝，未登录时要有效的
+     * 访客 id；期限按受理时间算。退出出售直接记完成并写同意（同一主体已退出过的不再新建）；其余请求已验证，派发各模块任务并发布
+     * PrivacyRequestCreated。有邮箱的登录用户发受理回执。
+     */
     @Override
     @Transactional
     public SubmitResult submit(SubmitPrivacyRequestCommand c) {
@@ -177,6 +182,10 @@ class PrivacyRequestService implements PrivacyRequestApi {
                 .toList();
     }
 
+    /**
+     * 导出本人数据（访问请求已完成且仍在可下载期内，否则报 PRIVACY_EXPORT_UNAVAILABLE）：账号资料、未删除的地址、最近 500 条同意记录、
+     * 最近 200 个会话与本人的隐私请求列表。
+     */
     @Override
     public UserDataExport exportData(long userId, String requestNo) {
         PrivacyRequestRow r = requests.selectOne(new QueryWrapper<PrivacyRequestRow>().eq("request_no", requestNo));
