@@ -212,75 +212,16 @@ class PrivacyExportAssembler {
         List<ExportMessage> messages = notifications.exportInbox("BUYER", userId).stream()
                 .map(m -> new ExportMessage(m.title(), m.body(), m.createdAt(), m.read()))
                 .toList();
-        List<ExportCase> caseItems = new ArrayList<>();
-        for (int p = 1; p <= MAX_PAGES; p++) {
-            PageResult<CaseSummaryView> page =
-                    cases.listMyCases(userId, new BuyerCaseApi.CaseListQuery(null, null, new PageQuery(p, PAGE_SIZE)));
-            page.items().forEach(c -> caseItems.add(exportCase(cases, userId, c)));
-            if ((long) p * PAGE_SIZE >= page.total() || (p == MAX_PAGES && truncated("cases", page.total()))) {
-                break;
-            }
-        }
-        List<ExportOrder> orderItems = new ArrayList<>();
-        for (int p = 1; p <= MAX_PAGES; p++) {
-            PageResult<BuyerOrderApi.OrderCardView> page =
-                    orders.list(userId, BuyerOrderTab.ALL, new PageQuery(p, PAGE_SIZE));
-            page.items()
-                    .forEach(o -> orderItems.add(new ExportOrder(
-                            o.orderNo(),
-                            o.parentOrderNo(),
-                            o.status().name(),
-                            money(o.payAmount()),
-                            o.createdAt(),
-                            o.lines() == null
-                                    ? List.of()
-                                    : o.lines().stream().map(l -> l.title()).toList())));
-            if ((long) p * PAGE_SIZE >= page.total() || (p == MAX_PAGES && truncated("orders", page.total()))) {
-                break;
-            }
-        }
-        List<ExportReturn> returnItems = new ArrayList<>();
-        for (int p = 1; p <= MAX_PAGES; p++) {
-            PageResult<AftersaleSummaryView> page = aftersales.list(
-                    userId,
-                    new AftersaleListQuery(null, null, null, null, null, null, null, new PageQuery(p, PAGE_SIZE)));
-            page.items()
-                    .forEach(a -> returnItems.add(new ExportReturn(
-                            a.aftersaleNo(),
-                            a.orderNo(),
-                            a.type().name(),
-                            a.status().name(),
-                            money(a.refundTotal()),
-                            a.createdAt())));
-            if ((long) p * PAGE_SIZE >= page.total() || (p == MAX_PAGES && truncated("returns", page.total()))) {
-                break;
-            }
-        }
+        List<ExportCase> caseItems = exportCases(userId);
+        List<ExportOrder> orderItems = exportOrders(userId);
+        List<ExportReturn> returnItems = exportReturns(userId);
         List<ExportPaymentMethod> methods = savedMethods.listSavedMethods(userId).stream()
                 .map(m -> new ExportPaymentMethod(
                         m.method() == null ? null : m.method().name(), m.brand(), m.last4(), m.expMonth(), m.expYear()))
                 .toList();
-        List<ExportReview> reviewItems = reviews.exportForPrivacy(userId).stream()
-                .map(r -> new ExportReview(
-                        String.valueOf(r.reviewId()),
-                        r.seq() == 1,
-                        r.title(),
-                        r.rating(),
-                        r.content(),
-                        r.status().name(),
-                        r.createdAt(),
-                        r.publishedAt()))
-                .toList();
+        List<ExportReview> reviewItems = exportReviews(userId);
         BuyerAssetApi.AssetExport saved = assets.exportAssets(userId);
-        Map<Long, String> titles = new HashMap<>();
-        products.batchGetCards(Stream.of(
-                                saved.favorites().stream().map(BuyerAssetApi.FavoriteView::productId),
-                                saved.views().stream().map(BuyerAssetApi.ViewedProduct::productId),
-                                saved.stockAlerts().stream().map(BuyerAssetApi.StockAlertView::productId))
-                        .flatMap(s -> s)
-                        .distinct()
-                        .toList())
-                .forEach(c -> titles.put(c.productId(), c.title()));
+        Map<Long, String> titles = productTitles(saved);
         return new PrivacyDataExport(
                 requestNo,
                 account.generatedAt(),
@@ -303,19 +244,112 @@ class PrivacyExportAssembler {
                         .map(v -> new ExportRecentView(
                                 String.valueOf(v.productId()), titles.get(v.productId()), v.viewedAt()))
                         .toList(),
-                saved.stockAlerts().stream()
-                        .map(a -> new ExportStockAlert(
-                                String.valueOf(a.productId()),
-                                String.valueOf(a.offerId()),
-                                titles.get(a.productId()),
-                                a.status().name(),
-                                a.subscribedAt(),
-                                a.notifiedAt(),
-                                a.expiresAt()))
-                        .toList(),
+                exportStockAlerts(saved, titles),
                 services.exportProofs(userId).stream()
                         .map(p -> new ExportServiceProof(p.workOrderNo(), p.orderNo(), p.proofType(), p.url(), p.at()))
                         .toList());
+    }
+
+    /** 分页导出本人的客服案件（投诉带详情），超过上限记日志截断。 */
+    private List<ExportCase> exportCases(long userId) {
+        List<ExportCase> caseItems = new ArrayList<>();
+        for (int p = 1; p <= MAX_PAGES; p++) {
+            PageResult<CaseSummaryView> page =
+                    cases.listMyCases(userId, new BuyerCaseApi.CaseListQuery(null, null, new PageQuery(p, PAGE_SIZE)));
+            page.items().forEach(c -> caseItems.add(exportCase(cases, userId, c)));
+            if ((long) p * PAGE_SIZE >= page.total() || (p == MAX_PAGES && truncated("cases", page.total()))) {
+                break;
+            }
+        }
+        return caseItems;
+    }
+
+    /** 分页导出本人订单（含商品标题），超过上限记日志截断。 */
+    private List<ExportOrder> exportOrders(long userId) {
+        List<ExportOrder> orderItems = new ArrayList<>();
+        for (int p = 1; p <= MAX_PAGES; p++) {
+            PageResult<BuyerOrderApi.OrderCardView> page =
+                    orders.list(userId, BuyerOrderTab.ALL, new PageQuery(p, PAGE_SIZE));
+            page.items()
+                    .forEach(o -> orderItems.add(new ExportOrder(
+                            o.orderNo(),
+                            o.parentOrderNo(),
+                            o.status().name(),
+                            money(o.payAmount()),
+                            o.createdAt(),
+                            o.lines() == null
+                                    ? List.of()
+                                    : o.lines().stream().map(l -> l.title()).toList())));
+            if ((long) p * PAGE_SIZE >= page.total() || (p == MAX_PAGES && truncated("orders", page.total()))) {
+                break;
+            }
+        }
+        return orderItems;
+    }
+
+    /** 分页导出本人售后单，超过上限记日志截断。 */
+    private List<ExportReturn> exportReturns(long userId) {
+        List<ExportReturn> returnItems = new ArrayList<>();
+        for (int p = 1; p <= MAX_PAGES; p++) {
+            PageResult<AftersaleSummaryView> page = aftersales.list(
+                    userId,
+                    new AftersaleListQuery(null, null, null, null, null, null, null, new PageQuery(p, PAGE_SIZE)));
+            page.items()
+                    .forEach(a -> returnItems.add(new ExportReturn(
+                            a.aftersaleNo(),
+                            a.orderNo(),
+                            a.type().name(),
+                            a.status().name(),
+                            money(a.refundTotal()),
+                            a.createdAt())));
+            if ((long) p * PAGE_SIZE >= page.total() || (p == MAX_PAGES && truncated("returns", page.total()))) {
+                break;
+            }
+        }
+        return returnItems;
+    }
+
+    /** 收藏、浏览记录、到货提醒涉及商品的标题（商品 id → 标题）。 */
+    private Map<Long, String> productTitles(BuyerAssetApi.AssetExport saved) {
+        Map<Long, String> titles = new HashMap<>();
+        products.batchGetCards(Stream.of(
+                                saved.favorites().stream().map(BuyerAssetApi.FavoriteView::productId),
+                                saved.views().stream().map(BuyerAssetApi.ViewedProduct::productId),
+                                saved.stockAlerts().stream().map(BuyerAssetApi.StockAlertView::productId))
+                        .flatMap(s -> s)
+                        .distinct()
+                        .toList())
+                .forEach(c -> titles.put(c.productId(), c.title()));
+        return titles;
+    }
+
+    /** 本人发表的评价与追评（seq = 1 为首评）。 */
+    private List<ExportReview> exportReviews(long userId) {
+        return reviews.exportForPrivacy(userId).stream()
+                .map(r -> new ExportReview(
+                        String.valueOf(r.reviewId()),
+                        r.seq() == 1,
+                        r.title(),
+                        r.rating(),
+                        r.content(),
+                        r.status().name(),
+                        r.createdAt(),
+                        r.publishedAt()))
+                .toList();
+    }
+
+    /** 到货提醒（带商品标题）。 */
+    private static List<ExportStockAlert> exportStockAlerts(BuyerAssetApi.AssetExport saved, Map<Long, String> titles) {
+        return saved.stockAlerts().stream()
+                .map(a -> new ExportStockAlert(
+                        String.valueOf(a.productId()),
+                        String.valueOf(a.offerId()),
+                        titles.get(a.productId()),
+                        a.status().name(),
+                        a.subscribedAt(),
+                        a.notifiedAt(),
+                        a.expiresAt()))
+                .toList();
     }
 
     private static String money(Money m) {

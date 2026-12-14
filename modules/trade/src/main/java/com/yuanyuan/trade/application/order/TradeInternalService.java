@@ -68,6 +68,10 @@ class TradeInternalService implements TradeInternalApi {
         completion.resume(orderNo, reason, bizNo == null ? "" : bizNo, "SYSTEM");
     }
 
+    /**
+     * 售后用的子单视图（itemIds 为空取全部行）：每行带已退件数与金额、税额、售后政策、发货与签收时间、传到售后环节的标签与属性，
+     * 赠品行带赠品价值；子单带争议冻结、承诺送达上限日末、已付与已退运费（含运费优惠）、父单与子单合并的扩展属性、收货邮编前三位。
+     */
     @Override
     public OrderForAftersaleView getOrderForAftersale(String orderNo, List<Long> itemIds) {
         TradeOrderRow o = orders.requireOrder(orderNo);

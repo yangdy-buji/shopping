@@ -16,6 +16,7 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read # 内部 Maven 构件从本仓库的 GitHub Packages 取（docs/runbook/github-packages-maven.md）
 
 jobs:
   e2e:
@@ -53,8 +54,16 @@ jobs:
             echo "E2E_STRIPE_WEBHOOK_SECRET=$whsec"
           } >> "$GITHUB_ENV"
 
+      - uses: ./.github/actions/maven-internal-mirror
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # 后端镜像单独构建：settings.xml 复制成构建上下文的 .ci-maven-settings.xml（compose build 不带它）；镜像名与 compose 的 SHOP_IMAGE 缺省值一致
       - name: 构建镜像
-        run: docker compose --profile app build migrate buyer-web admin-web easypost-mock paypal-mock claude-mock posthog-mock trend-mock cj-mock ayrshare-mock zernio-mock
+        run: |
+          cp "$HOME/.m2/settings.xml" .ci-maven-settings.xml
+          docker build -f app/Dockerfile -t shop-app:local .
+          docker compose --profile app build buyer-web admin-web easypost-mock paypal-mock claude-mock posthog-mock trend-mock cj-mock ayrshare-mock zernio-mock
 
       - name: 启动依赖并执行迁移
         run: |

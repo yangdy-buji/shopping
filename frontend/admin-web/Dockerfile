@@ -11,7 +11,7 @@ COPY api-client/ api-client/
 COPY admin-web/ admin-web/
 RUN npm run build -w admin-web
 
-FROM nginx:1.31.7-alpine
+FROM nginx:1.31.10-alpine
 # 可选 Alpine 软件源（cn-#50：m6 访问 cdn.alpinelinux.org 不稳定，中国站 staging 设 ALPINE_MIRROR=https://mirrors.ustc.edu.cn/alpine）；不设时用镜像自带的源
 ARG ALPINE_MIRROR=
 RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i -E "s#^https?://[^ ]+/(v[0-9]+\.[0-9]+|edge)/#${ALPINE_MIRROR}/\1/#" /etc/apk/repositories; fi

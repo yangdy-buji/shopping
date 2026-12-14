@@ -1,5 +1,6 @@
 package com.yuanyuan.plugin.supplycj;
 
+import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.SpiException;
 import java.io.IOException;
@@ -69,22 +70,15 @@ final class CjHttp {
     }
 
     static String baseUrl(CallContext ctx) {
-        return ctx.setting("base-url")
-                .filter(s -> !s.isBlank())
-                .orElse(DEFAULT_BASE_URL)
-                .replaceAll("/+$", "");
+        return PluginSettings.baseUrl(ctx, "base-url", DEFAULT_BASE_URL);
     }
 
     static long longSetting(CallContext ctx, String key, long fallback) {
-        return ctx.setting(key)
-                .filter(s -> !s.isBlank())
-                .map(s -> Long.parseLong(s.trim()))
-                .orElse(fallback);
+        return PluginSettings.longValue(ctx, key, fallback);
     }
 
     static double qps(CallContext ctx) {
-        return ctx.setting("qps")
-                .filter(s -> !s.isBlank())
+        return PluginSettings.nonBlank(ctx, "qps")
                 .map(s -> Double.parseDouble(s.trim()))
                 .filter(q -> q > 0)
                 .orElse(1.0);

@@ -63,6 +63,11 @@ public class LimitCheckStep implements PriceStep {
         return mode.full();
     }
 
+    /**
+     * 限购与可售量校验（只读，不加计数；计数在落单事务内原子完成）：对商品行按限购规则得出可买上限，再与可售库存取小
+     * （数字凭证按凭证池可用数，服务券不限库存），写入 maxPurchasable。库存不足提示 OUT_OF_STOCK（凭证不足在提交时阻断），
+     * 超过限购提示 LIMIT_EXCEEDED（单笔或每人）。
+     */
     @Override
     public void apply(PriceContext ctx) {
         TradePriceContext t = TradePriceContext.trade(ctx);

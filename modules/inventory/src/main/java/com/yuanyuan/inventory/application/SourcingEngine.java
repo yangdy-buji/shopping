@@ -135,39 +135,15 @@ class SourcingEngine {
         List<WarehouseRow> eligible = eligible(all, byId, in.zip(), state, excluded);
         Map<String, StockRow> rows = loadRows(in.sellerId(), offerIds, eligible, in.lock());
         Map<Long, Set<String>> serviceTypes = serviceTypes(eligible, in.zip());
-        Map<String, BigDecimal> velocity = new HashMap<>();
-        if (!offerIds.isEmpty()) {
-            for (SourcingMapper.VelocityRow v : mapper.velocities(offerIds)) {
-                velocity.put(key(v.offerId, v.warehouseId), v.avgDaily30d);
-            }
-        }
+        Map<String, BigDecimal> velocity = velocities(offerIds);
         Map<Long, Integer> provinceDays = provinceDays(eligible, in.regionCode());
         List<Site> sites = new ArrayList<>();
         List<Map<String, Object>> candidates = new ArrayList<>();
         Map<Long, Integer> zoneById = new HashMap<>();
         for (WarehouseRow w : eligible) {
-            Map<Long, BigDecimal> alloc = new HashMap<>();
-            Map<Long, BigDecimal> withSafety = new HashMap<>();
-            Map<Long, BigDecimal> vel = new HashMap<>();
-            Map<String, Object> allocView = new LinkedHashMap<>();
             boolean platform = !"SELLER".equals(w.operatorType);
-            for (Long o : offerIds) {
-                StockRow r = rows.get(key(o, w.id));
-                if (r == null) {
-                    continue;
-                }
-                // 可分配量 = 可售 − 安全库存；动用安全库存的口径只在规则链“安全库存兜底”时使用
-                BigDecimal a = r.levels().allocatable(false);
-                alloc.put(o, a);
-                // SELLER 仓（声明库存）始终不动用安全库存
-                withSafety.put(o, platform ? r.levels().allocatable(true) : a);
-                BigDecimal v = velocity.get(key(o, w.id));
-                if (v != null) {
-                    vel.put(o, v);
-                }
-                allocView.put(String.valueOf(o), plain(a));
-            }
-            if (alloc.isEmpty()) {
+            SiteStock stock = siteStock(w, platform, offerIds, rows, velocity);
+            if (stock.alloc().isEmpty()) {
                 excluded.add(excludedEntry(w, "NO_STOCK"));
                 continue;
             }
@@ -177,30 +153,100 @@ class SourcingEngine {
                     : zones.zone(w.postalCode, in.zip());
             zoneById.put(w.id, zone);
             boolean beforeCutoff = beforeCutoff(w);
-            sites.add(new Site(
-                    w.id,
-                    w.code,
-                    platform,
-                    zone,
-                    beforeCutoff,
-                    w.priority == null ? 100 : w.priority,
-                    alloc,
-                    withSafety,
-                    vel,
-                    WarehouseAdminService.capabilities(w.capabilities),
-                    serviceTypes.getOrDefault(w.id, Set.of()),
-                    provinceDays.get(w.id)));
-            Map<String, Object> view = candidateView(w, zone, beforeCutoff, allocView);
-            if (provinceDays.get(w.id) != null) {
-                view.put("provinceDays", provinceDays.get(w.id));
-            }
-            candidates.add(view);
+            sites.add(site(w, platform, zone, beforeCutoff, stock, serviceTypes, provinceDays));
+            candidates.add(candidate(w, zone, beforeCutoff, stock.allocView(), provinceDays));
         }
         Settings settings = settings(in.sellerId());
         List<RuleConfig> rules = in.rulesOverride() != null ? in.rulesOverride() : rules(in.sellerId());
         RuleChainSourcing.Plan plan = RuleChainSourcing.plan(new RuleChainSourcing.Request(
                 in.lines(), sites, rules, settings.maxPackages(), settings.allowSafetyStockFallback()));
         return new Outcome(plan, state, candidates, excluded, rows, byId, zoneById);
+    }
+
+    /** 一个仓上各 offer 的可分配量（不动用 / 动用安全库存）、30 天日均销量与选仓日志用的可分配量快照。 */
+    private record SiteStock(
+            Map<Long, BigDecimal> alloc,
+            Map<Long, BigDecimal> withSafety,
+            Map<Long, BigDecimal> vel,
+            Map<String, Object> allocView) {}
+
+    /** 读各 (offer, 仓) 的 30 天日均销量；没有 offer 时不查。 */
+    private Map<String, BigDecimal> velocities(List<Long> offerIds) {
+        Map<String, BigDecimal> velocity = new HashMap<>();
+        if (!offerIds.isEmpty()) {
+            for (SourcingMapper.VelocityRow v : mapper.velocities(offerIds)) {
+                velocity.put(key(v.offerId, v.warehouseId), v.avgDaily30d);
+            }
+        }
+        return velocity;
+    }
+
+    /** 汇总一个仓上有库存行的各 offer 的可分配量与销量；没有库存行的 offer 跳过。 */
+    private static SiteStock siteStock(
+            WarehouseRow w,
+            boolean platform,
+            List<Long> offerIds,
+            Map<String, StockRow> rows,
+            Map<String, BigDecimal> velocity) {
+        Map<Long, BigDecimal> alloc = new HashMap<>();
+        Map<Long, BigDecimal> withSafety = new HashMap<>();
+        Map<Long, BigDecimal> vel = new HashMap<>();
+        Map<String, Object> allocView = new LinkedHashMap<>();
+        for (Long o : offerIds) {
+            StockRow r = rows.get(key(o, w.id));
+            if (r == null) {
+                continue;
+            }
+            // 可分配量 = 可售 − 安全库存；动用安全库存的口径只在规则链“安全库存兜底”时使用
+            BigDecimal a = r.levels().allocatable(false);
+            alloc.put(o, a);
+            // SELLER 仓（声明库存）始终不动用安全库存
+            withSafety.put(o, platform ? r.levels().allocatable(true) : a);
+            BigDecimal v = velocity.get(key(o, w.id));
+            if (v != null) {
+                vel.put(o, v);
+            }
+            allocView.put(String.valueOf(o), plain(a));
+        }
+        return new SiteStock(alloc, withSafety, vel, allocView);
+    }
+
+    /** 组装规则链的候选仓（分区、截单、优先级缺省 100、可分配量、仓能力、服务类型、到省份时效）。 */
+    private static Site site(
+            WarehouseRow w,
+            boolean platform,
+            int zone,
+            boolean beforeCutoff,
+            SiteStock stock,
+            Map<Long, Set<String>> serviceTypes,
+            Map<Long, Integer> provinceDays) {
+        return new Site(
+                w.id,
+                w.code,
+                platform,
+                zone,
+                beforeCutoff,
+                w.priority == null ? 100 : w.priority,
+                stock.alloc(),
+                stock.withSafety(),
+                stock.vel(),
+                WarehouseAdminService.capabilities(w.capabilities),
+                serviceTypes.getOrDefault(w.id, Set.of()),
+                provinceDays.get(w.id));
+    }
+
+    /** 选仓日志的候选仓快照，配了到省份时效的另记 provinceDays。 */
+    private static Map<String, Object> candidate(
+            WarehouseRow w,
+            int zone,
+            boolean beforeCutoff,
+            Map<String, Object> allocView,
+            Map<Long, Integer> provinceDays) {
+        Map<String, Object> view = candidateView(w, zone, beforeCutoff, allocView);
+        if (provinceDays.get(w.id) != null) {
+            view.put("provinceDays", provinceDays.get(w.id));
+        }
+        return view;
     }
 
     /** 仓库级资格过滤：停用仓、配送区域不覆盖收货地（邮编 / 州）的仓排除并记原因（选仓日志 excluded）。 */

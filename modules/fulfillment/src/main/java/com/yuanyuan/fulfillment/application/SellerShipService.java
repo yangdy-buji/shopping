@@ -408,6 +408,11 @@ class SellerShipService {
         }
     }
 
+    /**
+     * 商家批量导入运单号（CSV：deliveryNo, carrier, trackingNo, itemId, quantity，首行可为表头）：同一发货单、承运商、单号的行合成一个包裹，
+     * 逐组按单个发货的规则发货。格式错误的行与发货失败的组按行返回错误码（FORMAT_INVALID、TRACKING_REUSED、HOLD、ADDRESS_CHANGED，
+     * 其余记 CLOSED），不影响其他组。返回成功行数与错误明细。
+     */
     BatchShipResult importTracking(ImportTrackingCommand cmd) {
         String csv = cmd.fileRef() == null ? "" : cmd.fileRef();
         record Row(int no, String deliveryNo, String carrier, String tracking, long itemId, BigDecimal qty) {}

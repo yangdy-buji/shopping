@@ -98,6 +98,10 @@ public class ProductLibraryService {
 
     // ---------- 款 ----------
 
+    /**
+     * 新建或修改款式：名称必填、类目须是可发品的叶子类目、品牌存在、销售属性维度都须是 VARIANT 类型的属性（去重）。新建时生成 slug；
+     * 修改时已有产品的款式不能换类目，按 version 条件更新（未带 version 时取当前版本），冲突报 PRODUCT_VERSION_CONFLICT。返回款式 id。
+     */
     @Transactional
     public long saveFamily(SaveFamilyCommand cmd) {
         ProductSupport.require(

@@ -91,6 +91,11 @@ class OrderPaymentListener {
         handlePaid(e);
     }
 
+    /**
+     * 处理支付成功：金额或币种与父单应付不一致时不推进、不退款，发 PayAmountMismatch 转人工。否则父单按条件更新记已付（与关单互斥）：
+     * 更新 0 行且父单已关闭时发 PaidAfterClosed（由支付模块整笔退款），已付则忽略。推进成功后推进各子单、记支付统计、释放待付款配额，
+     * 并发布已付事件。
+     */
     void handlePaid(PaySucceeded e) {
         ParentOrderRow p = orders.parent(e.parentOrderNo());
         if (p == null) {

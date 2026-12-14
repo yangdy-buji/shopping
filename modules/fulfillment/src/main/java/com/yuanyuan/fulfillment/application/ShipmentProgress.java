@@ -318,9 +318,7 @@ class ShipmentProgress {
 
     /** 重算子单：满足即发 OrderShipped(allShipped) / OrderDelivered，各只发一次。在调用方事务内。 */
     void recompute(String orderNo) {
-        List<DeliveryOrderRow> normal = s.deliveriesOf(orderNo).stream()
-                .filter(d -> "NORMAL".equals(d.deliveryType))
-                .toList();
+        List<DeliveryOrderRow> normal = normalDeliveries(orderNo);
         if (normal.isEmpty()) {
             return;
         }
@@ -330,9 +328,7 @@ class ShipmentProgress {
         if (fo == null) {
             return;
         }
-        normal = s.deliveriesOf(orderNo).stream()
-                .filter(d -> "NORMAL".equals(d.deliveryType))
-                .toList();
+        normal = normalDeliveries(orderNo);
         boolean settled = normal.stream().allMatch(d -> FulfillmentStore.SETTLED.contains(d.status));
         List<DeliveryOrderRow> shipped = normal.stream()
                 .filter(d -> d.shippedAt != null
@@ -340,59 +336,9 @@ class ShipmentProgress {
                                 || DeliveryStatus.DELIVERED.name().equals(d.status)))
                 .toList();
         if (settled && !shipped.isEmpty()) {
-            Instant shippedAt = shipped.stream()
-                    .map(d -> FulfillmentStore.instant(d.shippedAt))
-                    .max(Comparator.naturalOrder())
-                    .orElse(s.now());
-            int n = s.orders.update(
-                    null,
-                    new UpdateWrapper<FulfillmentOrderRow>()
-                            .set("shipped_event_at", s.nowLdt())
-                            .set("updated_at", s.nowLdt())
-                            .eq("id", fo.id)
-                            .isNull("shipped_event_at"));
-            if (n == 1) {
-                s.publish(new OrderShipped(
-                        DomainEvent.newEventId(),
-                        orderNo,
-                        s.now(),
-                        orderNo,
-                        fo.parentOrderNo,
-                        fo.buyerId,
-                        fo.sellerId,
-                        normal.stream().map(d -> d.deliveryNo).toList(),
-                        shippedAt,
-                        true,
-                        fo.deliveryBy,
-                        fo.bizCode));
-            }
+            markOrderShipped(orderNo, fo, normal, shipped);
             if (shipped.stream().allMatch(d -> DeliveryStatus.DELIVERED.name().equals(d.status))) {
-                Instant deliveredAt = shipped.stream()
-                        .map(d -> FulfillmentStore.instant(d.deliveredAt))
-                        .filter(Objects::nonNull)
-                        .max(Comparator.naturalOrder())
-                        .orElse(s.now());
-                int m = s.orders.update(
-                        null,
-                        new UpdateWrapper<FulfillmentOrderRow>()
-                                .set("delivered_event_at", s.nowLdt())
-                                .set("status", FulfillmentOrderStatus.FULFILLED.name())
-                                .set("fulfilled_at", s.nowLdt())
-                                .eq("id", fo.id)
-                                .isNotNull("shipped_event_at")
-                                .isNull("delivered_event_at"));
-                if (m == 1) {
-                    s.publish(new OrderDelivered(
-                            DomainEvent.newEventId(),
-                            orderNo,
-                            s.now(),
-                            orderNo,
-                            fo.parentOrderNo,
-                            fo.buyerId,
-                            fo.sellerId,
-                            deliveredAt,
-                            fo.bizCode));
-                }
+                markOrderDelivered(orderNo, fo, shipped);
             }
         } else if (settled && shipped.isEmpty()) {
             // 全部拦截或取消：履约单终结（不发 OrderShipped）
@@ -403,6 +349,74 @@ class ShipmentProgress {
                             .set("fulfilled_at", s.nowLdt())
                             .eq("id", fo.id)
                             .ne("status", FulfillmentOrderStatus.FULFILLED.name()));
+        }
+    }
+
+    /** 读子单的正常发货单（不含补发等其他类型）。 */
+    private List<DeliveryOrderRow> normalDeliveries(String orderNo) {
+        return s.deliveriesOf(orderNo).stream()
+                .filter(d -> "NORMAL".equals(d.deliveryType))
+                .toList();
+    }
+
+    /** 条件更新 shipped_event_at（为空才写），抢到的一方发 OrderShipped(allShipped)，发货时间取各发货单最晚。 */
+    private void markOrderShipped(
+            String orderNo, FulfillmentOrderRow fo, List<DeliveryOrderRow> normal, List<DeliveryOrderRow> shipped) {
+        Instant shippedAt = shipped.stream()
+                .map(d -> FulfillmentStore.instant(d.shippedAt))
+                .max(Comparator.naturalOrder())
+                .orElse(s.now());
+        int n = s.orders.update(
+                null,
+                new UpdateWrapper<FulfillmentOrderRow>()
+                        .set("shipped_event_at", s.nowLdt())
+                        .set("updated_at", s.nowLdt())
+                        .eq("id", fo.id)
+                        .isNull("shipped_event_at"));
+        if (n == 1) {
+            s.publish(new OrderShipped(
+                    DomainEvent.newEventId(),
+                    orderNo,
+                    s.now(),
+                    orderNo,
+                    fo.parentOrderNo,
+                    fo.buyerId,
+                    fo.sellerId,
+                    normal.stream().map(d -> d.deliveryNo).toList(),
+                    shippedAt,
+                    true,
+                    fo.deliveryBy,
+                    fo.bizCode));
+        }
+    }
+
+    /** 已发出的发货单全部签收：条件更新履约单为 FULFILLED（已发过 OrderShipped、未发过 OrderDelivered），抢到的一方发 OrderDelivered。 */
+    private void markOrderDelivered(String orderNo, FulfillmentOrderRow fo, List<DeliveryOrderRow> shipped) {
+        Instant deliveredAt = shipped.stream()
+                .map(d -> FulfillmentStore.instant(d.deliveredAt))
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElse(s.now());
+        int m = s.orders.update(
+                null,
+                new UpdateWrapper<FulfillmentOrderRow>()
+                        .set("delivered_event_at", s.nowLdt())
+                        .set("status", FulfillmentOrderStatus.FULFILLED.name())
+                        .set("fulfilled_at", s.nowLdt())
+                        .eq("id", fo.id)
+                        .isNotNull("shipped_event_at")
+                        .isNull("delivered_event_at"));
+        if (m == 1) {
+            s.publish(new OrderDelivered(
+                    DomainEvent.newEventId(),
+                    orderNo,
+                    s.now(),
+                    orderNo,
+                    fo.parentOrderNo,
+                    fo.buyerId,
+                    fo.sellerId,
+                    deliveredAt,
+                    fo.bizCode));
         }
     }
 

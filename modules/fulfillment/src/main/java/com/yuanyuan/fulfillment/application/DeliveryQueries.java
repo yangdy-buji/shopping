@@ -348,6 +348,10 @@ class DeliveryQueries {
         return new ShippingRulesView(list, s.setting(sellerId).ruleVersion);
     }
 
+    /**
+     * 整组保存卖家的配送规则（替换全部）：校验每条规则的方向、策略（FIXED / CHEAPEST）、重量区间与候选服务，且每个方向至少一条启用的规则；
+     * 按 rule_version 条件更新防并发覆盖（冲突报 FUL_SETTING_CONFLICT），再删旧规则写新规则。
+     */
     @Transactional
     void saveRules(long sellerId, List<ShippingRuleDto> rules, int expectedVersion) {
         if (rules == null || rules.isEmpty()) {

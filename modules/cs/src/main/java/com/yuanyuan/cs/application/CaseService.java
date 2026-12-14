@@ -166,6 +166,11 @@ class CaseService {
 
     // ---------------------------------------------------------------- 建单
 
+    /**
+     * 建工单（按 requestId 幂等，已有的返回 created = false）：指定的队列不存在或已停用时落到 GENERAL，优先级缺省 P3，业务身份按订单取；
+     * 按队列、优先级与渠道的时限策略算首次响应截止（服务时间内）与解决截止（自然时间），高峰期按配置放宽。时间线记创建与首条留言，
+     * 发 CaseCreated。
+     */
     @Transactional
     Opened open(OpenSpec s) {
         CaseRow existing = cases.findByRequest(s.requestId());
@@ -177,6 +182,19 @@ class CaseService {
         if (queues.countActive(queue) == 0) {
             queue = "GENERAL";
         }
+        CaseRow r = newCase(s, queue, now);
+        if (cases.insertIgnore(r) == 0) {
+            return new Opened(cases.findByRequest(s.requestId()), false);
+        }
+        r.reopenCount = 0;
+        r.version = 0;
+        openingTimeline(r, s, now);
+        publishCreated(r, now);
+        return new Opened(r, true);
+    }
+
+    /** 组装新工单行：状态 NEW，按队列、优先级与渠道的时限策略算首次响应与解决截止。 */
+    private CaseRow newCase(OpenSpec s, String queue, Instant now) {
         CaseRow r = new CaseRow();
         r.id = ids.nextId();
         r.caseNo = "CS" + r.id;
@@ -207,11 +225,11 @@ class CaseService {
         }
         r.createdAt = ldt(now);
         r.updatedAt = r.createdAt;
-        if (cases.insertIgnore(r) == 0) {
-            return new Opened(cases.findByRequest(s.requestId()), false);
-        }
-        r.reopenCount = 0;
-        r.version = 0;
+        return r;
+    }
+
+    /** 时间线记创建与首条留言（买家经非系统渠道建单时记买家为操作人，否则记系统）。 */
+    private void openingTimeline(CaseRow r, OpenSpec s, Instant now) {
         String actorType =
                 s.requesterType() == RequesterType.BUYER && s.channel() != CaseChannel.SYSTEM ? "BUYER" : "SYSTEM";
         long actorId = "BUYER".equals(actorType) ? s.requesterId() : 0;
@@ -241,6 +259,10 @@ class CaseService {
                     s.firstMessageVisibleTo() == null ? CaseVisibility.ALL : s.firstMessageVisibleTo(),
                     now);
         }
+    }
+
+    /** 发 CaseCreated。 */
+    private void publishCreated(CaseRow r, Instant now) {
         publisher.publishEvent(new CaseCreated(
                 DomainEvent.newEventId(),
                 r.caseNo,
@@ -255,7 +277,6 @@ class CaseService {
                 r.sellerId,
                 r.priority,
                 r.bizCode));
-        return new Opened(r, true);
     }
 
     /** 校验订单属于买家（交易只读），返回订单详情（sellerId、父单号）。不属于时 CS_ORDER_NOT_OWNED。 */

@@ -53,11 +53,51 @@ public class ServiceLineStep implements PriceStep {
         return mode != PricingMode.DISPLAY;
     }
 
+    /**
+     * 服务行：为每个商品行加上随附（INCLUDED）与买家勾选的服务，作为 SERVICE 行（数量同主行）。服务已不属于该 offer、服务 offer 不在售、
+     * 主商品由商家配送或不是实物时提示 SERVICE_NOT_AVAILABLE（提交时拦截）；收货地不在服务覆盖范围也提示。由服务商上门的服务记入
+     * providerDelivery，完整计价时还没选时段的提示 SLOT_REQUIRED。
+     */
     @Override
     public void apply(PriceContext ctx) {
         TradePriceContext t = TradePriceContext.trade(ctx);
         TradePricingFacts facts = t.facts();
         Map<String, List<Long>> selected = t.input().servicesByLine();
+        List<Pending> pending = pendingServices(ctx, facts, selected);
+        if (pending.isEmpty()) {
+            return;
+        }
+        fetchServiceOffers(facts, pending);
+        ServiceAppointmentApi.CoverageView coverage = coverage(t.input().receiver(), pending);
+        boolean full = ctx.mode().full();
+        for (Pending p : pending) {
+            OfferSnapshotView so = facts.offers.get(p.service().serviceOfferId());
+            String key =
+                    TradeKeys.serviceLineKey(p.main().lineKey(), p.service().serviceOfferId());
+            ServiceType kind = p.service().kind();
+            if (so == null
+                    || so.offerStatus() != OfferStatus.ON_SHELF
+                    || DeliveryBy.fromModes(p.offer().deliveryModes()) == DeliveryBy.SELLER
+                    || p.offer().fulfillmentType() != FulfillmentType.PHYSICAL) {
+                ctx.warn(PriceWarnings.of(PriceWarnings.SERVICE_NOT_AVAILABLE, key));
+                continue;
+            }
+            ctx.addLine(OfferCheckStep.enrich(serviceLine(key, p), so));
+            if (coverage != null && !coverage.covers(kind.name())) {
+                ctx.warn(PriceWarnings.of(PriceWarnings.SERVICE_NOT_AVAILABLE, key));
+            }
+            if (kind.deliveredByProvider()) {
+                facts.providerDelivery.put(p.main().lineKey(), kind);
+                if (full && !t.input().slotLineKeys().contains(key)) {
+                    ctx.warn(PriceWarnings.of(PriceWarnings.SLOT_REQUIRED, key));
+                }
+            }
+        }
+    }
+
+    /** 收集要展开的服务（INCLUDED 与买家勾选的），勾选了但已不属于该 offer 的服务提示 SERVICE_NOT_AVAILABLE。 */
+    private static List<Pending> pendingServices(
+            PriceContext ctx, TradePricingFacts facts, Map<String, List<Long>> selected) {
         List<Pending> pending = new ArrayList<>();
         for (PriceLine l : List.copyOf(ctx.lines())) {
             OfferSnapshotView o = facts.offers.get(l.offerId());
@@ -80,17 +120,22 @@ public class ServiceLineStep implements PriceStep {
                 }
             }
         }
-        if (pending.isEmpty()) {
-            return;
-        }
+        return pending;
+    }
+
+    /** 补取还没有快照的服务 offer。 */
+    private void fetchServiceOffers(TradePricingFacts facts, List<Pending> pending) {
         List<Long> missing = pending.stream()
                 .map(p -> p.service().serviceOfferId())
                 .distinct()
                 .filter(id -> !facts.offers.containsKey(id))
                 .toList();
         offers.fetch(missing).forEach(v -> facts.offers.put(v.offerId(), v));
-        ReceiverSnapshot receiver = t.input().receiver();
-        ServiceAppointmentApi.CoverageView coverage = receiver == null || receiver.zip() == null
+    }
+
+    /** 查收货地的履约服务覆盖；没有收货地或邮编时为 null（不校验）。 */
+    private ServiceAppointmentApi.CoverageView coverage(ReceiverSnapshot receiver, List<Pending> pending) {
+        return receiver == null || receiver.zip() == null
                 ? null
                 : appointments.checkCoverage(new ServiceAppointmentApi.CoverageQuery(
                         receiver.zip(),
@@ -99,50 +144,30 @@ public class ServiceLineStep implements PriceStep {
                                 .map(p -> new ServiceAppointmentApi.ServiceNeed(
                                         p.service().kind().name(), p.service().requiredLicenses()))
                                 .toList()));
-        boolean full = ctx.mode().full();
-        for (Pending p : pending) {
-            OfferSnapshotView so = facts.offers.get(p.service().serviceOfferId());
-            String key =
-                    TradeKeys.serviceLineKey(p.main().lineKey(), p.service().serviceOfferId());
-            ServiceType kind = p.service().kind();
-            if (so == null
-                    || so.offerStatus() != OfferStatus.ON_SHELF
-                    || DeliveryBy.fromModes(p.offer().deliveryModes()) == DeliveryBy.SELLER
-                    || p.offer().fulfillmentType() != FulfillmentType.PHYSICAL) {
-                ctx.warn(PriceWarnings.of(PriceWarnings.SERVICE_NOT_AVAILABLE, key));
-                continue;
-            }
-            PriceLine line = new PriceLine(
-                    key,
-                    0L,
-                    0L,
-                    p.service().serviceOfferId(),
-                    null,
-                    ItemType.SERVICE,
-                    p.main().lineKey(),
-                    p.service().mode(),
-                    null,
-                    null,
-                    p.main().quantity(),
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0L);
-            ctx.addLine(OfferCheckStep.enrich(line, so));
-            if (coverage != null && !coverage.covers(kind.name())) {
-                ctx.warn(PriceWarnings.of(PriceWarnings.SERVICE_NOT_AVAILABLE, key));
-            }
-            if (kind.deliveredByProvider()) {
-                facts.providerDelivery.put(p.main().lineKey(), kind);
-                if (full && !t.input().slotLineKeys().contains(key)) {
-                    ctx.warn(PriceWarnings.of(PriceWarnings.SLOT_REQUIRED, key));
-                }
-            }
-        }
+    }
+
+    /** 服务子行：数量跟随主行、挂在主行下。 */
+    private static PriceLine serviceLine(String key, Pending p) {
+        return new PriceLine(
+                key,
+                0L,
+                0L,
+                p.service().serviceOfferId(),
+                null,
+                ItemType.SERVICE,
+                p.main().lineKey(),
+                p.service().mode(),
+                null,
+                null,
+                p.main().quantity(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0L);
     }
 
     private record Pending(PriceLine main, OfferSnapshotView offer, OfferServiceView service) {}

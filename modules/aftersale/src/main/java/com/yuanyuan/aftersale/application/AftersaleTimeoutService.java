@@ -161,71 +161,93 @@ class AftersaleTimeoutService {
                 case CLOSE ->
                     flow.closer.close(a, "TIMEOUT", Actor.SYSTEM, AftersaleAction.TIMEOUT, "Closed on timeout");
                 case AUTO_APPROVE -> {
-                    if (status != AftersaleStatus.WAIT_SELLER_AUDIT) {
-                        return transfer(a, "AFTERSALE_TRANSFER");
-                    }
-                    // 退运费为 null：丢件 3 天未选默认退款时按未收到货 / 丢件规则退运费（E27）
-                    flow.approve(
-                            a,
-                            null,
-                            null,
-                            a.o.returnMethod == null ? null : ReturnMethod.valueOf(a.o.returnMethod),
-                            null,
-                            false,
-                            false,
-                            Actor.SYSTEM,
-                            "Approved automatically on timeout");
+                    return autoApprove(a, status);
                 }
                 case AUTO_INSPECT_PASS -> {
-                    if (status != AftersaleStatus.WAIT_SELLER_RECEIVE || a.o.riskFlag != null) {
-                        return transfer(a, "AFTERSALE_TRANSFER");
-                    }
-                    Map<Long, Boolean> gifts = new HashMap<>();
-                    for (GiftRow g : a.gifts) {
-                        gifts.put(g.giftItemId, true);
-                    }
-                    // 未人工验收：退款，货按残次入库待复核（不直接回补可售，变更 #91）
-                    flow.returns.inspect(
-                            a,
-                            new InspectInput(
-                                    InspectResult.RESELLABLE,
-                                    "Auto-approved: not inspected within 3 business days",
-                                    List.of(),
-                                    List.of(),
-                                    gifts,
-                                    null,
-                                    Actor.SYSTEM));
+                    return autoInspectPass(a, status);
                 }
                 case TRANSFER_TO_CS -> {
-                    if (status != AftersaleStatus.INTERCEPTING && "IN_TRANSIT".equals(a.o.subNode)) {
-                        // 退货在途超时：与 return_shipment 在途扫描共用“已转过”标记，只转一次（E29，#712）
-                        if (overdueReturn(a)) {
-                            return TimeoutAction.TRANSFER_TO_CS.name();
-                        }
-                        ReturnShipmentRow r = a.shipment;
-                        // 强制重放（在途截止未到）：照旧转客服并写同一标记；已转过或已签收只清节点
-                        if (r != null
-                                && r.overdueCaseAt == null
-                                && r.signedAt == null
-                                && r.inspectedAt == null
-                                && store.misc.markOverdueCase(r.id, s.nowUtc()) == 1) {
-                            return transfer(a, IN_TRANSIT_CASE);
-                        }
-                        return clearNode(a);
-                    }
-                    String source = status == AftersaleStatus.INTERCEPTING ? "INTERCEPT_FAILED" : "AFTERSALE_TRANSFER";
-                    return transfer(a, source);
+                    return transferToCs(a, status);
                 }
                 case ALERT -> { // 告警并升级客服组长，不自动同意
-                    log.error("aftersale {} overdue at {} ({})", no, status, a.o.subNode);
-                    store.log(no, Actor.SYSTEM, AftersaleAction.TIMEOUT, null, null, "Overdue, escalated", null, false);
-                    flow.closer.openCase(a, "AFTERSALE_TRANSFER", "Aftersale review overdue", Priority.P2);
-                    store.touchNode(a, a.o.subNode, null);
-                    return TimeoutAction.ALERT.name();
+                    return alert(a, no, status);
                 }
             }
             return action.name();
         });
+    }
+
+    /** 超时自动同意：只对待审核单（否则转客服）；退运费为 null 按未收到货 / 丢件规则。 */
+    private String autoApprove(Agg a, AftersaleStatus status) {
+        if (status != AftersaleStatus.WAIT_SELLER_AUDIT) {
+            return transfer(a, "AFTERSALE_TRANSFER");
+        }
+        // 退运费为 null：丢件 3 天未选默认退款时按未收到货 / 丢件规则退运费（E27）
+        flow.approve(
+                a,
+                null,
+                null,
+                a.o.returnMethod == null ? null : ReturnMethod.valueOf(a.o.returnMethod),
+                null,
+                false,
+                false,
+                Actor.SYSTEM,
+                "Approved automatically on timeout");
+        return TimeoutAction.AUTO_APPROVE.name();
+    }
+
+    /** 超时自动验收通过：只对待卖家收货且无风险标记的单（否则转客服），赠品按已退回、货按残次入库待复核。 */
+    private String autoInspectPass(Agg a, AftersaleStatus status) {
+        if (status != AftersaleStatus.WAIT_SELLER_RECEIVE || a.o.riskFlag != null) {
+            return transfer(a, "AFTERSALE_TRANSFER");
+        }
+        Map<Long, Boolean> gifts = new HashMap<>();
+        for (GiftRow g : a.gifts) {
+            gifts.put(g.giftItemId, true);
+        }
+        // 未人工验收：退款，货按残次入库待复核（不直接回补可售，变更 #91）
+        flow.returns.inspect(
+                a,
+                new InspectInput(
+                        InspectResult.RESELLABLE,
+                        "Auto-approved: not inspected within 3 business days",
+                        List.of(),
+                        List.of(),
+                        gifts,
+                        null,
+                        Actor.SYSTEM));
+        return TimeoutAction.AUTO_INSPECT_PASS.name();
+    }
+
+    /** 超时转客服：退货在途超时只转一次（与在途扫描共用标记），拦截中按拦截失败来源，其余按售后转客服。 */
+    private String transferToCs(Agg a, AftersaleStatus status) {
+        if (status != AftersaleStatus.INTERCEPTING && "IN_TRANSIT".equals(a.o.subNode)) {
+            // 退货在途超时：与 return_shipment 在途扫描共用“已转过”标记，只转一次（E29，#712）
+            if (overdueReturn(a)) {
+                return TimeoutAction.TRANSFER_TO_CS.name();
+            }
+            ReturnShipmentRow r = a.shipment;
+            // 强制重放（在途截止未到）：照旧转客服并写同一标记；已转过或已签收只清节点
+            if (r != null
+                    && r.overdueCaseAt == null
+                    && r.signedAt == null
+                    && r.inspectedAt == null
+                    && store.misc.markOverdueCase(r.id, s.nowUtc()) == 1) {
+                return transfer(a, IN_TRANSIT_CASE);
+            }
+            return clearNode(a);
+        }
+        String source = status == AftersaleStatus.INTERCEPTING ? "INTERCEPT_FAILED" : "AFTERSALE_TRANSFER";
+        return transfer(a, source);
+    }
+
+    /** 超时告警：记日志、开 P2 客服工单（升级组长）并清节点截止，不自动同意。 */
+    private String alert(Agg a, String no, AftersaleStatus status) {
+        log.error("aftersale {} overdue at {} ({})", no, status, a.o.subNode);
+        store.log(no, Actor.SYSTEM, AftersaleAction.TIMEOUT, null, null, "Overdue, escalated", null, false);
+        flow.closer.openCase(a, "AFTERSALE_TRANSFER", "Aftersale review overdue", Priority.P2);
+        store.touchNode(a, a.o.subNode, null);
+        return TimeoutAction.ALERT.name();
     }
 
     private String transfer(Agg a, String sourceType) {

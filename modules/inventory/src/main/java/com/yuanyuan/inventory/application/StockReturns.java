@@ -130,6 +130,13 @@ class StockReturns {
         return total;
     }
 
+    /**
+     * 售后回补库存（按售后单、行、仓幂等；可二次销售记 RESTORE，否则 RESTORE_DEFECTIVE）：
+     *
+     * 该行在该仓还有足量未出库的已扣减分配时，视为发货前退款，释放 committed 并推进分配状态（全部释放为 RELEASED，部分出过库的为 SHIPPED）。
+     * 否则按退货入仓：要求该行出过库、且退货仓不是供应商虚拟仓；按原出库成本（直发行取采购货款单价）入账，可二次销售的重估成本，并发
+     * ReturnRestocked。退货仓没有该 offer 的库存行时先建一行。
+     */
     void restore(RestoreCommand cmd) {
         StockOrderService.requireWholePositive(cmd.quantity());
         StockBizType type = cmd.resellable() ? StockBizType.RESTORE : StockBizType.RESTORE_DEFECTIVE;
@@ -145,12 +152,7 @@ class StockReturns {
             throw new BizException(InventoryError.INV_ALLOCATION_NOT_FOUND);
         }
         BigDecimal qty = cmd.quantity().value();
-        OrderAllocationRow unshipped = all.stream()
-                .filter(a -> AllocationStatus.DEDUCTED.name().equals(a.status))
-                .filter(a -> a.warehouseId == cmd.warehouseId())
-                .filter(a -> a.remainingCommitted().compareTo(qty) >= 0)
-                .findFirst()
-                .orElse(null);
+        OrderAllocationRow unshipped = unshippedAllocation(all, cmd, qty);
         if (unshipped == null && all.stream().noneMatch(a -> a.shippedQuantity.signum() > 0)) {
             // 没有出过库的货不能按退货入仓回补（否则凭空增加库存）
             throw new BizException(InventoryError.INV_ALLOCATION_STATE);
@@ -160,22 +162,12 @@ class StockReturns {
             // 已发出的货不能退回供应商虚拟仓（直发退货回平台自己的退货地址，供应链 S1）；未发货仅退款释放 committed 不受影响
             throw new BizException(InventoryError.INV_SUPPLIER_WAREHOUSE_RESTORE);
         }
-        StockRow row = ledger.lock(ref.offerId, cmd.warehouseId());
-        if (row == null) {
-            // 退货仓没有该 offer 的库存行：先建（seller / product 取自分配）
-            warehouses.ofSeller(ref.sellerId, cmd.warehouseId());
-            row = ledger.createZeroRow(ref.sellerId, ref.offerId, ref.productId, cmd.warehouseId())
-                    .row();
-        }
+        StockRow row = lockOrCreateRow(cmd, ref);
         StockDelta delta = unshipped != null
                 ? StockDelta.releaseCommitted(qty, cmd.resellable())
                 : StockDelta.returnInbound(qty, cmd.resellable());
-        // 退货入仓按该订单行原出库成本记流水 unit_cost（变更 iteration-4 #400）；未出库释放不涉及成本
-        BigDecimal stockCost = unshipped != null ? null : logs.shippedUnitCost(cmd.itemId());
-        // 直发行从虚拟仓出库、流水无成本：按采购货款单价（平台 SPI S11，platform-spi #923）
-        BigDecimal supplierCost =
-                unshipped != null || stockCost != null ? null : misc.dropshipUnitCost(cmd.orderNo(), cmd.itemId());
-        BigDecimal unitCost = stockCost != null ? stockCost : supplierCost;
+        ReturnCost cost = returnCost(cmd, unshipped);
+        BigDecimal unitCost = cost.unitCost();
         if (unshipped == null && cmd.resellable()) {
             revalue(cmd, ref, qty, unitCost);
         }
@@ -188,37 +180,84 @@ class StockReturns {
                 unshipped != null ? "REFUND_BEFORE_SHIP" : "RETURN_INBOUND",
                 unitCost);
         if (unshipped == null) {
-            events.publishEvent(new ReturnRestocked(
-                    DomainEvent.newEventId(),
-                    cmd.aftersaleNo(),
-                    ledger.now().toInstant(ZoneOffset.UTC),
-                    cmd.aftersaleNo(),
-                    cmd.orderNo(),
-                    ref.sellerId,
-                    cmd.itemId(),
-                    ref.offerId,
-                    cmd.warehouseId(),
-                    qty,
-                    unitCost,
-                    unitCost == null ? null : StockOrderService.costOf(unitCost, qty, misc.costCurrency(ref.offerId)),
-                    cmd.resellable(),
-                    supplierCost != null ? ReturnRestocked.COST_SUPPLIER : ReturnRestocked.COST_STOCK,
-                    cmd.bizCode()));
+            publishRestocked(cmd, ref, qty, cost);
         }
         if (unshipped != null) {
-            BigDecimal released = unshipped.releasedQuantity.add(qty);
-            boolean done = unshipped
-                            .quantity
-                            .subtract(unshipped.shippedQuantity)
-                            .subtract(released)
-                            .signum()
-                    == 0;
-            AllocationStatus to = !done
-                    ? AllocationStatus.DEDUCTED
-                    : unshipped.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.RELEASED;
-            allocs.transition(
-                    unshipped, AllocationStatus.DEDUCTED, to, unshipped.shippedQuantity, released, ledger.now());
+            advanceUnshipped(unshipped, qty);
         }
+    }
+
+    /** 退货入仓的单位成本与其中的采购货款单价（直发行用；不为空表示成本来自采购货款）。未出库释放两者都为空。 */
+    private record ReturnCost(BigDecimal supplierCost, BigDecimal unitCost) {}
+
+    /** 找该行在该仓、未出库数量足够的已扣减分配（发货前退款）；没有返回 null。 */
+    private static OrderAllocationRow unshippedAllocation(
+            List<OrderAllocationRow> all, RestoreCommand cmd, BigDecimal qty) {
+        return all.stream()
+                .filter(a -> AllocationStatus.DEDUCTED.name().equals(a.status))
+                .filter(a -> a.warehouseId == cmd.warehouseId())
+                .filter(a -> a.remainingCommitted().compareTo(qty) >= 0)
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** 锁退货仓的库存行；没有该 offer 的行时先建一行（seller / product 取自分配）。 */
+    private StockRow lockOrCreateRow(RestoreCommand cmd, OrderAllocationRow ref) {
+        StockRow row = ledger.lock(ref.offerId, cmd.warehouseId());
+        if (row == null) {
+            // 退货仓没有该 offer 的库存行：先建（seller / product 取自分配）
+            warehouses.ofSeller(ref.sellerId, cmd.warehouseId());
+            row = ledger.createZeroRow(ref.sellerId, ref.offerId, ref.productId, cmd.warehouseId())
+                    .row();
+        }
+        return row;
+    }
+
+    /** 定退货入仓的单位成本：先取该订单行原出库成本，没有时（直发行）取采购货款单价；未出库释放不涉及成本。 */
+    private ReturnCost returnCost(RestoreCommand cmd, OrderAllocationRow unshipped) {
+        // 退货入仓按该订单行原出库成本记流水 unit_cost（变更 iteration-4 #400）；未出库释放不涉及成本
+        BigDecimal stockCost = unshipped != null ? null : logs.shippedUnitCost(cmd.itemId());
+        // 直发行从虚拟仓出库、流水无成本：按采购货款单价（平台 SPI S11，platform-spi #923）
+        BigDecimal supplierCost =
+                unshipped != null || stockCost != null ? null : misc.dropshipUnitCost(cmd.orderNo(), cmd.itemId());
+        BigDecimal unitCost = stockCost != null ? stockCost : supplierCost;
+        return new ReturnCost(supplierCost, unitCost);
+    }
+
+    /** 发布 ReturnRestocked（退货入仓，带单位成本、成本金额与成本来源）。 */
+    private void publishRestocked(RestoreCommand cmd, OrderAllocationRow ref, BigDecimal qty, ReturnCost cost) {
+        BigDecimal unitCost = cost.unitCost();
+        events.publishEvent(new ReturnRestocked(
+                DomainEvent.newEventId(),
+                cmd.aftersaleNo(),
+                ledger.now().toInstant(ZoneOffset.UTC),
+                cmd.aftersaleNo(),
+                cmd.orderNo(),
+                ref.sellerId,
+                cmd.itemId(),
+                ref.offerId,
+                cmd.warehouseId(),
+                qty,
+                unitCost,
+                unitCost == null ? null : StockOrderService.costOf(unitCost, qty, misc.costCurrency(ref.offerId)),
+                cmd.resellable(),
+                cost.supplierCost() != null ? ReturnRestocked.COST_SUPPLIER : ReturnRestocked.COST_STOCK,
+                cmd.bizCode()));
+    }
+
+    /** 发货前退款后推进分配：未出库数量释放完时，出过库的记 SHIPPED、否则 RELEASED，仍有剩余保持 DEDUCTED。 */
+    private void advanceUnshipped(OrderAllocationRow unshipped, BigDecimal qty) {
+        BigDecimal released = unshipped.releasedQuantity.add(qty);
+        boolean done = unshipped
+                        .quantity
+                        .subtract(unshipped.shippedQuantity)
+                        .subtract(released)
+                        .signum()
+                == 0;
+        AllocationStatus to = !done
+                ? AllocationStatus.DEDUCTED
+                : unshipped.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.RELEASED;
+        allocs.transition(unshipped, AllocationStatus.DEDUCTED, to, unshipped.shippedQuantity, released, ledger.now());
     }
 
     List<AllocationView> deductForReship(ReshipDeductCommand cmd) {

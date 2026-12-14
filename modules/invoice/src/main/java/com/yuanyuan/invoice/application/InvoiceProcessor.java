@@ -239,6 +239,13 @@ public class InvoiceProcessor {
         }
     }
 
+    /**
+     * 在申请行锁内落一次开票结果查询：记录版本变了或已不是 PROCESSING 就跳过。
+     * 查到 ISSUED 记票号、开具时间与版式文件，蓝票交 blueIssued（发 InvoiceIssued）、红票交 redIssued（发 InvoiceReversed）；
+     * 查到 FAILED / VOIDED 记 PROVIDER_FAILED / VOIDED 失败，不支持查询记 UNSUPPORTED 失败，失败都把申请转 FAILED。
+     * 查无且没有服务商流水号时转 SUBMITTING 按同一请求号重提（按 SUBMIT_BACKOFF 退避），次数用完记 RETRY_EXHAUSTED 失败。
+     * 其余情况退避再查（POLL_BACKOFF，用完后每小时一次），满 MAX_POLLS（54）次记 TIMEOUT 失败。
+     */
     private void applyLookup(String recordNo, int version, Lookup l) {
         InvoiceRecordRow head = records.find(recordNo);
         InvoiceRequestRow q = requests.lockByOrder(head.orderNo);
