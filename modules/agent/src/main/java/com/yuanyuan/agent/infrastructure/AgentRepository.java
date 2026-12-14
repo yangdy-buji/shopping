@@ -226,6 +226,29 @@ public class AgentRepository {
                 .update();
     }
 
+    /** 预留的批次拿到提供方批次 id 后转 IN_PROGRESS；只改 SUBMITTING 的行。 */
+    public int markSubmitted(
+            long id,
+            String providerCode,
+            String connectionId,
+            String providerBatchId,
+            LocalDateTime nextPollAt,
+            LocalDateTime now) {
+        return jdbc.sql("""
+                        UPDATE agt_ai_batch SET provider_code = ?, connection_id = ?, provider_batch_id = ?, status = 'IN_PROGRESS',
+                          next_poll_at = ?, version = version + 1, updated_at = ?
+                        WHERE id = ? AND status = 'SUBMITTING'""")
+                .params(providerCode, connectionId, providerBatchId, nextPollAt, now, id)
+                .update();
+    }
+
+    /** 提交提供方失败：预留的批次置 FAILED（不轮询）。 */
+    public int markSubmitFailed(long id, LocalDateTime now) {
+        return jdbc.sql("""
+                        UPDATE agt_ai_batch SET status = 'FAILED', ended_at = ?, version = version + 1, updated_at = ?
+                        WHERE id = ? AND status = 'SUBMITTING'""").params(now, now, id).update();
+    }
+
     private static final String BATCH_COLS =
             "id, provider_code, connection_id, provider_batch_id, biz_code, role, skill,"
                     + " purpose, item_count, output_schema, status, poll_count, version";

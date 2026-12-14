@@ -49,6 +49,8 @@ class AiBatches {
 
     static final Duration FIRST_POLL = Duration.ofMinutes(1);
     static final Duration POLL_INTERVAL = Duration.ofMinutes(5);
+    /** 已落库、尚未拿到提供方批次 id（调提供方前预留）。 */
+    static final String STATUS_SUBMITTING = "SUBMITTING";
 
     private final AgentAiSettings settings;
     private final PromptRegistry prompts;
@@ -94,7 +96,9 @@ class AiBatches {
      * 提交一批 AI 调用：任一条变量命中个人信息守卫记审计 PII_BLOCKED 并抛 AGT_PII_IN_PROMPT；按 agent.ai.batch-discount 折扣预估全部输入花费，
      * 超预算记 BUDGET_EXHAUSTED 并抛 AGT_AI_BUDGET_EXHAUSTED。
      * 业务身份绑定 Octopus 时经 AiChannelApi 提交，否则经 SPI 接入包的批量能力；提供方出错记 FAILED 并抛 AGT_AI_UNAVAILABLE。
-     * 成功后在一个事务里写批次 agt_ai_batch（IN_PROGRESS，记下 providerCode，1 分钟后首次轮询）与每条的待定审计，返回批次 id。
+     * 调提供方之前先落批次 agt_ai_batch（SUBMITTING，全局 review 2026-12-13 M3，iteration-5 #1005）：提交失败置 FAILED；
+     * 成功后在一个事务里把批次改为 IN_PROGRESS（记下 providerCode、连接与提供方批次 id，1 分钟后首次轮询）并写每条的待定审计，返回批次 id。
+     * 回写失败时行停在 SUBMITTING、日志带提供方批次 id，不会留下库里查不到的提供方批次。
      */
     long submitBatch(AiBatchCommand cmd) {
         PromptTemplate template = prompts.load(cmd.promptCode(), cmd.promptVersion());
@@ -102,8 +106,48 @@ class AiBatches {
         AiCallAudit audit = newAudit(cmd, model);
         guardPii(cmd, audit);
         PreparedBatch p = prepare(cmd, template, model, audit);
-        ProviderResult<String> r = invoke(cmd, p.items(), audit);
-        return recordBatch(cmd, r, audit, p);
+        long batchId = reserveBatch(cmd, p);
+        ProviderResult<String> r;
+        try {
+            r = invoke(cmd, p.items(), audit);
+        } catch (RuntimeException e) {
+            repo.markSubmitFailed(batchId, now());
+            throw e;
+        }
+        try {
+            return recordBatch(batchId, cmd, r, audit, p);
+        } catch (RuntimeException e) {
+            log.error(
+                    "agent.ai batch {} submitted but not recorded: provider={} providerBatchId={}",
+                    batchId,
+                    r.providerCode(),
+                    r.value());
+            throw e;
+        }
+    }
+
+    /** 调提供方前先落批次行（SUBMITTING，提供方与批次 id 尚空：provider_code 空串、provider_batch_id 暂用平台批次 id）。 */
+    private long reserveBatch(AiBatchCommand cmd, PreparedBatch p) {
+        long batchId = ids.nextId();
+        LocalDateTime now = now();
+        repo.insertBatch(
+                new BatchRow(
+                        batchId,
+                        "",
+                        "",
+                        String.valueOf(batchId),
+                        cmd.biz().identity().code(),
+                        cmd.role(),
+                        cmd.skill(),
+                        cmd.purpose(),
+                        p.items().size(),
+                        cmd.schema().orElse(null),
+                        STATUS_SUBMITTING,
+                        0,
+                        0),
+                now.plus(FIRST_POLL),
+                now);
+        return batchId;
     }
 
     /** 本批的审计记录器（业务身份、角色、技能、提示词、档位与模型）。 */
@@ -200,31 +244,18 @@ class AiBatches {
         return r;
     }
 
-    /** 一个事务里写批次（IN_PROGRESS，1 分钟后首次轮询）与每条的待定审计，返回批次 id。 */
-    private long recordBatch(AiBatchCommand cmd, ProviderResult<String> r, AiCallAudit audit, PreparedBatch p) {
+    /** 一个事务里把预留的批次改为 IN_PROGRESS（1 分钟后首次轮询）并写每条的待定审计，返回批次 id。 */
+    private long recordBatch(
+            long batchId, AiBatchCommand cmd, ProviderResult<String> r, AiCallAudit audit, PreparedBatch p) {
         List<BatchItem> items = p.items();
         Map<String, String> inputHashes = p.inputHashes();
-        long batchId = ids.nextId();
         LocalDateTime now = now();
         AiCallAudit itemAudit = audit.withProvider(r.providerCode());
         tx.executeWithoutResult(s -> {
-            repo.insertBatch(
-                    new BatchRow(
-                            batchId,
-                            r.providerCode(),
-                            r.connectionId(),
-                            r.value(),
-                            cmd.biz().identity().code(),
-                            cmd.role(),
-                            cmd.skill(),
-                            cmd.purpose(),
-                            items.size(),
-                            cmd.schema().orElse(null),
-                            "IN_PROGRESS",
-                            0,
-                            0),
-                    now.plus(FIRST_POLL),
-                    now);
+            if (repo.markSubmitted(batchId, r.providerCode(), r.connectionId(), r.value(), now.plus(FIRST_POLL), now)
+                    != 1) {
+                throw new IllegalStateException("agent.ai batch " + batchId + " is no longer SUBMITTING");
+            }
             for (BatchItem item : items) {
                 itemAudit.writePending(ids.nextId(), batchId, item.customId(), inputHashes.get(item.customId()));
             }

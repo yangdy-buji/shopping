@@ -324,6 +324,25 @@ class AiModelGatewayIntegrationTest {
         Map<String, Object> row = lastCall();
         assertThat(row.get("outcome")).isEqualTo("FAILED");
         assertThat(row.get("error_kind")).isEqualTo("RETRYABLE");
+
+        // 批量提交前先落批次行（全局 review 2026-12-13 M3）：提供方失败时该行置 FAILED、不轮询
+        BizException batchError = bizError(() -> ai.submitBatch(new AiBatchCommand(
+                BIZ,
+                "cs",
+                "ticket-triage",
+                "m3-failed-batch",
+                "n1-test",
+                1,
+                Optional.of(SCHEMA),
+                "LIGHT",
+                256,
+                null,
+                List.of(new AiBatchCommand.Item("f-1", variables("refund please"))))));
+        assertThat(batchError.code()).isEqualTo("AGT_AI_UNAVAILABLE");
+        assertThat(jdbc.sql("SELECT status FROM agt_ai_batch WHERE purpose = 'm3-failed-batch'")
+                        .query(String.class)
+                        .list())
+                .containsExactly("FAILED");
     }
 
     @Test
