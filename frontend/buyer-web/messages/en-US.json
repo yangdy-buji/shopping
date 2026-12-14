@@ -1347,6 +1347,8 @@
       "psbNo": "Public security filing number",
       "serviceHotline": "Customer service {phone}",
       "serviceHours": "Hours {hours}",
+      "businessLicense": "Business license",
+      "creditCode": "Unified social credit code {code}",
       "account": "Account",
       "yourAccount": "Your account",
       "savedItems": "Saved items",

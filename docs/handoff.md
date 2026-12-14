@@ -20,7 +20,7 @@
 
 正文在 `app/src/main/resources/site-init/cn/`（政策页 5 个：退货退款、配送、隐私、用户协议、知识产权投诉规则；帮助页 8 个，含新增“电子发票”），由 Agent 起草，site-init 每次部署发布到 CMS。上线前要做：
 
-1. **运营主体**：主体注册下来后，在中国站部署环境里填 `SITE_LEGAL_ENTITY_NAME`、`SITE_LEGAL_CONTACT_EMAIL`、`SITE_LEGAL_ADDRESS`，然后重跑 site-init。没填时页面用站点字标代替主体名，会出现“本站的运营者和个人信息处理者是 vsshop.cn”这类句子；联系邮箱显示为“联系客服”链接。
+1. **运营主体、营业执照、备案号、客服**（cn-#62）：信息都填在站点信息配置文件里（staging `deploy/env/cn-staging.site.env`，生产模板 `deploy/env/cn-prod.site.env`，“站点信息”一节已留好空位），填好后重跑 site-init 即生效，办法见 `docs/runbook/cn-site-info.md`。要填：主体全称、联系邮箱、通信地址、营业执照统一社会信用代码与公示链接（页脚公示，《电子商务法》第 15 条）、ICP 备案号（用户说下周内完成备案）、公安备案号、客服电话与时间。没填时页面用站点字标代替主体名，会出现“本站的运营者和个人信息处理者是 vsshop.cn”这类句子；联系邮箱显示为“联系客服”链接；页脚不显示执照与备案。
 2. **法务审阅**，重点条款：
    - 合同成立时点：写的是“付款成功后成立”，《电子商务法》第 49 条的默认规则是提交订单即成立。
    - 价格明显错误：写的是发货前协商，不接受就取消并全额退款。
@@ -114,7 +114,7 @@
 11. **中国站支付宝（C3-2 已实现，2026-12-03）**：支付宝开放平台应用（签约电脑 / 手机网站支付，公钥模式 RSA2）的 AppID、应用私钥、支付宝公钥、卖家 ID（放 secrets，见 `docs/runbook/cn-alipay.md`）；设计验收要先在支付宝**沙箱**跑通 授权 → 支付 → 通知 → 部分 / 全额退款 → 次日对账，需要你的开放平台账号开沙箱应用。之后同微信支付在中国站 staging 做真实小额验证。
 12. **中国站快递鸟（C3-3a 已实现，2026-12-03）**：快递鸟账号（用户 ID、ApiKey，开通电子面单与轨迹推送）；顺丰月结卡号，备用中通 / 圆通的电子面单客户号与密码（网点开通、充值单号）；放 secrets，见 `docs/runbook/cn-kdniao.md`。推送地址在快递鸟后台填写。
 13. **中国站小程序发货信息（C3-3d 已实现，2026-12-03）**：在小程序后台开通“发货信息管理服务”；用 get_delivery_list 核对快递公司编码后填 `WECHATPAY_EXPRESS_CODES`（如 `SF=SF,ZTO=ZTO`）；小程序 AppSecret 与登录用的不同时另配 `WECHATPAY_MP_APP_SECRET_REF`。见 `docs/runbook/cn-wechatpay.md`。
-14. **中国站价内含税（C3-4a 已实现，2026-12-03，上线阻塞）**：请会计确认纳税人类型（一般纳税人 / 小规模），定各类目的 19 位税收分类编码与税率、运费税率（混合销售时可能随货物税率）；在类目上填税码、在后台运行参数 `tax.cn-inclusive.rates` 填税率表（空表时中国站商品不能上架与结算）。见 `docs/runbook/cn-tax-invoice.md`。
+14. **中国站价内含税（C3-4a 已实现，2026-12-03，上线阻塞）**：用户 2026-12-12 确认是**小规模纳税人**（cn-#62）：按财政部 税务总局公告 2026 年第 10 号，2027-12-31 前依 3% 减按 1%，税率表各编码与 `SHIPPING` 都填 `0.01`；**2028-01-01 起若无延续公告，改回 `0.03`**。还要会计给出各类目的 19 位税收分类编码、运费编码 `invoice.freight-tax-code`，并确认起征点（月 10 万 / 季 30 万）以下是否开免税发票。在类目上填税码、在后台运行参数 `tax.cn-inclusive.rates` 填税率表（空表时中国站商品不能上架与结算）。见 `docs/runbook/cn-tax-invoice.md`。
 15. **中国站电子发票（C3-4b 渠道与诺诺包、C3-4c 开票流程已实现，2026-12-03）**：注册诺诺开放平台自用型应用（appKey / appSecret 放 secrets）、销方税号授权给诺诺、定开票员；给我沙箱 appKey / appSecret 联调开票与查询；请会计给出运费的税收分类编码（后台运行参数 `invoice.freight-tax-code`，没配时含运费的子单开票失败待重试）。诺诺不支持自动红冲，退款后由运营在诺诺后台红冲再回填（runbook“开票处理”）；cn-#39 请复核。见 `docs/runbook/cn-tax-invoice.md`。
 16. **中国站售后金额阈值（C4-1a，2026-12-03）**：售后金额阈值（运行参数 `aftersale.returnless-threshold` 免退货仅退款、`aftersale.fast-refund-max` 极速退款、`aftersale.inr-auto-max` 未收到货自动退款、`aftersale.return-label-fee-estimate` 退货面单费估算）的缺省数值按美元定，中国站上线前请运营按人民币重设；七天无理由与签收后 10 天自动确认已由 site-init 写好（`SITE_RETURN_WINDOW_DAYS`、`SITE_AUTO_CONFIRM_AFTER_DELIVERED` 可覆盖）。
 
