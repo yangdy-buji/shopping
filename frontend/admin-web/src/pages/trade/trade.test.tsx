@@ -83,6 +83,8 @@ describe("交易后台", () => {
     // 运费优惠单独列出（变更 iteration-5 #697）
     expect(screen.getByText("运费优惠")).toBeTruthy();
     expect(screen.getByText("-$5.99")).toBeTruthy();
+    // 行类型显示中文，不显示 GOODS（cn-trial 复测）
+    expect(screen.queryByText("GOODS")).toBeNull();
   });
 
   it("中国站订单详情不显示州规定费用；美国站照常（cn-trial 走查 #24）", async () => {

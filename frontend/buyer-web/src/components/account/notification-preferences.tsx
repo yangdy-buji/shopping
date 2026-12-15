@@ -5,10 +5,13 @@ import { useEffect, useState } from "react";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { notificationPreferenceApi, type NotificationPreferenceItem } from "@/lib/notification-preferences";
 import { useTranslations } from "next-intl";
+import { useSiteCountry } from "@/components/site/site-params";
 
 /** 买家能改的项与文案；短信项（Twilio 未接入）available = false，不显示开关。 */
 /** 文案在 account.notificationPreferences.toggles.{key}.{title|description}。 */
 const TOGGLES = [{ key: "MARKETING_EMAIL" }, { key: "REVIEW_INVITATION_EMAIL" }, { key: "BACK_IN_STOCK_EMAIL" }, { key: "MARKETING_INBOX" }] as const;
+/** 中国站（手机号 / 微信登录，不发邮件）只有站内信提醒可开关；页面叫“消息设置”（cn-trial 复测 #26）。 */
+const CN_TOGGLES = TOGGLES.filter((t) => t.key === "MARKETING_INBOX");
 
 /** 通知偏好中心（账号页）。订单与账号邮件必须发送，不提供开关。 */
 export function NotificationPreferences() {
@@ -18,6 +21,8 @@ export function NotificationPreferences() {
   const [error, setError] = useState<unknown>();
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const chinaSite = useSiteCountry() === "CN";
+  const toggles = chinaSite ? CN_TOGGLES : TOGGLES;
   const load = () =>
     notificationPreferenceApi
       .list()
@@ -46,9 +51,9 @@ export function NotificationPreferences() {
 
   return (
     <div className="max-w-xl space-y-6">
-      <h1 className="text-2xl font-semibold">{tr("emailPreferences")}</h1>
+      <h1 className="text-2xl font-semibold">{chinaSite ? tr("messageSettings") : tr("emailPreferences")}</h1>
       <ul className="space-y-4">
-        {TOGGLES.map((t) => {
+        {toggles.map((t) => {
           const item = items.find((i) => i.key === t.key);
           return (
             <li key={t.key}>
@@ -75,8 +80,8 @@ export function NotificationPreferences() {
         </p>
       )}
       <section aria-labelledby="required-h" className="space-y-1">
-        <h2 id="required-h" className="font-medium">{tr("orderAndAccountEmails")}</h2>
-        <p className="text-sm text-ink-muted">{tr("weAlwaysSendEmailsAbout")}</p>
+        <h2 id="required-h" className="font-medium">{chinaSite ? tr("orderAndAccountMessages") : tr("orderAndAccountEmails")}</h2>
+        <p className="text-sm text-ink-muted">{chinaSite ? tr("weAlwaysSendMessagesAbout") : tr("weAlwaysSendEmailsAbout")}</p>
       </section>
     </div>
   );

@@ -120,7 +120,8 @@
         "metaTitle": "支付方式"
       },
       "notifications": {
-        "metaTitle": "邮件偏好"
+        "metaTitle": "邮件偏好",
+        "metaTitleMessages": "消息设置"
       },
       "email": {
         "metaTitle": "修改邮箱",
@@ -410,6 +411,7 @@
       "signInAndPrivacy": "登录与隐私",
       "changeYourEmail": "修改邮箱",
       "emailPreferences": "邮件偏好",
+      "messageSettings": "消息设置",
       "yourPrivacyChoices": "隐私选择",
       "closeYourAccount": "注销账号",
       "signedInDevices": "已登录设备",
@@ -556,6 +558,9 @@
     },
     "notificationPreferences": {
       "emailPreferences": "邮件偏好",
+      "messageSettings": "消息设置",
+      "orderAndAccountMessages": "订单与账号消息",
+      "weAlwaysSendMessagesAbout": "订单、退款和账号安全相关的短信与站内信会始终发送，无法关闭。",
       "orderAndAccountEmails": "订单与账号邮件",
       "weAlwaysSendEmailsAbout": "订单、退款和账号安全相关的邮件会始终发送，无法关闭。",
       "toggles": {
@@ -627,6 +632,7 @@
       "nameRequired": "请填写昵称。",
       "nameTooLong": "昵称最多 50 个字符。",
       "email": "邮箱",
+      "phone": "手机号",
       "loadError": "个人资料加载失败，请刷新页面。"
     }
   },

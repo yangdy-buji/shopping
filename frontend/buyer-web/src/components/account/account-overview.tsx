@@ -118,8 +118,9 @@ export function AccountOverview() {
           <h2 id="sec-h" className={CARD_TITLE}>{t("signInAndPrivacy")}</h2>
           <SocialIdentities />
           <ul className={LINKS}>
-            <li><Link href="/account/email" className={LINK}>{t("changeYourEmail")}</Link></li>
-            <li><Link href="/account/notifications" className={LINK}>{t("emailPreferences")}</Link></li>
+            {/* 中国站用手机号 / 微信登录，没有邮箱可改；通知走短信与站内信（cn-trial 复测 #26） */}
+            {!chinaSite && <li><Link href="/account/email" className={LINK}>{t("changeYourEmail")}</Link></li>}
+            <li><Link href="/account/notifications" className={LINK}>{chinaSite ? t("messageSettings") : t("emailPreferences")}</Link></li>
             <li><Link href="/privacy-choices" className={LINK}>{t("yourPrivacyChoices")}</Link></li>
             <li><Link href="/account/close" className={LINK}>{t("closeYourAccount")}</Link></li>
           </ul>

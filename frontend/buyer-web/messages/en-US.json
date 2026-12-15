@@ -120,7 +120,8 @@
         "metaTitle": "Payment methods"
       },
       "notifications": {
-        "metaTitle": "Email preferences"
+        "metaTitle": "Email preferences",
+        "metaTitleMessages": "Message settings"
       },
       "email": {
         "metaTitle": "Change your email",
@@ -410,6 +411,7 @@
       "signInAndPrivacy": "Sign-in and privacy",
       "changeYourEmail": "Change your email",
       "emailPreferences": "Email preferences",
+      "messageSettings": "Message settings",
       "yourPrivacyChoices": "Your privacy choices",
       "closeYourAccount": "Close your account",
       "signedInDevices": "Signed-in devices",
@@ -556,6 +558,9 @@
     },
     "notificationPreferences": {
       "emailPreferences": "Email preferences",
+      "messageSettings": "Message settings",
+      "orderAndAccountMessages": "Order and account messages",
+      "weAlwaysSendMessagesAbout": "We always send text and inbox messages about your orders, refunds, and account security. These can''t be turned off.",
       "orderAndAccountEmails": "Order and account emails",
       "weAlwaysSendEmailsAbout": "We always send emails about your orders, refunds, and account security. These can''t be turned off.",
       "toggles": {
@@ -627,6 +632,7 @@
       "nameRequired": "Please enter your name.",
       "nameTooLong": "Your name can be up to 50 characters.",
       "email": "Email",
+      "phone": "Phone",
       "loadError": "We couldn't load your profile. Please refresh the page."
     }
   },

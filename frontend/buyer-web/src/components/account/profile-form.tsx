@@ -13,7 +13,7 @@ export const NAME_MAX = 50;
 
 /**
  * 账户资料（买家端 #19“资料”；变更 iteration-5 #705）：显示名（昵称），页头与评价作者名都用它。保存后广播会话变化，页头立即换名。
- * 一期没有头像上传；手机号不在资料里。
+ * 一期没有头像上传；手机号只读显示脱敏值（phoneMasked）。
  */
 export function ProfileForm() {
   const tg = useTranslations("common");
@@ -60,10 +60,19 @@ export function ProfileForm() {
   if (!profile) return null;
   return (
     <form onSubmit={submit} className="max-w-md space-y-3" noValidate>
-      <p className="text-sm">
-        <span className="text-ink-muted">{t("email")}: </span>
-        {profile.email}
-      </p>
+      {/* 只有手机号的买家（中国站）没有邮箱：显示脱敏手机号，不显示空的“邮箱:”（cn-trial 复测 #26） */}
+      {profile.email && (
+        <p className="text-sm">
+          <span className="text-ink-muted">{t("email")}: </span>
+          {profile.email}
+        </p>
+      )}
+      {profile.phoneMasked && (
+        <p className="text-sm">
+          <span className="text-ink-muted">{t("phone")}: </span>
+          {profile.phoneMasked}
+        </p>
+      )}
       <TextField
         label={t("nameLabel")}
         hint={t("nameHint")}

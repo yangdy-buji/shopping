@@ -262,6 +262,13 @@ describe("订单详情发票区", () => {
     ).toBe("杭州某某科技有限公司");
   });
 
+  it("订单正在取消且没有申请时不显示“申请开票”（cn-trial #6）", async () => {
+    serve({ path: "/api/buyer/v1/invoices/O1", ...NOT_FOUND });
+    const { container } = render(<InvoicePanel orderNo="O1" orderStatus="WAIT_SHIP" cancelRequested />);
+    await waitFor(() => expect(calls.length).toBe(1));
+    expect(container.textContent).toBe("");
+  });
+
   it("待付款或已关闭且没有申请时不显示；美国站（接口 404）不显示；其他错误提示", async () => {
     serve({ path: "/api/buyer/v1/invoices/O1", ...NOT_FOUND });
     const { container, unmount } = render(

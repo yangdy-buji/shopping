@@ -11,6 +11,9 @@ import { DelayNoticesCard } from "./DelayNoticesCard";
 import { OrderOpsPanel } from "./OrderOpsPanel";
 import { t as tr } from "../../i18n";
 
+/** 订单行类型（pricing-core ItemType）的显示名；未知值原样显示（cn-trial 复测：抽屉里显示 GOODS）。 */
+const ITEM_TYPE: Record<string, string> = { GOODS: tr("商品"), GIFT: tr("赠品"), SERVICE: tr("服务") };
+
 /** 子单状态（后台文案）。 */
 export const ORDER_STATUS: Record<string, { label: string; color: string }> = {
   WAIT_PAY: { label: tr("待支付"), color: "orange" },
@@ -147,7 +150,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                       columns={[
                         { title: tr("商品"), dataIndex: "title" },
                         { title: tr("规格"), dataIndex: "saleAttrs", render: (v: string[]) => (v ?? []).join(" / ") },
-                        { title: tr("类型"), dataIndex: "itemType" },
+                        { title: tr("类型"), dataIndex: "itemType", render: (v: string) => ITEM_TYPE[v] ?? v },
                         { title: tr("单价"), dataIndex: "unitPrice", render: money },
                         { title: tr("数量"), dataIndex: "quantity" },
                         { title: tr("实付"), dataIndex: "payAmount", render: money },

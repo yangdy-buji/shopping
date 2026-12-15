@@ -41,9 +41,12 @@ function statusKey(s: string | undefined): (typeof STATUSES)[number] {
 export function InvoicePanel({
   orderNo,
   orderStatus,
+  cancelRequested,
 }: {
   orderNo: string;
   orderStatus?: string;
+  /** 订单正在取消（付款后申请取消、退款未完成）：取消大概率成功，不给“申请开票”（cn-trial #6） */
+  cancelRequested?: boolean;
 }) {
   const t = useTranslations("trade.invoices");
   const [view, setView] = useState<InvoiceView | null | undefined>(undefined);
@@ -72,8 +75,8 @@ export function InvoicePanel({
     };
   }, [orderNo, t]);
 
-  // 待付款、已关闭且没有申请：不能申请，不显示
-  if (view === null && (orderStatus === "WAIT_PAY" || orderStatus === "CLOSED"))
+  // 待付款、已关闭、正在取消且没有申请：不能申请，不显示
+  if (view === null && (orderStatus === "WAIT_PAY" || orderStatus === "CLOSED" || cancelRequested))
     return null;
   if (view === undefined) {
     return error ? (
