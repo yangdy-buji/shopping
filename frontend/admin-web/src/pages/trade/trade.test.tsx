@@ -83,6 +83,25 @@ describe("交易后台", () => {
     // 运费优惠单独列出（变更 iteration-5 #697）
     expect(screen.getByText("运费优惠")).toBeTruthy();
     expect(screen.getByText("-$5.99")).toBeTruthy();
+    // 行类型显示中文，不显示 GOODS（cn-trial 复测）
+    expect(screen.queryByText("GOODS")).toBeNull();
+  });
+
+  it("中国站订单详情不显示州规定费用；美国站照常（cn-trial 走查 #24）", async () => {
+    for (const siteCountry of ["US", "CN"]) {
+      serve(
+        { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"], siteCountry } },
+        { path: "/api/admin/v1/orders/S1/remarks", body: [] },
+        { path: "/api/admin/v1/orders/S1/logs", body: logs },
+        { path: "/api/admin/v1/orders/S1", body: detail },
+        { path: "/api/admin/v1/orders", body: page },
+      );
+      const { unmount } = renderPage(<OrdersPage />);
+      fireEvent.click(await screen.findByRole("button", { name: "S1" }));
+      expect(await screen.findByText("运费优惠")).toBeTruthy();
+      await waitFor(() => expect(screen.queryByText("州规定费用") === null).toBe(siteCountry === "CN"));
+      unmount();
+    }
   });
 
   it("财务只读：能看备注，没有添加入口（变更 iteration-5 #322）", async () => {

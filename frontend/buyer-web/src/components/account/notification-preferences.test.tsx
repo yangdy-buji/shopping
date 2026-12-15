@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationPreferences } from "./notification-preferences";
 import { Unsubscribe } from "./unsubscribe";
+import { SiteParamsProvider } from "@/components/site/site-params";
+import { DEFAULT_SITE_PARAMS } from "@/lib/site";
 
 /** 迭代 6 切片 6B（变更 iteration-5 #156）：偏好中心与退订落地页。 */
 type Route = { method?: string; path: string; status?: number; body?: unknown };
@@ -73,6 +75,21 @@ describe("偏好中心", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: /Deals and reminders/ }));
     expect(await screen.findByText("Nope")).toBeTruthy();
     expect((screen.getByRole("checkbox", { name: /Deals and reminders/ }) as HTMLInputElement).checked).toBe(false);
+  });
+});
+
+describe("中国站消息设置（cn-trial 复测 #26）", () => {
+  it("只有站内信提醒一个开关，必发说明讲短信与站内信", async () => {
+    routes = [{ path: "/api/buyer/v1/account/notification-preferences", body: items(false) }];
+    render(
+      <SiteParamsProvider value={{ ...DEFAULT_SITE_PARAMS, country: "CN", currency: "CNY" }}>
+        <NotificationPreferences />
+      </SiteParamsProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Message settings" })).toBeTruthy();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.queryByRole("checkbox", { name: /Deals and reminders/ })).toBeNull();
+    expect(screen.getByText("Order and account messages")).toBeTruthy();
   });
 });
 

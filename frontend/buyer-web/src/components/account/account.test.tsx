@@ -352,6 +352,24 @@ describe("账号页与页头", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/login"));
   });
 
+  it("中国站账户首页不显示存卡入口（cn-trial #20）", async () => {
+    serve({ path: "/api/buyer/v1/auth/sessions", body: [{ sessionId: "1", deviceLabel: "Safari on iOS", current: true, createdAt: "2026-11-09T00:00:00Z" }] });
+    const { unmount } = render(<AccountOverview />);
+    expect(await screen.findByRole("link", { name: "Manage saved cards" })).toBeTruthy();
+    unmount();
+    render(
+      <SiteParamsProvider value={{ ...DEFAULT_SITE_PARAMS, country: "CN", currency: "CNY" }}>
+        <AccountOverview />
+      </SiteParamsProvider>,
+    );
+    expect(await screen.findByText(/this device/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Manage saved cards" })).toBeNull();
+    // 中国站没有邮箱可改，通知入口叫“消息设置”（cn-trial 复测 #26）
+    expect(screen.queryByRole("link", { name: "Change your email" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Email preferences" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Message settings" }).getAttribute("href")).toBe("/account/notifications");
+  });
+
   it("页头：未登录显示 Sign in，登录后显示名字并可登出", async () => {
     serve({ path: "/api/buyer/v1/auth/session", status: 401, body: { code: "COMMON_UNAUTHENTICATED", message: "Sign in" } });
     const { unmount } = render(<AccountNav />);

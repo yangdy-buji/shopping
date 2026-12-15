@@ -103,7 +103,8 @@ class LogisticsMailListenerTest {
                 method,
                 null,
                 trigger,
-                "self.vsmall.2c");
+                "self.vsmall.2c",
+                List.of());
     }
 
     @Test

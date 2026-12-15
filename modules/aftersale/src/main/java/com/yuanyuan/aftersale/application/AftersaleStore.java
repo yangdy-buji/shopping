@@ -72,6 +72,8 @@ class AftersaleStore {
         List<ItemRow> items;
         List<GiftRow> gifts;
         ReturnShipmentRow shipment;
+        /** 本次处理中从售后单移除的行（拦截失败），随之后的 AftersaleStatusChanged 带给交易恢复行汇总（cn-#69）。 */
+        List<Long> released = List.of();
 
         Agg(OrderRow o, List<ItemRow> items, List<GiftRow> gifts, ReturnShipmentRow shipment) {
             this.o = o;
@@ -215,7 +217,8 @@ class AftersaleStore {
                 o.returnMethod,
                 inspectResult,
                 o.systemTrigger,
-                o.bizCode);
+                o.bizCode,
+                a.released);
     }
 
     void log(

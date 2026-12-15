@@ -1,4 +1,4 @@
-import { moneyText } from "../../site";
+import { moneyText, useChinaSite } from "../../site";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaffSession } from "../../session";
 import { Button, Card, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tabs, Tag, Timeline, message } from "antd";
@@ -10,6 +10,9 @@ import { RecognitionCard } from "../settlement/RecognitionCard";
 import { DelayNoticesCard } from "./DelayNoticesCard";
 import { OrderOpsPanel } from "./OrderOpsPanel";
 import { t as tr } from "../../i18n";
+
+/** 订单行类型（pricing-core ItemType）的显示名；未知值原样显示（cn-trial 复测：抽屉里显示 GOODS）。 */
+const ITEM_TYPE: Record<string, string> = { GOODS: tr("商品"), GIFT: tr("赠品"), SERVICE: tr("服务") };
 
 /** 子单状态（后台文案）。 */
 export const ORDER_STATUS: Record<string, { label: string; color: string }> = {
@@ -98,9 +101,12 @@ export function OrdersPage() {
 function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => void }) {
   const detail = useQuery({ queryKey: ["admin-order", orderNo], queryFn: () => tradeAdminApi.order(orderNo) });
   const logs = useQuery({ queryKey: ["admin-order-logs", orderNo], queryFn: () => tradeAdminApi.logs(orderNo) });
+  const china = useChinaSite();
   const d = detail.data;
   // 卡校验等支付风控信息在“支付与退款”页（payment:read），订单详情只给有该权限的人一个跳转，不放宽权限（决定 A1 后续）
   const canSeePayment = hasPermission("payment:read", new Set(useStaffSession().data?.permissions ?? []));
+  // 州规定费用只有美国站有；中国站价内含税，“税”为价内税额（cn-trial 走查 #24）
+  const chinaSite = useChinaSite();
   return (
     <Drawer
       title={tr("订单 {{orderNo}}", { orderNo })}
@@ -124,7 +130,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
             </Descriptions.Item>
             <Descriptions.Item label={tr("父单号")}>{d.parentOrderNo}</Descriptions.Item>
             <Descriptions.Item label={tr("收货人")}>{d.receiver ? `${d.receiver.name} ${d.receiver.phone ?? ""}` : "—"}</Descriptions.Item>
-            <Descriptions.Item label={tr("地址")}>{d.receiver ? `${d.receiver.address} ${d.receiver.state} ${d.receiver.zip}` : "—"}</Descriptions.Item>
+            <Descriptions.Item label={tr("地址")}>{receiverAddressText(d.receiver, china)}</Descriptions.Item>
             <Descriptions.Item label={tr("支付方式")}>{paymentBriefText(d.paymentMethodBrief)}</Descriptions.Item>
             <Descriptions.Item label={tr("付款截止")}>{d.payDeadline ? new Date(d.payDeadline).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
             {d.closeReason && <Descriptions.Item label={tr("关闭原因")}>{d.closeReason}</Descriptions.Item>}
@@ -144,7 +150,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                       columns={[
                         { title: tr("商品"), dataIndex: "title" },
                         { title: tr("规格"), dataIndex: "saleAttrs", render: (v: string[]) => (v ?? []).join(" / ") },
-                        { title: tr("类型"), dataIndex: "itemType" },
+                        { title: tr("类型"), dataIndex: "itemType", render: (v: string) => ITEM_TYPE[v] ?? v },
                         { title: tr("单价"), dataIndex: "unitPrice", render: money },
                         { title: tr("数量"), dataIndex: "quantity" },
                         { title: tr("实付"), dataIndex: "payAmount", render: money },
@@ -155,7 +161,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                         <Descriptions.Item label={tr("商品")}>{money(d.price.itemAmount)}</Descriptions.Item>
                         <Descriptions.Item label={tr("运费")}>{money(d.price.freight)}</Descriptions.Item>
                         <Descriptions.Item label={tr("税")}>{money(d.price.tax)}</Descriptions.Item>
-                        <Descriptions.Item label={tr("州规定费用")}>{money(d.price.regulatoryFee)}</Descriptions.Item>
+                        {!chinaSite && <Descriptions.Item label={tr("州规定费用")}>{money(d.price.regulatoryFee)}</Descriptions.Item>}
                         {/* 优惠逐项列出，否则包邮订单看起来“付了运费”、各项加不出实付（变更 iteration-5 #697） */}
                         <Descriptions.Item label={tr("订单优惠")}>{minus(d.price.orderPromo)}</Descriptions.Item>
                         <Descriptions.Item label={tr("优惠券")}>{minus(d.price.coupon)}</Descriptions.Item>
@@ -253,5 +259,24 @@ export function RemarksCard({ orderNo }: { orderNo: string }) {
 /** 支付方式摘要：服务端写的是买家可见的英文（PaymentLabels）；零元单 “No payment needed” 在后台显示中文（变更 iteration-5 #781）。 */
 export function paymentBriefText(brief?: string | null): string {
   if (!brief) return "—";
-  return brief === "No payment needed" ? tr("无需支付（券抵扣）") : brief;
+  if (brief === "No payment needed") return tr("无需支付（券抵扣）");
+  // 国内渠道名（服务端 PaymentLabels；早期订单存的是 “Wechat Pay”）
+  const channel = brief.trim().toLowerCase();
+  if (channel === "wechat pay") return tr("微信支付");
+  if (channel === "alipay") return tr("支付宝");
+  return brief;
+}
+
+/**
+ * 收货地址一行：中国站的 address 已是“省 市 区 详细地址”（脱敏时为 ***，再带省份），后接邮编（选填）；
+ * 美国站 “line1, City” 后接州与邮编。空值不显示（原来缺邮编时显示 null）。
+ */
+export function receiverAddressText(
+  r: { address?: string | null; state?: string | null; zip?: string | null } | null | undefined,
+  china: boolean,
+): string {
+  if (!r) return "—";
+  const masked = r.address === "***";
+  const parts = china && !masked ? [r.address, r.zip] : [r.address, r.state, r.zip];
+  return parts.filter((x) => x && x.trim().length > 0).join(" ") || "—";
 }

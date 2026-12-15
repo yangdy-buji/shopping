@@ -13,6 +13,8 @@ import java.util.List;
  * @param returnMethod 进入 WAIT_BUYER_RETURN 时非空
  * @param inspectResult 由到仓验收引起的迁移带验收结果（MISMATCH 计入用户退款滥用记录；切片 3 追加，变更 iteration-3 #84），否则为空
  * @param systemTrigger SYSTEM 发起时的来源，否则为空（丢件等系统单的 WAIT_SELLER_AUDIT 不是“审核中”，站内信另发选择通知；变更 iteration-5 #321）
+ * @param releasedItemIds 本次迁移从售后单移除的行（拦截失败的行：全部失败时售后单关闭、itemIds 为空），交易据此把这些行的售后汇总按已退金额恢复；
+ *     没有时为空列表（变更 cn-#69）
  */
 public record AftersaleStatusChanged(
         String eventId,
@@ -30,10 +32,15 @@ public record AftersaleStatusChanged(
         String returnMethod,
         String inspectResult,
         String systemTrigger,
-        String bizCode)
+        String bizCode,
+        List<Long> releasedItemIds)
         implements DomainEvent, BizCoded {
-    /** 业务身份缺失（A5 之前登记的旧格式事件反序列化得到 null）归一为空串，不抛异常（平台 SPI 计划“风险与应对”）。 */
+    /**
+     * 业务身份缺失（A5 之前登记的旧格式事件反序列化得到 null）归一为空串，不抛异常（平台 SPI 计划“风险与应对”）；
+     * 移除的行缺失（cn-#69 之前登记的事件）归一为空列表。
+     */
     public AftersaleStatusChanged {
         bizCode = bizCode == null ? "" : bizCode;
+        releasedItemIds = releasedItemIds == null ? List.of() : List.copyOf(releasedItemIds);
     }
 }

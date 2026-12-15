@@ -1,5 +1,6 @@
 package com.yuanyuan.report.infrastructure;
 
+import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -50,8 +51,8 @@ public interface ReportMapper {
     @Insert(
             "INSERT IGNORE INTO amount_check_diff (id, business_day, check_code, parent_order_no, ref_no, expected, actual,"
                     + " diff_amount, currency, status, created_at, updated_at) VALUES (#{id}, #{day}, #{code}, #{parent}, #{ref},"
-                    + " #{expected}, #{actual}, #{diff}, 'USD', 'OPEN', #{now}, #{now})")
-    int insertAmount(
+                    + " #{expected}, #{actual}, #{diff}, #{currency}, 'OPEN', #{now}, #{now})")
+    int insertAmountIn(
             @Param("id") long id,
             @Param("day") LocalDate day,
             @Param("code") String code,
@@ -60,7 +61,23 @@ public interface ReportMapper {
             @Param("expected") BigDecimal expected,
             @Param("actual") BigDecimal actual,
             @Param("diff") BigDecimal diff,
-            @Param("now") LocalDateTime now);
+            @Param("now") LocalDateTime now,
+            @Param("currency") String currency);
+
+    /** 币种为站点币种（中国站 CNY，cn-#71；原写死 USD）。 */
+    default int insertAmount(
+            long id,
+            LocalDate day,
+            String code,
+            String parentOrderNo,
+            String refNo,
+            BigDecimal expected,
+            BigDecimal actual,
+            BigDecimal diff,
+            LocalDateTime now) {
+        return insertAmountIn(
+                id, day, code, parentOrderNo, refNo, expected, actual, diff, now, SiteContext.currencyCode());
+    }
 
     @Select("SELECT COUNT(*) FROM amount_check_diff WHERE status = 'OPEN'")
     long amountOpenCount();

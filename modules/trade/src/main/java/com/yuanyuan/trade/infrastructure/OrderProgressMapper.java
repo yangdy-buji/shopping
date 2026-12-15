@@ -160,6 +160,17 @@ public interface OrderProgressMapper {
             @Param("reason") String reason,
             @Param("now") LocalDateTime now);
 
+    /**
+     * 付款后取消没有退款就结束（拦截失败、售后单关闭，cn-#69）：清掉进行中的取消请求号，订单照常履约，签收后可申请退货；
+     * 申请时间与原因保留作时间线。只清给定的请求号（并发的新请求不受影响）。
+     */
+    @Update("""
+            UPDATE trade_order SET cancel_request_no = NULL, version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND cancel_request_no = #{requestNo}
+            """)
+    int clearCancelRequest(
+            @Param("no") String orderNo, @Param("requestNo") String requestNo, @Param("now") LocalDateTime now);
+
     // ---------------------------------------------------------------- 售后汇总与全额退款
 
     @Update({

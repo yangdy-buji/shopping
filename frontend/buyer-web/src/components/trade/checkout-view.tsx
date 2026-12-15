@@ -292,6 +292,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         <WechatQrPanel
           codeUrl={wechatQr.codeUrl}
           parent={wechatQr.parent}
+          amount={summary.payAmount}
           onDone={() => router.push(`/checkout/result?parent=${encodeURIComponent(wechatQr.parent)}`)}
         />
       </div>
@@ -347,7 +348,8 @@ export function CheckoutView({ sid }: { sid: string }) {
             {notice}
           </p>
         )}
-        <Messages messages={messagesFor(page, null)} />
+        {/* 缺地址的提示已在地址区与付款按钮旁显示，页首不再重复（cn-trial 走查 #10：同一句出现三次） */}
+        <Messages messages={messagesFor(page, null).filter((m) => !(m.code === "ADDRESS_REQUIRED" && page.components?.["address"]))} />
         <AddressSection component={page.components?.["address"]} apply={apply} />
         {groups.map((g, i) => (
           <GroupSection key={g.id} page={page} group={g} index={i + 1} total={groups.length} apply={apply} />

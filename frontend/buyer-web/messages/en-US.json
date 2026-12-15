@@ -120,7 +120,8 @@
         "metaTitle": "Payment methods"
       },
       "notifications": {
-        "metaTitle": "Email preferences"
+        "metaTitle": "Email preferences",
+        "metaTitleMessages": "Message settings"
       },
       "email": {
         "metaTitle": "Change your email",
@@ -410,6 +411,7 @@
       "signInAndPrivacy": "Sign-in and privacy",
       "changeYourEmail": "Change your email",
       "emailPreferences": "Email preferences",
+      "messageSettings": "Message settings",
       "yourPrivacyChoices": "Your privacy choices",
       "closeYourAccount": "Close your account",
       "signedInDevices": "Signed-in devices",
@@ -556,6 +558,9 @@
     },
     "notificationPreferences": {
       "emailPreferences": "Email preferences",
+      "messageSettings": "Message settings",
+      "orderAndAccountMessages": "Order and account messages",
+      "weAlwaysSendMessagesAbout": "We always send text and inbox messages about your orders, refunds, and account security. These can''t be turned off.",
       "orderAndAccountEmails": "Order and account emails",
       "weAlwaysSendEmailsAbout": "We always send emails about your orders, refunds, and account security. These can''t be turned off.",
       "toggles": {
@@ -627,6 +632,7 @@
       "nameRequired": "Please enter your name.",
       "nameTooLong": "Your name can be up to 50 characters.",
       "email": "Email",
+      "phone": "Phone",
       "loadError": "We couldn't load your profile. Please refresh the page."
     }
   },
@@ -1730,7 +1736,9 @@
       "scanHint": "Open WeChat, tap Scan, and confirm the payment. This page updates when the payment goes through.",
       "done": "I’ve paid",
       "mobileHint": "WeChat Pay QR codes can’t be paid from a screenshot. Scan it with WeChat on another phone, or pay with Alipay instead.",
-      "noteInWechat": "You’ll confirm the payment right here in WeChat after placing the order."
+      "noteInWechat": "You’ll confirm the payment right here in WeChat after placing the order.",
+      "amount": "Amount due",
+      "orderNo": "Order {parent}"
     },
     "alipay": {
       "note": "You’ll be taken to Alipay to pay after placing the order, then brought back here.",
@@ -1949,6 +1957,25 @@
         "QR_CODE": "QR code (no printer needed)",
         "BUYER_SELF": "I''ll ship it myself",
         "RETURNLESS": "Keep the item, get a refund"
+      },
+      "reason": {
+        "NO_LONGER_NEEDED": "No longer needed",
+        "ORDERED_BY_MISTAKE": "Ordered by mistake",
+        "BETTER_PRICE": "Found a better price",
+        "ARRIVED_LATE": "Arrived too late",
+        "DEFECTIVE": "Defective or doesn't work",
+        "DAMAGED_IN_SHIPPING": "Damaged in shipping",
+        "NOT_AS_DESCRIBED": "Not as described",
+        "WRONG_ITEM": "Wrong item was sent",
+        "MISSING_ITEM": "Missing item or parts",
+        "CHANGED_MIND": "Changed my mind",
+        "SERVICE_NOT_NEEDED": "Service no longer needed",
+        "SITE_NOT_READY": "Site not ready for installation",
+        "INSTALL_QUALITY": "Installation quality issue",
+        "OTHER": "Other",
+        "UNUSED_VOUCHER": "I no longer need the remaining uses",
+        "CODE_NOT_NEEDED": "I no longer need this code",
+        "CODE_INVALID": "The code doesn't work"
       },
       "progress": {
         "approved": "Approved",
