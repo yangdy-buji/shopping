@@ -400,7 +400,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           }}
         />
       )}
-      {chinaSite && <InvoicePanel orderNo={order.orderNo ?? orderNo} orderStatus={order.status} />}
+      {chinaSite && <InvoicePanel orderNo={order.orderNo ?? orderNo} orderStatus={order.status} cancelRequested={order.progress === "CANCELLATION_IN_PROGRESS" || (order.progress === "REFUND_IN_PROGRESS" && order.status === "WAIT_SHIP")} />}
     </div>
   );
 }
