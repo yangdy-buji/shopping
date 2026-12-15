@@ -84,4 +84,11 @@ describe("ProfileForm（买家端 #19 资料，变更 iteration-5 #705）", () =
     render(<ProfileForm />);
     expect(await screen.findByText("We couldn't load your profile. Please refresh the page.")).toBeTruthy();
   });
+
+  it("只有手机号的买家：显示脱敏手机号，不显示空的邮箱（cn-trial 复测 #26）", async () => {
+    routes = [{ path: "/api/buyer/v1/account/profile", body: { userId: "2", nickname: "", phoneMasked: "139****1214" } }];
+    render(<ProfileForm />);
+    expect(await screen.findByText("139****1214")).toBeTruthy();
+    expect(screen.queryByText(/Email:/)).toBeNull();
+  });
 });

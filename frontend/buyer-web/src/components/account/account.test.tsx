@@ -364,6 +364,10 @@ describe("账号页与页头", () => {
     );
     expect(await screen.findByText(/this device/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Manage saved cards" })).toBeNull();
+    // 中国站没有邮箱可改，通知入口叫“消息设置”（cn-trial 复测 #26）
+    expect(screen.queryByRole("link", { name: "Change your email" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Email preferences" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Message settings" }).getAttribute("href")).toBe("/account/notifications");
   });
 
   it("页头：未登录显示 Sign in，登录后显示名字并可登出", async () => {
