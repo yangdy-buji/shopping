@@ -2,6 +2,7 @@ package com.yuanyuan.payment.application;
 
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelEventView;
+import com.yuanyuan.channel.payment.api.ChannelPaymentError;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
@@ -141,6 +142,11 @@ public class PaymentCompensation {
             try {
                 list.addAll(channels.listEvents(provider, s.now().minus(window)));
             } catch (BizException e) {
+                // 微信支付、支付宝没有“事件列表”接口（接入包抛 UNSUPPORTED）：不算失败，靠待支付与退款主动查询兜底（cn-#77）
+                if (ChannelPaymentError.CHANNEL_PAYMENT_PROVIDER_UNKNOWN.code().equals(e.code())) {
+                    log.debug("event backfill is not supported by {}", provider);
+                    continue;
+                }
                 JobRound.itemFailed();
                 log.warn("event backfill for {} failed: {}", provider, e.code());
             }

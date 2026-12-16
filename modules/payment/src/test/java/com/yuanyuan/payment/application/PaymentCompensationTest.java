@@ -133,6 +133,24 @@ class PaymentCompensationTest {
         verify(channels).listEvents(eq("paypal"), any());
     }
 
+    /** 中国站的微信支付、支付宝没有事件列表接口：全部不支持时本轮不算失败，不报警（cn-#77）。 */
+    @Test
+    void backfillDoesNotCountProvidersWithoutAnEventListAsFailed() {
+        com.yuanyuan.common.job.JobRound.open();
+        when(channels.isReady(any())).thenReturn(true);
+        when(channels.listEvents(any(), any()))
+                .thenThrow(new com.yuanyuan.common.BizException(
+                        com.yuanyuan.channel.payment.api.ChannelPaymentError.CHANNEL_PAYMENT_PROVIDER_UNKNOWN));
+
+        try {
+            assertThat(comp.backfill(java.time.Duration.ofHours(2))).isZero();
+            assertThat(com.yuanyuan.common.job.JobRound.reported().processed()).isPositive();
+            assertThat(com.yuanyuan.common.job.JobRound.reported().failed()).isZero();
+        } finally {
+            com.yuanyuan.common.job.JobRound.close();
+        }
+    }
+
     @Test
     void unreadableEventPayloadIsMarkedFailedAndTheBatchContinues() {
         ChannelEventRow bad = new ChannelEventRow();
