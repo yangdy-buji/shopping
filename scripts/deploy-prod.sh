@@ -457,7 +457,7 @@ case "$MODE" in
 esac
 
 # --- deploy（版本已在开头核对） ---
-TAG=$(git rev-parse --short HEAD)
+TAG=$(git rev-parse --short=12 HEAD)  # 固定 12 位：与构建机 scripts/build-prod-images.sh 的标签一致（各机器缺省缩写长度可能不同）
 
 check_migrations
 images_for "$TAG"
