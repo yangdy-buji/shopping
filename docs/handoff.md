@@ -39,6 +39,8 @@
 8. Stripe 正式账号与 live key、EasyPost 正式账号、SES：见三节 P0“生产目标与 live 密钥”与“用户待办”第 5 条。
 9. CJ 沙箱账号、Ayrshare / Zernio、PostHog、YouTube Data API key、Claude API key 与预算：见一节“待账号到位后复演”与三节对应行。
 
+15. **生产主机读内部 Maven 包的令牌（2026-12-16 AWS 验证机发现）**：AWS 主机解析不到内网 `repo.yangdy.com`，构建后端要从 GitHub Packages 取 bmf 等内部包。请在 GitHub（yangdy-buji 账号）→ Settings → Developer settings → Personal access tokens (classic) 新建一个令牌，**只勾 `read:packages`**，有效期建议 90 天，把值写进生产主机 `~/.config/yuanyuan/prod.secrets` 的 `GHPKG_TOKEN=`（验证机同样）。不要复用第 13 条那个权限更大的 PAT。说明见 `docs/runbook/github-packages-maven.md`“部署主机”。
+
 **律师、会计、采购**
 
 10. **律师审阅**：美国站约 30 条（清单 `docs/legal/review-checklist.md`，三节 P0“律师审阅”与“配送政策第 2 版律师审阅”）；中国站政策页（见“中国站政策页、帮助中心与运营主体”第 2 条）。

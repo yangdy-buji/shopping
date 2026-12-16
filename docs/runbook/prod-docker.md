@@ -24,7 +24,7 @@
 | CPU / 内存 | 4 vCPU / 16 GB 起 | 容器上限合计约 13.5 GB：MySQL 3 GB（缓冲池 2 GB）、OpenSearch 2 GB、web 2 GB、worker 2 GB、lgtm 2 GB、buyer-web 1 GB、Redis / MinIO 各 512 MB、其余约 0.6 GB；构建镜像时另需约 3 GB |
 | 磁盘 | SSD 100 GB 起（数据卷）+ 备份盘（或单独挂载）`/var/backups/shop-prod` | Docker 日志已限 50 MB × 5 / 容器；binlog 保留 15 天 |
 | 内核参数 | `vm.max_map_count=262144`（OpenSearch） | `sysctl -w` 并写入 `/etc/sysctl.d/` |
-| 网络 | 对外只开 443（与 80 跳转）与 SSH；出站可达 api.stripe.com、api.easypost.com、SES SMTP（587）、github.com | 除网关外所有端口只绑 127.0.0.1 |
+| 网络 | 对外只开 443（与 80 跳转）与 SSH；出站可达 api.stripe.com、api.easypost.com、SES SMTP（587）、github.com，构建镜像还要 repo.maven.apache.org、maven.pkg.github.com（解析不到内网 repo.yangdy.com 的主机经 GitHub Packages 取内部构件，配 `GHPKG_TOKEN`，见第 4 节） | 除网关外所有端口只绑 127.0.0.1 |
 | 其他 | git、curl、jq、python3、openssl、gzip、sha256sum（coreutils）或 shasum（perl） | 部署、冒烟、备份脚本依赖 |
 
 TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机（`GATEWAY_LEGACY_PORTS=0`），直接作为 Cloudflare 源站监听 `0.0.0.0:80 / 443`（`deploy/compose.domains.yaml`），证书放在主机的 `GATEWAY_TLS_DIR`（缺省 `/etc/shop/tls`：`fullchain.pem` + `privkey.pem`，Cloudflare Origin 证书或 Let's Encrypt DNS-01），80 只做 301 跳转；Cloudflare SSL 模式 Full (strict)。网关信任 Cloudflare 网段的 X-Forwarded-For（`GATEWAY_REALIP_FROM`，`prod.env` 已列出），后端由此拿到真实客户端 IP。
@@ -75,6 +75,7 @@ TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机�
 | `PUBLIC_BUYER_URL` / `PUBLIC_ADMIN_URL` / `PUBLIC_OPEN_URL`、`S3_PUBLIC_BASE_URL` / `S3_PUBLIC_ENDPOINT` | 否（推导） | 按 `SHOP_BASE_DOMAIN` 推导为 `https://www / admin / open / static / media.{base}`（[domains.md](domains.md)）；只在需要覆盖时填写，须为 `https://…` |
 | 证书目录 `GATEWAY_TLS_DIR` | 是 | 主机上的目录（`prod.env` 缺省 `/etc/shop/tls`），`fullchain.pem` + `privkey.pem`；预检检查覆盖全部主机名与 30 天内过期。TLS 在网关前终止时改设 `GATEWAY_TLS_OFFLOAD=1` |
 | `BOOTSTRAP_ADMIN_EMAIL` | 是 | 第一个管理员的真实邮箱（不能是 example 域名） |
+| `GHPKG_TOKEN` | 主机解析不到 `repo.yangdy.com` 时是 | 经典 PAT，只勾 `read:packages`：构建后端镜像时内部 Maven 构件（bmf、Pandora Starter 等）从 GitHub Packages 取，构建期生成 `.ci-maven-settings.xml`、构建后删除（[github-packages-maven.md](github-packages-maven.md)“部署主机”）。AWS 等公网主机必填 |
 | `STRIPE_API_KEY` | 是 | `sk_live_…` 或受限密钥 `rk_live_…`（推荐受限密钥，只开 PaymentIntents、Refunds、Disputes、Tax 读写） |
 | `STRIPE_PUBLISHABLE_KEY` | 是 | `pk_live_…`，构建买家站镜像时写入（因此生产买家站镜像名为 `shop-buyer-web-prod`） |
 | `STRIPE_WEBHOOK_SECRET` | 是 | Dashboard 生产 webhook 端点的 `whsec_…` |

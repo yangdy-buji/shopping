@@ -152,6 +152,28 @@ export_gateway_ports() {
   echo "网关上游端口：admin-web ${ADMIN_WEB_PORT}、buyer-web ${BUYER_WEB_PORT}（取自 ${ADMIN_WEB_IMAGE}、${BUYER_WEB_IMAGE}）"
 }
 
+# 内部 Maven 构件（bmf、Pandora Starter 等，pom 里的 yangdy-releases = repo.yangdy.com）：该主机名只在内网解析得到。
+# 公网构建机（AWS 生产主机等）在 secrets 里配 GHPKG_TOKEN（经典 PAT，只勾 read:packages）后，构建前生成构建上下文里的
+# .ci-maven-settings.xml，把 yangdy-releases / yangdy-snapshots 镜像到本仓库的 GitHub Packages（app/Dockerfile 见到它就带 -s），
+# 构建后删除（docs/runbook/github-packages-maven.md“部署主机”）。INTERNAL_MAVEN_HOST 只给测试覆盖主机名用
+INTERNAL_MAVEN_SETTINGS=.ci-maven-settings.xml
+INTERNAL_MAVEN_CREATED=0
+internal_maven_resolvable() {
+  python3 -c 'import socket, sys; socket.getaddrinfo(sys.argv[1], 443)' "${INTERNAL_MAVEN_HOST:-repo.yangdy.com}" >/dev/null 2>&1
+}
+prepare_internal_maven() {
+  [ -n "${GHPKG_TOKEN:-}" ] || return 0
+  # 令牌只经环境变量传给生成脚本，不进命令行参数、不打印
+  GITHUB_ACTOR=${GHPKG_USER:-yangdy-buji} GHPKG_TOKEN=$GHPKG_TOKEN \
+    scripts/ci/maven-internal-settings.sh "$INTERNAL_MAVEN_SETTINGS" >/dev/null
+  INTERNAL_MAVEN_CREATED=1
+  echo "==> 内部 Maven 构件改从 GitHub Packages 取（GHPKG_TOKEN；构建后删除 ${INTERNAL_MAVEN_SETTINGS}）"
+}
+cleanup_internal_maven() {
+  if [ "${INTERNAL_MAVEN_CREATED:-0}" = "1" ]; then rm -f "$INTERNAL_MAVEN_SETTINGS"; INTERNAL_MAVEN_CREATED=0; fi
+  return 0
+}
+
 # 记录本次部署的标签（与上一条相同则不重复记录），只保留最近 10 条
 record_release() {
   local tag=$1

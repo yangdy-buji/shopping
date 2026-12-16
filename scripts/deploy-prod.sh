@@ -269,6 +269,12 @@ need B2B_ALLOWED_ORIGINS "官网接口允许的浏览器来源（https://…，�
 fi
 must_equal OPENSEARCH_REPLICAS 0 "单节点 OpenSearch 只能 0 副本"
 [ "${SWAGGER_UI_ENABLED:-false}" = "true" ] && MISSING+=("SWAGGER_UI_ENABLED：生产不得开启")
+# 构建后端镜像要取内部 Maven 构件：本机解析不到 repo.yangdy.com（公网主机）时须有 GHPKG_TOKEN 走 GitHub Packages。
+# 不构建（NO_BUILD=1 / REGISTRY）时不需要
+if [ -z "${REGISTRY:-}" ] && [ "${NO_BUILD:-0}" != "1" ] && [ -z "${GHPKG_TOKEN:-}" ] \
+  && [ ! -s "$INTERNAL_MAVEN_SETTINGS" ] && ! internal_maven_resolvable; then
+  MISSING+=("GHPKG_TOKEN：本机解析不到内部 Maven 仓库 ${INTERNAL_MAVEN_HOST:-repo.yangdy.com}，构建后端镜像须从 GitHub Packages 取内部构件（经典 PAT，只勾 read:packages；docs/runbook/github-packages-maven.md“部署主机”）")
+fi
 
 SMTP_MISSING=()
 for k in GF_SMTP_HOST GF_SMTP_USER GF_SMTP_PASSWORD GF_SMTP_FROM; do [ -n "${!k:-}" ] || SMTP_MISSING+=("$k"); done
@@ -465,8 +471,11 @@ if [ -n "${REGISTRY:-}" ] || [ "${NO_BUILD:-0}" = "1" ]; then
   require_images
 else
   echo "==> [${PROJECT}] 构建镜像（标签 ${TAG}）"
+  trap cleanup_internal_maven EXIT
+  prepare_internal_maven
   # 买家站镜像的构建参数取 STRIPE_PUBLISHABLE_KEY（compose.yaml buyer-web.build.args）
   "${DC[@]}" build migrate buyer-web admin-web
+  cleanup_internal_maven
 fi
 
 echo "==> 启动依赖（MySQL、Redis、OpenSearch、MinIO；模拟服务不启动）"

@@ -75,6 +75,8 @@ def run_check(env_src, secrets, extra_args=(), env_overrides=""):
         env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp,
             "PROD_ENV_FILE": str(env_file), "SHOP_SECRETS_DIR": str(sdir),
+            # 内部 Maven 仓库按“解析得到”处理，输出与跑测试的机器能否解析 repo.yangdy.com 无关（GHPKG_TOKEN 检查另测）
+            "INTERNAL_MAVEN_HOST": "localhost",
         }
         env["DOCKER_CONFIG"] = os.environ.get("DOCKER_CONFIG", os.path.expanduser("~/.docker"))  # compose 插件在真实 HOME 下
         for k in ("DOCKER_HOST", "DOCKER_CONTEXT"):

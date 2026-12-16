@@ -37,3 +37,14 @@
 - 复合动作 `.github/actions/maven-internal-mirror`（调 `scripts/ci/maven-internal-settings.sh`）在 setup-java 之后写 `~/.m2/settings.xml`：server `ghpkg-internal` 用 `GITHUB_TOKEN`，mirror 把 `yangdy-releases,yangdy-snapshots` 指向 GitHub Packages。
 - 镜像构建：CI 在 `docker build` 前把 `~/.m2/settings.xml` 复制成构建上下文根目录的 `.ci-maven-settings.xml`（已 gitignore），`app/Dockerfile` 的 Maven 步骤有这个文件时带 `-s` 使用。文件只在构建阶段、不进最终镜像；没有它时与之前相同。不用 BuildKit secret（`RUN --mount`）：开发机 nym6 的 Docker 没有 buildx，旧构建器不认这个写法，dev 部署会失败（2026-12-14 发现）。
 - 用到的 workflow：ci.yml（backend、image-scan 的 shop-app）、e2e-nightly.yml（后端镜像改为单独 `docker build`）、deploy-dev-remote.yml。
+
+## 部署主机（公网构建机，如 AWS 生产主机）
+
+`repo.yangdy.com` 只在内网解析得到；在公网主机上执行 `scripts/deploy-prod.sh` / `scripts/deploy-dev-local.sh` 构建后端镜像时，内部构件同样改从 GitHub Packages 取（2026-12-16 AWS 验证机试跑发现构建解析不到 bmf 1.2.0）：
+
+- 在该主机的 secrets 文件（生产 `~/.config/yuanyuan/prod.secrets`）加 `GHPKG_TOKEN=<经典 PAT>`。PAT 由仓库所有者 yangdy-buji 创建，**只勾 `read:packages`**（GitHub Packages 的 Maven 仓库即使仓库公开也要认证，且不支持细粒度令牌）；用户名缺省 `yangdy-buji`，可用 `GHPKG_USER` 覆盖。
+- 脚本构建前用 `scripts/ci/maven-internal-settings.sh` 在构建上下文根目录生成 `.ci-maven-settings.xml`（权限 600，已 gitignore），构建结束（成功、失败或中断）即删除；`app/Dockerfile` 见到它就带 `-s`，与 CI 同一机制。
+- `deploy-prod.sh --check` 在本机解析不到 `repo.yangdy.com`、又没有 `GHPKG_TOKEN`（且不是 `NO_BUILD=1` / `REGISTRY` 不构建）时把 `GHPKG_TOKEN` 列为缺项；`deploy-dev-local.sh` 同样情况直接退出（退出码 3）。能解析 `repo.yangdy.com` 的主机（nym6、m6、vs）不配也照旧。
+- 注意：旧构建器会把构建阶段的层留在本机构建缓存里，其中含这个设置文件（最终镜像不含）。部署主机只有运维能登录，可接受；PAT 只有读包权限，泄露时在 GitHub 吊销重建即可。
+- 出站：主机须能访问 `maven.pkg.github.com` 与 `repo.maven.apache.org`（Maven 中央仓库）。
+

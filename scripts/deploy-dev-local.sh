@@ -55,7 +55,7 @@ release_gate_lock() {
   [ "$(cat "$l/pid" 2>/dev/null)" = "$$" ] && rm -rf "$l"
   return 0
 }
-trap release_gate_lock EXIT
+trap 'cleanup_internal_maven 2>/dev/null || true; release_gate_lock' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -233,7 +233,7 @@ resume_staging() {
 if [ "$DEPLOY_ENV" = "dev" ] && [ "${PAUSE_STAGING_DURING_BUILD:-1}" = "1" ]; then
   PAUSED_STAGING=$(docker ps --filter name=shop-staging- --format '{{.Names}}' || true)
   if [ -n "$PAUSED_STAGING" ]; then
-    trap 'resume_staging; release_gate_lock' EXIT
+    trap 'cleanup_internal_maven 2>/dev/null || true; resume_staging; release_gate_lock' EXIT
     echo "==> 构建期暂停 staging（$(echo "$PAUSED_STAGING" | wc -l | tr -d ' ') 个容器）"
     echo "$PAUSED_STAGING" | xargs docker stop >/dev/null
   fi
@@ -250,6 +250,12 @@ if [ "${SHOP_SITE:-us}" = cn ]; then
 fi
 # 已切到真实测试环境的 Stripe / EasyPost / PayPal 不再构建与启动模拟服务（deploy-common.sh prune_switched_mocks）
 prune_switched_mocks
+# 内部 Maven 构件：secrets 有 GHPKG_TOKEN 时改从 GitHub Packages 取（解析不到 repo.yangdy.com 的主机），构建后删除生成的设置文件
+if [ -z "${GHPKG_TOKEN:-}" ] && [ ! -s "$INTERNAL_MAVEN_SETTINGS" ] && ! internal_maven_resolvable; then
+  echo "解析不到内部 Maven 仓库 ${INTERNAL_MAVEN_HOST:-repo.yangdy.com}，后端镜像构建会失败：在 ${SECRETS_FILE} 配 GHPKG_TOKEN（docs/runbook/github-packages-maven.md“部署主机”）" >&2
+  exit 3
+fi
+prepare_internal_maven
 if [ "$MOCKS_REMOTE" = "1" ]; then
   # 模拟服务在 MOCKS_DOCKER_HOST 上（dev → vs，compose 项目 MOCKS_PROJECT）：镜像在那台机器上构建，本机只构建应用镜像
   docker compose "${PROFILES[@]}" build migrate buyer-web admin-web
@@ -259,6 +265,7 @@ else
   for m in ${ALL_MOCKS[@]+"${ALL_MOCKS[@]}"}; do PROFILES+=(--profile "$m"); done
   docker compose "${PROFILES[@]}" build migrate buyer-web admin-web "${BUILT_MOCKS[@]}"
 fi
+cleanup_internal_maven
 resume_staging
 
 if [ "$MOCKS_REMOTE" = "1" ]; then
