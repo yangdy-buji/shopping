@@ -78,6 +78,12 @@ NO_BUILD=1 scripts/deploy-prod.sh --rollback <上一版 12 位标签>     # tail
 - 核对：同一提交连续构建两次，`scripts/image-layers.sh shop-app:<旧标签> shop-app:<新标签>` 应为全部相同；改一行业务代码后再比，只有末尾几层不同。
 - 买家站的 standalone 输出（含 node_modules）目前是一层，代码一改整层都要传。实测后若这一层太大，再把 node_modules 拆成单独一层。
 
+vs 实测（2026-12-16）：首次全量三个镜像压缩后约 502 MB（后端 380、买家站 87、管理后台 35）；改一行后端代码、带缓存构建只传应用层约 14 MB，两个前端不用传。构建一次约 4 分钟。
+
+注意：
+- 带缓存构建会一直复用 apt 那一层，系统安全更新不会自动进镜像。每月或有重要 CVE 时做一次 `BUILD_NO_CACHE=1` 构建，那一次后端约多传 30 MB（缓存全丢时最多约 190 MB）。
+- vs 的构建缓存会持续增长（两轮实测从 46 GB 涨到 64 GB）。定期执行 `docker builder prune -f --keep-storage 30GB`，保留最近的缓存。
+
 以后有多台主机、或改在 GitHub Actions 上构建时，再上镜像库（GHCR）。
 
 ## 6. 放到主流程验证之后
