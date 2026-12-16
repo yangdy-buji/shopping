@@ -242,8 +242,10 @@ class FulfillmentService implements FulfillmentApi {
         }
         BigDecimal total = BigDecimal.ZERO;
         for (Map.Entry<Long, List<FreightCalculator.Item>> e : byTemplate.entrySet()) {
-            FreightCalculator.Result r = FreightCalculator.charge(
-                    templates.model(rows.get(e.getKey())), level, state, q.shipToRegionCode(), e.getValue());
+            FreightCalculator.Template model = templates.model(rows.get(e.getKey()));
+            FreightCalculator.Result r = SiteContext.chinaSite()
+                    ? FreightCalculator.chargeByGrams(model, level, state, q.shipToRegionCode(), e.getValue())
+                    : FreightCalculator.charge(model, level, state, q.shipToRegionCode(), e.getValue());
             if (!r.deliverable()) {
                 return FreightQuote.undeliverable(q.queryKey(), q.sellerId(), r.reason(), r.reasonText());
             }
