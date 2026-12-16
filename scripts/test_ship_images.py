@@ -30,6 +30,10 @@ case "$1" in
   load)
     echo "$(date +%s) load" >> "$FAKE_ROOT/loads"
     while read -r img id; do echo "$id" > "$store/$(fname "$img")"; echo "$img" >> "$FAKE_ROOT/loaded"; done ;;
+  pussh)
+    # docker pussh IMG TARGET：直接写进远端镜像库
+    [ "${2:-}" = "--help" ] && exit 0
+    echo "$2" >> "$FAKE_ROOT/pusshed"; mkdir -p "$FAKE_ROOT/remote"; cp "$store/$(fname "$2")" "$FAKE_ROOT/remote/$(fname "$2")" ;;
   *) echo "fake docker: $*" >&2; exit 9 ;;
 esac
 """
@@ -122,6 +126,21 @@ class ShipImagesTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertEqual(sorted(self.loaded()), sorted(imgs))
         self.assertIn("PROD_REHEARSAL=1 NO_BUILD=1", p.stdout)
+
+    def test_pussh_mode_pushes_only_missing_images(self):
+        imgs = self.prod_images()
+        for i, img in enumerate(imgs):
+            self.put("local", img, f"sha256:{i}")
+        self.put("remote", imgs[0], "sha256:0")
+        p = self.run_ship("--sha", self.sha, "h", env_extra={"SHIP_MODE": "pussh"})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(sorted((self.tmp / "pusshed").read_text().split()), sorted(imgs[1:]))
+        self.assertFalse((self.tmp / "loads").exists())
+        self.assertEqual(p.stdout.count("[OK]"), 3)
+
+    def test_unknown_ship_mode(self):
+        self.put("local", self.prod_images()[0], "sha256:0")
+        self.assertEqual(self.run_ship("--sha", self.sha, "h", env_extra={"SHIP_MODE": "rsync"}).returncode, 2)
 
     def test_missing_local_image(self):
         self.put("local", self.prod_images()[0], "sha256:0")

@@ -8,8 +8,11 @@
 # 主机上已有同一镜像（镜像 id 相同）的跳过；传完在主机上核对镜像 id。之后在主机上：
 #   NO_BUILD=1 scripts/deploy-prod.sh --sha <40 位 sha>      （回滚：NO_BUILD=1 scripts/deploy-prod.sh --rollback <12 位标签>）
 # 主机每次部署后保留每个镜像最近 3 个标签与最近两次部署的标签（deploy-common.sh cleanup_images），可直接回滚。
-#   SSH_OPTS  额外的 ssh 参数（如 "-p 2222"），按空格拆分
-# 需要：两端都有 docker 与 zstd，SSH 用户在主机上能直接执行 docker（docker 组）。
+#   SSH_OPTS   额外的 ssh 参数（如 "-p 2222"），按空格拆分（只用于 save 模式与核对）
+#   SHIP_MODE  save（缺省）：docker save | zstd | ssh 'zstd -d | docker load'，每次传镜像的全部层；
+#              pussh：按层增量，用开源 unregistry 的 docker pussh（构建机装 docker-pussh 插件），经 SSH 只传主机缺的层。
+#              待验证机实测 arm64 与传输字节数后再改为缺省（docs/runbook/prod-images.md 第 5 节）
+# 需要：两端都有 docker（save 模式另要 zstd），SSH 用户在主机上能直接执行 docker（docker 组）。
 # 退出码：0 成功；1 传输或核对失败；2 参数错误；3 本机缺镜像或工具。
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -38,13 +41,21 @@ esac
 # shellcheck disable=SC2206
 SSH=(ssh -o BatchMode=yes ${SSH_OPTS:-} "$TARGET")
 
-command -v zstd >/dev/null || { echo "本机没有 zstd（apt install zstd / brew install zstd）" >&2; exit 3; }
+MODE=${SHIP_MODE:-save}
+case "$MODE" in
+  save) command -v zstd >/dev/null || { echo "本机没有 zstd（apt install zstd / brew install zstd）" >&2; exit 3; } ;;
+  pussh) docker pussh --help >/dev/null 2>&1 \
+           || { echo "本机没有 docker pussh：按 https://github.com/psviderski/unregistry 安装 docker-pussh 插件" >&2; exit 3; } ;;
+  *) echo "SHIP_MODE 只能是 save 或 pussh" >&2; exit 2 ;;
+esac
 local_id() { docker image inspect -f '{{.Id}}' "$1" 2>/dev/null; }
 for img in "${IMAGES[@]}"; do
   [ -n "$(local_id "$img")" ] || { echo "本机没有镜像 ${img}：先 scripts/build-prod-images.sh --sha ${SHA}" >&2; exit 3; }
 done
 # 主机：能连上、有 docker 与 zstd（一次连接里检查）
-if ! "${SSH[@]}" 'command -v zstd >/dev/null && docker version -f "{{.Server.Version}}" >/dev/null' 2>/dev/null; then
+REMOTE_CHECK='docker version -f "{{.Server.Version}}" >/dev/null'
+[ "$MODE" = save ] && REMOTE_CHECK="command -v zstd >/dev/null && $REMOTE_CHECK"
+if ! "${SSH[@]}" "$REMOTE_CHECK" 2>/dev/null; then
   echo "连不上 ${TARGET}，或主机上没有 zstd / SSH 用户不能执行 docker（加入 docker 组）。Tailscale 是否已连上？" >&2
   exit 1
 fi
@@ -56,8 +67,13 @@ for img in "${IMAGES[@]}"; do
   else SEND+=("$img"); fi
 done
 if [ "${#SEND[@]}" -gt 0 ]; then
-  echo "==> 传 ${#SEND[@]} 个镜像到 ${TARGET}：${SEND[*]}"
-  docker save "${SEND[@]}" | zstd -q -T0 -3 | "${SSH[@]}" 'zstd -q -d | docker load -q' >/dev/null
+  echo "==> 传 ${#SEND[@]} 个镜像到 ${TARGET}（${MODE}）：${SEND[*]}"
+  if [ "$MODE" = pussh ]; then
+    # 每个镜像经主机上临时起的 unregistry 推送，主机已有的层不再传
+    for img in "${SEND[@]}"; do docker pussh "$img" "$TARGET"; done
+  else
+    docker save "${SEND[@]}" | zstd -q -T0 -3 | "${SSH[@]}" 'zstd -q -d | docker load -q' >/dev/null
+  fi
 fi
 # 核对：主机上的镜像 id 与本机一致
 for img in "${IMAGES[@]}"; do
