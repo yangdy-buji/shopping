@@ -1,7 +1,7 @@
-"""scripts/build-push-images.sh（生产镜像 build → ship，docs/runbook/prod-images.md）的测试：参数与版本核对、可发布密钥与彩排开关、
-镜像名与标签（须与 deploy-prod.sh 一致）。用 BUILD_PUSH_DRY_RUN=1 只算镜像名，不构建、不推送。
+"""scripts/build-prod-images.sh（生产镜像 build，docs/runbook/prod-images.md）的测试：参数与版本核对、可发布密钥与彩排开关、
+镜像名与标签（须与 deploy-prod.sh 一致）。用 BUILD_DRY_RUN=1 只算镜像名，不构建。
 在临时 git 仓库里跑（只放脚本与环境文件），与当前工作区是否干净无关。
-运行：python3 -m unittest scripts/test_build_push_images.py
+运行：python3 -m unittest scripts/test_build_prod_images.py
 """
 
 import os
@@ -18,11 +18,11 @@ TEST_PK = "pk_test_" + "abc123"
 
 class BuildPushImagesTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="build-push-")
+        self.tmp = tempfile.mkdtemp(prefix="build-prod-")
         self.repo = Path(self.tmp) / "repo"
         (self.repo / "scripts").mkdir(parents=True)
         (self.repo / "deploy" / "env").mkdir(parents=True)
-        shutil.copy(ROOT / "scripts" / "build-push-images.sh", self.repo / "scripts")
+        shutil.copy(ROOT / "scripts" / "build-prod-images.sh", self.repo / "scripts")
         shutil.copy(ROOT / "deploy" / "env" / "prod.env", self.repo / "deploy" / "env")
         self.secrets_dir = Path(self.tmp) / "secrets"
         self.secrets_dir.mkdir()
@@ -39,8 +39,8 @@ class BuildPushImagesTest(unittest.TestCase):
         if secrets is not None:
             (self.secrets_dir / "prod.secrets").write_text(secrets)
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.tmp, "SHOP_SECRETS_DIR": str(self.secrets_dir),
-               "BUILD_PUSH_DRY_RUN": "1", **(env_extra or {})}
-        return subprocess.run([str(self.repo / "scripts" / "build-push-images.sh"), *args], cwd=self.repo, env=env,
+               "BUILD_DRY_RUN": "1", **(env_extra or {})}
+        return subprocess.run([str(self.repo / "scripts" / "build-prod-images.sh"), *args], cwd=self.repo, env=env,
                               capture_output=True, text=True, check=False)
 
     def test_production_image_names_and_12_char_tag(self):
@@ -48,9 +48,9 @@ class BuildPushImagesTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         tag = self.sha[:12]
         self.assertEqual(p.stdout.split(), [
-            f"ghcr.io/yangdy-buji/shop-app:{tag}",
-            f"ghcr.io/yangdy-buji/shop-buyer-web-prod:{tag}",
-            f"ghcr.io/yangdy-buji/shop-admin-web:{tag}",
+            f"shop-app:{tag}",
+            f"shop-buyer-web-prod:{tag}",
+            f"shop-admin-web:{tag}",
         ])
 
     def test_rehearsal_images_use_separate_names(self):
@@ -58,10 +58,6 @@ class BuildPushImagesTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("shop-buyer-web-rehearsal:", p.stdout)
         self.assertIn("shop-admin-web-rehearsal:", p.stdout)
-
-    def test_custom_registry(self):
-        p = self.run_script("--sha", self.sha, secrets=f"STRIPE_PUBLISHABLE_KEY={LIVE_PK}\n", env_extra={"REGISTRY": "ghcr.io/acme"})
-        self.assertTrue(p.stdout.startswith("ghcr.io/acme/shop-app:"), p.stdout)
 
     def test_publishable_key_must_match_mode(self):
         cases = [
