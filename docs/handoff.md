@@ -39,6 +39,11 @@
 8. Stripe 正式账号与 live key、EasyPost 正式账号、SES：见三节 P0“生产目标与 live 密钥”与“用户待办”第 5 条。
 9. CJ 沙箱账号、Ayrshare / Zernio、PostHog、YouTube Data API key、Claude API key 与预算：见一节“待账号到位后复演”与三节对应行。
 
+16. **生产镜像改为 vs 构建、推 GHCR、AWS 只拉（2026-12-16）**：做法见 `docs/runbook/prod-images.md`。要你本人做的：
+    - 建一个 GitHub 经典 PAT，勾 `write:packages`（含读），在 vs 上 `docker login ghcr.io -u yangdy-buji --password-stdin` 登录，用于推镜像；
+    - AWS 生产主机（和验证机）也要 `docker login ghcr.io` 才能拉私有镜像：可以用同一个 PAT，建议另建一个只勾 `read:packages` 的给主机用（主机上不留可写令牌）；
+    - 走这条路时，生产主机不需要上一条（第 15 条，PR #506）的 `GHPKG_TOKEN`。
+
 **律师、会计、采购**
 
 10. **律师审阅**：美国站约 30 条（清单 `docs/legal/review-checklist.md`，三节 P0“律师审阅”与“配送政策第 2 版律师审阅”）；中国站政策页（见“中国站政策页、帮助中心与运营主体”第 2 条）。

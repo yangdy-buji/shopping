@@ -113,6 +113,7 @@ TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机�
 scripts/deploy-prod.sh --check                     # 预检（不写 secrets、不起容器；可在任意机器上用演练 secrets 目录跑：SHOP_SECRETS_DIR=…）
 scripts/deploy-prod.sh --sha <40 位 sha>            # 部署（检出的提交必须就是该 sha 且工作区干净）
 scripts/deploy-prod.sh --rollback <N−1 短 sha>      # 回滚应用（只换镜像，不迁移、不回滚数据库）；N−1：tail -n 2 ~/.config/yuanyuan/prod.releases
+# 镜像在构建机（vs）上构建并推 GHCR、生产主机只拉取：scripts/build-push-images.sh + prod.secrets 设 REGISTRY（prod-images.md）；标签为 12 位短 sha
 set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile obs ps    # 手动 compose 操作先读 env 文件（带上 COMPOSE_FILE）
 ```
 
