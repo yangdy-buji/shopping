@@ -37,6 +37,11 @@
 **外部账号与凭证（美国站与通用）**
 
 8. Stripe 正式账号与 live key、EasyPost 正式账号、SES：见三节 P0“生产目标与 live 密钥”与“用户待办”第 5 条。
+14. **美国站生产彩排（三步走第 ② 步，2026-12-16 同意）**：部署脚本已支持彩排开关 `PROD_REHEARSAL=1`（只收测试凭证、页面带“非正式环境”横幅、正式部署工作流拒绝该开关），做法见 `docs/runbook/prod-rehearsal.md`。要你本人做的：
+    - 在 Stripe 测试模式给 `https://hooks.<正式域名>/webhooks/payment/stripe/stripe-vsmall` 建 webhook 端点，把 `sk_test_` / `pk_test_` / 端点的 `whsec_` 给到生产主机的 `prod.secrets`；EasyPost 测试模式同样建 webhook，提供 `EZTK` Test key 与 webhook_secret；
+    - SES 还在沙箱的话，先验证几个用来收验证码和订单邮件的测试邮箱；
+    - 彩排期间用 Cloudflare Access 挡住公网（只放你和测试人员）；
+    - **切正式（第 ③ 步）时**：确认清空彩排数据（会删除这台主机上 shop-prod 的全部数据卷），换 live 密钥、删彩排标记，再走 `deploy-prod` 工作流（runbook 第 3 节）。
 9. CJ 沙箱账号、Ayrshare / Zernio、PostHog、YouTube Data API key、Claude API key 与预算：见一节“待账号到位后复演”与三节对应行。
 
 **律师、会计、采购**

@@ -6,6 +6,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { adminApi, type LoginResponse } from "../api";
 import { t } from "../i18n";
 import { BrandMark } from "../layout/BrandMark";
+import { RehearsalBanner } from "../layout/RehearsalBanner";
 import { PASSPORT_SECURITY_PATH, isPassportMode, passportConsoleUrl, useAuthConfig } from "../session";
 
 type Enroll = { enrollToken: string; otpauthUri: string; totpSecret: string };
@@ -51,6 +52,7 @@ export function LoginPage() {
 
   return (
     <div style={{ display: "grid", placeItems: "center", alignContent: "center", gap: 8, minHeight: "100vh", background: "#F5F6F8" }}>
+      <RehearsalBanner />
       <BrandMark tone="light" />
       {config.isPending ? (
         <Card style={{ width: 400 }}>

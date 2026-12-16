@@ -6,6 +6,7 @@ import { ChallengeProvider } from "@/components/challenge/challenge";
 import { ConsentProvider } from "@/components/consent/consent-provider";
 import { SiteParamsProvider } from "@/components/site/site-params";
 import { MobileTabBar } from "@/components/site/mobile-tab-bar";
+import { RehearsalBanner } from "@/components/site/rehearsal-banner";
 import { SiteFooter } from "@/components/site/site-footer";
 import { HideOnCheckout } from "@/components/site/checkout-chrome";
 import { AnnouncementBar, SiteHeader } from "@/components/site/site-header";
@@ -69,6 +70,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ConsentProvider legalPages={settings.legalPages} config={settings.consent}>
           <ChallengeProvider siteKey={settings.challengeSiteKey}>
           <SkipLink />
+          {/* 生产彩排镜像才渲染（scripts/deploy-prod.sh PROD_REHEARSAL=1）；结算与支付页也显示 */}
+          <RehearsalBanner />
           <HideOnCheckout>
             <AnnouncementBar freeShipping={freeShipping} site={settings.site} />
           </HideOnCheckout>

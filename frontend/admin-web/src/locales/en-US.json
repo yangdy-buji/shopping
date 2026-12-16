@@ -949,5 +949,6 @@
   "买家 id": "Buyer ID",
   "原因": "Reason",
   "客户端": "Client",
-  "确认年满十四周岁": "Confirmed age 14+"
+  "确认年满十四周岁": "Confirmed age 14+",
+  "非正式环境（生产彩排）：只接测试支付，不会真实收款；彩排数据在切正式前清空。": "Not a live environment (production rehearsal): test payments only, no real money is collected. Rehearsal data is wiped before going live."
 }

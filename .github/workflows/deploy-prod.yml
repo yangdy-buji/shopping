@@ -5,6 +5,8 @@
 #   - 生产主机 ~/.config/yuanyuan/prod.secrets 已填好 live 密钥（缺项时预检拒绝部署并列出缺哪些）。
 # 流程：校验输入（完整 sha、确认词、sha 必须在 main 上）→ 预检（配置、密钥、迁移相对上次生产部署的前向兼容）→ 部署（构建、迁移、
 # 重启、只读冒烟）→ 失败时输出回滚命令。
+# 生产彩排（PROD_REHEARSAL=1，测试凭证 + “非正式环境”横幅）不走本工作流，只在生产主机上手动执行（docs/runbook/prod-rehearsal.md）：
+# 本工作流设 SHOP_FORBID_REHEARSAL=1，开关出现在环境变量、环境文件或 secrets 文件任何一处，部署脚本都拒绝（退出码 2）。
 name: deploy-prod
 
 on:
@@ -32,6 +34,8 @@ jobs:
     env:
       DEPLOY_SHA: ${{ inputs.sha }}
       DEPLOY_CONFIRM: ${{ inputs.confirm }}
+      # 正式部署不得带彩排开关（scripts/deploy-prod.sh 见到 PROD_REHEARSAL=1 即拒绝）
+      SHOP_FORBID_REHEARSAL: "1"
     steps:
       - name: 校验输入
         run: |
@@ -48,6 +52,17 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$DEPLOY_SHA" origin/main || { echo "::error::${DEPLOY_SHA} 不在 main 上"; exit 1; }
+      - name: 拒绝彩排开关
+        run: |
+          set -euo pipefail
+          if [ -n "${PROD_REHEARSAL:-}" ] && [ "${PROD_REHEARSAL}" != "0" ]; then
+            echo "::error::runner 环境带 PROD_REHEARSAL=${PROD_REHEARSAL}：正式部署不得带彩排开关（docs/runbook/prod-rehearsal.md）"; exit 1
+          fi
+          for f in deploy/env/prod.env ~/.config/yuanyuan/prod.secrets; do
+            if [ -f "$f" ] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?PROD_REHEARSAL=["'"'"']?(1|true)' "$f"; then
+              echo "::error::${f} 设了 PROD_REHEARSAL：正式部署前删掉这一行（docs/runbook/prod-rehearsal.md“切正式”）"; exit 1
+            fi
+          done
       - name: 预检（配置、密钥、迁移前向兼容）
         run: scripts/deploy-prod.sh --check
       - name: 部署并只读冒烟
