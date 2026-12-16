@@ -49,7 +49,8 @@ git fetch && git checkout <40 位 sha>
 NO_BUILD=1 scripts/deploy-prod.sh --sha <40 位 sha>
 ```
 
-- `ship-images.sh` 一条管道 `docker save … | zstd | ssh 主机 'zstd -d | docker load'`，不落地中间文件；主机上已有同一镜像（镜像 id 相同）的跳过，传完核对三个镜像的 id 与构建机一致。
+- `ship-images.sh` 缺省（`SHIP_MODE=save`）一条管道 `docker save … | zstd | ssh 主机 'zstd -d | docker load'`，不落地中间文件，结束时打印压缩后传了多少 MB 和耗时。`SHIP_MODE=pussh` 按层增量（§5）。
+- 主机上已有同一镜像的跳过，传完逐个核对。“同一镜像”按各层内容哈希（`RootFS.Layers`）判断，不比镜像 id：主机开了 containerd 镜像存储时，同一镜像的 id 和构建机上不同。
 - `deploy-prod.sh` 见到 `NO_BUILD=1` 就不构建：本机没有对应标签的镜像时报“本机没有镜像”并退出 1（先 ship）。之后照常迁移、重启、冒烟。
 
 ## 4. 回滚与保留
@@ -62,12 +63,22 @@ NO_BUILD=1 scripts/deploy-prod.sh --rollback <上一版 12 位标签>     # tail
 
 更早的版本已被清理时，在 vs 上重新 build + ship 那个 sha 再回滚。
 
-## 5. 体积与以后的增量传输
+## 5. 体积与增量传输
 
-- 现在每次传三个镜像的全部层（`docker save` 不知道主机已有哪些层），压缩后估计几百 MB，以家里上行带宽为准。
-- 以后改为只传主机缺的层：候选是开源的 unregistry（`docker pussh`，经 SSH 在主机上起临时 registry，只推主机缺的层）。等在验证机上实测 arm64 兼容性与实际传输字节数后再定，脚本接口（`--sha` + SSH 目标）不变。
-- 后端镜像的层顺序已利于缓存：系统包更新与 OTel agent 那层在应用层之前，基础镜像不变时不会重建；没暂存 Pandora SAR 时 `/opt/pandora` 是空目录。按层增量上线后，日常发布基本只传应用层。
-- 以后有多台主机、或改在 GitHub Actions 上构建时，再上镜像库（GHCR）。
+原理和网盘“秒传”一样：镜像每层以内容哈希命名，主机已有的层不用再传。要让它真正省流量，需要两件事。
+
+**按层传**：`SHIP_MODE=pussh scripts/ship-images.sh --sha <sha> <ssh 目标>` 用开源的 [unregistry](https://github.com/psviderski/unregistry)（`docker pussh`）。它经 SSH 在主机上临时起一个 registry 容器，只推主机缺的层，推完就停，不开放端口。传之前脚本打印“主机缺 x/y 层”。
+- 构建机安装：`brew install psviderski/tap/docker-pussh`，再按 README 链接到 `~/.docker/cli-plugins/`。
+- 主机第一次用时要能从 ghcr.io 拉 unregistry 镜像；建议主机开启 Docker 的 containerd 镜像存储，否则镜像会存两份。
+- 在验证机上实测 arm64 兼容和传输字节数之前，缺省仍是 save；save 模式始终保留作后备。
+
+**没改的层哈希不变（可复现构建）**：
+- 根 pom 设了 `project.build.outputTimestamp`，jar 内条目时间固定，代码没变的模块两次构建字节相同。
+- 后端层顺序：JRE、系统包、OTel agent、依赖 jar（含 bmf、atlas 等内部正式版）在稳定层；每次发版会变的是 snapshot-dependencies（我们自己的模块）、application、plugins。
+- 核对：同一提交连续构建两次，`scripts/image-layers.sh shop-app:<旧标签> shop-app:<新标签>` 应为全部相同；改一行业务代码后再比，只有末尾几层不同。
+- 买家站的 standalone 输出（含 node_modules）目前是一层，代码一改整层都要传。实测后若这一层太大，再把 node_modules 拆成单独一层。
+
+以后有多台主机、或改在 GitHub Actions 上构建时，再上镜像库（GHCR）。
 
 ## 6. 放到主流程验证之后
 

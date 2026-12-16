@@ -81,6 +81,9 @@
   <properties>
     <java.version>25</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- 可复现构建（docs/runbook/prod-images.md §5）：jar 内条目时间固定，代码没变的模块两次构建字节相同，
+         镜像对应的层哈希不变，按层增量传输时就不用重传。固定值即可，不必随发版修改 -->
+    <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
     <spring-modulith.version>2.1.2</spring-modulith.version>
     <mybatis-plus.version>3.5.18.1</mybatis-plus.version>
     <shedlock.version>7.10.1</shedlock.version>
