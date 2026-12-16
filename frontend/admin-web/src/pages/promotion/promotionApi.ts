@@ -103,7 +103,7 @@ export function describePromotion(p: PromotionItem): string {
 /** 券面描述。 */
 export function describeTemplate(t: TemplateItem): string {
   const threshold = t.threshold?.amount && t.threshold.amount !== "0.00" ? tr("满 {{money}} ", { money: money(t.threshold) }) : tr("无门槛 ");
-  if (t.type === "PERCENT_OFF") return `${threshold}${t.percentOff}% off${t.maxDiscount ? tr("（封顶 {{money}}）", { money: money(t.maxDiscount) }) : ""}`;
+  if (t.type === "PERCENT_OFF") return `${threshold}${tr("减 {{percent}}%", { percent: t.percentOff })}${t.maxDiscount ? tr("（封顶 {{money}}）", { money: money(t.maxDiscount) }) : ""}`;
   if (t.type === "SHIPPING_OFF") return `${threshold}${t.faceValue ? tr("运费减 {{money}}", { money: money(t.faceValue) }) : tr("免运费")}`;
   return tr("{{threshold}}减 {{money}}", { threshold, money: money(t.faceValue) });
 }

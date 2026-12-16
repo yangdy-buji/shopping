@@ -63,6 +63,7 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
     static final Duration EXPIRING_SOON = Duration.ofDays(3);
     static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
     static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
+    static final DateTimeFormatter DATE_CN = DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.SIMPLIFIED_CHINESE);
     static final int MAX_TAG_BATCH = 500;
     static final int OFFER_BATCH = 200;
 
@@ -502,13 +503,20 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
     }
 
     static String validityText(CouponTemplateRow t) {
+        return validityText(t, SiteContext.chinaSite());
+    }
+
+    /** 领券中心的有效期说明，按站点语言（中国站中文，cn-#76）。 */
+    static String validityText(CouponTemplateRow t, boolean cn) {
         if ("RELATIVE".equals(t.validityType)) {
             int days = t.validDays == null ? 30 : t.validDays;
-            return "Valid for " + days + " days after claiming";
+            return cn ? "领取后 " + days + " 天内有效" : "Valid for " + days + " days after claiming";
         }
-        return t.validTo == null
-                ? "No expiration"
-                : "Valid until " + DATE.format(PromoSupport.instant(t.validTo).atZone(BUSINESS_ZONE));
+        if (t.validTo == null) {
+            return cn ? "长期有效" : "No expiration";
+        }
+        var end = PromoSupport.instant(t.validTo).atZone(BUSINESS_ZONE);
+        return cn ? "有效期至 " + DATE_CN.format(end) : "Valid until " + DATE.format(end);
     }
 
     // ---------------------------------------------------------------- 共用

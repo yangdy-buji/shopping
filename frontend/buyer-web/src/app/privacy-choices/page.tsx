@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ContactEmail, LegalPage } from "@/components/legal/legal-page";
 import { PrivacyChoicesPanel } from "@/components/legal/privacy-choices";
-import { legalMetadata, POLICY_FACTS, requireLegalPages } from "@/lib/legal";
+import { legalMetadata, POLICY_FACTS, requireLegalPages, requireUsOnlyLegalPage } from "@/lib/legal";
 import { getTranslations } from "next-intl/server";
 
 /*
@@ -16,6 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PrivacyChoicesPage() {
+  // 按美国州法写的页面，中国站 404（cn-#76），与其他美国专有页一致
+  await requireUsOnlyLegalPage();
   const t = await getTranslations("page.privacyChoices");
   const legal = await requireLegalPages();
   return (

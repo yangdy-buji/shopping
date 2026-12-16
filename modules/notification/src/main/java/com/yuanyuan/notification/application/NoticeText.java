@@ -84,7 +84,18 @@ final class NoticeText {
         return zh() ? "等待您选择处理方式" : "waiting for your choice";
     }
 
-    /** 发货站内信的承运商短语：英文 “ with UPS”，中文 “（SF）”；没有承运商为空。 */
+    /** 中国站常用承运商的中文名（与 carrier 字典的中国站条目一致，cn-#76）；不在表里的显示编码。 */
+    private static final java.util.Map<String, String> CARRIERS_CN = java.util.Map.of(
+            "SF", "顺丰速运",
+            "ZTO", "中通快递",
+            "YTO", "圆通速递",
+            "JD", "京东快递",
+            "YD", "韵达快递",
+            "STO", "申通快递",
+            "YZPY", "邮政快递包裹",
+            "JTSD", "极兔速递");
+
+    /** 发货站内信的承运商短语：英文 “ with UPS”，中文 “（顺丰速运）”；没有承运商为空。 */
     static String carrierLine(String carrierCode) {
         return carrierLine(zh(), carrierCode);
     }
@@ -93,7 +104,7 @@ final class NoticeText {
         if (carrierCode == null || carrierCode.isBlank()) {
             return "";
         }
-        return zh ? "（" + carrierCode + "）" : " with " + carrierCode;
+        return zh ? "（" + CARRIERS_CN.getOrDefault(carrierCode, carrierCode) + "）" : " with " + carrierCode;
     }
 
     static String deadlineFallback() {

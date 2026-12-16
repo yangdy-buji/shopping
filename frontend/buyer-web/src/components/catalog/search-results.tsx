@@ -243,6 +243,7 @@ function activeChips(criteria: Criteria, facets: Facet[], t: Translator<"catalog
 }
 
 function FacetGroup({ facet, criteria }: { facet: Facet; criteria: Criteria }) {
+  const t = useTranslations("catalog.searchResults");
   const isBrand = facet.key === "brand";
   const isTag = facet.key === "tag";
   const attrId = facet.key?.startsWith("attr:") ? facet.key.slice(5) : undefined;
@@ -250,7 +251,7 @@ function FacetGroup({ facet, criteria }: { facet: Facet; criteria: Criteria }) {
   const field = isBrand ? "brand" : isTag ? "tag" : "attr";
   return (
     <fieldset>
-      <legend className="mb-2 text-[15px] font-bold">{facet.name}</legend>
+      <legend className="mb-2 text-[15px] font-bold">{isBrand ? t("brand") : isTag ? t("highlights") : facet.name}</legend>
       <ul className="space-y-1.5">
         {(facet.buckets ?? []).map((b) => {
           const value = isBrand || isTag ? b.value! : `${attrId}:${b.value}`;

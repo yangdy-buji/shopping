@@ -533,10 +533,13 @@ class PromotionApplicationTest {
         t.budget = BigDecimal.TEN;
         assertThat(PromoSupport.templateBudgetRemaining(t)).isNull();
         assertThat(BuyerCouponService.validityText(t)).isEqualTo("Valid for 30 days after claiming");
+        assertThat(BuyerCouponService.validityText(t, true)).isEqualTo("领取后 30 天内有效");
         t.validityType = "FIXED";
         assertThat(BuyerCouponService.validityText(t)).isEqualTo("No expiration");
+        assertThat(BuyerCouponService.validityText(t, true)).isEqualTo("长期有效");
         t.validTo = LocalDateTime.of(2026, 12, 31, 8, 0);
         assertThat(BuyerCouponService.validityText(t)).isEqualTo("Valid until Dec 31, 2026");
+        assertThat(BuyerCouponService.validityText(t, true)).isEqualTo("有效期至 2026年12月31日");
         PromotionRow fs = new PromotionRow();
         fs.type = "FREE_SHIPPING";
         fs.rules = "{\"threshold\":{\"amount\":35,\"currency\":\"USD\"},\"shippingMethods\":[]}";

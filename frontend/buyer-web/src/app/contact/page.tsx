@@ -26,7 +26,7 @@ export default async function ContactPage() {
   // 中国站（C5-2c，cn-#52）：没有美国东部时间与“隐私选择”，个人信息权利经客服与隐私政策；邮箱与运营主体未配置时不显示
   const cn = site.site.country === "CN";
   return (
-    <LegalPage title={t("contactUs")} intro={<p>{t("weAreHappyToHelp")}</p>}>
+    <LegalPage title={t("contactUs")} lastUpdated={cn ? null : undefined} intro={<p>{t("weAreHappyToHelp")}</p>}>
       <Section id="message" title={t("sendUsAMessage")}>
         <p>{t.rich("signedInCustomersCanSend", { link: (chunks) => <Link className="text-brand-600 underline" href="/account/cases/new">{chunks}</Link>, link2: (chunks) => <Link className="text-brand-600 underline" href="/account/cases">{chunks}</Link>, link3: (chunks) => <Link className="text-brand-600 underline" href="/orders">{chunks}</Link> })}</p>
         <p>{t("notSignedInSendUs")}</p>

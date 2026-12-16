@@ -192,7 +192,7 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
             >
               <span className="truncate">{s.text}</span>
               <span className="shrink-0 text-sm text-ink-muted">
-                {s.categoryName ? `in ${s.categoryName}` : s.kind === "history" ? tr("recent") : s.kind === "hot" ? tr("popular") : ""}
+                {s.categoryName ? tr("inCategory", { category: s.categoryName }) : s.kind === "history" ? tr("recent") : s.kind === "hot" ? tr("popular") : ""}
               </span>
             </li>
           ))}

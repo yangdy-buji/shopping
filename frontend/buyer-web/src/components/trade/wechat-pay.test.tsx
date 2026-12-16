@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PaymentOption } from "@/lib/paypal";
+import { SiteParamsProvider } from "@/components/site/site-params";
+import { DEFAULT_SITE_PARAMS } from "@/lib/site";
 import { checkoutPage } from "@/lib/trade.fixture";
 import { CheckoutView } from "./checkout-view";
 import { RepayView } from "./orders-view";
@@ -73,6 +75,28 @@ describe("微信支付工具", () => {
 });
 
 describe("结算页微信支付", () => {
+  it("中国站：收银台选项没到之前显示加载中，不闪银行卡表单（cn-#76）", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    serve({ path: "/api/buyer/v1/checkout/sessions/", body: checkoutPage() });
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (!String(url).includes("/payment-methods/options")) return base(url, init);
+      await gate;
+      return new Response(JSON.stringify(CN_OPTIONS), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    render(
+      <SiteParamsProvider value={{ ...DEFAULT_SITE_PARAMS, country: "CN", currency: "CNY", taxInclusive: true }}>
+        <CheckoutView sid="s1" />
+      </SiteParamsProvider>,
+    );
+    expect(await screen.findByText("Loading payment options…")).toBeTruthy();
+    expect(screen.queryByTestId("payment-element")).toBeNull();
+    release?.();
+    await waitFor(() => expect(screen.queryByText("Loading payment options…")).toBeNull());
+    expect(screen.queryByTestId("payment-element")).toBeNull();
+  });
+
   const checkoutRoutes = (...extra: Route[]): Route[] => [
     { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
     { path: "/api/buyer/v1/addresses", body: [] },

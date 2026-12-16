@@ -331,8 +331,26 @@ final class CheckoutViews {
     }
 
     static String unusableText(com.yuanyuan.promotion.api.PromotionCalcApi.CouponOption o) {
+        return unusableText(o, SiteContext.chinaSite());
+    }
+
+    /** 券不可用原因，按站点语言（中国站中文，cn-#76）。 */
+    static String unusableText(com.yuanyuan.promotion.api.PromotionCalcApi.CouponOption o, boolean cn) {
         if (o.reason() == null) {
             return null;
+        }
+        if (cn) {
+            return switch (o.reason()) {
+                case THRESHOLD_NOT_MET ->
+                    o.shortfall() != null && o.shortfall().isPositive()
+                            ? "再买 ¥" + o.shortfall().toPlainString() + " 可用"
+                            : "订单金额未达到使用门槛";
+                case OUT_OF_SCOPE -> "订单中没有适用的商品";
+                case NOT_STACKABLE_WITH_PROMOTION -> "不能与当前活动同享，使用后将替换活动优惠";
+                case NOT_STARTED -> "优惠券还未到使用时间";
+                case EXPIRED -> "优惠券已过期";
+                case LOCKED_BY_OTHER_ORDER -> "优惠券正在被另一笔订单使用";
+            };
         }
         return switch (o.reason()) {
             case THRESHOLD_NOT_MET ->
