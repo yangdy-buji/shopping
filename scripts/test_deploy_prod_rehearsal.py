@@ -75,6 +75,8 @@ def run_check(secrets, env_overrides="", extra_env=None, extra_args=(), marker=F
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp,
             "PROD_ENV_FILE": str(env_file), "SHOP_SECRETS_DIR": str(sdir),
             "DOCKER_CONFIG": os.environ.get("DOCKER_CONFIG", os.path.expanduser("~/.docker")),
+            # 内部 Maven 仓库按“解析得到”处理（与跑测试的机器能否解析 repo.yangdy.com 无关）
+            "INTERNAL_MAVEN_HOST": "localhost",
         }
         for k in ("DOCKER_HOST", "DOCKER_CONTEXT"):
             if k in os.environ:
