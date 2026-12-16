@@ -114,6 +114,7 @@ scripts/deploy-prod.sh --check                     # 预检（不写 secrets、�
 scripts/deploy-prod.sh --sha <40 位 sha>            # 部署（检出的提交必须就是该 sha 且工作区干净）
 scripts/deploy-prod.sh --rollback <N−1 短 sha>      # 回滚应用（只换镜像，不迁移、不回滚数据库）；N−1：tail -n 2 ~/.config/yuanyuan/prod.releases
 PROD_REHEARSAL=1 scripts/deploy-prod.sh --sha <40 位 sha>   # 生产彩排：只收测试凭证、页面带“非正式环境”横幅，只在主机上手动执行（prod-rehearsal.md）
+# 镜像在构建机（vs）上构建、经 Tailscale SSH 直传、主机只运行：scripts/build-prod-images.sh → scripts/ship-images.sh → NO_BUILD=1 deploy-prod.sh（prod-images.md）；标签为 12 位短 sha
 set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile obs ps    # 手动 compose 操作先读 env 文件（带上 COMPOSE_FILE）
 ```
 

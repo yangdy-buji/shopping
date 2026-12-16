@@ -44,6 +44,8 @@
     - **切正式（第 ③ 步）时**：确认清空彩排数据（会删除这台主机上 shop-prod 的全部数据卷），换 live 密钥、删彩排标记，再走 `deploy-prod` 工作流（runbook 第 3 节）。
 9. CJ 沙箱账号、Ayrshare / Zernio、PostHog、YouTube Data API key、Claude API key 与预算：见一节“待账号到位后复演”与三节对应行。
 
+16. **生产镜像改为 vs 构建、经 SSH 直传到生产主机（2026-12-16）**：做法见 `docs/runbook/prod-images.md`，不建镜像库、不需要 PAT。要你本人做的：开生产主机（和验证机）时，在 Tailscale 后台生成一个**一次性** auth key，由你本人在主机上执行 `sudo tailscale up --auth-key=<key>`（key 不经他人、不写进文件或聊天）；主机不开公网 22，SSH 只在 tailnet 里。走这条路时也不需要第 15 条（PR #506）的 `GHPKG_TOKEN`。
+
 **律师、会计、采购**
 
 10. **律师审阅**：美国站约 30 条（清单 `docs/legal/review-checklist.md`，三节 P0“律师审阅”与“配送政策第 2 版律师审阅”）；中国站政策页（见“中国站政策页、帮助中心与运营主体”第 2 条）。

@@ -72,7 +72,7 @@ jobs:
         run: |
           set -a; . deploy/env/prod.env; set +a
           docker compose --profile app logs --tail=200 migrate web worker buyer-web gateway || true
-          prev=$(grep -vx "$(git rev-parse --short "$DEPLOY_SHA")" ~/.config/yuanyuan/prod.releases 2>/dev/null | tail -n 1 || true)
+          prev=$(grep -vx "$(git rev-parse --short=12 "$DEPLOY_SHA")" ~/.config/yuanyuan/prod.releases 2>/dev/null | tail -n 1 || true)
           if [ -n "$prev" ]; then
             echo "::error::部署失败。回滚到上一个生产版本（只换镜像，不回滚数据库）：在生产主机执行 scripts/deploy-prod.sh --rollback ${prev}"
           else

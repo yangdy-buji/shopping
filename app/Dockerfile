@@ -14,27 +14,32 @@ COPY . .
 # .ci-maven-settings.xml（已 gitignore），把 yangdy-releases 镜像到本仓库的 GitHub Packages（docs/runbook/github-packages-maven.md）。
 # 不用 BuildKit secret：本机 nym6 的 Docker 没有 buildx，旧构建器不认 RUN --mount。文件只在构建阶段（本阶段不进最终镜像），
 # 令牌是 CI 作业结束即失效的 GITHUB_TOKEN；没有这个文件时（本机、m6、deploy-dev-local）行为与之前相同
+# 增量传输（docs/runbook/prod-images.md §5）：构建产物的修改时间统一成固定值，内容没变的文件进镜像后层哈希就不变，
+# 主机已有的层不用重传（jar 本身由根 pom 的 project.build.outputTimestamp 保证字节相同）
+ARG LAYER_MTIME_EPOCH=1767225600
 RUN S=; if [ -s .ci-maven-settings.xml ]; then S="-s .ci-maven-settings.xml"; fi \
  && MVNW_REPOURL=${MAVEN_MIRROR_URL:-} ./mvnw -B -q $S -DskipTests package \
  && java -Djarmode=tools -jar app/target/shop-app.jar extract --layers --launcher --destination /extracted \
  && bash scripts/collect-plugins.sh /plugins \
  && mkdir -p /pandora/mw.sar \
- && if [ -d deploy/pandora/mw.sar/lib ]; then cp -R deploy/pandora/mw.sar/. /pandora/mw.sar/; fi
+ && if [ -d deploy/pandora/mw.sar/lib ]; then cp -R deploy/pandora/mw.sar/. /pandora/mw.sar/; fi \
+ && find /extracted /plugins /pandora -exec touch -h -d @${LAYER_MTIME_EPOCH} {} +
 
 FROM eclipse-temurin:25.0.5.1_2-jre-noble
 ARG OTEL_AGENT_VERSION=2.33.1
 WORKDIR /app
-# 基础镜像发布后 Ubuntu 又出的安全更新（如 glibc CVE）在构建时补上，image-scan 才不会被已有修复版的 HIGH 漏洞拦下
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+# 基础镜像发布后 Ubuntu 又出的安全更新（如 glibc CVE）在构建时补上，image-scan 才不会被已有修复版的 HIGH 漏洞拦下。
+# 后面 COPY 的目标目录在这里先建好、修改时间设成固定值：COPY 不用再新建目录，上级目录的修改时间不变，那几层两次构建哈希相同
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/ldconfig/aux-cache \
  && groupadd --system app && useradd --system --gid app --home /app app \
  && mkdir -p /app/nacos /app/logs && chown app:app /app/nacos /app/logs \
+ && mkdir -p /app/plugins /app/config /opt/pandora \
  && mkdir -p /opt/otel \
  && curl -fsSL -o /opt/otel/opentelemetry-javaagent.jar \
-    https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/${OTEL_AGENT_VERSION}/opentelemetry-javaagent-${OTEL_AGENT_VERSION}.jar
+    https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/${OTEL_AGENT_VERSION}/opentelemetry-javaagent-${OTEL_AGENT_VERSION}.jar \
+ && touch -d @1767225600 /app /app/plugins /app/config /opt /opt/pandora
 COPY --from=build /extracted/dependencies/ ./
 COPY --from=build /extracted/spring-boot-loader/ ./
-COPY --from=build /extracted/snapshot-dependencies/ ./
-COPY --from=build /extracted/application/ ./
 # 业务包（平台 SPI 计划 R2）：plugins/ 下每个包的 <code>-<版本>/ 目录；运行时从 SHOP_PLUGINS_DIR 加载（复制到临时工作目录后加载，
 # 所以这里只读即可）。spi/test-plugins 的测试包不进镜像。collect-plugins.sh 总会建出 /plugins（没有包时为空目录）
 COPY --from=build /plugins/ ./plugins/
@@ -44,6 +49,10 @@ COPY --from=build /plugins/ ./plugins/
 COPY --from=build /pandora/ /opt/pandora/
 # SAR 自带 logback 的配置（评审 H1）：web / worker 的 JAVA_OPTS 带 -Dlogback.configurationFile=/app/config/pandora-logback.xml（compose.yaml）
 COPY app/docker/pandora-logback.xml /app/config/pandora-logback.xml
+# 每次发版都会变的两层放最后（我们自己的模块 jar 与应用类）：它们一变，排在后面的层也要重建，
+# 所以插件、Pandora SAR、配置这些不常变的层放在它们前面，日常发版只传这两层
+COPY --from=build /extracted/snapshot-dependencies/ ./
+COPY --from=build /extracted/application/ ./
 USER app
 EXPOSE 8080 8081
 ENV SPRING_PROFILES_ACTIVE=web \
