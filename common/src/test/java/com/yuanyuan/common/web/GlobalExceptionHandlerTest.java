@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -50,6 +51,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/gone")
         Map<String, String> gone() throws Exception {
             throw new AsyncRequestNotUsableException("Response not usable after response errors.");
+        }
+
+        @GetMapping("/locked")
+        Map<String, String> locked() {
+            throw new CannotAcquireLockException("Deadlock found when trying to get lock");
         }
 
         @GetMapping("/missing")
@@ -189,5 +195,14 @@ class GlobalExceptionHandlerTest {
                         new MockHttpServletRequest(),
                         new MockHttpServletResponse()))
                 .isNotNull();
+    }
+
+    /** 并发请求死锁（cn-#75）：事务已回滚，回 409 让调用方重试，不算服务端错误。 */
+    @Test
+    void databaseLockConflictIsRetryable409() throws Exception {
+        MockHttpServletResponse r = get("/locked", "application/json");
+        assertThat(r.getStatus()).isEqualTo(409);
+        assertThat(r.getContentAsString()).contains("COMMON_CONFLICT", "Another request is updating the same data");
+        assertThat(logs.list).noneMatch(e -> e.getLevel() == Level.ERROR);
     }
 }
