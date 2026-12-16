@@ -12,13 +12,14 @@
 #   SHOP_SECRETS_DIR  secrets 目录（缺省 ~/.config/yuanyuan）：只读 {SHOP_ENV}.secrets 里的 STRIPE_PUBLISHABLE_KEY、PROD_REHEARSAL
 #                     （构建机上只需要这两项；也可以直接用环境变量给）
 #   IMAGE_PLATFORM    缺省 linux/arm64
+#   BUILD_NO_CACHE    设为 1 时不用构建缓存（核对可复现构建用）
 # Pandora SAR：有 ~/.pandora/mw.sar 时校验后打进后端镜像（stage-pandora-sar.sh）。
 # 退出码：0 成功；1 构建失败；2 参数错误；3 构建参数不合规（可发布密钥与彩排开关不匹配等）。
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 SHA=""
-usage() { sed -n '2,19p' "$0"; exit 2; }
+usage() { sed -n '2,20p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --sha) SHA=${2:-}; shift 2 ;;
@@ -83,7 +84,10 @@ echo "==> 构建 ${TAG}（${PLATFORM}$([ "$REHEARSAL" = 1 ] && echo "，彩排�
 scripts/stage-pandora-sar.sh
 # 只用 compose.yaml 的构建定义（构建参数与 deploy-prod.sh 构建时相同）；不启动任何容器
 export DOCKER_DEFAULT_PLATFORM=$PLATFORM
-docker compose -f compose.yaml --profile app build migrate buyer-web admin-web
+# BUILD_NO_CACHE=1：不用构建缓存（核对可复现构建：同一提交无缓存连构建两次，各层哈希应相同，scripts/image-layers.sh）
+NO_CACHE=""; [ "${BUILD_NO_CACHE:-0}" = "1" ] && NO_CACHE="--no-cache"
+# shellcheck disable=SC2086
+docker compose -f compose.yaml --profile app build $NO_CACHE migrate buyer-web admin-web
 
 want_arch=${PLATFORM#*/}
 for img in "${IMAGES[@]}"; do
