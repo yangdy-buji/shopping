@@ -16,6 +16,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -123,6 +124,14 @@ public class GlobalExceptionHandler {
                         messages.text(METHOD_NOT_ALLOWED, List.of(), "Method not allowed.", locale),
                         null,
                         traceId()));
+    }
+
+    /** 并发请求撞上数据库死锁或锁等待超时：事务已回滚、什么都没写，调用方重试即可，按 409 返回而不是 500（cn-#75）。 */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorBody> handleLockConflict(
+            PessimisticLockingFailureException e, Locale locale, HttpServletResponse response) {
+        log.warn("database lock conflict", e);
+        return streamStarted(response) ? null : error(CommonError.COMMON_CONFLICT, "busy", null, locale);
     }
 
     /** 请求体类型不支持 415，要的响应类型给不了 406：都是调用方的问题，不算服务端错误。 */

@@ -370,6 +370,11 @@ class AftersaleFlow {
                     AftersaleError.AFTERSALE_QUANTITY_EXCEEDED,
                     MessageText.variant(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "item", l.itemId()));
         }
+        if (l.quantity() != null && !q.isWhole()) { // 申请件数只收整数（cn-#75）；缺省取剩余件数，不受影响
+            throw new BizException(
+                    AftersaleError.AFTERSALE_QUANTITY_EXCEEDED,
+                    MessageText.variant(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "wholeNumber"));
+        }
         Money amount = l.amount() != null ? l.amount() : RefundMath.quantityCap(lf, q);
         // 赠品不退款；补发（换同款）金额为 0（07-售后“补发”：申请金额为 0，无货转退款时再按件上限改写）
         if (it.itemType() == ItemType.GIFT || type == AftersaleType.RESHIP) {

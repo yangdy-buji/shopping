@@ -39,6 +39,10 @@ class BuyerService implements BuyerApi {
 
     private static final Logger log = LoggerFactory.getLogger(BuyerService.class);
     static final int MAX_ADDRESSES = 20;
+    /** user_address.receiver_name 与 address_line1 / 2 的列长。 */
+    static final int RECEIVER_NAME_MAX = 128;
+
+    static final int LINE_MAX = 255;
     private static final Pattern ZIP = Pattern.compile("^\\d{5}(-\\d{4})?$");
     private static final Pattern STATE = Pattern.compile("^[A-Z]{2}$");
     private static final Pattern PHONE = Pattern.compile("^\\+?[0-9 ()\\-]{10,20}$");
@@ -321,6 +325,7 @@ class BuyerService implements BuyerApi {
         if (blank(a.line1())) {
             fields.put("line1", text("user.address.cn.line1", "Enter the detailed address."));
         }
+        tooLong(a, fields);
         if (!ChinaAddressRules.validPostalCode(a.postalCode())) {
             fields.put(
                     "postalCode",
@@ -348,11 +353,29 @@ class BuyerService implements BuyerApi {
                 path.code());
     }
 
+    /** 超过 user_address 列长时报字段错误（cn-#75）；不拦会在写库时报数据过长，返回 500。 */
+    private static void tooLong(Address a, Map<String, Object> fields) {
+        putTooLong(fields, "receiverName", a.receiverName(), RECEIVER_NAME_MAX);
+        putTooLong(fields, "line1", a.line1(), LINE_MAX);
+        putTooLong(fields, "line2", a.line2(), LINE_MAX);
+    }
+
+    private static void putTooLong(Map<String, Object> fields, String field, String value, int max) {
+        if (value != null && value.codePointCount(0, value.length()) > max) {
+            fields.put(
+                    field, text(MessageText.of("user.address.tooLong", max), "Use " + max + " characters or fewer."));
+        }
+    }
+
     /** 中国地址字段错误按请求语言（中国站为 zh-CN，cn-#43）；不在请求里（任务、单测）用英文基础文件。 */
     private static String text(String key, String fallback) {
+        return text(MessageText.of(key), fallback);
+    }
+
+    private static String text(MessageText message, String fallback) {
         var ctx = LocaleContextHolder.getLocaleContext();
         java.util.Locale locale = ctx == null ? null : ctx.getLocale();
-        return DefaultMessages.find(MessageText.of(key), locale).orElse(fallback);
+        return DefaultMessages.find(message, locale).orElse(fallback);
     }
 
     private static BizException invalid(Map<String, Object> fields) {
@@ -373,6 +396,7 @@ class BuyerService implements BuyerApi {
         if (blank(a.line1())) {
             fields.put("line1", "Enter a street address.");
         }
+        tooLong(a, fields);
         if (blank(a.city())) {
             fields.put("city", "Enter a city.");
         }

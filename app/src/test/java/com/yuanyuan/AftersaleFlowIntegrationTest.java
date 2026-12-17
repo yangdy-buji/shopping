@@ -490,6 +490,21 @@ class AftersaleFlowIntegrationTest {
                         () -> buyer.checkEligibility(new AftersaleBuyerApi.EligibilityQuery(user + 1, o.orderNo(), a)))
                 .hasFieldOrPropertyWithValue("code", "AFTERSALE_ORDER_NOT_FOUND");
 
+        // 件数只收整数：0.5 件不建单（cn-#75）
+        assertThatThrownBy(() -> buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                        rid(),
+                        user,
+                        o.orderNo(),
+                        AftersaleType.REFUND_ONLY_UNSHIPPED,
+                        List.of(new ItemApply(a, Quantity.of("0.5"), null)),
+                        List.of(),
+                        "CHANGED_MIND",
+                        null,
+                        List.of(),
+                        null)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_QUANTITY_EXCEEDED")
+                .hasFieldOrPropertyWithValue("messageKey", "AFTERSALE_QUANTITY_EXCEEDED.wholeNumber");
+
         String req = rid();
         AftersaleView v = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
                 req,
