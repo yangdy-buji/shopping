@@ -65,7 +65,9 @@ class SiteSettingsControllerTest {
         // C5-2b：退货天数来自售后配置，美国站不含税，字标未配置
         assertThat(s.returnWindowDays()).isEqualTo(30);
         assertThat(s.taxInclusive()).isFalse();
-        assertThat(s.brandWordmark()).isNull();
+        // 字标没在 sys_config 覆盖时取站点身份的品牌（未初始化 SiteBrand 取美国站）
+        assertThat(s.brandWordmark()).isEqualTo("vsgoods.com");
+        assertThat(s.brandName()).isEqualTo("VS Goods");
     }
 
     @Test

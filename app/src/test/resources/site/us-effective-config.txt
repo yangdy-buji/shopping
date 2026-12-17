@@ -21,6 +21,8 @@ capabilities.tax.settings.stripe-tax.connection=stripe-tax-main
 capabilities.trend.providers=youtube
 capabilities.trend.settings.youtube.connection=youtube-main
 scenes=oversize,gift,lithium
+settings.brand.name=VS Goods
+settings.brand.wordmark=vsgoods.com
 
 [self.vsmall.2c]
 capabilities.ai.providers=claude
@@ -45,6 +47,8 @@ capabilities.tax.settings.stripe-tax.connection=stripe-tax-main
 capabilities.trend.providers=youtube
 capabilities.trend.settings.youtube.connection=youtube-main
 scenes=oversize,gift,lithium
+settings.brand.name=VS Goods
+settings.brand.wordmark=vsgoods.com
 
 [dropship.self.vsmall.2c]
 capabilities.ai.providers=claude
@@ -72,6 +76,8 @@ capabilities.tax.settings.stripe-tax.connection=stripe-tax-main
 capabilities.trend.providers=youtube
 capabilities.trend.settings.youtube.connection=youtube-main
 scenes=oversize,gift,lithium
+settings.brand.name=VS Goods
+settings.brand.wordmark=vsgoods.com
 
 [voucher.self.vsmall.2c]
 capabilities.ai.providers=claude
@@ -96,6 +102,8 @@ capabilities.tax.settings.stripe-tax.connection=stripe-tax-main
 capabilities.trend.providers=youtube
 capabilities.trend.settings.youtube.connection=youtube-main
 scenes=oversize,gift,lithium
+settings.brand.name=VS Goods
+settings.brand.wordmark=vsgoods.com
 
 [credential.self.vsmall.2c]
 capabilities.ai.providers=claude
@@ -120,3 +128,5 @@ capabilities.tax.settings.stripe-tax.connection=stripe-tax-main
 capabilities.trend.providers=youtube
 capabilities.trend.settings.youtube.connection=youtube-main
 scenes=oversize,gift,lithium
+settings.brand.name=VS Goods
+settings.brand.wordmark=vsgoods.com

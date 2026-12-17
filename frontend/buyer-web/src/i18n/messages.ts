@@ -21,6 +21,25 @@ export async function loadMessages(locale: string): Promise<Messages> {
   return mergeMessages(enUS as Tree, other) as Messages;
 }
 
+/** 文案里的站点品牌占位（用户 2026-12-17：品牌按业务身份配置）：加载时换成站点设置的 brandName，next-intl 拿到的已是实际品牌名（不用 {brand}：它是已有的卡品牌参数）。 */
+export const BRAND_TOKEN = "{siteBrand}";
+
+function brandTree(tree: Tree, brand: string): Tree {
+  const out: Tree = {};
+  for (const [k, v] of Object.entries(tree)) {
+    out[k] = typeof v === "string" ? (v.includes(BRAND_TOKEN) ? v.split(BRAND_TOKEN).join(brand) : v) : brandTree(v, brand);
+  }
+  return out;
+}
+
+/**
+ * 把文案里的 {siteBrand} 换成站点品牌名。品牌名按 ICU 字面量转义（单引号成对、去掉花括号），换完的文案仍是合法的 ICU 消息。
+ */
+export function withBrand<T>(messages: T, brand: string): T {
+  const safe = brand.replace(/[{}]/g, "").replace(/'/g, "''");
+  return brandTree(messages as unknown as Tree, safe) as unknown as T;
+}
+
 /** 只取指定命名空间（点分路径）的文案，按原结构返回。 */
 export function pickMessages(messages: Messages, namespaces: readonly string[]): Partial<Messages> {
   const out: Tree = {};

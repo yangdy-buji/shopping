@@ -55,8 +55,10 @@ export interface SiteParams {
   returnWindowDays: number;
   /** 价内含税（shop.site.tax-inclusive，中国站 cn-#37）：价格已含税、结算不另加税。 */
   taxInclusive: boolean;
-  /** 页头与页脚字标（sys_config site.brand.wordmark）；未配置时用内置 DEFAULT_WORDMARK（brand-logo）。 */
+  /** 页头与页脚字标（sys_config site.brand.wordmark 覆盖，否则站点身份的 settings.brand.wordmark）；没有时用内置 DEFAULT_WORDMARK（brand-logo）。 */
   brandWordmark?: string;
+  /** 站点品牌名（站点身份的 settings.brand.name，用户 2026-12-17：品牌按业务身份配置）：文案里的 {siteBrand} 按它替换。 */
+  brandName: string;
 }
 
 export interface SiteFooterInfo {
@@ -77,6 +79,7 @@ const US_SITE_PARAMS: SiteParams = {
   country: "US",
   returnWindowDays: 30,
   taxInclusive: false,
+  brandName: "VS Goods",
 };
 
 const CN_SITE_PARAMS: SiteParams = {
@@ -88,6 +91,8 @@ const CN_SITE_PARAMS: SiteParams = {
   taxInclusive: true,
   // 设置接口取不到（构建期预渲染、偶发失败）时中国站镜像也显示本站字标，不闪现 vsmall.cc（cn-trial 走查 #21）
   brandWordmark: "vsshop.cn",
+  // 中国站品牌名随母语审校另定，与后端 application-cn.yml 的缺省一致
+  brandName: "VS Mall",
 };
 
 /**
@@ -183,6 +188,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
             : DEFAULT_SITE_PARAMS.returnWindowDays,
         taxInclusive: typeof s?.taxInclusive === "boolean" ? s.taxInclusive : DEFAULT_SITE_PARAMS.taxInclusive,
         brandWordmark: text(s?.brandWordmark) ?? DEFAULT_SITE_PARAMS.brandWordmark,
+        brandName: text(s?.brandName) ?? DEFAULT_SITE_PARAMS.brandName,
       },
       footer: {
         icpNo: text(s?.icpNo),

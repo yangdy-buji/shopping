@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteBrand;
 import com.yuanyuan.notification.api.NotificationError;
 import com.yuanyuan.notification.api.NotificationTemplateApi;
 import com.yuanyuan.notification.domain.ConditionExpr;
@@ -202,6 +203,8 @@ class NotificationTemplateService implements NotificationTemplateApi {
         Map<String, String> values = new HashMap<>();
         allowedVariables(key, rows).forEach(v -> values.put(v, "[" + v + "]"));
         TemplateVariables.of(subject, body).forEach(v -> values.putIfAbsent(v, "[" + v + "]"));
+        // 全局变量品牌名按本站实际值预览
+        values.put(TemplateRenderer.BRAND, SiteBrand.name());
         if (variables != null) {
             values.putAll(variables);
         }
@@ -273,7 +276,7 @@ class NotificationTemplateService implements NotificationTemplateApi {
         Set<String> used = TemplateVariables.of(subject, body);
         Set<String> allowed = allowedVariables(key, rows);
         for (String v : used) {
-            if (!allowed.contains(v)) {
+            if (!allowed.contains(v) && !TemplateRenderer.BRAND.equals(v)) {
                 throw new BizException(
                         NotificationError.NOTIFY_TEMPLATE_INVALID,
                         MessageText.variant(NotificationError.NOTIFY_TEMPLATE_INVALID, "unknownVariable", v));

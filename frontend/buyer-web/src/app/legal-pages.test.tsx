@@ -106,7 +106,7 @@ describe("运行时设置", () => {
       legal: DEFAULT_LEGAL_IDENTITY,
       consent: { bannerEnabled: true },
       // C5-2b：退货天数缺省 30、不含税、字标未配置
-      site: { currency: "USD", locale: "en-US", businessZone: "America/Los_Angeles", country: "US", returnWindowDays: 30, taxInclusive: false },
+      site: { currency: "USD", locale: "en-US", businessZone: "America/Los_Angeles", country: "US", returnWindowDays: 30, taxInclusive: false, brandName: "VS Goods" },
       footer: {},
       // 中国站 cn-#27：后端故障时登录方式取美国站缺省
       loginMethods: ["email-otp", "google", "apple"],
@@ -165,7 +165,7 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
     };
     render(await ContactPage());
     expect(screen.getByTestId("legal-address").textContent).toBe("Acme Retail LLC1 Main St, Springfield, IL 62701");
-    expect(document.body.textContent).toContain("VS Mall is operated by Acme Retail LLC.");
+    expect(document.body.textContent).toContain("VS Goods is operated by Acme Retail LLC.");
     cleanup();
     render(await TermsPage());
     const terms = document.body.textContent ?? "";
@@ -409,11 +409,12 @@ describe("中国站按站点显示（C5-2b，cn-#51）", () => {
   });
 
   it("站点设置下发退货天数、价内含税与字标；非法天数回落 30", async () => {
-    settings.value = { legalPages: true, country: "CN", currency: "CNY", returnWindowDays: 7, taxInclusive: true, brandWordmark: " vsshop.cn " };
+    settings.value = { legalPages: true, country: "CN", currency: "CNY", returnWindowDays: 7, taxInclusive: true, brandWordmark: " vsshop.cn ", brandName: " VS Mall " };
     const s = await getSiteSettings();
-    expect(s.site).toMatchObject({ country: "CN", returnWindowDays: 7, taxInclusive: true, brandWordmark: "vsshop.cn" });
+    expect(s.site).toMatchObject({ country: "CN", returnWindowDays: 7, taxInclusive: true, brandWordmark: "vsshop.cn", brandName: "VS Mall" });
     settings.value = { legalPages: true, returnWindowDays: 0, taxInclusive: "yes" };
-    expect((await getSiteSettings()).site).toMatchObject({ returnWindowDays: 30, taxInclusive: false, brandWordmark: undefined });
+    // 品牌名没下发时取构建期站点的缺省品牌（测试环境 en-US → 美国站）
+    expect((await getSiteSettings()).site).toMatchObject({ returnWindowDays: 30, taxInclusive: false, brandWordmark: undefined, brandName: "VS Goods" });
   });
 
   it("中国站去掉 CCPA 收集说明与无障碍声明，收集说明链到隐私政策；美国站不变", () => {
@@ -437,7 +438,7 @@ describe("中国站按站点显示（C5-2b，cn-#51）", () => {
     render(
       <SiteFooter
         legalPages
-        site={{ currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN", returnWindowDays: 7, taxInclusive: true, brandWordmark: "vsshop.cn" }}
+        site={{ currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN", returnWindowDays: 7, taxInclusive: true, brandWordmark: "vsshop.cn", brandName: "VS Mall" }}
       />,
     );
     const hrefs = [...document.querySelectorAll("footer a")].map((a) => a.getAttribute("href"));

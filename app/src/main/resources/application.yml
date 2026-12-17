@@ -309,6 +309,12 @@ shop:
               smtp:
                 connection: ${B2B_MAIL_CONNECTION:smtp-b2b-shared}
       "[vsmall.2c]":
+        # 站点品牌（用户 2026-12-17：品牌按业务身份配置）：买家站标题与文案里的 {brand}、页头页脚字标、自营卖家与店铺展示名、邮件模板 {{brand}}；
+        # 启动时写入 SiteBrand（沿身份链取）。字标的 sys_config site.brand.wordmark 非空时仍优先（运营可临时改）
+        settings:
+          brand:
+            name: ${SITE_BRAND_NAME:VS Goods}
+            wordmark: ${SITE_BRAND_WORDMARK:vsgoods.com}
         capabilities:
           # 税（平台 SPI 计划 M4）：绑在站点身份 vsmall.2c（中国站 cn-#5 起从根身份 2c 下移），美国站各身份继承；计价、提交、冲回都经 tax-stripe 接入包。包被停用、加载失败、
           # 熔断打开或引擎不可用时平台按备用税率估算（平台默认实现，不在这里绑定）

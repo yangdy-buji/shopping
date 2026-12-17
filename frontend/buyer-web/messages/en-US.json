@@ -3,10 +3,10 @@
     "layout": {
       "categories": "Categories",
       "account": "Account",
-      "metaTitle": "VS Mall",
-      "metaTitleTemplate": "%s | VS Mall",
-      "metaDescription": "VS Mall is a lifestyle store for home and everyday wear, with easy returns and secure checkout.",
-      "homeLabel": "VS Mall home",
+      "metaTitle": "{siteBrand}",
+      "metaTitleTemplate": "%s | {siteBrand}",
+      "metaDescription": "{siteBrand} is a lifestyle store for home and everyday wear, with easy returns and secure checkout.",
+      "homeLabel": "{siteBrand} home",
       "allCategories": "All categories",
       "categoriesNav": "Shop categories",
       "secureCheckout": "Secure checkout"
@@ -186,10 +186,10 @@
       "privacyRequests": "Privacy requests",
       "toAccessDeleteOrCorrect": "To access, delete or correct your personal information, or to opt out of sale and sharing, visit <link>Your Privacy Choices</link>.",
       "companyInformation": "Company information",
-      "vsMallIsOperatedBy": "VS Mall is operated by {entityName}.",
+      "vsMallIsOperatedBy": "{siteBrand} is operated by {entityName}.",
       "forLegalNoticesAndWritten": "For legal notices and written correspondence, please contact us by email at <contactEmail></contactEmail> and we will reply with a postal address if needed.",
       "metaTitle": "Contact Us",
-      "metaDescription": "How to reach VS Mall customer support.",
+      "metaDescription": "How to reach {siteBrand} customer support.",
       "legalNoticeSubject": "Legal notice",
       "supportHours": "Our support team answers messages during {hours}. You can send a message at any time.",
       "sendAMessageAnyTime": "You can send us a message at any time and we will reply as soon as we can.",
@@ -325,7 +325,7 @@
     },
     "privacy": {
       "metaTitle": "Privacy Policy",
-      "metaDescription": "How VS Mall collects, uses, discloses and protects personal information, and the choices and rights you have."
+      "metaDescription": "How {siteBrand} collects, uses, discloses and protects personal information, and the choices and rights you have."
     },
     "returns": {
       "metaTitle": "Returns & Refunds",
@@ -337,7 +337,7 @@
     },
     "terms": {
       "metaTitle": "Terms of Use",
-      "metaDescription": "The terms that apply when you use the VS Mall website and buy from us."
+      "metaDescription": "The terms that apply when you use the {siteBrand} website and buy from us."
     },
     "legalPage": {
       "contactCustomerService": "customer service",
@@ -1122,7 +1122,7 @@
     "productUnavailable": {
       "thisItemIsNoLonger": "This item is no longer available",
       "weveRemovedThisListing": "We''ve removed this listing",
-      "itCantBePurchasedOn": "It can''t be purchased on VS Mall anymore.",
+      "itCantBePurchasedOn": "It can''t be purchased on {siteBrand} anymore.",
       "continueShopping": "Continue shopping"
     },
     "similarItems": {
@@ -1427,7 +1427,7 @@
       "shippingIsCalculated": "Shipping is calculated at checkout.",
       "checkOut": "Check out",
       "thisShop": "this shop",
-      "storeName": "VS Mall",
+      "storeName": "{siteBrand}",
       "promotions": "Promotions",
       "deliveryNote": "Delivery note",
       "priceDropped": "Price dropped",
@@ -1472,9 +1472,9 @@
       "shipTo": "Ship to",
       "chooseAnAddress": "Choose an address",
       "addANewAddress": "Add a new address",
-      "storeName": "VS Mall",
+      "storeName": "{siteBrand}",
       "shippedBySeller": "Shipped by seller",
-      "shippedByVsMall": "Shipped by VS Mall",
+      "shippedByVsMall": "Shipped by {siteBrand}",
       "deliveryNote": "Delivery note",
       "each": "<moneyText></moneyText> each",
       "remove": "Remove",

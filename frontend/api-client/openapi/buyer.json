@@ -12181,6 +12181,9 @@
       "SiteSettingsResponse": {
         "type": "object",
         "properties": {
+          "brandName": {
+            "type": "string"
+          },
           "brandWordmark": {
             "type": "string"
           },

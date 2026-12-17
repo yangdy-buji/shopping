@@ -5,6 +5,7 @@ import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.FlagContext;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.model.CardMinimum;
+import com.yuanyuan.common.site.SiteBrand;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.user.api.AuthApi;
@@ -14,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
@@ -140,10 +142,12 @@ class SiteSettingsController {
      * @param returnWindowDays 站点缺省的无理由退货天数（售后配置 aftersale.return-window-days，与资格判定同源；中国站 C5-2b）：
      *     公告条与政策页按它显示，不在前端另写
      * @param taxInclusive 站点价内含税（shop.site.tax-inclusive，中国站 cn-#37）：商品价格已含税、结算不另加税，页面不写“价格不含税”
-     * @param brandWordmark 页头与页脚字标（sys_config site.brand.wordmark）；未配置为 null（buyer-web 用内置 vsmall.cc）
+     * @param brandWordmark 页头与页脚字标：sys_config site.brand.wordmark 非空时用它（运营临时改），否则站点身份的 settings.brand.wordmark
+     *     （{@link SiteBrand}，用户 2026-12-17：品牌按业务身份配置）
      * @param businessLicenseCreditCode 营业执照统一社会信用代码（sys_config site.business-license.credit-code，cn-#62）；未配置或格式不对为
      *     null，页脚不显示
      * @param businessLicenseUrl 营业执照照面信息公示链接（https，sys_config site.business-license.url）；未配置或不是 https 为 null
+     * @param brandName 站点品牌名（站点身份的 settings.brand.name，{@link SiteBrand}）：买家站标题与文案里的 {brand} 按它替换
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -173,7 +177,8 @@ class SiteSettingsController {
             boolean taxInclusive,
             String brandWordmark,
             String businessLicenseCreditCode,
-            String businessLicenseUrl) {}
+            String businessLicenseUrl,
+            String brandName) {}
 
     /** 卡类（卡、Apple Pay、Google Pay 同一下限）的最低应付金额，按站点币种。 */
     static Map<String, String> minAmountHints() {
@@ -218,9 +223,10 @@ class SiteSettingsController {
                 minAmountHints(),
                 aftersales.returnWindowDays(),
                 taxInclusive,
-                text(BRAND_WORDMARK_CONFIG),
+                Optional.ofNullable(text(BRAND_WORDMARK_CONFIG)).orElseGet(SiteBrand::wordmark),
                 matching(LICENSE_CREDIT_CODE_CONFIG, CREDIT_CODE),
-                matching(LICENSE_URL_CONFIG, HTTPS_URL));
+                matching(LICENSE_URL_CONFIG, HTTPS_URL),
+                SiteBrand.name());
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.site.SiteBrand;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.merchant.infrastructure.SellerMapper;
@@ -30,6 +31,9 @@ class MerchantService implements MerchantApi {
 
     static final Set<String> STORE_STATUS = Set.of("ACTIVE", "DISABLED");
 
+    /** 自营卖家类型（seller.type，一期平台是唯一卖家）。 */
+    static final String SELF_OPERATED = "SELF_OPERATED";
+
     private final SellerMapper sellers;
     private final ShopMapper shops;
     private final StoreMapper stores;
@@ -51,7 +55,7 @@ class MerchantService implements MerchantApi {
             throw new BizException(
                     CommonError.COMMON_NOT_FOUND, MessageText.variant(CommonError.COMMON_NOT_FOUND, "merchant.seller"));
         }
-        return new SellerView(r.id, r.name, r.type, r.status);
+        return new SellerView(r.id, displayName(r.type, r.name), r.type, r.status);
     }
 
     @Override
@@ -61,7 +65,17 @@ class MerchantService implements MerchantApi {
             throw new BizException(
                     CommonError.COMMON_NOT_FOUND, MessageText.variant(CommonError.COMMON_NOT_FOUND, "merchant.shop"));
         }
-        return new ShopView(r.id, r.sellerId, r.name, r.logoUrl, r.status);
+        SellerRow seller = sellers.selectById(r.sellerId);
+        return new ShopView(
+                r.id, r.sellerId, displayName(seller == null ? null : seller.type, r.name), r.logoUrl, r.status);
+    }
+
+    /**
+     * 自营卖家与它的店铺对买家展示站点品牌名（用户 2026-12-17：品牌按业务身份配置，站点身份的 settings.brand.name）；
+     * 二期入驻商家用自己库里的名称。
+     */
+    static String displayName(String sellerType, String stored) {
+        return SELF_OPERATED.equals(sellerType) ? SiteBrand.name() : stored;
     }
 
     // ---------------- 门店（迭代 5 切片 5A） ----------------

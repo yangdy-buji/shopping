@@ -9,7 +9,9 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand;
 import com.yuanyuan.merchant.infrastructure.SellerMapper;
+import com.yuanyuan.merchant.infrastructure.SellerRow;
 import com.yuanyuan.merchant.infrastructure.ShopMapper;
+import com.yuanyuan.merchant.infrastructure.ShopRow;
 import com.yuanyuan.merchant.infrastructure.StoreMapper;
 import com.yuanyuan.merchant.infrastructure.StoreRow;
 import java.time.Clock;
@@ -34,6 +36,41 @@ class MerchantServiceTest {
                 .hasMessage("Shop not found.")
                 .extracting(e -> ((BizException) e).messageKey())
                 .isEqualTo("COMMON_NOT_FOUND.merchant.shop");
+    }
+
+    @Test
+    void selfOperatedSellerAndItsShopShowTheSiteBrand() {
+        SellerMapper sellers = mock(SellerMapper.class);
+        ShopMapper shops = mock(ShopMapper.class);
+        SellerRow self = new SellerRow();
+        self.id = 1L;
+        self.name = "VS Mall";
+        self.type = "SELF_OPERATED";
+        self.status = "ACTIVE";
+        SellerRow other = new SellerRow();
+        other.id = 2L;
+        other.name = "Acme Outfitters";
+        other.type = "MERCHANT";
+        other.status = "ACTIVE";
+        when(sellers.selectById(1L)).thenReturn(self);
+        when(sellers.selectById(2L)).thenReturn(other);
+        ShopRow selfShop = new ShopRow();
+        selfShop.id = 1L;
+        selfShop.sellerId = 1L;
+        selfShop.name = "VS Mall";
+        ShopRow otherShop = new ShopRow();
+        otherShop.id = 2L;
+        otherShop.sellerId = 2L;
+        otherShop.name = "Acme Outfitters";
+        when(shops.selectById(1L)).thenReturn(selfShop);
+        when(shops.selectById(2L)).thenReturn(otherShop);
+        MerchantService s = new MerchantService(sellers, shops, stores, mock(IdGenerator.class), Clock.systemUTC());
+
+        // 未初始化 SiteBrand（不经 Spring）取美国站品牌
+        assertThat(s.getSeller(1L).name()).isEqualTo("VS Goods");
+        assertThat(s.getShop(1L).name()).isEqualTo("VS Goods");
+        assertThat(s.getSeller(2L).name()).isEqualTo("Acme Outfitters");
+        assertThat(s.getShop(2L).name()).isEqualTo("Acme Outfitters");
     }
 
     @Test

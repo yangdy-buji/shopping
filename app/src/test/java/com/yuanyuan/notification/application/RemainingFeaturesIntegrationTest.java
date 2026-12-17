@@ -192,19 +192,11 @@ class RemainingFeaturesIntegrationTest {
         assertThat(latest.get("580102")[0]).isEqualTo("3");
         assertThat(latest.get("580101")[0]).isEqualTo("2");
         // 品牌改名迁移（__search__vsmall_policy_rename.sql，变更 iteration-5 #640）在种子之上把正文的 Yuanyuan 换成 VS Mall
-        boolean renamed;
-        try (var files = Files.list(Path.of("../db/migration"))) {
-            renamed = files.filter(f -> f.toString().endsWith("__search__vsmall_policy_rename.sql"))
-                    .findFirst()
-                    .map(f -> {
-                        try {
-                            return Files.readString(f).contains("REPLACE(body, 'Yuanyuan', 'VS Mall')");
-                        } catch (java.io.IOException e) {
-                            throw new java.io.UncheckedIOException(e);
-                        }
-                    })
-                    .orElse(false);
-        }
+        boolean renamed =
+                migrationContains("__search__vsmall_policy_rename.sql", "REPLACE(body, 'Yuanyuan', 'VS Mall')");
+        // 美国站品牌再改名（__search__vsgoods_policy_rename.sql，2026-12-17）在上一步之上把 VS Mall 换成 VS Goods
+        boolean renamed2 =
+                migrationContains("__search__vsgoods_policy_rename.sql", "REPLACE(body, 'VS Mall', 'VS Goods')");
         for (var r : rows) {
             String[] want = latest.get(r.group(1));
             HttpResponse<String> res =
@@ -212,7 +204,9 @@ class RemainingFeaturesIntegrationTest {
             assertThat(res.statusCode()).isEqualTo(200);
             JsonNode page = json.readTree(res.body());
             String body = want[1].replace("''", "'");
-            assertThat(page.get("body").asString()).isEqualTo(renamed ? body.replace("Yuanyuan", "VS Mall") : body);
+            String expected = renamed ? body.replace("Yuanyuan", "VS Mall") : body;
+            assertThat(page.get("body").asString())
+                    .isEqualTo(renamed2 ? expected.replace("VS Mall", "VS Goods") : expected);
             assertThat(page.get("versionNo").asInt()).isEqualTo(Integer.parseInt(want[0]));
             assertThat(page.get("effectiveAt").asString())
                     .startsWith(want[2].substring(0, 16).replace(' ', 'T'));
@@ -1113,6 +1107,22 @@ class RemainingFeaturesIntegrationTest {
                     method,
                     body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
             return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    /** 迁移目录里以 suffix 结尾的脚本是否含 needle（品牌改名迁移在种子之上替换站名）。 */
+    private static boolean migrationContains(String suffix, String needle) throws java.io.IOException {
+        try (var files = Files.list(Path.of("../db/migration"))) {
+            return files.filter(f -> f.toString().endsWith(suffix))
+                    .findFirst()
+                    .map(f -> {
+                        try {
+                            return Files.readString(f).contains(needle);
+                        } catch (java.io.IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                    })
+                    .orElse(false);
         }
     }
 }

@@ -1,7 +1,8 @@
 import { cookies, headers } from "next/headers";
 import { getRequestConfig } from "next-intl/server";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, MULTI_LOCALE, SUPPORTED_LOCALES, type Locale } from "./config";
-import { loadMessages } from "./messages";
+import { getSiteSettings } from "@/lib/site";
+import { loadMessages, withBrand } from "./messages";
 import { negotiateLocale } from "./negotiate";
 
 /**
@@ -16,5 +17,7 @@ export async function resolveRequestLocale(): Promise<Locale> {
 
 export default getRequestConfig(async () => {
   const locale = await resolveRequestLocale();
-  return { locale, messages: await loadMessages(locale) };
+  // 品牌名按站点身份配置（站点设置 brandName）；设置接口取不到时用构建期站点的缺省品牌
+  const [messages, settings] = await Promise.all([loadMessages(locale), getSiteSettings()]);
+  return { locale, messages: withBrand(messages, settings.site.brandName) };
 });

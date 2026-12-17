@@ -1,11 +1,18 @@
 package com.yuanyuan.notification.domain;
 
+import com.yuanyuan.common.site.SiteBrand;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** 模板变量替换：{{name}}；缺失的变量替换为空串，不保留占位符。 */
+/**
+ * 模板变量替换：{{name}}；缺失的变量替换为空串，不保留占位符。全局变量 {@value #BRAND}（站点品牌名，用户 2026-12-17：品牌按业务身份配置）
+ * 调用方没传时取 {@link SiteBrand#name()}，任何模板都可用。
+ */
 public final class TemplateRenderer {
+
+    /** 全局变量：站点品牌名（{@link SiteBrand}）。 */
+    public static final String BRAND = "brand";
 
     private static final Pattern VAR = Pattern.compile("\\{\\{\\s*([A-Za-z0-9_.]+)\\s*}}");
 
@@ -19,7 +26,8 @@ public final class TemplateRenderer {
         Matcher m = VAR.matcher(template.replace("\\n", "\n"));
         StringBuilder sb = new StringBuilder();
         while (m.find()) {
-            String v = variables.getOrDefault(m.group(1), "");
+            String name = m.group(1);
+            String v = variables.getOrDefault(name, BRAND.equals(name) ? SiteBrand.name() : "");
             m.appendReplacement(sb, Matcher.quoteReplacement(v));
         }
         m.appendTail(sb);
