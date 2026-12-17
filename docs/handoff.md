@@ -32,14 +32,48 @@
 6. **中国各渠道账号与凭证**：阿里云短信、微信登录、微信支付、支付宝、快递鸟、小程序发货信息、诺诺电子发票，见“用户待办”第 3、9–13、15 条；中国实体、ICP 备案见“用户待办”第 3 条。主体全称、营业执照、ICP 备案号、公安备案号、客服电话拿到后，填进 `deploy/env/cn-*.site.env` 的“站点信息”一节，再重跑 site-init（见“中国站政策页、帮助中心与运营主体”第 1 条、`docs/runbook/cn-site-info.md`）。2026-12-14 cn-trial 走查确认：没填 ICP 备案号时页脚不显示备案号，上线前必须填好（工信部要求网站底部展示）。
 7. **待讨论（我先给建议，你定）**：①中国站现在沿用美国站的仓库时区与运费模板种子数据，要换成中国站自己的（仓库时区 Asia/Shanghai、按省份的运费模板）；不论怎么定，上线前都要在中国站后台停用美国种子数据里的仓库 OAK1 和 1 号门店（2026-12-14 cn-trial 走查 #7：worker 启动时 `SiteZoneResidueCheck` 因它们的洛杉矶时区报 ERROR，见 `docs/uat/cn-trial-2026-12-14.md`）；②财务报表还没有增值税口径（现有销售税报表按美国州税），中国站要补价内税、销项税额的报表口径。
 
+17. **中国站常见场景补测（2026-12-16，记录 `docs/uat/cn-trial-2026-12-16.md`）后要你处理的**：
+   - 合并修复 PR #509（运费整公斤多收一档，高）、#510、#511、#512 与记录 #513，合并后重新部署 cn-trial 复测，复测完释放验证机；
+   - 定召回通知怎么发：现在只发邮件，只有手机号的买家收不到（建议站内信 + 短信）；
+   - 上线前导入正式省市区（`geo_region`）数据，现在只有杭州西湖区；
+   - 上线前新建按公斤、按省份的人民币运费模板并设为默认（与第 7 条①一起）；
+   - 上线前配置小程序最低版本号，正式环境首页不要带演示图片。
+
 **安全**
 
 13. **GitHub 经典 PAT**：用完后建议吊销（它 2027-01-11 到期）。
+14. **云资源程序账号（2026-12-17 建，给 Claude 用 CLI 建删验证机）**：完整做法与命令见 `docs/runbook/cloud-program-accounts.md`。
+   - AWS：IAM 用户 `shop-verify-bot`（栈 `shop-iam-bootstrap` 创建，模板在项目文件 `aws/shop-iam-bootstrap.pretty.json`），只能在 us-east-1 操作名为 `shop-verify-*` 的栈、带 `purpose=verification-temporary` 标签的小型 Graviton Spot 实例和 SSM，读 `/shop/verify/*`；验证机栈名必须以 `shop-verify-` 开头。预算 `shop-monthly` 每月 100 美元，告警发 aws@vsmall.cc。
+   - 阿里云（gongfantech）：RAM 用户 `shop-verify-bot` + 策略 `shop-verify-bot-ecs-hangzhou`（只限杭州 ECS 建/释放/启停/查询、安全组、密钥对、云助手，VPC 只读）。预算 `shop-monthly` 每月 ¥500，实际超 80%、预测超 100% 发邮件+短信。策略无法禁止包年包月下单，靠预算告警兜底。
+   - 2026-12-17 演练：AWS 用 shop-verify-bot 建栈 `shop-verify-drill`（t4g.small Spot）→ SSM 远程命令 → 删栈，全程通过、无残留。阿里云策略补了 v2（ECS 动作也要对杭州 VPC 资源授权，否则建安全组被拒）；建安全组、删安全组、云助手远程命令（在 cn-trial 上跑 uptime）都通过，按量开机首次因余额不足被拒。
+   - 同日你充值后补跑阿里云：建安全组 → 按量 Spot 开 ecs.e-c1m1.large → 云助手命令 → 强制释放 → 删安全组，全程通过、无残留（实例刚启动的约 1 分钟内释放会报 Initializing，需重试）。按量开机要求账户余额 ≥ ¥100。
+   - 你要做的：两把 AccessKey 都在 Roo **出海（voyageseek）空间**凭证库（`AWS shop-verify-bot AccessKey`、`阿里云 shop-verify-bot AccessKey`），由你本人生成，不出现在聊天里；建议每年轮换一次；怀疑泄露时在 IAM / RAM 控制台把对应 AccessKey 设为停用并删除，再生成新的存回凭证库。改预箖金额在 AWS Budgets / 阿里云费用与成本 → 预算管理。
 
 **外部账号与凭证（美国站与通用）**
 
 8. Stripe 正式账号与 live key、EasyPost 正式账号、SES：见三节 P0“生产目标与 live 密钥”与“用户待办”第 5 条。
+14. **美国站生产彩排（三步走第 ② 步，2026-12-16 同意）**：部署脚本已支持彩排开关 `PROD_REHEARSAL=1`（只收测试凭证、页面带“非正式环境”横幅、正式部署工作流拒绝该开关），做法见 `docs/runbook/prod-rehearsal.md`。要你本人做的：
+    - 在 Stripe 测试模式给 `https://hooks.<正式域名>/webhooks/payment/stripe/stripe-vsmall` 建 webhook 端点，把 `sk_test_` / `pk_test_` / 端点的 `whsec_` 给到生产主机的 `prod.secrets`；EasyPost 测试模式同样建 webhook，提供 `EZTK` Test key 与 webhook_secret；
+    - SES 还在沙箱的话，先验证几个用来收验证码和订单邮件的测试邮箱；
+    - 彩排期间用 Cloudflare Access 挡住公网（只放你和测试人员）；
+    - **切正式（第 ③ 步）时**：确认清空彩排数据（会删除这台主机上 shop-prod 的全部数据卷），换 live 密钥、删彩排标记，再走 `deploy-prod` 工作流（runbook 第 3 节）。
 9. CJ 沙箱账号、Ayrshare / Zernio、PostHog、YouTube Data API key、Claude API key 与预算：见一节“待账号到位后复演”与三节对应行。
+
+16. **生产镜像改为 vs 构建、经 SSH 直传到生产主机（2026-12-16）**：做法见 `docs/runbook/prod-images.md`，不建镜像库、不需要 PAT。要你本人做的：开生产主机（和验证机）时，在 Tailscale 后台生成一个**一次性** auth key，由你本人在主机上执行 `sudo tailscale up --auth-key=<key>`（key 不经他人、不写进文件或聊天）；主机不开公网 22，SSH 只在 tailnet 里。原先第 15 条（PR #506，生产主机经 GitHub Packages 取内部 Maven 包、需要 `GHPKG_TOKEN`）不再需要：#506 已于 2026-12-16 按你的决定关闭。
+
+**配置管理（摩天轮）**
+
+17. **生产配置上线后再分步迁到摩天轮（2026-12-17 决定）**：上线前生产不接摩天轮，密钥照旧放主机 `prod.secrets`（美国站 live 密钥按计划放 AWS SSM）；分步计划见 `docs/runbook/mtl-config.md`“生产迁移计划”。要你本人做的：
+    - **随时可做**：登录摩天轮控制台（应用 shopping），登记美国站、中国站生产环境和主机，只当台账，不建交付凭证、不接部署（登录后告诉我，我可以帮着填）；
+    - **冻结后（12-18 起）**：确认 staging 从 `shadow` 切到 `enforce`（runbook“从 shadow 切到 enforce”）；
+    - **上线后**：定摩天轮搬到哪台云主机，以及 `mtl.yangdy.com` 怎么让 AWS、阿里云主机访问（公网 HTTPS 或 Tailscale；杭州跨境走 Tailscale 不稳）；确认后再让生产走 shadow → enforce。
+
+**线上配置备份（2026-12-17 要求）**
+
+18. **线上配置防误删备份**（做法见 `docs/runbook/config-backup.md`）：主机上的 `prod.secrets`、部署记录、证书会自动拍本机快照，并加密上传到开了防删的桶；误删 `SHOP_DATA_KEY` 时部署会拒绝重新生成。**正式上线（第 ③ 步）前必须配好，否则正式部署会被拒绝**（彩排只告警）。要你本人做的：
+    - 两把 age 密钥已按你 2026-12-17 的要求由 Claude 生成，私钥存在 Roo 出海空间凭证库（`vk_7b30b1f3…`、`vk_0ace4290…`）。**建议你从 Roo 抄一份纸质备份放保险柜**；
+    - 确认后我来建美国站 S3 桶（Object Lock 90 天，费用每月远低于 1 美元）；阿里云就绪后再建中国站 OSS 桶（合规保留 90 天）；
+    - 上线前和我一起做一次恢复演练（runbook 第 4 节，需要你本人在自己的 Mac 上用私钥解密）。
 
 **律师、会计、采购**
 

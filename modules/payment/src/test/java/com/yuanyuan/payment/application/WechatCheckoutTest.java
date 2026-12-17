@@ -52,7 +52,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /**
- * 收银台接入微信支付（中国站 C3-1c，cn-#31）：只请求 WECHAT_PAY、有 openid 才带给渠道（JSAPI）、小程序缺 openid 拒绝、
+ * 收银台接入微信支付（中国站 C3-1c，cn-#31；公众号 JSAPI cn-#68）：只请求 WECHAT_PAY、有 openid 才带给渠道（JSAPI）、
+ * 小程序与手机微信内置浏览器缺 openid 拒绝、小程序与公众号的调起参数互不复用、
  * 同额同动作且 prepay 仍有效的尝试复用（不再建单），超过 110 分钟或换了动作类型重建。支付单与尝试用内存表。
  */
 class WechatCheckoutTest {
@@ -257,6 +258,36 @@ class WechatCheckoutTest {
                 .isEqualTo(PaymentError.PAY_WECHAT_PAYER_REQUIRED.code());
         verifyNoInteractions(channels, router);
         assertThat(orderRows).isEmpty();
+    }
+
+    @Test
+    void wechatBrowserOnPhonePaysWithOfficialAccountJsapiAndRecordsTheClient() {
+        var v = service.start(cmd("P7", "oOA", "wechat-h5"));
+
+        assertThat(v.frontAction().type()).isEqualTo("WECHAT_JSAPI");
+        ChannelCreatePaymentCommand c = lastCreate(1);
+        assertThat(c.payerOpenId()).isEqualTo("oOA");
+        assertThat(c.clientType()).isEqualTo("wechat-h5");
+        assertThat(txnRows.get(v.txnNo()).clientType).isEqualTo("wechat-h5");
+    }
+
+    @Test
+    void wechatBrowserOnPhoneWithoutOpenidIsRejectedBeforeRouting() {
+        assertThatThrownBy(() -> service.start(cmd("P8", null, "wechat-h5")))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo(PaymentError.PAY_WECHAT_PAYER_REQUIRED.code());
+        verifyNoInteractions(channels, router);
+    }
+
+    @Test
+    void jsapiParamsAreNotReusedAcrossMiniProgramAndOfficialAccount() {
+        var mini = service.start(cmd("P9", "oPAYER", "miniprogram"));
+        var oa = service.start(cmd("P9", "oOA", "wechat-h5"));
+        assertThat(oa.txnNo()).isNotEqualTo(mini.txnNo());
+        assertThat(txnRows.get(mini.txnNo()).status).isEqualTo("CANCELED");
+        var oaAgain = service.start(cmd("P9", "oOA", "wechat-h5"));
+        assertThat(oaAgain.txnNo()).isEqualTo(oa.txnNo());
+        lastCreate(2);
     }
 
     @Test

@@ -53,6 +53,12 @@ public final class ReviewRules {
         return new String(cps, 0, 1) + "***" + new String(cps, cps.length - 1, 1);
     }
 
+    /** 展示用的评价人名：没有可展示的昵称时按站点语言（库里仍存 Customer，cn-#76）。 */
+    public static String displayName(String stored, boolean cn) {
+        boolean none = stored == null || stored.isBlank() || DEFAULT_NAME.equals(stored);
+        return none ? (cn ? "匿名用户" : DEFAULT_NAME) : stored;
+    }
+
     /** 上传 key：review-upload/{userId}/rvu_{32 hex}。 */
     public static String uploadKey(long userId, String uploadId) {
         return UPLOAD_PREFIX + userId + "/" + uploadId;

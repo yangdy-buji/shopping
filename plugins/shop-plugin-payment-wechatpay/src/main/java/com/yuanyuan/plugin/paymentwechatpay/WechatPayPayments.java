@@ -16,8 +16,11 @@ import com.yuanyuan.spi.payment.PaymentsPort;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 微信支付收款：建单（JSAPI / Native）、查单与关单。 */
+/** 微信支付收款：建单（JSAPI：小程序与公众号；Native 扫码）、查单与关单。 */
 final class WechatPayPayments implements PaymentsPort {
+
+    /** 手机微信内置浏览器（公众号 JSAPI，cn-#68）。 */
+    static final String CLIENT_OFFICIAL_ACCOUNT = "wechat-h5";
 
     private final WechatPayClient client;
 
@@ -33,7 +36,7 @@ final class WechatPayPayments implements PaymentsPort {
         }
         long total = WechatPayMapping.fen(req.amount());
         boolean jsapi = req.payerOpenId() != null && !req.payerOpenId().isBlank();
-        String appid = PluginSettings.required(ctx, "appid", "wechatpay");
+        String appid = appid(ctx, req, jsapi);
         ObjectNode body = WechatPayPaymentProvider.JSON.createObjectNode();
         body.put("appid", appid);
         body.put("mchid", PluginSettings.required(ctx, "mchid", "wechatpay"));
@@ -66,6 +69,17 @@ final class WechatPayPayments implements PaymentsPort {
         return new PaymentOutcome.AwaitingMethod(outTradeNo, fa);
     }
 
+    /**
+     * 下单用的 AppID：须是签发付款人 openid 的那个。手机微信内置浏览器（发起端 {@code wechat-h5}，公众号 JSAPI，cn-#68）用公众号 AppID
+     * （参数 {@code oa-appid}，没配拒绝）；小程序与扫码用 {@code appid}（小程序 AppID）。
+     */
+    static String appid(CallContext ctx, CreatePaymentRequest req, boolean jsapi) {
+        if (jsapi && CLIENT_OFFICIAL_ACCOUNT.equals(req.clientType())) {
+            return PluginSettings.required(ctx, "oa-appid", "wechatpay");
+        }
+        return PluginSettings.required(ctx, "appid", "wechatpay");
+    }
+
     private String description(CallContext ctx, CreatePaymentRequest req) {
         if (req.statementDescriptor() != null && !req.statementDescriptor().isBlank()) {
             return req.statementDescriptor();
@@ -74,7 +88,10 @@ final class WechatPayPayments implements PaymentsPort {
         return req.transferGroup() == null ? base : base + " " + req.transferGroup();
     }
 
-    /** wx.requestPayment 参数包：paySign = SHA256withRSA(appId\ntimeStamp\nnonceStr\npackage\n)。 */
+    /**
+     * 调起支付的参数包（小程序 wx.requestPayment、公众号 WeixinJSBridge getBrandWCPayRequest 同一格式）：
+     * paySign = SHA256withRSA(appId\ntimeStamp\nnonceStr\npackage\n)。
+     */
     private String jsapiParams(CallContext ctx, String appid, String prepayId) {
         String ts = String.valueOf(ctx.clock().instant().getEpochSecond());
         String nonce = WechatPayCrypto.nonce();

@@ -18,6 +18,11 @@
 #   SHOP_SECRETS_DIR  密钥目录（默认 ~/.config/yuanyuan；secrets 文件名取环境文件的 SHOP_ENV：prod.secrets）
 #   NO_BUILD=1        不构建，使用本机已有的同标签镜像（如由 CI 构建后 docker load / 镜像仓库拉取）
 #   REGISTRY          设置时镜像名加仓库前缀并在缺失时 docker pull（不构建）
+#   PROD_REHEARSAL=1  生产彩排（docs/runbook/prod-rehearsal.md）：在正式主机上用测试凭证完整走一遍部署。预检反过来要求 Stripe 测试密钥
+#                     （sk_test_/rk_test_、pk_test_）与 EasyPost Test key（EZTK…），拒绝任何 live 支付凭证（不可能真实收款）；PayPal 只能不配
+#                     或用沙箱；SES 沙箱只告警；买家站与后台镜像带“非正式环境”横幅（单独的镜像名 *-rehearsal）；成功后写彩排标记，
+#                     标记清除前正式部署一律拒绝。可写在环境变量、环境文件或 secrets 文件；只在主机上手动执行，
+#                     deploy-prod 工作流设 SHOP_FORBID_REHEARSAL=1，带开关即拒绝
 # 退出码：0 成功；1 部署或冒烟失败；2 参数错误；3 预检不通过（缺密钥 / 配置不合规）。
 set -euo pipefail
 
@@ -27,7 +32,7 @@ MODE=""
 PROFILE=""
 SHA=""
 ROLLBACK_TAG=""
-usage() { sed -n '2,22p' "$0"; exit 2; }
+usage() { sed -n '2,27p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) MODE=check; shift ;;
@@ -69,6 +74,29 @@ export COMPOSE_PROJECT_NAME COMPOSE_FILE
 SECRETS_DIR=${SHOP_SECRETS_DIR:-$HOME/.config/yuanyuan}
 SECRETS_FILE=$SECRETS_DIR/${SHOP_ENV:-prod}.secrets
 RELEASES_FILE=$SECRETS_DIR/${SHOP_ENV:-prod}.releases
+# 彩排标记：彩排部署成功后写入（库里是测试订单与测试支付记录）；存在时正式部署拒绝，清空数据后人工删除（docs/runbook/prod-rehearsal.md）
+REHEARSAL_MARKER=$SECRETS_DIR/${SHOP_ENV:-prod}.rehearsal
+
+# 彩排开关 PROD_REHEARSAL：在写任何东西之前判定。来源可以是环境变量、环境文件（已读入）或 secrets 文件（这里先只读这一个键）
+SECRETS_REHEARSAL=""
+if [ -f "$SECRETS_FILE" ]; then
+  SECRETS_REHEARSAL=$(sed -n -E 's/^[[:space:]]*(export[[:space:]]+)?PROD_REHEARSAL=//p' "$SECRETS_FILE" | tail -n 1 | tr -d "\"' ")
+fi
+REHEARSAL=${SECRETS_REHEARSAL:-${PROD_REHEARSAL:-0}}
+case "$REHEARSAL" in
+  0|false) REHEARSAL=0 ;;
+  1|true) REHEARSAL=1 ;;
+  *) echo "PROD_REHEARSAL 只能是 1 或 0（当前 '${REHEARSAL}'）" >&2; exit 2 ;;
+esac
+if [ "$REHEARSAL" = "1" ]; then
+  if [ "${SHOP_FORBID_REHEARSAL:-0}" = "1" ]; then
+    echo "拒绝：正式部署（deploy-prod 工作流）不得带彩排开关 PROD_REHEARSAL=1。彩排只在生产主机上手动执行（docs/runbook/prod-rehearsal.md）；" >&2
+    echo "      要正式部署，先从环境变量、${ENV_FILE}、${SECRETS_FILE} 去掉 PROD_REHEARSAL" >&2
+    exit 2
+  fi
+  [ "$PROFILE" != "b2b" ] || { echo "拒绝：彩排模式只用于零售部署档（B2B 部署档不收款）" >&2; exit 2; }
+  echo "==> 彩排模式（PROD_REHEARSAL=1）：只接受测试凭证，不可能真实收款；买家站与后台显示“非正式环境”。公网须挡住（Cloudflare Access）" >&2
+fi
 # shellcheck source=lib/deploy-common.sh
 . scripts/lib/deploy-common.sh
 
@@ -90,6 +118,8 @@ generate_internal_secrets() {
       exit 3
     fi
   done
+  # 本机快照里出现过、现在却缺的内部密钥不能重新生成（误删后重新生成 SHOP_DATA_KEY = 已加密数据解不开）：拒绝并给出恢复命令
+  scripts/ops/config-backup.sh guard --env-file "$ENV_FILE" "${INTERNAL_KEYS[@]}" || exit 3
   # 数据加密密钥丢失 = 已加密字段（收货地址等）无法解密：首次生成后立即离线备份 secrets 文件（runbook）
   ensure_secret SHOP_DATA_KEY "$(rand_b64 32)" "数据加密密钥（务必离线备份）"
   ensure_secret SHOP_HMAC_KEY "$(rand_b64 32)" "HMAC 密钥"
@@ -188,7 +218,13 @@ check_gateway_tls() {
 check_gateway_tls
 need BOOTSTRAP_ADMIN_EMAIL "初始管理员邮箱（真实可收信的员工邮箱）" '^[^@[:space:]]+@[^@[:space:]]+\.[a-zA-Z]+$'
 [[ ${BOOTSTRAP_ADMIN_EMAIL:-} == *@example.* ]] && MISSING+=("BOOTSTRAP_ADMIN_EMAIL：不能是 example 域名")
-if [ "$PROFILE" != "b2b" ]; then  # B2B 部署档不接零售支付 / 物流
+if [ "$PROFILE" != "b2b" ] && [ "$REHEARSAL" = "1" ]; then  # 彩排：只接受测试凭证，任何 live 支付凭证都拒绝（不可能真实收款）
+need STRIPE_API_KEY "彩排须用 Stripe 测试密钥（sk_test_… 或受限密钥 rk_test_…），不得用 live 密钥" '^(sk|rk)_test_[A-Za-z0-9]+'
+need STRIPE_PUBLISHABLE_KEY "彩排须用 Stripe 测试可发布密钥（pk_test_…），不得用 live 密钥" '^pk_test_[A-Za-z0-9]+'
+need STRIPE_WEBHOOK_SECRET "Stripe 测试模式 webhook 端点的签名密钥（whsec_…）" '^whsec_[A-Za-z0-9]+'
+need EASYPOST_API_KEY "彩排须用 EasyPost Test API key（EZTK…），不得用 Production key" '^EZTK'
+need EASYPOST_WEBHOOK_SECRET "EasyPost 测试 webhook 的 webhook_secret（创建 webhook 时设置）" '.{16,}'
+elif [ "$PROFILE" != "b2b" ]; then  # B2B 部署档不接零售支付 / 物流
 need STRIPE_API_KEY "Stripe live 密钥（sk_live_… 或受限密钥 rk_live_…）" '^(sk|rk)_live_[A-Za-z0-9]+'
 need STRIPE_PUBLISHABLE_KEY "Stripe live 可发布密钥（pk_live_…，构建买家站镜像用）" '^pk_live_[A-Za-z0-9]+'
 need STRIPE_WEBHOOK_SECRET "Stripe Dashboard 生产 webhook 端点的签名密钥（whsec_…）" '^whsec_[A-Za-z0-9]+'
@@ -201,8 +237,17 @@ case "${EASYPOST_API_KEY:-}" in
 esac
 need EASYPOST_WEBHOOK_SECRET "EasyPost 生产 webhook 的 webhook_secret（创建 webhook 时设置）" '.{16,}'
 fi
+if [ "$REHEARSAL" = "1" ] && { [ -n "${PAYPAL_CLIENT_ID:-}" ] || [ -n "${PAYPAL_CLIENT_SECRET:-}" ]; }; then
+  # 彩排：PayPal 只能不配，或配沙箱（后端端点与买家站 JS SDK 都指向 sandbox）
+  need PAYPAL_CLIENT_ID "PayPal 沙箱 REST 应用 Client ID" '.'
+  need PAYPAL_CLIENT_SECRET "PayPal 沙箱 REST 应用 Secret" '.'
+  need PAYPAL_WEBHOOK_ID "PayPal 沙箱 webhook ID" '^[A-Z0-9-]+$'
+  must_equal PAYPAL_BASE_URL https://api-m.sandbox.paypal.com "彩排只能用 PayPal 沙箱，不得真实收款"
+  must_equal PAYPAL_ENVIRONMENT sandbox "买家站 PayPal JS SDK 须为沙箱"
+elif [ "$REHEARSAL" = "1" ]; then
+  WARNINGS+=("彩排：PAYPAL_CLIENT_ID 未配置，收银台不展示 PayPal")
 # PayPal（迭代 5 切片 5E）：可选渠道。未配置时收银台不展示 PayPal（只告警）；配置了就必须是生产凭证且三项齐全
-if [ -n "${PAYPAL_CLIENT_ID:-}" ] || [ -n "${PAYPAL_CLIENT_SECRET:-}" ]; then
+elif [ -n "${PAYPAL_CLIENT_ID:-}" ] || [ -n "${PAYPAL_CLIENT_SECRET:-}" ]; then
   need PAYPAL_CLIENT_ID "PayPal Live REST 应用 Client ID" '.'
   need PAYPAL_CLIENT_SECRET "PayPal Live REST 应用 Secret" '.'
   need PAYPAL_WEBHOOK_ID "PayPal Live webhook ID（开发者后台创建 /webhooks/paypal 时得到）" '^[A-Z0-9-]+$'
@@ -221,19 +266,24 @@ need MAIL_USERNAME "SES SMTP 用户名" '.'
 need MAIL_PASSWORD "SES SMTP 密码" '.'
 need MAIL_FROM "发件人（SES 已验证的域名或地址，如 Shop <no-reply@域名>）" '@'
 [[ ${MAIL_FROM:-} == *yuanyuan.local* ]] && MISSING+=("MAIL_FROM：仍是本地默认发件人")
+[ "$REHEARSAL" = "1" ] && WARNINGS+=("彩排：SES 可以仍在沙箱，此时只能发给 SES 已验证的地址（买家验证码、订单邮件用已验证的测试邮箱）")
 for k in "${INTERNAL_KEYS[@]}"; do
   if [ -z "${!k:-}" ]; then
     if [ "$MODE" = "check" ]; then WARNINGS+=("${k}：内部随机密钥，首次部署时自动生成")
     else MISSING+=("${k}：内部随机密钥缺失"); fi
   fi
 done
-must_equal EASYPOST_ACCEPT_TEST_EVENTS false "测试模式事件进入生产一律丢弃"
+if [ "$REHEARSAL" = "1" ]; then
+  must_equal EASYPOST_ACCEPT_TEST_EVENTS true "彩排用 EasyPost Test key，轨迹事件都是 mode=test，须接受"
+else
+  must_equal EASYPOST_ACCEPT_TEST_EVENTS false "测试模式事件进入生产一律丢弃"
+fi
 must_equal SECURE_COOKIES true "公网 https，会话 Cookie 加 Secure"
 if [ "$PROFILE" != "b2b" ]; then
 must_equal ADDRESS_VERIFIER easypost "生产用 EasyPost 地址校验"
 must_equal STRIPE_BASE_URL https://api.stripe.com "真实 Stripe"
 must_equal EASYPOST_BASE_URL https://api.easypost.com "真实 EasyPost"
-must_equal PAYPAL_BASE_URL https://api-m.paypal.com "真实 PayPal（不是沙箱或 paypal-mock）"
+[ "$REHEARSAL" = "1" ] || must_equal PAYPAL_BASE_URL https://api-m.paypal.com "真实 PayPal（不是沙箱或 paypal-mock）"
 else
 # B2B 部署档：没有 EasyPost key，地址校验只能用 stub（LogisticsSpiConfiguration 在 easypost 且 key 为空时启动失败）；
 # 站点发布的 R2 与 deploy hook 必须配齐，且环境前缀须是 prod/（防止与 staging 写到同一前缀）
@@ -269,11 +319,29 @@ need B2B_ALLOWED_ORIGINS "官网接口允许的浏览器来源（https://…，�
 fi
 must_equal OPENSEARCH_REPLICAS 0 "单节点 OpenSearch 只能 0 副本"
 [ "${SWAGGER_UI_ENABLED:-false}" = "true" ] && MISSING+=("SWAGGER_UI_ENABLED：生产不得开启")
+# 线上配置异地备份（docs/runbook/config-backup.md）：正式部署必须配好；彩排与回滚只告警
+CB_MISSING=()
+[ -n "${CONFIG_BACKUP_UPLOAD_CMD:-}" ] \
+  || CB_MISSING+=("CONFIG_BACKUP_UPLOAD_CMD：线上配置异地备份的上传命令（S3 / OSS 桶，开版本控制与防删，docs/runbook/config-backup.md）")
+grep -Eq '^age1[0-9a-z]+' "${CONFIG_BACKUP_RECIPIENTS:-deploy/backup/config-recipients.txt}" 2>/dev/null \
+  || CB_MISSING+=("${CONFIG_BACKUP_RECIPIENTS:-deploy/backup/config-recipients.txt}：没有 age 公钥（用户本人生成，私钥离线保管）")
+[ "$MODE" = "check" ] || command -v age >/dev/null || CB_MISSING+=("age：主机未安装（sudo apt-get install -y age）")
+for m in "${CB_MISSING[@]+"${CB_MISSING[@]}"}"; do
+  if [ "$REHEARSAL" = "1" ] || [ "$MODE" = "rollback" ]; then WARNINGS+=("$m"); else MISSING+=("$m"); fi
+done
 
 SMTP_MISSING=()
 for k in GF_SMTP_HOST GF_SMTP_USER GF_SMTP_PASSWORD GF_SMTP_FROM; do [ -n "${!k:-}" ] || SMTP_MISSING+=("$k"); done
 [ -z "${GOOGLE_CLIENT_ID:-}" ] && WARNINGS+=("GOOGLE_CLIENT_ID 未配置：买家端不显示 Google 登录（只有邮箱验证码）")
 [ -z "${ALERT_WEBHOOK_URL:-}" ] && WARNINGS+=("ALERT_WEBHOOK_URL 未配置：告警只发邮件 ${ALERT_EMAIL_TO:-}")
+# 正式部署前须清掉彩排数据（测试订单、测试支付与物流记录不能混进正式库）
+if [ "$REHEARSAL" = "0" ] && [ -f "$REHEARSAL_MARKER" ]; then
+  if [ "$MODE" = "deploy" ]; then
+    MISSING+=("彩排标记 ${REHEARSAL_MARKER}：本机做过彩排。按 docs/runbook/prod-rehearsal.md“切正式”清空彩排数据、删除该文件后再部署")
+  else
+    WARNINGS+=("彩排标记 ${REHEARSAL_MARKER} 存在：正式部署前须清空彩排数据并删除该文件（docs/runbook/prod-rehearsal.md）")
+  fi
+fi
 if [ "$MODE" != "check" ]; then
   latest_backup=$(find "${BACKUP_DIR:-/nonexistent}" -maxdepth 2 -name '*.sql.gz' -mtime -1 2>/dev/null | head -n 1 || true)
   if mysql_volume_exists && [ -z "$latest_backup" ]; then
@@ -298,6 +366,18 @@ if [ "${#MISSING[@]}" -gt 0 ]; then
   echo "拒绝部署：以下 ${#MISSING[@]} 项缺失或不合规（密钥写在 ${SECRETS_FILE}，非密钥配置写在 ${ENV_FILE}；清单见 docs/runbook/prod-docker.md）：" >&2
   for m in "${MISSING[@]}"; do echo "  - $m" >&2; done
   exit 3
+fi
+
+# 线上配置备份：有变化就拍本机快照，加密上传异地。正式部署上传失败即拒绝（首次部署刚生成的 SHOP_DATA_KEY 必须先有异地副本）
+if [ "$MODE" != "check" ]; then
+  echo "==> 线上配置备份（scripts/ops/config-backup.sh）"
+  if ! scripts/ops/config-backup.sh push --env-file "$ENV_FILE"; then
+    if [ "$MODE" = "deploy" ] && [ "$REHEARSAL" = "0" ]; then
+      echo "拒绝部署：线上配置异地备份失败（本机快照已保留）。修好上传后重跑；docs/runbook/config-backup.md" >&2
+      exit 3
+    fi
+    echo "  [WARN] 线上配置异地备份失败：彩排 / 回滚继续，修好后运行 scripts/ops/config-backup.sh push --env-file ${ENV_FILE}" >&2
+  fi
 fi
 
 docker compose --profile app --profile obs config -q
@@ -336,10 +416,18 @@ check_migrations() {
 images_for() {
   local tag=$1 prefix=${REGISTRY:+$REGISTRY/}
   export SHOP_IMAGE=${prefix}shop-app:$tag
-  # 买家站镜像在构建时写入 Stripe 可发布密钥（pk_live_…），与 dev / staging 的同 sha 镜像不同：单独的仓库名，避免同机时互相覆盖
-  export BUYER_WEB_IMAGE=${prefix}shop-buyer-web-prod:$tag
-  export ADMIN_WEB_IMAGE=${prefix}shop-admin-web:$tag
+  if [ "$REHEARSAL" = "1" ]; then
+    # 彩排镜像带测试可发布密钥与“非正式环境”横幅：单独的仓库名，正式部署（含 NO_BUILD / 回滚）不会误用
+    export BUYER_WEB_IMAGE=${prefix}shop-buyer-web-rehearsal:$tag
+    export ADMIN_WEB_IMAGE=${prefix}shop-admin-web-rehearsal:$tag
+  else
+    # 买家站镜像在构建时写入 Stripe 可发布密钥（pk_live_…），与 dev / staging 的同 sha 镜像不同：单独的仓库名，避免同机时互相覆盖
+    export BUYER_WEB_IMAGE=${prefix}shop-buyer-web-prod:$tag
+    export ADMIN_WEB_IMAGE=${prefix}shop-admin-web:$tag
+  fi
 }
+# 前端镜像构建参数（compose.yaml buyer-web / admin-web build.args）：彩排时打“非正式环境”横幅
+export SHOP_REHEARSAL=$REHEARSAL
 
 require_images() {
   local img
@@ -439,6 +527,7 @@ restart_app() { # restart_app [--no-deps]
 case "$MODE" in
   check)
     check_migrations
+    [ "$REHEARSAL" = "0" ] || echo "彩排模式（PROD_REHEARSAL=1）：只接受测试凭证"
     echo "预检通过：${PROJECT}（未部署任何东西）"
     exit 0
     ;;
@@ -457,7 +546,7 @@ case "$MODE" in
 esac
 
 # --- deploy（版本已在开头核对） ---
-TAG=$(git rev-parse --short HEAD)
+TAG=$(git rev-parse --short=12 HEAD)  # 固定 12 位：与构建机 scripts/build-prod-images.sh 的标签一致（各机器缺省缩写长度可能不同）
 
 check_migrations
 images_for "$TAG"
@@ -488,6 +577,10 @@ restart_app
 
 if wait_healthz && smoke; then
   record_release "$TAG"
+  if [ "$REHEARSAL" = "1" ]; then
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) ${TAG}" >> "$REHEARSAL_MARKER"
+    echo "彩排部署完成：${PROJECT} ${TAG}（测试凭证，不会真实收款；已写彩排标记 ${REHEARSAL_MARKER}）。走查清单见 docs/runbook/prod-rehearsal.md"
+  fi
   cleanup_images
   if [ "$PROFILE" = "b2b" ]; then
     echo "部署完成：${PROJECT} ${TAG}。B2B 部署档不对外开放 www：公网只读核对 ${PUBLIC_ADMIN_URL}/ 与 https://${SHOP_HOST_B2B_API}/healthz（docs/runbook/b2b-site.md）"

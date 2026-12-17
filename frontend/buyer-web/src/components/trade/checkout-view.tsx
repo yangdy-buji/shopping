@@ -43,7 +43,10 @@ import {
 import { PayPalButton } from "./paypal-button";
 import { CardMinimumNotice, MethodTabs, type PayWith } from "./method-tabs";
 import {
+  authorizeWechatPayerFirst,
   cardOffered,
+  invokeWechatJsapi,
+  jsapiParamsOf,
   qrCodeOf,
   wechatMethodBody,
   wechatOffered,
@@ -116,6 +119,8 @@ export function CheckoutView({ sid }: { sid: string }) {
   const alipay = optionsLoaded && alipayOffered(loadedOptions?.options);
   const card = !(wechat || alipay) || cardOffered(optionsLoaded ? loadedOptions?.options : null);
   const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? (wechat ? "WECHAT_PAY" : "ALIPAY") : payWith;
+  // 中国站没有银行卡：选项到达前不画卡表单，否则会先闪一下“未配置支付”（cn-#76）
+  const waitingOptions = country === "CN" && !optionsLoaded && !noPaymentNeeded;
   const available: PayWith[] = [
     ...(card ? (["CARD"] as const) : []),
     ...(paypal ? (["PAYPAL"] as const) : []),
@@ -241,6 +246,8 @@ export function CheckoutView({ sid }: { sid: string }) {
   /** 微信支付、支付宝（买家在渠道侧付款）：提交后按下一步动作画二维码或整页跳到支付宝。 */
   const payInChannel = async (body: { methodType: string }) => {
     if (!summary.payAmount) return;
+    // 手机微信内置浏览器还没有公众号 openid：先去静默授权，回来再付（cn-#68）
+    if (authorizeWechatPayerFirst(optionsLoaded ? loadedOptions?.options : null, body)) return;
     setPaying(true);
     setNotice(null);
     try {
@@ -256,6 +263,12 @@ export function CheckoutView({ sid }: { sid: string }) {
       const redirect = redirectOf(r);
       if (redirect) {
         browser.go(redirect);
+        return;
+      }
+      const jsapi = jsapiParamsOf(r);
+      if (jsapi) {
+        await invokeWechatJsapi(jsapi);
+        router.push(`/checkout/result?parent=${encodeURIComponent(r.parentOrderNo ?? "")}`);
         return;
       }
       const codeUrl = qrCodeOf(r);
@@ -357,7 +370,8 @@ export function CheckoutView({ sid }: { sid: string }) {
               {available.length > 1 && !noCard && <MethodTabs value={method} onChange={setPayWith} available={available} />}
               {method === "WECHAT_PAY" && wechat && <WechatPayNote />}
               {method === "ALIPAY" && alipay && <AlipayNote />}
-              {!noCard && card && (
+              {waitingOptions && <p role="status" className="text-sm text-ink-muted">{t("loadingPaymentOptions")}</p>}
+              {!noCard && card && !waitingOptions && (
                 <div hidden={(method === "PAYPAL" && !!paypal) || (method === "WECHAT_PAY" && wechat) || (method === "ALIPAY" && alipay)}>
                   <SavedPaymentPicker value={choice} onChange={setChoice} />
                   <div hidden={!!choice.savedMethodId}>

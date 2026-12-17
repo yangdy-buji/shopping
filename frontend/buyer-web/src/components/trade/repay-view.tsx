@@ -29,7 +29,10 @@ import {
 import { PayPalButton } from "./paypal-button";
 import { CardMinimumNotice, MethodTabs, type PayWith } from "./method-tabs";
 import {
+  authorizeWechatPayerFirst,
   cardOffered,
+  invokeWechatJsapi,
+  jsapiParamsOf,
   qrCodeOf,
   wechatMethodBody,
   wechatOffered,
@@ -129,6 +132,8 @@ export function RepayView({ parent }: { parent: string }) {
 
   /** 微信支付、支付宝：按下一步动作画二维码或整页跳到支付宝。 */
   const payInChannel = async (body: { methodType: string }) => {
+    // 手机微信内置浏览器还没有公众号 openid：先去静默授权，回来再付（cn-#68）
+    if (authorizeWechatPayerFirst(optionsLoaded ? loadedOptions?.options : null, body)) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -136,6 +141,12 @@ export function RepayView({ parent }: { parent: string }) {
       const redirect = redirectOf(r);
       if (redirect) {
         browser.go(redirect);
+        return;
+      }
+      const jsapi = jsapiParamsOf(r);
+      if (jsapi) {
+        await invokeWechatJsapi(jsapi);
+        router.push(`/checkout/result?parent=${encodeURIComponent(parent)}`);
         return;
       }
       const codeUrl = qrCodeOf(r);

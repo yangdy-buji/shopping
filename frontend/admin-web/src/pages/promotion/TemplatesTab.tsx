@@ -1,4 +1,4 @@
-import { siteCurrency, useChinaSite } from "../../site";
+import { currencySymbol, siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Checkbox, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tag } from "antd";
 import { Button } from "../../ui/async";
@@ -186,6 +186,7 @@ export function TemplatesTab({ creating, onCreated }: CreateProps) {
 
 function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; onClose: () => void; onSaved: () => void }) {
   const china = useChinaSite();
+  const sym = currencySymbol(china);
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
   const [saving, setSaving] = useState(false);
@@ -256,14 +257,14 @@ function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; 
               <Form.Item name="percentOff" label={tr("折扣（%）")} rules={[{ required: true, message: tr("请输入百分比") }]}>
                 <Input aria-label={tr("百分比")} placeholder="10" />
               </Form.Item>
-              <Form.Item name="maxDiscount" label={tr("封顶（$）")}>
+              <Form.Item name="maxDiscount" label={tr("封顶（{{sym}}）", { sym })}>
                 <Input aria-label={tr("封顶")} />
               </Form.Item>
             </>
           ) : (
             <Form.Item
               name="faceValue"
-              label={type === "SHIPPING_OFF" ? tr("运费抵扣上限（$，空为全免）") : tr("面额（$）")}
+              label={type === "SHIPPING_OFF" ? tr("运费抵扣上限（{{sym}}，空为全免）", { sym }) : tr("面额（{{sym}}）", { sym })}
               rules={[
                 ({ getFieldValue }) => ({
                   validator: (_, v) =>
@@ -317,7 +318,7 @@ function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; 
               ]}
             />
           </Form.Item>
-          <Form.Item name="budget" label={tr("预算（$）")}>
+          <Form.Item name="budget" label={tr("预算（{{sym}}）", { sym })}>
             <Input aria-label={tr("券预算")} />
           </Form.Item>
         </Space>

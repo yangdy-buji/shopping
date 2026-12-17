@@ -1,5 +1,6 @@
 package com.yuanyuan.payment.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -10,7 +11,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
+import com.yuanyuan.payment.api.PaymentShippingApi;
 import com.yuanyuan.payment.infrastructure.PayOrderMapper;
+import com.yuanyuan.payment.infrastructure.PayOrderRow;
 import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
 import com.yuanyuan.payment.infrastructure.PayTransactionRow;
 import com.yuanyuan.payment.infrastructure.ShippingUploadMapper;
@@ -24,7 +27,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** 发货信息上传（cn-#36）：发送前占住一行，别的路径已占住时不再发；记结果用占住后的版本。 */
+/** 发货信息上传（cn-#36）：发送前占住一行，别的路径已占住时不再发；记结果用占住后的版本；公众号内付款不登记（cn-#68）。 */
 class ShippingInfoServiceTest {
 
     private final ShippingUploadMapper uploads = mock(ShippingUploadMapper.class);
@@ -32,8 +35,8 @@ class ShippingInfoServiceTest {
     private final ChannelPaymentApi channels = mock(ChannelPaymentApi.class);
     private final WechatAuthApi wechat = mock(WechatAuthApi.class);
     private final PaySupport s = mock(PaySupport.class);
-    private final ShippingInfoService service =
-            new ShippingInfoService(mock(PayOrderMapper.class), txns, uploads, channels, wechat, s);
+    private final PayOrderMapper orders = mock(PayOrderMapper.class);
+    private final ShippingInfoService service = new ShippingInfoService(orders, txns, uploads, channels, wechat, s);
     private final LocalDateTime now = LocalDateTime.of(2026, 12, 3, 2, 0);
 
     @BeforeEach
@@ -64,6 +67,27 @@ class ShippingInfoServiceTest {
         r.attempts = 0;
         r.version = version;
         return r;
+    }
+
+    @Test
+    void officialAccountJsapiPaymentsAreNotMiniProgramTradesAndAreNotRegistered() {
+        PayOrderRow o = new PayOrderRow();
+        o.parentOrderNo = "P1";
+        o.paidTxnNo = "TXN2";
+        o.userId = 7L;
+        when(orders.findByParent("P1")).thenReturn(o);
+        PayTransactionRow t = new PayTransactionRow();
+        t.txnNo = "TXN2";
+        t.status = "SUCCEEDED";
+        t.provider = "wechatpay";
+        t.frontActionType = "WECHAT_JSAPI";
+        t.clientType = "wechat-h5";
+        when(txns.findByTxnNo("TXN2")).thenReturn(t);
+
+        assertThat(service.requestShippingUpload(
+                        new PaymentShippingApi.ShippingUploadRequest("P1", "EXPRESS", List.of())))
+                .isEqualTo(PaymentShippingApi.RequestOutcome.NOT_APPLICABLE);
+        verify(uploads, never()).insertIgnore(any());
     }
 
     @Test

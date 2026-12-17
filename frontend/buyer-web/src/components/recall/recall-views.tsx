@@ -174,7 +174,7 @@ export function MyRecallItems({ recallNo }: { recallNo?: string }) {
         </p>
       )}
       {lines.length === 0 ? (
-        <p data-testid="recall-mine-empty">{t("noneOfYourOrdersInclude")}{recallNo ? t("thisRecalledItem") : t("aRecalledItem")}.</p>
+        <p data-testid="recall-mine-empty">{t("noneOfYourOrdersInclude")}{recallNo ? t("thisRecalledItem") : t("aRecalledItem")}</p>
       ) : (
         <ul className="divide-y divide-line vs-card" aria-label={t("yourRecalledItems")}>
           {lines.map((l) => {

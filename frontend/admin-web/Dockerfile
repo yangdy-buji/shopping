@@ -15,6 +15,9 @@ COPY admin-web/package.json admin-web/
 ARG NPM_REGISTRY=
 RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
  && npm ci --workspace admin-web --include-workspace-root
+# 生产彩排（PROD_REHEARSAL=1）：构建期写入，后台顶部显示“非正式环境”横幅；正式镜像为 0
+ARG SHOP_REHEARSAL=0
+ENV VITE_SHOP_REHEARSAL=$SHOP_REHEARSAL
 COPY api-client/ api-client/
 COPY admin-web/ admin-web/
 RUN npm run build -w admin-web

@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 167 个路径、182 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 169 个路径、184 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -10,7 +10,7 @@
 
 - [站点设置](#站点设置)（2）
 - [登录与会话](#登录与会话)（21）
-- [登录与会话（手机号、微信）](#登录与会话手机号微信)（4）
+- [登录与会话（手机号、微信）](#登录与会话手机号微信)（6）
 - [账户资料](#账户资料)（4）
 - [收货地址](#收货地址)（5）
 - [行政区划](#行政区划)（1）
@@ -479,6 +479,8 @@
 | POST | `/auth/wechat/bind-phone` | 微信首次登录绑定手机号（手机号已有账号则合并）并登录 |
 | GET | `/auth/wechat/callback` | 公众号 H5：微信网页授权回调 |
 | POST | `/auth/wechat/login` | 小程序 / App 微信登录：用 code 换身份；已有账号即登录，否则返回 PHONE_REQUIRED 与绑定令牌 |
+| GET | `/auth/wechat/payer` | 公众号 H5：付款前静默授权取付款人 openid（只在微信内置浏览器里有效） |
+| GET | `/auth/wechat/payer-callback` | 公众号 H5：付款人静默授权回调（openid 记在会话里，跳回付款页） |
 
 ### GET /auth/wechat/authorize
 
@@ -555,6 +557,27 @@
   userId?: string
 }
 ```
+
+### GET /auth/wechat/payer
+
+公众号 H5：付款前静默授权取付款人 openid（只在微信内置浏览器里有效）
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `next` | 查询 | string | 否 |  |
+
+响应：无内容。
+
+### GET /auth/wechat/payer-callback
+
+公众号 H5：付款人静默授权回调（openid 记在会话里，跳回付款页）
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `code` | 查询 | string | 否 |  |
+| `state` | 查询 | string | 否 |  |
+
+响应：无内容。
 
 ## 账户资料
 

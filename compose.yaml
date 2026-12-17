@@ -701,6 +701,8 @@ services:
         NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
         # 站点语言在构建时固定（cn-#26）；中国站 env 文件设 SHOP_SITE_LOCALE=zh-CN（cn-#50）
         SHOP_SITE_LOCALE: ${SHOP_SITE_LOCALE:-en-US}
+        # 生产彩排（scripts/deploy-prod.sh PROD_REHEARSAL=1）：1 = 全站顶部“非正式环境”横幅；其余环境缺省 0
+        SHOP_REHEARSAL: ${SHOP_REHEARSAL:-0}
         # 可选 Alpine 软件源（cn-#50，中国站 staging 用中科大源）；不设时用镜像自带的源
         ALPINE_MIRROR: ${ALPINE_MIRROR:-}
         NPM_REGISTRY: ${NPM_REGISTRY:-}
@@ -729,6 +731,8 @@ services:
       context: frontend
       dockerfile: admin-web/Dockerfile
       args:
+        # 生产彩排：1 = 后台顶部“非正式环境”横幅（scripts/deploy-prod.sh PROD_REHEARSAL=1）
+        SHOP_REHEARSAL: ${SHOP_REHEARSAL:-0}
         # 可选 Alpine 软件源（cn-#50，中国站 staging 用中科大源）；不设时用镜像自带的源
         ALPINE_MIRROR: ${ALPINE_MIRROR:-}
         NPM_REGISTRY: ${NPM_REGISTRY:-}

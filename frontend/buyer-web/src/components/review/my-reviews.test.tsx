@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { SiteParamsProvider } from "@/components/site/site-params";
+import { DEFAULT_SITE_PARAMS } from "@/lib/site";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { testT } from "@/test/i18n";
 import MyReviewsPage from "@/app/account/reviews/page";
@@ -167,6 +169,17 @@ describe("MyReviews", () => {
     expect(calls.find((c) => c.method === "DELETE")?.url).toContain("/reviews/50");
     fireEvent.click(screen.getByRole("button", { name: "Stop review emails" }));
     expect(await screen.findByTestId("opted-out")).toBeTruthy();
+  });
+
+  it("中国站买家只有手机号：不显示邀评邮件设置（cn-#76）", async () => {
+    mock(myReviewsRoutes(() => undefined));
+    render(
+      <SiteParamsProvider value={{ ...DEFAULT_SITE_PARAMS, country: "CN" }}>
+        <MyReviews />
+      </SiteParamsProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Delete review" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop review emails" })).toBeNull();
   });
 
   it("没有待评价与评价时的空状态；加载失败可重试", async () => {

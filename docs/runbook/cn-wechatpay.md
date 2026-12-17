@@ -1,6 +1,6 @@
-# 中国站微信支付（C3-1b、C3-1c、C3-3d，cn-#30、#31、#36）
+# 中国站微信支付（C3-1b、C3-1c、C3-3d，cn-#30、#31、#36、#68）
 
-接入包 `payment-wechatpay` 随镜像发布，只有 profile `cn` 登记（`shop.channel.payment.providers` 含 wechatpay，`vsshop.2c` 绑定连接 `wechatpay-main`）。C3-1c 起收银台可选微信支付：网页扫码（Native），小程序 JSAPI（openid 由服务端按登录用户查，小程序端 wx.requestPayment 调起在小程序仓库）；H5 支付（手机浏览器）随 C4-2 评估。
+接入包 `payment-wechatpay` 随镜像发布，只有 profile `cn` 登记（`shop.channel.payment.providers` 含 wechatpay，`vsshop.2c` 绑定连接 `wechatpay-main`）。C3-1c 起收银台可选微信支付：网页扫码（Native），小程序 JSAPI（openid 由服务端按登录用户查，小程序端 wx.requestPayment 调起在小程序仓库）；手机微信内置浏览器走公众号 JSAPI（cn-#68，见下文）；普通手机浏览器不列微信支付（没开通 H5 支付）。
 
 ## 需要的商户资料（用户待办）
 - 微信支付**直连**商户号（mchid），与小程序 / 公众号 AppID 完成绑定（商户平台「产品中心 → AppID 账号管理」）。
@@ -13,6 +13,7 @@
 |---|---|
 | 商户号 | `WECHATPAY_MCHID` |
 | AppID（缺省小程序 AppID `WECHAT_MP_APP_ID`；须与小程序登录用的 AppID 一致，否则 JSAPI 的 openid 对不上） | `WECHATPAY_APP_ID` |
+| 公众号 AppID（手机微信内置浏览器的公众号 JSAPI；缺省公众号网页授权登录的 `WECHAT_H5_APP_ID`，须一致） | `WECHATPAY_OA_APP_ID` |
 | 证书序列号 | `WECHATPAY_MERCHANT_SERIAL_NO` |
 | 公钥 ID | `WECHATPAY_PUBLIC_KEY_ID` |
 | 回调地址（缺省 `https://api.vsshop.cn/webhooks/payment/wechatpay/wechatpay-main`，https、无查询串、≤ 255） | `WECHATPAY_NOTIFY_URL` |
@@ -23,6 +24,13 @@
 | 快递编码映射（平台编码 = 微信 delivery_id，逗号分隔；内置只有 YD） | `WECHATPAY_EXPRESS_CODES` |
 
 密钥只放 secrets 文件，不进仓库与对话。未配齐时 health 为 DOWN，收银台按渠道不可用处理；美国站不受影响（包非关键）。
+
+## 手机微信内置浏览器：公众号 JSAPI（cn-#68）
+- 发起端 `wechat-h5`（买家站带 `X-Client-Type: h5` 且 User-Agent 含 MicroMessenger）。微信扫码不支持长按与相册识别，所以这里只走 JSAPI：服务端用公众号 AppID 下单，买家站用 `WeixinJSBridge.invoke('getBrandWCPayRequest', …)` 调起，付完到结果页查单。
+- 付款人 openid：用公众号网页授权登录过的取账号上的；用手机号等方式登录的，收银台微信支付选项带 `clientConfig.payerAuthUrl`（`/api/buyer/v1/auth/wechat/payer`），买家点付款时先整页跳去静默授权（`snsapi_base`，不弹授权页），openid 只记在会话里作付款人、不绑账号，回来再点一次付款。
+- 没配公众号（`WECHAT_H5_APP_ID` / `WECHAT_H5_APP_SECRET`）时，手机微信内置浏览器不列微信支付。
+- **上线前（用户待办）**：① 公众号（服务号，已认证）在商户平台「产品中心 → AppID 账号管理」与商户号绑定；② 商户平台「产品中心 → 开发配置 → JSAPI 支付授权目录」加买家站付款页所在目录（结算页 `https://vsshop.cn/checkout/`、重新支付页 `https://vsshop.cn/pay/`）；③ 公众号后台「设置与开发 → 公众号设置 → 功能设置 → 网页授权域名」填买家站域名（登录与付款人授权共用）。
+- 公众号内付款不上传小程序发货信息（那是小程序交易才有的要求）；支付尝试记发起端 `client_type`，小程序与公众号的调起参数互不复用。
 
 ## 回调
 - 路径 `/webhooks/payment/wechatpay/wechatpay-main`，按微信支付公钥验签（核对 Wechatpay-Serial = 公钥 ID）、时间差 ≤ 300 秒，APIv3 密钥解密后核对商户号；验签失败返回 4xx，微信会重试（最多 15 次）。

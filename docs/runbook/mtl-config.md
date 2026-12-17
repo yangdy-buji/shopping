@@ -42,3 +42,21 @@ staging 的 `~/.config/yuanyuan/staging.secrets` 改由摩天轮（MTL）配置�
 ## 回退
 
 把 `MTL_CONFIG_MODE` 改回 `off`（或写进 `staging.local.env`）。vs 上的 `staging.secrets` 仍是最后一次下发的完整文件，部署照常。
+
+## 生产迁移计划（2026-12-17 用户决定：上线后分步迁）
+
+上线前（代码冻结 2026-12-18、美国站上线 2027-01-04）生产**不接**摩天轮：`deploy-prod.sh` 不调用 `mtl-config.sh`，密钥照旧在主机 `~/.config/yuanyuan/prod.secrets`（美国站 live 密钥按计划放 AWS SSM Parameter Store）。原因：
+
+1. 摩天轮目前跑在家里的 Mac（pre），2026-12-09 部署时停服约 2.5 小时；生产已定不依赖家里的机器（`docs/launch/us-prod-resources.md` U4）。运行中的服务不依赖摩天轮，但它不可用时，enforce 模式下生产无法部署或改配置。
+2. 生产主机（AWS us-east-1、阿里云杭州）要能经 HTTPS 访问 `mtl.yangdy.com`，可达方式尚未确认；如果只在 Tailscale 内，杭州跨境走 Tailscale 不稳。
+3. live 支付私钥会集中到摩天轮；`mtl-fetch` 及其 sha256 都由摩天轮自己下发（platform-spi #938），摩天轮被入侵就等于能在生产主机上执行代码。
+
+步骤：
+
+| 阶段 | 时间 | 内容 |
+|---|---|---|
+| 0 | 随时 | 在摩天轮登记生产环境与主机，只当台账，不建交付凭证 |
+| 1 | 冻结后 | staging 切 `enforce`，跑稳几周 |
+| 2 | 上线后 | 摩天轮迁到云主机（数据库与 `MTL_ENCRYPTION_KEY` 有离线备份和恢复演练），确定生产主机的访问方式；把校验过的 `mtl-fetch` sha256 固定在仓库里（解决 #938） |
+| 3 | 阶段 2 后 | `deploy-prod.sh` 接 `mtl-config.sh`，生产先 `shadow` 比对，再由用户确认切 `enforce`；`ensure_secret` 生成过的值原样导入，不重新生成 |
+

@@ -1,4 +1,4 @@
-import { siteCurrency, useChinaSite } from "../../site";
+import { currencySymbol, siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Card, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
 import { Button } from "../../ui/async";
@@ -168,6 +168,7 @@ function PromotionsTab({ creating, onCreated }: CreateProps) {
 
 function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem; onClose: () => void; onSaved: () => void }) {
   const china = useChinaSite();
+  const sym = currencySymbol(china);
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
   const [saving, setSaving] = useState(false);
@@ -223,10 +224,10 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
               <>
                 {fields.map((f, i) => (
                   <Space key={f.key} align="baseline">
-                    <Form.Item name={[f.name, "threshold"]} label={i === 0 ? tr("满（$）") : undefined} rules={[{ required: true, message: tr("门槛") }]}>
+                    <Form.Item name={[f.name, "threshold"]} label={i === 0 ? tr("满（{{sym}}）", { sym }) : undefined} rules={[{ required: true, message: tr("门槛") }]}>
                       <Input aria-label={tr("门槛{{value}}", { value: i + 1 })} placeholder="100.00" />
                     </Form.Item>
-                    <Form.Item name={[f.name, "discount"]} label={i === 0 ? tr("减（$）") : undefined} rules={[{ required: true, message: tr("优惠") }]}>
+                    <Form.Item name={[f.name, "discount"]} label={i === 0 ? tr("减（{{sym}}）", { sym }) : undefined} rules={[{ required: true, message: tr("优惠") }]}>
                       <Input aria-label={tr("优惠{{value}}", { value: i + 1 })} placeholder="10.00" />
                     </Form.Item>
                     {fields.length > 1 && (
@@ -269,7 +270,7 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
               ]}
             />
           </Form.Item>
-          <Form.Item name="budget" label={tr("预算（$）")}>
+          <Form.Item name="budget" label={tr("预算（{{sym}}）", { sym })}>
             <Input aria-label={tr("预算")} placeholder="1000.00" />
           </Form.Item>
         </Space>

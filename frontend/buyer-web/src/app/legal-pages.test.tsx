@@ -430,6 +430,7 @@ describe("中国站按站点显示（C5-2b，cn-#51）", () => {
     settings.value = { legalPages: true, country: "CN" };
     await expect(NoticePage()).rejects.toThrow("NEXT_NOT_FOUND");
     await expect(AccessibilityPage()).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(PrivacyChoicesPage()).rejects.toThrow("NEXT_NOT_FOUND"); // cn-#76
   });
 
   it("中国站页脚：不显示收集说明、无障碍声明与隐私选择，字标按配置", () => {

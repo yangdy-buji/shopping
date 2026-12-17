@@ -1,6 +1,7 @@
 package com.yuanyuan.fulfillment.domain;
 
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.unit.Units;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.UndeliverableReason;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -53,6 +54,38 @@ public final class FreightCalculator {
 
     public static Result charge(Template t, String serviceLevel, String state, List<Item> items) {
         return charge(t, serviceLevel, state, null, items);
+    }
+
+    /**
+     * 中国站按克计费（cn-#74）：商品重量存磅（三位小数）、模板首重续重存盎司（两位小数），各自取整后 1 公斤分别是 35.28 oz 与 35.27 oz，
+     * 直接比较会多收一档续重。两边先还原成整数克（{@link Units} 保证录入的整数克能还原）再计费；其他计费方式与 {@link #charge} 相同。
+     */
+    public static Result chargeByGrams(
+            Template t, String serviceLevel, String state, String regionCode, List<Item> items) {
+        if (t.mode() != ChargeMode.BY_WEIGHT) {
+            return charge(t, serviceLevel, state, regionCode, items);
+        }
+        List<Rule> rules = t.rules().stream()
+                .map(r -> new Rule(
+                        r.serviceLevel(),
+                        r.regionType(),
+                        r.regionCodes(),
+                        r.undeliverable(),
+                        Units.ouncesToGrams(r.firstUnit()),
+                        r.firstFee(),
+                        stepGrams(r.additionalUnit()),
+                        r.additionalFee(),
+                        r.priority()))
+                .toList();
+        List<Item> grams = items.stream()
+                .map(i -> new Item(i.quantity(), Units.ouncesToGrams(i.weightOz())))
+                .toList();
+        return charge(new Template(t.id(), t.mode(), rules), serviceLevel, state, regionCode, grams);
+    }
+
+    /** 续重单位大于 0 时至少 1 克：取整成 0 会变成不收续费。 */
+    private static BigDecimal stepGrams(BigDecimal ounces) {
+        return ounces.signum() > 0 ? Units.ouncesToGrams(ounces).max(BigDecimal.ONE) : ounces;
     }
 
     /** @param regionCode 中国站收货地址 6 位行政区划代码（按前两位匹配 PROVINCE 规则），美国站为空 */

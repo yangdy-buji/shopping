@@ -36,6 +36,8 @@ import org.springframework.web.bind.annotation.RestController;
  *       客户端再调 {@code POST /auth/wechat/bind-phone}（小程序手机号组件的 phoneCode，或短信验证码）。</li>
  *   <li>公众号 H5（微信内置浏览器）：{@code GET /auth/wechat/authorize} 跳微信授权页，回调 {@code GET /auth/wechat/callback}；
  *       需要绑定手机号时令牌放在会话里（不进跳转地址），跳回登录页 {@code /login?wechat=bind}。</li>
+ *   <li>公众号 JSAPI 付款人（cn-#68）：{@code GET /auth/wechat/payer} 静默授权，回调 {@code GET /auth/wechat/payer-callback}
+ *       把 openid 记在会话里（{@link WechatPayer}），跳回付款页。</li>
  * </ul>
  */
 @Tag(name = "买家认证")
@@ -45,6 +47,7 @@ class WechatLoginController {
 
     private static final Logger log = LoggerFactory.getLogger(WechatLoginController.class);
     static final String BIND_ATTR = "shop.wechat.bind";
+    static final String PAYER_PROVIDER = "wechat-payer";
 
     private final WechatClient wechat;
     private final WechatConfiguration.WechatProperties props;
@@ -243,6 +246,47 @@ class WechatLoginController {
             return;
         }
         login.establish(r.login(), http, res);
+        res.sendRedirect(pending.next());
+    }
+
+    /**
+     * 公众号 JSAPI 付款人（cn-#68）：手机微信内置浏览器里还没有公众号 openid 的买家（用手机号等方式登录的），付款前经这里做一次静默授权
+     * （{@code snsapi_base}，不弹授权页），回调把 openid 记在会话里只作付款人，不绑账号、不登录。不要求站点开放微信登录。
+     */
+    @Operation(summary = "公众号 H5：付款前静默授权取付款人 openid（只在微信内置浏览器里有效）")
+    @GetMapping("/payer")
+    void payer(@RequestParam(required = false) String next, HttpServletResponse res) throws IOException {
+        WechatConfiguration.WechatProperties.App h5 = requireApp("h5");
+        OidcClient.Pending pending = oidc.newPending(PAYER_PROVIDER, SocialLoginController.safeNext(next));
+        states.save(pending);
+        res.sendRedirect(props.authorize() + "/connect/oauth2/authorize?appid=" + enc(h5.appId()) + "&redirect_uri="
+                + enc(baseUrl + "/api/buyer/v1/auth/wechat/payer-callback")
+                + "&response_type=code&scope=snsapi_base&state=" + enc(pending.state()) + "#wechat_redirect");
+    }
+
+    @Operation(summary = "公众号 H5：付款人静默授权回调（openid 记在会话里，跳回付款页）")
+    @GetMapping("/payer-callback")
+    void payerCallback(
+            @RequestParam(required = false) String code,
+            @RequestParam(required = false) String state,
+            HttpServletRequest http,
+            HttpServletResponse res)
+            throws IOException {
+        OidcClient.Pending pending = states.take(state);
+        if (pending == null || !PAYER_PROVIDER.equals(pending.provider())) {
+            res.sendRedirect("/");
+            return;
+        }
+        if (code != null) {
+            try {
+                WechatConfiguration.WechatProperties.App h5 = requireApp("h5");
+                WechatClient.Identity id = exchange(() -> wechat.oauth(h5.appId(), h5.appSecret(), code));
+                WechatPayer.rememberPayer(http, id.openid());
+            } catch (BizException e) {
+                // 授权失败照样回付款页：收银台仍提示先授权，买家再点一次重试
+                log.warn("wechat payer authorization failed: {}", e.code());
+            }
+        }
         res.sendRedirect(pending.next());
     }
 

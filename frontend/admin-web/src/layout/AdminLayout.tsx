@@ -14,6 +14,7 @@ import { ForbiddenPage } from "../pages/ResultPages";
 import { isPassportMode, useAuthConfig, useStaffSession } from "../session";
 import { t } from "../i18n";
 import { BrandMark } from "./BrandMark";
+import { RehearsalBanner } from "./RehearsalBanner";
 
 type MenuItems = NonNullable<MenuProps["items"]>;
 
@@ -188,6 +189,7 @@ export function AdminLayout() {
               {t("退出")}</Button>
           </Space>
         </Layout.Header>
+        <RehearsalBanner />
         {session.data?.breakGlass && (
           <Alert
             type="error"

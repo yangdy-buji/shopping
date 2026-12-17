@@ -58,6 +58,8 @@ class CheckoutPaymentService {
     static final Duration WECHAT_PREPAY_REUSE = Duration.ofMinutes(110);
 
     static final String CLIENT_MINIPROGRAM = "miniprogram";
+    /** 手机微信内置浏览器（公众号 JSAPI，cn-#68），web-buyer PaymentClient.WECHAT_H5。 */
+    static final String CLIENT_WECHAT_H5 = "wechat-h5";
     /** 支付宝（中国站 C3-2，cn-#32）：电脑 / 手机网站支付，前端动作是跳转地址。 */
     static final String ALIPAY = "alipay";
     /** 内部“无需支付”没有付款人 openid 与发起端（带 bizCode 的 api record 主代码不以字面量 null 收尾，BizCodeConstructorGuardTest）。 */
@@ -156,9 +158,10 @@ class CheckoutPaymentService {
         if (!method.availableOn(cmd.clientType())) {
             throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
-        // 小程序只能用 JSAPI 调起（wx.requestPayment），须有付款人 openid；网页 / App 没有时走扫码（cn-#31）
+        // 小程序与手机微信内置浏览器只能用 JSAPI 调起（wx.requestPayment / WeixinJSBridge），须有付款人 openid；电脑网页没有时走扫码
+        // （cn-#31、cn-#68）
         if (method == PaymentMethodType.WECHAT_PAY
-                && CLIENT_MINIPROGRAM.equals(cmd.clientType())
+                && (CLIENT_MINIPROGRAM.equals(cmd.clientType()) || CLIENT_WECHAT_H5.equals(cmd.clientType()))
                 && (cmd.payerOpenId() == null || cmd.payerOpenId().isBlank())) {
             throw new BizException(PaymentError.PAY_WECHAT_PAYER_REQUIRED);
         }
@@ -398,7 +401,10 @@ class CheckoutPaymentService {
                 return startView(order, t, null);
             }
             // 微信支付：同额、同一种前端动作（JSAPI / 扫码）、prepay 仍有效的尝试返回原前端动作（买家关掉支付窗再点支付）
-            if (WECHATPAY.equals(provider) && wechatReusable(t, order.amount, wechatActionType(cmd))) {
+            // 小程序与公众号的 JSAPI 参数包各签各的 AppID：只在同一发起端之间复用（cn-#68）
+            if (WECHATPAY.equals(provider)
+                    && wechatReusable(t, order.amount, wechatActionType(cmd))
+                    && officialAccount(t.clientType) == officialAccount(cmd.clientType())) {
                 return startView(order, t, t.frontActionType, tokens.decrypt(t.clientSecretEnc));
             }
         }
@@ -523,6 +529,11 @@ class CheckoutPaymentService {
                 && t.createdAt.isAfter(s.nowUtc().minus(WECHAT_PREPAY_REUSE));
     }
 
+    /** 公众号内付款（手机微信内置浏览器）；小程序、网页与旧数据（空）不是。 */
+    static boolean officialAccount(String clientType) {
+        return CLIENT_WECHAT_H5.equals(clientType);
+    }
+
     private static String blankToNull(String v) {
         return v == null || v.isBlank() ? null : v;
     }
@@ -557,6 +568,7 @@ class CheckoutPaymentService {
         t.refundHold = false;
         t.clientIp = cmd.clientIp();
         t.sessionId = cmd.sessionId();
+        t.clientType = cmd.clientType();
         t.savedMethodId = setup.savedMethodId();
         t.setupFutureUsage = setup.setupFutureUsage();
         t.channelCustomerId = setup.channelCustomerId();

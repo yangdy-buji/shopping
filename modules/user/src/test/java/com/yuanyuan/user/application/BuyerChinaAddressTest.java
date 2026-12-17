@@ -105,6 +105,31 @@ class BuyerChinaAddressTest {
                 .satisfies(e -> assertThat(fields(e)).containsOnlyKeys("phone", "postalCode"));
     }
 
+    /** 超过列长给字段错误（cn-#75），不等到写库时报 500；按字符算，正好到上限可以保存。 */
+    @Test
+    void rejectsNamesAndLinesLongerThanTheColumn() {
+        when(geo.path("330106")).thenReturn(Optional.of(new RegionPath("330106", "浙江省", "杭州市", "西湖区", true, true)));
+        BuyerApi.Address tooLong = new BuyerApi.Address(
+                "张".repeat(129), "13800138000", null, "", "", "路".repeat(256), "楼".repeat(256), null, "", "330106");
+        LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+        try {
+            assertThatThrownBy(() ->
+                            cnSite.saveAddress(7L, new BuyerApi.SaveAddressCommand(null, tooLong, false, false, null)))
+                    .isInstanceOf(BizException.class)
+                    .satisfies(e -> assertThat(fields(e))
+                            .containsOnlyKeys("receiverName", "line1", "line2")
+                            .containsEntry("line1", "不能超过 255 个字符。"));
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
+        BuyerApi.Address atLimit = new BuyerApi.Address(
+                "张".repeat(128), "13800138000", null, "", "", "路".repeat(255), null, null, "", "330106");
+        assertThat(cnSite.saveAddress(7L, new BuyerApi.SaveAddressCommand(null, atLimit, false, false, null))
+                        .address()
+                        .line1())
+                .hasSize(255);
+    }
+
     @Test
     void eachSiteAcceptsOnlyItsOwnCountry() {
         BuyerApi.Address us = new BuyerApi.Address(
