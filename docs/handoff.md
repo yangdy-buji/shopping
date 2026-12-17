@@ -63,6 +63,9 @@
     - 建正式机（2026-12-17 你定：你本人登录控制台用模板建，不另开程序账号）：逐步做法见 `docs/runbook/us-prod-host.md` 第 1、2 节，模板 `deploy/aws/us-prod-host.json`，堆栈名 `shop-prod-us`；建好后在 Session Manager 里用一次性 Tailscale key 执行 `tailscale up`，把输出的 InstanceId 和弹性 IP 告诉我；
     - 按第 14 条在 Stripe / EasyPost 测试模式建 webhook（地址用 `hooks.vsgoods.com`），在 Cloudflare 给 vsgoods.com 开 Access（只放你和测试人员）；
     - 验证机上测不到的回调、退款、发货、PayPal、SES 真实发信在正式机彩排时补测。正式机只有一个 web 实例，每次发版和回滚买家站停约 2–3 分钟。
+    - **2026-12-17 全流程验证（你要求先在临时环境跑完主要场景再建正式机）**：验证机 t4g.xlarge（与正式机同规格）经隧道接 vsgoods.com、Access 只放你的邮箱，彩排部署后浏览器实测 Stripe 测试卡付款、拒卡、取消退款、发货、签收、退货面单通过；场景脚本第一轮 45/47、第二轮 30/35（未过的是缺 PayPal 凭证、一项脚本期望过时、开放平台发品缺类目）；首次部署、两次增量发版、一次回滚成功，内存峰值约 8.9 GB。修复并合并 #528（美式日期）、#530（换卡重付仍显示旧失败原因）、#527（favicon）、#529（Buy now 珊瑚实心）、#523（VS Goods 品牌）。验证机、临时 DNS、Access、隧道、两个测试 webhook 已全部删除。
+    - **建正式机前后要处理（验证发现）**：①每次发版约 3 分钟 502、回滚约 1 分 45 秒，期间回调也收不到——低峰发版，以后再做不停机发布；②正式 Stripe webhook 按 `docs/runbook/stripe-test-mode.md` 的完整事件清单订阅（这次漏订拒付事件）；③PayPal 未接入时 $0.01–$0.49 的订单付不了款；④未配置：SES 真实发信、Google 登录、异地与定时全量备份、告警通知、人机验证（未开时付款失败过多只提示稍后再试）；⑤占位仓 OAK1 换成真实仓库或停用，打开 `tax.stripe`；⑥手机真机确认结算页 Stripe 卡号框正常（模拟高分屏时缩小，判断是模拟问题）；⑦首次全量传镜像走中继约 42 分钟，建议正式机配 ECR（按层存储、绕开中继），需你同意后建仓库与推拉权限。
+    - **请你定**：旧品牌残留三处是否都改 VS Goods（首页底部 “VS / MALL / CC” 卡片建议 “VS / GOODS / COM”、后台标题 “VS Mall”、邮件发件人名 “VoyageSeek”）；12-17 进了 vs 会话记录的 B2B 官网 R2 读写密钥（voyageseek-site 桶）与 `B2B_EDGE_KEYS` 何时轮换（会影响官网）。
 
 **配置管理（摩天轮）**
 
