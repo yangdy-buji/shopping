@@ -58,6 +58,9 @@ B2B_MAIL_USERNAME=b2b-smtp-user
 B2B_MAIL_PASSWORD=b2b-smtp-pass
 """
 
+# 线上配置异地备份已配好（scripts/test_config_backup.py 单独测未配置时的预检），让本文件的输出不受影响
+BACKUP_CONFIGURED = "\nCONFIG_BACKUP_UPLOAD_CMD=true\nCONFIG_BACKUP_RECIPIENTS=scripts/testdata/config_backup/recipients.txt\n"
+
 
 def run_check(env_src, secrets, extra_args=(), env_overrides=""):
     """用 env_src（仓库里的 env 文件）生成临时 env（TLS 在网关前终止）和 secrets，跑 --check；返回 (退出码, stdout, stderr)，路径已归一。"""
@@ -66,7 +69,7 @@ def run_check(env_src, secrets, extra_args=(), env_overrides=""):
         text = (ROOT / env_src).read_text()
         text = re.sub(r"^GATEWAY_TLS_DIR=.*$", "GATEWAY_TLS_DIR=", text, flags=re.M)
         (Path(tmp) / "extra-compose.yaml").write_text("services:\n  fake-mock:\n    image: busybox\n")
-        text += "\nGATEWAY_TLS_OFFLOAD=1\nGATEWAY_DOMAIN_BIND=127.0.0.1\n" + env_overrides.replace("{TMP}", tmp)
+        text += BACKUP_CONFIGURED + "\nGATEWAY_TLS_OFFLOAD=1\nGATEWAY_DOMAIN_BIND=127.0.0.1\n" + env_overrides.replace("{TMP}", tmp)
         env_file = Path(tmp) / "test.env"
         env_file.write_text(text)
         sdir = Path(tmp) / "secrets"

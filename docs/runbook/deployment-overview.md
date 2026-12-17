@@ -139,7 +139,7 @@ flowchart TB
 
 - secrets 里的 `SHOP_SECRET_*` 由 `export_spi_secrets` 过滤成 `~/.config/yuanyuan/<环境>.spi-secrets.env`，经 compose `env_file` 只给后端；业务包的连接配置写 `secret:<路径>` 引用它（[spi-plugins.md](spi-plugins.md)）。
 - staging 的 secrets 在 **vs** 上、cn-staging 的在 **m6** 上，不在开发机（开发机同名文件已过时）。
-- `SHOP_DATA_KEY` 丢了加密字段无法解密：生产首次部署后立即离线备份 secrets 文件（[prod-docker.md](prod-docker.md) 第 3 节第 7 步）。
+- `SHOP_DATA_KEY` 丢了加密字段无法解密：生产的 secrets 由 `scripts/ops/config-backup.sh` 自动快照并加密异地备份，误删时部署拒绝重新生成（[config-backup.md](config-backup.md)）。
 - 改了 env / secrets 后要**重新部署**才生效（容器创建时读入环境变量，`docker restart` 不生效）。
 
 ## 6. 部署流程

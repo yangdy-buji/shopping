@@ -1,0 +1,7 @@
+# 线上配置异地备份的 age 公钥（scripts/ops/config-backup.sh；docs/runbook/config-backup.md）。
+# 每行一个 age1… 公钥，# 开头为注释。公钥可以公开；私钥不放任何服务器（2026-12-17 用户决定存 Roo 出海空间凭证库，建议另存纸质）。
+# 任意一把私钥都能解密。换钥匙见 runbook 2.1。
+# 1：日常恢复用（私钥在 Roo 出海空间凭证库 vk_7b30b1f3…，2026-12-17 生成）
+age1rufs0xyrpsu84kgmn4ua0r8ap8l6ducuauqgg997emyc79t0uphqr4pmvp
+# 2：应急用（私钥在 Roo 出海空间凭证库 vk_0ace4290…，建议另存纸质）
+age153js8th63uv2u454udka8jd2w70hue27aa3sjej489msgcqrm9usn97v0f

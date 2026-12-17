@@ -56,7 +56,7 @@ TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机�
 4. **填写 secrets**：按第 4 节在 `~/.config/yuanyuan/prod.secrets` 写入第三方密钥与主机配置（`chmod 600`）。内部随机密钥不用填，首次部署自动生成。
 5. **预检**：`scripts/deploy-prod.sh --check`。缺项会全部列出并以退出码 3 拒绝；Grafana SMTP 未配置只警告。
 6. **部署**：GitHub Actions → `deploy-prod` → Run workflow，填完整 sha（`git rev-parse origin/main`）与确认词 `shop-prod`，审批人批准后执行。也可在主机上手动：`git switch --detach <sha> && scripts/deploy-prod.sh --sha <sha>`。
-7. **立即离线备份 secrets 文件**（含 `SHOP_DATA_KEY`：丢失则加密字段（收货地址等）无法解密，数据库备份也无法恢复出可用数据）：放到密码管理器 / 离线介质，与数据库备份分开保存。
+7. **确认 secrets 已有异地备份**（含 `SHOP_DATA_KEY`：丢失则加密字段（收货地址等）无法解密，数据库备份也无法恢复出可用数据）：部署脚本已自动拍快照并加密上传，执行 `scripts/ops/config-backup.sh status --env prod` 应显示“最新快照已上传”；按 [config-backup.md](config-backup.md) 第 4 节做一次恢复演练。
 8. **初始化**：管理后台用 `BOOTSTRAP_ADMIN_EMAIL` 与 secrets 中的 `BOOTSTRAP_ADMIN_PASSWORD` 首次登录并绑定 TOTP、改密码；按 [data-init.md](data-init.md) 初始化类目、运费模板等。
 9. **外部回调**（地址清单见 [domains.md](domains.md) 第 6 节，含 Google OAuth 回调）：Stripe Dashboard（live）添加 webhook 端点 `https://hooks.{base}/webhooks/stripe`，事件：`payment_intent.succeeded / payment_failed / processing / requires_action / canceled`、`charge.refund.updated`、`refund.created / updated / failed`、`charge.dispute.created / updated / closed / funds_withdrawn / funds_reinstated`、`radar.early_fraud_warning.created`，把签名密钥 `whsec_…` 写入 secrets 后重新部署；EasyPost（production key）创建 webhook `https://hooks.{base}/webhooks/logistics/easypost`，`webhook_secret` 用 secrets 中的 `EASYPOST_WEBHOOK_SECRET`（见第 4 节）。
 10. **备份定时任务**（第 6 节）与**告警可达验证**（[alerting.md](alerting.md#告警可达外部条件)）。
@@ -169,7 +169,7 @@ AWS 就绪前生产是单台主机、一个 web 实例，没有扩容手段。�
 | Redis | 不备份：只存会话、结算会话、限流与风控计数等可重建数据；丢失的影响是用户重新登录、重新进入结算（设计 §9 原文） | — |
 | OpenSearch | 不备份：worker 每日全量重建，丢失后启动即自动重建索引 | ≤ 1 小时 |
 | MinIO（商品图片、售后凭证、面单、发品上传、发券名单） | `scripts/ops/minio-backup.sh mirror --env prod` 每日增量镜像到 `{BACKUP_DIR}/minio/shop-media`（只复制新增与变化的对象，源端删除的对象在备份中保留，防误删），写 `last-mirror.json`；本次新写入的每个文件调用一次 `BACKUP_UPLOAD_CMD`（`{rel}` = 对象 key，保持目录结构，如 `aws s3 cp --only-show-errors --sse AES256 {} s3://<桶>/shop-prod/minio/{rel}`）；或设 `MINIO_BACKUP_TARGET` 为 rclone 远端直接复制到 S3 兼容存储。`minio-backup.sh check` 逐对象比对源桶与备份。工具为 rclone（镜像 `rclone/rclone:1.71.2`）：MinIO 已停止发布 mc 二进制与镜像（dl.min.io 返回 410），rclone `copy` 与 `mc mirror --overwrite` 同义（变更 #155、#390） | RPO ≤ 1 天（每日镜像；新上传的商品图片在当天内可从商家 / 发品协议重新上传）；恢复耗时取决于对象量，演练见下 |
-| secrets 文件 | 首次部署后离线备份（第 3 节第 7 步），变更后重新备份；**数据库备份没有它无法使用**（加密字段） | — |
+| secrets 文件、releases、网关证书 | `scripts/ops/config-backup.sh push --env prod`：部署时和每小时有变化就拍本机快照，age 公钥加密后上传到开了版本控制与防删的桶；正式部署未配置或上传失败即拒绝；误删内部密钥时部署拒绝重新生成。见 [config-backup.md](config-backup.md)。**数据库备份没有它无法使用**（加密字段），恢复时先恢复配置 | 误删 1 分钟内（本机快照）；主机丢失约 15 分钟（需要用户的私钥） |
 
 定时任务（生产主机部署用户的 crontab；时间为 UTC，避开业务高峰 = 太平洋时间凌晨）：
 
@@ -178,6 +178,8 @@ AWS 就绪前生产是单台主机、一个 web 实例，没有扩容手段。�
 */5 * * * *  cd ~/shopping && scripts/ops/mysql-backup.sh binlog --env prod >> /var/backups/shop-prod/backup.log 2>&1
 10 11 * * *  cd ~/shopping && scripts/ops/minio-backup.sh mirror --env prod >> /var/backups/shop-prod/backup.log 2>&1
 40 11 * * 1  cd ~/shopping && scripts/ops/minio-backup.sh check  --env prod >> /var/backups/shop-prod/backup.log 2>&1
+17 * * * *   cd ~/shopping && scripts/ops/config-backup.sh push   --env prod >> /var/backups/shop-prod/backup.log 2>&1
+47 11 * * *  cd ~/shopping && scripts/ops/config-backup.sh status --env prod >> /var/backups/shop-prod/backup.log 2>&1
 ```
 
 MinIO 临时前缀（不必长期保留，可在备份桶 / 本机目录按前缀清理）：`listing-upload/`（发品协议上传图片，提交通过后已转存到 `product/listing/`）、`promotion/issue-list/`（发券名单 CSV，发券时已解析入批次）。MinIO 桶本身一期不设生命周期规则（单节点社区版），清理随 AWS S3 生命周期规则落地。
