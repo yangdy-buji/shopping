@@ -175,7 +175,7 @@ export function AddToCart({
         )}
         <Button className="h-14 flex-1 text-[17px]" loading={busy === "cart"} disabled={busy !== null || reached || blocked} onClick={add}>{t("addToCart")}</Button>
       </div>
-      <Button className="h-14 w-full text-[17px]" variant="secondary" loading={busy === "buy"} disabled={busy !== null || reached || blocked} onClick={buyNow}>{t("buyNow")}</Button>
+      <Button className="h-14 w-full text-[17px]" variant="accent" loading={busy === "buy"} disabled={busy !== null || reached || blocked} onClick={buyNow}>{t("buyNow")}</Button>
       {failure && (
         <p role="alert" className="rounded-[var(--radius-control)] border border-danger-600 bg-surface px-4 py-3 text-[15px] font-semibold text-danger-600" data-testid="add-to-cart-failed">
           {failure}
