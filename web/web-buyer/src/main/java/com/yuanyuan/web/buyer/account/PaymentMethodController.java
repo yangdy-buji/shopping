@@ -9,12 +9,15 @@ import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.payment.api.PaymentApi.SavedMethodView;
+import com.yuanyuan.payment.api.PaymentMethodType;
 import com.yuanyuan.payment.api.SavedMethodApi;
 import com.yuanyuan.web.buyer.auth.PaymentClient;
+import com.yuanyuan.web.buyer.auth.WechatPayer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -39,10 +42,12 @@ class PaymentMethodController {
 
     private final SavedMethodApi savedMethods;
     private final PaymentApi payment;
+    private final WechatPayer wechatPayer;
 
-    PaymentMethodController(SavedMethodApi savedMethods, PaymentApi payment) {
+    PaymentMethodController(SavedMethodApi savedMethods, PaymentApi payment, WechatPayer wechatPayer) {
         this.savedMethods = savedMethods;
         this.payment = payment;
+        this.wechatPayer = wechatPayer;
     }
 
     /**
@@ -50,7 +55,8 @@ class PaymentMethodController {
      *
      * @param method CARD / APPLE_PAY / GOOGLE_PAY / PAYPAL
      * @param provider stripe / paypal
-     * @param clientConfig 前端组件的公开参数（不含密钥）：PayPal 为 clientId、environment（live / sandbox / mock）
+     * @param clientConfig 前端组件的公开参数（不含密钥）：PayPal 为 clientId、environment（live / sandbox / mock）；手机微信内置浏览器里
+     *     还没有公众号 openid 时，微信支付带 {@code payerAuthUrl}（付款前先整页跳去静默授权，回来再付，cn-#68）
      */
     record PaymentOption(String method, String provider, Map<String, String> clientConfig) {}
 
@@ -70,10 +76,26 @@ class PaymentMethodController {
         }
         // 只列出本发起端能用的方式，判定与发起付款共用 PaymentMethodType.availableOn（发起端含微信内置浏览器，PaymentClient）
         String clientType = PaymentClient.of(http);
+        // 手机微信内置浏览器的微信支付走公众号 JSAPI：没配公众号就不列；还没有付款人 openid 的带授权地址（cn-#68）
+        WechatPayer.OfficialAccountPayer payer = PaymentClient.WECHAT_H5.equals(clientType)
+                ? wechatPayer.officialAccountPayer(userId, http)
+                : WechatPayer.OfficialAccountPayer.READY;
         return payment.paymentOptions(userId, m).stream()
                 .filter(o -> o.method().availableOn(clientType))
-                .map(o -> new PaymentOption(o.method().name(), o.provider(), o.clientConfig()))
+                .filter(o -> o.method() != PaymentMethodType.WECHAT_PAY
+                        || payer != WechatPayer.OfficialAccountPayer.UNAVAILABLE)
+                .map(o -> new PaymentOption(o.method().name(), o.provider(), clientConfig(o, payer)))
                 .toList();
+    }
+
+    private static Map<String, String> clientConfig(
+            PaymentApi.PaymentOptionView o, WechatPayer.OfficialAccountPayer payer) {
+        if (o.method() != PaymentMethodType.WECHAT_PAY || payer != WechatPayer.OfficialAccountPayer.NEEDS_AUTH) {
+            return o.clientConfig();
+        }
+        Map<String, String> c = o.clientConfig() == null ? new HashMap<>() : new HashMap<>(o.clientConfig());
+        c.put("payerAuthUrl", WechatPayer.PAYER_AUTH_PATH);
+        return c;
     }
 
     /**

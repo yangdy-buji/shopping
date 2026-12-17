@@ -90,6 +90,8 @@ shop:
           base-url: ${WECHATPAY_BASE_URL:https://api.mch.weixin.qq.com}
           mchid: ${WECHATPAY_MCHID:}
           appid: ${WECHATPAY_APP_ID:${shop.wechat.miniprogram.app-id:}}
+          # 公众号 AppID（手机微信内置浏览器的公众号 JSAPI 支付，cn-#68），缺省与公众号网页授权登录同一个（WECHAT_H5_APP_ID）；须在商户平台与商户号绑定
+          oa-appid: ${WECHATPAY_OA_APP_ID:${shop.wechat.h5.app-id:}}
           merchant-serial-no: ${WECHATPAY_MERCHANT_SERIAL_NO:}
           wechatpay-public-key-id: ${WECHATPAY_PUBLIC_KEY_ID:}
           notify-url: ${WECHATPAY_NOTIFY_URL:https://api.vsshop.cn/webhooks/payment/wechatpay/wechatpay-main}

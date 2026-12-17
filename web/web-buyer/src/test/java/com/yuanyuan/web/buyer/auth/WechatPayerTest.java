@@ -12,7 +12,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-/** 微信支付付款人（cn-#31）：小程序端按登录用户查 openid，网页不带；买家自带的确认令牌丢弃；支付宝只补发起端（cn-#32）；卡与 PayPal 原样返回。 */
+/** 微信支付付款人（cn-#31、cn-#68）：小程序端按登录用户查 openid，手机微信内置浏览器查公众号 openid 或会话里静默授权得到的，网页不带；买家自带的确认令牌丢弃；支付宝只补发起端（cn-#32）；卡与 PayPal 原样返回。 */
 class WechatPayerTest {
 
     final WechatAuthApi auth = mock(WechatAuthApi.class);
@@ -79,6 +79,51 @@ class WechatPayerTest {
         assertThat(wechat.clientType()).isEqualTo("h5");
         assertThat(wechat.payerOpenId()).isNull();
         verify(auth, never()).openidOf(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any());
+    }
+
+    static MockHttpServletRequest wechatOnPhone() {
+        MockHttpServletRequest r = client("h5");
+        r.addHeader("User-Agent", "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 MicroMessenger/8.0.50");
+        return r;
+    }
+
+    @Test
+    void wechatBrowserOnPhoneUsesTheOfficialAccountOpenidOfTheAccount() {
+        when(auth.openidOf(7L, "wxH5")).thenReturn(Optional.of("oOA"));
+
+        CheckoutApi.PaymentMethodConfirmation c =
+                payer.enrich(new CheckoutApi.PaymentMethodConfirmation("WECHAT_PAY", null), 7L, wechatOnPhone());
+
+        assertThat(c.payerOpenId()).isEqualTo("oOA");
+        assertThat(c.clientType()).isEqualTo("wechat-h5");
+        assertThat(payer.officialAccountPayer(7L, wechatOnPhone())).isEqualTo(WechatPayer.OfficialAccountPayer.READY);
+    }
+
+    @Test
+    void wechatBrowserOnPhoneFallsBackToTheSilentlyAuthorizedPayerInTheSession() {
+        when(auth.openidOf(7L, "wxH5")).thenReturn(Optional.empty());
+        MockHttpServletRequest http = wechatOnPhone();
+        assertThat(payer.officialAccountPayer(7L, http)).isEqualTo(WechatPayer.OfficialAccountPayer.NEEDS_AUTH);
+
+        WechatPayer.rememberPayer(http, "oSESSION");
+
+        assertThat(payer.officialAccountPayer(7L, http)).isEqualTo(WechatPayer.OfficialAccountPayer.READY);
+        assertThat(payer.enrich(new CheckoutApi.PaymentMethodConfirmation("WECHAT_PAY", null), 7L, http)
+                        .payerOpenId())
+                .isEqualTo("oSESSION");
+    }
+
+    @Test
+    void withoutAnOfficialAccountWechatBrowserCannotPayWithWechat() {
+        WechatPayer noOa = new WechatPayer(
+                auth,
+                new WechatConfiguration.WechatProperties(
+                        null, null, new WechatConfiguration.WechatProperties.App("wxMINI", "secret"), null, null));
+        assertThat(noOa.officialAccountPayer(7L, wechatOnPhone()))
+                .isEqualTo(WechatPayer.OfficialAccountPayer.UNAVAILABLE);
+        assertThat(noOa.enrich(new CheckoutApi.PaymentMethodConfirmation("WECHAT_PAY", null), 7L, wechatOnPhone())
+                        .payerOpenId())
+                .isNull();
     }
 
     @Test

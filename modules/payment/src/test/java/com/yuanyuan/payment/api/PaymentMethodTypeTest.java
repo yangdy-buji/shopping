@@ -28,10 +28,10 @@ class PaymentMethodTypeTest {
     }
 
     @Test
-    void wechatBrowserHasNoAlipayAndNoQrCodeOnPhones() {
+    void wechatBrowserHasNoAlipayAndPaysWechatViaOfficialAccountJsapiOnPhones() {
         assertThat(on("wechat-h5"))
-                .doesNotContain(PaymentMethodType.ALIPAY, PaymentMethodType.WECHAT_PAY)
-                .contains(PaymentMethodType.CARD);
+                .doesNotContain(PaymentMethodType.ALIPAY)
+                .contains(PaymentMethodType.WECHAT_PAY, PaymentMethodType.CARD);
         assertThat(on("wechat-web")).doesNotContain(PaymentMethodType.ALIPAY).contains(PaymentMethodType.WECHAT_PAY);
     }
 
