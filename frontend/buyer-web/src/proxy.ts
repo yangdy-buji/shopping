@@ -197,5 +197,5 @@ function applyHeaders(response: NextResponse, path: string, csp?: string) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap|feeds/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|robots.txt|sitemap|feeds/).*)"],
 };
