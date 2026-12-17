@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { forwardRef, type ButtonHTMLAttributes } from "react";
 import { Spinner } from "./spinner";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "accent" | "ghost" | "danger";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
@@ -21,6 +21,8 @@ const variants: Record<Variant, string> = {
   primary: "bg-brand-600 text-white hover:bg-brand-700 disabled:bg-disabled disabled:text-ink-muted",
   secondary:
     "border-[1.5px] border-brand-600 bg-surface text-brand-600 hover:bg-brand-50 disabled:border-line-strong disabled:bg-surface-muted disabled:text-ink-muted",
+  // 强调按钮（立即购买，用户 2026-12-17 参照亚马逊要求与加购同样醒目）：珊瑚实心、可可棕字（4.9:1）
+  accent: "bg-accent text-ink hover:brightness-95 disabled:bg-disabled disabled:text-ink-muted",
   ghost: "text-brand-600 hover:bg-brand-50 disabled:opacity-60",
   danger: "bg-danger-600 text-white hover:opacity-90 disabled:opacity-60",
 };
