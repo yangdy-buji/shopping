@@ -3,7 +3,7 @@ import { CookieSettingsButton } from "@/components/consent/consent-provider";
 import { legalLinksFor } from "@/lib/legal";
 import { useTranslations } from "next-intl";
 import { DEFAULT_SITE_PARAMS, type SiteFooterInfo, type SiteParams } from "@/lib/site";
-import { Wordmark } from "./brand-logo";
+import { DEFAULT_WORDMARK, Wordmark } from "./brand-logo";
 
 /** 加州隐私选择图标（“Your Privacy Choices” 切换图标的简化版，装饰性，文字链接承载含义）。 */
 export function PrivacyChoicesIcon() {
@@ -36,7 +36,7 @@ export function SiteFooter({ legalPages, info = {}, site = DEFAULT_SITE_PARAMS }
   const links = legalLinksFor(site.country);
   const help = legalPages ? links.filter((l) => HELP_KEYS.has(l.key)) : [];
   const legal = legalPages ? links.filter((l) => !HELP_KEYS.has(l.key)) : [];
-  const wordmark = site.brandWordmark || "vsmall.cc";
+  const wordmark = site.brandWordmark || DEFAULT_WORDMARK;
   return (
     <footer className="mt-16 bg-brand-700 text-on-brand-muted md:mt-20">
       <nav aria-label={t("footer")} className="mx-auto flex max-w-[1280px] flex-col gap-10 px-4 pb-8 pt-12 md:px-6 md:pt-14">
@@ -95,7 +95,7 @@ export function SiteFooter({ legalPages, info = {}, site = DEFAULT_SITE_PARAMS }
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 pt-5 text-[13px]">
-          <p>{t("copyright", { year: String(new Date().getUTCFullYear()) })}</p>
+          <p>{t("copyright", { year: String(new Date().getUTCFullYear()), wordmark })}</p>
           <ul className="flex flex-wrap items-center gap-x-[18px] gap-y-2">
             {legal.map((l) => (
               <li key={l.href}>

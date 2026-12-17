@@ -226,7 +226,7 @@ class B2bProfileTest(unittest.TestCase):
 
     def test_certificate_needs_admin_b2b_api_and_media(self):
         with tempfile.TemporaryDirectory(prefix="b2b-cert-") as d:
-            if not make_cert(d, ["admin.vsmall.cc", "b2b-api.vsmall.cc", "media.vsmall.cc"]):
+            if not make_cert(d, ["admin.vsgoods.com", "b2b-api.vsgoods.com", "media.vsgoods.com"]):
                 self.skipTest("openssl 不支持 -addext")
             if "-checkhost" not in subprocess.run(["openssl", "x509", "-help"], capture_output=True, text=True).stderr:
                 self.skipTest("openssl 不支持 -checkhost")
@@ -235,13 +235,13 @@ class B2bProfileTest(unittest.TestCase):
             self.assertEqual(rc, 0, out + err)
             rc, _, err = run_check("deploy/env/prod.env", COMMON + LIVE_RETAIL, [], over)
             self.assertEqual(rc, 3)  # 默认档仍要求覆盖全部主机名
-            self.assertIn("证书不包含主机名 www.vsmall.cc", err)
+            self.assertIn("证书不包含主机名 www.vsgoods.com", err)
         # 少了 b2b-api 主机名的证书：B2B 档拒绝
         with tempfile.TemporaryDirectory(prefix="b2b-cert-") as d:
-            make_cert(d, ["admin.vsmall.cc", "media.vsmall.cc"])
+            make_cert(d, ["admin.vsgoods.com", "media.vsgoods.com"])
             rc, _, err = check_b2b(B2B_OK, f"GATEWAY_TLS_DIR={d}\nGATEWAY_TLS_OFFLOAD=0\n")
             self.assertEqual(rc, 3)
-            self.assertIn("证书不包含主机名 b2b-api.vsmall.cc", err)
+            self.assertIn("证书不包含主机名 b2b-api.vsgoods.com", err)
 
     def test_localhost_mock_port_in_rendered_config_fails(self):
         rc, _, err = check_b2b(B2B_OK, "AYRSHARE_CONNECT_URL=http://localhost:12118/connect\n")

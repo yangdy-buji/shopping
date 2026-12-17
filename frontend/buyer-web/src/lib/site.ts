@@ -55,7 +55,7 @@ export interface SiteParams {
   returnWindowDays: number;
   /** 价内含税（shop.site.tax-inclusive，中国站 cn-#37）：价格已含税、结算不另加税。 */
   taxInclusive: boolean;
-  /** 页头与页脚字标（sys_config site.brand.wordmark）；未配置时用内置 vsmall.cc。 */
+  /** 页头与页脚字标（sys_config site.brand.wordmark）；未配置时用内置 DEFAULT_WORDMARK（brand-logo）。 */
   brandWordmark?: string;
 }
 
