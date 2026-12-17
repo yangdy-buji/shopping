@@ -1373,6 +1373,9 @@
       "savedItems": "Saved items",
       "cart": "Cart",
       "cartWithCount": "Cart, {count, plural, one {# item} other {# items}}"
+    },
+    "rehearsalBanner": {
+      "notice": "Not a live store (production rehearsal): test payments only, no real money is charged. Orders placed here will not be fulfilled."
     }
   },
   "trade": {

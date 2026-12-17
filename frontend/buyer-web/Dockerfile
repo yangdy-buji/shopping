@@ -15,6 +15,9 @@ ENV NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=$NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
 # 站点语言在构建时固定（中国站 cn-#26）：中国站镜像 --build-arg SHOP_SITE_LOCALE=zh-CN
 ARG SHOP_SITE_LOCALE=en-US
 ENV SHOP_SITE_LOCALE=$SHOP_SITE_LOCALE
+# 生产彩排（PROD_REHEARSAL=1）：构建期写入，全站顶部显示“非正式环境”横幅；正式镜像为 0
+ARG SHOP_REHEARSAL=0
+ENV NEXT_PUBLIC_SHOP_REHEARSAL=$SHOP_REHEARSAL
 RUN npm run build -w buyer-web
 # public 可能为空（git 不跟踪空目录，robots 等改由路由提供）；运行阶段 COPY 依赖该目录存在
 RUN mkdir -p buyer-web/public

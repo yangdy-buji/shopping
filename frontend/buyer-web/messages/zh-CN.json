@@ -1373,6 +1373,9 @@
       "savedItems": "收藏",
       "cart": "购物车",
       "cartWithCount": "购物车，{count, plural, other {# 件商品}}"
+    },
+    "rehearsalBanner": {
+      "notice": "非正式环境（生产彩排）：只接受测试支付，不会真实扣款；这里下的订单不会发货。"
     }
   },
   "trade": {

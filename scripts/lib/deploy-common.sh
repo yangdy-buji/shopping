@@ -180,7 +180,7 @@ cleanup_images() {
     docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null || true
   done)
   keep_tags=$(for f in "$SECRETS_DIR"/*.releases; do if [ -f "$f" ]; then tail -n 2 "$f"; fi; done | sort -u)
-  for repo in shop-app shop-buyer-web shop-buyer-web-prod shop-admin-web; do
+  for repo in shop-app shop-buyer-web shop-buyer-web-prod shop-buyer-web-rehearsal shop-admin-web shop-admin-web-rehearsal; do
     docker images "$repo" --format '{{.Tag}} {{.CreatedAt}}' | sort -k2 -r | awk 'NR>3{print $1}' \
       | while read -r tag; do
           [ "$tag" = "<none>" ] && continue

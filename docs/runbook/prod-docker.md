@@ -113,13 +113,14 @@ TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机�
 scripts/deploy-prod.sh --check                     # 预检（不写 secrets、不起容器；可在任意机器上用演练 secrets 目录跑：SHOP_SECRETS_DIR=…）
 scripts/deploy-prod.sh --sha <40 位 sha>            # 部署（检出的提交必须就是该 sha 且工作区干净）
 scripts/deploy-prod.sh --rollback <N−1 短 sha>      # 回滚应用（只换镜像，不迁移、不回滚数据库）；N−1：tail -n 2 ~/.config/yuanyuan/prod.releases
+PROD_REHEARSAL=1 scripts/deploy-prod.sh --sha <40 位 sha>   # 生产彩排：只收测试凭证、页面带“非正式环境”横幅，只在主机上手动执行（prod-rehearsal.md）
 # 镜像在构建机（vs）上构建、经 Tailscale SSH 直传、主机只运行：scripts/build-prod-images.sh → scripts/ship-images.sh → NO_BUILD=1 deploy-prod.sh（prod-images.md）；标签为 12 位短 sha
 set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile obs ps    # 手动 compose 操作先读 env 文件（带上 COMPOSE_FILE）
 ```
 
 部署脚本流程：内部密钥补齐 → 预检（拒绝 / 警告）→ `docker compose config -q` → 迁移前向兼容检查（`scripts/ops/check-migrations.py`，相对 `prod.releases` 中上次部署的提交；首次部署跳过）→ 构建镜像（标签 = 短 sha；买家站为 `shop-buyer-web-prod`）→ 起 MySQL / Redis / OpenSearch / MinIO（模拟服务不启动）→ 建报表只读账号 → 迁移 → lgtm / alloy（强制重建以加载告警配置）→ web / worker / 前端 → 网关（按 admin-web / buyer-web 镜像的 ExposedPorts 设置上游端口，强制重建）→ 本机网关只读冒烟（`curl --connect-to` 直连本机 443，按 `www` / `admin` / `open` 主机名走虚拟主机） → 记录版本、清理旧镜像。冒烟失败时退出码 1，并打印 `scripts/deploy-prod.sh --rollback <上一版本>`。
 
-预检规则（拒绝部署）：`SHOP_DOMAIN_MODE` 不是 1 或 `GATEWAY_LEGACY_PORTS` 不是 0；证书目录缺失 / 证书不覆盖全部主机名（未设 `GATEWAY_TLS_OFFLOAD=1` 时）；上节必需项为空或格式不符；`STRIPE_*` 不是 live 前缀；EasyPost 测试 key / 占位值；`MAIL_HOST=mailpit` 或本地默认发件人；并强制 `EASYPOST_ACCEPT_TEST_EVENTS=false`、`SECURE_COOKIES=true`、`ADDRESS_VERIFIER=easypost`、`STRIPE_BASE_URL` / `EASYPOST_BASE_URL` 为真实端点、`OPENSEARCH_REPLICAS=0`、`SWAGGER_UI_ENABLED` 未开启。警告（不阻断）：Grafana SMTP 未配置（醒目框）、无 webhook、无 Google 登录、数据卷已存在但 24 小时内没有全量备份。
+预检规则（拒绝部署）：`SHOP_DOMAIN_MODE` 不是 1 或 `GATEWAY_LEGACY_PORTS` 不是 0；证书目录缺失 / 证书不覆盖全部主机名（未设 `GATEWAY_TLS_OFFLOAD=1` 时）；上节必需项为空或格式不符；`STRIPE_*` 不是 live 前缀；EasyPost 测试 key / 占位值；`MAIL_HOST=mailpit` 或本地默认发件人；并强制 `EASYPOST_ACCEPT_TEST_EVENTS=false`、`SECURE_COOKIES=true`、`ADDRESS_VERIFIER=easypost`、`STRIPE_BASE_URL` / `EASYPOST_BASE_URL` 为真实端点、`OPENSEARCH_REPLICAS=0`、`SWAGGER_UI_ENABLED` 未开启。警告（不阻断）：Grafana SMTP 未配置（醒目框）、无 webhook、无 Google 登录、数据卷已存在但 24 小时内没有全量备份。彩排模式（`PROD_REHEARSAL=1`）下支付与物流凭证的要求反过来（只收测试凭证），切正式前要清空彩排数据，见 [prod-rehearsal.md](prod-rehearsal.md)。
 
 ### JVM 内存（变更 iteration-5 #301）
 
