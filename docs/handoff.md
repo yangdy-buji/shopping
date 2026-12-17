@@ -60,8 +60,7 @@
 16. **生产镜像改为 vs 构建、经 SSH 直传到生产主机（2026-12-16）**：做法见 `docs/runbook/prod-images.md`，不建镜像库、不需要 PAT。要你本人做的：开生产主机（和验证机）时，在 Tailscale 后台生成一个**一次性** auth key，由你本人在主机上执行 `sudo tailscale up --auth-key=<key>`（key 不经他人、不写进文件或聊天）；主机不开公网 22，SSH 只在 tailnet 里。原先第 15 条（PR #506，生产主机经 GitHub Packages 取内部 Maven 包、需要 `GHPKG_TOKEN`）不再需要：#506 已于 2026-12-16 按你的决定关闭。
 
 19. **美国站正式机（2026-12-17 验证机实测完，进入三步走第 ② 步）**：验证机（t4g.large 8 GB）上全量传输、彩排部署、测试卡下单、增量发版、回滚全部通过，已删除；实测数据见 `docs/runbook/prod-images.md` 第 5 节。8 GB 部署后只剩约 1.3 GB 可用、发版时 swap 用到 1.8/2 GB，**正式机维持 t4g.xlarge（16 GB，按需约 98 美元/月）**（`docs/launch/us-prod-resources.md` U1）。To C 域名用你 12-17 在 Cloudflare 注册的 **vsgoods.com**。要你本人做的：
-    - 下单正式机：程序账号 `shop-verify-bot` 只能建 `shop-verify-*` 验证机，不能建正式机。你登录控制台用我准备的 CloudFormation 模板建，或同意给正式机另建一个受限程序账号（栈名 `shop-prod-*`、只能 t4g.xlarge），由我用 CLI 建；
-    - 主机起来后按第 16 条生成一次性 Tailscale key，由你本人在主机上 `tailscale up`；
+    - 建正式机（2026-12-17 你定：你本人登录控制台用模板建，不另开程序账号）：逐步做法见 `docs/runbook/us-prod-host.md` 第 1、2 节，模板 `deploy/aws/us-prod-host.json`，堆栈名 `shop-prod-us`；建好后在 Session Manager 里用一次性 Tailscale key 执行 `tailscale up`，把输出的 InstanceId 和弹性 IP 告诉我；
     - 按第 14 条在 Stripe / EasyPost 测试模式建 webhook（地址用 `hooks.vsgoods.com`），在 Cloudflare 给 vsgoods.com 开 Access（只放你和测试人员）；
     - 验证机上测不到的回调、退款、发货、PayPal、SES 真实发信在正式机彩排时补测。正式机只有一个 web 实例，每次发版和回滚买家站停约 2–3 分钟。
 

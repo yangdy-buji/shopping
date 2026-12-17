@@ -1,0 +1,408 @@
+{
+ "AWSTemplateFormatVersion": "2010-09-09",
+ "Description": "shop 美国站正式机（三步走第 ② 步彩排、第 ③ 步正式共用）：按需 t4g.xlarge arm64、gp3 100GB 加密、弹性 IP、只放 Cloudflare 80/443 与 Tailscale UDP，无 22；经 SSM Session Manager 进入。删栈不会删根卷（DeleteOnTermination=false）。栈名建议 shop-prod-us。",
+ "Parameters": {
+  "InstanceType": {
+   "Type": "String",
+   "Default": "t4g.xlarge",
+   "AllowedValues": [
+    "t4g.xlarge",
+    "m7g.xlarge",
+    "t4g.2xlarge"
+   ]
+  },
+  "AmiId": {
+   "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
+   "Default": "/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id"
+  },
+  "VolumeSize": {
+   "Type": "Number",
+   "Default": 100
+  },
+  "SshPublicKey": {
+   "Type": "String",
+   "Default": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHIB/rkGyr6c7PIHpA2nVZHCWrafAQiDa0OP4ohQB0EV admin@mac->cn-trial 2026-12-12",
+   "Description": "构建机 vs 的 SSH 公钥（只在 tailnet 内可连，公网不开 22）"
+  }
+ },
+ "Resources": {
+  "Role": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "RoleName": "shop-prod-ec2",
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "ec2.amazonaws.com"
+       },
+       "Action": "sts:AssumeRole"
+      }
+     ]
+    },
+    "ManagedPolicyArns": [
+     "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+    ],
+    "Tags": [
+     {
+      "Key": "env",
+      "Value": "prod"
+     }
+    ]
+   }
+  },
+  "Profile": {
+   "Type": "AWS::IAM::InstanceProfile",
+   "Properties": {
+    "InstanceProfileName": "shop-prod-ec2",
+    "Roles": [
+     {
+      "Ref": "Role"
+     }
+    ]
+   }
+  },
+  "SG": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "shop-prod: Cloudflare 80/443 + Tailscale UDP 41641, no SSH",
+    "SecurityGroupIngress": [
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "173.245.48.0/20",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "173.245.48.0/20",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "103.21.244.0/22",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "103.21.244.0/22",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "103.22.200.0/22",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "103.22.200.0/22",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "103.31.4.0/22",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "103.31.4.0/22",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "141.101.64.0/18",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "141.101.64.0/18",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "108.162.192.0/18",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "108.162.192.0/18",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "190.93.240.0/20",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "190.93.240.0/20",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "188.114.96.0/20",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "188.114.96.0/20",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "197.234.240.0/22",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "197.234.240.0/22",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "198.41.128.0/17",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "198.41.128.0/17",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "162.158.0.0/15",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "162.158.0.0/15",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "104.16.0.0/13",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "104.16.0.0/13",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "104.24.0.0/14",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "104.24.0.0/14",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "172.64.0.0/13",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "172.64.0.0/13",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "CidrIp": "131.0.72.0/22",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "131.0.72.0/22",
+      "Description": "Cloudflare"
+     },
+     {
+      "IpProtocol": "udp",
+      "FromPort": 41641,
+      "ToPort": 41641,
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Tailscale direct (WireGuard)"
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "shop-prod"
+     },
+     {
+      "Key": "env",
+      "Value": "prod"
+     }
+    ]
+   }
+  },
+  "Instance": {
+   "Type": "AWS::EC2::Instance",
+   "Properties": {
+    "ImageId": {
+     "Ref": "AmiId"
+    },
+    "InstanceType": {
+     "Ref": "InstanceType"
+    },
+    "IamInstanceProfile": {
+     "Ref": "Profile"
+    },
+    "SecurityGroupIds": [
+     {
+      "Fn::GetAtt": [
+       "SG",
+       "GroupId"
+      ]
+     }
+    ],
+    "DisableApiTermination": true,
+    "InstanceInitiatedShutdownBehavior": "stop",
+    "Monitoring": false,
+    "BlockDeviceMappings": [
+     {
+      "DeviceName": "/dev/sda1",
+      "Ebs": {
+       "VolumeSize": {
+        "Ref": "VolumeSize"
+       },
+       "VolumeType": "gp3",
+       "Encrypted": true,
+       "DeleteOnTermination": false
+      }
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "shop-prod"
+     },
+     {
+      "Key": "env",
+      "Value": "prod"
+     }
+    ],
+    "UserData": {
+     "Fn::Base64": {
+      "Fn::Sub": "#!/bin/bash\nset -euxo pipefail\nexec > /var/log/shop-userdata.log 2>&1\nexport DEBIAN_FRONTEND=noninteractive\nhostnamectl set-hostname shop-prod\napt-get update\napt-get install -y ca-certificates curl git zstd jq python3 unattended-upgrades\ncurl -fsSL https://get.docker.com | sh\nfallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile\necho '/swapfile none swap sw 0 0' >> /etc/fstab\necho 'vm.max_map_count=262144' > /etc/sysctl.d/99-shop.conf && sysctl --system\nid shop || useradd -m -s /bin/bash shop\nusermod -aG docker shop\ninstall -d -m 700 -o shop -g shop /home/shop/.ssh\necho '${SshPublicKey}' > /home/shop/.ssh/authorized_keys\nchown shop:shop /home/shop/.ssh/authorized_keys && chmod 600 /home/shop/.ssh/authorized_keys\ninstall -d -o shop -g shop /var/backups/shop-prod /etc/shop /etc/shop/tls\nsnap install aws-cli --classic\n# Tailscale 只安装不登录：由 jack 本人在 Session Manager 里执行 sudo tailscale up --auth-key=<一次性 key> --hostname=shop-prod\ncurl -fsSL https://tailscale.com/install.sh | sh\necho HOSTPREP-OK\n"
+     }
+    },
+    "LaunchTemplate": {
+     "LaunchTemplateId": {
+      "Ref": "LT"
+     },
+     "Version": {
+      "Fn::GetAtt": [
+       "LT",
+       "LatestVersionNumber"
+      ]
+     }
+    }
+   }
+  },
+  "EIP": {
+   "Type": "AWS::EC2::EIP",
+   "Properties": {
+    "Domain": "vpc",
+    "InstanceId": {
+     "Ref": "Instance"
+    },
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "shop-prod"
+     },
+     {
+      "Key": "env",
+      "Value": "prod"
+     }
+    ]
+   }
+  },
+  "LT": {
+   "Type": "AWS::EC2::LaunchTemplate",
+   "Properties": {
+    "LaunchTemplateData": {
+     "MetadataOptions": {
+      "HttpTokens": "required"
+     }
+    }
+   }
+  }
+ },
+ "Outputs": {
+  "InstanceId": {
+   "Value": {
+    "Ref": "Instance"
+   }
+  },
+  "ElasticIp": {
+   "Value": {
+    "Ref": "EIP"
+   }
+  }
+ }
+}
