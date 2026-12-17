@@ -131,7 +131,7 @@ describe("公告条与页头（#622、#623）", () => {
   it("结算与支付页用精简页头：不显示搜索框、邮编与类目导航，显示 Secure checkout（#809）", () => {
     pathname = "/checkout";
     render(<SiteHeader categories={[{ id: "1", name: "Apparel", slug: "apparel" }]} />);
-    expect(screen.getByRole("link", { name: "VS Mall home" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "VS Goods home" })).toBeTruthy();
     expect(screen.getByTestId("secure-checkout").textContent).toBe("Secure checkout");
     expect(screen.queryByRole("link", { name: "All categories" })).toBeNull();
     expect(screen.queryByRole("button", { name: /ZIP/i })).toBeNull();
@@ -153,7 +153,7 @@ describe("公告条与页头（#622、#623）", () => {
         ]}
       />,
     );
-    expect(screen.getByRole("link", { name: "VS Mall home" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "VS Goods home" }).getAttribute("href")).toBe("/");
     expect(screen.getByRole("search")).toBeTruthy();
     const nav = within(screen.getByRole("navigation", { name: "Shop categories" }));
     expect(nav.getByRole("link", { name: "All categories" }).getAttribute("href")).toBe("/c");

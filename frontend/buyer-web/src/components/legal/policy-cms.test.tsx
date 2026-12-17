@@ -28,6 +28,9 @@ const POLICY_SQL = readdirSync(MIGRATIONS)
 /** 品牌改名迁移（变更 iteration-5 #640）：在种子之上把正文的 Yuanyuan 换成 VS Mall。 */
 const RENAME_FILE = readdirSync(MIGRATIONS).find((f) => f.endsWith("__search__vsmall_policy_rename.sql"));
 const RENAME_SQL = RENAME_FILE ? readFileSync(resolve(MIGRATIONS, RENAME_FILE), "utf8") : "";
+/** 美国站品牌再改名迁移（2026-12-17）：在上一步之上把 VS Mall 换成 VS Goods。 */
+const RENAME2_FILE = readdirSync(MIGRATIONS).find((f) => f.endsWith("__search__vsgoods_policy_rename.sql"));
+const RENAME2_SQL = RENAME2_FILE ? readFileSync(resolve(MIGRATIONS, RENAME2_FILE), "utf8") : "";
 
 /** 从迁移脚本读回该页最新的版本（反转义），比较的是真正进库、买家当前看到的内容。 */
 function seedOf(slug: string) {
@@ -41,7 +44,8 @@ function seedOf(slug: string) {
   const un = (s: string) => s.replace(/''/g, "'").replace(/\\\\/g, "\\");
   // 改名迁移在种子之上替换品牌名：比较的是改名后进库的内容
   const body = un(row[3]);
-  const renamed = RENAME_SQL.includes("REPLACE(body, 'Yuanyuan', 'VS Mall')") ? body.replaceAll("Yuanyuan", "VS Mall") : body;
+  const renamed1 = RENAME_SQL.includes("REPLACE(body, 'Yuanyuan', 'VS Mall')") ? body.replaceAll("Yuanyuan", "VS Mall") : body;
+  const renamed = RENAME2_SQL.includes("REPLACE(body, 'VS Mall', 'VS Goods')") ? renamed1.replaceAll("VS Mall", "VS Goods") : renamed1;
   return { version: Number(row[1]), title: un(row[2]), body: renamed, effectiveAt: `${row[4].replace(" ", "T")}Z` };
 }
 

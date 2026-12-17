@@ -57,7 +57,7 @@ const productPage = {
       offerId: "9007199254740997",
       sellerId: "1",
       shopId: "1",
-      shopName: "VS Mall",
+      shopName: "VS Goods",
       condition: "NEW",
       fulfillmentType: "PHYSICAL",
       handlingDays: 2,
