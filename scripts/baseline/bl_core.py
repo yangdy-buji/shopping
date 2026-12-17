@@ -170,7 +170,7 @@ class Baseline(demo3.Demo):
         family = a.post("/api/admin/v1/product-library/families", {"categoryId": leaf, "brandId": brand, "name": title, "variantAttrIds": []})["id"]
         product = a.post("/api/admin/v1/product-library/products", {
             "requestId": f"bl-{self.tag}-{sku}", "familyId": family, "type": "GOODS", "modelNumber": f"BL-{self.tag}-{sku}",
-            "title": title, "variantAttrs": [], "attrs": [], "weightLb": weight, "mainImage": "https://img.example.invalid/demo.png"})["productId"]
+            "title": title, "variantAttrs": [], "attrs": [], "weightLb": weight, "mainImage": self.product_image()})["productId"]
         offer = a.post("/api/admin/v1/offers", {
             "sellerSku": f"BL-{self.tag}-{sku}", "productId": product, "fulfillmentType": "PHYSICAL",
             "returnPolicy": {"returnable": True, "returnDays": 30, "buyerPaysReturnShipping": False, "policyVersion": "v1"},

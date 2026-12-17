@@ -242,7 +242,7 @@ class Demo:
                 "variantAttrs": [],
                 "attrs": [],
                 "weightLb": weight,
-                "mainImage": "https://img.example.invalid/demo.png",
+                "mainImage": os.environ.get("DEMO_PRODUCT_IMAGE") or f"{self.buyer.base}/brand/home.webp",
             },
         )["productId"]
         offer = a.post(

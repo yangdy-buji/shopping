@@ -250,7 +250,7 @@ class Demo:
         product = a.post(
             "/api/admin/v1/product-library/products",
             {"requestId": f"demo5a-{self.tag}", "familyId": family, "type": "VIRTUAL", "modelNumber": f"DEMO5A-{self.tag}",
-             "title": title, "variantAttrs": [], "attrs": [], "mainImage": "https://img.example.invalid/demo.png"},
+             "title": title, "variantAttrs": [], "attrs": [], "mainImage": os.environ.get("DEMO_PRODUCT_IMAGE") or f"{self.buyer_url}/brand/home.webp"},
         )["productId"]
         self.offer = a.post(
             "/api/admin/v1/offers",

@@ -108,7 +108,7 @@ class ReviewDemo(it3.Demo):
             "/api/admin/v1/product-library/products",
             {
                 "requestId": f"demo5b-{self.tag}", "familyId": self.family, "type": "GOODS", "modelNumber": f"DEMO5B-{self.tag}",
-                "title": f"Demo Bottle {self.tag}", "variantAttrs": [], "attrs": [], "weightLb": 1, "mainImage": "https://img.example.invalid/demo.png",
+                "title": f"Demo Bottle {self.tag}", "variantAttrs": [], "attrs": [], "weightLb": 1, "mainImage": self.product_image(),
             },
         )["productId"]
         self.bottle = a.post(
