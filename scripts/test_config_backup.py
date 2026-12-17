@@ -143,6 +143,13 @@ class ConfigBackupTest(unittest.TestCase):
         self.assertNotIn("changed", p.stdout)
 
 
+class RepoRecipientsTest(unittest.TestCase):
+    def test_repo_has_two_valid_public_keys(self):
+        keys = re.findall(r"(?m)^age1[0-9a-z]{58}$", (ROOT / "deploy/backup/config-recipients.txt").read_text())
+        self.assertEqual(len(keys), 2)
+        self.assertNotIn("AGE-SECRET-KEY", (ROOT / "deploy/backup/config-recipients.txt").read_text())
+
+
 class DeployPrecheckTest(unittest.TestCase):
     """deploy-prod.sh --check：异地备份未配置时正式模式列为缺项、彩排只告警。"""
 
@@ -169,7 +176,7 @@ class DeployPrecheckTest(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "scripts"))
 
     def test_missing_backup_config_refused(self):
-        p = self.run_check()
+        p = self.run_check(env_extra="CONFIG_BACKUP_RECIPIENTS=/nonexistent/recipients.txt\n")
         self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
         self.assertIn("CONFIG_BACKUP_UPLOAD_CMD", p.stderr)
         self.assertIn("没有 age 公钥", p.stderr)
@@ -180,8 +187,9 @@ class DeployPrecheckTest(unittest.TestCase):
         self.assertNotIn("CONFIG_BACKUP", p.stdout + p.stderr)
 
     def test_rehearsal_only_warns(self):
-        p = self.run_check(secrets_extra="PROD_REHEARSAL=1\n")
+        p = self.run_check(secrets_extra="PROD_REHEARSAL=1\n", env_extra="CONFIG_BACKUP_RECIPIENTS=/nonexistent/recipients.txt\n")
         self.assertIn("[WARN] CONFIG_BACKUP_UPLOAD_CMD", p.stdout)
+        self.assertIn("没有 age 公钥", p.stdout)
         self.assertNotIn("CONFIG_BACKUP_UPLOAD_CMD", p.stderr)
 
 

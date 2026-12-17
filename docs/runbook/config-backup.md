@@ -16,7 +16,7 @@
 
 1. **本机版本快照**（秒级恢复，不需要私钥）：每次部署和每小时的定时任务都会检查这些文件，有变化就打包一份快照，放到 `~/.local/state/yuanyuan/config-snapshots/<env>/`（0700，和 secrets 目录、数据库备份目录分开放，删掉其中一个目录不会连带删掉快照）。默认保留 60 份，还没上传到异地的快照不会删除。
 2. **加密异地备份**（主机整台丢失也能恢复）：快照用 age **公钥**加密后上传到对象存储。美国站用 S3，中国站用 OSS。桶开启版本控制和防删（S3 Object Lock / OSS 合规保留策略），主机凭证只有“写入”权限，删不掉也覆盖不了已有版本。主机上没有私钥，所以主机被攻破也解不开备份。
-3. **私钥由你本人离线保管**：放在密码管理器里，再打印一份纸质的。建议准备两把：日常恢复用的一把，加一把只存纸质的应急钥匙。任意一把都能解密。
+3. **私钥不放在主机上**：两把私钥存在 Roo 出海空间凭证库（见 2.1），建议再抄一份纸质的。任意一把都能解密。
 
 另外有两道防线：
 
@@ -25,19 +25,13 @@
 
 ## 2. 一次性设置
 
-### 2.1 你本人：生成 age 密钥（约 5 分钟）
+### 2.1 age 密钥（2026-12-17 已生成）
 
-在你自己的 Mac 上执行（不在服务器上）：
+用户 2026-12-17 决定由 Claude 生成两把密钥，私钥存到 Roo 出海（voyageseek）空间的凭证库：`vk_7b30b1f3…`（account `shop-config-backup-1`，日常恢复用）和 `vk_0ace4290…`（`shop-config-backup-2`，应急用）。公钥写在 `deploy/backup/config-recipients.txt` 里。生成用的临时文件已经删除，两把私钥都用加解密验证过。
 
-```bash
-brew install age
-age-keygen -o ~/shop-config-backup-1.key     # 日常用
-age-keygen -o ~/shop-config-backup-2.key     # 应急用（打印后可以删掉电子版）
-grep -h 'public key' ~/shop-config-backup-*.key
-```
-
-- 两个 `.key` 文件的全部内容（以 `AGE-SECRET-KEY-` 开头）存进密码管理器，再打印一份纸质的；**不要发到聊天里，也不要放到任何服务器上**。
-- 把输出的两行 `age1…` **公钥**发给我（公钥可以公开），我把它们加进 `deploy/backup/config-recipients.txt`，合并后生效。
+- 代价：能解锁 Roo 的 Agent 也能取出私钥，所以备份不再只有用户本人能解开。取用私钥会记入 Roo 的敏感访问日志。
+- 建议用户从 Roo 抄一份纸质备份，放保险柜，防止 Roo 本身不可用。
+- 换钥匙（比如怀疑私钥泄露）：用 `age-keygen` 生成新钥匙，替换 recipients 文件里的公钥，再执行一次 `push`。旧备份仍然只能用旧私钥解开，所以旧私钥要保留到旧备份过期（90 天保留期 + 180 天版本过期）。
 
 ### 2.2 美国站：S3 桶（我来建，每个收费资源先请你确认）
 
@@ -78,11 +72,11 @@ scripts/deploy-prod.sh --sha "$(git rev-parse HEAD)"                # 让容器�
 
 部署脚本拒绝时会打印 `guard` 找到的快照路径，直接照着恢复即可。
 
-### 3.2 主机丢了，或者快照目录也没了（约 10–15 分钟，需要你本人提供私钥）
+### 3.2 主机丢了，或者快照目录也没了（约 10–15 分钟，需要从 Roo 取私钥）
 
 1. 从桶里取最新的（或者事故前的）备份：在 S3 控制台按对象名下载 `prod-<时间>-<哈希>.tar.age`，或者用你的账号执行 `aws s3 cp s3://<桶>/prod/<名> .`。要找更早的版本，在控制台打开“显示版本”。
 2. 两种做法任选一种：
-   - **私钥不上服务器（推荐）**：在你的 Mac 上执行 `age -d -i ~/shop-config-backup-1.key -o restore.tar <名>.tar.age`，然后用 `scp` 把 `restore.tar` 传到新主机，执行 `config-backup.sh restore --env prod --from restore.tar --yes`，最后删除 `restore.tar`；
+   - **私钥不上服务器（推荐）**：在自己的电脑上，从 Roo 取出私钥存成临时文件（0600），执行 `age -d -i <私钥文件> -o restore.tar <名>.tar.age`，然后用 `scp` 把 `restore.tar` 传到新主机，执行 `config-backup.sh restore --env prod --from restore.tar --yes`，最后删除 `restore.tar` 和私钥临时文件；
    - 临时把私钥放到新主机：`restore --from <名>.tar.age --identity <私钥文件> --yes`，恢复完立刻删除私钥文件。
 3. 先恢复配置，再恢复数据库（`docs/runbook/prod-docker.md` 第 6 节）。顺序不能反：数据库恢复出来以后，需要原来的 `SHOP_DATA_KEY` 才能读出加密字段。
 
@@ -92,7 +86,7 @@ scripts/deploy-prod.sh --sha "$(git rev-parse HEAD)"                # 让容器�
 
 ```bash
 # 在你的 Mac 上，或者临时放私钥的机器上
-scripts/ops/config-backup.sh drill --env prod --from <从桶里下载的 .tar.age> --identity ~/shop-config-backup-1.key
+scripts/ops/config-backup.sh drill --env prod --from <从桶里下载的 .tar.age> --identity <私钥文件>
 ```
 
 期望输出“备份可解密、校验通过”。在生产主机上执行时，还会逐个文件和当前配置比对，应显示“全部一致”。另外要演练一次 3.1（在测试项目上删除 `SHOP_DATA_KEY` 后部署，确认部署被拒绝，然后按提示恢复）。
