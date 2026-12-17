@@ -4,8 +4,9 @@ import { createTranslator, IntlErrorCode } from "next-intl";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import enUS from "../../messages/en-US.json";
+import zhCN from "../../messages/zh-CN.json";
 import { DEFAULT_LOCALE, MULTI_LOCALE, SUPPORTED_LOCALES } from "./config";
-import { loadMessages, mergeMessages, pickMessages } from "./messages";
+import { loadMessages, mergeMessages, pickMessages, withBrand } from "./messages";
 import { GLOBAL_NAMESPACES, ROUTE_NAMESPACES } from "./scopes";
 import { negotiateLocale, parseAcceptLanguage } from "./negotiate";
 import { resolveRequestLocale } from "./request";
@@ -33,7 +34,8 @@ describe("语言配置与协商（与后端 AcceptHeaderLocaleResolver 同规则
     expect(MULTI_LOCALE).toBe(false);
     await expect(resolveRequestLocale()).resolves.toBe("en-US");
     const config = (await import("./request")).default as unknown as () => Promise<{ locale: string; messages: unknown }>;
-    await expect(config()).resolves.toEqual({ locale: "en-US", messages: enUS });
+    // 文案里的 {siteBrand} 换成站点品牌名（设置接口取不到时为构建期站点的缺省，美国站 VS Goods）
+    await expect(config()).resolves.toEqual({ locale: "en-US", messages: withBrand(enUS, "VS Goods") });
   });
 
   it("Cookie 优先；其次 Accept-Language 精确匹配，再其次同语言无地区的条目；都没有用默认", () => {
@@ -219,5 +221,18 @@ describe("日期与数字按语言格式化", () => {
   it("换语言只换格式，不换取值", () => {
     expect(formatDate("2026-11-04T20:00:00Z", "es-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })).toContain("2026");
     expect(formatNumber(1234.5, "de-DE")).toBe("1.234,5");
+  });
+});
+
+describe("站点品牌占位（用户 2026-12-17：品牌按业务身份配置）", () => {
+  it("{siteBrand} 换成品牌名并按 ICU 转义；卡品牌参数 {brand} 不动", () => {
+    const m = withBrand({ a: { t: "{siteBrand} home", card: "{brand} ending in {last4}" }, b: "It can''t be bought on {siteBrand}" }, "Joe's {Shop}");
+    expect(m).toEqual({ a: { t: "Joe''s Shop home", card: "{brand} ending in {last4}" }, b: "It can''t be bought on Joe''s Shop" });
+  });
+
+  it("中英文文案都用占位，不再写死品牌名", () => {
+    const raw = JSON.stringify(enUS) + JSON.stringify(zhCN);
+    expect(raw).not.toMatch(/VS (Mall|Goods)/);
+    expect(JSON.stringify(enUS).split("{siteBrand}").length).toBe(JSON.stringify(zhCN).split("{siteBrand}").length);
   });
 });

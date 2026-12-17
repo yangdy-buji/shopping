@@ -1,8 +1,7 @@
 import { createFormatter } from "next-intl";
 import { vi } from "vitest";
-import messages from "../../messages/en-US.json";
 import { DEFAULT_LOCALE } from "@/i18n/config";
-import { testT } from "./i18n";
+import { messages, testT } from "./i18n";
 
 /**
  * 组件测试不经 NextIntlClientProvider：next-intl 的取文案函数换成同一份 en-US.json 上的 createTranslator，

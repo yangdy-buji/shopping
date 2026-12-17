@@ -27,9 +27,9 @@ describe("站点参数缺省值按构建期语言", () => {
   it("中国站镜像取不到设置时回落中国站口径，不回落美国值", () => {
     expect(defaultSiteParams("zh-CN")).toEqual({
       currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN", returnWindowDays: 7, taxInclusive: true,
-      brandWordmark: "vsshop.cn",
+      brandWordmark: "vsshop.cn", brandName: "VS Mall",
     });
-    expect(defaultSiteParams("en-US")).toMatchObject({ currency: "USD", country: "US", returnWindowDays: 30, taxInclusive: false });
+    expect(defaultSiteParams("en-US")).toMatchObject({ currency: "USD", country: "US", returnWindowDays: 30, taxInclusive: false, brandName: "VS Goods" });
   });
 
   it("美国站镜像（测试环境缺省 en-US）设置接口失败时仍是美国口径", async () => {

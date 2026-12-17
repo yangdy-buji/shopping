@@ -4951,6 +4951,7 @@ export interface components {
             url?: string;
         };
         SiteSettingsResponse: {
+            brandName?: string;
             brandWordmark?: string;
             businessLicenseCreditCode?: string;
             businessLicenseUrl?: string;

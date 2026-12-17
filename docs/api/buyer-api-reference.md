@@ -72,6 +72,7 @@
 
 ```ts
 {
+  brandName?: string
   brandWordmark?: string
   businessLicenseCreditCode?: string
   businessLicenseUrl?: string

@@ -94,7 +94,7 @@ export default async function HomePage() {
   return (
     <ScopedMessages route="home">
     <div className="space-y-14 md:space-y-16">
-      <JsonLd data={websiteJsonLd()} />
+      <JsonLd data={websiteJsonLd(settings.site.brandName)} />
 
       <section aria-labelledby="hero-title" className="relative overflow-hidden rounded-[var(--radius-panel)] bg-line md:flex md:min-h-[560px] md:items-center">
         {/* 首屏 LCP 图：预加载、不懒加载；静态品牌图，不经图片优化（与商品图一致，设计变更 #95） */}

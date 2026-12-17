@@ -87,7 +87,7 @@ describe("公告条与页头（#622、#623）", () => {
   });
 
   it("退货天数取站点设置（C5-2b）；中国站页头不显示配送邮编、字标按配置", () => {
-    const site = { currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN", returnWindowDays: 7, taxInclusive: true, brandWordmark: "vsshop.cn" };
+    const site = { currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN", returnWindowDays: 7, taxInclusive: true, brandWordmark: "vsshop.cn", brandName: "VS Mall" };
     render(<AnnouncementBar freeShipping={null} site={site} />);
     expect(screen.getByTestId("announcement-bar").textContent).toBe("7-day returns · Ships from the US");
     cleanup();

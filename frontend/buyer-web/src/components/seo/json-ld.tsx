@@ -16,13 +16,13 @@ export function JsonLd({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-/** 首页：WebSite + 站内搜索入口。 */
-export function websiteJsonLd() {
+/** 首页：WebSite + 站内搜索入口；name 为站点品牌名（站点设置 brandName）。 */
+export function websiteJsonLd(name: string) {
   const site = siteUrl();
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "VS Goods",
+    name,
     url: site,
     potentialAction: {
       "@type": "SearchAction",

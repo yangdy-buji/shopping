@@ -3,10 +3,10 @@
     "layout": {
       "categories": "分类",
       "account": "我的",
-      "metaTitle": "VS Mall",
-      "metaTitleTemplate": "%s | VS Mall",
-      "metaDescription": "VS Mall 是一家家居与日常穿搭生活馆，退货省心，结算安全。",
-      "homeLabel": "VS Mall 首页",
+      "metaTitle": "{siteBrand}",
+      "metaTitleTemplate": "%s | {siteBrand}",
+      "metaDescription": "{siteBrand} 是一家家居与日常穿搭生活馆，退货省心，结算安全。",
+      "homeLabel": "{siteBrand} 首页",
       "allCategories": "全部分类",
       "categoriesNav": "商品分类",
       "secureCheckout": "安全结算"
@@ -186,10 +186,10 @@
       "privacyRequests": "隐私请求",
       "toAccessDeleteOrCorrect": "如需查阅、删除或更正你的个人信息，或拒绝个人信息的出售与共享，请前往<link>隐私选择</link>。",
       "companyInformation": "公司信息",
-      "vsMallIsOperatedBy": "VS Mall 由 {entityName} 运营。",
+      "vsMallIsOperatedBy": "{siteBrand} 由 {entityName} 运营。",
       "forLegalNoticesAndWritten": "法律通知与书面函件请发邮件至 <contactEmail></contactEmail>，如有需要我们会回复邮寄地址。",
       "metaTitle": "联系我们",
-      "metaDescription": "如何联系 VS Mall 客服。",
+      "metaDescription": "如何联系 {siteBrand} 客服。",
       "legalNoticeSubject": "法律通知",
       "supportHours": "客服在线时间：{hours}。留言随时可以发送。",
       "sendAMessageAnyTime": "你可以随时留言，我们会尽快回复。",
@@ -325,7 +325,7 @@
     },
     "privacy": {
       "metaTitle": "隐私政策",
-      "metaDescription": "VS Mall 如何收集、使用、披露和保护个人信息，以及你享有的选择与权利。"
+      "metaDescription": "{siteBrand} 如何收集、使用、披露和保护个人信息，以及你享有的选择与权利。"
     },
     "returns": {
       "metaTitle": "退货退款政策",
@@ -337,7 +337,7 @@
     },
     "terms": {
       "metaTitle": "用户协议",
-      "metaDescription": "使用 VS Mall 网站及在本站购物时适用的条款。"
+      "metaDescription": "使用 {siteBrand} 网站及在本站购物时适用的条款。"
     },
     "legalPage": {
       "contactCustomerService": "联系客服",
@@ -1122,7 +1122,7 @@
     "productUnavailable": {
       "thisItemIsNoLonger": "本商品已下架",
       "weveRemovedThisListing": "该商品已被移除",
-      "itCantBePurchasedOn": "已无法在 VS Mall 购买。",
+      "itCantBePurchasedOn": "已无法在 {siteBrand} 购买。",
       "continueShopping": "继续逛逛"
     },
     "similarItems": {
@@ -1427,7 +1427,7 @@
       "shippingIsCalculated": "运费在结算时计算。",
       "checkOut": "去结算",
       "thisShop": "本店",
-      "storeName": "VS Mall",
+      "storeName": "{siteBrand}",
       "promotions": "活动",
       "deliveryNote": "配送备注",
       "priceDropped": "已降价",
@@ -1472,9 +1472,9 @@
       "shipTo": "配送至",
       "chooseAnAddress": "选择地址",
       "addANewAddress": "新增地址",
-      "storeName": "VS Mall",
+      "storeName": "{siteBrand}",
       "shippedBySeller": "商家发货",
-      "shippedByVsMall": "VS Mall 发货",
+      "shippedByVsMall": "{siteBrand} 发货",
       "deliveryNote": "配送备注",
       "each": "<moneyText></moneyText>/件",
       "remove": "删除",

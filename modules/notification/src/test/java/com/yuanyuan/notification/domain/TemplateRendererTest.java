@@ -20,4 +20,11 @@ class TemplateRendererTest {
         assertThat(TemplateRenderer.render("Item: {{title}}", Map.of("title", "Cable 3ft \\n Pro")))
                 .isEqualTo("Item: Cable 3ft \\n Pro");
     }
+
+    @Test
+    void brandIsAGlobalVariableDefaultingToTheSiteBrand() {
+        assertThat(TemplateRenderer.render("Welcome to {{brand}}", Map.of())).isEqualTo("Welcome to VS Goods");
+        assertThat(TemplateRenderer.render("Welcome to {{ brand }}", Map.of("brand", "Acme")))
+                .isEqualTo("Welcome to Acme");
+    }
 }
