@@ -2,6 +2,11 @@
 
 依据：用户确认的域名规划（2026-11-02）：基础域名可配置；默认值 2026-11-14 由 `voyageseekllc.com` 改为 `vsmall.cc`（用户决定，平台所有子域随之切换；告警、客服等邮箱地址不变）；DNS 在 Cloudflare；本机用 SwitchHosts + 自签证书验证；预发与线上以后再配正式证书。设计：买家端前端架构 §1（同域转发、admin 独立域名）、总纲“开放平台域名 open.vsmall.cc”、通知与统计“发信域配置 SPF / DKIM / DMARC”。设计变更 iteration-4 #170–#179。
 
+> **2026-12-17 生产基础域名改为 `vsgoods.com`**（用户在 Cloudflare 注册，作为美国站 To C 主域名；对应 handoff A3）：`deploy/env/prod.env`、`prod-b2b.env` 的 `SHOP_BASE_DOMAIN=vsgoods.com`，买家站字标缺省值与页脚版权行随之改为 vsgoods.com（中国站仍由 `site.brand.wordmark` 配置为 vsshop.cn）。dev / staging 与本机验证仍用 `vsmall.cc`（`hooks-dev.vsmall.cc`、`*-staging.vsmall.cc` 等不变），下文示例里的 `vsmall.cc` 在生产一律读作 `vsgoods.com`。
+>
+> 生产主机就绪后按第 5、6 节对 `vsgoods.com` 做一遍：DNS 记录、Full (strict)、Origin CA 证书（`vsgoods.com, *.vsgoods.com`）、Stripe / PayPal / EasyPost live webhook 指向 `https://hooks.vsgoods.com/...`、Google OAuth 回调加 `https://www.vsgoods.com/api/buyer/v1/auth/google/callback`。发信域名用户已配好（2026-12-17）。
+> 旧域名跳转：只给 `vsmall.cc` 与 `www.vsmall.cc` 加 Cloudflare Redirect Rule（301 到 `https://www.vsgoods.com` + 原路径与查询串）；**不要整域跳转**，`hooks-dev`、`*-staging`、`b2b-api-staging` 等 dev / staging 主机名仍在用。
+
 ## 1. 域名表
 
 `{base}` = `SHOP_BASE_DOMAIN`（默认 `vsmall.cc`）。staging 加环境子域：`www.staging.{base}` 等（`SHOP_ENV_SUBDOMAIN=staging`）；dev 保持 localhost 端口方式，域名方式可选（`www.dev.{base}` 等）。
