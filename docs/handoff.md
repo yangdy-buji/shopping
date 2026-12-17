@@ -46,6 +46,13 @@
 
 16. **生产镜像改为 vs 构建、经 SSH 直传到生产主机（2026-12-16）**：做法见 `docs/runbook/prod-images.md`，不建镜像库、不需要 PAT。要你本人做的：开生产主机（和验证机）时，在 Tailscale 后台生成一个**一次性** auth key，由你本人在主机上执行 `sudo tailscale up --auth-key=<key>`（key 不经他人、不写进文件或聊天）；主机不开公网 22，SSH 只在 tailnet 里。原先第 15 条（PR #506，生产主机经 GitHub Packages 取内部 Maven 包、需要 `GHPKG_TOKEN`）不再需要：#506 已于 2026-12-16 按你的决定关闭。
 
+**配置管理（摩天轮）**
+
+17. **生产配置上线后再分步迁到摩天轮（2026-12-17 决定）**：上线前生产不接摩天轮，密钥照旧放主机 `prod.secrets`（美国站 live 密钥按计划放 AWS SSM）；分步计划见 `docs/runbook/mtl-config.md`“生产迁移计划”。要你本人做的：
+    - **随时可做**：登录摩天轮控制台（应用 shopping），登记美国站、中国站生产环境和主机，只当台账，不建交付凭证、不接部署（登录后告诉我，我可以帮着填）；
+    - **冻结后（12-18 起）**：确认 staging 从 `shadow` 切到 `enforce`（runbook“从 shadow 切到 enforce”）；
+    - **上线后**：定摩天轮搬到哪台云主机，以及 `mtl.yangdy.com` 怎么让 AWS、阿里云主机访问（公网 HTTPS 或 Tailscale；杭州跨境走 Tailscale 不稳）；确认后再让生产走 shadow → enforce。
+
 **律师、会计、采购**
 
 10. **律师审阅**：美国站约 30 条（清单 `docs/legal/review-checklist.md`，三节 P0“律师审阅”与“配送政策第 2 版律师审阅”）；中国站政策页（见“中国站政策页、帮助中心与运营主体”第 2 条）。
