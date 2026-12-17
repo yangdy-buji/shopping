@@ -16,7 +16,7 @@
 
 | # | 事项 | 建议 | 影响 |
 | --- | --- | --- | --- |
-| U1 | 主机规格 | **4 vCPU / 16 GB**。`deploy/env/prod.env` 的内存上限按 16 GB 写（容器合计约 13.5 GB），而且镜像在主机上构建，还要另外约 3 GB。8 GB 方案（[preview-deployment.md](../plans/preview-deployment.md)，未采纳的草案）需要重写内存上限，并把镜像改为在别处构建 | 月费差约 50 美元 |
+| U1 | 主机规格 | **4 vCPU / 16 GB**。`deploy/env/prod.env` 的内存上限按 16 GB 写（容器合计约 13.5 GB），而且镜像在主机上构建，还要另外约 3 GB。8 GB 方案（[preview-deployment.md](../plans/preview-deployment.md)，未采纳的草案）需要重写内存上限，并把镜像改为在别处构建。2026-12-17 镜像已改在 vs 构建，在 t4g.large（8 GB + 2 GB swap）验证机上实测：部署后已用约 6.4 GB、可用只剩约 1.3 GB，增量部署时 swap 用到约 1.8 GB（几乎无流量）；web、worker 各约 1.5 GB，OpenSearch 约 0.9 GB，lgtm 约 0.8 GB。结论仍用 16 GB（t4g.xlarge） | 月费差约 50 美元 |
 | U2 | AWS 区域 | **us-east-1**（`infra/README.md` 的建议；价格最低、服务最全）。备选 us-west-2，离业务日时区洛杉矶近，但访客经 Cloudflare 边缘接入，源站在哪个区域对访客延迟影响很小 | SES 区域、备份桶区域随它定 |
 | U3 | 基础域名 | 按 A3：**12-20 前 T-Mobile 申诉没有解决，就用品牌 .com**，vsmall.cc 跳转过去。请尽快买下并告诉我域名 | 第 3 节所有“绑域名”的项。`prod.env` 的 `SHOP_BASE_DOMAIN` 要改一行 |
 | U4 | 生产是否依赖家里的机器 | **零售上线不依赖**：生产主机不调 vs 上的 Octopus、m2 上的 xs。AI 功能（`agent.ai`）上线时保持关闭，以后要开就直连 Claude API。B2B 发信直接走 SES SMTP（预检已经要求 `B2B_MAIL_HOST`），不经 xs。以后要接 Octopus 或 xs，再给生产主机装 Tailscale，ACL 只放行需要的端口 | 生产可用性不受家里断电、断网影响 |

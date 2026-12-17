@@ -10,9 +10,10 @@
 #   NO_BUILD=1 scripts/deploy-prod.sh --sha <40 位 sha>      （回滚：NO_BUILD=1 scripts/deploy-prod.sh --rollback <12 位标签>）
 # 主机每次部署后保留每个镜像最近 3 个标签与最近两次部署的标签（deploy-common.sh cleanup_images），可直接回滚。
 #   SSH_OPTS   额外的 ssh 参数（如 "-p 2222"），按空格拆分（只用于 save 模式与核对）
-#   SHIP_MODE  save（缺省）：docker save | zstd | ssh 'zstd -d | docker load'，每次传镜像的全部层；
-#              pussh：按层增量，用开源 unregistry 的 docker pussh（构建机装 docker-pussh 插件），经 SSH 只传主机缺的层。
-#              待验证机实测 arm64 与传输字节数后再改为缺省（docs/runbook/prod-images.md 第 5 节）
+#   SHIP_MODE  auto（缺省）：构建机装了 docker pussh 就用 pussh，否则退回 save；
+#              pussh：按层增量，用开源 unregistry 的 docker pussh（构建机装 docker-pussh 插件），经 SSH 只传主机缺的层
+#              （2026-12-17 验证机实测：改一行后端代码只缺 1/37 层、约 14 MB，docs/runbook/prod-images.md 第 5 节）；
+#              save：docker save | zstd | ssh 'zstd -d | docker load'，每次传镜像的全部层，作后备。
 # 需要：两端都有 docker（save 模式另要 zstd），SSH 用户在主机上能直接执行 docker（docker 组）。
 # 退出码：0 成功；1 传输或核对失败；2 参数错误；3 本机缺镜像或工具。
 set -euo pipefail
@@ -20,7 +21,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 SHA=""
 TARGET=""
-usage() { sed -n '2,14p' "$0"; exit 2; }
+usage() { sed -n '2,16p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --sha) SHA=${2:-}; shift 2 ;;
@@ -42,12 +43,16 @@ esac
 # shellcheck disable=SC2206
 SSH=(ssh -o BatchMode=yes ${SSH_OPTS:-} "$TARGET")
 
-MODE=${SHIP_MODE:-save}
+MODE=${SHIP_MODE:-auto}
+if [ "$MODE" = auto ]; then
+  if docker pussh --help >/dev/null 2>&1; then MODE=pussh
+  else MODE=save; echo "  本机没有 docker pussh，退回 save（全量传输）" >&2; fi
+fi
 case "$MODE" in
   save) command -v zstd >/dev/null || { echo "本机没有 zstd（apt install zstd / brew install zstd）" >&2; exit 3; } ;;
   pussh) docker pussh --help >/dev/null 2>&1 \
            || { echo "本机没有 docker pussh：按 https://github.com/psviderski/unregistry 安装 docker-pussh 插件" >&2; exit 3; } ;;
-  *) echo "SHIP_MODE 只能是 save 或 pussh" >&2; exit 2 ;;
+  *) echo "SHIP_MODE 只能是 auto、pussh 或 save" >&2; exit 2 ;;
 esac
 # 镜像的身份 = 各层未压缩内容的哈希（diff id），与镜像存储方式无关
 LAYERS_FMT='{{range .RootFS.Layers}}{{.}} {{end}}'

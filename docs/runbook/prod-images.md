@@ -49,7 +49,7 @@ git fetch && git checkout <40 位 sha>
 NO_BUILD=1 scripts/deploy-prod.sh --sha <40 位 sha>
 ```
 
-- `ship-images.sh` 缺省（`SHIP_MODE=save`）一条管道 `docker save … | zstd | ssh 主机 'zstd -d | docker load'`，不落地中间文件，结束时打印压缩后传了多少 MB 和耗时。`SHIP_MODE=pussh` 按层增量（§5）。
+- `ship-images.sh` 缺省 `SHIP_MODE=auto`：构建机装了 `docker pussh` 就按层增量传（§5），否则退回 `save`。`SHIP_MODE=save` 是一条管道 `docker save … | zstd | ssh 主机 'zstd -d | docker load'`，不落地中间文件，结束时打印压缩后传了多少 MB 和耗时，作后备。
 - 主机上已有同一镜像的跳过，传完逐个核对。“同一镜像”按各层内容哈希（`RootFS.Layers`）判断，不比镜像 id：主机开了 containerd 镜像存储时，同一镜像的 id 和构建机上不同。
 - `deploy-prod.sh` 见到 `NO_BUILD=1` 就不构建：本机没有对应标签的镜像时报“本机没有镜像”并退出 1（先 ship）。之后照常迁移、重启、冒烟。
 
@@ -70,7 +70,7 @@ NO_BUILD=1 scripts/deploy-prod.sh --rollback <上一版 12 位标签>     # tail
 **按层传**：`SHIP_MODE=pussh scripts/ship-images.sh --sha <sha> <ssh 目标>` 用开源的 [unregistry](https://github.com/psviderski/unregistry)（`docker pussh`）。它经 SSH 在主机上临时起一个 registry 容器，只推主机缺的层，推完就停，不开放端口。传之前脚本打印“主机缺 x/y 层”。
 - 构建机安装：`brew install psviderski/tap/docker-pussh`，再按 README 链接到 `~/.docker/cli-plugins/`。
 - 主机第一次用时要能从 ghcr.io 拉 unregistry 镜像；建议主机开启 Docker 的 containerd 镜像存储，否则镜像会存两份。
-- 在验证机上实测 arm64 兼容和传输字节数之前，缺省仍是 save；save 模式始终保留作后备。
+- 2026-12-17 验证机实测 arm64 可用后改为缺省（`auto`）；`SHIP_MODE=save` 始终保留作后备。
 
 **没改的层哈希不变（可复现构建）**：
 - 根 pom 设了 `project.build.outputTimestamp`，jar 内条目时间固定，代码没变的模块两次构建字节相同。
@@ -83,6 +83,19 @@ vs 实测（2026-12-16）：首次全量三个镜像压缩后约 502 MB（后端
 注意：
 - 带缓存构建会一直复用 apt 那一层，系统安全更新不会自动进镜像。每月或有重要 CVE 时做一次 `BUILD_NO_CACHE=1` 构建，那一次后端约多传 30 MB（缓存全丢时最多约 190 MB）。
 - vs 的构建缓存会持续增长（两轮实测从 46 GB 涨到 64 GB）。定期执行 `docker builder prune -f --keep-storage 30GB`，保留最近的缓存。
+
+AWS 验证机实测（2026-12-17，t4g.large，vs 经 Tailscale 直连，瓶颈是 vs 上行约 0.8 MB/s）：
+
+| 步骤 | 结果 | 耗时 |
+| --- | --- | --- |
+| 首次全量传输（save） | 479 MB，三个镜像核对一致 | 632 秒 |
+| 首次彩排部署 | 冒烟全过 | 439 秒 |
+| 改一行后端代码，增量构建 | 只有后端 1 层变化 | 224 秒 |
+| 增量传输（pussh） | 主机缺 1/37 层，约 14 MB | 112 秒（含首次拉 unregistry 镜像） |
+| 部署增量版本 | 冒烟 16 项全过 | 388 秒 |
+| 回滚到上一版 | 冒烟 16 项全过，不重传 | 187 秒 |
+
+web 只有一个实例、后端启动约 150 秒，每次发版和回滚买家站会中断两三分钟（未实测中断时长）。内存实测见 `docs/launch/us-prod-resources.md` U1。
 
 以后有多台主机、或改在 GitHub Actions 上构建时，再上镜像库（GHCR）。
 
