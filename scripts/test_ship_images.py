@@ -33,7 +33,7 @@ case "$1" in
     while read -r img id; do echo "$id" > "$store/$(fname "$img")"; echo "$img" >> "$FAKE_ROOT/loaded"; done ;;
   pussh)
     # docker pussh IMG TARGET：直接写进远端镜像库
-    [ "${2:-}" = "--help" ] && exit 0
+    [ "${2:-}" = "--help" ] && { [ "${FAKE_NO_PUSSH:-0}" = 1 ] && exit 1; exit 0; }
     echo "$2" >> "$FAKE_ROOT/pusshed"; mkdir -p "$FAKE_ROOT/remote"; cp "$store/$(fname "$2")" "$FAKE_ROOT/remote/$(fname "$2")" ;;
   *) echo "fake docker: $*" >&2; exit 9 ;;
 esac
@@ -78,7 +78,7 @@ class ShipImagesTest(unittest.TestCase):
 
     def run_ship(self, *args, env_extra=None):
         env = {"PATH": f"{self.bindir}:{os.environ.get('PATH', '/usr/bin:/bin')}", "HOME": str(self.tmp),
-               "FAKE_ROOT": str(self.tmp), **(env_extra or {})}
+               "FAKE_ROOT": str(self.tmp), "SHIP_MODE": "save", **(env_extra or {})}
         return subprocess.run([str(SCRIPT), *args], cwd=ROOT, env=env, capture_output=True, text=True, check=False)
 
     def prod_images(self):
@@ -156,6 +156,22 @@ class ShipImagesTest(unittest.TestCase):
         p = self.run_ship("--sha", self.sha, "h", env_extra={"SHIP_MODE": "pussh"})
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("主机缺 2/3 层", p.stdout)
+
+    def test_auto_mode_prefers_pussh(self):
+        for i, img in enumerate(self.prod_images()):
+            self.put("local", img, f"sha256:{i}")
+        p = self.run_ship("--sha", self.sha, "h", env_extra={"SHIP_MODE": ""})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(sorted((self.tmp / "pusshed").read_text().split()), sorted(self.prod_images()))
+        self.assertFalse((self.tmp / "loads").exists())
+
+    def test_auto_mode_falls_back_to_save_without_pussh(self):
+        for i, img in enumerate(self.prod_images()):
+            self.put("local", img, f"sha256:{i}")
+        p = self.run_ship("--sha", self.sha, "h", env_extra={"SHIP_MODE": "", "FAKE_NO_PUSSH": "1"})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(sorted(self.loaded()), sorted(self.prod_images()))
+        self.assertIn("退回 save", p.stderr)
 
     def test_unknown_ship_mode(self):
         self.put("local", self.prod_images()[0], "sha256:0")
