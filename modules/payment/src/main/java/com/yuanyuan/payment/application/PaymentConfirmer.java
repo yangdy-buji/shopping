@@ -94,7 +94,7 @@ class PaymentConfirmer {
         } catch (BizException e) {
             return onConfirmError(order, t, tokenHash, e);
         }
-        return applyConfirmResult(order, t, res);
+        return applyConfirmResult(order, t, tokenHash, res);
     }
 
     /** 校验截止时间（含宽限）、风控票据，PayPal 尝试的确认令牌须等于已绑定的渠道订单号。 */
@@ -141,17 +141,25 @@ class PaymentConfirmer {
         throw PaymentAttempts.channelError(e);
     }
 
-    /** 按渠道确认结果推进尝试并返回当前状态；需要买家动作（3DS）时带上前端动作。 */
-    private PaymentConfirmView applyConfirmResult(PayOrderRow order, PayTransactionRow t, ChannelPaymentResult res) {
+    /**
+     * 按渠道确认结果推进尝试并返回当前状态；需要买家动作（3DS）时带上前端动作。
+     * 换卡重付复用同一条尝试，上一张卡的失败事件可能在本次提交途中才到、先把尝试置为 FAILED：以本次的同步结果为准（变更 iteration-5 #1021）。
+     */
+    private PaymentConfirmView applyConfirmResult(
+            PayOrderRow order, PayTransactionRow t, String tokenHash, ChannelPaymentResult res) {
         attempts.recordConnection(t.txnNo, res.connectionId());
         switch (res.status()) {
             case SUCCEEDED -> attempts.refresh(txns.findByTxnNo(t.txnNo));
-            case FAILED, REQUIRES_PAYMENT_METHOD ->
-                results.fail(t.txnNo, PaymentMappings.toFailReason(res.failReason()), res.channelFailCode());
-            case CANCELED -> results.cancel(t.txnNo);
-            case REQUIRES_ACTION, PROCESSING -> {
-                // 3DS 进行中或异步到账：保持 PROCESSING，结果以 webhook 为准
+            case FAILED, REQUIRES_PAYMENT_METHOD -> {
+                FailReason reason = PaymentMappings.toFailReason(res.failReason());
+                if (results.fail(t.txnNo, reason, res.channelFailCode()) == PaymentResultProcessor.Outcome.IGNORED) {
+                    s.tx(st ->
+                            txns.replaceFailure(t.txnNo, tokenHash, reason.name(), res.channelFailCode(), s.nowUtc()));
+                }
             }
+            case CANCELED -> results.cancel(t.txnNo);
+            // 3DS 进行中或异步到账：保持 PROCESSING，结果以 webhook 为准
+            case REQUIRES_ACTION, PROCESSING -> s.tx(st -> txns.resumeProcessing(t.txnNo, tokenHash, s.nowUtc()));
         }
         PaymentConfirmView v = view(order, txns.findByTxnNo(t.txnNo));
         if (res.status() == com.yuanyuan.channel.payment.api.ChannelStatus.REQUIRES_ACTION
