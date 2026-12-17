@@ -1,0 +1,49 @@
+# 美国站正式机：建机与初始化（2026-12-17）
+
+用户 2026-12-17 决定：正式机由 jack 本人登录 AWS 控制台，用仓库里的 CloudFormation 模板建，不另开正式机程序账号。规格按 2026-12-17 验证机实测定为 t4g.xlarge（16 GB，`docs/launch/us-prod-resources.md` U1）；To C 域名 vsgoods.com。
+
+模板：`deploy/aws/us-prod-host.json`（副本在项目文件 `aws/us-prod-host.json`）。
+
+| 资源 | 说明 |
+| --- | --- |
+| EC2 | 按需 t4g.xlarge、Ubuntu 24.04 arm64、IMDSv2、开终止保护，关机行为是“停止” |
+| 根卷 | gp3 100 GB 加密，**删栈不删卷**（DeleteOnTermination=false），数据卷要手动删 |
+| 弹性 IP | DNS 指向它 |
+| 安全组 | 只放 Cloudflare 网段 80/443 与 Tailscale UDP 41641，不开 22 |
+| IAM 角色 | `shop-prod-ec2`，只有 SSM（Session Manager）；备份桶写权限以后再加 |
+
+月费约 98（主机）+ 8（盘）+ 3.6（IP）≈ 110 美元，先由 AWS Activate credits 抵扣。
+
+## 1. jack：建栈（约 10 分钟）
+
+1. 用 root 登录 AWS 控制台，区域选 **us-east-1（N. Virginia）**。
+2. CloudFormation → 创建堆栈 → “使用新资源（标准）” → 上传模板文件，选 `us-prod-host.json`。
+3. 堆栈名填 **`shop-prod-us`**。参数全部保持默认（InstanceType t4g.xlarge、VolumeSize 100、SshPublicKey 是 vs 的公钥）。
+4. 下一步到最后，勾选“我确认 AWS CloudFormation 可能创建 IAM 资源（具有自定义名称）”，提交。
+5. 等状态变为 `CREATE_COMPLETE`（约 3–5 分钟），在“输出”页记下 `InstanceId` 和 `ElasticIp`，发给 Claude（不是机密）。
+
+## 2. jack：接入 Tailscale（约 3 分钟）
+
+1. 建栈后等约 5 分钟（userdata 装 Docker、Tailscale）。
+2. Tailscale 后台 → Settings → Keys → Generate auth key：**不勾 Reusable、不勾 Ephemeral**（正式机要常驻），Tags 选 `tag:aws`（没有就不选）。
+3. EC2 → 实例 → 选 `shop-prod` → 连接 → Session Manager → 连接，在网页终端里执行（key 只在这里粘贴，不经他人、不写进文件或聊天）：
+   ```
+   sudo tailscale up --auth-key=<刚生成的 key> --hostname=shop-prod
+   ```
+   网页终端粘贴后要单独按一次回车。看到没有报错即可，回复 Claude“已接入”。
+4. 可选：Tailscale 后台给 shop-prod 关掉 Key expiry，免得 180 天后掉线。
+
+## 3. Claude：主机初始化与彩排（jack 接入后）
+
+- 经 tailnet 从 vs 连 `shop@shop-prod`，核对 `/var/log/shop-userdata.log` 末行 `HOSTPREP-OK`。
+- 按 `docs/runbook/prod-docker.md` 克隆仓库、备份 cron；按 `docs/runbook/prod-images.md` 从 vs 传镜像（缺省 pussh）；按 `docs/runbook/prod-rehearsal.md` 用测试密钥彩排部署。
+
+## 4. jack：彩排前还要的（handoff 第 14、19 条）
+
+- Cloudflare：vsgoods.com 的 DNS 记录（`@`、`www`、`admin`、`hooks` 等）指向 `ElasticIp`，橙云；生成 Origin CA 证书（`vsgoods.com` 与 `*.vsgoods.com`）；用 Access 挡住公网，只放你和测试人员（`hooks` 子域要绕开 Access，否则回调进不来）。清单由 Claude 列，你确认后改。
+- Stripe / EasyPost 测试模式 webhook 指向 `https://hooks.vsgoods.com/...`，密钥写进主机 `prod.secrets`。
+
+## 5. 停用与删除
+
+- 暂时不用：EC2 → 停止实例（只收盘和 IP 的钱，约 12 美元/月）。
+- 彻底删除：先在实例上关掉终止保护，再删栈 `shop-prod-us`，最后到 EC2 → 卷 手动删除留下的根卷（**数据随之消失，先确认已备份**）。
