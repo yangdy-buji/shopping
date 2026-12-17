@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
 /** 零元单取消 / 退货后的副标题（变更 iteration-5 #783）：没有退回的钱，不显示 “Refunded”；付了钱的订单照旧。 */
@@ -38,6 +39,15 @@ class ZeroPayOrderTextTest {
         TradeOrderRow unpaid = new TradeOrderRow();
         unpaid.status = "WAIT_PAY";
         assertThat(OrderViews.subText(unpaid, null, true)).contains("付款期限");
+    }
+
+    @Test
+    void promisedDateReadsLikeTheEmails() {
+        TradeOrderRow o = new TradeOrderRow();
+        o.status = "WAIT_SHIP";
+        o.promisedDeliveryTo = LocalDate.of(2026, 12, 30);
+        assertThat(OrderViews.subText(o, parent("25.30"), false)).isEqualTo("Arrives by Dec 30, 2026");
+        assertThat(OrderViews.subText(o, parent("25.30"), true)).isEqualTo("预计 2026-12-30 前送达");
     }
 
     private static TradeOrderRow closed(String refundStatus) {
