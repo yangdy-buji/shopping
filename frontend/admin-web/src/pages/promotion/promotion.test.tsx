@@ -110,6 +110,26 @@ describe("满减与包邮", () => {
     expect((body.tiers as unknown[]).length).toBe(2);
   });
 
+  it("中国站：活动与券模板表单的金额标签都用 ¥，没有 $（cn-trial 复测）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"], siteCountry: "CN" } },
+      { path: "/api/admin/v1/promotion/promotions", body: promotions },
+      { path: "/api/admin/v1/promotion/templates", body: templates },
+    );
+    renderPage(<PromotionsPage />);
+    const row = (await screen.findByText("Ship free")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: /编\s*辑/ }));
+    const promotion = await lastDialog();
+    expect(await within(promotion).findByText("包邮门槛（¥，按优惠后的商品金额）")).toBeTruthy();
+    expect(promotion.textContent).not.toContain("$");
+    fireEvent.click(within(promotion).getByRole("button", { name: /取\s*消|Cancel/ }));
+
+    fireEvent.click(screen.getByRole("tab", { name: "券模板与发券" }));
+    fireEvent.click(await screen.findByRole("button", { name: "新建券模板" }));
+    expect(await screen.findByText("门槛（¥，空为无门槛）")).toBeTruthy();
+    expect((await lastDialog()).textContent).not.toContain("$");
+  });
+
   it("编辑草稿包邮活动，保存失败提示", async () => {
     serve(
       { method: "PUT", path: "/api/admin/v1/promotion/promotions/6", status: 400, body: { code: "PROMO_BUDGET_REQUIRED", message: "A budget is required for platform-funded offers." } },

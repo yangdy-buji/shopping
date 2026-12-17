@@ -275,7 +275,7 @@ function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; 
               <Input aria-label={tr("面额")} />
             </Form.Item>
           )}
-          <Form.Item name="threshold" label={tr("门槛（$，空为无门槛）")}>
+          <Form.Item name="threshold" label={tr("门槛（{{sym}}，空为无门槛）", { sym })}>
             <Input aria-label={tr("门槛")} />
           </Form.Item>
         </Space>

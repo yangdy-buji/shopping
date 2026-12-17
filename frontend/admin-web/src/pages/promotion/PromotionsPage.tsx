@@ -244,7 +244,7 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
             )}
           </Form.List>
         ) : (
-          <Form.Item name="freeShippingThreshold" label={tr("包邮门槛（$，按优惠后的商品金额）")} rules={[{ required: true, message: tr("请输入门槛") }]}>
+          <Form.Item name="freeShippingThreshold" label={tr("包邮门槛（{{sym}}，按优惠后的商品金额）", { sym })} rules={[{ required: true, message: tr("请输入门槛") }]}>
             <Input aria-label={tr("包邮门槛")} placeholder="35.00" />
           </Form.Item>
         )}
