@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { accountApi, type AddressResponse } from "@/lib/account";
+import { formatBusinessDate } from "@/lib/format";
 import { SITE_CURRENCY, tradeApi, type AddressChangePreview } from "@/lib/trade";
 import { MoneyText } from "./parts";
 import { useTranslations, useLocale } from "next-intl";
@@ -164,7 +165,7 @@ export function AddressChangePanel({
           ) : (
             <p>{t("yourOrderTotalWontChange")}</p>
           )}
-          {preview.newLatestDelivery && <p>{t("arrivesBy", { newLatestDelivery: preview.newLatestDelivery })}</p>}
+          {preview.newLatestDelivery && <p>{t("arrivesBy", { newLatestDelivery: formatBusinessDate(preview.newLatestDelivery, locale, { month: "short", day: "numeric", year: "numeric" }) })}</p>}
           <p className="text-ink-muted">
             {preview.remainingChanges === 1
               ? t("youCanChangeTheAddress")

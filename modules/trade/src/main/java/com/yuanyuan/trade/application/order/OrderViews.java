@@ -33,8 +33,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
@@ -42,6 +44,9 @@ import tools.jackson.core.type.TypeReference;
 /** 订单视图组装（买家、卖家与运营共用）；可执行操作由 {@link OrderActionCalculator}（OrderActionPolicy）计算，接口层原样透传。 */
 @Component
 public class OrderViews {
+
+    /** 英文副标题里的日期：与站内邮件同一写法（变更 iteration-5 #1020）。 */
+    private static final DateTimeFormatter EN_DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
 
     private final OrderLines orders;
     private final OrderActionCalculator actions;
@@ -314,7 +319,7 @@ public class OrderViews {
             return zh ? "取消处理中" : "Cancellation requested";
         }
         if (OrderStatus.WAIT_SHIP.name().equals(o.status) && o.promisedDeliveryTo != null) {
-            return zh ? "预计 " + o.promisedDeliveryTo + " 前送达" : "Arrives by " + o.promisedDeliveryTo;
+            return zh ? "预计 " + o.promisedDeliveryTo + " 前送达" : "Arrives by " + EN_DATE.format(o.promisedDeliveryTo);
         }
         return null;
     }

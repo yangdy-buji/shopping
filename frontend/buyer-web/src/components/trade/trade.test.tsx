@@ -845,7 +845,7 @@ describe("Orders", () => {
     expect((screen.getByRole("button", { name: "Use this address" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText(/9 Elm St/));
     expect(await screen.findByTestId("address-preview")).toBeTruthy();
-    expect(screen.getByText("Arrives by 2026-12-09")).toBeTruthy();
+    expect(screen.getByText("Arrives by Dec 9, 2026")).toBeTruthy();
     expect(screen.getByText("You can change the address 2 times for this order.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Use this address" }));
     expect(await screen.findByText(/refunding \$9.78/)).toBeTruthy();
