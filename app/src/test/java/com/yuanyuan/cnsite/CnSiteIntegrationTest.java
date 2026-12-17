@@ -1792,6 +1792,46 @@ class CnSiteIntegrationTest {
         assertThat(tibet.deliverable()).isFalse();
         assertThat(tibet.undeliverableCode())
                 .isEqualTo(com.yuanyuan.fulfillment.api.FulfillmentApi.UndeliverableReason.REGION_RESTRICTED);
+        // 整公斤商品不多收一档续重（cn-#74）：后台录 1 公斤 → 35.27 oz，商品 1 公斤 → 2.205 lb（35.28 oz），按克比较
+        long perKilogram = sellerFulfillment.saveFreightTemplate(
+                new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FreightTemplateDto(
+                        null,
+                        seller,
+                        "按公斤",
+                        "BY_WEIGHT",
+                        false,
+                        List.of(new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FreightRuleDto(
+                                "STANDARD",
+                                "ALL",
+                                null,
+                                false,
+                                new java.math.BigDecimal("35.27"),
+                                money.apply("8.00"),
+                                new java.math.BigDecimal("35.27"),
+                                money.apply("3.00"),
+                                1)),
+                        null,
+                        null,
+                        1L));
+        java.util.function.IntFunction<com.yuanyuan.common.Money> kilograms = quantity -> fulfillment
+                .calculateFreight(List.of(new com.yuanyuan.fulfillment.api.FulfillmentApi.FreightQuery(
+                        "kg",
+                        seller,
+                        com.yuanyuan.common.model.DeliveryBy.PLATFORM,
+                        "浙江省",
+                        null,
+                        "STANDARD",
+                        List.of(new com.yuanyuan.fulfillment.api.FulfillmentApi.FreightLine(
+                                offer,
+                                com.yuanyuan.common.Quantity.of(quantity),
+                                null,
+                                new java.math.BigDecimal("2.205"),
+                                perKilogram)),
+                        "330106")))
+                .getFirst()
+                .freight();
+        assertThat(kilograms.apply(1)).isEqualTo(money.apply("8.00"));
+        assertThat(kilograms.apply(5)).isEqualTo(money.apply("20.00"));
         // 区划代码写错位数：PROVINCE 规则拒绝保存
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> sellerFulfillment.saveFreightTemplate(
                         new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FreightTemplateDto(
