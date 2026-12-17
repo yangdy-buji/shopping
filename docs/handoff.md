@@ -33,6 +33,12 @@
 **安全**
 
 13. **GitHub 经典 PAT**：用完后建议吊销（它 2027-01-11 到期）。
+14. **云资源程序账号（2026-12-17 建，给 Claude 用 CLI 建删验证机）**：完整做法与命令见 `docs/runbook/cloud-program-accounts.md`。
+   - AWS：IAM 用户 `shop-verify-bot`（栈 `shop-iam-bootstrap` 创建，模板在项目文件 `aws/shop-iam-bootstrap.pretty.json`），只能在 us-east-1 操作名为 `shop-verify-*` 的栈、带 `purpose=verification-temporary` 标签的小型 Graviton Spot 实例和 SSM，读 `/shop/verify/*`；验证机栈名必须以 `shop-verify-` 开头。预算 `shop-monthly` 每月 100 美元，告警发 aws@vsmall.cc。
+   - 阿里云（gongfantech）：RAM 用户 `shop-verify-bot` + 策略 `shop-verify-bot-ecs-hangzhou`（只限杭州 ECS 建/释放/启停/查询、安全组、密钥对、云助手，VPC 只读）。预算 `shop-monthly` 每月 ¥500，实际超 80%、预测超 100% 发邮件+短信。策略无法禁止包年包月下单，靠预算告警兜底。
+   - 2026-12-17 演练：AWS 用 shop-verify-bot 建栈 `shop-verify-drill`（t4g.small Spot）→ SSM 远程命令 → 删栈，全程通过、无残留。阿里云策略补了 v2（ECS 动作也要对杭州 VPC 资源授权，否则建安全组被拒）；建安全组、删安全组、云助手远程命令（在 cn-trial 上跑 uptime）都通过，按量开机首次因余额不足被拒。
+   - 同日你充值后补跑阿里云：建安全组 → 按量 Spot 开 ecs.e-c1m1.large → 云助手命令 → 强制释放 → 删安全组，全程通过、无残留（实例刚启动的约 1 分钟内释放会报 Initializing，需重试）。按量开机要求账户余额 ≥ ¥100。
+   - 你要做的：两把 AccessKey 都在 Roo **出海（voyageseek）空间**凭证库（`AWS shop-verify-bot AccessKey`、`阿里云 shop-verify-bot AccessKey`），由你本人生成，不出现在聊天里；建议每年轮换一次；怀疑泄露时在 IAM / RAM 控制台把对应 AccessKey 设为停用并删除，再生成新的存回凭证库。改预箖金额在 AWS Budgets / 阿里云费用与成本 → 预算管理。
 
 **外部账号与凭证（美国站与通用）**
 
