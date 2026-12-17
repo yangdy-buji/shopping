@@ -130,13 +130,13 @@ class AftersaleEligibility {
             EligibilityQuery q, ItemForAftersale it, LineFacts line, List<AftersaleType> types) {
         String notAllowed = null;
         if (it.itemType() != ItemType.GOODS) {
-            notAllowed = "This item is returned together with the item it came with.";
+            notAllowed = NotAllowed.WITH_MAIN_ITEM.text(SiteContext.chinaSite());
         } else if (!line.remainingQty().isPositive()) {
-            notAllowed = "This item has already been refunded.";
+            notAllowed = NotAllowed.ALREADY_REFUNDED.text(SiteContext.chinaSite());
         } else if (store.lines.itemLockOwner(q.itemId()) != null) {
-            notAllowed = "There is already an open request for this item.";
+            notAllowed = NotAllowed.OPEN_REQUEST.text(SiteContext.chinaSite());
         } else if (types.isEmpty()) {
-            notAllowed = "The return window for this item has closed.";
+            notAllowed = NotAllowed.WINDOW_CLOSED.text(SiteContext.chinaSite());
         }
         return notAllowed;
     }
@@ -245,15 +245,15 @@ class AftersaleEligibility {
         List<AftersaleType> types = new ArrayList<>();
         String notAllowed = null;
         if (!line.remainingQty().isPositive()) {
-            notAllowed = "This item has already been refunded.";
+            notAllowed = NotAllowed.ALREADY_REFUNDED.text(SiteContext.chinaSite());
         } else if (store.lines.itemLockOwner(it.itemId()) != null) {
-            notAllowed = "There is already an open request for this item.";
+            notAllowed = NotAllowed.OPEN_REQUEST.text(SiteContext.chinaSite());
         } else if (st != null && st.cancellable()) {
             types.add(AftersaleType.REFUND_ONLY_UNSHIPPED);
         } else if (st == com.yuanyuan.fulfillment.api.WorkOrderStatus.COMPLETED) {
             types.add(AftersaleType.REFUND_ONLY_SHIPPED);
         } else {
-            notAllowed = "This service can't be changed right now.";
+            notAllowed = NotAllowed.SERVICE_LOCKED.text(SiteContext.chinaSite());
         }
         EnumSet<AftersaleType> set = types.isEmpty() ? EnumSet.noneOf(AftersaleType.class) : EnumSet.copyOf(types);
         List<ReasonOption> options = reasons.selectable(set, ItemType.SERVICE.name()).stream()
@@ -282,13 +282,13 @@ class AftersaleEligibility {
                 virtual.quote(order.orderNo(), it.itemId(), FulfillmentApi.RefundAsk.allRemaining());
         String notAllowed = null;
         if (it.itemType() != ItemType.GOODS) {
-            notAllowed = "This item is refunded together with the item it came with.";
+            notAllowed = NotAllowed.REFUND_WITH_MAIN_ITEM.text(SiteContext.chinaSite());
         } else if (store.lines.itemLockOwner(it.itemId()) != null) {
-            notAllowed = "There is already an open request for this item.";
+            notAllowed = NotAllowed.OPEN_REQUEST.text(SiteContext.chinaSite());
         } else if (quote.block() == FulfillmentApi.RefundBlock.NOT_ISSUED) {
-            notAllowed = "This item hasn't been delivered yet. Cancel the order instead.";
+            notAllowed = NotAllowed.NOT_ISSUED.text(SiteContext.chinaSite());
         } else if (quote.amount() == null || !quote.amount().isPositive()) {
-            notAllowed = "There is nothing left to refund on this item.";
+            notAllowed = NotAllowed.NOTHING_LEFT.text(SiteContext.chinaSite());
         }
         boolean viewedOrNonRefundable = quote.block() == FulfillmentApi.RefundBlock.CREDENTIAL_VIEWED
                 || quote.block() == FulfillmentApi.RefundBlock.NON_REFUNDABLE;

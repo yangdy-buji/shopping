@@ -31,6 +31,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.pricing.core.ItemType;
 import java.time.Instant;
@@ -287,7 +288,10 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                 null,
                 true);
         return flow.closer.openCase(
-                a, "AFTERSALE_ESCALATION", cmd.reason() == null ? "Customer escalation" : cmd.reason(), Priority.P3);
+                a,
+                "AFTERSALE_ESCALATION",
+                cmd.reason() == null ? (SiteContext.chinaSite() ? "买家申请平台介入" : "Customer escalation") : cmd.reason(),
+                Priority.P3);
     }
 
     @Override

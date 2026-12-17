@@ -40,7 +40,7 @@ describe("营销工具函数", () => {
     expect(describePromotion(promotions.items[0])).toBe("满 $100.00 减 $10.00");
     expect(describePromotion(promotions.items[1])).toBe("满 $35.00 包邮");
     expect(describeTemplate(templates.items[0])).toBe("满 $50.00 减 $5.00");
-    expect(describeTemplate(templates.items[1])).toBe("无门槛 10% off（封顶 $20.00）");
+    expect(describeTemplate(templates.items[1])).toBe("无门槛 减 10%（封顶 $20.00）");
     expect(describeTemplate({ type: "SHIPPING_OFF", threshold: m("0.00") })).toBe("无门槛 免运费");
     expect(describeTemplate({ type: "SHIPPING_OFF", faceValue: m("8.00") })).toBe("无门槛 运费减 $8.00");
     expect(money(undefined)).toBe("—");

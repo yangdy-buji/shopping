@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.CustomerReviewApi;
 import com.yuanyuan.product.api.CustomerReviewError;
 import com.yuanyuan.product.domain.review.ReviewAutoModerator;
@@ -489,7 +490,7 @@ class CustomerReviewService implements CustomerReviewApi {
         return new ReviewView(
                 r.id(),
                 r.productId(),
-                r.authorName() == null || r.authorName().isBlank() ? ReviewRules.DEFAULT_NAME : r.authorName(),
+                ReviewRules.displayName(r.authorName(), SiteContext.chinaSite()),
                 true,
                 r.incentivized() == 1,
                 AuthorRelation.valueOf(r.authorRelation()),

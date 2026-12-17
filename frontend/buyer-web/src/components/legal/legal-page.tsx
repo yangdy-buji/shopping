@@ -14,8 +14,8 @@ export function LegalPage({
   children,
 }: {
   title: string;
-  /** 单页另发新版时的生效日（如配送政策第 2 版）；缺省为全部政策页共用的日期。 */
-  lastUpdated?: string;
+  /** 单页另发新版时的生效日（如配送政策第 2 版）；缺省为全部政策页共用的日期；null 不显示（中国站联系我们页）。 */
+  lastUpdated?: string | null;
   intro?: ReactNode;
   children: ReactNode;
 }) {
@@ -28,7 +28,7 @@ export function LegalPage({
 }
 
 /** 页面外壳（标题与 Last updated）：静态页与 CMS 版本共用，保证 HTML 结构相同（变更 iteration-5 #520）。 */
-export function LegalShell({ title, lastUpdated, children }: { title: string; lastUpdated: string; children: ReactNode }) {
+export function LegalShell({ title, lastUpdated, children }: { title: string; lastUpdated: string | null; children: ReactNode }) {
   const t = useTranslations("legal.legalPage");
   return (
     <article className="mx-auto max-w-3xl space-y-6 leading-relaxed" aria-labelledby="legal-title">
@@ -36,7 +36,7 @@ export function LegalShell({ title, lastUpdated, children }: { title: string; la
         <h1 id="legal-title" className="text-2xl font-semibold">
           {title}
         </h1>
-        <p className="text-sm text-ink-muted">{t("lastUpdated", { LEGAL_LAST_UPDATED: lastUpdated })}</p>
+        {lastUpdated && <p className="text-sm text-ink-muted">{t("lastUpdated", { LEGAL_LAST_UPDATED: lastUpdated })}</p>}
       </header>
       {children}
     </article>

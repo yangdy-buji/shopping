@@ -469,14 +469,14 @@
     },
     "closeAccount": {
       "yourAccountIsBeingClosed": "账号正在注销",
-      "weReceivedYourRequestAnd": "我们已收到你的请求（{closedNo}），并已为你退出登录。个人信息删除完成后，我们会发邮件通知你。",
+      "weReceivedYourRequestAnd": "我们已收到你的请求（{closedNo}），并已为你退出登录。个人信息会在处理完成后删除或去标识化。",
       "backToTheHomePage": "返回首页",
       "closeYourAccount": "注销账号",
       "closingYourAccountPermanentlyDeletes": "注销账号会永久删除或去标识化你的个人信息，包括：",
-      "yourSignInEmailName": "登录邮箱、姓名和已保存的收货地址；",
+      "yourSignInEmailName": "登录手机号、微信绑定、姓名和已保存的收货地址；",
       "yourMessagesAndTheText": "你的消息和客服工单的文字内容；",
       "yourCouponsAndPreferences": "你的优惠券和偏好设置。",
-      "weKeepOrderPaymentAnd": "我们会按法律要求保留订单、付款和税务记录，但不含你的联系方式。注销后无法恢复。之后你仍可以用同一邮箱注册新账号。",
+      "weKeepOrderPaymentAnd": "我们会按法律要求保留订单、付款和税务记录，但不含你的联系方式。注销后无法恢复。之后你仍可以用同一手机号注册新账号。",
       "youCantCloseYourAccount": "暂时无法注销账号：",
       "seeYourOrders": "查看<link>我的订单</link>。",
       "forYourSecurityYoullNeed": "为了账号安全，注销前需要<link>重新登录</link>。",
@@ -754,10 +754,10 @@
     "productAssetButtons": {
       "savedToFavorites": "已收藏",
       "saveToFavorites": "收藏",
-      "wellEmailYouWhenThis": "商品到货后我们会发邮件通知你。",
+      "wellEmailYouWhenThis": "商品到货后我们会在消息中心通知你。",
       "cancelAlert": "取消提醒",
-      "emailMeWhenItsBack": "到货邮件提醒",
-      "wellSendOneEmailIf": "商品在 90 天内到货时，我们会发一封邮件通知你。提醒不会为你预留商品。"
+      "emailMeWhenItsBack": "到货提醒我",
+      "wellSendOneEmailIf": "商品在 90 天内到货时，我们会在消息中心通知你。提醒不会为你预留商品。"
     },
     "recentViews": {
       "recentlyViewed": "最近浏览"
@@ -773,16 +773,16 @@
       "pageOf": "第 {page} / {totalPages} 页",
       "next": "下一页",
       "backInStockAlerts": "到货提醒",
-      "onAnOutOfStock": "在缺货商品页选择“到货邮件提醒”，到货时会收到一封邮件。",
+      "onAnOutOfStock": "在缺货商品页选择“到货提醒我”，到货时会收到站内消息。",
       "cancelAlert": "取消提醒",
       "recentlyViewed": "最近浏览",
       "clearHistory": "清空记录",
       "itemsYouViewShowUp": "你浏览过的商品会在这里保留 90 天。",
       "weDontKeepThisHistory": "如果你在 Cookie 设置中关闭了分析类 Cookie，我们不会保留浏览记录。",
       "alertStatus": {
-        "WAITING": "到货后会发邮件通知你",
-        "NOTIFIED": "已发邮件通知到货",
-        "CANCELLED": "提醒已取消：你已退订到货提醒邮件"
+        "WAITING": "到货后会在消息中心通知你",
+        "NOTIFIED": "已通知到货",
+        "CANCELLED": "提醒已取消：你已退订到货提醒"
       }
     }
   },
@@ -806,12 +806,15 @@
       "search": "搜索",
       "searchSuggestions": "搜索建议",
       "recent": "最近搜索",
+      "inCategory": "在“{category}”中",
       "popular": "热门搜索",
       "clearRecentSearches": "清空最近搜索"
     },
     "searchResults": {
       "searchIsRunningInA": "搜索服务暂时受限，结果可能不完整，部分筛选不可用。",
       "filters": "筛选",
+      "brand": "品牌",
+      "highlights": "商品特点",
       "categories": "分类",
       "category": "分类",
       "sortBy": "排序",
@@ -884,6 +887,7 @@
       "offBecauseYourBrowserSent": "已关闭，因为你的浏览器发送了全球隐私控制（GPC）信号。",
       "usedToMeasureAndPersonalize": "用于衡量广告效果和个性化广告。关闭后，即表示你拒绝我们通过 Cookie 出售和共享你的个人信息。",
       "learnMoreInOurPrivacy": "详见<link>隐私政策</link>，或前往<link2>隐私选择</link2>。",
+      "learnMoreInOurPrivacyCn": "详见<link>隐私政策</link>。",
       "cancel": "取消",
       "saveChoices": "保存设置",
       "cookieSettings": "Cookie 设置"
@@ -892,7 +896,7 @@
   "cs": {
     "cases": {
       "contactCustomerService": "联系客服",
-      "weUsuallyReplyWithin24": "我们通常在 24 小时内回复，回复后会发邮件通知你。",
+      "weUsuallyReplyWithin24": "我们通常在 24 小时内回复，回复后会在消息中心通知你。",
       "order": "订单：{orderNo}",
       "whatDoYouNeedHelp": "需要什么帮助？",
       "subject": "主题",
@@ -1099,7 +1103,7 @@
         "CANCER": "加州政府已知该物质会致癌"
       },
       "shippingAndReturns": "配送与退货",
-      "shippingCostAtCheckout": "国内仓发货。运费和送达日期会在付款前的结算页显示。",
+      "shippingCostAtCheckout": "国内仓发货，运费在付款前的结算页显示。",
       "returnsWithin": "签收后 {days} 天内支持无理由退货。",
       "notReturnableNote": "本商品不支持七天无理由退货。",
       "shippingHelp": "配送与退货帮助",
@@ -1181,7 +1185,7 @@
   "recall": {
     "recallViews": {
       "productSafetyRecalls": "产品安全召回",
-      "ifYouBoughtARecalled": "如果你在本站买过召回商品，我们会发邮件通知你，你可以在召回页申请补救措施。召回商品无需退回。<link>查看受影响的商品</link>",
+      "ifYouBoughtARecalled": "如果你在本站买过召回商品，可以在召回页申请补救措施。召回商品无需退回。<link>查看受影响的商品</link>",
       "thereAreNoProductRecalls": "目前没有产品召回。",
       "recalls": "召回",
       "announcedRemedy": "发布于 {openedAt} · 补救措施：{value}",
@@ -1197,8 +1201,8 @@
       "yourItems": "你的商品",
       "signInToSeeWhether": "<link>登录</link>后可查看你的订单是否包含召回商品，并申请补救措施。",
       "noneOfYourOrdersInclude": "你的订单中不包含",
-      "thisRecalledItem": "这件召回商品",
-      "aRecalledItem": "召回商品",
+      "thisRecalledItem": "这件召回商品。",
+      "aRecalledItem": "召回商品。",
       "yourRecalledItems": "你的召回商品",
       "order": "订单 <link></link>",
       "requestRemedy": "申请补救",
@@ -1492,7 +1496,8 @@
       "shopQualifyingItems": "查看适用商品",
       "addItems": "去凑单",
       "notReturnable": "不支持七天无理由退货",
-      "payAmount": "付款 {amount}"
+      "payAmount": "付款 {amount}",
+      "loadingPaymentOptions": "正在加载支付方式…"
     },
     "couponSection": {
       "coupons": "优惠券",
@@ -1829,7 +1834,7 @@
       "storeFallback": "门店",
       "reversed": "（已撤销）",
       "refundUnusedUses": "退未使用次数",
-      "forYourSecurityWellEmail": "为了账号安全，查看卡密前我们会向你的邮箱发送验证码。",
+      "forYourSecurityWellEmail": "为了账号安全，查看卡密前我们会向你的手机发送验证码。",
       "sendVerificationCode": "发送验证码",
       "weSentA6Digit": "验证码已发送至 {masked}。",
       "verificationCode": "验证码",

@@ -9,6 +9,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.cs.api.BuyerCaseApi.CreateComplaintCommand;
 import com.yuanyuan.cs.api.CaseChannel;
@@ -142,8 +143,7 @@ class ComplaintService {
                 order.sellerId(),
                 ComplaintRules.priority(reason),
                 "COMPLAINT",
-                "Complaint about order " + orderNo + " ("
-                        + reason.toLowerCase(Locale.ROOT).replace('_', ' ') + ")",
+                subject(orderNo, reason, SiteContext.chinaSite()),
                 description,
                 CaseVisibility.ALL,
                 offerId == null ? 0L : offerId));
@@ -422,5 +422,23 @@ class ComplaintService {
         }
         ObjectStorage st = storage.getIfAvailable();
         return st == null ? key : st.presignGet(key, EVIDENCE_URL_TTL).url();
+    }
+
+    /** 投诉工单主题，买家在“我的客服工单”里看到；按站点语言（中国站中文，cn-#76）。 */
+    static String subject(String orderNo, String reason, boolean cn) {
+        if (!cn) {
+            return "Complaint about order " + orderNo + " ("
+                    + reason.toLowerCase(Locale.ROOT).replace('_', ' ') + ")";
+        }
+        String name = switch (reason) {
+            case "QUALITY" -> "质量问题";
+            case "COUNTERFEIT" -> "假冒伪劣";
+            case "NOT_AS_DESCRIBED" -> "与描述不符";
+            case "DELIVERY" -> "配送问题";
+            case "SERVICE_ATTITUDE" -> "服务态度";
+            case "SAFETY" -> "安全隐患";
+            default -> "其他";
+        };
+        return "投诉订单 " + orderNo + "（" + name + "）";
     }
 }

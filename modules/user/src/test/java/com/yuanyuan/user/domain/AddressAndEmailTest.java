@@ -38,6 +38,11 @@ class AddressAndEmailTest {
                         "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/130.0 Safari/537.36 Edg/130.0"))
                 .isEqualTo("Edge on Windows");
         assertThat(DeviceLabels.from(null)).isEqualTo("Unknown device");
+        // 中国站中文（cn-#76）
+        assertThat(DeviceLabels.from("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130 Safari/537", true))
+                .isEqualTo("Chrome（macOS）");
+        assertThat(DeviceLabels.from("curl/8", true)).isEqualTo("浏览器（未知系统）");
+        assertThat(DeviceLabels.from(" ", true)).isEqualTo("未知设备");
         assertThat(DeviceLabels.ipRegion("203.0.113.42")).isEqualTo("203.0.113.0/24");
         assertThat(DeviceLabels.ipRegion("2001:db8:85a3:8d3:1319:8a2e:370:7348"))
                 .isEqualTo("2001:db8:85a3:8d3::/64");

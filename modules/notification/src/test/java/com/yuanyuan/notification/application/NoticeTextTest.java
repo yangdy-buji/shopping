@@ -31,7 +31,8 @@ class NoticeTextTest {
         assertThat(NoticeText.aftersaleStatus(true, "INTERCEPTING")).isNull();
         assertThat(NoticeText.closeReason(true, "BUYER_CANCEL", true)).isEqualTo("订单已取消，款项已原路退回。");
         assertThat(NoticeText.closeReason(true, "PAY_TIMEOUT", false)).isEqualTo("订单超时未支付。");
-        assertThat(NoticeText.carrierLine(true, "SF")).isEqualTo("（SF）");
+        assertThat(NoticeText.carrierLine(true, "SF")).isEqualTo("（顺丰速运）");
+        assertThat(NoticeText.carrierLine(true, "EMS")).isEqualTo("（EMS）");
         assertThat(NoticeText.carrierLine(true, " ")).isEmpty();
         assertThat(NoticeText.remedy(true, "REPLACE")).isEqualTo("免费换新");
         assertThat(NoticeText.date(true, Instant.parse("2026-12-08T12:00:00Z"))).matches("2026年12月\\d{1,2}日");

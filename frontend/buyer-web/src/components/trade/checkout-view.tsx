@@ -119,6 +119,8 @@ export function CheckoutView({ sid }: { sid: string }) {
   const alipay = optionsLoaded && alipayOffered(loadedOptions?.options);
   const card = !(wechat || alipay) || cardOffered(optionsLoaded ? loadedOptions?.options : null);
   const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? (wechat ? "WECHAT_PAY" : "ALIPAY") : payWith;
+  // 中国站没有银行卡：选项到达前不画卡表单，否则会先闪一下“未配置支付”（cn-#76）
+  const waitingOptions = country === "CN" && !optionsLoaded && !noPaymentNeeded;
   const available: PayWith[] = [
     ...(card ? (["CARD"] as const) : []),
     ...(paypal ? (["PAYPAL"] as const) : []),
@@ -368,7 +370,8 @@ export function CheckoutView({ sid }: { sid: string }) {
               {available.length > 1 && !noCard && <MethodTabs value={method} onChange={setPayWith} available={available} />}
               {method === "WECHAT_PAY" && wechat && <WechatPayNote />}
               {method === "ALIPAY" && alipay && <AlipayNote />}
-              {!noCard && card && (
+              {waitingOptions && <p role="status" className="text-sm text-ink-muted">{t("loadingPaymentOptions")}</p>}
+              {!noCard && card && !waitingOptions && (
                 <div hidden={(method === "PAYPAL" && !!paypal) || (method === "WECHAT_PAY" && wechat) || (method === "ALIPAY" && alipay)}>
                   <SavedPaymentPicker value={choice} onChange={setChoice} />
                   <div hidden={!!choice.savedMethodId}>

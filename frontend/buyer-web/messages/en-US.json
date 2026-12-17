@@ -806,12 +806,15 @@
       "search": "Search",
       "searchSuggestions": "Search suggestions",
       "recent": "Recent",
+      "inCategory": "in {category}",
       "popular": "Popular",
       "clearRecentSearches": "Clear recent searches"
     },
     "searchResults": {
       "searchIsRunningInA": "Search is running in a limited mode. Results may be incomplete and some filters are unavailable.",
       "filters": "Filters",
+      "brand": "Brand",
+      "highlights": "Highlights",
       "categories": "Categories",
       "category": "Category",
       "sortBy": "Sort by",
@@ -884,6 +887,7 @@
       "offBecauseYourBrowserSent": "Off because your browser sent a Global Privacy Control signal.",
       "usedToMeasureAndPersonalize": "Used to measure and personalize ads. Turning this off opts you out of the sale and sharing of your personal information through cookies.",
       "learnMoreInOurPrivacy": "Learn more in our <link>Privacy Policy</link> or visit <link2>Your Privacy Choices</link2>.",
+      "learnMoreInOurPrivacyCn": "Learn more in our <link>Privacy Policy</link>.",
       "cancel": "Cancel",
       "saveChoices": "Save choices",
       "cookieSettings": "Cookie settings"
@@ -1197,8 +1201,8 @@
       "yourItems": "Your items",
       "signInToSeeWhether": "<link>Sign in</link> to see whether your orders include a recalled item and request your remedy.",
       "noneOfYourOrdersInclude": "None of your orders include ",
-      "thisRecalledItem": "this recalled item",
-      "aRecalledItem": "a recalled item",
+      "thisRecalledItem": "this recalled item.",
+      "aRecalledItem": "a recalled item.",
       "yourRecalledItems": "Your recalled items",
       "order": "Order <link></link>",
       "requestRemedy": "Request remedy",
@@ -1492,7 +1496,8 @@
       "shopQualifyingItems": "Shop qualifying items",
       "addItems": "Add items",
       "notReturnable": "Not returnable",
-      "payAmount": "Pay {amount}"
+      "payAmount": "Pay {amount}",
+      "loadingPaymentOptions": "Loading payment options…"
     },
     "couponSection": {
       "coupons": "Coupons",

@@ -2,6 +2,7 @@
 
 import { errorMessage } from "@yuanyuan/api-client";
 import { useCallback, useEffect, useState } from "react";
+import { useSiteCountry } from "@/components/site/site-params";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import {
@@ -27,6 +28,7 @@ export function MyReviews({ order }: { order?: string }) {
   const trv = useTranslations("lib.reviews");
   const tg = useTranslations("common");
   const t = useTranslations("review.myReviews");
+  const chinaSite = useSiteCountry() === "CN";
   const [pending, setPending] = useState<PendingReviewItem[] | null>(null);
   const [mine, setMine] = useState<MyReview[]>([]);
   const [optedOut, setOptedOut] = useState(false);
@@ -170,6 +172,8 @@ export function MyReviews({ order }: { order?: string }) {
         )}
       </section>
 
+      {/* 中国站买家只有手机号，不发邀评邮件（cn-#76） */}
+      {!chinaSite && (
       <section aria-labelledby="inv-h" className="space-y-2 text-sm">
         <h2 id="inv-h" className="text-lg font-semibold">{t("reviewRequestEmails")}</h2>
         {optedOut ? (
@@ -191,6 +195,7 @@ export function MyReviews({ order }: { order?: string }) {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

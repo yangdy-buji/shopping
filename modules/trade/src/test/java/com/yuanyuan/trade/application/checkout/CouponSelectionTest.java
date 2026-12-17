@@ -219,6 +219,27 @@ class CouponSelectionTest {
                         Money.usd("4.00"),
                         NOW)))
                 .isEqualTo("Spend $4.00 more to use this coupon.");
+        // 中国站中文与人民币（cn-#76）
+        for (UnusableReason r : UnusableReason.values()) {
+            assertThat(CheckoutViews.unusableText(
+                            new PromotionCalcApi.CouponOption(
+                                    1L, 1L, "x", CouponType.AMOUNT_OFF, false, null, r, null, NOW),
+                            true))
+                    .matches("[\\u4e00-\\u9fff，]+");
+        }
+        assertThat(CheckoutViews.unusableText(
+                        new PromotionCalcApi.CouponOption(
+                                1L,
+                                1L,
+                                "x",
+                                CouponType.AMOUNT_OFF,
+                                false,
+                                null,
+                                UnusableReason.THRESHOLD_NOT_MET,
+                                Money.usd("4.00"),
+                                NOW),
+                        true))
+                .isEqualTo("再买 ¥4.00 可用");
         assertThat(CheckoutViews.unusableText(new PromotionCalcApi.CouponOption(
                         1L, 1L, "x", CouponType.AMOUNT_OFF, true, null, null, null, NOW)))
                 .isNull();

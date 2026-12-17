@@ -82,6 +82,9 @@ class ReviewDomainTest {
         assertThat(ReviewRules.maskNickname("Al")).isEqualTo("A***");
         assertThat(ReviewRules.maskNickname("jane@example.com")).isEqualTo("Customer");
         assertThat(ReviewRules.maskNickname("415 555 0134")).isEqualTo("Customer");
+        assertThat(ReviewRules.displayName("Customer", true)).isEqualTo("匿名用户");
+        assertThat(ReviewRules.displayName(null, false)).isEqualTo("Customer");
+        assertThat(ReviewRules.displayName("J***n", true)).isEqualTo("J***n");
     }
 
     @Test

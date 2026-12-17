@@ -211,6 +211,8 @@ function PreferenceCenter({
   onClose: () => void;
 }) {
   const t = useTranslations("consent.consentProvider");
+  // 中国站没有“隐私选择”页（cn-#76）
+  const country = useSiteCountry();
   const [analytics, setAnalytics] = useState(initial.analytics);
   const [advertising, setAdvertising] = useState(initial.advertising);
   const dialog = useRef<HTMLDivElement>(null);
@@ -284,7 +286,7 @@ function PreferenceCenter({
           />
         </fieldset>
         {legalPages && (
-          <p className="text-sm">{t.rich("learnMoreInOurPrivacy", { link: (chunks) => <Link className="text-brand-600 underline" href="/policies/privacy">{chunks}</Link>, link2: (chunks) => <Link className="text-brand-600 underline" href="/privacy-choices">{chunks}</Link> })}</p>
+          <p className="text-sm">{t.rich(country === "CN" ? "learnMoreInOurPrivacyCn" : "learnMoreInOurPrivacy", { link: (chunks) => <Link className="text-brand-600 underline" href="/policies/privacy">{chunks}</Link>, link2: (chunks) => <Link className="text-brand-600 underline" href="/privacy-choices">{chunks}</Link> })}</p>
         )}
         <div className="flex flex-wrap justify-end gap-2">
           <button
