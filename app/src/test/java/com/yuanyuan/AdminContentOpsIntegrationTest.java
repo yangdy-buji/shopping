@@ -374,8 +374,9 @@ class AdminContentOpsIntegrationTest {
         JsonNode detail = body(admin.get("/api/admin/v1/notification/templates/AUTH_OTP/EMAIL"));
         List<String> vars = new ArrayList<>();
         detail.get("variables").forEach(v -> vars.add(v.asString()));
-        assertThat(vars).isNotEmpty();
-        String var = vars.get(0);
+        // 全局变量 brand（站点品牌，渲染与预览按本站实际值）之外，取一个事件变量来验证草稿与预览
+        assertThat(vars).contains("brand");
+        String var = vars.stream().filter(v -> !"brand".equals(v)).findFirst().orElseThrow();
 
         // 变量只能用已有的
         HttpResponse<String> unknown = admin.send(
