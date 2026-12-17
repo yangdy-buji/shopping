@@ -55,6 +55,9 @@ PAYPAL_SANDBOX = keys(
     ("PAYPAL_BASE_URL", "https://api-m.sandbox.paypal.com"), ("PAYPAL_ENVIRONMENT", "sandbox"),
 )
 
+# 线上配置异地备份已配好（scripts/test_config_backup.py 单独测未配置时的预检），让本文件的输出不受影响
+BACKUP_CONFIGURED = "\nCONFIG_BACKUP_UPLOAD_CMD=true\nCONFIG_BACKUP_RECIPIENTS=scripts/testdata/config_backup/recipients.txt\n"
+
 
 def run_check(secrets, env_overrides="", extra_env=None, extra_args=(), marker=False):
     """deploy/env/prod.env 生成临时 env（TLS 在网关前终止）与 secrets，跑 --check；返回 (退出码, stdout, stderr)。"""
@@ -63,7 +66,7 @@ def run_check(secrets, env_overrides="", extra_env=None, extra_args=(), marker=F
         env_src = "deploy/env/prod-b2b.env" if "b2b" in extra_args else "deploy/env/prod.env"
         text = (ROOT / env_src).read_text()
         text = re.sub(r"^GATEWAY_TLS_DIR=.*$", "GATEWAY_TLS_DIR=", text, flags=re.M)
-        text += "\nGATEWAY_TLS_OFFLOAD=1\nGATEWAY_DOMAIN_BIND=127.0.0.1\n" + env_overrides
+        text += BACKUP_CONFIGURED + "\nGATEWAY_TLS_OFFLOAD=1\nGATEWAY_DOMAIN_BIND=127.0.0.1\n" + env_overrides
         env_file = Path(tmp) / "test.env"
         env_file.write_text(text)
         sdir = Path(tmp) / "secrets"

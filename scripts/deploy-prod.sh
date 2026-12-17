@@ -118,6 +118,8 @@ generate_internal_secrets() {
       exit 3
     fi
   done
+  # 本机快照里出现过、现在却缺的内部密钥不能重新生成（误删后重新生成 SHOP_DATA_KEY = 已加密数据解不开）：拒绝并给出恢复命令
+  scripts/ops/config-backup.sh guard --env-file "$ENV_FILE" "${INTERNAL_KEYS[@]}" || exit 3
   # 数据加密密钥丢失 = 已加密字段（收货地址等）无法解密：首次生成后立即离线备份 secrets 文件（runbook）
   ensure_secret SHOP_DATA_KEY "$(rand_b64 32)" "数据加密密钥（务必离线备份）"
   ensure_secret SHOP_HMAC_KEY "$(rand_b64 32)" "HMAC 密钥"
@@ -317,6 +319,16 @@ need B2B_ALLOWED_ORIGINS "官网接口允许的浏览器来源（https://…，�
 fi
 must_equal OPENSEARCH_REPLICAS 0 "单节点 OpenSearch 只能 0 副本"
 [ "${SWAGGER_UI_ENABLED:-false}" = "true" ] && MISSING+=("SWAGGER_UI_ENABLED：生产不得开启")
+# 线上配置异地备份（docs/runbook/config-backup.md）：正式部署必须配好；彩排与回滚只告警
+CB_MISSING=()
+[ -n "${CONFIG_BACKUP_UPLOAD_CMD:-}" ] \
+  || CB_MISSING+=("CONFIG_BACKUP_UPLOAD_CMD：线上配置异地备份的上传命令（S3 / OSS 桶，开版本控制与防删，docs/runbook/config-backup.md）")
+grep -Eq '^age1[0-9a-z]+' "${CONFIG_BACKUP_RECIPIENTS:-deploy/backup/config-recipients.txt}" 2>/dev/null \
+  || CB_MISSING+=("${CONFIG_BACKUP_RECIPIENTS:-deploy/backup/config-recipients.txt}：没有 age 公钥（用户本人生成，私钥离线保管）")
+[ "$MODE" = "check" ] || command -v age >/dev/null || CB_MISSING+=("age：主机未安装（sudo apt-get install -y age）")
+for m in "${CB_MISSING[@]+"${CB_MISSING[@]}"}"; do
+  if [ "$REHEARSAL" = "1" ] || [ "$MODE" = "rollback" ]; then WARNINGS+=("$m"); else MISSING+=("$m"); fi
+done
 
 SMTP_MISSING=()
 for k in GF_SMTP_HOST GF_SMTP_USER GF_SMTP_PASSWORD GF_SMTP_FROM; do [ -n "${!k:-}" ] || SMTP_MISSING+=("$k"); done
@@ -354,6 +366,18 @@ if [ "${#MISSING[@]}" -gt 0 ]; then
   echo "拒绝部署：以下 ${#MISSING[@]} 项缺失或不合规（密钥写在 ${SECRETS_FILE}，非密钥配置写在 ${ENV_FILE}；清单见 docs/runbook/prod-docker.md）：" >&2
   for m in "${MISSING[@]}"; do echo "  - $m" >&2; done
   exit 3
+fi
+
+# 线上配置备份：有变化就拍本机快照，加密上传异地。正式部署上传失败即拒绝（首次部署刚生成的 SHOP_DATA_KEY 必须先有异地副本）
+if [ "$MODE" != "check" ]; then
+  echo "==> 线上配置备份（scripts/ops/config-backup.sh）"
+  if ! scripts/ops/config-backup.sh push --env-file "$ENV_FILE"; then
+    if [ "$MODE" = "deploy" ] && [ "$REHEARSAL" = "0" ]; then
+      echo "拒绝部署：线上配置异地备份失败（本机快照已保留）。修好上传后重跑；docs/runbook/config-backup.md" >&2
+      exit 3
+    fi
+    echo "  [WARN] 线上配置异地备份失败：彩排 / 回滚继续，修好后运行 scripts/ops/config-backup.sh push --env-file ${ENV_FILE}" >&2
+  fi
 fi
 
 docker compose --profile app --profile obs config -q
