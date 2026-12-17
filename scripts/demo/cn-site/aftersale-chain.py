@@ -45,7 +45,7 @@ class AftersaleDemo(pc.Demo):
             "categoryId": self.leaf, "brandId": self.brand, "name": f"演示定制刻字杯 {self.tag}", "variantAttrIds": []})["id"]
         pid = a.post("/api/admin/v1/product-library/products", {
             "requestId": f"cn-demo-{self.tag}-CUP", "familyId": family, "type": "GOODS", "modelNumber": f"CNDEMO-{self.tag}-CUP",
-            "title": f"演示定制刻字杯 {self.tag}", "variantAttrs": [], "attrs": [], "weightLb": 1, "mainImage": "https://img.example.invalid/demo.png",
+            "title": f"演示定制刻字杯 {self.tag}", "variantAttrs": [], "attrs": [], "weightLb": 1, "mainImage": self.demo_image(),
         })["productId"]
         self.cup = a.post("/api/admin/v1/offers", {
             "sellerSku": f"CNDEMO-{self.tag}-CUP", "productId": pid, "fulfillmentType": "PHYSICAL",

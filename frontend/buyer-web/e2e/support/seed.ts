@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type APIRequestContext } from "@playwright/test";
-import { call, priceChange } from "./admin";
+import { call, priceChange, PRODUCT_IMAGE } from "./admin";
 
 export interface SeededShop {
   tag: string;
@@ -58,7 +58,7 @@ export async function seedShop(api: APIRequestContext): Promise<SeededShop> {
         variantAttrs: [],
         attrs: [],
         weightLb: 3,
-        mainImage: "https://img.example.invalid/walk.png",
+        mainImage: PRODUCT_IMAGE,
       })
     ).productId as string;
     const offerId = (

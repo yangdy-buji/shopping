@@ -12,6 +12,9 @@ export const BACKEND = process.env.E2E_BACKEND_URL;
  * 需设 E2E_BUYER_API_URL 为买家站地址（如 http://localhost:8000）。
  */
 export const BUYER_API = process.env.E2E_BUYER_API_URL ?? BACKEND;
+/** 测试商品主图：缺省用买家站自带、各环境都能打开的图；E2E_PRODUCT_IMAGE 可换成已上传的图。 */
+export const PRODUCT_IMAGE =
+  process.env.E2E_PRODUCT_IMAGE ?? `${process.env.E2E_BASE_URL ?? "http://localhost:3000"}/brand/home.webp`;
 export const ADMIN_STATE = ".e2e-auth/admin-state.json";
 
 /** RFC 6238（HMAC-SHA1、30 秒、6 位），与后端 Totp 一致。 */
@@ -115,7 +118,7 @@ export async function seedProduct(api: APIRequestContext): Promise<SeededProduct
         variantAttrs: [{ attrId: color, valueId }],
         attrs: [],
         weightLb: 12,
-        mainImage: "https://img.example.invalid/tower-fan.png",
+        mainImage: PRODUCT_IMAGE,
         detailHtml: "<p>Whisper-quiet <strong>tower fan</strong></p><script>alert(1)</script>",
         bulletPoints: ["Whisper-quiet", "Oscillating"],
       })

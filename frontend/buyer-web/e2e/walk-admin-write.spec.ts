@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { adminContext, ADMIN_STATE, BACKEND, call, priceChange } from "./support/admin";
+import { adminContext, ADMIN_STATE, BACKEND, call, priceChange, PRODUCT_IMAGE } from "./support/admin";
 import { addAddress, buyerGet, buyerLogin, buyerPost, MAILPIT } from "./support/buyer";
 import { advanceTracking, CHANNELS_READY, clearPayRiskCounters, paySucceeded } from "./support/channels";
 import { retireServiceProvider, seedServiceProvider, seedShop, teardownShop, type SeededShop } from "./support/seed";
@@ -157,7 +157,7 @@ test.describe("管理后台写操作", () => {
       variantAttrs: [],
       attrs: [],
       weightLb: 2,
-      mainImage: "https://img.example.invalid/write.png",
+      mainImage: PRODUCT_IMAGE,
     });
 
     await page.goto("/offers");

@@ -377,6 +377,10 @@ class Demo:
             self.wait(lambda o=o: a.get(f"/api/admin/v1/offers/{o}")["status"] == "ON_SHELF", 60, f"offer {o} 上架")
         print(f"  仓库 {self.wh}（NJ {self.zip}）：水壶 $129.00 × 20、滤芯 $25.00 × 20（水壶超过首扫即退上限 $100，A 须到仓验收后退款）")
 
+    def product_image(self) -> str:
+        """测试商品主图：缺省用买家站自带、各环境都能打开的图；DEMO_PRODUCT_IMAGE 可换成已上传的图。"""
+        return os.environ.get("DEMO_PRODUCT_IMAGE") or f"{self.buyer_url}/brand/home.webp"
+
     def offer(self, leaf, brand, sku, title, weight, price):
         a = self.admin
         family = a.post("/api/admin/v1/product-library/families", {"categoryId": leaf, "brandId": brand, "name": title, "variantAttrIds": []})["id"]
@@ -384,7 +388,7 @@ class Demo:
             "/api/admin/v1/product-library/products",
             {
                 "requestId": f"demo3-{self.tag}-{sku}", "familyId": family, "type": "GOODS", "modelNumber": f"DEMO3-{self.tag}-{sku}",
-                "title": title, "variantAttrs": [], "attrs": [], "weightLb": weight, "mainImage": "https://img.example.invalid/demo.png",
+                "title": title, "variantAttrs": [], "attrs": [], "weightLb": weight, "mainImage": self.product_image(),
             },
         )["productId"]
         offer = a.post(
