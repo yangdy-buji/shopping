@@ -28,6 +28,9 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     /** 退款：非空时所有退款请求由它应答（返回结果或抛渠道错误），为空委托 stripe-mock。 */
     public volatile Function<RefundCommandView, ChannelRefundResult> refund;
 
+    /** 确认支付：非空时由它应答（可在返回前插入迟到的渠道事件），为空委托 stripe-mock。 */
+    public volatile Function<ChannelConfirmCommand, ChannelPaymentResult> confirm;
+
     /** 每次退款调用：(refundNo, attemptNo, 调用时是否仍在某个事务的作用域内——事务同步在提交完成后才清除)。 */
     public final List<RefundCall> refundCalls = new CopyOnWriteArrayList<>();
 
@@ -46,6 +49,7 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
         queries.clear();
         cancels.clear();
         refund = null;
+        confirm = null;
         refundCalls.clear();
         canceled.clear();
         settlement = null;
@@ -68,6 +72,9 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     @Override
     public ChannelPaymentResult confirmPayment(ChannelConfirmCommand cmd) {
         confirmCalls.incrementAndGet();
+        if (confirm != null) {
+            return confirm.apply(cmd);
+        }
         if (confirmRejectedByBreaker) {
             throw new com.yuanyuan.common.BizException(
                     com.yuanyuan.channel.payment.api.ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE,

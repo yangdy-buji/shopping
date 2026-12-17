@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentQueryResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentError;
 import com.yuanyuan.channel.payment.api.ChannelStatus;
@@ -838,6 +839,55 @@ class PaymentFlowIntegrationTest {
                         java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1),
                         java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(10)))
                 .isZero();
+    }
+
+    /** 换卡重付复用同一条尝试：上一张卡的失败事件在新一次提交途中才到，不能盖掉这次的结果（变更 iteration-5 #1021）。 */
+    @Test
+    @Order(10)
+    void lateFailureEventOfThePreviousCardDoesNotMaskTheCurrentConfirmation() throws Exception {
+        resetFailureCounters();
+        channel.reset();
+        try {
+            String p = parent();
+            PaymentStartView s = start(p, "36.00");
+            String pi = channelPaymentId(s.txnNo());
+
+            channel.confirm = late(s.txnNo(), pi, ChannelStatus.REQUIRES_PAYMENT_METHOD, "EXPIRED_CARD");
+            PaymentConfirmView declined =
+                    confirm(s, prepare(s, "ctoken_late1").paymentIdentity(), "ALLOW", "ctoken_late1");
+            assertThat(declined.status()).isEqualTo(TxnStatus.FAILED);
+            assertThat(declined.failReason()).isEqualTo(FailReason.EXPIRED_CARD);
+
+            // 再换一张要 3DS 的卡：迟到的失败事件不能让这次验证显示为付款失败
+            channel.confirm = late(s.txnNo(), pi, ChannelStatus.REQUIRES_ACTION, null);
+            PaymentConfirmView action =
+                    confirm(s, prepare(s, "ctoken_late2").paymentIdentity(), "ALLOW", "ctoken_late2");
+            assertThat(action.status()).isEqualTo(TxnStatus.PROCESSING);
+            assertThat(action.failReason()).isNull();
+            assertThat(txnStatus(s.txnNo())).isEqualTo("PROCESSING");
+        } finally {
+            channel.reset();
+        }
+    }
+
+    /** 确认请求返回前，先送达一条上一张卡的失败事件（INSUFFICIENT_FUNDS）并等它处理完。 */
+    private java.util.function.Function<ChannelPaymentApi.ChannelConfirmCommand, ChannelPaymentApi.ChannelPaymentResult>
+            late(String txnNo, String pi, ChannelStatus status, String reason) {
+        return cmd -> {
+            try {
+                webhook(failedEvent("evt_" + uuid(), pi, 3600));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(txnStatus(txnNo)).isEqualTo("FAILED"));
+            return new ChannelPaymentApi.ChannelPaymentResult(
+                    pi,
+                    status,
+                    null,
+                    reason == null ? null : "expired_card",
+                    reason == null ? null : com.yuanyuan.channel.payment.api.FailReason.valueOf(reason));
+        };
     }
 
     // ---------------------------------------------------------------- review 跟进 B：放弃的 3DS（变更 iteration-4 #180、#181）

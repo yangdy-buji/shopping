@@ -91,6 +91,24 @@ public interface PayTransactionMapper extends BaseMapper<PayTransactionRow> {
     int revertConfirmSubmitted(
             @Param("txnNo") String txnNo, @Param("tokenHash") String tokenHash, @Param("now") LocalDateTime now);
 
+    /** 本次提交（同一令牌哈希）的同步结果是失败，但尝试已被迟到的旧失败事件置为 FAILED：换成本次的失败原因（变更 iteration-5 #1021）。 */
+    @Update("UPDATE pay_transaction SET fail_code = #{failCode}, channel_fail_code = #{channelFailCode},"
+            + " updated_at = #{now}, version = version + 1 WHERE txn_no = #{txnNo} AND status = 'FAILED'"
+            + " AND confirm_token_hash = #{tokenHash}")
+    int replaceFailure(
+            @Param("txnNo") String txnNo,
+            @Param("tokenHash") String tokenHash,
+            @Param("failCode") String failCode,
+            @Param("channelFailCode") String channelFailCode,
+            @Param("now") LocalDateTime now);
+
+    /** 本次提交（同一令牌哈希）的同步结果是处理中 / 3DS，但尝试已被迟到的旧失败事件置为 FAILED：恢复处理中（变更 iteration-5 #1021）。 */
+    @Update("UPDATE pay_transaction SET status = 'PROCESSING', fail_code = NULL, channel_fail_code = NULL,"
+            + " updated_at = #{now}, version = version + 1 WHERE txn_no = #{txnNo} AND status = 'FAILED'"
+            + " AND confirm_token_hash = #{tokenHash}")
+    int resumeProcessing(
+            @Param("txnNo") String txnNo, @Param("tokenHash") String tokenHash, @Param("now") LocalDateTime now);
+
     @Update("UPDATE pay_transaction SET status = 'PROCESSING', updated_at = #{now}, version = version + 1"
             + " WHERE id = #{id} AND version = #{version} AND status = 'CREATED'")
     int markProcessing(@Param("id") long id, @Param("version") int version, @Param("now") LocalDateTime now);
