@@ -44,7 +44,9 @@ export function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefun
     try {
       const o = await tradeAdminApi.order(orderNo);
       setOrder(o);
-      setQty({});
+      // 只有一行商品时缺省整行件数（后台验收 2026-12-18：缺省 0 时一定要手动改才能提交）
+      const only = o.lines?.length === 1 ? o.lines[0] : undefined;
+      setQty(only?.itemId ? { [only.itemId]: Number(only.quantity ?? 0) } : {});
       if (mode === "onBehalf") {
         // 按订单是否已发货预选类型与适用的原因（走查 FC-2，变更 5-#795）
         const type = orderShipped(o.status) ? "REFUND_ONLY_SHIPPED" : "REFUND_ONLY_UNSHIPPED";

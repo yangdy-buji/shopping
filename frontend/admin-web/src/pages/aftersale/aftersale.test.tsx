@@ -276,7 +276,9 @@ describe("售后处理（异常队列）", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: /创\s*建/ }));
     expect(await screen.findByText("请先加载该子单的商品")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "加载商品" }));
-    fireEvent.change(await within(dialog).findByLabelText("本次件数 Kettle S1"), { target: { value: "1" } });
+    // 只有一行商品时缺省整行件数（后台验收 2026-12-18）
+    expect(((await within(dialog).findByLabelText("本次件数 Kettle S1")) as HTMLInputElement).value).toBe("2");
+    fireEvent.change(within(dialog).getByLabelText("本次件数 Kettle S1"), { target: { value: "1" } });
     // 规格为空时只显示商品名，不留多余的分隔符
     expect(within(dialog).getByText("Kettle S1")).toBeTruthy();
     fireEvent.click(within(dialog).getByLabelText("强制退款"));
