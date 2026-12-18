@@ -950,5 +950,7 @@
   "原因": "Reason",
   "客户端": "Client",
   "确认年满十四周岁": "Confirmed age 14+",
-  "非正式环境（生产彩排）：只接测试支付，不会真实收款；彩排数据在切正式前清空。": "Not a live environment (production rehearsal): test payments only, no real money is collected. Rehearsal data is wiped before going live."
+  "非正式环境（生产彩排）：只接测试支付，不会真实收款；彩排数据在切正式前清空。": "Not a live environment (production rehearsal): test payments only, no real money is collected. Rehearsal data is wiped before going live.",
+  "所选发货单还没有面单，请先“批量打单”生成面单再打印": "The selected shipments have no labels yet. Use \"Batch create labels\" first, then print.",
+  "退货在途（未签收）": "Return in transit (not delivered)"
 }

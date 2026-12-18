@@ -833,6 +833,10 @@
       "didYouMean": "Did you mean <link></link>?",
       "noResultsFound": "No results found",
       "tryDifferentKeywordsOrRemove": "Try different keywords or remove some filters.",
+      "noProductsMatchFilters": "No products match these filters",
+      "removeSomeFilters": "Remove some filters to see more products.",
+      "noProductsHereYet": "No products here yet",
+      "checkBackSoon": "We''re adding products to this category. Check back soon, or browse other categories.",
       "products": "Products",
       "pagination": "Pagination",
       "previous": "Previous",
@@ -1420,7 +1424,7 @@
       "orderSummary": "Order summary",
       "summary": "Summary",
       "selectAll": "Select all",
-      "items": "Items ({value})",
+      "items": "Items ({count})",
       "estimatedSubtotal": "Estimated subtotal",
       "youSave": "You save",
       "shippingAndTaxAreCalculated": "Shipping and tax are calculated at checkout.",
@@ -1447,7 +1451,12 @@
         "DEFAULT": "No longer available"
       },
       "shopQualifyingItems": "Shop qualifying items",
-      "lineSubtotal": "Subtotal ({count} items):"
+      "lineSubtotal": "Subtotal ({count, plural, one {# item} other {# items}}):",
+      "signInToCheckOut": "You''ll sign in or create an account before checkout. Your cart is saved.",
+      "addMoreForFreeShipping": "Add {amount} more to qualify for free shipping (estimate; final shipping is calculated at checkout).",
+      "addMoreForFreeStandardShipping": "Add {amount} more to qualify for free standard shipping (estimate; final shipping is calculated at checkout).",
+      "qualifiesFreeShipping": "Your order qualifies for free shipping (confirmed at checkout).",
+      "qualifiesFreeStandardShipping": "Your order qualifies for free standard shipping (confirmed at checkout)."
     },
     "checkoutView": {
       "payment": "Payment",
@@ -1461,6 +1470,8 @@
       "salesTax": "Sales tax",
       "stateFees": "State fees",
       "orderTotal": "Order total",
+      "calculatedAfterAddress": "Calculated after you add an address",
+      "totalBeforeShippingAndTax": "Total before shipping & tax",
       "shipsInPackagesOnePayment": "Ships in {orderCount} packages, one payment.",
       "reviewTheNewTotalThen": "Review the new total, then pay again.",
       "pay": "Pay",
@@ -1561,6 +1572,7 @@
       "alipay": "Alipay"
     },
     "ordersView": {
+      "payByDeadline": "You haven''t been charged. Pay by {deadline} to keep this order; after that it will be canceled automatically.",
       "yourOrders": "Your orders",
       "noOrdersYet": "No orders yet",
       "showMoreOrders": "Show more orders",
@@ -1660,6 +1672,7 @@
       "stillLoading": "Payment form is still loading."
     },
     "paymentResultView": {
+      "payByDeadline": "You haven''t been charged. Pay by {deadline} to keep this order; after that it will be canceled automatically.",
       "thankYouYourOrderIs": "Thank you, your order is placed",
       "order": "Order {parentOrderNo} · <moneyText></moneyText>",
       "weveEmailedYourOrderConfirmation": "We''ve emailed your order confirmation and receipt.",

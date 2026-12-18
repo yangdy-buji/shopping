@@ -9,13 +9,14 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { amount, track } from "@/lib/analytics";
 import { useSession } from "@/lib/session";
-import { SITE_CURRENCY, children, data, findAction, messagesFor, qualifyingItemsHref, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PromoHintData } from "@/lib/trade";
+import { SITE_CURRENCY, children, data, findAction, messagesFor, notifyCartChanged, qualifyingItemsHref, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PromoHintData } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 import { useTranslations } from "next-intl";
 import { useSiteParams } from "@/components/site/site-params";
 import { codeText, type Translator } from "@/i18n/types";
+import { freeShippingAmount, type StoreFreeShipping } from "@/lib/site";
 
 interface LineData {
   services?: { serviceOfferId: string; name?: string; mode?: string; unitPrice?: MoneyData; selected?: boolean }[];
@@ -43,7 +44,7 @@ interface LineData {
  * 购物车页（买家端 #5）：按店铺分组、勾选（单行 / 整店 / 全选）、改数量（防抖）、换规格、删除、清理失效、礼物留言与配送备注；
  * 每个操作一次请求，返回完整组件树，丢弃过期响应。未登录也可加购（游客购物车），去结算需要登录。
  */
-export function CartView() {
+export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShipping | null } = {}) {
   const t = useTranslations("trade.cartView");
   const { taxInclusive } = useSiteParams();
   const { page, setPage, run } = usePage();
@@ -59,14 +60,27 @@ export function CartView() {
   if (error && !page) return <ErrorState error={error} onRetry={() => tradeApi.cart().then(setPage, setError)} />;
   if (!page) return <PageSkeleton />;
 
+  // 改数量、删除、勾选后页头件数角标同步刷新（验收 2026-12-17：删到空车后角标仍显示 1）
   const apply = (actions: Action[]) =>
-    run((seq, version) => tradeApi.cartActions(version, seq, actions)).catch(setError);
+    run((seq, version) => tradeApi.cartActions(version, seq, actions)).then(
+      (r) => {
+        notifyCartChanged();
+        return r;
+      },
+      setError,
+    );
 
   const shops = children(page, "page").filter((c) => c.type === "shopGroup");
   const invalid = page.components?.["invalid"];
   const summary = page.components?.["summary"];
   const s = data<{ selectedCount: number; itemAmount: MoneyData; estimatedSubtotal: MoneyData; saved: MoneyData; checkoutEnabled: boolean }>(summary);
   const empty = shops.length === 0 && !invalid;
+  // 汇总件数按已勾选行的数量合计（1 件商品买 2 个 = 2 件），与行小计口径一致
+  const selectedUnits = shops
+    .flatMap((g) => children(page, g.id ?? ""))
+    .map((l) => data<LineData>(l))
+    .filter((l) => l.selected)
+    .reduce((n, l) => n + (Number(l.quantity) || 0), 0);
 
   const checkout = async () => {
     // 会话还在查询（loading）时按钮禁用；查询失败（error）时不当作未登录，由后端 401 决定
@@ -138,7 +152,7 @@ export function CartView() {
         <h2 className="text-xl font-bold">{t("summary")}</h2>
         <dl className="space-y-2 text-[15px]">
           <div className="flex justify-between">
-            <dt>{t("items", { value: String(s.selectedCount ?? 0) })}</dt>
+            <dt>{t("items", { count: selectedUnits })}</dt>
             <dd><MoneyText value={s.itemAmount} /></dd>
           </div>
           <div className="flex items-baseline justify-between border-t border-line pt-3 font-bold">
@@ -152,8 +166,10 @@ export function CartView() {
             </div>
           )}
         </dl>
+        <FreeShippingProgress freeShipping={freeShipping} subtotal={s.estimatedSubtotal} />
         <p className="text-xs text-ink-muted">{taxInclusive ? t("shippingIsCalculated") : t("shippingAndTaxAreCalculated")}</p>
         <Button className="h-13 w-full text-base" disabled={!s.checkoutEnabled || session.status === "loading"} loading={busy} onClick={checkout}>{t("checkOut")}</Button>
+        {session.status === "anonymous" && <p className="text-center text-xs text-ink-muted" data-testid="sign-in-to-checkout">{t("signInToCheckOut")}</p>}
         <p className="text-center text-sm">
           <Link href="/" className="font-semibold text-brand-600 hover:underline">{t("continueShopping")}</Link>
         </p>
@@ -372,4 +388,27 @@ export function NoteField({ label, initial, onSave, collapsible = false }: { lab
 /** 购物车失效短标签（后端 invalidReason 码 → trade.cartView.invalidReason.{码}；#299 展示标签由前端映射）。 */
 export function reasonText(code: string, t: Translator<"trade.cartView">): string {
   return codeText(t, "invalidReason", code, t("invalidReason.DEFAULT"));
+}
+
+/**
+ * 包邮差额提示（验收 2026-12-17）：有生效的全店满额包邮时，按已勾选商品的预估小计提示“还差多少包邮”或“已满足包邮”。
+ * 只是预估：是否真的包邮、适用哪些地区以结算计价为准（文案写明）。没有活动或没勾选商品时不显示。
+ */
+function FreeShippingProgress({ freeShipping, subtotal }: { freeShipping: StoreFreeShipping | null; subtotal?: MoneyData }) {
+  const t = useTranslations("trade.cartView");
+  if (!freeShipping || !subtotal?.amount) return null;
+  const threshold = Math.round(Number(freeShipping.threshold.amount) * 100);
+  const current = Math.round(Number(subtotal.amount) * 100);
+  if (!Number.isFinite(threshold) || !Number.isFinite(current) || threshold <= 0 || current <= 0) return null;
+  if (subtotal.currency && subtotal.currency !== freeShipping.threshold.currency) return null;
+  const standard = freeShipping.standardOnly;
+  if (current >= threshold) {
+    return <p className="text-sm font-medium text-success-700" data-testid="free-shipping-progress">{standard ? t("qualifiesFreeStandardShipping") : t("qualifiesFreeShipping")}</p>;
+  }
+  const gap = freeShippingAmount({ ...freeShipping, threshold: { ...freeShipping.threshold, amount: ((threshold - current) / 100).toFixed(2) } });
+  return (
+    <p className="text-sm" data-testid="free-shipping-progress">
+      {standard ? t("addMoreForFreeStandardShipping", { amount: gap }) : t("addMoreForFreeShipping", { amount: gap })}
+    </p>
+  );
 }

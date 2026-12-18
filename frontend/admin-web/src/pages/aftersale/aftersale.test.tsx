@@ -212,6 +212,23 @@ describe("售后处理（异常队列）", () => {
     expect(within(drawer).queryByText("RETURN_TO_SENDER")).toBeNull();
   });
 
+  it("待验收但退货未签收：状态显示“退货在途（未签收）”（验收 2026-12-17，设计“售后”状态表）", async () => {
+    serve(
+      {
+        path: "/api/admin/v1/aftersales/AS1",
+        body: detail({
+          summary: { ...page.items[0], status: "WAIT_SELLER_RECEIVE", policyIn: false, refundTotal: null },
+          returnShipment: { method: "BUYER_SELF", carrierCode: "USPS", trackingNo: "9400", signedAt: null },
+        }),
+      },
+      { path: "/api/admin/v1/aftersales", body: page },
+    );
+    renderPage(<AftersalePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "AS1" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("退货在途（未签收）")).toBeTruthy();
+  });
+
   it("补发审核（须寄回）与买家退款风险解除", async () => {
     serve(
       { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },

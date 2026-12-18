@@ -16,6 +16,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@stripe/stripe-js", () => ({ loadStripe: vi.fn(async () => ({})) }));
+// 购物车页服务端读全店包邮门槛：本测试的 fetch 永不返回，这里直接给“没有包邮活动”
+vi.mock("@/lib/site", async (orig) => ({ ...(await orig<typeof import("@/lib/site")>()), getStoreFreeShipping: async () => null }));
 
 afterEach(() => {
   cleanup();
@@ -28,7 +30,7 @@ describe("交易路由页面", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     expect((await cartMeta()).robots).toEqual({ index: false });
     expect((await ordersMeta()).robots).toEqual({ index: false });
-    render(<CartPage />);
+    render(await CartPage());
     expect(screen.getByRole("heading", { name: "Cart" })).toBeTruthy();
     render(await CheckoutPage({ searchParams: Promise.resolve({ sid: "s1" }) }));
     render(<OrdersPage />);

@@ -154,9 +154,23 @@ describe("搜索结果", () => {
       <SearchResults result={{ total: 0, items: [], facets: [] }} criteria={parseCriteria({})} basePath="/c/kitchen-1" categoryLink={(id) => id} />,
     );
     expect(screen.getByRole("heading", { name: "0 results" })).toBeTruthy();
-    expect(screen.getByText("No results found")).toBeTruthy();
+    // 类目页没有关键词也没有筛选：说明暂无商品，不提示换关键词（验收 2026-12-17）
+    expect(screen.getByText("No products here yet")).toBeTruthy();
+    expect(screen.queryByText("No results found")).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Pagination" })).toBeNull();
     expect(screen.getByRole("link", { name: "Clear filters" }).getAttribute("href")).toBe("/c/kitchen-1");
+    cleanup();
+    // 有筛选：引导清除筛选
+    render(
+      <SearchResults result={{ total: 0, items: [], facets: [] }} criteria={parseCriteria({ inStock: "true" })} basePath="/c/kitchen-1" categoryLink={(id) => id} />,
+    );
+    expect(screen.getByText("No products match these filters")).toBeTruthy();
+    cleanup();
+    // 有关键词：照旧提示换关键词
+    render(
+      <SearchResults result={{ total: 0, items: [], facets: [] }} criteria={parseCriteria({ q: "zzz" })} basePath="/search" categoryLink={(id) => id} />,
+    );
+    expect(screen.getByText("No results found")).toBeTruthy();
   });
 
   it("标签筛选：分面渲染成勾选框，已选的保持勾选，非法值丢弃（变更 iteration-5 #481）", () => {

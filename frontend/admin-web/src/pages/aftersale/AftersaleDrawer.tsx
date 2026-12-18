@@ -77,7 +77,12 @@ export function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string;
         <Space direction="vertical" style={{ width: "100%" }}>
           <Descriptions column={2} size="small" bordered>
             <Descriptions.Item label={t("状态")}>
-              <Tag color={AFS_STATUS[d.summary?.status ?? ""]?.color}>{AFS_STATUS[d.summary?.status ?? ""]?.label}</Tag>
+              {/* 待验收但退货包裹还没签收：显示“退货在途”（设计“售后”§状态表：签收前为退货在途，签收后为待验收） */}
+              {d.summary?.status === "WAIT_SELLER_RECEIVE" && d.returnShipment && !d.returnShipment.signedAt ? (
+                <Tag color="blue">{t("退货在途（未签收）")}</Tag>
+              ) : (
+                <Tag color={AFS_STATUS[d.summary?.status ?? ""]?.color}>{AFS_STATUS[d.summary?.status ?? ""]?.label}</Tag>
+              )}
             </Descriptions.Item>
             <Descriptions.Item label={t("类型")}>{AFS_TYPE[d.summary?.type ?? ""]}</Descriptions.Item>
             <Descriptions.Item label={t("订单号")}>{d.summary?.orderNo}</Descriptions.Item>

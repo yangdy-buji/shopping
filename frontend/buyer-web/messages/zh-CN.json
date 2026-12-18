@@ -833,6 +833,10 @@
       "didYouMean": "你是不是要找 <link></link>？",
       "noResultsFound": "没有找到相关结果",
       "tryDifferentKeywordsOrRemove": "换个关键词，或减少筛选条件试试。",
+      "noProductsMatchFilters": "没有符合筛选条件的商品",
+      "removeSomeFilters": "减少一些筛选条件，看看更多商品。",
+      "noProductsHereYet": "这个分类暂时还没有商品",
+      "checkBackSoon": "商品正在上架中，稍后再来看看，或逛逛其他分类。",
       "products": "商品",
       "pagination": "分页",
       "previous": "上一页",
@@ -1420,7 +1424,7 @@
       "orderSummary": "订单摘要",
       "summary": "摘要",
       "selectAll": "全选",
-      "items": "商品（{value}）",
+      "items": "商品（{count} 件）",
       "estimatedSubtotal": "预估小计",
       "youSave": "已省",
       "shippingAndTaxAreCalculated": "运费和税费在结算时计算。",
@@ -1447,7 +1451,12 @@
         "DEFAULT": "已失效"
       },
       "shopQualifyingItems": "查看适用商品",
-      "lineSubtotal": "小计（{count} 件）："
+      "lineSubtotal": "小计（{count} 件）：",
+      "signInToCheckOut": "结算前需要登录或注册，购物车里的商品会保留。",
+      "addMoreForFreeShipping": "再买 {amount} 即可包邮（预估，运费以结算为准）。",
+      "addMoreForFreeStandardShipping": "再买 {amount} 即可标准配送包邮（预估，运费以结算为准）。",
+      "qualifiesFreeShipping": "已满足包邮条件（以结算为准）。",
+      "qualifiesFreeStandardShipping": "已满足标准配送包邮条件（以结算为准）。"
     },
     "checkoutView": {
       "payment": "付款",
@@ -1461,6 +1470,8 @@
       "salesTax": "销售税",
       "stateFees": "州收费",
       "orderTotal": "订单总额",
+      "calculatedAfterAddress": "填写收货地址后计算",
+      "totalBeforeShippingAndTax": "未含运费与税的合计",
       "shipsInPackagesOnePayment": "分 {orderCount} 个包裹发货，一次付款。",
       "reviewTheNewTotalThen": "请确认新的总额后重新付款。",
       "pay": "付款",
@@ -1561,6 +1572,7 @@
       "alipay": "支付宝"
     },
     "ordersView": {
+      "payByDeadline": "尚未扣款。请在 {deadline} 前完成付款，逾期订单将自动取消。",
       "yourOrders": "我的订单",
       "noOrdersYet": "还没有订单",
       "showMoreOrders": "查看更多订单",
@@ -1660,6 +1672,7 @@
       "stillLoading": "支付表单仍在加载。"
     },
     "paymentResultView": {
+      "payByDeadline": "尚未扣款。请在 {deadline} 前完成付款，逾期订单将自动取消。",
       "thankYouYourOrderIs": "下单成功，谢谢！",
       "order": "订单 {parentOrderNo} · <moneyText></moneyText>",
       "weveEmailedYourOrderConfirmation": "订单确认已发送到“我的消息”，收据可在订单详情查看。",
