@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.cart;
 
 import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.trade.CartItemAdded;
 import com.yuanyuan.events.trade.CartItemRemoved;
@@ -115,7 +116,14 @@ class CartService implements CartApi {
     @Override
     public int count(CartOwner owner) {
         CartChecks.validate(owner);
-        return writer.load(owner).lines.size();
+        // 角标是件数（数量合计，设计“买家端”页头“购物车（件数角标）”），不是行数：同一商品买 2 个记 2（验收 2026-12-17）
+        Quantity total = Quantity.ZERO;
+        for (CartModel.Line l : writer.load(owner).lines) {
+            if (l.quantity != null) {
+                total = total.plus(l.quantity);
+            }
+        }
+        return total.value().setScale(0, java.math.RoundingMode.CEILING).intValueExact();
     }
 
     /**

@@ -321,8 +321,9 @@ class TradeFlowIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isEqualTo(1L);
+        // 角标为件数：一行数量 2 记 2
         assertThat(body(buyer.get("/api/buyer/v1/cart/count")).get("count").asInt())
-                .isEqualTo(1);
+                .isEqualTo(2);
     }
 
     @Test
@@ -358,8 +359,9 @@ class TradeFlowIntegrationTest {
                         .get("value")
                         .asString())
                 .isEqualTo("Happy birthday");
+        // 已勾选件数：A 行截断到 10 件，B 行已取消勾选
         assertThat(component(capped, "summary").get("data").get("selectedCount").asInt())
-                .isEqualTo(1);
+                .isEqualTo(10);
 
         // 版本落后不报错，按最新数据执行；换规格（同款）
         JsonNode sku = body(buyer.post(

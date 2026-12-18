@@ -2141,7 +2141,7 @@
             "description": "OK"
           }
         },
-        "summary": "购物车角标（行数）",
+        "summary": "购物车角标（件数：各行数量合计）",
         "tags": [
           "buyer-cart"
         ]

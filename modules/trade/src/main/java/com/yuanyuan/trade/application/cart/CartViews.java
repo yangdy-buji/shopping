@@ -208,8 +208,13 @@ public class CartViews {
         Money coupon = byComp.getOrDefault(com.yuanyuan.pricing.core.AmountComponent.COUPON, zero)
                 .negate();
         Money subtotal = r.totals().item().minus(r.totals().discount());
+        Quantity units = Quantity.ZERO;
+        for (PriceLine l : selected) {
+            units = units.plus(l.quantity());
+        }
         return new CartApi.CartSummary(
-                selected.size(),
+                // 已勾选件数（数量合计），与页头角标同一口径（验收 2026-12-17）
+                units.value().setScale(0, java.math.RoundingMode.CEILING).intValueExact(),
                 r.totals().item(),
                 orderPromo,
                 coupon,
