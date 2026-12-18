@@ -111,3 +111,7 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 - 规则 `NEAREST_PROVINCE`：表 `warehouse_province_transit`（V202612229700）按收货区划代码前两位查各仓时效，取最小（参数 dayTolerance 0–10）；没有数据时 `RuleChainSourcing.apply` 返回 null，不收窄、不记轨迹。
 - `SourcingRuleCode.DEFAULT_ORDER` 固定为美国站五条，`defaultOrder()` 在中国站返回 `CN_DEFAULT_ORDER`；`SourcingSiteApi.alignToCountry`（`WarehouseAdminService` 实现）供 site-init 把规则加入自营规则链。
 - `ShipToDto`、`PreviewSourcingQuery`、`SourcingEngine.Input` 末尾追加区划代码（旧构造器保留）；`PreviewCache.key` 有区划代码时加省份。
+
+## 后台验收 2026-12-18 D2（库存预警口径统一，用户同意）
+- `application/LowStockAlert`：工作台待办 STOCK_LOW 与库存列表“只看低库存”共用一套 SQL 条件——可分配量（可售 − 安全库存）≤ 阈值（行上 low_stock_threshold，否则默认），只算启用仓，排除从未入过库的行（四个数量为 0 且除 INIT 外没有流水）；待办按 offer 去重计数，列表按行。列表行的 `lowStock` 用 `StockLevels.needsRestock`（同口径）。选仓 lowStock 与 StockLow 事件仍按 `isLow`（可售低于阈值），不变
+- 测试 `domain/InventoryDomainTest`（needsRestock）；app `InventoryFlowIntegrationTest` Order 4 末尾（从未入库的 0 库存行不算）

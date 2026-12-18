@@ -36,11 +36,16 @@ class InventoryTodoCounts implements TodoCountApi {
         if (requested(types).contains("STOCK_LOW")) {
             out.put(
                     "STOCK_LOW",
-                    jdbc.sql("""
-                                    SELECT COUNT(*) FROM stock s JOIN warehouse w ON w.id = s.warehouse_id
-                                    WHERE w.status = 'ACTIVE' AND (:seller IS NULL OR s.seller_id = :seller)
-                                      AND s.available - s.safety_stock <= COALESCE(s.low_stock_threshold,
-                                          (SELECT MAX(default_low_stock_threshold) FROM sourcing_setting), 10)""").param("seller", sellerId).query(Long.class).single());
+                    jdbc.sql(
+                                    """
+                                    SELECT COUNT(DISTINCT s.offer_id) FROM stock s
+                                    WHERE (:seller IS NULL OR s.seller_id = :seller) AND """
+                                            + LowStockAlert.condition(
+                                                    "s",
+                                                    "COALESCE((SELECT MAX(default_low_stock_threshold) FROM sourcing_setting), 10)"))
+                            .param("seller", sellerId)
+                            .query(Long.class)
+                            .single());
         }
         if (requested(types).contains("STOCK_COST_MISSING")) {
             out.put(

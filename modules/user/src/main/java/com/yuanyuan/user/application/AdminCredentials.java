@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SecretCipher;
+import com.yuanyuan.common.site.SiteBrand;
 import com.yuanyuan.user.api.AuthApi.AdminLoginCommand;
 import com.yuanyuan.user.api.AuthApi.AdminLoginResult;
 import com.yuanyuan.user.api.UserError;
@@ -38,7 +39,11 @@ import org.springframework.stereotype.Component;
 @Component
 class AdminCredentials {
 
-    static final String ISSUER = "VS Mall Admin";
+    /** 验证器里显示的发行方：站点品牌名 + Admin（如 VS Goods Admin；后台验收 2026-12-18 D1，已绑定的验证器不受影响）。 */
+    static String issuer() {
+        return SiteBrand.name() + " Admin";
+    }
+
     private static final Duration ENROLL_TTL = Duration.ofMinutes(10);
     private static final Duration LOGIN_WINDOW = Duration.ofMinutes(15);
     static final int MIN_PASSWORD_LENGTH = 12;
@@ -98,7 +103,7 @@ class AdminCredentials {
                     null,
                     false,
                     token,
-                    Totp.otpauthUri(ISSUER, a.loginEmail, secret),
+                    Totp.otpauthUri(issuer(), a.loginEmail, secret),
                     secret,
                     false);
         }

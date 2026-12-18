@@ -509,6 +509,19 @@ class InventoryFlowIntegrationTest {
                                 SELLER, WH, null, true, List.of(OFFER), new PageQuery(1, 20)))
                         .total())
                 .isEqualTo(1);
+
+        // 后台库存预警口径（D2）：从未入过库的 0 库存行（只有建行、没有任何流水）不算低库存
+        long neverStocked = 9_099L;
+        jdbc.sql("INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked, committed,"
+                        + " defective, safety_stock, in_stock, version, created_at, updated_at)"
+                        + " VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .params(990_099L, SELLER, neverStocked, PRODUCT, WH)
+                .update();
+        assertThat(manageApi
+                        .listStock(new StockManageApi.StockListQuery(
+                                SELLER, WH, null, true, List.of(neverStocked), new PageQuery(1, 20)))
+                        .total())
+                .isZero();
     }
 
     // ---------------------------------------------------------------- 并发预占不超卖

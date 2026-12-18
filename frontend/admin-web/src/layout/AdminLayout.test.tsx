@@ -8,9 +8,8 @@ import { AdminLayout, SIDER_COLLAPSED_KEY } from "./AdminLayout";
 function respond(status: number, body: unknown) {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
-    ),
+    // 每次调用给新的 Response（侧栏品牌区另取 /auth/config，同一响应体不能读两次）
+    vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })),
   );
 }
 
@@ -77,14 +76,14 @@ describe("AdminLayout", () => {
     expect(screen.getByText("交易")).toBeTruthy();
   });
 
-  it("侧栏显示 VS Mall 品牌区，收起后只留标志", async () => {
+  it("侧栏显示品牌区，收起后只留标志", async () => {
     respond(200, { staffId: "1", displayName: "Ops Ann", roles: ["ops"], permissions: ["trade:order:read"] });
     const { container } = renderAt("/");
     expect(await screen.findByText("Ops Ann")).toBeTruthy();
-    expect(screen.getByText(".cc")).toBeTruthy();
+    expect(screen.getByText(".com")).toBeTruthy();
     expect(screen.getByText("管理后台")).toBeTruthy();
     fireEvent.click(container.querySelector(".ant-layout-sider-trigger")!);
-    expect(screen.queryByText(".cc")).toBeNull();
+    expect(screen.queryByText(".com")).toBeNull();
     expect(container.querySelector(".ant-layout-sider svg")).toBeTruthy();
   });
 

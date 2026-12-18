@@ -32,7 +32,7 @@ function CreateModal({ open, onClose, onDone }: { open: boolean; onClose: () => 
     <Modal open={open} title={t("新建短链")} okText={t("创建")} okButtonProps={{ loading: busy }} onOk={submit} onCancel={onClose} destroyOnHidden>
       <Form form={form} layout="vertical">
         <Form.Item name="targetUrl" label={t("目标地址（本站页面）")} rules={[{ required: true, message: t("请填写目标地址") }]}>
-          <Input placeholder="https://www.vsmall.cc/p/..." />
+          <Input placeholder="https://www.vsgoods.com/p/..." />
         </Form.Item>
         <Form.Item name="utmSource" label="utm_source">
           <Input placeholder="instagram" />

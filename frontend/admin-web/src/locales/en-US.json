@@ -967,5 +967,8 @@
   "交接仓": "Handover warehouse",
   "全部仓": "All warehouses",
   "没有待交接的包裹": "No packages to hand over",
-  "按退货政策自动同意（{{rules}}）": "Approved under return policy ({{rules}})"
+  "按退货政策自动同意（{{rules}}）": "Approved under return policy ({{rules}})",
+  "只看待处理": "Pending only",
+  "显示全部（另有 {{n}} 项为 0）": "Show all ({{n}} more at 0)",
+  "当前没有待处理的事项": "Nothing pending right now"
 }

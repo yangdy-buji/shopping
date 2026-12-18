@@ -17875,6 +17875,8 @@ export interface components {
         };
         StaffAuthConfig: {
             appKey?: string;
+            brandName?: string;
+            brandWordmark?: string;
             breakGlass?: boolean;
             consoleUrl?: string;
             mode?: string;

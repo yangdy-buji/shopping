@@ -21,6 +21,11 @@ public record StockLevels(
         return available.compareTo(threshold) < 0;
     }
 
+    /** 后台库存预警：可分配量（可售 − 安全库存）不高于阈值（与 LowStockAlert 的 SQL 口径一致，后台验收 2026-12-18 D2）。 */
+    public boolean needsRestock(BigDecimal threshold) {
+        return available.subtract(safetyStock).compareTo(threshold) <= 0;
+    }
+
     /** 盘点：已付款未出库的货仍在仓内，可售 = 实盘 − 预占 − 已扣减未出库（不小于 0）。 */
     public BigDecimal availableAfterStocktake(BigDecimal counted) {
         return counted.subtract(locked).subtract(committed).max(BigDecimal.ZERO);

@@ -1,10 +1,11 @@
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { calls, pick, renderPage, serve } from "../test-utils";
-import { DashboardPage, money, percent } from "./DashboardPage";
+import { DashboardPage, money, percent, TODO_SHOW_ALL_KEY } from "./DashboardPage";
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -36,7 +37,13 @@ describe("工作台（变更 iteration-4 #386、#387）", () => {
     expect(await screen.findByText("待办 · 履约与仓储")).toBeTruthy();
     expect(screen.getByRole("link", { name: "打单异常" }).getAttribute("href")).toBe("/fulfillment/shipping");
     expect(screen.getByTitle("暂时无法统计")).toBeTruthy();
+    // 0 条的待办默认收起（后台验收 2026-12-18 D6），“显示全部”后出现，选择记在本浏览器
+    expect(screen.queryByText("待办 · 客服与售后")).toBeNull();
+    fireEvent.click(screen.getByText("显示全部（另有 1 项为 0）"));
     expect(screen.getByText("待办 · 客服与售后")).toBeTruthy();
+    expect(localStorage.getItem(TODO_SHOW_ALL_KEY)).toBe("1");
+    fireEvent.click(screen.getByText("只看待处理"));
+    expect(screen.queryByText("待办 · 客服与售后")).toBeNull();
     expect(screen.queryByText("待办 · 资金与对账")).toBeNull();
     expect(screen.getAllByText("$1,234.50").length).toBeGreaterThan(0);
     expect(screen.getByText("87.5%")).toBeTruthy();

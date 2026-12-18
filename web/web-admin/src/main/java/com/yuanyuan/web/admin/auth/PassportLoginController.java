@@ -3,6 +3,7 @@ package com.yuanyuan.web.admin.auth;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.site.SiteBrand;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.common.web.auth.SessionLogin;
@@ -127,8 +128,16 @@ class PassportLoginController {
      * @param breakGlass PASSPORT 模式下是否开放本地应急登录（登录页据此显示应急表单）
      * @param consoleUrl Passport 控制台地址（员工账号与角色的管理入口）
      * @param appKey 本环境在 Passport 的应用键（成员与角色页 /apps/{appKey}/…；staging 为 shopping-staging）
+     * @param brandName 站点品牌名（{@link SiteBrand}，后台登录页、侧栏与标签页标题用；后台验收 2026-12-18 D1）
+     * @param brandWordmark 站点字标（如 vsgoods.com）
      */
-    record StaffAuthConfig(String mode, boolean breakGlass, String consoleUrl, String appKey) {}
+    record StaffAuthConfig(
+            String mode,
+            boolean breakGlass,
+            String consoleUrl,
+            String appKey,
+            String brandName,
+            String brandWordmark) {}
 
     record PassportLogoutResponse(String endSessionUrl) {}
 
@@ -141,7 +150,9 @@ class PassportLoginController {
                 staffAuth.staffMode().name(),
                 passportMode && staffAuth.breakGlass().isEnabled(),
                 passportMode ? passport.consoleUrl() : null,
-                passportMode ? passport.appKey() : null);
+                passportMode ? passport.appKey() : null,
+                SiteBrand.name(),
+                SiteBrand.wordmark());
     }
 
     @Operation(summary = "跳转到 Passport 登录（PASSPORT 模式）")

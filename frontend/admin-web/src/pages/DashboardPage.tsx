@@ -99,7 +99,29 @@ export function DashboardPage() {
   );
 }
 
+/** 工作台“显示全部待办（含 0 条）”的选择记在本浏览器（后台验收 2026-12-18 D6）。 */
+export const TODO_SHOW_ALL_KEY = "admin.dashboard.todoShowAll";
+
+function readShowAll(): boolean {
+  try {
+    return localStorage.getItem(TODO_SHOW_ALL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function TodoBoard({ todos }: { todos: DashTodo[] }) {
+  // 默认只显示有待处理（或暂时无法统计）的事项，0 条的收起；“显示全部”可看到全部入口（后台验收 2026-12-18 D6）
+  const [showAll, setShowAll] = useState(readShowAll);
+  const toggle = () => {
+    const next = !showAll;
+    setShowAll(next);
+    try {
+      localStorage.setItem(TODO_SHOW_ALL_KEY, next ? "1" : "0");
+    } catch {
+      // 隐私模式等写不进本地存储时只在本页生效
+    }
+  };
   if (todos.length === 0) {
     return (
       <Card title={tr("待办")}>
@@ -107,6 +129,29 @@ function TodoBoard({ todos }: { todos: DashTodo[] }) {
       </Card>
     );
   }
+  const visible = showAll ? todos : todos.filter((t) => t.count !== 0);
+  const hidden = todos.length - visible.length;
+  const toggleLink = (
+    <Typography.Link onClick={toggle}>
+      {showAll ? tr("只看待处理") : tr("显示全部（另有 {{n}} 项为 0）", { n: hidden })}
+    </Typography.Link>
+  );
+  if (visible.length === 0) {
+    return (
+      <Card title={tr("待办")} extra={toggleLink}>
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr("当前没有待处理的事项")} />
+      </Card>
+    );
+  }
+  return (
+    <Space direction="vertical" size={8} style={{ width: "100%" }}>
+      {showAll || hidden > 0 ? <div style={{ textAlign: "right" }}>{toggleLink}</div> : null}
+      <TodoGroups todos={visible} />
+    </Space>
+  );
+}
+
+function TodoGroups({ todos }: { todos: DashTodo[] }) {
   return (
     <Row gutter={[16, 16]}>
       {TODO_GROUPS.map(([group, label]) => {
