@@ -1,6 +1,6 @@
 {
  "AWSTemplateFormatVersion": "2010-09-09",
- "Description": "shop 美国站正式机（三步走第 ② 步彩排、第 ③ 步正式共用）：按需 t4g.xlarge arm64、gp3 100GB 加密、弹性 IP、只放 Cloudflare 80/443 与 Tailscale UDP，无 22；经 SSM Session Manager 进入。删栈不会删根卷（DeleteOnTermination=false）。栈名建议 shop-prod-us。",
+ "Description": "shop 美国站正式机（三步走第 ② 步彩排、第 ③ 步正式共用）：按需 t4g.xlarge arm64、gp3 100GB 加密、弹性 IP、只放 Cloudflare 80/443 与 Tailscale UDP，无 22；经 SSM Session Manager 进入。镜像经 ECR 传输（5 个私有仓库、不可变标签、保留最近 15 个；主机角色只读拉取；IAM 用户 shop-ecr-push 只能推这 5 个仓库，AccessKey 由用户本人在控制台生成）。删栈不会删根卷（DeleteOnTermination=false）。栈名建议 shop-prod-us。",
  "Parameters": {
   "InstanceType": {
    "Type": "String",
@@ -49,6 +49,62 @@
      {
       "Key": "env",
       "Value": "prod"
+     }
+    ],
+    "Policies": [
+     {
+      "PolicyName": "ecr-pull",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": "ecr:GetAuthorizationToken",
+         "Resource": "*"
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:DescribeImages"
+         ],
+         "Resource": [
+          {
+           "Fn::GetAtt": [
+            "EcrShopApp",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "EcrShopBuyerWebProd",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "EcrShopAdminWeb",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "EcrShopBuyerWebRehearsal",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "EcrShopAdminWebRehearsal",
+            "Arn"
+           ]
+          }
+         ]
+        }
+       ]
+      }
      }
     ]
    }
@@ -391,6 +447,198 @@
      }
     }
    }
+  },
+  "EcrShopApp": {
+   "Type": "AWS::ECR::Repository",
+   "Properties": {
+    "RepositoryName": "shop-app",
+    "ImageTagMutability": "IMMUTABLE",
+    "ImageScanningConfiguration": {
+     "ScanOnPush": true
+    },
+    "EncryptionConfiguration": {
+     "EncryptionType": "AES256"
+    },
+    "LifecyclePolicy": {
+     "LifecyclePolicyText": "{\"rules\": [{\"rulePriority\": 1, \"description\": \"keep last 15 images\", \"selection\": {\"tagStatus\": \"any\", \"countType\": \"imageCountMoreThan\", \"countNumber\": 15}, \"action\": {\"type\": \"expire\"}}]}"
+    },
+    "Tags": [
+     {
+      "Key": "env",
+      "Value": "prod"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "EcrShopBuyerWebProd": {
+   "Type": "AWS::ECR::Repository",
+   "Properties": {
+    "RepositoryName": "shop-buyer-web-prod",
+    "ImageTagMutability": "IMMUTABLE",
+    "ImageScanningConfiguration": {
+     "ScanOnPush": true
+    },
+    "EncryptionConfiguration": {
+     "EncryptionType": "AES256"
+    },
+    "LifecyclePolicy": {
+     "LifecyclePolicyText": "{\"rules\": [{\"rulePriority\": 1, \"description\": \"keep last 15 images\", \"selection\": {\"tagStatus\": \"any\", \"countType\": \"imageCountMoreThan\", \"countNumber\": 15}, \"action\": {\"type\": \"expire\"}}]}"
+    },
+    "Tags": [
+     {
+      "Key": "env",
+      "Value": "prod"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "EcrShopAdminWeb": {
+   "Type": "AWS::ECR::Repository",
+   "Properties": {
+    "RepositoryName": "shop-admin-web",
+    "ImageTagMutability": "IMMUTABLE",
+    "ImageScanningConfiguration": {
+     "ScanOnPush": true
+    },
+    "EncryptionConfiguration": {
+     "EncryptionType": "AES256"
+    },
+    "LifecyclePolicy": {
+     "LifecyclePolicyText": "{\"rules\": [{\"rulePriority\": 1, \"description\": \"keep last 15 images\", \"selection\": {\"tagStatus\": \"any\", \"countType\": \"imageCountMoreThan\", \"countNumber\": 15}, \"action\": {\"type\": \"expire\"}}]}"
+    },
+    "Tags": [
+     {
+      "Key": "env",
+      "Value": "prod"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "EcrShopBuyerWebRehearsal": {
+   "Type": "AWS::ECR::Repository",
+   "Properties": {
+    "RepositoryName": "shop-buyer-web-rehearsal",
+    "ImageTagMutability": "IMMUTABLE",
+    "ImageScanningConfiguration": {
+     "ScanOnPush": true
+    },
+    "EncryptionConfiguration": {
+     "EncryptionType": "AES256"
+    },
+    "LifecyclePolicy": {
+     "LifecyclePolicyText": "{\"rules\": [{\"rulePriority\": 1, \"description\": \"keep last 15 images\", \"selection\": {\"tagStatus\": \"any\", \"countType\": \"imageCountMoreThan\", \"countNumber\": 15}, \"action\": {\"type\": \"expire\"}}]}"
+    },
+    "Tags": [
+     {
+      "Key": "env",
+      "Value": "prod"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "EcrShopAdminWebRehearsal": {
+   "Type": "AWS::ECR::Repository",
+   "Properties": {
+    "RepositoryName": "shop-admin-web-rehearsal",
+    "ImageTagMutability": "IMMUTABLE",
+    "ImageScanningConfiguration": {
+     "ScanOnPush": true
+    },
+    "EncryptionConfiguration": {
+     "EncryptionType": "AES256"
+    },
+    "LifecyclePolicy": {
+     "LifecyclePolicyText": "{\"rules\": [{\"rulePriority\": 1, \"description\": \"keep last 15 images\", \"selection\": {\"tagStatus\": \"any\", \"countType\": \"imageCountMoreThan\", \"countNumber\": 15}, \"action\": {\"type\": \"expire\"}}]}"
+    },
+    "Tags": [
+     {
+      "Key": "env",
+      "Value": "prod"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "EcrPushUser": {
+   "Type": "AWS::IAM::User",
+   "Properties": {
+    "UserName": "shop-ecr-push",
+    "Tags": [
+     {
+      "Key": "env",
+      "Value": "prod"
+     }
+    ],
+    "Policies": [
+     {
+      "PolicyName": "ecr-push-only",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": "ecr:GetAuthorizationToken",
+         "Resource": "*"
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:InitiateLayerUpload",
+          "ecr:UploadLayerPart",
+          "ecr:CompleteLayerUpload",
+          "ecr:PutImage",
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:DescribeImages"
+         ],
+         "Resource": [
+          {
+           "Fn::GetAtt": [
+            "EcrShopApp",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "EcrShopBuyerWebProd",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "EcrShopAdminWeb",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "EcrShopBuyerWebRehearsal",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "EcrShopAdminWebRehearsal",
+            "Arn"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
   }
  },
  "Outputs": {
@@ -403,6 +651,12 @@
    "Value": {
     "Ref": "EIP"
    }
+  },
+  "Registry": {
+   "Value": {
+    "Fn::Sub": "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com"
+   },
+   "Description": "REGISTRY：构建机 push、主机 pull 的镜像仓库地址"
   }
  }
 }

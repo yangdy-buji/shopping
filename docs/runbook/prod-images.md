@@ -1,4 +1,6 @@
-# 生产镜像：构建机构建、SSH 直传、生产主机只运行（build → ship → run）
+# 生产镜像：构建机构建、推 ECR 或 SSH 直传、生产主机只运行（build → ship → run）
+
+> **2026-12-18 起正式机走 Amazon ECR**（jack 同意）：12-17 验证时 vs 到 AWS 的 Tailscale 直连断开、走中继只有 200–300 KB/s，首次全量传了约 42 分钟；推 ECR 走公网 HTTPS、按层去重，主机在同区域拉取很快。SSH 直传（save / pussh）保留，给验证机和 ECR 不可用时用。ECR 的做法见 §7。
 
 依据：2026-12-16 用户提出生产镜像按 build、ship、run 走，并提出用 SSH 直传、不建镜像库。在能解析内网 `repo.yangdy.com` 的构建机（vs）上构建，经 Tailscale 上的 SSH 把镜像直接装进 AWS 生产主机，主机只运行。生产主机因此不需要内部 Maven 仓库、Pandora SAR、镜像库令牌，也不用在 4 核主机上编译。
 
@@ -98,6 +100,29 @@ AWS 验证机实测（2026-12-17，t4g.large，vs 经 Tailscale 直连，瓶颈�
 web 只有一个实例、后端启动约 150 秒，每次发版和回滚买家站会中断两三分钟（未实测中断时长）。内存实测见 `docs/launch/us-prod-resources.md` U1。
 
 以后有多台主机、或改在 GitHub Actions 上构建时，再上镜像库（GHCR）。
+
+## 7. 经 Amazon ECR（正式机缺省）
+
+正式机模板 `deploy/aws/us-prod-host.json` 建了 5 个 ECR 仓库（`shop-app`、`shop-buyer-web-prod`、`shop-admin-web`、`shop-buyer-web-rehearsal`、`shop-admin-web-rehearsal`）：标签不可变、推送时扫描、只留最近 15 个镜像，删栈时保留仓库。栈输出 `Registry` 即仓库地址（`<账号>.dkr.ecr.us-east-1.amazonaws.com`，不是机密）。
+
+| 谁 | 权限 | 凭证 |
+| --- | --- | --- |
+| vs（推） | IAM 用户 `shop-ecr-push`：只能对这 5 个仓库推、拉 | jack 在 IAM 控制台生成访问密钥，存 Roo 出海空间凭证库；vs 上 `aws configure --profile shop-ecr-push` |
+| 正式机（拉） | 实例角色 `shop-prod-ec2` 的 `ecr-pull`：只读 | 实例角色，无需密钥 |
+
+```bash
+# vs 上（要 aws CLI：brew install awscli）
+REGISTRY=<Registry> scripts/build-prod-images.sh --sha <40 位 sha>   # 构建不用 REGISTRY，写上无妨
+REGISTRY=<Registry> scripts/ship-images.sh --sha <40 位 sha>         # 设了 REGISTRY 自动走 ecr；ECR 已有的标签跳过
+# 正式机上
+REGISTRY=<Registry> scripts/deploy-prod.sh --sha <40 位 sha>         # 缺镜像时用实例角色登录 ECR 再拉；设了 REGISTRY 就不构建
+REGISTRY=<Registry> scripts/deploy-prod.sh --rollback <12 位标签>
+```
+
+- 可以把 `REGISTRY=…` 写进主机的 `~/.config/yuanyuan/prod.secrets`，部署脚本读入后就不必每次带。
+- `docker push` 只传 ECR 没有的层（和 pussh 一样按层增量）；推完删掉本机的带仓库前缀的标签，不占 vs 的镜像存储。
+- ECR 费用：存储 0.10 美元/GB·月，同区域拉到 EC2 免流量费；按 15 个镜像估计每月不到 1 美元。
+- 主机上镜像名带仓库前缀，`cleanup_images` 同时清理带前缀与不带前缀的名字，规则不变（每个仓库最近 3 个标签 + 最近两次部署）。
 
 ## 6. 放到主流程验证之后
 

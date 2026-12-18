@@ -429,8 +429,21 @@ images_for() {
 # 前端镜像构建参数（compose.yaml buyer-web / admin-web build.args）：彩排时打“非正式环境”横幅
 export SHOP_REHEARSAL=$REHEARSAL
 
+# REGISTRY 是 Amazon ECR 时先登录（正式机用实例角色 shop-prod-ec2 只读拉取；令牌 12 小时有效，每次部署重新登录）
+ecr_login() {
+  [[ ${REGISTRY:-} =~ ^[0-9]{12}\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com$ ]] || return 0
+  command -v aws >/dev/null || { echo "REGISTRY 是 ECR，但主机上没有 aws CLI（snap install aws-cli --classic）" >&2; exit 1; }
+  aws ecr get-login-password --region "${BASH_REMATCH[1]}" | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null \
+    || { echo "登录 ECR 失败：检查实例角色的 ecr-pull 权限" >&2; exit 1; }
+}
+
 require_images() {
   local img
+  if [ -n "${REGISTRY:-}" ]; then
+    for img in "$SHOP_IMAGE" "$BUYER_WEB_IMAGE" "$ADMIN_WEB_IMAGE"; do
+      docker image inspect "$img" >/dev/null 2>&1 || { ecr_login; break; }
+    done
+  fi
   for img in "$SHOP_IMAGE" "$BUYER_WEB_IMAGE" "$ADMIN_WEB_IMAGE"; do
     if ! docker image inspect "$img" >/dev/null 2>&1; then
       if [ -n "${REGISTRY:-}" ]; then docker pull -q "$img" >/dev/null
