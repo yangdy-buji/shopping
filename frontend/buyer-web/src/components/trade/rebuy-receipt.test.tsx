@@ -126,6 +126,10 @@ describe("再次购买与收据（iteration-4 #335）", () => {
     render(<ReceiptView parentOrderNo="P1" />);
     expect(await screen.findByText("Air Purifier")).toBeTruthy();
     expect(screen.getByText(/Receipt RP1 \(revised 2\)/)).toBeTruthy();
+    const print = vi.fn();
+    vi.stubGlobal("print", print);
+    fireEvent.click(screen.getByRole("button", { name: "Print or save as PDF" }));
+    expect(print).toHaveBeenCalled();
     // 收据带完整收货地址（含街道，买家验收）
     expect(screen.getByText(/500 Congress Ave/)).toBeTruthy();
     expect(screen.getByText("Savings")).toBeTruthy();

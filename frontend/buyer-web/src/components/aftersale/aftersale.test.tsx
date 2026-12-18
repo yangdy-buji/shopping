@@ -209,6 +209,16 @@ describe("订单详情的售后入口", () => {
 });
 
 describe("ReturnRequestView", () => {
+  it("标明退的是哪件商品，截止日期写月份缩写（买家自测 2026-12-18）", async () => {
+    serve(
+      { path: "/api/buyer/v1/aftersales/eligibility", body: eligibility({ deadline: "2027-01-31T08:00:00Z" }) },
+      { path: "/api/buyer/v1/orders/S1", body: { orderNo: "S1", lines: [{ itemId: "8", title: "Other" }, { itemId: "9", title: "Ceramic Mug", image: "https://img/mug.jpg" }] } },
+    );
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    expect((await screen.findByTestId("return-item")).textContent).toBe("Ceramic Mug");
+    expect(screen.getByText(/Jan 3[01], 2027/)).toBeTruthy();
+  });
+
   it("原因按代码取本站语言文案，没有文案的用后端名称；中国站中文与上门取件（cn-#70）", async () => {
     serve({
       path: "/api/buyer/v1/aftersales/eligibility",
@@ -462,6 +472,22 @@ describe("售后列表与详情", () => {
     expect((await screen.findByTestId("pickup-hint")).textContent).toContain("booking a courier pickup");
   });
 
+  it("已取消且未寄出：不列退款与作废面单；有扣减时展示验收说明（买家自测 2026-12-18）", async () => {
+    serve({ path: "/api/buyer/v1/aftersales/AS1", body: detail({ summary: { ...detail().summary, status: "CLOSED" }, actions: [] }) });
+    render(<ReturnDetailView aftersaleNo="AS1" />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByText(/9400/)).toBeNull();
+    expect(screen.queryByTestId("refund-to")).toBeNull();
+    expect(screen.getAllByText(/Nov 1, 2026, \d{1,2}:00 (AM|PM)/).length).toBeGreaterThan(0);
+    cleanup();
+    serve({
+      path: "/api/buyer/v1/aftersales/AS1",
+      body: detail({ summary: { ...detail().summary, status: "RECEIVED" }, returnShipment: { method: "PREPAID_LABEL", inspectResult: "DEFECTIVE", inspectRemark: "Scratched lid" } }),
+    });
+    render(<ReturnDetailView aftersaleNo="AS1" />);
+    expect(await screen.findByText(/Scratched lid/)).toBeTruthy();
+  });
+
   it("详情：自寄填写运单、丢件选择、标签未就绪与失败提示", async () => {
     serve(
       {
@@ -475,7 +501,8 @@ describe("售后列表与详情", () => {
       { method: "POST", path: "/api/buyer/v1/aftersales/AS2/return-shipment", status: 400, body: { code: "AFTERSALE_TRACKING_INVALID", message: "The tracking number is invalid or already used." } },
     );
     render(<ReturnDetailView aftersaleNo="AS2" />);
-    expect(await screen.findByText("Inspection: Passed — ok")).toBeTruthy();
+    // 完好可二次销售时不展示仓库验收说明（买家自测 2026-12-18）
+    expect(await screen.findByText("Inspection: Passed")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Choose refund or replacement" }).getAttribute("href")).toBe("/orders/S1/not-received");
     fireEvent.change(screen.getByLabelText("Carrier"), { target: { value: "UPS" } });
     fireEvent.change(screen.getByLabelText("Tracking number"), { target: { value: "1Z" } });

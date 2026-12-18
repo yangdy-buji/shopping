@@ -36,14 +36,15 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
 
   return (
     <article className="mx-auto max-w-2xl space-y-6 print:max-w-none" aria-label={tr("receipt")}>
-      <header className="flex items-start justify-between gap-4">
+      {/* 手机上按钮换到标题下方，不再挤成三行（买家自测 2026-12-18） */}
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div>
           <h1 className="text-2xl font-semibold">{tr("receipt")}</h1>
           <p className="text-sm text-ink-muted">{tr("orderReceipt", { parentOrderNo: receipt.parentOrderNo ?? "", receiptNo: receipt.receiptNo ?? "" })}
             {(receipt.revision ?? 1) > 1 ? tr("revised", { revision: String(receipt.revision) }) : ""}
           </p>
         </div>
-        <Button variant="secondary" className="print:hidden" onClick={() => window.print()}>{tr("printOrSaveAsPDF")}</Button>
+        <Button variant="secondary" className="self-start whitespace-nowrap print:hidden" onClick={() => window.print()}>{tr("printOrSaveAsPDF")}</Button>
       </header>
       <dl className="grid grid-cols-2 gap-2 text-sm">
         <div><dt className="text-ink-muted">{tr("orderPlaced")}</dt><dd>{date(receipt.orderedAt, locale)}</dd></div>

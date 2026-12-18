@@ -26,6 +26,10 @@ import { codeText } from "@/i18n/types";
 import { paymentBriefText } from "@/lib/payment-methods";
 
 /** 我的退货与退款（买家端订单列表“Returns & refunds”页签的明细）。 */
+/** 与订单页同样写月份缩写（Jan 17, 2027 / Dec 18, 2026, 10:31 AM），不写纯数字与秒（买家自测 2026-12-18）。 */
+const SHORT_DATE: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
+const SHORT_DATE_TIME: Intl.DateTimeFormatOptions = { ...SHORT_DATE, hour: "numeric", minute: "2-digit" };
+
 export function ReturnsView() {
   const ta = useTranslations("lib.aftersale");
   const t = useTranslations("aftersale.returnsViews");
@@ -177,6 +181,8 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
           </div>
         ))}
       </section>
+      {/* 已关闭（取消 / 驳回）的申请不再列退款金额与去向，避免看起来像要退款（买家自测 2026-12-18） */}
+      {s?.status !== "CLOSED" && (
       <dl className="max-w-sm space-y-1 text-sm" aria-label={t("refundDetails")}>
         {d.refundFreight && d.refundFreight.amount !== "0.00" && (
           <div className="flex justify-between"><dt>{t("shippingRefund")}</dt><dd><MoneyText value={d.refundFreight} /></dd></div>
@@ -201,14 +207,16 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
           </div>
         )}
       </dl>
-      {ship && (
+      )}
+      {/* 已关闭且没寄出的申请：面单作废，不再显示退货方式与运单号 */}
+      {ship && !(s?.status === "CLOSED" && !ship.shippedAt && !ship.signedAt) && (
         <section aria-label={t("returnShipment")} className="space-y-1 text-sm">
           <h2 className="font-semibold">{pickup ? t("pickupMethod") : codeText(ta, "returnMethod", ship.method)}</h2>
           {pickup && s?.status === "WAIT_BUYER_RETURN" && !ship.labelIssue && (
             <p data-testid="pickup-hint">{ship.trackingNo ? t("pickupBooked") : t("pickupPending")}</p>
           )}
           {ship.shipBy && s?.status === "WAIT_BUYER_RETURN" && (
-            <p>{t.rich("shipByDate", { date: formatDate(ship.shipBy, locale), time: (chunks) => <time dateTime={ship.shipBy}>{chunks}</time> })}</p>
+            <p>{t.rich("shipByDate", { date: formatDate(ship.shipBy, locale, SHORT_DATE), time: (chunks) => <time dateTime={ship.shipBy}>{chunks}</time> })}</p>
           )}
           {ship.trackingNo && (
             <p>
@@ -226,7 +234,8 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
           )}
           {ship.inspectResult && (
             <p>{t("inspection", { inspectResult: codeText(ta, "inspectResult", ship.inspectResult, t("inspectedFallback")) })}
-              {ship.inspectRemark ? t("remarkSuffix", { remark: ship.inspectRemark }) : ""}
+              {/* 验收说明用于解释扣减；完好可二次销售时是仓库内部记录，不展示（买家自测 2026-12-18：买家看到 “QA 验收：完好，可二次销售”） */}
+              {ship.inspectRemark && ship.inspectResult !== "RESELLABLE" ? t("remarkSuffix", { remark: ship.inspectRemark }) : ""}
             </p>
           )}
         </section>
@@ -237,7 +246,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
           {collapseRepeats(d.timeline).map((l, i) => (
             <li key={`${l.at}-${i}`}>
               {/* 动作按文案映射，不露内部码；正文只有后端给买家看的（拒绝理由、协商留言、本人说明，变更 iteration-5 #740） */}
-              <time dateTime={l.at}>{formatDateTime(l.at, locale)}</time> · {codeText(ta, "action", l.action, t("actionFallback"))}
+              <time dateTime={l.at}>{formatDateTime(l.at, locale, SHORT_DATE_TIME)}</time> · {codeText(ta, "action", l.action, t("actionFallback"))}
               {l.content ? t("remarkSuffix", { remark: l.content }) : ""}
               {/* 凭证：私有对象的短时签名链接（10 分钟内有效，迭代 4 #121），过期后刷新页面重新签发 */}
               {(l.evidenceUrls ?? []).map((u, k) => (
