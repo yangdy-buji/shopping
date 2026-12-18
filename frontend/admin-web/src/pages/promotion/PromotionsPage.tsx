@@ -1,8 +1,10 @@
 import { currencySymbol, siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Card, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import { App, Card, Collapse, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, TreeSelect } from "antd";
 import { Button } from "../../ui/async";
 import { useState } from "react";
+import { catalogApi, offerApi } from "../../api";
+import { leafTreeData } from "../product/CategoriesPage";
 import { CouponsTab } from "./CouponsTab";
 import { TemplatesTab, type CreateProps } from "./TemplatesTab";
 import {
@@ -33,6 +35,8 @@ type FormValues = {
   bearer: string;
   includeSalePrice?: boolean;
   tagCodes?: string[];
+  productIds?: string[];
+  categoryIds?: string[];
 };
 
 /** 表单 → 接口请求（金额字符串、时间转 ISO）；金额币种按站点（china 缺省美国站，同运费模板 toRules）。 */
@@ -48,9 +52,59 @@ export function toPromotionRequest(v: FormValues, china = false): PromotionReque
     budget: money(v.budget),
     bearer: v.bearer,
     includeSalePrice: v.includeSalePrice !== false,
-    // 标签圈品（ScopeRule.tagCodes，专题“模型扩展与打标”§6）；不选不限范围
-    scope: v.tagCodes && v.tagCodes.length > 0 ? { tagCodes: v.tagCodes } : undefined,
+    // 圈品：按商品、类目（后台验收 2026-12-18 D5），标签（ScopeRule.tagCodes，专题“模型扩展与打标”§6）作为高级选项；都不选不限范围
+    scope: toScope(v),
   };
+}
+
+function toScope(v: FormValues): PromotionRequest["scope"] {
+  const nonEmpty = (a?: string[]) => (a && a.length > 0 ? a : undefined);
+  const scope = { productIds: nonEmpty(v.productIds), categoryIds: nonEmpty(v.categoryIds), tagCodes: nonEmpty(v.tagCodes) };
+  return scope.productIds || scope.categoryIds || scope.tagCodes ? scope : undefined;
+}
+
+/** 按商品标题 / SKU 搜索后选择，值是产品 id（同一产品的各规格一起参加）。已选但不在搜索结果里的显示 id。 */
+function ProductScopeSelect({ value, onChange }: { value?: string[]; onChange?: (v: string[]) => void }) {
+  const [keyword, setKeyword] = useState<string>();
+  const found = useQuery({
+    queryKey: ["promo-scope-products", keyword],
+    queryFn: () => offerApi.list({ keyword, page: 1 }),
+    enabled: !!keyword,
+    meta: { silentError: true },
+  });
+  const options = new Map<string, string>();
+  for (const o of found.data?.items ?? []) if (o.productId && !options.has(o.productId)) options.set(o.productId, o.title ?? o.productId);
+  for (const id of value ?? []) if (!options.has(id)) options.set(id, tr("产品 {{id}}", { id }));
+  return (
+    <Select
+      mode="multiple"
+      aria-label={tr("圈选商品")}
+      showSearch
+      filterOption={false}
+      onSearch={(v) => setKeyword(v.trim() || undefined)}
+      loading={found.isFetching}
+      placeholder={tr("输入标题或 SKU 搜索")}
+      value={value}
+      onChange={onChange}
+      options={[...options].map(([id, title]) => ({ value: id, label: title }))}
+    />
+  );
+}
+
+function CategoryScopeSelect({ value, onChange }: { value?: string[]; onChange?: (v: string[]) => void }) {
+  const cats = useQuery({ queryKey: ["categories"], queryFn: catalogApi.categories, meta: { silentError: true } });
+  return (
+    <TreeSelect
+      multiple
+      aria-label={tr("圈选类目")}
+      treeData={leafTreeData(cats.data)}
+      showSearch
+      treeNodeFilterProp="title"
+      placeholder={tr("选择类目（末级）")}
+      value={value}
+      onChange={onChange}
+    />
+  );
 }
 
 /** 状态迁移按钮：草稿 / 已暂停可上线，进行中 / 未开始可暂停，未结束的可结束。 */
@@ -205,6 +259,9 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
           endAt: toLocal(initial?.endAt),
           budget: initial?.budget?.amount,
           bearer: initial?.bearer ?? "PLATFORM",
+          productIds: initial?.scope?.productIds,
+          categoryIds: initial?.scope?.categoryIds,
+          tagCodes: initial?.scope?.tagCodes,
         }}
       >
         <Form.Item name="type" label={tr("类型")} rules={[{ required: true }]}>
@@ -258,9 +315,28 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
             <Input aria-label={tr("结束时间")} type="datetime-local" />
           </Form.Item>
         </Space>
-        <Form.Item name="tagCodes" label={tr("只圈这些标签的商品（空为不限，填写标签编码）")}>
-          <Select aria-label={tr("圈品标签")} mode="tags" tokenSeparators={[","]} placeholder="plat.oversize" />
+        <Form.Item name="productIds" label={tr("只圈这些商品（空为不限）")}>
+          <ProductScopeSelect />
         </Form.Item>
+        <Form.Item name="categoryIds" label={tr("只圈这些类目（空为不限）")}>
+          <CategoryScopeSelect />
+        </Form.Item>
+        <Collapse
+          ghost
+          size="small"
+          items={[
+            {
+              key: "tags",
+              label: tr("高级：按标签圈品"),
+              forceRender: true,
+              children: (
+                <Form.Item name="tagCodes" label={tr("只圈这些标签的商品（空为不限，填写标签编码）")}>
+                  <Select aria-label={tr("圈品标签")} mode="tags" tokenSeparators={[","]} placeholder="plat.oversize" />
+                </Form.Item>
+              ),
+            },
+          ]}
+        />
         <Space>
           <Form.Item name="bearer" label={tr("出资方")}>
             <Select

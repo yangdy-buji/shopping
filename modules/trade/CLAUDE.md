@@ -302,3 +302,7 @@
 
 ## 全局 review 2026-12-13（变更 iteration-5 #1001）
 - `BuyerOrderApi.subOrderNos(userId, parentOrderNo)`：父单下全部子单号（子单号升序），父单归属与 `checkPayable` 同一判定；调用方 web-buyer 支付结果页
+
+## 后台验收 2026-12-18 D3、D7（用户同意）
+- 订单查询 `OpsOrderQuery.product`（8 参构造器保留）：18 位以内数字按 order_item 的 offer_id / product_id，否则按标题包含（转义 `%` `_`）；后台列表、导出共用 `AdminOrderServices.product`。`SellerOrderRowView.itemSummary` 为第一条商品行标题（一页一次查询）
+- 承运商轨迹时间（发货、签收、行签收、首个包裹出库）早于子单付款时间时按收到事件的时间记并记 WARN（`OrderFulfillmentListener.notBeforePaid`，测试 `FulfillmentEventTimeTest`）：测试环境轨迹带固定历史时间，会让收入确认与自动完成提前

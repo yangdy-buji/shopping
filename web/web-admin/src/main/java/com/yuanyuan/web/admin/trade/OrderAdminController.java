@@ -23,6 +23,7 @@ import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.SaleAttr;
 import com.yuanyuan.trade.api.SellerOrderRowView;
 import com.yuanyuan.user.api.AuditApi;
+import com.yuanyuan.user.api.BuyerAdminApi;
 import com.yuanyuan.user.api.Permissions;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -62,7 +63,15 @@ class OrderAdminController {
     private final AdminIdempotency idempotency;
     private final AuditApi audit;
 
-    OrderAdminController(OpsOrderApi ops, PurchaseLimitApi limits, AdminIdempotency idempotency, AuditApi audit) {
+    private final BuyerAdminApi buyers;
+
+    OrderAdminController(
+            OpsOrderApi ops,
+            PurchaseLimitApi limits,
+            AdminIdempotency idempotency,
+            AuditApi audit,
+            BuyerAdminApi buyers) {
+        this.buyers = buyers;
         this.ops = ops;
         this.limits = limits;
         this.idempotency = idempotency;
@@ -86,9 +95,30 @@ class OrderAdminController {
             OrderMoney payAmount,
             Instant createdAt,
             Instant paidAt,
-            String bizCode) {}
+            String bizCode,
+            String itemSummary) {}
 
-    record OrderPage(List<OrderRow> items, long total, int page, int size) {}
+    /**
+     * @param buyerUserId 按买家邮箱查询时解析出的买家 id（导出 CSV 用它，完整邮箱不进 URL）；没有按邮箱查询或没有该买家时为空
+     */
+    record OrderPage(List<OrderRow> items, long total, int page, int size, String buyerUserId) {}
+
+    /**
+     * 订单查询（请求体版，后台验收 2026-12-18 D3）：买家邮箱属于个人信息，放请求体、精确匹配（经用户模块解析为买家 id，只覆盖注册买家）。
+     *
+     * @param product 商品：纯数字为 offerId / productId，否则按商品标题包含
+     */
+    record OrderSearchRequest(
+            String orderNo,
+            String parentOrderNo,
+            String userId,
+            String buyerEmail,
+            List<String> statuses,
+            Instant createdFrom,
+            Instant createdTo,
+            String product,
+            Integer page,
+            Integer size) {}
 
     record OrderLine(
             String itemId,
@@ -165,7 +195,7 @@ class OrderAdminController {
 
     record LimitIdResponse(String id) {}
 
-    @Operation(summary = "订单查询（订单号、父单号、买家 id、状态、创建时间）")
+    @Operation(summary = "订单查询（订单号、父单号、买家 id、状态、创建时间、商品）")
     @GetMapping("/orders")
     @RequirePermission(Permissions.TRADE_ORDER_READ)
     OrderPage search(
@@ -175,22 +205,58 @@ class OrderAdminController {
             @RequestParam(required = false) List<String> statuses,
             @RequestParam(required = false) Instant createdFrom,
             @RequestParam(required = false) Instant createdTo,
+            @RequestParam(required = false) String product,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        Set<OrderStatus> st = statuses == null || statuses.isEmpty()
+        return query(
+                new OrderSearchRequest(
+                        orderNo, parentOrderNo, userId, null, statuses, createdFrom, createdTo, product, page, size),
+                null);
+    }
+
+    @Operation(summary = "订单查询（请求体，可按买家邮箱精确查询）")
+    @PostMapping("/orders/search")
+    @RequirePermission(Permissions.TRADE_ORDER_READ)
+    OrderPage searchByBody(@RequestBody OrderSearchRequest req) {
+        String email = blank(req.buyerEmail());
+        if (email == null) {
+            return query(req, null);
+        }
+        List<BuyerAdminApi.BuyerAdminView> hit = buyers.search(
+                        new BuyerAdminApi.BuyerSearchQuery(email.toLowerCase(java.util.Locale.ROOT), null, null),
+                        new PageQuery(1, 1))
+                .items();
+        int page = req.page() == null ? 1 : req.page();
+        int size = req.size() == null ? 20 : req.size();
+        if (hit.isEmpty()) {
+            return new OrderPage(List.of(), 0, page, size, null);
+        }
+        long buyer = hit.get(0).userId();
+        if (blank(req.userId()) != null && id(req.userId()) != buyer) {
+            return new OrderPage(List.of(), 0, page, size, String.valueOf(buyer));
+        }
+        return query(req, buyer);
+    }
+
+    private OrderPage query(OrderSearchRequest req, Long buyerFromEmail) {
+        Set<OrderStatus> st = req.statuses() == null || req.statuses().isEmpty()
                 ? Set.of()
-                : statuses.stream()
+                : req.statuses().stream()
                         .map(OrderAdminController::status)
                         .collect(Collectors.toCollection(() -> EnumSet.noneOf(OrderStatus.class)));
+        Long user = buyerFromEmail != null
+                ? buyerFromEmail
+                : req.userId() == null || req.userId().isBlank() ? null : id(req.userId());
         PageResult<SellerOrderRowView> r = ops.search(new OpsOrderApi.OpsOrderQuery(
-                blank(orderNo),
-                blank(parentOrderNo),
-                userId == null || userId.isBlank() ? null : id(userId),
+                blank(req.orderNo()),
+                blank(req.parentOrderNo()),
+                user,
                 null,
                 st,
-                createdFrom,
-                createdTo,
-                new PageQuery(page, size)));
+                req.createdFrom(),
+                req.createdTo(),
+                new PageQuery(req.page() == null ? 1 : req.page(), req.size() == null ? 20 : req.size()),
+                blank(req.product())));
         return new OrderPage(
                 r.items().stream()
                         .map(o -> new OrderRow(
@@ -202,11 +268,13 @@ class OrderAdminController {
                                 OrderMoney.of(o.payAmount()),
                                 o.createdAt(),
                                 o.paidAt(),
-                                o.bizCode()))
+                                o.bizCode(),
+                                o.itemSummary()))
                         .toList(),
                 r.total(),
                 r.page(),
-                r.size());
+                r.size(),
+                buyerFromEmail == null ? null : String.valueOf(buyerFromEmail));
     }
 
     @Operation(summary = "订单详情（收货人默认脱敏，持有 user:read 显示明文）")

@@ -66,21 +66,45 @@ export interface OrderFilter {
   parentOrderNo?: string;
   userId?: string;
   status?: string;
+  /** 买家邮箱（精确，放请求体，不进 URL；后台验收 2026-12-18 D3） */
+  buyerEmail?: string;
+  /** 商品：数字为 offerId / productId，否则按标题包含 */
+  product?: string;
+  /** 下单时间 [createdFrom, createdTo)，ISO 时刻 */
+  createdFrom?: string;
+  createdTo?: string;
 }
 
 /** 订单查询（trade:order:read）与商品编辑页的限购设置（product:offer）。 */
 export const tradeAdminApi = {
   orders: (f: OrderFilter, page: number, size = 20) =>
-    request<OrderPage>(`/api/admin/v1/orders?${qs({ orderNo: f.orderNo, parentOrderNo: f.parentOrderNo, userId: f.userId, statuses: f.status, page, size })}`),
+    request<OrderPage>("/api/admin/v1/orders/search", {
+      method: "POST",
+      body: {
+        orderNo: f.orderNo,
+        parentOrderNo: f.parentOrderNo,
+        userId: f.userId,
+        buyerEmail: f.buyerEmail,
+        statuses: f.status ? [f.status] : undefined,
+        product: f.product,
+        createdFrom: f.createdFrom,
+        createdTo: f.createdTo,
+        page,
+        size,
+      },
+    }),
   order: (orderNo: string) => request<OrderDetail>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}`),
   logs: (orderNo: string) => request<OrderLogItem[]>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/logs`),
   /** 内部备注（仅商家与平台可见；iteration-4 #336）。 */
   remarks: (orderNo: string) => request<OrderRemarkItem[]>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/remarks`),
   addRemark: (orderNo: string, content: string) =>
     request<OrderRemarkItem>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/remarks`, { method: "POST", body: { content } }),
-  /** 订单 CSV 下载地址（筛选同列表；浏览器带会话 Cookie 直接 GET，后端记审计，最多 10000 行）。 */
+  /**
+   * 订单 CSV 下载地址（筛选同列表；浏览器带会话 Cookie 直接 GET，后端记审计，最多 10000 行）。邮箱不进 URL：按邮箱查询时传列表
+   * 返回的 buyerUserId（调用方放进 userId）。
+   */
   ordersCsvUrl: (f: OrderFilter) =>
-    `/api/admin/v1/orders.csv?${qs({ orderNo: f.orderNo, parentOrderNo: f.parentOrderNo, userId: f.userId, statuses: f.status })}`,
+    `/api/admin/v1/orders.csv?${qs({ orderNo: f.orderNo, parentOrderNo: f.parentOrderNo, userId: f.userId, statuses: f.status, product: f.product, createdFrom: f.createdFrom, createdTo: f.createdTo })}`,
   limits: (scope: string, scopeId: string) => request<LimitItem[]>(`/api/admin/v1/purchase-limits?${qs({ scope, scopeId })}`),
   saveLimit: (body: LimitRequest) =>
     request<S["LimitIdResponse"]>("/api/admin/v1/purchase-limits", { method: "POST", body, idempotencyKey: newIdempotencyKey() }),

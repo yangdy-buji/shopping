@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
 import { attributes, categories, template } from "./fixtures";
 import { OffersPage } from "./OffersPage";
+import { groupByProduct } from "./OffersTab";
 import { toProductPayload } from "./ProductForm";
 
 const offers = {
@@ -40,6 +41,19 @@ describe("商品管理", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("商品列表按产品分组：多规格合成一行，价格区间、库存合计、主图（后台验收 D4）", () => {
+    const usd = (amount: string) => ({ amount, currency: "USD" });
+    const rows = groupByProduct([
+      { offerId: "1", productId: "P", sellerSku: "S-S", title: "Tee", mainImage: "a.jpg", unitPrice: usd("10.00"), available: 3 },
+      { offerId: "2", productId: "Q", sellerSku: "Q-1", title: "Mug", unitPrice: usd("5.00") },
+      { offerId: "3", productId: "P", sellerSku: "S-L", title: "Tee", unitPrice: usd("12.00"), available: 4 },
+      { offerId: "4", sellerSku: "NEW", title: "Draft" },
+    ]);
+    expect(rows.map((r) => r.groupKey ?? r.offerId)).toEqual(["p:P", "2", "4"]);
+    expect(rows[0]).toMatchObject({ variantCount: 2, mainImage: "a.jpg", available: 7, minPrice: usd("10.00"), maxPrice: usd("12.00") });
+    expect(rows[0].children?.map((c) => c.offerId)).toEqual(["1", "3"]);
   });
 
   it("toProductPayload 按模板转换属性", () => {

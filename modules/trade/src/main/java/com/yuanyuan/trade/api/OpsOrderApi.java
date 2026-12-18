@@ -23,6 +23,7 @@ public interface OpsOrderApi {
     List<OrderLogView> logs(String orderNo);
 
     /**
+     * @param product 按商品筛选（D3）：纯数字匹配订单行 offerId / productId，否则按订单行标题包含（不区分大小写）；空为不限
      * @param email 按买家邮箱查询：由 web-admin 经用户模块解析为 userId 后再传 userId（交易不存邮箱索引），此字段保留设计签名，交易忽略（变更 #26）
      */
     record OpsOrderQuery(
@@ -33,7 +34,22 @@ public interface OpsOrderApi {
             Set<OrderStatus> statuses,
             Instant createdFrom,
             Instant createdTo,
-            PageQuery page) {}
+            PageQuery page,
+            String product) {
+
+        /** 不按商品筛选（后台验收 2026-12-18 D3 追加 product 前的签名）。 */
+        public OpsOrderQuery(
+                String orderNo,
+                String parentOrderNo,
+                Long userId,
+                String email,
+                Set<OrderStatus> statuses,
+                Instant createdFrom,
+                Instant createdTo,
+                PageQuery page) {
+            this(orderNo, parentOrderNo, userId, email, statuses, createdFrom, createdTo, page, null);
+        }
+    }
 
     /** @param event OrderTrigger 名称 */
     record OrderLogView(

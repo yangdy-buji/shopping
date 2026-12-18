@@ -41,7 +41,7 @@ describe("交易后台", () => {
 
   it("订单详情展示 FTC 延迟通知的同意状态与来源（变更 iteration-5 #175）", async () => {
     serve(
-      { path: "/api/admin/v1/orders?", body: page },
+      { method: "POST", path: "/api/admin/v1/orders/search", body: page },
       { path: "/api/admin/v1/orders/S1/logs", body: logs },
       { path: "/api/admin/v1/orders/S1", body: detail },
       {
@@ -66,14 +66,16 @@ describe("交易后台", () => {
       { path: "/api/admin/v1/orders/S1/remarks", body: [] },
       { path: "/api/admin/v1/orders/S1/logs", body: logs },
       { path: "/api/admin/v1/orders/S1", body: detail },
-      { path: "/api/admin/v1/orders", body: page },
+      { method: "POST", path: "/api/admin/v1/orders/search", body: page },
     );
     renderPage(<OrdersPage />);
     expect(await screen.findByText("t***@example.test")).toBeTruthy();
     expect(screen.getByText("$166.21")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("父单号"), { target: { value: "P1" } });
     fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
-    await waitFor(() => expect(calls.some((c) => c.path.includes("parentOrderNo=P1"))).toBe(true));
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === "/api/admin/v1/orders/search" && (c.body as { parentOrderNo?: string })?.parentOrderNo === "P1")).toBe(true),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "S1" }));
     expect(await screen.findByText("Visa •••• 4242")).toBeTruthy();
@@ -94,7 +96,7 @@ describe("交易后台", () => {
         { path: "/api/admin/v1/orders/S1/remarks", body: [] },
         { path: "/api/admin/v1/orders/S1/logs", body: logs },
         { path: "/api/admin/v1/orders/S1", body: detail },
-        { path: "/api/admin/v1/orders", body: page },
+        { method: "POST", path: "/api/admin/v1/orders/search", body: page },
       );
       const { unmount } = renderPage(<OrdersPage />);
       fireEvent.click(await screen.findByRole("button", { name: "S1" }));
@@ -122,7 +124,7 @@ describe("交易后台", () => {
       { path: "/api/admin/v1/orders/S1/remarks", body: [{ id: "1", operatorId: "7", content: "Called buyer", createdAt: "2026-11-01T10:00:00Z" }] },
       { path: "/api/admin/v1/orders/S1/logs", body: logs },
       { path: "/api/admin/v1/orders/S1", body: detail },
-      { path: "/api/admin/v1/orders", body: page },
+      { method: "POST", path: "/api/admin/v1/orders/search", body: page },
     );
     renderPage(<OrdersPage />);
     expect(await screen.findByText("t***@example.test")).toBeTruthy();
@@ -141,6 +143,37 @@ describe("交易后台", () => {
     await waitFor(() =>
       expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/orders/S1/remarks"))).toBe(true),
     );
+  });
+
+  it("订单查询按买家邮箱（放请求体）、商品与下单日期筛选；导出用解析出的买家 id，商品列显示摘要（后台验收 D3）", async () => {
+    const withSummary = { ...page, items: [{ ...page.items[0], itemSummary: "Air Purifier" }], buyerUserId: "77" };
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"], siteBusinessZone: "America/Los_Angeles" } },
+      { method: "POST", path: "/api/admin/v1/orders/search", body: withSummary },
+    );
+    renderPage(<OrdersPage />);
+    expect(await screen.findByText("Air Purifier")).toBeTruthy();
+    expect(screen.getByText(/等 2 行/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("买家邮箱"), { target: { value: " Buyer@Example.test " } });
+    fireEvent.change(screen.getByLabelText("商品"), { target: { value: "purifier" } });
+    fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
+    await waitFor(() => {
+      const body = calls.filter((c) => c.path === "/api/admin/v1/orders/search").at(-1)?.body as Record<string, unknown>;
+      expect(body.buyerEmail).toBe("Buyer@Example.test");
+      expect(body.product).toBe("purifier");
+    });
+    expect(calls.every((c) => !c.path.includes("Example.test"))).toBe(true);
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: /导出 CSV/ }).getAttribute("href")).toBe("/api/admin/v1/orders.csv?userId=77&product=purifier"),
+    );
+  });
+
+  it("邮箱查无此人时不能导出（导出不带邮箱，避免导出全部订单）", async () => {
+    serve({ method: "POST", path: "/api/admin/v1/orders/search", body: { items: [], total: 0, page: 1, size: 20 } });
+    renderPage(<OrdersPage />);
+    fireEvent.change(await screen.findByLabelText("买家邮箱"), { target: { value: "nobody@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /导出 CSV/ }).hasAttribute("disabled")).toBe(true));
   });
 
   it("限购：读取当前规则，保存单笔与每人周期上限", async () => {
@@ -196,7 +229,7 @@ describe("交易后台", () => {
           { code: "MODIFY_ADDRESS", enabled: false, reason: "A cancellation or return is already in progress." },
         ]),
       },
-      { path: "/api/admin/v1/orders", body: page },
+      { method: "POST", path: "/api/admin/v1/orders/search", body: page },
     );
     renderPage(<OrdersPage />);
     fireEvent.click(await screen.findByRole("button", { name: "S1" }));
@@ -211,7 +244,7 @@ describe("交易后台", () => {
     fireEvent.change(screen.getByLabelText("原因"), { target: { value: "Buyer called" } });
     fireEvent.click(screen.getByRole("button", { name: /确\s*认/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/S1/cancel"))).toBe(true));
-    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ reason: "Buyer called" });
+    expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/S1/cancel"))!.body).toEqual({ reason: "Buyer called" });
   });
 
   it("运营操作：延后完成带天数；代为完成失败提示原因；强制关单", async () => {
@@ -233,7 +266,7 @@ describe("交易后台", () => {
           "SHIPPED",
         ),
       },
-      { path: "/api/admin/v1/orders", body: page },
+      { method: "POST", path: "/api/admin/v1/orders/search", body: page },
     );
     renderPage(<OrdersPage />);
     fireEvent.click(await screen.findByRole("button", { name: "S1" }));
@@ -263,7 +296,7 @@ describe("交易后台", () => {
       { method: "POST", path: "/api/admin/v1/orders/parents/P1/address-change", body: { changeNo: "AC1", addressVersion: 2, refundAmount: { amount: "1.20", currency: "USD" } } },
       { path: "/api/admin/v1/orders/S1/logs", body: logs },
       { path: "/api/admin/v1/orders/S1", body: opsDetail([{ code: "MODIFY_ADDRESS", enabled: true }]) },
-      { path: "/api/admin/v1/orders", body: page },
+      { method: "POST", path: "/api/admin/v1/orders/search", body: page },
     );
     renderPage(<OrdersPage />);
     fireEvent.click(await screen.findByRole("button", { name: "S1" }));
@@ -292,7 +325,7 @@ describe("交易后台", () => {
       { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["trade:order:read"] } },
       { path: "/api/admin/v1/orders/S1/logs", body: logs },
       { path: "/api/admin/v1/orders/S1", body: opsDetail([{ code: "CANCEL_BY_OPS", enabled: true }]) },
-      { path: "/api/admin/v1/orders", body: page },
+      { method: "POST", path: "/api/admin/v1/orders/search", body: page },
     );
     renderPage(<OrdersPage />);
     fireEvent.click(await screen.findByRole("button", { name: "S1" }));
@@ -316,7 +349,7 @@ describe("订单详情：查看支付风控（决定 A1 后续）", () => {
       { path: "/api/admin/v1/orders/S1/remarks", body: [] },
       { path: "/api/admin/v1/orders/S1/logs", body: logs },
       { path: "/api/admin/v1/orders/S1", body: detail },
-      { path: "/api/admin/v1/orders", body: page },
+      { method: "POST", path: "/api/admin/v1/orders/search", body: page },
     );
 
   it("有 payment:read 时显示链接，带父单号跳到支付单页签", async () => {

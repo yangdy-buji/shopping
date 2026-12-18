@@ -1,7 +1,8 @@
-import { moneyText, useChinaSite } from "../../site";
+import { businessDayStart, moneyText, useBusinessZone, useChinaSite } from "../../site";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaffSession } from "../../session";
-import { Button, Card, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tabs, Tag, Timeline, message } from "antd";
+import { Button, Card, DatePicker, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tabs, Tag, Timeline, Tooltip, Typography, message } from "antd";
+import type { Dayjs } from "dayjs";
 import { useState } from "react";
 import { Link } from "react-router";
 import { hasPermission } from "../../menu";
@@ -64,19 +65,28 @@ function minus(m?: { amount?: string; currency?: string }) {
  * 商品与价格明细、支付方式、时间线与状态日志。迭代 3：运营操作（强制关单、代取消、代改地址、代为完成、延后完成，按 OrderActionPolicy 展示），
  * 持有 settlement:read 时显示该子单的收入确认核对。
  */
+type OrderForm = Omit<OrderFilter, "createdFrom" | "createdTo"> & { range?: [Dayjs | null, Dayjs | null] | null };
+
 export function OrdersPage() {
+  const zone = useBusinessZone();
   const [filter, setFilter] = useState<OrderFilter>({});
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string>();
   const orders = useQuery({ queryKey: ["admin-orders", filter, page], queryFn: () => tradeAdminApi.orders(filter, page) });
+  // 按邮箱查询时导出用解析出的买家 id（邮箱不进 URL）；邮箱查无此人时不导出
+  const emailUnresolved = !!filter.buyerEmail && !orders.data?.buyerUserId;
+  const csvFilter: OrderFilter = filter.buyerEmail ? { ...filter, buyerEmail: undefined, userId: orders.data?.buyerUserId } : filter;
   return (
     <Card title={tr("订单查询")}>
-      <Form
+      <Form<OrderForm>
         layout="inline"
         style={{ marginBottom: 16, rowGap: 8 }}
-        onFinish={(v: OrderFilter) => {
+        onFinish={({ range, ...v }) => {
           setPage(1);
-          setFilter({ ...v });
+          // 日期按站点业务日：开始日 0 点到结束日次日 0 点（不含）
+          const from = range?.[0] ? businessDayStart(range[0].format("YYYY-MM-DD"), zone).toISOString() : undefined;
+          const to = range?.[1] ? businessDayStart(range[1].add(1, "day").format("YYYY-MM-DD"), zone).toISOString() : undefined;
+          setFilter({ ...v, buyerEmail: v.buyerEmail?.trim() || undefined, product: v.product?.trim() || undefined, createdFrom: from, createdTo: to });
         }}
       >
         <Form.Item name="orderNo">
@@ -85,14 +95,23 @@ export function OrdersPage() {
         <Form.Item name="parentOrderNo">
           <Input allowClear aria-label={tr("父单号")} placeholder={tr("父单号")} style={{ width: 200 }} />
         </Form.Item>
+        <Form.Item name="buyerEmail" normalize={(v?: string) => v?.trim()} rules={[{ type: "email", message: tr("邮箱格式不对") }]}>
+          <Input allowClear aria-label={tr("买家邮箱")} placeholder={tr("买家邮箱（完整）")} style={{ width: 220 }} />
+        </Form.Item>
         <Form.Item name="userId">
-          <Input allowClear aria-label={tr("买家 ID")} placeholder={tr("买家 ID")} style={{ width: 200 }} />
+          <Input allowClear aria-label={tr("买家 ID")} placeholder={tr("买家 ID")} style={{ width: 160 }} />
+        </Form.Item>
+        <Form.Item name="product">
+          <Input allowClear aria-label={tr("商品")} placeholder={tr("商品标题 / offerId / 产品 ID")} style={{ width: 220 }} />
+        </Form.Item>
+        <Form.Item name="range">
+          <DatePicker.RangePicker allowEmpty={[true, true]} aria-label={tr("下单日期")} placeholder={[tr("下单开始日"), tr("下单结束日")]} />
         </Form.Item>
         <Form.Item name="status">
           <Select
             allowClear
             aria-label={tr("状态")}
-            style={{ width: 200 }}
+            style={{ width: 160 }}
             placeholder={tr("全部状态")}
             options={Object.entries(ORDER_STATUS).map(([value, s]) => ({ value, label: s.label }))}
           />
@@ -101,7 +120,13 @@ export function OrdersPage() {
           <Button type="primary" htmlType="submit">
             {tr("查询")}</Button>
           {/* 导出按当前筛选（已点“查询”的条件），买家掩码、邮编只留前 3 位，最多 10000 行（iteration-4 #336） */}
-          <Button href={tradeAdminApi.ordersCsvUrl(filter)}>{tr("导出 CSV")}</Button>
+          {emailUnresolved ? (
+            <Tooltip title={tr("没有这个邮箱的注册买家")}>
+              <Button disabled>{tr("导出 CSV")}</Button>
+            </Tooltip>
+          ) : (
+            <Button href={tradeAdminApi.ordersCsvUrl(csvFilter)}>{tr("导出 CSV")}</Button>
+          )}
         </Space>
       </Form>
       <Table<OrderRow>
@@ -110,12 +135,27 @@ export function OrdersPage() {
         dataSource={orders.data?.items}
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={{ x: 1080, y: "calc(100vh - 350px)" }}
+        scroll={{ x: 1300, y: "calc(100vh - 350px)" }}
         pagination={{ current: page, pageSize: 20, total: orders.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => tr("共 {{n}} 条", { n }) }}
         columns={[
           { title: tr("子单号"), dataIndex: "orderNo", width: 220, ellipsis: true, render: (v: string) => <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setOpen(v)}>{v}</Button> },
           { title: tr("父单号"), dataIndex: "parentOrderNo", width: 230, ellipsis: true, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v}</span> },
           { title: tr("状态"), dataIndex: "status", width: 90, render: (v: string) => <Tag color={ORDER_STATUS[v]?.color}>{ORDER_STATUS[v]?.label ?? v}</Tag> },
+          {
+            title: tr("商品"),
+            dataIndex: "itemSummary",
+            width: 240,
+            ellipsis: { showTitle: false },
+            render: (v: string | undefined, r) =>
+              v ? (
+                <Tooltip title={v}>
+                  <span>{v}</span>
+                  {(r.itemCount ?? 0) > 1 ? <Typography.Text type="secondary">{tr(" 等 {{n}} 行", { n: r.itemCount })}</Typography.Text> : null}
+                </Tooltip>
+              ) : (
+                "—"
+              ),
+          },
           { title: tr("买家"), dataIndex: "buyerMasked" },
           { title: tr("件数"), dataIndex: "itemCount", width: 70, align: "right" },
           { title: tr("实付"), dataIndex: "payAmount", width: 110, align: "right", render: money },

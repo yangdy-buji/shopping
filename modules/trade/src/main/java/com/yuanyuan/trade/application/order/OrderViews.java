@@ -403,6 +403,11 @@ public class OrderViews {
     }
 
     public SellerOrderRowView row(TradeOrderRow o, int itemCount) {
+        return row(o, itemCount, null);
+    }
+
+    /** @param itemSummary 商品摘要（第一个商品行标题），可空 */
+    public SellerOrderRowView row(TradeOrderRow o, int itemCount, String itemSummary) {
         ReceiverSnapshot r = TradeJson.read(o.receiverSnapshot, ReceiverSnapshot.class);
         String masked = r == null || r.email() == null ? "user#" + o.userId : PiiMasker.maskEmail(r.email());
         return new SellerOrderRowView(
@@ -415,7 +420,8 @@ public class OrderViews {
                 instant(o.createdAt),
                 instant(o.paidAt),
                 null,
-                o.bizCode);
+                o.bizCode,
+                itemSummary);
     }
 
     static Instant instant(LocalDateTime t) {

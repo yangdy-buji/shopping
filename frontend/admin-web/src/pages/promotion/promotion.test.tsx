@@ -61,6 +61,11 @@ describe("营销工具函数", () => {
       toPromotionRequest({ type: "ORDER_THRESHOLD", name: "A", tiers: [{ threshold: "100", discount: "10" }], bearer: "PLATFORM", budget: "500" }),
     ).toMatchObject({ tiers: [{ threshold: m("100"), discount: m("10") }], budget: m("500"), freeShippingThreshold: undefined, includeSalePrice: true });
     expect(toPromotionRequest({ type: "FREE_SHIPPING", name: "B", bearer: "SELLER" })).toMatchObject({ tiers: undefined, freeShippingThreshold: m("0") });
+    // 圈品：商品、类目、标签（后台验收 D5）；都不选不限范围
+    expect(toPromotionRequest({ type: "FREE_SHIPPING", name: "B", bearer: "SELLER" }).scope).toBeUndefined();
+    expect(
+      toPromotionRequest({ type: "FREE_SHIPPING", name: "B", bearer: "SELLER", productIds: ["11"], categoryIds: ["5"], tagCodes: [] }).scope,
+    ).toEqual({ productIds: ["11"], categoryIds: ["5"], tagCodes: undefined });
     expect(
       toTemplateRequest({ name: "T", type: "PERCENT_OFF", percentOff: "10", maxDiscount: "20", validityType: "RELATIVE", validDays: 30, distribution: "CLAIM", bearer: "PLATFORM" }),
     ).toMatchObject({ faceValue: undefined, percentOff: "10", maxDiscount: m("20"), validDays: 30, perUserLimit: 1, stackWithThreshold: true, returnOnRefund: true, newBuyerOnly: false });

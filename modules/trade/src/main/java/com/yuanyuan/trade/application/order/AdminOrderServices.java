@@ -63,6 +63,24 @@ final class AdminOrderServices {
         }
     }
 
+    /**
+     * 按商品筛选（后台验收 2026-12-18 D3）：纯数字匹配订单行 offer_id / product_id，否则按订单行标题包含（LIKE 转义 % _ \\）。
+     * order_item 是本模块的表，子查询不跨模块。
+     */
+    static void product(QueryWrapper<TradeOrderRow> q, String product) {
+        if (product == null || product.isBlank()) {
+            return;
+        }
+        String p = product.strip();
+        if (p.matches("\\d{1,18}")) {
+            long id = Long.parseLong(p);
+            q.apply("order_no IN (SELECT order_no FROM order_item WHERE offer_id = {0} OR product_id = {0})", id);
+        } else {
+            String like = "%" + p.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            q.apply("order_no IN (SELECT order_no FROM order_item WHERE title LIKE {0})", like);
+        }
+    }
+
     static PageResult<SellerOrderRowView> page(
             TradeOrderMapper mapper,
             OrderLines orders,
@@ -73,15 +91,21 @@ final class AdminOrderServices {
         long total = mapper.selectCount(q);
         q.orderByDesc("created_at").orderByDesc("id").last("LIMIT " + pq.size() + " OFFSET " + pq.offset());
         List<TradeOrderRow> rows = mapper.selectList(q);
-        Map<String, Long> counts = orders
+        List<OrderItemRow> goods = orders
                 .itemsOf(rows.stream().map(o -> o.orderNo).toList())
                 .stream()
                 .filter(i -> "GOODS".equals(i.itemType))
-                .collect(Collectors.groupingBy((OrderItemRow i) -> i.orderNo, Collectors.counting()));
+                .toList();
+        Map<String, Long> counts =
+                goods.stream().collect(Collectors.groupingBy((OrderItemRow i) -> i.orderNo, Collectors.counting()));
+        // 商品摘要：每个子单第一个商品行（按行 id）的标题（D3）
+        Map<String, String> summaries = goods.stream()
+                .sorted(java.util.Comparator.comparingLong((OrderItemRow i) -> i.itemId))
+                .collect(Collectors.toMap(i -> i.orderNo, i -> i.title, (a, b) -> a));
         return PageResult.of(
                 rows.stream()
                         .map(o ->
-                                views.row(o, counts.getOrDefault(o.orderNo, 0L).intValue()))
+                                views.row(o, counts.getOrDefault(o.orderNo, 0L).intValue(), summaries.get(o.orderNo)))
                         .toList(),
                 total,
                 pq);
@@ -331,7 +355,8 @@ final class AdminOrderServices {
                     requested.statuses(),
                     requested.createdFrom(),
                     requested.createdTo() == null || requested.createdTo().isAfter(cap) ? cap : requested.createdTo(),
-                    requested.page());
+                    requested.page(),
+                    requested.product());
             QueryWrapper<TradeOrderRow> count = filter(query);
             long total = mapper.selectCount(count);
             if (total > maxRows) {
@@ -405,6 +430,7 @@ final class AdminOrderServices {
             }
             statuses(q, query.statuses());
             timeRange(q, query.createdFrom(), query.createdTo());
+            product(q, query.product());
             return q;
         }
 
@@ -423,6 +449,7 @@ final class AdminOrderServices {
             }
             statuses(q, query.statuses());
             timeRange(q, query.createdFrom(), query.createdTo());
+            product(q, query.product());
             return page(mapper, orders, views, q, query.page());
         }
 

@@ -4,6 +4,7 @@ import { MENU, filterMenu } from "../../menu";
 import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
 import { AftersalePage } from "./AftersalePage";
 import { fmt } from "./aftersaleApi";
+import { platformPaysReturnLabel } from "./AftersaleDrawer";
 
 const usd = (amount: string) => ({ amount, currency: "USD" });
 
@@ -76,6 +77,12 @@ describe("售后处理（异常队列）", () => {
     expect(cs("aftersale:handle")?.children).toHaveLength(1);
     expect(fmt(null)).toBe("—");
     expect(fmt(usd("1.00"))).toBe("$1.00");
+    // D8：买家责任、平台出了面单费、没从退款扣 → 免费退货政策
+    const label = { labelFee: usd("6.77") };
+    expect(platformPaysReturnLabel({ responsibility: "BUYER", returnLabelFee: usd("0.00"), returnShipment: label })).toBe(true);
+    expect(platformPaysReturnLabel({ responsibility: "BUYER", returnLabelFee: usd("6.77"), returnShipment: label })).toBe(false);
+    expect(platformPaysReturnLabel({ responsibility: "SELLER", returnLabelFee: usd("0.00"), returnShipment: label })).toBe(false);
+    expect(platformPaysReturnLabel({ responsibility: "BUYER", returnLabelFee: null, returnShipment: null })).toBe(false);
   });
 
   it("队列页签、搜索、详情；试算后同意（按行金额与追加运费）", async () => {

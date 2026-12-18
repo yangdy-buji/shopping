@@ -10,16 +10,19 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.web.auth.RequirePermission;
+import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.product.api.CatalogAdminApi;
 import com.yuanyuan.product.api.ContentReviewStatus;
 import com.yuanyuan.product.api.CreatedVia;
 import com.yuanyuan.product.api.ItemCondition;
 import com.yuanyuan.product.api.OfferSellerApi;
 import com.yuanyuan.product.api.OfferStatus;
+import com.yuanyuan.product.api.PriceQueryApi;
 import com.yuanyuan.product.api.ProductError;
 import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.SaleMode;
@@ -27,6 +30,7 @@ import com.yuanyuan.product.api.ShelfBlocker;
 import com.yuanyuan.product.api.ValidationIssue;
 import com.yuanyuan.product.api.WarrantyView;
 import com.yuanyuan.user.api.Permissions;
+import com.yuanyuan.web.admin.price.PriceMoney;
 import com.yuanyuan.web.admin.product.ProductAdminSupport.BatchResponse;
 import com.yuanyuan.web.admin.product.ProductAdminSupport.IdResponse;
 import com.yuanyuan.web.admin.product.ProductAdminSupport.OfferIdsRequest;
@@ -37,8 +41,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -64,8 +70,17 @@ class OfferAdminController {
     private final OfferSellerApi offers;
     private final ProductAdminSupport support;
     private final AdminTexts texts;
+    private final PriceQueryApi priceQuery;
+    private final StockQueryApi stocks;
 
-    OfferAdminController(OfferSellerApi offers, ProductAdminSupport support, AdminTexts texts) {
+    OfferAdminController(
+            OfferSellerApi offers,
+            ProductAdminSupport support,
+            AdminTexts texts,
+            PriceQueryApi priceQuery,
+            StockQueryApi stocks) {
+        this.priceQuery = priceQuery;
+        this.stocks = stocks;
         this.offers = offers;
         this.support = support;
         this.texts = texts;
@@ -87,8 +102,18 @@ class OfferAdminController {
             String banReason,
             Instant onShelfAt,
             Instant updatedAt,
-            int version) {
+            int version,
+            PriceMoney unitPrice,
+            BigDecimal available) {
+        /**
+         * 列表行；unitPrice 为当前有效单价（没有价格为空），available 为各仓可售合计（没有库存行为空）。后台验收 2026-12-18 D4：
+         * 列表直接看价格与库存，不用分别去价格页、库存页。
+         */
         static OfferItem of(CatalogAdminApi.OfferListItemView o) {
+            return of(o, null, null);
+        }
+
+        static OfferItem of(CatalogAdminApi.OfferListItemView o, PriceMoney unitPrice, BigDecimal available) {
             return new OfferItem(
                     String.valueOf(o.offerId()),
                     str(o.productId()),
@@ -105,7 +130,9 @@ class OfferAdminController {
                     o.banReason(),
                     o.onShelfAt(),
                     o.updatedAt(),
-                    o.version());
+                    o.version(),
+                    unitPrice,
+                    available);
         }
     }
 
@@ -226,12 +253,37 @@ class OfferAdminController {
             @RequestParam(required = false) String tag,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return offers.listOffers(
-                        SELLER,
-                        new CatalogAdminApi.OfferQuery(
-                                status, contentReviewStatus, optId(productId), optId(categoryId), keyword, SELLER, tag),
-                        new PageQuery(page, size))
-                .map(OfferItem::of);
+        PageResult<CatalogAdminApi.OfferListItemView> rows = offers.listOffers(
+                SELLER,
+                new CatalogAdminApi.OfferQuery(
+                        status, contentReviewStatus, optId(productId), optId(categoryId), keyword, SELLER, tag),
+                new PageQuery(page, size));
+        List<Long> ids = rows.items().stream()
+                .map(CatalogAdminApi.OfferListItemView::offerId)
+                .toList();
+        Map<Long, PriceMoney> prices = new HashMap<>();
+        Map<Long, BigDecimal> stock = new HashMap<>();
+        if (!ids.isEmpty()) {
+            prices.putAll(prices(ids));
+            stocks.batchGetStock(ids).forEach(s -> stock.put(s.offerId(), s.totalAvailable()));
+        }
+        return rows.map(o -> OfferItem.of(o, prices.get(o.offerId()), stock.get(o.offerId())));
+    }
+
+    /** 当前有效单价；价格模块单次最多 200 个 offer，列表每页不超过它。 */
+    private Map<Long, PriceMoney> prices(List<Long> ids) {
+        Map<Long, PriceMoney> out = new HashMap<>();
+        priceQuery
+                .getEffectivePrices(new PriceQueryApi.EffectivePriceQuery(
+                        ids.stream()
+                                .map(id -> new PriceQueryApi.OfferQty(id, Quantity.of(1)))
+                                .toList(),
+                        null,
+                        null,
+                        null,
+                        false))
+                .forEach(p -> out.put(p.offerId(), PriceMoney.of(p.unitPrice())));
+        return out;
     }
 
     @Operation(summary = "商品编辑页数据（含上架前置条件未满足的原因）")

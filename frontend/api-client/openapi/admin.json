@@ -14635,6 +14635,14 @@
           },
           {
             "in": "query",
+            "name": "product",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -14667,7 +14675,7 @@
             "description": "OK"
           }
         },
-        "summary": "订单查询（订单号、父单号、买家 id、状态、创建时间）",
+        "summary": "订单查询（订单号、父单号、买家 id、状态、创建时间、商品）",
         "tags": [
           "admin-trade"
         ]
@@ -14728,6 +14736,14 @@
             "schema": {
               "type": "string",
               "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "product",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -14835,6 +14851,37 @@
           }
         },
         "summary": "代改地址试算（父单维度：是否可改、按子单费用差额、应退差额、新的预计送达与当前地址版本）",
+        "tags": [
+          "admin-trade"
+        ]
+      }
+    },
+    "/api/admin/v1/orders/search": {
+      "post": {
+        "operationId": "searchByBody",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "订单查询（请求体，可按买家邮箱精确查询）",
         "tags": [
           "admin-trade"
         ]
@@ -39741,6 +39788,9 @@
       "OfferItem": {
         "type": "object",
         "properties": {
+          "available": {
+            "type": "number"
+          },
           "banReason": {
             "type": "string"
           },
@@ -39800,6 +39850,9 @@
           },
           "title": {
             "type": "string"
+          },
+          "unitPrice": {
+            "$ref": "#/components/schemas/PriceMoney"
           },
           "updatedAt": {
             "type": "string",
@@ -40144,6 +40197,9 @@
       "OrderPage": {
         "type": "object",
         "properties": {
+          "buyerUserId": {
+            "type": "string"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -40259,6 +40315,9 @@
             "type": "integer",
             "format": "int32"
           },
+          "itemSummary": {
+            "type": "string"
+          },
           "orderNo": {
             "type": "string"
           },
@@ -40273,6 +40332,48 @@
             "$ref": "#/components/schemas/OrderMoney"
           },
           "status": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderSearchRequest": {
+        "type": "object",
+        "properties": {
+          "buyerEmail": {
+            "type": "string"
+          },
+          "createdFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdTo": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "userId": {
             "type": "string"
           }
         }

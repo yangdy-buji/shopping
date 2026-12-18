@@ -12,13 +12,63 @@ import {
   Typography,
 } from "antd";
 import { Button } from "../../ui/async";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { type AdminComponents, request } from "@yuanyuan/api-client";
 import { offerApi, type OfferItem } from "../../api";
 import { t } from "../../i18n";
 import { OFFER_STATUS, REVIEW_STATUS, useFail } from "./offerShared";
+import { moneyText } from "../../site";
 import { OfferDrawer, NewOfferDrawer } from "./OfferDrawers";
+
+/** 列表行：一个 offer，或同一产品多个规格合成的分组行（children 是各规格）。 */
+export type OfferRow = OfferItem & { groupKey?: string; variantCount?: number; minPrice?: OfferItem["unitPrice"]; maxPrice?: OfferItem["unitPrice"]; children?: OfferItem[] };
+
+/**
+ * 同一产品的多个规格合成一行，展开看规格（后台验收 2026-12-18 D4）；只有一个规格的产品、还没有产品的 offer 照常一行。
+ * 分组行的价格是本页这些规格的区间，库存是合计。分组只在当前页内做（列表按 offer 分页）。
+ */
+export function groupByProduct(items: OfferItem[]): OfferRow[] {
+  const byProduct = new Map<string, OfferItem[]>();
+  for (const o of items) {
+    if (!o.productId) continue;
+    byProduct.set(o.productId, [...(byProduct.get(o.productId) ?? []), o]);
+  }
+  const out: OfferRow[] = [];
+  const done = new Set<string>();
+  for (const o of items) {
+    const group = o.productId ? byProduct.get(o.productId)! : [o];
+    if (group.length < 2) {
+      out.push(o);
+      continue;
+    }
+    if (done.has(o.productId!)) continue;
+    done.add(o.productId!);
+    const prices = group.map((g) => g.unitPrice).filter((p): p is NonNullable<typeof p> => !!p?.amount);
+    const sorted = [...prices].sort((a, b) => Number(a.amount) - Number(b.amount));
+    const stocks = group.map((g) => g.available).filter((v): v is number => v != null);
+    out.push({
+      groupKey: `p:${o.productId}`,
+      productId: o.productId,
+      title: o.title,
+      mainImage: group.find((g) => g.mainImage)?.mainImage,
+      variantCount: group.length,
+      minPrice: sorted[0],
+      maxPrice: sorted[sorted.length - 1],
+      available: stocks.length ? stocks.reduce((a, b) => a + Number(b), 0) : undefined,
+      children: group,
+    });
+  }
+  return out;
+}
+
+const isGroup = (r: OfferRow) => !!r.groupKey;
+
+function priceText(r: OfferRow) {
+  if (!isGroup(r)) return r.unitPrice?.amount ? moneyText(r.unitPrice) : "—";
+  if (!r.minPrice) return "—";
+  return r.minPrice.amount === r.maxPrice?.amount ? moneyText(r.minPrice) : `${moneyText(r.minPrice)} – ${moneyText(r.maxPrice)}`;
+}
 
 /** 商品管理“商品”页签（从 OffersPage 拆出）。 */
 export function OffersTab() {
@@ -38,6 +88,7 @@ export function OffersTab() {
     queryFn: () => request<AdminComponents["schemas"]["TagDefinitionItem"][]>("/api/admin/v1/tags/definitions"),
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["offers"] });
+  const rows = useMemo(() => groupByProduct(offers.data?.items ?? []), [offers.data]);
   // 批量上下架（管理后台 #28；变更 iteration-5 #793）：勾选 → 确认（下架可填原因）→ 逐条结果，失败原因用接口返回的文案
   const [selected, setSelected] = useState<OfferItem[]>([]);
   const [batch, setBatch] = useState<"on" | "off">();
@@ -123,19 +174,24 @@ export function OffersTab() {
           </Space>
         </Space>
       </Card>
-      <Table<OfferItem>
-        rowKey="offerId"
+      <Table<OfferRow>
+        rowKey={(r) => r.groupKey ?? r.offerId!}
         size="middle"
         sticky={{ offsetHeader: 56 }}
-        scroll={{ x: 1000, y: "calc(100vh - 450px)" }}
+        scroll={{ x: 1200, y: "calc(100vh - 450px)" }}
         loading={offers.isPending}
+        expandable={{ indentSize: 24 }}
         rowSelection={{
           selectedRowKeys: selected.map((o) => o.offerId!),
-          onChange: (_, rows) => setSelected(rows),
+          // 勾选分组行等于勾选它的各规格；分组行本身不提交
+          onChange: (_, picked) => setSelected(picked.filter((r) => !isGroup(r))),
           // 已封禁的不能上架也不能下架（解封在“商品审核 → 封禁管理”）
-          getCheckboxProps: (o) => ({ disabled: o.status === "BANNED", "aria-label": t("选择 {{sku}}", { sku: o.sellerSku ?? "" }) }),
+          getCheckboxProps: (o) => ({
+            disabled: o.status === "BANNED",
+            "aria-label": isGroup(o) ? t("选择 {{title}} 的全部规格", { title: o.title ?? "" }) : t("选择 {{sku}}", { sku: o.sellerSku ?? "" }),
+          }),
         }}
-        dataSource={offers.data?.items}
+        dataSource={rows}
         pagination={{
           current: page,
           pageSize: 20,
@@ -144,29 +200,43 @@ export function OffersTab() {
             setPage(p);
             clearSelection();
           },
-          showTotal: (n) => t("共 {{n}} 条", { n }),
+          showTotal: (n) => t("共 {{n}} 个规格", { n }),
         }}
         columns={[
-          { title: "SKU", dataIndex: "sellerSku", width: 220 },
+          {
+            title: t("主图"),
+            dataIndex: "mainImage",
+            width: 64,
+            render: (v?: string) => (v ? <img src={v} alt="" width={40} height={40} style={{ objectFit: "cover", borderRadius: 4 }} /> : null),
+          },
+          {
+            title: "SKU",
+            dataIndex: "sellerSku",
+            width: 220,
+            render: (v: string | undefined, r) => (isGroup(r) ? <Tag>{t("{{n}} 个规格", { n: r.variantCount })}</Tag> : v),
+          },
           { title: t("标题"), dataIndex: "title", ellipsis: true },
-          { title: t("状态"), width: 90, render: (_, o) => <Tag color={OFFER_STATUS[o.status!]?.color}>{OFFER_STATUS[o.status!]?.label}</Tag> },
-          { title: t("内容审核"), width: 100, render: (_, o) => <Tag color={REVIEW_STATUS[o.contentReviewStatus!]?.color}>{REVIEW_STATUS[o.contentReviewStatus!]?.label}</Tag> },
-          { title: t("自动上架"), width: 90, render: (_, o) => (o.publishIntent ? <Tag color="blue">{t("是")}</Tag> : "—") },
+          { title: t("售价"), width: 150, align: "right", render: (_, r) => <span style={{ whiteSpace: "nowrap" }}>{priceText(r)}</span> },
+          { title: t("可售库存"), dataIndex: "available", width: 100, align: "right", render: (v?: number) => (v == null ? "—" : Number(v)) },
+          { title: t("状态"), width: 90, render: (_, o) => (isGroup(o) ? null : <Tag color={OFFER_STATUS[o.status!]?.color}>{OFFER_STATUS[o.status!]?.label}</Tag>) },
+          { title: t("内容审核"), width: 100, render: (_, o) => (isGroup(o) ? null : <Tag color={REVIEW_STATUS[o.contentReviewStatus!]?.color}>{REVIEW_STATUS[o.contentReviewStatus!]?.label}</Tag>) },
+          { title: t("自动上架"), width: 90, render: (_, o) => (isGroup(o) ? null : o.publishIntent ? <Tag color="blue">{t("是")}</Tag> : "—") },
           {
             title: t("操作"),
             width: 170,
             fixed: "right",
-            render: (_, o) => (
-              <Space size={0}>
-                <Button size="small" type="link" onClick={() => setEditing(o.offerId)}>{t("编辑")}</Button>
-                {o.status === "ON_SHELF" ? (
-                  <Button size="small" type="link" onClick={() => shelf(o, false)}>{t("下架")}</Button>
-                ) : (
-                  <Button size="small" type="link" disabled={o.status === "BANNED"} title={o.status === "BANNED" ? t("已封禁的商品须先在“商品审核”解封") : undefined} onClick={() => shelf(o, true)}>{t("上架")}</Button>
-                )}
-                {o.productId && <Link to={`/prices?offerId=${o.offerId}`}>{t("价格")}</Link>}
-              </Space>
-            ),
+            render: (_, o) =>
+              isGroup(o) ? null : (
+                <Space size={0}>
+                  <Button size="small" type="link" onClick={() => setEditing(o.offerId)}>{t("编辑")}</Button>
+                  {o.status === "ON_SHELF" ? (
+                    <Button size="small" type="link" onClick={() => shelf(o, false)}>{t("下架")}</Button>
+                  ) : (
+                    <Button size="small" type="link" disabled={o.status === "BANNED"} title={o.status === "BANNED" ? t("已封禁的商品须先在“商品审核”解封") : undefined} onClick={() => shelf(o, true)}>{t("上架")}</Button>
+                  )}
+                  {o.productId && <Link to={`/prices?offerId=${o.offerId}`}>{t("价格")}</Link>}
+                </Space>
+              ),
           },
         ]}
       />
