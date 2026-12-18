@@ -180,7 +180,10 @@ cleanup_images() {
     docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null || true
   done)
   keep_tags=$(for f in "$SECRETS_DIR"/*.releases; do if [ -f "$f" ]; then tail -n 2 "$f"; fi; done | sort -u)
-  for repo in shop-app shop-buyer-web shop-buyer-web-prod shop-buyer-web-rehearsal shop-admin-web shop-admin-web-rehearsal; do
+  # 设了 REGISTRY（如正式机的 ECR）时，主机上的镜像名带仓库前缀，前缀名与不带前缀的都清理
+  local name repo
+  for name in shop-app shop-buyer-web shop-buyer-web-prod shop-buyer-web-rehearsal shop-admin-web shop-admin-web-rehearsal; do
+   for repo in "$name" ${REGISTRY:+"$REGISTRY/$name"}; do
     docker images "$repo" --format '{{.Tag}} {{.CreatedAt}}' | sort -k2 -r | awk 'NR>3{print $1}' \
       | while read -r tag; do
           [ "$tag" = "<none>" ] && continue
@@ -189,6 +192,7 @@ cleanup_images() {
           [ -n "$id" ] && echo "$keep_ids" | grep -qx "$id" && continue
           docker rmi "$repo:$tag" >/dev/null 2>&1 || true
         done
+   done
   done
   docker image prune -f >/dev/null 2>&1 || true
 }
