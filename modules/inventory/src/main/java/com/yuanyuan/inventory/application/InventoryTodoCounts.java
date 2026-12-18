@@ -39,7 +39,8 @@ class InventoryTodoCounts implements TodoCountApi {
                     jdbc.sql(
                                     """
                                     SELECT COUNT(DISTINCT s.offer_id) FROM stock s
-                                    WHERE (:seller IS NULL OR s.seller_id = :seller) AND """
+                                    WHERE (:seller IS NULL OR s.seller_id = :seller)"""
+                                            + " AND "
                                             + LowStockAlert.condition(
                                                     "s",
                                                     "COALESCE((SELECT MAX(default_low_stock_threshold) FROM sourcing_setting), 10)"))
