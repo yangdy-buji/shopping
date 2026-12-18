@@ -838,6 +838,16 @@ if [ "$PROFILE" = "cn" ] && [ "$REHEARSAL" = "1" ]; then
     docker image inspect "shop-${m}:local" >/dev/null 2>&1 || "${DC[@]}" build "$m"
   done
   "${DC[@]}" up -d --no-build "${CN_MOCKS[@]}"
+  # 模拟服务没有健康检查：起来后观察 10 秒，仍在运行且没有重启过才算正常（私钥格式不对等会反复重启，验证机 2026-12-18 遇到）
+  sleep 10
+  for m in "${CN_MOCKS[@]}"; do
+    id=$("${DC[@]}" ps -q "$m" 2>/dev/null || true)
+    st=$([ -n "$id" ] && docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$id" 2>/dev/null || true)
+    if [ "$st" != "true 0" ]; then
+      echo "模拟服务 ${m} 没有正常运行（运行/重启次数：${st:-未启动}）：应用未更新。日志：docker compose -p ${PROJECT} logs --tail=50 ${m}" >&2
+      exit 1
+    fi
+  done
 fi
 ensure_report_user "${PROJECT}-mysql-1"
 
