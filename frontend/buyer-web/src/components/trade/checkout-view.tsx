@@ -373,7 +373,7 @@ export function CheckoutView({ sid }: { sid: string }) {
               {method === "ALIPAY" && alipay && <AlipayNote />}
               {waitingOptions && <p role="status" className="text-sm text-ink-muted">{t("loadingPaymentOptions")}</p>}
               {!noCard && card && !waitingOptions && (
-                <div hidden={(method === "PAYPAL" && !!paypal) || (method === "WECHAT_PAY" && wechat) || (method === "ALIPAY" && alipay)}>
+                <div className="space-y-4" hidden={(method === "PAYPAL" && !!paypal) || (method === "WECHAT_PAY" && wechat) || (method === "ALIPAY" && alipay)}>
                   <SavedPaymentPicker value={choice} onChange={setChoice} />
                   <div hidden={!!choice.savedMethodId}>
                     <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} saveCard={choice.saveCard} />

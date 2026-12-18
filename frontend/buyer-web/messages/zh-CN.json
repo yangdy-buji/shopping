@@ -1574,6 +1574,7 @@
       "alipay": "支付宝"
     },
     "ordersView": {
+      "backToOrders": "我的订单",
       "payByDeadline": "尚未扣款。请在 {deadline} 前完成付款，逾期订单将自动取消。",
       "yourOrders": "我的订单",
       "noOrdersYet": "还没有订单",
