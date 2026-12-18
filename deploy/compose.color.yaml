@@ -1,0 +1,40 @@
+# 蓝绿发布的“颜色项目”（docs/runbook/blue-green.md）：只用于生产 DEPLOY_STRATEGY=bluegreen 时 scripts/deploy-prod.sh 起的
+# {项目}-blue / {项目}-green 两个 compose 项目，里面只跑无状态的 web、buyer-web、admin-web。MySQL、Redis、OpenSearch、MinIO、worker、
+# 网关、可观测性仍在主项目（如 shop-prod），两个颜色经主项目的默认网络（外部网络 SHOP_APP_NETWORK）访问它们。
+# 叠加顺序：COMPOSE_FILE（compose.yaml:deploy/compose.prod.yaml[:deploy/compose.domains.yaml]）之后再加本文件，部署脚本自动处理。
+#
+#   SHOP_COLOR        blue | green（网关按 web-{颜色}、buyer-web-{颜色}、admin-web-{颜色} 找上游）
+#   SHOP_APP_NETWORK  主项目的默认网络名（{项目}_default）
+#
+# 服务名仍是 web / buyer-web / admin-web：alloy 按 compose 服务名打 job 标签（job="web"），告警规则不用改。两个颜色都在网时，
+# 服务名 web 会解析到两个容器，所以网关与颜色内部互相调用一律用带颜色的别名。
+networks:
+  default:
+    name: ${SHOP_APP_NETWORK:?须设置 SHOP_APP_NETWORK（主项目默认网络名）}
+    external: true
+
+services:
+  web:
+    # 依赖（迁移、Redis、MinIO）由部署脚本在主项目里先就绪；颜色项目只起应用本身
+    depends_on: !reset {}
+    environment:
+      # 内容发布即失效买家站缓存：只通知同颜色的 buyer-web（另一颜色靠 60 秒过期，切流后旧颜色只在排空期内服务旧页面）
+      BUYER_WEB_INTERNAL_URL: http://buyer-web-${SHOP_COLOR:?须设置 SHOP_COLOR}:${BUYER_WEB_PORT:-3000}
+    networks:
+      default:
+        aliases:
+          - "web-${SHOP_COLOR}"
+
+  buyer-web:
+    environment:
+      API_INTERNAL_URL: http://web-${SHOP_COLOR}:8080
+    networks:
+      default:
+        aliases:
+          - "buyer-web-${SHOP_COLOR}"
+
+  admin-web:
+    networks:
+      default:
+        aliases:
+          - "admin-web-${SHOP_COLOR}"

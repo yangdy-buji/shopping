@@ -12,6 +12,7 @@
 # Agent 发现入口（--open 指定开放平台地址时在那里检查；域名方式下买家站不再提供，docs/runbook/domains.md）、
 # 管理后台首页、管理接口默认拒绝（401 / 403）、安全响应头。
 # --connect-to HOST:PORT：所有请求都连到该地址（curl --connect-to，Host / SNI 仍是 URL 里的域名）；--insecure：不校验证书。
+# --header 'K: V'：每个请求都带上该请求头（可重复；蓝绿发布切流前用 X-Shop-Preview 打到待命颜色，docs/runbook/blue-green.md）。
 # --order：游客 OTP 登录（新邮箱，Mailpit 取码）→ 新增地址 → 加购搜索到的第一件可售商品 → 进入结算 → 提交 → 取消该单。
 #   支付确认令牌是假值（渠道拒绝），订单停在待付款后被取消，不扣款。只支持 OTP 经 Mailpit 的非生产环境；生产的真实
 #   下单验证按 docs/runbook/release.md 由运营用真实卡小额下单并退款（非功能与安全基线 §7）。
@@ -22,6 +23,7 @@ BUYER=""
 ADMIN=""
 OPEN=""
 CONNECT_TO=""
+EXTRA_HEADERS=()
 INSECURE=0
 MAILPIT=""
 ORDER=0
@@ -36,6 +38,7 @@ while [ $# -gt 0 ]; do
     --admin) ADMIN=${2%/}; shift 2 ;;
     --open) OPEN=${2%/}; shift 2 ;;
     --connect-to) CONNECT_TO=$2; shift 2 ;;
+    --header) EXTRA_HEADERS+=(-H "$2"); shift 2 ;;
     --insecure) INSECURE=1; shift ;;
     --mailpit) MAILPIT=${2%/}; shift 2 ;;
     --order) ORDER=1; shift ;;
@@ -63,6 +66,7 @@ http() {
   local method=$1 url=$2 body=${3:-} xsrf
   local args=(-s -o "$WORK/body" -w '%{http_code}' -m "$TIMEOUT" -A "$UA" -b "$JAR" -c "$JAR" -X "$method" -D "$WORK/headers")
   [ -n "$CONNECT_TO" ] && args+=(--connect-to "::$CONNECT_TO")
+  [ ${#EXTRA_HEADERS[@]} -eq 0 ] || args+=("${EXTRA_HEADERS[@]}")
   [ "$INSECURE" = 1 ] && args+=(-k)
   if [ "$method" != "GET" ]; then
     xsrf=$(awk '$6 == "XSRF-TOKEN" {print $7}' "$JAR" 2>/dev/null | tail -n 1)

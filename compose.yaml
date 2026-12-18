@@ -638,6 +638,8 @@ services:
     # 镜像以 -XX:MaxRAMPercentage=75 启动：不设容器上限时 JVM 按整台虚拟机内存定堆，dev 与 staging 四个 JVM 会挤爆
     # 8GB 的 Colima（staging 部署时 dev 的 web 曾被系统杀掉重启）。设上限后堆 ≈ 上限 × JAVA_OPTS 中的 MaxRAMPercentage
     mem_limit: ${WEB_MEM_LIMIT:-1152m}
+    # 优雅停止（server.shutdown: graceful，Spring 每个关停阶段最多 30 秒）：Docker 缺省 10 秒后强杀，进行中的下单与回调会被打断
+    stop_grace_period: 45s
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:8081/actuator/health/readiness || exit 1"]
       interval: 10s
@@ -662,6 +664,7 @@ services:
       PANDORA_ENABLED: ${PANDORA_ENABLED:-false}
       JAVA_OPTS: -XX:MaxRAMPercentage=${JAVA_HEAP_PERCENT:-55} -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=128m -Duser.timezone=UTC -Dfile.encoding=UTF-8 -Dlogback.configurationFile=/app/config/pandora-logback.xml -Dcom.alibaba.nacos.naming.log.level=warn -Dcom.alibaba.nacos.config.log.level=warn ${JAVA_EXTRA_OPTS:-}
     mem_limit: ${WORKER_MEM_LIMIT:-1152m}
+    stop_grace_period: 45s
 
   buyer-web:
     image: ${BUYER_WEB_IMAGE:-shop-buyer-web:local}
@@ -757,6 +760,8 @@ services:
       - ./deploy/docker/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro
       - ./deploy/docker/nginx/edge-clean.inc:/etc/nginx/conf.d/edge-clean.inc:ro
       - ./deploy/docker/nginx/path-guard.inc:/etc/nginx/conf.d/path-guard.inc:ro
+      # 蓝绿当前颜色（gateway.conf.template）：挂目录而不是单文件，部署脚本原子替换文件后 reload 即可见
+      - ${GATEWAY_COLOR_DIR:-./deploy/docker/nginx/color-none}:/etc/nginx/shop-color:ro
     ports:
       - "${BUYER_PORT:-8000}:8000"
       - "${ADMIN_PORT:-8001}:8001"

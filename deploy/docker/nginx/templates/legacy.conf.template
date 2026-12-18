@@ -9,9 +9,9 @@ server {
     listen 8000;
     client_max_body_size 10m;
     proxy_read_timeout 30s;
-    set $web       web:8080;
-    set $web_mgmt  web:8081;
-    set $buyer_web buyer-web:${BUYER_WEB_PORT};
+    set $web       web$shop_sfx:8080;
+    set $web_mgmt  web$shop_sfx:8081;
+    set $buyer_web buyer-web$shop_sfx:${BUYER_WEB_PORT};
     add_header X-Content-Type-Options $shop_nosniff always;
     add_header Referrer-Policy $shop_referrer_policy always;
 
@@ -48,8 +48,8 @@ server {
     listen 8001;
     client_max_body_size 10m;
     proxy_read_timeout 30s;
-    set $web       web:8080;
-    set $admin_web admin-web:${ADMIN_WEB_PORT};
+    set $web       web$shop_sfx:8080;
+    set $admin_web admin-web$shop_sfx:${ADMIN_WEB_PORT};
     add_header X-Content-Type-Options $shop_nosniff always;
     add_header X-Frame-Options $shop_frame_options always;
 

@@ -5,6 +5,7 @@
 #   scripts/deploy-prod.sh --check                    # 预检：配置、密钥、迁移兼容、compose 配置，不改任何东西（可在任意机器上跑）
 #   scripts/deploy-prod.sh --sha <完整 git sha>        # 部署：要求当前检出的提交就是该 sha 且工作区干净
 #   scripts/deploy-prod.sh --rollback <N−1 标签>       # 回滚应用到已部署过的版本：只换镜像，不执行迁移、不回滚数据库
+#   scripts/deploy-prod.sh --finish-drain <颜色> <切换时间>  # 蓝绿：排空期结束后停掉上一个颜色（部署脚本自动在后台安排，一般不手动执行）
 #   加 --profile b2b：B2B 部署档（环境文件缺省 deploy/env/prod-b2b.env）：预检不要求 Stripe / EasyPost / 地址校验，改要 B2B 站点发布的
 #   R2 与 deploy hook、官网接口 b2b-api 的边缘密钥 / Turnstile / 独立发信 / 来源白名单，并拒绝任何 *-mock 服务或模拟地址；
 #   证书主机为 admin / b2b-api / media，就绪与冒烟用 admin 与 b2b-api 主机（不用 www）；其余检查与流程不变（docs/runbook/b2b-site.md“B2B 部署档”）
@@ -18,6 +19,9 @@
 #   SHOP_SECRETS_DIR  密钥目录（默认 ~/.config/yuanyuan；secrets 文件名取环境文件的 SHOP_ENV：prod.secrets）
 #   NO_BUILD=1        不构建，使用本机已有的同标签镜像（如由 CI 构建后 docker load / 镜像仓库拉取）
 #   REGISTRY          设置时镜像名加仓库前缀并在缺失时 docker pull（不构建）
+#   DEPLOY_STRATEGY   bluegreen（prod.env 缺省）= 蓝绿：新版本起在待命颜色，就绪并经网关预览冒烟后平滑切流，不停服；
+#                     recreate = 原地重建（发版期间买家站中断约 3 分钟）。做法与回滚见 docs/runbook/blue-green.md
+#   BLUE_GREEN_DRAIN_SECONDS  蓝绿切流后上一个颜色保留的秒数（缺省 900）：期间回滚只需切回、旧页面的静态资源可回落
 #   PROD_REHEARSAL=1  生产彩排（docs/runbook/prod-rehearsal.md）：在正式主机上用测试凭证完整走一遍部署。预检反过来要求 Stripe 测试密钥
 #                     （sk_test_/rk_test_、pk_test_）与 EasyPost Test key（EZTK…），拒绝任何 live 支付凭证（不可能真实收款）；PayPal 只能不配
 #                     或用沙箱；SES 沙箱只告警；买家站与后台镜像带“非正式环境”横幅（单独的镜像名 *-rehearsal）；成功后写彩排标记，
@@ -32,12 +36,15 @@ MODE=""
 PROFILE=""
 SHA=""
 ROLLBACK_TAG=""
-usage() { sed -n '2,27p' "$0"; exit 2; }
+DRAIN_COLOR=""
+DRAIN_SWITCH=""
+usage() { sed -n '2,31p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) MODE=check; shift ;;
     --sha) MODE=deploy; SHA=${2:-}; shift 2 ;;
     --rollback) MODE=rollback; ROLLBACK_TAG=${2:-}; shift 2 ;;
+    --finish-drain) MODE=finish-drain; DRAIN_COLOR=${2:-}; DRAIN_SWITCH=${3:-}; shift 3 || shift $# ;;
     --profile)
       PROFILE=${2:-}
       case "$PROFILE" in b2b) ;; *) echo "未知部署档：${PROFILE}（只支持 b2b）" >&2; exit 2 ;; esac
@@ -327,7 +334,7 @@ grep -Eq '^age1[0-9a-z]+' "${CONFIG_BACKUP_RECIPIENTS:-deploy/backup/config-reci
   || CB_MISSING+=("${CONFIG_BACKUP_RECIPIENTS:-deploy/backup/config-recipients.txt}：没有 age 公钥（用户本人生成，私钥离线保管）")
 [ "$MODE" = "check" ] || command -v age >/dev/null || CB_MISSING+=("age：主机未安装（sudo apt-get install -y age）")
 for m in "${CB_MISSING[@]+"${CB_MISSING[@]}"}"; do
-  if [ "$REHEARSAL" = "1" ] || [ "$MODE" = "rollback" ]; then WARNINGS+=("$m"); else MISSING+=("$m"); fi
+  if [ "$REHEARSAL" = "1" ] || [ "$MODE" = "rollback" ] || [ "$MODE" = "finish-drain" ]; then WARNINGS+=("$m"); else MISSING+=("$m"); fi
 done
 
 SMTP_MISSING=()
@@ -369,7 +376,7 @@ if [ "${#MISSING[@]}" -gt 0 ]; then
 fi
 
 # 线上配置备份：有变化就拍本机快照，加密上传异地。正式部署上传失败即拒绝（首次部署刚生成的 SHOP_DATA_KEY 必须先有异地副本）
-if [ "$MODE" != "check" ]; then
+if [ "$MODE" != "check" ] && [ "$MODE" != "finish-drain" ]; then
   echo "==> 线上配置备份（scripts/ops/config-backup.sh）"
   if ! scripts/ops/config-backup.sh push --env-file "$ENV_FILE"; then
     if [ "$MODE" = "deploy" ] && [ "$REHEARSAL" = "0" ]; then
@@ -453,6 +460,8 @@ require_images() {
 }
 
 DC=(docker compose --profile app --profile obs)
+# 蓝绿预览：切流前对待命颜色的就绪探针与冒烟带上 X-Shop-Preview: <本次随机令牌>（网关 color.conf 只认这个令牌）
+PREVIEW_HDR=()
 export OTEL_SDK_DISABLED=false
 
 rollback_hint() {
@@ -486,7 +495,7 @@ wait_healthz() {
   [ "$PROFILE" != "b2b" ] || HEALTH_HOST=${SHOP_HOST_B2B_API}
   for _ in $(seq 1 60); do
     # B2B 部署档不对外开放 www：就绪探针走 b2b-api 主机（同样转到后端 readiness）
-    curl -fsk -m 5 --connect-to "::${LOCAL_CONNECT}" "${LOCAL_SCHEME}://${HEALTH_HOST}/healthz" >/dev/null && return 0
+    curl -fsk -m 5 ${PREVIEW_HDR[@]+"${PREVIEW_HDR[@]}"} --connect-to "::${LOCAL_CONNECT}" "${LOCAL_SCHEME}://${HEALTH_HOST}/healthz" >/dev/null && return 0
     sleep 5
   done
   return 1
@@ -498,21 +507,21 @@ smoke_b2b() {
   local base=${LOCAL_SCHEME}:// fail=0 code
   echo "==> 只读冒烟（B2B 部署档；本机网关 ${LOCAL_CONNECT}，按域名 ${SHOP_HOST_ADMIN} / ${SHOP_HOST_B2B_API}）"
   b2b_probe() { # b2b_probe 名称 期望状态 主机 路径
-    code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' --connect-to "::${LOCAL_CONNECT}" "${base}$3$4" || true)
+    code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' ${PREVIEW_HDR[@]+"${PREVIEW_HDR[@]}"} --connect-to "::${LOCAL_CONNECT}" "${base}$3$4" || true)
     if [ "$code" = "$2" ]; then echo "  [OK]   $1（$code）"; else echo "  [FAIL] $1：期望 $2，实际 ${code:-无响应}"; fail=1; fi
   }
   b2b_probe "管理后台首页" 200 "$SHOP_HOST_ADMIN" /
   b2b_probe "b2b-api 就绪探针" 200 "$SHOP_HOST_B2B_API" /healthz
   b2b_probe "b2b-api 根路径不对外" 404 "$SHOP_HOST_B2B_API" /
   # 无边缘密钥：404（EdgeKeyFilter 生效）；503 = 后端没读到 B2B_EDGE_KEYS（B2B_EDGE_UNAVAILABLE），单独报错
-  code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' --connect-to "::${LOCAL_CONNECT}" "${base}${SHOP_HOST_B2B_API}/api/b2b/v1/config" || true)
+  code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' ${PREVIEW_HDR[@]+"${PREVIEW_HDR[@]}"} --connect-to "::${LOCAL_CONNECT}" "${base}${SHOP_HOST_B2B_API}/api/b2b/v1/config" || true)
   case "$code" in
     404) echo "  [OK]   b2b-api 无边缘密钥被拒绝（404）" ;;
     503) echo "  [FAIL] B2B_EDGE_KEYS 未生效：后端回 503（B2B_EDGE_UNAVAILABLE），检查 prod.secrets 与容器环境"; fail=1 ;;
     *) echo "  [FAIL] b2b-api 无边缘密钥：期望 404，实际 ${code:-无响应}"; fail=1 ;;
   esac
   # 带正确密钥：200。密钥只取自环境变量（第一把），经进程替换传给 curl，不进命令行参数、不打印
-  code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' --connect-to "::${LOCAL_CONNECT}" \
+  code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' ${PREVIEW_HDR[@]+"${PREVIEW_HDR[@]}"} --connect-to "::${LOCAL_CONNECT}" \
     -H @<(printf 'X-Edge-Key: %s\n' "${B2B_EDGE_KEYS%%,*}") "${base}${SHOP_HOST_B2B_API}/api/b2b/v1/config" || true)
   if [ "$code" = 200 ]; then echo "  [OK]   b2b-api 带边缘密钥访问 /api/b2b/v1/config（200）"
   else echo "  [FAIL] b2b-api 带边缘密钥访问 /api/b2b/v1/config：期望 200，实际 ${code:-无响应}"; fail=1; fi
@@ -523,8 +532,10 @@ smoke() {
   local_gateway
   [ "$PROFILE" != "b2b" ] || { smoke_b2b; return; }
   echo "==> 只读冒烟（本机网关 ${LOCAL_CONNECT}，按域名 ${SHOP_HOST_WWW} / ${SHOP_HOST_ADMIN} / ${SHOP_HOST_OPEN}）"
+  local extra=()
+  [ ${#PREVIEW_HDR[@]} -eq 0 ] || extra=(--header "${PREVIEW_HDR[1]}")
   scripts/ops/smoke.sh --buyer "${LOCAL_SCHEME}://${SHOP_HOST_WWW}" --admin "${LOCAL_SCHEME}://${SHOP_HOST_ADMIN}" \
-    --open "${LOCAL_SCHEME}://${SHOP_HOST_OPEN}" --connect-to "$LOCAL_CONNECT" --insecure --retries 5
+    --open "${LOCAL_SCHEME}://${SHOP_HOST_OPEN}" --connect-to "$LOCAL_CONNECT" --insecure --retries 5 ${extra[@]+"${extra[@]}"}
 }
 
 restart_app() { # restart_app [--no-deps]
@@ -537,6 +548,195 @@ restart_app() { # restart_app [--no-deps]
   verify_xs_credentials_mount "${DC[@]}" || exit 1
 }
 
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 蓝绿（DEPLOY_STRATEGY=bluegreen；docs/runbook/blue-green.md）
+#   主项目（$PROJECT）：MySQL、Redis、OpenSearch、MinIO、migrate、worker、网关、可观测性，只有一份；
+#   颜色项目（$PROJECT-blue / $PROJECT-green，deploy/compose.color.yaml）：web、buyer-web、admin-web，经主项目网络访问数据服务。
+#   发版：起待命颜色 → 就绪 → 网关预览冒烟（带令牌的请求头才会转到待命颜色）→ 改网关 color.conf 并 nginx -s reload 切流（不重建网关，
+#   已有连接由旧 worker 进程处理完）→ 本机冒烟 → 替换 worker → 上一个颜色保留 BLUE_GREEN_DRAIN_SECONDS 秒后停掉。
+#   失败时任何一步都不动线上颜色；切流后冒烟失败自动切回。
+# ---------------------------------------------------------------------------------------------------------------------
+STRATEGY=${DEPLOY_STRATEGY:-recreate}
+case "$STRATEGY" in recreate|bluegreen) ;; *) echo "DEPLOY_STRATEGY 只能是 bluegreen 或 recreate（当前 '${STRATEGY}'）" >&2; exit 2 ;; esac
+[ "$MODE" != "finish-drain" ] || [ "$STRATEGY" = "bluegreen" ] || { echo "--finish-drain 只用于 DEPLOY_STRATEGY=bluegreen" >&2; exit 2; }
+COLOR_STATE=$SECRETS_DIR/${PROJECT}.color
+DRAIN_SECONDS=${BLUE_GREEN_DRAIN_SECONDS:-900}
+case "$DRAIN_SECONDS" in ""|*[!0-9]*) echo "BLUE_GREEN_DRAIN_SECONDS 须为非负整数" >&2; exit 2 ;; esac
+if [ "$STRATEGY" = "bluegreen" ]; then
+  # 网关挂载的颜色目录（compose.yaml gateway 的 GATEWAY_COLOR_DIR）：绝对路径，部署脚本是唯一写入者
+  GATEWAY_COLOR_DIR=${GATEWAY_COLOR_DIR:-$SECRETS_DIR/${PROJECT}.gateway-color}
+  mkdir -p "$GATEWAY_COLOR_DIR"
+  GATEWAY_COLOR_DIR=$(cd "$GATEWAY_COLOR_DIR" && pwd -P)
+  export GATEWAY_COLOR_DIR
+fi
+
+# 发版 / 回滚与排空任务互斥（同一把 flock）：排空任务等发版结束后再按状态文件判断，不会停掉正在启动或刚复用的颜色
+BG_LOCK=$SECRETS_DIR/${PROJECT}.bluegreen.lock
+bg_lock() {
+  exec 9>"$BG_LOCK"
+  flock 9
+}
+
+bg_current() { # 当前在线颜色（blue | green；没有记录时为空）
+  local c=""
+  [ -f "$COLOR_STATE" ] && read -r c _ < "$COLOR_STATE"
+  case "$c" in blue|green) echo "$c" ;; *) echo "" ;; esac
+}
+bg_other() { if [ "$1" = blue ]; then echo green; else echo blue; fi; }
+
+# 颜色项目的 compose 命令：bg_dc 颜色 子命令…
+bg_dc() {
+  local c=$1; shift
+  env SHOP_COLOR="$c" SHOP_APP_NETWORK="${PROJECT}_default" COMPOSE_FILE="${COMPOSE_FILE}:deploy/compose.color.yaml" \
+    docker compose -p "${PROJECT}-$c" --profile app "$@"
+}
+bg_web_image() { # 颜色项目里 web 正在运行的镜像（未运行为空）
+  local id
+  id=$(bg_dc "$1" ps -q --status running web 2>/dev/null || true)
+  [ -n "$id" ] && docker inspect -f '{{.Config.Image}}' "$id" 2>/dev/null || true
+}
+bg_buyer_image() {
+  local id
+  id=$(bg_dc "$1" ps -q --status running buyer-web 2>/dev/null || true)
+  [ -n "$id" ] && docker inspect -f '{{.Config.Image}}' "$id" 2>/dev/null || true
+}
+
+# 写网关颜色文件：bg_write_color 当前颜色 上一个颜色 [预览令牌 预览颜色]（颜色可为空 = 不带后缀）。原子替换，随后 bg_reload_gateway
+bg_write_color() {
+  local cur=$1 prev=${2:-} tok=${3:-} pv=${4:-} f=$GATEWAY_COLOR_DIR/color.conf
+  [ -n "$prev" ] || prev=$cur
+  {
+    echo "# 由 scripts/deploy-prod.sh 写入（$(date -u +%Y-%m-%dT%H:%M:%SZ)），不要手改：docs/runbook/blue-green.md"
+    echo "# 当前颜色 ${cur:-无} · 上一个颜色 ${prev:-无}${tok:+ · 预览 $pv}"
+    echo 'map $http_x_shop_preview $shop_sfx {'
+    echo "    default \"${cur:+-$cur}\";"
+    [ -z "$tok" ] || echo "    \"$tok\" \"-$pv\";"
+    echo '}'
+    echo 'map $http_x_shop_preview $shop_prev_sfx {'
+    echo "    default \"${prev:+-$prev}\";"
+    [ -z "$tok" ] || echo "    \"$tok\" \"-$pv\";"
+    echo '}'
+  } > "$f.tmp"
+  chmod 644 "$f.tmp"
+  mv -f "$f.tmp" "$f"
+}
+bg_reload_gateway() {
+  "${DC[@]}" exec -T gateway nginx -t -q || { echo "网关配置校验失败（color.conf）：未 reload" >&2; return 1; }
+  "${DC[@]}" exec -T gateway nginx -s reload
+  sleep 2  # 新 worker 进程接管监听
+}
+
+# 网关只在首次启用蓝绿或前端端口变化时重建（挂载颜色目录、上游端口随镜像）；其余发版只 reload
+bg_ensure_gateway() {
+  local id src envs
+  id=$("${DC[@]}" ps -q --status running gateway 2>/dev/null || true)
+  if [ -n "$id" ]; then
+    src=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/etc/nginx/shop-color"}}{{.Source}}{{end}}{{end}}' "$id")
+    envs=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$id")
+    if [ "$src" = "$GATEWAY_COLOR_DIR" ] && grep -qx "BUYER_WEB_PORT=${BUYER_WEB_PORT}" <<<"$envs" \
+       && grep -qx "ADMIN_WEB_PORT=${ADMIN_WEB_PORT}" <<<"$envs"; then
+      return 0
+    fi
+    echo "==> 网关重建（首次启用蓝绿或前端上游端口变化；连接中断几秒）"
+  else
+    echo "==> 启动网关"
+  fi
+  "${DC[@]}" up -d --no-build --no-deps --force-recreate gateway
+  for _ in $(seq 1 30); do "${DC[@]}" exec -T gateway nginx -t -q >/dev/null 2>&1 && return 0; sleep 1; done
+  echo "网关启动失败：docker compose logs gateway" >&2
+  return 1
+}
+
+# 排空期结束后停掉上一个颜色：后台执行本脚本 --finish-drain（只有当前颜色与切换时间仍与安排时一致才动手，期间又发版或回滚则什么都不做）
+bg_schedule_drain() {
+  local old=$1 switch=$2 log=$SECRETS_DIR/${PROJECT}.drain.log args=()
+  [ -n "$old" ] || return 0
+  [ "$PROFILE" = "" ] || args+=(--profile "$PROFILE")
+  nohup setsid bash -c 'sleep "$1"; shift; exec "$@"' _ "$DRAIN_SECONDS" scripts/deploy-prod.sh "${args[@]}" --finish-drain "$old" "$switch" \
+    >>"$log" 2>&1 < /dev/null 9>&- &
+  echo "上一个颜色 ${old} 保留 ${DRAIN_SECONDS} 秒（期间回滚只需切回：scripts/deploy-prod.sh --rollback <N−1>），之后自动停掉；日志 ${log}"
+}
+
+# 蓝绿发布当前已设置的镜像（images_for）：deploy 与 rollback 共用。成功返回 0；失败时线上颜色不变（或已自动切回）
+bg_release() {
+  local cur next token switch
+  bg_lock
+  cur=$(bg_current)
+  if [ -n "$cur" ]; then next=$(bg_other "$cur"); else next=blue; fi
+  # 让之前安排的排空任务失效：它只在“当前颜色 + 切换时间”与安排时一致才停颜色，这里先把切换时间换掉
+  # （否则上一次的排空到期时会把这次正在启动或复用的待命颜色停掉）
+  [ -z "$cur" ] || echo "$cur $(date -u +%s)-release" > "$COLOR_STATE"
+  export_gateway_ports
+  [ -f "$GATEWAY_COLOR_DIR/color.conf" ] || bg_write_color "$cur" "$cur"
+
+  if [ "$(bg_web_image "$next")" = "$SHOP_IMAGE" ] && [ "$(bg_buyer_image "$next")" = "$BUYER_WEB_IMAGE" ]; then
+    echo "==> [${PROJECT}-${next}] 待命颜色已在运行同一版本（排空期内的上一版），直接复用"
+  else
+    echo "==> [${PROJECT}-${next}] 在待命颜色启动新版本（线上 ${cur:-无} 不受影响）"
+    if ! bg_dc "$next" up -d --no-build --force-recreate --wait --wait-timeout 600 web buyer-web admin-web; then
+      echo "待命颜色 ${next} 启动失败：线上不变。日志：docker compose -p ${PROJECT}-${next} logs --tail=200 web buyer-web" >&2
+      bg_dc "$next" stop >/dev/null 2>&1 || true
+      return 1
+    fi
+  fi
+  XS_VERIFY_SERVICES=web verify_xs_credentials_mount bg_dc "$next" || return 1
+
+  bg_ensure_gateway || return 1
+  token=$(openssl rand -hex 16)
+  bg_write_color "$cur" "$cur" "$token" "$next"
+  bg_reload_gateway || return 1
+  echo "==> 预览：经网关对待命颜色 ${next} 就绪探针与只读冒烟（线上流量仍在 ${cur:-无}）"
+  PREVIEW_HDR=(-H "X-Shop-Preview: $token")
+  if ! { wait_healthz && smoke; }; then
+    PREVIEW_HDR=()
+    echo "预览冒烟失败：不切流，停掉待命颜色 ${next}" >&2
+    bg_write_color "$cur" "$cur"; bg_reload_gateway || true
+    bg_dc "$next" stop >/dev/null 2>&1 || true
+    return 1
+  fi
+  PREVIEW_HDR=()
+
+  echo "==> 切流：${cur:-无} → ${next}（nginx -s reload，不断开已有连接）"
+  switch=$(date -u +%s)
+  bg_write_color "$next" "$cur"
+  bg_reload_gateway || return 1
+  echo "$next $switch" > "$COLOR_STATE"
+  if ! { wait_healthz && smoke; }; then
+    if [ -n "$cur" ] && [ -n "$(bg_web_image "$cur")" ]; then
+      echo "切流后冒烟失败：切回 ${cur}" >&2
+      bg_write_color "$cur" "$cur"; bg_reload_gateway || true
+      echo "$cur $(date -u +%s)" > "$COLOR_STATE"
+    fi
+    return 1
+  fi
+
+  echo "==> 替换 worker（后台任务暂停约 2–3 分钟，不影响买家）"
+  "${DC[@]}" up -d --no-build --no-deps --force-recreate worker
+  XS_VERIFY_SERVICES=worker verify_xs_credentials_mount "${DC[@]}" || return 1
+  # 从原地重建切到蓝绿的第一次：主项目里的旧应用容器已不接流量，删掉
+  if [ -n "$("${DC[@]}" ps -aq web buyer-web admin-web 2>/dev/null)" ]; then
+    echo "==> 删除主项目里原地重建方式留下的 web / buyer-web / admin-web"
+    "${DC[@]}" rm -s -f web buyer-web admin-web >/dev/null
+  fi
+  bg_schedule_drain "$cur" "$switch"
+}
+
+if [ "$MODE" = "finish-drain" ]; then
+  case "$DRAIN_COLOR" in blue|green) ;; *) echo "--finish-drain 颜色须为 blue 或 green" >&2; exit 2 ;; esac
+  bg_lock
+  read -r now_color now_switch < "$COLOR_STATE" 2>/dev/null || true
+  if [ "${now_color:-}" = "$DRAIN_COLOR" ] || [ "${now_switch:-}" != "$DRAIN_SWITCH" ]; then
+    echo "$(date -u +%FT%TZ) 排空结束：当前颜色 ${now_color:-无}（切换 ${now_switch:-无}）与安排时不同，${DRAIN_COLOR} 保持原样"
+    exit 0
+  fi
+  bg_write_color "$now_color" "$now_color"
+  bg_reload_gateway
+  bg_dc "$DRAIN_COLOR" stop
+  echo "$(date -u +%FT%TZ) 排空结束：已停掉 ${DRAIN_COLOR}，当前 ${now_color}"
+  exit 0
+fi
+
 case "$MODE" in
   check)
     check_migrations
@@ -548,6 +748,14 @@ case "$MODE" in
     images_for "$ROLLBACK_TAG"
     require_images
     echo "==> [${PROJECT}] 回滚应用到 ${ROLLBACK_TAG}（不执行迁移、不回滚数据库）"
+    if [ "$STRATEGY" = "bluegreen" ]; then
+      if bg_release; then
+        echo "回滚完成：${PROJECT} 现运行 ${ROLLBACK_TAG}（颜色 $(bg_current)）。在值班频道说明原因，3 个工作日内复盘（docs/runbook/oncall.md）"
+        exit 0
+      fi
+      echo "蓝绿回滚失败（线上颜色未变或已切回）：按 docs/runbook/blue-green.md“故障处理”" >&2
+      exit 1
+    fi
     restart_app --no-deps
     if wait_healthz && smoke; then
       echo "回滚完成：${PROJECT} 现运行 ${ROLLBACK_TAG}。在值班频道说明原因，3 个工作日内复盘（docs/runbook/oncall.md）"
@@ -585,10 +793,16 @@ fi
 echo "==> 可观测性（告警规则、联系点与看板随 lgtm 加载）"
 "${DC[@]}" up -d --no-build --force-recreate lgtm alloy
 
-echo "==> 重启应用"
-restart_app
+if [ "$STRATEGY" = "bluegreen" ]; then
+  echo "==> 蓝绿发布（不停服）"
+  if bg_release; then RELEASE_OK=1; else RELEASE_OK=0; fi
+else
+  echo "==> 重启应用（原地重建：买家站中断约 3 分钟）"
+  restart_app
+  if wait_healthz && smoke; then RELEASE_OK=1; else RELEASE_OK=0; fi
+fi
 
-if wait_healthz && smoke; then
+if [ "$RELEASE_OK" = 1 ]; then
   record_release "$TAG"
   if [ "$REHEARSAL" = "1" ]; then
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) ${TAG}" >> "$REHEARSAL_MARKER"
@@ -602,6 +816,11 @@ if wait_healthz && smoke; then
   fi
   echo "观察 30 分钟（Grafana shop / 交易健康），见 docs/runbook/release.md 第 4 节"
   exit 0
+fi
+if [ "$STRATEGY" = "bluegreen" ]; then
+  echo "蓝绿发布失败：${TAG}。线上仍是 $(bg_current)（未切流，或切流后冒烟失败已自动切回）；原因见上方输出，" >&2
+  echo "  待命颜色日志：docker compose -p ${PROJECT}-<颜色> logs --tail=200 web buyer-web admin-web；docs/runbook/blue-green.md“故障处理”" >&2
+  exit 1
 fi
 echo "部署后冒烟失败：${TAG}" >&2
 rollback_hint "$TAG"

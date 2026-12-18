@@ -113,7 +113,8 @@ export_xs_credentials() {
 verify_xs_credentials_mount() {
   [ "${SHOP_XS_CREDENTIALS_FILE:-./deploy/env/xs-credentials.none}" = "./deploy/env/xs-credentials.none" ] && return 0
   local svc
-  for svc in web worker; do
+  # 蓝绿时 web 在颜色项目里：调用方用 XS_VERIFY_SERVICES 指定本次核对的服务（scripts/deploy-prod.sh）
+  for svc in ${XS_VERIFY_SERVICES:-web worker}; do
     if ! "$@" exec -T "$svc" test -r /app/.credentials; then
       echo "错误：${svc} 容器里读不到 /app/.credentials（Nacos 凭证挂载或权限不对，经 xs 的 B2B 邮件不可用）" >&2
       return 1
