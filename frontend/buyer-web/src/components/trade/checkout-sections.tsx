@@ -158,7 +158,8 @@ export function GroupSection({
       {lines.map((l) => (
         <CheckoutLine key={l.id} page={page} line={l} apply={apply} />
       ))}
-      {shipping && <ShippingChoice component={shipping} apply={apply} />}
+      {/* 还没有收货地址时运费未算出，不显示 $0.00（买家自测 2026-12-18：汇总写“填地址后计算”，配送方式却显示 $0.00） */}
+      {shipping && <ShippingChoice component={shipping} apply={apply} priced={!!data<{ shipTo?: unknown }>(page.components?.["address"]).shipTo || !page.components?.["address"]} />}
       {note && findAction(note, "SET_FIELD") && (
         <NoteField label={t("deliveryNote")} initial="" onSave={(value) => apply([toAction(findAction(note, "SET_FIELD")!, { value })])} />
       )}
@@ -228,7 +229,7 @@ export function shortDate(day: string, locale: string): string {
   return d.toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-export function ShippingChoice({ component, apply }: { component: PageComponent; apply: (a: Action[]) => Promise<unknown> }) {
+export function ShippingChoice({ component, apply, priced = true }: { component: PageComponent; apply: (a: Action[]) => Promise<unknown>; priced?: boolean }) {
   const t = useTranslations("trade.checkoutView");
   const d = data<{ options?: string[]; method?: string; freight?: MoneyData; estimate?: { earliest: string; latest: string } }>(component);
   const action = findAction(component, "SET_SHIPPING");
@@ -256,11 +257,11 @@ export function ShippingChoice({ component, apply }: { component: PageComponent;
               />
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-semibold">{o === "EXPEDITED" ? t("expedited") : t("standard")}</span>
-                {selected && d.estimate && (
+                {selected && priced && d.estimate && (
                   <span className="block text-ink-muted">{t("arrives", { earliest: shortDate(d.estimate.earliest, locale), latest: shortDate(d.estimate.latest, locale) })}</span>
                 )}
               </span>
-              {selected && <span className="shrink-0 font-bold"><MoneyText value={d.freight} /></span>}
+              {selected && priced && <span className="shrink-0 font-bold"><MoneyText value={d.freight} /></span>}
             </label>
           );
         })}

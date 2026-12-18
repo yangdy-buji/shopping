@@ -1574,6 +1574,7 @@
       "alipay": "Alipay"
     },
     "ordersView": {
+      "backToOrders": "Your orders",
       "payByDeadline": "You haven''t been charged. Pay by {deadline} to keep this order; after that it will be canceled automatically.",
       "yourOrders": "Your orders",
       "noOrdersYet": "No orders yet",

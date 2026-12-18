@@ -209,7 +209,16 @@ describe("CartView", () => {
     const button = screen.getByRole("button", { name: "Check out" }) as HTMLButtonElement;
     await waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
-    expect(router.push).toHaveBeenCalledWith("/login?next=%2Fcart");
+    expect(router.push).toHaveBeenCalledWith("/login?next=%2Fcart%3Fcheckout%3D1");
+  });
+
+  it("登录回来（?checkout=1）自动继续结算", async () => {
+    window.history.replaceState(null, "", "/cart?checkout=1");
+    serve({ path: "/api/buyer/v1/auth/session", body: { userId: "1", email: "a@b.test" } }, { method: "POST", path: "/api/buyer/v1/checkout/sessions", body: { sid: "sid-9" } }, { path: "/api/buyer/v1/cart", body: cartPage() });
+    render(<CartView />);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout?sid=sid-9"));
+    expect(router.replace).toHaveBeenCalledWith("/cart");
+    window.history.replaceState(null, "", "/");
   });
 
   it("空购物车与加载失败", async () => {

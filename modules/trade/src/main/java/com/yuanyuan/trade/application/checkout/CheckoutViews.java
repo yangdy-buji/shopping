@@ -412,7 +412,8 @@ final class CheckoutViews {
      */
     static List<PriceChange> diff(CheckoutResult previous, List<SplitGroupView> groups, PriceBreakdownView price) {
         List<PriceChange> out = new ArrayList<>();
-        if (previous == null) {
+        // 上次还没有收货地址：运费与税是第一次算出，不是“变化”（买家自测 2026-12-18：填完地址顶部出现 “Shipping +$5.95”）
+        if (previous == null || previous.shipTo() == null) {
             return out;
         }
         Map<String, SplitGroupView> old = new HashMap<>();

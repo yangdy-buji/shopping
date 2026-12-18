@@ -4,12 +4,12 @@ import { lineAttrText } from "@/lib/trade";
 import { ApiError } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { amount, track } from "@/lib/analytics";
 import { useSession } from "@/lib/session";
-import { SITE_CURRENCY, children, data, findAction, messagesFor, notifyCartChanged, qualifyingItemsHref, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PromoHintData } from "@/lib/trade";
+import { SITE_CURRENCY, children, data, findAction, messagesFor, notifyCartChanged, qualifyingItemsHref, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
@@ -40,6 +40,28 @@ interface LineData {
   maxPurchasable?: string;
 }
 
+/** 游客点“Check out”登录后回到这里，自动继续结算。 */
+const CHECKOUT_AFTER_LOGIN = "/cart?checkout=1";
+
+/** 按购物车已勾选的行创建结算会话，返回结算页地址（购物车按钮与登录后自动继续共用）。 */
+async function startCheckout(page: PageView): Promise<string> {
+  const lines = children(page, "page")
+    .filter((c) => c.type === "shopGroup")
+    .flatMap((g) => children(page, g.id ?? ""))
+    .map((l) => data<LineData>(l))
+    .filter((l) => l.selected);
+  if (lines.length === 0) return "/cart";
+  const created = await tradeApi.createFromCart(lines.map((l) => l.cartItemId));
+  const s = data<{ estimatedSubtotal?: MoneyData }>(page.components?.["summary"]);
+  // 漏斗：结算页属于支付路由、不加载分析脚本，所以 begin_checkout 在购物车点“去结算”成功时记录（设计变更 iteration-4 #82）
+  track("begin_checkout", {
+    currency: s.estimatedSubtotal?.currency ?? SITE_CURRENCY,
+    value: amount(s.estimatedSubtotal?.amount),
+    items: lines.map((l) => ({ item_id: l.offerId, price: amount(l.currentPrice?.amount), quantity: amount(l.quantity) })),
+  });
+  return `/checkout?sid=${encodeURIComponent(created.sid ?? "")}`;
+}
+
 /**
  * 购物车页（买家端 #5）：按店铺分组、勾选（单行 / 整店 / 全选）、改数量（防抖）、换规格、删除、清理失效、礼物留言与配送备注；
  * 每个操作一次请求，返回完整组件树，丢弃过期响应。未登录也可加购（游客购物车），去结算需要登录。
@@ -56,6 +78,16 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
   useEffect(() => {
     tradeApi.cart().then(setPage, setError);
   }, [setPage]);
+
+  // 从“Check out”去登录回来（/cart?checkout=1）：购物车与会话都就绪后自动继续结算一次；失败留在购物车显示原因
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current || !page || session.status !== "authenticated") return;
+    if (new URLSearchParams(window.location.search).get("checkout") !== "1") return;
+    resumed.current = true;
+    router.replace("/cart");
+    startCheckout(page).then((href) => router.push(href), setError);
+  }, [page, session.status, router]);
 
   if (error && !page) return <ErrorState error={error} onRetry={() => tradeApi.cart().then(setPage, setError)} />;
   if (!page) return <PageSkeleton />;
@@ -85,24 +117,13 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
   const checkout = async () => {
     // 会话还在查询（loading）时按钮禁用；查询失败（error）时不当作未登录，由后端 401 决定
     if (session.status === "anonymous") {
-      router.push(`/login?next=${encodeURIComponent("/cart")}`);
+      // 登录后直接继续结算（买家自测 2026-12-18：登录后回到购物车，还要再点一次“Check out”）
+      router.push(`/login?next=${encodeURIComponent(CHECKOUT_AFTER_LOGIN)}`);
       return;
     }
-    const lines = shops
-      .flatMap((g) => children(page, g.id ?? ""))
-      .map((l) => data<LineData>(l))
-      .filter((l) => l.selected);
-    const ids = lines.map((l) => l.cartItemId);
     setBusy(true);
     try {
-      const created = await tradeApi.createFromCart(ids);
-      // 漏斗：结算页属于支付路由、不加载分析脚本，所以 begin_checkout 在购物车点“去结算”成功时记录（设计变更 iteration-4 #82）
-      track("begin_checkout", {
-        currency: s.estimatedSubtotal?.currency ?? SITE_CURRENCY,
-        value: amount(s.estimatedSubtotal?.amount),
-        items: lines.map((l) => ({ item_id: l.offerId, price: amount(l.currentPrice?.amount), quantity: amount(l.quantity) })),
-      });
-      router.push(`/checkout?sid=${encodeURIComponent(created.sid ?? "")}`);
+      router.push(await startCheckout(page));
     } catch (e) {
       setError(e);
     } finally {

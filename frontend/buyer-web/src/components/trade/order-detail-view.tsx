@@ -28,6 +28,9 @@ import { formatReceiver } from "@/lib/address";
 import { paymentBriefText } from "@/lib/payment-methods";
 
 /** 时间线标签是服务端固定的英文（OrderViews.detail），按它找文案 key：“Cancellation requested” → CancellationRequested。 */
+/** 时间线时刻：与订单列表同样写月份缩写，不带秒（买家自测 2026-12-18：原为 12/18/2026, 9:52:38 AM）。 */
+const TIMELINE_FORMAT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" };
+
 export function timelineKey(label?: string | null): string {
   return (label ?? "").replace(/\s+(\w)/g, (_, c: string) => c.toUpperCase());
 }
@@ -242,6 +245,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
 
   return (
     <div className="space-y-6">
+      <Link href="/orders" className="inline-flex min-h-11 items-center text-sm font-medium text-brand-700"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false" className="mr-1"><path d="M15 6l-6 6 6 6" /></svg>{tr("backToOrders")}</Link>
       <div>
         {/* 承运商退回途中不再显示 “Shipped”（变更 iteration-5 #746） */}
         <h1 className="text-2xl font-semibold">{order.returningToSender ? tr("returningToSender") : order.statusText}</h1>
@@ -258,7 +262,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         {(order.timeline ?? []).map((t) => (
           <li key={t.label}>
             <span className="font-medium">{codeText(tr, "timeline", timelineKey(t.label), t.label)}</span>{" "}
-            <time dateTime={t.at}>{formatDateTime(t.at, locale)}</time>
+            <time dateTime={t.at}>{formatDateTime(t.at, locale, TIMELINE_FORMAT)}</time>
           </li>
         ))}
       </ol>
@@ -271,10 +275,15 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         </section>
       )}
       {viewCode ? <OrderVirtualSection orderNo={orderNo} /> : <ShipmentTracking orderNo={orderNo} />}
-      <section aria-label={tr("items")} className="space-y-2">
+      <section aria-label={tr("items")} className="vs-card space-y-3 p-4 md:p-6">
         {(order.lines ?? []).map((l) => (
-          <div key={l.itemId} className="flex justify-between border-t border-line pt-2 text-sm">
-            <span>
+          <div key={l.itemId} className="flex items-start justify-between gap-3 border-b border-line pb-3 text-sm last:border-b-0 last:pb-0">
+            {/* 商品缩略图（买家自测 2026-12-18：订单详情只有文字，与列表、收据不一致） */}
+            {l.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={l.image} alt="" className="h-16 w-16 shrink-0 rounded-[var(--radius-control)] object-cover" />
+            ) : null}
+            <span className="min-w-0 flex-1">
               {l.title}
               {l.saleAttrs && l.saleAttrs.length > 0 ? ` (${l.saleAttrs.join(" · ")})` : ""} × {l.quantity}
               {l.itemType === "GIFT" ? tr("freeGift") : ""}
@@ -313,9 +322,8 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
             </span>
           </div>
         ))}
-      </section>
-      {p && (
-        <dl className="max-w-sm space-y-1 text-sm" aria-label={tr("priceDetails")}>
+        {p && (
+        <dl className="ml-auto max-w-sm space-y-1 border-t border-line pt-3 text-sm" aria-label={tr("priceDetails")}>
           <div className="flex justify-between"><dt>{tr("items")}</dt><dd><MoneyText value={p.itemAmount} /></dd></div>
           {/* 优惠逐项展示（与结算页一致），否则明细加不出合计（变更 iteration-5 #697） */}
           {p.orderPromo && p.orderPromo.amount !== "0.00" && (
@@ -344,7 +352,8 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
             <div className="flex justify-between text-ink-muted"><dt>{tr("paidWith")}</dt><dd>{paymentBriefText(order.paymentMethodBrief, tpm)}</dd></div>
           )}
         </dl>
-      )}
+        )}
+      </section>
       {/* items-center：展开的取消确认框较高时，同一行的按钮不被拉伸成大圆（买家验收）；确认框独占一行 */}
       <div className="flex flex-wrap items-center gap-3">
         {pay?.enabled && (
@@ -353,12 +362,6 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         {cancel?.enabled && (
           <ConfirmCancel label={tr("cancelOrder")} question={tr("cancelQuestion")} onConfirm={() => doCancel(false)} />
         )}
-        <Button asChild variant="ghost">
-          <a href={`/account/cases/new?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("contactCustomerService")}</a>
-        </Button>
-        <Button asChild variant="ghost">
-          <a href={`/account/cases/complaint?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("fileAComplaint")}</a>
-        </Button>
         {cancelAfterPay?.enabled && (
           <ConfirmCancel
             label={cancelLabel(cancelAfterPay.deadline, ta)}
@@ -371,7 +374,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           <Button variant="secondary" onClick={doRebuy}>{tr("buyItAgain")}</Button>
         )}
         {receipt?.enabled && order.parentOrderNo && (
-          <Button asChild variant="ghost">
+          <Button asChild variant="secondary">
             <a href={`/orders/receipt/${encodeURIComponent(order.parentOrderNo)}`}>{tr("viewReceipt")}</a>
           </Button>
         )}
@@ -384,7 +387,12 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         {delivered && !viewCode && (
           <a className="self-center text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}/not-received`}>{tr("didntGetYourPackage")}</a>
         )}
-        <Link className="self-center text-sm text-brand-600 underline" href="/returns">{tr("returnsRefunds")}</Link>
+      </div>
+      {/* 次要入口单独一行、统一为文字链接（买家自测 2026-12-18：按钮、幽灵按钮与下划线链接混排） */}
+      <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <a className="text-brand-700 underline" href={`/account/cases/new?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("contactCustomerService")}</a>
+        <a className="text-brand-700 underline" href={`/account/cases/complaint?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("fileAComplaint")}</a>
+        <Link className="text-brand-700 underline" href="/returns">{tr("returnsRefunds")}</Link>
       </div>
       {modifyAddress && !modifyAddress.enabled && modifyAddress.reason && (
         <p className="text-sm text-ink-muted">{modifyAddress.reason}</p>

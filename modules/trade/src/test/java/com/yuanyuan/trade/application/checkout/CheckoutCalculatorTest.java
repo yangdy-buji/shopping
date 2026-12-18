@@ -14,6 +14,7 @@ import com.yuanyuan.trade.api.CheckoutApi.PriceChange;
 import com.yuanyuan.trade.api.CheckoutApi.SplitGroupView;
 import com.yuanyuan.trade.api.CheckoutSource;
 import com.yuanyuan.trade.api.PriceBreakdownView;
+import com.yuanyuan.trade.api.ReceiverSnapshot;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +61,27 @@ class CheckoutCalculatorTest {
         return new PriceBreakdownView(z, z, z, z, z, Money.usd(tax), z, z, z);
     }
 
+    static final ReceiverSnapshot SHIP_TO = new ReceiverSnapshot(
+            "A",
+            "+12125550147",
+            null,
+            "1 Main St",
+            null,
+            "New York",
+            "NY",
+            "10013",
+            "US",
+            true,
+            false,
+            false,
+            null,
+            "h");
+
     static CheckoutResult result(List<SplitGroupView> groups, String tax) {
+        return result(groups, tax, SHIP_TO);
+    }
+
+    static CheckoutResult result(List<SplitGroupView> groups, String tax, ReceiverSnapshot shipTo) {
         return new CheckoutResult(
                 "sid",
                 CheckoutSource.BUY_NOW,
@@ -68,7 +89,7 @@ class CheckoutCalculatorTest {
                 Instant.EPOCH,
                 "t",
                 1L,
-                null,
+                shipTo,
                 groups,
                 price(tax),
                 List.of(),
@@ -96,6 +117,14 @@ class CheckoutCalculatorTest {
                         .getFirst()
                         .message())
                 .isEqualTo("Shipping -$4.99");
+    }
+
+    /** 第一次填地址：运费与税是新算出的，不提示“变化”（买家自测 2026-12-18）。 */
+    @Test
+    void noChangeNoticeWhenTheFirstAddressIsAdded() {
+        CheckoutResult noAddress = result(List.of(group("G1", 1, "0.00", "10.00")), "0", null);
+        assertThat(CheckoutViews.diff(noAddress, List.of(group("G1", 1, "5.95", "10.00")), price("1.00")))
+                .isEmpty();
     }
 
     @Test
