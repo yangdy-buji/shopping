@@ -186,6 +186,7 @@ export function CheckoutView({ sid }: { sid: string }) {
   };
 
   const summary = data<Summary>(page.components?.["summary"]);
+  const noAddress = !!page.components?.["address"] && !data<{ shipTo?: unknown }>(page.components?.["address"]).shipTo;
   const bar = data<{ submittable?: boolean; submitToken?: string; orderCount?: number; blockReason?: string; payAmount?: MoneyData }>(
     page.components?.["submitBar"],
   );
@@ -392,12 +393,19 @@ export function CheckoutView({ sid }: { sid: string }) {
           <Row label={t("items")} value={summary.itemAmount} />
           {summary.orderPromo && summary.orderPromo.amount !== "0.00" && <Row label={t("promotions")} value={summary.orderPromo} negative />}
           {summary.coupon && summary.coupon.amount !== "0.00" && <Row label={t("coupons")} value={summary.coupon} negative />}
-          <Row label={t("shipping")} value={summary.freight} />
-          {summary.shippingDiscount && summary.shippingDiscount.amount !== "0.00" && <Row label={t("shippingDiscount")} value={summary.shippingDiscount} negative />}
-          {!(taxInclusive && isZeroAmount(summary.tax?.amount)) && <Row label={t("salesTax")} value={summary.tax} />}
-          {summary.regulatoryFee && summary.regulatoryFee.amount !== "0.00" && <Row label={t("stateFees")} value={summary.regulatoryFee} />}
+          {/* 还没选收货地址时运费与税算不出来：不显示 $0.00，避免买家以为免运费免税（验收 2026-12-17） */}
+          {noAddress ? (
+            <PendingRow label={t("shipping")} text={t("calculatedAfterAddress")} />
+          ) : (
+            <Row label={t("shipping")} value={summary.freight} />
+          )}
+          {!noAddress && summary.shippingDiscount && summary.shippingDiscount.amount !== "0.00" && <Row label={t("shippingDiscount")} value={summary.shippingDiscount} negative />}
+          {noAddress
+            ? !taxInclusive && <PendingRow label={t("salesTax")} text={t("calculatedAfterAddress")} />
+            : !(taxInclusive && isZeroAmount(summary.tax?.amount)) && <Row label={t("salesTax")} value={summary.tax} />}
+          {!noAddress && summary.regulatoryFee && summary.regulatoryFee.amount !== "0.00" && <Row label={t("stateFees")} value={summary.regulatoryFee} />}
           <div className="flex items-baseline justify-between border-t border-line pt-3 text-lg font-bold">
-            <dt>{t("orderTotal")}</dt>
+            <dt>{noAddress ? t("totalBeforeShippingAndTax") : t("orderTotal")}</dt>
             <dd data-testid="pay-amount"><MoneyText value={summary.payAmount} /></dd>
           </div>
         </dl>
@@ -442,6 +450,16 @@ export function CheckoutView({ sid }: { sid: string }) {
         {/* 下单时的条款告知（设计变更 iteration-4 #147）：条款含仲裁约定，结算页与登录页都就近告知 */}
         <p className="text-xs text-ink-muted" data-testid="checkout-terms">{t.rich("byPlacingYourOrderYou", { link: (chunks) => <a href="/policies/terms" className="underline">{chunks}</a>, link2: (chunks) => <a href="/policies/returns" className="underline">{chunks}</a>, link3: (chunks) => <a href="/policies/shipping" className="underline">{chunks}</a>, link4: (chunks) => <a href="/policies/privacy" className="underline">{chunks}</a>, link5: (chunks) => <a href={collectionNoticeHref(country)} className="underline">{chunks}</a> })}</p>
       </aside>
+    </div>
+  );
+}
+
+/** 尚未能计算的金额行（如未选地址时的运费、税）：显示说明文字而不是 $0.00。 */
+function PendingRow({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt>{label}</dt>
+      <dd className="text-right text-sm text-ink-muted">{text}</dd>
     </div>
   );
 }

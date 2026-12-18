@@ -46,7 +46,8 @@ import {
   browser,
   redirectOf,
 } from "./alipay";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDateTime } from "@/lib/format";
 
 /** 待支付订单的重新支付页（从 orders-view 拆出）。 */
 /** 重新支付（待付款订单“去支付”）：不延长付款时限；支付方式先收集再确认。 */
@@ -55,6 +56,8 @@ export function RepayView({ parent }: { parent: string }) {
   const [amount, setAmount] = useState<string | null>(null);
   // 应付币种以后端为准；没给时用本站币种（中国站人民币），不写死美元
   const [currency, setCurrency] = useState<string>(SITE_CURRENCY);
+  const [deadline, setDeadline] = useState<string | undefined>(undefined);
+  const locale = useLocale();
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -110,6 +113,7 @@ export function RepayView({ parent }: { parent: string }) {
       }
       setAmount(r.payAmount?.amount ?? "0");
       setCurrency(r.payAmount?.currency ?? SITE_CURRENCY);
+      setDeadline(r.payDeadline);
     }, setError);
   }, [parent, router]);
 
@@ -202,6 +206,11 @@ export function RepayView({ parent }: { parent: string }) {
       <h1 className="text-2xl font-semibold">{tr("completeYourPayment")}</h1>
       <p>{tr.rich("order2", { parent, moneyText: () => <MoneyText value={{ amount, currency }} /> })}
       </p>
+      {deadline && !isZeroAmount(amount) && (
+        <p className="text-sm" data-testid="pay-deadline">
+          {tr("payByDeadline", { deadline: formatDateTime(deadline, locale, { dateStyle: "medium", timeStyle: "short" }) })}
+        </p>
+      )}
       {notice && <p role="alert" className="text-sm text-danger-600">{notice}</p>}
       {isZeroAmount(amount) ? (
         <>

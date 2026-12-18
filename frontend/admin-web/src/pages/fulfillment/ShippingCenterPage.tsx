@@ -92,7 +92,7 @@ export function ShippingCenterPage() {
         .flat()
         .filter((p) => p.status === "LABELED" && p.direction === "OUTBOUND" && selected.includes(p.bizNo!));
       if (!pkgs.length) {
-        message.warning(t("所选发货单没有待打印的面单"));
+        message.warning(t("所选发货单还没有面单，请先“批量打单”生成面单再打印"));
         return;
       }
       const r = await shippingApi.merge(pkgs.map((p) => p.packageNo!));

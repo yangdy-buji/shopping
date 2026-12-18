@@ -53,6 +53,7 @@ export function SearchResults({
   const filterFacets = facets.filter((f) => f.key !== "category");
   const chips = activeChips(criteria, filterFacets, t);
   const activeCount = chips.length;
+  const filtered = !!(criteria.brand.length || criteria.attr.length || criteria.tag.length || criteria.minPrice || criteria.maxPrice || criteria.inStock);
 
   return (
     <div className="space-y-6">
@@ -185,11 +186,26 @@ export function SearchResults({
             </Link> })}</p>
         )}
         {items.length === 0 ? (
-          <EmptyState
-            title={t("noResultsFound")}
-            description={t("tryDifferentKeywordsOrRemove")}
-            action={{ label: t("browseCategories"), href: "/c" }}
-          />
+          // 类目页没有关键词：不提示“换关键词”（验收 2026-12-17）；有筛选时引导清除筛选，没有筛选时说明该类目暂无商品
+          criteria.q ? (
+            <EmptyState
+              title={t("noResultsFound")}
+              description={t("tryDifferentKeywordsOrRemove")}
+              action={{ label: t("browseCategories"), href: "/c" }}
+            />
+          ) : filtered ? (
+            <EmptyState
+              title={t("noProductsMatchFilters")}
+              description={t("removeSomeFilters")}
+              action={{ label: t("clearFilters"), href: href({ brand: [], attr: [], tag: [], minPrice: undefined, maxPrice: undefined, inStock: false, page: 1 }) }}
+            />
+          ) : (
+            <EmptyState
+              title={t("noProductsHereYet")}
+              description={t("checkBackSoon")}
+              action={{ label: t("browseCategories"), href: "/c" }}
+            />
+          )
         ) : (
           <>
             {list && <TrackEvent event="view_item_list" params={itemListParams(list.id, list.name, items, list.category)} />}

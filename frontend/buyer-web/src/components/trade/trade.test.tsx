@@ -95,6 +95,24 @@ describe("CartView", () => {
     expect(types).toEqual(["UNSELECT", "CLEAR_INVALID", "REMOVE", "SELECT_ALL", "SELECT_SHOP", "SET_FIELD"]);
   });
 
+  it("汇总件数按数量合计、改动后刷新页头角标；包邮差额与游客结算提示（验收 2026-12-17）", async () => {
+    serve({ path: "/api/buyer/v1/cart", body: cartPage() }, { method: "POST", path: "/api/buyer/v1/cart/actions", body: cartPage({ version: 4 }) });
+    const changed = vi.fn();
+    window.addEventListener("vs:cart-changed", changed);
+    render(<CartView freeShipping={{ threshold: { amount: "300", currency: "USD" }, standardOnly: true }} />);
+    expect(await screen.findByText("Items (2)")).toBeTruthy();
+    expect(screen.getByTestId("free-shipping-progress").textContent).toContain("Add $42 more to qualify for free standard shipping");
+    expect(await screen.findByTestId("sign-in-to-checkout")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]);
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+    window.removeEventListener("vs:cart-changed", changed);
+    cleanup();
+    serve(session, { path: "/api/buyer/v1/cart", body: cartPage() });
+    render(<CartView freeShipping={{ threshold: { amount: "75", currency: "USD" }, standardOnly: false }} />);
+    expect((await screen.findByTestId("free-shipping-progress")).textContent).toContain("qualifies for free shipping");
+    expect(screen.queryByTestId("sign-in-to-checkout")).toBeNull();
+  });
+
   it("凑单提示：有活动 id 时附 “Shop qualifying items” 链接，旧报价没有 id 不带链接（变更 iteration-5 #760）", async () => {
     const page = cartPage();
     const shop = page.components!["shop:1"]!;
@@ -214,6 +232,16 @@ describe("CartView", () => {
 
 describe("CheckoutView", () => {
   const addresses = { path: "/api/buyer/v1/addresses", body: [{ id: "11", address: { receiverName: "Ann", line1: "1 Main St", city: "Austin", region: "TX" } }, { id: "12", address: { receiverName: "Ann", line1: "2 Bay St", city: "SF", region: "CA" } }] };
+
+  it("还没选地址：运费与税显示“填写地址后计算”，合计标为不含运费与税（验收 2026-12-17）", async () => {
+    const page = checkoutPage({}, false);
+    page.components!["address"]!.data = {};
+    serve(session, { path: "/api/buyer/v1/addresses", body: [] }, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: page });
+    render(<CheckoutView sid="sid-1" />);
+    expect((await screen.findAllByText("Calculated after you add an address")).length).toBe(2);
+    expect(screen.getByText("Total before shipping & tax")).toBeTruthy();
+    expect(screen.queryByText("Order total")).toBeNull();
+  });
 
   it("分组、运费、税与合计；改配送方式、改地址、优惠码与礼物选项", async () => {
     serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() }, { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/actions", body: checkoutPage({ version: 3 }) });
@@ -497,9 +525,11 @@ describe("PaymentResultView", () => {
   });
 
   it("失败可重新支付；已关闭说明原因", async () => {
-    serve({ path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", parentOrderNo: "P1", orders: [] } });
+    serve({ path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", parentOrderNo: "P1", payDeadline: "2026-12-18T05:00:00Z", orders: [] } });
     render(<PaymentResultView parent="P1" />);
     expect((await screen.findByRole("link", { name: "Try again" })).getAttribute("href")).toBe("/pay?parent=P1");
+    // 拒付后显示付款截止时间（本地时间）与“未扣款”（验收 2026-12-17）
+    expect(screen.getByTestId("pay-deadline").textContent).toMatch(/^You haven't been charged\. Pay by .*2026.* to keep this order/);
     cleanup();
     serve({ path: "/api/buyer/v1/orders/parents/P2/payment-result", body: { status: "CLOSED", parentOrderNo: "P2", orders: [] } });
     render(<PaymentResultView parent="P2" />);
@@ -953,10 +983,11 @@ describe("Orders", () => {
 
   it("重新支付：成功后进入结果页；已支付直接跳结果页", async () => {
     serve(
-      { path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", payAmount: { amount: "12.00", currency: "USD" }, orders: [] } },
+      { path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", payAmount: { amount: "12.00", currency: "USD" }, payDeadline: "2026-12-18T05:00:00Z", orders: [] } },
       { method: "POST", path: "/api/buyer/v1/orders/parents/P1/pay", body: { parentOrderNo: "P1", paymentStatus: "SUCCEEDED" } },
     );
     render(<RepayView parent="P1" />);
+    expect((await screen.findByTestId("pay-deadline")).textContent).toContain("Pay by");
     fireEvent.click(await screen.findByRole("button", { name: /^Pay(?:$| \$)/ }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1"));
     cleanup();

@@ -8,7 +8,8 @@ import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { orderParams } from "@/lib/analytics";
 import { isZeroAmount, tradeApi, type PaymentResult } from "@/lib/trade";
 import { MoneyText } from "./parts";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDateTime } from "@/lib/format";
 
 const POLL_MS = 2000;
 const MAX_POLLS = 15;
@@ -19,6 +20,7 @@ const MAX_POLLS = 15;
  */
 export function PaymentResultView({ parent }: { parent: string }) {
   const tr = useTranslations("trade.paymentResultView");
+  const locale = useLocale();
   const [result, setResult] = useState<PaymentResult | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [polls, setPolls] = useState(0);
@@ -74,6 +76,12 @@ export function PaymentResultView({ parent }: { parent: string }) {
         <div role="alert" className="space-y-2">
           <h1 className="text-2xl font-semibold">{tr("paymentDidntGoThrough")}</h1>
           <p>{tr("yourOrderIsSavedTry")}</p>
+          {/* 付款截止时间按买家本地时间显示（验收 2026-12-17）：未扣款，截止前换卡重试，过期订单自动取消 */}
+          {result.payDeadline && (
+            <p className="text-sm" data-testid="pay-deadline">
+              {tr("payByDeadline", { deadline: formatDateTime(result.payDeadline, locale, { dateStyle: "medium", timeStyle: "short" }) })}
+            </p>
+          )}
           <Button asChild>
             <a href={`/pay?parent=${encodeURIComponent(parent)}`}>{tr("tryAgain")}</a>
           </Button>
