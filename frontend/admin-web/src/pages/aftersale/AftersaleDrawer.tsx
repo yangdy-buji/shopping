@@ -165,7 +165,7 @@ export function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string;
               items={(d.timeline ?? []).map((l) => ({
                 children: (
                   <>
-                    {`${l.at ? new Date(l.at).toLocaleString("zh-CN") : ""} ${label(AFS_ACTOR, l.actorType)} ${label(AFS_ACTION, l.action)}${l.content ? ` · ${l.content}` : ""}${
+                    {`${l.at ? new Date(l.at).toLocaleString("zh-CN") : ""} ${label(AFS_ACTOR, l.actorType)} ${label(AFS_ACTION, l.action)}${l.content ? ` · ${timelineContent(l.content)}` : ""}${
                       l.proposedAmount ? ` · ${fmt(l.proposedAmount)}` : ""
                     }`}
                     <EvidenceLinks urls={l.evidenceUrls} />
@@ -421,4 +421,10 @@ export function BuyerRisk({ detail }: { detail: AfsDetail }) {
       </Space>
     </Card>
   );
+}
+
+/** 系统自动同意的说明是英文（AftersaleApplications），后台按中文显示，命中的规则码原样保留（后台验收 2026-12-18）。 */
+export function timelineContent(content: string): string {
+  const m = /^Approved under return policy (.+)$/.exec(content);
+  return m ? t("按退货政策自动同意（{{rules}}）", { rules: m[1] }) : content;
 }

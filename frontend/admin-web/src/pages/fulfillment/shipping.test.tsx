@@ -80,7 +80,8 @@ describe("发货中心", () => {
       { path: `${base}/handovers`, body: [] },
     );
     renderPage(<ShippingCenterPage />);
-    await screen.findByText("USPS_GROUND_ADVANTAGE 9400");
+    await screen.findByText("9400");
+    expect(screen.getByText("USPS Ground Advantage")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("checkbox")[1]);
     fireEvent.click(screen.getByRole("button", { name: "打印面单" }));
     await waitFor(() => expect(open).toHaveBeenCalledWith("/api/admin/v1/fulfillment/label-batches/LB1", "_blank", "noopener"));
@@ -181,6 +182,11 @@ describe("发货中心", () => {
     serve(
       { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },
       { method: "POST", path: `${base}/handovers`, body: { batchNo: "HB9", carrierCode: "USPS", packageCount: 2 } },
+      { path: "/api/admin/v1/inventory/warehouses", body: [
+        { warehouseId: "2133727219455889410", code: "SF1", status: "ACTIVE", type: "SELF_OPERATED", isDefault: false },
+        { warehouseId: "2133727219455889411", code: "OAK1", status: "ACTIVE", type: "SELF_OPERATED", isDefault: true },
+        { warehouseId: "9", code: "SUP1", status: "ACTIVE", type: "SUPPLIER", isDefault: false },
+      ] },
       { method: "POST", path: `${base}/deliveries/DL1/risk-release`, status: 204 },
       { method: "POST", path: `${base}/tracking-imports`, body: { succeeded: 1, failed: 1, errors: [{ rowNo: 3, deliveryNo: "DL9", code: "TRACKING_REUSED" }] } },
       { path: `${base}/deliveries`, body: page([row({ addressChanged: true })]) },
@@ -188,8 +194,16 @@ describe("发货中心", () => {
     );
     renderPage(<ShippingCenterPage />);
     await screen.findByText("Widget x2");
+    // 交接仓缺省“全部仓”，逐仓生成（不再写死 id 1）；供应商虚拟仓不交接
+    await screen.findByText("全部仓");
+    await waitFor(() => expect((screen.getByRole("button", { name: "生成交接单" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "生成交接单" }));
-    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/handovers"))!.body).toEqual({ warehouseId: "1", carrierCode: "USPS" }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === "POST" && c.path.endsWith("/handovers")).map((c) => c.body)).toEqual([
+        { warehouseId: "2133727219455889410", carrierCode: "USPS" },
+        { warehouseId: "2133727219455889411", carrierCode: "USPS" },
+      ]),
+    );
     fireEvent.click(screen.getByRole("tab", { name: "改地址待复核" }));
     fireEvent.click(await screen.findByRole("button", { name: "复核通过" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/risk-release"))).toBe(true));
@@ -205,6 +219,7 @@ describe("发货中心", () => {
     serve(
       { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"], siteCountry: "CN" } },
       { method: "POST", path: `${base}/handovers`, body: { batchNo: "HB9", carrierCode: "SF", packageCount: 1 } },
+      { path: "/api/admin/v1/inventory/warehouses", body: [{ warehouseId: "77", code: "SH1", status: "ACTIVE", type: "SELF_OPERATED", isDefault: true }] },
       { path: `${base}/carriers`, body: [
         { carrierCode: "SF", name: "顺丰速运", requireNameAndUrl: false },
         { carrierCode: "OTHER", name: "其他", requireNameAndUrl: true },
@@ -215,8 +230,9 @@ describe("发货中心", () => {
     renderPage(<ShippingCenterPage />);
     await screen.findByText("Widget x2");
     await screen.findByText("顺丰速运");
+    await waitFor(() => expect((screen.getByRole("button", { name: "生成交接单" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "生成交接单" }));
-    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/handovers"))!.body).toEqual({ warehouseId: "1", carrierCode: "SF" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/handovers"))!.body).toEqual({ warehouseId: "77", carrierCode: "SF" }));
   });
 
   it("商家配送发货弹窗：OTHER 须填名称与链接，带地址版本提交", async () => {

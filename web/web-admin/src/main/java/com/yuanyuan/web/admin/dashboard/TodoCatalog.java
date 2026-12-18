@@ -58,7 +58,7 @@ final class TodoCatalog {
                     "评价待审核与举报",
                     List.of(Permissions.REVIEW_MODERATE),
                     "/customer-reviews"),
-            new Entry("STOCK_LOW", "OPS", "库存预警", List.of(Permissions.INVENTORY_ADJUST), "/inventory"),
+            new Entry("STOCK_LOW", "OPS", "库存预警", List.of(Permissions.INVENTORY_ADJUST), "/inventory?lowStock=1"),
             // 自营 COGS：在库但没有入库成本的 offer，出库按 0 记成本（变更 iteration-4 #400）
             new Entry("STOCK_COST_MISSING", "OPS", "库存缺成本", List.of(Permissions.INVENTORY_ADJUST), "/inventory"),
             // 供应链索赔：待提交的索赔草稿（平台 SPI 计划 S9；分组沿用固定的五组，见 platform-spi #910）

@@ -25,6 +25,35 @@ export const ORDER_STATUS: Record<string, { label: string; color: string }> = {
 
 const money = (m?: { amount?: string; currency?: string }) => moneyText(m);
 
+/** 时间线节点：接口给的是买家端英文标签（OrderViews），后台按中文显示（后台验收 2026-12-18）。 */
+const TIMELINE_LABEL: Record<string, string> = {
+  Ordered: tr("下单"),
+  Paid: tr("付款"),
+  Shipped: tr("发货"),
+  Delivered: tr("签收"),
+  Completed: tr("完成"),
+  "Cancellation requested": tr("申请取消"),
+  Canceled: tr("取消"),
+};
+
+/**
+ * 买家端副标题（OrderViews.subText，美国站为英文）在后台的显示：待支付时不显示（已有“付款截止”），
+ * 已知的英文短语换成中文，预计送达保留日期；其他（中国站已是中文）原样显示。
+ */
+export function adminSubText(subText: string | undefined, status: string | undefined): string | undefined {
+  if (!subText || status === "WAIT_PAY") return undefined;
+  const fixed: Record<string, string> = {
+    Refunded: tr("已退款"),
+    "Partially refunded": tr("部分退款"),
+    "Cancellation requested": tr("取消处理中"),
+    "Canceled. The payment was returned through your card issuer.": tr("已取消，款项已由发卡行退回"),
+  };
+  if (fixed[subText]) return fixed[subText];
+  const arrives = /^Arrives (by )?(.+)$/.exec(subText);
+  if (arrives) return tr("预计送达：{{date}}", { date: (arrives[1] ? tr("{{date}} 前", { date: arrives[2] }) : arrives[2]) });
+  return subText;
+}
+
 /** 优惠类金额（接口为正数）：显示为减项。 */
 function minus(m?: { amount?: string; currency?: string }) {
   return m?.amount ? `-${moneyText(m)}` : "—";
@@ -123,7 +152,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
       {d && (
         <Space direction="vertical" size={16} style={{ width: "100%" }}>
           <OrderOpsPanel detail={d} />
-          {d.subText && <Tag>{d.subText}</Tag>}
+          {adminSubText(d.subText, d.status) && <Tag>{adminSubText(d.subText, d.status)}</Tag>}
           <Descriptions column={3} size="small" bordered>
             <Descriptions.Item label={tr("状态")}>
               <Tag color={ORDER_STATUS[d.status ?? ""]?.color}>{d.statusText}</Tag>
@@ -132,7 +161,9 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
             <Descriptions.Item label={tr("收货人")}>{d.receiver ? `${d.receiver.name} ${d.receiver.phone ?? ""}` : "—"}</Descriptions.Item>
             <Descriptions.Item label={tr("地址")}>{receiverAddressText(d.receiver, china)}</Descriptions.Item>
             <Descriptions.Item label={tr("支付方式")}>{paymentBriefText(d.paymentMethodBrief)}</Descriptions.Item>
-            <Descriptions.Item label={tr("付款截止")}>{d.payDeadline ? new Date(d.payDeadline).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
+            {d.status === "WAIT_PAY" && (
+              <Descriptions.Item label={tr("付款截止")}>{d.payDeadline ? new Date(d.payDeadline).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
+            )}
             {d.closeReason && <Descriptions.Item label={tr("关闭原因")}>{d.closeReason}</Descriptions.Item>}
           </Descriptions>
           <Tabs
@@ -182,7 +213,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                     {(d.timeline ?? []).length > 0 && (
                       <Descriptions column={3} size="small" title={tr("时间线")}>
                         {(d.timeline ?? []).map((t) => (
-                          <Descriptions.Item key={t.label} label={t.label}>
+                          <Descriptions.Item key={t.label} label={TIMELINE_LABEL[t.label ?? ""] ?? t.label}>
                             {t.at ? new Date(t.at).toLocaleString("zh-CN") : ""}
                           </Descriptions.Item>
                         ))}

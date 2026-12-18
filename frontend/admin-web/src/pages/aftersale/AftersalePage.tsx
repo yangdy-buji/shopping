@@ -88,8 +88,18 @@ export function AftersalePage() {
         scroll={{ y: "calc(100vh - 344px)" }}
         pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
-          { title: t("售后单号"), dataIndex: "aftersaleNo", render: (v: string) => <Button type="link" onClick={() => setOpen(v)}>{v}</Button> },
-          { title: t("订单号"), dataIndex: "orderNo" },
+          // 单号固定宽度不换行：链接按钮会溢出压到订单号列（后台验收 2026-12-18）
+          {
+            title: t("售后单号"),
+            dataIndex: "aftersaleNo",
+            width: 210,
+            render: (v: string) => (
+              <Button type="link" style={{ padding: 0 }} onClick={() => setOpen(v)}>
+                {v}
+              </Button>
+            ),
+          },
+          { title: t("订单号"), dataIndex: "orderNo", width: 190 },
           { title: t("类型"), dataIndex: "type", render: (v: string) => AFS_TYPE[v] ?? v },
           {
             title: t("状态"),
@@ -109,7 +119,19 @@ export function AftersalePage() {
         ]}
       />
       {open && <AftersaleDrawer aftersaleNo={open} onClose={() => setOpen(undefined)} />}
-      {create && <CreateModal mode={create} onClose={() => setCreate(undefined)} />}
+      {create && (
+        <CreateModal
+          mode={create}
+          onClose={() => setCreate(undefined)}
+          // 新建的单常不在当前队列里（如自动同意后不在“政策外待审核”）：切到“全部”并打开详情（后台验收 2026-12-18）
+          onCreated={(no) => {
+            setPage(1);
+            setKeyword(undefined);
+            setQueue("ALL");
+            setOpen(no);
+          }}
+        />
+      )}
     </Card>
   );
 }

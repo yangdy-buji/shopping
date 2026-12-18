@@ -1,14 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@yuanyuan/api-client";
+import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Card, Col, Drawer, Empty, Form, Input, Row, Select, Space, Table, Tabs, Tag } from "antd";
 import { Button, Modal } from "../../ui/async";
 import { useRef, useState } from "react";
 import { useStaffSession } from "../../session";
 import { useChinaSite } from "../../site";
+import { adminApi } from "../../api";
 import {
   FAIL_REASON_LABELS,
   STATUS_LABELS,
   TAB_LABELS,
+  serviceText,
   csvRowCount,
   shippingApi,
   type ShipDeliveryRow,
@@ -52,6 +54,13 @@ export function ShippingCenterPage() {
         { value: "USPS", label: "USPS" },
         { value: "UPS", label: "UPS" },
       ];
+  // 交接仓：启用的自有 / 三方仓（供应商虚拟仓不交接），缺省“全部仓”逐仓生成（原来写死仓 id 1，即种子默认仓；
+  // 验证站包裹都在另一个仓，交接单永远“没有可交接的包裹”，后台验收 2026-12-18）
+  const warehouses = useQuery({ queryKey: ["ship-warehouses"], queryFn: adminApi.warehouses });
+  const warehouseOptions = (warehouses.data ?? [])
+    .filter((w) => w.status === "ACTIVE" && w.type !== "SUPPLIER")
+    .map((w) => ({ value: w.warehouseId ?? "", label: w.code ?? w.name ?? "" }));
+  const [warehousePicked, setWarehouse] = useState<string>(ALL_WAREHOUSES);
   const [carrierPicked, setCarrier] = useState<string>();
   const carrier = carrierPicked ?? carrierOptions[0]?.value ?? "";
   const [scanValue, setScanValue] = useState("");
@@ -147,13 +156,25 @@ export function ShippingCenterPage() {
   }
 
   async function handover() {
+    const ids = warehousePicked === ALL_WAREHOUSES ? warehouseOptions.map((w) => w.value) : [warehousePicked];
+    const made: string[] = [];
     try {
-      const h = await shippingApi.createHandover("1", carrier);
-      message.success(t("交接单 {{batchNo}}：{{packageCount}} 件", { batchNo: h.batchNo, packageCount: h.packageCount }));
-      qc.invalidateQueries({ queryKey: ["ship-handovers"] });
-      refresh();
+      for (const id of ids) {
+        try {
+          const h = await shippingApi.createHandover(id, carrier);
+          made.push(t("交接单 {{batchNo}}：{{packageCount}} 件", { batchNo: h.batchNo, packageCount: h.packageCount }));
+        } catch (e) {
+          // 逐仓生成时，没有待交接包裹的仓跳过
+          if (!(ids.length > 1 && e instanceof ApiError && e.code === "FUL_HANDOVER_EMPTY")) throw e;
+        }
+      }
+      if (made.length) message.success(made.join("；"));
+      else message.info(t("没有待交接的包裹"));
     } catch (e) {
       message.error(errorText(e));
+    } finally {
+      qc.invalidateQueries({ queryKey: ["ship-handovers"] });
+      refresh();
     }
   }
 
@@ -254,13 +275,22 @@ export function ShippingCenterPage() {
           size="small"
           extra={
             <Space>
+              {warehouseOptions.length > 1 && (
+                <Select
+                  aria-label={t("交接仓")}
+                  value={warehousePicked}
+                  onChange={setWarehouse}
+                  options={[{ value: ALL_WAREHOUSES, label: t("全部仓") }, ...warehouseOptions]}
+                />
+              )}
               <Select
                 aria-label={t("交接承运商")}
                 value={carrier || undefined}
                 onChange={setCarrier}
                 options={carrierOptions}
               />
-              <Button onClick={handover}>{t("生成交接单")}</Button>
+              <Button onClick={handover} disabled={!warehouseOptions.length}>
+                {t("生成交接单")}</Button>
               <Button onClick={() => setHandoverOpen(true)}>
                 {t("今日交接单")}{handovers.data?.length ? `（${handovers.data.length}）` : ""}</Button>
               <Button onClick={() => setImportOpen(true)}>{t("导入运单号")}</Button>
@@ -326,8 +356,25 @@ export function ShippingCenterPage() {
                 ),
               },
               // 中国站服务代码是快递鸟内部编码（如 SF_1），不给员工看（cn-trial 走查 #24）
-              { title: t("运单号"), render: (_, r) => (r.trackingNo ? (chinaSite ? r.trackingNo : `${r.serviceLevel ?? ""} ${r.trackingNo}`) : "—") },
-              { title: t("发货期限"), render: (_, r) => (r.currentShipBy ? new Date(r.currentShipBy).toLocaleString(i18n.language) : "—") },
+              // 单号在前、服务名换行小字（后台验收 2026-12-18：代码与单号拼在一起换行难读）
+              {
+                title: t("运单号"),
+                render: (_, r) =>
+                  r.trackingNo ? (
+                    <div>
+                      <div style={{ whiteSpace: "nowrap" }}>{r.trackingNo}</div>
+                      {!chinaSite && r.serviceLevel && <div style={{ fontSize: 12, color: "rgba(0,0,0,0.45)" }}>{serviceText(r.serviceLevel)}</div>}
+                    </div>
+                  ) : (
+                    "—"
+                  ),
+              },
+              // 已发出、已签收、已取消的包裹不再有发货期限
+              {
+                title: t("发货期限"),
+                render: (_, r) =>
+                  r.currentShipBy && SHIP_BY_STATUSES.has(r.status ?? "") ? new Date(r.currentShipBy).toLocaleString(i18n.language) : "—",
+              },
               {
                 title: t("操作"),
                 render: (_, r) => (
@@ -394,6 +441,9 @@ type ShipForm = { carrierCode: string; trackingNo: string; carrierNameOther?: st
 
 /** 商家配送发货弹窗：选承运商（OTHER 须填名称与查询链接）、录入运单号；提交时带当前地址版本，买家已改地址则拒绝。 */
 /** 还没发出的发货单才需要登记（FTC 延迟通知用这个日期，变更 iteration-5 #324）。 */
+/** 交接仓选择“全部仓”的取值。 */
+const ALL_WAREHOUSES = "ALL";
+
 const SHIP_BY_STATUSES = new Set(["PENDING_LABEL", "PENDING_SELLER_SHIP", "PENDING_PROVIDER_PICKUP", "LABELED", "PARTIALLY_SHIPPED"]);
 
 /**

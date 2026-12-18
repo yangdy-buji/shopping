@@ -30,7 +30,16 @@ import { t } from "../../i18n";
  * 代客创建（客服按买家诉求；强制退款跳过审核）与卖家主动退款（缺货、无法发货）。
  * 输入子单号后加载订单商品行，逐行填本次件数（不超过下单件数），不再手填内部 itemId（变更 iteration-5 #770）。
  */
-export function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onClose: () => void }) {
+export function CreateModal({
+  mode,
+  onClose,
+  onCreated,
+}: {
+  mode: "onBehalf" | "sellerRefund";
+  onClose: () => void;
+  /** 创建成功（不含转入复核）后回调新售后单号，列表据此切到“全部”并打开详情。 */
+  onCreated?: (aftersaleNo: string) => void;
+}) {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const [form] = Form.useForm();
@@ -44,7 +53,9 @@ export function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefun
     try {
       const o = await tradeAdminApi.order(orderNo);
       setOrder(o);
-      setQty({});
+      // 只有一行商品时缺省整行件数（后台验收 2026-12-18：缺省 0 时一定要手动改才能提交）
+      const only = o.lines?.length === 1 ? o.lines[0] : undefined;
+      setQty(only?.itemId ? { [only.itemId]: Number(only.quantity ?? 0) } : {});
       if (mode === "onBehalf") {
         // 按订单是否已发货预选类型与适用的原因（走查 FC-2，变更 5-#795）
         const type = orderShipped(o.status) ? "REFUND_ONLY_SHIPPED" : "REFUND_ONLY_UNSHIPPED";
@@ -103,6 +114,7 @@ export function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefun
       }
       await qc.invalidateQueries({ queryKey: ["aftersales"] });
       onClose();
+      if (r.reviewStatus !== "PENDING" && r.aftersaleNo) onCreated?.(r.aftersaleNo);
     } catch (e) {
       message.error(errorMessage(e, t("创建失败")));
     }

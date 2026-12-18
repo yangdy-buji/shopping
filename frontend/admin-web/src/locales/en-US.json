@@ -952,5 +952,20 @@
   "确认年满十四周岁": "Confirmed age 14+",
   "非正式环境（生产彩排）：只接测试支付，不会真实收款；彩排数据在切正式前清空。": "Not a live environment (production rehearsal): test payments only, no real money is collected. Rehearsal data is wiped before going live.",
   "所选发货单还没有面单，请先“批量打单”生成面单再打印": "The selected shipments have no labels yet. Use \"Batch create labels\" first, then print.",
-  "退货在途（未签收）": "Return in transit (not delivered)"
+  "退货在途（未签收）": "Return in transit (not delivered)",
+  "开始（浏览器所在时区）": "Start (browser time zone)",
+  "请填写减多少金额": "Enter the discount amount",
+  "{{date}} 前": "by {{date}}",
+  "已取消，款项已由发卡行退回": "Canceled; payment returned by the card issuer",
+  "请填写满多少金额": "Enter the threshold amount",
+  "付款": "Paid",
+  "申请取消": "Cancellation requested",
+  "取消处理中": "Cancellation in progress",
+  "预计送达：{{date}}": "Arrives: {{date}}",
+  "平台出资须设预算": "A budget is required when the platform funds it",
+  "下单": "Ordered",
+  "交接仓": "Handover warehouse",
+  "全部仓": "All warehouses",
+  "没有待交接的包裹": "No packages to hand over",
+  "按退货政策自动同意（{{rules}}）": "Approved under return policy ({{rules}})"
 }
