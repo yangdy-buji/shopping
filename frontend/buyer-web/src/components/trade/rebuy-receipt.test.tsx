@@ -103,7 +103,7 @@ describe("再次购买与收据（iteration-4 #335）", () => {
         orderedAt: "2026-11-01T10:00:00Z",
         paidAt: "2026-11-01T10:01:00Z",
         paymentMethodBrief: "Visa •••• 4242",
-        shipTo: { name: "Ann Buyer", city: "Austin", state: "TX", zip: "73301" },
+        shipTo: { name: "Ann Buyer", line1: "500 Congress Ave", city: "Austin", state: "TX", zip: "73301" },
         orders: [
           {
             orderNo: "S1",
@@ -126,6 +126,8 @@ describe("再次购买与收据（iteration-4 #335）", () => {
     render(<ReceiptView parentOrderNo="P1" />);
     expect(await screen.findByText("Air Purifier")).toBeTruthy();
     expect(screen.getByText(/Receipt RP1 \(revised 2\)/)).toBeTruthy();
+    // 收据带完整收货地址（含街道，买家验收）
+    expect(screen.getByText(/500 Congress Ave/)).toBeTruthy();
     expect(screen.getByText("Savings")).toBeTruthy();
     expect(screen.getByText("Refunded")).toBeTruthy();
     expect(screen.getByText("Total paid")).toBeTruthy();

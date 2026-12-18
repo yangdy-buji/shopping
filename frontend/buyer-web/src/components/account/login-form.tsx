@@ -62,6 +62,8 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
         : undefined,
   );
   const [busy, setBusy] = useState(false);
+  /** 重发验证码成功的确认（输入框清空、倒计时重置之外的明确反馈）。 */
+  const [notice, setNotice] = useState<string | undefined>();
   const [cooldown, setCooldown] = useState(0);
   const [providers, setProviders] = useState<string[]>([]);
   // 风控要求人机验证时（一次性邮箱、频率过高）先完成挑战再重试（设计变更 iteration-4 #300）
@@ -89,6 +91,7 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError(undefined);
+    setNotice(undefined);
     try {
       await action();
     } catch (e) {
@@ -111,6 +114,7 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
         ? await accountApi.sendPhoneOtp(address, challenge.token)
         : await accountApi.sendOtp(address, challenge.token);
       challenge.reset();
+      if (step.kind === "code") setNotice(tr("newCodeSent", { address }));
       setStep({ kind: "code", challengeId: r.challengeId!, channel, address });
       setCode("");
       setCooldown(r.cooldownSeconds ?? 60);
@@ -167,6 +171,9 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
       {wechatBind && (
         <p role="status" className="vs-box p-3 text-sm">{tr("wechatBindPhone")}</p>
       )}
+      {notice && !error && (
+        <p role="status" className="vs-box p-3 text-sm">{notice}</p>
+      )}
       {error && (
         <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">
           {error}
@@ -222,7 +229,12 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
           </Button>
           {step.kind === "code" && (
             <div className="flex justify-between text-sm">
-              <button type="button" className="underline" onClick={() => setStep({ kind: "email" })}>{step.channel === "phone" ? tr("useADifferentPhone") : tr("useADifferentEmail")}</button>
+              <button type="button" className="underline" onClick={() => {
+                // 换邮箱 / 手机号时清掉上一步的错误与提示（验收：错误横幅残留在邮箱页）
+                setError(undefined);
+                setNotice(undefined);
+                setStep({ kind: "email" });
+              }}>{step.channel === "phone" ? tr("useADifferentPhone") : tr("useADifferentEmail")}</button>
               <button type="button" className="underline disabled:no-underline disabled:opacity-60" disabled={cooldown > 0 || busy} onClick={() => sendCode()}>
                 {cooldown > 0 ? tr("resendIn", { seconds: String(cooldown) }) : tr("resendCode")}
               </button>

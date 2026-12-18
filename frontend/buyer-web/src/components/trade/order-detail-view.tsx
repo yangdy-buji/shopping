@@ -73,7 +73,7 @@ export function ConfirmReceipt({ deadline, onConfirm }: { deadline?: string; onC
     <div
       role="group"
       aria-label={tr("confirmReceipt")}
-      className="flex flex-col gap-2 vs-box p-3"
+      className="flex basis-full flex-col gap-2 vs-box p-3"
       data-testid="confirm-receipt-ask"
     >
       <p className="text-sm">{tr("confirmReceiptQuestion")}</p>
@@ -113,7 +113,7 @@ export function ConfirmCancel({ label, question, onConfirm }: { label: string; q
     }
   };
   return (
-    <div role="group" aria-label={label} className="flex flex-col gap-2 vs-box p-3" data-testid="confirm-cancel-ask">
+    <div role="group" aria-label={label} className="flex basis-full flex-col gap-2 vs-box p-3" data-testid="confirm-cancel-ask">
       <p className="text-sm">{question}</p>
       <div className="flex gap-2">
         <Button variant="secondary" loading={busy} disabled={busy} onClick={confirm}>
@@ -345,7 +345,8 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           )}
         </dl>
       )}
-      <div className="flex flex-wrap gap-3">
+      {/* items-center：展开的取消确认框较高时，同一行的按钮不被拉伸成大圆（买家验收）；确认框独占一行 */}
+      <div className="flex flex-wrap items-center gap-3">
         {pay?.enabled && (
           <Button onClick={() => router.push(`/pay?parent=${encodeURIComponent(order.parentOrderNo ?? "")}`)}>{tr("payNow")}</Button>
         )}

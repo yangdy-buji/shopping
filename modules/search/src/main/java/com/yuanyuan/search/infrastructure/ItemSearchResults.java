@@ -41,7 +41,7 @@ final class ItemSearchResults {
                 brandBuckets.add(new FacetBucket(
                         bk.path("key").asString(),
                         firstKey(bk.path("label"), bk.path("key").asString()),
-                        bk.path("doc_count").asLong()));
+                        families(bk)));
             }
             if (!brandBuckets.isEmpty()) {
                 facets.add(new Facet("Brand", "brand", brandBuckets));
@@ -51,8 +51,7 @@ final class ItemSearchResults {
                 for (JsonNode bk : aggs.path("categories").path("buckets")) {
                     String id = bk.path("key").asString();
                     String label = c.categoryFacet().get(Long.parseLong(id));
-                    catBuckets.add(new FacetBucket(
-                            id, label == null ? id : label, bk.path("doc_count").asLong()));
+                    catBuckets.add(new FacetBucket(id, label == null ? id : label, families(bk)));
                 }
                 if (!catBuckets.isEmpty()) {
                     facets.add(new Facet("Category", "category", catBuckets));
@@ -63,10 +62,7 @@ final class ItemSearchResults {
                 for (JsonNode bk : aggs.path("ext_tags").path("buckets")) {
                     String code = bk.path("key").asString();
                     String label = c.tagFacet().get(code);
-                    tagBuckets.add(new FacetBucket(
-                            code,
-                            label == null ? code : label,
-                            bk.path("doc_count").asLong()));
+                    tagBuckets.add(new FacetBucket(code, label == null ? code : label, families(bk)));
                 }
                 if (!tagBuckets.isEmpty()) {
                     facets.add(new Facet("Highlights", "tag", tagBuckets));
@@ -79,7 +75,10 @@ final class ItemSearchResults {
                     vb.add(new FacetBucket(
                             v.path("key").asString(),
                             firstKey(v.path("label"), v.path("key").asString()),
-                            v.path("doc_count").asLong()));
+                            v.path("doc")
+                                    .path("families")
+                                    .path("value")
+                                    .asLong(v.path("doc_count").asLong())));
                 }
                 if (!vb.isEmpty()) {
                     facets.add(new Facet(firstKey(attr.path("name"), attrId), "attr:" + attrId, vb));
@@ -87,6 +86,13 @@ final class ItemSearchResults {
             }
         }
         return new Result(total, items, facets, didYouMean(res.path("suggest").path("dym")));
+    }
+
+    /** 分面桶的款数（子聚合 families）；旧响应没有时回落文档数。 */
+    private static long families(JsonNode bucket) {
+        return bucket.path("families")
+                .path("value")
+                .asLong(bucket.path("doc_count").asLong());
     }
 
     /** 把聚合出的规格数写回卡片；聚合缺失（别名不存在、款不在结果里）时保留原值。 */

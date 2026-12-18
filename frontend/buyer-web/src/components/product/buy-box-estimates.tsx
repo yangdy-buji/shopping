@@ -9,6 +9,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import type { Translator } from "@/i18n/types";
 import { useSiteCountry } from "@/components/site/site-params";
+import { rememberDeliveryZip, ZIP_KEY } from "@/lib/delivery-zip";
 
 /**
  * 详情页预估到手价（价格与金额一致性 §6.2，买家端 #4；iteration-4 #332）：与结算同一计价引擎的 DISPLAY 结果。
@@ -82,7 +83,6 @@ export function limitText(limit: PurchaseLimit | null, t: Translator<"product.bu
   return null;
 }
 
-const ZIP_KEY = "shop.deliveryZip";
 
 /**
  * 按邮编预计送达（买家端 #4，“首次购买”旅程第 2 步；iteration-4 #334）：选仓预演 + 承运商时效，不锁库存；
@@ -111,11 +111,7 @@ function ZipDeliveryEstimate({ offerId, quantity = 1 }: { offerId: string; quant
     setMessage(null);
     try {
       setResult(await tradeApi.deliveryEstimate(offerId, z, quantity));
-      try {
-        window.localStorage.setItem(ZIP_KEY, z);
-      } catch {
-        // 隐私模式等不可用时忽略
-      }
+      rememberDeliveryZip(z); // 同步顶栏 “Deliver to”
     } catch (e) {
       setResult(null);
       setMessage(errorMessage(e, tr("checkFailed")));

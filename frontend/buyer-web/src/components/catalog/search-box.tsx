@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { addSearchHistory, clearSearchHistory, readSearchHistory } from "@/lib/search-history";
 import { useTranslations } from "next-intl";
 
@@ -18,6 +18,21 @@ interface Suggestion {
 
 type SuggestResponse = { items?: { text?: string; targetCategoryId?: string | null; targetCategoryName?: string | null }[] };
 
+const subscribeNever = () => () => undefined;
+
+function readUrlQuery(): string {
+  return window.location.pathname === "/search" ? (new URLSearchParams(window.location.search).get("q") ?? "") : "";
+}
+
+/** 输入时也列出包含该词的最近搜索（最多 3 条，排在联想后面）。 */
+function matchingHistory(q: string): Suggestion[] {
+  const needle = q.toLowerCase();
+  return readSearchHistory()
+    .filter((text) => text.toLowerCase().includes(needle) && text.toLowerCase() !== needle)
+    .slice(0, 3)
+    .map((text) => ({ text, kind: "history" }));
+}
+
 function hrefFor(s: Suggestion): string {
   const p = new URLSearchParams({ q: s.text });
   if (s.categoryId) p.set("category", s.categoryId);
@@ -30,7 +45,10 @@ function hrefFor(s: Suggestion): string {
  */
 export function SearchBox({ defaultValue }: { defaultValue?: string }) {
   const tr = useTranslations("catalog.searchBox");
-  const [value, setValue] = useState(defaultValue ?? "");
+  // 搜索结果页保留查询词，便于改词（顶栏是共享布局，不随页面传 defaultValue）；服务端渲染为空，水合后读地址栏
+  const urlQuery = useSyncExternalStore(subscribeNever, readUrlQuery, () => "");
+  const [edited, setValue] = useState<string | null>(null);
+  const value = edited ?? defaultValue ?? urlQuery;
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<Suggestion[]>([]);
   const [active, setActive] = useState(-1);
@@ -79,18 +97,18 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
       const res = await fetch(`${API}/suggest?${new URLSearchParams({ q })}`, { credentials: "omit" });
       const body = res.ok ? ((await res.json()) as SuggestResponse) : { items: [] };
       if (request !== latest.current) return; // 丢弃过期响应
-      show(
-        (body.items ?? [])
-          .filter((i) => i.text)
-          .map((i) => ({
-            text: i.text as string,
-            kind: "suggest" as const,
-            categoryId: i.targetCategoryId ?? undefined,
-            categoryName: i.targetCategoryName ?? undefined,
-          })),
-      );
+      const suggestions = (body.items ?? [])
+        .filter((i) => i.text)
+        .map((i) => ({
+          text: i.text as string,
+          kind: "suggest" as const,
+          categoryId: i.targetCategoryId ?? undefined,
+          categoryName: i.targetCategoryName ?? undefined,
+        }));
+      const seen = new Set(suggestions.map((s) => s.text.toLowerCase()));
+      show([...suggestions, ...matchingHistory(q).filter((h) => !seen.has(h.text.toLowerCase()))]);
     } catch {
-      if (request === latest.current) show([]);
+      if (request === latest.current) show(matchingHistory(q));
     }
   };
 

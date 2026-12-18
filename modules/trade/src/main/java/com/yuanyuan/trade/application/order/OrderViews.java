@@ -48,6 +48,8 @@ public class OrderViews {
     /** 英文副标题里的日期：与站内邮件同一写法（变更 iteration-5 #1020）。 */
     private static final DateTimeFormatter EN_DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
 
+    private static final DateTimeFormatter EN_DAY = DateTimeFormatter.ofPattern("MMM d", Locale.US);
+
     private final OrderLines orders;
     private final OrderActionCalculator actions;
     private final Clock clock;
@@ -319,6 +321,13 @@ public class OrderViews {
             return zh ? "取消处理中" : "Cancellation requested";
         }
         if (OrderStatus.WAIT_SHIP.name().equals(o.status) && o.promisedDeliveryTo != null) {
+            // 有区间时给区间，与结算页承诺的预计送达一致（买家验收：结算 Dec 24–31，确认页只剩 “by Dec 31”）
+            if (o.promisedDeliveryFrom != null && o.promisedDeliveryFrom.isBefore(o.promisedDeliveryTo)) {
+                return zh
+                        ? "预计 " + o.promisedDeliveryFrom + " 至 " + o.promisedDeliveryTo + " 送达"
+                        : "Arrives " + EN_DAY.format(o.promisedDeliveryFrom) + " – "
+                                + EN_DATE.format(o.promisedDeliveryTo);
+            }
             return zh ? "预计 " + o.promisedDeliveryTo + " 前送达" : "Arrives by " + EN_DATE.format(o.promisedDeliveryTo);
         }
         return null;

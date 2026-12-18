@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { TrackEvent } from "@/components/consent/track-event";
+import { DetailsDismiss } from "@/components/ui/details-dismiss";
 import { EmptyState } from "@/components/ui/states";
 import { itemListParams } from "@/lib/analytics";
 import { MAX_PAGE, PAGE_SIZE, SORTS, toQuery, type Criteria, type Facet, type SearchResponse } from "@/lib/catalog";
@@ -77,6 +78,7 @@ export function SearchResults({
               {t("filters")}
               {activeCount > 0 && <span className="rounded-full bg-brand-600 px-2 text-xs text-white">{activeCount}</span>}
             </summary>
+            <DetailsDismiss />
             <aside
               aria-label={t("filters")}
               className="z-20 mt-3 w-[min(22rem,calc(100vw-2rem))] space-y-5 rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[0_8px_32px_rgba(58,42,34,0.12)] md:absolute md:left-0 md:top-full"

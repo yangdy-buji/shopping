@@ -112,4 +112,24 @@ describe("搜索框联想", () => {
     setSpy.mockRestore();
     expect(() => clearSearchHistory()).not.toThrow();
   });
+  it("搜索结果页保留查询词", () => {
+    Object.defineProperty(window, "location", {
+      value: { assign, pathname: "/search", search: "?q=ceramic+mug" },
+      configurable: true,
+      writable: true,
+    });
+    render(<SearchBox />);
+    expect((box() as HTMLInputElement).value).toBe("ceramic mug");
+  });
+
+  it("没有联想时按输入列出匹配的最近搜索", async () => {
+    addSearchHistory("towel");
+    addSearchHistory("ceramic mug");
+    fetchMock.mockImplementation(() => respond({ items: [] }));
+    render(<SearchBox />);
+    fireEvent.change(box(), { target: { value: "cer" } });
+    await screen.findByText("ceramic mug");
+    expect(screen.queryByText("towel")).toBeNull();
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
 });

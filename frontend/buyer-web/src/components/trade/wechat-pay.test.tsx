@@ -124,7 +124,7 @@ describe("结算页微信支付", () => {
     );
     render(<CheckoutView sid="sid-1" />);
     expect(await screen.findByTestId("wechat-pay-note")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     expect(await screen.findByTestId("wechat-qr")).toBeTruthy();
     const submit = calls.find((c) => c.path.endsWith("/submit"));
     expect(submit?.body?.paymentMethod).toEqual({ methodType: "WECHAT_PAY" });
@@ -141,7 +141,7 @@ describe("结算页微信支付", () => {
     );
     render(<CheckoutView sid="sid-1" />);
     await screen.findByTestId("wechat-pay-note");
-    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     fireEvent.click(await screen.findByRole("button", { name: "I’ve paid" }));
     expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P9");
   });
@@ -158,7 +158,7 @@ describe("重新支付页微信支付", () => {
     );
     render(<RepayView parent="P5" />);
     await screen.findByTestId("wechat-pay-note");
-    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     expect(await screen.findByTestId("wechat-qr")).toBeTruthy();
     expect(calls.find((c) => c.path.endsWith("/pay"))?.body?.paymentMethod).toEqual({ methodType: "WECHAT_PAY" });
     fireEvent.click(screen.getByRole("button", { name: "I’ve paid" }));
@@ -195,7 +195,7 @@ describe("微信内置浏览器公众号支付", () => {
     serve(...repayRoutes(AUTH_OPTIONS));
     render(<RepayView parent="P5" />);
     await screen.findByTestId("wechat-pay-note");
-    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     expect(go).toHaveBeenCalledWith(`/api/buyer/v1/auth/wechat/payer?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
     expect(calls.some((c) => c.path.endsWith("/pay"))).toBe(false);
     go.mockRestore();
@@ -215,7 +215,7 @@ describe("微信内置浏览器公众号支付", () => {
     );
     render(<RepayView parent="P5" />);
     await screen.findByTestId("wechat-pay-note");
-    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P5"));
     expect(invoke).toHaveBeenCalledWith("getBrandWCPayRequest", JSAPI_PARAMS, expect.any(Function));
     expect(screen.queryByTestId("wechat-qr")).toBeNull();

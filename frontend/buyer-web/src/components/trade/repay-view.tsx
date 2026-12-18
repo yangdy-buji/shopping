@@ -1,6 +1,6 @@
 "use client";
 
-import { errorMessage } from "@yuanyuan/api-client";
+import { errorMessage, formatMoney } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -119,6 +119,8 @@ export function RepayView({ parent }: { parent: string }) {
 
   if (error) return <ErrorState error={error} />;
   if (amount === null) return <PageSkeleton />;
+  // 付款按钮带金额（与结算页 “Pay $x” 一致，买家验收）
+  const payLabel = tr("payAmount", { amount: formatMoney({ amount, currency }, locale) });
 
   /** 零元单（变更 iteration-5 #781）：不收集支付方式，服务端内部记“无需支付”。 */
   const placeOrder = async () => {
@@ -224,12 +226,12 @@ export function RepayView({ parent }: { parent: string }) {
       {method === "WECHAT_PAY" && wechat ? (
         <>
           <WechatPayNote />
-          <Button loading={busy} onClick={() => payInChannel(wechatMethodBody())}>{tr("pay")}</Button>
+          <Button loading={busy} onClick={() => payInChannel(wechatMethodBody())}>{payLabel}</Button>
         </>
       ) : method === "ALIPAY" && alipay ? (
         <>
           <AlipayNote />
-          <Button loading={busy} onClick={() => payInChannel(alipayMethodBody())}>{tr("pay")}</Button>
+          <Button loading={busy} onClick={() => payInChannel(alipayMethodBody())}>{payLabel}</Button>
         </>
       ) : method === "PAYPAL" && paypal ? (
         <PayPalButton
@@ -259,7 +261,7 @@ export function RepayView({ parent }: { parent: string }) {
           <div hidden={!!choice.savedMethodId}>
             <PaymentForm ref={payment} amount={amount} saveCard={choice.saveCard} />
           </div>
-          <Button loading={busy} onClick={pay}>{tr("pay")}</Button>
+          <Button loading={busy} onClick={pay}>{payLabel}</Button>
         </>
       )}
       </>

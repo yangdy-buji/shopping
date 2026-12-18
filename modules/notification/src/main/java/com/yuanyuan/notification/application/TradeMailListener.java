@@ -58,7 +58,12 @@ class TradeMailListener {
     private static final Logger log = LoggerFactory.getLogger(TradeMailListener.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final ZoneId BUSINESS_ZONE = SiteContext.businessZone();
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
+
+    /**
+     * 下单时刻带时区（如 “Dec 17, 2026, 9:05 PM PST”）：只写日期时，业务日时区与买家所在时区不同会差一天
+     * （买家验收：邮件 Dec 17、订单详情 Dec 18）。
+     */
+    private static final DateTimeFormatter PLACED_AT = DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm a z", Locale.US);
 
     private final OrderDigestMapper digests;
     private final EventTemplateMappingMapper mappings;
@@ -297,7 +302,7 @@ class TradeMailListener {
         }
         Map<String, String> v = new LinkedHashMap<>();
         v.put("parentOrderNo", parentOrderNo);
-        v.put("paidAt", paidAt == null ? "" : DATE.format(paidAt.atZone(BUSINESS_ZONE)));
+        v.put("paidAt", paidAt == null ? "" : PLACED_AT.format(paidAt.atZone(BUSINESS_ZONE)));
         v.put("shipmentNote", subs.size() > 1 ? "Your order will arrive in " + subs.size() + " shipments." : "");
         v.put("itemsText", items.toString().stripTrailing());
         v.put("itemAmount", usd(item));

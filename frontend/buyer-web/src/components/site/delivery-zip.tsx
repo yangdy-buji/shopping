@@ -3,17 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 
-const ZIP_KEY = "shop.deliveryZip";
-
-function readZip(): string {
-  try {
-    return window.localStorage.getItem(ZIP_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-const subscribeNever = () => () => undefined;
+import { readDeliveryZip, rememberDeliveryZip, subscribeDeliveryZip } from "@/lib/delivery-zip";
 
 /**
  * 桌面顶栏的配送邮编（买家端“全局规范”；变更 iteration-5 #334）：与商品页预计送达共用同一个本地存储键，只存在本浏览器。
@@ -22,20 +12,21 @@ const subscribeNever = () => () => undefined;
 export function DeliveryZip() {
   const t = useTranslations("site.deliveryZip");
   // 服务端渲染为空，水合后读本地存储（不在 effect 里 setState）
-  const stored = useSyncExternalStore(subscribeNever, readZip, () => "");
-  const [saved, setSaved] = useState<string>();
-  const zip = saved ?? stored;
+  // 结算页选定地址后也会更新（rememberDeliveryZip 发同页事件）
+  const stored = useSyncExternalStore(subscribeDeliveryZip, readDeliveryZip, () => "");
+  const zip = stored;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const [invalid, setInvalid] = useState(false);
 
   function save() {
-    if (!/^\d{5}$/.test(draft)) return;
-    try {
-      window.localStorage.setItem(ZIP_KEY, draft);
-    } catch {
-      // 隐私模式等：只在本次页面生效
+    // 不合格的邮编给出提示，不再静默不响应（买家验收）
+    if (!/^\d{5}$/.test(draft)) {
+      setInvalid(true);
+      return;
     }
-    setSaved(draft);
+    rememberDeliveryZip(draft);
+    setInvalid(false);
     setEditing(false);
   }
 
@@ -47,11 +38,19 @@ export function DeliveryZip() {
           inputMode="numeric"
           maxLength={5}
           value={draft}
-          onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))}
+          onChange={(e) => {
+            setDraft(e.target.value.replace(/\D/g, ""));
+            setInvalid(false);
+          }}
           onKeyDown={(e) => e.key === "Enter" && save()}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? "delivery-zip-error" : undefined}
           className="vs-field w-24 text-sm"
         />
-        <button type="button" onClick={save} className="text-sm text-ink underline">{t("save")}</button>
+        <button type="button" onClick={save} className="min-h-11 px-2 text-sm text-ink underline">{t("save")}</button>
+        {invalid && (
+          <span id="delivery-zip-error" role="alert" className="text-xs text-danger-600">{t("invalidZip")}</span>
+        )}
       </span>
     );
   }
@@ -60,6 +59,7 @@ export function DeliveryZip() {
       type="button"
       onClick={() => {
         setDraft(zip);
+        setInvalid(false);
         setEditing(true);
       }}
       className="hidden min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink hover:bg-surface hover:text-brand-700 lg:inline-flex"
