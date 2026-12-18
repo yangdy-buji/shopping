@@ -48537,6 +48537,12 @@
           "appKey": {
             "type": "string"
           },
+          "brandName": {
+            "type": "string"
+          },
+          "brandWordmark": {
+            "type": "string"
+          },
           "breakGlass": {
             "type": "boolean"
           },

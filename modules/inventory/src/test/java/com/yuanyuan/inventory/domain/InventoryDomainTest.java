@@ -34,6 +34,10 @@ class InventoryDomainTest {
     void lowStockAndStocktake() {
         assertThat(levels(9, 0, 0, 0, 0).isLow(d(10))).isTrue();
         assertThat(levels(10, 0, 0, 0, 0).isLow(d(10))).isFalse();
+        // 后台库存预警（D2）：可售 − 安全库存 ≤ 阈值
+        assertThat(levels(12, 0, 0, 0, 2).needsRestock(d(10))).isTrue();
+        assertThat(levels(13, 0, 0, 0, 2).needsRestock(d(10))).isFalse();
+        assertThat(levels(10, 0, 0, 0, 0).needsRestock(d(10))).isTrue();
         StockLevels s = levels(4, 2, 3, 0, 0);
         assertThat(s.availableAfterStocktake(d(20))).isEqualByComparingTo("15");
         assertThat(s.availableAfterStocktake(d(1))).isEqualByComparingTo("0");

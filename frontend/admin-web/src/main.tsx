@@ -10,7 +10,8 @@ import { router } from "./router";
 import { adminTheme } from "./theme";
 import "./global.css";
 
-document.title = `VS Mall · ${t("管理后台")}`;
+// 品牌名到 /auth/config 取到后由 BrandMark 补上
+document.title = t("管理后台");
 
 const queryClient = createAdminQueryClient();
 
