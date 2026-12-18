@@ -472,6 +472,22 @@ describe("售后列表与详情", () => {
     expect((await screen.findByTestId("pickup-hint")).textContent).toContain("booking a courier pickup");
   });
 
+  it("已取消且未寄出：不列退款与作废面单；有扣减时展示验收说明（买家自测 2026-12-18）", async () => {
+    serve({ path: "/api/buyer/v1/aftersales/AS1", body: detail({ summary: { ...detail().summary, status: "CLOSED" }, actions: [] }) });
+    render(<ReturnDetailView aftersaleNo="AS1" />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByText(/9400/)).toBeNull();
+    expect(screen.queryByTestId("refund-to")).toBeNull();
+    expect(screen.getAllByText(/Nov 1, 2026, \d{1,2}:00 (AM|PM)/).length).toBeGreaterThan(0);
+    cleanup();
+    serve({
+      path: "/api/buyer/v1/aftersales/AS1",
+      body: detail({ summary: { ...detail().summary, status: "RECEIVED" }, returnShipment: { method: "PREPAID_LABEL", inspectResult: "DEFECTIVE", inspectRemark: "Scratched lid" } }),
+    });
+    render(<ReturnDetailView aftersaleNo="AS1" />);
+    expect(await screen.findByText(/Scratched lid/)).toBeTruthy();
+  });
+
   it("详情：自寄填写运单、丢件选择、标签未就绪与失败提示", async () => {
     serve(
       {

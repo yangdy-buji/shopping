@@ -133,10 +133,8 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       <h1 className="text-2xl font-semibold">{tr("returnOrRefund")}</h1>
       {line && (
         <div className="flex items-center gap-3 vs-card p-3" data-testid="return-item">
-          {line.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={line.image} alt="" className="h-16 w-16 shrink-0 rounded-[var(--radius-control)] object-cover" />
-          ) : null}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {line.image && <img src={line.image} alt="" className="h-16 w-16 shrink-0 rounded-[var(--radius-control)] object-cover" />}
           <span className="min-w-0 text-sm font-medium">{line.title}</span>
         </div>
       )}
