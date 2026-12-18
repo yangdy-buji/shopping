@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_BUSINESS_ZONE, businessDayOf, currencyPrefix, moneyText, siteCurrency } from "./site";
+import { DEFAULT_BUSINESS_ZONE, businessDayOf, businessDayStart, currencyPrefix, moneyText, siteCurrency } from "./site";
 
 /** 公共金额展示（全局 review H10）：按金额自带的币种显示，不写死美元。 */
 describe("moneyText", () => {
@@ -37,5 +37,14 @@ describe("businessDayOf", () => {
     expect(businessDayOf(at)).toBe("2026-12-11");
     expect(businessDayOf(at, DEFAULT_BUSINESS_ZONE)).toBe("2026-12-11");
     expect(businessDayOf(at, "Asia/Shanghai")).toBe("2026-12-12");
+  });
+});
+
+describe("businessDayStart", () => {
+  it("业务日 0 点换成 UTC 时刻：洛杉矶冬令时 / 夏令时、上海", () => {
+    expect(businessDayStart("2026-12-18").toISOString()).toBe("2026-12-18T08:00:00.000Z");
+    expect(businessDayStart("2026-07-01").toISOString()).toBe("2026-07-01T07:00:00.000Z");
+    expect(businessDayStart("2026-03-08").toISOString()).toBe("2026-03-08T08:00:00.000Z");
+    expect(businessDayStart("2026-12-18", "Asia/Shanghai").toISOString()).toBe("2026-12-17T16:00:00.000Z");
   });
 });

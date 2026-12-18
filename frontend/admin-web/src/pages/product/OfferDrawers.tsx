@@ -17,6 +17,7 @@ import {
 } from "antd";
 import { Button, Form } from "../../ui/async";
 import { useState } from "react";
+import { Link } from "react-router";
 import {
   VirtualConfigFields,
   fromFulfillmentConfig,
@@ -147,6 +148,20 @@ export function Blockers({ offer }: { offer: OfferDetail }) {
  * 能力设置（变更 iteration-5 #338）：不可搜索、隐藏价格。按 version 条件更新、记审计；只有 product:offer:capability 能改。
  * 标签与扩展属性（#22）推后，这里是最小入口。
  */
+/** 改价、看库存的入口（价格与库存在各自页面维护；后台验收 2026-12-18 D4），按权限显示。 */
+export function OfferShortcuts({ offerId }: { offerId: string }) {
+  const session = useStaffSession();
+  const perms = new Set(session.data?.permissions ?? []);
+  const can = (p: string) => perms.has("*") || perms.has(p);
+  if (!can("product:price") && !can("inventory:adjust")) return null;
+  return (
+    <Space size="middle">
+      {can("product:price") && <Link to={`/prices?offerId=${offerId}`}>{t("改价格")}</Link>}
+      {can("inventory:adjust") && <Link to={`/inventory?keyword=${offerId}`}>{t("看库存")}</Link>}
+    </Space>
+  );
+}
+
 export function Capabilities({ offer, onSaved }: { offer: OfferDetail; onSaved: () => void }) {
   const { message } = App.useApp();
   const qc = useQueryClient();
@@ -189,6 +204,7 @@ export function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; on
               {o.product ? o.product.title : t("新产品审核中")} <Tag color={OFFER_STATUS[o.status!]?.color}>{OFFER_STATUS[o.status!]?.label}</Tag>
               <Tag color={REVIEW_STATUS[o.contentReviewStatus!]?.color}>{t("内容")}{REVIEW_STATUS[o.contentReviewStatus!]?.label}</Tag>
             </Typography.Text>
+            <OfferShortcuts offerId={o.offerId!} />
             {o.banReason && <Alert type="error" message={t("封禁原因：{{banReason}}", { banReason: o.banReason })} />}
             <Blockers offer={o} />
             <Capabilities offer={o} onSaved={onSaved} />

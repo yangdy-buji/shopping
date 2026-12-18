@@ -12,10 +12,10 @@ export function StockTab() {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
-  const [keyword, setKeyword] = useState<string>();
-  const [warehouseId, setWarehouseId] = useState<string>();
-  // 工作台“库存预警”卡片带 ?lowStock=1 进来时直接只看低库存（后台验收 2026-12-18）
+  // 工作台“库存预警”卡片带 ?lowStock=1、商品编辑抽屉带 ?keyword=offerId 进来（后台验收 2026-12-18 D4）
   const [params] = useSearchParams();
+  const [keyword, setKeyword] = useState<string | undefined>(params.get("keyword") ?? undefined);
+  const [warehouseId, setWarehouseId] = useState<string>();
   const [lowStockOnly, setLowStockOnly] = useState(params.get("lowStock") === "1");
   const [editing, setEditing] = useState<StockItem>();
   const warehouses = useQuery({ queryKey: ["inv-warehouses"], queryFn: adminApi.warehouses });
@@ -41,6 +41,7 @@ export function StockTab() {
             aria-label={t("按 offerId / productId 搜索")}
             placeholder={t("商品 ID 或产品 ID")}
             allowClear
+            defaultValue={params.get("keyword") ?? undefined}
             style={{ width: 260 }}
             onSearch={(v) => { setPage(1); setKeyword(v || undefined); }}
           />

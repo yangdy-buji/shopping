@@ -241,3 +241,7 @@
   - 取原文与建 SSE 先走 `openTranscript`：不是自己接待的写审计 `chat:transcript:view`（每个固定 10 分钟窗口一条，本进程短路），写不上不给看。按商机看走 `ChatOpportunityAdminController`（`/b2b/opportunities/{no}/chats`，商机权限，会话须属于这条商机）
   - 测试 app `ChatDeskHttpIntegrationTest`
 - 工作台待办 `B2B_LISTING_PRODUCT_RETIRED`（OPS 组，b2b:listing，跳转 /b2b/listings；计数来自 b2b `B2bTodoCounts`）。
+
+## 后台验收 2026-12-18 D3、D4（用户同意）
+- `POST /api/admin/v1/orders/search`（trade:order:read）：请求体带买家邮箱（不进 URL），经 user `BuyerAdminApi.search` 按 email_hash 精确解析成买家 id，查无此人或与 userId 冲突返回空页；`OrderPage.buyerUserId` 给前端导出 CSV 用。GET /orders 与 /orders.csv 加 `product`
+- 商品列表 `OfferItem` 末尾加 `unitPrice`（当前有效价，`PriceQueryApi.getEffectivePrices`）与 `available`（`StockQueryApi.batchGetStock` 合计），一页各一次批量查询

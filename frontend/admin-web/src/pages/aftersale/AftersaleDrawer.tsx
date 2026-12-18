@@ -99,7 +99,14 @@ export function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string;
             <Descriptions.Item label={t("退运费")}>{fmt(d.refundFreight)}</Descriptions.Item>
             <Descriptions.Item label={t("面单费（扣）")}>{fmt(d.returnLabelFee)}</Descriptions.Item>
             <Descriptions.Item label={t("赠品扣减")}>{fmt(d.giftDeduction)}</Descriptions.Item>
-            <Descriptions.Item label={t("卖家承担运费")}>{fmt(d.sellerBorneFreight)}</Descriptions.Item>
+            <Descriptions.Item label={t("卖家承担运费")}>
+              {fmt(d.sellerBorneFreight)}
+              {platformPaysReturnLabel(d) ? (
+                <Tag color="green" style={{ marginLeft: 8 }}>
+                  {t("平台承担退货运费（免费退货政策）")}
+                </Tag>
+              ) : null}
+            </Descriptions.Item>
             {d.caseNo && <Descriptions.Item label={t("客服工单")}>{d.caseNo}</Descriptions.Item>}
             {d.summary?.riskFlag && <Descriptions.Item label={t("风控标记")}>{label(RISK_FLAG, d.summary.riskFlag)}</Descriptions.Item>}
             {d.description && <Descriptions.Item label={t("说明")} span={2}>{d.description}</Descriptions.Item>}
@@ -427,4 +434,18 @@ export function BuyerRisk({ detail }: { detail: AfsDetail }) {
 export function timelineContent(content: string): string {
   const m = /^Approved under return policy (.+)$/.exec(content);
   return m ? t("按退货政策自动同意（{{rules}}）", { rules: m[1] }) : content;
+}
+
+/**
+ * 买家责任的退货却由平台出面单费：只有商品政策是免费退货时才会这样（售后 ReturnPolicyEngine.chargeLabel），
+ * 在“卖家承担运费”旁写明原因（后台验收 2026-12-18 D8）。
+ */
+export function platformPaysReturnLabel(d: {
+  responsibility?: string;
+  returnLabelFee?: { amount?: string } | null;
+  returnShipment?: { labelFee?: { amount?: string } | null } | null;
+}): boolean {
+  const labelFee = Number(d.returnShipment?.labelFee?.amount ?? 0);
+  const charged = Number(d.returnLabelFee?.amount ?? 0);
+  return d.responsibility === "BUYER" && labelFee > 0 && charged === 0;
 }

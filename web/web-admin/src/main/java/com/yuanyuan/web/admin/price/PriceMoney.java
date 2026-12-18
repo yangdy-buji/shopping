@@ -15,7 +15,7 @@ public record PriceMoney(String amount, String currency) {
 
     private static final Pattern AMOUNT = Pattern.compile("^-?\\d{1,16}(\\.\\d{1,2})?$");
 
-    static PriceMoney of(Money m) {
+    public static PriceMoney of(Money m) {
         return m == null ? null : new PriceMoney(m.toPlainString(), m.currency().getCurrencyCode());
     }
 

@@ -29,6 +29,34 @@ export function businessDayOf(at: Date | number, zone: string = DEFAULT_BUSINESS
   return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
 }
 
+/**
+ * 业务日 yyyy-MM-dd 在站点时区里 0 点对应的时刻（按日期筛选时转成接口要的 UTC 时刻；后台验收 2026-12-18 D3）。
+ * 夏令时切换日按当天 0 点的实际偏移算。
+ */
+export function businessDayStart(day: string, zone: string = DEFAULT_BUSINESS_ZONE): Date {
+  const [y, m, d] = day.split("-").map(Number);
+  const wall = Date.UTC(y, m - 1, d);
+  let at = wall;
+  for (let i = 0; i < 2; i++) at = wall - zoneOffsetMs(new Date(at), zone);
+  return new Date(at);
+}
+
+/** 某一时刻该时区相对 UTC 的偏移（毫秒，东正西负）。 */
+function zoneOffsetMs(at: Date, zone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(at);
+  const v = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return Date.UTC(v("year"), v("month") - 1, v("day"), v("hour"), v("minute"), v("second")) - Math.floor(at.getTime() / 1000) * 1000;
+}
+
 /** 站点币种：中国站人民币，美国站美元（写运费等金额的 currency）。 */
 export const siteCurrency = (china: boolean) => (china ? "CNY" : "USD");
 export const currencySymbol = (china: boolean) => (china ? "¥" : "$");

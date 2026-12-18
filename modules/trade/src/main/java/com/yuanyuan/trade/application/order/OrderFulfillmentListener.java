@@ -40,6 +40,9 @@ import org.springframework.stereotype.Component;
  *       PackageRecovered 解除 PACKAGE_LOST（RETURN_TO_SENDER 与 PACKAGE_LOST 另在对应售后退款 / 补发完成后解除）
  * </ul>
  * 不允许的迁移（如已关闭的子单收到 OrderShipped，禁止组合 2 / 3）记 illegal_transition 日志并告警，不覆盖、不重试。
+ *
+ * <p>承运商轨迹里的时间早于子单付款时间时（测试环境的模拟轨迹、承运商时钟错误），发货 / 签收时间改按收到事件的时间记，并记 WARN
+ * （后台验收 2026-12-18 D7）：付款前不可能发货或签收，时间线不能倒序。
  */
 @Component
 class OrderFulfillmentListener {
@@ -65,12 +68,39 @@ class OrderFulfillmentListener {
         this.clock = clock;
     }
 
+    /**
+     * 履约事件里的业务时间：为空取事件时间；早于付款时间（{@code paidAt} 非空）时也取事件时间（D7）。
+     *
+     * @param reported 事件带的承运商时间，可空
+     * @param received 事件发生（收到）的时间
+     */
+    static Instant notBeforePaid(Instant reported, Instant received, LocalDateTime paidAt) {
+        if (reported == null) {
+            return received;
+        }
+        if (paidAt != null && reported.isBefore(paidAt.toInstant(ZoneOffset.UTC))) {
+            return received;
+        }
+        return reported;
+    }
+
+    private Instant eventTime(String orderNo, TradeOrderRow known, Instant reported, Instant received, String kind) {
+        TradeOrderRow o = known != null ? known : reported == null ? null : orders.order(orderNo);
+        Instant at = notBeforePaid(reported, received, o == null ? null : o.paidAt);
+        if (reported != null && at != reported) {
+            log.warn(
+                    "{} time {} is before payment, using event receipt time {}: order={}", kind, reported, at, orderNo);
+        }
+        return at;
+    }
+
     @ApplicationModuleListener
     void on(PackageShipped e) {
         if (!guard.firstTime(e.eventId(), "trade.packageShipped")) {
             return;
         }
-        progress.markOutbound(e.orderNo(), utc(e.shippedAt() == null ? e.occurredAt() : e.shippedAt()), now());
+        progress.markOutbound(
+                e.orderNo(), utc(eventTime(e.orderNo(), null, e.shippedAt(), e.occurredAt(), "shipped")), now());
     }
 
     @ApplicationModuleListener
@@ -93,7 +123,7 @@ class OrderFulfillmentListener {
             }
             return;
         }
-        Instant shippedAt = e.shippedAt() == null ? e.occurredAt() : e.shippedAt();
+        Instant shippedAt = eventTime(o.orderNo, o, e.shippedAt(), e.occurredAt(), "shipped");
         Instant deadline = e.deliveryBy() == DeliveryBy.SELLER
                 ? null
                 : OrderCompletionService.shippedDeadline(
@@ -136,7 +166,7 @@ class OrderFulfillmentListener {
         if (!guard.firstTime(e.eventId(), "trade.orderDelivered")) {
             return;
         }
-        Instant at = e.deliveredAt() == null ? e.occurredAt() : e.deliveredAt();
+        Instant at = eventTime(e.orderNo(), null, e.deliveredAt(), e.occurredAt(), "delivered");
         if (progress.markDelivered(e.orderNo(), utc(at), utc(at.plus(completion.afterDelivered())), now()) == 0) {
             log.error("illegal_transition: OrderDelivered on missing or closed order: order={}", e.orderNo());
         }
@@ -147,7 +177,7 @@ class OrderFulfillmentListener {
         if (!guard.firstTime(e.eventId(), "trade.packageDelivered")) {
             return;
         }
-        Instant at = e.deliveredAt() == null ? e.occurredAt() : e.deliveredAt();
+        Instant at = eventTime(e.orderNo(), null, e.deliveredAt(), e.occurredAt(), "signed");
         progress.signItems(e.orderNo(), e.itemIds(), utc(at), now());
     }
 

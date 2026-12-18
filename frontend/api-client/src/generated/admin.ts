@@ -5636,7 +5636,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 订单查询（订单号、父单号、买家 id、状态、创建时间） */
+        /** 订单查询（订单号、父单号、买家 id、状态、创建时间、商品） */
         get: operations["search_1"];
         put?: never;
         post?: never;
@@ -5691,6 +5691,23 @@ export interface paths {
         put?: never;
         /** 代改地址试算（父单维度：是否可改、按子单费用差额、应退差额、新的预计送达与当前地址版本） */
         post: operations["previewAddressChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/orders/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 订单查询（请求体，可按买家邮箱精确查询） */
+        post: operations["searchByBody"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14784,6 +14801,7 @@ export interface components {
             reason?: string;
         };
         OfferItem: {
+            available?: number;
             banReason?: string;
             contentReviewNote?: string;
             /** @enum {string} */
@@ -14802,6 +14820,7 @@ export interface components {
             status?: "DRAFT" | "ON_SHELF" | "OFF_SHELF" | "BANNED";
             submissionId?: string;
             title?: string;
+            unitPrice?: components["schemas"]["PriceMoney"];
             /** Format: date-time */
             updatedAt?: string;
             /** Format: int32 */
@@ -14920,6 +14939,7 @@ export interface components {
             currency?: string;
         };
         OrderPage: {
+            buyerUserId?: string;
             items?: components["schemas"]["OrderRow"][];
             /** Format: int32 */
             page?: number;
@@ -14963,12 +14983,29 @@ export interface components {
             createdAt?: string;
             /** Format: int32 */
             itemCount?: number;
+            itemSummary?: string;
             orderNo?: string;
             /** Format: date-time */
             paidAt?: string;
             parentOrderNo?: string;
             payAmount?: components["schemas"]["OrderMoney"];
             status?: string;
+        };
+        OrderSearchRequest: {
+            buyerEmail?: string;
+            /** Format: date-time */
+            createdFrom?: string;
+            /** Format: date-time */
+            createdTo?: string;
+            orderNo?: string;
+            /** Format: int32 */
+            page?: number;
+            parentOrderNo?: string;
+            product?: string;
+            /** Format: int32 */
+            size?: number;
+            statuses?: string[];
+            userId?: string;
         };
         OwnPolicy: {
             /** Format: date-time */
@@ -28393,6 +28430,7 @@ export interface operations {
                 statuses?: string[];
                 createdFrom?: string;
                 createdTo?: string;
+                product?: string;
                 page?: number;
                 /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
@@ -28423,6 +28461,7 @@ export interface operations {
                 statuses?: string[];
                 createdFrom?: string;
                 createdTo?: string;
+                product?: string;
             };
             header?: never;
             path?: never;
@@ -28491,6 +28530,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AddressChangePreviewJson"];
+                };
+            };
+        };
+    };
+    searchByBody: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderPage"];
                 };
             };
         };

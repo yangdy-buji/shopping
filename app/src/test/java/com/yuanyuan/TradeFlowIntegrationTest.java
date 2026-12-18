@@ -1009,6 +1009,30 @@ class TradeFlowIntegrationTest {
                 .isGreaterThanOrEqualTo(1L);
         JsonNode logs = body(admin.get("/api/admin/v1/orders/" + orderNo + "/logs"));
         assertThat(logs.toString()).contains("CREATE").contains("PAY");
+
+        // 后台验收 D3：按买家邮箱（请求体、大小写不敏感）、商品（offerId / 标题）查询，列表带商品摘要与解析出的买家 id
+        JsonNode byEmail = body(admin.post(
+                "/api/admin/v1/orders/search",
+                "{\"buyerEmail\":\"Trade.Buyer@Example.test\",\"parentOrderNo\":\"" + paidParent + "\"}"));
+        assertThat(byEmail.get("total").asLong()).isEqualTo(1);
+        assertThat(byEmail.get("buyerUserId").asString()).isNotBlank();
+        assertThat(byEmail.get("items").get(0).get("itemSummary").asString()).isNotBlank();
+        assertThat(body(admin.post("/api/admin/v1/orders/search", "{\"buyerEmail\":\"nobody@example.test\"}"))
+                        .get("total")
+                        .asLong())
+                .isZero();
+        long paidOffer = jdbc.sql("SELECT offer_id FROM order_item WHERE order_no = ? AND item_type = 'GOODS' LIMIT 1")
+                .param(orderNo)
+                .query(Long.class)
+                .single();
+        assertThat(body(admin.get("/api/admin/v1/orders?parentOrderNo=" + paidParent + "&product=" + paidOffer))
+                        .get("total")
+                        .asLong())
+                .isEqualTo(1);
+        assertThat(body(admin.get("/api/admin/v1/orders?parentOrderNo=" + paidParent + "&product=no-such-title-zz"))
+                        .get("total")
+                        .asLong())
+                .isZero();
     }
 
     @Test
