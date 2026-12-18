@@ -1,0 +1,63 @@
+# 蓝绿发布（生产单机，不停服）
+
+依据：方案文档“蓝绿发布架构升级方案”（2026-12-18，handoff 第 23 条）。生产 `deploy/env/prod.env` 设 `DEPLOY_STRATEGY=bluegreen`；
+`DEPLOY_STRATEGY=recreate` 回到原地重建（发版期间买家站中断约 3 分钟）。dev / staging 不受影响。
+
+## 1. 结构
+
+| 位置 | 内容 | 份数 |
+| --- | --- | --- |
+| 主项目 `shop-prod` | MySQL、Redis、OpenSearch、MinIO、migrate、worker、网关、lgtm / alloy | 1 |
+| 颜色项目 `shop-prod-blue` / `shop-prod-green`（`deploy/compose.color.yaml`） | web、buyer-web、admin-web | 平时 1 个颜色在线；发版时两个颜色同时在 |
+
+- 颜色项目加入主项目网络（外部网络 `shop-prod_default`），别名 `web-{颜色}`、`buyer-web-{颜色}`、`admin-web-{颜色}`；服务名仍是 web 等，
+  alloy 的 `job="web"` 与告警规则不变。
+- 网关常驻，上游名的后缀来自挂载目录 `GATEWAY_COLOR_DIR`（缺省 `~/.config/yuanyuan/shop-prod.gateway-color/color.conf`）里的两个 map：
+  `$shop_sfx`（当前颜色）与 `$shop_prev_sfx`（上一个颜色）。切流 = 部署脚本原子替换 color.conf + `nginx -s reload`，不重建网关、
+  已有连接由旧 worker 进程处理完。dev / staging 挂仓库里的 `deploy/docker/nginx/color-none`（后缀为空）。
+- 预览：color.conf 里临时加一条“请求头 `X-Shop-Preview` 等于本次随机令牌 → 待命颜色”，部署脚本带这个头对待命颜色跑就绪探针与只读冒烟；
+  令牌每次发版随机生成，切流时删掉。
+- 排空：切流后上一个颜色保留 `BLUE_GREEN_DRAIN_SECONDS`（缺省 900 秒）。这期间买家站 `/_next/static/`、后台 `/assets/` 在当前颜色 404
+  时回落到上一个颜色（已打开旧页面的浏览器还在要旧构建的文件）；之后后台任务 `--finish-drain` 停掉上一个颜色（容器保留、不删除）。
+- 状态文件 `~/.config/yuanyuan/shop-prod.color`：`<当前颜色> <切换时间>`；排空日志 `~/.config/yuanyuan/shop-prod.drain.log`。
+- 内存：t4g.xlarge 16 GB。两个颜色同时在时多一套 web（2 GB 上限）+ buyer-web（1 GB）+ admin-web（128 MB）。
+
+## 2. 发版（`scripts/deploy-prod.sh --sha <sha>`，命令不变）
+
+1. 预检、迁移前向兼容检查、拉镜像、依赖、**迁移**（旧颜色继续服务；迁移失败即停止，线上不变）、可观测性。
+2. 待命颜色 `up --force-recreate --wait`（web 健康检查通过、两个前端起来）；失败 → 停掉待命颜色，线上不变。
+3. 网关首次启用蓝绿或前端端口变化时重建一次（几秒），否则只 reload；写预览令牌，经网关对待命颜色跑 `/healthz` 与只读冒烟；失败 → 不切流。
+4. 切流（color.conf + reload），写状态文件，本机冒烟；失败 → 自动切回上一个颜色。
+5. 替换 worker（后台任务暂停 2–3 分钟，买家无感）；第一次从原地重建切过来时删除主项目里的旧 web / buyer-web / admin-web。
+6. 安排排空，记录版本、清理旧镜像。
+
+## 3. 回滚
+
+- **排空期内**（缺省切流后 15 分钟）：`scripts/deploy-prod.sh --rollback <N−1>`。上一个颜色还在跑同一版本，脚本直接复用：预览冒烟后切回，几秒完成。
+- **排空期后**：同一命令。脚本在待命颜色起 N−1（约 2–3 分钟），预览冒烟后切流，全程不停服。
+- 都不回滚数据库：依赖第 4 节的兼容规则。worker 同样换回 N−1。
+
+## 4. 新旧版本同时在线的兼容规则（在 release.md 第 2 节之上）
+
+1. 迁移在旧版本服务时执行：大表 DDL 用在线方式（`ALGORITHM=INSTANT` 或 `INPLACE, LOCK=NONE`）；大批量回填放 worker 任务分批，不放 Flyway。
+2. 新枚举值、新状态分两次发版：先发“读得懂”，再发“会写”；或用功能开关控制写入，切流稳定后再开。
+3. 事件也算 schema：`event_publication` 存事件类名与监听器名，改名或删字段按删列处理（先加新、下次发版再删旧）。
+4. Redis 里的值只加不删：会话里的 `SessionPrincipal`（Java 序列化，`serialVersionUID = 1`）只能加字段；幂等键、缓存同理。
+5. 搜索索引 mapping 变更沿用 `item_v*` 双写 + 别名切换，不用改。
+
+## 5. 故障处理
+
+| 现象 | 处理 |
+| --- | --- |
+| 部署脚本报“待命颜色启动失败” | 线上不受影响。`docker compose -p shop-prod-<颜色> logs --tail=200 web buyer-web` 看原因，修好后重新发版 |
+| “预览冒烟失败” | 同上；待命颜色已停 |
+| “切流后冒烟失败：切回” | 已自动切回；看新版本日志。若上一个颜色已不在（首次部署），按 release.md 第 5 节处理 |
+| 想立刻停掉排空中的旧颜色 | `scripts/deploy-prod.sh --finish-drain <旧颜色> <状态文件里的切换时间>` |
+| 网关 502 且颜色文件可疑 | `cat ~/.config/yuanyuan/shop-prod.gateway-color/color.conf`，`docker compose -p shop-prod ps`、`docker ps --filter name=shop-prod-` 核对颜色；必要时把当前颜色写对后 `docker compose exec gateway nginx -s reload` |
+| 想退回原地重建 | `DEPLOY_STRATEGY=recreate`：注意主项目会重新起 web 等，网关要按 color-none 重建（`up -d --force-recreate gateway`，GATEWAY_COLOR_DIR 不设），再 `docker compose -p shop-prod-blue down`、`-p shop-prod-green down` |
+
+验证机实测记录见第 6 节（待补）。
+
+## 6. 验证机实测
+
+（待补）

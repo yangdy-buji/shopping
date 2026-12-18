@@ -21,9 +21,11 @@ server {
     server_name ${SHOP_HOST_WWW};
     client_max_body_size 10m;
     proxy_read_timeout 30s;
-    set $web       web:8080;
-    set $web_mgmt  web:8081;
-    set $buyer_web buyer-web:${BUYER_WEB_PORT};
+    set $web       web$shop_sfx:8080;
+    set $web_mgmt  web$shop_sfx:8081;
+    set $buyer_web buyer-web$shop_sfx:${BUYER_WEB_PORT};
+    # 蓝绿切流后的排空期：新版本没有的旧构建静态文件（已打开旧页面的浏览器还在要）回落到上一个颜色（gateway.conf.template 的 $shop_prev_sfx）
+    set $buyer_web_prev buyer-web$shop_prev_sfx:${BUYER_WEB_PORT};
     add_header Strict-Transport-Security $shop_hsts always;
     add_header X-Content-Type-Options $shop_nosniff always;
     add_header Referrer-Policy $shop_referrer_policy always;
@@ -45,6 +47,8 @@ ${GW_BUSY_LOCATIONS}
     location /v3/        { return 404; }
     location = /.well-known/agent-skills.json { return 404; }
     location = /llms.txt { return 404; }
+    location /_next/static/ { proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; proxy_intercept_errors on; error_page 404 = @buyer_prev_static; }
+    location @buyer_prev_static { proxy_pass http://$buyer_web_prev; include /etc/nginx/conf.d/proxy.inc; }
     location /           { proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
 }
 
@@ -54,8 +58,9 @@ server {
     server_name ${SHOP_HOST_ADMIN};
     client_max_body_size 10m;
     proxy_read_timeout 30s;
-    set $web       web:8080;
-    set $admin_web admin-web:${ADMIN_WEB_PORT};
+    set $web       web$shop_sfx:8080;
+    set $admin_web admin-web$shop_sfx:${ADMIN_WEB_PORT};
+    set $admin_web_prev admin-web$shop_prev_sfx:${ADMIN_WEB_PORT};
     add_header Strict-Transport-Security $shop_hsts always;
     add_header X-Content-Type-Options $shop_nosniff always;
     add_header X-Frame-Options $shop_frame_options always;
@@ -68,6 +73,8 @@ server {
     location /open/      { return 404; }
     location /skills/    { return 404; }
     location /v3/        { return 404; }
+    location /assets/    { proxy_pass http://$admin_web; include /etc/nginx/conf.d/proxy.inc; proxy_intercept_errors on; error_page 404 = @admin_prev_static; }
+    location @admin_prev_static { proxy_pass http://$admin_web_prev; include /etc/nginx/conf.d/proxy.inc; }
     location /           { proxy_pass http://$admin_web; include /etc/nginx/conf.d/proxy.inc; }
 }
 
@@ -78,7 +85,7 @@ server {
     include /etc/nginx/conf.d/path-guard.inc;
     client_max_body_size 10m;
     proxy_read_timeout 30s;
-    set $web web:8080;
+    set $web web$shop_sfx:8080;
     add_header Strict-Transport-Security $shop_hsts always;
     add_header X-Content-Type-Options $shop_nosniff always;
 
@@ -101,8 +108,8 @@ server {
     include /etc/nginx/conf.d/path-guard.inc;
     client_max_body_size 12m;
     proxy_read_timeout 30s;
-    set $web      web:8080;
-    set $web_mgmt web:8081;
+    set $web      web$shop_sfx:8080;
+    set $web_mgmt web$shop_sfx:8081;
     add_header Strict-Transport-Security $shop_hsts always;
     add_header X-Content-Type-Options $shop_nosniff always;
 
@@ -119,7 +126,7 @@ server {
     include /etc/nginx/conf.d/path-guard.inc;
     client_max_body_size 10m;
     proxy_read_timeout 30s;
-    set $web web:8080;
+    set $web web$shop_sfx:8080;
     add_header Strict-Transport-Security $shop_hsts always;
     add_header X-Content-Type-Options $shop_nosniff always;
 
@@ -136,8 +143,8 @@ server {
     server_name ${SHOP_HOST_GO};
     client_max_body_size 1k;
     proxy_read_timeout 30s;
-    set $web       web:8080;
-    set $buyer_web buyer-web:${BUYER_WEB_PORT};
+    set $web       web$shop_sfx:8080;
+    set $buyer_web buyer-web$shop_sfx:${BUYER_WEB_PORT};
     add_header Strict-Transport-Security $shop_hsts always;
     add_header X-Content-Type-Options $shop_nosniff always;
     add_header Referrer-Policy $shop_referrer_policy always;

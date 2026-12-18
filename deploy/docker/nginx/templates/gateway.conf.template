@@ -11,6 +11,10 @@
 # 推导，scripts/lib/deploy-common.sh frontend_port；主机名 SHOP_HOST_* 由 derive_domains 推导），nginx 自身的 $变量不受影响。
 
 resolver 127.0.0.11 valid=10s ipv6=off;
+# 蓝绿发布（docs/runbook/blue-green.md）：应用容器名后缀 $shop_sfx（当前颜色，如 -blue）与 $shop_prev_sfx（排空期的上一个颜色，静态资源 404 回落用）
+# 来自挂载目录里的 color.conf（GATEWAY_COLOR_DIR，部署脚本写入后 nginx -s reload，不重建网关）。dev / staging 挂仓库里的 color-none：两者都为空，
+# 上游仍是 web / buyer-web / admin-web。部署切流前的“预览”请求带 X-Shop-Preview: <本次随机令牌>，只有令牌对上才转到待命颜色
+include /etc/nginx/shop-color/color.conf;
 # 来源 IP（迭代 4 #120 与 #158 合并）：只信任上游代理的 X-Forwarded-For。GATEWAY_REALIP_FROM 可写多个网段（逗号或空格分隔），
 # 渲染脚本逐个生成 set_real_ip_from：生产为宿主机代理经 Docker 端口映射到达时的网桥网段，网关直接作为 Cloudflare 源站时再加
 # Cloudflare 的网段（deploy/env/prod.env、docs/runbook/domains.md）；dev / staging 无上游代理，默认 127.0.0.1 即不采信任何客户端头。
