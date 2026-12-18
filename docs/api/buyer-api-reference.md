@@ -1463,7 +1463,7 @@ string
 | --- | --- | --- |
 | GET | `/cart` | 购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车 |
 | POST | `/cart/actions` | 购物车操作列表（勾选、改数量、换规格、删除、清理失效、留言等，同批原子；版本不一致按最新数据执行） |
-| GET | `/cart/count` | 购物车角标（行数） |
+| GET | `/cart/count` | 购物车角标（件数：各行数量合计） |
 | POST | `/cart/items` | 加入购物车（同 offer 合并数量；超可售量或限购按上限加入并提示；Idempotency-Key 防重试重复加量） |
 | GET | `/cart/lines/{lineKey}/spec-options` | 换规格候选：同款其他规格的价格、库存与可选状态 |
 | GET | `/purchase-limits` | 限购展示：每人限购与还可买数量（详情页与购物车） |
@@ -1591,7 +1591,7 @@ string
 
 ### GET /cart/count
 
-购物车角标（行数）
+购物车角标（件数：各行数量合计）
 
 响应：
 

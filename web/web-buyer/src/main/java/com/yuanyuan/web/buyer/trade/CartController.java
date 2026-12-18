@@ -88,7 +88,7 @@ class CartController {
         return pages.assemble(r, ctx(owner));
     }
 
-    @Operation(summary = "购物车角标（行数）")
+    @Operation(summary = "购物车角标（件数：各行数量合计）")
     @GetMapping("/cart/count")
     CountResponse count(HttpServletRequest http, HttpServletResponse res) {
         return new CountResponse(web.owner(http, res, false).map(carts::count).orElse(0));

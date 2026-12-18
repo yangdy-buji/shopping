@@ -37,7 +37,7 @@ public interface CartApi {
      */
     Map<Long, Boolean> sellableProducts(List<Long> productIds);
 
-    /** 顶部购物车角标（行数）。 */
+    /** 顶部购物车角标：件数（各行数量合计，含失效行），不是行数。 */
     int count(CartOwner owner);
 
     /** 登录后合并游客购物车，规则同 add；超限行记入 adjustments；合并后删除游客购物车。 */
@@ -289,7 +289,7 @@ public interface CartApi {
 
     record GiftOptionView(long offerId, String title, String image, Money regularPrice, boolean inStock) {}
 
-    /** 只算已勾选行，不含运费与税。 */
+    /** 只算已勾选行，不含运费与税；selectedCount 为已勾选件数（数量合计）。 */
     record CartSummary(
             int selectedCount,
             Money itemAmount,
