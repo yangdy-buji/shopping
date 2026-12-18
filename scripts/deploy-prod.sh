@@ -376,7 +376,7 @@ if [ "${#MISSING[@]}" -gt 0 ]; then
 fi
 
 # 线上配置备份：有变化就拍本机快照，加密上传异地。正式部署上传失败即拒绝（首次部署刚生成的 SHOP_DATA_KEY 必须先有异地副本）
-if [ "$MODE" != "check" ]; then
+if [ "$MODE" != "check" ] && [ "$MODE" != "finish-drain" ]; then
   echo "==> 线上配置备份（scripts/ops/config-backup.sh）"
   if ! scripts/ops/config-backup.sh push --env-file "$ENV_FILE"; then
     if [ "$MODE" = "deploy" ] && [ "$REHEARSAL" = "0" ]; then
@@ -571,6 +571,13 @@ if [ "$STRATEGY" = "bluegreen" ]; then
   export GATEWAY_COLOR_DIR
 fi
 
+# 发版 / 回滚与排空任务互斥（同一把 flock）：排空任务等发版结束后再按状态文件判断，不会停掉正在启动或刚复用的颜色
+BG_LOCK=$SECRETS_DIR/${PROJECT}.bluegreen.lock
+bg_lock() {
+  exec 9>"$BG_LOCK"
+  flock 9
+}
+
 bg_current() { # 当前在线颜色（blue | green；没有记录时为空）
   local c=""
   [ -f "$COLOR_STATE" ] && read -r c _ < "$COLOR_STATE"
@@ -647,15 +654,19 @@ bg_schedule_drain() {
   [ -n "$old" ] || return 0
   [ "$PROFILE" = "" ] || args+=(--profile "$PROFILE")
   nohup setsid bash -c 'sleep "$1"; shift; exec "$@"' _ "$DRAIN_SECONDS" scripts/deploy-prod.sh "${args[@]}" --finish-drain "$old" "$switch" \
-    >>"$log" 2>&1 < /dev/null &
+    >>"$log" 2>&1 < /dev/null 9>&- &
   echo "上一个颜色 ${old} 保留 ${DRAIN_SECONDS} 秒（期间回滚只需切回：scripts/deploy-prod.sh --rollback <N−1>），之后自动停掉；日志 ${log}"
 }
 
 # 蓝绿发布当前已设置的镜像（images_for）：deploy 与 rollback 共用。成功返回 0；失败时线上颜色不变（或已自动切回）
 bg_release() {
   local cur next token switch
+  bg_lock
   cur=$(bg_current)
   if [ -n "$cur" ]; then next=$(bg_other "$cur"); else next=blue; fi
+  # 让之前安排的排空任务失效：它只在“当前颜色 + 切换时间”与安排时一致才停颜色，这里先把切换时间换掉
+  # （否则上一次的排空到期时会把这次正在启动或复用的待命颜色停掉）
+  [ -z "$cur" ] || echo "$cur $(date -u +%s)-release" > "$COLOR_STATE"
   export_gateway_ports
   [ -f "$GATEWAY_COLOR_DIR/color.conf" ] || bg_write_color "$cur" "$cur"
 
@@ -713,6 +724,7 @@ bg_release() {
 
 if [ "$MODE" = "finish-drain" ]; then
   case "$DRAIN_COLOR" in blue|green) ;; *) echo "--finish-drain 颜色须为 blue 或 green" >&2; exit 2 ;; esac
+  bg_lock
   read -r now_color now_switch < "$COLOR_STATE" 2>/dev/null || true
   if [ "${now_color:-}" = "$DRAIN_COLOR" ] || [ "${now_switch:-}" != "$DRAIN_SWITCH" ]; then
     echo "$(date -u +%FT%TZ) 排空结束：当前颜色 ${now_color:-无}（切换 ${now_switch:-无}）与安排时不同，${DRAIN_COLOR} 保持原样"
@@ -804,6 +816,11 @@ if [ "$RELEASE_OK" = 1 ]; then
   fi
   echo "观察 30 分钟（Grafana shop / 交易健康），见 docs/runbook/release.md 第 4 节"
   exit 0
+fi
+if [ "$STRATEGY" = "bluegreen" ]; then
+  echo "蓝绿发布失败：${TAG}。线上仍是 $(bg_current)（未切流，或切流后冒烟失败已自动切回）；原因见上方输出，" >&2
+  echo "  待命颜色日志：docker compose -p ${PROJECT}-<颜色> logs --tail=200 web buyer-web admin-web；docs/runbook/blue-green.md“故障处理”" >&2
+  exit 1
 fi
 echo "部署后冒烟失败：${TAG}" >&2
 rollback_hint "$TAG"

@@ -56,8 +56,27 @@
 | 网关 502 且颜色文件可疑 | `cat ~/.config/yuanyuan/shop-prod.gateway-color/color.conf`，`docker compose -p shop-prod ps`、`docker ps --filter name=shop-prod-` 核对颜色；必要时把当前颜色写对后 `docker compose exec gateway nginx -s reload` |
 | 想退回原地重建 | `DEPLOY_STRATEGY=recreate`：注意主项目会重新起 web 等，网关要按 color-none 重建（`up -d --force-recreate gateway`，GATEWAY_COLOR_DIR 不设），再 `docker compose -p shop-prod-blue down`、`-p shop-prod-green down` |
 
-验证机实测记录见第 6 节（待补）。
+## 6. 已知限制
 
-## 6. 验证机实测
+- **从原地重建第一次切到蓝绿**：颜色项目的 web 也带服务名别名 `web`，旧网关（上游写 `web`）会把一部分请求转给还没就绪的新颜色；
+  随后网关重建一次（约 1 秒）。验证机实测这一次有 23 个非 200（7 个 `/healthz` 503 + 约 0.6 秒连接失败）。只发生一次；
+  新主机直接用蓝绿首次部署没有这个问题。网关与颜色内部调用一律用带颜色的名字，不要再新增直接用 `web` 的地方。
+- 发版与排空互斥：发版一开始就让之前安排的排空失效（改写状态文件的切换时间），并与 `--finish-drain` 共用一把 flock
+  （`~/.config/yuanyuan/shop-prod.bluegreen.lock`），排空到期时不会停掉正在启动或刚复用的颜色。
+- 买家站页面缓存（ISR）只通知同颜色的 buyer-web；另一颜色在排空期内最多 60 秒旧内容。
 
-（待补）
+## 7. 验证机实测（2026-12-18，t4g.xlarge，shop-verify-bg）
+
+探测：主机上每 0.2 秒按域名经本机网关请求 www `/`、`/healthz`、`/api/buyer/v1/catalog/home` 与 admin `/`。
+
+| 步骤 | 耗时 | 请求数 | 非 200 | 内存峰值（共 15.4 GB，swap 0） |
+| --- | --- | --- | --- | --- |
+| 首次从原地重建切到蓝绿 | 182 秒 | 4160 | 23（见第 6 节） | 8.7 GB |
+| 同一提交再发版（blue → green） | 188 秒 | 4264 | 0 | 8.8 GB |
+| 排空期内回滚（复用 blue） | 11 秒 | 716 | 0 | 8.5 GB |
+| 排空结束、停掉 green | – | 3376 | 0 | 8.8 GB |
+| 排空后回滚到上一版本（起待命颜色） | 84 秒 | 2168 | 0 | 8.9 GB |
+| 再发回新版本（复用） | 121 秒 | 2924 | 0 | 10.1 GB |
+
+排空期内只有上一颜色才有的静态文件经回落取到（200），不存在的文件仍 404。发现并已修：上一次排空到期正赶上发版时会停掉正在启动的
+待命颜色（发版失败、线上不受影响）。未测：带数据库迁移的新旧并存、切流瞬间的下单与支付回调。
