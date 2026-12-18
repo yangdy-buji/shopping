@@ -70,6 +70,13 @@ describe("库存调整", () => {
     expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ warehouseId: "1", safetyStock: "5", lowStockThreshold: "20" });
   });
 
+  it("从工作台库存预警进入（?lowStock=1）直接只看低库存", async () => {
+    serve({ path: "/api/admin/v1/inventory/warehouses", body: warehouses }, { path: "/api/admin/v1/inventory/stocks", body: stocks });
+    renderPage(<StockTab />, "/inventory?lowStock=1");
+    await waitFor(() => expect(calls.some((c) => c.path.includes("lowStockOnly=true"))).toBe(true));
+    expect((screen.getByRole("checkbox", { name: "只看低库存" }) as HTMLInputElement).checked).toBe(true);
+  });
+
   it("安全库存保存失败时提示错误", async () => {
     serve(
       { method: "PUT", path: "/api/admin/v1/inventory/stocks/9001/safety-stock", status: 404, body: { code: "INV_STOCK_NOT_FOUND", message: "This item has no stock record in the warehouse." } },

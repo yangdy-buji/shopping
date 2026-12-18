@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Card, Checkbox, Input, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
 import { Button, Form } from "../../ui/async";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { adminApi, type StockItem } from "../../api";
 import { t } from "../../i18n";
 
@@ -13,7 +14,9 @@ export function StockTab() {
   const [page, setPage] = useState(1);
   const [keyword, setKeyword] = useState<string>();
   const [warehouseId, setWarehouseId] = useState<string>();
-  const [lowStockOnly, setLowStockOnly] = useState(false);
+  // 工作台“库存预警”卡片带 ?lowStock=1 进来时直接只看低库存（后台验收 2026-12-18）
+  const [params] = useSearchParams();
+  const [lowStockOnly, setLowStockOnly] = useState(params.get("lowStock") === "1");
   const [editing, setEditing] = useState<StockItem>();
   const warehouses = useQuery({ queryKey: ["inv-warehouses"], queryFn: adminApi.warehouses });
   const stocks = useQuery({

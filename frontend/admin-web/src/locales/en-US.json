@@ -964,5 +964,8 @@
   "预计送达：{{date}}": "Arrives: {{date}}",
   "平台出资须设预算": "A budget is required when the platform funds it",
   "下单": "Ordered",
-  "交接仓": "Handover warehouse"
+  "交接仓": "Handover warehouse",
+  "全部仓": "All warehouses",
+  "没有待交接的包裹": "No packages to hand over",
+  "按退货政策自动同意（{{rules}}）": "Approved under return policy ({{rules}})"
 }

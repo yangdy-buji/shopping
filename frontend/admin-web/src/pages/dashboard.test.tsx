@@ -17,7 +17,7 @@ describe("工作台（变更 iteration-4 #386、#387）", () => {
       body: {
         todos: [
           { type: "LABEL_FAILED", group: "WAREHOUSE", title: "打单异常", count: 3, link: "/fulfillment/shipping" },
-          { type: "STOCK_LOW", group: "OPS", title: "库存预警", count: null, link: "/inventory" },
+          { type: "STOCK_LOW", group: "OPS", title: "库存预警", count: null, link: "/inventory?lowStock=1" },
           { type: "CASE_UNASSIGNED", group: "CS", title: "待分配工单", count: 0, link: "/cs/cases" },
         ],
         metrics: {

@@ -291,6 +291,9 @@ describe("售后处理（异常队列）", () => {
       reasonCode: "OTHER",
       force: true,
     });
+    // 创建后切到“全部”并打开新单详情（后台验收 2026-12-18）
+    await waitFor(() => expect(screen.getByRole("tab", { name: "全部" }).getAttribute("aria-selected")).toBe("true"));
+    await waitFor(() => expect(calls.some((c) => c.method === "GET" && c.path.endsWith("/aftersales/AS7"))).toBe(true));
 
     fireEvent.click(await screen.findByRole("button", { name: "缺货退款" }));
     dialog = await lastDialog();
@@ -400,5 +403,13 @@ describe("售后处理（异常队列）", () => {
     fireEvent.click(screen.getByText("已驳回"));
     expect(await screen.findByText("FR4")).toBeTruthy();
     expect(screen.getByText("复核人 6")).toBeTruthy();
+  });
+});
+
+describe("售后时间线说明", () => {
+  it("系统自动同意的英文说明按中文显示，规则码保留", async () => {
+    const { timelineContent } = await import("./AftersaleDrawer");
+    expect(timelineContent("Approved under return policy IN_WINDOW,POLICY_IN")).toBe("按退货政策自动同意（IN_WINDOW,POLICY_IN）");
+    expect(timelineContent("买家说明")).toBe("买家说明");
   });
 });

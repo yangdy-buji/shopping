@@ -194,10 +194,16 @@ describe("发货中心", () => {
     );
     renderPage(<ShippingCenterPage />);
     await screen.findByText("Widget x2");
-    // 交接仓缺省默认仓（不再写死 id 1），供应商虚拟仓不在选项里
-    await screen.findByText("OAK1");
+    // 交接仓缺省“全部仓”，逐仓生成（不再写死 id 1）；供应商虚拟仓不交接
+    await screen.findByText("全部仓");
+    await waitFor(() => expect((screen.getByRole("button", { name: "生成交接单" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "生成交接单" }));
-    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/handovers"))!.body).toEqual({ warehouseId: "2133727219455889411", carrierCode: "USPS" }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === "POST" && c.path.endsWith("/handovers")).map((c) => c.body)).toEqual([
+        { warehouseId: "2133727219455889410", carrierCode: "USPS" },
+        { warehouseId: "2133727219455889411", carrierCode: "USPS" },
+      ]),
+    );
     fireEvent.click(screen.getByRole("tab", { name: "改地址待复核" }));
     fireEvent.click(await screen.findByRole("button", { name: "复核通过" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/risk-release"))).toBe(true));
