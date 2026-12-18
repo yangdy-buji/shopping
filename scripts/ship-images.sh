@@ -5,6 +5,7 @@
 #   REGISTRY=<账号>.dkr.ecr.us-east-1.amazonaws.com scripts/ship-images.sh --sha <40 位 sha>   # 推 ECR（栈输出 Registry）
 #   scripts/ship-images.sh --sha <40 位 sha> <ssh 目标>     # SSH 直传，如 ubuntu@shop-prod（Tailscale 机器名）
 #   PROD_REHEARSAL=1 …                                       # 彩排镜像（*-rehearsal）
+#   PROD_ENV_FILE=deploy/env/cn-prod.env …                   # 中国站（买家站镜像名带 -zh-cn，scripts/lib/prod-images.sh）
 #
 # 主机上已有同一镜像（各层内容哈希 RootFS.Layers 相同）的跳过；传完在主机上逐层核对。不比镜像 id：主机开了 containerd 镜像存储时
 # 同一镜像的 id 是清单哈希，和构建机上的配置哈希不同。传输后打印实际传了多少（save：压缩后字节数；pussh：主机缺的层数）。之后在主机上：
@@ -25,7 +26,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 SHA=""
 TARGET=""
-usage() { sed -n '2,19p' "$0"; exit 2; }
+usage() { sed -n '2,20p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --sha) SHA=${2:-}; shift 2 ;;
@@ -50,10 +51,18 @@ git cat-file -e "${SHA}^{commit}" 2>/dev/null || { echo "本仓库没有提交 $
 
 TAG=$(git rev-parse --short=12 "$SHA")
 case "${PROD_REHEARSAL:-0}" in
-  1|true) IMAGES=("shop-app:$TAG" "shop-buyer-web-rehearsal:$TAG" "shop-admin-web-rehearsal:$TAG") ;;
-  0|false|"") IMAGES=("shop-app:$TAG" "shop-buyer-web-prod:$TAG" "shop-admin-web:$TAG") ;;
+  1|true) SHIP_REHEARSAL=1 ;;
+  0|false|"") SHIP_REHEARSAL=0 ;;
   *) echo "PROD_REHEARSAL 只能是 1 或 0" >&2; exit 2 ;;
 esac
+# 买家站镜像名带站点语言（中国站 PROD_ENV_FILE=deploy/env/cn-prod.env → -zh-cn）：只从环境文件读 SHOP_SITE_LOCALE 这一项
+if [ -z "${SHOP_SITE_LOCALE:-}" ] && [ -f "${PROD_ENV_FILE:-deploy/env/prod.env}" ]; then
+  SHOP_SITE_LOCALE=$(sed -n 's/^SHOP_SITE_LOCALE=//p' "${PROD_ENV_FILE:-deploy/env/prod.env}" | tail -n 1)
+fi
+# shellcheck source=lib/prod-images.sh
+. scripts/lib/prod-images.sh
+prod_image_names "$TAG" "$SHIP_REHEARSAL"
+IMAGES=("$SHOP_IMAGE" "$BUYER_WEB_IMAGE" "$ADMIN_WEB_IMAGE")
 for img in "${IMAGES[@]}"; do
   docker image inspect "$img" >/dev/null 2>&1 \
     || { echo "本机没有镜像 ${img}：先 scripts/build-prod-images.sh --sha ${SHA}" >&2; exit 3; }
