@@ -64,7 +64,7 @@ function toScope(v: FormValues): PromotionRequest["scope"] {
 }
 
 /** 按商品标题 / SKU 搜索后选择，值是产品 id（同一产品的各规格一起参加）。已选但不在搜索结果里的显示 id。 */
-function ProductScopeSelect({ value, onChange }: { value?: string[]; onChange?: (v: string[]) => void }) {
+export function ProductScopeSelect({ value, onChange }: { value?: string[]; onChange?: (v: string[]) => void }) {
   const [keyword, setKeyword] = useState<string>();
   const found = useQuery({
     queryKey: ["promo-scope-products", keyword],
