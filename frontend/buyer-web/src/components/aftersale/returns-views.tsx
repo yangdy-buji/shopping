@@ -226,7 +226,8 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
           )}
           {ship.inspectResult && (
             <p>{t("inspection", { inspectResult: codeText(ta, "inspectResult", ship.inspectResult, t("inspectedFallback")) })}
-              {ship.inspectRemark ? t("remarkSuffix", { remark: ship.inspectRemark }) : ""}
+              {/* 验收说明用于解释扣减；完好可二次销售时是仓库内部记录，不展示（买家自测 2026-12-18：买家看到 “QA 验收：完好，可二次销售”） */}
+              {ship.inspectRemark && ship.inspectResult !== "RESELLABLE" ? t("remarkSuffix", { remark: ship.inspectRemark }) : ""}
             </p>
           )}
         </section>

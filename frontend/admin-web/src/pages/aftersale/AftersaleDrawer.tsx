@@ -366,7 +366,7 @@ export function InspectPanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit
             {t("赠品已退回：")}{g.title}
           </Checkbox>
         ))}
-        <Input aria-label={t("验收说明")} placeholder={t("说明（调低金额须写明原因）")} value={remark} onChange={(e) => setRemark(e.target.value)} />
+        <Input aria-label={t("验收说明")} placeholder={t("说明（买家可见；调低金额须写明原因）")} value={remark} onChange={(e) => setRemark(e.target.value)} />
         <Button
           type="primary"
           onClick={() =>
