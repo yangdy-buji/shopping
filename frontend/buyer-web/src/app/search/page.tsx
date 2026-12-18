@@ -39,7 +39,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const hidden = { ...(category ? { category } : {}), ...(promotion ? { promotion } : {}) };
   return (
     <section aria-labelledby="search-title" className="space-y-6">
-      <h1 id="search-title" className="font-display text-[28px] font-extrabold tracking-[-0.8px] md:text-4xl">
+      <h1 id="search-title" className="break-words font-display text-[28px] font-extrabold tracking-[-0.8px] md:text-4xl">
         {criteria.q ? <>{t("resultsFor", { q: criteria.q })}</> : promotionLabel ? t("itemsInThisPromotion", { label: promotionLabel }) : t("search")}
       </h1>
       {criteria.q && promotionLabel && <p className="text-sm text-ink-muted">{t("itemsInThisPromotion", { label: promotionLabel })}</p>}

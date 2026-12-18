@@ -526,6 +526,7 @@
       "confirmAndSignIn": "Confirm and sign in",
       "signIn": "Sign in",
       "useADifferentEmail": "Use a different email",
+      "newCodeSent": "We sent a new code to {address}. Earlier codes no longer work.",
       "resendCode": "Resend code",
       "or": "or",
       "continueWithGoogle": "Continue with Google",
@@ -1340,6 +1341,7 @@
       "deliveryZIPCode": "Delivery ZIP code",
       "save": "Save",
       "setDeliveryZIP": "Set delivery ZIP",
+      "invalidZip": "Enter a 5-digit ZIP code.",
       "deliverTo": "Deliver to {zip}"
     },
     "mobileTabBar": {
@@ -1577,6 +1579,7 @@
       "noOrdersYet": "No orders yet",
       "showMoreOrders": "Show more orders",
       "showMoreFailed": "We couldn't load more orders. Please try again.",
+      "placedOn": "Placed {date}",
       "order": "Order {parentOrderNo}",
       "viewDetails": "View details",
       "payNow": "Pay now",
@@ -1606,6 +1609,7 @@
       "returnsRefunds": "Returns & refunds",
       "completeYourPayment": "Complete your payment",
       "order2": "Order {parent} · <moneyText></moneyText>",
+      "payAmount": "Pay {amount}",
       "pay": "Pay",
       "placeOrder": "Place order",
       "noPaymentNeeded": "No payment needed — your coupon covers this order.",

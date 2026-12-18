@@ -48,6 +48,10 @@ class ZeroPayOrderTextTest {
         o.promisedDeliveryTo = LocalDate.of(2026, 12, 30);
         assertThat(OrderViews.subText(o, parent("25.30"), false)).isEqualTo("Arrives by Dec 30, 2026");
         assertThat(OrderViews.subText(o, parent("25.30"), true)).isEqualTo("预计 2026-12-30 前送达");
+        // 有区间时与结算页一致给区间
+        o.promisedDeliveryFrom = LocalDate.of(2026, 12, 24);
+        assertThat(OrderViews.subText(o, parent("25.30"), false)).isEqualTo("Arrives Dec 24 – Dec 30, 2026");
+        assertThat(OrderViews.subText(o, parent("25.30"), true)).isEqualTo("预计 2026-12-24 至 2026-12-30 送达");
     }
 
     private static TradeOrderRow closed(String refundStatus) {

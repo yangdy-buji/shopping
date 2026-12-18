@@ -97,6 +97,29 @@ describe("LoginForm", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Please wait a moment");
   });
 
+  it("验证码错误后换邮箱不残留错误；重发成功有确认提示", async () => {
+    serve(
+      { path: "/api/buyer/v1/auth/providers", body: { providers: [] } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/send", body: { challengeId: "5", cooldownSeconds: 0 } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/verify", status: 400, body: { code: "AUTH_OTP_INVALID", message: "That code isn't right" } },
+    );
+    render(<LoginForm />);
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: "ann@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByLabelText(/Verification code/), { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("That code isn't right");
+    fireEvent.click(screen.getByRole("button", { name: "Resend code" }));
+    expect((await screen.findByText(/We sent a new code to ann@example.test/)).getAttribute("role")).toBe("status");
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Verification code/), { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Use a different email" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText(/Email/)).toBeTruthy();
+  });
+
   it("社交账号绑定：输入发到已有邮箱的验证码", async () => {
     search = new URLSearchParams("social=bind&challengeId=55&email=a***@example.test&next=/orders");
     serve(

@@ -55,7 +55,7 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
           <div>
             <dt className="text-ink-muted">{tr("shipTo")}</dt>
             <dd>
-              {formatReceiver(receipt.shipTo, false)}
+              {formatReceiver(receipt.shipTo)}
             </dd>
           </div>
         )}

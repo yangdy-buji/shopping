@@ -17,6 +17,13 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
   },
   // 子 sitemap 必须在根路径（sitemap 协议：只能收录所在路径之下的 URL），由路由 /sitemaps/[name] 回源
+  // 订单在 /orders；买家常按账户中心习惯直接输入 /account/orders（买家验收：此前是 404）
+  async redirects() {
+    return [
+      { source: "/account/orders", destination: "/orders", permanent: true },
+      { source: "/account/orders/:path*", destination: "/orders/:path*", permanent: true },
+    ];
+  },
   async rewrites() {
     return [{ source: "/sitemap-:name.xml", destination: "/sitemaps/:name" }];
   },

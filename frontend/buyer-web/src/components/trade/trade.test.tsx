@@ -540,7 +540,7 @@ describe("PaymentResultView", () => {
 describe("Orders", () => {
   const cards = {
     items: [
-      { orderNo: "S1", parentOrderNo: "P1", status: "WAIT_SHIP", statusText: "Ordered", lines: [{ itemId: "1", title: "Air Purifier", quantity: "1" }], payAmount: { amount: "10.00", currency: "USD" }, actions: [] },
+      { orderNo: "S1", parentOrderNo: "P1", status: "WAIT_SHIP", statusText: "Ordered", lines: [{ itemId: "1", title: "Air Purifier", quantity: "1" }], payAmount: { amount: "10.00", currency: "USD" }, actions: [], createdAt: "2026-12-18T15:00:00Z" },
       { orderNo: "S2", parentOrderNo: "P1", status: "WAIT_SHIP", statusText: "Ordered", lines: [{ itemId: "2", title: "HEPA Filter", quantity: "1" }], payAmount: { amount: "5.00", currency: "USD" }, actions: [] },
       { orderNo: "S3", parentOrderNo: "P3", status: "WAIT_PAY", statusText: "Payment pending", lines: [], payAmount: { amount: "5.00", currency: "USD" }, actions: [] },
     ],
@@ -554,6 +554,8 @@ describe("Orders", () => {
     render(<OrdersView />);
     expect(await screen.findByTestId("order-P1")).toBeTruthy();
     expect(screen.getByText("Air Purifier × 1")).toBeTruthy();
+    // 订单卡片显示下单日期（买家验收）
+    expect(screen.getByTestId("order-P1").textContent).toMatch(/Placed Dec 18, 2026 · Order P1/);
     expect(screen.getByRole("link", { name: "Pay now" }).getAttribute("href")).toBe("/pay?parent=P3");
     fireEvent.click(screen.getByRole("tab", { name: "Shipped" }));
     await waitFor(() => expect(calls.some((c) => c.path.includes("tab=SHIPPED"))).toBe(true));
@@ -988,7 +990,8 @@ describe("Orders", () => {
     );
     render(<RepayView parent="P1" />);
     expect((await screen.findByTestId("pay-deadline")).textContent).toContain("Pay by");
-    fireEvent.click(await screen.findByRole("button", { name: /^Pay(?:$| \$)/ }));
+    // 付款按钮带金额（买家验收）
+    fireEvent.click(await screen.findByRole("button", { name: "Pay $12.00" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1"));
     cleanup();
     serve({ path: "/api/buyer/v1/orders/parents/P2/payment-result", body: { status: "SUCCEEDED", orders: [] } });

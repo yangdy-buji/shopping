@@ -55,4 +55,13 @@ class ConfirmationTaxNoteTest {
         assertThat(taxNote(List.of(digest("S1", "0.00", "0.00", true), digest("S2", "0.00", "0.00", true))))
                 .isEmpty();
     }
+
+    @Test
+    void placedOnCarriesTimeAndZoneSoTheDayIsUnambiguous() {
+        // 2026-11-27T18:00Z = 洛杉矶 10:00 AM PST
+        assertThat(TradeMailListener.confirmationVariables(
+                                "P1", List.of(digest("S1", "6.90", "60.00", false)), null, "https://www.a.test")
+                        .get("paidAt"))
+                .isEqualTo("Nov 27, 2026, 10:00 AM PST");
+    }
 }

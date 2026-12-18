@@ -1,10 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePurchaseLimit } from "@/components/product/buy-box-estimates";
 import { SocialIdentities } from "@/components/account/social-identities";
 import { DeliveryZip } from "./delivery-zip";
+import { rememberDeliveryZip } from "@/lib/delivery-zip";
 import { hiddenOn, MobileTabBar } from "./mobile-tab-bar";
 
 let pathname = "/";
@@ -115,10 +116,15 @@ describe("顶栏配送邮编（变更 iteration-5 #334）", () => {
     fireEvent.change(input, { target: { value: "941" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(screen.queryByRole("button", { name: /Deliver to/ })).toBeNull();
+    // 不合格时提示，不再静默（买家验收）
+    expect(screen.getByRole("alert").textContent).toBe("Enter a 5-digit ZIP code.");
     fireEvent.change(input, { target: { value: "94107" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(screen.getByRole("button", { name: "Deliver to 94107" })).toBeTruthy();
     expect(window.localStorage.getItem("shop.deliveryZip")).toBe("94107");
+    // 结算页选定地址后同步到顶栏
+    act(() => rememberDeliveryZip("10001-1234"));
+    expect(screen.getByRole("button", { name: "Deliver to 10001" })).toBeTruthy();
   });
 });
 

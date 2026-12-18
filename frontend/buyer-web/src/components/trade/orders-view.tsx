@@ -13,7 +13,8 @@ import {
   type OrderPage,
 } from "@/lib/trade";
 import { MoneyText } from "./parts";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDate } from "@/lib/format";
 
 export { OrderDetailView } from "./order-detail-view";
 export { RepayView } from "./repay-view";
@@ -31,6 +32,7 @@ type OrderTab = (typeof TABS)[number];
 export function OrdersView() {
   const tt = useTranslations("lib.trade");
   const tr = useTranslations("trade.ordersView");
+  const locale = useLocale();
   const [tab, setTab] = useState<OrderTab>("ALL");
   const [page, setPage] = useState<OrderPage | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -109,7 +111,12 @@ export function OrdersView() {
               <li key={g.parentOrderNo} className="vs-card p-4" data-testid={`order-${g.parentOrderNo}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-semibold">{statusText(g.status, tt)}</p>
-                  <p className="text-sm text-ink-muted">{tr("order", { parentOrderNo: g.parentOrderNo })}</p>
+                  <p className="text-sm text-ink-muted">
+                    {g.cards[0]?.createdAt && (
+                      <>{tr("placedOn", { date: formatDate(g.cards[0].createdAt, locale, { year: "numeric", month: "short", day: "numeric" }) })} · </>
+                    )}
+                    {tr("order", { parentOrderNo: g.parentOrderNo })}
+                  </p>
                 </div>
                 {g.cards.map((c) => (
                   <div key={c.orderNo} className="mt-3 border-t border-line pt-3">

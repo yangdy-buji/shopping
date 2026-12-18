@@ -337,6 +337,9 @@ class SearchCmsIntegrationTest {
         assertThat(query("travel mug", null, null, null).total()).isEqualTo(2);
         // 型号精确命中
         assertThat(ids(query("MDL-90021", null, null, null))).containsExactly(90021L);
+        // 未输完的词按前缀召回（买家验收：cer → Ceramic）
+        assertThat(ids(query("cer", null, null, null))).containsExactly(90021L);
+        assertThat(ids(query("ceramic tum", null, null, null))).containsExactly(90021L);
 
         // 类目：前台父类目包含子类目映射的后台类目；类目分面按子类目计数
         assertThat(query(null, 101L, null, null).total()).isEqualTo(2);
@@ -354,7 +357,9 @@ class SearchCmsIntegrationTest {
                 .anyMatch(f -> f.key().equals("attr:501") && f.name().equals("Color"));
         assertThat(r.facets())
                 .anyMatch(f -> f.key().equals("brand")
-                        && f.buckets().getFirst().label().equals("Acme"));
+                        && f.buckets().getFirst().label().equals("Acme")
+                        // 分面按款计数（3 个产品文档、2 款），与结果数同口径
+                        && f.buckets().getFirst().count() == 2);
 
         // 红色无货 → 代表变体换成有货的蓝色
         catalog.stock.put(900110L, false);

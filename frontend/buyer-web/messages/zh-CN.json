@@ -526,6 +526,7 @@
       "confirmAndSignIn": "确认并登录",
       "signIn": "登录",
       "useADifferentEmail": "换个邮箱",
+      "newCodeSent": "新验证码已发送到 {address}，之前的验证码已失效。",
       "resendCode": "重新发送",
       "or": "或",
       "continueWithGoogle": "Google 登录",
@@ -1340,6 +1341,7 @@
       "deliveryZIPCode": "收货邮编",
       "save": "保存",
       "setDeliveryZIP": "设置收货邮编",
+      "invalidZip": "请输入 5 位邮编。",
       "deliverTo": "配送至 {zip}"
     },
     "mobileTabBar": {
@@ -1577,6 +1579,7 @@
       "noOrdersYet": "还没有订单",
       "showMoreOrders": "查看更多订单",
       "showMoreFailed": "没能加载更多订单，请重试。",
+      "placedOn": "下单于 {date}",
       "order": "订单 {parentOrderNo}",
       "viewDetails": "查看详情",
       "payNow": "立即付款",
@@ -1606,6 +1609,7 @@
       "returnsRefunds": "退货/退款",
       "completeYourPayment": "完成付款",
       "order2": "订单 {parent} · <moneyText></moneyText>",
+      "payAmount": "付款 {amount}",
       "pay": "付款",
       "placeOrder": "提交订单",
       "noPaymentNeeded": "无需付款，优惠券已抵扣全部金额。",

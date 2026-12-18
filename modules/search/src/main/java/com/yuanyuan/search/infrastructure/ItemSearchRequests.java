@@ -92,6 +92,14 @@ final class ItemSearchRequests {
         } else {
             mm.put("operator", "and");
         }
+        if (prefixable(keyword)) {
+            // 输入未完成的词（如 cer → Ceramic）：标题按原词分词，最后一个词按前缀、其余词全部命中
+            should.addObject()
+                    .putObject("match_bool_prefix")
+                    .putObject("title.plain")
+                    .put("query", keyword)
+                    .put("operator", "and");
+        }
         should.addObject()
                 .putObject("term")
                 .putObject("gtin")
@@ -103,6 +111,13 @@ final class ItemSearchRequests {
                 .put("value", keyword.toLowerCase(java.util.Locale.ROOT))
                 .put("boost", 10);
         inner.put("minimum_should_match", 1);
+    }
+
+    /** 前缀匹配只对最后一个词至少 3 个字母或数字时启用，避免一两个字母召回整个类目。 */
+    static boolean prefixable(String keyword) {
+        String[] words = keyword.strip().split("\\s+");
+        String last = words[words.length - 1];
+        return last.codePoints().filter(Character::isLetterOrDigit).count() >= 3;
     }
 
     /** 筛选条件（作用在产品文档上，再按款折叠）。 */
@@ -284,22 +299,28 @@ final class ItemSearchRequests {
                 .put("precision_threshold", 40000);
         ObjectNode brands = aggs.putObject("brands");
         brands.putObject("terms").put("field", "brand_id").put("size", FACET_BRANDS);
-        brands.putObject("aggs")
+        ObjectNode brandAggs = brands.putObject("aggs");
+        brandAggs
                 .putObject("label")
                 .putObject("terms")
                 .put("field", "brand_name.keyword")
                 .put("size", 1);
+        familyCount(brandAggs);
         if (categoryFacet != null && !categoryFacet.isEmpty()) {
-            ObjectNode t = aggs.putObject("categories").putObject("terms");
+            ObjectNode cat = aggs.putObject("categories");
+            ObjectNode t = cat.putObject("terms");
             t.put("field", "frontend_category_ids").put("size", categoryFacet.size());
             ArrayNode include = t.putArray("include");
             categoryFacet.keySet().forEach(id -> include.add(String.valueOf(id)));
+            familyCount(cat.putObject("aggs"));
         }
         if (tagFacet != null && !tagFacet.isEmpty()) {
-            ObjectNode t = aggs.putObject("ext_tags").putObject("terms");
+            ObjectNode tag = aggs.putObject("ext_tags");
+            ObjectNode t = tag.putObject("terms");
             t.put("field", "ext_tags").put("size", tagFacet.size());
             ArrayNode include = t.putArray("include");
             tagFacet.keySet().forEach(include::add);
+            familyCount(tag.putObject("aggs"));
         }
         ObjectNode attrs = aggs.putObject("attrs");
         attrs.putObject("nested").put("path", "attrs");
@@ -313,11 +334,26 @@ final class ItemSearchRequests {
                 .put("size", 1);
         ObjectNode values = byAttrAggs.putObject("values");
         values.putObject("terms").put("field", "attrs.value_id").put("size", FACET_VALUES);
-        values.putObject("aggs")
+        ObjectNode valueAggs = values.putObject("aggs");
+        valueAggs
                 .putObject("label")
                 .putObject("terms")
                 .put("field", "attrs.value")
                 .put("size", 1);
+        ObjectNode rev = valueAggs.putObject("doc");
+        rev.putObject("reverse_nested");
+        familyCount(rev.putObject("aggs"));
+    }
+
+    /**
+     * 分面计数按款（与结果数同一口径：结果按 family 折叠），不按产品文档数；
+     * 多规格商品每个规格一个文档，按文档数计会多于列表里的商品数。
+     */
+    private static void familyCount(ObjectNode aggs) {
+        aggs.putObject("families")
+                .putObject("cardinality")
+                .put("field", "family_id")
+                .put("precision_threshold", 40000);
     }
 
     private static void terms(ArrayNode filter, String field, Collection<Long> ids) {
