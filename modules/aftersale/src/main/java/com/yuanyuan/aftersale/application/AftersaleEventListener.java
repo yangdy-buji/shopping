@@ -49,6 +49,7 @@ import com.yuanyuan.events.payment.RefundFailed;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderCancelRequested;
 import com.yuanyuan.events.trade.OrderRecallRefundRequired;
+import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.payment.api.RefundBizType;
 import com.yuanyuan.trade.api.CancelRequestReason;
 import java.time.Instant;
@@ -522,6 +523,12 @@ class AftersaleEventListener {
             }));
             return "-".equals(no) ? null : no;
         } catch (BizException e) {
+            if (FulfillmentError.FUL_DELIVERY_NOT_READY.code().equals(e.code())) {
+                // 已付款、发货单还没生成（履约异步建单）：不能当作拦截失败。抛出让本次消费回滚（含去重登记），
+                // 事件发布登记由 worker 补投（EventPublicationMaintenanceJob，缺省 5 分钟后），那时发货单已在，正常拦截退款
+                log.warn("system aftersale {} deferred: deliveries not created yet, event will be resubmitted", key);
+                throw e;
+            }
             log.error("system aftersale {} not created: {} {}", key, e.code(), e.getMessage());
             return null;
         }

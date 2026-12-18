@@ -35,6 +35,11 @@ public enum FulfillmentError implements ErrorCode {
     FUL_DISPUTE_HOLD(ErrorCategory.CONFLICT, "This shipment is on hold due to a payment dispute."),
     /** 子单已关闭（已全额退款）。 */
     FUL_ORDER_CLOSED(ErrorCategory.CONFLICT, "This order has been closed."),
+    /**
+     * 子单已付款、发货单还没生成（OrderPaid 监听异步建履约单）：拦截不能判失败，稍后重试。系统发起的取消由事件补投重来
+     * （售后 AftersaleEventListener），买家手动申请提示稍后再试（2026-12-18 中国站蓝绿验证发现）。
+     */
+    FUL_DELIVERY_NOT_READY(ErrorCategory.CONFLICT, "Your order is still being prepared. Please try again in a few minutes."),
     /** 购买面单失败（地址无效、缺重量、无可用服务、余额不足、渠道异常）；details 带 LabelFailReason。 */
     FUL_LABEL_FAILED(ErrorCategory.BUSINESS_RULE, "We couldn't create a shipping label."),
     /** 退货面单生成失败（超重超尺寸等转人工）。 */
