@@ -14,11 +14,11 @@ final class LowStockAlert {
     private LowStockAlert() {}
 
     /**
-     * @param alias stock 表别名（无别名传空串）
+     * @param alias stock 表别名（没有别名时传表名 {@code stock}：相关子查询里不带限定的 offer_id 会解析成 stock_log 自己的列）
      * @param thresholdExpr 默认阈值的 SQL 表达式（占位符或子查询）
      */
     static String condition(String alias, String thresholdExpr) {
-        String a = alias.isEmpty() ? "" : alias + ".";
+        String a = alias + ".";
         return a + "available - " + a + "safety_stock <= COALESCE(" + a + "low_stock_threshold, " + thresholdExpr + ")"
                 + " AND " + a + "warehouse_id IN (SELECT id FROM warehouse WHERE status = 'ACTIVE')"
                 + " AND (" + a + "available + " + a + "locked + " + a + "committed + " + a + "defective > 0"

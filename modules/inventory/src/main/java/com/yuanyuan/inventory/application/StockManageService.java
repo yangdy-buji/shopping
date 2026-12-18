@@ -103,7 +103,7 @@ class StockManageService implements StockManageApi {
             w.and(x -> x.eq("offer_id", id).or().eq("product_id", id));
         }
         if (Boolean.TRUE.equals(q.lowStockOnly())) {
-            w.apply(LowStockAlert.condition("", "{0}"), defaultThreshold);
+            w.apply(LowStockAlert.condition("stock", "{0}"), defaultThreshold);
         }
         long total = stocks.selectCount(w);
         Map<Long, WarehouseRow> cache = warehouses.newCache();
