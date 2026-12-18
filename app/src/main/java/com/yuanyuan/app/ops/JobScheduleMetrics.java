@@ -34,7 +34,10 @@ class JobScheduleMetrics {
 
     private static final Logger log = LoggerFactory.getLogger(JobScheduleMetrics.class);
     static final String SCHEDULER_LOCK = "net.javacrumbs.shedlock.spring.annotation.SchedulerLock";
-    private static final int CRON_SAMPLES = 8;
+    /** 取样上限与跨度：至少看满 8 天（覆盖“只在白天跑”“工作日”的夜间与周末空档），高频表达式按次数封顶。 */
+    private static final int CRON_MAX_SAMPLES = 20_000;
+
+    private static final Duration CRON_SPAN = Duration.ofDays(8);
 
     private final ConfigurableListableBeanFactory beans;
     private final Environment env;
@@ -112,12 +115,17 @@ class JobScheduleMetrics {
         return Duration.parse(v);
     }
 
-    /** cron 相邻执行的最大间隔（取接下来若干次，覆盖“每小时第 N 分”“每天”“工作日”等不均匀的表达式）。 */
+    /** cron 相邻执行的最大间隔（取接下来 8 天内的各次，覆盖“每小时第 N 分”“每天”“工作日”“只在某些小时”等不均匀的表达式）。 */
     static Duration cronPeriod(String expression) {
         CronExpression cron = CronExpression.parse(expression);
         LocalDateTime t = cron.next(LocalDateTime.of(2026, 1, 1, 0, 0));
+        if (t == null) {
+            return null;
+        }
+        LocalDateTime until = t.plus(CRON_SPAN);
         Duration max = Duration.ZERO;
-        for (int i = 0; i < CRON_SAMPLES && t != null; i++) {
+        // 原来只取 8 次：0 30 4-23 * * * 只看到白天的 1 小时间隔，夜间 5 小时空档每晚被判超期（后台验收 2026-12-18）
+        for (int i = 0; i < CRON_MAX_SAMPLES && t != null && t.isBefore(until); i++) {
             LocalDateTime next = cron.next(t);
             if (next == null) {
                 break;

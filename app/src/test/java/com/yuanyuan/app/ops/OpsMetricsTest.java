@@ -88,6 +88,9 @@ class OpsMetricsTest {
         assertThat(JobScheduleMetrics.cronPeriod("0 40 */6 * * *")).isEqualTo(Duration.ofHours(6));
         assertThat(JobScheduleMetrics.cronPeriod("0 17 3 * * *")).isEqualTo(Duration.ofDays(1));
         assertThat(JobScheduleMetrics.cronPeriod("0 0 9 * * MON-FRI")).isEqualTo(Duration.ofDays(3));
+        // 只在 4–23 点跑：夜间 23:30 → 次日 04:30 是 5 小时（原来只取 8 次，得到 1 小时，每晚误报超期）
+        assertThat(JobScheduleMetrics.cronPeriod("0 30 4-23 * * *")).isEqualTo(Duration.ofHours(5));
+        assertThat(JobScheduleMetrics.cronPeriod("* * * * * *")).isEqualTo(Duration.ofSeconds(1));
     }
 
     @Test

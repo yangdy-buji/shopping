@@ -95,6 +95,16 @@ export const STATUS_LABELS: Record<string, string> = {
   CANCELLED: t("已取消"),
 };
 
+/** 服务代码的可读写法：USPS_GROUND_ADVANTAGE → USPS Ground Advantage（后台验收 2026-12-18：列里原样拼代码难读）。 */
+export function serviceText(code?: string): string {
+  if (!code) return "";
+  const carriers: Record<string, string> = { USPS: "USPS", UPS: "UPS", FEDEX: "FedEx", DHL: "DHL" };
+  return code
+    .split("_")
+    .map((w, i) => (i === 0 && carriers[w]) || (/^\d/.test(w) ? w.toLowerCase() : w.charAt(0) + w.slice(1).toLowerCase()))
+    .join(" ");
+}
+
 /** CSV 行校验（前端预检，后端仍逐行校验）：deliveryNo,carrierCode,trackingNo,itemId,quantity。 */
 export function csvRowCount(csv: string): number {
   return csv

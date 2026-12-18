@@ -170,7 +170,8 @@ export function ReportTab() {
         dataSource={data?.items ?? []}
         pagination={{ current: page, pageSize: 20, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
-          { title: t("查询词"), dataIndex: "query" },
+          // 长查询词截断（悬停看全文），不再把右侧列挤出屏幕（后台验收 2026-12-18）
+          { title: t("查询词"), dataIndex: "query", width: 360, ellipsis: { showTitle: true } },
           { title: t("搜索次数"), dataIndex: "searchCount", width: 110 },
           { title: t("零结果次数"), dataIndex: "zeroResultCount", width: 120 },
           { title: t("点击次数"), dataIndex: "clickCount", width: 110 },

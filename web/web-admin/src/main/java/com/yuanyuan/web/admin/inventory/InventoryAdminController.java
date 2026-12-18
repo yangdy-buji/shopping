@@ -179,8 +179,9 @@ class InventoryAdminController {
             String operator,
             Instant createdAt) {}
 
+    // 发货员生成交接单要选仓（原来写死仓 id 1，验证站上交接单永远“没有可交接的包裹”，后台验收 2026-12-18）
     @Operation(summary = "仓库列表")
-    @RequirePermission({Permissions.INVENTORY_ADJUST, Permissions.INVENTORY_WAREHOUSE})
+    @RequirePermission({Permissions.INVENTORY_ADJUST, Permissions.INVENTORY_WAREHOUSE, Permissions.FULFILLMENT_SHIP})
     @GetMapping("/warehouses")
     List<WarehouseItem> warehouses() {
         return warehouses.listWarehouses(SELLER).stream()

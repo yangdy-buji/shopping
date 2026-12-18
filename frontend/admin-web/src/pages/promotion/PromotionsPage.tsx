@@ -109,7 +109,7 @@ function PromotionsTab({ creating, onCreated }: CreateProps) {
           { title: tr("规则"), render: (_, p) => describePromotion(p) },
           {
             title: tr("时间"),
-            render: (_, p) => `${p.startAt ? new Date(p.startAt).toLocaleString() : ""} — ${p.endAt ? new Date(p.endAt).toLocaleString() : tr("长期")}`,
+            render: (_, p) => `${p.startAt ? new Date(p.startAt).toLocaleString("zh-CN") : ""} — ${p.endAt ? new Date(p.endAt).toLocaleString("zh-CN") : tr("长期")}`,
           },
           { title: tr("预算"), render: (_, p) => (p.budget ? `${money(p.budgetUsed)} / ${money(p.budget)}` : tr("不限")) },
           {
@@ -173,6 +173,7 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
   const [form] = Form.useForm<FormValues>();
   const [saving, setSaving] = useState(false);
   const type = Form.useWatch("type", form) ?? initial?.type ?? "ORDER_THRESHOLD";
+  const bearer = Form.useWatch("bearer", form) ?? initial?.bearer ?? "PLATFORM";
   const save = async () => {
     const v = await form.validateFields().catch(() => null);
     if (!v) return;
@@ -199,7 +200,8 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
             ? initial.tiers.map((t) => ({ threshold: t.threshold?.amount, discount: t.discount?.amount }))
             : [{ threshold: undefined, discount: undefined }],
           freeShippingThreshold: initial?.freeShippingThreshold?.amount,
-          startAt: toLocal(initial?.startAt),
+          // 新建默认从现在开始（后台验收 2026-12-18）
+          startAt: toLocal(initial?.startAt ?? (initial ? undefined : new Date().toISOString())),
           endAt: toLocal(initial?.endAt),
           budget: initial?.budget?.amount,
           bearer: initial?.bearer ?? "PLATFORM",
@@ -224,10 +226,10 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
               <>
                 {fields.map((f, i) => (
                   <Space key={f.key} align="baseline">
-                    <Form.Item name={[f.name, "threshold"]} label={i === 0 ? tr("满（{{sym}}）", { sym }) : undefined} rules={[{ required: true, message: tr("门槛") }]}>
+                    <Form.Item name={[f.name, "threshold"]} label={i === 0 ? tr("满（{{sym}}）", { sym }) : undefined} rules={[{ required: true, message: tr("请填写满多少金额") }]}>
                       <Input aria-label={tr("门槛{{value}}", { value: i + 1 })} placeholder="100.00" />
                     </Form.Item>
-                    <Form.Item name={[f.name, "discount"]} label={i === 0 ? tr("减（{{sym}}）", { sym }) : undefined} rules={[{ required: true, message: tr("优惠") }]}>
+                    <Form.Item name={[f.name, "discount"]} label={i === 0 ? tr("减（{{sym}}）", { sym }) : undefined} rules={[{ required: true, message: tr("请填写减多少金额") }]}>
                       <Input aria-label={tr("优惠{{value}}", { value: i + 1 })} placeholder="10.00" />
                     </Form.Item>
                     {fields.length > 1 && (
@@ -249,7 +251,7 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
           </Form.Item>
         )}
         <Space>
-          <Form.Item name="startAt" label={tr("开始（本地时间）")} rules={[{ required: true, message: tr("请选择开始时间") }]}>
+          <Form.Item name="startAt" label={tr("开始（浏览器所在时区）")} rules={[{ required: true, message: tr("请选择开始时间") }]}>
             <Input aria-label={tr("开始时间")} type="datetime-local" />
           </Form.Item>
           <Form.Item name="endAt" label={tr("结束（空为长期）")}>
@@ -270,7 +272,12 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
               ]}
             />
           </Form.Item>
-          <Form.Item name="budget" label={tr("预算（{{sym}}）", { sym })}>
+          {/* 平台出资必须设预算：提交前就提示，不等后端拒绝后弹 toast（后台验收 2026-12-18） */}
+          <Form.Item
+            name="budget"
+            label={tr("预算（{{sym}}）", { sym })}
+            rules={bearer === "PLATFORM" ? [{ required: true, message: tr("平台出资须设预算") }] : []}
+          >
             <Input aria-label={tr("预算")} placeholder="1000.00" />
           </Form.Item>
         </Space>

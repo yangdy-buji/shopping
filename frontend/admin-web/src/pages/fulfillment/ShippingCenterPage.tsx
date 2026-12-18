@@ -5,10 +5,12 @@ import { Button, Modal } from "../../ui/async";
 import { useRef, useState } from "react";
 import { useStaffSession } from "../../session";
 import { useChinaSite } from "../../site";
+import { adminApi } from "../../api";
 import {
   FAIL_REASON_LABELS,
   STATUS_LABELS,
   TAB_LABELS,
+  serviceText,
   csvRowCount,
   shippingApi,
   type ShipDeliveryRow,
@@ -52,6 +54,13 @@ export function ShippingCenterPage() {
         { value: "USPS", label: "USPS" },
         { value: "UPS", label: "UPS" },
       ];
+  // 交接仓：启用的自有 / 三方仓（供应商虚拟仓不交接），缺省默认仓（原来写死仓 id 1，后台验收 2026-12-18）
+  const warehouses = useQuery({ queryKey: ["ship-warehouses"], queryFn: adminApi.warehouses });
+  const warehouseOptions = (warehouses.data ?? [])
+    .filter((w) => w.status === "ACTIVE" && w.type !== "SUPPLIER")
+    .map((w) => ({ value: w.warehouseId ?? "", label: w.code ?? w.name ?? "", isDefault: !!w.isDefault }));
+  const [warehousePicked, setWarehouse] = useState<string>();
+  const warehouseId = warehousePicked ?? (warehouseOptions.find((w) => w.isDefault) ?? warehouseOptions[0])?.value ?? "";
   const [carrierPicked, setCarrier] = useState<string>();
   const carrier = carrierPicked ?? carrierOptions[0]?.value ?? "";
   const [scanValue, setScanValue] = useState("");
@@ -148,7 +157,7 @@ export function ShippingCenterPage() {
 
   async function handover() {
     try {
-      const h = await shippingApi.createHandover("1", carrier);
+      const h = await shippingApi.createHandover(warehouseId, carrier);
       message.success(t("交接单 {{batchNo}}：{{packageCount}} 件", { batchNo: h.batchNo, packageCount: h.packageCount }));
       qc.invalidateQueries({ queryKey: ["ship-handovers"] });
       refresh();
@@ -254,13 +263,22 @@ export function ShippingCenterPage() {
           size="small"
           extra={
             <Space>
+              {warehouseOptions.length > 1 && (
+                <Select
+                  aria-label={t("交接仓")}
+                  value={warehouseId || undefined}
+                  onChange={setWarehouse}
+                  options={warehouseOptions.map(({ value, label }) => ({ value, label }))}
+                />
+              )}
               <Select
                 aria-label={t("交接承运商")}
                 value={carrier || undefined}
                 onChange={setCarrier}
                 options={carrierOptions}
               />
-              <Button onClick={handover}>{t("生成交接单")}</Button>
+              <Button onClick={handover} disabled={!warehouseId}>
+                {t("生成交接单")}</Button>
               <Button onClick={() => setHandoverOpen(true)}>
                 {t("今日交接单")}{handovers.data?.length ? `（${handovers.data.length}）` : ""}</Button>
               <Button onClick={() => setImportOpen(true)}>{t("导入运单号")}</Button>
@@ -326,8 +344,25 @@ export function ShippingCenterPage() {
                 ),
               },
               // 中国站服务代码是快递鸟内部编码（如 SF_1），不给员工看（cn-trial 走查 #24）
-              { title: t("运单号"), render: (_, r) => (r.trackingNo ? (chinaSite ? r.trackingNo : `${r.serviceLevel ?? ""} ${r.trackingNo}`) : "—") },
-              { title: t("发货期限"), render: (_, r) => (r.currentShipBy ? new Date(r.currentShipBy).toLocaleString(i18n.language) : "—") },
+              // 单号在前、服务名换行小字（后台验收 2026-12-18：代码与单号拼在一起换行难读）
+              {
+                title: t("运单号"),
+                render: (_, r) =>
+                  r.trackingNo ? (
+                    <div>
+                      <div style={{ whiteSpace: "nowrap" }}>{r.trackingNo}</div>
+                      {!chinaSite && r.serviceLevel && <div style={{ fontSize: 12, color: "rgba(0,0,0,0.45)" }}>{serviceText(r.serviceLevel)}</div>}
+                    </div>
+                  ) : (
+                    "—"
+                  ),
+              },
+              // 已发出、已签收、已取消的包裹不再有发货期限
+              {
+                title: t("发货期限"),
+                render: (_, r) =>
+                  r.currentShipBy && SHIP_BY_STATUSES.has(r.status ?? "") ? new Date(r.currentShipBy).toLocaleString(i18n.language) : "—",
+              },
               {
                 title: t("操作"),
                 render: (_, r) => (

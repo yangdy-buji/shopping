@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, renderPage, serve } from "../../test-utils";
-import { OrdersPage, RemarksCard } from "./OrdersPage";
+import { OrdersPage, RemarksCard, adminSubText } from "./OrdersPage";
 import { PurchaseLimitPanel } from "./PurchaseLimitPanel";
 
 const page = {
@@ -202,8 +202,9 @@ describe("交易后台", () => {
     fireEvent.click(await screen.findByRole("button", { name: "S1" }));
     const cancel = await screen.findByRole("button", { name: "代取消" });
     expect((screen.getByRole("button", { name: "代改地址" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("Cancellation requested")).toBeTruthy();
-    expect(screen.getByText("Paid")).toBeTruthy();
+    // 买家端英文副标题与时间线标签按中文显示（后台验收 2026-12-18）
+    expect(screen.getByText("取消处理中")).toBeTruthy();
+    expect(screen.getByText("付款")).toBeTruthy();
     fireEvent.click(cancel);
     fireEvent.click(await screen.findByRole("button", { name: /确\s*认/ }));
     expect(await screen.findByText("请填写原因")).toBeTruthy();
@@ -333,5 +334,16 @@ describe("订单详情：查看支付风控（决定 A1 后续）", () => {
     await screen.findByText("订单 S1");
     await waitFor(() => expect(calls.some((c) => c.path === "/api/admin/v1/session")).toBe(true));
     expect(screen.queryByRole("link", { name: "查看支付风控" })).toBeNull();
+  });
+});
+
+describe("订单副标题（后台显示）", () => {
+  it("待支付不显示，已知英文换中文，预计送达保留日期", () => {
+    expect(adminSubText("Complete payment by the deadline or the order will be canceled.", "WAIT_PAY")).toBeUndefined();
+    expect(adminSubText("Partially refunded", "COMPLETED")).toBe("部分退款");
+    expect(adminSubText("Arrives by Dec 31, 2026", "WAIT_SHIP")).toBe("预计送达：Dec 31, 2026 前");
+    expect(adminSubText("Arrives Dec 24 – Dec 31, 2026", "WAIT_SHIP")).toBe("预计送达：Dec 24 – Dec 31, 2026");
+    expect(adminSubText("部分退款", "COMPLETED")).toBe("部分退款");
+    expect(adminSubText(undefined, "COMPLETED")).toBeUndefined();
   });
 });
