@@ -70,7 +70,15 @@ export function SiteHeader({ categories, site = DEFAULT_SITE_PARAMS }: { categor
               <DeliveryZip />
             </HideOnCheckout>
           )}
-          <HeaderActions label={t("account")} />
+          <HideOnCheckout>
+            <HeaderActions label={t("account")} />
+          </HideOnCheckout>
+          {/* 结算页手机上只留标志与“安全结算”，不再把账户 / 收藏 / 购物车挤到第二行（买家自测 2026-12-18；主流电商结算页同样收起） */}
+          <OnlyOnCheckout>
+            <div className="hidden sm:block">
+              <HeaderActions label={t("account")} />
+            </div>
+          </OnlyOnCheckout>
         </div>
       </div>
       <HideOnCheckout>
