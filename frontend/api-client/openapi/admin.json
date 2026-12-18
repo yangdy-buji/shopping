@@ -39805,6 +39805,12 @@
               "REJECTED"
             ]
           },
+          "familyId": {
+            "type": "string"
+          },
+          "familyName": {
+            "type": "string"
+          },
           "fulfillmentType": {
             "type": "string",
             "enum": [

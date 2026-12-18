@@ -14806,6 +14806,8 @@ export interface components {
             contentReviewNote?: string;
             /** @enum {string} */
             contentReviewStatus?: "PENDING" | "APPROVED" | "REJECTED";
+            familyId?: string;
+            familyName?: string;
             /** @enum {string} */
             fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL" | "SERVICE_APPOINTMENT";
             giftOnly?: boolean;

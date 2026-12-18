@@ -56,6 +56,17 @@ describe("商品管理", () => {
     expect(rows[0].children?.map((c) => c.offerId)).toEqual(["1", "3"]);
   });
 
+  it("groupByProduct 每个尺码是一个产品时按款合并，标题用款名", () => {
+    const usd = (amount: string) => ({ amount, currency: "USD" });
+    const rows = groupByProduct([
+      { offerId: "1", productId: "P1", familyId: "F", familyName: "Essential Tee", sellerSku: "T-S", title: "Essential Tee, Small", unitPrice: usd("26.00"), available: 40 },
+      { offerId: "2", productId: "P2", familyId: "F", familyName: "Essential Tee", sellerSku: "T-M", title: "Essential Tee, Medium", unitPrice: usd("26.00"), available: 60 },
+      { offerId: "3", productId: "P3", familyId: "G", sellerSku: "MUG", title: "Mug" },
+    ]);
+    expect(rows.map((r) => r.groupKey ?? r.offerId)).toEqual(["f:F", "3"]);
+    expect(rows[0]).toMatchObject({ title: "Essential Tee", variantCount: 2, available: 100 });
+  });
+
   it("toProductPayload 按模板转换属性", () => {
     const p = toProductPayload(
       { title: "T", gtin: "", variant: { "100": "1001" }, attr: { "200": 8000, "300": "Steel", "400": ["1", "2"] } },

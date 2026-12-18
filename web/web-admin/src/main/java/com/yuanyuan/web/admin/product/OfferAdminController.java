@@ -104,10 +104,12 @@ class OfferAdminController {
             Instant updatedAt,
             int version,
             PriceMoney unitPrice,
-            BigDecimal available) {
+            BigDecimal available,
+            String familyId,
+            String familyName) {
         /**
          * 列表行；unitPrice 为当前有效单价（没有价格为空），available 为各仓可售合计（没有库存行为空）。后台验收 2026-12-18 D4：
-         * 列表直接看价格与库存，不用分别去价格页、库存页。
+         * 列表直接看价格与库存，不用分别去价格页、库存页；familyId / familyName 为所属款，列表按款合并同款的各个规格。
          */
         static OfferItem of(CatalogAdminApi.OfferListItemView o) {
             return of(o, null, null);
@@ -132,7 +134,9 @@ class OfferAdminController {
                     o.updatedAt(),
                     o.version(),
                     unitPrice,
-                    available);
+                    available,
+                    str(o.familyId()),
+                    o.familyName());
         }
     }
 

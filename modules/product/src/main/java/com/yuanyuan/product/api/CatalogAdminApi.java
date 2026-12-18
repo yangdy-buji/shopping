@@ -216,7 +216,51 @@ public interface CatalogAdminApi {
             String banReason,
             Instant onShelfAt,
             Instant updatedAt,
-            int version) {}
+            int version,
+            Long familyId,
+            String familyName) {
+
+        /** 后台验收 D4 之前的构造器（不带款）。 */
+        public OfferListItemView(
+                long offerId,
+                long sellerId,
+                Long productId,
+                Long submissionId,
+                String sellerSku,
+                String title,
+                String mainImage,
+                OfferStatus status,
+                ContentReviewStatus contentReviewStatus,
+                String contentReviewNote,
+                boolean publishIntent,
+                boolean giftOnly,
+                FulfillmentType fulfillmentType,
+                String banReason,
+                Instant onShelfAt,
+                Instant updatedAt,
+                int version) {
+            this(
+                    offerId,
+                    sellerId,
+                    productId,
+                    submissionId,
+                    sellerSku,
+                    title,
+                    mainImage,
+                    status,
+                    contentReviewStatus,
+                    contentReviewNote,
+                    publishIntent,
+                    giftOnly,
+                    fulfillmentType,
+                    banReason,
+                    onShelfAt,
+                    updatedAt,
+                    version,
+                    null,
+                    null);
+        }
+    }
 
     record CategoryNode(
             long categoryId,

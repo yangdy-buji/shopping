@@ -25,32 +25,36 @@ import { OfferDrawer, NewOfferDrawer } from "./OfferDrawers";
 export type OfferRow = OfferItem & { groupKey?: string; variantCount?: number; minPrice?: OfferItem["unitPrice"]; maxPrice?: OfferItem["unitPrice"]; children?: OfferItem[] };
 
 /**
- * 同一产品的多个规格合成一行，展开看规格（后台验收 2026-12-18 D4）；只有一个规格的产品、还没有产品的 offer 照常一行。
- * 分组行的价格是本页这些规格的区间，库存是合计。分组只在当前页内做（列表按 offer 分页）。
+ * 同一款（family）的多个规格合成一行，展开看规格（后台验收 2026-12-18 D4）。产品库里每个规格是一个产品、同款共用 familyId，
+ * 所以按款分组；没有款的按产品。只有一个规格的款、还没有产品的 offer 照常一行。
+ * 分组行的标题是款名，价格是本页这些规格的区间，库存是合计。分组只在当前页内做（列表按 offer 分页）。
  */
 export function groupByProduct(items: OfferItem[]): OfferRow[] {
-  const byProduct = new Map<string, OfferItem[]>();
+  const keyOf = (o: OfferItem) => (o.familyId ? `f:${o.familyId}` : o.productId ? `p:${o.productId}` : undefined);
+  const byKey = new Map<string, OfferItem[]>();
   for (const o of items) {
-    if (!o.productId) continue;
-    byProduct.set(o.productId, [...(byProduct.get(o.productId) ?? []), o]);
+    const k = keyOf(o);
+    if (k) byKey.set(k, [...(byKey.get(k) ?? []), o]);
   }
   const out: OfferRow[] = [];
   const done = new Set<string>();
   for (const o of items) {
-    const group = o.productId ? byProduct.get(o.productId)! : [o];
+    const k = keyOf(o);
+    const group = k ? byKey.get(k)! : [o];
     if (group.length < 2) {
       out.push(o);
       continue;
     }
-    if (done.has(o.productId!)) continue;
-    done.add(o.productId!);
+    if (done.has(k!)) continue;
+    done.add(k!);
     const prices = group.map((g) => g.unitPrice).filter((p): p is NonNullable<typeof p> => !!p?.amount);
     const sorted = [...prices].sort((a, b) => Number(a.amount) - Number(b.amount));
     const stocks = group.map((g) => g.available).filter((v): v is number => v != null);
     out.push({
-      groupKey: `p:${o.productId}`,
-      productId: o.productId,
-      title: o.title,
+      groupKey: k,
+      productId: o.familyId ? undefined : o.productId,
+      familyId: o.familyId,
+      title: o.familyName ?? o.title,
       mainImage: group.find((g) => g.mainImage)?.mainImage,
       variantCount: group.length,
       minPrice: sorted[0],

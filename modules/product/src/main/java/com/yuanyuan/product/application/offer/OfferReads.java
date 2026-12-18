@@ -17,6 +17,8 @@ import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.SaleMode;
 import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.product.application.ProductSupport;
+import com.yuanyuan.product.infrastructure.catalog.ProductFamilyMapper;
+import com.yuanyuan.product.infrastructure.catalog.ProductFamilyRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductSubmissionMapper;
@@ -43,15 +45,18 @@ class OfferReads {
     private final ProductSubmissionMapper submissions;
     private final OfferShelfService shelf;
     private final ProductSupport support;
+    private final ProductFamilyMapper families;
 
     OfferReads(
             OfferMapper offers,
             ProductMapper products,
             ProductSubmissionMapper submissions,
             OfferShelfService shelf,
-            ProductSupport support) {
+            ProductSupport support,
+            ProductFamilyMapper families) {
         this.offers = offers;
         this.products = products;
+        this.families = families;
         this.submissions = submissions;
         this.shelf = shelf;
         this.support = support;
@@ -111,9 +116,11 @@ class OfferReads {
     private List<OfferListItemView> items(List<OfferRow> rows) {
         Map<Long, ProductRow> ps = productsOf(rows);
         Map<Long, String> pendingTitles = pendingTitles(rows);
+        Map<Long, String> familyNames = familyNames(ps.values());
         return rows.stream()
                 .map(o -> {
                     ProductRow p = o.productId == null ? null : ps.get(o.productId);
+                    Long familyId = p == null ? null : p.familyId;
                     return new OfferListItemView(
                             o.id,
                             o.sellerId,
@@ -131,9 +138,25 @@ class OfferReads {
                             o.banReason,
                             ProductSupport.instant(o.onShelfAt),
                             ProductSupport.instant(o.updatedAt),
-                            o.version);
+                            o.version,
+                            familyId,
+                            familyId == null ? null : familyNames.get(familyId));
                 })
                 .toList();
+    }
+
+    /** 列表按款分组用（后台验收 D4）：一页里出现的款名，一次查询。 */
+    private Map<Long, String> familyNames(java.util.Collection<ProductRow> ps) {
+        List<Long> ids = ps.stream()
+                .map(p -> p.familyId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        return ids.isEmpty()
+                ? Map.of()
+                : families.selectByIds(ids).stream()
+                        .filter(f -> f.name != null)
+                        .collect(Collectors.toMap(f -> f.id, (ProductFamilyRow f) -> f.name));
     }
 
     private Map<Long, ProductRow> productsOf(List<OfferRow> rows) {
