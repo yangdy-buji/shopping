@@ -1,0 +1,56 @@
+# 生产回滚（docs/runbook/release.md 第 5 节、docs/runbook/blue-green.md 第 3 节；docs/runbook/automation.md 第 2 节）。
+# 只手动触发：在手机上的 GitHub 也能点。只换镜像（含 worker），不执行迁移、不回滚数据库；蓝绿下排空期内几秒切回，之后约 2–3 分钟、不停服。
+# 标签留空 = 上一个生产版本（~/.config/yuanyuan/prod.releases 倒数第二行）。与 deploy-prod 共用并发组，不会和发版同时跑。
+name: rollback-prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 回滚到的 12 位镜像标签；留空 = 上一个生产版本
+        required: false
+        default: ""
+      confirm:
+        description: 确认词：输入 shop-prod
+        required: true
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: [self-hosted, shop-prod]
+    environment: production
+    timeout-minutes: 30
+    env:
+      INPUT_TAG: ${{ inputs.tag }}
+      DEPLOY_CONFIRM: ${{ inputs.confirm }}
+      REGISTRY: ${{ vars.PROD_REGISTRY }}
+      NO_BUILD: "1"
+      SHOP_FORBID_REHEARSAL: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: 确定回滚版本
+        id: target
+        run: |
+          set -euo pipefail
+          [ "$DEPLOY_CONFIRM" = "shop-prod" ] || { echo "::error::确认词不正确（应为 shop-prod）"; exit 1; }
+          tag=$INPUT_TAG
+          rel=~/.config/yuanyuan/prod.releases
+          if [ -z "$tag" ]; then
+            [ -f "$rel" ] || { echo "::error::没有 ${rel}（还没有生产部署记录）"; exit 1; }
+            # 当前版本 = 最后一行；上一个 = 往前数第一个与当前不同的标签（回滚过的话记录里会有重复）
+            tag=$(awk 'NF{l[n++]=$1} END{if(n){c=l[n-1]; for(i=n-2;i>=0;i--) if(l[i]!=c){print l[i]; exit}}}' "$rel")
+            [ -n "$tag" ] || { echo "::error::只有一次生产部署记录，没有可回滚的上一个版本"; exit 1; }
+          fi
+          [[ $tag =~ ^[0-9a-f]{12}$ ]] || { echo "::error::标签须为 12 位小写十六进制：${tag}"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "### 回滚到 \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: 回滚并冒烟
+        run: scripts/deploy-prod.sh --rollback "${{ steps.target.outputs.tag }}"

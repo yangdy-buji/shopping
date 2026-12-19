@@ -172,7 +172,7 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh             # 中国站 stagin
 
 ### 6.2 生产：`scripts/deploy-prod.sh`
 
-只手动：GitHub Actions → `deploy-prod` → 填完整 sha 与确认词 `shop-prod` → `production` 环境审批人批准 → 在生产主机的自托管 runner（标签 `shop-prod`）上执行。流程：预检（缺 live 密钥、证书、配置不合规 → 退出码 3 并列缺项）→ 迁移相对上次生产部署的前向兼容检查 → 构建 → 依赖 → 迁移 → 可观测性 → 应用 → 网关 → 只读冒烟 → 记录版本；失败时输出回滚命令。
+只手动：GitHub Actions → `deploy-prod` → 填完整 sha（留空 = last-green）与确认词 `shop-prod` → 开发机 runner 在 vs 上构建并推 ECR（`build-ship` 作业）→ `production` 环境审批人批准 → 在生产主机的自托管 runner（标签 `shop-prod`）上执行；回滚用 `rollback-prod` 工作流。全流程自动化盘点见 [automation.md](automation.md)。流程：预检（缺 live 密钥、证书、配置不合规 → 退出码 3 并列缺项）→ 迁移相对上次生产部署的前向兼容检查 → 构建 → 依赖 → 迁移 → 可观测性 → 应用 → 网关 → 只读冒烟 → 记录版本；失败时输出回滚命令。
 
 ```bash
 scripts/deploy-prod.sh --check                  # 预检，任意机器可跑，不改任何东西

@@ -1,5 +1,5 @@
 # dev 环境自动部署（一期 AWS 就绪前 dev = 开发机本机 Docker）。
-# 合并到 main（main 受保护，合并前 CI 门禁已通过）后，由开发机上的 GitHub 自托管 runner（标签 dev-local）
+# 合并到 main（合并前 CI 门禁 ci-ok 已通过）后，由开发机上的 GitHub 自托管 runner（标签 dev-local）
 # 执行 scripts/deploy-dev-local.sh：构建镜像 → 迁移 → 重启 web / worker / 前端 / 网关 → 冒烟。
 # runner 的安装与维护见 docs/runbook/self-hosted-runner.md。
 name: deploy-dev
@@ -28,3 +28,16 @@ jobs:
       - name: 失败时输出日志
         if: failure()
         run: docker compose --profile app logs --tail=200 migrate web worker buyer-web gateway || true
+
+  # main 同步到内部 Gogs（remote origin，git@mygit.yangdy.com:yangdy/shopping.git）：以前靠合并的人手动推两边，
+  # 云端会话推不到 Gogs，常落后。用开发机 runner 的 ssh 密钥推；失败不影响 dev 部署（docs/runbook/automation.md 第 1 节）。
+  mirror-gogs:
+    runs-on: [self-hosted, macOS, ARM64, dev-local]
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: 推 main 到 Gogs
+        run: git push git@mygit.yangdy.com:yangdy/shopping.git HEAD:refs/heads/main

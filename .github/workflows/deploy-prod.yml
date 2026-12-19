@@ -1,10 +1,14 @@
 # 生产部署（AWS 就绪前部署在一台 Docker 主机上；docs/runbook/prod-docker.md）。只手动触发，不随合并或定时运行。
+# 一次触发走完 build → ship → run（docs/runbook/automation.md 第 2 节）：
+#   resolve     （开发机 dev-local runner）定提交：填了 sha 用它，不填用 last-green（每晚全量门禁通过的 main 提交）；校验确认词、sha 在 main 上
+#   build-ship  （开发机 runner → ssh 到 vs）在 vs 上构建 arm64 镜像，推 ECR（仓库变量 PROD_REGISTRY）或 SSH 直传（仓库变量 PROD_SSH_TARGET）；
+#               已有同一标签的跳过。两个变量都没设时失败并提示
+#   deploy      （生产主机 shop-prod runner，environment production 人工审批）预检 → 只拉不建 → 迁移 → 蓝绿切流 → 冒烟；失败输出回滚命令
 # 前提（外部条件，见 runbook）：
-#   - 生产主机上安装 GitHub 自托管 runner，标签 shop-prod（与 dev / staging 的 dev-local runner 分开，本工作流绝不在开发机上运行）；
-#   - 仓库 Settings → Environments → production 配置 Required reviewers（人工审批后才开始执行）；
-#   - 生产主机 ~/.config/yuanyuan/prod.secrets 已填好 live 密钥（缺项时预检拒绝部署并列出缺哪些）。
-# 流程：校验输入（完整 sha、确认词、sha 必须在 main 上）→ 预检（配置、密钥、迁移相对上次生产部署的前向兼容）→ 部署（构建、迁移、
-# 重启、只读冒烟）→ 失败时输出回滚命令。
+#   - 生产主机上安装 GitHub 自托管 runner，标签 shop-prod（与 dev / staging 的 dev-local runner 分开，本工作流的 deploy 作业绝不在开发机上运行）；
+#   - 仓库 Settings → Environments → production 配置 Required reviewers（人工审批后才开始部署；镜像构建在审批前就做好，批准后几分钟上线）；
+#   - 生产主机 ~/.config/yuanyuan/prod.secrets 已填好 live 密钥（缺项时预检拒绝部署并列出缺哪些）；vs 的 prod.secrets 只放 STRIPE_PUBLISHABLE_KEY；
+#   - ECR 模式：vs 上 aws CLI 与 profile shop-ecr-push（docs/runbook/prod-images.md 第 7 节）。
 # 生产彩排（PROD_REHEARSAL=1，测试凭证 + “非正式环境”横幅）不走本工作流，只在生产主机上手动执行（docs/runbook/prod-rehearsal.md）：
 # 本工作流设 SHOP_FORBID_REHEARSAL=1，开关出现在环境变量、环境文件或 secrets 文件任何一处，部署脚本都拒绝（退出码 2）。
 name: deploy-prod
@@ -13,8 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: 要部署的完整 git sha（40 位，必须已合并到 main）
-        required: true
+        description: 要部署的完整 git sha（40 位，必须已合并到 main）；留空 = last-green（每晚全量门禁通过的提交）
+        required: false
+        default: ""
       confirm:
         description: 确认词：输入 shop-prod
         required: true
@@ -27,24 +32,81 @@ permissions:
   contents: read
 
 jobs:
+  resolve:
+    runs-on: [self-hosted, macOS, ARM64, dev-local]
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.target.outputs.sha }}
+    env:
+      INPUT_SHA: ${{ inputs.sha }}
+      DEPLOY_CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - name: 校验确认词、确定提交
+        id: target
+        run: |
+          set -euo pipefail
+          [ "$DEPLOY_CONFIRM" = "shop-prod" ] || { echo "::error::确认词不正确（应为 shop-prod）"; exit 1; }
+          sha=$INPUT_SHA
+          if [ -z "$sha" ]; then
+            sha=$(tr -d '[:space:]' < "${SHOP_NIGHTLY_DIR:-$HOME/.cache/shop-gate/nightly}/last-green" 2>/dev/null || true)
+            [ -n "$sha" ] || { echo "::error::没有 last-green：先跑 scripts/ci/nightly-full.sh --now，或填 sha"; exit 1; }
+          fi
+          [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha 须为完整的 40 位小写十六进制"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "### 发布 \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+          fetch-depth: 0
+      - name: sha 必须已合并到 main
+        env:
+          DEPLOY_SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$DEPLOY_SHA" origin/main || { echo "::error::${DEPLOY_SHA} 不在 main 上"; exit 1; }
+
+  build-ship:
+    needs: resolve
+    runs-on: [self-hosted, macOS, ARM64, dev-local]
+    timeout-minutes: 90
+    env:
+      DEPLOY_SHA: ${{ needs.resolve.outputs.sha }}
+      REGISTRY: ${{ vars.PROD_REGISTRY }}
+      PROD_SSH_TARGET: ${{ vars.PROD_SSH_TARGET }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0 # 推到 vs 的部署仓库要完整历史（scripts/deploy-remote.sh）
+      - name: 在 vs 上构建镜像并传到生产
+        run: |
+          set -euo pipefail
+          if [ -n "$REGISTRY" ]; then
+            scripts/release/build-ship-remote.sh --sha "$DEPLOY_SHA"
+          elif [ -n "$PROD_SSH_TARGET" ]; then
+            scripts/release/build-ship-remote.sh --sha "$DEPLOY_SHA" "$PROD_SSH_TARGET"
+          else
+            echo "::error::仓库变量 PROD_REGISTRY（ECR，栈输出 Registry）与 PROD_SSH_TARGET（SSH 直传）都没设：Settings → Secrets and variables → Actions → Variables"
+            exit 1
+          fi
+
   deploy:
+    needs: [resolve, build-ship]
     runs-on: [self-hosted, shop-prod]
     environment: production
     timeout-minutes: 60
     env:
-      DEPLOY_SHA: ${{ inputs.sha }}
-      DEPLOY_CONFIRM: ${{ inputs.confirm }}
+      DEPLOY_SHA: ${{ needs.resolve.outputs.sha }}
+      # 主机只运行不构建：设了 REGISTRY 时缺镜像用实例角色从 ECR 拉；SSH 直传时镜像已由 build-ship 送到
+      REGISTRY: ${{ vars.PROD_REGISTRY }}
+      NO_BUILD: "1"
       # 正式部署不得带彩排开关（scripts/deploy-prod.sh 见到 PROD_REHEARSAL=1 即拒绝）
       SHOP_FORBID_REHEARSAL: "1"
     steps:
-      - name: 校验输入
-        run: |
-          set -euo pipefail
-          [ "$DEPLOY_CONFIRM" = "shop-prod" ] || { echo "::error::确认词不正确（应为 shop-prod）"; exit 1; }
-          [[ $DEPLOY_SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha 须为完整的 40 位小写十六进制"; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           # 迁移前向兼容检查要和上次生产部署的提交比较，需要完整历史
           fetch-depth: 0
       - name: sha 必须已合并到 main

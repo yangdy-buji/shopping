@@ -64,6 +64,8 @@ remote_cmd() {
 
 case "$ACTION" in
   deploy)
+    # prod-build 只是生产镜像构建机（scripts/release/build-ship-remote.sh），不是可部署的环境
+    [ "$ENV_NAME" != prod-build ] || { echo "prod-build 不是部署环境：用 scripts/release/build-ship-remote.sh" >&2; exit 2; }
     # staging 与中国站 cn-staging（cn-#50）部署前核对全量门禁（platform-spi #930；scripts/lib/full-gate-check.sh）；run / exec 不核对，其他环境不核对
     if { [ "$ENV_NAME" = staging ] || [ "$ENV_NAME" = cn-staging ]; } && [ "${SHOP_FULL_GATE_CHECKED:-}" != 1 ]; then
       bash scripts/lib/full-gate-check.sh HEAD || exit 1
