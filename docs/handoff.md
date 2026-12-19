@@ -94,6 +94,9 @@
     - **Tailscale OAuth 客户端**（以后开机器不用每次找你要 auth key）：Tailscale 后台 Settings → OAuth clients → 新建，只勾 Auth Keys 写权限、tag `aws`，把 Client ID / Secret 存 Roo 出海空间（标题“Tailscale OAuth shop-auth-keys”）；
     - **上线撤掉 Access 后**：加仓库变量 `PROD_UPTIME_URLS`（如 `https://www.vsgoods.com/healthz https://www.vsgoods.com/`）启用外部探测；生产告警邮件的 SES SMTP 同第 19 条④。
     - **已定（2026-12-19 你选全部按建议）**：D1 生产发布上线初期保留一次点击审批（建议保留）；D2 staging 从每周四改为每天 10:00 UTC 部署 last-green（官网 B2B 每天约 3 分钟中断，建议改）；D3 冻结结束后 Dependabot 补丁 / 小版本 CI 绿自动合并（建议开）。
+26. **没合并的旧 worktree 要你定去留（2026-12-19）**：已合并的分支与 worktree 现在每小时自动清（`docs/runbook/branch-cleanup.md`），下面这些没合进 main、脚本不会删，共约 2.9 GB：
+    - 有 open PR、12-14 之后没动过：#486、#489、#490、#492、#493（M1–M6，与第 3 条一起定）、#444、#445。定了合并或关闭后告诉我，由我处理；合并的会自动清，关闭的要手动删；
+    - 中国站验证机用的 `c5-1e-trial`、`test/cn-trial-1214`、`test/cn-trial-1217` 分支（前两个带 worktree）：验证机释放、不再重建后可以删。
 
 **配置管理（摩天轮）**
 

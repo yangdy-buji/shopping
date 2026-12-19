@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 安装 / 卸载每晚分支清理（launchd 用户服务 com.yuanyuan.branch-cleanup；docs/runbook/branch-cleanup.md）。
+# 安装 / 卸载定时分支清理（launchd 用户服务 com.yuanyuan.branch-cleanup；docs/runbook/branch-cleanup.md）。
 #
-#   deploy/launchd/install-branch-cleanup.sh            # 安装或更新（复制本检出里的脚本，每天 00:00 本机时间运行）
+#   deploy/launchd/install-branch-cleanup.sh            # 安装或更新（复制本检出里的脚本，每小时运行，远程分支每天只清一次）
 #   deploy/launchd/install-branch-cleanup.sh --remove   # 停止并卸载
 #   deploy/launchd/install-branch-cleanup.sh --status   # 看服务状态与最近一次结果
 #   deploy/launchd/install-branch-cleanup.sh --run-now  # 让 launchd 立即跑一次
@@ -34,6 +34,6 @@ case "${1:-install}" in
     plutil -lint "$DST" >/dev/null
     launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
     launchctl bootstrap "$DOMAIN" "$DST"
-    echo "已安装 ${LABEL}：每天 00:00（本机时区 $(readlink /etc/localtime | sed 's|.*/zoneinfo/||')）清理 $REPO 已合并的分支，日志 $LOG" ;;
+    echo "已安装 ${LABEL}：每小时第 5 分钟清理 $REPO 已合并的分支与 worktree（远程分支每天一次），日志 $LOG" ;;
   *) echo "用法：$0 [--remove|--status|--run-now]" >&2; exit 2 ;;
 esac

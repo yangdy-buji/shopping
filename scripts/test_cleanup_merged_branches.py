@@ -10,15 +10,18 @@ import pathlib
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "ops" / "cleanup-merged-branches.sh"
 
-# gh 桩：open PR 分支来自 $OPEN_PRS（每行一个）；GH_FAIL=1 时 pr list 失败
+# gh 桩：open PR 分支来自 $OPEN_PRS（每行一个），已合并 PR 来自 $MERGED_PRS（每行「分支 提交」）；GH_FAIL=1 时 pr list 失败
 GH_STUB = r"""#!/bin/bash
 case "$1 $2" in
-  "pr list") [ "${GH_FAIL:-}" = 1 ] && exit 1; cat "$OPEN_PRS" 2>/dev/null; exit 0 ;;
+  "pr list") [ "${GH_FAIL:-}" = 1 ] && exit 1
+    case "$*" in *"--state merged"*) cat "$MERGED_PRS" 2>/dev/null; exit 0 ;; esac
+    cat "$OPEN_PRS" 2>/dev/null; exit 0 ;;
   "api repos/x/y") echo main ;;
   *) exit 0 ;;
 esac
@@ -33,7 +36,7 @@ def git(cwd: pathlib.Path, *args: str) -> str:
 
 class CleanupTestCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.tmp = pathlib.Path(tempfile.mkdtemp()).resolve()  # macOS 的 /var 是链接，git 与 lsof 给的是真实路径
         self.remotes = {}
         for name in ("github", "origin"):
             r = self.tmp / f"{name}.git"
@@ -59,6 +62,7 @@ class CleanupTestCase(unittest.TestCase):
             "SHOP_CLEANUP_FRESH_HOURS": "0",
             "SHOP_CLEANUP_LOCK": str(self.tmp / "lock"),
             "OPEN_PRS": str(self.open_prs),
+            "MERGED_PRS": str(self.tmp / "merged-prs.txt"),
         }
 
     def tearDown(self):
@@ -212,6 +216,113 @@ class CleanupTestCase(unittest.TestCase):
         self.assertIn("feat/here", self.local())
         self.assertIn("主 worktree", res.stdout)
         self.assertNotIn("feat/here", self.remote("github"))
+
+    def age(self, wt: pathlib.Path, hours: float) -> None:
+        """把 worktree 的 git 操作时间改到 hours 小时前。"""
+        gd = pathlib.Path(git(wt, "rev-parse", "--absolute-git-dir"))
+        t = time.time() - hours * 3600
+        for f in ("index", "HEAD", "logs/HEAD"):
+            if (gd / f).exists():
+                os.utime(gd / f, (t, t))
+
+    def test_check_itself_does_not_refresh_worktree(self):
+        """文件时间变了、内容没变：git status 会想回写 index，不能因此被当成刚用过。"""
+        self.branch("feat/idle", "i.txt", merge=True)
+        self.push_main()
+        wt = self.repo / ".worktrees" / "idle"
+        git(self.repo, "worktree", "add", "-q", str(wt), "feat/idle")
+        os.utime(wt / "i.txt", (1, 1))
+        self.age(wt, 8)
+        res = self.run_cleanup(SHOP_CLEANUP_FRESH_HOURS="6")
+        self.assertFalse(wt.exists(), res.stdout)
+
+    def test_squash_merged_pr_branch_is_deleted(self):
+        git(self.repo, "checkout", "-q", "-b", "feat/squash", "main")
+        self.commit("s1.txt", "1")
+        self.commit("s2.txt", "2")
+        tip = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "checkout", "-q", "-b", "feat/squash-more")
+        self.commit("s3.txt", "3")
+        git(self.repo, "checkout", "-q", "main")
+        git(self.repo, "merge", "-q", "--squash", "feat/squash")
+        git(self.repo, "commit", "-q", "-m", "squash")
+        self.push_main()
+        git(self.repo, "push", "-q", "github", "feat/squash")
+        (self.tmp / "merged-prs.txt").write_text(f"feat/squash {tip}\nfeat/squash-more {tip}\n")
+        res = self.run_cleanup()
+        self.assertEqual(self.local(), {"main", "feat/squash-more"}, res.stdout)
+
+    def test_merged_pr_uses_shorter_idle_time(self):
+        for name in ("feat/pr", "feat/nopr"):
+            self.branch(name, name[5:] + ".txt", merge=True)
+        self.push_main()
+        wts = {}
+        for name in ("feat/pr", "feat/nopr"):
+            wts[name] = self.repo / ".worktrees" / name[5:]
+            git(self.repo, "worktree", "add", "-q", str(wts[name]), name)
+            self.age(wts[name], 2)
+        (self.tmp / "merged-prs.txt").write_text(f"feat/pr {git(self.repo, 'rev-parse', 'feat/pr')}\n")
+        res = self.run_cleanup(SHOP_CLEANUP_FRESH_HOURS="6")
+        self.assertFalse(wts["feat/pr"].exists(), res.stdout)
+        self.assertTrue(wts["feat/nopr"].exists(), res.stdout)
+
+    def test_detached_worktrees(self):
+        self.branch("feat/wip", "w.txt", merge=False, push=False)
+        self.push_main()
+        wts = {n: self.repo / ".worktrees" / n for n in ("verify", "nightly", "trial", "used")}
+        for n, wt in wts.items():
+            git(self.repo, "worktree", "add", "-q", "--detach", str(wt), "feat/wip" if n == "trial" else "main")
+            self.age(wt, 1 if n == "used" else 8)
+        res = self.run_cleanup(SHOP_CLEANUP_FRESH_HOURS="6")
+        self.assertEqual({n for n, wt in wts.items() if wt.exists()}, {"nightly", "trial", "used"}, res.stdout)
+        self.assertIn("提交没合进 main", res.stdout)
+
+    def test_remote_cleaned_once_a_day(self):
+        stamp = self.tmp / "stamp"
+        self.branch("feat/a", "a1.txt", merge=True)
+        self.push_main()
+        self.run_cleanup("--dry-run", SHOP_CLEANUP_REMOTE_STAMP=str(stamp))
+        self.assertFalse(stamp.exists())
+        self.run_cleanup(SHOP_CLEANUP_REMOTE_STAMP=str(stamp))
+        self.assertNotIn("feat/a", self.remote("github"))
+        self.branch("feat/b", "b1.txt", merge=True)
+        self.push_main()
+        res = self.run_cleanup(SHOP_CLEANUP_REMOTE_STAMP=str(stamp))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("今天已清过", res.stdout)
+        self.assertNotIn("feat/b", self.local())
+        self.assertIn("feat/b", self.remote("github"))
+
+    def test_self_update_from_main(self):
+        ops = self.repo / "scripts" / "ops"
+        ops.mkdir(parents=True)
+        copy = self.tmp / "copy.sh"
+        copy.write_text(SCRIPT.read_text())
+        run = lambda: subprocess.run(  # noqa: E731
+            ["/bin/bash", str(copy)], env={**self.env, "SHOP_CLEANUP_SELF_UPDATE": "1"}, capture_output=True, text=True, timeout=120
+        )
+        (ops / SCRIPT.name).write_text("if then\n")  # 语法不过：继续用旧版
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "bad")
+        self.branch("feat/done", "d.txt", merge=True)
+        self.push_main()
+        res = run()
+        self.assertIn("用现有副本", res.stdout)
+        self.assertNotIn("feat/done", self.local())
+        self.assertEqual(copy.read_text(), SCRIPT.read_text())
+
+        newer = SCRIPT.read_text() + "# newer\n"
+        (ops / SCRIPT.name).write_text(newer)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "good")
+        self.branch("feat/done2", "d2.txt", merge=True)
+        self.push_main()
+        res = run()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(copy.read_text(), newer)
+        self.assertIn("脚本已更新", res.stdout)
+        self.assertNotIn("feat/done2", self.local())
+        self.assertFalse((self.tmp / "lock").exists())
 
 
 if __name__ == "__main__":
