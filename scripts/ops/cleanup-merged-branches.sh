@@ -89,7 +89,12 @@ wt_busy() { # 有理由不删这个 worktree 时输出原因
   [ -n "$gd" ] && [ -f "$gd/locked" ] && { echo "worktree 已锁定"; return; }
   dirty=$(git -C "$wt" status --porcelain 2>/dev/null | grep -vE '(__pycache__/|\.pyc$|\.DS_Store$)')
   [ -n "$dirty" ] && { echo "worktree 有未提交改动"; return; }
-  if command -v lsof >/dev/null && lsof -a -d cwd -Fn 2>/dev/null | grep -q "^n$wt\(/\|$\)"; then echo "有进程在用"; return; fi
+  # 不用 lsof | grep -q：pipefail 下 grep 先退出会让 lsof 收到 SIGPIPE、整条管道判失败，漏判“有进程在用”而删掉正在用的 worktree。
+  # 路径按字面比较（不当正则），等于该目录或在它下面都算
+  if command -v lsof >/dev/null \
+     && awk -v p="n$wt" '$0 == p || index($0, p "/") == 1 { f = 1 } END { exit !f }' < <(lsof -a -d cwd -Fn 2>/dev/null); then
+    echo "有进程在用"; return
+  fi
   now=$(date +%s); newest=0
   for f in "$gd/index" "$gd/HEAD" "$gd/logs/HEAD"; do
     [ -e "$f" ] && [ "$(mtime "$f")" -gt "$newest" ] && newest=$(mtime "$f")

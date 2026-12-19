@@ -147,6 +147,32 @@ class CleanupTestCase(unittest.TestCase):
         self.assertTrue(recent.exists())
         self.assertIn("6 小时内有过 git 操作", res.stdout)
 
+    def test_worktree_used_by_process_is_kept(self):
+        # lsof 桩：先列出以该 worktree 为当前目录的进程，再输出大量其他行（旧写法 lsof | grep -q 在 pipefail 下
+        # grep 先退出、lsof 收到 SIGPIPE，整条管道判失败而漏判“有进程在用”）；前缀相同的兄弟目录不算
+        self.branch("feat/busy", "b.txt", merge=True)
+        self.branch("feat/busy2", "b2.txt", merge=True)
+        self.push_main()
+        busy = self.repo / ".worktrees" / "busy"
+        git(self.repo, "worktree", "add", "-q", str(busy), "feat/busy")
+        sibling = self.repo / ".worktrees" / "busy2"
+        git(self.repo, "worktree", "add", "-q", str(sibling), "feat/busy2")
+        stub_dir = self.tmp / "lsof-bin"
+        stub_dir.mkdir()
+        stub = stub_dir / "lsof"
+        stub.write_text(
+            "#!/bin/bash\n"
+            f"printf 'p1\\nfcwd\\nn%s/sub\\n' {str(busy)!r}\n"
+            "for i in $(seq 1 200000); do printf 'p%d\\nfcwd\\nn/tmp/other-%d\\n' \"$i\" \"$i\"; done\n"
+        )
+        stub.chmod(0o755)
+        res = self.run_cleanup(PATH=f"{stub_dir}:{os.environ['PATH']}")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertTrue(busy.exists(), res.stdout)
+        self.assertIn("有进程在用", res.stdout)
+        self.assertIn("feat/busy", self.local())
+        self.assertFalse(sibling.exists(), "前缀相同的兄弟目录不算在用")
+
     def test_patch_equivalent_local_branch_is_deleted(self):
         git(self.repo, "checkout", "-q", "-b", "docs/part", "main")
         self.commit("p.txt", "part")

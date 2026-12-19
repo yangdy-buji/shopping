@@ -126,7 +126,7 @@ fi
 # ---- 结果 ----
 OUT="$WT/target/local-ci"; SUM="$OUT/summary.md"
 GREEN=0
-if [ -z "$PREFLIGHT" ] && [ -f "$SUM" ] && head -n 1 "$SUM" | grep -q '^模式：全量' \
+if [ -z "$PREFLIGHT" ] && [ -f "$SUM" ] && grep -q '^模式：全量' < <(head -n 1 "$SUM") \
   && bash "$WT/scripts/ci/merge-check.sh" "$WT" "$SHA" > "$DIR/.merge-check-$SHORT.log" 2>&1; then
   GREEN=1
 fi
@@ -163,7 +163,7 @@ failed_tests() { # surefire 的失败 / 错误用例；前端 vitest 的 FAIL �
 log "结果写入 $REPORT"
 
 # ---- 镜像扫描有高危：另开 issue（不影响 GREEN；同一提交不重复）----
-if head -n 1 "$OUT/image-scan.md" 2>/dev/null | grep -q '^镜像扫描：高危'; then
+if grep -q '^镜像扫描：高危' < <(head -n 1 "$OUT/image-scan.md" 2>/dev/null); then
   if [ -e "$DIR/image-issued-$SHA" ]; then
     log "$SHORT 镜像扫描 issue 已开过（$(cat "$DIR/image-issued-$SHA")）"
   else
