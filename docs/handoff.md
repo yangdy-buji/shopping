@@ -92,7 +92,7 @@
     - **建正式机后**：在生产主机注册 GitHub runner（标签 `shop-prod`，Settings → Actions → Runners → New self-hosted runner 拿注册令牌，Claude 可经 SSM 代跑注册命令）；Settings → Environments → production 设你为审批人；Settings → Variables 加 `PROD_REGISTRY`（栈输出 Registry）。`shop-ecr-push` 密钥与 vs 装 awscli 同第 19 条⑦；
     - **Tailscale OAuth 客户端**（以后开机器不用每次找你要 auth key）：Tailscale 后台 Settings → OAuth clients → 新建，只勾 Auth Keys 写权限、tag `aws`，把 Client ID / Secret 存 Roo 出海空间（标题“Tailscale OAuth shop-auth-keys”）；
     - **上线撤掉 Access 后**：加仓库变量 `PROD_UPTIME_URLS`（如 `https://www.vsgoods.com/healthz https://www.vsgoods.com/`）启用外部探测；生产告警邮件的 SES SMTP 同第 19 条④。
-    - **请你定**（不回复按建议）：D1 生产发布上线初期保留一次点击审批（建议保留）；D2 staging 从每周四改为每天 10:00 UTC 部署 last-green（官网 B2B 每天约 3 分钟中断，建议改）；D3 冻结结束后 Dependabot 补丁 / 小版本 CI 绿自动合并（建议开）。
+    - **已定（2026-12-19 你选全部按建议）**：D1 生产发布上线初期保留一次点击审批（建议保留）；D2 staging 从每周四改为每天 10:00 UTC 部署 last-green（官网 B2B 每天约 3 分钟中断，建议改）；D3 冻结结束后 Dependabot 补丁 / 小版本 CI 绿自动合并（建议开）。
 
 **配置管理（摩天轮）**
 

@@ -14,7 +14,7 @@
 | 合并 | 用户 12-17 授权“CI 通过就合并”，仍要线程自己盯着点合并；**main 没有分支保护**（工作流注释写着“main 受保护”，实际没有） | `ci-ok` 合入后给 main 开分支保护（必需检查 `ci-ok`）+ 仓库允许 auto-merge：线程开 PR 时直接开自动合并，绿了 GitHub 自己合 | 🔧（合入后由 Claude 设置；代理拒绝时转 👤） |
 | 同步内部 Gogs（remote `origin`） | 靠合并的人手动推两边，云端会话推不到，常落后 | `deploy-dev` 工作流新增 `mirror-gogs` 作业：main 每次更新用开发机 runner 的 ssh 密钥推到 Gogs，失败不影响 dev 部署 | 🔧 |
 | 依赖更新（Dependabot） | 积压 25 个 PR，没人合 | 小版本与补丁按生态合成一个 PR（`.github/dependabot.yml` groups），大版本单独提 | 🔧 |
-| 依赖小版本自动合并 | — | CI 绿的补丁 / 小版本组 PR 自动合并 | ❓ D3（冻结后） |
+| 依赖小版本自动合并 | — | CI 绿的补丁 / 小版本组 PR 自动合并（用户 2026-12-19 同意 D3，冻结结束后开） | ⏸ 冻结后 |
 | 已合并分支、旧 worktree | 每晚清理已合并分支（[branch-cleanup.md](branch-cleanup.md)） | 开发机 `.worktrees/` 里 prunable 的目录随分支清理一起 `git worktree prune` | ✅ / 后续顺手 |
 
 ## 2. 构建、发布、回滚
@@ -23,11 +23,11 @@
 | --- | --- | --- | --- |
 | 全量门禁、last-green | 开发机每晚 02:30 `nightly-full.sh` | — | ✅ |
 | dev 部署 | 合并到 main 自动 | — | ✅ |
-| staging 部署 | 每周四 18:00 UTC 部署 last-green | 改为每天部署 last-green（staging 承载官网 B2B，每次约 3 分钟中断，放美国深夜） | ❓ D2 |
+| staging 部署 | 原每周四 18:00 UTC | 每天 10:00 UTC 部署 last-green（用户 2026-12-19 定 D2；staging 承载官网 B2B，每次约 3 分钟中断放美国深夜） | 🔧 |
 | 中国站 staging（m6） | 手动 | 中国站阿里云就绪后并入同一套流水线；现在 m6 与门禁抢资源，不自动 | ⏸ |
 | **生产镜像构建 + 传输** | 在 vs 上手动两条命令（`build-prod-images.sh`、`ship-images.sh`） | 并入 `deploy-prod` 工作流的 `build-ship` 作业：开发机 runner 把提交推到 vs 的 `~/shop-deploy/prod-build`，在 vs 上构建并推 ECR（仓库变量 `PROD_REGISTRY`）或 SSH 直传（`PROD_SSH_TARGET`），与门禁共用锁，结束后把构建缓存压到 30 GB。脚本 `scripts/release/build-ship-remote.sh` / `build-ship.sh` | 🔧 |
 | **生产部署** | 原来：vs 构建传输 → 再手动触发 `deploy-prod` 填 sha | 一次触发：sha 留空即发 last-green → 构建传输 → `production` 审批（镜像已就绪，批准后几分钟上线）→ 蓝绿切流 → 冒烟，冒烟失败自动切回 | 🔧（主机建好后首发验证） |
-| 生产审批 | `production` 环境人工审批 | 上线初期保留一次点击审批（手机 GitHub 可批）；之后可改 staging 跑稳 N 天自动发 | ❓ D1 |
+| 生产审批 | `production` 环境人工审批 | 上线初期保留一次点击审批（手机 GitHub 可批，用户 2026-12-19 定 D1） | ✅ 保留 |
 | **生产回滚** | 登录主机敲 `deploy-prod.sh --rollback <标签>` | 新工作流 `rollback-prod`：手机上点一下，标签留空 = 上一个生产版本；蓝绿下排空期内几秒切回 | 🔧 |
 | 生产 runner、环境审批人 | 未注册 / 未确认 | 主机建好后注册 runner（标签 `shop-prod`）；Settings → Environments → production 设审批人 | 👤 |
 | 迁移前向兼容 | 预检自动比较上次生产部署 | — | ✅ |
@@ -60,7 +60,7 @@
 | 生产 live 密钥 | 用户在主机 `prod.secrets` 里粘贴 | 上线后迁 SSM Parameter Store，部署时由实例角色读取（不再登录主机粘贴）；分步计划已在 [mtl-config.md](mtl-config.md)“生产迁移计划” | ⏸ 上线后 |
 | ECR 推送密钥 | 待用户生成 `shop-ecr-push` 密钥、同意 vs 装 awscli | handoff 第 19 条⑦ | 👤 已列 |
 
-## 6. 要用户拍板（花钱或生产风险）
+## 6. 用户拍板（2026-12-19 全部按建议）
 
 - **D1 生产发布要不要自动**：建议上线初期保留“一键发布 + 一次审批”；跑稳一个月后再考虑 staging 稳定 N 天自动发生产。
 - **D2 staging 改每天部署**：建议每天 10:00 UTC（美国太平洋时间凌晨 2 点）部署 last-green；代价是官网 B2B 每天约 3 分钟不可用。

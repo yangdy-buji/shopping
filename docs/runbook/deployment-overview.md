@@ -118,7 +118,7 @@ flowchart TB
 | 环境 | 机器 | compose 项目 | 入口 | 触发 | 命令 | env 文件 |
 | --- | --- | --- | --- | --- | --- | --- |
 | **dev** | 开发机（模拟服务在 vs） | `shop`（模拟服务 `shop-mocks`） | 买家站 http://localhost:8000、后台 :8001、Mailpit :8025 | 合并到 main 后 `deploy-dev` 工作流自动 | `scripts/deploy-dev-local.sh` | `deploy/env/dev.env` |
-| **staging**（美国站 + B2B 后端） | vs | `shop-staging` | http://vs.lykoi-qilin.ts.net:9000 / :9001；B2B 经 `b2b-api-staging.vsmall.cc` | 每周四 18:00 UTC `deploy-staging` 工作流部署 **last-green**；可手动触发并指定提交 | `DEPLOY_ENV=staging scripts/deploy-dev-local.sh` | `deploy/env/staging.env` |
+| **staging**（美国站 + B2B 后端） | vs | `shop-staging` | http://vs.lykoi-qilin.ts.net:9000 / :9001；B2B 经 `b2b-api-staging.vsmall.cc` | 每天 10:00 UTC `deploy-staging` 工作流部署 **last-green**；可手动触发并指定提交 | `DEPLOY_ENV=staging scripts/deploy-dev-local.sh` | `deploy/env/staging.env` |
 | **cn-staging**（中国站） | m6 | `shop-cn-staging` | http://m6.lykoi-qilin.ts.net:9010 / :9011 | 手动 | `DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh` | `deploy/env/cn-staging.env` + `cn-staging.site.env` |
 | **prod**（未上线） | 生产主机（未购买） | `shop-prod` | `www / admin / open / hooks / static / media.vsmall.cc` | `deploy-prod` 工作流手动 + `production` 环境人工审批 | `scripts/deploy-prod.sh --sha <40 位>`（B2B 先行档加 `--profile b2b`） | `deploy/env/prod.env` / `prod-b2b.env` |
 

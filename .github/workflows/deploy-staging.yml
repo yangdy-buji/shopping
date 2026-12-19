@@ -1,5 +1,5 @@
 # staging 部署（一期 AWS 就绪前 staging 整套在服务器 vs 上，compose 项目 shop-staging；用户决定 2026-11-22，platform-spi #920）。
-# 节奏：每周四把“最近一次全量门禁通过的 main 提交”（last-green，每晚 scripts/ci/nightly-full.sh 写在本机 ~/.cache/shop-gate/nightly/）
+# 节奏：每天（用户 2026-12-19 决定，原为每周四；docs/runbook/automation.md D2）把“最近一次全量门禁通过的 main 提交”（last-green，每晚 scripts/ci/nightly-full.sh 写在本机 ~/.cache/shop-gate/nightly/）
 # 发布到 staging（一期实施计划“每周四发布到 staging”；部署 last-green 而不是 main HEAD：用户 2026-12-01 批准，platform-spi #931）。
 # 也可手动触发并指定提交（不填即 last-green）；指定的提交须已全量通过（scripts/lib/full-gate-check.sh，不通过拒绝部署）。
 # 仍由开发机的自托管 runner 执行：scripts/deploy-remote.sh 把检出的提交推到 vs 的 ~/shop-deploy/staging 后经 ssh（别名 vs-ts）在 vs 上部署。
@@ -8,7 +8,7 @@ name: deploy-staging
 
 on:
   schedule:
-    - cron: '0 18 * * 4' # 周四 18:00 UTC（太平洋时间 10:00 / 11:00）
+    - cron: '0 10 * * *' # 每天 10:00 UTC（太平洋时间 02:00 / 03:00，官网 B2B 约 3 分钟中断放在美国深夜）
   workflow_dispatch:
     inputs:
       ref:
