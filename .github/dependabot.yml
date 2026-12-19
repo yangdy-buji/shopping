@@ -4,16 +4,25 @@ updates:
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }  # 新版本发布 7 天后再提升级，降低供应链投毒风险
+    groups:  # 小版本与补丁合成每个周期一个 PR，大版本仍单独提（便于逐个评估）
+      maven-minor-patch:
+        update-types: [minor, patch]
     open-pull-requests-limit: 10
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }  # 新版本发布 7 天后再提升级，降低供应链投毒风险
+    groups:  # 小版本与补丁合成每个周期一个 PR，大版本仍单独提（便于逐个评估）
+      npm-minor-patch:
+        update-types: [minor, patch]
     open-pull-requests-limit: 10
   - package-ecosystem: docker
     directories: [/app, /frontend/buyer-web, /frontend/admin-web]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }  # 新版本发布 7 天后再提升级，降低供应链投毒风险
+    groups:  # 小版本与补丁合成每个周期一个 PR，大版本仍单独提（便于逐个评估）
+      docker-minor-patch:
+        update-types: [minor, patch]
     ignore:
       # 基础镜像只跟 Node LTS（偶数主版本），奇数主版本不是 LTS
       - dependency-name: node
@@ -25,3 +34,6 @@ updates:
     directory: /
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
+    groups:  # 小版本与补丁合成每个周期一个 PR，大版本仍单独提（便于逐个评估）
+      github-actions-minor-patch:
+        update-types: [minor, patch]

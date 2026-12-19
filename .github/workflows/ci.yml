@@ -489,3 +489,19 @@ jobs:
           name: lighthouse-reports
           path: frontend/buyer-web/.lighthouseci/reports/
           if-no-files-found: ignore
+
+  # 汇总：全部作业通过（或按改动范围跳过）才算通过。分支保护只需要把这一项设为必需检查，
+  # 合并前核对也只看它（docs/runbook/automation.md 第 1 节）。任何作业失败或被取消时失败。
+  ci-ok:
+    if: always()
+    needs: [changes, commitlint, secrets-scan, backend-checks, backend-modules, backend-app, backend-coverage, dependency-scan, image-scan, contract, mocks, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 核对各作业结果
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          if echo "$RESULTS" | grep -Eq '"(failure|cancelled)"'; then
+            echo "::error::有作业失败或被取消"; exit 1
+          fi

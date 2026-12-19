@@ -1,0 +1,60 @@
+# 生产外部可用性探测（docs/runbook/automation.md 第 3 节）：从 GitHub 托管 runner（主机与家里网络之外）每 10 分钟请求一次
+# 仓库变量 PROD_UPTIME_URLS 里的地址（空格分隔，如 https://www.vsgoods.com/healthz https://www.vsgoods.com/）。
+# 连续两次（间隔 30 秒）都不是 2xx 就开一个带 prod-down 标签的 issue（GitHub 会发邮件 / 手机推送给仓库所有者）；
+# 恢复后自动评论并关闭。与主机上的 Grafana 告警互补：主机整台挂掉、网络或 Cloudflare 出问题时 Grafana 发不出告警。
+# 没设 PROD_UPTIME_URLS 时什么也不做（上线前 Access 挡着公网，探测会误报）。
+name: prod-uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: prod-uptime
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    if: vars.PROD_UPTIME_URLS != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      URLS: ${{ vars.PROD_UPTIME_URLS }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: 探测
+        id: probe
+        run: |
+          set -uo pipefail
+          check() { curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -A 'shop-uptime-probe' "$1" 2>/dev/null || echo 000; }
+          bad=""
+          for u in $URLS; do
+            c=$(check "$u")
+            if [[ $c != 2* ]]; then sleep 30; c=$(check "$u"); fi
+            echo "$u -> $c"
+            [[ $c == 2* ]] || bad+="- \`$u\` → HTTP $c"$'\n'
+          done
+          { echo "bad<<EOF"; printf '%s' "$bad"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+      - name: 开 / 关 prod-down issue
+        env:
+          BAD: ${{ steps.probe.outputs.bad }}
+        run: |
+          set -euo pipefail
+          gh label create prod-down --color B60205 --description '生产外部探测失败（prod-uptime 工作流）' 2>/dev/null || true
+          open=$(gh issue list --label prod-down --state open --json number --jq '.[0].number // empty')
+          now=$(date -u '+%Y-%m-%d %H:%M UTC')
+          if [ -n "$BAD" ]; then
+            if [ -z "$open" ]; then
+              gh issue create --label prod-down --title "生产不可用：外部探测失败（${now}）" \
+                --body "$(printf '连续两次探测失败：\n\n%s\n先看 docs/runbook/oncall.md；最快止血见 docs/runbook/deployment-overview.md 第 7 节（回滚：Actions → rollback-prod）。\n\n运行：%s/%s/actions/runs/%s' "$BAD" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
+            fi
+          elif [ -n "$open" ]; then
+            gh issue comment "$open" --body "已恢复（${now}），全部地址 2xx。"
+            gh issue close "$open"
+          fi
