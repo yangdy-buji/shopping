@@ -19,6 +19,6 @@
     "api:types": "npm run types -w @yuanyuan/api-client"
   },
   "devDependencies": {
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   }
 }
