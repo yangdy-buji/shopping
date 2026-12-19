@@ -232,14 +232,15 @@ check_gateway_tls() {
     return 0
   fi
   local h
-  if openssl x509 -help 2>&1 | grep -q -- '-checkhost'; then
+  # 帮助全文先取进变量再匹配：openssl … | grep -q 在 pipefail 下有 SIGPIPE 竞态，偶发误判“不支持 -checkhost”而跳过主机名核对
+  if grep -q -- '-checkhost' <<< "$(openssl x509 -help 2>&1)"; then
     local hosts=("${SHOP_HOST_WWW:-}" "${SHOP_HOST_APEX:-}" "${SHOP_HOST_ADMIN:-}" "${SHOP_HOST_OPEN:-}" "${SHOP_HOST_HOOKS:-}"
       "${SHOP_HOST_STATIC:-}" "${SHOP_HOST_MEDIA:-}" "${SHOP_HOST_GO:-}" "${SHOP_HOST_B2B_API:-}")
     # B2B 部署档只对外开放 admin / b2b-api / media：证书不必覆盖零售的 www / open / hooks / static / go 等主机名
     [ "$PROFILE" != "b2b" ] || hosts=("${SHOP_HOST_ADMIN:-}" "${SHOP_HOST_B2B_API:-}" "${SHOP_HOST_MEDIA:-}")
     for h in "${hosts[@]}"; do
       [ -n "$h" ] || continue
-      openssl x509 -in "$cert" -noout -checkhost "$h" 2>/dev/null | grep -q 'does match' \
+      grep -q 'does match' <<< "$(openssl x509 -in "$cert" -noout -checkhost "$h" 2>/dev/null)" \
         || MISSING+=("GATEWAY_TLS_DIR：证书不包含主机名 ${h}")
     done
   else

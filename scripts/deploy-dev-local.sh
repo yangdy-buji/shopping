@@ -160,7 +160,7 @@ PROFILES=(--profile app)
 if [ "${OBS:-0}" = "1" ]; then
   PROFILES+=(--profile obs)
   export OTEL_SDK_DISABLED=false
-elif docker ps --format '{{.Names}}' | grep -qx "${COMPOSE_PROJECT_NAME}-lgtm-1"; then
+elif grep -qx "${COMPOSE_PROJECT_NAME}-lgtm-1" < <(docker ps --format '{{.Names}}'); then
   # 之前用 OBS=1 起过可观测性：普通部署（合并自动部署、每周 staging 发布）不停它，链路导出也保持开启
   export OTEL_SDK_DISABLED=false
 fi
