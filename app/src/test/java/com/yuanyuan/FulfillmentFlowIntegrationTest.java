@@ -577,6 +577,16 @@ class FulfillmentFlowIntegrationTest {
                         new FulfillmentApi.InterceptLine(999L, Quantity.of(1)))));
         assertThat(late.lines().get(0).reason()).isEqualTo("OUTBOUND");
         assertThat(late.lines().get(1).reason()).isEqualTo("NOT_FOUND");
+        // 还没有任何发货单的子单（付款后履约异步建单之前）：不判拦截失败、不记拦截结果，抛可重试的冲突（2026-12-18 中国站蓝绿验证发现：
+        // 原先按 NOT_FOUND 关掉售后，随后发货单照常生成，买家既不退款又被发货）
+        assertThatThrownBy(() -> fulfillment.interceptDelivery(new FulfillmentApi.InterceptCommand(
+                        "AS-C1C", "S-NO-DELIVERY-YET", List.of(new FulfillmentApi.InterceptLine(1L, Quantity.of(1))))))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("FUL_DELIVERY_NOT_READY"));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM delivery_intercept WHERE aftersale_no = 'AS-C1C'")
+                        .query(Long.class)
+                        .single())
+                .isZero();
 
         jdbc.sql("UPDATE delivery_order SET work_instructions = ? WHERE delivery_no = ?")
                 .params("[\"GIFT SLIP, no prices: C1\"]", p.deliveryNo())

@@ -13,6 +13,7 @@ import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptLine;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptLineResult;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptResultView;
+import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.InterceptMapper;
@@ -65,6 +66,11 @@ class DeliveryIntercepts {
         InterceptRow prior = intercepts.selectById(cmd.aftersaleNo());
         if (prior != null) {
             return FulfillmentStore.JSON.readValue(prior.result, InterceptResultView.class);
+        }
+        if (s.deliveriesOf(cmd.orderNo()).isEmpty()) {
+            // 付款后发货单由 OrderPaid 监听异步生成：还没生成时若按 NOT_FOUND 判拦截失败，售后关闭不退款，随后发货单照常生成并发货。
+            // 抛可重试的冲突，什么都不记（不写 delivery_intercept），发货单生成后重来即可正常拦截
+            throw new BizException(FulfillmentError.FUL_DELIVERY_NOT_READY);
         }
         List<DeliveryOrderRow> ds = s.deliveriesOf(cmd.orderNo()).stream()
                 .filter(d -> "NORMAL".equals(d.deliveryType))
