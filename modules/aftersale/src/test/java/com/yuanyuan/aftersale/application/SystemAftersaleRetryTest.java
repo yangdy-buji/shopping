@@ -30,7 +30,7 @@ class SystemAftersaleRetryTest {
 
     static OrderCancelRequested cancel() {
         return new OrderCancelRequested(
-                "evt-1", "S1", Instant.EPOCH, "S1", "P1", 7L, 1L, List.of(11L), "BUYER_CANCEL_IN_COOLING", "R1", "");
+                "evt-1", "S1", Instant.EPOCH, "S1", "P1", 7L, 1L, List.of(11L), "BUYER_CANCEL_IN_COOLING", "R1", "self.vsmall.2c");
     }
 
     @Test
