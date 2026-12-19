@@ -85,6 +85,7 @@ TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机�
 | `GF_SMTP_HOST` / `GF_SMTP_USER` / `GF_SMTP_PASSWORD` / `GF_SMTP_FROM` | 强烈建议 | 告警邮件 SMTP（`host:port`）；可与业务邮件共用 SES 凭证。缺失时部署警告不阻断，生产告警邮件无法投递 |
 | `GF_SMTP_STARTTLS` | 否 | `MandatoryStartTLS`（587 推荐）/ `OpportunisticStartTLS`（缺省）/ `NoStartTLS` |
 | `ALERT_WEBHOOK_URL` | 否 | 通用 webhook，配置后告警同时发邮件与 webhook |
+| `ALERT_HEARTBEAT_URL` | 否（预检警告） | 外部心跳 ping 地址（healthchecks.io 等），常开告警每 5 分钟打一次，主机挂了由心跳服务报警（docs/runbook/alerting.md“外部心跳”） |
 | `ALERT_EMAIL_TO` | 否 | 覆盖告警收件人（缺省 `alert@voyageseekllc.com`） |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`、`APPLE_*` | 否 | 第三方登录；未配置时只有邮箱验证码 |
 | `STRIPE_TAX_API_KEY` | 否 | 缺省复用 `STRIPE_API_KEY`；是否调用另受功能开关 `tax.stripe` 控制 |
@@ -166,7 +167,7 @@ AWS 就绪前生产是单台主机、一个 web 实例，没有扩容手段。�
 | MySQL binlog | MySQL 显式开 binlog（ROW），保留 15 天（`MYSQL_BINLOG_EXPIRE_SECONDS`，≥ 全量保留 + 1 天）；`mysql-backup.sh binlog --env prod` 每 5 分钟 `FLUSH BINARY LOGS` 并复制已关闭的 binlog 到 `{BACKUP_DIR}/binlog/` | 有异地上传时 RPO ≤ 5 分钟（主机整体损坏也可恢复）；只有本机副本时只防误操作 / 单卷损坏 |
 | 异地 | `BACKUP_UPLOAD_CMD`（secrets 文件）对每个新文件调用一次：如 `aws s3 cp --only-show-errors --sse AES256 {} s3://<桶>/shop-prod/`（S3 兼容存储加 `--endpoint-url`），或 `rclone copy {} remote:shop-prod/`；桶开版本控制与生命周期（≥ 14 天） | 钩子失败时脚本退出 1（cron 邮件 / 日志可见），本地副本保留 |
 | 恢复 | `scripts/ops/restore-drill.sh --backup <全量> [--binlog-dir <binlog 目录>] [--until "UTC 时间"]`：恢复到临时容器、逐表核对行数；真实恢复在核对后把数据导回（或切换到恢复出的实例） | 本地演练数据量下 10 秒级；生产数据量的耗时待生产主机演练（RTO 主要取决于下载与导入时间） |
-| Redis | 不备份：只存会话、结算会话、限流与风控计数等可重建数据；丢失的影响是用户重新登录、重新进入结算（设计 §9 原文） | — |
+| Redis | 不备份：只存会话、结算会话、限流与风控计数等可重建数据；丢失的影响是用户重新登录、重新进入结算（设计 §9 原文）。生产开 RDB 快照（5 分钟内有写就落盘，数据卷 `redis-data`）只为 Redis 或主机重启后会话不丢，并设 `maxmemory 384mb` + `volatile-lru`（`REDIS_MAXMEMORY`，deploy/compose.prod.yaml；稳定性评估 2026-12-19） | — |
 | OpenSearch | 不备份：worker 每日全量重建，丢失后启动即自动重建索引 | ≤ 1 小时 |
 | MinIO（商品图片、售后凭证、面单、发品上传、发券名单） | `scripts/ops/minio-backup.sh mirror --env prod` 每日增量镜像到 `{BACKUP_DIR}/minio/shop-media`（只复制新增与变化的对象，源端删除的对象在备份中保留，防误删），写 `last-mirror.json`；本次新写入的每个文件调用一次 `BACKUP_UPLOAD_CMD`（`{rel}` = 对象 key，保持目录结构，如 `aws s3 cp --only-show-errors --sse AES256 {} s3://<桶>/shop-prod/minio/{rel}`）；或设 `MINIO_BACKUP_TARGET` 为 rclone 远端直接复制到 S3 兼容存储。`minio-backup.sh check` 逐对象比对源桶与备份。工具为 rclone（镜像 `rclone/rclone:1.71.2`）：MinIO 已停止发布 mc 二进制与镜像（dl.min.io 返回 410），rclone `copy` 与 `mc mirror --overwrite` 同义（变更 #155、#390） | RPO ≤ 1 天（每日镜像；新上传的商品图片在当天内可从商家 / 发品协议重新上传）；恢复耗时取决于对象量，演练见下 |
 | secrets 文件、releases、网关证书 | `scripts/ops/config-backup.sh push --env prod`：部署时和每小时有变化就拍本机快照，age 公钥加密后上传到开了版本控制与防删的桶；正式部署未配置或上传失败即拒绝；误删内部密钥时部署拒绝重新生成。见 [config-backup.md](config-backup.md)。**数据库备份没有它无法使用**（加密字段），恢复时先恢复配置 | 误删 1 分钟内（本机快照）；主机丢失约 15 分钟（需要用户的私钥） |

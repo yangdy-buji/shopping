@@ -119,8 +119,36 @@ staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加�
 | shop-chat-ai-budget | P2 | 聊天 AI 的角色预算或 AI 总预算本月用完（LogQL） | [CHAT_AI_BUDGET_EXHAUSTED](b2b-chat.md#chat_ai_budget_exhausted) |
 | shop-chat-followup-overdue | P3 | 有会话置待跟进超过 30 分钟（LogQL） | [CHAT_FOLLOWUP_OVERDUE](b2b-chat.md#chat_followup_overdue) |
 | shop-db-pool-pending | P3 | 有请求等待数据库连接，持续 5 分钟 | [数据库故障](incidents.md#数据库故障) |
+| shop-host-disk | P2 | 主机任一真实磁盘已用 > 80%，持续 10 分钟（`job="host"`） | [主机资源与备份](incidents.md#主机资源与备份) |
+| shop-host-disk-critical | P1 | 主机任一真实磁盘已用 > 90%，持续 5 分钟 | 同上 |
+| shop-host-memory | P2 | 主机可用内存 < 10%，持续 10 分钟 | 同上 |
+| shop-redis-memory | P2 | Redis 用到 maxmemory 的 80%，持续 10 分钟（未设 maxmemory 的环境不计算） | 同上 |
+| shop-backup-full-stale | P2 | 距上次全量备份成功（含上传）> 26 小时（只有跑备份 cron 的主机有这个指标） | 同上 |
+| shop-backup-binlog-stale | P2 | 距上次 binlog 复制成功 > 30 分钟 | 同上 |
+| shop-watchdog | P3 | 常开（`vector(1)`），标签 `watchdog=true`，只发联系点 `shop-heartbeat` | [外部心跳](#外部心跳) |
 
 拒付率口径：卡组织与 Stripe 按自然月、以当月拒付数 / 当月交易数计；告警用 24 小时滑动窗口的开立数 / 支付成功数近似，目的是尽早发现激增，月度拒付率以 Stripe Dashboard 为准。表达式已用 promtool 单元测试验证（1% → P2、0.5% → 不告警、低量 10 笔 → 两条均告警、高量 10 笔 / 2400 笔 → 只 P2）。
+
+## 外部心跳
+
+告警都由同一台主机上的 Grafana 发出：主机整台挂了、网络断了或 Grafana 自己出问题时，一封告警也发不出来（稳定性评估 2026-12-19 第 6 项）。
+补救是“死人开关”：常开告警 `shop-watchdog` 每 5 分钟经联系点 `shop-heartbeat` POST 一次 `ALERT_HEARTBEAT_URL`，外部心跳服务（如 healthchecks.io，
+周期 5 分钟、宽限 10 分钟）超时没收到就发邮件到 alert@。它和 GitHub 托管 runner 上的外部探测 `prod-uptime`（[automation.md](automation.md)）互补：
+探测看买家能不能打开网站，心跳看告警链路本身是否活着。
+
+- 配置：心跳服务新建检查、复制 ping 地址，写进 secrets 文件 `ALERT_HEARTBEAT_URL=https://hc-ping.com/<uuid>`，重新部署（lgtm 重建才读到）。
+- 未配置时投到不可达地址 `alert-heartbeat.invalid`，只在 Grafana 日志里记投递失败，不影响其他告警。
+- 验证：Grafana → Alerting → Contact points → `shop-heartbeat` → Test，心跳服务显示收到；停 lgtm 15 分钟应收到心跳服务的邮件。
+
+## 主机与 Redis 指标
+
+| 指标 | 来源 | 说明 |
+| --- | --- | --- |
+| `node_filesystem_{avail,size}_bytes{mountpoint}`、`node_memory_*`、`node_cpu_seconds_total` 等 | alloy `prometheus.exporter.unix`（`job="host"`） | 宿主机 /proc、/sys、/ 只读挂进 alloy（compose.yaml）；容器 overlay、tmpfs 与 Docker 自己的挂载点已排除 |
+| `redis_memory_used_bytes`、`redis_memory_max_bytes`、`redis_evicted_keys_total` 等 | alloy `prometheus.exporter.redis`（`job="redis"`） | `redis_memory_max_bytes` = maxmemory，生产 384 MB（`REDIS_MAXMEMORY`，deploy/compose.prod.yaml） |
+| `shop_backup_last_success_timestamp_seconds{kind=full\|binlog}` | `scripts/ops/mysql-backup.sh` 成功后写 `{BACKUP_DIR}/metrics/*.prom` | alloy textfile 采集；上传钩子失败不更新 |
+
+数据保留：Prometheus 15 天且不超过 5 GB（`PROMETHEUS_RETENTION_TIME` / `PROMETHEUS_RETENTION_SIZE`）；Loki 15 天（`deploy/docker/grafana/loki-config.yaml`）；Tempo 用镜像缺省 14 天。
 
 ## 指标清单（应用侧）
 

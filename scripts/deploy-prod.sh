@@ -397,6 +397,13 @@ SMTP_MISSING=()
 for k in GF_SMTP_HOST GF_SMTP_USER GF_SMTP_PASSWORD GF_SMTP_FROM; do [ -n "${!k:-}" ] || SMTP_MISSING+=("$k"); done
 [ -z "${GOOGLE_CLIENT_ID:-}" ] && WARNINGS+=("GOOGLE_CLIENT_ID 未配置：买家端不显示 Google 登录（只有邮箱验证码）")
 [ -z "${ALERT_WEBHOOK_URL:-}" ] && WARNINGS+=("ALERT_WEBHOOK_URL 未配置：告警只发邮件 ${ALERT_EMAIL_TO:-}")
+# 稳定性评估 2026-12-19 第 5、6 项：数据库异地备份、备份定时任务、外部心跳（只告警，不拒绝部署）
+[ -z "${BACKUP_UPLOAD_CMD:-}" ] && WARNINGS+=("BACKUP_UPLOAD_CMD 未配置：数据库备份只在本机磁盘，主机损坏即丢（docs/runbook/prod-docker.md“备份与恢复”）")
+# crontab 只在主机上真正部署时看（--check 可能在开发机上跑，和上面“24 小时内的全量备份”同样处理）
+if [ "$MODE" != "check" ] && { ! crontab -l 2>/dev/null | grep -q 'mysql-backup.sh full' || ! crontab -l 2>/dev/null | grep -q 'mysql-backup.sh binlog'; }; then
+  WARNINGS+=("本机 crontab 没有 mysql-backup.sh full / binlog 两行：数据库没有定时备份（docs/runbook/prod-docker.md“定时任务”）")
+fi
+[ -z "${ALERT_HEARTBEAT_URL:-}" ] && WARNINGS+=("ALERT_HEARTBEAT_URL 未配置：主机整台挂掉时没有告警（docs/runbook/alerting.md“外部心跳”）")
 # 正式部署前须清掉彩排数据（测试订单、测试支付与物流记录不能混进正式库）
 if [ "$REHEARSAL" = "0" ] && [ -f "$REHEARSAL_MARKER" ]; then
   if [ "$MODE" = "deploy" ]; then

@@ -56,6 +56,13 @@ FRAMEWORK_METRICS = {
     "hikaricp_connections_acquire_seconds_sum",
     "hikaricp_connections_acquire_seconds_count",
     "hikaricp_connections_acquire_seconds_max",
+    "node_filesystem_avail_bytes",  # alloy prometheus.exporter.unix（job="host"，稳定性评估 2026-12-19）
+    "node_filesystem_size_bytes",
+    "node_memory_MemAvailable_bytes",
+    "node_memory_MemTotal_bytes",
+    "redis_memory_used_bytes",  # alloy prometheus.exporter.redis（job="redis"）
+    "redis_memory_max_bytes",
+    "shop_backup_last_success_timestamp_seconds",  # scripts/ops/mysql-backup.sh 写的 textfile
 }
 
 PROMQL_WORDS = {

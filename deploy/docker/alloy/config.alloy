@@ -156,3 +156,46 @@ prometheus.remote_write "lgtm" {
     url = "http://lgtm:9090/api/v1/write"
   }
 }
+
+// ---------------------------------------------------------------------------
+// 主机与 Redis 指标（稳定性评估 2026-12-19 第 4 项）：应用指标之外，告警还要看主机本身——磁盘、内存、CPU，
+// Redis 内存水位，以及备份脚本最后一次成功的时间。job 标签：host | redis（告警规则 shop-host-* / shop-redis-memory / shop-backup-stale 按它筛选）。
+//   - 主机：compose.yaml 的 alloy 服务把宿主机 /proc、/sys、/ 只读挂到 /host/*；容器里看到的就是宿主机（生产 EC2，本机为 Colima / Docker 虚拟机）。
+//   - 备份：scripts/ops/mysql-backup.sh 每次成功后写 {BACKUP_DIR}/metrics/*.prom（textfile 格式），挂到 /host/textfile。
+// ---------------------------------------------------------------------------
+prometheus.exporter.unix "host" {
+  procfs_path    = "/host/proc"
+  sysfs_path     = "/host/sys"
+  rootfs_path    = "/host/root"
+  set_collectors = ["cpu", "loadavg", "meminfo", "filesystem", "diskstats", "netdev", "pressure", "textfile", "uname"]
+
+  filesystem {
+    // 只看真实磁盘：去掉容器 overlay、tmpfs 等，以及 Docker 自己的挂载点。
+    // 另外排除 Colima 虚拟机里挂进来的 macOS 目录（/Users 等，virtiofs / sshfs / 9p）：从虚拟机里访问 /Users/admin 会触发 macOS 隐私授权弹窗，
+    // 没人点之前整个虚拟机访问主目录卡住（docs/runbook/vs-server.md，2026-11-24），所以连 statfs 都不做
+    fs_types_exclude     = "^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fuse\\..*|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tmpfs|tracefs|virtiofs|9p)$"
+    mount_points_exclude = "^/(dev|proc|run|sys|Users|Volumes|private|opt/homebrew|var/lib/docker/.+|var/lib/containerd/.+)($|/)"
+  }
+
+  textfile {
+    directory = "/host/textfile"
+  }
+}
+
+prometheus.scrape "host" {
+  targets         = prometheus.exporter.unix.host.targets
+  job_name        = "host"
+  scrape_interval = "30s"
+  forward_to      = [prometheus.remote_write.lgtm.receiver]
+}
+
+prometheus.exporter.redis "redis" {
+  redis_addr = "redis:6379"
+}
+
+prometheus.scrape "redis" {
+  targets         = prometheus.exporter.redis.redis.targets
+  job_name        = "redis"
+  scrape_interval = "30s"
+  forward_to      = [prometheus.remote_write.lgtm.receiver]
+}

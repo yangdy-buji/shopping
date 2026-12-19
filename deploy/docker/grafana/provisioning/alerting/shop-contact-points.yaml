@@ -3,6 +3,7 @@
 #   ALERT_WEBHOOK_URL   通用 webhook 地址（迭代 4 用户决定 #2，保留；从仓库外的 secrets 文件读取，Slack / 企业 IM / 值班工具的入站 webhook 均可）
 #   ALERT_RECEIVER      通知策略使用的联系点：shop-email（默认，只发邮件）| shop-email-webhook（配置了 webhook 时由部署脚本设置，邮件 + webhook）
 #                       | shop-webhook（只发 webhook，手动设置）
+#   ALERT_HEARTBEAT_URL 外部心跳地址（联系点 shop-heartbeat，只接收常开告警 shop-watchdog；未配置时投到不可达地址）
 # 邮件经 Grafana SMTP（GF_SMTP_HOST / USER / PASSWORD / FROM，secrets 文件）：未配置时 dev / staging 投递到本环境 Mailpit（不外发），
 # prod 部署脚本给出警告。外部可达待 SMTP（推荐 AWS SES SMTP，过渡可用 Gmail 应用专用密码），见 docs/runbook/alerting.md。
 apiVersion: 1
@@ -44,6 +45,19 @@ contactPoints:
           httpMethod: POST
           maxAlerts: 20
 
+  # 外部心跳（稳定性评估 2026-12-19 第 6 项）：只接收常开告警 shop-watchdog（标签 watchdog=true），每 5 分钟 POST 一次
+  # ALERT_HEARTBEAT_URL（healthchecks.io 等“死人开关”服务的 ping 地址）。主机整台挂了或 Grafana 发不出通知时心跳中断，由心跳服务发邮件
+  - orgId: 1
+    name: shop-heartbeat
+    receivers:
+      - uid: shop-heartbeat
+        type: webhook
+        disableResolveMessage: true
+        settings:
+          url: ${ALERT_HEARTBEAT_URL}
+          httpMethod: POST
+          maxAlerts: 1
+
 # 旧联系点 shop-mailpit（迭代 4 切片 3）由 shop-email 取代：已启动过 lgtm 的环境数据卷里还留着它，provisioning 删除
 deleteContactPoints:
   - orgId: 1
@@ -57,6 +71,13 @@ policies:
     group_interval: 5m
     repeat_interval: 4h
     routes:
+      # 常开心跳告警只发外部心跳地址，不发邮件（放在最前面，匹配后不再往下走）
+      - receiver: shop-heartbeat
+        object_matchers:
+          - [watchdog, =, "true"]
+        group_wait: 0s
+        group_interval: 1m
+        repeat_interval: 5m
       # P1：15 分钟内响应，全天候（非功能与安全基线 §6）；未恢复每小时重复
       - receiver: ${ALERT_RECEIVER}
         object_matchers:
