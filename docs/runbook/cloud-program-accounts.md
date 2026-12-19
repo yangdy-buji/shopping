@@ -1,4 +1,4 @@
-# 运行手册：用受限程序账号建删云验证机（AWS + 阿里云）
+# 运行手册：用受限程序账号建删云验证机（AWS + 阿里云 + Cloudflare）
 
 > 给 Agent 看。读完应能：①理解这套环境怎么搭起来的、为什么这样设计；②在不需要用户登录控制台的前提下，自己建验证机、远程执行命令、销毁；③在新账号/新项目里照样搭一套。
 > 2026-12-17 首次搭建并完整演练通过（AWS、阿里云各建删一轮，无残留）。
@@ -65,7 +65,7 @@
 5. 按量付费要求账户余额 ≥ ¥100，不够时开机会报 `InvalidAccountStatus.NotEnoughBalance`，请用户充值。
 
 ### 4.3 云端容器网络
-Claude 云端容器默认白名单不含阿里云 API。已在 Default 环境加了 `ecs.cn-hangzhou.aliyuncs.com`、`vpc.cn-hangzhou.aliyuncs.com`（用 `update_environment`，用户点审批卡）。AWS 的 `*.amazonaws.com` 默认已放行。用户设备的 VM 同样不通阿里云。
+Claude 云端容器默认白名单不含阿里云 API。已在 Default 环境加了 `ecs.cn-hangzhou.aliyuncs.com`、`vpc.cn-hangzhou.aliyuncs.com`（用 `update_environment`，用户点审批卡）。AWS 的 `*.amazonaws.com` 默认已放行。2026-12-19 另加了 `api.cloudflare.com`（Cloudflare API，见第 9 节）。用户设备的 VM 同样不通阿里云。
 
 ## 5. 日常使用
 
@@ -144,6 +144,7 @@ AWS（应被拒）：不带标签 / m7g.8xlarge 的 dry-run、`iam list-users`�
 | 阿里云刚开机就释放报 `IncorrectInstanceStatus.Initializing` | 等 10–30 秒重试 |
 | 阿里云 API 连接被拒（403 from proxy） | 云端环境白名单缺对应域名，`update_environment` 加具体主机名 |
 | 预算向导跳过了预警设置 | “下一步”点了两次，回上一步补 |
+| Cloudflare 后台页里 `fetch('/api/v4/…')` 写操作（DELETE/POST）返回 403 “Sorry, you have been blocked” | 后台会话只能读，写会被 Cloudflare 自己的防护拦下；改用第 9 节的 API Token 从云端容器直连 `api.cloudflare.com` |
 
 ## 8. 需要人参与的事
 
@@ -151,3 +152,35 @@ AWS（应被拒）：不带标签 / m7g.8xlarge 的 dry-run、`iam list-users`�
 - 扩权限：改 `shop-iam-bootstrap` 栈（root）或 RAM 策略新版本（主账号）。Agent 不能自己扩权。
 - 付费：阿里云充值、包年包月下单、改预算金额。
 - 开会计费的机器前先告诉用户一声；验证结束立刻销毁。
+
+## 9. Cloudflare（vsgoods.com 的临时 DNS、隧道、Access）
+
+验证站经 cloudflared 隧道接到 vsgoods.com，测完要删 CNAME、隧道、Access 应用等。2026-12-19 起这些都用 API Token 操作，不再请用户登录后台。
+
+- 凭证：Roo 出海（voyageseek）空间，站点 `api.cloudflare.com`，标题“Cloudflare shop-verify API Token”（vk_ca644c11-…）。Token 在 jack 的用户下创建，无到期日，不限 IP。
+- 权限（只有这些）：
+  - 区域 vsgoods.com：DNS Edit、Zone Read。
+  - 账户 VoyageSeek LLC：Cloudflare Tunnel Edit、Access: Apps and Policies Edit、Access: Organizations, Identity Providers, and Groups Edit。
+  - 不能动其他区域的 DNS、WAF、Workers、账单、成员。要别的权限请用户在 My Profile → API tokens 编辑这个 Token。
+- 常量：账户 ID `54d37c7306cbc337dbac6722b9445165`，vsgoods.com 区域 ID `ef819cdb994cc31b35437cb32f010c5f`。
+- 用法（Token 只放在当前命令的环境变量里）：
+
+```bash
+B=https://api.cloudflare.com/client/v4; A=54d37c7306cbc337dbac6722b9445165; Z=ef819cdb994cc31b35437cb32f010c5f
+H=(-H "Authorization: Bearer $CF_API_TOKEN")
+curl -s "${H[@]}" $B/user/tokens/verify                                   # 自检：status=active
+curl -s "${H[@]}" "$B/zones/$Z/dns_records?per_page=200"                 # 列 DNS（临时记录 comment 带“shop-verify 临时”）
+curl -s -X POST "${H[@]}" -H 'content-type: application/json' $B/zones/$Z/dns_records \
+  -d '{"type":"CNAME","name":"www","content":"<隧道ID>.cfargotunnel.com","proxied":true,"comment":"shop-verify 临时，测完删除"}'
+curl -s -X DELETE "${H[@]}" $B/zones/$Z/dns_records/<记录ID>
+curl -s "${H[@]}" "$B/accounts/$A/cfd_tunnel?is_deleted=false"           # 列隧道
+curl -s -X DELETE "${H[@]}" $B/accounts/$A/cfd_tunnel/<隧道ID>/connections # 先断连接
+curl -s -X DELETE "${H[@]}" $B/accounts/$A/cfd_tunnel/<隧道ID>
+curl -s "${H[@]}" $B/accounts/$A/access/apps                              # Access 应用
+curl -s -X DELETE "${H[@]}" $B/accounts/$A/access/apps/<应用ID>
+curl -s "${H[@]}" $B/accounts/$A/access/identity_providers               # 登录方式（One-time PIN 等）
+```
+
+- 规矩：只删 comment 带“shop-verify 临时”的 DNS 记录和名字以 `shop-verify-` 开头的隧道、Access 应用；`fs`、`ntfy`、`passport`、`roo`、`shop-dev-hooks`、`shop-staging-b2b`、`spider` 等隧道和邮件相关 DNS（MX、SPF、DKIM、DMARC、send/rsend）是在用的，不要碰。
+- 2026-12-19 首次使用：删掉了 shop-verify 的 9 条 CNAME、隧道 shop-verify-vsgoods、Access 应用 shop-verify-vsgoods 和 One-time PIN 登录方式，全部成功。
+- 轮换或作废：用户在 Cloudflare 后台 My Profile → API tokens 里 Roll 或 Delete，新值存回 Roo 同一条凭证。
