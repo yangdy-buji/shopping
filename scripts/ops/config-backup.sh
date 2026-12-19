@@ -78,7 +78,7 @@ trap 'rm -rf "$TMP"' EXIT
 # 要备份的文件：路径在 HOME 下时记为 ~/…，换主机（用户名不同）也能恢复
 tracked_files() {
   local f
-  for f in "$SECRETS_FILE" "$SECRETS_DIR/${SHOP_ENV}.releases" "$SECRETS_DIR/${SHOP_ENV}.local.env"; do
+  for f in "$SECRETS_FILE" "$SECRETS_DIR/${SHOP_ENV}.releases" "$SECRETS_DIR/${SHOP_ENV}.rollbacks" "$SECRETS_DIR/${SHOP_ENV}.local.env"; do
     [ -f "$f" ] && echo "$f"
   done
   if [ -n "${GATEWAY_TLS_DIR:-}" ]; then
