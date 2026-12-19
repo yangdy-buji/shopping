@@ -94,6 +94,12 @@
     - **Tailscale OAuth 客户端**（以后开机器不用每次找你要 auth key）：Tailscale 后台 Settings → OAuth clients → 新建，只勾 Auth Keys 写权限、tag `aws`，把 Client ID / Secret 存 Roo 出海空间（标题“Tailscale OAuth shop-auth-keys”）；
     - **上线撤掉 Access 后**：加仓库变量 `PROD_UPTIME_URLS`（如 `https://www.vsgoods.com/healthz https://www.vsgoods.com/`）启用外部探测；生产告警邮件的 SES SMTP 同第 19 条④。
     - **已定（2026-12-19 你选全部按建议）**：D1 生产发布上线初期保留一次点击审批（建议保留）；D2 staging 从每周四改为每天 10:00 UTC 部署 last-green（官网 B2B 每天约 3 分钟中断，建议改）；D3 冻结结束后 Dependabot 补丁 / 小版本 CI 绿自动合并（建议开）。
+25. **架构稳定性与性能评估（2026-12-19，评估文档 https://claude.ai/artifact/RZDtsMtYLyH1yuuzEw8ehb ）**：上线前建议补 6 件事（类生产压测、web 在途请求上限、Redis maxmemory、主机层监控、异地备份与 EBS 快照、告警心跳），都不改业务代码。要你做的：
+    - **回复是否同意 5 项小改动**（文档第 4 节：Redis maxmemory + RDB 快照、主机指标与告警、日志保留期、Grafana 外部心跳、部署预检检查备份）：同意后 Claude 开 PR，CI 通过即合并；
+    - **正式机建好后同意做约 1 天压测**（彩排模式，`load/mixed.js` + `load/hot-item.js`），压测结果用来定 web 在途请求上限与网关防洪速率；
+    - **同意建异地备份桶与 EBS 每日快照**（约 4–8 美元/月，估算待复核；可与第 18 条配置备份桶一起建）；
+    - **注册外部心跳服务**（如 healthchecks.io 免费档，用 alert@voyageseekllc.com），把心跳地址存 Roo 后告诉 Claude 编号；
+    - 托管数据库 + 两台应用机的触发条件与第 23 条 B5 合并决定。
 
 **配置管理（摩天轮）**
 
