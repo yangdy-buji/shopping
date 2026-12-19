@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  每晚清理已合并进 main 的本地分支、worktree 与 GitHub / Gogs 远程分支（用户 2026-12-14 要求；docs/runbook/branch-cleanup.md）。
-  每天 00:00 按本机时区（vs 为 America/New_York）；本机睡眠错过时，launchd 在唤醒后补跑一次。
+  定时清理已合并进 main 的本地分支、worktree 与 GitHub / Gogs 远程分支（用户 2026-12-14、12-19 要求；docs/runbook/branch-cleanup.md）。
+  每小时第 5 分钟一次（远程分支每天只清一次，当天第一次运行时）；本机睡眠错过时，launchd 在唤醒后补跑一次。
   模板：__HOME__、__REPO__ 由 install-branch-cleanup.sh 替换后装到 ~/Library/LaunchAgents（不要手工复制本文件）。
-  跑的是安装时复制到 ~/.cache/shop-branch-cleanup/ 的脚本副本，主仓库停在哪个分支都不影响；脚本更新后重新安装。
+  跑的是安装时复制到 ~/.cache/shop-branch-cleanup/ 的脚本副本，主仓库停在哪个分支都不影响；
+  脚本在 main 上更新后副本自动跟上（SHOP_CLEANUP_SELF_UPDATE），只有改本 plist 才要重新安装。
 -->
 <plist version="1.0">
 <dict>
@@ -25,15 +26,17 @@
     <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>SHOP_CLEANUP_REPO</key>
     <string>__REPO__</string>
+    <key>SHOP_CLEANUP_SELF_UPDATE</key>
+    <string>1</string>
+    <key>SHOP_CLEANUP_REMOTE_STAMP</key>
+    <string>__HOME__/.cache/shop-branch-cleanup/remote-cleaned-on</string>
     <key>LANG</key>
     <string>en_US.UTF-8</string>
   </dict>
   <key>StartCalendarInterval</key>
   <dict>
-    <key>Hour</key>
-    <integer>0</integer>
     <key>Minute</key>
-    <integer>0</integer>
+    <integer>5</integer>
   </dict>
   <key>RunAtLoad</key>
   <false/>

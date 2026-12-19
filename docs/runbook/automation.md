@@ -15,7 +15,7 @@
 | 同步内部 Gogs（remote `origin`） | 靠合并的人手动推两边，云端会话推不到，常落后 | `deploy-dev` 工作流新增 `mirror-gogs` 作业：main 每次更新用开发机 runner 的 ssh 密钥推到 Gogs，失败不影响 dev 部署 | 🔧 |
 | 依赖更新（Dependabot） | 积压 25 个 PR，没人合 | 小版本与补丁按生态合成一个 PR（`.github/dependabot.yml` groups），大版本单独提 | 🔧 |
 | 依赖小版本自动合并 | — | CI 绿的补丁 / 小版本组 PR 自动合并（用户 2026-12-19 同意 D3，冻结结束后开） | ⏸ 冻结后 |
-| 已合并分支、旧 worktree | 每晚清理已合并分支（[branch-cleanup.md](branch-cleanup.md)） | 开发机 `.worktrees/` 里 prunable 的目录随分支清理一起 `git worktree prune` | ✅ / 后续顺手 |
+| 已合并分支、旧 worktree | 每小时清理已合并的本地分支与 worktree、每天清理远程分支（[branch-cleanup.md](branch-cleanup.md)） | 开发机 `.worktrees/` 里 prunable 的目录随分支清理一起 `git worktree prune` | ✅ / 后续顺手 |
 
 ## 2. 构建、发布、回滚
 
