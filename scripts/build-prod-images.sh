@@ -5,8 +5,8 @@
 #
 #   scripts/build-prod-images.sh --sha <40 位 sha>      # 要求检出的就是该 sha 且工作区干净
 #
-# 镜像名与标签须与 deploy-prod.sh 的 images_for 一致：shop-app、shop-buyer-web-prod（彩排 shop-buyer-web-rehearsal）、
-# shop-admin-web（彩排 shop-admin-web-rehearsal），标签 = git rev-parse --short=12。
+# 镜像名见 scripts/lib/prod-images.sh（与 deploy-prod.sh、ship-images.sh 共用），标签 = git rev-parse --short=12。
+# 中国站：PROD_ENV_FILE=deploy/env/cn-prod.env（SHOP_SITE_LOCALE=zh-CN，买家站镜像名带 -zh-cn；不接 Stripe）。
 # 买家站镜像在构建期写入 Stripe 可发布密钥（不是秘密）与站点语言，所以构建参数取生产环境文件与 secrets（与 deploy-prod.sh 同一来源）：
 #   PROD_ENV_FILE     环境文件（缺省 deploy/env/prod.env）：SHOP_SITE_LOCALE、ALPINE_MIRROR、MAVEN_MIRROR_URL 等
 #   SHOP_SECRETS_DIR  secrets 目录（缺省 ~/.config/yuanyuan）：只读 {SHOP_ENV}.secrets 里的 STRIPE_PUBLISHABLE_KEY、PROD_REHEARSAL
@@ -54,8 +54,10 @@ case "${REHEARSAL:-0}" in
   1|true) REHEARSAL=1 ;;
   *) echo "PROD_REHEARSAL 只能是 1 或 0（当前 '${REHEARSAL}'）" >&2; exit 2 ;;
 esac
-# 与 deploy-prod.sh 预检同一规则：正式镜像只带 live 可发布密钥，彩排镜像只带测试可发布密钥
-if [ "$REHEARSAL" = "1" ]; then
+# 与 deploy-prod.sh 预检同一规则：正式镜像只带 live 可发布密钥，彩排镜像只带测试可发布密钥。中国站（SHOP_SITE=cn）不接 Stripe，不带可发布密钥
+if [ "${SHOP_SITE:-us}" = cn ]; then
+  [ -z "${STRIPE_PUBLISHABLE_KEY:-}" ] || { echo "STRIPE_PUBLISHABLE_KEY：中国站买家站镜像不带 Stripe 可发布密钥" >&2; exit 3; }
+elif [ "$REHEARSAL" = "1" ]; then
   [[ ${STRIPE_PUBLISHABLE_KEY:-} =~ ^pk_test_[A-Za-z0-9]+ ]] \
     || { echo "STRIPE_PUBLISHABLE_KEY：彩排镜像须用 Stripe 测试可发布密钥（pk_test_…）" >&2; exit 3; }
 else
@@ -67,12 +69,9 @@ export SHOP_REHEARSAL=$REHEARSAL
 
 PLATFORM=${IMAGE_PLATFORM:-linux/arm64}
 TAG=$(git rev-parse --short=12 HEAD)
-export SHOP_IMAGE=shop-app:$TAG
-if [ "$REHEARSAL" = "1" ]; then
-  export BUYER_WEB_IMAGE=shop-buyer-web-rehearsal:$TAG ADMIN_WEB_IMAGE=shop-admin-web-rehearsal:$TAG
-else
-  export BUYER_WEB_IMAGE=shop-buyer-web-prod:$TAG ADMIN_WEB_IMAGE=shop-admin-web:$TAG
-fi
+# shellcheck source=lib/prod-images.sh
+. scripts/lib/prod-images.sh
+prod_image_names "$TAG" "$REHEARSAL"
 IMAGES=("$SHOP_IMAGE" "$BUYER_WEB_IMAGE" "$ADMIN_WEB_IMAGE")
 if [ "${BUILD_DRY_RUN:-0}" = "1" ]; then  # 只给测试用：打印将构建的镜像后退出
   printf '%s\n' "${IMAGES[@]}"

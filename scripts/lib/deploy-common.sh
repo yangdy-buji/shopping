@@ -36,8 +36,69 @@ rand_b64() { openssl rand -base64 "$1"; }
 # 只含字母数字（可安全放进 SQL 字面量与 URL）
 rand_alnum() { openssl rand -base64 $(($1 * 2)) | tr -d '/+=\n' | cut -c1-"$1"; }
 # RSA 2048 私钥（PKCS#8 DER）与其公钥（SubjectPublicKeyInfo DER）的单行 Base64：可以直接 source、可以进 compose env_file（中国站支付模拟服务用）
-rsa_private_der_b64() { openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER 2>/dev/null | base64 | tr -d '\n'; }
+# 私钥一律转成 PKCS#8：OpenSSL 3.0（Ubuntu 22.04）的 genpkey -outform DER 输出 PKCS#1，模拟服务（Node）与接入包只认 PKCS#8（cn-trial 验证发现）
+rsa_private_der_b64() { openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 | tr -d '\n'; }
 rsa_public_der_b64() { printf '%s' "$1" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 | tr -d '\n'; }
+
+# 中国站（SHOP_SITE=cn，cn-#50）中国渠道模拟服务（profile cn-mocks）的模拟凭证：阿里云短信、快递鸟、微信支付、支付宝、诺诺。
+# 全是随机生成的模拟值（不是任何服务商的凭证），首次部署写入 $SECRETS_FILE，之后不变。dev / staging（deploy-dev-local.sh）与
+# 中国站生产彩排（deploy-prod.sh --profile cn，PROD_REHEARSAL=1）共用。用法：ensure_cn_mock_secrets <环境名，只用于说明文字>
+ensure_cn_mock_secrets() {
+  local label=$1
+  SMS_SECRET_PREFIX="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_ALIYUN_SMS"
+  ensure_secret "${SMS_SECRET_PREFIX}_ACCESS_KEY_ID" "mock$(rand_alnum 16)" "${label} 的短信模拟服务 AccessKeyId"
+  ensure_secret "${SMS_SECRET_PREFIX}_ACCESS_KEY_SECRET" "$(rand_alnum 30)" "${label} 的短信模拟服务 AccessKeySecret"
+  # 快递鸟模拟服务的 ApiKey（C5-1b）：后端连接 kdniao-sf 经 SHOP_SECRET_<shop.env>_KDNIAO_API_KEY 读取，模拟服务用它验签与给推送签名
+  KDNIAO_SECRET="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_KDNIAO_API_KEY"
+  ensure_secret "$KDNIAO_SECRET" "mock$(rand_alnum 28)" "${label} 的快递鸟模拟服务 ApiKey"
+  # 微信支付模拟服务（C5-1c1）：商户密钥对（私钥给后端签请求，公钥由此导出给模拟服务验签）、平台密钥对（私钥只给模拟服务、不带 SHOP_SECRET_ 前缀，
+  # 公钥给后端验应答与回调）、APIv3 密钥（32 位，回调加密）、小程序 AppSecret。密钥是单行 Base64 DER（私钥 PKCS#8、公钥 SPKI），接入包与模拟服务都认
+  WXP_SECRET="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_WECHATPAY"
+  ensure_secret "${WXP_SECRET}_MERCHANT_PRIVATE_KEY" "$(rsa_private_der_b64)" "${label} 的微信支付模拟商户私钥"
+  if ! grep -q '^WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY=' "$SECRETS_FILE"; then
+    _wxp_platform=$(rsa_private_der_b64)
+    ensure_secret WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY "$_wxp_platform" "${label} 的微信支付模拟服务平台私钥"
+    sed -i.bak "/^${WXP_SECRET}_PUBLIC_KEY=/d" "$SECRETS_FILE" && rm -f "$SECRETS_FILE.bak"
+    ensure_secret "${WXP_SECRET}_PUBLIC_KEY" "$(rsa_public_der_b64 "$_wxp_platform")" "${label} 的微信支付模拟平台公钥"
+    unset _wxp_platform
+  fi
+  ensure_secret "${WXP_SECRET}_API_V3_KEY" "$(rand_alnum 32)" "${label} 的微信支付模拟 APIv3 密钥"
+  ensure_secret "${WXP_SECRET}_MP_APP_SECRET" "$(rand_alnum 32)" "${label} 的微信小程序模拟 AppSecret"
+  # 支付宝模拟服务（C5-1c2）：应用密钥对（私钥给后端签请求，公钥由此导出给模拟服务验签）、支付宝密钥对（私钥只给模拟服务、不带 SHOP_SECRET_ 前缀，
+  # 公钥给后端验应答与异步通知）。单行 Base64 DER
+  ALI_SECRET="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_ALIPAY"
+  ensure_secret "${ALI_SECRET}_APP_PRIVATE_KEY" "$(rsa_private_der_b64)" "${label} 的支付宝模拟应用私钥"
+  if ! grep -q '^ALIPAY_MOCK_PRIVATE_KEY=' "$SECRETS_FILE"; then
+    _ali_platform=$(rsa_private_der_b64)
+    ensure_secret ALIPAY_MOCK_PRIVATE_KEY "$_ali_platform" "${label} 的支付宝模拟服务私钥"
+    sed -i.bak "/^${ALI_SECRET}_PUBLIC_KEY=/d" "$SECRETS_FILE" && rm -f "$SECRETS_FILE.bak"
+    ensure_secret "${ALI_SECRET}_PUBLIC_KEY" "$(rsa_public_der_b64 "$_ali_platform")" "${label} 的支付宝模拟公钥"
+    unset _ali_platform
+  fi
+  # 诺诺模拟服务（C5-1d）：appKey / appSecret，后端连接 nuonuo-main 经 SHOP_SECRET_<shop.env>_NUONUO_APP_KEY / _APP_SECRET 读取，模拟服务用它核对签名
+  NN_SECRET="SHOP_SECRET_$(printf '%s' "${SHOP_ENV:-dev}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')_NUONUO"
+  ensure_secret "${NN_SECRET}_APP_KEY" "mock$(rand_alnum 12)" "${label} 的诺诺模拟服务 appKey"
+  ensure_secret "${NN_SECRET}_APP_SECRET" "$(rand_alnum 32)" "${label} 的诺诺模拟服务 appSecret"
+}
+
+# 把模拟服务需要的凭证导出给 compose（模拟服务的环境变量）。先 ensure_cn_mock_secrets 并读入 secrets 文件
+export_cn_mock_env() {
+  local _id _sec _mk _v3 _mp _ak _nk _ns
+  _id="${SMS_SECRET_PREFIX}_ACCESS_KEY_ID" _sec="${SMS_SECRET_PREFIX}_ACCESS_KEY_SECRET"
+  export ALIYUN_SMS_MOCK_ACCESS_KEY_ID="${!_id}" ALIYUN_SMS_MOCK_ACCESS_KEY_SECRET="${!_sec}"
+  export KDNIAO_MOCK_API_KEY="${!KDNIAO_SECRET}"
+  _mk="${WXP_SECRET}_MERCHANT_PRIVATE_KEY" _v3="${WXP_SECRET}_API_V3_KEY" _mp="${WXP_SECRET}_MP_APP_SECRET"
+  WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY="$(rsa_public_der_b64 "${!_mk}")"
+  export WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY
+  export WECHATPAY_MOCK_API_V3_KEY="${!_v3}" WECHATPAY_MOCK_MP_APP_SECRET="${!_mp}"
+  # 小程序登录（cn-#59）：后端换 openid 与手机号也走 wechatpay-mock，AppSecret 与模拟服务同一个
+  export WECHAT_MP_APP_SECRET="${!_mp}"
+  _ak="${ALI_SECRET}_APP_PRIVATE_KEY"
+  ALIPAY_MOCK_APP_PUBLIC_KEY="$(rsa_public_der_b64 "${!_ak}")"
+  export ALIPAY_MOCK_APP_PUBLIC_KEY ALIPAY_MOCK_PRIVATE_KEY
+  _nk="${NN_SECRET}_APP_KEY" _ns="${NN_SECRET}_APP_SECRET"
+  export NUONUO_MOCK_APP_KEY="${!_nk}" NUONUO_MOCK_APP_SECRET="${!_ns}"
+}
 
 # 业务包凭证（平台 SPI 计划 R2，变更 platform-spi #209、#218）：包的连接配置以 `secret:<路径>` 引用凭证，运行时读环境变量
 # SHOP_SECRET_<路径大写，非字母数字换成下划线>。secrets 文件里以 SHOP_SECRET_ 开头的行过滤到 <SECRETS_DIR>/<环境>.spi-secrets.env

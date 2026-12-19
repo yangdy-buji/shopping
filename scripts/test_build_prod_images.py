@@ -20,10 +20,12 @@ class BuildPushImagesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="build-prod-")
         self.repo = Path(self.tmp) / "repo"
-        (self.repo / "scripts").mkdir(parents=True)
+        (self.repo / "scripts" / "lib").mkdir(parents=True)
         (self.repo / "deploy" / "env").mkdir(parents=True)
         shutil.copy(ROOT / "scripts" / "build-prod-images.sh", self.repo / "scripts")
+        shutil.copy(ROOT / "scripts" / "lib" / "prod-images.sh", self.repo / "scripts" / "lib")
         shutil.copy(ROOT / "deploy" / "env" / "prod.env", self.repo / "deploy" / "env")
+        shutil.copy(ROOT / "deploy" / "env" / "cn-prod.env", self.repo / "deploy" / "env")
         self.secrets_dir = Path(self.tmp) / "secrets"
         self.secrets_dir.mkdir()
         git = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
@@ -58,6 +60,20 @@ class BuildPushImagesTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("shop-buyer-web-rehearsal:", p.stdout)
         self.assertIn("shop-admin-web-rehearsal:", p.stdout)
+
+    def test_cn_site_buyer_image_has_locale_suffix_and_no_stripe_key(self):
+        # 中国站（cn-prod.env：SHOP_SITE=cn、SHOP_SITE_LOCALE=zh-CN）：买家站镜像名带 -zh-cn，不要也不接受 Stripe 可发布密钥
+        tag = self.sha[:12]
+        p = self.run_script("--sha", self.sha, secrets="PROD_REHEARSAL=1\n", env_extra={"PROD_ENV_FILE": "deploy/env/cn-prod.env"})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(p.stdout.split(), [
+            f"shop-app:{tag}",
+            f"shop-buyer-web-rehearsal-zh-cn:{tag}",
+            f"shop-admin-web-rehearsal:{tag}",
+        ])
+        p = self.run_script("--sha", self.sha, secrets=f"PROD_REHEARSAL=1\nSTRIPE_PUBLISHABLE_KEY={TEST_PK}\n",
+                            env_extra={"PROD_ENV_FILE": "deploy/env/cn-prod.env"})
+        self.assertEqual(p.returncode, 3)
 
     def test_publishable_key_must_match_mode(self):
         cases = [
@@ -96,10 +112,16 @@ class ConsistentWithDeployProdTest(unittest.TestCase):
     """deploy-prod.sh 拉镜像时的名与标签须与构建脚本一致。"""
 
     def test_deploy_prod_uses_same_tag_length_and_repos(self):
+        # 三个脚本的镜像名都来自 scripts/lib/prod-images.sh 的 prod_image_names
         text = (ROOT / "scripts" / "deploy-prod.sh").read_text()
         self.assertIn("TAG=$(git rev-parse --short=12 HEAD)", text)
-        for repo in ("shop-app:", "shop-buyer-web-prod:", "shop-admin-web:"):
-            self.assertIn(repo, text)
+        for script in ("deploy-prod.sh", "build-prod-images.sh", "ship-images.sh"):
+            body = (ROOT / "scripts" / script).read_text()
+            self.assertIn(". scripts/lib/prod-images.sh", body, script)
+            self.assertIn("prod_image_names ", body, script)
+        lib = (ROOT / "scripts" / "lib" / "prod-images.sh").read_text()
+        for repo in ("shop-app:", "shop-buyer-web-prod", "shop-admin-web:", "shop-buyer-web-rehearsal", "shop-admin-web-rehearsal:"):
+            self.assertIn(repo, lib)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,9 @@
 #   加 --profile b2b：B2B 部署档（环境文件缺省 deploy/env/prod-b2b.env）：预检不要求 Stripe / EasyPost / 地址校验，改要 B2B 站点发布的
 #   R2 与 deploy hook、官网接口 b2b-api 的边缘密钥 / Turnstile / 独立发信 / 来源白名单，并拒绝任何 *-mock 服务或模拟地址；
 #   证书主机为 admin / b2b-api / media，就绪与冒烟用 admin 与 b2b-api 主机（不用 www）；其余检查与流程不变（docs/runbook/b2b-site.md“B2B 部署档”）
+#   加 --profile cn：中国站（环境文件缺省 deploy/env/cn-prod.env，profile web,cn / worker,cn，买家站镜像 *-zh-cn）：迁移后执行站点初始化
+#   （scripts/cn/init-site.sh）。中国站正式凭证的预检尚未定义，目前只支持彩排（PROD_REHEARSAL=1）：中国渠道走模拟服务（profile cn-mocks），
+#   预检不要求 Stripe / EasyPost / PayPal / SES（docs/runbook/blue-green.md“中国站”）
 #
 # 流程（部署）：预检（缺 live 密钥或配置不合规 → 拒绝并列出缺项；Grafana SMTP 未配置 → 醒目警告不阻断）→ 迁移前向兼容检查
 # （相对上次生产部署的提交）→ 构建镜像（标签 = git 短 sha）→ 启动依赖、建报表只读账号 → 迁移 → 可观测性 → 应用 → 网关
@@ -38,7 +41,7 @@ SHA=""
 ROLLBACK_TAG=""
 DRAIN_COLOR=""
 DRAIN_SWITCH=""
-usage() { sed -n '2,31p' "$0"; exit 2; }
+usage() { sed -n '2,34p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) MODE=check; shift ;;
@@ -47,7 +50,7 @@ while [ $# -gt 0 ]; do
     --finish-drain) MODE=finish-drain; DRAIN_COLOR=${2:-}; DRAIN_SWITCH=${3:-}; shift 3 || shift $# ;;
     --profile)
       PROFILE=${2:-}
-      case "$PROFILE" in b2b) ;; *) echo "未知部署档：${PROFILE}（只支持 b2b）" >&2; exit 2 ;; esac
+      case "$PROFILE" in b2b|cn) ;; *) echo "未知部署档：${PROFILE}（只支持 b2b、cn）" >&2; exit 2 ;; esac
       shift 2 ;;
     -h|--help) usage ;;
     *) echo "未知参数：$1" >&2; usage ;;
@@ -64,6 +67,7 @@ fi
 [ "$MODE" != "rollback" ] || [ -n "$ROLLBACK_TAG" ] || usage
 
 if [ "$PROFILE" = "b2b" ]; then ENV_FILE=${PROD_ENV_FILE:-deploy/env/prod-b2b.env}
+elif [ "$PROFILE" = "cn" ]; then ENV_FILE=${PROD_ENV_FILE:-deploy/env/cn-prod.env}
 else ENV_FILE=${PROD_ENV_FILE:-deploy/env/prod.env}; fi
 [ -f "$ENV_FILE" ] || { echo "缺少环境文件 ${ENV_FILE}" >&2; exit 2; }
 set -a
@@ -102,10 +106,31 @@ if [ "$REHEARSAL" = "1" ]; then
     exit 2
   fi
   [ "$PROFILE" != "b2b" ] || { echo "拒绝：彩排模式只用于零售部署档（B2B 部署档不收款）" >&2; exit 2; }
+  [ "$PROFILE" != "cn" ] || echo "==> 中国站彩排：微信支付、支付宝、快递鸟、诺诺、阿里云短信全部用模拟服务（profile cn-mocks），没有真实付款与对外发送" >&2
   echo "==> 彩排模式（PROD_REHEARSAL=1）：只接受测试凭证，不可能真实收款；买家站与后台显示“非正式环境”。公网须挡住（Cloudflare Access）" >&2
+fi
+# 中国站部署档：正式凭证（微信支付、支付宝、快递鸟、诺诺、阿里云短信）的预检还没有定义，只允许彩排
+if [ "$PROFILE" = "cn" ]; then
+  [ "$REHEARSAL" = "1" ] || [ "$MODE" = "check" ] || [ "$MODE" = "finish-drain" ] \
+    || { echo "拒绝：中国站部署档目前只支持彩排（PROD_REHEARSAL=1，中国渠道走模拟服务）；正式凭证的预检待中国站生产环境建好后补上" >&2; exit 2; }
+  [ "${SHOP_SITE:-}" = "cn" ] || { echo "环境文件 ${ENV_FILE} 须设 SHOP_SITE=cn（中国站部署档）" >&2; exit 2; }
+  if [ "$REHEARSAL" = "1" ]; then
+    # 彩排：站点配置换成渠道全指向模拟服务的那份；模拟服务核对的模拟商户号 / AppID 等与之一致（都是模拟值）
+    export SHOP_SITE_ENV_FILE=${CN_REHEARSAL_SITE_ENV_FILE:-./deploy/env/cn-rehearsal.site.env}
+    export KDNIAO_MOCK_EBUSINESS_ID=1999999 WECHATPAY_MOCK_MCHID=1900000001 WECHATPAY_MOCK_MP_APP_ID=wxmock0000000001 \
+      WECHATPAY_MOCK_PUBLIC_KEY_ID=PUB_KEY_ID_MOCK0000000001 ALIPAY_MOCK_APP_ID=2021000000000001 ALIPAY_MOCK_SELLER_ID=2088000000000001 \
+      NUONUO_MOCK_SELLER_TAX_NO=339902999999789113
+    # 生产网关只有域名虚拟主机（没有 8000 端口）：快递鸟轨迹推送直连后端
+    export KDNIAO_MOCK_PUSH_URL=http://web:8080/webhooks/logistics/kdniao/kdniao-sf
+  fi
+elif [ "${SHOP_SITE:-us}" = "cn" ]; then
+  echo "环境文件 ${ENV_FILE} 是中国站（SHOP_SITE=cn）：加 --profile cn" >&2; exit 2
 fi
 # shellcheck source=lib/deploy-common.sh
 . scripts/lib/deploy-common.sh
+# shellcheck source=lib/prod-images.sh
+. scripts/lib/prod-images.sh
+CN_MOCKS=(aliyun-sms-mock kdniao-mock wechatpay-mock alipay-mock nuonuo-mock)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # 1. 内部随机密钥（只有平台自己使用的密钥才自动生成；第三方密钥一律由人填写，见 docs/runbook/prod-docker.md“密钥清单”）
@@ -139,6 +164,8 @@ generate_internal_secrets() {
   ensure_secret BUYER_REVALIDATE_SECRET "$(openssl rand -hex 32)" "买家站缓存失效共享密钥"
   ensure_secret GROWTH_RENDER_KEY "$(openssl rand -hex 32)" "帖子模板出图签名密钥（后端与买家站共享）"
   ensure_secret BOOTSTRAP_ADMIN_PASSWORD "$(rand_alnum 24)" "初始管理员密码（首次登录后绑定 TOTP 并修改）"
+  # 中国站彩排：中国渠道模拟服务的随机模拟凭证（不是任何服务商的凭证）
+  if [ "$PROFILE" = "cn" ] && [ "$REHEARSAL" = "1" ]; then ensure_cn_mock_secrets "中国站彩排"; fi
 }
 
 if [ "$MODE" = "check" ]; then
@@ -152,6 +179,7 @@ if [ -f "$SECRETS_FILE" ]; then
   . "$SECRETS_FILE"
   set +a
 fi
+[ "$PROFILE" != "cn" ] || [ "$REHEARSAL" != "1" ] || [ "$MODE" = "check" ] || export_cn_mock_env
 configure_alerting
 # 域名（docs/runbook/domains.md）：主机名、公网地址、static / media、Grafana root_url、发信地址按 SHOP_BASE_DOMAIN 推导，
 # secrets / env 中已写的值优先；网关只渲染域名虚拟主机（prod.env GATEWAY_LEGACY_PORTS=0）
@@ -225,13 +253,13 @@ check_gateway_tls() {
 check_gateway_tls
 need BOOTSTRAP_ADMIN_EMAIL "初始管理员邮箱（真实可收信的员工邮箱）" '^[^@[:space:]]+@[^@[:space:]]+\.[a-zA-Z]+$'
 [[ ${BOOTSTRAP_ADMIN_EMAIL:-} == *@example.* ]] && MISSING+=("BOOTSTRAP_ADMIN_EMAIL：不能是 example 域名")
-if [ "$PROFILE" != "b2b" ] && [ "$REHEARSAL" = "1" ]; then  # 彩排：只接受测试凭证，任何 live 支付凭证都拒绝（不可能真实收款）
+if [ "$PROFILE" = "" ] && [ "$REHEARSAL" = "1" ]; then  # 彩排：只接受测试凭证，任何 live 支付凭证都拒绝（不可能真实收款）
 need STRIPE_API_KEY "彩排须用 Stripe 测试密钥（sk_test_… 或受限密钥 rk_test_…），不得用 live 密钥" '^(sk|rk)_test_[A-Za-z0-9]+'
 need STRIPE_PUBLISHABLE_KEY "彩排须用 Stripe 测试可发布密钥（pk_test_…），不得用 live 密钥" '^pk_test_[A-Za-z0-9]+'
 need STRIPE_WEBHOOK_SECRET "Stripe 测试模式 webhook 端点的签名密钥（whsec_…）" '^whsec_[A-Za-z0-9]+'
 need EASYPOST_API_KEY "彩排须用 EasyPost Test API key（EZTK…），不得用 Production key" '^EZTK'
 need EASYPOST_WEBHOOK_SECRET "EasyPost 测试 webhook 的 webhook_secret（创建 webhook 时设置）" '.{16,}'
-elif [ "$PROFILE" != "b2b" ]; then  # B2B 部署档不接零售支付 / 物流
+elif [ "$PROFILE" = "" ]; then  # B2B 部署档不接零售支付 / 物流；中国站不接 Stripe / EasyPost
 need STRIPE_API_KEY "Stripe live 密钥（sk_live_… 或受限密钥 rk_live_…）" '^(sk|rk)_live_[A-Za-z0-9]+'
 need STRIPE_PUBLISHABLE_KEY "Stripe live 可发布密钥（pk_live_…，构建买家站镜像用）" '^pk_live_[A-Za-z0-9]+'
 need STRIPE_WEBHOOK_SECRET "Stripe Dashboard 生产 webhook 端点的签名密钥（whsec_…）" '^whsec_[A-Za-z0-9]+'
@@ -244,7 +272,9 @@ case "${EASYPOST_API_KEY:-}" in
 esac
 need EASYPOST_WEBHOOK_SECRET "EasyPost 生产 webhook 的 webhook_secret（创建 webhook 时设置）" '.{16,}'
 fi
-if [ "$REHEARSAL" = "1" ] && { [ -n "${PAYPAL_CLIENT_ID:-}" ] || [ -n "${PAYPAL_CLIENT_SECRET:-}" ]; }; then
+if [ "$PROFILE" = "cn" ]; then
+  :  # 中国站不接 PayPal
+elif [ "$REHEARSAL" = "1" ] && { [ -n "${PAYPAL_CLIENT_ID:-}" ] || [ -n "${PAYPAL_CLIENT_SECRET:-}" ]; }; then
   # 彩排：PayPal 只能不配，或配沙箱（后端端点与买家站 JS SDK 都指向 sandbox）
   need PAYPAL_CLIENT_ID "PayPal 沙箱 REST 应用 Client ID" '.'
   need PAYPAL_CLIENT_SECRET "PayPal 沙箱 REST 应用 Secret" '.'
@@ -267,6 +297,10 @@ elif [ -n "${PAYPAL_CLIENT_ID:-}" ] || [ -n "${PAYPAL_CLIENT_SECRET:-}" ]; then
 else
   WARNINGS+=("PAYPAL_CLIENT_ID 未配置：收银台不展示 PayPal（docs/runbook/paypal-test-mode.md“切到生产”）")
 fi
+if [ "$PROFILE" = "cn" ]; then
+  # 中国站买家只用手机号（验证码走短信）；业务邮件只发运营与告警，彩排可以不配
+  [ -n "${MAIL_HOST:-}" ] || WARNINGS+=("MAIL_HOST 未配置：中国站业务邮件（运营通知）发不出去")
+else
 need MAIL_HOST "业务邮件 SMTP 主机（SES：email-smtp.<region>.amazonaws.com）" '^[A-Za-z0-9.-]+$'
 [ "${MAIL_HOST:-}" = "mailpit" ] && MISSING+=("MAIL_HOST：生产不启动 Mailpit，须为 SES SMTP 端点")
 need MAIL_USERNAME "SES SMTP 用户名" '.'
@@ -274,19 +308,40 @@ need MAIL_PASSWORD "SES SMTP 密码" '.'
 need MAIL_FROM "发件人（SES 已验证的域名或地址，如 Shop <no-reply@域名>）" '@'
 [[ ${MAIL_FROM:-} == *yuanyuan.local* ]] && MISSING+=("MAIL_FROM：仍是本地默认发件人")
 [ "$REHEARSAL" = "1" ] && WARNINGS+=("彩排：SES 可以仍在沙箱，此时只能发给 SES 已验证的地址（买家验证码、订单邮件用已验证的测试邮箱）")
+fi
 for k in "${INTERNAL_KEYS[@]}"; do
   if [ -z "${!k:-}" ]; then
     if [ "$MODE" = "check" ]; then WARNINGS+=("${k}：内部随机密钥，首次部署时自动生成")
     else MISSING+=("${k}：内部随机密钥缺失"); fi
   fi
 done
-if [ "$REHEARSAL" = "1" ]; then
+if [ "$PROFILE" = "cn" ]; then
+  :  # 中国站不接 EasyPost
+elif [ "$REHEARSAL" = "1" ]; then
   must_equal EASYPOST_ACCEPT_TEST_EVENTS true "彩排用 EasyPost Test key，轨迹事件都是 mode=test，须接受"
 else
   must_equal EASYPOST_ACCEPT_TEST_EVENTS false "测试模式事件进入生产一律丢弃"
 fi
 must_equal SECURE_COOKIES true "公网 https，会话 Cookie 加 Secure"
-if [ "$PROFILE" != "b2b" ]; then
+if [ "$PROFILE" = "cn" ]; then
+# 中国站：站点专属配置在 SHOP_SITE_ENV_FILE（cn-prod.site.env）；买家接口只服务 SITE_HOSTS 里的主机（cn-#4），
+# 蓝绿时买家站服务端渲染直连 web-blue / web-green（deploy/compose.color.yaml），两个都要在 SITE_HOSTS 里，否则首页 421
+must_equal SHOP_PROFILE_SUFFIX ,cn "叠加 application-cn.yml"
+need SHOP_SITE_LOCALE "买家站语言（中国站 zh-CN，构建时固定）" '^zh-CN$'
+if [ -z "${SHOP_SITE_ENV_FILE:-}" ] || [ ! -f "${SHOP_SITE_ENV_FILE}" ]; then
+  MISSING+=("SHOP_SITE_ENV_FILE：中国站站点配置文件（deploy/env/cn-prod.site.env）不存在：'${SHOP_SITE_ENV_FILE:-}'")
+else
+  site_hosts=$(sed -n 's/^SITE_HOSTS=//p' "$SHOP_SITE_ENV_FILE" | tail -n 1)
+  for h in "${SHOP_HOST_WWW:-}" "${SHOP_HOST_APEX:-}"; do
+    [ -z "$h" ] || [[ ",${site_hosts}," == *",${h},"* ]] || MISSING+=("${SHOP_SITE_ENV_FILE} SITE_HOSTS：缺买家站主机 ${h}")
+  done
+  if [ "${DEPLOY_STRATEGY:-recreate}" = "bluegreen" ]; then
+    for h in web-blue:8080 web-green:8080; do
+      [[ ",${site_hosts}," == *",${h},"* ]] || MISSING+=("${SHOP_SITE_ENV_FILE} SITE_HOSTS：蓝绿发布须包含 ${h}（买家站服务端渲染直连颜色后端）")
+    done
+  fi
+fi
+elif [ "$PROFILE" != "b2b" ]; then
 must_equal ADDRESS_VERIFIER easypost "生产用 EasyPost 地址校验"
 must_equal STRIPE_BASE_URL https://api.stripe.com "真实 Stripe"
 must_equal EASYPOST_BASE_URL https://api.easypost.com "真实 EasyPost"
@@ -420,18 +475,10 @@ check_migrations() {
   fi
 }
 
+# 镜像名（scripts/lib/prod-images.sh，与构建机一致）：彩排镜像带测试可发布密钥与“非正式环境”横幅，单独的仓库名，正式部署（含 NO_BUILD / 回滚）
+# 不会误用；买家站镜像在构建时写入 Stripe 可发布密钥与站点语言（中国站 -zh-cn），与 dev / staging 的同 sha 镜像不同，单独的仓库名
 images_for() {
-  local tag=$1 prefix=${REGISTRY:+$REGISTRY/}
-  export SHOP_IMAGE=${prefix}shop-app:$tag
-  if [ "$REHEARSAL" = "1" ]; then
-    # 彩排镜像带测试可发布密钥与“非正式环境”横幅：单独的仓库名，正式部署（含 NO_BUILD / 回滚）不会误用
-    export BUYER_WEB_IMAGE=${prefix}shop-buyer-web-rehearsal:$tag
-    export ADMIN_WEB_IMAGE=${prefix}shop-admin-web-rehearsal:$tag
-  else
-    # 买家站镜像在构建时写入 Stripe 可发布密钥（pk_live_…），与 dev / staging 的同 sha 镜像不同：单独的仓库名，避免同机时互相覆盖
-    export BUYER_WEB_IMAGE=${prefix}shop-buyer-web-prod:$tag
-    export ADMIN_WEB_IMAGE=${prefix}shop-admin-web:$tag
-  fi
+  prod_image_names "$1" "$REHEARSAL" "${REGISTRY:+$REGISTRY/}"
 }
 # 前端镜像构建参数（compose.yaml buyer-web / admin-web build.args）：彩排时打“非正式环境”横幅
 export SHOP_REHEARSAL=$REHEARSAL
@@ -460,6 +507,8 @@ require_images() {
 }
 
 DC=(docker compose --profile app --profile obs)
+# 中国站彩排：中国渠道模拟服务（compose.yaml profile cn-mocks）随主项目运行
+if [ "$PROFILE" = "cn" ] && [ "$REHEARSAL" = "1" ]; then DC+=(--profile cn-mocks); fi
 # 蓝绿预览：切流前对待命颜色的就绪探针与冒烟带上 X-Shop-Preview: <本次随机令牌>（网关 color.conf 只认这个令牌）
 PREVIEW_HDR=()
 export OTEL_SDK_DISABLED=false
@@ -782,12 +831,39 @@ fi
 echo "==> 启动依赖（MySQL、Redis、OpenSearch、MinIO；模拟服务不启动）"
 "${DC[@]}" up -d --wait mysql redis
 "${DC[@]}" up -d opensearch minio
+if [ "$PROFILE" = "cn" ] && [ "$REHEARSAL" = "1" ]; then
+  # 模拟服务是 Node 标准库的小镜像，主机上缺了就地构建（不进 build → ship 流程）
+  echo "==> 中国站彩排：启动中国渠道模拟服务（${CN_MOCKS[*]}）"
+  for m in "${CN_MOCKS[@]}"; do
+    docker image inspect "shop-${m}:local" >/dev/null 2>&1 || "${DC[@]}" build "$m"
+  done
+  "${DC[@]}" up -d --no-build "${CN_MOCKS[@]}"
+  # 模拟服务没有健康检查：起来后观察 10 秒，仍在运行且没有重启过才算正常（私钥格式不对等会反复重启，验证机 2026-12-18 遇到）
+  sleep 10
+  for m in "${CN_MOCKS[@]}"; do
+    id=$("${DC[@]}" ps -q "$m" 2>/dev/null || true)
+    st=$([ -n "$id" ] && docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$id" 2>/dev/null || true)
+    if [ "$st" != "true 0" ]; then
+      echo "模拟服务 ${m} 没有正常运行（运行/重启次数：${st:-未启动}）：应用未更新。日志：docker compose -p ${PROJECT} logs --tail=50 ${m}" >&2
+      exit 1
+    fi
+  done
+fi
 ensure_report_user "${PROJECT}-mysql-1"
 
 echo "==> 迁移"
 if ! "${DC[@]}" run --rm migrate; then
   echo "迁移失败：应用未更新，旧版本继续服务。MySQL DDL 不可回滚，部分执行的迁移须先确认库状态（docs/runbook/release.md 第 4 节）" >&2
   exit 1
+fi
+
+if [ "$PROFILE" = "cn" ]; then
+  # 中国站站点初始化（cn-#25）：启用 vsshop.2c、停用美国站与 B2B 身份、写站点参数；幂等，每次部署都跑，失败则中止（应用未更新）
+  echo "==> 中国站站点初始化（scripts/cn/init-site.sh）"
+  if ! bash scripts/cn/init-site.sh "$PROJECT" --profile app; then
+    echo "站点初始化失败：应用未更新，旧版本继续服务。日志见上方输出" >&2
+    exit 1
+  fi
 fi
 
 echo "==> 可观测性（告警规则、联系点与看板随 lgtm 加载）"

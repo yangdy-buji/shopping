@@ -337,5 +337,44 @@ class ComposeEmptyKeyTest(unittest.TestCase):
         self.assertEqual((e["STRIPE_API_KEY"], e["EASYPOST_API_KEY"]), ("sk_live_x", "EZAKx"))
 
 
+CN_ENV = "deploy/env/cn-prod.env"
+CN_REHEARSAL = COMMON + "PROD_REHEARSAL=1\n"
+
+
+class CnProfileTest(unittest.TestCase):
+    """`--profile cn`（中国站，目前只支持彩排）：不要求 Stripe / EasyPost / PayPal / SES；蓝绿时 SITE_HOSTS 须含两个颜色的后端。"""
+
+    def test_rehearsal_passes_without_us_channels(self):
+        rc, out, err = run_check(CN_ENV, CN_REHEARSAL, ["--profile", "cn"])
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("预检通过：shop-cn-prod", out)
+        self.assertNotIn("STRIPE", out + err)
+        self.assertNotIn("EASYPOST", out + err)
+        self.assertIn("模拟服务", err)
+
+    def test_site_hosts_must_cover_both_colors_and_buyer_hosts(self):
+        rc, out, err = run_check(CN_ENV, CN_REHEARSAL, ["--profile", "cn"],
+                                 "CN_REHEARSAL_SITE_ENV_FILE=deploy/env/cn-staging.site.env\n")
+        self.assertEqual(rc, 3, out + err)
+        for host in ("web-blue:8080", "web-green:8080", "www.vsshop.cn"):
+            self.assertIn(host, err)
+
+    def test_recreate_strategy_does_not_need_color_hosts(self):
+        rc, out, err = run_check(CN_ENV, CN_REHEARSAL, ["--profile", "cn"],
+                                 "DEPLOY_STRATEGY=recreate\nCN_REHEARSAL_SITE_ENV_FILE=deploy/env/cn-prod.site.env\n")
+        self.assertEqual(rc, 0, out + err)
+
+    def test_prod_site_template_allows_blue_green(self):
+        text = (ROOT / "deploy" / "env" / "cn-prod.site.env").read_text()
+        hosts = re.search(r"^SITE_HOSTS=(.*)$", text, re.M).group(1).split(",")
+        for h in ("www.vsshop.cn", "vsshop.cn", "web-blue:8080", "web-green:8080"):
+            self.assertIn(h, hosts)
+
+    def test_cn_env_requires_cn_profile(self):
+        rc, out, err = run_check(CN_ENV, CN_REHEARSAL)
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("--profile cn", err)
+
+
 if __name__ == "__main__":
     unittest.main()
