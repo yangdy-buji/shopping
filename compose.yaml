@@ -779,6 +779,12 @@ services:
     ports: ["127.0.0.1:${GRAFANA_PORT:-3001}:3000"]
     environment:
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-http://alert-webhook.invalid/unconfigured}
+      # 外部心跳（稳定性评估 2026-12-19 第 6 项）：常开告警 shop-watchdog 每 5 分钟 POST 一次这个地址（如 healthchecks.io 的 ping 地址），
+      # 心跳服务超时没收到就发邮件——主机整台挂了、Grafana 发不出告警时也能知道。未配置时投到不可达地址，只在 Grafana 日志里报投递失败
+      ALERT_HEARTBEAT_URL: ${ALERT_HEARTBEAT_URL:-http://alert-heartbeat.invalid/unconfigured}
+      # 数据保留（稳定性评估第 4 项，防止观测数据写满磁盘）：Prometheus 按时间与大小双上限；Loki 见 deploy/docker/grafana/loki-config.yaml；
+      # Tempo 用镜像缺省（本地存储块保留 14 天）
+      PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=${PROMETHEUS_RETENTION_TIME:-15d} --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-5GB}
       ALERT_RECEIVER: ${ALERT_RECEIVER:-shop-email}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-alert@voyageseekllc.com}
       GF_SMTP_ENABLED: "true"
@@ -798,6 +804,8 @@ services:
       - ./deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/shop-alert-rules.yaml:ro
       - ./deploy/docker/grafana/provisioning/alerting/shop-contact-points.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/shop-contact-points.yaml:ro
       - ./deploy/docker/grafana/provisioning/dashboards/shop.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/shop.yaml:ro
+      # Loki 配置 = 镜像自带的（grafana/otel-lgtm 0.39.0 docker/loki-config.yaml）+ 保留期 15 天（compactor 删除过期日志）
+      - ./deploy/docker/grafana/loki-config.yaml:/otel-lgtm/loki-config.yaml:ro
       - ./deploy/docker/grafana/dashboards:/otel-lgtm/shop-dashboards:ro
     depends_on: [mailpit]
     # 本机 12GB 同时跑 dev 与 staging：Prometheus + Loki + Tempo + Grafana 合计上限
@@ -817,6 +825,12 @@ services:
     volumes:
       - ./deploy/docker/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      # 主机指标（磁盘、内存、CPU；稳定性评估 2026-12-19 第 4 项）：宿主机 /proc、/sys、/ 只读挂入，见 config.alloy 的 prometheus.exporter.unix
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro
+      # 备份脚本写的“最后成功时间”指标（scripts/ops/mysql-backup.sh → {BACKUP_DIR}/metrics/*.prom）；本机与 staging 没有备份，目录为空
+      - ${BACKUP_DIR:-./backups/local}/metrics:/host/textfile:ro
     depends_on: [lgtm]
     profiles: [obs]
 

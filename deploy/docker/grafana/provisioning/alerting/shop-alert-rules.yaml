@@ -1255,3 +1255,194 @@ groups:
         annotations:
           summary: 'b2b-chat 角色预算或 AI 总预算本月已用完，AI 接待、总结与翻译都停了（买家转人工或留言）'
           runbook_url: docs/runbook/b2b-chat.md#chat_ai_budget_exhausted
+  # 主机、Redis 与备份（稳定性评估 2026-12-19 第 4、6 项）：指标来自 alloy 的 prometheus.exporter.unix（job="host"）、
+  # prometheus.exporter.redis（job="redis"）与备份脚本写的 textfile（shop_backup_last_success_timestamp_seconds）。
+  # 本机与 staging 没有备份指标：noDataState OK，不会误报；生产首次部署前由 deploy-prod.sh 预检提示备份 cron 未装
+  - orgId: 1
+    name: shop-host
+    folder: shop
+    interval: 1m
+    rules:
+      - uid: shop-host-disk
+        title: 主机磁盘使用率超过 80%
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (mountpoint) (1 - node_filesystem_avail_bytes{job="host"} / (node_filesystem_size_bytes{job="host"} > 0))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.8] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: P2
+        annotations:
+          summary: '{{ .Labels.mountpoint }} 已用 {{ .Values.A.Value | humanizePercentage }}：MySQL、binlog、本地备份、日志共用这块盘'
+          runbook_url: docs/runbook/incidents.md#主机资源与备份
+      - uid: shop-host-disk-critical
+        title: 主机磁盘使用率超过 90%
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (mountpoint) (1 - node_filesystem_avail_bytes{job="host"} / (node_filesystem_size_bytes{job="host"} > 0))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.9] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: P1
+        annotations:
+          summary: '{{ .Labels.mountpoint }} 已用 {{ .Values.A.Value | humanizePercentage }}：写满后 MySQL 停止写入、全站下单失败'
+          runbook_url: docs/runbook/incidents.md#主机资源与备份
+      - uid: shop-host-memory
+        title: 主机可用内存低于 10%
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'min(node_memory_MemAvailable_bytes{job="host"} / (node_memory_MemTotal_bytes{job="host"} > 0))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [0.1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: P2
+        annotations:
+          summary: '主机可用内存只剩 {{ .Values.A.Value | humanizePercentage }}：继续下降会有容器被系统杀掉'
+          runbook_url: docs/runbook/incidents.md#主机资源与备份
+      - uid: shop-redis-memory
+        title: Redis 内存超过 maxmemory 的 80%
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max(redis_memory_used_bytes{job="redis"} / (redis_memory_max_bytes{job="redis"} > 0))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.8] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: P2
+        annotations:
+          summary: 'Redis 用到 maxmemory 的 {{ .Values.A.Value | humanizePercentage }}：到顶后开始淘汰会话（买家被登出）'
+          runbook_url: docs/runbook/incidents.md#主机资源与备份
+      - uid: shop-backup-full-stale
+        title: 数据库全量备份超过 26 小时没成功
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max(time() - shop_backup_last_success_timestamp_seconds{kind="full"})'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [93600] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '距上次全量备份成功（含异地上传）已 {{ .Values.A.Value | humanizeDuration }}'
+          runbook_url: docs/runbook/incidents.md#主机资源与备份
+      - uid: shop-backup-binlog-stale
+        title: binlog 备份超过 30 分钟没成功
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max(time() - shop_backup_last_success_timestamp_seconds{kind="binlog"})'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [1800] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '距上次 binlog 复制成功已 {{ .Values.A.Value | humanizeDuration }}：时间点恢复的数据丢失窗口在变大'
+          runbook_url: docs/runbook/incidents.md#主机资源与备份
+      - uid: shop-watchdog
+        title: 告警链路心跳（常开）
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'vector(1)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P3
+          watchdog: 'true'
+        annotations:
+          summary: '常开告警：每 5 分钟发到外部心跳地址；心跳服务收不到说明主机或告警链路已挂'
+          runbook_url: docs/runbook/alerting.md#外部心跳

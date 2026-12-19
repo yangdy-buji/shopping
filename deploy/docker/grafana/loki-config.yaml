@@ -1,0 +1,56 @@
+# Loki 配置：grafana/otel-lgtm 0.39.0 镜像自带的 docker/loki-config.yaml 原样照抄，末尾加保留期（稳定性评估 2026-12-19 第 4 项）。
+# 镜像自带配置不删旧日志，单机 100 GB 盘上日志会一直涨；这里让 compactor 删掉 15 天前的日志。
+# 升级 lgtm 镜像时对照上游同名文件更新上半部分（compose.yaml 的 lgtm 服务把本文件挂到 /otel-lgtm/loki-config.yaml）。
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /data/loki
+  storage:
+    filesystem:
+      chunks_directory: /data/loki/chunks
+      rules_directory: /data/loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2020-10-24
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+ruler:
+  alertmanager_url: http://127.0.0.1:9093
+
+pattern_ingester:
+  lifecycler:
+    min_ready_duration: 1s
+
+ingester:
+  lifecycler:
+    min_ready_duration: 1s
+
+frontend:
+  scheduler_dns_lookup_period: 1s
+  address: 127.0.0.1
+
+query_scheduler:
+  use_scheduler_ring: false
+
+# ---- 以下为本仓库追加 ----
+compactor:
+  working_directory: /data/loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+limits_config:
+  retention_period: 360h

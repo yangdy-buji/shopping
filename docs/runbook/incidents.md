@@ -277,6 +277,22 @@
 3. 容器 OOM 但堆不高：非堆（元空间、线程栈、直接内存）超限，调低 MaxRAMPercentage 或调高容器上限。
 4. 本机 Docker 部署时注意整台虚拟机内存（dev + staging 共用 12GB），见 docs/runbook/self-hosted-runner.md。
 
+## 主机资源与备份
+
+告警：`shop-host-disk`（P2）、`shop-host-disk-critical`（P1）、`shop-host-memory`（P2）、`shop-redis-memory`（P2）、`shop-backup-full-stale`（P2）、`shop-backup-binlog-stale`（P2）。
+单机部署时 MySQL、binlog、本地备份、日志、镜像共用一块盘，磁盘写满会让 MySQL 停止写入、全站下单失败。
+
+1. 磁盘：`df -h /`；`sudo du -xh --max-depth=1 /var/lib/docker /var/backups | sort -h | tail`。常见占用与处置：
+   - 旧镜像：`docker image prune -a --filter until=168h`（部署脚本平时会清，回滚需要的上一版本保留）；
+   - 本地备份：`BACKUP_RETENTION_DAYS` 调小（异地副本还在）；binlog 保留期 `MYSQL_BINLOG_EXPIRE_SECONDS` 须 ≥ 备份保留天数 + 1 天；
+   - 观测数据：lgtm 数据卷按保留期自动删（[alerting.md](alerting.md#主机与-redis-指标)），仍偏大时调小 `PROMETHEUS_RETENTION_SIZE`；
+   - 仍不够：EBS 在线扩容（控制台改卷大小 → `sudo growpart` + `resize2fs`，不停机）。
+2. 内存：`docker stats --no-stream` 看哪个容器涨；单个 JVM 见[内存与 OOM](#内存与-oom)。蓝绿排空期两色并存会多约 3 GB，排空结束（15 分钟）后应回落。
+3. Redis：`docker exec {project}-redis-1 redis-cli info memory`、`info stats` 的 `evicted_keys`。到顶后按 volatile-lru 先淘汰会话与结算会话（买家被登出、重新结算），
+   不带过期的键写入报 OOM。短期可调高 `REDIS_MAXMEMORY` 与 `REDIS_MEM_LIMIT`（Redis 容器重建，RDB 快照保留会话）；查是谁在写大量键。
+4. 备份：`crontab -l` 是否有 `mysql-backup.sh full` 与 `binlog` 两行；手动跑一次 `scripts/ops/mysql-backup.sh full --env prod` 看报错。
+   上传失败（退出码 1）多为实例角色或桶策略问题，本地副本仍在；修好后再跑一次，指标更新即恢复。
+
 ## 拒付激增
 
 告警：`shop-dispute-surge`（P2，24 小时拒付率 > 0.75% 且 ≥ 3 笔，或 24 小时 ≥ 10 笔）、`shop-dispute-rate-critical`（P1，> 0.9% 且 ≥ 5 笔）。指标 `shop_disputes_opened_total{reason}`、`shop_disputes_closed_total{outcome}`、`shop_early_fraud_warnings_total`（应用领域事件计数，见 [alerting](alerting.md#指标清单应用侧)）。

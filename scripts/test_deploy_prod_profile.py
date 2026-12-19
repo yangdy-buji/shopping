@@ -58,8 +58,12 @@ B2B_MAIL_USERNAME=b2b-smtp-user
 B2B_MAIL_PASSWORD=b2b-smtp-pass
 """
 
-# 线上配置异地备份已配好（scripts/test_config_backup.py 单独测未配置时的预检），让本文件的输出不受影响
-BACKUP_CONFIGURED = "\nCONFIG_BACKUP_UPLOAD_CMD=true\nCONFIG_BACKUP_RECIPIENTS=scripts/testdata/config_backup/recipients.txt\n"
+# 线上配置异地备份已配好（scripts/test_config_backup.py 单独测未配置时的预检），让本文件的输出不受影响；
+# 数据库备份上传与外部心跳同理（只产生 [WARN]，稳定性评估 2026-12-19）
+BACKUP_CONFIGURED = (
+    "\nCONFIG_BACKUP_UPLOAD_CMD=true\nCONFIG_BACKUP_RECIPIENTS=scripts/testdata/config_backup/recipients.txt\n"
+    "BACKUP_UPLOAD_CMD=true\nALERT_HEARTBEAT_URL=https://heartbeat.invalid/ping\n"
+)
 
 
 def run_check(env_src, secrets, extra_args=(), env_overrides=""):

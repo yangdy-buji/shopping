@@ -126,4 +126,18 @@ case "$CMD" in
   full) full_backup ;;
   binlog) binlog_copy ;;
 esac
-[ "$UPLOAD_FAILED" = 0 ]
+[ "$UPLOAD_FAILED" = 0 ] || exit 1
+
+# 成功（含上传）才记“最后成功时间”，供告警 shop-backup-stale（稳定性评估 2026-12-19 第 4 项）：
+# {DIR}/metrics/shop_backup_{full|binlog}.prom，node exporter textfile 格式，由 alloy 读取（compose.yaml 把 {BACKUP_DIR}/metrics 挂进 alloy）。
+# 先写临时文件再改名，alloy 不会读到半个文件。写失败不影响备份本身的退出码
+metrics_dir="$DIR/metrics"
+if mkdir -p "$metrics_dir" 2>/dev/null; then
+  tmp_prom="$metrics_dir/.shop_backup_${CMD}.prom.$$"
+  {
+    echo "# HELP shop_backup_last_success_timestamp_seconds 备份脚本最后一次成功（含异地上传）的时间"
+    echo "# TYPE shop_backup_last_success_timestamp_seconds gauge"
+    echo "shop_backup_last_success_timestamp_seconds{kind=\"${CMD}\"} $(date +%s)"
+  } > "$tmp_prom" 2>/dev/null && mv -f "$tmp_prom" "$metrics_dir/shop_backup_${CMD}.prom" \
+    || { rm -f "$tmp_prom"; echo "警告：写备份指标失败（${metrics_dir}），告警 shop-backup-stale 会误报" >&2; }
+fi

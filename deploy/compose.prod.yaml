@@ -52,8 +52,28 @@ services:
     logging: *prod-logging
 
   redis:
-    # 不持久化、不备份（非功能与安全基线 §9：丢失会话与结算会话可接受）
-    # 启动参数继承 compose.yaml（--notify-keyspace-events Egx）；这里若另写 command，必须带上它（变更 iteration-5 #300）
+    # 不备份（非功能与安全基线 §9：丢失会话与结算会话可接受），但做两件事防“全站一起掉登录”（稳定性评估 2026-12-19 第 3、13 项）：
+    #   - maxmemory 设为容器上限的约 75%（缺省 384mb / 512m）：写满时按 volatile-lru 只淘汰带过期时间的键（会话、结算会话），
+    #     不带过期的键不淘汰、写入报 OOM 错误；没有 maxmemory 时 Redis 涨到容器上限会被系统杀掉，全部会话一起丢；
+    #   - RDB 快照（5 分钟内有 1 次写就落盘，数据卷 redis-data）：Redis 容器重启或主机重启后会话还在。快照失败不阻止写入
+    #     （stop-writes-on-bgsave-error no），宁可丢快照也不让下单失败。
+    # 必须带上 --notify-keyspace-events Egx（会话过期事件，变更 iteration-5 #300）
+    command: !override
+      - redis-server
+      - --notify-keyspace-events
+      - Egx
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-384mb}
+      - --maxmemory-policy
+      - volatile-lru
+      - --save
+      - "300 1"
+      - --stop-writes-on-bgsave-error
+      - "no"
+      - --dir
+      - /data
+    volumes:
+      - redis-data:/data
     mem_limit: ${REDIS_MEM_LIMIT:-512m}
     logging: *prod-logging
 
@@ -129,3 +149,7 @@ services:
 
   alloy:
     logging: *prod-logging
+
+volumes:
+  # Redis RDB 快照（见上方 redis 服务）；只在生产叠加
+  redis-data:
