@@ -42,13 +42,14 @@ jobs:
           set -euo pipefail
           [ "$DEPLOY_CONFIRM" = "shop-prod" ] || { echo "::error::确认词不正确（应为 shop-prod）"; exit 1; }
           tag=$INPUT_TAG
-          rel=~/.config/yuanyuan/prod.releases
           if [ -z "$tag" ]; then
-            [ -f "$rel" ] || { echo "::error::没有 ${rel}（还没有生产部署记录）"; exit 1; }
-            # 当前版本 = 最后一行；上一个 = 往前数第一个与当前不同的标签（同一提交重复部署时记录里会有重复）。
-            # 注意：回滚不写这份记录（迁移前向兼容检查以最后一行为“数据库已到的版本”），回滚后又发了新版，再留空回滚会回到上一次正式部署的版本（可能正是之前回滚掉的那版），这种情况请填标签
-            tag=$(awk 'NF{l[n++]=$1} END{if(n){c=l[n-1]; for(i=n-2;i>=0;i--) if(l[i]!=c){print l[i]; exit}}}' "$rel")
-            [ -n "$tag" ] || { echo "::error::只有一次生产部署记录，没有可回滚的上一个版本"; exit 1; }
+            # 与部署脚本的回滚提示同一判定（scripts/lib/deploy-common.sh previous_release）：当前 = 最后一次正式部署，
+            # 上一个 = 往前数第一个既不是当前、也不是被回滚掉的版本（prod.rollbacks；回滚后又发了新版，不会默认回到坏版本）
+            export RELEASES_FILE=~/.config/yuanyuan/prod.releases
+            [ -f "$RELEASES_FILE" ] || { echo "::error::没有 ${RELEASES_FILE}（还没有生产部署记录）"; exit 1; }
+            . scripts/lib/deploy-common.sh
+            tag=$(previous_release "$(tail -n 1 "$RELEASES_FILE")")
+            [ -n "$tag" ] || { echo "::error::没有可回滚的上一个版本（只有一次部署记录，或更早的都已回滚掉）：请填标签"; exit 1; }
           fi
           [[ $tag =~ ^[0-9a-f]{12}$ ]] || { echo "::error::标签须为 12 位小写十六进制：${tag}"; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"

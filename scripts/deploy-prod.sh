@@ -708,6 +708,19 @@ bg_schedule_drain() {
   echo "上一个颜色 ${old} 保留 ${DRAIN_SECONDS} 秒（期间回滚只需切回：scripts/deploy-prod.sh --rollback <N−1>），之后自动停掉；日志 ${log}"
 }
 
+# 切流前失败的收尾：网关恢复只指向线上颜色（去掉预览），停掉待命颜色。待命颜色不论是新起的还是复用排空期的上一版都停：
+# bg_release 开头已让原排空任务失效，不停就会一直占着内存（两色共存多约 3 GB）。回滚仍可用 --rollback 重新起
+bg_abort() {
+  local cur=$1 next=$2 why=$3
+  echo "${why}：不切流，线上仍是 ${cur:-无}；停掉待命颜色 ${next}" >&2
+  PREVIEW_HDR=()
+  if [ -f "$GATEWAY_COLOR_DIR/color.conf" ]; then
+    bg_write_color "$cur" "$cur"
+    bg_reload_gateway >/dev/null 2>&1 || echo "  [WARN] 网关 reload 失败：color.conf 已恢复为 ${cur:-无}，网关下次 reload 或重建时生效" >&2
+  fi
+  bg_dc "$next" stop >/dev/null 2>&1 || true
+}
+
 # 蓝绿发布当前已设置的镜像（images_for）：deploy 与 rollback 共用。成功返回 0；失败时线上颜色不变（或已自动切回）
 bg_release() {
   local cur next token switch
@@ -730,19 +743,16 @@ bg_release() {
       return 1
     fi
   fi
-  XS_VERIFY_SERVICES=web verify_xs_credentials_mount bg_dc "$next" || return 1
+  XS_VERIFY_SERVICES=web verify_xs_credentials_mount bg_dc "$next" || { bg_abort "$cur" "$next" "待命颜色凭证挂载核对失败"; return 1; }
 
-  bg_ensure_gateway || return 1
+  bg_ensure_gateway || { bg_abort "$cur" "$next" "网关启动失败"; return 1; }
   token=$(openssl rand -hex 16)
   bg_write_color "$cur" "$cur" "$token" "$next"
-  bg_reload_gateway || return 1
+  bg_reload_gateway || { bg_abort "$cur" "$next" "网关加载预览配置失败"; return 1; }
   echo "==> 预览：经网关对待命颜色 ${next} 就绪探针与只读冒烟（线上流量仍在 ${cur:-无}）"
   PREVIEW_HDR=(-H "X-Shop-Preview: $token")
   if ! { wait_healthz && smoke; }; then
-    PREVIEW_HDR=()
-    echo "预览冒烟失败：不切流，停掉待命颜色 ${next}" >&2
-    bg_write_color "$cur" "$cur"; bg_reload_gateway || true
-    bg_dc "$next" stop >/dev/null 2>&1 || true
+    bg_abort "$cur" "$next" "预览冒烟失败"
     return 1
   fi
   PREVIEW_HDR=()
@@ -750,7 +760,8 @@ bg_release() {
   echo "==> 切流：${cur:-无} → ${next}（nginx -s reload，不断开已有连接）"
   switch=$(date -u +%s)
   bg_write_color "$next" "$cur"
-  bg_reload_gateway || return 1
+  # reload 失败时网关仍按旧配置把流量给 ${cur}：color.conf 改回去，按切流前失败收尾
+  bg_reload_gateway || { bg_abort "$cur" "$next" "网关切流 reload 失败"; return 1; }
   echo "$next $switch" > "$COLOR_STATE"
   if ! { wait_healthz && smoke; }; then
     if [ -n "$cur" ] && [ -n "$(bg_web_image "$cur")" ]; then
@@ -798,8 +809,10 @@ case "$MODE" in
     images_for "$ROLLBACK_TAG"
     require_images
     echo "==> [${PROJECT}] 回滚应用到 ${ROLLBACK_TAG}（不执行迁移、不回滚数据库）"
+    ROLLBACK_FROM=$(tail -n 1 "$RELEASES_FILE" 2>/dev/null || true)
     if [ "$STRATEGY" = "bluegreen" ]; then
       if bg_release; then
+        record_rollback "$ROLLBACK_FROM" "$ROLLBACK_TAG"
         echo "回滚完成：${PROJECT} 现运行 ${ROLLBACK_TAG}（颜色 $(bg_current)）。在值班频道说明原因，3 个工作日内复盘（docs/runbook/oncall.md）"
         exit 0
       fi
@@ -808,6 +821,7 @@ case "$MODE" in
     fi
     restart_app --no-deps
     if wait_healthz && smoke; then
+      record_rollback "$ROLLBACK_FROM" "$ROLLBACK_TAG"
       echo "回滚完成：${PROJECT} 现运行 ${ROLLBACK_TAG}。在值班频道说明原因，3 个工作日内复盘（docs/runbook/oncall.md）"
       exit 0
     fi

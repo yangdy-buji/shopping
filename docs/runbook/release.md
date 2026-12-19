@@ -62,7 +62,7 @@
 | 步骤 | Compose | ECS |
 | --- | --- | --- |
 | 0. 最快止血 | 关闭对应功能开关（管理后台“系统设置 / 参数与功能开关” → 功能开关页签，system:config；30 秒内全部实例生效） | 同左 |
-| 1. 确定 N−1 | `tail -n 2 ~/.config/yuanyuan/{env}.releases`（无记录时 `docker image ls shop-app`） | 服务的上一个任务定义修订 |
+| 1. 确定 N−1 | `tail -n 2 ~/.config/yuanyuan/{env}.releases`（无记录时 `docker image ls shop-app`）。生产回滚成功后把回滚前的版本记进 `prod.rollbacks`（`prod.releases` 不写回滚，迁移兼容检查以它的最后一行为基线）；rollback-prod 工作流留空标签与部署失败时的提示都跳过这些版本，回滚后又发了新版也不会默认回到坏版本，重新部署过的版本自动移出 | 服务的上一个任务定义修订 |
 | 2. 切回 N−1（不执行迁移） | 生产：`scripts/deploy-prod.sh --rollback {N−1}`。dev / staging：先 `set -a; . deploy/env/{env}.env; . ~/.config/yuanyuan/{env}.secrets; set +a`（开启了域名方式时再 `. scripts/lib/deploy-common.sh; derive_domains`，网关重建才带上主机名与证书目录），`export SHOP_SPI_SECRETS_FILE=~/.config/yuanyuan/{env}.spi-secrets.env`（上次部署生成；业务包凭证 `SHOP_SECRET_*` 经它注入，漏掉则重建后的 web / worker 没有这些变量，见 `docs/runbook/spi-plugins.md`），再 `export SHOP_IMAGE=shop-app:{N−1} BUYER_WEB_IMAGE=shop-buyer-web:{N−1} ADMIN_WEB_IMAGE=shop-admin-web:{N−1}`，`export ADMIN_WEB_PORT=$(docker image inspect -f '{{range $p, $_ := .Config.ExposedPorts}}{{$p}} {{end}}' $ADMIN_WEB_IMAGE \| tr ' ' '\n' \| sed -n 's\|/tcp$\|\|p' \| sort -n \| tail -n 1)`（admin-web 迭代 4 切片 2 之前监听 80，之后 8080），然后 `docker compose -p {project} --profile app up -d --no-build --no-deps web worker buyer-web admin-web` 与 `… up -d --no-build --no-deps --force-recreate gateway` | `aws ecs update-service --task-definition {上一修订}`（web、worker、buyer-web） |
 | 3. 冒烟 | `scripts/ops/smoke.sh …` | 同左 |
 | 4. 记录 | 值班频道说明回滚原因；3 个工作日内复盘（[oncall.md](oncall.md#4-事故记录与复盘)） | 同左 |

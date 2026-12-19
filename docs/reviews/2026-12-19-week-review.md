@@ -23,7 +23,9 @@
 3. 同类写法顺手改掉：`scripts/ci/nightly-full.sh` 两处、`scripts/deploy-dev-local.sh` 一处（输出短，实际几乎不触发，统一写法避免照抄）。
 4. **rollback-prod 注释与实际不符**（易读性，#552）：注释说“回滚过的话记录里会有重复”，实际回滚不写 prod.releases。改正注释，并写明下面待确认第 1 条的情形。
 
-## 需要确认后再动的（冻结期、涉及发布或交易流程）
+## 需要确认的（冻结期、涉及发布或交易流程）
+
+第 1、2 条 jack 2026-12-19 选“现在做（冻结期例外）”，已另开 PR 实现（回滚记录 `prod.rollbacks`、蓝绿 `bg_abort`，测试 `scripts/test_deploy_rollback_target.py`）；第 3 条维持现状。
 
 1. **回滚后又发新版，再“留空回滚”可能回到被回滚掉的坏版本**（rollback-prod，#552）。记录 N−1、N（回滚掉）、N+1 时，留空回滚取 N。
    建议：回滚时另写一份 `prod.rollbacks`，留空时跳过其中的标签（不动 prod.releases，迁移兼容检查不受影响）。约 0.5 人日。

@@ -214,21 +214,38 @@ export_gateway_ports() {
   echo "网关上游端口：admin-web ${ADMIN_WEB_PORT}、buyer-web ${BUYER_WEB_PORT}（取自 ${ADMIN_WEB_IMAGE}、${BUYER_WEB_IMAGE}）"
 }
 
-# 记录本次部署的标签（与上一条相同则不重复记录），只保留最近 10 条
+# 记录本次部署的标签（与上一条相同则不重复记录），只保留最近 10 条。重新部署过的版本不再算“回滚掉的”
 record_release() {
-  local tag=$1
+  local tag=$1 rb
   touch "$RELEASES_FILE"
   if [ "$(tail -n 1 "$RELEASES_FILE")" != "$tag" ]; then
     echo "$tag" >> "$RELEASES_FILE"
   fi
   tail -n 10 "$RELEASES_FILE" > "$RELEASES_FILE.tmp" && mv "$RELEASES_FILE.tmp" "$RELEASES_FILE"
+  rb=$(rollbacks_file)
+  if [ -f "$rb" ]; then { grep -vxF -- "$tag" "$rb" || true; } > "$rb.tmp" && mv "$rb.tmp" "$rb"; fi
 }
 
-# 上一次成功部署的标签（排除给定标签），没有则输出空
+# 被回滚掉的版本（RELEASES_FILE 同目录、扩展名 .rollbacks，每行一个标签）。RELEASES_FILE 不写回滚：迁移前向兼容检查以它的
+# 最后一行为“数据库已到的版本”；默认回滚目标靠这份记录跳过坏版本（回滚后又发了新版时，不再默认回到被回滚掉的那版）
+rollbacks_file() { echo "${RELEASES_FILE%.releases}.rollbacks"; }
+
+# 回滚成功后记录：record_rollback 回滚前的版本 回滚到的版本（相同或为空时不记），只保留最近 10 条
+record_rollback() {
+  local from=${1:-} to=${2:-} rb
+  [ -n "$from" ] && [ "$from" != "$to" ] || return 0
+  rb=$(rollbacks_file)
+  touch "$rb"
+  grep -qxF -- "$from" "$rb" || echo "$from" >> "$rb"
+  tail -n 10 "$rb" > "$rb.tmp" && mv "$rb.tmp" "$rb"
+}
+
+# 上一次成功部署的标签：给了标签时排除它和被回滚掉的版本（回滚目标）；不给时就是最后一条（迁移基线，不排除）。没有则输出空
 previous_release() {
   local current=${1:-}
   [ -f "$RELEASES_FILE" ] || return 0
-  if [ -n "$current" ]; then grep -vx "$current" "$RELEASES_FILE" | tail -n 1 || true; else tail -n 1 "$RELEASES_FILE"; fi
+  if [ -z "$current" ]; then tail -n 1 "$RELEASES_FILE"; return 0; fi
+  { grep -vxF -f <(printf '%s\n' "$current"; cat "$(rollbacks_file)" 2>/dev/null) "$RELEASES_FILE" || true; } | tail -n 1
 }
 
 # 清理旧镜像（每次部署都会构建新标签，曾把 Docker 虚拟机磁盘占满，OpenSearch 因磁盘水位拒绝写入）。保留：
