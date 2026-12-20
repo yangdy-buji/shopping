@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { MoneyText } from "@/components/trade/parts";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { useRetry } from "@/lib/use-retry";
 import { UploadError, aftersaleApi, giftDeduction, giftHandling, refundEstimate, type AfsEligibility } from "@/lib/aftersale";
 import { SITE_BUSINESS_ZONE } from "@/lib/site";
 import { useTranslations, useLocale } from "next-intl";
@@ -36,6 +37,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
   const router = useRouter();
   // 申请页标明退的是哪件商品（买家自测 2026-12-18：页面只有表单，看不出是哪件）；取不到订单时不显示，不挡申请
   const [line, setLine] = useState<NonNullable<OrderDetail["lines"]>[number] | null>(null);
+  const [attempt, retry] = useRetry(() => setError(null));
 
   useEffect(() => {
     tradeApi.order(orderNo).then((o) => setLine((o.lines ?? []).find((l) => String(l.itemId) === itemId) ?? null), () => {});
@@ -44,9 +46,9 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       setType(v.allowedTypes?.[0] ?? "");
       setMethod(v.returnMethods?.[0] ?? "");
     }, setError);
-  }, [orderNo, itemId]);
+  }, [orderNo, itemId, attempt]);
 
-  if (error) return <ErrorState error={error} />;
+  if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!el) return <PageSkeleton />;
   if (el.notAllowedReason) {
     return (

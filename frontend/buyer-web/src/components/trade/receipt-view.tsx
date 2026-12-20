@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { useRetry } from "@/lib/use-retry";
 import { isZeroAmount, tradeApi, type Receipt } from "@/lib/trade";
 import { useSiteParams } from "@/components/site/site-params";
 import { MoneyText } from "./parts";
@@ -23,11 +24,13 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [error, setError] = useState<unknown>(null);
 
+  const [attempt, retry] = useRetry(() => setError(null));
+
   useEffect(() => {
     tradeApi.receipt(parentOrderNo).then(setReceipt, setError);
-  }, [parentOrderNo]);
+  }, [parentOrderNo, attempt]);
 
-  if (error) return <ErrorState error={error} />;
+  if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!receipt) return <PageSkeleton />;
 
   const t = receipt.totals;

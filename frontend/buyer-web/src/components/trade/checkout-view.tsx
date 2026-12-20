@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { useRetry } from "@/lib/use-retry";
 import { amount, track } from "@/lib/analytics";
 import {
   SITE_CURRENCY,
@@ -96,6 +97,7 @@ export function CheckoutView({ sid }: { sid: string }) {
   const t = useTranslations("trade.checkoutView");
   const { page, setPage, run } = usePage();
   const [error, setError] = useState<unknown>(null);
+  const [attempt, retry] = useRetry(() => setError(null));
   const [notice, setNotice] = useState<string | null>(null);
   const [priceChanged, setPriceChanged] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -162,9 +164,9 @@ export function CheckoutView({ sid }: { sid: string }) {
       }
       setError(e);
     });
-  }, [sid, setPage, router]);
+  }, [sid, setPage, router, attempt]);
 
-  if (error && !page) return <ErrorState error={error} />;
+  if (error && !page) return <ErrorState error={error} onRetry={retry} />;
   if (!page) return <PageSkeleton />;
 
   const adopt = (e: unknown) => {

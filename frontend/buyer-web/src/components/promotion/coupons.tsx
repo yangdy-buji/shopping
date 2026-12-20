@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
+import { useRetry } from "@/lib/use-retry";
 import {
   couponApi,
   couponCondition,
@@ -61,11 +62,13 @@ export function ClaimableCoupons({ offerId, compact = false }: { offerId?: strin
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  const [attempt, retry] = useRetry(() => setError(null));
+
   useEffect(() => {
     couponApi.claimable(offerId).then(setItems, setError);
-  }, [offerId]);
+  }, [offerId, attempt]);
 
-  if (error && !items) return compact ? null : <ErrorState error={error} />;
+  if (error && !items) return compact ? null : <ErrorState error={error} onRetry={retry} />;
   if (!items) return compact ? null : <PageSkeleton />;
   if (items.length === 0) {
     return compact ? null : <EmptyState title={tr("noCouponsRightNow")} description={tr("checkBackSoonForNew")} />;

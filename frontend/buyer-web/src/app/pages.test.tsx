@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { isValidElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CheckoutPage, { dynamic, generateMetadata } from "./checkout/page";
 import RouteError from "./error";
+import GlobalError from "./global-error";
 import Loading from "./loading";
 import NotFound from "./not-found";
 import HomePage, { dynamic as homeDynamic } from "./page";
@@ -26,6 +29,26 @@ describe("路由页面", () => {
     const reset = vi.fn();
     render(<RouteError error={new Error("boom")} reset={reset} />);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(reset).toHaveBeenCalledOnce();
+  });
+
+  it("根布局错误兜底页：自带 html / body、不依赖文案 Provider，可重试并带参考编号（review 2026-12-19）", () => {
+    const reset = vi.fn();
+    const error = Object.assign(new Error("boom"), { digest: "d-123" });
+    const html = renderToStaticMarkup(<GlobalError error={error} reset={reset} />);
+    expect(html).toMatch(/^<html lang="en-US"><head><title>Something went wrong<\/title><\/head><body/);
+    expect(html).toContain("Reference: d-123");
+    // 不展示错误原文与堆栈
+    expect(html).not.toContain("boom");
+    expect(html).toContain('<a href="/"');
+    // 组件自己渲染 <html>，不挂进测试容器：直接在元素树里找到“重试”按钮并触发
+    const find = (node: unknown): ReactElement<{ onClick: () => void }> | undefined => {
+      if (Array.isArray(node)) return node.map(find).find(Boolean);
+      if (!isValidElement<{ children?: unknown; onClick?: () => void }>(node)) return undefined;
+      if (node.type === "button") return node as ReactElement<{ onClick: () => void }>;
+      return find(node.props.children);
+    };
+    find(GlobalError({ error, reset }))!.props.onClick();
     expect(reset).toHaveBeenCalledOnce();
   });
 

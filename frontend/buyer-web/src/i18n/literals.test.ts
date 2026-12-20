@@ -73,6 +73,8 @@ describe("买家端文案守护（补充扫描）", () => {
           continue;
         }
         if (!/\.tsx?$/.test(e.name) || /\.test\.|\.fixture\.|proxy\.ts|global\.d\.ts|policy-seed\.ts/.test(e.name)) continue;
+        // 根布局错误兜底页拿不到文案 Provider，中英文案写在文件里（i18n-guard.mjs 例外清单）
+        if (/app\/global-error\.tsx$/.test(p)) continue;
         // 政策正文的静态回退属 CMS 内容（i18n-guard.mjs 例外清单）
         if (/components\/legal\/static\//.test(p)) continue;
         const src = stripComments(readFileSync(p, "utf8"));

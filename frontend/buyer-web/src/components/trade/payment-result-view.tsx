@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { TrackEvent } from "@/components/consent/track-event";
 import { SourceSurvey } from "@/components/survey/source-survey";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { useRetry } from "@/lib/use-retry";
 import { orderParams } from "@/lib/analytics";
 import { isZeroAmount, tradeApi, type PaymentResult } from "@/lib/trade";
 import { MoneyText } from "./parts";
@@ -26,6 +27,7 @@ export function PaymentResultView({ parent, actionFailed = false }: { parent: st
   const [result, setResult] = useState<PaymentResult | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [polls, setPolls] = useState(0);
+  const [attempt, retry] = useRetry(() => setError(null));
 
   useEffect(() => {
     let cancelled = false;
@@ -37,7 +39,7 @@ export function PaymentResultView({ parent, actionFailed = false }: { parent: st
     return () => {
       cancelled = true;
     };
-  }, [parent, polls]);
+  }, [parent, polls, attempt]);
 
   useEffect(() => {
     if (result?.status !== "PROCESSING" || polls >= MAX_POLLS) return;
@@ -45,7 +47,7 @@ export function PaymentResultView({ parent, actionFailed = false }: { parent: st
     return () => clearTimeout(t);
   }, [result, polls]);
 
-  if (error) return <ErrorState error={error} />;
+  if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!result) return <PageSkeleton />;
 
   const firstOrder = result.orders?.[0]?.orderNo;

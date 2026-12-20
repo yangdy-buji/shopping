@@ -291,6 +291,19 @@ describe("CheckoutView", () => {
     expect(screen.queryByText("Order total")).toBeNull();
   });
 
+  it("结算页加载失败给重试：点重试后再次取会话并渲染（review 2026-12-19）", async () => {
+    const sessionPath = "/api/buyer/v1/checkout/sessions/sid-1";
+    serve(session, addresses, { path: sessionPath, status: 500, body: { code: "COMMON_INTERNAL", message: "boom" } });
+    render(<CheckoutView sid="sid-1" />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(calls.filter((c) => c.method === "GET" && c.path === sessionPath).length).toBe(1);
+    serve(session, addresses, { path: sessionPath, body: checkoutPage() });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/Shipment 1 of 2/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(calls.filter((c) => c.method === "GET" && c.path === sessionPath).length).toBe(2);
+  });
+
   it("分组、运费、税与合计；改配送方式、改地址、优惠码与礼物选项", async () => {
     serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() }, { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/actions", body: checkoutPage({ version: 3 }) });
     render(<CheckoutView sid="sid-1" />);
@@ -698,6 +711,18 @@ describe("Orders", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Boom");
     expect(screen.getByTestId("order-P1")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show more orders" })).toBeTruthy();
+  });
+
+  it("详情加载失败给重试：点重试后再次取订单并渲染（review 2026-12-19）", async () => {
+    serve({ path: "/api/buyer/v1/orders/S1", status: 500, body: { code: "COMMON_INTERNAL", message: "boom" } });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    const detail = orderDetail();
+    serve({ path: "/api/buyer/v1/orders/S1", body: { ...detail, lines: [{ ...detail.lines![0], extAttrs: { "plat.packing_slip": "GIFT" } }] } });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Packing slip: Gift")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(calls.filter((c) => c.method === "GET" && c.path === "/api/buyer/v1/orders/S1").length).toBe(2);
   });
 
   it("详情：行上显示买家选的属性（变更 iteration-5 #432）", async () => {
