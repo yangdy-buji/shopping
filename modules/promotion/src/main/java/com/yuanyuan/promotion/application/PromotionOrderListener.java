@@ -78,6 +78,12 @@ class PromotionOrderListener {
 
     @ApplicationModuleListener
     void on(AftersaleRefunded event) {
+        // 事件异步投递不保序：退款先于 OrderPaid 到达时（冷静期极速退款、OrderPaid 重投）占用还是 LOCKED、订单行也没登记，
+        // 直接处理会跳过返券与赔付券补发且不再重入。抛错回滚（消费记录一并回滚），交事件发布登记退避重投（全局 review 2026-12-19 C-03）
+        if (service.awaitingMarkUsed(event.parentOrderNo())) {
+            throw new IllegalStateException(
+                    "promotion usage not marked used yet, retry refund later: parent=" + event.parentOrderNo());
+        }
         if (!guard.firstTime(event.eventId(), "promotion.onRefund") || !service.hasUsage(event.parentOrderNo())) {
             return;
         }
