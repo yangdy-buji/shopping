@@ -9,7 +9,7 @@ import { CONFLICT_TEXT, isConflict, time, useAttempt, useB2bPerms } from "./b2bA
 import { MAX_QUANTITY, formatCents, lineCents, totalCents, validPrice } from "./quoteMath";
 import { formatQuoteTotal, latestDraft, type LineValues } from "./quoteLines";
 import { LANGUAGE, OPP_LIMITS, QUOTE_FIELD, businessToday, errorField, hasCode, isGone, missingFields, oppApi, type ContactCardData, type Quote, type QuoteSave } from "./opportunityApi";
-import { useCloseGuard, useUnloadGuard } from "./useCloseGuard";
+import { useCloseGuard, useUnloadGuard } from "../../ui/useCloseGuard";
 import { usePdf } from "./usePdf";
 import { useBusinessZone } from "../../site";
 

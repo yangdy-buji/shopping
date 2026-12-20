@@ -38,6 +38,7 @@ import { ProductFields, toProductPayload, type ProductFormValues } from "./Produ
 import { PurchaseLimitPanel } from "../trade/PurchaseLimitPanel";
 import { t } from "../../i18n";
 import { OFFER_STATUS, REVIEW_STATUS, useFail } from "./offerShared";
+import { useCloseGuard } from "../../ui/useCloseGuard";
 
 /** 商品编辑与新建抽屉、提交产品表单（从 OffersPage 拆出）。 */
 export type OfferFormValues = VirtualConfigValues & {
@@ -194,9 +195,12 @@ export function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; on
   const offer = useQuery({ queryKey: ["offer", offerId], queryFn: () => offerApi.get(offerId) });
   const warranties = useQuery({ queryKey: ["warranties"], queryFn: offerApi.warranties });
   const o = offer.data;
+  // 改过表单没保存就关抽屉（右上角、遮罩、Esc）先确认（外部 review 2026-12-19）；保存成功后清掉
+  const [dirty, setDirty] = useState(false);
+  const close = useCloseGuard(dirty, onClose);
 
   return (
-    <Drawer title={o ? t("编辑商品：{{sellerSku}}", { sellerSku: o.sellerSku }) : t("编辑商品")} open onClose={onClose} size="large" destroyOnHidden>
+    <Drawer title={o ? t("编辑商品：{{sellerSku}}", { sellerSku: o.sellerSku }) : t("编辑商品")} open onClose={close} size="large" destroyOnHidden>
       {o && (
         <>
           <Space direction="vertical" style={{ width: "100%", marginBottom: 16 }}>
@@ -226,11 +230,13 @@ export function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; on
               publishIntent: o.publishIntent,
               ...fromFulfillmentConfig(o.fulfillmentConfig as Record<string, unknown> | undefined),
             }}
+            onValuesChange={() => setDirty(true)}
             onFinish={async (v) => {
               try {
                 const r = await offerApi.update(offerId, toOfferRequest(v, { version: o.version }));
                 r.issues?.forEach((i) => void message.warning(i.message));
                 message.success(r.onShelf ? t("已保存并上架") : t("已保存"));
+                setDirty(false);
                 onSaved();
                 void offer.refetch();
               } catch (e) {
@@ -256,9 +262,12 @@ export function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSa
   const [target, setTarget] = useState<{ productId?: string; submissionId?: string; title: string }>();
   const [submitting, setSubmitting] = useState(false);
   const warranties = useQuery({ queryKey: ["warranties"], queryFn: offerApi.warranties });
+  // 关闭保护：填过新产品或经营信息表单、或新产品已提交但商品还没创建时，关闭先确认（匹配产品库的搜索框不算）
+  const [dirty, setDirty] = useState(false);
+  const close = useCloseGuard(dirty || !!target?.submissionId, onClose);
 
   return (
-    <Drawer title={t("新建商品")} open onClose={onClose} size="large" destroyOnHidden>
+    <Drawer title={t("新建商品")} open onClose={close} size="large" destroyOnHidden>
       {!target && !submitting && (
         <>
           <Form
@@ -306,6 +315,7 @@ export function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSa
       )}
       {submitting && !target && (
         <SubmitProductForm
+          onDirty={() => setDirty(true)}
           onSubmitted={(submissionId, title) => {
             setSubmitting(false);
             setTarget({ submissionId, title });
@@ -325,6 +335,7 @@ export function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSa
               publishIntent: !target.productId,
               ...fromFulfillmentConfig(undefined),
             }}
+            onValuesChange={() => setDirty(true)}
             onFinish={async (v) => {
               try {
                 const r = await offerApi.create(
@@ -348,7 +359,7 @@ export function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSa
   );
 }
 
-export function SubmitProductForm({ onSubmitted }: { onSubmitted: (submissionId: string, title: string) => void }) {
+export function SubmitProductForm({ onSubmitted, onDirty }: { onSubmitted: (submissionId: string, title: string) => void; onDirty?: () => void }) {
   const fail = useFail();
   const categories = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories });
   const brands = useQuery({ queryKey: ["catalog-brands"], queryFn: catalogApi.brands });
@@ -360,6 +371,7 @@ export function SubmitProductForm({ onSubmitted }: { onSubmitted: (submissionId:
           name="offers-4"
       form={form}
       layout="vertical"
+      onValuesChange={onDirty}
       onFinish={async (v: ProductFormValues & { categoryId: string; brandId?: string; familyName: string; evidence?: string }) => {
         try {
           const template = (await catalogApi.template(v.categoryId)).attributes;

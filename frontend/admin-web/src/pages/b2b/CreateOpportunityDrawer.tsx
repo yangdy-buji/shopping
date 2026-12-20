@@ -6,7 +6,7 @@ import { t } from "../../i18n";
 import { ListingPicker } from "./ListingPicker";
 import { useAttempt, useB2bPerms } from "./b2bApi";
 import { LANGUAGE, OPP_LIMITS, OPP_TYPE, errorField, hasCode, oppApi, type OpportunityCreate } from "./opportunityApi";
-import { useCloseGuard, useUnloadGuard } from "./useCloseGuard";
+import { useCloseGuard, useUnloadGuard } from "../../ui/useCloseGuard";
 
 interface Values {
   type: NonNullable<OpportunityCreate["type"]>;

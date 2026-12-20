@@ -21,7 +21,7 @@ import { label } from "../../dict";
 import { t } from "../../i18n";
 import { TradePanel } from "./TradePanel";
 import { LoadError } from "./LoadError";
-import { useCloseGuard } from "./useCloseGuard";
+import { useCloseGuard } from "../../ui/useCloseGuard";
 import {
   planMerge,
   stillApplies,

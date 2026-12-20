@@ -126,6 +126,40 @@ describe("商品管理", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("status=ON_SHELF"))).toBe(true));
   });
 
+  it("编辑抽屉关闭保护：没改直接关；改过字段后关闭先确认，继续编辑保留、放弃才关（外部 review 2026-12-19）", async () => {
+    serve(
+      { path: "/api/admin/v1/offers/warranty-terms", body: warranties },
+      { path: "/api/admin/v1/offers/501", body: detail },
+      { path: "/api/admin/v1/offers?", body: offers },
+    );
+    renderPage(<OffersPage />);
+    const openDrawer = async () => {
+      fireEvent.click((await screen.findAllByRole("button", { name: /编\s*辑/ }))[0]);
+      expect(await screen.findByText("暂不能上架")).toBeTruthy();
+      return lastDialog();
+    };
+    const closeButton = (drawer: HTMLElement) => drawer.querySelector(".ant-drawer-close")!;
+
+    // 没改：直接关，不弹确认
+    let drawer = await openDrawer();
+    fireEvent.click(closeButton(drawer));
+    await waitFor(() => expect(screen.queryByText("暂不能上架")).toBeNull());
+    expect(screen.queryAllByText("有未保存的修改，确定放弃？")).toEqual([]);
+
+    // 改过：先确认
+    drawer = await openDrawer();
+    fireEvent.change(within(drawer).getByLabelText("附加说明"), { target: { value: "2026 款" } });
+    fireEvent.click(closeButton(drawer));
+    expect((await screen.findAllByText("有未保存的修改，确定放弃？")).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole("button", { name: "继续编辑" }).at(-1)!);
+    expect(screen.getByText("暂不能上架")).toBeTruthy();
+    expect((within(drawer).getByLabelText("附加说明") as HTMLInputElement).value).toBe("2026 款");
+
+    fireEvent.click(closeButton(drawer));
+    fireEvent.click((await screen.findAllByRole("button", { name: "放弃修改" })).at(-1)!);
+    await waitFor(() => expect(screen.queryByText("暂不能上架")).toBeNull());
+  });
+
   it("批量上下架：勾选后确认，逐条显示结果与失败原因（管理后台 #28，变更 iteration-5 #793）", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/offers/off-shelf", body: { succeeded: ["502"], failed: { "501": "当前状态不允许此操作。" } } },

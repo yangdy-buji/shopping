@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { t } from "../../i18n";
 import { CONFLICT_TEXT, isConflict } from "./b2bApi";
 import { isGone } from "./opportunityApi";
-import { useCloseGuard, useUnloadGuard } from "./useCloseGuard";
+import { useCloseGuard, useUnloadGuard } from "../../ui/useCloseGuard";
 
 type Failure = { kind: "conflict" | "gone" | "other"; text: string };
 

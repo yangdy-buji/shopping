@@ -1,6 +1,6 @@
 import { App } from "antd";
 import { useEffect } from "react";
-import { t } from "../../i18n";
+import { t } from "../i18n";
 
 /** 有未保存输入时，刷新、关标签页由浏览器提醒。 */
 export function useUnloadGuard(dirty: boolean) {

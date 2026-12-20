@@ -33,6 +33,7 @@ import {
 import { t as tr } from "../../i18n";
 import { STATUS_COLOR } from "./serviceShared";
 import { useBusinessZone } from "../../site";
+import { useCloseGuard } from "../../ui/useCloseGuard";
 
 /** 服务方管理页与服务方抽屉（从 ServicePages 拆出）。 */
 /** 服务商管理（页面 19；迭代 6 切片 6A）：服务方、资质审核、技师、服务区域、产能，暂停与恢复。 */
@@ -43,13 +44,20 @@ export function ServiceProvidersPage() {
   const [creating, setCreating] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
   const [form] = Form.useForm();
+  // 新建表单填过没保存就关弹窗先确认（外部 review 2026-12-19）
+  const [createDirty, setCreateDirty] = useState(false);
+  const endCreating = () => {
+    setCreateDirty(false);
+    setCreating(false);
+  };
+  const closeCreating = useCloseGuard(createDirty, endCreating);
 
   const create = async () => {
     const v = await form.validateFields();
     try {
       await serviceAdminApi.createProvider(v);
       message.success(tr("已创建，登记并审核基础资质后启用"));
-      setCreating(false);
+      endCreating();
       form.resetFields();
       await qc.invalidateQueries({ queryKey: ["svc-providers"] });
     } catch (e) {
@@ -92,8 +100,8 @@ export function ServiceProvidersPage() {
           },
         ]}
       />
-      <Modal title={tr("新建服务方")} open={creating} onOk={create} onCancel={() => setCreating(false)}>
-        <Form form={form} layout="vertical" initialValues={{ providerType: "SELF", integrationMode: "MANUAL" }}>
+      <Modal title={tr("新建服务方")} open={creating} onOk={create} onCancel={closeCreating}>
+        <Form form={form} layout="vertical" initialValues={{ providerType: "SELF", integrationMode: "MANUAL" }} onValuesChange={() => setCreateDirty(true)}>
           <Form.Item name="providerCode" label={tr("编码")} rules={[{ required: true }]}>
             <Input />
           </Form.Item>
@@ -152,9 +160,18 @@ export function ProviderDrawer({ id, onClose }: { id: string; onClose: () => voi
   const [techForm] = Form.useForm();
   const [areaForm] = Form.useForm();
   const [capForm] = Form.useForm();
+  // 资质 / 技师 / 服务区域 / 容量四个录入行：填过还没提交就关抽屉先确认；任一行提交成功后清掉（外部 review 2026-12-19）
+  const [dirty, setDirty] = useState(false);
+  const close = useCloseGuard(dirty, onClose);
+  const touch = () => setDirty(true);
+  const submit = async (fn: () => Promise<unknown>) => {
+    const ok = await run(fn);
+    if (ok) setDirty(false);
+    return ok;
+  };
 
   return (
-    <Drawer open width={860} title={d?.provider?.name ?? tr("服务方")} onClose={onClose}>
+    <Drawer open width={860} title={d?.provider?.name ?? tr("服务方")} onClose={close}>
       <Space style={{ marginBottom: 12 }}>
         <Button onClick={() => run(() => serviceAdminApi.resume(id), tr("已启用"))}>{tr("启用 / 恢复")}</Button>
         <Button danger onClick={() => run(() => serviceAdminApi.suspend(id, "MANUAL"), tr("已暂停，已派未开工的工单转人工改派"))}>
@@ -197,9 +214,10 @@ export function ProviderDrawer({ id, onClose }: { id: string; onClose: () => voi
                   form={licenseForm}
                   layout="inline"
                   style={{ marginTop: 12 }}
+                  onValuesChange={touch}
                   onFinish={async (v) => {
                     // 成功后清空：表单留着上一条的值时，再按一次回车或“登记”会多出一条重复资质
-                    const ok = await run(() =>
+                    const ok = await submit(() =>
                       serviceAdminApi.addLicense(id, {
                         ...v,
                         validFrom: v.validFrom.format("YYYY-MM-DD"),
@@ -251,7 +269,8 @@ export function ProviderDrawer({ id, onClose }: { id: string; onClose: () => voi
                   form={techForm}
                   layout="inline"
                   style={{ marginTop: 12 }}
-                  onFinish={(v) => run(() => serviceAdminApi.addTechnician(id, v))}
+                  onValuesChange={touch}
+                  onFinish={(v) => submit(() => serviceAdminApi.addTechnician(id, v))}
                 >
                   <Form.Item name="name" rules={[{ required: true }]}>
                     <Input placeholder={tr("姓名")} />
@@ -295,7 +314,8 @@ export function ProviderDrawer({ id, onClose }: { id: string; onClose: () => voi
                   layout="inline"
                   style={{ marginTop: 12 }}
                   initialValues={{ timeZone: zone, leadDays: 2 }}
-                  onFinish={(v) => run(() => serviceAdminApi.saveAreas(id, [...(d?.areas ?? []), v] as Record<string, unknown>[]))}
+                  onValuesChange={touch}
+                  onFinish={(v) => submit(() => serviceAdminApi.saveAreas(id, [...(d?.areas ?? []), v] as Record<string, unknown>[]))}
                 >
                   <Form.Item name="zipPrefix" rules={[{ required: true, pattern: /^(\d{3}|\d{5})$/, message: tr("3 或 5 位") }]}>
                     <Input placeholder={tr("邮编前缀")} style={{ width: 100 }} />
@@ -324,8 +344,9 @@ export function ProviderDrawer({ id, onClose }: { id: string; onClose: () => voi
                   layout="inline"
                   style={{ marginBottom: 12 }}
                   initialValues={{ capacity: 4 }}
+                  onValuesChange={touch}
                   onFinish={(v) =>
-                    run(() =>
+                    submit(() =>
                       serviceAdminApi.saveCapacity(id, {
                         from: v.from.format("YYYY-MM-DD"),
                         to: v.to.format("YYYY-MM-DD"),

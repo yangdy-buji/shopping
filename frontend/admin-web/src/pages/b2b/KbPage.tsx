@@ -6,7 +6,7 @@ import { label } from "../../dict";
 import { t } from "../../i18n";
 import { BilingualInput, biMax } from "./BilingualInput";
 import { LoadError } from "./LoadError";
-import { useCloseGuard } from "./useCloseGuard";
+import { useCloseGuard } from "../../ui/useCloseGuard";
 import { KB_CATEGORY, LIMITS, b2bApi, bi, SITE_KB_BLOCKS, isConflict, reasonsOf, siteBlock, useAttempt, time, useB2bPerms, type B2bKbArticle, type KbCategory } from "./b2bApi";
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
