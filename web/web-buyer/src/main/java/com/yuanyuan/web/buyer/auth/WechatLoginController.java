@@ -60,6 +60,7 @@ class WechatLoginController {
     private final String baseUrl;
     private final String privacyVersion;
     private final OidcBrowserBinding binding;
+    private final com.yuanyuan.web.buyer.site.PublicRateLimiter limiter;
 
     WechatLoginController(
             WechatClient wechat,
@@ -72,7 +73,8 @@ class WechatLoginController {
             SysConfig config,
             @Value("${shop.buyer.base-url:http://localhost:8000}") String baseUrl,
             @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion,
-            OidcBrowserBinding binding) {
+            OidcBrowserBinding binding,
+            com.yuanyuan.web.buyer.site.PublicRateLimiter limiter) {
         this.wechat = wechat;
         this.props = props;
         this.wechatAuth = wechatAuth;
@@ -84,6 +86,7 @@ class WechatLoginController {
         this.baseUrl = baseUrl;
         this.privacyVersion = privacyVersion;
         this.binding = binding;
+        this.limiter = limiter;
     }
 
     /** @param app miniprogram（wx.login 的 code）或 app（App 微信登录 SDK 的 code） */
@@ -138,6 +141,7 @@ class WechatLoginController {
     @PostMapping("/login")
     WechatLoginResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http, HttpServletResponse res) {
         requireEnabled();
+        limiter.check(com.yuanyuan.web.buyer.site.PublicRateLimiter.AUTH_START, http.getRemoteAddr(), null);
         if (!"miniprogram".equals(req.app()) && !"app".equals(req.app())) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
@@ -210,8 +214,10 @@ class WechatLoginController {
 
     @Operation(summary = "公众号 H5：跳转到微信网页授权页（只在微信内置浏览器里有效）")
     @GetMapping("/authorize")
-    void authorize(@RequestParam(required = false) String next, HttpServletResponse res) throws IOException {
+    void authorize(@RequestParam(required = false) String next, HttpServletRequest http, HttpServletResponse res)
+            throws IOException {
         requireEnabled();
+        limiter.check(com.yuanyuan.web.buyer.site.PublicRateLimiter.AUTH_START, http.getRemoteAddr(), null);
         WechatConfiguration.WechatProperties.App h5 = requireApp("h5");
         OidcClient.Pending pending = oidc.newPending("wechat", SocialLoginController.safeNext(next));
         states.save(pending);

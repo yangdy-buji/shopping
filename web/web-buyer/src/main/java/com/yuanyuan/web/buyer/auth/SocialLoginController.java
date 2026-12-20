@@ -50,6 +50,7 @@ class SocialLoginController {
     private final SysConfig config;
     private final String privacyVersion;
     private final OidcBrowserBinding binding;
+    private final com.yuanyuan.web.buyer.site.PublicRateLimiter limiter;
 
     SocialLoginController(
             OidcClient oidc,
@@ -60,7 +61,8 @@ class SocialLoginController {
             @Value("${shop.buyer.base-url:http://localhost:8000}") String baseUrl,
             SysConfig config,
             @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion,
-            OidcBrowserBinding binding) {
+            OidcBrowserBinding binding,
+            com.yuanyuan.web.buyer.site.PublicRateLimiter limiter) {
         this.oidc = oidc;
         this.states = states;
         this.providers = providers;
@@ -70,6 +72,7 @@ class SocialLoginController {
         this.config = config;
         this.privacyVersion = privacyVersion;
         this.binding = binding;
+        this.limiter = limiter;
     }
 
     record ProvidersResponse(List<String> providers) {}
@@ -96,6 +99,7 @@ class SocialLoginController {
             HttpServletResponse res)
             throws IOException {
         OidcProvider p = enabled(provider);
+        limiter.check(com.yuanyuan.web.buyer.site.PublicRateLimiter.AUTH_START, http.getRemoteAddr(), null);
         OidcClient.Pending pending = oidc.newPending(provider, safeNext(next));
         states.save(pending);
         binding.issue(res, OidcBrowserBinding.SOCIAL_COOKIE, pending.state(), p.formPost());
