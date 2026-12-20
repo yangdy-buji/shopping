@@ -3755,6 +3755,18 @@ class AftersaleFlowIntegrationTest {
                             + AccountFlowIntegrationTest.totp(
                                     first.get("totpSecret").asString(), 0) + "\"}");
             assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+            // 新建员工首次登录须先改密，改密前业务接口一律 403（变更 iteration-5 #1027）
+            if (JSON.readTree(enrolled.body())
+                    .path("session")
+                    .path("mustChangePassword")
+                    .asBoolean()) {
+                java.net.http.HttpResponse<String> changed = c.send(
+                        "POST",
+                        "/api/admin/v1/auth/password",
+                        "{\"currentPassword\":\"" + password + "\",\"newPassword\":\"Staff-" + UUID.randomUUID()
+                                + "\"}");
+                assertThat(changed.statusCode()).as(changed.body()).isEqualTo(204);
+            }
             return c;
         }
 

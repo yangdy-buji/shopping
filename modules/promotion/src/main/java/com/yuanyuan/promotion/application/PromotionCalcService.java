@@ -40,6 +40,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Currency;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -439,8 +440,23 @@ public class PromotionCalcService implements PromotionCalcApi {
         }
         Map<Long, CouponTemplateRow> templates =
                 catalog.templatesById(rows.stream().map(u -> u.templateId).toList());
+        // 先建行再按模板 id 顺序锁住身份计数行：同一支付方式的并发付款确认在这里排队，校验与计数之间不会被另一笔插入
+        // （原先普通查询后无条件加一，同卡多账号并发可越过每人限领；全局 review 2026-12-19 C-01）
+        List<Long> lockOrder = rows.stream()
+                .map(u -> templates.get(u.templateId))
+                .filter(t -> t != null && !CouponPurpose.COMPENSATION.name().equals(t.purpose))
+                .map(t -> t.id)
+                .distinct()
+                .sorted()
+                .toList();
+        for (Long templateId : lockOrder) {
+            identities.ensureClaim(templateId, PAYMENT_IDENTITY, hash, now);
+            identities.lockClaim(templateId, PAYMENT_IDENTITY, hash);
+        }
         List<Long> denied = new ArrayList<>();
-        boolean needsQuota = false;
+        List<Long> newBuyerCoupons = new ArrayList<>();
+        List<PromotionUsageRow> toCount = new ArrayList<>();
+        Map<Long, Integer> pending = new HashMap<>();
         for (PromotionUsageRow u : rows) {
             CouponTemplateRow t = templates.get(u.templateId);
             if (t == null || CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
@@ -449,11 +465,18 @@ public class PromotionCalcService implements PromotionCalcApi {
             int limit = t.perUserLimit == null || t.perUserLimit <= 0 ? 1 : t.perUserLimit;
             Integer count = identities.claimCount(t.id, PAYMENT_IDENTITY, hash);
             Long last = identities.lastCoupon(t.id, PAYMENT_IDENTITY, hash);
-            if (count != null && count >= limit && !Objects.equals(last, u.refId)) {
-                denied.add(u.refId);
+            if (!Objects.equals(last, u.refId)) {
+                // 本单同一模板已排队计入的也算上：否则一单两张同模板的券会各自通过
+                int counted = (count == null ? 0 : count) + pending.getOrDefault(t.id, 0);
+                if (counted >= limit) {
+                    denied.add(u.refId);
+                } else {
+                    pending.merge(t.id, 1, Integer::sum);
+                    toCount.add(u);
+                }
             }
             if (NewBuyers.newBuyerOnly(PromoSupport.audience(t))) {
-                needsQuota = true;
+                newBuyerCoupons.add(u.refId);
                 String owner = identities.quotaOwner(PAYMENT_IDENTITY, hash);
                 if (owner != null && !owner.equals(parentOrderNo)) {
                     denied.add(u.refId);
@@ -464,18 +487,22 @@ public class PromotionCalcService implements PromotionCalcApi {
             return new IdentityCheckResult(
                     false, PromotionError.PROMO_CLAIM_LIMIT_BY_PAYMENT.code(), List.copyOf(new HashSet<>(denied)));
         }
-        for (PromotionUsageRow u : rows) {
-            CouponTemplateRow t = templates.get(u.templateId);
-            if (t == null || CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
-                continue;
-            }
-            if (!Objects.equals(identities.lastCoupon(t.id, PAYMENT_IDENTITY, hash), u.refId)) {
-                identities.ensureClaim(t.id, PAYMENT_IDENTITY, hash, now);
-                identities.incClaim(t.id, PAYMENT_IDENTITY, hash, Integer.MAX_VALUE, u.refId, now);
-            }
+        // 名额先占再计数：INSERT IGNORE 没插进去且名额不属于本父单 = 并发下被别的父单先占，此时还没有任何计数写入
+        if (!newBuyerCoupons.isEmpty()
+                && identities.insertQuota(PAYMENT_IDENTITY, hash, parentOrderNo, now) == 0
+                && !parentOrderNo.equals(identities.quotaOwner(PAYMENT_IDENTITY, hash))) {
+            return new IdentityCheckResult(
+                    false,
+                    PromotionError.PROMO_CLAIM_LIMIT_BY_PAYMENT.code(),
+                    List.copyOf(new HashSet<>(newBuyerCoupons)));
         }
-        if (needsQuota) {
-            identities.insertQuota(PAYMENT_IDENTITY, hash, parentOrderNo, now);
+        for (PromotionUsageRow u : toCount) {
+            CouponTemplateRow t = templates.get(u.templateId);
+            int limit = t.perUserLimit == null || t.perUserLimit <= 0 ? 1 : t.perUserLimit;
+            if (identities.incClaim(t.id, PAYMENT_IDENTITY, hash, limit, u.refId, now) == 0) {
+                // 计数行已锁、上面按限额校验过：到这里说明数据被锁外的写入改了，回滚交调用方重试
+                throw new IllegalStateException("coupon claim identity changed concurrently: template=" + t.id);
+            }
         }
         return new IdentityCheckResult(true, null, List.of());
     }

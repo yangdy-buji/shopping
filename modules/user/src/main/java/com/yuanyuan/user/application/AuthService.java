@@ -343,6 +343,11 @@ class AuthService implements AuthApi {
     }
 
     @Override
+    public void revokeOtherSessions(String accountType, long accountId, long keepAuthSessionId) {
+        sessions.revokeOthers(accountType, accountId, keepAuthSessionId);
+    }
+
+    @Override
     public java.util.Optional<String> refreshBuyerSession(long userId) {
         UserRow u = accounts.get(userId);
         if (u == null || !com.yuanyuan.user.domain.BuyerStatus.canSignIn(u.status)) {

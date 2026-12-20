@@ -49,6 +49,7 @@ class SocialLoginController {
     private final String baseUrl;
     private final SysConfig config;
     private final String privacyVersion;
+    private final OidcBrowserBinding binding;
 
     SocialLoginController(
             OidcClient oidc,
@@ -58,7 +59,8 @@ class SocialLoginController {
             BuyerAuthController login,
             @Value("${shop.buyer.base-url:http://localhost:8000}") String baseUrl,
             SysConfig config,
-            @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion) {
+            @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion,
+            OidcBrowserBinding binding) {
         this.oidc = oidc;
         this.states = states;
         this.providers = providers;
@@ -67,6 +69,7 @@ class SocialLoginController {
         this.baseUrl = baseUrl;
         this.config = config;
         this.privacyVersion = privacyVersion;
+        this.binding = binding;
     }
 
     record ProvidersResponse(List<String> providers) {}
@@ -95,6 +98,7 @@ class SocialLoginController {
         OidcProvider p = enabled(provider);
         OidcClient.Pending pending = oidc.newPending(provider, safeNext(next));
         states.save(pending);
+        binding.issue(res, OidcBrowserBinding.SOCIAL_COOKIE, pending.state(), p.formPost());
         res.sendRedirect(oidc.authorizationUrl(p, pending, redirectUri(provider)));
     }
 
@@ -112,7 +116,11 @@ class SocialLoginController {
             throws IOException {
         // 取出即删：state 只能用一次；过期、重放或伪造的 state 找不到
         OidcClient.Pending pending = states.take(state);
-        if (error != null || pending == null || code == null || !provider.equals(pending.provider())) {
+        // 浏览器绑定：回调必须落在发起授权的那个浏览器里（登录 CSRF、授权码注入；全局 review 2026-12-19 S-02）
+        OidcProvider known = providers.byPath().get(provider);
+        boolean bound =
+                binding.verify(http, res, OidcBrowserBinding.SOCIAL_COOKIE, state, known != null && known.formPost());
+        if (error != null || pending == null || code == null || !provider.equals(pending.provider()) || !bound) {
             res.sendRedirect("/login?social=error");
             return;
         }

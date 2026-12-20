@@ -44,6 +44,11 @@ public interface IdentityCounterMapper {
             + " AND identity_hash = #{hash}")
     Integer claimCount(@Param("t") long templateId, @Param("type") String type, @Param("hash") String hash);
 
+    /** 锁住身份计数行直到事务结束（先 ensureClaim 建行再调，不锁不存在的行）；返回当前计数。 */
+    @Select("SELECT claim_count FROM coupon_claim_identity WHERE template_id = #{t} AND identity_type = #{type}"
+            + " AND identity_hash = #{hash} FOR UPDATE")
+    Integer lockClaim(@Param("t") long templateId, @Param("type") String type, @Param("hash") String hash);
+
     @Select("SELECT last_coupon_id FROM coupon_claim_identity WHERE template_id = #{t} AND identity_type = #{type}"
             + " AND identity_hash = #{hash}")
     Long lastCoupon(@Param("t") long templateId, @Param("type") String type, @Param("hash") String hash);

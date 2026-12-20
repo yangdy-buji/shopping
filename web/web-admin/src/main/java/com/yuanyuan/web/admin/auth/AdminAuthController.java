@@ -188,6 +188,8 @@ class AdminAuthController {
             throw new BizException(CommonError.COMMON_NOT_FOUND);
         }
         auth.changeAdminPassword(p.accountId(), req.currentPassword(), req.newPassword());
+        // 改密后其他设备上的会话一律下线（旧密码可能已泄露，全局 review 2026-12-19 S-03）；当前会话保留
+        auth.revokeOtherSessions(p.accountType(), p.accountId(), p.authSessionId());
         http.getSession().removeAttribute(MUST_CHANGE_PASSWORD_ATTR);
     }
 

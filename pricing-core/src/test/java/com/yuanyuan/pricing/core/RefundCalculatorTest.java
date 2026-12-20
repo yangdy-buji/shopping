@@ -131,11 +131,38 @@ class RefundCalculatorTest {
     }
 
     @Test
-    void cannotAbsorbWithoutItemOrTax() {
+    void freightAbsorbsDifferenceBeforeTax() {
+        // 退运费的组件里没有 ITEM_PRICE：免税运费 5.99 退 3.00，比例 0.5008347245 → 2.99，差 0.01 由运费本身吸收（全局 review C-02）
+        assertThat(amounts(RefundCalculator.split(
+                        List.of(bal(AmountComponent.FREIGHT, "5.99", "0")), Money.usd("3.00"), false)))
+                .containsExactly(Money.usd("3.00"));
+        // 有运费税：运费 8.00、运费优惠 −3.00、税 0.50，余额 5.50，退 2.75 → 4.00、−1.50、0.25；退 1.00 时差额进运费而不是税
+        List<ComponentBalance> taxed = List.of(
+                bal(AmountComponent.FREIGHT, "8.00", "0"),
+                bal(AmountComponent.SHIPPING_PROMO, "-3.00", "0"),
+                bal(AmountComponent.TAX, "0.50", "0"));
+        // 比例 0.1818181818 → 运费 1.45、优惠 −0.54、税 0.09，合计 1.00
+        assertThat(amounts(RefundCalculator.split(taxed, Money.usd("1.00"), false)))
+                .containsExactly(Money.usd("1.45"), Money.usd("-0.54"), Money.usd("0.09"));
+        // 退 0.99：比例 0.18 → 运费 1.44、优惠 −0.54、税 0.09，合计 0.99
+        // 退 2.00：比例 0.3636363636 → 运费 2.90、优惠 −1.09、税 0.18，合计 1.99，差 0.01 → 运费 2.91，税不变
+        assertThat(amounts(RefundCalculator.split(taxed, Money.usd("2.00"), false)))
+                .containsExactly(Money.usd("2.91"), Money.usd("-1.09"), Money.usd("0.18"));
+        // 多个运费组件：每项 0.333 → 0.33，合计 0.99，差 0.01 计入第一项
+        List<ComponentBalance> three = List.of(
+                bal(AmountComponent.FREIGHT, "1.00", "0"),
+                bal(AmountComponent.FREIGHT, "1.00", "0"),
+                bal(AmountComponent.FREIGHT, "1.00", "0"));
+        assertThat(amounts(RefundCalculator.split(three, Money.usd("1.00"), false)))
+                .containsExactly(Money.usd("0.34"), Money.usd("0.33"), Money.usd("0.33"));
+    }
+
+    @Test
+    void cannotAbsorbWithoutItemFreightOrTax() {
         List<ComponentBalance> balances = List.of(
-                new ComponentBalance(AmountComponent.FREIGHT, "", null, Money.usd("1.00"), Money.zero()),
-                new ComponentBalance(AmountComponent.FREIGHT, "", null, Money.usd("1.00"), Money.zero()),
-                new ComponentBalance(AmountComponent.FREIGHT, "", null, Money.usd("1.00"), Money.zero()));
+                bal(AmountComponent.REGULATORY_FEE, "1.00", "0"),
+                bal(AmountComponent.REGULATORY_FEE, "1.00", "0"),
+                bal(AmountComponent.REGULATORY_FEE, "1.00", "0"));
         // 每项 0.333 → 0.33，合计 0.99，差 0.01 无处吸收
         assertThatThrownBy(() -> RefundCalculator.split(balances, Money.usd("1.00"), false))
                 .isInstanceOf(IllegalStateException.class);

@@ -429,12 +429,17 @@ class SocialLoginIntegrationTest {
 
     @Test
     void appleCrossSiteFormPostCallbackWithoutCookies() throws Exception {
-        Map<String, String> q = authorize(new Browser(), "apple", "/account");
+        Browser started = new Browser();
+        Map<String, String> q = authorize(started, "apple", "/account");
         assertThat(q).containsEntry("response_mode", "form_post");
         idpWillReturn("apple-client", "apple-sub-1", "relay123@privaterelay.appleid.com", q.get("nonce"));
 
         // Apple 从 appleid.apple.com 跨站 POST 回来：浏览器不带 SameSite=Lax 的会话 Cookie，也没有 XSRF 头
+        // 例外是浏览器绑定 Cookie（生产为 SameSite=None，跨站 POST 也带；全局 review 2026-12-19 S-02）
         Browser crossSite = new Browser();
+        started.cookies.getCookieStore().getCookies().stream()
+                .filter(c -> c.getName().equals("SHOP_OIDC_BIND"))
+                .forEach(c -> crossSite.cookies.getCookieStore().add(crossSite.uri("/"), c));
         HttpResponse<String> cb =
                 crossSite.postForm("/api/buyer/v1/auth/apple/callback", "code=a1&state=" + q.get("state"));
         assertThat(cb.statusCode()).as(cb.body()).isEqualTo(302);
