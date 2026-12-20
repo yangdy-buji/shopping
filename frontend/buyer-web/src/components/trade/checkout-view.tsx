@@ -47,6 +47,7 @@ import {
   cardOffered,
   invokeWechatJsapi,
   jsapiParamsOf,
+  keepRepayUrl,
   qrCodeOf,
   wechatMethodBody,
   wechatOffered,
@@ -275,6 +276,8 @@ export function CheckoutView({ sid }: { sid: string }) {
       const codeUrl = qrCodeOf(r);
       if (codeUrl && r.parentOrderNo) {
         setWechatQr({ codeUrl, parent: r.parentOrderNo });
+        // 刷新可恢复：地址换成重新支付页（review 2026-12-19 U-01）
+        keepRepayUrl(r.parentOrderNo);
         return;
       }
       router.push(`/checkout/result?parent=${encodeURIComponent(r.parentOrderNo ?? "")}`);

@@ -1764,7 +1764,10 @@
       "mobileHint": "WeChat Pay QR codes can’t be paid from a screenshot. Scan it with WeChat on another phone, or pay with Alipay instead.",
       "noteInWechat": "You’ll confirm the payment right here in WeChat after placing the order.",
       "amount": "Amount due",
-      "orderNo": "Order {parent}"
+      "orderNo": "Order {parent}",
+      "expired": "This QR code may have expired. Check whether your payment went through, or pay again to get a new code.",
+      "checkResult": "Check payment status",
+      "payAgain": "Pay again"
     },
     "alipay": {
       "note": "You’ll be taken to Alipay to pay after placing the order, then brought back here.",

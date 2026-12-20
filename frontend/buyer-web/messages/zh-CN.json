@@ -1764,7 +1764,10 @@
       "mobileHint": "微信支付二维码不支持截屏后从相册识别，请用另一台手机的微信扫码，或改用支付宝。",
       "noteInWechat": "确认后在微信里直接付款。",
       "amount": "应付",
-      "orderNo": "订单号 {parent}"
+      "orderNo": "订单号 {parent}",
+      "expired": "二维码可能已过期。可以查看支付结果，或重新支付获取新的二维码。",
+      "checkResult": "查看支付结果",
+      "payAgain": "重新支付"
     },
     "alipay": {
       "note": "确认后跳转到支付宝付款，付款完成后回到本站。",
