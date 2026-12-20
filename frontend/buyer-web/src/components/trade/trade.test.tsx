@@ -231,6 +231,45 @@ describe("CartView", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
+  it("操作失败的错误条在下一次操作成功后消失；开始结算时也先清掉（review 2026-12-19）", async () => {
+    const cart = { path: "/api/buyer/v1/cart", body: cartPage() };
+    serve(session, cart, { method: "POST", path: "/api/buyer/v1/cart/actions", status: 409, body: { code: "TRADE_CART_CONFLICT", message: "Your cart changed. Try again." } });
+    render(<CartView />);
+    await screen.findByText("Air Purifier");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Air Purifier" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Your cart changed. Try again.");
+    serve(session, cart, { method: "POST", path: "/api/buyer/v1/cart/actions", body: cartPage({ version: 4 }) });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Air Purifier" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+
+    // 再失败一次，然后去结算：结算成功跳转，旧错误条不留在页面上
+    serve(session, cart, { method: "POST", path: "/api/buyer/v1/cart/actions", status: 409, body: { code: "TRADE_CART_CONFLICT", message: "Your cart changed. Try again." } }, { method: "POST", path: "/api/buyer/v1/checkout/sessions", body: { sid: "sid-1" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Air Purifier" }));
+    await screen.findByRole("alert");
+    const button = screen.getByRole("button", { name: "Check out" }) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout?sid=sid-1"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("购物车行的图片与标题链接到商品页；没有商品族 id（商品已下线）时不加链接（review 2026-12-19）", async () => {
+    const page = cartPage();
+    const line = page.components!["line:101"];
+    page.components!["line:101"] = { ...line, data: { ...(line.data as object), productId: "9001", familyId: "501" } };
+    const gone = page.components!["line:102"];
+    page.components!["line:102"] = { ...gone, data: { ...(gone.data as object), productId: "9002", familyId: null } };
+    serve(session, { path: "/api/buyer/v1/cart", body: page });
+    render(<CartView />);
+    const title = (await screen.findByRole("link", { name: "Air Purifier" })) as HTMLAnchorElement;
+    expect(title.getAttribute("href")).toBe("/p/item-501?v=9001");
+    const row = screen.getByTestId("line-101");
+    expect(row.querySelector("img")?.closest("a")?.getAttribute("href")).toBe("/p/item-501?v=9001");
+    // 图片链接不重复朗读、不进 Tab 顺序
+    expect(row.querySelector("img")?.closest("a")?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByText("Old Filter").closest("a")).toBeNull();
+  });
+
   it("失效原因文案", () => {
     expect(reasonText("LIMIT_EXCEEDED", testT("trade.cartView"))).toBe("Purchase limit reached");
     expect(reasonText("GIFT_ONLY", testT("trade.cartView"))).toBe("Available only as a gift");
