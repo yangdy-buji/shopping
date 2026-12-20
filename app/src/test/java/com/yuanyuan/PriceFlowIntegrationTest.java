@@ -280,6 +280,12 @@ class PriceFlowIntegrationTest {
                         + AccountFlowIntegrationTest.totp(
                                 first.get("totpSecret").asString(), 0) + "\"}");
         assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+        // 新建员工首次登录须先改密，改密前业务接口一律 403（变更 iteration-5 #1027）
+        HttpResponse<String> changed = ops.post(
+                "/api/admin/v1/auth/password",
+                "{\"currentPassword\":\"" + body(created).get("initialPassword").asString()
+                        + "\",\"newPassword\":\"Staff-" + java.util.UUID.randomUUID() + "\"}");
+        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(204);
         return ops;
     }
 
