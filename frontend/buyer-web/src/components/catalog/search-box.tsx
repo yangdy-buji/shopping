@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { addSearchHistory, clearSearchHistory, readSearchHistory } from "@/lib/search-history";
 import { useTranslations } from "next-intl";
 
@@ -22,6 +23,19 @@ const subscribeNever = () => () => undefined;
 
 function readUrlQuery(): string {
   return window.location.pathname === "/search" ? (new URLSearchParams(window.location.search).get("q") ?? "") : "";
+}
+
+/**
+ * 站内跳转监听（review 2026-12-19）：路径或地址栏查询词变化时通知搜索框。单独成一个组件并包在 Suspense 里：
+ * useSearchParams 会让所在的 Suspense 边界改为客户端渲染，放在搜索框本体里会连累静态渲染的页面。
+ */
+function LocationWatcher({ onChange }: { onChange: (location: string) => void }) {
+  const pathname = usePathname();
+  const q = useSearchParams()?.get("q") ?? "";
+  useEffect(() => {
+    onChange(`${pathname ?? ""}?q=${q}`);
+  }, [pathname, q, onChange]);
+  return null;
 }
 
 /** 输入时也列出包含该词的最近搜索（最多 3 条，排在联想后面）。 */
@@ -57,6 +71,19 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const rootRef = useRef<HTMLFormElement>(null);
   const listId = useId();
+  // 站内跳转后丢掉上一页输入的草稿，输入框回到地址栏里的词（搜索结果页）或空（其他页）；原来 edited 不重置，旧词一路带到别的页面
+  const lastLocation = useRef<string | null>(null);
+  const [, setLocation] = useState<string | null>(null);
+  const onLocationChange = useCallback((location: string) => {
+    if (lastLocation.current !== null && lastLocation.current !== location) {
+      setValue(null);
+      setOpen(false);
+      setActive(-1);
+    }
+    lastLocation.current = location;
+    // 重新渲染一次：地址栏的词在渲染时读取（urlQuery）
+    setLocation(location);
+  }, []);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -161,6 +188,9 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
       className="relative flex w-full items-center gap-2 rounded-full border-[1.5px] border-brand-600 bg-surface py-1 pl-5 pr-1 focus-within:shadow-[0_0_0_2px_var(--color-brand-600)]"
       onSubmit={() => addSearchHistory(value)}
     >
+      <Suspense fallback={null}>
+        <LocationWatcher onChange={onLocationChange} />
+      </Suspense>
       <label htmlFor="site-search" className="sr-only">{tr("searchProducts")}</label>
       <input
         id="site-search"

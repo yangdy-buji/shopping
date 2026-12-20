@@ -18,6 +18,8 @@ import { AnnouncementBar, SiteHeader } from "./site-header";
 let pathname = "/";
 vi.mock("next/navigation", () => ({
   usePathname: () => pathname,
+  // 页头搜索框监听站内跳转（路径与查询词）
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
