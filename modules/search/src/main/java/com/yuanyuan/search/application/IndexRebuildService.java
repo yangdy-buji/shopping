@@ -111,6 +111,7 @@ public class IndexRebuildService implements SearchIndexAdminApi {
         try {
             long previous =
                     Optional.ofNullable(store.aliasIndex()).map(store::count).orElse(0L);
+            deleteOrphans();
             store.createIndex(index);
             long written = 0;
             String cursor = null;
@@ -144,9 +145,27 @@ public class IndexRebuildService implements SearchIndexAdminApi {
             try {
                 store.deleteIndex(index);
             } catch (RuntimeException ignored) {
-                // 索引不可达时留给下次重建清理（switchAlias 会删除其余 item_v*）
+                // 索引不可达时留给下次重建清理（开始时与切换别名后都会删其余 item_v*）
             }
             return false;
+        }
+    }
+
+    /**
+     * 清掉上次重建中断留下的物理索引（进程被杀或抛 Error 时走不到失败分支的删除），否则增量写入会一直多写一份。
+     * 已持重建锁，此时不是别名指向的 item_v* 都没人在用。清理失败只记日志：切换别名后还会再删一次。
+     */
+    private void deleteOrphans() {
+        try {
+            List<String> deleted = store.deleteOrphans();
+            if (!deleted.isEmpty()) {
+                log.warn(
+                        "search rebuild removed {} orphan indices left by an interrupted rebuild: {}",
+                        deleted.size(),
+                        deleted);
+            }
+        } catch (RuntimeException e) {
+            log.warn("search rebuild could not remove orphan indices: {}", e.getMessage());
         }
     }
 
