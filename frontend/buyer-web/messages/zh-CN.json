@@ -690,6 +690,7 @@
       "refundForAllRemaining": "退还全部剩余",
       "aPartialRefundIsProrated": "（部分退款按次数折算）",
       "uploadFailedShort": "上传失败。",
+      "uploadingProgress": "正在上传 {current} / {total}",
       "chooseAReasonNotice": "请选择原因。",
       "addPhotosNotice": "该原因需要上传图片。",
       "submitFailed": "申请提交失败。",
