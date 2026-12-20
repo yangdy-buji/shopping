@@ -8,7 +8,7 @@ import java.util.List;
  * （权限 system:config，与 AuditApi.record 在同一事务内调用；审计不在本模块，平台配置不依赖用户模块）。
  * <ul>
  *   <li>只能修改迁移已登记的键（不新建、不删除）；sys_config 按 value_type 校验；条件更新 WHERE version = expectedVersion，0 行即冲突；</li>
- *   <li>热生效：事务提交后清空本实例的进程内快照（下一次读取即为新值），其他实例（另一 web 副本、worker）最迟 30 秒；</li>
+ *   <li>热生效：事务提交后清空本实例的进程内快照（下一次读取即为新值），并广播失效给其他实例（另一 web 副本、worker；Redis pub/sub，收到即重载），广播丢失时其他实例最迟 30 秒；</li>
  *   <li>敏感键（键名含 secret / password / token / api-key）的值在视图与变更结果中掩码。</li>
  * </ul>
  */

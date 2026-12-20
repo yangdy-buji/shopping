@@ -14,6 +14,9 @@ final class RefreshingSnapshot<T> {
 
     private static final Logger log = LoggerFactory.getLogger(RefreshingSnapshot.class);
 
+    /** 跨实例失效广播的负载：不带内容，只表示“整份快照失效”，各实例自己从库里重载。 */
+    static final String INVALIDATE_ALL = "all";
+
     private final Supplier<T> loader;
     private final Duration ttl;
     private final Clock clock;

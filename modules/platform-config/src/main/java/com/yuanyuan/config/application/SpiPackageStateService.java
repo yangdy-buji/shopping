@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** {@link SpiPackageStateApi} 实现（平台 SPI 计划 R6，变更 platform-spi #272）：sys_config 一行，条件更新，提交后清空本实例快照。 */
+/** {@link SpiPackageStateApi} 实现（平台 SPI 计划 R6，变更 platform-spi #272）：sys_config 一行，条件更新，提交后清空本实例快照并广播给其他实例。 */
 @Service
 class SpiPackageStateService implements SpiPackageStateApi {
 
@@ -89,11 +89,11 @@ class SpiPackageStateService implements SpiPackageStateApi {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    sysConfig.invalidate();
+                    sysConfig.invalidateEverywhere();
                 }
             });
         } else {
-            sysConfig.invalidate();
+            sysConfig.invalidateEverywhere();
         }
         log.info("SPI package {} {} by staff {}", packageCode, disabled ? "disabled" : "enabled", operatorId);
         return new Change(packageCode, Set.copyOf(before), Set.copyOf(after), version + 1);
