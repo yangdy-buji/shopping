@@ -12,7 +12,7 @@ import java.util.List;
  * 买家订单（交易“服务接口”BuyerOrderApi；调用方 web-buyer，userId 由接口层从登录态填入）。订单不属于该用户时 TRADE_ORDER_NOT_FOUND。
  *
  * <p>迭代 2：list、detail、cancel（仅待支付）、checkPayable。迭代 3：cancel 扩展到付款后（签名不变）、改地址 previewAddressChange / changeAddress
- * （default 方法，实现随切片 4，变更 iteration-3 #23）；rebuy、receipt 未排入迭代 3。
+ * （实现随切片 4，变更 iteration-3 #23）；rebuy、receipt 未排入迭代 3。
  */
 public interface BuyerOrderApi {
 
@@ -46,9 +46,7 @@ public interface BuyerOrderApi {
      * 父单下全部子单号（按子单号升序）：父单不存在或不属于该买家抛 TRADE_ORDER_NOT_FOUND（与 {@link #checkPayable} 同一判定）。
      * 支付结果页按它取子单，不再翻买家订单列表（全局 review 2026-12-13，变更 iteration-5 #1001）。
      */
-    default List<String> subOrderNos(long userId, String parentOrderNo) {
-        throw new UnsupportedOperationException("subOrderNos");
-    }
+    List<String> subOrderNos(long userId, String parentOrderNo);
 
     /**
      * 取消。待支付：先调支付 tryClose，CLOSABLE 则按父单关闭全部子单、释放库存与营销占用、发 OrderClosed（reason = BUYER_CANCEL）；
@@ -62,9 +60,7 @@ public interface BuyerOrderApi {
      * 确认收货（中国站 §5.11 第 3 条，C4-1a，cn-#40）：先过 OrderActionPolicy（CONFIRM_RECEIPT：已发货、无暂停原因），再把子单 SHIPPED → COMPLETED
      * （complete_type BUYER_CONFIRMED）并发 OrderCompleted。已完成的直接返回（幂等）；暂停中或订单已变化抛 TRADE_ACTION_NOT_ALLOWED。
      */
-    default void confirmReceipt(long userId, String orderNo) {
-        throw new UnsupportedOperationException("confirmReceipt");
-    }
+    void confirmReceipt(long userId, String orderNo);
 
     /** 去支付前校验（待支付父单重新支付）：返回应付与剩余时间，payable 时签发 payableToken。 */
     PayableView checkPayable(long userId, String parentOrderNo);
@@ -80,26 +76,20 @@ public interface BuyerOrderApi {
      * 重新支付选 PayPal（迭代 5 切片 5E）：校验仍可支付后按父单应付金额经支付建 PayPal 订单（绑定买家），买家批准后带订单号调 {@link #pay}。
      * 不可支付时 TRADE_PAY_DEADLINE_PASSED / TRADE_STATUS_INVALID。每次调用都是新的 PayPal 订单（幂等键带随机串）。
      */
-    default CheckoutApi.WalletOrderView createPayPalOrder(long userId, String parentOrderNo) {
-        throw new UnsupportedOperationException("createPayPalOrder");
-    }
+    CheckoutApi.WalletOrderView createPayPalOrder(long userId, String parentOrderNo);
 
     /**
      * 再次购买（phase1-closeout A12，iteration-4 #335；06-交易“收据与再次购买”）：先过 OrderActionPolicy（REBUY），再把该子单仍在售的商品行
      * 按原数量、当前价逐行加入买家购物车（与加购同一校验，数量按可售量与限购截断）；赠品行与服务行不单独加回。
      * 下架、无货、限购已满等不能加入的行返回标题供提示。
      */
-    default RebuyView rebuy(long userId, String orderNo) {
-        throw new UnsupportedOperationException("not implemented");
-    }
+    RebuyView rebuy(long userId, String orderNo);
 
     /**
      * 收据（iteration-4 #335）：付款后按订单快照即时生成（父单下全部子单的商品、单价、优惠、运费、销售税、州规定费用、应付与已退款），
      * 不另存 PDF（设计 order_receipt + 对象存储 PDF 的偏差：一期由买家端渲染可打印页，浏览器另存为 PDF）。未付款 TRADE_ACTION_NOT_ALLOWED。
      */
-    default ReceiptView receipt(long userId, String parentOrderNo) {
-        throw new UnsupportedOperationException("not implemented");
-    }
+    ReceiptView receipt(long userId, String parentOrderNo);
 
     /** @param unavailableTitles 未能加入购物车的商品标题 */
     record RebuyView(int added, List<String> unavailableTitles) {}
@@ -179,18 +169,14 @@ public interface BuyerOrderApi {
      * 改地址预览：校验付款后、全部实物子单未出库、次数未满（履约 checkAddressModifiable、verifyAddress、可达性），按 ADDRESS_CHANGE 模式重算运费、
      * 销售税与预计送达。不可改时 modifiable = false 并给 reasonCode：OUTBOUND / LIMIT_REACHED / FEE_INCREASED / UNDELIVERABLE / SERVICE_NOT_COVERED / DISPUTE_HOLD。
      */
-    default AddressChangePreview previewAddressChange(long userId, String parentOrderNo, long addressId) {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    AddressChangePreview previewAddressChange(long userId, String parentOrderNo, long addressId);
 
     /**
      * 改地址：RiskApi.assess（ORDER_ADDRESS_CHANGE）→ 履约 updateReceiver 更新全部未出库发货单 → 本地事务更新收货快照、address_version + 1、
      * 写 order_address_change、发 OrderAddressChanged；应付减少则以变更单号为 bizNo 调支付 refund（ADDRESS_CHANGE），成功后记退款账本并发 OrderAdjustmentRefunded。
      * 幂等键 requestId；版本不一致 TRADE_ADDRESS_VERSION_CONFLICT；风控 CHALLENGE 时 RISK_CHALLENGE_REQUIRED（带 challengeToken 重试）。
      */
-    default AddressChangeResult changeAddress(ChangeAddressCommand cmd) {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    AddressChangeResult changeAddress(ChangeAddressCommand cmd);
 
     record ChangeAddressCommand(
             String requestId,

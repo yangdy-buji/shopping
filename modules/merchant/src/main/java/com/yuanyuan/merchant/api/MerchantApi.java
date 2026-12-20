@@ -21,24 +21,16 @@ public interface MerchantApi {
     // ---------------- 迭代 5 切片 5A：门店（服务券核销地点，变更 iteration-5 #9） ----------------
 
     /** 卖家的门店（按 id）；activeOnly = true 只返回 ACTIVE。 */
-    default List<StoreView> listStores(long sellerId, boolean activeOnly) {
-        throw new UnsupportedOperationException();
-    }
+    List<StoreView> listStores(long sellerId, boolean activeOnly);
 
     /** 按 id 批量取门店（含停用；不存在的不返回）。 */
-    default List<StoreView> getStores(List<Long> storeIds) {
-        throw new UnsupportedOperationException();
-    }
+    List<StoreView> getStores(List<Long> storeIds);
 
     /** 门店是否可核销：属于该卖家且 ACTIVE（设计 canRedeemAt；一期核销员不绑定门店，按权限）。 */
-    default boolean canRedeemAt(long sellerId, long storeId) {
-        throw new UnsupportedOperationException();
-    }
+    boolean canRedeemAt(long sellerId, long storeId);
 
     /** 新建（id 为空）或按 expectedVersion 修改门店；返回保存后的门店。 */
-    default StoreView saveStore(SaveStoreCommand cmd) {
-        throw new UnsupportedOperationException();
-    }
+    StoreView saveStore(SaveStoreCommand cmd);
 
     /** @param status ACTIVE / DISABLED */
     record StoreView(

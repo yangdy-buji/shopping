@@ -60,9 +60,7 @@ public interface CheckoutApi {
      * paymentMethod = (PAYPAL, PayPal 订单号)；提交时价格变化照常 TRADE_PRICE_CHANGED（不会先扣款）。幂等：同一会话同一 token 返回同一订单。
      * token 不是会话当前 token 或快照已过期 CHECKOUT_SUBMIT_TOKEN_INVALID；PayPal 未配置 PAY_CAPABILITY_UNSUPPORTED。
      */
-    default WalletOrderView createPayPalOrder(long userId, String sid, String submitToken) {
-        throw new UnsupportedOperationException("createPayPalOrder");
-    }
+    WalletOrderView createPayPalOrder(long userId, String sid, String submitToken);
 
     /**
      * PayPal 订单（落单前建好、待买家批准）。

@@ -50,11 +50,9 @@ public interface LedgerQueryApi {
     record AccountBalanceView(String accountCode, Money debit, Money credit, Money balance) {}
 
     /**
-     * 子单的收入确认核对（迭代 3 追加，default 方法由切片 4 实现）：合同负债入账、已转收入、已冲减（退款）与确认时点；该子单无凭证返回 null。
+     * 子单的收入确认核对（迭代 3 追加，由切片 4 实现）：合同负债入账、已转收入、已冲减（退款）与确认时点；该子单无凭证返回 null。
      */
-    default RevenueRecognitionView revenueRecognition(String orderNo) {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    RevenueRecognitionView revenueRecognition(String orderNo);
 
     /**
      * @param deferredBooked 付款时贷记 DEFERRED_REVENUE 的净额

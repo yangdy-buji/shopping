@@ -27,9 +27,7 @@ public interface OfferSellerApi {
     BatchResult onShelf(long sellerId, List<Long> offerIds);
 
     /** 整体替换主商品 offer 的搭配服务（迭代 6 切片 6A）。主 offer 须平台配送实物；服务 offer 须同卖家、SERVICE_APPOINTMENT。 */
-    default void saveOfferServices(long sellerId, long offerId, List<OfferServiceBinding> bindings) {
-        throw new UnsupportedOperationException("saveOfferServices");
-    }
+    void saveOfferServices(long sellerId, long offerId, List<OfferServiceBinding> bindings);
 
     /** 主商品 offer 的搭配服务（含下架的服务，供编辑页）。 */
     default List<OfferServiceBinding> listOfferServices(long sellerId, long offerId) {
@@ -47,9 +45,7 @@ public interface OfferSellerApi {
      *
      * @throws com.yuanyuan.common.BizException PRODUCT_OFFER_NOT_FOUND、PRODUCT_VERSION_CONFLICT
      */
-    default int updateCapabilities(long sellerId, UpdateCapabilitiesCommand cmd) {
-        throw new UnsupportedOperationException("updateCapabilities");
-    }
+    int updateCapabilities(long sellerId, UpdateCapabilitiesCommand cmd);
 
     record UpdateCapabilitiesCommand(long offerId, boolean notSearchable, boolean priceHidden, int expectedVersion) {}
 

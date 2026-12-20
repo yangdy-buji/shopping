@@ -12,7 +12,7 @@ import java.util.Set;
  * 所有接口以业务单号幂等：重复调用直接返回上次结果。只读汇总 batchGetStock 在 {@link StockQueryApi}。
  *
  * <p>迭代 2 切片 1：选仓走规则链（资格过滤 → 比较规则 → 平台仓优先 → 编码），无仓整单则拆仓（同一卖家最多 maxPackages 个发货仓），
- * 只有一个候选仓时即迭代 1 的单仓行为；运营改派 reallocate 已实现（default 方法由 StockOrderService 覆盖）。
+ * 只有一个候选仓时即迭代 1 的单仓行为；运营改派 reallocate 由 StockOrderService 实现。
  */
 public interface StockApi {
 
@@ -70,9 +70,7 @@ public interface StockApi {
      * @param bizNo 业务单号（≤ 64），如 拒付号:子单号
      * @return 释放的件数合计
      */
-    default java.math.BigDecimal releaseUnshipped(String bizNo, String orderNo) {
-        throw new UnsupportedOperationException("iteration 4 contract, not implemented yet");
-    }
+    java.math.BigDecimal releaseUnshipped(String bizNo, String orderNo);
 
     /** 售后补发：按选仓规则链选仓并扣减（available − n、committed + n，RESHIP_DEDUCT），返回分配供履约建补发发货单。幂等键 aftersaleNo。 */
     List<AllocationView> deductForReship(ReshipDeductCommand cmd);
@@ -82,9 +80,7 @@ public interface StockApi {
      * 发 AllocationReallocated（履约据此更新未出库发货单）。原仓已出库的数量不动。幂等键 requestId。
      * 目标仓不足抛 {@link StockShortageException}；分配已全部出库或已释放抛 INV_ALLOCATION_STATE。
      */
-    default AllocationView reallocate(ReallocateCommand cmd) {
-        throw new UnsupportedOperationException("迭代 2 切片 1 实现");
-    }
+    AllocationView reallocate(ReallocateCommand cmd);
 
     List<AllocationView> getAllocations(String orderNo);
 

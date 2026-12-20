@@ -40,9 +40,7 @@ public interface StockManageApi {
      *
      * @return 调整单号
      */
-    default String recordOpeningBalance(OpeningBalanceCommand cmd) {
-        throw new UnsupportedOperationException("recordOpeningBalance");
-    }
+    String recordOpeningBalance(OpeningBalanceCommand cmd);
 
     /** 已录入的期初库存（每仓至多一张 OPENING 调整单），按仓 id 升序。 */
     default List<AdjustmentView> listOpeningBalances(long sellerId) {
@@ -57,9 +55,7 @@ public interface StockManageApi {
      * 数量变化经唯一变更路径记 stock_log（SUPPLIER_SYNC，biz_no = requestId），照常维护有货并发 StockChanged / StockLow；
      * 不涉及成本（虚拟仓不记库存价值）。幂等键 requestId（同一 requestId 已记过流水直接返回）。与调用方同一事务（REQUIRED）。
      */
-    default SupplierSyncResult syncSupplierAvailable(SyncSupplierStockCommand cmd) {
-        throw new UnsupportedOperationException("syncSupplierAvailable");
-    }
+    SupplierSyncResult syncSupplierAvailable(SyncSupplierStockCommand cmd);
 
     /**
      * @param reported 供应商报告的可用数（非负整数）

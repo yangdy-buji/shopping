@@ -11,7 +11,7 @@ import java.util.Set;
 /**
  * 管理后台：运营视角的订单（交易“服务接口”OpsOrderApi；调用方 web-admin，需相应权限点）。
  * 迭代 2：search、detail、logs。迭代 3 追加 forceClose、cancelByOps（客服代取消）、completeByOps、postponeCompletion、changeAddressByOps
- * （default 方法，实现随切片 4；写操作由 web-admin 与 AuditApi 同一事务记审计，变更 iteration-3 #23）。
+ * （实现随切片 4；写操作由 web-admin 与 AuditApi 同一事务记审计，变更 iteration-3 #23）。
  */
 public interface OpsOrderApi {
 
@@ -64,37 +64,24 @@ public interface OpsOrderApi {
     // ---------------- 迭代 3 追加 ----------------
 
     /** 强制关单：仅待支付（先 tryClose），reason 必填；reason = OPS_CLOSE。 */
-    default void forceClose(long opsId, String orderNo, String reason) {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    void forceClose(long opsId, String orderNo, String reason);
 
     /** 客服代取消（已付款未出库，规则同买家申请取消）：发 OrderCancelRequested（OPS_CANCEL），售后建系统单拦截后退款；reason 必填。 */
-    default void cancelByOps(long opsId, String orderNo, String reason) {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    void cancelByOps(long opsId, String orderNo, String reason);
 
     /** 运营代为完成（complete_type = OPS），与自动完成走同一个条件更新；存在未解除的暂停原因时拒绝。 */
-    default void completeByOps(long opsId, String orderNo, String reason) {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    void completeByOps(long opsId, String orderNo, String reason);
 
     /** 物流异常时手动延后完成：auto_complete_at 顺延 d。 */
-    default void postponeCompletion(long opsId, String orderNo, Duration d, String reason) {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    void postponeCompletion(long opsId, String orderNo, Duration d, String reason);
 
     /** 客服代改地址：规则同买家自助（付款后、全部子单未出库、费用不增加、每单最多 2 次），记原因与审计；requestId 幂等。 */
-    default BuyerOrderApi.AddressChangeResult changeAddressByOps(ChangeAddressByOpsCommand cmd) {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    BuyerOrderApi.AddressChangeResult changeAddressByOps(ChangeAddressByOpsCommand cmd);
 
     /**
      * 客服代改地址试算（切片 4 追加，变更 iteration-3 #109）：规则与买家 previewAddressChange 相同，地址由运营录入（经履约地址校验补全分类）。
      */
-    default BuyerOrderApi.AddressChangePreview previewAddressChangeByOps(
-            String parentOrderNo, ReceiverSnapshot receiver) {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    BuyerOrderApi.AddressChangePreview previewAddressChangeByOps(String parentOrderNo, ReceiverSnapshot receiver);
 
     /** @param receiver 新收件信息（含明文个人信息，toString 已掩码） */
     // ---------------- phase1-closeout A13（iteration-4 #336）：内部备注与订单导出 ----------------
@@ -102,22 +89,16 @@ public interface OpsOrderApi {
     /**
      * 追加内部备注（仅商家与平台可见，买家不可见）：1–1000 字符，只追加不修改；审计 trade.order.remark 与写入同一事务（审计只记长度，不记内容）。
      */
-    default OrderRemarkView addRemark(long opsId, String orderNo, String content) {
-        throw new UnsupportedOperationException("not implemented");
-    }
+    OrderRemarkView addRemark(long opsId, String orderNo, String content);
 
     /** 子单的内部备注（按时间正序）。 */
-    default List<OrderRemarkView> remarks(String orderNo) {
-        throw new UnsupportedOperationException("not implemented");
-    }
+    List<OrderRemarkView> remarks(String orderNo);
 
     /**
      * 按与 {@link #search} 相同的筛选导出订单行（同步，一期不建 order_export_task；设计“异步任务 + 24 小时链接”的偏差见 #336）。
      * 超过 maxRows 抛 COMMON_INVALID_ARGUMENT（请缩小时间范围）。买家标识掩码，收货地只给州与邮编前 3 位；明文导出不提供。
      */
-    default List<OrderExportRow> export(OpsOrderQuery query, int maxRows) {
-        throw new UnsupportedOperationException("not implemented");
-    }
+    List<OrderExportRow> export(OpsOrderQuery query, int maxRows);
 
     record OrderRemarkView(long id, String orderNo, long operatorId, String content, Instant createdAt) {}
 

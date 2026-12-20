@@ -231,6 +231,16 @@ public final class TradeTestDoubles {
         public UsageStatusView getUsage(String parentOrderNo) {
             return new UsageStatusView(parentOrderNo, locked.contains(parentOrderNo) ? "LOCKED" : "NONE", false);
         }
+
+        @Override
+        public PromotionCalcApi.GiftReturnRequirement checkGiftReturn(PromotionCalcApi.GiftReturnQuery query) {
+            throw new UnsupportedOperationException("测试桩未实现：checkGiftReturn");
+        }
+
+        @Override
+        public void onRefund(PromotionCalcApi.RefundNotice notice) {
+            throw new UnsupportedOperationException("测试桩未实现：onRefund");
+        }
     }
 
     // ---------------------------------------------------------------- 税
@@ -500,6 +510,21 @@ public final class TradeTestDoubles {
         @Override
         public RefundView queryRefund(String refundNo) {
             throw new UnsupportedOperationException("queryRefund is not stubbed");
+        }
+
+        @Override
+        public PaymentApi.RefundView retryRefund(String refundNo, long operatorId) {
+            throw new UnsupportedOperationException("测试桩未实现：retryRefund");
+        }
+
+        @Override
+        public PaymentApi.WalletOrderStartView createWalletOrder(PaymentApi.CreateWalletOrderCommand cmd) {
+            throw new UnsupportedOperationException("测试桩未实现：createWalletOrder");
+        }
+
+        @Override
+        public PaymentApi.PaymentStartView settleWithoutCharge(PaymentApi.SettleZeroCommand cmd) {
+            throw new UnsupportedOperationException("测试桩未实现：settleWithoutCharge");
         }
     }
 }
