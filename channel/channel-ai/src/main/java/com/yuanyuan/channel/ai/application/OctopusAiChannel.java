@@ -136,7 +136,12 @@ class OctopusAiChannel implements AiChannelApi {
         if (t != null && !t.isBlank()) {
             timeout = Math.min(MAX_TIMEOUT_MS, Long.parseLong(t.trim()));
         }
+        long control = OctopusCompletionClient.DEFAULT_CONTROL_TIMEOUT.toMillis();
+        String ct = s.settings() == null ? null : s.settings().get("control-timeout-ms");
+        if (ct != null && !ct.isBlank()) {
+            control = Math.min(MAX_TIMEOUT_MS, Long.parseLong(ct.trim()));
+        }
         return new OctopusCompletionClient.Target(
-                app.isEmpty() ? DEFAULT_APP : app, secret, Duration.ofMillis(timeout));
+                app.isEmpty() ? DEFAULT_APP : app, secret, Duration.ofMillis(timeout), Duration.ofMillis(control));
     }
 }

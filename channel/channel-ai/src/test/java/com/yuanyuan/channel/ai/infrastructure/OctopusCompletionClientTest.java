@@ -44,7 +44,7 @@ class OctopusCompletionClientTest {
     static final CallMeta META = new CallMeta("self.voyageseek.2b", "b2b-chat", "b2b-chat-reply", "b2b-chat-reply@2");
 
     /** 记录收到的调用，按函数应答。 */
-    static final class FakePort implements CompletionPort {
+    static class FakePort implements CompletionPort {
         final List<Object> calls = new ArrayList<>();
         Function<CompletionCall, R<CompletionResponse>> complete = c -> R.success(response("claude-sonnet-5-5"));
         RuntimeException throwing;
@@ -203,6 +203,83 @@ class OctopusCompletionClientTest {
         assertThat(unwired.wired()).isFalse();
         SpiException e = catchThrowableOfType(SpiException.class, () -> unwired.complete(TARGET, request(), META));
         assertThat(e.kind()).isEqualTo(SpiException.Kind.RETRYABLE);
+    }
+
+    /** 全局 review 2026-12-19 R-02：按次截止时间，到点不再等，按结果未知处理。 */
+    @Test
+    void aCallPastItsDeadlineIsUnknownOutcomeAndDoesNotKeepTheCallerWaiting() {
+        java.util.concurrent.CountDownLatch never = new java.util.concurrent.CountDownLatch(1);
+        port.complete = c -> {
+            try {
+                never.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return R.success(response("claude-sonnet-5-5"));
+        };
+        // 上游超时 0 秒 + 15 秒余量太久，直接用批量控制类调用的截止时间验证：这里给 complete 一个很短的目标
+        OctopusCompletionClient.Target shortTarget = new OctopusCompletionClient.Target(
+                "shopping", SECRET, Duration.ofMillis(50).minus(OctopusCompletionClient.FORWARD_MARGIN));
+        long started = System.nanoTime();
+        SpiException e = catchThrowableOfType(SpiException.class, () -> client.complete(shortTarget, request(), META));
+        assertThat(e.kind()).isEqualTo(SpiException.Kind.UNKNOWN_OUTCOME);
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
+        never.countDown();
+    }
+
+    @Test
+    void batchControlCallsUseTheirOwnShortDeadline() {
+        java.util.concurrent.CountDownLatch never = new java.util.concurrent.CountDownLatch(1);
+        port.throwing = null;
+        FakePort slow = new FakePort() {
+            @Override
+            public R<com.yuanyuan.mw.llm.completion.CompletionBatchStatus> pollBatch(
+                    com.yuanyuan.mw.llm.completion.CompletionBatchRef ref) {
+                try {
+                    never.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return super.pollBatch(ref);
+            }
+        };
+        OctopusCompletionClient c = new OctopusCompletionClient(slow, CLOCK);
+        // 上游超时 120 秒，控制类调用 50 毫秒就不再等
+        OctopusCompletionClient.Target t = new OctopusCompletionClient.Target(
+                "shopping", SECRET, Duration.ofSeconds(120), Duration.ofMillis(50));
+        SpiException e = catchThrowableOfType(SpiException.class, () -> c.pollBatch(t, "b-1"));
+        assertThat(e.kind()).isEqualTo(SpiException.Kind.UNKNOWN_OUTCOME);
+        never.countDown();
+    }
+
+    @Test
+    void breakerOpensAfterRepeatedOutagesAndRejectsWithoutCalling() {
+        port.throwing = new IllegalStateException("connection refused");
+        client.useBreaker(new com.yuanyuan.common.resilience.ChannelCircuitBreaker(
+                OctopusCompletionClient.BREAKER_CHANNEL,
+                new com.yuanyuan.common.resilience.ChannelCircuitBreaker.Settings(
+                        true, Duration.ofMinutes(1), 50f, 4, Duration.ofSeconds(30), 1),
+                OctopusCompletionClient::outage,
+                OctopusCompletionClient::breakerOpen,
+                null));
+        for (int i = 0; i < 4; i++) {
+            assertThat(catchThrowableOfType(SpiException.class, () -> client.complete(TARGET, request(), META))
+                            .kind())
+                    .isEqualTo(SpiException.Kind.RETRYABLE);
+        }
+        int callsBefore = port.calls.size();
+        SpiException rejected = catchThrowableOfType(SpiException.class, () -> client.complete(TARGET, request(), META));
+        assertThat(rejected.kind()).isEqualTo(SpiException.Kind.RETRYABLE);
+        assertThat(rejected.getMessage()).contains("circuit breaker");
+        assertThat(port.calls).hasSize(callsBefore); // 打开后不再发出请求
+    }
+
+    @Test
+    void businessRejectionsDoNotCountAsOutage() {
+        assertThat(OctopusCompletionClient.outage(SpiException.invalidRequest("bad"))).isFalse();
+        assertThat(OctopusCompletionClient.outage(SpiException.authFailed("no"))).isFalse();
+        assertThat(OctopusCompletionClient.outage(SpiException.retryable("down"))).isTrue();
+        assertThat(OctopusCompletionClient.outage(SpiException.unknownOutcome("timeout", null))).isTrue();
     }
 
     @Test
