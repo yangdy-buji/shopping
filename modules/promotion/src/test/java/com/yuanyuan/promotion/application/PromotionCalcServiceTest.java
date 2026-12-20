@@ -441,8 +441,62 @@ class PromotionCalcServiceTest {
         when(identities.claimCount(eq(9L), eq("PAYMENT"), anyString())).thenReturn(null);
         when(identities.lastCoupon(eq(9L), eq("PAYMENT"), anyString())).thenReturn(null);
         when(identities.quotaOwner(eq("PAYMENT"), anyString())).thenReturn(null);
+        when(identities.insertQuota(eq("PAYMENT"), anyString(), eq("X"), any())).thenReturn(1);
+        when(identities.incClaim(eq(9L), eq("PAYMENT"), anyString(), anyInt(), eq(3L), any()))
+                .thenReturn(1);
         assertThat(service.checkIdentityOnPay("X", "fp").allowed()).isTrue();
         verify(identities).incClaim(eq(9L), eq("PAYMENT"), anyString(), anyInt(), eq(3L), any());
+    }
+
+    /** 全局 review 2026-12-19 C-01：计数行先锁再校验，计数带真实限额；名额并发被别的父单占走时拒绝且不计数。 */
+    @Test
+    void identityCheckLocksCounterAndEnforcesLimit() {
+        CouponTemplateRow newOnly = template("{\"newBuyerOnly\":true}", "MARKETING", true);
+        newOnly.perUserLimit = 2;
+        when(usages.selectList(any())).thenReturn(List.of(usage(1, "COUPON", 3L, 9L, null, "MARKETING", "LOCKED")));
+        when(catalog.templatesById(any())).thenReturn(Map.of(9L, newOnly));
+        when(identities.claimCount(eq(9L), eq("PAYMENT"), anyString())).thenReturn(1);
+        when(identities.lastCoupon(eq(9L), eq("PAYMENT"), anyString())).thenReturn(77L);
+
+        // 名额没插进去、归属是别的父单：拒绝，计数不动
+        when(identities.insertQuota(eq("PAYMENT"), anyString(), eq("X"), any())).thenReturn(0);
+        when(identities.quotaOwner(eq("PAYMENT"), anyString())).thenReturn(null, "OTHER");
+        PromotionCalcApi.IdentityCheckResult lost = service.checkIdentityOnPay("X", "fp");
+        assertThat(lost.allowed()).isFalse();
+        assertThat(lost.refIds()).containsExactly(3L);
+        verify(identities, never()).incClaim(anyLong(), anyString(), anyString(), anyInt(), anyLong(), any());
+
+        // 占到名额：先建行、锁行，再按模板的真实限额计数
+        when(identities.insertQuota(eq("PAYMENT"), anyString(), eq("X"), any())).thenReturn(1);
+        when(identities.quotaOwner(eq("PAYMENT"), anyString())).thenReturn(null);
+        when(identities.incClaim(eq(9L), eq("PAYMENT"), anyString(), eq(2), eq(3L), any()))
+                .thenReturn(1);
+        assertThat(service.checkIdentityOnPay("X", "fp").allowed()).isTrue();
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(identities);
+        order.verify(identities).ensureClaim(eq(9L), eq("PAYMENT"), anyString(), any());
+        order.verify(identities).lockClaim(eq(9L), eq("PAYMENT"), anyString());
+        order.verify(identities).incClaim(eq(9L), eq("PAYMENT"), anyString(), eq(2), eq(3L), any());
+
+        // 条件更新没有命中（锁外被改）：抛错回滚，不放行
+        when(identities.incClaim(eq(9L), eq("PAYMENT"), anyString(), eq(2), eq(3L), any()))
+                .thenReturn(0);
+        assertThatThrownBy(() -> service.checkIdentityOnPay("X", "fp")).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** 一单里两张同模板的券：限领 1 时第二张不通过（原先两张各自通过、计数加到 2）。 */
+    @Test
+    void identityCheckCountsSameTemplateTwiceWithinOneOrder() {
+        CouponTemplateRow t = template(null, "MARKETING", true);
+        t.perUserLimit = 1;
+        when(usages.selectList(any()))
+                .thenReturn(List.of(
+                        usage(1, "COUPON", 3L, 9L, null, "MARKETING", "LOCKED"),
+                        usage(2, "COUPON", 4L, 9L, null, "MARKETING", "LOCKED")));
+        when(catalog.templatesById(any())).thenReturn(Map.of(9L, t));
+        PromotionCalcApi.IdentityCheckResult r = service.checkIdentityOnPay("X", "fp");
+        assertThat(r.allowed()).isFalse();
+        assertThat(r.refIds()).containsExactly(4L);
+        verify(identities, never()).incClaim(anyLong(), anyString(), anyString(), anyInt(), anyLong(), any());
     }
 
     // ---------------------------------------------------------------- 核销、释放、查询
