@@ -659,6 +659,33 @@ groups:
         annotations:
           summary: '{{ .Labels.channel }} 熔断在 5 分钟内打开过：税按备用税率估算 / 打单进重试与待办 / 地址校验跳过'
           runbook_url: docs/runbook/incidents.md#渠道熔断打开
+      # AI 模型渠道熔断（变更 iteration-5 #1030、#1031）：Octopus 不可用时 AI 网关按 AGT_AI_UNAVAILABLE 降级，聊天转人工、离线任务重试。
+      - uid: shop-channel-breaker-ai
+        title: AI 模型渠道熔断打开
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (channel) (max_over_time(shop_channel_breaker_state{channel="octopus"}[5m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '{{ .Labels.channel }} 熔断在 5 分钟内打开过：AI 调用被快速拒绝（聊天转人工、离线任务进重试）'
+          runbook_url: docs/runbook/incidents.md#渠道熔断打开
       # 渠道事件补拉截断（超过 50 页）：窗口内最早的一批事件没有补拉到。
       - uid: shop-payment-backfill-truncated
         title: 渠道事件补拉截断

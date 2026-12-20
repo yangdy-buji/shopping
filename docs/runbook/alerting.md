@@ -95,6 +95,7 @@ staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加�
 | shop-payment-channel-auth | P1 | 10 分钟内出现支付渠道鉴权 / 权限失败（`shop_payment_channel_errors_total{kind="auth"}`） | [支付渠道故障](incidents.md#支付渠道故障) |
 | shop-channel-breaker-payment | P1 | stripe / paypal 熔断 5 分钟内打开过（`shop_channel_breaker_state`） | [渠道熔断打开](incidents.md#渠道熔断打开) |
 | shop-channel-breaker-degraded | P2 | stripe-tax / easypost / easypost-address 熔断 5 分钟内打开过 | [渠道熔断打开](incidents.md#渠道熔断打开) |
+| shop-channel-breaker-ai | P2 | octopus（AI 模型）熔断 5 分钟内打开过 | [渠道熔断打开](incidents.md#渠道熔断打开) |
 | shop-payment-backfill-truncated | P2 | 渠道事件补拉超过 50 页被截断（`shop_payment_event_backfill_truncated_total`） | 同上 |
 | shop-dispute-surge | P2 | 24 小时拒付率（正式拒付开立数 / 支付成功数）> 0.75%（Stripe 预警线）且开立 ≥ 3 笔；或 24 小时开立 ≥ 10 笔（不论比率） | [拒付激增](incidents.md#拒付激增) |
 | shop-dispute-rate-critical | P1 | 24 小时拒付率 > 0.9%（Visa VDMP 预警线）且开立 ≥ 5 笔 | 同上 |
