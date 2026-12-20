@@ -342,6 +342,49 @@ describe("ReturnRequestView", () => {
     expect(await screen.findByText("The return window for this item has closed.")).toBeTruthy();
   });
 
+  it("上传期间显示进度并禁用文件选择与提交；第二个失败时第一个仍算已上传（review 2026-12-19）", async () => {
+    serve(
+      { path: "/api/buyer/v1/aftersales/eligibility", body: eligibility({ giftsToReturn: [] }) },
+      { method: "POST", path: "/api/buyer/v1/aftersales/evidence-uploads", body: { fileKey: "aftersale/p.jpg", uploadUrl: "https://s3/put" } },
+    );
+    // 直传对象存储：第一个成功，第二个由测试放行后失败
+    let puts = 0;
+    let failSecond: () => void = () => undefined;
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method !== "PUT") return base(url, init);
+      if (++puts === 1) return new Response(null, { status: 200 });
+      await new Promise<void>((resolve) => (failSecond = resolve));
+      return new Response(null, { status: 500 });
+    });
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    await screen.findByText("Return for refund");
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const submit = screen.getByRole("button", { name: "Submit request" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(false);
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "a.jpg", { type: "image/jpeg" }), new File(["y"], "b.jpg", { type: "image/jpeg" })] },
+    });
+    // 第二个还在传：进度、禁用，第一个已经记入
+    await waitFor(() => expect(screen.getByTestId("upload-progress").textContent).toBe("Uploading 2 of 2…"));
+    expect(submit.disabled).toBe(true);
+    expect(input.disabled).toBe(true);
+    expect(await screen.findByText("1 file(s) added")).toBeTruthy();
+    await waitFor(() => expect(puts).toBe(2));
+    failSecond();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    // 失败后：进度消失、恢复可用，第一个仍在
+    expect(screen.queryByTestId("upload-progress")).toBeNull();
+    expect(submit.disabled).toBe(false);
+    expect(input.disabled).toBe(false);
+    expect(screen.getByText("1 file(s) added")).toBeTruthy();
+    // 预估区的说明文字不再是 <dl> 的直接子元素
+    const dl = screen.getByLabelText("Refund estimate");
+    expect(dl.tagName).toBe("DL");
+    expect([...dl.children].every((c) => c.tagName === "DIV")).toBe(true);
+    expect(screen.getByText("Requests within our return policy are approved right away.").parentElement).toBe(dl.parentElement);
+  });
+
   it("不可申请时说明原因；上传失败提示", async () => {
     serve({ path: "/api/buyer/v1/aftersales/eligibility", body: eligibility({ notAllowedReason: "There is already an open request for this item." }) });
     render(<ReturnRequestView orderNo="S1" itemId="9" />);

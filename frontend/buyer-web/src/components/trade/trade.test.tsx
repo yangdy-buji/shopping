@@ -231,6 +231,45 @@ describe("CartView", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
+  it("操作失败的错误条在下一次操作成功后消失；开始结算时也先清掉（review 2026-12-19）", async () => {
+    const cart = { path: "/api/buyer/v1/cart", body: cartPage() };
+    serve(session, cart, { method: "POST", path: "/api/buyer/v1/cart/actions", status: 409, body: { code: "TRADE_CART_CONFLICT", message: "Your cart changed. Try again." } });
+    render(<CartView />);
+    await screen.findByText("Air Purifier");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Air Purifier" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Your cart changed. Try again.");
+    serve(session, cart, { method: "POST", path: "/api/buyer/v1/cart/actions", body: cartPage({ version: 4 }) });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Air Purifier" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+
+    // 再失败一次，然后去结算：结算成功跳转，旧错误条不留在页面上
+    serve(session, cart, { method: "POST", path: "/api/buyer/v1/cart/actions", status: 409, body: { code: "TRADE_CART_CONFLICT", message: "Your cart changed. Try again." } }, { method: "POST", path: "/api/buyer/v1/checkout/sessions", body: { sid: "sid-1" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Air Purifier" }));
+    await screen.findByRole("alert");
+    const button = screen.getByRole("button", { name: "Check out" }) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout?sid=sid-1"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("购物车行的图片与标题链接到商品页；没有商品族 id（商品已下线）时不加链接（review 2026-12-19）", async () => {
+    const page = cartPage();
+    const line = page.components!["line:101"];
+    page.components!["line:101"] = { ...line, data: { ...(line.data as object), productId: "9001", familyId: "501" } };
+    const gone = page.components!["line:102"];
+    page.components!["line:102"] = { ...gone, data: { ...(gone.data as object), productId: "9002", familyId: null } };
+    serve(session, { path: "/api/buyer/v1/cart", body: page });
+    render(<CartView />);
+    const title = (await screen.findByRole("link", { name: "Air Purifier" })) as HTMLAnchorElement;
+    expect(title.getAttribute("href")).toBe("/p/item-501?v=9001");
+    const row = screen.getByTestId("line-101");
+    expect(row.querySelector("img")?.closest("a")?.getAttribute("href")).toBe("/p/item-501?v=9001");
+    // 图片链接不重复朗读、不进 Tab 顺序
+    expect(row.querySelector("img")?.closest("a")?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByText("Old Filter").closest("a")).toBeNull();
+  });
+
   it("失效原因文案", () => {
     expect(reasonText("LIMIT_EXCEEDED", testT("trade.cartView"))).toBe("Purchase limit reached");
     expect(reasonText("GIFT_ONLY", testT("trade.cartView"))).toBe("Available only as a gift");
@@ -250,6 +289,19 @@ describe("CheckoutView", () => {
     expect((await screen.findAllByText("Calculated after you add an address")).length).toBe(2);
     expect(screen.getByText("Total before shipping & tax")).toBeTruthy();
     expect(screen.queryByText("Order total")).toBeNull();
+  });
+
+  it("结算页加载失败给重试：点重试后再次取会话并渲染（review 2026-12-19）", async () => {
+    const sessionPath = "/api/buyer/v1/checkout/sessions/sid-1";
+    serve(session, addresses, { path: sessionPath, status: 500, body: { code: "COMMON_INTERNAL", message: "boom" } });
+    render(<CheckoutView sid="sid-1" />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(calls.filter((c) => c.method === "GET" && c.path === sessionPath).length).toBe(1);
+    serve(session, addresses, { path: sessionPath, body: checkoutPage() });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/Shipment 1 of 2/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(calls.filter((c) => c.method === "GET" && c.path === sessionPath).length).toBe(2);
   });
 
   it("分组、运费、税与合计；改配送方式、改地址、优惠码与礼物选项", async () => {
@@ -533,6 +585,66 @@ describe("PaymentResultView", () => {
     expect(screen.getByRole("link", { name: "View order" }).getAttribute("href")).toBe("/orders/S1");
   });
 
+  it("轮询到上限后给“再查一次”：点击后重置计数并再次取数（review 2026-12-19）", async () => {
+    const processing = { status: "PROCESSING", parentOrderNo: "P1", payAmount: { amount: "10.00", currency: "USD" }, orders: [] };
+    const done = { status: "SUCCEEDED", parentOrderNo: "P1", payAmount: { amount: "10.00", currency: "USD" }, orders: [orderDetail({ orderNo: "S1" })] };
+    let settled = false;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(settled ? done : processing), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.useFakeTimers();
+    render(<PaymentResultView parent="P1" />);
+    // 首次取数 + 15 次轮询（每 2 秒一次）
+    for (let i = 0; i < 16; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(16);
+    expect(screen.getByText("This is taking longer than usual. Check your orders in a few minutes.")).toBeTruthy();
+    // 到上限后不再自动查
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(16);
+    settled = true;
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    // 成功后页面另有问卷等请求，只数支付结果的
+    const resultCalls = (fetchMock.mock.calls as unknown as [string][]).filter((c) => String(c[0]).includes("/orders/parents/P1/payment-result"));
+    expect(resultCalls.length).toBe(17);
+    expect(screen.getByText("Thank you, your order is placed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+  });
+
+  it("超时前不显示“再查一次”；点击后仍在处理中则继续轮询", async () => {
+    const processing = { status: "PROCESSING", parentOrderNo: "P1", payAmount: { amount: "10.00", currency: "USD" }, orders: [] };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(processing), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.useFakeTimers();
+    render(<PaymentResultView parent="P1" />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+    for (let i = 0; i < 15; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    }
+    // 重新取数 1 次 + 继续轮询 2 次
+    expect(fetchMock).toHaveBeenCalledTimes(19);
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+    expect(screen.getByText("This usually takes a few seconds.")).toBeTruthy();
+  });
+
   it("失败可重新支付；已关闭说明原因", async () => {
     serve({ path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", parentOrderNo: "P1", payDeadline: "2026-12-18T05:00:00Z", orders: [] } });
     render(<PaymentResultView parent="P1" />);
@@ -659,6 +771,18 @@ describe("Orders", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Boom");
     expect(screen.getByTestId("order-P1")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show more orders" })).toBeTruthy();
+  });
+
+  it("详情加载失败给重试：点重试后再次取订单并渲染（review 2026-12-19）", async () => {
+    serve({ path: "/api/buyer/v1/orders/S1", status: 500, body: { code: "COMMON_INTERNAL", message: "boom" } });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    const detail = orderDetail();
+    serve({ path: "/api/buyer/v1/orders/S1", body: { ...detail, lines: [{ ...detail.lines![0], extAttrs: { "plat.packing_slip": "GIFT" } }] } });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Packing slip: Gift")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(calls.filter((c) => c.method === "GET" && c.path === "/api/buyer/v1/orders/S1").length).toBe(2);
   });
 
   it("详情：行上显示买家选的属性（变更 iteration-5 #432）", async () => {

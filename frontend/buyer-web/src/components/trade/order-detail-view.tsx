@@ -162,7 +162,12 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
     tradeApi.order(orderNo).then(setOrder, setError);
   }, [orderNo]);
 
-  if (error) return <ErrorState error={error} />;
+  // 重试：清掉错误回到骨架屏，再取一次详情
+  const retry = () => {
+    setError(null);
+    void load();
+  };
+  if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!order) return <PageSkeleton />;
 
   const action = (code: BuyerActionCode) => order.actions?.find((a) => a.code === code);

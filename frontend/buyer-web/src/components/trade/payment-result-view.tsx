@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { TrackEvent } from "@/components/consent/track-event";
 import { SourceSurvey } from "@/components/survey/source-survey";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { useRetry } from "@/lib/use-retry";
 import { orderParams } from "@/lib/analytics";
 import { isZeroAmount, tradeApi, type PaymentResult } from "@/lib/trade";
 import { MoneyText } from "./parts";
@@ -16,7 +17,7 @@ const MAX_POLLS = 15;
 
 /**
  * 支付结果页（买家端 #9）：成功、处理中、失败三种状态；3DS 回跳（Stripe 带 payment_intent 参数回到本页）与提交后都按父单轮询，
- * 处理中每 2 秒查一次、最多 30 秒，之后提示稍后在订单列表查看。一次付款拆成多个子单时仍按一张订单展示各发货组。
+ * 处理中每 2 秒查一次、最多 30 秒，之后提示稍后在订单列表查看，并给“再查一次”按钮（重置计数、重新轮询一轮）。一次付款拆成多个子单时仍按一张订单展示各发货组。
  * actionFailed（地址带 action=failed，review 2026-12-19 U-02）：提交后银行验证这一步报错或被取消。状态仍是处理中或失败时立即提示
  * 并给出重新支付入口，不必等轮询到失败；状态以服务端为准，已成功或已关闭时不提示。
  */
@@ -26,6 +27,7 @@ export function PaymentResultView({ parent, actionFailed = false }: { parent: st
   const [result, setResult] = useState<PaymentResult | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [polls, setPolls] = useState(0);
+  const [attempt, retry] = useRetry(() => setError(null));
 
   useEffect(() => {
     let cancelled = false;
@@ -37,7 +39,7 @@ export function PaymentResultView({ parent, actionFailed = false }: { parent: st
     return () => {
       cancelled = true;
     };
-  }, [parent, polls]);
+  }, [parent, polls, attempt]);
 
   useEffect(() => {
     if (result?.status !== "PROCESSING" || polls >= MAX_POLLS) return;
@@ -45,10 +47,11 @@ export function PaymentResultView({ parent, actionFailed = false }: { parent: st
     return () => clearTimeout(t);
   }, [result, polls]);
 
-  if (error) return <ErrorState error={error} />;
+  if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!result) return <PageSkeleton />;
 
   const firstOrder = result.orders?.[0]?.orderNo;
+  const timedOut = polls >= MAX_POLLS;
   return (
     <div className="space-y-6">
       {result.status === "SUCCEEDED" &&
@@ -70,8 +73,14 @@ export function PaymentResultView({ parent, actionFailed = false }: { parent: st
             {isZeroAmount(result.payAmount?.amount) ? tr("werePlacingYourOrder") : tr("wereConfirmingYourPayment")}
           </h1>
           <p className="text-sm text-ink-muted">
-            {polls >= MAX_POLLS ? tr("thisIsTakingLongerThan") : tr("thisUsuallyTakesAFew")}
+            {timedOut ? tr("thisIsTakingLongerThan") : tr("thisUsuallyTakesAFew")}
           </p>
+          {/* 轮询到上限后给“再查一次”（review 2026-12-19：原来只换一行说明，买家只能自己刷新）：计数归零，重新取数并继续轮询 */}
+          {timedOut && (
+            <Button variant="secondary" className="mt-3" onClick={() => setPolls(0)} data-testid="check-again">
+              {tr("checkAgain")}
+            </Button>
+          )}
         </div>
       )}
       {result.status === "PROCESSING" && actionFailed && (

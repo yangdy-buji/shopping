@@ -8,6 +8,8 @@
 export const EXCEPTIONS = [
   // 内容安全策略与安全响应头（技术值，不是文案）
   { files: ["src/proxy.ts"], reason: "CSP / 安全头字符串" },
+  // 根布局错误兜底页（review 2026-12-19）：替换整个根布局，拿不到 next-intl Provider，中英两组文案写在文件里、按构建期站点语言选
+  { files: ["src/app/global-error.tsx"], reason: "根布局出错时没有文案 Provider" },
   // 测试数据与固定装置
   { files: ["src/**/*.fixture.ts", "src/test/**"], reason: "测试数据" },
   // 政策正文由 CMS 按版本管理（iteration-5 #520），多语言时每种语言发布各自的版本；这里是 CMS 取不到时的英文回退原文与迁移种子

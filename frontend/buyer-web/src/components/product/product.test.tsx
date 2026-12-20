@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { offerFixture, pageFixture } from "@/lib/product.fixture";
 import { BuyBox } from "./buy-box";
@@ -192,6 +192,49 @@ describe("BuyBox", () => {
     await screen.findByRole("button", { name: "Add to cart" });
     expect(screen.queryByTestId("purchase-subtotal")).toBeNull();
     expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("subtotal-estimate"))).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("购买区小计：数量变化后、新结果到达前保留上一份结果（aria-busy），首次加载先占位（review 2026-12-19）", async () => {
+    const body = (q: number) => ({
+      offerId: "1",
+      quantity: q,
+      itemAmount: { amount: (179 * q).toFixed(2), currency: "USD" },
+      estimatedSubtotal: { amount: (179 * q).toFixed(2), currency: "USD" },
+    });
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } });
+    let releaseSecond: () => void = () => undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const m = /subtotal-estimate\?quantity=(\d+)/.exec(String(url));
+        if (!m) return json([]);
+        // 第二次（数量 2）的结果由测试放行
+        if (m[1] === "2") await new Promise<void>((resolve) => (releaseSecond = resolve));
+        return json(body(Number(m[1])));
+      }),
+    );
+    render(<BuyBox page={pageFixture()} offer={offerFixture()} />);
+    // 首次加载：占位块在、小计块还没有
+    expect(screen.getByTestId("purchase-subtotal-loading")).toBeTruthy();
+    const box = await screen.findByTestId("purchase-subtotal");
+    expect(screen.queryByTestId("purchase-subtotal-loading")).toBeNull();
+    expect(box.getAttribute("aria-busy")).toBe("false");
+    fireEvent.click(await screen.findByRole("button", { name: "Increase quantity" }));
+    // 新结果未到：小计块仍在文档中，显示上一份（件数与金额对得上），标记 busy
+    const stale = screen.getByTestId("purchase-subtotal");
+    expect(stale.getAttribute("aria-busy")).toBe("true");
+    expect(within(stale).getByText("Subtotal (1 item)")).toBeTruthy();
+    expect(within(stale).getByText("$179.00")).toBeTruthy();
+    let requested = false;
+    await waitFor(() => {
+      requested = vi.mocked(fetch).mock.calls.some((c) => String(c[0]).endsWith("/subtotal-estimate?quantity=2"));
+      expect(requested).toBe(true);
+    });
+    releaseSecond();
+    await screen.findByText("Subtotal (2 items)");
+    expect(screen.getByText("$358.00")).toBeTruthy();
+    expect(screen.getByTestId("purchase-subtotal").getAttribute("aria-busy")).toBe("false");
     vi.unstubAllGlobals();
   });
 

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { useRetry } from "@/lib/use-retry";
 import {
   SITE_CURRENCY,
   cardUnavailable,
@@ -60,6 +61,7 @@ export function RepayView({ parent }: { parent: string }) {
   const [deadline, setDeadline] = useState<string | undefined>(undefined);
   const locale = useLocale();
   const [error, setError] = useState<unknown>(null);
+  const [attempt, retry] = useRetry(() => setError(null));
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // 重新支付也可用已保存的卡（切片 P A28 的后续，接在订单“去支付”页）
@@ -116,9 +118,9 @@ export function RepayView({ parent }: { parent: string }) {
       setCurrency(r.payAmount?.currency ?? SITE_CURRENCY);
       setDeadline(r.payDeadline);
     }, setError);
-  }, [parent, router]);
+  }, [parent, router, attempt]);
 
-  if (error) return <ErrorState error={error} />;
+  if (error) return <ErrorState error={error} onRetry={retry} />;
   if (amount === null) return <PageSkeleton />;
   // 付款按钮带金额（与结算页 “Pay $x” 一致，买家验收）
   const payLabel = tr("payAmount", { amount: formatMoney({ amount, currency }, locale) });

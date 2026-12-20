@@ -14,7 +14,7 @@ import { CDN_60S_ROUTES, PAYMENT_ROUTES } from "@/lib/routes";
 /**
  * 安全响应头（买家端前端架构 §5）：
  * - 全站：HSTS（值与网关一致 max-age=31536000；经网关时网关去掉本头、只在 https 统一下发一条，staging 走查 SEC7-1）、
- *   nosniff、Referrer-Policy、frame-ancestors 'none'、Permissions-Policy（关闭摄像头 / 麦克风 / 定位；
+ *   nosniff、Referrer-Policy、基础 CSP（frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'）、Permissions-Policy（关闭摄像头 / 麦克风 / 定位；
  *   Payment Request 只给本站与 Stripe，Apple Pay / Google Pay 钱包需要；迭代 4 ZAP 基线扫描 10063）
  * - 结算与支付路由：严格 CSP + 每次请求的 nonce，只允许 Stripe、PayPal（PAYPAL_ENVIRONMENT = live / sandbox 时）与人机验证
  *   （Cloudflare Turnstile，只在挑战时加载）的脚本与 iframe（PCI DSS 4.0.1）
@@ -87,6 +87,13 @@ export function buildPaymentCsp(
     "report-uri /api/buyer/v1/csp-reports",
   ].join("; ");
 }
+
+/**
+ * 非支付页的基础 CSP（review 2026-12-19 S-07）：禁止被嵌入、禁止 <base> 改写相对地址、表单只能提交到本站、禁用插件对象。
+ * 不加 script-src：这些页面要加载分析等第三方脚本，脚本白名单只在支付路由执行。站内表单都是同源提交
+ * （搜索与筛选是同源 GET，其余由脚本提交）；第三方登录是链接跳转，Apple 登录回调是苹果向本站 POST，不受本页 form-action 约束。
+ */
+export const BASE_CSP = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 
 function startsWithAny(path: string, prefixes: string[]) {
   return prefixes.some((p) => path === p || path.startsWith(p + "/"));
@@ -187,7 +194,7 @@ function applyHeaders(response: NextResponse, path: string, csp?: string) {
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set("Permissions-Policy", PERMISSIONS_POLICY);
-  response.headers.set("Content-Security-Policy", csp ?? "frame-ancestors 'none'");
+  response.headers.set("Content-Security-Policy", csp ?? BASE_CSP);
   if (startsWithAny(path, NO_STORE_ROUTES)) {
     response.headers.set("Cache-Control", "no-store");
   } else if (startsWithAny(path, CDN_60S_ROUTES)) {

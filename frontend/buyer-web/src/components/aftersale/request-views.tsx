@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { MoneyText } from "@/components/trade/parts";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { useRetry } from "@/lib/use-retry";
 import { UploadError, aftersaleApi, giftDeduction, giftHandling, refundEstimate, type AfsEligibility } from "@/lib/aftersale";
 import { SITE_BUSINESS_ZONE } from "@/lib/site";
 import { useTranslations, useLocale } from "next-intl";
@@ -30,12 +31,15 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
   const [method, setMethod] = useState("");
   const [description, setDescription] = useState("");
   const [files, setFiles] = useState<string[]>([]);
+  // 正在上传第几个 / 共几个（review 2026-12-19）：上传期间显示进度，并禁用文件选择与提交
+  const [uploading, setUploading] = useState<{ current: number; total: number } | null>(null);
   const [gifts, setGifts] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   // 申请页标明退的是哪件商品（买家自测 2026-12-18：页面只有表单，看不出是哪件）；取不到订单时不显示，不挡申请
   const [line, setLine] = useState<NonNullable<OrderDetail["lines"]>[number] | null>(null);
+  const [attempt, retry] = useRetry(() => setError(null));
 
   useEffect(() => {
     tradeApi.order(orderNo).then((o) => setLine((o.lines ?? []).find((l) => String(l.itemId) === itemId) ?? null), () => {});
@@ -44,9 +48,9 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       setType(v.allowedTypes?.[0] ?? "");
       setMethod(v.returnMethods?.[0] ?? "");
     }, setError);
-  }, [orderNo, itemId]);
+  }, [orderNo, itemId, attempt]);
 
-  if (error) return <ErrorState error={error} />;
+  if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!el) return <PageSkeleton />;
   if (el.notAllowedReason) {
     return (
@@ -86,15 +90,23 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       ? el.estimatedLabelFee?.amount
       : undefined;
 
-  const onFiles = async (list: FileList | null) => {
-    if (!list) return;
+  const onFiles = async (input: HTMLInputElement) => {
+    // 先取出文件再清空输入框：清空后同一个文件（比如上传失败的那个）可以再选一次
+    const list = Array.from(input.files ?? []);
+    input.value = "";
+    if (list.length === 0 || uploading) return;
     setNotice(null);
     try {
-      const keys: string[] = [];
-      for (const f of Array.from(list)) keys.push(await aftersaleApi.upload(f));
-      setFiles((prev) => [...prev, ...keys]);
+      for (const [i, f] of list.entries()) {
+        setUploading({ current: i + 1, total: list.length });
+        const key = await aftersaleApi.upload(f);
+        // 传完一个记一个：后面的失败不丢掉前面已传成功的
+        setFiles((prev) => [...prev, key]);
+      }
     } catch (e) {
       setNotice(e instanceof UploadError ? tg("uploadFailed") : e instanceof Error ? e.message : tr("uploadFailedShort"));
+    } finally {
+      setUploading(null);
     }
   };
 
@@ -222,10 +234,23 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       </label>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{tr("photosOrVideo")}{chosen?.requireEvidence ? tr("required") : ""}</span>
-        <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple onChange={(e) => onFiles(e.target.files)} />
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp,video/mp4"
+          multiple
+          disabled={uploading !== null}
+          onChange={(e) => void onFiles(e.currentTarget)}
+        />
+        {uploading && (
+          <span role="status" className="text-ink-muted" data-testid="upload-progress">
+            {tr("uploadingProgress", { current: String(uploading.current), total: String(uploading.total) })}
+          </span>
+        )}
         {files.length > 0 && <span className="text-ink-muted">{tr("fileSAdded", { length: String(files.length) })}</span>}
       </label>
-      <dl className="space-y-1 vs-box p-3 text-sm" aria-label={tr("refundEstimate")}>
+      {/* 说明文字放在 <dl> 外面：<dl> 的直接子元素只能是 dt / dd 或包住它们的 div（review 2026-12-19） */}
+      <div className="space-y-1 vs-box p-3 text-sm">
+      <dl className="space-y-1" aria-label={tr("refundEstimate")}>
         <div className="flex justify-between">
           <dt>{tr("estimatedRefund")}</dt>
           <dd data-testid="refund-estimate">
@@ -248,14 +273,15 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
             </dd>
           </div>
         )}
-        {el.policyIn && <p className="text-ink-muted">{tr("requestsWithinOurReturnPolicy")}</p>}
       </dl>
+        {el.policyIn && <p className="text-ink-muted">{tr("requestsWithinOurReturnPolicy")}</p>}
+      </div>
       {notice && (
         <p role="alert" className="text-sm text-danger-600">
           {notice}
         </p>
       )}
-      <Button loading={busy} onClick={submit}>{tr("submitRequest")}</Button>
+      <Button loading={busy} disabled={uploading !== null} onClick={submit}>{tr("submitRequest")}</Button>
     </div>
   );
 }

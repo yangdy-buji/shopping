@@ -125,7 +125,7 @@ export function toApiQuery(c: Criteria, categoryId?: string, promotionId?: strin
 }
 
 /** 商品详情页地址：/p/{slug}-{familyId}?v={productId}（买家端前端架构 §7）。 */
-export function productHref(item: ItemCard): string {
+export function productHref(item: Pick<ItemCard, "slug" | "familyId" | "productId">): string {
   return `/p/${item.slug ?? "item"}-${item.familyId}?v=${item.productId}`;
 }
 

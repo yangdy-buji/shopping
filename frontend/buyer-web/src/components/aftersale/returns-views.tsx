@@ -8,6 +8,7 @@ import { RedeliveryChoice } from "@/components/aftersale/redelivery-choice";
 import { Button } from "@/components/ui/button";
 import { useSiteCountry } from "@/components/site/site-params";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
+import { useRetry } from "@/lib/use-retry";
 import { refundParams } from "@/lib/analytics";
 import {
   FALLBACK_CARRIERS,
@@ -35,10 +36,11 @@ export function ReturnsView() {
   const t = useTranslations("aftersale.returnsViews");
   const [page, setPage] = useState<AfsPage | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [attempt, retry] = useRetry(() => setError(null));
   useEffect(() => {
     aftersaleApi.list().then(setPage, setError);
-  }, []);
-  if (error) return <ErrorState error={error} />;
+  }, [attempt]);
+  if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!page) return <PageSkeleton />;
   return (
     <div className="space-y-4">
@@ -116,7 +118,12 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
     );
   }, [selfShip]);
 
-  if (error) return <ErrorState error={error} />;
+  // 重试：清掉错误回到骨架屏，再取一次详情
+  const retry = () => {
+    setError(null);
+    void load();
+  };
+  if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!d) return <PageSkeleton />;
 
   const s = d.summary;

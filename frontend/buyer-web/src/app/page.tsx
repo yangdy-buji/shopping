@@ -18,9 +18,9 @@ import { ScopedMessages } from "@/i18n/scoped-messages";
  */
 export const dynamic = "force-dynamic";
 
-/** 按名称或 slug 找“服饰”顶层类目，给故事区的按钮用；找不到不显示按钮。 */
+/** 按名称或 slug 找“服饰”顶层类目，给故事区的按钮用；找不到不显示按钮。中国站类目是中文名（服饰 / 服装）。 */
 function findApparel(categories: CategoryNode[]): CategoryNode | undefined {
-  return categories.find((c) => /apparel|clothing/i.test(`${c.slug ?? ""} ${c.name ?? ""}`));
+  return categories.find((c) => /apparel|clothing|服饰|服装/i.test(`${c.slug ?? ""} ${c.name ?? ""}`));
 }
 
 const ICONS = TRUST_ICONS;

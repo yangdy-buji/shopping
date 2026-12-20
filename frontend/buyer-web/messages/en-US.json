@@ -690,6 +690,7 @@
       "refundForAllRemaining": "Refund for all remaining",
       "aPartialRefundIsProrated": " (a partial refund is prorated by uses)",
       "uploadFailedShort": "Upload failed.",
+      "uploadingProgress": "Uploading {current} of {total}…",
       "chooseAReasonNotice": "Please choose a reason.",
       "addPhotosNotice": "Please add photos for this reason.",
       "submitFailed": "We couldn''t submit your request.",
@@ -1694,7 +1695,8 @@
       "yourItems": "Your items",
       "viewOrder": "View order",
       "shipmentOf": "Shipment {index} of {total}",
-      "actionFailed": "Bank verification did not go through or was canceled. You can pay again."
+      "actionFailed": "Bank verification did not go through or was canceled. You can pay again.",
+      "checkAgain": "Check again"
     },
     "paypalButton": {
       "payWithPayPal": "Pay with PayPal",

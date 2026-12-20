@@ -78,14 +78,30 @@ export function AddToCart({
   // 失败的提示不能用成功的确认条（变更 iteration-5 #838）：单独一个状态，用错误样式、不带“去购物车”
   const [failure, setFailure] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
+  // 数量框的输入草稿（review 2026-12-19）：输入期间允许为空，失焦或回车才解析并夹到 1 至上限；null 表示没有在编辑、显示已提交的数量
+  const [draft, setDraft] = useState<string | null>(null);
   const router = useRouter();
   // 限购：数量上限随“每单上限 / 还可买”变化（iteration-4 A11）
   const limit = usePurchaseLimit(offerId);
   const max = maxQuantity(limit);
   const qty = Math.min(quantity, Math.max(max, 1));
   const limitNote = limitText(limit, tbe);
+  /** 提交草稿：空或非数字回到 1，超出夹到上限；返回提交后的数量（加购 / 立即购买在输入框未失焦时也先提交）。 */
+  const commitDraft = (): number => {
+    if (draft === null) return qty;
+    const n = Number.parseInt(draft, 10);
+    const next = Number.isFinite(n) ? Math.min(Math.max(n, 1), Math.max(max, 1)) : 1;
+    setQuantity(next);
+    setDraft(null);
+    return next;
+  };
+  const step = (next: number) => {
+    setDraft(null);
+    setQuantity(next);
+  };
 
   const add = async () => {
+    const qty = commitDraft();
     setBusy("cart");
     setMessage(null);
     setFailure(null);
@@ -106,6 +122,7 @@ export function AddToCart({
   };
 
   const buyNow = async () => {
+    const qty = commitDraft();
     setBusy("buy");
     setMessage(null);
     setFailure(null);
@@ -146,7 +163,7 @@ export function AddToCart({
               type="button"
               aria-label={t("decreaseQuantity")}
               disabled={qty <= 1}
-              onClick={() => setQuantity(Math.max(1, qty - 1))}
+              onClick={() => step(Math.max(1, qty - 1))}
               className="h-full w-12 rounded-l-full text-xl text-ink hover:bg-brand-50 disabled:text-ink-muted disabled:opacity-60"
             >
               <span aria-hidden="true">−</span>
@@ -155,10 +172,11 @@ export function AddToCart({
             <input
               id={`qty-${offerId}`}
               inputMode="numeric"
-              value={qty}
-              onChange={(e) => {
-                const n = Number.parseInt(e.target.value.replace(/\D/g, ""), 10);
-                setQuantity(Number.isFinite(n) ? Math.min(Math.max(n, 1), max) : 1);
+              value={draft ?? String(qty)}
+              onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))}
+              onBlur={commitDraft}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitDraft();
               }}
               className="w-9 bg-transparent text-center text-base font-semibold text-ink"
             />
@@ -166,7 +184,7 @@ export function AddToCart({
               type="button"
               aria-label={t("increaseQuantity")}
               disabled={qty >= max}
-              onClick={() => setQuantity(Math.min(max, qty + 1))}
+              onClick={() => step(Math.min(max, qty + 1))}
               className="h-full w-12 rounded-r-full text-xl text-ink hover:bg-brand-50 disabled:text-ink-muted disabled:opacity-60"
             >
               <span aria-hidden="true">+</span>
@@ -195,34 +213,48 @@ export function AddToCart({
   );
 }
 
+/** 小计块与首次加载占位共用的外框：最小高度按“小计一行 + 说明一行”留出。 */
+const SUBTOTAL_BOX = "min-h-[4.25rem] space-y-0.5 border-t border-line pt-3";
+
 /**
  * 购买区小计（变更 iteration-5 #691）：“Subtotal (N items) $X”，有满减或券时另给优惠后预估；数量变化重新取。
  * 金额由后端 CART 计价给出（与购物车同一口径），前端不做金额运算；运费与税在结算页计算；取不到时不显示。
+ * 数量变化、新结果到达前保留上一份结果（半透明、aria-busy），首次加载先占位，避免小计块消失再出现带来的布局跳动（review 2026-12-19）。
  */
 export function PurchaseSubtotal({ offerId, quantity, withServices }: { offerId: string; quantity: number; withServices: boolean }) {
   const t = useTranslations("product.addToCart");
   const { taxInclusive } = useSiteParams();
-  const [estimate, setEstimate] = useState<SubtotalEstimate | null>(null);
+  // 最近一次取数的结果连同它对应的请求（offerId、数量）一起存：据此判断是否还在等新结果
+  const [result, setResult] = useState<{ offerId: string; quantity: number; estimate: SubtotalEstimate | null } | null>(null);
   useEffect(() => {
     let alive = true;
     tradeApi.subtotalEstimate(offerId, quantity).then(
-      (e) => alive && setEstimate(e ?? null),
-      () => alive && setEstimate(null),
+      (e) => alive && setResult({ offerId, quantity, estimate: e ?? null }),
+      () => alive && setResult({ offerId, quantity, estimate: null }),
     );
     return () => {
       alive = false;
     };
   }, [offerId, quantity]);
+  const loading = !result || result.offerId !== offerId || result.quantity !== quantity;
+  // 换了商品的旧结果不能沿用；同一商品换数量时沿用上一份
+  const estimate = result?.offerId === offerId ? result.estimate : null;
   const item = estimate?.itemAmount as { amount?: string; currency?: string } | undefined;
   const after = estimate?.estimatedSubtotal as { amount?: string; currency?: string } | undefined;
-  if (!item?.amount || estimate?.quantity !== quantity) return null;
+  // 后端回的数量要与当时请求的一致，否则不显示（与金额对不上）
+  const shown = item?.amount && result && estimate?.quantity === result.quantity ? result.quantity : null;
+  if (!item || shown === null) {
+    // 首次加载：留出与小计块相同的最小高度；取不到时不显示
+    return loading ? <div className={`${SUBTOTAL_BOX} animate-pulse`} aria-busy="true" data-testid="purchase-subtotal-loading" /> : null;
+  }
   // 按站点语言格式化（zh-CN 显示 ¥，不是 en-US 的 CN¥；C5-2b）
   const fmt = (m: { amount?: string; currency?: string }) => formatMoney({ amount: m.amount ?? "0", currency: m.currency ?? SITE_CURRENCY }, DEFAULT_LOCALE);
   const discounted = after?.amount && after.amount !== item.amount;
   return (
-    <div className="space-y-0.5 border-t border-line pt-3" data-testid="purchase-subtotal">
+    <div className={`${SUBTOTAL_BOX} transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading} data-testid="purchase-subtotal">
       <p className="flex items-baseline justify-between gap-3">
-        <span className="text-[15px] text-ink">{t("subtotal", { count: quantity })}</span>
+        {/* 件数与金额取自同一份结果：等待新结果时两者仍然对得上 */}
+        <span className="text-[15px] text-ink">{t("subtotal", { count: shown })}</span>
         <span className="text-xl font-bold text-ink">{fmt(item)}</span>
       </p>
       {discounted && <p className="text-right text-sm font-semibold text-success-700">{t("afterDiscounts", { amount: fmt(after) })}</p>}

@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { amount, track } from "@/lib/analytics";
 import { useSession } from "@/lib/session";
 import { SITE_CURRENCY, children, data, findAction, messagesFor, notifyCartChanged, qualifyingItemsHref, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData } from "@/lib/trade";
+import { productHref } from "@/lib/catalog";
 import { usePage } from "@/lib/use-page";
 import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
@@ -23,6 +24,9 @@ interface LineData {
   lineKey: string;
   cartItemId: string;
   offerId: string;
+  /** 商品 id 与商品族 id（后端下发；商品已下线取不到商品族时 familyId 为空，这时行不带商品页链接）。 */
+  productId?: string;
+  familyId?: string | null;
   title?: string;
   image?: string;
   saleAttrs?: string[];
@@ -96,6 +100,8 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
   const apply = (actions: Action[]) =>
     run((seq, version) => tradeApi.cartActions(version, seq, actions)).then(
       (r) => {
+        // 操作成功：清掉上一次失败留下的错误条（review 2026-12-19：原来只写不清）
+        setError(null);
         notifyCartChanged();
         return r;
       },
@@ -122,6 +128,7 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
       return;
     }
     setBusy(true);
+    setError(null);
     try {
       router.push(await startCheckout(page));
     } catch (e) {
@@ -256,16 +263,31 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
   const remove = findAction(line, "REMOVE");
   const attrs = findAction(line, "CHANGE_LINE_ATTRS");
   const max = d.maxPurchasable ? Number.parseInt(d.maxPurchasable, 10) : undefined;
+  // 点图片或标题回商品页（review 2026-12-19）：购物车行没有 slug，用占位 slug，由商品路由 301 到规范地址；没有商品族 id 时不加链接
+  const href = d.familyId && d.productId ? productHref({ familyId: d.familyId, productId: d.productId }) : null;
+  // 商品图来自对象存储，尺寸固定，不经 next/image
+  const image = d.image ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={d.image} alt="" width={96} height={96} className="h-20 w-20 shrink-0 rounded-[var(--radius-control)] bg-line object-cover md:h-24 md:w-24" />
+  ) : null;
   return (
     <div className="flex items-start gap-3 border-t border-line pt-4 md:gap-4" data-testid={`line-${d.lineKey}`}>
       {toggle && (
         <input type="checkbox" className="mt-[31px] md:mt-[39px]" aria-label={t("selectLine", { title: d.title ?? "" })} checked={!!d.selected} onChange={() => apply([toAction(toggle, { lineKeys: [d.lineKey] })])} />
       )}
-      {/* 商品图来自对象存储，尺寸固定，不经 next/image */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {d.image && <img src={d.image} alt="" width={96} height={96} className="h-20 w-20 shrink-0 rounded-[var(--radius-control)] bg-line object-cover md:h-24 md:w-24" />}
+      {d.image &&
+        (href ? (
+          // 图片链接与标题链接指向同一处：图片不进 Tab 顺序、不重复朗读
+          <Link href={href} tabIndex={-1} aria-hidden="true" className="shrink-0">
+            {image}
+          </Link>
+        ) : (
+          image
+        ))}
       <div className="min-w-0 flex-1 space-y-1.5">
-        <p className="text-base font-semibold leading-snug">{d.title}</p>
+        <p className="text-base font-semibold leading-snug">
+          {href ? <Link href={href} className="text-ink hover:text-brand-700 hover:underline">{d.title}</Link> : d.title}
+        </p>
         {d.saleAttrs && d.saleAttrs.length > 0 && <p className="text-sm text-ink-muted">{d.saleAttrs.join(" · ")}</p>}
         {lineAttrText(d.extAttrs) && <p className="text-sm text-ink-muted">{lineAttrText(d.extAttrs)}</p>}
         {d.invalidReason ? (

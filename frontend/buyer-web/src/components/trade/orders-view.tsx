@@ -4,6 +4,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
+import { useRetry } from "@/lib/use-retry";
 import {
   appendOrderPage,
   groupByParent,
@@ -41,6 +42,7 @@ export function OrdersView() {
   const [moreError, setMoreError] = useState<unknown>(null);
   const [exhausted, setExhausted] = useState(false);
   const currentTab = useRef(tab);
+  const [attempt, retry] = useRetry(() => setError(null));
 
   useEffect(() => {
     currentTab.current = tab;
@@ -53,7 +55,7 @@ export function OrdersView() {
     return () => {
       stale = true;
     };
-  }, [tab]);
+  }, [tab, attempt]);
 
   const loadMore = async () => {
     if (!page || loadingMore) return;
@@ -99,7 +101,7 @@ export function OrdersView() {
       </div>
       <div role="tabpanel" id="orders-panel" aria-labelledby={`orders-tab-${tab}`}>
         {error ? (
-          <ErrorState error={error} />
+          <ErrorState error={error} onRetry={retry} />
         ) : !page ? (
           <PageSkeleton />
         ) : (page.items ?? []).length === 0 ? (

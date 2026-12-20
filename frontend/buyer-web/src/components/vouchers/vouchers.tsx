@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
+import { useRetry } from "@/lib/use-retry";
 import { TextField } from "@/components/ui/text-field";
 import {
   credentialStatusText,
@@ -55,9 +56,11 @@ export function MyVouchers() {
   const [data, setData] = useState<VoucherPage | null>(null);
   const [error, setError] = useState<unknown>(null);
 
+  const [attempt, retry] = useRetry(() => setError(null));
+
   useEffect(() => {
     voucherApi.list(tab).then(setData, setError);
-  }, [tab]);
+  }, [tab, attempt]);
 
   const choose = (t: VoucherTab) => {
     if (t === tab) return;
@@ -86,7 +89,7 @@ export function MyVouchers() {
         ))}
       </div>
       {error ? (
-        <ErrorState error={error} />
+        <ErrorState error={error} onRetry={retry} />
       ) : !data ? (
         <PageSkeleton />
       ) : (data.items ?? []).length === 0 ? (
@@ -181,7 +184,12 @@ export function VoucherDetailView({ voucherNo }: { voucherNo: string }) {
     void load();
   }, [load]);
 
-  if (error) return <ErrorState error={error} />;
+  // 重试：清掉错误回到骨架屏，再取一次详情
+  const retry = () => {
+    setError(null);
+    void load();
+  };
+  if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!detail || !detail.voucher) return <PageSkeleton />;
   const v = detail.voucher;
   return (
@@ -367,13 +375,14 @@ export function MyCodes({ orderNo }: { orderNo?: string }) {
   const tr = useTranslations("vouchers.vouchers");
   const [items, setItems] = useState<Credential[] | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [attempt, retry] = useRetry(() => setError(null));
   useEffect(() => {
     (orderNo ? voucherApi.credentialsOfOrder(orderNo) : voucherApi.credentials().then((p) => p.items ?? [])).then(
       setItems,
       setError,
     );
-  }, [orderNo]);
-  if (error) return <ErrorState error={error} />;
+  }, [orderNo, attempt]);
+  if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!items) return <PageSkeleton />;
   if (items.length === 0) return <EmptyState title={tr("noDigitalCodesYet")} description={tr("codesYouBuyWillShow")} />;
   return <CodeList items={items} />;
