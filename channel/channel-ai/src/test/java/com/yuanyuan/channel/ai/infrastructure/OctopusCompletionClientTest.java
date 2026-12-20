@@ -245,8 +245,8 @@ class OctopusCompletionClientTest {
         };
         OctopusCompletionClient c = new OctopusCompletionClient(slow, CLOCK);
         // 上游超时 120 秒，控制类调用 50 毫秒就不再等
-        OctopusCompletionClient.Target t = new OctopusCompletionClient.Target(
-                "shopping", SECRET, Duration.ofSeconds(120), Duration.ofMillis(50));
+        OctopusCompletionClient.Target t =
+                new OctopusCompletionClient.Target("shopping", SECRET, Duration.ofSeconds(120), Duration.ofMillis(50));
         SpiException e = catchThrowableOfType(SpiException.class, () -> c.pollBatch(t, "b-1"));
         assertThat(e.kind()).isEqualTo(SpiException.Kind.UNKNOWN_OUTCOME);
         never.countDown();
@@ -268,7 +268,8 @@ class OctopusCompletionClientTest {
                     .isEqualTo(SpiException.Kind.RETRYABLE);
         }
         int callsBefore = port.calls.size();
-        SpiException rejected = catchThrowableOfType(SpiException.class, () -> client.complete(TARGET, request(), META));
+        SpiException rejected =
+                catchThrowableOfType(SpiException.class, () -> client.complete(TARGET, request(), META));
         assertThat(rejected.kind()).isEqualTo(SpiException.Kind.RETRYABLE);
         assertThat(rejected.getMessage()).contains("circuit breaker");
         assertThat(port.calls).hasSize(callsBefore); // 打开后不再发出请求
@@ -276,10 +277,14 @@ class OctopusCompletionClientTest {
 
     @Test
     void businessRejectionsDoNotCountAsOutage() {
-        assertThat(OctopusCompletionClient.outage(SpiException.invalidRequest("bad"))).isFalse();
-        assertThat(OctopusCompletionClient.outage(SpiException.authFailed("no"))).isFalse();
-        assertThat(OctopusCompletionClient.outage(SpiException.retryable("down"))).isTrue();
-        assertThat(OctopusCompletionClient.outage(SpiException.unknownOutcome("timeout", null))).isTrue();
+        assertThat(OctopusCompletionClient.outage(SpiException.invalidRequest("bad")))
+                .isFalse();
+        assertThat(OctopusCompletionClient.outage(SpiException.authFailed("no")))
+                .isFalse();
+        assertThat(OctopusCompletionClient.outage(SpiException.retryable("down")))
+                .isTrue();
+        assertThat(OctopusCompletionClient.outage(SpiException.unknownOutcome("timeout", null)))
+                .isTrue();
     }
 
     @Test

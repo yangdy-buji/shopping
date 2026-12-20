@@ -559,7 +559,8 @@ shop:
       # agent.ai.model.<standard|light> 传入；超时 timeout-ms 小于契约兜底（AiTimeouts.COMPLETE_MS = 300 秒）；fallbacks=false 关闭服务端拒答回落
       # AI 模型经 Octopus（变更 ao-#1）：provider octopus 不是接入包，agent 的 AI 网关经 channel-ai 用 Pandora RPC 调 Octopus 的
       # CompletionPort:1.0。secret 是 Octopus 登记的调用方共享密钥（HMAC 签名，llm.completion.callers.<app-name>.secret），只经凭证引用取；
-      # 需要 PANDORA_ENABLED=true 与可用的 SAR、.credentials 的 [nacos] 组（与 B2B 发信经 xs 相同）。timeout-ms 上限 290000
+      # 需要 PANDORA_ENABLED=true 与可用的 SAR、.credentials 的 [nacos] 组（与 B2B 发信经 xs 相同）。timeout-ms 上限 290000；
+      # 批量提交 / 查询 / 取结果另有 control-timeout-ms（缺省 30000）；熔断 shop.channel.breaker.octopus.*（iteration-5 #1030）
       octopus-main:
         provider: octopus
         environment: ${OCTOPUS_ENVIRONMENT:SANDBOX}

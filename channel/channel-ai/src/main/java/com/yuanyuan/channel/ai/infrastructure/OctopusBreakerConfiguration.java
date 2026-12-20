@@ -17,7 +17,9 @@ class OctopusBreakerConfiguration {
 
     @Bean
     SmartInitializingSingleton octopusBreaker(
-            ObjectProvider<OctopusCompletionClient> client, Environment environment, ObjectProvider<MeterRegistry> meters) {
+            ObjectProvider<OctopusCompletionClient> client,
+            Environment environment,
+            ObjectProvider<MeterRegistry> meters) {
         return () -> client.ifAvailable(c -> c.useBreaker(new ChannelCircuitBreaker(
                 OctopusCompletionClient.BREAKER_CHANNEL,
                 ChannelCircuitBreaker.Settings.from(environment, OctopusCompletionClient.BREAKER_CHANNEL),
