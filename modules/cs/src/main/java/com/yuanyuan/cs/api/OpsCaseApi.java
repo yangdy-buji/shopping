@@ -34,16 +34,12 @@ public interface OpsCaseApi {
     void reopen(String caseNo, String reason, long operatorId);
 
     /**
-     * 关联订单 / 售后单（工单内补录；订单号非空时校验订单属于工单请求方，并带出 sellerId）。迭代 3 切片 5 追加（default，变更 #128）。
+     * 关联订单 / 售后单（工单内补录；订单号非空时校验订单属于工单请求方，并带出 sellerId）。迭代 3 切片 5 追加（变更 #128）。
      */
-    default void linkOrder(String caseNo, String orderNo, String aftersaleNo, long operatorId) {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    void linkOrder(String caseNo, String orderNo, String aftersaleNo, long operatorId);
 
-    /** 审批阈值（赔付单页展示）。迭代 3 切片 5 追加（default，变更 #128）。 */
-    default List<ApprovalRuleDto> listApprovalRules() {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    /** 审批阈值（赔付单页展示）。迭代 3 切片 5 追加（变更 #128）。 */
+    List<ApprovalRuleDto> listApprovalRules();
 
     /**
      * 投诉判定（迭代 5 切片 5D）：同一事务内先建赔付（来源 COMPLAINT_RULING，sourceNo / caseNo / userId 由服务端取工单，走既有审批阈值与双人复核），
@@ -74,19 +70,13 @@ public interface OpsCaseApi {
     void restoreOrUphold(String caseNo, boolean restore, String reason, long operatorId);
 
     /** 权利人告知已提起诉讼：置 rights_holder_action = 1，之后只能维持（迭代 5 切片 5D 追加）。 */
-    default void markRightsHolderAction(String caseNo, String note, long operatorId) {
-        throw new UnsupportedOperationException("iteration 5 contract");
-    }
+    void markRightsHolderAction(String caseNo, String note, long operatorId);
 
     /** 反通知方的联系方式（法务转交权利人用；调用方校验 cs:ip_notice 并记审计）。未收到反通知返回 null。 */
-    default CounterContactView revealCounterContact(String caseNo) {
-        throw new UnsupportedOperationException("iteration 5 contract");
-    }
+    CounterContactView revealCounterContact(String caseNo);
 
     /** 解除工单法律保留（侵权通知自动保留；法务确认无未决主张后解除，之后按正常期限清理）。 */
-    default void releaseLegalHold(String caseNo, String reason, long operatorId) {
-        throw new UnsupportedOperationException("iteration 5 contract");
-    }
+    void releaseLegalHold(String caseNo, String reason, long operatorId);
 
     /** 反通知方明文联系方式，toString 掩码。 */
     record CounterContactView(String caseNo, String name, String email, String phone, String address) {

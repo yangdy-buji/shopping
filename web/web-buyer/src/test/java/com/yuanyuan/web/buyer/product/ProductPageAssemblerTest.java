@@ -110,6 +110,26 @@ class ProductPageAssemblerTest {
             shopLookups++;
             return new ShopView(shopId, 1L, "Yuanyuan Store", null, "ACTIVE");
         }
+
+        @Override
+        public List<StoreView> listStores(long sellerId, boolean activeOnly) {
+            throw new UnsupportedOperationException("测试桩未实现：listStores");
+        }
+
+        @Override
+        public List<StoreView> getStores(List<Long> storeIds) {
+            throw new UnsupportedOperationException("测试桩未实现：getStores");
+        }
+
+        @Override
+        public boolean canRedeemAt(long sellerId, long storeId) {
+            throw new UnsupportedOperationException("测试桩未实现：canRedeemAt");
+        }
+
+        @Override
+        public StoreView saveStore(SaveStoreCommand cmd) {
+            throw new UnsupportedOperationException("测试桩未实现：saveStore");
+        }
     };
 
     final List<String> similarQueries = new java.util.ArrayList<>();

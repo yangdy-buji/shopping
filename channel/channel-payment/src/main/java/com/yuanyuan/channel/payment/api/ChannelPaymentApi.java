@@ -41,23 +41,17 @@ public interface ChannelPaymentApi {
     List<ChannelEventView> listEvents(String provider, Instant since);
 
     /** 拒付补查（设计 PaymentProvider.queryDispute；迭代 4 追加，变更 iteration-4 #40）。 */
-    default DisputeQueryResult queryDispute(String provider, String channelDisputeId) {
-        throw new UnsupportedOperationException("queryDispute");
-    }
+    DisputeQueryResult queryDispute(String provider, String channelDisputeId);
 
     /**
      * 提交拒付证据（Stripe POST /v1/disputes/{id}，submit = true）；只传运营复核后的文本证据，不含卡信息。迭代 4 追加。
      *
      * @return 提交后的渠道状态
      */
-    default DisputeQueryResult submitDisputeEvidence(DisputeEvidenceCommand cmd) {
-        throw new UnsupportedOperationException("submitDisputeEvidence");
-    }
+    DisputeQueryResult submitDisputeEvidence(DisputeEvidenceCommand cmd);
 
     /** 接受拒付（Stripe POST /v1/disputes/{id}/close），之后渠道发 charge.dispute.closed（lost）。迭代 4 追加。 */
-    default DisputeQueryResult acceptDispute(String provider, String channelDisputeId) {
-        throw new UnsupportedOperationException("acceptDispute");
-    }
+    DisputeQueryResult acceptDispute(String provider, String channelDisputeId);
 
     // ---------------------------------------------------------------- 切片 P（变更 iteration-4 #363–#366）
 
@@ -65,9 +59,7 @@ public interface ChannelPaymentApi {
      * 渠道日结算明细（设计 PaymentProvider.fetchSettlement；Stripe 为 Balance Transactions，按 UTC 日 [day, day + 1) 的 created 翻页拉取）。
      * 只返回标准化明细，不写库；由 payment 的日对账逐笔比对。
      */
-    default SettlementBatchView fetchSettlement(String provider, LocalDate day) {
-        throw new UnsupportedOperationException("fetchSettlement");
-    }
+    SettlementBatchView fetchSettlement(String provider, LocalDate day);
 
     /**
      * 确保付款方在渠道有 Customer（保存卡、使用已保存的卡时必需）。不传邮箱等个人信息，只在 metadata 放 payerRef。
@@ -75,14 +67,10 @@ public interface ChannelPaymentApi {
      * @param payerRef payerType + ":" + payerId，同时作 Idempotency-Key 的一部分
      * @return 渠道 Customer ID
      */
-    default String ensureCustomer(String provider, String payerRef) {
-        throw new UnsupportedOperationException("ensureCustomer");
-    }
+    String ensureCustomer(String provider, String payerRef);
 
     /** 解除已保存的支付方式与 Customer 的关联（买家删除卡）；已解除视为成功。 */
-    default void detachPaymentMethod(String provider, String channelPaymentMethodId) {
-        throw new UnsupportedOperationException("detachPaymentMethod");
-    }
+    void detachPaymentMethod(String provider, String channelPaymentMethodId);
 
     // ---------------------------------------------------------------- 平台 SPI 计划 M5（变更 platform-spi #852）
 
@@ -124,9 +112,7 @@ public interface ChannelPaymentApi {
      * 小程序发货信息上传（中国站 cn-#36，支付契约 1.2 发货信息端口）：回到渠道支付号所属的连接；提供方没有该端口时返回 REJECTED（UNSUPPORTED）。
      * 渠道的业务结果放在返回值里（不抛异常），由 payment 按结果重试或列出。
      */
-    default ShippingUploadResult uploadShippingInfo(ShippingUploadCommand cmd) {
-        throw new UnsupportedOperationException("uploadShippingInfo");
-    }
+    ShippingUploadResult uploadShippingInfo(ShippingUploadCommand cmd);
 
     /**
      * @param channelPaymentId 渠道支付号（微信支付 out_trade_no = 平台 txnNo）
@@ -179,14 +165,10 @@ public interface ChannelPaymentApi {
      * 钱包类渠道“先建单、买家在渠道批准、再扣款”的第一步（PayPal Orders v2 create，intent = CAPTURE）：落单前按结算会话的应付金额建渠道订单，
      * 前端据 approveUrl / 渠道 JS SDK 让买家批准。幂等键 requestId（PayPal-Request-Id）。
      */
-    default WalletOrderView createWalletOrder(WalletOrderCommand cmd) {
-        throw new UnsupportedOperationException("createWalletOrder");
-    }
+    WalletOrderView createWalletOrder(WalletOrderCommand cmd);
 
     /** 查询钱包订单（批准状态、金额、绑定的付款方标识与付款人身份），payment 落单后核对后再扣款。 */
-    default WalletOrderView queryWalletOrder(String provider, String channelOrderId) {
-        throw new UnsupportedOperationException("queryWalletOrder");
-    }
+    WalletOrderView queryWalletOrder(String provider, String channelOrderId);
 
     /**
      * @param requestId 幂等键（PayPal-Request-Id）

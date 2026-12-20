@@ -70,9 +70,7 @@ public interface PaymentApi {
      * FAILED 的退款单重新按所属交易预留可退余额并新建渠道尝试（记操作人）；处理中或已成功直接返回当前状态（幂等）。
      * 余额不足抛 PAY_REFUND_EXCEEDED，拒付中抛 PAY_REFUND_ON_HOLD。
      */
-    default RefundView retryRefund(String refundNo, long operatorId) {
-        throw new UnsupportedOperationException("not implemented");
-    }
+    RefundView retryRefund(String refundNo, long operatorId);
 
     // ---------------------------------------------------------------- 迭代 5 切片 5E（PayPal，变更 iteration-5 #100–#119）
 
@@ -82,9 +80,7 @@ public interface PaymentApi {
      * 核对状态、金额与绑定再扣款。幂等键 requestId（交易用 结算会话 + submitToken，或 父单号 + 随机串）。
      * 只支持 PAYPAL；渠道未就绪或金额不在路由范围抛 PAY_CAPABILITY_UNSUPPORTED。
      */
-    default WalletOrderStartView createWalletOrder(CreateWalletOrderCommand cmd) {
-        throw new UnsupportedOperationException("not implemented");
-    }
+    WalletOrderStartView createWalletOrder(CreateWalletOrderCommand cmd);
 
     /**
      * 收银台可用的支付方式（来自渠道路由，只含密钥已配置的渠道）与前端组件的公开参数（PayPal clientId 与环境）。
@@ -109,9 +105,7 @@ public interface PaymentApi {
      * 支付单 PAID 并发一次 PaySucceeded（与卡支付同一下游）；金额为 0 不写 COLLECT 流水、不发 PayFlowRecorded。
      * 幂等：支付单已支付直接返回当前视图；已关闭抛 PAY_ORDER_CLOSED。
      */
-    default PaymentStartView settleWithoutCharge(SettleZeroCommand cmd) {
-        throw new UnsupportedOperationException("not implemented");
-    }
+    PaymentStartView settleWithoutCharge(SettleZeroCommand cmd);
 
     /**
      * @param requestId 幂等键（交易用 父单号:submitToken 或重新支付的请求号）

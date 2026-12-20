@@ -124,9 +124,7 @@ public interface AftersaleSellerApi {
             Map<Long, Money> inspectedAmounts) {}
 
     /** 已完成服务的质量问题（INSTALL_QUALITY）：安排免费重新上门，售后单以 SERVICE_REDONE 关闭（迭代 6 切片 6A）。 */
-    default AftersaleView redoService(RedoServiceCommand cmd) {
-        throw new UnsupportedOperationException("redoService");
-    }
+    AftersaleView redoService(RedoServiceCommand cmd);
 
     record RedoServiceCommand(String requestId, long sellerId, long operatorId, String aftersaleNo, String remark) {}
 

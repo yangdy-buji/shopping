@@ -85,14 +85,10 @@ public interface BuyerFulfillmentApi {
     // ---------------- 迭代 6 切片 6C：邮件签名链接（免登录，变更 iteration-5 #172） ----------------
 
     /** 签名链接落地页：通知 + 子单号 + 受影响商品；不含收件人、地址等个人信息。令牌无效或过期抛 FUL_DELAY_LINK_INVALID。 */
-    default DelayLinkView delayNoticeByToken(String token) {
-        throw new UnsupportedOperationException("delay link not implemented");
-    }
+    DelayLinkView delayNoticeByToken(String token);
 
     /** 经签名链接回复；判定与登录态回复相同，只有归属从令牌得出。 */
-    default DelayLinkView respondDelayNoticeByToken(String token, DelayResponse response) {
-        throw new UnsupportedOperationException("delay link not implemented");
-    }
+    DelayLinkView respondDelayNoticeByToken(String token, DelayResponse response);
 
     record DelayLinkLine(String title, java.math.BigDecimal quantity) {}
 

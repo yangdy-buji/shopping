@@ -65,9 +65,7 @@ public interface ChannelLogisticsApi {
      *
      * @throws com.yuanyuan.common.BizException CHANNEL_LOGISTICS_UNAVAILABLE
      */
-    default byte[] fetchLabel(String provider, String labelUrl) {
-        throw new UnsupportedOperationException("iteration 3 slice 1");
-    }
+    byte[] fetchLabel(String provider, String labelUrl);
 
     /**
      * 地址（含明文个人信息：只用于渠道请求，不得写日志、事件；toString 已掩码）。

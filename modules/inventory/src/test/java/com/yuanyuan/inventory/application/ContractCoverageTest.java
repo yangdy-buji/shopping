@@ -3,13 +3,15 @@ package com.yuanyuan.inventory.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.yuanyuan.inventory.api.StockApi;
-import com.yuanyuan.inventory.api.WarehouseAdminApi;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** 契约里抛 UnsupportedOperationException 的 default 方法必须全部由实现类覆盖（迭代 2 切片 1）。 */
+/**
+ * 契约里的 default 方法必须全部由实现类覆盖（迭代 2 切片 1）。
+ * WarehouseAdminApi 的方法已全部改为抽象（review 2026-12-19 Q-01），由编译期保证，不再在这里检查。
+ */
 class ContractCoverageTest {
 
     static List<String> notOverridden(Class<?> api, Class<?> impl) {
@@ -24,14 +26,6 @@ class ContractCoverageTest {
                 })
                 .map(Method::getName)
                 .toList();
-    }
-
-    @Test
-    void warehouseAdminServiceOverridesAllDefaults() {
-        assertThat(Arrays.stream(WarehouseAdminApi.class.getMethods()).filter(Method::isDefault))
-                .hasSizeGreaterThanOrEqualTo(10);
-        assertThat(notOverridden(WarehouseAdminApi.class, WarehouseAdminService.class))
-                .isEmpty();
     }
 
     @Test

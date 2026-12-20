@@ -343,5 +343,15 @@ final class TradeTestCatalog {
         public List<LockedByUnpaidView> lockedByUnpaid(List<Long> offerIds) {
             return real().lockedByUnpaid(offerIds);
         }
+
+        @Override
+        public java.math.BigDecimal releaseUnshipped(String bizNo, String orderNo) {
+            throw new UnsupportedOperationException("测试桩未实现：releaseUnshipped");
+        }
+
+        @Override
+        public StockApi.AllocationView reallocate(StockApi.ReallocateCommand cmd) {
+            throw new UnsupportedOperationException("测试桩未实现：reallocate");
+        }
     }
 }

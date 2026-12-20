@@ -42,11 +42,9 @@ public interface BuyerCaseApi {
 
     /**
      * 买家端“联系客服”打开外部客服工具时带上的签名令牌（设计 §3.1：带订单号与签名的买家令牌，用于自动识别买家，不依赖邮箱匹配）。
-     * 令牌只含 buyerId、orderNo 与过期时间，HMAC 签名；订单号非空时校验归属。迭代 3 切片 5 追加（default，变更 #127）。
+     * 令牌只含 buyerId、orderNo 与过期时间，HMAC 签名；订单号非空时校验归属。迭代 3 切片 5 追加（变更 #127）。
      */
-    default ContactTokenView contactToken(long buyerId, String orderNo) {
-        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
-    }
+    ContactTokenView contactToken(long buyerId, String orderNo);
 
     /** @param token 放进外部工具会话的自定义字段 / URL 参数 */
     record ContactTokenView(String token, String orderNo, java.time.Instant expiresAt) {}

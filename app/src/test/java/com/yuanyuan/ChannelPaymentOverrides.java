@@ -212,4 +212,9 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
             throw e;
         };
     }
+
+    @Override
+    public ChannelPaymentApi.ShippingUploadResult uploadShippingInfo(ChannelPaymentApi.ShippingUploadCommand cmd) {
+        throw new UnsupportedOperationException("测试桩未实现：uploadShippingInfo");
+    }
 }
