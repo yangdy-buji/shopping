@@ -16,6 +16,8 @@ spring:
     # SELECT @@session.transaction_read_only 往返；readOnlyPropagatesToServer=false：只读事务不再向服务端发
     # SET SESSION TRANSACTION READ ONLY / READ WRITE（只读语义由 @Transactional(readOnly) 在应用侧约束）。
     # 迭代 4 压测：这些会话状态语句约占全部语句的三分之一（设计变更 iteration-4 #72）
+    # DB_SSL 缺省 false：现有部署的 MySQL 与应用在同一 compose 网络内，明文不出主机；数据库迁到独立主机或托管服务时必须设 DB_SSL=true
+    # （全局 review 2026-12-19 S-09）
     url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:shop}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8&useSSL=${DB_SSL:false}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:true}&useLocalSessionState=true&readOnlyPropagatesToServer=false
     username: ${DB_USERNAME:shop}
     password: ${DB_PASSWORD:}

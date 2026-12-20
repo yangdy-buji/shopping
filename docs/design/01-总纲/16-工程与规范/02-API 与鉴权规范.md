@@ -154,6 +154,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 - **operationId 显式命名（#367）**：新增的 web-admin / web-buyer 接口在 `@Operation` 显式写 operationId（如 paymentOps…、paymentReconcile…、savedPaymentMethod…），避免 springdoc 自动编号让已有接口的 operationId 位移造成契约比对噪声。
 - **敏感操作要求近期登录（#314、#316）**：改邮箱与注销要求 15 分钟内登录过，否则 401 AUTH_REAUTH_REQUIRED；改邮箱撤销 `POST /api/buyer/v1/auth/email-change/undo` 免登录、令牌一次性、7 天有效。
 - **公开接口限频（#303、#304）**：web-buyer `PublicRateLimiter`（Redis 固定窗口，维度值哈希入键，超限 COMMON_RATE_LIMITED 429 + Retry-After，阈值 sys_config `web.rate.*`，Redis 不可用放行）：`POST /privacy/consents` 每 IP 每分钟 60、每访客 / 账号每分钟 20；`POST /privacy/requests` 每 IP 每小时 20、每访客 / 账号每小时 5；`POST /cs/contact` 每 IP 每小时 10、每邮箱每小时 3。
+- **登录发起限频与再次登录（#1031，全局 review 2026-12-19 S-06、S-04）**：`PublicRateLimiter.AUTH_START`（`web.rate.auth-start.per-ip`，缺省每 IP 每分钟 120）用于 `GET /auth/{provider}/authorize`、`GET /auth/wechat/authorize`、`POST /auth/wechat/login`；微信内支付用的静默授权 `/auth/wechat/payer` 不限。商品搜索不加应用层按 IP 限频：搜索页由买家站服务端渲染，后端看到的是买家站容器的地址，按 IP 限会限到全站，单 IP 滥用仍交网关防洪桶与 WAF。已登录状态下再次登录（切换账号或重新登录）：新会话建好后吊销被顶掉的设备登录记录；换了账号时清掉上一个账号留在会话里的属性。
 - **人机验证错误（#301）**：要求挑战时返回 RISK_CHALLENGE_REQUIRED（带 `challengeProvider` 与 `riskRequestId`），客户端带 `challengeToken` / `captchaToken` 重试；人机验证未启用时维持“稍后再试”（429 + Retry-After）；频率规则触发时 Retry-After、`details.retryAfterSeconds` 与文案按窗口剩余时间给出（变更 iteration-5 #754，见“用户、商家与权限”）。
 
 ## 迭代 5 实现细化（2026-11，以代码与迁移脚本为准）
