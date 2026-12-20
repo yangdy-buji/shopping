@@ -20,6 +20,32 @@ describe("路由页面", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Always exploring. Making your world better." })).toBeTruthy();
   });
 
+  it("故事区按钮按名称或 slug 找服饰类目：英文与中文类目名都认（review 2026-12-19）", async () => {
+    const { serverFetchPublic } = await import("@/lib/api");
+    const serveCategories = (categories: unknown[]) =>
+      vi.mocked(serverFetchPublic).mockImplementation(async (path: string) =>
+        (path.endsWith("/catalog/categories") ? categories : { floors: [] }) as never,
+      );
+    try {
+      for (const [category, href] of [
+        [{ id: "3", slug: "womens-apparel", name: "Women" }, "/c/womens-apparel-3"],
+        [{ id: "8", slug: "fushi", name: "服饰" }, "/c/fushi-8"],
+        [{ id: "9", slug: "nvzhuang", name: "女士服装" }, "/c/nvzhuang-9"],
+      ] as const) {
+        serveCategories([{ id: "1", slug: "kitchen", name: "Kitchen" }, category]);
+        render(await HomePage());
+        expect(screen.getByRole("link", { name: "Shop apparel" }).getAttribute("href")).toBe(href);
+        cleanup();
+      }
+      // 没有服饰类目：不显示按钮
+      serveCategories([{ id: "1", slug: "kitchen", name: "厨房" }]);
+      render(await HomePage());
+      expect(screen.queryByRole("link", { name: "Shop apparel" })).toBeNull();
+    } finally {
+      vi.mocked(serverFetchPublic).mockImplementation(async () => ({ floors: [] }) as never);
+    }
+  });
+
   it("加载态是骨架屏", () => {
     render(<Loading />);
     expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy();
