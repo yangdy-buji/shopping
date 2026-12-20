@@ -20,6 +20,13 @@ public final class PiiMasker {
     private static final Pattern US_PHONE =
             Pattern.compile("(?<![\\w])(?:\\+?1[ .-]?)?(?:\\(\\d{3}\\)|\\d{3})[ .-]?\\d{3}[ .-]?\\d{4}(?![\\w])");
 
+    /**
+     * 中国大陆手机号的分隔写法与带 86 前缀的连写（138 1234 5678、138-1234-5678、+8613812345678、8613812345678；全局 review 2026-12-19
+     * S-08）。连写的 11 位已被 {@link #US_PHONE} 当作“1 + 10 位”掩掉，这里补它盖不到的写法；排在卡号之前，免得带 86 的 13 位被当成卡号候选。
+     */
+    private static final Pattern CN_MOBILE =
+            Pattern.compile("(?<![\\w])(?:\\+?86[ -]?)?1[3-9]\\d[ -]?\\d{4}[ -]?\\d{4}(?![\\w])");
+
     private PiiMasker() {}
 
     public static String mask(String value, PiiType type) {
@@ -106,12 +113,13 @@ public final class PiiMasker {
         return parts.length == 4 ? parts[0] + "." + parts[1] + ".*.*" : REDACTED;
     }
 
-    /** 对自由文本兜底扫描：邮箱、通过 Luhn 校验的卡号、美国电话号码。 */
+    /** 对自由文本兜底扫描：邮箱、中国大陆手机号、通过 Luhn 校验的卡号、美国电话号码。 */
     public static String scrub(String text) {
         if (text == null || text.isEmpty()) {
             return text;
         }
         String result = replace(EMAIL, text, PiiMasker::maskEmail);
+        result = replace(CN_MOBILE, result, PiiMasker::maskPhone);
         result = replace(CARD, result, PiiMasker::maskCardCandidate);
         result = replace(US_PHONE, result, PiiMasker::maskPhone);
         return result;

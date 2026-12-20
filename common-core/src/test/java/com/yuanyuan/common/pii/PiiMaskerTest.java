@@ -37,6 +37,33 @@ class PiiMaskerTest {
         assertThat(out).contains("***");
     }
 
+    /** 全局 review 2026-12-19 S-08：大陆手机号的各种写法都要掩掉。 */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "手机 13812345678 已验证",
+                "phone=138 1234 5678",
+                "call 138-1234-5678",
+                "mobile +8613812345678",
+                "mobile 8613812345678 ok",
+                "tel +86 138 1234 5678",
+                "tel +86-13812345678"
+            })
+    void scrubRemovesChineseMobileNumbers(String input) {
+        String out = PiiMasker.scrub(input);
+        assertThat(out).doesNotContain("1234", "3812", "138");
+        assertThat(out).contains("***78");
+    }
+
+    @Test
+    void scrubKeepsIdentifiersThatLookLikeNumbers() {
+        // 13 位毫秒时间戳、字母前缀的快递单号与支付单号、带小数的金额不受大陆手机号规则影响
+        String text =
+                "at 1766102400000 waybill SF1381234567890 pay WX13812345678 txn 4200001381234567890123456789 amount"
+                        + " 13812.34";
+        assertThat(PiiMasker.scrub(text)).isEqualTo(text);
+    }
+
     @Test
     void scrubKeepsBusinessIdentifiers() {
         // 订单号、金额、时间戳不应被误杀
