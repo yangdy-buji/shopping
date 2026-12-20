@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Card, Input, Modal, Segmented, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Card, Input, Modal, Popconfirm, Segmented, Space, Table, Tag, Typography } from "antd";
 import { Button } from "../../ui/async";
 import { useState } from "react";
 import {
@@ -166,9 +166,14 @@ export function InvoicesPage() {
                 canOperate && (
                   <Space size={4} wrap>
                     {v.status === "FAILED" && (
-                      <Button size="small" onClick={() => retry(v)}>
-                        {t("重试")}
-                      </Button>
+                      <Popconfirm
+                        title={t("重新提交开票？")}
+                        description={t("将按原申请向开票服务商重新提交子单 {{orderNo}} 的发票。", { orderNo: v.orderNo ?? "" })}
+                        okText={t("确认重试")}
+                        onConfirm={() => retry(v)}
+                      >
+                        <Button size="small">{t("重试")}</Button>
+                      </Popconfirm>
                     )}
                     {pendingRedRecords(v).map((r) => (
                       <Button

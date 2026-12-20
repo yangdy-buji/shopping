@@ -5,6 +5,7 @@ import {
   Input,
   List,
   Modal,
+  Popconfirm,
   Select,
   Space,
   Table,
@@ -234,7 +235,14 @@ export function OffersTab() {
                 <Space size={0}>
                   <Button size="small" type="link" onClick={() => setEditing(o.offerId)}>{t("编辑")}</Button>
                   {o.status === "ON_SHELF" ? (
-                    <Button size="small" type="link" onClick={() => shelf(o, false)}>{t("下架")}</Button>
+                    <Popconfirm
+                      title={t("下架 {{sku}}？", { sku: o.sellerSku ?? "" })}
+                      description={t("已付款未发货的订单照常履约。")}
+                      okText={t("确认下架")}
+                      onConfirm={() => shelf(o, false)}
+                    >
+                      <Button size="small" type="link">{t("下架")}</Button>
+                    </Popconfirm>
                   ) : (
                     <Button size="small" type="link" disabled={o.status === "BANNED"} title={o.status === "BANNED" ? t("已封禁的商品须先在“商品审核”解封") : undefined} onClick={() => shelf(o, true)}>{t("上架")}</Button>
                   )}

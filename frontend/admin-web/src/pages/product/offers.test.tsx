@@ -98,8 +98,13 @@ describe("商品管理", () => {
 
     fireEvent.click(screen.getAllByRole("button", { name: /^上\s*架$/ })[0]);
     expect(await screen.findByText("未能上架：CONTENT_NOT_APPROVED,NO_EFFECTIVE_PRICE")).toBeTruthy();
+    // 单行下架先确认（外部 review 2026-12-19）：确认前不发请求
     fireEvent.click(screen.getByRole("button", { name: /^下\s*架$/ }));
+    expect(await screen.findByText("下架 BRZ-WHT？")).toBeTruthy();
+    expect(calls.some((c) => c.path.endsWith("/offers/off-shelf"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "确认下架" }));
     expect(await screen.findByText("已下架")).toBeTruthy();
+    expect(calls.find((c) => c.path.endsWith("/offers/off-shelf"))?.body).toMatchObject({ offerIds: ["502"] });
 
     fireEvent.click(screen.getAllByRole("button", { name: /编\s*辑/ })[0]);
     expect(await screen.findByText("暂不能上架")).toBeTruthy();

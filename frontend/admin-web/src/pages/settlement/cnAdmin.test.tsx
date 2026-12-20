@@ -171,10 +171,15 @@ describe("电子发票人工处理", () => {
     renderPage(<InvoicesPage />, "/trade/invoices");
     expect(await screen.findByText("TAX_CODE_MISSING")).toBeTruthy();
     expect(calls.some((c) => c.path.includes("status=FAILED"))).toBe(true);
-    fireEvent.click(await screen.findByRole("button", { name: /重\s*试/ }));
+    // 重试开票先确认（外部 review 2026-12-19）：确认前不发请求
+    fireEvent.click(await screen.findByRole("button", { name: /^重\s*试$/ }));
+    expect(await screen.findByText("重新提交开票？")).toBeTruthy();
+    expect(calls.some((c) => c.path.endsWith("/invoices/O1/retry"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "确认重试" }));
     expect(
       await screen.findByText("已重新提交，当前状态：开具中"),
     ).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/invoices/O1/retry"))).toBe(true);
 
     fireEvent.click(
       screen.getByText("待人工红冲", { selector: ".ant-segmented-item-label" }),

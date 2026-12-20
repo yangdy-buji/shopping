@@ -150,8 +150,41 @@ describe("支付与退款", () => {
     const drawer = await lastDialog();
     expect(await within(drawer).findByText("100234")).toBeTruthy();
     fireEvent.click(within(drawer).getByRole("button", { name: "复核通过" }));
+    // 先确认：确认前不发请求（外部 review 2026-12-19）
+    const confirm = await lastDialog();
+    expect(within(confirm).getByText(/记为线下已退款/)).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.click(within(confirm).getByRole("button", { name: "确认通过" }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/offline/review"))?.body).toEqual({ approved: true }),
+    );
+  });
+
+  it("线下退款驳回先确认并写明后果：确认前不发请求，确认后发", async () => {
+    serve(
+      session(["*"]),
+      { path: "/api/admin/v1/payment/ops-counts", body: { failedRefunds: 0, offlinePending: 1 } },
+      { method: "POST", path: "/api/admin/v1/payment/refunds/RF1/offline/review", body: detail() },
+      {
+        path: "/api/admin/v1/payment/refunds/RF1",
+        body: detail({
+          refund: refund({ status: "OFFLINE_PENDING", method: "OFFLINE" }),
+          offline: { channel: "CHECK", offlineRef: "100234", requestedBy: "5" },
+          allowedActions: ["OFFLINE_REVIEW"],
+        }),
+      },
+      { path: "/api/admin/v1/payment/refunds", body: { items: [refund({ status: "OFFLINE_PENDING" })], total: 1, page: 1, size: 20 } },
+    );
+    renderPage(<PaymentOpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "RF1" }));
+    const drawer = await lastDialog();
+    fireEvent.click(await within(drawer).findByRole("button", { name: /驳\s*回/ }));
+    const confirm = await lastDialog();
+    expect(within(confirm).getByText(/释放预留的可退金额，退款单回到“失败”状态/)).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.click(within(confirm).getByRole("button", { name: "确认驳回" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/offline/review"))?.body).toEqual({ approved: false }),
     );
   });
 

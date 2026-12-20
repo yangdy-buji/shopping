@@ -176,6 +176,18 @@ function RefundDrawer({ refundNo, onClose }: { refundNo: string; onClose: () => 
       message.error(errorMessage(e, tr("操作失败")));
     }
   };
+  // 线下退款复核先确认并写明后果（外部 review 2026-12-19）：通过即记为已退款（退款流水 + 通知售后），驳回则释放预留、退款单回到失败
+  const confirmReview = (approved: boolean) => {
+    modal.confirm({
+      title: approved ? tr("复核通过这笔线下退款？") : tr("驳回这笔线下退款登记？"),
+      content: approved
+        ? tr("通过后退款单记为线下已退款并记入退款流水，同时通知售后；请确认款项已按登记的方式退给买家。")
+        : tr("驳回后释放预留的可退金额，退款单回到“失败”状态，可以重试退款或重新登记线下退款。"),
+      okText: approved ? tr("确认通过") : tr("确认驳回"),
+      okButtonProps: { danger: !approved },
+      onOk: () => act(approved ? tr("已复核通过") : tr("已驳回"), () => paymentOpsApi.reviewOffline(refundNo, approved)),
+    });
+  };
   const actions = d?.allowedActions ?? [];
   return (
     <Drawer open width={720} title={tr("退款单 {{refundNo}}", { refundNo })} onClose={onClose}>
@@ -247,9 +259,9 @@ function RefundDrawer({ refundNo, onClose }: { refundNo: string; onClose: () => 
               {actions.includes("OFFLINE_REQUEST") && <Button onClick={() => setOffline(true)}>{tr("登记线下退款")}</Button>}
               {actions.includes("OFFLINE_REVIEW") && (
                 <>
-                  <Button type="primary" onClick={() => act(tr("已复核通过"), () => paymentOpsApi.reviewOffline(refundNo, true))}>
+                  <Button type="primary" onClick={() => confirmReview(true)}>
                     {tr("复核通过")}</Button>
-                  <Button danger onClick={() => act(tr("已驳回"), () => paymentOpsApi.reviewOffline(refundNo, false))}>
+                  <Button danger onClick={() => confirmReview(false)}>
                     {tr("驳回")}</Button>
                 </>
               )}
