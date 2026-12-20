@@ -59,15 +59,23 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
     private final StockApi stock;
     private final IdGenerator ids;
     private final Clock clock;
+    private final PendingTaxReversals reversals;
 
     TaxRecalcService(
-            TaxRecalcMapper rows, OrderLines orders, TaxProvider tax, StockApi stock, IdGenerator ids, Clock clock) {
+            TaxRecalcMapper rows,
+            OrderLines orders,
+            TaxProvider tax,
+            StockApi stock,
+            IdGenerator ids,
+            Clock clock,
+            PendingTaxReversals reversals) {
         this.rows = rows;
         this.orders = orders;
         this.tax = tax;
         this.stock = stock;
         this.ids = ids;
         this.clock = clock;
+        this.reversals = reversals;
     }
 
     /** 本轮结果：重算（含提交）的子单数、仍待引擎的子单数、提交成功的子单数。 */
@@ -119,6 +127,12 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
                 }
             }
             after = parents.getLast();
+        }
+        // 收尾：上一轮补发失败的、与提交并发登记而漏掉的待办冲回
+        try {
+            reversals.flushCommitted();
+        } catch (RuntimeException e) {
+            log.warn("deferred tax reverse sweep failed, will retry next round", e);
         }
         return new RunResult(quoted, pending, committed);
     }
@@ -197,6 +211,8 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
                 tax.commit(r.calculationId, r.orderNo);
                 if (rows.markCommitted(r.id, r.version, now) == 1) {
                     committed++;
+                    // 补算提交前发生的退款 / 拒付冲回此时才有税务交易可冲：补发（变更 iteration-5 #1028）
+                    reversals.flush(r.orderNo);
                 }
             } catch (RuntimeException e) {
                 log.warn("tax commit after recalc failed, will retry: order={}", r.orderNo, e);

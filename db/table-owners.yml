@@ -171,6 +171,7 @@ trade:
   - buyer_trade_stats
   - checkout_field_whitelist
   - order_tax_recalc
+  - order_tax_reverse_pending
 fulfillment:
   - freight_template
   - freight_template_rule

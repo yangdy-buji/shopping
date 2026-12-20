@@ -1,13 +1,11 @@
 package com.yuanyuan.trade.application.order;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.event.ListenerExecutors;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.pricing.core.DisputeSplit;
+import com.yuanyuan.trade.application.tax.PendingTaxReversals;
 import com.yuanyuan.trade.domain.DisputeTaxLines;
-import com.yuanyuan.trade.infrastructure.TaxRecalcMapper;
-import com.yuanyuan.trade.infrastructure.TaxRecalcRow;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import java.util.HashMap;
 import java.util.List;
@@ -36,14 +34,12 @@ class DisputeTaxReverseListener {
 
     private final OrderLines orders;
     private final DisputeShares shares;
-    private final TaxProvider tax;
-    private final TaxRecalcMapper recalc;
+    private final PendingTaxReversals reversals;
 
-    DisputeTaxReverseListener(OrderLines orders, DisputeShares shares, TaxProvider tax, TaxRecalcMapper recalc) {
+    DisputeTaxReverseListener(OrderLines orders, DisputeShares shares, PendingTaxReversals reversals) {
         this.orders = orders;
         this.shares = shares;
-        this.tax = tax;
-        this.recalc = recalc;
+        this.reversals = reversals;
     }
 
     // 调税务渠道（外部 HTTP）：不包在监听事务里、走慢监听通道；幂等靠渠道层按“拒付号-序号”（变更 iteration-5 #846），不写消费记录
@@ -73,19 +69,8 @@ class DisputeTaxReverseListener {
             if (lines.isEmpty()) {
                 continue;
             }
-            if (Boolean.TRUE.equals(o.taxEstimated) && !recalcCommitted(o.orderNo)) {
-                log.warn(
-                        "dispute tax reverse skipped for estimated-tax order, reconcile manually: order={} dispute={}",
-                        o.orderNo,
-                        e.disputeNo());
-                continue;
-            }
-            tax.reverse(o.orderNo, e.disputeNo() + "-" + (i + 1), lines);
+            // 估算税且补算未提交的子单记成待办，补算提交后补发（变更 iteration-5 #1028）
+            reversals.reverseOrDefer(o, e.disputeNo() + "-" + (i + 1), lines);
         }
-    }
-
-    private boolean recalcCommitted(String orderNo) {
-        TaxRecalcRow r = recalc.selectOne(new QueryWrapper<TaxRecalcRow>().eq("order_no", orderNo));
-        return r != null && "COMMITTED".equals(r.status);
     }
 }

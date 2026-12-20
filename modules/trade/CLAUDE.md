@@ -48,6 +48,7 @@
 - 限购 `application/limit`：`PurchaseLimitService`（规则维护与审计、只读校验、提交时 Redis Lua 原子计数 + purchase_record、关单返还、付款前 CARD 维度复核）、`UnpaidQuota`（账号 / 地址 / 设备三维待付款配额，默认 3，sys_config trade.unpaid-quota）
 - 计数校正 `application/limit/CounterReconciler`（任务 `CounterReconcileJobs`，worker）：待付款配额以 UNPAID 父单数、限购计数以 purchase_record 为准；只修正连续两轮观察到的同一差异（观察存 trade:reconcile:{unpaid|limit}），Lua 比较后设置
 - 税务补算 `application/tax/TaxRecalcService`（任务 `TaxRecalcJob`，worker；表 order_tax_recalc）：OrderPaid（tax_estimated）登记 → 按父单重建计税请求 quote(SUBMIT)，仍估算留 PENDING；否则记差异（QUOTED）并 commit（COMMITTED）；不改订单金额与账本
+- 税务冲回入口 `application/tax/PendingTaxReversals`（表 order_tax_reverse_pending，迁移 V202612229905，变更 iteration-5 #1028）：售后退款与拒付败诉的冲回都经 `reverseOrDefer`；估算税子单补算未提交时记待办，补算提交后 `flush` 补发、任务每轮收尾 `flushCommitted` 兜底；失败次数上限 `trade.tax-reverse-pending.max-attempts`（默认 10）到达后转 FAILED 并打 ERROR
 - 可执行操作：`domain/DefaultOrderActionPolicy`（同时是 OrderActionPolicy 与 OrderActionCalculator），内置流程 `domain/BuiltinFlow`
 - sys_config：trade.pay-timeout（PT15M）、trade.pay-timeout-low-stock（PT5M）、trade.pay-timeout-grace（PT1M）、trade.unpaid-quota（3）、trade.split.max-groups（10）
 - Redis 键：cart:guest:{token}、trade:cart:added:{userId}:{offerId}（加购事件 5 分钟去重）、trade:checkout:session:{sid}、trade:checkout:result:{sid}、trade:checkout:source:{sid}（过期后跳转用，1 天）、trade:submit_token:{token}（快照，10 分钟）与 `:processing`、trade:limit:{limitId}:{window}:{dim}:{value}、trade:unpaid:{dim}:{value}、trade:reconcile:{unpaid|limit}（校正任务上一轮观察到的差异）
