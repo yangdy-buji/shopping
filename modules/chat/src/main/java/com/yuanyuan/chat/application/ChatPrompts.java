@@ -143,9 +143,10 @@ final class ChatPrompts {
 
     /** 回答提示词的固定部分（系统与用户两段，占位符没替换）；只用来估大小。 */
     static String replyInstructions() {
-        try (InputStream in = ChatPrompts.class.getResourceAsStream("/prompts/b2b-chat-reply/v" + VERSION + ".md")) {
+        try (InputStream in =
+                ChatPrompts.class.getResourceAsStream("/prompts/b2b-chat-reply/v" + REPLY_VERSION + ".md")) {
             if (in == null) {
-                throw new IllegalStateException("prompt b2b-chat-reply v" + VERSION + " not found");
+                throw new IllegalStateException("prompt b2b-chat-reply v" + REPLY_VERSION + " not found");
             }
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {

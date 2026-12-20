@@ -45,7 +45,10 @@ final class StoreFixture {
     final AtomicLong seq = new AtomicLong(1000);
     final IdGenerator ids = seq::incrementAndGet;
     final Clock clock = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
-    final SysConfig config = key -> Optional.empty();
+    /** 运行参数：缺省全空（走代码缺省值），测试按需放值。 */
+    final java.util.Map<String, String> configValues = new java.util.HashMap<>();
+
+    final SysConfig config = key -> Optional.ofNullable(configValues.get(key));
     final PlatformTransactionManager txManager = new NoopTransactionManager();
     final TransactionTemplate tx = new TransactionTemplate(txManager);
     final FulfillmentStore store = new FulfillmentStore(

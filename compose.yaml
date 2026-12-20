@@ -43,6 +43,8 @@ x-backend: &backend
     DB_HOST: mysql
     DB_USERNAME: shop
     DB_PASSWORD: ${DB_PASSWORD:-shop}
+    # 连接泄漏检测（排障开关，毫秒；0 = 关闭）：排查连接池耗尽时在环境文件里临时设置后重启，见 docs/runbook/incidents.md
+    DB_LEAK_DETECTION_MS: ${DB_LEAK_DETECTION_MS:-0}
     REDIS_HOST: redis
     # 搜索索引（search 模块）；单节点无副本。OpenSearch 不可用不阻止后端启动，健康指示器 opensearch 如实反映
     OPENSEARCH_URL: http://opensearch:9200
@@ -665,6 +667,14 @@ services:
       JAVA_OPTS: -XX:MaxRAMPercentage=${JAVA_HEAP_PERCENT:-55} -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=128m -Duser.timezone=UTC -Dfile.encoding=UTF-8 -Dlogback.configurationFile=/app/config/pandora-logback.xml -Dcom.alibaba.nacos.naming.log.level=warn -Dcom.alibaba.nacos.config.log.level=warn ${JAVA_EXTRA_OPTS:-}
     mem_limit: ${WORKER_MEM_LIMIT:-1152m}
     stop_grace_period: 45s
+    # 与 web 同一探针（review 2026-12-19 R-07）：worker 也开管理端口 8081，readiness 组只含应用就绪状态（不含 web 才有的检查）。
+    # 没有服务依赖 worker 的健康状态，这里只让 docker ps 与监控看得到启动失败 / 卡死
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8081/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
 
   buyer-web:
     image: ${BUYER_WEB_IMAGE:-shop-buyer-web:local}

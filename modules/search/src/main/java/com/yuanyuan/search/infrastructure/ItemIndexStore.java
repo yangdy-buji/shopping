@@ -269,11 +269,34 @@ public class ItemIndexStore {
         actions.addObject().putObject("add").put("index", newIndex).put("alias", ALIAS);
         requireOk(client.write(HttpMethod.POST, "/_aliases", body), "switch alias");
         aliasEnsured = true;
-        for (String index : physicalIndices()) {
-            if (!index.equals(newIndex)) {
-                deleteIndex(index);
-            }
+        for (String index : orphans(physicalIndices(), newIndex)) {
+            deleteIndex(index);
         }
+    }
+
+    /**
+     * 删除不是别名当前指向的 item_v*（全量重建持锁后、建新索引前调用）：上次重建被杀或抛 Error 时新建的物理索引没人删，
+     * 增量写入会一直多写一份。调用方必须持有重建锁，否则会删掉另一实例正在导入的索引。
+     *
+     * @return 删掉的索引名
+     */
+    public List<String> deleteOrphans() {
+        List<String> orphans = orphans(physicalIndices(), aliasIndex());
+        for (String index : orphans) {
+            deleteIndex(index);
+        }
+        return orphans;
+    }
+
+    /**
+     * 要删的物理索引：除别名当前指向的以外全部。别名还不存在时（首次引导）保留初始索引 item_v1——另一实例的增量写入可能刚建好它、
+     * 正要挂别名（{@link #ensureAlias}），删了会让挂别名失败。
+     *
+     * @param current 别名当前指向的索引；没有别名为 null
+     */
+    static List<String> orphans(List<String> physical, String current) {
+        String keep = current == null ? BOOTSTRAP_INDEX : current;
+        return physical.stream().filter(index -> !index.equals(keep)).toList();
     }
 
     public void deleteIndex(String index) {

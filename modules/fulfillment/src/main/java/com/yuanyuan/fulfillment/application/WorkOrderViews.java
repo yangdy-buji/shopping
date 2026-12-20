@@ -10,7 +10,11 @@ import com.yuanyuan.fulfillment.infrastructure.ServiceTechnicianRow;
 import com.yuanyuan.fulfillment.infrastructure.ServiceWorkOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.WorkOrderProofRow;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +24,9 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class WorkOrderViews {
+
+    /** IN 列表一次最多带这么多工单号。 */
+    private static final int PROOF_IN_CHUNK = 500;
 
     private final WorkOrderStore store;
     private final ServiceSlots slots;
@@ -71,6 +78,23 @@ class WorkOrderViews {
         return store.proofs.selectList(new QueryWrapper<WorkOrderProofRow>()
                 .eq("work_order_no", workOrderNo)
                 .orderByAsc("id"));
+    }
+
+    /**
+     * 多个工单的凭证，一次查出按工单号分组（组内按 id 升序，与 {@link #proofsOf(String)} 同序）；没有凭证的工单不在结果里，工单号为空不查库。
+     */
+    Map<String, List<WorkOrderProofRow>> proofsOf(Collection<String> workOrderNos) {
+        Map<String, List<WorkOrderProofRow>> out = new HashMap<>();
+        List<String> nos = workOrderNos.stream().distinct().toList();
+        for (int from = 0; from < nos.size(); from += PROOF_IN_CHUNK) {
+            List<String> chunk = nos.subList(from, Math.min(nos.size(), from + PROOF_IN_CHUNK));
+            for (WorkOrderProofRow p : store.proofs.selectList(new QueryWrapper<WorkOrderProofRow>()
+                    .in("work_order_no", chunk)
+                    .orderByAsc("id"))) {
+                out.computeIfAbsent(p.workOrderNo, k -> new ArrayList<>()).add(p);
+            }
+        }
+        return out;
     }
 
     List<SlotView> slotsFor(ServiceWorkOrderRow r, java.time.LocalDate from, int days) {

@@ -102,6 +102,12 @@ class ChatAiResponder {
     private final ChatTime time;
     private final MeterRegistry meters;
     private final TransactionTemplate tx;
+    private final ChatAiRounds<ChatSessionRow> rounds = new ChatAiRounds<>(
+            this::awaitQuiet,
+            this::claimAndAnswer,
+            (sessionId, body) ->
+                    Thread.ofVirtual().name("chat-ai-round-" + sessionId).start(body),
+            this::roundFailed);
     private volatile ChatCatalogPrompt prompt;
 
     ChatAiResponder(
@@ -141,45 +147,44 @@ class ChatAiResponder {
 
     // ---------------------------------------------------------------- 触发与认领
 
-    /** 有一条等 AI 回答的买家消息：开关关着不动（由路由与扫描处理）。 */
+    /** 有一条等 AI 回答的买家消息：开关关着不动（由路由与扫描处理）。同会话已有线程在等安静期时只更新序号（{@link ChatAiRounds}）。 */
     void due(long sessionId, int buyerSeq) {
         if (!settings.aiOn()) {
             return;
         }
-        Thread.ofVirtual().name("chat-ai-round-" + sessionId).start(() -> {
-            try {
-                round(sessionId, buyerSeq);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            } catch (RuntimeException | Error e) {
-                // 认领到期后由扫描重排
-                log.error(
-                        "chat ai round failed, session={} cause={}",
-                        sessionId,
-                        e.getClass().getName());
-                count("error");
-            }
-        });
+        rounds.trigger(sessionId, buyerSeq);
+    }
+
+    private void roundFailed(long sessionId, Throwable e) {
+        // 认领到期后由扫描重排
+        log.error(
+                "chat ai round failed, session={} cause={}",
+                sessionId,
+                e.getClass().getName());
+        count("error");
     }
 
     /** @param seq 认领的买家消息序号；@param tryNo 第几次 */
     private record Claim(long sessionId, int seq, int tryNo) {}
 
-    /** 等到买家安静下来再认领；期间又有新消息的让给它触发的那一轮。 */
-    void round(long sessionId, int buyerSeq) throws InterruptedException {
-        ChatSessionRow r;
+    /** 等到买家安静下来；期间又有新消息的让给它触发的那一轮（返回 null）。 */
+    private ChatSessionRow awaitQuiet(long sessionId, int buyerSeq) throws InterruptedException {
         while (true) {
-            r = sessions.find(sessionId).orElse(null);
+            ChatSessionRow r = sessions.find(sessionId).orElse(null);
             if (r == null || !waiting(r) || r.lastBuyerSeq != buyerSeq) {
-                return;
+                return null;
             }
             LocalDateTime quietAt = r.lastBuyerAt.plus(settings.aiQuiet());
             long wait = Duration.between(time.now(), quietAt).toMillis();
             if (wait <= 0) {
-                break;
+                return r;
             }
             Thread.sleep(wait);
         }
+    }
+
+    /** 安静期过后认领一轮并回答；{@code r} 是安静期结束时读到的会话行。 */
+    private void claimAndAnswer(long sessionId, int buyerSeq, ChatSessionRow r) {
         LocalDateTime now = time.now();
         if (r.aiClaimSeq == buyerSeq && r.aiClaimUntil != null && r.aiClaimUntil.isAfter(now)) {
             // 这条正有人在答

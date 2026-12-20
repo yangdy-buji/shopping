@@ -32,7 +32,7 @@
 ## 同步与重建
 - 写入带 external_gte 版本（回查开始时刻毫秒）；写到全部 `item_v*`，重建期间新旧索引都收到增量
 - 写入前确保别名存在（初始索引 `item_v1`），不会自动建出名为 item 的普通索引
-- 全量重建：新建 → 导入 → 数量校验（≥ 导入 × 95% 且 ≥ 旧 × 50%）→ 原子切别名 → 删旧；与后台触发共用 shedlock 锁 `search.rebuild-index`
+- 全量重建：清残留（持锁后先删不是别名指向的 `item_v*`，上次重建被杀留下的；别名还没有时保留 `item_v1`）→ 新建 → 导入 → 数量校验（≥ 导入 × 95% 且 ≥ 旧 × 50%）→ 原子切别名 → 删旧；与后台触发共用 shedlock 锁 `search.rebuild-index`
 - 部署后首次全量重建（#87）：worker 的 `IndexBootstrapJob`（锁 `search.index-bootstrap`，启动 30 秒后每分钟）检测到别名不存在或仍是 `item_v1`（只有增量写入引导出的索引）时重建一次，成功后本进程不再检测；不依赖人工或部署脚本
 - OpenSearch 不可用不阻止启动；健康指示器 `opensearch` 如实反映（不在 readiness 组）；监听器失败时事件保持未完成，由 worker 补投
 

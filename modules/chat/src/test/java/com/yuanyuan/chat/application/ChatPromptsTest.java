@@ -49,6 +49,15 @@ class ChatPromptsTest {
         assertThat(v1.lines().filter(l -> !v2.lines().toList().contains(l))).isEmpty();
     }
 
+    /** 后台估系统提示大小读的是回答实际用的那一版（review 2026-12-19 Q-02）。 */
+    @Test
+    void replyInstructionsReadTheVersionTheReplyUses() throws Exception {
+        String v2 = new String(resource("/prompts/b2b-chat-reply/v2.md"), StandardCharsets.UTF_8);
+        assertThat(ChatPrompts.replyInstructions())
+                .isEqualTo(v2)
+                .contains("When you answer in Chinese, use full-width Chinese punctuation");
+    }
+
     @Test
     void v2HashIsRegisteredByTheMigration() throws Exception {
         String sha = HexFormat.of()

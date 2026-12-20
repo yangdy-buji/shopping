@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * {@link ConfigAdminApi} 实现（一期收尾切片 F，变更 iteration-4 #396）。修改与调用方的审计在同一事务（REQUIRED）；
- * 提交后才清空本实例快照——提交前清空的话，并发读取可能在提交前重新加载旧值并再缓存 30 秒。
+ * 提交后才清空本实例快照并广播给其他实例——提交前清空的话，并发读取可能在提交前重新加载旧值并再缓存 30 秒。
  */
 @Service
 class ConfigAdminService implements ConfigAdminApi {
@@ -137,7 +137,7 @@ class ConfigAdminService implements ConfigAdminApi {
         if (n == 0) {
             throw new BizException(ConfigError.CONFIG_VERSION_CONFLICT);
         }
-        afterCommit(sysConfig::invalidate);
+        afterCommit(sysConfig::invalidateEverywhere);
         boolean sensitive = ConfigValues.sensitive(row.configKey);
         log.info("sys_config {} changed by staff {}", row.configKey, cmd.operatorId());
         return new ConfigChange(
@@ -175,7 +175,7 @@ class ConfigAdminService implements ConfigAdminApi {
         if (n == 0) {
             throw new BizException(ConfigError.CONFIG_VERSION_CONFLICT);
         }
-        afterCommit(featureFlags::invalidate);
+        afterCommit(featureFlags::invalidateEverywhere);
         log.info("feature_flag {} set enabled={} by staff {}", row.flagKey, cmd.enabled(), cmd.operatorId());
         return new ConfigChange(
                 FEATURE_FLAG,
