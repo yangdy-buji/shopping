@@ -11,7 +11,7 @@
   - 端口：`ChatContactDirectory`（离线邮件收件人与联系人是否有效，b2b 实现）、`ChatKnowledgeSource`（AI 的公开知识，b2b `B2bChatKnowledge` 实现）
   - 下行连接：`ChatStreamListener` / `ChatStreamSubscription`（传输无关，接口层接 SSE）；`ChatCaller` 是买家侧归属的唯一依据
 - `domain`：`ChatRoutingPolicy`（路由纯函数，展示与执行共用）、`ChatAiAvailability`（AI 可用端口）、`ChatBusinessHours`、`ChatIdentity`、`ChatReplyRules`（AI 输出检查第一层）、`ChatPiiScrubber`、`ChatLanguages`、`ChatHandoffKeywords`
-- `application`：`ChatWriter`（唯一写入口：锁会话行、`last_seq + 1`、系统消息、事件）、`ChatBuyerService`、`ChatAgentService`、`ChatQueryService`、`ChatPresenceService`、`ChatRoute`（到期处理）、`ChatStreamHub`、`ChatMails`、`ChatPrivacy`；AI：`ChatAiResponder`（一轮回答）、`ChatReviewer` / `ChatReviewVerdict`（第二层复核）、`ChatAiCalls`（限时与并发名额）、`ChatAiBreaker`、`ChatAiStatus`、`ChatPrompts`、`ChatCatalogPrompt`、`ChatTranslator`、`ChatTranslations`、`ChatSummarizer`；后台：`ChatAiAdmin`、`ChatReportService`、`ChatWatch`（待处理超时与预算用完的看护，随 `chat.route`）
+- `application`：`ChatWriter`（唯一写入口：锁会话行、`last_seq + 1`、系统消息、事件）、`ChatBuyerService`、`ChatAgentService`、`ChatQueryService`、`ChatPresenceService`、`ChatRoute`（到期处理）、`ChatStreamHub`、`ChatMails`、`ChatPrivacy`；AI：`ChatAiResponder`（一轮回答）、`ChatAiRounds`（触发按会话去重：同会话只有一条线程在等安静期）、`ChatReviewer` / `ChatReviewVerdict`（第二层复核）、`ChatAiCalls`（限时与并发名额）、`ChatAiBreaker`、`ChatAiStatus`、`ChatPrompts`、`ChatCatalogPrompt`、`ChatTranslator`、`ChatTranslations`、`ChatSummarizer`；后台：`ChatAiAdmin`、`ChatReportService`、`ChatWatch`（待处理超时与预算用完的看护，随 `chat.route`）
 - `infrastructure`：各 Repository、`RedisChatWake`
 
 ## 关键规则
