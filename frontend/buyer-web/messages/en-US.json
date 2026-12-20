@@ -1693,7 +1693,8 @@
       "shipments": "Shipments",
       "yourItems": "Your items",
       "viewOrder": "View order",
-      "shipmentOf": "Shipment {index} of {total}"
+      "shipmentOf": "Shipment {index} of {total}",
+      "actionFailed": "Bank verification did not go through or was canceled. You can pay again."
     },
     "paypalButton": {
       "payWithPayPal": "Pay with PayPal",

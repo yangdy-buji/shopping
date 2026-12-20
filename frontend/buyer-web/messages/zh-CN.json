@@ -1693,7 +1693,8 @@
       "shipments": "包裹",
       "yourItems": "商品",
       "viewOrder": "查看订单",
-      "shipmentOf": "包裹 {index} / {total}"
+      "shipmentOf": "包裹 {index} / {total}",
+      "actionFailed": "银行验证未通过或已取消，可以重新支付。"
     },
     "paypalButton": {
       "payWithPayPal": "PayPal 付款",

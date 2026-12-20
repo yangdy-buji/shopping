@@ -17,8 +17,10 @@ const MAX_POLLS = 15;
 /**
  * 支付结果页（买家端 #9）：成功、处理中、失败三种状态；3DS 回跳（Stripe 带 payment_intent 参数回到本页）与提交后都按父单轮询，
  * 处理中每 2 秒查一次、最多 30 秒，之后提示稍后在订单列表查看。一次付款拆成多个子单时仍按一张订单展示各发货组。
+ * actionFailed（地址带 action=failed，review 2026-12-19 U-02）：提交后银行验证这一步报错或被取消。状态仍是处理中或失败时立即提示
+ * 并给出重新支付入口，不必等轮询到失败；状态以服务端为准，已成功或已关闭时不提示。
  */
-export function PaymentResultView({ parent }: { parent: string }) {
+export function PaymentResultView({ parent, actionFailed = false }: { parent: string; actionFailed?: boolean }) {
   const tr = useTranslations("trade.paymentResultView");
   const locale = useLocale();
   const [result, setResult] = useState<PaymentResult | null>(null);
@@ -72,9 +74,18 @@ export function PaymentResultView({ parent }: { parent: string }) {
           </p>
         </div>
       )}
+      {result.status === "PROCESSING" && actionFailed && (
+        <div role="alert" className="space-y-2" data-testid="action-failed">
+          <p>{tr("actionFailed")}</p>
+          <Button asChild>
+            <a href={`/pay?parent=${encodeURIComponent(parent)}`}>{tr("tryAgain")}</a>
+          </Button>
+        </div>
+      )}
       {result.status === "FAILED" && (
         <div role="alert" className="space-y-2">
           <h1 className="text-2xl font-semibold">{tr("paymentDidntGoThrough")}</h1>
+          {actionFailed && <p data-testid="action-failed">{tr("actionFailed")}</p>}
           <p>{tr("yourOrderIsSavedTry")}</p>
           {/* 付款截止时间按买家本地时间显示（验收 2026-12-17）：未扣款，截止前换卡重试，过期订单自动取消 */}
           {result.payDeadline && (

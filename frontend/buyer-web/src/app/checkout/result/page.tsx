@@ -11,15 +11,16 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 export const dynamic = "force-dynamic";
 
-export default async function PaymentResultPage({ searchParams }: { searchParams: Promise<{ parent?: string }> }) {
+export default async function PaymentResultPage({ searchParams }: { searchParams: Promise<{ parent?: string; action?: string }> }) {
   const t = await getTranslations("page.checkout.result");
-  const { parent } = await searchParams;
+  const { parent, action } = await searchParams;
   if (!parent) {
     return <EmptyState title={t("orderNotFound")} action={{ label: t("yourOrders"), href: "/orders" }} />;
   }
   return (
     <RequireBuyer next={`/checkout/result?parent=${encodeURIComponent(parent)}`}>
-      <PaymentResultView parent={parent} />
+      {/* action=failed：银行验证（3DS）这一步没通过，结果页立即提示（review 2026-12-19 U-02） */}
+      <PaymentResultView parent={parent} actionFailed={action === "failed"} />
     </RequireBuyer>
   );
 }

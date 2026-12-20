@@ -14,6 +14,7 @@ import {
   data,
   isZeroAmount,
   messagesFor,
+  paymentResultHref,
   tradeApi,
   type Action,
   type MoneyData,
@@ -326,10 +327,12 @@ export function CheckoutView({ sid }: { sid: string }) {
         captchaToken: challenge.token,
       });
       challenge.reset();
+      // 银行验证失败或取消也进结果页（订单已创建，不能留在结算页重提），带标记让结果页立即提示（review 2026-12-19 U-02）
+      let actionFailed = false;
       if (r.paymentStatus === "REQUIRES_ACTION" && r.nextActionClientSecret) {
-        await payment.current.handleNextAction(r.nextActionClientSecret);
+        actionFailed = !!(await payment.current.handleNextAction(r.nextActionClientSecret)).error;
       }
-      router.push(`/checkout/result?parent=${encodeURIComponent(r.parentOrderNo ?? "")}`);
+      router.push(paymentResultHref(r.parentOrderNo ?? "", actionFailed));
     } catch (e) {
       if (challenge.handle(e)) {
         setNotice(t("challengeRequired"));
