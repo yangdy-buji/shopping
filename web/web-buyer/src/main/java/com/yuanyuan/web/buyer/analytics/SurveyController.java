@@ -6,6 +6,7 @@ import com.yuanyuan.analytics.api.SurveyApi.SurveyStatus;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.web.auth.Auth;
+import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.web.buyer.trade.BuyerIdempotency;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Tag(name = "buyer-analytics")
 @RestController
+@BuyerOnly
 @RequestMapping("/api/buyer/v1/orders/{orderNo}/source-survey")
 class SurveyController {
 
