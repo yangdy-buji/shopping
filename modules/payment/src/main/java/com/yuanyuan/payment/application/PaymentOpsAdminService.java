@@ -272,8 +272,7 @@ class PaymentOpsAdminService implements PaymentOpsAdminApi {
         exceptions.autoResolve(r.refundNo);
         if (txns.confirmRefund(r.txnNo, r.amount, s.nowUtc()) == 0) {
             // 预留不在了：后台同步操作，抛错回滚最干净（全局 review 2026-12-19 C-09）
-            throw new IllegalStateException(
-                    "refund reservation is gone, cannot complete offline refund " + r.refundNo);
+            throw new IllegalStateException("refund reservation is gone, cannot complete offline refund " + r.refundNo);
         }
         // 支付单只在该交易是它的已付交易时累加，0 行是预期，不检查
         orders.addRefunded(r.payNo, r.txnNo, r.amount, s.nowUtc());

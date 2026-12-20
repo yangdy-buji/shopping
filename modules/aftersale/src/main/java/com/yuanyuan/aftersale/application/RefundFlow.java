@@ -349,6 +349,10 @@ class RefundFlow {
      * （败诉后可退余额已扣减，超额时支付拒绝并置退款失败，由客服处理）。须在事务内。
      */
     int releaseDispute(String payNo, String disputeNo, String outcome) {
+        if (payment.refundOnHold(payNo)) {
+            // 同一支付单上还有别的拒付在进行：支付侧仍暂停退款，这里不解除；最后一张关闭时再解除并重发退款
+            return 0;
+        }
         int n = 0;
         for (String no : store.orders.openByPayNo(payNo).stream()
                 .map(r -> r.aftersaleNo)

@@ -185,6 +185,10 @@ public interface PayTransactionMapper extends BaseMapper<PayTransactionRow> {
     int releaseRefund(
             @Param("txnNo") String txnNo, @Param("amount") BigDecimal amount, @Param("now") LocalDateTime now);
 
+    /** 支付单名下仍被拒付暂停退款的交易数。 */
+    @Select("SELECT COUNT(*) FROM pay_transaction WHERE pay_no = #{payNo} AND refund_hold = 1")
+    int countRefundHoldByPay(@Param("payNo") String payNo);
+
     /** 拒付暂停 / 解除新退款（迭代 4）。 */
     @Update("UPDATE pay_transaction SET refund_hold = #{hold}, updated_at = #{now}, version = version + 1"
             + " WHERE txn_no = #{txnNo} AND refund_hold <> #{hold}")
