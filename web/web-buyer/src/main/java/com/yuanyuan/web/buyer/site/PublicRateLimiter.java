@@ -57,6 +57,19 @@ public class PublicRateLimiter {
             "web.rate.touchpoint.per-subject",
             30);
 
+    /**
+     * 第三方登录发起与微信换码（GET /auth/{provider}/authorize、GET /auth/wechat/authorize、POST /auth/wechat/login；全局 review 2026-12-19
+     * S-06）：发起每次往 Redis 写一条 10 分钟的 state，换码每次调微信接口、消耗上游配额，原先没有应用层限频。只按 IP（每分钟），
+     * 缺省放得宽——手机网络多人共用出口 IP；微信内支付用的静默授权（/auth/wechat/payer）不限，免得挡住付款。
+     */
+    public static final Scene AUTH_START = new Scene(
+            "auth-start",
+            Duration.ofMinutes(1),
+            "web.rate.auth-start.per-ip",
+            120,
+            "web.rate.auth-start.per-subject",
+            120);
+
     private static final Logger log = LoggerFactory.getLogger(PublicRateLimiter.class);
 
     private final StringRedisTemplate redis;

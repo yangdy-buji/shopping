@@ -316,7 +316,16 @@ class RefundEngine {
         }
         refunds.finishOrder(r.refundNo, "SUCCEEDED", null, s.nowUtc());
         exceptions.autoResolve(r.refundNo);
-        txns.confirmRefund(r.txnNo, r.amount, s.nowUtc());
+        if (txns.confirmRefund(r.txnNo, r.amount, s.nowUtc()) == 0) {
+            // 预留不在了（不变量被破坏）：钱已从渠道退出，这里不能回滚——否则渠道结果反复处理失败；交易的已退金额没有累加，
+            // 可退余额虚高，必须人工核对（全局 review 2026-12-19 C-09）
+            log.error(
+                    "refund {} succeeded but the reservation on txn {} was gone: refunded amount not recorded, check"
+                            + " manually",
+                    r.refundNo,
+                    r.txnNo);
+        }
+        // 支付单只在该交易是它的已付交易时累加（关单后到账、重复支付的自动退款不是），0 行是预期，不检查
         orders.addRefunded(r.payNo, r.txnNo, r.amount, s.nowUtc());
         PayOrderRow o = orders.findByPayNo(r.payNo);
         String ref = channelRefundId != null ? channelRefundId : a.channelRefundId;
@@ -362,7 +371,10 @@ class RefundEngine {
         }
         refunds.finishOrder(r.refundNo, "FAILED", failCode, s.nowUtc());
         exceptions.autoResolve(r.refundNo);
-        txns.releaseRefund(r.txnNo, r.amount, s.nowUtc());
+        if (txns.releaseRefund(r.txnNo, r.amount, s.nowUtc()) == 0) {
+            // 预留已不在，没有可释放的：偏保守（不会多退），记录以便核对
+            log.error("refund {} failed but the reservation on txn {} was already gone", r.refundNo, r.txnNo);
+        }
         PayOrderRow o = orders.findByPayNo(r.payNo);
         log.error("refund {} failed: code={} permanent={}", r.refundNo, failCode, permanent);
         s.publisher.publishEvent(new RefundFailed(

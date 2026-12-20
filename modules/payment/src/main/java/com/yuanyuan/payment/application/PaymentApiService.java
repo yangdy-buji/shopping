@@ -172,6 +172,11 @@ class PaymentApiService implements PaymentApi {
     }
 
     @Override
+    public boolean refundOnHold(String payNo) {
+        return payNo != null && txns.countRefundHoldByPay(payNo) > 0;
+    }
+
+    @Override
     public CloseOutcome tryClose(String parentOrderNo, String reason) {
         return close.tryClose(parentOrderNo, reason);
     }

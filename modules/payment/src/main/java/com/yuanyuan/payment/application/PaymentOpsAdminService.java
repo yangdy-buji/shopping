@@ -249,7 +249,12 @@ class PaymentOpsAdminService implements PaymentOpsAdminApi {
                 if (refunds.rejectOffline(refundNo, reviewerId, s.nowUtc()) == 0) {
                     throw new BizException(PaymentError.PAY_REFUND_STATE);
                 }
-                txns.releaseRefund(r.txnNo, r.amount, s.nowUtc());
+                if (txns.releaseRefund(r.txnNo, r.amount, s.nowUtc()) == 0) {
+                    log.error(
+                            "offline refund {} rejected but the reservation on txn {} was already gone",
+                            refundNo,
+                            r.txnNo);
+                }
                 return null;
             }
             if (refunds.approveOffline(refundNo, reviewerId, s.nowUtc()) == 0) {
@@ -265,7 +270,11 @@ class PaymentOpsAdminService implements PaymentOpsAdminApi {
     /** 线下退款完成：与在线退款成功同一口径（预留转已退、支付单已退、REFUND 流水、RefundSucceeded），只是资金从银行出。 */
     private void complete(RefundOrderRow r) {
         exceptions.autoResolve(r.refundNo);
-        txns.confirmRefund(r.txnNo, r.amount, s.nowUtc());
+        if (txns.confirmRefund(r.txnNo, r.amount, s.nowUtc()) == 0) {
+            // 预留不在了：后台同步操作，抛错回滚最干净（全局 review 2026-12-19 C-09）
+            throw new IllegalStateException("refund reservation is gone, cannot complete offline refund " + r.refundNo);
+        }
+        // 支付单只在该交易是它的已付交易时累加，0 行是预期，不检查
         orders.addRefunded(r.payNo, r.txnNo, r.amount, s.nowUtc());
         PayOrderRow o = orders.findByPayNo(r.payNo);
         Money amount = PaymentMappings.money(r.amount, r.currency);

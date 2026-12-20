@@ -300,6 +300,33 @@ final class ArchitectureRules {
                         .resideInAPackage(root + ".report..")
                         .allowEmptyShould(true)
                         .as("报表只读数据源与跨模块只读查询只被 report 模块使用"),
+                // 模块内分层方向（全局 review 2026-12-19 Q-03）：domain 与 api 不得依赖 application / infrastructure。
+                // application → infrastructure（用例直接调 Mapper）与 infrastructure → application（实现 application
+                // 里定义的端口）是项目惯例，不限制
+                noClasses()
+                        .that()
+                        .resideInAnyPackage(root + ".*.domain..", root + ".channel.*.domain..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAnyPackage(
+                                root + ".*.application..",
+                                root + ".*.infrastructure..",
+                                root + ".channel.*.application..",
+                                root + ".channel.*.infrastructure..")
+                        .allowEmptyShould(true)
+                        .as("domain 不得依赖 application / infrastructure（领域规则不碰用例编排与持久化）"),
+                noClasses()
+                        .that()
+                        .resideInAnyPackage(root + ".*.api..", root + ".channel.*.api..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAnyPackage(
+                                root + ".*.application..",
+                                root + ".*.infrastructure..",
+                                root + ".channel.*.application..",
+                                root + ".channel.*.infrastructure..")
+                        .allowEmptyShould(true)
+                        .as("api 不得依赖 application / infrastructure（对外契约不泄露实现）"),
                 classes()
                         .that()
                         .resideInAPackage(root + "..")

@@ -44,7 +44,9 @@ class ArchitectureRulesTest {
                 .anyMatch(d -> d.startsWith("报表只读数据源与跨模块只读查询只被 report 模块使用"))
                 .anyMatch(d -> d.startsWith("扩展点接口必须用 @ExtensionPointSpec"))
                 .anyMatch(d -> d.startsWith("扩展实现必须用 @Extension"))
-                .anyMatch(d -> d.startsWith("扩展实现只能放在扩展点所属的模块"));
+                .anyMatch(d -> d.startsWith("扩展实现只能放在扩展点所属的模块"))
+                .anyMatch(d -> d.startsWith("domain 不得依赖 application / infrastructure"))
+                .anyMatch(d -> d.startsWith("api 不得依赖 application / infrastructure"));
     }
 
     /** 平台 SPI 计划 M1：JavaMail / Spring 邮件类与 SMTP 实现类不在平台（夹具 {@code fixture.arch.channel.messaging.SmtpMailClient} 两条都违规）。 */

@@ -31,6 +31,8 @@ class WechatPayerAuthorizeTest {
             null,
             new WechatConfiguration.WechatProperties.App("wxH5", "secret"),
             null);
+    final com.yuanyuan.web.buyer.site.PublicRateLimiter limiter =
+            mock(com.yuanyuan.web.buyer.site.PublicRateLimiter.class);
     final WechatLoginController controller = new WechatLoginController(
             wechat,
             props,
@@ -42,7 +44,29 @@ class WechatPayerAuthorizeTest {
             mock(SysConfig.class),
             "https://vsshop.test",
             "v1",
-            new OidcBrowserBinding(true));
+            new OidcBrowserBinding(true),
+            limiter);
+
+    /** 全局 review 2026-12-19 S-06：网页授权发起按 IP 限频；支付用的静默授权不限。 */
+    @Test
+    void wechatAuthorizeIsRateLimitedByIpButThePayerRedirectIsNot() throws Exception {
+        org.springframework.mock.web.MockHttpServletRequest http =
+                new org.springframework.mock.web.MockHttpServletRequest();
+        http.setRemoteAddr("203.0.113.9");
+        org.mockito.Mockito.when(auth.loginMethods()).thenReturn(java.util.List.of("wechat"));
+        org.mockito.Mockito.doThrow(new com.yuanyuan.common.BizException(
+                        com.yuanyuan.common.CommonError.COMMON_RATE_LIMITED,
+                        com.yuanyuan.common.CommonError.COMMON_RATE_LIMITED.defaultMessage()))
+                .when(limiter)
+                .check(com.yuanyuan.web.buyer.site.PublicRateLimiter.AUTH_START, "203.0.113.9", null);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.authorize(
+                        "/account", http, new org.springframework.mock.web.MockHttpServletResponse()))
+                .hasFieldOrPropertyWithValue("code", "COMMON_RATE_LIMITED");
+        org.mockito.Mockito.verify(states, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+
+        controller.payer("/pay?parent=P1", new org.springframework.mock.web.MockHttpServletResponse());
+        org.mockito.Mockito.verify(states).save(org.mockito.ArgumentMatchers.any());
+    }
 
     @Test
     void authorizeIsSilentAndComesBackToThePaymentPage() throws Exception {

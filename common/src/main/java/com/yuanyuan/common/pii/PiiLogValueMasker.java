@@ -38,6 +38,13 @@ public class PiiLogValueMasker implements ValueMasker {
             Map.entry("token", PiiType.GENERIC),
             Map.entry("secret", PiiType.GENERIC),
             Map.entry("authorization", PiiType.GENERIC),
+            // 微信身份标识与各类令牌（全局 review 2026-12-19 S-08）
+            Map.entry("openid", PiiType.GENERIC),
+            Map.entry("unionid", PiiType.GENERIC),
+            Map.entry("sessiontoken", PiiType.GENERIC),
+            Map.entry("accesstoken", PiiType.GENERIC),
+            Map.entry("refreshtoken", PiiType.GENERIC),
+            Map.entry("apikey", PiiType.GENERIC),
             Map.entry("clientip", PiiType.IP),
             Map.entry("ip", PiiType.IP));
 

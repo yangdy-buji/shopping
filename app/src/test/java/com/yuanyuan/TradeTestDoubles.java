@@ -333,6 +333,11 @@ public final class TradeTestDoubles {
      * 支付成功事件 PaySucceeded 由测试按需发布（真实实现由 webhook 驱动）。tryClose 返回 closeOutcome（默认 CLOSABLE）。验签 payableToken 与 riskTicket。
      */
     public static final class StubPayment implements PaymentApi {
+        @Override
+        public boolean refundOnHold(String payNo) {
+            return false;
+        }
+
         private final PayTokenSigner signer;
         public volatile CloseOutcome closeOutcome = CloseOutcome.CLOSABLE;
         public final Map<String, PayOrderView> orders = new ConcurrentHashMap<>();

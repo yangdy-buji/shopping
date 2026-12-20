@@ -98,6 +98,12 @@ public interface PaymentApi {
     // ---------------------------------------------------------------- 零元单（变更 iteration-5 #781）
 
     /**
+     * 该支付单名下是否还有因拒付暂停退款的交易（还有进行中的正式拒付）。售后收到 DisputeClosed 时据此判断能否解除自己的暂停：
+     * 同一笔扣款上有多张拒付时，关掉一张不代表可以退款（全局 review 2026-12-19 C-07 的相邻问题）。
+     */
+    boolean refundOnHold(String payNo);
+
+    /**
      * 应付为 0 的订单（如补偿券抵扣全部商品且免运费）不调渠道，内部记“无需支付”：验签 payableToken，令牌金额必须恰好为 0
      * （否则 PAY_CAPABILITY_UNSUPPORTED）；同一父单一张支付单，pay_no 锁内建 provider = internal、method = NONE 的尝试并按成功推进，
      * 支付单 PAID 并发一次 PaySucceeded（与卡支付同一下游）；金额为 0 不写 COLLECT 流水、不发 PayFlowRecorded。

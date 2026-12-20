@@ -124,6 +124,9 @@ class DisputeProcessor {
     }
 
     private Outcome apply(Data d, PayTransactionRow t) {
+        // 先锁交易行：同一笔交易上一张拒付结案与另一张开立并发时，结案方数“进行中的拒付”读不到对方未提交的行，
+        // 会在对方开立之后把 refund_hold 清零（全局 review 2026-12-19 C-07）。锁序：交易行 → 拒付行。
+        txns.lockByTxnNo(t.txnNo);
         PayOrderRow o = orders.findByPayNo(t.payNo);
         LocalDateTime now = s.nowUtc();
         Money amount = d.amount() != null ? d.amount() : PaymentMappings.money(t.amount, t.currency);

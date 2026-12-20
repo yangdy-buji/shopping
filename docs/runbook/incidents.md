@@ -103,6 +103,7 @@
 | 渠道 | 被挡下的调用 | 用户或系统看到什么 | 不受影响 |
 | --- | --- | --- | --- |
 | stripe / paypal | 建单、取支付方式、确认、退款、建钱包订单 | 买家：PAY_CHANNEL_UNAVAILABLE（“支付暂不可用”），尝试不进入处理中，可直接重试；退款：进退避重发（同一 attemptNo） | webhook 入站、查询类补偿任务、对账、拒付操作 |
+| octopus（AI 模型，shop-channel-breaker-ai，P2；参数 `shop.channel.breaker.octopus.*`） | 同步补全、批量提交 / 查询 / 取结果 | AI 网关记 FAILED 并返回 AGT_AI_UNAVAILABLE：聊天转人工，离线任务进重试 | 不调模型的功能 |
 | stripe-tax | 计算、提交、冲回（运行时按契约方法声明，平台 SPI 计划 M4） | 计价走备用税率（estimated，平台承担差额，之后补算）；提交与冲回事件保持未完成，自动补投 | 读交易行 |
 | easypost | 询价、买面单（运行时按契约方法声明，平台 SPI 计划 M3） | 打单记 PROVIDER_ERROR，进重试与“打单失败”待办；结算运费不受影响（运费模板） | webhook 入站、查已购、轨迹、作废、交接 |
 | easypost-address | 地址校验（同上，熔断分组 address） | 跳过校验并提示买家核对，打单时承运商再校验 | — |
