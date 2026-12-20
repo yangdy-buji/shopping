@@ -26,6 +26,10 @@ import { t } from "../../i18n";
 import { FORCE_REVIEW_TAB } from "./aftersaleShared";
 import { AftersaleDrawer } from "./AftersaleDrawer";
 import { CreateModal } from "./AftersaleCreateModal";
+import { pageOf, pageParam, useUrlState } from "../../ui/useUrlState";
+
+/** 地址栏参数：队列页签（缺省政策外待审核）、关键字、页码、打开的售后单详情。 */
+const URL_DEFAULTS = { queue: "POLICY_REVIEW", keyword: undefined, page: undefined, detail: undefined };
 
 /**
  * 售后处理（异常队列，管理后台 #11）：政策内的退货与退款由系统自动批准，本页只处理例外——政策外与未收到货待审核、到仓验收（成色分级、
@@ -33,10 +37,13 @@ import { CreateModal } from "./AftersaleCreateModal";
  * 卖家主动退款（缺货）。可执行动作原样来自后端 AftersaleActionPolicy。
  */
 export function AftersalePage() {
-  const [queue, setQueue] = useState("POLICY_REVIEW");
-  const [keyword, setKeyword] = useState<string>();
-  const [page, setPage] = useState(1);
-  const [open, setOpen] = useState<string>();
+  // 队列、关键字、页码、打开的详情都在地址栏（刷新、发链接不丢；外部 review 2026-12-19）
+  const [q, setQ] = useUrlState(URL_DEFAULTS);
+  const queue = q.queue ?? "POLICY_REVIEW";
+  const keyword = q.keyword;
+  const page = pageOf(q.page);
+  const open = q.detail;
+  const setOpen = (aftersaleNo?: string) => setQ({ detail: aftersaleNo });
   const [create, setCreate] = useState<"onBehalf" | "sellerRefund">();
   const session = useStaffSession();
   const perms = new Set(session.data?.permissions ?? []);
@@ -60,10 +67,7 @@ export function AftersalePage() {
     >
       <Tabs
         activeKey={queue}
-        onChange={(k) => {
-          setPage(1);
-          setQueue(k);
-        }}
+        onChange={(k) => setQ({ queue: k, page: undefined })}
         items={tabs.map(([key, label]) => ({ key, label }))}
       />
       {reviewing ? <ForceRefundReviews /> : null}
@@ -72,11 +76,9 @@ export function AftersalePage() {
         aria-label={t("售后单号或订单号")}
         placeholder={t("售后单号 / 订单号")}
         allowClear
+        defaultValue={keyword}
         style={{ maxWidth: 320, marginBottom: 12 }}
-        onSearch={(v) => {
-          setPage(1);
-          setKeyword(v || undefined);
-        }}
+        onSearch={(v) => setQ({ keyword: v.trim() || undefined, page: undefined })}
       />
       <Table<AfsSummary>
         style={reviewing ? { display: "none" } : undefined}
@@ -86,7 +88,7 @@ export function AftersalePage() {
         size="middle"
         sticky={{ offsetHeader: 56 }}
         scroll={{ y: "calc(100vh - 344px)" }}
-        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage, showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
+        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: (p) => setQ({ page: pageParam(p) }), showSizeChanger: false, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
           // 单号固定宽度不换行：链接按钮会溢出压到订单号列（后台验收 2026-12-18）
           {
@@ -124,12 +126,7 @@ export function AftersalePage() {
           mode={create}
           onClose={() => setCreate(undefined)}
           // 新建的单常不在当前队列里（如自动同意后不在“政策外待审核”）：切到“全部”并打开详情（后台验收 2026-12-18）
-          onCreated={(no) => {
-            setPage(1);
-            setKeyword(undefined);
-            setQueue("ALL");
-            setOpen(no);
-          }}
+          onCreated={(no) => setQ({ page: undefined, keyword: undefined, queue: "ALL", detail: no })}
         />
       )}
     </Card>
