@@ -6,6 +6,7 @@ import { useState } from "react";
 import { adminApi, type AdjustmentRecord } from "../../api";
 import { ADJUSTMENT_TYPES, typeLabel } from "./adjustmentTypes";
 import { t as tr } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 const STATUS: Record<string, { label: string; color?: string }> = {
   DRAFT: { label: tr("待确认"), color: "blue" },
@@ -98,7 +99,7 @@ export function AdjustmentTab() {
               )),
           },
           { title: tr("备注"), dataIndex: "remark", width: 160, ellipsis: true },
-          { title: tr("创建时间"), dataIndex: "createdAt", width: 170, render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "") },
+          { title: tr("创建时间"), dataIndex: "createdAt", width: 170, render: (v: string) => (v ? formatSiteTime(v) : "") },
           {
             title: tr("操作"),
             width: 120,

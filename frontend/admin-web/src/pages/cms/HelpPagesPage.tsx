@@ -5,6 +5,7 @@ import { Button } from "../../ui/async";
 import { useState } from "react";
 import { t } from "../../i18n";
 import { useCloseGuard } from "../../ui/useCloseGuard";
+import { formatSiteTime } from "../../siteTime";
 
 type S = AdminComponents["schemas"];
 type CmsPageItem = S["CmsPageItem"];
@@ -32,7 +33,7 @@ const STATUS: Record<string, { label: string; color: string }> = {
   PUBLISHED: { label: t("已发布"), color: "green" },
   ARCHIVED: { label: t("已下线"), color: "red" },
 };
-const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string | null) => (v ? formatSiteTime(v) : "—");
 
 function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }) {
   const { message } = App.useApp();

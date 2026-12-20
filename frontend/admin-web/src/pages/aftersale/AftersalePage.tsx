@@ -27,6 +27,7 @@ import { FORCE_REVIEW_TAB } from "./aftersaleShared";
 import { AftersaleDrawer } from "./AftersaleDrawer";
 import { CreateModal } from "./AftersaleCreateModal";
 import { pageOf, pageParam, useUrlState } from "../../ui/useUrlState";
+import { formatSiteTime } from "../../siteTime";
 
 /** 地址栏参数：队列页签（缺省政策外待审核）、关键字、页码、打开的售后单详情。 */
 const URL_DEFAULTS = { queue: "POLICY_REVIEW", keyword: undefined, page: undefined, detail: undefined };
@@ -117,7 +118,7 @@ export function AftersalePage() {
           { title: t("原因"), dataIndex: "reasonCode", render: (v?: string) => label(AFS_REASON, v) },
           { title: t("商品"), dataIndex: "firstItemTitle" },
           { title: t("申请金额"), dataIndex: "applyAmount", render: fmt },
-          { title: t("节点截止"), dataIndex: "nodeDeadlineAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
+          { title: t("节点截止"), dataIndex: "nodeDeadlineAt", render: (v: string) => (v ? formatSiteTime(v) : "—") },
         ]}
       />
       {open && <AftersaleDrawer aftersaleNo={open} onClose={() => setOpen(undefined)} />}

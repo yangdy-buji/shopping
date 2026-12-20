@@ -18,10 +18,11 @@ import {
 } from "./disputeApi";
 import { t } from "../../i18n";
 import { CARD_CHECK_FACT_KEYS, CardChecksTags, checksFromFacts } from "./CardChecksTags";
+import { formatSiteTime } from "../../siteTime";
 
 type Money = { amount?: string; currency?: string } | undefined;
 const money = (m: Money) => moneyText(m);
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string) => (v ? formatSiteTime(v) : "—");
 const errorText = errorMessage;
 
 /** 支付侧举证事实（后端 paymentFacts 的键）的中文名；未登记的原样显示。 */

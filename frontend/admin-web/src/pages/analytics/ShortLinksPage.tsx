@@ -6,8 +6,9 @@ import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
 import { analyticsApi, type CreateShortLink, type ShortLink } from "./analyticsApi";
+import { formatSiteTime } from "../../siteTime";
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+const time = (v?: string) => (v ? formatSiteTime(v) : "-");
 
 /** 新建短链：目标只能是本站买家站页面（否则后端 ANA_TARGET_NOT_ALLOWED）；UTM 四项拼到跳转地址。 */
 function CreateModal({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {

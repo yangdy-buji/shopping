@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useStaffSession } from "../../session";
 import { t } from "../../i18n";
 import { RuleSetEditor } from "./RuleSetEditor";
+import { formatSiteTime } from "../../siteTime";
 
 type S = AdminComponents["schemas"];
 type RuleSet = S["RuleSetItem"];
@@ -80,7 +81,7 @@ export function RulesPage() {
             { title: t("必备警示"), width: 90, align: "right", render: (_, r) => r.content?.categoryWarnings?.length ?? 0 },
             { title: t("配送默认值"), width: 100, align: "right", render: (_, r) => r.content?.shipDefaults?.length ?? 0 },
             { title: t("备注"), dataIndex: "note", ellipsis: true, render: (v?: string) => v || "—" },
-            { title: t("发布时间"), dataIndex: "publishedAt", width: 170, render: (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
+            { title: t("发布时间"), dataIndex: "publishedAt", width: 170, render: (v?: string) => (v ? formatSiteTime(v) : "—") },
             {
               title: t("操作"),
               width: 180,

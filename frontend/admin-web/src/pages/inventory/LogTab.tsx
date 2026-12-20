@@ -4,6 +4,7 @@ import { label } from "../../dict";
 import { useState } from "react";
 import { adminApi, type StockLogItem } from "../../api";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 /** 流水类型（与后端 StockBizType 一致）的中文名；未登记的原样显示。 */
 const BIZ_TYPE: Record<string, string> = {
@@ -53,7 +54,7 @@ export function LogTab() {
         dataSource={logs.data?.items}
         pagination={{ current: page, pageSize: 50, total: logs.data?.total, onChange: setPage, showTotal: (n) => t("共 {{n}} 条", { n }) }}
         columns={[
-          { title: t("时间"), dataIndex: "createdAt", width: 170, render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "") },
+          { title: t("时间"), dataIndex: "createdAt", width: 170, render: (v: string) => (v ? formatSiteTime(v) : "") },
           { title: t("商品 ID"), dataIndex: "offerId", width: 190 },
           { title: t("类型"), dataIndex: "bizType", width: 130, render: (v?: string) => <Tag>{label(BIZ_TYPE, v)}</Tag> },
           { title: t("业务单号"), dataIndex: "bizNo", width: 180 },

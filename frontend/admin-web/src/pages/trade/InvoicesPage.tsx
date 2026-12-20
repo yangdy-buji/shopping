@@ -14,8 +14,9 @@ import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
 import { hasPermission } from "../../menu";
 import { pageOf, pageParam, useUrlState } from "../../ui/useUrlState";
+import { formatSiteTime } from "../../siteTime";
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string) => (v ? formatSiteTime(v) : "—");
 const money = (m?: { amount?: string | number; currency?: unknown }) =>
   m?.amount !== undefined
     ? `${String(m.amount)} ${typeof m.currency === "string" ? m.currency : ""}`.trim()

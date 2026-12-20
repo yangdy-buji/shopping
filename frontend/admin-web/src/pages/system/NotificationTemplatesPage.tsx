@@ -6,6 +6,7 @@ import { useState } from "react";
 import { notifyApi, type NotifyMappingItem, type NotifyPreview, type NotifyTemplateItem } from "./opsApi";
 import { t as tr } from "../../i18n";
 import { useCloseGuard } from "../../ui/useCloseGuard";
+import { formatSiteTime } from "../../siteTime";
 
 const CATEGORY: Record<string, string> = { TRANSACTIONAL: tr("交易"), MARKETING: tr("营销"), OPS: tr("运营") };
 const VERSION_STATUS: Record<string, { label: string; color: string }> = {
@@ -16,7 +17,7 @@ const VERSION_STATUS: Record<string, { label: string; color: string }> = {
 const CHANNELS = ["EMAIL", "INBOX", "SMS"];
 /** 消息渠道（后端 MessageChannel）。 */
 export const CHANNEL_LABEL: Record<string, string> = { EMAIL: tr("邮件"), INBOX: tr("站内信"), SMS: tr("短信") };
-const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string | null) => (v ? formatSiteTime(v) : "—");
 
 function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: () => void }) {
   const { message, modal } = App.useApp();

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { buyerAdminApi, type BuyerItem } from "../../api";
 import { t as tr } from "../../i18n";
 import { useStaffSession } from "../../session";
+import { formatSiteTime } from "../../siteTime";
 
 const STATUS: Record<string, { label: string; color: string }> = {
   NORMAL: { label: tr("正常"), color: "green" },
@@ -20,7 +21,7 @@ const ACTIONS: Record<string, string> = {
   "risk:refund-abuse:update": tr("退款滥用名单"),
 };
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+const time = (v?: string) => (v ? formatSiteTime(v) : "-");
 
 interface Filter {
   email?: string;

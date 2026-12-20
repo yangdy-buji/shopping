@@ -5,6 +5,7 @@ import { Button, Form } from "../../ui/async";
 import { useState } from "react";
 import { adminApi, type ApiKeyItem, type CreatedApiKey } from "../../api";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 const SCOPES = [
   { value: "listing:read", label: t("listing:read（读提交记录）") },
@@ -18,7 +19,7 @@ const STATUS: Record<string, { label: string; color: string }> = {
   EXPIRED: { label: t("已过期"), color: "orange" },
 };
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+const time = (v?: string) => (v ? formatSiteTime(v) : "-");
 
 /** 系统设置 / 发品协议 API Key：签发（明文只显示一次）、轮换（新旧并存 24 小时）与吊销。 */
 export function ApiKeysPage() {

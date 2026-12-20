@@ -6,6 +6,7 @@ import { adminApi, type SkillRelease } from "../../api";
 import { useStaffSession } from "../../session";
 import { t } from "../../i18n";
 import { useStaffNames } from "./useStaffNames";
+import { formatSiteTime } from "../../siteTime";
 
 const STATUS: Record<string, { label: string; color: string }> = {
   STAGED: { label: t("待复核"), color: "gold" },
@@ -16,7 +17,7 @@ const STATUS: Record<string, { label: string; color: string }> = {
 
 const CLIENT: Record<string, string> = { API: t("开放接口"), MCP: "MCP", AGENT_INTERNAL: t("站内助手"), WORKBENCH: t("工作台导入"), SELECTION: t("智能选品") };
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+const time = (v?: string) => (v ? formatSiteTime(v) : "-");
 
 /**
  * 系统设置 / 发品技能包：暂存当前代码版本（生成不可变快照）→ 另一名员工复核后发布 → 废弃旧版。

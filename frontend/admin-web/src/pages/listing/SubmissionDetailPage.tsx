@@ -8,6 +8,7 @@ import { adminApi, type ListingIssue } from "../../api";
 import { useStaffSession } from "../../session";
 import { CLIENT, IssueTable, MarkdownSource, StatusTag } from "./listing";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 const REVIEW_CODES = ["REVIEW_CONTENT_MISMATCH", "REVIEW_BRAND_AUTH_REQUIRED", "REVIEW_IP_RISK", "REVIEW_DUPLICATE_PRODUCT", "REVIEW_OTHER"];
 const SECTIONS = ["Title", "Key Features", "Description", "Specifications", "In the Box", "Sources"];
@@ -108,14 +109,14 @@ export function SubmissionDetailPage() {
         <Descriptions.Item label={t("来源")}>{CLIENT[s?.clientType ?? ""] ?? s?.clientType}{d?.clientId ? `（${d.clientId}）` : ""}</Descriptions.Item>
         <Descriptions.Item label={t("规范版本")}>{d?.specVersion} · {d?.categorySpecEtag}</Descriptions.Item>
         <Descriptions.Item label={t("审核时限")}>
-          {d?.reviewDeadlineAt ? new Date(d.reviewDeadlineAt).toLocaleString("zh-CN") : "-"}
+          {d?.reviewDeadlineAt ? formatSiteTime(d.reviewDeadlineAt) : "-"}
           {d?.submission?.status === "IN_REVIEW" && d.reviewDeadlineAt && new Date(d.reviewDeadlineAt) <= new Date() ? (
             <Tag color="red" style={{ marginLeft: 8 }}>{t("已超时")}</Tag>
           ) : null}
         </Descriptions.Item>
         <Descriptions.Item label={t("自动上架意愿")}>{s?.publishIntent ? t("是") : t("否")}</Descriptions.Item>
         <Descriptions.Item label={t("产品提交")}>{d?.productSubmissionId ?? "-"}</Descriptions.Item>
-        <Descriptions.Item label={t("提交时间")}>{s?.createdAt ? new Date(s.createdAt).toLocaleString("zh-CN") : ""}</Descriptions.Item>
+        <Descriptions.Item label={t("提交时间")}>{s?.createdAt ? formatSiteTime(s.createdAt) : ""}</Descriptions.Item>
       </Descriptions>
       <Row gutter={16}>
         <Col xs={24} xl={12}>

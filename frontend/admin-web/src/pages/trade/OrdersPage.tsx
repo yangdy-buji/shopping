@@ -12,6 +12,7 @@ import { DelayNoticesCard } from "./DelayNoticesCard";
 import { OrderOpsPanel } from "./OrderOpsPanel";
 import { t as tr } from "../../i18n";
 import { pageOf, pageParam, useUrlState } from "../../ui/useUrlState";
+import { formatSiteTime } from "../../siteTime";
 
 /** 订单行类型（pricing-core ItemType）的显示名；未知值原样显示（cn-trial 复测：抽屉里显示 GOODS）。 */
 const ITEM_TYPE: Record<string, string> = { GOODS: tr("商品"), GIFT: tr("赠品"), SERVICE: tr("服务") };
@@ -207,7 +208,7 @@ export function OrdersPage() {
           { title: tr("买家"), dataIndex: "buyerMasked" },
           { title: tr("件数"), dataIndex: "itemCount", width: 70, align: "right" },
           { title: tr("实付"), dataIndex: "payAmount", width: 110, align: "right", render: money },
-          { title: tr("下单时间"), dataIndex: "createdAt", width: 170, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? new Date(v).toLocaleString("zh-CN") : ""}</span> },
+          { title: tr("下单时间"), dataIndex: "createdAt", width: 170, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? formatSiteTime(v) : ""}</span> },
         ]}
       />
       {open && <OrderDrawer orderNo={open} onClose={() => setOpen(undefined)} />}
@@ -250,7 +251,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
             <Descriptions.Item label={tr("地址")}>{receiverAddressText(d.receiver, china)}</Descriptions.Item>
             <Descriptions.Item label={tr("支付方式")}>{paymentBriefText(d.paymentMethodBrief)}</Descriptions.Item>
             {d.status === "WAIT_PAY" && (
-              <Descriptions.Item label={tr("付款截止")}>{d.payDeadline ? new Date(d.payDeadline).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
+              <Descriptions.Item label={tr("付款截止")}>{d.payDeadline ? formatSiteTime(d.payDeadline) : "—"}</Descriptions.Item>
             )}
             {d.closeReason && <Descriptions.Item label={tr("关闭原因")}>{d.closeReason}</Descriptions.Item>}
           </Descriptions>
@@ -302,7 +303,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                       <Descriptions column={3} size="small" title={tr("时间线")}>
                         {(d.timeline ?? []).map((t) => (
                           <Descriptions.Item key={t.label} label={TIMELINE_LABEL[t.label ?? ""] ?? t.label}>
-                            {t.at ? new Date(t.at).toLocaleString("zh-CN") : ""}
+                            {t.at ? formatSiteTime(t.at) : ""}
                           </Descriptions.Item>
                         ))}
                       </Descriptions>
@@ -311,7 +312,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                     <Card size="small" title={tr("状态日志")}>
                       <Timeline
                         items={(logs.data ?? []).map((l) => ({
-                          children: `${l.at ? new Date(l.at).toLocaleString("zh-CN") : ""} ${l.event} ${l.from ?? ""} → ${l.to ?? ""}（${l.operatorType}）`,
+                          children: `${l.at ? formatSiteTime(l.at) : ""} ${l.event} ${l.from ?? ""} → ${l.to ?? ""}（${l.operatorType}）`,
                         }))}
                       />
                     </Card>
@@ -356,7 +357,7 @@ export function RemarksCard({ orderNo }: { orderNo: string }) {
         dataSource={Array.isArray(remarks.data) ? remarks.data : []}
         renderItem={(r) => (
           <List.Item>
-            {r.content}（{r.createdAt ? new Date(r.createdAt).toLocaleString("zh-CN") : ""} {" "}{tr("· 员工")}{" "}{r.operatorId}）
+            {r.content}（{r.createdAt ? formatSiteTime(r.createdAt) : ""} {" "}{tr("· 员工")}{" "}{r.operatorId}）
           </List.Item>
         )}
       />

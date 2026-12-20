@@ -12,6 +12,7 @@ import {
   type SourcingSimulation,
 } from "./warehouseApi";
 import { t as tr } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 /** 规则按 sortOrder 排序、顺序号连续。 */
 function normalize(c: SourcingRuleChain): SourcingRuleChain {
@@ -321,7 +322,7 @@ function LogsTab() {
           { title: tr("收货邮编"), dataIndex: "shipToZip" },
           { title: tr("拆仓"), dataIndex: "split", width: 90, render: (v: boolean) => (v ? <Tag color="orange">{tr("拆仓")}</Tag> : tr("否")) },
           { title: tr("动用安全库存"), dataIndex: "fallbackUsed", width: 120, render: (v: boolean) => (v ? <Tag color="orange">{tr("是")}</Tag> : tr("否")) },
-          { title: tr("时间"), dataIndex: "createdAt", width: 180, render: (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
+          { title: tr("时间"), dataIndex: "createdAt", width: 180, render: (v?: string) => (v ? formatSiteTime(v) : "—") },
         ]}
       />
     </>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { adminApi, type LedgerBalance, type LedgerJournal } from "../../api";
 import { RecognitionCard } from "./RecognitionCard";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 type Money = { amount?: string; currency?: string } | undefined;
 /** 凭证类型（后台文案）。 */
@@ -65,7 +66,7 @@ export function LedgerPage() {
                       { title: t("凭证号"), dataIndex: "journalNo" },
                       { title: t("类型"), dataIndex: "bizType", render: (v: string) => <Tag color={BIZ_TYPE[v]?.color}>{BIZ_TYPE[v]?.label ?? v}</Tag> },
                       { title: t("业务单号"), dataIndex: "bizNo" },
-                      { title: t("发生时间"), dataIndex: "occurredAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "") },
+                      { title: t("发生时间"), dataIndex: "occurredAt", render: (v: string) => (v ? formatSiteTime(v) : "") },
                     ]}
                     expandable={{
                       // 分录始终展开（一单通常只有几张凭证）

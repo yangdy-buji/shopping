@@ -4,8 +4,9 @@ import { Alert, App, Button, Empty, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { t as tr } from "../../i18n";
 import { eventDeadLetterApi, type EventDeadLetterItem } from "./opsApi";
+import { formatSiteTime } from "../../siteTime";
 
-const time = (v?: string | null) => (v ? <span style={{ whiteSpace: "nowrap" }}>{new Date(v).toLocaleString("zh-CN")}</span> : "—");
+const time = (v?: string | null) => (v ? <span style={{ whiteSpace: "nowrap" }}>{formatSiteTime(v)}</span> : "—");
 /** 监听器 id、事件类型是带包名的全名：显示最后一段，完整名放悬浮提示。 */
 const shortName = (v?: string) => {
   if (!v) return "—";
@@ -67,7 +68,7 @@ export function EventDeadLettersTab() {
             dataIndex: "requeuedAt",
             width: 110,
             render: (v?: string | null) =>
-              v ? <Tag color="blue" title={new Date(v).toLocaleString("zh-CN")}>{tr("已重投")}</Tag> : <Tag color="red">{tr("待处理")}</Tag>,
+              v ? <Tag color="blue" title={formatSiteTime(v)}>{tr("已重投")}</Tag> : <Tag color="red">{tr("待处理")}</Tag>,
           },
           {
             title: tr("操作"),

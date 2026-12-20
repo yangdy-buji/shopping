@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { invalidIds, RECALL_STATUS, REMEDY, recallApi, splitIds, type RecallItem } from "./recallApi";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 interface OpenForm {
   productIds?: string;
@@ -130,7 +131,7 @@ export function RecallsPage() {
             title: t("发起时间"),
             dataIndex: "createdAt",
             width: 170,
-            render: (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : ""),
+            render: (v?: string) => (v ? formatSiteTime(v) : ""),
           },
         ]}
       />

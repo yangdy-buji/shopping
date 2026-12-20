@@ -11,6 +11,7 @@ import {
   type VoucherRedemptionRow,
 } from "./virtualApi";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 /**
  * 核销台（专题“虚拟商品与租赁”“核销流程”；迭代 5 切片 5A）：选门店 → 扫码（扫码枪输入动态核销码）或备用码 + 手机后 4 位查券 →
@@ -164,7 +165,7 @@ export function VoucherDeskPage() {
             <Descriptions.Item label={t("订单")}>{found.orderNo}</Descriptions.Item>
             <Descriptions.Item label={t("买家")}>{found.buyerMasked}</Descriptions.Item>
             <Descriptions.Item label={t("有效期至")}>
-              {found.validTo ? new Date(found.validTo).toLocaleString("zh-CN") : ""}
+              {found.validTo ? formatSiteTime(found.validTo) : ""}
             </Descriptions.Item>
             <Descriptions.Item label={t("次数")}>
               {t("已用")}{" "}{found.usedUses} {" "}{t("/ 共")}{" "}{found.totalUses}{t("，剩余")}{" "}<b>{found.remainingUses}</b>
@@ -207,7 +208,7 @@ export function VoucherDeskPage() {
             {
               title: t("时间"),
               dataIndex: "redeemedAt",
-              render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : ""),
+              render: (v: string) => (v ? formatSiteTime(v) : ""),
             },
             {
               title: t("状态"),

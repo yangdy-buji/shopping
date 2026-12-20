@@ -1,6 +1,10 @@
 import "./i18n";
 import { configure } from "@testing-library/react";
-import { vi } from "vitest";
+import { afterEach, vi } from "vitest";
+import { setCurrentBusinessZone } from "./siteTime";
+
+// 站点业务日时区是模块级的当前值（会话取到后写入）：每条用例后恢复缺省，避免中国站用例影响后面的用例
+afterEach(() => setCurrentBusinessZone());
 
 // findBy / waitFor 缺省只等 1s：CI 机器负载高时 antd 弹窗、表格渲染可能更久，放宽到 3s（只影响失败前的等待时长）
 configure({ asyncUtilTimeout: 3000 });

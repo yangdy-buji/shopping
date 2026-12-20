@@ -8,6 +8,7 @@ import { useState } from "react";
 import { adminApi, type FloorItem, type FloorType, type SaveFloorRequest } from "../../api";
 import { t as tr } from "../../i18n";
 import { useCloseGuard } from "../../ui/useCloseGuard";
+import { formatSiteTime } from "../../siteTime";
 
 /**
  * 前台导购 / 首页配置（管理后台 #3）：楼层新建与编辑（草稿）、发布、下线、上下移动、定时上下线（开始 / 结束时间）与按时刻预览。
@@ -101,7 +102,7 @@ export function toRequest(v: FloorFormValues, version?: number): SaveFloorReques
 
 function schedule(f: FloorItem) {
   if (!f.startAt && !f.endAt) return tr("长期");
-  const fmt = (s?: string) => (s ? new Date(s).toLocaleString("zh-CN") : "—");
+  const fmt = (s?: string) => (s ? formatSiteTime(s) : "—");
   return tr("{{fmt}} 至 {{fmt2}}", { fmt: fmt(f.startAt), fmt2: fmt(f.endAt) });
 }
 

@@ -7,8 +7,9 @@ import { t as tr } from "../../i18n";
 import { hasPermission } from "../../menu";
 import { useStaffSession } from "../../session";
 import { agentApi, type BatchApproveItem, type InboxItem } from "./agentApi";
+import { formatSiteTime } from "../../siteTime";
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+const time = (v?: string) => (v ? formatSiteTime(v) : "-");
 
 /** 降级与提示标记。 */
 const FLAG_TAG: Record<string, { color: string; label: string }> = {

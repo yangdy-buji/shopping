@@ -4,6 +4,7 @@ import { App, Button, Input, Modal, Segmented, Space, Table, Tag, Typography } f
 import { useState } from "react";
 import { AFS_REASON, AFS_TYPE, FORCE_REVIEW_STATUS, aftersaleAdminApi, fmt, label, type AfsForceRefundReview } from "./aftersaleApi";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 /**
  * 强制退款双人复核（迭代 4 #123；管理后台 #11“支持买家时强制退款，超过 $500 双人复核”、#16“复核人不得为发起人”）：
@@ -77,7 +78,7 @@ export function ForceRefundReviews() {
           {
             title: t("发起时间"),
             dataIndex: "requestedAt",
-            render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—"),
+            render: (v: string) => (v ? formatSiteTime(v) : "—"),
           },
           {
             title: t("状态"),

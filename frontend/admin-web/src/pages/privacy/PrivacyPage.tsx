@@ -26,8 +26,9 @@ import {
   type PrivacyTask,
 } from "./privacyApi";
 import { t as tr } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+const time = (v?: string) => (v ? formatSiteTime(v) : "-");
 const open = (s?: string) => s === "RECEIVED" || s === "IN_PROGRESS";
 
 function useFail() {

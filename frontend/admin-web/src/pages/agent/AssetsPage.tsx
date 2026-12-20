@@ -6,8 +6,9 @@ import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
 import { type Asset, type ContentCheck, LICENSE_SCOPES, type LicenseScope, agentApi } from "./agentApi";
+import { formatSiteTime } from "../../siteTime";
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+const time = (v?: string) => (v ? formatSiteTime(v) : "-");
 
 /** 来源筛选：值是后端的来源前缀（以“:”结尾按前缀匹配，否则精确匹配，见 AssetApi 的 SOURCE_*）。 */
 const SOURCE_OPTIONS = [

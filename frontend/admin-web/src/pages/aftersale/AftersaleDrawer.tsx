@@ -44,6 +44,7 @@ import {
 } from "./aftersaleApi";
 import { t } from "../../i18n";
 import { INSPECT_LABELS } from "./aftersaleShared";
+import { formatSiteTime } from "../../siteTime";
 
 /** 售后单详情抽屉与审核、协商、验货面板（从 AftersalePage 拆出）。 */
 export function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClose: () => void }) {
@@ -144,7 +145,7 @@ export function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string;
             <Descriptions column={2} size="small" title={t("退货物流与验收")}>
               <Descriptions.Item label={t("方式")}>{label(RETURN_METHOD, d.returnShipment.method)}</Descriptions.Item>
               <Descriptions.Item label={t("运单")}>{`${d.returnShipment.carrierCode ?? ""} ${d.returnShipment.trackingNo ?? ""}`}</Descriptions.Item>
-              <Descriptions.Item label={t("签收")}>{d.returnShipment.signedAt ? new Date(d.returnShipment.signedAt).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
+              <Descriptions.Item label={t("签收")}>{d.returnShipment.signedAt ? formatSiteTime(d.returnShipment.signedAt) : "—"}</Descriptions.Item>
               <Descriptions.Item label={t("验收")}>{label(INSPECT_LABELS, d.returnShipment.inspectResult)}</Descriptions.Item>
               {/* 面单失败（RETRYING / FAILED）与退货包裹轨迹异常（EXCEPTION / RETURN_TO_SENDER），变更 iteration-5 #711、#713 */}
               {d.returnShipment.labelIssue && <Descriptions.Item label={t("面单问题")}>{label(LABEL_ISSUE, d.returnShipment.labelIssue)}</Descriptions.Item>}
@@ -172,7 +173,7 @@ export function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string;
               items={(d.timeline ?? []).map((l) => ({
                 children: (
                   <>
-                    {`${l.at ? new Date(l.at).toLocaleString("zh-CN") : ""} ${label(AFS_ACTOR, l.actorType)} ${label(AFS_ACTION, l.action)}${l.content ? ` · ${timelineContent(l.content)}` : ""}${
+                    {`${l.at ? formatSiteTime(l.at) : ""} ${label(AFS_ACTOR, l.actorType)} ${label(AFS_ACTION, l.action)}${l.content ? ` · ${timelineContent(l.content)}` : ""}${
                       l.proposedAmount ? ` · ${fmt(l.proposedAmount)}` : ""
                     }`}
                     <EvidenceLinks urls={l.evidenceUrls} />

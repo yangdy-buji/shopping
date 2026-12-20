@@ -5,8 +5,9 @@ import { useMemo, useState } from "react";
 import { useStaffSession } from "../../session";
 import { t as tr } from "../../i18n";
 import { extensionsApi, type SpiConfigEntry, type SpiIdentityItem, type SpiPackageItem } from "./extensionsApi";
+import { formatSiteTime } from "../../siteTime";
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+const time = (v?: string) => (v ? formatSiteTime(v) : "-");
 
 const STATE_TAG: Record<string, { color: string; label: string }> = {
   ACTIVE: { color: "green", label: tr("启用") },

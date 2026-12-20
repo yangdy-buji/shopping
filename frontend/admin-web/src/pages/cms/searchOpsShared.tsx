@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { App, Tag } from "antd";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 /** 搜索运营页共用的字典、格式化与保存钩子（从 SearchOpsPage 拆出）。 */
 /**
@@ -33,7 +34,7 @@ export function nextStatus(status?: string) {
 }
 
 export function fmt(iso?: string | null) {
-  return iso ? new Date(iso).toLocaleString() : "—";
+  return iso ? formatSiteTime(iso) : "—";
 }
 
 /** 本地日期 yyyy-MM-dd（报表按业务日查询，输入框用原生 date）。 */

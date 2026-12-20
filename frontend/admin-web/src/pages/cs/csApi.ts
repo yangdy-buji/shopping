@@ -2,6 +2,7 @@ import { moneyText } from "../../site";
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
 import { qs } from "../../api";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 type S = AdminComponents["schemas"];
 export type CaseItem = S["CsCaseItem"];
@@ -229,7 +230,7 @@ export const MANUAL_RESOLUTION_CODES = Object.fromEntries(
 export const money = (m?: Money) => moneyText(m);
 
 export function time(v?: string) {
-  return v ? new Date(v).toLocaleString("zh-CN") : "—";
+  return v ? formatSiteTime(v) : "—";
 }
 
 /** 兼容既有调用：同 api-client 的 errorMessage。 */

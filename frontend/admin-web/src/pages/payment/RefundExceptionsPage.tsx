@@ -24,8 +24,9 @@ import {
   type RefundExceptionRow,
 } from "./refundExceptionApi";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string) => (v ? formatSiteTime(v) : "—");
 
 /**
  * 支付与退款 · 退款异常（payment:refund:exception；review 跟进 B）：系统不会自动处理的三类退款问题——成功后又失败、自动重发超限、渠道已全额退款。

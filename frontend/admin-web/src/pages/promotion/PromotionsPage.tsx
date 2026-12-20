@@ -22,6 +22,7 @@ import {
   type Stats,
 } from "./promotionApi";
 import { t as tr } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 type TierRow = { threshold?: string; discount?: string };
 type FormValues = {
@@ -163,7 +164,7 @@ function PromotionsTab({ creating, onCreated }: CreateProps) {
           { title: tr("规则"), render: (_, p) => describePromotion(p) },
           {
             title: tr("时间"),
-            render: (_, p) => `${p.startAt ? new Date(p.startAt).toLocaleString("zh-CN") : ""} — ${p.endAt ? new Date(p.endAt).toLocaleString("zh-CN") : tr("长期")}`,
+            render: (_, p) => `${p.startAt ? formatSiteTime(p.startAt) : ""} — ${p.endAt ? formatSiteTime(p.endAt) : tr("长期")}`,
           },
           { title: tr("预算"), render: (_, p) => (p.budget ? `${money(p.budgetUsed)} / ${money(p.budget)}` : tr("不限")) },
           {
