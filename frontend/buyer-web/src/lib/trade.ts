@@ -37,6 +37,14 @@ export interface MoneyData {
 const BUYER = "/api/buyer/v1";
 
 /** 交易接口（浏览器直接调用同域 /api/buyer，带会话 Cookie 与 XSRF 头；游客购物车令牌在 HttpOnly Cookie 中）。 */
+/**
+ * 支付结果页地址。actionFailed：银行验证（3DS）这一步报错或被取消时带固定标记 action=failed（review 2026-12-19 U-02），
+ * 结果页据此立即提示并给出重新支付入口；Stripe 的原始错误文案不进地址栏。
+ */
+export function paymentResultHref(parent: string, actionFailed = false): string {
+  return `/checkout/result?parent=${encodeURIComponent(parent)}${actionFailed ? "&action=failed" : ""}`;
+}
+
 export const tradeApi = {
   cart: () => request<PageView>(`${BUYER}/cart`),
   cartCount: () => request<{ count: number }>(`${BUYER}/cart/count`),

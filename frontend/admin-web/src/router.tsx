@@ -1,111 +1,144 @@
-import { createBrowserRouter, type RouteObject } from "react-router";
+import { Spin } from "antd";
+import { lazy, Suspense, type ComponentType } from "react";
+import { createBrowserRouter, Outlet, type RouteObject } from "react-router";
 import { AdminLayout } from "./layout/AdminLayout";
-import { DashboardPage } from "./pages/DashboardPage";
 import { ForbiddenPage, NotFoundPage, RouteErrorPage } from "./pages/ResultPages";
-import { ChangePasswordPage } from "./pages/ChangePasswordPage";
 import { LoginPage } from "./pages/LoginPage";
-import { InventoryPage } from "./pages/inventory/InventoryPage";
-import { PricesPage } from "./pages/price/PricesPage";
-import { CategoriesPage } from "./pages/product/CategoriesPage";
-import { OffersPage } from "./pages/product/OffersPage";
-import { RecallDetailPage } from "./pages/product/RecallDetailPage";
-import { RecallsPage } from "./pages/product/RecallsPage";
-import { ReviewPage } from "./pages/product/ReviewPage";
-import { HomeConfigPage } from "./pages/cms/HomeConfigPage";
-import { SearchOpsPage } from "./pages/cms/SearchOpsPage";
-import { AccountsPage } from "./pages/system/AccountsPage";
-import { AuditPage } from "./pages/system/AuditPage";
-import { RolesPage } from "./pages/system/RolesPage";
-import { ApiKeysPage } from "./pages/system/ApiKeysPage";
-import { SkillReleasesPage } from "./pages/system/SkillReleasesPage";
-import { ConfigPage } from "./pages/system/ConfigPage";
-import { BuyersPage } from "./pages/risk/BuyersPage";
-import { RiskPage } from "./pages/risk/RiskPage";
-import { OrdersPage } from "./pages/trade/OrdersPage";
-import { InvoicesPage } from "./pages/trade/InvoicesPage";
-import { ShippingUploadsPage } from "./pages/payment/ShippingUploadsPage";
-import { AftersalePage } from "./pages/aftersale/AftersalePage";
-import { SubmissionDetailPage } from "./pages/listing/SubmissionDetailPage";
-import { SubmissionsPage } from "./pages/listing/SubmissionsPage";
-import { SourcingRulesPage } from "./pages/warehouse/SourcingRulesPage";
-import { WarehousesPage } from "./pages/warehouse/WarehousesPage";
-import { FreightTemplatesPage } from "./pages/fulfillment/FreightTemplatesPage";
-import { CredentialPoolPage } from "./pages/fulfillment/CredentialPoolPage";
-import { ServiceProvidersPage, TechnicianPage, WorkOrdersPage } from "./pages/fulfillment/ServicePages";
-import { ServiceCatalogPage } from "./pages/fulfillment/ServiceCatalogPage";
-import { StoresPage } from "./pages/fulfillment/StoresPage";
-import { VoucherDeskPage } from "./pages/fulfillment/VoucherDeskPage";
-import { ShippingCenterPage } from "./pages/fulfillment/ShippingCenterPage";
-import { LedgerPage } from "./pages/settlement/LedgerPage";
-import { FinanceReportsPage } from "./pages/settlement/FinanceReportsPage";
-import { ReconciliationPage } from "./pages/settlement/ReconciliationPage";
-import { DisputesPage } from "./pages/payment/DisputesPage";
-import { PaymentOpsPage } from "./pages/payment/PaymentOpsPage";
-import { ReconcilePage } from "./pages/payment/ReconcilePage";
-import { RefundExceptionsPage } from "./pages/payment/RefundExceptionsPage";
-import { PromotionsPage } from "./pages/promotion/PromotionsPage";
-import { CaseDetailPage } from "./pages/cs/CaseDetailPage";
-import { CasesPage, ComplaintsPage } from "./pages/cs/CasesPage";
-import { CompensationsPage } from "./pages/cs/CompensationsPage";
-import { CustomerReviewsPage } from "./pages/review/CustomerReviewsPage";
-import { ShippingSettingsPage } from "./pages/fulfillment/ShippingSettingsPage";
-import { PrivacyPage, PrivacyRequestPage } from "./pages/privacy/PrivacyPage";
+import { t } from "./i18n";
 
-import { HelpPagesPage } from "./pages/cms/HelpPagesPage";
-import { ConsentConfigPage } from "./pages/system/ConsentConfigPage";
-import { SendLogPage } from "./pages/system/SendLogPage";
-import { InspectionPage } from "./pages/listing/InspectionPage";
-import { RulesPage } from "./pages/listing/RulesPage";
-import { TagsPage } from "./pages/product/TagsPage";
-import { CsSettingsPage } from "./pages/cs/CsSettingsPage";
-import { TaxConfigPage } from "./pages/settlement/TaxConfigPage";
-import { FlowsPage } from "./pages/system/FlowsPage";
-import { ExtensionsPage } from "./pages/platform/ExtensionsPage";
-import { ShortLinksPage } from "./pages/analytics/ShortLinksPage";
-import { AssetsPage } from "./pages/agent/AssetsPage";
-import { AccountsPage as GrowthAccountsPage } from "./pages/growth/AccountsPage";
-import { CampaignsPage as GrowthCampaignsPage } from "./pages/growth/CampaignsPage";
-import { PostEditorPage } from "./pages/growth/PostEditorPage";
-import { PostsPage } from "./pages/growth/PostsPage";
-import { BioPage as GrowthBioPage } from "./pages/growth/BioPage";
-import { PostPerformancePage } from "./pages/growth/PostPerformancePage";
-import { TrafficPage } from "./pages/analytics/TrafficPage";
-import { ManualOrdersPage } from "./pages/supply/ManualOrdersPage";
-import { BindingsPage } from "./pages/supply/BindingsPage";
-import { CarrierMappingsPage } from "./pages/supply/CarrierMappingsPage";
-import { ExceptionsPage } from "./pages/supply/ExceptionsPage";
-import { HealthPage } from "./pages/supply/HealthPage";
-import { ClaimsPage } from "./pages/supply/ClaimsPage";
-import { WalletReconPage } from "./pages/supply/WalletReconPage";
-import { PurchaseOrderBoardPage } from "./pages/supply/PurchaseOrderBoardPage";
-import { SourceCatalogPage } from "./pages/supply/SourceCatalogPage";
-import { SuppliersPage } from "./pages/supply/SuppliersPage";
-import { AiStatsPage } from "./pages/selection/AiStatsPage";
-import { CandidateDetailPage } from "./pages/selection/CandidateDetailPage";
-import { ReviewsPage } from "./pages/selection/ReviewsPage";
-import { TodayPage } from "./pages/selection/TodayPage";
-import { TrendSourcesPage } from "./pages/selection/TrendSourcesPage";
-import { InboxPage } from "./pages/agent/InboxPage";
-import { PoliciesPage } from "./pages/agent/PoliciesPage";
-import { AiUsagePage } from "./pages/agent/AiUsagePage";
-import { JobsPage } from "./pages/system/JobsPage";
-import { AssignRulesPage as B2bAssignRulesPage } from "./pages/b2b/AssignRulesPage";
-import { B2bCategoriesPage } from "./pages/b2b/CategoriesPage";
-import { CompaniesPage as B2bCompaniesPage } from "./pages/b2b/CompaniesPage";
-import { CompanyDetailPage as B2bCompanyDetailPage } from "./pages/b2b/CompanyDetail";
-import { KbPage as B2bKbPage } from "./pages/b2b/KbPage";
-import { ListingsPage as B2bListingsPage } from "./pages/b2b/ListingsPage";
-import { OpportunitiesPage as B2bOpportunitiesPage } from "./pages/b2b/OpportunitiesPage";
-import { OpportunityDetailPage as B2bOpportunityDetailPage } from "./pages/b2b/OpportunityDetail";
-import { PublishPage as B2bPublishPage } from "./pages/b2b/PublishPage";
-import { RedirectsPage as B2bRedirectsPage } from "./pages/b2b/RedirectsPage";
-import { B2bReportsPage } from "./pages/b2b/ReportsPage";
-import { ChatDeskPage } from "./pages/chat/ChatDeskPage";
-import { ChatSettingsPage } from "./pages/chat/ChatSettingsPage";
-import { NotificationTemplatesPage } from "./pages/system/NotificationTemplatesPage";
+/**
+ * 页面按路由懒加载（review 2026-12-19 P-01）：每个页面文件单独成 chunk，进入时才下载；登录页、布局与 403 / 404 / 出错页
+ * 仍在主包里。页面都是具名导出，这里按导出名取出来交给 React.lazy；同一文件导出的多个页面共用一个 chunk。
+ */
+function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  return lazy(() => load().then((m) => ({ default: m[name] })));
+}
+
+const DashboardPage = page(() => import("./pages/DashboardPage"), "DashboardPage");
+const ChangePasswordPage = page(() => import("./pages/ChangePasswordPage"), "ChangePasswordPage");
+const InventoryPage = page(() => import("./pages/inventory/InventoryPage"), "InventoryPage");
+const PricesPage = page(() => import("./pages/price/PricesPage"), "PricesPage");
+const CategoriesPage = page(() => import("./pages/product/CategoriesPage"), "CategoriesPage");
+const OffersPage = page(() => import("./pages/product/OffersPage"), "OffersPage");
+const RecallDetailPage = page(() => import("./pages/product/RecallDetailPage"), "RecallDetailPage");
+const RecallsPage = page(() => import("./pages/product/RecallsPage"), "RecallsPage");
+const ReviewPage = page(() => import("./pages/product/ReviewPage"), "ReviewPage");
+const HomeConfigPage = page(() => import("./pages/cms/HomeConfigPage"), "HomeConfigPage");
+const SearchOpsPage = page(() => import("./pages/cms/SearchOpsPage"), "SearchOpsPage");
+const AccountsPage = page(() => import("./pages/system/AccountsPage"), "AccountsPage");
+const AuditPage = page(() => import("./pages/system/AuditPage"), "AuditPage");
+const RolesPage = page(() => import("./pages/system/RolesPage"), "RolesPage");
+const ApiKeysPage = page(() => import("./pages/system/ApiKeysPage"), "ApiKeysPage");
+const SkillReleasesPage = page(() => import("./pages/system/SkillReleasesPage"), "SkillReleasesPage");
+const ConfigPage = page(() => import("./pages/system/ConfigPage"), "ConfigPage");
+const BuyersPage = page(() => import("./pages/risk/BuyersPage"), "BuyersPage");
+const RiskPage = page(() => import("./pages/risk/RiskPage"), "RiskPage");
+const OrdersPage = page(() => import("./pages/trade/OrdersPage"), "OrdersPage");
+const InvoicesPage = page(() => import("./pages/trade/InvoicesPage"), "InvoicesPage");
+const ShippingUploadsPage = page(() => import("./pages/payment/ShippingUploadsPage"), "ShippingUploadsPage");
+const AftersalePage = page(() => import("./pages/aftersale/AftersalePage"), "AftersalePage");
+const SubmissionDetailPage = page(() => import("./pages/listing/SubmissionDetailPage"), "SubmissionDetailPage");
+const SubmissionsPage = page(() => import("./pages/listing/SubmissionsPage"), "SubmissionsPage");
+const SourcingRulesPage = page(() => import("./pages/warehouse/SourcingRulesPage"), "SourcingRulesPage");
+const WarehousesPage = page(() => import("./pages/warehouse/WarehousesPage"), "WarehousesPage");
+const FreightTemplatesPage = page(() => import("./pages/fulfillment/FreightTemplatesPage"), "FreightTemplatesPage");
+const CredentialPoolPage = page(() => import("./pages/fulfillment/CredentialPoolPage"), "CredentialPoolPage");
+const ServiceProvidersPage = page(() => import("./pages/fulfillment/ServicePages"), "ServiceProvidersPage");
+const TechnicianPage = page(() => import("./pages/fulfillment/ServicePages"), "TechnicianPage");
+const WorkOrdersPage = page(() => import("./pages/fulfillment/ServicePages"), "WorkOrdersPage");
+const ServiceCatalogPage = page(() => import("./pages/fulfillment/ServiceCatalogPage"), "ServiceCatalogPage");
+const StoresPage = page(() => import("./pages/fulfillment/StoresPage"), "StoresPage");
+const VoucherDeskPage = page(() => import("./pages/fulfillment/VoucherDeskPage"), "VoucherDeskPage");
+const ShippingCenterPage = page(() => import("./pages/fulfillment/ShippingCenterPage"), "ShippingCenterPage");
+const LedgerPage = page(() => import("./pages/settlement/LedgerPage"), "LedgerPage");
+const FinanceReportsPage = page(() => import("./pages/settlement/FinanceReportsPage"), "FinanceReportsPage");
+const ReconciliationPage = page(() => import("./pages/settlement/ReconciliationPage"), "ReconciliationPage");
+const DisputesPage = page(() => import("./pages/payment/DisputesPage"), "DisputesPage");
+const PaymentOpsPage = page(() => import("./pages/payment/PaymentOpsPage"), "PaymentOpsPage");
+const ReconcilePage = page(() => import("./pages/payment/ReconcilePage"), "ReconcilePage");
+const RefundExceptionsPage = page(() => import("./pages/payment/RefundExceptionsPage"), "RefundExceptionsPage");
+const PromotionsPage = page(() => import("./pages/promotion/PromotionsPage"), "PromotionsPage");
+const CaseDetailPage = page(() => import("./pages/cs/CaseDetailPage"), "CaseDetailPage");
+const CasesPage = page(() => import("./pages/cs/CasesPage"), "CasesPage");
+const ComplaintsPage = page(() => import("./pages/cs/CasesPage"), "ComplaintsPage");
+const CompensationsPage = page(() => import("./pages/cs/CompensationsPage"), "CompensationsPage");
+const CustomerReviewsPage = page(() => import("./pages/review/CustomerReviewsPage"), "CustomerReviewsPage");
+const ShippingSettingsPage = page(() => import("./pages/fulfillment/ShippingSettingsPage"), "ShippingSettingsPage");
+const PrivacyPage = page(() => import("./pages/privacy/PrivacyPage"), "PrivacyPage");
+const PrivacyRequestPage = page(() => import("./pages/privacy/PrivacyPage"), "PrivacyRequestPage");
+const HelpPagesPage = page(() => import("./pages/cms/HelpPagesPage"), "HelpPagesPage");
+const ConsentConfigPage = page(() => import("./pages/system/ConsentConfigPage"), "ConsentConfigPage");
+const SendLogPage = page(() => import("./pages/system/SendLogPage"), "SendLogPage");
+const InspectionPage = page(() => import("./pages/listing/InspectionPage"), "InspectionPage");
+const RulesPage = page(() => import("./pages/listing/RulesPage"), "RulesPage");
+const TagsPage = page(() => import("./pages/product/TagsPage"), "TagsPage");
+const CsSettingsPage = page(() => import("./pages/cs/CsSettingsPage"), "CsSettingsPage");
+const TaxConfigPage = page(() => import("./pages/settlement/TaxConfigPage"), "TaxConfigPage");
+const FlowsPage = page(() => import("./pages/system/FlowsPage"), "FlowsPage");
+const ExtensionsPage = page(() => import("./pages/platform/ExtensionsPage"), "ExtensionsPage");
+const ShortLinksPage = page(() => import("./pages/analytics/ShortLinksPage"), "ShortLinksPage");
+const AssetsPage = page(() => import("./pages/agent/AssetsPage"), "AssetsPage");
+const GrowthAccountsPage = page(() => import("./pages/growth/AccountsPage"), "AccountsPage");
+const GrowthCampaignsPage = page(() => import("./pages/growth/CampaignsPage"), "CampaignsPage");
+const PostEditorPage = page(() => import("./pages/growth/PostEditorPage"), "PostEditorPage");
+const PostsPage = page(() => import("./pages/growth/PostsPage"), "PostsPage");
+const GrowthBioPage = page(() => import("./pages/growth/BioPage"), "BioPage");
+const PostPerformancePage = page(() => import("./pages/growth/PostPerformancePage"), "PostPerformancePage");
+const TrafficPage = page(() => import("./pages/analytics/TrafficPage"), "TrafficPage");
+const ManualOrdersPage = page(() => import("./pages/supply/ManualOrdersPage"), "ManualOrdersPage");
+const BindingsPage = page(() => import("./pages/supply/BindingsPage"), "BindingsPage");
+const CarrierMappingsPage = page(() => import("./pages/supply/CarrierMappingsPage"), "CarrierMappingsPage");
+const ExceptionsPage = page(() => import("./pages/supply/ExceptionsPage"), "ExceptionsPage");
+const HealthPage = page(() => import("./pages/supply/HealthPage"), "HealthPage");
+const ClaimsPage = page(() => import("./pages/supply/ClaimsPage"), "ClaimsPage");
+const WalletReconPage = page(() => import("./pages/supply/WalletReconPage"), "WalletReconPage");
+const PurchaseOrderBoardPage = page(() => import("./pages/supply/PurchaseOrderBoardPage"), "PurchaseOrderBoardPage");
+const SourceCatalogPage = page(() => import("./pages/supply/SourceCatalogPage"), "SourceCatalogPage");
+const SuppliersPage = page(() => import("./pages/supply/SuppliersPage"), "SuppliersPage");
+const AiStatsPage = page(() => import("./pages/selection/AiStatsPage"), "AiStatsPage");
+const CandidateDetailPage = page(() => import("./pages/selection/CandidateDetailPage"), "CandidateDetailPage");
+const ReviewsPage = page(() => import("./pages/selection/ReviewsPage"), "ReviewsPage");
+const TodayPage = page(() => import("./pages/selection/TodayPage"), "TodayPage");
+const TrendSourcesPage = page(() => import("./pages/selection/TrendSourcesPage"), "TrendSourcesPage");
+const InboxPage = page(() => import("./pages/agent/InboxPage"), "InboxPage");
+const PoliciesPage = page(() => import("./pages/agent/PoliciesPage"), "PoliciesPage");
+const AiUsagePage = page(() => import("./pages/agent/AiUsagePage"), "AiUsagePage");
+const JobsPage = page(() => import("./pages/system/JobsPage"), "JobsPage");
+const B2bAssignRulesPage = page(() => import("./pages/b2b/AssignRulesPage"), "AssignRulesPage");
+const B2bCategoriesPage = page(() => import("./pages/b2b/CategoriesPage"), "B2bCategoriesPage");
+const B2bCompaniesPage = page(() => import("./pages/b2b/CompaniesPage"), "CompaniesPage");
+const B2bCompanyDetailPage = page(() => import("./pages/b2b/CompanyDetail"), "CompanyDetailPage");
+const B2bKbPage = page(() => import("./pages/b2b/KbPage"), "KbPage");
+const B2bListingsPage = page(() => import("./pages/b2b/ListingsPage"), "ListingsPage");
+const B2bOpportunitiesPage = page(() => import("./pages/b2b/OpportunitiesPage"), "OpportunitiesPage");
+const B2bOpportunityDetailPage = page(() => import("./pages/b2b/OpportunityDetail"), "OpportunityDetailPage");
+const B2bPublishPage = page(() => import("./pages/b2b/PublishPage"), "PublishPage");
+const B2bRedirectsPage = page(() => import("./pages/b2b/RedirectsPage"), "RedirectsPage");
+const B2bReportsPage = page(() => import("./pages/b2b/ReportsPage"), "B2bReportsPage");
+const ChatDeskPage = page(() => import("./pages/chat/ChatDeskPage"), "ChatDeskPage");
+const ChatSettingsPage = page(() => import("./pages/chat/ChatSettingsPage"), "ChatSettingsPage");
+const NotificationTemplatesPage = page(() => import("./pages/system/NotificationTemplatesPage"), "NotificationTemplatesPage");
+
+/** 页面 chunk 下载中的占位：只占内容区，菜单与顶栏照常可用。 */
+export function PageLoading() {
+  return (
+    <div role="status" aria-label={t("加载中")} style={{ display: "flex", justifyContent: "center", padding: "96px 0" }}>
+      <Spin size="large" />
+    </div>
+  );
+}
+
+/** 布局内容区：页面懒加载期间显示占位。 */
+export function PageOutlet() {
+  return (
+    <Suspense fallback={<PageLoading />}>
+      <Outlet />
+    </Suspense>
+  );
+}
 
 /** 布局内的全部页面。 */
-const PAGES: RouteObject[] = [
+export const PAGES: RouteObject[] = [
   { index: true, element: <DashboardPage /> },
   { path: "account/password", element: <ChangePasswordPage /> },
   { path: "inventory", element: <InventoryPage /> },
@@ -224,6 +257,8 @@ export const router = createBrowserRouter([
     errorElement: <RouteErrorPage />,
     children: [
       {
+        // 页面 chunk 下载失败（如发版后旧文件已不在）同样由这层出错页接住，刷新即可
+        element: <PageOutlet />,
         errorElement: <RouteErrorPage />,
         children: PAGES,
       },

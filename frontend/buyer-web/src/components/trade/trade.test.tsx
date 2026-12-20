@@ -1054,3 +1054,69 @@ describe("AddToCart", () => {
     expect(await screen.findByText(/This item is out of stock\./)).toBeTruthy();
   });
 });
+
+/** review 2026-12-19 U-02：银行验证（3DS）失败的结果不再被丢弃。 */
+describe("银行验证（3DS）失败", () => {
+  const stripeError = { error: { message: "We are unable to authenticate your payment method." } };
+
+  it("结算页：验证失败仍进结果页，地址带固定标记，不带 Stripe 原始文案", async () => {
+    stripe.handleNextAction.mockResolvedValueOnce(stripeError as never);
+    serve(
+      { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
+      { path: "/api/buyer/v1/addresses", body: [] },
+      { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
+      { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/submit", body: { parentOrderNo: "P1", paymentStatus: "REQUIRES_ACTION", nextActionClientSecret: "pi_secret" } },
+    );
+    render(<CheckoutView sid="sid-1" />);
+    await screen.findByText(/Shipment 1 of 2/);
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| \$)/ }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1&action=failed"));
+    expect(router.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("重新支付页：验证失败带标记进结果页；验证通过不带", async () => {
+    const routes: Route[] = [
+      { path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", payAmount: { amount: "12.00", currency: "USD" }, orders: [] } },
+      { method: "POST", path: "/api/buyer/v1/orders/parents/P1/pay", body: { parentOrderNo: "P1", paymentStatus: "REQUIRES_ACTION", nextActionClientSecret: "pi_s2" } },
+    ];
+    stripe.handleNextAction.mockResolvedValueOnce(stripeError as never);
+    serve(...routes);
+    render(<RepayView parent="P1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Pay $12.00" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1&action=failed"));
+    expect(stripe.handleNextAction).toHaveBeenCalledWith({ clientSecret: "pi_s2" });
+    cleanup();
+    router.push.mockReset();
+    serve(...routes);
+    render(<RepayView parent="P1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Pay $12.00" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1"));
+  });
+
+  it("结果页：处理中带标记时立即提示并给重新支付入口；不带标记不提示", async () => {
+    const processing = { status: "PROCESSING", parentOrderNo: "P1", payAmount: { amount: "10.00", currency: "USD" }, orders: [] };
+    serve({ path: "/api/buyer/v1/orders/parents/P1/payment-result", body: processing });
+    render(<PaymentResultView parent="P1" actionFailed />);
+    const notice = await screen.findByTestId("action-failed");
+    expect(notice.getAttribute("role")).toBe("alert");
+    expect(notice.textContent).toContain("Bank verification did not go through or was canceled. You can pay again.");
+    expect(screen.getByRole("link", { name: "Try again" }).getAttribute("href")).toBe("/pay?parent=P1");
+    cleanup();
+    render(<PaymentResultView parent="P1" />);
+    await screen.findByText("We're confirming your payment");
+    expect(screen.queryByTestId("action-failed")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Try again" })).toBeNull();
+  });
+
+  it("结果页：失败时带标记多一行原因，重新支付入口仍只有一个；已成功不提示", async () => {
+    serve({ path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", parentOrderNo: "P1", orders: [] } });
+    render(<PaymentResultView parent="P1" actionFailed />);
+    expect((await screen.findByTestId("action-failed")).textContent).toContain("Bank verification did not go through");
+    expect(screen.getAllByRole("link", { name: "Try again" })).toHaveLength(1);
+    cleanup();
+    serve({ path: "/api/buyer/v1/orders/parents/P2/payment-result", body: { status: "SUCCEEDED", parentOrderNo: "P2", payAmount: { amount: "10.00", currency: "USD" }, orders: [] } });
+    render(<PaymentResultView parent="P2" actionFailed />);
+    await screen.findByText("Thank you, your order is placed");
+    expect(screen.queryByTestId("action-failed")).toBeNull();
+  });
+});

@@ -12,6 +12,8 @@ import { MoneyText } from "./parts";
 /**
  * 微信支付（中国站 C3-1c，cn-#31）：网页端走扫码（Native）。提交后服务端返回 nextAction = QR_CODE（微信 code_url），本组件画二维码，
  * 每 2 秒按父单查支付结果（sync=true：服务端对等待买家操作的微信尝试先向微信查一次，回调丢失也能推进），付款成功即跳结果页。
+ * 轮询有上限（MAX_POLLS 次，约 5 分钟）：到上限停止查询，提示二维码可能已过期，给出查看结果与重新支付的入口。
+ * 结算页拿到二维码时把地址换成重新支付页（keepRepayUrl）：二维码只在组件 state 里，刷新后落在 /pay?parent=，再点一次即可重新出码。
  * 小程序端（JSAPI，wx.requestPayment）在小程序代码里调起，不经本组件。
  *
  * 手机微信内置浏览器（cn-#68）：扫码付不了（不支持长按与相册识别），走公众号 JSAPI。还没有公众号 openid 的买家，收银台选项带
@@ -20,6 +22,21 @@ import { MoneyText } from "./parts";
  */
 
 const POLL_MS = 2000;
+/** 轮询上限：150 次 × 2 秒 = 页面可见时约 5 分钟（页面不可见时不查也不计数）。 */
+export const MAX_POLLS = 150;
+
+/** 待支付父单的重新支付页地址。 */
+export function repayHref(parent: string): string {
+  return `/pay?parent=${encodeURIComponent(parent)}`;
+}
+
+/**
+ * 结算页出了二维码之后把地址栏换成重新支付页（不跳转、不加历史记录，当前页面照常显示）：订单已经创建，二维码只存在组件 state，
+ * 刷新结算页会丢；换了地址后刷新落在重新支付页，买家再点一次付款即可为同一父单重新出码。
+ */
+export function keepRepayUrl(parent: string): void {
+  window.history.replaceState(window.history.state, "", repayHref(parent));
+}
 
 /** 收银台选项里有微信支付（provider = wechatpay）。 */
 export function wechatOffered(options: { method?: string; provider?: string }[] | null | undefined): boolean {
@@ -121,15 +138,20 @@ export function WechatQrPanel({
   parent,
   amount,
   onDone,
+  maxPolls = MAX_POLLS,
 }: {
   codeUrl: string;
   parent: string;
   /** 应付金额：扫码前让买家核对（微信付款页也会显示，但扫码前看不到） */
   amount?: MoneyData | null;
   onDone: () => void;
+  /** 轮询次数上限（测试里调小） */
+  maxPolls?: number;
 }) {
   const t = useTranslations("trade.wechatPay");
   const [svg, setSvg] = useState("");
+  // 轮询到上限：不再查询，二维码收起，改为提示与入口
+  const [expired, setExpired] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -144,8 +166,16 @@ export function WechatQrPanel({
 
   useEffect(() => {
     let stopped = false;
+    let polls = 0;
     const id = window.setInterval(() => {
       if (stopped || document.visibilityState !== "visible") return;
+      if (polls >= maxPolls) {
+        stopped = true;
+        window.clearInterval(id);
+        setExpired(true);
+        return;
+      }
+      polls++;
       tradeApi.paymentResult(parent, true).then(
         (r) => {
           if (!stopped && r.status !== "FAILED" && r.status !== "PROCESSING") {
@@ -160,7 +190,7 @@ export function WechatQrPanel({
       stopped = true;
       window.clearInterval(id);
     };
-  }, [parent, onDone]);
+  }, [parent, onDone, maxPolls]);
 
   return (
     <section aria-label={t("scanToPay")} className="space-y-3 vs-card p-4" data-testid="wechat-qr">
@@ -173,17 +203,32 @@ export function WechatQrPanel({
         )}
         {t("orderNo", { parent })}
       </p>
-      <div
-        role="img"
-        aria-label={t("qrLabel")}
-        className="mx-auto w-56 vs-box p-2"
-        // 二维码 SVG 由 qrcode 库从服务端返回的微信 code_url 生成，不含用户输入
-        dangerouslySetInnerHTML={{ __html: svg }}
-      />
-      <p className="text-center text-xs text-ink-muted">{t("scanHint")}</p>
-      {/* 手机扫不了自己屏幕上的码，微信支付码也不支持相册识别（手机浏览器本不列微信支付，兜底提示）：用另一台手机扫或改用支付宝 */}
-      {isMobileBrowser() && <p className="text-center text-xs text-ink-muted" data-testid="wechat-mobile-hint">{t("mobileHint")}</p>}
-      <Button className="w-full" variant="secondary" onClick={onDone}>{t("done")}</Button>
+      {expired ? (
+        <>
+          <p role="alert" className="text-sm" data-testid="wechat-qr-expired">{t("expired")}</p>
+          <Button asChild className="w-full">
+            <a href={`/checkout/result?parent=${encodeURIComponent(parent)}`}>{t("checkResult")}</a>
+          </Button>
+          {/* 整页打开重新支付页（在重新支付页上即重新加载），由买家再点一次付款出新码 */}
+          <Button asChild className="w-full" variant="secondary">
+            <a href={repayHref(parent)}>{t("payAgain")}</a>
+          </Button>
+        </>
+      ) : (
+        <>
+          <div
+            role="img"
+            aria-label={t("qrLabel")}
+            className="mx-auto w-56 vs-box p-2"
+            // 二维码 SVG 由 qrcode 库从服务端返回的微信 code_url 生成，不含用户输入
+            dangerouslySetInnerHTML={{ __html: svg }}
+          />
+          <p className="text-center text-xs text-ink-muted">{t("scanHint")}</p>
+          {/* 手机扫不了自己屏幕上的码，微信支付码也不支持相册识别（手机浏览器本不列微信支付，兜底提示）：用另一台手机扫或改用支付宝 */}
+          {isMobileBrowser() && <p className="text-center text-xs text-ink-muted" data-testid="wechat-mobile-hint">{t("mobileHint")}</p>}
+          <Button className="w-full" variant="secondary" onClick={onDone}>{t("done")}</Button>
+        </>
+      )}
     </section>
   );
 }

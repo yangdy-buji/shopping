@@ -1,4 +1,4 @@
-import { ApiError, networkError, toApiError } from "./errors";
+import { ApiError, invalidBodyError, networkError, toApiError } from "./errors";
 import { randomUuid } from "./uuid";
 
 /**
@@ -6,7 +6,8 @@ import { randomUuid } from "./uuid";
  * - 同域调用，浏览器自动携带 HttpOnly 会话 Cookie（credentials: "include"）
  * - 非 GET 请求带 X-XSRF-TOKEN（取自可读 Cookie XSRF-TOKEN；API 与鉴权规范 §7）
  * - 有副作用的 POST 可带 Idempotency-Key（§5）
- * - 失败统一抛 ApiError（code、message、traceId）
+ * - 失败统一抛 ApiError（code、message、traceId）；429 另带 retryAfterSeconds（Retry-After 头），不自动重试
+ * - 浏览器里默认 30 秒超时（含读响应体，可经 timeoutMs 调整或关闭）；超时与断网一样抛 COMMON_NETWORK。成功响应体不是合法 JSON 时抛 COMMON_INTERNAL，不抛 SyntaxError
  * - 带 Accept-Language：调用方没给时取页面语言 <html lang>（买家端按 Cookie / 浏览器语言协商出的界面语言，管理后台为 zh-CN），
  *   后端按它选错误文案的语言（common I18nConfiguration，i18n-plan §4.1），两端同一语言
  */
@@ -15,6 +16,41 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
   idempotencyKey?: string;
   /** 服务端渲染时传入后端内网地址；浏览器中留空走同域。 */
   baseUrl?: string;
+  /**
+   * 请求超时毫秒数（含读响应体）；传 0 或 null 关闭（长连接类调用）。与调用方的 signal 同时生效。
+   * 缺省：浏览器里 DEFAULT_TIMEOUT_MS；服务端渲染（没有 document）不加——带 signal 的 fetch 会退出 React 的同请求去重，
+   * 服务端要超时由调用方显式传。
+   */
+  timeoutMs?: number | null;
+}
+
+/** 浏览器里的默认请求超时。 */
+export const DEFAULT_TIMEOUT_MS = 30_000;
+
+/**
+ * 合并调用方的 signal 与超时：返回传给 fetch 的 signal 和收尾函数（请求结束后调用，清掉回退路径的定时器与监听）。
+ * 优先用 AbortSignal.timeout + AbortSignal.any；旧浏览器（Safari 17.4 之前没有 AbortSignal.any）回退到 AbortController + setTimeout。
+ */
+function withTimeout(signal: AbortSignal | null | undefined, timeoutMs: number | null | undefined) {
+  const ms = timeoutMs === undefined ? (typeof document === "undefined" ? 0 : DEFAULT_TIMEOUT_MS) : timeoutMs;
+  const noop = () => undefined;
+  if (!ms || ms <= 0) return { signal: signal ?? undefined, done: noop };
+  if (typeof AbortSignal.timeout === "function" && (!signal || typeof AbortSignal.any === "function")) {
+    const timeout = AbortSignal.timeout(ms);
+    return { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, done: noop };
+  }
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, ms);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener("abort", abort, { once: true });
+  return {
+    signal: controller.signal,
+    done: () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    },
+  };
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -124,7 +160,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 }
 
 async function send<T>(path: string, options: RequestOptions): Promise<T> {
-  const { body, idempotencyKey, baseUrl = "", headers, method = "GET", ...rest } = options;
+  const { body, idempotencyKey, baseUrl = "", headers, method = "GET", signal, timeoutMs, ...rest } = options;
   const h = new Headers(headers);
   h.set("Accept", "application/json");
   if (!h.has("Accept-Language")) {
@@ -138,25 +174,44 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
     if (idempotencyKey) h.set("Idempotency-Key", idempotencyKey);
   }
 
-  let res: Response;
+  const timed = withTimeout(signal, timeoutMs);
   try {
-    res = await fetch(baseUrl + path, {
-      // 默认携带同域会话 Cookie；服务端渲染调用公开接口时传 credentials: "omit"
-      credentials: "include",
-      ...rest,
-      method,
-      headers: h,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
-    throw networkError(h.get("Accept-Language"));
+    let res: Response;
+    try {
+      res = await fetch(baseUrl + path, {
+        // 默认携带同域会话 Cookie；服务端渲染调用公开接口时传 credentials: "omit"
+        credentials: "include",
+        ...rest,
+        method,
+        headers: h,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        ...(timed.signal ? { signal: timed.signal } : {}),
+      });
+    } catch {
+      // 断网、超时、调用方取消都走这里
+      throw networkError(h.get("Accept-Language"));
+    }
+    if (!res.ok) {
+      if (staffAuthMode === "PASSPORT" && isStaffSessionExpiry(path, res.status)) redirectToPassportSignIn();
+      throw await toApiError(res, h.get("Accept-Language"));
+    }
+    if (res.status === 204) return undefined as T;
+    // Spring 的 void 接口是 200 + 空响应体（不是 204）：操作已成功，不能按 JSON 解析报错（功能验证 #393）
+    let text: string;
+    try {
+      text = await res.text();
+    } catch {
+      // 读响应体途中断开或超时
+      throw networkError(h.get("Accept-Language"));
+    }
+    if (!text) return undefined as T;
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      // 成功状态码但不是 JSON（网关 / CDN 返回的 HTML 页等）：按统一错误抛，不把 SyntaxError 漏给页面
+      throw invalidBodyError(res, h.get("Accept-Language"));
+    }
+  } finally {
+    timed.done();
   }
-  if (!res.ok) {
-    if (staffAuthMode === "PASSPORT" && isStaffSessionExpiry(path, res.status)) redirectToPassportSignIn();
-    throw await toApiError(res, h.get("Accept-Language"));
-  }
-  if (res.status === 204) return undefined as T;
-  // Spring 的 void 接口是 200 + 空响应体（不是 204）：操作已成功，不能按 JSON 解析报错（功能验证 #393）
-  const text = await res.text();
-  return (text ? JSON.parse(text) : undefined) as T;
 }

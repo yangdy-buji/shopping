@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PaymentOption } from "@/lib/paypal";
 import { SiteParamsProvider } from "@/components/site/site-params";
@@ -11,10 +11,12 @@ import {
   cardOffered,
   jsapiParamsOf,
   qrCodeOf,
+  repayHref,
   wechatBridge,
   wechatMethodBody,
   wechatOffered,
   wechatPayerAuthUrl,
+  WechatQrPanel,
 } from "./wechat-pay";
 
 const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() };
@@ -66,6 +68,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
+  // 结算页出码后会把地址换成重新支付页：每条用例后复位
+  window.history.replaceState(null, "", "/");
 });
 
 describe("微信支付工具", () => {
@@ -144,6 +148,75 @@ describe("结算页微信支付", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     fireEvent.click(await screen.findByRole("button", { name: "I’ve paid" }));
     expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P9");
+  });
+});
+
+/** review 2026-12-19 U-01：二维码刷新可恢复、轮询有上限。 */
+describe("微信扫码：刷新可恢复与轮询上限", () => {
+  it("结算页出码后地址换成重新支付页（刷新后可为同一父单重新出码），页面仍显示二维码", async () => {
+    serve(
+      { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
+      { path: "/api/buyer/v1/addresses", body: [] },
+      { path: "/api/buyer/v1/payment-methods", body: [] },
+      { path: "/api/buyer/v1/payment-methods/options", body: CN_OPTIONS },
+      { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
+      { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/submit", body: { parentOrderNo: "P 7", paymentStatus: "REQUIRES_ACTION", nextAction: QR } },
+      { path: "/api/buyer/v1/orders/parents/", body: { status: "PROCESSING", parentOrderNo: "P 7", orders: [] } },
+    );
+    const before = window.history.length;
+    render(<CheckoutView sid="sid-1" />);
+    await screen.findByTestId("wechat-pay-note");
+    expect(window.location.pathname).toBe("/");
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
+    expect(await screen.findByTestId("wechat-qr")).toBeTruthy();
+    expect(repayHref("P 7")).toBe("/pay?parent=P%207");
+    expect(window.location.pathname + window.location.search).toBe("/pay?parent=P%207");
+    // 替换当前记录，不新增历史
+    expect(window.history.length).toBe(before);
+    expect(router.push).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("轮询到上限后停止查询，收起二维码，提示可能已过期并给出查看结果与重新支付入口", async () => {
+    vi.useFakeTimers();
+    serve({ path: "/api/buyer/v1/orders/parents/P6/payment-result", body: { status: "PROCESSING", parentOrderNo: "P6", orders: [] } });
+    const onDone = vi.fn();
+    render(<WechatQrPanel codeUrl={QR.value} parent="P6" onDone={onDone} maxPolls={3} />);
+    const polls = () => calls.filter((c) => c.path === "/api/buyer/v1/orders/parents/P6/payment-result?sync=true").length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(polls()).toBe(3);
+    expect(screen.queryByTestId("wechat-qr-expired")).toBeNull();
+    expect(screen.getByRole("img", { name: "WeChat Pay QR code" })).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByTestId("wechat-qr-expired").textContent).toContain("may have expired");
+    expect(screen.queryByRole("img", { name: "WeChat Pay QR code" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Check payment status" }).getAttribute("href")).toBe("/checkout/result?parent=P6");
+    expect(screen.getByRole("link", { name: "Pay again" }).getAttribute("href")).toBe("/pay?parent=P6");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(polls()).toBe(3);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("上限之前付款成功照常 onDone，不提示过期", async () => {
+    vi.useFakeTimers();
+    serve({ path: "/api/buyer/v1/orders/parents/P6/payment-result", body: { status: "SUCCEEDED", parentOrderNo: "P6", orders: [] } });
+    const onDone = vi.fn();
+    render(<WechatQrPanel codeUrl={QR.value} parent="P6" onDone={onDone} maxPolls={3} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("wechat-qr-expired")).toBeNull();
   });
 });
 

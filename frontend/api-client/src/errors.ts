@@ -11,14 +11,17 @@ export class ApiError extends Error {
   readonly code: string;
   readonly details?: Record<string, unknown>;
   readonly traceId?: string;
+  /** 429 时服务端 Retry-After 头给出的等待秒数（秒数或 HTTP 日期都换算成秒）；没给或解析不了为 undefined。只供展示与调用方决定，不自动重试。 */
+  readonly retryAfterSeconds?: number;
 
-  constructor(status: number, body: ErrorBody) {
+  constructor(status: number, body: ErrorBody, extras: { retryAfterSeconds?: number } = {}) {
     super(body.message);
     this.name = "ApiError";
     this.status = status;
     this.code = body.code;
     this.details = body.details;
     this.traceId = body.traceId;
+    this.retryAfterSeconds = extras.retryAfterSeconds;
   }
 
   get isUnauthenticated(): boolean {
@@ -59,20 +62,44 @@ function fallbackTexts(language?: string | null) {
   return language?.toLowerCase().startsWith("zh") ? FALLBACK_TEXTS.zh : FALLBACK_TEXTS.en;
 }
 
+/**
+ * 解析 Retry-After 头（RFC 9110 §10.2.3）：非负整数秒，或 HTTP 日期（换算成距 now 的秒数，向上取整，已过去的按 0）。
+ * 没有或解析不了返回 undefined。
+ */
+export function parseRetryAfter(value: string | null | undefined, now: number = Date.now()): number | undefined {
+  const v = value?.trim();
+  if (!v) return undefined;
+  if (/^\d+$/.test(v)) return Number(v);
+  // 只认带字母的日期写法：Date.parse 对 "1.5"、"-3" 之类也可能给出时间，不能当日期
+  if (!/[a-z]/i.test(v)) return undefined;
+  const at = Date.parse(v);
+  return Number.isNaN(at) ? undefined : Math.max(0, Math.ceil((at - now) / 1000));
+}
+
 export async function toApiError(res: Response, language?: string | null): Promise<ApiError> {
+  const extras = { retryAfterSeconds: res.status === 429 ? parseRetryAfter(res.headers.get("retry-after")) : undefined };
   try {
     const body = (await res.json()) as Partial<ErrorBody>;
     if (body && typeof body.code === "string" && typeof body.message === "string") {
-      return new ApiError(res.status, body as ErrorBody);
+      return new ApiError(res.status, body as ErrorBody, extras);
     }
   } catch {
     // 非 JSON（如网关 502 页面）
   }
-  return new ApiError(res.status, {
-    code: "COMMON_INTERNAL",
-    message: fallbackTexts(language).internal,
-    traceId: res.headers.get("x-trace-id") ?? undefined,
-  });
+  return invalidBodyError(res, language, extras);
+}
+
+/** 响应体不是统一错误体 / 不是合法 JSON 时的兜底错误：保留 HTTP 状态码，文案按请求语言。 */
+export function invalidBodyError(res: Response, language?: string | null, extras: { retryAfterSeconds?: number } = {}): ApiError {
+  return new ApiError(
+    res.status,
+    {
+      code: "COMMON_INTERNAL",
+      message: fallbackTexts(language).internal,
+      traceId: res.headers.get("x-trace-id") ?? undefined,
+    },
+    extras,
+  );
 }
 
 export function networkError(language?: string | null): ApiError {
