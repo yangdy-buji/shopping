@@ -10,9 +10,11 @@ import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProofExportView;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ScheduleCommand;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.WorkOrderDetailView;
 import com.yuanyuan.fulfillment.infrastructure.ServiceWorkOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.WorkOrderProofRow;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -74,9 +76,13 @@ class BuyerWorkOrderService implements BuyerServiceApi {
     @Transactional(readOnly = true)
     public List<ProofExportView> exportProofs(long buyerId) {
         List<ProofExportView> out = new ArrayList<>();
-        for (ServiceWorkOrderRow r :
-                workOrders.orders.selectList(new QueryWrapper<ServiceWorkOrderRow>().eq("buyer_id", buyerId))) {
-            for (var p : workOrderViews.proofsOf(r.workOrderNo)) {
+        List<ServiceWorkOrderRow> rows =
+                workOrders.orders.selectList(new QueryWrapper<ServiceWorkOrderRow>().eq("buyer_id", buyerId));
+        // 按工单号一次查出全部凭证再分组，不逐个工单查
+        Map<String, List<WorkOrderProofRow>> proofs =
+                workOrderViews.proofsOf(rows.stream().map(r -> r.workOrderNo).toList());
+        for (ServiceWorkOrderRow r : rows) {
+            for (WorkOrderProofRow p : proofs.getOrDefault(r.workOrderNo, List.of())) {
                 if (!"SERIAL_NO".equals(p.proofType)) {
                     out.add(new ProofExportView(
                             r.workOrderNo,
