@@ -78,14 +78,30 @@ export function AddToCart({
   // 失败的提示不能用成功的确认条（变更 iteration-5 #838）：单独一个状态，用错误样式、不带“去购物车”
   const [failure, setFailure] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
+  // 数量框的输入草稿（review 2026-12-19）：输入期间允许为空，失焦或回车才解析并夹到 1 至上限；null 表示没有在编辑、显示已提交的数量
+  const [draft, setDraft] = useState<string | null>(null);
   const router = useRouter();
   // 限购：数量上限随“每单上限 / 还可买”变化（iteration-4 A11）
   const limit = usePurchaseLimit(offerId);
   const max = maxQuantity(limit);
   const qty = Math.min(quantity, Math.max(max, 1));
   const limitNote = limitText(limit, tbe);
+  /** 提交草稿：空或非数字回到 1，超出夹到上限；返回提交后的数量（加购 / 立即购买在输入框未失焦时也先提交）。 */
+  const commitDraft = (): number => {
+    if (draft === null) return qty;
+    const n = Number.parseInt(draft, 10);
+    const next = Number.isFinite(n) ? Math.min(Math.max(n, 1), Math.max(max, 1)) : 1;
+    setQuantity(next);
+    setDraft(null);
+    return next;
+  };
+  const step = (next: number) => {
+    setDraft(null);
+    setQuantity(next);
+  };
 
   const add = async () => {
+    const qty = commitDraft();
     setBusy("cart");
     setMessage(null);
     setFailure(null);
@@ -106,6 +122,7 @@ export function AddToCart({
   };
 
   const buyNow = async () => {
+    const qty = commitDraft();
     setBusy("buy");
     setMessage(null);
     setFailure(null);
@@ -146,7 +163,7 @@ export function AddToCart({
               type="button"
               aria-label={t("decreaseQuantity")}
               disabled={qty <= 1}
-              onClick={() => setQuantity(Math.max(1, qty - 1))}
+              onClick={() => step(Math.max(1, qty - 1))}
               className="h-full w-12 rounded-l-full text-xl text-ink hover:bg-brand-50 disabled:text-ink-muted disabled:opacity-60"
             >
               <span aria-hidden="true">−</span>
@@ -155,10 +172,11 @@ export function AddToCart({
             <input
               id={`qty-${offerId}`}
               inputMode="numeric"
-              value={qty}
-              onChange={(e) => {
-                const n = Number.parseInt(e.target.value.replace(/\D/g, ""), 10);
-                setQuantity(Number.isFinite(n) ? Math.min(Math.max(n, 1), max) : 1);
+              value={draft ?? String(qty)}
+              onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))}
+              onBlur={commitDraft}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitDraft();
               }}
               className="w-9 bg-transparent text-center text-base font-semibold text-ink"
             />
@@ -166,7 +184,7 @@ export function AddToCart({
               type="button"
               aria-label={t("increaseQuantity")}
               disabled={qty >= max}
-              onClick={() => setQuantity(Math.min(max, qty + 1))}
+              onClick={() => step(Math.min(max, qty + 1))}
               className="h-full w-12 rounded-r-full text-xl text-ink hover:bg-brand-50 disabled:text-ink-muted disabled:opacity-60"
             >
               <span aria-hidden="true">+</span>

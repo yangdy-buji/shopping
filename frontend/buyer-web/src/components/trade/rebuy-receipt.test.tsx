@@ -195,6 +195,37 @@ describe("详情页预估到手价、预计送达与限购（iteration-4 #332、
     expect(screen.queryByText(/Fri, Nov 6/)).toBeNull();
   });
 
+  it("数量框可以清空重输：输入期间允许为空，失焦或回车才提交并夹到 1 至上限（review 2026-12-19）", async () => {
+    serve(
+      { path: "/api/buyer/v1/purchase-limits", body: [] },
+      { method: "POST", path: "/api/buyer/v1/cart/items", body: { version: 1, components: {}, messages: [] } },
+    );
+    render(<AddToCart offerId="7001" returnTo="/p/x-1" />);
+    const input = (await screen.findByLabelText("Quantity", { selector: "input" })) as HTMLInputElement;
+    // 清空后不立刻写回 1
+    fireEvent.change(input, { target: { value: "" } });
+    expect(input.value).toBe("");
+    fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.blur(input);
+    expect(input.value).toBe("5");
+    // 空着失焦回到 1
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.blur(input);
+    expect(input.value).toBe("1");
+    // 超过上限（默认 10）回车后夹到上限；非数字字符丢弃
+    fireEvent.change(input, { target: { value: "9x9" } });
+    expect(input.value).toBe("99");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input.value).toBe("10");
+    // 输入后不失焦直接点加购（触屏点按钮不一定让输入框失焦）：按输入的数量加购
+    fireEvent.change(input, { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.startsWith("/api/buyer/v1/cart/items"))).toBe(true));
+    const post = vi.mocked(fetch).mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === "POST");
+    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toMatchObject({ offerId: "7001", quantity: "3" });
+    expect(input.value).toBe("3");
+  });
+
   it("限购：显示每人限购，数量上限随还可买变化；买满时不能加购", async () => {
     serve({ path: "/api/buyer/v1/purchase-limits", body: [{ offerId: "7001", perOrderMax: "5", perBuyerMax: "3", remaining: "2" }] });
     render(<AddToCart offerId="7001" returnTo="/p/x-1" />);
