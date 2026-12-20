@@ -199,4 +199,13 @@ class PromotionOrderListenerTest {
         verify(calc).release("P2");
         assertThat(PromoKind.valueOf("SHIPPING_PROMO")).isNotNull();
     }
+
+    /** 全局 review 2026-12-19 C-03：OrderPaid 的核销还没到时退款事件不处理、不记消费，抛错交重投。 */
+    @Test
+    void refundBeforeMarkUsedIsRetriedNotSkipped() {
+        when(service.awaitingMarkUsed("P1")).thenReturn(true);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> listener.on(refunded("e-early")))
+                .isInstanceOf(IllegalStateException.class);
+        org.mockito.Mockito.verifyNoInteractions(guard, calc, refunds);
+    }
 }

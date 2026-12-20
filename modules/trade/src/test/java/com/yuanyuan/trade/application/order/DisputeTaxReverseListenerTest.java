@@ -32,8 +32,16 @@ class DisputeTaxReverseListenerTest {
     final OrderLines orders = mock(OrderLines.class);
     final DisputeShares shares = mock(DisputeShares.class);
     final TaxProvider tax = mock(TaxProvider.class);
-    final DisputeTaxReverseListener listener =
-            new DisputeTaxReverseListener(orders, shares, tax, mock(TaxRecalcMapper.class));
+    final DisputeTaxReverseListener listener = new DisputeTaxReverseListener(
+            orders,
+            shares,
+            new com.yuanyuan.trade.application.tax.PendingTaxReversals(
+                    mock(com.yuanyuan.trade.infrastructure.TaxReversePendingMapper.class),
+                    mock(TaxRecalcMapper.class),
+                    tax,
+                    key -> java.util.Optional.empty(),
+                    () -> 1L,
+                    java.time.Clock.systemUTC()));
 
     @BeforeEach
     void setUp() {

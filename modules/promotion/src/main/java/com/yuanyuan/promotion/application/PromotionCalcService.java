@@ -700,6 +700,11 @@ public class PromotionCalcService implements PromotionCalcApi {
     }
 
     /** 有占用的父单（OrderPaid 时才记录订单行，供退款判定）。 */
+    /** 父单还有 LOCKED 的占用 = OrderPaid 的核销（markUsed）还没处理到；已支付订单核销后不会再有 LOCKED。 */
+    boolean awaitingMarkUsed(String parentOrderNo) {
+        return !locked(parentOrderNo).isEmpty();
+    }
+
     boolean hasUsage(String parentOrderNo) {
         return usages.selectCount(new QueryWrapper<PromotionUsageRow>().eq("parent_order_no", parentOrderNo)) > 0;
     }

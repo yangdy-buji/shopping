@@ -1,6 +1,5 @@
 package com.yuanyuan.trade.application.order;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ListenerExecutors;
@@ -8,17 +7,13 @@ import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.RefundSplitBrief;
 import com.yuanyuan.events.aftersale.RefundedItem;
+import com.yuanyuan.trade.application.tax.PendingTaxReversals;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
-import com.yuanyuan.trade.infrastructure.TaxRecalcMapper;
-import com.yuanyuan.trade.infrastructure.TaxRecalcRow;
-import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -26,21 +21,18 @@ import org.springframework.transaction.event.TransactionalEventListener;
 /**
  * 售后退款的税务冲回（专题“价格与金额一致性”§5.6“税务”）：按 AftersaleRefunded 的拆分，每行提交“应税金额（行原价与优惠拆分之和）+ 税额（TAX 拆分）”，
  * 运费行（FREIGHT + SHIPPING_PROMO 与运费税）单独提交，lineRef 与提交税务交易时一致（订单行 line_key、SHIPPING:{子单号}）；幂等键 refundNo。
- * 与账本写入分开：渠道失败由事件发布登记重试，不影响退款账本。降级估算且补算尚未提交的子单没有税务交易可冲，跳过并告警（变更 iteration-3 #105）。
+ * 与账本写入分开：渠道失败由事件发布登记重试，不影响退款账本。降级估算且补算尚未提交的子单没有税务交易可冲：记成待办，补算提交后补发
+ * （{@link PendingTaxReversals}，变更 iteration-5 #1028；原先跳过并告警，变更 iteration-3 #105）。
  */
 @Component
 class OrderTaxReverseListener {
 
-    private static final Logger log = LoggerFactory.getLogger(OrderTaxReverseListener.class);
-
     private final OrderLines orders;
-    private final TaxRecalcMapper recalc;
-    private final TaxProvider tax;
+    private final PendingTaxReversals reversals;
 
-    OrderTaxReverseListener(OrderLines orders, TaxRecalcMapper recalc, TaxProvider tax) {
+    OrderTaxReverseListener(OrderLines orders, PendingTaxReversals reversals) {
         this.orders = orders;
-        this.recalc = recalc;
-        this.tax = tax;
+        this.reversals = reversals;
     }
 
     // 调税务渠道（外部 HTTP）：不包在监听事务里、走慢监听通道；幂等靠渠道层按退款单号（变更 iteration-5 #846），不写消费记录
@@ -51,18 +43,7 @@ class OrderTaxReverseListener {
         if (lines.isEmpty()) {
             return;
         }
-        TradeOrderRow o = orders.requireOrder(e.orderNo());
-        if (Boolean.TRUE.equals(o.taxEstimated)) {
-            TaxRecalcRow r = recalc.selectOne(new QueryWrapper<TaxRecalcRow>().eq("order_no", o.orderNo));
-            if (r == null || !"COMMITTED".equals(r.status)) {
-                log.warn(
-                        "tax reverse skipped: estimated tax not committed yet, refund will be reconciled manually: order={}, refund={}",
-                        o.orderNo,
-                        e.refundNo());
-                return;
-            }
-        }
-        tax.reverse(e.orderNo(), e.refundNo(), lines);
+        reversals.reverseOrDefer(orders.requireOrder(e.orderNo()), e.refundNo(), lines);
     }
 
     /** 按拆分组装冲回行；没有任何税额的退款返回空（不调用渠道）。 */
