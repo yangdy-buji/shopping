@@ -687,6 +687,30 @@ class PayPalPluginTest {
         assertThat(strict.verify(h, body, "WH-1")).isFalse();
     }
 
+    /** 全局 review 2026-12-19 S-01：自签叶子后面拼一张受信证书不能让整条链通过。 */
+    @Test
+    void certModeRejectsUntrustedLeafFollowedByATrustedCertificate(@TempDir Path dir) throws Exception {
+        TestCert forged = TestCert.generate(dir, "forged", "CN=messageverificationcerts.paypal.com");
+        TestCert trusted = TestCert.generate(dir, "trusted", "CN=Some Trusted Root");
+        byte[] chain = (new String(forged.pem(), StandardCharsets.US_ASCII)
+                        + new String(trusted.pem(), StandardCharsets.US_ASCII))
+                .getBytes(StandardCharsets.US_ASCII);
+        Map<URI, byte[]> certs = Map.of(URI.create("https://api.paypal.com/certs/forged"), chain);
+        // 只有第二张是信任锚；叶子不是由它签发的
+        PayPalWebhookVerifier verifier = new PayPalWebhookVerifier(
+                PayPalPaymentProvider.DEFAULT_CERT_HOSTS,
+                new String(trusted.pem(), StandardCharsets.US_ASCII),
+                certs::get,
+                "paypal.com");
+        byte[] body = EVENT.getBytes(StandardCharsets.UTF_8);
+        Map<String, String> h = new HashMap<>(headers());
+        h.put("paypal-cert-url", "https://api.paypal.com/certs/forged");
+        h.put(
+                "paypal-transmission-sig",
+                forged.sign(PayPalWebhookVerifier.signatureBase("t-1", "2026-11-20T10:00:00Z", "WH-1", body)));
+        assertThat(verifier.verify(h, body, "WH-1")).isFalse();
+    }
+
     /** 测试证书：运行时用 JDK keytool 生成自签证书（不进仓库）。 */
     record TestCert(X509Certificate cert, PrivateKey signer) {
 

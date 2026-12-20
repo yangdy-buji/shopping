@@ -105,8 +105,8 @@ class InvoiceChannelServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void redCapabilityCheckTreatsTransientFailuresAsSupported() {
-        com.yuanyuan.spi.runtime.SpiInvoker invoker =
-                org.mockito.Mockito.mock(com.yuanyuan.spi.runtime.SpiInvoker.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        com.yuanyuan.spi.runtime.SpiInvoker invoker = org.mockito.Mockito.mock(
+                com.yuanyuan.spi.runtime.SpiInvoker.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
         InvoiceChannelService service = new InvoiceChannelService(invoker, "vsshop.2c");
         var call = org.mockito.Mockito.when(invoker.provider(
                         org.mockito.ArgumentMatchers.eq(com.yuanyuan.spi.invoice.InvoiceProvider.class),
