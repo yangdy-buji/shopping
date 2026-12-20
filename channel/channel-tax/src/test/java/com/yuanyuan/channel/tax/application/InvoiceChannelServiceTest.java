@@ -100,4 +100,27 @@ class InvoiceChannelServiceTest {
         assertThat(v.invoiceNo()).isEqualTo("26440000000012345678");
         assertThat(v.total()).isEqualTo(Money.of("113.00", CNY));
     }
+
+    /** 全局 review 2026-12-19 C-05：只有“没绑定 / 不支持”才算不支持红冲；熔断、并发上限等暂时性失败按支持处理。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void redCapabilityCheckTreatsTransientFailuresAsSupported() {
+        com.yuanyuan.spi.runtime.SpiInvoker invoker =
+                org.mockito.Mockito.mock(com.yuanyuan.spi.runtime.SpiInvoker.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        InvoiceChannelService service = new InvoiceChannelService(invoker, "vsshop.2c");
+        var call = org.mockito.Mockito.when(invoker.provider(
+                        org.mockito.ArgumentMatchers.eq(com.yuanyuan.spi.invoice.InvoiceProvider.class),
+                        org.mockito.ArgumentMatchers.any())
+                .call(org.mockito.ArgumentMatchers.any(java.util.function.BiFunction.class)));
+        call.thenThrow(SpiException.notSent("breaker open"))
+                .thenThrow(SpiException.retryable("x"))
+                .thenThrow(SpiException.unsupported("no binding"))
+                .thenReturn(true)
+                .thenReturn(false);
+        assertThat(service.redSupported()).isTrue();
+        assertThat(service.redSupported()).isTrue();
+        assertThat(service.redSupported()).isFalse();
+        assertThat(service.redSupported()).isTrue();
+        assertThat(service.redSupported()).isFalse();
+    }
 }

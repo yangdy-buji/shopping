@@ -24,7 +24,7 @@ public interface InvoiceChannelApi {
     /** 按请求号查结果（蓝票、红票都可）。 */
     Lookup query(String requestNo);
 
-    /** 当前发票服务商是否支持红冲（没有绑定服务商时为 false）。 */
+    /** 当前发票服务商是否支持红冲（没有绑定服务商时为 false；渠道暂时不可用时按支持返回，由提交结果 UNSUPPORTED 兜底）。 */
     boolean redSupported();
 
     /**

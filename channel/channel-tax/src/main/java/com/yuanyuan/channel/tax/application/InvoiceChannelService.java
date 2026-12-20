@@ -93,7 +93,13 @@ class InvoiceChannelService implements InvoiceChannelApi {
         try {
             return call(null, (p, ctx) -> p.red().isPresent());
         } catch (SpiException e) {
-            return false;
+            if (e.kind() == SpiException.Kind.UNSUPPORTED) {
+                return false; // 没有绑定服务商
+            }
+            // 熔断、并发上限等暂时性失败不代表不支持：按支持处理，红票照常进提交队列，真不支持时提交返回 UNSUPPORTED 再转人工。
+            // 原先一律当不支持，红冲单在渠道抖动时落入永久人工态（全局 review 2026-12-19 C-05）
+            log.warn("invoice red capability check failed, assuming supported: {}", e.kind());
+            return true;
         }
     }
 
