@@ -585,6 +585,66 @@ describe("PaymentResultView", () => {
     expect(screen.getByRole("link", { name: "View order" }).getAttribute("href")).toBe("/orders/S1");
   });
 
+  it("轮询到上限后给“再查一次”：点击后重置计数并再次取数（review 2026-12-19）", async () => {
+    const processing = { status: "PROCESSING", parentOrderNo: "P1", payAmount: { amount: "10.00", currency: "USD" }, orders: [] };
+    const done = { status: "SUCCEEDED", parentOrderNo: "P1", payAmount: { amount: "10.00", currency: "USD" }, orders: [orderDetail({ orderNo: "S1" })] };
+    let settled = false;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(settled ? done : processing), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.useFakeTimers();
+    render(<PaymentResultView parent="P1" />);
+    // 首次取数 + 15 次轮询（每 2 秒一次）
+    for (let i = 0; i < 16; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(16);
+    expect(screen.getByText("This is taking longer than usual. Check your orders in a few minutes.")).toBeTruthy();
+    // 到上限后不再自动查
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(16);
+    settled = true;
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    // 成功后页面另有问卷等请求，只数支付结果的
+    const resultCalls = (fetchMock.mock.calls as unknown as [string][]).filter((c) => String(c[0]).includes("/orders/parents/P1/payment-result"));
+    expect(resultCalls.length).toBe(17);
+    expect(screen.getByText("Thank you, your order is placed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+  });
+
+  it("超时前不显示“再查一次”；点击后仍在处理中则继续轮询", async () => {
+    const processing = { status: "PROCESSING", parentOrderNo: "P1", payAmount: { amount: "10.00", currency: "USD" }, orders: [] };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(processing), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.useFakeTimers();
+    render(<PaymentResultView parent="P1" />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+    for (let i = 0; i < 15; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    }
+    // 重新取数 1 次 + 继续轮询 2 次
+    expect(fetchMock).toHaveBeenCalledTimes(19);
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+    expect(screen.getByText("This usually takes a few seconds.")).toBeTruthy();
+  });
+
   it("失败可重新支付；已关闭说明原因", async () => {
     serve({ path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", parentOrderNo: "P1", payDeadline: "2026-12-18T05:00:00Z", orders: [] } });
     render(<PaymentResultView parent="P1" />);

@@ -1694,7 +1694,8 @@
       "yourItems": "商品",
       "viewOrder": "查看订单",
       "shipmentOf": "包裹 {index} / {total}",
-      "actionFailed": "银行验证未通过或已取消，可以重新支付。"
+      "actionFailed": "银行验证未通过或已取消，可以重新支付。",
+      "checkAgain": "再查一次"
     },
     "paypalButton": {
       "payWithPayPal": "PayPal 付款",

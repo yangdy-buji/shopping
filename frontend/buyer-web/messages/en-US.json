@@ -1694,7 +1694,8 @@
       "yourItems": "Your items",
       "viewOrder": "View order",
       "shipmentOf": "Shipment {index} of {total}",
-      "actionFailed": "Bank verification did not go through or was canceled. You can pay again."
+      "actionFailed": "Bank verification did not go through or was canceled. You can pay again.",
+      "checkAgain": "Check again"
     },
     "paypalButton": {
       "payWithPayPal": "Pay with PayPal",
