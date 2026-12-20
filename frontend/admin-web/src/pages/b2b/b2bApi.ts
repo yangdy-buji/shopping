@@ -4,6 +4,7 @@ import { label } from "../../dict";
 import { t } from "../../i18n";
 import { hasPermission } from "../../menu";
 import { useStaffSession } from "../../session";
+import { formatSiteTime } from "../../siteTime";
 
 type S = AdminComponents["schemas"];
 export type B2bBilingual = { en?: string; zh?: string };
@@ -237,7 +238,7 @@ export const FAIL_CODE: Record<string, string> = {
   INTERNAL_ERROR: t("内部错误"),
 };
 
-export const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+export const time = (v?: string | null) => (v ? formatSiteTime(v) : "—");
 
 export const CONFLICT_TEXT = () => t("内容已被他人修改，刷新后重试");
 

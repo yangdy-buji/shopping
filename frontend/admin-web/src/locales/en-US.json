@@ -997,5 +997,17 @@
   "选择类目（末级）": "Select leaf categories",
   "只圈这些商品（空为不限）": "Only these products (empty = all)",
   "只圈这些类目（空为不限）": "Only these categories (empty = all)",
-  "高级：按标签圈品": "Advanced: scope by tag"
+  "高级：按标签圈品": "Advanced: scope by tag",
+  "复核通过这笔线下退款？": "Approve this offline refund?",
+  "驳回这笔线下退款登记？": "Reject this offline refund record?",
+  "通过后退款单记为线下已退款并记入退款流水，同时通知售后；请确认款项已按登记的方式退给买家。": "Once approved, the refund is recorded as refunded offline, posted to the refund ledger, and after-sales is notified. Make sure the money has been returned to the buyer as recorded.",
+  "驳回后释放预留的可退金额，退款单回到“失败”状态，可以重试退款或重新登记线下退款。": "Rejecting releases the reserved refundable amount and returns the refund to Failed, where it can be retried or recorded offline again.",
+  "确认通过": "Approve",
+  "确认驳回": "Reject",
+  "确认下架": "Unlist",
+  "下架 {{sku}}？": "Unlist {{sku}}?",
+  "已付款未发货的订单照常履约。": "Paid orders that have not shipped will still be fulfilled.",
+  "重新提交开票？": "Resubmit this invoice?",
+  "将按原申请向开票服务商重新提交子单 {{orderNo}} 的发票。": "The invoice for order {{orderNo}} will be resubmitted to the invoicing provider using the original request.",
+  "确认重试": "Retry"
 }

@@ -1,4 +1,7 @@
 import { useStaffSession } from "./session";
+import { businessZoneOf, DEFAULT_BUSINESS_ZONE, formatSiteTime, type SiteTimeKind } from "./siteTime";
+
+export { DEFAULT_BUSINESS_ZONE, formatSiteTime, type SiteTimeKind } from "./siteTime";
 
 /**
  * 站点国家（中国站 C4-2d2，变更 cn-#47）：取员工会话的 siteCountry，取不到时按美国站（现有行为）。后台页按站点切换公斤 / 盎司、
@@ -12,16 +15,21 @@ export function useChinaSite(): boolean {
   return useSiteCountry() === "CN";
 }
 
-/** 美国站业务日时区（后端 SiteContext.DEFAULT_BUSINESS_ZONE）：会话取不到时的缺省。 */
-export const DEFAULT_BUSINESS_ZONE = "America/Los_Angeles";
-
 /**
  * 站点业务日时区（shop.site.business-zone，cn-#2；变更 iteration-5 #919）：取员工会话的 siteBusinessZone；旧后端没有这个字段时
  * 按站点国家推（中国站 Asia/Shanghai），都取不到按美国站。报表“今天”、业务日口径的日期都按它算，不要再写死洛杉矶。
  */
 export function useBusinessZone(): string {
-  const s = useStaffSession().data;
-  return s?.siteBusinessZone ?? (s?.siteCountry === "CN" ? "Asia/Shanghai" : DEFAULT_BUSINESS_ZONE);
+  return businessZoneOf(useStaffSession().data);
+}
+
+/**
+ * 按站点业务日时区显示时间的 hook 版（外部 review 2026-12-19）：返回绑定了当前站点时区的格式化函数，会话变化时跟着重渲染。
+ * 模块级的 time 小函数、表格列 render 等拿不到 hook 的地方直接用 formatSiteTime(value)。
+ */
+export function useSiteTime(): (value: string | number | Date, kind?: SiteTimeKind) => string {
+  const zone = useBusinessZone();
+  return (value, kind) => formatSiteTime(value, zone, kind);
 }
 
 /** 某一时刻在站点业务日时区里的日期，yyyy-MM-dd。 */

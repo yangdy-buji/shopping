@@ -10,6 +10,7 @@ import { useState } from "react";
 import { useStaffSession } from "../../session";
 import { hasPermission } from "../../menu";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 export type ShippingUpload = AdminComponents["schemas"]["ShippingUploadView"];
 
@@ -30,7 +31,7 @@ const STATUS: Record<string, { label: string; color: string }> = {
   UPLOADED: { label: t("已上传"), color: "success" },
   FAILED: { label: t("失败"), color: "red" },
 };
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string) => (v ? formatSiteTime(v) : "—");
 
 /**
  * 支付 · 小程序发货信息上传（中国站 C3-3d 接口，后台页 C4-2d1，cn-#46）：缺省列出重试用完仍失败的记录，修好快递编码映射或小程序配置后重新上传。

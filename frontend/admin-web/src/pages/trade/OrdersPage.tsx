@@ -2,8 +2,8 @@ import { businessDayStart, moneyText, useBusinessZone, useChinaSite } from "../.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaffSession } from "../../session";
 import { Button, Card, DatePicker, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tabs, Tag, Timeline, Tooltip, Typography, message } from "antd";
-import type { Dayjs } from "dayjs";
-import { useState } from "react";
+import dayjs, { type Dayjs } from "dayjs";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { hasPermission } from "../../menu";
 import { tradeAdminApi, type OrderFilter, type OrderRow } from "../../api";
@@ -11,6 +11,8 @@ import { RecognitionCard } from "../settlement/RecognitionCard";
 import { DelayNoticesCard } from "./DelayNoticesCard";
 import { OrderOpsPanel } from "./OrderOpsPanel";
 import { t as tr } from "../../i18n";
+import { pageOf, pageParam, useUrlState } from "../../ui/useUrlState";
+import { formatSiteTime } from "../../siteTime";
 
 /** 订单行类型（pricing-core ItemType）的显示名；未知值原样显示（cn-trial 复测：抽屉里显示 GOODS）。 */
 const ITEM_TYPE: Record<string, string> = { GOODS: tr("商品"), GIFT: tr("赠品"), SERVICE: tr("服务") };
@@ -67,11 +69,44 @@ function minus(m?: { amount?: string; currency?: string }) {
  */
 type OrderForm = Omit<OrderFilter, "createdFrom" | "createdTo"> & { range?: [Dayjs | null, Dayjs | null] | null };
 
+/** 地址栏参数：筛选项、下单业务日 from / to（yyyy-MM-dd）、页码、打开的订单详情。 */
+const URL_DEFAULTS = {
+  orderNo: undefined,
+  parentOrderNo: undefined,
+  userId: undefined,
+  product: undefined,
+  status: undefined,
+  from: undefined,
+  to: undefined,
+  page: undefined,
+  detail: undefined,
+};
+const isDay = (v?: string): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && dayjs(v).isValid();
+
 export function OrdersPage() {
   const zone = useBusinessZone();
-  const [filter, setFilter] = useState<OrderFilter>({});
-  const [page, setPage] = useState(1);
-  const [open, setOpen] = useState<string>();
+  // 筛选、页码、打开的详情都在地址栏（刷新、发链接不丢；外部 review 2026-12-19）。日期存业务日 yyyy-MM-dd；
+  // 买家邮箱是个人信息，不进地址，只留在页面状态里
+  const [q, setQ] = useUrlState(URL_DEFAULTS);
+  const [buyerEmail, setBuyerEmail] = useState<string>();
+  const page = pageOf(q.page);
+  const setPage = (p: number) => setQ({ page: pageParam(p) });
+  const open = q.detail;
+  const setOpen = (orderNo?: string) => setQ({ detail: orderNo });
+  // 日期按站点业务日：开始日 0 点到结束日次日 0 点（不含）
+  const filter = useMemo<OrderFilter>(
+    () => ({
+      orderNo: q.orderNo,
+      parentOrderNo: q.parentOrderNo,
+      userId: q.userId,
+      status: q.status,
+      product: q.product,
+      buyerEmail,
+      createdFrom: isDay(q.from) ? businessDayStart(q.from, zone).toISOString() : undefined,
+      createdTo: isDay(q.to) ? businessDayStart(dayjs(q.to).add(1, "day").format("YYYY-MM-DD"), zone).toISOString() : undefined,
+    }),
+    [q.orderNo, q.parentOrderNo, q.userId, q.status, q.product, q.from, q.to, buyerEmail, zone],
+  );
   const orders = useQuery({ queryKey: ["admin-orders", filter, page], queryFn: () => tradeAdminApi.orders(filter, page) });
   // 按邮箱查询时导出用解析出的买家 id（邮箱不进 URL）；邮箱查无此人时不导出
   const emailUnresolved = !!filter.buyerEmail && !orders.data?.buyerUserId;
@@ -81,12 +116,26 @@ export function OrdersPage() {
       <Form<OrderForm>
         layout="inline"
         style={{ marginBottom: 16, rowGap: 8 }}
+        initialValues={{
+          orderNo: q.orderNo,
+          parentOrderNo: q.parentOrderNo,
+          userId: q.userId,
+          product: q.product,
+          status: q.status,
+          range: isDay(q.from) || isDay(q.to) ? [isDay(q.from) ? dayjs(q.from) : null, isDay(q.to) ? dayjs(q.to) : null] : undefined,
+        }}
         onFinish={({ range, ...v }) => {
-          setPage(1);
-          // 日期按站点业务日：开始日 0 点到结束日次日 0 点（不含）
-          const from = range?.[0] ? businessDayStart(range[0].format("YYYY-MM-DD"), zone).toISOString() : undefined;
-          const to = range?.[1] ? businessDayStart(range[1].add(1, "day").format("YYYY-MM-DD"), zone).toISOString() : undefined;
-          setFilter({ ...v, buyerEmail: v.buyerEmail?.trim() || undefined, product: v.product?.trim() || undefined, createdFrom: from, createdTo: to });
+          setBuyerEmail(v.buyerEmail?.trim() || undefined);
+          setQ({
+            orderNo: v.orderNo?.trim() || undefined,
+            parentOrderNo: v.parentOrderNo?.trim() || undefined,
+            userId: v.userId?.trim() || undefined,
+            product: v.product?.trim() || undefined,
+            status: v.status || undefined,
+            from: range?.[0]?.format("YYYY-MM-DD"),
+            to: range?.[1]?.format("YYYY-MM-DD"),
+            page: undefined,
+          });
         }}
       >
         <Form.Item name="orderNo">
@@ -159,7 +208,7 @@ export function OrdersPage() {
           { title: tr("买家"), dataIndex: "buyerMasked" },
           { title: tr("件数"), dataIndex: "itemCount", width: 70, align: "right" },
           { title: tr("实付"), dataIndex: "payAmount", width: 110, align: "right", render: money },
-          { title: tr("下单时间"), dataIndex: "createdAt", width: 170, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? new Date(v).toLocaleString("zh-CN") : ""}</span> },
+          { title: tr("下单时间"), dataIndex: "createdAt", width: 170, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? formatSiteTime(v) : ""}</span> },
         ]}
       />
       {open && <OrderDrawer orderNo={open} onClose={() => setOpen(undefined)} />}
@@ -202,7 +251,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
             <Descriptions.Item label={tr("地址")}>{receiverAddressText(d.receiver, china)}</Descriptions.Item>
             <Descriptions.Item label={tr("支付方式")}>{paymentBriefText(d.paymentMethodBrief)}</Descriptions.Item>
             {d.status === "WAIT_PAY" && (
-              <Descriptions.Item label={tr("付款截止")}>{d.payDeadline ? new Date(d.payDeadline).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
+              <Descriptions.Item label={tr("付款截止")}>{d.payDeadline ? formatSiteTime(d.payDeadline) : "—"}</Descriptions.Item>
             )}
             {d.closeReason && <Descriptions.Item label={tr("关闭原因")}>{d.closeReason}</Descriptions.Item>}
           </Descriptions>
@@ -254,7 +303,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                       <Descriptions column={3} size="small" title={tr("时间线")}>
                         {(d.timeline ?? []).map((t) => (
                           <Descriptions.Item key={t.label} label={TIMELINE_LABEL[t.label ?? ""] ?? t.label}>
-                            {t.at ? new Date(t.at).toLocaleString("zh-CN") : ""}
+                            {t.at ? formatSiteTime(t.at) : ""}
                           </Descriptions.Item>
                         ))}
                       </Descriptions>
@@ -263,7 +312,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                     <Card size="small" title={tr("状态日志")}>
                       <Timeline
                         items={(logs.data ?? []).map((l) => ({
-                          children: `${l.at ? new Date(l.at).toLocaleString("zh-CN") : ""} ${l.event} ${l.from ?? ""} → ${l.to ?? ""}（${l.operatorType}）`,
+                          children: `${l.at ? formatSiteTime(l.at) : ""} ${l.event} ${l.from ?? ""} → ${l.to ?? ""}（${l.operatorType}）`,
                         }))}
                       />
                     </Card>
@@ -308,7 +357,7 @@ export function RemarksCard({ orderNo }: { orderNo: string }) {
         dataSource={Array.isArray(remarks.data) ? remarks.data : []}
         renderItem={(r) => (
           <List.Item>
-            {r.content}（{r.createdAt ? new Date(r.createdAt).toLocaleString("zh-CN") : ""} {" "}{tr("· 员工")}{" "}{r.operatorId}）
+            {r.content}（{r.createdAt ? formatSiteTime(r.createdAt) : ""} {" "}{tr("· 员工")}{" "}{r.operatorId}）
           </List.Item>
         )}
       />

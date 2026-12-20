@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Card, Input, Modal, Segmented, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Card, Input, Modal, Popconfirm, Segmented, Space, Table, Tag, Typography } from "antd";
 import { Button } from "../../ui/async";
 import { useState } from "react";
 import {
@@ -13,12 +13,17 @@ import {
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
 import { hasPermission } from "../../menu";
+import { pageOf, pageParam, useUrlState } from "../../ui/useUrlState";
+import { formatSiteTime } from "../../siteTime";
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string) => (v ? formatSiteTime(v) : "—");
 const money = (m?: { amount?: string | number; currency?: unknown }) =>
   m?.amount !== undefined
     ? `${String(m.amount)} ${typeof m.currency === "string" ? m.currency : ""}`.trim()
     : "—";
+
+/** 地址栏参数：状态页签（缺省待人工处理）、子单号、页码。 */
+const URL_DEFAULTS = { status: "FAILED", orderNo: undefined, page: undefined };
 
 /**
  * 交易 · 电子发票（中国站，C4-2d1，cn-#46）：缺省列出待人工处理（FAILED）的开票申请，可重试；服务商不支持红冲时（RED_MANUAL）
@@ -27,8 +32,11 @@ const money = (m?: { amount?: string | number; currency?: unknown }) =>
 export function InvoicesPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const [status, setStatus] = useState("FAILED");
-  const [orderNo, setOrderNo] = useState("");
+  // 状态、子单号、页码在地址栏（刷新、发链接不丢；外部 review 2026-12-19）
+  const [q, setQ] = useUrlState(URL_DEFAULTS);
+  const status = q.status ?? "FAILED";
+  const orderNo = q.orderNo ?? "";
+  const page = pageOf(q.page);
   const [red, setRed] = useState<AdminInvoiceRecord>();
   const canOperate = hasPermission(
     "trade:order:operate",
@@ -62,7 +70,7 @@ export function InvoicesPage() {
           <Segmented
             aria-label={t("状态")}
             value={status}
-            onChange={(v) => setStatus(String(v))}
+            onChange={(v) => setQ({ status: String(v), page: undefined })}
             options={[
               { value: "FAILED", label: t("待人工处理") },
               { value: "RED_MANUAL", label: t("待人工红冲") },
@@ -74,7 +82,8 @@ export function InvoicesPage() {
             aria-label={t("子单号")}
             placeholder={t("按子单号查询")}
             allowClear
-            onSearch={(v) => setOrderNo(v.trim())}
+            defaultValue={orderNo}
+            onSearch={(v) => setQ({ orderNo: v.trim(), page: undefined })}
             style={{ width: 240 }}
           />
         </Space>
@@ -94,6 +103,8 @@ export function InvoicesPage() {
           dataSource={disabled ? [] : list.data}
           size="middle"
           pagination={{
+            current: page,
+            onChange: (p) => setQ({ page: pageParam(p) }),
             pageSize: 20,
             showSizeChanger: false,
             showTotal: (n) => t("共 {{n}} 条", { n }),
@@ -166,9 +177,14 @@ export function InvoicesPage() {
                 canOperate && (
                   <Space size={4} wrap>
                     {v.status === "FAILED" && (
-                      <Button size="small" onClick={() => retry(v)}>
-                        {t("重试")}
-                      </Button>
+                      <Popconfirm
+                        title={t("重新提交开票？")}
+                        description={t("将按原申请向开票服务商重新提交子单 {{orderNo}} 的发票。", { orderNo: v.orderNo ?? "" })}
+                        okText={t("确认重试")}
+                        onConfirm={() => retry(v)}
+                      >
+                        <Button size="small">{t("重试")}</Button>
+                      </Popconfirm>
                     )}
                     {pendingRedRecords(v).map((r) => (
                       <Button

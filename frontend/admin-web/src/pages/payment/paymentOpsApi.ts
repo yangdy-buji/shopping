@@ -3,6 +3,7 @@ import { request, type AdminComponents } from "@yuanyuan/api-client";
 import { qs } from "../../api";
 import { codeText } from "../../dict";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 type S = AdminComponents["schemas"];
 export type PayOrderRow = S["PayOrderRow"];
@@ -115,7 +116,7 @@ export const OFFLINE_CHANNELS = [
 ];
 
 export const money = (m?: { amount?: string; currency?: string } | null) => moneyText(m);
-export const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+export const time = (v?: string | null) => (v ? formatSiteTime(v) : "—");
 
 const base = "/api/admin/v1/payment";
 

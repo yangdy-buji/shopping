@@ -141,7 +141,8 @@ describe("系统设置", () => {
     await waitFor(() => expect(within(row("Ops")).queryByText("仓库")).toBeTruthy());
     expect(within(row("Ops")).getByText("客服")).toBeTruthy();
     expect(within(row("Ops")).queryByText("只看订单")).toBeNull();
-    expect(within(row("Ops")).getByText(new Date("2026-11-27T08:00:00Z").toLocaleString("zh-CN"))).toBeTruthy();
+    // 最近登录按站点业务日时区显示（会话没带时区按美国站洛杉矶，UTC-8），不再按运行测试的机器时区（外部 review 2026-12-19）
+    expect(within(row("Ops")).getByText("2026/11/27 00:00:00")).toBeTruthy();
     expect(within(row("Boss")).getByText("管理员")).toBeTruthy();
     expect(within(row("Odd")).getByText("Passport 应用管理")).toBeTruthy();
     expect(within(row("Odd")).getByText("Passport 角色（1 项权限）")).toBeTruthy();

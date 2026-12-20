@@ -5,6 +5,7 @@ import { useState } from "react";
 import { notifyApi, type NotifyBroadcastItem, type NotifySendLogItem } from "./opsApi";
 import { t } from "../../i18n";
 import { CHANNEL_LABEL } from "./NotificationTemplatesPage";
+import { formatSiteTime } from "../../siteTime";
 
 const STATUS: Record<string, { label: string; color: string }> = {
   PENDING: { label: t("发送中 / 等待重投"), color: "processing" },
@@ -14,7 +15,7 @@ const STATUS: Record<string, { label: string; color: string }> = {
   FAILED: { label: t("失败"), color: "red" },
   SUPPRESSED: { label: t("已拦截"), color: "orange" },
 };
-const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string | null) => (v ? formatSiteTime(v) : "—");
 
 type Query = { email?: string; recipientId?: string; messageNo?: string; eventId?: string; templateCode?: string; status?: string };
 

@@ -7,15 +7,16 @@ import { EventDeadLettersTab } from "./EventDeadLettersTab";
 import { jobApi, type JobRunItem, type JobStatusItem } from "./opsApi";
 import { t as tr } from "../../i18n";
 import { useStaffNames } from "./useStaffNames";
+import { formatSiteTime } from "../../siteTime";
 
-const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string | null) => (v ? formatSiteTime(v) : "—");
 /** 大盘里的时间只显示月日与时分秒（列更窄，一屏放下全部列），完整时间放悬浮提示。 */
 const shortTime = (v?: string | null) => {
   if (!v) return "—";
   const d = new Date(v);
   const pad = (n: number) => String(n).padStart(2, "0");
   return (
-    <span title={d.toLocaleString("zh-CN")} style={{ whiteSpace: "nowrap" }}>
+    <span title={formatSiteTime(d)} style={{ whiteSpace: "nowrap" }}>
       {`${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`}
     </span>
   );

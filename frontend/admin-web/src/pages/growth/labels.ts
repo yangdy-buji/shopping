@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 export const statusLabel = (s?: string) =>
   (
@@ -35,7 +36,7 @@ export const aiLabel = (s?: string) =>
     }) as Record<string, string>
   )[s ?? ""] ?? s ?? "-";
 
-export const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+export const time = (v?: string | null) => (v ? formatSiteTime(v) : "-");
 
 /** 变体发布状态（G3）。 */
 export const publishStatusLabel = (s?: string | null) =>

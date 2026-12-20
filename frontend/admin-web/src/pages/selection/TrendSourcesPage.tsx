@@ -6,6 +6,7 @@ import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
 import { METRIC_TYPE } from "./selectionUi";
 import { selectionApi, type CollectRunView, type ImportRow, type SignalView, type SourceView, type UpdateSourceRequest } from "./selectionApi";
+import { formatSiteTime } from "../../siteTime";
 
 const COMPLIANCE_LABEL: Record<string, string> = {
   OFFICIAL_API: t("官方接口"),
@@ -49,7 +50,7 @@ const listPagination = {
   showTotal: (n: number) => t("共 {{n}} 条", { n }),
 };
 
-const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+const time = (v?: string | null) => (v ? formatSiteTime(v) : "-");
 const dash = (v?: string | number | null) => (v === null || v === undefined || v === "" ? "-" : String(v));
 
 function RunStatusTag({ status }: { status?: string | null }) {

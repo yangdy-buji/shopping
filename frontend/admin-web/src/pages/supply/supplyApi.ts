@@ -3,6 +3,7 @@ import { type AdminComponents, newIdempotencyKey, request } from "@yuanyuan/api-
 import { hasPermission } from "../../menu";
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
+import { formatSiteTime } from "../../siteTime";
 
 type S = AdminComponents["schemas"];
 export type ManualPo = S["ManualPoResponse"];
@@ -234,4 +235,4 @@ export const DIFF_STATUS: Record<string, string> = {
 export const FULFILLMENT_MODE: Record<string, string> = { DROPSHIP_TO_CONSUMER: t("直发买家"), SHIP_TO_WAREHOUSE: t("发往仓库") };
 
 export const money = (m?: { amount?: string; currency?: string } | null) => moneyText(m, "-");
-export const time = (s?: string | null) => (s ? new Date(s).toLocaleString() : "-");
+export const time = (s?: string | null) => (s ? formatSiteTime(s) : "-");

@@ -14,6 +14,7 @@ import {
   type VelocityRule,
 } from "../../api";
 import { t as tr } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 const BLOCK_TYPES: { value: RiskBlockType; label: string; placeholder: string }[] = [
   { value: "ACCOUNT", label: tr("账号"), placeholder: tr("买家 id，如 1234567890") },
@@ -51,7 +52,7 @@ const WINDOWS = [
   { value: "24h", label: tr("24 小时") },
 ];
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+const time = (v?: string) => (v ? formatSiteTime(v) : "-");
 
 function useFail() {
   const { message } = App.useApp();

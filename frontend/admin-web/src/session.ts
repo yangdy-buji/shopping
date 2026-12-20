@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { setStaffAuthMode } from "@yuanyuan/api-client";
 import { adminApi, type StaffAuthConfig } from "./api";
+import { businessZoneOf, setCurrentBusinessZone } from "./siteTime";
 
 export type { StaffSession } from "./api";
 
@@ -8,7 +9,12 @@ export type { StaffSession } from "./api";
 export function useStaffSession() {
   return useQuery({ meta: { silentError: true },
     queryKey: ["admin-session"],
-    queryFn: adminApi.session,
+    // 取到会话即记下站点业务日时区，供 formatSiteTime 在非组件代码里用（时间显示统一按站点时区，外部 review 2026-12-19）
+    queryFn: async () => {
+      const session = await adminApi.session();
+      setCurrentBusinessZone(businessZoneOf(session));
+      return session;
+    },
     staleTime: 60_000,
   });
 }

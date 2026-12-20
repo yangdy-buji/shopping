@@ -6,6 +6,7 @@ import { label } from "../../dict";
 import { AUDIT_ACTION, AUDIT_TARGET } from "./auditActions";
 import { t } from "../../i18n";
 import { useStaffNames } from "./useStaffNames";
+import { formatSiteTime } from "../../siteTime";
 
 const isEmptyDetail = (d: unknown) => d == null || (typeof d === "object" && Object.keys(d as object).length === 0);
 
@@ -49,7 +50,7 @@ export function AuditPage() {
           ),
         }}
         columns={[
-          { title: t("时间"), dataIndex: "createdAt", width: 165, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? new Date(v).toLocaleString("zh-CN") : ""}</span> },
+          { title: t("时间"), dataIndex: "createdAt", width: 165, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? formatSiteTime(v) : ""}</span> },
           { title: t("操作人"), dataIndex: "accountId", width: 150, ellipsis: true, render: (v?: string) => staffName(v) },
           {
             title: t("动作"),

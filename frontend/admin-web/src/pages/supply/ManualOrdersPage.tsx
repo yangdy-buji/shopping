@@ -7,10 +7,11 @@ import { useState } from "react";
 import { manualSupplyApi, money, type ManualPo, type ManualShipTo, type ManualTab, supplyApi } from "./supplyApi";
 import { FeatureOffNotice, useFlagsOff } from "../../featureFlags";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 const REJECT_REASONS = ["OUT_OF_STOCK", "PRODUCT_DELISTED", "PRICE_CHANGED", "ADDRESS_UNREACHABLE", "OTHER"];
 
-const time = (s?: string | null) => (s ? new Date(s).toLocaleString() : "-");
+const time = (s?: string | null) => (s ? formatSiteTime(s) : "-");
 
 type Dialog = { kind: "accept" | "ship" | "reject"; po: ManualPo } | null;
 

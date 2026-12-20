@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Table, Tag } from "antd";
 import { shippingApi, type ShipDelayNotice } from "../fulfillment/shippingApi";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 export const DELAY_OUTCOME: Record<string, { label: string; color: string }> = {
   PENDING: { label: t("待买家回复"), color: "orange" },
@@ -14,7 +15,7 @@ export const DELAY_OUTCOME: Record<string, { label: string; color: string }> = {
 
 const SOURCE: Record<string, string> = { BUYER_LOGIN: t("登录后回复"), EMAIL_LINK: t("邮件链接"), SYSTEM: t("系统") };
 
-const at = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const at = (v?: string) => (v ? formatSiteTime(v) : "—");
 
 /** 订单详情：FTC 延迟通知记录与买家回复（管理后台 #10；只读，查询失败或没有记录时不展示）。 */
 export function DelayNoticesCard({ orderNo }: { orderNo: string }) {

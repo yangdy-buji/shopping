@@ -4,6 +4,7 @@ import { App, Button, Card, Col, Descriptions, Popconfirm, Row, Space, Statistic
 import { useParams } from "react-router";
 import { NOTICE_STATUS, RECALL_STATUS, REMEDY, recallApi, type RecallDetail } from "./recallApi";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 /** 召回单详情与进度看板：触达数（交易）、申请数与完成数（售后）。 */
 export function RecallDetailPage() {
@@ -91,7 +92,7 @@ export function RecallDetailPage() {
           <>
             <p>
               {t("触达状态：")}{NOTICE_STATUS[p.noticeStatus ?? ""] ?? p.noticeStatus}
-              {t("（第")}{" "}{p.scanRound} {" "}{t("轮")}{p.rescanAt ? t("，补扫时间 {{value}}", { value: new Date(p.rescanAt).toLocaleString("zh-CN") }) : ""}）
+              {t("（第")}{" "}{p.scanRound} {" "}{t("轮")}{p.rescanAt ? t("，补扫时间 {{value}}", { value: formatSiteTime(p.rescanAt) }) : ""}）
             </p>
             <Row gutter={16}>
               <Col span={6}>

@@ -5,6 +5,8 @@ import { Button } from "../../ui/async";
 import { useState } from "react";
 import { notifyApi, type NotifyMappingItem, type NotifyPreview, type NotifyTemplateItem } from "./opsApi";
 import { t as tr } from "../../i18n";
+import { useCloseGuard } from "../../ui/useCloseGuard";
+import { formatSiteTime } from "../../siteTime";
 
 const CATEGORY: Record<string, string> = { TRANSACTIONAL: tr("交易"), MARKETING: tr("营销"), OPS: tr("运营") };
 const VERSION_STATUS: Record<string, { label: string; color: string }> = {
@@ -15,7 +17,7 @@ const VERSION_STATUS: Record<string, { label: string; color: string }> = {
 const CHANNELS = ["EMAIL", "INBOX", "SMS"];
 /** 消息渠道（后端 MessageChannel）。 */
 export const CHANNEL_LABEL: Record<string, string> = { EMAIL: tr("邮件"), INBOX: tr("站内信"), SMS: tr("短信") };
-const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string | null) => (v ? formatSiteTime(v) : "—");
 
 function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: () => void }) {
   const { message, modal } = App.useApp();
@@ -25,6 +27,9 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
   const locale = item.locale ?? "en-US";
   const [form] = Form.useForm<{ subject?: string; body: string }>();
   const [preview, setPreview] = useState<NotifyPreview>();
+  // 主题 / 正文改过没存草稿就关抽屉先确认（外部 review 2026-12-19）
+  const [dirty, setDirty] = useState(false);
+  const close = useCloseGuard(dirty, onClose);
   const detail = useQuery({ queryKey: ["notify-template", code, channel, locale], queryFn: () => notifyApi.template(code, channel, locale) });
   const versions = detail.data?.versions ?? [];
   const draft = versions.find((v) => v.status === "DRAFT");
@@ -42,6 +47,7 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
     try {
       await notifyApi.saveDraft(code, channel, { subject: v.subject, body: v.body, expectedDraftUpdatedAt: draft?.updatedAt }, locale);
       message.success(tr("草稿已保存，发布后才会生效"));
+      setDirty(false);
       refresh();
     } catch (e) {
       fail(e);
@@ -71,7 +77,7 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
     });
 
   return (
-    <Drawer open width={720} onClose={onClose} title={`${code} · ${CHANNEL_LABEL[channel] ?? channel} · ${locale}`} destroyOnHidden>
+    <Drawer open width={720} onClose={close} title={`${code} · ${CHANNEL_LABEL[channel] ?? channel} · ${locale}`} destroyOnHidden>
       {detail.data && base && (
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           <Typography.Text>
@@ -82,7 +88,7 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
           {(detail.data.requiredVariables ?? []).length > 0 && (
             <Alert type="warning" showIcon message={tr("法定要素，必须保留：{{value}}", { value: detail.data.requiredVariables!.join("、") })} />
           )}
-          <Form form={form} layout="vertical" key={`${base.version}`} initialValues={{ subject: base.subject, body: base.body?.replaceAll("\\n", "\n") }}>
+          <Form form={form} layout="vertical" key={`${base.version}`} initialValues={{ subject: base.subject, body: base.body?.replaceAll("\\n", "\n") }} onValuesChange={() => setDirty(true)}>
             {channel !== "INBOX" && base.subject != null && (
               <Form.Item label={tr("主题")} name="subject" rules={[{ required: true, max: 255 }]}>
                 <Input />

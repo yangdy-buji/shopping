@@ -14,6 +14,7 @@ import {
   type VirtualFailureRow,
 } from "./virtualApi";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 /** 状态码 → Tag 颜色（成功 green、处理中 blue、警告 orange、失败 red、已结束 default）。 */
 const STATUS_COLOR: Record<string, string> = {
@@ -138,7 +139,7 @@ export function CredentialPoolPage() {
             {
               title: t("下次自动重试"),
               dataIndex: "nextRetryAt",
-              render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : t("已转人工")),
+              render: (v: string) => (v ? formatSiteTime(v) : t("已转人工")),
             },
             {
               title: t("操作"),

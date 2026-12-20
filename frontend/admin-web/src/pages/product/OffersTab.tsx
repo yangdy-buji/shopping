@@ -5,6 +5,7 @@ import {
   Input,
   List,
   Modal,
+  Popconfirm,
   Select,
   Space,
   Table,
@@ -20,6 +21,10 @@ import { t } from "../../i18n";
 import { OFFER_STATUS, REVIEW_STATUS, useFail } from "./offerShared";
 import { moneyText } from "../../site";
 import { OfferDrawer, NewOfferDrawer } from "./OfferDrawers";
+import { pageOf, pageParam, useUrlState } from "../../ui/useUrlState";
+
+/** 地址栏参数：状态、关键字、标签、页码、正在编辑的商品（offerId）。 */
+const URL_DEFAULTS = { status: undefined, keyword: undefined, tag: undefined, page: undefined, detail: undefined };
 
 /** 列表行：一个 offer，或同一产品多个规格合成的分组行（children 是各规格）。 */
 export type OfferRow = OfferItem & { groupKey?: string; variantCount?: number; minPrice?: OfferItem["unitPrice"]; maxPrice?: OfferItem["unitPrice"]; children?: OfferItem[] };
@@ -79,11 +84,12 @@ export function OffersTab() {
   const { message } = App.useApp();
   const fail = useFail();
   const qc = useQueryClient();
-  const [status, setStatus] = useState<string>();
-  const [keyword, setKeyword] = useState<string>();
-  const [tag, setTag] = useState<string>();
-  const [page, setPage] = useState(1);
-  const [editing, setEditing] = useState<string>();
+  // 筛选、页码、正在编辑的商品都在地址栏（刷新、发链接不丢；外部 review 2026-12-19）
+  const [q, setQ] = useUrlState(URL_DEFAULTS);
+  const { status, keyword, tag } = q;
+  const page = pageOf(q.page);
+  const editing = q.detail;
+  const setEditing = (offerId?: string) => setQ({ detail: offerId });
   const [creating, setCreating] = useState(false);
   const offers = useQuery({ queryKey: ["offers", status, keyword, tag, page], queryFn: () => offerApi.list({ status, keyword, tag, page }) });
   // 按标签筛选（变更 iteration-5 #483）。没有标签权限时取不到定义，不显示这个筛选
@@ -147,10 +153,10 @@ export function OffersTab() {
               placeholder={t("全部状态")}
               aria-label={t("状态筛选")}
               style={{ width: 200 }}
+              value={status}
               options={Object.entries(OFFER_STATUS).map(([value, s]) => ({ value, label: s.label }))}
               onChange={(v?: string) => {
-                setStatus(v);
-                setPage(1);
+                setQ({ status: v, page: undefined });
                 clearSelection();
               }}
             />
@@ -161,15 +167,15 @@ export function OffersTab() {
                 placeholder={t("全部标签")}
                 aria-label={t("标签筛选")}
                 style={{ width: 200 }}
+                value={tag}
                 options={(tagCodes.data ?? []).map((d) => ({ value: d.code!, label: d.code! }))}
                 onChange={(v?: string) => {
-                  setTag(v);
-                  setPage(1);
+                  setQ({ tag: v, page: undefined });
                   clearSelection();
                 }}
               />
             )}
-            <Input.Search placeholder={t("SKU 或标题")} aria-label={t("搜索商品")} allowClear style={{ width: 260 }} onSearch={(v) => { setKeyword(v || undefined); setPage(1); clearSelection(); }} />
+            <Input.Search placeholder={t("SKU 或标题")} aria-label={t("搜索商品")} allowClear defaultValue={keyword} style={{ width: 260 }} onSearch={(v) => { setQ({ keyword: v.trim() || undefined, page: undefined }); clearSelection(); }} />
           </Space>
           <Space wrap>
             <Button disabled={!selected.length} onClick={() => setBatch("on")}>{t("批量上架（{{n}}）", { n: selected.length })}</Button>
@@ -201,7 +207,7 @@ export function OffersTab() {
           pageSize: 20,
           total: offers.data?.total,
           onChange: (p) => {
-            setPage(p);
+            setQ({ page: pageParam(p) });
             clearSelection();
           },
           showTotal: (n) => t("共 {{n}} 个规格", { n }),
@@ -234,7 +240,14 @@ export function OffersTab() {
                 <Space size={0}>
                   <Button size="small" type="link" onClick={() => setEditing(o.offerId)}>{t("编辑")}</Button>
                   {o.status === "ON_SHELF" ? (
-                    <Button size="small" type="link" onClick={() => shelf(o, false)}>{t("下架")}</Button>
+                    <Popconfirm
+                      title={t("下架 {{sku}}？", { sku: o.sellerSku ?? "" })}
+                      description={t("已付款未发货的订单照常履约。")}
+                      okText={t("确认下架")}
+                      onConfirm={() => shelf(o, false)}
+                    >
+                      <Button size="small" type="link">{t("下架")}</Button>
+                    </Popconfirm>
                   ) : (
                     <Button size="small" type="link" disabled={o.status === "BANNED"} title={o.status === "BANNED" ? t("已封禁的商品须先在“商品审核”解封") : undefined} onClick={() => shelf(o, true)}>{t("上架")}</Button>
                   )}

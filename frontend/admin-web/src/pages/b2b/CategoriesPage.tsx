@@ -9,7 +9,7 @@ import { BilingualInput, biMax } from "./BilingualInput";
 import { CoverInput } from "./ImageUpload";
 import { LoadError } from "./LoadError";
 import { Thumb } from "./Thumb";
-import { useCloseGuard } from "./useCloseGuard";
+import { useCloseGuard } from "../../ui/useCloseGuard";
 import { CONFLICT_TEXT, LIMITS, b2bApi, bi, isConflict, useAttempt, useB2bPerms, type B2bCategory, type B2bCategorySave } from "./b2bApi";
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;

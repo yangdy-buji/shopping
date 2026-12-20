@@ -16,6 +16,7 @@ import type { Dayjs } from "dayjs";
 import { useState } from "react";
 import { label } from "../../dict";
 import { t as tr } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 import {
   type S,
   type TagDefinition,
@@ -84,7 +85,7 @@ export function InstancesTab() {
                 dataIndex: "status",
                 render: (v?: string) => <Tag color={v === "ACTIVE" ? "green" : "default"}>{label(TAG_STATUS, v)}</Tag>,
               },
-              { title: tr("到期"), dataIndex: "expireAt", render: (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
+              { title: tr("到期"), dataIndex: "expireAt", render: (v?: string) => (v ? formatSiteTime(v) : "—") },
               {
                 title: tr("操作"),
                 render: (_, r) =>

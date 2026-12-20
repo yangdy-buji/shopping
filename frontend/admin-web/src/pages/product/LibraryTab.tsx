@@ -8,6 +8,7 @@ import { leafTreeData } from "./CategoriesPage";
 import { ProductFields, toProductPayload, type ProductFormValues } from "./ProductForm";
 import { t } from "../../i18n";
 import { downloadTransfer, TransferImportModal } from "./TransferImportModal";
+import { useUrlState } from "../../ui/useUrlState";
 
 const STATUS: Record<string, { color?: string; label: string }> = {
   ACTIVE: { color: "green", label: t("在库") },
@@ -16,12 +17,16 @@ const STATUS: Record<string, { color?: string; label: string }> = {
   BLOCKED: { color: "red", label: t("封禁") },
 };
 
+const URL_DEFAULTS = { libKeyword: undefined };
+
 /** 产品库（管理后台 #18）：款与变体维护，运营直接建品（创建即 ACTIVE），停产与封禁。 */
 export function LibraryTab() {
   const [suggesting, setSuggesting] = useState<ProductItem>();
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
-  const [keyword, setKeyword] = useState<string>();
+  // 款名搜索词在地址栏（参数名与“商品”页签的 keyword 区分开；外部 review 2026-12-19）
+  const [q, setQ] = useUrlState(URL_DEFAULTS);
+  const keyword = q.libKeyword;
   const [family, setFamily] = useState<FamilyItem>();
   const [creatingFamily, setCreatingFamily] = useState(false);
   const [creatingProduct, setCreatingProduct] = useState(false);
@@ -54,7 +59,7 @@ export function LibraryTab() {
   return (
     <>
       <Space style={{ marginBottom: 12 }}>
-        <Input.Search placeholder={t("搜索款名")} aria-label={t("搜索款名")} allowClear onSearch={(v) => setKeyword(v || undefined)} />
+        <Input.Search placeholder={t("搜索款名")} aria-label={t("搜索款名")} allowClear defaultValue={keyword} onSearch={(v) => setQ({ libKeyword: v.trim() || undefined })} />
         <Button type="primary" onClick={() => setCreatingFamily(true)}>{t("新建款")}</Button>
         <Button onClick={() => setImporting(true)}>{t("导入产品")}</Button>
       </Space>

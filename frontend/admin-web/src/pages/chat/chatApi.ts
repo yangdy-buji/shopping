@@ -2,6 +2,7 @@ import { type AdminComponents, ApiError, request } from "@yuanyuan/api-client";
 import { hasPermission } from "../../menu";
 import { useStaffSession } from "../../session";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 type S = AdminComponents["schemas"];
 export type ChatSession = S["ChatDeskSession"];
@@ -212,4 +213,4 @@ export const DAYS: Record<string, string> = {
   SUN: t("周日"),
 };
 
-export const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+export const time = (v?: string | null) => (v ? formatSiteTime(v) : "—");

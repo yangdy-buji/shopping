@@ -9,6 +9,7 @@ import { label } from "../../dict";
 import { FeatureOffNotice } from "../../featureFlags";
 import { t } from "../../i18n";
 import { locationText } from "../listing/listing";
+import { useCloseGuard } from "../../ui/useCloseGuard";
 import {
   CHECK_CODE,
   CHECK_RESULT,
@@ -37,6 +38,9 @@ function Detail({ id, canManage, onClose, onChanged }: { id: string; canManage: 
   const [markdown, setMarkdown] = useState("");
   const [validation, setValidation] = useState<ListingValidation | null>(null);
   const [busy, setBusy] = useState(false);
+  // 发品草稿手工改过、还没提交到发品审核时，关抽屉先确认（外部 review 2026-12-19）
+  const [dirty, setDirty] = useState(false);
+  const close = useCloseGuard(dirty, onClose);
   const p = product.data;
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
@@ -66,6 +70,7 @@ function Detail({ id, canManage, onClose, onChanged }: { id: string; canManage: 
     try {
       const d = await supplyApi.listingDraft(id, categoryId);
       setMarkdown(d.markdown ?? "");
+      setDirty(false);
       setValidation(null);
     } catch (e) {
       message.error(errorMessage(e, t("操作失败")));
@@ -81,7 +86,7 @@ function Detail({ id, canManage, onClose, onChanged }: { id: string; canManage: 
   };
 
   return (
-    <Drawer open width={760} title={p?.title ?? t("货源详情")} onClose={onClose}>
+    <Drawer open width={760} title={p?.title ?? t("货源详情")} onClose={close}>
       {p && (
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           <Descriptions size="small" column={2} bordered>
@@ -152,7 +157,7 @@ function Detail({ id, canManage, onClose, onChanged }: { id: string; canManage: 
               </Space>
               {markdown && (
                 <Space direction="vertical" style={{ width: "100%", marginTop: 12 }}>
-                  <Input.TextArea aria-label={t("发品草稿")} value={markdown} onChange={(e) => setMarkdown(e.target.value)} autoSize={{ minRows: 12, maxRows: 30 }} />
+                  <Input.TextArea aria-label={t("发品草稿")} value={markdown} onChange={(e) => { setMarkdown(e.target.value); setDirty(true); }} autoSize={{ minRows: 12, maxRows: 30 }} />
                   {validation && (
                     <Alert
                       type={validation.passed ? "success" : "warning"}
@@ -173,6 +178,7 @@ function Detail({ id, canManage, onClose, onChanged }: { id: string; canManage: 
                       onClick={() =>
                         act(async () => {
                           const r = await supplyApi.listingSubmit(id, markdown);
+                          setDirty(false);
                           message.info(`${t("发品提交")} ${r.submissionNo}：${r.status}`);
                         }, t("已提交"))
                       }
@@ -217,6 +223,12 @@ export function SourceCatalogPage() {
   const [searching, setSearching] = useState(false);
   const [form] = Form.useForm();
   const [searchForm] = Form.useForm();
+  const [registerDirty, setRegisterDirty] = useState(false);
+  const endRegistering = () => {
+    setRegisterDirty(false);
+    setRegistering(false);
+  };
+  const closeRegistering = useCloseGuard(registerDirty, endRegistering);
   const [results, setResults] = useState<Awaited<ReturnType<typeof supplyApi.search>> | null>(null);
   const suppliers = useQuery({ queryKey: ["supply-suppliers"], queryFn: supplyApi.suppliers });
   const list = useQuery({ meta: { silentError: true }, queryKey: ["supply-sources", status, supplierId], queryFn: () => supplyApi.sourceProducts({ supplierId, curationStatus: status }) });
@@ -234,7 +246,7 @@ export function SourceCatalogPage() {
         variants: (v.variants ?? []).map((x: { extVariantId: string; extSku?: string; cost?: string }) => ({ extVariantId: x.extVariantId, extSku: x.extSku, cost: x.cost })),
       });
       message.success(t("已登记"));
-      setRegistering(false);
+      endRegistering();
       form.resetFields();
       void refresh();
     } catch (e) {
@@ -313,9 +325,9 @@ export function SourceCatalogPage() {
       {list.error && <Alert type="error" showIcon message={errorMessage(list.error, t("加载失败"))} />}
       <Tabs activeKey={status} onChange={setStatus} items={Object.entries(CURATION).map(([key, l]) => ({ key, label: l, children: table }))} />
       {detail && <Detail id={detail} canManage={canManage} onClose={() => setDetail(null)} onChanged={() => void refresh()} />}
-      <Modal open={registering} title={t("登记货源")} okText={t("保存")} cancelText={t("取消")} onOk={register} onCancel={() => setRegistering(false)} destroyOnHidden width={720}>
+      <Modal open={registering} title={t("登记货源")} okText={t("保存")} cancelText={t("取消")} onOk={register} onCancel={closeRegistering} destroyOnHidden width={720}>
         <Typography.Paragraph type="secondary">{t("没有目录接口的供应商（人工供应商）在这里登记货源与成本，登记后为候选。")}</Typography.Paragraph>
-        <Form form={form} layout="vertical" preserve={false} initialValues={{ variants: [{}] }}>
+        <Form form={form} layout="vertical" preserve={false} initialValues={{ variants: [{}] }} onValuesChange={() => setRegisterDirty(true)}>
           <Form.Item label={t("供应商")} name="supplierId" rules={[{ required: true, message: t("请选择供应商") }]}>
             <Select options={supplierOptions} />
           </Form.Item>

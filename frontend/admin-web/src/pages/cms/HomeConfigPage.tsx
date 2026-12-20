@@ -7,6 +7,8 @@ import { Button } from "../../ui/async";
 import { useState } from "react";
 import { adminApi, type FloorItem, type FloorType, type SaveFloorRequest } from "../../api";
 import { t as tr } from "../../i18n";
+import { useCloseGuard } from "../../ui/useCloseGuard";
+import { formatSiteTime } from "../../siteTime";
 
 /**
  * 前台导购 / 首页配置（管理后台 #3）：楼层新建与编辑（草稿）、发布、下线、上下移动、定时上下线（开始 / 结束时间）与按时刻预览。
@@ -100,7 +102,7 @@ export function toRequest(v: FloorFormValues, version?: number): SaveFloorReques
 
 function schedule(f: FloorItem) {
   if (!f.startAt && !f.endAt) return tr("长期");
-  const fmt = (s?: string) => (s ? new Date(s).toLocaleString("zh-CN") : "—");
+  const fmt = (s?: string) => (s ? formatSiteTime(s) : "—");
   return tr("{{fmt}} 至 {{fmt2}}", { fmt: fmt(f.startAt), fmt2: fmt(f.endAt) });
 }
 
@@ -118,6 +120,13 @@ export function HomeConfigPage() {
   });
   const list = floors.data ?? [];
   const current = editing === "new" ? undefined : editing;
+  // 楼层表单改过没保存就关弹窗先确认（外部 review 2026-12-19）
+  const [dirty, setDirty] = useState(false);
+  const endEditing = () => {
+    setDirty(false);
+    setEditing(undefined);
+  };
+  const closeEditing = useCloseGuard(dirty, endEditing);
 
   const run = async (action: () => Promise<unknown>, ok: string) => {
     try {
@@ -190,18 +199,19 @@ export function HomeConfigPage() {
       <Modal
         title={current ? tr("编辑楼层") : tr("新建楼层")}
         open={!!editing}
-        onCancel={() => setEditing(undefined)}
+        onCancel={closeEditing}
         footer={null}
         destroyOnHidden
         width={720}
       >
         <FloorForm
+          onDirty={() => setDirty(true)}
           initial={current ? toFormValues(current) : { type: "BANNER", banners: [{}], productMode: "ids", sort: "RELEVANCE", limit: 12 }}
           onSubmit={async (v) => {
             try {
               if (current) await adminApi.updateFloor(current.id!, toRequest(v, current.version));
               else await adminApi.createFloor(toRequest(v));
-              setEditing(undefined);
+              endEditing();
               message.success(tr("已保存"));
               qc.invalidateQueries({ queryKey: ["cms-floors"] });
             } catch (e) {
@@ -240,12 +250,12 @@ export function HomeConfigPage() {
   );
 }
 
-function FloorForm({ initial, onSubmit }: { initial: FloorFormValues; onSubmit: (v: FloorFormValues) => Promise<void> }) {
+function FloorForm({ initial, onSubmit, onDirty }: { initial: FloorFormValues; onSubmit: (v: FloorFormValues) => Promise<void>; onDirty: () => void }) {
   const [form] = Form.useForm<FloorFormValues>();
   const type = Form.useWatch("type", form) ?? initial.type;
   const mode = Form.useWatch("productMode", form) ?? initial.productMode;
   return (
-    <Form form={form} layout="vertical" initialValues={initial} onFinish={onSubmit}>
+    <Form form={form} layout="vertical" initialValues={initial} onValuesChange={onDirty} onFinish={onSubmit}>
       <Form.Item label={tr("楼层类型")} name="type" rules={[{ required: true }]}>
         <Select options={Object.entries(TYPE_LABELS).map(([value, label]) => ({ value, label }))} />
       </Form.Item>

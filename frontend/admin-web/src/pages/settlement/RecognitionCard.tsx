@@ -4,6 +4,7 @@ import { Descriptions } from "antd";
 import { adminApi } from "../../api";
 import { useStaffSession } from "../../session";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 const money = (m?: { amount?: string; currency?: string }) => moneyText(m);
 
@@ -28,7 +29,7 @@ export function RecognitionCard({ orderNo }: { orderNo: string }) {
       <Descriptions.Item label={t("确认后退款")}>{money(r.refundedAfterRecognition)}</Descriptions.Item>
       <Descriptions.Item label={t("确认时点")}>
         {r.point === "DELIVERED" ? t("签收") : r.point === "SHIPPED" ? t("发货") : t("未确认")}
-        {r.recognizedAt ? ` · ${new Date(r.recognizedAt).toLocaleString("zh-CN")}` : ""}
+        {r.recognizedAt ? ` · ${formatSiteTime(r.recognizedAt)}` : ""}
       </Descriptions.Item>
     </Descriptions>
   );

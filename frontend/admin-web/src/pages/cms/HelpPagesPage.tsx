@@ -4,6 +4,8 @@ import { Alert, App, Card, Checkbox, DatePicker, Drawer, Form, Input, InputNumbe
 import { Button } from "../../ui/async";
 import { useState } from "react";
 import { t } from "../../i18n";
+import { useCloseGuard } from "../../ui/useCloseGuard";
+import { formatSiteTime } from "../../siteTime";
 
 type S = AdminComponents["schemas"];
 type CmsPageItem = S["CmsPageItem"];
@@ -31,7 +33,7 @@ const STATUS: Record<string, { label: string; color: string }> = {
   PUBLISHED: { label: t("已发布"), color: "green" },
   ARCHIVED: { label: t("已下线"), color: "red" },
 };
-const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string | null) => (v ? formatSiteTime(v) : "—");
 
 function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }) {
   const { message } = App.useApp();
@@ -39,6 +41,9 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
   const q = useQuery({ queryKey: ["cms-page", pageId], queryFn: () => cmsApi.get(pageId) });
   const [form] = Form.useForm<{ title: string; body: string; changeSummary?: string }>();
   const [publishing, setPublishing] = useState(false);
+  // 标题 / 正文改过没存草稿就关抽屉先确认（外部 review 2026-12-19）
+  const [dirty, setDirty] = useState(false);
+  const close = useCloseGuard(dirty, onClose);
   const page = q.data?.page;
   const versions = q.data?.versions ?? [];
   const draft = versions.find((v) => v.versionNo === page?.draftVersionNo);
@@ -58,6 +63,7 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
     const v = await form.validateFields();
     try {
       await cmsApi.saveDraft(pageId, { ...v, version: page!.version! });
+      setDirty(false);
       done(t("草稿已保存；发布前买家看不到"));
     } catch (e) {
       fail(e);
@@ -73,7 +79,10 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
       fail(e);
     }
   };
-  const restoreInto = (v: CmsPageVersionItem) => form.setFieldsValue({ title: v.title, body: v.body, changeSummary: t("恢复自版本 {{versionNo}}", { versionNo: v.versionNo }) });
+  const restoreInto = (v: CmsPageVersionItem) => {
+    form.setFieldsValue({ title: v.title, body: v.body, changeSummary: t("恢复自版本 {{versionNo}}", { versionNo: v.versionNo }) });
+    setDirty(true);
+  };
   const toggleArchive = async () => {
     try {
       await cmsApi.archive(pageId, page!.status !== "ARCHIVED", page!.version!);
@@ -84,7 +93,7 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
   };
 
   return (
-    <Drawer open width={760} onClose={onClose} title={page ? `${policy ? "/policies" : "/help"}/${page.slug}` : ""} destroyOnHidden>
+    <Drawer open width={760} onClose={close} title={page ? `${policy ? "/policies" : "/help"}/${page.slug}` : ""} destroyOnHidden>
       {page && (
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           <Typography.Text>
@@ -97,6 +106,7 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
             layout="vertical"
             key={start?.versionNo}
             initialValues={{ title: start?.title, body: start?.body, changeSummary: draft?.changeSummary }}
+            onValuesChange={() => setDirty(true)}
           >
             <Form.Item label={t("标题（英文，买家可见）")} name="title" rules={[{ required: true, max: 255 }]}>
               <Input />
@@ -183,12 +193,18 @@ export function HelpPagesPage() {
   const qc = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string>();
+  const [createDirty, setCreateDirty] = useState(false);
+  const endCreating = () => {
+    setCreateDirty(false);
+    setCreating(false);
+  };
+  const closeCreating = useCloseGuard(createDirty, endCreating);
   const list = useQuery({ queryKey: ["cms-pages"], queryFn: cmsApi.list });
 
   const create = async (v: { slug: string; title: string; category?: string; sortOrder?: number; body: string }) => {
     try {
       const r = await cmsApi.create(v);
-      setCreating(false);
+      endCreating();
       setEditing(r.page?.id);
       qc.invalidateQueries({ queryKey: ["cms-pages"] });
     } catch (e) {
@@ -241,8 +257,8 @@ export function HelpPagesPage() {
         ]}
       />
       {editing && <EditDrawer pageId={editing} onClose={() => setEditing(undefined)} />}
-      <Modal title={t("新建帮助文章")} open={creating} onCancel={() => setCreating(false)} footer={null} destroyOnHidden width={640}>
-        <Form layout="vertical" onFinish={create}>
+      <Modal title={t("新建帮助文章")} open={creating} onCancel={closeCreating} footer={null} destroyOnHidden width={640}>
+        <Form layout="vertical" onValuesChange={() => setCreateDirty(true)} onFinish={create}>
           <Form.Item label={t("地址（/help/ 之后的部分）")} name="slug" rules={[{ required: true, pattern: /^[a-z0-9]+(-[a-z0-9]+)*$/, message: t("小写字母、数字与单个连字符") }]}>
             <Input placeholder="track-your-order" />
           </Form.Item>

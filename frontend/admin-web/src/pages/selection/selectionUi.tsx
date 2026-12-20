@@ -1,6 +1,7 @@
 import { Image, Space, Tag, Typography } from "antd";
 import { t } from "../../i18n";
 import type { DimensionView, ListingView, Money } from "./selectionApi";
+import { formatSiteTime } from "../../siteTime";
 
 /*
  * 智能选品 X3 页面共用的标签与格式化（今日推荐、候选详情）。后端给的是代码与资源 key，这里只做展示映射，不做业务判定。
@@ -156,7 +157,7 @@ export function score(v?: number | null): string {
   return v === null || v === undefined ? "-" : Number(v).toFixed(1);
 }
 
-export const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+export const time = (v?: string | null) => (v ? formatSiteTime(v) : "-");
 
 export function LabelTag({ map, value }: { map: Record<string, { label: string; color?: string }>; value?: string | null }) {
   if (!value) return <>-</>;

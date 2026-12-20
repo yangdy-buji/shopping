@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { adminApi, catalogApi, type CategoryItem, type ListingSubmission, type SubmissionFilter } from "../../api";
 import { CLIENT, STATUS, StatusTag } from "./listing";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 /** 类目树展平为 id → 名称。 */
 function categoryNames(tree: CategoryItem[] = [], out = new Map<string, string>()) {
@@ -107,7 +108,7 @@ export function SubmissionsPage() {
             ),
           },
           { title: t("商品"), width: 90, align: "right", render: (_, s) => <span style={{ whiteSpace: "nowrap" }}>{t("{{value}} 个商品", { value: s.offers?.length ?? 0 })}</span> },
-          { title: t("提交时间"), dataIndex: "createdAt", width: 165, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? new Date(v).toLocaleString("zh-CN") : ""}</span> },
+          { title: t("提交时间"), dataIndex: "createdAt", width: 165, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? formatSiteTime(v) : ""}</span> },
         ]}
       />
     </Card>

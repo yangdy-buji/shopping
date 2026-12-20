@@ -2,6 +2,12 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, renderPage, serve } from "../../test-utils";
 import { OrdersPage, RemarksCard, adminSubText } from "./OrdersPage";
+import { useLocation } from "react-router";
+
+/** 把当前地址的查询串显示出来，供断言。 */
+function LocationProbe() {
+  return <span data-testid="search">{useLocation().search}</span>;
+}
 import { PurchaseLimitPanel } from "./PurchaseLimitPanel";
 
 const page = {
@@ -143,6 +149,52 @@ describe("交易后台", () => {
     await waitFor(() =>
       expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/orders/S1/remarks"))).toBe(true),
     );
+  });
+
+  it("订单查询：带参数进入即按参数查询，表单回显，详情按参数打开（外部 review 2026-12-19）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"], siteBusinessZone: "America/Los_Angeles" } },
+      { method: "POST", path: "/api/admin/v1/orders/search", body: page },
+      { path: "/api/admin/v1/orders/S1/logs", body: logs },
+      { path: "/api/admin/v1/orders/S1", body: detail },
+    );
+    renderPage(<OrdersPage />, "/orders?status=WAIT_SHIP&product=purifier&from=2026-12-01&to=2026-12-02&page=2&detail=S1");
+    await waitFor(() => {
+      const body = calls.filter((c) => c.path === "/api/admin/v1/orders/search").at(-1)?.body as Record<string, unknown>;
+      expect(body).toMatchObject({
+        statuses: ["WAIT_SHIP"],
+        product: "purifier",
+        // 业务日（洛杉矶，冬令时 UTC-8）：12-01 0 点到 12-03 0 点（不含）
+        createdFrom: "2026-12-01T08:00:00.000Z",
+        createdTo: "2026-12-03T08:00:00.000Z",
+        page: 2,
+      });
+    });
+    expect((screen.getByLabelText("商品") as HTMLInputElement).value).toBe("purifier");
+    expect(calls.some((c) => c.path === "/api/admin/v1/orders/S1")).toBe(true);
+  });
+
+  it("订单查询：改筛选后地址栏更新；买家邮箱不进地址栏（外部 review 2026-12-19）", async () => {
+    serve({ method: "POST", path: "/api/admin/v1/orders/search", body: page });
+    renderPage(
+      <>
+        <OrdersPage />
+        <LocationProbe />
+      </>,
+      "/orders?page=3",
+    );
+    await screen.findByRole("button", { name: "S1" });
+    fireEvent.change(screen.getByLabelText("子单号"), { target: { value: " S1 " } });
+    fireEvent.change(screen.getByLabelText("买家邮箱"), { target: { value: "buyer@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
+    // 页码回到第 1 页（不写进地址）；邮箱只在请求体
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe("?orderNo=S1"));
+    await waitFor(() => {
+      const body = calls.filter((c) => c.path === "/api/admin/v1/orders/search").at(-1)?.body as Record<string, unknown>;
+      expect(body).toMatchObject({ orderNo: "S1", buyerEmail: "buyer@example.test", page: 1 });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "S1" }));
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe("?orderNo=S1&detail=S1"));
   });
 
   it("订单查询按买家邮箱（放请求体）、商品与下单日期筛选；导出用解析出的买家 id，商品列显示摘要（后台验收 D3）", async () => {

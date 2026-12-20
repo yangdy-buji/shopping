@@ -1,6 +1,7 @@
 import { moneyText } from "../../site";
 import { newIdempotencyKey, request, type AdminComponents, type Money } from "@yuanyuan/api-client";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 type S = AdminComponents["schemas"];
 export type PriceOfferOverview = S["PriceOfferOverview"];
@@ -89,7 +90,7 @@ export const STRIKE_LABEL: Record<string, string> = { WAS_PRICE: t("Was（前期
 export const money = (m?: { amount?: string; currency?: string } | null): string => moneyText(m);
 
 export function time(v?: string | null): string {
-  return v ? new Date(v).toLocaleString("zh-CN") : "—";
+  return v ? formatSiteTime(v) : "—";
 }
 
 /** datetime-local 输入（本地时间）→ ISO UTC；空为 undefined。 */

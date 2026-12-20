@@ -1,6 +1,7 @@
 import { type AdminComponents, request } from "@yuanyuan/api-client";
 import { qs } from "../../api";
 import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 type S = AdminComponents["schemas"];
 export type ReviewTask = S["CrTask"];
@@ -60,5 +61,5 @@ export const RULE_CODE: Record<string, string> = {
 export const RELATION: Record<string, string> = { BUYER: t("买家"), EMPLOYEE: t("员工"), AFFILIATE: t("关联方") };
 
 export function time(v?: string) {
-  return v ? new Date(v).toLocaleString("zh-CN") : "—";
+  return v ? formatSiteTime(v) : "—";
 }

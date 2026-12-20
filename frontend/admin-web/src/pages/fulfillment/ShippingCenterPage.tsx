@@ -17,7 +17,8 @@ import {
   type ShipReturnReceiveResult,
   type ShipScanResult,
 } from "./shippingApi";
-import i18n, { t } from "../../i18n";
+import { t } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
 function errorText(e: unknown): string {
   return errorMessage(e, t("操作失败"));
@@ -373,7 +374,7 @@ export function ShippingCenterPage() {
               {
                 title: t("发货期限"),
                 render: (_, r) =>
-                  r.currentShipBy && SHIP_BY_STATUSES.has(r.status ?? "") ? new Date(r.currentShipBy).toLocaleString(i18n.language) : "—",
+                  r.currentShipBy && SHIP_BY_STATUSES.has(r.status ?? "") ? formatSiteTime(r.currentShipBy) : "—",
               },
               {
                 title: t("操作"),

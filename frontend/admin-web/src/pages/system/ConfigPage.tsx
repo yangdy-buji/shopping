@@ -5,8 +5,9 @@ import { useMemo, useState } from "react";
 import { ConfigValueEditor, FlagRulesEditor, TYPE_LABEL, configValueRules, describeRules, flagRuleRules } from "./ConfigValueEditor";
 import { configApi, type ConfigItem, type FlagItem } from "./configApi";
 import { t as tr } from "../../i18n";
+import { formatSiteTime } from "../../siteTime";
 
-const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+const time = (v?: string) => (v ? formatSiteTime(v) : "-");
 
 /** 键名第一段（agent、payment…）作为模块，用于筛选。 */
 const moduleOf = (key?: string) => (key ?? "").split(".")[0];

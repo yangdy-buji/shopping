@@ -7,6 +7,7 @@ import { t } from "../../i18n";
 import { hasPermission } from "../../menu";
 import { isPassportMode, passportMembersPath, passportConsoleUrl, useAuthConfig, useStaffSession } from "../../session";
 import { PassportLink, PassportReadOnlyNotice, staffAdminErrorMessage, staffRoleNames } from "./PassportManaged";
+import { formatSiteTime } from "../../siteTime";
 
 /**
  * 员工账号：创建（一次性初始密码）、设置角色、停用 / 启用、重置密码与 TOTP。停用与改角色会立即让其会话失效。
@@ -29,7 +30,7 @@ export function AccountsPage() {
   return <LocalAccountsPage />;
 }
 
-const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+const time = (v?: string | null) => (v ? formatSiteTime(v) : "—");
 
 /** PASSPORT 模式的员工只读列表：数据为本地影子账号（随 Passport 登录与成员对账同步），邮箱已由后端掩码。 */
 function PassportAccountsView({ href }: { href?: string }) {
