@@ -253,11 +253,22 @@ class BuyerAuthController {
         return ClientHeaders.headerSession(http, headerSession) ? sessionId : null;
     }
 
-    /** 轮换会话并登录，返回新的会话 ID。 */
+    /**
+     * 轮换会话并登录，返回新的会话 ID。
+     *
+     * <p>已登录状态下再次登录（切换账号或重新登录，全局 review 2026-12-19 S-04）：换了账号时清掉上一个账号留在会话里的属性
+     * （轮换会话 ID 会保留属性）；新会话建好后吊销原来的设备登录记录——放在最后，因为吊销会删掉记录对应的在线会话，轮换之后旧 ID 已不存在。
+     */
     String establish(AuthApi.BuyerLoginResult r, HttpServletRequest http, HttpServletResponse res) {
         Instant now = clock.instant();
         Instant absolute = now.plus(ABSOLUTE);
+        SessionPrincipal previous =
+                Auth.current(http).filter(SessionPrincipal::isBuyer).orElse(null);
         String sessionId = SessionLogin.rotate(http, IDLE);
+        if (previous != null && previous.accountId() != r.userId()) {
+            jakarta.servlet.http.HttpSession session = http.getSession(false);
+            java.util.Collections.list(session.getAttributeNames()).forEach(session::removeAttribute);
+        }
         AuthApi.LoginRecord rec = auth.recordLogin(new AuthApi.RecordLoginCommand(
                 SessionPrincipal.BUYER,
                 r.userId(),
@@ -281,7 +292,23 @@ class BuyerAuthController {
         mergeTouchpoints(http, r.userId());
         // 漏斗：把该浏览器的匿名访客 id 关联到用户（分析服务的 $identify，平台 SPI K2 步骤 4）；失败只告警
         funnel.identify(http, r.userId());
+        retire(previous);
         return sessionId;
+    }
+
+    /** 吊销被新登录顶掉的设备登录记录；失败只告警，不影响本次登录（记录已吊销或已清理时）。 */
+    private void retire(SessionPrincipal previous) {
+        if (previous == null) {
+            return;
+        }
+        try {
+            auth.revokeSession(previous.accountType(), previous.accountId(), previous.authSessionId());
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(BuyerAuthController.class)
+                    .warn(
+                            "could not revoke the replaced login session: {}",
+                            e.getClass().getSimpleName());
+        }
     }
 
     /** 登录成功：把该浏览器匿名访客 id（yy_aid）下的触点归到该用户（平台 SPI K1 步骤 7）；失败只告警，不影响登录。 */
