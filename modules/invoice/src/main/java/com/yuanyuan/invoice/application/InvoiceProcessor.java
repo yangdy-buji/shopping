@@ -235,7 +235,7 @@ public class InvoiceProcessor {
             log.warn("invoice submit failed: record={}, reason={}", r.recordNo, r.reasonCode);
             service.recordFailed(q, r, now);
         } else if ("RED_MANUAL".equals(r.status)) {
-            requests.transition(q.id, q.version, "RED_MANUAL", r.recordNo, null, now);
+            service.transitionOrFail(q.id, q.version, q.orderNo, "RED_MANUAL", r.recordNo, null, now);
         }
     }
 

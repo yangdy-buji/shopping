@@ -138,7 +138,7 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
         }
         if (st == InvoiceStatus.FAILED || st == InvoiceStatus.CANCELED) {
             // 改了抬头即重新对账（失败原因若是抬头被服务商拒绝，改后自动重提）
-            requests.transition(r.id, r.version + 1, InvoiceStatus.PENDING.name(), null, null, now);
+            transitionOrFail(r.id, r.version + 1, r.orderNo, InvoiceStatus.PENDING.name(), null, null, now);
         }
     }
 
@@ -215,9 +215,9 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
             if (records.update(rec) == 0) {
                 throw new IllegalStateException("invoice record changed concurrently: " + rec.recordNo);
             }
-            requests.transition(r.id, r.version, InvoiceStatus.ISSUING.name(), rec.recordNo, null, now);
+            transitionOrFail(r.id, r.version, r.orderNo, InvoiceStatus.ISSUING.name(), rec.recordNo, null, now);
         } else {
-            requests.transition(r.id, r.version, InvoiceStatus.PENDING.name(), null, null, now);
+            transitionOrFail(r.id, r.version, r.orderNo, InvoiceStatus.PENDING.name(), null, null, now);
             reconcileLocked(requests.lockByOrder(orderNo));
         }
         log.info("invoice retried: order={}, operator={}", orderNo, operatorId);
@@ -351,6 +351,23 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
         rec.createdAt = now;
         rec.updatedAt = now;
         return rec;
+    }
+
+    /**
+     * 条件更新申请状态（WHERE version）；影响 0 行 = 申请被并发改动，抛错回滚，不让申请与开票记录的状态脱节
+     * （原先有 4 处不看返回值，全局 review 2026-12-19 C-06）。
+     */
+    void transitionOrFail(
+            long id,
+            int version,
+            String orderNo,
+            String to,
+            String currentRecordNo,
+            String failReason,
+            LocalDateTime now) {
+        if (requests.transition(id, version, to, currentRecordNo, failReason, now) == 0) {
+            throw new IllegalStateException("invoice request changed concurrently: " + orderNo);
+        }
     }
 
     private void moveTo(
