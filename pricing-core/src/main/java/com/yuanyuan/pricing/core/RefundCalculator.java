@@ -43,10 +43,11 @@ public final class RefundCalculator {
 
     /**
      * 把一行的同意金额拆回各组件：takeAll（退完该行余额）或同意金额等于行余额时各组件取剩余余额；部分退按比例向零取整到分，
-     * 差额计入 ITEM_PRICE（ITEM_PRICE 余额不足时依次计入 TAX）。结果与 balances 顺序一致，之和恒等于 approved。
+     * 差额计入 ITEM_PRICE（ITEM_PRICE 余额不足时依次计入 FREIGHT、TAX；退运费的组件里没有 ITEM_PRICE，差额先由运费本身吸收，
+     * 不挤进运费税）。结果与 balances 顺序一致，之和恒等于 approved。
      *
      * @throws IllegalArgumentException approved 为负或超过行余额、部分退时行余额不为正
-     * @throws IllegalStateException 差额无法被 ITEM_PRICE 与 TAX 吸收（组件余额数据异常）
+     * @throws IllegalStateException 差额无法被 ITEM_PRICE、FREIGHT 与 TAX 吸收（组件余额数据异常）
      */
     public static List<ComponentAmount> split(List<ComponentBalance> balances, Money approved, boolean takeAll) {
         Objects.requireNonNull(balances, "balances");
@@ -76,6 +77,7 @@ public final class RefundCalculator {
         Money diff = approved.minus(sum);
         if (!diff.isZero()) {
             diff = absorb(parts, balances, AmountComponent.ITEM_PRICE, diff);
+            diff = absorb(parts, balances, AmountComponent.FREIGHT, diff);
             diff = absorb(parts, balances, AmountComponent.TAX, diff);
             if (!diff.isZero()) {
                 throw new IllegalStateException("refund split difference cannot be absorbed: " + diff);
