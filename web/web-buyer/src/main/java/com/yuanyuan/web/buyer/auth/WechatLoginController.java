@@ -59,6 +59,7 @@ class WechatLoginController {
     private final SysConfig config;
     private final String baseUrl;
     private final String privacyVersion;
+    private final OidcBrowserBinding binding;
 
     WechatLoginController(
             WechatClient wechat,
@@ -70,7 +71,8 @@ class WechatLoginController {
             BuyerAuthController login,
             SysConfig config,
             @Value("${shop.buyer.base-url:http://localhost:8000}") String baseUrl,
-            @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion) {
+            @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion,
+            OidcBrowserBinding binding) {
         this.wechat = wechat;
         this.props = props;
         this.wechatAuth = wechatAuth;
@@ -81,6 +83,7 @@ class WechatLoginController {
         this.config = config;
         this.baseUrl = baseUrl;
         this.privacyVersion = privacyVersion;
+        this.binding = binding;
     }
 
     /** @param app miniprogram（wx.login 的 code）或 app（App 微信登录 SDK 的 code） */
@@ -212,6 +215,7 @@ class WechatLoginController {
         WechatConfiguration.WechatProperties.App h5 = requireApp("h5");
         OidcClient.Pending pending = oidc.newPending("wechat", SocialLoginController.safeNext(next));
         states.save(pending);
+        binding.issue(res, OidcBrowserBinding.WECHAT_COOKIE, pending.state(), false);
         res.sendRedirect(props.authorize() + "/connect/oauth2/authorize?appid=" + enc(h5.appId()) + "&redirect_uri="
                 + enc(baseUrl + "/api/buyer/v1/auth/wechat/callback")
                 + "&response_type=code&scope=snsapi_userinfo&state=" + enc(pending.state()) + "#wechat_redirect");
@@ -226,7 +230,9 @@ class WechatLoginController {
             HttpServletResponse res)
             throws IOException {
         OidcClient.Pending pending = states.take(state);
-        if (pending == null || code == null || !"wechat".equals(pending.provider())) {
+        // 浏览器绑定：回调必须落在发起授权的那个浏览器里（全局 review 2026-12-19 S-02）
+        boolean bound = binding.verify(http, res, OidcBrowserBinding.WECHAT_COOKIE, state, false);
+        if (pending == null || code == null || !"wechat".equals(pending.provider()) || !bound) {
             res.sendRedirect("/login?wechat=error");
             return;
         }
@@ -259,6 +265,7 @@ class WechatLoginController {
         WechatConfiguration.WechatProperties.App h5 = requireApp("h5");
         OidcClient.Pending pending = oidc.newPending(PAYER_PROVIDER, SocialLoginController.safeNext(next));
         states.save(pending);
+        binding.issue(res, OidcBrowserBinding.WECHAT_COOKIE, pending.state(), false);
         res.sendRedirect(props.authorize() + "/connect/oauth2/authorize?appid=" + enc(h5.appId()) + "&redirect_uri="
                 + enc(baseUrl + "/api/buyer/v1/auth/wechat/payer-callback")
                 + "&response_type=code&scope=snsapi_base&state=" + enc(pending.state()) + "#wechat_redirect");
@@ -273,7 +280,9 @@ class WechatLoginController {
             HttpServletResponse res)
             throws IOException {
         OidcClient.Pending pending = states.take(state);
-        if (pending == null || !PAYER_PROVIDER.equals(pending.provider())) {
+        // 没有绑定的回调不记付款人：否则别人能把自己的 openid 塞进买家的会话
+        boolean bound = binding.verify(http, res, OidcBrowserBinding.WECHAT_COOKIE, state, false);
+        if (pending == null || !PAYER_PROVIDER.equals(pending.provider()) || !bound) {
             res.sendRedirect("/");
             return;
         }
