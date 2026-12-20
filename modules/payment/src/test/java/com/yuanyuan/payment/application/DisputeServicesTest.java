@@ -190,6 +190,19 @@ class DisputeServicesTest {
         verify(txns).setRefundHold(eq("TXN1"), eq(0), any());
     }
 
+    /** 全局 review 2026-12-19 C-07：先锁交易行，再登记 / 锁拒付行、数进行中的拒付。 */
+    @Test
+    void locksTheTransactionRowBeforeTouchingDisputes() {
+        when(disputes.countOpenByTxn("TXN1")).thenReturn(0);
+        processor.onDispute(dispute("DISPUTE_CLOSED", "lost", List.of()));
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(txns, disputes);
+        order.verify(txns).lockByTxnNo("TXN1");
+        order.verify(disputes).insertIgnore(any());
+        order.verify(disputes).lockByChannel("stripe", "dp_1");
+        order.verify(disputes).countOpenByTxn("TXN1");
+        order.verify(txns).setRefundHold(eq("TXN1"), eq(0), any());
+    }
+
     @Test
     void acceptedLossKeepsHoldWhileAnotherDisputeIsOpen() {
         row.acceptApprovedBy = 7L;

@@ -120,11 +120,25 @@ class PaymentOpsAdminServiceTest {
         verify(refunds, never()).approveOffline(anyString(), anyLong(), any());
     }
 
+    /** 全局 review 2026-12-19 C-09：预留不在时线下退款复核抛错回滚，不记已退、不发成功事件。 */
+    @Test
+    void approvingAnOfflineRefundWhoseReservationIsGoneFails() {
+        refund.status = "OFFLINE_PENDING";
+        refund.offlineRequestedBy = 3L;
+        when(refunds.approveOffline(eq("RF1"), eq(4L), any())).thenReturn(1);
+        when(txns.confirmRefund(eq("TXN1"), any(), any())).thenReturn(0);
+        assertThatThrownBy(() -> service.reviewOfflineRefund("RF1", true, 4L))
+                .isInstanceOf(IllegalStateException.class);
+        verify(orders, never()).addRefunded(anyString(), anyString(), any(), any());
+        assertThat(events.stream().filter(RefundSucceeded.class::isInstance)).isEmpty();
+    }
+
     @Test
     void approvedOfflineRefundRecordsBankFlowAndRefundSucceeded() {
         refund.status = "OFFLINE_PENDING";
         refund.offlineRequestedBy = 3L;
         when(refunds.approveOffline(eq("RF1"), eq(4L), any())).thenReturn(1);
+        when(txns.confirmRefund(eq("TXN1"), eq(new BigDecimal("12.50")), any())).thenReturn(1);
         service.reviewOfflineRefund("RF1", true, 4L);
         verify(txns).confirmRefund(eq("TXN1"), eq(new BigDecimal("12.50")), any());
         verify(orders).addRefunded(eq("PAY1"), eq("TXN1"), eq(new BigDecimal("12.50")), any());
