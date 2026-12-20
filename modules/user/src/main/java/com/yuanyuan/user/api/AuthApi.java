@@ -75,6 +75,9 @@ public interface AuthApi {
 
     void revokeAll(String accountType, long accountId);
 
+    /** 除指定设备登录记录外全部登出（员工自助改密后调用：其他设备下线，当前会话保留）。 */
+    void revokeOtherSessions(String accountType, long accountId, long keepAuthSessionId);
+
     /**
      * 买家会话复核（设计 AuthApi.refresh 的等价物：一期是服务端会话，没有刷新令牌，变更 iteration-5 #701）。
      * 账号仍可登录（同 ensureCanLogin）时返回当前显示名；已封禁、注销或不存在时吊销该买家全部会话并返回空。
