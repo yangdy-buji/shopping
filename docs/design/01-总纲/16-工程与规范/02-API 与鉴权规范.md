@@ -76,7 +76,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 
 ## 7. 买家鉴权
 
-- 登录方式：邮箱验证码；Google 与 Apple 登录（OIDC 授权码 + PKCE，回调由 web-buyer 处理：web-buyer 换码并校验 id\_token 的签名、iss、aud、exp、nonce，只把校验后的身份交给用户模块，领域模块不直接访问身份提供方）。社交账号与已有同邮箱账号合并时，要求对方邮箱已验证，并向该邮箱发验证码确认；Apple 隐藏邮箱按独立邮箱处理。
+- 登录方式：邮箱验证码；Google 与 Apple 登录（OIDC 授权码 + PKCE，回调由 web-buyer 处理：web-buyer 换码并校验 id\_token 的签名、iss、aud、exp、nonce，只把校验后的身份交给用户模块，领域模块不直接访问身份提供方）。回调带浏览器绑定：发起授权时下发 HttpOnly Cookie（值为 state 的哈希，只发往 `/api/buyer/v1/auth`，10 分钟），回调核对后清除，回调只在发起授权的浏览器里有效（防登录 CSRF 与授权码注入；Apple form\_post 跨站回调的 Cookie 用 SameSite=None；微信网页授权的登录与付款人静默授权同样处理；变更 iteration-5 #1027）。社交账号与已有同邮箱账号合并时，要求对方邮箱已验证，并向该邮箱发验证码确认；Apple 隐藏邮箱按独立邮箱处理。
 - 会话：服务端会话，会话数据存 Redis（Spring Session），浏览器只持有随机会话 ID。Cookie 属性：HttpOnly、Secure、SameSite=Lax、Path=/、域为买家站主域。滑动过期 30 天，绝对过期 90 天；支付、改邮箱、改地址等敏感操作要求最近 15 分钟内登录或重新验证。
 - 会话管理：登录、改邮箱、登出全部设备时轮换会话 ID；账号页可查看会话列表并远程登出；新设备登录发邮件提醒。
 - CSRF：SameSite=Lax + 双提交令牌（可读 Cookie XSRF-TOKEN 与请求头 X-XSRF-TOKEN 一致），对所有非 GET 请求生效。
@@ -88,6 +88,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 ## 8. 管理后台鉴权
 
 - 员工认证（变更 iteration-5 #785，主文档已同步，请用户复核）：`shop.auth.staff-mode=LOCAL`（默认）为邮箱 + 密码（Argon2id）+ 强制 TOTP；`PASSPORT` 为 Passport OIDC（授权码 + PKCE，`max_age=43200`，ID Token 须 `acr=urn:passport:acr:mfa`），不再有 `adminSsoCallback`，也不使用 JWT + 网关，仍是下述 Redis 服务端会话。权限点来自 Passport 令牌声明。本地应急账号（`shop.auth.break-glass.enabled`，默认关）仍可用密码 + TOTP 登录，会话绝对 2 小时并审计、通知。
+- 须先改密的员工会话（重置凭证后的首次登录）：改密之前只能访问 `/api/admin/v1/auth/**` 与 `/session`，其余后台接口 403（服务端拦截，不只靠前端跳转）；自助改密成功后其他设备上的会话下线，当前会话保留（变更 iteration-5 #1027）。
 - 会话同买家（Redis 服务端会话、HttpOnly Cookie、CSRF），但使用独立的域名与 Cookie；空闲 30 分钟过期，绝对 12 小时。
 - 权限：RBAC，角色与权限点见“用户、商家与权限”分页；接口用注解声明权限点，未声明的接口默认拒绝。
 - 员工停用或权限变更时立即删除其在 Redis 中的会话。
