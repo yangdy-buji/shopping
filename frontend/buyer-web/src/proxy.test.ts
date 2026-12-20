@@ -112,10 +112,22 @@ describe("proxy 安全响应头", () => {
     expect(a).not.toEqual(b);
   });
 
-  it("非支付路由只限制被嵌入", () => {
-    expect(run("/").headers.get("Content-Security-Policy")).toBe("frame-ancestors 'none'");
+  it("非支付路由下发基础 CSP：禁止被嵌入、限制 base 与表单提交目标、禁用插件对象，不限制脚本来源", () => {
+    const base = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+    expect(run("/").headers.get("Content-Security-Policy")).toBe(base);
     // 前缀相同但不是子路径，不按支付路由处理
-    expect(run("/checkouts").headers.get("Content-Security-Policy")).toBe("frame-ancestors 'none'");
+    expect(run("/checkouts").headers.get("Content-Security-Policy")).toBe(base);
+    expect(run("/search").headers.get("Content-Security-Policy")).not.toContain("script-src");
+  });
+
+  it("支付路由的严格策略不受基础 CSP 影响", () => {
+    for (const path of ["/checkout", "/pay"]) {
+      const csp = run(path).headers.get("Content-Security-Policy")!;
+      expect(csp).toMatch(/^default-src 'self'; script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
+      expect(csp).toContain("frame-ancestors 'none'; base-uri 'self'; form-action 'self'; report-uri /api/buyer/v1/csp-reports");
+      // 支付页靠 default-src 'self' 兜住 object，不另加 object-src
+      expect(csp).not.toContain("object-src");
+    }
   });
 
   it("全站带 HSTS、nosniff 与 Referrer-Policy", () => {
