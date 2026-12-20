@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, formatMoney, readCookie, request } from "../src";
+import { ApiError, formatMoney, parseRetryAfter, readCookie, request } from "../src";
 
 function mockFetch(status: number, body: unknown, contentType = "application/json") {
   const fn = vi.fn(async () =>
@@ -126,6 +126,158 @@ describe("request", () => {
       details: { fields: [{ field: "email", message: "must be a valid email" }] },
     });
     expect(e.fieldErrors).toEqual({ email: "must be a valid email" });
+  });
+});
+
+describe("request：超时、非 JSON 成功响应、Retry-After（review 2026-12-19 U-04）", () => {
+  /** 不返回的 fetch：只在 signal 取消时拒绝。 */
+  function hangingFetch() {
+    const fn = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init.signal;
+          if (!signal) return;
+          if (signal.aborted) reject(signal.reason);
+          else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        }),
+    );
+    vi.stubGlobal("fetch", fn);
+    return fn;
+  }
+  const signalOf = (fn: ReturnType<typeof vi.fn>, i = 0) => (fn.mock.calls[i] as unknown as [string, RequestInit])[1].signal;
+
+  it("浏览器里默认带超时 signal，服务端渲染（没有 document）缺省不带；超时抛与断网一致的 COMMON_NETWORK", async () => {
+    const ok = mockFetch(200, {});
+    await request("/server");
+    await request("/server-explicit", { timeoutMs: 5000 });
+    vi.stubGlobal("document", { cookie: "", documentElement: { lang: "" } });
+    await request("/browser");
+    expect(signalOf(ok, 0)).toBeUndefined();
+    expect(signalOf(ok, 1)).toBeInstanceOf(AbortSignal);
+    expect(signalOf(ok, 2)).toBeInstanceOf(AbortSignal);
+
+    hangingFetch();
+    const err = await request("/slow", { timeoutMs: 20 }).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(0);
+    expect(err.code).toBe("COMMON_NETWORK");
+  });
+
+  it("timeoutMs 传 0 或 null 关闭超时：不带 signal，调用方的 signal 原样传下去", async () => {
+    const fn = mockFetch(200, {});
+    await request("/a", { timeoutMs: 0 });
+    await request("/b", { timeoutMs: null });
+    const controller = new AbortController();
+    await request("/c", { timeoutMs: 0, signal: controller.signal });
+    expect(signalOf(fn, 0)).toBeUndefined();
+    expect(signalOf(fn, 1)).toBeUndefined();
+    expect(signalOf(fn, 2)).toBe(controller.signal);
+  });
+
+  it("调用方的 signal 与超时合并：调用方取消即中止", async () => {
+    hangingFetch();
+    const controller = new AbortController();
+    const pending = request("/x", { signal: controller.signal, timeoutMs: 60_000 }).catch((e) => e);
+    controller.abort();
+    expect((await pending).code).toBe("COMMON_NETWORK");
+  });
+
+  it("没有 AbortSignal.any 的旧浏览器：回退路径同样支持超时与调用方取消", async () => {
+    const any = AbortSignal.any;
+    const timeout = AbortSignal.timeout;
+    // @ts-expect-error 模拟旧浏览器
+    AbortSignal.any = undefined;
+    // @ts-expect-error 模拟旧浏览器
+    AbortSignal.timeout = undefined;
+    try {
+      hangingFetch();
+      expect((await request("/slow", { timeoutMs: 20 }).catch((e) => e)).code).toBe("COMMON_NETWORK");
+      const controller = new AbortController();
+      const pending = request("/x", { signal: controller.signal, timeoutMs: 60_000 }).catch((e) => e);
+      controller.abort();
+      expect((await pending).code).toBe("COMMON_NETWORK");
+      const aborted = new AbortController();
+      aborted.abort();
+      expect((await request("/y", { signal: aborted.signal, timeoutMs: 60_000 }).catch((e) => e)).code).toBe("COMMON_NETWORK");
+    } finally {
+      AbortSignal.any = any;
+      AbortSignal.timeout = timeout;
+    }
+  });
+
+  it("成功状态码但响应体不是 JSON：抛 ApiError（兜底文案），不抛 SyntaxError", async () => {
+    mockFetch(200, "<html>captive portal</html>", "text/html");
+    const err = await request("/x").catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).not.toBeInstanceOf(SyntaxError);
+    expect(err.status).toBe(200);
+    expect(err.code).toBe("COMMON_INTERNAL");
+    expect(err.message).toBe("Something went wrong. Please try again later.");
+    mockFetch(200, "<html>", "text/html");
+    const zh = await request("/x", { headers: { "Accept-Language": "zh-CN" } }).catch((e) => e);
+    expect(zh.message).toBe("系统异常，请稍后再试。");
+  });
+
+  it("读响应体途中失败按网络错误", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, status: 200, headers: new Headers(), text: async () => Promise.reject(new TypeError("terminated")) })),
+    );
+    expect((await request("/x").catch((e) => e)).code).toBe("COMMON_NETWORK");
+  });
+
+  function mockStatus(status: number, body: unknown, headers: Record<string, string>) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers })),
+    );
+  }
+
+  it("429：retryAfterSeconds 取 Retry-After 的秒数", async () => {
+    mockStatus(429, { code: "COMMON_RATE_LIMITED", message: "Too many requests." }, { "Retry-After": "42" });
+    const err = await request("/x").catch((e) => e);
+    expect(err.status).toBe(429);
+    expect(err.code).toBe("COMMON_RATE_LIMITED");
+    expect(err.retryAfterSeconds).toBe(42);
+  });
+
+  it("429：Retry-After 为 HTTP 日期时换算成秒；网关页（非 JSON）也带上", async () => {
+    const at = new Date(Date.now() + 90_000).toUTCString();
+    mockStatus(429, "<html>slow down</html>", { "Retry-After": at });
+    const err = await request("/x").catch((e) => e);
+    expect(err.code).toBe("COMMON_INTERNAL");
+    expect(err.retryAfterSeconds).toBeGreaterThan(85);
+    expect(err.retryAfterSeconds).toBeLessThanOrEqual(90);
+  });
+
+  it("Retry-After 没有或解析不了为 undefined；非 429 不解析", async () => {
+    mockStatus(429, { code: "COMMON_RATE_LIMITED", message: "x" }, {});
+    expect((await request("/x").catch((e) => e)).retryAfterSeconds).toBeUndefined();
+    mockStatus(429, { code: "COMMON_RATE_LIMITED", message: "x" }, { "Retry-After": "soon" });
+    expect((await request("/x").catch((e) => e)).retryAfterSeconds).toBeUndefined();
+    mockStatus(503, { code: "COMMON_UNAVAILABLE", message: "x" }, { "Retry-After": "5" });
+    expect((await request("/x").catch((e) => e)).retryAfterSeconds).toBeUndefined();
+  });
+
+  it("parseRetryAfter：秒数、HTTP 日期、过去的日期与无效值", () => {
+    const now = Date.UTC(2026, 11, 19, 0, 0, 0);
+    expect(parseRetryAfter("0")).toBe(0);
+    expect(parseRetryAfter(" 120 ")).toBe(120);
+    expect(parseRetryAfter("Sat, 19 Dec 2026 00:01:00 GMT", now)).toBe(60);
+    expect(parseRetryAfter("Fri, 18 Dec 2026 00:00:00 GMT", now)).toBe(0);
+    expect(parseRetryAfter("-3")).toBeUndefined();
+    expect(parseRetryAfter("1.5")).toBeUndefined();
+    expect(parseRetryAfter("")).toBeUndefined();
+    expect(parseRetryAfter(null)).toBeUndefined();
+  });
+
+  it("426（客户端版本过低）照常变成 ApiError：status 426、code 取响应体", async () => {
+    mockStatus(426, { code: "COMMON_CLIENT_UPGRADE_REQUIRED", message: "Please update the app.", details: { minVersion: "2.0.0" } }, {});
+    const err = await request("/x").catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(426);
+    expect(err.code).toBe("COMMON_CLIENT_UPGRADE_REQUIRED");
+    expect(err.details).toEqual({ minVersion: "2.0.0" });
   });
 });
 
