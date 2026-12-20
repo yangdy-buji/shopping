@@ -166,30 +166,48 @@ class PayPalWebhookVerifier {
                 .toList();
     }
 
+    /**
+     * 证书链是否可信：从叶子证书起逐级校验到信任锚（PKIX）。链里第一张本身就是信任锚的证书视为链的终点，只校验它之前的部分；
+     * 叶子本身就是信任锚（测试 / 自建 CA 把签名证书直接配成信任锚）时直通。
+     * 原先只要链里任意一张证书是信任锚就整条放行，自签叶子后面拼一张公开的受信根证书即可通过（全局 review 2026-12-19 S-01）。
+     */
     private boolean trusted(List<X509Certificate> chain) {
         try {
-            CertificateFactory cf = CertificateFactory.getInstance("X.509");
-            // 只校验到最后一张之前（自签根证书由信任锚提供）
-            List<X509Certificate> path = chain.size() > 1
-                            && chain.getLast()
-                                    .getSubjectX500Principal()
-                                    .equals(chain.getLast().getIssuerX500Principal())
-                    ? chain.subList(0, chain.size() - 1)
-                    : chain;
-            for (X509Certificate c : chain) {
-                for (TrustAnchor a : anchors) {
-                    if (a.getTrustedCert().equals(c)) {
-                        return true; // 证书本身就是信任锚（测试 / 自建 CA）
-                    }
+            int end = chain.size();
+            for (int i = 0; i < chain.size(); i++) {
+                if (isAnchor(chain.get(i))) {
+                    end = i;
+                    break;
                 }
             }
+            if (end == 0) {
+                return true; // 叶子证书本身就是信任锚
+            }
+            // 没有信任锚在链里时，末尾的自签根证书不参与校验（由信任锚提供）
+            if (end == chain.size()
+                    && end > 1
+                    && chain.getLast()
+                            .getSubjectX500Principal()
+                            .equals(chain.getLast().getIssuerX500Principal())) {
+                end--;
+            }
+            CertificateFactory cf = CertificateFactory.getInstance("X.509");
             PKIXParameters params = new PKIXParameters(anchors);
             params.setRevocationEnabled(false);
-            CertPathValidator.getInstance("PKIX").validate(cf.generateCertPath(path), params);
+            CertPathValidator.getInstance("PKIX").validate(cf.generateCertPath(chain.subList(0, end)), params);
             return true;
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private boolean isAnchor(X509Certificate c) {
+        for (TrustAnchor a : anchors) {
+            if (a.getTrustedCert().equals(c)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Set<TrustAnchor> trustAnchors(String extraPem) {
