@@ -97,7 +97,7 @@ export default async function HomePage() {
       <JsonLd data={websiteJsonLd(settings.site.brandName)} />
 
       <section aria-labelledby="hero-title" className="relative overflow-hidden rounded-[var(--radius-panel)] bg-line md:flex md:min-h-[560px] md:items-center">
-        {/* 首屏 LCP 图：预加载、不懒加载；静态品牌图，不经图片优化（与商品图一致，设计变更 #95） */}
+        {/* 首屏 LCP 图：预加载、不懒加载；静态品牌图，不经图片优化（与商品图一致，设计变更 #95）。2026-12-21 起为自绘品牌色抽象图（原图取自官网示意图、授权不明，handoff P0），有实拍图后替换 public/brand/ */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/brand/home.webp"
