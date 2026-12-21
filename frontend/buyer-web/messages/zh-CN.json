@@ -46,10 +46,10 @@
       "storyBody": "透气棉 T 恤、随性亚麻与舒适针织，都是你会一穿再穿的单品。",
       "storyImageAlt": "一叠青绿、米白、珊瑚与杏色布料的插画",
       "storyCta": "选购服饰",
-      "aboutEyebrow": "关于 VoyageSeek",
+      "aboutEyebrow": "关于 {siteBrand}",
       "aboutTitleLine1": "探索世界，",
       "aboutTitleLine2": "发现机遇。",
-      "aboutBody": "VoyageSeek 融合远航的精神与寻觅的乐趣，是一家走遍全球的购物商城，让你足不出户发现更多好物。",
+      "aboutBody": "{siteBrand} 融合远航的精神与寻觅的乐趣，是一家走遍全球的购物商城，让你足不出户发现更多好物。",
       "about": {
         "vs": {
           "mark": "VS",

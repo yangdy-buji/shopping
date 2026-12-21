@@ -46,10 +46,10 @@
       "storyBody": "Breathable cotton tees, easy linen and cozy knits — pieces you will reach for again and again.",
       "storyImageAlt": "Illustration of a stack of folded fabrics in teal, cream, coral and apricot",
       "storyCta": "Shop apparel",
-      "aboutEyebrow": "About VoyageSeek",
+      "aboutEyebrow": "About {siteBrand}",
       "aboutTitleLine1": "Explore the world.",
       "aboutTitleLine2": "Discover opportunities.",
-      "aboutBody": "VoyageSeek brings together the spirit of a voyage and the joy of seeking — a global shopping mall that travels the world so you can discover more, right from home.",
+      "aboutBody": "{siteBrand} brings the spirit of a voyage and the joy of seeking to everyday goods — we travel the world for well-made pieces so you can discover more, right from home.",
       "about": {
         "vs": {
           "mark": "VS",
@@ -57,14 +57,14 @@
           "text": "Voyage to explore, seek to discover."
         },
         "mall": {
-          "mark": "MALL",
-          "name": "Global mall",
-          "text": "Shopping from around the world, in one place."
+          "mark": "GOODS",
+          "name": "Everyday goods",
+          "text": "Well-made pieces for every kind of day, in one place."
         },
         "cc": {
-          "mark": "CC",
-          "name": "Cross-border Commerce",
-          "text": "A commerce company that connects the world."
+          "mark": "COM",
+          "name": "Shop online",
+          "text": "Order from anywhere and we deliver to your door across the U.S."
         }
       }
     },
