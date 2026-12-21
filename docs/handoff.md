@@ -103,6 +103,10 @@
 26. **没合并的旧 worktree 要你定去留（2026-12-19）**：已合并的分支与 worktree 现在每小时自动清（`docs/runbook/branch-cleanup.md`），下面这些没合进 main、脚本不会删，共约 2.9 GB：
     - 有 open PR、12-14 之后没动过：#486、#489、#490、#492、#493（M1–M6，与第 3 条一起定）、#444、#445。定了合并或关闭后告诉我，由我处理；合并的会自动清，关闭的要手动删；
     - 中国站验证机用的 `c5-1e-trial`、`test/cn-trial-1214`、`test/cn-trial-1217` 分支（前两个带 worktree）：验证机释放、不再重建后可以删。
+27. **临时云资源改由网关（mw-gateway）统一管理（2026-12-21 你定的方向）**：网关通过 MCP 工具对外提供建机、执行命令、删除和到期清扫，资源类型可以扩展（以后加 RDS、存储）；Agent 只拿网关令牌，云账号 Key 只放在网关里。方案和计划在 mw-gateway 仓库 `docs/superpowers/specs/2026-12-21-cloud-resource-management-design.md`、`docs/superpowers/plans/2026-12-21-cloud-resource-management.md`，计划 1 月 11 日上线后开工，第一期约 13–15 个工作日。要你做的：
+    - **现在**：确认设计文档第 12 节的 7 个问题。不回复的话按建议做：域名用 `res-mcp.yangdy.com`（需要 yangdy.com 在 Cloudflare 上）；第一期继续用 shopping 的 AWS 和阿里云账号；新建 `mw-resource-bot`；小规格且不超过 8 小时的自动通过，单个超过 5 美元的和所有 RDS 要审批，全局每月上限 200 美元；审批走钉钉加控制台；规格模板放在仓库里；上线后开工；
+    - **开工前**：AWS 用 root 建 `mw-resource-iam-bootstrap` 栈（模板由 Claude 准备），给 `mw-resource-bot` 生成 AccessKey，存进 Roo；阿里云在主账号 Cloud Shell 里建 RAM 用户和策略（要收短信验证码），生成 AccessKey，存进 Roo；给 Cloudflare 的 API Token 加 MCP 域名所在区域的权限；在 Claude 云端环境的网络白名单里加 MCP 域名；
+    - **迁移完成一个月后**：在 IAM / RAM 控制台删除旧的 `shop-verify-bot` 两个账号（第 14 条）。
 
 **配置管理（摩天轮）**
 
