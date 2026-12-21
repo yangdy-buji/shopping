@@ -12,8 +12,8 @@ import { POLICY_FACTS as F } from "@/lib/legal";
  * 原运费：未发货整单取消全退，其他情况默认不退、我方原因可追加（售后“运费”）；拒收 / 无法投递退回：退商品与税、原运费不退；
  * 退款按实付（订单级优惠按 RefundCalculator.split 分摊到行）；退主商品未退赠品按赠品原价扣减；丢件由买家选择退款或补发（未选默认退款）。首扫即退的金额与风控条件是内部阈值，页面不公开。
  */
-/** 退货政策最新版本（第 2 版，V202612229530，变更 iteration-5 #804：“our warehouse” 改为 “the fulfillment center”）的生效日。 */
-export const RETURNS_LAST_UPDATED = "November 29, 2026";
+/** 退货政策最新版本（第 3 版，V202612229906：上线前法律预审统一发布，正文同第 2 版）的生效日。 */
+export const RETURNS_LAST_UPDATED = "December 20, 2026";
 
 /** 静态正文：政策页的回退内容，也是 CMS 迁移的对比基准（变更 iteration-5 #520）。 */
 export function StaticReturns({ legal }: { legal: LegalIdentity }) {

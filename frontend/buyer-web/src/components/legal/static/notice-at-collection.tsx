@@ -16,7 +16,7 @@ const ROWS: Row[] = [
     examples: "Name, email address, phone number, shipping address, account ID, IP address",
     sources: "You; your device; Google or Apple if you use them to sign in",
     purposes: "Create and secure your account, process and deliver orders, customer support, fraud prevention",
-    disclosedTo: "Payment processor, shipping and address-verification providers, email delivery, customer support software, cloud hosting",
+    disclosedTo: "Payment processors, fulfillment centers, shipping and address-verification providers, email delivery, website security and delivery (Cloudflare), cloud hosting",
     retention: "While your account is open; copies in order records for 7 years",
   },
   {
@@ -24,7 +24,7 @@ const ROWS: Row[] = [
     examples: "Name, address, phone number, card brand and last four digits",
     sources: "You; our payment processor",
     purposes: "Take payment, issue refunds, deliver orders",
-    disclosedTo: "Payment processor, shipping providers, cloud hosting",
+    disclosedTo: "Payment processors, fulfillment centers, shipping providers, cloud hosting",
     retention: "7 years with the order record",
   },
   {
@@ -32,7 +32,7 @@ const ROWS: Row[] = [
     examples: "Orders, returns, refunds, coupons used, support requests",
     sources: "You; our systems",
     purposes: "Fulfill orders and returns, accounting and tax records, customer support",
-    disclosedTo: "Payment and tax-calculation processor, shipping providers, customer support software, cloud hosting",
+    disclosedTo: "Payment and tax-calculation processors, fulfillment centers, shipping providers, cloud hosting",
     retention: "7 years for orders, payments, refunds and tax; 2 years after a support case closes",
   },
   {
@@ -42,7 +42,7 @@ const ROWS: Row[] = [
     sources: "Your browser and device",
     purposes:
       "Account security and fraud prevention; showing your saved and recently viewed items and sending alerts you ask for; with consent, analytics to improve the site",
-    disclosedTo: "Cloud hosting; Google Analytics only if you allow analytics cookies",
+    disclosedTo: "Cloud hosting; website security and delivery (Cloudflare); Google Analytics only if you allow analytics cookies",
     retention:
       "Security logs 1 year; analytics data up to 14 months; recently viewed items 90 days; back-in-stock alerts 1 year; favorites until removed",
   },
@@ -59,7 +59,7 @@ const ROWS: Row[] = [
     examples: "Photos you upload with a return or damaged-item claim",
     sources: "You",
     purposes: "Review returns and claims",
-    disclosedTo: "Cloud hosting, customer support software",
+    disclosedTo: "Cloud hosting",
     retention: "2 years after the return or claim is closed",
   },
   {

@@ -21,8 +21,8 @@ export function StaticTerms({ legal }: { legal: LegalIdentity }) {
       intro={
         <>
           <p>
-            Welcome to VS Goods. The VS Goods website and related services (the &quot;Store&quot;) are operated by {e}{" "}
-            (&quot;{e}&quot;, &quot;we&quot;, &quot;us&quot; or &quot;our&quot;). These Terms of Use (the
+            Welcome to VS Goods. The VS Goods website and related services (the &quot;Store&quot;) are operated by {e}, a Wyoming limited
+            liability company (&quot;{e}&quot;, &quot;we&quot;, &quot;us&quot; or &quot;our&quot;). These Terms of Use (the
             &quot;Terms&quot;) are a legal agreement between you and {e} and apply whenever you visit the Store, create
             an account or place an order.
           </p>
@@ -131,9 +131,10 @@ export function StaticTerms({ legal }: { legal: LegalIdentity }) {
             in full.
           </li>
           <li>
-            Payments are processed by Stripe. We accept the cards and wallets (such as Apple Pay and Google Pay) shown at
-            checkout. Card details are entered directly into Stripe&apos;s secure form and are not stored by us. By
-            paying, you confirm that you are authorized to use the payment method.
+            Payments are processed by Stripe and PayPal. We accept the cards, wallets (such as Apple Pay and Google Pay)
+            and PayPal options shown at checkout. Card details are entered directly into Stripe&apos;s secure form, and
+            PayPal payments are approved on PayPal; we do not store your card details or PayPal credentials. By paying,
+            you confirm that you are authorized to use the payment method.
           </li>
           <li>
             Sales tax is calculated by our tax service. If that service is temporarily unavailable, we charge an estimate
@@ -158,9 +159,8 @@ export function StaticTerms({ legal }: { legal: LegalIdentity }) {
 
       <Section id="content" title="Reviews and other content you submit">
         <p>
-          Product reviews are coming soon. When they launch, only customers who bought a product will be able to review
-          it, and we will not pay for positive reviews or remove reviews because they are negative; any review written
-          in exchange for an incentive will be labeled. If you submit reviews, questions, photos or other content, you
+          Only customers who bought a product can review it. We do not pay for positive reviews, and we do not remove or
+          suppress reviews because they are negative; any review written in exchange for an incentive is labeled. If you submit reviews, questions, photos or other content, you
           confirm that it is yours to share, accurate to your experience and lawful, and you grant {e} a non-exclusive,
           royalty-free, worldwide license to use, reproduce, display and adapt it in connection with the Store. We may
           remove content that is unlawful, infringing, abusive, off-topic or that contains personal information.
@@ -285,7 +285,10 @@ export function StaticTerms({ legal }: { legal: LegalIdentity }) {
             waive the right to a jury trial.
           </strong>{" "}
           If this class action waiver is found unenforceable for a particular claim, that claim (and only that claim)
-          will proceed in court, and will be stayed until any arbitrable claims are decided.
+          will proceed in court, and will be stayed until any arbitrable claims are decided. Likewise, any request for
+          public injunctive relief (relief whose main purpose is to benefit the general public rather than you
+          individually) will be decided by a court, not an arbitrator, and will be stayed until any arbitrable claims
+          are decided.
         </p>
         <h3 className="font-semibold">Your right to opt out</h3>
         <p>

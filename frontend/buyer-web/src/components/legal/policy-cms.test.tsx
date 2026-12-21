@@ -82,9 +82,9 @@ describe("政策页 CMS 种子与静态页逐字一致", () => {
     expect(formatPolicyDate("2026-12-13T08:00:00Z", "Asia/Shanghai", "zh-CN")).toBe("2026年12月13日");
   });
 
-  it("配送政策是第 3 版、退货政策是第 2 版（#679 官网口径；#804 履约措辞），其余仍是第 1 版", () => {
-    const latest: Record<string, number> = { shipping: 3, returns: 2 };
-    for (const slug of POLICY_SEED_ORDER) expect(seedOf(slug).version).toBe(latest[slug] ?? 1);
+  it("配送政策是第 4 版、退货政策是第 3 版，其余是第 2 版（#679 官网口径；#804 履约措辞；上线前法律预审 V202612229906）", () => {
+    const latest: Record<string, number> = { shipping: 4, returns: 3 };
+    for (const slug of POLICY_SEED_ORDER) expect(seedOf(slug).version).toBe(latest[slug] ?? 2);
     const body = seedOf("shipping").body;
     for (const s of ["$5.95", "$75", "$14.95", "1–3 business days", "3–7 business days", "2–3 business days", "{{F.returnWindowDays}}"]) {
       expect(body).toContain(s);

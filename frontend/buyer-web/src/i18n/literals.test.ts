@@ -29,7 +29,7 @@ const ALLOWED: Record<string, string> = {
   "Google Pay": "钱包品牌名",
   "Search results": "GA4 列表名（分析口径固定英文）",
   "November or December": "政策模板事实值（CMS 正文的一部分，按语言出版本）",
-  "November 4, 2026": "政策静态回退的更新日期（与 CMS 种子版本生效日一致，属正文内容）",
+  "December 20, 2026": "政策静态回退的更新日期（与 CMS 种子版本生效日一致，属正文内容）",
   "January 31 of the following year": "政策模板事实值（CMS 正文的一部分，按语言出版本）",
 };
 
