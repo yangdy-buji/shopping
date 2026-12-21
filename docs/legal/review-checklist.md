@@ -1,5 +1,7 @@
 # 法律与政策页面：正式上线前 review 清单
 
+> 2026-12-21 上线前预审：按美国执业律师视角先审一轮，结论与 8 处必改见 Claude Doc “VS Goods 政策页法律预审（上线前）” https://claude.ai/artifact/8JRG5NuB4sfTCp5ft7J8dg ；8 处已改（七页各发一版，迁移 V202612229906，`site.legal.terms-version` = 2026-12-20）。文档末尾 6 个问题仍须真律师确认。
+
 背景：2026-11-02 用户决定法律页面“先上线，正式上线前再 review”（设计变更 iteration-4 #140）。页面已去掉草稿标注并默认开放（feature_flag `site.legal-pages`），正文参照亚马逊等主流美国电商法律文件的结构与通行条款，用自己的措辞写成；业务事实与实现同源（`frontend/buyer-web/src/lib/legal.ts` 的 `POLICY_FACTS`、各页顶部注释）。
 
 本清单列出正式上线前需要用户（建议请美国执业律师）review 的条款与推断项，每项附一句理由。标 **★** 的为高风险条款，建议优先看。政策页正文已进 CMS（变更 iteration-5 #520），修改流程见下一节；静态页（`frontend/buyer-web/src/components/legal/static/`）只作取不到 CMS 时的回退，改它要同步改 `LEGAL_LAST_UPDATED`。
@@ -9,7 +11,7 @@
 | 配置键 | 当前默认值 | 说明 |
 | --- | --- | --- |
 | `site.legal.entity-name` | VoyageSeek LLC | 运营主体，出现在条款、隐私政策、收集时告知、联系页 |
-| `site.legal.contact-email` | founder@voyageseekllc.com（2026-11-10 按官网口径由 support@ 改，迁移 V202612226705，变更 iteration-5 #641） | 客服、隐私请求、仲裁退出、DMCA 通知、无障碍反馈共用 |
+| `site.legal.contact-email` | support@vsgoods.com（2026-12-21 上线前预审由 support@voyageseekllc.com 改，迁移 V202612229907；此前 V202612226705 / V202612226801 曾在 founder@ 与 support@voyageseekllc.com 间调整） | 客服、隐私请求、仲裁退出、DMCA 通知、无障碍反馈共用 |
 | `site.legal.address` | 30 N Gould St Ste N, Sheridan, WY 82801（用户 2026-11-03 提供，迁移 V202612222404） | 邮寄地址（一行）；为空时页面写“请通过邮箱联系，需要时提供邮寄地址”，不显示占位 |
 
 ## 政策页修改与律师审阅流程（变更 iteration-5 #520–#525）
@@ -31,8 +33,8 @@
 
 ## 通用（所有页面）
 
-- [ ] **★ 运营主体 “VoyageSeek LLC”**：这是推断，依据只有用户提供的告警邮箱域名 voyageseekllc.com；须确认法律全称、注册州，以及该实体确实是卖家与数据控制者。
-- [ ] **★ 联系邮箱 support@voyageseekllc.com**：推断值；须确认邮箱已开通、有人值守，因为仲裁退出、隐私请求与 DMCA 通知的法定时限都从这个邮箱收到时开始计算。
+- [x] **★ 运营主体 “VoyageSeek LLC”**：2026-12-21 用户确认：怀俄明州注册的 VOYAGESEEK LLC（Sheridan WY），是卖家与数据控制者；条款已写明 “a Wyoming limited liability company”（V202612229906）。
+- [x] **★ 联系邮箱**：2026-12-21 用户决定改为 support@vsgoods.com（cloud-mail 共享信箱、有人值守，不转创始人个人邮箱），迁移 V202612229907。仲裁退出、隐私请求与 DMCA 通知的法定时限从这个邮箱收到时开始计算。
 - [x] **邮寄地址**：已配置（2026-11-03，用户提供）。原说明：CAN-SPAM 营销邮件要求有实体地址，部分州的隐私请求与 DMCA 指定代理也要求邮寄地址，开始发营销邮件或登记 DMCA 代理前必须配置。
 - [ ] **品牌与主体的关系**：页面写 “Yuanyuan is operated by VoyageSeek LLC”；如果品牌另有持有人或 DBA 登记，措辞需要调整。
 - [ ] **生效日期**：页面统一显示 “Last updated: November 2, 2026”；正式上线时改为上线日，避免“上线前已生效”的歧义。

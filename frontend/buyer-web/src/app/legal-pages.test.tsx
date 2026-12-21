@@ -111,7 +111,7 @@ describe("运行时设置", () => {
       // 中国站 cn-#27：后端故障时登录方式取美国站缺省
       loginMethods: ["email-otp", "google", "apple"],
     });
-    expect(DEFAULT_LEGAL_IDENTITY).toEqual({ entityName: "VoyageSeek LLC", contactEmail: "support@voyageseekllc.com", address: undefined });
+    expect(DEFAULT_LEGAL_IDENTITY).toEqual({ entityName: "VoyageSeek LLC", contactEmail: "support@vsgoods.com", address: undefined });
   });
 });
 
@@ -137,12 +137,12 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
       expect(text).not.toContain("[LEGAL REVIEW]");
       expect(text).not.toMatch(/draft|pending legal review/i);
       // 配送政策第 2 版按官网口径重写（变更 iteration-5 #679）、第 3 版与退货政策第 2 版改履约措辞（#804），其余政策页仍为首版日期
-      const lastUpdated = title === "Shipping Policy" ? SHIPPING_LAST_UPDATED : title === "Returns & Refunds" ? RETURNS_LAST_UPDATED : "November 4, 2026";
+      const lastUpdated = title === "Shipping Policy" ? SHIPPING_LAST_UPDATED : title === "Returns & Refunds" ? RETURNS_LAST_UPDATED : "December 20, 2026";
       expect(text).toContain(`Last updated: ${lastUpdated}`);
       if (title !== "Shipping Policy" && title !== "Returns & Refunds" && title !== "Accessibility Statement") {
         expect(text, title).toContain("VoyageSeek LLC");
       }
-      expect(container.querySelector('a[href^="mailto:support@voyageseekllc.com"]'), title).not.toBeNull();
+      expect(container.querySelector('a[href^="mailto:support@vsgoods.com"]'), title).not.toBeNull();
       unmount();
     }
   });
@@ -151,10 +151,10 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
     settings.value = { legalPages: true, ga4MeasurementId: null };
     render(await ContactPage());
     expect(screen.queryByTestId("legal-address")).toBeNull();
-    expect(screen.getByTestId("legal-address-email").textContent).toContain("please contact us by email at support@voyageseekllc.com");
+    expect(screen.getByTestId("legal-address-email").textContent).toContain("please contact us by email at support@vsgoods.com");
     cleanup();
     render(await TermsPage());
-    expect(document.body.textContent).toContain("by email to support@voyageseekllc.com (we will provide a postal mailing address on request)");
+    expect(document.body.textContent).toContain("by email to support@vsgoods.com (we will provide a postal mailing address on request)");
     cleanup();
     settings.value = {
       legalPages: true,
@@ -191,7 +191,9 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
       "Federal Arbitration Act",
       "the laws of the state in which you reside",
       "Digital Millennium Copyright Act",
-      "Product reviews are coming soon",
+      "Only customers who bought a product can review it",
+      "public injunctive relief",
+      "Payments are processed by Stripe and PayPal",
     ]) {
       expect(t, s).toContain(s);
     }
@@ -227,17 +229,17 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
     const privacy = document.body.textContent ?? "";
     expect(privacy).toContain(`within ${POLICY_FACTS.privacyResponseDays} days`);
     expect(privacy).toContain("Global Privacy Control");
-    for (const p of ["Stripe", "EasyPost", "Amazon Web Services", "Amazon SES", "customer support software", "Google Analytics"]) {
+    for (const p of ["Stripe", "EasyPost", "Amazon Web Services", "Amazon SES", "PayPal", "fulfillment centers", "Cloudflare", "Google Analytics"]) {
       expect(privacy, p).toContain(p);
     }
-    for (const s of ["We do not sell your personal information", "Authorized agents", "Appeals", "Shine the Light", "under 13", "under 16"]) {
+    for (const s of ["We do not sell your personal information", "Authorized agents", "Appeals", "Shine the Light", "under 13", "under 18"]) {
       expect(privacy, s).toContain(s);
     }
     // 只陈述已实现的事实：账号邮箱与地址簿尚未字段级加密；政策更新邮件未实现；当前不发短信 / 营销邮件
     expect(privacy).not.toMatch(/Contact details and addresses are encrypted/);
     expect(privacy).not.toMatch(/we will email account holders/);
     expect(privacy).toContain("do not send text messages");
-    expect(privacy).not.toMatch(/Twilio|PayPal/);
+    expect(privacy).not.toMatch(/Twilio|customer support software/);
     cleanup();
     render(await NoticePage());
     const notice = document.body.textContent ?? "";
@@ -290,7 +292,7 @@ describe("Your Privacy Choices", () => {
     expect(text).toContain("authorized agent");
     expect(text).toContain("appeal");
     expect(text).not.toContain("[LEGAL REVIEW]");
-    expect(container.querySelector('a[href^="mailto:support@voyageseekllc.com"]')).not.toBeNull();
+    expect(container.querySelector('a[href^="mailto:support@vsgoods.com"]')).not.toBeNull();
   });
 
   it("游客：退出出售 / 共享无需登录（关闭广告同意并登记请求），访问 / 删除须先登录", async () => {

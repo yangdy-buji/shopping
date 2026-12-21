@@ -7,7 +7,7 @@ import { POLICY_FACTS } from "@/lib/legal";
  * Privacy Policy（设计变更 iteration-4 #140、#144）：参照主流美国电商隐私声明的结构（收集类别、来源、用途、披露对象、出售 / 共享、
  * 敏感信息、保留、各州权利、授权代理、申诉、儿童、Shine the Light），自行措辞。
  * 必须与实现一致：同意层（必要 / 分析 / 广告，广告类当前未使用）、GPC、privacy_request（45 天，登录即验证，游客只能退出）、
- * 外部处理方（Stripe 含 Stripe Tax、EasyPost 与承运商、AWS 含 SES、客服软件、Google / Apple 登录、GA4 仅同意后）、
+ * 外部处理方（Stripe 含 Stripe Tax、PayPal、3PL 履约中心、EasyPost 与承运商、AWS 含 SES、Cloudflare、Google / Apple 登录、GA4 仅同意后；客服软件选型后再列）、
  * 当前无短信与营销邮件发送、地址在履约记录中加密（账号邮箱与地址簿尚未字段级加密，不写“联系方式已加密”）、
  * 政策更新不承诺邮件通知（POLICY_UPDATE 邮件未实现）。保留期限为设计建议值，到期删除任务未实现（见 review 清单）。
  */
@@ -15,9 +15,11 @@ const link = "text-brand-600 underline";
 
 const PROVIDERS: [string, string][] = [
   ["Stripe", "Payment processing, fraud screening of payments, and sales tax calculation (Stripe Tax)"],
+  ["PayPal", "Payment processing, only if you choose to pay with PayPal"],
+  ["Our third-party fulfillment centers", "Storing, packing and shipping your orders, and receiving returns"],
   ["EasyPost and the shipping carriers it connects to", "Address verification, shipping and return labels, and package tracking"],
   ["Amazon Web Services (United States regions)", "Cloud hosting and storage, and delivery of our emails (Amazon SES)"],
-  ["Our customer support software provider", "Managing support conversations and requests"],
+  ["Cloudflare", "Website delivery and security, including protection against bots and attacks"],
   ["Google and Apple", "Signing you in, only if you choose “Continue with Google” or “Continue with Apple”"],
   ["Google Analytics", "Site analytics, only if you allow analytics cookies (never on checkout or payment pages)"],
 ];
@@ -65,8 +67,8 @@ export function StaticPrivacy({ legal }: { legal: LegalIdentity }) {
           </li>
           <li>
             <strong>Payment information:</strong> card details are entered directly into our payment processor&apos;s
-            secure form (Stripe). We never see or store your full card number; we keep a payment reference and the card
-            brand and last four digits.
+            secure form (Stripe), and PayPal payments are approved on PayPal. We never see or store your full card number
+            or PayPal credentials; we keep a payment reference and, for cards, the card brand and last four digits.
           </li>
           <li>
             <strong>Communications and evidence:</strong> messages you send to support and photos you upload with a
@@ -158,8 +160,8 @@ export function StaticPrivacy({ legal }: { legal: LegalIdentity }) {
           shared it for cross-context behavioral advertising. We do not use advertising cookies or pixels and do not use
           your information for targeted advertising. If you allow analytics cookies, we use Google Analytics with
           advertising features and Google signals turned off; the events we send describe products (IDs, prices,
-          quantities and categories) and never include your name, email, phone number or address. We do not knowingly
-          sell or share the personal information of consumers under 16.
+          quantities and categories) and never include your name, email, phone number or address. We do not sell or share
+          the personal information of consumers we know are under 18, or use it for targeted advertising.
         </p>
         <p>
           You can opt out of any sale, sharing or targeted advertising at any time on{" "}
@@ -269,7 +271,7 @@ export function StaticPrivacy({ legal }: { legal: LegalIdentity }) {
         <p>
           If we decline all or part of your request, we will explain why. You can appeal by replying to our decision or
           emailing <ContactEmail legal={legal} subject="Privacy appeal" /> with &quot;Appeal&quot; in the subject line
-          within 60 days. We will respond to your appeal in writing within 60 days. If you are not satisfied with the
+          within 60 days. We will respond to your appeal in writing within 45 days. If you are not satisfied with the
           outcome, you may contact the attorney general of your state.
         </p>
       </Section>

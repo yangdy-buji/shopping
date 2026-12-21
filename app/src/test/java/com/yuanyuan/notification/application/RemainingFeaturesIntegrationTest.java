@@ -172,7 +172,8 @@ class RemainingFeaturesIntegrationTest {
                 "580106", "accessibility",
                 "580107", "intellectual-property");
         // 之后单页追加的版本（配送政策第 2 版 V202612226603，变更 iteration-5 #679；配送第 3 版与退货第 2 版
-        // V202612229530，#804）：接口返回每页最新生效的版本，与 policy-cms.test.tsx 一样取全部 __search__policy_*.sql 里的最新版
+        // V202612229530，#804；上线前法律预审 V202612229906：配送第 4 版、退货第 3 版、其余第 2 版）：
+        // 接口返回每页最新生效的版本，与 policy-cms.test.tsx 一样取全部 __search__policy_*.sql 里的最新版
         Map<String, String[]> latest = new java.util.HashMap<>(); // pageId -> {versionNo, body, effectiveAt}
         try (var files = Files.list(Path.of("../db/migration"))) {
             for (Path f : files.filter(f -> f.getFileName().toString().matches(".*__search__policy_.*\\.sql"))
@@ -189,8 +190,8 @@ class RemainingFeaturesIntegrationTest {
             }
         }
         assertThat(latest).hasSize(7);
-        assertThat(latest.get("580102")[0]).isEqualTo("3");
-        assertThat(latest.get("580101")[0]).isEqualTo("2");
+        assertThat(latest.get("580102")[0]).isEqualTo("4");
+        assertThat(latest.get("580101")[0]).isEqualTo("3");
         // 品牌改名迁移（__search__vsmall_policy_rename.sql，变更 iteration-5 #640）在种子之上把正文的 Yuanyuan 换成 VS Mall
         boolean renamed =
                 migrationContains("__search__vsmall_policy_rename.sql", "REPLACE(body, 'Yuanyuan', 'VS Mall')");
@@ -321,7 +322,7 @@ class RemainingFeaturesIntegrationTest {
         // 数据库时钟可能比 JVM 快几毫秒：往前拨一分钟
         jdbc.sql(
                         "UPDATE cms_page_version v JOIN cms_page p ON p.id = v.page_id"
-                                + " SET v.effective_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE p.slug = 'terms' AND v.version_no = 2")
+                                + " SET v.effective_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE p.slug = 'terms' AND v.version_no = 3")
                 .update();
         assertThat(cms.announceDueVersions()).isEqualTo(1);
         assertThat(cms.announceDueVersions()).isZero();

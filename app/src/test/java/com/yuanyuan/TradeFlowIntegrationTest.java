@@ -542,7 +542,7 @@ class TradeFlowIntegrationTest {
                         .param(paidParent)
                         .query(String.class)
                         .single())
-                .isEqualTo("2026-11-02");
+                .isEqualTo("2026-12-20");
         assertThat(jdbc.sql("SELECT COUNT(*) FROM order_amount_detail WHERE parent_order_no = ?")
                         .param(paidParent)
                         .query(Long.class)

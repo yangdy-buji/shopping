@@ -13,8 +13,8 @@ import { POLICY_FACTS as F } from "@/lib/legal";
  * 新日期不超过原承诺 30 天时未回复视为同意，超过 30 天 / 无法给出日期 / 二次及以后延迟须明确同意，否则自动取消退款（DelayService，iteration-3 #50）。
  * 金额与时效按官网写在正文里：运营改运费模板、包邮门槛或时效表时须同步发布新的政策版本（CMS），结算页金额以实际计算为准。
  */
-/** 配送政策最新版本（第 3 版，V202612229530，变更 iteration-5 #804：不再宣称自营仓）的生效日（其余政策页仍用 LEGAL_LAST_UPDATED）。 */
-export const SHIPPING_LAST_UPDATED = "November 29, 2026";
+/** 配送政策最新版本（第 4 版，V202612229906：上线前法律预审统一发布，正文同第 3 版）的生效日。 */
+export const SHIPPING_LAST_UPDATED = "December 20, 2026";
 
 /** 静态正文：政策页的回退内容，也是 CMS 迁移的对比基准（变更 iteration-5 #520）。 */
 export function StaticShipping({ legal }: { legal: LegalIdentity }) {
