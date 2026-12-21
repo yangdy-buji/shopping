@@ -89,9 +89,9 @@
     - B6 中国站：建议美国站跑稳后套用同一脚本。
 
 24. **研发→部署全流程自动化（2026-12-19，盘点与进度 `docs/runbook/automation.md`）**：已做：生产发布一键化（`deploy-prod` 工作流 sha 留空即发 last-green，自动在 vs 构建并推 ECR，批准后蓝绿上线）、手机一键回滚（`rollback-prod`）、外部可用性探测（`prod-uptime`，失败开 issue 推送给你）、CI 汇总检查 `ci-ok` 与 main 自动合并、合并后自动同步 Gogs、Dependabot 小版本合并成组。要你本人做的一次性动作：
-    - **建正式机后**：在生产主机注册 GitHub runner（标签 `shop-prod`，Settings → Actions → Runners → New self-hosted runner 拿注册令牌，Claude 可经 SSM 代跑注册命令）；Settings → Environments → production 设你为审批人；Settings → Variables 加 `PROD_REGISTRY`（栈输出 Registry）。`shop-ecr-push` 密钥与 vs 装 awscli 同第 19 条⑦；
-    - **main 分支保护与自动合并（约 1 分钟）**：Settings → General → Pull Requests 勾选 “Allow auto-merge” 与 “Automatically delete head branches”；Settings → Branches（或 Rules → Rulesets）给 `main` 加规则：Require status checks to pass，必需检查只选 `ci-ok`，不要求审批人。之后线程开 PR 时直接开自动合并，CI 绿了 GitHub 自己合；
-    - **Tailscale OAuth 客户端**（以后开机器不用每次找你要 auth key）：Tailscale 后台 Settings → OAuth clients → 新建，只勾 Auth Keys 写权限、tag `aws`，把 Client ID / Secret 存 Roo 出海空间（标题“Tailscale OAuth shop-auth-keys”）；
+    - **建正式机后**：在生产主机注册 GitHub runner（标签 `shop-prod`，Settings → Actions → Runners → New self-hosted runner 拿注册令牌，Claude 可经 SSM 代跑注册命令）；~~Settings → Environments → production 设你为审批人~~（2026-12-21 已建 production 环境、审批人 yangdy-buji，管理员可绕过）；Settings → Variables 加 `PROD_REGISTRY`（栈输出 Registry）。`shop-ecr-push` 密钥与 vs 装 awscli 同第 19 条⑦；
+    - ~~**main 分支保护与自动合并（约 1 分钟）**~~（2026-12-21 已完成：Allow auto-merge、Automatically delete head branches 已开；规则集“main: ci-ok required”要求 `ci-ok`、禁删除与强推、仓库管理员可绕过）：Settings → General → Pull Requests 勾选 “Allow auto-merge” 与 “Automatically delete head branches”；Settings → Branches（或 Rules → Rulesets）给 `main` 加规则：Require status checks to pass，必需检查只选 `ci-ok`，不要求审批人。之后线程开 PR 时直接开自动合并，CI 绿了 GitHub 自己合；
+    - ~~**Tailscale OAuth 客户端**~~（2026-12-21 已完成：tag:aws 已建，shop-auth-keys 已存 Roo；另按你要求 Tailscale SSH 规则由 check 改为 accept，不再定期重新认证）（以后开机器不用每次找你要 auth key）：Tailscale 后台 Settings → OAuth clients → 新建，只勾 Auth Keys 写权限、tag `aws`，把 Client ID / Secret 存 Roo 出海空间（标题“Tailscale OAuth shop-auth-keys”）；
     - **上线撤掉 Access 后**：加仓库变量 `PROD_UPTIME_URLS`（如 `https://www.vsgoods.com/healthz https://www.vsgoods.com/`）启用外部探测；生产告警邮件的 SES SMTP 同第 19 条④。
     - **已定（2026-12-19 你选全部按建议）**：D1 生产发布上线初期保留一次点击审批（建议保留）；D2 staging 从每周四改为每天 10:00 UTC 部署 last-green（官网 B2B 每天约 3 分钟中断，建议改）；D3 冻结结束后 Dependabot 补丁 / 小版本 CI 绿自动合并（建议开）。
 25. **架构稳定性与性能评估（2026-12-19，评估文档 https://claude.ai/artifact/RZDtsMtYLyH1yuuzEw8ehb ）**：上线前建议补 6 件事（类生产压测、web 在途请求上限、Redis maxmemory、主机层监控、异地备份与 EBS 快照、告警心跳），都不改业务代码。要你做的：
