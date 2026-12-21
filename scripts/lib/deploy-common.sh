@@ -357,7 +357,8 @@ derive_domains() {
   export S3_PUBLIC_ENDPOINT=${S3_PUBLIC_ENDPOINT:-$scheme://$SHOP_HOST_MEDIA$port}
   export GRAFANA_ROOT_URL=${GRAFANA_ROOT_URL:-$scheme://$SHOP_HOST_OPS$port}
   # 发信地址用基础域名（staging 也用：SES 只验证一个发信域；退信域 bounce.{base} 是 SES 的 MAIL FROM 设置，见 domains.md）
-  export MAIL_FROM=${MAIL_FROM:-VoyageSeek <system@$base>}
+  # 发件人显示名用站点品牌（美国站 prod.env MAIL_FROM_NAME="VS Goods"，2026-12-21）；未设时沿用 VoyageSeek
+  export MAIL_FROM=${MAIL_FROM:-${MAIL_FROM_NAME:-VoyageSeek} <system@$base>}
   export CSP_IMG_SRC=${CSP_IMG_SRC:-$S3_PUBLIC_BASE_URL}
   export CSP_CONNECT_SRC=${CSP_CONNECT_SRC:-$S3_PUBLIC_ENDPOINT}
   export GATEWAY_DOMAINS=1

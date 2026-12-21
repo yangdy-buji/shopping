@@ -151,6 +151,8 @@ x-backend: &backend
     PAYPAL_WEBHOOK_VERIFICATION: ${PAYPAL_WEBHOOK_VERIFICATION:-api}
     # 前端环境标记（live / sandbox / mock）；为空时按 PAYPAL_BASE_URL 推断
     PAYPAL_ENVIRONMENT: ${PAYPAL_ENVIRONMENT:-}
+    # 结算弹窗与买家对账单上的商家名（application.yml shop.channel.paypal.brand-name）；为空时 PayPal 显示账户的公司名
+    PAYPAL_BRAND_NAME: ${PAYPAL_BRAND_NAME:-}
     # 支付渠道：Stripe 测试 key 到位前指向 stripe-mock（设计变更 iteration-2 决定 #1）；到位后设 STRIPE_BASE_URL=https://api.stripe.com
     # 与 STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET（存在仓库外的 secrets 文件）
     STRIPE_BASE_URL: ${STRIPE_BASE_URL:-http://stripe-mock:12111}

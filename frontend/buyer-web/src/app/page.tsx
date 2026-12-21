@@ -11,7 +11,7 @@ import { getTranslations } from "next-intl/server";
 import { ScopedMessages } from "@/i18n/scoped-messages";
 
 /**
- * 首页（VS Mall 改版 #626）：固定品牌首屏、四项保障、圆形类目入口、CMS 楼层、服饰故事区、About VoyageSeek。
+ * 首页（VS Mall 改版 #626）：固定品牌首屏、四项保障、圆形类目入口、CMS 楼层、服饰故事区、About VS Goods（VS / GOODS / COM 卡片，2026-12-21）。
  * 渲染与缓存：每次请求服务端渲染，后端数据经 fetch 缓存 60 秒（lib/catalog）。不用 ISR：构建时连不上后端，预渲染出的
  * 降级页（楼层空态）会在每次部署 / 重启后先发给第一个访客（验收跟进 #686）。接口不可用时各区降级，不让页面失败。
  * 首屏与故事区图片是静态品牌内容（public/brand，取自官网“同类商品示意图”，上线前需确认授权或换实拍）。
