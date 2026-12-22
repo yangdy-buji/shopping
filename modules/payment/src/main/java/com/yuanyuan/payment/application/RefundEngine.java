@@ -272,9 +272,9 @@ class RefundEngine {
         apply(attemptNo, res.channelRefundId(), res.status(), res.channelFailCode());
     }
 
-    /** 尝试建立已超过 {@link #RESEND_WINDOW}（建立时间未知时按未过期处理）。展示（退款异常列表）与执行共用。 */
+    /** 尝试建立已超过 {@link #RESEND_WINDOW}；建立时间未知按已过期处理（防重复退款，宁可转人工）。展示（退款异常列表）与执行共用。 */
     static boolean resendWindowExpired(LocalDateTime attemptCreatedAt, LocalDateTime now) {
-        return attemptCreatedAt != null && !attemptCreatedAt.plus(RESEND_WINDOW).isAfter(now);
+        return attemptCreatedAt == null || !attemptCreatedAt.plus(RESEND_WINDOW).isAfter(now);
     }
 
     /** 渠道暂不可用：按指数退避安排下次重发（兜底任务按 next_retry_at 取）；超过上限转人工，预留不释放（请求可能已到达渠道）。 */

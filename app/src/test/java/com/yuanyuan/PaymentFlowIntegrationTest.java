@@ -1201,7 +1201,29 @@ class PaymentFlowIntegrationTest {
             assertThat(exhausted.get("type").asString()).isEqualTo("RETRY_EXHAUSTED");
             assertThat(exhausted.get("failCode").asString()).isEqualTo("CHANNEL_PAYMENT_UNAVAILABLE");
             assertThat(payments.queryRefund(flaky.refundNo()).status()).isEqualTo(RefundStatus.PROCESSING);
+            // 尝试建立超过 23 小时（渠道幂等键 24 小时有效，review 2026-12-21 S3）：列表不给重新提交并标出，重新提交 409、不调渠道
             channel.refund = null;
+            jdbc.sql("UPDATE refund_attempt SET created_at = ? WHERE refund_no = ?")
+                    .params(utcAgo(Duration.ofHours(24)), flaky.refundNo())
+                    .update();
+            JsonNode expired = exceptionOf(flaky.refundNo(), "OPEN");
+            assertThat(expired.get("resubmitWindowExpired").asBoolean()).isTrue();
+            assertThat(texts(expired.get("allowedActions"))).containsExactlyInAnyOrder("MARK_SUCCEEDED", "MARK_FAILED");
+            int callsBeforeResubmit = channel.refundCalls.size();
+            HttpResponse<String> tooLate = resolve(expired.get("id").asString(), "RESUBMIT", "too late");
+            assertThat(tooLate.statusCode()).as(tooLate.body()).isEqualTo(409);
+            assertThat(body(tooLate).get("code").asString()).isEqualTo("PAY_REFUND_RESUBMIT_WINDOW_EXPIRED");
+            assertThat(channel.refundCalls).hasSize(callsBeforeResubmit);
+            assertThat(exceptionOf(flaky.refundNo(), "OPEN").get("id").asString())
+                    .isEqualTo(expired.get("id").asString());
+            // 22 小时：仍可按原尝试号重新提交
+            jdbc.sql("UPDATE refund_attempt SET created_at = ? WHERE refund_no = ?")
+                    .params(utcAgo(Duration.ofHours(22)), flaky.refundNo())
+                    .update();
+            assertThat(exceptionOf(flaky.refundNo(), "OPEN")
+                            .get("resubmitWindowExpired")
+                            .asBoolean())
+                    .isFalse();
             HttpResponse<String> resubmitted =
                     resolve(exhausted.get("id").asString(), "RESUBMIT", "Stripe recovered, resubmit");
             assertThat(resubmitted.statusCode()).as(resubmitted.body()).isEqualTo(200);

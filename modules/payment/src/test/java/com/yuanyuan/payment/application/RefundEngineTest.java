@@ -73,6 +73,7 @@ class RefundEngineTest {
         a.attemptNo = "RA1";
         a.refundNo = "RF1";
         a.status = "PROCESSING";
+        a.createdAt = LocalDateTime.parse("2026-11-23T10:00:00"); // 刚建立（在重发期限内）
         when(refunds.findAttempt("RA1")).thenReturn(a);
         RefundOrderRow r = new RefundOrderRow();
         r.refundNo = "RF1";

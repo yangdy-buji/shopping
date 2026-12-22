@@ -177,6 +177,11 @@ describe("退款异常", () => {
     // 只有未过期的那条有“重新提交”
     expect(screen.getAllByRole("button", { name: "重新提交" })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "标记退款失败" })).toHaveLength(2);
+    // 处理弹窗：过期的那条不再显示“未退可重新提交”的类型说明
+    fireEvent.click(screen.getAllByRole("button", { name: "标记退款失败" })[0]);
+    const dialog = await lastDialog();
+    expect(within(dialog).getByText(/超过 23 小时/)).toBeTruthy();
+    expect(within(dialog).queryByText(/未退可重新提交/)).toBeNull();
   });
 
   it("加载失败显示错误", async () => {
