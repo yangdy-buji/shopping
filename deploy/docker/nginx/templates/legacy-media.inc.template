@@ -1,0 +1,36 @@
+    # 旧端口方式下，买家端口同时提供对象存储（GATEWAY_LEGACY_MEDIA=1 时由 render-gateway.sh 插入旧端口 8000 的 server 块；cn-#80）。
+    # 用途：只有一个对外域名的开发联调环境（中国站 staging 的 uxapp.yangdy.com，小程序只配一个合法域名），
+    # S3_PUBLIC_ENDPOINT 指向买家站地址，商品图为 {买家站}/${GATEWAY_S3_BUCKET}/product/…。口径与域名方式的 static、media 主机一致：
+    # 公开前缀 product/ 与 assets/ 可匿名 GET / HEAD；其余只放带 SigV4 查询签名的请求与 CORS 预检（签名包含 Host，原样透传）。
+    location ~ ^/${GATEWAY_S3_BUCKET}/(product|assets)/ {
+        client_max_body_size 20m;
+        set $minio minio:9000;
+        set $shop_media_deny 1;
+        if ($request_method ~ "^(GET|HEAD|OPTIONS)$") { set $shop_media_deny 0; }
+        if ($args ~ "(^|&)X-Amz-Signature=") { set $shop_media_deny 0; }
+        if ($shop_media_deny) { return 403; }
+        include /etc/nginx/conf.d/edge-clean.inc;
+        proxy_pass http://$minio;
+        proxy_set_header Host $http_host;
+        proxy_set_header Cookie "";
+        proxy_hide_header Set-Cookie;
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
+        proxy_buffering off;
+    }
+    location /${GATEWAY_S3_BUCKET}/ {
+        client_max_body_size 20m;
+        set $minio minio:9000;
+        set $shop_media_deny 1;
+        if ($args ~ "(^|&)X-Amz-Signature=") { set $shop_media_deny 0; }
+        if ($request_method = OPTIONS) { set $shop_media_deny 0; }
+        if ($shop_media_deny) { return 403; }
+        include /etc/nginx/conf.d/edge-clean.inc;
+        proxy_pass http://$minio;
+        proxy_set_header Host $http_host;
+        proxy_set_header Cookie "";
+        proxy_hide_header Set-Cookie;
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
+        proxy_buffering off;
+    }

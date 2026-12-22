@@ -10,6 +10,7 @@
 #   GATEWAY_REALIP_FROM   可信上游网段，逗号或空格分隔
 #   GATEWAY_OPS_ALLOW     ops 主机允许的来源网段，逗号或空格分隔
 #   GATEWAY_S3_BUCKET     对象存储桶（缺省 shop-media）
+#   GATEWAY_LEGACY_MEDIA  1 = 旧端口 8000 同时提供对象存储 /{桶}/（公开前缀匿名只读，其余要签名；缺省 0）
 #   GATEWAY_OPEN_RATE     开放接口（/open/、/mcp、/skills/、/.well-known/agent-skills.json、/llms.txt）每 IP 速率，如 10r/s、600r/m（缺省 10r/s）
 #   GATEWAY_OPEN_BURST    开放接口每 IP 突发（缺省 20，超出返回 429）
 #   GATEWAY_GO_RATE / GATEWAY_GO_BURST   短链站点 go.{base} 的短码跳转每 IP 速率与突发（缺省 10r/s、20，超出 429；平台 SPI C1）
@@ -91,7 +92,7 @@ export GW_EDGE_KEY_LINE="" GW_EDGE_IP_LINE=""
 
 render() { # render 模板文件：只替换列出的变量
   envsubst '${GW_REALIP_LINES} ${GW_OPEN_RATE} ${GW_OPEN_LIMIT} ${GW_GO_RATE} ${GW_GO_LIMIT} ${GW_BROWSE_RATE} ${GW_TRADE_RATE}
-    ${GW_BROWSE_LIMIT} ${GW_TRADE_LIMIT} ${GW_BUSY_RETRY_AFTER} ${GW_BUSY_LOCATIONS} ${BUYER_WEB_PORT} ${ADMIN_WEB_PORT} ${GW_LISTEN} ${GW_DEFAULT_BODY} ${GW_OPS_ALLOW_LINES}
+    ${GW_BROWSE_LIMIT} ${GW_TRADE_LIMIT} ${GW_BUSY_RETRY_AFTER} ${GW_BUSY_LOCATIONS} ${GW_LEGACY_MEDIA} ${BUYER_WEB_PORT} ${ADMIN_WEB_PORT} ${GW_LISTEN} ${GW_DEFAULT_BODY} ${GW_OPS_ALLOW_LINES}
     ${GW_ALL_HOSTS} ${GATEWAY_S3_BUCKET} ${SHOP_PUBLIC_PORT_SUFFIX} ${SHOP_HOST_WWW} ${SHOP_HOST_APEX} ${SHOP_HOST_ADMIN}
     ${SHOP_HOST_OPEN} ${SHOP_HOST_HOOKS} ${SHOP_HOST_B2B_API} ${GW_EDGE_KEY_LINE} ${GW_EDGE_IP_LINE} ${SHOP_HOST_STATIC} ${SHOP_HOST_MEDIA} ${SHOP_HOST_OPS} ${SHOP_HOST_GO}' < "$T/$1"
 }
@@ -125,6 +126,10 @@ fi
 # 两个桶超限时的应答（买家站 server 与旧端口 8000 共用，作为 ${GW_BUSY_LOCATIONS} 插入）
 GW_BUSY_LOCATIONS=$(render busy-locations.inc.template)
 export GW_BUSY_LOCATIONS
+# 旧端口 8000 同时提供对象存储（只有一个对外域名的开发联调环境，cn-#80）：缺省不插入
+GW_LEGACY_MEDIA=""
+if [ "${GATEWAY_LEGACY_MEDIA:-0}" = 1 ]; then GW_LEGACY_MEDIA=$(render legacy-media.inc.template); fi
+export GW_LEGACY_MEDIA
 
 tmp=$(mktemp)
 {

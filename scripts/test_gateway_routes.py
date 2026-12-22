@@ -444,5 +444,22 @@ class SecurityHeadersTest(unittest.TestCase):
         self.assertIn("add_header Strict-Transport-Security $shop_hsts always;", block_for(conf, r"server_name www\.a\.test;"))
 
 
+
+class LegacyMediaTest(unittest.TestCase):
+    """旧端口 8000 同时提供对象存储（GATEWAY_LEGACY_MEDIA，cn-#80）。"""
+
+    def test_off_by_default(self):
+        self.assertNotIn("location /shop-media/", block_for(render(), r"listen 8000;"))
+
+    def test_buyer_port_serves_bucket_when_enabled(self):
+        conf = render(GATEWAY_LEGACY_MEDIA="1")
+        buyer = block_for(conf, r"listen 8000;")
+        self.assertIn("location ~ ^/shop-media/(product|assets)/", buyer)
+        self.assertIn("location /shop-media/", buyer)
+        self.assertIn("X-Amz-Signature", buyer)
+        self.assertIn("proxy_set_header Host $http_host;", buyer)
+        self.assertNotIn("location /shop-media/", block_for(conf, r"listen 8001;"))
+
+
 if __name__ == "__main__":
     unittest.main()
