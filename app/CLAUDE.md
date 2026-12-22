@@ -173,4 +173,5 @@
 ## 事件登记过期与监听器优雅停机（review 2026-12-21 S4）
 - `application.yml` 的 `spring.modulith.events.staleness` 加 `published` / `resubmitted`（缺省 PT15M，`EVENT_STALE_PUBLISHED` / `EVENT_STALE_RESUBMITTED`）：进程在监听器开跑前退出留下的 PUBLISHED / RESUBMITTED 被标成 FAILED，由 worker 补投（Modulith 2.1 的补投只取 FAILED 或状态为空的登记）
 - `EventListenerExecutionConfiguration.ListenerShutdown`（SmartLifecycle，阶段在 Web 服务器停止之后）：停机时缺省通道先跑完排队的监听器（连续两次在跑 + 排队为 0 才算排空）、慢通道排队的不再开跑，再等在跑的结束，共用 `shop.events.shutdown-await`（缺省 PT10S，留在 compose stop_grace_period 45 秒内）；compose 传 `EVENT_STALE_*`
+- 停止后再启动（测试框架暂停再启用缓存的上下文）：`ListenerShutdown.start()` 复位各通道的停止标志（`resumeStarting`），否则监听器不再开跑（iteration-5 #1039）
 - 测试：`app/job/EventPublicationStalenessIntegrationTest`（MySQL + Redis：停在 PUBLISHED / RESUBMITTED 20 分钟的登记经过期检查与补投后监听器再执行、登记完成）、`app/EventListenerShutdownTest`（含真实装配：关闭上下文时缺省通道排队的也跑完）、common `ListenerConcurrencyLimitTest#stopStartingLetsRunningTasksFinishAndDropsQueuedOnes`

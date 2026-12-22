@@ -123,6 +123,27 @@ class EventListenerShutdownTest {
         assertThat(shutdown.isRunning()).isFalse();
     }
 
+    /**
+     * 停止后再启动（Spring 测试框架会暂停不在用的缓存上下文，再用时重新启动；运维上也可能 stop / start 同一个上下文）：
+     * 两条通道都要恢复开跑，否则之后的监听器全部被静默丢弃。
+     */
+    @Test
+    void listenersRunAgainAfterTheLifecycleIsRestarted() throws Exception {
+        ListenerShutdown shutdown = new ListenerShutdown(Duration.ofSeconds(1));
+        SimpleAsyncTaskExecutor general = executor(shutdown.track(new ListenerConcurrencyLimit(2, null), true));
+        SimpleAsyncTaskExecutor slow = executor(shutdown.track(new ListenerConcurrencyLimit(1, null), false));
+        shutdown.start();
+        shutdown.stop();
+
+        shutdown.start();
+        CountDownLatch ran = new CountDownLatch(2);
+        general.execute(ran::countDown);
+        slow.execute(ran::countDown);
+
+        assertThat(ran.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(shutdown.isRunning()).isTrue();
+    }
+
     @Test
     void stuckListenersDoNotDelayShutdownBeyondTheSharedBudget() throws Exception {
         ListenerShutdown shutdown = new ListenerShutdown(Duration.ofMillis(500));

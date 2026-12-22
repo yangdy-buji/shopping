@@ -90,6 +90,14 @@ public final class ListenerConcurrencyLimit implements TaskDecorator {
     }
 
     /**
+     * 恢复开跑：上下文停止后又启动时调用（Spring 测试框架暂停再启用缓存的上下文、运维 stop / start）。
+     * 不复位的话之后拿到名额的监听器全部被静默跳过。
+     */
+    public void resumeStarting() {
+        stopping = false;
+    }
+
+    /**
      * 等在跑的监听器结束，最多 {@code timeout}。不中断它们（中断会打断进行中的 JDBC 调用）；超时的随进程退出，登记照常补投。
      *
      * @return 到期前全部结束返回 true
