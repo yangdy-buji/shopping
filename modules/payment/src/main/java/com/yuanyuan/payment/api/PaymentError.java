@@ -49,6 +49,10 @@ public enum PaymentError implements ErrorCode {
     /** 该类退款异常不支持此处理动作。 */
     PAY_REFUND_EXCEPTION_ACTION_INVALID(
             ErrorCategory.INVALID_ARGUMENT, "This action is not allowed for the refund exception."),
+    /** 退款尝试建立已超过渠道幂等窗口（23 小时，Stripe 幂等键 24 小时有效）：不能按原尝试号重新提交，须到渠道后台核对后标记成功 / 失败（review 2026-12-21 S3）。 */
+    PAY_REFUND_RESUBMIT_WINDOW_EXPIRED(
+            ErrorCategory.CONFLICT,
+            "The original refund request is more than 23 hours old and can no longer be resent safely. Check the refund in the payment provider dashboard, then mark it succeeded or failed."),
     // ---- 切片 P 追加（变更 iteration-4 #361–#366）：线下退款、对账差异、已保存的支付方式 ----
     /** 资金操作须双人复核：须先有发起，复核人不能是发起人（线下退款、对账差异处置）。 */
     PAY_REVIEW_REQUIRED(ErrorCategory.FORBIDDEN, "A different reviewer must approve this action."),

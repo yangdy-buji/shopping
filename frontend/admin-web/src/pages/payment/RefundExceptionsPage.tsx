@@ -121,17 +121,25 @@ export function RefundExceptionsPage() {
               render: (_, r) =>
                 r.status === "OPEN" ? (
                   <Space size={4} wrap>
-                    {(
-                      r.allowedActions as RefundExceptionAction[] | undefined
-                    )?.map((a) => (
-                      <Button
-                        key={a}
-                        size="small"
-                        onClick={() => setActing({ row: r, action: a })}
-                      >
-                        {REFUND_EXCEPTION_ACTION_LABELS[a] ?? a}
-                      </Button>
-                    ))}
+                    {r.resubmitWindowExpired && (
+                      <Typography.Text type="warning">
+                        {/* 渠道幂等键 24 小时有效：首次提交超过 23 小时的不能按原尝试号重发（review 2026-12-21 S3，后端同一判定） */}
+                        {t("首次提交已超过 23 小时，重新提交可能重复退款：请到支付渠道后台核对后标记。")}
+                      </Typography.Text>
+                    )}
+                    {(r.allowedActions as RefundExceptionAction[] | undefined)
+                      ?.filter(
+                        (a) => !(r.resubmitWindowExpired && a === "RESUBMIT"),
+                      )
+                      .map((a) => (
+                        <Button
+                          key={a}
+                          size="small"
+                          onClick={() => setActing({ row: r, action: a })}
+                        >
+                          {REFUND_EXCEPTION_ACTION_LABELS[a] ?? a}
+                        </Button>
+                      ))}
                   </Space>
                 ) : (
                   <span>

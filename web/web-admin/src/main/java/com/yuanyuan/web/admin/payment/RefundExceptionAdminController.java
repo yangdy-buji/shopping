@@ -62,7 +62,8 @@ class RefundExceptionAdminController {
 
     /**
      * @param type FAILED_AFTER_SUCCEEDED / RETRY_EXHAUSTED / CHANNEL_ALREADY_REFUNDED
-     * @param allowedActions ACKNOWLEDGE / RESUBMIT / MARK_SUCCEEDED / MARK_FAILED（已处理为空）
+     * @param allowedActions ACKNOWLEDGE / RESUBMIT / MARK_SUCCEEDED / MARK_FAILED（已处理为空；尝试超过 23 小时不含 RESUBMIT）
+     * @param resubmitWindowExpired 尝试首次提交已超过 23 小时（渠道幂等窗口）：不能重新提交，须到渠道后台核对后标记成功 / 失败
      */
     record RefundExceptionRow(
             String id,
@@ -82,7 +83,8 @@ class RefundExceptionAdminController {
             String resolvedBy,
             Instant resolvedAt,
             Instant createdAt,
-            List<String> allowedActions) {
+            List<String> allowedActions,
+            boolean resubmitWindowExpired) {
         static RefundExceptionRow of(RefundExceptionView v) {
             return new RefundExceptionRow(
                     String.valueOf(v.id()),
@@ -102,7 +104,8 @@ class RefundExceptionAdminController {
                     v.resolvedBy() == null ? null : String.valueOf(v.resolvedBy()),
                     v.resolvedAt(),
                     v.createdAt(),
-                    v.allowedActions().stream().map(Enum::name).toList());
+                    v.allowedActions().stream().map(Enum::name).toList(),
+                    v.resubmitWindowExpired());
         }
     }
 
