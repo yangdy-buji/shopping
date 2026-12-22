@@ -6,7 +6,8 @@
 
 | 用途 | 地址 |
 | --- | --- |
-| 买家站 | http://m6.lykoi-qilin.ts.net:9010 （只在 tailnet 内可达） |
+| 买家站、买家接口、商品图（开发联调，公网） | https://uxapp.yangdy.com （接口 `/api/buyer/v1`，图片 `/shop-media/…`；cn-#79，见第 1.1 节） |
+| 买家站（内网） | http://m6.lykoi-qilin.ts.net:9010 （只在 tailnet 内可达；运维与演示脚本用，不再给小程序用） |
 | 管理后台 | http://m6.lykoi-qilin.ts.net:9011 |
 | 商品图（MinIO） | http://m6.lykoi-qilin.ts.net:29100 |
 | Mailpit | http://m6.lykoi-qilin.ts.net:28025 |
@@ -19,6 +20,19 @@
 | MySQL / Redis / OpenSearch | m6 本机回环 23306 / 26379 / 29200 |
 
 compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后端站点变量 `deploy/env/cn-staging.site.env`（主机白名单 `SITE_HOSTS`、短信模拟服务地址）。m6 上的部署目录 `~/shop-deploy/cn-staging`（git 仓库，与 vs 的 staging 同一做法），secrets 与版本记录在 m6 的 `~/.config/yuanyuan/cn-staging.secrets`、`cn-staging.releases`。
+
+### 1.1 公网入口 uxapp.yangdy.com（开发联调用，cn-#79）
+
+用户 2026-12-21 同意暂时用 `uxapp.yangdy.com` 给小程序真机联调，不再把 Tailscale 名给小程序用。上线不用它（隧道出口在海外，不满足备案接入要求）。
+
+- **链路**：Cloudflare（`uxapp.yangdy.com`，CNAME 到隧道）→ Tunnel `shop-cn-staging-uxapp`（id `7b6d3ff3-b4e9-4e91-9de6-f41b66f18ea5`）→ vs 上的容器 `shop-cn-staging-uxapp-tunnel` → m6（`/shop-media/` → MinIO 29100，其余 → 网关买家端口 9010）。管理后台、Mailpit、各模拟服务不经隧道。
+- **为什么容器在 vs**：m6 的网络连不上 Cloudflare 边缘的 7844 端口（TCP 与 QUIC 都不通），所以隧道跑在 vs，由 vs 经内网转到 m6。配置与凭证在 vs 的 `~/.cloudflared/shop-cn-staging-uxapp/`（不入仓库）。
+- **环境设置**：`deploy/env/cn-staging.env` 的 `PUBLIC_BUYER_URL`、`S3_PUBLIC_ENDPOINT`（商品图前缀即 `https://uxapp.yangdy.com/shop-media`），`cn-staging.site.env` 的 `SITE_HOSTS` 与 `ALIPAY_RETURN_URL`。改后重新部署生效。
+- **DNS**：`yangdy.com` 区域里 `uxapp` 的 CNAME 指向 `7b6d3ff3-b4e9-4e91-9de6-f41b66f18ea5.cfargotunnel.com`（开代理）。vs 上的 cloudflared 登录只管 `vsmall.cc`，这条记录要在 Cloudflare 后台加。
+- **小程序**：微信后台把 `uxapp.yangdy.com` 加入 request 与 downloadFile 合法域名；`apiBase` 用 `https://uxapp.yangdy.com`。
+- **轮播图**：首页配置里的图片要写完整地址；种子脚本带 `SEED_ASSET_BASE=https://uxapp.yangdy.com` 运行时写成绝对地址。
+- **停用**：`docker rm -f shop-cn-staging-uxapp-tunnel`（在 vs），删 DNS 记录与隧道（`cloudflared tunnel delete shop-cn-staging-uxapp`），环境文件去掉上面两行后重新部署。
+- **注意**：这个环境的支付、短信、物流、发票都是模拟服务，公网可达后任何人都能访问，只在联调期间开；门禁在 m6 上跑时站点会停。
 
 ## 2. 部署
 
