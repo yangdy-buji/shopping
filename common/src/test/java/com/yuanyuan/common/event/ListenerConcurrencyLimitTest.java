@@ -143,5 +143,11 @@ class ListenerConcurrencyLimitTest {
         assertThat(queuedRan).hasValue(0);
         assertThat(limit.active()).isZero();
         assertThat(limit.waiting()).isZero();
+
+        // 恢复后新提交的照常跑
+        limit.resumeStarting();
+        CountDownLatch resumed = new CountDownLatch(1);
+        executor.execute(resumed::countDown);
+        assertThat(resumed.await(5, TimeUnit.SECONDS)).isTrue();
     }
 }

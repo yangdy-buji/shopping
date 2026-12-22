@@ -125,6 +125,8 @@ class EventListenerExecutionConfiguration implements AsyncConfigurer {
 
         @Override
         public void start() {
+            // 停止后再启动（测试框架暂停再启用缓存的上下文）：复位停止标志，否则监听器不再开跑
+            allLimits().forEach(ListenerConcurrencyLimit::resumeStarting);
             running = true;
         }
 
