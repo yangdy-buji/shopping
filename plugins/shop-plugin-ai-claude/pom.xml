@@ -14,7 +14,7 @@
 
   <properties>
     <plugin.code>ai-claude</plugin.code>
-    <anthropic-java.version>3.3.0</anthropic-java.version>
+    <anthropic-java.version>3.22.0</anthropic-java.version>
   </properties>
 
   <dependencies>
