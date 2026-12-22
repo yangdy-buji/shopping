@@ -87,8 +87,15 @@ spring:
           enabled: false
       completion-mode: update
       republish-outstanding-events-on-restart: false
+      # 过期登记标成 FAILED，由 worker 的补投任务（EventPublicationMaintenanceJob）接上；Modulith 2.1 的补投只取 FAILED 或状态为空的登记。
+      # 各时长从最近一次发布 / 补投算起（含在执行器里排队的时间），每个进程每分钟检查一次。
+      # published：web 进程在监听器开跑前退出（排在并发上限后面）留下的 PUBLISHED；resubmitted：worker 补投后开跑前退出留下的 RESUBMITTED
+      # （markResubmitted 跳过已是 RESUBMITTED 的，worker 重启也救不回）。取 15 分钟：远长于正常排队，慢通道突发排队超过它时
+      # 会提前补投一次（监听器按 eventId 幂等）。review 2026-12-21 S4。
       staleness:
         processing: PT5M
+        published: ${EVENT_STALE_PUBLISHED:PT15M}
+        resubmitted: ${EVENT_STALE_RESUBMITTED:PT15M}
 
 server:
   port: ${SERVER_PORT:8080}

@@ -2,6 +2,7 @@ package com.yuanyuan.common.event;
 
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
@@ -24,6 +25,8 @@ public final class ListenerConcurrencyLimit implements TaskDecorator {
     private final Semaphore permits;
     private final AtomicInteger active = new AtomicInteger();
     private final AtomicInteger waiting = new AtomicInteger();
+    /** 停机中：拿到名额的任务不再开跑（{@link #stopStarting()}）。 */
+    private volatile boolean stopping;
 
     /** @param meters 可为空（单测） */
     public ListenerConcurrencyLimit(int limit, MeterRegistry meters) {
@@ -62,14 +65,44 @@ public final class ListenerConcurrencyLimit implements TaskDecorator {
             } finally {
                 waiting.decrementAndGet();
             }
+            // 先计入 active 再看停止标志：awaitIdle 看到 0 时不会还有任务处在“已检查、未计入”的空档
             active.incrementAndGet();
             try {
+                if (stopping) {
+                    // 停机中：不开跑，事件登记留在 PUBLISHED / RESUBMITTED，由过期检查转 FAILED 后补投
+                    log.info("event listener not started: shutting down");
+                    return;
+                }
                 task.run();
             } finally {
                 active.decrementAndGet();
                 permits.release();
             }
         };
+    }
+
+    /**
+     * 优雅停机第一步（review 2026-12-21 S4）：之后拿到名额的任务（排队中的、新提交的）不再开跑；已在跑的不受影响。
+     * 不关执行器：发布方在提交后投递，执行器拒收会把异常抛给已提交的请求。
+     */
+    public void stopStarting() {
+        stopping = true;
+    }
+
+    /**
+     * 等在跑的监听器结束，最多 {@code timeout}。不中断它们（中断会打断进行中的 JDBC 调用）；超时的随进程退出，登记照常补投。
+     *
+     * @return 到期前全部结束返回 true
+     */
+    public boolean awaitIdle(Duration timeout) throws InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (active.get() > 0) {
+            if (System.nanoTime() >= deadline) {
+                return false;
+            }
+            Thread.sleep(20);
+        }
+        return true;
     }
 
     public int active() {
