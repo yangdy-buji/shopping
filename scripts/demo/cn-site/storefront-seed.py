@@ -10,6 +10,7 @@
 """
 import importlib.util
 import json
+import os
 import struct
 import sys
 import urllib.request
@@ -139,10 +140,12 @@ class Seed(pc.Demo):
         a = self.admin
         items = a.get("/api/admin/v1/cms/home/floors?page=HOME")
         titles = {f.get("title") for f in items}
+        # 轮播图用买家站自带的静态图；小程序要完整地址，SEED_ASSET_BASE（如 https://uxapp.yangdy.com）非空时拼成绝对地址
+        asset = os.environ.get("SEED_ASSET_BASE", "").rstrip("/")
         specs = [
             ("精选推荐", "BANNER", {"items": [
-                {"image": "/brand/home.webp", "alt": "家居好物", "link": "/search?q=%E7%94%B5%E6%B0%B4%E5%A3%B6"},
-                {"image": "/brand/apparel.webp", "alt": "数码配件", "link": "/search?q=%E8%80%B3%E6%9C%BA"},
+                {"image": asset + "/brand/home.webp", "alt": "家居好物", "link": "/search?q=%E7%94%B5%E6%B0%B4%E5%A3%B6"},
+                {"image": asset + "/brand/apparel.webp", "alt": "数码配件", "link": "/search?q=%E8%80%B3%E6%9C%BA"},
             ]}),
             ("热门分类", "CATEGORY_ENTRY", {"categoryIds": self.front_roots}),
             ("新品推荐", "PRODUCT_LIST", {"productIds": self.products[:12]}),

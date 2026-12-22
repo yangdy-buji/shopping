@@ -190,7 +190,7 @@
 
 | 环境 | 地址 | 说明 |
 | --- | --- | --- |
-| 中国站 staging | `http://m6.lykoi-qilin.ts.net:9010`（接口 `…:9010/api/buyer/v1`） | 只在 Tailscale 内可达、http；微信登录、微信支付、支付宝、快递、开票都指向模拟服务。小程序只能在开发者工具里关掉域名校验联调。门禁在这台机器上跑的时候站点会停约 25 分钟 |
+| 中国站 staging | `https://uxapp.yangdy.com`（接口 `https://uxapp.yangdy.com/api/buyer/v1`，图片 `https://uxapp.yangdy.com/shop-media/…`） | 开发联调用的公网入口（2026-12-21 起，经 Cloudflare Tunnel，只开买家入口与图片；上线不用这个域名）；微信登录、微信支付、支付宝、快递、开票都指向模拟服务。域名需加入小程序的 request 与 downloadFile 合法域名。门禁在这台机器上跑的时候站点会停约 25 分钟 |
 | 真机联调 | 未就绪 | 需要公网 https 入口与真实小程序 AppID、密钥 |
 
 ## 6. 接口变更时
