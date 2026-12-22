@@ -136,6 +136,8 @@ describe("模板拒绝不安全内容", () => {
     ["javascript 链接", '<a href="javascript:alert(1)">x</a>'],
     ["大小写绕过", '<a href="JaVaScRiPt:alert(1)">x</a>'],
     ["协议相对", '<a href="//evil.example">x</a>'],
+    ["控制字符", '<a href="/\t/evil.example">x</a>'],
+    ["规范化后协议相对", '<a href="/.//evil.example">x</a>'],
     ["data 链接", '<a href="data:text/html,x">x</a>'],
     ["未知占位符", "<p>{{F.nope}}</p>"],
     ["原型链占位符", "<p>{{F.constructor}}</p>"],

@@ -24,7 +24,7 @@ describe("帮助文章渲染", () => {
   });
 
   it("危险链接不可点：javascript、data、协议相对、http", () => {
-    for (const href of ["javascript:alert(1)", "data:text/html,x", "//evil.test", "/\\evil.test", "http://example.test"]) {
+    for (const href of ["javascript:alert(1)", "data:text/html,x", "//evil.test", "/\\evil.test", "http://example.test", "/\u0001/evil.test", "/.//evil.test"]) {
       expect(safeHref(href)).toBeNull();
     }
     render(<SimpleMarkdown source="[click](javascript:alert(1))" />);

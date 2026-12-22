@@ -3,6 +3,7 @@ import { createElement, type ReactNode } from "react";
 import { ContactEmail, MailingAddress } from "@/components/legal/legal-page";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import { SITE_BUSINESS_ZONE, type LegalIdentity } from "@/lib/site";
+import { sitePath } from "./site-path";
 
 /**
  * 政策页正文模板（变更 iteration-5 #520、#521）：受限 HTML + 占位符，解析成 React 元素，不用 dangerouslySetInnerHTML（运营账号被盗也不能注入脚本）。
@@ -63,7 +64,11 @@ function interpolate(raw: string, ctx: PolicyTemplateContext): string {
 /** 站内路径、页内锚点、https、mailto 放行；比帮助页 safeHref 多了 mailto 与锚点（政策页联系方式需要）。 */
 function safeHref(href: string): string {
   if (href.startsWith("#")) return href;
-  if (href.startsWith("/") && !href.startsWith("//") && !href.includes("\\")) return href;
+  if (href.startsWith("/")) {
+    const path = sitePath(href);
+    if (path) return path;
+    throw new PolicyTemplateError("href");
+  }
   if (/^https:\/\//i.test(href) || /^mailto:/i.test(href)) return href;
   throw new PolicyTemplateError("href");
 }

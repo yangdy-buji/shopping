@@ -1,4 +1,5 @@
 import { request, type BuyerComponents } from "@yuanyuan/api-client";
+import { sitePath } from "./site-path";
 
 type S = BuyerComponents["schemas"];
 export type InboxItem = S["InboxItem"];
@@ -16,8 +17,7 @@ export const inboxApi = {
 
 /** 只跳站内相对路径（与后端写入时的白名单一致，防开放跳转）。 */
 export function safeLink(link: string | undefined): string | undefined {
-  if (!link || !link.startsWith("/") || link.startsWith("//") || link.includes("\\")) return undefined;
-  return link;
+  return sitePath(link);
 }
 
 /** 角标显示：0 不显示，超过 99 显示 99+。 */

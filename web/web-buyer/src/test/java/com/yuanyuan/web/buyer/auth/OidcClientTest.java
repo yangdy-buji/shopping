@@ -140,6 +140,36 @@ class OidcClientTest {
         assertThat(SocialLoginController.safeNext("/orders?x=1")).isEqualTo("/orders?x=1");
     }
 
+    /** 开放重定向：查询参数解码后的控制字符（next=/%09/evil.com → "/\t/evil.com"，浏览器去掉 tab 后是 //evil.com）与反斜杠一律回落 "/"。 */
+    @Test
+    void safeNextRejectsControlCharsAndBackslashes() {
+        for (String bad : new String[] {
+            "/\t/evil.com",
+            "/\n/evil.com",
+            "/\r/evil.com",
+            "/\u0000/evil.com",
+            "/\u007f/evil.com",
+            "//evil.com",
+            "/\\evil.com",
+            "/\\/evil.com",
+            "/.//evil.com",
+            "/a/..//evil.com",
+            "https://evil.com",
+            "evil.com",
+            "",
+            null
+        }) {
+            assertThat(SocialLoginController.safeNext(bad))
+                    .as(String.valueOf(bad))
+                    .isEqualTo("/");
+        }
+        assertThat(SocialLoginController.safeNext("/")).isEqualTo("/");
+        assertThat(SocialLoginController.safeNext("/cart")).isEqualTo("/cart");
+        assertThat(SocialLoginController.safeNext("/orders?x=1#top")).isEqualTo("/orders?x=1#top");
+        // java.net.URI 不接受的字符（|、空格、{}）不应把正常站内路径打回首页
+        assertThat(SocialLoginController.safeNext("/search?q=a|b c&f={x}")).isEqualTo("/search?q=a|b c&f={x}");
+    }
+
     @Test
     void appleClientSecretIsEs256Jwt() throws Exception {
         ECKey ec = new ECKeyGenerator(Curve.P_256).keyID("APPLEKEY1").generate();

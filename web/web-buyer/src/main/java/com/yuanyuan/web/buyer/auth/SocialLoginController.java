@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -222,9 +223,32 @@ class SocialLoginController {
         return baseUrl + "/api/buyer/v1/auth/" + provider + "/callback";
     }
 
-    /** 只允许站内相对路径，防开放重定向。 */
+    /** 路径里的 "." / ".." 段（含 %2e 编码）：浏览器规范化后 "/.//evil.com" 的路径变成 "//evil.com"，再被当作相对地址用就是外站。 */
+    private static final Pattern DOT_SEGMENT = Pattern.compile("(?i)/(\\.|%2e){1,2}(?=/|$)");
+
+    /**
+     * 只允许站内相对路径，防开放重定向（与买家站 site-path.ts 同一规则）：必须单个 "/" 开头；拒绝控制字符（浏览器解析 URL 时去掉 tab / 换行，
+     * "/\t/evil.com" 会变成 "//evil.com"）、反斜杠（等同 "/"）与路径里的点段。不用 java.net.URI 校验：它不接受 "|"、空格等，
+     * 会把正常的站内搜索链接打回首页；上面几条已覆盖能改变主机的写法。
+     */
     static String safeNext(String next) {
-        if (next == null || !next.startsWith("/") || next.startsWith("//") || next.contains("\\")) {
+        if (next == null || !next.startsWith("/") || next.startsWith("//")) {
+            return "/";
+        }
+        for (int i = 0; i < next.length(); i++) {
+            char c = next.charAt(i);
+            if (c < 0x20 || c == 0x7f || c == '\\') {
+                return "/";
+            }
+        }
+        int end = next.length();
+        for (char stop : new char[] {'?', '#'}) {
+            int at = next.indexOf(stop);
+            if (at >= 0 && at < end) {
+                end = at;
+            }
+        }
+        if (DOT_SEGMENT.matcher(next.substring(0, end)).find()) {
             return "/";
         }
         return next;

@@ -5,6 +5,7 @@ import { SearchResults } from "@/components/catalog/search-results";
 import { EmptyState } from "@/components/ui/states";
 import { catalogApi, parseCriteria, promotionParam, toApiQuery, type PageSearchParams, type SearchResponse } from "@/lib/catalog";
 import { getTranslations } from "next-intl/server";
+import { sitePath } from "@/lib/site-path";
 
 /** 搜索结果页：服务端渲染、不缓存（proxy 加 no-store），不被搜索引擎收录（买家端前端架构 §2、§7）。 */
 export const dynamic = "force-dynamic";
@@ -30,8 +31,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     }
   }
   // 搜索词干预的跳转：后端只放行站内路径，这里再校验一次
-  const target = result?.redirectUrl;
-  if (target && target.startsWith("/") && !target.startsWith("//")) {
+  const target = sitePath(result?.redirectUrl);
+  if (target) {
     redirect(target);
   }
   // 活动未生效或不存在：后端返回空结果且不带活动说明
