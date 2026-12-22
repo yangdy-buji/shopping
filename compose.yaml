@@ -743,6 +743,8 @@ services:
       # 网关前的可信上游代理网段（逗号或空格分隔；生产）；dev / staging 无上游代理
       GATEWAY_REALIP_FROM: ${GATEWAY_REALIP_FROM:-127.0.0.1}
       GATEWAY_LEGACY_PORTS: ${GATEWAY_LEGACY_PORTS:-1}
+      # 1 = 买家端口同时提供对象存储 /shop-media/（只有一个对外域名的开发联调环境，cn-#80）
+      GATEWAY_LEGACY_MEDIA: ${GATEWAY_LEGACY_MEDIA:-0}
       GATEWAY_DOMAINS: ${GATEWAY_DOMAINS:-0}
       GATEWAY_TLS: ${GATEWAY_TLS:-0}
       GATEWAY_OPS_ALLOW: ${GATEWAY_OPS_ALLOW:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
