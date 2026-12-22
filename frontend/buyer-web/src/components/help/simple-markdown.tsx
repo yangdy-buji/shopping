@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { sitePath } from "@/lib/site-path";
 
 /**
  * 帮助文章正文（变更 iteration-5 #243）：只支持 ## / ### 标题、- 与 1. 列表、段落、**粗体**、[文字](链接)。一律生成 React 文本节点，
@@ -8,7 +9,7 @@ import type { ReactNode } from "react";
 const INLINE = /\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
 
 export function safeHref(href: string): string | null {
-  if (href.startsWith("/") && !href.startsWith("//") && !href.includes("\\")) return href;
+  if (href.startsWith("/")) return sitePath(href) ?? null;
   return /^https:\/\//i.test(href) ? href : null;
 }
 

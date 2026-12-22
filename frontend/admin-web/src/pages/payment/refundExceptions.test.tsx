@@ -144,6 +144,46 @@ describe("退款异常", () => {
     ).toBeTruthy();
   });
 
+  it("首次提交超过 23 小时：提示到渠道后台核对，不给重新提交（review 2026-12-21 S3）", async () => {
+    serve({
+      path: "/api/admin/v1/payment/refund-exceptions",
+      body: {
+        items: [
+          row({
+            id: "21",
+            refundNo: "RF21",
+            type: "RETRY_EXHAUSTED",
+            failCode: "IDEMPOTENCY_WINDOW_EXPIRED",
+            // 后端已去掉 RESUBMIT；页面按标志再过滤一次
+            allowedActions: ["MARK_FAILED", "MARK_SUCCEEDED", "RESUBMIT"],
+            resubmitWindowExpired: true,
+          }),
+          row({
+            id: "22",
+            refundNo: "RF22",
+            type: "RETRY_EXHAUSTED",
+            allowedActions: ["MARK_FAILED", "MARK_SUCCEEDED", "RESUBMIT"],
+            resubmitWindowExpired: false,
+          }),
+        ],
+        total: 2,
+        page: 1,
+        size: 20,
+      },
+    });
+    renderPage(<RefundExceptionsPage />, "/payment/refund-exceptions");
+    expect(await screen.findByText(/超过 23 小时/)).toBeTruthy();
+    expect(screen.getAllByText(/超过 23 小时/)).toHaveLength(1);
+    // 只有未过期的那条有“重新提交”
+    expect(screen.getAllByRole("button", { name: "重新提交" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "标记退款失败" })).toHaveLength(2);
+    // 处理弹窗：过期的那条不再显示“未退可重新提交”的类型说明
+    fireEvent.click(screen.getAllByRole("button", { name: "标记退款失败" })[0]);
+    const dialog = await lastDialog();
+    expect(within(dialog).getByText(/超过 23 小时/)).toBeTruthy();
+    expect(within(dialog).queryByText(/未退可重新提交/)).toBeNull();
+  });
+
   it("加载失败显示错误", async () => {
     serve({
       path: "/api/admin/v1/payment/refund-exceptions",

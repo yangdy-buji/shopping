@@ -73,6 +73,7 @@ class RefundEngineTest {
         a.attemptNo = "RA1";
         a.refundNo = "RF1";
         a.status = "PROCESSING";
+        a.createdAt = LocalDateTime.parse("2026-11-23T10:00:00"); // 刚建立（在重发期限内）
         when(refunds.findAttempt("RA1")).thenReturn(a);
         RefundOrderRow r = new RefundOrderRow();
         r.refundNo = "RF1";
@@ -232,6 +233,31 @@ class RefundEngineTest {
         assertThat(meters.counter(RefundExceptions.METRIC, "type", "RETRY_EXHAUSTED")
                         .count())
                 .isEqualTo(1.0);
+    }
+
+    /**
+     * 渠道幂等窗口（review 2026-12-21 S3）：同一 attemptNo 作幂等键，Stripe 只在首次请求后 24 小时内认作同一请求。
+     * 尝试建立超过 23 小时的不再自动重发（人工 RESUBMIT 后的退避重发也走这里），转人工核对渠道后台；不到 23 小时照常重发。
+     */
+    @Test
+    void attemptOlderThanTheIdempotencyWindowIsNotResentAndGoesToManualHandling() {
+        RefundAttemptRow a = refunds.findAttempt("RA1");
+        a.createdAt = LocalDateTime.parse("2026-11-22T10:59:00"); // 23 小时 1 分钟前
+        a.retryCount = 3;
+        engine.submit("RA1");
+        verify(channels, never()).refund(any());
+        verify(exceptionRows)
+                .insertIgnore(argThat(e -> e.type.equals("RETRY_EXHAUSTED")
+                        && e.attemptNo.equals("RA1")
+                        && e.failCode.equals(RefundEngine.IDEMPOTENCY_WINDOW_EXPIRED)));
+        verify(refunds, never()).scheduleRetry(anyString(), anyInt(), any(), any());
+        verify(txns, never()).releaseRefund(anyString(), any(), any());
+        assertThat(published).isEmpty();
+
+        a.createdAt = LocalDateTime.parse("2026-11-22T11:01:00"); // 22 小时 59 分钟前
+        when(channels.refund(any())).thenThrow(new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE));
+        engine.submit("RA1");
+        verify(channels).refund(any());
     }
 
     /** charge_already_refunded：钱已退出，不能当失败释放可退额度（否则可再退一次），转人工核对。 */

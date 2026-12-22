@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * 退款异常待办（{@link RefundExceptionAdminApi}）。处理分两步，避免与渠道回执的自动关闭互相等锁：先在独立事务锁行、校验并标记已处理（重发时清零自动重发计数），
- * 提交后再执行推进——RESUBMIT 按原尝试号重发（渠道幂等），MARK_SUCCEEDED / MARK_FAILED 走与渠道回执相同的 {@link RefundEngine#apply}
+ * 提交后再执行推进——RESUBMIT 按原尝试号重发（渠道幂等；尝试建立超过 {@link RefundEngine#RESEND_WINDOW} 拒绝，见该常量），MARK_SUCCEEDED / MARK_FAILED 走与渠道回执相同的 {@link RefundEngine#apply}
  * （尝试已终结则不生效，条件更新保证只处理一次）。
  */
 @Service
@@ -74,6 +74,10 @@ class RefundExceptionService implements RefundExceptionAdminApi {
                 if (a == null || !"PROCESSING".equals(a.status)) {
                     throw new BizException(PaymentError.PAY_REFUND_EXCEPTION_STATE);
                 }
+                if (cmd.action() == Action.RESUBMIT && RefundEngine.resendWindowExpired(a.createdAt, s.nowUtc())) {
+                    // 渠道幂等窗口已过，按原尝试号重发可能退两次：到渠道后台核对后标记成功 / 失败
+                    throw new BizException(PaymentError.PAY_REFUND_RESUBMIT_WINDOW_EXPIRED);
+                }
             }
             String text = remark == null || remark.length() <= 500 ? remark : remark.substring(0, 500);
             if (exceptions.resolve(e.id, e.version, cmd.action().name(), text, cmd.operatorId(), s.nowUtc()) == 0) {
@@ -105,6 +109,17 @@ class RefundExceptionService implements RefundExceptionAdminApi {
         RefundOrderRow r = refunds.findByRefundNo(e.refundNo);
         boolean open = "OPEN".equals(e.status);
         Type type = Type.valueOf(e.type);
+        // 与 resolveRefundException 同一判定：超过重发期限的不给“重新提交”
+        boolean resendExpired = open
+                && type.allowed().contains(Action.RESUBMIT)
+                && e.attemptNo != null
+                && resendExpired(refunds.findAttempt(e.attemptNo));
+        List<Action> allowed = open
+                ? type.allowed().stream()
+                        .filter(a -> !(resendExpired && a == Action.RESUBMIT))
+                        .sorted()
+                        .toList()
+                : List.of();
         return new RefundExceptionView(
                 e.id,
                 e.refundNo,
@@ -123,6 +138,11 @@ class RefundExceptionService implements RefundExceptionAdminApi {
                 e.resolvedBy,
                 PaymentMappings.instant(e.resolvedAt),
                 PaymentMappings.instant(e.createdAt),
-                open ? type.allowed().stream().sorted().toList() : List.of());
+                allowed,
+                resendExpired);
+    }
+
+    private boolean resendExpired(RefundAttemptRow a) {
+        return a != null && RefundEngine.resendWindowExpired(a.createdAt, s.nowUtc());
     }
 }

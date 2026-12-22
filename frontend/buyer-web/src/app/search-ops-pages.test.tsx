@@ -36,6 +36,14 @@ describe("搜索运营：买家页面", () => {
     fetchPublic.mockResolvedValue({ total: 0, items: [], facets: [], redirectUrl: "//evil.example" } as never);
     render(await SearchPage(page("deals")));
     expect(redirect).toHaveBeenCalledTimes(1);
+
+    // 控制字符与反斜杠：浏览器去掉 tab 后变成 //evil.example
+    for (const url of ["/\t/evil.example", "/\\evil.example", "/.//evil.example"]) {
+      cleanup();
+      fetchPublic.mockResolvedValue({ total: 0, items: [], facets: [], redirectUrl: url } as never);
+      render(await SearchPage(page("deals")));
+    }
+    expect(redirect).toHaveBeenCalledTimes(1);
   });
 
   it("降级结果给出提示；正常结果没有提示", async () => {

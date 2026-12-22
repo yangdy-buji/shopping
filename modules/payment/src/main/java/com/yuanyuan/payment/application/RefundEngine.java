@@ -69,6 +69,16 @@ class RefundEngine {
      */
     static final int MAX_AUTO_RETRIES = 10;
 
+    /**
+     * 按原 attemptNo 重发的期限（review 2026-12-21 S3）：Stripe 幂等键只在首次请求后 24 小时内有效，过后同一 attemptNo 会被当成新请求、可能退两次
+     * （设计“支付”页：超过 24 小时须先到渠道后台核对）。尝试建立即首次提交，以尝试建立时间计，留 1 小时余量。
+     * 自动重发（含人工“重新提交”清零后的退避重发）与人工重新提交都用 {@link #resendWindowExpired} 判定，过期转人工核对。
+     */
+    static final Duration RESEND_WINDOW = Duration.ofHours(23);
+
+    /** 超过重发期限转人工时记在退款异常上的代码。 */
+    static final String IDEMPOTENCY_WINDOW_EXPIRED = "IDEMPOTENCY_WINDOW_EXPIRED";
+
     static final Duration RETRY_BASE = Duration.ofMinutes(1);
     static final Duration RETRY_CAP = Duration.ofHours(1);
 
@@ -223,6 +233,16 @@ class RefundEngine {
             return;
         }
         RefundOrderRow r = refunds.findByRefundNo(a.refundNo);
+        if (resendWindowExpired(a.createdAt, s.nowUtc())) {
+            // 渠道已不认原幂等键：不再自动发出，转人工到渠道后台核对（预留不释放；同类待办已处理过则重新打开）
+            log.warn(
+                    "refund {} attempt {} is older than {}, not resent automatically",
+                    r.refundNo,
+                    attemptNo,
+                    RESEND_WINDOW);
+            s.tx(st -> exceptions.open(r, attemptNo, Type.RETRY_EXHAUSTED, IDEMPOTENCY_WINDOW_EXPIRED));
+            return;
+        }
         PayTransactionRow t = txns.findByTxnNo(r.txnNo);
         ChannelRefundResult res;
         try {
@@ -250,6 +270,11 @@ class RefundEngine {
             return;
         }
         apply(attemptNo, res.channelRefundId(), res.status(), res.channelFailCode());
+    }
+
+    /** 尝试建立已超过 {@link #RESEND_WINDOW}；建立时间未知按已过期处理（防重复退款，宁可转人工）。展示（退款异常列表）与执行共用。 */
+    static boolean resendWindowExpired(LocalDateTime attemptCreatedAt, LocalDateTime now) {
+        return attemptCreatedAt == null || !attemptCreatedAt.plus(RESEND_WINDOW).isAfter(now);
     }
 
     /** 渠道暂不可用：按指数退避安排下次重发（兜底任务按 next_retry_at 取）；超过上限转人工，预留不释放（请求可能已到达渠道）。 */

@@ -95,4 +95,53 @@ class ListenerConcurrencyLimitTest {
     void limitMustBePositive() {
         assertThatThrownBy(() -> new ListenerConcurrencyLimit(0, null)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    /**
+     * 优雅停机（review 2026-12-21 S4）：stopStarting 之后排队的任务不再开跑（登记留在 PUBLISHED，由过期检查转 FAILED 后补投），
+     * 已在跑的跑完；awaitIdle 等到在跑的结束才返回，超时返回 false。
+     */
+    @Test
+    void stopStartingLetsRunningTasksFinishAndDropsQueuedOnes() throws Exception {
+        ListenerConcurrencyLimit limit = new ListenerConcurrencyLimit(1, null);
+        SimpleAsyncTaskExecutor executor = executor(limit);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger finished = new AtomicInteger();
+        AtomicInteger queuedRan = new AtomicInteger();
+        executor.execute(() -> {
+            started.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            finished.incrementAndGet();
+        });
+        assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+        executor.execute(queuedRan::incrementAndGet);
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (limit.waiting() < 1 && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+
+        limit.stopStarting();
+        assertThat(limit.awaitIdle(Duration.ofMillis(100))).isFalse();
+        Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            release.countDown();
+        });
+        assertThat(limit.awaitIdle(Duration.ofSeconds(5))).isTrue();
+        assertThat(finished).hasValue(1);
+
+        // 排队的那个拿到名额后看到停止标志直接返回；停止后新提交的也不跑
+        executor.execute(queuedRan::incrementAndGet);
+        Thread.sleep(200);
+        assertThat(queuedRan).hasValue(0);
+        assertThat(limit.active()).isZero();
+        assertThat(limit.waiting()).isZero();
+    }
 }

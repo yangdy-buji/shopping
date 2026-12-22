@@ -61,7 +61,8 @@ public interface RefundExceptionAdminApi {
      * @param status OPEN / RESOLVED
      * @param refundStatus 退款单当前状态（PROCESSING / SUCCEEDED / FAILED）
      * @param resolution 处理动作，或 AUTO（渠道结果到达后自动关闭）
-     * @param allowedActions OPEN 时可执行的动作
+     * @param allowedActions OPEN 时可执行的动作（尝试超过重发期限时不含 RESUBMIT）
+     * @param resubmitWindowExpired 待处理且类型允许重新提交，但尝试建立已超过 23 小时（渠道幂等窗口）：只能到渠道后台核对后标记成功 / 失败
      */
     record RefundExceptionView(
             long id,
@@ -81,5 +82,6 @@ public interface RefundExceptionAdminApi {
             Long resolvedBy,
             Instant resolvedAt,
             Instant createdAt,
-            List<Action> allowedActions) {}
+            List<Action> allowedActions,
+            boolean resubmitWindowExpired) {}
 }

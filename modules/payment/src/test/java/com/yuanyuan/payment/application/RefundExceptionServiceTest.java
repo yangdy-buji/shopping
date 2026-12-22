@@ -70,6 +70,7 @@ class RefundExceptionServiceTest {
         RefundAttemptRow a = new RefundAttemptRow();
         a.attemptNo = "RA1";
         a.status = "PROCESSING";
+        a.createdAt = LocalDateTime.parse("2026-11-23T10:00:00"); // 刚建立（在重发期限内）
         when(refunds.findAttempt("RA1")).thenReturn(a);
     }
 
@@ -78,6 +79,42 @@ class RefundExceptionServiceTest {
         service.resolveRefundException(new ResolveCommand(7L, Action.RESUBMIT, " ok ", 3L));
         verify(rows).resolve(eq(7L), eq(0), eq("RESUBMIT"), eq("ok"), eq(3L), any());
         verify(refunds).resetRetry(eq("RA1"), any());
+        verify(engine).submit("RA1");
+    }
+
+    /**
+     * review 2026-12-21 S3：尝试建立超过 23 小时（渠道幂等键 24 小时有效）不能按原尝试号重发——渠道不再认作同一请求，可能退两次。
+     * 拒绝并提示到渠道后台核对后标记成功 / 失败；列表上同一判定去掉“重新提交”并标出。
+     */
+    @Test
+    void resubmitIsRejectedOnceTheAttemptIsOlderThanTheIdempotencyWindow() {
+        refunds.findAttempt("RA1").createdAt = LocalDateTime.parse("2026-11-22T10:59:00"); // 23 小时 1 分钟前
+        assertThatThrownBy(() -> service.resolveRefundException(new ResolveCommand(7L, Action.RESUBMIT, "x", 3L)))
+                .hasFieldOrPropertyWithValue("code", "PAY_REFUND_RESUBMIT_WINDOW_EXPIRED");
+        verify(rows, never()).resolve(anyLong(), anyInt(), anyString(), any(), anyLong(), any());
+        verify(refunds, never()).resetRetry(anyString(), any());
+        verify(engine, never()).submit(anyString());
+
+        when(rows.search("OPEN", 20, 0)).thenReturn(List.of(row));
+        when(rows.count("OPEN")).thenReturn(1L);
+        var expired = service.listRefundExceptions("OPEN", null).items().get(0);
+        assertThat(expired.allowedActions()).containsExactly(Action.MARK_SUCCEEDED, Action.MARK_FAILED);
+        assertThat(expired.resubmitWindowExpired()).isTrue();
+
+        // 标记成功 / 失败仍可用
+        service.resolveRefundException(new ResolveCommand(7L, Action.MARK_FAILED, "checked in Stripe", 3L));
+        verify(engine).apply(eq("RA1"), any(), any(), eq(RefundExceptionService.MANUAL_FAILED));
+    }
+
+    @Test
+    void resubmitWithinTheWindowStillWorks() {
+        refunds.findAttempt("RA1").createdAt = LocalDateTime.parse("2026-11-22T11:01:00"); // 22 小时 59 分钟前
+        when(rows.search("OPEN", 20, 0)).thenReturn(List.of(row));
+        when(rows.count("OPEN")).thenReturn(1L);
+        var view = service.listRefundExceptions("OPEN", null).items().get(0);
+        assertThat(view.allowedActions()).contains(Action.RESUBMIT);
+        assertThat(view.resubmitWindowExpired()).isFalse();
+        service.resolveRefundException(new ResolveCommand(7L, Action.RESUBMIT, "ok", 3L));
         verify(engine).submit("RA1");
     }
 

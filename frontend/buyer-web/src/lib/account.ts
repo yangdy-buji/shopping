@@ -1,4 +1,5 @@
 import { request, type BuyerComponents } from "@yuanyuan/api-client";
+import { sitePath } from "./site-path";
 
 type S = BuyerComponents["schemas"];
 export type SendOtpResponse = S["SendOtpResponse"];
@@ -65,10 +66,9 @@ export function reauthUrl(returnTo: string): string {
   return `/login?next=${encodeURIComponent(safeNext(returnTo))}&reauth=1`;
 }
 
-/** 只允许站内相对路径，防开放重定向（与后端 safeNext 一致）。 */
+/** 只允许站内相对路径，防开放重定向（与后端 safeNext 一致；控制字符、反斜杠、规范化后 // 开头一律回落 "/"）。 */
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return "/";
-  return next;
+  return sitePath(next) ?? "/";
 }
 
 export const US_STATES: [string, string][] = [

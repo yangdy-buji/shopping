@@ -1009,5 +1009,6 @@
   "已付款未发货的订单照常履约。": "Paid orders that have not shipped will still be fulfilled.",
   "重新提交开票？": "Resubmit this invoice?",
   "将按原申请向开票服务商重新提交子单 {{orderNo}} 的发票。": "The invoice for order {{orderNo}} will be resubmitted to the invoicing provider using the original request.",
-  "确认重试": "Retry"
+  "确认重试": "Retry",
+  "首次提交已超过 23 小时，重新提交可能重复退款：请到支付渠道后台核对后标记。": "Over 23 hours since the first submission; resubmitting may refund twice. Check the payment provider dashboard, then mark the result."
 }

@@ -44387,6 +44387,9 @@
           "resolvedBy": {
             "type": "string"
           },
+          "resubmitWindowExpired": {
+            "type": "boolean"
+          },
           "status": {
             "type": "string"
           },

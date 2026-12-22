@@ -152,6 +152,9 @@ describe("消息中心", () => {
     expect(safeLink("/orders/S1")).toBe("/orders/S1");
     expect(safeLink("//evil.test")).toBeUndefined();
     expect(safeLink("https://evil.test")).toBeUndefined();
+    expect(safeLink("/\t/evil.test")).toBeUndefined();
+    expect(safeLink("/\n/evil.test")).toBeUndefined();
+    expect(safeLink("/.//evil.test")).toBeUndefined();
   });
 
   it("顶栏显示未读数", async () => {

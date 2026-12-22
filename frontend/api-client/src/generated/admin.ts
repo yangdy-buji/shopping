@@ -16459,6 +16459,7 @@ export interface components {
             /** Format: date-time */
             resolvedAt?: string;
             resolvedBy?: string;
+            resubmitWindowExpired?: boolean;
             status?: string;
             txnNo?: string;
             type?: string;

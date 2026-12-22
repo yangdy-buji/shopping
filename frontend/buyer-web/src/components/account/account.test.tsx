@@ -431,5 +431,12 @@ describe("账号页与页头", () => {
     expect(safeNext("//evil.com")).toBe("/");
     expect(safeNext(null)).toBe("/");
     expect(safeNext("/cart")).toBe("/cart");
+    // 控制字符：浏览器去掉 tab / 换行后变成 //evil.com（next=/%09/evil.com）
+    expect(safeNext("/\t/evil.com")).toBe("/");
+    expect(safeNext("/\n/evil.com")).toBe("/");
+    expect(safeNext("/\r/evil.com")).toBe("/");
+    expect(safeNext("/\\evil.com")).toBe("/");
+    expect(safeNext("/.//evil.com")).toBe("/");
+    expect(safeNext("/orders?x=1#a")).toBe("/orders?x=1#a");
   });
 });
