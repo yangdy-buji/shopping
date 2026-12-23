@@ -33,8 +33,8 @@
       "whyShopWithUs": "为什么选择我们",
       "trustShipSub": "结算时自动减免",
       "trustShipSubStandard": "限标准配送，结算时自动减免",
-      "trustReturnsTitle": "{days} 天无理由退货",
-      "trustReturnsSub": "不想要了？{days} 天内可退回",
+      "trustReturnsTitle": "多数商品 {days} 天无理由退货",
+      "trustReturnsSub": "定制、服务等商品除外，是否支持 {days} 天无理由以商品页标注为准",
       "trustSecureTitle": "安全结算",
       "trustSecureSub": "付款在微信支付或支付宝内完成，我们不保存你的支付账户信息",
       "trustHelpTitle": "真人客服，用心帮忙",
@@ -1376,7 +1376,7 @@
       "coupons": "领券中心"
     },
     "announcementBar": {
-      "returns": "{days} 天无理由退货",
+      "returns": "多数商品支持 {days} 天无理由退货",
       "shipsFromUs": "国内仓发货",
       "dismiss": "关闭公告"
     },
