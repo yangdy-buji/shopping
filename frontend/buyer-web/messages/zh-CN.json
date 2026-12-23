@@ -1433,6 +1433,8 @@
       "shippingIsCalculated": "运费在结算时计算。",
       "checkOut": "去结算",
       "signInAndCheckOut": "登录后结算",
+      "removedLine": "已删除“{title}”",
+      "undo": "撤销",
       "thisShop": "本店",
       "storeName": "{siteBrand}",
       "promotions": "活动",

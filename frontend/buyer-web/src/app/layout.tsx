@@ -12,7 +12,7 @@ import { HideOnCheckout } from "@/components/site/checkout-chrome";
 import { AnnouncementBar, SiteHeader } from "@/components/site/site-header";
 import { SkipLink } from "@/components/ui/skip-link";
 import { catalogApi, type CategoryNode } from "@/lib/catalog";
-import { getSiteSettings } from "@/lib/site";
+import { getSiteSettings, hasClaimableCoupons } from "@/lib/site";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { pickMessages, type Messages } from "@/i18n/messages";
@@ -53,11 +53,12 @@ async function topCategories(): Promise<CategoryNode[]> {
  * 公告条的内容来自 CMS“顶部公告”（随站点设置下发；没有生效公告时不显示，变更 iteration-5 #1044）。
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [locale, messages, settings, categories] = await Promise.all([
+  const [locale, messages, settings, categories, coupons] = await Promise.all([
     getLocale(),
     getMessages(),
     getSiteSettings(),
     topCategories(),
+    hasClaimableCoupons(),
   ]);
   return (
     <html lang={locale} className={`${inter.variable} ${jakarta.variable}`}>
@@ -83,6 +84,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             legalPages={settings.legalPages}
             info={settings.footer}
             site={settings.site}
+            coupons={coupons}
             entityName={settings.site.country === "CN" && !settings.legal.entityPending ? settings.legal.entityName : undefined}
           />
           {/* 手机底部标签栏占位：页脚最后一行不被遮住 */}

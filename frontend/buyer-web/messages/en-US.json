@@ -1433,6 +1433,8 @@
       "shippingIsCalculated": "Shipping is calculated at checkout.",
       "checkOut": "Check out",
       "signInAndCheckOut": "Sign in to check out",
+      "removedLine": "Removed “{title}”",
+      "undo": "Undo",
       "thisShop": "this shop",
       "storeName": "{siteBrand}",
       "promotions": "Promotions",

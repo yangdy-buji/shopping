@@ -33,12 +33,15 @@ export function SiteFooter({
   info = {},
   site = DEFAULT_SITE_PARAMS,
   entityName,
+  coupons = true,
 }: {
   legalPages: boolean;
   info?: SiteFooterInfo;
   site?: SiteParams;
   /** 运营主体全称（中国站已配置时传入）：版权行写主体名，买家在页脚就能看到是谁在经营（cn-#85）；不传写字标。 */
   entityName?: string;
+  /** 现在有没有可领的券：没有时不显示“领券中心”入口（cn-#86）。 */
+  coupons?: boolean;
 }) {
   const tl = useTranslations("lib.legal");
   const t = useTranslations("site.siteFooter");
@@ -99,9 +102,11 @@ export function SiteFooter({
               <li>
                 <Link href="/account/favorites" className={LINK}>{t("savedItems")}</Link>
               </li>
-              <li>
-                <Link href="/coupons" className={LINK}>{t("coupons")}</Link>
-              </li>
+              {coupons && (
+                <li>
+                  <Link href="/coupons" className={LINK}>{t("coupons")}</Link>
+                </li>
+              )}
             </ul>
           </div>
         </div>
