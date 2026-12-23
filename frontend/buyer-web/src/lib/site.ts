@@ -31,6 +31,23 @@ export interface SiteSettings {
   footer: SiteFooterInfo;
   /** 买家登录方式（站点参数 shop.auth.login-methods，cn-#27）：登录页只显示列出的方式；后端不可用时为美国站缺省。 */
   loginMethods: LoginMethod[];
+  /** 全站顶部公告（CMS“顶部公告”当前生效的一条，变更 iteration-5 #1044）；没有或取不到设置时为 undefined，不显示公告条。 */
+  announcement?: SiteAnnouncement;
+}
+
+/** 顶部公告：纯文本一行；链接可选，只会是站内路径或 https。 */
+export interface SiteAnnouncement {
+  text: string;
+  link?: string;
+}
+
+/** 后端已校验过，这里再守一遍（设置接口经 CDN 缓存，前端不信任任何要渲染成 href 的值）。 */
+export function parseAnnouncement(a: { text?: string | null; link?: string | null } | null | undefined): SiteAnnouncement | undefined {
+  const t = typeof a?.text === "string" ? a.text.trim() : "";
+  if (!t || t.length > 200) return undefined;
+  const l = typeof a?.link === "string" ? a.link.trim() : "";
+  const safe = (l.startsWith("/") && !l.startsWith("//") && !l.startsWith("/\\")) || /^https:\/\/./i.test(l);
+  return safe ? { text: t, link: l } : { text: t };
 }
 
 export type LoginMethod = "email-otp" | "phone-otp" | "google" | "apple" | "wechat";
@@ -200,6 +217,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
           typeof s?.businessLicenseUrl === "string" && /^https:\/\//.test(s.businessLicenseUrl.trim()) ? s.businessLicenseUrl.trim() : undefined,
       },
       loginMethods: parseLoginMethods(s?.loginMethods),
+      announcement: parseAnnouncement(s?.announcement),
     };
   } catch {
     return DEFAULT_SITE_SETTINGS;

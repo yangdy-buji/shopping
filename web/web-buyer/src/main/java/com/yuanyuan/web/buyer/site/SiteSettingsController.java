@@ -8,6 +8,7 @@ import com.yuanyuan.common.model.CardMinimum;
 import com.yuanyuan.common.site.SiteBrand;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
+import com.yuanyuan.search.api.HomeApi;
 import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.RiskApi;
 import io.swagger.v3.oas.annotations.Operation;
@@ -81,6 +82,7 @@ class SiteSettingsController {
     private final RiskApi risk;
     private final AuthApi auth;
     private final AftersaleQueryApi aftersales;
+    private final HomeApi home;
     private final boolean taxInclusive;
     private final String posthogHost;
     private final String posthogKey;
@@ -92,6 +94,7 @@ class SiteSettingsController {
             RiskApi risk,
             AuthApi auth,
             AftersaleQueryApi aftersales,
+            HomeApi home,
             @Value("${shop.site.tax-inclusive:false}") boolean taxInclusive,
             @Value("${shop.analytics.posthog.browser-host:}") String posthogHost,
             @Value("${shop.analytics.posthog.browser-key:}") String posthogKey,
@@ -101,6 +104,7 @@ class SiteSettingsController {
         this.risk = risk;
         this.auth = auth;
         this.aftersales = aftersales;
+        this.home = home;
         this.taxInclusive = taxInclusive;
         this.siteLocale = supportedLocales == null || supportedLocales.isEmpty()
                 ? "en-US"
@@ -148,6 +152,7 @@ class SiteSettingsController {
      *     null，页脚不显示
      * @param businessLicenseUrl 营业执照照面信息公示链接（https，sys_config site.business-license.url）；未配置或不是 https 为 null
      * @param brandName 站点品牌名（站点身份的 settings.brand.name，{@link SiteBrand}）：买家站标题与文案里的 {brand} 按它替换
+     * @param announcement 全站顶部公告（CMS“顶部公告”当前生效的一条，变更 iteration-5 #1044）；没有时为 null，买家端不显示公告条
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -178,7 +183,11 @@ class SiteSettingsController {
             String brandWordmark,
             String businessLicenseCreditCode,
             String businessLicenseUrl,
-            String brandName) {}
+            String brandName,
+            Announcement announcement) {}
+
+    /** @param text 公告文字（纯文本） @param link 可选链接（站内路径或 https），没有为 null */
+    record Announcement(String text, String link) {}
 
     /** 卡类（卡、Apple Pay、Google Pay 同一下限）的最低应付金额，按站点币种。 */
     static Map<String, String> minAmountHints() {
@@ -226,7 +235,10 @@ class SiteSettingsController {
                 Optional.ofNullable(text(BRAND_WORDMARK_CONFIG)).orElseGet(SiteBrand::wordmark),
                 matching(LICENSE_CREDIT_CODE_CONFIG, CREDIT_CODE),
                 matching(LICENSE_URL_CONFIG, HTTPS_URL),
-                SiteBrand.name());
+                SiteBrand.name(),
+                home.currentAnnouncement()
+                        .map(a -> new Announcement(a.text(), a.link()))
+                        .orElse(null));
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

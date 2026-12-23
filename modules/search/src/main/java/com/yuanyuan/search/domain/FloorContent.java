@@ -20,6 +20,8 @@ public final class FloorContent {
     public static final int MAX_CATEGORIES = 24;
     public static final int MAX_PRODUCTS = 48;
     public static final int DEFAULT_LIMIT = 12;
+    /** 顶部公告文字上限（字符数）：一行能放下，手机上不折成三行。 */
+    public static final int MAX_ANNOUNCEMENT_TEXT = 80;
 
     private FloorContent() {}
 
@@ -27,6 +29,9 @@ public final class FloorContent {
     public record ProductList(List<Long> productIds, String keyword, Long categoryId, SortType sort, int limit) {}
 
     public record Banner(String image, String alt, String link) {}
+
+    /** 顶部公告：纯文本一行，链接可选。 */
+    public record Announcement(String text, String link) {}
 
     public static Map<String, Object> normalize(FloorType type, Map<String, Object> content) {
         Map<String, Object> c = content == null ? Map.of() : content;
@@ -69,8 +74,31 @@ public final class FloorContent {
                 }
             }
             case RECENTLY_VIEWED, COUPON_ENTRY -> {}
+            case ANNOUNCEMENT -> {
+                Announcement a = announcement(c);
+                out.put("text", a.text());
+                if (a.link() != null) {
+                    out.put("link", a.link());
+                }
+            }
         }
         return out;
+    }
+
+    /** 公告文字必填、不超过 {@link #MAX_ANNOUNCEMENT_TEXT} 字、不含换行等控制字符；链接可选，规则同 banner 链接。 */
+    public static Announcement announcement(Map<String, Object> c) {
+        String text = text(c.get("text"));
+        if (text == null
+                || text.codePointCount(0, text.length()) > MAX_ANNOUNCEMENT_TEXT
+                || text.chars().anyMatch(ch -> ch < 0x20 || ch == 0x7f)) {
+            throw invalid(MessageText.variant(
+                    SearchError.CMS_FLOOR_CONTENT_INVALID, "announcementText", MAX_ANNOUNCEMENT_TEXT));
+        }
+        String link = text(c.get("link"));
+        if (link != null && !safeUrl(link)) {
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "announcementLink"));
+        }
+        return new Announcement(text, link);
     }
 
     public static List<Banner> banners(Map<String, Object> c) {

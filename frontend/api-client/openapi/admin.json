@@ -36267,7 +36267,8 @@
               "CATEGORY_ENTRY",
               "PRODUCT_LIST",
               "RECENTLY_VIEWED",
-              "COUPON_ENTRY"
+              "COUPON_ENTRY",
+              "ANNOUNCEMENT"
             ]
           },
           "updatedAt": {
@@ -42001,7 +42002,8 @@
               "CATEGORY_ENTRY",
               "PRODUCT_LIST",
               "RECENTLY_VIEWED",
-              "COUPON_ENTRY"
+              "COUPON_ENTRY",
+              "ANNOUNCEMENT"
             ]
           }
         }
@@ -45626,7 +45628,8 @@
               "CATEGORY_ENTRY",
               "PRODUCT_LIST",
               "RECENTLY_VIEWED",
-              "COUPON_ENTRY"
+              "COUPON_ENTRY",
+              "ANNOUNCEMENT"
             ]
           },
           "version": {

@@ -714,6 +714,79 @@ class SearchCmsIntegrationTest {
                 .isEqualTo(204);
     }
 
+    /**
+     * 全站顶部公告（变更 iteration-5 #1044）：后台配了并发布，买家站点设置里才带出；停用后为 null，买家站不显示公告条。
+     * 公告借用首页配置接口（页面 SITE），但不是首页楼层。
+     */
+    @Test
+    void siteAnnouncementConfiguredInAdminIsServedWithSiteSettingsUntilTurnedOff() throws Exception {
+        Browser admin = new Browser();
+        loginAdmin(admin);
+        Browser buyer = new Browser();
+        assertThat(json.readTree(buyer.get("/api/buyer/v1/site/settings").body())
+                        .get("announcement")
+                        .isNull())
+                .isTrue();
+
+        // 公告只能放在 SITE；文字超长、链接不安全被拒
+        for (String bad : List.of(
+                "{\"page\":\"HOME\",\"type\":\"ANNOUNCEMENT\",\"content\":{\"text\":\"x\"}}",
+                "{\"page\":\"SITE\",\"type\":\"BANNER\",\"content\":{\"items\":[{\"image\":\"https://img.example.test/b.jpg\",\"alt\":\"a\"}]}}",
+                "{\"page\":\"SITE\",\"type\":\"ANNOUNCEMENT\",\"content\":{\"text\":\"" + "字".repeat(81) + "\"}}",
+                "{\"page\":\"SITE\",\"type\":\"ANNOUNCEMENT\",\"content\":{\"text\":\"x\",\"link\":\"javascript:alert(1)\"}}")) {
+            assertThat(admin.send("POST", "/api/admin/v1/cms/home/floors", bad).statusCode())
+                    .isEqualTo(400);
+        }
+
+        JsonNode created = json.readTree(admin.send(
+                        "POST",
+                        "/api/admin/v1/cms/home/floors",
+                        "{\"page\":\"SITE\",\"type\":\"ANNOUNCEMENT\",\"content\":{\"text\":\" 春节期间照常发货 \",\"link\":\"/help/shipping\"}}")
+                .body());
+        assertThat(created.get("status").asString()).isEqualTo("DRAFT");
+        String id = created.get("id").asString();
+        // 草稿不对买家生效
+        assertThat(json.readTree(buyer.get("/api/buyer/v1/site/settings").body())
+                        .get("announcement")
+                        .isNull())
+                .isTrue();
+
+        assertThat(admin.send("POST", "/api/admin/v1/cms/home/floors/" + id + "/publish", "{\"version\":0}")
+                        .statusCode())
+                .isEqualTo(204);
+        JsonNode shown =
+                json.readTree(buyer.get("/api/buyer/v1/site/settings").body()).get("announcement");
+        assertThat(shown.get("text").asString()).isEqualTo("春节期间照常发货");
+        assertThat(shown.get("link").asString()).isEqualTo("/help/shipping");
+        // 后台按页面查得到它；它不是首页楼层
+        JsonNode listed = json.readTree(
+                admin.get("/api/admin/v1/cms/home/floors?page=SITE").body());
+        assertThat(listed).hasSize(1);
+        assertThat(listed.get(0).get("type").asString()).isEqualTo("ANNOUNCEMENT");
+        assertThat(home.getHome("HOME").floors()).noneMatch(f -> f.type() == FloorType.ANNOUNCEMENT);
+
+        // 已发布的修改后立即生效
+        assertThat(admin.send(
+                                "PUT",
+                                "/api/admin/v1/cms/home/floors/" + id,
+                                "{\"page\":\"SITE\",\"type\":\"ANNOUNCEMENT\",\"version\":1,\"content\":{\"text\":\"年货节进行中\"}}")
+                        .statusCode())
+                .isEqualTo(200);
+        JsonNode changed =
+                json.readTree(buyer.get("/api/buyer/v1/site/settings").body()).get("announcement");
+        assertThat(changed.get("text").asString()).isEqualTo("年货节进行中");
+        assertThat(changed.get("link").isNull()).isTrue();
+
+        // 停用后不再下发
+        assertThat(admin.send("POST", "/api/admin/v1/cms/home/floors/" + id + "/offline", "{\"version\":2}")
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(json.readTree(buyer.get("/api/buyer/v1/site/settings").body())
+                        .get("announcement")
+                        .isNull())
+                .isTrue();
+    }
+
     @Autowired
     HomeApi home;
 
@@ -721,7 +794,19 @@ class SearchCmsIntegrationTest {
         return URI.create("http://localhost:" + port + path);
     }
 
+    /** 已登录管理员的 Cookie：首次登录要绑定 TOTP，同一账号不能再走一遍，后面的用例直接沿用这次会话。 */
+    private static CookieManager adminSession;
+
     void loginAdmin(Browser admin) throws Exception {
+        if (adminSession != null) {
+            for (URI u : adminSession.getCookieStore().getURIs()) {
+                adminSession
+                        .getCookieStore()
+                        .get(u)
+                        .forEach(c -> admin.cookies.getCookieStore().add(u, c));
+            }
+            return;
+        }
         JsonNode first = json.readTree(admin.send(
                         "POST",
                         "/api/admin/v1/auth/login",
@@ -734,6 +819,7 @@ class SearchCmsIntegrationTest {
                         + AccountFlowIntegrationTest.totp(
                                 first.get("totpSecret").asString(), 0) + "\"}");
         assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+        adminSession = admin.cookies;
     }
 
     /** 带 Cookie 与 XSRF 请求头的浏览器。 */

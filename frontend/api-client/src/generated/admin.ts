@@ -13527,7 +13527,7 @@ export interface components {
             status?: string;
             title?: string;
             /** @enum {string} */
-            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY";
+            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY" | "ANNOUNCEMENT";
             /** Format: date-time */
             updatedAt?: string;
             updatedBy?: string;
@@ -15624,7 +15624,7 @@ export interface components {
             items?: components["schemas"]["PreviewItem"][];
             title?: string;
             /** @enum {string} */
-            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY";
+            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY" | "ANNOUNCEMENT";
         };
         PreviewItem: {
             inStock?: boolean;
@@ -16876,7 +16876,7 @@ export interface components {
             startAt?: string;
             title?: string;
             /** @enum {string} */
-            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY";
+            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY" | "ANNOUNCEMENT";
             /** Format: int32 */
             version?: number;
         };

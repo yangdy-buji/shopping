@@ -12,7 +12,7 @@ import { HideOnCheckout } from "@/components/site/checkout-chrome";
 import { AnnouncementBar, SiteHeader } from "@/components/site/site-header";
 import { SkipLink } from "@/components/ui/skip-link";
 import { catalogApi, type CategoryNode } from "@/lib/catalog";
-import { getSiteSettings, getStoreFreeShipping } from "@/lib/site";
+import { getSiteSettings } from "@/lib/site";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { pickMessages, type Messages } from "@/i18n/messages";
@@ -50,14 +50,13 @@ async function topCategories(): Promise<CategoryNode[]> {
 /**
  * 根布局：同意层（ConsentProvider）包住全站；GA4 只在同意分析、配置了衡量 ID、且不在结算 / 支付路由时加载（AnalyticsLoader）；
  * 页脚的法律链接与 “Your Privacy Choices” 受开关 site.legal-pages 控制（运行时设置，缓存 60 秒）。
- * 公告条的包邮项读全店满额包邮活动（没有生效活动时不显示，变更 iteration-5 #625）。
+ * 公告条的内容来自 CMS“顶部公告”（随站点设置下发；没有生效公告时不显示，变更 iteration-5 #1044）。
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [locale, messages, settings, freeShipping, categories] = await Promise.all([
+  const [locale, messages, settings, categories] = await Promise.all([
     getLocale(),
     getMessages(),
     getSiteSettings(),
-    getStoreFreeShipping(),
     topCategories(),
   ]);
   return (
@@ -73,7 +72,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {/* 生产彩排镜像才渲染（scripts/deploy-prod.sh PROD_REHEARSAL=1）；结算与支付页也显示 */}
           <RehearsalBanner />
           <HideOnCheckout>
-            <AnnouncementBar freeShipping={freeShipping} site={settings.site} />
+            <AnnouncementBar announcement={settings.announcement} />
           </HideOnCheckout>
           <SiteHeader categories={categories} site={settings.site} />
           {/* 主体至少一屏高：页脚始终在首屏之下，客户端渲染的内容长高或跳转时不会把可见的页脚推来推去（CLS） */}

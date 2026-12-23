@@ -1023,7 +1023,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 购物车角标（行数） */
+        /** 购物车角标（件数：各行数量合计） */
         get: operations["count"];
         put?: never;
         post?: never;
@@ -3239,6 +3239,10 @@ export interface components {
         AidResponse: {
             anonId?: string;
         };
+        Announcement: {
+            link?: string;
+            text?: string;
+        };
         AssetMoney: {
             amount?: string;
             currency?: string;
@@ -3930,7 +3934,7 @@ export interface components {
             items?: components["schemas"]["ItemCard"][];
             title?: string;
             /** @enum {string} */
-            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY";
+            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY" | "ANNOUNCEMENT";
         };
         FollowUpRequest: {
             content?: string;
@@ -4951,6 +4955,7 @@ export interface components {
             url?: string;
         };
         SiteSettingsResponse: {
+            announcement?: components["schemas"]["Announcement"];
             brandName?: string;
             brandWordmark?: string;
             businessLicenseCreditCode?: string;

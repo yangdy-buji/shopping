@@ -1376,8 +1376,6 @@
       "coupons": "领券中心"
     },
     "announcementBar": {
-      "returns": "多数商品支持 {days} 天无理由退货",
-      "shipsFromUs": "国内仓发货",
       "dismiss": "关闭公告"
     },
     "headerActions": {

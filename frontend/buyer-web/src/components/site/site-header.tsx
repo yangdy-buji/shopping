@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { SearchBox } from "@/components/catalog/search-box";
 import { categoryHref, type CategoryNode } from "@/lib/catalog";
-import { DEFAULT_SITE_PARAMS, freeShippingText, type SiteParams, type StoreFreeShipping } from "@/lib/site";
+import { DEFAULT_SITE_PARAMS, type SiteAnnouncement, type SiteParams } from "@/lib/site";
 import { BrandMark, Wordmark } from "./brand-logo";
 import { DeliveryZip } from "./delivery-zip";
 import { DismissibleBar } from "./dismissible-bar";
@@ -14,23 +14,29 @@ import { TRUST_ICONS, TrustIcon } from "./trust-icon";
 export const NAV_CATEGORY_LIMIT = 7;
 
 /**
- * 顶部公告条（阳光黄，VS Mall 改版 #623）：包邮项只在有生效的全店满额包邮时出现（门槛读促销，不写死）；
- * 退货天数取站点设置（售后配置 aftersale.return-window-days，与资格判定同源；美国站 30、中国站 7，C5-2b）；“Ships from the US” 是一期事实
- * （只发美国本土、美国仓发货；中国站文案为“国内仓发货”）。
+ * 顶部公告条（阳光黄，VS Mall 改版 #623；内容改由 CMS 配置，变更 iteration-5 #1044）：运营在管理后台“首页配置 / 顶部公告”里
+ * 配了生效的公告就显示它，没有就不显示公告条——不再由前端把包邮门槛、退货天数、发货地拼成一句（退货与发货承诺因商品而异，
+ * 不能当全站承诺）。带链接时整句可点：站内路径用 Link，站外 https 新窗口打开。
  */
-export function AnnouncementBar({ freeShipping, site = DEFAULT_SITE_PARAMS }: { freeShipping: StoreFreeShipping | null; site?: SiteParams }) {
+export function AnnouncementBar({ announcement }: { announcement?: SiteAnnouncement }) {
   const t = useTranslations("site.announcementBar");
-  const ts = useTranslations("lib.site");
-  const items = [
-    freeShipping && freeShippingText(freeShipping, ts),
-    t("returns", { days: String(site.returnWindowDays) }),
-    t("shipsFromUs"),
-  ].filter((x): x is string => !!x);
-  const text = items.join(" · ");
+  if (!announcement) return null;
+  const { text, link } = announcement;
+  const cls = "px-14 py-2.5 text-center text-sm font-medium text-ink";
   return (
     <DismissibleBar text={text} dismissLabel={t("dismiss")}>
-      <p className="px-14 py-2.5 text-center text-sm font-medium text-ink" data-testid="announcement-bar">
-        {text}
+      <p className={cls} data-testid="announcement-bar">
+        {!link ? (
+          text
+        ) : link.startsWith("/") ? (
+          <Link href={link} className="underline underline-offset-2 hover:no-underline">
+            {text}
+          </Link>
+        ) : (
+          <a href={link} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:no-underline">
+            {text}
+          </a>
+        )}
       </p>
     </DismissibleBar>
   );

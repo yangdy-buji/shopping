@@ -9,7 +9,7 @@ import { BuyBox } from "@/components/product/buy-box";
 import { ProductDetail } from "@/components/product/product-detail";
 import { parseCriteria, type ItemCard } from "@/lib/catalog";
 import { offerFixture, pageFixture } from "@/lib/product.fixture";
-import { freeShippingAmount, freeShippingText, freeShippingTitle, parseFreeShipping, type StoreFreeShipping } from "@/lib/site";
+import { freeShippingAmount, freeShippingText, freeShippingTitle, parseAnnouncement, parseFreeShipping, type StoreFreeShipping } from "@/lib/site";
 import { testT } from "@/test/i18n";
 import { countText, HeaderActions } from "./header-actions";
 import { ANNOUNCEMENT_DISMISS_KEY } from "./dismissible-bar";
@@ -81,18 +81,41 @@ describe("全店满额包邮（变更 iteration-5 #625）", () => {
 });
 
 describe("公告条与页头（#622、#623）", () => {
-  it("有全店包邮时显示门槛；没有时只显示退货与发货地", () => {
-    const { rerender } = render(<AnnouncementBar freeShipping={STANDARD_75} />);
-    expect(screen.getByTestId("announcement-bar").textContent).toBe("Free standard shipping on orders $75+ · 30-day returns · Ships from the US");
-    rerender(<AnnouncementBar freeShipping={null} />);
-    expect(screen.getByTestId("announcement-bar").textContent).toBe("30-day returns · Ships from the US");
+  it("配了公告就显示公告原文，没配就不显示公告条（不再拼包邮、退货、发货地，#1044）", () => {
+    const { rerender, container } = render(<AnnouncementBar announcement={{ text: "春节期间照常发货" }} />);
+    expect(screen.getByTestId("announcement-bar").textContent).toBe("春节期间照常发货");
+    expect(screen.getByTestId("announcement-bar").querySelector("a")).toBeNull();
+    rerender(<AnnouncementBar announcement={undefined} />);
+    expect(screen.queryByTestId("announcement-bar")).toBeNull();
+    expect(container.querySelector("[data-testid=announcement-wrap]")).toBeNull();
   });
 
-  it("退货天数取站点设置（C5-2b）；中国站页头不显示配送邮编、字标按配置", () => {
-    const site = { currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN", returnWindowDays: 7, taxInclusive: true, brandWordmark: "vsshop.cn", brandName: "VS Mall" };
-    render(<AnnouncementBar freeShipping={null} site={site} />);
-    expect(screen.getByTestId("announcement-bar").textContent).toBe("7-day returns · Ships from the US");
+  it("公告带链接时整句可点：站内路径不开新窗口，站外 https 新窗口打开", () => {
+    render(<AnnouncementBar announcement={{ text: "年货节", link: "/c/festival" }} />);
+    const inner = screen.getByTestId("announcement-bar").querySelector("a")!;
+    expect(inner.getAttribute("href")).toBe("/c/festival");
+    expect(inner.getAttribute("target")).toBeNull();
     cleanup();
+    render(<AnnouncementBar announcement={{ text: "活动规则", link: "https://example.com/rules" }} />);
+    const outer = screen.getByTestId("announcement-bar").querySelector("a")!;
+    expect(outer.getAttribute("href")).toBe("https://example.com/rules");
+    expect(outer.getAttribute("target")).toBe("_blank");
+    expect(outer.getAttribute("rel")).toContain("noopener");
+  });
+
+  it("设置里的公告再守一遍：没有文字不显示，链接不是站内路径或 https 时只留文字", () => {
+    expect(parseAnnouncement(null)).toBeUndefined();
+    expect(parseAnnouncement({ text: "  " })).toBeUndefined();
+    expect(parseAnnouncement({ text: " 公告 ", link: null })).toEqual({ text: "公告" });
+    expect(parseAnnouncement({ text: "公告", link: "/help" })).toEqual({ text: "公告", link: "/help" });
+    expect(parseAnnouncement({ text: "公告", link: "https://example.com" })).toEqual({ text: "公告", link: "https://example.com" });
+    for (const bad of ["javascript:alert(1)", "http://example.com", "//evil.example", "/\\evil.example"]) {
+      expect(parseAnnouncement({ text: "公告", link: bad })).toEqual({ text: "公告" });
+    }
+  });
+
+  it("中国站页头不显示配送邮编、字标按配置（C5-2b）", () => {
+    const site = { currency: "CNY", locale: "zh-CN", businessZone: "Asia/Shanghai", country: "CN", returnWindowDays: 7, taxInclusive: true, brandWordmark: "vsshop.cn", brandName: "VS Mall" }
     render(<SiteHeader categories={[]} site={site} />);
     expect(screen.queryByRole("button", { name: /ZIP/i })).toBeNull();
     expect([...document.querySelectorAll("header svg text")].map((t) => t.textContent)).toContain("vsshop.cn");
@@ -100,18 +123,18 @@ describe("公告条与页头（#622、#623）", () => {
 
   it("公告条可关闭：关闭后本浏览器记住同一内容，内容变了重新出现（#687）", async () => {
     window.localStorage.clear();
-    const { unmount } = render(<AnnouncementBar freeShipping={STANDARD_75} />);
+    const { unmount } = render(<AnnouncementBar announcement={{ text: "第一条公告" }} />);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss announcement" }));
     expect(screen.queryByTestId("announcement-bar")).toBeNull();
-    expect(window.localStorage.getItem(ANNOUNCEMENT_DISMISS_KEY)).toBe("Free standard shipping on orders $75+ · 30-day returns · Ships from the US");
+    expect(window.localStorage.getItem(ANNOUNCEMENT_DISMISS_KEY)).toBe("第一条公告");
     unmount();
     // 再次访问：同一内容挂载后隐藏
-    const again = render(<AnnouncementBar freeShipping={STANDARD_75} />);
+    const again = render(<AnnouncementBar announcement={{ text: "第一条公告" }} />);
     await waitFor(() => expect(screen.queryByTestId("announcement-bar")).toBeNull());
     again.unmount();
-    // 公告内容变了（如包邮活动结束）：重新显示
-    render(<AnnouncementBar freeShipping={null} />);
-    expect(screen.getByTestId("announcement-bar").textContent).toBe("30-day returns · Ships from the US");
+    // 运营换了公告：重新显示
+    render(<AnnouncementBar announcement={{ text: "第二条公告" }} />);
+    expect(screen.getByTestId("announcement-bar").textContent).toBe("第二条公告");
     window.localStorage.clear();
   });
 
@@ -122,7 +145,7 @@ describe("公告条与页头（#622、#623）", () => {
     const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("blocked");
     });
-    render(<AnnouncementBar freeShipping={null} />);
+    render(<AnnouncementBar announcement={{ text: "公告" }} />);
     expect(screen.getByTestId("announcement-bar")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss announcement" }));
     expect(screen.queryByTestId("announcement-bar")).toBeNull();

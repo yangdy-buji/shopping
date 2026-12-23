@@ -23,6 +23,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
@@ -41,7 +42,10 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
 
     private static final Logger log = LoggerFactory.getLogger(HomeService.class);
     static final Duration CACHE_TTL = Duration.ofSeconds(60);
-    static final Set<String> PAGES = Set.of("HOME", "CATEGORY_LANDING");
+    /** 全站顶部公告借用的页面名：只放 ANNOUNCEMENT，不是买家能打开的页面（变更 iteration-5 #1044）。 */
+    static final String SITE = "SITE";
+
+    static final Set<String> PAGES = Set.of("HOME", "CATEGORY_LANDING", SITE);
     static final String DRAFT = "DRAFT";
     static final String PUBLISHED = "PUBLISHED";
     static final String OFFLINE = "OFFLINE";
@@ -58,6 +62,10 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
     private record Cached(HomeView view, Instant expiresAt) {}
+
+    private record CachedAnnouncement(Optional<AnnouncementView> view, Instant expiresAt) {}
+
+    private volatile CachedAnnouncement announcementCache;
 
     HomeService(HomeConfigMapper floors, SearchService search, Clock clock) {
         this.floors = floors;
@@ -78,6 +86,37 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
         HomeView view = resolve(p, rows(p, Set.of(PUBLISHED)), now);
         cache.put(p, new Cached(view, now.plus(CACHE_TTL)));
         return view;
+    }
+
+    @Override
+    public Optional<AnnouncementView> currentAnnouncement() {
+        Instant now = clock.instant();
+        CachedAnnouncement c = announcementCache;
+        if (c != null && c.expiresAt().isAfter(now)) {
+            return c.view();
+        }
+        Optional<AnnouncementView> view = Optional.empty();
+        for (HomeConfigRow r : rows(SITE, Set.of(PUBLISHED))) {
+            if (!activeAt(r, now) || !FloorType.ANNOUNCEMENT.name().equals(r.floorType)) {
+                continue;
+            }
+            try {
+                FloorContent.Announcement a = FloorContent.announcement(content(r));
+                view = Optional.of(new AnnouncementView(a.text(), a.link()));
+                break;
+            } catch (BizException | IllegalArgumentException e) {
+                log.warn("skip invalid announcement {}: {}", r.id, e.getMessage());
+            }
+        }
+        announcementCache = new CachedAnnouncement(view, now.plus(CACHE_TTL));
+        return view;
+    }
+
+    private void evict(String page) {
+        cache.remove(page);
+        if (SITE.equals(page)) {
+            announcementCache = null;
+        }
     }
 
     @Override
@@ -162,6 +201,8 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
                 yield items.isEmpty() ? null : new FloorView(r.id, type, r.title, null, null, items);
             }
             case RECENTLY_VIEWED, COUPON_ENTRY -> new FloorView(r.id, type, r.title, null, null, null);
+            // 公告不是楼层：经 currentAnnouncement 读取
+            case ANNOUNCEMENT -> null;
         };
     }
 
@@ -207,6 +248,13 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.floorTimeRange"));
         }
+        // 公告只能放在页面 SITE，SITE 也只放公告（新建看请求的页面，修改看已有行的页面）
+        String targetPage = cmd.id() == null ? page(cmd.page()) : require(cmd.id()).page;
+        if ((cmd.type() == FloorType.ANNOUNCEMENT) != SITE.equals(targetPage)) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.announcementPage"));
+        }
         String content = json.writeValueAsString(FloorContent.normalize(cmd.type(), cmd.content()));
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         HomeConfigRow row;
@@ -249,7 +297,7 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
             }
             row = require(cmd.id());
         }
-        cache.remove(row.page);
+        evict(row.page);
         return adminView(row);
     }
 
@@ -283,7 +331,7 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
         if (n == 0) {
             throw new BizException(CommonError.COMMON_CONFLICT);
         }
-        cache.remove(row.page);
+        evict(row.page);
     }
 
     @Override
@@ -312,7 +360,7 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
                             .set("updated_by", operatorId)
                             .set("updated_at", now));
         }
-        cache.remove(p);
+        evict(p);
     }
 
     private int nextSort(String page) {

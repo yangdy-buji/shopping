@@ -2,6 +2,8 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, renderPage, serve } from "../../test-utils";
 import { HomeConfigPage, toFormValues, toLocalInput, toRequest } from "./HomeConfigPage";
+import { AnnouncementCard, announcementState } from "./AnnouncementCard";
+import type { FloorItem } from "../../api";
 
 const floors = [
   {
@@ -26,6 +28,89 @@ const floors = [
     startAt: "2026-11-20T08:00:00Z",
   },
 ];
+
+describe("顶部公告（#1044）", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const announcement: FloorItem = {
+    id: "9",
+    page: "SITE",
+    type: "ANNOUNCEMENT",
+    content: { text: "春节期间照常发货", link: "/help/shipping" },
+    sort: 10,
+    status: "PUBLISHED",
+    version: 3,
+  };
+
+  it("状态：没配、显示中、未到时间、已过期、已停用", () => {
+    const now = new Date("2026-12-23T00:00:00Z");
+    expect(announcementState(undefined, now)).toBe("none");
+    expect(announcementState(announcement, now)).toBe("showing");
+    expect(announcementState({ ...announcement, startAt: "2026-12-24T00:00:00Z" }, now)).toBe("scheduled");
+    expect(announcementState({ ...announcement, endAt: "2026-12-22T00:00:00Z" }, now)).toBe("expired");
+    expect(announcementState({ ...announcement, status: "OFFLINE" }, now)).toBe("off");
+    expect(announcementState({ ...announcement, status: "DRAFT" }, now)).toBe("off");
+  });
+
+  it("没配置时提示不显示公告条；填了保存即新建并自动发布", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/cms/home/floors/9/publish", status: 204 },
+      { method: "POST", path: "/api/admin/v1/cms/home/floors", body: { ...announcement, status: "DRAFT", version: 0 } },
+      { path: "/api/admin/v1/cms/home/floors?page=SITE", body: [] },
+      { path: "/api/admin/v1/cms/home/floors", body: [] },
+    );
+    renderPage(<AnnouncementCard />);
+    expect(await screen.findByText("未配置，买家站不显示公告条")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "停用公告" })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("公告文字"), { target: { value: " 春节期间照常发货 " } });
+    fireEvent.click(screen.getByRole("button", { name: "保存公告" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/9/publish"))).toBe(true));
+    const created = calls.find((c) => c.method === "POST" && c.path === "/api/admin/v1/cms/home/floors")!;
+    expect(created.body).toEqual({ page: "SITE", type: "ANNOUNCEMENT", content: { text: "春节期间照常发货" } });
+    expect(calls.find((c) => c.path.endsWith("/9/publish"))!.body).toEqual({ version: 0 });
+  });
+
+  it("已有公告：回填内容，修改按版本保存且不重复发布，可停用", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/cms/home/floors/9/offline", status: 204 },
+      { method: "PUT", path: "/api/admin/v1/cms/home/floors/9", body: { ...announcement, version: 4 } },
+      { path: "/api/admin/v1/cms/home/floors?page=SITE", body: [announcement] },
+    );
+    renderPage(<AnnouncementCard />);
+    expect(await screen.findByText("显示中")).toBeTruthy();
+    await waitFor(() => expect((screen.getByLabelText("公告文字") as HTMLInputElement).value).toBe("春节期间照常发货"));
+    expect((screen.getByLabelText("链接（可选）") as HTMLInputElement).value).toBe("/help/shipping");
+
+    fireEvent.change(screen.getByLabelText("公告文字"), { target: { value: "年货节满减进行中" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存公告" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({
+      page: "SITE",
+      type: "ANNOUNCEMENT",
+      content: { text: "年货节满减进行中", link: "/help/shipping" },
+      version: 3,
+    });
+    expect(calls.some((c) => c.path.endsWith("/publish"))).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "停用公告" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/9/offline"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/9/offline"))!.body).toEqual({ version: 3 });
+  });
+
+  it("首页配置页上方有顶部公告卡片，楼层类型下拉里没有公告", async () => {
+    serve({ path: "/api/admin/v1/cms/home/floors", body: [] });
+    renderPage(<HomeConfigPage />);
+    expect(await screen.findByText("顶部公告")).toBeTruthy();
+    expect(await screen.findByText("未配置，买家站不显示公告条")).toBeTruthy();
+  });
+});
 
 describe("首页配置", () => {
   beforeEach(() => {
