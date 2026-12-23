@@ -71,6 +71,23 @@ class PaymentOptionsClientTest {
                 .containsExactly("WECHAT_PAY");
     }
 
+    /** 手机浏览器（cn-#87）：商户号开通微信 H5 支付后才列微信支付。 */
+    @Test
+    void mobileBrowserOffersWechatPayOnceH5PayIsEnabled() {
+        when(payment.paymentOptions(eq(42L), any()))
+                .thenReturn(List.of(
+                        new PaymentApi.PaymentOptionView(
+                                PaymentMethodType.WECHAT_PAY,
+                                "wechatpay",
+                                Map.of(PaymentMethodType.WECHAT_H5_ENABLED, "true")),
+                        new PaymentApi.PaymentOptionView(PaymentMethodType.ALIPAY, "alipay", Map.of())));
+
+        assertThat(controller.options(null, buyer("h5")))
+                .extracting(PaymentMethodController.PaymentOption::method)
+                .containsExactly("WECHAT_PAY", "ALIPAY");
+        assertThat(controller.options(null, buyer("app"))).isEmpty();
+    }
+
     static MockHttpServletRequest wechatOnPhone() {
         MockHttpServletRequest http = buyer("h5");
         http.addHeader("User-Agent", "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 MicroMessenger/8.0.50");

@@ -31,3 +31,6 @@
 ## 契约 1.2（中国站 C3-3d，变更 cn-#36）
 - `PaymentProvider.shippingInfo()` 缺省 `Optional.empty()`（只加有缺省实现的端口，旧包不用改）；`ShippingInfoPort.upload` → `ShippingInfoResult`（UPLOADED / ALREADY_UPLOADED / RETRY / REJECTED，渠道结果不抛异常）
 - `ShippingInfoRequest`（渠道支付号、付款人 openid（toString 不输出）、`LogisticsType`、包裹：运单号、**平台**快递编码、商品描述、已掩码联系方式）；`PaymentCapability.SHIPPING_INFO`（TCK 端口 shippingInfo）
+
+## 契约 1.3（中国站网页支付，变更 cn-#87）
+- `CreatePaymentRequest` 末尾加 `payerClientIp`（付款人公网 IP，微信 H5 支付下单必填，不进日志）；13 参、11 参构造器保留

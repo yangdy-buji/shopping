@@ -13,14 +13,19 @@ import com.yuanyuan.spi.payment.PaymentOutcome;
 import com.yuanyuan.spi.payment.PaymentReasons;
 import com.yuanyuan.spi.payment.PaymentStatus;
 import com.yuanyuan.spi.payment.PaymentsPort;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 微信支付收款：建单（JSAPI：小程序与公众号；Native 扫码）、查单与关单。 */
+/** 微信支付收款：建单（JSAPI：小程序与公众号；H5：手机浏览器；Native 扫码）、查单与关单。 */
 final class WechatPayPayments implements PaymentsPort {
 
     /** 手机微信内置浏览器（公众号 JSAPI，cn-#68）。 */
     static final String CLIENT_OFFICIAL_ACCOUNT = "wechat-h5";
+
+    /** 手机浏览器（不在微信里）：H5 支付（cn-#87）。 */
+    static final String CLIENT_MOBILE_BROWSER = "h5";
 
     private final WechatPayClient client;
 
@@ -36,6 +41,11 @@ final class WechatPayPayments implements PaymentsPort {
         }
         long total = WechatPayMapping.fen(req.amount());
         boolean jsapi = req.payerOpenId() != null && !req.payerOpenId().isBlank();
+        boolean h5 = !jsapi && CLIENT_MOBILE_BROWSER.equals(req.clientType());
+        if (h5 && !h5Enabled(ctx)) {
+            // 手机扫不了自己屏幕上的码，不退回扫码
+            throw SpiException.unsupported("wechatpay h5 pay (h5-enabled)");
+        }
         String appid = appid(ctx, req, jsapi);
         ObjectNode body = WechatPayPaymentProvider.JSON.createObjectNode();
         body.put("appid", appid);
@@ -49,7 +59,10 @@ final class WechatPayPayments implements PaymentsPort {
         if (jsapi) {
             body.putObject("payer").put("openid", req.payerOpenId());
         }
-        String path = jsapi ? "/v3/pay/transactions/jsapi" : "/v3/pay/transactions/native";
+        if (h5) {
+            putH5Scene(body, req);
+        }
+        String path = "/v3/pay/transactions/" + (jsapi ? "jsapi" : h5 ? "h5" : "native");
         JsonNode res =
                 client.json(ctx, "create", "POST", path, WechatPayPaymentProvider.JSON.writeValueAsString(body), false);
         FrontAction fa;
@@ -59,6 +72,8 @@ final class WechatPayPayments implements PaymentsPort {
                 throw SpiException.unknownOutcome("wechatpay jsapi returned no prepay_id", null);
             }
             fa = new FrontAction(FrontAction.Type.WECHAT_JSAPI, jsapiParams(ctx, appid, prepayId));
+        } else if (h5) {
+            fa = new FrontAction(FrontAction.Type.REDIRECT_URL, h5Redirect(ctx, req, res));
         } else {
             String codeUrl = res.path("code_url").asString("");
             if (codeUrl.isBlank()) {
@@ -67,6 +82,40 @@ final class WechatPayPayments implements PaymentsPort {
             fa = new FrontAction(FrontAction.Type.QR_CODE, codeUrl);
         }
         return new PaymentOutcome.AwaitingMethod(outTradeNo, fa);
+    }
+
+    /** 商户号已开通 H5 支付（参数 {@code h5-enabled}，缺省 false：微信审核通过前下单会被拒，不能把付不了的方式列给买家）。 */
+    static boolean h5Enabled(CallContext ctx) {
+        return PluginSettings.nonBlank(ctx, "h5-enabled")
+                .map(v -> "true".equalsIgnoreCase(v.trim()))
+                .orElse(false);
+    }
+
+    /** H5 下单必填的场景信息：付款人 IP（微信核对它与打开付款页的 IP）与场景类型。 */
+    private static void putH5Scene(ObjectNode body, CreatePaymentRequest req) {
+        String ip = req.payerClientIp();
+        if (ip == null || ip.isBlank()) {
+            throw SpiException.invalidRequest(PaymentReasons.STATE, "wechatpay h5 requires the payer client ip");
+        }
+        ObjectNode scene = body.putObject("scene_info");
+        scene.put("payer_client_ip", ip.trim());
+        scene.putObject("h5_info").put("type", "Wap");
+    }
+
+    /** h5_url 原样使用，只在末尾追加 redirect_url（微信只允许追加这一个参数）；{@code {parent}} 换成父单号。 */
+    private static String h5Redirect(CallContext ctx, CreatePaymentRequest req, JsonNode res) {
+        String url = res.path("h5_url").asString("");
+        if (url.isBlank()) {
+            throw SpiException.unknownOutcome("wechatpay h5 returned no h5_url", null);
+        }
+        String ret = PluginSettings.nonBlank(ctx, "return-url").orElse(null);
+        if (ret == null) {
+            return url;
+        }
+        String parent =
+                req.transferGroup() == null ? "" : URLEncoder.encode(req.transferGroup(), StandardCharsets.UTF_8);
+        return url + (url.contains("?") ? "&" : "?") + "redirect_url="
+                + URLEncoder.encode(ret.replace("{parent}", parent), StandardCharsets.UTF_8);
     }
 
     /**

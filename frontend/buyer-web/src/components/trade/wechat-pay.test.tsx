@@ -295,3 +295,26 @@ describe("微信内置浏览器公众号支付", () => {
     ready.mockRestore();
   });
 });
+
+describe("手机浏览器 H5 支付（cn-#87）", () => {
+  const H5_URL = "https://wx.tenpay.com/cgi-bin/mmpayweb-bin/checkmweb?prepay_id=wx1&redirect_url=https%3A%2F%2Fwww.example.test";
+
+  it("说明写跳转到微信；提交后整页跳到微信付款页，不出二维码", async () => {
+    const ua = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Mobile Safari");
+    const go = vi.spyOn(browser, "go").mockImplementation(() => undefined);
+    serve(
+      { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
+      { path: "/api/buyer/v1/payment-methods", body: [] },
+      { path: "/api/buyer/v1/payment-methods/options", body: CN_OPTIONS },
+      { path: "/api/buyer/v1/orders/parents/P6/payment-result", body: { status: "FAILED", parentOrderNo: "P6", payAmount: { amount: "88.00", currency: "CNY" }, orders: [] } },
+      { method: "POST", path: "/api/buyer/v1/orders/parents/P6/pay", body: { parentOrderNo: "P6", paymentStatus: "REQUIRES_ACTION", nextAction: { type: "REDIRECT_URL", value: H5_URL } } },
+    );
+    render(<RepayView parent="P6" />);
+    expect((await screen.findByTestId("wechat-pay-note")).textContent).toContain("taken to WeChat");
+    fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith(H5_URL));
+    expect(screen.queryByTestId("wechat-qr")).toBeNull();
+    go.mockRestore();
+    ua.mockRestore();
+  });
+});

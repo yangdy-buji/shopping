@@ -137,6 +137,24 @@ test('Native 下单 → 模拟付款 → 加密回调 → 查单 SUCCESS；重�
   assert.equal((await call('POST', '/v3/pay/transactions/out-trade-no/NATIVE0001/close', { mchid: MCHID })).json.code, 'ORDERPAID');
 });
 
+test('H5 下单要付款人 IP 与场景类型，返回可打开的付款页，付款后查单为 MWEB', async () => {
+  const miss = await call('POST', '/v3/pay/transactions/h5', order('H5PAY00001'));
+  assert.equal(miss.status, 400);
+  const scene = { scene_info: { payer_client_ip: '203.0.113.9', h5_info: { type: 'Wap' } } };
+  const ok = await call('POST', '/v3/pay/transactions/h5', order('H5PAY00001', scene));
+  assert.equal(ok.status, 200);
+  const back = 'https://www.example.test/checkout/result?parent=P1';
+  const page = await fetch(`${ok.json.h5_url}&redirect_url=${encodeURIComponent(back)}`);
+  assert.equal(page.status, 200);
+  assert.ok((await page.text()).includes(back));
+  const evil = await fetch(`${ok.json.h5_url}&redirect_url=${encodeURIComponent('javascript:alert(1)//</script>')}`);
+  assert.ok(!(await evil.text()).includes('alert(1)'));
+  await ctl('POST', '/_mock/transactions/H5PAY00001/pay');
+  const q = await call('GET', `/v3/pay/transactions/out-trade-no/H5PAY00001?mchid=${MCHID}`);
+  assert.equal(q.json.trade_state, 'SUCCESS');
+  assert.equal(q.json.trade_type, 'MWEB');
+});
+
 test('JSAPI 要 openid；关单 204；不存在 404 ORDER_NOT_EXIST', async () => {
   const miss = await call('POST', '/v3/pay/transactions/jsapi', order('JSAPI00001'));
   assert.equal(miss.status, 400);

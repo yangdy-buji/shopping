@@ -7,6 +7,7 @@
 | --- | --- |
 | `POST /v3/pay/transactions/native` | Native 下单，返回 `code_url`。同一商户单号、同金额重复下单返回原结果；金额不同返回 `INVALID_REQUEST`；已支付返回 `ORDERPAID`；已关单返回 `ORDER_CLOSED` |
 | `POST /v3/pay/transactions/jsapi` | JSAPI 下单，必须带 `payer.openid`，返回 `prepay_id` |
+| `POST /v3/pay/transactions/h5` | H5 下单（手机浏览器），必须带 `scene_info.payer_client_ip` 与 `scene_info.h5_info.type`，返回 `h5_url`（指向本服务的 `/_mock/h5`，主机名取请求的 Host） |
 | `GET /v3/pay/transactions/out-trade-no/{no}?mchid=` | 查单，返回 `trade_state`、`amount`、`transaction_id`、`success_time`、`payer`；单号不存在返回 404 `ORDER_NOT_EXIST` |
 | `POST /v3/pay/transactions/out-trade-no/{no}/close` | 关单返回 204；已支付返回 400 `ORDERPAID` |
 | `POST /v3/refund/domestic/refunds` | 申请退款，先返回 `PROCESSING`，过 `WECHATPAY_MOCK_REFUND_DELAY_MS`（compose 缺省 3000）毫秒后转 `SUCCESS` 并发 `REFUND.SUCCESS` 回调。同一退款单号返回原结果；超过可退金额返回 `INVALID_REQUEST` |
@@ -28,6 +29,7 @@
 | --- | --- |
 | `GET /_mock/health` | 健康检查 |
 | `GET /_mock/pay` | 待付款订单的模拟付款页（测试人员在浏览器里点） |
+| `GET /_mock/h5?no=&redirect_url=` | H5 下单返回的付款页：点“模拟付款”或“取消”后回到 `redirect_url` |
 | `POST /_mock/transactions/{no}/pay?openid=&notify=false` | 模拟买家付款，缺省会发 `TRANSACTION.SUCCESS` 回调；`notify=false` 模拟回调丢失，这时由平台主动查单补偿 |
 | `POST /_mock/refunds/{no}/result?status=SUCCESS\|ABNORMAL\|CLOSED` | 立即给退款定结果并发回调 |
 | `GET /_mock/orders`、`GET /_mock/notifications`、`GET /_mock/shipping` | 订单与退款、最近的回调结果、发货信息录入记录（不含联系方式） |
@@ -45,5 +47,6 @@
   - 小程序 AppSecret `SHOP_SECRET_STAGING_WECHATPAY_MP_APP_SECRET`。
   
   这些都是模拟值，不是微信支付凭证。
+- 手机浏览器付款（H5）：中国站 staging 缺省不开（`WECHATPAY_H5_ENABLED` 未设）——staging 有公网入口，而付款页在容器内，外面的手机打不开。要在内网试，临时设 `WECHATPAY_H5_ENABLED=true`，再把跳转地址里的 `wechatpay-mock:12120` 换成 staging 主机的 22120 端口。
 - 单测：`node --test deploy/docker/wechatpay-mock/test.mjs`（密钥在运行时生成，不入库）。
 - 换成真实商户：把 `cn-staging.site.env` 里的 `WECHATPAY_*` 换成真实值，删掉这几个 `WECHATPAY_*_REF` 覆盖项，再把 secrets 里的 `SHOP_SECRET_STAGING_WECHATPAY_*` 换成真实密钥（商户 API 证书私钥、微信支付公钥、APIv3 密钥）。真实商户的 `notify_url` 必须是公网 https 地址。

@@ -1,5 +1,7 @@
 package com.yuanyuan.payment.api;
 
+import java.util.Map;
+
 /**
  * 支付方式（设计在 payment.spi；放在本模块 api 供交易、web-buyer 使用——它们不能依赖渠道模块，channel-payment.api 有同名枚举，由本模块映射，变更 #18）。
  * US_BANK_ACCOUNT 仅用于二期商家保证金充值。
@@ -25,7 +27,8 @@ public enum PaymentMethodType {
      * <ul>
      *   <li>{@code miniprogram} 微信小程序：只有微信支付（JSAPI，{@code wx.requestPayment}）；
      *   <li>{@code app}：没有支付宝、微信支付（App 支付都没做；微信扫码不支持长按与相册识别，扫不了自己的屏幕）；
-     *   <li>{@code h5} 手机浏览器：没有微信支付（同上，只有扫码；没开通微信 H5 支付）；
+     *   <li>{@code h5} 手机浏览器：扫码同上付不了，微信支付只能走 H5 支付（跳到微信付款），商户号开通并打开开关后才有，见
+     *       {@link #availableOn(String, Map)}；只看发起端时按没有；
      *   <li>{@code wechat-h5} 手机上的微信内置浏览器：没有支付宝（微信不放行支付宝收银台）；微信支付走公众号 JSAPI
      *       （{@code WeixinJSBridge}，cn-#68），还没有公众号 openid 的买家先经微信静默授权取得（收银台选项给出授权地址）；
      *   <li>{@code wechat-web} 电脑版微信里的浏览器：没有支付宝，微信支付扫码用手机扫；
@@ -46,6 +49,27 @@ public enum PaymentMethodType {
             default -> true;
         };
     }
+
+    /**
+     * 同上，另看渠道的前端公开参数：手机浏览器的微信支付要渠道报告已开通 H5 支付（{@link #WECHAT_H5_ENABLED} = true，cn-#87）。
+     * 微信支付之外的方式与 {@link #availableOn(String)} 相同。
+     *
+     * @param clientConfig 渠道的前端公开参数（{@code PaymentOptionView.clientConfig}），可为空
+     */
+    public boolean availableOn(String clientType, Map<String, String> clientConfig) {
+        if (needsWechatH5(clientType)) {
+            return clientConfig != null && "true".equals(clientConfig.get(WECHAT_H5_ENABLED));
+        }
+        return availableOn(clientType);
+    }
+
+    /** 手机浏览器（不在微信里）用微信支付：只能走 H5 支付。 */
+    public boolean needsWechatH5(String clientType) {
+        return this == WECHAT_PAY && CLIENT_H5.equals(clientType);
+    }
+
+    /** 渠道前端公开参数的键：商户号已开通微信 H5 支付（微信支付接入包 {@code h5-enabled}）。 */
+    public static final String WECHAT_H5_ENABLED = "h5Enabled";
 
     /** 发起端取值与 common {@code ClientHeaders}、web-buyer {@code PaymentClient} 一致（本模块不依赖 Servlet 层）。 */
     private static final String CLIENT_WEB = "web";

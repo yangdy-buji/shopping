@@ -170,6 +170,16 @@ class WechatCheckoutTest {
         });
         when(channels.createPayment(any())).thenAnswer(a -> {
             ChannelCreatePaymentCommand c = a.getArgument(0);
+            if ("h5".equals(c.clientType())) {
+                return new ChannelPaymentResult(
+                        c.txnNo(),
+                        ChannelStatus.REQUIRES_PAYMENT_METHOD,
+                        new ChannelPaymentApi.FrontAction(
+                                ChannelPaymentApi.FrontAction.Type.REDIRECT_URL,
+                                "https://wx.tenpay.com/h5?no=" + c.txnNo()),
+                        null,
+                        null);
+            }
             return c.payerOpenId() == null
                     ? new ChannelPaymentResult(
                             c.txnNo(),
@@ -287,6 +297,36 @@ class WechatCheckoutTest {
         assertThat(txnRows.get(mini.txnNo()).status).isEqualTo("CANCELED");
         var oaAgain = service.start(cmd("P9", "oOA", "wechat-h5"));
         assertThat(oaAgain.txnNo()).isEqualTo(oa.txnNo());
+        lastCreate(2);
+    }
+
+    @Test
+    void mobileBrowserIsRejectedUntilH5PayIsEnabled() {
+        when(channels.clientConfig("wechatpay")).thenReturn(Map.of("appId", "wx1"));
+        assertThatThrownBy(() -> service.start(cmd("P10", null, "h5")))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo(PaymentError.PAY_CAPABILITY_UNSUPPORTED.code());
+        verify(channels, times(0)).createPayment(any());
+        assertThat(orderRows).isEmpty();
+    }
+
+    @Test
+    void mobileBrowserRedirectsToWechatAndEveryTryGetsAFreshLink() {
+        when(channels.clientConfig("wechatpay")).thenReturn(Map.of(PaymentMethodType.WECHAT_H5_ENABLED, "true"));
+        var first = service.start(cmd("P11", null, "h5"));
+
+        assertThat(first.frontAction().type()).isEqualTo("REDIRECT_URL");
+        assertThat(first.frontAction().value()).startsWith("https://wx.tenpay.com/");
+        ChannelCreatePaymentCommand c = lastCreate(1);
+        assertThat(c.payerOpenId()).isNull();
+        assertThat(c.clientType()).isEqualTo("h5");
+        assertThat(c.payerClientIp()).isEqualTo("1.2.3.4");
+        assertThat(c.toString()).doesNotContain("1.2.3.4");
+        // 链接只有 5 分钟有效：不留存、不复用，再点一次先取消旧尝试再建新单
+        assertThat(txnRows.get(first.txnNo()).clientSecretEnc).isNull();
+        var again = service.start(cmd("P11", null, "h5"));
+        assertThat(again.txnNo()).isNotEqualTo(first.txnNo());
+        assertThat(txnRows.get(first.txnNo()).status).isEqualTo("CANCELED");
         lastCreate(2);
     }
 

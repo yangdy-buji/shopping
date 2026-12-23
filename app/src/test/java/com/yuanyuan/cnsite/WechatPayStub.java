@@ -97,7 +97,7 @@ final class WechatPayStub {
         String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         calls.add(new Call(method, path, body));
         String prefix = "/v3/pay/transactions/out-trade-no/";
-        if ("POST".equals(method) && (path.endsWith("/native") || path.endsWith("/jsapi"))) {
+        if ("POST".equals(method) && (path.endsWith("/native") || path.endsWith("/jsapi") || path.endsWith("/h5"))) {
             String otn = group(OUT_TRADE_NO, body);
             states.putIfAbsent(otn, "NOTPAY");
             totals.put(otn, Long.parseLong(group(TOTAL, body)));
@@ -106,7 +106,9 @@ final class WechatPayStub {
                     200,
                     path.endsWith("/native")
                             ? "{\"code_url\":\"weixin://wxpay/bizpayurl?pr=" + otn + "\"}"
-                            : "{\"prepay_id\":\"wx" + otn + "\"}");
+                            : path.endsWith("/h5")
+                                    ? "{\"h5_url\":\"https://wx.tenpay.com/checkmweb?prepay_id=wx" + otn + "\"}"
+                                    : "{\"prepay_id\":\"wx" + otn + "\"}");
         } else if ("POST".equals(method) && path.startsWith(prefix) && path.endsWith("/close")) {
             String otn = path.substring(prefix.length(), path.length() - "/close".length());
             states.computeIfPresent(otn, (k, v) -> "NOTPAY".equals(v) ? "CLOSED" : v);
