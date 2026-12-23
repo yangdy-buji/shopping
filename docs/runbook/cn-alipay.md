@@ -14,7 +14,7 @@
 | AppID | `ALIPAY_APP_ID` |
 | 卖家 ID | `ALIPAY_SELLER_ID` |
 | 网关（缺省正式；沙箱填上面的地址） | `ALIPAY_GATEWAY_URL` |
-| 异步通知地址（缺省 `https://api.vsshop.cn/webhooks/payment/alipay/alipay-main`，外网可达） | `ALIPAY_NOTIFY_URL` |
+| 异步通知地址（缺省 `https://hooks.vsshop.cn/webhooks/payment/alipay/alipay-main`，外网可达） | `ALIPAY_NOTIFY_URL` |
 | 付款后回到的页面（缺省 `https://www.vsshop.cn/checkout/result?parent={parent}`） | `ALIPAY_RETURN_URL` |
 | 跳转地址有效分钟数（缺省 30） | `ALIPAY_TIME_EXPIRE_MINUTES` |
 | 应用私钥（单行 Base64 或 PEM 都可） | secrets `SHOP_SECRET_<环境>_ALIPAY_APP_PRIVATE_KEY`（或 `ALIPAY_APP_PRIVATE_KEY_REF`） |

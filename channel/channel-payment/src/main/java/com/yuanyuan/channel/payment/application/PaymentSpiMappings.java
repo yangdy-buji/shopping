@@ -78,7 +78,8 @@ final class PaymentSpiMappings {
                 c.transferGroup(),
                 c.metadata(),
                 c.payerOpenId(),
-                c.clientType());
+                c.clientType(),
+                c.payerClientIp());
     }
 
     static ConfirmRequest confirm(ChannelConfirmCommand c) {

@@ -62,6 +62,8 @@ class CheckoutPaymentService {
     static final String CLIENT_WECHAT_H5 = "wechat-h5";
     /** 支付宝（中国站 C3-2，cn-#32）：电脑 / 手机网站支付，前端动作是跳转地址。 */
     static final String ALIPAY = "alipay";
+    /** 整页跳转的前端动作（支付宝、微信 H5 支付）：地址不留存、不复用。 */
+    static final String REDIRECT_URL = "REDIRECT_URL";
     /** 内部“无需支付”没有付款人 openid 与发起端（带 bizCode 的 api record 主代码不以字面量 null 收尾，BizCodeConstructorGuardTest）。 */
     static final String NO_PAYER_OPENID = null;
 
@@ -155,7 +157,9 @@ class CheckoutPaymentService {
                 || method == PaymentMethodType.WECHAT_PAY
                 || method == PaymentMethodType.ALIPAY;
         // 按发起端的可用性与收银台列表共用 PaymentMethodType.availableOn（各发起端允许的方式见该方法）
-        if (!method.availableOn(cmd.clientType())) {
+        // 手机浏览器的微信支付要看渠道有没有开通 H5 支付，路由出渠道后再判定（cn-#87）
+        boolean wechatH5 = method.needsWechatH5(cmd.clientType());
+        if (!wechatH5 && !method.availableOn(cmd.clientType())) {
             throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
         // 小程序与手机微信内置浏览器只能用 JSAPI 调起（wx.requestPayment / WeixinJSBridge），须有付款人 openid；电脑网页没有时走扫码
@@ -177,6 +181,9 @@ class CheckoutPaymentService {
             throw new BizException(PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM);
         }
         String provider = router.route(method, token.amount(), token.payerId());
+        if (wechatH5 && !method.availableOn(cmd.clientType(), channels.clientConfig(provider))) {
+            throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
+        }
         PayOrderRow order = ensureOrder(token, cmd.bizCode());
         // 已保存的支付方式（切片 P A28）：校验归属、确保渠道 Customer（事务外）；只对买家付款、Stripe 开放
         SavedMethodService.Setup setup = "BUYER".equals(order.payerType) && STRIPE.equals(provider)
@@ -357,11 +364,10 @@ class CheckoutPaymentService {
             return startView(order, t, null);
         }
         ChannelPaymentResult res = createChannelPayment(order, t, provider, cmd, setup);
-        boolean alipay = ALIPAY.equals(provider);
         String secret = res.frontAction() == null ? null : res.frontAction().value();
         String actionType = secret == null ? null : PaymentAttempts.actionType(res.frontAction());
-        // 支付宝的跳转地址不复用（地址里有签名时间，每次点支付重新签；旧尝试先取消），也就不留密文（地址约 1–2 KB）
-        String stored = alipay ? null : secret;
+        // 跳转地址不复用，每次点支付重新取、旧尝试先取消，也就不留密文：支付宝的地址里有签名时间（约 1–2 KB），微信 H5 的地址只有 5 分钟有效（cn-#87）
+        String stored = REDIRECT_URL.equals(actionType) ? null : secret;
         int bound = bindChannelPayment(t, res, actionType, stored);
         if (bound == 0) {
             abandonCanceledAttempt(payNo, t, res);
@@ -457,7 +463,8 @@ class CheckoutPaymentService {
                     order.parentOrderNo,
                     Map.of("parent_order_no", order.parentOrderNo),
                     wechat ? blankToNull(cmd.payerOpenId()) : null,
-                    cmd.clientType()));
+                    cmd.clientType(),
+                    wechat ? blankToNull(cmd.clientIp()) : null));
         } catch (BizException e) {
             // 渠道没建成 PaymentIntent：本地尝试作废（不算买家付款失败，不计数）
             results.cancel(t.txnNo);
@@ -512,9 +519,12 @@ class CheckoutPaymentService {
         return out;
     }
 
-    /** 本次微信支付应下发的前端动作：有付款人 openid 为 JSAPI，否则扫码（与接入包的建单规则一致）。 */
+    /** 本次微信支付应下发的前端动作：有付款人 openid 为 JSAPI，手机浏览器为 H5 跳转，否则扫码（与接入包的建单规则一致）。 */
     static String wechatActionType(StartPaymentCommand cmd) {
-        return blankToNull(cmd.payerOpenId()) != null ? "WECHAT_JSAPI" : "QR_CODE";
+        if (blankToNull(cmd.payerOpenId()) != null) {
+            return "WECHAT_JSAPI";
+        }
+        return PaymentMethodType.WECHAT_PAY.needsWechatH5(cmd.clientType()) ? REDIRECT_URL : "QR_CODE";
     }
 
     /** 可复用的微信支付尝试：CREATED、已建渠道单、同额、同一种前端动作、建单在 {@link #WECHAT_PREPAY_REUSE} 之内。 */

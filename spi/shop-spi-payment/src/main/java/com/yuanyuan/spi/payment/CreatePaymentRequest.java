@@ -13,6 +13,7 @@ import java.util.Set;
  * @param metadata 只放业务号，不放个人信息
  * @param payerOpenId 微信支付 JSAPI / 小程序的付款人 openid（契约 1.1，中国站 cn-#7）；其他方式为空。属于个人标识，不进日志
  * @param clientType 发起端：web / h5 / miniprogram / app（契约 1.1）；为空按 web
+ * @param payerClientIp 付款人浏览器的公网 IP（契约 1.3，中国站 cn-#87）：微信 H5 支付下单必填；其他方式可为空。不进日志
  */
 public record CreatePaymentRequest(
         String txnNo,
@@ -27,9 +28,42 @@ public record CreatePaymentRequest(
         String transferGroup,
         Map<String, String> metadata,
         String payerOpenId,
-        String clientType) {
+        String clientType,
+        String payerClientIp) {
 
-    /** 契约 1.0 的形状（11 参）：付款人 openid 与发起端为空。 */
+    /** 契约 1.1 的形状（13 参）：付款人 IP 为空。 */
+    public CreatePaymentRequest(
+            String txnNo,
+            String payNo,
+            Money amount,
+            Set<MethodType> allowedMethods,
+            String channelCustomerId,
+            String channelPaymentMethodId,
+            SetupFutureUsage setupFutureUsage,
+            CaptureMode captureMode,
+            String statementDescriptor,
+            String transferGroup,
+            Map<String, String> metadata,
+            String payerOpenId,
+            String clientType) {
+        this(
+                txnNo,
+                payNo,
+                amount,
+                allowedMethods,
+                channelCustomerId,
+                channelPaymentMethodId,
+                setupFutureUsage,
+                captureMode,
+                statementDescriptor,
+                transferGroup,
+                metadata,
+                payerOpenId,
+                clientType,
+                null);
+    }
+
+    /** 契约 1.0 的形状（11 参）：付款人 openid、发起端与付款人 IP 为空。 */
     public CreatePaymentRequest(
             String txnNo,
             String payNo,
@@ -54,6 +88,7 @@ public record CreatePaymentRequest(
                 statementDescriptor,
                 transferGroup,
                 metadata,
+                null,
                 null,
                 null);
     }

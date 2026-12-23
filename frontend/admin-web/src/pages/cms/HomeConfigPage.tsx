@@ -10,6 +10,7 @@ import { t as tr } from "../../i18n";
 import { useCloseGuard } from "../../ui/useCloseGuard";
 import { formatSiteTime } from "../../siteTime";
 import { AnnouncementCard } from "./AnnouncementCard";
+import { HeroCard } from "./HeroCard";
 
 /**
  * 前台导购 / 首页配置（管理后台 #3）：楼层新建与编辑（草稿）、发布、下线、上下移动、定时上下线（开始 / 结束时间）与按时刻预览。
@@ -23,6 +24,7 @@ const TYPE_LABELS: Record<FloorType, string> = {
   COUPON_ENTRY: tr("优惠券入口"),
   // 顶部公告不是楼层：在本页上方的“顶部公告”卡片里维护（AnnouncementCard），楼层类型下拉里不出现
   ANNOUNCEMENT: tr("顶部公告"),
+  HERO: tr("首屏文案"),
 };
 const STATUS: Record<string, { label: string; color: string }> = {
   DRAFT: { label: tr("草稿"), color: "default" },
@@ -152,6 +154,7 @@ export function HomeConfigPage() {
   return (
     <>
     <AnnouncementCard />
+    <HeroCard />
     <Card
       title={tr("首页配置")}
       extra={
@@ -265,7 +268,7 @@ function FloorForm({ initial, onSubmit, onDirty }: { initial: FloorFormValues; o
       <Form.Item label={tr("楼层类型")} name="type" rules={[{ required: true }]}>
         <Select
           options={Object.entries(TYPE_LABELS)
-            .filter(([value]) => value !== "ANNOUNCEMENT")
+            .filter(([value]) => value !== "ANNOUNCEMENT" && value !== "HERO")
             .map(([value, label]) => ({ value, label }))}
         />
       </Form.Item>

@@ -46,6 +46,34 @@ describe("路由页面", () => {
     }
   });
 
+  it("首屏文案：后台配了就整组用配置的，没填的段不显示；没配用内置文案（#1045）", async () => {
+    const { serverFetchPublic } = await import("@/lib/api");
+    const serveHero = (hero: unknown) =>
+      vi.mocked(serverFetchPublic).mockImplementation(async (path: string) => (path.endsWith("/catalog/home") ? { floors: [], hero } : {}) as never);
+    try {
+      serveHero({ eyebrow: "日常好物", titleLine1: "把日子，", titleLine2: "过得更顺手。", ctaLabel: "逛逛在售商品", ctaLink: "/c/kitchen-1" });
+      render(await HomePage());
+      expect(screen.getByRole("heading", { level: 1, name: "把日子， 过得更顺手。" })).toBeTruthy();
+      expect(screen.getByText("日常好物")).toBeTruthy();
+      expect(screen.queryByTestId("hero-body")).toBeNull();
+      expect(screen.getByRole("link", { name: "逛逛在售商品" }).getAttribute("href")).toBe("/c/kitchen-1");
+      cleanup();
+      // 只有标题、链接不合规：按钮回到内置文字与默认去处
+      serveHero({ titleLine1: "只有一行", ctaLink: "javascript:alert(1)" });
+      render(await HomePage());
+      expect(screen.getByRole("heading", { level: 1, name: "只有一行" })).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Shop new arrivals" }).getAttribute("href")).toBe("/c");
+      cleanup();
+      // 没有标题的配置当作没配
+      serveHero({ body: "x" });
+      render(await HomePage());
+      expect(screen.getByRole("heading", { level: 1, name: "Always exploring. Making your world better." })).toBeTruthy();
+      expect(screen.getByTestId("hero-body")).toBeTruthy();
+    } finally {
+      vi.mocked(serverFetchPublic).mockImplementation(async () => ({ floors: [] }) as never);
+    }
+  });
+
   it("加载态是骨架屏", () => {
     render(<Loading />);
     expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy();

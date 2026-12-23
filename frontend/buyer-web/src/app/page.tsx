@@ -4,7 +4,7 @@ import { CategoryCircles, HomeFloors } from "@/components/catalog/home-floors";
 import { JsonLd, websiteJsonLd } from "@/components/seo/json-ld";
 import { TRUST_ICONS, TrustIcon } from "@/components/site/trust-icon";
 import { EmptyState } from "@/components/ui/states";
-import { catalogApi, categoryEntries, categoryHref, type CategoryNode, type Floor } from "@/lib/catalog";
+import { catalogApi, categoryEntries, categoryHref, parseHomeHero, type CategoryNode, type Floor } from "@/lib/catalog";
 import { freeShippingTitle, getSiteSettings, getStoreFreeShipping, type StoreFreeShipping } from "@/lib/site";
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
@@ -77,11 +77,11 @@ const EYEBROW = "text-[13px] font-bold uppercase tracking-[0.8px] text-brand-700
 
 export default async function HomePage() {
   const t = await getTranslations("page.home");
-  const [floors, categories, freeShipping, settings] = await Promise.all([
+  const [home, categories, freeShipping, settings] = await Promise.all([
     catalogApi
       .home()
-      .then((h) => (Array.isArray(h?.floors) ? (h.floors as Floor[]) : []))
-      .catch(() => [] as Floor[]),
+      .then((h) => ({ floors: Array.isArray(h?.floors) ? (h.floors as Floor[]) : [], hero: parseHomeHero((h as { hero?: unknown } | null)?.hero) }))
+      .catch(() => ({ floors: [] as Floor[], hero: undefined })),
     catalogApi
       .categories()
       .then((c) => (Array.isArray(c) ? c : []))
@@ -89,6 +89,15 @@ export default async function HomePage() {
     getStoreFreeShipping(),
     getSiteSettings(),
   ]);
+  const floors = home.floors;
+  // 首屏文案：运营在后台“首屏文案”配了就用配置的（整组替换，没填的段不显示），没配用内置文案（变更 iteration-5 #1045）
+  const hero = home.hero ?? {
+    eyebrow: t("heroEyebrow"),
+    titleLine1: t("sloganLine1"),
+    titleLine2: t("sloganLine2"),
+    body: t("heroBody"),
+  };
+  const heroCtaLink = hero.ctaLink ?? (floors.length > 0 ? "#home-floors" : "/c");
   const withImage = categoryEntries(categories);
   const apparel = findApparel(categories);
   return (
@@ -110,15 +119,26 @@ export default async function HomePage() {
           className="aspect-[3/2] w-full object-cover md:absolute md:inset-0 md:aspect-auto md:h-full"
         />
         <div className="relative flex flex-col gap-[18px] bg-surface-muted p-6 md:m-10 md:max-w-[480px] md:rounded-[var(--radius-panel)] md:p-10 md:shadow-[0_12px_40px_rgba(58,42,34,0.12)]">
-          <span className="self-start rounded-full bg-warm-100 px-3 py-1.5 text-[13px] font-bold uppercase tracking-[0.8px] text-ink">{t("heroEyebrow")}</span>
+          {hero.eyebrow && (
+            <span className="self-start rounded-full bg-warm-100 px-3 py-1.5 text-[13px] font-bold uppercase tracking-[0.8px] text-ink">{hero.eyebrow}</span>
+          )}
           <h1 id="hero-title" className="font-display text-4xl font-extrabold leading-[1.08] tracking-[-1.2px] md:text-5xl">
-            {t("sloganLine1")}{" "}
-            <br />
-            <span className="text-brand-600">{t("sloganLine2")}</span>
+            {hero.titleLine1}
+            {hero.titleLine2 && (
+              <>
+                {" "}
+                <br />
+                <span className="text-brand-600">{hero.titleLine2}</span>
+              </>
+            )}
           </h1>
-          <p className="text-[17px] leading-relaxed text-ink-muted">{t("heroBody")}</p>
+          {hero.body && <p className="text-[17px] leading-relaxed text-ink-muted" data-testid="hero-body">{hero.body}</p>}
           <div className="flex flex-wrap gap-3">
-            <Link href={floors.length > 0 ? "#home-floors" : "/c"} className={PRIMARY}>{t("shopNow")}</Link>
+            {heroCtaLink.startsWith("https://") ? (
+              <a href={heroCtaLink} className={PRIMARY}>{hero.ctaLabel ?? t("shopNow")}</a>
+            ) : (
+              <Link href={heroCtaLink} className={PRIMARY}>{hero.ctaLabel ?? t("shopNow")}</Link>
+            )}
             <Link href="/c" className={SECONDARY}>{t("browseCategories")}</Link>
           </div>
         </div>

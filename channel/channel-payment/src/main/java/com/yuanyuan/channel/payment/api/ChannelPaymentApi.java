@@ -252,6 +252,7 @@ public interface ChannelPaymentApi {
      * @param metadata 只放 pay_no、父单号等业务号，不放个人信息
      * @param payerOpenId 微信支付 JSAPI / 小程序的付款人 openid（支付契约 1.1，中国站 cn-#7），其他方式为空；不进日志
      * @param clientType 发起端 web / h5 / miniprogram / app（契约 1.1），为空按 web
+     * @param payerClientIp 付款人浏览器的公网 IP（契约 1.3，中国站 cn-#87），微信 H5 支付用；其他方式可为空，不进日志
      */
     record ChannelCreatePaymentCommand(
             String provider,
@@ -267,9 +268,44 @@ public interface ChannelPaymentApi {
             String transferGroup,
             Map<String, String> metadata,
             String payerOpenId,
-            String clientType) {
+            String clientType,
+            String payerClientIp) {
 
-        /** 契约 1.1 之前的形状（12 参）：付款人 openid 与发起端为空。 */
+        /** 契约 1.1 的形状（14 参）：付款人 IP 为空。 */
+        public ChannelCreatePaymentCommand(
+                String provider,
+                String txnNo,
+                String payNo,
+                Money amount,
+                Set<PaymentMethodType> allowedMethods,
+                String channelCustomerId,
+                String channelPaymentMethodId,
+                SetupFutureUsage setupFutureUsage,
+                CaptureMode captureMode,
+                String statementDescriptor,
+                String transferGroup,
+                Map<String, String> metadata,
+                String payerOpenId,
+                String clientType) {
+            this(
+                    provider,
+                    txnNo,
+                    payNo,
+                    amount,
+                    allowedMethods,
+                    channelCustomerId,
+                    channelPaymentMethodId,
+                    setupFutureUsage,
+                    captureMode,
+                    statementDescriptor,
+                    transferGroup,
+                    metadata,
+                    payerOpenId,
+                    clientType,
+                    null);
+        }
+
+        /** 契约 1.1 之前的形状（12 参）：付款人 openid、发起端与付款人 IP 为空。 */
         public ChannelCreatePaymentCommand(
                 String provider,
                 String txnNo,
@@ -296,6 +332,7 @@ public interface ChannelPaymentApi {
                     statementDescriptor,
                     transferGroup,
                     metadata,
+                    null,
                     null,
                     null);
         }

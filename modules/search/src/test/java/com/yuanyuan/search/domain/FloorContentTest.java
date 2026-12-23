@@ -109,4 +109,42 @@ class FloorContentTest {
                             e -> assertThat(e.code()).isEqualTo("CMS_FLOOR_CONTENT_INVALID"));
         }
     }
+
+    /** 首屏文案（变更 iteration-5 #1045）：标题第一行必填，各段一行且有长度上限，按钮链接只允许站内路径或 https。 */
+    @Test
+    void normalizesHeroAndRejectsMissingTitleLongTextOrBadLink() {
+        assertThat(FloorContent.normalize(
+                        FloorType.HERO,
+                        Map.of("titleLine1", " 把日子， ", "titleLine2", "过得更顺手。", "body", " ", "ctaLink", "/c")))
+                .containsExactly(
+                        Map.entry("titleLine1", "把日子，"), Map.entry("titleLine2", "过得更顺手。"), Map.entry("ctaLink", "/c"));
+        FloorContent.Hero full = FloorContent.hero(Map.of(
+                "eyebrow",
+                "日常好物",
+                "titleLine1",
+                "一",
+                "body",
+                "字".repeat(120),
+                "ctaLabel",
+                "逛逛",
+                "ctaLink",
+                "https://example.com"));
+        assertThat(full.eyebrow()).isEqualTo("日常好物");
+        assertThat(full.titleLine2()).isNull();
+
+        for (Map<String, Object> bad : List.<Map<String, Object>>of(
+                Map.of(),
+                Map.of("titleLine2", "只有第二行"),
+                Map.of("titleLine1", "字".repeat(41)),
+                Map.of("titleLine1", "x", "eyebrow", "字".repeat(21)),
+                Map.of("titleLine1", "x", "body", "字".repeat(121)),
+                Map.of("titleLine1", "x", "body", "两\n行"),
+                Map.of("titleLine1", "x", "ctaLabel", "字".repeat(21)),
+                Map.of("titleLine1", "x", "ctaLink", "javascript:alert(1)"))) {
+            assertThatThrownBy(() -> FloorContent.normalize(FloorType.HERO, bad))
+                    .isInstanceOfSatisfying(
+                            com.yuanyuan.common.BizException.class,
+                            e -> assertThat(e.code()).isEqualTo("CMS_FLOOR_CONTENT_INVALID"));
+        }
+    }
 }
