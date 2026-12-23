@@ -624,8 +624,8 @@ class CnSiteIntegrationTest {
                 // 运营主体（C5-2c，cn-#52）：site-init 把迁移预置的美国主体写空
                 .doesNotContain("VoyageSeek");
         // 弃购提醒中国站写关（cn-#65）
-        assertThat(jdbc.sql("SELECT config_value FROM sys_config WHERE config_key ="
-                                + " 'notification.abandoned-cart.enabled'")
+        assertThat(jdbc.sql(
+                                "SELECT config_value FROM sys_config WHERE config_key = 'notification.abandoned-cart.enabled'")
                         .query(String.class)
                         .single())
                 .isEqualTo("false");
@@ -648,11 +648,11 @@ class CnSiteIntegrationTest {
 
         // 中国地址（§5.5）：行政区划数据待种入，这里放夹具行
         jdbc.sql("""
-            INSERT INTO geo_region (code, name, level, parent_code, sort_order, enabled, created_at, updated_at) VALUES
-              ('330000', '浙江省', 1, NULL, 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-              ('330100', '杭州市', 2, '330000', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-              ('330106', '西湖区', 3, '330100', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
-            """).update();
+                        INSERT INTO geo_region (code, name, level, parent_code, sort_order, enabled, created_at, updated_at) VALUES
+                          ('330000', '浙江省', 1, NULL, 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
+                          ('330100', '杭州市', 2, '330000', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
+                          ('330106', '西湖区', 3, '330100', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
+                        """).update();
         // 地址表单三级联动读的公开接口（C4-2a，cn-#43）
         HttpResponse<String> districts = http.send(
                 HttpRequest.newBuilder(
@@ -755,10 +755,9 @@ class CnSiteIntegrationTest {
         assertThat(user.get("register_source")).isEqualTo("SMS");
         // 同意证据：用户协议、隐私政策（中国站版本）与年满十四周岁的确认，带客户端渠道
         assertThat(jdbc.sql("""
-            SELECT r.purpose, r.text_version, r.channel FROM consent_record r
-              JOIN `user` u ON r.subject_type = 'USER' AND r.subject_id = CAST(u.id AS CHAR)
-             WHERE u.phone = '+8613800138001' AND r.status = 'GRANTED' ORDER BY r.purpose\
-            """)
+                                SELECT r.purpose, r.text_version, r.channel FROM consent_record r
+                                  JOIN `user` u ON r.subject_type = 'USER' AND r.subject_id = CAST(u.id AS CHAR)
+                                 WHERE u.phone = '+8613800138001' AND r.status = 'GRANTED' ORDER BY r.purpose""")
                         .query((rs, i) -> rs.getString(1) + "|" + rs.getString(2) + "|" + rs.getString(3))
                         .list())
                 .containsExactly(
@@ -1065,9 +1064,9 @@ class CnSiteIntegrationTest {
                                     .isEqualTo(com.yuanyuan.payment.api.PayOrderStatus.PAID));
             return txn.txnNo();
         };
-        jdbc.sql("INSERT IGNORE INTO user_wechat_openid (id, user_id, app, app_id, openid, created_at,"
-                        + " updated_at) VALUES (990201, 990201, 'miniprogram', 'wxTESTMP', 'oSHIP9',"
-                        + " UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+        jdbc.sql(
+                        "INSERT IGNORE INTO user_wechat_openid (id, user_id, app, app_id, openid, created_at, updated_at)"
+                                + " VALUES (990201, 990201, 'miniprogram', 'wxTESTMP', 'oSHIP9', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
                 .update();
         var sf = List.of(new com.yuanyuan.payment.api.PaymentShippingApi.ShippingPackage(
                 "SF1234567890", "SF", "保温杯*1", "+86-138****1234"));
@@ -1116,8 +1115,8 @@ class CnSiteIntegrationTest {
         shippingUploads.requestShippingUpload(
                 new com.yuanyuan.payment.api.PaymentShippingApi.ShippingUploadRequest("PCNSHIP3", "EXPRESS", sf));
         assertThat(row.apply(txn3)).containsEntry("status", "PENDING").containsEntry("last_code", "-1");
-        jdbc.sql("UPDATE pay_shipping_upload SET next_retry_at = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE"
-                        + " txn_no = :t")
+        jdbc.sql(
+                        "UPDATE pay_shipping_upload SET next_retry_at = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE txn_no = :t")
                 .param("t", txn3)
                 .update();
         shippingJob.uploadDue();
@@ -1240,8 +1239,8 @@ class CnSiteIntegrationTest {
                         .single())
                 .isEqualTo("SUCCEEDED");
         Map<String, Object> pending = jdbc.sql(
-                        "SELECT status, updated_at > UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE AS touched FROM"
-                                + " pay_transaction WHERE txn_no = :t")
+                        "SELECT status, updated_at > UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE AS touched FROM pay_transaction"
+                                + " WHERE txn_no = :t")
                 .param("t", mp.txnNo())
                 .query()
                 .singleRow();
@@ -1290,8 +1289,8 @@ class CnSiteIntegrationTest {
                 .contains(java.net.URLEncoder.encode("/webhooks/payment/alipay/alipay-main", StandardCharsets.UTF_8));
         assertThat(ALIPAY.calls).as("page pay is signed locally").isEmpty();
         // 跳转地址不留密文（不复用）
-        assertThat(jdbc.sql("SELECT front_action_type, client_secret_enc IS NULL FROM pay_transaction WHERE txn_no"
-                                + " = :t")
+        assertThat(jdbc.sql(
+                                "SELECT front_action_type, client_secret_enc IS NULL FROM pay_transaction WHERE txn_no = :t")
                         .param("t", first.txnNo())
                         .query((rs, i) -> rs.getString(1) + ":" + rs.getInt(2))
                         .single())
@@ -1495,27 +1494,26 @@ class CnSiteIntegrationTest {
                         + " VALUES (990301, ?, ?, 'CART', 113.00, 123.00, 'PAID', 'PAYINV1', ?, ?, 'stINV1', ?, ?)")
                 .params(parent, user, paidAt, paidAt, paidAt, paidAt)
                 .update();
-        jdbc.sql("INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id,"
-                        + " biz_code, fulfillment_type, split_key, warehouse_id, delivery_by, status, flow_code,"
-                        + " order_flow_type, flow_version, stage, stage_entered_at, item_amount, freight_amount,"
-                        + " pay_amount, pay_no, paid_at, receiver_snapshot, freight_tax_rate,"
-                        + " included_freight_tax, created_at, updated_at) VALUES (990301, ?, ?, ?, 1, 1,"
-                        + " 'self.vsshop.2c', 'PHYSICAL', 'g', 1, 'PLATFORM', 'SHIPPED', 'BUILTIN_V1',"
-                        + " 'PHYSICAL_PLATFORM', 1, 'SHIPPED', ?, 113.00, 10.00, 123.00, 'PAYINV1', ?, '{}',"
-                        + " 0.0900, 0.83, ?, ?)")
+        jdbc.sql(
+                        "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, biz_code, fulfillment_type,"
+                                + " split_key, warehouse_id, delivery_by, status, flow_code, order_flow_type, flow_version, stage,"
+                                + " stage_entered_at, item_amount, freight_amount, pay_amount, pay_no, paid_at, receiver_snapshot,"
+                                + " freight_tax_rate, included_freight_tax, created_at, updated_at) VALUES (990301, ?, ?, ?, 1, 1,"
+                                + " 'self.vsshop.2c', 'PHYSICAL', 'g', 1, 'PLATFORM', 'SHIPPED', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1,"
+                                + " 'SHIPPED', ?, 113.00, 10.00, 123.00, 'PAYINV1', ?, '{}', 0.0900, 0.83, ?, ?)")
                 .params(order, parent, user, paidAt, paidAt, paidAt, paidAt)
                 .update();
-        jdbc.sql("INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title,"
-                        + " tax_code, product_snapshot, offer_snapshot, unit_price, regular_price, price_source,"
-                        + " price_version, quantity, item_amount, discount_amount, tax_amount,"
-                        + " included_tax_amount, tax_rate, pay_amount, after_sale_policy, created_at, updated_at)"
-                        + " VALUES (990301, ?, 1, 1, 1, 'GOODS', '保温杯', '1090511010000000000', '{}', '{}', 56.50,"
-                        + " 56.50, 'LIST', 1, 2, 113.00, 0.00, 0.00, 13.00, 0.1300, 113.00, '{}', ?, ?)")
+        jdbc.sql(
+                        "INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title, tax_code,"
+                                + " product_snapshot, offer_snapshot, unit_price, regular_price, price_source, price_version, quantity,"
+                                + " item_amount, discount_amount, tax_amount, included_tax_amount, tax_rate, pay_amount, after_sale_policy,"
+                                + " created_at, updated_at) VALUES (990301, ?, 1, 1, 1, 'GOODS', '保温杯', '1090511010000000000', '{}', '{}',"
+                                + " 56.50, 56.50, 'LIST', 1, 2, 113.00, 0.00, 0.00, 13.00, 0.1300, 113.00, '{}', ?, ?)")
                 .params(order, paidAt, paidAt)
                 .update();
-        jdbc.sql("INSERT INTO order_amount_detail (id, parent_order_no, order_no, item_id, type, amount,"
-                        + " bearer, source_id, created_at) VALUES (990301, ?, ?, NULL, 'FREIGHT', 10.00, NULL, '',"
-                        + " UTC_TIMESTAMP(3))")
+        jdbc.sql(
+                        "INSERT INTO order_amount_detail (id, parent_order_no, order_no, item_id, type, amount, bearer, source_id,"
+                                + " created_at) VALUES (990301, ?, ?, NULL, 'FREIGHT', 10.00, NULL, '', UTC_TIMESTAMP(3))")
                 .params(parent, order)
                 .update();
         var personal = new com.yuanyuan.invoice.api.InvoiceTitleInput(
@@ -1663,21 +1661,21 @@ class CnSiteIntegrationTest {
 
         // 结果不明的失败（提交重试用完）：不能换抬头换号重开，后台重试用原请求号重提
         String order2 = "OCNINV2";
-        jdbc.sql("INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id,"
-                        + " biz_code, fulfillment_type, split_key, warehouse_id, delivery_by, status, flow_code,"
-                        + " order_flow_type, flow_version, stage, stage_entered_at, item_amount, freight_amount,"
-                        + " pay_amount, pay_no, paid_at, completed_at, receiver_snapshot, created_at, updated_at)"
-                        + " VALUES (990302, ?, ?, ?, 1, 1, 'self.vsshop.2c', 'PHYSICAL', 'g2', 1, 'PLATFORM',"
-                        + " 'COMPLETED', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1, 'COMPLETED', ?, 20.00, 0.00, 20.00,"
-                        + " 'PAYINV1', ?, ?, '{}', ?, ?)")
+        jdbc.sql(
+                        "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, biz_code, fulfillment_type,"
+                                + " split_key, warehouse_id, delivery_by, status, flow_code, order_flow_type, flow_version, stage,"
+                                + " stage_entered_at, item_amount, freight_amount, pay_amount, pay_no, paid_at, completed_at,"
+                                + " receiver_snapshot, created_at, updated_at) VALUES (990302, ?, ?, ?, 1, 1, 'self.vsshop.2c', 'PHYSICAL',"
+                                + " 'g2', 1, 'PLATFORM', 'COMPLETED', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1, 'COMPLETED', ?, 20.00, 0.00,"
+                                + " 20.00, 'PAYINV1', ?, ?, '{}', ?, ?)")
                 .params(order2, parent, user, paidAt, paidAt, paidAt, paidAt, paidAt)
                 .update();
-        jdbc.sql("INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title,"
-                        + " tax_code, product_snapshot, offer_snapshot, unit_price, regular_price, price_source,"
-                        + " price_version, quantity, item_amount, discount_amount, tax_amount,"
-                        + " included_tax_amount, tax_rate, pay_amount, after_sale_policy, created_at, updated_at)"
-                        + " VALUES (990302, ?, 1, 1, 1, 'GOODS', '杯盖', '1090511010000000000', '{}', '{}', 20.00,"
-                        + " 20.00, 'LIST', 1, 1, 20.00, 0.00, 0.00, 2.30, 0.1300, 20.00, '{}', ?, ?)")
+        jdbc.sql(
+                        "INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title, tax_code,"
+                                + " product_snapshot, offer_snapshot, unit_price, regular_price, price_source, price_version, quantity,"
+                                + " item_amount, discount_amount, tax_amount, included_tax_amount, tax_rate, pay_amount, after_sale_policy,"
+                                + " created_at, updated_at) VALUES (990302, ?, 1, 1, 1, 'GOODS', '杯盖', '1090511010000000000', '{}', '{}',"
+                                + " 20.00, 20.00, 'LIST', 1, 1, 20.00, 0.00, 0.00, 2.30, 0.1300, 20.00, '{}', ?, ?)")
                 .params(order2, paidAt, paidAt)
                 .update();
         var pending2 = invoiceBuyer.apply(user, order2, personal);
@@ -1703,29 +1701,29 @@ class CnSiteIntegrationTest {
 
         // 未完成就关闭（全额退款）：申请记无需开票
         String order3 = "OCNINV3";
-        jdbc.sql("INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id,"
-                        + " biz_code, fulfillment_type, split_key, warehouse_id, delivery_by, status, flow_code,"
-                        + " order_flow_type, flow_version, stage, stage_entered_at, item_amount, freight_amount,"
-                        + " pay_amount, pay_no, paid_at, receiver_snapshot, created_at, updated_at) VALUES"
-                        + " (990303, ?, ?, ?, 1, 1, 'self.vsshop.2c', 'PHYSICAL', 'g3', 1, 'PLATFORM',"
-                        + " 'WAIT_SHIP', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1, 'WAIT_SHIP', ?, 20.00, 0.00, 20.00,"
-                        + " 'PAYINV1', ?, '{}', ?, ?)")
+        jdbc.sql(
+                        "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, biz_code, fulfillment_type,"
+                                + " split_key, warehouse_id, delivery_by, status, flow_code, order_flow_type, flow_version, stage,"
+                                + " stage_entered_at, item_amount, freight_amount, pay_amount, pay_no, paid_at, receiver_snapshot,"
+                                + " created_at, updated_at) VALUES (990303, ?, ?, ?, 1, 1, 'self.vsshop.2c', 'PHYSICAL', 'g3', 1,"
+                                + " 'PLATFORM', 'WAIT_SHIP', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1, 'WAIT_SHIP', ?, 20.00, 0.00, 20.00,"
+                                + " 'PAYINV1', ?, '{}', ?, ?)")
                 .params(order3, parent, user, paidAt, paidAt, paidAt, paidAt)
                 .update();
-        jdbc.sql("INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title,"
-                        + " tax_code, product_snapshot, offer_snapshot, unit_price, regular_price, price_source,"
-                        + " price_version, quantity, item_amount, discount_amount, tax_amount,"
-                        + " included_tax_amount, tax_rate, pay_amount, after_sale_policy, created_at, updated_at)"
-                        + " VALUES (990303, ?, 1, 1, 1, 'GOODS', '杯垫', '1090511010000000000', '{}', '{}', 20.00,"
-                        + " 20.00, 'LIST', 1, 1, 20.00, 0.00, 0.00, 2.30, 0.1300, 20.00, '{}', ?, ?)")
+        jdbc.sql(
+                        "INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title, tax_code,"
+                                + " product_snapshot, offer_snapshot, unit_price, regular_price, price_source, price_version, quantity,"
+                                + " item_amount, discount_amount, tax_amount, included_tax_amount, tax_rate, pay_amount, after_sale_policy,"
+                                + " created_at, updated_at) VALUES (990303, ?, 1, 1, 1, 'GOODS', '杯垫', '1090511010000000000', '{}', '{}',"
+                                + " 20.00, 20.00, 'LIST', 1, 1, 20.00, 0.00, 0.00, 2.30, 0.1300, 20.00, '{}', ?, ?)")
                 .params(order3, paidAt, paidAt)
                 .update();
         assertThat(invoiceBuyer.apply(user, order3, personal).status())
                 .isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.PENDING);
         jdbc.sql("UPDATE order_item SET refunded_amount = 20.00, refunded_quantity = 1 WHERE item_id = 990303")
                 .update();
-        jdbc.sql("UPDATE trade_order SET status = 'CLOSED', stage = 'CLOSED', closed_at = UTC_TIMESTAMP(3)"
-                        + " WHERE order_no = :o")
+        jdbc.sql(
+                        "UPDATE trade_order SET status = 'CLOSED', stage = 'CLOSED', closed_at = UTC_TIMESTAMP(3) WHERE order_no = :o")
                 .param("o", order3)
                 .update();
         tx.executeWithoutResult(s -> publisher.publishEvent(new com.yuanyuan.events.trade.OrderClosed(
@@ -1800,11 +1798,11 @@ class CnSiteIntegrationTest {
 
         HttpClient http = HttpClient.newHttpClient();
         String push = "{\"PushTime\":\"2026-12-03 10:00:00\",\"EBusinessID\":\"1237100\",\"Count\":\"2\",\"Data\":["
-            + "{\"EBusinessID\":\"1237100\",\"OrderCode\":\"DCN20261203001-1\",\"ShipperCode\":\"SF\","
-            + "\"LogisticCode\":\"SF7000000000001\",\"Success\":true,\"State\":\"2\",\"StateEx\":\"202\",\"Traces\":[{\"AcceptTime\":\"2026-12-03"
-            + " 09:30:00\",\"AcceptStation\":\"派送中\",\"Action\":\"202\"}]},"
-            + "{\"EBusinessID\":\"1237100\",\"OrderCode\":\"\",\"ShipperCode\":\"ZTO\",\"LogisticCode\":\"7300000000001\","
-            + "\"Success\":false,\"Reason\":\"暂无轨迹信息\",\"State\":\"0\",\"Traces\":[]}]}";
+                + "{\"EBusinessID\":\"1237100\",\"OrderCode\":\"DCN20261203001-1\",\"ShipperCode\":\"SF\","
+                + "\"LogisticCode\":\"SF7000000000001\",\"Success\":true,\"State\":\"2\",\"StateEx\":\"202\",\"Traces\":["
+                + "{\"AcceptTime\":\"2026-12-03 09:30:00\",\"AcceptStation\":\"派送中\",\"Action\":\"202\"}]},"
+                + "{\"EBusinessID\":\"1237100\",\"OrderCode\":\"\",\"ShipperCode\":\"ZTO\",\"LogisticCode\":\"7300000000001\","
+                + "\"Success\":false,\"Reason\":\"暂无轨迹信息\",\"State\":\"0\",\"Traces\":[]}]}";
         HttpResponse<String> first = kdniaoPost(http, push, KDNIAO_KEY);
         assertThat(first.statusCode()).as(first.body()).isEqualTo(200);
         assertThat(first.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
@@ -1838,22 +1836,23 @@ class CnSiteIntegrationTest {
                 .hasSize(6);
 
         // 第二个仓（成都）与两仓到省份的时效：默认仓到浙江 1 天、到新疆 5 天；成都仓到浙江 3 天、到新疆 2 天
-        jdbc.sql("INSERT INTO warehouse (id, seller_id, code, name, type, operator_type, country, state, city,"
-                        + " postal_code, address_line1, timezone, cutoff_time, handling_days, capabilities,"
-                        + " priority, is_default, status, created_at, updated_at) VALUES (97402, 1, 'CTU1', '成都仓',"
-                        + " 'SELF_OPERATED', 'PLATFORM', 'CN', '四川', '成都市', '610000', '天府大道 1 号', 'Asia/Shanghai',"
-                        + " '23:59:59', 1, '[]', 100, 0, 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+        jdbc.sql(
+                        "INSERT INTO warehouse (id, seller_id, code, name, type, operator_type, country, state, city, postal_code,"
+                                + " address_line1, timezone, cutoff_time, handling_days, capabilities, priority, is_default, status,"
+                                + " created_at, updated_at) VALUES (97402, 1, 'CTU1', '成都仓', 'SELF_OPERATED', 'PLATFORM', 'CN',"
+                                + " '四川', '成都市', '610000', '天府大道 1 号', 'Asia/Shanghai', '23:59:59', 1, '[]', 100, 0,"
+                                + " 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
                 .update();
-        jdbc.sql("INSERT INTO warehouse_province_transit (warehouse_id, province_code, transit_days,"
-                        + " updated_by, updated_at) VALUES (1, '33', 1, 0, UTC_TIMESTAMP(3)), (1, '65', 5, 0,"
-                        + " UTC_TIMESTAMP(3)), (97402, '33', 3, 0, UTC_TIMESTAMP(3)), (97402, '65', 2, 0,"
-                        + " UTC_TIMESTAMP(3))")
+        jdbc.sql(
+                        "INSERT INTO warehouse_province_transit (warehouse_id, province_code, transit_days, updated_by, updated_at)"
+                                + " VALUES (1, '33', 1, 0, UTC_TIMESTAMP(3)), (1, '65', 5, 0, UTC_TIMESTAMP(3)),"
+                                + " (97402, '33', 3, 0, UTC_TIMESTAMP(3)), (97402, '65', 2, 0, UTC_TIMESTAMP(3))")
                 .update();
         for (long wh : new long[] {1L, 97402L}) {
-            jdbc.sql("INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked,"
-                            + " committed, defective, safety_stock, in_stock, version, created_at, updated_at)"
-                            + " VALUES (:id, 1, :o, 87401, :w, 20, 0, 0, 0, 0, 1, 0, UTC_TIMESTAMP(3),"
-                            + " UTC_TIMESTAMP(3))")
+            jdbc.sql(
+                            "INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked, committed,"
+                                    + " defective, safety_stock, in_stock, version, created_at, updated_at) VALUES (:id, 1, :o, 87401,"
+                                    + " :w, 20, 0, 0, 0, 0, 1, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
                     .param("id", 97_400_000L + wh)
                     .param("o", offer)
                     .param("w", wh)
@@ -2246,9 +2245,9 @@ class CnSiteIntegrationTest {
 
         // 揽收后先行退款（cn-#64）：上门取件的退货件首个揽收轨迹（State 1）→ 履约发 ReturnShipmentScanned（带售后单号）→ 售后判定首扫即退
         String pickup = "{\"PushTime\":\"2026-12-05 10:00:00\",\"EBusinessID\":\"1237100\",\"Count\":\"1\",\"Data\":["
-                + "{\"EBusinessID\":\"1237100\",\"ShipperCode\":\"SF\",\"LogisticCode\":\"" + ret.trackingNo()
-                + "\",\"Success\":true,\"State\":\"1\",\"StateEx\":\"1\",\"Traces\":[{\"AcceptTime\":\"2026-12-05"
-                + " 09:40:00\",\"AcceptStation\":\"顺丰速运已收取快件\",\"Action\":\"1\"}]}]}";
+                + "{\"EBusinessID\":\"1237100\",\"ShipperCode\":\"SF\",\"LogisticCode\":\"" + ret.trackingNo() + "\","
+                + "\"Success\":true,\"State\":\"1\",\"StateEx\":\"1\","
+                + "\"Traces\":[{\"AcceptTime\":\"2026-12-05 09:40:00\",\"AcceptStation\":\"顺丰速运已收取快件\",\"Action\":\"1\"}]}]}";
         HttpResponse<String> picked = kdniaoPost(HttpClient.newHttpClient(), pickup, KDNIAO_KEY);
         assertThat(picked.statusCode()).as(picked.body()).isEqualTo(200);
         awaitReturnScanned("ASCN1");
@@ -2296,8 +2295,9 @@ class CnSiteIntegrationTest {
     private void awaitReturnScanned(String aftersaleNo) {
         org.awaitility.Awaitility.await()
                 .atMost(java.time.Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE event_type LIKE"
-                                        + " '%ReturnShipmentScanned%' AND serialized_event LIKE :n")
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT COUNT(*) FROM EVENT_PUBLICATION"
+                                                + " WHERE event_type LIKE '%ReturnShipmentScanned%' AND serialized_event LIKE :n")
                                 .param("n", "%\"" + aftersaleNo + "\"%")
                                 .query(Long.class)
                                 .single())
@@ -2306,8 +2306,9 @@ class CnSiteIntegrationTest {
 
     private List<String> kdniaoInbox() {
         // 只看本测试推送的两张运单（同类其他测试也有快递鸟推送，C3-3b 起）
-        return jdbc.sql("SELECT status FROM logistics_webhook_inbox WHERE provider = 'kdniao' AND (provider_event_id"
-                        + " LIKE 'SF:SF7000000000001:%' OR provider_event_id LIKE 'ZTO:7300000000001:%')")
+        return jdbc.sql(
+                        "SELECT status FROM logistics_webhook_inbox WHERE provider = 'kdniao'"
+                                + " AND (provider_event_id LIKE 'SF:SF7000000000001:%' OR provider_event_id LIKE 'ZTO:7300000000001:%')")
                 .query(String.class)
                 .list();
     }
@@ -2402,8 +2403,8 @@ class CnSiteIntegrationTest {
     void wechatPayCallbacksAreVerifiedDecryptedAndInboxedOnce() throws Exception {
         HttpClient http = HttpClient.newHttpClient();
         String resource = "{\"mchid\":\"1900000001\",\"appid\":\"wxTESTMP\",\"out_trade_no\":\"TXN900000000001\","
-            + "\"transaction_id\":\"4200000099\",\"trade_state\":\"SUCCESS\",\"success_time\":\"2026-12-03T10:00:05+08:00\","
-            + "\"amount\":{\"total\":1,\"payer_total\":1,\"currency\":\"CNY\"}}";
+                + "\"transaction_id\":\"4200000099\",\"trade_state\":\"SUCCESS\",\"success_time\":\"2026-12-03T10:00:05+08:00\","
+                + "\"amount\":{\"total\":1,\"payer_total\":1,\"currency\":\"CNY\"}}";
         String body = wechatPayCallback("EV-CN-1", resource);
 
         HttpResponse<String> first = wechatPayPost(http, body, true);
@@ -2421,8 +2422,9 @@ class CnSiteIntegrationTest {
     }
 
     private int wechatPayInbox(String eventId) {
-        return jdbc.sql("SELECT COUNT(*) FROM payment_webhook_inbox WHERE provider = 'wechatpay' AND channel_event_id"
-                        + " = :e AND standard_type = 'PAYMENT_SUCCEEDED'")
+        return jdbc.sql(
+                        "SELECT COUNT(*) FROM payment_webhook_inbox WHERE provider = 'wechatpay' AND channel_event_id = :e"
+                                + " AND standard_type = 'PAYMENT_SUCCEEDED'")
                 .param("e", eventId)
                 .query(Integer.class)
                 .single();
@@ -2567,14 +2569,13 @@ class CnSiteIntegrationTest {
                         + " VALUES (990401, ?, ?, 'CART', 56.50, 56.50, 'PAID', 'PAYRCV1', ?, ?, 'stRCV1', ?, ?)")
                 .params(parent, user, paidAt, paidAt, paidAt, paidAt)
                 .update();
-        jdbc.sql("INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id,"
-                        + " biz_code, fulfillment_type, split_key, warehouse_id, delivery_by, status, flow_code,"
-                        + " order_flow_type, flow_version, stage, stage_entered_at, item_amount, freight_amount,"
-                        + " pay_amount, pay_no, paid_at, outbound_at, shipped_at, auto_complete_at,"
-                        + " receiver_snapshot, created_at, updated_at) VALUES (990401, ?, ?, ?, 1, 1,"
-                        + " 'self.vsshop.2c', 'PHYSICAL', 'g', 1, 'PLATFORM', 'SHIPPED', 'BUILTIN_V1',"
-                        + " 'PHYSICAL_PLATFORM', 1, 'SHIPPED', ?, 56.50, 0.00, 56.50, 'PAYRCV1', ?, ?, ?,"
-                        + " '2026-12-20 00:00:00.000', ?, ?, ?)")
+        jdbc.sql(
+                        "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, biz_code, fulfillment_type,"
+                                + " split_key, warehouse_id, delivery_by, status, flow_code, order_flow_type, flow_version, stage,"
+                                + " stage_entered_at, item_amount, freight_amount, pay_amount, pay_no, paid_at, outbound_at, shipped_at,"
+                                + " auto_complete_at, receiver_snapshot, created_at, updated_at) VALUES (990401, ?, ?, ?, 1, 1,"
+                                + " 'self.vsshop.2c', 'PHYSICAL', 'g', 1, 'PLATFORM', 'SHIPPED', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1,"
+                                + " 'SHIPPED', ?, 56.50, 0.00, 56.50, 'PAYRCV1', ?, ?, ?, '2026-12-20 00:00:00.000', ?, ?, ?)")
                 .params(
                         order,
                         parent,
@@ -2584,16 +2585,16 @@ class CnSiteIntegrationTest {
                         paidAt,
                         paidAt,
                         "{\"name\":\"张三\",\"phone\":\"13900000000\",\"line1\":\"文三路 90 号\",\"city\":\"杭州市\","
-                            + "\"state\":\"浙江省\",\"zip\":\"310000\",\"country\":\"CN\",\"verified\":true,\"poBox\":false,"
-                            + "\"military\":false,\"district\":\"西湖区\",\"regionCode\":\"330106\"}",
+                                + "\"state\":\"浙江省\",\"zip\":\"310000\",\"country\":\"CN\",\"verified\":true,\"poBox\":false,"
+                                + "\"military\":false,\"district\":\"西湖区\",\"regionCode\":\"330106\"}",
                         paidAt,
                         paidAt)
                 .update();
         jdbc.sql("INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title,"
-            + " product_snapshot, offer_snapshot, unit_price, regular_price, price_source, price_version, quantity,"
-            + " item_amount, discount_amount, tax_amount, pay_amount, after_sale_policy, created_at, updated_at)"
-            + " VALUES (990401, ?, 1, 1, 1, 'GOODS', '保温杯', '{}', '{}', 56.50, 56.50, 'LIST', 1, 1, 56.50, 0.00, 0.00,"
-            + " 56.50, '{}', ?, ?)")
+                        + " product_snapshot, offer_snapshot, unit_price, regular_price, price_source, price_version, quantity,"
+                        + " item_amount, discount_amount, tax_amount, pay_amount, after_sale_policy, created_at, updated_at)"
+                        + " VALUES (990401, ?, 1, 1, 1, 'GOODS', '保温杯', '{}', '{}', 56.50, 56.50, 'LIST', 1, 1, 56.50, 0.00,"
+                        + " 0.00, 56.50, '{}', ?, ?)")
                 .params(order, paidAt, paidAt)
                 .update();
         java.util.function.Supplier<com.yuanyuan.trade.api.ActionView> action =
@@ -2629,8 +2630,8 @@ class CnSiteIntegrationTest {
                 .singleRow();
         assertThat(row).containsEntry("status", "COMPLETED").containsEntry("complete_type", "BUYER_CONFIRMED");
         assertThat(row.get("completed_at")).isNotNull();
-        assertThat(jdbc.sql("SELECT operator_type FROM order_log WHERE order_no = :o AND event ="
-                                + " 'BUYER_CONFIRM_RECEIPT'")
+        assertThat(jdbc.sql(
+                                "SELECT operator_type FROM order_log WHERE order_no = :o AND event = 'BUYER_CONFIRM_RECEIPT'")
                         .param("o", order)
                         .query(String.class)
                         .list())
@@ -2654,13 +2655,13 @@ class CnSiteIntegrationTest {
                 + "\"includeServices\":false,\"subscriptionFirstPeriodOnly\":true}";
         String rules =
                 "{\"tiers\":[{\"threshold\":{\"amount\":300,\"currency\":\"CNY\"},\"discount\":{\"amount\":30,\"currency\":\"CNY\"}},"
-                    + "{\"threshold\":{\"amount\":150,\"currency\":\"CNY\"},\"discount\":{\"amount\":10,\"currency\":\"CNY\"}}]}";
+                        + "{\"threshold\":{\"amount\":150,\"currency\":\"CNY\"},\"discount\":{\"amount\":10,\"currency\":\"CNY\"}}]}";
         for (Object[] row : new Object[][] {{990_501L, "ACTIVE"}, {990_502L, "PAUSED"}}) {
-            jdbc.sql("INSERT INTO promotion (id, seller_id, type, name, scope, rules, include_sale_price,"
-                            + " start_at, end_at, currency, bearer, budget, status, created_by, created_at,"
-                            + " updated_at) VALUES (?, 1, 'ORDER_THRESHOLD', '内部名称', ?, ?, 0, UTC_TIMESTAMP(3) -"
-                            + " INTERVAL 1 DAY, NULL, 'CNY', 'SELLER', NULL, ?, 1, UTC_TIMESTAMP(3),"
-                            + " UTC_TIMESTAMP(3))")
+            jdbc.sql(
+                            "INSERT INTO promotion (id, seller_id, type, name, scope, rules, include_sale_price, start_at, end_at, currency,"
+                                    + " bearer, budget, status, created_by, created_at, updated_at) VALUES (?, 1, 'ORDER_THRESHOLD', '内部名称',"
+                                    + " ?, ?, 0, UTC_TIMESTAMP(3) - INTERVAL 1 DAY, NULL, 'CNY', 'SELLER', NULL, ?, 1, UTC_TIMESTAMP(3),"
+                                    + " UTC_TIMESTAMP(3))")
                     .params(row[0], scope, rules, row[1])
                     .update();
         }
@@ -2710,10 +2711,9 @@ class CnSiteIntegrationTest {
         assertThat(row.get("title")).isEqualTo("退款已发起：¥64.95");
         assertThat((String) row.get("body")).contains("订单 S990777 的退款 ¥64.95 已发起，将原路退回");
         List<String> missing = jdbc.sql(
-                        "SELECT DISTINCT e.template_code FROM notification_template e WHERE e.channel = 'INBOX' AND"
-                                + " e.status = 'ACTIVE' AND e.locale = 'en-US' AND NOT EXISTS (SELECT 1 FROM"
-                                + " notification_template z WHERE z.template_code = e.template_code AND z.channel ="
-                                + " 'INBOX' AND z.locale = 'zh-CN' AND z.status = 'ACTIVE')")
+                        "SELECT DISTINCT e.template_code FROM notification_template e WHERE e.channel = 'INBOX'"
+                                + " AND e.status = 'ACTIVE' AND e.locale = 'en-US' AND NOT EXISTS (SELECT 1 FROM notification_template z"
+                                + " WHERE z.template_code = e.template_code AND z.channel = 'INBOX' AND z.locale = 'zh-CN' AND z.status = 'ACTIVE')")
                 .query(String.class)
                 .list();
         assertThat(missing).as("INBOX 模板缺 zh-CN 版本").isEmpty();
@@ -2723,11 +2723,11 @@ class CnSiteIntegrationTest {
     @Test
     void chinaWarehouseAddressShipFromAndProvinceTransit() {
         jdbc.sql("""
-            INSERT IGNORE INTO geo_region (code, name, level, parent_code, sort_order, enabled, created_at, updated_at) VALUES
-              ('330000', '浙江省', 1, NULL, 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-              ('330100', '杭州市', 2, '330000', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-              ('330106', '西湖区', 3, '330100', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
-            """).update();
+                        INSERT IGNORE INTO geo_region (code, name, level, parent_code, sort_order, enabled, created_at, updated_at) VALUES
+                          ('330000', '浙江省', 1, NULL, 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
+                          ('330100', '杭州市', 2, '330000', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
+                          ('330106', '西湖区', 3, '330100', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
+                        """).update();
         var cn = new com.yuanyuan.inventory.api.WarehouseAdminApi.AddressDto(
                 "文三路 1 号", null, "杭州市", "浙江省", "", "CN", "西湖区", "330106");
         long id = warehouseAdmin.createWarehouse(warehouseCommand("HZ47", cn));
