@@ -299,6 +299,19 @@ describe("交易后台", () => {
     expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/S1/cancel"))!.body).toEqual({ reason: "Buyer called" });
   });
 
+  it("中国站不显示代改地址（表单只支持美国地址，变更 iteration-5 #1048）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["trade:order:operate"], siteCountry: "CN" } },
+      { path: "/api/admin/v1/orders/S1/logs", body: logs },
+      { path: "/api/admin/v1/orders/S1", body: opsDetail([{ code: "CANCEL_BY_OPS", enabled: true }, { code: "MODIFY_ADDRESS", enabled: true }]) },
+      { method: "POST", path: "/api/admin/v1/orders/search", body: page },
+    );
+    renderPage(<OrdersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "S1" }));
+    expect(await screen.findByRole("button", { name: "代取消" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "代改地址" })).toBeNull();
+  });
+
   it("运营操作：延后完成带天数；代为完成失败提示原因；强制关单", async () => {
     serve(
       { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },

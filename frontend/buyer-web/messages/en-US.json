@@ -1676,6 +1676,7 @@
       "viewReceipt": "View receipt",
       "changeAddress": "Change address",
       "didntGetYourPackage": "Didn''t get your package?",
+      "viewReturnStatus": "View return status",
       "returnsRefunds": "Your returns & refunds",
       "completeYourPayment": "Complete your payment",
       "order2": "Order {parent} · <moneyText></moneyText>",

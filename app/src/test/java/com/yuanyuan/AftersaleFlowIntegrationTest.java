@@ -1910,6 +1910,9 @@ class AftersaleFlowIntegrationTest {
                 rid(), user, signed.orderNo(), List.of(item(b, 1)), true, null, List.of()));
         assertThat(review.status()).isEqualTo(AftersaleStatus.WAIT_SELLER_AUDIT);
         assertThat(row(review.aftersaleNo()).get("sub_node")).isEqualTo("INR_REVIEW");
+        assertThat(query.orderEntries(signed.orderNo()))
+                .extracting(com.yuanyuan.trade.api.ActionView::code)
+                .containsExactly("VIEW_RETURN:" + b);
         assertThat(openedCases()).anySatisfy(c -> {
             assertThat(c.sourceType()).isEqualTo("NOT_RECEIVED_REVIEW");
             assertThat(c.aftersaleNo()).isEqualTo(review.aftersaleNo());
@@ -1964,6 +1967,17 @@ class AftersaleFlowIntegrationTest {
         assertThatThrownBy(() -> buyer.reportNotReceived(new AftersaleBuyerApi.ReportNotReceivedCommand(
                         rid(), user, fresh.orderNo(), List.of(item(c, 1)), false, null, List.of())))
                 .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_RECEIVED_TOO_EARLY");
+        // 变更 iteration-5 #1048：不到时间不给“没收到包裹”；已退完的订单没有入口，再提交被拒，不会建 0 元售后单
+        assertThat(query.orderEntries(fresh.orderNo()))
+                .extracting(com.yuanyuan.trade.api.ActionView::code)
+                .containsExactly("APPLY_RETURN:" + c);
+        assertThat(query.orderEntries(unsigned.orderNo())).isEmpty();
+        assertThatThrownBy(() -> buyer.reportNotReceived(new AftersaleBuyerApi.ReportNotReceivedCommand(
+                        rid(), user, unsigned.orderNo(), List.of(), false, null, List.of())))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_ELIGIBLE");
+        assertThatThrownBy(() -> buyer.reportNotReceived(new AftersaleBuyerApi.ReportNotReceivedCommand(
+                        rid(), user, unsigned.orderNo(), List.of(item(a, 1)), true, null, List.of())))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_ELIGIBLE");
         // INR 计入退款风险（90 天 ≥ 2 次即列入名单）
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(

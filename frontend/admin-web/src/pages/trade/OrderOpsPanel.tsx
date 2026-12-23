@@ -40,7 +40,9 @@ export function OrderOpsPanel({ detail }: { detail: OrderDetail }) {
   const perms = new Set(session.data?.permissions ?? []);
   const canOperate = perms.has("*") || perms.has("trade:order:operate");
   const [pending, setPending] = useState<Pending>(null);
-  const actions = (detail.actions ?? []).filter((a) => a.code && OPS_ACTIONS[a.code]);
+  // 代改地址的表单与校验只支持美国地址，中国站提交必失败，先不显示（变更 iteration-5 #1048）
+  const chinaSite = useChinaSite();
+  const actions = (detail.actions ?? []).filter((a) => a.code && OPS_ACTIONS[a.code] && !(chinaSite && a.code === "MODIFY_ADDRESS"));
   if (!canOperate || actions.length === 0) return null;
   const orderNo = detail.orderNo ?? "";
   const done = async (text: string) => {
