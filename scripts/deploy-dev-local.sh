@@ -247,9 +247,12 @@ fi
 echo "==> 重启应用"
 export_gateway_ports
 docker compose "${PROFILES[@]}" up -d --no-build web worker buyer-web admin-web
-# 网关配置是单文件挂载：git 更新文件会换 inode，运行中的容器仍看到旧文件（nginx -s reload 读不到新配置），
-# 内容变化也不会触发 compose 重建，所以每次部署强制重建网关（无状态，秒级）
-docker compose "${PROFILES[@]}" up -d --no-build --force-recreate gateway
+# 网关配置是单文件挂载：git 更新文件会换 inode，运行中的容器仍看到旧文件（nginx -s reload 读不到新配置），内容变化也不会触发
+# compose 重建。所以把挂载文件的内容摘要放进网关的环境变量：配置、上游端口或开关有变化时 compose 自动重建，都没变就不动网关——
+# 重建有几秒到十几秒连不上，公网入口（frp）会露出英文报错页（cn-#100）。上游按容器名动态解析（resolver），应用重启不需要重建网关
+GATEWAY_CONFIG_HASH=$(gateway_config_hash)
+export GATEWAY_CONFIG_HASH
+docker compose "${PROFILES[@]}" up -d --no-build gateway
 # B2B 发信经 xs（b2b-#40 评审 M4）：挂了 Nacos 凭证时核对容器里读得到
 verify_xs_credentials_mount docker compose "${PROFILES[@]}" || exit 1
 

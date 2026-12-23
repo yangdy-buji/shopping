@@ -1939,6 +1939,36 @@ class CnSiteIntegrationTest {
                         .single())
                 .isEqualByComparingTo("1");
 
+        // 预计送达按“仓到省份时效”（cn-#99）：周三 10:00 截单前、备货 1 天 → 周四发；默认仓到浙江 1–2 天，没配时效的广东按缺省 2–5 天
+        java.util.function.Function<String, com.yuanyuan.fulfillment.api.FulfillmentApi.DeliveryEstimate> eta =
+                region -> fulfillment.estimateDelivery(
+                        new com.yuanyuan.fulfillment.api.FulfillmentApi.EstimateDeliveryQuery(
+                                List.of(new com.yuanyuan.fulfillment.api.FulfillmentApi.EstimateWarehouse(
+                                        1L, "310000", "Asia/Shanghai", java.time.LocalTime.of(16, 0), 1)),
+                                null,
+                                "STANDARD",
+                                java.time.Instant.parse("2026-12-23T02:00:00Z"),
+                                region));
+        assertThat(eta.apply("330000").earliest()).isEqualTo(java.time.LocalDate.of(2026, 12, 25));
+        assertThat(eta.apply("330106").latest()).isEqualTo(java.time.LocalDate.of(2026, 12, 26));
+        assertThat(eta.apply("440000").earliest()).isEqualTo(java.time.LocalDate.of(2026, 12, 26));
+        assertThat(eta.apply("440000").latest()).isEqualTo(java.time.LocalDate.of(2026, 12, 29));
+
+        // 试算接口游客可用；商品不存在时给中文原因，参数写错 400；支付方式接口不需要登录
+        HttpClient guest = HttpClient.newHttpClient();
+        HttpResponse<String> unknown =
+                getPath(guest, "/api/buyer/v1/offers/shipping-estimate?regionCode=330000&items=999999999:1");
+        assertThat(unknown.statusCode()).isEqualTo(200);
+        assertThat(unknown.body()).contains("\"deliverable\":false").contains("OFFER_UNAVAILABLE");
+        assertThat(getPath(guest, "/api/buyer/v1/offers/shipping-estimate?regionCode=94105&items=97401:1")
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(getPath(guest, "/api/buyer/v1/offers/shipping-estimate?regionCode=330000&items=97401")
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(getPath(guest, "/api/buyer/v1/site/payment-methods").statusCode())
+                .isEqualTo(200);
+
         // 运费模板按省份：新疆、青海加价，西藏不配送，其余按全国
         var money = (java.util.function.Function<String, com.yuanyuan.common.Money>)
                 v -> com.yuanyuan.common.Money.of(v, cny);

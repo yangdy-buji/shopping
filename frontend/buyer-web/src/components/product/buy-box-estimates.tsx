@@ -4,12 +4,14 @@ import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { money } from "@/lib/product";
-import { tradeApi, type DeliveryEstimate, type PriceEstimate, type PurchaseLimit } from "@/lib/trade";
+import { tradeApi, type DeliveryEstimate, type MoneyData, type PriceEstimate, type PurchaseLimit } from "@/lib/trade";
 import { useLocale, useTranslations } from "next-intl";
-import { DEFAULT_LOCALE } from "@/i18n/config";
 import type { Translator } from "@/i18n/types";
 import { useSiteCountry } from "@/components/site/site-params";
+import { range } from "@/lib/delivery-range";
 import { rememberDeliveryZip, ZIP_KEY } from "@/lib/delivery-zip";
+import { ShippingEstimateBox } from "@/components/trade/shipping-estimate";
+import type { StoreFreeShipping } from "@/lib/site";
 
 /**
  * 详情页预估到手价（价格与金额一致性 §6.2，买家端 #4；iteration-4 #332）：与结算同一计价引擎的 DISPLAY 结果。
@@ -88,9 +90,21 @@ export function limitText(limit: PurchaseLimit | null, t: Translator<"product.bu
  * 按邮编预计送达（买家端 #4，“首次购买”旅程第 2 步；iteration-4 #334）：选仓预演 + 承运商时效，不锁库存；
  * 不可配送时直接给原因。邮编只存在本浏览器（localStorage，失败忽略）。
  */
-/** 中国站不按邮编预估（中国地址无邮编依赖，预计送达在结算页按收货地址算；C5-2b）。 */
-export function DeliveryEstimateBox(props: { offerId: string; quantity?: number }) {
-  return useSiteCountry() === "CN" ? null : <ZipDeliveryEstimate {...props} />;
+/** 中国站不按邮编预估（中国地址无邮编依赖，C5-2b），按收货省份显示一件的运费与预计送达（cn-#99）。 */
+export function DeliveryEstimateBox({
+  offerId,
+  quantity = 1,
+  price,
+  freeShipping,
+}: {
+  offerId: string;
+  quantity?: number;
+  /** 单价与全店包邮门槛：中国站判断这一件是否包邮。 */
+  price?: MoneyData;
+  freeShipping?: StoreFreeShipping | null;
+}) {
+  if (useSiteCountry() !== "CN") return <ZipDeliveryEstimate offerId={offerId} quantity={quantity} />;
+  return <ShippingEstimateBox items={[{ offerId, quantity: String(quantity) }]} subtotal={price} freeShipping={freeShipping} />;
 }
 
 function ZipDeliveryEstimate({ offerId, quantity = 1 }: { offerId: string; quantity?: number }) {
@@ -183,11 +197,4 @@ export function DeliveryLine({ result }: { result: DeliveryEstimate }) {
       {result.beforeCutoff ? tr("ifYouOrderToday") : ""}
     </p>
   );
-}
-
-/** 送达窗口文案：同一天显示一个日期，否则 “Nov 6 – Nov 8”。日期为收货地业务日（yyyy-MM-dd），按 UTC 解析避免时区偏移。 */
-export function range(from: string, to: string, locale: string = DEFAULT_LOCALE): string {
-  const fmt = (d: string) =>
-    new Date(`${d}T00:00:00Z`).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-  return from === to ? fmt(from) : `${fmt(from)} – ${fmt(to)}`;
 }

@@ -174,4 +174,18 @@ class FulfillmentDomainTest {
         assertThat(DeliveryCalendar.isBusinessDay(LocalDate.of(2026, 11, 26), HOLIDAYS))
                 .isFalse();
     }
+
+    /** 中国站（cn-#99）：备货跳过周末，在途按自然日（快递周末照常派送）。 */
+    @Test
+    void calendarTransitCountsWeekendsButHandlingDoesNot() {
+        ZoneId shanghai = ZoneId.of("Asia/Shanghai");
+        // 2026-12-25（周五）截单前，备货 1 天 → 周一发货；在途 2–5 个自然日
+        Instant friday =
+                LocalDate.of(2026, 12, 25).atTime(10, 0).atZone(shanghai).toInstant();
+        var e = DeliveryCalendar.estimateCalendarTransit(friday, shanghai, LocalTime.of(16, 0), 1, 2, 5, Set.of());
+        assertThat(e.beforeCutoff()).isTrue();
+        assertThat(e.shipBy()).isEqualTo(LocalDate.of(2026, 12, 28));
+        assertThat(e.earliest()).isEqualTo(LocalDate.of(2026, 12, 30));
+        assertThat(e.latest()).isEqualTo(LocalDate.of(2027, 1, 2));
+    }
 }

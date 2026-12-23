@@ -125,8 +125,21 @@ public interface FulfillmentApi {
     record EstimateWarehouse(
             long warehouseId, String originZip, String timezone, LocalTime cutoffTime, int handlingDays) {}
 
+    /**
+     * @param shipToRegionCode 中国站收货地址的行政区划代码（至少前两位），按“仓到省份时效”估算（cn-#99）；美国站为空、按邮编分区估算
+     */
     record EstimateDeliveryQuery(
-            List<EstimateWarehouse> warehouses, String shipToZip, String serviceLevel, Instant orderTime) {}
+            List<EstimateWarehouse> warehouses,
+            String shipToZip,
+            String serviceLevel,
+            Instant orderTime,
+            String shipToRegionCode) {
+
+        public EstimateDeliveryQuery(
+                List<EstimateWarehouse> warehouses, String shipToZip, String serviceLevel, Instant orderTime) {
+            this(warehouses, shipToZip, serviceLevel, orderTime, null);
+        }
+    }
 
     /** 日期按收货地业务日；beforeCutoff 表示今天还赶得上截单。 */
     record DeliveryEstimate(LocalDate shipBy, LocalDate earliest, LocalDate latest, boolean beforeCutoff) {}

@@ -37,7 +37,7 @@
       "trustReturnsSub": "定制、服务等商品除外，是否支持 {days} 天无理由以商品页标注为准",
       "trustSecureTitle": "安全结算",
       "trustSecureSub": "付款在微信支付或支付宝内完成，我们不保存你的支付账户信息",
-      "trustHelpTitle": "真人客服，用心帮忙",
+      "trustHelpTitle": "需要帮助？",
       "trustHelpSub": "在帮助中心查找答案或联系我们",
       "shopByCategory": "按分类选购",
       "storyEyebrow": "服饰",
@@ -1092,7 +1092,7 @@
       "subtotal": "小计（{count, plural, other {# 件商品}}）",
       "afterDiscounts": "优惠后 {amount}",
       "subtotalNote": "运费和税费在结算时计算。",
-      "subtotalNoteTaxIncluded": "运费在结算时计算。",
+      "subtotalNoteTaxIncluded": "小计不含运费，最终金额以结算页为准。",
       "servicesNotIncluded": "所选服务会在购物车中添加。"
     },
     "buyBoxEstimates": {
@@ -1176,7 +1176,7 @@
         "CANCER": "加州政府已知该物质会致癌"
       },
       "shippingAndReturns": "配送与退货",
-      "shippingCostAtCheckout": "国内仓发货，运费在付款前的结算页显示。",
+      "shippingCostAtCheckout": "国内仓发货，选择省份后可查看运费和预计送达时间，以结算页为准。",
       "returnsWithin": "签收后 {days} 天内支持无理由退货。",
       "notReturnableNote": "本商品不支持七天无理由退货。",
       "shippingHelp": "配送与退货帮助",
@@ -1496,7 +1496,7 @@
       "estimatedSubtotal": "预估小计",
       "youSave": "已省",
       "shippingAndTaxAreCalculated": "运费和税费在结算时计算。",
-      "shippingIsCalculated": "运费在结算时计算。",
+      "shippingIsCalculated": "小计不含运费，运费和最终金额以结算页为准。",
       "checkOut": "去结算",
       "signInAndCheckOut": "登录后结算",
       "removedLine": "已删除“{title}”",
@@ -1887,6 +1887,20 @@
       "myInvoices": "我的发票",
       "noInvoices": "还没有申请过发票。",
       "order": "订单 {orderNo}"
+    },
+    "shippingEstimate": {
+      "deliverTo": "配送至",
+      "chooseProvince": "选择省份",
+      "chooseToSee": "选择省份后显示运费和预计送达时间。",
+      "checking": "正在查询运费…",
+      "unavailable": "暂时查不到运费，付款前会在结算页显示。",
+      "undeliverable": "该商品无法配送到此地址。",
+      "shipping": "预估运费",
+      "free": "包邮",
+      "arrival": "预计送达",
+      "payWith": "支持的支付方式",
+      "wechatPay": "微信支付",
+      "alipay": "支付宝"
     }
   },
   "ui": {

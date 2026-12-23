@@ -65,6 +65,11 @@ public class WechatPayer {
         return new CheckoutApi.PaymentMethodConfirmation(c.methodType(), null, null, false, openid, client);
     }
 
+    /** 公众号（AppID 与密钥）是否已配置：没配时手机微信内置浏览器付不了微信支付。 */
+    public boolean officialAccountConfigured() {
+        return props.of(ClientHeaders.H5).enabled();
+    }
+
     /** 收银台用：手机微信内置浏览器里微信支付能否直接付、要先授权，还是付不了。 */
     public OfficialAccountPayer officialAccountPayer(long userId, HttpServletRequest http) {
         if (!props.of(ClientHeaders.H5).enabled()) {

@@ -30,11 +30,22 @@ class PriceCalcService implements PriceCalcApi {
     private final PricingService pricing;
     private final DisplayPriceCache cache;
     private final DeliveryPreviewService delivery;
+    private final ShippingPreviewService shipping;
 
-    PriceCalcService(PricingService pricing, DisplayPriceCache cache, DeliveryPreviewService delivery) {
+    PriceCalcService(
+            PricingService pricing,
+            DisplayPriceCache cache,
+            DeliveryPreviewService delivery,
+            ShippingPreviewService shipping) {
         this.pricing = pricing;
         this.cache = cache;
         this.delivery = delivery;
+        this.shipping = shipping;
+    }
+
+    @Override
+    public ShippingPreviewView shippingPreview(List<ShippingPreviewLine> lines, String regionCode) {
+        return shipping.preview(lines, regionCode);
     }
 
     @Override

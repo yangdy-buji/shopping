@@ -3,6 +3,7 @@ package com.yuanyuan.fulfillment.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.site.SiteContext;
@@ -45,6 +46,14 @@ class FulfillmentService implements FulfillmentApi {
     static final int FALLBACK_MIN_DAYS = 5;
 
     static final int FALLBACK_MAX_DAYS = 8;
+    /** 中国站没配“仓到省份时效”的省份用的缺省区间（自然日，cn-#99）。 */
+    static final String CN_MIN_DAYS_CONFIG = "fulfillment.cn-transit.default-min-days";
+
+    static final String CN_MAX_DAYS_CONFIG = "fulfillment.cn-transit.default-max-days";
+    /** 中国站非工作日在 carrier_holiday 里的承运商代码（'*' 是美国节假日，中国站不用）。 */
+    static final String CN_HOLIDAYS = "CN";
+
+    static final String US_HOLIDAYS = "*";
 
     private final FreightTemplates templates;
     private final TransitMapper transit;
@@ -56,6 +65,7 @@ class FulfillmentService implements FulfillmentApi {
     private final ReturnService returns;
     private final LabelService labels;
     private final VirtualRefunds virtual;
+    private final SysConfig config;
 
     FulfillmentService(
             FreightTemplates templates,
@@ -67,7 +77,8 @@ class FulfillmentService implements FulfillmentApi {
             DeliveryQueries queries,
             ReturnService returns,
             LabelService labels,
-            VirtualRefunds virtual) {
+            VirtualRefunds virtual,
+            SysConfig config) {
         this.templates = templates;
         this.transit = transit;
         this.zones = zones;
@@ -78,6 +89,7 @@ class FulfillmentService implements FulfillmentApi {
         this.returns = returns;
         this.labels = labels;
         this.virtual = virtual;
+        this.config = config;
     }
 
     // ---------------- 迭代 3：实物履约（切片 1） ----------------
@@ -273,10 +285,18 @@ class FulfillmentService implements FulfillmentApi {
         String level =
                 query.serviceLevel() == null || query.serviceLevel().isBlank() ? DEFAULT_LEVEL : query.serviceLevel();
         LocalDate base = LocalDate.ofInstant(orderTime, ZoneOffset.UTC);
-        Set<LocalDate> holidays = new HashSet<>(transit.holidays(base.minusDays(2), base.plusDays(90)));
+        boolean china = SiteContext.chinaSite();
+        Set<LocalDate> holidays = new HashSet<>(
+                transit.holidays(china ? CN_HOLIDAYS : US_HOLIDAYS, base.minusDays(2), base.plusDays(90)));
         DeliveryCalendar.Estimate worst = null;
         boolean allBeforeCutoff = true;
         for (EstimateWarehouse w : query.warehouses()) {
+            if (china) {
+                DeliveryCalendar.Estimate e = chinaEstimate(w, query.shipToRegionCode(), orderTime, holidays);
+                allBeforeCutoff &= e.beforeCutoff();
+                worst = worst == null ? e : later(worst, e);
+                continue;
+            }
             int zone = zones.zone(w.originZip(), query.shipToZip());
             TransitMapper.TransitRow t = transit.transit(level, zone);
             if (t == null) {
@@ -290,6 +310,16 @@ class FulfillmentService implements FulfillmentApi {
             worst = worst == null ? e : later(worst, e);
         }
         return new DeliveryEstimate(worst.shipBy(), worst.earliest(), worst.latest(), allBeforeCutoff);
+    }
+
+    /** 中国站（cn-#99）：仓到省份的时效天数为最快，再放宽一天为最慢；该省没配时用缺省区间。快递周末照常派送，在途按自然日算。 */
+    private DeliveryCalendar.Estimate chinaEstimate(
+            EstimateWarehouse w, String regionCode, Instant orderTime, Set<LocalDate> holidays) {
+        Integer days = zones.provinceTransitDays(w.warehouseId(), regionCode);
+        int min = days != null ? days : config.getInt(CN_MIN_DAYS_CONFIG, 2);
+        int max = days != null ? days + 1 : config.getInt(CN_MAX_DAYS_CONFIG, 5);
+        return DeliveryCalendar.estimateCalendarTransit(
+                orderTime, zoneOf(w.timezone()), w.cutoffTime(), w.handlingDays(), min, max, holidays);
     }
 
     private static DeliveryCalendar.Estimate later(DeliveryCalendar.Estimate a, DeliveryCalendar.Estimate b) {

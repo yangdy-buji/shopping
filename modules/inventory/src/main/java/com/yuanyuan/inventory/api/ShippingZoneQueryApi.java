@@ -15,4 +15,12 @@ public interface ShippingZoneQueryApi {
 
     /** 邮编所属州（zip3_region）；未知返回 null。 */
     String stateOfZip(String zip);
+
+    /**
+     * 中国站：仓发到收货省份的常规时效（自然日，后台“仓到省份时效”表，与选仓规则 NEAREST_PROVINCE 同一份数据，cn-#99）。
+     *
+     * @param regionCode 收货地行政区划代码，按前两位匹配省份
+     * @return 没有配置或区划代码不合法时为 null，调用方用缺省区间
+     */
+    Integer provinceTransitDays(long warehouseId, String regionCode);
 }

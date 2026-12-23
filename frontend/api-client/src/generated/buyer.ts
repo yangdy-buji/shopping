@@ -2021,6 +2021,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/offers/shipping-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 中国站按收货省份试算运费与预计送达（items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准） */
+        get: operations["offerShippingEstimate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/offers/{offerId}/delivery-estimate": {
         parameters: {
             query?: never;
@@ -2933,6 +2950,23 @@ export interface paths {
         };
         /** 全店满额包邮门槛（公开，CDN 60 秒；没有生效活动时 active = false） */
         get: operations["freeShipping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/site/payment-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 本发起端可用的支付方式（公开；CARD / PAYPAL / WECHAT_PAY / ALIPAY 等） */
+        get: operations["sitePaymentMethods"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5076,6 +5110,20 @@ export interface components {
             deviceLabel?: string;
             ipRegion?: string;
             sessionId?: string;
+        };
+        ShippingEstimateResponse: {
+            beforeCutoff?: boolean;
+            deliverable?: boolean;
+            /** Format: date */
+            earliest?: string;
+            freight?: {
+                [key: string]: unknown;
+            };
+            /** Format: date */
+            latest?: string;
+            reason?: string;
+            reasonCode?: string;
+            shippable?: boolean;
         };
         Sibling: {
             onSale?: boolean;
@@ -8441,6 +8489,29 @@ export interface operations {
             };
         };
     };
+    offerShippingEstimate: {
+        parameters: {
+            query: {
+                regionCode: string;
+                items: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShippingEstimateResponse"];
+                };
+            };
+        };
+    };
     delivery: {
         parameters: {
             query: {
@@ -9728,6 +9799,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["FreeShippingResponse"];
+                };
+            };
+        };
+    };
+    sitePaymentMethods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string[];
                 };
             };
         };

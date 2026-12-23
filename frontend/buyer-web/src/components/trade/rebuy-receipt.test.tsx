@@ -7,8 +7,8 @@ import {
   EstimatedPrice,
   limitText,
   maxQuantity,
-  range,
 } from "@/components/product/buy-box-estimates";
+import { range } from "@/lib/delivery-range";
 import { orderDetail } from "@/lib/trade.fixture";
 import { OrderDetailView } from "./orders-view";
 import { ReceiptView, sum } from "./receipt-view";
