@@ -614,6 +614,8 @@ services:
       args:
         # Maven 中央仓库镜像（中国站 staging 的 env 文件设阿里云源，cn-#50）；缺省为空、直连中央仓库
         MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
+        # Ubuntu 软件源镜像（只写协议与主机；中国站 staging 设阿里云源，iteration-5 #1046）；缺省为空、用官方源
+        UBUNTU_MIRROR: ${UBUNTU_MIRROR:-}
     environment:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: migrate

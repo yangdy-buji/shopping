@@ -19,6 +19,14 @@ afterEach(cleanup);
 type Tree = { [k: string]: string | Tree };
 
 /** 组件测试的取文案函数统一用 en-US（src/test/i18n-setup.ts）；中文文案另用 createTranslator 校验。 */
+it("页脚版权行：传了运营主体写主体名，没传写字标（cn-#85）", () => {
+  render(<SiteFooter legalPages={false} entityName="杭州共帆科技有限公司" />);
+  expect(screen.getByTestId("footer-copyright").textContent).toContain("杭州共帆科技有限公司");
+  cleanup();
+  render(<SiteFooter legalPages={false} />);
+  expect(screen.getByTestId("footer-copyright").textContent).not.toContain("杭州共帆科技有限公司");
+});
+
 function renderFooter(info: Parameters<typeof SiteFooter>[0]["info"]) {
   render(<SiteFooter legalPages={false} info={info} />);
 }

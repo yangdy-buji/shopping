@@ -28,7 +28,18 @@ const LINK = "text-on-brand-muted underline-offset-2 hover:text-white hover:unde
  * 中国站（cn-#26）：配置了 ICP 备案号时链接到工信部备案系统，公安备案号、客服电话与服务时间配置了才显示。
  * 营业执照公示（《电子商务法》第 15 条，cn-#62）：配置了统一社会信用代码或执照公示链接才显示；有链接时“营业执照”链接到它。
  */
-export function SiteFooter({ legalPages, info = {}, site = DEFAULT_SITE_PARAMS }: { legalPages: boolean; info?: SiteFooterInfo; site?: SiteParams }) {
+export function SiteFooter({
+  legalPages,
+  info = {},
+  site = DEFAULT_SITE_PARAMS,
+  entityName,
+}: {
+  legalPages: boolean;
+  info?: SiteFooterInfo;
+  site?: SiteParams;
+  /** 运营主体全称（中国站已配置时传入）：版权行写主体名，买家在页脚就能看到是谁在经营（cn-#85）；不传写字标。 */
+  entityName?: string;
+}) {
   const tl = useTranslations("lib.legal");
   const t = useTranslations("site.siteFooter");
   // 中国站不链接美国专有页（CCPA 收集说明、无障碍声明）与加州“隐私选择”（C5-2b，§5.13）
@@ -95,7 +106,7 @@ export function SiteFooter({ legalPages, info = {}, site = DEFAULT_SITE_PARAMS }
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 pt-5 text-[13px]">
-          <p>{t("copyright", { year: String(new Date().getUTCFullYear()), wordmark })}</p>
+          <p data-testid="footer-copyright">{t("copyright", { year: String(new Date().getUTCFullYear()), wordmark: entityName || wordmark })}</p>
           <ul className="flex flex-wrap items-center gap-x-[18px] gap-y-2">
             {legal.map((l) => (
               <li key={l.href}>
