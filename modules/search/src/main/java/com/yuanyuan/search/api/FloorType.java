@@ -8,5 +8,10 @@ public enum FloorType {
     RECENTLY_VIEWED,
     COUPON_ENTRY,
     /** 全站顶部公告（只用于页面 SITE，不是首页楼层；变更 iteration-5 #1044）：content 为 {text, link?}。 */
-    ANNOUNCEMENT
+    ANNOUNCEMENT,
+    /**
+     * 首页首屏文案（只用于页面 SITE，不是首页楼层；变更 iteration-5 #1045）：content 为
+     * {eyebrow?, titleLine1, titleLine2?, body?, ctaLabel?, ctaLink?}。没有生效的配置时买家端用内置文案。
+     */
+    HERO
 }
