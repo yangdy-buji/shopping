@@ -22,6 +22,46 @@ class SiteHostFilterTest {
         assertThat(new SiteHostFilter(List.of(" ", ""), null, null).enabled()).isFalse();
     }
 
+    /** 运行参数 site.extra-hosts 的额外主机名（cn-#83）：每次请求读取，改了即时生效；格式与基础名单相同。 */
+    @Test
+    void extraHostsFromRuntimeParameterAreAcceptedAndFollowChanges() {
+        java.util.concurrent.atomic.AtomicReference<String> extra =
+                new java.util.concurrent.atomic.AtomicReference<>("");
+        SiteHostFilter filter = new SiteHostFilter(List.of("www.vsshop.cn"), extra::get, null, null);
+        assertThat(filter.allowed("uxapp.yangdy.com", 443)).isFalse();
+
+        extra.set(" UXAPP.yangdy.com , m6.example:9010,, ");
+        assertThat(filter.allowed("uxapp.yangdy.com", 443)).isTrue();
+        assertThat(filter.allowed("m6.example", 9010)).isTrue();
+        assertThat(filter.allowed("m6.example", 443)).isFalse();
+        assertThat(filter.allowed("www.vsshop.cn", 443)).isTrue();
+
+        extra.set(null);
+        assertThat(filter.allowed("uxapp.yangdy.com", 443)).isFalse();
+    }
+
+    /** 基础名单为空（美国站）时不校验，额外主机名不会把校验打开。 */
+    @Test
+    void extraHostsDoNotTurnTheCheckOnWhenTheBaseListIsEmpty() {
+        SiteHostFilter us = new SiteHostFilter(List.of(), () -> "only.example", null, null);
+        assertThat(us.enabled()).isFalse();
+        assertThat(us.allowed("anything.example", 443)).isTrue();
+    }
+
+    /** 读运行参数出错（如数据库不可用）时只按基础名单判断，不放行也不报错。 */
+    @Test
+    void failingRuntimeParameterFallsBackToTheBaseList() {
+        SiteHostFilter filter = new SiteHostFilter(
+                List.of("www.vsshop.cn"),
+                () -> {
+                    throw new IllegalStateException("db down");
+                },
+                null,
+                null);
+        assertThat(filter.allowed("www.vsshop.cn", 443)).isTrue();
+        assertThat(filter.allowed("uxapp.yangdy.com", 443)).isFalse();
+    }
+
     @Test
     void hostWithoutPortMatchesAnyPortAndHostWithPortMatchesOnlyThatPort() {
         assertThat(cn.allowed("www.vsshop.cn", 443)).isTrue();
