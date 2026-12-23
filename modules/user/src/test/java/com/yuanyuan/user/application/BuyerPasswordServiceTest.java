@@ -3,6 +3,7 @@ package com.yuanyuan.user.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -104,12 +105,12 @@ class BuyerPasswordServiceTest {
 
     @Test
     void registrationSendsACodeOnlyToUnregisteredPhones() {
-        when(otp.sendSms(PHONE, "REGISTER", "1.1.1.1", "dev", 0, null)).thenReturn(11L);
+        when(otp.sendSms(PHONE, "REGISTER", "1.1.1.1", "dev", 0, null, false)).thenReturn(11L);
         assertThat(svc.sendRegisterOtp(send()).challengeId()).isEqualTo(11L);
 
         when(accounts.findByPhone(PHONE)).thenReturn(user(7));
         assertRejected(UserError.AUTH_PHONE_REGISTERED, () -> svc.sendRegisterOtp(send()));
-        verify(otp).sendSms(any(), any(), any(), any(), anyLong(), any());
+        verify(otp).sendSms(any(), any(), any(), any(), anyLong(), any(), anyBoolean());
     }
 
     @Test
@@ -165,6 +166,27 @@ class BuyerPasswordServiceTest {
     }
 
     @Test
+    void afterFiveFailuresEachAttemptNeedsAHumanCheckThatDoesNotCountAsAnAttempt() {
+        String key = "auth:pwd:fail:" + OtpService.phoneHash(PHONE);
+        when(limiter.redis().opsForValue().get(key)).thenReturn("4");
+        assertRejected(UserError.AUTH_PHONE_LOGIN_FAILED, () -> svc.login(login()));
+        verify(risk, never()).requireHuman(any(), any());
+
+        when(limiter.redis().opsForValue().get(key)).thenReturn("5");
+        when(risk.requireHuman(null, "1.1.1.1")).thenThrow(new BizException(UserError.RISK_CHALLENGE_REQUIRED));
+        assertRejected(UserError.RISK_CHALLENGE_REQUIRED, () -> svc.login(login()));
+        verify(limiter).withinLimit(eq(key), eq(10), any());
+    }
+
+    @Test
+    void theHumanCheckComesBeforeTellingWhetherThePhoneIsRegistered() {
+        when(risk.requireHuman(null, "1.1.1.1")).thenThrow(new BizException(UserError.RISK_CHALLENGE_REQUIRED));
+        assertRejected(UserError.RISK_CHALLENGE_REQUIRED, () -> svc.sendRegisterOtp(send()));
+        assertRejected(UserError.RISK_CHALLENGE_REQUIRED, () -> svc.sendResetOtp(send()));
+        verifyNoInteractions(accounts, otp);
+    }
+
+    @Test
     void tooManyFailuresLockThePasswordWithoutComparing() {
         when(limiter.withinLimit(startsWith("auth:pwd:fail:"), eq(10), any())).thenReturn(false);
         assertRejected(UserError.AUTH_PASSWORD_LOCKED, () -> svc.login(login()));
@@ -192,7 +214,8 @@ class BuyerPasswordServiceTest {
         verifyNoInteractions(otp);
 
         when(accounts.findByPhone(PHONE)).thenReturn(user(7));
-        when(otp.sendSms(PHONE, "RESET_PASSWORD", "1.1.1.1", "dev", 7, null)).thenReturn(12L);
+        when(otp.sendSms(PHONE, "RESET_PASSWORD", "1.1.1.1", "dev", 7, null, false))
+                .thenReturn(12L);
         assertThat(svc.sendResetOtp(send()).challengeId()).isEqualTo(12L);
     }
 
@@ -278,7 +301,7 @@ class BuyerPasswordServiceTest {
         assertRejected(UserError.AUTH_PHONE_NOT_REGISTERED, () -> auth.verifyPhoneOtp(register(true)));
         verifyNoInteractions(otp);
 
-        when(otp.sendSms(PHONE, "LOGIN", "1.1.1.1", "dev", 0, null)).thenReturn(13L);
+        when(otp.sendSms(PHONE, "LOGIN", "1.1.1.1", "dev", 0, null, false)).thenReturn(13L);
         assertThat(auth.sendPhoneOtp(new AuthApi.SendPhoneOtpCommand(PHONE, "1.1.1.1", "dev", null, true))
                         .challengeId())
                 .isEqualTo(13L);

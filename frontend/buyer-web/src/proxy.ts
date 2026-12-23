@@ -39,6 +39,31 @@ export function cspImgSources(raw: string | undefined = process.env.CSP_IMG_SRC)
 export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
 /**
+ * 人机验证的来源：缺省 Turnstile；中国站运行时环境变量 CHALLENGE_PROVIDER=aliyun 时改放行阿里云验证码（cn-#98）——脚本与图片在
+ * alicdn.com，验证请求在 *.captcha-open.aliyuncs.com，设备信息采集在 *.saf.aliyuncs.com 与 cloudauth-device.cn-shanghai.aliyuncs.com。
+ */
+export function challengeCspSources(provider: string | undefined = process.env.CHALLENGE_PROVIDER): {
+  script: string;
+  frame: string;
+  connect: string[];
+  img: string[];
+} {
+  if (provider !== "aliyun") return { script: TURNSTILE_ORIGIN, frame: TURNSTILE_ORIGIN, connect: [], img: [] };
+  const cdn = "https://*.alicdn.com";
+  return {
+    script: cdn,
+    frame: cdn,
+    connect: [
+      cdn,
+      "https://*.captcha-open.aliyuncs.com",
+      "https://*.saf.aliyuncs.com",
+      "https://cloudauth-device.cn-shanghai.aliyuncs.com",
+    ],
+    img: [cdn, "https://*.captcha-open.aliyuncs.com"],
+  };
+}
+
+/**
  * PayPal JS SDK 的来源（迭代 5 切片 5E，收银页脚本清单的第三方来源之一）：运行时环境变量 PAYPAL_ENVIRONMENT。
  * live：www.paypal.com（脚本、按钮 iframe、接口）与 www.paypalobjects.com（图标）；sandbox 另加 www.sandbox.paypal.com（沙箱批准窗口）；
  * mock 或未设置（dev / staging 对接 paypal-mock）：不加载 SDK，模拟批准页在弹窗中打开，不需要任何来源。
@@ -68,6 +93,7 @@ export function buildPaymentCsp(
   imgSources: string[] = cspImgSources(),
   paypal: { frame: string[]; img: string[] } = paypalCspSources(),
   providers: string[] = paymentProviders(),
+  challenge = challengeCspSources(),
 ): string {
   const pp = paypal.frame.length ? ` ${paypal.frame.join(" ")}` : "";
   const stripe = providers.includes("stripe");
@@ -75,11 +101,11 @@ export function buildPaymentCsp(
   const stripeFrame = stripe ? "https://js.stripe.com https://hooks.stripe.com " : "";
   return [
     "default-src 'self'",
-    // challenges.cloudflare.com：人机验证（Turnstile），只在后端要求挑战时才加载（设计变更 iteration-4 #302，收银页脚本清单）
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${stripeScript} ${TURNSTILE_ORIGIN}${pp}`,
-    `frame-src ${stripeFrame}${TURNSTILE_ORIGIN}${pp}`,
-    `connect-src 'self'${stripe ? " https://api.stripe.com" : ""}${pp}`,
-    ["img-src 'self' data:", ...(stripe ? ["https://*.stripe.com"] : []), ...paypal.img, ...imgSources].join(" "),
+    // 人机验证（Turnstile 或阿里云验证码），只在后端要求挑战时才加载（设计变更 iteration-4 #302，收银页脚本清单）
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${stripeScript} ${challenge.script}${pp}`,
+    `frame-src ${stripeFrame}${challenge.frame}${pp}`,
+    `connect-src 'self'${stripe ? " https://api.stripe.com" : ""}${pp}${challenge.connect.map((o) => ` ${o}`).join("")}`,
+    ["img-src 'self' data:", ...(stripe ? ["https://*.stripe.com"] : []), ...paypal.img, ...challenge.img, ...imgSources].join(" "),
     "style-src 'self' 'unsafe-inline'",
     "frame-ancestors 'none'",
     "base-uri 'self'",

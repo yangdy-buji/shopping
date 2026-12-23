@@ -757,6 +757,15 @@ shop:
       verify-url: ${TURNSTILE_VERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
       connect-timeout: PT2S
       read-timeout: PT3S
+    aliyun-captcha:
+      # 人机验证 阿里云验证码 2.0（中国站，cn-#98）：默认关闭；身份标与场景 ID 是公开值，AccessKey 只来自环境变量 / 凭据管家。
+      # 开启后中国站发短信前必须先过验证，密码连错 5 次后也要过；步骤见 docs/runbook/cn-aliyun-captcha.md
+      enabled: ${ALIYUN_CAPTCHA_ENABLED:false}
+      prefix: ${ALIYUN_CAPTCHA_PREFIX:}
+      scene-id: ${ALIYUN_CAPTCHA_SCENE_ID:}
+      access-key-id: ${ALIYUN_CAPTCHA_ACCESS_KEY_ID:}
+      access-key-secret: ${ALIYUN_CAPTCHA_ACCESS_KEY_SECRET:}
+      endpoint: ${ALIYUN_CAPTCHA_ENDPOINT:https://captcha.cn-shanghai.aliyuncs.com}
     site-deploy:
       # B2B 站点重新构建（Cloudflare Pages deploy hook，channel-open SiteDeployApi；b2b-#6）：地址等同密钥，只来自环境变量，为空即不可用
       hooks:

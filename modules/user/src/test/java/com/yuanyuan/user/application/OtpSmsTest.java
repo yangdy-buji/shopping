@@ -83,7 +83,8 @@ class OtpSmsTest {
         assertThat(cmd.getValue().variables()).containsKey("code");
 
         ArgumentCaptor<RiskApi.RiskAssessRequest> req = ArgumentCaptor.forClass(RiskApi.RiskAssessRequest.class);
-        verify(risk).require(req.capture(), org.mockito.ArgumentMatchers.isNull());
+        verify(risk)
+                .require(req.capture(), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.eq(false));
         assertThat(req.getValue().email()).isNull();
         assertThat(req.getValue().attributes()).containsEntry("phoneHash", OtpService.phoneHash(PHONE));
         assertThat(req.getValue().attributes().values()).doesNotContain(PHONE);

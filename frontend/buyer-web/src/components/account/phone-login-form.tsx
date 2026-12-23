@@ -55,7 +55,7 @@ export function PhoneLoginForm({ sms, wechat }: { sms: boolean; wechat: boolean 
   const signInWithPassword = (e: FormEvent) => {
     e.preventDefault();
     return auth.run(async () => {
-      await accountApi.passwordLogin(phone.trim(), password);
+      await accountApi.passwordLogin(phone.trim(), password, challenge.token);
       setSubmitted(true);
       auth.signedIn();
       leave();
@@ -65,7 +65,7 @@ export function PhoneLoginForm({ sms, wechat }: { sms: boolean; wechat: boolean 
   const sendCode = () =>
     auth.run(async () => {
       const r = await accountApi.sendPhoneOtp(phone.trim(), challenge.token);
-      challenge.reset();
+      challenge.clear();
       setChallengeId(r.challengeId);
       setCode("");
       auth.setCooldown(r.cooldownSeconds ?? 60);
@@ -86,6 +86,7 @@ export function PhoneLoginForm({ sms, wechat }: { sms: boolean; wechat: boolean 
 
   const switchMode = (to: "password" | "sms") => {
     auth.clearError();
+    challenge.clear();
     setChallengeId(undefined);
     setCode("");
     setMode(to);
@@ -118,7 +119,8 @@ export function PhoneLoginForm({ sms, wechat }: { sms: boolean; wechat: boolean 
         <form onSubmit={signInWithPassword} className="space-y-4" noValidate>
           <TextField label={t("phone")} type="tel" inputMode="tel" autoComplete="username" required value={phone} onChange={(e) => setPhone(e.target.value)} />
           <PasswordField label={t("password")} autoComplete="current-password" value={password} onChange={setPassword} />
-          <Button type="submit" loading={busy} className="w-full" disabled={!phone.trim() || !password}>{t("signIn")}</Button>
+          {challenge.widget}
+          <Button type="submit" loading={busy} className="w-full" disabled={!phone.trim() || !password || auth.challengePending}>{t("signIn")}</Button>
         </form>
       ) : (
         <form onSubmit={signInWithCode} className="space-y-4" noValidate>

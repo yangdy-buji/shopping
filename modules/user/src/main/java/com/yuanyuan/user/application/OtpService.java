@@ -64,12 +64,24 @@ class OtpService {
 
     /** @param challengeToken 风控 CHALLENGE 时的人机验证令牌（变更 iteration-4 #300） */
     long send(String email, String purpose, String ip, String deviceId, long recipientId, String challengeToken) {
-        return send(Target.email(email), purpose, ip, deviceId, recipientId, challengeToken);
+        return send(Target.email(email), purpose, ip, deviceId, recipientId, challengeToken, false);
     }
 
     /** 短信验证码（cn-#27）；phone 为已规范化的 E.164。 */
     long sendSms(String phone, String purpose, String ip, String deviceId, long recipientId, String challengeToken) {
-        return send(Target.sms(phone), purpose, ip, deviceId, recipientId, challengeToken);
+        return sendSms(phone, purpose, ip, deviceId, recipientId, challengeToken, false);
+    }
+
+    /** @param humanVerified 本次请求已通过人机验证（{@link RiskGate#requireHuman}，cn-#98） */
+    long sendSms(
+            String phone,
+            String purpose,
+            String ip,
+            String deviceId,
+            long recipientId,
+            String challengeToken,
+            boolean humanVerified) {
+        return send(Target.sms(phone), purpose, ip, deviceId, recipientId, challengeToken, humanVerified);
     }
 
     /** 手机号目标哈希：与邮箱哈希分开命名空间（同一字符串不会撞到邮箱挑战与冷却）。 */
@@ -98,7 +110,14 @@ class OtpService {
         }
     }
 
-    private long send(Target to, String purpose, String ip, String deviceId, long recipientId, String challengeToken) {
+    private long send(
+            Target to,
+            String purpose,
+            String ip,
+            String deviceId,
+            long recipientId,
+            String challengeToken,
+            boolean humanVerified) {
         String target = to.hash();
         // 迭代 2：IP / 设备 / 邮箱频率与黑名单经风控判定（SEND_OTP），替代迭代 1 的 IP 限流（默认阈值相同）；
         // 短信不传邮箱，按手机号哈希计游客维度（RiskService.velocityHash，cn-#27）
@@ -116,7 +135,8 @@ class OtpService {
                         deviceId,
                         null,
                         attrs),
-                challengeToken);
+                challengeToken,
+                humanVerified);
         if (!limiter.tryAcquireCooldown("otp:cd:" + target, COOLDOWN)) {
             throw new BizException(
                     UserError.AUTH_OTP_COOLDOWN,

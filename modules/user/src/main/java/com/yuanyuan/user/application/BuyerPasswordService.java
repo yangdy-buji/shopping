@@ -33,6 +33,9 @@ class BuyerPasswordService implements BuyerPasswordApi {
 
     static final Duration WINDOW = Duration.ofMinutes(15);
     static final int MAX_FAILURES_PER_ACCOUNT = 10;
+    /** 同一手机号窗口内错满这么多次后，每次再试都要先过人机验证（站点启用时，cn-#98）。 */
+    static final int CHALLENGE_AFTER_FAILURES = 5;
+
     static final int MAX_FAILURES_PER_IP = 50;
     private static final String BUYER = "BUYER";
 
@@ -73,10 +76,12 @@ class BuyerPasswordService implements BuyerPasswordApi {
     public AuthApi.SendOtpResult sendRegisterOtp(AuthApi.SendPhoneOtpCommand cmd) {
         loginMethods.require(LoginMethods.PASSWORD);
         String phone = AuthService.requirePhone(cmd.phone());
+        // 先过人机验证再查手机号是否注册：防刷短信，也防批量试探号码（cn-#98）
+        boolean human = risk.requireHuman(cmd.challengeToken(), cmd.ip());
         if (accounts.findByPhone(phone) != null) {
             throw new BizException(UserError.AUTH_PHONE_REGISTERED);
         }
-        return sent(otp.sendSms(phone, PURPOSE_REGISTER, cmd.ip(), cmd.deviceId(), 0, cmd.challengeToken()));
+        return sent(otp.sendSms(phone, PURPOSE_REGISTER, cmd.ip(), cmd.deviceId(), 0, cmd.challengeToken(), human));
     }
 
     @Override
@@ -122,6 +127,10 @@ class BuyerPasswordService implements BuyerPasswordApi {
         String phone = AuthService.requirePhone(cmd.phone());
         // 先占用一次尝试再比对（并发请求不能绕过上限），成功后清零；按手机号哈希计，与是否注册无关
         String accountKey = "auth:pwd:fail:" + OtpService.phoneHash(phone);
+        if (failures(accountKey) >= CHALLENGE_AFTER_FAILURES) {
+            // 没过人机验证的不占尝试次数
+            risk.requireHuman(cmd.challengeToken(), cmd.ip());
+        }
         if (!limiter.withinLimit(accountKey, MAX_FAILURES_PER_ACCOUNT, WINDOW)) {
             throw new BizException(UserError.AUTH_PASSWORD_LOCKED);
         }
@@ -153,9 +162,10 @@ class BuyerPasswordService implements BuyerPasswordApi {
     public AuthApi.SendOtpResult sendResetOtp(AuthApi.SendPhoneOtpCommand cmd) {
         loginMethods.require(LoginMethods.PASSWORD);
         String phone = AuthService.requirePhone(cmd.phone());
+        boolean human = risk.requireHuman(cmd.challengeToken(), cmd.ip());
         UserRow u = requireRegistered(phone);
         accounts.ensureCanLogin(u);
-        return sent(otp.sendSms(phone, PURPOSE_RESET, cmd.ip(), cmd.deviceId(), u.id, cmd.challengeToken()));
+        return sent(otp.sendSms(phone, PURPOSE_RESET, cmd.ip(), cmd.deviceId(), u.id, cmd.challengeToken(), human));
     }
 
     @Override

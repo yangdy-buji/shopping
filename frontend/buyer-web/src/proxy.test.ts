@@ -1,7 +1,7 @@
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetCategoryCache } from "./lib/category-route";
-import { buildPaymentCsp, cspImgSources, paymentProviders, proxy } from "./proxy";
+import { buildPaymentCsp, challengeCspSources, cspImgSources, paymentProviders, proxy } from "./proxy";
 
 function run(path: string) {
   return proxy(new NextRequest(new URL(path, "https://shop.example.com"))) as NextResponse;
@@ -192,6 +192,9 @@ describe("支付提供方决定 CSP 的 Stripe 来源（中国站 cn-#29）", ()
     expect(buildPaymentCsp("n", [])).toContain("img-src 'self' data: https://*.stripe.com;");
   });
   it("中国站不放行 Stripe", () => {
+    const aliyun = buildPaymentCsp("n", [], { frame: [], img: [] }, paymentProviders("wechatpay, alipay"), challengeCspSources("aliyun"));
+    expect(aliyun).not.toContain("cloudflare");
+    expect(aliyun).toContain("connect-src 'self' https://*.alicdn.com https://*.captcha-open.aliyuncs.com");
     const csp = buildPaymentCsp("n", [], { frame: [], img: [] }, paymentProviders("wechatpay, alipay"));
     expect(csp).not.toContain("stripe");
     expect(csp).toContain("connect-src 'self';");

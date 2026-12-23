@@ -935,6 +935,8 @@
   "challenge": {
     "challenge": {
       "pleaseConfirmYoureNotA": "请先完成人机验证，再重试。",
+      "startVerification": "点击完成安全验证",
+      "verified": "验证通过",
       "theSecurityCheckCouldntLoad": "安全验证加载失败，请检查网络后刷新页面。"
     }
   },

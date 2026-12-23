@@ -327,6 +327,7 @@
 
 ```ts
 {
+  challengeToken?: string
   password: string
   phone: string
 }

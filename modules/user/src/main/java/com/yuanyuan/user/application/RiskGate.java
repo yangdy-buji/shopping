@@ -42,11 +42,38 @@ class RiskGate {
         return require(request, null);
     }
 
+    /**
+     * 不看风控判定、一律要做的人机验证（短信发送、连续输错密码，cn-#98）：站点没启用人机验证时不要求。
+     *
+     * @return 本次请求已通过人机验证（令牌已用掉，之后的风控判定不能再拿它校验）
+     */
+    boolean requireHuman(String challengeToken, String ip) {
+        String provider = risk.challengeConfig().provider();
+        if (provider == null) {
+            return false;
+        }
+        if (challengeToken == null || challengeToken.isBlank() || !risk.verifyChallenge(null, challengeToken, ip)) {
+            throw new BizException(
+                    UserError.RISK_CHALLENGE_REQUIRED,
+                    UserError.RISK_CHALLENGE_REQUIRED.defaultMessage(),
+                    Map.of("challengeProvider", provider));
+        }
+        return true;
+    }
+
     RiskAssessment require(RiskApi.RiskAssessRequest request, String challengeToken) {
+        return require(request, challengeToken, false);
+    }
+
+    /** @param humanVerified 本次请求已经 {@link #requireHuman} 通过：CHALLENGE 直接放行 */
+    RiskAssessment require(RiskApi.RiskAssessRequest request, String challengeToken, boolean humanVerified) {
         RiskAssessment a = risk.assess(request);
         switch (a.verdict()) {
             case BLOCK -> throw new BizException(UserError.RISK_BLOCKED);
             case CHALLENGE -> {
+                if (humanVerified) {
+                    return a;
+                }
                 if (a.challengeProvider() == null) {
                     // 按触发的限频窗口剩余秒数告诉买家真实等待时间（UAT E22，变更 iteration-5 #754）
                     Integer left = a.retryAfterSeconds();

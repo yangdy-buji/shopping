@@ -42,6 +42,8 @@ export function usePhoneAuth() {
         setError({ message: t("challengeRequired") });
         return;
       }
+      // 后端已处理过这次请求，带去的令牌已用掉
+      challenge.clear();
       setError({ message: errorMessage(e, tg("genericError")), code: e instanceof ApiError ? e.code : undefined });
       if (e instanceof ApiError && e.code === "AUTH_OTP_COOLDOWN") setCooldown(60);
     } finally {

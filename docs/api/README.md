@@ -72,7 +72,7 @@
 中国站注册与登录分开（cn-#97），手机号未注册时上面两个接口返回 `AUTH_PHONE_NOT_REGISTERED`、不发短信：
 
 - 注册：`POST /auth/register/otp` → `POST /auth/register`（带 `agreementAccepted: true`），通过即登录；之后 `PUT /auth/password` 设密码、`PUT /account/profile` 设昵称，都可以不设。
-- 登录：`POST /auth/password/login { phone, password }`，不发短信。
+- 登录：`POST /auth/password/login { phone, password }`，不发短信。连错多次后返回 429 `RISK_CHALLENGE_REQUIRED`，完成人机验证后带 `challengeToken` 重试；开启人机验证的站点发短信也一样（cn-#98）。
 - 忘记密码：`POST /auth/password/reset/otp` → `POST /auth/password/reset { challengeId, phone, code, newPassword }`，通过即登录，其他设备退出。
 - 修改密码：`PUT /auth/password { currentPassword, newPassword }`；首次设置不带 `currentPassword`，要求 15 分钟内登录过。`GET /auth/password` 查是否已设。
 - 密码规则：8–64 位，只用英文字母、数字和符号，须同时含字母和数字，不能是常见密码或含本人手机号（`AUTH_PASSWORD_RULES`）。

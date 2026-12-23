@@ -10724,6 +10724,9 @@
       "PasswordLoginRequest": {
         "type": "object",
         "properties": {
+          "challengeToken": {
+            "type": "string"
+          },
           "password": {
             "type": "string",
             "minLength": 1

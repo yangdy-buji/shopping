@@ -224,3 +224,4 @@
 - `domain/BuyerPasswordRules`：密码强度；浏览器即时提示在 buyer-web `lib/password.ts`，两边一起改
 - `SmsQuota`：手机号每小时 / 每天、全站每天的短信条数（`user.sms.*`），`OtpService` 发短信前占用
 - 测试 `BuyerPasswordServiceTest`、`BuyerPasswordRulesTest`、`SmsQuotaTest`、`LoginSessionsNewDeviceTest`；整链 `cnsite.CnSiteIntegrationTest`
+- 人机验证（cn-#98）：`RiskGate.requireHuman` 不看风控判定、站点启用时一律要求；用在发登录 / 注册 / 找回短信（查手机号之前）与密码错满 5 次之后。令牌一次性，通过后把结果传给 `OtpService.sendSms(…, humanVerified)`，不要再拿同一令牌校验

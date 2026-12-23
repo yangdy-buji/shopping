@@ -128,6 +128,8 @@ class AuthService implements AuthApi {
     public SendOtpResult sendPhoneOtp(SendPhoneOtpCommand cmd) {
         loginMethods.require(LoginMethods.PHONE_OTP);
         String phone = requirePhone(cmd.phone());
+        // 先过人机验证再查手机号是否注册：防刷短信，也防批量试探号码（cn-#98）
+        boolean human = risk.requireHuman(cmd.challengeToken(), cmd.ip());
         UserRow existing = accounts.findByPhone(phone);
         if (existing == null && !cmd.wechatBind()) {
             requireSignUpBySms();
@@ -138,7 +140,8 @@ class AuthService implements AuthApi {
                 cmd.ip(),
                 cmd.deviceId(),
                 existing == null ? 0 : existing.id,
-                cmd.challengeToken());
+                cmd.challengeToken(),
+                human);
         return new SendOtpResult(id, (int) OtpService.COOLDOWN.toSeconds());
     }
 

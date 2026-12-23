@@ -38,7 +38,13 @@ public interface BuyerPasswordApi {
      */
     record PasswordStatus(boolean available, boolean passwordSet) {}
 
-    record PasswordLoginCommand(String phone, String password, String ip) {
+    /** @param challengeToken 连续输错多次后要求的人机验证令牌，可空（cn-#98） */
+    record PasswordLoginCommand(String phone, String password, String ip, String challengeToken) {
+
+        public PasswordLoginCommand(String phone, String password, String ip) {
+            this(phone, password, ip, null);
+        }
+
         @Override
         public String toString() {
             return "PasswordLoginCommand[phone=***, password=***]";

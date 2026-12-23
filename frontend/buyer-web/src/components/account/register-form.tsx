@@ -39,7 +39,7 @@ export function RegisterForm() {
   const sendCode = () =>
     auth.run(async () => {
       const r = await accountApi.registerSendCode(phone.trim(), challenge.token);
-      challenge.reset();
+      challenge.clear();
       setChallengeId(r.challengeId!);
       setCode("");
       setStep("code");

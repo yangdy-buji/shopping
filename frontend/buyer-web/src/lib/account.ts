@@ -33,8 +33,9 @@ export const accountApi = {
   registerSendCode: (phone: string, challengeToken?: string) =>
     request<SendOtpResponse>("/api/buyer/v1/auth/register/otp", { method: "POST", body: { phone, challengeToken } }),
   register: (body: S["PhoneRegisterRequest"]) => request<BuyerSession>("/api/buyer/v1/auth/register", { method: "POST", body }),
-  passwordLogin: (phone: string, password: string) =>
-    request<BuyerSession>("/api/buyer/v1/auth/password/login", { method: "POST", body: { phone, password } }),
+  /** 连续输错多次后后端要求人机验证，带令牌重试（cn-#98）。 */
+  passwordLogin: (phone: string, password: string, challengeToken?: string) =>
+    request<BuyerSession>("/api/buyer/v1/auth/password/login", { method: "POST", body: { phone, password, challengeToken } }),
   resetSendCode: (phone: string, challengeToken?: string) =>
     request<SendOtpResponse>("/api/buyer/v1/auth/password/reset/otp", { method: "POST", body: { phone, challengeToken } }),
   resetPassword: (body: S["PasswordResetRequest"]) =>

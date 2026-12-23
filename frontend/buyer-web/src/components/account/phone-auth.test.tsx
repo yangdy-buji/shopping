@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChallengeProvider } from "@/components/challenge/challenge";
 import { checkPassword, isPasswordAcceptable } from "@/lib/password";
+import { challengeSiteKey } from "@/lib/site";
 import { ForgotPasswordForm } from "./forgot-password-form";
 import { PasswordSettings } from "./password-settings";
 import { PhoneLoginForm } from "./phone-login-form";
@@ -267,5 +269,66 @@ describe("PasswordSettings", () => {
     routes = [status(false, false)];
     render(<PasswordSettings />);
     expect(await screen.findByText(/not available for this account/)).toBeTruthy();
+  });
+});
+
+describe("阿里云人机验证（cn-#98）", () => {
+  const required = { status: 429, body: { code: "RISK_CHALLENGE_REQUIRED", message: "Try again later", details: { challengeProvider: "ALIYUN_CAPTCHA" } } };
+  let options: Record<string, unknown> | undefined;
+
+  beforeEach(() => {
+    options = undefined;
+    window.initAliyunCaptcha = (o) => {
+      options = o;
+      (o.getInstance as (i: unknown) => void)({});
+    };
+  });
+  afterEach(() => {
+    delete window.initAliyunCaptcha;
+  });
+
+  it("站点 key 按提供方校验格式", () => {
+    expect(challengeSiteKey("ALIYUN_CAPTCHA", "pfx1:scene1")).toBe("pfx1:scene1");
+    expect(challengeSiteKey("ALIYUN_CAPTCHA", "pfx1")).toBeUndefined();
+    expect(challengeSiteKey("TURNSTILE", "pfx1:scene1")).toBeUndefined();
+    expect(challengeSiteKey("TURNSTILE", "1x00000000000000000000AA")).toBe("1x00000000000000000000AA");
+    expect(challengeSiteKey(undefined, "1x00000000000000000000AA")).toBeUndefined();
+  });
+
+  it("注册发码：后端要求时才出现，通过后带令牌重发，下一步不再要求", async () => {
+    routes = [{ method: "POST", path: `${AUTH}/register/otp`, ...required }];
+    render(<ChallengeProvider siteKey="pfx1:scene1"><RegisterForm /></ChallengeProvider>);
+    expect(screen.queryByTestId("challenge")).toBeNull();
+    type(/Mobile number/, "13800138001");
+    fireEvent.click(screen.getByRole("checkbox"));
+    click("Get a code");
+    await screen.findByRole("button", { name: "Start security check" });
+    expect(disabled("Get a code")).toBe(true);
+    expect(options).toMatchObject({ SceneId: "scene1", mode: "popup" });
+    expect(document.querySelector(options!.button as string)?.textContent).toBe("Start security check");
+
+    act(() => (options!.success as (p: string) => void)("verify-param"));
+    expect(screen.getByRole("button", { name: "Verified" })).toBeTruthy();
+    routes = [{ method: "POST", path: `${AUTH}/register/otp`, body: sent }];
+    click("Get a code");
+    await screen.findByLabelText(/^Verification code/);
+    expect(calls.filter((c) => c.path === `${AUTH}/register/otp`).at(-1)?.body).toEqual({ phone: "13800138001", challengeToken: "verify-param" });
+    expect(screen.queryByTestId("challenge")).toBeNull();
+  });
+
+  it("密码连错多次后要求验证；切到短信登录时不带过去", async () => {
+    routes = [{ method: "POST", path: `${AUTH}/password/login`, ...required }];
+    render(<ChallengeProvider siteKey="pfx1:scene1"><PhoneLoginForm sms wechat={false} /></ChallengeProvider>);
+    type(/Mobile number/, "13800138001");
+    type(/^Password/, "x7k9m2p4");
+    click("Sign in");
+    await screen.findByRole("button", { name: "Start security check" });
+    act(() => (options!.success as (p: string) => void)("verify-param"));
+    routes = [{ method: "POST", path: `${AUTH}/password/login`, status: 422, body: { code: "AUTH_PHONE_LOGIN_FAILED", message: "Incorrect." } }];
+    click("Sign in");
+    expect((await screen.findByRole("alert")).textContent).toContain("Incorrect.");
+    expect(calls.at(-1)?.body).toMatchObject({ challengeToken: "verify-param" });
+    // 令牌一次性：处理过的请求用掉后不再带
+    expect(screen.queryByTestId("challenge")).toBeNull();
   });
 });

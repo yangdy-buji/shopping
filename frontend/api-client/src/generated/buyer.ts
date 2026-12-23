@@ -4491,6 +4491,7 @@ export interface components {
             valueType?: string;
         };
         PasswordLoginRequest: {
+            challengeToken?: string;
             password: string;
             phone: string;
         };

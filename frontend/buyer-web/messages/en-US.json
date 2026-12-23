@@ -935,6 +935,8 @@
   "challenge": {
     "challenge": {
       "pleaseConfirmYoureNotA": "Please confirm you''re not a robot, then try again.",
+      "startVerification": "Start security check",
+      "verified": "Verified",
       "theSecurityCheckCouldntLoad": "The security check couldn''t load. Please check your connection and reload the page."
     }
   },

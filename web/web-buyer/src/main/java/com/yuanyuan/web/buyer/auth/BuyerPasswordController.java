@@ -74,8 +74,9 @@ class BuyerPasswordController {
         }
     }
 
+    /** @param challengeToken 返回 RISK_CHALLENGE_REQUIRED（连续输错多次）后完成人机验证得到的令牌，可空 */
     record PasswordLoginRequest(
-            @NotBlank String phone, @NotBlank String password) {
+            @NotBlank String phone, @NotBlank String password, String challengeToken) {
         @Override
         public String toString() {
             return "PasswordLoginRequest[phone=***, password=***]";
@@ -141,7 +142,7 @@ class BuyerPasswordController {
             @Valid @RequestBody PasswordLoginRequest req, HttpServletRequest http, HttpServletResponse res) {
         return signedIn(
                 passwords.login(new BuyerPasswordApi.PasswordLoginCommand(
-                        req.phone(), req.password(), BuyerAuthController.clientIp(http))),
+                        req.phone(), req.password(), BuyerAuthController.clientIp(http), req.challengeToken())),
                 http,
                 res);
     }
