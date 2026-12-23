@@ -208,6 +208,36 @@ describe("订单详情的售后入口", () => {
   });
 });
 
+describe("订单详情次要入口按状态显示（变更 iteration-5 #1047）", () => {
+  const show = async (body: Record<string, unknown>) => {
+    serve({ path: "/api/buyer/v1/orders/S1", body: orderDetail(body) });
+    render(<OrderDetailView orderNo="S1" />);
+    await screen.findByRole("link", { name: "Contact customer service" });
+    const has = (name: string) => screen.queryByRole("link", { name }) !== null;
+    const r = { complaint: has("File a complaint"), records: has("Your returns & refunds"), item: has("Return or refund") };
+    cleanup();
+    return r;
+  };
+  const receipt = { code: "DOWNLOAD_RECEIPT", enabled: true };
+  const shipped = [{ label: "Shipped", at: "2026-12-01T00:00:00Z" }];
+
+  it("联系客服始终有；投诉在付款后有、发货前取消的没有；退货入口只在发过货后有", async () => {
+    expect(await show({ status: "WAIT_PAY", actions: [], timeline: [] })).toEqual({ complaint: false, records: false, item: false });
+    expect(await show({ status: "CLOSED", actions: [{ code: "DOWNLOAD_RECEIPT", enabled: false }], timeline: [] })).toEqual({ complaint: false, records: false, item: false });
+    expect(await show({ status: "WAIT_SHIP", actions: [receipt], timeline: [] })).toEqual({ complaint: true, records: false, item: false });
+    // 付款后、发货前取消：只留联系客服
+    expect(await show({ status: "CLOSED", actions: [receipt], timeline: [] })).toEqual({ complaint: false, records: false, item: false });
+    // 发货后退款关闭：保留退款记录入口
+    expect(await show({ status: "CLOSED", actions: [receipt], timeline: shipped })).toEqual({ complaint: true, records: true, item: false });
+    expect(await show({ status: "COMPLETED", actions: [receipt], timeline: shipped })).toEqual({ complaint: true, records: true, item: true });
+  });
+
+  it("已全部退完的商品行不再给退货入口", async () => {
+    const line = { itemId: "9", title: "Mug", quantity: "1", itemType: "GOODS", refundedQuantity: "1" };
+    expect((await show({ status: "COMPLETED", actions: [receipt], timeline: shipped, lines: [line] })).item).toBe(false);
+  });
+});
+
 describe("ReturnRequestView", () => {
   it("标明退的是哪件商品，截止日期写月份缩写（买家自测 2026-12-18）", async () => {
     serve(

@@ -35,6 +35,12 @@ export function timelineKey(label?: string | null): string {
   return (label ?? "").replace(/\s+(\w)/g, (_, c: string) => c.toUpperCase());
 }
 
+/** 该行已全部退完：不再给退货入口（后端也会拒绝）。 */
+function fullyRefunded(l: { quantity?: string; refundedQuantity?: string }): boolean {
+  const refunded = Number(l.refundedQuantity ?? "0");
+  return refunded > 0 && refunded >= Number(l.quantity ?? "0");
+}
+
 /** 订单详情页与确认收货、取消确认（从 orders-view 拆出）。 */
 /** 订单详情（买家端 #11）：状态时间线、收货地址、商品、价格明细、支付方式；去支付、取消（只在后端给出可执行时显示）。 */
 /**
@@ -180,6 +186,9 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const receipt = action("DOWNLOAD_RECEIPT");
   const p = order.price;
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
+  // 按订单状态给出次要入口（变更 iteration-5 #1047）：没发过货就没有退货记录；没付款或发货前已取消的不给投诉（退款等问题找客服）。联系客服始终保留
+  const everShipped = delivered || (order.timeline ?? []).some((t) => t.label === "Shipped");
+  const canComplain = receipt?.enabled === true && (order.status !== "CLOSED" || everShipped);
   // 零元单（应付为 0）取消 / 退货没有退回的钱：行上写 “canceled / returned”，不写 “refunded”（变更 iteration-5 #783）
   const zeroPay = p?.payAmount?.amount !== undefined && Number(p.payAmount.amount) === 0;
   const refundedQtyKey = !zeroPay ? "refundedQty" : order.status === "CLOSED" ? "canceledQty" : "returnedQty";
@@ -314,7 +323,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
                       : tr("viewService")}
                 </a>
               )}
-              {delivered && l.itemType !== "GIFT" && l.itemType !== "SERVICE" && (
+              {delivered && !fullyRefunded(l) && l.itemType !== "GIFT" && l.itemType !== "SERVICE" && (
                 <a
                   className="text-brand-600 underline"
                   href={`/orders/${encodeURIComponent(orderNo)}/return?item=${encodeURIComponent(l.itemId ?? "")}`}
@@ -396,8 +405,10 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       {/* 次要入口单独一行、统一为文字链接（买家自测 2026-12-18：按钮、幽灵按钮与下划线链接混排） */}
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <a className="text-brand-700 underline" href={`/account/cases/new?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("contactCustomerService")}</a>
-        <a className="text-brand-700 underline" href={`/account/cases/complaint?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("fileAComplaint")}</a>
-        <Link className="text-brand-700 underline" href="/returns">{tr("returnsRefunds")}</Link>
+        {canComplain && (
+          <a className="text-brand-700 underline" href={`/account/cases/complaint?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("fileAComplaint")}</a>
+        )}
+        {everShipped && <Link className="text-brand-700 underline" href="/returns">{tr("returnsRefunds")}</Link>}
       </div>
       {modifyAddress && !modifyAddress.enabled && modifyAddress.reason && (
         <p className="text-sm text-ink-muted">{modifyAddress.reason}</p>

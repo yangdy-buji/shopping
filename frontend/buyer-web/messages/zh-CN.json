@@ -1676,7 +1676,7 @@
       "viewReceipt": "查看收据",
       "changeAddress": "修改地址",
       "didntGetYourPackage": "没收到包裹？",
-      "returnsRefunds": "退货/退款",
+      "returnsRefunds": "退货/退款记录",
       "completeYourPayment": "完成付款",
       "order2": "订单 {parent} · <moneyText></moneyText>",
       "payAmount": "付款 {amount}",
