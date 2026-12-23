@@ -8,7 +8,9 @@
 #
 # 做法：在专用 worktree（缺省 <仓库>/.worktrees/nightly，没有就 git worktree add --detach）检出提交并 git clean -fdx，
 # 先在轻量段锁下跑 local-ci --stage light，再按 run-gate.sh 的约定排队取门禁锁（/tmp/shop-spi-gate.lock，先来后到的票据目录
-# /tmp/shop-spi-gate.queue；等锁不抢锁；部署在等锁时让部署先走），持锁期间停 staging 容器、跑 --stage heavy，结束后恢复并只释放自己的锁。
+# /tmp/shop-spi-gate.queue；等锁不抢锁；部署在等锁时让部署先走），持锁期间停本机 dev（compose 项目 shop）与 staging 容器、跑 --stage heavy，结束后恢复并只释放自己的锁。
+# 停 dev 是为了腾内存：开发机 Colima 只有 8 GB，dev 常驻约 4 GB，两者同开时测试用的 MySQL 会被 OOM 杀掉（platform-spi #940）。
+# 取代码：remote（开发机上走 SSH）失败就改走 HTTPS（仓库公开，不需要凭证），都失败按 SHOP_NIGHTLY_FETCH_TRIES 重试，仍失败退出 2。
 # 以 SHOP_GATE_FORCE_FULL=1、基线 = 该提交本身运行：强制全量 14 道（含 images）。
 # 结果：~/.cache/shop-gate/nightly/<美东日期>-<短 sha>.md；通过时推进 last-green（只前进、不后退）并追加 green.log。
 # 失败时开 GitHub issue（标签 nightly-gate，不存在先建；同一提交不重复开），写失败的道、失败用例、last-green..本次的提交列表。
@@ -17,7 +19,8 @@
 #
 # 环境变量（测试与特殊情况用）：SHOP_NIGHTLY_REPO（主仓库，缺省本脚本所在仓库的主 worktree）、SHOP_NIGHTLY_WT、SHOP_NIGHTLY_DIR、
 # SHOP_NIGHTLY_REMOTE（缺省 github）、GH_REPO、SHOP_NIGHTLY_GH（gh 命令）、SHOP_NIGHTLY_LOCAL_CI（替换 local-ci 命令）、
-# SHOP_GATE_LOCK / SHOP_GATE_QUEUE / SHOP_GATE_LIGHT_LOCK、SHOP_NIGHTLY_PAUSE_STAGING（0 不停 staging）、SHOP_NIGHTLY_POLL（等锁轮询秒数）、SHOP_NIGHTLY_DOCKER（docker 命令）、SHOP_NIGHTLY_YIELD_TO_DEPLOY（0 不给部署让路，仅自测用）。
+# SHOP_GATE_LOCK / SHOP_GATE_QUEUE / SHOP_GATE_LIGHT_LOCK、SHOP_NIGHTLY_PAUSE_STAGING（0 不停 staging）、SHOP_NIGHTLY_PAUSE_DEV（0 不停 dev）、
+# SHOP_NIGHTLY_FETCH_URL（备用取代码地址，空为不用）、SHOP_NIGHTLY_FETCH_TRIES（取代码最多几次，缺省 10）、SHOP_NIGHTLY_FETCH_WAIT（两次之间的秒数，缺省 180）、SHOP_NIGHTLY_POLL（等锁轮询秒数）、SHOP_NIGHTLY_DOCKER（docker 命令）、SHOP_NIGHTLY_YIELD_TO_DEPLOY（0 不给部署让路，仅自测用）。
 set -uo pipefail
 
 NOW=0; REF=""
@@ -26,7 +29,7 @@ while [ $# -gt 0 ]; do
     --now) NOW=1; shift ;;
     --ref) REF=${2:?--ref <提交>}; shift 2 ;;
     --ref=*) REF=${1#--ref=}; shift ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     *) echo "未知参数 $1（--now、--ref <提交>）" >&2; exit 2 ;;
   esac
 done
@@ -55,7 +58,20 @@ YIELD=${SHOP_NIGHTLY_YIELD_TO_DEPLOY:-1}  # 1：有部署在等锁 / 在跑时�
 mkdir -p "$DIR" "$Q"
 log() { echo "[nightly $(date '+%F %T')] $*"; }
 
-git -C "$REPO" fetch -q "$REMOTE" main || { log "git fetch $REMOTE main 失败"; exit 2; }
+FETCH_TRIES=${SHOP_NIGHTLY_FETCH_TRIES:-10}; FETCH_WAIT=${SHOP_NIGHTLY_FETCH_WAIT:-180}
+FETCH_URL=${SHOP_NIGHTLY_FETCH_URL-https://github.com/$GH_REPO.git}
+fetch_main() {
+  git -C "$REPO" fetch -q "$REMOTE" main && return 0
+  [ -n "$FETCH_URL" ] || return 1
+  log "从 $REMOTE 取代码失败，改走 $FETCH_URL"
+  GIT_TERMINAL_PROMPT=0 git -C "$REPO" fetch -q "$FETCH_URL" "+refs/heads/main:refs/remotes/$REMOTE/main"
+}
+try=1
+until fetch_main; do
+  [ "$try" -lt "$FETCH_TRIES" ] || { log "git fetch $REMOTE main 失败（已试 $try 次），本次没有跑全量"; exit 2; }
+  log "git fetch $REMOTE main 失败（第 $try 次），${FETCH_WAIT} 秒后重试"
+  try=$((try + 1)); sleep "$FETCH_WAIT"
+done
 MAIN=$(git -C "$REPO" rev-parse "$REMOTE/main")
 SHA=$(git -C "$REPO" rev-parse --verify -q "${REF:-$REMOTE/main}^{commit}") || { log "找不到提交 ${REF}"; exit 2; }
 SHORT=$(git -C "$REPO" rev-parse --short "$SHA")
@@ -77,9 +93,14 @@ log "worktree $WT 检出 $SHORT"
 
 if [ -n "${SHOP_NIGHTLY_LOCAL_CI:-}" ]; then read -r -a LOCAL_CI <<< "$SHOP_NIGHTLY_LOCAL_CI"; else LOCAL_CI=(bash "$WT/scripts/ci/local-ci.sh"); fi
 STARTED=$(date -u +%FT%TZ); T0=$SECONDS
-HELD_L=0; HELD_LL=0; TICKET=""; STG=""
+HELD_L=0; HELD_LL=0; TICKET=""; PAUSED=""
+resume_paused() { # 恢复本次暂停的容器；失败只记日志，不影响门禁结果
+  [ -n "$PAUSED" ] || return 0
+  echo "$PAUSED" | xargs $DOCKER start >/dev/null 2>&1 || log "恢复容器失败，请检查：$(echo $PAUSED)"
+  PAUSED=""
+}
 cleanup() {
-  [ -n "$STG" ] && echo "$STG" | xargs $DOCKER start >/dev/null 2>&1
+  resume_paused
   [ -n "$TICKET" ] && rm -f "$TICKET"
   [ $HELD_LL = 1 ] && [ "$(cat "$LL/pid" 2>/dev/null)" = "$$" ] && rm -rf "$LL"
   [ $HELD_L = 1 ] && [ "$(cat "$L/pid" 2>/dev/null)" = "$$" ] && rm -rf "$L"
@@ -113,13 +134,17 @@ if [ -z "$PREFLIGHT" ]; then
   done
   echo $$ > "$L/pid"; HELD_L=1; rm -f "$TICKET"; TICKET=""
   while [ "$YIELD" = 1 ] && pgrep -f "^[^ ]*bash [^ ]*deploy-dev-local\.sh" >/dev/null; do sleep 30; done
-  if [ "${SHOP_NIGHTLY_PAUSE_STAGING:-1}" = 1 ]; then
-    STG=$($DOCKER ps --filter name=shop-staging- --format '{{.Names}}' 2>/dev/null)
-    [ -n "$STG" ] && echo "$STG" | xargs $DOCKER stop >/dev/null 2>&1
+  PAUSED=$({
+    [ "${SHOP_NIGHTLY_PAUSE_STAGING:-1}" = 1 ] && $DOCKER ps --filter name=shop-staging- --format '{{.Names}}'
+    [ "${SHOP_NIGHTLY_PAUSE_DEV:-1}" = 1 ] && $DOCKER ps --filter label=com.docker.compose.project=shop --format '{{.Names}}'
+  } 2>/dev/null | sort -u)
+  if [ -n "$PAUSED" ]; then
+    log "暂停 dev / staging 容器 $(echo "$PAUSED" | wc -l | tr -d ' ') 个，结束后恢复"
+    echo "$PAUSED" | xargs $DOCKER stop >/dev/null 2>&1
   fi
   log "取得门禁锁，重段开始"
   SHOP_GATE_FORCE_FULL=1 SHOP_GATE_IMAGE_SCAN=1 "${LOCAL_CI[@]}" "$WT" "$SHA" --stage heavy > "$DIR/.heavy-$SHORT.log" 2>&1
-  [ -n "$STG" ] && echo "$STG" | xargs $DOCKER start >/dev/null 2>&1; STG=""
+  resume_paused
   rm -rf "$L"; HELD_L=0
 fi
 
