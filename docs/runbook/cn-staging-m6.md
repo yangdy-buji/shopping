@@ -42,7 +42,7 @@ compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后�
 - **网关入口**：用 mw-gateway 的入口工具（`/mcp` 的 `gateway_internal_entry_create`，`openExternalAccess=true`；证书绑定的解析服务是阿里云时自动走 FRP）为两个主机名各建一个入口。前提是 mw-gateway「系统设置」的入口域名后缀白名单里有 `vsshop.cn`。
 - **平台设置**：`deploy/env/cn-staging.site.env` 的 `SITE_HOSTS` 加两个主机名（否则返回“该站点不由本服务提供”）。`PUBLIC_BUYER_URL`、`S3_PUBLIC_ENDPOINT` 暂时仍是 `uxapp.yangdy.com`，等 vsshop.cn 公网可访问并与小程序侧约好后再切。
 - **以后再加对外域名**（cn-#83）：不用改 `SITE_HOSTS` 重新部署，在管理后台“系统设置 / 参数与功能开关”把域名加进 `site.extra-hosts`（逗号分隔）即时生效；网关侧只要域名有公网证书覆盖就能建入口。
-- **验证**：`curl --resolve www.vsshop.cn:443:8.136.107.173 https://www.vsshop.cn/api/buyer/v1/home`。
+- **验证**：`curl --resolve www.vsshop.cn:443:8.136.107.173 https://www.vsshop.cn/api/buyer/v1/catalog/home`。
 
 ## 2. 部署
 
