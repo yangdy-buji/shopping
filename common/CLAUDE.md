@@ -89,7 +89,7 @@
 - `CsrfFilter`：`/api/buyer/v1/geo/` 为公开可缓存前缀，不发 XSRF Cookie
 
 ## 中国站 C1-1（变更 cn-#25）
-- `web/SiteHostFilter`（`/api/buyer/*`，`shop.site.hosts` 为空不校验，未登记 421 `COMMON_SITE_HOST_UNKNOWN`）；`CsrfFilter.jsonEscape` 改为 public 供其复用。测试 `web/SiteHostFilterTest`
+- `web/SiteHostFilter`（`/api/buyer/*`，`shop.site.hosts` 为空不校验，未登记 421 `COMMON_SITE_HOST_UNKNOWN`）；`CsrfFilter.jsonEscape` 改为 public 供其复用。测试 `web/SiteHostFilterTest` 额外主机名取运行参数 `site.extra-hosts`（cn-#83，后台改了即时生效；基础名单为空时仍不校验）。
 
 ## 中国站 C2-2（变更 cn-#28）
 - `web.ClientHeaders`：请求头常量（`X-Client-Type`、`X-App-Version`、`X-Session-Token`、`X-Device-Id`、Cookie `SHOP_SID`）、`clientType`（miniprogram / app / web）、`headerSession(req, enabled)` 为请求头会话唯一判定（开关开 + `/api/buyer/` + 小程序 / App + 不带 `SHOP_SID`），app 的会话解析器、`CsrfFilter`、web-buyer 登录响应共用
