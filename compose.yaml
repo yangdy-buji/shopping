@@ -216,6 +216,8 @@ x-backend: &backend
     # 事件登记停在 PUBLISHED / RESUBMITTED 多久算过期（转 FAILED 后由 worker 补投），review 2026-12-21 S4（iteration-5 #1037）
     EVENT_STALE_PUBLISHED: ${EVENT_STALE_PUBLISHED:-PT15M}
     EVENT_STALE_RESUBMITTED: ${EVENT_STALE_RESUBMITTED:-PT15M}
+    # PROCESSING 多久算过期：慢通道外部模型调用约 240 秒 + 排队，5 分钟会在运行中被补投一次（iteration-5 #1040）
+    EVENT_STALE_PROCESSING: ${EVENT_STALE_PROCESSING:-PT10M}
     # 变量已设置但为空时原样传入（`-` 而不是 `:-`）：B2B 部署档（deploy/env/prod-b2b.env）用空 key 启动，不被换成模拟占位值；未设置时仍是占位值
     # 设成空值会按空值传入，不再回退 mock 默认（sk_test_123）
     STRIPE_API_KEY: ${STRIPE_API_KEY-sk_test_123}
