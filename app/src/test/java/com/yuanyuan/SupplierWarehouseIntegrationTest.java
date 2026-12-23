@@ -308,10 +308,12 @@ class SupplierWarehouseIntegrationTest {
             assertThat(stock(offerD, supplierWh, "committed")).isEqualByComparingTo("1");
         });
         assertThat(stock(offerD, supplierWh, "locked")).isEqualByComparingTo("0");
-        assertThat(recorded.of(OrderPaid.class).stream()
-                        .filter(e -> e.bizNo().equals(dropshipOrder))
-                        .map(OrderPaid::bizCode))
-                .containsExactly(DROPSHIP);
+        // 记录器在支付事务提交后才收到事件，库里先看到 PAID：等事件到，不直接断言
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(recorded.of(OrderPaid.class).stream()
+                                .filter(e -> e.bizNo().equals(dropshipOrder))
+                                .map(OrderPaid::bizCode))
+                        .containsExactly(DROPSHIP));
     }
 
     // ---------------------------------------------------------------- 3. 不记库存价值
