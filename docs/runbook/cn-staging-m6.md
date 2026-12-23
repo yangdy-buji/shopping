@@ -34,6 +34,15 @@ compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后�
 - **停用**：在 mw-gateway 里关掉该入口的外网访问或删除入口；环境文件去掉上面三行后重新部署。
 - **注意**：这个环境的支付、短信、物流、发票都是模拟服务，公网可达后任何人都能访问，只在联调期间开。
 
+### 1.2 备案域名 vsshop.cn（cn-#82）
+
+`vsshop.cn` 2026-12-22 备案完成（用户告知），中国站 staging 同时接受 `www.vsshop.cn` 与 `vsshop.cn`。
+
+- **链路**：域名解析到公网网关 `8.136.107.173`（prod-ali，Nginx 终止 TLS，泛域名证书 `*.vsshop.cn`，转给本机 frps）→ 内网网关 pkc 上的 frpc → mw-gateway 的内网入口 → m6 `http://192.168.31.30:9010`。不经 Cloudflare。
+- **网关入口**：用 mw-gateway 的入口工具（`/mcp` 的 `gateway_internal_entry_create`，`openExternalAccess=true`；证书绑定的解析服务是阿里云时自动走 FRP）为两个主机名各建一个入口。前提是 mw-gateway「系统设置」的入口域名后缀白名单里有 `vsshop.cn`。
+- **平台设置**：`deploy/env/cn-staging.site.env` 的 `SITE_HOSTS` 加两个主机名（否则返回“该站点不由本服务提供”）。`PUBLIC_BUYER_URL`、`S3_PUBLIC_ENDPOINT` 暂时仍是 `uxapp.yangdy.com`，等 vsshop.cn 公网可访问并与小程序侧约好后再切。
+- **验证**：`curl --resolve www.vsshop.cn:443:8.136.107.173 https://www.vsshop.cn/api/buyer/v1/home`。
+
 ## 2. 部署
 
 ```bash
