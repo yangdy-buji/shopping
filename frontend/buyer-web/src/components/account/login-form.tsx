@@ -70,11 +70,13 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
   // 风控要求人机验证时（一次性邮箱、频率过高）先完成挑战再重试（设计变更 iteration-4 #300）
   const challenge = useChallenge();
 
-  // 已登录的买家打开登录页（书签、后退）直接回目标页，不显示“请登录”（功能验证 #399）
+  // 已登录的买家打开登录页（书签、后退）直接回目标页，不显示“请登录”（功能验证 #399）；
+  // 为敏感操作重新登录（reauth）时留在这里，否则会和要求重新登录的页面来回跳
+  const reauth = params.get("reauth") === "1";
   const session = useSession();
   useEffect(() => {
-    if (session.status === "authenticated" && step.kind === "email") router.replace(next);
-  }, [session.status, step.kind, next, router]);
+    if (session.status === "authenticated" && step.kind === "email" && !reauth) router.replace(next);
+  }, [session.status, step.kind, reauth, next, router]);
 
   useEffect(() => {
     accountApi.providers().then((r) => setProviders(r.providers ?? [])).catch(() => setProviders([]));
@@ -163,7 +165,7 @@ export function LoginForm({ methods = US_METHODS, inWechat = false }: { methods?
   return (
     <div className="mx-auto max-w-sm space-y-6">
       <h1 className="text-2xl font-semibold">{step.kind === "bind" ? tr("confirmItsYou") : tr("signInOrCreateAn")}</h1>
-      {params.get("reauth") === "1" && (
+      {reauth && (
         <p role="status" className="vs-box p-3 text-sm">{tr("forYourSecurityPleaseSign")}</p>
       )}
       {params.get("revoked") === "1" && (
