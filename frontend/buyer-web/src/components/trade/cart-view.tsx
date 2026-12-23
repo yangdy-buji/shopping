@@ -19,6 +19,16 @@ import { useSiteParams } from "@/components/site/site-params";
 import { codeText, type Translator } from "@/i18n/types";
 import { freeShippingAmount, type StoreFreeShipping } from "@/lib/site";
 
+/** 刚删除的行（撤销时重新加购用）。 */
+interface RemovedLine {
+  title: string;
+  offerId: string;
+  quantity: string;
+  serviceOfferIds: string[];
+  extAttrs: Record<string, string>;
+}
+type RemoveLine = (line: LineData, action: Action) => void;
+
 interface LineData {
   services?: { serviceOfferId: string; name?: string; mode?: string; unitPrice?: MoneyData; selected?: boolean }[];
   lineKey: string;
@@ -76,6 +86,8 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
   const { page, setPage, run } = usePage();
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  // 刚删除的那一行：给一次“撤销”（买家视角 review 2026-12-19：误删只能回商品页重新加购，cn-#86）
+  const [removed, setRemoved] = useState<RemovedLine | null>(null);
   const session = useSession();
   const router = useRouter();
 
@@ -108,6 +120,36 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
       setError,
     );
 
+  // 删除一行：成功后记下它的商品、数量、已选服务与定制属性，撤销时按这些重新加购
+  const removeLine: RemoveLine = (d, action) => {
+    const snapshot: RemovedLine = {
+      title: d.title ?? "",
+      offerId: d.offerId,
+      quantity: d.quantity,
+      serviceOfferIds: (d.services ?? []).filter((x) => x.selected).map((x) => x.serviceOfferId),
+      extAttrs: d.extAttrs ?? {},
+    };
+    apply([action]).then((r) => {
+      if (r) setRemoved(snapshot);
+    });
+  };
+  const undoRemove = () => {
+    if (!removed) return;
+    const line = removed;
+    setRemoved(null);
+    tradeApi.addToCart(line.offerId, line.quantity, undefined, line.serviceOfferIds, line.extAttrs).then((next) => {
+      setError(null);
+      setPage(next);
+      notifyCartChanged();
+    }, setError);
+  };
+  const undoBar = removed && (
+    <div role="status" data-testid="cart-undo" className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line bg-surface px-4 py-3 text-[15px] md:px-6">
+      <span>{t("removedLine", { title: removed.title })}</span>
+      <Button variant="ghost" onClick={undoRemove}>{t("undo")}</Button>
+    </div>
+  );
+
   const shops = children(page, "page").filter((c) => c.type === "shopGroup");
   const invalid = page.components?.["invalid"];
   const summary = page.components?.["summary"];
@@ -139,12 +181,21 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
   };
 
   if (empty) {
+    if (undoBar) {
+      return (
+        <div className="space-y-4">
+          {undoBar}
+          <EmptyState title={t("yourCartIsEmpty")} description={t("itemsYouAddWillAppear")} action={{ label: t("continueShopping"), href: "/" }} />
+        </div>
+      );
+    }
     return <EmptyState title={t("yourCartIsEmpty")} description={t("itemsYouAddWillAppear")} action={{ label: t("continueShopping"), href: "/" }} />;
   }
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
       <section aria-label={t("cartItems")} className="space-y-4">
+        {undoBar}
         {/* 全选放在商品列表上方（走查 2026-12-06：原来在右侧汇总里，离它控制的商品太远） */}
         {findAction(summary, "SELECT_ALL") && (
           <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 px-4 text-[15px] font-medium md:px-6">
@@ -157,7 +208,7 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
         <Messages messages={messagesFor(page, null)} />
         {error instanceof ApiError && <p role="alert" className="text-sm text-danger-600">{error.message}</p>}
         {shops.map((shop) => (
-          <ShopGroup key={shop.id} page={page} shop={shop} apply={apply} />
+          <ShopGroup key={shop.id} page={page} shop={shop} apply={apply} removeLine={removeLine} />
         ))}
         {invalid && (
           <div className="space-y-3 vs-card p-4 md:p-6">
@@ -206,7 +257,7 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
   );
 }
 
-function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof usePage>["page"]>; shop: PageComponent; apply: (a: Action[]) => void }) {
+function ShopGroup({ page, shop, apply, removeLine }: { page: NonNullable<ReturnType<typeof usePage>["page"]>; shop: PageComponent; apply: (a: Action[]) => void; removeLine: RemoveLine }) {
   const t = useTranslations("trade.cartView");
   const d = data<{ shopName?: string; deliveryNote?: string; promotionHints?: PromoHintData[] }>(shop);
   // 凑单提示（营销满减差额，文案已按页面语言解析，iteration-4 #331）
@@ -248,14 +299,25 @@ function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof 
         </ul>
       )}
       {children(page, shop.id ?? "").map((l) => (
-        <CartLine key={l.id} page={page} line={l} apply={apply} />
+        <CartLine key={l.id} page={page} line={l} apply={apply} removeLine={removeLine} />
       ))}
       {note && <NoteField collapsible label={t("deliveryNote")} initial={d.deliveryNote ?? ""} onSave={(value) => apply([toAction(note, { value })])} />}
     </div>
   );
 }
 
-function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof usePage>["page"]>; line: PageComponent; apply: (a: Action[]) => void }) {
+function CartLine({
+  page,
+  line,
+  apply,
+  removeLine,
+}: {
+  page: NonNullable<ReturnType<typeof usePage>["page"]>;
+  line: PageComponent;
+  apply: (a: Action[]) => void;
+  /** 在售行传入：删除后可撤销；失效行不传（重新加购也加不回来）。 */
+  removeLine?: RemoveLine;
+}) {
   const t = useTranslations("trade.cartView");
   const d = data<LineData>(line);
   const toggle = findAction(line, d.selected ? "UNSELECT" : "SELECT");
@@ -325,7 +387,16 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
             />
           )}
           {remove && (
-            <Button variant="ghost" onClick={() => apply([toAction(remove, { lineKeys: [d.lineKey] })])}>{t("remove")}</Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                const action = toAction(remove, { lineKeys: [d.lineKey] });
+                if (removeLine) removeLine(d, action);
+                else apply([action]);
+              }}
+            >
+              {t("remove")}
+            </Button>
           )}
         </div>
       </div>

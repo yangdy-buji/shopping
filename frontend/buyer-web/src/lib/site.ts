@@ -318,3 +318,16 @@ export function parseFreeShipping(r: FreeShippingResponse | null | undefined): S
     standardOnly: methods.length > 0 && methods.every((m) => m === "STANDARD"),
   };
 }
+
+/**
+ * 现在有没有可领的券（GET /api/buyer/v1/coupons/claimable，公开接口，缓存 60 秒）：页脚“领券中心”入口没有券时不显示
+ * （买家视角 review 2026-12-19：点进去是空页，cn-#86）。查询失败按“有”处理，不因为一次失败把入口藏掉。
+ */
+export async function hasClaimableCoupons(): Promise<boolean> {
+  try {
+    const list = await serverFetchPublic<unknown[]>("/api/buyer/v1/coupons/claimable", { next: { revalidate: 60 } });
+    return !Array.isArray(list) || list.length > 0;
+  } catch {
+    return true;
+  }
+}
