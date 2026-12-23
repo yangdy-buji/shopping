@@ -11,7 +11,7 @@ import { accountApi, reauthUrl, safeNext, type PasswordStatus } from "@/lib/acco
 import { isPasswordAcceptable } from "@/lib/password";
 import { PasswordField } from "./password-field";
 
-/** 设置或修改登录密码（中国站 cn-#88）：修改要给当前密码，不发短信；首次设置要求 15 分钟内登录过。完成后其他设备退出。 */
+/** 设置或修改登录密码（中国站 cn-#90）：修改要给当前密码，不发短信；首次设置要求 15 分钟内登录过。完成后其他设备退出。 */
 export function PasswordSettings() {
   const tg = useTranslations("common");
   const t = useTranslations("account.phoneAuth");

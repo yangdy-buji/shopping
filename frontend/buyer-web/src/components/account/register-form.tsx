@@ -14,7 +14,7 @@ import { SmsCodeField } from "./sms-code-field";
 import { PhoneAuthError, usePhoneAuth, withNext } from "./use-phone-auth";
 
 /**
- * 中国站注册（cn-#88）：手机号 + 同意协议 → 短信验证码（通过即建账号并登录）→ 设置密码与昵称（可以以后再说）。
+ * 中国站注册（cn-#90）：手机号 + 同意协议 → 短信验证码（通过即建账号并登录）→ 设置密码与昵称（可以以后再说）。
  * 已注册的手机号不发短信，提示去登录。
  */
 export function RegisterForm() {

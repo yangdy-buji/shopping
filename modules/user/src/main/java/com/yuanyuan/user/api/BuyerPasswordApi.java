@@ -1,7 +1,7 @@
 package com.yuanyuan.user.api;
 
 /**
- * 买家手机号注册与密码登录（中国站注册登录分离，cn-#88）。站点参数 {@code shop.auth.login-methods} 含 {@code password} 时开放，
+ * 买家手机号注册与密码登录（中国站注册登录分离，cn-#90）。站点参数 {@code shop.auth.login-methods} 含 {@code password} 时开放，
  * 否则一律拒绝（AUTH_LOGIN_METHOD_DISABLED）；此时短信验证码登录（{@link AuthApi#sendPhoneOtp}）只给已注册的手机号发码、不再顺带注册。
  * 登录态由接口模块写入会话，同 {@link AuthApi}。
  */

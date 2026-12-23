@@ -27,7 +27,7 @@ function promptOnce(): boolean {
 }
 
 /**
- * 中国站登录（cn-#88）：默认手机号 + 密码，不发短信；短信验证码登录是次要入口，只发给已注册的手机号。
+ * 中国站登录（cn-#90）：默认手机号 + 密码，不发短信；短信验证码登录是次要入口，只发给已注册的手机号。
  * 微信内置浏览器里微信登录放最前。注册在 /login/register，忘记密码在 /login/forgot-password。
  */
 export function PhoneLoginForm({ sms, wechat }: { sms: boolean; wechat: boolean }) {

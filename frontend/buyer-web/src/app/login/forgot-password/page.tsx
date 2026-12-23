@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle"), robots: { index: false } };
 }
 
-/** 只有开放密码登录的站点（中国站，cn-#88）有这一页，其他站点回登录页。 */
+/** 只有开放密码登录的站点（中国站，cn-#90）有这一页，其他站点回登录页。 */
 export default async function Page() {
   const { loginMethods } = await getSiteSettings();
   if (!loginMethods.includes("password")) redirect("/login");

@@ -26,7 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
-/** 短信条数上限（cn-#88）：同一手机号每小时、每天，全站每天；上限可在运行参数里改。 */
+/** 短信条数上限（cn-#90）：同一手机号每小时、每天，全站每天；上限可在运行参数里改。 */
 class SmsQuotaTest {
 
     final Map<String, Integer> counts = new HashMap<>();

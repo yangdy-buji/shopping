@@ -94,6 +94,26 @@ describe("结算页支付宝", () => {
   });
 });
 
+describe("只有一种支付方式", () => {
+  it("结算页与重新支付页都显示这一项并选中（cn-#89）", async () => {
+    const only = CN_OPTIONS.slice(1);
+    serve(
+      { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
+      { path: "/api/buyer/v1/addresses", body: [] },
+      { path: "/api/buyer/v1/payment-methods", body: [] },
+      { path: "/api/buyer/v1/payment-methods/options", body: only },
+      { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
+      { path: "/api/buyer/v1/orders/parents/P5/payment-result", body: { status: "FAILED", parentOrderNo: "P5", payAmount: { amount: "88.00", currency: "CNY" }, orders: [] } },
+    );
+    const checkout = render(<CheckoutView sid="sid-1" />);
+    expect(((await screen.findByRole("radio", { name: "Alipay" })) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole("radio", { name: "WeChat Pay" })).toBeNull();
+    checkout.unmount();
+    render(<RepayView parent="P5" />);
+    expect(((await screen.findByRole("radio", { name: "Alipay" })) as HTMLInputElement).checked).toBe(true);
+  });
+});
+
 describe("重新支付页支付宝", () => {
   it("选支付宝 → 提交 → 跳转", async () => {
     serve(

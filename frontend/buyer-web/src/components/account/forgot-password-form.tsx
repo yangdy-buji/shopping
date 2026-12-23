@@ -11,7 +11,7 @@ import { PasswordField } from "./password-field";
 import { SmsCodeField } from "./sms-code-field";
 import { PhoneAuthError, usePhoneAuth, withNext } from "./use-phone-auth";
 
-/** 忘记密码（中国站 cn-#88）：短信验证码 + 新密码；完成后其他设备退出，本机直接登录。也可用来给没设过密码的账号设密码。 */
+/** 忘记密码（中国站 cn-#90）：短信验证码 + 新密码；完成后其他设备退出，本机直接登录。也可用来给没设过密码的账号设密码。 */
 export function ForgotPasswordForm() {
   const t = useTranslations("account.phoneAuth");
   const auth = usePhoneAuth();

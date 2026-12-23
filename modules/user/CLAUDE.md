@@ -217,7 +217,7 @@
 - 测试 `WechatAuthServiceTest#openidOfLooksUpByUserAndAppId`
 - 小程序对接（C5-3，cn-#56）：`BuyerApi.BuyerView` 末尾加 `phoneMasked`（4 参构造器保留）；`BuyerProfileRules.maskPhone`：大陆手机号 `138****1234`，带其他国际区号或非大陆号码 `***` + 末两位，没有或不足 4 位为 null；资料接口不下发明文手机号。
 
-## 中国站注册登录分离（cn-#88）
+## 中国站注册登录分离（cn-#90）
 - `LoginMethods.PASSWORD`（`password`）打开后：`AuthService` 的手机号发码 / 验码对未注册手机号抛 `AUTH_PHONE_NOT_REGISTERED`（`SendPhoneOtpCommand.wechatBind` 为真时照发，绑定时建账号）
 - 对外 api `BuyerPasswordApi`（`BuyerPasswordService`）：注册、密码登录、找回、设置 / 修改；验证码用途 `REGISTER`、`RESET_PASSWORD` 与 `LOGIN` 互不通用
 - `infrastructure/BuyerPasswordStore`：`user.password_hash` 只经它按条件更新

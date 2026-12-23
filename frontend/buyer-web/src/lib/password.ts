@@ -1,4 +1,4 @@
-/** 买家密码规则里浏览器能即时判断的部分，与后端 BuyerPasswordRules 一致（cn-#88）；常见密码与手机号由后端拒绝。 */
+/** 买家密码规则里浏览器能即时判断的部分，与后端 BuyerPasswordRules 一致（cn-#90）；常见密码与手机号由后端拒绝。 */
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 64;
 

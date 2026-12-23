@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ wechat?: string }> }) {
-  // 登录方式是站点参数（cn-#27）：中国站手机号 + 密码为主（cn-#88），美国站邮箱验证码 + Google / Apple
+  // 登录方式是站点参数（cn-#27）：中国站手机号 + 密码为主（cn-#90），美国站邮箱验证码 + Google / Apple
   const [{ loginMethods }, h, { wechat }] = await Promise.all([getSiteSettings(), headers(), searchParams]);
   // 微信网页授权只在微信内置浏览器里有效（cn-#28）
   const inWechat = /MicroMessenger/i.test(h.get("user-agent") ?? "");

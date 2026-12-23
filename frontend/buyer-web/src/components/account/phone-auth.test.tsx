@@ -6,7 +6,7 @@ import { PasswordSettings } from "./password-settings";
 import { PhoneLoginForm } from "./phone-login-form";
 import { RegisterForm } from "./register-form";
 
-/** 中国站注册与登录分离（cn-#88）：注册、密码登录、短信登录、忘记密码、设置密码。 */
+/** 中国站注册与登录分离（cn-#90）：注册、密码登录、短信登录、忘记密码、设置密码。 */
 const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn() };
 let search = new URLSearchParams();
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => search }));

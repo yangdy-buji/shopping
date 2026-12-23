@@ -18,7 +18,7 @@ import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/** 新设备登录提醒：有邮箱发邮件，只有手机号的账号发站内信（cn-#88）。 */
+/** 新设备登录提醒：有邮箱发邮件，只有手机号的账号发站内信（cn-#90）。 */
 class LoginSessionsNewDeviceTest {
 
     final AuthSessionMapper rows = mock(AuthSessionMapper.class);

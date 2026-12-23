@@ -186,7 +186,7 @@ class AuthService implements AuthApi {
         return new BuyerLoginResult(u.id, UserAccounts.displayName(u), false);
     }
 
-    /** 注册与登录分开的站点（开放密码登录，cn-#88）：没注册的手机号走注册流程，登录短信不发、登录码也不建账号。 */
+    /** 注册与登录分开的站点（开放密码登录，cn-#90）：没注册的手机号走注册流程，登录短信不发、登录码也不建账号。 */
     private void requireSignUpBySms() {
         if (loginMethods.isEnabled(LoginMethods.PASSWORD)) {
             throw new BizException(UserError.AUTH_PHONE_NOT_REGISTERED);

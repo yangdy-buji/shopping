@@ -86,7 +86,7 @@ class BuyerAuthController {
      * 邮箱与手机号二选一（手机号为中国站 cn-#27，按站点参数 shop.auth.login-methods 开放）。
      *
      * @param challengeToken 返回 RISK_CHALLENGE_REQUIRED（带 challengeProvider）后完成人机验证得到的令牌，可空
-     * @param wechatBind 微信登录首次绑定手机号时传 true：注册与登录分开的站点（cn-#88）只在这时给未注册的手机号发码
+     * @param wechatBind 微信登录首次绑定手机号时传 true：注册与登录分开的站点（cn-#90）只在这时给未注册的手机号发码
      */
     record SendOtpRequest(String email, String phone, String challengeToken, Boolean wechatBind) {
         @Override
