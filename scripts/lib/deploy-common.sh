@@ -214,6 +214,14 @@ export_gateway_ports() {
   echo "网关上游端口：admin-web ${ADMIN_WEB_PORT}、buyer-web ${BUYER_WEB_PORT}（取自 ${ADMIN_WEB_IMAGE}、${BUYER_WEB_IMAGE}）"
 }
 
+# 网关挂载文件（模板、拼装脚本、*.inc）的内容摘要：路径与内容都算进去，与检出时间、inode 无关（cn-#100）
+gateway_config_hash() {
+  local dir=${1:-deploy/docker/nginx}
+  (cd "$dir" && find . -type f ! -path './color-none/*' ! -path './tls-none/*' | LC_ALL=C sort | while IFS= read -r f; do
+    printf '%s %s\n' "$f" "$(git hash-object --no-filters "$f")"
+  done) | git hash-object --stdin
+}
+
 # 记录本次部署的标签（与上一条相同则不重复记录），只保留最近 10 条。重新部署过的版本不再算“回滚掉的”
 record_release() {
   local tag=$1 rb

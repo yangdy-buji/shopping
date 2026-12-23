@@ -154,7 +154,7 @@ flowchart TB
 4. **配置**：读 env 文件 → 本机覆盖 → MTL 下发（staging shadow）→ secrets（首次生成、缺项补齐）→ 业务包凭证、xs / Octopus 的 Nacos 凭证与 Pandora 开关 → 模拟服务位置（dev 的模拟服务在 vs）→ 告警 → 域名方式 → 公网主机名。
 5. **构建**：标签 = `git rev-parse --short HEAD`（工作区脏则加 `-dirty`），构建 `shop-app`、`shop-buyer-web`、`shop-admin-web` 与自建模拟服务。部署 dev 时会**暂停开发机上运行中的 `shop-staging-*` 容器**（`PAUSE_STAGING_DURING_BUILD=0` 关闭），构建完恢复。
 6. **依赖与迁移**：起 MySQL 等依赖与模拟服务 → `docker compose run --rm migrate` → 中国站跑 `scripts/cn/init-site.sh` → staging 建报表只读账号。
-7. **应用**：`OBS=1` 时先起 lgtm / alloy → `up -d --no-build web worker buyer-web admin-web` → 强制重建网关。
+7. **应用**：`OBS=1` 时先起 lgtm / alloy → `up -d --no-build web worker buyer-web admin-web` → 网关（配置、上游端口或开关有变化才重建，cn-#100）。
 8. **冒烟**：`/healthz`、买家站首页、后台首页、`/.well-known/agent-skills.json` 全部 200 → 追加 `~/.config/yuanyuan/<环境>.releases`（回滚取 N−1）→ 清理旧镜像（保留每个环境 N 与 N−1）。冒烟失败退出 1 并提示看日志。
 
 常用变体：

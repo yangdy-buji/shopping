@@ -78,7 +78,7 @@
 
 ## 4. 网关
 
-配置由 `deploy/docker/nginx/render-gateway.sh`（挂成 `/docker-entrypoint.d/40-shop-gateway.sh`）在容器启动时拼装：`templates/gateway.conf.template`（公共部分）+ `legacy.conf.template`（`GATEWAY_LEGACY_PORTS=1`）+ `domains.conf.template`（`GATEWAY_DOMAINS=1`）+ `domains-tls.conf.template`（`GATEWAY_TLS=1`）。主机名、网段、端口在渲染前校验，不合法（主机名重复、网段含非法字符、开启 TLS 但缺证书等）时网关拒绝启动、不生成半套配置。部署脚本每次强制重建网关，模板改动随部署生效。
+配置由 `deploy/docker/nginx/render-gateway.sh`（挂成 `/docker-entrypoint.d/40-shop-gateway.sh`）在容器启动时拼装：`templates/gateway.conf.template`（公共部分）+ `legacy.conf.template`（`GATEWAY_LEGACY_PORTS=1`）+ `domains.conf.template`（`GATEWAY_DOMAINS=1`）+ `domains-tls.conf.template`（`GATEWAY_TLS=1`）。主机名、网段、端口在渲染前校验，不合法（主机名重复、网段含非法字符、开启 TLS 但缺证书等）时网关拒绝启动、不生成半套配置。部署脚本在模板有改动时重建网关（生产每次都重建），模板改动随部署生效；只换证书时要手工重建网关（见 §5）。
 
 - 旧端口方式渲染结果与改动前逐行相同（去掉注释后 `nginx -T` 对比，只多一个 WebSocket 用的 `map`）；dev / staging 的 `docker compose config` 除网关挂载方式、新增的空变量与前端 CSP 变量外无变化。
 - TLS：TLS 1.2 / 1.3、HTTP/2、会话缓存；证书目录 `GATEWAY_TLS_DIR` → `/etc/nginx/tls`（未设置时挂仓库内的空目录 `deploy/docker/nginx/tls-none`）。

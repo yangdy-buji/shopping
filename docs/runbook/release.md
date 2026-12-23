@@ -112,7 +112,7 @@ scripts/ops/rollback-drill.sh --env staging --to "$(git rev-parse --short HEAD)"
 staging 回滚演练发现：回滚到 `0a15ce5` 后管理后台 502。原因是 N−1 的 admin-web 镜像监听 80，而 dev / staging 共用的单文件网关配置已改为转发 `admin-web:8080`（切片 2），共用文件无法随版本切换。处理（迭代 4 #157）：
 
 - 网关配置改为模板（`deploy/docker/nginx/templates/`），容器启动时由 `deploy/docker/nginx/render-gateway.sh` 拼装（上线前收尾 E 起：公共部分 + 旧端口方式 + 可选的域名虚拟主机与 TLS，见 [domains.md](domains.md) 第 4 节）；只替换列出的变量（`ADMIN_WEB_PORT` / `BUYER_WEB_PORT`、主机名等），nginx 自身的 `$变量` 不受影响；每个 compose 项目独立取值，前端端口缺省 8080 / 3000。
-- 部署脚本（`deploy-dev-local.sh`、`deploy-prod.sh` 含 `--rollback`）与 `rollback-drill.sh` 每次切换版本都按将运行的 admin-web / buyer-web 镜像的 `ExposedPorts` 推导端口（取最大值：新 admin-web 镜像同时带基础镜像继承的 80 与声明的 8080）并强制重建网关；前滚时同样重新推导。
+- 部署脚本（`deploy-dev-local.sh`、`deploy-prod.sh` 含 `--rollback`）与 `rollback-drill.sh` 每次切换版本都按将运行的 admin-web / buyer-web 镜像的 `ExposedPorts` 推导端口（取最大值：新 admin-web 镜像同时带基础镜像继承的 80 与声明的 8080）并重建网关（`deploy-dev-local.sh` 只在网关配置、端口或开关有变化时重建，cn-#100）；前滚时同样重新推导。
 - `rollback-drill.sh` 回滚之后任一步失败时先自动前滚恢复到 N 并冒烟，再以原退出码退出，同时打印手动前滚命令；`--no-roll-forward` 时只打印命令。
 
 ### 本地演练记录（2026-11-02，临时 compose 项目 i4drill-gw：0a15ce5 ↔ main）
