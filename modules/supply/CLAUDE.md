@@ -93,3 +93,8 @@ SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseO
 
 ## 全局 review 中优先级（变更 iteration-5 #860）
 - `CancelProcessor.runDue`（每页 50）与 `PoReconciler.runDue`（每页 500）按 id 游标扫完全部待处理 / 受理后未完结的记录，不再只看队头一批；测试 `application/SupplyScanPagingTest`
+
+## 已付判定与已付单不换源（变更 iteration-5 #1042，T18）
+- `supply_purchase_order.paid_at`（V202612229908）：付款 PAID / PENDING 与无应付直接记 PAID 的分支写入，`COALESCE` 只写一次；判定一律用 `PurchaseOrderWriter.paid`（`paid_at` 非空，或待付款且 `last_action = PAID` 兼容旧版本），不要再直接比 `last_action`。
+- 已付的单：提交循环只续传 submit、不再付款；`PurchaseOrderWriter.rejected` 对已付单改走 `holdPaid`——不迁移、不换源、不发 `PurchaseOrderFailed`，停住（`last_action = PAID_HOLD`）并开 `PAID_NOT_ACCEPTED`（PO，SLA 4 小时）；付款后业务拒绝同样开 `PAID_NOT_ACCEPTED`。人工换源仍允许（退款后），但不再尝试付款前取消。
+- 测试：`application/PaidMarkerTest`；app `SupplyOpsIntegrationTest` 的 `paidOrder*`（内存供应商 `fault.submitPaid`）。

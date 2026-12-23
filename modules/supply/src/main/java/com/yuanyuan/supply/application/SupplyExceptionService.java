@@ -140,7 +140,7 @@ class SupplyExceptionService implements SupplyExceptionApi {
                 if (st == PurchaseOrderStatus.NEEDS_ACTION) {
                     PoUpdate u = new PoUpdate(
                             null, null, false, null, null, null, null, now, "RETRY", null, null, null, null, null, null,
-                            null);
+                            null, null);
                     if (!writer.move(po, PurchaseOrderStatus.SUBMITTING, u)) {
                         throw new BizException(SupplyError.SUP_CONCURRENT_UPDATE);
                     }
@@ -226,9 +226,10 @@ class SupplyExceptionService implements SupplyExceptionApi {
         cancels.resolve(r, po, cmd.interceptSucceeded(), "manual intercept");
     }
 
-    /** 换源前：未付款且供应商支持付款前取消时，尽力取消供应商侧订单（失败只记日志）。 */
+    /** 换源前：未付款（已付的不取消，退款由运营与供应商核对）且供应商支持付款前取消时，尽力取消供应商侧订单（失败只记日志）。 */
     private void cancelUnpaidAtSupplier(PoRow po) {
         if (po.extOrderId() == null
+                || PurchaseOrderWriter.paid(po)
                 || !PurchaseOrderStatus.valueOf(po.status()).beforeAcceptance()
                 || !calls.declares(
                         po.providerCode(), po.connectionId(), SupplierCapability.ORDER_CANCEL_BEFORE_PAYMENT)) {

@@ -204,7 +204,7 @@ class PurchaseOrderService implements PurchaseOrderApi {
 
     static PoUpdate closed(Instant now, String action) {
         return new PoUpdate(
-                null, null, false, null, null, null, null, null, action, null, null, null, null, null, null, now);
+                null, null, false, null, null, null, null, null, action, null, null, null, null, null, null, now, null);
     }
 
     static PurchaseOrderCancelResolved resolved(

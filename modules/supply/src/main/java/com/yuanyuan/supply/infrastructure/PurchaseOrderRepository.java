@@ -63,14 +63,16 @@ public class PurchaseOrderRepository {
             Instant deliveredAt,
             Instant closedAt,
             int version,
-            Instant createdAt) {}
+            Instant createdAt,
+            /** 向供应商付款（含付款处理中、无应付）完成的时间，只写一次；非空 = 已付，不再付款、不自动换源（iteration-5 #1042）。 */
+            Instant paidAt) {}
 
     static final String PO_COLS = "id, po_no, root_po_no, delivery_no, route_seq, fulfillment_no, order_no,"
             + " seller_id, supplier_id, provider_code, connection_id, biz_code, warehouse_id, mode, ship_to_enc,"
             + " ship_to_state, ship_to_zip3, address_version, address_change_no, status, expected_total,"
             + " max_acceptable_total, actual_total, currency, adapter_state, ext_order_id, payable, attempt,"
             + " next_attempt_at, lease_until, last_action, last_error, reject_code, promised_ship_by, submitted_at,"
-            + " accepted_at, shipped_at, delivered_at, closed_at, version, created_at";
+            + " accepted_at, shipped_at, delivered_at, closed_at, version, created_at, paid_at";
 
     static PoRow po(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new PoRow(
@@ -114,7 +116,8 @@ public class PurchaseOrderRepository {
                 instant(rs, "delivered_at"),
                 instant(rs, "closed_at"),
                 rs.getInt("version"),
-                instant(rs, "created_at"));
+                instant(rs, "created_at"),
+                instant(rs, "paid_at"));
     }
 
     /** 插入；（delivery_no, route_seq）或 po_no 重复时抛 DuplicateKeyException。 */
@@ -277,7 +280,9 @@ public class PurchaseOrderRepository {
             Instant acceptedAt,
             Instant shippedAt,
             Instant deliveredAt,
-            Instant closedAt) {
+            Instant closedAt,
+            /** 付款完成时间（只在为空时写入，之后任何写回都不覆盖）。 */
+            Instant paidAt) {
 
         public PoUpdate withShipped(Instant t) {
             return new PoUpdate(
@@ -296,7 +301,8 @@ public class PurchaseOrderRepository {
                     acceptedAt,
                     t,
                     deliveredAt,
-                    closedAt);
+                    closedAt,
+                    paidAt);
         }
 
         public PoUpdate withDelivered(Instant t) {
@@ -316,12 +322,14 @@ public class PurchaseOrderRepository {
                     acceptedAt,
                     shippedAt,
                     t,
-                    closedAt);
+                    closedAt,
+                    paidAt);
         }
 
         public static PoUpdate of(String status) {
             return new PoUpdate(
-                    status, null, false, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                    status, null, false, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                    null);
         }
     }
 
@@ -349,6 +357,7 @@ public class PurchaseOrderRepository {
                           shipped_at = COALESCE(shipped_at, :shipped),
                           delivered_at = COALESCE(delivered_at, :delivered),
                           closed_at = COALESCE(closed_at, :closed),
+                          paid_at = COALESCE(paid_at, :paid),
                           version = version + 1,
                           updated_at = :now
                         WHERE id = :id AND status = :from AND version = :v""")
@@ -368,6 +377,7 @@ public class PurchaseOrderRepository {
                 .param("shipped", utc(u.shippedAt()))
                 .param("delivered", utc(u.deliveredAt()))
                 .param("closed", utc(u.closedAt()))
+                .param("paid", utc(u.paidAt()))
                 .param("now", utc(now))
                 .param("id", id)
                 .param("from", fromStatus)

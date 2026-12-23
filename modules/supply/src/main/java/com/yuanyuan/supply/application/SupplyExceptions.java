@@ -27,6 +27,9 @@ public class SupplyExceptions {
     public static final String PRICE_ABOVE_MAX = "PRICE_ABOVE_MAX";
     public static final String AWAITING_FUNDS = "AWAITING_FUNDS";
     public static final String PAYMENT_FAILED = "PAYMENT_FAILED";
+    /** 已付款，供应商却拒单、拦截（业务拒绝）或账号停用：不自动换源，核对受理或退款（iteration-5 #1042）。 */
+    public static final String PAID_NOT_ACCEPTED = "PAID_NOT_ACCEPTED";
+
     public static final String CANCEL_INTERCEPT = "CANCEL_INTERCEPT";
     public static final String CARRIER_UNMAPPED = "CARRIER_UNMAPPED";
     public static final String CONNECTION_AUTH = "CONNECTION_AUTH";
@@ -63,6 +66,7 @@ public class SupplyExceptions {
 
     private static final Map<String, Duration> SLA = Map.of(
             AWAITING_FUNDS, Duration.ofHours(4),
+            PAID_NOT_ACCEPTED, Duration.ofHours(4),
             CANCEL_INTERCEPT, Duration.ofHours(4),
             ACCOUNT_SUSPENDED, Duration.ofHours(1),
             CONNECTION_AUTH, Duration.ofHours(1));

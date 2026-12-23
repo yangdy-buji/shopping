@@ -57,6 +57,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       （已受理且有成本直接受理；取消 / 拒绝按拒单；其余用已存的续传状态继续协议，供应商按采购单号幂等不会再建一单），查不到才从头重新提交；
  *       没声明的转人工（NEEDS_ACTION + UNKNOWN_OUTCOME 工单）、不重提（总控决定 S4）。
  *   <li>有待处理的取消请求时不付款（交给 supply.po-cancel）。
+ *   <li><b>已付</b>（iteration-5 #1042）：以 {@code paid_at} 判定（{@link PurchaseOrderWriter#paid}），付款成功、处理中或无应付时写入、不再覆盖；
+ *       已付的单只续传 submit、不再付款，付款后被拒、被拦（业务拒绝）或账号停用都停住开 PAID_NOT_ACCEPTED 工单，不自动换源。
  *   <li><b>运费预询价</b>（S3c，platform-spi #348）：声明 FREIGHT_QUOTE 的提供方在首次提交前先 {@code quoteShipping}，选中的方式作为
  *       {@code preferredShippingOption} 下单，预期总额与上限改为「货款 + 运费」；付款前按货款上限与运费上限分开判定（拿不到应付拆分时比总额）。
  *       没声明的提供方口径不变（只比货款）。
@@ -76,7 +78,7 @@ public class PurchaseOrderSubmitter {
     /** last_action 标记。 */
     static final String LOOKUP_REQUIRED = "LOOKUP_REQUIRED";
 
-    static final String PAID = "PAID";
+    static final String PAID = PurchaseOrderWriter.PAID;
 
     /** 发货国（一期只有美国仓）。 */
     static final String SHIP_FROM = "US";
@@ -190,9 +192,9 @@ public class PurchaseOrderSubmitter {
                 }
                 yield needsFreightQuote(po) ? quote(po) : submit(po);
             }
-            // last_action = PAID 是“已向供应商付过款”的唯一标记：之后只续传 submit 等供应商确认。
-            // 付款后的任何写回都不得把它改成别的值（见 actionAfterSubmit），否则下一轮会再付一次。
-            case AWAITING_PAYMENT -> PAID.equals(po.lastAction()) ? submit(po) : pay(po);
+            // 已付以 paid_at 为准（iteration-5 #1042）：付款成功 / 处理中 / 无应付时写入且不再覆盖，之后只续传 submit 等供应商确认。
+            // 原先只看 last_action = PAID，付款后续传遇到需人工、业务拒绝时被改写，人工重试会再付一次。
+            case AWAITING_PAYMENT -> PurchaseOrderWriter.paid(po) ? submit(po) : pay(po);
             default -> false;
         };
     }
@@ -236,7 +238,7 @@ public class PurchaseOrderSubmitter {
                 move(
                         po,
                         status,
-                        schedule(now.plus(wait), actionAfterSubmit(po.status(), po.lastAction()))
+                        schedule(now.plus(wait), actionAfterSubmit(po))
                                 .withState(state)
                                 .withAttempt());
                 yield now0;
@@ -266,7 +268,7 @@ public class PurchaseOrderSubmitter {
                 move(
                         po,
                         status,
-                        schedule(now.plus(PAY_PENDING_RECHECK), actionAfterSubmit(po.status(), po.lastAction()))
+                        schedule(now.plus(PAY_PENDING_RECHECK), actionAfterSubmit(po))
                                 .withState(state));
                 yield false;
             }
@@ -300,14 +302,9 @@ public class PurchaseOrderSubmitter {
         };
     }
 
-    /** 已向供应商付过款（或付款结果处理中），正在等供应商确认受理。 */
-    static boolean paid(String status, String lastAction) {
-        return PurchaseOrderStatus.AWAITING_PAYMENT.name().equals(status) && PAID.equals(lastAction);
-    }
-
-    /** submit 之后留在提交循环时写回的 last_action：已付的保持不变（null = 不改），其余记 SUBMIT。 */
-    static String actionAfterSubmit(String status, String lastAction) {
-        return paid(status, lastAction) ? null : "SUBMIT";
+    /** submit 之后留在提交循环时写回的 last_action：已付的保持不变（null = 不改），其余记 SUBMIT。已付判定见 {@link PurchaseOrderWriter#paid}。 */
+    static String actionAfterSubmit(PoRow po) {
+        return PurchaseOrderWriter.paid(po) ? null : "SUBMIT";
     }
 
     // ---------------------------------------------------------------- 运费预询价（S3c，platform-spi #348）
@@ -487,17 +484,21 @@ public class PurchaseOrderSubmitter {
     // ---------------------------------------------------------------- 付款
 
     /**
-     * 向供应商付采购单应付款：还没有应付金额或供应商单号时不调付款，直接记 last_action = PAID；有待处理的取消请求时停住（PAY_HELD）。
+     * 向供应商付采购单应付款：还没有应付金额或供应商单号时不调付款，直接记 last_action = PAID 与 paid_at（付款步骤已完成：契约要求待付款必带
+     * 应付与供应商单号，走到这里只能是异常数据，无法确认供应商没有扣款，按已付保守处理——不再付款、不自动换源）；有待处理的取消请求时停住（PAY_HELD）。
      * 付款前比上限：有运费预询价的货款与运费分开判定，否则比 max_acceptable_total；超了停住（PAY_BLOCKED）并开 PRICE_ABOVE_MAX 异常。
-     * 以 poNo + ":pay" 为幂等键调用付款，SpiException 交 onError；PAID 写供应商订单 ACCEPTED 并记 last_action = PAID（之后只续传 submit），
-     * PENDING 30 秒后再查。
+     * 以 poNo + ":pay" 为幂等键调用付款，SpiException 交 onError；PAID 写供应商订单 ACCEPTED 并记 last_action = PAID 与 paid_at（之后只续传
+     * submit），PENDING 同样记 paid_at（款可能已扣，不得再付或换源），30 秒后续传。
      * 余额不足转 AWAITING_FUNDS、1 小时后重付，并开 AWAITING_FUNDS 异常。
      */
     private boolean pay(PoRow po) {
         Instant now = clock.instant();
         Currency cur = Currency.getInstance(po.currency());
         if (po.payable() == null || po.extOrderId() == null) {
-            return write(() -> move(po, PurchaseOrderStatus.AWAITING_PAYMENT, schedule(now, PAID)));
+            return write(() -> move(
+                    po,
+                    PurchaseOrderStatus.AWAITING_PAYMENT,
+                    schedule(now, PAID).withPaidAt(now)));
         }
         Money payable = Money.of(po.payable(), cur);
         Money max = Money.of(po.maxAcceptableTotal(), cur);
@@ -577,10 +578,16 @@ public class PurchaseOrderSubmitter {
                             t,
                             outcome.supplierPaymentId(),
                             t);
-                    yield move(po, PurchaseOrderStatus.AWAITING_PAYMENT, schedule(t, PAID));
+                    yield move(
+                            po,
+                            PurchaseOrderStatus.AWAITING_PAYMENT,
+                            schedule(t, PAID).withPaidAt(t));
                 }
                 case PENDING -> {
-                    move(po, PurchaseOrderStatus.AWAITING_PAYMENT, schedule(t.plus(PAY_PENDING_RECHECK), PAID));
+                    move(
+                            po,
+                            PurchaseOrderStatus.AWAITING_PAYMENT,
+                            schedule(t.plus(PAY_PENDING_RECHECK), PAID).withPaidAt(t));
                     yield false;
                 }
                 case INSUFFICIENT_FUNDS -> {
@@ -647,7 +654,7 @@ public class PurchaseOrderSubmitter {
     /** 结果未知：付款或付款后续传的退避重试；提交且未付款时能反查的转 LOOKUP_REQUIRED，不能反查的转人工。 */
     private boolean onUnknownOutcome(
             PoRow po, String op, SpiException e, PurchaseOrderStatus status, String kind, Instant now) {
-        if (!"SUBMIT".equals(op) || paid(po.status(), po.lastAction())) {
+        if (!"SUBMIT".equals(op) || PurchaseOrderWriter.paid(po)) {
             // 付款后的续传结果未知：退避重试（backoff 不改 last_action）。反查分支只在 SUBMITTING 下处理，
             // 这里写成 LOOKUP_REQUIRED 会丢掉“已付”标记
             return backoff(po, op, e);
@@ -672,7 +679,10 @@ public class PurchaseOrderSubmitter {
         return backoff(po, op, e);
     }
 
-    /** 账号冻结：连接健康记 FROZEN、开 ACCOUNT_SUSPENDED 异常；提交中或待付款的按拒单处理，其余停住。 */
+    /**
+     * 账号冻结：连接健康记 FROZEN、开 ACCOUNT_SUSPENDED 异常；提交中或待付款的按拒单处理（已付的由 writer 停住并开 PAID_NOT_ACCEPTED，
+     * 不换源），其余停住。
+     */
     private boolean onAccountSuspended(
             PoRow po, String op, SpiException e, PurchaseOrderStatus status, String kind, Instant now) {
         suppliers.updateHealth(po.connectionId(), "FROZEN", kind + ": " + e.getMessage(), now);
@@ -691,11 +701,13 @@ public class PurchaseOrderSubmitter {
         return false;
     }
 
-    /** 业务拒绝：提交中的按拒单，其余停住并开 PAYMENT_FAILED 异常。 */
+    /** 业务拒绝：提交中的按拒单；已付款的（付款后续传被拒）停住并开 PAID_NOT_ACCEPTED，其余停住并开 PAYMENT_FAILED 异常。 */
     private boolean onBusinessRejected(PoRow po, String op, SpiException e, PurchaseOrderStatus status, String kind) {
         String reason = e.reasonCode().orElse("OTHER");
         if (status == PurchaseOrderStatus.SUBMITTING) {
             writer.rejected(po, reason, e.getMessage(), null, false);
+        } else if (PurchaseOrderWriter.paid(po)) {
+            writer.holdPaid(po, reason, e.getMessage(), null);
         } else {
             move(po, status, stop(op, kind));
             exceptions.open(
@@ -782,12 +794,12 @@ public class PurchaseOrderSubmitter {
 
     /** 留在提交循环：next 到期再来。 */
     static Update schedule(Instant next, String action) {
-        return new Update(next, action, null, null, false, null, null, false, null);
+        return new Update(next, action, null, null, false, null, null, false, null, null);
     }
 
     /** 离开提交循环（等人工或终态）。 */
     static Update stop(String action, String error) {
-        return new Update(null, action, error, null, false, null, null, false, null);
+        return new Update(null, action, error, null, false, null, null, false, null, null);
     }
 
     /** {@link PoUpdate} 的小构造器。 */
@@ -800,30 +812,35 @@ public class PurchaseOrderSubmitter {
             String extOrderId,
             Money payable,
             boolean attempt,
-            Instant submittedAt) {
+            Instant submittedAt,
+            Instant paidAt) {
 
         Update withState(String s) {
-            return new Update(next, action, error, s, reset, extOrderId, payable, attempt, submittedAt);
+            return new Update(next, action, error, s, reset, extOrderId, payable, attempt, submittedAt, paidAt);
         }
 
         Update resetState() {
-            return new Update(next, action, error, null, true, extOrderId, payable, attempt, submittedAt);
+            return new Update(next, action, error, null, true, extOrderId, payable, attempt, submittedAt, paidAt);
         }
 
         Update withExt(String ext, Money p) {
-            return new Update(next, action, error, state, reset, ext, p, attempt, submittedAt);
+            return new Update(next, action, error, state, reset, ext, p, attempt, submittedAt, paidAt);
         }
 
         Update withError(String e) {
-            return new Update(next, action, e, state, reset, extOrderId, payable, attempt, submittedAt);
+            return new Update(next, action, e, state, reset, extOrderId, payable, attempt, submittedAt, paidAt);
         }
 
         Update withAttempt() {
-            return new Update(next, action, error, state, reset, extOrderId, payable, true, submittedAt);
+            return new Update(next, action, error, state, reset, extOrderId, payable, true, submittedAt, paidAt);
+        }
+
+        Update withPaidAt(Instant t) {
+            return new Update(next, action, error, state, reset, extOrderId, payable, attempt, submittedAt, t);
         }
 
         Update withSubmittedAt(Instant t) {
-            return new Update(next, action, error, state, reset, extOrderId, payable, attempt, t);
+            return new Update(next, action, error, state, reset, extOrderId, payable, attempt, t, paidAt);
         }
 
         PoUpdate toPoUpdate() {
@@ -843,7 +860,8 @@ public class PurchaseOrderSubmitter {
                     null,
                     null,
                     null,
-                    null);
+                    null,
+                    paidAt);
         }
     }
 }
