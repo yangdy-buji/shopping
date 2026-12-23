@@ -79,7 +79,7 @@ images 记「跳过（未改镜像相关）」时，重新判定须仍为不需�
 `scripts/ci/nightly-full.sh`：在专用 worktree `<主仓库>/.worktrees/nightly`（没有就 `git worktree add --detach`）检出最新 `github/main`，
 `git clean -fdx` 后以 `SHOP_GATE_FORCE_FULL=1` 跑全量 local-ci。轻量段在轻量锁 `/tmp/shop-spi-gate-light.lock` 下跑；重段按 `run-gate.sh`
 的票据队列 `/tmp/shop-spi-gate.queue` 排队取门禁锁 `/tmp/shop-spi-gate.lock`（等锁不抢；部署在等锁时让部署先走），持锁期间暂停本机 dev（compose 项目 `shop`）与 staging 容器，
-跑完、失败或被终止都会恢复（platform-spi #939；`SHOP_NIGHTLY_PAUSE_DEV=0` 不停 dev）。停 dev 是为了腾内存：开发机 Colima 现为 8 GB、dev 常驻约 4 GB，
+跑完、失败或被终止都会恢复（platform-spi #940；`SHOP_NIGHTLY_PAUSE_DEV=0` 不停 dev）。停 dev 是为了腾内存：开发机 Colima 现为 8 GB、dev 常驻约 4 GB，
 两者同开时测试用的 MySQL 会被 OOM 杀掉，之后的集成测试全部报 `Communications link failure`（2026-12-12 至 12-22 多晚失败的原因）。
 取 main 先走 remote `github`（开发机上是 SSH，2026-12-23 实测会持续断开），失败改走 HTTPS；都失败则每 3 分钟重试、最多 10 次；仍失败则当晚不跑，日志写明「本次没有跑全量」。
 

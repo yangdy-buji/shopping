@@ -9,7 +9,7 @@
 # 做法：在专用 worktree（缺省 <仓库>/.worktrees/nightly，没有就 git worktree add --detach）检出提交并 git clean -fdx，
 # 先在轻量段锁下跑 local-ci --stage light，再按 run-gate.sh 的约定排队取门禁锁（/tmp/shop-spi-gate.lock，先来后到的票据目录
 # /tmp/shop-spi-gate.queue；等锁不抢锁；部署在等锁时让部署先走），持锁期间停本机 dev（compose 项目 shop）与 staging 容器、跑 --stage heavy，结束后恢复并只释放自己的锁。
-# 停 dev 是为了腾内存：开发机 Colima 只有 8 GB，dev 常驻约 4 GB，两者同开时测试用的 MySQL 会被 OOM 杀掉（platform-spi #939）。
+# 停 dev 是为了腾内存：开发机 Colima 只有 8 GB，dev 常驻约 4 GB，两者同开时测试用的 MySQL 会被 OOM 杀掉（platform-spi #940）。
 # 取代码：remote（开发机上走 SSH）失败就改走 HTTPS（仓库公开，不需要凭证），都失败按 SHOP_NIGHTLY_FETCH_TRIES 重试，仍失败退出 2。
 # 以 SHOP_GATE_FORCE_FULL=1、基线 = 该提交本身运行：强制全量 14 道（含 images）。
 # 结果：~/.cache/shop-gate/nightly/<美东日期>-<短 sha>.md；通过时推进 last-green（只前进、不后退）并追加 green.log。
