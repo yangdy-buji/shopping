@@ -111,7 +111,7 @@
     - **要你或小程序侧做**：微信后台把 `uxapp.yangdy.com` 加入 request 与 downloadFile 合法域名；真机确认首页轮播显示、自动播放与手动切换（后端验证不了）；注册带 `agreementAccepted`、登录页只留微信登录、浏览记录清空入口（第 5 条与隐私政策一节已提过，小程序代码里还没有）。轮播字段 `floors[].banners[].image` 已核实小程序读法正确，不用改。
     - **知道一下**：演示商品与类目的图片是彩色棋盘格占位图，不是加载失败，要真实图片需你提供素材；m6 通道跑门禁时站点停约 25 分钟；同步过去的接口参考里多了两个公众号 H5 付款人授权接口（`GET /auth/wechat/payer`、`/auth/wechat/payer-callback`，小程序用不到）和几个可选字段（`brandName`、`businessLicenseCreditCode`、`businessLicenseUrl`、`agreementAccepted`）。
     - **顺带修的缺陷（PR #590，iteration-5 #1039）**：#586 的监听器停机逻辑在上下文停止后再启动时没有复位，测试框架暂停再启用缓存的上下文后监听器全部被跳过，整套后端测试里依赖异步监听器的用例失败（AccountFlow、PrivacyRights、Risk），main 门禁因此不过；生产进程只停一次，正常不触发。修复后 #590、#588、#589 经开发机合并列车通过（12 道通过、2 道按仅后端模式跳过）。
-    - **仍未解决**：GitHub Actions 账单问题（见第 13 条），合并时绕过了 main 的 `ci-ok` 检查规则，依据是本机门禁；每晚全量门禁 12-17 起没过，m6 这次部署因此带 `SHOP_SKIP_FULL_GATE_CHECK=1`，#590 修掉其中一个原因，12-22 夜里那次的结果要再看；设计变更 cn-#79、#80 与 iteration-5 #1036–#1039 还没同步 Claude Docs 主文档。
+    - **仍未解决**：GitHub Actions 账单问题（见第 13 条），合并时绕过了 main 的 `ci-ok` 检查规则，依据是本机门禁；每晚全量门禁 12-17 起没过，m6 这次部署因此带 `SHOP_SKIP_FULL_GATE_CHECK=1`，#590 修掉其中一个原因，12-22 夜里那次的结果要再看。设计变更 2026-12-22 已同步 Claude Docs 主文档（`docs/design/` 自 12-12 上次同步以来的改动：iteration-5 #1027–#1033、#1037–#1039 与 cn-#67、#74、#77；写在“实现记录 / 迭代 5”各领域末尾的“全局 review”小节，并原地改了售后、价格与金额一致性、防恶意占库存、超时与定时任务、API 与鉴权规范、中国站六页的对应句子）；cn-#79、#80 只涉及 staging 入口与 runbook，没有设计页改动。
 
 **配置管理（摩天轮）**
 
