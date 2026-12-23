@@ -24,6 +24,8 @@
 
 未配齐时 health 为 DOWN，打单报渠道不可用（履约进重试与待办），美国站不受影响。
 
+上线前在部署机跑 `scripts/deploy-prod.sh --check --profile cn` 核对快递鸟配置：用户 ID、ApiKey、月结卡号齐全，`KDNIAO_ENVIRONMENT=LIVE`，`KDNIAO_BASE_URL` 不写，轨迹接口不是 `free`。只核对格式，不访问快递鸟。
+
 ## 换账号
 现在的用户 ID 与 ApiKey 是用户个人账号的（Roo voyageseek 空间 `vk_de659135-0dc7-4608-8fd7-6c77534af054`），上线前要换成公司账号，付费套餐也买在公司账号上。只改部署配置，不改代码：
 1. 站点配置 `KDNIAO_EBUSINESS_ID` 换成新用户 ID，secrets `SHOP_SECRET_<环境>_KDNIAO_API_KEY` 换成新 ApiKey，重新部署后端（web 与 worker）。

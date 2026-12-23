@@ -66,3 +66,6 @@
 
 ## 真实商户小额验证
 只在中国站 staging、每笔不超过 0.10 元、每次先在对话里确认，验完立即退款。
+
+## 正式部署前核对
+站点文件（`deploy/env/cn-prod.site.env`）与 secrets 填好后，在生产主机上执行 `scripts/deploy-prod.sh --profile cn --check`，会列出缺的或格式不对的项（只报键名）。正式环境要设 `WECHATPAY_ENVIRONMENT=LIVE`；接口地址与通知地址不用写，缺省就是正式值（cn-#92）。

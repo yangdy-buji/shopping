@@ -82,7 +82,7 @@
 
 ## 8. 2026-12-23 按现行文档复核：上线前剩余工作
 
-给用户看的方案：https://claude.ai/artifact/TTzKL3rkZACnL71uAPgE5T 。状态：用户 2026-12-23 确认首发用快递鸟 + 顺丰月结；L1–L6 与“顺手改”各项已改（cn-#93，只对模拟服务验证），L7 等支付凭证预检合并后接着做。依据是快递鸟在线文档（[顺丰](https://www.yuque.com/kdnjishuzhichi/dfcrg1/gnkxg17tlwwn7m0p)、[电子面单](https://www.yuque.com/kdnjishuzhichi/dfcrg1/xxvu6s)、[面单文件](https://www.yuque.com/kdnjishuzhichi/dfcrg1/gpbr00)、[即时查询](https://www.yuque.com/kdnjishuzhichi/dfcrg1/yv7zgv)、[轨迹订阅](https://www.yuque.com/kdnjishuzhichi/dfcrg1/qkzowx)、[返回编码](https://www.yuque.com/kdnjishuzhichi/weubcu/nm3ngs)），没有对真实快递鸟跑过。
+给用户看的方案：https://claude.ai/artifact/TTzKL3rkZACnL71uAPgE5T 。状态：用户 2026-12-23 确认首发用快递鸟 + 顺丰月结；L1–L7 与“顺手改”各项已改（cn-#93），只对模拟服务验证过。依据是快递鸟在线文档（[顺丰](https://www.yuque.com/kdnjishuzhichi/dfcrg1/gnkxg17tlwwn7m0p)、[电子面单](https://www.yuque.com/kdnjishuzhichi/dfcrg1/xxvu6s)、[面单文件](https://www.yuque.com/kdnjishuzhichi/dfcrg1/gpbr00)、[即时查询](https://www.yuque.com/kdnjishuzhichi/dfcrg1/yv7zgv)、[轨迹订阅](https://www.yuque.com/kdnjishuzhichi/dfcrg1/qkzowx)、[返回编码](https://www.yuque.com/kdnjishuzhichi/weubcu/nm3ngs)），没有对真实快递鸟跑过。
 
 ### 8.1 代码（上线前必须）
 
