@@ -17,7 +17,7 @@ COPY . .
 # 增量传输（docs/runbook/prod-images.md §5）：构建产物的修改时间统一成固定值，内容没变的文件进镜像后层哈希就不变，
 # 主机已有的层不用重传（jar 本身由根 pom 的 project.build.outputTimestamp 保证字节相同）
 ARG LAYER_MTIME_EPOCH=1767225600
-# Maven 发行包（Wrapper 下载）先单独取、失败隔 15、30……秒重试：Wrapper 自己不重试，中央仓库偶发 404 会让整个构建失败（platform-spi #942）
+# Maven 发行包（Wrapper 下载）先单独取、失败隔 15、30……秒重试：Wrapper 自己不重试，一次网络抖动就会让整个构建失败（platform-spi #942）
 RUN S=; if [ -s .ci-maven-settings.xml ]; then S="-s .ci-maven-settings.xml"; fi \
  && for i in 1 2 3 4 5 6; do MVNW_REPOURL=${MAVEN_MIRROR_URL:-} ./mvnw -v > /dev/null && break; \
       [ "$i" = 6 ] && exit 1; echo "Maven 下载失败（第 $i 次），$((i * 15)) 秒后重试"; sleep $((i * 15)); done \
