@@ -498,6 +498,32 @@ groups:
         annotations:
           summary: '{{ .Labels.check }} 有 {{ .Values.A.Value }} 条未处理差异（金额一致性巡检 / 每日对账汇总，报表模块上报）'
           runbook_url: docs/runbook/incidents.md#对账与巡检差异
+      - uid: shop-payment-reconcile-diff
+        title: 支付渠道对账差异未处理
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (provider) (shop_payment_reconcile_open_diffs)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '{{ .Labels.provider }} 渠道日对账有 {{ .Values.A.Value }} 条未处理差异（渠道与本地流水不一致）'
+          runbook_url: docs/runbook/incidents.md#对账与巡检差异
       - uid: shop-supply-wallet-low
         title: 供应商余额低于水位
         condition: B
