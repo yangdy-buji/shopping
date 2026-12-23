@@ -747,6 +747,8 @@ services:
     # 域名方式（SHOP_DOMAIN_MODE=1）的主机名与开关由 scripts/lib/deploy-common.sh derive_domains 推导，端口与证书目录在
     # deploy/compose.domains.yaml（推导时自动追加到 COMPOSE_FILE）；缺省 = 只有旧端口方式，与之前完全相同
     environment:
+      # 网关挂载文件的内容摘要（deploy-dev-local.sh 设置）：内容变了 compose 才重建网关，没变就不中断入口（cn-#100）
+      GATEWAY_CONFIG_HASH: ${GATEWAY_CONFIG_HASH:-}
       ADMIN_WEB_PORT: ${ADMIN_WEB_PORT:-8080}
       BUYER_WEB_PORT: ${BUYER_WEB_PORT:-3000}
       # 网关前的可信上游代理网段（逗号或空格分隔；生产）；dev / staging 无上游代理

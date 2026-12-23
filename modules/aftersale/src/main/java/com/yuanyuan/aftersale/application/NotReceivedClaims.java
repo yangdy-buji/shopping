@@ -70,8 +70,8 @@ class NotReceivedClaims {
     }
 
     /**
-     * 买家报“未收到货”（未指定行时取全部已发货的商品行）：行上有等买家选择的丢件系统单时按本次选择处理它；行被其他售后占用则拒绝。
-     * 各行须已发货且已到可报未收到的时间，按可退上限累计金额，再按签收证明、买家风险与金额判定：可自动的建单后系统直接同意，
+     * 买家报“未收到货”（未指定行时取全部已发货且未退完的商品行）：行上有等买家选择的丢件系统单时按本次选择处理它；行被其他售后占用则拒绝。
+     * 各行须已发货、未退完且已到可报未收到的时间，按可退上限累计金额，再按签收证明、买家风险与金额判定：可自动的建单后系统直接同意，
      * 否则建单进人工审核节点并开 P2 客服工单。买家要求补发时建补发单（行金额为 0），否则建已发货仅退款单。返回售后单号。
      */
     String notReceived(ReportNotReceivedCommand cmd) {
@@ -116,18 +116,45 @@ class NotReceivedClaims {
         return a.no();
     }
 
-    /** 申请的行：未指定时取全部已发货的商品行。 */
+    /** 申请的行：未指定时取全部已发货且未退完的商品行；都已退完则拒绝。 */
     private static List<ItemApply> itemsOrShipped(ReportNotReceivedCommand cmd, OrderContext ctx) {
         List<ItemApply> items = cmd.items();
         if (items == null || items.isEmpty()) {
-            items = new ArrayList<>();
-            for (ItemForAftersale it : ctx.items().values()) {
-                if (it.itemType() == ItemType.GOODS && it.shippedAt() != null) {
-                    items.add(new ItemApply(it.itemId(), null, null));
-                }
+            boolean shipped = ctx.items().values().stream().anyMatch(NotReceivedClaims::shippedGoods);
+            items = claimableItems(ctx).stream()
+                    .map(id -> new ItemApply(id, null, null))
+                    .toList();
+            if (shipped && items.isEmpty()) {
+                throw alreadyRefunded();
             }
         }
         return items;
+    }
+
+    private static boolean shippedGoods(ItemForAftersale it) {
+        return it.itemType() == ItemType.GOODS && it.shippedAt() != null;
+    }
+
+    /** 可报未收到的行：已发货且未退完的商品行（订单详情入口 {@link OrderEntries} 同此判定）。 */
+    static List<Long> claimableItems(OrderContext ctx) {
+        return ctx.items().values().stream()
+                .filter(it ->
+                        shippedGoods(it) && ctx.line(it.itemId()).remainingQty().isPositive())
+                .map(ItemForAftersale::itemId)
+                .toList();
+    }
+
+    /** 该行是否已到可报未收到的时间。 */
+    static boolean open(OrderContext ctx, long itemId, PolicyConfig cfg, Instant now) {
+        Instant opens =
+                ReturnPolicyEngine.inrOpensAt(ctx.timing(itemId), ctx.order().promisedDeliveryLatest(), cfg);
+        return opens == null || !now.isBefore(opens);
+    }
+
+    private static BizException alreadyRefunded() {
+        return new BizException(
+                AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "alreadyRefunded"));
     }
 
     /** 行被占用时：是本买家等选择的丢件系统单则按本次选择处理并返回其单号，否则拒绝；都未占用返回 null。 */
@@ -149,7 +176,7 @@ class NotReceivedClaims {
         return null;
     }
 
-    /** 校验各行已发货且已到可报未收到的时间，累计按件可退上限作为申请金额。 */
+    /** 校验各行已发货、未退完且已到可报未收到的时间，累计按件可退上限作为申请金额。 */
     private static Money claimAmount(OrderContext ctx, List<LineSpec> lines, PolicyConfig cfg, Instant now) {
         Money amount = Money.zero(SiteContext.currency());
         for (LineSpec l : lines) {
@@ -159,9 +186,11 @@ class NotReceivedClaims {
                         AftersaleError.AFTERSALE_NOT_ELIGIBLE,
                         MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "notShipped"));
             }
-            Instant opens = ReturnPolicyEngine.inrOpensAt(
-                    ctx.timing(l.itemId()), ctx.order().promisedDeliveryLatest(), cfg);
-            if (opens != null && now.isBefore(opens)) {
+            // 已退完的行再报会建出金额为 0 的售后单（变更 iteration-5 #1048）
+            if (!ctx.line(l.itemId()).remainingQty().isPositive()) {
+                throw alreadyRefunded();
+            }
+            if (!open(ctx, l.itemId(), cfg, now)) {
                 throw new BizException(AftersaleError.AFTERSALE_NOT_RECEIVED_TOO_EARLY);
             }
             amount = amount.plus(RefundMath.quantityCap(ctx.line(l.itemId()), l.quantity()));

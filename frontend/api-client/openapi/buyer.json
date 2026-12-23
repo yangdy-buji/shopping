@@ -4407,6 +4407,48 @@
         ]
       }
     },
+    "/api/buyer/v1/offers/shipping-estimate": {
+      "get": {
+        "operationId": "offerShippingEstimate",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "regionCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "items",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingEstimateResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "中国站按收货省份试算运费与预计送达（items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准）",
+        "tags": [
+          "buyer-product"
+        ]
+      }
+    },
     "/api/buyer/v1/offers/{offerId}/delivery-estimate": {
       "get": {
         "operationId": "delivery",
@@ -6366,6 +6408,30 @@
           }
         },
         "summary": "全店满额包邮门槛（公开，CDN 60 秒；没有生效活动时 active = false）",
+        "tags": [
+          "buyer-site"
+        ]
+      }
+    },
+    "/api/buyer/v1/site/payment-methods": {
+      "get": {
+        "operationId": "sitePaymentMethods",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "本发起端可用的支付方式（公开；CARD / PAYPAL / WECHAT_PAY / ALIPAY 等）",
         "tags": [
           "buyer-site"
         ]
@@ -12470,6 +12536,38 @@
           },
           "sessionId": {
             "type": "string"
+          }
+        }
+      },
+      "ShippingEstimateResponse": {
+        "type": "object",
+        "properties": {
+          "beforeCutoff": {
+            "type": "boolean"
+          },
+          "deliverable": {
+            "type": "boolean"
+          },
+          "earliest": {
+            "type": "string",
+            "format": "date"
+          },
+          "freight": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "latest": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "shippable": {
+            "type": "boolean"
           }
         }
       },

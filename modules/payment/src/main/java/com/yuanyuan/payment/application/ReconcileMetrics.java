@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 渠道日对账差异指标 {@code shop_payment_reconcile_open_diffs{provider}}：还没有人处理的差异（OPEN）条数，告警 shop-payment-reconcile-diff
- * （docs/runbook/alerting.md，变更 platform-spi #940）。跨日待核对（PENDING_NEXT_DAY）与待复核（RESOLVING）不计。
+ * （docs/runbook/alerting.md，变更 platform-spi #941）。跨日待核对（PENDING_NEXT_DAY）与待复核（RESOLVING）不计。
  * 只在 worker 上报；抓取时查询、1 分钟内复用结果，重启后不丢、处置后随即回落；查询失败为 -1。
  */
 @Component

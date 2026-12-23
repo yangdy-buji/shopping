@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 175 个路径、191 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 177 个路径、193 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -8,14 +8,14 @@
 
 ## 目录
 
-- [站点设置](#站点设置)（2）
+- [站点设置](#站点设置)（3）
 - [登录与会话](#登录与会话)（28）
 - [登录与会话（手机号、微信）](#登录与会话手机号微信)（6）
 - [账户资料](#账户资料)（4）
 - [收货地址](#收货地址)（5）
 - [行政区划](#行政区划)（1）
 - [首页、类目与搜索](#首页类目与搜索)（9）
-- [商品详情](#商品详情)（5）
+- [商品详情](#商品详情)（6）
 - [商品附加服务](#商品附加服务)（1）
 - [购物车](#购物车)（6）
 - [结算与提交订单](#结算与提交订单)（6）
@@ -45,6 +45,7 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/site/free-shipping` | 全店满额包邮门槛（公开，CDN 60 秒；没有生效活动时 active = false） |
+| GET | `/site/payment-methods` | 本发起端可用的支付方式（公开；CARD / PAYPAL / WECHAT_PAY / ALIPAY 等） |
 | GET | `/site/settings` | 买家站运行时设置：法律页面开关、GA4 衡量 ID、法律页面主体信息与站点参数（币种、语言、业务日时区、备案号、登录方式；公开，CDN 60 秒） |
 
 ### GET /site/free-shipping
@@ -62,6 +63,16 @@
     currency?: string
   }
 }
+```
+
+### GET /site/payment-methods
+
+本发起端可用的支付方式（公开；CARD / PAYPAL / WECHAT_PAY / ALIPAY 等）
+
+响应：
+
+```ts
+string[]
 ```
 
 ### GET /site/settings
@@ -1350,11 +1361,36 @@ string
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
+| GET | `/offers/shipping-estimate` | 中国站按收货省份试算运费与预计送达（items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准） |
 | GET | `/offers/{offerId}/delivery-estimate` | 详情页按邮编预计送达（选仓预演 + 履约时效，不锁库存）；不可配送时 deliverable = false 并给原因 |
 | GET | `/offers/{offerId}/price-estimate` | 详情页预估到手价（DISPLAY 计价；游客 60 秒缓存；以结算页为准）；无有效价时 204 |
 | GET | `/offers/{offerId}/subtotal-estimate` | 购买区小计（CART 计价：商品金额与优惠后小计，不含运费与税；以结算页为准） |
 | GET | `/product-families/{familyId}` | 商品详情：产品 + offers + 有效价 + 可售 + 店铺名 + 同款变体；v 为空或不属于该款时取默认变体 |
 | GET | `/product-families/{familyId}/route` | 详情页路由判定（slug、变体参数、状态），不含价格与库存；供买家端 301 / 410 / 404 判定 |
+
+### GET /offers/shipping-estimate
+
+中国站按收货省份试算运费与预计送达（items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准）
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `regionCode` | 查询 | string | 是 |  |
+| `items` | 查询 | string[] | 是 |  |
+
+响应：
+
+```ts
+{
+  beforeCutoff?: boolean
+  deliverable?: boolean
+  earliest?: string（日期）
+  freight?: { [key: string]: any }
+  latest?: string（日期）
+  reason?: string
+  reasonCode?: string
+  shippable?: boolean
+}
+```
 
 ### GET /offers/{offerId}/delivery-estimate
 

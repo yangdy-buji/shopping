@@ -8,6 +8,7 @@ import { AddressForm, useEmptyAddress } from "@/components/account/address-form"
 import { formatAddressWithName, isChinaAddress } from "@/lib/address";
 import { accountApi, type AddressResponse } from "@/lib/account";
 import { rememberDeliveryZip } from "@/lib/delivery-zip";
+import { rememberShipRegion } from "@/lib/ship-region";
 import {
   children,
   data,
@@ -48,6 +49,9 @@ export function AddressSection({ component, apply }: { component: PageComponent 
   // 选定的美国收货地址同步到顶栏 “Deliver to”
   const shipZip = d.shipTo && d.shipTo.country !== "CN" ? d.shipTo.zip : undefined;
   useEffect(() => rememberDeliveryZip(shipZip), [shipZip]);
+  // 中国站同步收货省份，商品页与购物车按它显示运费与送达（cn-#99）
+  const shipRegion = d.addressId ? addresses?.find((a) => a.id === d.addressId)?.address?.regionCode : undefined;
+  useEffect(() => rememberShipRegion(shipRegion), [shipRegion]);
   return (
     <section aria-labelledby="address-heading" className="space-y-3 vs-card p-4 md:p-6">
       <h2 id="address-heading" className="text-lg font-bold">{t("shippingAddress")}</h2>

@@ -15,8 +15,13 @@ public final class OrderActionCodes {
     public static final String CANCEL_AFTER_PAY = "CANCEL_AFTER_PAY";
 
     public static final String MODIFY_ADDRESS = "MODIFY_ADDRESS";
+    /** 按商品行申请售后，后缀行号 APPLY_RETURN:{itemId}；由售后判定（AftersaleQueryApi.orderEntries），买家接口层并入订单详情。 */
     public static final String APPLY_RETURN = "APPLY_RETURN";
+    /** 商品行已有进行中的售后，改为查看进度，后缀行号 VIEW_RETURN:{itemId}；判定来源同 APPLY_RETURN。 */
+    public static final String VIEW_RETURN = "VIEW_RETURN";
+    /** 报未收到货（整张子单）；判定来源同 APPLY_RETURN。 */
     public static final String REPORT_NOT_RECEIVED = "REPORT_NOT_RECEIVED";
+
     public static final String VIEW_LOGISTICS = "VIEW_LOGISTICS";
     public static final String DOWNLOAD_RECEIPT = "DOWNLOAD_RECEIPT";
     public static final String REBUY = "REBUY";

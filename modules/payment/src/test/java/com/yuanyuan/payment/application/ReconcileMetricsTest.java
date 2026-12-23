@@ -10,7 +10,7 @@ import java.time.Clock;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
-/** 渠道对账差异指标（变更 platform-spi #940）：按渠道报未处理条数，1 分钟内复用，查询失败为 -1。 */
+/** 渠道对账差异指标（变更 platform-spi #941）：按渠道报未处理条数，1 分钟内复用，查询失败为 -1。 */
 class ReconcileMetricsTest {
 
     static final Instant T0 = Instant.parse("2026-12-23T04:00:00Z");

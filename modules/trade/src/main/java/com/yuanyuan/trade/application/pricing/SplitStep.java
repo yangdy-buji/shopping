@@ -175,10 +175,14 @@ public class SplitStep implements PriceStep {
         return splitLines;
     }
 
-    /** 预计送达按“分组发货仓 + 收货邮编 + 所选配送方式”估算；无仓（不可配送）或无地址时不估算。 */
+    /** 预计送达按“分组发货仓 + 收货邮编（中国站为收货省份） + 所选配送方式”估算；无仓（不可配送）或无地址时不估算。 */
     static void estimate(FulfillmentApi fulfillment, PriceContext ctx, TradePricingFacts facts, SplitGroup g) {
         String zip = ctx.shipTo() == null ? null : ctx.shipTo().zip();
-        if (g.fulfillmentType() != FulfillmentType.PHYSICAL || g.warehouseId() == null || zip == null) {
+        String region = regionCode(ctx);
+        // 中国地址邮编选填，有区划代码就能按省份估算（cn-#99）
+        if (g.fulfillmentType() != FulfillmentType.PHYSICAL
+                || g.warehouseId() == null
+                || (zip == null && region == null)) {
             return;
         }
         StockApi.WarehouseBrief w = facts.warehouses.get(g.warehouseId());
@@ -190,7 +194,8 @@ public class SplitStep implements PriceStep {
                         w.id(), w.postalCode(), w.timezone(), w.cutoffTime(), w.handlingDays())),
                 zip,
                 g.shippingMethod(),
-                ctx.at()));
+                ctx.at(),
+                region));
         if (est != null) {
             facts.estimates.put(
                     g.groupKey(),

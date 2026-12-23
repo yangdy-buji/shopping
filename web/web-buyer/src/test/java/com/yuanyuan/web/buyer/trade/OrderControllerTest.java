@@ -12,6 +12,7 @@ import com.yuanyuan.aftersale.api.AftersaleQueryApi;
 import com.yuanyuan.aftersale.api.OrderAftersaleProgress;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.payment.api.PaymentApi;
+import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.OrderDetailView;
 import com.yuanyuan.trade.api.OrderStatus;
@@ -46,11 +47,15 @@ class OrderControllerTest {
     }
 
     static OrderDetailView detail(String no, boolean cancelRequested, boolean returning) {
+        return detail(no, OrderStatus.WAIT_SHIP, cancelRequested, returning);
+    }
+
+    static OrderDetailView detail(String no, OrderStatus status, boolean cancelRequested, boolean returning) {
         return new OrderDetailView(
                 no,
                 "P" + no,
                 1L,
-                OrderStatus.WAIT_SHIP,
+                status,
                 "Ordered",
                 null,
                 List.of(),
@@ -86,6 +91,28 @@ class OrderControllerTest {
         OrderResponses.OrderDetailResponse r2 = controller.detailOf(42L, "S2");
         assertThat(r2.progress()).isNull();
         assertThat(r2.returningToSender()).isTrue();
+    }
+
+    /** 售后入口（变更 iteration-5 #1048）：售后判定、并入 actions；退回途中只留查看进度；未发货不问售后。 */
+    @Test
+    void aftersaleEntriesAreMergedIntoActions() {
+        List<ActionView> entries = List.of(
+                new ActionView("APPLY_RETURN:9", true, null, null),
+                new ActionView("VIEW_RETURN:10", true, null, null),
+                new ActionView("REPORT_NOT_RECEIVED", true, null, null));
+        when(aftersales.orderEntries(any())).thenReturn(entries);
+        when(orders.detail(42L, "S1")).thenReturn(detail("S1", OrderStatus.SHIPPED, false, false));
+        when(orders.detail(42L, "S2")).thenReturn(detail("S2", OrderStatus.SHIPPED, false, true));
+        when(orders.detail(42L, "S3")).thenReturn(detail("S3", false, false));
+
+        assertThat(controller.detailOf(42L, "S1").actions())
+                .extracting(OrderResponses.ActionResponse::code)
+                .containsExactly("APPLY_RETURN:9", "VIEW_RETURN:10", "REPORT_NOT_RECEIVED");
+        assertThat(controller.detailOf(42L, "S2").actions())
+                .extracting(OrderResponses.ActionResponse::code)
+                .containsExactly("VIEW_RETURN:10");
+        assertThat(controller.detailOf(42L, "S3").actions()).isEmpty();
+        verify(aftersales, never()).orderEntries("S3");
     }
 
     @Test

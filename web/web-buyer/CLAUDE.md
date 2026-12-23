@@ -80,7 +80,7 @@
 - `POST /aftersales/{no}/redelivery`（`aftersale/RedeliveryController`）：退回发件人地址原因后选择改地址免费重发（addressId 取自本人地址簿，经 `BuyerApi.addressForOrder` 解析）或退款；Idempotency-Key 或请求体 requestId
 
 ## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #331–#335）
-- `trade/OfferEstimateController`（`@PublicEndpoint`，no-store）：`GET /offers/{offerId}/price-estimate`（PriceCalcApi.display，游客 60 秒缓存在交易侧；无有效价 204）、`GET /offers/{offerId}/delivery-estimate?zip=&quantity=`（5 位邮编，原因按 Locale）、`GET /offers/{offerId}/subtotal-estimate?quantity=`（PriceCalcApi.cart，购买区小计，iteration-5 #691）
+- `trade/OfferEstimateController`（`@PublicEndpoint`，no-store）：`GET /offers/{offerId}/price-estimate`（PriceCalcApi.display，游客 60 秒缓存在交易侧；无有效价 204）、`GET /offers/{offerId}/delivery-estimate?zip=&quantity=`（5 位邮编，原因按 Locale）、`GET /offers/{offerId}/subtotal-estimate?quantity=`（PriceCalcApi.cart，购买区小计，iteration-5 #691）、`GET /offers/shipping-estimate?regionCode=&items=offerId:数量`（中国站按省试算运费与送达，PriceCalcApi.shippingPreview，cn-#99）；`site/SitePaymentMethodController`：`GET /site/payment-methods` 本发起端可用的支付方式（公开）
 - 订单：`POST /orders/{orderNo}/rebuy`、`GET /orders/parents/{parent}/receipt`；创建结算会话支持 `source = REORDER` + `reorderNo`
 - 购物车店铺分组 `promotionHints` 改为 `[{kind, text, shortfall}]`（`CartPageAssembler.hints` 按页面 Locale 解析）
 
@@ -166,7 +166,7 @@
 - buyer-web：`lib/category-route.ts`（proxy 判定不存在的类目 404，#736）、`components/account/address-form.tsx`（地址簿与结算页共用校验表单，#735）
 
 ## 售后与订单详情展示（2026-11-12，变更 iteration-5 #740–#746）
-- 订单详情 `OrderController.detailOf`：先 `BuyerOrderApi.detail`（归属校验），再取售后 `orderProgress`；`OrderDetailResponse` 追加 refundedAmount、progress（CANCELLATION_IN_PROGRESS / REFUND_IN_PROGRESS，`OrderResponses.buyerProgress` 只转述）、returningToSender；行追加 refundedQuantity。支付结果页的子单同样经 detailOf
+- 订单详情 `OrderController.detailOf`：先 `BuyerOrderApi.detail`（归属校验），再取售后 `orderProgress` 与售后入口 `orderEntries`（发货后才取，并入 `actions`；退回途中只留 VIEW_RETURN，iteration-5 #1048）；`OrderDetailResponse` 追加 refundedAmount、progress（CANCELLATION_IN_PROGRESS / REFUND_IN_PROGRESS，`OrderResponses.buyerProgress` 只转述）、returningToSender；行追加 refundedQuantity。支付结果页的子单同样经 detailOf
 - `AfsEligibility.refundByQuantity`：按件预估（后端算，前端只展示）
 
 ## 活动商品链接（2026-11-12，变更 iteration-5 #760）

@@ -42,6 +42,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
     private final AftersaleViews views;
     private final AftersaleTimeoutService timeouts;
     private final ForceRefundReviews reviews;
+    private final OrderEntries entries;
 
     AdminAftersaleService(
             AftersaleSupport s,
@@ -50,7 +51,8 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
             AftersaleApplications apps,
             AftersaleViews views,
             AftersaleTimeoutService timeouts,
-            ForceRefundReviews reviews) {
+            ForceRefundReviews reviews,
+            OrderEntries entries) {
         this.s = s;
         this.store = store;
         this.flow = flow;
@@ -58,6 +60,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
         this.views = views;
         this.timeouts = timeouts;
         this.reviews = reviews;
+        this.entries = entries;
     }
 
     @Override
@@ -297,5 +300,11 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
         return com.yuanyuan.aftersale.domain.BuyerVisibility.orderProgress(store.orders.listByOrder(orderNo).stream()
                 .map(o -> com.yuanyuan.aftersale.api.AftersaleStatus.valueOf(o.status))
                 .toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<com.yuanyuan.trade.api.ActionView> orderEntries(String orderNo) {
+        return entries.of(orderNo);
     }
 }

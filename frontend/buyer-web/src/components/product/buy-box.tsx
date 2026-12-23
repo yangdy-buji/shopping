@@ -5,6 +5,7 @@ import { DeliveryEstimateBox } from "./buy-box-estimates";
 import { TRUST_ICONS, TrustIcon } from "@/components/site/trust-icon";
 import type { ProductOffer, ProductPage } from "@/lib/product";
 import { freeShippingText, type StoreFreeShipping } from "@/lib/site";
+import type { MoneyData } from "@/lib/trade";
 import { useTranslations } from "next-intl";
 
 /**
@@ -58,7 +59,11 @@ export function BuyBox({
         <StockAlertButton productId={page.productId} offerId={offer.offerId} returnTo={page.url ?? "/"} />
       )}
       {inStock && offer?.offerId && offer.fulfillmentType === "PHYSICAL" && (
-        <DeliveryEstimateBox offerId={offer.offerId} />
+        <DeliveryEstimateBox
+          offerId={offer.offerId}
+          price={offer.priceHidden ? undefined : (offer.price?.unitPrice as MoneyData | undefined)}
+          freeShipping={freeShipping}
+        />
       )}
       {offer && (
         // 购买区保障信息（VS Mall 改版 #629：送达、退货、支付安全、发货方），每项的值都来自商品 / 促销数据

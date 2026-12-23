@@ -38,10 +38,11 @@ compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后�
 
 `vsshop.cn` 2026-12-22 备案完成（用户告知），中国站 staging 同时接受 `www.vsshop.cn` 与 `vsshop.cn`。
 
-- **链路**：域名解析到公网网关 `8.136.107.173`（prod-ali，Nginx 终止 TLS，泛域名证书 `*.vsshop.cn`，转给本机 frps）→ 内网网关 pkc 上的 frpc → mw-gateway 的内网入口 → m6 `http://192.168.31.30:9010`。不经 Cloudflare。
+- **链路**：域名解析到公网网关 `8.136.107.173`（prod-ali，Nginx 终止 TLS，泛域名证书 `*.vsshop.cn`，转给本机 frps）→ 内网网关 pkc 上的 frpc（由 mw-gateway 配置，两个主机名各一条代理）→ 直连 m6 `http://192.168.31.30:9010`。不经 Cloudflare。
 - **网关入口**：用 mw-gateway 的入口工具（`/mcp` 的 `gateway_internal_entry_create`，`openExternalAccess=true`；证书绑定的解析服务是阿里云时自动走 FRP）为两个主机名各建一个入口。前提是 mw-gateway「系统设置」的入口域名后缀白名单里有 `vsshop.cn`。
 - **平台设置**：`deploy/env/cn-staging.site.env` 的 `SITE_HOSTS` 加两个主机名（否则返回“该站点不由本服务提供”）。`PUBLIC_BUYER_URL`、`S3_PUBLIC_ENDPOINT` 暂时仍是 `uxapp.yangdy.com`，等 vsshop.cn 公网可访问并与小程序侧约好后再切。
 - **以后再加对外域名**（cn-#83）：不用改 `SITE_HOSTS` 重新部署，在管理后台“系统设置 / 参数与功能开关”把域名加进 `site.extra-hosts`（逗号分隔）即时生效；网关侧只要域名有公网证书覆盖就能建入口。
+- **看到英文“Not Found / frp”页**：说明 frps 当时连不到 m6 的 9010，两个主机名都会遇到，通常几秒到一分钟自行恢复。原因依次看：部署重建了网关（cn-#100 起只在网关配置有变化时才重建）、门禁在跑（中国站 staging 停约 25 分钟）、凌晨家庭宽带重拨。正式环境不经过这条链路。
 - **验证**：`curl --resolve www.vsshop.cn:443:8.136.107.173 https://www.vsshop.cn/api/buyer/v1/catalog/home`。
 
 ## 2. 部署

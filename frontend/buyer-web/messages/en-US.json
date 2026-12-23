@@ -1676,6 +1676,7 @@
       "viewReceipt": "View receipt",
       "changeAddress": "Change address",
       "didntGetYourPackage": "Didn''t get your package?",
+      "viewReturnStatus": "View return status",
       "returnsRefunds": "Your returns & refunds",
       "completeYourPayment": "Complete your payment",
       "order2": "Order {parent} · <moneyText></moneyText>",
@@ -1887,6 +1888,20 @@
       "myInvoices": "Your invoices",
       "noInvoices": "You haven''t requested any invoices.",
       "order": "Order {orderNo}"
+    },
+    "shippingEstimate": {
+      "deliverTo": "Deliver to",
+      "chooseProvince": "Choose a province",
+      "chooseToSee": "Choose a province to see shipping cost and delivery date.",
+      "checking": "Checking shipping…",
+      "unavailable": "Shipping details aren't available right now. They're shown at checkout before you pay.",
+      "undeliverable": "This item can't be delivered to this address.",
+      "shipping": "Estimated shipping",
+      "free": "Free",
+      "arrival": "Estimated delivery",
+      "payWith": "Pay with",
+      "wechatPay": "WeChat Pay",
+      "alipay": "Alipay"
     }
   },
   "ui": {

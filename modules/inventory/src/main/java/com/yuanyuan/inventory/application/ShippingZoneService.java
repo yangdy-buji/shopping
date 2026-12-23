@@ -3,6 +3,7 @@ package com.yuanyuan.inventory.application;
 import com.yuanyuan.inventory.api.ShippingZoneQueryApi;
 import com.yuanyuan.inventory.domain.ZoneEstimator;
 import com.yuanyuan.inventory.infrastructure.SourcingMapper;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,6 +41,17 @@ class ShippingZoneService implements ShippingZoneQueryApi {
     public String stateOfZip(String zip) {
         String z = zip3(zip);
         return z == null ? null : stateOfZip3(z);
+    }
+
+    @Override
+    public Integer provinceTransitDays(long warehouseId, String regionCode) {
+        if (regionCode == null || !regionCode.matches("\\d{2,6}")) {
+            return null;
+        }
+        return mapper.provinceTransit(List.of(warehouseId), regionCode.substring(0, 2)).stream()
+                .findFirst()
+                .map(r -> r.transitDays)
+                .orElse(null);
     }
 
     private String stateOfZip3(String zip3) {
