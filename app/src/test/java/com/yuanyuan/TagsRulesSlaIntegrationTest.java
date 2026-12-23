@@ -314,7 +314,7 @@ class TagsRulesSlaIntegrationTest {
                 .params(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1), OFFER)
                 .update();
         Class<?> job = Class.forName("com.yuanyuan.product.application.offer.EntityTagJobs");
-        Object bean = ctx.getAutowireCapableBeanFactory().createBean(job);
+        Object bean = TestJobs.create(ctx, job);
         Method m = job.getDeclaredMethod("expire");
         m.setAccessible(true);
         m.invoke(bean);

@@ -417,9 +417,7 @@ class ComplaintReportIntegrationTest {
         jdbc.sql("UPDATE report_notice SET restore_due_at = ? WHERE case_no = ?")
                 .params(LocalDateTime.now(ZoneOffset.UTC).minusHours(1), caseNo)
                 .update();
-        Object job = appContext
-                .getAutowireCapableBeanFactory()
-                .createBean(Class.forName("com.yuanyuan.cs.application.NoticeRestoreDueJob"));
+        Object job = TestJobs.create(appContext, Class.forName("com.yuanyuan.cs.application.NoticeRestoreDueJob"));
         assertThat(invoke(job, "sweep")).isEqualTo(1);
         assertThat(invoke(job, "sweep")).isEqualTo(0);
         assertThat(ops.detail(caseNo).actions()).contains("RESTORE");
@@ -566,9 +564,7 @@ class ComplaintReportIntegrationTest {
         jdbc.sql("UPDATE cs_case SET resolved_at = ? WHERE case_no = ?")
                 .params(LocalDateTime.now(ZoneOffset.UTC).minusYears(3), c.caseNo())
                 .update();
-        Object job = appContext
-                .getAutowireCapableBeanFactory()
-                .createBean(Class.forName("com.yuanyuan.cs.application.CsRetentionJob"));
+        Object job = TestJobs.create(appContext, Class.forName("com.yuanyuan.cs.application.CsRetentionJob"));
         invoke(job, "run");
         assertThat(jdbc.sql("SELECT description FROM complaint WHERE case_no = ?")
                         .param(c.caseNo())

@@ -217,7 +217,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
 
     @BeforeAll
     void setUp() {
-        jobs = ctx.getAutowireCapableBeanFactory().createBean(FulfillmentJobs.class);
+        jobs = TestJobs.create(ctx, FulfillmentJobs.class);
         tx.executeWithoutResult(s -> publisher.publishEvent(new OfferChanged(
                 DomainEvent.newEventId(),
                 String.valueOf(OFFER),

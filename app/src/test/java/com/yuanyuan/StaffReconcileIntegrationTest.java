@@ -98,7 +98,7 @@ class StaffReconcileIntegrationTest {
     void freshJob() {
         jdbc.sql("DELETE FROM staff_reconcile_state").update();
         reset(passport);
-        job = context.getAutowireCapableBeanFactory().createBean(StaffReconcileJob.class);
+        job = TestJobs.create(context, StaffReconcileJob.class);
     }
 
     static String sub() {

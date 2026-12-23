@@ -735,8 +735,7 @@ class BuyerAssetIntegrationTest {
                         INSERT INTO stock_alert_wave (offer_id, product_id, in_stock, pending, last_event_at, updated_at)
                         VALUES (940009, 1, 1, 0, UTC_TIMESTAMP(3) - INTERVAL 100 DAY, UTC_TIMESTAMP(3) - INTERVAL 100 DAY)""").update();
 
-        Object job = context.getAutowireCapableBeanFactory()
-                .createBean(Class.forName("com.yuanyuan.user.application.BuyerAssetJobs"));
+        Object job = TestJobs.create(context, Class.forName("com.yuanyuan.user.application.BuyerAssetJobs"));
         Method purge = job.getClass().getDeclaredMethod("purgeAsOf", Instant.class);
         purge.setAccessible(true);
         purge.invoke(job, Instant.now());

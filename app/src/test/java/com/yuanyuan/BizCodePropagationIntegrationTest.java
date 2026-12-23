@@ -222,7 +222,7 @@ class BizCodePropagationIntegrationTest {
                     .doesNotContain("Stub", "Pending", "Test");
         });
 
-        jobs = ctx.getAutowireCapableBeanFactory().createBean(FulfillmentJobs.class);
+        jobs = TestJobs.create(ctx, FulfillmentJobs.class);
         admin = new Browser();
         adminLogin(admin);
         warehouse = createWarehouse();
