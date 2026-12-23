@@ -183,13 +183,9 @@ class SocialLoginIntegrationTest {
             return new SendReceipt(MessageChannel.EMAIL, "test", "<" + sent.size() + "@test>");
         }
 
-        OutboundMessage last(String to) {
-            for (int i = sent.size() - 1; i >= 0; i--) {
-                if (sent.get(i).to().equals(to)) {
-                    return sent.get(i);
-                }
-            }
-            throw new AssertionError("no email to " + to);
+        /** 发给 to、主题含 subjectPart 的最后一封，见 {@link AccountFlowIntegrationTest#lastMail}。 */
+        OutboundMessage last(String to, String subjectPart) {
+            return AccountFlowIntegrationTest.lastMail(sent, to, subjectPart);
         }
     }
 
@@ -323,7 +319,8 @@ class SocialLoginIntegrationTest {
                                 .body())
                 .get("challengeId")
                 .asString();
-        String code = match(mail.last("bind.user@example.test").subject(), "(\\d{6})");
+        String code =
+                match(mail.last("bind.user@example.test", "verification code").subject(), "(\\d{6})");
         assertThat(owner.postJson(
                                 "/api/buyer/v1/auth/otp/verify",
                                 "{\"challengeId\":\"" + challenge
@@ -342,7 +339,8 @@ class SocialLoginIntegrationTest {
 
         // 输入发到该邮箱的验证码后绑定
         String bindChallenge = match(location, "challengeId=(\\d+)");
-        String bindCode = match(mail.last("bind.user@example.test").subject(), "(\\d{6})");
+        String bindCode =
+                match(mail.last("bind.user@example.test", "verification code").subject(), "(\\d{6})");
         HttpResponse<String> wrong = b.postJson(
                 "/api/buyer/v1/auth/social/bind",
                 "{\"challengeId\":\"" + bindChallenge + "\",\"code\":\""

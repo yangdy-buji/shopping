@@ -730,8 +730,10 @@ class ReviewFlowIntegrationTest {
         HttpResponse<String> sent = b.send("POST", "/api/buyer/v1/auth/otp/send", "{\"email\":\"" + email + "\"}");
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
         String challengeId = json.readTree(sent.body()).get("challengeId").asString();
-        String code =
-                PrivacyRightsIntegrationTest.match(mail.to(email).getLast().subject(), "(\\d{6})");
+        String code = PrivacyRightsIntegrationTest.match(
+                AccountFlowIntegrationTest.lastMail(mail.sent, email, "verification code")
+                        .subject(),
+                "(\\d{6})");
         HttpResponse<String> verified = b.send(
                 "POST",
                 "/api/buyer/v1/auth/otp/verify",

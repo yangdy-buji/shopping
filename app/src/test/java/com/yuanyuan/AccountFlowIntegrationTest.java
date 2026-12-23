@@ -89,13 +89,9 @@ class AccountFlowIntegrationTest {
             return new SendReceipt(MessageChannel.EMAIL, "test", "<" + sent.size() + "@test>");
         }
 
-        OutboundMessage last(String to) {
-            for (int i = sent.size() - 1; i >= 0; i--) {
-                if (sent.get(i).to().equals(to)) {
-                    return sent.get(i);
-                }
-            }
-            throw new AssertionError("no email to " + to);
+        /** 发给 to、主题含 subjectPart 的最后一封，见 {@link AccountFlowIntegrationTest#lastMail}。 */
+        OutboundMessage last(String to, String subjectPart) {
+            return lastMail(sent, to, subjectPart);
         }
     }
 
@@ -169,7 +165,7 @@ class AccountFlowIntegrationTest {
         HttpResponse<String> sent = b.post("/api/buyer/v1/auth/otp/send", "{\"email\":\"" + email + "\"}");
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
         String challengeId = body(sent).get("challengeId").asString();
-        String code = match(mail.last(email.toLowerCase()).subject(), "(\\d{6})");
+        String code = match(mail.last(email.toLowerCase(), "verification code").subject(), "(\\d{6})");
         HttpResponse<String> verified = b.post(
                 "/api/buyer/v1/auth/otp/verify",
                 "{\"challengeId\":\"" + challengeId + "\",\"email\":\"" + email + "\",\"code\":\"" + code + "\"}");
@@ -196,7 +192,8 @@ class AccountFlowIntegrationTest {
         assertThat(again.statusCode()).isEqualTo(429);
         assertThat(body(again).get("code").asString()).isEqualTo("AUTH_OTP_COOLDOWN");
 
-        String code = match(mail.last("ann.flow@example.test").subject(), "(\\d{6})");
+        String code =
+                match(mail.last("ann.flow@example.test", "verification code").subject(), "(\\d{6})");
         HttpResponse<String> wrong = phone.post(
                 "/api/buyer/v1/auth/otp/verify",
                 "{\"challengeId\":\"" + challengeId + "\",\"email\":\"" + email + "\",\"code\":\""
@@ -276,8 +273,7 @@ class AccountFlowIntegrationTest {
         // 新设备登录：发提醒邮件；邮件里的“不是我”链接登出该设备
         Browser laptop = new Browser();
         loginBuyer(laptop, email);
-        String alert = mail.last("ann.flow@example.test").textBody();
-        assertThat(mail.last("ann.flow@example.test").subject()).contains("New sign-in");
+        String alert = mail.last("ann.flow@example.test", "New sign-in").textBody();
         String token = match(alert, "/account/sessions/revoke\\?token=(\\S+)");
         assertThat(body(phone.get("/api/buyer/v1/auth/sessions"))).hasSize(2);
         // 邮件链接打开的是买家站确认页；页面 POST 令牌才登出（邮件网关的 GET 预取不会误登出）
@@ -648,8 +644,7 @@ class AccountFlowIntegrationTest {
                         .get("requestNo")
                         .asString())
                 .isEqualTo(requestNo);
-        assertThat(mail.last(email).subject()).contains(requestNo);
-        assertThat(mail.last(email).textBody()).contains("correct");
+        assertThat(mail.last(email, requestNo).textBody()).contains("correct");
         assertThat(jdbc.sql("SELECT TIMESTAMPDIFF(DAY, received_at, due_at) FROM privacy_request WHERE request_no = ?")
                         .param(requestNo)
                         .query(Integer.class)
@@ -705,6 +700,17 @@ class AccountFlowIntegrationTest {
                 .params(type, subject, purpose)
                 .query(String.class)
                 .single();
+    }
+
+    /**
+     * 发给 to、主题含 subjectPart 的最后一封邮件。一律按主题找，不要取“最后一封”：注册后的欢迎邮件是异步发的，机器忙时会晚于验证码、回执到达，
+     * 排到最后（platform-spi #941）。
+     */
+    static OutboundMessage lastMail(List<OutboundMessage> sent, String to, String subjectPart) {
+        return sent.stream()
+                .filter(m -> m.to().equals(to) && m.subject().contains(subjectPart))
+                .reduce((a, b) -> b)
+                .orElseThrow(() -> new AssertionError("no email to " + to + " with subject containing " + subjectPart));
     }
 
     static String match(String text, String regex) {
