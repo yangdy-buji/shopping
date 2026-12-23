@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Card, Col, Drawer, Empty, Form, Input, Row, Select, Space, Table, Tabs, Tag } from "antd";
+import { Alert, App, Card, Col, Drawer, Empty, Form, Input, Row, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { Button, Modal } from "../../ui/async";
 import { useRef, useState } from "react";
 import { useStaffSession } from "../../session";
@@ -349,6 +349,8 @@ export function ShippingCenterPage() {
                   <Space size={4} wrap>
                     <Tag>{STATUS_LABELS[r.status ?? ""] ?? r.status}</Tag>
                     {r.labelFailReason && <Tag color="red">{FAIL_REASON_LABELS[r.labelFailReason] ?? r.labelFailReason}</Tag>}
+                    {/* 快递公司或快递鸟给出的原话，便于直接判断要改地址、充值还是找快递公司（cn-#93） */}
+                    {r.labelFailDetail && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.labelFailDetail}</Typography.Text>}
                     {r.signatureRequired && <Tag color="purple">{t("签名件")}</Tag>}
                     {r.insured && <Tag color="gold">{t("保价")}</Tag>}
                     {r.addressChanged && <Tag color="orange">{t("地址已变更")}</Tag>}

@@ -13,6 +13,8 @@
 | `8008` / `1008` 订阅 | 顺丰必须带 `CustomerName`（手机号后四位），否则 `101` |
 | `8001` / `1002` 查询 | 返回 `State`（`StateEx` 首位）、`StateEx`、`Traces`；还没有轨迹时 `Success:false`、`Reason` 暂无轨迹信息 |
 
+必填项按现行文档校验（cn-#93），不符回 `105` 与说明：顺丰 1007 要 `LogisticsRouteCode=OPEN`；`IsNotice=0` 要 `StartDate` / `EndDate`；1157 只在下单后 24 小时内有效；顺丰、中通的订阅与查询要手机号后四位，其他快递公司不可传。
+
 控制接口（不是快递鸟接口）：
 
 | 接口 | 说明 |

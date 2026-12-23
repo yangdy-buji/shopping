@@ -194,6 +194,7 @@ fulfillment:
   - delivery_intercept
   - delivery_receiver_change
   - label_print_batch
+  - package_label_file
   - voucher
   - voucher_redemption
   - credential_pool

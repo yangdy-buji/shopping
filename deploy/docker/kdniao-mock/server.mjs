@@ -2,8 +2,9 @@
 // （连接 kdniao-sf 的 base-url 填本服务地址，所有接口都发到这里）对接它，打单、取面单、取消、轨迹订阅 / 查询与推送才走得通。
 // 只用 Node 22 标准库，状态（订单、运单、轨迹、推送记录）在内存。只实现接入包用到的部分：
 //   POST 任意路径  表单 RequestData（JSON 原文）、EBusinessID、RequestType、DataSign、DataType=2，按 RequestType 分派：
-//     1007 电子面单下单（同一 OrderCode 再下单回 ResultCode 106 与第一次的运单号）；1157 取面单文件地址（只有顺丰）；1147 取消（已揽收的被拒）；
-//     8008 / 1008 订阅轨迹（顺丰须带手机号后四位 CustomerName）；8001 / 1002 即时查询。应答一律 HTTP 200，以 Success / ResultCode 表示结果。
+//     1007 电子面单下单（同一 OrderCode 再下单回 ResultCode 106 与第一次的运单号；IsNotice = 0 时 StartDate / EndDate 必填）；
+//     1157 取面单文件地址（只有顺丰、下单时传了 LogisticsRouteCode = OPEN、下单后 24 小时内）；1147 取消（已揽收的被拒）；
+//     8008 / 1008 订阅轨迹、8001 / 1002 即时查询（顺丰、中通须带手机号后四位 CustomerName，其他公司不可传）。应答一律 HTTP 200，以 Success / ResultCode 表示结果。
 //   GET /_mock/labels/<运单号>.pdf  面单 PDF（1157 返回的 TemplateUrl 指向这里）。
 // 控制接口（不是快递鸟接口）：GET /_mock/health；GET /_mock/orders；GET /_mock/pushes（最近的推送结果）；
 //   POST /_mock/tracks/<运单号>/advance?state=1|2|202|3|404…&station=&location=&type=101|102  给运单加一条轨迹并推送到 KDNIAO_MOCK_PUSH_URL
@@ -84,6 +85,12 @@ const STATION = {
   4: '快件异常',
 };
 
+/** 查轨迹必须带手机号后四位的快递公司。 */
+const PHONE_TAIL = new Set(['SF', 'ZTO']);
+/** 1157 的有效期：下单后 24 小时。 */
+const LABEL_TTL_MS = 24 * 3600 * 1000;
+const DATE_TIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
 const PARTY_FIELDS = ['Name', 'ProvinceName', 'CityName', 'Address'];
 
 export function createMockServer(options = {}) {
@@ -133,6 +140,12 @@ export function createMockServer(options = {}) {
       const bad = PARTY_FIELDS.find((k) => !p[k]) ?? (!p.Mobile && !p.Tel ? 'Mobile' : null);
       if (bad) return result(false, '101', { Reason: `${side}.${bad} 不能为空` });
     }
+    const notice = data.IsNotice === 0 || data.IsNotice === '0';
+    if (notice) {
+      const bad = ['StartDate', 'EndDate'].find((k) => !DATE_TIME.test(data[k] ?? ''));
+      if (bad) return result(false, '101', { Reason: `IsNotice 为 0 时 ${bad} 必填` });
+      if (data.StartDate >= data.EndDate) return result(false, '101', { Reason: 'StartDate 须早于 EndDate' });
+    }
     const existing = state.orders.get(data.OrderCode);
     if (existing) {
       // 文档：重复订单号返回第一次的结果
@@ -151,7 +164,8 @@ export function createMockServer(options = {}) {
       shipper: data.ShipperCode,
       logisticCode,
       cancelled: false,
-      notice: data.IsNotice === 0 || data.IsNotice === '0',
+      notice,
+      pdf: data.ShipperCode === 'SF' && data.LogisticsRouteCode === 'OPEN',
       at: new Date(now()).toISOString(),
     });
     // 下单成功自动订阅轨迹（文档）
@@ -171,6 +185,8 @@ export function createMockServer(options = {}) {
     const order = findByWaybill(no);
     if (!order) return result(false, '101', { Reason: '运单号不存在' });
     if (order.shipper !== 'SF') return result(false, '101', { Reason: '仅支持顺丰' });
+    if (!order.pdf) return result(false, '105', { Reason: '下单未使用 PDF 模式（LogisticsRouteCode=OPEN）' });
+    if (now() - Date.parse(order.at) > LABEL_TTL_MS) return result(false, '105', { Reason: '面单文件已过期' });
     return result(true, '100', {
       Order: {
         OrderCode: order.orderCode,
@@ -189,13 +205,19 @@ export function createMockServer(options = {}) {
     return result(true, '100');
   }
 
+  function phoneTailError(data) {
+    if (PHONE_TAIL.has(data.ShipperCode)) {
+      return /^\d{4}$/.test(data.CustomerName ?? '') ? null : `${data.ShipperCode} 需传寄件人或收件人手机号后四位`;
+    }
+    return data.CustomerName ? `${data.ShipperCode} 不可传 CustomerName` : null;
+  }
+
   function subscribe(type, data) {
     if (!data.ShipperCode || !data.LogisticCode) {
       return result(false, '101', { Reason: 'ShipperCode、LogisticCode 不能为空' });
     }
-    if (data.ShipperCode === 'SF' && !/^\d{4}$/.test(data.CustomerName ?? '')) {
-      return result(false, '101', { Reason: '顺丰需传寄件人或收件人手机号后四位' });
-    }
+    const bad = phoneTailError(data);
+    if (bad) return result(false, '101', { Reason: bad });
     const t = track(data.ShipperCode, data.LogisticCode);
     t.customerName = data.CustomerName ?? '';
     t.type = type === '8008' ? '102' : '101';
@@ -218,6 +240,8 @@ export function createMockServer(options = {}) {
   }
 
   function query(data) {
+    const bad = phoneTailError(data);
+    if (bad) return result(false, '101', { Reason: bad });
     const t = state.tracks.get(data.LogisticCode);
     if (!t) {
       return {

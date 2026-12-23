@@ -44,7 +44,7 @@ describe("发货中心", () => {
         { deliveryNo: "DL1", success: true, packageNo: "PK1", trackingNo: "9400" },
         { deliveryNo: "DL2", success: false, failReason: "INSUFFICIENT_BALANCE" },
       ] },
-      { path: `${base}/deliveries?tab=LABEL_FAILED`, body: page([row({ labelFailReason: "ADDRESS_INVALID", signatureRequired: true, insured: true }), row({ deliveryNo: "DL2", labelFailReason: "INSUFFICIENT_BALANCE" })]) },
+      { path: `${base}/deliveries?tab=LABEL_FAILED`, body: page([row({ labelFailReason: "ADDRESS_INVALID", labelFailDetail: "105 收件地址不完整", signatureRequired: true, insured: true }), row({ deliveryNo: "DL2", labelFailReason: "INSUFFICIENT_BALANCE" })]) },
       { path: `${base}/deliveries`, body: page([row()]) },
       { path: `${base}/handovers`, body: [{ batchNo: "HB1", carrierCode: "USPS", date: "2026-12-10", packageCount: 3 }] },
     );
@@ -56,6 +56,7 @@ describe("发货中心", () => {
     expect(screen.getByText("本地批次")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "打单异常" }));
     expect(await screen.findByText("地址无效")).toBeTruthy();
+    expect(screen.getByText("105 收件地址不完整")).toBeTruthy();
     expect(screen.getByText("签名件")).toBeTruthy();
     expect(screen.getByText("保价")).toBeTruthy();
     const checks = screen.getAllByRole("checkbox");

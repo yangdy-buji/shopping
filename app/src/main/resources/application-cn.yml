@@ -131,7 +131,9 @@ shop:
           shipper-code: ${KDNIAO_SHIPPER_CODE:SF}
           month-code: ${KDNIAO_MONTH_CODE:}
           pay-type: ${KDNIAO_PAY_TYPE:3}
+          # 顺丰快件类型：1 特快、2 标快，按月结合同选；退货上门取件单独一项（电商标快 247 等类型不支持上门取件），留空与 exp-type 相同
           exp-type: ${KDNIAO_EXP_TYPE:1}
+          return-exp-type: ${KDNIAO_RETURN_EXP_TYPE:}
           # 轨迹接口：paid 增值版 8008 / 8001（缺省）；free 免费测试接口 1008 / 1002，只给沙箱与付费会员开通首月（C3-3e，cn-#49）
           tracking-tier: ${KDNIAO_TRACKING_TIER:paid}
           connect-timeout-ms: ${KDNIAO_CONNECT_TIMEOUT_MS:3000}

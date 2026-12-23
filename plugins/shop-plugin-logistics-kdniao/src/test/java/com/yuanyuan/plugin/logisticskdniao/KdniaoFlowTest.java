@@ -113,6 +113,10 @@ class KdniaoFlowTest {
         // 12 盎司 = 0.340 千克
         assertThat(d.path("Weight").decimalValue()).isEqualByComparingTo("0.340");
         assertThat(d.path("IsReturnPrintTemplate").asString()).isEqualTo("1");
+        // 顺丰 PDF 面单模式；正向件不约取件
+        assertThat(d.path("LogisticsRouteCode").asString()).isEqualTo("OPEN");
+        assertThat(d.has("IsNotice")).isFalse();
+        assertThat(d.has("StartDate")).isFalse();
     }
 
     @Test
@@ -126,6 +130,84 @@ class KdniaoFlowTest {
         JsonNode d = data(server.requests().getFirst());
         assertThat(d.path("Sender").path("Name").asString()).isEqualTo("张三");
         assertThat(d.path("Receiver").path("Name").asString()).isEqualTo("仓库发货组");
+        // 上门取件必须带时段：北京时间 10:00 下单，约当天 11:00–18:00
+        assertThat(d.path("IsNotice").asInt()).isZero();
+        assertThat(d.path("StartDate").asString()).isEqualTo("2026-12-03 11:00:00");
+        assertThat(d.path("EndDate").asString()).isEqualTo("2026-12-03 18:00:00");
+    }
+
+    @Test
+    void pickupSlotStaysWithinCourierHours() {
+        assertThat(slot("2026-12-02T22:00:00Z")).containsExactly("2026-12-03 09:00:00", "2026-12-03 18:00:00");
+        assertThat(slot("2026-12-03T07:59:00Z")).containsExactly("2026-12-03 16:59:00", "2026-12-03 18:00:00");
+        assertThat(slot("2026-12-03T08:00:00Z")).containsExactly("2026-12-04 09:00:00", "2026-12-04 18:00:00");
+    }
+
+    private static java.util.List<String> slot(String now) {
+        return java.util.Arrays.stream(KdniaoShippingProvider.pickupSlot(Instant.parse(now)))
+                .map(KdniaoCodec.ACK_TIME::format)
+                .toList();
+    }
+
+    @Test
+    void returnsMayUseTheirOwnExpressType() {
+        server.respondWith(r -> Response.json(KdniaoShippingProviderTckTest.ORDERED));
+        CallContext ctx = ctx(Map.of("exp-type", "247", "return-exp-type", "2"));
+        var labels = provider.labels().orElseThrow();
+        var out = (ShipmentOutcome.Purchased) labels.createShipment(
+                ctx, new CreateShipmentRequest("E#1", draft(ShipmentDirection.OUTBOUND), null, "PDF", "E"));
+        assertThat(data(server.requests().getLast()).path("ExpType").asString()).isEqualTo("247");
+        assertThat(out.label().serviceLevel()).isEqualTo("SF_247");
+        var ret = (ShipmentOutcome.Purchased) labels.createShipment(
+                ctx, new CreateShipmentRequest("E#2", draft(ShipmentDirection.RETURN), null, "PDF", "E"));
+        assertThat(data(server.requests().getLast()).path("ExpType").asString()).isEqualTo("2");
+        assertThat(ret.label().serviceLevel()).isEqualTo("SF_2");
+        // 没配退货类型（部署环境留空）时与正向件相同
+        labels.createShipment(
+                ctx(Map.of("exp-type", "2", "return-exp-type", "")),
+                new CreateShipmentRequest("E#3", draft(ShipmentDirection.RETURN), null, "PDF", "E"));
+        assertThat(data(server.requests().getLast()).path("ExpType").asString()).isEqualTo("2");
+    }
+
+    private ShipmentOutcome createFailing(String reason) {
+        server.clear();
+        server.respondWith(
+                r -> Response.json("{\"Success\":false,\"ResultCode\":\"105\",\"Reason\":\"" + reason + "\"}"));
+        return provider.labels()
+                .orElseThrow()
+                .createShipment(
+                        ctx(Map.of()),
+                        new CreateShipmentRequest("F#1", draft(ShipmentDirection.OUTBOUND), null, "PDF", "F"));
+    }
+
+    /** 105 下的业务失败按 Reason 归类；认不出的仍按结果未知重试（cn-#93）。 */
+    @Test
+    void businessFailuresAreClassifiedByReason() {
+        var balance = (ShipmentOutcome.Rejected) createFailing("没有可用套餐");
+        assertThat(balance.reason()).isEqualTo(ShippingReasons.INSUFFICIENT_BALANCE);
+        assertThat(balance.providerCode()).isEqualTo("105 没有可用套餐");
+        assertThat(((ShipmentOutcome.Rejected) createFailing("月结账号余额不足")).reason())
+                .isEqualTo(ShippingReasons.INSUFFICIENT_BALANCE);
+        assertThat(((ShipmentOutcome.Rejected) createFailing("收件地址超出服务范围")).reason())
+                .isEqualTo(ShippingReasons.ADDRESS_INVALID);
+        SpiException account = catchThrowableOfType(SpiException.class, () -> createFailing("月结卡号与寄件地址不符"));
+        assertThat(account.kind()).isEqualTo(SpiException.Kind.AUTH_FAILED);
+        assertThat(account.getMessage()).contains("月结卡号与寄件地址不符");
+        SpiException unknown = catchThrowableOfType(SpiException.class, () -> createFailing("系统繁忙"));
+        assertThat(unknown.kind()).isEqualTo(SpiException.Kind.UNKNOWN_OUTCOME);
+        assertThat(unknown.getMessage()).contains("105 系统繁忙");
+    }
+
+    @Test
+    void failureReasonsCarryNoPersonalData() {
+        var r = (ShipmentOutcome.Rejected)
+                createFailing("收件人张三 139-0000-0000 浙江省杭州市西湖区文三路 90 号 地址无法识别，卡号7550000000" + "，请核对".repeat(40));
+        assertThat(r.reason()).isEqualTo(ShippingReasons.ADDRESS_INVALID);
+        assertThat(r.providerCode())
+                .contains("浙江省杭州市西湖区")
+                .contains("地址无法识别")
+                .doesNotContain("张三", "0000", "文三路")
+                .hasSizeLessThanOrEqualTo(KdniaoShippingProvider.REASON_MAX + 4);
     }
 
     @Test
@@ -143,6 +225,7 @@ class KdniaoFlowTest {
         assertThat(label.trackingNo()).isEqualTo("SF1000000000001");
         assertThat(label.carrierCode()).isEqualTo("ZTO");
         assertThat(label.labelFormat()).isEqualTo("HTML");
+        assertThat(data(server.requests().getFirst()).has("LogisticsRouteCode")).isFalse();
         SpiException e = catchThrowableOfType(
                 SpiException.class,
                 () -> provider.labels().orElseThrow().downloadLabel(ctx(Map.of()), label.labelUrl()));
@@ -312,6 +395,7 @@ class KdniaoFlowTest {
         assertThat(KdniaoCodec.status("10")).isEqualTo(TrackStatus.PRE_TRANSIT);
         assertThat(KdniaoCodec.time("2014/06/25 08:05:37")).isEqualTo(Instant.parse("2014-06-25T00:05:37Z"));
         assertThat(KdniaoCodec.clean("A&B#C<D>")).isEqualTo("A B C D");
+        assertThat(KdniaoCodec.clean("1/2 号")).isEqualTo("1 2 号");
         // 技术文档 §2.2 的示例
         assertThat(KdniaoCodec.sign(
                         "{'OrderCode':'','ShipperCode':'SF','LogisticCode':'118954907573'}",
@@ -356,8 +440,11 @@ class KdniaoFlowTest {
         assertThat(form(sub)).containsEntry("RequestType", "8008");
         assertThat(data(sub).path("CustomerName").asString()).isEqualTo("8000");
 
-        // 手册：非顺丰不可传 CustomerName；没有提示时顺丰也不传
+        // 中通同样必填；其他快递公司不可传；没有提示时顺丰也不传
         tracking.subscribe(ctx(Map.of()), "ZTO", "73", hint);
+        assertThat(data(server.requests().getLast()).path("CustomerName").asString())
+                .isEqualTo("8000");
+        tracking.subscribe(ctx(Map.of()), "YTO", "YT1", hint);
         assertThat(data(server.requests().getLast()).has("CustomerName")).isFalse();
         tracking.query(ctx(Map.of("tracking-tier", "PAID")), "SF", "SF1");
         assertThat(form(server.requests().getLast())).containsEntry("RequestType", "8001");

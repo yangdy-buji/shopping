@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""生成报价 PDF 的内嵌字体 modules/b2b/src/main/resources/fonts/NotoSansSC-Regular-subset.ttf。
+"""生成报价 PDF 与拣货单的内嵌字体 common/src/main/resources/fonts/NotoSansSC-Regular-subset.ttf。
 
 来源：Google Fonts 官方仓库的 Noto Sans SC 可变字体（SIL OFL 1.1，许可证文本 fonts/OFL-NotoSansSC.txt）
   https://raw.githubusercontent.com/google/fonts/2894aab31764f10f29c421bdfd2340d3b382d384/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf

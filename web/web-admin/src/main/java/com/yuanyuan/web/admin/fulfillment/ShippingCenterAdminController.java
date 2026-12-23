@@ -100,7 +100,8 @@ class ShippingCenterAdminController {
             int addressVersion,
             Instant autoLabelAt,
             Instant promisedShipBy,
-            Instant currentShipBy) {
+            Instant currentShipBy,
+            String labelFailDetail) {
         static ShipDeliveryRow of(DeliveryOrderRowView v) {
             return new ShipDeliveryRow(
                     v.deliveryNo(),
@@ -119,7 +120,8 @@ class ShippingCenterAdminController {
                     v.addressVersion(),
                     v.autoLabelAt(),
                     v.promisedShipBy(),
-                    v.currentShipBy());
+                    v.currentShipBy(),
+                    v.labelFailDetail());
         }
     }
 

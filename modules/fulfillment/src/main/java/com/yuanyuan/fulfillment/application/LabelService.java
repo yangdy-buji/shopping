@@ -70,6 +70,7 @@ class LabelService {
     private final FulfillmentStore s;
     private final LabelPurchaser purchaser;
     private final VoidService voids;
+    private final LabelFiles files;
     private final AddressVerifier verifier;
     private final TransactionTemplate tx;
     private final ObjectProvider<MeterRegistry> meters;
@@ -78,12 +79,14 @@ class LabelService {
             FulfillmentStore s,
             LabelPurchaser purchaser,
             VoidService voids,
+            LabelFiles files,
             AddressVerifier verifier,
             TransactionTemplate tx,
             ObjectProvider<MeterRegistry> meters) {
         this.s = s;
         this.purchaser = purchaser;
         this.voids = voids;
+        this.files = files;
         this.verifier = verifier;
         this.tx = tx;
         this.meters = meters;
@@ -195,7 +198,7 @@ class LabelService {
             // 抢占后的意外异常（发货地址缺失、解密失败、写包裹失败等）：按渠道异常记一次失败——自动打单计次退避、
             // 人工打单清掉租约回到异常队列；否则租约到期后无限重试且不计次，人工单还会被租约带进自动队列（全面 review 缺陷）
             try {
-                fail(d, version, LabelFailReason.PROVIDER_ERROR, manual);
+                fail(d, version, LabelFailReason.PROVIDER_ERROR, null, manual);
             } catch (RuntimeException suppressed) {
                 e.addSuppressed(suppressed);
             }
@@ -209,25 +212,25 @@ class LabelService {
         FulfillmentStore.Receiver receiver = s.decrypt(d.receiverSnapshot);
         AddressCheck check = verify(receiver.address());
         if (check.failure() != null) {
-            return fail(d, version, check.failure(), manual);
+            return fail(d, version, check.failure(), null, manual);
         }
         if (plans.isEmpty()) {
             return finish(d, version, null, null);
         }
         String lastPackage = null;
         String lastTracking = null;
-        List<String> bought = new ArrayList<>();
+        List<PackageRow> bought = new ArrayList<>();
         // 幂等键 deliveryNo#seq：上次买到面单但没落库时，重试拿到同一个 seq，渠道按键返回已购面单而不重复扣费
         int seq = s.nextPackageSeq(deliveryNo);
         for (Plan plan : plans) {
             String key = deliveryNo + "#" + seq;
             LabelPurchaser.Outcome o = purchaser.buy(purchaseRequest(d, key, plan, receiver, check));
             if (!o.ok()) {
-                return fail(d, version, o.failure(), manual);
+                return fail(d, version, o.failure(), o.failureDetail(), manual);
             }
             int pkgSeq = seq;
             PackageRow p = tx.execute(t -> savePackage(d, pkgSeq, key, plan, o));
-            bought.add(p.packageNo);
+            bought.add(p);
             lastPackage = p.packageNo;
             lastTracking = p.trackingNo;
             seq++;
@@ -243,7 +246,9 @@ class LabelService {
                 !out.success());
         if (!out.success()) {
             // 发货单在打单期间被拦截 / 改地址：作废刚买的面单
-            tx.executeWithoutResult(t -> bought.forEach(no -> voids.request(s.pkg(no))));
+            tx.executeWithoutResult(t -> bought.forEach(p -> voids.request(s.pkg(p.packageNo))));
+        } else {
+            bought.forEach(files::keep);
         }
         return out;
     }
@@ -511,6 +516,7 @@ class LabelService {
                 new UpdateWrapper<DeliveryOrderRow>()
                         .set("status", DeliveryStatus.LABELED.name())
                         .set("label_fail_reason", null)
+                        .set("label_fail_detail", null)
                         .set("auto_label_at", null)
                         .set("updated_at", s.nowLdt())
                         .setSql("version = version + 1")
@@ -521,7 +527,7 @@ class LabelService {
         return new LabelOutcome(d.deliveryNo, ok, packageNo, trackingNo, null);
     }
 
-    private LabelOutcome fail(DeliveryOrderRow d, int version, LabelFailReason reason, boolean manual) {
+    private LabelOutcome fail(DeliveryOrderRow d, int version, LabelFailReason reason, String detail, boolean manual) {
         int attempts = d.labelAttempts + (manual ? 0 : 1);
         Duration backoff = !manual && LabelFailures.retryable(reason) ? LabelFailures.backoff(attempts) : null;
         Instant next = backoff == null ? null : s.now().plus(backoff);
@@ -529,6 +535,7 @@ class LabelService {
                 null,
                 new UpdateWrapper<DeliveryOrderRow>()
                         .set("label_fail_reason", reason.name())
+                        .set("label_fail_detail", detail)
                         .set("label_attempts", attempts)
                         .set("auto_label_at", s.ldt(next))
                         .set("updated_at", s.nowLdt())

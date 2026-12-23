@@ -591,6 +591,15 @@ class FulfillmentStore {
         return null;
     }
 
+    /** 应用层加密（面单文件含收件地址）。 */
+    byte[] seal(byte[] plain) {
+        return cipher.encrypt(plain);
+    }
+
+    byte[] open(byte[] sealed) {
+        return cipher.decrypt(sealed);
+    }
+
     /** 电话号码的后四位数字；不足 4 位为空。 */
     static String phoneLast4(String phone) {
         if (phone == null) {

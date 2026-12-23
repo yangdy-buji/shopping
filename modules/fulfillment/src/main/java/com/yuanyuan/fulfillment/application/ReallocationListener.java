@@ -175,6 +175,7 @@ class ReallocationListener {
             u.set("status", DeliveryStatus.PENDING_LABEL.name())
                     .set("label_attempts", 0)
                     .set("label_fail_reason", null)
+                    .set("label_fail_detail", null)
                     .set("auto_label_at", control.relabelAt(d));
         }
         if (s.deliveries.update(null, u) == 0) {

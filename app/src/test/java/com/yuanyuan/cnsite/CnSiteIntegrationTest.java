@@ -210,8 +210,18 @@ class CnSiteIntegrationTest {
                                     + "\"PrintTemplate\":\"<html></html>\",\"Success\":true,\"ResultCode\":\"100\"}");
                     return;
                 }
+                if ("1157".equals(form.get("RequestType"))) {
+                    reply(
+                            ex,
+                            "application/json",
+                            "{\"EBusinessID\":\"1237100\",\"Success\":true,\"ResultCode\":\"100\",\"Order\":{\"TemplateData\":["
+                                    + "{\"WaybillType\":\"1\",\"TemplateUrl\":\"http://127.0.0.1:"
+                                    + ex.getLocalAddress().getPort() + "/label.pdf\"}]}}");
+                    return;
+                }
                 reply(ex, "application/json", "{\"EBusinessID\":\"1237100\",\"Success\":true,\"ResultCode\":\"100\"}");
             });
+            server.createContext("/label.pdf", ex -> reply(ex, "application/pdf", labelPdf()));
             server.start();
             return server;
         } catch (java.io.IOException e) {
@@ -219,8 +229,21 @@ class CnSiteIntegrationTest {
         }
     }
 
+    /** 一页空白 PDF（1157 返回的面单文件）。 */
+    static byte[] labelPdf() throws java.io.IOException {
+        try (var doc = new org.apache.pdfbox.pdmodel.PDDocument()) {
+            doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            var out = new java.io.ByteArrayOutputStream();
+            doc.save(out);
+            return out.toByteArray();
+        }
+    }
+
     static void reply(com.sun.net.httpserver.HttpExchange ex, String type, String body) throws java.io.IOException {
-        byte[] out = body.getBytes(StandardCharsets.UTF_8);
+        reply(ex, type, body.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static void reply(com.sun.net.httpserver.HttpExchange ex, String type, byte[] out) throws java.io.IOException {
         ex.getResponseHeaders().add("Content-Type", type);
         ex.sendResponseHeaders(200, out.length);
         ex.getResponseBody().write(out);
@@ -2056,7 +2079,7 @@ class CnSiteIntegrationTest {
         assertThat(pkg.get("label_format")).isEqualTo("PDF");
         assertThat(pkg.get("currency")).isEqualTo("CNY");
         List<Map<String, String>> calls = KDNIAO_CALLS.subList(before, KDNIAO_CALLS.size());
-        assertThat(calls).extracting(f -> f.get("RequestType")).containsOnly("1007");
+        assertThat(calls).extracting(f -> f.get("RequestType")).containsExactly("1007", "1157");
         String outbound = calls.getFirst().get("RequestData");
         assertThat(outbound)
                 .contains("\"Sender\":{")
@@ -2067,6 +2090,25 @@ class CnSiteIntegrationTest {
                 .contains("\"ExpAreaName\":\"西湖区\"")
                 .contains("\"Mobile\":\"13900000000\"")
                 .doesNotContain("IsNotice");
+
+        assertThat(outbound).contains("\"LogisticsRouteCode\":\"OPEN\"");
+
+        // 打单后面单文件已取回加密保存：打印不再调快递鸟（1157 只在下单后 24 小时内有效，cn-#93）
+        String packageNo = labeled.outcomes().getFirst().packageNo();
+        byte[] sealed = jdbc.sql("SELECT content FROM package_label_file WHERE package_no = :p")
+                .param("p", packageNo)
+                .query(byte[].class)
+                .single();
+        assertThat(new String(sealed, StandardCharsets.ISO_8859_1)).doesNotContain("%PDF");
+        int beforePrint = KDNIAO_CALLS.size();
+        String batchNo = sellerFulfillment.mergeLabelsPdf(seller, List.of(packageNo));
+        assertThat(KDNIAO_CALLS).hasSize(beforePrint);
+        try (var merged = org.apache.pdfbox.Loader.loadPDF(sellerFulfillment.downloadLabelBatch(seller, batchNo))) {
+            assertThat(merged.getNumberOfPages()).isEqualTo(2);
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(merged))
+                    .contains("拣货单")
+                    .contains(tracking);
+        }
 
         // 出库扫描 → 签收推送 → 发货单已签收
         sellerFulfillment.confirmOutbound(
@@ -2103,7 +2145,10 @@ class CnSiteIntegrationTest {
         assertThat(ret.carrierCode()).isEqualTo("SF");
         assertThat(ret.fee().currency().getCurrencyCode()).isEqualTo("CNY");
         String returned = KDNIAO_CALLS.get(beforeReturn).get("RequestData");
-        assertThat(returned).contains("\"IsNotice\":0");
+        assertThat(returned)
+                .contains("\"IsNotice\":0")
+                .contains("\"StartDate\":\"")
+                .contains("\"EndDate\":\"");
         assertThat(returned.indexOf("\"Sender\":{"))
                 .isLessThan(returned.indexOf("\"ProvinceName\":\"浙江省\""))
                 .isLessThan(returned.indexOf("\"Receiver\":{"));

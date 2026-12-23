@@ -318,7 +318,8 @@ class DeliveryQueries {
                 d.addressVersion,
                 FulfillmentStore.instant(d.autoLabelAt),
                 FulfillmentStore.instant(d.promisedShipBy),
-                FulfillmentStore.instant(d.currentShipBy));
+                FulfillmentStore.instant(d.currentShipBy),
+                d.labelFailReason == null ? null : d.labelFailDetail);
     }
 
     // ---------------- 发货设置 ----------------

@@ -242,6 +242,7 @@ public interface SellerFulfillmentApi {
     /**
      * @param shipToCityState 只到城市与州（不含街道与姓名）
      * @param addressChanged 买家改过地址（商家配送待发货列表标“地址已变更”）
+     * @param labelFailDetail 供应商给出的打单失败说明（已去掉个人信息），没有为空
      */
     record DeliveryOrderRowView(
             String deliveryNo,
@@ -260,7 +261,8 @@ public interface SellerFulfillmentApi {
             int addressVersion,
             Instant autoLabelAt,
             Instant promisedShipBy,
-            Instant currentShipBy) {}
+            Instant currentShipBy,
+            String labelFailDetail) {}
 
     record PackageLine(long itemId, Quantity quantity) {}
 

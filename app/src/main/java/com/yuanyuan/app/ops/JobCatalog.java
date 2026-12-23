@@ -69,6 +69,7 @@ class JobCatalog {
             "fulfillment.package-lost",
             "fulfillment.pickup-check",
             "fulfillment.void-retry",
+            "fulfillment.label-file-fetch",
             "fulfillment.virtual-retry",
             "fulfillment.voucher-expire",
             "fulfillment.voucher-expiry-remind",

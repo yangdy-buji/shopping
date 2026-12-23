@@ -17429,6 +17429,7 @@ export interface components {
             deliveryType?: string;
             insured?: boolean;
             itemsSummary?: string;
+            labelFailDetail?: string;
             labelFailReason?: string;
             orderNo?: string;
             /** Format: date-time */
