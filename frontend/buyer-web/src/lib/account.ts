@@ -9,6 +9,7 @@ export type AddressResponse = S["AddressResponse"];
 export type VerifyResponse = S["VerifyResponse"];
 export type SessionItem = S["SessionItem"];
 export type Profile = S["ProfileResponse"];
+export type PasswordStatus = S["PasswordStatusResponse"];
 
 /** 账号相关接口（浏览器直接调用同域 /api/buyer，带会话 Cookie 与 XSRF 头）。 */
 export type SocialIdentity = S["SocialIdentityItem"];
@@ -25,6 +26,23 @@ export const accountApi = {
     request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { phone, challengeToken } }),
   verifyPhoneOtp: (body: { challengeId: string; phone: string; code: string; challengeToken?: string; agreementAccepted?: boolean }) =>
     request<BuyerSession>("/api/buyer/v1/auth/otp/verify", { method: "POST", body }),
+  // 微信首次登录绑定手机号的验证码：注册与登录分开后，只有带 wechatBind 才给未注册的手机号发码（cn-#97）
+  sendWechatBindOtp: (phone: string, challengeToken?: string) =>
+    request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { phone, challengeToken, wechatBind: true } }),
+  // 手机号注册、密码登录与找回密码（中国站 cn-#97）
+  registerSendCode: (phone: string, challengeToken?: string) =>
+    request<SendOtpResponse>("/api/buyer/v1/auth/register/otp", { method: "POST", body: { phone, challengeToken } }),
+  register: (body: S["PhoneRegisterRequest"]) => request<BuyerSession>("/api/buyer/v1/auth/register", { method: "POST", body }),
+  /** 连续输错多次后后端要求人机验证，带令牌重试（cn-#98）。 */
+  passwordLogin: (phone: string, password: string, challengeToken?: string) =>
+    request<BuyerSession>("/api/buyer/v1/auth/password/login", { method: "POST", body: { phone, password, challengeToken } }),
+  resetSendCode: (phone: string, challengeToken?: string) =>
+    request<SendOtpResponse>("/api/buyer/v1/auth/password/reset/otp", { method: "POST", body: { phone, challengeToken } }),
+  resetPassword: (body: S["PasswordResetRequest"]) =>
+    request<BuyerSession>("/api/buyer/v1/auth/password/reset", { method: "POST", body }),
+  passwordStatus: () => request<PasswordStatus>("/api/buyer/v1/auth/password"),
+  setPassword: (newPassword: string, currentPassword?: string) =>
+    request<void>("/api/buyer/v1/auth/password", { method: "PUT", body: { currentPassword, newPassword } }),
   // 微信登录首次绑定手机号（中国站 cn-#28）：H5 的绑定令牌在服务端会话里，不用传
   wechatBindPhone: (body: { phone: string; challengeId: string; code: string; challengeToken?: string; agreementAccepted?: boolean }) =>
     request<BuyerSession>("/api/buyer/v1/auth/wechat/bind-phone", { method: "POST", body }),
@@ -60,6 +78,9 @@ export const accountApi = {
   closeAccount: (requestId: string) =>
     request<S["CloseAccountResponse"]>("/api/buyer/v1/account/close", { method: "POST", body: { requestId, confirm: true } }),
 };
+
+/** 昵称上限，与后端 BuyerProfileRules 相同（按字符计）；后端仍做完整校验（空白合并、不可见字符）。 */
+export const NAME_MAX = 50;
 
 /** 敏感操作要求重新登录（AUTH_REAUTH_REQUIRED）时去登录页，登录后回到当前页。 */
 export function reauthUrl(returnTo: string): string {

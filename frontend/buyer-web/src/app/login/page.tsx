@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LoginForm } from "@/components/account/login-form";
+import { PhoneLoginForm } from "@/components/account/phone-login-form";
 import { PageSkeleton } from "@/components/ui/states";
 import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
@@ -14,14 +15,19 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle"), robots: { index: false } };
 }
 
-export default async function LoginPage() {
-  // 登录方式是站点参数（cn-#27）：中国站只有手机号验证码，美国站邮箱验证码 + Google / Apple
-  const [{ loginMethods }, h] = await Promise.all([getSiteSettings(), headers()]);
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ wechat?: string }> }) {
+  // 登录方式是站点参数（cn-#27）：中国站手机号 + 密码为主（cn-#97），美国站邮箱验证码 + Google / Apple
+  const [{ loginMethods }, h, { wechat }] = await Promise.all([getSiteSettings(), headers(), searchParams]);
   // 微信网页授权只在微信内置浏览器里有效（cn-#28）
   const inWechat = /MicroMessenger/i.test(h.get("user-agent") ?? "");
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <LoginForm methods={loginMethods} inWechat={inWechat} />
+      {/* 微信首次登录回来绑定手机号（?wechat=bind）仍用原来的验证码表单 */}
+      {loginMethods.includes("password") && wechat !== "bind" ? (
+        <PhoneLoginForm sms={loginMethods.includes("phone-otp")} wechat={inWechat && loginMethods.includes("wechat")} />
+      ) : (
+        <LoginForm methods={loginMethods} inWechat={inWechat} />
+      )}
     </Suspense>
   );
 }

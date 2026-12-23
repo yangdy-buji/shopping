@@ -261,6 +261,8 @@ describe("LoginForm 微信登录（中国站 cn-#28）", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/cart"));
     expect(calls.find((c) => c.path.endsWith("/wechat/bind-phone"))!.body).toEqual({ phone: "13900000000", challengeId: "88", code: "123456" });
     expect(calls.some((c) => c.path.endsWith("/otp/verify"))).toBe(false);
+    // 注册与登录分开后，只有带 wechatBind 才给未注册的手机号发码（cn-#97）
+    expect(calls.find((c) => c.path.endsWith("/otp/send"))!.body).toEqual({ phone: "13900000000", wechatBind: true });
   });
 
   it("微信登录失败的提示", () => {

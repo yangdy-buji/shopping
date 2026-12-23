@@ -337,6 +337,32 @@ groups:
         annotations:
           summary: '有通知最终没发出：重试用尽、同步发送遇到渠道临时故障，或发送日志卡住；看 reason 标签'
           runbook_url: docs/runbook/incidents.md#通知发送失败
+      - uid: shop-sms-daily-cap
+        title: 短信验证码到达全站每日上限
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum(increase(shop_sms_daily_cap_rejected_total[15m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '当天短信验证码已到全站上限，注册、短信登录和找回密码发不出短信；可能被盗刷'
+          runbook_url: docs/runbook/incidents.md#短信验证码到达每日上限
       - uid: shop-messaging-rejected-rate
         title: 邮件被渠道拒绝比例偏高
         condition: B

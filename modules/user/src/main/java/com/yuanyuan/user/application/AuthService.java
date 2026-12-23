@@ -128,14 +128,20 @@ class AuthService implements AuthApi {
     public SendOtpResult sendPhoneOtp(SendPhoneOtpCommand cmd) {
         loginMethods.require(LoginMethods.PHONE_OTP);
         String phone = requirePhone(cmd.phone());
+        // 先过人机验证再查手机号是否注册：防刷短信，也防批量试探号码（cn-#98）
+        boolean human = risk.requireHuman(cmd.challengeToken(), cmd.ip());
         UserRow existing = accounts.findByPhone(phone);
+        if (existing == null && !cmd.wechatBind()) {
+            requireSignUpBySms();
+        }
         long id = otp.sendSms(
                 phone,
                 PURPOSE_LOGIN,
                 cmd.ip(),
                 cmd.deviceId(),
                 existing == null ? 0 : existing.id,
-                cmd.challengeToken());
+                cmd.challengeToken(),
+                human);
         return new SendOtpResult(id, (int) OtpService.COOLDOWN.toSeconds());
     }
 
@@ -146,6 +152,7 @@ class AuthService implements AuthApi {
         String phone = requirePhone(cmd.phone());
         UserRow u = accounts.findByPhone(phone);
         if (u == null) {
+            requireSignUpBySms();
             // 将新建账号：站点要求的注册同意在消耗验证码之前校验（cn-#63），没勾选的不建账号、验证码仍可再用
             loginMethods.requireSignUpAgreement(cmd.agreementAccepted());
             String target = OtpService.phoneHash(phone);
@@ -180,6 +187,13 @@ class AuthService implements AuthApi {
         accounts.ensureCanLogin(u);
         accounts.markLogin(u, false);
         return new BuyerLoginResult(u.id, UserAccounts.displayName(u), false);
+    }
+
+    /** 注册与登录分开的站点（开放密码登录，cn-#97）：没注册的手机号走注册流程，登录短信不发、登录码也不建账号。 */
+    private void requireSignUpBySms() {
+        if (loginMethods.isEnabled(LoginMethods.PASSWORD)) {
+            throw new BizException(UserError.AUTH_PHONE_NOT_REGISTERED);
+        }
     }
 
     /** 勾选了注册同意时的证据（cn-#63）；没勾选（站点不要求）为空。 */

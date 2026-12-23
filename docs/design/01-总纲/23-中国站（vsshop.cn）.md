@@ -251,6 +251,8 @@
 
 **实现（C2-2，cn-#28）**：微信登录按 unionid 找账号，小程序未绑开放平台拿不到 unionid 时按 `user_wechat_openid`（app_id, openid）找，不造假 unionid，之后拿到再补记；找不到不建号，返回 `PHONE_REQUIRED` 与 10 分钟绑定令牌，`POST /auth/wechat/bind-phone` 用手机号组件 phoneCode（服务端向微信换号，只收 86）或短信验证码，手机号已有账号则合并，否则注册（来源 `WECHAT`）。接口：`POST /auth/wechat/login`（小程序 / App）、`GET /auth/wechat/authorize`、`/callback`（公众号 H5，绑定令牌放会话）。请求头会话由开关 `shop.auth.header-session.enabled` 控制（美国站关、中国站开），判定只有一处（common `ClientHeaders.headerSession`：买家接口、`X-Client-Type` 为 miniprogram / app、不带 `SHOP_SID`）；成立时读 `X-Session-Token`、免双提交 CSRF，登录响应体带 `sessionToken`。客户端头提前到本切片：MDC 与指标标签 `client_type`，`shop.client.min-version.<type>` 配了时缺版本或低于下限 426 `COMMON_CLIENT_UPGRADE_REQUIRED`。不新增 CORS。AppID 与密钥待用户。
 
+**实现（注册登录分离，cn-#97）**：中国站 `shop.auth.login-methods` 为 `password,phone-otp,wechat`。注册 `/auth/register/otp`、`/auth/register`；密码登录 `/auth/password/login`；找回 `/auth/password/reset/otp`、`/auth/password/reset`；设置与修改 `GET`、`PUT /auth/password`。登录短信只发给已注册的手机号，不再“首次验码即注册”（微信首次绑定手机号除外，发码带 `wechatBind`）。密码 8–64 位、同时含字母和数字、拒绝常见密码与手机号；短信按手机号与全站限条数（`user.sms.*`）。只有手机号的账号，新设备登录提醒走站内信。人机验证用阿里云验证码（cn-#98，默认关闭）：开启后网页发短信前必过，同一手机号密码错满 5 次后每次再试也要过。
+
 ### 5.10 前端
 
 **现状**：buyer-web 用 next-intl 4，`SUPPORTED_LOCALES = ["en-US"]`（`src/i18n/config.ts`，须与后端 `shop.i18n.supported-locales` 一致），没有 `[locale]` 路由段；`src/proxy.ts` 负责安全头与支付页严格 CSP（`buildPaymentCsp`，`proxy.ts:54`）；站点设置接口 `GET /api/buyer/v1/site/settings`（`SiteSettingsController`）。

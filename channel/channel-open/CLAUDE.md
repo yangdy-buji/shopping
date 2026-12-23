@@ -40,6 +40,7 @@
 
 ## 一期收尾切片 U（变更 iteration-4 #300）
 - `HumanVerificationApi`（Cloudflare Turnstile）：`infrastructure/TurnstileVerifier` + `HumanVerificationConfiguration`，配置 shop.channel.turnstile.*（TURNSTILE_ENABLED / SITE_KEY / SECRET_KEY / VERIFY_URL，默认关闭）；只被用户模块风控调用（ArchUnit `channelOnlyFrom(open)` 追加 user）
+- 阿里云验证码 2.0（中国站，cn-#98）：`infrastructure/AliyunCaptchaVerifier`，配置 shop.channel.aliyun-captcha.*（ALIYUN_CAPTCHA_*，默认关闭），启用时优先于 Turnstile；测试 `AliyunCaptchaVerifierTest`
 - 测试 `infrastructure/TurnstileVerifierTest`（本地桩服务，官方测试 secret 通过 / 失败、不可达按失败）
 
 ## 接入外部客服工具时的清单（验收修复 B，变更 iteration-5 #348）

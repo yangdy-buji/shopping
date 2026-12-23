@@ -86,8 +86,9 @@ class BuyerAuthController {
      * 邮箱与手机号二选一（手机号为中国站 cn-#27，按站点参数 shop.auth.login-methods 开放）。
      *
      * @param challengeToken 返回 RISK_CHALLENGE_REQUIRED（带 challengeProvider）后完成人机验证得到的令牌，可空
+     * @param wechatBind 微信登录首次绑定手机号时传 true：注册与登录分开的站点（cn-#97）只在这时给未注册的手机号发码
      */
-    record SendOtpRequest(String email, String phone, String challengeToken) {
+    record SendOtpRequest(String email, String phone, String challengeToken, Boolean wechatBind) {
         @Override
         public String toString() {
             return "SendOtpRequest[email=***, phone=***]";
@@ -133,19 +134,23 @@ class BuyerAuthController {
 
     record SessionItem(String sessionId, String deviceLabel, String ipRegion, Instant createdAt, boolean current) {}
 
-    @Operation(summary = "发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods）")
+    @Operation(summary = "发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods）；中国站手机号未注册时不发，AUTH_PHONE_NOT_REGISTERED")
     @PostMapping("/otp/send")
     SendOtpResponse sendOtp(@Valid @RequestBody SendOtpRequest req, HttpServletRequest http, HttpServletResponse res) {
         boolean byPhone = byPhone(req.email(), req.phone());
         String device = deviceId(http, res);
         AuthApi.SendOtpResult r = byPhone
-                ? auth.sendPhoneOtp(
-                        new AuthApi.SendPhoneOtpCommand(req.phone(), clientIp(http), device, req.challengeToken()))
+                ? auth.sendPhoneOtp(new AuthApi.SendPhoneOtpCommand(
+                        req.phone(),
+                        clientIp(http),
+                        device,
+                        req.challengeToken(),
+                        Boolean.TRUE.equals(req.wechatBind())))
                 : auth.sendOtp(new AuthApi.SendOtpCommand(req.email(), clientIp(http), device, req.challengeToken()));
         return new SendOtpResponse(String.valueOf(r.challengeId()), r.cooldownSeconds());
     }
 
-    @Operation(summary = "校验验证码并登录；邮箱或手机号未注册则同时注册")
+    @Operation(summary = "校验验证码并登录；邮箱或手机号未注册则同时注册（中国站手机号除外，注册走 /auth/register）")
     @PostMapping("/otp/verify")
     BuyerSessionResponse verifyOtp(
             @Valid @RequestBody VerifyOtpRequest req, HttpServletRequest http, HttpServletResponse res) {

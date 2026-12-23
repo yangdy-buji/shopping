@@ -47,7 +47,14 @@ class OtpServiceTest {
         when(limiter.tryAcquireCooldown(anyString(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(true);
         otp = new OtpService(
-                challenges, jdbc, limiter, notifications, keys, mock(RiskGate.class), Clock.fixed(NOW, ZoneOffset.UTC));
+                challenges,
+                jdbc,
+                limiter,
+                notifications,
+                keys,
+                mock(RiskGate.class),
+                mock(SmsQuota.class),
+                Clock.fixed(NOW, ZoneOffset.UTC));
         OtpChallengeRow row = new OtpChallengeRow();
         row.id = 42L;
         row.purpose = "LOGIN";

@@ -320,9 +320,9 @@ class Demo:
     # ------------------------------------------------ 买家
 
     def new_buyer(self):
-        self.step("买家：手机号验证码登录（阿里云短信模拟服务），杭州西湖区收货地址")
+        self.step("买家：手机号验证码注册（阿里云短信模拟服务），杭州西湖区收货地址")
         phone = f"139{random.randint(0, 99_999_999):08d}"
-        sent = self.buyer.post("/api/buyer/v1/auth/otp/send", {"phone": phone})
+        sent = self.buyer.post("/api/buyer/v1/auth/register/otp", {"phone": phone})
 
         def code():
             for m in mock(self.args.sms, "GET", f"/_mock/messages?phone={phone}").get("messages") or []:
@@ -333,7 +333,7 @@ class Demo:
             return None
 
         c = self.wait(code, 30, "验证码短信")
-        r = self.buyer.post("/api/buyer/v1/auth/otp/verify", {"challengeId": sent["challengeId"], "phone": f"+86{phone}", "code": c, "agreementAccepted": True})
+        r = self.buyer.post("/api/buyer/v1/auth/register", {"challengeId": sent["challengeId"], "phone": f"+86{phone}", "code": c, "agreementAccepted": True})
         self.check("手机号验证码注册", True, r.get("newlyRegistered"))
         self.buyer.post("/api/buyer/v1/addresses", {
             "address": {"receiverName": "演示买家", "phone": phone, "country": "CN", "line1": "文三路 90 号", "postalCode": "310000",
