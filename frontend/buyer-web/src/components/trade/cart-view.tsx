@@ -13,6 +13,7 @@ import { SITE_CURRENCY, children, data, findAction, messagesFor, notifyCartChang
 import { productHref } from "@/lib/catalog";
 import { usePage } from "@/lib/use-page";
 import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
+import { AcceptedPayments, ShippingEstimateBox } from "./shipping-estimate";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 import { useTranslations } from "next-intl";
 import { useSiteParams } from "@/components/site/site-params";
@@ -82,7 +83,8 @@ async function startCheckout(page: PageView): Promise<string> {
  */
 export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShipping | null } = {}) {
   const t = useTranslations("trade.cartView");
-  const { taxInclusive } = useSiteParams();
+  const { taxInclusive, country } = useSiteParams();
+  const china = country === "CN";
   const { page, setPage, run } = usePage();
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -156,11 +158,11 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
   const s = data<{ selectedCount: number; itemAmount: MoneyData; estimatedSubtotal: MoneyData; saved: MoneyData; checkoutEnabled: boolean }>(summary);
   const empty = shops.length === 0 && !invalid;
   // 汇总件数按已勾选行的数量合计（1 件商品买 2 个 = 2 件），与行小计口径一致
-  const selectedUnits = shops
+  const selectedLines = shops
     .flatMap((g) => children(page, g.id ?? ""))
     .map((l) => data<LineData>(l))
-    .filter((l) => l.selected)
-    .reduce((n, l) => n + (Number(l.quantity) || 0), 0);
+    .filter((l) => l.selected);
+  const selectedUnits = selectedLines.reduce((n, l) => n + (Number(l.quantity) || 0), 0);
 
   const checkout = async () => {
     // 会话还在查询（loading）时按钮禁用；查询失败（error）时不当作未登录，由后端 401 决定
@@ -246,9 +248,17 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
           )}
         </dl>
         <FreeShippingProgress freeShipping={freeShipping} subtotal={s.estimatedSubtotal} />
+        {china && (
+          <ShippingEstimateBox
+            items={selectedLines.map((l) => ({ offerId: l.offerId, quantity: l.quantity }))}
+            subtotal={s.estimatedSubtotal}
+            freeShipping={freeShipping}
+          />
+        )}
         <p className="text-xs text-ink-muted">{taxInclusive ? t("shippingIsCalculated") : t("shippingAndTaxAreCalculated")}</p>
         <Button className="h-13 w-full text-base" disabled={!s.checkoutEnabled || session.status === "loading"} loading={busy} onClick={checkout}>{session.status === "anonymous" ? t("signInAndCheckOut") : t("checkOut")}</Button>
         {session.status === "anonymous" && <p className="text-center text-xs text-ink-muted" data-testid="sign-in-to-checkout">{t("signInToCheckOut")}</p>}
+        {china && <AcceptedPayments />}
         <p className="text-center text-sm">
           <Link href="/" className="font-semibold text-brand-600 hover:underline">{t("continueShopping")}</Link>
         </p>

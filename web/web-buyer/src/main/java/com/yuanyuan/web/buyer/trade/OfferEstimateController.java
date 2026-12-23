@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.i18n.ShopMessages;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.trade.api.PriceCalcApi;
 import com.yuanyuan.web.buyer.page.PageSupport;
@@ -31,6 +32,8 @@ import org.springframework.web.bind.annotation.RestController;
  *   <li>{@code GET /offers/{offerId}/delivery-estimate?zip=&quantity=}：按邮编预计送达（选仓预演 + 履约时效，不锁库存），不可配送时给出原因
  *   <li>{@code GET /offers/{offerId}/subtotal-estimate?quantity=}：购买区小计（交易 PriceCalcApi.cart，CART 模式，与购物车同一口径：
  *       商品金额与扣除满减、券预估后的小计，不含运费与税；变更 iteration-5 #691）。前端只展示，不做金额运算
+ *   <li>{@code GET /offers/shipping-estimate?regionCode=&items=offerId:quantity}：中国站按收货省份试算运费与预计送达（详情页传一件、
+ *       购物车传勾选的多件，与结算页同一口径、合并计运费；变更 cn-#99）。美国站不用
  * </ul>
  * 都是 no-store：价格与库存按请求时刻计算；邮编不写日志。
  */
@@ -39,6 +42,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/buyer/v1/offers")
 @PublicEndpoint
 class OfferEstimateController {
+
+    static final Pattern REGION = Pattern.compile("^[1-9]\\d{5}$");
+    /** 一次试算最多几种商品（防止公开接口被用来做大批量选仓预演）。 */
+    static final int MAX_ESTIMATE_ITEMS = 50;
 
     static final Pattern ZIP = Pattern.compile("^\\d{5}(-\\d{4})?$");
 
@@ -131,6 +138,70 @@ class OfferEstimateController {
                         v.beforeCutoff(),
                         v.reasonCode(),
                         reason));
+    }
+
+    /**
+     * @param freight 标准配送的基础运费（未扣包邮活动）；不可配送或无需配送时为空
+     * @param reason 不可配送原因（按请求 Locale）
+     */
+    record ShippingEstimateResponse(
+            boolean shippable,
+            boolean deliverable,
+            Map<String, Object> freight,
+            LocalDate earliest,
+            LocalDate latest,
+            boolean beforeCutoff,
+            String reasonCode,
+            String reason) {}
+
+    @Operation(
+            operationId = "offerShippingEstimate",
+            summary = "中国站按收货省份试算运费与预计送达（items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准）")
+    @GetMapping("/shipping-estimate")
+    ResponseEntity<ShippingEstimateResponse> shipping(
+            @RequestParam String regionCode, @RequestParam List<String> items) {
+        if (!SiteContext.chinaSite() || !REGION.matcher(regionCode).matches()) {
+            throw invalid("regionCode");
+        }
+        if (items.isEmpty()) {
+            throw invalid("items");
+        }
+        if (items.size() > MAX_ESTIMATE_ITEMS) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.tooManyItems"));
+        }
+        PriceCalcApi.ShippingPreviewView v = priceCalc.shippingPreview(
+                items.stream().map(OfferEstimateController::previewLine).toList(), regionCode);
+        String reason = v.reasonKey() == null
+                ? v.reason()
+                : messages.text(v.reasonKey(), v.reasonArgs(), v.reason(), ShopMessages.currentLocale());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new ShippingEstimateResponse(
+                        v.shippable(),
+                        v.deliverable(),
+                        v.freight() == null ? null : PageSupport.money(v.freight()),
+                        v.earliest(),
+                        v.latest(),
+                        v.beforeCutoff(),
+                        v.reasonCode(),
+                        reason));
+    }
+
+    private static PriceCalcApi.ShippingPreviewLine previewLine(String item) {
+        int colon = item.indexOf(':');
+        if (colon < 0) {
+            throw invalid("items");
+        }
+        return new PriceCalcApi.ShippingPreviewLine(
+                TradeRequests.id(item.substring(0, colon), "items"), quantity(item.substring(colon + 1)));
+    }
+
+    private static BizException invalid(String field) {
+        return new BizException(
+                CommonError.COMMON_INVALID_ARGUMENT,
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.fieldInvalid", field));
     }
 
     /**

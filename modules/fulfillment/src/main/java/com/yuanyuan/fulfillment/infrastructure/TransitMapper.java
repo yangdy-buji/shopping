@@ -17,10 +17,11 @@ public interface TransitMapper {
     TransitRow transit(@Param("level") String serviceLevel, @Param("zone") int zone);
 
     @Select("""
-            SELECT holiday_date FROM carrier_holiday WHERE carrier_code = '*' AND holiday_date >= #{from}
+            SELECT holiday_date FROM carrier_holiday WHERE carrier_code = #{carrier} AND holiday_date >= #{from}
             AND holiday_date <= #{to}
             """)
-    List<LocalDate> holidays(@Param("from") LocalDate from, @Param("to") LocalDate to);
+    List<LocalDate> holidays(
+            @Param("carrier") String carrierCode, @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     class TransitRow {
         public String serviceLevel;

@@ -477,7 +477,8 @@ class AddressChangePlanner {
                                             w.id(), w.postalCode(), w.timezone(), w.cutoffTime(), w.handlingDays())),
                                     to.zip(),
                                     o.shippingMethod == null ? "STANDARD" : o.shippingMethod,
-                                    o.paidAt == null ? clock.instant() : o.paidAt.toInstant(ZoneOffset.UTC)));
+                                    o.paidAt == null ? clock.instant() : o.paidAt.toInstant(ZoneOffset.UTC),
+                                    to.regionCode()));
                     if (est != null) {
                         v = new LocalDate[] {est.earliest(), est.latest()};
                     }

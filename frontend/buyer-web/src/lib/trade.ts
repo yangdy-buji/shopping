@@ -23,7 +23,14 @@ export type Receipt = S["ReceiptResponse"];
 export type PriceEstimate = S["PriceEstimateResponse"];
 export type SubtotalEstimate = S["SubtotalEstimateResponse"];
 export type DeliveryEstimate = S["DeliveryEstimateResponse"];
+export type ShippingEstimate = S["ShippingEstimateResponse"];
 export type PurchaseLimit = S["LimitResponse"];
+
+/** 中国站运费试算的一项（offerId 与数量都是字符串）。 */
+export interface ShippingEstimateItem {
+  offerId: string;
+  quantity: string;
+}
 
 /** 购物车或结算页的一个操作（type 与后端 CartAction / CheckoutAction 的判别值一致；id 与数量为字符串）。 */
 export type Action = { type: string } & Record<string, unknown>;
@@ -174,6 +181,13 @@ export const tradeApi = {
     request<DeliveryEstimate>(
       `${BUYER}/offers/${encodeURIComponent(offerId)}/delivery-estimate?zip=${encodeURIComponent(zip)}&quantity=${quantity}`,
     ),
+  /** 中国站按收货省份试算运费与预计送达（cn-#99）；同一卖家的多件商品合并计一次运费。 */
+  shippingEstimate: (regionCode: string, items: ShippingEstimateItem[]) =>
+    request<ShippingEstimate>(
+      `${BUYER}/offers/shipping-estimate?regionCode=${encodeURIComponent(regionCode)}&${items.map((i) => `items=${encodeURIComponent(`${i.offerId}:${i.quantity}`)}`).join("&")}`,
+    ),
+  /** 本浏览器能用的支付方式（公开，游客可用；cn-#99）。 */
+  sitePaymentMethods: () => request<string[]>(`${BUYER}/site/payment-methods`, { headers: clientTypeHeader() }),
   /** 限购展示：每人限购与还可买数量。 */
   purchaseLimits: (offerIds: string[]) =>
     request<PurchaseLimit[]>(`${BUYER}/purchase-limits?${offerIds.map((id) => `offerIds=${encodeURIComponent(id)}`).join("&")}`),

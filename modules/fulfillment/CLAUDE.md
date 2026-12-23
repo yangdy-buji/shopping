@@ -20,7 +20,7 @@
 迭代 2 切片 0 契约（实现随切片 1）。设计：11-履约与物流“服务接口（Java）”“交互校验补充：预计送达”、表 freight_template / freight_template_rule；专题 04-价格与金额一致性 §4.3（运费按“卖家 + 配送方式”汇总、按重量分摊到子单）；`docs/design-changes/iteration-2.md` #15。
 - `FulfillmentApi`（调用方：交易）：
   - `calculateFreight(List<FreightQuery>)`：纯计算；每个“卖家 + 配送方 + 配送方式”一个 query，按 queryKey 回填（顺序同入参）；query 内各行按模板分组计费后相加；州为空时经 `ShippingZoneQueryApi.stateOfZip` 推导；不在配送范围或没有模板 deliverable = false（undeliverableReason 为英文提示）；weightOz 为空时用 weightLb × 16
-  - `estimateDelivery`：按库存返回的仓（截单、备货天数、时区）与“服务级别 × 运费分区”时效（分区经 `ShippingZoneQueryApi.zone`）算日期，多仓各取最晚
+  - `estimateDelivery`：按库存返回的仓（截单、备货天数、时区）与“服务级别 × 运费分区”时效（分区经 `ShippingZoneQueryApi.zone`）算日期，多仓各取最晚；中国站按“仓到省份时效”（`provinceTransitDays`，缺省 `fulfillment.cn-transit.*`），在途按自然日，cn-#99
 - `SellerFulfillmentApi`（调用方：web-admin；listing 只读）：`saveFreightTemplate`（新建或按 version 修改，规则整体替换；每个服务级别恰一条 ALL 规则；每个卖家 + 配送方第一个模板自动默认，默认模板不能取消默认）、`listFreightTemplates`（含停用）、`disableFreightTemplate`（幂等；默认模板不可停用）；`FreightTemplateDto` 追加 deliveryBy（PLATFORM / SELLER）
 - `FulfillmentError`（FUL_）
 - 后续：虚拟商品方法与 ServiceAppointmentApi（服务类商品）

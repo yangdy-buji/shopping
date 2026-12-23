@@ -32,17 +32,41 @@ public final class DeliveryCalendar {
             int minTransitDays,
             int maxTransitDays,
             Set<LocalDate> holidays) {
+        Shipping s = shipping(orderTime, warehouseZone, cutoff, handlingDays, holidays);
+        return new Estimate(
+                s.shipBy(),
+                addBusinessDays(s.shipBy(), Math.max(0, minTransitDays), holidays),
+                addBusinessDays(s.shipBy(), Math.max(minTransitDays, maxTransitDays), holidays),
+                s.beforeCutoff());
+    }
+
+    /** 与 {@link #estimate} 相同，但在途按自然日算（中国站：快递周末与节假日照常派送，cn-#99）。 */
+    public static Estimate estimateCalendarTransit(
+            Instant orderTime,
+            ZoneId warehouseZone,
+            LocalTime cutoff,
+            int handlingDays,
+            int minTransitDays,
+            int maxTransitDays,
+            Set<LocalDate> holidays) {
+        Shipping s = shipping(orderTime, warehouseZone, cutoff, handlingDays, holidays);
+        return new Estimate(
+                s.shipBy(),
+                s.shipBy().plusDays(Math.max(0, minTransitDays)),
+                s.shipBy().plusDays(Math.max(0, Math.max(minTransitDays, maxTransitDays))),
+                s.beforeCutoff());
+    }
+
+    private record Shipping(LocalDate shipBy, boolean beforeCutoff) {}
+
+    private static Shipping shipping(
+            Instant orderTime, ZoneId warehouseZone, LocalTime cutoff, int handlingDays, Set<LocalDate> holidays) {
         ZonedDateTime local = orderTime.atZone(warehouseZone);
         boolean beforeCutoff = cutoff != null && local.toLocalTime().isBefore(cutoff);
         LocalDate start =
                 beforeCutoff ? local.toLocalDate() : local.toLocalDate().plusDays(1);
         start = rollToBusinessDay(start, holidays);
-        LocalDate shipBy = addBusinessDays(start, Math.max(0, handlingDays), holidays);
-        return new Estimate(
-                shipBy,
-                addBusinessDays(shipBy, Math.max(0, minTransitDays), holidays),
-                addBusinessDays(shipBy, Math.max(minTransitDays, maxTransitDays), holidays),
-                beforeCutoff);
+        return new Shipping(addBusinessDays(start, Math.max(0, handlingDays), holidays), beforeCutoff);
     }
 
     public static boolean isBusinessDay(LocalDate d, Set<LocalDate> holidays) {
