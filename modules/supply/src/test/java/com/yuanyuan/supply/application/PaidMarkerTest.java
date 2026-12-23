@@ -6,7 +6,7 @@ import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 /**
- * “已付”判定（全局 review H3、iteration-5 #1042）：以 paid_at 为准，last_action 被付款后的写回改掉也不影响；迁移后仍在跑的旧版本只写
+ * “已付”判定（全局 review H3、iteration-5 #1043）：以 paid_at 为准，last_action 被付款后的写回改掉也不影响；迁移后仍在跑的旧版本只写
  * last_action = PAID，待付款状态下也算已付。
  */
 class PaidMarkerTest {

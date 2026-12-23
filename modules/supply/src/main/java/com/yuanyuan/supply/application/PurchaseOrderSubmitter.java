@@ -57,7 +57,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       （已受理且有成本直接受理；取消 / 拒绝按拒单；其余用已存的续传状态继续协议，供应商按采购单号幂等不会再建一单），查不到才从头重新提交；
  *       没声明的转人工（NEEDS_ACTION + UNKNOWN_OUTCOME 工单）、不重提（总控决定 S4）。
  *   <li>有待处理的取消请求时不付款（交给 supply.po-cancel）。
- *   <li><b>已付</b>（iteration-5 #1042）：以 {@code paid_at} 判定（{@link PurchaseOrderWriter#paid}），付款成功、处理中或无应付时写入、不再覆盖；
+ *   <li><b>已付</b>（iteration-5 #1043）：以 {@code paid_at} 判定（{@link PurchaseOrderWriter#paid}），付款成功、处理中或无应付时写入、不再覆盖；
  *       已付的单只续传 submit、不再付款，付款后被拒、被拦（业务拒绝）或账号停用都停住开 PAID_NOT_ACCEPTED 工单，不自动换源。
  *   <li><b>运费预询价</b>（S3c，platform-spi #348）：声明 FREIGHT_QUOTE 的提供方在首次提交前先 {@code quoteShipping}，选中的方式作为
  *       {@code preferredShippingOption} 下单，预期总额与上限改为「货款 + 运费」；付款前按货款上限与运费上限分开判定（拿不到应付拆分时比总额）。
@@ -192,7 +192,7 @@ public class PurchaseOrderSubmitter {
                 }
                 yield needsFreightQuote(po) ? quote(po) : submit(po);
             }
-            // 已付以 paid_at 为准（iteration-5 #1042）：付款成功 / 处理中 / 无应付时写入且不再覆盖，之后只续传 submit 等供应商确认。
+            // 已付以 paid_at 为准（iteration-5 #1043）：付款成功 / 处理中 / 无应付时写入且不再覆盖，之后只续传 submit 等供应商确认。
             // 原先只看 last_action = PAID，付款后续传遇到需人工、业务拒绝时被改写，人工重试会再付一次。
             case AWAITING_PAYMENT -> PurchaseOrderWriter.paid(po) ? submit(po) : pay(po);
             default -> false;

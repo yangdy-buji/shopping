@@ -94,7 +94,7 @@ public class PurchaseOrderWriter {
         this.clock = clock;
     }
 
-    // ---------------------------------------------------------------- 已付判定（iteration-5 #1042）
+    // ---------------------------------------------------------------- 已付判定（iteration-5 #1043）
 
     /** last_action 的“已付”标记（旧版本只写它；新版本照写，判定以 paid_at 为准）。 */
     static final String PAID = "PAID";
@@ -415,7 +415,7 @@ public class PurchaseOrderWriter {
     }
 
     /**
-     * 已付款的采购单被拒、被拦或账号停用（iteration-5 #1042）：不迁移、不自动换源、不发 PurchaseOrderFailed——换源会再下一单再付一次款，
+     * 已付款的采购单被拒、被拦或账号停用（iteration-5 #1043）：不迁移、不自动换源、不发 PurchaseOrderFailed——换源会再下一单再付一次款，
      * 而这笔款要等供应商退款或确认受理。停在当前状态、离开提交循环（last_action = PAID_HOLD），开 PAID_NOT_ACCEPTED 工单；
      * 工单重试只续传 submit、不再付款（提交循环按 paid_at 判定），确认供应商退款后才由运营手动换源。
      */

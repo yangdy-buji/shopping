@@ -27,7 +27,7 @@ public class SupplyExceptions {
     public static final String PRICE_ABOVE_MAX = "PRICE_ABOVE_MAX";
     public static final String AWAITING_FUNDS = "AWAITING_FUNDS";
     public static final String PAYMENT_FAILED = "PAYMENT_FAILED";
-    /** 已付款，供应商却拒单、拦截（业务拒绝）或账号停用：不自动换源，核对受理或退款（iteration-5 #1042）。 */
+    /** 已付款，供应商却拒单、拦截（业务拒绝）或账号停用：不自动换源，核对受理或退款（iteration-5 #1043）。 */
     public static final String PAID_NOT_ACCEPTED = "PAID_NOT_ACCEPTED";
 
     public static final String CANCEL_INTERCEPT = "CANCEL_INTERCEPT";

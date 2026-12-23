@@ -64,7 +64,7 @@ public class PurchaseOrderRepository {
             Instant closedAt,
             int version,
             Instant createdAt,
-            /** 向供应商付款（含付款处理中、无应付）完成的时间，只写一次；非空 = 已付，不再付款、不自动换源（iteration-5 #1042）。 */
+            /** 向供应商付款（含付款处理中、无应付）完成的时间，只写一次；非空 = 已付，不再付款、不自动换源（iteration-5 #1043）。 */
             Instant paidAt) {}
 
     static final String PO_COLS = "id, po_no, root_po_no, delivery_no, route_seq, fulfillment_no, order_no,"

@@ -71,7 +71,7 @@ import org.testcontainers.mysql.MySQLContainer;
             "shop.biz.connections.sop-auto.provider=memory",
             "shop.biz.connections.sop-auto.settings[auto-pay]=true",
             "shop.biz.connections.sop-auto.settings[stock.PULL-1]=60",
-            // 付款后续传遇到需人工 / 业务拒绝 / 账号停用 / 拒单（各一次），iteration-5 #1042
+            // 付款后续传遇到需人工 / 业务拒绝 / 账号停用 / 拒单（各一次），iteration-5 #1043
             "shop.biz.connections.sop-paid-na.provider=memory",
             "shop.biz.connections.sop-paid-na.settings[fault.submitPaid]=NEEDS_ACTION",
             "shop.biz.connections.sop-paid-na.settings[fault.submitPaid.times]=1",
@@ -252,7 +252,7 @@ class SupplyOpsIntegrationTest {
                 .isInstanceOf(BizException.class);
     }
 
-    // ---------------------------------------------------------------- 已付款的采购单（iteration-5 #1042）
+    // ---------------------------------------------------------------- 已付款的采购单（iteration-5 #1043）
 
     @Test
     void paidOrderNeedingActionIsRetriedWithoutPayingAgain() {

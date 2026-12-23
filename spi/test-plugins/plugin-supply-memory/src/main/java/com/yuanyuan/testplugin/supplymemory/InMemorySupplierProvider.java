@@ -63,7 +63,7 @@ import java.util.stream.Collectors;
  *       {@code fault.<操作>.times = n} 只生效前 n 次（按连接计数）；
  *   <li>付款后续传的故障：{@code fault.submitPaid}（只在订单已由平台付款、续传 submit 时生效，可加 {@code fault.submitPaid.times}）=
  *       NEEDS_ACTION（返回需人工）/ BUSINESS_REJECTED（抛业务拒绝）/ ACCOUNT_SUSPENDED（抛账号停用）/ REJECTED_OUT_OF_STOCK（返回缺货拒单），
- *       模拟供应商扣款后又拦截、拒单或停用账号（iteration-5 #1042）。
+ *       模拟供应商扣款后又拦截、拒单或停用账号（iteration-5 #1043）。
  * </ul>
  *
  * <p>协议：第一次提交建单并返回 {@code InProgress}（状态 {@code {"stage":"CREATED"}}）；续传时返回 {@code AwaitingPayment}（或 auto-pay 时

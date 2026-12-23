@@ -1,4 +1,4 @@
--- 归属：supply。设计变更 iteration-5 #1042：采购单“已付”改看 paid_at（只写一次，不被后续写回覆盖）。
+-- 归属：supply。设计变更 iteration-5 #1043：采购单“已付”改看 paid_at（只写一次，不被后续写回覆盖）。
 -- 原先只看 last_action = 'PAID'，付款后续传遇到需人工、业务拒绝时被改写，人工重试会再付一次；账号停用 / 拒单会作废并自动换源重新下单。
 -- 新列可空，旧版本应用不读它（前向兼容）。
 ALTER TABLE supply_purchase_order
