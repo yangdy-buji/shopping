@@ -29,7 +29,7 @@
 - 发起端 `wechat-h5`（买家站带 `X-Client-Type: h5` 且 User-Agent 含 MicroMessenger）。微信扫码不支持长按与相册识别，所以这里只走 JSAPI：服务端用公众号 AppID 下单，买家站用 `WeixinJSBridge.invoke('getBrandWCPayRequest', …)` 调起，付完到结果页查单。
 - 付款人 openid：用公众号网页授权登录过的取账号上的；用手机号等方式登录的，收银台微信支付选项带 `clientConfig.payerAuthUrl`（`/api/buyer/v1/auth/wechat/payer`），买家点付款时先整页跳去静默授权（`snsapi_base`，不弹授权页），openid 只记在会话里作付款人、不绑账号，回来再点一次付款。
 - 没配公众号（`WECHAT_H5_APP_ID` / `WECHAT_H5_APP_SECRET`）时，手机微信内置浏览器不列微信支付。
-- **上线前（用户待办）**：① 公众号（服务号，已认证）在商户平台「产品中心 → AppID 账号管理」与商户号绑定；② 商户平台「产品中心 → 开发配置 → JSAPI 支付授权目录」加买家站付款页所在目录（结算页 `https://vsshop.cn/checkout/`、重新支付页 `https://vsshop.cn/pay/`）；③ 公众号后台「设置与开发 → 公众号设置 → 功能设置 → 网页授权域名」填买家站域名（登录与付款人授权共用）。
+- **上线前（用户待办）**：① 公众号（服务号，已认证）在商户平台「产品中心 → AppID 账号管理」与商户号绑定；② 商户平台「产品中心 → 开发配置 → JSAPI 支付授权目录」加 `https://www.vsshop.cn/`（只填域名时覆盖全站，含结算页 `/checkout/` 与重新支付页 `/pay/`；买家站正式地址带 www）；③ 公众号后台「设置与开发 → 公众号设置 → 功能设置 → 网页授权域名」填买家站域名（登录与付款人授权共用）。
 - 公众号内付款不上传小程序发货信息（那是小程序交易才有的要求）；支付尝试记发起端 `client_type`，小程序与公众号的调起参数互不复用。
 
 ## 回调
