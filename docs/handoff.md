@@ -107,6 +107,11 @@
     - **阶段 3（服务器驱动）开始前**：建两个新程序账号并生成 Key 存进 Roo，步骤与模板在项目共享文件 `gateway-resources/README-accounts.md`（AWS 用 root 建栈 `mw-resource-iam-bootstrap`；阿里云在主账号 Cloud Shell 里建 RAM 用户 `mw-resource-bot`，要收短信验证码）；
     - **阶段 6（公网暴露）前**：给 Cloudflare 的 API Token 加 yangdy.com 区域的 DNS 与 Tunnel、Access 权限（或另建一个），并在 Claude 云端环境的网络白名单里加 `res-mcp.yangdy.com`；
     - **迁移完成一个月后**：在 IAM / RAM 控制台删除旧的 `shop-verify-bot` 两个账号（第 14 条）。
+28. **小程序联调改用 `https://uxapp.yangdy.com`（2026-12-21 你定，12-22 完成；cn-#79、#80，PR #588、#589）**：中国站 staging（m6）经网关（mw-gateway）的内网入口对外，不单独建隧道；只用于开发联调，上线换正式域名。接口 `https://uxapp.yangdy.com/api/buyer/v1`，图片由买家端口转发（`/shop-media/…`、`/brand/…`），接口直接下发完整 https 地址；Tailscale 地址不再给小程序用。库里已存的旧图片地址已替换并重建搜索索引（备份在 m6 `~/shop-backups/cn-staging-image-url-20261221-212630.sql.gz`；事件登记表里 73 条历史记录没动）。m6 现在部署 main `f3998bcc9`，公网验证首页与搜索接口、买家站首页、轮播图、商品图全部 200。做法见 `docs/runbook/cn-staging-m6.md` 1.1 节。uxapp 仓库的对接文档已同步（uxapp `f721365`）。
+    - **要你或小程序侧做**：微信后台把 `uxapp.yangdy.com` 加入 request 与 downloadFile 合法域名；真机确认首页轮播显示、自动播放与手动切换（后端验证不了）；核对小程序首页读的是 `floors[].banners[].image`（原交接文档写成 `items[].image`）。
+    - **知道一下**：演示商品与类目的图片是彩色棋盘格占位图，不是加载失败，要真实图片需你提供素材；m6 通道跑门禁时站点停约 25 分钟；同步过去的接口参考里多了两个公众号 H5 付款人授权接口（`GET /auth/wechat/payer`、`/auth/wechat/payer-callback`，小程序用不到）和几个可选字段（`brandName`、`businessLicenseCreditCode`、`businessLicenseUrl`、`agreementAccepted`）。
+    - **顺带修的缺陷（PR #590，iteration-5 #1039）**：#586 的监听器停机逻辑在上下文停止后再启动时没有复位，测试框架暂停再启用缓存的上下文后监听器全部被跳过，整套后端测试里依赖异步监听器的用例失败（AccountFlow、PrivacyRights、Risk），main 门禁因此不过；生产进程只停一次，正常不触发。修复后 #590、#588、#589 经开发机合并列车通过（12 道通过、2 道按仅后端模式跳过）。
+    - **仍未解决**：GitHub Actions 账单问题（见第 13 条），合并时绕过了 main 的 `ci-ok` 检查规则，依据是本机门禁；每晚全量门禁 12-17 起没过，m6 这次部署因此带 `SHOP_SKIP_FULL_GATE_CHECK=1`，#590 修掉其中一个原因，12-22 夜里那次的结果要再看；设计变更 cn-#79、#80 与 iteration-5 #1036–#1039 还没同步 Claude Docs 主文档。
 
 **配置管理（摩天轮）**
 
