@@ -167,6 +167,7 @@ export const EXCEPTION_TYPE: Record<string, string> = {
   PRICE_ABOVE_MAX: t("价格超限"),
   AWAITING_FUNDS: t("余额不足"),
   PAYMENT_FAILED: t("付款失败"),
+  PAID_NOT_ACCEPTED: t("已付款未受理"),
   CANCEL_INTERCEPT: t("人工拦截"),
   CARRIER_UNMAPPED: t("承运商未映射"),
   CONNECTION_AUTH: t("连接鉴权失败"),

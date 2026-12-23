@@ -11,6 +11,7 @@ import com.yuanyuan.spi.supply.CancelReason;
 import com.yuanyuan.spi.supply.CostBreakdown;
 import com.yuanyuan.spi.supply.EventTopic;
 import com.yuanyuan.spi.supply.FulfillmentMode;
+import com.yuanyuan.spi.supply.Interception;
 import com.yuanyuan.spi.supply.InventoryPort;
 import com.yuanyuan.spi.supply.LineCost;
 import com.yuanyuan.spi.supply.OrderPort;
@@ -59,7 +60,10 @@ import java.util.stream.Collectors;
  *   <li>{@code auto-pay}（缺省 false）：为 true 时建单后直接受理（不经平台付款）；{@code wallet.balance}（缺省 10000）：初始余额；
  *   <li>故障：{@code fault}（所有操作）或 {@code fault.<操作>}（submit、get、getBatch、findByExternalRef、cancel、pay、balance、queryStock）=
  *       RATE_LIMITED / SERVER_ERROR / AUTH_FAILED / UNKNOWN_BEFORE_CREATE / UNKNOWN_AFTER_CREATE（后两者只对 submit），可加
- *       {@code fault.<操作>.times = n} 只生效前 n 次（按连接计数）。
+ *       {@code fault.<操作>.times = n} 只生效前 n 次（按连接计数）；
+ *   <li>付款后续传的故障：{@code fault.submitPaid}（只在订单已由平台付款、续传 submit 时生效，可加 {@code fault.submitPaid.times}）=
+ *       NEEDS_ACTION（返回需人工）/ BUSINESS_REJECTED（抛业务拒绝）/ ACCOUNT_SUSPENDED（抛账号停用）/ REJECTED_OUT_OF_STOCK（返回缺货拒单），
+ *       模拟供应商扣款后又拦截、拒单或停用账号（iteration-5 #1043）。
  * </ul>
  *
  * <p>协议：第一次提交建单并返回 {@code InProgress}（状态 {@code {"stage":"CREATED"}}）；续传时返回 {@code AwaitingPayment}（或 auto-pay 时
@@ -133,6 +137,8 @@ public class InMemorySupplierProvider implements SupplierProvider {
         final List<PurchaseLine> lines;
         final Money payable;
         SupplierOrderStatus status = SupplierOrderStatus.SUBMITTING;
+        /** 经付款端口付过款（auto-pay 的不算）。 */
+        boolean paid;
 
         Order(String id, String purchaseOrderNo, List<PurchaseLine> lines, Money payable) {
             this.id = id;
@@ -276,6 +282,14 @@ public class InMemorySupplierProvider implements SupplierProvider {
                             ? SupplierOrderStatus.ACCEPTED
                             : SupplierOrderStatus.AWAITING_PAYMENT;
                 }
+                if (existing.status == SupplierOrderStatus.ACCEPTED
+                        && existing.paid
+                        && ctx.settings().containsKey("fault.submitPaid")) {
+                    SubmitOutcome injected = afterPaymentFault(ctx, created);
+                    if (injected != null) {
+                        return injected;
+                    }
+                }
                 return switch (existing.status) {
                     case AWAITING_PAYMENT ->
                         new SubmitOutcome.AwaitingPayment(created, existing.ref(), existing.payable);
@@ -285,6 +299,26 @@ public class InMemorySupplierProvider implements SupplierProvider {
                     default -> new SubmitOutcome.Accepted(created, List.of(existing.ref()), existing.cost());
                 };
             }
+        }
+
+        /** 付款后续传的故障（{@code fault.submitPaid}）；次数用完或未知取值为 null（照常受理）。 */
+        private SubmitOutcome afterPaymentFault(CallContext ctx, AdapterState state) {
+            String f = fault(ctx, "submitPaid");
+            if (f == null) {
+                return null;
+            }
+            return switch (f) {
+                case "NEEDS_ACTION" ->
+                    new SubmitOutcome.NeedsAction(
+                            state, List.of(new Interception("MEM_HOLD", "held for review after payment", Map.of())));
+                case "BUSINESS_REJECTED" ->
+                    throw SpiException.businessRejected("OTHER", "memory: order rejected after payment");
+                case "ACCOUNT_SUSPENDED" -> throw SpiException.accountSuspended("memory: account suspended");
+                case "REJECTED_OUT_OF_STOCK" ->
+                    new SubmitOutcome.Rejected(
+                            state, new RejectReason(RejectReasonCode.OUT_OF_STOCK, "MEM_OOS", "after payment"));
+                default -> null;
+            };
         }
 
         private SubmitOutcome checkAndCreate(CallContext ctx, Store s, PurchaseOrderRequest req) {
@@ -399,6 +433,7 @@ public class InMemorySupplierProvider implements SupplierProvider {
                     }
                     s.balance = s.balance.minus(o.payable);
                     o.status = SupplierOrderStatus.ACCEPTED;
+                    o.paid = true;
                     s.txns.add(new WalletTxn(
                             "MEMTXN-" + s.txns.size(),
                             WalletTxnType.ORDER_PAYMENT,
