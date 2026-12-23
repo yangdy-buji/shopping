@@ -74,14 +74,15 @@ class PaymentMethodController {
                         MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.amountIsInvalid"));
             }
         }
-        // 只列出本发起端能用的方式，判定与发起付款共用 PaymentMethodType.availableOn（发起端含微信内置浏览器，PaymentClient）
+        // 只列出本发起端能用的方式，判定与发起付款共用 PaymentMethodType.availableOn（发起端含微信内置浏览器，PaymentClient；
+        // 手机浏览器的微信支付另看渠道有没有开通 H5 支付，cn-#87）
         String clientType = PaymentClient.of(http);
         // 手机微信内置浏览器的微信支付走公众号 JSAPI：没配公众号就不列；还没有付款人 openid 的带授权地址（cn-#68）
         WechatPayer.OfficialAccountPayer payer = PaymentClient.WECHAT_H5.equals(clientType)
                 ? wechatPayer.officialAccountPayer(userId, http)
                 : WechatPayer.OfficialAccountPayer.READY;
         return payment.paymentOptions(userId, m).stream()
-                .filter(o -> o.method().availableOn(clientType))
+                .filter(o -> o.method().availableOn(clientType, o.clientConfig()))
                 .filter(o -> o.method() != PaymentMethodType.WECHAT_PAY
                         || payer != WechatPayer.OfficialAccountPayer.UNAVAILABLE)
                 .map(o -> new PaymentOption(o.method().name(), o.provider(), clientConfig(o, payer)))

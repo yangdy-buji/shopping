@@ -1767,6 +1767,7 @@
       "scanHint": "Open WeChat, tap Scan, and confirm the payment. This page updates when the payment goes through.",
       "done": "I’ve paid",
       "mobileHint": "WeChat Pay QR codes can’t be paid from a screenshot. Scan it with WeChat on another phone, or pay with Alipay instead.",
+      "noteOnPhone": "You’ll be taken to WeChat to pay after placing the order, then brought back here.",
       "noteInWechat": "You’ll confirm the payment right here in WeChat after placing the order.",
       "amount": "Amount due",
       "orderNo": "Order {parent}",

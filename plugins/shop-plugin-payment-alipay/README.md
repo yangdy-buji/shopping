@@ -17,7 +17,7 @@
 | 站点 / 身份 | `vsshop.2c` 的 `payment.providers: [wechatpay, alipay]`，连接 `alipay-main`；`shop.channel.payment.providers` 含 `alipay` |
 | 支付路由 | 表 `provider_route` 第 102 行（ALIPAY，CNY）迁移里缺省**停用**，中国站 site-init 时启用 |
 | 凭证（secrets 文件） | `appPrivateKey` → `SHOP_SECRET_<环境>_ALIPAY_APP_PRIVATE_KEY`；`alipayPublicKey` → `SHOP_SECRET_<环境>_ALIPAY_PUBLIC_KEY`（可用 `ALIPAY_*_REF` 改引用） |
-| 必填参数 | `ALIPAY_APP_ID`；`ALIPAY_NOTIFY_URL`（缺省 `https://api.vsshop.cn/webhooks/payment/alipay/alipay-main`，须外网可达 https） |
+| 必填参数 | `ALIPAY_APP_ID`；`ALIPAY_NOTIFY_URL`（缺省 `https://hooks.vsshop.cn/webhooks/payment/alipay/alipay-main`，须外网可达 https） |
 | 可选参数 | `ALIPAY_SELLER_ID`（2088 开头，填了就核对通知）、`ALIPAY_RETURN_URL`（`{parent}` 换父单号）、`ALIPAY_GATEWAY_URL`（缺省正式网关，沙箱 `https://openapi-sandbox.dl.alipaydev.com/gateway.do`）、`ALIPAY_SUBJECT`、`ALIPAY_TIME_EXPIRE_MINUTES`（30）、`ALIPAY_ENVIRONMENT`（缺省 `SANDBOX`） |
 | 功能开关 | 日对账 `payment.reconcile.alipay`（缺省关）；不影响收款 |
 

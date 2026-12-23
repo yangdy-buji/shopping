@@ -58,7 +58,7 @@
         <configuration>
           <pluginType>connector</pluginType>
           <spiRequires>
-            <spiRequire>shop-spi-payment:[1.1,2.0)</spiRequire>
+            <spiRequire>shop-spi-payment:[1.3,2.0)</spiRequire>
           </spiRequires>
           <!-- 只在中国站绑定：非关键，加载失败时美国站照常启动，中国站收银台按渠道不可用处理 -->
           <critical>false</critical>

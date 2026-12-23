@@ -13,8 +13,33 @@ class PaymentModelTest {
     void contractIsAnnotatedWithItsCapability() {
         SpiContract spec = PaymentProvider.class.getAnnotation(SpiContract.class);
         assertThat(spec.capability()).isEqualTo("payment");
-        // 契约 1.1（中国站 cn-#7）：只加枚举值与有缺省值的字段；1.2（cn-#36）：加有缺省实现的发货信息端口
-        assertThat(spec.version()).isEqualTo("1.2");
+        // 契约 1.1（中国站 cn-#7）：只加枚举值与有缺省值的字段；1.2（cn-#36）：加有缺省实现的发货信息端口；1.3（cn-#87）：加付款人 IP
+        assertThat(spec.version()).isEqualTo("1.3");
+    }
+
+    @Test
+    void createRequestKeepsTheOlderShapesAndNeverPrintsThePayerIp() {
+        CreatePaymentRequest v11 = new CreatePaymentRequest(
+                "TXN1", "PAY1", Money.usd("1.00"), null, null, null, null, null, null, "P1", Map.of(), "o-1", "h5");
+        assertThat(v11.clientType()).isEqualTo("h5");
+        assertThat(v11.payerClientIp()).isNull();
+        CreatePaymentRequest v13 = new CreatePaymentRequest(
+                "TXN1",
+                "PAY1",
+                Money.usd("1.00"),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "P1",
+                Map.of(),
+                null,
+                "h5",
+                "203.0.113.9");
+        assertThat(v13.payerClientIp()).isEqualTo("203.0.113.9");
+        assertThat(v13.toString()).doesNotContain("203.0.113.9");
     }
 
     @Test
