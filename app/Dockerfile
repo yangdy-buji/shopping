@@ -27,6 +27,8 @@ RUN S=; if [ -s .ci-maven-settings.xml ]; then S="-s .ci-maven-settings.xml"; fi
 
 FROM eclipse-temurin:25.0.5.1_2-jre-noble
 ARG OTEL_AGENT_VERSION=2.33.1
+# 与构建阶段同一个可选镜像源（每个阶段要各自声明）：OTel agent 也从它下载，留空直连中央仓库（iteration-5 #1042）
+ARG MAVEN_MIRROR_URL=
 WORKDIR /app
 # 基础镜像发布后 Ubuntu 又出的安全更新（如 glibc CVE）在构建时补上，image-scan 才不会被已有修复版的 HIGH 漏洞拦下。
 # 后面 COPY 的目标目录在这里先建好、修改时间设成固定值：COPY 不用再新建目录，上级目录的修改时间不变，那几层两次构建哈希相同
@@ -36,7 +38,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
  && mkdir -p /app/plugins /app/config /opt/pandora \
  && mkdir -p /opt/otel \
  && curl -fsSL -o /opt/otel/opentelemetry-javaagent.jar \
-    https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/${OTEL_AGENT_VERSION}/opentelemetry-javaagent-${OTEL_AGENT_VERSION}.jar \
+    ${MAVEN_MIRROR_URL:-https://repo1.maven.org/maven2}/io/opentelemetry/javaagent/opentelemetry-javaagent/${OTEL_AGENT_VERSION}/opentelemetry-javaagent-${OTEL_AGENT_VERSION}.jar \
  && touch -d @1767225600 /app /app/plugins /app/config /opt /opt/pandora
 COPY --from=build /extracted/dependencies/ ./
 COPY --from=build /extracted/spring-boot-loader/ ./

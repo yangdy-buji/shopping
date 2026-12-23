@@ -595,6 +595,12 @@ class CnSiteIntegrationTest {
         HttpResponse<String> wrong = get(http, "www.vsmall.cc");
         assertThat(wrong.statusCode()).isEqualTo(421);
         assertThat(wrong.body()).contains("COMMON_SITE_HOST_UNKNOWN");
+        // 额外主机名（cn-#83）：运行参数 site.extra-hosts 后台改了即时放行，清空后恢复拒绝，不用重新部署
+        setExtraHosts("www.vsmall.cc");
+        assertThat(get(http, "www.vsmall.cc").statusCode()).isEqualTo(200);
+        setExtraHosts("");
+        assertThat(get(http, "www.vsmall.cc").statusCode()).isEqualTo(421);
+        assertThat(get(http, "localhost").statusCode()).isEqualTo(200);
 
         // 站点设置接口（§5.10，cn-#26）：站点参数与 site-init 写入的备案号
         HttpResponse<String> settings = http.send(
@@ -1300,6 +1306,16 @@ class CnSiteIntegrationTest {
      * 经真实诺诺接入包与桩提交、查询到已开具；部分退款后应先红冲——诺诺包不支持红冲，转待人工，运营回填红票号码后按剩余金额重开；
      * 开具后改一次抬头同样红冲重开，第二次改被拒绝。
      */
+    private void setExtraHosts(String value) {
+        int version = configAdmin.listConfigs().stream()
+                .filter(c -> c.key().equals("site.extra-hosts"))
+                .findFirst()
+                .orElseThrow()
+                .version();
+        configAdmin.updateConfig(
+                new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand("site.extra-hosts", value, version, 1L));
+    }
+
     @Test
     void invoiceIsIssuedAfterCompletionAndReissuedAfterRefundAndTitleChange() {
         java.util.Currency cny = java.util.Currency.getInstance("CNY");

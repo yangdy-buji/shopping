@@ -3,6 +3,7 @@ package com.yuanyuan.common;
 import com.yuanyuan.common.cache.InProcessCacheInvalidation;
 import com.yuanyuan.common.cache.LocalCacheInvalidation;
 import com.yuanyuan.common.cache.RedisCacheInvalidation;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.AesGcmSecretCipher;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.crypto.SecurityKeys;
@@ -310,15 +311,22 @@ public class CommonConfiguration {
 
         /**
          * 买家接口 Host 校验（中国站设计 §5.3，变更 cn-#4）：shop.site.hosts 为空不校验（美国站）；排在可信代理与安全头之后，
-         * 主机取可信代理改写后的值。
+         * 主机取可信代理改写后的值。运行参数 site.extra-hosts 在此之外再放行（cn-#83，后台可改、即时生效）。
          */
         @Bean
         FilterRegistrationBean<SiteHostFilter> siteHostFilter(
                 @Value("${shop.site.hosts:}") List<String> hosts,
+                ObjectProvider<SysConfig> config,
                 ObjectProvider<ShopMessages> messages,
                 ObjectProvider<LocaleResolver> localeResolver) {
-            SiteHostFilter filter =
-                    new SiteHostFilter(hosts, messages.getIfAvailable(), localeResolver.getIfAvailable());
+            SiteHostFilter filter = new SiteHostFilter(
+                    hosts,
+                    () -> {
+                        SysConfig sysConfig = config.getIfAvailable();
+                        return sysConfig == null ? "" : sysConfig.getString("site.extra-hosts", "");
+                    },
+                    messages.getIfAvailable(),
+                    localeResolver.getIfAvailable());
             if (filter.enabled()) {
                 log.info("buyer host check on: {} host(s) in shop.site.hosts", hosts.size());
             }

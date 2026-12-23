@@ -119,7 +119,7 @@
 
 **改造**（cn-#3、cn-#4）：
 1. **站点身份唯一来源**：`shop.biz.site-identity`（美国站显式写 `vsmall.2c`，中国站 `vsshop.2c`）。`SITE_AND_MODE` 改为读它；`forExtensions` 的回落、渠道里的 `@Value` 缺省、9 处 `self.vsmall.2c` 与 3 处 `dropship.self.vsmall.2c` 字面量都改成由站点身份拼出（`self.` + site、`dropship.self.` + site）。站点身份是进程级只写一次的值（`common.site.SiteIdentity`，启动早期由配置写入；cn-#19）。
-2. **Host 校验**：`shop.site.hosts`（列表）登记本部署服务的买家域名。web-buyer 入口过滤器在可信代理链之后读 Host，不在列表里返回 `421 Misdirected Request`（错误码 `COMMON_SITE_HOST_UNKNOWN`），不回落到缺省站点。**列表为空时不校验**，美国站不设（保持现状）；只有 profile `cn` 设置。列表除公开域名（`www.vsshop.cn`、小程序用的 API 域名）外，必须包含内部来源：buyer-web 服务端渲染经 `API_INTERNAL_URL`（compose 里是 `web:8080`，缺省 `localhost:8080`）直连后端、健康检查、运维脚本与端口转发用的主机名。
+2. **Host 校验**：`shop.site.hosts`（列表）登记本部署服务的买家域名。web-buyer 入口过滤器在可信代理链之后读 Host，不在列表里返回 `421 Misdirected Request`（错误码 `COMMON_SITE_HOST_UNKNOWN`），不回落到缺省站点。**列表为空时不校验**，美国站不设（保持现状）；只有 profile `cn` 设置。列表除公开域名（`www.vsshop.cn`、小程序用的 API 域名）外，必须包含内部来源：buyer-web 服务端渲染经 `API_INTERNAL_URL`（compose 里是 `web:8080`，缺省 `localhost:8080`）直连后端、健康检查、运维脚本与端口转发用的主机名。 **额外主机名**（cn-#83）：运行参数 `site.extra-hosts`（`sys_config`，逗号分隔，格式同 `shop.site.hosts`）在基础名单之外再放行，后台“参数与功能开关”里改了即时生效、记审计，新增对外域名不用改环境文件重新部署；基础名单为空（美国站）时仍不校验，读参数出错时只按基础名单判断。容器内部来源（`web:8080` 等）仍写在 `shop.site.hosts`。
 3. **整体校验（先做，也保护美国站）**：启动时（Flyway 之后、Web 接请求之前，web 与 worker 都执行；一次性命令角色 `migrate`、`staff-import`、`site-init` 不执行）检查：`shop.biz.site-identity` 已配置；站点身份已登记且启用；**本站点子树**里每个启用的、可下单的身份（`self.*`、`dropship.*`、`voucher.*`、`credential.*`）在支付、物流、税三项能力上提供方列表非空，且每个提供方的连接能解析（身份上的连接，否则该提供方的默认连接或隐式沙箱连接）。失败就拒绝启动并列出全部身份与能力。只校验配置，不检查包已加载、就绪（接入包不是启动必需，就绪由健康检查反映）；不校验 `2b` 与其他站点的子树：中国站库里由共享迁移种下的美国站身份在初始化脚本停用之前是启用的，校验它们会让中国站首次启动失败（cn-#19）。
 
 **验收**：中国站下单的 `trade_order.biz_code` 以 `.vsshop.2c` 结尾；未登记的 Host 返回 421；故意删掉中国站的税绑定，应用拒绝启动。
