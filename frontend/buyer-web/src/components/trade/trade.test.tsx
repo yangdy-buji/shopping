@@ -95,6 +95,27 @@ describe("CartView", () => {
     expect(types).toEqual(["UNSELECT", "CLEAR_INVALID", "REMOVE", "SELECT_ALL", "SELECT_SHOP", "SET_FIELD"]);
   });
 
+  it("删除一行后可撤销：按原商品与数量重新加购（cn-#86）", async () => {
+    serve(
+      session,
+      { path: "/api/buyer/v1/cart", body: cartPage() },
+      { method: "POST", path: "/api/buyer/v1/cart/actions", body: cartPage({ version: 4 }) },
+      { method: "POST", path: "/api/buyer/v1/cart/items", body: cartPage({ version: 5 }) },
+    );
+    render(<CartView />);
+    await screen.findByText("Air Purifier");
+    expect(screen.queryByTestId("cart-undo")).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]);
+    const bar = await screen.findByTestId("cart-undo");
+    expect(bar.textContent).toContain("Air Purifier");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/api/buyer/v1/cart/items")).toBe(true));
+    const add = calls.find((c) => c.path === "/api/buyer/v1/cart/items")!;
+    expect(add.body).toMatchObject({ quantity: "2" });
+    expect(add.body?.offerId).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("cart-undo")).toBeNull());
+  });
+
   it("汇总件数按数量合计、改动后刷新页头角标；包邮差额与游客结算提示（验收 2026-12-17）", async () => {
     serve({ path: "/api/buyer/v1/cart", body: cartPage() }, { method: "POST", path: "/api/buyer/v1/cart/actions", body: cartPage({ version: 4 }) });
     const changed = vi.fn();

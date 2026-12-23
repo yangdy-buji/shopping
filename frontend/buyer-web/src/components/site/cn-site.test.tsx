@@ -27,6 +27,14 @@ it("页脚版权行：传了运营主体写主体名，没传写字标（cn-#85�
   expect(screen.getByTestId("footer-copyright").textContent).not.toContain("杭州共帆科技有限公司");
 });
 
+it("页脚“领券中心”：没有可领的券时不显示（cn-#86）", () => {
+  render(<SiteFooter legalPages={false} />);
+  expect(document.querySelector('a[href="/coupons"]')).not.toBeNull();
+  cleanup();
+  render(<SiteFooter legalPages={false} coupons={false} />);
+  expect(document.querySelector('a[href="/coupons"]')).toBeNull();
+});
+
 function renderFooter(info: Parameters<typeof SiteFooter>[0]["info"]) {
   render(<SiteFooter legalPages={false} info={info} />);
 }
