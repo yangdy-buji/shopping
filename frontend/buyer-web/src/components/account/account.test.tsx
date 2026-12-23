@@ -60,6 +60,30 @@ describe("LoginForm", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/cart"));
   });
 
+  it("已登录买家为敏感操作重新登录时留在登录页，验证码通过后才回 next", async () => {
+    search = new URLSearchParams("next=/account/email&reauth=1");
+    serve(
+      { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
+      { path: "/api/buyer/v1/auth/providers", body: { providers: ["google"] } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/send", body: { challengeId: "7", cooldownSeconds: 60 } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/verify", body: { userId: "1", displayName: "ann", newlyRegistered: false } },
+    );
+    render(<LoginForm />);
+    await screen.findByRole("link", { name: "Continue with Google" });
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/auth/session"))).toBe(true));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByRole("status").textContent).toContain("sign in again");
+    expect(router.replace).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: "ann@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByLabelText(/Verification code/), { target: { value: "123456" } });
+    expect(router.replace).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/account/email"));
+  });
+
   it("发送验证码后输入验证码登录，并回到 next 页面", async () => {
     search = new URLSearchParams("next=/cart");
     serve(
