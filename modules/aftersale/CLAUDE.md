@@ -15,7 +15,7 @@
 - `AftersaleBuyerApi`（web-buyer）：`checkEligibility`（可申请类型、原因、按件上限、退货方式与面单费、须退赠品、联动服务）、`apply`（政策内自动批准；未发货仅退款直接 INTERCEPTING；建单前 pauseAutoComplete）、`reportNotReceived`（INR）、`cancel`、`modify`、`submitReturnShipment`（买家自寄）、`getReturnLabel`、`escalate`（转客服，返回工单号）、`list`、`detail`
 - `AftersaleSellerApi`（web-admin 异常队列，sellerId = 1）：`list`（`AftersaleQueue` 页签）、`detail`、`previewRefund`（四层上限与拆分试算）、`approve`、`reject`、`negotiate`、`inspect`（验收分级、按行调低、赠品是否退回）、`initiateRefund`
 - `AftersaleAdminApi`（web-admin 客服 / 运营）：`createOnBehalf`（force = 强制退款）、`retryRefund`、`updateTimeoutConfig` / `listTimeoutConfigs`、`replayTimeout`；平台介入（arbitrate）二期
-- `AftersaleQueryApi`（web-admin 聚合客服侧栏与订单详情）：`listByOrder`、`find`
+- `AftersaleQueryApi`（web-admin 聚合客服侧栏与订单详情）：`listByOrder`、`find`；`orderEntries`（买家订单详情的售后入口，判定在 `OrderEntries`，与受理条件同一判定，iteration-5 #1048）
 - 共享 record：`ItemApply`、`ItemAmount`、`GiftChoice`、`RefundSplit`（sourceId 字符串）、`AftersaleView`、`AftersaleSummaryView`、`AftersaleDetailView`、`AftersaleItemView`、`AftersaleGiftView`、`ReturnShipmentView`、`LogView`、`AftersaleListQuery`、`ReturnLabelView`
 - 枚举：`AftersaleType`、`AftersaleStatus`、`Initiator`、`SystemTrigger`、`Responsibility`、`ActorType`、`ReturnMethod`、`InspectResult`、`GiftHandling`、`GiftResult`、`AftersaleRefundStatus`、`AftersaleQueue`、`AftersaleAction`；`ItemType` / `AmountComponent` 复用 shop-pricing-core
 - `AftersaleError`（AFTERSALE_）

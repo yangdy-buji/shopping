@@ -253,6 +253,10 @@ export type BuyerActionCode =
   | "REBUY"
   | "DOWNLOAD_RECEIPT"
   | "VIEW_CODE"
+  /** 售后入口（变更 iteration-5 #1048），按商品行的动作编码后缀行号。 */
+  | `APPLY_RETURN:${string}`
+  | `VIEW_RETURN:${string}`
+  | "REPORT_NOT_RECEIVED"
   /** 确认收货（中国站，C4-1a）：美国站不会下发。 */
   | "CONFIRM_RECEIPT";
 

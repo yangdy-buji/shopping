@@ -226,16 +226,18 @@ final class OrderResponses {
             boolean returningToSender,
             String bizCode) {
         static OrderDetailResponse of(OrderDetailView d, Function<ActionView, String> reasons) {
-            return of(d, reasons, java.util.Optional.empty());
+            return of(d, reasons, java.util.Optional.empty(), List.of());
         }
 
         /**
          * @param aftersale 售后给出的进行中进度（{@code AftersaleQueryApi.orderProgress}）
+         * @param entries 售后给出的入口（{@code AftersaleQueryApi.orderEntries}），并在交易的动作之后
          */
         static OrderDetailResponse of(
                 OrderDetailView d,
                 Function<ActionView, String> reasons,
-                java.util.Optional<OrderAftersaleProgress> aftersale) {
+                java.util.Optional<OrderAftersaleProgress> aftersale,
+                List<ActionView> entries) {
             return new OrderDetailResponse(
                     d.orderNo(),
                     d.parentOrderNo(),
@@ -253,7 +255,9 @@ final class OrderResponses {
                     d.createdAt(),
                     d.paidAt(),
                     d.closeReason() == null ? null : d.closeReason().name(),
-                    d.actions().stream().map(a -> ActionResponse.of(a, reasons)).toList(),
+                    java.util.stream.Stream.concat(d.actions().stream(), entries.stream())
+                            .map(a -> ActionResponse.of(a, reasons))
+                            .toList(),
                     TradeMoney.of(d.refundedAmount()),
                     buyerProgress(d, aftersale),
                     d.returningToSender(),

@@ -198,7 +198,11 @@ describe("订单详情的售后入口", () => {
       body: orderDetail({
         status: "SHIPPED",
         statusText: "Shipped",
-        actions: [{ code: "CANCEL_AFTER_PAY", enabled: false, reason: "This order has shipped." }],
+        actions: [
+          { code: "CANCEL_AFTER_PAY", enabled: false, reason: "This order has shipped." },
+          { code: "APPLY_RETURN:9", enabled: true },
+          { code: "REPORT_NOT_RECEIVED", enabled: true },
+        ],
       }),
     });
     render(<OrderDetailView orderNo="S1" />);
@@ -229,12 +233,32 @@ describe("订单详情次要入口按状态显示（变更 iteration-5 #1047）"
     expect(await show({ status: "CLOSED", actions: [receipt], timeline: [] })).toEqual({ complaint: false, records: false, item: false });
     // 发货后退款关闭：保留退款记录入口
     expect(await show({ status: "CLOSED", actions: [receipt], timeline: shipped })).toEqual({ complaint: true, records: true, item: false });
-    expect(await show({ status: "COMPLETED", actions: [receipt], timeline: shipped })).toEqual({ complaint: true, records: true, item: true });
+    expect(await show({ status: "COMPLETED", actions: [receipt, { code: "APPLY_RETURN:9", enabled: true }], timeline: shipped })).toEqual({ complaint: true, records: true, item: true });
   });
 
-  it("已全部退完的商品行不再给退货入口", async () => {
-    const line = { itemId: "9", title: "Mug", quantity: "1", itemType: "GOODS", refundedQuantity: "1" };
-    expect((await show({ status: "COMPLETED", actions: [receipt], timeline: shipped, lines: [line] })).item).toBe(false);
+  it("商品行入口与“没收到包裹”只看后端给的动作（变更 iteration-5 #1048）", async () => {
+    const lines = [
+      { itemId: "9", title: "Mug", quantity: "1", itemType: "GOODS" },
+      { itemId: "10", title: "Bowl", quantity: "1", itemType: "GOODS" },
+    ];
+    const open = async (actions: { code: string; enabled: boolean }[]) => {
+      serve({ path: "/api/buyer/v1/orders/S1", body: orderDetail({ status: "SHIPPED", actions, timeline: shipped, lines }) });
+      render(<OrderDetailView orderNo="S1" />);
+      await screen.findByRole("link", { name: "Contact customer service" });
+      const hrefs = (name: string) => screen.queryAllByRole("link", { name }).map((a) => a.getAttribute("href"));
+      const r = { apply: hrefs("Return or refund"), view: hrefs("View return status"), lost: hrefs("Didn't get your package?") };
+      cleanup();
+      return r;
+    };
+    // 已发货但后端没给动作（未到时间、退回途中、已全部退款）：都不显示
+    expect(await open([receipt])).toEqual({ apply: [], view: [], lost: [] });
+    // 一件售后处理中、另一件可申请
+    expect(await open([receipt, { code: "VIEW_RETURN:9", enabled: true }, { code: "APPLY_RETURN:10", enabled: true }])).toEqual({
+      apply: ["/orders/S1/return?item=10"],
+      view: ["/returns"],
+      lost: [],
+    });
+    expect((await open([receipt, { code: "REPORT_NOT_RECEIVED", enabled: true }])).lost).toEqual(["/orders/S1/not-received"]);
   });
 });
 

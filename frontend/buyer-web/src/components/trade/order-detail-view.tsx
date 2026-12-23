@@ -35,12 +35,6 @@ export function timelineKey(label?: string | null): string {
   return (label ?? "").replace(/\s+(\w)/g, (_, c: string) => c.toUpperCase());
 }
 
-/** 该行已全部退完：不再给退货入口（后端也会拒绝）。 */
-function fullyRefunded(l: { quantity?: string; refundedQuantity?: string }): boolean {
-  const refunded = Number(l.refundedQuantity ?? "0");
-  return refunded > 0 && refunded >= Number(l.quantity ?? "0");
-}
-
 /** 订单详情页与确认收货、取消确认（从 orders-view 拆出）。 */
 /** 订单详情（买家端 #11）：状态时间线、收货地址、商品、价格明细、支付方式；去支付、取消（只在后端给出可执行时显示）。 */
 /**
@@ -323,7 +317,11 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
                       : tr("viewService")}
                 </a>
               )}
-              {delivered && !fullyRefunded(l) && l.itemType !== "GIFT" && l.itemType !== "SERVICE" && (
+              {/* 售后入口由后端按商品行判定（变更 iteration-5 #1048）：可申请 / 已在处理中 / 都不给 */}
+              {action(`VIEW_RETURN:${l.itemId}`)?.enabled && (
+                <Link className="text-brand-600 underline" href="/returns">{tr("viewReturnStatus")}</Link>
+              )}
+              {action(`APPLY_RETURN:${l.itemId}`)?.enabled && (
                 <a
                   className="text-brand-600 underline"
                   href={`/orders/${encodeURIComponent(orderNo)}/return?item=${encodeURIComponent(l.itemId ?? "")}`}
@@ -398,7 +396,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         {cancelAfterPay && !cancelAfterPay.enabled && cancelAfterPay.reason && (
           <p className="text-sm text-ink-muted">{cancelAfterPay.reason}</p>
         )}
-        {delivered && !viewCode && (
+        {action("REPORT_NOT_RECEIVED")?.enabled && (
           <a className="self-center text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}/not-received`}>{tr("didntGetYourPackage")}</a>
         )}
       </div>
