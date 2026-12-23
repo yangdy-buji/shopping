@@ -76,6 +76,9 @@
 
 **外部账号与凭证（美国站与通用）**
 
+30. **PayPal 对账要开 “Transaction search” 权限（2026-12-23 查明）**：staging 12-14 打开 PayPal 日对账后，12-15 起每天 UTC 03:00 都因 403 NOT_AUTHORIZED 失败（共 9 次，12-14 至 12-22 的账没对）。很可能是沙箱应用 VoyageSeek Staging 没勾这项权限（dev 用的是另一个应用，12-04 已开）。要你做：
+    - 现在：登录 https://developer.paypal.com 的 Apps & Credentials → Sandbox → VoyageSeek Staging → Features，勾选 Transaction search 并保存，告诉我。权限约 50 分钟后生效，之后由我重启 staging 的 web / worker 换新令牌，并补跑 12-14 至 12-22 的对账；
+    - 建正式（Live）应用时：同样勾选 Transaction search 与 Disputes，否则正式环境的 PayPal 对账每天都会失败。
 8. Stripe 正式账号与 live key、EasyPost 正式账号、SES：见三节 P0“生产目标与 live 密钥”与“用户待办”第 5 条。
 14. **美国站生产彩排（三步走第 ② 步，2026-12-16 同意）**：部署脚本已支持彩排开关 `PROD_REHEARSAL=1`（只收测试凭证、页面带“非正式环境”横幅、正式部署工作流拒绝该开关），做法见 `docs/runbook/prod-rehearsal.md`。要你本人做的：
     - 在 Stripe 测试模式给 `https://hooks.<正式域名，vsgoods.com>/webhooks/payment/stripe/stripe-vsmall` 建 webhook 端点，把 `sk_test_` / `pk_test_` / 端点的 `whsec_` 给到生产主机的 `prod.secrets`；EasyPost 测试模式同样建 webhook，提供 `EZTK` Test key 与 webhook_secret；
