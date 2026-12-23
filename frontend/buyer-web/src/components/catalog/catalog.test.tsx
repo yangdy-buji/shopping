@@ -120,7 +120,7 @@ describe("搜索结果", () => {
     items: [mug],
     facets: [
       { name: "Category", key: "category", buckets: [{ value: "11", label: "Drinkware", count: 5 }] },
-      { name: "Brand", key: "brand", buckets: [{ value: "7", label: "Acme", count: 5 }] },
+      { name: "Brand", key: "brand", buckets: [{ value: "7", label: "Acme", count: 5 }, { value: "8", label: "Bolt", count: 1 }] },
       { name: "Color", key: "attr:501", buckets: [{ value: "2", label: "Blue", count: 2 }] },
       { name: "Highlights", key: "tag", buckets: [{ value: "plat.final_sale", label: "Final sale", count: 1 }] },
       { name: "Odd", key: "other", buckets: [] },
@@ -147,6 +147,19 @@ describe("搜索结果", () => {
     expect(within(pager).getByRole("link", { name: "Previous" }).getAttribute("href")).toBe("/search?q=stel+mug&attr=501%3A2&category=1");
     expect(within(pager).getByRole("link", { name: "Next" }).getAttribute("href")).toContain("page=3");
     expect(screen.getByRole("link", { name: "Clear filters" }).getAttribute("href")).toBe("/search?q=stel+mug&category=1");
+  });
+
+  it("只有一个选项的筛选组不显示，已选中的除外（cn-#84）", () => {
+    const one = {
+      ...result,
+      facets: [
+        { name: "Brand", key: "brand", buckets: [{ value: "7", label: "Acme", count: 5 }] },
+        { name: "Color", key: "attr:501", buckets: [{ value: "2", label: "Blue", count: 2 }] },
+      ],
+    };
+    render(<SearchResults result={one} criteria={parseCriteria({ q: "mug", attr: "501:2" })} basePath="/search" categoryLink={(id) => id} />);
+    expect(screen.queryByLabelText(/Acme/)).toBeNull();
+    expect((screen.getByLabelText(/Blue/) as HTMLInputElement).checked).toBe(true);
   });
 
   it("没有结果时给出下一步", () => {

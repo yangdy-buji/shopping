@@ -196,7 +196,7 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
         </dl>
         <FreeShippingProgress freeShipping={freeShipping} subtotal={s.estimatedSubtotal} />
         <p className="text-xs text-ink-muted">{taxInclusive ? t("shippingIsCalculated") : t("shippingAndTaxAreCalculated")}</p>
-        <Button className="h-13 w-full text-base" disabled={!s.checkoutEnabled || session.status === "loading"} loading={busy} onClick={checkout}>{t("checkOut")}</Button>
+        <Button className="h-13 w-full text-base" disabled={!s.checkoutEnabled || session.status === "loading"} loading={busy} onClick={checkout}>{session.status === "anonymous" ? t("signInAndCheckOut") : t("checkOut")}</Button>
         {session.status === "anonymous" && <p className="text-center text-xs text-ink-muted" data-testid="sign-in-to-checkout">{t("signInToCheckOut")}</p>}
         <p className="text-center text-sm">
           <Link href="/" className="font-semibold text-brand-600 hover:underline">{t("continueShopping")}</Link>

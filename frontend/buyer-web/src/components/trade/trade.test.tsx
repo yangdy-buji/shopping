@@ -206,7 +206,8 @@ describe("CartView", () => {
     serve({ path: "/api/buyer/v1/auth/session", status: 401, body: { code: "COMMON_UNAUTHENTICATED", message: "x" } }, { path: "/api/buyer/v1/cart", body: cartPage() });
     render(<CartView />);
     await screen.findByText("Air Purifier");
-    const button = screen.getByRole("button", { name: "Check out" }) as HTMLButtonElement;
+    // 游客的按钮直接写明要先登录，不让“去结算”点下去才发现是登录页（cn-#84）
+    const button = (await screen.findByRole("button", { name: "Sign in to check out" })) as HTMLButtonElement;
     await waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
     expect(router.push).toHaveBeenCalledWith("/login?next=%2Fcart%3Fcheckout%3D1");
