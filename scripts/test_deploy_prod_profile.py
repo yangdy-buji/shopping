@@ -5,6 +5,7 @@ golden（scripts/testdata/deploy_prod/*.txt）是改动前的脚本输出；日�
 只跑 `--check`（不写 secrets、不启动容器）；env 与 secrets 用临时文件，不碰真实的 ~/.config/yuanyuan。
 """
 
+import base64
 import os
 import re
 import shutil
@@ -383,6 +384,81 @@ class CnProfileTest(unittest.TestCase):
         rc, out, err = run_check(CN_ENV, CN_REHEARSAL)
         self.assertEqual(rc, 2, out + err)
         self.assertIn("--profile cn", err)
+
+
+def rsa_keys(bits=2048):
+    """临时生成的 RSA 密钥：（PKCS#8 私钥、PKCS#1 私钥、X.509 公钥），都是单行 Base64 DER。"""
+    def run(*args, data=None):
+        return subprocess.run(["openssl", *args], input=data, capture_output=True, check=True).stdout
+    pem = run("genpkey", "-algorithm", "RSA", "-pkeyopt", f"rsa_keygen_bits:{bits}")
+    ders = (run("pkcs8", "-topk8", "-nocrypt", "-outform", "DER", data=pem), run("rsa", "-traditional", "-outform", "DER", data=pem),
+            run("pkey", "-pubout", "-outform", "DER", data=pem))
+    return tuple(base64.b64encode(d).decode() for d in ders)
+
+
+class CnLiveChannelsTest(unittest.TestCase):
+    """中国站正式凭证预检（cn-#92）：微信支付、支付宝。凭证是临时生成的，不是真实凭证。"""
+
+    SITE = """\
+WECHATPAY_ENVIRONMENT=LIVE
+WECHATPAY_MCHID=1600000001
+WECHATPAY_APP_ID=wx0123456789abcdef
+WECHATPAY_MERCHANT_SERIAL_NO=""" + "A1" * 20 + """
+WECHATPAY_PUBLIC_KEY_ID=PUB_KEY_ID_0116000000012026
+ALIPAY_ENVIRONMENT=LIVE
+ALIPAY_APP_ID=2021006000000001
+ALIPAY_SELLER_ID=2088000000000009
+"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.private, cls.pkcs1, cls.public = rsa_keys()
+
+    def secrets(self, **override):
+        values = {
+            "WECHATPAY_MERCHANT_PRIVATE_KEY": self.private, "WECHATPAY_PUBLIC_KEY": self.public, "WECHATPAY_API_V3_KEY": "k" * 32,
+            "ALIPAY_APP_PRIVATE_KEY": self.private, "ALIPAY_PUBLIC_KEY": self.public,
+        }
+        values.update(override)
+        return COMMON + "".join(f"SHOP_SECRET_PROD_{k}={v}\n" for k, v in values.items())
+
+    def check(self, site, secrets):
+        base = (ROOT / "deploy/env/cn-prod.site.env").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "site.env"
+            path.write_text(base + "\n" + site, encoding="utf-8")
+            rc, out, err = run_check(CN_ENV, secrets, ["--profile", "cn"], f"SHOP_SITE_ENV_FILE={path}\n")
+        return rc, out + err
+
+    def test_complete_credentials_pass(self):
+        rc, text = self.check(self.SITE, self.secrets())
+        self.assertEqual(rc, 0, text)
+
+    def test_missing_credentials_are_listed_by_name(self):
+        rc, text = self.check("", COMMON)
+        self.assertEqual(rc, 3, text)
+        for key in ("WECHATPAY_MCHID", "WECHATPAY_ENVIRONMENT", "ALIPAY_APP_ID", "ALIPAY_ENVIRONMENT", "SHOP_SECRET_PROD_WECHATPAY_API_V3_KEY",
+                    "SHOP_SECRET_PROD_ALIPAY_APP_PRIVATE_KEY", "SHOP_SECRET_PROD_ALIPAY_PUBLIC_KEY"):
+            self.assertIn(key, text)
+
+    def test_sandbox_and_mock_addresses_are_rejected(self):
+        rc, text = self.check(self.SITE + "ALIPAY_GATEWAY_URL=https://openapi-sandbox.dl.alipaydev.com/gateway.do\n"
+                              "WECHATPAY_BASE_URL=http://wechatpay-mock:12120\n"
+                              "ALIPAY_NOTIFY_URL=https://www.vsshop.cn/webhooks/payment/alipay/alipay-main\n"
+                              "ALIPAY_APP_PRIVATE_KEY_REF=secret:staging/alipay-sandbox/app-private-key\n", self.secrets())
+        self.assertEqual(rc, 3, text)
+        for key in ("ALIPAY_GATEWAY_URL", "WECHATPAY_BASE_URL", "ALIPAY_NOTIFY_URL", "ALIPAY_APP_PRIVATE_KEY_REF"):
+            self.assertIn(key, text)
+
+    def test_wrong_keys_are_rejected_without_printing_them(self):
+        short = rsa_keys(1024)[0]
+        rc, text = self.check(self.SITE, self.secrets(ALIPAY_APP_PRIVATE_KEY=self.pkcs1, WECHATPAY_MERCHANT_PRIVATE_KEY=short,
+                                                      ALIPAY_PUBLIC_KEY="not-a-key", WECHATPAY_API_V3_KEY="tooshort"))
+        self.assertEqual(rc, 3, text)
+        for key in ("ALIPAY_APP_PRIVATE_KEY", "WECHATPAY_MERCHANT_PRIVATE_KEY", "ALIPAY_PUBLIC_KEY", "WECHATPAY_API_V3_KEY"):
+            self.assertIn("SHOP_SECRET_PROD_" + key, text)
+        for value in (self.pkcs1[:40], short[:40], "tooshort"):
+            self.assertNotIn(value, text)
 
 
 if __name__ == "__main__":

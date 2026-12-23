@@ -206,6 +206,60 @@ must_equal() { # must_equal KEY 期望值 说明
   [ "${!1:-}" = "$2" ] || MISSING+=("${1}：须为 ${2}（${3}），当前为 '${!1:-}'")
 }
 
+# 中国站正式凭证（cn-#92）：站点文件（SHOP_SITE_ENV_FILE）里的标识与 secrets 文件里的 SHOP_SECRET_PROD_*。只报键名，不输出取值
+site_value() { sed -n "s/^${1}=//p" "$SHOP_SITE_ENV_FILE" | tail -n 1; }
+site_need() { # site_need KEY 说明 正则：站点文件里必须有且匹配
+  local val; val=$(site_value "$1")
+  if [ -z "$val" ]; then MISSING+=("${SHOP_SITE_ENV_FILE} ${1}：${2}（未配置）")
+  elif ! [[ $val =~ $3 ]]; then MISSING+=("${SHOP_SITE_ENV_FILE} ${1}：${2}（当前值不符合要求）"); fi
+}
+site_default() { # site_default KEY 正式值 说明：不写（用缺省的正式值）或等于正式值，防止带着沙箱 / 模拟服务地址上生产
+  local val; val=$(site_value "$1")
+  if [ -n "$val" ] && [ "$val" != "$2" ]; then MISSING+=("${SHOP_SITE_ENV_FILE} ${1}：${3}，须不写或为 ${2}"); fi
+}
+secret_need() { need "$@"; } # secret_need SHOP_SECRET_PROD_… 说明 正则：secrets 文件已读入环境，判定同 need
+secret_rsa() { # secret_rsa SHOP_SECRET_PROD_… private|public 说明：PEM 或单行 Base64 DER 的 RSA 密钥（私钥 PKCS#8），不少于 2048 位
+  local val=${!1:-} body text bits opts=()
+  if [ -z "$val" ]; then MISSING+=("${1}：${3}（未配置）"); return 0; fi
+  [ "$2" = "private" ] || opts=(-pubin)
+  body=$(printf '%s' "$val" | sed -e 's/-----[A-Z0-9 ]*-----//g' -e 's/\\n//g' | tr -d ' \r\n')
+  # 接入包只认 PKCS#8 / X.509：结构里都有 rsaEncryption 标识，PKCS#1 没有（openssl pkey 两种都能读，不能靠它区分）
+  text=$(printf '%s' "$body" | openssl base64 -d -A 2>/dev/null | openssl asn1parse -inform DER 2>/dev/null) || true
+  if [[ $text != *rsaEncryption* ]]; then MISSING+=("${1}：${3}（不是 $([ "$2" = private ] && echo 'PKCS#8 格式的 RSA 私钥' || echo 'X.509 格式的 RSA 公钥')）"); return 0; fi
+  text=$(printf '%s' "$body" | openssl base64 -d -A 2>/dev/null | openssl pkey -inform DER "${opts[@]+"${opts[@]}"}" -noout -text 2>/dev/null) || true
+  bits=$(sed -n -E 's/.*Key: \(([0-9]+) bit.*/\1/p' <<< "$text" | sed -n 1p)
+  if [ "${bits:-0}" -lt 2048 ]; then MISSING+=("${1}：${3}（不是有效的 RSA 密钥，或不足 2048 位）"); fi
+}
+check_cn_channels() {
+  local k hooks="https://${SHOP_HOST_HOOKS:-hooks.vsshop.cn}"
+  # 凭证引用用缺省路径（secret:prod/…）；站点文件另指别处时，下面对 secrets 的核对就不算数
+  for k in WECHATPAY_MERCHANT_PRIVATE_KEY_REF WECHATPAY_API_V3_KEY_REF WECHATPAY_PUBLIC_KEY_REF ALIPAY_APP_PRIVATE_KEY_REF ALIPAY_PUBLIC_KEY_REF; do
+    [ -z "$(site_value "$k")" ] || MISSING+=("${SHOP_SITE_ENV_FILE} ${k}：生产不改凭证引用，密钥放 secrets 文件的 SHOP_SECRET_PROD_*")
+  done
+  # --- 微信支付（docs/runbook/cn-wechatpay.md）---
+  site_need WECHATPAY_ENVIRONMENT "微信支付连接环境，正式为 LIVE" '^LIVE$'
+  site_default WECHATPAY_BASE_URL https://api.mch.weixin.qq.com "微信支付接口地址"
+  site_default WECHATPAY_MP_BASE_URL https://api.weixin.qq.com "微信小程序接口地址"
+  site_default WECHATPAY_NOTIFY_URL "${hooks}/webhooks/payment/wechatpay/wechatpay-main" "付款通知地址"
+  site_need WECHATPAY_MCHID "微信支付商户号" '^[0-9]{8,10}$'
+  site_need WECHATPAY_APP_ID "与商户号绑定的 AppID" '^wx[0-9a-f]{16}$'
+  site_need WECHATPAY_MERCHANT_SERIAL_NO "商户 API 证书序列号" '^[0-9A-Fa-f]{40}$'
+  site_need WECHATPAY_PUBLIC_KEY_ID "微信支付公钥 ID" '^PUB_KEY_ID_[0-9]+$'
+  secret_rsa SHOP_SECRET_PROD_WECHATPAY_MERCHANT_PRIVATE_KEY private "微信支付商户 API 私钥"
+  secret_need SHOP_SECRET_PROD_WECHATPAY_API_V3_KEY "微信支付 APIv3 密钥（32 位）" '^[A-Za-z0-9]{32}$'
+  secret_rsa SHOP_SECRET_PROD_WECHATPAY_PUBLIC_KEY public "微信支付公钥"
+  # --- 支付宝（docs/runbook/cn-alipay.md）---
+  site_need ALIPAY_ENVIRONMENT "支付宝连接环境，正式为 LIVE" '^LIVE$'
+  site_default ALIPAY_GATEWAY_URL https://openapi.alipay.com/gateway.do "支付宝网关"
+  site_default ALIPAY_NOTIFY_URL "${hooks}/webhooks/payment/alipay/alipay-main" "付款通知地址"
+  site_need ALIPAY_APP_ID "支付宝应用 AppID" '^[0-9]{16}$'
+  site_need ALIPAY_SELLER_ID "支付宝商家账号 PID（2088 开头）" '^2088[0-9]{12}$'
+  secret_rsa SHOP_SECRET_PROD_ALIPAY_APP_PRIVATE_KEY private "支付宝应用私钥"
+  secret_rsa SHOP_SECRET_PROD_ALIPAY_PUBLIC_KEY public "支付宝公钥（不是应用公钥）"
+  # --- 快递鸟：待补（docs/runbook/cn-kdniao.md）---
+  # --- 阿里云短信、诺诺：待补；全部补齐后去掉脚本开头“只支持彩排”的拒绝 ---
+}
+
 must_equal SHOP_DOMAIN_MODE 1 "生产按域名分站点，docs/runbook/domains.md"
 must_equal GATEWAY_LEGACY_PORTS 0 "旧端口方式不看 Host、全部路径都暴露，生产不开"
 need PUBLIC_BUYER_URL "买家站公网地址（https://…，缺省按 SHOP_BASE_DOMAIN 推导）" '^https://[^/]+'
@@ -341,6 +395,8 @@ else
       [[ ",${site_hosts}," == *",${h},"* ]] || MISSING+=("${SHOP_SITE_ENV_FILE} SITE_HOSTS：蓝绿发布须包含 ${h}（买家站服务端渲染直连颜色后端）")
     done
   fi
+  # 正式凭证（cn-#92）：彩排走模拟服务不查；回滚与收尾排空不因凭证问题挡住
+  if [ "$REHEARSAL" != "1" ] && [ "$MODE" != "rollback" ] && [ "$MODE" != "finish-drain" ]; then check_cn_channels; fi
 fi
 elif [ "$PROFILE" != "b2b" ]; then
 must_equal ADDRESS_VERIFIER easypost "生产用 EasyPost 地址校验"
