@@ -224,12 +224,13 @@
 
 ## 对账与巡检差异
 
-告警：`shop-consistency-diff`（钱货禁止组合巡检，`trade_consistency_open` / `report_consistency_open`）、`shop-reconcile-diff`（金额一致性巡检 `report_amount_check_open`、每日对账汇总 `report_recon_total_diffs`），均 P2。
+告警：`shop-consistency-diff`（钱货禁止组合巡检，`trade_consistency_open` / `report_consistency_open`）、`shop-reconcile-diff`（金额一致性巡检 `report_amount_check_open`、每日对账汇总 `report_recon_total_diffs`）、`shop-payment-reconcile-diff`（支付渠道日对账 `shop_payment_reconcile_open_diffs{provider}`），均 P2。
 
 1. 管理后台查看差异明细（巡检结果表按组合号与订单号）；每条差异须人工确认处置并记录。
 2. 按“交易状态机与钱货一致性”专题对应组合的处置说明修复：典型如“已退款未拦截”→ 拦截或追回；“已发货未收款”→ 核对支付记录与渠道。
 3. 修数一律经管理后台运营操作（留审计），不直接改表；处置后次日巡检应清零。
 4. 上线首月每天早晚各看一次（非功能与安全基线 §6）。
+5. 支付渠道日对账差异在管理后台“渠道对账”处理：CHANNEL_ONLY（渠道有、本地没有）先查是否漏处理 webhook，或有别的系统共用同一渠道账号；LOCAL_ONLY（本地有、渠道没有）核对渠道后台。处置须另一人复核，提交后告警即恢复。
 
 ## 供应商余额与资金对账
 

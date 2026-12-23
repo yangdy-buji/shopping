@@ -704,7 +704,7 @@ class AccountFlowIntegrationTest {
 
     /**
      * 发给 to、主题含 subjectPart 的最后一封邮件。一律按主题找，不要取“最后一封”：注册后的欢迎邮件是异步发的，机器忙时会晚于验证码、回执到达，
-     * 排到最后（platform-spi #941）。
+     * 排到最后（platform-spi #942）。
      */
     static OutboundMessage lastMail(List<OutboundMessage> sent, String to, String subjectPart) {
         return sent.stream()

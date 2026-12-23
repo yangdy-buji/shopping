@@ -90,6 +90,7 @@ staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加�
 | shop-job-items-failed | P2 | 任务最近 1 小时有逐条失败（`job_items_failed_total`），持续 15 分钟 | [逐条失败](incidents.md#定时任务逐条失败) |
 | shop-consistency-diff | P2 | 钱货巡检有未处理差异（`report_consistency_open`） | [对账与巡检](incidents.md#对账与巡检差异) |
 | shop-reconcile-diff | P2 | 金额一致性巡检（`report_amount_check_open`）或每日对账汇总（`report_recon_total_diffs`）有未处理差异（报表模块，切片 1） | 同上 |
+| shop-payment-reconcile-diff | P2 | 支付渠道日对账有未处理差异（`shop_payment_reconcile_open_diffs{provider}`，跨日待核对的不算） | [对账与巡检差异](incidents.md#对账与巡检差异) |
 | shop-refund-failed | P2 | 30 分钟内有退款失败 | [退款失败](incidents.md#退款失败) |
 | shop-refund-exception | P2 | 1 小时内新增退款异常待办（`shop_payment_refund_exceptions_total{type}`：成功后又失败 / 自动重发超限 / 渠道已全额退款；首次登记才计数） | [退款异常](incidents.md#退款异常成功后又失败--重发超限--渠道已退) |
 | shop-payment-channel-auth | P1 | 10 分钟内出现支付渠道鉴权 / 权限失败（`shop_payment_channel_errors_total{kind="auth"}`） | [支付渠道故障](incidents.md#支付渠道故障) |
@@ -178,6 +179,7 @@ staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加�
 | `shop_label_attempts_total{outcome,reason,mode}` | 履约 `LabelService` | outcome = success / failed / superseded |
 | `shop_tax_fallback_total{stripe_enabled}` | `channel-tax` `TaxProviderService` | stripe_enabled = false 表示开关关闭的预期降级，不告警 |
 | `report_amount_check_open`、`report_recon_total_diffs`、`report_recon_zero_diff_streak` | 报表模块（切片 1） | 金额巡检未处理差异、每日对账差异合计、连续零差异天数 |
+| `shop_payment_reconcile_open_diffs{provider}` | payment `ReconcileMetrics`（worker） | 渠道日对账未处理差异（OPEN）条数，1 分钟内复用，查询失败 -1 |
 
 ## 规则静态校验（变更 iteration-5 #456）
 
