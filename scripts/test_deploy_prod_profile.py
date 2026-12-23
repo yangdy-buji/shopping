@@ -357,8 +357,13 @@ class CnProfileTest(unittest.TestCase):
         self.assertIn("模拟服务", err)
 
     def test_site_hosts_must_cover_both_colors_and_buyer_hosts(self):
-        rc, out, err = run_check(CN_ENV, CN_REHEARSAL, ["--profile", "cn"],
-                                 "CN_REHEARSAL_SITE_ENV_FILE=deploy/env/cn-staging.site.env\n")
+        # 用 staging 的站点文件去掉生产域名来模拟“没写全”（staging 自己已接受 vsshop.cn，cn-#82）
+        staging = (ROOT / "deploy/env/cn-staging.site.env").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site.env"
+            site.write_text(staging.replace("www.vsshop.cn,vsshop.cn,", ""), encoding="utf-8")
+            rc, out, err = run_check(CN_ENV, CN_REHEARSAL, ["--profile", "cn"],
+                                     f"CN_REHEARSAL_SITE_ENV_FILE={site}\n")
         self.assertEqual(rc, 3, out + err)
         for host in ("web-blue:8080", "web-green:8080", "www.vsshop.cn"):
             self.assertIn(host, err)
