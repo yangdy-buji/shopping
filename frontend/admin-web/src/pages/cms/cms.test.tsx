@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, renderPage, serve } from "../../test-utils";
 import { HomeConfigPage, toFormValues, toLocalInput, toRequest } from "./HomeConfigPage";
 import { AnnouncementCard, announcementState } from "./AnnouncementCard";
+import { HeroCard } from "./HeroCard";
 import type { FloorItem } from "../../api";
 
 const floors = [
@@ -109,6 +110,59 @@ describe("顶部公告（#1044）", () => {
     renderPage(<HomeConfigPage />);
     expect(await screen.findByText("顶部公告")).toBeTruthy();
     expect(await screen.findByText("未配置，买家站不显示公告条")).toBeTruthy();
+  });
+});
+
+describe("首屏文案（#1045）", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("没配置时提示用内置文案；填了保存即新建并自动发布，空的段不提交", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/cms/home/floors/12/publish", status: 204 },
+      { method: "POST", path: "/api/admin/v1/cms/home/floors", body: { id: "12", page: "SITE", type: "HERO", status: "DRAFT", version: 0 } },
+      { path: "/api/admin/v1/cms/home/floors?page=SITE", body: [] },
+    );
+    renderPage(<HeroCard />);
+    expect(await screen.findByText("未配置，买家站用内置文案")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("标题第一行"), { target: { value: " 把日子， " } });
+    fireEvent.change(screen.getByLabelText("按钮链接"), { target: { value: "/c" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存首屏文案" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/12/publish"))).toBe(true));
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/admin/v1/cms/home/floors")!.body).toEqual({
+      page: "SITE",
+      type: "HERO",
+      content: { titleLine1: "把日子，", ctaLink: "/c" },
+    });
+  });
+
+  it("已有配置：回填、按版本保存、可停用；同页的公告不受影响", async () => {
+    const hero: FloorItem = { id: "12", page: "SITE", type: "HERO", content: { titleLine1: "把日子，", titleLine2: "过得更顺手。" }, status: "PUBLISHED", version: 5 };
+    const notice: FloorItem = { id: "9", page: "SITE", type: "ANNOUNCEMENT", content: { text: "公告" }, status: "PUBLISHED", version: 1 };
+    serve(
+      { method: "POST", path: "/api/admin/v1/cms/home/floors/12/offline", status: 204 },
+      { method: "PUT", path: "/api/admin/v1/cms/home/floors/12", body: { ...hero, version: 6 } },
+      { path: "/api/admin/v1/cms/home/floors?page=SITE", body: [notice, hero] },
+    );
+    renderPage(<HeroCard />);
+    await waitFor(() => expect((screen.getByLabelText("标题第一行") as HTMLInputElement).value).toBe("把日子，"));
+    fireEvent.change(screen.getByLabelText("说明"), { target: { value: "明码标价" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存首屏文案" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({
+      page: "SITE",
+      type: "HERO",
+      content: { titleLine1: "把日子，", titleLine2: "过得更顺手。", body: "明码标价" },
+      version: 5,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "停用首屏文案" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/12/offline"))).toBe(true));
+    expect(calls.some((c) => c.path.includes("/9/"))).toBe(false);
   });
 });
 

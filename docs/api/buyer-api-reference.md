@@ -1153,8 +1153,16 @@ string
       variantCount?: number
     }[]
     title?: string
-    type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY" | "ANNOUNCEMENT"
+    type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY" | "ANNOUNCEMENT" | "HERO"
   }[]
+  hero?: {
+    body?: string
+    ctaLabel?: string
+    ctaLink?: string
+    eyebrow?: string
+    titleLine1?: string
+    titleLine2?: string
+  }
   page?: string
 }
 ```

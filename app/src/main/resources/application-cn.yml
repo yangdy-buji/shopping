@@ -99,7 +99,11 @@ shop:
           oa-appid: ${WECHATPAY_OA_APP_ID:${shop.wechat.h5.app-id:}}
           merchant-serial-no: ${WECHATPAY_MERCHANT_SERIAL_NO:}
           wechatpay-public-key-id: ${WECHATPAY_PUBLIC_KEY_ID:}
-          notify-url: ${WECHATPAY_NOTIFY_URL:https://api.vsshop.cn/webhooks/payment/wechatpay/wechatpay-main}
+          notify-url: ${WECHATPAY_NOTIFY_URL:https://hooks.vsshop.cn/webhooks/payment/wechatpay/wechatpay-main}
+          # 手机浏览器（微信以外）的 H5 支付（cn-#87）：商户平台开通 H5 支付、配好支付域名后才设 true，没开通时手机浏览器不列微信支付
+          h5-enabled: ${WECHATPAY_H5_ENABLED:false}
+          # H5 支付后浏览器回到的页面（{parent} 换成父单号），主机名须与商户平台登记的 H5 支付域名一致
+          return-url: ${WECHATPAY_RETURN_URL:https://www.vsshop.cn/checkout/result?parent={parent}}
           description: ${WECHATPAY_DESCRIPTION:vsshop 订单}
           connect-timeout-ms: ${WECHATPAY_CONNECT_TIMEOUT_MS:3000}
           read-timeout-ms: ${WECHATPAY_READ_TIMEOUT_MS:10000}
@@ -142,7 +146,7 @@ shop:
           gateway-url: ${ALIPAY_GATEWAY_URL:https://openapi.alipay.com/gateway.do}
           app-id: ${ALIPAY_APP_ID:}
           seller-id: ${ALIPAY_SELLER_ID:}
-          notify-url: ${ALIPAY_NOTIFY_URL:https://api.vsshop.cn/webhooks/payment/alipay/alipay-main}
+          notify-url: ${ALIPAY_NOTIFY_URL:https://hooks.vsshop.cn/webhooks/payment/alipay/alipay-main}
           return-url: ${ALIPAY_RETURN_URL:https://www.vsshop.cn/checkout/result?parent={parent}}
           subject: ${ALIPAY_SUBJECT:vsshop 订单}
           time-expire-minutes: ${ALIPAY_TIME_EXPIRE_MINUTES:30}

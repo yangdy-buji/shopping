@@ -761,8 +761,11 @@ class SearchCmsIntegrationTest {
         // 后台按页面查得到它；它不是首页楼层
         JsonNode listed = json.readTree(
                 admin.get("/api/admin/v1/cms/home/floors?page=SITE").body());
-        assertThat(listed).hasSize(1);
-        assertThat(listed.get(0).get("type").asString()).isEqualTo("ANNOUNCEMENT");
+        // 同页还可能有首屏文案（另一条用例），只看公告
+        assertThat(listed.valueStream()
+                        .filter(f -> "ANNOUNCEMENT".equals(f.get("type").asString()))
+                        .count())
+                .isEqualTo(1);
         assertThat(home.getHome("HOME").floors()).noneMatch(f -> f.type() == FloorType.ANNOUNCEMENT);
 
         // 已发布的修改后立即生效
@@ -783,6 +786,48 @@ class SearchCmsIntegrationTest {
                 .isEqualTo(204);
         assertThat(json.readTree(buyer.get("/api/buyer/v1/site/settings").body())
                         .get("announcement")
+                        .isNull())
+                .isTrue();
+    }
+
+    /** 首页首屏文案（变更 iteration-5 #1045）：后台配了并发布，买家首页接口的 hero 才带出；停用后为 null，买家站用内置文案。 */
+    @Test
+    void homeHeroConfiguredInAdminIsServedWithTheBuyerHomeUntilTurnedOff() throws Exception {
+        Browser admin = new Browser();
+        loginAdmin(admin);
+        Browser buyer = new Browser();
+        assertThat(json.readTree(buyer.get("/api/buyer/v1/catalog/home").body())
+                        .get("hero")
+                        .isNull())
+                .isTrue();
+        // 标题第一行必填；只能放在 SITE
+        for (String bad : List.of(
+                "{\"page\":\"SITE\",\"type\":\"HERO\",\"content\":{\"body\":\"x\"}}",
+                "{\"page\":\"HOME\",\"type\":\"HERO\",\"content\":{\"titleLine1\":\"x\"}}")) {
+            assertThat(admin.send("POST", "/api/admin/v1/cms/home/floors", bad).statusCode())
+                    .isEqualTo(400);
+        }
+        String id = json.readTree(admin.send(
+                                "POST",
+                                "/api/admin/v1/cms/home/floors",
+                                "{\"page\":\"SITE\",\"type\":\"HERO\",\"content\":{\"titleLine1\":\"把日子，\",\"titleLine2\":\"过得更顺手。\",\"ctaLink\":\"/c\"}}")
+                        .body())
+                .get("id")
+                .asString();
+        assertThat(admin.send("POST", "/api/admin/v1/cms/home/floors/" + id + "/publish", "{\"version\":0}")
+                        .statusCode())
+                .isEqualTo(204);
+        JsonNode hero =
+                json.readTree(buyer.get("/api/buyer/v1/catalog/home").body()).get("hero");
+        assertThat(hero.get("titleLine1").asString()).isEqualTo("把日子，");
+        assertThat(hero.get("titleLine2").asString()).isEqualTo("过得更顺手。");
+        assertThat(hero.get("ctaLink").asString()).isEqualTo("/c");
+        assertThat(hero.get("body").isNull()).isTrue();
+        assertThat(admin.send("POST", "/api/admin/v1/cms/home/floors/" + id + "/offline", "{\"version\":1}")
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(json.readTree(buyer.get("/api/buyer/v1/catalog/home").body())
+                        .get("hero")
                         .isNull())
                 .isTrue();
     }

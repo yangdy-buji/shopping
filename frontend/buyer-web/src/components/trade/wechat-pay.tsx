@@ -19,6 +19,9 @@ import { MoneyText } from "./parts";
  * 手机微信内置浏览器（cn-#68）：扫码付不了（不支持长按与相册识别），走公众号 JSAPI。还没有公众号 openid 的买家，收银台选项带
  * clientConfig.payerAuthUrl：点付款先整页跳去微信静默授权、回来再点；提交后服务端返回 nextAction = WECHAT_JSAPI（调起参数包），
  * 用 WeixinJSBridge 调起支付，付完、取消或失败都去结果页查单。
+ *
+ * 手机浏览器（不在微信里，cn-#87）：走 H5 支付。商户号开通后收银台才列微信支付；提交后服务端返回 nextAction = REDIRECT_URL（微信付款页，
+ * 5 分钟有效），与支付宝一样整页跳过去（redirectOf），微信付完或取消都回到结果页查单。
  */
 
 const POLL_MS = 2000;
@@ -124,12 +127,16 @@ export async function invokeWechatJsapi(params: Record<string, string>): Promise
 /** UA 不会变：不订阅。 */
 const subscribeNever = () => () => undefined;
 
-/** 支付区说明：用微信扫码付款；在微信内置浏览器里是直接在微信里付（公众号 JSAPI，cn-#68）。 */
+/** 支付区说明：用微信扫码付款；在微信内置浏览器里是直接在微信里付（公众号 JSAPI，cn-#68）；手机浏览器是跳到微信付（H5 支付，cn-#87）。 */
 export function WechatPayNote() {
   const t = useTranslations("trade.wechatPay");
-  // 服务端渲染按不在微信里，水合后读 UA
-  const wechat = useSyncExternalStore(subscribeNever, () => inWechatBrowser(), () => false);
-  return <p className="text-sm text-ink-muted" data-testid="wechat-pay-note">{t(wechat ? "noteInWechat" : "note")}</p>;
+  // 服务端渲染按电脑浏览器，水合后读 UA
+  const note = useSyncExternalStore(
+    subscribeNever,
+    () => (inWechatBrowser() ? "noteInWechat" : isMobileBrowser() ? "noteOnPhone" : "note"),
+    () => "note" as const,
+  );
+  return <p className="text-sm text-ink-muted" data-testid="wechat-pay-note">{t(note)}</p>;
 }
 
 /** 扫码付款面板：二维码 + 轮询；付款成功或买家点“已完成付款”时 onDone。 */
@@ -224,7 +231,7 @@ export function WechatQrPanel({
             dangerouslySetInnerHTML={{ __html: svg }}
           />
           <p className="text-center text-xs text-ink-muted">{t("scanHint")}</p>
-          {/* 手机扫不了自己屏幕上的码，微信支付码也不支持相册识别（手机浏览器本不列微信支付，兜底提示）：用另一台手机扫或改用支付宝 */}
+          {/* 手机扫不了自己屏幕上的码，微信支付码也不支持相册识别（手机浏览器走 H5 支付、不出码，兜底提示）：用另一台手机扫或改用支付宝 */}
           {isMobileBrowser() && <p className="text-center text-xs text-ink-muted" data-testid="wechat-mobile-hint">{t("mobileHint")}</p>}
           <Button className="w-full" variant="secondary" onClick={onDone}>{t("done")}</Button>
         </>

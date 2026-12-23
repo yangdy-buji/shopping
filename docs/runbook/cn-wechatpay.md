@@ -1,6 +1,6 @@
-# 中国站微信支付（C3-1b、C3-1c、C3-3d，cn-#30、#31、#36、#68）
+# 中国站微信支付（C3-1b、C3-1c、C3-3d，cn-#30、#31、#36、#68、#87）
 
-接入包 `payment-wechatpay` 随镜像发布，只有 profile `cn` 登记（`shop.channel.payment.providers` 含 wechatpay，`vsshop.2c` 绑定连接 `wechatpay-main`）。C3-1c 起收银台可选微信支付：网页扫码（Native），小程序 JSAPI（openid 由服务端按登录用户查，小程序端 wx.requestPayment 调起在小程序仓库）；手机微信内置浏览器走公众号 JSAPI（cn-#68，见下文）；普通手机浏览器不列微信支付（没开通 H5 支付）。
+接入包 `payment-wechatpay` 随镜像发布，只有 profile `cn` 登记（`shop.channel.payment.providers` 含 wechatpay，`vsshop.2c` 绑定连接 `wechatpay-main`）。C3-1c 起收银台可选微信支付：网页扫码（Native），小程序 JSAPI（openid 由服务端按登录用户查，小程序端 wx.requestPayment 调起在小程序仓库）；手机微信内置浏览器走公众号 JSAPI（cn-#68，见下文）；普通手机浏览器走 H5 支付，商户号开通后打开开关才列（cn-#87，见下文）。
 
 ## 需要的商户资料（用户待办）
 - 微信支付**直连**商户号（mchid），与小程序 / 公众号 AppID 完成绑定（商户平台「产品中心 → AppID 账号管理」）。
@@ -16,7 +16,9 @@
 | 公众号 AppID（手机微信内置浏览器的公众号 JSAPI；缺省公众号网页授权登录的 `WECHAT_H5_APP_ID`，须一致） | `WECHATPAY_OA_APP_ID` |
 | 证书序列号 | `WECHATPAY_MERCHANT_SERIAL_NO` |
 | 公钥 ID | `WECHATPAY_PUBLIC_KEY_ID` |
-| 回调地址（缺省 `https://api.vsshop.cn/webhooks/payment/wechatpay/wechatpay-main`，https、无查询串、≤ 255） | `WECHATPAY_NOTIFY_URL` |
+| 回调地址（缺省 `https://hooks.vsshop.cn/webhooks/payment/wechatpay/wechatpay-main`，https、无查询串、≤ 255） | `WECHATPAY_NOTIFY_URL` |
+| H5 支付开关（手机浏览器微信支付，缺省 `false`） | `WECHATPAY_H5_ENABLED` |
+| H5 付款后回到的页面（缺省 `https://www.vsshop.cn/checkout/result?parent={parent}`） | `WECHATPAY_RETURN_URL` |
 | 商户私钥 PEM | secrets `SHOP_SECRET_<环境>_WECHATPAY_MERCHANT_PRIVATE_KEY`（或 `WECHATPAY_MERCHANT_PRIVATE_KEY_REF` 指向别处） |
 | APIv3 密钥 | secrets `SHOP_SECRET_<环境>_WECHATPAY_API_V3_KEY` |
 | 微信支付公钥 PEM | secrets `SHOP_SECRET_<环境>_WECHATPAY_PUBLIC_KEY` |
@@ -32,9 +34,15 @@
 - **上线前（用户待办）**：① 公众号（服务号，已认证）在商户平台「产品中心 → AppID 账号管理」与商户号绑定；② 商户平台「产品中心 → 开发配置 → JSAPI 支付授权目录」加 `https://www.vsshop.cn/`（只填域名时覆盖全站，含结算页 `/checkout/` 与重新支付页 `/pay/`；买家站正式地址带 www）；③ 公众号后台「设置与开发 → 公众号设置 → 功能设置 → 网页授权域名」填买家站域名（登录与付款人授权共用）。
 - 公众号内付款不上传小程序发货信息（那是小程序交易才有的要求）；支付尝试记发起端 `client_type`，小程序与公众号的调起参数互不复用。
 
+## 手机浏览器（微信以外）：H5 支付（cn-#87）
+- 发起端 `h5`。提交后整页跳到微信付款页（`h5_url`，5 分钟有效），由它拉起微信 App；付完或取消回到结果页，结果页主动查单。每次点付款都关掉旧单另下新单。
+- **打开步骤**：① 用户在商户平台申请 H5 支付并等审核通过，「H5 支付域名」填 `www.vsshop.cn`（待办见 `docs/handoff.md`）；② 部署环境设 `WECHATPAY_H5_ENABLED=true` 重新部署。没开时手机浏览器只列支付宝，直接调接口也会被拒（`PAY_CAPABILITY_UNSUPPORTED`）。审核通过前不要打开：下单会被微信拒绝。
+- **常见报错**：微信页面提示“网络环境未能通过安全验证”是下单带的付款人 IP 与打开付款页的 IP 不同，先查网关与负载均衡有没有把真实客户端 IP 传到后端（可信代理设置）；提示“商家参数格式有误”或“商家存在未配置的参数”，多为 H5 支付域名与买家站域名不一致，或来源头（Referer）被去掉——买家站的 Referrer-Policy 不能设成 `no-referrer`。
+
 ## 回调
 - 路径 `/webhooks/payment/wechatpay/wechatpay-main`，按微信支付公钥验签（核对 Wechatpay-Serial = 公钥 ID）、时间差 ≤ 300 秒，APIv3 密钥解密后核对商户号；验签失败返回 4xx，微信会重试（最多 15 次）。
 - 收件箱按 (provider, 事件 id) 去重，重放只记一次。
+- 主机用 `hooks.vsshop.cn`：生产网关只有它放行 `/webhooks/`，`www` 与裸域的 `/webhooks/` 返回 404（`deploy/docker/nginx/templates/domains.conf.template`）。上线前要给 `hooks` 加域名解析与证书。
 - 回调地址须经 Cloudflare / 境内负载均衡直通到 web 角色，不能有登录或人机验证拦截。
 
 ## 漏回调兜底

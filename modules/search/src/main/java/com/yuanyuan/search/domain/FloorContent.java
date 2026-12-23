@@ -33,6 +33,14 @@ public final class FloorContent {
     /** 顶部公告：纯文本一行，链接可选。 */
     public record Announcement(String text, String link) {}
 
+    public static final int MAX_HERO_TITLE = 40;
+    public static final int MAX_HERO_EYEBROW = 20;
+    public static final int MAX_HERO_BODY = 120;
+    public static final int MAX_HERO_CTA = 20;
+
+    public record Hero(
+            String eyebrow, String titleLine1, String titleLine2, String body, String ctaLabel, String ctaLink) {}
+
     public static Map<String, Object> normalize(FloorType type, Map<String, Object> content) {
         Map<String, Object> c = content == null ? Map.of() : content;
         Map<String, Object> out = new LinkedHashMap<>();
@@ -81,6 +89,15 @@ public final class FloorContent {
                     out.put("link", a.link());
                 }
             }
+            case HERO -> {
+                Hero h = hero(c);
+                putIfPresent(out, "eyebrow", h.eyebrow());
+                out.put("titleLine1", h.titleLine1());
+                putIfPresent(out, "titleLine2", h.titleLine2());
+                putIfPresent(out, "body", h.body());
+                putIfPresent(out, "ctaLabel", h.ctaLabel());
+                putIfPresent(out, "ctaLink", h.ctaLink());
+            }
         }
         return out;
     }
@@ -99,6 +116,42 @@ public final class FloorContent {
             throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "announcementLink"));
         }
         return new Announcement(text, link);
+    }
+
+    /**
+     * 首屏文案：标题第一行必填；各段都是一行纯文本、有长度上限（上限按版面定，超了会折成多行或挤掉按钮）；
+     * 按钮链接可选，规则同 banner 链接。
+     */
+    public static Hero hero(Map<String, Object> c) {
+        String title1 = heroLine(c, "titleLine1", MAX_HERO_TITLE);
+        if (title1 == null) {
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "heroTitle", MAX_HERO_TITLE));
+        }
+        String link = text(c.get("ctaLink"));
+        if (link != null && !safeUrl(link)) {
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "heroLink"));
+        }
+        return new Hero(
+                heroLine(c, "eyebrow", MAX_HERO_EYEBROW),
+                title1,
+                heroLine(c, "titleLine2", MAX_HERO_TITLE),
+                heroLine(c, "body", MAX_HERO_BODY),
+                heroLine(c, "ctaLabel", MAX_HERO_CTA),
+                link);
+    }
+
+    private static String heroLine(Map<String, Object> c, String key, int max) {
+        String v = text(c.get(key));
+        if (v != null && (v.codePointCount(0, v.length()) > max || v.chars().anyMatch(ch -> ch < 0x20 || ch == 0x7f))) {
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "heroText", key, max));
+        }
+        return v;
+    }
+
+    private static void putIfPresent(Map<String, Object> out, String key, String value) {
+        if (value != null) {
+            out.put(key, value);
+        }
     }
 
     public static List<Banner> banners(Map<String, Object> c) {

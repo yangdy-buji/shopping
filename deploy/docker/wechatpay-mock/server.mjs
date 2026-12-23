@@ -1,7 +1,7 @@
 // 微信支付 APIv3（直连商户）本地模拟服务（中国站 C5-1c1，变更 cn-#50）：中国站 staging 与本机演练时，接入包 payment-wechatpay
 // （连接 wechatpay-main 的 base-url 与 mp-base-url 填本服务地址）对接它，扫码下单 → 付款 → 回调 → 退款 → 对账才走得通。
 // 只用 Node 22 标准库，状态在内存（重启清空）。只实现接入包用到的部分，报文与官方同形：
-//   POST /v3/pay/transactions/native | jsapi            下单（native 回 code_url，jsapi 要 payer.openid、回 prepay_id）；同一商户单号同金额重复下单回原结果
+//   POST /v3/pay/transactions/native | jsapi | h5       下单（native 回 code_url，jsapi 要 payer.openid、回 prepay_id，h5 要 scene_info、回 h5_url）；同一商户单号同金额重复下单回原结果
 //   GET  /v3/pay/transactions/out-trade-no/{no}?mchid=   查单（ORDER_NOT_EXIST 404）
 //   POST /v3/pay/transactions/out-trade-no/{no}/close    关单 204（已支付 400 ORDERPAID）
 //   POST /v3/refund/domestic/refunds                     申请退款（PROCESSING，WECHATPAY_MOCK_REFUND_DELAY_MS 后转 SUCCESS 并回调）；同一退款单号回原结果
@@ -17,6 +17,7 @@
 //   密钥可以是 PEM，也可以是不带头尾的单行 Base64（DER：私钥 PKCS#8、公钥 SubjectPublicKeyInfo）。没给平台私钥时启动临时生成一对（只适合单测）。
 // 回调发到下单 / 退款请求里的 notify_url（官方要求 https；模拟服务也接受 http，便于容器内直连网关）。
 // 控制接口（不是微信接口）：GET /_mock/health；GET /_mock/orders；GET /_mock/pay（待付款订单的付款页，给测试人员点）；
+//   GET /_mock/h5?no=（h5_url 指向的付款页：付款后回到 redirect_url）；
 //   POST /_mock/transactions/{no}/pay?openid=&notify=false  模拟买家付款（缺省发 TRANSACTION.SUCCESS 回调；notify=false 模拟回调丢失）；
 //   POST /_mock/refunds/{no}/result?status=SUCCESS|ABNORMAL|CLOSED  立即给退款定结果并回调；GET /_mock/notifications；GET /_mock/shipping；
 //   POST /_mock/fault {op: create|query|close|refund|bill|upload, status, code, count}；POST /_mock/reset。
@@ -276,7 +277,10 @@ export function createMockServer(options = {}) {
     return { refund: publicRefund(r), notification: await notify(r.notifyUrl, `REFUND.${status}`, 'refund', summary, plain) };
   }
 
-  function createOrder(kind, body) {
+  /** 查单与账单里的 trade_type：H5 支付官方叫 MWEB。 */
+  const tradeTypeOf = (kind) => (kind === 'h5' ? 'MWEB' : kind.toUpperCase());
+
+  function createOrder(kind, body, host) {
     fault('create');
     const b = JSON.parse(body || '{}');
     for (const k of ['appid', 'mchid', 'description', 'out_trade_no', 'notify_url']) {
@@ -288,11 +292,14 @@ export function createMockServer(options = {}) {
     if (!Number.isInteger(total) || total < 1) throw new ApiError(400, 'PARAM_ERROR', 'amount.total 须为正整数（分）');
     if ((b.amount?.currency ?? 'CNY') !== 'CNY') throw new ApiError(400, 'PARAM_ERROR', 'amount.currency 只支持 CNY');
     if (kind === 'jsapi' && !b.payer?.openid) throw new ApiError(400, 'PARAM_ERROR', 'JSAPI 下单 payer.openid 必填');
+    if (kind === 'h5' && !(b.scene_info?.payer_client_ip && ['Wap', 'iOS', 'Android'].includes(b.scene_info?.h5_info?.type))) {
+      throw new ApiError(400, 'PARAM_ERROR', 'H5 下单 scene_info.payer_client_ip、scene_info.h5_info.type 必填');
+    }
     const existing = state.orders.get(b.out_trade_no);
     if (existing) {
       if (existing.state === 'SUCCESS' || existing.state === 'REFUND') throw new ApiError(400, 'ORDERPAID', '该订单已支付');
       if (existing.state === 'CLOSED') throw new ApiError(400, 'ORDER_CLOSED', '订单已关闭');
-      if (existing.total !== total || existing.tradeType !== kind.toUpperCase()) throw new ApiError(400, 'INVALID_REQUEST', '201 商户订单号重复');
+      if (existing.total !== total || existing.tradeType !== tradeTypeOf(kind)) throw new ApiError(400, 'INVALID_REQUEST', '201 商户订单号重复');
       return existing.response;
     }
     const o = {
@@ -301,13 +308,15 @@ export function createMockServer(options = {}) {
       outTradeNo: b.out_trade_no,
       description: b.description,
       notifyUrl: b.notify_url,
-      tradeType: kind.toUpperCase(),
+      tradeType: tradeTypeOf(kind),
       total,
       openid: b.payer?.openid ?? null,
       state: 'NOTPAY',
       createdAt: now(),
     };
-    o.response = kind === 'native' ? { code_url: `weixin://wxpay/bizpayurl?pr=${o.outTradeNo}` } : { prepay_id: `wx${nextId('')}` };
+    if (kind === 'native') o.response = { code_url: `weixin://wxpay/bizpayurl?pr=${o.outTradeNo}` };
+    else if (kind === 'h5') o.response = { h5_url: `http://${host}/_mock/h5?no=${encodeURIComponent(o.outTradeNo)}` };
+    else o.response = { prepay_id: `wx${nextId('')}` };
     state.orders.set(o.outTradeNo, o);
     return o.response;
   }
@@ -448,6 +457,20 @@ export function createMockServer(options = {}) {
 <script>async function pay(no){const r=await fetch('/_mock/transactions/'+no+'/pay',{method:'POST'});alert(r.ok?'已付款，回调已发出':'失败 '+r.status);location.reload();}</script>`;
   }
 
+  /** h5_url 指向的付款页：真实微信在这里拉起微信 App，模拟服务给一个付款按钮；付款或取消后回到下单方追加的 redirect_url（只认 http / https）。 */
+  function h5Page(url) {
+    const o = state.orders.get(url.searchParams.get('no') ?? '');
+    if (!o || o.tradeType !== 'MWEB') throw new ApiError(404, 'ORDER_NOT_EXIST', '订单不存在');
+    const raw = url.searchParams.get('redirect_url') ?? '';
+    const back = /^https?:\/\//i.test(raw) ? raw : '';
+    const js = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
+    return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>微信支付模拟服务</title>
+<h1>微信支付（模拟）</h1><p>商户订单号 ${o.outTradeNo}，金额 ¥${yuan(o.total)}</p>
+<button onclick="pay()">模拟付款</button> <button onclick="done()">取消</button>
+<script>const back=${js(back)};function done(){if(back)location.href=back;}
+async function pay(){await fetch(${js(`/_mock/transactions/${o.outTradeNo}/pay`)},{method:'POST'});done();}</script>`;
+  }
+
   async function readBody(req) {
     const chunks = [];
     for await (const c of req) chunks.push(c);
@@ -463,6 +486,7 @@ export function createMockServer(options = {}) {
       if (req.method === 'GET' && path === '/_mock/health') return [200, { status: 'ok' }];
       if (req.method === 'GET' && path === '/_mock/orders') return [200, { orders: [...state.orders.values()].map(publicOrder), refunds: [...state.refunds.values()].map(publicRefund) }];
       if (req.method === 'GET' && path === '/_mock/pay') return [200, payPage(), 'text/html;charset=utf-8'];
+      if (req.method === 'GET' && path === '/_mock/h5') return [200, h5Page(url), 'text/html;charset=utf-8'];
       if (req.method === 'GET' && path === '/_mock/notifications') return [200, { notifications: state.notifications }];
       if (req.method === 'GET' && path === '/_mock/shipping') return [200, { uploads: state.shipping }];
       if (req.method === 'GET' && path === '/_mock/platform-public-key') return [200, platformPublicPem, 'text/plain'];
@@ -499,7 +523,7 @@ export function createMockServer(options = {}) {
     // ---- 微信支付 APIv3 ----
     if (!path.startsWith('/v3/')) throw new ApiError(404, 'NOT_FOUND', 'no route');
     checkSignature(req, pathAndQuery, body);
-    if (req.method === 'POST' && (m = path.match(/^\/v3\/pay\/transactions\/(native|jsapi)$/))) return [200, createOrder(m[1], body)];
+    if (req.method === 'POST' && (m = path.match(/^\/v3\/pay\/transactions\/(native|jsapi|h5)$/))) return [200, createOrder(m[1], body, req.headers.host)];
     if (req.method === 'POST' && (m = path.match(/^\/v3\/pay\/transactions\/out-trade-no\/([^/]+)\/close$/))) {
       fault('close');
       const o = state.orders.get(decodeURIComponent(m[1]));

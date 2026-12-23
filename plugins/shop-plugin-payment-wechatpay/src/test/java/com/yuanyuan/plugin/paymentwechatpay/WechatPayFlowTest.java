@@ -189,6 +189,75 @@ class WechatPayFlowTest {
                 .isEqualTo(new FrontAction(FrontAction.Type.QR_CODE, "weixin://wxpay/bizpayurl?pr=abc"));
     }
 
+    private static CreatePaymentRequest mobileBrowser(String ip) {
+        return new CreatePaymentRequest(
+                "TXN1234567890",
+                "PAY1",
+                Money.of("12.34", CNY),
+                EnumSet.of(MethodType.WECHAT_PAY),
+                null,
+                null,
+                null,
+                null,
+                null,
+                "P20261203001",
+                Map.of(),
+                null,
+                "h5",
+                ip);
+    }
+
+    private CallContext h5Ctx(String returnUrl) {
+        Map<String, String> settings = settings();
+        settings.put("h5-enabled", "true");
+        if (returnUrl != null) {
+            settings.put("return-url", returnUrl);
+        }
+        return TckCallContexts.of(creds(), settings);
+    }
+
+    @Test
+    void mobileBrowserPaysThroughH5WithThePayerIpAndComesBackToTheResultPage() {
+        String h5Url = "https://wx.tenpay.com/cgi-bin/mmpayweb-bin/checkmweb?prepay_id=wx1&package=123";
+        stub.responder = r -> new StubWechatPay.Res(200, "{\"h5_url\":\"" + h5Url + "\"}");
+        CallContext ctx = h5Ctx("https://www.example.test/checkout/result?parent={parent}");
+
+        PaymentOutcome o = provider.payments().orElseThrow().create(ctx, mobileBrowser("203.0.113.9"));
+
+        StubWechatPay.Req req = stub.requests.getFirst();
+        assertThat(req.signatureOk()).isTrue();
+        assertThat(req.pathAndQuery()).isEqualTo("/v3/pay/transactions/h5");
+        JsonNode body = WechatPayPaymentProvider.JSON.readTree(req.body());
+        assertThat(body.path("scene_info").path("payer_client_ip").asString()).isEqualTo("203.0.113.9");
+        assertThat(body.path("scene_info").path("h5_info").path("type").asString())
+                .isEqualTo("Wap");
+        assertThat(body.has("payer")).isFalse();
+        assertThat(o.frontAction().type()).isEqualTo(FrontAction.Type.REDIRECT_URL);
+        assertThat(o.frontAction().value())
+                .isEqualTo(h5Url
+                        + "&redirect_url=https%3A%2F%2Fwww.example.test%2Fcheckout%2Fresult%3Fparent%3DP20261203001");
+        assertThat(provider.clientConfig(ctx)).containsEntry("h5Enabled", "true");
+    }
+
+    @Test
+    void h5UrlIsUsedAsIsWithoutAReturnUrl() {
+        stub.responder = r -> new StubWechatPay.Res(200, "{\"h5_url\":\"https://wx.tenpay.com/x?prepay_id=wx1\"}");
+        PaymentOutcome o = provider.payments().orElseThrow().create(h5Ctx(null), mobileBrowser("2001:db8::1"));
+        assertThat(o.frontAction().value()).isEqualTo("https://wx.tenpay.com/x?prepay_id=wx1");
+    }
+
+    @Test
+    void h5IsRejectedBeforeCallingWechatWhenNotEnabledOrWithoutThePayerIp() {
+        SpiException off = catchThrowableOfType(
+                SpiException.class,
+                () -> provider.payments().orElseThrow().create(ctx(), mobileBrowser("203.0.113.9")));
+        assertThat(off).isNotNull();
+        SpiException noIp = catchThrowableOfType(
+                SpiException.class, () -> provider.payments().orElseThrow().create(h5Ctx(null), mobileBrowser(" ")));
+        assertThat(noIp.reasonCode()).contains(PaymentReasons.STATE);
+        assertThat(stub.requests).isEmpty();
+    }
+
     @Test
     void onlyRenminbiIsAccepted() {
         CreatePaymentRequest usd = new CreatePaymentRequest(

@@ -36,6 +36,35 @@ export const MAX_PAGE = Math.floor(1000 / PAGE_SIZE);
  * 公开导购数据（服务端渲染，经内网调用后端，不带浏览器 Cookie；买家端前端架构 §3）：
  * 首页楼层与类目树缓存 60 秒，搜索结果不缓存。
  */
+/** 首页首屏文案（后台“首屏文案”，变更 iteration-5 #1045）：都是纯文本；没配置时首页用内置文案。 */
+export interface HomeHero {
+  eyebrow?: string;
+  titleLine1: string;
+  titleLine2?: string;
+  body?: string;
+  ctaLabel?: string;
+  ctaLink?: string;
+}
+
+/** 后端已校验过；这里再守一遍长度与链接（首页接口经 CDN 缓存，前端不信任任何要渲染成 href 的值）。 */
+export function parseHomeHero(h: unknown): HomeHero | undefined {
+  if (!h || typeof h !== "object") return undefined;
+  const o = h as Record<string, unknown>;
+  const line = (v: unknown, max: number) => (typeof v === "string" && v.trim() && v.trim().length <= max ? v.trim() : undefined);
+  const titleLine1 = line(o.titleLine1, 80);
+  if (!titleLine1) return undefined;
+  const link = typeof o.ctaLink === "string" ? o.ctaLink.trim() : "";
+  const safe = (link.startsWith("/") && !link.startsWith("//") && !link.startsWith("/\\")) || /^https:\/\/./i.test(link);
+  return {
+    titleLine1,
+    eyebrow: line(o.eyebrow, 40),
+    titleLine2: line(o.titleLine2, 80),
+    body: line(o.body, 240),
+    ctaLabel: line(o.ctaLabel, 40),
+    ctaLink: safe ? link : undefined,
+  };
+}
+
 export const catalogApi = {
   home: () => serverFetchPublic<HomeResponse>("/api/buyer/v1/catalog/home", { next: { revalidate: 60 } }),
   categories: () => serverFetchPublic<CategoryNode[]>("/api/buyer/v1/catalog/categories", { next: { revalidate: 60 } }),

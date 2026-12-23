@@ -9437,7 +9437,8 @@
               "PRODUCT_LIST",
               "RECENTLY_VIEWED",
               "COUPON_ENTRY",
-              "ANNOUNCEMENT"
+              "ANNOUNCEMENT",
+              "HERO"
             ]
           }
         }
@@ -9597,6 +9598,29 @@
           }
         }
       },
+      "Hero": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "ctaLabel": {
+            "type": "string"
+          },
+          "ctaLink": {
+            "type": "string"
+          },
+          "eyebrow": {
+            "type": "string"
+          },
+          "titleLine1": {
+            "type": "string"
+          },
+          "titleLine2": {
+            "type": "string"
+          }
+        }
+      },
       "Hierarchy": {
         "type": "object",
         "properties": {
@@ -9622,6 +9646,9 @@
             "items": {
               "$ref": "#/components/schemas/Floor"
             }
+          },
+          "hero": {
+            "$ref": "#/components/schemas/Hero"
           },
           "page": {
             "type": "string"

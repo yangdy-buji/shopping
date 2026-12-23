@@ -381,6 +381,8 @@ class CnSiteIntegrationTest {
         r.add(c + "settings.mchid", () -> "1900000001");
         r.add(c + "settings.merchant-serial-no", () -> "SERIAL-CN");
         r.add(c + "settings.wechatpay-public-key-id", () -> "PUB_KEY_ID_CN");
+        // 手机浏览器 H5 支付（cn-#87）：缺省关，这里打开
+        r.add(c + "settings.h5-enabled", () -> "true");
         r.add(c + "credentials.merchantPrivateKey", () -> "env:test.wechatpay.merchantkey");
         r.add(c + "credentials.apiV3Key", () -> "env:test.wechatpay.apiv3key");
         r.add(c + "credentials.wechatpayPublicKey", () -> "env:test.wechatpay.publickey");
@@ -1223,6 +1225,26 @@ class CnSiteIntegrationTest {
                 .singleElement()
                 .satisfies(c ->
                         assertThat(c.body()).contains("\"openid\":\"oPAYER2\"").contains("wxTESTMP"));
+
+        // 手机浏览器：H5 支付，带付款人 IP，跳转地址附结果页；再点一次取消旧单另下新单；回调丢失时结果页主动查单推进
+        var h5 = payment.startPayment(start.apply("PCNWX4", new String[] {null, "h5"}));
+        assertThat(h5.frontAction().type()).isEqualTo("REDIRECT_URL");
+        assertThat(h5.frontAction().value())
+                .startsWith("https://wx.tenpay.com/checkmweb?prepay_id=wx" + h5.txnNo() + "&redirect_url=")
+                .endsWith("checkout%2Fresult%3Fparent%3DPCNWX4");
+        assertThat(WECHATPAY.calls)
+                .filteredOn(c -> c.path().endsWith("/h5") && c.body().contains("订单 PCNWX4\""))
+                .singleElement()
+                .satisfies(c -> assertThat(c.body()).contains("\"payer_client_ip\":\"1.2.3.4\""));
+        var h5Again = payment.startPayment(start.apply("PCNWX4", new String[] {null, "h5"}));
+        assertThat(h5Again.txnNo()).isNotEqualTo(h5.txnNo());
+        assertThat(WECHATPAY.state(h5.txnNo())).isEqualTo("CLOSED");
+        WECHATPAY.pay(h5Again.txnNo());
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(payment.syncByParentOrder("PCNWX4").status())
+                                .isEqualTo(com.yuanyuan.payment.api.PayOrderStatus.PAID));
 
         // 兜底查询：已下发前端动作仍为 CREATED、上次查询超过阈值的尝试被选中；未支付只刷新 updated_at，已支付按渠道推进
         var stale = payment.startPayment(start.apply("PCNWX3", new String[] {null, "web"}));

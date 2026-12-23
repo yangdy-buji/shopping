@@ -169,6 +169,11 @@
 - 对账：`ReconcileService.PROVIDERS` 加 alipay，`ReconcileJob.lagDays` 支付宝 2 天，开关 `payment.reconcile.alipay`（迁移 V202612229670，缺省关）
 - 整链 app `CnSiteIntegrationTest#alipayRedirectsToThePagePayAndRecoversAMissedNotice`
 
+## 手机浏览器微信 H5 支付（变更 cn-#87）
+- `PaymentMethodType.availableOn(clientType, clientConfig)`：手机浏览器（`h5`）的微信支付要渠道公开参数 `h5Enabled=true`，收银台列表与 `CheckoutPaymentService.start` 共用；start 先路由出渠道再判定，不可用时不建支付单
+- 前端动作 REDIRECT_URL 一律不存密文、不复用（支付宝、微信 H5）；付款人 IP 经 `ChannelCreatePaymentCommand.payerClientIp` 传渠道（只给微信支付）
+- 测试 `WechatCheckoutTest`、`PaymentMethodTypeTest`；整链 app `CnSiteIntegrationTest#wechatPayStartsNativeOrJsapiAndRecoversAMissedCallback`
+
 ## 中国站 C3-3d（变更 cn-#36）
 - 对外 `PaymentShippingApi`：`requestShippingUpload`（交易在父单全部实物子单发货后登记；只对 SUCCEEDED、wechatpay、front_action_type = WECHAT_JSAPI 的支付尝试登记，其余 NOT_APPLICABLE）、后台 `listShippingUploads` / `retryShippingUpload`
 - `ShippingInfoService`：表 `pay_shipping_upload`（V202612229710，txn_no 主键，INSERT IGNORE 幂等）；登记事务提交后上传（`PaySupport.afterCommit`），openid 发送时经 `WechatAuthApi.openidOf(userId, 连接 appId)` 现查不落库；RETRY 按 `BACKOFF` 退避，用完或 REJECTED 记 FAILED
