@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.pricing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -140,20 +141,23 @@ class ShippingPreviewServiceTest {
         assertThat(gone.deliverable()).isFalse();
         assertThat(gone.reasonCode()).isEqualTo("OFFER_UNAVAILABLE");
 
-        when(fulfillment.calculateFreight(any()))
-                .thenReturn(List.of(FulfillmentApi.FreightQuote.undeliverable(
+        // setUp 用 thenAnswer 打桩，改桩用 doReturn，不触发原应答
+        doReturn(List.of(FulfillmentApi.FreightQuote.undeliverable(
                         "1:PLATFORM",
                         1L,
                         FulfillmentApi.UndeliverableReason.REGION_RESTRICTED,
-                        FulfillmentApi.UndeliverableReason.REGION_RESTRICTED.text(null))));
+                        FulfillmentApi.UndeliverableReason.REGION_RESTRICTED.text(null))))
+                .when(fulfillment)
+                .calculateFreight(any());
         ShippingPreviewView restricted = service.preview(List.of(line(7L, 1)), "540000");
         assertThat(restricted.deliverable()).isFalse();
         assertThat(restricted.freight()).isNull();
         assertThat(restricted.reasonCode()).isEqualTo("UNDELIVERABLE");
 
-        when(stock.previewSourcing(any()))
-                .thenReturn(new StockApi.PreviewSourcingResult(
-                        List.of(new StockApi.PreviewAllocation(7L, null, false)), List.of(), false, false, false));
+        doReturn(new StockApi.PreviewSourcingResult(
+                        List.of(new StockApi.PreviewAllocation(7L, null, false)), List.of(), false, false, false))
+                .when(stock)
+                .previewSourcing(any());
         assertThat(service.preview(List.of(line(7L, 1)), ZHEJIANG).reasonKey())
                 .isEqualTo("price.warning.UNDELIVERABLE");
     }
