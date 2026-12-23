@@ -143,7 +143,7 @@
     - **要你或小程序侧做**：微信后台把 `uxapp.yangdy.com` 加入 request 与 downloadFile 合法域名；真机确认首页轮播显示、自动播放与手动切换（后端验证不了）；注册带 `agreementAccepted`、登录页只留微信登录、浏览记录清空入口（第 5 条与隐私政策一节已提过，小程序代码里还没有）。轮播字段 `floors[].banners[].image` 已核实小程序读法正确，不用改。
     - **知道一下**：演示商品与类目的图片是彩色棋盘格占位图，不是加载失败，要真实图片需你提供素材；m6 通道跑门禁时站点停约 25 分钟；同步过去的接口参考里多了两个公众号 H5 付款人授权接口（`GET /auth/wechat/payer`、`/auth/wechat/payer-callback`，小程序用不到）和几个可选字段（`brandName`、`businessLicenseCreditCode`、`businessLicenseUrl`、`agreementAccepted`）。
     - **顺带修的缺陷（PR #590，iteration-5 #1039）**：#586 的监听器停机逻辑在上下文停止后再启动时没有复位，测试框架暂停再启用缓存的上下文后监听器全部被跳过，整套后端测试里依赖异步监听器的用例失败（AccountFlow、PrivacyRights、Risk），main 门禁因此不过；生产进程只停一次，正常不触发。修复后 #590、#588、#589 经开发机合并列车通过（12 道通过、2 道按仅后端模式跳过）。
-    - **仍未解决**：GitHub Actions 账单问题（见第 13 条），合并时绕过了 main 的 `ci-ok` 检查规则，依据是本机门禁；每晚全量门禁 12-17 起没过，m6 这次部署因此带 `SHOP_SKIP_FULL_GATE_CHECK=1`，#590 修掉其中一个原因，12-22 夜里那次的结果要再看。设计变更 2026-12-22 已同步 Claude Docs 主文档（`docs/design/` 自 12-12 上次同步以来的改动：iteration-5 #1027–#1033、#1037–#1039 与 cn-#67、#74、#77；写在“实现记录 / 迭代 5”各领域末尾的“全局 review”小节，并原地改了售后、价格与金额一致性、防恶意占库存、超时与定时任务、API 与鉴权规范、中国站六页的对应句子）；cn-#79、#80 只涉及 staging 入口与 runbook，没有设计页改动。
+    - **仍未解决**：GitHub Actions 账单问题（见第 13 条），合并时绕过了 main 的 `ci-ok` 检查规则，依据是本机门禁；每晚全量门禁已于 2026-12-23 修好：main `e1413cbba` 14 项全过（PR #629–#632，platform-spi #940、#942–#944），`last-green` 已前进到它，部署该提交及之前的 main 提交不再需要 `SHOP_SKIP_FULL_GATE_CHECK=1`。设计变更 2026-12-22 已同步 Claude Docs 主文档（`docs/design/` 自 12-12 上次同步以来的改动：iteration-5 #1027–#1033、#1037–#1039 与 cn-#67、#74、#77；写在“实现记录 / 迭代 5”各领域末尾的“全局 review”小节，并原地改了售后、价格与金额一致性、防恶意占库存、超时与定时任务、API 与鉴权规范、中国站六页的对应句子）；cn-#79、#80 只涉及 staging 入口与 runbook，没有设计页改动。
 
 **配置管理（摩天轮）**
 
@@ -527,7 +527,7 @@
 | P2 | **Turnstile** 生产 site key | 已接好、默认关闭。建议上线即开，风控升级为挑战需要它 |
 | P2 | **旧仓库处理** | voyageseekllc/shopping 用现账号访问返回 404；如果还在，是否归档或删除由你决定（那里的 PR 讨论没有搬回来，代码与合并记录都在 git 历史里） |
 | P2 | **Spotlight 排除仓库目录** | 系统设置里排除 `/Users/admin/works/shopping`，构建期间索引占 CPU 与磁盘 |
-| P2 | **Colima 容量** | 2026-11-22 起 staging 与 dev 模拟服务迁到 vs（platform-spi #920），开发机只剩 dev 与门禁。16GB 主机给 12GB，再加会挤压宿主。2026-12-01 起开发机 Colima 登录后自启（`deploy/launchd/install-colima-autostart.sh`，PR #240）、系统已开自动登录，重启后 Colima、每晚全量、runner、mocks 转发自动运行。2026-11-14 Colima 意外停机重启后配置变成 8GB（dev 后端重启、门禁超时），2026-11-15 已改回 12GB（重启前协调了同机其他会话，zc-db 需手动启动，Testcontainers 残留不恢复）。跑门禁时先停 staging，或换机器 |
+| P2 | **Colima 容量** | 2026-11-22 起 staging 与 dev 模拟服务迁到 vs（platform-spi #920），开发机只剩 dev 与门禁。16GB 主机给 12GB，再加会挤压宿主。2026-12-01 起开发机 Colima 登录后自启（`deploy/launchd/install-colima-autostart.sh`，PR #240）、系统已开自动登录，重启后 Colima、每晚全量、runner、mocks 转发自动运行。2026-11-14 Colima 意外停机重启后配置变成 8GB（dev 后端重启、门禁超时），2026-11-15 已改回 12GB（重启前协调了同机其他会话，zc-db 需手动启动，Testcontainers 残留不恢复）。跑门禁时先停 staging，或换机器。**2026-12-10 重启后又变成 8GB（原因未查到），现在仍是 8GB**；2026-12-23 起每晚全量在重的阶段自动暂停 dev 与 staging、跑完恢复（platform-spi #940），8GB 下已 14 项全过，暂不调回 12GB（同机另有 4GB 的 zc 虚拟机） |
 | P3 | 值班名单与 P1 电话通道、GA4 ID、MinIO 异地备份、银行对账单来源、第三方渗透与无障碍审计、首批类目与运费模板 | 上线前后按需。告警目前只发邮件（可达已实测），建议接 PagerDuty 或 Opsgenie 免费档 |
 
 其他提醒：Google Drive 的 `vsllc/mailbox.md` 存有 SMTP 凭据，建议删除或限制访问；生产密钥迁到生产主机后删除本机 `~/.config/yuanyuan/prod.secrets`。
