@@ -109,6 +109,7 @@ staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加�
 | shop-opensearch-disk | P2 | OpenSearch 磁盘使用率 > 80%，持续 10 分钟（早于 85% 低水位） | 同上 |
 | shop-opensearch-write-blocked | P2 | 集群或索引有写入块，持续 2 分钟 | 同上 |
 | shop-notification-send-failed | P2 | 15 分钟内有通知最终没发出（重试用尽或载荷过期、验证码临时故障、PENDING 卡住） | [通知发送失败](incidents.md#通知发送失败) |
+| shop-sms-daily-cap | P2 | 15 分钟内有短信验证码因全站每日上限被拒（中国站，cn-#88） | [短信验证码到达每日上限](incidents.md#短信验证码到达每日上限) |
 | shop-messaging-rejected-rate | P2 | 15 分钟内邮件被渠道拒绝 > 5 封且占比 > 20%，持续 5 分钟 | [通知发送失败](incidents.md#通知发送失败) |
 | shop-jvm-heap | P2 | 堆使用率 > 90%，持续 10 分钟 | [OOM](incidents.md#内存与-oom) |
 | shop-restart-loop | P2 | 30 分钟内重启 ≥ 2 次（疑似 OOM） | 同上 |

@@ -4,12 +4,9 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
-import { accountApi, type Profile } from "@/lib/account";
+import { accountApi, NAME_MAX, type Profile } from "@/lib/account";
 import { notifySessionChanged } from "@/lib/session";
 import { useTranslations } from "next-intl";
-
-/** 与后端 BuyerProfileRules 相同的上限（按字符计）；后端仍做完整校验（空白合并、不可见字符）。 */
-export const NAME_MAX = 50;
 
 /**
  * 账户资料（买家端 #19“资料”；变更 iteration-5 #705）：显示名（昵称），页头与评价作者名都用它。保存后广播会话变化，页头立即换名。

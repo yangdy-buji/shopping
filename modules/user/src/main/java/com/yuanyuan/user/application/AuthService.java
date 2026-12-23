@@ -129,6 +129,9 @@ class AuthService implements AuthApi {
         loginMethods.require(LoginMethods.PHONE_OTP);
         String phone = requirePhone(cmd.phone());
         UserRow existing = accounts.findByPhone(phone);
+        if (existing == null && !cmd.wechatBind()) {
+            requireSignUpBySms();
+        }
         long id = otp.sendSms(
                 phone,
                 PURPOSE_LOGIN,
@@ -146,6 +149,7 @@ class AuthService implements AuthApi {
         String phone = requirePhone(cmd.phone());
         UserRow u = accounts.findByPhone(phone);
         if (u == null) {
+            requireSignUpBySms();
             // 将新建账号：站点要求的注册同意在消耗验证码之前校验（cn-#63），没勾选的不建账号、验证码仍可再用
             loginMethods.requireSignUpAgreement(cmd.agreementAccepted());
             String target = OtpService.phoneHash(phone);
@@ -180,6 +184,13 @@ class AuthService implements AuthApi {
         accounts.ensureCanLogin(u);
         accounts.markLogin(u, false);
         return new BuyerLoginResult(u.id, UserAccounts.displayName(u), false);
+    }
+
+    /** 注册与登录分开的站点（开放密码登录，cn-#88）：没注册的手机号走注册流程，登录短信不发、登录码也不建账号。 */
+    private void requireSignUpBySms() {
+        if (loginMethods.isEnabled(LoginMethods.PASSWORD)) {
+            throw new BizException(UserError.AUTH_PHONE_NOT_REGISTERED);
+        }
     }
 
     /** 勾选了注册同意时的证据（cn-#63）；没勾选（站点不要求）为空。 */

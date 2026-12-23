@@ -139,6 +139,9 @@
       },
       "invoices": {
         "metaTitle": "我的发票"
+      },
+      "password": {
+        "metaTitle": "登录密码"
       }
     },
     "c": {
@@ -284,7 +287,13 @@
       }
     },
     "login": {
-      "metaTitle": "登录"
+      "metaTitle": "登录",
+      "register": {
+        "metaTitle": "注册"
+      },
+      "forgotPassword": {
+        "metaTitle": "重置密码"
+      }
     },
     "productUnavailable": {
       "metaTitle": "商品已下架"
@@ -424,7 +433,8 @@
       "orders": "订单",
       "yourOrders": "我的订单",
       "returnsAndRefunds": "退货与退款",
-      "signOutThisDevice": "退出当前浏览器"
+      "signOutThisDevice": "退出当前浏览器",
+      "signInPassword": "登录密码"
     },
     "addressBook": {
       "yourAddresses": "收货地址",
@@ -636,6 +646,60 @@
       "email": "邮箱",
       "phone": "手机号",
       "loadError": "个人资料加载失败，请刷新页面。"
+    },
+    "phoneAuth": {
+      "signInTitle": "登录",
+      "registerTitle": "注册",
+      "profileTitle": "设置密码和昵称",
+      "forgotTitle": "重置密码",
+      "setPasswordTitle": "设置登录密码",
+      "changePasswordTitle": "修改登录密码",
+      "phone": "手机号",
+      "password": "密码",
+      "newPassword": "新密码",
+      "currentPassword": "当前密码",
+      "showPassword": "显示密码",
+      "code": "验证码",
+      "getCode": "获取验证码",
+      "codeSent": "验证码已发送至 <strong></strong>，10 分钟内有效。",
+      "changePhone": "换个手机号",
+      "resend": "重新发送",
+      "resendIn": "{seconds} 秒后可重发",
+      "signIn": "登录",
+      "register": "注册",
+      "save": "保存",
+      "later": "以后再说",
+      "useSms": "短信验证码登录",
+      "usePassword": "密码登录",
+      "forgot": "忘记密码？",
+      "noAccount": "还没有账号？",
+      "haveAccount": "已有账号？",
+      "goToRegister": "去注册",
+      "goToSignIn": "去登录",
+      "backToSignIn": "返回登录",
+      "registered": "注册成功，已登录。设置密码后，下次登录不用再等短信。",
+      "nickname": "昵称（选填）",
+      "nicknameHint": "显示在页面顶部和你发布的评价中；不填则显示部分隐藏的手机号。",
+      "resetAndSignIn": "保存并登录",
+      "othersSignedOut": "保存后，其他设备会退出登录。",
+      "setPasswordWhy": "设置密码后，登录不用再等短信验证码。",
+      "passwordSaved": "密码已保存，其他设备已退出登录。",
+      "passwordUnavailable": "该账号不支持密码登录。",
+      "reauth": "为了账号安全，请重新登录后继续。",
+      "deviceSignedOut": "该设备已退出登录。",
+      "wechat": "微信登录",
+      "wechatFailed": "微信登录失败，请重试或使用手机号登录。",
+      "or": "或",
+      "challengeRequired": "请先完成下方的安全验证，再重试。",
+      "agreement": "我已阅读并同意<terms>《用户协议》</terms><privacy>《隐私政策》</privacy>，并确认已年满十四周岁。",
+      "rules": {
+        "length": "8–64 位",
+        "letterAndDigit": "同时包含字母和数字",
+        "characters": "只用英文字母、数字和符号，不含空格",
+        "met": "（已满足）",
+        "unmet": "（未满足）",
+        "avoidCommon": "不要使用 abc12345 这类常见密码，也不要包含手机号。"
+      }
     }
   },
   "aftersale": {

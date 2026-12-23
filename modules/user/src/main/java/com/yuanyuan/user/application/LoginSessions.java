@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 设备登录记录（auth_session）：会话列表只显示 Redis 中仍有效的会话；远程登出与“不是我”链接同时删除 Redis 会话。
- * 买家在新设备上登录（该账号以前登录过、但没有这个设备 Cookie 的记录）发提醒邮件。
+ * 买家在新设备上登录（该账号以前登录过、但没有这个设备 Cookie 的记录）发提醒邮件；没有邮箱的发站内信。
  */
 @Component
 class LoginSessions {
@@ -97,6 +97,16 @@ class LoginSessions {
                                 row.deviceLabel,
                                 "revokeUrl",
                                 buyerBaseUrl + "/account/sessions/revoke?token=" + revokeToken)));
+            } else if (u != null) {
+                // 只有手机号的账号（中国站）没有邮箱：发站内信，点开到账户页的“已登录设备”自行登出（cn-#88）
+                notifications.sendNow(new NotificationSendApi.SendNowCommand(
+                        "INBOX:new-device-" + row.id,
+                        "AUTH_NEW_DEVICE",
+                        "INBOX",
+                        "BUYER",
+                        u.id,
+                        null,
+                        Map.of("device", row.deviceLabel, "link", "/account")));
             }
         }
         return new LoginRecord(row.id, newDevice);

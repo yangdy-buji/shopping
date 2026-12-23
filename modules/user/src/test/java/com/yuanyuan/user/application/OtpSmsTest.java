@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.BizException;
@@ -14,6 +17,7 @@ import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.user.api.RiskApi;
+import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.infrastructure.OtpChallengeMapper;
 import com.yuanyuan.user.infrastructure.OtpChallengeRow;
 import com.yuanyuan.user.infrastructure.RedisRateLimiter;
@@ -41,6 +45,7 @@ class OtpSmsTest {
     final RedisRateLimiter limiter = mock(RedisRateLimiter.class);
     final NotificationSendApi notifications = mock(NotificationSendApi.class);
     final RiskGate risk = mock(RiskGate.class);
+    final SmsQuota quota = mock(SmsQuota.class);
     OtpService otp;
 
     @BeforeEach
@@ -50,7 +55,8 @@ class OtpSmsTest {
             i.<OtpChallengeRow>getArgument(0).id = 51L;
             return 1;
         });
-        otp = new OtpService(challenges, jdbc, limiter, notifications, keys, risk, Clock.fixed(NOW, ZoneOffset.UTC));
+        otp = new OtpService(
+                challenges, jdbc, limiter, notifications, keys, risk, quota, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -113,5 +119,15 @@ class OtpSmsTest {
         assertThatThrownBy(() -> otp.verifySms(60L, "+8613900139000", "LOGIN", "123456"))
                 .isInstanceOfSatisfying(
                         BizException.class, e -> assertThat(e.code()).isEqualTo("AUTH_OTP_INVALID"));
+    }
+
+    /** 到了条数上限不发短信、不留挑战（cn-#88）。 */
+    @Test
+    void overTheSmsQuotaNothingIsSent() {
+        doThrow(new BizException(UserError.AUTH_SMS_LIMIT)).when(quota).acquire(OtpService.phoneHash(PHONE));
+        assertThatThrownBy(() -> otp.sendSms(PHONE, "LOGIN", "1.1.1.1", "dev", 0L, null))
+                .isInstanceOf(BizException.class);
+        verifyNoInteractions(notifications);
+        verify(challenges, never()).insert(any(OtpChallengeRow.class));
     }
 }

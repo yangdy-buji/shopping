@@ -85,6 +85,16 @@
 3. 5xx 与地址错误是终态（CHANNEL_EMAIL_REJECTED），不重投。零星出现是地址问题；SES 账号被暂停（554）、发件人未验证时所有邮件都这样，由 `shop-messaging-rejected-rate` 告警，这段时间的邮件不会自动补发。
 4. 渠道故障期间，每封待重投的邮件每分钟会有一条 `SimpleAsyncUncaughtExceptionHandler` 的 ERROR 日志（内容是 `notification not due for retry yet` 或临时故障），是预期噪声，随恢复消失。
 
+## 短信验证码到达每日上限
+
+告警：`shop-sms-daily-cap`（P2），看 `shop_sms_daily_cap_rejected_total`。只有中国站发短信（cn-#88）。
+
+影响：当天剩余时间内注册、短信登录、找回密码发不出短信（`AUTH_SMS_UNAVAILABLE`）；密码登录与微信登录不受影响。次日（站点时区）自动恢复。
+
+1. 判断是盗刷还是正常增长：只读查询 `otp_challenge` 当天 `channel = 'SMS'` 的条数，按 `ip`、`purpose`、小时看分布。少数 IP 段集中、验证通过的比例很低，是盗刷。
+2. 盗刷：在后台风控黑名单封禁来源 IP，必要时下调 SEND_OTP 的风控阈值；**不要先调高上限**。
+3. 正常增长：后台参数里调高 `user.sms.site-daily-limit`。短信按条计费，调高前算一下当天费用。
+
 ## 下单与支付链路 5xx
 
 告警：`shop-checkout-5xx`（P1，结算 / 提交 / 支付确认 5 分钟 5xx > 5%）、`shop-api-5xx`（P2，全部接口 > 2%）。

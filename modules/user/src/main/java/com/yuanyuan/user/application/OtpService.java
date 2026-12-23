@@ -35,6 +35,7 @@ class OtpService {
     private final NotificationSendApi notifications;
     private final SecurityKeys keys;
     private final RiskGate risk;
+    private final SmsQuota smsQuota;
     private final Clock clock;
 
     OtpService(
@@ -44,6 +45,7 @@ class OtpService {
             NotificationSendApi notifications,
             SecurityKeys keys,
             RiskGate risk,
+            SmsQuota smsQuota,
             Clock clock) {
         this.challenges = challenges;
         this.jdbc = jdbc;
@@ -51,6 +53,7 @@ class OtpService {
         this.notifications = notifications;
         this.keys = keys;
         this.risk = risk;
+        this.smsQuota = smsQuota;
         this.clock = clock;
     }
 
@@ -120,6 +123,10 @@ class OtpService {
                     UserError.AUTH_OTP_COOLDOWN.defaultMessage(),
                     Map.of("cooldownSeconds", COOLDOWN.toSeconds()));
         }
+        if (to.isSms()) {
+            // 短信要钱：冷却之外再按手机号与全站限条数（cn-#88）
+            smsQuota.acquire(target);
+        }
         String code = Hashes.randomDigits(6);
         LocalDateTime now = now();
         OtpChallengeRow row = new OtpChallengeRow();
@@ -176,8 +183,9 @@ class OtpService {
         }
         // 先原子占用一次尝试再比对：先比对后计次时，并发请求都读到同一个 attempts，能在计次生效前并行猜很多次（绕过 5 次上限）
         int reserved = jdbc.sql("""
-                        UPDATE otp_challenge SET attempts = attempts + 1
-                        WHERE id = :id AND consumed_at IS NULL AND attempts < max_attempts""").param("id", challengeId).update();
+            UPDATE otp_challenge SET attempts = attempts + 1
+            WHERE id = :id AND consumed_at IS NULL AND attempts < max_attempts\
+            """).param("id", challengeId).update();
         if (reserved == 0) {
             throw new BizException(UserError.AUTH_OTP_TOO_MANY_ATTEMPTS);
         }
@@ -191,8 +199,9 @@ class OtpService {
         // 成功的这次不算失败：消费时退回占用的计次，attempts 仍表示失败次数
         int consumed =
                 jdbc.sql("""
-                        UPDATE otp_challenge SET consumed_at = :now, attempts = attempts - 1
-                        WHERE id = :id AND consumed_at IS NULL""").param("now", now()).param("id", challengeId).update();
+                    UPDATE otp_challenge SET consumed_at = :now, attempts = attempts - 1
+                    WHERE id = :id AND consumed_at IS NULL\
+                    """).param("now", now()).param("id", challengeId).update();
         if (consumed == 0) {
             throw new BizException(UserError.AUTH_OTP_EXPIRED);
         }

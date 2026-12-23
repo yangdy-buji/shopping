@@ -191,7 +191,7 @@ shop:
     # 默认回环与 Docker 内网（dev / staging 网关）；生产改为负载均衡所在子网（迭代 4 #120）
     trusted-proxies: ${TRUSTED_PROXIES:127.0.0.0/8,::1/128,172.16.0.0/12,192.168.0.0/16}
   auth:
-    # 买家登录方式（站点参数，cn-#27、cn-#28）：email-otp、phone-otp、google、apple、wechat；站点设置接口下发同一列表，未列出的方式接口拒绝。中国站见 application-cn.yml
+    # 买家登录方式（站点参数，cn-#27、cn-#28）：email-otp、phone-otp、password、google、apple、wechat；站点设置接口下发同一列表，未列出的方式接口拒绝。中国站见 application-cn.yml
     login-methods: email-otp,google,apple
     # 小程序 / App 请求头会话（cn-#28）：打开后买家接口上 X-Client-Type: miniprogram|app 且不带 SHOP_SID 的请求从 X-Session-Token 读会话、免双提交 CSRF。美国站关闭
     header-session:

@@ -28,6 +28,28 @@ public enum UserError implements ErrorCode {
             "Please agree to the Terms of Use and Privacy Policy and confirm you are 14 or older."),
     /** 微信接口失败或授权码无效（中国站 cn-#28）。 */
     AUTH_WECHAT_FAILED(ErrorCategory.UNAVAILABLE, "We couldn't sign you in with WeChat. Please try again."),
+    // ---- 中国站注册登录分离（cn-#88） ----
+    /** 注册时手机号已有账号：不发短信，引导登录。 */
+    AUTH_PHONE_REGISTERED(ErrorCategory.CONFLICT, "This phone number is already registered. Please sign in."),
+    /** 短信登录或找回密码时手机号没有账号：不发短信，引导注册。 */
+    AUTH_PHONE_NOT_REGISTERED(
+            ErrorCategory.BUSINESS_RULE, "This phone number isn't registered yet. Please create an account first."),
+    /** 密码登录失败：未注册、没设密码与密码错误同一文案。 */
+    AUTH_PHONE_LOGIN_FAILED(ErrorCategory.BUSINESS_RULE, "Incorrect phone number or password."),
+    AUTH_PASSWORD_LOCKED(
+            ErrorCategory.RATE_LIMITED,
+            "Too many incorrect passwords. Try again in 15 minutes, or sign in with a text message code."),
+    AUTH_PASSWORD_INCORRECT(ErrorCategory.BUSINESS_RULE, "Your current password isn't right."),
+    /** 买家密码不合规则（variant 见 BuyerPasswordRules.Problem）。 */
+    AUTH_PASSWORD_RULES(
+            ErrorCategory.INVALID_ARGUMENT, "Use 8 to 64 characters with at least one letter and one number."),
+    /** 同一手机号的短信条数到上限。 */
+    AUTH_SMS_LIMIT(
+            ErrorCategory.RATE_LIMITED, "Too many codes were sent to this phone number. Please try again later."),
+    /** 全站当天短信到上限。 */
+    AUTH_SMS_UNAVAILABLE(
+            ErrorCategory.UNAVAILABLE,
+            "Text message codes aren't available right now. Please try another way to sign in."),
     USER_ADDRESS_NOT_FOUND(ErrorCategory.NOT_FOUND, "That address was not found."),
     USER_ADDRESS_LIMIT(ErrorCategory.BUSINESS_RULE, "You can save up to 20 addresses."),
     USER_ADMIN_EMAIL_TAKEN(ErrorCategory.CONFLICT, "An account with this email already exists."),

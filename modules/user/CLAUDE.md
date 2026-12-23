@@ -198,7 +198,7 @@
 - 测试 `domain/ChinaAddressRulesTest`、`application/BuyerChinaAddressTest`
 
 ## 中国站 C2-1 手机号验证码登录（变更 cn-#27）
-- 站点登录方式 `application/LoginMethods`（`shop.auth.login-methods`，逗号分隔：`email-otp`、`phone-otp`、`google`、`apple`；不认识或为空启动失败）：`enabled()` 给站点设置接口，`require()` 在 `AuthService` 的发码、验码、社交登录入口拒绝（`AUTH_LOGIN_METHOD_DISABLED`，403）。不要写成 YAML 列表（`@Value` 读不到带下标的键，会回落缺省）
+- 站点登录方式 `application/LoginMethods`（`shop.auth.login-methods`，逗号分隔：`email-otp`、`phone-otp`、`password`、`google`、`apple`、`wechat`；不认识或为空启动失败）：`enabled()` 给站点设置接口，`require()` 在 `AuthService` 的发码、验码、社交登录入口拒绝（`AUTH_LOGIN_METHOD_DISABLED`，403）。不要写成 YAML 列表（`@Value` 读不到带下标的键，会回落缺省）
 - `AuthApi.sendPhoneOtp` / `verifyPhoneOtp`（只在 `SiteContext.chinaSite()`）；`domain/PhoneNumbers`（中国站只收大陆手机号 → E.164；`mask` 为 `138****8000`）
 - `OtpService.sendSms` / `verifySms`：`otp_challenge.channel = SMS`，地址哈希 `OtpService.phoneHash`（`sha256("phone:"+E.164)`），验码时校验渠道；风控频率按属性 `phoneHash`
 - `UserAccounts.findByPhone` / `registerByPhone`（`register_source=SMS`，同意记录 TERMS、PRIVACY 已同意、MARKETING_SMS 拒绝，发 `UserRegistered`；欢迎邮件跳过无邮箱账号）
@@ -216,3 +216,11 @@
 - `WechatAuthApi.openidOf(userId, appId)`：微信支付 JSAPI 的付款人 openid（`UserAccounts.openidOf`）；openid 不进日志
 - 测试 `WechatAuthServiceTest#openidOfLooksUpByUserAndAppId`
 - 小程序对接（C5-3，cn-#56）：`BuyerApi.BuyerView` 末尾加 `phoneMasked`（4 参构造器保留）；`BuyerProfileRules.maskPhone`：大陆手机号 `138****1234`，带其他国际区号或非大陆号码 `***` + 末两位，没有或不足 4 位为 null；资料接口不下发明文手机号。
+
+## 中国站注册登录分离（cn-#88）
+- `LoginMethods.PASSWORD`（`password`）打开后：`AuthService` 的手机号发码 / 验码对未注册手机号抛 `AUTH_PHONE_NOT_REGISTERED`（`SendPhoneOtpCommand.wechatBind` 为真时照发，绑定时建账号）
+- 对外 api `BuyerPasswordApi`（`BuyerPasswordService`）：注册、密码登录、找回、设置 / 修改；验证码用途 `REGISTER`、`RESET_PASSWORD` 与 `LOGIN` 互不通用
+- `infrastructure/BuyerPasswordStore`：`user.password_hash` 只经它按条件更新
+- `domain/BuyerPasswordRules`：密码强度；浏览器即时提示在 buyer-web `lib/password.ts`，两边一起改
+- `SmsQuota`：手机号每小时 / 每天、全站每天的短信条数（`user.sms.*`），`OtpService` 发短信前占用
+- 测试 `BuyerPasswordServiceTest`、`BuyerPasswordRulesTest`、`SmsQuotaTest`、`LoginSessionsNewDeviceTest`；整链 `cnsite.CnSiteIntegrationTest`

@@ -60,7 +60,7 @@
    - `PHONE_REQUIRED`：带 `bindToken`，要绑定手机号。
 3. `POST /auth/wechat/bind-phone`，二选一：
    - `{ bindToken, phoneCode }`：`<button open-type="getPhoneNumber">` 回调里的 `code`（推荐）；
-   - `{ bindToken, phone, challengeId, code }`：先 `POST /auth/otp/send` 给手机号发验证码。
+   - `{ bindToken, phone, challengeId, code }`：先 `POST /auth/otp/send` 给手机号发验证码，请求体要带 `wechatBind: true`（否则未注册的手机号不发）。
 
    返回 `sessionToken`。手机号已有账号时后端自动合并。
 4. `GET /auth/session` 校验当前会话（启动时调一次）；`POST /auth/logout` 退出。
@@ -68,6 +68,14 @@
 ### 2.2 手机号或邮箱验证码
 
 `POST /auth/otp/send`（手机号或邮箱二选一，60 秒冷却）→ `POST /auth/otp/verify`（未注册则同时注册）。小程序、App 的返回里带 `sessionToken`。
+
+中国站注册与登录分开（cn-#88），手机号未注册时上面两个接口返回 `AUTH_PHONE_NOT_REGISTERED`、不发短信：
+
+- 注册：`POST /auth/register/otp` → `POST /auth/register`（带 `agreementAccepted: true`），通过即登录；之后 `PUT /auth/password` 设密码、`PUT /account/profile` 设昵称，都可以不设。
+- 登录：`POST /auth/password/login { phone, password }`，不发短信。
+- 忘记密码：`POST /auth/password/reset/otp` → `POST /auth/password/reset { challengeId, phone, code, newPassword }`，通过即登录，其他设备退出。
+- 修改密码：`PUT /auth/password { currentPassword, newPassword }`；首次设置不带 `currentPassword`，要求 15 分钟内登录过。`GET /auth/password` 查是否已设。
+- 密码规则：8–64 位，只用英文字母、数字和符号，须同时含字母和数字，不能是常见密码或含本人手机号（`AUTH_PASSWORD_RULES`）。
 
 ## 3. 主流程
 

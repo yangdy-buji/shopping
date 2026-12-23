@@ -50,9 +50,9 @@ export function parseAnnouncement(a: { text?: string | null; link?: string | nul
   return safe ? { text: t, link: l } : { text: t };
 }
 
-export type LoginMethod = "email-otp" | "phone-otp" | "google" | "apple" | "wechat";
+export type LoginMethod = "email-otp" | "phone-otp" | "password" | "google" | "apple" | "wechat";
 
-const LOGIN_METHODS: readonly LoginMethod[] = ["email-otp", "phone-otp", "google", "apple", "wechat"];
+const LOGIN_METHODS: readonly LoginMethod[] = ["email-otp", "phone-otp", "password", "google", "apple", "wechat"];
 
 export const DEFAULT_LOGIN_METHODS: LoginMethod[] = ["email-otp", "google", "apple"];
 
