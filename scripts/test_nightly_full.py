@@ -103,6 +103,7 @@ class NightlyTestCase(unittest.TestCase):
             SHOP_NIGHTLY_PAUSE_STAGING="0",
             SHOP_NIGHTLY_PAUSE_DEV="0",
             SHOP_NIGHTLY_FETCH_WAIT="0",
+            SHOP_NIGHTLY_FETCH_URL="",  # 自测不连真实 GitHub
             SHOP_NIGHTLY_POLL="1",
             SHOP_NIGHTLY_YIELD_TO_DEPLOY="0",  # 本机可能真有部署在等门禁锁
             SHOP_GATE_LOCK=str(self.tmp / "gate.lock"),
@@ -245,6 +246,15 @@ class NightlyFullTest(NightlyTestCase):
         out, _ = p.communicate(timeout=60)
         self.assertEqual(p.returncode, 0, seen + out)
         self.assertEqual((self.out / "last-green").read_text().strip(), self.head())
+
+    def test_fetch_falls_back_to_second_url(self):
+        sha = self.advance_main()
+        git(self.repo, "update-ref", "refs/remotes/github/main", "HEAD~1")  # 本地记录落后一个提交
+        away = self.tmp / "away.git"
+        self.remote.rename(away)
+        r = self.nightly(SHOP_NIGHTLY_FETCH_URL=str(away), SHOP_NIGHTLY_FETCH_TRIES="1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.out / "last-green").read_text().strip(), sha)
 
     def test_fetch_gives_up_after_limit(self):
         self.remote.rename(self.tmp / "away.git")

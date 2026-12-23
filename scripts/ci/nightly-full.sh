@@ -10,7 +10,7 @@
 # 先在轻量段锁下跑 local-ci --stage light，再按 run-gate.sh 的约定排队取门禁锁（/tmp/shop-spi-gate.lock，先来后到的票据目录
 # /tmp/shop-spi-gate.queue；等锁不抢锁；部署在等锁时让部署先走），持锁期间停本机 dev（compose 项目 shop）与 staging 容器、跑 --stage heavy，结束后恢复并只释放自己的锁。
 # 停 dev 是为了腾内存：开发机 Colima 只有 8 GB，dev 常驻约 4 GB，两者同开时测试用的 MySQL 会被 OOM 杀掉（platform-spi #939）。
-# 取代码失败（夜间偶发连不上 GitHub）按 SHOP_NIGHTLY_FETCH_TRIES 重试，仍失败退出 2。
+# 取代码：remote（开发机上走 SSH）失败就改走 HTTPS（仓库公开，不需要凭证），都失败按 SHOP_NIGHTLY_FETCH_TRIES 重试，仍失败退出 2。
 # 以 SHOP_GATE_FORCE_FULL=1、基线 = 该提交本身运行：强制全量 14 道（含 images）。
 # 结果：~/.cache/shop-gate/nightly/<美东日期>-<短 sha>.md；通过时推进 last-green（只前进、不后退）并追加 green.log。
 # 失败时开 GitHub issue（标签 nightly-gate，不存在先建；同一提交不重复开），写失败的道、失败用例、last-green..本次的提交列表。
@@ -20,7 +20,7 @@
 # 环境变量（测试与特殊情况用）：SHOP_NIGHTLY_REPO（主仓库，缺省本脚本所在仓库的主 worktree）、SHOP_NIGHTLY_WT、SHOP_NIGHTLY_DIR、
 # SHOP_NIGHTLY_REMOTE（缺省 github）、GH_REPO、SHOP_NIGHTLY_GH（gh 命令）、SHOP_NIGHTLY_LOCAL_CI（替换 local-ci 命令）、
 # SHOP_GATE_LOCK / SHOP_GATE_QUEUE / SHOP_GATE_LIGHT_LOCK、SHOP_NIGHTLY_PAUSE_STAGING（0 不停 staging）、SHOP_NIGHTLY_PAUSE_DEV（0 不停 dev）、
-# SHOP_NIGHTLY_FETCH_TRIES（取代码最多几次，缺省 10）、SHOP_NIGHTLY_FETCH_WAIT（两次之间的秒数，缺省 180）、SHOP_NIGHTLY_POLL（等锁轮询秒数）、SHOP_NIGHTLY_DOCKER（docker 命令）、SHOP_NIGHTLY_YIELD_TO_DEPLOY（0 不给部署让路，仅自测用）。
+# SHOP_NIGHTLY_FETCH_URL（备用取代码地址，空为不用）、SHOP_NIGHTLY_FETCH_TRIES（取代码最多几次，缺省 10）、SHOP_NIGHTLY_FETCH_WAIT（两次之间的秒数，缺省 180）、SHOP_NIGHTLY_POLL（等锁轮询秒数）、SHOP_NIGHTLY_DOCKER（docker 命令）、SHOP_NIGHTLY_YIELD_TO_DEPLOY（0 不给部署让路，仅自测用）。
 set -uo pipefail
 
 NOW=0; REF=""
@@ -59,8 +59,15 @@ mkdir -p "$DIR" "$Q"
 log() { echo "[nightly $(date '+%F %T')] $*"; }
 
 FETCH_TRIES=${SHOP_NIGHTLY_FETCH_TRIES:-10}; FETCH_WAIT=${SHOP_NIGHTLY_FETCH_WAIT:-180}
+FETCH_URL=${SHOP_NIGHTLY_FETCH_URL-https://github.com/$GH_REPO.git}
+fetch_main() {
+  git -C "$REPO" fetch -q "$REMOTE" main && return 0
+  [ -n "$FETCH_URL" ] || return 1
+  log "从 $REMOTE 取代码失败，改走 $FETCH_URL"
+  GIT_TERMINAL_PROMPT=0 git -C "$REPO" fetch -q "$FETCH_URL" "+refs/heads/main:refs/remotes/$REMOTE/main"
+}
 try=1
-until git -C "$REPO" fetch -q "$REMOTE" main; do
+until fetch_main; do
   [ "$try" -lt "$FETCH_TRIES" ] || { log "git fetch $REMOTE main 失败（已试 $try 次），本次没有跑全量"; exit 2; }
   log "git fetch $REMOTE main 失败（第 $try 次），${FETCH_WAIT} 秒后重试"
   try=$((try + 1)); sleep "$FETCH_WAIT"
