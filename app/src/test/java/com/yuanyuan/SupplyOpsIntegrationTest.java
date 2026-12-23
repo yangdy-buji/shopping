@@ -256,7 +256,7 @@ class SupplyOpsIntegrationTest {
 
     @Test
     void paidOrderNeedingActionIsRetriedWithoutPayingAgain() {
-        paidOrderStopsForOperator("sop-paid-na", "SUBMIT:NeedsAction", "NEEDS_ACTION");
+        paidOrderStopsForOperator("sop-paid-na", "SUBMIT:NeedsAction", "PAID_NOT_ACCEPTED");
     }
 
     @Test

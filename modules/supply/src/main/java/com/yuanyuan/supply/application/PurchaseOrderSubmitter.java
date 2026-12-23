@@ -224,7 +224,7 @@ public class PurchaseOrderSubmitter {
      * 按供应商提交结果写回采购单（调用方事务内）：InProgress 存续传状态、attempt 加一，按 retryAfter 排下一轮，retryAfter 为 0 时返回 true 立即继续。
      * AwaitingPayment：提交中的写供应商订单（AWAITING_PAYMENT、应付金额），转 AWAITING_PAYMENT 并记外部单号与应付；已付款后供应商仍显示待付款的 30 秒后再看，
      * 保持 PAID 标记。
-     * Accepted 交 writer.accepted；NeedsAction 提交中的转 NEEDS_ACTION（其余停在原状态）并开 NEEDS_ACTION 异常；
+     * Accepted 交 writer.accepted；NeedsAction 提交中的转 NEEDS_ACTION（其余停在原状态）并开 NEEDS_ACTION 异常（已付款的开 PAID_NOT_ACCEPTED）；
      * Rejected 交 writer.rejected 按拒单处理。
      */
     private boolean onOutcome(PoRow po, SubmitOutcome outcome) {
@@ -286,13 +286,18 @@ public class PurchaseOrderSubmitter {
                 } else {
                     move(po, status, stop("NEEDS_ACTION", reasons).withState(state));
                 }
+                // 已付款的单开 PAID_NOT_ACCEPTED：不进 AI 分诊（NEEDS_ACTION 可被建议换源），运营核对后重试只续传、不再付款
+                boolean paid = PurchaseOrderWriter.paid(po);
                 exceptions.open(
                         po.supplierId(),
-                        SupplyExceptions.NEEDS_ACTION,
+                        paid ? SupplyExceptions.PAID_NOT_ACCEPTED : SupplyExceptions.NEEDS_ACTION,
                         SupplyExceptions.REF_PO,
                         po.poNo(),
                         reasons,
-                        "supplier intercepted the order");
+                        paid
+                                ? "supplier intercepted the order after payment; retry continues without paying again,"
+                                        + " switch source only after the supplier refunds"
+                                : "supplier intercepted the order");
                 yield false;
             }
             case SubmitOutcome.Rejected r -> {
@@ -728,7 +733,10 @@ public class PurchaseOrderSubmitter {
         } else {
             move(po, status, stop(type, reason));
         }
-        exceptions.open(po.supplierId(), type, SupplyExceptions.REF_PO, po.poNo(), reason, detail);
+        String d = PurchaseOrderWriter.paid(po)
+                ? (detail == null ? "" : detail) + "; already paid: switch source only after the supplier refunds"
+                : detail;
+        exceptions.open(po.supplierId(), type, SupplyExceptions.REF_PO, po.poNo(), reason, d);
     }
 
     private boolean backoff(PoRow po, String op, SpiException e) {
