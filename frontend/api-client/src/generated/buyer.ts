@@ -633,7 +633,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods） */
+        /** 发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods）；中国站手机号未注册时不发，AUTH_PHONE_NOT_REGISTERED */
         post: operations["sendOtp"];
         delete?: never;
         options?: never;
@@ -650,8 +650,77 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 校验验证码并登录；邮箱或手机号未注册则同时注册 */
+        /** 校验验证码并登录；邮箱或手机号未注册则同时注册（中国站手机号除外，注册走 /auth/register） */
         post: operations["verifyOtp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 当前账号的密码状态：本站是否开放密码登录、是否已设密码 */
+        get: operations["passwordStatus"];
+        /** 设置或修改密码，登出其他设备：首次设置要求 15 分钟内登录过（否则 401 AUTH_REAUTH_REQUIRED），修改须给当前密码；不发短信 */
+        put: operations["setPassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/password/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 手机号 + 密码登录；手机号未注册、没设密码与密码错误同一错误 AUTH_PHONE_LOGIN_FAILED，多次错误后 AUTH_PASSWORD_LOCKED */
+        post: operations["passwordLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 忘记密码：校验短信验证码并设新密码，登出其他设备，当前浏览器登录；密码不合规时验证码不消耗 */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/password/reset/otp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 忘记密码：给已注册的手机号发短信验证码；未注册时不发，AUTH_PHONE_NOT_REGISTERED */
+        post: operations["sendPasswordResetOtp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -669,6 +738,40 @@ export interface paths {
         get: operations["enabledProviders"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 注册：校验短信验证码，建账号并登录；之后可用 PUT /auth/password 设密码 */
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/register/otp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 注册：给未注册的手机号发短信验证码；已注册时不发，409 AUTH_PHONE_REGISTERED */
+        post: operations["sendRegisterOtp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4387,6 +4490,25 @@ export interface components {
             required?: boolean;
             valueType?: string;
         };
+        PasswordLoginRequest: {
+            challengeToken?: string;
+            password: string;
+            phone: string;
+        };
+        PasswordResetRequest: {
+            challengeId: string;
+            code: string;
+            newPassword: string;
+            phone: string;
+        };
+        PasswordSetRequest: {
+            currentPassword?: string;
+            newPassword: string;
+        };
+        PasswordStatusResponse: {
+            available?: boolean;
+            passwordSet?: boolean;
+        };
         PayPalOrderRequest: {
             submitToken?: string;
         };
@@ -4434,6 +4556,17 @@ export interface components {
             reviewedReviewId?: string;
             title?: string;
             variantText?: string;
+        };
+        PhoneOtpRequest: {
+            challengeToken?: string;
+            phone: string;
+        };
+        PhoneRegisterRequest: {
+            agreementAccepted?: boolean;
+            challengeId: string;
+            challengeToken?: string;
+            code: string;
+            phone: string;
         };
         PolicyPageResponse: {
             body?: string;
@@ -4868,6 +5001,7 @@ export interface components {
             challengeToken?: string;
             email?: string;
             phone?: string;
+            wechatBind?: boolean;
         };
         SendOtpResponse: {
             challengeId?: string;
@@ -6350,6 +6484,120 @@ export interface operations {
             };
         };
     };
+    passwordStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PasswordStatusResponse"];
+                };
+            };
+        };
+    };
+    setPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordSetRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    passwordLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    sendPasswordResetOtp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneOtpRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SendOtpResponse"];
+                };
+            };
+        };
+    };
     enabledProviders: {
         parameters: {
             query?: never;
@@ -6366,6 +6614,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ProvidersResponse"];
+                };
+            };
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    sendRegisterOtp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneOtpRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SendOtpResponse"];
                 };
             };
         };

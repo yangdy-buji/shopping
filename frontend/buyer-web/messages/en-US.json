@@ -139,6 +139,9 @@
       },
       "invoices": {
         "metaTitle": "Your invoices"
+      },
+      "password": {
+        "metaTitle": "Sign-in password"
       }
     },
     "c": {
@@ -284,7 +287,13 @@
       }
     },
     "login": {
-      "metaTitle": "Sign in"
+      "metaTitle": "Sign in",
+      "register": {
+        "metaTitle": "Create an account"
+      },
+      "forgotPassword": {
+        "metaTitle": "Reset your password"
+      }
     },
     "productUnavailable": {
       "metaTitle": "No longer available"
@@ -424,7 +433,8 @@
       "orders": "Orders",
       "yourOrders": "Your orders",
       "returnsAndRefunds": "Returns & refunds",
-      "signOutThisDevice": "Sign out of this browser"
+      "signOutThisDevice": "Sign out of this browser",
+      "signInPassword": "Sign-in password"
     },
     "addressBook": {
       "yourAddresses": "Your addresses",
@@ -636,6 +646,60 @@
       "email": "Email",
       "phone": "Phone",
       "loadError": "We couldn't load your profile. Please refresh the page."
+    },
+    "phoneAuth": {
+      "signInTitle": "Sign in",
+      "registerTitle": "Create an account",
+      "profileTitle": "Set your password and name",
+      "forgotTitle": "Reset your password",
+      "setPasswordTitle": "Set a password",
+      "changePasswordTitle": "Change your password",
+      "phone": "Mobile number",
+      "password": "Password",
+      "newPassword": "New password",
+      "currentPassword": "Current password",
+      "showPassword": "Show password",
+      "code": "Verification code",
+      "getCode": "Get a code",
+      "codeSent": "We sent a 6-digit code to <strong></strong>. It expires in 10 minutes.",
+      "changePhone": "Use a different number",
+      "resend": "Resend code",
+      "resendIn": "Resend in {seconds}s",
+      "signIn": "Sign in",
+      "register": "Create account",
+      "save": "Save",
+      "later": "Maybe later",
+      "useSms": "Sign in with a text message code",
+      "usePassword": "Sign in with a password",
+      "forgot": "Forgot your password?",
+      "noAccount": "New here?",
+      "haveAccount": "Already have an account?",
+      "goToRegister": "Create an account",
+      "goToSignIn": "Go to sign in",
+      "backToSignIn": "Back to sign in",
+      "registered": "Your account is ready and you are signed in. Set a password to sign in without a text message next time.",
+      "nickname": "Name (optional)",
+      "nicknameHint": "Shown in the header and on your reviews. If left blank, we show part of your mobile number.",
+      "resetAndSignIn": "Save and sign in",
+      "othersSignedOut": "Your other devices will be signed out.",
+      "setPasswordWhy": "With a password you can sign in without waiting for a text message.",
+      "passwordSaved": "Your password has been saved. Other devices have been signed out.",
+      "passwordUnavailable": "Password sign-in is not available for this account.",
+      "reauth": "For your security, please sign in again to continue.",
+      "deviceSignedOut": "That device has been signed out.",
+      "wechat": "Continue with WeChat",
+      "wechatFailed": "We could not sign you in with WeChat. Please try again or use your mobile number.",
+      "or": "or",
+      "challengeRequired": "Please complete the security check below, then try again.",
+      "agreement": "I have read and agree to the <terms>Terms of Use</terms> and <privacy>Privacy Policy</privacy>, and confirm I am at least 14 years old.",
+      "rules": {
+        "length": "8 to 64 characters",
+        "letterAndDigit": "At least one letter and one number",
+        "characters": "Only letters, numbers and symbols, no spaces",
+        "met": " (met)",
+        "unmet": " (not met yet)",
+        "avoidCommon": "Avoid common passwords such as abc12345, and don''t use your mobile number."
+      }
     }
   },
   "aftersale": {
@@ -871,6 +935,8 @@
   "challenge": {
     "challenge": {
       "pleaseConfirmYoureNotA": "Please confirm you''re not a robot, then try again.",
+      "startVerification": "Start security check",
+      "verified": "Verified",
       "theSecurityCheckCouldntLoad": "The security check couldn''t load. Please check your connection and reload the page."
     }
   },

@@ -23,11 +23,11 @@ public interface AuthApi {
     /** 规则同邮箱验证码（冷却、风控、有效期、试错次数）；本站点没开放手机号登录时拒绝（AUTH_LOGIN_METHOD_DISABLED）。 */
     SendOtpResult sendPhoneOtp(SendPhoneOtpCommand cmd);
 
-    /** 校验通过即登录；手机号未注册则同时注册（账号只有手机号），记录条款与隐私政策同意。 */
+    /** 校验通过即登录；手机号未注册则同时注册（账号只有手机号），记录条款与隐私政策同意。开放密码登录的站点不顺带注册（AUTH_PHONE_NOT_REGISTERED，cn-#97）。 */
     BuyerLoginResult verifyPhoneOtp(VerifyPhoneOtpCommand cmd);
 
     /**
-     * 本站点开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、google、apple），站点设置接口原样下发；
+     * 本站点开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、password、google、apple、wechat），站点设置接口原样下发；
      * 接口执行用同一份判定。
      */
     default List<String> loginMethods() {
@@ -131,8 +131,15 @@ public interface AuthApi {
 
     record BuyerLoginResult(long userId, String displayName, boolean newlyRegistered) {}
 
-    /** @param phone 买家输入的手机号（中国站可不带 +86，服务端规范成 E.164） */
-    record SendPhoneOtpCommand(String phone, String ip, String deviceId, String challengeToken) {
+    /**
+     * @param phone 买家输入的手机号（中国站可不带 +86，服务端规范成 E.164）
+     * @param wechatBind 用于微信登录首次绑定手机号：未注册的手机号也发码（绑定时建账号，cn-#28）；普通登录在注册与登录分开的站点不发（cn-#97）
+     */
+    record SendPhoneOtpCommand(String phone, String ip, String deviceId, String challengeToken, boolean wechatBind) {
+        public SendPhoneOtpCommand(String phone, String ip, String deviceId, String challengeToken) {
+            this(phone, ip, deviceId, challengeToken, false);
+        }
+
         @Override
         public String toString() {
             return "SendPhoneOtpCommand[phone=***]";

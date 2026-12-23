@@ -234,6 +234,9 @@ x-backend: &backend
     TURNSTILE_ENABLED: ${TURNSTILE_ENABLED:-false}
     TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
     TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+    # 阿里云验证码（中国站，cn-#98）：开关、身份标、场景 ID 写站点专属配置（SHOP_SITE_ENV_FILE），AccessKey 只来自仓库外的 secrets 文件
+    ALIYUN_CAPTCHA_ACCESS_KEY_ID: ${ALIYUN_CAPTCHA_ACCESS_KEY_ID:-}
+    ALIYUN_CAPTCHA_ACCESS_KEY_SECRET: ${ALIYUN_CAPTCHA_ACCESS_KEY_SECRET:-}
     # B2B 官网接口（设计 22 §10）：边缘密钥（逗号分隔最多 2 把，每把 ≥32 字符；为空或不合规 = /api/b2b 一律 503）、写请求的站点来源白名单（SHOP_ENV 不是 local / test / dev 时必须配）
     B2B_EDGE_KEYS: ${B2B_EDGE_KEYS:-}
     B2B_ALLOWED_ORIGINS: ${B2B_ALLOWED_ORIGINS:-}
@@ -711,6 +714,8 @@ services:
       # PayPal JS SDK 的 CSP 来源（迭代 5 切片 5E）：live / sandbox 时放行 PayPal；mock（缺省，paypal-mock 弹窗批准页）不放行任何来源。
       # 须与后端 PAYPAL_BASE_URL 对应（沙箱 → sandbox，生产 → live），见 docs/runbook/paypal-test-mode.md
       PAYPAL_ENVIRONMENT: ${PAYPAL_ENVIRONMENT:-mock}
+      # 结算与支付页 CSP 放行哪家人机验证：空为 Turnstile，aliyun 为阿里云验证码（cn-#98）
+      CHALLENGE_PROVIDER: ${CHALLENGE_PROVIDER:-}
     depends_on:
       web:
         condition: service_healthy
