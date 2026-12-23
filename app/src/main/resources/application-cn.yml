@@ -210,7 +210,8 @@ shop:
     sys-config:
       "[site.icp-no]": ${SITE_ICP_NO:}
       "[site.psb-no]": ${SITE_PSB_NO:}
-      "[site.service.phone]": ${SITE_SERVICE_PHONE:}
+      # 客服电话不进仓库：缺省读部署机 secrets 文件的 SHOP_SECRET_SITE_SERVICE_PHONE
+      "[site.service.phone]": ${SITE_SERVICE_PHONE:${SHOP_SECRET_SITE_SERVICE_PHONE:}}
       "[site.service.hours]": ${SITE_SERVICE_HOURS:}
       # 营业执照公示（《电子商务法》第 15 条，cn-#62）：统一社会信用代码与执照公示链接（https）；空 = 页脚不显示
       "[site.business-license.credit-code]": ${SITE_BUSINESS_LICENSE_CREDIT_CODE:}
