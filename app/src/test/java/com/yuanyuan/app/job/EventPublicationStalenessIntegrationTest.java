@@ -103,6 +103,36 @@ class EventPublicationStalenessIntegrationTest {
         assertRecovered("RESUBMITTED");
     }
 
+    /**
+     * 慢通道的外部模型调用（约 240 秒）加上排在并发上限后的时间可能超过 5 分钟：还在跑的 PROCESSING 不能被过期检查标成 FAILED
+     * 再补投一次（重复调模型、重复计费）。processing 缺省 PT10M（{@code EVENT_STALE_PROCESSING}），7 分钟的不动，
+     * 进程真死了留下的 PROCESSING 过了 10 分钟仍会被补投。
+     */
+    @Test
+    void processingPublicationStillRunningAfterSevenMinutesIsNotMarkedFailed() {
+        String id = UUID.randomUUID().toString();
+        tx.executeWithoutResult(s -> publisher.publishEvent(new StaleProbeEvent(id)));
+        await().atMost(Duration.ofSeconds(10)).until(() -> calls(id) == 1 && "COMPLETED".equals(status(id)));
+
+        stick(id, "PROCESSING", Duration.ofMinutes(7));
+        registry.markStalePublicationsFailed(staleness);
+        assertThat(status(id)).isEqualTo("PROCESSING");
+
+        stick(id, "PROCESSING", Duration.ofMinutes(11));
+        registry.markStalePublicationsFailed(staleness);
+        assertThat(status(id)).isEqualTo("FAILED");
+    }
+
+    private void stick(String id, String stuckStatus, Duration age) {
+        Timestamp at = Timestamp.from(Instant.now().minus(age));
+        jdbc.sql("UPDATE EVENT_PUBLICATION SET status = :status, completion_date = NULL, publication_date = :at,"
+                        + " last_resubmission_date = NULL, completion_attempts = 0 WHERE serialized_event LIKE :marker")
+                .param("status", stuckStatus)
+                .param("at", at)
+                .param("marker", "%" + id + "%")
+                .update();
+    }
+
     private void assertRecovered(String stuckStatus) {
         String id = UUID.randomUUID().toString();
         tx.executeWithoutResult(s -> publisher.publishEvent(new StaleProbeEvent(id)));

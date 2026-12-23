@@ -93,7 +93,7 @@ spring:
       # （markResubmitted 跳过已是 RESUBMITTED 的，worker 重启也救不回）。取 15 分钟：远长于正常排队，慢通道突发排队超过它时
       # 会提前补投一次（监听器按 eventId 幂等）。review 2026-12-21 S4。
       staleness:
-        processing: PT5M
+        processing: ${EVENT_STALE_PROCESSING:PT10M}
         published: ${EVENT_STALE_PUBLISHED:PT15M}
         resubmitted: ${EVENT_STALE_RESUBMITTED:PT15M}
 
