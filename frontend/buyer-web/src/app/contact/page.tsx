@@ -37,6 +37,16 @@ export default async function ContactPage() {
           <p>{t.rich("emailUsAtWeUsually", { contactEmail: () => <ContactEmail legal={legal} /> })}</p>
         </Section>
       ) : null}
+      {/* 客服电话（站点设置 servicePhone）：配了才显示，给买家一个表单之外能找到人的渠道（买家视角 review 2026-12-22，cn-#84） */}
+      {site.footer.servicePhone ? (
+        <Section id="phone" title={t("phone")}>
+          <p>
+            <a className="text-brand-600 underline" href={`tel:${site.footer.servicePhone.replace(/[^0-9+]/g, "")}`} data-testid="contact-phone">
+              {site.footer.servicePhone}
+            </a>
+          </p>
+        </Section>
+      ) : null}
       <Section id="hours" title={t("hours")}>
         <p>{site.footer.serviceHours ? t("supportHours", { hours: site.footer.serviceHours }) : cn ? t("sendAMessageAnyTime") : t("ourSupportTeamAnswersMessages")}</p>
       </Section>

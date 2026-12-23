@@ -19,10 +19,10 @@ shop:
       # 中国站能力绑定（§5.4 第 2 条）。接入包随 C2 / C3 切片发布：微信支付、支付宝（C3-1、C3-2）、快递鸟（C3-3）、价内含税（C3-4）、阿里云短信（C2-1）；
       # 包未加载时调用按渠道不可用处理，启动校验只校验配置（cn-#19）。ai、analytics、trend、publish 在中国站不绑定（§7）
       "[vsshop.2c]":
-        # 站点品牌（用户 2026-12-17：品牌按业务身份配置）：中国站品牌名随母语审校另定，未定前沿用 VS Mall，字标用站点域名
+        # 站点品牌（用户 2026-12-17：品牌按业务身份配置）：中国站网站名称“共帆优选”（用户 2026-12-22，与 ICP 备案的网站名称一致，cn-#84），字标用站点域名
         settings:
           brand:
-            name: ${SITE_BRAND_NAME:VS Mall}
+            name: ${SITE_BRAND_NAME:共帆优选}
             wordmark: ${SITE_BRAND_WORDMARK:vsshop.cn}
         capabilities:
           payment:

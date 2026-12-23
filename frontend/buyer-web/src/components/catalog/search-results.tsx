@@ -51,7 +51,9 @@ export function SearchResults({
   };
   const facets = result.facets ?? [];
   const categoryFacet = showCategoryFacet ? facets.find((f) => f.key === "category") : undefined;
-  const filterFacets = facets.filter((f) => f.key !== "category");
+  // 只有一个选项的筛选组不显示（如全店只有一个品牌）：选不选结果都一样，只是摆设（买家视角 review 2026-12-22，cn-#84）；
+  // 已经选中的仍显示，方便取消
+  const filterFacets = facets.filter((f) => f.key !== "category" && ((f.buckets ?? []).length > 1 || isFacetActive(f.key, criteria)));
   const chips = activeChips(criteria, filterFacets, t);
   const activeCount = chips.length;
   const filtered = !!(criteria.brand.length || criteria.attr.length || criteria.tag.length || criteria.minPrice || criteria.maxPrice || criteria.inStock);
@@ -258,6 +260,14 @@ function activeChips(criteria: Criteria, facets: Facet[], t: Translator<"catalog
   }
   if (criteria.inStock) chips.push({ key: "inStock", label: t("inStockOnly"), remove: { inStock: false } });
   return chips;
+}
+
+/** 这个筛选组当前是否有选中的值。 */
+function isFacetActive(key: string | undefined, criteria: Criteria): boolean {
+  if (key === "brand") return criteria.brand.length > 0;
+  if (key === "tag") return criteria.tag.length > 0;
+  if (key?.startsWith("attr:")) return criteria.attr.some((a) => a.startsWith(`${key.slice(5)}:`));
+  return false;
 }
 
 function FacetGroup({ facet, criteria }: { facet: Facet; criteria: Criteria }) {

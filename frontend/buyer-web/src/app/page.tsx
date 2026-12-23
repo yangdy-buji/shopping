@@ -148,6 +148,8 @@ export default async function HomePage() {
         )}
       </div>
 
+      {/* 故事区讲的是服饰：没有服饰类目就整块不显示，不给买家看店里没有的品类（买家视角 review 2026-12-22，cn-#84） */}
+      {apparel && (
       <section aria-labelledby="story-title" className="grid overflow-hidden rounded-[var(--radius-panel)] bg-warm-100 md:grid-cols-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/apparel.webp" alt={t("storyImageAlt")} width={1536} height={1024} loading="lazy" decoding="async" className="h-full min-h-[280px] w-full object-cover md:min-h-[420px]" />
@@ -159,12 +161,13 @@ export default async function HomePage() {
             {t("storyTitleLine2")}
           </h2>
           <p className="max-w-[440px] text-[17px] leading-relaxed text-ink-muted">{t("storyBody")}</p>
-          {apparel && (
-            <Link href={categoryHref(apparel)} className={`${PRIMARY} self-start`}>{t("storyCta")}</Link>
-          )}
+          <Link href={categoryHref(apparel)} className={`${PRIMARY} self-start`}>{t("storyCta")}</Link>
         </div>
       </section>
+      )}
 
+      {/* “关于”讲的是 VoyageSeek 的全球商城与跨境电商，只属于美国站；中国站是另一个经营主体与品牌，不显示（cn-#84） */}
+      {settings.site.country !== "CN" && (
       <section aria-labelledby="about-title" className="grid items-center gap-10 border-t border-line pt-14 lg:grid-cols-2">
         <div className="flex flex-col gap-3.5">
           <span className={EYEBROW}>{t("aboutEyebrow")}</span>
@@ -191,6 +194,7 @@ export default async function HomePage() {
           ))}
         </ul>
       </section>
+      )}
     </div>
     </ScopedMessages>
   );
