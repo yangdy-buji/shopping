@@ -12,10 +12,11 @@
   <string>com.yuanyuan.nightly-gate</string>
   <key>ProgramArguments</key>
   <array>
-    <!-- 跑最新 github/main 上的脚本本身（主仓库工作区可能停在别的提交）：取出到 ~/.cache/shop-gate/ 再执行 -->
+    <!-- 跑最新 github/main 上的脚本本身（主仓库工作区可能停在别的提交）：取出到 ~/.cache/shop-gate/ 再执行。
+         这里取代码失败不退出，用上次取到的脚本继续，由脚本自己重试 -->
     <string>/bin/bash</string>
     <string>-c</string>
-    <string>cd __REPO__ &amp;&amp; git fetch -q github main &amp;&amp; mkdir -p __HOME__/.cache/shop-gate &amp;&amp; git show github/main:scripts/ci/nightly-full.sh &gt; __HOME__/.cache/shop-gate/nightly-full.sh &amp;&amp; exec /bin/bash __HOME__/.cache/shop-gate/nightly-full.sh</string>
+    <string>cd __REPO__ &amp;&amp; { git fetch -q github main || true; } &amp;&amp; mkdir -p __HOME__/.cache/shop-gate &amp;&amp; git show github/main:scripts/ci/nightly-full.sh &gt; __HOME__/.cache/shop-gate/nightly-full.sh &amp;&amp; exec /bin/bash __HOME__/.cache/shop-gate/nightly-full.sh</string>
   </array>
   <key>WorkingDirectory</key>
   <string>__REPO__</string>

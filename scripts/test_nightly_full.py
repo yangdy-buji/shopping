@@ -46,6 +46,16 @@ elif [ "${SHOP_GATE_IMAGE_SCAN:-}" = 1 ]; then
 fi
 echo "" >> "$out/summary.md"; echo "本地 CI 于 2026-11-30T00:00:00Z 在 $(git -C "$wt" rev-parse --short HEAD) 上运行（基线 ${base}）" >> "$out/summary.md"
 """
+# docker 桩：ps 按过滤条件列容器，stop / start 记日志
+DOCKER_STUB = r"""#!/bin/bash
+case "$1" in
+  ps) case "$*" in
+        *label=com.docker.compose.project=shop\ *) printf 'shop-mysql-1\nshop-web-1\n' ;;
+        *name=shop-staging-*) echo shop-staging-web-1 ;;
+      esac ;;
+  stop|start) echo "$*" >> "$STUB_LOG" ;;
+esac
+"""
 GH_STUB = r"""#!/bin/bash
 echo "$*" >> "$GH_LOG"
 case "$1 $2" in
@@ -78,7 +88,7 @@ class NightlyTestCase(unittest.TestCase):
         git(self.repo, "push", "-q", "github", "main")
         bin_ = self.tmp / "bin"
         bin_.mkdir()
-        for name, text in (("local-ci", LOCAL_CI_STUB), ("gh", GH_STUB)):
+        for name, text in (("local-ci", LOCAL_CI_STUB), ("gh", GH_STUB), ("docker", DOCKER_STUB)):
             (bin_ / name).write_text(text)
             (bin_ / name).chmod(0o755)
         self.out = self.tmp / "nightly"
@@ -91,6 +101,8 @@ class NightlyTestCase(unittest.TestCase):
             SHOP_NIGHTLY_GH=str(bin_ / "gh"),
             SHOP_NIGHTLY_DOCKER="true",
             SHOP_NIGHTLY_PAUSE_STAGING="0",
+            SHOP_NIGHTLY_PAUSE_DEV="0",
+            SHOP_NIGHTLY_FETCH_WAIT="0",
             SHOP_NIGHTLY_POLL="1",
             SHOP_NIGHTLY_YIELD_TO_DEPLOY="0",  # 本机可能真有部署在等门禁锁
             SHOP_GATE_LOCK=str(self.tmp / "gate.lock"),
@@ -185,6 +197,60 @@ class NightlyFullTest(NightlyTestCase):
         r = self.nightly(SHOP_NIGHTLY_DOCKER="false")
         self.assertEqual(r.returncode, 1)
         self.assertIn("docker 不可达", next(self.out.glob("*.md")).read_text())
+        self.assertFalse((self.tmp / "stub.log").exists())
+
+    def pausing_env(self) -> dict[str, str]:
+        return dict(SHOP_NIGHTLY_DOCKER=str(self.tmp / "bin" / "docker"), SHOP_NIGHTLY_PAUSE_DEV="1", SHOP_NIGHTLY_PAUSE_STAGING="1")
+
+    def steps(self) -> list[str]:
+        return (self.tmp / "stub.log").read_text().splitlines()
+
+    def test_dev_and_staging_paused_during_heavy_stage_only(self):
+        r = self.nightly(**self.pausing_env())
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        names = "shop-mysql-1 shop-staging-web-1 shop-web-1"
+        light, stop, heavy, start = self.steps()  # 恰好四步：恢复只做一次
+        self.assertTrue(light.startswith("light"))
+        self.assertEqual(stop, f"stop {names}")
+        self.assertTrue(heavy.startswith("heavy"))
+        self.assertEqual(start, f"start {names}")
+
+    def test_paused_containers_resume_when_gate_fails(self):
+        self.assertEqual(self.nightly(FAIL_GATE="backend-verify", **self.pausing_env()).returncode, 1)
+        self.assertTrue(self.steps()[-1].startswith("start shop-mysql-1"))
+
+    def test_paused_containers_resume_when_terminated(self):
+        slow = self.tmp / "bin" / "slow-ci"
+        slow.write_text('#!/bin/bash\necho "$4" >> "$STUB_LOG"\n[ "$4" = heavy ] && kill -TERM "$PPID"\nexit 0\n')
+        slow.chmod(0o755)
+        r = self.nightly(SHOP_NIGHTLY_LOCAL_CI=str(slow), **self.pausing_env())
+        self.assertEqual(r.returncode, 143, r.stdout + r.stderr)
+        self.assertTrue(self.steps()[-1].startswith("start shop-mysql-1"))
+        self.assertFalse((self.tmp / "gate.lock").exists())
+
+    def test_fetch_retries_until_remote_is_back(self):
+        away = self.tmp / "away.git"
+        self.remote.rename(away)
+        p = subprocess.Popen(
+            ["/bin/bash", str(NIGHTLY)], env=self.env | {"SHOP_NIGHTLY_FETCH_TRIES": "30", "SHOP_NIGHTLY_FETCH_WAIT": "1"},
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
+        self.assertIsNotNone(p.stdout)
+        seen = ""
+        while "后重试" not in seen:
+            line = p.stdout.readline()
+            self.assertTrue(line, seen)
+            seen += line
+        away.rename(self.remote)
+        out, _ = p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 0, seen + out)
+        self.assertEqual((self.out / "last-green").read_text().strip(), self.head())
+
+    def test_fetch_gives_up_after_limit(self):
+        self.remote.rename(self.tmp / "away.git")
+        r = self.nightly(SHOP_NIGHTLY_FETCH_TRIES="3")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("已试 3 次", r.stdout)
         self.assertFalse((self.tmp / "stub.log").exists())
 
     def test_waits_for_gate_lock_held_by_live_process(self):
