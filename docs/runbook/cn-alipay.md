@@ -6,6 +6,7 @@
 - 支付宝开放平台网页 / 移动应用的 AppID，签约「电脑网站支付」「手机网站支付」，应用已上线。
 - 接口加签方式选**公钥模式**、RSA2：应用私钥（自己生成，PKCS#8）与支付宝公钥（开放平台上传应用公钥后取得）。本包不支持公钥证书模式。
 - 卖家 ID（PID，2088 开头）：填了就核对通知的 seller_id。
+- 沙箱凭证已登记在 Roo 出海（voyageseek）空间：应用 `vk_bdb28dd0-5579-48a5-b71f-ed6e1b4c7228`、买家 `vk_885f6767-8c8b-4fb3-a374-94de3457cce2`、商家 `vk_e9b80bc8-d129-4ed5-883d-eeeccb8feddf`；中国站 staging 已接沙箱（cn-#90）。
 - 沙箱验收（设计 §5.6）：开放平台「沙箱应用」的 AppID、密钥与沙箱买家账号，网关 `https://openapi-sandbox.dl.alipaydev.com/gateway.do`。
 
 ## 部署配置
