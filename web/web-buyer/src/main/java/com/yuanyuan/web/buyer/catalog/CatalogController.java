@@ -164,7 +164,13 @@ class CatalogController {
             List<CategoryEntry> categories,
             List<ItemCard> items) {}
 
-    record HomeResponse(String page, List<Floor> floors) {}
+    /**
+     * @param hero 首屏文案（后台“首屏文案”当前生效的一条，变更 iteration-5 #1045）；没有配置或不是首页时为 null，客户端用内置文案
+     */
+    record HomeResponse(String page, List<Floor> floors, Hero hero) {}
+
+    /** 首屏文案，都是纯文本；除 titleLine1 外都可能为 null。ctaLink 是站内路径或 https。 */
+    record Hero(String eyebrow, String titleLine1, String titleLine2, String body, String ctaLabel, String ctaLink) {}
 
     @Operation(summary = "首页楼层（已发布且在生效时间内；商品楼层已解析为卡片）")
     @GetMapping("/home")
@@ -190,7 +196,13 @@ class CatalogController {
                                 ? null
                                 : f.items().stream().map(ItemCard::of).toList()))
                 .toList();
-        return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(new HomeResponse(v.page(), floors));
+        Hero hero = "HOME".equals(v.page())
+                ? home.currentHero()
+                        .map(h -> new Hero(
+                                h.eyebrow(), h.titleLine1(), h.titleLine2(), h.body(), h.ctaLabel(), h.ctaLink()))
+                        .orElse(null)
+                : null;
+        return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(new HomeResponse(v.page(), floors, hero));
     }
 
     @Operation(summary = "前台类目树")

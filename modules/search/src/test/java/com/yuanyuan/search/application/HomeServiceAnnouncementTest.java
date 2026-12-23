@@ -88,4 +88,28 @@ class HomeServiceAnnouncementTest {
                 .isInstanceOfSatisfying(
                         BizException.class, e -> assertThat(e.code()).isEqualTo("COMMON_INVALID_ARGUMENT"));
     }
+
+    /** 首屏文案（变更 iteration-5 #1045）：与公告同在页面 SITE，各取各的类型；没有配置时为空，买家端用内置文案。 */
+    @Test
+    void heroIsReadFromTheSitePageIndependentlyOfTheAnnouncement() {
+        when(floors.selectList(any())).thenReturn(List.of());
+        assertThat(service.currentHero()).isEmpty();
+    }
+
+    @Test
+    void heroAndAnnouncementOnTheSamePageDoNotShadowEachOther() {
+        HomeConfigRow hero =
+                row(7, "{\"titleLine1\":\"把日子，\",\"titleLine2\":\"过得更顺手。\",\"ctaLink\":\"/c\"}", null, null);
+        hero.floorType = FloorType.HERO.name();
+        when(floors.selectList(any())).thenReturn(List.of(hero, row(8, "{\"text\":\"公告\"}", null, null)));
+
+        assertThat(service.currentHero())
+                .contains(new com.yuanyuan.search.api.HomeApi.HeroView(null, "把日子，", "过得更顺手。", null, null, "/c"));
+        assertThat(service.currentAnnouncement()).contains(new AnnouncementView("公告", null));
+        // 首屏文案只能放在 SITE
+        assertThatThrownBy(() -> service.saveFloor(new SaveFloorCommand(
+                        null, null, "HOME", FloorType.HERO, null, Map.of("titleLine1", "x"), null, null, 1L)))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("COMMON_INVALID_ARGUMENT"));
+    }
 }

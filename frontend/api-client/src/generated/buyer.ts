@@ -3934,7 +3934,7 @@ export interface components {
             items?: components["schemas"]["ItemCard"][];
             title?: string;
             /** @enum {string} */
-            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY" | "ANNOUNCEMENT";
+            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY" | "ANNOUNCEMENT" | "HERO";
         };
         FollowUpRequest: {
             content?: string;
@@ -3991,6 +3991,14 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
         };
+        Hero: {
+            body?: string;
+            ctaLabel?: string;
+            ctaLink?: string;
+            eyebrow?: string;
+            titleLine1?: string;
+            titleLine2?: string;
+        };
         Hierarchy: {
             children?: {
                 [key: string]: string[];
@@ -3999,6 +4007,7 @@ export interface components {
         };
         HomeResponse: {
             floors?: components["schemas"]["Floor"][];
+            hero?: components["schemas"]["Hero"];
             page?: string;
         };
         InboxItem: {

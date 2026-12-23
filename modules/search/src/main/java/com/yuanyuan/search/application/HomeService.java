@@ -42,7 +42,7 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
 
     private static final Logger log = LoggerFactory.getLogger(HomeService.class);
     static final Duration CACHE_TTL = Duration.ofSeconds(60);
-    /** 全站顶部公告借用的页面名：只放 ANNOUNCEMENT，不是买家能打开的页面（变更 iteration-5 #1044）。 */
+    /** 全站内容借用的页面名：只放 ANNOUNCEMENT（顶部公告，#1044）与 HERO（首页首屏文案，#1045），不是买家能打开的页面。 */
     static final String SITE = "SITE";
 
     static final Set<String> PAGES = Set.of("HOME", "CATEGORY_LANDING", SITE);
@@ -66,6 +66,13 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
     private record CachedAnnouncement(Optional<AnnouncementView> view, Instant expiresAt) {}
 
     private volatile CachedAnnouncement announcementCache;
+
+    private record CachedHero(Optional<HeroView> view, Instant expiresAt) {}
+
+    private volatile CachedHero heroCache;
+
+    /** 只能放在页面 SITE 的类型。 */
+    private static final Set<FloorType> SITE_TYPES = Set.of(FloorType.ANNOUNCEMENT, FloorType.HERO);
 
     HomeService(HomeConfigMapper floors, SearchService search, Clock clock) {
         this.floors = floors;
@@ -112,10 +119,36 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
         return view;
     }
 
+    @Override
+    public Optional<HeroView> currentHero() {
+        Instant now = clock.instant();
+        CachedHero c = heroCache;
+        if (c != null && c.expiresAt().isAfter(now)) {
+            return c.view();
+        }
+        Optional<HeroView> view = Optional.empty();
+        for (HomeConfigRow r : rows(SITE, Set.of(PUBLISHED))) {
+            if (!activeAt(r, now) || !FloorType.HERO.name().equals(r.floorType)) {
+                continue;
+            }
+            try {
+                FloorContent.Hero h = FloorContent.hero(content(r));
+                view = Optional.of(
+                        new HeroView(h.eyebrow(), h.titleLine1(), h.titleLine2(), h.body(), h.ctaLabel(), h.ctaLink()));
+                break;
+            } catch (BizException | IllegalArgumentException e) {
+                log.warn("skip invalid hero {}: {}", r.id, e.getMessage());
+            }
+        }
+        heroCache = new CachedHero(view, now.plus(CACHE_TTL));
+        return view;
+    }
+
     private void evict(String page) {
         cache.remove(page);
         if (SITE.equals(page)) {
             announcementCache = null;
+            heroCache = null;
         }
     }
 
@@ -202,7 +235,7 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
             }
             case RECENTLY_VIEWED, COUPON_ENTRY -> new FloorView(r.id, type, r.title, null, null, null);
             // 公告不是楼层：经 currentAnnouncement 读取
-            case ANNOUNCEMENT -> null;
+            case ANNOUNCEMENT, HERO -> null;
         };
     }
 
@@ -248,9 +281,9 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.floorTimeRange"));
         }
-        // 公告只能放在页面 SITE，SITE 也只放公告（新建看请求的页面，修改看已有行的页面）
+        // 公告与首屏文案只能放在页面 SITE，SITE 也只放这两种（新建看请求的页面，修改看已有行的页面）
         String targetPage = cmd.id() == null ? page(cmd.page()) : require(cmd.id()).page;
-        if ((cmd.type() == FloorType.ANNOUNCEMENT) != SITE.equals(targetPage)) {
+        if (SITE_TYPES.contains(cmd.type()) != SITE.equals(targetPage)) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.announcementPage"));
