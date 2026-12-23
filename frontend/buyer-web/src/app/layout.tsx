@@ -79,7 +79,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <main id="main" className="mx-auto min-h-screen w-full max-w-[1280px] flex-1 px-4 py-6 md:px-6 md:py-8">
             {children}
           </main>
-          <SiteFooter legalPages={settings.legalPages} info={settings.footer} site={settings.site} />
+          <SiteFooter
+            legalPages={settings.legalPages}
+            info={settings.footer}
+            site={settings.site}
+            entityName={settings.site.country === "CN" && !settings.legal.entityPending ? settings.legal.entityName : undefined}
+          />
           {/* 手机底部标签栏占位：页脚最后一行不被遮住 */}
           <div className="h-14 bg-brand-700 md:hidden" aria-hidden="true" />
           <MobileTabBar />
