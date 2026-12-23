@@ -2,6 +2,8 @@
 
 > 2026-12-03 起草，用户同日同意；§3 G1–G4 已随 C3-3e 完成（cn-#49），G5 保价一期不做。§4 账号资料与 §5 第 2、3 步验证仍待用户与 C5-1。依据：快递鸟技术文档 v6.0（本机 `~/.cache/shop-spi/kdniao-manual.txt`，官网 https://www.kdniao.com/doc）、现有接入包 `plugins/shop-plugin-logistics-kdniao`、runbook `docs/runbook/cn-kdniao.md`、中国站设计 §5.7（cn-#33–#36）。
 
+> 2026-12-23 按快递鸟现行在线文档重新核对，上线前还有代码要改，见 §8；§3 之后的旧结论与 §8 不一致时以 §8 为准。要用户办的事见 `docs/handoff.md`“需要你本人做的事”第 19 条。
+
 ## 1. 结论
 
 - 快递鸟**接入包已经做完**（C3-3a / C3-3b，cn-#33、cn-#34）：电子面单下单、顺丰 PDF 面单、取消、退货上门取件、轨迹订阅 / 推送 / 即时查询，都用测试桩和 TCK 验证过，没有对真实快递鸟跑过。
@@ -77,3 +79,42 @@
 - 京东、EMS 等其他快递公司：一期只顺丰；备用中通 / 圆通等打印组件选定后再接。
 - 预约取件独立接口（1001）：退货已用电子面单 + `IsNotice = 0` 覆盖，不另接。
 - 单号识别（2002）、快递查询（8002）：不需要。
+
+## 8. 2026-12-23 按现行文档复核：上线前剩余工作
+
+给用户看的方案：https://claude.ai/artifact/TTzKL3rkZACnL71uAPgE5T 。状态：待用户确认后动手，以下代码都还没改。依据是快递鸟在线文档（[顺丰](https://www.yuque.com/kdnjishuzhichi/dfcrg1/gnkxg17tlwwn7m0p)、[电子面单](https://www.yuque.com/kdnjishuzhichi/dfcrg1/xxvu6s)、[面单文件](https://www.yuque.com/kdnjishuzhichi/dfcrg1/gpbr00)、[即时查询](https://www.yuque.com/kdnjishuzhichi/dfcrg1/yv7zgv)、[轨迹订阅](https://www.yuque.com/kdnjishuzhichi/dfcrg1/qkzowx)、[返回编码](https://www.yuque.com/kdnjishuzhichi/weubcu/nm3ngs)），没有对真实快递鸟跑过。
+
+### 8.1 代码（上线前必须）
+
+| # | 现状 | 现行文档 / 影响 | 改法 |
+|---|---|---|---|
+| L1 | 1007 没传 `LogisticsRouteCode` | 顺丰传 `OPEN` 才返回 PDF，不传返回 HTML；1157 只支持 PDF 模式，且要快递鸟技术手动配置 | 顺丰下单固定传 `OPEN` |
+| L2 | `WarehouseOps.mergeLabels` 打印时才经 `fetchLabel` 取面单 | 1157 有效期为下单后 24 小时，隔天或周末后打印会失败 | 打单成功后即取回并存对象存储，打印读已存的；取失败可重试 |
+| L3 | 退货件传 `IsNotice=0`，没传 `StartDate` / `EndDate` | 两者在 `IsNotice=0` 时必填；电商标快（247）等不支持 `IsNotice=0` | 按取件时段填写；退货用独立的 `exp-type` 参数 |
+| L4 | `trackingBody` 只给 SF 传手机号后四位 | 中通、跨越也必填；买家可自选中通寄回 | 改为需要后四位的快递公司集合（SF、ZTO） |
+| L5 | 105 落到 `unknownOutcome`，`Reason` 不留存 | 现行编码表只有 100–106、401–405，业务失败多为 105 + `Reason`（含“没有可用套餐”） | `Reason` 脱敏截断后随失败原因给后台；按关键字区分地址、余额、账号，认不出仍按结果未知重试 |
+| L6 | 拣货单 `ascii()` 把中文变成 `?`；货值超过 `fulfillment.insurance-threshold`（100）印 `INSURED … USD` | 仓库无法拣货；接入包并没有传保价 | 嵌入中文字体；提供方不支持保价时不记 `insured_value` |
+| L7 | `deploy-prod.sh --profile cn` 只允许彩排 | 正式凭证上不了线 | 与支付凭证预检同一处实现，快递鸟查用户 ID、ApiKey、月结卡号、`KDNIAO_BASE_URL` 为空、`KDNIAO_ENVIRONMENT=LIVE` |
+
+顺手改：8001 地址换成 `https://api.kdniao.com/api/dist`（现为 `Ebusiness/EbusinessOrderHandle.aspx`）；`KdniaoCodec.clean` 过滤 `/`；`kdniao-mock` 校验 L1、L3、L4 的必填项。配送政策页写了发货短信通知，系统只有验证码短信模板，上线前先改成站内信（同时改政策版本号）。
+
+### 8.2 配置（上线前必须）
+
+- `geo_region` 全国数据；中国仓 `ship_from_address`；人民币按公斤、按省份运费模板；停用美国仓 OAK1。
+- `KDNIAO_EXP_TYPE` 缺省 `1` 是顺丰特快，按月结合同选（标快为 `2`）。
+- `hooks.vsshop.cn` 解析与证书（与支付通知共用）；快递鸟后台填推送地址；停用不支持的承运商。
+
+### 8.3 验证
+
+现行文档没有再给出沙箱地址，但电子面单页提供了没有月结账号时的测试参数（`PayType=1`、`MonthCode` 为空、备注“测试单请勿接”），并要求不要频繁使用。
+
+1. 代码改完，对更新后的模拟服务跑单测、TCK 与中国站整链。
+2. 有用户 ID、ApiKey 并领取 7 天试用后：按上述测试参数下一单，核对应答编码后立即取消。
+3. 用真实在途单号验 8001、8008，核对轨迹时间格式（文档示例有两种格式，`KdniaoCodec.time` 只认 `yyyy-MM-dd HH:mm:ss` 一类）。
+4. 有月结卡号并开通 PDF 模式后：下一张真实顺丰面单，核对 PDF 可打印，再取消。
+5. 正式环境：推送到 `hooks.vsshop.cn`；真实寄一单，再走一次上门退货（有运费，逐次确认）。
+
+### 8.4 备用与推后
+
+- 顺丰月结办不下来时：链接的配送方设为“商家配送”（`deliveryModes=SELLER`），人工寄件后在后台录运单号；平台配送的发货单不能手工录运单号。中国站没有单独验证过，轨迹仍要快递鸟。
+- 稳定后再做：中通 / 圆通（先做 HTML 面单打印）、保价、物流短信、地址解析、取件码、拦截改址、月结账单核对、仓库系统对接。小程序上线时要开通发货信息管理服务。
