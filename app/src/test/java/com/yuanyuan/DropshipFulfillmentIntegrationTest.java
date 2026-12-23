@@ -279,7 +279,7 @@ class DropshipFulfillmentIntegrationTest {
                 List.of("inventory.supplier-warehouse", "supply.enabled", "supply.po.submit", "supply.handoff")) {
             setFlag(f, true);
         }
-        jobs = ctx.getAutowireCapableBeanFactory().createBean(FulfillmentJobs.class);
+        jobs = TestJobs.create(ctx, FulfillmentJobs.class);
         defaultWh = jdbc.sql("SELECT id FROM warehouse WHERE seller_id = 1 AND is_default = 1 AND type <> 'SUPPLIER'"
                         + " ORDER BY id LIMIT 1")
                 .query(Long.class)

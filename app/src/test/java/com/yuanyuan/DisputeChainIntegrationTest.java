@@ -412,9 +412,7 @@ class DisputeChainIntegrationTest {
                         "UPDATE pay_dispute SET evidence_due_by = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 2 DAY) WHERE dispute_no = ?")
                 .param(disputeNo)
                 .update();
-        Object paymentJobs = appContext
-                .getAutowireCapableBeanFactory()
-                .createBean(Class.forName("com.yuanyuan.payment.application.PaymentJobs"));
+        Object paymentJobs = TestJobs.create(appContext, Class.forName("com.yuanyuan.payment.application.PaymentJobs"));
         java.lang.reflect.Method remind = paymentJobs.getClass().getMethod("disputeEvidenceReminder");
         remind.setAccessible(true);
         remind.invoke(paymentJobs);

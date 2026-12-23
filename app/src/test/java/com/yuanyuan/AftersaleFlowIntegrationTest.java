@@ -448,7 +448,7 @@ class AftersaleFlowIntegrationTest {
 
     void runJob(String method) throws Exception {
         Class<?> type = Class.forName("com.yuanyuan.aftersale.application.AftersaleJobs");
-        Object job = ctx.getAutowireCapableBeanFactory().createBean(type);
+        Object job = TestJobs.create(ctx, type);
         Method m = type.getDeclaredMethod(method);
         m.setAccessible(true);
         m.invoke(job);

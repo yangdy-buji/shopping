@@ -1723,7 +1723,7 @@ class TradeChainIntegrationTest {
      */
     int runPayTimeoutJob() throws Exception {
         Class<?> type = Class.forName("com.yuanyuan.trade.application.order.PayTimeoutCloseJob");
-        Object job = ctx.getAutowireCapableBeanFactory().createBean(type);
+        Object job = TestJobs.create(ctx, type);
         Method scan = type.getDeclaredMethod("scan");
         scan.setAccessible(true);
         Method run = type.getDeclaredMethod("run");

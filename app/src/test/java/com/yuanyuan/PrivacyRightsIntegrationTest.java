@@ -905,7 +905,7 @@ class PrivacyRightsIntegrationTest {
     // ---------------------------------------------------------------- worker 任务
 
     Object job(String className) throws Exception {
-        return appContext.getAutowireCapableBeanFactory().createBean(Class.forName(className));
+        return TestJobs.create(appContext, Class.forName(className));
     }
 
     void invoke(Object target, String method, Object... args) throws Exception {

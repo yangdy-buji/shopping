@@ -1040,8 +1040,8 @@ class ServiceAppointmentChainIntegrationTest {
                         .get("coolingMinutes")
                         .asInt())
                 .isZero();
-        carrierJobs = ctx.getAutowireCapableBeanFactory().createBean(FulfillmentJobs.class);
-        serviceJobs = ctx.getAutowireCapableBeanFactory().createBean(ServiceJobs.class);
+        carrierJobs = TestJobs.create(ctx, FulfillmentJobs.class);
+        serviceJobs = TestJobs.create(ctx, ServiceJobs.class);
     }
 
     static Map<String, Object> area(String type) {
