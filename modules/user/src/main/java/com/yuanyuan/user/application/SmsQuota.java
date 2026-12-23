@@ -15,7 +15,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
- * 短信验证码的条数上限（防盗刷，cn-#90）：同一手机号每小时、每天，以及全站每天（站点业务日）。三个上限都是运行参数，改了即时生效。
+ * 短信验证码的条数上限（防盗刷，cn-#97）：同一手机号每小时、每天，以及全站每天（站点业务日）。三个上限都是运行参数，改了即时生效。
  * 到了全站上限只停短信，密码登录与微信登录不受影响；到限时记 ERROR 并计指标（告警 shop-sms-daily-cap）。IP 与设备频率由风控 SEND_OTP 负责。
  */
 @Component

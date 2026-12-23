@@ -121,7 +121,7 @@ class OtpSmsTest {
                         BizException.class, e -> assertThat(e.code()).isEqualTo("AUTH_OTP_INVALID"));
     }
 
-    /** 到了条数上限不发短信、不留挑战（cn-#90）。 */
+    /** 到了条数上限不发短信、不留挑战（cn-#97）。 */
     @Test
     void overTheSmsQuotaNothingIsSent() {
         doThrow(new BizException(UserError.AUTH_SMS_LIMIT)).when(quota).acquire(OtpService.phoneHash(PHONE));

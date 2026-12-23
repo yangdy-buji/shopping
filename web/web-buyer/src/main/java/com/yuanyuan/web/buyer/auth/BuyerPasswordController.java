@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 手机号注册、密码登录与找回密码（中国站注册登录分离，cn-#90）：站点登录方式含 {@code password} 时开放，否则 403 AUTH_LOGIN_METHOD_DISABLED。
+ * 手机号注册、密码登录与找回密码（中国站注册登录分离，cn-#97）：站点登录方式含 {@code password} 时开放，否则 403 AUTH_LOGIN_METHOD_DISABLED。
  * 会话的建立与轮换同验证码登录（{@link BuyerAuthController#establish}）。
  */
 @Tag(name = "buyer-auth")

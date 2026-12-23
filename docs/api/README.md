@@ -69,7 +69,7 @@
 
 `POST /auth/otp/send`（手机号或邮箱二选一，60 秒冷却）→ `POST /auth/otp/verify`（未注册则同时注册）。小程序、App 的返回里带 `sessionToken`。
 
-中国站注册与登录分开（cn-#90），手机号未注册时上面两个接口返回 `AUTH_PHONE_NOT_REGISTERED`、不发短信：
+中国站注册与登录分开（cn-#97），手机号未注册时上面两个接口返回 `AUTH_PHONE_NOT_REGISTERED`、不发短信：
 
 - 注册：`POST /auth/register/otp` → `POST /auth/register`（带 `agreementAccepted: true`），通过即登录；之后 `PUT /auth/password` 设密码、`PUT /account/profile` 设昵称，都可以不设。
 - 登录：`POST /auth/password/login { phone, password }`，不发短信。

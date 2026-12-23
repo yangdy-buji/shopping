@@ -98,7 +98,7 @@ class LoginSessions {
                                 "revokeUrl",
                                 buyerBaseUrl + "/account/sessions/revoke?token=" + revokeToken)));
             } else if (u != null) {
-                // 只有手机号的账号（中国站）没有邮箱：发站内信，点开到账户页的“已登录设备”自行登出（cn-#90）
+                // 只有手机号的账号（中国站）没有邮箱：发站内信，点开到账户页的“已登录设备”自行登出（cn-#97）
                 notifications.sendNow(new NotificationSendApi.SendNowCommand(
                         "INBOX:new-device-" + row.id,
                         "AUTH_NEW_DEVICE",

@@ -15,7 +15,7 @@ export function withNext(path: string, next: string): string {
   return next === "/" ? path : `${path}?next=${encodeURIComponent(next)}`;
 }
 
-/** 手机号注册、登录、找回密码三个表单共用的提交状态：错误、重发倒计时、人机验证与登录后的跳转（cn-#90）。 */
+/** 手机号注册、登录、找回密码三个表单共用的提交状态：错误、重发倒计时、人机验证与登录后的跳转（cn-#97）。 */
 export function usePhoneAuth() {
   const tg = useTranslations("common");
   const t = useTranslations("account.phoneAuth");

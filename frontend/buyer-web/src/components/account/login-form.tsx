@@ -24,7 +24,7 @@ const US_METHODS: LoginMethod[] = ["email-otp", "google", "apple"];
  * 邮箱或手机号验证码一步登录或注册（用户、商家与权限）；Google / Apple 按钮按后端已启用的方式显示。
  * 社交账号与已有邮箱账号相同时，回调带 social=bind，在这里输入发到该邮箱的验证码完成绑定。
  *
- * methods 是站点登录方式（site/settings 的 loginMethods，cn-#27）：中国站开放密码登录（cn-#90），
+ * methods 是站点登录方式（site/settings 的 loginMethods，cn-#27）：中国站开放密码登录（cn-#97），
  * 登录与注册用 PhoneLoginForm / RegisterForm，这里只剩微信首次登录绑定手机号；
  * 邮箱与手机号都开时可以切换，未列出的方式不显示（接口同样拒绝）。
  *

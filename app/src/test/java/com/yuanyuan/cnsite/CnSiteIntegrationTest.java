@@ -683,7 +683,7 @@ class CnSiteIntegrationTest {
         assertThat(snapshot.normalizedHash()).isNotBlank();
     }
 
-    /** 手机号注册（§5.9 第 1 条，cn-#12、cn-#27、cn-#90）：短信经阿里云短信接入包发出；登录短信不发给未注册的手机号；邮箱验证码在中国站被拒。 */
+    /** 手机号注册（§5.9 第 1 条，cn-#12、cn-#27、cn-#97）：短信经阿里云短信接入包发出；登录短信不发给未注册的手机号；邮箱验证码在中国站被拒。 */
     @Test
     void phoneCodeSignsUpThroughAliyunSmsAndEmailCodeIsRefused() throws Exception {
         CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
@@ -704,7 +704,7 @@ class CnSiteIntegrationTest {
         assertThat(bad.statusCode()).as(bad.body()).isEqualTo(400);
 
         SMS.clear();
-        // 登录短信只发给已注册的手机号（cn-#90）
+        // 登录短信只发给已注册的手机号（cn-#97）
         HttpResponse<String> notRegistered =
                 post(http, cookies, "/api/buyer/v1/auth/otp/send", "{\"phone\":\"13800138001\"}");
         assertThat(notRegistered.body()).contains("AUTH_PHONE_NOT_REGISTERED");
@@ -763,7 +763,7 @@ class CnSiteIntegrationTest {
                         .query((rs, i) -> rs.getString(1) + "|" + rs.getString(2) + "|" + rs.getString(3))
                         .list())
                 .containsExactly(
-                        "MINIMUM_AGE|cn-2026-12-23|web", "PRIVACY_POLICY|cn-2026-12-23|web", "TERMS|cn-2026-12-23|web");
+                        "MINIMUM_AGE|cn-2026-12-23.2|web", "PRIVACY_POLICY|cn-2026-12-23.2|web", "TERMS|cn-2026-12-23.2|web");
         assertThat(jdbc.sql("SELECT channel FROM otp_challenge WHERE id = :id")
                         .param("id", Long.parseLong(challengeId))
                         .query(String.class)
@@ -783,7 +783,7 @@ class CnSiteIntegrationTest {
     }
 
     /**
-     * 密码登录全流程（cn-#90）：设密码（弱密码被拒）→ 另一台设备用密码登录、不发短信、原设备收到站内信 → 改密码须给旧密码并登出其他设备
+     * 密码登录全流程（cn-#97）：设密码（弱密码被拒）→ 另一台设备用密码登录、不发短信、原设备收到站内信 → 改密码须给旧密码并登出其他设备
      * → 忘记密码用短信重置。
      */
     @Test

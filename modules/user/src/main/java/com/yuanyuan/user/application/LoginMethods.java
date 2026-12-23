@@ -12,14 +12,14 @@ import org.springframework.stereotype.Component;
 /**
  * 本站点开放的买家登录方式（站点参数 {@code shop.auth.login-methods}，中国站 cn-#12、cn-#27）：站点设置接口下发给页面的列表与接口执行用同一份判定，
  * 页面不显示的方式接口也拒绝（{@link UserError#AUTH_LOGIN_METHOD_DISABLED}）。缺省 {@code email-otp,google,apple}（美国站不变），
- * 中国站 {@code password,phone-otp,wechat}（微信登录 cn-#28，密码登录 cn-#90）。写了不认识的方式启动失败。
+ * 中国站 {@code password,phone-otp,wechat}（微信登录 cn-#28，密码登录 cn-#97）。写了不认识的方式启动失败。
  */
 @Component
 class LoginMethods {
 
     static final String EMAIL_OTP = "email-otp";
     static final String PHONE_OTP = "phone-otp";
-    /** 手机号 + 密码（cn-#90）：打开后注册与登录分开，短信验证码只登录、不再顺带注册。 */
+    /** 手机号 + 密码（cn-#97）：打开后注册与登录分开，短信验证码只登录、不再顺带注册。 */
     static final String PASSWORD = "password";
 
     static final String GOOGLE = "google";

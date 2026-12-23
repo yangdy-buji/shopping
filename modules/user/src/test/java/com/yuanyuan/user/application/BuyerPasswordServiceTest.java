@@ -34,7 +34,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** 手机号注册与密码登录（中国站 cn-#90）：短信只在注册、找回时发；失败不暴露账号是否存在；改密码登出其他设备。 */
+/** 手机号注册与密码登录（中国站 cn-#97）：短信只在注册、找回时发；失败不暴露账号是否存在；改密码登出其他设备。 */
 class BuyerPasswordServiceTest {
 
     static final String PHONE = "+8613800138000";

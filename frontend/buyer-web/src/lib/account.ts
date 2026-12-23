@@ -26,10 +26,10 @@ export const accountApi = {
     request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { phone, challengeToken } }),
   verifyPhoneOtp: (body: { challengeId: string; phone: string; code: string; challengeToken?: string; agreementAccepted?: boolean }) =>
     request<BuyerSession>("/api/buyer/v1/auth/otp/verify", { method: "POST", body }),
-  // 微信首次登录绑定手机号的验证码：注册与登录分开后，只有带 wechatBind 才给未注册的手机号发码（cn-#90）
+  // 微信首次登录绑定手机号的验证码：注册与登录分开后，只有带 wechatBind 才给未注册的手机号发码（cn-#97）
   sendWechatBindOtp: (phone: string, challengeToken?: string) =>
     request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { phone, challengeToken, wechatBind: true } }),
-  // 手机号注册、密码登录与找回密码（中国站 cn-#90）
+  // 手机号注册、密码登录与找回密码（中国站 cn-#97）
   registerSendCode: (phone: string, challengeToken?: string) =>
     request<SendOtpResponse>("/api/buyer/v1/auth/register/otp", { method: "POST", body: { phone, challengeToken } }),
   register: (body: S["PhoneRegisterRequest"]) => request<BuyerSession>("/api/buyer/v1/auth/register", { method: "POST", body }),

@@ -124,7 +124,7 @@ class OtpService {
                     Map.of("cooldownSeconds", COOLDOWN.toSeconds()));
         }
         if (to.isSms()) {
-            // 短信要钱：冷却之外再按手机号与全站限条数（cn-#90）
+            // 短信要钱：冷却之外再按手机号与全站限条数（cn-#97）
             smsQuota.acquire(target);
         }
         String code = Hashes.randomDigits(6);

@@ -7,7 +7,7 @@ import { checkPassword, PASSWORD_MAX, type PasswordChecks } from "@/lib/password
 
 const RULES: (keyof PasswordChecks)[] = ["length", "letterAndDigit", "characters"];
 
-/** 密码输入框：可切换显示；设新密码（showRules）时逐条显示强度要求是否满足（cn-#90）。 */
+/** 密码输入框：可切换显示；设新密码（showRules）时逐条显示强度要求是否满足（cn-#97）。 */
 export function PasswordField({ label, value, onChange, autoComplete, showRules = false, required = true }: {
   label: string;
   value: string;

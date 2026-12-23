@@ -18,7 +18,7 @@
 | `ALIYUN_SMS_ACCESS_KEY_ID_REF` / `ALIYUN_SMS_ACCESS_KEY_SECRET_REF` | 凭证引用（`secret:…` 或 `env:…`） | `secret:${shop.env}/aliyun-sms/…` |
 | `SMS_PROVIDER` | 短信路由 | `aliyun-sms` |
 
-## 发送上限（cn-#90，后台参数可调）
+## 发送上限（cn-#97，后台参数可调）
 | 参数 | 含义 | 缺省 |
 | --- | --- | --- |
 | `user.sms.phone-hourly-limit` | 同一手机号每小时条数 | 5 |

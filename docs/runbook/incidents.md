@@ -87,7 +87,7 @@
 
 ## 短信验证码到达每日上限
 
-告警：`shop-sms-daily-cap`（P2），看 `shop_sms_daily_cap_rejected_total`。只有中国站发短信（cn-#90）。
+告警：`shop-sms-daily-cap`（P2），看 `shop_sms_daily_cap_rejected_total`。只有中国站发短信（cn-#97）。
 
 影响：当天剩余时间内注册、短信登录、找回密码发不出短信（`AUTH_SMS_UNAVAILABLE`）；密码登录与微信登录不受影响。次日（站点时区）自动恢复。
 

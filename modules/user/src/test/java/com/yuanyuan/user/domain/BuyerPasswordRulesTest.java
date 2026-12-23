@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** 买家密码强度（cn-#90）：长度、字符、字母加数字、不含手机号、不是常见组合。 */
+/** 买家密码强度（cn-#97）：长度、字符、字母加数字、不含手机号、不是常见组合。 */
 class BuyerPasswordRulesTest {
 
     static final String PHONE = "+8613800138000";

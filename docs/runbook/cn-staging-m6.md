@@ -15,7 +15,7 @@
 | 快递鸟模拟服务（打单、轨迹） | `curl http://m6.lykoi-qilin.ts.net:22122/_mock/orders`；推进轨迹 `curl -X POST 'http://m6.lykoi-qilin.ts.net:22122/_mock/tracks/<运单号>/advance?state=1'`（1 揽收、2 在途、202 派件、3 签收） |
 | 微信支付模拟服务（付款、退款、对账） | 模拟付款页 http://m6.lykoi-qilin.ts.net:22120/_mock/pay；`curl http://m6.lykoi-qilin.ts.net:22120/_mock/orders`；回调结果 `/_mock/notifications`；退款缺省 3 秒后成功，`curl -X POST 'http://m6.lykoi-qilin.ts.net:22120/_mock/refunds/<退款单号>/result?status=ABNORMAL'` 定异常 |
 | 微信登录（小程序换 openid 与手机号，cn-#59） | 后端经 wechatpay-mock 换码：开发者工具 `wx.login` 的任意 code 对应同一个微信用户，code 传 `mock-<名字>` 模拟其他用户；`bind-phone` 的 `phoneCode` 传 11 位手机号即绑到该号码。见 `docs/runbook/cn-wechat-login.md` |
-| 支付宝模拟服务（支付页、退款） | 收银台跳转地址里的 `alipay-mock:12123` 换成 `m6.lykoi-qilin.ts.net:22123` 打开支付页；已打开待付款的交易 http://m6.lykoi-qilin.ts.net:22123/_mock/pay；`curl http://m6.lykoi-qilin.ts.net:22123/_mock/trades` |
+| 支付宝沙箱（2026-12-23 起，cn-#90） | 结算页选支付宝会跳到支付宝沙箱收银台，用沙箱买家账号付款（Roo 出海空间凭证，见 `docs/runbook/cn-alipay.md`）；付款通知经 `https://www.vsshop.cn/webhooks/…` 回来。模拟服务仍在 http://m6.lykoi-qilin.ts.net:22123，但后端不再用它 |
 | 诺诺模拟服务（电子发票） | `curl http://m6.lykoi-qilin.ts.net:22124/_mock/invoices`；立即定结果 `curl -X POST 'http://m6.lykoi-qilin.ts.net:22124/_mock/invoices/<订单号>/result?status=22&reason=测试'`；令牌换取次数 `/_mock/tokens` |
 | MySQL / Redis / OpenSearch | m6 本机回环 23306 / 26379 / 29200 |
 
@@ -42,7 +42,7 @@ compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后�
 - **网关入口**：用 mw-gateway 的入口工具（`/mcp` 的 `gateway_internal_entry_create`，`openExternalAccess=true`；证书绑定的解析服务是阿里云时自动走 FRP）为两个主机名各建一个入口。前提是 mw-gateway「系统设置」的入口域名后缀白名单里有 `vsshop.cn`。
 - **平台设置**：`deploy/env/cn-staging.site.env` 的 `SITE_HOSTS` 加两个主机名（否则返回“该站点不由本服务提供”）。`PUBLIC_BUYER_URL`、`S3_PUBLIC_ENDPOINT` 暂时仍是 `uxapp.yangdy.com`，等 vsshop.cn 公网可访问并与小程序侧约好后再切。
 - **以后再加对外域名**（cn-#83）：不用改 `SITE_HOSTS` 重新部署，在管理后台“系统设置 / 参数与功能开关”把域名加进 `site.extra-hosts`（逗号分隔）即时生效；网关侧只要域名有公网证书覆盖就能建入口。
-- **验证**：`curl --resolve www.vsshop.cn:443:8.136.107.173 https://www.vsshop.cn/api/buyer/v1/home`。
+- **验证**：`curl --resolve www.vsshop.cn:443:8.136.107.173 https://www.vsshop.cn/api/buyer/v1/catalog/home`。
 
 ## 2. 部署
 
@@ -74,7 +74,8 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
 - 手机号验证码登录：验证码经阿里云短信模拟服务（按官方算法验签），从 `/_mock/messages` 读取。
 - 快递鸟（C5-1b）：连接 `kdniao-sf` 指向快递鸟模拟服务（按文档算法验签），打单出顺丰运单号、面单 PDF、取消、轨迹订阅；用控制接口推进轨迹，推送经网关到 `/webhooks/logistics/kdniao/kdniao-sf`，包裹轨迹随之更新（`/_mock/pushes` 看平台应答）。
 - 下单 → 微信扫码付款 → 快递鸟打单签收 → 取消退款整链：`ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u -' < scripts/demo/cn-site/payment-chain.py`（C5-1c1，记录 `docs/demos/cn-c5-1c1/`）。演示同时走一单支付宝电脑网站支付与退款（C5-1c2）。演示还为支付宝单之外的微信单申请个人抬头发票，确认收货后等定时任务 `invoice.issue` 经诺诺模拟服务开具（C5-1d，最多等 8 分钟）。
-- 真实微信支付 / 支付宝回调需要公网 https：m6 没有入口，Cloudflare 改动需用户批准；在 m6 上只用模拟服务。
+- 支付宝接的是沙箱：付款通知经公网 `https://www.vsshop.cn/webhooks/payment/alipay/alipay-main` 进来，m6 要能访问 `openapi-sandbox.dl.alipaydev.com`。微信支付没有沙箱，仍用模拟服务。
+- 上面的整链演示脚本里支付宝那一单走模拟服务：跑之前把 `cn-staging.site.env` 的 `ALIPAY_*` 临时换回模拟值（网关 `http://alipay-mock:12123/gateway.do`、AppID `2021000000000001`、卖家 `2088000000000001`、通知 `http://gateway:8000/webhooks/payment/alipay/alipay-main`，去掉两个 `_REF`）再部署。切换前用模拟服务付的支付宝订单，切换后不能再查单和退款。
 
 ## 5. 回退与清理
 

@@ -6,7 +6,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * 买家密码哈希（user.password_hash，cn-#90）。不放进 {@link UserRow}：那里有整行回写（updateById），带上哈希会把并发改掉的密码写回去，
+ * 买家密码哈希（user.password_hash，cn-#97）。不放进 {@link UserRow}：那里有整行回写（updateById），带上哈希会把并发改掉的密码写回去，
  * 也会让哈希随账号对象到处传。写入都是条件更新。
  */
 @Component
