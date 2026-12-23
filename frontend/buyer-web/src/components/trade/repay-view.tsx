@@ -227,7 +227,7 @@ export function RepayView({ parent }: { parent: string }) {
       ) : (
       <>
       {noCard && <CardMinimumNotice paypal={!!paypal} loaded={optionsLoaded} />}
-      {available.length > 1 && !noCard && <MethodTabs value={method} onChange={setPayWith} available={available} />}
+      {!noCard && <MethodTabs value={method} onChange={setPayWith} available={available} />}
       {method === "WECHAT_PAY" && wechat ? (
         <>
           <WechatPayNote />

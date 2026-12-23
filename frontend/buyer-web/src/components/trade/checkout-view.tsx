@@ -376,7 +376,7 @@ export function CheckoutView({ sid }: { sid: string }) {
           ) : (
             <>
               {noCard && <CardMinimumNotice paypal={!!paypal} loaded={optionsLoaded} />}
-              {available.length > 1 && !noCard && <MethodTabs value={method} onChange={setPayWith} available={available} />}
+              {!noCard && <MethodTabs value={method} onChange={setPayWith} available={available} />}
               {method === "WECHAT_PAY" && wechat && <WechatPayNote />}
               {method === "ALIPAY" && alipay && <AlipayNote />}
               {waitingOptions && <p role="status" className="text-sm text-ink-muted">{t("loadingPaymentOptions")}</p>}
