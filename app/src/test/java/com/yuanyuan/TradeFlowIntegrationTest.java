@@ -613,8 +613,7 @@ class TradeFlowIntegrationTest {
                 .extracting(OrderPaid.AmountDetailBrief::component)
                 .contains("ITEM_PRICE", "FREIGHT", "TAX");
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
-            OutboundMessage m = mail.last("trade.buyer@example.test");
-            assertThat(m.subject()).isEqualTo("Order confirmed: " + paidParent);
+            OutboundMessage m = mail.last("trade.buyer@example.test", "Order confirmed: " + paidParent);
             assertThat(m.textBody())
                     .contains("Air Purifier")
                     .contains("Visa ending in 4242")
@@ -644,7 +643,9 @@ class TradeFlowIntegrationTest {
                         .get("payAmount")
                         .get("amount")
                         .asString());
-        assertThat(mail.last("trade.buyer@example.test").textBody()).contains("  $" + firstLineItemAmount + "\n");
+        assertThat(mail.last("trade.buyer@example.test", "Order confirmed: " + paidParent)
+                        .textBody())
+                .contains("  $" + firstLineItemAmount + "\n");
         JsonNode list = body(buyer.get("/api/buyer/v1/orders?tab=WAIT_SHIP"));
         assertThat(list.get("total").asLong()).isEqualTo(1);
         // 各页签数量与列表页签同一口径（小程序个人中心角标，cn-#56）
@@ -715,7 +716,7 @@ class TradeFlowIntegrationTest {
                                 .count())
                         .isEqualTo(1);
             });
-            OutboundMessage m = mail.last("trade.buyer@example.test");
+            OutboundMessage m = mail.last("trade.buyer@example.test", "Order confirmed: " + parent);
             assertThat(m.textBody())
                     .contains("2 shipments")
                     .contains("HEPA Filter")
@@ -2761,8 +2762,8 @@ class TradeFlowIntegrationTest {
         HttpResponse<String> sent = b.post("/api/buyer/v1/auth/otp/send", "{\"email\":\"" + email + "\"}");
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
         String challengeId = body(sent).get("challengeId").asString();
-        String code =
-                AccountFlowIntegrationTest.match(mail.last(email.toLowerCase()).subject(), "(\\d{6})");
+        String code = AccountFlowIntegrationTest.match(
+                mail.last(email.toLowerCase(), "verification code").subject(), "(\\d{6})");
         HttpResponse<String> verified = b.post(
                 "/api/buyer/v1/auth/otp/verify",
                 "{\"challengeId\":\"" + challengeId + "\",\"email\":\"" + email + "\",\"code\":\"" + code + "\"}");

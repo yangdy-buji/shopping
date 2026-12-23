@@ -168,13 +168,9 @@ class PrivacyRightsIntegrationTest {
             return new SendReceipt(MessageChannel.EMAIL, "test", "<" + sent.size() + "@test>");
         }
 
-        OutboundMessage last(String to) {
-            for (int i = sent.size() - 1; i >= 0; i--) {
-                if (sent.get(i).to().equals(to)) {
-                    return sent.get(i);
-                }
-            }
-            throw new AssertionError("no email to " + to);
+        /** 发给 to、主题含 subjectPart 的最后一封，见 {@link AccountFlowIntegrationTest#lastMail}。 */
+        OutboundMessage last(String to, String subjectPart) {
+            return AccountFlowIntegrationTest.lastMail(sent, to, subjectPart);
         }
 
         List<OutboundMessage> to(String to) {
@@ -284,7 +280,7 @@ class PrivacyRightsIntegrationTest {
         HttpResponse<String> sent = b.post("/api/buyer/v1/auth/otp/send", "{\"email\":\"" + email + "\"}");
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
         String challengeId = body(sent).get("challengeId").asString();
-        String code = match(mail.last(email).subject(), "(\\d{6})");
+        String code = match(mail.last(email, "verification code").subject(), "(\\d{6})");
         HttpResponse<String> verified = b.post(
                 "/api/buyer/v1/auth/otp/verify",
                 "{\"challengeId\":\"" + challengeId + "\",\"email\":\"" + email + "\",\"code\":\"" + code + "\"}");
@@ -438,8 +434,7 @@ class PrivacyRightsIntegrationTest {
                 .isEqualTo(Hashes.emailHash(email));
         assertThat(guestContacts.revealContact(caseNo).email()).isEqualTo(email);
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-            OutboundMessage receipt = mail.last(email);
-            assertThat(receipt.subject()).contains(caseNo);
+            OutboundMessage receipt = mail.last(email, caseNo);
             assertThat(receipt.textBody()).doesNotContain("SECRET-BODY-123").contains("2 business days");
         });
         // 同一 requestId 重放不重复建单
@@ -553,8 +548,7 @@ class PrivacyRightsIntegrationTest {
                         .query(String.class)
                         .single())
                 .isEqualTo("cs:DONE,fulfillment:DONE,notification:DONE,payment:DONE,product:DONE,trade:DONE,user:DONE");
-        await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(mail.last(email).subject()).contains("complete"));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mail.last(email, "complete"));
 
         JsonNode mine = body(b.get("/api/buyer/v1/privacy/requests"));
         assertThat(mine.get(0).get("downloadable").asBoolean()).isTrue();
@@ -649,7 +643,9 @@ class PrivacyRightsIntegrationTest {
                         () -> assertThat(status(no)).as(() -> tasksOf(no)).isEqualTo("COMPLETED"));
         // 关闭确认邮件在任务完成后异步发出，等它到达
         await().atMost(Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(mail.last(email).subject()).isEqualTo("Your account has been closed"));
+                .untilAsserted(() -> assertThat(
+                                mail.last(email, "account has been closed").subject())
+                        .isEqualTo("Your account has been closed"));
         assertThat(jdbc.sql("SELECT COUNT(*) FROM cart_item WHERE user_id = ?")
                         .param(uid)
                         .query(Integer.class)
@@ -814,8 +810,7 @@ class PrivacyRightsIntegrationTest {
                 .asString();
         PrivacyAdminApi.PrivacyRequestDetail extended = privacyAdmin.extend(no2, 30, "Need documents", 1L);
         assertThat(extended.summary().extendedDueAt()).isNotNull();
-        await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(mail.last(email2).subject()).contains("more time"));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mail.last(email2, "more time"));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> privacyAdmin.extend(no2, 10, "again", 1L))
                 .hasFieldOrPropertyWithValue("code", "PRIVACY_ALREADY_EXTENDED");
         PrivacyAdminApi.PrivacyRequestDetail rejected = privacyAdmin.reject(no2, "Could not verify", 1L);
@@ -845,9 +840,10 @@ class PrivacyRightsIntegrationTest {
             assertThat(t.retainedReason()).isNull();
             assertThat(t.handlerNote()).isEqualTo("内部核对备注 internal-only");
         });
-        await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(mail.last(email).subject()).contains("complete"));
-        assertThat(mail.last(email).textBody()).doesNotContain("internal-only").doesNotContain("kept as required");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mail.last(email, "complete"));
+        assertThat(mail.last(email, "complete").textBody())
+                .doesNotContain("internal-only")
+                .doesNotContain("kept as required");
     }
 
     @Test
@@ -861,7 +857,7 @@ class PrivacyRightsIntegrationTest {
         assertThat(start.statusCode()).as(start.body()).isEqualTo(200);
         String changeNo = body(start).get("changeNo").asString();
         String oldChallenge = body(start).get("challengeId").asString();
-        String oldCode = match(mail.last(oldEmail).subject(), "(\\d{6})");
+        String oldCode = match(mail.last(oldEmail, "verification code").subject(), "(\\d{6})");
 
         HttpResponse<String> current = b.post(
                 "/api/buyer/v1/auth/email-change/confirm-current",
@@ -869,7 +865,7 @@ class PrivacyRightsIntegrationTest {
                         + "\",\"newEmail\":\"" + newEmail + "\"}");
         assertThat(current.statusCode()).as(current.body()).isEqualTo(200);
         String newChallenge = body(current).get("challengeId").asString();
-        String newCode = match(mail.last(newEmail).subject(), "(\\d{6})");
+        String newCode = match(mail.last(newEmail, "verification code").subject(), "(\\d{6})");
 
         HttpResponse<String> done = b.post(
                 "/api/buyer/v1/auth/email-change/confirm-new",
@@ -890,8 +886,7 @@ class PrivacyRightsIntegrationTest {
                         java.util.Objects::nonNull);
         assertThat(notice.textBody()).doesNotContain(newEmail);
         String token = match(notice.textBody(), "token=([A-Za-z0-9_-]+)");
-        await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(mail.last(newEmail).subject()).contains("confirmed"));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mail.last(newEmail, "confirmed"));
 
         HttpResponse<String> undo =
                 new Browser().post("/api/buyer/v1/auth/email-change/undo", "{\"token\":\"" + token + "\"}");

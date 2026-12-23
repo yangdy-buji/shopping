@@ -107,13 +107,9 @@ class RiskIntegrationTest {
             return new SendReceipt(MessageChannel.EMAIL, "test", "<" + sent.size() + "@test>");
         }
 
-        OutboundMessage last(String to) {
-            for (int i = sent.size() - 1; i >= 0; i--) {
-                if (sent.get(i).to().equals(to)) {
-                    return sent.get(i);
-                }
-            }
-            throw new AssertionError("no email to " + to);
+        /** 发给 to、主题含 subjectPart 的最后一封，见 {@link AccountFlowIntegrationTest#lastMail}。 */
+        OutboundMessage last(String to, String subjectPart) {
+            return AccountFlowIntegrationTest.lastMail(sent, to, subjectPart);
         }
     }
 
@@ -705,7 +701,7 @@ class RiskIntegrationTest {
         HttpResponse<String> sent = b.post("/api/buyer/v1/auth/otp/send", "{\"email\":\"" + email + "\"}");
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
         String challengeId = body(sent).get("challengeId").asString();
-        String code = match(mail.last(email).subject(), "(\\d{6})");
+        String code = match(mail.last(email, "verification code").subject(), "(\\d{6})");
         Long blockId = riskAdmin.addBlock(new RiskAdminApi.AddBlockCommand(
                 rid(), BlockType.EMAIL_DOMAIN, "later-blocked.test", "abuse", null, 1L));
         String verify =
@@ -931,7 +927,7 @@ class RiskIntegrationTest {
             return sent.statusCode();
         }
         String challengeId = body(sent).get("challengeId").asString();
-        String code = match(mail.last(email).subject(), "(\\d{6})");
+        String code = match(mail.last(email, "verification code").subject(), "(\\d{6})");
         return b.post(
                         "/api/buyer/v1/auth/otp/verify",
                         "{\"challengeId\":\"" + challengeId + "\",\"email\":\"" + email + "\",\"code\":\"" + code
@@ -950,7 +946,7 @@ class RiskIntegrationTest {
             HttpResponse<String> sent = b.post("/api/buyer/v1/auth/otp/send", "{\"email\":\"" + email + "\"}");
             assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
             String challengeId = body(sent).get("challengeId").asString();
-            String code = match(mail.last(email).subject(), "(\\d{6})");
+            String code = match(mail.last(email, "verification code").subject(), "(\\d{6})");
             HttpResponse<String> verified = b.post(
                     "/api/buyer/v1/auth/otp/verify",
                     "{\"challengeId\":\"" + challengeId + "\",\"email\":\"" + email + "\",\"code\":\"" + code + "\"}");

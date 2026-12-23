@@ -508,8 +508,8 @@ class AnalyticsFunnelIntegrationTest {
         HttpResponse<String> sent = b.post("/api/buyer/v1/auth/otp/send", "{\"email\":\"" + email + "\"}");
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
         String challengeId = body(sent).get("challengeId").asString();
-        String code =
-                AccountFlowIntegrationTest.match(mail.last(email.toLowerCase()).subject(), "(\\d{6})");
+        String code = AccountFlowIntegrationTest.match(
+                mail.last(email.toLowerCase(), "verification code").subject(), "(\\d{6})");
         HttpResponse<String> verified = b.post(
                 "/api/buyer/v1/auth/otp/verify",
                 "{\"challengeId\":\"" + challengeId + "\",\"email\":\"" + email + "\",\"code\":\"" + code + "\"}");

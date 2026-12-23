@@ -1521,7 +1521,8 @@ class FulfillmentFlowIntegrationTest {
         HttpResponse<String> sent = buyer.post("/api/buyer/v1/auth/otp/send", "{\"email\":\"" + email + "\"}");
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
         String challengeId = body(sent).get("challengeId").asString();
-        String code = AccountFlowIntegrationTest.match(mail.last(email).subject(), "(\\d{6})");
+        String code = AccountFlowIntegrationTest.match(
+                mail.last(email, "verification code").subject(), "(\\d{6})");
         HttpResponse<String> verified = buyer.post(
                 "/api/buyer/v1/auth/otp/verify",
                 "{\"challengeId\":\"" + challengeId + "\",\"email\":\"" + email + "\",\"code\":\"" + code + "\"}");
