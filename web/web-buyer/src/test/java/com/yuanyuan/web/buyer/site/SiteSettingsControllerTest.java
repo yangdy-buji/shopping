@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.yuanyuan.aftersale.api.AftersaleQueryApi;
+import com.yuanyuan.search.api.HomeApi;
 import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.RiskApi;
 import java.util.List;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.Test;
 
 /** 站点设置里的站点参数与备案信息（中国站设计 §5.10，变更 cn-#26）。 */
 class SiteSettingsControllerTest {
+
+    private static final HomeApi home = mock(HomeApi.class);
 
     private static SiteSettingsController.SiteSettingsResponse settings(
             Map<String, String> config, List<String> locales) {
@@ -34,11 +37,24 @@ class SiteSettingsControllerTest {
                 risk,
                 auth,
                 aftersales,
+                home,
                 cn,
                 "",
                 "",
                 locales);
         return c.settings().getBody();
+    }
+
+    /** 顶部公告（变更 iteration-5 #1044）：CMS 有生效公告时原样带出，没有时为 null（买家端不显示公告条）。 */
+    @Test
+    void announcementComesFromCmsAndIsNullWhenNoneIsActive() {
+        assertThat(settings(Map.of(), List.of("zh-CN")).announcement()).isNull();
+
+        when(home.currentAnnouncement())
+                .thenReturn(Optional.of(new HomeApi.AnnouncementView("春节期间照常发货", "/help/shipping")));
+        var a = settings(Map.of(), List.of("zh-CN")).announcement();
+        assertThat(a.text()).isEqualTo("春节期间照常发货");
+        assertThat(a.link()).isEqualTo("/help/shipping");
     }
 
     @Test

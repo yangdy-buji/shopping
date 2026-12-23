@@ -72,6 +72,10 @@
 
 ```ts
 {
+  announcement?: {
+    link?: string
+    text?: string
+  }
   brandName?: string
   brandWordmark?: string
   businessLicenseCreditCode?: string
@@ -992,7 +996,7 @@ string
       variantCount?: number
     }[]
     title?: string
-    type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY"
+    type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY" | "ANNOUNCEMENT"
   }[]
   page?: string
 }

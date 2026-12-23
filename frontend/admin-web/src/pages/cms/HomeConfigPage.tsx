@@ -9,6 +9,7 @@ import { adminApi, type FloorItem, type FloorType, type SaveFloorRequest } from 
 import { t as tr } from "../../i18n";
 import { useCloseGuard } from "../../ui/useCloseGuard";
 import { formatSiteTime } from "../../siteTime";
+import { AnnouncementCard } from "./AnnouncementCard";
 
 /**
  * 前台导购 / 首页配置（管理后台 #3）：楼层新建与编辑（草稿）、发布、下线、上下移动、定时上下线（开始 / 结束时间）与按时刻预览。
@@ -20,6 +21,8 @@ const TYPE_LABELS: Record<FloorType, string> = {
   PRODUCT_LIST: tr("商品楼层"),
   RECENTLY_VIEWED: tr("最近浏览"),
   COUPON_ENTRY: tr("优惠券入口"),
+  // 顶部公告不是楼层：在本页上方的“顶部公告”卡片里维护（AnnouncementCard），楼层类型下拉里不出现
+  ANNOUNCEMENT: tr("顶部公告"),
 };
 const STATUS: Record<string, { label: string; color: string }> = {
   DRAFT: { label: tr("草稿"), color: "default" },
@@ -147,6 +150,8 @@ export function HomeConfigPage() {
   };
 
   return (
+    <>
+    <AnnouncementCard />
     <Card
       title={tr("首页配置")}
       extra={
@@ -247,6 +252,7 @@ export function HomeConfigPage() {
         </Space>
       </Drawer>
     </Card>
+    </>
   );
 }
 
@@ -257,7 +263,11 @@ function FloorForm({ initial, onSubmit, onDirty }: { initial: FloorFormValues; o
   return (
     <Form form={form} layout="vertical" initialValues={initial} onValuesChange={onDirty} onFinish={onSubmit}>
       <Form.Item label={tr("楼层类型")} name="type" rules={[{ required: true }]}>
-        <Select options={Object.entries(TYPE_LABELS).map(([value, label]) => ({ value, label }))} />
+        <Select
+          options={Object.entries(TYPE_LABELS)
+            .filter(([value]) => value !== "ANNOUNCEMENT")
+            .map(([value, label]) => ({ value, label }))}
+        />
       </Form.Item>
       <Form.Item label={tr("标题")} name="title">
         <Input maxLength={128} />

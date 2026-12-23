@@ -7289,6 +7289,17 @@
           }
         }
       },
+      "Announcement": {
+        "type": "object",
+        "properties": {
+          "link": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "AssetMoney": {
         "type": "object",
         "properties": {
@@ -9227,7 +9238,8 @@
               "CATEGORY_ENTRY",
               "PRODUCT_LIST",
               "RECENTLY_VIEWED",
-              "COUPON_ENTRY"
+              "COUPON_ENTRY",
+              "ANNOUNCEMENT"
             ]
           }
         }
@@ -12181,6 +12193,9 @@
       "SiteSettingsResponse": {
         "type": "object",
         "properties": {
+          "announcement": {
+            "$ref": "#/components/schemas/Announcement"
+          },
           "brandName": {
             "type": "string"
           },

@@ -1,12 +1,22 @@
 package com.yuanyuan.search.api;
 
 import java.util.List;
+import java.util.Optional;
 
 /** 首页楼层（导购配置，买家端读取；应用内与 CDN 各缓存 60 秒）。 */
 public interface HomeApi {
 
     /** 当前生效的已发布楼层，商品楼层已解析为卡片、类目入口已解析为名称与 slug。 */
     HomeView getHome(String page);
+
+    /**
+     * 当前生效的全站顶部公告（变更 iteration-5 #1044）：页面 SITE 下已发布、在生效时间内的第一条；没有时为空，买家端不显示公告条。
+     * 与首页一样在本实例缓存 60 秒，后台保存、发布、下线时失效。
+     */
+    Optional<AnnouncementView> currentAnnouncement();
+
+    /** @param text 公告文字（纯文本） @param link 可选链接（站内路径或 https），没有为 null */
+    record AnnouncementView(String text, String link) {}
 
     record HomeView(String page, List<FloorView> floors) {}
 

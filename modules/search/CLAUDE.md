@@ -5,7 +5,7 @@
 ## 职责
 - 商品索引（OpenSearch，别名 `item`，物理索引 `item_v*`）：按产品一个文档、按 family 折叠，事件驱动同步 + 全量重建
 - 买家搜索与类目列表：关键词、前台类目（展开为后台类目）、品牌 / 价格 / 属性 / 有货 / 履约类型 / 配送方筛选，分面，排序，零结果减词重试与拼写建议
-- CMS 简版：首页楼层（`home_config`）
+- CMS 简版：首页楼层（`home_config`）；全站顶部公告也存这张表（页面 `SITE`、类型 `ANNOUNCEMENT`，只此一种组合；`HomeApi.currentAnnouncement()`，60 秒缓存；变更 iteration-5 #1044）
 
 ## 包结构
 - `api`（X1 只读追加，platform-spi #608）：`SearchQueryStatsApi.queryStats(from, to, limit)`（`search_query_stat` 前 N 个词的逐日行，≤ 92 天；给选品站内热度来源；没放进 `SearchApi` 以免改 web-buyer 的测试替身）

@@ -1377,8 +1377,6 @@
       "coupons": "Coupons"
     },
     "announcementBar": {
-      "returns": "{days}-day returns",
-      "shipsFromUs": "Ships from the US",
       "dismiss": "Dismiss announcement"
     },
     "headerActions": {

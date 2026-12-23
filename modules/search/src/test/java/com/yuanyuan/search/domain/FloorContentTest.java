@@ -83,4 +83,30 @@ class FloorContentTest {
                 .isEmpty();
         assertThat(FloorContent.normalize(FloorType.COUPON_ENTRY, null)).isEmpty();
     }
+
+    /** 顶部公告（变更 iteration-5 #1044）：文字必填、一行、不超过 80 字；链接可选，只允许站内路径或 https。 */
+    @Test
+    void normalizesAnnouncementAndRejectsBadTextOrLink() {
+        assertThat(FloorContent.normalize(
+                        FloorType.ANNOUNCEMENT, Map.of("text", "  春节期间照常发货  ", "link", "/help/shipping")))
+                .containsExactly(Map.entry("text", "春节期间照常发货"), Map.entry("link", "/help/shipping"));
+        assertThat(FloorContent.normalize(FloorType.ANNOUNCEMENT, Map.of("text", "x", "link", " ")))
+                .containsExactly(Map.entry("text", "x"));
+        assertThat(FloorContent.announcement(Map.of("text", "字".repeat(80))).text())
+                .hasSize(80);
+
+        for (Map<String, Object> bad : List.<Map<String, Object>>of(
+                Map.of(),
+                Map.of("text", "  "),
+                Map.of("text", "字".repeat(81)),
+                Map.of("text", "第一行\n第二行"),
+                Map.of("text", "x", "link", "javascript:alert(1)"),
+                Map.of("text", "x", "link", "http://example.com"),
+                Map.of("text", "x", "link", "//evil.example"))) {
+            assertThatThrownBy(() -> FloorContent.normalize(FloorType.ANNOUNCEMENT, bad))
+                    .isInstanceOfSatisfying(
+                            com.yuanyuan.common.BizException.class,
+                            e -> assertThat(e.code()).isEqualTo("CMS_FLOOR_CONTENT_INVALID"));
+        }
+    }
 }
