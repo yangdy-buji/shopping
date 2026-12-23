@@ -223,3 +223,5 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 资质扫描 `scanLicenses`（任务 fulfillment.provider-license）不开事务：按 id 游标每批 `LICENSE_BATCH` 条，每条资质经 `TransactionTemplate` 单独事务（`markExpiring` / `markExpired`，条件更新 `moveLicense`），过期引起的停派在该条事务内；单条失败跳过
 - 读后写一律条件更新：`DeliveryControl.releaseRiskHold`（risk_hold = 1 + version，0 行重读仍暂停则 FUL_STATE_INVALID）、返工重开服务履约单只从 FULFILLED、服务方配送签收只改 OUTBOUND 且未签收的包裹（0 行不发 PackageDelivered）
 - 扫描轨迹未终结的包裹（兜底轮询、丢件判定、代发签收兜底）一律 `in("track_status", FulfillmentStore.OPEN_TRACK)`，不写 `notIn` 终态：签收后 status 仍是 OUTBOUND，`notIn` 会扫完全部历史已签收包裹；测试 `OpenTrackStatusTest`
+
+面单文件与拣货单（cn-#93，迁移 V202612229912）：`LabelFiles` 在打单成功后取回面单并加密存 `package_label_file`（只对面单地址不是网址的 PDF，即中国站快递鸟；1157 只在下单后 24 小时内有效），打印经它读，任务 `fulfillment.label-file-fetch` 补取；`PickSheets` 用 `common` 的中文字体画拣货单。打单失败时渠道给的说明存 `delivery_order.label_fail_detail`（接入包已去掉个人信息）。

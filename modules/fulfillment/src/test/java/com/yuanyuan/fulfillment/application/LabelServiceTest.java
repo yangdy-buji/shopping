@@ -37,10 +37,12 @@ class LabelServiceTest {
     final StoreFixture f = new StoreFixture();
     final AddressVerifier verifier = mock(AddressVerifier.class);
     final LabelPurchaser purchaser = mock(LabelPurchaser.class);
+    final LabelFiles files = mock(LabelFiles.class);
     final LabelService labels = new LabelService(
             f.store,
             purchaser,
             new VoidService(f.store, mock(com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.class), f.tx),
+            files,
             verifier,
             f.tx,
             mock(ObjectProvider.class));
@@ -105,6 +107,32 @@ class LabelServiceTest {
                         e -> assertThat(e.code()).isEqualTo(CommonError.COMMON_INVALID_ARGUMENT.name()));
 
         verify(f.deliveries, never()).update(isNull(), any(Wrapper.class));
+    }
+
+    @Test
+    void failureKeepsTheProvidersExplanation() {
+        givenPendingDelivery();
+        givenWarehouse();
+        when(f.deliveries.update(isNull(), any(Wrapper.class))).thenReturn(1);
+        when(purchaser.buy(any()))
+                .thenReturn(LabelPurchaser.Outcome.fail(
+                        com.yuanyuan.fulfillment.api.LabelFailReason.INSUFFICIENT_BALANCE, "105 没有可用套餐"));
+
+        assertThat(labels.label("DL1", List.of(), true).success()).isFalse();
+
+        ArgumentCaptor<Wrapper> updates = ArgumentCaptor.forClass(Wrapper.class);
+        verify(f.deliveries, times(2)).update(isNull(), updates.capture());
+        AbstractWrapper failed = (AbstractWrapper) updates.getAllValues().getLast();
+        assertThat(failed.getSqlSet()).contains("label_fail_detail");
+        assertThat(failed.getParamNameValuePairs()).containsValue("105 没有可用套餐");
+        verify(files, never()).keep(any());
+    }
+
+    private void givenWarehouse() {
+        com.yuanyuan.fulfillment.infrastructure.ShipFromAddressRow from =
+                new com.yuanyuan.fulfillment.infrastructure.ShipFromAddressRow();
+        from.warehouseId = 1L;
+        when(f.shipFrom.selectOne(any(Wrapper.class))).thenReturn(from);
     }
 
     private void givenPendingDelivery() {

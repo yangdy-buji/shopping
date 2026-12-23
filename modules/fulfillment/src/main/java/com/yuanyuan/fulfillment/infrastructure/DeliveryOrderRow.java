@@ -63,6 +63,9 @@ public class DeliveryOrderRow {
     public LocalDateTime autoLabelAt;
     public Integer labelAttempts;
     public String labelFailReason;
+    /** 供应商给出的失败说明（已去掉个人信息，cn-#93），随 labelFailReason 写入与清空。 */
+    public String labelFailDetail;
+
     public String shipRemark;
     public String workInstructions;
     public LocalDateTime promisedShipBy;

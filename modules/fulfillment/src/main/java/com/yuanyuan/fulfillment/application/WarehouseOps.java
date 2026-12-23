@@ -6,6 +6,7 @@ import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.PackageStatus;
@@ -30,11 +31,6 @@ import java.util.Map;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.multipdf.PDFMergerUtility;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.PDPage;
-import org.apache.pdfbox.pdmodel.PDPageContentStream;
-import org.apache.pdfbox.pdmodel.common.PDRectangle;
-import org.apache.pdfbox.pdmodel.font.PDType1Font;
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -46,7 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <ul>
  *   <li>交接：当日（站点业务日）该仓该承运商已出库未交接的包裹挂到交接批次（挂上即视为已出库，不再拦截）；USPS 向渠道申请 ScanForm，
  *       模拟服务未实现或 UPS 揽收时只生成本地批次（provider_handover_id / document_url 为空）。幂等键 (warehouseId, carrierCode, date)：同日再次生成把新出库的包裹并入同一批次</li>
- *   <li>合并打印：按包裹顺序先放一页拣货单（商品与数量、配送备注），再放该包裹的 4×6 面单；PDF 含收件地址，存 label_print_batch（24 小时后清理），
+ *   <li>合并打印：按包裹顺序先放一页拣货单（商品与数量、配送备注），再放该包裹的 4×6 面单（{@link LabelFiles}）；PDF 含收件地址，存 label_print_batch（24 小时后清理），
  *       只经管理后台鉴权下载，不放公开存储（变更 #45）</li>
  * </ul>
  */
@@ -60,6 +56,7 @@ class WarehouseOps {
     private final HandoverBatchMapper handovers;
     private final LabelBatchMapper labelBatches;
     private final ChannelLogisticsApi channel;
+    private final LabelFiles files;
     private final TransactionTemplate tx;
 
     WarehouseOps(
@@ -67,11 +64,13 @@ class WarehouseOps {
             HandoverBatchMapper handovers,
             LabelBatchMapper labelBatches,
             ChannelLogisticsApi channel,
+            LabelFiles files,
             TransactionTemplate tx) {
         this.s = s;
         this.handovers = handovers;
         this.labelBatches = labelBatches;
         this.channel = channel;
+        this.files = files;
         this.tx = tx;
     }
 
@@ -192,6 +191,7 @@ class WarehouseOps {
         Map<String, List<PackageItemRow>> items = s.packageItems(packageNos);
         try (PDDocument out = new PDDocument()) {
             PDFMergerUtility merger = new PDFMergerUtility();
+            PickSheets sheets = new PickSheets(out);
             for (String no : packageNos) {
                 PackageRow p = s.pkg(no);
                 // 只合并 PDF 面单；中国站非顺丰快递公司只有 HTML 打印模板，打印组件另做（cn-#33、#34）
@@ -203,8 +203,8 @@ class WarehouseOps {
                             FulfillmentError.FUL_PACKAGE_NOT_FOUND,
                             MessageText.variant(FulfillmentError.FUL_PACKAGE_NOT_FOUND, "noPrintableLabel", no));
                 }
-                pickSheet(out, p, items.getOrDefault(no, List.of()));
-                byte[] label = channel.fetchLabel(s.providerOf(p.provider), p.labelUrl);
+                sheets.add(pickLines(p, items.getOrDefault(no, List.of())));
+                byte[] label = files.load(p);
                 try (PDDocument labelDoc = Loader.loadPDF(label)) {
                     merger.appendDocument(out, labelDoc);
                 }
@@ -239,28 +239,28 @@ class WarehouseOps {
         return b.content;
     }
 
+    /** 清理过期的合并打印批次与留存的面单文件。 */
     int purgeLabelBatches() {
-        return labelBatches.delete(new QueryWrapper<LabelBatchRow>().lt("expires_at", s.nowLdt()));
+        return files.purge() + labelBatches.delete(new QueryWrapper<LabelBatchRow>().lt("expires_at", s.nowLdt()));
     }
 
     private List<String> instructions(String json) {
         return com.yuanyuan.fulfillment.domain.WorkInstructions.fromJson(json);
     }
 
-    /** 拣货单（4×6）：包裹号、运单号、商品与数量、配送备注（ASCII，非 ASCII 字符以 ? 代替）。 */
-    private void pickSheet(PDDocument doc, PackageRow p, List<PackageItemRow> pis) throws IOException {
-        PDPage page = new PDPage(new PDRectangle(288, 432));
-        doc.addPage(page);
+    /** 拣货单的内容：包裹号、发货单、运单号、商品与数量、配送备注；中国站用中文抬头（cn-#93）。 */
+    private List<String> pickLines(PackageRow p, List<PackageItemRow> pis) {
+        boolean cn = SiteContext.chinaSite();
         List<String> lines = new ArrayList<>();
-        lines.add("PICK LIST  " + p.packageNo);
-        lines.add("Shipment " + p.bizNo);
+        lines.add((cn ? "拣货单  " : "PICK LIST  ") + p.packageNo);
+        lines.add((cn ? "发货单 " : "Shipment ") + p.bizNo);
         lines.add(p.carrierCode + " " + p.serviceLevel);
-        lines.add("Tracking " + p.trackingNo);
+        lines.add((cn ? "运单号 " : "Tracking ") + p.trackingNo);
         if (Boolean.TRUE.equals(p.signatureRequired)) {
-            lines.add("** SIGNATURE REQUIRED **");
+            lines.add(cn ? "** 须本人签收 **" : "** SIGNATURE REQUIRED **");
         }
         if (p.insuredValue != null) {
-            lines.add("** INSURED " + p.insuredValue.toPlainString() + " USD **");
+            lines.add("** " + (cn ? "保价 " : "INSURED ") + p.insuredValue.toPlainString() + " " + p.currency + " **");
         }
         lines.add("");
         for (PackageItemRow pi : pis) {
@@ -268,38 +268,19 @@ class WarehouseOps {
                     .eq("delivery_no", p.bizNo)
                     .eq("item_id", pi.itemId));
             String title = i == null ? "item " + pi.itemId : i.title;
-            String gift = i != null && "GIFT".equals(i.itemType) ? " [GIFT]" : "";
-            lines.add(pi.quantity.stripTrailingZeros().toPlainString() + " x " + ascii(title, 38) + gift);
+            String gift = i != null && "GIFT".equals(i.itemType) ? (cn ? "[赠品] " : "[GIFT] ") : "";
+            lines.add(pi.quantity.stripTrailingZeros().toPlainString() + " x " + gift + title);
         }
         var delivery = s.delivery(p.bizNo);
-        String remark = delivery.shipRemark;
-        if (remark != null) {
+        if (delivery.shipRemark != null) {
             lines.add("");
-            lines.add("Note: " + ascii(remark, 40));
+            lines.add((cn ? "备注：" : "Note: ") + delivery.shipRemark);
         }
         List<String> instructions = instructions(delivery.workInstructions);
         if (!instructions.isEmpty()) {
             lines.add("");
-            instructions.forEach(t -> lines.add("!! " + ascii(t, 50)));
+            instructions.forEach(t -> lines.add("!! " + t));
         }
-        PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
-        try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
-            cs.beginText();
-            cs.setFont(font, 9);
-            cs.newLineAtOffset(14, 410);
-            for (String l : lines) {
-                cs.showText(l);
-                cs.newLineAtOffset(0, -13);
-            }
-            cs.endText();
-        }
-    }
-
-    static String ascii(String s, int max) {
-        if (s == null) {
-            return "";
-        }
-        String a = s.replaceAll("[^\\x20-\\x7E]", "?");
-        return a.length() > max ? a.substring(0, max - 3) + "..." : a;
+        return lines;
     }
 }

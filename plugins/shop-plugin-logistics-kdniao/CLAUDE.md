@@ -7,7 +7,7 @@
 
 ## 连接
 - 一条连接 = 一家快递公司的电子面单账号；凭证 `apiKey`（请求签名与推送验签）、`customerName` / `customerPwd`（顺丰不需要）。
-- 参数：`ebusiness-id`、`shipper-code`（缺省 SF）、`exp-type`（1）、`pay-type`（3 月结）、`month-code`、`template-size`、`goods-name`（商品）、`base-url`（填了全部接口发到这里：沙箱或测试桩）、`connect-timeout-ms` / `read-timeout-ms`、平台下发的 `carrier-mapping`。
+- 参数：`ebusiness-id`、`shipper-code`（缺省 SF）、`exp-type`（1）、`return-exp-type`（退货，空则同 `exp-type`）、`pay-type`（3 月结）、`month-code`、`template-size`、`goods-name`（商品）、`base-url`（填了全部接口发到这里：沙箱或测试桩）、`connect-timeout-ms` / `read-timeout-ms`、平台下发的 `carrier-mapping`。
 - 用户 ID 与 ApiKey 齐全 health 才 UP（不访问快递鸟）。
 
 ## 行为要点
@@ -30,6 +30,12 @@ provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有：jack
 ## C3-3e（cn-#49，上线修正）
 - 要求物流契约 1.2（`spiRequires shop-spi-logistics:[1.2,2.0)`）。
 - 轨迹：连接参数 `tracking-tier` 缺省 `paid`，订阅 8008、查询 8001（增值版）；`free` 为免费测试接口 1008 / 1002（沙箱与开通首月）。
-- 顺丰订阅与查询带 `TrackingHint` 的手机号后四位（`CustomerName`）；其他快递公司与没有提示时不传。
+- 顺丰、中通订阅与查询带 `TrackingHint` 的手机号后四位（`CustomerName`）；其他快递公司与没有提示时不传。
 - 面单 `Remark` 截到 20 字（手册 3.4.7）。
 - 测试：`KdniaoFlowTest.paidTrackingIsTheDefaultAndSfCarriesThePhoneTail`、`labelRemarkIsCutToTwentyCharacters`；原 `trackingQueryAndSubscribe` 显式设 `tracking-tier = free`。
+
+## 上线改动（cn-#93）
+- 顺丰下单固定传 `LogisticsRouteCode=OPEN`（返回 PDF 面单；需快递鸟技术给账号开通）；面单文件 1157 只在下单后 24 小时内有效，由履约打单后立即取回保存。
+- `IsNotice=0`（退货）必带 `StartDate` / `EndDate`：`pickupSlot`，北京时间 16 点前约当天、之后约次日 9–18 点。
+- 现行编码表业务失败多为 105 + `Reason`：`businessFailure` 按关键字分余额 / 账号 / 地址，认不出按结果未知。`Reason` 经 `reason()` 去掉收寄件人信息与 5 位以上数字、截 80 字后才进 `providerCode` 与异常说明。
+- 订阅与即时查询同一地址 `https://api.kdniao.com/api/dist`。

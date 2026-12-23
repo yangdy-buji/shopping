@@ -23,6 +23,7 @@ public class FulfillmentJobs {
     static final String VOID_RETRY = "fulfillment.void-retry";
     static final String PICKUP_CHECK = "fulfillment.pickup-check";
     static final String LABEL_BATCH_PURGE = "fulfillment.label-batch-purge";
+    static final String LABEL_FILE_FETCH = "fulfillment.label-file-fetch";
     static final String CLAIM_DEADLINE = "fulfillment.claim-deadline";
     static final String SUPPLIER_HANDOFF = "fulfillment.supplier-handoff";
     static final String DROPSHIP_DELIVERY_CHECK = "fulfillment.dropship-delivery-check";
@@ -33,6 +34,7 @@ public class FulfillmentJobs {
     private final VoidService voids;
     private final SellerShipService sellerShip;
     private final WarehouseOps warehouseOps;
+    private final LabelFiles labelFiles;
     private final ClaimDeadlineReminder claims;
     private final JobHeartbeat heartbeat;
     private final SupplierHandoffService handoffs;
@@ -45,6 +47,7 @@ public class FulfillmentJobs {
             VoidService voids,
             SellerShipService sellerShip,
             WarehouseOps warehouseOps,
+            LabelFiles labelFiles,
             ClaimDeadlineReminder claims,
             JobHeartbeat heartbeat,
             SupplierHandoffService handoffs,
@@ -55,6 +58,7 @@ public class FulfillmentJobs {
         this.voids = voids;
         this.sellerShip = sellerShip;
         this.warehouseOps = warehouseOps;
+        this.labelFiles = labelFiles;
         this.claims = claims;
         this.heartbeat = heartbeat;
         this.handoffs = handoffs;
@@ -125,7 +129,15 @@ public class FulfillmentJobs {
         heartbeat.success(PICKUP_CHECK);
     }
 
-    /** 合并打印批次清理（label_print_batch.expires_at），站点业务日时区 03:53。 */
+    /** 补取还没存下的面单文件（下单后 24 小时内有效，cn-#93），每 10 分钟。 */
+    @Scheduled(cron = "15 */10 * * * *")
+    @SchedulerLock(name = LABEL_FILE_FETCH, lockAtMostFor = "PT30M")
+    public void labelFileFetch() {
+        labelFiles.fetchMissing(100);
+        heartbeat.success(LABEL_FILE_FETCH);
+    }
+
+    /** 合并打印批次与留存面单文件清理（label_print_batch、package_label_file 的 expires_at），站点业务日时区 03:53。 */
     @Scheduled(cron = "0 53 3 * * *", zone = "${shop.site.business-zone}")
     @SchedulerLock(name = LABEL_BATCH_PURGE, lockAtMostFor = "PT30M")
     public void labelBatchPurge() {

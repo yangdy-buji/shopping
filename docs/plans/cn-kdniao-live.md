@@ -82,25 +82,26 @@
 
 ## 8. 2026-12-23 按现行文档复核：上线前剩余工作
 
-给用户看的方案：https://claude.ai/artifact/TTzKL3rkZACnL71uAPgE5T 。状态：待用户确认后动手，以下代码都还没改。依据是快递鸟在线文档（[顺丰](https://www.yuque.com/kdnjishuzhichi/dfcrg1/gnkxg17tlwwn7m0p)、[电子面单](https://www.yuque.com/kdnjishuzhichi/dfcrg1/xxvu6s)、[面单文件](https://www.yuque.com/kdnjishuzhichi/dfcrg1/gpbr00)、[即时查询](https://www.yuque.com/kdnjishuzhichi/dfcrg1/yv7zgv)、[轨迹订阅](https://www.yuque.com/kdnjishuzhichi/dfcrg1/qkzowx)、[返回编码](https://www.yuque.com/kdnjishuzhichi/weubcu/nm3ngs)），没有对真实快递鸟跑过。
+给用户看的方案：https://claude.ai/artifact/TTzKL3rkZACnL71uAPgE5T 。状态：用户 2026-12-23 确认首发用快递鸟 + 顺丰月结；L1–L7 与“顺手改”各项已改（cn-#93），只对模拟服务验证过。依据是快递鸟在线文档（[顺丰](https://www.yuque.com/kdnjishuzhichi/dfcrg1/gnkxg17tlwwn7m0p)、[电子面单](https://www.yuque.com/kdnjishuzhichi/dfcrg1/xxvu6s)、[面单文件](https://www.yuque.com/kdnjishuzhichi/dfcrg1/gpbr00)、[即时查询](https://www.yuque.com/kdnjishuzhichi/dfcrg1/yv7zgv)、[轨迹订阅](https://www.yuque.com/kdnjishuzhichi/dfcrg1/qkzowx)、[返回编码](https://www.yuque.com/kdnjishuzhichi/weubcu/nm3ngs)），没有对真实快递鸟跑过。
 
 ### 8.1 代码（上线前必须）
 
 | # | 现状 | 现行文档 / 影响 | 改法 |
 |---|---|---|---|
 | L1 | 1007 没传 `LogisticsRouteCode` | 顺丰传 `OPEN` 才返回 PDF，不传返回 HTML；1157 只支持 PDF 模式，且要快递鸟技术手动配置 | 顺丰下单固定传 `OPEN` |
-| L2 | `WarehouseOps.mergeLabels` 打印时才经 `fetchLabel` 取面单 | 1157 有效期为下单后 24 小时，隔天或周末后打印会失败 | 打单成功后即取回并存对象存储，打印读已存的；取失败可重试 |
-| L3 | 退货件传 `IsNotice=0`，没传 `StartDate` / `EndDate` | 两者在 `IsNotice=0` 时必填；电商标快（247）等不支持 `IsNotice=0` | 按取件时段填写；退货用独立的 `exp-type` 参数 |
+| L2 | `WarehouseOps.mergeLabels` 打印时才经 `fetchLabel` 取面单 | 1157 有效期为下单后 24 小时，隔天或周末后打印会失败 | 打单成功后即取回并加密存库（`package_label_file`；面单含收件地址，不放对象存储），打印读已存的；取失败由任务 `fulfillment.label-file-fetch` 补取 |
+| L3 | 退货件传 `IsNotice=0`，没传 `StartDate` / `EndDate` | 两者在 `IsNotice=0` 时必填；电商标快（247）等不支持 `IsNotice=0` | 按取件时段填写（北京时间 16 点前约当天，之后约次日 9–18 点）；退货用独立的 `return-exp-type` 参数 |
 | L4 | `trackingBody` 只给 SF 传手机号后四位 | 中通、跨越也必填；买家可自选中通寄回 | 改为需要后四位的快递公司集合（SF、ZTO） |
 | L5 | 105 落到 `unknownOutcome`，`Reason` 不留存 | 现行编码表只有 100–106、401–405，业务失败多为 105 + `Reason`（含“没有可用套餐”） | `Reason` 脱敏截断后随失败原因给后台；按关键字区分地址、余额、账号，认不出仍按结果未知重试 |
-| L6 | 拣货单 `ascii()` 把中文变成 `?`；货值超过 `fulfillment.insurance-threshold`（100）印 `INSURED … USD` | 仓库无法拣货；接入包并没有传保价 | 嵌入中文字体；提供方不支持保价时不记 `insured_value` |
+| L6 | 拣货单 `ascii()` 把中文变成 `?`；货值超过 `fulfillment.insurance-threshold`（100）印 `INSURED … USD` | 仓库无法拣货；接入包并没有传保价 | 嵌入中文字体；不能询价的提供方（快递鸟）不记 `insured_value` |
 | L7 | `deploy-prod.sh --profile cn` 只允许彩排 | 正式凭证上不了线 | 与支付凭证预检同一处实现，快递鸟查用户 ID、ApiKey、月结卡号、`KDNIAO_BASE_URL` 为空、`KDNIAO_ENVIRONMENT=LIVE` |
 
-顺手改：8001 地址换成 `https://api.kdniao.com/api/dist`（现为 `Ebusiness/EbusinessOrderHandle.aspx`）；`KdniaoCodec.clean` 过滤 `/`；`kdniao-mock` 校验 L1、L3、L4 的必填项。配送政策页写了发货短信通知，系统只有验证码短信模板，上线前先改成站内信（同时改政策版本号）。
+顺手改：8001 地址换成 `https://api.kdniao.com/api/dist`（现为 `Ebusiness/EbusinessOrderHandle.aspx`）；`KdniaoCodec.clean` 过滤 `/`；`kdniao-mock` 校验 L1、L3、L4 的必填项。配送政策页写了发货短信通知，系统只有验证码短信模板，已改为站内消息（只改配送政策与帮助页，条款与隐私没动，不另升政策版本号）。
 
 ### 8.2 配置（上线前必须）
 
 - `geo_region` 全国数据；中国仓 `ship_from_address`；人民币按公斤、按省份运费模板；停用美国仓 OAK1。
+- 上线前把用户个人的快递鸟账号换成公司账号（用户 2026-12-23），套餐买在公司账号上；用户 ID 与 ApiKey 只从部署配置读取，换账号不改代码（步骤见 `docs/runbook/cn-kdniao.md`“换账号”）。
 - `KDNIAO_EXP_TYPE` 缺省 `1` 是顺丰特快，按月结合同选（标快为 `2`）。
 - `hooks.vsshop.cn` 解析与证书（与支付通知共用）；快递鸟后台填推送地址；停用不支持的承运商。
 

@@ -44,6 +44,8 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -52,6 +54,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
@@ -67,16 +70,16 @@ import tools.jackson.databind.node.ObjectNode;
  * <ul>
  *   <li>电子面单 1007：订单编号 = 平台幂等键（{@link KdniaoCodec#orderCode}），重复下单返回第一次的结果（106），购买因此幂等，查已购不支持；
  *       不比价（快递鸟没有询价接口，运费按月结账单），postage 记 0 元
- *   <li>面单文件：顺丰经 1157 取 PDF（合并打印照旧）；其他快递公司只有 HTML 打印模板，本包不留存，{@code labelFormat = HTML}、下载不支持（打印组件随后续切片）
+ *   <li>面单文件：顺丰下单传 {@code LogisticsRouteCode = OPEN}，经 1157 取 PDF（下单后 24 小时内有效，平台打单后即取回保存）；其他快递公司只有 HTML 打印模板，本包不留存，{@code labelFormat = HTML}、下载不支持（打印组件随后续切片）
  *   <li>取消 1147（只支持未揽件；中通 / 圆通等不支持取消的公司为被拒）
  *   <li>轨迹：下单成功自动订阅；订阅非本平台购买的运单、即时查询用增值版 8008 / 8001（连接参数 {@code tracking-tier} 缺省 {@code paid}；
  *       {@code free} 为免费测试接口 1008 / 1002，只给沙箱与付费会员开通首月，30 天后快递鸟关闭，C3-3e，cn-#49）；
- *       顺丰须带寄件人或收件人手机号后四位（{@code CustomerName}，物流契约 1.2 的 {@link TrackingHint}），其他快递公司不传
+ *       顺丰、中通须带寄件人或收件人手机号后四位（{@code CustomerName}，物流契约 1.2 的 {@link TrackingHint}），其他快递公司不传
  *   <li>推送 101 / 102：表单，DataSign 按 ApiKey 验签；一次最多 10 单、每单全量轨迹；回 JSON 应答（{@link ParsedWebhook#ackBody()}，契约 1.1 起）
  * </ul>
  *
  * 连接：凭证 {@code apiKey}（快递鸟 ApiKey，请求签名与推送验签共用）、{@code customerName} / {@code customerPwd}（快递公司电子面单客户号，顺丰不需要）；
- * 参数 {@code ebusiness-id}（用户 ID）、{@code shipper-code}、{@code exp-type}（缺省 1 标准快件）、{@code pay-type}（缺省 3 月结）、
+ * 参数 {@code ebusiness-id}（用户 ID）、{@code shipper-code}、{@code exp-type}（缺省 1）、{@code return-exp-type}（退货件，缺省同 exp-type）、{@code pay-type}（缺省 3 月结）、
  * {@code month-code}、{@code template-size}、{@code goods-name}（缺省「商品」）、{@code base-url}（填了则全部接口发到这里：沙箱或测试桩），
  * {@code connect-timeout-ms} / {@code read-timeout-ms}（3000 / 10000）、承运商映射 {@code carrier-mapping}（标准码 → 快递鸟码，缺省同码）。
  * 快递鸟应答一律 HTTP 200，以 Success / ResultCode 判定。日志不记报文（含收寄件人）。
@@ -98,9 +101,20 @@ public class KdniaoShippingProvider implements ShippingProvider {
     static final Set<String> CARRIERS = Set.of("SF", "ZTO", "YTO", "STO", "YD", "JD", "EMS", "YZPY", "JTSD");
 
     static final String EORDER_URL = "https://api.kdniao.com/api/EOrderService";
-    static final String QUERY_URL = "https://api.kdniao.com/Ebusiness/EbusinessOrderHandle.aspx";
-    static final String SUBSCRIBE_URL = "https://api.kdniao.com/api/dist";
+    /** 轨迹订阅与即时查询同一个地址（现行文档，cn-#93；免费测试接口 1008 / 1002 也走它）。 */
+    static final String TRACK_URL = "https://api.kdniao.com/api/dist";
+
     static final int REMARK_MAX = 20;
+    static final int REASON_MAX = 80;
+
+    /** 查轨迹要带寄件人或收件人手机号后四位的快递公司（现行文档：顺丰、中通必填，cn-#93）；其他公司不可传。 */
+    static final Set<String> PHONE_TAIL_SHIPPERS = Set.of("SF", "ZTO");
+
+    /** 上门取件时段：每天 09:00–18:00（北京时间）；当天 16:00 起下的单约第二天。 */
+    private static final LocalTime PICKUP_FROM = LocalTime.of(9, 0);
+
+    private static final LocalTime PICKUP_TO = LocalTime.of(18, 0);
+    private static final LocalTime PICKUP_CUTOFF = LocalTime.of(16, 0);
 
     static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -190,14 +204,23 @@ public class KdniaoShippingProvider implements ShippingProvider {
             PluginSettings.nonBlank(ctx, "month-code").ifPresent(v -> body.put("MonthCode", v));
             ctx.credentials().get("customerName").filter(s -> !s.isBlank()).ifPresent(v -> body.put("CustomerName", v));
             ctx.credentials().get("customerPwd").filter(s -> !s.isBlank()).ifPresent(v -> body.put("CustomerPwd", v));
-            body.put("ExpType", ctx.setting("exp-type").orElse("1"));
             boolean ret = d.direction() == ShipmentDirection.RETURN;
+            String expType = expType(ctx, ret);
+            body.put("ExpType", expType);
+            if ("SF".equals(shipper)) {
+                // 顺丰传 OPEN 才走 PDF 面单（1157 只支持这种模式），不传返回 HTML 模板
+                body.put("LogisticsRouteCode", "OPEN");
+            }
             // 退货：收发件人按原发货单传入，由包对调（买家寄回仓库）
             body.set("Sender", party(ret ? d.to() : d.from()));
             body.set("Receiver", party(ret ? d.from() : d.to()));
             if (ret) {
                 // 退货件通知快递员上门取件（买家不打印面单，快递员现场打单，cn-#34）；正向件由仓库按日交接
                 body.put("IsNotice", 0);
+                // IsNotice = 0 时取件时段必填
+                ZonedDateTime[] slot = pickupSlot(clock.instant());
+                body.put("StartDate", KdniaoCodec.ACK_TIME.format(slot[0]));
+                body.put("EndDate", KdniaoCodec.ACK_TIME.format(slot[1]));
             }
             ArrayNode goods = body.putArray("Commodity");
             goods.addObject().put("GoodsName", ctx.setting("goods-name").orElse("商品"));
@@ -219,13 +242,13 @@ public class KdniaoShippingProvider implements ShippingProvider {
             JsonNode order = r.path("Order");
             String logisticCode = order.path("LogisticCode").asString("");
             if ((r.path("Success").asBoolean(false) || "106".equals(code)) && !logisticCode.isBlank()) {
-                return new ShipmentOutcome.Purchased(label(shipper, orderCode, logisticCode, ctx));
+                return new ShipmentOutcome.Purchased(label(shipper, orderCode, logisticCode, expType, ctx));
             }
             if ("106".equals(code)) {
                 // 文档：重复订单号返回第一次的结果；没带运单号时结果不明，平台下次以同一订单编号重试
                 throw SpiException.unknownOutcome("kdniao 1007 duplicate order without waybill", null);
             }
-            return rejectOrThrow("1007", code);
+            return rejectOrThrow("1007", code, reason(r, body));
         }
 
         /** 快递鸟没有按订单编号查电子面单的接口；以同一幂等键重新下单即返回原结果（106），平台不登记供应商运单，不会调到这里。 */
@@ -302,14 +325,15 @@ public class KdniaoShippingProvider implements ShippingProvider {
         }
     }
 
-    private PurchasedLabel label(String shipper, String orderCode, String logisticCode, CallContext ctx) {
+    private PurchasedLabel label(
+            String shipper, String orderCode, String logisticCode, String expType, CallContext ctx) {
         String ref = new LabelRef(shipper, orderCode, logisticCode).encode();
         String carrier = mapping(ctx).standard(shipper);
         boolean pdf = "SF".equals(shipper);
         return new PurchasedLabel(
                 ref,
                 carrier,
-                carrier + "_" + ctx.setting("exp-type").orElse("1"),
+                carrier + "_" + expType,
                 logisticCode,
                 "kdniao:" + ref,
                 pdf ? "PDF" : "HTML",
@@ -317,20 +341,80 @@ public class KdniaoShippingProvider implements ShippingProvider {
                 Money.zero(java.util.Currency.getInstance("CNY")));
     }
 
-    /** 被拒的业务结果；配置 / 鉴权 / 请求问题抛异常。 */
-    static ShipmentOutcome rejectOrThrow(String op, String code) {
+    /** 快件类型：退货件用 {@code return-exp-type}（电商标快等类型不支持上门取件），没配时与正向件相同。 */
+    private static String expType(CallContext ctx, boolean ret) {
+        String outbound = PluginSettings.nonBlank(ctx, "exp-type").orElse("1");
+        return ret ? PluginSettings.nonBlank(ctx, "return-exp-type").orElse(outbound) : outbound;
+    }
+
+    /** 取件时段（北京时间）：16:00 前约当天，从一小时后（不早于 09:00）到 18:00；之后约第二天 09:00–18:00。 */
+    static ZonedDateTime[] pickupSlot(Instant now) {
+        ZonedDateTime t = now.atZone(KdniaoCodec.BEIJING);
+        if (!t.toLocalTime().isBefore(PICKUP_CUTOFF)) {
+            ZonedDateTime next = t.plusDays(1);
+            return new ZonedDateTime[] {next.with(PICKUP_FROM), next.with(PICKUP_TO)};
+        }
+        ZonedDateTime from = t.plusHours(1);
+        ZonedDateTime open = t.with(PICKUP_FROM);
+        return new ZonedDateTime[] {from.isBefore(open) ? open : from, t.with(PICKUP_TO)};
+    }
+
+    /** 被拒的业务结果；配置 / 鉴权 / 请求问题抛异常。{@code reason} 为已去掉个人信息的供应商说明，随失败原因给后台。 */
+    static ShipmentOutcome rejectOrThrow(String op, String code, String reason) {
+        String detail = reason.isEmpty() ? code : code + " " + reason;
+        String message = "kdniao " + op + " " + detail;
         return switch (code) {
-            case "204", "207" -> new ShipmentOutcome.Rejected(ShippingReasons.INSUFFICIENT_BALANCE, code);
-            case "201", "202", "225", "216" -> new ShipmentOutcome.Rejected(ShippingReasons.ADDRESS_INVALID, code);
+            case "204", "207" -> new ShipmentOutcome.Rejected(ShippingReasons.INSUFFICIENT_BALANCE, detail);
+            case "201", "202", "225", "216" -> new ShipmentOutcome.Rejected(ShippingReasons.ADDRESS_INVALID, detail);
             case "219", "213", "209", "210", "212", "221" ->
-                new ShipmentOutcome.Rejected(ShippingReasons.CARRIER_REJECTED, code);
-            case "104", "203", "211" -> throw SpiException.authFailed("kdniao " + op + " " + code);
-            case "224" -> throw SpiException.retryable("kdniao " + op + " " + code);
-            case "405" -> throw SpiException.rateLimited("kdniao " + op + " " + code, null);
+                new ShipmentOutcome.Rejected(ShippingReasons.CARRIER_REJECTED, detail);
+            case "105" -> businessFailure(detail, message, reason);
+            case "104", "203", "211" -> throw SpiException.authFailed(message);
+            case "224" -> throw SpiException.retryable(message);
+            case "405" -> throw SpiException.rateLimited(message, null);
             case "101", "102", "103", "206", "208", "214", "215", "217", "218", "222", "223", "401" ->
-                throw SpiException.invalidRequest("kdniao " + op + " " + code);
-            default -> throw SpiException.unknownOutcome("kdniao " + op + " " + code, null);
+                throw SpiException.invalidRequest(message);
+            default -> throw SpiException.unknownOutcome(message, null);
         };
+    }
+
+    private static final Pattern BALANCE = Pattern.compile("余额|套餐|欠费|单号不足|单量不足|次数不足|次数已用完");
+    private static final Pattern ACCOUNT = Pattern.compile("月结|客户号|客户编码|密码|未开通|未授权|无权限|没有权限|账号|账户");
+    private static final Pattern ADDRESS = Pattern.compile("地址|省市区|手机|电话|超区|超出.{0,6}范围|不在.{0,6}范围");
+
+    /**
+     * 105：现行编码表把多数业务失败都归在这个码下，只能看 Reason（cn-#93）。余额先于账号判（“月结账号余额不足”是余额），
+     * 账号先于地址判（“月结卡号与寄件地址不符”是账号）；认不出的仍按结果未知，平台以同一订单编号重试。
+     */
+    private static ShipmentOutcome businessFailure(String detail, String message, String reason) {
+        if (BALANCE.matcher(reason).find()) {
+            return new ShipmentOutcome.Rejected(ShippingReasons.INSUFFICIENT_BALANCE, detail);
+        }
+        if (ACCOUNT.matcher(reason).find()) {
+            throw SpiException.authFailed(message);
+        }
+        if (ADDRESS.matcher(reason).find()) {
+            return new ShipmentOutcome.Rejected(ShippingReasons.ADDRESS_INVALID, detail);
+        }
+        throw SpiException.unknownOutcome(message, null);
+    }
+
+    /**
+     * 应答的 Reason 去掉个人信息：本次报文里收寄件人的姓名、公司、电话与详细地址原样出现的换成 ***，5 位以上连续数字（电话、卡号）
+     * 换成 ***，再截到 {@value #REASON_MAX} 字。省市区保留（判断地址问题要用）。
+     */
+    static String reason(JsonNode response, JsonNode request) {
+        String s = KdniaoCodec.clean(response.path("Reason").asString(""));
+        for (String side : List.of("Sender", "Receiver")) {
+            for (String field : List.of("Address", "Company", "Name", "Mobile", "Tel")) {
+                String v = request.path(side).path(field).asString("");
+                if (!v.isBlank()) {
+                    s = s.replace(v, "***");
+                }
+            }
+        }
+        s = s.replaceAll("[0-9][0-9-]{3,}[0-9]", "***").replaceAll("\\s+", " ");
+        return s.length() > REASON_MAX ? s.substring(0, REASON_MAX) : s;
     }
 
     /**
@@ -393,7 +477,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
         public void subscribe(CallContext ctx, String carrierCode, String trackingNo, TrackingHint hint) {
             String type = paid(ctx) ? "8008" : "1008";
             ObjectNode body = trackingBody(ctx, carrierCode, trackingNo, hint);
-            JsonNode r = call(ctx, type, url(ctx, SUBSCRIBE_URL), body, false);
+            JsonNode r = call(ctx, type, url(ctx, TRACK_URL), body, false);
             if (!r.path("Success").asBoolean(false)) {
                 String reason = r.path("Reason").asString("");
                 log.warn("kdniao subscribe rejected: {}", reason.length() > 60 ? reason.substring(0, 60) : reason);
@@ -406,7 +490,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
             String type = paid(ctx) ? "8001" : "1002";
             ObjectNode body = trackingBody(ctx, carrierCode, trackingNo, hint);
             body.put("OrderCode", "");
-            JsonNode r = call(ctx, type, url(ctx, QUERY_URL), body, false);
+            JsonNode r = call(ctx, type, url(ctx, TRACK_URL), body, false);
             if (!r.path("Success").asBoolean(false)) {
                 throwIfNotBusiness(type, r.path("ResultCode").asString(""));
                 return List.of();
@@ -421,13 +505,13 @@ public class KdniaoShippingProvider implements ShippingProvider {
                 .equalsIgnoreCase(ctx.setting("tracking-tier").orElse("paid").strip());
     }
 
-    /** 订阅与查询共用的报文；顺丰带手机号后四位（手册 5.1.1.4 / 5.1.2.1.4），其他快递公司不传 CustomerName。 */
+    /** 订阅与查询共用的报文；顺丰、中通带手机号后四位（{@link #PHONE_TAIL_SHIPPERS}），其他快递公司不传 CustomerName。 */
     private ObjectNode trackingBody(CallContext ctx, String carrierCode, String trackingNo, TrackingHint hint) {
         String shipper = mapping(ctx).provider(carrierCode);
         ObjectNode body = JSON.createObjectNode();
         body.put("ShipperCode", shipper);
         body.put("LogisticCode", trackingNo);
-        if ("SF".equals(shipper) && hint != null && hint.phoneLast4() != null) {
+        if (PHONE_TAIL_SHIPPERS.contains(shipper) && hint != null && hint.phoneLast4() != null) {
             body.put("CustomerName", hint.phoneLast4());
         }
         return body;

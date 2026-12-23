@@ -27,6 +27,9 @@ import org.springframework.stereotype.Component;
 @Component
 class LabelPurchaser {
 
+    /** delivery_order.label_fail_detail 列宽。 */
+    static final int DETAIL_MAX = 200;
+
     private final FulfillmentStore s;
     private final ChannelLogisticsApi channel;
 
@@ -58,6 +61,7 @@ class LabelPurchaser {
             boolean signature,
             BigDecimal insuredValue,
             LabelFailReason failure,
+            String failureDetail,
             String provider) {
 
         boolean ok() {
@@ -65,7 +69,12 @@ class LabelPurchaser {
         }
 
         static Outcome fail(LabelFailReason r) {
-            return new Outcome(null, null, null, false, null, r, null);
+            return fail(r, null);
+        }
+
+        /** @param detail 供应商给出的失败说明（已去掉个人信息），没有为空 */
+        static Outcome fail(LabelFailReason r, String detail) {
+            return new Outcome(null, null, null, false, null, r, detail, null);
         }
     }
 
@@ -96,7 +105,7 @@ class LabelPurchaser {
         if (rated && candidates.isEmpty()) {
             return Outcome.fail(LabelFailReason.RESTRICTED);
         }
-        PreparedDraft prepared = prepareDraft(r, parcel, candidates);
+        PreparedDraft prepared = prepareDraft(r, parcel, candidates, rated);
         return purchase(r, rule.get(), candidates, provider, rated, parcel, prepared);
     }
 
@@ -119,13 +128,16 @@ class LabelPurchaser {
     }
 
     /** 按签名与保价阈值定签名件、保价金额，组装运单草稿（包裹、方向、候选服务、附加选项）。 */
-    private PreparedDraft prepareDraft(Request r, ParcelEstimator.Parcel parcel, List<String> candidates) {
+    private PreparedDraft prepareDraft(
+            Request r, ParcelEstimator.Parcel parcel, List<String> candidates, boolean rated) {
         BigDecimal signatureThreshold = new BigDecimal(s.config.getString("fulfillment.signature-threshold", "500"));
         BigDecimal insuranceThreshold = new BigDecimal(s.config.getString("fulfillment.insurance-threshold", "100"));
         boolean signature = r.maxLineAmount() != null && r.maxLineAmount().compareTo(signatureThreshold) >= 0;
-        BigDecimal insured = r.packageValue() != null && r.packageValue().compareTo(insuranceThreshold) > 0
-                ? r.packageValue()
-                : null;
+        // 不能询价的提供方（快递鸟）没有接保价：不记保价金额，免得拣货单与后台标“保价”而实际没保（cn-#93）
+        BigDecimal insured =
+                rated && r.packageValue() != null && r.packageValue().compareTo(insuranceThreshold) > 0
+                        ? r.packageValue()
+                        : null;
         ChannelLogisticsApi.ShipmentDraft draft = new ChannelLogisticsApi.ShipmentDraft(
                 r.from(),
                 r.to(),
@@ -164,16 +176,29 @@ class LabelPurchaser {
                         provider,
                         new ChannelLogisticsApi.CreateShipmentCommand(
                                 r.idempotencyKey(), draft, null, "PDF", r.bizNo()));
-                return new Outcome(bought, parcel, null, signature, insured, null, provider);
+                return new Outcome(bought, parcel, null, signature, insured, null, null, provider);
             }
             return buyAtChosenRate(r, rule, candidates, provider, parcel, prepared);
         } catch (BizException e) {
             if ("CHANNEL_LOGISTICS_LABEL_REJECTED".equals(e.code())) {
                 Object reason = e.details() == null ? null : e.details().get("reason");
-                return Outcome.fail(LabelFailures.fromChannelReason(reason == null ? null : reason.toString()));
+                return Outcome.fail(
+                        LabelFailures.fromChannelReason(reason == null ? null : reason.toString()), detail(e));
             }
-            return Outcome.fail(LabelFailReason.PROVIDER_ERROR);
+            return Outcome.fail(LabelFailReason.PROVIDER_ERROR, detail(e));
         }
+    }
+
+    /** 供应商给出的失败说明：被拒的在 details.providerCode，其余渠道错误在原因异常的说明里（接入包已去掉个人信息）；截到列宽。 */
+    static String detail(BizException e) {
+        Object code = e.details() == null ? null : e.details().get("providerCode");
+        String text = code != null
+                ? code.toString()
+                : e.getCause() == null ? null : e.getCause().getMessage();
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        return text.length() > DETAIL_MAX ? text.substring(0, DETAIL_MAX) : text;
     }
 
     /** 询价，按规则在候选服务里选价，再按选中报价下单；无可选报价返回 NO_RATE。渠道异常原样抛给调用方归类。 */
@@ -208,6 +233,6 @@ class LabelPurchaser {
                 provider,
                 new ChannelLogisticsApi.CreateShipmentCommand(
                         r.idempotencyKey(), draft, quote.rateId(), "PDF", r.bizNo()));
-        return new Outcome(bought, parcel, quote, prepared.signature(), prepared.insured(), null, provider);
+        return new Outcome(bought, parcel, quote, prepared.signature(), prepared.insured(), null, null, provider);
     }
 }

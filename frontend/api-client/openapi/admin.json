@@ -47250,6 +47250,9 @@
           "itemsSummary": {
             "type": "string"
           },
+          "labelFailDetail": {
+            "type": "string"
+          },
           "labelFailReason": {
             "type": "string"
           },

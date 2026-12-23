@@ -30,7 +30,7 @@ final class KdniaoCodec {
     static final DateTimeFormatter ACK_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     /** 请求报文里不允许的字符（电子面单接口规则 1）。 */
-    private static final Pattern FORBIDDEN = Pattern.compile("['\"#&+<>%\\\\]");
+    private static final Pattern FORBIDDEN = Pattern.compile("['\"#&+<>%/\\\\]");
 
     private KdniaoCodec() {}
 

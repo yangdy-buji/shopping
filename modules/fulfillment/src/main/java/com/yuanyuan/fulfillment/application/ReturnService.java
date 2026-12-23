@@ -34,6 +34,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -57,6 +59,8 @@ class ReturnService {
 
     private final FulfillmentStore s;
     private final LabelPurchaser purchaser;
+    private static final Logger log = LoggerFactory.getLogger(ReturnService.class);
+
     private final LabelService labels;
     private final VoidService voids;
     private final ChannelLogisticsApi channel;
@@ -135,6 +139,11 @@ class ReturnService {
                 null,
                 false));
         if (!o.ok()) {
+            log.warn(
+                    "return label failed: aftersale={} reason={} detail={}",
+                    cmd.aftersaleNo(),
+                    o.failure(),
+                    o.failureDetail());
             throw new BizException(
                     FulfillmentError.FUL_RETURN_LABEL_FAILED,
                     FulfillmentError.FUL_RETURN_LABEL_FAILED.defaultMessage(),

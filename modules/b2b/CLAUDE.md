@@ -68,7 +68,7 @@
 - 加锁顺序：公司 → 联系人 → 原商机 → 保留商机 → 报价。合并先锁两条涉及的全部联系人，与匿名化、提交询盘串行。死锁在合并与匿名化里转成 `B2B_CONFLICT`。
 - 负责人（可见范围、列表、导出）一律按保留的一条算（`OpportunityAdminRepository.OWNER`），不要直接用被合并那条的 `owner_id`。
 - `merged_into` 永远直接指向最后保留的一条（再合并时改指）；报价不跟着改 `opportunity_id`（草稿除外），查报价按“整组”（`COALESCE(merged_into, id)`）。
-- 报价金额只在 `QuoteMath` 算；发送后锁定；PDF 由 `QuotePdfRenderer` 当场生成，字体 `resources/fonts/`（`scripts/b2b/make_quote_font.py` 再生成），字体对象不能跨文档复用，渲染不占数据库连接。
+- 报价金额只在 `QuoteMath` 算；发送后锁定；PDF 由 `QuotePdfRenderer` 当场生成，字体在 common 的 `resources/fonts/`（与拣货单共用）（`scripts/b2b/make_quote_font.py` 再生成），字体对象不能跨文档复用，渲染不占数据库连接。
 - 匿名化 `ContactAnonymizer`：库里清干净（事务）→ 删附件对象（事务外）。规模备注（`b2b_company.scale_note`）只要公司里有人匿名化就清。新增存联系人或访客文字的列要在 `ContactPrivacyRepository` 里清，`B2bOpportunityIntegrationTest#anonymizingLeavesNoPersonalDataAnywhere` 扫全表守着。已引用附件 `purge_at` 非空 = 已匿名化、读不到。
 - 采购商（波 E，b2b-#37）：`api.CompanyAdminApi`（`application.CompanyService`、`infrastructure.CompanyRepository`），写方法 `MANDATORY`，先判可见与归属再按 公司 → 联系人 → 询盘行 加锁。换公司名的口径只在 `ContactCompanies`（本人改资料与采纳差异共用）；差异的判定只在 `ContactDiff`（提交、采纳、清理共用）。
 - 公司与联系人的可见、能不能改只在 `ContactAccess` 判（展示与执行共用；执行在加锁后用当前读再判一次，顺序 公司 → 联系人 → 商机 → 询盘，公司一路先 `lockContactsOfCompany`）。

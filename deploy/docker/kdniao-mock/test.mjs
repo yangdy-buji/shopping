@@ -6,6 +6,7 @@ import { createMockServer, dataSign } from './server.mjs';
 const API_KEY = 'mock-api-key';
 const EBID = '1999999';
 let server;
+let clock = 0; // 加在当前时间上的毫秒数，测有效期用
 let base;
 let receiver;
 const received = [];
@@ -33,6 +34,7 @@ before(async () => {
   await new Promise((r) => receiver.listen(0, '127.0.0.1', r));
   server = createMockServer({
     log: () => {},
+    now: () => Date.now() + clock,
     apiKey: API_KEY,
     eBusinessId: EBID,
     pushUrl: `http://127.0.0.1:${receiver.address().port}/webhooks/logistics/kdniao/kdniao-sf`,
@@ -70,6 +72,7 @@ const order = (code, extra = {}) => ({
   ShipperCode: 'SF',
   PayType: 3,
   ExpType: '1',
+  LogisticsRouteCode: 'OPEN',
   Sender: party('仓库', '浙江省'),
   Receiver: party('买家', '广东省'),
   Commodity: [{ GoodsName: '商品' }],
@@ -147,6 +150,35 @@ test('订阅（顺丰要手机号后四位）、推送带签名且按订阅类�
   const cancel = await call('1147', { ShipperCode: 'SF', OrderCode: 'D3-1', ExpNo: no });
   assert.equal(cancel.Success, false);
   assert.equal(cancel.ResultCode, '209');
+});
+
+test('没走 PDF 模式或下单超过 24 小时取不到面单文件', async () => {
+  const file = (code, no) => call('1157', { OrderCode: code, ShipperCode: 'SF', LogisticCode: no, Data: [{ LogisticCode: no, WaybillType: 1 }] });
+  const html = await call('1007', order('P1-1', { LogisticsRouteCode: undefined }));
+  assert.equal((await file('P1-1', html.Order.LogisticCode)).Success, false);
+  const pdf = await call('1007', order('P1-2'));
+  assert.equal((await file('P1-2', pdf.Order.LogisticCode)).Success, true);
+  clock = 25 * 3600 * 1000;
+  try {
+    assert.match((await file('P1-2', pdf.Order.LogisticCode)).Reason, /过期/);
+  } finally {
+    clock = 0;
+  }
+});
+
+test('上门取件（IsNotice = 0）必须带取件时段', async () => {
+  assert.equal((await call('1007', order('N1-1', { IsNotice: 0 }))).ResultCode, '101');
+  const slot = { IsNotice: 0, StartDate: '2026-12-24 09:00:00', EndDate: '2026-12-24 18:00:00' };
+  assert.equal((await call('1007', order('N1-2', { ...slot, EndDate: slot.StartDate }))).ResultCode, '101');
+  assert.equal((await call('1007', order('N1-3', slot))).Success, true);
+});
+
+test('中通订阅与查询也要手机号后四位，其他快递公司不可传', async () => {
+  assert.equal((await call('8008', { ShipperCode: 'ZTO', LogisticCode: '73' })).ResultCode, '101');
+  assert.equal((await call('8001', { ShipperCode: 'ZTO', LogisticCode: '73' })).ResultCode, '101');
+  assert.equal((await call('8008', { ShipperCode: 'ZTO', LogisticCode: '73', CustomerName: '1234' })).Success, true);
+  assert.equal((await call('8008', { ShipperCode: 'YTO', LogisticCode: 'YT1', CustomerName: '1234' })).ResultCode, '101');
+  assert.equal((await call('8008', { ShipperCode: 'YTO', LogisticCode: 'YT1' })).Success, true);
 });
 
 test('未揽收可取消；故障注入让下一次 1007 回指定结果码', async () => {

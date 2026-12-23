@@ -233,7 +233,7 @@ secret_rsa() { # secret_rsa SHOP_SECRET_PROD_… private|public 说明：PEM 或
 check_cn_channels() {
   local k hooks="https://${SHOP_HOST_HOOKS:-hooks.vsshop.cn}"
   # 凭证引用用缺省路径（secret:prod/…）；站点文件另指别处时，下面对 secrets 的核对就不算数
-  for k in WECHATPAY_MERCHANT_PRIVATE_KEY_REF WECHATPAY_API_V3_KEY_REF WECHATPAY_PUBLIC_KEY_REF ALIPAY_APP_PRIVATE_KEY_REF ALIPAY_PUBLIC_KEY_REF; do
+  for k in WECHATPAY_MERCHANT_PRIVATE_KEY_REF WECHATPAY_API_V3_KEY_REF WECHATPAY_PUBLIC_KEY_REF ALIPAY_APP_PRIVATE_KEY_REF ALIPAY_PUBLIC_KEY_REF KDNIAO_API_KEY_REF; do
     [ -z "$(site_value "$k")" ] || MISSING+=("${SHOP_SITE_ENV_FILE} ${k}：生产不改凭证引用，密钥放 secrets 文件的 SHOP_SECRET_PROD_*")
   done
   # --- 微信支付（docs/runbook/cn-wechatpay.md）---
@@ -256,7 +256,14 @@ check_cn_channels() {
   site_need ALIPAY_SELLER_ID "支付宝商家账号 PID（2088 开头）" '^2088[0-9]{12}$'
   secret_rsa SHOP_SECRET_PROD_ALIPAY_APP_PRIVATE_KEY private "支付宝应用私钥"
   secret_rsa SHOP_SECRET_PROD_ALIPAY_PUBLIC_KEY public "支付宝公钥（不是应用公钥）"
-  # --- 快递鸟：待补（docs/runbook/cn-kdniao.md）---
+  # --- 快递鸟（docs/runbook/cn-kdniao.md）---
+  site_need KDNIAO_ENVIRONMENT "快递鸟连接环境，正式为 LIVE" '^LIVE$'
+  site_need KDNIAO_EBUSINESS_ID "快递鸟用户 ID（公司账号）" '^[0-9]{5,10}$'
+  if [ "$(site_value KDNIAO_EBUSINESS_ID)" = 1999999 ]; then MISSING+=("${SHOP_SITE_ENV_FILE} KDNIAO_EBUSINESS_ID：是模拟服务的用户 ID，换成真实的"); fi
+  site_need KDNIAO_MONTH_CODE "顺丰月结卡号" '^[0-9]{10}$'
+  if [ -n "$(site_value KDNIAO_BASE_URL)" ]; then MISSING+=("${SHOP_SITE_ENV_FILE} KDNIAO_BASE_URL：快递鸟接口地址，正式环境须不写（填了会把全部接口发到模拟服务或沙箱）"); fi
+  site_default KDNIAO_TRACKING_TIER paid "快递鸟轨迹接口（free 是免费测试接口）"
+  secret_need SHOP_SECRET_PROD_KDNIAO_API_KEY "快递鸟 ApiKey" '^[0-9A-Za-z-]{16,64}$'
   # --- 阿里云短信、诺诺：待补；全部补齐后去掉脚本开头“只支持彩排”的拒绝 ---
 }
 

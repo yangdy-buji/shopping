@@ -196,10 +196,14 @@ class ReceiverUpdates {
             u.set("status", DeliveryStatus.PENDING_LABEL.name())
                     .set("label_attempts", 0)
                     .set("label_fail_reason", null)
+                    .set("label_fail_detail", null)
                     .set("auto_label_at", settler.relabelAt(d));
         } else if (DeliveryStatus.PENDING_LABEL.name().equals(d.status) && d.labelFailReason != null) {
             // 打单异常（如地址无效）的发货单按新地址重新进入自动打单
-            u.set("label_attempts", 0).set("label_fail_reason", null).set("auto_label_at", settler.relabelAt(d));
+            u.set("label_attempts", 0)
+                    .set("label_fail_reason", null)
+                    .set("label_fail_detail", null)
+                    .set("auto_label_at", settler.relabelAt(d));
         }
         if (s.deliveries.update(null, u) == 0) {
             throw new BizException(
