@@ -214,7 +214,8 @@ public class ManualFulfillmentService implements ManualFulfillmentApi {
                 }
                 Instant now = clock.instant();
                 PoUpdate u = new PoUpdate(
-                        null, state, false, null, null, null, 0, now, action, null, null, now, null, null, null, null);
+                        null, state, false, null, null, null, 0, now, action, null, null, now, null, null, null, null,
+                        null);
                 if (!writer.move(po, PurchaseOrderStatus.SUBMITTING, u)) {
                     return false;
                 }

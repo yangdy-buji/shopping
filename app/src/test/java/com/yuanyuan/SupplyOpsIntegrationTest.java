@@ -71,6 +71,19 @@ import org.testcontainers.mysql.MySQLContainer;
             "shop.biz.connections.sop-auto.provider=memory",
             "shop.biz.connections.sop-auto.settings[auto-pay]=true",
             "shop.biz.connections.sop-auto.settings[stock.PULL-1]=60",
+            // 付款后续传遇到需人工 / 业务拒绝 / 账号停用 / 拒单（各一次），iteration-5 #1043
+            "shop.biz.connections.sop-paid-na.provider=memory",
+            "shop.biz.connections.sop-paid-na.settings[fault.submitPaid]=NEEDS_ACTION",
+            "shop.biz.connections.sop-paid-na.settings[fault.submitPaid.times]=1",
+            "shop.biz.connections.sop-paid-br.provider=memory",
+            "shop.biz.connections.sop-paid-br.settings[fault.submitPaid]=BUSINESS_REJECTED",
+            "shop.biz.connections.sop-paid-br.settings[fault.submitPaid.times]=1",
+            "shop.biz.connections.sop-paid-as.provider=memory",
+            "shop.biz.connections.sop-paid-as.settings[fault.submitPaid]=ACCOUNT_SUSPENDED",
+            "shop.biz.connections.sop-paid-as.settings[fault.submitPaid.times]=1",
+            "shop.biz.connections.sop-paid-rj.provider=memory",
+            "shop.biz.connections.sop-paid-rj.settings[fault.submitPaid]=REJECTED_OUT_OF_STOCK",
+            "shop.biz.connections.sop-paid-rj.settings[fault.submitPaid.times]=1",
         })
 @ActiveProfiles({"web", "test"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -237,6 +250,77 @@ class SupplyOpsIntegrationTest {
         assertThatThrownBy(() -> exceptionApi.resolve(new SupplyExceptionApi.ResolveCommand(
                         again.id(), again.version(), Action.CLOSE, "x", null, 9L)))
                 .isInstanceOf(BizException.class);
+    }
+
+    // ---------------------------------------------------------------- 已付款的采购单（iteration-5 #1043）
+
+    @Test
+    void paidOrderNeedingActionIsRetriedWithoutPayingAgain() {
+        paidOrderStopsForOperator("sop-paid-na", "SUBMIT:NeedsAction", "PAID_NOT_ACCEPTED");
+    }
+
+    @Test
+    void paidOrderRejectedByBusinessErrorIsRetriedWithoutPayingAgain() {
+        paidOrderStopsForOperator("sop-paid-br", "SUBMIT:BUSINESS_REJECTED", "PAID_NOT_ACCEPTED");
+    }
+
+    @Test
+    void paidOrderOnSuspendedAccountIsNotSwitchedOrPaidAgain() {
+        paidOrderStopsForOperator("sop-paid-as", "SUBMIT:ACCOUNT_SUSPENDED", "PAID_NOT_ACCEPTED");
+    }
+
+    @Test
+    void paidOrderRejectedBySupplierIsNotSwitchedOrPaidAgain() {
+        paidOrderStopsForOperator("sop-paid-rj", "SUBMIT:Rejected", "PAID_NOT_ACCEPTED");
+    }
+
+    /**
+     * 付款成功后续传 submit 出错一次：不自动换源（发货单只有这一张采购单，有备用货源也不换）、开人工工单；工单重试后只续传、不再付款，最终受理。
+     */
+    void paidOrderStopsForOperator(String connection, String failure, String ticketType) {
+        long offer = seq.incrementAndGet();
+        long paid = supplierFor(connection);
+        long backup = supplierFor("sop-auto");
+        bind(offer, paid, variant(paid, "PD-1" + connection + tag, "5.00"), 1);
+        bind(offer, backup, variant(backup, "PD-2" + connection + tag, "5.10"), 2);
+        PurchaseOrderView po = create(offer, 1);
+        await().atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofMillis(300))
+                .until(() -> {
+                    submitter.runDue();
+                    List<String> t = trail(po.poNo());
+                    return t.contains("PAY:PAID") && t.indexOf(failure) > t.indexOf("PAY:PAID");
+                });
+        // 之后几轮提交循环：不再付款、不换源
+        for (int i = 0; i < 3; i++) {
+            submitter.runDue();
+        }
+        assertThat(purchaseOrders.listByOrder(po.orderNo()))
+                .as("paid purchase order must not be switched to another source")
+                .extracting(PurchaseOrderView::poNo)
+                .containsExactly(po.poNo());
+        assertThat(status(po.poNo())).isEqualTo("AWAITING_PAYMENT");
+        assertThat(payments(po.poNo())).isEqualTo(1);
+
+        ExceptionView ticket = exceptionApi.get(jdbc.sql("SELECT id FROM supply_exception WHERE ref_type = 'PO'"
+                        + " AND ref_id = ? AND status <> 'RESOLVED'")
+                .param(po.poNo())
+                .query(Long.class)
+                .optional()
+                .orElseThrow(() -> new AssertionError("no open PO ticket for " + po.poNo())));
+        exceptionApi.resolve(new SupplyExceptionApi.ResolveCommand(
+                ticket.id(), ticket.version(), Action.RETRY, "supplier confirmed payment", null, 9L));
+        drive(po.deliveryNo(), "ACCEPTED");
+        assertThat(status(po.poNo())).isEqualTo("ACCEPTED");
+        assertThat(payments(po.poNo()))
+                .as("retry after payment must not pay again")
+                .isEqualTo(1);
+        assertThat(purchaseOrders.listByOrder(po.orderNo())).hasSize(1);
+        assertThat(ticket.type()).isEqualTo(ticketType);
+    }
+
+    long payments(String poNo) {
+        return trail(poNo).stream().filter(t -> t.startsWith("PAY:")).count();
     }
 
     @Test

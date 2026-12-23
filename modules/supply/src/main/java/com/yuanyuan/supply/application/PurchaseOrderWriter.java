@@ -66,6 +66,7 @@ public class PurchaseOrderWriter {
     private final CatalogRepository catalog;
     private final SupplierRepository suppliers;
     private final SupplySettings settings;
+    private final SupplyExceptions exceptions;
     private final ApplicationEventPublisher events;
     private final IdGenerator ids;
     private final Clock clock;
@@ -77,6 +78,7 @@ public class PurchaseOrderWriter {
             CatalogRepository catalog,
             SupplierRepository suppliers,
             SupplySettings settings,
+            SupplyExceptions exceptions,
             ApplicationEventPublisher events,
             IdGenerator ids,
             Clock clock) {
@@ -86,9 +88,28 @@ public class PurchaseOrderWriter {
         this.catalog = catalog;
         this.suppliers = suppliers;
         this.settings = settings;
+        this.exceptions = exceptions;
         this.events = events;
         this.ids = ids;
         this.clock = clock;
+    }
+
+    // ---------------------------------------------------------------- 已付判定（iteration-5 #1043）
+
+    /** last_action 的“已付”标记（旧版本只写它；新版本照写，判定以 paid_at 为准）。 */
+    static final String PAID = "PAID";
+
+    /**
+     * 已向供应商付过款（或付款处理中 / 付款步骤已完成）：以 paid_at 为准，它只写一次、不被后续写回覆盖。兼容迁移后仍在跑的旧版本
+     * （只写 last_action = PAID、不写 paid_at），待付款状态下 last_action = PAID 也算已付。
+     */
+    static boolean paid(String status, String lastAction, Instant paidAt) {
+        return paidAt != null
+                || (PurchaseOrderStatus.AWAITING_PAYMENT.name().equals(status) && PAID.equals(lastAction));
+    }
+
+    static boolean paid(PoRow po) {
+        return paid(po.status(), po.lastAction(), po.paidAt());
     }
 
     // ---------------------------------------------------------------- 写回
@@ -115,7 +136,8 @@ public class PurchaseOrderWriter {
                 u.acceptedAt(),
                 u.shippedAt(),
                 u.deliveredAt(),
-                u.closedAt());
+                u.closedAt(),
+                u.paidAt());
         if (pos.update(po.id(), po.status(), po.version(), withStatus, clock.instant()) == 0) {
             log.info("purchase order {} changed concurrently ({} -> {}), skipped", po.poNo(), from, to);
             return false;
@@ -150,6 +172,7 @@ public class PurchaseOrderWriter {
                 po.nextAttemptAt(),
                 null,
                 po.lastError(),
+                null,
                 null,
                 null,
                 null,
@@ -206,6 +229,7 @@ public class PurchaseOrderWriter {
                 null,
                 null,
                 now,
+                null,
                 null,
                 null,
                 null);
@@ -357,6 +381,9 @@ public class PurchaseOrderWriter {
      * @param excludeSupplier 账号被封等：排除该供应商的全部绑定
      */
     public boolean rejected(PoRow po, String reasonCode, String detail, String state, boolean excludeSupplier) {
+        if (paid(po)) {
+            return holdPaid(po, reasonCode, detail, state);
+        }
         PurchaseOrderStatus from = PurchaseOrderStatus.valueOf(po.status());
         PurchaseOrderStatus to =
                 from == PurchaseOrderStatus.SUBMITTING ? PurchaseOrderStatus.REJECTED : PurchaseOrderStatus.CANCELLED;
@@ -377,12 +404,57 @@ public class PurchaseOrderWriter {
                 null,
                 null,
                 null,
-                now);
+                now,
+                null);
         if (!move(po, to, u)) {
             return false;
         }
         log.info("purchase order {} rejected by {}: {}", po.poNo(), po.providerCode(), reasonCode);
         rerouteOrFail(po, reasonCode, excludeSupplier, SWITCHABLE.contains(reasonCode), now);
+        return true;
+    }
+
+    /**
+     * 已付款的采购单被拒、被拦或账号停用（iteration-5 #1043）：不迁移、不自动换源、不发 PurchaseOrderFailed——换源会再下一单再付一次款，
+     * 而这笔款要等供应商退款或确认受理。停在当前状态、离开提交循环（last_action = PAID_HOLD），开 PAID_NOT_ACCEPTED 工单；
+     * 工单重试只续传 submit、不再付款（提交循环按 paid_at 判定），确认供应商退款后才由运营手动换源。
+     */
+    boolean holdPaid(PoRow po, String reasonCode, String detail, String state) {
+        PoUpdate u = new PoUpdate(
+                null,
+                state,
+                false,
+                null,
+                null,
+                null,
+                1,
+                null,
+                "PAID_HOLD",
+                reasonCode + (detail == null ? "" : ": " + detail),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        if (!move(po, PurchaseOrderStatus.valueOf(po.status()), u)) {
+            return false;
+        }
+        String note = "paid, supplier did not accept (" + reasonCode + "): " + (detail == null ? "" : detail);
+        exceptions.open(
+                po.supplierId(),
+                SupplyExceptions.PAID_NOT_ACCEPTED,
+                SupplyExceptions.REF_PO,
+                po.poNo(),
+                reasonCode,
+                (note.length() > 400 ? note.substring(0, 400) : note)
+                        + "; confirm acceptance or refund with the supplier before retry or switching source");
+        log.warn(
+                "purchase order {} already paid, not switching source after {} from {}",
+                po.poNo(),
+                reasonCode,
+                po.providerCode());
         return true;
     }
 
@@ -399,6 +471,10 @@ public class PurchaseOrderWriter {
                 throw new com.yuanyuan.common.BizException(
                         com.yuanyuan.supply.api.SupplyError.SUP_PO_ILLEGAL_TRANSITION);
         };
+        if (paid(po)) {
+            // 运营确认供应商已退款后才会对已付单换源；新单会再付一次款
+            log.warn("purchase order {} already paid, switched to another source by operator", po.poNo());
+        }
         Instant now = clock.instant();
         PoUpdate last = new PoUpdate(
                 null,
@@ -416,7 +492,8 @@ public class PurchaseOrderWriter {
                 null,
                 null,
                 null,
-                now);
+                now,
+                null);
         if (!moveAlong(po, path, last)) {
             return false;
         }
@@ -592,7 +669,8 @@ public class PurchaseOrderWriter {
                 null,
                 null,
                 0,
-                now);
+                now,
+                null);
         pos.insertPo(row, now);
         for (RoutedLine l : route.lines()) {
             pos.insertLine(
