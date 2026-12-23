@@ -105,7 +105,10 @@ class TurnstileVerifierTest {
                             PASS_SECRET,
                             "http://127.0.0.1:" + silent.getLocalPort() + "/siteverify",
                             java.time.Duration.ofMillis(200),
-                            java.time.Duration.ofMillis(200));
+                            java.time.Duration.ofMillis(200),
+                            new AliyunCaptchaProperties(
+                                    false, "", "", "", "", "https://captcha.cn-shanghai.aliyuncs.com", null, null),
+                            java.time.Clock.systemUTC());
             long start = System.nanoTime();
             assertThat(api.verify("XXXX.DUMMY.TOKEN.XXXX", null).errorCodes()).containsExactly("unavailable");
             assertThat(java.time.Duration.ofNanos(System.nanoTime() - start))

@@ -50,9 +50,9 @@ export function parseAnnouncement(a: { text?: string | null; link?: string | nul
   return safe ? { text: t, link: l } : { text: t };
 }
 
-export type LoginMethod = "email-otp" | "phone-otp" | "google" | "apple" | "wechat";
+export type LoginMethod = "email-otp" | "phone-otp" | "password" | "google" | "apple" | "wechat";
 
-const LOGIN_METHODS: readonly LoginMethod[] = ["email-otp", "phone-otp", "google", "apple", "wechat"];
+const LOGIN_METHODS: readonly LoginMethod[] = ["email-otp", "phone-otp", "password", "google", "apple", "wechat"];
 
 export const DEFAULT_LOGIN_METHODS: LoginMethod[] = ["email-otp", "google", "apple"];
 
@@ -168,6 +168,17 @@ function text(v: unknown): string | undefined {
   return t && t.length <= 200 ? t : undefined;
 }
 
+/** 各提供方的站点 key 格式（会进脚本参数，格式不对按未启用处理）；阿里云为“身份标:场景 ID”（cn-#98）。 */
+const CHALLENGE_KEY_FORMATS: Record<string, RegExp> = {
+  TURNSTILE: /^[A-Za-z0-9_-]{8,64}$/,
+  ALIYUN_CAPTCHA: /^[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_-]{1,32}$/,
+};
+
+export function challengeSiteKey(provider: unknown, key: unknown): string | undefined {
+  if (typeof provider !== "string" || typeof key !== "string") return undefined;
+  return CHALLENGE_KEY_FORMATS[provider]?.test(key) ? key : undefined;
+}
+
 /**
  * 买家站运行时设置（GET /api/buyer/v1/site/settings，服务端经内网读取、缓存 60 秒）：
  * 同一镜像跑多个环境，开关、GA4 衡量 ID 与法律主体信息不在构建时固化（设计变更 iteration-4 #80、#82、#141）。
@@ -183,10 +194,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
       legalPages: s?.legalPages === true,
       ga4MeasurementId: s?.ga4MeasurementId && /^G-[A-Z0-9]{4,20}$/.test(s.ga4MeasurementId) ? s.ga4MeasurementId : undefined,
       legal: legalIdentity(s?.country === "CN", text(s?.legalEntityName), email && EMAIL.test(email) ? email : undefined, text(s?.legalAddress), text(s?.brandWordmark)),
-      challengeSiteKey:
-        s?.challengeProvider === "TURNSTILE" && typeof s?.challengeSiteKey === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(s.challengeSiteKey)
-          ? s.challengeSiteKey
-          : undefined,
+      challengeSiteKey: challengeSiteKey(s?.challengeProvider, s?.challengeSiteKey),
       consent: {
         bannerEnabled: s?.consentBannerEnabled !== false,
         title: text(s?.consentTitle),

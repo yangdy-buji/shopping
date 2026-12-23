@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 169 个路径、184 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 175 个路径、191 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -9,7 +9,7 @@
 ## 目录
 
 - [站点设置](#站点设置)（2）
-- [登录与会话](#登录与会话)（21）
+- [登录与会话](#登录与会话)（28）
 - [登录与会话（手机号、微信）](#登录与会话手机号微信)（6）
 - [账户资料](#账户资料)（4）
 - [收货地址](#收货地址)（5）
@@ -118,9 +118,16 @@
 | POST | `/auth/email-change/undo` | 撤销邮箱更换（原邮箱邮件中的一次性链接，7 天内有效，免登录）：恢复原邮箱并登出全部设备 |
 | POST | `/auth/logout` | 登出当前设备 |
 | POST | `/auth/logout-all` | 登出全部设备 |
-| POST | `/auth/otp/send` | 发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods） |
-| POST | `/auth/otp/verify` | 校验验证码并登录；邮箱或手机号未注册则同时注册 |
+| POST | `/auth/otp/send` | 发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods）；中国站手机号未注册时不发，AUTH_PHONE_NOT_REGISTERED |
+| POST | `/auth/otp/verify` | 校验验证码并登录；邮箱或手机号未注册则同时注册（中国站手机号除外，注册走 /auth/register） |
+| GET | `/auth/password` | 当前账号的密码状态：本站是否开放密码登录、是否已设密码 |
+| PUT | `/auth/password` | 设置或修改密码，登出其他设备：首次设置要求 15 分钟内登录过（否则 401 AUTH_REAUTH_REQUIRED），修改须给当前密码；不发短信 |
+| POST | `/auth/password/login` | 手机号 + 密码登录；手机号未注册、没设密码与密码错误同一错误 AUTH_PHONE_LOGIN_FAILED，多次错误后 AUTH_PASSWORD_LOCKED |
+| POST | `/auth/password/reset` | 忘记密码：校验短信验证码并设新密码，登出其他设备，当前浏览器登录；密码不合规时验证码不消耗 |
+| POST | `/auth/password/reset/otp` | 忘记密码：给已注册的手机号发短信验证码；未注册时不发，AUTH_PHONE_NOT_REGISTERED |
 | GET | `/auth/providers` | 已启用的社交登录方式（google、apple） |
+| POST | `/auth/register` | 注册：校验短信验证码，建账号并登录；之后可用 PUT /auth/password 设密码 |
+| POST | `/auth/register/otp` | 注册：给未注册的手机号发短信验证码；已注册时不发，409 AUTH_PHONE_REGISTERED |
 | GET | `/auth/session` | 当前买家会话；未登录、账号已封禁或注销返回 401（每次复核账号状态，显示名取最新） |
 | GET | `/auth/sessions` | 登录设备列表 |
 | POST | `/auth/sessions/revoke` | “不是我”：凭邮件中的一次性令牌登出该设备 |
@@ -233,7 +240,7 @@
 
 ### POST /auth/otp/send
 
-发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods）
+发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods）；中国站手机号未注册时不发，AUTH_PHONE_NOT_REGISTERED
 
 请求体：
 
@@ -242,6 +249,7 @@
   challengeToken?: string
   email?: string
   phone?: string
+  wechatBind?: boolean
 }
 ```
 
@@ -256,7 +264,7 @@
 
 ### POST /auth/otp/verify
 
-校验验证码并登录；邮箱或手机号未注册则同时注册
+校验验证码并登录；邮箱或手机号未注册则同时注册（中国站手机号除外，注册走 /auth/register）
 
 请求体：
 
@@ -283,6 +291,107 @@
 }
 ```
 
+### GET /auth/password
+
+当前账号的密码状态：本站是否开放密码登录、是否已设密码
+
+响应：
+
+```ts
+{
+  available?: boolean
+  passwordSet?: boolean
+}
+```
+
+### PUT /auth/password
+
+设置或修改密码，登出其他设备：首次设置要求 15 分钟内登录过（否则 401 AUTH_REAUTH_REQUIRED），修改须给当前密码；不发短信
+
+请求体：
+
+```ts
+{
+  currentPassword?: string
+  newPassword: string
+}
+```
+
+响应：无内容。
+
+### POST /auth/password/login
+
+手机号 + 密码登录；手机号未注册、没设密码与密码错误同一错误 AUTH_PHONE_LOGIN_FAILED，多次错误后 AUTH_PASSWORD_LOCKED
+
+请求体：
+
+```ts
+{
+  challengeToken?: string
+  password: string
+  phone: string
+}
+```
+
+响应：
+
+```ts
+{
+  displayName?: string
+  newlyRegistered?: boolean
+  sessionToken?: string
+  userId?: string
+}
+```
+
+### POST /auth/password/reset
+
+忘记密码：校验短信验证码并设新密码，登出其他设备，当前浏览器登录；密码不合规时验证码不消耗
+
+请求体：
+
+```ts
+{
+  challengeId: string
+  code: string
+  newPassword: string
+  phone: string
+}
+```
+
+响应：
+
+```ts
+{
+  displayName?: string
+  newlyRegistered?: boolean
+  sessionToken?: string
+  userId?: string
+}
+```
+
+### POST /auth/password/reset/otp
+
+忘记密码：给已注册的手机号发短信验证码；未注册时不发，AUTH_PHONE_NOT_REGISTERED
+
+请求体：
+
+```ts
+{
+  challengeToken?: string
+  phone: string
+}
+```
+
+响应：
+
+```ts
+{
+  challengeId?: string
+  cooldownSeconds?: number
+}
+```
+
 ### GET /auth/providers
 
 已启用的社交登录方式（google、apple）
@@ -292,6 +401,55 @@
 ```ts
 {
   providers?: string[]
+}
+```
+
+### POST /auth/register
+
+注册：校验短信验证码，建账号并登录；之后可用 PUT /auth/password 设密码
+
+请求体：
+
+```ts
+{
+  agreementAccepted?: boolean
+  challengeId: string
+  challengeToken?: string
+  code: string
+  phone: string
+}
+```
+
+响应：
+
+```ts
+{
+  displayName?: string
+  newlyRegistered?: boolean
+  sessionToken?: string
+  userId?: string
+}
+```
+
+### POST /auth/register/otp
+
+注册：给未注册的手机号发短信验证码；已注册时不发，409 AUTH_PHONE_REGISTERED
+
+请求体：
+
+```ts
+{
+  challengeToken?: string
+  phone: string
+}
+```
+
+响应：
+
+```ts
+{
+  challengeId?: string
+  cooldownSeconds?: number
 }
 ```
 

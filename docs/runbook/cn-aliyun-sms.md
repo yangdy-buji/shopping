@@ -13,12 +13,19 @@
 | `ALIYUN_SMS_SIGN_NAME` | 已审核的签名 | 空（未配置时发送终态失败） |
 | `ALIYUN_SMS_TEMPLATES` | `AUTH_OTP:SMS_xxxxxxxx`（逗号分隔，通知模板编码到阿里云模板号） | 空 |
 | `ALIYUN_SMS_ENDPOINT` | Dysmsapi 地址 | `https://dysmsapi.aliyuncs.com` |
-| `ALIYUN_SMS_REGION_ID` | 地域 | `cn-hangzhou` |
+| `ALIYUN_SMS_REGION` | 地域 | `cn-hangzhou` |
 | `ALIYUN_SMS_TIMEOUT_MS` | 单次请求超时 | 5000 |
 | `ALIYUN_SMS_ACCESS_KEY_ID_REF` / `ALIYUN_SMS_ACCESS_KEY_SECRET_REF` | 凭证引用（`secret:…` 或 `env:…`） | `secret:${shop.env}/aliyun-sms/…` |
 | `SMS_PROVIDER` | 短信路由 | `aliyun-sms` |
 
+## 发送上限（cn-#97，后台参数可调）
+| 参数 | 含义 | 缺省 |
+| --- | --- | --- |
+| `user.sms.phone-hourly-limit` | 同一手机号每小时条数 | 5 |
+| `user.sms.phone-daily-limit` | 同一手机号每天条数 | 10 |
+| `user.sms.site-daily-limit` | 全站每天条数，到上限只停短信并告警 `shop-sms-daily-cap` | 2000 |
+
 ## 验证
 - web / worker 启动日志有 `SPI package messaging-aliyun-sms … active`（包已加载；提供方 health 只检查凭证与签名是否配置，不发短信）。
-- 用自己的手机号在中国站登录页收码；发送日志 provider 为 `aliyun-sms`、状态 SENT。
+- 用自己的手机号在中国站注册页（`/login/register`）收码；发送日志 provider 为 `aliyun-sms`、状态 SENT。
 - 失败排查：发送日志的 `error_code` 为阿里云返回码（`isv.BUSINESS_LIMIT_CONTROL` 为同号频控，`isv.SMS_TEMPLATE_ILLEGAL` 为模板号或签名不匹配）。

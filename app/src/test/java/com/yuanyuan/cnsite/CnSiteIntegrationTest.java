@@ -620,7 +620,7 @@ class CnSiteIntegrationTest {
                 .contains("\"icpNo\":\"浙ICP备2026000000号-1\"")
                 // 营业执照公示（cn-#62）：site-init 写入的统一社会信用代码
                 .contains("\"businessLicenseCreditCode\":\"91330106MA2KXXXX0B\"")
-                .contains("\"loginMethods\":[\"phone-otp\",\"wechat\"]")
+                .contains("\"loginMethods\":[\"password\",\"phone-otp\",\"wechat\"]")
                 // 人民币没有卡类下限（cn-#29）
                 .contains("\"minAmountHints\":{}")
                 // 运营主体（C5-2c，cn-#52）：site-init 把迁移预置的美国主体写空
@@ -683,7 +683,7 @@ class CnSiteIntegrationTest {
         assertThat(snapshot.normalizedHash()).isNotBlank();
     }
 
-    /** 手机号验证码登录（§5.9 第 1 条，cn-#12、cn-#27）：短信经阿里云短信接入包发出；邮箱验证码在中国站被拒。 */
+    /** 手机号注册（§5.9 第 1 条，cn-#12、cn-#27、cn-#97）：短信经阿里云短信接入包发出；登录短信不发给未注册的手机号；邮箱验证码在中国站被拒。 */
     @Test
     void phoneCodeSignsUpThroughAliyunSmsAndEmailCodeIsRefused() throws Exception {
         CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
@@ -704,7 +704,14 @@ class CnSiteIntegrationTest {
         assertThat(bad.statusCode()).as(bad.body()).isEqualTo(400);
 
         SMS.clear();
-        HttpResponse<String> sent = post(http, cookies, "/api/buyer/v1/auth/otp/send", "{\"phone\":\"138 0013 8001\"}");
+        // 登录短信只发给已注册的手机号（cn-#97）
+        HttpResponse<String> notRegistered =
+                post(http, cookies, "/api/buyer/v1/auth/otp/send", "{\"phone\":\"13800138001\"}");
+        assertThat(notRegistered.body()).contains("AUTH_PHONE_NOT_REGISTERED");
+        assertThat(SMS).isEmpty();
+
+        HttpResponse<String> sent =
+                post(http, cookies, "/api/buyer/v1/auth/register/otp", "{\"phone\":\"138 0013 8001\"}");
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
         String challengeId = field(sent.body(), "challengeId");
         assertThat(SMS).hasSize(1);
@@ -722,7 +729,7 @@ class CnSiteIntegrationTest {
         HttpResponse<String> noAgreement = post(
                 http,
                 cookies,
-                "/api/buyer/v1/auth/otp/verify",
+                "/api/buyer/v1/auth/register",
                 "{\"challengeId\":\"" + challengeId + "\",\"phone\":\"+8613800138001\",\"code\":\"" + code.group(1)
                         + "\"}");
         assertThat(noAgreement.statusCode()).as(noAgreement.body()).isEqualTo(400);
@@ -737,7 +744,7 @@ class CnSiteIntegrationTest {
         HttpResponse<String> verified = post(
                 http,
                 cookies,
-                "/api/buyer/v1/auth/otp/verify",
+                "/api/buyer/v1/auth/register",
                 "{\"challengeId\":\"" + challengeId + "\",\"phone\":\"+8613800138001\",\"code\":\"" + code.group(1)
                         + "\",\"agreementAccepted\":true}");
         assertThat(verified.statusCode()).as(verified.body()).isEqualTo(200);
@@ -756,7 +763,9 @@ class CnSiteIntegrationTest {
                         .query((rs, i) -> rs.getString(1) + "|" + rs.getString(2) + "|" + rs.getString(3))
                         .list())
                 .containsExactly(
-                        "MINIMUM_AGE|cn-2026-12-23|web", "PRIVACY_POLICY|cn-2026-12-23|web", "TERMS|cn-2026-12-23|web");
+                        "MINIMUM_AGE|cn-2026-12-23.2|web",
+                        "PRIVACY_POLICY|cn-2026-12-23.2|web",
+                        "TERMS|cn-2026-12-23.2|web");
         assertThat(jdbc.sql("SELECT channel FROM otp_challenge WHERE id = :id")
                         .param("id", Long.parseLong(challengeId))
                         .query(String.class)
@@ -766,6 +775,150 @@ class CnSiteIntegrationTest {
                 HttpRequest.newBuilder(uri("/api/buyer/v1/auth/session")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(session.statusCode()).as(session.body()).isEqualTo(200);
+
+        // 已注册的手机号不再发注册短信
+        HttpResponse<String> taken =
+                post(http, cookies, "/api/buyer/v1/auth/register/otp", "{\"phone\":\"13800138001\"}");
+        assertThat(taken.statusCode()).as(taken.body()).isEqualTo(409);
+        assertThat(taken.body()).contains("AUTH_PHONE_REGISTERED");
+        assertThat(SMS).hasSize(1);
+    }
+
+    /**
+     * 密码登录全流程（cn-#97）：设密码（弱密码被拒）→ 另一台设备用密码登录、不发短信、原设备收到站内信 → 改密码须给旧密码并登出其他设备
+     * → 忘记密码用短信重置。
+     */
+    @Test
+    void passwordSignInResetAndChangeOnTheChinaSite() throws Exception {
+        CookieManager phoneCookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient phone = browser(phoneCookies);
+        String number = "13800138021";
+        SMS.clear();
+        String challengeId = field(
+                post(phone, phoneCookies, "/api/buyer/v1/auth/register/otp", "{\"phone\":\"" + number + "\"}")
+                        .body(),
+                "challengeId");
+        HttpResponse<String> registered = post(
+                phone,
+                phoneCookies,
+                "/api/buyer/v1/auth/register",
+                "{\"challengeId\":\"" + challengeId + "\",\"phone\":\"" + number + "\",\"code\":\"" + lastSmsCode()
+                        + "\",\"agreementAccepted\":true}");
+        assertThat(registered.statusCode()).as(registered.body()).isEqualTo(200);
+        String userId = field(registered.body(), "userId");
+        assertThat(getPath(phone, "/api/buyer/v1/auth/password").body())
+                .contains("\"available\":true")
+                .contains("\"passwordSet\":false");
+
+        HttpResponse<String> weak =
+                put(phone, phoneCookies, "/api/buyer/v1/auth/password", "{\"newPassword\":\"abc12345\"}");
+        assertThat(weak.statusCode()).as(weak.body()).isEqualTo(400);
+        assertThat(weak.body()).contains("AUTH_PASSWORD_RULES").contains("太常见");
+        assertThat(put(phone, phoneCookies, "/api/buyer/v1/auth/password", "{\"newPassword\":\"x7k9m2p4\"}")
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(jdbc.sql("SELECT password_hash FROM `user` WHERE id = :id")
+                        .param("id", Long.parseLong(userId))
+                        .query(String.class)
+                        .single())
+                .startsWith("$argon2id$");
+
+        // 另一台设备：密码错误与未注册同一错误；密码正确即登录，全程不发短信
+        SMS.clear();
+        CookieManager laptopCookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient laptop = browser(laptopCookies);
+        String login = "/api/buyer/v1/auth/password/login";
+        assertThat(post(laptop, laptopCookies, login, credentials(number, "x7k9m2p5"))
+                        .body())
+                .contains("AUTH_PHONE_LOGIN_FAILED");
+        assertThat(post(laptop, laptopCookies, login, credentials("13800138022", "x7k9m2p4"))
+                        .body())
+                .contains("AUTH_PHONE_LOGIN_FAILED");
+        HttpResponse<String> signedIn = post(laptop, laptopCookies, login, credentials(number, "x7k9m2p4"));
+        assertThat(signedIn.statusCode()).as(signedIn.body()).isEqualTo(200);
+        assertThat(field(signedIn.body(), "userId")).isEqualTo(userId);
+        assertThat(SMS).isEmpty();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM inbox_message WHERE recipient_id = :u AND title LIKE '%新设备%'")
+                        .param("u", Long.parseLong(userId))
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+
+        // 改密码：旧密码不对被拒；成功后其他设备退出，本机保留
+        assertThat(put(
+                                laptop,
+                                laptopCookies,
+                                "/api/buyer/v1/auth/password",
+                                "{\"currentPassword\":\"nope\",\"newPassword\":\"h3w8r5t2\"}")
+                        .body())
+                .contains("AUTH_PASSWORD_INCORRECT");
+        assertThat(put(
+                                laptop,
+                                laptopCookies,
+                                "/api/buyer/v1/auth/password",
+                                "{\"currentPassword\":\"x7k9m2p4\",\"newPassword\":\"h3w8r5t2\"}")
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(getPath(phone, "/api/buyer/v1/auth/session").statusCode()).isEqualTo(401);
+        assertThat(getPath(laptop, "/api/buyer/v1/auth/session").statusCode()).isEqualTo(200);
+
+        // 忘记密码：短信验证码 + 新密码，重置后在已登录的浏览器里仍是登录态，旧密码失效
+        String reset = field(
+                post(laptop, laptopCookies, "/api/buyer/v1/auth/password/reset/otp", "{\"phone\":\"" + number + "\"}")
+                        .body(),
+                "challengeId");
+        HttpResponse<String> done = post(
+                laptop,
+                laptopCookies,
+                "/api/buyer/v1/auth/password/reset",
+                "{\"challengeId\":\"" + reset + "\",\"phone\":\"" + number + "\",\"code\":\"" + lastSmsCode()
+                        + "\",\"newPassword\":\"q6v4n9c3\"}");
+        assertThat(done.statusCode()).as(done.body()).isEqualTo(200);
+        assertThat(getPath(laptop, "/api/buyer/v1/auth/session").statusCode()).isEqualTo(200);
+        HttpClient other = browser(phoneCookies);
+        assertThat(post(other, phoneCookies, login, credentials(number, "h3w8r5t2"))
+                        .body())
+                .contains("AUTH_PHONE_LOGIN_FAILED");
+        assertThat(post(other, phoneCookies, login, credentials(number, "q6v4n9c3"))
+                        .statusCode())
+                .isEqualTo(200);
+    }
+
+    private HttpClient browser(CookieManager cookies) throws Exception {
+        HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+        getPath(http, "/api/buyer/v1/auth/providers"); // 拿 XSRF Cookie
+        return http;
+    }
+
+    private HttpResponse<String> getPath(HttpClient http, String path) throws Exception {
+        return http.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> put(HttpClient http, CookieManager cookies, String path, String body)
+            throws Exception {
+        String xsrf = cookies.getCookieStore().getCookies().stream()
+                .filter(c -> c.getName().equals("XSRF-TOKEN"))
+                .map(java.net.HttpCookie::getValue)
+                .findFirst()
+                .orElseThrow();
+        return http.send(
+                HttpRequest.newBuilder(uri(path))
+                        .header("Content-Type", "application/json")
+                        .header("X-XSRF-TOKEN", xsrf)
+                        .PUT(HttpRequest.BodyPublishers.ofString(body))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String credentials(String phone, String password) {
+        return "{\"phone\":\"" + phone + "\",\"password\":\"" + password + "\"}";
+    }
+
+    private static String lastSmsCode() {
+        Matcher m =
+                Pattern.compile("\"code\":\"(\\d{6})\"").matcher(SMS.getLast().get("TemplateParam"));
+        assertThat(m.find()).isTrue();
+        return m.group(1);
     }
 
     /**

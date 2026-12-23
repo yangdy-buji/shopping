@@ -1,11 +1,12 @@
 "use client";
 
 import { ApiError } from "@yuanyuan/api-client";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { AliyunCaptchaWidget, isAliyunSiteKey } from "./aliyun-captcha";
 
 /**
- * 人机验证（Cloudflare Turnstile；一期收尾 A6，设计变更 iteration-4 #300、#301）：
+ * 人机验证（Cloudflare Turnstile，一期收尾 A6，设计变更 iteration-4 #300、#301；中国站为阿里云验证码，cn-#98）：
  * - 站点 key 来自运行时设置（/site/settings，未启用为空）；未启用时不加载任何第三方脚本，后端 CHALLENGE 按“稍后再试”提示。
  * - 只有后端返回需要挑战（RISK_CHALLENGE_REQUIRED / PROMO_CODE_CHALLENGE_REQUIRED，且不是“稍后再试”的 Retry-After 形态）时才渲染组件，
  *   买家完成后带令牌重试；令牌一次性，用过即重置组件。
@@ -106,6 +107,10 @@ export function TurnstileWidget({ siteKey, onToken }: { siteKey: string; onToken
   );
 }
 
+function ChallengeWidget(props: { siteKey: string; onToken: (token: string | undefined) => void }) {
+  return isAliyunSiteKey(props.siteKey) ? <AliyunCaptchaWidget {...props} /> : <TurnstileWidget {...props} />;
+}
+
 /**
  * 表单内使用的人机验证状态：出错时 {@link ChallengeState.handle} 判断是否需要挑战；需要时渲染 {@link ChallengeState.widget}；
  * 提交时取 {@link ChallengeState.token}，用过调用 reset。
@@ -114,7 +119,10 @@ export interface ChallengeState {
   required: boolean;
   token?: string;
   handle: (e: unknown) => boolean;
+  /** 令牌用过：换一个新的组件，仍要求验证。 */
   reset: () => void;
+  /** 这一步不再要求验证（令牌已用掉且请求已处理、或切换了表单）；后端再要求时重新出现。 */
+  clear: () => void;
   widget: ReactNode;
 }
 
@@ -137,6 +145,11 @@ export function useChallenge(): ChallengeState {
       setToken(undefined);
       setRound((r) => r + 1);
     },
-    widget: required && siteKey ? <TurnstileWidget key={round} siteKey={siteKey} onToken={setToken} /> : null,
+    clear: () => {
+      setRequired(false);
+      setToken(undefined);
+      setRound((r) => r + 1);
+    },
+    widget: required && siteKey ? <ChallengeWidget key={round} siteKey={siteKey} onToken={setToken} /> : null,
   };
 }

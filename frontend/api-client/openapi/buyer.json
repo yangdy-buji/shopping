@@ -1461,7 +1461,7 @@
             "description": "OK"
           }
         },
-        "summary": "发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods）",
+        "summary": "发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods）；中国站手机号未注册时不发，AUTH_PHONE_NOT_REGISTERED",
         "tags": [
           "buyer-auth"
         ]
@@ -1492,7 +1492,143 @@
             "description": "OK"
           }
         },
-        "summary": "校验验证码并登录；邮箱或手机号未注册则同时注册",
+        "summary": "校验验证码并登录；邮箱或手机号未注册则同时注册（中国站手机号除外，注册走 /auth/register）",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/password": {
+      "get": {
+        "operationId": "passwordStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordStatusResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "当前账号的密码状态：本站是否开放密码登录、是否已设密码",
+        "tags": [
+          "buyer-auth"
+        ]
+      },
+      "put": {
+        "operationId": "setPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordSetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "设置或修改密码，登出其他设备：首次设置要求 15 分钟内登录过（否则 401 AUTH_REAUTH_REQUIRED），修改须给当前密码；不发短信",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/password/login": {
+      "post": {
+        "operationId": "passwordLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerSessionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "手机号 + 密码登录；手机号未注册、没设密码与密码错误同一错误 AUTH_PHONE_LOGIN_FAILED，多次错误后 AUTH_PASSWORD_LOCKED",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/password/reset": {
+      "post": {
+        "operationId": "resetPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerSessionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "忘记密码：校验短信验证码并设新密码，登出其他设备，当前浏览器登录；密码不合规时验证码不消耗",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/password/reset/otp": {
+      "post": {
+        "operationId": "sendPasswordResetOtp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneOtpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendOtpResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "忘记密码：给已注册的手机号发短信验证码；未注册时不发，AUTH_PHONE_NOT_REGISTERED",
         "tags": [
           "buyer-auth"
         ]
@@ -1514,6 +1650,68 @@
           }
         },
         "summary": "已启用的社交登录方式（google、apple）",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/register": {
+      "post": {
+        "operationId": "register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerSessionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "注册：校验短信验证码，建账号并登录；之后可用 PUT /auth/password 设密码",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/register/otp": {
+      "post": {
+        "operationId": "sendRegisterOtp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneOtpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendOtpResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "注册：给未注册的手机号发短信验证码；已注册时不发，409 AUTH_PHONE_REGISTERED",
         "tags": [
           "buyer-auth"
         ]
@@ -10523,6 +10721,79 @@
           }
         }
       },
+      "PasswordLoginRequest": {
+        "type": "object",
+        "properties": {
+          "challengeToken": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "password",
+          "phone"
+        ]
+      },
+      "PasswordResetRequest": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 1
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "challengeId",
+          "code",
+          "newPassword",
+          "phone"
+        ]
+      },
+      "PasswordSetRequest": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "newPassword"
+        ]
+      },
+      "PasswordStatusResponse": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "passwordSet": {
+            "type": "boolean"
+          }
+        }
+      },
       "PayPalOrderRequest": {
         "type": "object",
         "properties": {
@@ -10655,6 +10926,49 @@
             "type": "string"
           }
         }
+      },
+      "PhoneOtpRequest": {
+        "type": "object",
+        "properties": {
+          "challengeToken": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "phone"
+        ]
+      },
+      "PhoneRegisterRequest": {
+        "type": "object",
+        "properties": {
+          "agreementAccepted": {
+            "type": "boolean"
+          },
+          "challengeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "challengeToken": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "challengeId",
+          "code",
+          "phone"
+        ]
       },
       "PolicyPageResponse": {
         "type": "object",
@@ -11946,6 +12260,9 @@
           },
           "phone": {
             "type": "string"
+          },
+          "wechatBind": {
+            "type": "boolean"
           }
         }
       },

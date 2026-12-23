@@ -29,7 +29,7 @@ describe("账号相关路由", () => {
     render(<AccountPage />);
     render(<AddressesPage />);
     expect(screen.getAllByRole("status", { name: "Loading" }).length).toBeGreaterThan(0);
-    render(await LoginPage());
+    render(await LoginPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("heading", { name: /Sign in or create an account/ })).toBeTruthy();
   });
 });

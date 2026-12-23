@@ -139,7 +139,7 @@ class SiteSettingsController {
      * @param psbNo 公安备案号（sys_config site.psb-no）；未配置为 null
      * @param servicePhone 客服电话（sys_config site.service.phone）；未配置为 null
      * @param serviceHours 客服服务时间（sys_config site.service.hours）；未配置为 null
-     * @param loginMethods 本站开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、google、apple；中国站 cn-#27），
+     * @param loginMethods 本站开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、password、google、apple；中国站 cn-#27），
      *     登录页按它显示入口，接口执行用同一份判定
      * @param minAmountHints 站点币种下各支付方式的最低应付金额提示（键为支付方式，如 CARD → "0.50"；中国站 cn-#29）：只来自卡类下限
      *     （{@code CardMinimum}），没有下限的币种为空表；收银台以服务端路由选项为准
