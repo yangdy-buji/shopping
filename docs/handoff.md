@@ -52,6 +52,8 @@
    - **定下来后告诉我**：发货仓的地址、联系人和手机号（不要写进仓库）。
 
 31. **测试站后台改走 Passport 登录（2026-12-24 你定，cn-#102）**：照 `docs/runbook/cn-staging-m6.md` 第 1.4 节第 1、2 步，用 Passport 管理员登记应用和客户端，把客户端密钥存到 m6；部署后在 Passport 把要用后台的人加为成员。
+   - **一键登录测试账号（2026-12-24 你提出，Passport 分支 `feat/test-account-login`）**：Passport 部署这个版本后，由你在 Passport 打开两个开关，并把 `walk-admin` 加为 `shopping-cn-staging` 的成员，步骤见 `docs/runbook/cn-staging-m6.md` 第 1.4 节第 6 步。正式环境的客户端不要打开。
+   - **关闭后台二次验证（2026-12-24 你定，5-#1050，PR #638）**：要等后台部署了含 #638 的版本，再到 Passport“客户端管理 → 对应客户端 → 安全”把“二次验证要求”改成“不要求”；先改会登录不了后台。
 
 17. **中国站常见场景补测（2026-12-16，记录 `docs/uat/cn-trial-2026-12-16.md`）后要你处理的**：
    - 释放验证机 cn-trial（PR #509–#513 已合并，2026-12-17 复测完成）；合并漏改修复 `fix/cn-admin-threshold-symbol`（后台券门槛标签的 $，低）；

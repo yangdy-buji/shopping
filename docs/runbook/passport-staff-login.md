@@ -424,7 +424,7 @@ FROM admin_account GROUP BY break_glass;
 - **账号文件**：缺省 `~/.config/yuanyuan/staging-walk-staff.json`（环境变量 `PASSPORT_STAFF_FILE` 可改），权限 600，格式 `{"<键>": {"username", "password", "totp", "email"}}`，键为角色名（`admin`、`cs`、`b2b_sales`、`b2b_sales2`、`b2b_lead` 等）。合成流量在 vs 上执行，vs 上同样放一份。
 - **选哪个账号**：合成流量用 `SYNTHETIC_PASSPORT_ACCOUNT`（缺省 `admin`），B2B 两个脚本用 `B2B_PASSPORT_ADMIN`（缺省 `admin`）；`b2b_flows.py` 的「建员工」一步在 PASSPORT 模式下改用 `b2b_sales`、`b2b_sales2`、`b2b_lead` 三个现成账号，不在后台建号、结束不停用。
 - **未改的**：`scripts/b2b/chat_walk.mjs`、`browser_walk.mjs`（浏览器走查）与 `scripts/ops/` 下的初始化、对账修复、清理脚本仍用本地登录，只能在 LOCAL 模式（dev）用；生产切 Passport 前要改（见 `docs/handoff.md`）。
-- **扮演令牌（「黄金令箭」）**：不做。先用上面的测试员工；只有自动化确实走不下去时再评估由 Passport 签发、只对打开了开关的测试账号（如 `walk-*`）有效的受控扮演，届时先出方案。
+- **一键登录测试账号（用户 2026-12-24 要求，取代原先“不做扮演令牌”的决定）**：Passport 管理员在“用户管理”里点“一键登录”，以打开了“测试账号”开关的员工（如 `walk-admin`）登录测试站后台，不用其密码和动态码。只对打开了开关的客户端有效，正式环境的客户端不要打开；ID Token 带 `act`（操作的管理员），Passport 每次登录写审计。规则见 Passport 仓库 `docs/app-rbac.md` 第 4.5 节，中国站测试站的设置步骤见 `docs/runbook/cn-staging-m6.md` 第 1.4 节第 6 步。脚本登录仍用上面的方式。
 
 ## 权限快照与新员工（变更 5-#788）
 
