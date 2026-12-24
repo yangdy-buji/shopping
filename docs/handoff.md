@@ -22,7 +22,7 @@
 
 **B2B 官网询盘（2026-12-24）**
 
-- **给官网两个邮箱建账号**：在 Cloud Mail 后台确认有没有 `cmo@voyageseekllc.com`（业务员 Stella，收新询盘提醒）与 `partners@voyageseekllc.com`（官网公开的业务邮箱）。现在两个地址收到的信都没有归属账号，多半只有管理员在“全部邮件”里能看到。没有就建好，`cmo@` 交给 Stella，并定下 `partners@` 由谁看；Stella 用别的邮箱就把地址告诉 Claude。
+- ~~给官网两个邮箱建账号~~：用户 2026-12-24 决定暂不建，`cmo@voyageseekllc.com`（新询盘提醒）与 `partners@voyageseekllc.com`（官网公开业务邮箱）的来信由用户在 Cloud Mail 后台“全部邮件”里统一看。
 - **12-25 早上部署后，用浏览器在官网提交一条询盘**（类型选“其他”，公司写 Internal Test）：正式人机验证要真人过一次；同时确认 `alert@voyageseekllc.com` 收到提醒（b2b-#49、#50）。
 
 **中国站上线前**
