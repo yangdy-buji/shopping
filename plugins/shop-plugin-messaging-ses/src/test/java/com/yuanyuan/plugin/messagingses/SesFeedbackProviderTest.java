@@ -10,27 +10,23 @@ import com.yuanyuan.spi.messaging.FeedbackRequest;
 import com.yuanyuan.spi.messaging.MessagingReasons;
 import com.yuanyuan.spi.tck.payment.TckCallContexts;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.io.TempDir;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SesFeedbackProviderTest {
-
-    @TempDir
-    Path dir;
 
     FakeSns sns;
     final SesFeedbackProvider provider = new SesFeedbackProvider();
 
     @BeforeAll
     void start() throws Exception {
-        sns = new FakeSns(dir);
+        sns = new FakeSns(Files.createTempDirectory("fake-sns"));
     }
 
     @AfterAll
