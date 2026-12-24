@@ -105,6 +105,7 @@ compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后�
 
    打开的电脑须能访问 `admin.vsshop.cn`（只开内网）。以后其他测试员工只做前两步。
 
+- **后端连 Passport**：m6 的容器访问不了内网网关 192.168.31.25（宿主机可以），`deploy/compose.cn-staging.yaml` 给 web 与 worker 把 `passport.yangdy.com` 指到公网地址（cn-#104）。公网地址变了要改这个文件。不要用 Colima 的 DNS 设置来做：2026-12-23 试过，容器里大部分外部域名因此解析不了，重启虚拟机还卡住，测试站中断约 12 分钟。
 - **账号变更推送**：Passport 要能访问 `https://admin.vsshop.cn`。公网到不了该域名，Passport 所在主机须加 hosts `192.168.31.25 admin.vsshop.cn`；没加时靠 15 分钟一次的对账，停用和改角色最多晚约 20 分钟生效。
 - **演示脚本**：`scripts/demo/cn-site/` 的 `payment-chain.py` 用本地管理员登录，切换后后台部分不能跑；要跑时先切回。
 - **切回**：把 `cn-staging.local.env` 里的那一行删掉，重新部署，原来的本地管理员照旧可用。

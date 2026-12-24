@@ -1,0 +1,15 @@
+# 中国站 staging（m6）专用叠加：由 deploy/env/cn-staging.env 的 COMPOSE_FILE 启用。
+#
+# m6 上的容器访问不了内网网关 192.168.31.25（内网解析把 passport.yangdy.com 指到那里），后台员工登录走不通；
+# 只给后端容器把这一个域名指到它的公网地址（Cloudflare），其他域名照常解析（cn-#104）。
+# 公网地址变了要跟着改：dig +short passport.yangdy.com @1.1.1.1
+x-passport-hosts: &passport-hosts
+  extra_hosts:
+    - "passport.yangdy.com:104.21.60.42"
+    - "passport.yangdy.com:172.67.191.116"
+
+services:
+  web:
+    <<: *passport-hosts
+  worker:
+    <<: *passport-hosts
