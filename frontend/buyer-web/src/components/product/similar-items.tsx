@@ -1,3 +1,5 @@
+import clsx from "clsx";
+import { CARD_ASPECT } from "@/lib/card-image";
 import { formatMoney } from "@yuanyuan/api-client";
 import Link from "next/link";
 import type { ProductPage } from "@/lib/product";
@@ -20,7 +22,7 @@ export function SimilarItems({ items }: { items: SimilarItem[] }) {
         {items.map((i) => (
           <li key={i.productId} className="vs-zoom">
             <Link href={i.url ?? "#"} prefetch={false} className="flex flex-col gap-2">
-              <div className="aspect-[4/5] overflow-hidden rounded-[var(--radius-card)] bg-line">
+              <div className={clsx(CARD_ASPECT, "overflow-hidden rounded-[var(--radius-card)] bg-line")}>
                 {i.mainImage && (
                   // 图片来自对象存储 / CDN，暂不经 next/image 优化（设计变更 #95）
                   // eslint-disable-next-line @next/next/no-img-element

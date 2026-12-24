@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serverFetchPublic } from "@/lib/api";
+import { cardAspect } from "@/lib/card-image";
 import CategoryPage, { generateMetadata } from "./c/[slug]/page";
 import CategoriesPage, { dynamic as categoriesDynamic } from "./c/page";
 import HomePage from "./page";
@@ -60,6 +61,35 @@ describe("导购页面", () => {
     serve({});
     render(await HomePage());
     expect(screen.getByText("New arrivals are on the way")).toBeTruthy();
+  });
+
+  it("中国站首页：没有品牌大图，分类入口后直接是商品，保障说明在商品下面；配了首屏文案才显示窄横幅（cn-#112）", async () => {
+    const cats = [{ id: "1", name: "收纳", slug: "c", children: [{ id: "11", name: "桌面整理", slug: "c", image: "https://img.example/a.jpg", children: [] }] }];
+    const routes = (hero?: unknown) => ({
+      "/api/buyer/v1/catalog/home": { page: "HOME", hero, floors: [{ id: "3", type: "PRODUCT_LIST", title: "新品推荐", items: [item] }] },
+      "/api/buyer/v1/catalog/categories": cats,
+      "/api/buyer/v1/site/settings": { country: "CN", currency: "CNY", locale: "zh-CN" },
+    });
+    serve(routes());
+    const { container } = render(await HomePage());
+    expect(container.querySelector('img[src^="/brand/"]')).toBeNull();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "桌面整理" }).getAttribute("href")).toBe("/c/c-11");
+    const grid = screen.getByRole("list", { name: "新品推荐" });
+    expect(grid.className).toContain("xl:grid-cols-6");
+    expect(grid.compareDocumentPosition(screen.getByTestId("trust-strip")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("About VoyageSeek")).toBeNull();
+    cleanup();
+
+    serve(routes({ titleLine1: "年末", titleLine2: "上新", ctaLink: "/c/c-11" }));
+    render(await HomePage());
+    expect(screen.getByRole("heading", { level: 1, name: "年末上新" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Shop new arrivals" }).getAttribute("href")).toBe("/c/c-11");
+  });
+
+  it("商品卡图框：中国站正方形，美国站 4:5（cn-#112）", () => {
+    expect(cardAspect("zh-CN")).toBe("aspect-square");
+    expect(cardAspect("en-US")).toBe("aspect-[4/5]");
   });
 
   it("搜索页：不缓存、不收录；有关键词时查询并保留条件", async () => {

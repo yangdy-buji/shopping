@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RecentlyViewedFloor } from "@/components/assets/recent-views";
+import { CnHome } from "@/components/catalog/cn-home";
 import { CategoryCircles, HomeFloors } from "@/components/catalog/home-floors";
 import { JsonLd, websiteJsonLd } from "@/components/seo/json-ld";
 import { TRUST_ICONS, TrustIcon } from "@/components/site/trust-icon";
@@ -12,6 +13,7 @@ import { ScopedMessages } from "@/i18n/scoped-messages";
 
 /**
  * 首页（VS Mall 改版 #626）：固定品牌首屏、四项保障、圆形类目入口、CMS 楼层、服饰故事区、About VS Goods（VS / GOODS / COM 卡片，2026-12-21）。
+ * 中国站是另一套以商品为主的布局（CnHome，cn-#112），不显示品牌首屏、故事区与 About。
  * 渲染与缓存：每次请求服务端渲染，后端数据经 fetch 缓存 60 秒（lib/catalog）。不用 ISR：构建时连不上后端，预渲染出的
  * 降级页（楼层空态）会在每次部署 / 重启后先发给第一个访客（验收跟进 #686）。接口不可用时各区降级，不让页面失败。
  * 首屏与故事区图片是静态品牌内容（public/brand，取自官网“同类商品示意图”，上线前需确认授权或换实拍）。
@@ -26,7 +28,7 @@ function findApparel(categories: CategoryNode[]): CategoryNode | undefined {
 const ICONS = TRUST_ICONS;
 
 /** 退货天数取站点设置（与售后资格判定同源，C5-2b）。 */
-function TrustStrip({ freeShipping, returnWindowDays }: { freeShipping: StoreFreeShipping | null; returnWindowDays: number }) {
+function TrustStrip({ freeShipping, returnWindowDays, overlap = true }: { freeShipping: StoreFreeShipping | null; returnWindowDays: number; /** 向上叠住首屏大图；中国站没有大图，放在商品下面 */ overlap?: boolean }) {
   const t = useTranslations("page.home");
   const ts = useTranslations("lib.site");
   const days = String(returnWindowDays);
@@ -39,7 +41,7 @@ function TrustStrip({ freeShipping, returnWindowDays }: { freeShipping: StoreFre
     { key: "help", icon: ICONS.help, title: t("trustHelpTitle"), sub: t("trustHelpSub"), href: "/help" },
   ];
   return (
-    <section aria-label={t("whyShopWithUs")} className="relative z-10 -mt-2 md:-mt-8">
+    <section aria-label={t("whyShopWithUs")} className={overlap ? "relative z-10 -mt-2 md:-mt-8" : undefined}>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="trust-strip">
         {items.map((i) => {
           const body = (
@@ -90,6 +92,20 @@ export default async function HomePage() {
     getSiteSettings(),
   ]);
   const floors = home.floors;
+  if (settings.site.country === "CN") {
+    return (
+      <ScopedMessages route="home">
+        <JsonLd data={websiteJsonLd(settings.site.brandName)} />
+        <CnHome
+          brandName={settings.site.brandName}
+          hero={home.hero}
+          categories={categoryEntries(categories).slice(0, 12)}
+          floors={floors}
+          trust={<TrustStrip freeShipping={freeShipping} returnWindowDays={settings.site.returnWindowDays} overlap={false} />}
+        />
+      </ScopedMessages>
+    );
+  }
   // 首屏文案：运营在后台“首屏文案”配了就用配置的（整组替换，没填的段不显示），没配用内置文案（变更 iteration-5 #1045）
   const hero = home.hero ?? {
     eyebrow: t("heroEyebrow"),

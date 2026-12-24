@@ -2,6 +2,7 @@ import { formatMoney } from "@yuanyuan/api-client";
 import Link from "next/link";
 import clsx from "clsx";
 import type { AssetCard } from "@/lib/buyer-assets";
+import { CARD_ASPECT } from "@/lib/card-image";
 import { useTranslations, useLocale } from "next-intl";
 import type { Translator } from "@/i18n/types";
 
@@ -17,7 +18,7 @@ export function AssetCardView({ card }: { card: AssetCard }) {
   const t = useTranslations("assets.assetCard");
   const body = (
     <>
-      <div className="aspect-[4/5] overflow-hidden rounded-[var(--radius-card)] bg-line">
+      <div className={clsx(CARD_ASPECT, "overflow-hidden rounded-[var(--radius-card)] bg-line")}>
         {card.mainImage && (
           // 图片来自对象存储 / CDN，域名按环境变化，暂不经 next/image 优化
           // eslint-disable-next-line @next/next/no-img-element
