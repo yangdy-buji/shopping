@@ -68,5 +68,5 @@ export default async function ProductPageRoute(props: Props) {
     getStoreFreeShipping(),
     getSiteSettings(),
   ]);
-  return <ProductDetail page={loaded.page} ratingSummary={summary} freeShipping={freeShipping} taxInclusive={settings.site.taxInclusive} />;
+  return <ProductDetail page={loaded.page} ratingSummary={summary} freeShipping={freeShipping} taxInclusive={settings.site.taxInclusive} china={settings.site.country === "CN"} />;
 }

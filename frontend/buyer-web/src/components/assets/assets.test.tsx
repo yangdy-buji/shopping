@@ -178,6 +178,23 @@ describe("最近浏览", () => {
     await screen.findByRole("heading", { name: "Recently viewed" });
     expect(screen.getByText("$12.00")).toBeTruthy();
   });
+
+  it("首页楼层：失效商品不展示，全部失效时整个楼层不显示（cn-#111）", async () => {
+    const gone = card({ productId: "92", title: "Old Lamp", available: false, price: null });
+    rememberLocalView("91");
+    rememberLocalView("92");
+    routes = [SIGNED_OUT, { path: "catalog/product-cards", body: { items: [gone, card()] } }];
+    const { unmount } = render(<RecentlyViewedFloor />);
+    await screen.findByText("Steel Mug");
+    expect(screen.queryByText("Old Lamp")).toBeNull();
+    unmount();
+    calls.length = 0;
+    routes = [SIGNED_OUT, { path: "catalog/product-cards", body: { items: [gone] } }];
+    render(<RecentlyViewedFloor />);
+    await waitFor(() => expect(calledWith("GET", "product-cards").length).toBe(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByTestId("recently-viewed")).toBeNull();
+  });
 });
 
 describe("收藏与最近浏览页", () => {
@@ -204,7 +221,7 @@ describe("收藏与最近浏览页", () => {
         ],
       },
     },
-    { path: "account/recent-views", body: { items: [{ product: card({ productId: "95", title: "Pan" }) }] } },
+    { path: "account/recent-views", body: { items: [{ product: card({ productId: "95", title: "Pan" }) }, { product: card({ productId: "96", title: "Gone Pan", available: false }) }] } },
   ];
 
   it("失效商品标灰且没有链接；取消收藏、取消提醒与清空都调接口并刷新", async () => {
@@ -213,6 +230,9 @@ describe("收藏与最近浏览页", () => {
     await screen.findByRole("heading", { name: "Favorites" });
     expect(screen.getByText("No longer available")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Old Lamp/ })).toBeNull();
+    // 最近浏览里的失效商品不展示（cn-#111）
+    expect(screen.getByText("Pan")).toBeTruthy();
+    expect(screen.queryByText("Gone Pan")).toBeNull();
     expect(screen.getByText("Out of stock")).toBeTruthy();
     expect(screen.getByText(/you unsubscribed/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Cancel alert for Blue Kettle" })).toBeNull();

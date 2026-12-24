@@ -1176,7 +1176,7 @@
         "CANCER": "加州政府已知该物质会致癌"
       },
       "shippingAndReturns": "配送与退货",
-      "shippingCostAtCheckout": "国内仓发货，选择省份后可查看运费和预计送达时间，以结算页为准。",
+      "shippingCostAtCheckout": "选择省份后可查看运费和预计送达时间，以结算页为准。",
       "returnsWithin": "签收后 {days} 天内支持无理由退货。",
       "notReturnableNote": "本商品不支持七天无理由退货。",
       "shippingHelp": "配送与退货帮助",

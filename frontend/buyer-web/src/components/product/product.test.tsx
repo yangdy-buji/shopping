@@ -326,6 +326,21 @@ describe("ProductGallery", () => {
 });
 
 describe("ProductDetail", () => {
+  it("中国站：主图框正方形，要点卡片在图集旁的两栏里，其余卡片在下面，不显示发货地；缺省布局不变（cn-#110）", () => {
+    const { unmount } = render(<ProductDetail page={pageFixture()} china />);
+    expect(screen.getByTestId("gallery-main").className).toContain("aspect-square");
+    const beside = screen.getByTestId("info-beside-buy-card");
+    expect(beside.querySelector("#about-h")).toBeTruthy();
+    expect(beside.querySelector("#spec-h")).toBeNull();
+    expect(document.querySelectorAll("#about-h, #spec-h")).toHaveLength(2);
+    expect(screen.queryByText("Ships from")).toBeNull();
+    unmount();
+    render(<ProductDetail page={pageFixture()} />);
+    expect(screen.getByTestId("gallery-main").className).toContain("aspect-[4/5]");
+    expect(screen.queryByTestId("info-beside-buy-card")).toBeNull();
+    expect(document.querySelectorAll("#about-h, #spec-h")).toHaveLength(2);
+  });
+
   it("标题、品牌、要点、规格、包装清单、图文、Prop 65 与 JSON-LD", () => {
     const { container } = render(<ProductDetail page={pageFixture()} />);
     expect(screen.getByRole("heading", { level: 1, name: "Coolio Breeze Fan Black Large" })).toBeTruthy();
