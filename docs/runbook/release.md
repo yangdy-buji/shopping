@@ -45,7 +45,7 @@
 
 | 步骤 | Compose（dev / staging） | ECS |
 | --- | --- | --- |
-| 1. 构建镜像（标签 = sha） | `scripts/deploy-dev-local.sh` 内完成（dev 合并自动，staging 每天 10:00 UTC 或手动 `deploy-staging` 工作流） | CI 构建并推 ECR |
+| 1. 构建镜像（标签 = sha） | `scripts/deploy-dev-local.sh` 内完成（dev 合并自动，staging 每天美东 05:00 或手动 `deploy-staging` 工作流） | CI 构建并推 ECR |
 | 2. 迁移（一次性任务，先于应用） | `docker compose -p {project} --profile app run --rm migrate` | `aws ecs run-task`（migrate 任务定义，SPRING_PROFILES_ACTIVE=migrate），等待退出码 0 |
 | 3. 滚动更新应用 | `up -d --no-build web worker buyer-web admin-web`，网关强制重建（网关配置是模板，前端上游端口 `ADMIN_WEB_PORT` / `BUYER_WEB_PORT` 由部署脚本按将运行的镜像推导） | 更新 web / worker / buyer-web 服务到新任务定义（最小健康 100%、最大 200%，ALB 健康检查通过后切流） |
 | 4. 冒烟 | `scripts/ops/smoke.sh --buyer {买家站} --admin {管理后台}`（域名方式再加 `--open {开放平台}`：在 open 上检查 Agent 发现入口，并确认买家站不暴露回调与发现入口） | 同左（生产地址 `https://www / admin / open.{base}`） |

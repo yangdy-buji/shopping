@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  staging 每日部署的触发（platform-spi #946；docs/runbook/deployment-overview.md 4.2）：每天 05:00 触发 GitHub 的 deploy-staging 工作流，部署 last-green。
+  StartCalendarInterval 按本机时区（开发机为 America/New_York）；每晚全量 02:30 开始、约 40 分钟，05:00 时通常已有结果。
+  模板：__HOME__、__REPO__ 由 install-staging-deploy.sh 替换后装到 ~/Library/LaunchAgents（不要手工复制本文件）。
+  须装成用户任务：gh 的令牌在登录钥匙串里，系统级任务读不到。
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.yuanyuan.staging-deploy</string>
+  <key>ProgramArguments</key>
+  <array>
+    <!-- 跑最新 github/main 上的脚本本身；取代码失败不退出，用上次取到的脚本 -->
+    <string>/bin/bash</string>
+    <string>-c</string>
+    <string>cd __REPO__ &amp;&amp; { git fetch -q github main || true; } &amp;&amp; mkdir -p __HOME__/.cache/shop-gate &amp;&amp; git show github/main:scripts/ci/trigger-staging-deploy.sh &gt; __HOME__/.cache/shop-gate/trigger-staging-deploy.sh &amp;&amp; exec /bin/bash __HOME__/.cache/shop-gate/trigger-staging-deploy.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>__HOME__</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/opt/bin:__HOME__/opt/lima/bin:__HOME__/.local/bin</string>
+    <key>LANG</key>
+    <string>en_US.UTF-8</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>5</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/shop-staging-deploy.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/shop-staging-deploy.log</string>
+</dict>
+</plist>

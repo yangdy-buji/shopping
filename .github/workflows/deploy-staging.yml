@@ -7,8 +7,8 @@
 name: deploy-staging
 
 on:
-  schedule:
-    - cron: '0 10 * * *' # 每天 10:00 UTC（太平洋时间 02:00 / 03:00，官网 B2B 约 3 分钟中断放在美国深夜）
+  # 每天美东 05:00 由开发机 launchd 触发（scripts/ci/trigger-staging-deploy.sh，platform-spi #946），官网 B2B 约 3 分钟中断放在美国深夜。
+  # 不用 GitHub 自己的定时：它常晚 5–12 小时，会落到白天；两处都留会一天部署两次
   workflow_dispatch:
     inputs:
       ref:

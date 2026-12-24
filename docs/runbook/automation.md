@@ -23,7 +23,7 @@
 | --- | --- | --- | --- |
 | 全量门禁、last-green | 开发机每晚 02:30 `nightly-full.sh` | — | ✅ |
 | dev 部署 | 合并到 main 自动 | — | ✅ |
-| staging 部署 | 原每周四 18:00 UTC | 每天 10:00 UTC 部署 last-green（用户 2026-12-19 定 D2；staging 承载官网 B2B，每次约 3 分钟中断放美国深夜） | 🔧 |
+| staging 部署 | 原每周四 18:00 UTC | 每天美东 05:00 部署 last-green（用户 2026-12-19 定 D2；2026-12-24 起由开发机 launchd 触发，GitHub 定时常晚 5–12 小时，platform-spi #946；staging 承载官网 B2B，每次约 3 分钟中断放美国深夜） | 🔧 |
 | 中国站 staging（m6） | 手动 | 中国站阿里云就绪后并入同一套流水线；现在 m6 与门禁抢资源，不自动 | ⏸ |
 | **生产镜像构建 + 传输** | 在 vs 上手动两条命令（`build-prod-images.sh`、`ship-images.sh`） | 并入 `deploy-prod` 工作流的 `build-ship` 作业：开发机 runner 把提交推到 vs 的 `~/shop-deploy/prod-build`，在 vs 上构建并推 ECR（仓库变量 `PROD_REGISTRY`）或 SSH 直传（`PROD_SSH_TARGET`），与门禁共用锁，结束后把构建缓存压到 30 GB。脚本 `scripts/release/build-ship-remote.sh` / `build-ship.sh` | 🔧 |
 | **生产部署** | 原来：vs 构建传输 → 再手动触发 `deploy-prod` 填 sha | 一次触发：sha 留空即发 last-green → 构建传输 → `production` 审批（镜像已就绪，批准后几分钟上线）→ 蓝绿切流 → 冒烟，冒烟失败自动切回 | 🔧（主机建好后首发验证） |
