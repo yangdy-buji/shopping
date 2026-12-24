@@ -18,6 +18,12 @@ if [ -d deploy/pandora/mw.sar/lib ]; then
     echo "check-image-pandora: /opt/pandora/mw.sar 不是暂存的 SAR（缺 lib/、shared/、plugins/plugin-light-rpc/ 或 version.properties 不同）" >&2
     status=1
   else
+    # SAR 自带的这两组旧版本有高危漏洞，镜像里须已换成应用的版本（scripts/patch-pandora-sar.sh，platform-spi #947）
+    old=$(docker run --rm --entrypoint sh "$IMAGE" -c 'cd /opt/pandora/mw.sar/shared && ls httpclient5-5.6.1.jar spring-*-7.0.8.jar 2>/dev/null; true')
+    if [ -n "$old" ]; then
+      echo "check-image-pandora: SAR 里还有带漏洞的旧版本：${old}" >&2
+      status=1
+    fi
     echo "check-image-pandora: /opt/pandora/mw.sar 与暂存的 SAR 一致（$(echo "$layout" | sed -n 's/^build.time=//p')）"
   fi
 else
