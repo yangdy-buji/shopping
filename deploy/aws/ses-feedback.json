@@ -29,58 +29,6 @@
   }
  },
  "Resources": {
-  "TopicKey": {
-   "Type": "AWS::KMS::Key",
-   "Properties": {
-    "Description": "shop SES feedback topic encryption",
-    "EnableKeyRotation": true,
-    "KeyPolicy": {
-     "Version": "2012-10-17",
-     "Statement": [
-      {
-       "Sid": "AccountAdmin",
-       "Effect": "Allow",
-       "Principal": {
-        "AWS": {
-         "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:root"
-        }
-       },
-       "Action": "kms:*",
-       "Resource": "*"
-      },
-      {
-       "Sid": "SesPublish",
-       "Effect": "Allow",
-       "Principal": {
-        "Service": "ses.amazonaws.com"
-       },
-       "Action": [
-        "kms:GenerateDataKey*",
-        "kms:Decrypt"
-       ],
-       "Resource": "*",
-       "Condition": {
-        "StringEquals": {
-         "aws:SourceAccount": {
-          "Ref": "AWS::AccountId"
-         }
-        }
-       }
-      }
-     ]
-    },
-    "Tags": [
-     {
-      "Key": "env",
-      "Value": "prod"
-     },
-     {
-      "Key": "purpose",
-      "Value": "ses-feedback"
-     }
-    ]
-   }
-  },
   "Topic": {
    "Type": "AWS::SNS::Topic",
    "Properties": {
@@ -95,13 +43,7 @@
       "Key": "purpose",
       "Value": "ses-feedback"
      }
-    ],
-    "KmsMasterKeyId": {
-     "Fn::GetAtt": [
-      "TopicKey",
-      "Arn"
-     ]
-    }
+    ]
    }
   },
   "TopicPolicy": {

@@ -27,7 +27,7 @@
 1. 告诉 Claude 审核结果，并在 SES → Account dashboard 看新配额（每日上限、每秒速率）。
 2. SES → SMTP settings → Create SMTP credentials：IAM 用户名填 `shop-ses-smtp`，其余缺省。页面只显示一次 SMTP 用户名和密码，存进 Roo 出海空间凭证库
    （标题“SES SMTP shop-ses-smtp”，用户名 = SMTP 用户名，密码 = SMTP 密码），不发聊天。
-3. CloudFormation（us-east-1）→ 创建堆栈 → 上传 `deploy/aws/ses-feedback.json`，堆栈名 `shop-ses-feedback`，参数保持缺省（`Subscribe=false`）。模板建 SNS 主题 `shop-ses-feedback`（用模板里自带的 KMS 密钥加密、自动轮换，约 1 美元 / 月；密钥策略只允许本账号的 SES 用它发消息）、配置集 `shop-retail` 和退信、投诉事件目标。
+3. CloudFormation（us-east-1）→ 创建堆栈 → 上传 `deploy/aws/ses-feedback.json`，堆栈名 `shop-ses-feedback`，参数保持缺省（`Subscribe=false`）。模板建 SNS 主题 `shop-ses-feedback`（不加密：jack 2026-12-24 定，访问策略只允许本账号的 SES 发布）、配置集 `shop-retail` 和退信、投诉事件目标。
    建好后“输出”页的 `TopicArn` 发给 Claude（不是机密）。
 4. SES → Identities → `vsgoods.com` → Configuration set 页签 → Edit → 勾选“Assign a default configuration set”，选 `shop-retail`，保存。
    这样 SMTP 发出的邮件不用带额外的头也会产生退信、投诉事件。
