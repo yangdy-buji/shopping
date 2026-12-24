@@ -10,7 +10,7 @@
 | 根卷 | gp3 100 GB 加密，**删栈不删卷**（DeleteOnTermination=false），数据卷要手动删 |
 | 弹性 IP | DNS 指向它 |
 | 安全组 | 只放 Cloudflare 网段 80/443 与 Tailscale UDP 41641，不开 22 |
-| IAM 角色 | `shop-prod-ec2`：SSM（Session Manager）+ 只读拉这 5 个 ECR 仓库；备份桶写权限以后再加 |
+| IAM 角色 | `shop-prod-ec2`：SSM（Session Manager）+ 只读拉这 5 个 ECR 仓库 + 只能往配置备份桶 `shop-config-backup-<账号 ID>` 的 `prod/*` 写（不能读、删、列；桶已单独建好，不在本模板里，`docs/runbook/config-backup.md` §2.2） |
 | ECR | 5 个镜像仓库（`shop-app` 等，标签不可变、留最近 15 个，删栈时保留），见 `docs/runbook/prod-images.md` §7 |
 | IAM 用户 | `shop-ecr-push`：只能对这 5 个仓库推、拉，给 vs 推镜像用，模板不生成访问密钥 |
 
