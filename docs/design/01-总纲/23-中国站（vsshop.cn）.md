@@ -148,6 +148,8 @@
 1. **契约**：spi-base `Address` 加 `district`（区 / 县）和 `regionCode`（行政区划代码，6 位），小版本 1.x，新字段可空、美国站不填。
 2. **表**（只加列）：`user_address` 加 `district`、`region_code`；`delivery_order` 加 `receiver_province`、`receiver_city`、`receiver_district`、`receiver_region_code`（不放宽 `receiver_state CHAR(2)`，美国站继续用它）；`ReceiverSnapshot`、`BuyerApi.AddressSnapshot`、`FulfillmentApi.PostalAddressDto` 加对应字段。
 3. **行政区划数据**：表 `geo_region`（code、name、level、parent_code），用民政部行政区划代码初始化（迁移种入，美国站不使用）；买家地址表单省 / 市 / 区三级联动，接口 `GET /api/buyer/v1/geo/regions?parent=`。手机号按中国大陆 11 位校验（站点参数决定校验规则）。
+
+   **数据（cn-#107）**：迁移 `V202612229920` 种入民政部《2023 年县以上行政区划代码》3206 条（31 省级、365 地级、2810 县级，不含港澳台）。直辖市的区县直接挂省级；省直辖县级单位（仙桃、济源、五指山、石河子等）作为省下的地级叶子，地址显示“湖北省 仙桃市”；不设区的地级市（东莞、中山、儋州、嘉峪关）本身是叶子。每年调整用同样规则追加迁移（撤销的置 `enabled = 0`）。
 4. **选仓**：新增按省份距离的就近规则 `NEAREST_PROVINCE`（省份到仓的时效表，表配置）；`zip3_region` / `shipping_zone` 在中国站不用。
 5. **单位**：库里保持英制列不动，中国站在**边界换算**（后台录入与展示用克 / 厘米、快递鸟接入包里转换），换算放在 common-core 的单位工具类里，一处实现。（备选：统一改公制存储，改动面大且碰美国站数据，见 §7 第 1 项。）
 
@@ -340,7 +342,7 @@
 - `SiteContext` 的具体形态（record + Spring Bean，或常量注入）；semgrep 规则按目录收紧的顺序。
 - `Money` 混币种运算抛异常的类型与错误码。
 - 微信支付 APIv3 的平台证书自动更新方式（用官方 SDK 自带的自动更新，或定时任务）。
-- `geo_region` 数据的更新方式（行政区划每年有调整：迁移追加，或后台导入）。
+- ~~`geo_region` 数据的更新方式~~：按年追加迁移（cn-#107）。
 - 微信登录换码的 HTTP 客户端是否与 `OidcClient` 共用基础设施（超时、重试、指标）。
 
 ## 9. 实施顺序与验收

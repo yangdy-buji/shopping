@@ -26,6 +26,7 @@ RUN S=; if [ -s .ci-maven-settings.xml ]; then S="-s .ci-maven-settings.xml"; fi
  && bash scripts/collect-plugins.sh /plugins \
  && mkdir -p /pandora/mw.sar \
  && if [ -d deploy/pandora/mw.sar/lib ]; then cp -R deploy/pandora/mw.sar/. /pandora/mw.sar/; fi \
+ && bash scripts/patch-pandora-sar.sh /pandora/mw.sar /extracted/dependencies/BOOT-INF/lib \
  && find /extracted /plugins /pandora -exec touch -h -d @${LAYER_MTIME_EPOCH} {} +
 
 FROM eclipse-temurin:25.0.5.1_2-jre-noble

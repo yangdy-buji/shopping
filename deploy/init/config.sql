@@ -23,9 +23,23 @@ INSERT IGNORE INTO sys_config (config_key, config_value, value_type, description
 VALUES ('tax.fallback.enabled', 'true', 'BOOL', 'Estimate tax by fallback state rates when Stripe Tax is unavailable', 0, 0,
         UTC_TIMESTAMP(3), UTC_TIMESTAMP(3));
 
+-- 上线即开的功能开关（handoff 二节“上线前配置”，2026-12-24）：迁移以 0 建行，这里只改从未动过的行（version = 0），
+-- 运营在后台调过的（version > 0）一律不改；不涉及第三方、也不依赖律师结论的才放这里。
+--   payment.reconcile      渠道日对账（生产部署要求 live 密钥，正式环境即可对账）
+--   analytics.shortlink    短链点击计数；analytics.attribution 订单归因；analytics.survey 支付成功页来源问卷（只写自己库）
+--   agent.assets / agent.content-guard  素材库与内容红线（帖子、选品一键上架的前提；关着时红线检查不完整）
+-- 不在这里开：analytics.touchpoint、analytics.posthog*（等律师）、tax.stripe（等州登记）、改价与发品“须另一人审核”（要有第二名员工，你定）。
+UPDATE feature_flag
+SET enabled = 1, version = version + 1, updated_at = UTC_TIMESTAMP(3)
+WHERE flag_key IN ('payment.reconcile', 'analytics.shortlink', 'analytics.attribution', 'analytics.survey',
+                   'agent.assets', 'agent.content-guard')
+  AND enabled = 0 AND version = 0;
+
 -- 核对：打印上线相关键的当前值（含已存在而未被本脚本修改的）
 SELECT 'feature_flag' AS kind, flag_key AS k, CAST(enabled AS CHAR) AS v FROM feature_flag
-WHERE flag_key IN ('tax.stripe', 'site.legal-pages')
+WHERE flag_key IN ('tax.stripe', 'site.legal-pages', 'payment.reconcile', 'analytics.shortlink', 'analytics.attribution',
+                   'analytics.survey', 'agent.assets', 'agent.content-guard', 'analytics.touchpoint')
 UNION ALL
 SELECT 'sys_config', config_key, config_value FROM sys_config
-WHERE config_key IN ('web.ga4.measurement-id', 'trade.pay-timeout', 'tax.fallback.enabled');
+WHERE config_key IN ('web.ga4.measurement-id', 'trade.pay-timeout', 'tax.fallback.enabled', 'tax.registered-states',
+                     'trade.zero-pay.daily-limit', 'product.review.require-different-reviewer');

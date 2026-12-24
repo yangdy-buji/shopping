@@ -22,7 +22,7 @@
 
 **B2B 官网询盘（2026-12-24）**
 
-- **给官网两个邮箱建账号**：在 Cloud Mail 后台确认有没有 `cmo@voyageseekllc.com`（业务员 Stella，收新询盘提醒）与 `partners@voyageseekllc.com`（官网公开的业务邮箱）。现在两个地址收到的信都没有归属账号，多半只有管理员在“全部邮件”里能看到。没有就建好，`cmo@` 交给 Stella，并定下 `partners@` 由谁看；Stella 用别的邮箱就把地址告诉 Claude。
+- ~~给官网两个邮箱建账号~~：用户 2026-12-24 决定暂不建，`cmo@voyageseekllc.com`（新询盘提醒）与 `partners@voyageseekllc.com`（官网公开业务邮箱）的来信由用户在 Cloud Mail 后台“全部邮件”里统一看。
 - **12-25 早上部署后，用浏览器在官网提交一条询盘**（类型选“其他”，公司写 Internal Test）：正式人机验证要真人过一次；同时确认 `alert@voyageseekllc.com` 收到提醒（b2b-#49、#50）。
 
 **中国站上线前**
@@ -63,7 +63,7 @@
 17. **中国站常见场景补测（2026-12-16，记录 `docs/uat/cn-trial-2026-12-16.md`）后要你处理的**：
    - 释放验证机 cn-trial（PR #509–#513 已合并，2026-12-17 复测完成）；合并漏改修复 `fix/cn-admin-threshold-symbol`（后台券门槛标签的 $，低）；
    - 定召回通知怎么发：现在只发邮件，只有手机号的买家收不到（建议站内信 + 短信）；
-   - 上线前导入正式省市区（`geo_region`）数据，现在只有杭州西湖区；
+   - ~~上线前导入正式省市区（`geo_region`）数据~~：**已完成（2026-12-24，cn-#107）**，民政部 2023 版 3206 条随下次部署的迁移写入；
    - 上线前新建按公斤、按省份的人民币运费模板并设为默认（与第 7 条①一起）；商品页和购物车会直接显示按它算出的运费（cn-#99）；
    - 上线前在后台“仓到省份时效”填各省快递天数，没填的省份预计送达按 2–5 天显示（cn-#99）；
    - 正式商品上架时填好规格参数、卖点、包装清单和图文详情：页面已支持，测试商品没填所以现在是空的；
@@ -140,7 +140,7 @@
     - **上线撤掉 Access 后**：加仓库变量 `PROD_UPTIME_URLS`（如 `https://www.vsgoods.com/healthz https://www.vsgoods.com/`）启用外部探测；生产告警邮件的 SES SMTP 同第 19 条④。
     - **已定（2026-12-19 你选全部按建议）**：D1 生产发布上线初期保留一次点击审批（建议保留）；D2 staging 从每周四改为每天 10:00 UTC 部署 last-green（2026-12-24 起由开发机按美东 05:00 触发，platform-spi #946）（官网 B2B 每天约 3 分钟中断，建议改）；D3 冻结结束后 Dependabot 补丁 / 小版本 CI 绿自动合并（建议开）。
 25. **架构稳定性与性能评估（2026-12-19，评估文档 https://claude.ai/artifact/RZDtsMtYLyH1yuuzEw8ehb ）**：上线前建议补 6 件事（类生产压测、web 在途请求上限、Redis maxmemory、主机层监控、异地备份与 EBS 快照、告警心跳），都不改业务代码。要你做的：
-    - **回复是否同意 5 项小改动**（文档第 4 节：Redis maxmemory + RDB 快照、主机指标与告警、日志保留期、Grafana 外部心跳、部署预检检查备份）：同意后 Claude 开 PR，CI 通过即合并；
+    - ~~**回复是否同意 5 项小改动**~~（**已完成**：你 2026-12-19 同意，PR #565 已合并）（文档第 4 节：Redis maxmemory + RDB 快照、主机指标与告警、日志保留期、Grafana 外部心跳、部署预检检查备份）：同意后 Claude 开 PR，CI 通过即合并；
     - **正式机建好后同意做约 1 天压测**（彩排模式，`load/mixed.js` + `load/hot-item.js`），压测结果用来定 web 在途请求上限与网关防洪速率；
     - **同意建异地备份桶与 EBS 每日快照**（约 4–8 美元/月，估算待复核；可与第 18 条配置备份桶一起建）；
     - **注册外部心跳服务**（如 healthchecks.io 免费档，用 alert@voyageseekllc.com），把心跳地址存 Roo 后告诉 Claude 编号；
@@ -156,7 +156,7 @@
     - **要你或小程序侧做**：微信后台把 `uxapp.yangdy.com` 加入 request 与 downloadFile 合法域名；真机确认首页轮播显示、自动播放与手动切换（后端验证不了）；注册带 `agreementAccepted`、登录页只留微信登录、浏览记录清空入口（第 5 条与隐私政策一节已提过，小程序代码里还没有）。轮播字段 `floors[].banners[].image` 已核实小程序读法正确，不用改。
     - **知道一下**：演示商品与类目的图片是彩色棋盘格占位图，不是加载失败，要真实图片需你提供素材；m6 通道跑门禁时站点停约 25 分钟；同步过去的接口参考里多了两个公众号 H5 付款人授权接口（`GET /auth/wechat/payer`、`/auth/wechat/payer-callback`，小程序用不到）和几个可选字段（`brandName`、`businessLicenseCreditCode`、`businessLicenseUrl`、`agreementAccepted`）。
     - **顺带修的缺陷（PR #590，iteration-5 #1039）**：#586 的监听器停机逻辑在上下文停止后再启动时没有复位，测试框架暂停再启用缓存的上下文后监听器全部被跳过，整套后端测试里依赖异步监听器的用例失败（AccountFlow、PrivacyRights、Risk），main 门禁因此不过；生产进程只停一次，正常不触发。修复后 #590、#588、#589 经开发机合并列车通过（12 道通过、2 道按仅后端模式跳过）。
-    - **仍未解决**：GitHub Actions 账单问题（见第 13 条），合并时绕过了 main 的 `ci-ok` 检查规则，依据是本机门禁；每晚全量门禁已于 2026-12-23 修好：main `e1413cbba` 14 项全过（PR #629–#632，platform-spi #940、#942–#944），`last-green` 已前进到它，部署该提交及之前的 main 提交不再需要 `SHOP_SKIP_FULL_GATE_CHECK=1`。设计变更 2026-12-22 已同步 Claude Docs 主文档（`docs/design/` 自 12-12 上次同步以来的改动：iteration-5 #1027–#1033、#1037–#1039 与 cn-#67、#74、#77；写在“实现记录 / 迭代 5”各领域末尾的“全局 review”小节，并原地改了售后、价格与金额一致性、防恶意占库存、超时与定时任务、API 与鉴权规范、中国站六页的对应句子）；cn-#79、#80 只涉及 staging 入口与 runbook，没有设计页改动。
+    - ~~**仍未解决**：GitHub Actions 账单问题~~（**已解决**，2026-12-21 起 ci 正常；现在合并以 `ci-ok` 为准）。原文：GitHub Actions 账单问题（见第 13 条），合并时绕过了 main 的 `ci-ok` 检查规则，依据是本机门禁；每晚全量门禁已于 2026-12-23 修好：main `e1413cbba` 14 项全过（PR #629–#632，platform-spi #940、#942–#944），`last-green` 已前进到它，部署该提交及之前的 main 提交不再需要 `SHOP_SKIP_FULL_GATE_CHECK=1`。设计变更 2026-12-22 已同步 Claude Docs 主文档（`docs/design/` 自 12-12 上次同步以来的改动：iteration-5 #1027–#1033、#1037–#1039 与 cn-#67、#74、#77；写在“实现记录 / 迭代 5”各领域末尾的“全局 review”小节，并原地改了售后、价格与金额一致性、防恶意占库存、超时与定时任务、API 与鉴权规范、中国站六页的对应句子）；cn-#79、#80 只涉及 staging 入口与 runbook，没有设计页改动。
 
 **配置管理（摩天轮）**
 
@@ -175,7 +175,7 @@
 
 18. **线上配置防误删备份**（做法见 `docs/runbook/config-backup.md`）：主机上的 `prod.secrets`、部署记录、证书会自动拍本机快照，并加密上传到开了防删的桶；误删 `SHOP_DATA_KEY` 时部署会拒绝重新生成。**正式上线（第 ③ 步）前必须配好，否则正式部署会被拒绝**（彩排只告警）。要你本人做的：
     - 两把 age 密钥已按你 2026-12-17 的要求由 Claude 生成，私钥存在 Roo 出海空间凭证库（`vk_7b30b1f3…`、`vk_0ace4290…`）。**建议你从 Roo 抄一份纸质备份放保险柜**；
-    - 确认后我来建美国站 S3 桶（Object Lock 90 天，费用每月远低于 1 美元）；阿里云就绪后再建中国站 OSS 桶（合规保留 90 天）；
+    - 美国站 S3 桶 `shop-config-backup-<账号 ID>` **已存在**（2026-12-24 核对）；正式机模板的实例角色已带写权限（PR #660），正式部署前我在主机 `prod.secrets` 配上传命令。原文：确认后我来建美国站 S3 桶（Object Lock 90 天，费用每月远低于 1 美元）；阿里云就绪后再建中国站 OSS 桶（合规保留 90 天）；
     - 上线前和我一起做一次恢复演练（runbook 第 4 节，需要你本人在自己的 Mac 上用私钥解密）。
 
 **律师、会计、采购**
@@ -188,7 +188,7 @@
 **全局 review 2026-12-19（外部清单 16 项 P1，核实结论与处理见变更 iteration-5 #1027–#1029）**
 
 13. **全局 review 2026-12-19（你 2026-12-19 决定：确认的问题全部处理，修复验证后合并）**：全部确认项已合并到 main `90c8d0069`（PR #568–#577，设计变更 iteration-5 #1027–#1035）。#568 合并时 `backend-coverage` 作业因 GitHub 账单问题未启动，按同一步骤本地核对新代码覆盖率 98%；#569–#577 经开发机合并列车过全量门禁 14 道。
-    - **要你处理**：GitHub Actions 所有作业起不来（提示 recent account payments have failed or your spending limit needs to be increased），到 GitHub 的 Billing & plans 看一下；恢复前合并走本机门禁与合并列车（`docs/runbook/local-gate.md` 第 4 节）。开发机到 GitHub 的 SSH（22 与 443 端口）2026-12-20 起超时、HTTPS 正常，可能是代理没恢复。
+    - ~~**要你处理**：GitHub Actions 所有作业起不来~~（**已解决**，2026-12-21 起 ci 正常）。原文：GitHub Actions 所有作业起不来（提示 recent account payments have failed or your spending limit needs to be increased），到 GitHub 的 Billing & plans 看一下；恢复前合并走本机门禁与合并列车（`docs/runbook/local-gate.md` 第 4 节）。开发机到 GitHub 的 SSH（22 与 443 端口）2026-12-20 起超时、HTTPS 正常，可能是代理没恢复。
     - **核实后不改**：U-03、C-08（未发货全退运费符合设计）、R-06、C-10（单币种部署无风险）、“重试退款缺确认”（已有）、S-05 webhook 时间窗（重放已被收件箱去重与状态机挡住；PayPal / 支付宝重试时签名时间是否不变未确认，贸然加会拒掉合法重试）。
     - **成立但没做，建议上线后（不回复就按建议）**：Q-04 约 70 行写死的中英文案迁资源文件（会改掉 cn-#41、#57、#58 的做法）；Q-06 15 个 700 行以上的类继续拆；Q-05 CI 重复编译 8 次；详情页购买区聚合接口（买家接口契约变更，要同步小程序）；R-03 监听器排队（积压已有 shop-event-backlog 告警；另有一个没确认的“web 重启时排队事件要等 worker 重启才补投”缺口，需先写集成测试确认）。
     - **小事要你定（不回复就按当前实现）**：① 地址留存任务的两个新参数 `fulfillment.address-retention.batch-size` / `max-batches` 没有种子行，后台参数页看不到，要运营可调需补一条种子迁移；② 管理后台时间显示统一按站点业务时区（与日期筛选、报表一致），不是浏览器时区；③ 税号是否按个人信息在日志里掩码（现在不掩）；④ ArchUnit 是否禁止 api → domain（现在不禁，`BizIdentityApi` 引用 `BizIdentityRules`）；⑤ `docs/launch/us-prod-resources.md` E 行的“12-28 前”是否随上线日顺延一周。
@@ -287,10 +287,10 @@
    - alphaMountain 回复“站点在建设中，完工后再重新分类”；用户回信**承诺 2027-01-20 前上线并通知**（比计划上线日 01-04 留余量），并请其先改为中性分类。
    - **2026-12-01 alphaMountain 已重新扫描并改为 shopping 类**（合作方系统 24 小时内更新）；12-03 前后查一次 VirusTotal 确认 alphaMountain 不再判可疑。Forcepoint 仍待回复。
    - **上线当天必做**：正式站上线、两个域名从预告页改绑到买家站后，给 Forcepoint 发上线通知请求重新分类（alphaMountain 已改为 shopping，上线时回原线程告知已上线即可，兑现 01-20 前通知的承诺），再查 VirusTotal；最迟 2027-01-20。T-Mobile 申诉仍待用户提交。
-2. **备用 / 主域名**：用户已决定（2026-12-12，A3）另申请一个品牌 .com 作主域名，vsmall.cc 跳转；待用户购买并告知域名。
+2. ~~**备用 / 主域名**~~（**已完成**：2026-12-17 注册 vsgoods.com，生产已改用）：用户已决定（2026-12-12，A3）另申请一个品牌 .com 作主域名，vsmall.cc 跳转；待用户购买并告知域名。
 3. **中国实体**：公司注册（已完成）→ `vsshop.cn` 实名 → 境内云 + ICP 备案（2026-12 已通过，公安备案申请中）→ 微信认证（¥300/年）、微信开放平台、微信支付 / 支付宝商户号。
 4. **开发者账号**：Apple Developer（$99/年）、Google Play（$25 一次性）。
-5. **支付**：Stripe 企业验证与正式账号、账单描述符；Stripe Tax 的各州 nexus 登记（财务）；PayPal 沙箱 key（2026-12-03 已到位，dev 已切换）；~~申请 Airwallex 开户~~（**已完成**，2026-12-12）；拒付预警（Ethoca / Verifi / RDR）。按支付通道逐个确认开通方式。
+5. **支付**：~~Stripe 企业验证与正式账号、账单描述符~~（**已完成** 2026-12-21：正式账号已激活，账单描述 VSGOODS.COM）；Stripe Tax 的各州 nexus 登记（财务）；PayPal 沙箱 key（2026-12-03 已到位，dev 已切换）；~~申请 Airwallex 开户~~（**已完成**，2026-12-12）；拒付预警（Ethoca / Verifi / RDR）。按支付通道逐个确认开通方式。
 6. **履约与商品**：3PL 询价签约；首批 10 个 SKU 打样，备齐证书（GCC / Prop 65 / 食品接触声明等，满足 CPSC 电子报关要求）。
 7. **uxapp 手动验证**：在微信开发者工具里关掉 urlCheck、配置 apiBase，用真机验证；用多端框架打一个 Android 包。步骤写在 uxapp `Docs/buyer-api-integration.md`。
 8. **安全**：在 Roo 界面重置口令（11-29 会话用过口令）；更换 Passport admin 口令（11-27 曾出现在工具输出中）。
@@ -473,7 +473,7 @@
 
 ## 二、上线前配置
 
-生产「参数与功能开关」与部署配置的取值。新功能开关默认 0；下表「生产取值」是上线时要设的值，「前提」没满足就保持关闭。账号与 webhook 登记的操作步骤见三节对应行。
+生产「参数与功能开关」与部署配置的取值。新功能开关默认 0；下表「生产取值」是上线时要设的值，「前提」没满足就保持关闭。**2026-12-24 起**，不涉及第三方、不等律师的 6 个开关（`payment.reconcile`、`analytics.shortlink`、`analytics.attribution`、`analytics.survey`、`agent.assets`、`agent.content-guard`）由生产初始化 `deploy/init/config.sql` 直接打开（只改从未动过的行），不用再手工设；改价与发品“须另一人审核”要有第二名员工才能开，由你定。账号与 webhook 登记的操作步骤见三节对应行。
 
 | 开关 / 参数 | 生产取值 | 前提 / 说明 | 来源 |
 | --- | --- | --- | --- |
@@ -542,7 +542,7 @@
 | P1 | **员工账号按新预置角色分配**（2026-11-14 新增，5-#771、#772、#775） | 自营运营已含订单查询 / 操作与运费模板；经营指标只给运营与财务；新增“技师”（id 30）“风控”（id 31）。建员工时按岗位选角色，员工账号与角色只由管理员维护 |
 | P0 | **员工登录接入 Passport：切换前置**（2026-11-15 新增，5-#785） | 代码默认 `LOCAL`，不影响现有员工。切到 `PASSPORT` 前须由你：① 把 Claude Docs 主文档同步设计变更 5-#785（`docs/design-changes/iteration-5.md`，`docs/design/` 已回写）；② 部署顺序：Passport 的 `feat/app-rbac` 分支（**含单成员接口** `GET /api/service/apps/{appKey}/members/{sub}`）必须先于 shopping 的 `PASSPORT` 模式部署，否则安全事件全部失败，只剩 15 分钟对账兜底；③ 生产 Passport 客户端 `shopping-admin` 登记与密钥 `PASSPORT_CLIENT_SECRET` 存入 `~/.config/yuanyuan/prod.secrets`（只在创建响应出现一次）；④ 确定 1 到 2 个应急账号人选与保管人（`break_glass` 只能运维 SQL 设置，见 runbook“应急账号”）；⑤ 批准 staging 演练（需部署到 staging，runbook 第 9 节清单，记录模板 `docs/uat/passport-staff-login-2026-11-15.md` 待执行）；⑥ 迁移名单决定（`--dry-run` 后的重合账号处理）。步骤全文 `docs/runbook/passport-staff-login.md` |
 | P1 | **压测环境** | 目标 600 次 / 秒、下单 10 单 / 秒持续 30 分钟。与生产主机同规格临时起一套 |
-| P2 | **SES** 生产额度与退信、投诉回调 | 放量前从当前 SMTP 切过去。`docs/runbook/domains.md` 第 8 节 |
+| P1 | **SES** 出沙箱与退信、投诉回调 | **2026-12-24**：零售邮件统一走 SES；回调代码已合并（PR #653），出沙箱工单等 AWS 审核。你要做的见总清单第 32 条，步骤 `docs/runbook/mail-provider.md` |
 | P2 | **Turnstile** 生产 site key | 已接好、默认关闭。建议上线即开，风控升级为挑战需要它 |
 | P2 | **旧仓库处理** | voyageseekllc/shopping 用现账号访问返回 404；如果还在，是否归档或删除由你决定（那里的 PR 讨论没有搬回来，代码与合并记录都在 git 历史里） |
 | P2 | **Spotlight 排除仓库目录** | 系统设置里排除 `/Users/admin/works/shopping`，构建期间索引占 CPU 与磁盘 |

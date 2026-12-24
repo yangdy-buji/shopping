@@ -431,7 +431,7 @@ def run_config_sql(container: str, apply: bool):
     print("==> 运行参数与功能开关（deploy/init/config.sql）")
     sql = (REPO / "deploy/init/config.sql").read_text()
     if not apply:
-        print(f"  [PLAN]   经 docker exec {container} 执行 config.sql（INSERT IGNORE，不覆盖已有值）")
+        print(f"  [PLAN]   经 docker exec {container} 执行 config.sql（INSERT IGNORE；上线即开的开关只改从未动过的行）")
         return
     env = {**os.environ, "MYSQL_PWD": os.environ.get("DB_PASSWORD", "shop")}
     out = subprocess.run(["docker", "exec", "-i", "-e", "MYSQL_PWD", container, "mysql", "-ushop", "-t", "shop"],
