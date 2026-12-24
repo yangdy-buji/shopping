@@ -18,8 +18,6 @@ function callbackErrorText(code: string): string {
       return t("登录请求已失效（可能已超时或在别的窗口打开），请重新登录。");
     case "token_invalid":
       return t("Passport 登录未完成或返回的凭证无效，请重新登录。");
-    case "mfa_required":
-      return t("登录管理后台须在 Passport 完成两步验证，请开启两步验证后重新登录。");
     case "not_member":
       return t("你当前登录的 Passport 账号没有本管理后台的访问权限。请联系管理员开通，或在 Passport 退出后换有权限的账号登录。");
     case "account_disabled":

@@ -33,7 +33,7 @@
 - ID Token 校验：
   - 签名用 JWKS，缓存 10 分钟，遇到未知 `kid` 时刷新一次；
   - 校验 `iss`、`aud`=client-id、`exp`（允许 60 秒时钟偏差）、`nonce`；
-  - `acr == "urn:passport:acr:mfa"`；
+  - ~~`acr == "urn:passport:acr:mfa"`~~（变更 5-#1050 取消，由 Passport 决定）；
   - `now - auth_time <= 43200`；
   - 必须带 `authz`，且 `authz.app == "shopping"`、`authz.scope == "platform"`。
 - 会话：空闲 30 分钟不变；绝对到期时间 `absoluteExpiresAt = auth_time + 12h`；应急账号的绝对时长为 2 小时。

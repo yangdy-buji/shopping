@@ -31,7 +31,7 @@
    - 回调：`https://admin.{base}/api/admin/v1/auth/passport/callback`；
    - 退出回跳：`https://admin.{base}/login`；
    - `eventEndpoint`：`https://admin.{base}/api/admin/v1/auth/passport/events`；
-   - `mfaPolicy=REQUIRED`，子账号策略保持 `DISABLED`。
+   - `mfaPolicy=REQUIRED`，子账号策略保持 `DISABLED`。二次验证只由这个开关决定，后台不再自己检查（变更 5-#1050）：测试环境可在 Passport「客户端管理 → 该客户端 → 安全」改成“不要求”，前提是该环境已部署 #1050；正式环境保持“要求”。
    - 创建响应里的 `clientSecret` 只出现一次，立刻存进本环境的 secrets 文件 `~/.config/yuanyuan/<env>.secrets`，变量名 `PASSPORT_CLIENT_SECRET`。
 5. 把客户端绑定到应用 `shopping`。
 6. 启用 RBAC：`PUT /api/admin/apps/shopping/rbac`，请求体 `{"enabled":true,"requireMembership":true}`。shopping 仍是 `LOCAL` 模式，这一步不影响现有员工。
