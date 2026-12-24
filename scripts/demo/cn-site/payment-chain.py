@@ -6,7 +6,7 @@
   ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u scripts/demo/cn-site/payment-chain.py'
 其他中国站环境（如阿里云验证机 cn-trial）设 SHOP_DEMO_ENV：ssh cn-trial 'cd ~/shop-deploy/cn-trial && SHOP_DEMO_ENV=cn-trial python3 -u scripts/demo/cn-site/payment-chain.py'
 读取 ~/.config/yuanyuan/cn-staging.secrets 的管理员邮箱与密码；首次登录绑定 TOTP，密钥存 ~/.config/yuanyuan/cn-staging.admin-totp（600，不入库）。
-geo_region 正式数据待用户同意下载（cn-site 计划 C0-5）；缺区县代码 330106 时脚本补三行样例（浙江省 / 杭州市 / 西湖区，与集成测试同一组），只写这三行。
+geo_region 正式数据由迁移 V202612229920 种入（cn-#107）；万一缺区县代码 330106 时脚本补三行样例（浙江省 / 杭州市 / 西湖区，与集成测试同一组），只写这三行。
 价内税税率表 tax.cn-inclusive.rates、运费发票税收分类编码 invoice.freight-tax-code 为空时设演示值（正式值待会计确认）。
 只对 compose 项目 shop-cn-staging 操作；SQL 只读（geo_region 样例除外）。
 """
@@ -191,7 +191,7 @@ class Demo:
                 "('330100', '杭州市', 2, '330000', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),"
                 "('330106', '西湖区', 3, '330100', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))"
             )
-            print("  geo_region 缺 330106：已补浙江省 / 杭州市 / 西湖区三行样例（正式数据待用户同意下载）")
+            print("  geo_region 缺 330106：已补浙江省 / 杭州市 / 西湖区三行样例")
 
     def admin_login(self):
         email = self.secrets.get("BOOTSTRAP_ADMIN_EMAIL", "admin@example.test")
