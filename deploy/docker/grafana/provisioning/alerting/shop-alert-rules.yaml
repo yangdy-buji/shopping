@@ -389,6 +389,84 @@ groups:
         annotations:
           summary: '15 分钟内 {{ .Values.A.Value }} 的邮件被渠道明确拒绝（5xx 是终态、不重投）：SES 账号暂停、发件人未验证时所有邮件都会这样'
           runbook_url: docs/runbook/incidents.md#通知发送失败
+      - uid: shop-mail-daily-volume-near-cap
+        title: 当天邮件发送量接近服务商每日上限
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 86400, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum(increase(shop_messaging_send_total{channel="email",outcome="sent"}[24h]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [${MAIL_DAILY_VOLUME_WARN}] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '最近 24 小时已发出 {{ .Values.A.Value }} 封邮件，接近服务商每日上限（Resend 免费版 100 封、SES 沙箱 200 封）：用满后验证码邮件发不出'
+          runbook_url: docs/runbook/incidents.md#邮件额度与退信投诉
+      - uid: shop-mail-bounce-rate
+        title: 邮件硬退信比例偏高
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 86400, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(sum(increase(shop_messaging_feedback_total{type="HARD_BOUNCE"}[24h])) >= 3) / sum(increase(shop_messaging_send_total{channel="email",outcome="sent"}[24h]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.03] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '最近 24 小时硬退信占已发邮件的 {{ .Values.A.Value }}（SES 超过 5% 进入审查、10% 可能暂停发信；Resend 也会限制账号）'
+          runbook_url: docs/runbook/incidents.md#邮件额度与退信投诉
+      - uid: shop-mail-complaint-rate
+        title: 邮件投诉比例偏高
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 86400, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(sum(increase(shop_messaging_feedback_total{type="COMPLAINT"}[24h])) >= 1) / sum(increase(shop_messaging_send_total{channel="email",outcome="sent"}[24h]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.001] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '最近 24 小时投诉（标为垃圾邮件）占已发邮件的 {{ .Values.A.Value }}（SES 超过 0.1% 进入审查、0.5% 可能暂停发信）'
+          runbook_url: docs/runbook/incidents.md#邮件额度与退信投诉
       - uid: shop-job-heartbeat
         title: 定时任务心跳缺失
         condition: B

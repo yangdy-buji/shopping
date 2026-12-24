@@ -10,7 +10,9 @@ public enum MessagingError implements ErrorCode {
     /** 服务器明确拒绝（5xx）或地址无效：终态，重试不会成功。 */
     CHANNEL_EMAIL_REJECTED(ErrorCategory.BUSINESS_RULE, "This email could not be delivered."),
     /** 渠道没有可用供应商（未配置路由或路由指向未注册的供应商，如一期的短信）：配置问题，重试无意义。 */
-    CHANNEL_MESSAGING_NO_PROVIDER(ErrorCategory.INTERNAL, "This message channel is not available right now.");
+    CHANNEL_MESSAGING_NO_PROVIDER(ErrorCategory.INTERNAL, "This message channel is not available right now."),
+    /** 退信与投诉回调验签失败、时间戳超出容忍窗口、连接不存在或请求体不是回调事件（web-hook 回 400）。 */
+    CHANNEL_MESSAGING_WEBHOOK_SIGNATURE_INVALID(ErrorCategory.INVALID_ARGUMENT, "Invalid webhook signature.");
 
     private final ErrorCategory category;
     private final String message;

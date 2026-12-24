@@ -59,6 +59,32 @@ class SmtpFailuresTest {
     }
 
     @Test
+    void quotaExhaustedIsTemporaryEvenWith5xx() {
+        // SES：554 Message rejected: Daily message quota exceeded；Resend 免费版每天 100 封：按文字识别，不按返回码判死
+        SMTPSendFailedException ses = new SMTPSendFailedException(
+                "DATA",
+                554,
+                "554 Message rejected: Daily message quota exceeded.",
+                null,
+                new Address[0],
+                new Address[0],
+                new Address[0]);
+        assertThat(kind(sendFailure(ses))).isEqualTo(SmtpFailures.Kind.TEMPORARY);
+        SMTPSendFailedException rate = new SMTPSendFailedException(
+                "DATA",
+                550,
+                "550 You have reached your daily sending limit",
+                null,
+                new Address[0],
+                new Address[0],
+                new Address[0]);
+        assertThat(kind(sendFailure(rate))).isEqualTo(SmtpFailures.Kind.TEMPORARY);
+        assertThat(kind(sendFailure(data(554))))
+                .as("ordinary 5xx stays permanent")
+                .isEqualTo(SmtpFailures.Kind.PERMANENT);
+    }
+
+    @Test
     void fiveHundredsAreTerminal() throws Exception {
         assertThat(kind(sendFailure(rcpt(550)))).isEqualTo(SmtpFailures.Kind.PERMANENT);
         assertThat(SmtpFailures.classify(sendFailure(rcpt(550))).returnCode()).isEqualTo(550);

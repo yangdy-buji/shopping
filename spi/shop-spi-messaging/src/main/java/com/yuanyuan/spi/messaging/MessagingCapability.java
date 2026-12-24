@@ -9,5 +9,7 @@ public enum MessagingCapability {
     /** 写附加邮件头，如 List-Unsubscribe（邮件端口；未声明时忽略）。 */
     EMAIL_HEADERS,
     /** 发短信（短信端口）。 */
-    SMS
+    SMS,
+    /** 退信与投诉回调验签与解析（回调端口，契约 1.1）。 */
+    EMAIL_FEEDBACK
 }

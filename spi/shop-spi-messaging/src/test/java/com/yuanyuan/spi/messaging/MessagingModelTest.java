@@ -58,6 +58,6 @@ class MessagingModelTest {
     void contractDeclaresCapabilityAndVersion() {
         SpiContract spec = MessagingProvider.class.getAnnotation(SpiContract.class);
         assertThat(spec.capability()).isEqualTo("messaging");
-        assertThat(spec.version()).isEqualTo("1.0");
+        assertThat(spec.version()).isEqualTo("1.1");
     }
 }

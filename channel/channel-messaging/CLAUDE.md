@@ -76,3 +76,9 @@
 ## 中国站 C2-1（变更 cn-#27）
 - `api/OutboundMessage` 末尾加 `templateCode`、`templateParams`（保留 9 参构造器，变量做空值安全拷贝）；`RoutingMessageDispatcher` 改路由时原样带上；`MessagingSpiAdapter` 短信构造 `SmsMessage(to, text, promotional, templateCode, templateParams)`，模板短信服务商（阿里云）按模板号与变量发
 - 中国站短信路由 `shop.messaging.routes.sms: aliyun-sms`（`application-cn.yml`），连接 `aliyun-sms-main`
+
+## 邮件退信与投诉回调（变更 iteration-5 #1051）
+- `api/MailFeedbackApi.receive(provider, connectionId, headers, body)`：web-hook 的 `MessagingWebhookController`（`POST /webhooks/messaging/{code}/{connectionId}`）调用；`application/MailFeedbackService` 经 SPI 运行时调提供方的 `FeedbackPort`（消息契约 1.1），每条硬退信或投诉在同一事务内发 `ChannelMailFeedbackEvent`（shop-events `events.channel.messaging`，只带 `Hashes.emailHash`），通知模块的 `MailFeedbackListener` 写抑制名单
+- 验签失败 → `CHANNEL_MESSAGING_WEBHOOK_SIGNATURE_INVALID`（400）；包不可用或超时 → `CHANNEL_EMAIL_UNAVAILABLE`（503，供应商重投）；不需处理的事件回 200 `IGNORED`
+- 指标 `shop_messaging_feedback_total{provider,type}`；告警 `shop-mail-bounce-rate`、`shop-mail-complaint-rate`、`shop-mail-daily-volume-near-cap`
+- 连接：`resend-main`（签名密钥 `secret:<环境>/resend/webhook-secret`）、`ses-main`（参数 `topic-arn`）；runbook `docs/runbook/mail-provider.md`
