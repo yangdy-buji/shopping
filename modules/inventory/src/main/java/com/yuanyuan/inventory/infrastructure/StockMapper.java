@@ -100,6 +100,10 @@ public interface StockMapper extends BaseMapper<StockRow> {
             @Param("reported") BigDecimal reported,
             @Param("observedAt") LocalDateTime observedAt);
 
+    /** 商品已删除：该 offer 的库存行不再出现在后台列表与预警（数量与 version 不动，变更 iteration-5 #1054）。 */
+    @Update("UPDATE stock SET offer_deleted = 1 WHERE offer_id = #{offerId}")
+    int markOfferDeleted(@Param("offerId") long offerId);
+
     class OfferTotals {
         public Long offerId;
         public BigDecimal locked;

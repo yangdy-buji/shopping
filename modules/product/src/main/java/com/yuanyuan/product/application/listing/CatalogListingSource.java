@@ -220,8 +220,10 @@ class CatalogListingSource implements ListingCatalogSource {
 
     @Override
     public Optional<ListingCatalog.GtinMapping> findProductByGtin(String gtin14) {
-        ProductRow p = products.selectOne(
-                new QueryWrapper<ProductRow>().eq("gtin", gtin14).last("LIMIT 1"));
+        ProductRow p = products.selectOne(new QueryWrapper<ProductRow>()
+                .eq("gtin", gtin14)
+                .eq("deleted_id", 0)
+                .last("LIMIT 1"));
         if (p == null) {
             return Optional.empty();
         }
@@ -247,6 +249,7 @@ class CatalogListingSource implements ListingCatalogSource {
                 .select("id", "product_id", "family_id")
                 .eq("seller_id", sellerId)
                 .eq("seller_sku", sellerSku.trim())
+                .eq("deleted_id", 0)
                 .last("LIMIT 1"));
         return o == null ? Optional.empty() : Optional.of(new ListingCatalog.SkuOwner(o.id, o.productId, o.familyId));
     }
@@ -260,7 +263,10 @@ class CatalogListingSource implements ListingCatalogSource {
     @Override
     public boolean serviceOfferUsable(long sellerId, long serviceOfferId) {
         OfferRow o = offers.selectById(serviceOfferId);
-        return o != null && o.sellerId == sellerId && o.fulfillmentType == FulfillmentType.SERVICE_APPOINTMENT;
+        return o != null
+                && !o.deleted()
+                && o.sellerId == sellerId
+                && o.fulfillmentType == FulfillmentType.SERVICE_APPOINTMENT;
     }
 
     @Override

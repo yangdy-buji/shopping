@@ -6,6 +6,7 @@ import com.yuanyuan.product.api.BatchResult;
 import com.yuanyuan.product.api.BrandAuthStatus;
 import com.yuanyuan.product.api.CatalogAdminApi;
 import com.yuanyuan.product.application.offer.BrandAuthorizationService;
+import com.yuanyuan.product.application.offer.OfferDeletionService;
 import com.yuanyuan.product.application.offer.OfferQueries;
 import com.yuanyuan.product.application.offer.OfferShelfService;
 import java.util.List;
@@ -22,6 +23,7 @@ class CatalogAdminService implements CatalogAdminApi {
     private final OfferShelfService shelf;
     private final OfferQueries offerQueries;
     private final BrandAuthorizationService brandAuth;
+    private final OfferDeletionService deletion;
 
     CatalogAdminService(
             CategoryService categories,
@@ -30,7 +32,8 @@ class CatalogAdminService implements CatalogAdminApi {
             SubmissionService submissions,
             OfferShelfService shelf,
             OfferQueries offerQueries,
-            BrandAuthorizationService brandAuth) {
+            BrandAuthorizationService brandAuth,
+            OfferDeletionService deletion) {
         this.categories = categories;
         this.frontendCategories = frontendCategories;
         this.library = library;
@@ -38,6 +41,7 @@ class CatalogAdminService implements CatalogAdminApi {
         this.shelf = shelf;
         this.offerQueries = offerQueries;
         this.brandAuth = brandAuth;
+        this.deletion = deletion;
     }
 
     @Override
@@ -48,6 +52,11 @@ class CatalogAdminService implements CatalogAdminApi {
     @Override
     public void disableCategory(long categoryId) {
         categories.disableCategory(categoryId);
+    }
+
+    @Override
+    public void deleteCategory(long categoryId) {
+        categories.deleteCategory(categoryId);
     }
 
     @Override
@@ -76,6 +85,11 @@ class CatalogAdminService implements CatalogAdminApi {
     }
 
     @Override
+    public void deleteFrontendCategory(long frontendCategoryId) {
+        frontendCategories.deleteFrontendCategory(frontendCategoryId);
+    }
+
+    @Override
     public long saveFamily(SaveFamilyCommand cmd) {
         return library.saveFamily(cmd);
     }
@@ -88,6 +102,11 @@ class CatalogAdminService implements CatalogAdminApi {
     @Override
     public void retireProduct(long productId, String reason, long operatorId) {
         library.retireProduct(productId, reason, operatorId);
+    }
+
+    @Override
+    public void deleteProduct(long productId, long operatorId) {
+        deletion.deleteProduct(productId, operatorId);
     }
 
     @Override

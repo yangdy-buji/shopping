@@ -24,6 +24,7 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -129,6 +130,20 @@ class CatalogAdminController {
                 categoryId,
                 Map.of(),
                 () -> catalog.disableCategory(id(categoryId)));
+    }
+
+    @Operation(operationId = "deleteCatalogCategory", summary = "删除类目（有子类目或商品的不能删）")
+    @RequirePermission(Permissions.PRODUCT_CATEGORY)
+    @DeleteMapping("/categories/{categoryId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteCategory(@PathVariable String categoryId, HttpServletRequest http) {
+        support.audited(
+                http,
+                "product:category:delete",
+                "CATEGORY",
+                categoryId,
+                Map.of(),
+                () -> catalog.deleteCategory(id(categoryId)));
     }
 
     private static CatalogAdminApi.SaveCategoryCommand command(Long id, SaveCategoryRequest r) {
@@ -430,6 +445,20 @@ class CatalogAdminController {
                 fcId,
                 Map.of("categoryIds", req.categoryIds() == null ? List.of() : req.categoryIds()),
                 () -> catalog.bindFrontendCategory(id(fcId), ids(req.categoryIds())));
+    }
+
+    @Operation(operationId = "deleteFrontendCategory", summary = "删除前台类目（有子类目或绑定的类目下还有商品的不能删）")
+    @RequirePermission(Permissions.PRODUCT_CATEGORY)
+    @DeleteMapping("/frontend-categories/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteFrontend(@PathVariable("id") String fcId, HttpServletRequest http) {
+        support.audited(
+                http,
+                "product:frontend-category:delete",
+                "FRONTEND_CATEGORY",
+                fcId,
+                Map.of(),
+                () -> catalog.deleteFrontendCategory(id(fcId)));
     }
 
     private static CatalogAdminApi.SaveFrontendCategoryCommand frontendCommand(Long id, SaveFrontendCategoryRequest r) {

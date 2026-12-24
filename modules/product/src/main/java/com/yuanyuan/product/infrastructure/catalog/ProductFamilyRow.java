@@ -19,7 +19,14 @@ public class ProductFamilyRow {
     public String variantAttrIds;
     public String commonAttrs;
     public String status;
+    /** 逻辑删除：0 未删除，删除后等于 id（变更 iteration-5 #1054）；新建时不写，库里缺省 0。 */
+    public Long deletedId;
+
     public Integer version;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
+
+    public boolean deleted() {
+        return deletedId != null && deletedId != 0;
+    }
 }

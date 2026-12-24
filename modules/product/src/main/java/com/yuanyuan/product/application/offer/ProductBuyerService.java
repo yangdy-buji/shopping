@@ -44,7 +44,7 @@ class ProductBuyerService implements ProductBuyerApi {
     private static final TypeReference<List<VariantAttr>> VARIANTS = new TypeReference<>() {};
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
     private static final TypeReference<Map<String, String>> TAGS = new TypeReference<>() {};
-    private static final String B2B_TAG = "plat.b2b";
+    static final String B2B_TAG = "plat.b2b";
     private static final TypeReference<List<Long>> LONGS = new TypeReference<>() {};
 
     private final ProductMapper products;
@@ -128,7 +128,10 @@ class ProductBuyerService implements ProductBuyerApi {
         return variants.stream()
                         .anyMatch(p ->
                                 p.tags != null && support.read(p.tags, TAGS).containsKey(B2B_TAG))
-                && offers.selectCount(new QueryWrapper<OfferRow>().in("product_id", ids(variants))) == 0;
+                && offers.selectCount(new QueryWrapper<OfferRow>()
+                                .in("product_id", ids(variants))
+                                .eq("deleted_id", 0))
+                        == 0;
     }
 
     /** 默认变体：有在售 offer 的 ACTIVE → ACTIVE → RETIRED → BLOCKED（同级按 id 升序）。 */

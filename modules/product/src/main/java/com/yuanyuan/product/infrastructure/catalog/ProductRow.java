@@ -40,7 +40,14 @@ public class ProductRow {
     public String status;
     public String statusReason;
     public String dataSource;
+    /** 逻辑删除：0 未删除，删除后等于 id（变更 iteration-5 #1054）；新建时不写，库里缺省 0。 */
+    public Long deletedId;
+
     public Integer version;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
+
+    public boolean deleted() {
+        return deletedId != null && deletedId != 0;
+    }
 }

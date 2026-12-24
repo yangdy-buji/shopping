@@ -413,7 +413,7 @@ public class OfferInternalService implements OfferInternalApi {
                 // 与逐个读取同口径：款不存在抛 PRODUCT_FAMILY_NOT_FOUND
                 f = library.family(p.familyId);
             }
-            CategoryRow leaf = leaves.computeIfAbsent(p.categoryId, catalog::category);
+            CategoryRow leaf = leaves.computeIfAbsent(p.categoryId, catalog::categoryIncludingDeleted);
             List<CategoryRow> path = paths.computeIfAbsent(p.categoryId, id -> catalog.pathOf(leaf));
             List<Long> frontendIds = frontend.computeIfAbsent(p.categoryId, frontendCategories::frontendCategoriesOf);
             ProductLibraryService.IndexAttrs a =

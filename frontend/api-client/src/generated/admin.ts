@@ -2123,7 +2123,8 @@ export interface paths {
         /** 修改类目 */
         put: operations["updateCategory"];
         post?: never;
-        delete?: never;
+        /** 删除类目（有子类目或商品的不能删） */
+        delete: operations["deleteCatalogCategory"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2193,7 +2194,8 @@ export interface paths {
         /** 修改前台类目 */
         put: operations["updateFrontend"];
         post?: never;
-        delete?: never;
+        /** 删除前台类目（有子类目或绑定的类目下还有商品的不能删） */
+        delete: operations["deleteFrontendCategory"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5473,6 +5475,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/offers/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 删除商品（在售、封禁、待审核的进 failed；产品没有其他商品时一并删除） */
+        post: operations["deleteOffers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/offers/off-shelf": {
         parameters: {
             query?: never;
@@ -6924,7 +6943,8 @@ export interface paths {
         /** 编辑产品（version 乐观锁；停产与封禁的不能编辑） */
         put: operations["updateProduct"];
         post?: never;
-        delete?: never;
+        /** 删除产品及其未在售的 offer（在售、封禁、B2B 使用的不能删） */
+        delete: operations["deleteLibraryProduct"];
         options?: never;
         head?: never;
         patch?: never;
@@ -22786,6 +22806,26 @@ export interface operations {
             };
         };
     };
+    deleteCatalogCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     disableCategory: {
         parameters: {
             query?: never;
@@ -22910,6 +22950,26 @@ export interface operations {
                 "application/json": components["schemas"]["SaveFrontendCategoryRequest"];
             };
         };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteFrontendCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description No Content */
             204: {
@@ -28143,6 +28203,30 @@ export interface operations {
             };
         };
     };
+    deleteOffers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchResponse"];
+                };
+            };
+        };
+    };
     offShelf: {
         parameters: {
             query?: never;
@@ -30480,6 +30564,26 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["SaveProductResponse"];
                 };
+            };
+        };
+    };
+    deleteLibraryProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

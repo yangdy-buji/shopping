@@ -24,7 +24,7 @@
 - `ProductMediaApi`：`createImageUpload`（预签名 PUT，key `product/yyyy/MM/{id}.{ext}`，jpeg/png/webp ≤ 10 MB）
 - `ImageIngestApi`（平台 SPI G1b，platform-spi #730、#731）：`ingest(url, keyPrefix)` 按地址安全抓取并转存，给 agent 素材库用；实现 `infrastructure.listing.SafeImageIngestService` 复用 `SafeImageFetcher`（SSRF / DNS rebinding、15 MB、超时、重定向逐跳复查，不放松）与 `HttpListingImageInspector.analyze`（JPEG / PNG / GIF / WebP、可解码、像素上限），key `keyPrefix + sha256 + 扩展名`，keyPrefix 须在 `ObjectStorage.PUBLIC_PREFIXES` 内（否则 PRODUCT_IMAGE_INGEST_INVALID）；结果 STORED / REJECTED（不可重试）/ FAILED（可重试，`SafeImageFetcher.Fetched.retryable`：网络与超时、5xx、408 / 429、存储写失败）。不要在事务里调用。测试 `SafeImageIngestServiceTest`
 - 价格：`PriceQueryApi`、`PriceSellerApi`、`PriceAdminApi`，见下文“价格（子域）”
-- 事件：`ProductChanged`（CREATED / EDITED / RETIRED / BLOCKED）、`OfferChanged`（CREATED / EDITED 带 changedFields / ON_SHELF / OFF_SHELF / BANNED / UNBANNED / PRODUCT_BOUND）、`ProductSubmissionReviewed`；业务事务内经 ApplicationEventPublisher 发布
+- 事件：`ProductChanged`（CREATED / EDITED / RETIRED / BLOCKED）、`OfferChanged`（CREATED / EDITED 带 changedFields / ON_SHELF / OFF_SHELF / BANNED / UNBANNED / PRODUCT_BOUND / DELETED）、`ProductSubmissionReviewed`；业务事务内经 ApplicationEventPublisher 发布
 - 监听：`PriceChanged`、`StockChanged`（变为有货）→ publish_intent 自动上架（`@ApplicationModuleListener` + ConsumedEventGuard）
 
 ## 关键规则
@@ -36,7 +36,7 @@
 - `on_shelf_at` 为最近一次上架时间；`first_on_shelf_at` 只在首次上架时写入（搜索新品排序，迁移 V202611130900）
 - 并发：款、产品、offer、提交、授权都用 version 条件更新，影响 0 行抛 PRODUCT_VERSION_CONFLICT（409）
 - 幂等：saveProduct / saveOffer / submitNewProduct / suggestEdit 的 requestId 记在 `product_request_log`（与业务同事务）
-- product 与 offer 不物理删除；产品每次变更写 `product_version` 快照
+- product 与 offer 不物理删除；后台删除是逻辑删除（`deleted_id` = 自己的 id，`OfferDeletionService` 判定能不能删，变更 iteration-5 #1054）：新写的列表、匹配、唯一性查询要带 `deleted_id = 0`，按 id 读历史的不带；产品每次变更写 `product_version` 快照
 
 ## 价格（子域）
 规格：03-商品/02-价格模型（全文）；专题“价格与金额一致性”“超时与定时任务”；管理后台 21“价格治理”、30“价格管理”。包：`product.api`（接口与 DTO 直接放 api 包，设计写的 `product.price.api` 因 Modulith 命名接口只覆盖一个包而并入）、`product.{domain,application,infrastructure}.price`。

@@ -384,6 +384,20 @@ class OfferAdminController {
                 () -> offers.offShelf(SELLER, ids(req.offerIds()), req.reason())));
     }
 
+    @Operation(operationId = "deleteOffers", summary = "删除商品（在售、封禁、待审核的进 failed；产品没有其他商品时一并删除）")
+    @RequirePermission(Permissions.PRODUCT_OFFER)
+    @PostMapping("/delete")
+    BatchResponse delete(@RequestBody OfferIdsRequest req, HttpServletRequest http) {
+        long op = support.operator(http);
+        return texts.batch(support.audited(
+                http,
+                "product:offer:delete",
+                "OFFER",
+                r -> String.join(",", req.offerIds()),
+                Map.of(),
+                () -> offers.deleteOffers(SELLER, ids(req.offerIds()), op)));
+    }
+
     record UpdateCapabilitiesRequest(boolean notSearchable, boolean priceHidden, int expectedVersion) {}
 
     record UpdateCapabilitiesResponse(int version) {}

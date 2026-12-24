@@ -42,6 +42,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -234,6 +235,21 @@ class ProductLibraryController {
                 productId,
                 Map.of(),
                 () -> catalog.retireProduct(id(productId), req.reason(), op));
+    }
+
+    @Operation(operationId = "deleteLibraryProduct", summary = "删除产品及其未在售的 offer（在售、封禁、B2B 使用的不能删）")
+    @RequirePermission(Permissions.PRODUCT_OFFER)
+    @DeleteMapping("/products/{productId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@PathVariable String productId, HttpServletRequest http) {
+        long op = support.operator(http);
+        support.audited(
+                http,
+                "product:product:delete",
+                "PRODUCT",
+                productId,
+                Map.of(),
+                () -> catalog.deleteProduct(id(productId), op));
     }
 
     @Operation(summary = "封禁（召回或违规）：全部 offer 强制封禁")

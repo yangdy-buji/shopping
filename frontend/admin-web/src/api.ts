@@ -330,6 +330,8 @@ export const catalogApi = {
   createCategory: (body: SaveCategoryRequest) => request<IdResponse>(`${C}/categories`, { method: "POST", body }),
   updateCategory: (id: string, body: SaveCategoryRequest) => request<void>(`${C}/categories/${id}`, { method: "PUT", body }),
   disableCategory: (id: string) => request<void>(`${C}/categories/${id}/disable`, { method: "POST" }),
+  deleteCategory: (id: string) => request<void>(`${C}/categories/${id}`, { method: "DELETE" }),
+  deleteFrontend: (id: string) => request<void>(`${C}/frontend-categories/${id}`, { method: "DELETE" }),
   template: (categoryId: string) => request<TemplateResponse>(`${C}/categories/${categoryId}/template`),
   saveTemplate: (categoryId: string, items: S["TemplateItemRequest"][]) =>
     request<void>(`${C}/categories/${categoryId}/template`, { method: "PUT", body: { items } }),
@@ -364,6 +366,7 @@ export const libraryApi = {
     request<S["SaveProductResponse"]>(`${L}/products/${id}`, { method: "PUT", body }),
   retire: (id: string, reason: string) => request<void>(`${L}/products/${id}/retire`, { method: "POST", body: { reason } }),
   block: (id: string, reason: string) => request<void>(`${L}/products/${id}/block`, { method: "POST", body: { reason } }),
+  deleteProduct: (id: string) => request<void>(`${L}/products/${id}`, { method: "DELETE" }),
   match: (body: MatchRequest) => request<MatchItem[]>(`${L}/match`, { method: "POST", body }),
   submit: (body: SubmitProductRequest) => request<IdResponse>(`${L}/submissions`, { method: "POST", body }),
   exportTransfer: (id: string) => request<TransferDocument>(`${L}/products/${id}/export`),
@@ -387,6 +390,7 @@ export const offerApi = {
   onShelf: (offerIds: string[]) => request<BatchResponse>(`${O}/on-shelf`, { method: "POST", body: { offerIds } }),
   offShelf: (offerIds: string[], reason?: string) =>
     request<BatchResponse>(`${O}/off-shelf`, { method: "POST", body: { offerIds, reason } }),
+  delete: (offerIds: string[]) => request<BatchResponse>(`${O}/delete`, { method: "POST", body: { offerIds } }),
   updateCapabilities: (id: string, body: S["UpdateCapabilitiesRequest"]) =>
     request<S["UpdateCapabilitiesResponse"]>(`${O}/${id}/capabilities`, { method: "PUT", body }),
   warranties: () => request<WarrantyItem[]>(`${O}/warranty-terms`),

@@ -5682,6 +5682,28 @@
       }
     },
     "/api/admin/v1/catalog/categories/{categoryId}": {
+      "delete": {
+        "operationId": "deleteCatalogCategory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "删除类目（有子类目或商品的不能删）",
+        "tags": [
+          "admin-catalog"
+        ]
+      },
       "put": {
         "operationId": "updateCategory",
         "parameters": [
@@ -5856,6 +5878,28 @@
       }
     },
     "/api/admin/v1/catalog/frontend-categories/{id}": {
+      "delete": {
+        "operationId": "deleteFrontendCategory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "删除前台类目（有子类目或绑定的类目下还有商品的不能删）",
+        "tags": [
+          "admin-catalog"
+        ]
+      },
       "put": {
         "operationId": "updateFrontend",
         "parameters": [
@@ -14170,6 +14214,37 @@
         ]
       }
     },
+    "/api/admin/v1/offers/delete": {
+      "post": {
+        "operationId": "deleteOffers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "删除商品（在售、封禁、待审核的进 failed；产品没有其他商品时一并删除）",
+        "tags": [
+          "admin-offer"
+        ]
+      }
+    },
     "/api/admin/v1/offers/off-shelf": {
       "post": {
         "operationId": "offShelf",
@@ -17850,6 +17925,28 @@
       }
     },
     "/api/admin/v1/product-library/products/{productId}": {
+      "delete": {
+        "operationId": "deleteLibraryProduct",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "删除产品及其未在售的 offer（在售、封禁、B2B 使用的不能删）",
+        "tags": [
+          "admin-product-library"
+        ]
+      },
       "get": {
         "operationId": "product",
         "parameters": [

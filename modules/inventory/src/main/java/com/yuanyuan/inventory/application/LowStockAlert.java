@@ -5,6 +5,7 @@ package com.yuanyuan.inventory.application;
  * <ul>
  *   <li>可分配量（可售 − 安全库存）≤ 预警阈值（行上 low_stock_threshold，否则默认阈值）；</li>
  *   <li>只算启用的仓；</li>
+ *   <li>已删除的商品不算；</li>
  *   <li>从未入过库的行不算：四个数量都是 0 且除建行（INIT）外没有任何流水，例如默认仓随商品自动建的 0 库存行。</li>
  * </ul>
  * 工作台按商品（offer）计数，列表按行显示。选仓的 lowStock 与 StockLow 事件仍按“可售低于阈值”（{@code StockLevels.isLow}），不在此列。
@@ -19,7 +20,8 @@ final class LowStockAlert {
      */
     static String condition(String alias, String thresholdExpr) {
         String a = alias + ".";
-        return a + "available - " + a + "safety_stock <= COALESCE(" + a + "low_stock_threshold, " + thresholdExpr + ")"
+        return a + "offer_deleted = 0 AND " + a + "available - " + a + "safety_stock <= COALESCE(" + a
+                + "low_stock_threshold, " + thresholdExpr + ")"
                 + " AND " + a + "warehouse_id IN (SELECT id FROM warehouse WHERE status = 'ACTIVE')"
                 + " AND (" + a + "available + " + a + "locked + " + a + "committed + " + a + "defective > 0"
                 + " OR EXISTS (SELECT 1 FROM stock_log l WHERE l.offer_id = " + a + "offer_id"

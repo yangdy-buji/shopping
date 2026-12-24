@@ -80,7 +80,7 @@ class OfferEditor {
                     cmd.submissionId() == null,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.productOrSubmission"));
             product = products.selectById(cmd.productId());
-            if (product == null) {
+            if (product == null || product.deleted()) {
                 throw new BizException(ProductError.PRODUCT_NOT_FOUND);
             }
             if (!ProductStatus.ACTIVE.name().equals(product.status)) {
@@ -135,7 +135,7 @@ class OfferEditor {
 
     OfferRow edit(long sellerId, SaveOfferCommand cmd) {
         OfferRow o = offers.selectById(cmd.offerId());
-        if (o == null || o.sellerId != sellerId) {
+        if (o == null || o.deleted() || o.sellerId != sellerId) {
             throw new BizException(ProductError.PRODUCT_OFFER_NOT_FOUND);
         }
         if (cmd.version() != null && cmd.version() != o.version.intValue()) {

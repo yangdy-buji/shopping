@@ -141,7 +141,7 @@ public class ProductLibraryService {
             families.insert(f);
             return f.id;
         }
-        ProductFamilyRow f = family(cmd.familyId());
+        ProductFamilyRow f = liveFamily(cmd.familyId());
         if (f.categoryId != cmd.categoryId() && hasProducts(f.id)) {
             throw new BizException(ProductError.PRODUCT_CATEGORY_IN_USE);
         }
@@ -193,6 +193,7 @@ public class ProductLibraryService {
                 modelNumber,
                 cursor -> products.selectList(new QueryWrapper<ProductRow>()
                         .eq("brand_id", brandId)
+                        .eq("deleted_id", 0)
                         .isNotNull("model_number")
                         .eq(categoryId != null, "category_id", categoryId)
                         .eq(status != null, "status", status == null ? null : status.name())
@@ -222,6 +223,15 @@ public class ProductLibraryService {
         }
     }
 
+    /** 未删除的款；{@link #family} 含已删除的，供按产品回读历史数据。 */
+    private ProductFamilyRow liveFamily(long id) {
+        ProductFamilyRow f = family(id);
+        if (f.deleted()) {
+            throw new BizException(ProductError.PRODUCT_FAMILY_NOT_FOUND);
+        }
+        return f;
+    }
+
     public ProductFamilyRow family(long id) {
         ProductFamilyRow f = families.selectById(id);
         if (f == null) {
@@ -231,11 +241,14 @@ public class ProductLibraryService {
     }
 
     private boolean hasProducts(long familyId) {
-        return products.selectCount(new QueryWrapper<ProductRow>().eq("family_id", familyId)) > 0;
+        return products.selectCount(
+                        new QueryWrapper<ProductRow>().eq("family_id", familyId).eq("deleted_id", 0))
+                > 0;
     }
 
     public PageResult<FamilyView> searchFamilies(FamilyQuery q, PageQuery page) {
         QueryWrapper<ProductFamilyRow> w = new QueryWrapper<ProductFamilyRow>()
+                .eq("deleted_id", 0)
                 .eq(q.categoryId() != null, "category_id", q.categoryId())
                 .eq(q.brandId() != null, "brand_id", q.brandId())
                 .like(!ProductSupport.blank(q.keyword()), "name", q.keyword());
@@ -245,7 +258,7 @@ public class ProductLibraryService {
     }
 
     public FamilyView getFamily(long familyId) {
-        return familyViews(List.of(family(familyId))).getFirst();
+        return familyViews(List.of(liveFamily(familyId))).getFirst();
     }
 
     private List<FamilyView> familyViews(List<ProductFamilyRow> rows) {
@@ -255,6 +268,7 @@ public class ProductLibraryService {
         if (!rows.isEmpty()) {
             for (ProductRow p : products.selectList(new QueryWrapper<ProductRow>()
                     .select("id", "family_id")
+                    .eq("deleted_id", 0)
                     .in("family_id", rows.stream().map(r -> r.id).toList()))) {
                 counts.merge(p.familyId, 1L, Long::sum);
             }
@@ -289,7 +303,7 @@ public class ProductLibraryService {
     @Transactional
     public ProductRow doSave(SaveProductCommand cmd, Long familyOverride) {
         long familyId = familyOverride != null ? familyOverride : cmd.familyId();
-        ProductFamilyRow family = family(familyId);
+        ProductFamilyRow family = liveFamily(familyId);
         CategoryRow category = catalog.listableLeaf(family.categoryId);
         ProductSupport.require(
                 !ProductSupport.blank(cmd.title()) && cmd.type() != null,
@@ -497,9 +511,19 @@ public class ProductLibraryService {
         return out;
     }
 
-    public ProductRow product(long id) {
+    /** 含已删除的产品：删除前卖出过的商品仍可能要召回、封禁。 */
+    public ProductRow productIncludingDeleted(long id) {
         ProductRow p = products.selectById(id);
         if (p == null) {
+            throw new BizException(ProductError.PRODUCT_NOT_FOUND);
+        }
+        return p;
+    }
+
+    /** 未删除的产品；已删除的按不存在处理。 */
+    public ProductRow product(long id) {
+        ProductRow p = products.selectById(id);
+        if (p == null || p.deleted()) {
             throw new BizException(ProductError.PRODUCT_NOT_FOUND);
         }
         return p;
@@ -513,6 +537,45 @@ public class ProductLibraryService {
         ProductStatus to = CatalogRules.retire(ProductStatus.valueOf(p.status));
         changeStatus(p, to, reason, operatorId);
         shelf.offShelfAllOfProduct(productId, "PRODUCT_RETIRED");
+        support.productChanged(p.id, p.familyId, ProductChangeType.RETIRED, p.version);
+    }
+
+    /**
+     * 标记产品已删除（变更 iteration-5 #1054，由 {@link com.yuanyuan.product.application.offer.OfferDeletionService} 在处理完 offer 后调用）：
+     * 状态置停产，搜索、站点地图等按停产移除；款下没有其他产品时款一并删除。
+     */
+    @Transactional
+    public void markDeleted(ProductRow p, long operatorId) {
+        LocalDateTime now = support.now();
+        int n = products.update(
+                null,
+                new UpdateWrapper<ProductRow>()
+                        .eq("id", p.id)
+                        .eq("version", p.version)
+                        .eq("deleted_id", 0)
+                        .set("deleted_id", p.id)
+                        .set("status", ProductStatus.RETIRED.name())
+                        .set("status_reason", "DELETED")
+                        .set("version", p.version + 1)
+                        .set("updated_at", now));
+        if (n == 0) {
+            throw new BizException(ProductError.PRODUCT_VERSION_CONFLICT);
+        }
+        p.deletedId = p.id;
+        p.status = ProductStatus.RETIRED.name();
+        p.statusReason = "DELETED";
+        p.version = p.version + 1;
+        p.updatedAt = now;
+        content.snapshot(p, operatorId, now);
+        if (!hasProducts(p.familyId)) {
+            families.update(
+                    null,
+                    new UpdateWrapper<ProductFamilyRow>()
+                            .eq("id", p.familyId)
+                            .eq("deleted_id", 0)
+                            .set("deleted_id", p.familyId)
+                            .set("updated_at", now));
+        }
         support.productChanged(p.id, p.familyId, ProductChangeType.RETIRED, p.version);
     }
 
@@ -531,7 +594,7 @@ public class ProductLibraryService {
         ProductSupport.require(
                 !ProductSupport.blank(reason),
                 MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.reasonRequired"));
-        ProductRow p = product(productId);
+        ProductRow p = productIncludingDeleted(productId);
         ProductStatus to = CatalogRules.block(ProductStatus.valueOf(p.status));
         changeStatus(p, to, reason, operatorId);
         shelf.banAllOfProduct(productId, "PRODUCT_BLOCKED:" + reason, operatorId);
@@ -563,6 +626,7 @@ public class ProductLibraryService {
 
     public PageResult<ProductSummaryView> searchProducts(ProductQuery q, PageQuery page) {
         QueryWrapper<ProductRow> w = new QueryWrapper<ProductRow>()
+                .eq("deleted_id", 0)
                 .eq(q.familyId() != null, "family_id", q.familyId())
                 .eq(q.categoryId() != null, "category_id", q.categoryId())
                 .eq(q.brandId() != null, "brand_id", q.brandId())
@@ -665,8 +729,10 @@ public class ProductLibraryService {
     }
 
     public List<ProductRow> siblings(long familyId) {
-        return products.selectList(
-                new QueryWrapper<ProductRow>().eq("family_id", familyId).orderByAsc("id"));
+        return products.selectList(new QueryWrapper<ProductRow>()
+                .eq("family_id", familyId)
+                .eq("deleted_id", 0)
+                .orderByAsc("id"));
     }
 
     static String limit(PageQuery page) {

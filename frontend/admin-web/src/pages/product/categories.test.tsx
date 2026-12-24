@@ -64,6 +64,31 @@ describe("类目与属性", () => {
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/disable"))).toBe(true));
   });
 
+  it("删除后台类目与前台类目：先确认；有商品时显示后端原因（变更 iteration-5 #1054）", async () => {
+    serve(
+      { method: "DELETE", path: "/api/admin/v1/catalog/categories/11", status: 422, body: { code: "PRODUCT_CATEGORY_IN_USE", message: "该类目下还有商品，请先删除商品。" } },
+      { method: "DELETE", path: "/api/admin/v1/catalog/frontend-categories/50", status: 204 },
+      { path: "/api/admin/v1/catalog/categories/11/template", body: template },
+      { path: "/api/admin/v1/catalog/frontend-categories", body: [{ frontendCategoryId: "50", parentId: "0", name: "Cooling", status: "DISABLED", categoryIds: [], children: [] }] },
+      { path: "/api/admin/v1/catalog/categories", body: categories },
+      { path: "/api/admin/v1/catalog/attributes", body: attributes },
+    );
+    renderPage(<CategoriesPage />);
+    fireEvent.click(await screen.findByText("Window AC"));
+    fireEvent.click(screen.getByRole("button", { name: /^删\s*除$/ }));
+    expect(await screen.findByText("删除类目 Window AC？")).toBeTruthy();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
+    expect(await screen.findByText("该类目下还有商品，请先删除商品。")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "前台类目" }));
+    const row = (await screen.findByText("Cooling")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: /^删\s*除$/ }));
+    expect(await screen.findByText("删除类目 Cooling？")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "确认删除" }).at(-1)!);
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path.endsWith("/frontend-categories/50"))).toBe(true));
+  });
+
   it("类目表单编辑合规标记：带出原值，保存整组（变更 iteration-5 #793）", async () => {
     const withFlags = [{ ...categories[0], children: [{ ...categories[0].children![0], complianceFlags: ["PROP65"] }, categories[0].children![1]] }];
     serve(

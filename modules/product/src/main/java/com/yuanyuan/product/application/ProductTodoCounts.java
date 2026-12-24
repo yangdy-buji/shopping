@@ -52,7 +52,8 @@ class ProductTodoCounts implements TodoCountApi {
             String sql = switch (t) {
                 case "SUBMISSION_PENDING_REVIEW" -> "SELECT COUNT(*) FROM product_submission WHERE status = 'PENDING'";
                 case "OFFER_CONTENT_PENDING" ->
-                    "SELECT COUNT(*) FROM offer WHERE content_review_status = 'PENDING'" + " AND status <> 'BANNED'";
+                    "SELECT COUNT(*) FROM offer WHERE content_review_status = 'PENDING'"
+                            + " AND status <> 'BANNED' AND deleted_id = 0";
                 case "PRICE_APPROVAL_PENDING" ->
                     "SELECT COUNT(*) FROM price_change_request WHERE status = 'PENDING_APPROVAL'";
                 case "LISTING_IN_REVIEW" -> "SELECT COUNT(*) FROM listing_submission WHERE status = 'IN_REVIEW'";

@@ -120,6 +120,7 @@ public class SubmissionService implements ProductSubmissionApi {
                         .selectList(new QueryWrapper<OfferRow>()
                                 .select("product_id")
                                 .eq("seller_id", sellerId)
+                                .eq("deleted_id", 0)
                                 .in("product_id", byId.keySet()))
                         .stream()
                         .map(o -> o.productId)
@@ -150,7 +151,9 @@ public class SubmissionService implements ProductSubmissionApi {
         if (ProductSupport.blank(q.gtin())) {
             return List.of();
         }
-        ProductRow p = products.selectOne(new QueryWrapper<ProductRow>().eq("gtin", Gtins.normalize(q.gtin())));
+        ProductRow p = products.selectOne(new QueryWrapper<ProductRow>()
+                .eq("gtin", Gtins.normalize(q.gtin()))
+                .eq("deleted_id", 0));
         return p == null
                 ? List.of()
                 : List.of(new MatchCandidate(p, BigDecimal.ONE.setScale(2), ProductMatching.BY_GTIN));
@@ -180,6 +183,7 @@ public class SubmissionService implements ProductSubmissionApi {
                 .max(Comparator.comparingInt(String::length))
                 .orElse(text);
         List<ProductRow> candidates = products.selectList(new QueryWrapper<ProductRow>()
+                .eq("deleted_id", 0)
                 .eq(q.categoryId() != null, "category_id", q.categoryId())
                 .eq(q.brandId() != null, "brand_id", q.brandId())
                 .and(w -> w.like("title", longest).or().like("model_number", longest))
@@ -253,7 +257,11 @@ public class SubmissionService implements ProductSubmissionApi {
                         !ProductSupport.blank(v.title()) && v.type() != null,
                         MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.variantFieldsRequired"));
                 String gtin = Gtins.normalize(v.gtin());
-                if (gtin != null && products.selectCount(new QueryWrapper<ProductRow>().eq("gtin", gtin)) > 0) {
+                if (gtin != null
+                        && products.selectCount(new QueryWrapper<ProductRow>()
+                                        .eq("gtin", gtin)
+                                        .eq("deleted_id", 0))
+                                > 0) {
                     // GTIN 命中产品库应直接建 offer，而不是提交新产品
                     throw new BizException(ProductError.PRODUCT_GTIN_TAKEN);
                 }

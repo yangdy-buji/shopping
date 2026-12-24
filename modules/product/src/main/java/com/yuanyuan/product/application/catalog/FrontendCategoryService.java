@@ -89,6 +89,20 @@ public class FrontendCategoryService {
         ids.forEach(id -> sql.bindFrontend(frontendCategoryId, id));
     }
 
+    /** 删除前台类目（变更 iteration-5 #1054）：先删子类目；绑定的后台类目下还有商品的拒绝，须先解除绑定。 */
+    @Transactional
+    public void deleteFrontendCategory(long id) {
+        frontendCategory(id);
+        if (frontend.selectCount(new QueryWrapper<FrontendCategoryRow>().eq("parent_id", id)) > 0) {
+            throw new BizException(ProductError.PRODUCT_CATEGORY_HAS_CHILDREN);
+        }
+        if (categories.hasProducts(sql.categoriesOfFrontend(id))) {
+            throw new BizException(ProductError.PRODUCT_FRONTEND_CATEGORY_IN_USE);
+        }
+        sql.clearFrontendBindings(id);
+        frontend.deleteById(id);
+    }
+
     private FrontendCategoryRow frontendCategory(long id) {
         FrontendCategoryRow f = frontend.selectById(id);
         if (f == null) {

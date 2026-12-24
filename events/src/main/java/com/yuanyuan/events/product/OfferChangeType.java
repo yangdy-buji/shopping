@@ -9,5 +9,7 @@ public enum OfferChangeType {
     BANNED,
     UNBANNED,
     SERVICES_CHANGED,
-    PRODUCT_BOUND
+    PRODUCT_BOUND,
+    /** 后台删除（逻辑删除，变更 iteration-5 #1054）；删除前必已下架。 */
+    DELETED
 }

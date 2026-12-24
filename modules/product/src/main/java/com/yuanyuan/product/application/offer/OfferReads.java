@@ -64,6 +64,7 @@ class OfferReads {
 
     PageResult<OfferListItemView> search(OfferQuery q, PageQuery page) {
         QueryWrapper<OfferRow> w = new QueryWrapper<OfferRow>()
+                .eq("deleted_id", 0)
                 .eq(q.sellerId() != null, "seller_id", q.sellerId())
                 .eq(
                         q.status() != null,

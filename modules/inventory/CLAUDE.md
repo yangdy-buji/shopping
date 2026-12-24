@@ -28,7 +28,7 @@
   - `ShippingZoneQueryApi`：`zone(originZip, destZip)`（shipping_zone 优先，查不到按州中心点距离退化）、`stateOfZip`；履约调用
   - 契约测试 `ContractCoverageTest`：实现类覆盖全部 default 方法
 - 事件：`StockChanged`（offer 级“有货 ⇄ 无货”切换时，含安全库存变化）、`StockLow`（可售从不低于阈值变为低于阈值时；阈值 = 行上 low_stock_threshold，否则 sourcing_setting 默认 10）、`AllocationReallocated`（迭代 2，改派）
-- 订阅：`OfferChanged` 的 GOODS 且 productId 非空的 CREATED、或 PRODUCT_BOUND → 默认仓建 0 库存行 + INIT 流水（`ConsumedEventGuard` 消费者 `inventory.initStock`，按 offer_id + warehouse_id 幂等；无默认仓记告警跳过）
+- 订阅：`OfferChanged` 的 GOODS 且 productId 非空的 CREATED、或 PRODUCT_BOUND → 默认仓建 0 库存行 + INIT 流水（`ConsumedEventGuard` 消费者 `inventory.initStock`，按 offer_id + warehouse_id 幂等；无默认仓记告警跳过）；DELETED → `stock.offer_deleted = 1`，后台列表与待办不再显示（变更 iteration-5 #1054）
 
 ## 关键规则
 - 防超卖：涉及的行先 `SELECT … FOR UPDATE`（按 offer_id、warehouse_id 升序），再条件更新 `WHERE version = ? AND 各数量变更后 >= 0`，影响 0 行即冲突；同一 offer 多行汇总一次更新，流水按行记（唯一键 biz_type + biz_no + item_id + warehouse_id）
