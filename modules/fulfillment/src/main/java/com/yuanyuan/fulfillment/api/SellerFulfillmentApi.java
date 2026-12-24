@@ -132,7 +132,10 @@ public interface SellerFulfillmentApi {
         throw notYet();
     }
 
-    /** 商家配送：录入运单号点击发货；校验格式与全局唯一、无售后暂停与拦截、订单未关闭、addressVersion 一致。幂等键 deliveryNo + trackingNo。 */
+    /**
+     * 录入运单号点击发货：商家配送，以及平台配送里走快递、待打单或部分发货且没有未出库面单的发货单（iteration-5 #1053；有面单须先作废）；
+     * 校验格式与全局唯一、无售后暂停与拦截、订单未关闭、addressVersion 一致。幂等键 deliveryNo + trackingNo。
+     */
     default ShipResult shipBySeller(ShipCommand cmd) {
         throw notYet();
     }

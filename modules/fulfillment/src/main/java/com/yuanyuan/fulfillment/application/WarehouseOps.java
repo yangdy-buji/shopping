@@ -91,6 +91,8 @@ class WarehouseOps {
                 .eq("direction", Direction.OUTBOUND.name())
                 .eq("status", PackageStatus.OUTBOUND.name())
                 .isNull("handover_batch_no")
+                // 手工录运单号的包裹不由本仓交接（与 DeliveryQueries.OPEN_HANDOVER 同一口径）
+                .isNotNull("provider")
                 .le("outbound_at", dayEnd));
         if (pending.isEmpty()) {
             HandoverBatchRow existing = existing(cmd.warehouseId(), cmd.carrierCode(), date);

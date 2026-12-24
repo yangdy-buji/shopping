@@ -225,3 +225,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 扫描轨迹未终结的包裹（兜底轮询、丢件判定、代发签收兜底）一律 `in("track_status", FulfillmentStore.OPEN_TRACK)`，不写 `notIn` 终态：签收后 status 仍是 OUTBOUND，`notIn` 会扫完全部历史已签收包裹；测试 `OpenTrackStatusTest`
 
 面单文件与拣货单（cn-#93，迁移 V202612229912）：`LabelFiles` 在打单成功后取回面单并加密存 `package_label_file`（只对面单地址不是网址的 PDF，即中国站快递鸟；1157 只在下单后 24 小时内有效），打印经它读，任务 `fulfillment.label-file-fetch` 补取；`PickSheets` 用 `common` 的中文字体画拣货单。打单失败时渠道给的说明存 `delivery_order.label_fail_detail`（接入包已去掉个人信息）。
+
+## 平台配送手工录运单号（变更 iteration-5 #1053）
+- `SellerShipService`：手工发货放行平台配送里走快递、无未出库面单的 PENDING_LABEL / PARTIALLY_SHIPPED；与自动打单并发时靠发货单版本，后到的面单自动作废。手工包裹 `provider` 为空，不进待交接与交接单
+- 测试：app `FulfillmentFlowIntegrationTest#platformDeliveryAcceptsManualTrackingUnlessItHasALabel`；操作见 `docs/runbook/3pl-manual-shipping.md`

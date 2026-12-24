@@ -236,6 +236,30 @@ describe("发货中心", () => {
     await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/handovers"))!.body).toEqual({ warehouseId: "77", carrierCode: "SF" }));
   });
 
+  it("平台配送：待打单的可录运单号，已打单的不给（变更 iteration-5 #1053）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "9", permissions: ["fulfillment:ship"] } },
+      { method: "POST", path: `${base}/deliveries/DL1/ship`, body: { deliveryNo: "DL1", status: "SHIPPED", packageNos: ["PK1"], allShipped: true } },
+      { path: `${base}/carriers`, body: [{ carrierCode: "USPS", name: "USPS", requireNameAndUrl: false }] },
+      { path: `${base}/deliveries`, body: page([row(), row({ deliveryNo: "DL2", status: "LABELED" })]) },
+      { path: `${base}/handovers`, body: [] },
+    );
+    renderPage(<ShippingCenterPage />);
+    const buttons = await screen.findAllByRole("button", { name: "录运单号" });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    const dialog = await lastDialog();
+    expect(within(dialog).getByText(/系统不再为它购买面单/)).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("运单号"), { target: { value: "9400111111111111111111" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认发货" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path.endsWith("/DL1/ship"))?.body).toMatchObject({
+        addressVersion: 1,
+        packages: [{ carrierCode: "USPS", trackingNo: "9400111111111111111111" }],
+      }),
+    );
+  });
+
   it("商家配送发货弹窗：OTHER 须填名称与链接，带地址版本提交", async () => {
     serve(
       { method: "POST", path: `${base}/deliveries/DL5/ship`, body: { deliveryNo: "DL5", status: "SHIPPED", packageNos: ["PK5"], allShipped: true } },

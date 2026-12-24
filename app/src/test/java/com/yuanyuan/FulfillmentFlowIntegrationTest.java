@@ -1127,7 +1127,64 @@ class FulfillmentFlowIntegrationTest {
                                 "/api/admin/v1/fulfillment/deliveries/" + main.deliveryNo() + "/ship",
                                 "{\"addressVersion\":1,\"packages\":[{\"carrierCode\":\"USPS\",\"trackingNo\":\"9400111111111111111199\"}]}")
                         .statusCode())
-                .isEqualTo(403);
+                .isEqualTo(409);
+    }
+
+    /** 平台配送手工录运单号（3PL 人工交接，变更 iteration-5 #1053）：分两次录完、不再自动打单、不进待交接；已有面单须先作废。 */
+    @Test
+    @Order(11)
+    void platformDeliveryAcceptsManualTrackingUnlessItHasALabel() throws Exception {
+        Paid p = paid("M1", "94110", "0.5", "10.00", DeliveryBy.PLATFORM, Instant.now(), null);
+        assertThat(status(p.deliveryNo())).isEqualTo("PENDING_LABEL");
+        HttpResponse<String> partial = manualShip(p, "9400111111111111111201", "1");
+        assertThat(partial.statusCode()).as(partial.body()).isEqualTo(200);
+        assertThat(status(p.deliveryNo())).isEqualTo("PARTIALLY_SHIPPED");
+        assertThat(deliveryNos("SHIPPED")).contains(p.deliveryNo());
+        HttpResponse<String> rest = manualShip(p, "9400111111111111111202", "1");
+        assertThat(rest.statusCode()).as(rest.body()).isEqualTo(200);
+        assertThat(status(p.deliveryNo())).isEqualTo("SHIPPED");
+        assertThat(deliveryNos("TO_HANDOVER")).doesNotContain(p.deliveryNo());
+        jobs.autoLabel();
+        assertThat(packages(p.orderNo()).size()).isEqualTo(2);
+        assertThat(events.of(OrderShipped.class))
+                .filteredOn(e -> e.orderNo().equals(p.orderNo()))
+                .singleElement()
+                .extracting(OrderShipped::deliveryBy)
+                .isEqualTo(DeliveryBy.PLATFORM);
+
+        Paid labeled = paid(
+                "M2",
+                "94110",
+                "0.5",
+                "10.00",
+                DeliveryBy.PLATFORM,
+                Instant.now().minus(Duration.ofMinutes(40)),
+                null);
+        jobs.autoLabel();
+        assertThat(status(labeled.deliveryNo())).isEqualTo("LABELED");
+        HttpResponse<String> refused = manualShip(labeled, "9400111111111111111203", "2");
+        assertThat(refused.statusCode()).as(refused.body()).isEqualTo(409);
+        assertThat(body(refused).get("code").asString()).isEqualTo("FUL_STATE_INVALID");
+        String label = packages(labeled.orderNo()).get(0).get("packageNo").asString();
+        assertThat(admin.post("/api/admin/v1/fulfillment/packages/" + label + "/void", "{}")
+                        .statusCode())
+                .isEqualTo(200);
+        HttpResponse<String> shipped = manualShip(labeled, "9400111111111111111203", "2");
+        assertThat(shipped.statusCode()).as(shipped.body()).isEqualTo(200);
+        assertThat(status(labeled.deliveryNo())).isEqualTo("SHIPPED");
+    }
+
+    HttpResponse<String> manualShip(Paid p, String tracking, String quantity) throws Exception {
+        return admin.post(
+                "/api/admin/v1/fulfillment/deliveries/" + p.deliveryNo() + "/ship",
+                "{\"addressVersion\":1,\"packages\":[{\"carrierCode\":\"USPS\",\"trackingNo\":\"" + tracking
+                        + "\",\"items\":[{\"itemId\":\"" + p.itemId() + "\",\"quantity\":\"" + quantity + "\"}]}]}");
+    }
+
+    List<String> deliveryNos(String tab) throws Exception {
+        return body(admin.get("/api/admin/v1/fulfillment/deliveries?tab=" + tab + "&size=100"))
+                .get("items")
+                .findValuesAsString("deliveryNo");
     }
 
     @Test

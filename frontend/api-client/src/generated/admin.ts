@@ -3590,7 +3590,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 商家配送：录入运单号发货（可拆多包裹按行分配；地址版本已变返回 FUL_ADDRESS_CHANGED） */
+        /** 录入运单号发货（商家配送；平台配送未打面单的发货单；可拆多包裹按行分配；地址版本已变返回 FUL_ADDRESS_CHANGED） */
         post: operations["shipBySeller"];
         delete?: never;
         options?: never;
@@ -3795,7 +3795,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 商家配送：修改运单号（揽收前、发货后 24 小时内限一次） */
+        /** 修改手工录入的运单号（揽收前、发货后 24 小时内限一次） */
         put: operations["updateTracking"];
         post?: never;
         delete?: never;
@@ -3901,7 +3901,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 商家配送：CSV 批量导入运单号（列 deliveryNo,carrierCode,trackingNo,itemId,quantity；逐行返回错误） */
+        /** CSV 批量导入运单号（范围同录入运单号发货；列 deliveryNo,carrierCode,trackingNo,itemId,quantity；逐行返回错误） */
         post: operations["importTracking"];
         delete?: never;
         options?: never;
