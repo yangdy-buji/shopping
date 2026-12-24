@@ -168,4 +168,15 @@ describe("中国站运费与预计送达（cn-#99）", () => {
     render(<BuyBox page={page} offer={offer as never} />);
     expect(screen.getByTestId("delivery-estimate")).toBeTruthy();
   });
+
+  it("商品页：中国站不显示发货地，缺省（美国站）照旧显示（cn-#109）", () => {
+    const offer = { offerId: "7001", fulfillmentType: "PHYSICAL", purchasable: true, inStock: true, price: { unitPrice: cny("59.00") } };
+    const page = { productId: "1", url: "/p/x", availability: "IN_STOCK", offers: [offer] } as unknown as ProductPage;
+    const { unmount } = render(<BuyBox page={page} offer={offer as never} showShipsFrom={false} />);
+    expect(screen.getByTestId("assurances")).toBeTruthy();
+    expect(screen.queryByText("Ships from")).toBeNull();
+    unmount();
+    render(<BuyBox page={page} offer={offer as never} />);
+    expect(screen.getByText("Ships from")).toBeTruthy();
+  });
 });

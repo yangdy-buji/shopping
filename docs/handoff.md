@@ -239,7 +239,7 @@
 3. **用语选择**（已统一，确认即可）：订单页签 WAIT_SHIP→待发货、COMPLETED→已签收；昵称（nameLabel）；voucher→服务券、product.buyBox.voucher→凭证、serviceCredit→服务补偿券；support request→客服工单；promoCode→兑换码；Digital codes→卡密；payout→打款；first carrier scan→快递首次揽收；trusted customers→信誉良好的用户；售后 APPLY_INTERVENE / ARBITRATE→已申请平台介入 / 平台已处理；召回 Remedy→补救；排序 RELEVANCE→综合推荐、RATING→评分最高。
 4. **折扣写法**：`lib.promotion.percentOff` 译为“立减 {percent}%”；国内习惯“几折”，要改需先在代码里换算折数。
 5. **美国法规文案**：商品详情的加州 Prop 65 警示（数据驱动，商品没有该属性就不显示）；举报类型 `lib.cs.reportKinds.COPYRIGHT` 保留“（DMCA 通知）”、DMCA 伪证声明 `cs.reportForm.theInformationInThisNotice` 为意译——中国站是否另写，上线前请法务过目。
-6. **已按站点改好的**（核对即可）：公告条“国内仓发货”、购买框发货地“国内仓”、延迟发货截止时间写北京时间、联系页客服时段读站点设置 `serviceHours`（中国站上线前在后台站点设置里填）、价格筛选与优惠提示用 ¥。
+6. **已按站点改好的**（核对即可）：商品详情页不写发货地（cn-#109）、延迟发货截止时间写北京时间、联系页客服时段读站点设置 `serviceHours`（中国站上线前在后台站点设置里填）、价格筛选与优惠提示用 ¥。
 
 ### 请用户确认（按必须决定的时间排序；建议参考主流电商做法；不回复就按建议执行）
 

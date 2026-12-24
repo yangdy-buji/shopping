@@ -32,6 +32,7 @@ export function ProductDetail({
   ratingSummary,
   freeShipping = null,
   taxInclusive = false,
+  showShipsFrom = true,
 }: {
   page: ProductPage;
   ratingSummary?: RatingSummary | null;
@@ -39,6 +40,8 @@ export function ProductDetail({
   freeShipping?: StoreFreeShipping | null;
   /** 价内含税站点（中国站 cn-#37、C5-2b）：价格区写“价格已含税”。 */
   taxInclusive?: boolean;
+  /** 购买区是否显示“发货地”：中国站不显示（用户 2026-12-24，cn-#109）。 */
+  showShipsFrom?: boolean;
 }) {
   const t = useTranslations("product.productDetail");
   const ts = useTranslations("lib.site");
@@ -111,7 +114,7 @@ export function ProductDetail({
             {offer?.offerId && offer.price?.unitPrice && !offer.priceHidden && <EstimatedPrice offerId={offer.offerId} />}
             {offer?.offerId && <PromotionTags offerId={offer.offerId} />}
             <VariantSelector groups={variantGroups(page)} />
-            <BuyBox page={page} offer={offer} freeShipping={freeShipping} />
+            <BuyBox page={page} offer={offer} freeShipping={freeShipping} showShipsFrom={showShipsFrom} />
             {page.productId && <FavoriteButton productId={page.productId} returnTo={page.url ?? "/"} />}
             {offer?.offerId && <ClaimableCoupons offerId={offer.offerId} compact />}
             {offer?.offerId && (

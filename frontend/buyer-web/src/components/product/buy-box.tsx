@@ -16,11 +16,14 @@ export function BuyBox({
   page,
   offer,
   freeShipping = null,
+  showShipsFrom = true,
 }: {
   page: ProductPage;
   offer: ProductOffer | undefined;
   /** 全店满额包邮（变更 iteration-5 #625）；没有生效活动时为 null，不显示包邮项。 */
   freeShipping?: StoreFreeShipping | null;
+  /** 是否显示“发货地”：中国站不显示（cn-#109）。 */
+  showShipsFrom?: boolean;
 }) {
   const tr = useTranslations("product.buyBox");
   const ts = useTranslations("lib.site");
@@ -89,7 +92,7 @@ export function BuyBox({
               {offer.shopName}
             </Assurance>
           )}
-          {offer.fulfillmentType === "PHYSICAL" && (
+          {showShipsFrom && offer.fulfillmentType === "PHYSICAL" && (
             <Assurance icon={TRUST_ICONS.box} term={tr("shipsFrom")}>{tr("ourWarehouse")}</Assurance>
           )}
           {offer.warranty && (
