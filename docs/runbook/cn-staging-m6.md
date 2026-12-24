@@ -11,7 +11,7 @@
 | 管理后台 | https://admin.vsshop.cn （只开内网，见第 1.3 节）；备用 http://m6.lykoi-qilin.ts.net:9011 |
 | 商品图（MinIO） | http://m6.lykoi-qilin.ts.net:29100 |
 | Mailpit | http://m6.lykoi-qilin.ts.net:28025 |
-| 短信模拟服务（验证码） | `curl 'http://m6.lykoi-qilin.ts.net:22121/_mock/messages?phone=<手机号>'` |
+| 短信模拟服务（验证码；cn-#105 起短信真发到手机，只在临时换回模拟服务时有内容） | `curl 'http://m6.lykoi-qilin.ts.net:22121/_mock/messages?phone=<手机号>'` |
 | 快递鸟模拟服务（打单、轨迹） | `curl http://m6.lykoi-qilin.ts.net:22122/_mock/orders`；推进轨迹 `curl -X POST 'http://m6.lykoi-qilin.ts.net:22122/_mock/tracks/<运单号>/advance?state=1'`（1 揽收、2 在途、202 派件、3 签收） |
 | 微信支付模拟服务（付款、退款、对账） | 模拟付款页 http://m6.lykoi-qilin.ts.net:22120/_mock/pay；`curl http://m6.lykoi-qilin.ts.net:22120/_mock/orders`；回调结果 `/_mock/notifications`；退款缺省 3 秒后成功，`curl -X POST 'http://m6.lykoi-qilin.ts.net:22120/_mock/refunds/<退款单号>/result?status=ABNORMAL'` 定异常 |
 | 微信登录（小程序换 openid 与手机号，cn-#59） | 后端经 wechatpay-mock 换码：开发者工具 `wx.login` 的任意 code 对应同一个微信用户，code 传 `mock-<名字>` 模拟其他用户；`bind-phone` 的 `phoneCode` 传 11 位手机号即绑到该号码。见 `docs/runbook/cn-wechat-login.md` |
@@ -137,11 +137,12 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
 ## 4. 现在能验证什么（C5-1a、C5-1b）
 
 - 整套起得来、site-init 生效：买家站中文、人民币、站点设置 `country=CN`、`currency=CNY`；后台能登录。
-- 手机号验证码登录：验证码经阿里云短信模拟服务（按官方算法验签），从 `/_mock/messages` 读取。
+- 手机号验证码（注册、短信登录、找回密码）：真实阿里云短信（cn-#105），会发到手机并计费，全站每天最多 100 条。AccessKey 在 m6 的 secrets 文件，存法见 `docs/runbook/cn-aliyun-sms.md`。
 - 快递鸟（C5-1b）：连接 `kdniao-sf` 指向快递鸟模拟服务（按文档算法验签），打单出顺丰运单号、面单 PDF、取消、轨迹订阅；用控制接口推进轨迹，推送经网关到 `/webhooks/logistics/kdniao/kdniao-sf`，包裹轨迹随之更新（`/_mock/pushes` 看平台应答）。
 - 下单 → 微信扫码付款 → 快递鸟打单签收 → 取消退款整链：`ssh m6 'cd ~/shop-deploy/cn-staging && python3 -u -' < scripts/demo/cn-site/payment-chain.py`（C5-1c1，记录 `docs/demos/cn-c5-1c1/`）。演示同时走一单支付宝电脑网站支付与退款（C5-1c2）。演示还为支付宝单之外的微信单申请个人抬头发票，确认收货后等定时任务 `invoice.issue` 经诺诺模拟服务开具（C5-1d，最多等 8 分钟）。
 - 支付宝接的是沙箱：付款通知经公网 `https://www.vsshop.cn/webhooks/payment/alipay/alipay-main` 进来，m6 要能访问 `openapi-sandbox.dl.alipaydev.com`。微信支付没有沙箱，仍用模拟服务。
-- 上面的整链演示脚本里支付宝那一单走模拟服务：跑之前把 `cn-staging.site.env` 的 `ALIPAY_*` 临时换回模拟值（网关 `http://alipay-mock:12123/gateway.do`、AppID `2021000000000001`、卖家 `2088000000000001`、通知 `http://gateway:8000/webhooks/payment/alipay/alipay-main`，去掉两个 `_REF`）再部署。切换前用模拟服务付的支付宝订单，切换后不能再查单和退款。
+- 上面的整链演示脚本用随机手机号注册，并从短信模拟服务读验证码：跑之前必须把 `cn-staging.site.env` 的 `ALIYUN_SMS_*` 临时换回模拟值（地址 `http://aliyun-sms-mock:12121`、签名 `VS商城测试`、模板 `AUTH_OTP:SMS_000000001`，去掉两个 `_REF`）再部署，否则会真的给陌生号码发短信。
+- 整链演示脚本里支付宝那一单也走模拟服务：跑之前把 `cn-staging.site.env` 的 `ALIPAY_*` 临时换回模拟值（网关 `http://alipay-mock:12123/gateway.do`、AppID `2021000000000001`、卖家 `2088000000000001`、通知 `http://gateway:8000/webhooks/payment/alipay/alipay-main`，去掉两个 `_REF`）再部署。切换前用模拟服务付的支付宝订单，切换后不能再查单和退款。
 
 ## 5. 回退与清理
 

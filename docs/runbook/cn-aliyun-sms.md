@@ -7,6 +7,14 @@
 2. 建 RAM 子账号，只授短信发送权限，生成 AccessKey。
 3. 把 AccessKey 放进中国站的凭据管家（或部署环境的 Secrets）：`<env>/aliyun-sms/access-key-id`、`<env>/aliyun-sms/access-key-secret`（平台按 `secret:` 引用读取）。不要写进仓库、compose 文件或日志。
 
+现状（2026-12-24，cn-#105）：签名“杭州共帆科技”与验证码模板 `SMS_341435017` 可用；RAM 子账号 `shop-cn-sms`，权限策略 `shop-cn-sms-send` 只含 `dysms:SendSms`。
+
+中国站 staging 的密钥由本人存到 m6（输入不回显，不进仓库、不发到聊天里），存好后部署生效：
+
+```bash
+ssh -t m6 'bash -c "read -rp AccessKeyId: i; read -rsp AccessKeySecret: s; echo; { echo; echo SHOP_SECRET_STAGING_ALIYUN_SMS_LIVE_ACCESS_KEY_ID=\$i; echo SHOP_SECRET_STAGING_ALIYUN_SMS_LIVE_ACCESS_KEY_SECRET=\$s; } >> ~/.config/yuanyuan/cn-staging.secrets; echo 已保存"'
+```
+
 ## 部署环境变量
 | 变量 | 含义 | 缺省 |
 | --- | --- | --- |
