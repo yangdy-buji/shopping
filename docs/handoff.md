@@ -155,6 +155,12 @@
     - **随时可做**：登录摩天轮控制台（应用 shopping），登记美国站、中国站生产环境和主机，只当台账，不建交付凭证、不接部署（登录后告诉我，我可以帮着填）；
     - **冻结后（12-18 起）**：确认 staging 从 `shadow` 切到 `enforce`（runbook“从 shadow 切到 enforce”）；
     - **上线后**：定摩天轮搬到哪台云主机，以及 `mtl.yangdy.com` 怎么让 AWS、阿里云主机访问（公网 HTTPS 或 Tailscale；杭州跨境走 Tailscale 不稳）；确认后再让生产走 shadow → enforce。
+    - **测试环境配置导入摩天轮（2026-12-24 要求）**：摩天轮的建环境、导入接口只认浏览器登录会话，需要你本人登录后在页面上操作（密钥不经聊天）：
+      - staging：用“从 .env 导入”重新导入 vs 的 `~/.config/yuanyuan/staging.secrets`（整份替换，标签 `staging-secrets`）并发布。2026-12-24 核对：55 项 KEY 一致，只有 `PASSPORT_CLIENT_SECRET` 在摩天轮里是旧值；
+      - cn-staging：新建环境 `cn-staging`（类型不要选 PROD），导入 m6 的 `cn-staging.secrets`（28 项，标签 `cn-staging-secrets`）并发布；文件由我临时拷到 vs 上 600 位置，导入后删除；
+      - 摩天轮不会自动跟着主机更新：在主机上改了密钥，要在摩天轮里同步一次（或按线程里的决定改流程）；
+      - 边界：在 Passport 等外部系统里重置的密钥，旧值立刻失效，摩天轮恢复旧配置也连不上，只能登记新值；摩天轮防的是主机上的配置被误改、误删；
+      - 摩天轮本身（家里的 Mac）的数据库与 `MTL_ENCRYPTION_KEY` 需要另做离线备份。
 
 **线上配置备份（2026-12-17 要求）**
 
