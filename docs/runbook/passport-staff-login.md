@@ -22,10 +22,21 @@
 
 由 Passport 全局管理员执行，请求示例见 Passport 仓库 `docs/app-rbac.md` 第 6 节。`{base}` 是本环境的基础域名，即 `SHOP_BASE_DOMAIN`（生产 `deploy/env/prod.env` 为 `vsmall.cc`；各环境的子域规则见 `docs/runbook/domains.md`）。登记前先在目标主机核对 `SHOP_BASE_DOMAIN`，回调、退出回跳和事件地址都按它写。
 
+**命名（用户 2026-12-24 定）**：正式与测试各登记一套，不共用（共用会让成员与角色混在一起、权限目录互相覆盖、密钥出错波及线上）。
+
+| 环境 | 应用键 `PASSPORT_APP_KEY` | 客户端 `PASSPORT_CLIENT_ID` |
+|---|---|---|
+| 美国站正式 | `shopping-us` | `shopping-admin-us` |
+| 中国站正式 | `shopping-cn` | `shopping-admin-cn` |
+| 美国站 staging | `shopping-staging`（重建时改 `shopping-us-staging`） | `shopping-admin-staging` |
+| 中国站 staging | `shopping-cn-staging` | `shopping-admin-cn-staging` |
+
+`PASSPORT_APP_KEY` 不设时缺省为 `shopping`，各环境都要显式设置。下文以美国站正式环境为例。重置密钥前核对弹窗里的客户端名：几个名字相近，点错会让另一个环境的后台登录失效。
+
 1. 确认 Passport 已部署 Passport 计划的全部任务，**包括单成员接口** `GET /api/service/apps/{appKey}/members/{sub}`。shopping 收到安全事件时用它重新读成员状态；没有这个接口，事件处理全部失败，只能靠 15 分钟一次的对账兜底。
 2. 确认 Passport 已配置 `PASSPORT_MFA_SECRET_KEY`。没有它不能把客户端设为 `mfaPolicy=REQUIRED`。
-3. 登记应用 `shopping`。
-4. 登记客户端 `shopping-admin`：
+3. 登记应用 `shopping-us`。
+4. 登记客户端 `shopping-admin-us`：
    - 授权方式：`authorization_code`（`requirePkce=true`）与 `client_credentials`；
    - scope：`openid profile email permissions rbac.catalog rbac.read rbac.import`；
    - 回调：`https://admin.{base}/api/admin/v1/auth/passport/callback`；
@@ -33,8 +44,8 @@
    - `eventEndpoint`：`https://admin.{base}/api/admin/v1/auth/passport/events`；
    - `mfaPolicy=REQUIRED`，子账号策略保持 `DISABLED`。
    - 创建响应里的 `clientSecret` 只出现一次，立刻存进本环境的 secrets 文件 `~/.config/yuanyuan/<env>.secrets`，变量名 `PASSPORT_CLIENT_SECRET`。
-5. 把客户端绑定到应用 `shopping`。
-6. 启用 RBAC：`PUT /api/admin/apps/shopping/rbac`，请求体 `{"enabled":true,"requireMembership":true}`。shopping 仍是 `LOCAL` 模式，这一步不影响现有员工。
+5. 把客户端绑定到应用 `shopping-us`。
+6. 启用 RBAC：`PUT /api/admin/apps/shopping-us/rbac`，请求体 `{"enabled":true,"requireMembership":true}`。shopping 仍是 `LOCAL` 模式，这一步不影响现有员工。
 7. 打开导入开关 `PASSPORT_RBAC_IMPORT_ENABLED=true`，重启 Passport。只在迁移期间打开，切换后关闭（第 6 节）。关闭时导入和激活接口都返回 404。
 8. 确认 Passport 主机能以 HTTPS 访问 `admin.{base}`，事件投递要用。
 
@@ -46,7 +57,8 @@
    # deploy/env/<env>.env
    STAFF_AUTH_MODE=LOCAL
    PASSPORT_ISSUER=https://passport.yangdy.com
-   PASSPORT_CLIENT_ID=shopping-admin
+   PASSPORT_APP_KEY=shopping-us
+   PASSPORT_CLIENT_ID=shopping-admin-us
    PASSPORT_REDIRECT_URI=https://admin.{base}/api/admin/v1/auth/passport/callback
    PASSPORT_POST_LOGOUT_REDIRECT_URI=https://admin.{base}/login
    PASSPORT_CONSOLE_URL=https://passport.yangdy.com
