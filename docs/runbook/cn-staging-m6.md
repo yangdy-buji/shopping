@@ -53,6 +53,55 @@ compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后�
 - **解析**：公网对 `*.vsshop.cn` 有泛解析，指向公网网关，那里没有这个入口，会看到 frp 的英文 404 页。要用后台的电脑须能连到内网网关（内网或 Tailscale），并在 hosts（或 SwitchHosts）加一行 `192.168.31.25 admin.vsshop.cn`。
 - **验证**：`curl --resolve admin.vsshop.cn:443:192.168.31.25 https://admin.vsshop.cn/api/admin/v1/auth/config` 应为 200；换成 `8.136.107.173` 应为 404。
 
+### 1.4 后台员工登录走 Passport（cn-#102）
+
+用户 2026-12-24 决定：测试站后台登录改走 Passport。应用键 `shopping-cn-staging`，客户端 `shopping-admin-cn-staging`，地址都用 `admin.vsshop.cn`。完整规则见 `docs/runbook/passport-staff-login.md`；测试站不导入本地员工（只有初始管理员和演示账号），省去打开 Passport 导入开关和重启 Passport，员工首次登录时自动建账号。
+
+1. **登记**（Passport 全局管理员本人）：登录 https://passport.yangdy.com ，在该页面的开发者工具控制台粘贴执行下面的脚本。它登记应用和客户端、绑定并启用权限管理，弹窗显示一次客户端密钥。
+
+   ```js
+   (async () => {
+     const csrf = await (await fetch('/api/csrf')).json();
+     const send = async (method, path, body) => {
+       const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.token }, body: JSON.stringify(body) });
+       const j = await r.json().catch(() => ({}));
+       if (!r.ok) throw new Error(`${path} ${r.status} ${j.error || ''} ${j.message || ''}`);
+       return j;
+     };
+     const app = 'shopping-cn-staging', client = 'shopping-admin-cn-staging', admin = 'https://admin.vsshop.cn';
+     const apps = await (await fetch('/api/admin/applications')).json();
+     if (!apps.some((a) => a.appKey === app)) {
+       await send('POST', '/api/admin/applications', { appKey: app, name: '中国站测试环境后台', schemaKey: 'empty-v1', enabled: true });
+     }
+     const created = await send('POST', '/api/admin/clients', {
+       name: client, type: 'CONFIDENTIAL_WEB', requirePkce: true, mfaPolicy: 'REQUIRED',
+       authorizationGrantTypes: ['authorization_code', 'client_credentials'],
+       scopes: ['openid', 'profile', 'email', 'permissions', 'rbac.catalog', 'rbac.read', 'rbac.import'],
+       redirectUris: [`${admin}/api/admin/v1/auth/passport/callback`],
+       postLogoutRedirectUris: [`${admin}/login`],
+       eventEndpoint: `${admin}/api/admin/v1/auth/passport/events`,
+     });
+     prompt('登记成功。复制这个密钥（只显示一次）', created.clientSecret);
+     await send('PUT', `/api/admin/clients/${client}/profile-policy`, { appKey: app, readableFields: [], legacyChunfeng: false });
+     await send('PUT', `/api/admin/apps/${app}/rbac`, { enabled: true, requireMembership: true });
+     console.log('全部完成');
+   })().catch((e) => console.error('没有完成：', e.message));
+   ```
+
+2. **存密钥**（本人）：追加到 m6 的 secrets 文件，密钥不进仓库、不发到聊天里。
+
+   ```bash
+   ssh -t m6 'bash -c "read -rsp 粘贴密钥后回车: s; { echo; echo PASSPORT_CLIENT_SECRET=\$s; } >> ~/.config/yuanyuan/cn-staging.secrets; echo; echo 已保存"'
+   ```
+
+3. **切换**：在 m6 的 `~/.config/yuanyuan/cn-staging.local.env` 写 `STAFF_AUTH_MODE=PASSPORT`，部署（第 2 节）。web 日志出现 `passport permission catalog registered` 即权限目录已登记。
+4. **加成员**：在 Passport 控制台的“中国站测试环境后台”应用下把员工加为成员，给预设角色 `admin` 等，再从 https://admin.vsshop.cn/login 登录。
+5. **核对**：`/api/admin/v1/auth/config` 返回 `"mode":"PASSPORT"`；登录、退出各走一遍。
+
+- **账号变更推送**：Passport 要能访问 `https://admin.vsshop.cn`。公网到不了该域名，Passport 所在主机须加 hosts `192.168.31.25 admin.vsshop.cn`；没加时靠 15 分钟一次的对账，停用和改角色最多晚约 20 分钟生效。
+- **演示脚本**：`scripts/demo/cn-site/` 的 `payment-chain.py` 用本地管理员登录，切换后后台部分不能跑；要跑时先切回。
+- **切回**：把 `cn-staging.local.env` 里的那一行删掉，重新部署，原来的本地管理员照旧可用。
+
 ## 2. 部署
 
 ```bash
