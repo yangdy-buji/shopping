@@ -14,14 +14,14 @@
 | 键 | 内容 | 显示在哪 | 留空时 |
 | --- | --- | --- | --- |
 | `SITE_LEGAL_ENTITY_NAME` | 运营主体全称（与营业执照一致） | 政策页“{{legal.entityName}}”、隐私政策“个人信息处理者” | 用站点字标代替 |
-| `SITE_LEGAL_CONTACT_EMAIL` | 隐私、法务、客服邮箱 | 政策页“联系我们” | 改为“联系客服”链接 |
+| `SITE_LEGAL_CONTACT_EMAIL` | 隐私、法务、客服邮箱 | 政策页“联系我们”、页脚（cn-#103） | 改为“联系客服”链接 |
 | `SITE_LEGAL_ADDRESS` | 通信地址（一行） | 政策页 | 不显示 |
 | `SITE_BUSINESS_LICENSE_CREDIT_CODE` | 统一社会信用代码（18 位） | 页脚“营业执照 统一社会信用代码 …”（《电子商务法》第 15 条） | 不显示 |
 | `SITE_BUSINESS_LICENSE_URL` | 执照照面信息公示链接（https，执照照片或电子营业执照页面） | 页脚“营业执照”链接 | 只显示信用代码、不出链接 |
 | `SITE_ICP_NO` | ICP 备案号 | 页脚，链接工信部备案系统 | 不显示 |
 | `SITE_PSB_NO` | 公安联网备案号 | 页脚 | 不显示 |
-| `SHOP_SECRET_SITE_SERVICE_PHONE`（部署机的 secrets 文件，不进仓库） | 客服电话 | 页脚 | 不显示 |
-| `SITE_SERVICE_HOURS` | 客服服务时间 | 页脚 | 不显示 |
+| `SHOP_SECRET_SITE_SERVICE_PHONE`（部署机的 secrets 文件，不进仓库） | 客服电话 | 联系页（页脚不显示，cn-#103） | 不显示 |
+| `SITE_SERVICE_HOURS` | 客服服务时间 | 联系页（页脚不显示，cn-#103） | 显示“随时可以留言” |
 
 - 值不加引号，可以有中文和空格；不放密钥。
 - 仓库是公开的，客服电话不写进配置文件：在部署机的 secrets 文件（`~/.config/yuanyuan/<环境>.secrets`）加一行 `SHOP_SECRET_SITE_SERVICE_PHONE=<号码>`，再重新部署。环境里设了 `SITE_SERVICE_PHONE`（包括设成空）时以它为准。

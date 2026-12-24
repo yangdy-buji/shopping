@@ -25,7 +25,8 @@ const LINK = "text-on-brand-muted underline-offset-2 hover:text-white hover:unde
 /**
  * 页脚（买家端“页脚”：每页都有；VS Mall 改版 #624：深青绿底、字标与口号、分栏）。法律与政策链接、“Your Privacy Choices” 入口只在开关
  * site.legal-pages 打开后显示（用户决定 #3）；帮助中心、召回公告（安全信息，#72）、“Cookie settings”（撤回同意必须随时可用）始终显示。
- * 中国站（cn-#26）：配置了 ICP 备案号时链接到工信部备案系统，公安备案号、客服电话与服务时间配置了才显示。
+ * 中国站（cn-#26）：配置了 ICP 备案号时链接到工信部备案系统，公安备案号配置了才显示。
+ * 客服电话与服务时间不放页脚，只在联系页（/contact）显示，页脚留“联系我们”入口与客服邮箱（用户 2026-12-24，cn-#103）。
  * 营业执照公示（《电子商务法》第 15 条，cn-#62）：配置了统一社会信用代码或执照公示链接才显示；有链接时“营业执照”链接到它。
  */
 export function SiteFooter({
@@ -33,6 +34,7 @@ export function SiteFooter({
   info = {},
   site = DEFAULT_SITE_PARAMS,
   entityName,
+  contactEmail,
   coupons = true,
 }: {
   legalPages: boolean;
@@ -40,6 +42,8 @@ export function SiteFooter({
   site?: SiteParams;
   /** 运营主体全称（中国站已配置时传入）：版权行写主体名，买家在页脚就能看到是谁在经营（cn-#85）；不传写字标。 */
   entityName?: string;
+  /** 客服邮箱（中国站已配置时传入）：帮助栏“联系我们”下面显示（cn-#103）；不传不显示。 */
+  contactEmail?: string;
   /** 现在有没有可领的券：没有时不显示“领券中心”入口（cn-#86）。 */
   coupons?: boolean;
 }) {
@@ -87,6 +91,11 @@ export function SiteFooter({
                   <Link href={l.href} className={LINK}>{tl(`links.${l.key}`)}</Link>
                 </li>
               ))}
+              {contactEmail && (
+                <li>
+                  <a href={`mailto:${contactEmail}`} className={`${LINK} break-all`} data-testid="footer-email">{t("serviceEmail", { email: contactEmail })}</a>
+                </li>
+              )}
             </ul>
           </div>
           {/* 第四栏：账户入口（走查 2026-12-06：四栏网格原来只用了三栏，右侧空着） */}
@@ -129,7 +138,7 @@ export function SiteFooter({
             </li>
           </ul>
         </div>
-        {(info.icpNo || info.psbNo || info.servicePhone || info.serviceHours || info.businessLicenseCreditCode || info.businessLicenseUrl) && (
+        {(info.icpNo || info.psbNo || info.businessLicenseCreditCode || info.businessLicenseUrl) && (
           <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 text-[13px]" data-testid="site-filing">
             {info.icpNo && (
               <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" className={LINK} aria-label={`${t("icpNo")} ${info.icpNo}`}>
@@ -147,8 +156,6 @@ export function SiteFooter({
                 {info.businessLicenseCreditCode && ` ${t("creditCode", { code: info.businessLicenseCreditCode })}`}
               </span>
             )}
-            {info.servicePhone && <span>{t("serviceHotline", { phone: info.servicePhone })}</span>}
-            {info.serviceHours && <span>{t("serviceHours", { hours: info.serviceHours })}</span>}
           </div>
         )}
       </nav>

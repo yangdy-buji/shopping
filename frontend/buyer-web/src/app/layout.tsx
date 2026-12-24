@@ -86,6 +86,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             site={settings.site}
             coupons={coupons}
             entityName={settings.site.country === "CN" && !settings.legal.entityPending ? settings.legal.entityName : undefined}
+            contactEmail={settings.site.country === "CN" ? settings.legal.contactEmail || undefined : undefined}
           />
           {/* 手机底部标签栏占位：页脚最后一行不被遮住 */}
           <div className="h-14 bg-brand-700 md:hidden" aria-hidden="true" />

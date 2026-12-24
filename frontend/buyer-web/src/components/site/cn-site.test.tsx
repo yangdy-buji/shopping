@@ -137,14 +137,25 @@ describe("站点登录方式（cn-#27、cn-#28）", () => {
 });
 
 describe("页脚备案号（中国站）", () => {
-  it("配置了 ICP 备案号时链接工信部备案系统，公安备案号、客服电话与时间配置了才显示", () => {
-    renderFooter({ icpNo: "浙ICP备2026000000号-1", psbNo: "浙公网安备33010602000000号", servicePhone: "400-000-0000" });
+  it("配置了 ICP 备案号时链接工信部备案系统，公安备案号配置了才显示", () => {
+    renderFooter({ icpNo: "浙ICP备2026000000号-1", psbNo: "浙公网安备33010602000000号" });
     const icp = screen.getByRole("link", { name: "ICP filing number 浙ICP备2026000000号-1" });
     expect(icp.getAttribute("href")).toBe("https://beian.miit.gov.cn/");
     expect(icp.getAttribute("rel")).toContain("noopener");
     expect(screen.getByText("浙公网安备33010602000000号")).toBeTruthy();
-    expect(screen.getByText("Customer service 400-000-0000")).toBeTruthy();
-    expect(screen.queryByText(/^Hours/)).toBeNull();
+  });
+
+  it("页脚不显示客服电话与服务时间，只留联系入口与客服邮箱（cn-#103）", () => {
+    const info = { servicePhone: "400-000-0000", serviceHours: "9:00–21:00" };
+    render(<SiteFooter legalPages info={info} contactEmail="kefu@example.cn" />);
+    expect(document.body.textContent).not.toContain("400-000-0000");
+    expect(document.body.textContent).not.toContain("9:00–21:00");
+    expect(screen.queryByTestId("site-filing")).toBeNull();
+    expect(document.querySelector('a[href="/contact"]')).toBeTruthy();
+    expect(screen.getByTestId("footer-email").getAttribute("href")).toBe("mailto:kefu@example.cn");
+    cleanup();
+    renderFooter({});
+    expect(screen.queryByTestId("footer-email")).toBeNull();
   });
 
   it("营业执照公示（cn-#62）：有链接时“营业执照”链到公示页并显示统一社会信用代码；只有代码时不出链接", () => {
@@ -173,7 +184,6 @@ describe("页脚备案号（中国站）", () => {
   it("中文文案：页脚与底部导航", () => {
     const zh = mergeMessages(enUS as unknown as Tree, zhCN as unknown as Tree);
     const t = createTranslator({ locale: "zh-CN", messages: zh, namespace: "site" as never }) as unknown as (k: string, v?: Record<string, unknown>) => string;
-    expect(t("siteFooter.serviceHotline", { phone: "400-000-0000" })).toBe("客服电话 400-000-0000");
     expect(t("siteFooter.helpCenter")).toBe("帮助中心");
     expect(t("headerActions.cartWithCount", { count: 3 })).toBe("购物车，3 件商品");
   });
