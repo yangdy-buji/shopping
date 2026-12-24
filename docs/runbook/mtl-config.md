@@ -27,7 +27,7 @@ shadow 比对发现不一致时（只含 KEY 名，不含值）：
 
 - 本机写标记文件 `~/.config/yuanyuan/mtl-<环境>.drift`（600，内容是时间与差异 KEY），下次比对一致后自动删除；
 - 部署日志里一行 GitHub Actions 警告（工作流摘要可见）和一行 `MTL_CONFIG_DRIFT env=<环境> …`；
-- deploy-staging 工作流据此开 issue「摩天轮配置与主机不一致：staging」（标签 `mtl-config-drift`），已有未关闭的就追加评论（`scripts/ci/mtl-drift-issue.sh`）。cn-staging 没有部署工作流，只有标记文件与日志。
+- deploy-staging 工作流据此开 issue「摩天轮配置与主机不一致：staging」（标签 `mtl-config-drift`），已有未关闭的就追加评论（`scripts/ci/mtl-drift-issue.sh`）。cn-staging（m6，2026-12-24 起 shadow）没有部署工作流，只有标记文件与日志。
 
 处理：主机是对的，就在 MTL 更新这些条目并发布，然后关 issue；主机被误改，就从 MTL 的历史版本取回旧值恢复主机文件。改了主机密钥的 Agent 应同步更新 MTL（受限命令行令牌就绪前须用户登录控制台）。
 
