@@ -97,13 +97,13 @@ compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后�
 3. **切换**：在 m6 的 `~/.config/yuanyuan/cn-staging.local.env` 写 `STAFF_AUTH_MODE=PASSPORT`，部署（第 2 节）。web 日志出现 `passport permission catalog registered` 即权限目录已登记。
 4. **加成员**：在 Passport 控制台的“中国站测试环境后台”应用下把员工加为成员，给预设角色 `admin` 等，再从 https://admin.vsshop.cn/login 登录。
 5. **核对**：`/api/admin/v1/auth/config` 返回 `"mode":"PASSPORT"`；登录、退出各走一遍。
-6. **一键登录测试账号**（可选，Passport 须已部署 `feat/test-account-login`）：
+6. **一键登录测试账号**（2026-12-24 已对 14 个 `walk-*` 账号设好，下面是新增账号或重建时的步骤）：
    1. “用户管理”编辑 `walk-admin`，打开“测试账号”；
    2. 在“中国站测试环境后台”应用下把 `walk-admin` 加为成员，给角色 `admin`；
    3. “客户端管理 → `shopping-admin-cn-staging` → 安全”打开“允许管理员以测试账号一键登录”，地址填 `https://admin.vsshop.cn/api/admin/v1/auth/passport/start?return=/`；
    4. 回到“用户管理”，点 `walk-admin` 行的“一键登录”，新标签页应直接进入后台，右上角是 `walk-admin`。
 
-   打开的电脑须能访问 `admin.vsshop.cn`（只开内网）。以后其他测试员工只做前两步。
+   打开的电脑须能访问 `admin.vsshop.cn`（只开内网）。以后其他测试员工只做前两步。第 2 步加敏感角色时，Passport 要求操作人 5 分钟内验证过身份；验证期间不要在另一个标签页操作 Passport。
 
 - **后端连 Passport**：m6 的容器访问不了内网网关 192.168.31.25（宿主机可以），`deploy/compose.cn-staging.yaml` 给 web 与 worker 把 `passport.yangdy.com` 指到公网地址（cn-#104）。公网地址变了要改这个文件。不要用 Colima 的 DNS 设置来做：2026-12-23 试过，容器里大部分外部域名因此解析不了，重启虚拟机还卡住，测试站中断约 12 分钟。
 - **账号变更推送**：Passport 要能访问 `https://admin.vsshop.cn`。公网到不了该域名，Passport 所在主机须加 hosts `192.168.31.25 admin.vsshop.cn`；没加时靠 15 分钟一次的对账，停用和改角色最多晚约 20 分钟生效。
