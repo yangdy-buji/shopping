@@ -156,6 +156,22 @@ class MtlConfigTest(unittest.TestCase):
         self.assertIn("仅本机有：B_KEY", p.stdout)
         self.assertIn("值不同：STRIPE_API_KEY", p.stdout)
         self.assertIn("切换到 enforce 前须先在 MTL 修正", p.stderr)
+        # 提醒：GitHub Actions 警告行、固定前缀行、600 标记文件，都只有 KEY 名
+        self.assertIn("::warning title=MTL 配置与主机不一致（staging）::", p.stdout)
+        self.assertIn("MTL_CONFIG_DRIFT env=staging 仅 MTL 有：C_KEY；仅本机有：B_KEY；值不同：STRIPE_API_KEY", p.stdout)
+        drift = self.secrets_dir / "mtl-staging.drift"
+        self.assertEqual(stat.S_IMODE(drift.stat().st_mode), 0o600)
+        self.assertIn("值不同：STRIPE_API_KEY", drift.read_text())
+        self.assertNotIn(CANARY, drift.read_text())
+
+    def test_drift_marker_is_removed_once_consistent(self):
+        drift = self.secrets_dir / "mtl-staging.drift"
+        drift.write_text("旧的差异\n")
+        p, _ = self.run_sync("shadow")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertFalse(drift.exists())
+        self.assertNotIn("MTL_CONFIG_DRIFT", p.stdout)
+        self.assertNotIn("::warning", p.stdout)
 
     def test_shadow_failures_only_warn(self):
         FakeMtl.status, FakeMtl.body = 401, {"code": "UNAUTHORIZED", "message": "delivery credential is invalid"}
