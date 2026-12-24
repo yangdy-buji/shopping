@@ -9,5 +9,8 @@ public final class MessagingTimeouts {
     /** 发送一封（SMTP 一次会话约 7 条命令，最坏约 3 + 7 × 5 秒）。 */
     public static final long SEND_MS = 60_000;
 
+    /** 回调验签与解析（契约 1.1）：纯本地计算；需要取签名证书的供应商（SES 经 SNS）留出一次 HTTPS 往返。 */
+    public static final long FEEDBACK_MS = 10_000;
+
     private MessagingTimeouts() {}
 }

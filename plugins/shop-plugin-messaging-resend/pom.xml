@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-plugins-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>shop-plugin-messaging-resend</artifactId>
+  <name>shop-plugin-messaging-resend</name>
+  <description>Resend 退信与投诉回调接入包（消息契约 1.1 回调端口，code resend）：Svix 签名验签、解析 email.bounced（永久退信）与 email.complained；发信仍走 SMTP 接入包（smtp.resend.com）。Jackson 是包的私有依赖</description>
+
+  <properties>
+    <plugin.code>messaging-resend</plugin.code>
+  </properties>
+
+  <dependencies>
+    <!-- 契约与框架由平台提供：一律 provided，不进 lib/ -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-messaging</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>bmf</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 私有依赖：列进下方 privateArtifacts 才进 lib/ -->
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-kit</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.yuanyuan</groupId>
+        <artifactId>bmf-repackage-maven-plugin</artifactId>
+        <configuration>
+          <pluginType>connector</pluginType>
+          <!-- 用到契约 1.1 的回调端口 -->
+          <spiRequires>
+            <spiRequire>shop-spi-messaging:[1.1,2.0)</spiRequire>
+          </spiRequires>
+          <!-- 回调可降级：包加载失败时回调回 503，Resend 按自己的策略重投，不影响发信 -->
+          <critical>false</critical>
+          <privateArtifacts>
+            <privateArtifact>com.yuanyuan:shop-plugin-kit</privateArtifact>
+            <privateArtifact>tools.jackson.core:jackson-databind</privateArtifact>
+            <privateArtifact>tools.jackson.core:jackson-core</privateArtifact>
+            <privateArtifact>com.fasterxml.jackson.core:jackson-annotations</privateArtifact>
+          </privateArtifacts>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

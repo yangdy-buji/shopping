@@ -2,6 +2,7 @@ package com.yuanyuan.plugin.messagingsmtp;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.AddressException;
+import java.util.regex.Pattern;
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
@@ -13,6 +14,9 @@ import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
  *   <li>5xx、地址格式错、邮件构造错：终态，重试也不会成功；
  *   <li>4xx（SES 限流 454、421 服务暂不可用）、连接失败、超时：临时故障，稍后重投；
  *   <li>鉴权失败（虽是 535）：临时。这是凭证配置问题，记终态的话一次密钥轮换会把这段时间的邮件全部判死；修好后应继续投递。
+ *   <li>发信额度用满（虽是 5xx，如 SES 的 {@code 554 Message rejected: Daily message quota exceeded}、Resend 免费版每天 100 封）：临时。
+ *       额度是账号的问题、与这封邮件无关，第二天或升级套餐后可以发出；记终态会把这段时间的验证码与订单邮件全部判死。按服务器回答的文字识别（quota、
+ *       sending limit、rate exceeded、too many），返回码不可靠。
  * </ul>
  */
 final class SmtpFailures {
@@ -51,10 +55,42 @@ final class SmtpFailures {
             return new Verdict(Kind.PERMANENT, 0);
         }
         int code = worstReturnCode(e);
+        if (quotaExceeded(e)) {
+            return new Verdict(Kind.TEMPORARY, code);
+        }
         if (code >= 500) {
             return new Verdict(Kind.PERMANENT, code);
         }
         return new Verdict(Kind.TEMPORARY, code);
+    }
+
+    private static final Pattern QUOTA = Pattern.compile(
+            "quota|sending limit|send limit|rate exceeded|rate limit|too many|daily limit", Pattern.CASE_INSENSITIVE);
+
+    /** 服务器的回答（异常链与失败表里的消息）是否说额度或速率用满。 */
+    static boolean quotaExceeded(Throwable root) {
+        if (root instanceof MailSendException send) {
+            for (Exception nested : send.getMessageExceptions()) {
+                if (mentionsQuota(nested)) {
+                    return true;
+                }
+            }
+        }
+        return mentionsQuota(root);
+    }
+
+    private static boolean mentionsQuota(Throwable t) {
+        int guard = 0;
+        Throwable current = t;
+        while (current != null && guard++ < 16) {
+            String m = current.getMessage();
+            if (m != null && QUOTA.matcher(m).find()) {
+                return true;
+            }
+            Throwable next = current instanceof MessagingException me ? me.getNextException() : null;
+            current = next != null ? next : current.getCause();
+        }
+        return false;
     }
 
     /** 遍历发送异常的失败表、cause 与 JavaMail 的 nextException；多个返回码取最大（有 5xx 就是终态）。 */

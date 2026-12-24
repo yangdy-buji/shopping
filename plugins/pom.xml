@@ -35,6 +35,8 @@
     <module>shop-plugin-tax-stripe</module>
     <module>shop-plugin-messaging-smtp</module>
     <module>shop-plugin-messaging-aliyun-sms</module>
+    <module>shop-plugin-messaging-resend</module>
+    <module>shop-plugin-messaging-ses</module>
     <module>shop-plugin-logistics-easypost</module>
     <module>shop-plugin-logistics-kdniao</module>
     <module>shop-plugin-support-stub</module>
