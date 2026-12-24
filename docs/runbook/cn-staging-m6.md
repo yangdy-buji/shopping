@@ -8,7 +8,7 @@
 | --- | --- |
 | 买家站、买家接口、商品图（开发联调，公网） | https://uxapp.yangdy.com （接口 `/api/buyer/v1`，图片 `/shop-media/…`；cn-#79，见第 1.1 节） |
 | 买家站（内网） | http://m6.lykoi-qilin.ts.net:9010 （只在 tailnet 内可达；运维与演示脚本用，不再给小程序用） |
-| 管理后台 | http://m6.lykoi-qilin.ts.net:9011 |
+| 管理后台 | https://admin.vsshop.cn （只开内网，见第 1.3 节）；备用 http://m6.lykoi-qilin.ts.net:9011 |
 | 商品图（MinIO） | http://m6.lykoi-qilin.ts.net:29100 |
 | Mailpit | http://m6.lykoi-qilin.ts.net:28025 |
 | 短信模拟服务（验证码） | `curl 'http://m6.lykoi-qilin.ts.net:22121/_mock/messages?phone=<手机号>'` |
@@ -44,6 +44,14 @@ compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后�
 - **以后再加对外域名**（cn-#83）：不用改 `SITE_HOSTS` 重新部署，在管理后台“系统设置 / 参数与功能开关”把域名加进 `site.extra-hosts`（逗号分隔）即时生效；网关侧只要域名有公网证书覆盖就能建入口。
 - **看到英文“Not Found / frp”页**：说明 frps 当时连不到 m6 的 9010，两个主机名都会遇到，通常几秒到一分钟自行恢复。原因依次看：部署重建了网关（cn-#100 起只在网关配置有变化时才重建）、门禁在跑（中国站 staging 停约 25 分钟）、凌晨家庭宽带重拨。正式环境不经过这条链路。
 - **验证**：`curl --resolve www.vsshop.cn:443:8.136.107.173 https://www.vsshop.cn/api/buyer/v1/catalog/home`。
+
+### 1.3 管理后台域名 admin.vsshop.cn（cn-#101）
+
+用户 2026-12-23 决定：后台用 `admin.vsshop.cn`，在 mw-gateway 上配置，**只开内网、不开外网**（网关入口没有访问限制，开外网后任何人都能打开登录页）。
+
+- **入口**：mw-gateway 内网入口 `admin.vsshop.cn` → `http://192.168.31.30:9011`，HTTPS 开，泛域名证书 `*.vsshop.cn`，外网访问关。
+- **解析**：公网对 `*.vsshop.cn` 有泛解析，指向公网网关，那里没有这个入口，会看到 frp 的英文 404 页。要用后台的电脑须能连到内网网关（内网或 Tailscale），并在 hosts（或 SwitchHosts）加一行 `192.168.31.25 admin.vsshop.cn`。
+- **验证**：`curl --resolve admin.vsshop.cn:443:192.168.31.25 https://admin.vsshop.cn/api/admin/v1/auth/config` 应为 200；换成 `8.136.107.173` 应为 404。
 
 ## 2. 部署
 
