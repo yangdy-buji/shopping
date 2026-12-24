@@ -16,10 +16,20 @@ staging 的 `~/.config/yuanyuan/staging.secrets` 改由摩天轮（MTL）配置�
 | 模式 | 行为 | 失败时 |
 |---|---|---|
 | `off`（缺省） | 不访问 MTL | — |
-| `shadow`（当前） | 创建 Release，由 `mtl-fetch` 写到影子路径 `MTL_CONFIG_SHADOW_FILE`（相对 `~/.config/yuanyuan`），再与现有 secrets 按 KEY 比对，只输出 KEY 名 | 只警告，部署照常 |
+| `shadow`（当前） | 创建 Release，由 `mtl-fetch` 写到影子路径 `MTL_CONFIG_SHADOW_FILE`（相对 `~/.config/yuanyuan`），再与现有 secrets 按 KEY 比对，只输出 KEY 名；不一致时提醒（见下节） | 只警告，部署照常 |
 | `enforce` | MTL 直接写 `staging.secrets`；`ensure_secret` 不再往文件里追加，缺项直接报错 | 中止部署，secrets 文件不改动 |
 
 其他设置：`MTL_CONFIG_URL`（只接受 https）、`MTL_CONFIG_CREDENTIAL_FILE`（缺省 `~/.config/yuanyuan/mtl-<环境>.credential`，须 600：同组或其他用户有任何权限都拒绝）、`MTL_FETCH_TIMEOUT`（`mtl-fetch` 的时间上限，缺省 120 秒，超时按失败处理，不会卡住部署）。凭证和交付令牌只经 600 临时文件与环境变量传递，不会出现在命令行参数和部署日志里。
+
+## 主机与 MTL 不一致时的提醒（2026-12-24 用户决定：主机为准，MTL 作备份）
+
+shadow 比对发现不一致时（只含 KEY 名，不含值）：
+
+- 本机写标记文件 `~/.config/yuanyuan/mtl-<环境>.drift`（600，内容是时间与差异 KEY），下次比对一致后自动删除；
+- 部署日志里一行 GitHub Actions 警告（工作流摘要可见）和一行 `MTL_CONFIG_DRIFT env=<环境> …`；
+- deploy-staging 工作流据此开 issue「摩天轮配置与主机不一致：staging」（标签 `mtl-config-drift`），已有未关闭的就追加评论（`scripts/ci/mtl-drift-issue.sh`）。cn-staging 没有部署工作流，只有标记文件与日志。
+
+处理：主机是对的，就在 MTL 更新这些条目并发布，然后关 issue；主机被误改，就从 MTL 的历史版本取回旧值恢复主机文件。改了主机密钥的 Agent 应同步更新 MTL（受限命令行令牌就绪前须用户登录控制台）。
 
 ## 从 shadow 切到 enforce
 

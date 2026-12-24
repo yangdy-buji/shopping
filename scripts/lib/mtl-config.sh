@@ -72,6 +72,22 @@ sys.exit(3)
 PY
 }
 
+# 主机与 MTL 不一致的提醒（用户 2026-12-24 决定：主机为准，MTL 作备份，发现差异就提醒）。只含 KEY 名：
+#   - 标记文件 $SECRETS_DIR/mtl-<环境>.drift（600，一致后自动删除），本机随时可查；
+#   - 标准输出一行 GitHub Actions 警告（经 deploy-remote 的 ssh 原样回到 runner，显示在工作流摘要）；
+#   - 一行固定前缀 MTL_CONFIG_DRIFT，deploy-staging 工作流据此开或更新 issue（标签 mtl-config-drift）。
+mtl_config_drift_file() { printf '%s' "$SECRETS_DIR/mtl-$1.drift"; }
+
+mtl_config_report_drift() {
+  local env=$1 report=$2 file keys
+  file=$(mtl_config_drift_file "$env")
+  ( umask 077; { date -u '+%Y-%m-%dT%H:%M:%SZ'; printf '%s\n' "$report"; } > "$file" ) \
+    || mtl_config_warn "无法写入 ${file}"
+  keys=$(printf '%s\n' "$report" | sed -n 's/^  //p' | paste -sd ';' - | sed 's/;/；/g')
+  echo "::warning title=MTL 配置与主机不一致（${env}）::${keys}。以主机为准时在 MTL 更新对应条目并发布，详见 docs/runbook/mtl-config.md"
+  echo "MTL_CONFIG_DRIFT env=${env} ${keys}"
+}
+
 # 限时执行：mtl_config_run_limited <秒> <命令…>。到时结束整个进程组并返回 124（macOS 没有 timeout 命令，用 python3）
 mtl_config_run_limited() {
   python3 -I -c '
@@ -188,7 +204,15 @@ PY
 
   if [ "$mode" = shadow ]; then
     if [ -f "$SECRETS_FILE" ]; then
-      mtl_config_compare "$target" "$SECRETS_FILE" || mtl_config_warn "影子文件与现有 secrets 不一致，切换到 enforce 前须先在 MTL 修正"
+      local report crc=0
+      report=$(mtl_config_compare "$target" "$SECRETS_FILE") || crc=$?
+      printf '%s\n' "$report"
+      if [ "$crc" = 0 ]; then
+        rm -f "$(mtl_config_drift_file "$env")"
+      else
+        mtl_config_report_drift "$env" "$report"
+        mtl_config_warn "影子文件与现有 secrets 不一致，切换到 enforce 前须先在 MTL 修正"
+      fi
     else
       mtl_config_warn "本机还没有 ${SECRETS_FILE}，无法比对"
     fi

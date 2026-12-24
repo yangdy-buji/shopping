@@ -22,6 +22,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write # 主机与 MTL 配置不一致时开或更新 issue（标签 mtl-config-drift）
 
 jobs:
   deploy:
@@ -44,7 +45,16 @@ jobs:
           ref: ${{ steps.target.outputs.ref }}
           fetch-depth: 0 # 远端部署仓库要完整历史（platform-spi #929）
       - name: 部署到 staging（vs）
-        run: scripts/deploy-remote.sh staging deploy
+        run: |
+          set -o pipefail # 缺省 shell 不带 pipefail，否则 tee 会吞掉部署失败
+          log="$RUNNER_TEMP/deploy-staging.log"
+          scripts/deploy-remote.sh staging deploy 2>&1 | tee "$log"
+      - name: 主机与摩天轮配置不一致时提醒
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.target.outputs.ref }}
+        run: scripts/ci/mtl-drift-issue.sh "$RUNNER_TEMP/deploy-staging.log" staging
       - name: 失败时输出日志
         if: failure()
         run: scripts/deploy-remote.sh staging exec env COMPOSE_PROJECT_NAME=shop-staging docker compose --profile app logs --tail=200 migrate web worker buyer-web gateway || true
