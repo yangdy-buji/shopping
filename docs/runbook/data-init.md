@@ -12,7 +12,7 @@
 | `deploy/init/fulfillment.json` | 平台配送运费模板 Standard shipping（官网口径：Standard $5.95、Expedited $14.95 全美统一，与迁移种子 + V202612226601 一致）；首个自营仓（`draft`，待运营提供真实地址） | 模板名称；仓库 code | 管理后台接口 |
 | `deploy/init/promotion.json` | 营销活动：全店满 $75 免 Standard 运费（FREE_SHIPPING，长期有效，出资方 SELLER，变更 iteration-5 #662） | 活动 type + 名称（requestId 固定）；已存在不覆盖，只报告差异；草稿 / 暂停时上线 | 管理后台接口 |
 | `deploy/init/opening-inventory.json` | 期初库存（变更 iteration-4 #405）：各仓的 offer（offerId 或 sellerSku）、期初件数、单位成本；模板中的仓为 `draft`，待财务 / 运营按实盘填写 | 仓库（每仓只能录入一次，服务端拒绝第二次） | 管理后台接口 `POST /api/admin/v1/inventory/opening-balance`（需 `--opening-inventory`） |
-| `deploy/init/config.sql` | 生产默认值：`tax.stripe` 关、`web.ga4.measurement-id` 空、`tax.fallback.enabled` true。`site.legal-pages`（迁移默认开，#140）与 `trade.pay-timeout`（迁移种子 PT15M，#326）不在这里写，脚本末尾打印实际值供核对 | 主键（INSERT IGNORE，不覆盖已有值） | MySQL 客户端 |
+| `deploy/init/config.sql` | 生产默认值：`tax.stripe` 关、`web.ga4.measurement-id` 空、`tax.fallback.enabled` true；上线即开的 6 个开关 `payment.reconcile`、`analytics.shortlink`、`analytics.attribution`、`analytics.survey`、`agent.assets`、`agent.content-guard`（只改迁移建的、从未动过的行，即 version = 0）。`site.legal-pages`（迁移默认开，#140）与 `trade.pay-timeout`（迁移种子 PT15M，#326）不在这里写，脚本末尾打印实际值供核对 | 主键（INSERT IGNORE，不覆盖已有值） | MySQL 客户端 |
 
 迁移已带的种子不在包内重复：业务、合规、风控运行参数（V202612225102，值等于代码默认）、承运商节假日（至 2027 年底；2028 年的须在 2027 年 Q4 补一个迁移）、运输时效、州基础税率、默认运费模板、通知模板、权限点与预置角色。
 
