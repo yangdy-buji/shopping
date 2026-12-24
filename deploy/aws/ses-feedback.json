@@ -1,0 +1,202 @@
+{
+ "AWSTemplateFormatVersion": "2010-09-09",
+ "Description": "shop 美国站零售邮件的退信与投诉回调（docs/runbook/mail-provider.md 第 3 节）：SNS 主题 shop-ses-feedback（只允许本账号 SES 发布）、配置集 shop-retail（Bounce、Complaint 发到该主题）、可选的 HTTPS 订阅（正式机就绪后再打开）。发信身份 vsgoods.com 已单独建好，不在本模板里；把它的默认配置集设为 shop-retail 在 SES 控制台做。",
+ "Parameters": {
+  "WebhookEndpoint": {
+   "Type": "String",
+   "Default": "https://hooks.vsgoods.com/webhooks/messaging/ses/ses-main",
+   "AllowedPattern": "^https://.+$",
+   "Description": "平台的 SES 回调地址（只接受 https）"
+  },
+  "Subscribe": {
+   "Type": "String",
+   "Default": "false",
+   "AllowedValues": [
+    "false",
+    "true"
+   ],
+   "Description": "true = 建 HTTPS 订阅。正式机上线、回调地址能从公网访问后再改成 true（更新堆栈），否则订阅确认消息发不到、3 天后作废"
+  }
+ },
+ "Conditions": {
+  "DoSubscribe": {
+   "Fn::Equals": [
+    {
+     "Ref": "Subscribe"
+    },
+    "true"
+   ]
+  }
+ },
+ "Resources": {
+  "TopicKey": {
+   "Type": "AWS::KMS::Key",
+   "Properties": {
+    "Description": "shop SES feedback topic encryption",
+    "EnableKeyRotation": true,
+    "KeyPolicy": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Sid": "AccountAdmin",
+       "Effect": "Allow",
+       "Principal": {
+        "AWS": {
+         "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:root"
+        }
+       },
+       "Action": "kms:*",
+       "Resource": "*"
+      },
+      {
+       "Sid": "SesPublish",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "ses.amazonaws.com"
+       },
+       "Action": [
+        "kms:GenerateDataKey*",
+        "kms:Decrypt"
+       ],
+       "Resource": "*",
+       "Condition": {
+        "StringEquals": {
+         "aws:SourceAccount": {
+          "Ref": "AWS::AccountId"
+         }
+        }
+       }
+      }
+     ]
+    },
+    "Tags": [
+     {
+      "Key": "env",
+      "Value": "prod"
+     },
+     {
+      "Key": "purpose",
+      "Value": "ses-feedback"
+     }
+    ]
+   }
+  },
+  "Topic": {
+   "Type": "AWS::SNS::Topic",
+   "Properties": {
+    "TopicName": "shop-ses-feedback",
+    "DisplayName": "shop SES feedback",
+    "Tags": [
+     {
+      "Key": "env",
+      "Value": "prod"
+     },
+     {
+      "Key": "purpose",
+      "Value": "ses-feedback"
+     }
+    ],
+    "KmsMasterKeyId": {
+     "Fn::GetAtt": [
+      "TopicKey",
+      "Arn"
+     ]
+    }
+   }
+  },
+  "TopicPolicy": {
+   "Type": "AWS::SNS::TopicPolicy",
+   "Properties": {
+    "Topics": [
+     {
+      "Ref": "Topic"
+     }
+    ],
+    "PolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Sid": "AllowSesPublishFromThisAccount",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "ses.amazonaws.com"
+       },
+       "Action": "sns:Publish",
+       "Resource": {
+        "Ref": "Topic"
+       },
+       "Condition": {
+        "StringEquals": {
+         "AWS:SourceAccount": {
+          "Ref": "AWS::AccountId"
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  "ConfigurationSet": {
+   "Type": "AWS::SES::ConfigurationSet",
+   "Properties": {
+    "Name": "shop-retail",
+    "ReputationOptions": {
+     "ReputationMetricsEnabled": true
+    },
+    "SendingOptions": {
+     "SendingEnabled": true
+    }
+   }
+  },
+  "FeedbackDestination": {
+   "Type": "AWS::SES::ConfigurationSetEventDestination",
+   "DependsOn": "TopicPolicy",
+   "Properties": {
+    "ConfigurationSetName": {
+     "Ref": "ConfigurationSet"
+    },
+    "EventDestination": {
+     "Name": "shop-feedback-sns",
+     "Enabled": true,
+     "MatchingEventTypes": [
+      "bounce",
+      "complaint"
+     ],
+     "SnsDestination": {
+      "TopicARN": {
+       "Ref": "Topic"
+      }
+     }
+    }
+   }
+  },
+  "Subscription": {
+   "Type": "AWS::SNS::Subscription",
+   "Condition": "DoSubscribe",
+   "Properties": {
+    "TopicArn": {
+     "Ref": "Topic"
+    },
+    "Protocol": "https",
+    "Endpoint": {
+     "Ref": "WebhookEndpoint"
+    }
+   }
+  }
+ },
+ "Outputs": {
+  "TopicArn": {
+   "Description": "写进 deploy/env/prod.env 的 SES_FEEDBACK_TOPIC_ARN（不是机密）",
+   "Value": {
+    "Ref": "Topic"
+   }
+  },
+  "ConfigurationSetName": {
+   "Description": "在 SES 控制台把发信身份 vsgoods.com 的默认配置集设为它",
+   "Value": {
+    "Ref": "ConfigurationSet"
+   }
+  }
+ }
+}

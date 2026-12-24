@@ -503,7 +503,7 @@ shop:
           write-timeout-ms: ${spring.mail.properties.mail.smtp.writetimeout}
           from: ${shop.messaging.email.from}
           marketing-from: ${shop.messaging.email.marketing-from:}
-      # 邮件退信与投诉回调（消息契约 1.1，接入包 messaging-resend）：Resend 后台登记 https://hooks.{base}/webhooks/messaging/resend/resend-main，
+      # 邮件退信与投诉回调（消息契约 1.1，接入包 messaging-resend；2026-12-24 起备用、未启用，美国站统一走 SES）：Resend 后台登记 https://hooks.{base}/webhooks/messaging/resend/resend-main，
       # 只订阅 email.bounced、email.complained；签名密钥（whsec_…）经凭证引用取，缺省 secret:<环境>/resend/webhook-secret（部署时注入
       # SHOP_SECRET_<环境>_RESEND_WEBHOOK_SECRET）。发信不经这个连接：Resend 的发信仍走上面的 smtp-main（MAIL_HOST=smtp.resend.com）。
       resend-main:

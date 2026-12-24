@@ -105,6 +105,21 @@
         }
        ]
       }
+     },
+     {
+      "PolicyName": "config-backup-put",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": "s3:PutObject",
+         "Resource": {
+          "Fn::Sub": "arn:aws:s3:::shop-config-backup-${AWS::AccountId}/prod/*"
+         }
+        }
+       ]
+      }
      }
     ]
    }
@@ -403,7 +418,7 @@
     ],
     "UserData": {
      "Fn::Base64": {
-      "Fn::Sub": "#!/bin/bash\nset -euxo pipefail\nexec > /var/log/shop-userdata.log 2>&1\nexport DEBIAN_FRONTEND=noninteractive\nhostnamectl set-hostname shop-prod\napt-get update\napt-get install -y ca-certificates curl git zstd jq python3 unattended-upgrades\ncurl -fsSL https://get.docker.com | sh\nfallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile\necho '/swapfile none swap sw 0 0' >> /etc/fstab\necho 'vm.max_map_count=262144' > /etc/sysctl.d/99-shop.conf && sysctl --system\nid shop || useradd -m -s /bin/bash shop\nusermod -aG docker shop\ninstall -d -m 700 -o shop -g shop /home/shop/.ssh\necho '${SshPublicKey}' > /home/shop/.ssh/authorized_keys\nchown shop:shop /home/shop/.ssh/authorized_keys && chmod 600 /home/shop/.ssh/authorized_keys\ninstall -d -o shop -g shop /var/backups/shop-prod /etc/shop /etc/shop/tls\nsnap install aws-cli --classic\n# Tailscale 只安装不登录：由 jack 本人在 Session Manager 里执行 sudo tailscale up --auth-key=<一次性 key> --hostname=shop-prod\ncurl -fsSL https://tailscale.com/install.sh | sh\necho HOSTPREP-OK\n"
+      "Fn::Sub": "#!/bin/bash\nset -euxo pipefail\nexec > /var/log/shop-userdata.log 2>&1\nexport DEBIAN_FRONTEND=noninteractive\nhostnamectl set-hostname shop-prod\napt-get update\napt-get install -y ca-certificates curl git zstd jq python3 age unattended-upgrades\ncurl -fsSL https://get.docker.com | sh\nfallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile\necho '/swapfile none swap sw 0 0' >> /etc/fstab\necho 'vm.max_map_count=262144' > /etc/sysctl.d/99-shop.conf && sysctl --system\nid shop || useradd -m -s /bin/bash shop\nusermod -aG docker shop\ninstall -d -m 700 -o shop -g shop /home/shop/.ssh\necho '${SshPublicKey}' > /home/shop/.ssh/authorized_keys\nchown shop:shop /home/shop/.ssh/authorized_keys && chmod 600 /home/shop/.ssh/authorized_keys\ninstall -d -o shop -g shop /var/backups/shop-prod /etc/shop /etc/shop/tls\nsnap install aws-cli --classic\n# Tailscale 只安装不登录：由 jack 本人在 Session Manager 里执行 sudo tailscale up --auth-key=<一次性 key> --hostname=shop-prod\ncurl -fsSL https://tailscale.com/install.sh | sh\necho HOSTPREP-OK\n"
      }
     },
     "LaunchTemplate": {

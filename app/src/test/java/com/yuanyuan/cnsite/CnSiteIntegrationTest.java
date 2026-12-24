@@ -671,13 +671,7 @@ class CnSiteIntegrationTest {
         assertThat(LocalDate.ofInstant(Instant.parse("2026-12-02T16:30:00Z"), SiteContext.businessZone()))
                 .isEqualTo(LocalDate.of(2026, 12, 3));
 
-        // 中国地址（§5.5）：行政区划数据待种入，这里放夹具行
-        jdbc.sql("""
-                        INSERT INTO geo_region (code, name, level, parent_code, sort_order, enabled, created_at, updated_at) VALUES
-                          ('330000', '浙江省', 1, NULL, 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-                          ('330100', '杭州市', 2, '330000', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-                          ('330106', '西湖区', 3, '330100', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
-                        """).update();
+        // 中国地址（§5.5）：行政区划正式数据由迁移种入（V202612229920，民政部 2023 版）
         // 地址表单三级联动读的公开接口（C4-2a，cn-#43）
         HttpResponse<String> districts = http.send(
                 HttpRequest.newBuilder(
@@ -2821,12 +2815,6 @@ class CnSiteIntegrationTest {
     /** 中国仓地址、发货地址与仓到省份时效（C4-2d2，cn-#47）：省市区以区划代码为准，邮编选填；美国地址在中国站被拒。 */
     @Test
     void chinaWarehouseAddressShipFromAndProvinceTransit() {
-        jdbc.sql("""
-                        INSERT IGNORE INTO geo_region (code, name, level, parent_code, sort_order, enabled, created_at, updated_at) VALUES
-                          ('330000', '浙江省', 1, NULL, 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-                          ('330100', '杭州市', 2, '330000', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-                          ('330106', '西湖区', 3, '330100', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
-                        """).update();
         var cn = new com.yuanyuan.inventory.api.WarehouseAdminApi.AddressDto(
                 "文三路 1 号", null, "杭州市", "浙江省", "", "CN", "西湖区", "330106");
         long id = warehouseAdmin.createWarehouse(warehouseCommand("HZ47", cn));
