@@ -194,6 +194,7 @@ class CheckoutService implements CheckoutApi {
      */
     @Override
     public CheckoutResult createSession(CreateSessionCommand cmd) {
+        submitter.requireInvited(cmd.userId());
         if (cmd.source() == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,

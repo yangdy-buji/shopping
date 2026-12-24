@@ -12,6 +12,7 @@
 
 ## 对外 api
 - `AuthApi`：邮箱验证码（发送 / 校验即登录或注册）、社交登录（身份已由 web-buyer 按 OIDC 校验）与同邮箱绑定确认、设备登录记录（新设备提醒、会话列表、远程登出、“不是我”链接）、员工登录（Argon2id + 强制 TOTP，首次绑定）与改密
+- `InviteOnlyApi`（cn-#108）：邀约内测——`canOrder(userId)` 供交易判定下单，`notice()` 供站点公告；注册侧由 `application/InviteOnlyGate` 在 `UserAccounts` 兜底
 - `BuyerApi`：买家资料、地址簿（最多 20 个，条件更新）、`addressForOrder`（交易写快照）、`verifyAddress`（经 channel-logistics，渠道不可用时降级为提示核对）
 - `AdminAccountApi`：员工账号、角色、权限点目录（`Permissions`，随代码发布、启动时同步）；停用与改角色立即清除其会话
 - `StaffDirectoryApi`（变更 5-#785）：Passport 主体与本地影子账号的目录——`resolveForLogin(sub, email, name)`、`applyMember`、`findBySubject`；邮箱冲突抛 `USER_STAFF_SUBJECT_CONFLICT`，应急账号永不关联

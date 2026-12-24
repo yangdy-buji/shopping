@@ -81,6 +81,7 @@ class BuyerPasswordService implements BuyerPasswordApi {
         if (accounts.findByPhone(phone) != null) {
             throw new BizException(UserError.AUTH_PHONE_REGISTERED);
         }
+        accounts.requireSignUpOpen(phone);
         return sent(otp.sendSms(phone, PURPOSE_REGISTER, cmd.ip(), cmd.deviceId(), 0, cmd.challengeToken(), human));
     }
 
@@ -93,6 +94,7 @@ class BuyerPasswordService implements BuyerPasswordApi {
         if (accounts.findByPhone(phone) != null) {
             throw new BizException(UserError.AUTH_PHONE_REGISTERED);
         }
+        accounts.requireSignUpOpen(phone);
         String target = OtpService.phoneHash(phone);
         risk.require(
                 new RiskApi.RiskAssessRequest(

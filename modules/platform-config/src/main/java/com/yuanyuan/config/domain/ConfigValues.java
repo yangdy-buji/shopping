@@ -18,6 +18,8 @@ public final class ConfigValues {
     private static final Pattern SENSITIVE =
             Pattern.compile("(secret|password|passwd|token|api-key|apikey|private-key)");
 
+    private static final Pattern PHONE = Pattern.compile("1[3-9]\\d{9}|\\+[1-9]\\d{6,14}");
+
     /**
      * FAIL_ON_UNKNOWN_PROPERTIES 打开：开关规则写错字段名时拒绝，而不是静默当作全量开启；FAIL_ON_TRAILING_TOKENS 打开：
      * 合法 JSON 后面跟多余内容（如粘贴两段）时拒绝。
@@ -97,6 +99,13 @@ public final class ConfigValues {
         } catch (RuntimeException e) {
             return "rules";
         }
+    }
+
+    /** 手机号名单：空，或逗号、分号、空白分隔的大陆手机号 / 带国家码的号码。 */
+    public static boolean phoneList(String value) {
+        return value.isBlank()
+                || java.util.Arrays.stream(value.strip().split("[,，;；\\s]+"))
+                        .allMatch(p -> PHONE.matcher(p).matches());
     }
 
     public static boolean sensitive(String key) {

@@ -37,6 +37,7 @@ class UserAccounts {
     private final ConsentStateMapper consentStates;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final InviteOnlyGate inviteOnly;
 
     UserAccounts(
             UserMapper users,
@@ -45,7 +46,9 @@ class UserAccounts {
             ConsentRecordMapper consentRecords,
             ConsentStateMapper consentStates,
             ApplicationEventPublisher events,
-            Clock clock) {
+            Clock clock,
+            InviteOnlyGate inviteOnly) {
+        this.inviteOnly = inviteOnly;
         this.users = users;
         this.identities = identities;
         this.openids = openids;
@@ -82,6 +85,11 @@ class UserAccounts {
         }
     }
 
+    /** 邀约内测时没受邀的不能新建账号（cn-#108）：发码与消耗验证码之前先问一次，建账号时再兜底一次。邮箱注册传 null。 */
+    void requireSignUpOpen(String e164) {
+        inviteOnly.requireSignUp(e164);
+    }
+
     @Transactional
     public UserRow register(
             String normalizedEmail,
@@ -92,6 +100,7 @@ class UserAccounts {
             boolean marketingOptIn,
             String ip,
             String userAgent) {
+        requireSignUpOpen(null);
         LocalDateTime now = now();
         UserRow u = new UserRow();
         u.email = normalizedEmail;
@@ -153,6 +162,7 @@ class UserAccounts {
             String ip,
             String userAgent,
             SignUpAgreement agreement) {
+        requireSignUpOpen(e164);
         LocalDateTime now = now();
         UserRow u = new UserRow();
         u.phone = e164;

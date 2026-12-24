@@ -30,6 +30,15 @@ class ConfigValuesTest {
     }
 
     @Test
+    void phoneListAcceptsMainlandAndInternationalNumbersOnly() {
+        assertThat(ConfigValues.phoneList(" ")).isTrue();
+        assertThat(ConfigValues.phoneList("13800138000， +8613900139000;13700137000"))
+                .isTrue();
+        assertThat(ConfigValues.phoneList("13800138000,1380013800")).isFalse();
+        assertThat(ConfigValues.phoneList("someone@example.test")).isFalse();
+    }
+
+    @Test
     void emptyStringIsAllowedForStrings() {
         assertThat(ConfigValues.invalidReason("STRING", "")).isNull();
         assertThat(ConfigValues.normalize("STRING", "")).isEmpty();

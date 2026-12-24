@@ -94,6 +94,7 @@ class WechatAuthService implements WechatAuthApi {
         String phone = AuthService.requirePhone(cmd.phone());
         UserRow u = accounts.findByPhone(phone);
         if (u == null) {
+            accounts.requireSignUpOpen(phone);
             // 手机号还没有账号、将新建：先校验注册同意（cn-#63），再过注册风控与验证码
             loginMethods.requireSignUpAgreement(cmd.agreementAccepted());
             signUpRisk(phone, cmd.ip(), cmd.challengeToken());
