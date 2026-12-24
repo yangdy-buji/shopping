@@ -19,7 +19,7 @@ summary.md 首行写模式，`mode.log` 写判定理由。
 | 全量 | 前端与有全局影响的后端都改、改后台菜单 / 政策页迁移 / 门禁自身、只改快照没有后端改动、空 diff 等 | 无 | 整套 |
 
 images 按需（各模式）：只有改了 Dockerfile、任何 `pom.xml`、`package.json` / `package-lock.json`、`plugins/`、`scenes/`、`deploy/`、
-`third_party/`、`app/docker/`、`mvnw` / `.mvn/`、`.dockerignore`、`scripts/collect-plugins.sh`、`scripts/stage-pandora-sar.sh`、`scripts/ci/`、
+`third_party/`、`app/docker/`、`mvnw` / `.mvn/`、`.dockerignore`、`scripts/collect-plugins.sh`、`scripts/stage-pandora-sar.sh`、`scripts/patch-pandora-sar.sh`、`scripts/ci/`、
 前端的 `nginx.conf`、`security-headers.conf.template`、`next.config.*` 才构建镜像，否则记「跳过（未改镜像相关）」（`change_scope.py --images`）。
 
 `SHOP_GATE_FORCE_FULL=1`：不判定，强制全量 14 道（含 images）。

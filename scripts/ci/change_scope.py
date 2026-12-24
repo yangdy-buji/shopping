@@ -132,7 +132,8 @@ def related_unit(path: str) -> str | None:
 # ---- images 按需（platform-spi #930）：只有改了这些才构建镜像，否则记「跳过（未改镜像相关）」 -------------------------
 # 前缀：接入包与场景包进 /app/plugins；deploy/（含 Pandora SAR 暂存目录）、第三方 Maven 仓库副本、app/docker、Maven Wrapper、门禁自身
 IMAGE_PREFIXES = ("plugins/", "scenes/", "deploy/", "third_party/", "app/docker/", ".mvn/", "scripts/ci/")
-IMAGE_FILES = ("mvnw", ".dockerignore", "scripts/collect-plugins.sh", "scripts/stage-pandora-sar.sh")
+IMAGE_FILES = ("mvnw", ".dockerignore", "scripts/collect-plugins.sh", "scripts/stage-pandora-sar.sh",
+               "scripts/patch-pandora-sar.sh")
 # 文件名：依赖清单、Dockerfile，前端镜像里复制的 nginx 配置与 Next 构建配置
 IMAGE_NAMES = ("pom.xml", "package.json", "package-lock.json", "nginx.conf", "security-headers.conf.template")
 
