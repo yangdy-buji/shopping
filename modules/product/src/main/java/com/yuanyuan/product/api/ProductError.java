@@ -8,6 +8,8 @@ public enum ProductError implements ErrorCode {
     PRODUCT_CATEGORY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Category not found."),
     PRODUCT_CATEGORY_IN_USE(
             ErrorCategory.BUSINESS_RULE, "This category already has products and can't be changed this way."),
+    /** 删除类目：先删子类目（变更 iteration-5 #1054，下同）。 */
+    PRODUCT_CATEGORY_HAS_CHILDREN(ErrorCategory.BUSINESS_RULE, "Delete the subcategories first."),
     PRODUCT_CATEGORY_NOT_LEAF(ErrorCategory.BUSINESS_RULE, "Please choose a leaf category."),
     PRODUCT_CATEGORY_DEPTH(ErrorCategory.BUSINESS_RULE, "Categories can be at most 3 levels deep."),
     PRODUCT_CATEGORY_DISABLED(ErrorCategory.BUSINESS_RULE, "This category is disabled."),
@@ -17,6 +19,8 @@ public enum ProductError implements ErrorCode {
     PRODUCT_BRAND_NOT_FOUND(ErrorCategory.NOT_FOUND, "Brand not found."),
     PRODUCT_BRAND_NAME_TAKEN(ErrorCategory.CONFLICT, "A brand with this name already exists."),
     PRODUCT_FRONTEND_CATEGORY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Frontend category not found."),
+    PRODUCT_FRONTEND_CATEGORY_IN_USE(
+            ErrorCategory.BUSINESS_RULE, "This category still shows products. Unbind it or delete the products first."),
     PRODUCT_FAMILY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Product family not found."),
     PRODUCT_NOT_FOUND(ErrorCategory.NOT_FOUND, "Product not found."),
     /** 封禁（BLOCKED）商品的买家详情：web-buyer 返回 410（URL 与 SEO 规则）。 */
@@ -36,6 +40,12 @@ public enum ProductError implements ErrorCode {
     PRODUCT_OFFER_SKU_TAKEN(ErrorCategory.CONFLICT, "This seller SKU is already used."),
     PRODUCT_OFFER_DUPLICATED(ErrorCategory.CONFLICT, "You already have an offer for this product in this condition."),
     PRODUCT_OFFER_BANNED(ErrorCategory.FORBIDDEN, "This offer has been suspended and can't be listed."),
+    PRODUCT_DELETE_ON_SHELF(ErrorCategory.BUSINESS_RULE, "Take this item off the shelf before deleting it."),
+    PRODUCT_DELETE_SUSPENDED(
+            ErrorCategory.BUSINESS_RULE, "Suspended items are kept for recall and compliance and can't be deleted."),
+    PRODUCT_DELETE_PENDING_REVIEW(
+            ErrorCategory.BUSINESS_RULE, "This item is under review. Withdraw or reject the submission first."),
+    PRODUCT_DELETE_B2B(ErrorCategory.BUSINESS_RULE, "This product is used by the B2B site and can't be deleted here."),
     PRODUCT_NOT_SUPPORTED_YET(ErrorCategory.BUSINESS_RULE, "This option isn't available yet."),
     /** 按地址转存图片（{@link ImageIngestApi}）的对象前缀不合法或不在公开前缀内（平台 SPI G1b，platform-spi #730）。 */
     PRODUCT_IMAGE_INGEST_INVALID(ErrorCategory.INVALID_ARGUMENT, "The image storage location is not allowed."),

@@ -274,7 +274,7 @@ public class OfferShelfService {
     @Transactional
     public boolean tryAutoPublish(long offerId) {
         OfferRow o = offers.selectById(offerId);
-        if (o == null || !Boolean.TRUE.equals(o.publishIntent)) {
+        if (o == null || o.deleted() || !Boolean.TRUE.equals(o.publishIntent)) {
             return false;
         }
         String s = o.status;
@@ -444,7 +444,7 @@ public class OfferShelfService {
     @Transactional
     public void reviewContent(long offerId, boolean approve, String note) {
         OfferRow o = offers.selectById(offerId);
-        if (o == null) {
+        if (o == null || o.deleted()) {
             throw new BizException(ProductError.PRODUCT_OFFER_NOT_FOUND);
         }
         if (!ContentReviewStatus.PENDING.name().equals(o.contentReviewStatus)) {
@@ -541,7 +541,7 @@ public class OfferShelfService {
 
     // ---------- 公共 ----------
 
-    private static void requireBatchSize(List<Long> offerIds) {
+    static void requireBatchSize(List<Long> offerIds) {
         ProductSupport.require(
                 offerIds.size() <= MAX_BATCH,
                 MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.batchTooLarge", MAX_BATCH));
@@ -554,7 +554,7 @@ public class OfferShelfService {
      * <p>前提：{@code change} 的第一步就是 {@link #update} 的条件更新，冲突时影响 0 行、此前没有任何写入，所以在同一事务里跳过它是安全的；
      * 往这些变更里加“条件更新之前的写入”会破坏这个前提。
      */
-    private static boolean applied(Long id, Map<Long, String> failed, Runnable change) {
+    static boolean applied(Long id, Map<Long, String> failed, Runnable change) {
         try {
             change.run();
             return true;
@@ -615,13 +615,13 @@ public class OfferShelfService {
         return null;
     }
 
-    private Map<Long, OfferRow> mine(long sellerId, List<Long> offerIds) {
+    Map<Long, OfferRow> mine(long sellerId, List<Long> offerIds) {
         if (offerIds == null || offerIds.isEmpty()) {
             return Map.of();
         }
         Map<Long, OfferRow> out = new HashMap<>();
         for (OfferRow o : offers.selectByIds(offerIds)) {
-            if (o.sellerId == sellerId) {
+            if (o.sellerId == sellerId && !o.deleted()) {
                 out.put(o.id, o);
             }
         }

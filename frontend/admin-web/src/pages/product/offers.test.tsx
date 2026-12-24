@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
 import { attributes, categories, template } from "./fixtures";
+import { LibraryTab } from "./LibraryTab";
 import { OffersPage } from "./OffersPage";
 import { groupByProduct } from "./OffersTab";
 import { toProductPayload } from "./ProductForm";
@@ -195,6 +196,53 @@ describe("商品管理", () => {
     expect(calls.find((c) => c.path.endsWith("/on-shelf"))!.body).toEqual({ offerIds: ["501", "503"] });
     expect(await screen.findByText("成功 0 件，失败 2 件")).toBeTruthy();
     expect(screen.getByText("还没有生效的售价，请先设价。", { exact: false })).toBeTruthy();
+  });
+
+  it("删除：在售的没有删除按钮；单个删除先确认，批量删除逐条给失败原因（变更 iteration-5 #1054）", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/offers/delete", body: { succeeded: ["501"], failed: { "503": "商品正在审核，请先撤回或驳回提交。" } } },
+      { path: "/api/admin/v1/offers", body: offers },
+    );
+    renderPage(<OffersPage />);
+    await screen.findByText("BRZ-BLK");
+    // 三个商品里 502 在售
+    const buttons = screen.getAllByRole("button", { name: /^删\s*除$/ });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]);
+    expect(await screen.findByText("删除 BRZ-BLK？")).toBeTruthy();
+    expect(calls.some((c) => c.path.endsWith("/offers/delete"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/offers/delete"))?.body).toEqual({ offerIds: ["501"] }));
+    expect(await screen.findByText("已删除")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "选择 BRZ-BLK" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "选择 BRZ10" }));
+    fireEvent.click(screen.getByRole("button", { name: "批量删除（2）" }));
+    const dialog = await lastDialog();
+    expect(within(dialog).getByText(/删除后不能恢复/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认删除" }));
+    await waitFor(() => expect(calls.filter((c) => c.path.endsWith("/offers/delete")).at(-1)?.body).toEqual({ offerIds: ["501", "503"] }));
+    expect(await screen.findByText("批量删除结果")).toBeTruthy();
+    expect(screen.getByText(/商品正在审核/)).toBeTruthy();
+  });
+
+  it("产品库：停产的产品可以删除，封禁的没有操作（变更 iteration-5 #1054）", async () => {
+    serve(
+      { method: "DELETE", path: "/api/admin/v1/product-library/products/301", status: 204 },
+      { path: "/api/admin/v1/product-library/families", body: { items: [{ familyId: "30", name: "Breeze", productCount: 2, status: "ACTIVE" }], total: 1 } },
+      {
+        path: "/api/admin/v1/product-library/products",
+        body: { items: [{ productId: "301", title: "Old", status: "RETIRED" }, { productId: "302", title: "Recalled", status: "BLOCKED" }], total: 2 },
+      },
+      { path: "/api/admin/v1/offers", body: offers },
+    );
+    renderPage(<LibraryTab />);
+    fireEvent.click(await screen.findByText("Breeze"));
+    await screen.findByText("Recalled");
+    fireEvent.click(screen.getByRole("button", { name: /^删\s*除$/ }));
+    const dialog = await lastDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认删除" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path.endsWith("/products/301"))).toBe(true));
   });
 
   it("能力设置：有权限才显示；勾选带 version 提交（变更 iteration-5 #338）", async () => {

@@ -85,7 +85,7 @@ class RecallService implements ProductRecallApi {
 
     private long create(OpenRecallCommand cmd, List<Long> productIds, List<Long> offerIds) {
         for (Long pid : productIds) {
-            ProductRow p = library.product(pid); // PRODUCT_NOT_FOUND
+            ProductRow p = library.productIncludingDeleted(pid); // PRODUCT_NOT_FOUND
             if (!ProductStatus.BLOCKED.name().equals(p.status)) {
                 library.blockForRecall(pid, "RECALL:" + RecallRules.trimToNull(cmd.title()), cmd.operatorId());
             }

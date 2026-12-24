@@ -15,6 +15,12 @@ public interface CatalogSqlMapper {
     @Delete("DELETE FROM frontend_category_rel WHERE frontend_category_id = #{fcId}")
     int clearFrontendBindings(@Param("fcId") long frontendCategoryId);
 
+    @Delete("DELETE FROM frontend_category_rel WHERE category_id = #{categoryId}")
+    int clearCategoryBindings(@Param("categoryId") long categoryId);
+
+    @Select("SELECT category_id FROM frontend_category_rel WHERE frontend_category_id = #{fcId}")
+    List<Long> categoriesOfFrontend(@Param("fcId") long frontendCategoryId);
+
     @Insert("INSERT INTO frontend_category_rel (frontend_category_id, category_id) VALUES (#{fcId}, #{categoryId})")
     int bindFrontend(@Param("fcId") long frontendCategoryId, @Param("categoryId") long categoryId);
 

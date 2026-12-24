@@ -19,7 +19,7 @@ const STATUS: Record<string, { color?: string; label: string }> = {
 
 const URL_DEFAULTS = { libKeyword: undefined };
 
-/** 产品库（管理后台 #18）：款与变体维护，运营直接建品（创建即 ACTIVE），停产与封禁。 */
+/** 产品库（管理后台 #18）：款与变体维护，运营直接建品（创建即 ACTIVE），停产、封禁与删除（变更 iteration-5 #1054）。 */
 export function LibraryTab() {
   const [suggesting, setSuggesting] = useState<ProductItem>();
   const { message, modal } = App.useApp();
@@ -42,6 +42,27 @@ export function LibraryTab() {
   const attributes = useQuery({ queryKey: ["catalog-attributes"], queryFn: catalogApi.attributes });
   const fail = (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
   const refreshProducts = () => qc.invalidateQueries({ queryKey: ["library-products"] });
+
+  const remove = (p: ProductItem) =>
+    modal.confirm({
+      title: t("删除 {{title}}？", { title: p.title }),
+      content: t("它的未在售商品一并删除，删除后不能恢复；历史订单照常可查。"),
+      okText: t("确认删除"),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await libraryApi.deleteProduct(p.productId!);
+          message.success(t("已删除"));
+          // 款下最后一个产品删除后，款也不在了
+          if (products.data?.items?.length === 1) setFamily(undefined);
+          void refreshProducts();
+          void qc.invalidateQueries({ queryKey: ["library-families"] });
+          void qc.invalidateQueries({ queryKey: ["offers"] });
+        } catch (e) {
+          fail(e);
+        }
+      },
+    });
 
   const statusAction = (p: ProductItem, kind: "retire" | "block") =>
     modal.confirm({
@@ -100,14 +121,19 @@ export function LibraryTab() {
               {
                 title: t("操作"),
                 render: (_, p) =>
-                  p.status === "ACTIVE" ? (
+                  p.status === "BLOCKED" ? null : (
                     <Space>
-                      <Button size="small" onClick={() => statusAction(p, "retire")}>{t("停产")}</Button>
-                      <Button size="small" danger onClick={() => statusAction(p, "block")}>{t("封禁")}</Button>
-                      <Button size="small" onClick={() => setSuggesting(p)}>{t("提修改建议")}</Button>
-                      <Button size="small" onClick={() => downloadTransfer(p.productId!).catch(fail)}>{t("导出")}</Button>
+                      {p.status === "ACTIVE" && (
+                        <>
+                          <Button size="small" onClick={() => statusAction(p, "retire")}>{t("停产")}</Button>
+                          <Button size="small" danger onClick={() => statusAction(p, "block")}>{t("封禁")}</Button>
+                          <Button size="small" onClick={() => setSuggesting(p)}>{t("提修改建议")}</Button>
+                          <Button size="small" onClick={() => downloadTransfer(p.productId!).catch(fail)}>{t("导出")}</Button>
+                        </>
+                      )}
+                      <Button size="small" danger onClick={() => remove(p)}>{t("删除")}</Button>
                     </Space>
-                  ) : null,
+                  ),
               },
             ]}
           />

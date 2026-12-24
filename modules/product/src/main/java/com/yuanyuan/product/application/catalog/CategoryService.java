@@ -29,12 +29,15 @@ import com.yuanyuan.product.infrastructure.catalog.AttributeValueMapper;
 import com.yuanyuan.product.infrastructure.catalog.AttributeValueRow;
 import com.yuanyuan.product.infrastructure.catalog.BrandMapper;
 import com.yuanyuan.product.infrastructure.catalog.BrandRow;
+import com.yuanyuan.product.infrastructure.catalog.CatalogSqlMapper;
 import com.yuanyuan.product.infrastructure.catalog.CategoryAttributeMapper;
 import com.yuanyuan.product.infrastructure.catalog.CategoryAttributeRow;
 import com.yuanyuan.product.infrastructure.catalog.CategoryMapper;
 import com.yuanyuan.product.infrastructure.catalog.CategoryRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyRow;
+import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
+import com.yuanyuan.product.infrastructure.catalog.ProductRow;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -62,6 +65,8 @@ public class CategoryService {
     private final CategoryAttributeMapper templates;
     private final BrandMapper brands;
     private final ProductFamilyMapper families;
+    private final ProductMapper products;
+    private final CatalogSqlMapper sql;
     private final ProductSupport support;
 
     CategoryService(
@@ -71,6 +76,8 @@ public class CategoryService {
             CategoryAttributeMapper templates,
             BrandMapper brands,
             ProductFamilyMapper families,
+            ProductMapper products,
+            CatalogSqlMapper sql,
             ProductSupport support) {
         this.categories = categories;
         this.attributes = attributes;
@@ -78,6 +85,8 @@ public class CategoryService {
         this.templates = templates;
         this.brands = brands;
         this.families = families;
+        this.products = products;
+        this.sql = sql;
         this.support = support;
     }
 
@@ -155,6 +164,63 @@ public class CategoryService {
                         .set("updated_at", support.now()));
     }
 
+    /**
+     * 删除类目（变更 iteration-5 #1054）：有子类目或还有未删除产品的拒绝；没有产品的空款随类目删除，前台类目对它的绑定解除。
+     * 父类目没有其他子类目时变回叶子（可以重新挂产品）。已删除的类目行保留，历史产品的类目路径仍可读。
+     */
+    @Transactional
+    public void deleteCategory(long categoryId) {
+        CategoryRow c = category(categoryId);
+        if (hasChildren(categoryId)) {
+            throw new BizException(ProductError.PRODUCT_CATEGORY_HAS_CHILDREN);
+        }
+        if (hasProducts(List.of(categoryId))) {
+            throw new BizException(
+                    ProductError.PRODUCT_CATEGORY_IN_USE,
+                    MessageText.variant(ProductError.PRODUCT_CATEGORY_IN_USE, "delete"));
+        }
+        LocalDateTime now = support.now();
+        families.update(
+                null,
+                new UpdateWrapper<ProductFamilyRow>()
+                        .eq("category_id", categoryId)
+                        .eq("deleted_id", 0)
+                        .setSql("deleted_id = id")
+                        .set("updated_at", now));
+        sql.clearCategoryBindings(categoryId);
+        categories.update(
+                null,
+                new UpdateWrapper<CategoryRow>()
+                        .eq("id", categoryId)
+                        .set("deleted", true)
+                        .set("status", "DISABLED")
+                        .set("updated_at", now));
+        if (c.parentId != 0 && !hasChildren(c.parentId)) {
+            categories.update(
+                    null,
+                    new UpdateWrapper<CategoryRow>()
+                            .eq("id", c.parentId)
+                            .set("is_leaf", true)
+                            .set("updated_at", now));
+        }
+    }
+
+    private boolean hasChildren(long categoryId) {
+        return categories.selectCount(new QueryWrapper<CategoryRow>()
+                        .eq("parent_id", categoryId)
+                        .eq("deleted", false))
+                > 0;
+    }
+
+    /** 这些类目下是否还有未删除的产品。 */
+    boolean hasProducts(List<Long> categoryIds) {
+        return !categoryIds.isEmpty()
+                && products.selectCount(new QueryWrapper<ProductRow>()
+                                .in("category_id", categoryIds)
+                                .eq("deleted_id", 0))
+                        > 0;
+    }
+
     public List<CategoryNode> getCategoryTree() {
         List<CategoryRow> all = categories.selectList(
                 new QueryWrapper<CategoryRow>().eq("deleted", false).orderByAsc("sort", "id"));
@@ -191,6 +257,15 @@ public class CategoryService {
         return c;
     }
 
+    /** 含已删除的类目：历史产品（已删除的商品）重建索引视图时仍要读到类目。 */
+    public CategoryRow categoryIncludingDeleted(long id) {
+        CategoryRow c = categories.selectById(id);
+        if (c == null) {
+            throw new BizException(ProductError.PRODUCT_CATEGORY_NOT_FOUND);
+        }
+        return c;
+    }
+
     /** 发品可用的类目：叶子、启用、非一期不售品类。 */
     public CategoryRow listableLeaf(long id) {
         CategoryRow c = category(id);
@@ -220,7 +295,10 @@ public class CategoryService {
     }
 
     private boolean hasFamilies(long categoryId) {
-        return families.selectCount(new QueryWrapper<ProductFamilyRow>().eq("category_id", categoryId)) > 0;
+        return families.selectCount(new QueryWrapper<ProductFamilyRow>()
+                        .eq("category_id", categoryId)
+                        .eq("deleted_id", 0))
+                > 0;
     }
 
     // ---------- 属性与模板 ----------

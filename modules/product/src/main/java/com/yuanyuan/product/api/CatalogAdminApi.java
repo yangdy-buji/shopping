@@ -19,6 +19,9 @@ public interface CatalogAdminApi {
 
     void disableCategory(long categoryId);
 
+    /** 删除没有商品、没有子类目的类目（变更 iteration-5 #1054）；其下没有产品的空款一并删除，前台类目的绑定随之解除。 */
+    void deleteCategory(long categoryId);
+
     long saveAttribute(SaveAttributeCommand cmd);
 
     /** 只能给叶子类目设置；整体替换，只约束新建和后续编辑。 */
@@ -30,6 +33,9 @@ public interface CatalogAdminApi {
 
     void bindFrontendCategory(long frontendCategoryId, List<Long> leafCategoryIds);
 
+    /** 删除没有子类目、绑定的后台类目下没有商品的前台类目（物理删除，没有历史数据引用它）。 */
+    void deleteFrontendCategory(long frontendCategoryId);
+
     long saveFamily(SaveFamilyCommand cmd);
 
     /** 运营直接建品（创建即 ACTIVE）或编辑；幂等键 cmd.requestId；version 乐观锁。 */
@@ -37,6 +43,11 @@ public interface CatalogAdminApi {
 
     /** 停产：不能新建 offer，在售 offer 自动下架。 */
     void retireProduct(long productId, String reason, long operatorId);
+
+    /**
+     * 删除产品及其未在售的 offer（逻辑删除，变更 iteration-5 #1054）；款下没有其他产品时款一并删除。在售、封禁、B2B 站点使用的不能删。
+     */
+    void deleteProduct(long productId, long operatorId);
 
     /** 召回或违规：全部 offer 强制封禁（BANNED）。 */
     void blockProduct(long productId, String reason, long operatorId);

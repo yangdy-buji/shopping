@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Card, Checkbox, Col, Empty, Image, Input, InputNumber, Modal, Row, Select, Space, Table, Tabs, Tag, Tree, TreeSelect } from "antd";
+import { App, Card, Checkbox, Col, Empty, Image, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Table, Tabs, Tag, Tree, TreeSelect } from "antd";
 import { Button, Form } from "../../ui/async";
 import { useState } from "react";
 import {
@@ -87,6 +87,18 @@ function CategoryTreeTab() {
   const current = find(tree.data, selected);
   const refresh = () => qc.invalidateQueries({ queryKey: ["catalog-categories"] });
 
+  async function remove() {
+    try {
+      await catalogApi.deleteCategory(selected!);
+      setSelected(undefined);
+      message.success(t("已删除"));
+      void refresh();
+      void qc.invalidateQueries({ queryKey: ["catalog-frontend"] });
+    } catch (e) {
+      fail(e);
+    }
+  }
+
   async function save(v: SaveCategoryRequest) {
     try {
       if (editing?.current) await catalogApi.updateCategory(editing.current.categoryId!, { ...v, parentId: editing.current.parentId });
@@ -119,6 +131,15 @@ function CategoryTreeTab() {
             }}
           >
             {t("停用")}</Button>
+          <Popconfirm
+            title={t("删除类目 {{name}}？", { name: current?.name ?? "" })}
+            description={t("有子类目或商品的不能删除；删除后不能恢复。")}
+            okText={t("确认删除")}
+            okButtonProps={{ danger: true }}
+            onConfirm={remove}
+          >
+            <Button danger disabled={!current}>{t("删除")}</Button>
+          </Popconfirm>
         </Space>
         {tree.data?.length ? (
           <Tree treeData={toTree(tree.data)} defaultExpandAll selectedKeys={selected ? [selected] : []} onSelect={(k) => setSelected(k[0] as string)} />
@@ -383,6 +404,7 @@ function BrandsTab() {
 }
 
 function FrontendTab() {
+  const { message } = App.useApp();
   const fail = useFail();
   const qc = useQueryClient();
   const nodes = useQuery({ queryKey: ["catalog-frontend"], queryFn: catalogApi.frontendCategories });
@@ -391,6 +413,16 @@ function FrontendTab() {
   const [creating, setCreating] = useState<{ parentId?: string; current?: FrontendCategoryItem }>();
   const [binding, setBinding] = useState<FrontendCategoryItem>();
   const refresh = () => qc.invalidateQueries({ queryKey: ["catalog-frontend"] });
+
+  async function remove(n: FrontendCategoryItem) {
+    try {
+      await catalogApi.deleteFrontend(n.frontendCategoryId!);
+      message.success(t("已删除"));
+      void refresh();
+    } catch (e) {
+      fail(e);
+    }
+  }
 
   return (
     <>
@@ -415,6 +447,15 @@ function FrontendTab() {
                 <Button size="small" onClick={() => setCreating({ current: n })}>{t("编辑")}</Button>
                 <Button size="small" onClick={() => setCreating({ parentId: n.frontendCategoryId })}>{t("子类目")}</Button>
                 <Button size="small" onClick={() => setBinding(n)}>{t("绑定")}</Button>
+                <Popconfirm
+                  title={t("删除类目 {{name}}？", { name: n.name ?? "" })}
+                  description={t("有子类目或商品的不能删除；删除后不能恢复。")}
+                  okText={t("确认删除")}
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => remove(n)}
+                >
+                  <Button size="small" danger>{t("删除")}</Button>
+                </Popconfirm>
               </Space>
             ),
           },

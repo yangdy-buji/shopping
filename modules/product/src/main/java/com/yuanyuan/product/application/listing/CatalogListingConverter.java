@@ -267,7 +267,7 @@ class CatalogListingConverter implements ListingConverter {
     private OfferRow existingOffer(long sellerId, Variant v) {
         if (v.offerId() != null) {
             OfferRow o = offers.selectById(v.offerId());
-            if (o == null || o.sellerId != sellerId) {
+            if (o == null || o.deleted() || o.sellerId != sellerId) {
                 throw new BizException(ProductError.PRODUCT_OFFER_NOT_FOUND);
             }
             return o;
@@ -275,14 +275,17 @@ class CatalogListingConverter implements ListingConverter {
         return offers.selectOne(new QueryWrapper<OfferRow>()
                 .eq("seller_id", sellerId)
                 .eq("seller_sku", v.sellerSku())
+                .eq("deleted_id", 0)
                 .last("LIMIT 1"));
     }
 
     /** GTIN 精确；否则品牌 + 型号 + 变体维度全部一致且唯一的 ACTIVE 产品（同型号不同颜色不会绑错）。 */
     private ProductRow match(Variant v, Long brandId, String modelNumber) {
         if (v.gtin() != null) {
-            ProductRow p = products.selectOne(
-                    new QueryWrapper<ProductRow>().eq("gtin", v.gtin()).last("LIMIT 1"));
+            ProductRow p = products.selectOne(new QueryWrapper<ProductRow>()
+                    .eq("gtin", v.gtin())
+                    .eq("deleted_id", 0)
+                    .last("LIMIT 1"));
             if (p != null) {
                 return p;
             }

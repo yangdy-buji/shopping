@@ -49,6 +49,7 @@ class OfferService implements OfferSellerApi {
     private final OfferServiceMapper offerServices;
     private final OfferEditor editor;
     private final OfferReads reads;
+    private final OfferDeletionService deletion;
 
     OfferService(
             OfferMapper offers,
@@ -60,7 +61,8 @@ class OfferService implements OfferSellerApi {
             ProductSupport support,
             OfferServiceMapper offerServices,
             OfferEditor editor,
-            OfferReads reads) {
+            OfferReads reads,
+            OfferDeletionService deletion) {
         this.offers = offers;
         this.warranties = warranties;
         this.shelf = shelf;
@@ -71,6 +73,7 @@ class OfferService implements OfferSellerApi {
         this.offerServices = offerServices;
         this.editor = editor;
         this.reads = reads;
+        this.deletion = deletion;
     }
 
     @Override
@@ -117,6 +120,11 @@ class OfferService implements OfferSellerApi {
     @Override
     public BatchResult offShelf(long sellerId, List<Long> offerIds, String reason) {
         return shelf.offShelf(sellerId, offerIds, reason);
+    }
+
+    @Override
+    public BatchResult deleteOffers(long sellerId, List<Long> offerIds, long operatorId) {
+        return deletion.deleteOffers(sellerId, offerIds, operatorId);
     }
 
     @Override
@@ -208,7 +216,7 @@ class OfferService implements OfferSellerApi {
     @Override
     public OfferEditView getOfferForEdit(long sellerId, long offerId) {
         OfferRow o = offers.selectById(offerId);
-        if (o == null || o.sellerId != sellerId) {
+        if (o == null || o.deleted() || o.sellerId != sellerId) {
             throw new BizException(ProductError.PRODUCT_OFFER_NOT_FOUND);
         }
         return editView(o);
@@ -224,7 +232,7 @@ class OfferService implements OfferSellerApi {
     @Transactional
     public void saveOfferServices(long sellerId, long offerId, List<OfferServiceBinding> bindings) {
         OfferRow main = offers.selectById(offerId);
-        if (main == null || main.sellerId != sellerId) {
+        if (main == null || main.deleted() || main.sellerId != sellerId) {
             throw new BizException(ProductError.PRODUCT_OFFER_NOT_FOUND);
         }
         List<OfferServiceBinding> list = bindings == null ? List.of() : bindings;
@@ -240,6 +248,7 @@ class OfferService implements OfferSellerApi {
             OfferRow so = offers.selectById(b.serviceOfferId());
             ProductSupport.require(
                     so != null
+                            && !so.deleted()
                             && so.sellerId == sellerId
                             && so.fulfillmentType == FulfillmentType.SERVICE_APPOINTMENT
                             && seen.add(b.serviceOfferId())
@@ -268,7 +277,7 @@ class OfferService implements OfferSellerApi {
     @Transactional(readOnly = true)
     public List<OfferServiceBinding> listOfferServices(long sellerId, long offerId) {
         OfferRow main = offers.selectById(offerId);
-        if (main == null || main.sellerId != sellerId) {
+        if (main == null || main.deleted() || main.sellerId != sellerId) {
             throw new BizException(ProductError.PRODUCT_OFFER_NOT_FOUND);
         }
         return offerServices

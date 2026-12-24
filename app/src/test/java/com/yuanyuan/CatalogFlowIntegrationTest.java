@@ -917,6 +917,9 @@ class CatalogFlowIntegrationTest {
         assertThat(send("GET", "/api/admin/v1/recalls/RC-none", null).statusCode())
                 .isEqualTo(404);
 
+        // ---------- 删除商品与类目（变更 iteration-5 #1054） ----------
+        deleteProductsAndCategories(root, leaf, brand, color, black, blackProduct, offer1);
+
         // ---------- 事件与审计 ----------
         List<DomainEvent> events = recorder.all();
         assertThat(events).anyMatch(e -> e instanceof ProductChanged p && p.changeType() == ProductChangeType.CREATED);
@@ -935,6 +938,147 @@ class CatalogFlowIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isEqualTo(4L); // 召回封禁另写一版快照（变更 iteration-5 #64）
+    }
+
+    /** 删除后后台与买家端都看不到、货号与条码可重用，但按 id 的历史快照仍在；封禁的商品、有商品的类目删不掉。 */
+    private void deleteProductsAndCategories(
+            String root,
+            String usedLeaf,
+            String brand,
+            String color,
+            String black,
+            String blockedProduct,
+            String bannedOffer)
+            throws Exception {
+        String catalog = "/api/admin/v1/catalog";
+        String library = "/api/admin/v1/product-library";
+        String leaf = ok(
+                        "POST",
+                        catalog + "/categories",
+                        Map.of("parentId", root, "name", "Fans", "taxCode", "txcd_99999999"))
+                .get("id")
+                .asString();
+        ok(
+                "PUT",
+                catalog + "/categories/" + leaf + "/template",
+                Map.of(
+                        "items",
+                        List.of(Map.of("attributeId", color, "required", false, "searchable", true, "sort", 1))));
+        String fc = ok("POST", catalog + "/frontend-categories", Map.of("name", "Fans"))
+                .get("id")
+                .asString();
+        ok("PUT", catalog + "/frontend-categories/" + fc + "/bindings", Map.of("categoryIds", List.of(leaf)));
+        String family = createFamily(library, leaf, brand, color);
+        Map<String, Object> product = new HashMap<>();
+        product.put("requestId", "req-del-1");
+        product.put("familyId", family);
+        product.put("type", "GOODS");
+        product.put("gtin", "012345678905");
+        product.put("title", "Deletable Fan, Black");
+        product.put("variantAttrs", List.of(Map.of("attrId", color, "valueId", black)));
+        product.put("weightLb", 5);
+        product.put("mainImage", "http://localhost:9100/shop-media/product/fan.jpg");
+        String productId =
+                ok("POST", library + "/products", product).get("productId").asString();
+        String offerId = ok("POST", "/api/admin/v1/offers", offer("DEL-1", productId, null, false))
+                .get("offerId")
+                .asString();
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(stockRows(offerId, false)).isEqualTo(1L));
+
+        // 还有商品的类目、封禁的商品删不掉
+        assertThat(send("DELETE", catalog + "/categories/" + leaf, null).body()).contains("PRODUCT_CATEGORY_IN_USE");
+        assertThat(send("DELETE", catalog + "/categories/" + root, null).body())
+                .contains("PRODUCT_CATEGORY_HAS_CHILDREN");
+        assertThat(send("DELETE", catalog + "/categories/" + usedLeaf, null).statusCode())
+                .isEqualTo(422);
+        assertThat(send("DELETE", catalog + "/frontend-categories/" + fc, null).body())
+                .contains("PRODUCT_FRONTEND_CATEGORY_IN_USE");
+        assertThat(send("DELETE", library + "/products/" + blockedProduct, null).body())
+                .contains("PRODUCT_DELETE_SUSPENDED");
+        JsonNode mixed =
+                ok("POST", "/api/admin/v1/offers/delete", Map.of("offerIds", List.of(bannedOffer, offerId, "999")));
+        assertThat(mixed.get("succeeded").size()).isEqualTo(1);
+        assertThat(mixed.get("succeeded").get(0).asString()).isEqualTo(offerId);
+        assertThat(mixed.get("failed").size()).isEqualTo(2);
+
+        // 后台看不到，产品与款随最后一个 offer 删除
+        assertThat(send("GET", "/api/admin/v1/offers/" + offerId, null).statusCode())
+                .isEqualTo(404);
+        assertThat(get("/api/admin/v1/offers?keyword=DEL-1").get("total").asLong())
+                .isZero();
+        assertThat(send("GET", library + "/products/" + productId, null).statusCode())
+                .isEqualTo(404);
+        assertThat(get(library + "/families?keyword=Deletable").get("total").asLong())
+                .isZero();
+        assertThat(offerEvents(offerId, OfferChangeType.DELETED)).isEqualTo(1);
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(stockRows(offerId, true)).isEqualTo(1L));
+        // 历史订单按 id 仍读得到快照
+        assertThat(internalApi.batchGetOfferSnapshot(List.of(Long.parseLong(offerId))))
+                .hasSize(1);
+
+        // 货号与条码可以重新使用；整个产品删除
+        String family2 = createFamily(library, leaf, brand, color);
+        product.put("requestId", "req-del-2");
+        product.put("familyId", family2);
+        String again =
+                ok("POST", library + "/products", product).get("productId").asString();
+        assertThat(again).isNotEqualTo(productId);
+        String offerAgain = ok("POST", "/api/admin/v1/offers", offer("DEL-1", again, null, false))
+                .get("offerId")
+                .asString();
+        ok("DELETE", library + "/products/" + again, null);
+        assertThat(send("GET", "/api/admin/v1/offers/" + offerAgain, null).statusCode())
+                .isEqualTo(404);
+
+        // 商品删完后，前台与后台类目都能删；父类目还有其他子类目，仍不是叶子
+        ok("DELETE", catalog + "/frontend-categories/" + fc, null);
+        ok("DELETE", catalog + "/categories/" + leaf, null);
+        assertThat(send("DELETE", catalog + "/categories/" + leaf, null).statusCode())
+                .isEqualTo(404);
+        JsonNode tree = get(catalog + "/categories");
+        assertThat(tree.toString()).doesNotContain("\"Fans\"").contains("Window Air Conditioners");
+        assertThat(get(catalog + "/frontend-categories").toString()).doesNotContain("\"Fans\"");
+        // 已删除商品的索引视图仍可生成（类目已删）
+        assertThat(internalApi.getProductForIndex(Long.parseLong(productId)).offers())
+                .isEmpty();
+
+        // 唯一的子类目删除后，父类目变回叶子，可以直接删除
+        String parent = ok("POST", catalog + "/categories", Map.of("name", "Empty parent"))
+                .get("id")
+                .asString();
+        String child = ok("POST", catalog + "/categories", Map.of("parentId", parent, "name", "Empty child"))
+                .get("id")
+                .asString();
+        ok("DELETE", catalog + "/categories/" + child, null);
+        ok("DELETE", catalog + "/categories/" + parent, null);
+        assertThat(get(catalog + "/categories").toString()).doesNotContain("Empty parent");
+    }
+
+    private String createFamily(String library, String leaf, String brand, String color) throws Exception {
+        return ok(
+                        "POST",
+                        library + "/families",
+                        Map.of(
+                                "categoryId",
+                                leaf,
+                                "brandId",
+                                brand,
+                                "name",
+                                "Deletable Fan",
+                                "variantAttrIds",
+                                List.of(color)))
+                .get("id")
+                .asString();
+    }
+
+    private long stockRows(String offerId, boolean deleted) {
+        return jdbc.sql("SELECT COUNT(*) FROM stock WHERE offer_id = ? AND offer_deleted = ?")
+                .param(Long.parseLong(offerId))
+                .param(deleted ? 1 : 0)
+                .query(Long.class)
+                .single();
     }
 
     @Test

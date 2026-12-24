@@ -41,6 +41,12 @@ public interface OfferSellerApi {
     BatchResult offShelf(long sellerId, List<Long> offerIds, String reason);
 
     /**
+     * 删除 offer（逻辑删除，变更 iteration-5 #1054）：逐个判定，在售、封禁、待审核的进 failed。产品没有其他 offer 且不供 B2B 站点使用时，
+     * 产品（以及没有其他产品的款）一并删除。历史订单与售后仍按 id 读到原数据。
+     */
+    BatchResult deleteOffers(long sellerId, List<Long> offerIds, long operatorId);
+
+    /**
      * 只改“不可搜索”“隐藏价格”两个能力位（变更 iteration-5 #338；不可加购、不可售随 #22 标签与扩展属性）。按 version 条件更新；发 OfferChanged，搜索重建该产品文档。
      *
      * @throws com.yuanyuan.common.BizException PRODUCT_OFFER_NOT_FOUND、PRODUCT_VERSION_CONFLICT

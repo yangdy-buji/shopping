@@ -71,6 +71,15 @@ export function groupByProduct(items: OfferItem[]): OfferRow[] {
   return out;
 }
 
+type BatchKind = "on" | "off" | "delete";
+
+/** 批量操作的文案（上架、下架、删除）。 */
+const BATCH: Record<BatchKind, { title: (n: number) => string; ok: string; hint: string; result: string }> = {
+  on: { title: (n) => t("批量上架 {{n}} 件商品", { n }), ok: t("确认上架"), hint: t("逐件按上架条件判定（内容审核、售价、库存等），不满足的不上架并给出原因。"), result: t("批量上架结果") },
+  off: { title: (n) => t("批量下架 {{n}} 件商品", { n }), ok: t("确认下架"), hint: t("已付款未发货的订单照常履约；不在售的商品会给出失败原因。"), result: t("批量下架结果") },
+  delete: { title: (n) => t("批量删除 {{n}} 件商品", { n }), ok: t("确认删除"), hint: t("删除后不能恢复；历史订单照常可查。在售的商品须先下架。"), result: t("批量删除结果") },
+};
+
 const isGroup = (r: OfferRow) => !!r.groupKey;
 
 function priceText(r: OfferRow) {
@@ -99,24 +108,29 @@ export function OffersTab() {
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["offers"] });
   const rows = useMemo(() => groupByProduct(offers.data?.items ?? []), [offers.data]);
-  // 批量上下架（管理后台 #28；变更 iteration-5 #793）：勾选 → 确认（下架可填原因）→ 逐条结果，失败原因用接口返回的文案
+  // 批量上下架与删除（管理后台 #28；变更 iteration-5 #793、#1054）：勾选 → 确认（下架可填原因）→ 逐条结果，失败原因用接口返回的文案
   const [selected, setSelected] = useState<OfferItem[]>([]);
-  const [batch, setBatch] = useState<"on" | "off">();
+  const [batch, setBatch] = useState<BatchKind>();
   const [offReason, setOffReason] = useState("");
   const [running, setRunning] = useState(false);
-  const [batchResult, setBatchResult] = useState<{ on: boolean; succeeded: number; failed: { sku: string; reason: string }[] }>();
+  const [batchResult, setBatchResult] = useState<{ kind: BatchKind; succeeded: number; failed: { sku: string; reason: string }[] }>();
   // 换筛选或翻页时清空勾选，避免对看不见的商品操作
   const clearSelection = () => setSelected([]);
 
   async function runBatch() {
-    const on = batch === "on";
+    const kind = batch!;
     const ids = selected.map((o) => o.offerId!);
     setRunning(true);
     try {
-      const r = on ? await offerApi.onShelf(ids) : await offerApi.offShelf(ids, offReason.trim() || undefined);
+      const r =
+        kind === "on"
+          ? await offerApi.onShelf(ids)
+          : kind === "off"
+            ? await offerApi.offShelf(ids, offReason.trim() || undefined)
+            : await offerApi.delete(ids);
       const sku = new Map(selected.map((o) => [o.offerId!, o.sellerSku ?? o.offerId!]));
       setBatchResult({
-        on,
+        kind,
         succeeded: r.succeeded?.length ?? 0,
         failed: Object.entries(r.failed ?? {}).map(([id, reason]) => ({ sku: sku.get(id) ?? id, reason })),
       });
@@ -137,6 +151,18 @@ export function OffersTab() {
       const reason = r.failed?.[o.offerId!];
       if (reason) message.warning(t("未能{{value}}：{{reason}}", { value: on ? t("上架") : t("下架"), reason }));
       else message.success(on ? t("已上架") : t("已下架"));
+      void refresh();
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  async function remove(o: OfferItem) {
+    try {
+      const reason = (await offerApi.delete([o.offerId!])).failed?.[o.offerId!];
+      if (reason) message.warning(t("未能{{value}}：{{reason}}", { value: t("删除"), reason }));
+      else message.success(t("已删除"));
+      setSelected((s) => s.filter((x) => x.offerId !== o.offerId));
       void refresh();
     } catch (e) {
       fail(e);
@@ -180,6 +206,7 @@ export function OffersTab() {
           <Space wrap>
             <Button disabled={!selected.length} onClick={() => setBatch("on")}>{t("批量上架（{{n}}）", { n: selected.length })}</Button>
             <Button disabled={!selected.length} onClick={() => setBatch("off")}>{t("批量下架（{{n}}）", { n: selected.length })}</Button>
+            <Button danger disabled={!selected.length} onClick={() => setBatch("delete")}>{t("批量删除（{{n}}）", { n: selected.length })}</Button>
             <Button type="primary" onClick={() => setCreating(true)}>{t("新建商品")}</Button>
           </Space>
         </Space>
@@ -233,7 +260,7 @@ export function OffersTab() {
           { title: t("自动上架"), width: 90, render: (_, o) => (isGroup(o) ? null : o.publishIntent ? <Tag color="blue">{t("是")}</Tag> : "—") },
           {
             title: t("操作"),
-            width: 170,
+            width: 210,
             fixed: "right",
             render: (_, o) =>
               isGroup(o) ? null : (
@@ -251,6 +278,17 @@ export function OffersTab() {
                   ) : (
                     <Button size="small" type="link" disabled={o.status === "BANNED"} title={o.status === "BANNED" ? t("已封禁的商品须先在“商品审核”解封") : undefined} onClick={() => shelf(o, true)}>{t("上架")}</Button>
                   )}
+                  {o.status !== "ON_SHELF" && o.status !== "BANNED" && (
+                    <Popconfirm
+                      title={t("删除 {{sku}}？", { sku: o.sellerSku ?? "" })}
+                      description={t("删除后不能恢复；历史订单照常可查。")}
+                      okText={t("确认删除")}
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => remove(o)}
+                    >
+                      <Button size="small" type="link" danger>{t("删除")}</Button>
+                    </Popconfirm>
+                  )}
                   {o.productId && <Link to={`/prices?offerId=${o.offerId}`}>{t("价格")}</Link>}
                 </Space>
               ),
@@ -258,18 +296,17 @@ export function OffersTab() {
         ]}
       />
       <Modal
-        title={batch === "on" ? t("批量上架 {{n}} 件商品", { n: selected.length }) : t("批量下架 {{n}} 件商品", { n: selected.length })}
+        title={batch && BATCH[batch].title(selected.length)}
         open={!!batch}
-        okText={batch === "on" ? t("确认上架") : t("确认下架")}
+        okText={batch && BATCH[batch].ok}
+        okButtonProps={{ danger: batch === "delete" }}
         confirmLoading={running}
         onOk={runBatch}
         onCancel={() => setBatch(undefined)}
         destroyOnHidden
       >
         <Typography.Paragraph type="secondary">
-          {batch === "on"
-            ? t("逐件按上架条件判定（内容审核、售价、库存等），不满足的不上架并给出原因。")
-            : t("已付款未发货的订单照常履约；不在售的商品会给出失败原因。")}
+          {batch && BATCH[batch].hint}
         </Typography.Paragraph>
         <Typography.Paragraph>{selected.map((o) => o.sellerSku).join("、")}</Typography.Paragraph>
         {batch === "off" && (
@@ -277,7 +314,7 @@ export function OffersTab() {
         )}
       </Modal>
       <Modal
-        title={batchResult?.on ? t("批量上架结果") : t("批量下架结果")}
+        title={batchResult && BATCH[batchResult.kind].result}
         open={!!batchResult}
         footer={null}
         onCancel={() => setBatchResult(undefined)}

@@ -84,6 +84,7 @@ class StockManageService implements StockManageApi {
         BigDecimal defaultThreshold = ledger.defaultThreshold(q.sellerId());
         QueryWrapper<StockRow> w = new QueryWrapper<StockRow>()
                 .eq("seller_id", q.sellerId())
+                .eq("offer_deleted", false)
                 .eq(q.warehouseId() != null, "warehouse_id", q.warehouseId());
         if (q.offerIds() != null) {
             if (q.offerIds().isEmpty()) {

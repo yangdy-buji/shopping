@@ -423,6 +423,7 @@ public class EntityTagService implements EntityTagApi {
         }
         while (true) {
             List<ProductRow> page = products.selectList(new QueryWrapper<ProductRow>()
+                    .eq("deleted_id", 0)
                     .gt("id", lastId)
                     .orderByAsc("id")
                     .last("LIMIT " + RULE_PAGE));
