@@ -34,12 +34,11 @@ class SesMailFeedbackTckTest extends MailFeedbackTck {
 
     @Override
     protected FeedbackRequest signed(Kind kind) {
-        String event =
-                switch (kind) {
-                    case HARD_BOUNCE -> FakeSns.bounce(RECIPIENT, "Permanent");
-                    case COMPLAINT -> FakeSns.complaint(RECIPIENT);
-                    case IGNORED -> FakeSns.bounce(RECIPIENT, "Transient");
-                };
+        String event = switch (kind) {
+            case HARD_BOUNCE -> FakeSns.bounce(RECIPIENT, "Permanent");
+            case COMPLAINT -> FakeSns.complaint(RECIPIENT);
+            case IGNORED -> FakeSns.bounce(RECIPIENT, "Transient");
+        };
         return request(event, true, false);
     }
 

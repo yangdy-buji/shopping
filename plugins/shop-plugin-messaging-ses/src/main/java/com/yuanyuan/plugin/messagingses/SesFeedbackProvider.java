@@ -150,8 +150,12 @@ public final class SesFeedbackProvider implements MessagingProvider {
                     addRecipients(items, MailFeedback.Type.HARD_BOUNCE, bounce.get("bouncedRecipients"), messageId);
                 }
             }
-            case "Complaint" -> addRecipients(
-                    items, MailFeedback.Type.COMPLAINT, event.path("complaint").get("complainedRecipients"), messageId);
+            case "Complaint" ->
+                addRecipients(
+                        items,
+                        MailFeedback.Type.COMPLAINT,
+                        event.path("complaint").get("complainedRecipients"),
+                        messageId);
             default -> {
                 // Delivery、Send、Reject、Open……：不写抑制名单
             }
@@ -159,7 +163,8 @@ public final class SesFeedbackProvider implements MessagingProvider {
         return new FeedbackBatch(m.messageId(), "ses." + (type.isEmpty() ? "unknown" : type), items);
     }
 
-    private static void addRecipients(List<MailFeedback> items, MailFeedback.Type kind, JsonNode list, String messageId) {
+    private static void addRecipients(
+            List<MailFeedback> items, MailFeedback.Type kind, JsonNode list, String messageId) {
         if (list == null || !list.isArray()) {
             return;
         }
@@ -179,12 +184,11 @@ public final class SesFeedbackProvider implements MessagingProvider {
     // ---------------------------------------------------------------- SNS 签名与订阅确认
 
     private void verify(SnsMessage m, Pattern certHost, boolean allowHttp) {
-        String algorithm =
-                switch (m.signatureVersion()) {
-                    case "1" -> "SHA1withRSA";
-                    case "2" -> "SHA256withRSA";
-                    default -> throw invalid("unsupported SignatureVersion");
-                };
+        String algorithm = switch (m.signatureVersion()) {
+            case "1" -> "SHA1withRSA";
+            case "2" -> "SHA256withRSA";
+            default -> throw invalid("unsupported SignatureVersion");
+        };
         URI certUrl = awsUrl(m.signingCertUrl(), certHost, allowHttp, "SigningCertURL");
         if (!certUrl.getPath().endsWith(".pem")) {
             throw invalid("SigningCertURL is not a .pem");
@@ -205,8 +209,8 @@ public final class SesFeedbackProvider implements MessagingProvider {
     private X509Certificate fetchCertificate(URI url) {
         HttpResponse<byte[]> r = get(url, "signing certificate");
         try {
-            return (X509Certificate) CertificateFactory.getInstance("X.509")
-                    .generateCertificate(new ByteArrayInputStream(r.body()));
+            return (X509Certificate)
+                    CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(r.body()));
         } catch (GeneralSecurityException | ClassCastException e) {
             throw invalid("SigningCertURL did not return an X.509 certificate");
         }

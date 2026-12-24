@@ -46,8 +46,8 @@ class ResendFeedbackProviderTest {
     @Test
     void staleTimestampIsRejected() {
         String body = ResendWebhooks.complained("a@example.test");
-        Map<String, String> h =
-                ResendWebhooks.headers(ResendWebhooks.KEY, "msg_1", Instant.now().minusSeconds(600), body);
+        Map<String, String> h = ResendWebhooks.headers(
+                ResendWebhooks.KEY, "msg_1", Instant.now().minusSeconds(600), body);
         SpiException e = catchThrowableOfType(
                 SpiException.class, () -> provider.feedback().orElseThrow().parse(ctx, request(h, body)));
         assertThat(e.kind()).isEqualTo(SpiException.Kind.INVALID_REQUEST);

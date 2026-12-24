@@ -31,12 +31,11 @@ class MailFeedbackListener {
 
     @ApplicationModuleListener
     void on(ChannelMailFeedbackEvent e) {
-        SuppressionApi.Reason reason =
-                switch (e.feedbackType()) {
-                    case "HARD_BOUNCE" -> SuppressionApi.Reason.HARD_BOUNCE;
-                    case "COMPLAINT" -> SuppressionApi.Reason.COMPLAINT;
-                    default -> null;
-                };
+        SuppressionApi.Reason reason = switch (e.feedbackType()) {
+            case "HARD_BOUNCE" -> SuppressionApi.Reason.HARD_BOUNCE;
+            case "COMPLAINT" -> SuppressionApi.Reason.COMPLAINT;
+            default -> null;
+        };
         if (reason == null || e.addressHash() == null || e.addressHash().isBlank()) {
             log.warn("mail feedback ignored: provider={} type={}", e.provider(), e.feedbackType());
             return;

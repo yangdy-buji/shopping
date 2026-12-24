@@ -37,10 +37,27 @@ final class FakeSns implements AutoCloseable {
     FakeSns(Path dir) throws Exception {
         Path ks = dir.resolve("sns.p12");
         Process p = new ProcessBuilder(
-                        Path.of(System.getProperty("java.home"), "bin", "keytool").toString(),
-                        "-genkeypair", "-alias", "sns", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
-                        "-dname", "CN=sns.test", "-storetype", "PKCS12", "-keystore", ks.toString(),
-                        "-storepass", "changeit", "-keypass", "changeit")
+                        Path.of(System.getProperty("java.home"), "bin", "keytool")
+                                .toString(),
+                        "-genkeypair",
+                        "-alias",
+                        "sns",
+                        "-keyalg",
+                        "RSA",
+                        "-keysize",
+                        "2048",
+                        "-validity",
+                        "2",
+                        "-dname",
+                        "CN=sns.test",
+                        "-storetype",
+                        "PKCS12",
+                        "-keystore",
+                        ks.toString(),
+                        "-storepass",
+                        "changeit",
+                        "-keypass",
+                        "changeit")
                 .redirectErrorStream(true)
                 .start();
         String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
@@ -91,15 +108,13 @@ final class FakeSns implements AutoCloseable {
         return """
                 {"eventType":"Bounce","bounce":{"bounceType":"%s","bounceSubType":"General",\
                 "bouncedRecipients":[{"emailAddress":"%s","action":"failed","status":"5.1.1"}]},\
-                "mail":{"messageId":"0100018c-ses-1","source":"system@vsgoods.com","destination":["%s"]}}"""
-                .formatted(bounceType, address, address);
+                "mail":{"messageId":"0100018c-ses-1","source":"system@vsgoods.com","destination":["%s"]}}""".formatted(bounceType, address, address);
     }
 
     static String complaint(String address) {
         return """
                 {"notificationType":"Complaint","complaint":{"complainedRecipients":[{"emailAddress":"%s"}],\
-                "complaintFeedbackType":"abuse"},"mail":{"messageId":"0100018c-ses-2"}}"""
-                .formatted(address);
+                "complaintFeedbackType":"abuse"},"mail":{"messageId":"0100018c-ses-2"}}""".formatted(address);
     }
 
     /** 签好名的 Notification（SignatureVersion 2，SHA256withRSA）。 */
@@ -111,8 +126,8 @@ final class FakeSns implements AutoCloseable {
         m.put("Message", sesEvent);
         m.put("Timestamp", "2026-12-24T12:00:00.000Z");
         m.put("SignatureVersion", "2");
-        String toSign = "Message\n" + sesEvent + "\nMessageId\n" + messageId + "\nTimestamp\n2026-12-24T12:00:00.000Z\nTopicArn\n"
-                + TOPIC + "\nType\nNotification\n";
+        String toSign = "Message\n" + sesEvent + "\nMessageId\n" + messageId
+                + "\nTimestamp\n2026-12-24T12:00:00.000Z\nTopicArn\n" + TOPIC + "\nType\nNotification\n";
         m.put("Signature", withSignature ? sign(signer, toSign) : "");
         m.put("SigningCertURL", base() + "/SimpleNotificationService-test.pem");
         return json.writeValueAsBytes(m);

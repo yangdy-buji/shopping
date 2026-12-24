@@ -82,7 +82,12 @@ public final class ResendFeedbackProvider implements MessagingProvider {
         String secret = ctx.credentials().get("signingSecret").orElse(null);
         String id = h.get("svix-id");
         String failure = SvixSignature.verify(
-                secret, id, h.get("svix-timestamp"), h.get("svix-signature"), body, ctx.clock().instant());
+                secret,
+                id,
+                h.get("svix-timestamp"),
+                h.get("svix-signature"),
+                body,
+                ctx.clock().instant());
         if (failure != null) {
             throw invalid(failure);
         }
@@ -97,14 +102,14 @@ public final class ResendFeedbackProvider implements MessagingProvider {
         }
         String type = text(root.get("type"));
         JsonNode data = root.path("data");
-        MailFeedback.Type kind =
-                switch (type) {
-                    case "email.bounced" -> "Permanent".equalsIgnoreCase(text(data.path("bounce").get("type")))
-                            ? MailFeedback.Type.HARD_BOUNCE
-                            : null;
-                    case "email.complained" -> MailFeedback.Type.COMPLAINT;
-                    default -> null;
-                };
+        MailFeedback.Type kind = switch (type) {
+            case "email.bounced" ->
+                "Permanent".equalsIgnoreCase(text(data.path("bounce").get("type")))
+                        ? MailFeedback.Type.HARD_BOUNCE
+                        : null;
+            case "email.complained" -> MailFeedback.Type.COMPLAINT;
+            default -> null;
+        };
         if (kind == null) {
             return FeedbackBatch.ignored(id, type);
         }

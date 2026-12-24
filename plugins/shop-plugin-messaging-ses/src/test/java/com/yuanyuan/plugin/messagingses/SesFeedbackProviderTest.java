@@ -98,7 +98,8 @@ class SesFeedbackProviderTest {
     void deliveryEventsAndNonJsonAreHandled() throws Exception {
         String delivery = """
                 {"eventType":"Delivery","mail":{"messageId":"m-1"},"delivery":{"recipients":["a@example.test"]}}""";
-        assertThat(parse(sns.settings(), sns.notification("n-5", delivery, sns.key, true)).items())
+        assertThat(parse(sns.settings(), sns.notification("n-5", delivery, sns.key, true))
+                        .items())
                 .isEmpty();
         SpiException e = catchThrowableOfType(
                 SpiException.class, () -> parse(sns.settings(), "nope".getBytes(StandardCharsets.UTF_8)));

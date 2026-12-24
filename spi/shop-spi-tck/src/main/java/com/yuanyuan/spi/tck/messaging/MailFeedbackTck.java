@@ -93,7 +93,9 @@ public abstract class MailFeedbackTck extends PackageTck {
 
     @Test
     public void declaresFeedbackAndHasThePort() {
-        assertThat(provider().feedback()).as("EMAIL_FEEDBACK declared, feedback() present").isPresent();
+        assertThat(provider().feedback())
+                .as("EMAIL_FEEDBACK declared, feedback() present")
+                .isPresent();
     }
 
     @Test

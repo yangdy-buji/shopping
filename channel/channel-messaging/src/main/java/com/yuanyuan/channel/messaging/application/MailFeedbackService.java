@@ -118,7 +118,8 @@ class MailFeedbackService implements MailFeedbackApi {
                 parsed.eventId(),
                 parsed.eventType(),
                 parsed.items().size());
-        return new FeedbackAck(code, parsed.eventId(), "PUBLISHED", parsed.items().size());
+        return new FeedbackAck(
+                code, parsed.eventId(), "PUBLISHED", parsed.items().size());
     }
 
     private void count(String provider, String type) {

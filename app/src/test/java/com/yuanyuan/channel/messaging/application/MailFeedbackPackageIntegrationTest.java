@@ -57,11 +57,14 @@ class MailFeedbackPackageIntegrationTest {
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(SpiRuntimeConfiguration.class))
                 .withBean(MeterRegistry.class, SimpleMeterRegistry::new)
-                .withBean(TransactionTemplate.class, () -> new TransactionTemplate(mock(PlatformTransactionManager.class)))
+                .withBean(
+                        TransactionTemplate.class,
+                        () -> new TransactionTemplate(mock(PlatformTransactionManager.class)))
                 .withBean(Captured.class, Captured::new)
                 .withBean(MailFeedbackService.class)
                 .withPropertyValues(
-                        "shop.spi.plugins-dir=" + Path.of("target/payment-plugins").toAbsolutePath(),
+                        "shop.spi.plugins-dir="
+                                + Path.of("target/payment-plugins").toAbsolutePath(),
                         "shop.spi.work-dir=" + tmp.resolve("work"),
                         "shop.biz.connections.resend-main.provider=resend",
                         "shop.biz.connections.resend-main.credentials.signingSecret=env:FEEDBACK_IT_SECRET",
@@ -77,10 +80,9 @@ class MailFeedbackPackageIntegrationTest {
                     .singleElement()
                     .satisfies(p -> assertThat(p.state()).isEqualTo(PackageStatus.State.ACTIVE));
             String body = """
-                    {"type":"email.bounced","data":{"email_id":"em_1","to":["%s"],"bounce":{"type":"Permanent"}}}"""
-                    .formatted(ADDRESS);
-            MailFeedbackApi.FeedbackAck ack =
-                    ctx.getBean(MailFeedbackApi.class).receive("Resend", "resend-main", signed("msg_1", body), bytes(body));
+                    {"type":"email.bounced","data":{"email_id":"em_1","to":["%s"],"bounce":{"type":"Permanent"}}}""".formatted(ADDRESS);
+            MailFeedbackApi.FeedbackAck ack = ctx.getBean(MailFeedbackApi.class)
+                    .receive("Resend", "resend-main", signed("msg_1", body), bytes(body));
             assertThat(ack.status()).isEqualTo("PUBLISHED");
             assertThat(ack.count()).isEqualTo(1);
             List<ChannelMailFeedbackEvent> events = ctx.getBean(Captured.class).events;

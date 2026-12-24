@@ -21,12 +21,11 @@ class ResendMailFeedbackTckTest extends MailFeedbackTck {
 
     @Override
     protected FeedbackRequest signed(Kind kind) {
-        String body =
-                switch (kind) {
-                    case HARD_BOUNCE -> ResendWebhooks.bounced(RECIPIENT, "Permanent");
-                    case COMPLAINT -> ResendWebhooks.complained(RECIPIENT);
-                    case IGNORED -> ResendWebhooks.bounced(RECIPIENT, "Temporary");
-                };
+        String body = switch (kind) {
+            case HARD_BOUNCE -> ResendWebhooks.bounced(RECIPIENT, "Permanent");
+            case COMPLAINT -> ResendWebhooks.complained(RECIPIENT);
+            case IGNORED -> ResendWebhooks.bounced(RECIPIENT, "Temporary");
+        };
         return request(ResendWebhooks.KEY, body);
     }
 

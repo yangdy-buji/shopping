@@ -18,21 +18,18 @@ final class ResendWebhooks {
         return """
                 {"type":"email.bounced","created_at":"2026-12-24T12:00:00.000Z","data":{"email_id":"em_123",\
                 "from":"VS Goods <system@vsgoods.com>","to":["%s"],"subject":"Your code",\
-                "bounce":{"message":"mailbox does not exist","subType":"General","type":"%s"}}}"""
-                .formatted(to, bounceType);
+                "bounce":{"message":"mailbox does not exist","subType":"General","type":"%s"}}}""".formatted(to, bounceType);
     }
 
     static String complained(String to) {
         return """
                 {"type":"email.complained","created_at":"2026-12-24T12:00:00.000Z","data":{"email_id":"em_456",\
-                "from":"VS Goods <system@vsgoods.com>","to":["%s"],"subject":"Order shipped"}}"""
-                .formatted(to);
+                "from":"VS Goods <system@vsgoods.com>","to":["%s"],"subject":"Order shipped"}}""".formatted(to);
     }
 
     static String delivered(String to) {
         return """
-                {"type":"email.delivered","created_at":"2026-12-24T12:00:00.000Z","data":{"email_id":"em_789","to":["%s"]}}"""
-                .formatted(to);
+                {"type":"email.delivered","created_at":"2026-12-24T12:00:00.000Z","data":{"email_id":"em_789","to":["%s"]}}""".formatted(to);
     }
 
     static Map<String, String> headers(byte[] key, String id, Instant at, String body) {
