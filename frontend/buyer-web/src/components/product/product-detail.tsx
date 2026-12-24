@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import Link from "next/link";
 import { FavoriteButton } from "@/components/assets/product-asset-buttons";
 import { RecentViewTracker } from "@/components/assets/recent-views";
@@ -32,7 +33,7 @@ export function ProductDetail({
   ratingSummary,
   freeShipping = null,
   taxInclusive = false,
-  showShipsFrom = true,
+  china = false,
 }: {
   page: ProductPage;
   ratingSummary?: RatingSummary | null;
@@ -40,8 +41,8 @@ export function ProductDetail({
   freeShipping?: StoreFreeShipping | null;
   /** 价内含税站点（中国站 cn-#37、C5-2b）：价格区写“价格已含税”。 */
   taxInclusive?: boolean;
-  /** 购买区是否显示“发货地”：中国站不显示（用户 2026-12-24，cn-#109）。 */
-  showShipsFrom?: boolean;
+  /** 中国站：不显示“发货地”（cn-#109）；主图框正方形、第一张信息卡片放到图集下面，左右两栏底部对齐（cn-#110）。 */
+  china?: boolean;
 }) {
   const t = useTranslations("product.productDetail");
   const ts = useTranslations("lib.site");
@@ -60,6 +61,62 @@ export function ProductDetail({
   const hasBullets = (page.bulletPoints ?? []).length > 0;
   const hasSpecs = (page.attrs ?? []).length > 0;
   const crumbs = (page.breadcrumbs ?? []).filter((c) => c.id && c.name);
+  // 信息卡片：要点、规格、配送与退货，没有数据的不出
+  const cards: React.ReactElement[] = [];
+  if (hasBullets) {
+    cards.push(
+      <section key="about" aria-labelledby="about-h" className={CARD}>
+        <h2 id="about-h" className={CARD_TITLE}>{t("aboutThisItem")}</h2>
+        <ul className="list-disc space-y-1.5 pl-5 text-[15px] leading-relaxed text-ink-muted">
+          {page.bulletPoints!.map((b) => (
+            <li key={b}>{b}</li>
+          ))}
+        </ul>
+      </section>,
+    );
+  }
+  if (hasSpecs) {
+    cards.push(
+      <section key="spec" aria-labelledby="spec-h" className={CARD}>
+        <h2 id="spec-h" className={CARD_TITLE}>{t("specifications")}</h2>
+        <table className="w-full border-collapse text-sm">
+          <tbody>
+            {page.modelNumber && (
+              <tr className="border-b border-line">
+                <th scope="row" className="w-2/5 py-2 pr-4 text-left font-medium text-ink-muted">{t("modelNumber")}</th>
+                <td className="py-2">{page.modelNumber}</td>
+              </tr>
+            )}
+            {page.attrs!.map((a) => (
+              <tr key={a.code ?? a.name} className="border-b border-line last:border-0">
+                <th scope="row" className="w-2/5 py-2 pr-4 text-left font-medium text-ink-muted">
+                  {a.name}
+                </th>
+                <td className="py-2">{attrValue(a)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>,
+    );
+  }
+  if (physical) {
+    cards.push(
+      <section key="ship" aria-labelledby="ship-h" className={CARD}>
+        <h2 id="ship-h" className={CARD_TITLE}>{t("shippingAndReturns")}</h2>
+        <p className="text-[15px] leading-relaxed text-ink-muted">
+          {freeShipping ? `${freeShippingText(freeShipping, ts)}. ` : ""}
+          {t("shippingCostAtCheckout")}{" "}
+          {returns?.returnable ? t("returnsWithin", { days: String(returns.returnDays) }) : returns ? t("notReturnableNote") : ""}
+        </p>
+        <p className="text-sm">
+          {/* 帮助中心始终可用（政策页受 site.legal-pages 开关控制，这里不直链） */}
+          <Link href="/help" className="font-semibold text-brand-600 hover:underline">{t("shippingHelp")}</Link>
+        </p>
+      </section>,
+    );
+  }
+  const besideBuyCard = china ? cards.shift() : undefined;
   return (
     <div className="space-y-4">
       {crumbs.length > 0 && (
@@ -95,12 +152,13 @@ export function ProductDetail({
         // 已转义 “<”，商家内容不能闭合 script
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd(page, siteUrl(), aggregateRatingLd(ratingSummary))) }}
       />
-      <div className="flex flex-wrap items-start gap-8 lg:gap-10">
-        <div className="min-w-0 flex-[1_1_480px]">
-          <ProductGallery images={images} title={title} />
+      {/* 中国站：手机上依次是图集、购买卡片、第一张信息卡片；电脑上信息卡片在图集下面，右侧购买卡片占两行，两栏等高 */}
+      <div className={china ? "grid gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-10" : "flex flex-wrap items-start gap-8 lg:gap-10"}>
+        <div className={china ? "min-w-0" : "min-w-0 flex-[1_1_480px]"}>
+          <ProductGallery images={images} title={title} square={china} />
         </div>
-        <div className="min-w-0 flex-[1_1_380px] lg:sticky lg:top-4">
-          <div className="space-y-5 rounded-[var(--radius-panel)] bg-surface p-6 shadow-[0_8px_32px_rgba(58,42,34,0.08)] md:p-8" data-testid="buy-card">
+        <div className={china ? "min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1" : "min-w-0 flex-[1_1_380px] lg:sticky lg:top-4"}>
+          <div className={clsx(china && "h-full", "space-y-5 rounded-[var(--radius-panel)] bg-surface p-6 shadow-[0_8px_32px_rgba(58,42,34,0.08)] md:p-8")} data-testid="buy-card">
             <div className="space-y-2">
               {page.brandName && <p className="text-[13px] font-bold uppercase tracking-[0.8px] text-brand-700">{page.brandName}</p>}
               <h1 className="font-display text-[26px] font-extrabold leading-tight tracking-[-0.6px] md:text-[32px]">{title}</h1>
@@ -114,7 +172,7 @@ export function ProductDetail({
             {offer?.offerId && offer.price?.unitPrice && !offer.priceHidden && <EstimatedPrice offerId={offer.offerId} />}
             {offer?.offerId && <PromotionTags offerId={offer.offerId} />}
             <VariantSelector groups={variantGroups(page)} />
-            <BuyBox page={page} offer={offer} freeShipping={freeShipping} showShipsFrom={showShipsFrom} />
+            <BuyBox page={page} offer={offer} freeShipping={freeShipping} showShipsFrom={!china} />
             {page.productId && <FavoriteButton productId={page.productId} returnTo={page.url ?? "/"} />}
             {offer?.offerId && <ClaimableCoupons offerId={offer.offerId} compact />}
             {offer?.offerId && (
@@ -124,59 +182,10 @@ export function ProductDetail({
             )}
           </div>
         </div>
+        {besideBuyCard && <div className="grid min-w-0" data-testid="info-beside-buy-card">{besideBuyCard}</div>}
       </div>
 
-      {(hasBullets || hasSpecs || physical) && (
-        <div className="grid gap-6 md:grid-flow-col md:auto-cols-fr">
-          {hasBullets && (
-            <section aria-labelledby="about-h" className={CARD}>
-              <h2 id="about-h" className={CARD_TITLE}>{t("aboutThisItem")}</h2>
-              <ul className="list-disc space-y-1.5 pl-5 text-[15px] leading-relaxed text-ink-muted">
-                {page.bulletPoints!.map((b) => (
-                  <li key={b}>{b}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {hasSpecs && (
-            <section aria-labelledby="spec-h" className={CARD}>
-              <h2 id="spec-h" className={CARD_TITLE}>{t("specifications")}</h2>
-              <table className="w-full border-collapse text-sm">
-                <tbody>
-                  {page.modelNumber && (
-                    <tr className="border-b border-line">
-                      <th scope="row" className="w-2/5 py-2 pr-4 text-left font-medium text-ink-muted">{t("modelNumber")}</th>
-                      <td className="py-2">{page.modelNumber}</td>
-                    </tr>
-                  )}
-                  {page.attrs!.map((a) => (
-                    <tr key={a.code ?? a.name} className="border-b border-line last:border-0">
-                      <th scope="row" className="w-2/5 py-2 pr-4 text-left font-medium text-ink-muted">
-                        {a.name}
-                      </th>
-                      <td className="py-2">{attrValue(a)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          )}
-          {physical && (
-            <section aria-labelledby="ship-h" className={CARD}>
-              <h2 id="ship-h" className={CARD_TITLE}>{t("shippingAndReturns")}</h2>
-              <p className="text-[15px] leading-relaxed text-ink-muted">
-                {freeShipping ? `${freeShippingText(freeShipping, ts)}. ` : ""}
-                {t("shippingCostAtCheckout")}{" "}
-                {returns?.returnable ? t("returnsWithin", { days: String(returns.returnDays) }) : returns ? t("notReturnableNote") : ""}
-              </p>
-              <p className="text-sm">
-                {/* 帮助中心始终可用（政策页受 site.legal-pages 开关控制，这里不直链） */}
-                <Link href="/help" className="font-semibold text-brand-600 hover:underline">{t("shippingHelp")}</Link>
-              </p>
-            </section>
-          )}
-        </div>
-      )}
+      {cards.length > 0 && <div className="grid gap-6 md:grid-flow-col md:auto-cols-fr">{cards}</div>}
 
       {page.prop65 && (
         <section aria-labelledby="p65-h" className="rounded-[var(--radius-card)] border border-warning-700 bg-surface p-5 text-sm">
