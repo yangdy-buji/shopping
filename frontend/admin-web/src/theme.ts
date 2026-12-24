@@ -15,6 +15,9 @@ export const BRAND = {
 } as const;
 
 export const adminTheme: ThemeConfig = {
+  // 固定 CSS 变量的键：缺省键取自 React useId（总是 css-var-_r_0_），浏览器插件若也用 antd 往页面里渲染，键相同会把本站的
+  // 变量样式整段覆盖，页面丢掉颜色、边框和间距（iteration-5 #1049）
+  cssVar: { key: "shop-admin" },
   token: {
     colorPrimary: BRAND.teal,
     colorLink: BRAND.teal,
