@@ -16,7 +16,7 @@
 | 站点 / 身份 | 绑定 | 连接 |
 |---|---|---|
 | 美国站 `vsmall.2c` | `messaging.providers: [smtp]` | `smtp-main` |
-| 中国站 `vsshop.2c`（profile `cn`） | `messaging.providers: [smtp, aliyun-sms]` | `smtp-main`（中国站部署填境内邮件服务） |
+| 中国站 `vsshop.2c`（profile `cn`） | `messaging.providers: [smtp, aliyun-sms]` | `smtp-main`（Amazon SES，只发员工收的内部通知，不得含买家个人信息，cn-#106） |
 | B2B 站 `self.voyageseek.2b` | `messaging.providers: [smtp]` | `B2B_MAIL_CONNECTION` 选：`smtp-b2b-shared`（缺省，与零售同一服务器，只换发件人）/ `smtp-b2b`（独立服务器，只读 `B2B_MAIL_*`）/ `xs-b2b`（经 Pandora RPC 交给 xs 发，**不经本包**） |
 
 | 条件 | 说明 |

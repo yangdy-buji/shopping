@@ -132,7 +132,7 @@
 
 **改造**（cn-#5）：
 1. **把根 `2c` 上的能力绑定下移到 `vsmall.2c`**（cn-#5）。profile 只能叠加、删不掉基础 `application.yml` 里的键，所以“在 `cn` profile 里覆盖根绑定”挡不住遗漏：根 `2c`（`application.yml:274` 起）现在绑了 tax（stripe-tax）、messaging（smtp，生产是 SES）、logistics（easypost）、ai（Claude / Octopus 的美国节点）、analytics（posthog）、trend（youtube）、publish（ayrshare、zernio）。中国站身份挂在 `2c` 下，漏一项就会把中国站数据发到这些境外服务（与 §5.13 冲突）。做法：这些 `capabilities` 全部移到 `vsmall.2c`，根 `2c` 只留场景包（`scenes`）与平台默认包（`PlatformDefaultPackage.ROOT = "2c"`，平台扩展实现两站共用）。对美国站是等价移动：美国站的身份都在 `vsmall.2c` 之下，代码里直接按 `2c` 取的只有平台默认包与场景包（`SceneSettings.java:150`）；实现时再 grep 一遍按 `2c` 解析能力的调用，并用“移动前后每个美国站身份的合并配置完全相同”的测试守住。之后中国站不继承任何美国站绑定，每项能力都要在 `vsshop.2c` 上显式绑定。
-2. **profile `cn`**（`application-cn.yml`，随镜像发布，中国站部署设 `SPRING_PROFILES_ACTIVE=…,cn`）：站点参数（§5.1–5.3）、`shop.i18n.supported-locales: zh-CN`；`vsshop.2c` 绑定 payment `[wechatpay, alipay]`、tax `cn-inclusive`、logistics `kdniao`、messaging `aliyun-sms`（邮件按需另选境内服务）；**ai、analytics、trend、publish 在中国站不绑定**（见 §7）；站点设置里 GA4、PostHog 关闭。连接只写中国站的凭证引用。美国站的连接仍在基础配置里，但中国站身份不引用它们。
+2. **profile `cn`**（`application-cn.yml`，随镜像发布，中国站部署设 `SPRING_PROFILES_ACTIVE=…,cn`）：站点参数（§5.1–5.3）、`shop.i18n.supported-locales: zh-CN`；`vsshop.2c` 绑定 payment `[wechatpay, alipay]`、tax `cn-inclusive`、logistics `kdniao`、messaging `aliyun-sms`（邮件只有员工收的内部通知，经 `smtp` 走 Amazon SES，cn-#106）；**ai、analytics、trend、publish 在中国站不绑定**（见 §7）；站点设置里 GA4、PostHog 关闭。连接只写中国站的凭证引用。美国站的连接仍在基础配置里，但中国站身份不引用它们。
 3. **种子数据**：中国站身份 `vsshop.2c`、`self.vsshop.2c`（及 `dropship.`、`voucher.`、`credential.`）、CNY 支付路由用**普通迁移**种下但缺省停用（美国站库里也有这些行，停用、不生效）。共享迁移在中国站库里种下的美国站身份（`2c` 子树里的 `vsmall.*`）、B2B 身份 `2b` 子树与 B2B 开关、USD 路由，由中国站的站点初始化命令角色 `site-init`（与 `migrate`、`staff-import` 同类的一次性任务：迁移之后、web / worker 启动之前运行，幂等，`scripts/cn/init-site.sh` 调它）停用，并启用中国站的行、写 `site.legal.*`、备案号等。不按部署区分迁移目录（避免两站库结构分叉）。启动校验只看本站点子树、且命令角色不执行（§5.3，cn-#19），所以 `site-init` 能在中国站身份停用时启动；web / worker 启动时中国站身份已启用，库里残留的美国站身份也不影响。
 4. 法律主体、客服电话与服务时间（G9）、ICP 备案号、公安备案号放 `sys_config`（`site.legal.*` 沿用，新增 `site.icp-no`、`site.psb-no`、`site.service.phone`、`site.service.hours`），经站点设置接口给前端。
 
@@ -297,7 +297,7 @@
 2. **镜像与依赖**：镜像推阿里云容器镜像服务（ACR）；构建在境外完成后推送，或在境内用 Maven / npm 镜像源构建（待实测拉取速度）。
 3. **密钥**：中国站凭证放阿里云 KMS 凭据管家，部署脚本按 `secret:` 引用注入成环境变量（与 `SHOP_SECRET_*` 同一约定）；中国站凭证不进美国站的密钥库。
 4. **员工登录**：Passport 在境内能否访问待实测；不能访问时中国站用 `STAFF_AUTH_MODE=LOCAL`（邮箱 + 密码 + TOTP）。
-5. **观测**：指标已带 `biz` 标签，两套部署各自一套看板；告警发到同一个值班渠道。
+5. **观测**：指标已带 `biz` 标签，两套部署各自一套看板；告警发到同一个值班渠道，告警邮件与内部通知走 Amazon SES（内容要求见 §5.13，cn-#106）。
 6. **门禁**：新增中国站 profile 的集成测试组（`cn` profile 启动、下单 → 支付 → 发货 → 售后 → 开票），纳入全量门禁。
 
 **实现（C5-1a，cn-#50）**：阿里云就绪前，中国站 staging 临时部署在 m6（用户 2026-12-04 同意）：compose 项目 `shop-cn-staging`，后端 profile 叠加 `cn`，迁移后执行 site-init，只起中国渠道的模拟服务（阿里云短信 aliyun-sms-mock、快递鸟 kdniao-mock、微信支付 wechatpay-mock、支付宝 alipay-mock、诺诺 nuonuo-mock）；部署与 m6 门禁共用一把锁，门禁期间停掉中国站 staging。阿里云环境随 C5-1e。runbook `docs/runbook/cn-staging-m6.md`。
@@ -307,6 +307,7 @@
 - 中国站个人信息（手机号、地址、openid、发票抬头）只存在中国站库，不同步到美国站；美国侧人员不登录中国站后台（B5）。如以后要访问，先做出境合规评估。
 - 隐私政策、用户协议、七天无理由规则走 CMS 中文版本；小程序隐私保护指引按微信要求填写。
 - 现有约定“日志、事件、链路中不得出现明文个人信息”同样适用，掩码组件补中国手机号与身份证号规则。
+- **内部邮件（cn-#106）**：中国站只给员工发邮件（运营通知、系统告警），走境外的 Amazon SES，与美国站共用账号、各用各的 SMTP 凭证。标题与正文不得含买家个人信息（姓名、手机号、地址、邮箱、openid、发票抬头与税号，以及买家填写的原文），只写单号、数量、状态与后台链接，详情登录中国站后台看；新增或修改内部邮件模板、告警规则时按此核对。中国站买家不发邮件；以后要发，另接境内邮件服务，不走 SES。
 
 ## 6. 模块与契约变化汇总
 

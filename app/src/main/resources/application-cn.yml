@@ -46,7 +46,7 @@ shop:
               kdniao:
                 connection: kdniao-sf
           # 邮件仍经 messaging-smtp 接入包（通知的邮件路由 shop.messaging.routes.email=smtp，没有绑定时启动失败）；连接 smtp-main 的主机与账号来自
-          # 本部署的 MAIL_* 环境变量，中国站部署填境内邮件服务（§5.13 数据不出境）。短信经 messaging-aliyun-sms 接入包（cn-#27），连接 aliyun-sms-main
+          # 本部署的 MAIL_* 环境变量，走 Amazon SES，只发员工收的内部通知，不得含买家个人信息（§5.13，cn-#106）。短信经 messaging-aliyun-sms 接入包（cn-#27），连接 aliyun-sms-main
           messaging:
             providers: [smtp, aliyun-sms]
             settings:
