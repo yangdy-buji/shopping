@@ -55,7 +55,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>签名 RS256，JWKS 缓存 10 分钟，遇到未知 {@code kid} 刷新一次（Nimbus 缓存源内置，刷新限速 30 秒）；
  *   <li>{@code iss} 等于配置的 issuer、{@code aud} 含 client-id（多个受众时 {@code azp} 须为本客户端）、{@code exp}（允许 60 秒偏差）、
  *       {@code nonce}；
- *   <li>{@code acr == urn:passport:acr:mfa}，否则 {@code mfa_required}；
+ *   <li>不检查 {@code acr}：要不要二次验证由 Passport 按客户端决定（{@code mfaPolicy}），本应用只记审计（变更 5-#1050）；
  *   <li>{@code now - auth_time <= 12h}（用注入的 Clock），缺失或在未来超过 60 秒按 {@code token_invalid}；
  *   <li>必须带 {@code authz} 且 {@code app} 为本应用、{@code scope == platform}，否则 {@code not_member}。
  * </ul>
@@ -69,7 +69,6 @@ public class PassportOidc {
 
     static final String SCOPE = "openid profile email permissions";
     static final long MAX_AGE_SECONDS = 43_200;
-    static final String ACR_MFA = "urn:passport:acr:mfa";
     static final String AUTHZ_SCOPE = "platform";
     static final Duration JWKS_TTL = Duration.ofMinutes(10);
     static final Duration DISCOVERY_TTL = Duration.ofHours(1);
@@ -90,7 +89,6 @@ public class PassportOidc {
     public static final String STATE_INVALID = "state_invalid";
 
     public static final String TOKEN_INVALID = "token_invalid";
-    public static final String MFA_REQUIRED = "mfa_required";
     public static final String NOT_MEMBER = "not_member";
     public static final String ACCOUNT_DISABLED = "account_disabled";
     public static final String PASSPORT_UNAVAILABLE = "passport_unavailable";
@@ -111,6 +109,7 @@ public class PassportOidc {
      *
      * @param permissions {@code authz.permissions}，可含 {@code *}
      * @param authTime 首个因子完成的时间（{@code auth_time}）
+     * @param acr Passport 声明的认证强度，只记审计，不作登录判断；缺失时为 null
      * @param idToken 原始 ID Token，退出时作 {@code id_token_hint}
      * @param roles {@code authz.roles}，只用于记角色指纹基线（变更 5-#785）；缺失时为 null
      */
@@ -256,9 +255,6 @@ public class PassportOidc {
         JWTClaimsSet claims = verify(idToken, pending.nonce(), ep);
         String subject = claims.getSubject();
         String acr = string(claims, "acr");
-        if (!ACR_MFA.equals(acr)) {
-            throw new LoginFailure(MFA_REQUIRED, "acr is not mfa");
-        }
         Instant authTime = authTime(claims);
         List<String> permissions = permissions(claims);
 

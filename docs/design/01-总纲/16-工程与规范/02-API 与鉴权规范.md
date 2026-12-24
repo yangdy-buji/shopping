@@ -87,7 +87,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 
 ## 8. 管理后台鉴权
 
-- 员工认证（变更 iteration-5 #785，主文档已同步，请用户复核）：`shop.auth.staff-mode=LOCAL`（默认）为邮箱 + 密码（Argon2id）+ 强制 TOTP；`PASSPORT` 为 Passport OIDC（授权码 + PKCE，`max_age=43200`，ID Token 须 `acr=urn:passport:acr:mfa`），不再有 `adminSsoCallback`，也不使用 JWT + 网关，仍是下述 Redis 服务端会话。权限点来自 Passport 令牌声明。本地应急账号（`shop.auth.break-glass.enabled`，默认关）仍可用密码 + TOTP 登录，会话绝对 2 小时并审计、通知。
+- 员工认证（变更 iteration-5 #785，主文档已同步，请用户复核）：`shop.auth.staff-mode=LOCAL`（默认）为邮箱 + 密码（Argon2id）+ 强制 TOTP；`PASSPORT` 为 Passport OIDC（授权码 + PKCE，`max_age=43200`；要不要二次验证由 Passport 按客户端的 `mfaPolicy` 决定，后台不检查 `acr`、只记审计，变更 iteration-5 #1050），不再有 `adminSsoCallback`，也不使用 JWT + 网关，仍是下述 Redis 服务端会话。权限点来自 Passport 令牌声明。本地应急账号（`shop.auth.break-glass.enabled`，默认关）仍可用密码 + TOTP 登录，会话绝对 2 小时并审计、通知。
 - 须先改密的员工会话（重置凭证后的首次登录）：改密之前只能访问 `/api/admin/v1/auth/**` 与 `/session`，其余后台接口 403（服务端拦截，不只靠前端跳转）；自助改密成功后其他设备上的会话下线，当前会话保留（变更 iteration-5 #1027）。
 - 会话同买家（Redis 服务端会话、HttpOnly Cookie、CSRF），但使用独立的域名与 Cookie；空闲 30 分钟过期，绝对 12 小时。
 - 权限：RBAC，角色与权限点见“用户、商家与权限”分页；接口用注解声明权限点，未声明的接口默认拒绝。

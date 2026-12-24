@@ -639,9 +639,23 @@ class PassportLoginIntegrationTest {
     }
 
     @Test
-    void basicAcrRejectedAsMfaRequired() throws Exception {
-        assertThat(rejected(c -> c.put("acr", "urn:passport:acr:basic"))).isEqualTo("/login?error=mfa_required");
-        assertThat(rejected(c -> c.remove("acr"))).isEqualTo("/login?error=mfa_required");
+    void secondFactorIsLeftToPassport() throws Exception {
+        // 要不要二次验证由 Passport 按客户端决定：没做二次验证或不带 acr 的合格令牌照常登录（变更 5-#1050）
+        List<Consumer<Map<String, Object>>> tweaks = List.of(
+                c -> {
+                    c.put("acr", "urn:passport:acr:basic");
+                    c.put("amr", List.of("pwd"));
+                },
+                c -> {
+                    c.remove("acr");
+                    c.remove("amr");
+                });
+        for (Consumer<Map<String, Object>> tweak : tweaks) {
+            Browser b = new Browser();
+            assertThat(login(b, "/", sub(), email("basic"), List.of("trade:order:read"), tweak))
+                    .isEqualTo("/");
+            session(b);
+        }
     }
 
     @Test
