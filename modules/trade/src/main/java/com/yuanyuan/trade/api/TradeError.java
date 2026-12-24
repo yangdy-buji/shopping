@@ -81,7 +81,11 @@ public enum TradeError implements ErrorCode {
     /** 零元单（应付为 0）超过每账号每业务日上限（sys_config trade.zero-pay.daily-limit，变更 iteration-5 #781）；提交时拦截，不落单。 */
     TRADE_ZERO_PAY_DAILY_LIMIT(
             ErrorCategory.BUSINESS_RULE,
-            "You've reached today's limit for orders with no payment due. Please try again tomorrow.");
+            "You've reached today's limit for orders with no payment due. Please try again tomorrow."),
+    /** 邀约内测（cn-#108）：账号手机号不在受邀名单里，不能进结算、不能提交订单。 */
+    TRADE_INVITE_ONLY(
+            ErrorCategory.BUSINESS_RULE,
+            "Ordering is by invitation only for now. Email us at the address at the bottom of the page to request one.");
 
     private final ErrorCategory category;
     private final String message;

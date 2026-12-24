@@ -75,6 +75,9 @@ class AuthService implements AuthApi {
         loginMethods.require(LoginMethods.EMAIL_OTP);
         String email = requireEmail(cmd.email());
         UserRow existing = accounts.findByEmail(email);
+        if (existing == null) {
+            accounts.requireSignUpOpen(null);
+        }
         long id = otp.send(
                 email,
                 PURPOSE_LOGIN,
@@ -92,6 +95,7 @@ class AuthService implements AuthApi {
         String email = requireEmail(cmd.email());
         UserRow u = accounts.findByEmail(email);
         if (u == null) {
+            accounts.requireSignUpOpen(null);
             // 注册风控在消费验证码之前判定，被拦时验证码仍可用（解除拦截后同一个码可继续注册）；
             // 每次尝试独立 requestId（同一挑战复用会让首次 BLOCK 在解除后仍被幂等返回），校验次数本身受验证码 5 次上限约束
             risk.require(
@@ -131,8 +135,11 @@ class AuthService implements AuthApi {
         // 先过人机验证再查手机号是否注册：防刷短信，也防批量试探号码（cn-#98）
         boolean human = risk.requireHuman(cmd.challengeToken(), cmd.ip());
         UserRow existing = accounts.findByPhone(phone);
-        if (existing == null && !cmd.wechatBind()) {
-            requireSignUpBySms();
+        if (existing == null) {
+            if (!cmd.wechatBind()) {
+                requireSignUpBySms();
+            }
+            accounts.requireSignUpOpen(phone);
         }
         long id = otp.sendSms(
                 phone,
@@ -153,6 +160,7 @@ class AuthService implements AuthApi {
         UserRow u = accounts.findByPhone(phone);
         if (u == null) {
             requireSignUpBySms();
+            accounts.requireSignUpOpen(phone);
             // 将新建账号：站点要求的注册同意在消耗验证码之前校验（cn-#63），没勾选的不建账号、验证码仍可再用
             loginMethods.requireSignUpAgreement(cmd.agreementAccepted());
             String target = OtpService.phoneHash(phone);
@@ -246,6 +254,7 @@ class AuthService implements AuthApi {
                     .set(bindKey(token), cmd.provider() + "|" + cmd.subject() + "|" + existing.id, BIND_TTL);
             return new SocialLoginResult("BIND_REQUIRED", null, challengeId, token, EmailAddresses.mask(email));
         }
+        accounts.requireSignUpOpen(null);
         risk.require(signUp("signup-social-" + Hashes.randomToken(16), email, cmd.ip()));
         UserRow u = accounts.registerSocial(
                 email,

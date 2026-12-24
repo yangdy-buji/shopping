@@ -28,6 +28,10 @@ public enum UserError implements ErrorCode {
             "Please agree to the Terms of Use and Privacy Policy and confirm you are 14 or older."),
     /** 微信接口失败或授权码无效（中国站 cn-#28）。 */
     AUTH_WECHAT_FAILED(ErrorCategory.UNAVAILABLE, "We couldn't sign you in with WeChat. Please try again."),
+    /** 邀约内测（cn-#108）：没受邀的手机号不能注册，也不发短信。 */
+    AUTH_INVITE_ONLY(
+            ErrorCategory.BUSINESS_RULE,
+            "Sign-up is by invitation only for now. Email us at the address at the bottom of the page to request one."),
     // ---- 中国站注册登录分离（cn-#97） ----
     /** 注册时手机号已有账号：不发短信，引导登录。 */
     AUTH_PHONE_REGISTERED(ErrorCategory.CONFLICT, "This phone number is already registered. Please sign in."),

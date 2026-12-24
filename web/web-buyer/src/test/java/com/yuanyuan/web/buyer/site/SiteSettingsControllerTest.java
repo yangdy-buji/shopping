@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.yuanyuan.aftersale.api.AftersaleQueryApi;
 import com.yuanyuan.search.api.HomeApi;
 import com.yuanyuan.user.api.AuthApi;
+import com.yuanyuan.user.api.InviteOnlyApi;
 import com.yuanyuan.user.api.RiskApi;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,13 @@ import org.junit.jupiter.api.Test;
 class SiteSettingsControllerTest {
 
     private static final HomeApi home = mock(HomeApi.class);
+    private static final InviteOnlyApi inviteOnly = mock(InviteOnlyApi.class);
+
+    /** 两个桩是静态的：每个用例后还原，不影响别的用例。 */
+    @org.junit.jupiter.api.AfterEach
+    void resetStubs() {
+        org.mockito.Mockito.reset(home, inviteOnly);
+    }
 
     private static SiteSettingsController.SiteSettingsResponse settings(
             Map<String, String> config, List<String> locales) {
@@ -38,6 +46,7 @@ class SiteSettingsControllerTest {
                 auth,
                 aftersales,
                 home,
+                inviteOnly,
                 cn,
                 "",
                 "",
@@ -55,6 +64,16 @@ class SiteSettingsControllerTest {
         var a = settings(Map.of(), List.of("zh-CN")).announcement();
         assertThat(a.text()).isEqualTo("春节期间照常发货");
         assertThat(a.link()).isEqualTo("/help/shipping");
+    }
+
+    /** 邀约内测打开时公告条显示内测公告，代替 CMS 公告（cn-#108）。 */
+    @Test
+    void inviteOnlyNoticeReplacesTheCmsAnnouncement() {
+        when(home.currentAnnouncement()).thenReturn(Optional.of(new HomeApi.AnnouncementView("年货节", "/c/festival")));
+        when(inviteOnly.notice()).thenReturn(Optional.of("本站正在内测"));
+        var a = settings(Map.of(), List.of("zh-CN")).announcement();
+        assertThat(a.text()).isEqualTo("本站正在内测");
+        assertThat(a.link()).isNull();
     }
 
     @Test

@@ -20,6 +20,7 @@ import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradeKeys;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeSqlMapper;
+import com.yuanyuan.user.api.InviteOnlyApi;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.UserError;
 import java.time.Clock;
@@ -83,6 +84,7 @@ public class CheckoutApplicationService {
     private final com.yuanyuan.common.config.SysConfig config;
     private final CheckoutPayments payments;
     private final SubmitResultQuery results;
+    private final InviteOnlyApi inviteOnly;
 
     CheckoutApplicationService(
             CheckoutStore store,
@@ -99,7 +101,9 @@ public class CheckoutApplicationService {
             com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions,
             com.yuanyuan.common.config.SysConfig config,
             CheckoutPayments payments,
-            SubmitResultQuery results) {
+            SubmitResultQuery results,
+            InviteOnlyApi inviteOnly) {
+        this.inviteOnly = inviteOnly;
         this.store = store;
         this.calculator = calculator;
         this.placement = placement;
@@ -136,6 +140,7 @@ public class CheckoutApplicationService {
             }
             return results.replay(existing);
         }
+        requireInvited(cmd.userId());
         CheckoutSession s = session.get();
         if (cmd.expectVersion() != s.version()) {
             throw CheckoutService.conflict(store.lastResult(s.sid()));
@@ -164,6 +169,13 @@ public class CheckoutApplicationService {
         // 落单事务已提交：会话完成使命，删除（之后同 token 重试走幂等①）；支付在事务外编排
         store.delete(s.sid(), cmd.submitToken());
         return pay(placed, s.userId(), cmd, captchaVerified);
+    }
+
+    /** 邀约内测（cn-#108）：没受邀的账号不能进结算与提交。已落单的订单不受影响，仍可付款、取消与售后。 */
+    void requireInvited(long userId) {
+        if (!inviteOnly.canOrder(userId)) {
+            throw new BizException(TradeError.TRADE_INVITE_ONLY);
+        }
     }
 
     private void requireLineAttrs(

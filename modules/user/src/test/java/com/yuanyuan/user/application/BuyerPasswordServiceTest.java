@@ -103,6 +103,24 @@ class BuyerPasswordServiceTest {
 
     // ---------- 注册 ----------
 
+    /** 邀约内测（cn-#108）：没受邀的号码不发短信，注册也在消耗验证码之前拒绝。 */
+    @Test
+    void uninvitedPhonesGetNoSmsAndNoAccount() {
+        when(accounts.findByPhone(PHONE)).thenReturn(null);
+        org.mockito.Mockito.doThrow(new BizException(UserError.AUTH_INVITE_ONLY))
+                .when(accounts)
+                .requireSignUpOpen(PHONE);
+
+        assertThatThrownBy(() ->
+                        svc.sendRegisterOtp(new AuthApi.SendPhoneOtpCommand(PHONE, "1.2.3.4", "dev", null, false)))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> svc.register(new AuthApi.VerifyPhoneOtpCommand(
+                        1L, PHONE, "123456", "t", "p", "1.2.3.4", "ua", null, true, "web")))
+                .isInstanceOf(BizException.class);
+
+        org.mockito.Mockito.verifyNoInteractions(otp);
+    }
+
     @Test
     void registrationSendsACodeOnlyToUnregisteredPhones() {
         when(otp.sendSms(PHONE, "REGISTER", "1.1.1.1", "dev", 0, null, false)).thenReturn(11L);

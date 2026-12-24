@@ -253,3 +253,6 @@ shop:
       "[fulfillment.signature-threshold]": "3000"          # 签收确认金额门槛
       "[fulfillment.insurance-threshold]": "1000"          # 保价金额门槛
       "[user.sms.site-daily-limit]": "${SITE_SMS_DAILY_LIMIT:2000}"  # 全站每天短信条数上限（cn-#97）；测试站在部署环境里调小（cn-#105）
+      # 邀约内测（cn-#108）：只有受邀手机号能注册和下单；名单在后台参数 site.invite-only.phones 里维护，不进仓库
+      "[site.invite-only.enabled]": "${SITE_INVITE_ONLY:false}"
+      "[site.invite-only.notice]": "${SITE_INVITE_ONLY_NOTICE:}"

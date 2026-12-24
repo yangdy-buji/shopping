@@ -43,6 +43,8 @@ class ConfigAdminService implements ConfigAdminApi {
 
     /** 电子发票运费行税收分类编码（中国站 cn-#39；invoice 模块读同名键）。 */
     static final String INVOICE_FREIGHT_TAX_CODE = "invoice.freight-tax-code";
+    /** 邀约内测的受邀手机号（中国站 cn-#108，user 模块读取）。 */
+    static final String INVITE_ONLY_PHONES = "site.invite-only.phones";
 
     private final SysConfigMapper configs;
     private final FeatureFlagMapper flags;
@@ -124,6 +126,10 @@ class ConfigAdminService implements ConfigAdminApi {
             // 电子发票运费行的税收分类编码（中国站 cn-#39）：空或 19 位数字
             throw invalid("invoiceFreightTaxCode");
         }
+        boolean phones = INVITE_ONLY_PHONES.equals(row.configKey);
+        if (phones && !ConfigValues.phoneList(cmd.value())) {
+            throw invalid("invitePhones");
+        }
         String value = ConfigValues.normalize(row.valueType, cmd.value());
         int n = configs.update(
                 null,
@@ -138,7 +144,8 @@ class ConfigAdminService implements ConfigAdminApi {
             throw new BizException(ConfigError.CONFIG_VERSION_CONFLICT);
         }
         afterCommit(sysConfig::invalidateEverywhere);
-        boolean sensitive = ConfigValues.sensitive(row.configKey);
+        // 手机号名单是个人信息：审计里只留掩码（cn-#108）
+        boolean sensitive = phones || ConfigValues.sensitive(row.configKey);
         log.info("sys_config {} changed by staff {}", row.configKey, cmd.operatorId());
         return new ConfigChange(
                 SYS_CONFIG,

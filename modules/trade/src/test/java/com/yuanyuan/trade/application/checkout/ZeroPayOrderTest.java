@@ -58,6 +58,23 @@ class ZeroPayOrderTest {
     CheckoutPayments service;
     CheckoutApplicationService submitter;
     SubmitResultQuery results;
+    final com.yuanyuan.user.api.InviteOnlyApi inviteOnly = mock(com.yuanyuan.user.api.InviteOnlyApi.class);
+
+    /** 邀约内测（cn-#108）：没受邀的账号提交时被拒，不读会话、不落单。 */
+    @Test
+    void uninvitedAccountsCannotSubmit() {
+        when(orders.parentByToken("tok")).thenReturn(null);
+        CheckoutApi.SubmitOrderCommand cmd = mock(CheckoutApi.SubmitOrderCommand.class);
+        when(cmd.submitToken()).thenReturn("tok");
+        when(cmd.userId()).thenReturn(7L);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> submitter.submit(cmd, () -> {
+                    throw new AssertionError("session must not be read");
+                }))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("TRADE_INVITE_ONLY"));
+    }
 
     @BeforeEach
     void setUp() {
@@ -96,7 +113,8 @@ class ZeroPayOrderTest {
                 mock(com.yuanyuan.spi.runtime.ext.ExtensionExecutor.class),
                 config,
                 service,
-                results);
+                results,
+                inviteOnly);
         when(risk.challengeConfig()).thenReturn(new RiskApi.ChallengeConfig(null, null));
         when(config.getInt(eq(CheckoutApplicationService.ZERO_PAY_DAILY_LIMIT), anyInt()))
                 .thenAnswer(a -> a.getArgument(1));

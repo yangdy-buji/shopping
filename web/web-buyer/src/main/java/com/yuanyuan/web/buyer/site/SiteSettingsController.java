@@ -10,6 +10,7 @@ import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.search.api.HomeApi;
 import com.yuanyuan.user.api.AuthApi;
+import com.yuanyuan.user.api.InviteOnlyApi;
 import com.yuanyuan.user.api.RiskApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -83,6 +84,7 @@ class SiteSettingsController {
     private final AuthApi auth;
     private final AftersaleQueryApi aftersales;
     private final HomeApi home;
+    private final InviteOnlyApi inviteOnly;
     private final boolean taxInclusive;
     private final String posthogHost;
     private final String posthogKey;
@@ -95,6 +97,7 @@ class SiteSettingsController {
             AuthApi auth,
             AftersaleQueryApi aftersales,
             HomeApi home,
+            InviteOnlyApi inviteOnly,
             @Value("${shop.site.tax-inclusive:false}") boolean taxInclusive,
             @Value("${shop.analytics.posthog.browser-host:}") String posthogHost,
             @Value("${shop.analytics.posthog.browser-key:}") String posthogKey,
@@ -105,6 +108,7 @@ class SiteSettingsController {
         this.auth = auth;
         this.aftersales = aftersales;
         this.home = home;
+        this.inviteOnly = inviteOnly;
         this.taxInclusive = taxInclusive;
         this.siteLocale = supportedLocales == null || supportedLocales.isEmpty()
                 ? "en-US"
@@ -152,7 +156,7 @@ class SiteSettingsController {
      *     null，页脚不显示
      * @param businessLicenseUrl 营业执照照面信息公示链接（https，sys_config site.business-license.url）；未配置或不是 https 为 null
      * @param brandName 站点品牌名（站点身份的 settings.brand.name，{@link SiteBrand}）：买家站标题与文案里的 {brand} 按它替换
-     * @param announcement 全站顶部公告（CMS“顶部公告”当前生效的一条，变更 iteration-5 #1044）；没有时为 null，买家端不显示公告条
+     * @param announcement 全站顶部公告（CMS“顶部公告”当前生效的一条，变更 iteration-5 #1044；邀约内测打开时是内测公告，cn-#108）；没有时为 null，买家端不显示公告条
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -236,10 +240,17 @@ class SiteSettingsController {
                 matching(LICENSE_CREDIT_CODE_CONFIG, CREDIT_CODE),
                 matching(LICENSE_URL_CONFIG, HTTPS_URL),
                 SiteBrand.name(),
-                home.currentAnnouncement()
-                        .map(a -> new Announcement(a.text(), a.link()))
-                        .orElse(null));
+                announcement());
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
+    }
+
+    /** 邀约内测打开时显示它的公告（cn-#108），否则是 CMS“顶部公告”。 */
+    private Announcement announcement() {
+        return inviteOnly
+                .notice()
+                .map(text -> new Announcement(text, null))
+                .or(() -> home.currentAnnouncement().map(a -> new Announcement(a.text(), a.link())))
+                .orElse(null);
     }
 
     /** 去首尾空白；空或超过 200 字符（配置错误）时为 null。 */

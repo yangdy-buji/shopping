@@ -165,7 +165,8 @@ class PhoneSignUpAgreementTest {
                 records,
                 states,
                 events,
-                Clock.fixed(Instant.parse("2026-12-13T00:00:00Z"), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-12-13T00:00:00Z"), ZoneOffset.UTC),
+                mock(InviteOnlyGate.class));
 
         UserAccountsRegisterByPhone() {
             doAnswer(inv -> {

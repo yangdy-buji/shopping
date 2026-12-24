@@ -799,6 +799,32 @@ class CnSiteIntegrationTest {
         assertThat(taken.statusCode()).as(taken.body()).isEqualTo(409);
         assertThat(taken.body()).contains("AUTH_PHONE_REGISTERED");
         assertThat(SMS).hasSize(1);
+
+        // 邀约内测（cn-#108）：没受邀的号码不发短信、已登录但没受邀的账号不能结算；加进名单后立即放行
+        String buyNow = "{\"source\":\"FROM_CART\",\"cartItemIds\":[\"1\"]}";
+        setConfig("site.invite-only.enabled", "true");
+        try {
+            HttpResponse<String> refused =
+                    post(http, cookies, "/api/buyer/v1/auth/register/otp", "{\"phone\":\"13800138009\"}");
+            assertThat(refused.statusCode()).as(refused.body()).isEqualTo(422);
+            assertThat(refused.body()).contains("AUTH_INVITE_ONLY").contains("受邀");
+            assertThat(SMS).hasSize(1);
+            assertThat(post(http, cookies, "/api/buyer/v1/checkout/sessions", buyNow)
+                            .body())
+                    .contains("TRADE_INVITE_ONLY");
+
+            setConfig("site.invite-only.phones", "13800138009,13800138001");
+            HttpResponse<String> invited =
+                    post(http, cookies, "/api/buyer/v1/auth/register/otp", "{\"phone\":\"13800138009\"}");
+            assertThat(invited.statusCode()).as(invited.body()).isEqualTo(200);
+            assertThat(SMS).hasSize(2);
+            assertThat(post(http, cookies, "/api/buyer/v1/checkout/sessions", buyNow)
+                            .body())
+                    .doesNotContain("TRADE_INVITE_ONLY");
+        } finally {
+            setConfig("site.invite-only.enabled", "false");
+            setConfig("site.invite-only.phones", "");
+        }
     }
 
     /**
@@ -1499,13 +1525,17 @@ class CnSiteIntegrationTest {
      * 开具后改一次抬头同样红冲重开，第二次改被拒绝。
      */
     private void setExtraHosts(String value) {
+        setConfig("site.extra-hosts", value);
+    }
+
+    private void setConfig(String key, String value) {
         int version = configAdmin.listConfigs().stream()
-                .filter(c -> c.key().equals("site.extra-hosts"))
+                .filter(c -> c.key().equals(key))
                 .findFirst()
                 .orElseThrow()
                 .version();
         configAdmin.updateConfig(
-                new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand("site.extra-hosts", value, version, 1L));
+                new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand(key, value, version, 1L));
     }
 
     @Test
