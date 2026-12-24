@@ -59,7 +59,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 管理后台“发货中心”（#32）：打单队列（含失败原因）、批量打单、合并打印面单与拣货单、作废、扫码出库（兼容键盘楔式扫码枪）、交接单、
- * 商家配送手工发货（录入运单号、CSV 导入、改运单号）、FTC 新发货日登记与延迟通知记录、改地址风控复核解除。
+ * 手工发货（商家配送与平台配送待打单的发货单：录入运单号、CSV 导入、改运单号）、FTC 新发货日登记与延迟通知记录、改地址风控复核解除。
  * 权限点 fulfillment:ship（风控复核 fulfillment:risk_review）；写操作与审计同一事务。批量打单与合并打印含外部调用，不包在事务里，审计随后单独记。
  * 列表只展示城市与州，不含收件人姓名与街道。
  */
@@ -463,7 +463,7 @@ class ShippingCenterAdminController {
         });
     }
 
-    // ---------------- 商家配送手工发货 ----------------
+    // ---------------- 手工录运单号发货（商家配送；平台配送的 3PL 人工交接，iteration-5 #1053） ----------------
 
     record ShipCarrier(String carrierCode, String name, String trackingRegex, boolean requireNameAndUrl) {}
 
@@ -492,7 +492,7 @@ class ShippingCenterAdminController {
         }
     }
 
-    @Operation(summary = "商家配送：录入运单号发货（可拆多包裹按行分配；地址版本已变返回 FUL_ADDRESS_CHANGED）")
+    @Operation(summary = "录入运单号发货（商家配送；平台配送未打面单的发货单；可拆多包裹按行分配；地址版本已变返回 FUL_ADDRESS_CHANGED）")
     @RequirePermission(Permissions.FULFILLMENT_SHIP)
     @PostMapping("/deliveries/{deliveryNo}/ship")
     ShipManualResult shipBySeller(
@@ -534,7 +534,7 @@ class ShippingCenterAdminController {
 
     record ShipImportResult(int succeeded, int failed, List<ShipImportError> errors) {}
 
-    @Operation(summary = "商家配送：CSV 批量导入运单号（列 deliveryNo,carrierCode,trackingNo,itemId,quantity；逐行返回错误）")
+    @Operation(summary = "CSV 批量导入运单号（范围同录入运单号发货；列 deliveryNo,carrierCode,trackingNo,itemId,quantity；逐行返回错误）")
     @RequirePermission(Permissions.FULFILLMENT_SHIP)
     @PostMapping("/tracking-imports")
     ShipImportResult importTracking(@Valid @RequestBody ShipImportRequest req, HttpServletRequest http) {
@@ -563,7 +563,7 @@ class ShippingCenterAdminController {
     record ShipTrackingUpdate(
             @NotBlank String carrierCode, @NotBlank String trackingNo) {}
 
-    @Operation(summary = "商家配送：修改运单号（揽收前、发货后 24 小时内限一次）")
+    @Operation(summary = "修改手工录入的运单号（揽收前、发货后 24 小时内限一次）")
     @RequirePermission(Permissions.FULFILLMENT_SHIP)
     @PutMapping("/packages/{packageNo}/tracking")
     void updateTracking(

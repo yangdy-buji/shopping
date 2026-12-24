@@ -52,9 +52,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 商家配送手工发货（履约“商家配送：手工发货”“商家配送的时效与风控”；削减线 1）：
+ * 手工录运单号发货（履约“商家配送：手工发货”“商家配送的时效与风控”；削减线 1；平台配送人工发货见变更 iteration-5 #1053）：
  * <ul>
- *   <li>shipBySeller：只允许 SELLER 发货单；校验地址版本、售后暂停 / 风控暂停 / 已关闭、承运商与运单号格式（carrier.tracking_regex，OTHER 须填名称与查询链接）、
+ *   <li>shipBySeller：商家配送发货单，以及平台配送里走快递、还没有有效面单的发货单（3PL 人工交接回填、自动打单不可用时兜底）；校验地址版本、售后暂停 / 风控暂停 / 已关闭、承运商与运单号格式（carrier.tracking_regex，OTHER 须填名称与查询链接）、
  *       (carrier, tracking_no) 全局唯一（重复记 TRACKING_REUSED 风险日志并拒绝）、按行数量不超过未发数量；通过后写包裹并按“包裹出库”同一套逻辑推进
  *       （库存 ship、PackageShipped、子单重算），提交后经渠道订阅轨迹。幂等键 deliveryNo + trackingNo</li>
  *   <li>importTracking：CSV（deliveryNo,carrierCode,trackingNo,itemId,quantity），按发货单 + 运单号合并成包裹，逐行返回错误码</li>
@@ -111,9 +111,7 @@ class SellerShipService {
         }
         DeliveryOrderRow owned = s.ownedDelivery(cmd.sellerId(), cmd.deliveryNo());
         DeliveryOrderRow d = s.deliveryForUpdate(owned.deliveryNo);
-        if (d.deliveryBy != DeliveryBy.SELLER) {
-            throw new BizException(FulfillmentError.FUL_SELLER_SHIP_FORBIDDEN);
-        }
+        checkManualAllowed(d);
         List<String> packageNos = new ArrayList<>();
         boolean replay = cmd.packages().stream().allMatch(in -> existing(d.deliveryNo, in) != null);
         if (replay) {
@@ -146,6 +144,10 @@ class SellerShipService {
                 null,
                 new UpdateWrapper<DeliveryOrderRow>()
                         .set("shipped_by", cmd.operatorId())
+                        // 平台配送：之前的打单失败原因与自动打单时间不再适用
+                        .set("label_fail_reason", null)
+                        .set("label_fail_detail", null)
+                        .set("auto_label_at", null)
                         .eq("delivery_no", d.deliveryNo));
         DeliveryOrderRow after = s.delivery(d.deliveryNo);
         if (cmd.newShipBy() != null && FulfillmentStore.UNSHIPPED.contains(after.status)) {
@@ -198,7 +200,36 @@ class SellerShipService {
         }
     }
 
-    /** 商家手工发货的前置校验：先运单号格式与全局唯一（设计校验顺序，冒用记风控），再发货单状态、各类暂停与地址版本。 */
+    /** 哪些发货单可以手工录运单号：商家配送都可以；平台配送只限走快递的（供应商直发由供应商回报，服务方送装走工单）。 */
+    private static void checkManualAllowed(DeliveryOrderRow d) {
+        if (d.deliveryBy == DeliveryBy.SELLER) {
+            return;
+        }
+        if (SupplierShipMode.isSupplier(d)) {
+            throw new BizException(
+                    FulfillmentError.FUL_STATE_INVALID,
+                    MessageText.variant(FulfillmentError.FUL_STATE_INVALID, "supplierShipped"));
+        }
+        if (!"CARRIER".equals(d.shipMode)) {
+            throw new BizException(FulfillmentError.FUL_SELLER_SHIP_FORBIDDEN);
+        }
+    }
+
+    /**
+     * 平台配送已有未出库的面单时拒绝：先作废（或扫码出库），否则同一件货会有两个运单号、面单费白付。
+     * 正在买面单、还没落库的不用拦：发货会推进发货单版本，打单收尾的条件更新落空，刚买的面单自动作废（LabelService）。
+     */
+    private void checkNoOpenLabel(DeliveryOrderRow d) {
+        if (d.deliveryBy != DeliveryBy.SELLER
+                && s.packagesOf(d.deliveryNo).stream()
+                        .anyMatch(p -> PackageStatus.LABELED.name().equals(p.status))) {
+            throw new BizException(
+                    FulfillmentError.FUL_STATE_INVALID,
+                    MessageText.variant(FulfillmentError.FUL_STATE_INVALID, "voidLabelFirst"));
+        }
+    }
+
+    /** 手工发货的前置校验：先运单号格式与全局唯一（设计校验顺序，冒用记风控），再发货单状态、各类暂停与地址版本。 */
     private void checkShippable(DeliveryOrderRow d, ShipCommand cmd) {
         // 先校验运单号格式与全局唯一（设计校验顺序），再校验发货单状态
         for (ShipPackageInput in : cmd.packages()) {
@@ -215,7 +246,12 @@ class SellerShipService {
                 || DeliveryStatus.CANCELLED.name().equals(d.status)) {
             throw new BizException(FulfillmentError.FUL_ORDER_CLOSED);
         }
-        if (!DeliveryStatus.PENDING_SELLER_SHIP.name().equals(d.status)
+        checkNoOpenLabel(d);
+        String waiting = (d.deliveryBy == DeliveryBy.SELLER
+                        ? DeliveryStatus.PENDING_SELLER_SHIP
+                        : DeliveryStatus.PENDING_LABEL)
+                .name();
+        if (!waiting.equals(d.status)
                 && !DeliveryStatus.PARTIALLY_SHIPPED.name().equals(d.status)) {
             throw new BizException(FulfillmentError.FUL_STATE_INVALID);
         }

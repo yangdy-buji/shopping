@@ -26,7 +26,7 @@ function errorText(e: unknown): string {
 
 /**
  * 发货中心（管理后台 #32）：平台配送只处理异常（打单队列含失败原因、批量打单、合并打印面单与拣货单、作废重打、扫码出库、交接单）；
- * 商家配送（供应商直发）录入运单号发货与 CSV 导入；改地址风控复核。扫码输入框兼容键盘楔式扫码枪（扫码枪输入后自动回车提交，提交后清空并保持焦点）。
+ * 商家配送录入运单号发货与 CSV 导入；平台配送里还没打面单的也可录运单号（3PL 人工交接，变更 iteration-5 #1053）；改地址风控复核。扫码输入框兼容键盘楔式扫码枪（扫码枪输入后自动回车提交，提交后清空并保持焦点）。
  */
 export function ShippingCenterPage() {
   const { message } = App.useApp();
@@ -204,6 +204,8 @@ export function ShippingCenterPage() {
 
   const platformTab = ["PENDING_LABEL", "LABEL_FAILED", "LABELED", "RESHIP"].includes(tab);
   const sellerTab = ["TO_SHIP", "OVERDUE"].includes(tab);
+  // 平台配送：待打单或部分发货的可手工录运单号；暂停中的页签不给（后端同样拒绝）
+  const manualTab = ["PENDING_LABEL", "LABEL_FAILED", "RESHIP", "OVERDUE", "SHIPPED"].includes(tab);
 
   return (
     <Card title={t("发货中心")} styles={{ body: { paddingTop: 16, paddingBottom: 16 } }}>
@@ -382,7 +384,11 @@ export function ShippingCenterPage() {
                 title: t("操作"),
                 render: (_, r) => (
                   <Space>
-                    {sellerTab && (
+                    {canShip && manualTab && r.deliveryBy === "PLATFORM" && MANUAL_STATUSES.has(r.status ?? "") && (
+                      <Button size="small" onClick={() => setShipping(r)}>
+                        {t("录运单号")}</Button>
+                    )}
+                    {sellerTab && r.deliveryBy !== "PLATFORM" && (
                       <Button size="small" onClick={() => setShipping(r)}>
                         {t("发货")}</Button>
                     )}
@@ -442,7 +448,10 @@ export function ShippingCenterPage() {
 
 type ShipForm = { carrierCode: string; trackingNo: string; carrierNameOther?: string; trackingUrl?: string };
 
-/** 商家配送发货弹窗：选承运商（OTHER 须填名称与查询链接）、录入运单号；提交时带当前地址版本，买家已改地址则拒绝。 */
+/** 平台配送可手工录运单号的状态（已打单的要先作废面单）。 */
+const MANUAL_STATUSES = new Set(["PENDING_LABEL", "PARTIALLY_SHIPPED"]);
+
+/** 录运单号发货弹窗（商家配送与平台配送共用）：选承运商（OTHER 须填名称与查询链接）、录入运单号；提交时带当前地址版本，买家已改地址则拒绝。 */
 /** 还没发出的发货单才需要登记（FTC 延迟通知用这个日期，变更 iteration-5 #324）。 */
 /** 交接仓选择“全部仓”的取值。 */
 const ALL_WAREHOUSES = "ALL";
@@ -510,6 +519,13 @@ function SellerShipModal({ row, onClose, onDone }: { row: ShipDeliveryRow; onClo
 
   return (
     <Modal title={t("发货 {{deliveryNo}}", { deliveryNo: row.deliveryNo })} open onCancel={onClose} onOk={submit} okText={t("确认发货")}>
+      {row.deliveryBy === "PLATFORM" && (
+        <Alert
+          type="info"
+          message={t("用于 3PL 或人工寄出的包裹：确认后直接算已发货，会扣减库存并给买家发发货通知，系统不再为它购买面单。")}
+          style={{ marginBottom: 12 }}
+        />
+      )}
       {row.addressChanged && <Alert type="warning" message={t("买家改过收货地址，请按最新地址发货")} style={{ marginBottom: 12 }} />}
       <Form form={form} layout="vertical" initialValues={{ carrierCode: chinaSite ? undefined : "USPS" }}>
         <Form.Item name="carrierCode" label={t("承运商")} rules={[{ required: true }]}>

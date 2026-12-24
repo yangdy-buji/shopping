@@ -57,7 +57,8 @@ class DeliveryQueries {
             "USPS_GROUND_ADVANTAGE", "USPS_PRIORITY", "USPS_EXPRESS", "UPS_GROUND", "UPS_2ND_DAY_AIR", "FEDEX_GROUND");
     static final String OPEN_HANDOVER =
             "SELECT biz_no FROM package WHERE direction = 'OUTBOUND' AND status = 'OUTBOUND'"
-                    + " AND handover_batch_no IS NULL";
+                    // 手工录运单号的包裹（provider 为空）由 3PL 或商家自己交给承运商，不进待交接
+                    + " AND handover_batch_no IS NULL AND provider IS NOT NULL";
 
     private final FulfillmentStore s;
     private final TrackingEventMapper events;
@@ -257,7 +258,13 @@ class DeliveryQueries {
                 w.eq("delivery_by", DeliveryBy.PLATFORM.name()).inSql("delivery_no", OPEN_HANDOVER);
             case "SHIPPED" ->
                 w.eq("delivery_by", DeliveryBy.PLATFORM.name())
-                        .in("status", FulfillmentStore.names(DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED));
+                        .in(
+                                "status",
+                                // 含部分发货：其余数量在这里继续录运单号（iteration-5 #1053）
+                                FulfillmentStore.names(
+                                        DeliveryStatus.PARTIALLY_SHIPPED,
+                                        DeliveryStatus.SHIPPED,
+                                        DeliveryStatus.DELIVERED));
             case "TO_SHIP" ->
                 w.eq("delivery_by", DeliveryBy.SELLER.name())
                         .in(
