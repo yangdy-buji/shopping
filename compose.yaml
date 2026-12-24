@@ -102,6 +102,8 @@ x-backend: &backend
     MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
     MAIL_FROM: ${MAIL_FROM:-VS Mall <no-reply@yuanyuan.local>}
     MAIL_MARKETING_FROM: ${MAIL_MARKETING_FROM:-}
+    # 退信与投诉回调（docs/runbook/mail-provider.md）：SES 经 SNS 主题（ARN）；Resend 的签名密钥是 SHOP_SECRET_<环境>_RESEND_WEBHOOK_SECRET，经上面的 env_file 注入
+    SES_FEEDBACK_TOPIC_ARN: ${SES_FEEDBACK_TOPIC_ARN:-}
     # B2B 贸易站发信（b2b-#20）：缺省 smtp-b2b-shared（上面 MAIL_* 的服务器与凭证，发件人 VoyageSeek）；用独立服务器时设 B2B_MAIL_CONNECTION=smtp-b2b，
     # 主机、用户名、口令只取 B2B_MAIL_*，配不齐或配了主机没选连接时应用启动失败。有缺省的项不能写成空串：空串会盖掉应用里的缺省
     B2B_MAIL_CONNECTION: ${B2B_MAIL_CONNECTION:-smtp-b2b-shared}
@@ -815,6 +817,8 @@ services:
       PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=${PROMETHEUS_RETENTION_TIME:-15d} --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-5GB}
       ALERT_RECEIVER: ${ALERT_RECEIVER:-shop-email}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-alert@voyageseekllc.com}
+      # 告警 shop-mail-daily-volume-near-cap 的阈值（最近 24 小时已发邮件数）：Resend 免费版每天 100 封取 80；SES 出沙箱后按配额的 80% 改
+      MAIL_DAILY_VOLUME_WARN: ${MAIL_DAILY_VOLUME_WARN:-80}
       GF_SMTP_ENABLED: "true"
       GF_SMTP_HOST: ${GF_SMTP_HOST:-mailpit:1025}
       GF_SMTP_USER: ${GF_SMTP_USER:-}

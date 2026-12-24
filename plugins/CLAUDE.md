@@ -53,6 +53,7 @@
 - `shop-plugin-payment-stripe`（`payment-stripe`，关键）、`shop-plugin-payment-paypal`（`payment-paypal`，关键）：支付接入包（M5，platform-spi #844、#845），app 的集成测试从 `target/payment-plugins` 加载（`application-test.yml`）。
 - `shop-plugin-tax-stripe`（`tax-stripe`，非关键，提供方 `stripe-tax`）：Stripe Tax 接入包（M4，platform-spi #820–#829），同样从 `target/payment-plugins` 加载；包被停用或加载失败时平台按备用税率估算。
 - `shop-plugin-messaging-smtp`（`messaging-smtp`，非关键，提供方 `smtp`）：SMTP 消息接入包（M1，platform-spi #860–#869），JavaMail 是包的私有依赖，同样从 `target/payment-plugins` 加载；包被停用或加载失败时邮件按临时故障进通知的重投。
+- `shop-plugin-messaging-resend`（`messaging-resend`，非关键，提供方 `resend`）、`shop-plugin-messaging-ses`（`messaging-ses`，非关键，提供方 `ses`）：只实现消息契约 1.1 的回调端口（`EMAIL_FEEDBACK`，退信与投诉），不发信；TCK `MailFeedbackTck`（iteration-5 #1051）。SES 的 TCK 用运行时生成的自签证书和本机 HTTP 服务模拟 SNS，仓库里不放私钥。
 - `shop-plugin-payment-wechatpay`（`payment-wechatpay`，非关键，提供方 `wechatpay`）：微信支付 APIv3 直连商户（中国站 C3-1b，cn-#30），JSAPI / Native、退款、回调验签解密、交易账单对账；JCA 签名、JDK HttpClient + 私有 Jackson；从 `target/payment-plugins` 加载；只在 profile `cn` 登记，见 `shop-plugin-payment-wechatpay/CLAUDE.md`。
 - `shop-plugin-logistics-kdniao`（`logistics-kdniao`，非关键，提供方 `kdniao`）：快递鸟（中国站 C3-3a，cn-#33），电子面单（顺丰 PDF）、取消、轨迹订阅与即时查询、推送（一次多单、JSON 应答，物流契约 1.1）；JDK HttpClient + 私有 Jackson；只在 profile `cn` 登记，见 `shop-plugin-logistics-kdniao/CLAUDE.md`。
 - `shop-plugin-payment-alipay`（`payment-alipay`，非关键，提供方 `alipay`）：支付宝开放平台经典网关（中国站 C3-2，cn-#32），电脑 / 手机网站支付跳转、查单关单、退款、异步通知（回 success）、交易账单 zip 对账；JCA RSA2、JDK HttpClient + 私有 Jackson；只在 profile `cn` 登记，见 `shop-plugin-payment-alipay/CLAUDE.md`。

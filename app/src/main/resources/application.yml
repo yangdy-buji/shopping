@@ -503,6 +503,22 @@ shop:
           write-timeout-ms: ${spring.mail.properties.mail.smtp.writetimeout}
           from: ${shop.messaging.email.from}
           marketing-from: ${shop.messaging.email.marketing-from:}
+      # 邮件退信与投诉回调（消息契约 1.1，接入包 messaging-resend）：Resend 后台登记 https://hooks.{base}/webhooks/messaging/resend/resend-main，
+      # 只订阅 email.bounced、email.complained；签名密钥（whsec_…）经凭证引用取，缺省 secret:<环境>/resend/webhook-secret（部署时注入
+      # SHOP_SECRET_<环境>_RESEND_WEBHOOK_SECRET）。发信不经这个连接：Resend 的发信仍走上面的 smtp-main（MAIL_HOST=smtp.resend.com）。
+      resend-main:
+        provider: resend
+        environment: ${MAIL_ENVIRONMENT:SANDBOX}
+        credentials:
+          signingSecret: ${RESEND_WEBHOOK_SECRET_REF:secret:${shop.env}/resend/webhook-secret}
+      # Amazon SES 退信与投诉回调（接入包 messaging-ses）：SES 配置集把 Bounce、Complaint 发到 SNS 主题，主题 HTTPS 订阅
+      # https://hooks.{base}/webhooks/messaging/ses/ses-main（首次推送的订阅确认由接入包自动完成）。只收 topic-arn 这个主题；SNS 用 AWS 证书签名，
+      # 不需要凭证。SES 发信同样走 smtp-main（MAIL_HOST=email-smtp.<区域>.amazonaws.com，SMTP 凭证）。
+      ses-main:
+        provider: ses
+        environment: ${MAIL_ENVIRONMENT:SANDBOX}
+        settings:
+          topic-arn: ${SES_FEEDBACK_TOPIC_ARN:}
       # B2B 贸易站发信的连接（b2b-#20、b2b-#40），由 B2B_MAIL_CONNECTION 选（缺省 smtp-b2b-shared，另有下面的 xs-b2b），启动时校验（channel-messaging 的 B2bMailConnectionCheck）：
       #   smtp-b2b        独立的服务器与账号：只取 B2B_MAIL_*，绝不回落到 MAIL_*——否则漏配口令时会把零售的 SMTP 凭证发给另一台主机
       #   smtp-b2b-shared 零售同一台服务器与凭证（dev / staging 的 Mailpit），只有发件人是 VoyageSeek
@@ -649,6 +665,8 @@ shop:
         zernio: zernio-main
       messaging:
         smtp: smtp-main
+        resend: resend-main
+        ses: ses-main
       payment:
         stripe: stripe-vsmall
         paypal: paypal-vsmall

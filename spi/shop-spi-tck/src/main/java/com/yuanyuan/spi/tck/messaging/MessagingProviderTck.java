@@ -46,6 +46,7 @@ public abstract class MessagingProviderTck extends PackageTck {
                     MessagingProvider::email,
                     names(MessagingCapability.EMAIL, MessagingCapability.EMAIL_HTML, MessagingCapability.EMAIL_HEADERS))
             .port("sms", MessagingProvider::sms, names(MessagingCapability.SMS))
+            .port("feedback", MessagingProvider::feedback, names(MessagingCapability.EMAIL_FEEDBACK))
             .build();
 
     /** TCK 用的收件地址：断言它不出现在异常消息、拒绝说明与 toString 里。 */

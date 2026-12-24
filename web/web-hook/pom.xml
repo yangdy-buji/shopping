@@ -34,6 +34,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-logistics</artifactId>
     </dependency>
+    <!-- 邮件退信与投诉回调（消息契约 1.1，/webhooks/messaging/{code}/{connectionId}） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>channel-messaging</artifactId>
+    </dependency>
     <!-- 供应链收件箱（平台 SPI 计划 S3，/webhooks/supply/{providerCode}/{connectionId}） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
