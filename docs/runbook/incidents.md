@@ -99,16 +99,16 @@
 
 告警：`shop-mail-daily-volume-near-cap`（P2，最近 24 小时 `shop_messaging_send_total{channel="email",outcome="sent"}` 超过 `MAIL_DAILY_VOLUME_WARN`，缺省 80）、`shop-mail-bounce-rate`（P2，24 小时硬退信 ≥ 3 封且超过 3%）、`shop-mail-complaint-rate`（P2，24 小时投诉超过 0.1%）。
 
-额度用满时（Resend 免费版每天 100 封、SES 按账号配额）：接入包 `messaging-smtp` 把服务商的额度类拒绝（`quota`、`sending limit`、`rate exceeded`……，SES 的 554 也算）按临时故障处理，不当成地址问题：
+额度用满时（SES 沙箱每天 200 封、出沙箱后按账号配额；备用的 Resend 免费版每天 100 封）：接入包 `messaging-smtp` 把服务商的额度类拒绝（`quota`、`sending limit`、`rate exceeded`……，SES 的 554 也算）按临时故障处理，不当成地址问题：
 - 事件驱动的邮件按“通知发送失败”的退避重投，次日额度恢复后补发。
 - 验证码（AUTH_OTP）只试一次：发不出时买家看到发送失败、可改用 Google / Apple 登录，同时 `shop-notification-send-failed` 告警（reason `sync_temporary`）。不会静默丢弃。
 
 处理：
 1. 先确认是正常增长还是异常：`notification_send_log` 当天按 template_code、小时看分布；验证码集中在少数 IP 时按盗刷处理（风控黑名单、调低 SEND_OTP 阈值）。
-2. 正常增长：Resend 升级付费档（或切到 SES，见 `docs/runbook/mail-provider.md`），然后把 `MAIL_DAILY_VOLUME_WARN` 调到新上限的 80% 并重建 lgtm。
+2. 正常增长：在 SES 控制台申请提高配额（Account dashboard → Request a sending quota increase），批下来后把 `MAIL_DAILY_VOLUME_WARN` 调到新上限的 80% 并重建 lgtm；SES 不可用时的备用见 `docs/runbook/mail-provider.md` 第 5 节。
 3. 告警邮件本身走 Grafana 的 `GF_SMTP_*`：生产不要和零售邮件共用同一个有每日上限的账号，或把 `ALERT_RECEIVER` 设为 webhook。
 
-退信与投诉：两家的回调（`/webhooks/messaging/resend/resend-main`、`/webhooks/messaging/ses/ses-main`）把硬退信与投诉地址写进抑制名单（`suppression_list`，范围 ALL），之后不再给这些地址发邮件。比例偏高时：
+退信与投诉：SES 的回调 `/webhooks/messaging/ses/ses-main`（备用的 Resend 为 `/webhooks/messaging/resend/resend-main`，未启用）把硬退信与投诉地址写进抑制名单（`suppression_list`，范围 ALL），之后不再给这些地址发邮件。比例偏高时：
 1. 看 `shop_messaging_feedback_total` 的 provider、type；日志搜 `mail feedback published`（只有事件号与条数，没有地址）。
 2. 硬退信多：通常是注册时填错邮箱或导入了旧名单；营销邮件先暂停（后台功能开关），查来源。
 3. 投诉多：检查营销邮件是否只发给订阅了的买家、退订链接是否可用；SES 的投诉率超过 0.5% 可能暂停整个账号的发信。

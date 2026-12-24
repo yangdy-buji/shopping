@@ -33,11 +33,11 @@
 - 建议用户从 Roo 抄一份纸质备份，放保险柜，防止 Roo 本身不可用。
 - 换钥匙（比如怀疑私钥泄露）：用 `age-keygen` 生成新钥匙，替换 recipients 文件里的公钥，再执行一次 `push`。旧备份仍然只能用旧私钥解开，所以旧私钥要保留到旧备份过期（90 天保留期 + 180 天版本过期）。
 
-### 2.2 美国站：S3 桶（我来建，每个收费资源先请你确认）
+### 2.2 美国站：S3 桶（已存在：2026-12-24 匿名 HEAD 返回 403、不是 404；正式机模板的实例角色已带 `prod/*` 写权限）
 
 - 桶 `shop-config-backup-<账号 ID>`，区域 us-east-1。创建时开启 **Object Lock**（会同时开启版本控制），默认保留 **GOVERNANCE 90 天**；生命周期规则：非当前版本 180 天后过期。默认加密 SSE-S3，阻止公有访问。
 - 生产主机的 EC2 角色只给 `s3:PutObject`，范围是 `arn:aws:s3:::<桶>/prod/*`（B2B 部署档与零售共用 `SHOP_ENV=prod`，同一前缀）。没有读、删、列权限。恢复时由你本人在控制台下载，或者用你的账号执行 `aws s3 cp`。
-- 主机：`sudo apt-get install -y age awscli`。在 `prod.secrets` 里加一行：
+- 主机：正式机模板的 userdata 已装 age 与 aws-cli（snap），不用另装。在 `prod.secrets` 里加一行：
   `CONFIG_BACKUP_UPLOAD_CMD='aws s3 cp --only-show-errors {} s3://<桶>/prod/{name}'`
 - 费用：每份备份只有几 KB，每月远低于 1 美元。
 

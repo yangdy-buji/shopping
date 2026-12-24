@@ -80,8 +80,8 @@ TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机�
 | `STRIPE_WEBHOOK_SECRET` | 是 | Dashboard 生产 webhook 端点的 `whsec_…` |
 | `EASYPOST_API_KEY` | 是 | EasyPost Production key（拒绝测试 key `EZTK…` 与模拟占位值；不以 `EZAK` 开头时警告请人工确认） |
 | `EASYPOST_WEBHOOK_SECRET` | 是 | 创建 EasyPost webhook 时设置的 `webhook_secret`（由我方生成：`openssl rand -hex 32`，同时填到 EasyPost 与这里） |
-| `MAIL_HOST` / `MAIL_USERNAME` / `MAIL_PASSWORD` | 是 | 业务邮件（验证码、订单通知）SMTP，587 + STARTTLS（`prod.env`）：Resend `smtp.resend.com` 或 SES `email-smtp.<region>.amazonaws.com`，切换见 [mail-provider.md](mail-provider.md)；没有它买家无法用验证码登录 |
-| `SHOP_SECRET_PROD_RESEND_WEBHOOK_SECRET` | 用 Resend 时 | Resend 退信与投诉回调的签名密钥（`whsec_…`）；没有它回调一律 400，硬退信地址不会进抑制名单 |
+| `MAIL_HOST` / `MAIL_USERNAME` / `MAIL_PASSWORD` | 是 | 业务邮件（验证码、订单通知）SMTP，587 + STARTTLS（`prod.env`）：Amazon SES `email-smtp.us-east-1.amazonaws.com` 的 SMTP 凭证（备用 Resend 见 [mail-provider.md](mail-provider.md) 第 5 节）；没有它买家无法用验证码登录 |
+| `SHOP_SECRET_PROD_RESEND_WEBHOOK_SECRET` | 改用备用 Resend 时 | Resend 退信与投诉回调的签名密钥（`whsec_…`）；没有它回调一律 400，硬退信地址不会进抑制名单 |
 | `MAIL_FROM` | 否（推导） | 缺省 `VoyageSeek <system@{base}>`（SES 须已验证该域名，DNS 记录见 [domains.md](domains.md) 第 8 节）；覆盖时写成 `'Shop <no-reply@example.com>'` |
 | `GF_SMTP_HOST` / `GF_SMTP_USER` / `GF_SMTP_PASSWORD` / `GF_SMTP_FROM` | 强烈建议 | 告警邮件 SMTP（`host:port`）；可与业务邮件共用 SES 凭证。缺失时部署警告不阻断，生产告警邮件无法投递 |
 | `GF_SMTP_STARTTLS` | 否 | `MandatoryStartTLS`（587 推荐）/ `OpportunisticStartTLS`（缺省）/ `NoStartTLS` |

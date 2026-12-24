@@ -90,10 +90,11 @@
 30. **PayPal 对账要开 “Transaction search” 权限**：staging 已处理（2026-12-23 你同意后勾上沙箱应用 VoyageSeek Staging 的这一项并重启 staging；12-24 的自动对账成功）。还要你做：
     - 建正式（Live）应用时：同样勾选 Transaction search 与 Customer disputes，否则正式环境的 PayPal 对账每天都会失败；
     - 可不做：staging 12-14 至 12-22 这 9 天的批次仍是失败状态，这几天本地没有 PayPal 流水，补跑只是清掉失败状态（后台“渠道对账”，需管理员或财务角色）。
-32. **美国站零售邮件：Resend 过渡、SES 为主（2026-12-24 你定，iteration-5 #1051，runbook `docs/runbook/mail-provider.md`）**：两家都已支持，切换只换 `MAIL_HOST` / `MAIL_USERNAME` / `MAIL_PASSWORD`；退信与投诉回调两家都接好了，写进抑制名单；额度用满按临时故障处理，并有“发信量接近上限”、退信率、投诉率三条告警。SES 出沙箱申请 12-24 已回复 AWS 补充材料（工单 179785913500879，等审核），账号级抑制名单已开。要你做的：
-    - **现在（上线前必须）**：在 Resend 验证发件域 `vsgoods.com`（Resend 后台 Domains，按提示在 Cloudflare 加记录，给我看也行）；建一把只有发信权限的 API Key 存 Roo（标题“Resend vsgoods.com sending key”）；正式机建好后在 Resend 加 webhook `https://hooks.vsgoods.com/webhooks/messaging/resend/resend-main`（只勾 `email.bounced`、`email.complained`），签名密钥存 Roo，告诉我凭证编号。
-    - **SES 批下来后**：告诉我结果；我按 runbook 第 3 节建 SNS 主题与订阅（需要你登录 AWS），你在 IAM 生成 SES SMTP 凭证存 Roo，再切到 SES。
-    - **注意**：Resend 免费版每天 100 封，上线初期够用；告警邮件（Grafana）不要和零售邮件共用这个账号的额度。
+32. **美国站零售邮件统一走 Amazon SES（2026-12-24 你定，iteration-5 #1051，runbook `docs/runbook/mail-provider.md`）**：发信是通用 SMTP，只换 `MAIL_*`；SES 的退信与投诉回调（经 SNS）已接好、写进抑制名单；额度用满按临时故障处理，并有“发信量接近上限”、退信率、投诉率三条告警。Resend 的回调代码留着备用、不启用，不用你做任何 Resend 的事。出沙箱申请 12-24 已回复 AWS 补充材料（工单 179785913500879，等审核），账号级抑制名单已开。要你做的（步骤见 runbook 第 2 节）：
+    - **现在可以做（约 5 分钟，不收费）**：CloudFormation 用 `deploy/aws/ses-feedback.json` 建堆栈 `shop-ses-feedback`（参数缺省），把输出的 `TopicArn` 告诉我；SES → Identities → `vsgoods.com` → Configuration set 设默认配置集 `shop-retail`。
+    - **SES 批下来后**：告诉我结果和新配额；SES → SMTP settings 生成 SMTP 凭证（IAM 用户 `shop-ses-smtp`），存 Roo（标题“SES SMTP shop-ses-smtp”）。
+    - **正式机上线、回调地址能从公网访问后**：把堆栈 `shop-ses-feedback` 的参数 `Subscribe` 改成 `true`，订阅确认由系统自动完成。
+    - **注意**：沙箱期间只能发给已验证的邮箱、每天 200 封，正式上线前必须出沙箱；彩排时先在 SES 验证几个测试邮箱。
 8. Stripe 正式账号与 live key、EasyPost 正式账号、SES：见三节 P0“生产目标与 live 密钥”与“用户待办”第 5 条。
 14. **美国站生产彩排（三步走第 ② 步，2026-12-16 同意）**：部署脚本已支持彩排开关 `PROD_REHEARSAL=1`（只收测试凭证、页面带“非正式环境”横幅、正式部署工作流拒绝该开关），做法见 `docs/runbook/prod-rehearsal.md`。要你本人做的：
     - 在 Stripe 测试模式给 `https://hooks.<正式域名，vsgoods.com>/webhooks/payment/stripe/stripe-vsmall` 建 webhook 端点，把 `sk_test_` / `pk_test_` / 端点的 `whsec_` 给到生产主机的 `prod.secrets`；EasyPost 测试模式同样建 webhook，提供 `EZTK` Test key 与 webhook_secret；
