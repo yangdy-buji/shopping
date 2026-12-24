@@ -1,6 +1,8 @@
 import { formatMoney as format, type Money } from "@yuanyuan/api-client";
+import clsx from "clsx";
 import Link from "next/link";
 import { productHref, quickAddMode, type ItemCard, type MoneyDto } from "@/lib/catalog";
+import { CARD_ASPECT } from "@/lib/card-image";
 import { useTranslations } from "next-intl";
 import { CardFavoriteButton } from "./card-favorite-button";
 import { CardQuickAdd } from "./card-quick-add";
@@ -12,7 +14,7 @@ function formatMoney(m: MoneyDto): string {
 }
 
 /**
- * 列表商品卡（代表变体；VS Mall 改版 #627：4:5 圆角 20 大图、悬停图片放大、收藏按钮，信息少而清楚）。
+ * 列表商品卡（代表变体；VS Mall 改版 #627：4:5（中国站 1:1，cn-#112）圆角 20 大图、悬停图片放大、收藏按钮，信息少而清楚）。
  * 只展示索引价格与划线价（价格模型判定有效时才有）；隐藏价格的商品显示“加入购物车查看价格”；同款多规格显示“N options”；
  * 多商家时显示“N sellers, from $X”（一期自营只显示价格）；活动标签来自索引（营销活动标签）。
  * 卡片不显示评分、材质、颜色色点与发货时效：索引卡片（ItemCardView）没有这些字段，不做假数据。
@@ -29,7 +31,7 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
   return (
     <article className="vs-zoom relative flex h-full flex-col gap-2">
       <Link href={href} className="group flex flex-col gap-2.5 text-ink">
-        <div className="aspect-[4/5] overflow-hidden rounded-[var(--radius-card)] bg-line">
+        <div className={clsx(CARD_ASPECT, "overflow-hidden rounded-[var(--radius-card)] bg-line")}>
           {item.mainImage && (
             // 图片来自对象存储 / CDN，域名按环境变化，暂不经 next/image 优化
             // eslint-disable-next-line @next/next/no-img-element
@@ -50,9 +52,9 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
           <h3 className="line-clamp-2 text-base font-medium leading-snug group-hover:text-brand-700 group-hover:underline">{title}</h3>
         </div>
       </Link>
-      {/* 收藏按钮叠在图片右下角，但不放进链接里（交互元素不能嵌套）：覆盖层与图片同为 4:5 */}
+      {/* 收藏按钮叠在图片右下角，但不放进链接里（交互元素不能嵌套）：覆盖层与图片同比例 */}
       {item.productId && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-[4/5] items-end justify-end p-3.5">
+        <div className={clsx(CARD_ASPECT, "pointer-events-none absolute inset-x-0 top-0 flex items-end justify-end p-3.5")}>
           <div className="pointer-events-auto">
             <CardFavoriteButton productId={item.productId} title={title} />
           </div>
@@ -107,13 +109,17 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
 /**
  * 商品网格：手机 2 列、平板 3 列、桌面 4 列，列表页（搜索 / 类目）与首页楼层、推荐同一套。
  * 列表页原为桌面 3 列（VS Mall 改版 #628），一屏只能看到一行；用户 2026-12-06 决定改为 4 列（iteration-5 #808）。
+ * dense：中国站首页用，大屏一行 6 件（cn-#112）。
  */
-export function ProductGrid({ items, label }: { items: ItemCard[]; label: string }) {
+export function ProductGrid({ items, label, dense = false }: { items: ItemCard[]; label: string; dense?: boolean }) {
   return (
-    <ul aria-label={label} className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 md:gap-x-6 md:gap-y-10 lg:grid-cols-4">
+    <ul
+      aria-label={label}
+      className={clsx("grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4", dense ? "gap-x-3 gap-y-6 md:gap-x-4 md:gap-y-7 xl:grid-cols-6" : "gap-x-4 gap-y-8 md:gap-x-6 md:gap-y-10")}
+    >
       {items.map((item, i) => (
         <li key={item.productId}>
-          <ProductCard item={item} priority={i < 4} />
+          <ProductCard item={item} priority={i < (dense ? 6 : 4)} />
         </li>
       ))}
     </ul>
