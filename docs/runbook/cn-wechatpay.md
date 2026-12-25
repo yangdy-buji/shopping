@@ -65,7 +65,11 @@
 - 退款被微信按业务规则拒绝（400 INVALID_REQUEST，含超过可退金额）进人工核对（退款异常待办 `CHANNEL_ALREADY_REFUNDED`），到商户平台查实后在后台标记。
 
 ## 真实商户小额验证
-只在中国站 staging、每笔不超过 0.10 元、每次先在对话里确认，验完立即退款。
+只在中国站 staging、每笔不超过 0.10 元、每次先在对话里确认，验完立即退款。临时切换正式密钥的做法见 `docs/runbook/cn-alipay.md` 的同名一节。
+
+2026-12-25 已验证：电脑扫码（Native）0.10 元付款、通知验签与解密、付款后页面自动跳到下单成功页、取消订单、全额退款（约 7 秒完成）。没验证：H5（等审核）、小程序付款、公众号付款、部分退款、对账单下载。
+
+正式凭证在 Roo 出海（voyageseek）空间，站点 `pay.weixin.qq.com`：商户 API 私钥 `vk_caa292a1-1949-4d77-9bf5-4560e1fae272`（商户号、AppID、证书序列号在附加参数）、微信支付公钥 `vk_901ea6f4-470d-4066-9ce4-14100b2665b0`（公钥 ID 在附加参数）、APIv3 密钥 `vk_c764f963-fa6f-4822-9c72-d2ba3853e741`。APIv2 密钥用不到，不用设。公钥 ID 里嵌的数字不是商户号，不要据此推断。
 
 ## 正式部署前核对
 站点文件（`deploy/env/cn-prod.site.env`）与 secrets 填好后，在生产主机上执行 `scripts/deploy-prod.sh --profile cn --check`，会列出缺的或格式不对的项（只报键名）。正式环境要设 `WECHATPAY_ENVIRONMENT=LIVE`；接口地址与通知地址不用写，缺省就是正式值（cn-#92）。
