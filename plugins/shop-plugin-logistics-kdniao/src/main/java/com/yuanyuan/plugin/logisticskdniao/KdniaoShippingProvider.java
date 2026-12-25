@@ -79,7 +79,8 @@ import tools.jackson.databind.node.ObjectNode;
  * </ul>
  *
  * 连接：凭证 {@code apiKey}（快递鸟 ApiKey，请求签名与推送验签共用）、{@code customerName} / {@code customerPwd}（快递公司电子面单客户号，顺丰不需要）；
- * 参数 {@code ebusiness-id}（用户 ID）、{@code shipper-code}、{@code exp-type}（缺省 2 顺丰标快）、{@code return-exp-type}（退货件，缺省同 exp-type）、{@code pay-type}（缺省 3 月结）、
+ * 参数 {@code ebusiness-id}（用户 ID）、{@code shipper-code}、{@code exp-type}（缺省 2 顺丰标快）、{@code return-exp-type}（退货件，缺省同 exp-type）、
+ * {@code outbound-pickup}（发货件打单时也通知快递员上门，缺省 false）、{@code pay-type}（缺省 3 月结）、
  * {@code month-code}、{@code template-size}、{@code goods-name}（缺省「商品」）、{@code base-url}（填了则全部接口发到这里：沙箱或测试桩），
  * {@code connect-timeout-ms} / {@code read-timeout-ms}（3000 / 10000）、承运商映射 {@code carrier-mapping}（标准码 → 快递鸟码，缺省同码）。
  * 快递鸟应答一律 HTTP 200，以 Success / ResultCode 判定。日志不记报文（含收寄件人）。
@@ -214,8 +215,8 @@ public class KdniaoShippingProvider implements ShippingProvider {
             // 退货：收发件人按原发货单传入，由包对调（买家寄回仓库）
             body.set("Sender", party(ret ? d.to() : d.from()));
             body.set("Receiver", party(ret ? d.from() : d.to()));
-            if (ret) {
-                // 退货件通知快递员上门取件（买家不打印面单，快递员现场打单，cn-#34）；正向件由仓库按日交接
+            if (ret || outboundPickup(ctx)) {
+                // 退货件一律通知快递员上门取件（买家不打印面单，快递员现场打单，cn-#34）；发货件按连接参数，没开时由仓库按日交接（cn-#119）
                 body.put("IsNotice", 0);
                 // IsNotice = 0 时取件时段必填
                 ZonedDateTime[] slot = pickupSlot(clock.instant());
@@ -345,6 +346,13 @@ public class KdniaoShippingProvider implements ShippingProvider {
     private static String expType(CallContext ctx, boolean ret) {
         String outbound = PluginSettings.nonBlank(ctx, "exp-type").orElse("2");
         return ret ? PluginSettings.nonBlank(ctx, "return-exp-type").orElse(outbound) : outbound;
+    }
+
+    /** 发货件打单时是否通知快递员上门（{@code outbound-pickup}，cn-#119）；缺省不通知，仓库按日交接。 */
+    private static boolean outboundPickup(CallContext ctx) {
+        return PluginSettings.nonBlank(ctx, "outbound-pickup")
+                .map(Boolean::parseBoolean)
+                .orElse(false);
     }
 
     /** 取件时段（北京时间）：16:00 前约当天，从一小时后（不早于 09:00）到 18:00；之后约第二天 09:00–18:00。 */

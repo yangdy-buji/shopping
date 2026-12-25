@@ -7,7 +7,7 @@
 
 ## 连接
 - 一条连接 = 一家快递公司的电子面单账号；凭证 `apiKey`（请求签名与推送验签）、`customerName` / `customerPwd`（顺丰不需要）。
-- 参数：`ebusiness-id`、`shipper-code`（缺省 SF）、`exp-type`（2 顺丰标快）、`return-exp-type`（退货，空则同 `exp-type`）、`pay-type`（3 月结）、`month-code`、`template-size`、`goods-name`（商品）、`base-url`（填了全部接口发到这里：沙箱或测试桩）、`connect-timeout-ms` / `read-timeout-ms`、平台下发的 `carrier-mapping`。
+- 参数：`ebusiness-id`、`shipper-code`（缺省 SF）、`exp-type`（2 顺丰标快）、`return-exp-type`（退货，空则同 `exp-type`）、`outbound-pickup`（发货件也通知快递员上门，缺省 false，中国站连接设 true）、`pay-type`（3 月结）、`month-code`、`template-size`、`goods-name`（商品）、`base-url`（填了全部接口发到这里：沙箱或测试桩）、`connect-timeout-ms` / `read-timeout-ms`、平台下发的 `carrier-mapping`。
 - 用户 ID 与 ApiKey 齐全 health 才 UP（不访问快递鸟）。
 
 ## 行为要点
@@ -25,7 +25,7 @@ provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有：jack
 `KdniaoShippingProviderTckTest`（物流 TCK；中国地址、人民币邮资、购买幂等钩子）；`KdniaoFlowTest`（签名与表单、退货对调、106、1157 面单文件、取消、多单推送与应答、去重键、账号核对、即时查询与订阅、技术文档签名示例）。
 
 ## C3-3b（cn-#34）
-- 退货件（`ShipmentDirection.RETURN`）下单带 `IsNotice = 0`，通知快递员上门取件；正向件不带（仓库按日交接）
+- 退货件（`ShipmentDirection.RETURN`）下单带 `IsNotice = 0`，通知快递员上门取件；正向件只在 `outbound-pickup = true` 时带（cn-#119），否则由仓库按日交接
 
 ## C3-3e（cn-#49，上线修正）
 - 要求物流契约 1.2（`spiRequires shop-spi-logistics:[1.2,2.0)`）。
@@ -36,6 +36,6 @@ provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有：jack
 
 ## 上线改动（cn-#93）
 - 顺丰下单固定传 `LogisticsRouteCode=OPEN`（返回 PDF 面单；需快递鸟技术给账号开通）；面单文件 1157 只在下单后 24 小时内有效，由履约打单后立即取回保存。
-- `IsNotice=0`（退货）必带 `StartDate` / `EndDate`：`pickupSlot`，北京时间 16 点前约当天、之后约次日 9–18 点。
+- `IsNotice=0`（退货与打开 `outbound-pickup` 的发货件）必带 `StartDate` / `EndDate`：`pickupSlot`，北京时间 16 点前约当天、之后约次日 9–18 点。
 - 现行编码表业务失败多为 105 + `Reason`：`businessFailure` 按关键字分余额 / 账号 / 地址，认不出按结果未知。`Reason` 经 `reason()` 去掉收寄件人信息与 5 位以上数字、截 80 字后才进 `providerCode` 与异常说明。
 - 订阅与即时查询同一地址 `https://api.kdniao.com/api/dist`。

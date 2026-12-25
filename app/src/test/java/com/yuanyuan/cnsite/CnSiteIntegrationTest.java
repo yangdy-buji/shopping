@@ -2298,7 +2298,9 @@ class CnSiteIntegrationTest {
                 .contains("\"ProvinceName\":\"浙江省\"")
                 .contains("\"ExpAreaName\":\"西湖区\"")
                 .contains("\"Mobile\":\"13900000000\"")
-                .doesNotContain("IsNotice");
+                // 中国站发货件也约快递员上门（cn-#119）
+                .contains("\"IsNotice\":0")
+                .contains("\"StartDate\"");
 
         assertThat(outbound).contains("\"LogisticsRouteCode\":\"OPEN\"");
 

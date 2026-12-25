@@ -115,7 +115,7 @@ class KdniaoFlowTest {
         // 12 盎司 = 0.340 千克
         assertThat(d.path("Weight").decimalValue()).isEqualByComparingTo("0.340");
         assertThat(d.path("IsReturnPrintTemplate").asString()).isEqualTo("1");
-        // 顺丰 PDF 面单模式；正向件不约取件
+        // 顺丰 PDF 面单模式；没开 outbound-pickup 时正向件不约取件
         assertThat(d.path("LogisticsRouteCode").asString()).isEqualTo("OPEN");
         assertThat(d.has("IsNotice")).isFalse();
         assertThat(d.has("StartDate")).isFalse();
@@ -136,6 +136,33 @@ class KdniaoFlowTest {
         assertThat(d.path("IsNotice").asInt()).isZero();
         assertThat(d.path("StartDate").asString()).isEqualTo("2026-12-03 11:00:00");
         assertThat(d.path("EndDate").asString()).isEqualTo("2026-12-03 18:00:00");
+    }
+
+    /** 发货件打开 outbound-pickup 后同样约快递员上门，收发件人不对调（cn-#119）；留空或 false 不约。 */
+    @Test
+    void outboundMayAskTheCourierToPickUp() {
+        server.respondWith(r -> Response.json(KdniaoShippingProviderTckTest.ORDERED));
+        var labels = provider.labels().orElseThrow();
+        labels.createShipment(
+                ctx(Map.of("outbound-pickup", "true")),
+                new CreateShipmentRequest("P#1", draft(ShipmentDirection.OUTBOUND), null, "PDF", "P"));
+        JsonNode d = data(server.requests().getLast());
+        assertThat(d.path("IsNotice").isInt()).isTrue();
+        assertThat(d.path("IsNotice").asInt()).isZero();
+        assertThat(d.path("StartDate").asString()).isEqualTo("2026-12-03 11:00:00");
+        assertThat(d.path("EndDate").asString()).isEqualTo("2026-12-03 18:00:00");
+        assertThat(d.path("Receiver").path("Name").asString()).isEqualTo("张三");
+        for (String off : java.util.List.of("", "false")) {
+            labels.createShipment(
+                    ctx(Map.of("outbound-pickup", off)),
+                    new CreateShipmentRequest("P#2", draft(ShipmentDirection.OUTBOUND), null, "PDF", "P"));
+            assertThat(data(server.requests().getLast()).has("IsNotice")).isFalse();
+        }
+        // 退货件不受开关影响，一律上门取件
+        labels.createShipment(
+                ctx(Map.of("outbound-pickup", "false")),
+                new CreateShipmentRequest("P#3", draft(ShipmentDirection.RETURN), null, "PDF", "P"));
+        assertThat(data(server.requests().getLast()).path("IsNotice").isInt()).isTrue();
     }
 
     @Test

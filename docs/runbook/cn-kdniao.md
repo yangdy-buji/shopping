@@ -15,6 +15,7 @@
 | 顺丰月结卡号（不写进仓库里的站点文件） | secrets `SHOP_SECRET_KDNIAO_MONTH_CODE` |
 | 快递产品（缺省 2 顺丰标快；特快 1） | `KDNIAO_EXP_TYPE` |
 | 退货快递产品（空则同上；电商标快等不支持上门取件，要另配） | `KDNIAO_RETURN_EXP_TYPE` |
+| 发货件打单时自动约快递员上门（缺省 `true`；和网点约好每天固定来收时设 `false`，改后重新部署） | `KDNIAO_OUTBOUND_PICKUP` |
 | 环境标记（正式环境填 `LIVE`） | `KDNIAO_ENVIRONMENT` |
 | 付款方式（缺省 3 月结） | `KDNIAO_PAY_TYPE` |
 | 轨迹接口（缺省 `paid` 增值版 8008 / 8001；沙箱与开通首月可设 `free`，即 1008 / 1002） | `KDNIAO_TRACKING_TIER` |
@@ -42,6 +43,11 @@
 - 仓到省份时效：表 `warehouse_province_transit`（仓 id、省级代码前两位、天数），按快递公司时效表配置；没配时效的仓排在配了的仓之后，都没配时不按省份选。后台页随 C4-2，之前直接写库：
   `INSERT INTO warehouse_province_transit (warehouse_id, province_code, transit_days, updated_by, updated_at) VALUES (1, '33', 1, 0, UTC_TIMESTAMP(3));`
 - 规则链：site-init 已把“就近（省份时效）”插在“整单优先”之后，后台“选仓规则”页可调顺序与时效容差。
+
+## 发货件约上门（cn-#119）
+- 打单时通知快递员上门取件（`IsNotice = 0`），时段与退货件相同：北京时间 16 点前打单约当天，之后约次日 9–18 点。没赶上或没人来时，打顺丰客服 95338 或联系负责月结账号的快递员。
+- **每张面单通知一次**：同一天多单会通知多次。每天都有货时，和网点约好固定时间来收，再把 `KDNIAO_OUTBOUND_PICKUP` 设为 `false`。
+- 快件类型须支持上门（电商标快 247 不支持）。顺丰标快（2）的发货件还没有用真实账号验证过，第一次真实试寄时核对：打单成功、快递员按时段上门、只收一次运费。报错时先设 `false` 恢复打单。
 
 ## 退货件
 退货件经快递鸟下单时通知快递员上门取件（`IsNotice = 0`，取件时段：北京时间 16 点前约当天，之后约次日 9–18 点），买家不打印面单，只看运单号；售后页不给面单下载链接。
