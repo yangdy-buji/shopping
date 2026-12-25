@@ -2,10 +2,11 @@ import { formatMoney as format, type Money } from "@yuanyuan/api-client";
 import clsx from "clsx";
 import Link from "next/link";
 import { productHref, quickAddMode, type ItemCard, type MoneyDto } from "@/lib/catalog";
-import { CARD_ASPECT } from "@/lib/card-image";
+import { CARD_ASPECT, CHINA_SITE } from "@/lib/card-image";
 import { useTranslations } from "next-intl";
 import { CardFavoriteButton } from "./card-favorite-button";
 import { CardQuickAdd } from "./card-quick-add";
+import { CnProductCard } from "./cn-product-card";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 
 function formatMoney(m: MoneyDto): string {
@@ -109,17 +110,17 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
 /**
  * 商品网格：手机 2 列、平板 3 列、桌面 4 列，列表页（搜索 / 类目）与首页楼层、推荐同一套。
  * 列表页原为桌面 3 列（VS Mall 改版 #628），一屏只能看到一行；用户 2026-12-06 决定改为 4 列（iteration-5 #808）。
- * dense：中国站首页用，大屏一行 6 件（cn-#112）。
+ * 中国站用自己的商品卡（CnProductCard，cn-#113），列数一致。
  */
-export function ProductGrid({ items, label, dense = false }: { items: ItemCard[]; label: string; dense?: boolean }) {
+export function ProductGrid({ items, label, china = CHINA_SITE }: { items: ItemCard[]; label: string; china?: boolean }) {
   return (
     <ul
       aria-label={label}
-      className={clsx("grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4", dense ? "gap-x-3 gap-y-6 md:gap-x-4 md:gap-y-7 xl:grid-cols-6" : "gap-x-4 gap-y-8 md:gap-x-6 md:gap-y-10")}
+      className={clsx("grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4", china ? "gap-x-3 gap-y-8 md:gap-x-6 md:gap-y-12" : "gap-x-4 gap-y-8 md:gap-x-6 md:gap-y-10")}
     >
       {items.map((item, i) => (
         <li key={item.productId}>
-          <ProductCard item={item} priority={i < (dense ? 6 : 4)} />
+          {china ? <CnProductCard item={item} priority={i < 4} /> : <ProductCard item={item} priority={i < 4} />}
         </li>
       ))}
     </ul>

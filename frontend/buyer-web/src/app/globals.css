@@ -18,6 +18,7 @@
   --color-line-strong: #e0cdb3;  /* 禁用描边、色点边框 */
   --color-surface: #ffffff;      /* 卡片 */
   --color-surface-muted: #fff8ef;/* Sunlit Cream：页面底色 */
+  --color-tile: #f4f1ec;         /* 中国站商品图底（cn-#113） */
   --color-disabled: #e8dccb;     /* 禁用按钮底（可可棕 / 灰褐字） */
   --color-on-brand-muted: #ffebd6; /* 青绿底上的次要文字（页脚链接）；深青绿底 6.2:1 */
   --color-coral-50: #ffe7e1;     /* 首页 About 卡片底（CC） */
@@ -31,6 +32,22 @@
   --radius-panel: 1.75rem;       /* 28：首屏、横幅、购买卡片 */
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+/*
+ * 中国站（cn-#113）：底色、描边、公告条收成低饱和的暖灰，圆角小一号；标题与正文同一套字体——Jakarta 只有拉丁字符且只载入粗体，
+ * 中文标题里夹的数字会比汉字粗一截。青绿品牌色与文字色不变，对比度只升不降。
+ */
+html[lang="zh-CN"] {
+  --color-surface-muted: #faf9f7;
+  --color-line: #ebe6de;
+  --color-line-strong: #d3cbbf;
+  --color-highlight: #efeae1;
+  --color-warm-100: #f1ece3;
+  --radius-card: 0.875rem;
+  --radius-panel: 1.25rem;
+  --font-sans: var(--font-inter), "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: var(--font-sans);
 }
 
 html {

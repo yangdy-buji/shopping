@@ -855,6 +855,8 @@
   },
   "catalog": {
     "homeFloors": {
+      "viewAll": "View all",
+      "viewAllOf": "View all: {name}",
       "featured": "Featured",
       "categories": "Categories",
       "products": "Products",

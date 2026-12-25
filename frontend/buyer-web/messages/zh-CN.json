@@ -855,6 +855,8 @@
   },
   "catalog": {
     "homeFloors": {
+      "viewAll": "查看全部",
+      "viewAllOf": "查看全部：{name}",
       "featured": "精选推荐",
       "categories": "分类",
       "products": "商品",

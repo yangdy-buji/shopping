@@ -22,12 +22,15 @@ export function CardQuickAdd({
   href,
   title,
   price,
+  compact = false,
 }: {
   offerId: string;
   href: string;
   title: string;
   /** 埋点 add_to_cart 的单价。 */
   price?: { amount?: string; currency?: string } | null;
+  /** 中国站商品卡：圆形图标按钮，读屏名称不变（cn-#113）。 */
+  compact?: boolean;
 }) {
   const t = useTranslations("catalog.cardQuickAdd");
   const [state, setState] = useState<"idle" | "busy" | "added" | "failed">("idle");
@@ -48,6 +51,34 @@ export function CardQuickAdd({
       setState("failed");
     }
   };
+
+  if (compact) {
+    return (
+      <div className="flex flex-none flex-col items-end gap-1">
+        <button
+          type="button"
+          onClick={add}
+          disabled={state === "busy"}
+          aria-label={state === "added" ? t("addedLabel", { title }) : t("addLabel", { title })}
+          title={state === "added" ? t("added") : t("add")}
+          data-testid="card-quick-add"
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-line-strong text-ink transition-colors duration-150 hover:border-brand-600 hover:bg-brand-600 hover:text-white disabled:opacity-60"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <path d={state === "added" ? "M5 12.5l4.5 4.5L19 7.5" : "M12 5v14M5 12h14"} />
+          </svg>
+        </button>
+        <span role="status" className="text-xs">
+          {state === "added" && (
+            <a className="text-brand-700 underline underline-offset-4" href="/cart">
+              {t("viewCart")}
+            </a>
+          )}
+          {state === "failed" && <span className="text-danger-600">{t("addFailed")}</span>}
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">

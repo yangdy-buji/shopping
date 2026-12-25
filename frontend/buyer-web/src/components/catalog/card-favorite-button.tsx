@@ -1,6 +1,7 @@
 "use client";
 
 import { ApiError } from "@yuanyuan/api-client";
+import clsx from "clsx";
 import { useState } from "react";
 import { buyerAssetApi } from "@/lib/buyer-assets";
 import { useTranslations } from "next-intl";
@@ -9,7 +10,7 @@ import { useTranslations } from "next-intl";
  * 商品卡上的收藏按钮（VS Mall 改版 #627）：列表一页 24 张卡，不逐张查收藏状态（避免 24 个请求），初始显示未收藏；
  * 点击即收藏（PUT 幂等，已收藏过也不会重复），再点取消。未登录（接口 401）去登录并带回当前页。完整状态在详情页与“收藏”页。
  */
-export function CardFavoriteButton({ productId, title }: { productId: string; title: string }) {
+export function CardFavoriteButton({ productId, title, subtle = false }: { productId: string; title: string; /** 中国站商品卡：无阴影、小一号（cn-#113） */ subtle?: boolean }) {
   const t = useTranslations("catalog.cardFavorite");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,7 +44,10 @@ export function CardFavoriteButton({ productId, title }: { productId: string; ti
       aria-pressed={saved}
       aria-label={saved ? t("removeFromSaved", { title }) : t("save", { title })}
       data-testid="card-favorite"
-      className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-ink shadow-[0_2px_8px_rgba(58,42,34,0.16)] transition-colors duration-150 hover:bg-brand-50 hover:text-brand-700 disabled:opacity-60"
+      className={clsx(
+        "flex items-center justify-center rounded-full text-ink transition-colors duration-150 hover:text-brand-700 disabled:opacity-60",
+        subtle ? "h-10 w-10 bg-surface/80 hover:bg-surface" : "h-11 w-11 bg-surface shadow-[0_2px_8px_rgba(58,42,34,0.16)] hover:bg-brand-50",
+      )}
     >
       <svg
         width="20"
