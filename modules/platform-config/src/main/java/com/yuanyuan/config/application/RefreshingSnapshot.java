@@ -3,12 +3,15 @@ package com.yuanyuan.config.application;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * 进程内缓存快照：超过 TTL 后由下一次读取同步刷新；刷新失败时继续使用旧快照（数据库短暂不可用不影响读取）。
+ *
+ * <p>加载途中被失效的快照不算新：加载可能在改动提交前就读了库，若当成新快照，改动要等 TTL 过后才生效（变更 iteration-5 #1055）。
  */
 final class RefreshingSnapshot<T> {
 
@@ -22,6 +25,10 @@ final class RefreshingSnapshot<T> {
     private final Clock clock;
     private volatile T value;
     private volatile Instant loadedAt = Instant.EPOCH;
+    /** 失效次数；与 {@link #loadedVersion} 不同说明快照开始加载之后又失效过。 */
+    private final AtomicLong version = new AtomicLong();
+
+    private volatile long loadedVersion;
 
     RefreshingSnapshot(Supplier<T> loader, Duration ttl, Clock clock, T initial) {
         this.loader = loader;
@@ -31,9 +38,9 @@ final class RefreshingSnapshot<T> {
     }
 
     T get() {
-        if (clock.instant().isAfter(loadedAt.plus(ttl))) {
+        if (stale()) {
             synchronized (this) {
-                if (clock.instant().isAfter(loadedAt.plus(ttl))) {
+                if (stale()) {
                     refresh();
                 }
             }
@@ -42,16 +49,22 @@ final class RefreshingSnapshot<T> {
     }
 
     void invalidate() {
-        loadedAt = Instant.EPOCH;
+        version.incrementAndGet();
+    }
+
+    private boolean stale() {
+        return loadedVersion != version.get() || clock.instant().isAfter(loadedAt.plus(ttl));
     }
 
     private void refresh() {
+        long loading = version.get(); // 必须在读库之前取
         try {
             value = loader.get();
         } catch (RuntimeException e) {
             log.warn("config snapshot refresh failed, keep previous snapshot", e);
         } finally {
             loadedAt = clock.instant();
+            loadedVersion = loading;
         }
     }
 }
