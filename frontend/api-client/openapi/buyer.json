@@ -12644,7 +12644,16 @@
           "brandWordmark": {
             "type": "string"
           },
+          "businessLicenseCompanyType": {
+            "type": "string"
+          },
           "businessLicenseCreditCode": {
+            "type": "string"
+          },
+          "businessLicenseLegalRepresentative": {
+            "type": "string"
+          },
+          "businessLicenseRegisteredCapital": {
             "type": "string"
           },
           "businessLicenseUrl": {

@@ -138,7 +138,7 @@ export function SiteFooter({
             </li>
           </ul>
         </div>
-        {(info.icpNo || info.psbNo || info.businessLicenseCreditCode || info.businessLicenseUrl) && (
+        {(info.icpNo || info.psbNo || info.businessLicenseCreditCode) && (
           <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 text-[13px]" data-testid="site-filing">
             {info.icpNo && (
               <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" className={LINK} aria-label={`${t("icpNo")} ${info.icpNo}`}>
@@ -146,15 +146,9 @@ export function SiteFooter({
               </a>
             )}
             {info.psbNo && <span aria-label={`${t("psbNo")} ${info.psbNo}`}>{info.psbNo}</span>}
-            {(info.businessLicenseCreditCode || info.businessLicenseUrl) && (
-              <span data-testid="business-license">
-                {info.businessLicenseUrl ? (
-                  <a href={info.businessLicenseUrl} target="_blank" rel="noopener noreferrer" className={LINK}>{t("businessLicense")}</a>
-                ) : (
-                  t("businessLicense")
-                )}
-                {info.businessLicenseCreditCode && ` ${t("creditCode", { code: info.businessLicenseCreditCode })}`}
-              </span>
+            {/* 主体信息在营业执照页完整公示，首页只放链接标识（cn-#114） */}
+            {info.businessLicenseCreditCode && (
+              <Link href="/business-license" className={LINK} data-testid="business-license">{t("businessLicense")}</Link>
             )}
           </div>
         )}

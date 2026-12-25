@@ -5149,7 +5149,10 @@ export interface components {
             announcement?: components["schemas"]["Announcement"];
             brandName?: string;
             brandWordmark?: string;
+            businessLicenseCompanyType?: string;
             businessLicenseCreditCode?: string;
+            businessLicenseLegalRepresentative?: string;
+            businessLicenseRegisteredCapital?: string;
             businessLicenseUrl?: string;
             businessZone?: string;
             challengeProvider?: string;

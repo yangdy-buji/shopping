@@ -147,4 +147,18 @@ class SiteSettingsControllerTest {
         var http = settings(Map.of("site.business-license.url", "http://example.cn/l.jpg"), List.of("zh-CN"));
         assertThat(http.businessLicenseUrl()).isNull();
     }
+
+    @Test
+    void businessLicenseDetailsAreReturnedWhenConfigured() {
+        // 营业执照页的企业类型、法定代表人、注册资本（《网络交易监督管理办法》第十二条，cn-#114）：没配为 null
+        var s = settings(
+                Map.of(
+                        "site.business-license.company-type", " 有限责任公司 ",
+                        "site.business-license.legal-representative", "张三",
+                        "site.business-license.registered-capital", ""),
+                List.of("zh-CN"));
+        assertThat(s.businessLicenseCompanyType()).isEqualTo("有限责任公司");
+        assertThat(s.businessLicenseLegalRepresentative()).isEqualTo("张三");
+        assertThat(s.businessLicenseRegisteredCapital()).isNull();
+    }
 }

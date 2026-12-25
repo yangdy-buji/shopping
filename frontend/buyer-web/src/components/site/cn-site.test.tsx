@@ -7,6 +7,7 @@ import zhCN from "../../../messages/zh-CN.json";
 import { siteLocale } from "@/i18n/config";
 import { loadMessages, mergeMessages } from "@/i18n/messages";
 import { defaultSiteParams, getSiteSettings } from "@/lib/site";
+import BusinessLicensePage from "@/app/business-license/page";
 import { SiteFooter } from "./site-footer";
 
 /** 中国站 C1-2（变更 cn-#26）：构建期语言、站点参数与页脚备案号。 */
@@ -158,16 +159,27 @@ describe("页脚备案号（中国站）", () => {
     expect(screen.queryByTestId("footer-email")).toBeNull();
   });
 
-  it("营业执照公示（cn-#62）：有链接时“营业执照”链到公示页并显示统一社会信用代码；只有代码时不出链接", () => {
-    renderFooter({ businessLicenseCreditCode: "91330106MA2KXXXX0B", businessLicenseUrl: "https://static.vsshop.cn/license.jpg" });
-    const link = screen.getByRole("link", { name: "Business license" });
-    expect(link.getAttribute("href")).toBe("https://static.vsshop.cn/license.jpg");
-    expect(link.getAttribute("rel")).toContain("noopener");
-    expect(screen.getByTestId("business-license").textContent).toContain("Unified social credit code 91330106MA2KXXXX0B");
-    cleanup();
+  it("营业执照公示（cn-#114）：页脚只放链接，信用代码不写在页脚；没配信用代码时不显示", () => {
     renderFooter({ businessLicenseCreditCode: "91330106MA2KXXXX0B" });
-    expect(screen.queryByRole("link", { name: "Business license" })).toBeNull();
-    expect(screen.getByTestId("business-license").textContent).toContain("91330106MA2KXXXX0B");
+    expect(screen.getByRole("link", { name: "Business license" }).getAttribute("href")).toBe("/business-license");
+    expect(document.body.textContent).not.toContain("91330106MA2KXXXX0B");
+    cleanup();
+    renderFooter({ icpNo: "浙ICP备2026000000号-1" });
+    expect(screen.queryByTestId("business-license")).toBeNull();
+  });
+
+  it("营业执照页（cn-#114）：列出已配置的登载项，没配的不显示；没配信用代码时 404", async () => {
+    settings.value = {
+      country: "CN", legalEntityName: "杭州某某科技有限公司", legalAddress: "杭州市某某路 1 号",
+      businessLicenseCreditCode: "91330106MA2KXXXX0B", businessLicenseCompanyType: "有限责任公司", businessLicenseLegalRepresentative: "张三",
+    };
+    render(await BusinessLicensePage());
+    const text = screen.getByTestId("license-details").textContent;
+    for (const v of ["杭州某某科技有限公司", "91330106MA2KXXXX0B", "有限责任公司", "张三", "杭州市某某路 1 号"]) expect(text).toContain(v);
+    expect(text).not.toContain("Registered capital");
+    settings.value = { country: "US" };
+    await expect(BusinessLicensePage()).rejects.toThrow();
+    settings.value = {};
   });
 
   it("站点设置的执照链接只认 https", async () => {

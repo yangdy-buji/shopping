@@ -176,6 +176,18 @@
       "metaTitle": "结算",
       "backToCart": "返回购物车"
     },
+    "businessLicense": {
+      "title": "营业执照",
+      "metaDescription": "网站经营者的营业执照登载信息。",
+      "intro": "本网站由以下主体经营，信息以营业执照登载内容为准。",
+      "name": "名称",
+      "creditCode": "统一社会信用代码",
+      "companyType": "类型",
+      "legalRepresentative": "法定代表人",
+      "registeredCapital": "注册资本",
+      "address": "住所",
+      "viewLicense": "查看营业执照"
+    },
     "contact": {
       "contactUs": "联系我们",
       "weAreHappyToHelp": "订单、退货、无障碍或隐私方面的问题，我们都乐意帮你。",
@@ -1436,7 +1448,6 @@
       "icpNo": "ICP 备案号",
       "psbNo": "公安备案号",
       "businessLicense": "营业执照",
-      "creditCode": "统一社会信用代码 {code}",
       "serviceEmail": "客服邮箱 {email}",
       "account": "我的",
       "yourAccount": "我的账号",
