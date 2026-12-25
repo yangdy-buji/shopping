@@ -140,6 +140,9 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
 
 ## 3. 与 m6 门禁错开
 
+> **2026-12-25 起门禁默认不用 m6**（用户同意）：www.vsshop.cn 由 m6 提供，支付宝审核期间不能停。开发机 `~/.cache/shop-spi` 的 `gate-any.sh`、`remote-gate.sh` 跳过或拒绝 m6；确需使用时在命令前加 `SHOP_GATE_ALLOW_M6=1`，彻底还原用同目录的 `*.bak-20261224-m6off`。审核期间中国站部署避开北京时间 9:00–21:00。
+> 同日在 m6 上关掉了“自动安装 macOS 更新”（前两次自动更新都在凌晨重启了机器），并放好 Colima 登录后自启（`com.yuanyuan.colima`，下次登录生效，未经真实重启验证）。m6 重启后先看网站，没恢复就运行 `colima start`。macOS 更新改为手动，审核结束后再装。每晚全量只在开发机上跑，不影响本站。
+
 - **部署与门禁互斥**：env 文件的 `DEPLOY_GATE_LOCK=~/gate/lock` 让部署脚本在 m6 上取门禁通道同一把锁（mkdir 锁，陈旧判定相同），镜像构建与门禁不会同时跑。
 - **门禁期间停掉中国站 staging**：门禁通道脚本 `~/.cache/shop-spi/remote-gate.sh`（开发机，仓库外）在 m6 上取到锁后 `docker stop` 全部 `shop-cn-staging-*` 容器，门禁结束（含失败）后 `docker start` 回来。门禁期间中国站 staging 不可用（约 25 分钟）。
 - 门禁结束后容器按原样启动，不重新跑迁移与 site-init；数据在命名卷里不丢。
