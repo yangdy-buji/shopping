@@ -169,6 +169,7 @@ class ShippingSettingAdminController {
             String labelMode,
             String shipTrigger,
             boolean showTrackingBeforePickup,
+            Boolean courierPickupEnabled,
             int version) {}
 
     @Operation(summary = "发货设置")
@@ -182,6 +183,7 @@ class ShippingSettingAdminController {
                 d.labelMode(),
                 d.shipTrigger(),
                 d.showTrackingBeforePickup(),
+                d.courierPickupEnabled(),
                 d.expectedVersion());
     }
 
@@ -198,6 +200,7 @@ class ShippingSettingAdminController {
                     req.labelMode(),
                     req.shipTrigger(),
                     req.showTrackingBeforePickup(),
+                    req.courierPickupEnabled(),
                     req.version(),
                     operator));
             record(
@@ -210,7 +213,9 @@ class ShippingSettingAdminController {
                             "cooling",
                             req.coolingMinutes(),
                             "trigger",
-                            req.shipTrigger()));
+                            req.shipTrigger(),
+                            "courierPickup",
+                            String.valueOf(req.courierPickupEnabled())));
         });
     }
 

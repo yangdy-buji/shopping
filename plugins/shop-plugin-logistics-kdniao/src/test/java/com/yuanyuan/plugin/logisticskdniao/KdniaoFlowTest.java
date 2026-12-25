@@ -139,6 +139,30 @@ class KdniaoFlowTest {
     }
 
     @Test
+    void outboundLabelsBookAPickupOnlyWhenAsked() {
+        server.respondWith(r -> Response.json(KdniaoShippingProviderTckTest.ORDERED));
+        ShipmentDraft base = draft(ShipmentDirection.OUTBOUND);
+        ShipmentDraft d = new ShipmentDraft(
+                base.from(),
+                base.to(),
+                base.parcel(),
+                base.direction(),
+                base.candidateServices(),
+                new ShipmentOptions(false, null, null, false, null, true));
+        provider.labels()
+                .orElseThrow()
+                .createShipment(
+                        ctx(Map.of()), new CreateShipmentRequest("D20261203003#1", d, null, "PDF", "D20261203003"));
+        JsonNode sent = data(server.requests().getFirst());
+        // 收发件人不对调，只加通知与时段（cn-#119）
+        assertThat(sent.path("Receiver").path("Name").asString()).isEqualTo("张三");
+        assertThat(sent.path("IsNotice").isInt()).isTrue();
+        assertThat(sent.path("IsNotice").asInt()).isZero();
+        assertThat(sent.path("StartDate").asString()).isEqualTo("2026-12-03 11:00:00");
+        assertThat(sent.path("EndDate").asString()).isEqualTo("2026-12-03 18:00:00");
+    }
+
+    @Test
     void pickupSlotStaysWithinCourierHours() {
         assertThat(slot("2026-12-02T22:00:00Z")).containsExactly("2026-12-03 09:00:00", "2026-12-03 18:00:00");
         assertThat(slot("2026-12-03T07:59:00Z")).containsExactly("2026-12-03 16:59:00", "2026-12-03 18:00:00");

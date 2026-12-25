@@ -23,6 +23,7 @@ import {
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { t } from "../../i18n";
+import { useChinaSite } from "../../site";
 
 export type ShipSetting = {
   autoLabelEnabled?: boolean;
@@ -30,6 +31,8 @@ export type ShipSetting = {
   labelMode?: string;
   shipTrigger?: string;
   showTrackingBeforePickup?: boolean;
+  /** 打单时通知快递员上门取件（中国站，cn-#119） */
+  courierPickupEnabled?: boolean;
   version?: number;
 };
 export type ShipRuleItem = {
@@ -115,6 +118,7 @@ export function ShippingSettingsPage() {
 function SettingTab() {
   const { message } = App.useApp();
   const qc = useQueryClient();
+  const china = useChinaSite();
   const q = useQuery({ meta: { silentError: true }, queryKey: ["ship-setting"], queryFn: settingsApi.setting });
   const [form] = Form.useForm<ShipSetting>();
   const [saving, setSaving] = useState(false);
@@ -160,6 +164,15 @@ function SettingTab() {
         <Form.Item name="showTrackingBeforePickup" valuePropName="checked">
           <Checkbox>{t("揽收前向买家展示运单号")}</Checkbox>
         </Form.Item>
+        {china && (
+          <Form.Item
+            name="courierPickupEnabled"
+            valuePropName="checked"
+            extra={t("每打一单就约一次：北京时间 16 点前约当天，之后约次日 9–18 点。已和快递公司约好每天固定来收时不要打开。")}
+          >
+            <Checkbox>{t("打单时通知快递员上门取件")}</Checkbox>
+          </Form.Item>
+        )}
         <Button type="primary" onClick={save} loading={saving}>
           {t("保存设置")}</Button>
       </Form>

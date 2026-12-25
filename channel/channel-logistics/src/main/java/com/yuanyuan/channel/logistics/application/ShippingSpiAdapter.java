@@ -342,7 +342,8 @@ public final class ShippingSpiAdapter implements LogisticsProvider, PurchaseLook
                                 d.options().insuranceAmount(),
                                 d.options().hazmatClass(),
                                 d.options().poBox(),
-                                d.options().labelRemark()));
+                                d.options().labelRemark(),
+                                d.options().courierPickup()));
     }
 
     static ShippingParty party(PostalAddress a) {

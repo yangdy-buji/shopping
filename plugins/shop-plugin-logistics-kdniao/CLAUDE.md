@@ -25,10 +25,10 @@ provided：shop-spi-logistics、bmf、spring-context、slf4j-api。私有：jack
 `KdniaoShippingProviderTckTest`（物流 TCK；中国地址、人民币邮资、购买幂等钩子）；`KdniaoFlowTest`（签名与表单、退货对调、106、1157 面单文件、取消、多单推送与应答、去重键、账号核对、即时查询与订阅、技术文档签名示例）。
 
 ## C3-3b（cn-#34）
-- 退货件（`ShipmentDirection.RETURN`）下单带 `IsNotice = 0`，通知快递员上门取件；正向件不带（仓库按日交接）
+- 退货件（`ShipmentDirection.RETURN`）下单带 `IsNotice = 0`，通知快递员上门取件；正向件缺省不带（仓库按日交接），`ShipmentOptions.courierPickup` 为真时也带（发货设置“打单时通知快递员上门取件”，契约 1.3，cn-#119）
 
 ## C3-3e（cn-#49，上线修正）
-- 要求物流契约 1.2（`spiRequires shop-spi-logistics:[1.2,2.0)`）。
+- 要求物流契约 1.2（cn-#119 起为 1.3：`spiRequires shop-spi-logistics:[1.3,2.0)`）。
 - 轨迹：连接参数 `tracking-tier` 缺省 `paid`，订阅 8008、查询 8001（增值版）；`free` 为免费测试接口 1008 / 1002（沙箱与开通首月）。
 - 顺丰、中通订阅与查询带 `TrackingHint` 的手机号后四位（`CustomerName`）；其他快递公司与没有提示时不传。
 - 面单 `Remark` 截到 20 字（手册 3.4.7）。

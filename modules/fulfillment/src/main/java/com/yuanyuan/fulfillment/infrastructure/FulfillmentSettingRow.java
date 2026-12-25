@@ -16,6 +16,9 @@ public class FulfillmentSettingRow {
     public String labelMode;
     public String shipTrigger;
     public Boolean showTrackingBeforePickup;
+    /** 发货打单时通知快递员上门取件（cn-#119；中国站快递鸟，美国站提供方忽略）。 */
+    public Boolean courierPickupEnabled;
+
     public Integer ruleVersion;
     public Integer version;
     public LocalDateTime updatedAt;
