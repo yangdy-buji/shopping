@@ -163,7 +163,7 @@ deploy/launchd/install-colima-autostart.sh --remove   # 卸载（不停 Colima�
   加 `--skip-db-update`；每晚全量设 0 强制更新。m6 外网下载约 50 KB/s，曾因下载超时记失败。某台机器的库过期又下载很慢时，
   从 nym6 的 `~/.cache/shop-ci/trivy-cache/db` 打包拷过去（约 190 MB）。
 - **环境注意**：nym6 上 docker / colima 在 `~/opt/bin`，非交互 ssh 启动门禁要自己带上 PATH；nym6 的 Colima 虚拟机 8 GB，
-  dev 常驻约 4 GB，门禁 MySQL 可能被 OOM 杀（`colima ssh -- sudo dmesg -T | grep "Killed process"`），优先用 m6 通道；
+  dev 常驻约 4 GB，门禁 MySQL 可能被 OOM 杀（`colima ssh -- sudo dmesg -T | grep "Killed process"`），每晚全量会自动暂停 dev；m6 通道 2026-12-25 起默认停用（中国站在上面，见 cn-staging-m6.md 第 3 节）；
   m6 / walle 从 nym6 连接时若提示 Tailscale SSH 二次验证，要用户在浏览器批准。
 
 ## 5. 常见问题
