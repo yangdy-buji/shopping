@@ -135,7 +135,7 @@ class SiteSettingsControllerTest {
         assertThat(s.psbNo()).isEqualTo("浙公网安备33010602000000号");
         assertThat(s.servicePhone()).isEqualTo("400-000-0000");
         assertThat(s.serviceHours()).isEqualTo("每天 9:00–21:00");
-        assertThat(s.loginMethods()).containsExactly("phone-otp");
+        assertThat(s.loginMethods()).containsExactly("phone-otp", "wechat");
         assertThat(s.returnWindowDays()).isEqualTo(7);
         assertThat(s.taxInclusive()).isTrue();
         assertThat(s.brandWordmark()).isEqualTo("vsshop.cn");
