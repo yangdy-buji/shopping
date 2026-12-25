@@ -48,7 +48,7 @@
 | 会员套餐 | 未知：需确认已实名认证、已开通付费会员（含电子面单与在途监控-国内版） | — |
 | 顺丰月结卡号 | 已有（2026-12-25，凭证 `vk_b4758d64-9663-4a01-b054-458c3ed99f35`） | secrets `SHOP_SECRET_KDNIAO_MONTH_CODE` |
 | 中通 / 圆通电子面单客户号与密码 | 一期不需要（HTML 面单要云打印） | secrets `_CUSTOMER_NAME` / `_CUSTOMER_PWD` |
-| 推送地址 | 待 C5-1：`https://hooks.vsshop.cn/webhooks/logistics/kdniao/kdniao-sf`，在快递鸟后台「推送设置」填写 | — |
+| 推送地址 | 待 C5-1：`https://hooks.vsshop.cn/webhooks/logistics/kdniao/kdniao-sf`，在快递鸟后台「产品管理 → 回调地址」填写 | — |
 
 ## 5. 验证步骤
 

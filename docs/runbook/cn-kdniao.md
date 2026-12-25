@@ -5,7 +5,7 @@
 ## 需要的资料（用户待办）
 - 快递鸟账号：用户 ID（EBusinessID）与 ApiKey，开通电子面单与轨迹推送（会员套餐）。
 - 快递公司电子面单账号：顺丰月结卡号（MonthCode）；中通 / 圆通的电子面单客户号与密码（CustomerName / CustomerPwd），找当地网点开通并充值单号。
-- 推送地址在快递鸟后台「推送设置」填写（沙箱调通后保存会同步到正式环境）。
+- 推送地址在快递鸟用户后台「产品管理 → 回调地址」（https://biz.kdniao.com/data-line/callback-setting-view ）填写；保存前会发一次测试请求，后端验签通过才能保存，每次修改都要账号本人的短信验证码。旧文档里的 PushQueryParam 页已不用。地址按快递鸟账号保存：换成公司账号，或改用 `hooks.vsshop.cn` 时，都要重新设置。
 
 ## 部署配置
 | 项 | 环境变量 / secrets |
@@ -91,7 +91,7 @@ KDNIAO_BASE_URL=
 KDNIAO_EBUSINESS_ID=1943950
 KDNIAO_API_KEY_REF=secret:staging/kdniao-live/api-key
 ```
-快递鸟后台「推送设置」填 `https://www.vsshop.cn/webhooks/logistics/kdniao/kdniao-sf`（测试站的 `hooks.vsshop.cn` 还没有解析）。
+快递鸟后台「产品管理 → 回调地址」填 `https://www.vsshop.cn/webhooks/logistics/kdniao/kdniao-sf`（测试站的 `hooks.vsshop.cn` 还没有解析）。2026-12-25 已部署并设好，快递鸟的测试请求验签通过；真实包裹的轨迹推送还没验过。
 
 验证顺序：真实在途单号查轨迹（不下单）→ 手动打一张面单、核对 PDF、立即取消 → 真寄一个包裹，看揽收、在途、签收推送 → 上门退货一单。后三步每次先问用户。换回模拟服务：`KDNIAO_BASE_URL=http://kdniao-mock:12122`、`KDNIAO_EBUSINESS_ID=1999999`，去掉另外两项再部署；没换回之前保持自动打单关闭。
 

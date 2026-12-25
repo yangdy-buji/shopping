@@ -10,6 +10,7 @@ import com.yuanyuan.SharedMySql;
 import com.yuanyuan.app.site.SiteIdentityCheck;
 import com.yuanyuan.app.site.SiteInitService;
 import com.yuanyuan.bmf.config.BizConfigRegistry;
+import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.site.SiteIdentity;
 import com.yuanyuan.config.api.BizIdentityApi;
@@ -45,6 +46,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -484,6 +486,9 @@ class CnSiteIntegrationTest {
     }
 
     @Autowired
+    StringRedisTemplate redisTemplate;
+
+    @Autowired
     SiteInitService siteInit;
 
     @Autowired
@@ -827,6 +832,75 @@ class CnSiteIntegrationTest {
             setConfig("site.invite-only.enabled", "false");
             setConfig("site.invite-only.phones", "");
         }
+    }
+
+    /** 重发后，同一设备先前那条短信验证码仍可用；每条各自最多猜 5 次；用掉一个其余作废；别的设备的挑战不互认（cn-#118）。 */
+    @Test
+    void anEarlierSmsCodeStillWorksAfterResendingOnTheSameDevice() throws Exception {
+        String phone = "13800138055";
+        CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+        CookieManager otherCookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient other = HttpClient.newBuilder().cookieHandler(otherCookies).build();
+        for (HttpClient c : List.of(http, other)) {
+            c.send(
+                    HttpRequest.newBuilder(uri("/api/buyer/v1/auth/providers"))
+                            .GET()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+        }
+        SMS.clear();
+        String first = registerCode(http, cookies, phone);
+        String firstCode = lastSmsCode();
+        String second = registerCode(http, cookies, phone);
+        String secondCode = lastSmsCode();
+        String foreign = registerCode(other, otherCookies, phone);
+        assertThat(List.of(first, second, foreign)).doesNotHaveDuplicates();
+
+        // 别的设备拿着自己的挑战，用不了这台设备收到的验证码
+        assertThat(register(other, otherCookies, foreign, phone, firstCode)).contains("AUTH_OTP_INVALID");
+        // 输错一次：提交的与更早的各记一次，不因同时有效而多出猜测次数
+        assertThat(register(http, cookies, second, phone, wrongCode(firstCode, secondCode)))
+                .contains("AUTH_OTP_INVALID");
+        assertThat(jdbc.sql("SELECT attempts FROM otp_challenge WHERE id IN (:ids) ORDER BY id")
+                        .param("ids", List.of(Long.parseLong(first), Long.parseLong(second)))
+                        .query(Integer.class)
+                        .list())
+                .containsExactly(1, 1);
+
+        assertThat(register(http, cookies, second, phone, firstCode)).contains("\"newlyRegistered\":true");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM otp_challenge WHERE id IN (:ids) AND consumed_at IS NULL")
+                        .param("ids", List.of(Long.parseLong(first), Long.parseLong(second), Long.parseLong(foreign)))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+    }
+
+    /** 发注册验证码并返回挑战 id；先清掉 60 秒冷却，免得测试里真等。 */
+    private String registerCode(HttpClient http, CookieManager cookies, String phone) throws Exception {
+        redisTemplate.delete("otp:cd:" + Hashes.sha256Hex("phone:+86" + phone));
+        HttpResponse<String> r =
+                post(http, cookies, "/api/buyer/v1/auth/register/otp", "{\"phone\":\"" + phone + "\"}");
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        return field(r.body(), "challengeId");
+    }
+
+    private static String wrongCode(String... taken) {
+        return List.of("000000", "111111", "222222").stream()
+                .filter(c -> !List.of(taken).contains(c))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private String register(HttpClient http, CookieManager cookies, String challengeId, String phone, String code)
+            throws Exception {
+        return post(
+                        http,
+                        cookies,
+                        "/api/buyer/v1/auth/register",
+                        "{\"challengeId\":\"" + challengeId + "\",\"phone\":\"+86" + phone + "\",\"code\":\"" + code
+                                + "\",\"agreementAccepted\":true}")
+                .body();
     }
 
     /**

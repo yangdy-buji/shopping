@@ -1,9 +1,11 @@
 package com.yuanyuan.user.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -26,6 +28,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -118,6 +121,62 @@ class OtpSmsTest {
                 .isInstanceOfSatisfying(
                         BizException.class, e -> assertThat(e.code()).isEqualTo("AUTH_OTP_INVALID"));
         assertThatThrownBy(() -> otp.verifySms(60L, "+8613900139000", "LOGIN", "123456"))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("AUTH_OTP_INVALID"));
+    }
+
+    private OtpChallengeRow row(long id, String code) {
+        OtpChallengeRow r = new OtpChallengeRow();
+        r.id = id;
+        r.channel = "SMS";
+        r.purpose = "REGISTER";
+        r.targetHash = OtpService.phoneHash(PHONE);
+        r.codeHash = Hashes.hmacSha256Hex(keys.hmacKey(), "otp:" + id + ":" + code);
+        r.attempts = 0;
+        r.maxAttempts = 5;
+        r.deviceId = "dev";
+        r.createdAt = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
+        r.expiresAt = r.createdAt.plusMinutes(5);
+        when(challenges.selectById(id)).thenReturn(r);
+        return r;
+    }
+
+    private void updates(int reserved, int consumed) {
+        when(jdbc.sql(contains("attempts < max_attempts"))
+                        .param(anyString(), any())
+                        .update())
+                .thenReturn(reserved);
+        when(jdbc.sql(contains("attempts = attempts - 1"))
+                        .param(anyString(), any())
+                        .param(anyString(), any())
+                        .update())
+                .thenReturn(consumed);
+    }
+
+    /** 重发后先前的验证码才送到：仍可用，并作废其余（cn-#118）。 */
+    @Test
+    void anEarlierCodeIsAcceptedAfterResendingAndTheRestAreVoided() {
+        OtpChallengeRow earlier = row(60L, "123456");
+        row(61L, "654321");
+        when(challenges.selectList(any())).thenReturn(List.of(earlier));
+        updates(1, 1);
+        assertThatCode(() -> otp.verifySms(61L, PHONE, "REGISTER", "123456")).doesNotThrowAnyException();
+        verify(jdbc).sql(contains("target_hash = :target"));
+    }
+
+    /** 每条验证码各自限 5 次：更早那条次数用尽后，即使输对也不认。 */
+    @Test
+    void anEarlierCodeWithNoAttemptsLeftIsRejected() {
+        OtpChallengeRow earlier = row(60L, "123456");
+        row(61L, "654321");
+        when(challenges.selectList(any())).thenReturn(List.of(earlier));
+        updates(1, 1);
+        // 第一次占用（提交的挑战）成功，第二次（更早那条）已用尽
+        when(jdbc.sql(contains("attempts < max_attempts"))
+                        .param(anyString(), any())
+                        .update())
+                .thenReturn(1, 0);
+        assertThatThrownBy(() -> otp.verifySms(61L, PHONE, "REGISTER", "123456"))
                 .isInstanceOfSatisfying(
                         BizException.class, e -> assertThat(e.code()).isEqualTo("AUTH_OTP_INVALID"));
     }
