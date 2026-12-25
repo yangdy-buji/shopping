@@ -110,6 +110,8 @@ describe("运行时设置", () => {
       footer: {},
       // 中国站 cn-#27：后端故障时登录方式取美国站缺省
       loginMethods: ["email-otp", "google", "apple"],
+      // 后端故障时不显示“微信登录”（cn-#121）
+      wechatBrowserLogin: false,
     });
     expect(DEFAULT_LEGAL_IDENTITY).toEqual({ entityName: "VoyageSeek LLC", contactEmail: "support@vsgoods.com", address: undefined });
   });
