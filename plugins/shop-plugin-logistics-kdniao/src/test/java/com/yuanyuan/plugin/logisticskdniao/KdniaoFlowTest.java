@@ -105,6 +105,8 @@ class KdniaoFlowTest {
         assertThat(d.path("ShipperCode").asString()).isEqualTo("SF");
         assertThat(d.path("PayType").asInt()).isEqualTo(3);
         assertThat(d.path("MonthCode").asString()).isEqualTo("7550000000");
+        // 没配快件类型时缺省顺丰标快（cn-#116）
+        assertThat(d.path("ExpType").asString()).isEqualTo("2");
         assertThat(d.path("Sender").path("ProvinceName").asString()).isEqualTo("广东省");
         assertThat(d.path("Sender").path("ExpAreaName").asString()).isEqualTo("龙华区");
         assertThat(d.path("Receiver").path("Name").asString()).isEqualTo("张三");

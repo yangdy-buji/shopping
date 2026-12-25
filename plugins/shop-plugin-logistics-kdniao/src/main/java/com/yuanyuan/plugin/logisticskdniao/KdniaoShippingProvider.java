@@ -79,7 +79,7 @@ import tools.jackson.databind.node.ObjectNode;
  * </ul>
  *
  * 连接：凭证 {@code apiKey}（快递鸟 ApiKey，请求签名与推送验签共用）、{@code customerName} / {@code customerPwd}（快递公司电子面单客户号，顺丰不需要）；
- * 参数 {@code ebusiness-id}（用户 ID）、{@code shipper-code}、{@code exp-type}（缺省 1）、{@code return-exp-type}（退货件，缺省同 exp-type）、{@code pay-type}（缺省 3 月结）、
+ * 参数 {@code ebusiness-id}（用户 ID）、{@code shipper-code}、{@code exp-type}（缺省 2 顺丰标快）、{@code return-exp-type}（退货件，缺省同 exp-type）、{@code pay-type}（缺省 3 月结）、
  * {@code month-code}、{@code template-size}、{@code goods-name}（缺省「商品」）、{@code base-url}（填了则全部接口发到这里：沙箱或测试桩），
  * {@code connect-timeout-ms} / {@code read-timeout-ms}（3000 / 10000）、承运商映射 {@code carrier-mapping}（标准码 → 快递鸟码，缺省同码）。
  * 快递鸟应答一律 HTTP 200，以 Success / ResultCode 判定。日志不记报文（含收寄件人）。
@@ -343,7 +343,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
 
     /** 快件类型：退货件用 {@code return-exp-type}（电商标快等类型不支持上门取件），没配时与正向件相同。 */
     private static String expType(CallContext ctx, boolean ret) {
-        String outbound = PluginSettings.nonBlank(ctx, "exp-type").orElse("1");
+        String outbound = PluginSettings.nonBlank(ctx, "exp-type").orElse("2");
         return ret ? PluginSettings.nonBlank(ctx, "return-exp-type").orElse(outbound) : outbound;
     }
 
