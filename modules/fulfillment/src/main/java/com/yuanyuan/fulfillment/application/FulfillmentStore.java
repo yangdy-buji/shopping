@@ -380,6 +380,7 @@ class FulfillmentStore {
             s.labelMode = "PER_ORDER";
             s.shipTrigger = "SCAN";
             s.showTrackingBeforePickup = true;
+            s.courierPickupEnabled = false;
             s.ruleVersion = 0;
             s.version = 0;
         }

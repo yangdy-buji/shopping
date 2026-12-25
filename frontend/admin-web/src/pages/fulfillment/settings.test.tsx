@@ -67,6 +67,23 @@ describe("物流与发货设置（管理后台 #8，变更 iteration-4 #388）",
     expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ coolingMinutes: 1440 });
   });
 
+  it("打单时通知快递员上门取件：只在中国站显示，勾选后随设置保存（cn-#119）", async () => {
+    routes();
+    renderPage(<ShippingSettingsPage />);
+    await screen.findByLabelText("冷静期");
+    expect(screen.queryByLabelText("打单时通知快递员上门取件")).toBeNull();
+    cleanup();
+    routes([{ path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["fulfillment:setting"], siteCountry: "CN" } }]);
+    renderPage(<ShippingSettingsPage />);
+    const pickup = (await screen.findByLabelText("打单时通知快递员上门取件")) as HTMLInputElement;
+    await waitFor(() => expect((screen.getByLabelText("冷静期") as HTMLInputElement).value).toBe("30"));
+    expect(pickup.checked).toBe(false);
+    fireEvent.click(pickup);
+    fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ courierPickupEnabled: true, version: 3 });
+  });
+
   it("保存冲突提示", async () => {
     routes([{ method: "PUT", path: "/api/admin/v1/fulfillment/settings", status: 409, body: { code: "FUL_SETTING_CONFLICT", message: "Settings were changed by someone else." } }]);
     renderPage(<ShippingSettingsPage />);

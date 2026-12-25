@@ -47927,6 +47927,9 @@
             "type": "integer",
             "format": "int32"
           },
+          "courierPickupEnabled": {
+            "type": "boolean"
+          },
           "labelMode": {
             "type": "string"
           },

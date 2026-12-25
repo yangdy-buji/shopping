@@ -17636,6 +17636,7 @@ export interface components {
             autoLabelEnabled?: boolean;
             /** Format: int32 */
             coolingMinutes?: number;
+            courierPickupEnabled?: boolean;
             labelMode?: string;
             shipTrigger?: string;
             showTrackingBeforePickup?: boolean;
