@@ -96,8 +96,8 @@
     - 建正式（Live）应用时：同样勾选 Transaction search 与 Customer disputes，否则正式环境的 PayPal 对账每天都会失败；
     - 可不做：staging 12-14 至 12-22 这 9 天的批次仍是失败状态，这几天本地没有 PayPal 流水，补跑只是清掉失败状态（后台“渠道对账”，需管理员或财务角色）。
 32. **美国站零售邮件统一走 Amazon SES（2026-12-24 你定，iteration-5 #1051，runbook `docs/runbook/mail-provider.md`）**：发信是通用 SMTP，只换 `MAIL_*`；SES 的退信与投诉回调（经 SNS）已接好、写进抑制名单；额度用满按临时故障处理，并有“发信量接近上限”、退信率、投诉率三条告警。Resend 的回调代码留着备用、不启用，不用你做任何 Resend 的事。**出沙箱已批准（2026-12-24 12:46 UTC，工单 179785913500879）：us-east-1 每天 50,000 封、每秒 14 封**；账号级抑制名单已开。要你做的（步骤见 runbook 第 2 节）：
-    - **现在可以做（约 5 分钟，不收费）**：CloudFormation 用 `deploy/aws/ses-feedback.json` 建堆栈 `shop-ses-feedback`（参数缺省），把输出的 `TopicArn` 告诉我；SES → Identities → `vsgoods.com` → Configuration set 设默认配置集 `shop-retail`。
-    - **现在可以做（已出沙箱）**：SES → SMTP settings 生成 SMTP 凭证（IAM 用户 `shop-ses-smtp`），存 Roo（标题“SES SMTP shop-ses-smtp”）。IAM 用户与凭证不收费，发信 0.10 美元 / 千封。
+    - ~~CloudFormation 建堆栈 `shop-ses-feedback`、`vsgoods.com` 设默认配置集 `shop-retail`~~：**已完成（2026-12-25，你登录后由我操作）**；TopicArn 含账号 ID，到正式机时填进主机上的 `prod.env`。
+    - ~~生成 SMTP 凭证 `shop-ses-smtp` 存 Roo~~：**已完成（2026-12-25）**，Roo 出海空间“SES SMTP shop-ses-smtp”。云端连不上 587 端口，SMTP 登录留到正式机上验证。
     - **正式机上线、回调地址能从公网访问后**：把堆栈 `shop-ses-feedback` 的参数 `Subscribe` 改成 `true`，订阅确认由系统自动完成。
     - ~~沙箱期间只能发给已验证的邮箱~~：已出沙箱，彩排可以直接发给任意邮箱。
 33. **中国站备案接入：30 天内把域名解析到阿里云内地服务器（2026-12-25 记，来自阿里云邮件）**：
