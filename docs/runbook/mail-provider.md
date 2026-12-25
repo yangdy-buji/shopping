@@ -6,8 +6,8 @@
 决定（2026-12-24）：jack 先定 SES 为主、Resend 过渡；当天改为**统一走 SES**，不用 Resend 过渡。Resend 的回调接入包（`messaging-resend`）与连接
 `resend-main` 留在代码里、不启用（没有签名密钥时它的回调一律 400，不影响发信），SES 出问题时可按第 5 节改用。
 
-现状（2026-12-24）：域名身份 `vsgoods.com` 已验证（Easy DKIM、MAIL FROM `bounce.vsgoods.com`）；账号级抑制名单已开（退信与投诉）；出沙箱申请
-工单 179785913500879 已回复补充材料、等 AWS 审核。沙箱里每 24 小时 200 封、每秒 1 封，且只能发给已验证的地址。
+现状（2026-12-24）：域名身份 `vsgoods.com` 已验证（Easy DKIM、MAIL FROM `bounce.vsgoods.com`）；账号级抑制名单已开（退信与投诉）；**出沙箱已批准**
+（2026-12-24 12:46 UTC，工单 179785913500879）：us-east-1 每 24 小时 50,000 封、每秒 14 封，可以发给任意地址。
 
 ## 1. 连接参数
 
@@ -18,9 +18,9 @@
 | `MAIL_USERNAME` / `MAIL_PASSWORD` | SES 的 SMTP 凭证（第 2 节，不是控制台登录名，也不是普通 AccessKey） | `resend` / 只有发信权限的 API Key |
 | 回调地址 | `https://hooks.vsgoods.com/webhooks/messaging/ses/ses-main` | `https://hooks.vsgoods.com/webhooks/messaging/resend/resend-main` |
 | 回调凭证 | 不需要（SNS 用 AWS 证书签名）；`prod.env` 的 `SES_FEEDBACK_TOPIC_ARN` 写主题 ARN | 签名密钥 `whsec_…` → `SHOP_SECRET_PROD_RESEND_WEBHOOK_SECRET` |
-| 每日上限 | 沙箱 200 封；出沙箱后按账号配额（控制台“Account dashboard”） | 免费版 100 封 |
+| 每日上限 | 50,000 封 / 天、14 封 / 秒（2026-12-24 出沙箱；以控制台“Account dashboard”为准） | 免费版 100 封 |
 
-`MAIL_DAILY_VOLUME_WARN`（`prod.env`，传给 lgtm）是“当天发送量接近上限”告警的阈值：沙箱期间 160（200 的 80%），出沙箱后改为配额的 80%。
+`MAIL_DAILY_VOLUME_WARN`（`prod.env`，传给 lgtm）是“当天发送量接近上限”告警的阈值，取“配额的 80%”与“预计峰值的 10 倍”中较小的：现在配额 50,000、首年预计峰值约 500 封 / 天，取 **5000**——既远低于配额，也能及早发现程序循环发信。业务量涨上来后按同样规则调。
 
 ## 2. jack：SES 批下来之后（约 15 分钟）
 
@@ -36,17 +36,17 @@
 
 ## 3. Claude：接上回调（正式机彩排或切正式时）
 
-1. `prod.env`：`SES_FEEDBACK_TOPIC_ARN=<TopicArn>`；`MAIL_DAILY_VOLUME_WARN` 按第 1 节改。
+1. `prod.env`：`SES_FEEDBACK_TOPIC_ARN=<TopicArn>`（`MAIL_DAILY_VOLUME_WARN` 已是 5000，见第 1 节）。
 2. 正式机 `prod.secrets`：`MAIL_HOST=email-smtp.us-east-1.amazonaws.com`、`MAIL_USERNAME` / `MAIL_PASSWORD` 用第 2 节的 SMTP 凭证（由 jack 从 Roo 填，或同意后由 Claude 从 Roo 取）。
 3. 部署，确认 `https://hooks.vsgoods.com/webhooks/messaging/ses/ses-main` 从公网可达（`hooks` 子域不经 Cloudflare Access）。
 4. 请 jack 把堆栈 `shop-ses-feedback` 的参数 `Subscribe` 改成 `true`（更新堆栈）。SNS 推一条 SubscriptionConfirmation，接入包验签后自动访问 SubscribeURL，
    SNS → Subscriptions 里状态变为 Confirmed。没变时看 web 日志 `ses webhook`，修好后在控制台点“Request confirmation”。
-5. 发一封验证码邮件到自己的邮箱；沙箱期间再用 SES 的邮箱模拟器 `bounce@simulator.amazonses.com` 发一封，确认 `shop_messaging_feedback_total{provider="ses",type="HARD_BOUNCE"}` 加 1、抑制名单多一行。
+5. 发一封验证码邮件到自己的邮箱；再用 SES 的邮箱模拟器 `bounce@simulator.amazonses.com` 发一封，确认 `shop_messaging_feedback_total{provider="ses",type="HARD_BOUNCE"}` 加 1、抑制名单多一行。
 
 验签规则：按 SignatureVersion 1 / 2 用 SigningCertURL 的证书验，证书地址只接受 `https://sns.<区域>.amazonaws.com/….pem`；主题不是 `SES_FEEDBACK_TOPIC_ARN` 的消息一律拒绝。
 只把永久退信（`bounceType = Permanent`）与投诉写进平台抑制名单；软退信、送达等回 200 并忽略。SES 账号级抑制名单是第二道保护，两者并存。
 
-## 4. 沙箱期间（审核没批下来时）
+## 4. 沙箱期间（已不适用：2026-12-24 已出沙箱，留作参考）
 
 - 只能发给已验证的地址：彩排时在 SES → Identities 加几个测试邮箱（每个要点一次验证链接），否则验证码邮件会被 SES 拒绝（554，按地址错误记终态）。
 - 每天 200 封：彩排够用；正式上线前必须出沙箱，否则陌生买家收不到验证码。
