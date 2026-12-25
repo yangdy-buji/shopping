@@ -12,6 +12,7 @@ import com.yuanyuan.search.api.HomeApi;
 import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.InviteOnlyApi;
 import com.yuanyuan.user.api.RiskApi;
+import com.yuanyuan.web.buyer.auth.WechatPayer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Duration;
@@ -90,6 +91,7 @@ class SiteSettingsController {
     private final AftersaleQueryApi aftersales;
     private final HomeApi home;
     private final InviteOnlyApi inviteOnly;
+    private final WechatPayer wechat;
     private final boolean taxInclusive;
     private final String posthogHost;
     private final String posthogKey;
@@ -103,6 +105,7 @@ class SiteSettingsController {
             AftersaleQueryApi aftersales,
             HomeApi home,
             InviteOnlyApi inviteOnly,
+            WechatPayer wechat,
             @Value("${shop.site.tax-inclusive:false}") boolean taxInclusive,
             @Value("${shop.analytics.posthog.browser-host:}") String posthogHost,
             @Value("${shop.analytics.posthog.browser-key:}") String posthogKey,
@@ -114,6 +117,7 @@ class SiteSettingsController {
         this.aftersales = aftersales;
         this.home = home;
         this.inviteOnly = inviteOnly;
+        this.wechat = wechat;
         this.taxInclusive = taxInclusive;
         this.siteLocale = supportedLocales == null || supportedLocales.isEmpty()
                 ? "en-US"
@@ -165,6 +169,8 @@ class SiteSettingsController {
      * @param businessLicenseCompanyType 营业执照登载的企业类型（cn-#114，营业执照页按法规公示）；未配置为 null
      * @param businessLicenseLegalRepresentative 营业执照登载的法定代表人（同上）；未配置为 null
      * @param businessLicenseRegisteredCapital 营业执照登载的注册资本（同上，照原文）；未配置为 null
+     * @param wechatBrowserLogin 微信内置浏览器里能否用微信登录（cn-#121）：站点开放 wechat 且公众号（服务号）AppID 与密钥已配置；为 false 时登录页不显示
+     *     “微信登录”。小程序登录不看它（小程序有自己的 AppID），loginMethods 不变
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -199,7 +205,8 @@ class SiteSettingsController {
             Announcement announcement,
             String businessLicenseCompanyType,
             String businessLicenseLegalRepresentative,
-            String businessLicenseRegisteredCapital) {}
+            String businessLicenseRegisteredCapital,
+            boolean wechatBrowserLogin) {}
 
     /** @param text 公告文字（纯文本） @param link 可选链接（站内路径或 https），没有为 null */
     record Announcement(String text, String link) {}
@@ -254,7 +261,8 @@ class SiteSettingsController {
                 announcement(),
                 text(LICENSE_COMPANY_TYPE_CONFIG),
                 text(LICENSE_LEGAL_REPRESENTATIVE_CONFIG),
-                text(LICENSE_REGISTERED_CAPITAL_CONFIG));
+                text(LICENSE_REGISTERED_CAPITAL_CONFIG),
+                auth.loginMethods().contains("wechat") && wechat.officialAccountConfigured());
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

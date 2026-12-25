@@ -5182,6 +5182,7 @@ export interface components {
             serviceHours?: string;
             servicePhone?: string;
             taxInclusive?: boolean;
+            wechatBrowserLogin?: boolean;
         };
         SocialIdentityItem: {
             /** Format: date-time */

@@ -31,6 +31,8 @@ export interface SiteSettings {
   footer: SiteFooterInfo;
   /** 买家登录方式（站点参数 shop.auth.login-methods，cn-#27）：登录页只显示列出的方式；后端不可用时为美国站缺省。 */
   loginMethods: LoginMethod[];
+  /** 微信内置浏览器里能否用微信登录（公众号已配置，cn-#121）：为 false 时登录页不显示“微信登录”。 */
+  wechatBrowserLogin: boolean;
   /** 全站顶部公告（CMS“顶部公告”当前生效的一条，变更 iteration-5 #1044）；没有或取不到设置时为 undefined，不显示公告条。 */
   announcement?: SiteAnnouncement;
 }
@@ -162,6 +164,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   site: DEFAULT_SITE_PARAMS,
   footer: {},
   loginMethods: DEFAULT_LOGIN_METHODS,
+  wechatBrowserLogin: false,
 };
 
 const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
@@ -232,6 +235,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         businessLicenseRegisteredCapital: text(s?.businessLicenseRegisteredCapital),
       },
       loginMethods: parseLoginMethods(s?.loginMethods),
+      wechatBrowserLogin: s?.wechatBrowserLogin === true,
       announcement: parseAnnouncement(s?.announcement),
     };
   } catch {
