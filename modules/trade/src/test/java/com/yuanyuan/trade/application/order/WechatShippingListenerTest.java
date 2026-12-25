@@ -220,4 +220,67 @@ class WechatShippingListenerTest {
 
         verify(shipping, never()).requestShippingUpload(any());
     }
+
+    @Test
+    void closingTheLastUnshippedSubOrderRegistersTheOnesAlreadyShipped() {
+        when(orders.ordersOf("P1"))
+                .thenReturn(List.of(
+                        order("O1", FulfillmentType.PHYSICAL, "SHIPPED"),
+                        order("O2", FulfillmentType.PHYSICAL, "CLOSED")));
+        when(orders.itemsOf("O1")).thenReturn(List.of(item()));
+        when(fulfillment.listDeliveries("O1"))
+                .thenReturn(List.of(delivery("D1", "O1", "NORMAL", DeliveryStatus.SHIPPED)));
+        when(fulfillment.listPackages("O1")).thenReturn(List.of(pkg("D1", Direction.OUTBOUND, "SF", "SF001")));
+
+        listener.requestAfterClose("P1");
+
+        ArgumentCaptor<PaymentShippingApi.ShippingUploadRequest> c =
+                ArgumentCaptor.forClass(PaymentShippingApi.ShippingUploadRequest.class);
+        verify(shipping).requestShippingUpload(c.capture());
+        assertThat(c.getValue().logisticsType()).isEqualTo("EXPRESS");
+        assertThat(c.getValue().packages())
+                .containsExactly(new PaymentShippingApi.ShippingPackage("SF001", "SF", "保温杯*2", "+86-138****1234"));
+    }
+
+    @Test
+    void closingASubOrderWaitsWhileAnotherIsNotFullyShipped() {
+        when(orders.ordersOf("P1"))
+                .thenReturn(List.of(
+                        order("O1", FulfillmentType.PHYSICAL, "WAIT_SHIP"),
+                        order("O2", FulfillmentType.PHYSICAL, "CLOSED")));
+        when(orders.itemsOf("O1")).thenReturn(List.of(item()));
+        when(fulfillment.listDeliveries("O1"))
+                .thenReturn(List.of(delivery("D1", "O1", "NORMAL", DeliveryStatus.SHIPPED)));
+        when(fulfillment.listPackages("O1")).thenReturn(List.of(pkg("D1", Direction.OUTBOUND, "SF", "SF001")));
+
+        listener.requestAfterClose("P1");
+
+        verify(shipping, never()).requestShippingUpload(any());
+    }
+
+    @Test
+    void closingTheOnlyPhysicalSubOrderFallsBackToVirtualDelivery() {
+        when(orders.ordersOf("P1"))
+                .thenReturn(List.of(
+                        order("O1", FulfillmentType.VOUCHER, "SHIPPED"),
+                        order("O2", FulfillmentType.PHYSICAL, "CLOSED")));
+        when(fulfillment.virtualState("O1")).thenReturn(virtual("O1", FulfillmentType.VOUCHER, true));
+        when(orders.itemsOf("O1")).thenReturn(List.of(item("洗车次卡", "1")));
+
+        listener.requestAfterClose("P1");
+
+        ArgumentCaptor<PaymentShippingApi.ShippingUploadRequest> c =
+                ArgumentCaptor.forClass(PaymentShippingApi.ShippingUploadRequest.class);
+        verify(shipping).requestShippingUpload(c.capture());
+        assertThat(c.getValue().logisticsType()).isEqualTo("VIRTUAL");
+    }
+
+    @Test
+    void closingEverySubOrderRegistersNothing() {
+        when(orders.ordersOf("P1")).thenReturn(List.of(order("O1", FulfillmentType.PHYSICAL, "CLOSED")));
+
+        listener.requestAfterClose("P1");
+
+        verify(shipping, never()).requestShippingUpload(any());
+    }
 }

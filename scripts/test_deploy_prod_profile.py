@@ -453,6 +453,21 @@ KDNIAO_EBUSINESS_ID=1000001
         for key in ("ALIPAY_GATEWAY_URL", "WECHATPAY_BASE_URL", "ALIPAY_NOTIFY_URL", "ALIPAY_APP_PRIVATE_KEY_REF"):
             self.assertIn(key, text)
 
+    def test_miniprogram_is_optional_but_must_be_complete(self):
+        rc, text = self.check(self.SITE, self.secrets())
+        self.assertEqual(rc, 0, text)
+        self.assertIn("WECHAT_MP_APP_ID 未配置", text)
+        mini = self.SITE + "WECHAT_MP_APP_ID=wx0123456789abcdef\n"
+        rc, text = self.check(mini, self.secrets() + "WECHAT_MP_APP_SECRET=" + "0a" * 16 + "\n")
+        self.assertEqual(rc, 0, text)
+        self.assertNotIn("WECHAT_MP_APP_ID 未配置", text)
+        rc, text = self.check(self.SITE + "WECHAT_MP_APP_ID=wxfedcba9876543210\nSHOP_WECHAT_APIBASE=http://wechatpay-mock:12120\n",
+                              self.secrets() + "WECHAT_MP_APP_SECRET=not-hex-secret\n")
+        self.assertEqual(rc, 3, text)
+        for key in ("须与 WECHAT_MP_APP_ID 相同", "WECHAT_MP_APP_SECRET", "SHOP_WECHAT_APIBASE"):
+            self.assertIn(key, text)
+        self.assertNotIn("not-hex-secret", text)
+
     def test_kdniao_missing_mock_and_free_tier_are_rejected(self):
         rc, text = self.check("", COMMON)
         self.assertEqual(rc, 3, text)
