@@ -784,11 +784,25 @@ export function createMockServer(options = {}) {
   }
 
   function listEvents(req, url) {
+    // 与官方一致（2026-12-25 沙箱实测）：时间只接受整秒，带小数秒回 400；每页最多 100 条
+    for (const name of ['start_time', 'end_time']) {
+      const v = url.searchParams.get(name);
+      if (v && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/.test(v)) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid data provided', [
+          { field: name, location: 'query', issue: 'Datetime needs to be in the ISO 8601 format specified in RFC 3339 section 5.6' },
+        ]);
+      }
+    }
+    if (Number(url.searchParams.get('page_size') || 10) > 100) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid data provided', [
+        { field: 'page_size', location: 'query', issue: 'must be less than or equal to 100' },
+      ]);
+    }
     const start = url.searchParams.get('start_time') ? Date.parse(url.searchParams.get('start_time')) : 0;
     const end = url.searchParams.get('end_time') ? Date.parse(url.searchParams.get('end_time')) : Date.now() + 1000;
     if (Number.isNaN(start) || Number.isNaN(end)) throw badRequest('INVALID_PARAMETER_SYNTAX', 'start_time / end_time must be ISO 8601.');
     const type = url.searchParams.get('event_type');
-    const pageSize = Math.min(Math.max(Number(url.searchParams.get('page_size') || 10), 1), 300);
+    const pageSize = Math.min(Math.max(Number(url.searchParams.get('page_size') || 10), 1), 100);
     const page = Math.max(Number(url.searchParams.get('page') || 1), 1);
     // 官方按创建时间倒序
     const all = state.events
