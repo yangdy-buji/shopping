@@ -107,7 +107,7 @@ shop:
           description: ${WECHATPAY_DESCRIPTION:vsshop 订单}
           connect-timeout-ms: ${WECHATPAY_CONNECT_TIMEOUT_MS:3000}
           read-timeout-ms: ${WECHATPAY_READ_TIMEOUT_MS:10000}
-          # 平台快递编码 → 微信 delivery_id（get_delivery_list 核对后填，如 SF=SF,ZTO=ZTO）；接入包只内置已核实的 YD，映射不到的包裹不上传、后台列为失败
+          # 平台快递编码 → 微信 delivery_id（承运商字典里的中国九家已内置；新增快递公司用 get_delivery_list 核对后填，如 DBL=DBL），映射不到的包裹不上传、后台列为失败
           express-codes: ${WECHATPAY_EXPRESS_CODES:}
           # 小程序服务端接口地址（stable_token、发货信息录入）；中国站 staging 指向微信支付模拟服务
           mp-base-url: ${WECHATPAY_MP_BASE_URL:https://api.weixin.qq.com}

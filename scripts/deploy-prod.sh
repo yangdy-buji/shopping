@@ -248,6 +248,18 @@ check_cn_channels() {
   secret_rsa SHOP_SECRET_PROD_WECHATPAY_MERCHANT_PRIVATE_KEY private "微信支付商户 API 私钥"
   secret_need SHOP_SECRET_PROD_WECHATPAY_API_V3_KEY "微信支付 APIv3 密钥（32 位）" '^[A-Za-z0-9]{32}$'
   secret_rsa SHOP_SECRET_PROD_WECHATPAY_PUBLIC_KEY public "微信支付公钥"
+  # 小程序登录、小程序内付款与发货信息上传（cn-#120）：没配 WECHAT_MP_APP_ID 只提醒（网站不受影响），配了就要配齐
+  if [ -z "$(site_value WECHAT_MP_APP_ID)" ]; then
+    WARNINGS+=("${SHOP_SITE_ENV_FILE} WECHAT_MP_APP_ID 未配置：小程序不能登录和付款（docs/runbook/cn-wechatpay.md「小程序支付上线」）")
+  else
+    site_need WECHAT_MP_APP_ID "小程序 AppID" '^wx[0-9a-f]{16}$'
+    if [ "$(site_value WECHAT_MP_APP_ID)" != "$(site_value WECHATPAY_APP_ID)" ]; then
+      MISSING+=("${SHOP_SITE_ENV_FILE} WECHATPAY_APP_ID：须与 WECHAT_MP_APP_ID 相同，否则小程序付款的 openid 对不上")
+    fi
+    need WECHAT_MP_APP_SECRET "小程序 AppSecret（secrets 文件）" '^[0-9a-f]{32}$'
+    site_default SHOP_WECHAT_APIBASE https://api.weixin.qq.com "小程序登录接口地址"
+    [ -z "$(site_value WECHATPAY_MP_APP_SECRET_REF)" ] || MISSING+=("${SHOP_SITE_ENV_FILE} WECHATPAY_MP_APP_SECRET_REF：生产不改凭证引用，缺省与小程序登录同一个")
+  fi
   # --- 支付宝（docs/runbook/cn-alipay.md）---
   site_need ALIPAY_ENVIRONMENT "支付宝连接环境，正式为 LIVE" '^LIVE$'
   site_default ALIPAY_GATEWAY_URL https://openapi.alipay.com/gateway.do "支付宝网关"

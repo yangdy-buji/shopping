@@ -33,8 +33,8 @@ import tools.jackson.databind.node.ObjectNode;
  *       https://api.weixin.qq.com）
  *   <li>接口调用凭据用 stable_token 普通模式（{@code force_refresh=false}）：买家端小程序登录也用同一 AppID 换 stable_token，强制刷新会让对方缓存的令牌
  *       失效，所以这里永远不强制刷新；令牌失效（40001 / 42001 / 40014）只清本地缓存、按需重试
- *   <li>快递公司编码：平台编码 → 微信 delivery_id（get_delivery_list，约 1400 家），缺省只内置经官方文档核实的 YD（韵达）；其余在连接参数
- *       {@code express-codes} 配置（如 {@code SF=SF,ZTO=ZTO}，拿到小程序后用 get_delivery_list 核对）。映射不到时不发送，返回 REJECTED
+ *   <li>快递公司编码：平台编码 → 微信 delivery_id（get_delivery_list，约 1400 家），内置承运商字典里中国九家（用正式小程序调接口核对过，cn-#120）；新增快递公司先用
+ *       get_delivery_list 核对，再在连接参数 {@code express-codes} 配置（如 {@code DBL=DBL}）。映射不到时不发送，返回 REJECTED
  *       （EXPRESS_CODE_MISSING），配置后在后台重试即可——不发未经核实的编码（每笔支付只有一次修改机会）
  *   <li>errcode：0 上传成功；10060002（已发货）/ 10060023（内容没变）按已上传；-1 与令牌失效、网络错误为 RETRY；其余为 REJECTED
  * </ul>
@@ -50,8 +50,10 @@ final class WechatShippingInfo implements ShippingInfoPort {
     static final Set<Long> TOKEN_ERRORS = Set.of(40001L, 42001L, 40014L);
     /** 已有发货信息：10060002 已发货、10060023 发货信息未更新。 */
     static final Set<Long> ALREADY = Set.of(10060002L, 10060023L);
-    /** 经官方文档核实的微信快递编码（get_delivery_list 返回示例）：韵达 = YD。其余按连接参数 express-codes。 */
-    static final java.util.Map<String, String> BUILT_IN_EXPRESS_CODES = java.util.Map.of("YD", "YD");
+    /** 承运商字典里中国九家的微信快递编码（2026-12-25 用正式小程序调 get_delivery_list 核对，两边编码相同）。其余按连接参数 express-codes。 */
+    static final java.util.Map<String, String> BUILT_IN_EXPRESS_CODES = java.util.Map.of(
+            "SF", "SF", "ZTO", "ZTO", "YTO", "YTO", "JD", "JD", "YD", "YD", "STO", "STO", "EMS", "EMS", "YZPY", "YZPY",
+            "JTSD", "JTSD");
 
     /** 北京时间（upload_time 用 RFC 3339 带时区）。 */
     static final ZoneOffset BEIJING = ZoneOffset.ofHours(8);

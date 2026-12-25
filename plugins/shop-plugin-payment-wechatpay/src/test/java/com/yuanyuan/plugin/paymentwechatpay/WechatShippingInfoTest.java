@@ -67,7 +67,7 @@ class WechatShippingInfoTest {
         settings.put("mp-base-url", "http://127.0.0.1:" + server.getAddress().getPort());
         settings.put("mchid", "1900000001");
         settings.put("appid", "wx-app");
-        settings.put("express-codes", "SF=SF, ZTO = ZTO");
+        settings.put("express-codes", "SF=SF, DBL = DBL");
         ctx = TckCallContexts.of(Map.of("miniProgramAppSecret", "mp-secret"), settings);
     }
 
@@ -189,21 +189,22 @@ class WechatShippingInfoTest {
 
     @Test
     void aCarrierWithoutAVerifiedWechatCodeIsNotSent() {
-        ShippingInfoRequest jd = new ShippingInfoRequest(
+        ShippingInfoRequest unknown = new ShippingInfoRequest(
                 "TXN1234567890",
                 "oPAYER",
                 ShippingInfoRequest.LogisticsType.EXPRESS,
                 true,
-                List.of(new ShippingInfoRequest.ShippingPackage("JD1", "JD", "x", null)),
+                List.of(new ShippingInfoRequest.ShippingPackage("UC1", "UC", "x", null)),
                 Instant.parse("2026-12-03T02:00:00Z"));
-        ShippingInfoResult r = upload(jd);
+        ShippingInfoResult r = upload(unknown);
         assertThat(r.outcome()).isEqualTo(ShippingInfoResult.Outcome.REJECTED);
         assertThat(r.code()).isEqualTo("EXPRESS_CODE_MISSING");
         assertThat(calls).isEmpty();
-        // 内置的 YD 不用配置；配置的 ZTO 去掉了空白
+        // 承运商字典里的九家内置、不用配置；另配的 DBL 去掉了空白
         assertThat(WechatShippingInfo.expressCodes(ctx))
-                .containsEntry("YD", "YD")
-                .containsEntry("ZTO", "ZTO");
+                .containsOnlyKeys("SF", "ZTO", "YTO", "JD", "YD", "STO", "EMS", "YZPY", "JTSD", "DBL")
+                .containsEntry("JTSD", "JTSD")
+                .containsEntry("DBL", "DBL");
     }
 
     @Test

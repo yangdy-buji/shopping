@@ -6,6 +6,7 @@ import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
 import com.yuanyuan.events.fulfillment.OrderShipped;
+import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
@@ -35,6 +36,8 @@ import org.springframework.stereotype.Component;
  *   <li>没有带运单号的实物包裹（自提）暂不上传，记日志
  *   <li>纯虚拟父单（未关闭的子单都是服务券 / 数字凭证）：虚拟子单交付完成（FulfillmentSucceeded）后，若每个未关闭的虚拟子单都已发券 / 发放，
  *       按虚拟发货（logistics_type 3，不带运单号与快递公司，只有商品描述）登记一次；父单里还有未关闭的实物子单时仍按快递走上面的实物路径（cn-#67）
+ *   <li>已付款子单关单（OrderClosed wasPaid，未发货取消、整单拦截等）后按剩余子单补登记：别的子单可能早已发完，不会再有 OrderShipped / FulfillmentSucceeded。
+ *       剩余实物子单须都已到已发货或已完成，没有剩余实物子单时按虚拟发货判定（cn-#120）
  *   <li>顺丰要收件人联系方式：收货人手机号按 {@link PiiMasker#maskCnMobile} 掩码后传；包裹多于 15 个只传前 15 个
  * </ul>
  * 监听器不向外抛异常（登记失败只记日志，不让事件重投与支付的重试叠加）。
@@ -46,6 +49,7 @@ class WechatShippingListener {
     static final int MAX_PACKAGES = 15;
     private static final Set<DeliveryStatus> SENT = Set.of(DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED);
     private static final Set<FulfillmentType> VIRTUAL = Set.of(FulfillmentType.VOUCHER, FulfillmentType.CREDENTIAL);
+    private static final Set<String> SHIPPED = Set.of(OrderStatus.SHIPPED.name(), OrderStatus.COMPLETED.name());
     private static final Set<DeliveryStatus> DROPPED = Set.of(DeliveryStatus.CANCELLED, DeliveryStatus.INTERCEPTED);
 
     private final ConsumedEventGuard guard;
@@ -91,6 +95,35 @@ class WechatShippingListener {
         }
     }
 
+    @ApplicationModuleListener
+    void on(OrderClosed e) {
+        if (!SiteContext.chinaSite() || !e.wasPaid() || e.parentOrderNo() == null) {
+            return;
+        }
+        if (!guard.firstTime(e.eventId(), "trade.wechatShippingInfo.closed")) {
+            return;
+        }
+        try {
+            requestAfterClose(e.parentOrderNo());
+        } catch (RuntimeException ex) {
+            log.warn(
+                    "wechat shipping info request after close failed: parent={}, {}", e.parentOrderNo(), ex.toString());
+        }
+    }
+
+    /**
+     * 子单关闭后按剩余子单补登记。剩余实物子单以交易状态已发货为准（部分包裹先发出的子单仍是待发货，发完时由它自己的 OrderShipped 登记），
+     * 之后与正常发货走同一套判定；已登记过的父单由支付按支付尝试幂等。
+     */
+    void requestAfterClose(String parentOrderNo) {
+        List<TradeOrderRow> physical = openPhysical(parentOrderNo);
+        if (physical.isEmpty()) {
+            requestVirtual(parentOrderNo);
+        } else if (physical.stream().allMatch(o -> SHIPPED.contains(o.status))) {
+            request(parentOrderNo);
+        }
+    }
+
     /**
      * 纯虚拟父单的虚拟发货登记。交付事实以履约为准（{@link FulfillmentApi#virtualState}，履约在发事件前已提交），并发交付的两个虚拟子单至少后处理的一方
      * 能看到全部已发放；重复登记由支付按支付尝试幂等。
@@ -130,10 +163,7 @@ class WechatShippingListener {
     }
 
     void request(String parentOrderNo) {
-        List<TradeOrderRow> physical = orders.ordersOf(parentOrderNo).stream()
-                .filter(o -> FulfillmentType.orPhysical(o.fulfillmentType) == FulfillmentType.PHYSICAL)
-                .filter(o -> !OrderStatus.CLOSED.name().equals(o.status))
-                .toList();
+        List<TradeOrderRow> physical = openPhysical(parentOrderNo);
         if (physical.isEmpty()) {
             return;
         }
@@ -177,6 +207,14 @@ class WechatShippingListener {
         PaymentShippingApi.RequestOutcome r = shipping.requestShippingUpload(
                 new PaymentShippingApi.ShippingUploadRequest(parentOrderNo, "EXPRESS", packages));
         log.info("wechat shipping info {}: parent={}, packages={}", r, parentOrderNo, packages.size());
+    }
+
+    /** 父单下未关闭的实物子单。 */
+    private List<TradeOrderRow> openPhysical(String parentOrderNo) {
+        return orders.ordersOf(parentOrderNo).stream()
+                .filter(o -> FulfillmentType.orPhysical(o.fulfillmentType) == FulfillmentType.PHYSICAL)
+                .filter(o -> !OrderStatus.CLOSED.name().equals(o.status))
+                .toList();
     }
 
     private static String contact(TradeOrderRow o) {

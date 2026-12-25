@@ -1246,14 +1246,14 @@ class CnSiteIntegrationTest {
         assertThat(row.apply(txn3).get("status")).isEqualTo("UPLOADED");
         assertThat(((Number) row.apply(txn3).get("attempts")).intValue()).isEqualTo(2);
 
-        // 京东没配微信编码：不发送、记 FAILED；后台列表可见，重试仍失败（配好 express-codes 后重试才会成功）
+        // 德邦没配微信编码：不发送、记 FAILED；后台列表可见，重试仍失败（配好 express-codes 后重试才会成功）
         String txn4 = paid.apply("PCNSHIP4");
         int sent = WECHATPAY.uploads().size();
         shippingUploads.requestShippingUpload(new com.yuanyuan.payment.api.PaymentShippingApi.ShippingUploadRequest(
                 "PCNSHIP4",
                 "EXPRESS",
                 List.of(new com.yuanyuan.payment.api.PaymentShippingApi.ShippingPackage(
-                        "JD0001", "JD", "茶杯*2", null))));
+                        "DBL0001", "DBL", "茶杯*2", null))));
         assertThat(row.apply(txn4))
                 .containsEntry("status", "FAILED")
                 .containsEntry("last_code", "EXPRESS_CODE_MISSING");
