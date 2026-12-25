@@ -69,25 +69,29 @@
 
 ## 测试站切到真实快递鸟
 
-先做准备，再领试用（电子面单 100 次、在途监控 500 单，各 7 天）。只需要这两项：1007 / 1157 / 1147 属于电子面单，8001 / 8008 与推送属于在途监控；「快递查询」（8002）等其他服务没有调用。
+试用 2026-12-25 已领（电子面单 100 次、在途监控 500 单，各 7 天）。只需要这两项：1007 / 1157 / 1147 属于电子面单，8001 / 8008 与推送属于在途监控；「快递查询」（8002）等其他服务没有调用。
 
-领试用之前：
+部署之前：
 1. 后台「物流与发货设置」关闭「自动打单」。不关的话，测试站每个付款订单过了冷静期都会向顺丰真实下单。
 2. 确认没有未签收的模拟包裹：切换后模拟运单查不到轨迹，也不能取消。
 3. 后台登记真实发货地址（省、市、区、联系人、手机号），并建好按公斤的顺丰运费模板。
 4. m6 的 secrets 文件加 `SHOP_SECRET_STAGING_KDNIAO_LIVE_API_KEY`（真实 ApiKey）与 `SHOP_SECRET_KDNIAO_MONTH_CODE`（月结卡号），值从 Roo 凭证取，不进仓库、不打印。不用 `SHOP_SECRET_STAGING_KDNIAO_API_KEY`：那是部署脚本给 kdniao-mock 生成的模拟值。
-5. 快递鸟答复可以开通顺丰 PDF 面单。
 
-切换（改 `deploy/env/cn-staging.site.env` 后部署）：
+2026-12-25 已用真实账号直接调接口核对（用户同意）：
+- 1007（标快、`OPEN`、月结）→ 1157 → 1147 全部成功：月结卡号不用先在快递鸟绑定，顺丰 PDF 面单不用请客服开通；面单文件在 `http://resources.kdniao.com`（http，部署机要能访问）。
+- 两张已签收的真实顺丰单经 8002 查到完整轨迹，时间格式 `yyyy-MM-dd HH:mm:ss`、状态码 1 / 2 / 202 / 204 / 311 与 `KdniaoCodec` 的解析一致。
+- 8001 / 8008 回「业务错误[没有可用套餐]」且不带 ResultCode：在途监控试用没生效时就是这样。
+
+切换（`deploy/env/cn-staging.site.env`，cn-#117）：
 ```
 KDNIAO_ENVIRONMENT=LIVE
 KDNIAO_BASE_URL=
-KDNIAO_EBUSINESS_ID=<真实用户 ID>
+KDNIAO_EBUSINESS_ID=1943950
 KDNIAO_API_KEY_REF=secret:staging/kdniao-live/api-key
 ```
 快递鸟后台「推送设置」填 `https://www.vsshop.cn/webhooks/logistics/kdniao/kdniao-sf`（测试站的 `hooks.vsshop.cn` 还没有解析）。
 
-验证顺序：真实在途单号查轨迹（不下单）→ 手动打一张面单、核对 PDF、立即取消 → 真寄一个包裹，看揽收、在途、签收推送 → 上门退货一单。后三步每次先问用户。验完把上面四项换回模拟值，或保持自动打单关闭。
+验证顺序：真实在途单号查轨迹（不下单）→ 手动打一张面单、核对 PDF、立即取消 → 真寄一个包裹，看揽收、在途、签收推送 → 上门退货一单。后三步每次先问用户。换回模拟服务：`KDNIAO_BASE_URL=http://kdniao-mock:12122`、`KDNIAO_EBUSINESS_ID=1999999`，去掉另外两项再部署；没换回之前保持自动打单关闭。
 
 ## 真实打单验证
 只在中国站 staging、用快递鸟沙箱或真实账号的测试单，验完立即取消面单；真实下单前先在对话里确认。
