@@ -105,7 +105,7 @@
 
 处理：
 1. 先确认是正常增长还是异常：`notification_send_log` 当天按 template_code、小时看分布；验证码集中在少数 IP 时按盗刷处理（风控黑名单、调低 SEND_OTP 阈值）。
-2. 正常增长：在 SES 控制台申请提高配额（Account dashboard → Request a sending quota increase），批下来后把 `MAIL_DAILY_VOLUME_WARN` 调到新上限的 80% 并重建 lgtm；SES 不可用时的备用见 `docs/runbook/mail-provider.md` 第 5 节。
+2. 正常增长：在 SES 控制台申请提高配额（Account dashboard → Request a sending quota increase），批下来后按 `docs/runbook/mail-provider.md` 第 1 节的规则调 `MAIL_DAILY_VOLUME_WARN` 并重建 lgtm；SES 不可用时的备用见 `docs/runbook/mail-provider.md` 第 5 节。
 3. 告警邮件本身走 Grafana 的 `GF_SMTP_*`：生产不要和零售邮件共用同一个有每日上限的账号，或把 `ALERT_RECEIVER` 设为 webhook。
 
 退信与投诉：SES 的回调 `/webhooks/messaging/ses/ses-main`（备用的 Resend 为 `/webhooks/messaging/resend/resend-main`，未启用）把硬退信与投诉地址写进抑制名单（`suppression_list`，范围 ALL），之后不再给这些地址发邮件。比例偏高时：

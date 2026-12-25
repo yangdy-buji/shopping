@@ -94,15 +94,20 @@
 30. **PayPal 对账要开 “Transaction search” 权限**：staging 已处理（2026-12-23 你同意后勾上沙箱应用 VoyageSeek Staging 的这一项并重启 staging；12-24 的自动对账成功）。还要你做：
     - 建正式（Live）应用时：同样勾选 Transaction search 与 Customer disputes，否则正式环境的 PayPal 对账每天都会失败；
     - 可不做：staging 12-14 至 12-22 这 9 天的批次仍是失败状态，这几天本地没有 PayPal 流水，补跑只是清掉失败状态（后台“渠道对账”，需管理员或财务角色）。
-32. **美国站零售邮件统一走 Amazon SES（2026-12-24 你定，iteration-5 #1051，runbook `docs/runbook/mail-provider.md`）**：发信是通用 SMTP，只换 `MAIL_*`；SES 的退信与投诉回调（经 SNS）已接好、写进抑制名单；额度用满按临时故障处理，并有“发信量接近上限”、退信率、投诉率三条告警。Resend 的回调代码留着备用、不启用，不用你做任何 Resend 的事。出沙箱申请 12-24 已回复 AWS 补充材料（工单 179785913500879，等审核），账号级抑制名单已开。要你做的（步骤见 runbook 第 2 节）：
+32. **美国站零售邮件统一走 Amazon SES（2026-12-24 你定，iteration-5 #1051，runbook `docs/runbook/mail-provider.md`）**：发信是通用 SMTP，只换 `MAIL_*`；SES 的退信与投诉回调（经 SNS）已接好、写进抑制名单；额度用满按临时故障处理，并有“发信量接近上限”、退信率、投诉率三条告警。Resend 的回调代码留着备用、不启用，不用你做任何 Resend 的事。**出沙箱已批准（2026-12-24 12:46 UTC，工单 179785913500879）：us-east-1 每天 50,000 封、每秒 14 封**；账号级抑制名单已开。要你做的（步骤见 runbook 第 2 节）：
     - **现在可以做（约 5 分钟，不收费）**：CloudFormation 用 `deploy/aws/ses-feedback.json` 建堆栈 `shop-ses-feedback`（参数缺省），把输出的 `TopicArn` 告诉我；SES → Identities → `vsgoods.com` → Configuration set 设默认配置集 `shop-retail`。
-    - **SES 批下来后**：告诉我结果和新配额；SES → SMTP settings 生成 SMTP 凭证（IAM 用户 `shop-ses-smtp`），存 Roo（标题“SES SMTP shop-ses-smtp”）。
+    - **现在可以做（已出沙箱）**：SES → SMTP settings 生成 SMTP 凭证（IAM 用户 `shop-ses-smtp`），存 Roo（标题“SES SMTP shop-ses-smtp”）。IAM 用户与凭证不收费，发信 0.10 美元 / 千封。
     - **正式机上线、回调地址能从公网访问后**：把堆栈 `shop-ses-feedback` 的参数 `Subscribe` 改成 `true`，订阅确认由系统自动完成。
-    - **注意**：沙箱期间只能发给已验证的邮箱、每天 200 封，正式上线前必须出沙箱；彩排时先在 SES 验证几个测试邮箱。
+    - ~~沙箱期间只能发给已验证的邮箱~~：已出沙箱，彩排可以直接发给任意邮箱。
+33. **中国站备案接入：30 天内把域名解析到阿里云内地服务器（2026-12-25 记，来自阿里云邮件）**：
+    - 订单 `2032904604670`：12-22 管局通过，要求 30 天内（约 **2027-01-21** 前）把域名解析到阿里云中国内地服务器，否则阿里云可能取消接入（取消后网站在阿里云内地服务器上打不开，严重时备案号被注销）。邮件没写域名，推测是 `vsshop.cn`。
+    - 现状：`vsshop.cn`、`www.vsshop.cn` 现在都解析到 `8.136.107.173`（阿里云杭州，测试站的公网入口网关 prod-ali）。**要你核对两件事**：①这个订单对应的是不是 `vsshop.cn`；②`8.136.107.173` 这台机器是否在公司阿里云账号（备案所在的账号）下、是不是申请备案服务码的那台。两条都是，就已经满足要求；不是，就要在 1 月 14 日前买好公司账号下的服务器、1 月 21 日前把解析切过去（建议方案与费用见线程“逐项过上线前 handoff 待办”12-25 的回复）。
+    - 订单 `2038911522067`：12-23 提交管局，要求 24 小时内完成工信部短信核验。时限已过，请登录阿里云备案控制台看这个订单的状态，过期了就按页面提示重新发起核验。
 8. Stripe 正式账号与 live key、EasyPost 正式账号、SES：见三节 P0“生产目标与 live 密钥”与“用户待办”第 5 条。
 14. **美国站生产彩排（三步走第 ② 步，2026-12-16 同意）**：部署脚本已支持彩排开关 `PROD_REHEARSAL=1`（只收测试凭证、页面带“非正式环境”横幅、正式部署工作流拒绝该开关），做法见 `docs/runbook/prod-rehearsal.md`。要你本人做的：
     - 在 Stripe 测试模式给 `https://hooks.<正式域名，vsgoods.com>/webhooks/payment/stripe/stripe-vsmall` 建 webhook 端点，把 `sk_test_` / `pk_test_` / 端点的 `whsec_` 给到生产主机的 `prod.secrets`；EasyPost 测试模式同样建 webhook，提供 `EZTK` Test key 与 webhook_secret；
-    - SES 还在沙箱的话，先验证几个用来收验证码和订单邮件的测试邮箱；
+    - ~~SES 还在沙箱的话，先验证几个测试邮箱~~（12-24 已出沙箱）；
+    - **Stripe 测试 webhook 会被停用**：Stripe 沙盒里 `https://hooks.vsgoods.com` 的测试端点（`we_1Unp5m` 开头）因为域名还没解析一直推送失败，Stripe 会在 2026-12-30 22:40 UTC 前停用它；彩排前配好 `hooks.vsgoods.com` 的 DNS 后，到 Stripe → Developers → Webhooks 检查这个端点，被停用就点重新启用。staging 用的 `hooks-staging.vsmall.cc`（`we_1UjUiY` 开头）正常，别动；
     - 彩排期间用 Cloudflare Access 挡住公网（只放你和测试人员）；
     - **切正式（第 ③ 步）时**：确认清空彩排数据（会删除这台主机上 shop-prod 的全部数据卷），换 live 密钥、删彩排标记，再走 `deploy-prod` 工作流（runbook 第 3 节）。
 9. CJ 沙箱账号、Ayrshare / Zernio、PostHog、YouTube Data API key、Claude API key 与预算：见一节“待账号到位后复演”与三节对应行。
@@ -547,7 +552,7 @@
 | P1 | **员工账号按新预置角色分配**（2026-11-14 新增，5-#771、#772、#775） | 自营运营已含订单查询 / 操作与运费模板；经营指标只给运营与财务；新增“技师”（id 30）“风控”（id 31）。建员工时按岗位选角色，员工账号与角色只由管理员维护 |
 | P0 | **员工登录接入 Passport：切换前置**（2026-11-15 新增，5-#785） | 代码默认 `LOCAL`，不影响现有员工。切到 `PASSPORT` 前须由你：① 把 Claude Docs 主文档同步设计变更 5-#785（`docs/design-changes/iteration-5.md`，`docs/design/` 已回写）；② 部署顺序：Passport 的 `feat/app-rbac` 分支（**含单成员接口** `GET /api/service/apps/{appKey}/members/{sub}`）必须先于 shopping 的 `PASSPORT` 模式部署，否则安全事件全部失败，只剩 15 分钟对账兜底；③ 生产 Passport 客户端 `shopping-admin` 登记与密钥 `PASSPORT_CLIENT_SECRET` 存入 `~/.config/yuanyuan/prod.secrets`（只在创建响应出现一次）；④ 确定 1 到 2 个应急账号人选与保管人（`break_glass` 只能运维 SQL 设置，见 runbook“应急账号”）；⑤ 批准 staging 演练（需部署到 staging，runbook 第 9 节清单，记录模板 `docs/uat/passport-staff-login-2026-11-15.md` 待执行）；⑥ 迁移名单决定（`--dry-run` 后的重合账号处理）。步骤全文 `docs/runbook/passport-staff-login.md` |
 | P1 | **压测环境** | 目标 600 次 / 秒、下单 10 单 / 秒持续 30 分钟。与生产主机同规格临时起一套 |
-| P1 | **SES** 出沙箱与退信、投诉回调 | **2026-12-24**：零售邮件统一走 SES；回调代码已合并（PR #653），出沙箱工单等 AWS 审核。你要做的见总清单第 32 条，步骤 `docs/runbook/mail-provider.md` |
+| P1 | **SES** 出沙箱与退信、投诉回调 | **2026-12-24**：零售邮件统一走 SES；回调代码已合并（PR #653），**12-24 已出沙箱（每天 50,000 封）**。你要做的见总清单第 32 条，步骤 `docs/runbook/mail-provider.md` |
 | P2 | **Turnstile** 生产 site key | 已接好、默认关闭。建议上线即开，风控升级为挑战需要它 |
 | P2 | **旧仓库处理** | voyageseekllc/shopping 用现账号访问返回 404；如果还在，是否归档或删除由你决定（那里的 PR 讨论没有搬回来，代码与合并记录都在 git 历史里） |
 | P2 | **Spotlight 排除仓库目录** | 系统设置里排除 `/Users/admin/works/shopping`，构建期间索引占 CPU 与磁盘 |
