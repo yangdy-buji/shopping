@@ -885,13 +885,6 @@ class CnSiteIntegrationTest {
         return field(r.body(), "challengeId");
     }
 
-    private static String lastSmsCode() {
-        Matcher m =
-                Pattern.compile("\"code\":\"(\\d{6})\"").matcher(SMS.getLast().get("TemplateParam"));
-        assertThat(m.find()).isTrue();
-        return m.group(1);
-    }
-
     private static String wrongCode(String... taken) {
         return List.of("000000", "111111", "222222").stream()
                 .filter(c -> !List.of(taken).contains(c))
