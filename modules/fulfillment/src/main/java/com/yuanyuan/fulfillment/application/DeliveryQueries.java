@@ -497,6 +497,7 @@ class DeliveryQueries {
                 r.labelMode,
                 r.shipTrigger,
                 Boolean.TRUE.equals(r.showTrackingBeforePickup),
+                Boolean.TRUE.equals(r.courierPickupEnabled),
                 r.version,
                 null);
     }
@@ -524,6 +525,8 @@ class DeliveryQueries {
                         .set("label_mode", d.labelMode())
                         .set("ship_trigger", d.shipTrigger())
                         .set("show_tracking_before_pickup", d.showTrackingBeforePickup())
+                        // 旧页面不带这个字段：保持原值（cn-#119）
+                        .set(d.courierPickupEnabled() != null, "courier_pickup_enabled", d.courierPickupEnabled())
                         .set("updated_at", s.nowLdt())
                         .setSql("version = version + 1")
                         .eq("seller_id", d.sellerId())

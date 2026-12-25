@@ -2267,6 +2267,9 @@ class CnSiteIntegrationTest {
                 "self.vsshop.2c"));
         String deliveryNo = fulfilled.deliveryNos().getFirst();
 
+        // 发货设置“打单时通知快递员上门取件”缺省关；打开后发货单也带 IsNotice = 0 与取件时段（cn-#119）
+        assertThat(sellerFulfillment.getSetting(seller).courierPickupEnabled()).isFalse();
+        saveCourierPickup(seller, true);
         // 打单：站点提供方 kdniao，不询价，直接 1007 下单
         int before = KDNIAO_CALLS.size();
         var labeled = sellerFulfillment.batchCreateLabels(
@@ -2277,6 +2280,10 @@ class CnSiteIntegrationTest {
                 .satisfies(o -> assertThat(o.success())
                         .as(String.valueOf(o.failReason()))
                         .isTrue());
+        // 不带这个字段（旧页面）保存时保持原值，再关掉，不影响其他测试
+        saveCourierPickup(seller, null);
+        assertThat(sellerFulfillment.getSetting(seller).courierPickupEnabled()).isTrue();
+        saveCourierPickup(seller, false);
         String tracking = labeled.outcomes().getFirst().trackingNo();
         Map<String, Object> pkg = jdbc.sql("SELECT provider, carrier_code, label_format, postage_cost, currency"
                         + " FROM package WHERE tracking_no = :t")
@@ -2298,7 +2305,9 @@ class CnSiteIntegrationTest {
                 .contains("\"ProvinceName\":\"浙江省\"")
                 .contains("\"ExpAreaName\":\"西湖区\"")
                 .contains("\"Mobile\":\"13900000000\"")
-                .doesNotContain("IsNotice");
+                .contains("\"IsNotice\":0")
+                .contains("\"StartDate\":")
+                .contains("\"EndDate\":");
 
         assertThat(outbound).contains("\"LogisticsRouteCode\":\"OPEN\"");
 
@@ -2913,5 +2922,19 @@ class CnSiteIntegrationTest {
                 100,
                 false,
                 7L);
+    }
+
+    private void saveCourierPickup(long seller, Boolean enabled) {
+        var d = sellerFulfillment.getSetting(seller);
+        sellerFulfillment.saveSetting(new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FulfillmentSettingDto(
+                seller,
+                d.autoLabelEnabled(),
+                d.coolingMinutes(),
+                d.labelMode(),
+                d.shipTrigger(),
+                d.showTrackingBeforePickup(),
+                enabled,
+                d.expectedVersion(),
+                1L));
     }
 }

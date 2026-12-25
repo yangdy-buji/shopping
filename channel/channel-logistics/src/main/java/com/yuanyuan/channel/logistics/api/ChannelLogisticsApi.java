@@ -119,9 +119,21 @@ public interface ChannelLogisticsApi {
      * @param insuranceAmount 包裹价值 > $100 时为申报价值，否则为空
      * @param hazmatClass 如 LITHIUM_ION_CONTAINED，无为空
      * @param labelRemark 面单备注（配送备注，按承运商限长截断）
+     * @param courierPickup 下单时通知快递员上门取件（契约 1.3，cn-#119）；不支持的提供方忽略
      */
     record ShipmentOptions(
-            boolean signature, Money insuranceAmount, String hazmatClass, boolean poBox, String labelRemark) {}
+            boolean signature,
+            Money insuranceAmount,
+            String hazmatClass,
+            boolean poBox,
+            String labelRemark,
+            boolean courierPickup) {
+
+        public ShipmentOptions(
+                boolean signature, Money insuranceAmount, String hazmatClass, boolean poBox, String labelRemark) {
+            this(signature, insuranceAmount, hazmatClass, poBox, labelRemark, false);
+        }
+    }
 
     /** @param candidateServices 如 USPS:GroundAdvantage、UPS:Ground；为空表示不限 */
     record ShipmentDraft(

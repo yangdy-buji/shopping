@@ -377,6 +377,7 @@ public interface SellerFulfillmentApi {
             String labelMode,
             String shipTrigger,
             boolean showTrackingBeforePickup,
+            Boolean courierPickupEnabled,
             int expectedVersion,
             Long operatorId) {}
 
