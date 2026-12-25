@@ -51,7 +51,7 @@ UAT E19：状态只在内存时，每次部署重建容器都会清空，渠道�
 | `POST /v2/payments/captures/:id/refund` | 退款（不带 amount 为退余额）。成功投递 `PAYMENT.CAPTURE.REFUNDED`；按美国现行规则退款不退手续费（`paypal_fee` 为 0.00） |
 | `GET /v2/payments/refunds/:id` | 查询退款 |
 | `POST /v1/notifications/verify-webhook-signature` | 验签（见下文），返回 `{"verification_status":"SUCCESS"\|"FAILURE"}` |
-| `GET /v1/notifications/webhooks-events` | 事件补拉：`start_time` / `end_time` / `event_type` / `page_size`（≤ 300），按创建时间倒序，`links[rel=next]` 翻页 |
+| `GET /v1/notifications/webhooks-events` | 事件补拉：`start_time` / `end_time` / `event_type` / `page_size`（≤ 100，超过回 400），时间只接受整秒（带小数秒回 400，同官方），按创建时间倒序，`links[rel=next]` 翻页 |
 | `GET /v1/reporting/transactions` | Transaction Search：`start_date` / `end_date`（ISO 8601，接受 `+0000` 写法，跨度 ≤ 31 天）、`page_size`（≤ 500）、`page`；返回 `transaction_details[].transaction_info` 与 `total_pages` |
 | `GET /v1/customer/disputes?disputed_transaction_id=` | 按收款号列出争议（对账用） |
 | `GET /v1/customer/disputes/:id` | 查询争议 |

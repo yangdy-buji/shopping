@@ -264,7 +264,7 @@ test('webhook：PAYPAL-TRANSMISSION-* 头、SHA256withRSA 签名可用公钥验�
 
 test('webhooks-events 补拉：按时间倒序、按类型过滤、next 链接翻页', async () => {
   const t = await token();
-  const since = new Date(Date.now() - 60000).toISOString();
+  const since = new Date(Date.now() - 60000).toISOString().replace(/\.\d{3}Z$/, 'Z');
   const r = await call('GET', `/v1/notifications/webhooks-events?start_time=${encodeURIComponent(since)}&page_size=2`, { token: t });
   assert.equal(r.status, 200);
   assert.equal(r.data.events.length, 2);
@@ -275,6 +275,11 @@ test('webhooks-events 补拉：按时间倒序、按类型过滤、next 链接�
   assert.equal(p2.status, 200);
   const only = await call('GET', `/v1/notifications/webhooks-events?start_time=${encodeURIComponent(since)}&event_type=PAYMENT.CAPTURE.REFUNDED&page_size=50`, { token: t });
   assert.ok(only.data.events.every((e) => e.event_type === 'PAYMENT.CAPTURE.REFUNDED'));
+  // 官方只接受整秒、每页最多 100 条，超出都回 400
+  const fraction = await call('GET', '/v1/notifications/webhooks-events?start_time=2026-12-25T08:15:30.123Z', { token: t });
+  assert.equal(fraction.status, 400);
+  assert.equal(fraction.data.details[0].field, 'start_time');
+  assert.equal((await call('GET', '/v1/notifications/webhooks-events?page_size=300', { token: t })).status, 400);
 });
 
 test('争议：创建（正式）→ 更新 → 结案；问询阶段；接受索赔；补交证据', async () => {

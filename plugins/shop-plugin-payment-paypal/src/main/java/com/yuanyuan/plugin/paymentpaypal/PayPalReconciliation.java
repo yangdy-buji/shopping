@@ -40,7 +40,7 @@ final class PayPalReconciliation implements ReconciliationPort {
     private static final DateTimeFormatter SEARCH_TIME =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxx").withZone(ZoneOffset.UTC);
 
-    /** 事件列表的时间参数：只到整秒。带任何小数秒（3 / 6 / 9 位）PayPal 都回 400（2026-12-25 沙箱实测）；不足 1 秒的部分由下一轮补拉覆盖。 */
+    /** 事件列表的时间参数：只到整秒。带任何小数秒（3 / 6 / 9 位）PayPal 都回 400（2026-12-25 沙箱实测）。 */
     private static final DateTimeFormatter EVENT_TIME =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC);
 
@@ -133,9 +133,10 @@ final class PayPalReconciliation implements ReconciliationPort {
     @Override
     public EventPage listEvents(CallContext ctx, Instant since) {
         List<PaymentEvent> out = new ArrayList<>();
+        // 截止时间取下一秒：截到整秒会漏掉当前这一秒内的事件；略晚于当前时间 PayPal 可以接受（沙箱实测）
         String path = "/v1/notifications/webhooks-events?page_size=" + EVENT_PAGE_SIZE + "&start_time="
                 + EVENT_TIME.format(since) + "&end_time="
-                + EVENT_TIME.format(clock.instant());
+                + EVENT_TIME.format(clock.instant().plusSeconds(1));
         boolean more = false;
         for (int page = 0; page < MAX_EVENT_PAGES && path != null; page++) {
             JsonNode body = client.callOrFail(ctx, "GET", path, null, null);
