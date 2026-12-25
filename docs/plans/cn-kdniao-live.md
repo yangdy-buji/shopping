@@ -46,7 +46,7 @@
 | ApiKey | Roo 凭证库已有（`vk_b5e7…`，36 位） | secrets `SHOP_SECRET_<环境>_KDNIAO_API_KEY`（部署时从凭证库取，不入库、不进对话） |
 | 用户 ID（EBusinessID） | **缺**，请补进凭证库（可与 ApiKey 同一条，或新建一条） | 环境变量 `KDNIAO_EBUSINESS_ID` |
 | 会员套餐 | 未知：需确认已实名认证、已开通付费会员（含电子面单与在途监控-国内版） | — |
-| 顺丰月结卡号 | **缺**（找顺丰开月结） | `KDNIAO_MONTH_CODE` |
+| 顺丰月结卡号 | 已有（2026-12-25，凭证 `vk_b4758d64-9663-4a01-b054-458c3ed99f35`） | secrets `SHOP_SECRET_KDNIAO_MONTH_CODE` |
 | 中通 / 圆通电子面单客户号与密码 | 一期不需要（HTML 面单要云打印） | secrets `_CUSTOMER_NAME` / `_CUSTOMER_PWD` |
 | 推送地址 | 待 C5-1：`https://hooks.vsshop.cn/webhooks/logistics/kdniao/kdniao-sf`，在快递鸟后台「推送设置」填写 | — |
 

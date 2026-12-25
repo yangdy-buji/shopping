@@ -410,7 +410,6 @@ ALIPAY_APP_ID=2021006000000001
 ALIPAY_SELLER_ID=2088000000000009
 KDNIAO_ENVIRONMENT=LIVE
 KDNIAO_EBUSINESS_ID=1000001
-KDNIAO_MONTH_CODE=7550000000
 """
 
     @classmethod
@@ -424,7 +423,7 @@ KDNIAO_MONTH_CODE=7550000000
             "KDNIAO_API_KEY": "00000000-0000-0000-0000-000000000000",
         }
         values.update(override)
-        return COMMON + "".join(f"SHOP_SECRET_PROD_{k}={v}\n" for k, v in values.items())
+        return COMMON + "".join(f"SHOP_SECRET_PROD_{k}={v}\n" for k, v in values.items()) + "SHOP_SECRET_KDNIAO_MONTH_CODE=7550000000\n"
 
     def check(self, site, secrets):
         base = (ROOT / "deploy/env/cn-prod.site.env").read_text(encoding="utf-8")
@@ -457,14 +456,15 @@ KDNIAO_MONTH_CODE=7550000000
     def test_kdniao_missing_mock_and_free_tier_are_rejected(self):
         rc, text = self.check("", COMMON)
         self.assertEqual(rc, 3, text)
-        for key in ("KDNIAO_ENVIRONMENT", "KDNIAO_EBUSINESS_ID", "KDNIAO_MONTH_CODE", "SHOP_SECRET_PROD_KDNIAO_API_KEY"):
+        for key in ("KDNIAO_ENVIRONMENT", "KDNIAO_EBUSINESS_ID", "SHOP_SECRET_KDNIAO_MONTH_CODE", "SHOP_SECRET_PROD_KDNIAO_API_KEY"):
             self.assertIn(key, text)
         rc, text = self.check(self.SITE + "KDNIAO_BASE_URL=http://kdniao-mock:12122\nKDNIAO_TRACKING_TIER=free\n"
-                              "KDNIAO_EBUSINESS_ID=1999999\n", self.secrets(KDNIAO_API_KEY="tooshort"))
+                              "KDNIAO_EBUSINESS_ID=1999999\nKDNIAO_MONTH_CODE=7550000001\n", self.secrets(KDNIAO_API_KEY="tooshort"))
         self.assertEqual(rc, 3, text)
-        for key in ("KDNIAO_BASE_URL", "KDNIAO_TRACKING_TIER", "模拟服务的用户 ID", "SHOP_SECRET_PROD_KDNIAO_API_KEY"):
+        for key in ("KDNIAO_BASE_URL", "KDNIAO_TRACKING_TIER", "KDNIAO_MONTH_CODE：站点文件在公开仓库里", "模拟服务的用户 ID", "SHOP_SECRET_PROD_KDNIAO_API_KEY"):
             self.assertIn(key, text)
         self.assertNotIn("tooshort", text)
+        self.assertNotIn("7550000001", text)
 
     def test_wrong_keys_are_rejected_without_printing_them(self):
         short = rsa_keys(1024)[0]

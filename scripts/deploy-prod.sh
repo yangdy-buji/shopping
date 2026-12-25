@@ -260,7 +260,8 @@ check_cn_channels() {
   site_need KDNIAO_ENVIRONMENT "快递鸟连接环境，正式为 LIVE" '^LIVE$'
   site_need KDNIAO_EBUSINESS_ID "快递鸟用户 ID（公司账号）" '^[0-9]{5,10}$'
   if [ "$(site_value KDNIAO_EBUSINESS_ID)" = 1999999 ]; then MISSING+=("${SHOP_SITE_ENV_FILE} KDNIAO_EBUSINESS_ID：是模拟服务的用户 ID，换成真实的"); fi
-  site_need KDNIAO_MONTH_CODE "顺丰月结卡号" '^[0-9]{10}$'
+  if [ -n "$(site_value KDNIAO_MONTH_CODE)" ]; then MISSING+=("${SHOP_SITE_ENV_FILE} KDNIAO_MONTH_CODE：站点文件在公开仓库里，月结卡号放 secrets 文件的 SHOP_SECRET_KDNIAO_MONTH_CODE"); fi
+  secret_need SHOP_SECRET_KDNIAO_MONTH_CODE "顺丰月结卡号（10 位）" '^[0-9]{10}$'
   if [ -n "$(site_value KDNIAO_BASE_URL)" ]; then MISSING+=("${SHOP_SITE_ENV_FILE} KDNIAO_BASE_URL：快递鸟接口地址，正式环境须不写（填了会把全部接口发到模拟服务或沙箱）"); fi
   site_default KDNIAO_TRACKING_TIER paid "快递鸟轨迹接口（free 是免费测试接口）"
   secret_need SHOP_SECRET_PROD_KDNIAO_API_KEY "快递鸟 ApiKey" '^[0-9A-Za-z-]{16,64}$'
