@@ -31,7 +31,8 @@ RUN S=; if [ -s .ci-maven-settings.xml ]; then S="-s .ci-maven-settings.xml"; fi
 
 FROM eclipse-temurin:25.0.5.1_2-jre-noble
 ARG OTEL_AGENT_VERSION=2.33.1
-# 与构建阶段同一个可选镜像源（每个阶段要各自声明）：OTel agent 也从它下载，留空直连中央仓库（iteration-5 #1042）
+# 与构建阶段同一个可选镜像源（每个阶段要各自声明）：OTel agent 也从它下载，留空直连中央仓库（iteration-5 #1042）；
+# 中央仓库限流（429）时重试，仍不行改从 Google 的中央仓库镜像取（与 scripts/ci/fetch-maven.sh 同一个）
 ARG MAVEN_MIRROR_URL=
 # 可选的 Ubuntu 软件源镜像（只写协议与主机，如 http://mirrors.aliyun.com；路径 /ubuntu、/ubuntu-ports 不变）：
 # 中国站构建机连不上 ports.ubuntu.com / archive.ubuntu.com 时用，留空用官方源（iteration-5 #1046）
@@ -45,8 +46,10 @@ RUN if [ -n "$UBUNTU_MIRROR" ]; then sed -i -E "s#https?://(ports|archive|securi
  && mkdir -p /app/nacos /app/logs && chown app:app /app/nacos /app/logs \
  && mkdir -p /app/plugins /app/config /opt/pandora \
  && mkdir -p /opt/otel \
- && curl -fsSL -o /opt/otel/opentelemetry-javaagent.jar \
-    ${MAVEN_MIRROR_URL:-https://repo1.maven.org/maven2}/io/opentelemetry/javaagent/opentelemetry-javaagent/${OTEL_AGENT_VERSION}/opentelemetry-javaagent-${OTEL_AGENT_VERSION}.jar \
+ && for r in "${MAVEN_MIRROR_URL:-https://repo1.maven.org/maven2}" https://maven-central.storage-download.googleapis.com/maven2; do \
+      curl -fsSL --retry 3 --retry-delay 5 -o /opt/otel/opentelemetry-javaagent.jar \
+        "$r/io/opentelemetry/javaagent/opentelemetry-javaagent/${OTEL_AGENT_VERSION}/opentelemetry-javaagent-${OTEL_AGENT_VERSION}.jar" && break; done \
+ && test -s /opt/otel/opentelemetry-javaagent.jar \
  && touch -d @1767225600 /app /app/plugins /app/config /opt /opt/pandora
 COPY --from=build /extracted/dependencies/ ./
 COPY --from=build /extracted/spring-boot-loader/ ./

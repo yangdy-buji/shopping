@@ -87,6 +87,10 @@ export interface SiteFooterInfo {
   businessLicenseCreditCode?: string;
   /** 营业执照公示链接（https；sys_config site.business-license.url）。 */
   businessLicenseUrl?: string;
+  /** 营业执照页的其余登载项（sys_config site.business-license.*，cn-#114）。 */
+  businessLicenseCompanyType?: string;
+  businessLicenseLegalRepresentative?: string;
+  businessLicenseRegisteredCapital?: string;
 }
 
 const US_SITE_PARAMS: SiteParams = {
@@ -223,6 +227,9 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         businessLicenseCreditCode: text(s?.businessLicenseCreditCode),
         businessLicenseUrl:
           typeof s?.businessLicenseUrl === "string" && /^https:\/\//.test(s.businessLicenseUrl.trim()) ? s.businessLicenseUrl.trim() : undefined,
+        businessLicenseCompanyType: text(s?.businessLicenseCompanyType),
+        businessLicenseLegalRepresentative: text(s?.businessLicenseLegalRepresentative),
+        businessLicenseRegisteredCapital: text(s?.businessLicenseRegisteredCapital),
       },
       loginMethods: parseLoginMethods(s?.loginMethods),
       announcement: parseAnnouncement(s?.announcement),

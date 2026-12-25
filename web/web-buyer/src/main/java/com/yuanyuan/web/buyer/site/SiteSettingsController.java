@@ -59,6 +59,11 @@ class SiteSettingsController {
     static final String LICENSE_CREDIT_CODE_CONFIG = "site.business-license.credit-code";
 
     static final String LICENSE_URL_CONFIG = "site.business-license.url";
+    /** 营业执照主体信息页的其余登载项（《网络交易监督管理办法》第十二条，cn-#114）：企业类型、法定代表人、注册资本。 */
+    static final String LICENSE_COMPANY_TYPE_CONFIG = "site.business-license.company-type";
+
+    static final String LICENSE_LEGAL_REPRESENTATIVE_CONFIG = "site.business-license.legal-representative";
+    static final String LICENSE_REGISTERED_CAPITAL_CONFIG = "site.business-license.registered-capital";
     /** 页头与页脚的站点字标（中国站 C5-2b）：缺省为空，buyer-web 用内置 vsmall.cc；中国站品牌名定之前由 site-init 写站点域名。 */
     static final String BRAND_WORDMARK_CONFIG = "site.brand.wordmark";
 
@@ -157,6 +162,9 @@ class SiteSettingsController {
      * @param businessLicenseUrl 营业执照照面信息公示链接（https，sys_config site.business-license.url）；未配置或不是 https 为 null
      * @param brandName 站点品牌名（站点身份的 settings.brand.name，{@link SiteBrand}）：买家站标题与文案里的 {brand} 按它替换
      * @param announcement 全站顶部公告（CMS“顶部公告”当前生效的一条，变更 iteration-5 #1044；邀约内测打开时是内测公告，cn-#108）；没有时为 null，买家端不显示公告条
+     * @param businessLicenseCompanyType 营业执照登载的企业类型（cn-#114，营业执照页按法规公示）；未配置为 null
+     * @param businessLicenseLegalRepresentative 营业执照登载的法定代表人（同上）；未配置为 null
+     * @param businessLicenseRegisteredCapital 营业执照登载的注册资本（同上，照原文）；未配置为 null
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -188,7 +196,10 @@ class SiteSettingsController {
             String businessLicenseCreditCode,
             String businessLicenseUrl,
             String brandName,
-            Announcement announcement) {}
+            Announcement announcement,
+            String businessLicenseCompanyType,
+            String businessLicenseLegalRepresentative,
+            String businessLicenseRegisteredCapital) {}
 
     /** @param text 公告文字（纯文本） @param link 可选链接（站内路径或 https），没有为 null */
     record Announcement(String text, String link) {}
@@ -240,7 +251,10 @@ class SiteSettingsController {
                 matching(LICENSE_CREDIT_CODE_CONFIG, CREDIT_CODE),
                 matching(LICENSE_URL_CONFIG, HTTPS_URL),
                 SiteBrand.name(),
-                announcement());
+                announcement(),
+                text(LICENSE_COMPANY_TYPE_CONFIG),
+                text(LICENSE_LEGAL_REPRESENTATIVE_CONFIG),
+                text(LICENSE_REGISTERED_CAPITAL_CONFIG));
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

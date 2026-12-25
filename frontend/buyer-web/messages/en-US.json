@@ -176,6 +176,18 @@
       "metaTitle": "Checkout",
       "backToCart": "Back to cart"
     },
+    "businessLicense": {
+      "title": "Business license",
+      "metaDescription": "Business license details of the company that operates this site.",
+      "intro": "This site is operated by the company below. Details are as shown on its business license.",
+      "name": "Company name",
+      "creditCode": "Unified social credit code",
+      "companyType": "Company type",
+      "legalRepresentative": "Legal representative",
+      "registeredCapital": "Registered capital",
+      "address": "Registered address",
+      "viewLicense": "View the business license"
+    },
     "contact": {
       "contactUs": "Contact Us",
       "weAreHappyToHelp": "We are happy to help with orders, returns, accessibility or privacy questions.",
@@ -1436,7 +1448,6 @@
       "icpNo": "ICP filing number",
       "psbNo": "Public security filing number",
       "businessLicense": "Business license",
-      "creditCode": "Unified social credit code {code}",
       "serviceEmail": "Email {email}",
       "account": "Account",
       "yourAccount": "Your account",

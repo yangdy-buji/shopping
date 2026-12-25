@@ -223,6 +223,10 @@ shop:
       # 营业执照公示（《电子商务法》第 15 条，cn-#62）：统一社会信用代码与执照公示链接（https）；空 = 页脚不显示
       "[site.business-license.credit-code]": ${SITE_BUSINESS_LICENSE_CREDIT_CODE:}
       "[site.business-license.url]": ${SITE_BUSINESS_LICENSE_URL:}
+      # 营业执照页的其余登载项（cn-#114）：法定代表人是个人信息、不进公开仓库，读部署机 secrets 文件的 SHOP_SECRET_SITE_LEGAL_REPRESENTATIVE
+      "[site.business-license.company-type]": ${SITE_BUSINESS_LICENSE_COMPANY_TYPE:}
+      "[site.business-license.legal-representative]": ${SITE_LEGAL_REPRESENTATIVE:${SHOP_SECRET_SITE_LEGAL_REPRESENTATIVE:}}
+      "[site.business-license.registered-capital]": ${SITE_BUSINESS_LICENSE_REGISTERED_CAPITAL:}
       # 中国站条款与隐私政策版本（cn-#63）：注册与下单记录的版本号，不沿用美国站页面日期；中文政策正文改动时与 shop.legal.privacy-version 一起改
       "[site.legal.terms-version]": "cn-2026-12-23.2"
       # 弃购提醒（cn-#65）：隐私政策承诺目前不做个性化推荐或定向推送，中国站每次部署写关（后台改开会被下次部署覆盖）
