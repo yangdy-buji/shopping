@@ -19,7 +19,7 @@
 | 凭证（secrets 文件） | `merchantPrivateKey` → `SHOP_SECRET_<环境>_WECHATPAY_MERCHANT_PRIVATE_KEY`；`apiV3Key` → `SHOP_SECRET_<环境>_WECHATPAY_API_V3_KEY`；`wechatpayPublicKey` → `SHOP_SECRET_<环境>_WECHATPAY_PUBLIC_KEY`。可用 `WECHATPAY_*_REF` 改引用 |
 | 凭证（发货信息） | `miniProgramAppSecret` 缺省读环境变量 `WECHAT_MP_APP_SECRET`（与小程序登录同一个，可用 `WECHATPAY_MP_APP_SECRET_REF` 改） |
 | 必填参数 | `WECHATPAY_MCHID`、`WECHATPAY_MERCHANT_SERIAL_NO`、`WECHATPAY_APP_ID`（缺省取小程序 AppID）、`WECHATPAY_NOTIFY_URL`（缺省 `https://hooks.vsshop.cn/webhooks/payment/wechatpay/wechatpay-main`，须 https、无查询串） |
-| 可选参数 | `WECHATPAY_PUBLIC_KEY_ID`（填了就核对 Wechatpay-Serial）、`WECHATPAY_H5_ENABLED`（缺省 false；商户号开通 H5 支付后设 true，手机浏览器才列微信支付）、`WECHATPAY_RETURN_URL`（H5 付款后回到的页面，缺省 `https://www.vsshop.cn/checkout/result?parent={parent}`）、`WECHATPAY_BASE_URL`、`WECHATPAY_EXPRESS_CODES`（平台快递编码 → 微信 delivery_id，不填时只有内置的 YD 能上传发货信息）、`WECHATPAY_MP_BASE_URL`、`WECHATPAY_ENVIRONMENT`（缺省 `SANDBOX`） |
+| 可选参数 | `WECHATPAY_PUBLIC_KEY_ID`（填了就核对 Wechatpay-Serial）、`WECHATPAY_H5_ENABLED`（缺省 false；商户号开通 H5 支付后设 true，手机浏览器才列微信支付）、`WECHATPAY_RETURN_URL`（H5 付款后回到的页面，缺省 `https://www.vsshop.cn/checkout/result?parent={parent}`）、`WECHATPAY_BASE_URL`、`WECHATPAY_EXPRESS_CODES`（平台快递编码 → 微信 delivery_id，承运商字典里的中国九家已内置，新增快递公司才填）、`WECHATPAY_MP_BASE_URL`、`WECHATPAY_ENVIRONMENT`（缺省 `SANDBOX`） |
 | 功能开关 | 日对账 `payment.reconcile.wechatpay`（缺省关）；不影响收款 |
 
 ## 未启用或不可用时

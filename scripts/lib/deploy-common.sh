@@ -83,7 +83,7 @@ ensure_cn_mock_secrets() {
 
 # 把模拟服务需要的凭证导出给 compose（模拟服务的环境变量）。先 ensure_cn_mock_secrets 并读入 secrets 文件
 export_cn_mock_env() {
-  local _id _sec _mk _v3 _mp _ak _nk _ns
+  local _id _sec _mk _v3 _mp _ref _ak _nk _ns
   _id="${SMS_SECRET_PREFIX}_ACCESS_KEY_ID" _sec="${SMS_SECRET_PREFIX}_ACCESS_KEY_SECRET"
   export ALIYUN_SMS_MOCK_ACCESS_KEY_ID="${!_id}" ALIYUN_SMS_MOCK_ACCESS_KEY_SECRET="${!_sec}"
   export KDNIAO_MOCK_API_KEY="${!KDNIAO_SECRET}"
@@ -91,7 +91,14 @@ export_cn_mock_env() {
   WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY="$(rsa_public_der_b64 "${!_mk}")"
   export WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY
   export WECHATPAY_MOCK_API_V3_KEY="${!_v3}" WECHATPAY_MOCK_MP_APP_SECRET="${!_mp}"
-  # 小程序登录（cn-#59）：后端换 openid 与手机号也走 wechatpay-mock，AppSecret 与模拟服务同一个
+  # 小程序登录（cn-#59）与发货信息上传用同一个 AppSecret：站点文件的 WECHATPAY_MP_APP_SECRET_REF 指到哪条 secret:，登录就用哪条（cn-#120，
+  # 临时接真实小程序时只改这一处引用）；没写或不是 secret: 引用时用模拟服务的
+  _ref=$(sed -n 's/^WECHATPAY_MP_APP_SECRET_REF=secret://p' "${SHOP_SITE_ENV_FILE:-/dev/null}" 2>/dev/null | tail -n 1)
+  [ -z "$_ref" ] || _mp="SHOP_SECRET_$(printf '%s' "$_ref" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')"
+  if [ -z "${!_mp:-}" ]; then
+    echo "错误：站点文件的 WECHATPAY_MP_APP_SECRET_REF 指向的 ${_mp} 不在 secrets 文件里" >&2
+    return 1
+  fi
   export WECHAT_MP_APP_SECRET="${!_mp}"
   _ak="${ALI_SECRET}_APP_PRIVATE_KEY"
   ALIPAY_MOCK_APP_PUBLIC_KEY="$(rsa_public_der_b64 "${!_ak}")"

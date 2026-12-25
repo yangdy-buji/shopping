@@ -23,7 +23,7 @@
 | APIv3 密钥 | secrets `SHOP_SECRET_<环境>_WECHATPAY_API_V3_KEY` |
 | 微信支付公钥 PEM | secrets `SHOP_SECRET_<环境>_WECHATPAY_PUBLIC_KEY` |
 | 小程序 AppSecret（发货信息录入换 stable_token；缺省取小程序登录的 `WECHAT_MP_APP_SECRET`） | `WECHATPAY_MP_APP_SECRET_REF`（如 `secret:<环境>/wechat/mp-app-secret`） |
-| 快递编码映射（平台编码 = 微信 delivery_id，逗号分隔；内置只有 YD） | `WECHATPAY_EXPRESS_CODES` |
+| 快递编码映射（平台编码 = 微信 delivery_id，逗号分隔）：承运商字典里的中国九家已内置，只有新增快递公司才填 | `WECHATPAY_EXPRESS_CODES` |
 
 密钥只放 secrets 文件，不进仓库与对话。未配齐时 health 为 DOWN，收银台按渠道不可用处理；美国站不受影响（包非关键）。
 
@@ -51,12 +51,19 @@
 
 ## 小程序发货信息上传（C3-3d，cn-#36）
 - 微信要求小程序内微信支付的实物订单发货后上传快递公司与运单号，否则资金结算受影响。父单全部实物子单发货后自动登记，提交后上传；只管小程序内付款（JSAPI），网页扫码不上传。
-- **上线前（用户待办）**：在小程序后台开通「发货信息管理服务」；用 `POST https://api.weixin.qq.com/cgi-bin/express/delivery/open_msg/get_delivery_list?access_token=…`（body `{}`）取运力列表，按 `delivery_name` 核对承运商字典里中国九家的编码，填 `WECHATPAY_EXPRESS_CODES`（如 `SF=SF,ZTO=ZTO,YTO=YTO,STO=STO,JD=JD,EMS=EMS`，以接口返回为准）。韵达已内置 YD。
+- **开通情况**：~~在小程序后台开通「发货信息管理服务」~~（2026-12-25 用 `is_trade_managed` 核对：已开通，交易结算管理确认也已完成）。
+- **快递编码**：承运商字典里的中国九家（顺丰、中通、圆通、京东、韵达、申通、EMS、邮政快递包裹、极兔）2026-12-25 用正式小程序调 `get_delivery_list` 核对过，两边编码相同，已内置（cn-#120）。新增快递公司时先用 `POST https://api.weixin.qq.com/cgi-bin/express/delivery/open_msg/get_delivery_list?access_token=…`（body `{}`）按 `delivery_name` 核对，再填 `WECHATPAY_EXPRESS_CODES`（如 `DBL=DBL`）。
 - 失败行：`GET /api/admin/v1/payment/shipping-uploads?status=FAILED`（payment:read）。常见原因：`EXPRESS_CODE_MISSING`（补映射后重试）、`NOT_CONFIGURED`（缺 AppSecret / 商户号）、`PAYER_MISSING`（找不到买家小程序 openid）、`10060031`（付款人不符）、`10060001`（订单不存在，多见于 AppID 与商户号未绑定）。修好后 `POST /api/admin/v1/payment/shipping-uploads/{支付尝试号}/retry`（payment:refund:exception，记审计）。
 - 系统繁忙（-1）与令牌失效自动退避重试（1 分钟起，约 45 小时内共 8 次），任务 `payment.shipping-info-upload`。
 - 令牌用 stable_token 普通模式，与小程序登录共用 AppID 互不影响；**不要**在任何地方用 force_refresh=true 换令牌，会让另一方缓存的令牌失效。
 - 纯虚拟父单（只有服务券 / 数字凭证）在全部发券 / 发放后按虚拟发货（logistics_type 3）自动上传（cn-#67）；实物与虚拟混买的父单在实物发出后按快递上传。自提暂不上传；补发包裹不重传（每笔支付只有一次修改机会），需要时在小程序后台手工处理。
-- 父单里有子单在别的子单发货之后才关单（未发货取消、整单拦截）时不会自动上传：在后台按父单号查到发货单与运单号，到小程序后台「发货信息管理」手工录入。
+- 父单里有子单在别的子单发货之后才关单（未发货取消、整单拦截）时，关单后按剩余子单自动补传（cn-#120）。
+
+## 小程序支付上线（cn-#120）
+后端已具备：微信登录换 openid、JSAPI 下单与调起参数签名、付款通知、漏回调查单、退款、发货信息上传。
+- **生产配置**：站点文件写 `WECHAT_MP_APP_ID`（与 `WECHATPAY_APP_ID` 同一个），secrets 文件写 `WECHAT_MP_APP_SECRET`；`deploy-prod.sh --profile cn --check` 会核对。小程序凭证在 Roo 出海（voyageseek）空间，站点 `mp.weixin.qq.com`。
+- **真机小额验证（测试站临时切换）**：按 `docs/runbook/cn-alipay.md`「真实商户小额验证」的做法，在临时站点配置里除微信支付各项外，再改 `WECHAT_MP_APP_ID`、`WECHATPAY_APP_ID` 为正式小程序，去掉 `SHOP_WECHAT_APIBASE` 与 `WECHATPAY_MP_BASE_URL`，`WECHATPAY_MP_APP_SECRET_REF=secret:staging/wechatpay-live/mp-app-secret`，secrets 加 `SHOP_SECRET_STAGING_WECHATPAY_LIVE_MP_APP_SECRET`。登录与发货信息上传都跟这一处引用走，缺了部署会报错停下。
+- **2026-12-25 只读核对**：AppSecret 能换 stable_token（没有 IP 白名单限制，但只从开发机试过）；用假 openid 下单返回「无效的openid」、没有生成订单，签名与商户号正确。JSAPI 真实下单、调起付款、发货信息真实上传要等小程序真机。
 
 ## 对账
 - 开关 `payment.reconcile.wechatpay` 缺省关；在 staging 验证过账单下载后在后台打开。
