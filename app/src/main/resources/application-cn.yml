@@ -132,8 +132,8 @@ shop:
           # 顺丰月结卡号不进仓库（公开）：缺省读部署机 secrets 文件的 SHOP_SECRET_KDNIAO_MONTH_CODE
           month-code: ${KDNIAO_MONTH_CODE:${SHOP_SECRET_KDNIAO_MONTH_CODE:}}
           pay-type: ${KDNIAO_PAY_TYPE:3}
-          # 顺丰快件类型：1 特快、2 标快，按月结合同选；退货上门取件单独一项（电商标快 247 等类型不支持上门取件），留空与 exp-type 相同
-          exp-type: ${KDNIAO_EXP_TYPE:1}
+          # 顺丰快件类型：1 特快、2 标快（缺省；比特快便宜，杭州寄江浙沪皖顺丰只提供标快，cn-#116）；退货上门取件单独一项（电商标快 247 等类型不支持上门取件），留空与 exp-type 相同
+          exp-type: ${KDNIAO_EXP_TYPE:2}
           return-exp-type: ${KDNIAO_RETURN_EXP_TYPE:}
           # 轨迹接口：paid 增值版 8008 / 8001（缺省）；free 免费测试接口 1008 / 1002，只给沙箱与付费会员开通首月（C3-3e，cn-#49）
           tracking-tier: ${KDNIAO_TRACKING_TIER:paid}

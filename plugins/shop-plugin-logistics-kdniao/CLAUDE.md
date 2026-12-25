@@ -7,7 +7,7 @@
 
 ## 连接
 - 一条连接 = 一家快递公司的电子面单账号；凭证 `apiKey`（请求签名与推送验签）、`customerName` / `customerPwd`（顺丰不需要）。
-- 参数：`ebusiness-id`、`shipper-code`（缺省 SF）、`exp-type`（1）、`return-exp-type`（退货，空则同 `exp-type`）、`pay-type`（3 月结）、`month-code`、`template-size`、`goods-name`（商品）、`base-url`（填了全部接口发到这里：沙箱或测试桩）、`connect-timeout-ms` / `read-timeout-ms`、平台下发的 `carrier-mapping`。
+- 参数：`ebusiness-id`、`shipper-code`（缺省 SF）、`exp-type`（2 顺丰标快）、`return-exp-type`（退货，空则同 `exp-type`）、`pay-type`（3 月结）、`month-code`、`template-size`、`goods-name`（商品）、`base-url`（填了全部接口发到这里：沙箱或测试桩）、`connect-timeout-ms` / `read-timeout-ms`、平台下发的 `carrier-mapping`。
 - 用户 ID 与 ApiKey 齐全 health 才 UP（不访问快递鸟）。
 
 ## 行为要点
