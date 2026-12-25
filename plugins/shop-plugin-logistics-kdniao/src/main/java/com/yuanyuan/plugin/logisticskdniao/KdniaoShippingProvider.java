@@ -140,7 +140,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
 
     @Override
     public ProviderDescriptor descriptor() {
-        return new ProviderDescriptor(CODE, "快递鸟", "1.2", CAPABILITIES);
+        return new ProviderDescriptor(CODE, "快递鸟", "1.3", CAPABILITIES);
     }
 
     /** 用户 ID 与 ApiKey 齐全才 UP（不访问快递鸟）。 */
@@ -214,8 +214,9 @@ public class KdniaoShippingProvider implements ShippingProvider {
             // 退货：收发件人按原发货单传入，由包对调（买家寄回仓库）
             body.set("Sender", party(ret ? d.to() : d.from()));
             body.set("Receiver", party(ret ? d.from() : d.to()));
-            if (ret) {
-                // 退货件通知快递员上门取件（买家不打印面单，快递员现场打单，cn-#34）；正向件由仓库按日交接
+            if (ret || (d.options() != null && d.options().courierPickup())) {
+                // 退货件总是通知快递员上门取件（买家不打印面单，快递员现场打单，cn-#34）；
+                // 正向件缺省由仓库按日交接，发货设置打开“打单时通知快递员上门”时也通知（cn-#119）
                 body.put("IsNotice", 0);
                 // IsNotice = 0 时取件时段必填
                 ZonedDateTime[] slot = pickupSlot(clock.instant());

@@ -138,6 +138,9 @@ class LabelPurchaser {
                 rated && r.packageValue() != null && r.packageValue().compareTo(insuranceThreshold) > 0
                         ? r.packageValue()
                         : null;
+        boolean outbound = !Direction.RETURN.name().equals(r.direction());
+        // 退货件由接入包固定约上门；发货件按发货设置（cn-#119）
+        boolean courierPickup = outbound && Boolean.TRUE.equals(s.setting(r.sellerId()).courierPickupEnabled);
         ChannelLogisticsApi.ShipmentDraft draft = new ChannelLogisticsApi.ShipmentDraft(
                 r.from(),
                 r.to(),
@@ -147,14 +150,15 @@ class LabelPurchaser {
                         parcel.widthIn(),
                         parcel.heightIn(),
                         parcel.packagingCode()),
-                Direction.RETURN.name().equals(r.direction()) ? ShipmentDirection.RETURN : ShipmentDirection.OUTBOUND,
+                outbound ? ShipmentDirection.OUTBOUND : ShipmentDirection.RETURN,
                 candidates,
                 new ChannelLogisticsApi.ShipmentOptions(
                         signature,
                         insured == null ? null : Money.of(insured, SiteContext.currency()),
                         r.hazmatClass(),
                         r.poBox(),
-                        r.remark()));
+                        r.remark(),
+                        courierPickup));
         return new PreparedDraft(draft, signature, insured);
     }
 

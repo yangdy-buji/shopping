@@ -8,6 +8,19 @@ import com.yuanyuan.common.Money;
  * @param hazmatClass 平台危险品等级（如 {@code LITHIUM_ION_CONTAINED}），无为空
  * @param poBox 收件地址是 PO Box
  * @param labelRemark 面单备注（包按承运商限长截断）
+ * @param courierPickup 下单时通知快递员上门取件（契约 1.3，cn-#119）；不支持的包忽略
  */
 public record ShipmentOptions(
-        boolean signature, Money insuranceAmount, String hazmatClass, boolean poBox, String labelRemark) {}
+        boolean signature,
+        Money insuranceAmount,
+        String hazmatClass,
+        boolean poBox,
+        String labelRemark,
+        boolean courierPickup) {
+
+    /** 契约 1.2 及以前的写法：不通知上门取件。 */
+    public ShipmentOptions(
+            boolean signature, Money insuranceAmount, String hazmatClass, boolean poBox, String labelRemark) {
+        this(signature, insuranceAmount, hazmatClass, poBox, labelRemark, false);
+    }
+}
