@@ -114,7 +114,7 @@ shop:
       # 支付宝开放平台（C3-2，cn-#32）：公钥模式、RSA2。AppID 与卖家 ID（2088 开头，填了就核对通知）在部署环境里填；应用私钥与支付宝公钥放 secrets 文件
       # （SHOP_SECRET_<环境>_ALIPAY_APP_PRIVATE_KEY / _PUBLIC_KEY），不进仓库。沙箱网关 https://openapi-sandbox.dl.alipaydev.com/gateway.do。
       # 回调地址须是外网可达的 https；return-url 是付款后浏览器回到的结果页（{parent} 换成父单号）。未配齐时 health 为 DOWN，收银台按渠道不可用处理
-      # 快递鸟（C3-3a，cn-#33）：一条连接 = 一家快递公司的电子面单账号（缺省顺丰，月结卡号 KDNIAO_MONTH_CODE）；备用中通 / 圆通另加连接（同一 ApiKey，
+      # 快递鸟（C3-3a，cn-#33）：一条连接 = 一家快递公司的电子面单账号（缺省顺丰，月结卡号见 month-code）；备用中通 / 圆通另加连接（同一 ApiKey，
       # shipper-code 与客户号不同）。ApiKey 与客户号密码放 secrets（SHOP_SECRET_<环境>_KDNIAO_API_KEY / _CUSTOMER_NAME / _CUSTOMER_PWD），不进仓库。
       # 网关缺省正式接口；沙箱填 http://sandboxapi.kdniao.com:8080/kdniaosandbox/gateway/exterfaceInvoke.json。推送地址 /webhooks/logistics/kdniao/kdniao-sf
       # 在快递鸟后台填写。未配齐时 health 为 DOWN，打单报渠道不可用（docs/runbook/cn-kdniao.md）
@@ -129,7 +129,8 @@ shop:
           base-url: ${KDNIAO_BASE_URL:}
           ebusiness-id: ${KDNIAO_EBUSINESS_ID:}
           shipper-code: ${KDNIAO_SHIPPER_CODE:SF}
-          month-code: ${KDNIAO_MONTH_CODE:}
+          # 顺丰月结卡号不进仓库（公开）：缺省读部署机 secrets 文件的 SHOP_SECRET_KDNIAO_MONTH_CODE
+          month-code: ${KDNIAO_MONTH_CODE:${SHOP_SECRET_KDNIAO_MONTH_CODE:}}
           pay-type: ${KDNIAO_PAY_TYPE:3}
           # 顺丰快件类型：1 特快、2 标快，按月结合同选；退货上门取件单独一项（电商标快 247 等类型不支持上门取件），留空与 exp-type 相同
           exp-type: ${KDNIAO_EXP_TYPE:1}

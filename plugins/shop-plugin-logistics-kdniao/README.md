@@ -16,7 +16,7 @@
 | Profile | `cn`。美国站与 B2B 站不绑定 |
 | 站点 / 身份 | `vsshop.2c` 的 `logistics.providers: [kdniao]`，连接 `kdniao-sf`；`shop.channel.logistics.providers: kdniao` |
 | 凭证（secrets 文件） | `apiKey` → `SHOP_SECRET_<环境>_KDNIAO_API_KEY`；`customerName` / `customerPwd` → `SHOP_SECRET_<环境>_KDNIAO_CUSTOMER_NAME` / `_CUSTOMER_PWD`（顺丰不需要；可用 `KDNIAO_*_REF` 改引用） |
-| 必填参数 | `KDNIAO_EBUSINESS_ID`（快递鸟用户 ID）；顺丰月结 `KDNIAO_MONTH_CODE` |
+| 必填参数 | `KDNIAO_EBUSINESS_ID`（快递鸟用户 ID）；顺丰月结卡号 `SHOP_SECRET_KDNIAO_MONTH_CODE`（secrets 文件） |
 | 可选参数 | `KDNIAO_SHIPPER_CODE`（缺省 `SF`）、`KDNIAO_PAY_TYPE`（3 月结）、`KDNIAO_EXP_TYPE`（1）、`KDNIAO_TRACKING_TIER`（`paid` 缺省，增值版 8008 / 8001；`free` 只用于沙箱与开通首月）、`KDNIAO_BASE_URL`（填了所有接口发到这里：沙箱或模拟服务）、`KDNIAO_ENVIRONMENT`（缺省 `SANDBOX`） |
 | 快递鸟后台 | 推送地址填 `/webhooks/logistics/kdniao/kdniao-sf` |
 

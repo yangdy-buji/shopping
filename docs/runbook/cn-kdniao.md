@@ -12,7 +12,7 @@
 |---|---|
 | 用户 ID | `KDNIAO_EBUSINESS_ID` |
 | 快递公司（缺省 SF） | `KDNIAO_SHIPPER_CODE` |
-| 顺丰月结卡号 | `KDNIAO_MONTH_CODE` |
+| 顺丰月结卡号（不写进仓库里的站点文件） | secrets `SHOP_SECRET_KDNIAO_MONTH_CODE` |
 | 快递产品（缺省 1 顺丰特快；标快 2，按月结合同选） | `KDNIAO_EXP_TYPE` |
 | 退货快递产品（空则同上；电商标快等不支持上门取件，要另配） | `KDNIAO_RETURN_EXP_TYPE` |
 | 环境标记（正式环境填 `LIVE`） | `KDNIAO_ENVIRONMENT` |
