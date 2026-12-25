@@ -1,5 +1,6 @@
 package com.yuanyuan.user.application;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SecurityKeys;
@@ -14,13 +15,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
  * 邮箱 / 短信验证码（短信为中国站 cn-#12、cn-#27：挑战 channel = SMS，目标哈希 {@link #phoneHash}，与邮箱哈希分开）：同一目标 60 秒冷却；频率与黑名单经风控 SEND_OTP（默认同一 IP 每小时 20 次，阈值在 risk_config 可调）；验证码 10 分钟有效、最多试 5 次；
- * 明文验证码只出现在邮件里，库中存 HMAC(挑战 id + 验证码)。
+ * 短信重发后，同一设备之前未过期的验证码仍可用，用掉一个其余一并作废（cn-#118）；明文验证码只出现在邮件里，库中存 HMAC(挑战 id + 验证码)。
  */
 @Component
 class OtpService {
@@ -202,30 +204,84 @@ class OtpService {
             throw new BizException(UserError.AUTH_OTP_EXPIRED);
         }
         // 先原子占用一次尝试再比对：先比对后计次时，并发请求都读到同一个 attempts，能在计次生效前并行猜很多次（绕过 5 次上限）
-        int reserved = jdbc.sql("""
-            UPDATE otp_challenge SET attempts = attempts + 1
-            WHERE id = :id AND consumed_at IS NULL AND attempts < max_attempts\
-            """).param("id", challengeId).update();
-        if (reserved == 0) {
+        if (!reserveAttempt(challengeId)) {
             throw new BizException(UserError.AUTH_OTP_TOO_MANY_ATTEMPTS);
         }
-        boolean ok = code != null && Hashes.constantTimeEquals(row.codeHash, codeHash(challengeId, code.trim()));
-        if (!ok) {
+        String input = code == null ? "" : code.trim();
+        boolean ok = matches(row, input);
+        OtpChallengeRow earlier = ok || !to.isSms() ? null : matchEarlierSms(row, input);
+        if (!ok && earlier == null) {
             if (row.attempts + 1 >= row.maxAttempts) {
                 throw new BizException(UserError.AUTH_OTP_TOO_MANY_ATTEMPTS);
             }
             throw new BizException(UserError.AUTH_OTP_INVALID);
         }
-        // 成功的这次不算失败：消费时退回占用的计次，attempts 仍表示失败次数
-        int consumed =
-                jdbc.sql("""
-                    UPDATE otp_challenge SET consumed_at = :now, attempts = attempts - 1
-                    WHERE id = :id AND consumed_at IS NULL\
-                    """).param("now", now()).param("id", challengeId).update();
-        if (consumed == 0) {
+        // 提交的挑战总要消费；命中的是更早一条时两条都要抢到，同一验证码并发提交只有一次成功
+        if (!consume(challengeId) || (earlier != null && !consume(earlier.id))) {
             throw new BizException(UserError.AUTH_OTP_EXPIRED);
         }
+        if (to.isSms()) {
+            voidOthers(row);
+        }
         limiter.reset("otp:cd:" + row.targetHash);
+    }
+
+    private boolean matches(OtpChallengeRow row, String input) {
+        return Hashes.constantTimeEquals(row.codeHash, codeHash(row.id, input));
+    }
+
+    /**
+     * 短信重发后，之前那条可能才送到（cn-#118）：同一设备、同一用途、未用未过期的更早验证码也接受。
+     * 每条验证码各自先占用一次尝试再比对，因此任何一条最多仍只能被猜 5 次，不因同时有效而放宽；不同设备的挑战不互认。
+     */
+    private OtpChallengeRow matchEarlierSms(OtpChallengeRow row, String input) {
+        if (row.deviceId == null) {
+            return null;
+        }
+        List<OtpChallengeRow> live = challenges.selectList(new QueryWrapper<OtpChallengeRow>()
+                .eq("target_hash", row.targetHash)
+                .eq("channel", row.channel)
+                .eq("purpose", row.purpose)
+                .eq("device_id", row.deviceId)
+                .lt("created_at", row.createdAt)
+                .gt("expires_at", now())
+                .isNull("consumed_at")
+                .orderByDesc("created_at"));
+        for (OtpChallengeRow r : live) {
+            if (reserveAttempt(r.id) && matches(r, input)) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    /** 占用一次尝试；已用掉或次数用尽返回 false。 */
+    private boolean reserveAttempt(long challengeId) {
+        return jdbc.sql("""
+            UPDATE otp_challenge SET attempts = attempts + 1
+            WHERE id = :id AND consumed_at IS NULL AND attempts < max_attempts\
+            """).param("id", challengeId).update() > 0;
+    }
+
+    /** 消费挑战：成功的这次不算失败，退回占用的计次，attempts 仍表示失败次数。 */
+    private boolean consume(long challengeId) {
+        return jdbc.sql("""
+                    UPDATE otp_challenge SET consumed_at = :now, attempts = attempts - 1
+                    WHERE id = :id AND consumed_at IS NULL\
+                    """).param("now", now()).param("id", challengeId).update() > 0;
+    }
+
+    /** 用掉一个后，同一手机号同一用途其余未用的短信验证码一并作废。 */
+    private void voidOthers(OtpChallengeRow row) {
+        jdbc.sql("""
+            UPDATE otp_challenge SET consumed_at = :now
+            WHERE target_hash = :target AND channel = :channel AND purpose = :purpose AND consumed_at IS NULL\
+            """)
+                .param("now", now())
+                .param("target", row.targetHash)
+                .param("channel", row.channel)
+                .param("purpose", row.purpose)
+                .update();
     }
 
     private String codeHash(long challengeId, String code) {
