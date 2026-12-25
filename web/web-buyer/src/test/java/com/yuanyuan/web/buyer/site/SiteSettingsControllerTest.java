@@ -9,6 +9,7 @@ import com.yuanyuan.search.api.HomeApi;
 import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.InviteOnlyApi;
 import com.yuanyuan.user.api.RiskApi;
+import com.yuanyuan.web.buyer.auth.WechatPayer;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,11 +20,12 @@ class SiteSettingsControllerTest {
 
     private static final HomeApi home = mock(HomeApi.class);
     private static final InviteOnlyApi inviteOnly = mock(InviteOnlyApi.class);
+    private static final WechatPayer wechat = mock(WechatPayer.class);
 
-    /** 两个桩是静态的：每个用例后还原，不影响别的用例。 */
+    /** 这些桩是静态的：每个用例后还原，不影响别的用例。 */
     @org.junit.jupiter.api.AfterEach
     void resetStubs() {
-        org.mockito.Mockito.reset(home, inviteOnly);
+        org.mockito.Mockito.reset(home, inviteOnly, wechat);
     }
 
     private static SiteSettingsController.SiteSettingsResponse settings(
@@ -34,7 +36,7 @@ class SiteSettingsControllerTest {
         when(auth.loginMethods())
                 .thenReturn(
                         locales.getFirst().strip().equals("zh-CN")
-                                ? List.of("phone-otp")
+                                ? List.of("phone-otp", "wechat")
                                 : List.of("email-otp", "google", "apple"));
         boolean cn = locales.getFirst().strip().equals("zh-CN");
         AftersaleQueryApi aftersales = mock(AftersaleQueryApi.class);
@@ -47,11 +49,24 @@ class SiteSettingsControllerTest {
                 aftersales,
                 home,
                 inviteOnly,
+                wechat,
                 cn,
                 "",
                 "",
                 locales);
         return c.settings().getBody();
+    }
+
+    /** 微信内置浏览器的“微信登录”（cn-#121）：站点开放微信登录、且公众号已配置才为 true；登录方式列表不变（小程序照用）。 */
+    @Test
+    void wechatBrowserLoginNeedsConfiguredOfficialAccount() {
+        var missing = settings(Map.of(), List.of("zh-CN"));
+        assertThat(missing.wechatBrowserLogin()).isFalse();
+        assertThat(missing.loginMethods()).contains("wechat");
+
+        when(wechat.officialAccountConfigured()).thenReturn(true);
+        assertThat(settings(Map.of(), List.of("zh-CN")).wechatBrowserLogin()).isTrue();
+        assertThat(settings(Map.of(), List.of("en-US")).wechatBrowserLogin()).isFalse();
     }
 
     /** 顶部公告（变更 iteration-5 #1044）：CMS 有生效公告时原样带出，没有时为 null（买家端不显示公告条）。 */
@@ -120,7 +135,7 @@ class SiteSettingsControllerTest {
         assertThat(s.psbNo()).isEqualTo("浙公网安备33010602000000号");
         assertThat(s.servicePhone()).isEqualTo("400-000-0000");
         assertThat(s.serviceHours()).isEqualTo("每天 9:00–21:00");
-        assertThat(s.loginMethods()).containsExactly("phone-otp");
+        assertThat(s.loginMethods()).containsExactly("phone-otp", "wechat");
         assertThat(s.returnWindowDays()).isEqualTo(7);
         assertThat(s.taxInclusive()).isTrue();
         assertThat(s.brandWordmark()).isEqualTo("vsshop.cn");

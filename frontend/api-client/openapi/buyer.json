@@ -12740,6 +12740,9 @@
           },
           "taxInclusive": {
             "type": "boolean"
+          },
+          "wechatBrowserLogin": {
+            "type": "boolean"
           }
         }
       },

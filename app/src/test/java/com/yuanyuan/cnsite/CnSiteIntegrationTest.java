@@ -651,6 +651,8 @@ class CnSiteIntegrationTest {
                 .contains("\"businessLicenseCreditCode\":\"91330106MA2KXXXX0B\"")
                 .contains("\"businessLicenseLegalRepresentative\":\"张三\"")
                 .contains("\"loginMethods\":[\"password\",\"phone-otp\",\"wechat\"]")
+                // 没配公众号：微信内置浏览器的登录页不显示“微信登录”（cn-#121）
+                .contains("\"wechatBrowserLogin\":false")
                 // 人民币没有卡类下限（cn-#29）
                 .contains("\"minAmountHints\":{}")
                 // 运营主体（C5-2c，cn-#52）：site-init 把迁移预置的美国主体写空

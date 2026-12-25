@@ -119,6 +119,7 @@ string[]
   serviceHours?: string
   servicePhone?: string
   taxInclusive?: boolean
+  wechatBrowserLogin?: boolean
 }
 ```
 
