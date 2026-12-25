@@ -673,7 +673,7 @@
       "showPassword": "Show password",
       "code": "Verification code",
       "getCode": "Get a code",
-      "codeSent": "We sent a 6-digit code to <strong></strong>. It expires in 10 minutes.",
+      "codeSent": "We sent a 6-digit code to <strong></strong>. It expires in 10 minutes. Texts can take a minute or two to arrive.",
       "changePhone": "Use a different number",
       "resend": "Resend code",
       "resendIn": "Resend in {seconds}s",
