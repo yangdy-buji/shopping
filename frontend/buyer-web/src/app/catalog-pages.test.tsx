@@ -63,7 +63,7 @@ describe("导购页面", () => {
     expect(screen.getByText("New arrivals are on the way")).toBeTruthy();
   });
 
-  it("中国站首页：没有品牌大图，分类入口后直接是商品，保障说明在商品下面；配了首屏文案才显示窄横幅（cn-#112）", async () => {
+  it("中国站首页：没有品牌大图，分类入口后直接是商品，保障说明在商品下面；配了首屏文案就用配置的标语（cn-#112、#113）", async () => {
     const cats = [{ id: "1", name: "收纳", slug: "c", children: [{ id: "11", name: "桌面整理", slug: "c", image: "https://img.example/a.jpg", children: [] }] }];
     const routes = (hero?: unknown) => ({
       "/api/buyer/v1/catalog/home": { page: "HOME", hero, floors: [{ id: "3", type: "PRODUCT_LIST", title: "新品推荐", items: [item] }] },
@@ -76,7 +76,8 @@ describe("导购页面", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("link", { name: "桌面整理" }).getAttribute("href")).toBe("/c/c-11");
     const grid = screen.getByRole("list", { name: "新品推荐" });
-    expect(grid.className).toContain("xl:grid-cols-6");
+    expect(grid.className).toContain("lg:grid-cols-4");
+    expect(screen.queryByTestId("cn-showcase")).toBeNull();
     expect(grid.compareDocumentPosition(screen.getByTestId("trust-strip")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText("About VoyageSeek")).toBeNull();
     cleanup();
@@ -85,6 +86,31 @@ describe("导购页面", () => {
     render(await HomePage());
     expect(screen.getByRole("heading", { level: 1, name: "年末上新" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Shop new arrivals" }).getAttribute("href")).toBe("/c/c-11");
+  });
+
+  it("中国站首页：第一个商品楼层恰好 5 件时按一大四小展示；楼层与顶层类目同名时给“查看全部”（cn-#113）", async () => {
+    const five = Array.from({ length: 5 }, (_, i) => ({ ...item, productId: String(100 + i), title: `商品${i}`, lowestOfferId: "7", fulfillmentTypes: ["PHYSICAL"] }));
+    serve({
+      "/api/buyer/v1/catalog/home": {
+        page: "HOME",
+        floors: [
+          { id: "3", type: "PRODUCT_LIST", title: "本季精选", items: five },
+          { id: "4", type: "PRODUCT_LIST", title: "收纳", items: five },
+        ],
+      },
+      "/api/buyer/v1/catalog/categories": [{ id: "1", name: "收纳", slug: "c", children: [] }],
+      "/api/buyer/v1/site/settings": { country: "CN", currency: "CNY", locale: "zh-CN" },
+    });
+    const { container } = render(await HomePage());
+    expect(screen.getAllByTestId("cn-showcase")).toHaveLength(1);
+    expect(screen.getByRole("list", { name: "本季精选" })).toBe(screen.getByTestId("cn-showcase"));
+    expect(container.querySelectorAll("[data-feature]")).toHaveLength(1);
+    expect(container.querySelector("[data-feature]")!.textContent).toContain("商品0");
+    const more = screen.getAllByRole("link", { name: /^View all:/ });
+    expect(more).toHaveLength(1);
+    expect(more[0].getAttribute("href")).toBe("/c/c-1");
+    // 加购是图标按钮，读屏名称仍带商品名
+    expect(screen.getAllByTestId("card-quick-add")[0].getAttribute("aria-label")).toContain("商品0");
   });
 
   it("商品卡图框：中国站正方形，美国站 4:5（cn-#112）", () => {

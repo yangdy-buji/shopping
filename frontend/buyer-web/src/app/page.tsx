@@ -28,7 +28,7 @@ function findApparel(categories: CategoryNode[]): CategoryNode | undefined {
 const ICONS = TRUST_ICONS;
 
 /** 退货天数取站点设置（与售后资格判定同源，C5-2b）。 */
-function TrustStrip({ freeShipping, returnWindowDays, overlap = true }: { freeShipping: StoreFreeShipping | null; returnWindowDays: number; /** 向上叠住首屏大图；中国站没有大图，放在商品下面 */ overlap?: boolean }) {
+function TrustStrip({ freeShipping, returnWindowDays, plain = false }: { freeShipping: StoreFreeShipping | null; returnWindowDays: number; /** 中国站：放在商品下面，一条分隔线、没有卡片底（缺省向上叠住首屏大图） */ plain?: boolean }) {
   const t = useTranslations("page.home");
   const ts = useTranslations("lib.site");
   const days = String(returnWindowDays);
@@ -40,13 +40,14 @@ function TrustStrip({ freeShipping, returnWindowDays, overlap = true }: { freeSh
     { key: "secure", icon: ICONS.lock, title: t("trustSecureTitle"), sub: t("trustSecureSub") },
     { key: "help", icon: ICONS.help, title: t("trustHelpTitle"), sub: t("trustHelpSub"), href: "/help" },
   ];
+  const row = plain ? "flex items-start gap-3" : "flex items-center gap-3.5 px-5 py-[18px]";
   return (
-    <section aria-label={t("whyShopWithUs")} className={overlap ? "relative z-10 -mt-2 md:-mt-8" : undefined}>
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="trust-strip">
+    <section aria-label={t("whyShopWithUs")} className={plain ? "border-t border-line pt-8 md:pt-10" : "relative z-10 -mt-2 md:-mt-8"}>
+      <ul className={plain ? "grid gap-x-10 gap-y-6 md:auto-cols-fr md:grid-flow-col" : "grid gap-4 sm:grid-cols-2 lg:grid-cols-4"} data-testid="trust-strip">
         {items.map((i) => {
           const body = (
             <>
-              <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-brand-50 text-brand-600">
+              <span className={plain ? "flex-none pt-0.5 text-ink-muted" : "flex h-11 w-11 flex-none items-center justify-center rounded-full bg-brand-50 text-brand-600"}>
                 <TrustIcon d={i.icon} />
               </span>
               <span className="flex flex-col gap-0.5">
@@ -56,13 +57,13 @@ function TrustStrip({ freeShipping, returnWindowDays, overlap = true }: { freeSh
             </>
           );
           return (
-            <li key={i.key} className="rounded-[var(--radius-card)] bg-surface">
+            <li key={i.key} className={plain ? undefined : "rounded-[var(--radius-card)] bg-surface"}>
               {i.href ? (
-                <Link href={i.href} className="flex items-center gap-3.5 px-5 py-[18px] hover:[&_strong]:text-brand-700 hover:[&_strong]:underline">
+                <Link href={i.href} className={`${row} hover:[&_strong]:text-brand-700 hover:[&_strong]:underline`}>
                   {body}
                 </Link>
               ) : (
-                <div className="flex items-center gap-3.5 px-5 py-[18px]">{body}</div>
+                <div className={row}>{body}</div>
               )}
             </li>
           );
@@ -97,11 +98,11 @@ export default async function HomePage() {
       <ScopedMessages route="home">
         <JsonLd data={websiteJsonLd(settings.site.brandName)} />
         <CnHome
-          brandName={settings.site.brandName}
           hero={home.hero}
-          categories={categoryEntries(categories).slice(0, 12)}
+          categories={categories}
+          entries={categoryEntries(categories).slice(0, 8)}
           floors={floors}
-          trust={<TrustStrip freeShipping={freeShipping} returnWindowDays={settings.site.returnWindowDays} overlap={false} />}
+          trust={<TrustStrip freeShipping={freeShipping} returnWindowDays={settings.site.returnWindowDays} plain />}
         />
       </ScopedMessages>
     );
