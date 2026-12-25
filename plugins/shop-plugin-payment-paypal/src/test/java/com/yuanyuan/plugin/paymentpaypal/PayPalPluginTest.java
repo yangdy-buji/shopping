@@ -472,6 +472,16 @@ class PayPalPluginTest {
         assertThat(last("/v1/notifications/webhooks-events").path()).contains("page_size=100&");
     }
 
+    /** 时间参数只到整秒：带小数秒 PayPal 回 400，漏回调补拉失败（2026-12-25 staging 与沙箱实测）。 */
+    @Test
+    void listEventsSendsWholeSecondTimestamps() {
+        routes.put("GET /v1/notifications/webhooks-events", ex -> new Reply(200, "{\"events\":[],\"links\":[]}"));
+        reconciliation().listEvents(ctx, java.time.Instant.parse("2026-12-25T08:15:30.123456789Z"));
+        assertThat(last("/v1/notifications/webhooks-events").path())
+                .contains("start_time=2026-12-25T08:15:30Z&")
+                .containsPattern("end_time=\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$");
+    }
+
     @Test
     void settlementPagesThroughTransactionSearch() {
         routes.put("GET /v1/reporting/transactions", ex -> {
