@@ -197,13 +197,14 @@ class TradeDomainTest {
         assertThat(policy.evaluate(OrderActionCodes.VIEW_LOGISTICS, shipped, Viewer.BUYER, deadline)
                         .reason())
                 .isEqualTo("Tracking isn't available yet.");
-        // 已关闭：可再次购买；未付款的没有收据（iteration-4 #335）
+        // 已关闭：可删除（iteration-5 #1057）、可再次购买；未付款的没有收据（iteration-4 #335）
         assertThat(policy.compute(
                         DefaultOrderActionPolicy.context(FulfillmentType.PHYSICAL, OrderStatus.CLOSED, deadline),
                         Viewer.BUYER,
                         deadline))
                 .extracting(ActionView::code, ActionView::enabled)
                 .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(OrderActionCodes.DELETE, true),
                         org.assertj.core.groups.Tuple.tuple(OrderActionCodes.DOWNLOAD_RECEIPT, false),
                         org.assertj.core.groups.Tuple.tuple(OrderActionCodes.REBUY, true));
         var paidFacts = new DefaultOrderActionPolicy.OrderFacts(

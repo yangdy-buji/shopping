@@ -80,6 +80,9 @@ public class TradeOrderRow {
     /** 生效订单标的物化（order_tag 为准）。 */
     public String tags;
 
+    /** 买家删除订单的时间：非空时买家侧不可见，后台、客服、财务与对账照常（iteration-5 #1057）。 */
+    public LocalDateTime buyerDeletedAt;
+
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
     public Integer version;

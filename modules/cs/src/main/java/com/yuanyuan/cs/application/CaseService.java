@@ -279,10 +279,10 @@ class CaseService {
                 r.bizCode));
     }
 
-    /** 校验订单属于买家（交易只读），返回订单详情（sellerId、父单号）。不属于时 CS_ORDER_NOT_OWNED。 */
+    /** 校验订单属于买家（交易只读），返回订单详情（sellerId、父单号）；买家删除过的订单照常可用。不属于时 CS_ORDER_NOT_OWNED。 */
     OrderDetailView ownedOrder(long buyerId, String orderNo) {
         try {
-            OrderDetailView d = orders.detail(buyerId, orderNo);
+            OrderDetailView d = orders.detailIncludingDeleted(buyerId, orderNo);
             if (d == null) {
                 throw new BizException(CsError.CS_ORDER_NOT_OWNED);
             }

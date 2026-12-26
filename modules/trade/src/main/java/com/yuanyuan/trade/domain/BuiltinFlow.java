@@ -90,8 +90,11 @@ public final class BuiltinFlow {
                                 OrderActionCodes.DOWNLOAD_RECEIPT),
                         Viewer.OPS,
                         Set.of(OrderActionCodes.COMPLETE_BY_OPS, OrderActionCodes.POSTPONE_COMPLETION));
-            case COMPLETED -> Map.of(Viewer.BUYER, Set.of(OrderActionCodes.REBUY, OrderActionCodes.DOWNLOAD_RECEIPT));
-            case CLOSED -> Map.of(Viewer.BUYER, Set.of(OrderActionCodes.REBUY, OrderActionCodes.DOWNLOAD_RECEIPT));
+            // 删除订单（iteration-5 #1057）只在终态出现；售后或拒付处理中由策略判定不可用
+            case COMPLETED, CLOSED ->
+                Map.of(
+                        Viewer.BUYER,
+                        Set.of(OrderActionCodes.REBUY, OrderActionCodes.DOWNLOAD_RECEIPT, OrderActionCodes.DELETE));
         };
     }
 

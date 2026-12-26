@@ -168,7 +168,8 @@ public class OrderViews {
             outbound = f.siblings(o.parentOrderNo).stream()
                     .anyMatch(s -> s.fulfillmentType == FulfillmentType.PHYSICAL && s.outboundAt != null);
         }
-        boolean openAftersale = o.cancelRequestNo != null || "IN_PROGRESS".equals(o.aftersaleStatus);
+        // 取消请求只在待发货时算进行中：取消退款完成后子单已关闭，请求号仍保留在行上，不能因此挡住删除订单
+        boolean openAftersale = cancelRequested(o) || "IN_PROGRESS".equals(o.aftersaleStatus);
         if (parentScope && !openAftersale) {
             openAftersale = f.siblings(o.parentOrderNo).stream()
                     .anyMatch(s -> s.cancelRequestNo != null || "IN_PROGRESS".equals(s.aftersaleStatus));

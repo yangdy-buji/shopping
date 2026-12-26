@@ -227,7 +227,7 @@ class ComplaintReportIntegrationTest {
     void complaintRulingCompensatesAfterDualReviewAndTakesTheOfferDown() {
         String orderNo = "O" + UUID.randomUUID().toString().substring(0, 8);
         OrderDetailView order = stubbed(orderNo);
-        when(orders.detail(BUYER, orderNo)).thenReturn(order);
+        when(orders.detailIncludingDeleted(BUYER, orderNo)).thenReturn(order);
         assertThatThrownBy(() -> buyerCases.createComplaint(complaint("c-x", "O-NOT-MINE", offerInOrder, List.of())))
                 .extracting(ComplaintReportIntegrationTest::code)
                 .isEqualTo("CS_ORDER_NOT_OWNED");
@@ -542,7 +542,7 @@ class ComplaintReportIntegrationTest {
         String evidenceKey = "cs/complaint/" + (BUYER + 1) + "/" + UUID.randomUUID() + ".jpg";
         String orderNo = "R" + UUID.randomUUID().toString().substring(0, 8);
         OrderDetailView order = stubbed(orderNo);
-        when(orders.detail(BUYER + 1, orderNo)).thenReturn(order);
+        when(orders.detailIncludingDeleted(BUYER + 1, orderNo)).thenReturn(order);
         CaseSummaryView c = buyerCases.createComplaint(new BuyerCaseApi.CreateComplaintCommand(
                 "ret-1",
                 BUYER + 1,
@@ -586,7 +586,7 @@ class ComplaintReportIntegrationTest {
         String heldKey = "cs/complaint/" + (BUYER + 2) + "/" + UUID.randomUUID() + ".jpg";
         String heldOrder = "H" + UUID.randomUUID().toString().substring(0, 8);
         OrderDetailView held = stubbed(heldOrder);
-        when(orders.detail(BUYER + 2, heldOrder)).thenReturn(held);
+        when(orders.detailIncludingDeleted(BUYER + 2, heldOrder)).thenReturn(held);
         CaseSummaryView h = buyerCases.createComplaint(new BuyerCaseApi.CreateComplaintCommand(
                 "ret-held",
                 BUYER + 2,
@@ -617,7 +617,7 @@ class ComplaintReportIntegrationTest {
 
         String orderNo = "H" + UUID.randomUUID().toString().substring(0, 8);
         OrderDetailView order = stubbed(orderNo);
-        when(orders.detail(BUYER + 3, orderNo)).thenReturn(order);
+        when(orders.detailIncludingDeleted(BUYER + 3, orderNo)).thenReturn(order);
         String caseNo = buyerCases
                 .createComplaint(new BuyerCaseApi.CreateComplaintCommand(
                         "http-1", BUYER + 3, orderNo, ComplaintTarget.DELIVERY, null, "DELIVERY", "Late", List.of()))

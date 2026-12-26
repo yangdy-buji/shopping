@@ -311,3 +311,8 @@
 ## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
 - `application/pricing/OfferAudience`（谁不能买）、`application/checkout/TestGoods`（是否测试单、禁止混单）、`OrderPlacementService` 同事务打标、`OrderTagService`（plat.test 按整张父单打 / 撤）、`application/order/TestOrderMarks`（付款后补标发 `OrderMarkedTest`）、`OrderSql.NOT_TEST`（统计 SQL 排除）
 - 测试 `OfferAudienceTest`、`TestOrderMarksTest`；app `TradeChainIntegrationTest` Order 11
+
+## 买家删除订单（变更 iteration-5 #1057）
+- `BuyerOrderApi.delete`：动作 `DELETE`（COMPLETED / CLOSED，无进行中售后与拒付）→ `OrderProgressMapper.markBuyerDeleted` 条件更新 `trade_order.buyer_deleted_at`（V202612229929），日志 `BUYER_DELETE`；只隐藏不删数据，重复删除返回首次时间。`deleteByParent` 按父单逐个子单同一判定，能删的删、不能删的返回
+- 买家口径一律经 `BuyerOrderService.visible` / `owned`；客服、个人信息导出、已有售后单用 `detailIncludingDeleted` / `listIncludingDeleted`。不经交易取数的买家接口（发票、券码、评价、申请售后）在 web-buyer 用 `deletedOrderNos` / `requireNotDeleted` 过滤，新增按订单号的买家接口也要接上
+- 测试：`domain/DeleteOrderPolicyTest`、`application/order/BuyerOrderOwnershipTest`、中国站整链 `CnSiteIntegrationTest#buyerConfirmsReceiptUnlessAfterSalesHoldsIt`

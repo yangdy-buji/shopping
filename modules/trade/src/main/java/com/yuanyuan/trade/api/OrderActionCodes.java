@@ -29,6 +29,8 @@ public final class OrderActionCodes {
     public static final String VIEW_CODE = "VIEW_CODE";
     /** 买家确认收货（中国站 §5.11 第 3 条，C4-1a，cn-#40）：已发货的实物子单由买家主动完成；只在中国站的阶段白名单内。 */
     public static final String CONFIRM_RECEIPT = "CONFIRM_RECEIPT";
+    /** 买家删除订单（变更 iteration-5 #1057）：已完成或已取消的子单从买家侧隐藏，数据保留。 */
+    public static final String DELETE = "DELETE";
     /** 确认上门服务完成（二期）。 */
     public static final String CONFIRM_SERVICE = "CONFIRM_SERVICE";
 

@@ -292,7 +292,8 @@
    - 资料手机号：`GET /api/buyer/v1/account/profile` 响应带 `phoneMasked`（中国大陆手机号 `138****1234`，其他号码只留末两位，没有为 null）；明文手机号不下发。
    - 站内信：`GET /inbox`、`GET /inbox/unread-count` 可按 `category`（`TRANSACTIONAL` / `MARKETING`）筛选，其他值 400；`GET /inbox/{id}` 取单条，不是本人的或不存在 404，不改已读状态。
    - 券详情与适用商品：`GET /coupons/{couponId}`（本人的券：列表项字段、适用范围摘要、`qualifyingItemsPath` = `/search?coupon={templateId}`）；`GET /catalog/search?coupon={templateId}` 只返回该券适用范围内的商品，响应带 `coupon { id, label }`；草稿或不存在的券模板结果为空，已暂停、已结束的模板仍给范围（已发出的券照常可用）；`promotion` 与 `coupon` 不能同传。
-   - 不提供：删除订单、拼团、积分、删除消息、性别；头像存服务端待用户确认（一期只存小程序本机）。
+   - 删除订单（iteration-5 #1057）：`POST /orders/{orderNo}/delete`，整张卡片按父单 `POST /orders/parents/{parentOrderNo}/delete`，规则见 06-交易“买家删除订单”。
+   - 不提供：拼团、积分、删除消息、性别；头像存服务端待用户确认（一期只存小程序本机）。
 
 ### 5.12 部署与运维
 

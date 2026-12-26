@@ -22,15 +22,22 @@ import com.yuanyuan.trade.application.checkout.CheckoutPayments;
 import com.yuanyuan.trade.domain.DefaultOrderActionPolicy;
 import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
+import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
@@ -51,6 +58,7 @@ class BuyerOrderService implements BuyerOrderApi {
     private final com.yuanyuan.trade.application.address.AddressChangeService addresses;
     private final RebuyReceiptService rebuyReceipts;
     private final OrderCompletionService completion;
+    private final OrderProgressMapper progress;
     private final Clock clock;
 
     BuyerOrderService(
@@ -64,6 +72,7 @@ class BuyerOrderService implements BuyerOrderApi {
             com.yuanyuan.trade.application.address.AddressChangeService addresses,
             RebuyReceiptService rebuyReceipts,
             OrderCompletionService completion,
+            OrderProgressMapper progress,
             Clock clock) {
         this.orderMapper = orderMapper;
         this.orders = orders;
@@ -75,12 +84,13 @@ class BuyerOrderService implements BuyerOrderApi {
         this.addresses = addresses;
         this.rebuyReceipts = rebuyReceipts;
         this.completion = completion;
+        this.progress = progress;
         this.clock = clock;
     }
 
     @Override
     public PageResult<OrderCardView> list(long userId, BuyerOrderTab tab, PageQuery page) {
-        QueryWrapper<TradeOrderRow> q = new QueryWrapper<TradeOrderRow>().eq("user_id", userId);
+        QueryWrapper<TradeOrderRow> q = visible(userId);
         BuyerOrderTab t = tab == null ? BuyerOrderTab.ALL : tab;
         switch (t) {
             case WAIT_PAY -> q.eq("status", OrderStatus.WAIT_PAY.name());
@@ -90,6 +100,20 @@ class BuyerOrderService implements BuyerOrderApi {
             case AFTERSALE -> aftersaleOnly(q);
             case ALL -> {}
         }
+        return cards(q, page);
+    }
+
+    @Override
+    public PageResult<OrderCardView> listIncludingDeleted(long userId, PageQuery page) {
+        return cards(new QueryWrapper<TradeOrderRow>().eq("user_id", userId), page);
+    }
+
+    /** 买家自己能看到的子单：本人的、没有删除的（iteration-5 #1057）；列表与计数共用。 */
+    private static QueryWrapper<TradeOrderRow> visible(long userId) {
+        return new QueryWrapper<TradeOrderRow>().eq("user_id", userId).isNull("buyer_deleted_at");
+    }
+
+    private PageResult<OrderCardView> cards(QueryWrapper<TradeOrderRow> q, PageQuery page) {
         long total = orderMapper.selectCount(q);
         q.orderByDesc("created_at").orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset());
         List<TradeOrderRow> rows = orderMapper.selectList(q);
@@ -129,13 +153,9 @@ class BuyerOrderService implements BuyerOrderApi {
     public OrderCounts counts(long userId) {
         Map<String, Long> byStatus = new HashMap<>();
         orderMapper
-                .selectMaps(new QueryWrapper<TradeOrderRow>()
-                        .select("status", "COUNT(*) AS cnt")
-                        .eq("user_id", userId)
-                        .groupBy("status"))
+                .selectMaps(visible(userId).select("status", "COUNT(*) AS cnt").groupBy("status"))
                 .forEach(m -> byStatus.put(String.valueOf(value(m, "status")), ((Number) value(m, "cnt")).longValue()));
-        long aftersale =
-                orderMapper.selectCount(aftersaleOnly(new QueryWrapper<TradeOrderRow>().eq("user_id", userId)));
+        long aftersale = orderMapper.selectCount(aftersaleOnly(visible(userId)));
         return new OrderCounts(
                 byStatus.getOrDefault(OrderStatus.WAIT_PAY.name(), 0L),
                 byStatus.getOrDefault(OrderStatus.WAIT_SHIP.name(), 0L),
@@ -161,6 +181,12 @@ class BuyerOrderService implements BuyerOrderApi {
     }
 
     @Override
+    public OrderDetailView detailIncludingDeleted(long userId, String orderNo) {
+        TradeOrderRow o = ownedIncludingDeleted(userId, orderNo);
+        return views.detail(o, orders.parent(o.parentOrderNo), Viewer.BUYER);
+    }
+
+    @Override
     public void requireOwned(long userId, String orderNo) {
         owned(userId, orderNo);
     }
@@ -172,6 +198,7 @@ class BuyerOrderService implements BuyerOrderApi {
             throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
         }
         return orders.ordersOf(parentOrderNo).stream()
+                .filter(o -> o.buyerDeletedAt == null)
                 .map(o -> o.orderNo)
                 .sorted()
                 .toList();
@@ -292,11 +319,97 @@ class BuyerOrderService implements BuyerOrderApi {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
+    public DeletedOrderView delete(long userId, String orderNo) {
+        return deleteOne(userId, ownedIncludingDeleted(userId, orderNo));
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public DeletedParentOrderView deleteByParent(long userId, String parentOrderNo) {
+        ParentOrderRow p = orders.parent(parentOrderNo);
+        if (p == null || p.userId == null || p.userId != userId) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+        List<String> deleted = new ArrayList<>();
+        List<String> remaining = new ArrayList<>();
+        BizException blocked = null;
+        for (TradeOrderRow o : orders.ordersOf(parentOrderNo)) {
+            try {
+                deleteOne(userId, o);
+                deleted.add(o.orderNo);
+            } catch (BizException e) {
+                remaining.add(o.orderNo);
+                blocked = blocked == null ? e : blocked;
+            }
+        }
+        if (deleted.isEmpty()) {
+            throw blocked == null ? new BizException(TradeError.TRADE_ORDER_NOT_FOUND) : blocked;
+        }
+        return new DeletedParentOrderView(parentOrderNo, deleted, remaining);
+    }
+
+    /** 删除一个本人的子单；调用方已校验归属并开启事务。 */
+    private DeletedOrderView deleteOne(long userId, TradeOrderRow o) {
+        String orderNo = o.orderNo;
+        if (o.buyerDeletedAt != null) {
+            return deletedView(o);
+        }
+        policy.check(
+                OrderActionCodes.DELETE,
+                views.context(o, orders.parent(o.parentOrderNo), false),
+                Viewer.BUYER,
+                clock.instant());
+        // 截到毫秒，与库里 DATETIME(3) 一致，重复删除返回同一时间
+        LocalDateTime now =
+                LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
+        if (progress.markBuyerDeleted(orderNo, userId, now) == 0) {
+            // 并发重复点击：另一请求已删除，按幂等返回；否则是状态刚变化（如新开了售后）
+            TradeOrderRow latest = ownedIncludingDeleted(userId, orderNo);
+            if (latest.buyerDeletedAt != null) {
+                return deletedView(latest);
+            }
+            throw new BizException(TradeError.TRADE_ACTION_NOT_ALLOWED);
+        }
+        orders.log(orderNo, o.status, o.status, "BUYER_DELETE", OperatorType.BUYER.name(), userId, null, now);
+        return new DeletedOrderView(orderNo, now.toInstant(ZoneOffset.UTC));
+    }
+
+    private static DeletedOrderView deletedView(TradeOrderRow o) {
+        return new DeletedOrderView(o.orderNo, o.buyerDeletedAt.toInstant(ZoneOffset.UTC));
+    }
+
+    @Override
+    public Set<String> deletedOrderNos(long userId, Collection<String> orderNos) {
+        if (orderNos.isEmpty()) {
+            return Set.of();
+        }
+        return orderMapper
+                .selectList(new QueryWrapper<TradeOrderRow>()
+                        .select("order_no")
+                        .eq("user_id", userId)
+                        .in("order_no", new LinkedHashSet<>(orderNos))
+                        .isNotNull("buyer_deleted_at"))
+                .stream()
+                .map(o -> o.orderNo)
+                .collect(Collectors.toSet());
+    }
+
+    @Override
     public ReceiptView receipt(long userId, String parentOrderNo) {
         return rebuyReceipts.receipt(userId, parentOrderNo);
     }
 
+    /** 本人的、没有删除的子单；买家删除后与不存在同样处理。 */
     private TradeOrderRow owned(long userId, String orderNo) {
+        TradeOrderRow o = ownedIncludingDeleted(userId, orderNo);
+        if (o.buyerDeletedAt != null) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+        return o;
+    }
+
+    private TradeOrderRow ownedIncludingDeleted(long userId, String orderNo) {
         TradeOrderRow o = orders.order(orderNo);
         if (o == null || o.userId != userId) {
             throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);

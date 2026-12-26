@@ -11,6 +11,7 @@ import com.yuanyuan.notification.api.PreferenceKey;
 import com.yuanyuan.product.api.CustomerReviewApi;
 import com.yuanyuan.product.api.CustomerReviewApi.ReviewSort;
 import com.yuanyuan.product.api.CustomerReviewError;
+import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.user.api.BuyerApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -19,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -45,8 +47,11 @@ class ReviewController {
     private final CustomerReviewApi reviews;
     private final BuyerApi buyers;
     private final NotificationPreferenceApi preferences;
+    private final BuyerOrderApi orders;
 
-    ReviewController(CustomerReviewApi reviews, BuyerApi buyers, NotificationPreferenceApi preferences) {
+    ReviewController(
+            CustomerReviewApi reviews, BuyerApi buyers, NotificationPreferenceApi preferences, BuyerOrderApi orders) {
+        this.orders = orders;
         this.preferences = preferences;
         this.reviews = reviews;
         this.buyers = buyers;
@@ -183,7 +188,14 @@ class ReviewController {
     @BuyerOnly
     @GetMapping("/reviews/pending")
     ResponseEntity<List<PendingItem>> pending(HttpServletRequest http) {
-        List<PendingItem> items = reviews.pendingToReview(buyer(http)).stream()
+        List<CustomerReviewApi.EligibleItemView> pending = reviews.pendingToReview(buyer(http));
+        Set<String> deleted = orders.deletedOrderNos(
+                buyer(http),
+                pending.stream()
+                        .map(CustomerReviewApi.EligibleItemView::orderNo)
+                        .toList());
+        List<PendingItem> items = pending.stream()
+                .filter(e -> !deleted.contains(e.orderNo()))
                 .map(e -> new PendingItem(
                         String.valueOf(e.itemId()),
                         e.orderNo(),
@@ -222,6 +234,7 @@ class ReviewController {
             throw invalid("rating");
         }
         long userId = buyer(http);
+        requireOrderNotDeleted(userId, id(req.itemId()));
         String nickname = null;
         try {
             nickname = buyers.getBuyer(userId).nickname();
@@ -240,6 +253,7 @@ class ReviewController {
         if (req == null) {
             throw invalid("content");
         }
+        requireOrderNotDeleted(buyer(http), id(req.itemId()));
         CustomerReviewApi.SubmitResult r = reviews.followUp(
                 new CustomerReviewApi.FollowUpCommand(buyer(http), id(req.itemId()), req.content(), req.imageKeys()));
         return new SubmitReviewResponse(String.valueOf(r.reviewId()), r.status().name(), r.updated());
@@ -304,6 +318,14 @@ class ReviewController {
     }
 
     // ---------------------------------------------------------------- 工具
+
+    /** 买家删除的订单不能再评价或追评（iteration-5 #1057）；不在可评价列表里的行交给评价模块判定。 */
+    private void requireOrderNotDeleted(long userId, long itemId) {
+        reviews.pendingToReview(userId).stream()
+                .filter(e -> e.itemId() == itemId)
+                .findFirst()
+                .ifPresent(e -> orders.requireNotDeleted(userId, e.orderNo()));
+    }
 
     static ReviewItem item(CustomerReviewApi.ReviewView v) {
         return new ReviewItem(

@@ -155,13 +155,17 @@ class OrderController {
         }
     }
 
-    private long toReview(long userId) {
+    long toReview(long userId) {
         com.yuanyuan.product.api.CustomerReviewApi r = reviews.getIfAvailable();
-        return r == null
-                ? 0
-                : r.pendingToReview(userId).stream()
-                        .filter(e -> e.reviewedReviewId() == null)
-                        .count();
+        if (r == null) {
+            return 0;
+        }
+        List<com.yuanyuan.product.api.CustomerReviewApi.EligibleItemView> pending = r.pendingToReview(userId).stream()
+                .filter(e -> e.reviewedReviewId() == null)
+                .toList();
+        java.util.Set<String> deleted = orders.deletedOrderNos(
+                userId, pending.stream().map(e -> e.orderNo()).toList());
+        return pending.stream().filter(e -> !deleted.contains(e.orderNo())).count();
     }
 
     @Operation(summary = "订单详情（含可执行操作）")
@@ -190,6 +194,33 @@ class OrderController {
         long userId = Auth.buyer(http).accountId();
         orders.confirmReceipt(userId, orderNo);
         return detailOf(userId, orderNo);
+    }
+
+    /** @param deletedAt 首次删除时间，重复删除返回同一时间 */
+    record DeletedOrderResponse(String orderNo, java.time.Instant deletedAt) {}
+
+    @Operation(
+            summary = "删除订单（按子单）：已完成或已取消的订单从买家侧隐藏，不能恢复，交易数据保留；重复删除返回成功。"
+                    + "待付款、待发货、待收货，或售后、拒付处理中 TRADE_ACTION_NOT_ALLOWED；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057）")
+    @PostMapping("/{orderNo}/delete")
+    DeletedOrderResponse deleteOrder(@PathVariable String orderNo, HttpServletRequest http) {
+        BuyerOrderApi.DeletedOrderView v = orders.delete(Auth.buyer(http).accountId(), orderNo);
+        return new DeletedOrderResponse(v.orderNo(), v.deletedAt());
+    }
+
+    /** @param remainingOrderNos 还不能删、仍然可见的子单；为空表示整张卡已删除 */
+    record DeletedParentOrderResponse(
+            String parentOrderNo, List<String> deletedOrderNos, List<String> remainingOrderNos) {}
+
+    @Operation(
+            summary =
+                    "删除整张订单卡片（按父单）：一次删掉该父单下全部能删的子单，规则同按子单删除；"
+                            + "还不能删的（未完成、售后或拒付处理中）保留，在 remainingOrderNos 返回。一个都不能删时 TRADE_ACTION_NOT_ALLOWED；重复删除返回成功；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057）")
+    @PostMapping("/parents/{parentOrderNo}/delete")
+    DeletedParentOrderResponse deleteParentOrder(@PathVariable String parentOrderNo, HttpServletRequest http) {
+        BuyerOrderApi.DeletedParentOrderView v =
+                orders.deleteByParent(Auth.buyer(http).accountId(), parentOrderNo);
+        return new DeletedParentOrderResponse(v.parentOrderNo(), v.deletedOrderNos(), v.remainingOrderNos());
     }
 
     record RebuyResponse(int added, List<String> unavailableTitles) {}

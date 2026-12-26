@@ -4871,6 +4871,37 @@
         ]
       }
     },
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/delete": {
+      "post": {
+        "operationId": "deleteParentOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parentOrderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedParentOrderResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "删除整张订单卡片（按父单）：一次删掉该父单下全部能删的子单，规则同按子单删除；还不能删的（未完成、售后或拒付处理中）保留，在 remainingOrderNos 返回。一个都不能删时 TRADE_ACTION_NOT_ALLOWED；重复删除返回成功；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057）",
+        "tags": [
+          "buyer-order"
+        ]
+      }
+    },
     "/api/buyer/v1/orders/parents/{parentOrderNo}/pay": {
       "post": {
         "operationId": "pay",
@@ -5223,6 +5254,37 @@
         "summary": "回复延迟通知（同意须在截止前且未回复；发货前都可取消；重复同一回复幂等）",
         "tags": [
           "buyer-tracking"
+        ]
+      }
+    },
+    "/api/buyer/v1/orders/{orderNo}/delete": {
+      "post": {
+        "operationId": "deleteOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedOrderResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "删除订单（按子单）：已完成或已取消的订单从买家侧隐藏，不能恢复，交易数据保留；重复删除返回成功。待付款、待发货、待收货，或售后、拒付处理中 TRADE_ACTION_NOT_ALLOWED；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057）",
+        "tags": [
+          "buyer-order"
         ]
       }
     },
@@ -9002,6 +9064,38 @@
           "seq": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "DeletedOrderResponse": {
+        "type": "object",
+        "properties": {
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "orderNo": {
+            "type": "string"
+          }
+        }
+      },
+      "DeletedParentOrderResponse": {
+        "type": "object",
+        "properties": {
+          "deletedOrderNos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "remainingOrderNos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

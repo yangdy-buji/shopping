@@ -16,7 +16,6 @@ import com.yuanyuan.payment.api.SavedMethodApi;
 import com.yuanyuan.product.api.CustomerReviewApi;
 import com.yuanyuan.product.api.ProductBuyerApi;
 import com.yuanyuan.trade.api.BuyerOrderApi;
-import com.yuanyuan.trade.api.BuyerOrderTab;
 import com.yuanyuan.user.api.BuyerAssetApi;
 import com.yuanyuan.user.api.PrivacyRequestApi;
 import java.time.Instant;
@@ -264,12 +263,12 @@ class PrivacyExportAssembler {
         return caseItems;
     }
 
-    /** 分页导出本人订单（含商品标题），超过上限记日志截断。 */
+    /** 分页导出本人订单（含商品标题与已删除的订单），超过上限记日志截断。 */
     private List<ExportOrder> exportOrders(long userId) {
         List<ExportOrder> orderItems = new ArrayList<>();
         for (int p = 1; p <= MAX_PAGES; p++) {
             PageResult<BuyerOrderApi.OrderCardView> page =
-                    orders.list(userId, BuyerOrderTab.ALL, new PageQuery(p, PAGE_SIZE));
+                    orders.listIncludingDeleted(userId, new PageQuery(p, PAGE_SIZE));
             page.items()
                     .forEach(o -> orderItems.add(new ExportOrder(
                             o.orderNo(),

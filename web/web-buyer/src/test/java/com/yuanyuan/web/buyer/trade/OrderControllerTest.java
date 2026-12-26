@@ -12,6 +12,7 @@ import com.yuanyuan.aftersale.api.AftersaleQueryApi;
 import com.yuanyuan.aftersale.api.OrderAftersaleProgress;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.payment.api.PaymentApi;
+import com.yuanyuan.product.api.CustomerReviewApi;
 import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.OrderDetailView;
@@ -20,6 +21,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class OrderControllerTest {
@@ -44,6 +46,32 @@ class OrderControllerTest {
 
         assertThat(controller.subOrderNos(42L, "P1")).containsExactly("S1", "S2", "S3");
         verify(orders, never()).list(anyLong(), any(), any());
+    }
+
+    /** 待评价角标不数买家已删除的订单（iteration-5 #1057）。 */
+    @Test
+    void toReviewSkipsDeletedOrders() {
+        CustomerReviewApi reviews = mock(CustomerReviewApi.class);
+        org.springframework.beans.factory.support.StaticListableBeanFactory beans =
+                new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("reviews", reviews);
+        OrderController c = new OrderController(
+                orders,
+                mock(PaymentApi.class),
+                new com.yuanyuan.common.i18n.ShopMessages(
+                        new org.springframework.context.support.StaticMessageSource()),
+                aftersales,
+                mock(com.yuanyuan.web.buyer.auth.WechatPayer.class),
+                beans.getBeanProvider(CustomerReviewApi.class),
+                beans.getBeanProvider(com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.class));
+        when(reviews.pendingToReview(42L)).thenReturn(List.of(pending(1, "S1"), pending(2, "S2")));
+        when(orders.deletedOrderNos(42L, List.of("S1", "S2"))).thenReturn(Set.of("S1"));
+
+        assertThat(c.toReview(42L)).isEqualTo(1);
+    }
+
+    static CustomerReviewApi.EligibleItemView pending(long itemId, String orderNo) {
+        return new CustomerReviewApi.EligibleItemView(itemId, orderNo, 1, 1, "t", null, null, null, null, false);
     }
 
     static OrderDetailView detail(String no, boolean cancelRequested, boolean returning) {
