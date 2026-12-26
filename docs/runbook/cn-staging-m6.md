@@ -28,7 +28,7 @@ compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后�
 - **链路**：`uxapp.yangdy.com` → mw-gateway 的内网入口（开了外网访问，入口由用户在 mw-gateway 里配置）→ m6 内网地址 `http://192.168.31.30:9010`（商城网关的买家端口）。不为它单独建 Cloudflare 隧道。
 - **一个域名同时走买家站与图片**：`GATEWAY_LEGACY_MEDIA=1` 让商城网关的买家端口转发 `/shop-media/` 到 MinIO（公开前缀 `product/`、`assets/` 匿名只读，其余要带签名），所以内网入口只需指向 9010 一个端口。管理后台（9011）、Mailpit、各模拟服务不经这个入口。
 - **环境设置**：`deploy/env/cn-staging.env` 的 `PUBLIC_BUYER_URL`、`S3_PUBLIC_ENDPOINT`（商品图前缀即 `https://uxapp.yangdy.com/shop-media`）、`GATEWAY_LEGACY_MEDIA`；`cn-staging.site.env` 的 `SITE_HOSTS` 与 `ALIPAY_RETURN_URL`。改后重新部署生效。
-- **小程序**：微信后台把 `uxapp.yangdy.com` 加入 request 与 downloadFile 合法域名；`apiBase` 用 `https://uxapp.yangdy.com`。
+- **小程序**：2026-12-26 起接口改用 `https://www.vsshop.cn`（1.2 节）。图片与直传地址仍是 `uxapp.yangdy.com`，所以它要继续留在 request 与 downloadFile 合法域名里，入口也不能停。
 - **轮播图**：首页配置里的图片要写完整地址；种子脚本带 `SEED_ASSET_BASE=https://uxapp.yangdy.com` 运行时写成绝对地址。
 - **入口不通时先看**：门禁在 m6 上跑的时候中国站 staging 会停（约 25 分钟），这期间 9010 连不上，属正常；`ssh m6 'docker ps | grep cn-staging-gateway'` 确认网关在跑。
 - **停用**：在 mw-gateway 里关掉该入口的外网访问或删除入口；环境文件去掉上面三行后重新部署。
@@ -40,7 +40,7 @@ compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后�
 
 - **链路**：域名解析到公网网关 `8.136.107.173`（prod-ali，Nginx 终止 TLS，泛域名证书 `*.vsshop.cn`，转给本机 frps）→ 内网网关 pkc 上的 frpc（由 mw-gateway 配置，两个主机名各一条代理）→ 直连 m6 `http://192.168.31.30:9010`。不经 Cloudflare。
 - **网关入口**：用 mw-gateway 的入口工具（`/mcp` 的 `gateway_internal_entry_create`，`openExternalAccess=true`；证书绑定的解析服务是阿里云时自动走 FRP）为两个主机名各建一个入口。前提是 mw-gateway「系统设置」的入口域名后缀白名单里有 `vsshop.cn`。
-- **平台设置**：`deploy/env/cn-staging.site.env` 的 `SITE_HOSTS` 加两个主机名（否则返回“该站点不由本服务提供”）。`PUBLIC_BUYER_URL`、`S3_PUBLIC_ENDPOINT` 暂时仍是 `uxapp.yangdy.com`，等 vsshop.cn 公网可访问并与小程序侧约好后再切。
+- **平台设置**：`deploy/env/cn-staging.site.env` 的 `SITE_HOSTS` 加两个主机名（否则返回“该站点不由本服务提供”）。`PUBLIC_BUYER_URL`、`S3_PUBLIC_ENDPOINT` 暂时仍是 `uxapp.yangdy.com`：图片从 `www.vsshop.cn/shop-media/` 也能打开（2026-12-26 核对），要彻底切换还得一并替换库里已存的图片地址并重建搜索索引，单独做一次。
 - **以后再加对外域名**（cn-#83）：不用改 `SITE_HOSTS` 重新部署，在管理后台“系统设置 / 参数与功能开关”把域名加进 `site.extra-hosts`（逗号分隔）即时生效；网关侧只要域名有公网证书覆盖就能建入口。
 - **看到英文“Not Found / frp”页**：说明 frps 当时连不到 m6 的 9010，两个主机名都会遇到，通常几秒到一分钟自行恢复。原因依次看：部署重建了网关（cn-#100 起只在网关配置有变化时才重建）、门禁在跑（中国站 staging 停约 25 分钟）、凌晨家庭宽带重拨。正式环境不经过这条链路。
 - **验证**：`curl --resolve www.vsshop.cn:443:8.136.107.173 https://www.vsshop.cn/api/buyer/v1/catalog/home`。
