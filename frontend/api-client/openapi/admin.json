@@ -8805,6 +8805,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "经营指标是否包含测试单（plat.test），缺省不含",
+            "in": "query",
+            "name": "includeTest",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -14816,6 +14826,14 @@
           {
             "in": "query",
             "name": "product",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
             "required": false,
             "schema": {
               "type": "string"
@@ -26813,7 +26831,7 @@
             "description": "OK"
           }
         },
-        "summary": "某实体的标签（PRODUCT / OFFER / PARENT_ORDER / ORDER / ORDER_ITEM）",
+        "summary": "某实体的标签（PRODUCT / OFFER / USER / PARENT_ORDER / ORDER / ORDER_ITEM）",
         "tags": [
           "admin-tags"
         ]
@@ -26973,7 +26991,7 @@
             "description": "OK"
           }
         },
-        "summary": "按标签查商品实例",
+        "summary": "按标签查实例（entityType = USER 查会员，其余查商品）",
         "tags": [
           "admin-tags"
         ]
@@ -35705,6 +35723,9 @@
       "DefineTagRequest": {
         "type": "object",
         "properties": {
+          "audienceTag": {
+            "type": "string"
+          },
           "buyerVisible": {
             "type": "boolean"
           },
@@ -40438,6 +40459,12 @@
           },
           "status": {
             "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -40477,6 +40504,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "tag": {
+            "type": "string"
           },
           "userId": {
             "type": "string"
@@ -51280,6 +51310,9 @@
       "TagDefinitionItem": {
         "type": "object",
         "properties": {
+          "audienceTag": {
+            "type": "string"
+          },
           "buyerVisible": {
             "type": "boolean"
           },

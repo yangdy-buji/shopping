@@ -11582,6 +11582,9 @@
           "status": {
             "type": "string"
           },
+          "testProduct": {
+            "type": "boolean"
+          },
           "title": {
             "type": "string"
           },
@@ -12300,6 +12303,9 @@
           },
           "status": {
             "type": "string"
+          },
+          "testProduct": {
+            "type": "boolean"
           },
           "url": {
             "type": "string"

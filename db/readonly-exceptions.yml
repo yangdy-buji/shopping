@@ -7,7 +7,7 @@
 #   - 只读包内引用的其他模块表必须登记在下面；登记的表必须存在于 table-owners.yml 且不属于 report
 # 新增一张表须说明用途（行尾注释），并在 docs/design-changes 中登记。
 report:
-  - parent_order          # trade：父单应付、支付状态（金额巡检、钱货巡检组合 1、4）
+  - parent_order          # trade：父单应付、支付状态（金额巡检、钱货巡检组合 1、4）；标签（工作台支付成功率排除测试单，变更 iteration-5 #1056）
   - trade_order           # trade：子单状态、金额、收货州（报表、巡检）
   - order_item          # trade：订单行件数（巡检组合 2）
   - order_amount_detail   # trade：金额明细（按州销售税、按日收入的订单侧核对、巡检组合 9）

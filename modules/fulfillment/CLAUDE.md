@@ -229,3 +229,6 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 ## 平台配送手工录运单号（变更 iteration-5 #1053）
 - `SellerShipService`：手工发货放行平台配送里走快递、无未出库面单的 PENDING_LABEL / PARTIALLY_SHIPPED；与自动打单并发时靠发货单版本，后到的面单自动作废。手工包裹 `provider` 为空，不进待交接与交接单
 - 测试：app `FulfillmentFlowIntegrationTest#platformDeliveryAcceptsManualTrackingUnlessItHasALabel`；操作见 `docs/runbook/3pl-manual-shipping.md`
+
+## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
+- 测试单建发货单即 `risk_hold = 1`（`FulfillCreator`），付款后补标的由 `application/TestOrderHoldListener` 补上；放行走改地址复核的同一入口

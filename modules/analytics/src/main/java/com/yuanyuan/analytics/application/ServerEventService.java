@@ -218,6 +218,11 @@ class ServerEventService implements ServerEventApi {
                 now);
     }
 
+    /** 放弃某业务号下还没转发的事件。 */
+    void dropPending(String bizNo, String reason) {
+        outbox.dropPendingOf(bizNo, reason, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+    }
+
     static String eventId(String sourceKey, String name) {
         return UUID.nameUUIDFromBytes((sourceKey + "|" + name).getBytes(StandardCharsets.UTF_8))
                 .toString();

@@ -1,10 +1,13 @@
 package com.yuanyuan.web.buyer.product;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
+import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.product.api.ProductError;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,15 +41,24 @@ class ProductPageController {
 
     @Operation(summary = "商品详情：产品 + offers + 有效价 + 可售 + 店铺名 + 同款变体；v 为空或不属于该款时取默认变体")
     @GetMapping("/{familyId}")
-    ResponseEntity<ProductPageView> detail(@PathVariable String familyId, @RequestParam(required = false) String v) {
-        return ResponseEntity.ok().cacheControl(NO_CACHE).body(assembler.page(id(familyId), variant(v)));
+    ResponseEntity<ProductPageView> detail(
+            @PathVariable String familyId, @RequestParam(required = false) String v, HttpServletRequest http) {
+        return ResponseEntity.ok().cacheControl(NO_CACHE).body(assembler.page(id(familyId), variant(v), viewer(http)));
     }
 
     @Operation(summary = "详情页路由判定（slug、变体参数、状态），不含价格与库存；供买家端 301 / 410 / 404 判定")
     @GetMapping("/{familyId}/route")
     ResponseEntity<ProductPageView.Route> route(
-            @PathVariable String familyId, @RequestParam(required = false) String v) {
-        return ResponseEntity.ok().cacheControl(NO_CACHE).body(assembler.route(id(familyId), variant(v)));
+            @PathVariable String familyId, @RequestParam(required = false) String v, HttpServletRequest http) {
+        return ResponseEntity.ok().cacheControl(NO_CACHE).body(assembler.route(id(familyId), variant(v), viewer(http)));
+    }
+
+    /** 登录买家的 id；未登录为空。只用来判断限定受众的商品能不能看。 */
+    private static Long viewer(HttpServletRequest http) {
+        return Auth.current(http)
+                .filter(SessionPrincipal::isBuyer)
+                .map(SessionPrincipal::accountId)
+                .orElse(null);
     }
 
     static long id(String familyId) {

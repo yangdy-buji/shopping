@@ -307,3 +307,7 @@
 ## 后台验收 2026-12-18 D3、D7（用户同意）
 - 订单查询 `OpsOrderQuery.product`（8 参构造器保留）：18 位以内数字按 order_item 的 offer_id / product_id，否则按标题包含（转义 `%` `_`）；后台列表、导出共用 `AdminOrderServices.product`。`SellerOrderRowView.itemSummary` 为第一条商品行标题（一页一次查询）
 - 承运商轨迹时间（发货、签收、行签收、首个包裹出库）早于子单付款时间时按收到事件的时间记并记 WARN（`OrderFulfillmentListener.notBeforePaid`，测试 `FulfillmentEventTimeTest`）：测试环境轨迹带固定历史时间，会让收入确认与自动完成提前
+
+## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
+- `application/pricing/OfferAudience`（谁不能买）、`application/checkout/TestGoods`（是否测试单、禁止混单）、`OrderPlacementService` 同事务打标、`OrderTagService`（plat.test 按整张父单打 / 撤）、`application/order/TestOrderMarks`（付款后补标发 `OrderMarkedTest`）、`OrderSql.NOT_TEST`（统计 SQL 排除）
+- 测试 `OfferAudienceTest`、`TestOrderMarksTest`；app `TradeChainIntegrationTest` Order 11

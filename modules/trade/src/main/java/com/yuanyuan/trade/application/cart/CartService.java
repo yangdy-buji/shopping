@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.config.api.ExtAudience;
 import com.yuanyuan.events.trade.CartItemAdded;
 import com.yuanyuan.events.trade.CartItemRemoved;
 import com.yuanyuan.product.api.OfferInternalApi;
@@ -135,7 +136,7 @@ class CartService implements CartApi {
     public CartResult add(CartOwner owner, AddCartItemCommand cmd) {
         CartChecks.validate(owner);
         CartChecks.requireQuantity(cmd.quantity());
-        CartCatalog.Facts facts = catalog.load(List.of(cmd.offerId()));
+        CartCatalog.Facts facts = catalog.load(List.of(cmd.offerId()), owner.userId());
         OfferSnapshotView o = facts.offers().get(cmd.offerId());
         MessageText notAllowed = addPolicy.addVerdict(o, facts, cmd.offerId());
         if (notAllowed != null) {
@@ -206,7 +207,8 @@ class CartService implements CartApi {
                 line.productId,
                 line.quantity,
                 facts.prices().get(line.offerId).unitPrice(),
-                BizCoded.NONE)));
+                BizCoded.NONE,
+                ExtAudience.isTest(facts.offers().get(line.offerId).tags()))));
     }
 
     /**
@@ -233,7 +235,7 @@ class CartService implements CartApi {
                     offerIds.add(cs.newOfferId());
                 }
             }
-            CartCatalog.Facts facts = catalog.load(offerIds);
+            CartCatalog.Facts facts = catalog.load(offerIds, owner.userId());
             for (CartAction a : cmd.actions()) {
                 editor.apply(owner, m, a, facts, adj, removed, removeReasons);
             }
@@ -262,7 +264,7 @@ class CartService implements CartApi {
      * 规格选择器的可售标记：各产品在售非赠品 offer 中任一通过 {@link #addVerdict}（与加购同一判定）即为可售（变更 iteration-5 #738）。
      */
     @Override
-    public Map<Long, Boolean> sellableProducts(List<Long> productIds) {
+    public Map<Long, Boolean> sellableProducts(List<Long> productIds, Long userId) {
         Map<Long, List<Long>> offersByProduct = new LinkedHashMap<>();
         List<Long> offerIds = new ArrayList<>();
         for (Long productId : productIds.stream().distinct().toList()) {
@@ -273,7 +275,7 @@ class CartService implements CartApi {
             offersByProduct.put(productId, ids);
             offerIds.addAll(ids);
         }
-        CartCatalog.Facts facts = offerIds.isEmpty() ? null : catalog.load(offerIds);
+        CartCatalog.Facts facts = offerIds.isEmpty() ? null : catalog.load(offerIds, userId);
         Map<Long, Boolean> out = new LinkedHashMap<>();
         offersByProduct.forEach((productId, ids) -> out.put(
                 productId,
@@ -340,7 +342,7 @@ class CartService implements CartApi {
         guest.lines.forEach(l -> offerIds.add(l.offerId));
         CartWriter.Mutation result = writer.mutate(owner, (m, adj) -> {
             m.lines.forEach(l -> offerIds.add(l.offerId));
-            CartCatalog.Facts facts = catalog.load(offerIds);
+            CartCatalog.Facts facts = catalog.load(offerIds, owner.userId());
             // 按加购时间从新到旧并入；超出行数上限的保留最新
             List<CartModel.Line> incoming = new ArrayList<>(guest.lines);
             incoming.sort(

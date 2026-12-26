@@ -2,6 +2,7 @@ package com.yuanyuan.trade.api;
 
 import com.yuanyuan.common.Money;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * 管理后台订单列表行（卖家视角与运营视角共用）。
@@ -22,4 +23,5 @@ public record SellerOrderRowView(
         Instant paidAt,
         Instant promisedShipBy,
         String bizCode,
-        String itemSummary) {}
+        String itemSummary,
+        List<String> tags) {}

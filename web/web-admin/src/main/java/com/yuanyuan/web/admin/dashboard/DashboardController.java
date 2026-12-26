@@ -54,7 +54,7 @@ class DashboardController {
     private final OpsDashboardApi metrics;
     private final BizIdentityApi identities;
     private final OpportunityAdminApi opportunities;
-    /** 按业务身份分键缓存（"" = 不筛选）；键只来自已登记的身份，个数有限（平台 SPI A7，platform-spi #64）。 */
+    /** 按业务身份与是否含测试单分键缓存；键只来自已登记的身份，个数有限（平台 SPI A7，platform-spi #64）。 */
     private final Map<String, CachedMetrics> cached = new ConcurrentHashMap<>();
 
     private record CachedMetrics(DashMetrics value, java.time.Instant expiresAt) {}
@@ -132,7 +132,9 @@ class DashboardController {
     DashboardView dashboard(
             HttpServletRequest http,
             @Parameter(description = "业务身份编码（如 self.vsmall.2c），为空不筛选；选中节点含其子身份") @RequestParam(required = false)
-                    String bizCode) {
+                    String bizCode,
+            @Parameter(description = "经营指标是否包含测试单（plat.test），缺省不含") @RequestParam(defaultValue = "false")
+                    boolean includeTest) {
         SessionPrincipal me = Auth.admin(http);
         String biz = bizCode == null || bizCode.isBlank() ? null : bizCode.trim();
         if (biz != null && !identities.exists(biz)) {
@@ -164,7 +166,7 @@ class DashboardController {
                     .map(v -> new DashBizIdentity(v.code(), v.name()))
                     .toList();
             try {
-                m = cachedMetrics(biz);
+                m = cachedMetrics(biz, includeTest);
             } catch (RuntimeException ex) {
                 // 指标来自只读报表连接：不可用时只降级指标区，待办照常返回
                 log.warn("dashboard metrics unavailable: {}", ex.toString());
@@ -194,14 +196,14 @@ class DashboardController {
         return out;
     }
 
-    private DashMetrics cachedMetrics(String biz) {
+    private DashMetrics cachedMetrics(String biz, boolean includeTest) {
         java.time.Instant now = java.time.Instant.now();
-        String key = biz == null ? "" : biz;
+        String key = (includeTest ? "test|" : "|") + (biz == null ? "" : biz);
         CachedMetrics c = cached.get(key);
         if (c != null && c.expiresAt().isAfter(now)) {
             return c.value();
         }
-        DashMetrics fresh = of(metrics.metrics(null, SELLER, biz));
+        DashMetrics fresh = of(metrics.metrics(null, SELLER, biz, includeTest));
         cached.put(key, new CachedMetrics(fresh, now.plus(METRICS_TTL)));
         return fresh;
     }

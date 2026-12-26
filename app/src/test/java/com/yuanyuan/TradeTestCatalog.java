@@ -212,13 +212,19 @@ final class TradeTestCatalog {
         }
 
         @Override
-        public FamilyDetailView getFamilyDetail(long familyId, Long productId) {
+        public FamilyDetailView getFamilyDetail(long familyId, Long productId, java.util.Set<String> viewerTags) {
             throw new BizException(CommonError.COMMON_NOT_FOUND);
         }
 
         @Override
         public List<FrontendCategoryNode> getFrontendCategoryTree() {
             return List.of();
+        }
+
+        @Override
+        public java.util.Set<Long> hiddenProducts(
+                java.util.Collection<Long> productIds, java.util.Set<String> viewerTags) {
+            return java.util.Set.of();
         }
 
         @Override

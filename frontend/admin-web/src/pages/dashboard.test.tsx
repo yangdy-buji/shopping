@@ -71,6 +71,11 @@ describe("工作台（变更 iteration-4 #386、#387）", () => {
     await waitFor(() =>
       expect(calls.map((c) => c.path)).toContain("/api/admin/v1/dashboard?bizCode=self.vsmall.2c"),
     );
+    // 测试单缺省不含，打开开关才带 includeTest（变更 iteration-5 #1056）
+    fireEvent.click(screen.getByRole("switch", { name: "包含测试单" }));
+    await waitFor(() =>
+      expect(calls.map((c) => c.path)).toContain("/api/admin/v1/dashboard?bizCode=self.vsmall.2c&includeTest=true"),
+    );
   });
 
   it("没有待办与指标权限、加载失败", async () => {

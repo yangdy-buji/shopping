@@ -12,6 +12,7 @@ import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.product.api.EntityTagApi;
 import com.yuanyuan.trade.api.OrderTagApi;
 import com.yuanyuan.user.api.Permissions;
+import com.yuanyuan.user.api.UserTagApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 标签与扩展属性（管理后台 #22，专题“模型扩展与打标”，变更 iteration-5 #350–#357）：定义（ext:definition，能力变更双人复核）、
- * 实例打标与批量打标（ext:tag，商品走商品模块、订单走交易模块）、规则打标（ext:definition）。写操作与审计同一事务。
+ * 实例打标与批量打标（ext:tag，商品走商品模块、会员走用户模块、订单走交易模块）、规则打标（ext:definition）。写操作与审计同一事务。
  */
 @Tag(name = "admin-tags")
 @RestController
@@ -43,13 +44,16 @@ class TagAdminController {
     private final ExtDefinitionAdminApi definitions;
     private final EntityTagApi entityTags;
     private final OrderTagApi orderTags;
+    private final UserTagApi userTags;
     private final ProductAdminSupport support;
 
     TagAdminController(
             ExtDefinitionAdminApi definitions,
             EntityTagApi entityTags,
             OrderTagApi orderTags,
+            UserTagApi userTags,
             ProductAdminSupport support) {
+        this.userTags = userTags;
         this.definitions = definitions;
         this.entityTags = entityTags;
         this.orderTags = orderTags;
@@ -74,7 +78,8 @@ class TagAdminController {
             Map<String, Boolean> pendingCapabilities,
             String pendingBy,
             String createdBy,
-            Instant updatedAt) {
+            Instant updatedAt,
+            String audienceTag) {
         static TagDefinitionItem of(ExtDefinitionView v) {
             return new TagDefinitionItem(
                     v.code(),
@@ -98,7 +103,8 @@ class TagAdminController {
                     v.pendingCapabilities(),
                     v.pendingBy() == null ? null : String.valueOf(v.pendingBy()),
                     String.valueOf(v.createdBy()),
-                    v.updatedAt());
+                    v.updatedAt(),
+                    v.audienceTag());
         }
     }
 
@@ -116,7 +122,8 @@ class TagAdminController {
             List<String> propagate,
             Map<String, Boolean> capabilities,
             Boolean requiredOnPurchase,
-            Integer maxLength) {}
+            Integer maxLength,
+            String audienceTag) {}
 
     record TagVersionRequest(int expectedVersion) {}
 
@@ -139,7 +146,13 @@ class TagAdminController {
                 "ext:definition:define",
                 "EXT_DEFINITION",
                 c -> c,
-                Map.of("code", r.code(), "capabilities", String.valueOf(r.capabilities())),
+                Map.of(
+                        "code",
+                        r.code(),
+                        "capabilities",
+                        String.valueOf(r.capabilities()),
+                        "audienceTag",
+                        String.valueOf(r.audienceTag())),
                 () -> definitions.define(new ExtDefinitionAdminApi.DefineCommand(
                         r.code(),
                         r.kind(),
@@ -157,7 +170,8 @@ class TagAdminController {
                         r.capabilities(),
                         Boolean.TRUE.equals(r.requiredOnPurchase()),
                         r.maxLength(),
-                        op)));
+                        op,
+                        r.audienceTag())));
         return TagDefinitionItem.of(definitions.get(code));
     }
 
@@ -183,7 +197,7 @@ class TagAdminController {
     @PostMapping("/definitions/{code}/retire")
     TagDefinitionItem retire(@PathVariable String code, @RequestBody TagVersionRequest r, HttpServletRequest http) {
         long op = support.operator(http);
-        if (entityTags.countByCode(code) + orderTags.countActiveByCode(code) > 0) {
+        if (entityTags.countByCode(code) + orderTags.countActiveByCode(code) + userTags.countByCode(code) > 0) {
             throw new BizException(
                     ConfigError.CONFIG_EXT_ILLEGAL_STATE,
                     MessageText.variant(ConfigError.CONFIG_EXT_ILLEGAL_STATE, "inUse"));
@@ -264,6 +278,20 @@ class TagAdminController {
                     t.updatedAt());
         }
 
+        static EntityTagItem of(UserTagApi.UserTagView t) {
+            return new EntityTagItem(
+                    ExtDefinitionView.USER,
+                    String.valueOf(t.userId()),
+                    t.code(),
+                    t.value(),
+                    t.source(),
+                    t.sourceRef(),
+                    "ACTIVE",
+                    t.expireAt(),
+                    String.valueOf(t.createdBy()),
+                    t.updatedAt());
+        }
+
         static EntityTagItem of(OrderTagApi.OrderTagView t) {
             return new EntityTagItem(
                     t.entityType(),
@@ -295,7 +323,7 @@ class TagAdminController {
 
     record BatchTagResponse(String batchNo, int succeeded, int failed, List<BatchTagFailure> failures) {}
 
-    @Operation(operationId = "searchEntityTags", summary = "按标签查商品实例")
+    @Operation(operationId = "searchEntityTags", summary = "按标签查实例（entityType = USER 查会员，其余查商品）")
     @RequirePermission(Permissions.EXT_TAG)
     @GetMapping("/instances")
     EntityTagPage instances(
@@ -303,14 +331,25 @@ class TagAdminController {
             @RequestParam(required = false) String entityType,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
+        if (ExtDefinitionView.USER.equals(entityType)) {
+            PageResult<UserTagApi.UserTagView> u = userTags.search(code, new PageQuery(page, size));
+            return new EntityTagPage(u.items().stream().map(EntityTagItem::of).toList(), u.total(), u.page(), u.size());
+        }
         PageResult<EntityTagApi.TagView> r = entityTags.search(code, entityType, new PageQuery(page, size));
         return new EntityTagPage(r.items().stream().map(EntityTagItem::of).toList(), r.total(), r.page(), r.size());
     }
 
-    @Operation(operationId = "listEntityTags", summary = "某实体的标签（PRODUCT / OFFER / PARENT_ORDER / ORDER / ORDER_ITEM）")
+    @Operation(
+            operationId = "listEntityTags",
+            summary = "某实体的标签（PRODUCT / OFFER / USER / PARENT_ORDER / ORDER / ORDER_ITEM）")
     @RequirePermission(Permissions.EXT_TAG)
     @GetMapping("/entities/{entityType}/{entityId}")
     List<EntityTagItem> entity(@PathVariable String entityType, @PathVariable String entityId) {
+        if (ExtDefinitionView.USER.equals(entityType)) {
+            return userTags.list(longId(entityId)).stream()
+                    .map(EntityTagItem::of)
+                    .toList();
+        }
         return isProduct(entityType)
                 ? entityTags.listTags(entityType, longId(entityId)).stream()
                         .map(EntityTagItem::of)
@@ -339,6 +378,9 @@ class TagAdminController {
                     if (isProduct(entityType)) {
                         entityTags.tag(new EntityTagApi.TagCommand(
                                 entityType, longId(entityId), r.code(), r.value(), "OPS", "", r.expireAt(), op));
+                    } else if (ExtDefinitionView.USER.equals(entityType)) {
+                        userTags.tag(
+                                new UserTagApi.UserTagCommand(longId(entityId), r.code(), r.value(), r.expireAt(), op));
                     } else {
                         orderTags.tag(entityType, entityId, r.code(), r.value(), "OPS", "", op);
                     }
@@ -359,6 +401,8 @@ class TagAdminController {
         support.audited(http, "ext:tag:remove", entityType, c -> entityId, Map.of("code", code), () -> {
             if (isProduct(entityType)) {
                 entityTags.untag(new EntityTagApi.UntagCommand(entityType, longId(entityId), code, op));
+            } else if (ExtDefinitionView.USER.equals(entityType)) {
+                userTags.untag(longId(entityId), code);
             } else {
                 orderTags.untag(entityType, entityId, code, op);
             }

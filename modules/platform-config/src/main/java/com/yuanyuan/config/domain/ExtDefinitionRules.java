@@ -18,7 +18,7 @@ public final class ExtDefinitionRules {
     private static final Set<String> KINDS = Set.of("TAG", "ATTRIBUTE");
     private static final Set<String> VALUE_TYPES = Set.of("BOOL", "ENUM", "STRING", "NUMBER", "JSON");
     private static final Set<String> TARGETS =
-            Set.of("PRODUCT", "OFFER", "CART", "CART_ITEM", "PARENT_ORDER", "ORDER", "ORDER_ITEM");
+            Set.of("PRODUCT", "OFFER", "USER", "CART", "CART_ITEM", "PARENT_ORDER", "ORDER", "ORDER_ITEM");
     private static final Set<String> WRITERS = Set.of("OPS", "SELLER", "SYSTEM", "BUYER");
     private static final Set<String> CAPABILITIES =
             Arrays.stream(Capability.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
@@ -49,6 +49,19 @@ public final class ExtDefinitionRules {
             throw invalid(MessageText.variant(ConfigError.CONFIG_EXT_INVALID, "required"));
         }
         validateCapabilities(c.capabilities());
+        if (hasAudience(c)) {
+            // 受众只对商品有意义；被引用的编码是否真是会员标由服务层查定义确认
+            boolean goods = c.targets().contains("PRODUCT") || c.targets().contains("OFFER");
+            if (!"TAG".equals(c.kind())
+                    || !goods
+                    || !CODE.matcher(c.audienceTag()).matches()) {
+                throw invalid(MessageText.variant(ConfigError.CONFIG_EXT_INVALID, "audience"));
+            }
+        }
+    }
+
+    public static boolean hasAudience(DefineCommand c) {
+        return c.audienceTag() != null && !c.audienceTag().isBlank();
     }
 
     /** 只接受已登记的能力，且值只能为 false（声明拒绝）。 */

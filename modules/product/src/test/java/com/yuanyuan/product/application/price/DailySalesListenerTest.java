@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,6 +18,7 @@ import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.RefundedItem;
 import com.yuanyuan.events.trade.OrderLineBrief;
+import com.yuanyuan.events.trade.OrderMarkedTest;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.product.infrastructure.price.OfferDailySalesMapper;
 import java.math.BigDecimal;
@@ -27,6 +29,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 /** 每日净销量（iteration-4 #338）：付款按洛杉矶业务日累加商品行，退款按退款日冲减，赠品不计，事件幂等。 */
 class DailySalesListenerTest {
@@ -156,5 +159,35 @@ class DailySalesListenerTest {
         verify(sales, never()).add(eq(9L), any(), any(), any());
         verify(sales, never()).syncPriceDaily(eq(9L), any());
         verify(sales, never()).add(anyLong(), eq(LocalDate.of(1969, 12, 31)), any(), any());
+    }
+
+    /** 付款后补标：先补回退款冲减，再扣付款累加（顺序反了会被“不低于 0”截断）。 */
+    @Test
+    void markingAPaidOrderAsTestReversesPaymentAndRefunds() {
+        when(guard.firstTime(anyString(), anyString())).thenReturn(true);
+        Money z = Money.usd("0");
+        Instant paidAt = Instant.parse("2026-11-03T20:00:00Z");
+        listener.on(new OrderMarkedTest(
+                "e9",
+                "S1",
+                paidAt,
+                "P1",
+                1,
+                1,
+                paidAt,
+                List.of(line(7, "GOODS", 3), line(8, "GIFT", 1)),
+                z,
+                z,
+                z,
+                List.of(new OrderMarkedTest.Refund(
+                        paidAt, z, List.of(new OrderMarkedTest.RefundedLine(7, 7, "GOODS", Quantity.of(2), z)))),
+                true,
+                "self.vsmall.2c"));
+        InOrder order = inOrder(sales);
+        order.verify(sales)
+                .add(eq(7L), any(LocalDate.class), argThat(q -> q.compareTo(new BigDecimal("2")) == 0), any());
+        order.verify(sales)
+                .add(eq(7L), any(LocalDate.class), argThat(q -> q.compareTo(new BigDecimal("-3")) == 0), any());
+        verify(sales, never()).add(eq(8L), any(), any(), any());
     }
 }

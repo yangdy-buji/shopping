@@ -4810,6 +4810,7 @@ export interface components {
             similar?: components["schemas"]["SimilarItem"][];
             slug?: string;
             status?: string;
+            testProduct?: boolean;
             title?: string;
             url?: string;
             variantAttrs?: components["schemas"]["VariantValue"][];
@@ -5061,6 +5062,7 @@ export interface components {
             productId?: string;
             requestedMatched?: boolean;
             status?: string;
+            testProduct?: boolean;
             url?: string;
         };
         SaveAddressRequest: {

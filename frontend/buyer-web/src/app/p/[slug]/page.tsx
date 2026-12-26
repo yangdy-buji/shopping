@@ -1,10 +1,12 @@
 import { ApiError } from "@yuanyuan/api-client";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ProductDetail } from "@/components/product/product-detail";
 import { ProductUnavailable } from "@/components/product/product-unavailable";
+import { SESSION_COOKIE } from "@/lib/api";
 import { fetchProductPage, parseProductSegment, type ProductPage } from "@/lib/product";
 import { fetchRatingSummary } from "@/lib/reviews";
 import { getSiteSettings, getStoreFreeShipping } from "@/lib/site";
@@ -20,7 +22,9 @@ interface Props {
 }
 
 /** generateMetadata 与页面在同一次请求内共用一次后端调用。 */
-const loadPage = cache((familyId: string, v: string | null) => fetchProductPage(familyId, v));
+const loadPage = cache(async (familyId: string, v: string | null) =>
+  fetchProductPage(familyId, v, (await cookies()).get(SESSION_COOKIE)?.value),
+);
 
 type Loaded = { kind: "ok"; page: ProductPage } | { kind: "gone" };
 
@@ -49,6 +53,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   return {
     title: page.title,
     description,
+    // 测试商品不收录
+    robots: page.testProduct ? { index: false, follow: false } : undefined,
     // 变体页的 canonical 指向款页（不带变体参数）
     alternates: { canonical: page.canonicalUrl },
     openGraph: {

@@ -96,7 +96,8 @@ class OrderAdminController {
             Instant createdAt,
             Instant paidAt,
             String bizCode,
-            String itemSummary) {}
+            String itemSummary,
+            List<String> tags) {}
 
     /**
      * @param buyerUserId 按买家邮箱查询时解析出的买家 id（导出 CSV 用它，完整邮箱不进 URL）；没有按邮箱查询或没有该买家时为空
@@ -107,6 +108,7 @@ class OrderAdminController {
      * 订单查询（请求体版，后台验收 2026-12-18 D3）：买家邮箱属于个人信息，放请求体、精确匹配（经用户模块解析为买家 id，只覆盖注册买家）。
      *
      * @param product 商品：纯数字为 offerId / productId，否则按商品标题包含
+     * @param tag 订单标编码，如 plat.test（测试单）
      */
     record OrderSearchRequest(
             String orderNo,
@@ -118,7 +120,8 @@ class OrderAdminController {
             Instant createdTo,
             String product,
             Integer page,
-            Integer size) {}
+            Integer size,
+            String tag) {}
 
     record OrderLine(
             String itemId,
@@ -210,7 +213,17 @@ class OrderAdminController {
             @RequestParam(defaultValue = "20") int size) {
         return query(
                 new OrderSearchRequest(
-                        orderNo, parentOrderNo, userId, null, statuses, createdFrom, createdTo, product, page, size),
+                        orderNo,
+                        parentOrderNo,
+                        userId,
+                        null,
+                        statuses,
+                        createdFrom,
+                        createdTo,
+                        product,
+                        page,
+                        size,
+                        null),
                 null);
     }
 
@@ -256,7 +269,8 @@ class OrderAdminController {
                 req.createdFrom(),
                 req.createdTo(),
                 new PageQuery(req.page() == null ? 1 : req.page(), req.size() == null ? 20 : req.size()),
-                blank(req.product())));
+                blank(req.product()),
+                blank(req.tag())));
         return new OrderPage(
                 r.items().stream()
                         .map(o -> new OrderRow(
@@ -269,7 +283,8 @@ class OrderAdminController {
                                 o.createdAt(),
                                 o.paidAt(),
                                 o.bizCode(),
-                                o.itemSummary()))
+                                o.itemSummary(),
+                                o.tags()))
                         .toList(),
                 r.total(),
                 r.page(),

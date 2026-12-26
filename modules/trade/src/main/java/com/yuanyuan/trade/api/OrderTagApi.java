@@ -31,6 +31,12 @@ public interface OrderTagApi {
 
     long countActiveByCode(String code);
 
+    /**
+     * 是否测试单（plat.test）。测试标整单一致：打在父单或任一子单上都作用于父单与全部子单，所以父单号、子单号都可以传；查不到为 false。
+     * 下单时含测试商品的由系统打标，不能撤销；运营在付款前可以打标与撤标，付款后只能打标（随后发 OrderMarkedTest 冲回统计）。
+     */
+    boolean isTestOrder(String orderNo);
+
     record OrderTagView(
             String entityType,
             String entityNo,

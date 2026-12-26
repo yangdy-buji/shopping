@@ -1653,6 +1653,7 @@ string
   }[]
   slug?: string
   status?: string
+  testProduct?: boolean
   title?: string
   url?: string
   variantAttrs?: {
@@ -1686,6 +1687,7 @@ string
   productId?: string
   requestedMatched?: boolean
   status?: string
+  testProduct?: boolean
   url?: string
 }
 ```

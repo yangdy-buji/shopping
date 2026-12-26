@@ -232,6 +232,13 @@ public class CheckoutApplicationService {
         }
         // 扩展属性复核（OrderSubmitCheckExt，专题“模型扩展与打标”§7）：必选缺失或非法阻断；定义已废弃的非必选参数落单时丢弃
         requireLineAttrs(s, cmd, calc, parentOrderNo, attempt);
+        // 建会话时已拦混单；会话建好后换规格或商品被打上测试标，在这里兜住
+        try {
+            TestGoods.requireNotMixed(calc.priced().context());
+        } catch (BizException e) {
+            abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
+            throw e;
+        }
         // 确认后、提交前定义才被废弃：参数在这次被丢弃，买家还不知道。退回确认页带 changes 提示，新结果已移除该参数，再提交不会再拦（变更 iteration-5 #488）
         if (calc.result().changes().stream().anyMatch(c -> CheckoutCalculator.EXT_ATTR_DROPPED.equals(c.code()))) {
             persistLatest(s, calc);

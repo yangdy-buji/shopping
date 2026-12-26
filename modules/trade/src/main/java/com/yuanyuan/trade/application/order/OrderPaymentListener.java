@@ -5,6 +5,7 @@ import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.model.PaymentLabels;
 import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.config.api.ExtAudience;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderPaid;
@@ -157,7 +158,8 @@ class OrderPaymentListener {
                 p.userId,
                 identity == null ? null : identity.get("addressHash"),
                 identity == null ? null : identity.get("deviceHash"));
-        publishPaid(p, subs, e, paidAt, stats);
+        // 重新读父单：运营可能在付款途中打了测试标，markParentPaid 已锁住这一行，此时读到的就是最终值
+        publishPaid(orders.parent(p.parentOrderNo), subs, e, paidAt, stats);
     }
 
     /** 子单 WAIT_PAY → WAIT_SHIP（条件更新 + version，0 行抛异常整体回滚由事件重投）；实物子单同一事务内扣减库存（先收钱再发货）。 */
@@ -187,6 +189,7 @@ class OrderPaymentListener {
 
     /** 每张子单一条 OrderPaid（含金额明细与行，供结算记账、通知邮件、履约建单与营销核销）。 */
     private void publishPaid(ParentOrderRow p, List<TradeOrderRow> subs, PaySucceeded e, Instant paidAt, Stats stats) {
+        boolean testOrder = ExtAudience.isTest(TradeJson.readStringMap(p.tags));
         for (TradeOrderRow o : subs) {
             List<OrderItemRow> items = orders.itemsOf(o.orderNo);
             List<AmountDetailRow> details = orders.detailsOf(o.orderNo);
@@ -214,7 +217,8 @@ class OrderPaymentListener {
                     stats.firstPaid,
                     stats.firstPaidOfAccount,
                     stats.accountCount,
-                    o.bizCode));
+                    o.bizCode,
+                    testOrder));
         }
     }
 

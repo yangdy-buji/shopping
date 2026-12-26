@@ -54,3 +54,7 @@
 
 ## 中国站 C0-1（变更 cn-#3）
 - `BizIdentityRules.siteAndMode()`（原常量 `SITE_AND_MODE`）读 `SiteIdentity.code()`；`BizIdentityApi.forExtensions` 商家未知时回落站点身份
+
+## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
+- 定义加 `audienceTag`（受众）与适用实体 USER；`api/ExtAudience` 是能不能看、能不能买的唯一判定，也提供 `isTest`；预置 `plat.test` 不能废弃
+- 测试 `api/ExtAudienceTest`、`domain/ExtDefinitionRulesTest`

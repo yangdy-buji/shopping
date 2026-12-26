@@ -1,5 +1,5 @@
 import { formatMoney, type BuyerComponents } from "@yuanyuan/api-client";
-import { serverFetchPublic } from "./api";
+import { serverFetchPublic, viewerCookie } from "./api";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import type { Translator } from "@/i18n/types";
 import { SITE_BUSINESS_ZONE } from "@/lib/site";
@@ -34,18 +34,21 @@ function query(v?: string | null) {
 }
 
 /**
- * 服务端取详情：不带浏览器 Cookie，不缓存（价格与可售按请求时刻计算，运营改价即时生效；后端同样返回 Cache-Control: no-cache）。
+ * 服务端取详情：不缓存（价格与可售按请求时刻计算，运营改价即时生效；后端同样返回 Cache-Control: no-cache）。
+ * session 是买家会话 Cookie 的值，只用来判断测试商品等限定受众的商品能不能看（变更 iteration-5 #1056），不带其他 Cookie。
  */
-export function fetchProductPage(familyId: string, v?: string | null) {
+export function fetchProductPage(familyId: string, v?: string | null, session?: string) {
   return serverFetchPublic<ProductPage>(`/api/buyer/v1/product-families/${familyId}${query(v)}`, {
     cache: "no-store",
+    headers: viewerCookie(session),
   });
 }
 
 /** 路由判定（proxy 用）：slug、变体参数与状态，不含价格与库存。 */
-export function fetchProductRoute(familyId: string, v?: string | null) {
+export function fetchProductRoute(familyId: string, v?: string | null, session?: string) {
   return serverFetchPublic<ProductRoute>(`/api/buyer/v1/product-families/${familyId}/route${query(v)}`, {
     cache: "no-store",
+    headers: viewerCookie(session),
   });
 }
 

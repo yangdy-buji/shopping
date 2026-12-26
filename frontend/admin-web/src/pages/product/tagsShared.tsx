@@ -26,13 +26,14 @@ export const CAPABILITY: Record<string, string> = {
   BUYABLE: tr("不可售"),
   SHOW_PRICE: tr("隐藏价格"),
 };
-export const TARGETS = ["PRODUCT", "OFFER", "CART", "CART_ITEM", "PARENT_ORDER", "ORDER", "ORDER_ITEM"];
+export const TARGETS = ["PRODUCT", "OFFER", "USER", "CART", "CART_ITEM", "PARENT_ORDER", "ORDER", "ORDER_ITEM"];
 export const PROPAGATE = ["OFFER", "CART", "CART_ITEM", "ORDER_ITEM", "PARENT_ORDER", "ORDER", "FULFILLMENT", "AFTERSALE"];
-export const ENTITY_TYPES = ["PRODUCT", "OFFER", "PARENT_ORDER", "ORDER", "ORDER_ITEM"];
+export const ENTITY_TYPES = ["PRODUCT", "OFFER", "USER", "PARENT_ORDER", "ORDER", "ORDER_ITEM"];
 /** 内部枚举的中文名（页面内字典，未登记的原样显示）。 */
 export const ENTITY: Record<string, string> = {
   PRODUCT: tr("产品"),
   OFFER: tr("商品"),
+  USER: tr("会员"),
   CART: tr("购物车"),
   CART_ITEM: tr("购物车行"),
   PARENT_ORDER: tr("父订单"),
@@ -81,6 +82,8 @@ export type DefineForm = {
   buyerVisible?: boolean;
   requiredOnPurchase?: boolean;
   maxLength?: string;
+  /** 受众：只有带这个会员标的用户能看、能买带本标签的商品 */
+  audienceTag?: string;
 };
 
 /** 表单 → 请求：枚举逐行填写值与展示名（展示名为空用值）；能力只能声明拒绝。 */
@@ -104,5 +107,6 @@ export function toDefineRequest(v: DefineForm) {
     sellerVisible: true,
     requiredOnPurchase: !!v.requiredOnPurchase,
     maxLength: v.maxLength ? Number(v.maxLength) : undefined,
+    audienceTag: v.audienceTag || undefined,
   };
 }

@@ -55,6 +55,7 @@ class ProductSalesQueryService implements ProductSalesQueryApi {
                           FROM order_item i
                           JOIN trade_order o ON o.order_no = i.order_no
                          WHERE i.offer_id IN (:ids) AND i.item_type <> 'GIFT'
+                           AND (o.tags IS NULL OR NOT JSON_CONTAINS_PATH(o.tags, 'one', '$."plat.test"'))
                            AND o.paid_at IS NOT NULL AND o.paid_at >= :from AND o.paid_at < :to
                          GROUP BY i.offer_id""")
                 .param("ids", ids)

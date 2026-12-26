@@ -44,6 +44,16 @@ describe("proxy 商品详情状态码", () => {
     expect(new Headers(init.headers).get("cookie")).toBeNull();
   });
 
+  it("登录买家只转发会话 Cookie；测试商品的页面不进公共缓存（变更 iteration-5 #1056）", async () => {
+    const f = backend(200, { ...route, testProduct: true });
+    const req = new NextRequest(new URL("/p/coolio-breeze-9007199254740993", "https://shop.example.com"), {
+      headers: { cookie: "SHOP_SID=abc-123; SHOP_CART=zzz" },
+    });
+    const res = await Promise.resolve(proxy(req));
+    expect(new Headers(f.mock.calls[0][1].headers).get("cookie")).toBe("SHOP_SID=abc-123");
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
   it("slug 不一致 301 到当前 slug 并保留 v", async () => {
     backend(200, route);
     const res = await runAsync("/p/old-name-9007199254740993?v=9007199254740995&utm_source=x");

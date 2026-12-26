@@ -10,7 +10,7 @@ import { parseProductSegment, type ProductRoute } from "./product";
  * - 其余放行，由页面渲染（ACTIVE、RETIRED、全部下架都是 200）
  */
 export type RouteDecision =
-  | { type: "next" }
+  | { type: "next"; noStore?: boolean }
   | { type: "redirect"; location: string }
   | { type: "gone" }
   | { type: "notFound" };
@@ -44,7 +44,8 @@ export async function decideProductRoute(
 
   const vInvalid = v !== null && !route.requestedMatched;
   const slugMismatch = route.familySlug !== undefined && route.familySlug !== parsed.familySlug;
-  if (!vInvalid && !slugMismatch) return { type: "next" };
+  // 测试商品的页面只给带测试标的会员看，不能进公共缓存
+  if (!vInvalid && !slugMismatch) return route.testProduct ? { type: "next", noStore: true } : { type: "next" };
 
   const params = new URLSearchParams(search);
   params.delete("v");

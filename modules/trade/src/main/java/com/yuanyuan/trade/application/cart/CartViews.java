@@ -114,7 +114,7 @@ public class CartViews {
     public CartApi.CartResult build(
             Long userId, CartModel m, long requestSeq, List<CartApi.CartAdjustment> adjustments) {
         CartCatalog.Facts facts =
-                catalog.load(m.lines.stream().map(l -> l.offerId).toList());
+                catalog.load(m.lines.stream().map(l -> l.offerId).toList(), userId);
         Map<String, PurchaseLimitService.LineVerdict> limits = catalog.limits(userId, m.lines, facts);
         Map<Long, List<CartApi.CartLineView>> bySeller = new LinkedHashMap<>();
         List<CartApi.CartLineView> invalid = new ArrayList<>();

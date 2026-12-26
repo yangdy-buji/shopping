@@ -1547,6 +1547,139 @@ class TradeChainIntegrationTest {
         return expected == 200 ? body(r) : page;
     }
 
+    /**
+     * 会员标与测试标（变更 iteration-5 #1056）：测试商品对普通买家等同不存在，带测试标的会员能看能买；不与普通商品混单；订单自动带标、
+     * 发货单先暂停；看板与销量不计；付款后才标的普通单从统计里冲出。
+     */
+    @Test
+    @Order(11)
+    void testGoodsAreOnlyForTaggedMembersAndTheirOrdersStayOutOfStatistics() throws Exception {
+        String test = "plat.test";
+        long offer = Long.parseLong(lampOffer);
+        String familyId = column("SELECT family_id FROM offer WHERE id = ?", lampOffer);
+        String productId = column("SELECT product_id FROM offer WHERE id = ?", lampOffer);
+        String detail = "/api/buyer/v1/product-families/" + familyId;
+        // 普通单：付款后计入销量与看板
+        assertNoStuckEventListeners();
+        long orders = reportOrders(0);
+        BigDecimal sold = soldUnits(offer);
+        String normal = buyNowAndPay(lampOffer, "normal");
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(reportOrders(0)).isEqualTo(orders + 1);
+            assertThat(soldUnits(offer)).isEqualByComparingTo(sold.add(BigDecimal.ONE));
+            assertThat(riskHolds(normal)).isNotEmpty().containsOnly(0);
+        });
+
+        // 付款后补标：两张表都冲出，发货单暂停，标不能再撤
+        adminOk("POST", "/api/admin/v1/tags/entities/PARENT_ORDER/" + normal, Map.of("code", test));
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(reportOrders(0)).isEqualTo(orders);
+            assertThat(reportOrders(1)).isEqualTo(1);
+            assertThat(soldUnits(offer)).isEqualByComparingTo(sold);
+            assertThat(riskHolds(normal)).isNotEmpty().containsOnly(1);
+        });
+        HttpResponse<String> locked =
+                admin.send("DELETE", "/api/admin/v1/tags/entities/PARENT_ORDER/" + normal + "/" + test, null, true);
+        assertThat(locked.body()).contains("TRADE_ORDER_TAG_NOT_ALLOWED");
+
+        // 商品打标：没有会员标的买家（含未登录）看不到、买不了
+        adminOk("POST", "/api/admin/v1/tags/entities/OFFER/" + lampOffer, Map.of("code", test));
+        assertThat(new Browser().get(detail).statusCode()).isEqualTo(404);
+        assertThat(buyer.get(detail).statusCode()).isEqualTo(404);
+        assertThat(buyer.get(detail + "/route").statusCode()).isEqualTo(404);
+        assertThat(body(buyer.get("/api/buyer/v1/catalog/product-cards?productIds=" + productId))
+                        .get("items"))
+                .isEmpty();
+        HttpResponse<String> denied =
+                buyer.post("/api/buyer/v1/cart/items", "{\"offerId\":\"" + lampOffer + "\",\"quantity\":\"1\"}");
+        assertThat(denied.statusCode()).as(denied.body()).isNotEqualTo(200);
+
+        // 会员打标后能看能买
+        adminOk("POST", "/api/admin/v1/tags/entities/USER/" + buyerId, Map.of("code", test));
+        JsonNode seen = body(buyer.get(detail));
+        assertThat(seen.get("testProduct").asBoolean()).isTrue();
+        assertThat(body(buyer.get(detail + "/route")).get("testProduct").asBoolean())
+                .isTrue();
+        assertThat(adminOk("GET", "/api/admin/v1/tags/instances?entityType=USER&code=" + test, null)
+                        .get("items")
+                        .get(0)
+                        .get("entityId")
+                        .asString())
+                .isEqualTo(buyerId);
+
+        // 与普通商品一起结算被拒
+        HttpResponse<String> mixed = buyer.post(
+                "/api/buyer/v1/checkout/sessions",
+                "{\"source\":\"BUY_NOW\",\"addressId\":\"" + addressId + "\",\"buyNowLines\":[{\"offerId\":\""
+                        + lampOffer + "\",\"quantity\":\"1\"},{\"offerId\":\"" + offerA + "\",\"quantity\":\"1\"}]}");
+        assertThat(mixed.body()).contains("TRADE_TEST_ITEMS_MIXED");
+
+        long before = reportOrders(0);
+        BigDecimal soldBefore = soldUnits(offer);
+        String parent = buyNowAndPay(lampOffer, "test");
+        assertThat(column("SELECT tags FROM parent_order WHERE parent_order_no = ?", parent))
+                .contains(test);
+        assertThat(column("SELECT tags FROM trade_order WHERE parent_order_no = ?", parent))
+                .contains(test);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(reportOrders(1)).isEqualTo(2);
+            assertThat(riskHolds(parent)).isNotEmpty().containsOnly(1);
+        });
+        assertThat(reportOrders(0)).isEqualTo(before);
+        assertThat(soldUnits(offer)).isEqualByComparingTo(soldBefore);
+        JsonNode listed = adminOk("POST", "/api/admin/v1/orders/search", Map.of("tag", test, "page", 1, "size", 20));
+        assertThat(listed.get("total").asInt()).isEqualTo(2);
+        assertThat(listed.get("items").get(0).get("tags").toString()).contains(test);
+        // 下单时自动打的标不能撤
+        assertThat(admin.send("DELETE", "/api/admin/v1/tags/entities/PARENT_ORDER/" + parent + "/" + test, null, true)
+                        .body())
+                .contains("TRADE_ORDER_TAG_NOT_ALLOWED");
+
+        // 撤掉会员标立即看不到
+        adminOk("DELETE", "/api/admin/v1/tags/entities/USER/" + buyerId + "/" + test, null);
+        assertThat(buyer.get(detail).statusCode()).isEqualTo(404);
+        adminOk("DELETE", "/api/admin/v1/tags/entities/OFFER/" + lampOffer + "/" + test, null);
+        assertThat(buyer.get(detail).statusCode()).isEqualTo(200);
+        assertNoStuckEventListeners();
+    }
+
+    String buyNowAndPay(String offerId, String key) throws Exception {
+        HttpResponse<String> created = buyer.post(
+                "/api/buyer/v1/checkout/sessions",
+                "{\"source\":\"BUY_NOW\",\"addressId\":\"" + addressId + "\",\"buyNowLines\":[{\"offerId\":\"" + offerId
+                        + "\",\"quantity\":\"1\"}]}");
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
+        String parent =
+                submit(body(created), "ctoken_" + key).get("parentOrderNo").asString();
+        long cents = total(parent).movePointRight(2).longValueExact();
+        assertThat(webhook(succeeded("evt_" + key + "_" + tag, paymentIntentOf(parent), cents, "ch_" + key + "_" + tag))
+                        .statusCode())
+                .isEqualTo(200);
+        return parent;
+    }
+
+    long reportOrders(int testOrder) {
+        return jdbc.sql("SELECT COALESCE(SUM(paid_orders), 0) FROM report_daily_seller_category WHERE test_order = ?")
+                .param(testOrder)
+                .query(Long.class)
+                .single();
+    }
+
+    BigDecimal soldUnits(long offerId) {
+        return jdbc.sql("SELECT COALESCE(SUM(units_sold), 0) FROM offer_daily_sales WHERE offer_id = ?")
+                .param(offerId)
+                .query(BigDecimal.class)
+                .single();
+    }
+
+    List<Integer> riskHolds(String parent) {
+        return jdbc.sql("SELECT d.risk_hold FROM delivery_order d WHERE d.order_no IN"
+                        + " (SELECT order_no FROM trade_order WHERE parent_order_no = ?)")
+                .param(parent)
+                .query(Integer.class)
+                .list();
+    }
+
     void assertNoStuckEventListeners() {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(

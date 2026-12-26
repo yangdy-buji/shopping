@@ -3,11 +3,13 @@ package com.yuanyuan.product.application.review;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.config.api.ExtAudience;
 import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
 import com.yuanyuan.events.fulfillment.VoucherRedeemed;
 import com.yuanyuan.events.fulfillment.VoucherRedemptionReversed;
 import com.yuanyuan.events.trade.OrderCompleted;
 import com.yuanyuan.events.trade.OrderLineBrief;
+import com.yuanyuan.product.api.ProductBuyerApi;
 import com.yuanyuan.product.infrastructure.review.ReviewEligibilityStore.EligibilityRow;
 import com.yuanyuan.product.infrastructure.review.ReviewStore.ProductFacts;
 import java.time.Instant;
@@ -16,6 +18,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -27,6 +30,7 @@ import tools.jackson.core.type.TypeReference;
  * <ul>
  *   <li>实物：OrderCompleted（子单完成，含超时自动确认与运营代为完成）的 GOODS 行；赠品与服务行不生成；</li>
  *   <li>服务券：VoucherRedeemed（firstRedemption）；数字凭证：FulfillmentSucceeded（type = CREDENTIAL）；虚拟子单的 OrderCompleted 不生成（变更 iteration-5 #34）；</li>
+ *   <li>测试单与限定受众的商品不能评价（变更 iteration-5 #1056）；</li>
  *   <li>款与规格快照取本模块的 product 表（订单行只有 productId）；</li>
  *   <li>激励判定（#40）：实付为 0 的商品行（免费获得的商品）记 incentive_source = FREE_PRODUCT，评价标注“激励评价”。</li>
  * </ul>
@@ -43,8 +47,10 @@ class ReviewEligibilityListener {
 
     private final ReviewCore core;
     private final ConsumedEventGuard guard;
+    private final ProductBuyerApi buyerProducts;
 
-    ReviewEligibilityListener(ReviewCore core, ConsumedEventGuard guard) {
+    ReviewEligibilityListener(ReviewCore core, ConsumedEventGuard guard, ProductBuyerApi buyerProducts) {
+        this.buyerProducts = buyerProducts;
         this.core = core;
         this.guard = guard;
     }
@@ -54,8 +60,9 @@ class ReviewEligibilityListener {
         if (e.deliveryBy() == null || e.lines() == null || !guard.firstTime(e.eventId(), CONSUMER)) {
             return;
         }
-        List<OrderLineBrief> goods =
-                e.lines().stream().filter(l -> GOODS.equals(l.itemType())).toList();
+        List<OrderLineBrief> goods = e.lines().stream()
+                .filter(l -> GOODS.equals(l.itemType()) && !ExtAudience.isTest(l.tagsOrEmpty()))
+                .toList();
         if (goods.isEmpty()) {
             return;
         }
@@ -142,8 +149,11 @@ class ReviewEligibilityListener {
         }
     }
 
+    /** 服务券与凭证的事件不带下单标签，按产品现在是否限定受众排除测试商品。 */
     private Map<Long, ProductFacts> products(List<Long> ids) {
+        Set<Long> restricted = buyerProducts.hiddenProducts(ids, Set.of());
         return core.store.products(ids).stream()
+                .filter(p -> !restricted.contains(p.productId()))
                 .collect(Collectors.toMap(ProductFacts::productId, Function.identity()));
     }
 

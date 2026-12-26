@@ -119,7 +119,8 @@ class RefundRiskService {
 
     @ApplicationModuleListener
     void on(OrderPaid e) {
-        if (guard.firstTime(e.eventId(), "user.refundRisk.paid")) {
+        // 测试单反复下单退款是正常操作，付款与退款都不计入退款滥用
+        if (!e.testOrder() && guard.firstTime(e.eventId(), "user.refundRisk.paid")) {
             record(e.userId(), "PAID", e.bizNo(), e.payAmount().amount(), e.occurredAt());
         }
     }
@@ -133,7 +134,7 @@ class RefundRiskService {
 
     @ApplicationModuleListener
     void on(AftersaleRefunded e) {
-        if (guard.firstTime(e.eventId(), "user.refundRisk.refund")) {
+        if (!e.testOrder() && guard.firstTime(e.eventId(), "user.refundRisk.refund")) {
             // shippedBeforeRefund 由售后按类型给出（REFUND_ONLY_UNSHIPPED = false）：发货前取消不计退款率（#122）
             record(e.userId(), kind(e), e.aftersaleNo(), e.refundTotal().amount(), e.occurredAt());
         }

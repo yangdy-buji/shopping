@@ -229,6 +229,7 @@ class CheckoutService implements CheckoutApi {
                 now.plus(CheckoutStore.SESSION_TTL));
         CheckoutCalculator.Calculation calc =
                 calculator.compute(session, input, PricingMode.CONFIRM, cmd.clientIp(), null, null, List.of(), 0, 1);
+        TestGoods.requireNotMixed(calc.priced().context());
         // calc.input() 是计算后规范化的输入（例如数量被限购截断、配送方式按新分组继承），以它为会话的初始输入
         CheckoutSession.Input normalized = withSellerAttrs(calc, sellerAttrs);
         session = session.withInput(normalized, 1).withToken(calc.token(), now.plus(CheckoutStore.SESSION_TTL));

@@ -54,13 +54,19 @@ class ProductPageAssemblerTest {
         }
 
         @Override
-        public FamilyDetailView getFamilyDetail(long familyId, Long productId) {
+        public FamilyDetailView getFamilyDetail(long familyId, Long productId, java.util.Set<String> viewerTags) {
             return new FamilyDetailView(detail(familyId), productId != null && productId == 11L);
         }
 
         @Override
         public List<FrontendCategoryNode> getFrontendCategoryTree() {
             return List.of();
+        }
+
+        @Override
+        public java.util.Set<Long> hiddenProducts(
+                java.util.Collection<Long> productIds, java.util.Set<String> viewerTags) {
+            return java.util.Set.of();
         }
 
         @Override
@@ -216,7 +222,8 @@ class ProductPageAssemblerTest {
     final com.yuanyuan.trade.api.CartApi cart = org.mockito.Mockito.mock(com.yuanyuan.trade.api.CartApi.class);
 
     {
-        org.mockito.Mockito.when(cart.sellableProducts(org.mockito.ArgumentMatchers.anyList()))
+        org.mockito.Mockito.when(cart.sellableProducts(
+                        org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> {
                     Map<Long, Boolean> m = new java.util.LinkedHashMap<>();
                     List<Long> ids = inv.getArgument(0);
@@ -233,7 +240,8 @@ class ProductPageAssemblerTest {
             search,
             Clock.fixed(NOW, ZoneOffset.UTC),
             org.mockito.Mockito.mock(com.yuanyuan.fulfillment.api.FulfillmentApi.class),
-            cart);
+            cart,
+            org.mockito.Mockito.mock(com.yuanyuan.user.api.UserTagApi.class));
 
     ProductDetailView detail(long familyId) {
         return new ProductDetailView(
@@ -316,7 +324,7 @@ class ProductPageAssemblerTest {
         priceRows.put(101L, price(101L, "199.00", "SALE", "249.00", "WAS_PRICE", ends));
         stockRows.put(101L, true);
 
-        ProductPageView view = assembler.page(77L, 11L);
+        ProductPageView view = assembler.page(77L, 11L, null);
 
         assertThat(pricedAt).isEqualTo(NOW);
         assertThat(view.productId()).isEqualTo("11");
@@ -341,7 +349,7 @@ class ProductPageAssemblerTest {
         assertThat(view.siblings())
                 .extracting(ProductPageView.Sibling::sellable)
                 .containsExactly(true, false);
-        org.mockito.Mockito.verify(cart).sellableProducts(List.of(11L));
+        org.mockito.Mockito.verify(cart).sellableProducts(List.of(11L), null);
         ProductPageView.Offer o = view.offers().getFirst();
         assertThat(o.shopName()).isEqualTo("Yuanyuan Store");
         assertThat(o.purchasable()).isTrue();
@@ -357,12 +365,12 @@ class ProductPageAssemblerTest {
     /** UAT E26：在售但加购判定不通过（缺货）的变体标为不可售，只给布尔不给数量。 */
     @Test
     void onSaleSiblingFailingAddVerdictIsNotSellable() {
-        org.mockito.Mockito.when(cart.sellableProducts(List.of(11L))).thenReturn(Map.of(11L, false));
+        org.mockito.Mockito.when(cart.sellableProducts(List.of(11L), null)).thenReturn(Map.of(11L, false));
         briefs.add(brief(101L, FulfillmentType.PHYSICAL, false, false));
         priceRows.put(101L, price(101L, "199.00", "LIST", null, "NONE", null));
         stockRows.put(101L, false);
 
-        ProductPageView view = assembler.page(77L, 11L);
+        ProductPageView view = assembler.page(77L, 11L, null);
 
         assertThat(view.siblings().getFirst().onSale()).isTrue();
         assertThat(view.siblings().getFirst().sellable()).isFalse();
@@ -374,7 +382,7 @@ class ProductPageAssemblerTest {
         priceRows.put(101L, price(101L, "199.00", "LIST", null, "NONE", null));
         stockRows.put(101L, true);
 
-        ProductPageView.Offer o = assembler.page(77L, null).offers().getFirst();
+        ProductPageView.Offer o = assembler.page(77L, null, null).offers().getFirst();
 
         assertThat(o.priceHidden()).isTrue();
         assertThat(o.price()).isNull();
@@ -391,7 +399,7 @@ class ProductPageAssemblerTest {
         priceRows.put(101L, price(101L, "10.00", "LIST", null, "NONE", null));
         priceRows.put(103L, price(103L, "10.00", "LIST", null, "NONE", null));
 
-        ProductPageView view = assembler.page(77L, null);
+        ProductPageView view = assembler.page(77L, null, null);
 
         assertThat(view.offers()).extracting(ProductPageView.Offer::inStock).containsExactly(false, true, true);
         assertThat(view.offers()).noneMatch(ProductPageView.Offer::purchasable);
@@ -404,7 +412,7 @@ class ProductPageAssemblerTest {
         briefs.add(brief(201L, FulfillmentType.VOUCHER, false, false));
         priceRows.put(201L, price(201L, "25.00", "LIST", "30.00", "NONE", null));
 
-        ProductPageView view = assembler.page(77L, null);
+        ProductPageView view = assembler.page(77L, null, null);
 
         assertThat(stockQueries).isEmpty();
         assertThat(view.availability()).isEqualTo("IN_STOCK");
@@ -415,14 +423,14 @@ class ProductPageAssemblerTest {
 
     @Test
     void allOffersOffShelfIsOutOfStockAndRetiredIsDiscontinued() {
-        assertThat(assembler.page(77L, null).availability()).isEqualTo("OUT_OF_STOCK");
+        assertThat(assembler.page(77L, null, null).availability()).isEqualTo("OUT_OF_STOCK");
         assertThat(stockQueries).isEmpty();
 
-        assertThat(assembler.page(77L, null).similar()).isEmpty();
+        assertThat(assembler.page(77L, null, null).similar()).isEmpty();
         assertThat(similarQueries).isEmpty();
 
         status = ProductStatus.RETIRED;
-        ProductPageView retired = assembler.page(77L, null);
+        ProductPageView retired = assembler.page(77L, null, null);
         assertThat(retired.availability()).isEqualTo("DISCONTINUED");
         // 停产页同类推荐：同一后台类目、排除本款；隐藏价格的款不给价格
         assertThat(similarQueries).containsExactly("5/77/4");
@@ -435,24 +443,25 @@ class ProductPageAssemblerTest {
     @Test
     void blockedIsGoneButRouteStillAnswers() {
         status = ProductStatus.BLOCKED;
-        assertThatThrownBy(() -> assembler.page(77L, 11L))
+        assertThatThrownBy(() -> assembler.page(77L, 11L, null))
                 .isInstanceOfSatisfying(
                         BizException.class, e -> assertThat(e.code()).isEqualTo("PRODUCT_GONE"));
 
-        ProductPageView.Route r = assembler.route(77L, 11L);
+        ProductPageView.Route r = assembler.route(77L, 11L, null);
         assertThat(r.status()).isEqualTo("BLOCKED");
         assertThat(r.requestedMatched()).isTrue();
         assertThat(r.familySlug()).isEqualTo("coolio-breeze");
-        assertThat(assembler.route(77L, 999L).requestedMatched()).isFalse();
+        assertThat(assembler.route(77L, 999L, null).requestedMatched()).isFalse();
     }
 
     @Test
     void controllerParsesIdsAndSetsNoCache() {
+        var http = org.mockito.Mockito.mock(jakarta.servlet.http.HttpServletRequest.class);
         ProductPageController c = new ProductPageController(assembler);
-        var res = c.detail("77", "11");
+        var res = c.detail("77", "11", http);
         assertThat(res.getHeaders().getCacheControl()).isEqualTo("no-cache");
         assertThat(res.getBody().productId()).isEqualTo("11");
-        assertThat(c.route("77", null).getHeaders().getCacheControl()).isEqualTo("no-cache");
+        assertThat(c.route("77", null, http).getHeaders().getCacheControl()).isEqualTo("no-cache");
         assertThat(ProductPageController.variant(" 12 ")).isEqualTo(12L);
         assertThat(ProductPageController.variant("abc")).isNull();
         assertThat(ProductPageController.variant("")).isNull();

@@ -72,6 +72,36 @@ describe("买家账号", () => {
     expect(within(drawer).getByText("暂无记录")).toBeTruthy();
   });
 
+  it("有 ext:tag 权限时可给会员打测试标、撤标（变更 iteration-5 #1056）", async () => {
+    const path = `/api/admin/v1/tags/entities/USER/${normal.userId}`;
+    const test = { entityType: "USER", entityId: normal.userId, code: "plat.test", value: "", status: "ACTIVE" };
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "9", name: "ops", permissions: ["user:read", "ext:tag"] } },
+      {
+        path: "/api/admin/v1/tags/definitions",
+        body: [
+          { code: "plat.test", status: "ACTIVE", valueType: "BOOL", targets: ["USER"], writableBy: ["OPS"] },
+          { code: "plat.oversize", status: "ACTIVE", valueType: "BOOL", targets: ["OFFER"], writableBy: ["OPS"] },
+        ],
+      },
+      { method: "DELETE", path: `${path}/plat.test`, body: [] },
+      { method: "POST", path, body: [test] },
+      { path, body: [] },
+      { path: `/api/admin/v1/buyers/${normal.userId}`, body: { buyer: normal, history: [] } },
+      { method: "POST", path: "/api/admin/v1/buyers/search", body: list },
+    );
+    renderPage(<BuyersPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: /详\s*情/ }))[0]);
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("还没有会员标")).toBeTruthy();
+    await pick("会员标", "plat.test");
+    fireEvent.click(within(drawer).getByRole("button", { name: /打\s*标/ }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path === path)?.body).toEqual({ code: "plat.test" }));
+    fireEvent.click(await within(drawer).findByRole("button", { name: /撤\s*标/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /确\s*定|OK/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === `${path}/plat.test`)).toBe(true));
+  });
+
   it("封禁须填写原因，带版本与幂等键提交", async () => {
     routes(["user:read", "user:ban"]);
     renderPage(<BuyersPage />);

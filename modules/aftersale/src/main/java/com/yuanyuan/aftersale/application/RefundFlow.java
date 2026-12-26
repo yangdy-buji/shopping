@@ -38,6 +38,7 @@ import com.yuanyuan.payment.api.PaymentError;
 import com.yuanyuan.payment.api.RefundBizType;
 import com.yuanyuan.pricing.core.ComponentAmount;
 import com.yuanyuan.trade.api.AutoCompleteHoldReason;
+import com.yuanyuan.trade.api.OrderTagApi;
 import com.yuanyuan.trade.api.TradeInternalApi;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -70,6 +71,7 @@ class RefundFlow {
     private final StockApi stock;
     private final TradeInternalApi trade;
     private final FulfillmentApi fulfillment;
+    private final OrderTagApi orderTags;
 
     RefundFlow(
             AftersaleSupport s,
@@ -80,7 +82,9 @@ class RefundFlow {
             TradeInternalApi trade,
             FulfillmentApi fulfillment,
             ServiceWorkOrders services,
-            NotReceivedFreight notReceivedFreight) {
+            NotReceivedFreight notReceivedFreight,
+            OrderTagApi orderTags) {
+        this.orderTags = orderTags;
         this.notReceivedFreight = notReceivedFreight;
         this.services = services;
         this.s = s;
@@ -507,6 +511,7 @@ class RefundFlow {
                 o.systemTrigger,
                 Boolean.TRUE.equals(o.refundOnScan),
                 o.reasonCode,
-                o.bizCode);
+                o.bizCode,
+                orderTags.isTestOrder(o.orderNo));
     }
 }

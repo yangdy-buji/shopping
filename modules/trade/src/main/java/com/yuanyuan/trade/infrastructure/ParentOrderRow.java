@@ -40,6 +40,10 @@ public class ParentOrderRow {
     public String termsVersion;
 
     public String extAttrs;
+
+    /** 生效订单标的物化（order_tag 为准）。 */
+    public String tags;
+
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
     public Integer version;

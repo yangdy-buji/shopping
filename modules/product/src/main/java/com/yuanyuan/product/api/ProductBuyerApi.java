@@ -1,8 +1,10 @@
 package com.yuanyuan.product.api;
 
 import com.yuanyuan.common.model.FulfillmentType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 买家端（web-buyer）：产品详情、前台类目树、商品卡片（商品领域页“服务接口”ProductBuyerApi）。
@@ -22,7 +24,20 @@ public interface ProductBuyerApi {
      * 款不存在、没有对买家可见的变体（DRAFT 不可见），或款只给 B2B 贸易站用（带标签 plat.b2b 且款下没有任何 offer，b2b-#4）抛 PRODUCT_FAMILY_NOT_FOUND；requested 为空或不属于该款时
      * {@link FamilyDetailView#requestedMatched()} 为 false（买家端据此 301 到规范地址）。
      */
-    FamilyDetailView getFamilyDetail(long familyId, Long productId);
+    default FamilyDetailView getFamilyDetail(long familyId, Long productId) {
+        return getFamilyDetail(familyId, productId, Set.of());
+    }
+
+    /**
+     * 同上，按受众过滤（ExtAudience，变更 iteration-5 #1056）：当前用户不能看的变体与 offer 不返回，全部不能看时与款不存在一样抛
+     * PRODUCT_FAMILY_NOT_FOUND，不透露有这个商品。
+     *
+     * @param viewerTags 当前用户的会员标（UserTagApi.activeCodes），未登录为空集
+     */
+    FamilyDetailView getFamilyDetail(long familyId, Long productId, Set<String> viewerTags);
+
+    /** 这些产品里当前用户不能看的（判定同 {@link #getFamilyDetail(long, Long, Set)}）；收藏、最近浏览、到货通知、发帖引用等列表用它过滤。 */
+    Set<Long> hiddenProducts(Collection<Long> productIds, Set<String> viewerTags);
 
     /** 启用的前台类目树（含绑定的后台叶子类目 id）。 */
     List<FrontendCategoryNode> getFrontendCategoryTree();
@@ -62,8 +77,15 @@ public interface ProductBuyerApi {
             ProductStatus status,
             List<OfferBrief> offers) {}
 
-    /** @param requestedMatched 请求的 productId 属于该款且对买家可见 */
-    record FamilyDetailView(ProductDetailView detail, boolean requestedMatched) {}
+    /**
+     * @param requestedMatched 请求的 productId 属于该款且对买家可见
+     * @param testProduct 带测试标 plat.test：只有测试用户能看到，页面要标明是测试商品
+     */
+    record FamilyDetailView(ProductDetailView detail, boolean requestedMatched, boolean testProduct) {
+        public FamilyDetailView(ProductDetailView detail, boolean requestedMatched) {
+            this(detail, requestedMatched, false);
+        }
+    }
 
     /** 变体维度（款的 variant_attr_ids，按款定义顺序），供详情页按维度展示选择器。 */
     record VariantDimension(long attrId, String name) {}

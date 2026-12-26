@@ -35,7 +35,22 @@ public interface OpsOrderApi {
             Instant createdFrom,
             Instant createdTo,
             PageQuery page,
-            String product) {
+            String product,
+            String tag) {
+
+        /** 不按订单标筛选。 */
+        public OpsOrderQuery(
+                String orderNo,
+                String parentOrderNo,
+                Long userId,
+                String email,
+                Set<OrderStatus> statuses,
+                Instant createdFrom,
+                Instant createdTo,
+                PageQuery page,
+                String product) {
+            this(orderNo, parentOrderNo, userId, email, statuses, createdFrom, createdTo, page, product, null);
+        }
 
         /** 不按商品筛选（后台验收 2026-12-18 D3 追加 product 前的签名）。 */
         public OpsOrderQuery(
@@ -47,7 +62,7 @@ public interface OpsOrderApi {
                 Instant createdFrom,
                 Instant createdTo,
                 PageQuery page) {
-            this(orderNo, parentOrderNo, userId, email, statuses, createdFrom, createdTo, page, null);
+            this(orderNo, parentOrderNo, userId, email, statuses, createdFrom, createdTo, page, null, null);
         }
     }
 

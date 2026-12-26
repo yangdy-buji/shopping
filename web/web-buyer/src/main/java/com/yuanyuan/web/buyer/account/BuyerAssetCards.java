@@ -7,10 +7,12 @@ import com.yuanyuan.product.api.PriceQueryApi;
 import com.yuanyuan.product.api.ProductBuyerApi;
 import com.yuanyuan.product.api.ProductBuyerApi.ProductCardView;
 import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.user.api.UserTagApi;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
@@ -29,8 +31,11 @@ class BuyerAssetCards {
     private final PriceQueryApi prices;
     private final StockQueryApi stocks;
     private final Clock clock;
+    private final UserTagApi userTags;
 
-    BuyerAssetCards(ProductBuyerApi products, PriceQueryApi prices, StockQueryApi stocks, Clock clock) {
+    BuyerAssetCards(
+            ProductBuyerApi products, PriceQueryApi prices, StockQueryApi stocks, Clock clock, UserTagApi userTags) {
+        this.userTags = userTags;
         this.products = products;
         this.prices = prices;
         this.stocks = stocks;
@@ -64,14 +69,25 @@ class BuyerAssetCards {
             boolean available,
             boolean outOfStock) {}
 
-    /** 顺序与入参一致；不存在的商品与草稿不在结果中（最近浏览记录不校验商品，不能借此读到未发布的内容）。 */
-    List<BuyerAssetCard> cards(List<Long> productIds) {
+    /** 不对该用户开放的商品（测试商品等）按不存在处理。 */
+    boolean hidden(long productId, Long userId) {
+        return products.hiddenProducts(List.of(productId), viewerTags(userId)).contains(productId);
+    }
+
+    /** @param userId 未登录为空：没有任何会员标 */
+    private Set<String> viewerTags(Long userId) {
+        return userId == null ? Set.of() : userTags.activeCodes(userId);
+    }
+
+    /** 顺序与入参一致；不存在的商品、草稿与不对该用户开放的商品不在结果中（最近浏览记录不校验商品，不能借此读到未发布的内容）。 */
+    List<BuyerAssetCard> cards(List<Long> productIds, Long userId) {
         List<Long> ids = productIds.stream().distinct().limit(MAX_CARDS).toList();
         if (ids.isEmpty()) {
             return List.of();
         }
+        Set<Long> hidden = products.hiddenProducts(ids, viewerTags(userId));
         List<ProductCardView> views = products.batchGetCards(ids).stream()
-                .filter(c -> c.status() != ProductStatus.DRAFT)
+                .filter(c -> c.status() != ProductStatus.DRAFT && !hidden.contains(c.productId()))
                 .toList();
         List<Long> offerIds = views.stream()
                 .map(ProductCardView::defaultOfferId)

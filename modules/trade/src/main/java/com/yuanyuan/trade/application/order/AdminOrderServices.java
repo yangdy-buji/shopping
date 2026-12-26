@@ -81,6 +81,21 @@ final class AdminOrderServices {
         }
     }
 
+    /** 按生效的订单标筛选（变更 iteration-5 #1056）：标签打在子单或其父单上都算。 */
+    static void tag(QueryWrapper<TradeOrderRow> q, String code) {
+        if (code == null || code.isBlank()) {
+            return;
+        }
+        String c = code.strip();
+        q.and(w -> w.apply(
+                        "order_no IN (SELECT entity_no FROM order_tag WHERE tag_code = {0} AND status = 'ACTIVE' AND entity_type = 'ORDER')",
+                        c)
+                .or()
+                .apply(
+                        "parent_order_no IN (SELECT entity_no FROM order_tag WHERE tag_code = {0} AND status = 'ACTIVE' AND entity_type = 'PARENT_ORDER')",
+                        c));
+    }
+
     static PageResult<SellerOrderRowView> page(
             TradeOrderMapper mapper,
             OrderLines orders,
@@ -356,7 +371,8 @@ final class AdminOrderServices {
                     requested.createdFrom(),
                     requested.createdTo() == null || requested.createdTo().isAfter(cap) ? cap : requested.createdTo(),
                     requested.page(),
-                    requested.product());
+                    requested.product(),
+                    requested.tag());
             QueryWrapper<TradeOrderRow> count = filter(query);
             long total = mapper.selectCount(count);
             if (total > maxRows) {
@@ -431,6 +447,7 @@ final class AdminOrderServices {
             statuses(q, query.statuses());
             timeRange(q, query.createdFrom(), query.createdTo());
             product(q, query.product());
+            tag(q, query.tag());
             return q;
         }
 
@@ -450,6 +467,7 @@ final class AdminOrderServices {
             statuses(q, query.statuses());
             timeRange(q, query.createdFrom(), query.createdTo());
             product(q, query.product());
+            tag(q, query.tag());
             return page(mapper, orders, views, q, query.page());
         }
 

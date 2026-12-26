@@ -5,17 +5,20 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.config.api.ExtAudience;
 import com.yuanyuan.config.api.ExtDefinitionQueryApi;
 import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.config.api.ExtValues;
 import com.yuanyuan.trade.api.OrderTagApi;
 import com.yuanyuan.trade.api.TradeError;
+import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.infrastructure.OrderItemMapper;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.OrderTagMapper;
 import com.yuanyuan.trade.infrastructure.OrderTagRow;
 import com.yuanyuan.trade.infrastructure.ParentOrderMapper;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
+import com.yuanyuan.trade.infrastructure.TradeJson;
 import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import java.time.Clock;
@@ -34,6 +37,7 @@ class OrderTagService implements OrderTagApi {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String ACTIVE = "ACTIVE";
+    static final String SYSTEM = "SYSTEM";
 
     private final OrderTagMapper tags;
     private final ParentOrderMapper parents;
@@ -42,6 +46,7 @@ class OrderTagService implements OrderTagApi {
     private final ExtDefinitionQueryApi defs;
     private final IdGenerator ids;
     private final Clock clock;
+    private final TestOrderMarks testOrders;
 
     OrderTagService(
             OrderTagMapper tags,
@@ -50,7 +55,9 @@ class OrderTagService implements OrderTagApi {
             OrderItemMapper items,
             ExtDefinitionQueryApi defs,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            TestOrderMarks testOrders) {
+        this.testOrders = testOrders;
         this.tags = tags;
         this.parents = parents;
         this.orders = orders;
@@ -82,6 +89,19 @@ class OrderTagService implements OrderTagApi {
             throw notAllowed("writer");
         }
         String v = ExtValues.normalize(d, value);
+        if (ExtAudience.TEST.equals(code)) {
+            ParentOrderRow p = lockParent(entityType, entityNo);
+            if (isTest(p)) {
+                return;
+            }
+            List<TradeOrderRow> subs = subOrders(p.parentOrderNo);
+            write(PARENT_ORDER, p.parentOrderNo, code, v, source, sourceRef, operatorId);
+            subs.forEach(o -> write(ORDER, o.orderNo, code, v, source, sourceRef, operatorId));
+            if (PayStatus.PAID.is(p.payStatus)) {
+                testOrders.publishMarked(p, subs);
+            }
+            return;
+        }
         if (find(entityType, entityNo, code) == null
                 && tags.selectCount(new QueryWrapper<OrderTagRow>()
                                 .eq("entity_type", entityType)
@@ -90,6 +110,17 @@ class OrderTagService implements OrderTagApi {
                         >= ExtValues.MAX_PER_ENTITY) {
             throw notAllowed("limit");
         }
+        write(entityType, entityNo, code, v, source, sourceRef, operatorId);
+    }
+
+    private void write(
+            String entityType,
+            String entityNo,
+            String code,
+            String v,
+            String source,
+            String sourceRef,
+            long operatorId) {
         LocalDateTime now = now();
         OrderTagRow r = new OrderTagRow();
         r.id = ids.nextId();
@@ -109,6 +140,24 @@ class OrderTagService implements OrderTagApi {
     @Override
     @Transactional
     public void untag(String entityType, String entityNo, String code, long operatorId) {
+        if (ExtAudience.TEST.equals(code)) {
+            ParentOrderRow p = lockParent(entityType, entityNo);
+            OrderTagRow t = find(PARENT_ORDER, p.parentOrderNo, code);
+            if (t == null || !ACTIVE.equals(t.status)) {
+                return;
+            }
+            // 下单时按测试商品打的标不能撤；付款后统计已按测试单处理，也不能再改回普通单
+            if (SYSTEM.equals(t.source) || PayStatus.PAID.is(p.payStatus)) {
+                throw notAllowed("testLocked");
+            }
+            revoke(PARENT_ORDER, p.parentOrderNo, code, operatorId);
+            subOrders(p.parentOrderNo).forEach(o -> revoke(ORDER, o.orderNo, code, operatorId));
+            return;
+        }
+        revoke(entityType, entityNo, code, operatorId);
+    }
+
+    private void revoke(String entityType, String entityNo, String code, long operatorId) {
         LocalDateTime now = now();
         int n = tags.update(
                 null,
@@ -154,6 +203,48 @@ class OrderTagService implements OrderTagApi {
     public long countActiveByCode(String code) {
         return tags.selectCount(
                 new QueryWrapper<OrderTagRow>().eq("tag_code", code).eq("status", ACTIVE));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isTestOrder(String orderNo) {
+        if (orderNo == null || orderNo.isBlank()) {
+            return false;
+        }
+        return tags.selectCount(new QueryWrapper<OrderTagRow>()
+                        .in("entity_type", PARENT_ORDER, ORDER)
+                        .eq("entity_no", orderNo)
+                        .eq("tag_code", ExtAudience.TEST)
+                        .eq("status", ACTIVE))
+                > 0;
+    }
+
+    /** 锁父单行：与支付推进（UNPAID → PAID）互斥，谁先提交，另一方就能看到结果，不会既没带标又没冲回。 */
+    private ParentOrderRow lockParent(String entityType, String entityNo) {
+        String parentNo = entityNo;
+        if (!PARENT_ORDER.equals(entityType)) {
+            TradeOrderRow o = orders.selectOne(new QueryWrapper<TradeOrderRow>().eq("order_no", entityNo));
+            parentNo = o == null ? null : o.parentOrderNo;
+        }
+        ParentOrderRow p = parentNo == null
+                ? null
+                : parents.selectOne(new QueryWrapper<ParentOrderRow>()
+                        .eq("parent_order_no", parentNo)
+                        .last("FOR UPDATE"));
+        if (p == null) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+        return p;
+    }
+
+    private List<TradeOrderRow> subOrders(String parentOrderNo) {
+        return orders.selectList(new QueryWrapper<TradeOrderRow>()
+                .eq("parent_order_no", parentOrderNo)
+                .orderByAsc("order_no"));
+    }
+
+    private static boolean isTest(ParentOrderRow p) {
+        return ExtAudience.isTest(TradeJson.readStringMap(p.tags));
     }
 
     private void materialize(String entityType, String entityNo) {

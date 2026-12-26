@@ -105,6 +105,16 @@ public class EventOutboxRepository {
                 .update();
     }
 
+    /** 按业务号放弃还没发出的事件（测试单）。 */
+    public int dropPendingOf(String bizNo, String reason, LocalDateTime now) {
+        return jdbc.sql("UPDATE ana_event_outbox SET status = 'DROPPED', last_error = :reason, updated_at = :now"
+                        + " WHERE biz_no = :biz AND status = 'PENDING'")
+                .param("reason", truncate(reason))
+                .param("now", now)
+                .param("biz", bizNo)
+                .update();
+    }
+
     /** 本次失败：次数 + 1、下次时间；本轮连续失败的起点只在第一次失败时记。 */
     public void markFailed(List<Long> ids, String error, LocalDateTime next, LocalDateTime now) {
         if (ids.isEmpty()) {

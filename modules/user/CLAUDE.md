@@ -231,3 +231,7 @@
 - 对外 api `AlipayAuthApi`（`AlipayAuthService`）：`login(subject)` → `LOGGED_IN` 或 `PHONE_REQUIRED` + 绑定令牌（Redis `auth:alipay-bind:<sha256>`，10 分钟）；`bindPhone` 用短信验证码或已有账号的密码；`link(userId, subject)` 给已登录买家绑定。换标识在 web-buyer，user 模块不访问支付宝
 - 标识存 `user_identity`（ALIPAY），不进日志；支付宝属于别的账号或账号已绑另一个 → `AUTH_ALIPAY_ALREADY_BOUND`（409），不替换
 - 测试 `AlipayAuthServiceTest`；整链 app `CnSiteIntegrationTest#alipaySignsInAfterLinkingAPhoneOnceAndCanBeLinkedFromTheAccount`
+
+## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
+- 表 user_tag；`api/UserTagApi`（`activeCodes` 每次读库、不缓存）、`application/UserTagService`；注销时由 `UserPrivacyHandler` 删除；`RefundRiskService` 不计测试单
+- 测试 `application/UserTagServiceTest`；app `TradeChainIntegrationTest` Order 11

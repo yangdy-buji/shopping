@@ -60,6 +60,33 @@ class ExtDefinitionRulesTest {
     }
 
     @Test
+    void audienceIsForPlainGoodsTagsOnly() {
+        ExtDefinitionRules.validate(audience("TAG", Set.of("PRODUCT", "OFFER")));
+        assertThatThrownBy(() -> ExtDefinitionRules.validate(audience("TAG", Set.of("ORDER"))))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> ExtDefinitionRules.validate(audience("ATTRIBUTE", Set.of("OFFER"))))
+                .isInstanceOf(BizException.class);
+    }
+
+    private static DefineCommand audience(String kind, Set<String> targets) {
+        return new DefineCommand(
+                "plat.vip_only",
+                kind,
+                "BOOL",
+                null,
+                targets,
+                Set.of("OPS"),
+                false,
+                true,
+                List.of(),
+                Map.of(),
+                false,
+                null,
+                7L,
+                "plat.vip");
+    }
+
+    @Test
     void valuesFollowTheDefinition() {
         ExtDefinitionView e = view("ENUM", List.of(new ExtDefinitionView.EnumOption("GIFT", "Gift")), null);
         assertThat(ExtValues.normalize(e, " GIFT ")).isEqualTo("GIFT");

@@ -205,7 +205,7 @@ describe("发货中心", () => {
         { warehouseId: "2133727219455889411", carrierCode: "USPS" },
       ]),
     );
-    fireEvent.click(screen.getByRole("tab", { name: "改地址待复核" }));
+    fireEvent.click(screen.getByRole("tab", { name: "待复核（改地址 / 测试单）" }));
     fireEvent.click(await screen.findByRole("button", { name: "复核通过" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/risk-release"))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "导入运单号" }));

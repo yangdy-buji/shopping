@@ -1188,6 +1188,7 @@
       "priceIncludesTax": "Price includes tax."
     },
     "productDetail": {
+      "testProduct": "Test product. Only test accounts can see and buy it. Orders are marked as test orders.",
       "thisProductHasBeenDiscontinued": "This product has been discontinued.",
       "reportAnIssueWithThis": "Report an issue with this item",
       "aboutThisItem": "About this item",

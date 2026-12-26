@@ -121,7 +121,7 @@ export function InstancesTab() {
             <Form.Item name="value" label={tr("值")}>
               <Input aria-label={tr("标签值")} style={{ width: 200 }} placeholder={tr("是否类标签可不填")} />
             </Form.Item>
-            <Form.Item name="expireAt" label={tr("到期（商品标）")}>
+            <Form.Item name="expireAt" label={tr("到期（商品标、会员标）")}>
               <DatePicker aria-label={tr("到期时间")} showTime style={{ width: 200 }} placeholder={tr("不填为长期")} />
             </Form.Item>
             <Button type="primary" htmlType="submit">

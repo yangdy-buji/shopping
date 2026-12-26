@@ -70,6 +70,8 @@ export interface OrderFilter {
   buyerEmail?: string;
   /** 商品：数字为 offerId / productId，否则按标题包含 */
   product?: string;
+  /** 只看带某个订单标的（如 plat.test） */
+  tag?: string;
   /** 下单时间 [createdFrom, createdTo)，ISO 时刻 */
   createdFrom?: string;
   createdTo?: string;
@@ -87,6 +89,7 @@ export const tradeAdminApi = {
         buyerEmail: f.buyerEmail,
         statuses: f.status ? [f.status] : undefined,
         product: f.product,
+        tag: f.tag,
         createdFrom: f.createdFrom,
         createdTo: f.createdTo,
         page,
@@ -104,7 +107,7 @@ export const tradeAdminApi = {
    * 返回的 buyerUserId（调用方放进 userId）。
    */
   ordersCsvUrl: (f: OrderFilter) =>
-    `/api/admin/v1/orders.csv?${qs({ orderNo: f.orderNo, parentOrderNo: f.parentOrderNo, userId: f.userId, statuses: f.status, product: f.product, createdFrom: f.createdFrom, createdTo: f.createdTo })}`,
+    `/api/admin/v1/orders.csv?${qs({ orderNo: f.orderNo, parentOrderNo: f.parentOrderNo, userId: f.userId, statuses: f.status, product: f.product, tag: f.tag, createdFrom: f.createdFrom, createdTo: f.createdTo })}`,
   limits: (scope: string, scopeId: string) => request<LimitItem[]>(`/api/admin/v1/purchase-limits?${qs({ scope, scopeId })}`),
   saveLimit: (body: LimitRequest) =>
     request<S["LimitIdResponse"]>("/api/admin/v1/purchase-limits", { method: "POST", body, idempotencyKey: newIdempotencyKey() }),

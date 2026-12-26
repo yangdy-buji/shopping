@@ -82,6 +82,10 @@ public enum TradeError implements ErrorCode {
     TRADE_ZERO_PAY_DAILY_LIMIT(
             ErrorCategory.BUSINESS_RULE,
             "You've reached today's limit for orders with no payment due. Please try again tomorrow."),
+    /** 测试商品与普通商品不能同单（变更 iteration-5 #1056）：订单整单算不算测试单要说得清。 */
+    TRADE_TEST_ITEMS_MIXED(
+            ErrorCategory.BUSINESS_RULE,
+            "Test items must be ordered separately. Remove them, or order only test items."),
     /** 邀约内测（cn-#108）：账号手机号不在受邀名单里，不能进结算、不能提交订单。 */
     TRADE_INVITE_ONLY(
             ErrorCategory.BUSINESS_RULE,
