@@ -127,6 +127,7 @@ class AftersaleController {
     @Operation(summary = "订单行可申请的售后类型、原因、可退上限、退货方式与须退赠品（只读）")
     @GetMapping("/eligibility")
     AfsEligibility eligibility(@RequestParam String orderNo, @RequestParam String itemId, HttpServletRequest http) {
+        orders.requireNotDeleted(buyer(http), orderNo);
         return AfsEligibility.of(aftersale.checkEligibility(
                 new AftersaleBuyerApi.EligibilityQuery(buyer(http), orderNo, parseId(itemId))));
     }
@@ -137,6 +138,7 @@ class AftersaleController {
             @RequestBody AfsApplyRequest req,
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             HttpServletRequest http) {
+        orders.requireNotDeleted(buyer(http), req.orderNo());
         return AfsResult.of(aftersale.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
                 requestId(key, req.requestId()),
                 buyer(http),
@@ -156,6 +158,7 @@ class AftersaleController {
             @RequestBody AfsNotReceivedRequest req,
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             HttpServletRequest http) {
+        orders.requireNotDeleted(buyer(http), req.orderNo());
         return AfsResult.of(aftersale.reportNotReceived(new AftersaleBuyerApi.ReportNotReceivedCommand(
                 requestId(key, req.requestId()),
                 buyer(http),
@@ -194,7 +197,9 @@ class AftersaleController {
     /** 退款去向（原路退回）：订单的付款方式摘要；查不到时为空，不影响详情。 */
     private String refundTo(long userId, String orderNo) {
         try {
-            return orderNo == null ? null : orders.detail(userId, orderNo).paymentMethodBrief();
+            return orderNo == null
+                    ? null
+                    : orders.detailIncludingDeleted(userId, orderNo).paymentMethodBrief();
         } catch (BizException e) {
             return null;
         }

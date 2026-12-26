@@ -1,12 +1,15 @@
 package com.yuanyuan.trade.api;
 
+import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.paytoken.PayableToken;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 买家订单（交易“服务接口”BuyerOrderApi；调用方 web-buyer，userId 由接口层从登录态填入）。订单不属于该用户时 TRADE_ORDER_NOT_FOUND。
@@ -43,7 +46,7 @@ public interface BuyerOrderApi {
     }
 
     /**
-     * 父单下全部子单号（按子单号升序）：父单不存在或不属于该买家抛 TRADE_ORDER_NOT_FOUND（与 {@link #checkPayable} 同一判定）。
+     * 父单下全部子单号（按子单号升序，不含买家已删除的）：父单不存在或不属于该买家抛 TRADE_ORDER_NOT_FOUND（与 {@link #checkPayable} 同一判定）。
      * 支付结果页按它取子单，不再翻买家订单列表（全局 review 2026-12-13，变更 iteration-5 #1001）。
      */
     List<String> subOrderNos(long userId, String parentOrderNo);
@@ -61,6 +64,37 @@ public interface BuyerOrderApi {
      * （complete_type BUYER_CONFIRMED）并发 OrderCompleted。已完成的直接返回（幂等）；暂停中或订单已变化抛 TRADE_ACTION_NOT_ALLOWED。
      */
     void confirmReceipt(long userId, String orderNo);
+
+    /**
+     * 买家删除订单（变更 iteration-5 #1057）：先过 OrderActionPolicy（DELETE：已完成或已取消，没有处理中的售后与拒付），再写 buyer_deleted_at。
+     * 只对买家隐藏：本接口的 list / counts / detail / requireOwned 等不再返回该子单，订单数据、后台、客服、财务与对账不变；一期不能恢复。
+     * 幂等：已删除的直接返回首次删除时间。不满足条件抛 TRADE_ACTION_NOT_ALLOWED。
+     */
+    DeletedOrderView delete(long userId, String orderNo);
+
+    record DeletedOrderView(String orderNo, Instant deletedAt) {}
+
+    /** 给定子单号中该买家已删除的（发票、待评价等不经交易取数的买家列表据此过滤）。 */
+    default Set<String> deletedOrderNos(long userId, Collection<String> orderNos) {
+        return Set.of();
+    }
+
+    /** 该买家已删除的订单抛 TRADE_ORDER_NOT_FOUND；其他情况（含不存在、不属于本人）放行，由各接口按自己的规则判定。 */
+    default void requireNotDeleted(long userId, String orderNo) {
+        if (orderNo != null && deletedOrderNos(userId, List.of(orderNo)).contains(orderNo)) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+    }
+
+    /** 同 {@link #detail}，但含买家已删除的：客服工单、已有售后单等不受删除影响的场景用。 */
+    default OrderDetailView detailIncludingDeleted(long userId, String orderNo) {
+        return detail(userId, orderNo);
+    }
+
+    /** 全部订单，含买家已删除的：客服侧栏与个人信息导出用。 */
+    default PageResult<OrderCardView> listIncludingDeleted(long userId, PageQuery page) {
+        return list(userId, BuyerOrderTab.ALL, page);
+    }
 
     /** 去支付前校验（待支付父单重新支付）：返回应付与剩余时间，payable 时签发 payableToken。 */
     PayableView checkPayable(long userId, String parentOrderNo);

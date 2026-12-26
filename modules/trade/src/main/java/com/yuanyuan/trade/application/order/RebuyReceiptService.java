@@ -74,7 +74,7 @@ public class RebuyReceiptService {
      */
     public List<ReorderLine> reorderLines(long userId, String orderNo) {
         TradeOrderRow o = orders.order(orderNo);
-        if (o == null || o.userId == null || o.userId != userId) {
+        if (o == null || o.userId == null || o.userId != userId || o.buyerDeletedAt != null) {
             throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
         }
         ParentOrderRow p = orders.parent(o.parentOrderNo);
@@ -127,7 +127,13 @@ public class RebuyReceiptService {
                     TradeError.TRADE_ACTION_NOT_ALLOWED,
                     MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "receiptUnavailable"));
         }
-        List<TradeOrderRow> children = new ArrayList<>(orders.ordersOf(parentOrderNo));
+        // 买家删除的子单不再出现在收据里；全部删除后没有收据（iteration-5 #1057）
+        List<TradeOrderRow> children = new ArrayList<>(orders.ordersOf(parentOrderNo).stream()
+                .filter(c -> c.buyerDeletedAt == null)
+                .toList());
+        if (children.isEmpty()) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
         children.sort(Comparator.comparing(c -> c.orderNo));
         List<ReceiptOrder> out = new ArrayList<>();
         PriceBreakdownView total = null;

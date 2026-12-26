@@ -26,6 +26,7 @@ const ACTION: Record<string, string> = {
   VIEW_LOGISTICS: tr("查看物流"),
   DOWNLOAD_RECEIPT: tr("下载收据"),
   REBUY: tr("再次购买"),
+  DELETE: tr("删除订单"),
   VIEW_CODE: tr("查看券码"),
   CONFIRM_SERVICE: tr("确认服务完成"),
   BOOK_SERVICE: tr("预约服务"),

@@ -5226,6 +5226,37 @@
         ]
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/delete": {
+      "post": {
+        "operationId": "deleteOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedOrderResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "删除订单（按子单）：已完成或已取消的订单从买家侧隐藏，不能恢复，交易数据保留；重复删除返回成功。待付款、待发货、待收货，或售后、拒付处理中 TRADE_ACTION_NOT_ALLOWED；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057）",
+        "tags": [
+          "buyer-order"
+        ]
+      }
+    },
     "/api/buyer/v1/orders/{orderNo}/rebuy": {
       "post": {
         "operationId": "rebuy",
@@ -9002,6 +9033,18 @@
           "seq": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "DeletedOrderResponse": {
+        "type": "object",
+        "properties": {
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "orderNo": {
+            "type": "string"
           }
         }
       },

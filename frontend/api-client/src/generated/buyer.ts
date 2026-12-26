@@ -2412,6 +2412,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 删除订单（按子单）：已完成或已取消的订单从买家侧隐藏，不能恢复，交易数据保留；重复删除返回成功。待付款、待发货、待收货，或售后、拒付处理中 TRADE_ACTION_NOT_ALLOWED；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057） */
+        post: operations["deleteOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/{orderNo}/rebuy": {
         parameters: {
             query?: never;
@@ -3915,6 +3932,11 @@ export interface components {
             response?: string;
             /** Format: int32 */
             seq?: number;
+        };
+        DeletedOrderResponse: {
+            /** Format: date-time */
+            deletedAt?: string;
+            orderNo?: string;
         };
         DeliveryEstimateResponse: {
             beforeCutoff?: boolean;
@@ -9100,6 +9122,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["DelayNoticeResponse"];
+                };
+            };
+        };
+    };
+    deleteOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DeletedOrderResponse"];
                 };
             };
         };

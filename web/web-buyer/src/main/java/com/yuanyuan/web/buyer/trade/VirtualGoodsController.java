@@ -10,6 +10,7 @@ import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.CredentialBrief;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.VoucherView;
+import com.yuanyuan.trade.api.BuyerOrderApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,9 +39,11 @@ class VirtualGoodsController {
     static final Set<String> TABS = Set.of("ACTIVE", "USED", "CLOSED", "ALL");
 
     private final BuyerFulfillmentApi fulfillment;
+    private final BuyerOrderApi orders;
 
-    VirtualGoodsController(BuyerFulfillmentApi fulfillment) {
+    VirtualGoodsController(BuyerFulfillmentApi fulfillment, BuyerOrderApi orders) {
         this.fulfillment = fulfillment;
+        this.orders = orders;
     }
 
     /**
@@ -191,7 +194,9 @@ class VirtualGoodsController {
     @Operation(summary = "子单的服务券（订单详情）")
     @GetMapping("/orders/{orderNo}/vouchers")
     List<VoucherResponse> orderVouchers(@PathVariable String orderNo, HttpServletRequest http) {
-        return fulfillment.orderVouchers(Auth.buyer(http).accountId(), orderNo).stream()
+        long userId = Auth.buyer(http).accountId();
+        orders.requireNotDeleted(userId, orderNo);
+        return fulfillment.orderVouchers(userId, orderNo).stream()
                 .map(VoucherResponse::of)
                 .toList();
     }
@@ -199,7 +204,9 @@ class VirtualGoodsController {
     @Operation(summary = "子单的数字凭证（不含凭证内容）")
     @GetMapping("/orders/{orderNo}/credentials")
     List<CredentialResponse> orderCredentials(@PathVariable String orderNo, HttpServletRequest http) {
-        return fulfillment.orderCredentials(Auth.buyer(http).accountId(), orderNo).stream()
+        long userId = Auth.buyer(http).accountId();
+        orders.requireNotDeleted(userId, orderNo);
+        return fulfillment.orderCredentials(userId, orderNo).stream()
                 .map(CredentialResponse::of)
                 .toList();
     }

@@ -2962,6 +2962,56 @@ class CnSiteIntegrationTest {
                 .isEqualTo(1L);
         assertThat(buyerOrders.detail(user, order).actions())
                 .noneMatch(a -> a.code().equals(com.yuanyuan.trade.api.OrderActionCodes.CONFIRM_RECEIPT));
+
+        deleteOrderHidesItFromTheBuyerOnly(user, parent, order);
+    }
+
+    /** 买家删除订单（iteration-5 #1057）：售后中拒绝；删除后买家侧列表、计数、详情都没有，客服与导出口径、订单数据仍在。 */
+    private void deleteOrderHidesItFromTheBuyerOnly(long user, String parent, String order) {
+        com.yuanyuan.common.PageQuery page = new com.yuanyuan.common.PageQuery(1, 10);
+        String setAftersale = "UPDATE trade_order SET aftersale_status = :s WHERE order_no = :o";
+        jdbc.sql(setAftersale).param("s", "IN_PROGRESS").param("o", order).update();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> buyerOrders.delete(user, order))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("TRADE_ACTION_NOT_ALLOWED"));
+        jdbc.sql(setAftersale).param("s", "NONE").param("o", order).update();
+        assertThat(buyerOrders
+                        .list(user, com.yuanyuan.trade.api.BuyerOrderTab.COMPLETED, page)
+                        .items())
+                .singleElement()
+                .satisfies(c -> assertThat(c.actions())
+                        .anyMatch(a -> a.code().equals(com.yuanyuan.trade.api.OrderActionCodes.DELETE) && a.enabled()));
+        assertThat(buyerOrders.deletedOrderNos(user, List.of(order))).isEmpty();
+
+        Instant deletedAt = buyerOrders.delete(user, order).deletedAt();
+        assertThat(buyerOrders.delete(user, order).deletedAt()).isEqualTo(deletedAt);
+
+        assertThat(buyerOrders
+                        .list(user, com.yuanyuan.trade.api.BuyerOrderTab.ALL, page)
+                        .total())
+                .isZero();
+        assertThat(buyerOrders.counts(user).completed()).isZero();
+        assertThat(buyerOrders.subOrderNos(user, parent)).isEmpty();
+        assertThat(buyerOrders.deletedOrderNos(user, List.of(order))).containsExactly(order);
+        for (org.assertj.core.api.ThrowableAssert.ThrowingCallable call :
+                List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                        () -> buyerOrders.detail(user, order),
+                        () -> buyerOrders.requireNotDeleted(user, order),
+                        () -> buyerOrders.rebuy(user, order),
+                        () -> buyerOrders.receipt(user, parent))) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(call)
+                    .isInstanceOfSatisfying(
+                            com.yuanyuan.common.BizException.class,
+                            e -> assertThat(e.code()).isEqualTo("TRADE_ORDER_NOT_FOUND"));
+        }
+        assertThat(buyerOrders.detailIncludingDeleted(user, order).orderNo()).isEqualTo(order);
+        assertThat(buyerOrders.listIncludingDeleted(user, page).total()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM order_log WHERE order_no = :o AND event = 'BUYER_DELETE'")
+                        .param("o", order)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
     }
 
     /** 活动详情（§5.11 第 4 条，C4-1b，cn-#41）：公开接口给生效活动的阶梯与中文标签（人民币符号），未生效 404。 */

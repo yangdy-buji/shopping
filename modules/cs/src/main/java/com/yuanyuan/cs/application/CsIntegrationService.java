@@ -17,7 +17,6 @@ import com.yuanyuan.cs.domain.CaseVisibility;
 import com.yuanyuan.cs.infrastructure.BindingMapper;
 import com.yuanyuan.cs.infrastructure.CaseRow;
 import com.yuanyuan.trade.api.BuyerOrderApi;
-import com.yuanyuan.trade.api.BuyerOrderTab;
 import com.yuanyuan.user.api.BuyerLookupApi;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -296,7 +295,7 @@ class CsIntegrationService implements CsIntegrationApi, CsSidebarApi {
         }
         try {
             for (BuyerOrderApi.OrderCardView c :
-                    orders.list(buyerId, BuyerOrderTab.ALL, new PageQuery(1, 5)).items()) {
+                    orders.listIncludingDeleted(buyerId, new PageQuery(1, 5)).items()) {
                 if (out.size() >= 5) {
                     break;
                 }

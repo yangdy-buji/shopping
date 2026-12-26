@@ -107,6 +107,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
                         ? disabled(actionCode, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "receiptHeld"))
                         : new ActionView(actionCode, true, null, ctx.autoCompleteAt());
             }
+            case OrderActionCodes.DELETE -> delete(ctx);
             case OrderActionCodes.POSTPONE_COMPLETION ->
                 ctx.status() == OrderStatus.SHIPPED
                         ? new ActionView(actionCode, true, null, ctx.autoCompleteAt())
@@ -134,6 +135,21 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         }
         if (ctx.hasOpenAftersale()) {
             return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "requestInProgress"));
+        }
+        return new ActionView(code, true, null, null);
+    }
+
+    /** 买家删除订单（iteration-5 #1057）：已完成或已取消，且没有处理中的售后、退款与拒付。 */
+    private static ActionView delete(OrderActionContext ctx) {
+        String code = OrderActionCodes.DELETE;
+        if (ctx.status() != OrderStatus.COMPLETED && ctx.status() != OrderStatus.CLOSED) {
+            return disabled(code, NOT_AVAILABLE);
+        }
+        if (ctx.disputeHold()) {
+            return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "disputeHold"));
+        }
+        if (ctx.hasOpenAftersale()) {
+            return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "deleteAftersaleOpen"));
         }
         return new ActionView(code, true, null, null);
     }

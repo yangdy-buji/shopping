@@ -209,11 +209,11 @@ public interface OrderProgressMapper {
 
     /**
      * 撤销核销后券恢复可用：VIRTUAL_SETTLED 完成的服务券子单退回 SHIPPED（变更 iteration-5 #325）。
-     * 只认这一种完成方式；运营代完成、其他完成类型不回退。
+     * 只认这一种完成方式；运营代完成、其他完成类型不回退。买家已删除的一并恢复可见（券又能用了，iteration-5 #1057）。
      */
     @Update("""
             UPDATE trade_order SET status = 'SHIPPED', stage = 'SHIPPED', stage_entered_at = #{now},
-            complete_type = NULL, completed_at = NULL, version = version + 1, updated_at = #{now}
+            complete_type = NULL, completed_at = NULL, buyer_deleted_at = NULL, version = version + 1, updated_at = #{now}
             WHERE order_no = #{no} AND status = 'COMPLETED' AND complete_type = 'VIRTUAL_SETTLED'
             AND fulfillment_type = 'VOUCHER'
             """)
@@ -306,6 +306,16 @@ public interface OrderProgressMapper {
             """)
     int syncRefunded(
             @Param("no") String orderNo, @Param("refunded") BigDecimal refunded, @Param("now") LocalDateTime now);
+
+    // ---------------------------------------------------------------- 买家删除订单
+
+    /** 买家删除（只隐藏，不删数据）：终态且没有进行中的售后；已删除的不再更新。拒付由调用方先判定。 */
+    @Update("""
+            UPDATE trade_order SET buyer_deleted_at = #{now}, version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND user_id = #{userId} AND buyer_deleted_at IS NULL
+            AND status IN ('COMPLETED', 'CLOSED') AND aftersale_status <> 'IN_PROGRESS'
+            """)
+    int markBuyerDeleted(@Param("no") String orderNo, @Param("userId") long userId, @Param("now") LocalDateTime now);
 
     // ---------------------------------------------------------------- 改地址
 

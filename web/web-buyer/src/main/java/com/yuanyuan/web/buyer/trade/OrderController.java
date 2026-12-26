@@ -155,13 +155,17 @@ class OrderController {
         }
     }
 
-    private long toReview(long userId) {
+    long toReview(long userId) {
         com.yuanyuan.product.api.CustomerReviewApi r = reviews.getIfAvailable();
-        return r == null
-                ? 0
-                : r.pendingToReview(userId).stream()
-                        .filter(e -> e.reviewedReviewId() == null)
-                        .count();
+        if (r == null) {
+            return 0;
+        }
+        List<com.yuanyuan.product.api.CustomerReviewApi.EligibleItemView> pending = r.pendingToReview(userId).stream()
+                .filter(e -> e.reviewedReviewId() == null)
+                .toList();
+        java.util.Set<String> deleted = orders.deletedOrderNos(
+                userId, pending.stream().map(e -> e.orderNo()).toList());
+        return pending.stream().filter(e -> !deleted.contains(e.orderNo())).count();
     }
 
     @Operation(summary = "订单详情（含可执行操作）")
@@ -190,6 +194,18 @@ class OrderController {
         long userId = Auth.buyer(http).accountId();
         orders.confirmReceipt(userId, orderNo);
         return detailOf(userId, orderNo);
+    }
+
+    /** @param deletedAt 首次删除时间，重复删除返回同一时间 */
+    record DeletedOrderResponse(String orderNo, java.time.Instant deletedAt) {}
+
+    @Operation(
+            summary = "删除订单（按子单）：已完成或已取消的订单从买家侧隐藏，不能恢复，交易数据保留；重复删除返回成功。"
+                    + "待付款、待发货、待收货，或售后、拒付处理中 TRADE_ACTION_NOT_ALLOWED；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057）")
+    @PostMapping("/{orderNo}/delete")
+    DeletedOrderResponse deleteOrder(@PathVariable String orderNo, HttpServletRequest http) {
+        BuyerOrderApi.DeletedOrderView v = orders.delete(Auth.buyer(http).accountId(), orderNo);
+        return new DeletedOrderResponse(v.orderNo(), v.deletedAt());
     }
 
     record RebuyResponse(int added, List<String> unavailableTitles) {}
