@@ -228,8 +228,13 @@ class ChannelLogisticsService implements ChannelLogisticsApi {
     }
 
     @Override
+    public boolean reportsShippingCost(String provider) {
+        return declares(provider, LogisticsCapability.SHIPPING_COST);
+    }
+
+    @Override
     public Optional<ShippingCostView> queryShippingCost(String provider, String carrierCode, String trackingNo) {
-        return declares(provider, LogisticsCapability.SHIPPING_COST)
+        return reportsShippingCost(provider)
                 ? provider(provider).queryShippingCost(carrierCode, trackingNo)
                 : Optional.empty();
     }

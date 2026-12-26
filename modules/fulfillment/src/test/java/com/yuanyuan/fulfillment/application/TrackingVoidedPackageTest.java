@@ -22,7 +22,7 @@ class TrackingVoidedPackageTest {
         p.trackStatus = "PRE_TRANSIT";
         when(f.packages.selectOne(any())).thenReturn(p);
         TrackingEventMapper events = mock(TrackingEventMapper.class);
-        TrackingService service = new TrackingService(f.store, events, null, null, null, null, f.tx);
+        TrackingService service = new TrackingService(f.store, events, null, null, null, null, null, f.tx);
 
         service.apply(
                 "sf",

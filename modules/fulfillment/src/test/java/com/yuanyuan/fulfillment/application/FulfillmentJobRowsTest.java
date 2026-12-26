@@ -39,6 +39,7 @@ class FulfillmentJobRowsTest {
                 mock(VoidService.class),
                 mock(ConsumedEventGuard.class),
                 mock(ChannelLogisticsApi.class),
+                mock(ShippingCosts.class),
                 f.tx);
         LocalDateTime longAgo = LocalDateTime.of(2026, 10, 1, 0, 0);
         PackageRow broken = pkg(1, "PK1", "DL1", longAgo);

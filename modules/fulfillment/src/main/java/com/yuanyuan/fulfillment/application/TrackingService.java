@@ -21,7 +21,6 @@ import com.yuanyuan.events.fulfillment.ReturnShipmentException;
 import com.yuanyuan.events.fulfillment.ReturnShipmentScanned;
 import com.yuanyuan.events.fulfillment.ReturnShipmentSigned;
 import com.yuanyuan.events.fulfillment.ShipmentPickedUp;
-import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.TrackStatus;
@@ -67,6 +66,7 @@ class TrackingService {
     private final VoidService voids;
     private final ConsumedEventGuard guard;
     private final ChannelLogisticsApi channel;
+    private final ShippingCosts costs;
     private final TransactionTemplate tx;
 
     TrackingService(
@@ -76,6 +76,7 @@ class TrackingService {
             VoidService voids,
             ConsumedEventGuard guard,
             ChannelLogisticsApi channel,
+            ShippingCosts costs,
             TransactionTemplate tx) {
         this.s = s;
         this.events = events;
@@ -83,6 +84,7 @@ class TrackingService {
         this.voids = voids;
         this.guard = guard;
         this.channel = channel;
+        this.costs = costs;
         this.tx = tx;
     }
 
@@ -127,28 +129,7 @@ class TrackingService {
         if (p == null || e.adjustment() == null) {
             return;
         }
-        s.packages.update(
-                null,
-                new UpdateWrapper<PackageRow>()
-                        .setSql(
-                                "cost_adjustment = cost_adjustment + {0}",
-                                e.adjustment().amount())
-                        .set("updated_at", s.nowLdt())
-                        .eq("package_no", p.packageNo));
-        boolean ret = !FulfillmentStore.outbound(p);
-        s.publish(new ShippingLabelCharged(
-                DomainEvent.newEventId(),
-                p.packageNo,
-                s.now(),
-                p.packageNo,
-                ret ? null : p.orderNo,
-                ret ? p.bizNo : null,
-                p.sellerId,
-                p.provider,
-                "ADJUSTMENT",
-                e.adjustment(),
-                e.adjustment(),
-                s.bizCodeOfPackage(p)));
+        costs.adjust(p, e.adjustment());
         log.warn("carrier cost adjustment recorded, review product weight / packaging: package={}", p.packageNo);
     }
 

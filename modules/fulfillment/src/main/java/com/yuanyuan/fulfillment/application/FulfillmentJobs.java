@@ -28,6 +28,8 @@ public class FulfillmentJobs {
     static final String SUPPLIER_HANDOFF = "fulfillment.supplier-handoff";
     static final String DROPSHIP_DELIVERY_CHECK = "fulfillment.dropship-delivery-check";
 
+    static final String ACTUAL_SHIPPING_COST = "fulfillment.actual-shipping-cost";
+
     private final LabelService labels;
     private final DelayService delays;
     private final TrackingService tracking;
@@ -39,6 +41,7 @@ public class FulfillmentJobs {
     private final JobHeartbeat heartbeat;
     private final SupplierHandoffService handoffs;
     private final DropshipIssueService dropshipIssues;
+    private final ShippingCosts shippingCosts;
 
     FulfillmentJobs(
             LabelService labels,
@@ -51,7 +54,8 @@ public class FulfillmentJobs {
             ClaimDeadlineReminder claims,
             JobHeartbeat heartbeat,
             SupplierHandoffService handoffs,
-            DropshipIssueService dropshipIssues) {
+            DropshipIssueService dropshipIssues,
+            ShippingCosts shippingCosts) {
         this.labels = labels;
         this.delays = delays;
         this.tracking = tracking;
@@ -63,6 +67,7 @@ public class FulfillmentJobs {
         this.heartbeat = heartbeat;
         this.handoffs = handoffs;
         this.dropshipIssues = dropshipIssues;
+        this.shippingCosts = shippingCosts;
     }
 
     /** 冷静期后自动打单（delivery_order.auto_label_at，idx_auto_label）。 */
@@ -135,6 +140,14 @@ public class FulfillmentJobs {
     public void labelFileFetch() {
         labelFiles.fetchMissing(100);
         heartbeat.success(LABEL_FILE_FETCH);
+    }
+
+    /** 揽收后查实际运费并按差额入账（package.picked_up_at、cost_next_query_at；开关 fulfillment.actual-shipping-cost，cn-#126）。 */
+    @Scheduled(cron = "0 33 * * * *")
+    @SchedulerLock(name = ACTUAL_SHIPPING_COST, lockAtMostFor = "PT50M")
+    public void actualShippingCost() {
+        shippingCosts.collect();
+        heartbeat.success(ACTUAL_SHIPPING_COST);
     }
 
     /** 合并打印批次与留存面单文件清理（label_print_batch、package_label_file 的 expires_at），站点业务日时区 03:53。 */

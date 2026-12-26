@@ -243,3 +243,8 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `package.provider` 为空仍表示“没有经平台打单”，不要为了记提供方去填它
 - `LabelPurchaser` 选提供方用 `channel.purchaseProvider(幂等键)`；买家自寄订阅轨迹失败不再抛给买家
 - `SellerFulfillmentApi.listLogisticsProviders` / `requireSelectableProvider` 同一判定；写配置在 web-admin 同一事务里连审计一起做
+
+## 实际运费入账（变更 cn-#126，迁移 V202612229933、9934）
+- `ShippingCosts`：运费成本调整只经 `adjust`（承运商补收与实际运费共用，发 ShippingLabelCharged ADJUSTMENT）；`collect` 由任务 `fulfillment.actual-shipping-cost` 调，同名开关缺省关
+- 只查包裹自己记录的 provider 且 `channel.reportsShippingCost` 为真；差额按“打单运费 + 已有调整”算，`actual_cost_at` 条件更新与事件同一事务，每个包裹只记一次。同一提供方不要既发 ChannelCostAdjustedEvent 又声明 SHIPPING_COST，否则补收会重复算
+- 测试 `ShippingCostsTest`；app `CnSiteIntegrationTest` 顺丰段

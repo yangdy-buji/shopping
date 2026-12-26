@@ -48,6 +48,13 @@ public class PackageRow {
     public String qrCodeUrl;
     public BigDecimal postageCost;
     public BigDecimal costAdjustment;
+    /** 承运商已出账的实际运费合计（cn-#126）；此时 postageCost + costAdjustment 等于它。 */
+    public BigDecimal actualCost;
+
+    public BigDecimal chargedWeightOz;
+    public LocalDateTime actualCostAt;
+    public Integer costQueryAttempts;
+    public LocalDateTime costNextQueryAt;
     public BigDecimal insuredValue;
     public Boolean signatureRequired;
     public Boolean chargeBuyer;
