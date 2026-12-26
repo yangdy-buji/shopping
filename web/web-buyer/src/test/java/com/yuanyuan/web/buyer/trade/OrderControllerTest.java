@@ -1,6 +1,7 @@
 package com.yuanyuan.web.buyer.trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -10,27 +11,33 @@ import static org.mockito.Mockito.when;
 
 import com.yuanyuan.aftersale.api.AftersaleQueryApi;
 import com.yuanyuan.aftersale.api.OrderAftersaleProgress;
+import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.web.auth.Auth;
+import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.product.api.CustomerReviewApi;
 import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.OrderDetailView;
 import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.TradeError;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 class OrderControllerTest {
 
     final BuyerOrderApi orders = mock(BuyerOrderApi.class);
     final AftersaleQueryApi aftersales = mock(AftersaleQueryApi.class);
+    final PaymentApi payment = mock(PaymentApi.class);
     final OrderController controller = new OrderController(
             orders,
-            mock(PaymentApi.class),
+            payment,
             new com.yuanyuan.common.i18n.ShopMessages(new org.springframework.context.support.StaticMessageSource()),
             aftersales,
             mock(com.yuanyuan.web.buyer.auth.WechatPayer.class),
@@ -46,6 +53,45 @@ class OrderControllerTest {
 
         assertThat(controller.subOrderNos(42L, "P1")).containsExactly("S1", "S2", "S3");
         verify(orders, never()).list(anyLong(), any(), any());
+    }
+
+    /** 微信“小程序购物订单”只带支付流水号：换成本人的父单与子单（cn-#124）；查不到、不属于本人、已全部删除都按订单不存在。 */
+    @Test
+    void ordersAreFoundByPaymentNoOnlyForTheOwner() {
+        MockHttpServletRequest http = new MockHttpServletRequest();
+        http.getSession(true)
+                .setAttribute(
+                        Auth.PRINCIPAL_ATTR,
+                        new SessionPrincipal(
+                                SessionPrincipal.BUYER,
+                                42L,
+                                null,
+                                "b",
+                                Set.of(),
+                                java.time.Instant.EPOCH,
+                                java.time.Instant.EPOCH,
+                                1L));
+        when(payment.parentOrderNoOfTxn("TXN1")).thenReturn(java.util.Optional.of("P1"));
+        when(payment.parentOrderNoOfTxn("TXN9")).thenReturn(java.util.Optional.empty());
+        when(orders.subOrderNos(42L, "P1")).thenReturn(List.of("S1", "S2"));
+
+        var r = controller.byPayment("TXN1", http);
+        assertThat(r.parentOrderNo()).isEqualTo("P1");
+        assertThat(r.orderNos()).containsExactly("S1", "S2");
+        assertNotFound(() -> controller.byPayment("TXN9", http));
+
+        when(orders.subOrderNos(42L, "P1")).thenReturn(List.of());
+        assertNotFound(() -> controller.byPayment("TXN1", http));
+
+        when(orders.subOrderNos(42L, "P1")).thenThrow(new BizException(TradeError.TRADE_ORDER_NOT_FOUND));
+        assertNotFound(() -> controller.byPayment("TXN1", http));
+    }
+
+    private static void assertNotFound(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(TradeError.TRADE_ORDER_NOT_FOUND.name()));
     }
 
     /** 待评价角标不数买家已删除的订单（iteration-5 #1057）。 */

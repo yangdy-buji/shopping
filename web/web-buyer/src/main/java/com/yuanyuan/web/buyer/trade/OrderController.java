@@ -18,6 +18,7 @@ import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.api.OrderActionCodes;
 import com.yuanyuan.trade.api.OrderDetailView;
 import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.TradeError;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -376,6 +377,23 @@ class OrderController {
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.idIsInvalid"));
         }
+    }
+
+    /** @param orderNos 未删除的子单号，至少一个 */
+    record OrderOfPaymentResponse(String parentOrderNo, List<String> orderNos) {}
+
+    @Operation(
+            summary = "按支付流水号取本人的订单（cn-#124）：微信“小程序购物订单”打开小程序时只带商户订单号，"
+                    + "用它换成父单号与子单号再打开详情；查不到、不属于本人或已全部删除 TRADE_ORDER_NOT_FOUND")
+    @GetMapping("/by-payment/{txnNo}")
+    OrderOfPaymentResponse byPayment(@PathVariable String txnNo, HttpServletRequest http) {
+        String parent =
+                payment.parentOrderNoOfTxn(txnNo).orElseThrow(() -> new BizException(TradeError.TRADE_ORDER_NOT_FOUND));
+        List<String> subs = subOrderNos(Auth.buyer(http).accountId(), parent);
+        if (subs.isEmpty()) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+        return new OrderOfPaymentResponse(parent, subs);
     }
 
     @Operation(summary = "重新支付待支付父单（不延长付款时限）；Idempotency-Key 复用支付尝试")

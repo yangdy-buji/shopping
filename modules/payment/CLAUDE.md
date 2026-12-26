@@ -161,6 +161,7 @@
 - `CheckoutPaymentService`：放行 WECHAT_PAY（不支持保存支付方式），只请求 WECHAT_PAY、有 openid 才传渠道；复用 `wechatReusable`（CREATED、同额、同前端动作、建单 `WECHAT_PREPAY_REUSE` 110 分钟内）
 - 漏回调兜底：`PayTransactionMapper.findStale` 加 CREATED + 未提交确认 + 已建渠道单 + front_action_type ∈ (WECHAT_JSAPI, QR_CODE, APP_PARAMS) + updated_at 超阈值；`touchProcessing` 只放宽到这类 CREATED；`PaymentCompensation.queryOne` / `awaitsBuyerOnFrontAction`
 - 新 api `PaymentApi.syncByParentOrder`（默认方法同 queryByParentOrder）：最后一笔是等待买家操作的微信尝试时查一次渠道，`PayRedis` 节流 3 秒
+- `PaymentApi.parentOrderNoOfTxn(txnNo)`（cn-#124）：支付流水号（微信商户订单号）→ 父单号，不校验归属，web-buyer `GET /orders/by-payment/{txnNo}` 再按本人取子单
 - 测试 `WechatCheckoutTest`；整链 app `CnSiteIntegrationTest#wechatPayStartsNativeOrJsapiAndRecoversAMissedCallback`
 
 ## 中国站 C3-2（变更 cn-#32）

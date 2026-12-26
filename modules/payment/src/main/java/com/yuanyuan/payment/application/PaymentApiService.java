@@ -137,6 +137,13 @@ class PaymentApiService implements PaymentApi {
     }
 
     @Override
+    public java.util.Optional<String> parentOrderNoOfTxn(String txnNo) {
+        PayTransactionRow t = txnNo == null ? null : txns.findByTxnNo(txnNo);
+        PayOrderRow o = t == null ? null : orders.findByPayNo(t.payNo);
+        return o == null ? java.util.Optional.empty() : java.util.Optional.of(o.parentOrderNo);
+    }
+
+    @Override
     public PayOrderView queryByParentOrder(String parentOrderNo) {
         PayOrderRow o = parentOrderNo == null ? null : orders.findByParent(parentOrderNo);
         if (o == null || o.userId == 0L) {
