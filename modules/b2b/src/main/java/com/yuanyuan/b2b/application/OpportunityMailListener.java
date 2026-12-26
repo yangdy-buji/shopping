@@ -6,6 +6,7 @@ import com.yuanyuan.b2b.application.StaffDirectory.Roster;
 import com.yuanyuan.b2b.application.StaffDirectory.Staff;
 import com.yuanyuan.b2b.infrastructure.InquiryRepository;
 import com.yuanyuan.b2b.infrastructure.OpportunityRepository;
+import com.yuanyuan.b2b.infrastructure.OpportunityRepository.MailPoint;
 import com.yuanyuan.b2b.infrastructure.OpportunityRepository.OpportunityRow;
 import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.common.id.IdGenerator;
@@ -74,7 +75,7 @@ class OpportunityMailListener {
             return;
         }
         // 同一联系人一天内反复提交：商机照建，前 10 条之后不再逐条发信（后台列表看得到）
-        if (mayMail(o, o.createdAt())) {
+        if (mayMail(o, new MailPoint(o.createdAt(), o.id()))) {
             send(o, "b2b-opp:" + o.id());
         }
     }
@@ -83,17 +84,22 @@ class OpportunityMailListener {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(OpportunityMovedToSales e) {
         OpportunityRow o = opportunities.findByNo(e.bizNo()).orElse(null);
-        // 时间线那一笔与事件在同一事务、比 occurredAt 略早；列按毫秒舍入，放宽 1 毫秒把自己算进去
-        if (o != null
-                && mayMail(
-                        o,
-                        LocalDateTime.ofInstant(e.occurredAt(), ZoneOffset.UTC).plusNanos(1_000_000))) {
+        if (o == null) {
+            return;
+        }
+        // 用时间线那一行的时间，不用 occurredAt：两者差不到 1 毫秒，会把紧跟着建的下一条商机算进来。
+        // 商机又被合并过、按一跳找不到那一行时退回 occurredAt
+        MailPoint at = opportunities
+                .movedToSalesAt(o)
+                .orElseGet(
+                        () -> new MailPoint(LocalDateTime.ofInstant(e.occurredAt(), ZoneOffset.UTC), Long.MAX_VALUE));
+        if (mayMail(o, at)) {
             send(o, "b2b-opp-sales:" + o.id());
         }
     }
 
-    private boolean mayMail(OpportunityRow o, LocalDateTime at) {
-        if (opportunities.mailsOfContact(o.contactId(), at.minusHours(24), at) <= MAILS_PER_CONTACT_A_DAY) {
+    private boolean mayMail(OpportunityRow o, MailPoint at) {
+        if (opportunities.mailsOfContact(o.contactId(), at.at().minusHours(24), at) <= MAILS_PER_CONTACT_A_DAY) {
             return true;
         }
         opportunities.insertEventOnce(
