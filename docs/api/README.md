@@ -198,8 +198,8 @@
 
 | 环境 | 地址 | 说明 |
 | --- | --- | --- |
-| 中国站 staging | `https://uxapp.yangdy.com`（接口 `https://uxapp.yangdy.com/api/buyer/v1`，图片 `https://uxapp.yangdy.com/shop-media/…`） | 开发联调用的公网入口（2026-12-21 起，经 Cloudflare Tunnel，只开买家入口与图片；上线不用这个域名）；微信登录、微信支付、支付宝、快递、开票都指向模拟服务。域名需加入小程序的 request 与 downloadFile 合法域名。门禁在这台机器上跑的时候站点会停约 25 分钟 |
-| 真机联调 | 未就绪 | 需要公网 https 入口与真实小程序 AppID、密钥 |
+| 中国站 staging | `https://www.vsshop.cn`（接口 `https://www.vsshop.cn/api/buyer/v1`，2026-12-26 起小程序用这个；图片与直传 `https://www.vsshop.cn/shop-media/…`；以前存的图片地址仍是 `https://uxapp.yangdy.com/shop-media/…`，照常能打开） | 微信登录、微信支付、开票指向模拟服务，支付宝是沙箱，快递是真实接口。小程序 request 合法域名要有 `https://www.vsshop.cn`（接口与 `wx.request` PUT 直传）；用裸域 `https://vsshop.cn` 调接口现在也通，但正式环境的网关把裸域 301 跳到 www，小程序请统一用 www。门禁在这台机器上跑的时候站点会停约 25 分钟 |
+| 真机联调 | 同上，按需临时切换 | 真机的 `wx.login` 要真实小程序 AppID：把测试站的微信登录与微信支付一起临时切到正式，步骤见 `docs/runbook/cn-wechatpay.md`“小程序支付上线” |
 
 ## 6. 接口变更时
 
