@@ -27,6 +27,12 @@ public class PackageRow {
     public String serviceLevel;
     public String trackingNo;
     public String provider;
+    /**
+     * 没有经平台打单的包裹（手工录运单号、买家自寄）订阅轨迹时用的提供方（cn-#126）：切换当前提供方后，轨迹仍向它查。打单的包裹看 {@link #provider}。
+     * 存量为空，按部署缺省的提供方。
+     */
+    public String trackingProvider;
+
     public String carrierNameOther;
     public String trackingUrl;
     public Integer trackingEditCount;

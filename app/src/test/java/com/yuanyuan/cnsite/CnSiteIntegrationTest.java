@@ -2232,6 +2232,29 @@ class CnSiteIntegrationTest {
         assertThat(sf.carrierCode()).isEqualTo("SF");
         assertThat(sf.latest()).isEqualTo(java.time.Instant.parse("2026-12-25T04:00:00Z"));
         assertThat(SF_CALLS).singleElement().asString().contains("EXP_RECE_QUERY_DELIVERTM");
+        // 切换当前提供方（cn-#126）：两家都列出；参数页改不了这个键；切到顺丰后立即用它的日期，部署缺省不变，切回后恢复
+        assertThat(sellerFulfillment.listLogisticsProviders())
+                .extracting(p -> p.code() + ":" + p.current() + ":" + p.reason())
+                .containsExactly("kdniao:true:null", "sf:false:MISSING_CAPABILITY");
+        String providerKey = com.yuanyuan.config.api.ConfigAdminApi.LOGISTICS_PROVIDER;
+        assertThatThrownBy(() -> configAdmin.updateConfig(
+                        new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand(providerKey, "sf", 0, 1L)))
+                .isInstanceOf(com.yuanyuan.common.BizException.class);
+        for (String code : List.of("sf", "kdniao")) {
+            configAdmin.updateDedicatedConfig(new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand(
+                    providerKey, code, configAdmin.dedicatedConfig(providerKey).version(), 1L));
+            assertThat(logistics.siteProvider()).isEqualTo(code);
+            assertThat(logistics.defaultProvider()).isEqualTo("kdniao");
+            var switched =
+                    fulfillment.estimateDelivery(new com.yuanyuan.fulfillment.api.FulfillmentApi.EstimateDeliveryQuery(
+                            List.of(new com.yuanyuan.fulfillment.api.FulfillmentApi.EstimateWarehouse(
+                                    1L, "310000", "Asia/Shanghai", java.time.LocalTime.of(16, 0), 1, true, null)),
+                            null,
+                            "STANDARD",
+                            java.time.Instant.parse("2026-12-23T02:00:00Z"),
+                            "330106"));
+            assertThat(switched.carrierCode()).isEqualTo("sf".equals(code) ? "SF" : null);
+        }
 
         // 试算接口游客可用；商品不存在时给中文原因，参数写错 400；支付方式接口不需要登录
         HttpClient guest = HttpClient.newHttpClient();

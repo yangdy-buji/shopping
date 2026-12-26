@@ -249,6 +249,7 @@ class ReturnService {
         p.warehouseId = label == null ? 0L : label.warehouseId;
         p.carrierCode = carrier;
         p.trackingNo = reused ? null : tracking;
+        p.trackingProvider = s.provider();
         p.claimedTrackingNo = reused ? tracking : null;
         p.riskFlag = reused ? "TRACKING_REUSED" : null;
         p.costAdjustment = BigDecimal.ZERO;
@@ -284,7 +285,16 @@ class ReturnService {
             // 退货件寄件人是买家：取原订单收货人手机号后四位（顺丰查轨迹要，cn-#49）。没有预付面单时包裹 order_no 是售后单号（#53），
             // 按命令带来的原子单号取（cn-#64；否则顺丰自寄件订阅不上，首扫即退永远不触发）
             String phoneOrder = label == null && cmd.orderNo() != null ? cmd.orderNo() : p.orderNo;
-            channel.subscribeTracking(s.provider(), carrier, tracking, s.trackingPhoneLast4(phoneOrder, p.warehouseId));
+            try {
+                channel.subscribeTracking(
+                        p.trackingProvider, carrier, tracking, s.trackingPhoneLast4(phoneOrder, p.warehouseId));
+            } catch (RuntimeException e) {
+                // 包裹已登记，订阅失败不影响买家提交；轨迹由轮询兜底
+                log.warn(
+                        "subscribe return tracking failed (poll will cover): package={} error={}",
+                        p.packageNo,
+                        e.getClass().getSimpleName());
+            }
         }
     }
 

@@ -61,12 +61,18 @@ export type ShipPreset = {
   enabled?: boolean;
 };
 
+/** 物流提供方（cn-#126）；reason：MISSING_CAPABILITY / NOT_READY，能选为空 */
+export type LogisticsProviderItem = { code?: string; current?: boolean; selectable?: boolean; reason?: string | null };
+export type LogisticsProviders = { providers?: LogisticsProviderItem[]; version?: number };
+
 const base = "/api/admin/v1/fulfillment/settings";
 
 /** 物流与发货设置接口（fulfillment:setting；后端 ShippingSettingAdminController）。 */
 export const settingsApi = {
   setting: () => request<ShipSetting>(base),
   saveSetting: (body: ShipSetting) => request<void>(base, { method: "PUT", body }),
+  providers: () => request<LogisticsProviders>(`${base}/logistics-provider`),
+  switchProvider: (body: { code: string; version?: number }) => request<void>(`${base}/logistics-provider`, { method: "PUT", body }),
   rules: () => request<ShipRules>(`${base}/rules`),
   saveRules: (body: ShipRules) => request<void>(`${base}/rules`, { method: "PUT", body }),
   presets: () => request<ShipPreset[]>(`${base}/packaging-presets`),
@@ -106,12 +112,71 @@ export function ShippingSettingsPage() {
       />
       <Tabs
         items={[
-          { key: "setting", label: t("发货设置"), children: <SettingTab /> },
+          { key: "setting", label: t("发货设置"), children: <><ProviderSection /><SettingTab /></> },
           { key: "rules", label: t("承运商与服务规则"), children: <RulesTab /> },
           { key: "presets", label: t("常用箱规"), children: <PresetsTab /> },
         ]}
       />
     </Card>
+  );
+}
+
+const PROVIDER_NAME: Record<string, string> = { kdniao: t("快递鸟"), sf: t("顺丰开放平台"), easypost: "EasyPost" };
+const PROVIDER_REASON: Record<string, string> = {
+  MISSING_CAPABILITY: t("还不能打单或查轨迹"),
+  NOT_READY: t("凭证没配齐"),
+};
+
+/** 当前物流提供方（cn-#126）：同一时间只用一家；本部署只启用一家时不显示。 */
+function ProviderSection() {
+  const { message, modal } = App.useApp();
+  const qc = useQueryClient();
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["logistics-providers"], queryFn: settingsApi.providers });
+  const [choice, setChoice] = useState<string | null>(null);
+  if (q.error) return <Alert type="error" message={errorMessage(q.error, t("加载失败"))} style={{ marginBottom: 16 }} />;
+  const providers = q.data?.providers ?? [];
+  if (providers.length < 2) return null;
+  const name = (code?: string) => PROVIDER_NAME[code ?? ""] ?? code ?? "";
+  const current = providers.find((p) => p.current)?.code;
+  const value = choice ?? current;
+  const confirm = () => {
+    if (!value) return;
+    modal.confirm({
+      title: t("切换物流提供方"),
+      content: t("之后新打的面单都走这家。已经打好的面单仍由原来那家跟踪和取消，原来的凭证和推送地址要保留到这些包裹签收。"),
+      okText: t("确认切换"),
+      cancelText: t("取消"),
+      onOk: async () => {
+        try {
+          await settingsApi.switchProvider({ code: value, version: q.data?.version });
+          message.success(t("已切换"));
+          setChoice(null);
+        } catch (e) {
+          message.error(errorMessage(e, t("保存失败")));
+        }
+        await qc.invalidateQueries({ queryKey: ["logistics-providers"] });
+      },
+    });
+  };
+  return (
+    <Form layout="vertical" style={{ maxWidth: 520 }}>
+      <Form.Item label={t("当前物流提供方")} extra={t("打单、取消、轨迹和预计送达都用这一家。")}>
+        <Radio.Group value={value} onChange={(e) => setChoice(e.target.value)}>
+          <Space direction="vertical">
+            {providers.map((p) => (
+              <Radio key={p.code} value={p.code} disabled={!p.selectable && !p.current}>
+                {name(p.code)}
+                {!p.selectable && <Typography.Text type="secondary">{`（${PROVIDER_REASON[p.reason ?? ""] ?? p.reason ?? ""}）`}</Typography.Text>}
+              </Radio>
+            ))}
+          </Space>
+        </Radio.Group>
+      </Form.Item>
+      <Form.Item>
+        <Button onClick={confirm} disabled={!value || value === current}>
+          {t("切换")}</Button>
+      </Form.Item>
+    </Form>
   );
 }
 

@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
+import com.yuanyuan.config.api.ConfigAdminApi;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FulfillmentSettingDto;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackagingPresetDto;
@@ -27,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 管理后台“物流与发货设置”（#8）的发货部分：承运商与服务选择规则（出库与退货方向，整组替换，version 乐观锁）、常用箱规、
- * 自动打单开关 / 冷静期 / 打单模式 / 发货时点 / 揽收前展示运单号。权限点 fulfillment:setting；写操作与审计同一事务。重量与尺寸以字符串收发。
+ * 自动打单开关 / 冷静期 / 打单模式 / 发货时点 / 揽收前展示运单号；当前物流提供方的切换（cn-#126）。权限点 fulfillment:setting；写操作与审计同一事务。重量与尺寸以字符串收发。
  */
 @Tag(name = "admin-shipping-setting")
 @RestController
@@ -39,8 +40,11 @@ class ShippingSettingAdminController {
     private final SellerFulfillmentApi seller;
     private final AuditApi audit;
     private final TransactionTemplate tx;
+    private final ConfigAdminApi config;
 
-    ShippingSettingAdminController(SellerFulfillmentApi seller, AuditApi audit, TransactionTemplate tx) {
+    ShippingSettingAdminController(
+            SellerFulfillmentApi seller, AuditApi audit, TransactionTemplate tx, ConfigAdminApi config) {
+        this.config = config;
         this.seller = seller;
         this.audit = audit;
         this.tx = tx;
@@ -216,6 +220,46 @@ class ShippingSettingAdminController {
                             req.shipTrigger(),
                             "courierPickup",
                             String.valueOf(req.courierPickupEnabled())));
+        });
+    }
+
+    /** @param reason 不能选的原因：MISSING_CAPABILITY / NOT_READY，能选为空 */
+    record LogisticsProviderItem(String code, boolean current, boolean selectable, String reason) {}
+
+    record LogisticsProviders(List<LogisticsProviderItem> providers, int version) {}
+
+    record SwitchProvider(String code, int version) {}
+
+    @Operation(summary = "本部署启用的物流提供方与当前提供方")
+    @RequirePermission(Permissions.FULFILLMENT_SETTING)
+    @GetMapping("/logistics-provider")
+    LogisticsProviders logisticsProviders() {
+        return new LogisticsProviders(
+                seller.listLogisticsProviders().stream()
+                        .map(p -> new LogisticsProviderItem(p.code(), p.current(), p.selectable(), p.reason()))
+                        .toList(),
+                config.dedicatedConfig(ConfigAdminApi.LOGISTICS_PROVIDER).version());
+    }
+
+    @Operation(summary = "切换当前物流提供方（只影响之后新打的单；version 乐观锁）")
+    @RequirePermission(Permissions.FULFILLMENT_SETTING)
+    @PutMapping("/logistics-provider")
+    void switchLogisticsProvider(@RequestBody SwitchProvider req, HttpServletRequest http) {
+        long operator = Auth.admin(http).accountId();
+        seller.requireSelectableProvider(req.code());
+        String before = seller.listLogisticsProviders().stream()
+                .filter(SellerFulfillmentApi.LogisticsProviderView::current)
+                .map(SellerFulfillmentApi.LogisticsProviderView::code)
+                .findFirst()
+                .orElse("");
+        tx.executeWithoutResult(s -> {
+            config.updateDedicatedConfig(new ConfigAdminApi.UpdateConfigCommand(
+                    ConfigAdminApi.LOGISTICS_PROVIDER, req.code(), req.version(), operator));
+            record(
+                    http,
+                    operator,
+                    "fulfillment:logistics-provider:switch",
+                    Map.of("before", before, "after", req.code()));
         });
     }
 

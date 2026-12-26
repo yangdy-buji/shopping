@@ -39,7 +39,10 @@ class ConfigAdminService implements ConfigAdminApi {
      * {@link com.yuanyuan.config.api.SpiPackageStateApi}（spi:manage、关键包二次确认、专用审计动作）。
      */
     static final java.util.Set<String> RESERVED_KEYS =
-            java.util.Set.of(com.yuanyuan.config.api.SpiPackageStateApi.CONFIG_KEY);
+            java.util.Set.of(com.yuanyuan.config.api.SpiPackageStateApi.CONFIG_KEY, LOGISTICS_PROVIDER);
+
+    /** 保留键里经 {@link #updateDedicatedConfig} 修改的（当前物流提供方，cn-#126）。 */
+    private static final java.util.Set<String> DEDICATED_KEYS = java.util.Set.of(LOGISTICS_PROVIDER);
 
     /** 电子发票运费行税收分类编码（中国站 cn-#39；invoice 模块读同名键）。 */
     static final String INVOICE_FREIGHT_TAX_CODE = "invoice.freight-tax-code";
@@ -70,19 +73,45 @@ class ConfigAdminService implements ConfigAdminApi {
     public List<SysConfigView> listConfigs() {
         return configs.selectList(new QueryWrapper<SysConfigRow>().orderByAsc("config_key")).stream()
                 .filter(r -> !RESERVED_KEYS.contains(r.configKey))
-                .map(r -> {
-                    boolean sensitive = ConfigValues.sensitive(r.configKey);
-                    return new SysConfigView(
-                            r.configKey,
-                            sensitive ? ConfigValues.mask(r.configValue) : r.configValue,
-                            r.valueType,
-                            r.description,
-                            sensitive,
-                            r.version == null ? 0 : r.version,
-                            r.updatedBy == null ? 0 : r.updatedBy,
-                            instant(r.updatedAt));
-                })
+                .map(ConfigAdminService::view)
                 .toList();
+    }
+
+    private static SysConfigView view(SysConfigRow r) {
+        boolean sensitive = ConfigValues.sensitive(r.configKey);
+        return new SysConfigView(
+                r.configKey,
+                sensitive ? ConfigValues.mask(r.configValue) : r.configValue,
+                r.valueType,
+                r.description,
+                sensitive,
+                r.version == null ? 0 : r.version,
+                r.updatedBy == null ? 0 : r.updatedBy,
+                instant(r.updatedAt));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SysConfigView dedicatedConfig(String key) {
+        SysConfigRow row = DEDICATED_KEYS.contains(key) ? configs.selectById(key) : null;
+        if (row == null) {
+            throw new BizException(ConfigError.CONFIG_KEY_NOT_FOUND);
+        }
+        return view(row);
+    }
+
+    @Override
+    @Transactional
+    public ConfigChange updateDedicatedConfig(UpdateConfigCommand cmd) {
+        SysConfigRow row = DEDICATED_KEYS.contains(cmd.key()) ? configs.selectById(cmd.key()) : null;
+        if (row == null) {
+            throw new BizException(ConfigError.CONFIG_KEY_NOT_FOUND);
+        }
+        String reason = ConfigValues.invalidReason(row.valueType, cmd.value());
+        if (reason != null) {
+            throw invalid(reason);
+        }
+        return save(row, cmd, false);
     }
 
     @Override
@@ -130,6 +159,11 @@ class ConfigAdminService implements ConfigAdminApi {
         if (phones && !ConfigValues.phoneList(cmd.value())) {
             throw invalid("invitePhones");
         }
+        return save(row, cmd, phones);
+    }
+
+    /** 按版本条件更新并在提交后刷新各实例的快照；@param masked 返回给审计的新旧值一律掩码 */
+    private ConfigChange save(SysConfigRow row, UpdateConfigCommand cmd, boolean masked) {
         String value = ConfigValues.normalize(row.valueType, cmd.value());
         int n = configs.update(
                 null,
@@ -145,7 +179,7 @@ class ConfigAdminService implements ConfigAdminApi {
         }
         afterCommit(sysConfig::invalidateEverywhere);
         // 手机号名单是个人信息：审计里只留掩码（cn-#108）
-        boolean sensitive = phones || ConfigValues.sensitive(row.configKey);
+        boolean sensitive = masked || ConfigValues.sensitive(row.configKey);
         log.info("sys_config {} changed by staff {}", row.configKey, cmd.operatorId());
         return new ConfigChange(
                 SYS_CONFIG,

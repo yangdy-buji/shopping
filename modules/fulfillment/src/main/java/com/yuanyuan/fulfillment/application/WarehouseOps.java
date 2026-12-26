@@ -102,13 +102,16 @@ class WarehouseOps {
             throw new BizException(FulfillmentError.FUL_HANDOVER_EMPTY);
         }
         ChannelLogisticsApi.HandoverResult doc = new ChannelLogisticsApi.HandoverResult(null, null);
+        // 一张交接单只属于一个提供方：切换前后的包裹混在一起时按第一个包裹的提供方出单，其余只做本地交接（cn-#126）
+        String provider = pending.getFirst().provider;
         List<String> shipmentIds = pending.stream()
+                .filter(p -> provider.equals(p.provider))
                 .map(p -> p.providerShipmentId)
                 .filter(id -> id != null)
                 .toList();
         if ("USPS".equals(cmd.carrierCode()) && !shipmentIds.isEmpty()) {
             try {
-                doc = channel.createHandover(s.provider(), shipmentIds);
+                doc = channel.createHandover(provider, shipmentIds);
             } catch (BizException e) {
                 log.warn("scan form failed, local handover only: warehouse={} error={}", cmd.warehouseId(), e.code());
             }

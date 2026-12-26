@@ -1207,6 +1207,28 @@ class FulfillmentFlowIntegrationTest {
                                         + "\"showTrackingBeforePickup\":true,\"version\":0}")
                         .statusCode())
                 .isEqualTo(409);
+        // 当前物流提供方（cn-#126）：美国站只有 easypost；没启用的不能选；切换按 version 并记审计；参数页看不到这个键
+        String providerUrl = "/api/admin/v1/fulfillment/settings/logistics-provider";
+        JsonNode provider = body(admin.get(providerUrl));
+        assertThat(provider.get("providers").size()).isEqualTo(1);
+        assertThat(provider.get("providers").get(0).get("code").asString()).isEqualTo("easypost");
+        assertThat(provider.get("providers").get(0).get("current").asBoolean()).isTrue();
+        assertThat(provider.get("providers").get(0).get("selectable").asBoolean())
+                .isTrue();
+        assertThat(admin.send("PUT", providerUrl, "{\"code\":\"sf\",\"version\":0}")
+                        .statusCode())
+                .isEqualTo(422);
+        assertThat(admin.send("PUT", providerUrl, "{\"code\":\"easypost\",\"version\":0}")
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(admin.send("PUT", providerUrl, "{\"code\":\"easypost\",\"version\":0}")
+                        .statusCode())
+                .isEqualTo(409);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM operation_log WHERE action = 'fulfillment:logistics-provider:switch'")
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        assertThat(admin.get("/api/admin/v1/system/configs").body()).doesNotContain("logistics.current-provider");
         JsonNode rules = body(admin.get("/api/admin/v1/fulfillment/settings/rules"));
         assertThat(rules.get("rules").size()).isEqualTo(7);
         HttpResponse<String> saved =

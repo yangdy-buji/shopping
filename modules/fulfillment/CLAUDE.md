@@ -237,3 +237,9 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `application/CarrierDeliveryTimes`：只问当前提供方（`siteProvider()`），它没有 DELIVERY_TIME 能力就按时效表，不去问别的提供方；只用于中国站、收货地到市、`EstimateWarehouse.carrierEstimate`（平台自营仓 + 平台配送，由交易判定）。结果与失败都缓存在 Redis，任何异常返回空、由 `FulfillmentService.estimateDelivery` 回退。`estimateDelivery` 不开事务（可能有外部请求）
 - `DeliveryEstimate.carrierCode`：全部仓都来自承运商时才有值
 - 测试 `application/CarrierDeliveryTimesTest`
+
+## 切换当前物流提供方（变更 cn-#126，迁移 V202612229932）
+- `FulfillmentStore.provider()` 只用于新打的单与新订阅；已有包裹：作废、取面单用 `providerOf(p.provider)`，轨迹用 `trackingProviderOf(p)`（打单的看 provider，手工录单与买家自寄看 `tracking_provider`，都为空按部署缺省，不按当前值）
+- `package.provider` 为空仍表示“没有经平台打单”，不要为了记提供方去填它
+- `LabelPurchaser` 选提供方用 `channel.purchaseProvider(幂等键)`；买家自寄订阅轨迹失败不再抛给买家
+- `SellerFulfillmentApi.listLogisticsProviders` / `requireSelectableProvider` 同一判定；写配置在 web-admin 同一事务里连审计一起做

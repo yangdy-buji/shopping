@@ -60,6 +60,10 @@ public enum FulfillmentError implements ErrorCode {
     /** 发货地址不完整或格式不对（中国站 C4-2d2，cn-#47）。 */
     FUL_SHIP_FROM_INVALID(ErrorCategory.INVALID_ARGUMENT, "The ship-from address is incomplete or invalid."),
     FUL_SETTING_CONFLICT(ErrorCategory.CONFLICT, "The settings were modified. Please refresh and try again."),
+    /** 不能设为当前物流提供方：本部署没启用、能力不全或凭证不全（中国站，cn-#126）。 */
+    FUL_LOGISTICS_PROVIDER_UNAVAILABLE(
+            ErrorCategory.BUSINESS_RULE,
+            "This shipping provider can't be used right now. Check its setup and try again."),
     /** 发货数量不合法：包裹行数量须为正且不超过该行未发数量（2026-11-02 review 跟进 D，原误用 FUL_AFTERSALE_HOLD）。 */
     FUL_SHIP_QUANTITY_INVALID(ErrorCategory.BUSINESS_RULE, "The quantity exceeds what is left to ship for this item."),
     // ---- 迭代 5 切片 5A：服务券与数字凭证（变更 iteration-5 #1–#29） ----

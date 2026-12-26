@@ -3858,6 +3858,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/settings/logistics-provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 本部署启用的物流提供方与当前提供方 */
+        get: operations["logisticsProviders"];
+        /** 切换当前物流提供方（只影响之后新打的单；version 乐观锁） */
+        put: operations["switchLogisticsProvider"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/settings/packaging-presets": {
         parameters: {
             query?: never;
@@ -14475,6 +14493,17 @@ export interface components {
             status?: string;
             totpSecret?: string;
         };
+        LogisticsProviderItem: {
+            code?: string;
+            current?: boolean;
+            reason?: string;
+            selectable?: boolean;
+        };
+        LogisticsProviders: {
+            providers?: components["schemas"]["LogisticsProviderItem"][];
+            /** Format: int32 */
+            version?: number;
+        };
         ManualAcceptRequest: {
             actualTotal?: components["schemas"]["SupMoney"];
             extOrderId?: string;
@@ -18837,6 +18866,11 @@ export interface components {
             /** Format: time-local */
             windowStart?: string;
             workOrderNo?: string;
+        };
+        SwitchProvider: {
+            code?: string;
+            /** Format: int32 */
+            version?: number;
         };
         TagDefinitionItem: {
             audienceTag?: string;
@@ -25456,6 +25490,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ShipSetting"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logisticsProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LogisticsProviders"];
+                };
+            };
+        };
+    };
+    switchLogisticsProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchProvider"];
             };
         };
         responses: {

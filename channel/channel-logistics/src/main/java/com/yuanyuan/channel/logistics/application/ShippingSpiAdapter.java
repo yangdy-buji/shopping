@@ -72,6 +72,9 @@ public final class ShippingSpiAdapter implements LogisticsProvider, PurchaseLook
 
     private static final Class<ShippingProvider> CONTRACT = ShippingProvider.class;
 
+    /** details 里的标记：请求没有发出（熔断打开、并发已满），供应商肯定没有出单。 */
+    static final String NOT_SENT = "notSent";
+
     private final String code;
     private final SpiInvoker invoker;
     private final CarrierMappingSettings mappings;
@@ -101,6 +104,15 @@ public final class ShippingSpiAdapter implements LogisticsProvider, PurchaseLook
             }
             return new LogisticsCapabilities(Set.copyOf(caps), Set.copyOf(p.carriers()));
         });
+    }
+
+    @Override
+    public boolean ready() {
+        try {
+            return target(site()).call((p, ctx) -> p.health(ctx).isUp());
+        } catch (SpiException e) {
+            return false;
+        }
     }
 
     @Override
@@ -301,7 +313,8 @@ public final class ShippingSpiAdapter implements LogisticsProvider, PurchaseLook
         if (e.notSent()) {
             return new BizException(
                     LogisticsError.CHANNEL_LOGISTICS_UNAVAILABLE,
-                    MessageText.variant(LogisticsError.CHANNEL_LOGISTICS_UNAVAILABLE, "circuitOpen"));
+                    MessageText.variant(LogisticsError.CHANNEL_LOGISTICS_UNAVAILABLE, "circuitOpen"),
+                    Map.of(NOT_SENT, true));
         }
         if (e.kind() == SpiException.Kind.BUSINESS_REJECTED && e.reasonCode().isPresent()) {
             String reason = e.reasonCode().get();

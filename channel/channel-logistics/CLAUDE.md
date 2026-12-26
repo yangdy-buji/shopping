@@ -78,3 +78,8 @@
 
 ## 轨迹提示（中国站 C3-3e，变更 cn-#49）
 - `ChannelLogisticsApi` / `LogisticsProvider` 加 `subscribeTracking(…, phoneLast4)`、`queryTracking(…, phoneLast4)` 缺省方法；`ShippingSpiAdapter` 转成物流契约 1.2 的 `TrackingHint` 调端口带提示的重载（只要 1.1 的包走端口缺省方法）。只传后四位，不记日志。
+
+## 切换当前物流提供方（变更 cn-#126）
+- `siteProvider()` 读运行参数 `logistics.current-provider`，空或没启用时用 `defaultProvider()`（启用列表第一个）；不看健康状态，不自动换另一家
+- `purchaseProvider(幂等键)`：同一键在别家已买到或结果未知（CREATED、失败码不是 LABEL_REJECTED / NOT_PURCHASED）时仍走那家；先有未知结果、后来“没发出”或被拒的也不释放
+- `providerOptions()`：能选 = `ready()`（接入包 health）且有 LABEL、RETURN_LABEL、VOID、TRACKING；测试 `ProviderSwitchTest`
