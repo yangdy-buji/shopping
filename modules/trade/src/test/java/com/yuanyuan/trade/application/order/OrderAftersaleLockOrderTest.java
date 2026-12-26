@@ -187,6 +187,7 @@ class OrderAftersaleLockOrderTest {
                 null,
                 false,
                 null,
+                false,
                 "self.vsmall.2c");
     }
 }

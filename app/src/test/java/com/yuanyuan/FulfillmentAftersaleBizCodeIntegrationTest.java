@@ -1206,6 +1206,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                             false,
                             false,
                             1,
+                            false,
                             // 事件上的身份与订单行不同：交易取订单行（重投的旧事件为空串），履约以行上的值为准
                             ""));
         } catch (ReflectiveOperationException e) {

@@ -379,8 +379,8 @@ public class OrderPlacementService {
                 payDeadline,
                 s.input().orderAttrs(),
                 written.orderExtAttrs(),
-                BizCodes.commonAncestor(written.bizCodes()),
-                p.tags != null));
+                p.tags != null,
+                BizCodes.commonAncestor(written.bizCodes())));
     }
 
     /**

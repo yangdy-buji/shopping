@@ -83,6 +83,7 @@ class PromotionOrderListenerTest {
                 null,
                 false,
                 null,
+                false,
                 "self.vsmall.2c");
     }
 
@@ -159,6 +160,7 @@ class PromotionOrderListenerTest {
                 true,
                 true,
                 1,
+                false,
                 "self.vsmall.2c");
         listener.on(paid);
         verify(calc).markUsed("P1");
@@ -188,6 +190,7 @@ class PromotionOrderListenerTest {
                 true,
                 true,
                 1,
+                false,
                 "self.vsmall.2c"));
         verify(calc).markUsed("P1");
 

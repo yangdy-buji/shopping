@@ -207,8 +207,8 @@ class CartService implements CartApi {
                 line.productId,
                 line.quantity,
                 facts.prices().get(line.offerId).unitPrice(),
-                BizCoded.NONE,
-                ExtAudience.isTest(facts.offers().get(line.offerId).tags()))));
+                ExtAudience.isTest(facts.offers().get(line.offerId).tags()),
+                BizCoded.NONE)));
     }
 
     /**

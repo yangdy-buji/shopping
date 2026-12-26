@@ -83,6 +83,7 @@ class OrderCreatedExtListenerTest {
                 Instant.now(),
                 Map.of(),
                 Map.of(),
+                false,
                 "self.vsmall.2c");
     }
 

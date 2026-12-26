@@ -48,68 +48,12 @@ public record AftersaleRefunded(
         String systemTrigger,
         boolean refundOnScan,
         String reasonCode,
-        String bizCode,
-        Boolean testOrder)
+        Boolean testOrder,
+        String bizCode)
         implements DomainEvent, BizCoded {
     /** 业务身份缺失（A5 之前登记的旧格式事件反序列化得到 null）归一为空串，不抛异常（平台 SPI 计划“风险与应对”）。 */
     public AftersaleRefunded {
         bizCode = bizCode == null ? "" : bizCode;
         testOrder = Boolean.TRUE.equals(testOrder);
-    }
-
-    /** 追加 testOrder 之前的签名（变更 iteration-5 #1056）。 */
-    public AftersaleRefunded(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String aftersaleNo,
-            String orderNo,
-            String parentOrderNo,
-            long userId,
-            long sellerId,
-            String refundNo,
-            Money refundTotal,
-            Money refundFreight,
-            Money sellerBorneFreight,
-            List<RefundSplitBrief> freightSplits,
-            Money returnLabelFee,
-            Money giftDeduction,
-            Money restockingFee,
-            String responsibility,
-            boolean shippedBeforeRefund,
-            List<RefundedItem> items,
-            List<GiftOutcome> gifts,
-            String type,
-            String systemTrigger,
-            boolean refundOnScan,
-            String reasonCode,
-            String bizCode) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                aftersaleNo,
-                orderNo,
-                parentOrderNo,
-                userId,
-                sellerId,
-                refundNo,
-                refundTotal,
-                refundFreight,
-                sellerBorneFreight,
-                freightSplits,
-                returnLabelFee,
-                giftDeduction,
-                restockingFee,
-                responsibility,
-                shippedBeforeRefund,
-                items,
-                gifts,
-                type,
-                systemTrigger,
-                refundOnScan,
-                reasonCode,
-                bizCode,
-                false);
     }
 }

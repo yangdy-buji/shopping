@@ -31,48 +31,14 @@ public record OrderCreated(
         Instant payDeadline,
         Map<String, String> parentExtAttrs,
         Map<String, Map<String, String>> orderExtAttrs,
-        String bizCode,
-        Boolean testOrder)
+        Boolean testOrder,
+        String bizCode)
         implements DomainEvent, BizCoded {
 
     /** 旧格式（A3 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常（平台 SPI 计划“风险与应对”）。 */
     public OrderCreated {
         bizCode = bizCode == null ? "" : bizCode;
         testOrder = Boolean.TRUE.equals(testOrder);
-    }
-
-    /** 追加 testOrder 之前的签名（变更 iteration-5 #1056）。 */
-    public OrderCreated(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            long userId,
-            String source,
-            List<Long> cartItemIds,
-            List<String> orderNos,
-            List<OrderLineBrief> lines,
-            List<AppliedDiscount> discounts,
-            Money payAmount,
-            Instant payDeadline,
-            Map<String, String> parentExtAttrs,
-            Map<String, Map<String, String>> orderExtAttrs,
-            String bizCode) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                userId,
-                source,
-                cartItemIds,
-                orderNos,
-                lines,
-                discounts,
-                payAmount,
-                payDeadline,
-                parentExtAttrs,
-                orderExtAttrs,
-                bizCode,
-                false);
     }
 
     /**

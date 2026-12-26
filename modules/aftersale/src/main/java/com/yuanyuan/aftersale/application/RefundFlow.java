@@ -511,7 +511,7 @@ class RefundFlow {
                 o.systemTrigger,
                 Boolean.TRUE.equals(o.refundOnScan),
                 o.reasonCode,
-                o.bizCode,
-                orderTags.isTestOrder(o.orderNo));
+                orderTags.isTestOrder(o.orderNo),
+                o.bizCode);
     }
 }

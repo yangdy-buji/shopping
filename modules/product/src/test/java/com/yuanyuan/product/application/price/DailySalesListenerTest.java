@@ -85,6 +85,7 @@ class DailySalesListenerTest {
                 false,
                 false,
                 1,
+                false,
                 "self.vsmall.2c"));
         verify(sales)
                 .add(eq(7L), eq(LocalDate.of(2026, 11, 2)), argThat(v -> v.compareTo(new BigDecimal("3")) == 0), any());
@@ -121,6 +122,7 @@ class DailySalesListenerTest {
                 null,
                 false,
                 null,
+                false,
                 "self.vsmall.2c");
         listener.on(e);
         verify(sales)
@@ -155,6 +157,7 @@ class DailySalesListenerTest {
                 false,
                 false,
                 1,
+                false,
                 "self.vsmall.2c"));
         verify(sales, never()).add(eq(9L), any(), any(), any());
         verify(sales, never()).syncPriceDaily(eq(9L), any());
