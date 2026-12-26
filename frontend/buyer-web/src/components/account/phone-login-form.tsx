@@ -17,6 +17,9 @@ import { PhoneAuthError, usePhoneAuth, withNext } from "./use-phone-auth";
 /** 本机已提示过设密码；只提示一次，不每次登录都打断。 */
 const PROMPTED_KEY = "vs.password-prompted";
 
+/** 支付宝按钮：白底、支付宝蓝描边、大图标；没勾选协议时仍是白底，图标保持原色。 */
+const ALIPAY_BUTTON = "w-full min-h-12! border-[#1677ff]! text-base! text-ink! hover:bg-[#1677ff]/5! disabled:border-line-strong! disabled:bg-surface! disabled:text-ink-muted!";
+
 function promptOnce(): boolean {
   try {
     if (localStorage.getItem(PROMPTED_KEY)) return false;
@@ -97,7 +100,7 @@ export function PhoneLoginForm({ sms, wechat, alipay = false }: { sms: boolean; 
   const alipayMessage =
     alipayResult === "error" ? t("alipayFailed") : alipayResult === "cancelled" ? t("alipayCancelled") : undefined;
   const alipayHref = `/api/buyer/v1/auth/alipay/authorize?next=${encodeURIComponent(next)}`;
-  const alipayLabel = <><BrandIcon method="ALIPAY" size={20} />{t("alipay")}</>;
+  const alipayLabel = <><BrandIcon method="ALIPAY" size={28} />{t("alipay")}</>;
   const wechatHref = `/api/buyer/v1/auth/wechat/authorize?next=${encodeURIComponent(next)}`;
   return (
     <div className="mx-auto max-w-sm space-y-6">
@@ -165,9 +168,9 @@ export function PhoneLoginForm({ sms, wechat, alipay = false }: { sms: boolean; 
         <div className="space-y-3">
           <p className="text-center text-sm text-ink-muted">{t("or")}</p>
           {agreed ? (
-            <Button asChild variant="secondary" className="w-full"><a href={alipayHref}>{alipayLabel}</a></Button>
+            <Button asChild variant="secondary" className={ALIPAY_BUTTON}><a href={alipayHref}>{alipayLabel}</a></Button>
           ) : (
-            <Button variant="secondary" className="w-full" disabled>{alipayLabel}</Button>
+            <Button variant="secondary" className={ALIPAY_BUTTON} disabled>{alipayLabel}</Button>
           )}
           {!wechat && <SignupAgreement checked={agreed} onChange={setAgreed} />}
         </div>
