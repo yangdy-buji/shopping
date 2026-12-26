@@ -16,7 +16,7 @@
 | Profile | `cn`。美国站与 B2B 站不绑定 |
 | 站点 / 身份 | `vsshop.2c` 的 `logistics.providers` 含 `sf`，连接 `sf-open`；`shop.channel.logistics.providers` 含 `sf`。排在第一位的才是当前提供方，缺省是 `kdniao` |
 | 凭证（secrets 文件） | `partnerId`（顾客编码）→ `SHOP_SECRET_<环境>_SF_PARTNER_ID`；`checkWord`（校验码）→ `SHOP_SECRET_<环境>_SF_CHECK_WORD`；`monthlyCard`（月结卡号）→ `SHOP_SECRET_<环境>_SF_MONTHLY_CARD`；`pushToken`（推送地址密钥，可空）→ `SHOP_SECRET_<环境>_SF_PUSH_TOKEN` |
-| 可选参数 | `SF_ENVIRONMENT`（缺省 `SANDBOX`，正式环境 `LIVE`）、`SF_BASE_URL`（填了所有请求发到这里）、`SF_SIGN_TYPE`（`simple` 缺省 / `standard`，与顺丰控制台里应用的设置一致）、`SF_BUSINESS_TYPE`（缺省 2 顺丰标快）、`SF_EXPRESS_TYPE` / `SF_RETURN_EXPRESS_TYPE`（打单的快件产品）、`SF_LABEL_TEMPLATE`（面单模板，缺省 76×130 毫米）、`SF_GOODS_NAME`、`SF_CONNECT_TIMEOUT_MS`、`SF_READ_TIMEOUT_MS`、`SF_API_CONNECT_TIMEOUT_MS`、`SF_API_TIMEOUT_MS` |
+| 可选参数 | `SF_ENVIRONMENT`（缺省 `SANDBOX`，正式环境 `LIVE`）、`SF_BASE_URL`（填了所有请求发到这里）、`SF_SIGN_TYPE`（`simple` 缺省 / `standard`，与顺丰控制台里应用的设置一致）、`SF_BUSINESS_TYPE`（缺省 2 顺丰标快）、`SF_EXPRESS_TYPE` / `SF_RETURN_EXPRESS_TYPE`（打单的快件产品）、`SF_LABEL_TEMPLATE`（面单模板，缺省 100×150 毫米）、`SF_GOODS_NAME`、`SF_CONNECT_TIMEOUT_MS`、`SF_READ_TIMEOUT_MS`、`SF_API_CONNECT_TIMEOUT_MS`、`SF_API_TIMEOUT_MS` |
 
 仓库是公开的：顾客编码、校验码、月结卡号都不要写进仓库。
 

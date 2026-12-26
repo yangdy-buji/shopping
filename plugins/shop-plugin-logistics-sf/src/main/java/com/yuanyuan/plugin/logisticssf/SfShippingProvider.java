@@ -41,7 +41,7 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * 连接：凭证 {@code partnerId}（顾客编码）、{@code checkWord}（校验码）、{@code monthlyCard}（月结卡号）、{@code pushToken}（推送地址密钥，
  * 至少 24 位，没配时拒收推送）；参数 {@code express-type} / {@code return-express-type}（发货与退货的快件产品，缺省同 {@code business-type}）、
- * {@code label-template}（面单模板编码去掉末尾顾客编码的部分，缺省 {@code fm_76130_standard}）、{@code goods-name}（托寄物名称，缺省「商品」）、
+ * {@code label-template}（面单模板编码去掉末尾顾客编码的部分，缺省 {@code fm_150_standard}）、{@code goods-name}（托寄物名称，缺省「商品」）、
  * {@code api-timeout-ms}（打单、取消、面单、轨迹，10000）、{@code business-type}（缺省 2 标快）、{@code sign-type}（{@code simple} 缺省 / {@code standard}）、{@code base-url}（填了就发到这里，
  * 测试或换网关用；不填按连接环境取生产或沙箱）、{@code connect-timeout-ms} / {@code read-timeout-ms}（查时效，500 / 1500）、{@code api-connect-timeout-ms}（其余接口的连接超时，3000）、
  * {@code cost-timeout-ms}（查运费，10000）。

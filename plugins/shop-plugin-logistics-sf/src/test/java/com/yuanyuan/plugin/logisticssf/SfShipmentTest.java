@@ -203,7 +203,7 @@ class SfShipmentTest {
         assertThat(new String(provider.labels().orElseThrow().downloadLabel(ctx(Map.of()), ref)))
                 .startsWith("%PDF");
         JsonNode m = sent(0);
-        assertThat(m.path("templateCode").asString()).isEqualTo("fm_76130_standard_PARTNER1");
+        assertThat(m.path("templateCode").asString()).isEqualTo("fm_150_standard_PARTNER1");
         assertThat(m.path("documents").path(0).path("masterWaybillNo").asString())
                 .isEqualTo(SfFixtures.WAYBILL);
         assertThat(m.path("sync").asBoolean()).isTrue();

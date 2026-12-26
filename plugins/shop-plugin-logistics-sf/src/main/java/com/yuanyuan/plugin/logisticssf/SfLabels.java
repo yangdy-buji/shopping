@@ -211,7 +211,7 @@ final class SfLabels implements LabelPort {
     public byte[] downloadLabel(CallContext ctx, String labelUrl) {
         LabelRef ref = LabelRef.parse(labelUrl);
         ObjectNode body = SfClient.JSON.createObjectNode();
-        String template = PluginSettings.nonBlank(ctx, "label-template").orElse("fm_76130_standard");
+        String template = PluginSettings.nonBlank(ctx, "label-template").orElse("fm_150_standard");
         // 模板编码以顾客编码结尾，运行时拼，不写进配置与日志
         body.put("templateCode", template + "_" + SfClient.credential(ctx, "partnerId"));
         body.put("version", "2.0");

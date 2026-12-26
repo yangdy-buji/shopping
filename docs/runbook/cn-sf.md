@@ -17,8 +17,8 @@
 
 ## 第一次切到顺丰
 1. 按“配置”填好 secrets，`SF_ENVIRONMENT=LIVE`。后台顺丰变成可选，就说明凭证读到了（只检查有没有填，不检查对不对）。
-2. 在顺丰控制台核对本应用已关联并上线：下单 `EXP_RECE_CREATE_ORDER`、取消 `EXP_RECE_UPDATE_ORDER`、查单 `EXP_RECE_SEARCH_ORDER_RESP`、面单 `COM_RECE_CLOUD_PRINT_WAYBILLS`、路由查询 `EXP_RECE_SEARCH_ROUTES`、路由推送 `RoutePushService`。
-3. 在控制台看面单模板编码，去掉末尾的“_顾客编码”填到 `SF_LABEL_TEMPLATE`。缺省 `fm_76130_standard` 是 76×130 毫米；快递鸟现在出的是 100×150。公开文档里只见到 76×130、76×165、210 几种，没见到 100×150，要用这个尺寸先在控制台确认有没有对应模板。
+2. 在顺丰控制台把这些接口从“测试中”申请上线，并核对都已生效（2026-12-26：前五个已关联、测试中；`RoutePushService` 等部署后再关联）：下单 `EXP_RECE_CREATE_ORDER`、取消 `EXP_RECE_UPDATE_ORDER`、查单 `EXP_RECE_SEARCH_ORDER_RESP`、面单 `COM_RECE_CLOUD_PRINT_WAYBILLS`、路由查询 `EXP_RECE_SEARCH_ROUTES`、路由推送 `RoutePushService`。
+3. 面单模板缺省 `fm_150_standard`，100×150 毫米，与快递鸟现在的尺寸一致，控制台里已勾选。要用 76×130 毫米的纸，把 `SF_LABEL_TEMPLATE` 改成 `fm_76130_standard`（填控制台里的编码，去掉末尾的“_顾客编码”）。
 4. 填推送地址（见下）。
 5. 切换后先打一单：看面单尺寸和内容、扫一次条码，再作废，到顺丰控制台确认已取消。没问题再放开。
 
@@ -54,7 +54,7 @@
 | 查时效的产品（缺省 2 顺丰标快，1 顺丰特快） | `SF_BUSINESS_TYPE` |
 | 打单的快件产品（缺省同查时效的产品） | `SF_EXPRESS_TYPE` |
 | 退货上门取件的快件产品（缺省同发货） | `SF_RETURN_EXPRESS_TYPE` |
-| 面单模板（去掉末尾“_顾客编码”，缺省 `fm_76130_standard`） | `SF_LABEL_TEMPLATE` |
+| 面单模板（去掉末尾“_顾客编码”，缺省 `fm_150_standard`，100×150 毫米） | `SF_LABEL_TEMPLATE` |
 | 面单上的托寄物名称（缺省“商品”） | `SF_GOODS_NAME` |
 | 网关（缺省按环境选；填了就只发到这里） | `SF_BASE_URL` |
 

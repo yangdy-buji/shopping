@@ -162,8 +162,8 @@ shop:
           # 打单的快件产品，空为同 business-type；退货件可另配
           express-type: ${SF_EXPRESS_TYPE:}
           return-express-type: ${SF_RETURN_EXPRESS_TYPE:}
-          # 面单模板编码去掉末尾“_顾客编码”的部分，按顺丰控制台里已有的模板填；缺省 76×130 毫米
-          label-template: ${SF_LABEL_TEMPLATE:fm_76130_standard}
+          # 面单模板编码去掉末尾“_顾客编码”的部分，按顺丰控制台里已有的模板填；缺省 100×150 毫米
+          label-template: ${SF_LABEL_TEMPLATE:fm_150_standard}
           goods-name: ${SF_GOODS_NAME:商品}
           # 打单、取消、面单、轨迹、运费的超时；上面两个只管买家页面在等的查时效
           api-connect-timeout-ms: ${SF_API_CONNECT_TIMEOUT_MS:3000}
