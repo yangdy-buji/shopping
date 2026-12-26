@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * ChannelLogisticsApi 实现：按 provider 路由到 {@link LogisticsProvider}。本部署启用的提供方是 {@code shop.channel.logistics.providers}
- * （缺省 easypost；中国站 profile cn 为 kdniao，C3-3a，cn-#33），不带 provider 的调用用其中第一个；没启用的 code 按不支持拒绝。
+ * （缺省 easypost；中国站 profile cn 为 kdniao,sf，cn-#33、cn-#126），不带 provider 的调用用其中第一个；没启用的 code 按不支持拒绝。
  *
  * <p>购买面单防重复（EasyPost 无 Idempotency-Key，变更 #44）：调用前按 (provider, CREATE_SHIPMENT, idempotencyKey) 登记本次要购买的 Shipment；
  * 已 SUCCEEDED 直接返回登记结果（不再请求供应商）；上次登记的 Shipment 若已买到面单（进程在写回前中断）则返回它，否则购买本次的 Shipment。

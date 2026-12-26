@@ -6,7 +6,7 @@
 实现 `shop-spi-logistics` 1.4 的 `ShippingProvider`（包 code `logistics-sf`，提供方 code `sf`，`critical=false`）。能力 DELIVERY_TIME（EXP_RECE_QUERY_DELIVERTM）、SHIPPING_COST（清单运费）。HTTP 用 JDK `HttpClient`，签名 `SfCodec`，JSON 用包私有的 Jackson。
 
 ## 连接
-- 凭证 `partnerId`、`checkWord`、`monthlyCard`，三项齐全 health 才 UP（不访问顺丰）。
+- 凭证 `partnerId`、`checkWord` 齐全 health 才 UP（不访问顺丰）；`monthlyCard` 可空，查时效时带上。
 - 参数 `sign-type`、`business-type`、`base-url`、`connect-timeout-ms`（500）、`read-timeout-ms`（1500，查时效）、`cost-timeout-ms`（10000，查运费）。
 - 生产 `https://sfapi.sf-express.com/std/service`（控制台显示、已实测；公开文档写的是 bspgw），沙箱 `https://sfapi-sbox.sf-express.com/std/service`。
 

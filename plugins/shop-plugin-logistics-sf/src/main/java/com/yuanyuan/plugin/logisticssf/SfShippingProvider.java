@@ -46,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 顺丰开放平台接入包（cn-#126）：只查时效与实际运费，不打单、不查轨迹（面单与轨迹仍走快递鸟）。
+ * 顺丰开放平台接入包（cn-#126）：目前能查时效与实际运费；打单与轨迹还没实现，补齐前不能设为当前物流提供方（同一站点同一时间只用一家）。
  *
  * <ul>
  *   <li>预计送达 {@code EXP_RECE_QUERY_DELIVERTM}：按寄件市、收件市、揽收时间与重量查，不要价格；取连接参数 {@code business-type}
