@@ -37,7 +37,7 @@
   staging 重新部署不影响 Tunnel 容器（compose 网络不重建）；`docker compose down` 后要 `docker network connect shop-staging_default shop-staging-b2b-tunnel` 或重建容器。
 - **cloudflared 登录证书只在 vs**（`~/.cloudflared/cert.pem`，用户浏览器授权一次）；Tunnel 令牌与凭证不经过对话、不入仓库。
 - **vs 的 `staging.secrets` 加了**：`B2B_EDGE_KEYS`（vs 上 `openssl rand -hex 32` 生成，不打印）、`B2B_ALLOWED_ORIGINS=https://b2b.voyageseek.pages.dev,https://voyageseekllc.com,https://www.voyageseekllc.com`、
-  `B2B_PUBLIC_URL=https://b2b.voyageseek.pages.dev`、`TURNSTILE_ENABLED=true` 与 Cloudflare 公开的**测试** key（总通过，脚本验收用；2026-12-24 已换成正式 widget，见第 4 节）。原文件备份 `staging.secrets.bak.20261126`。
+  `B2B_PUBLIC_URL=https://b2b.voyageseek.pages.dev`、`TURNSTILE_ENABLED=true` 与 Cloudflare 公开的**测试** key（总通过，脚本验收用；正式 widget 的状态见第 4 节）。原文件备份 `staging.secrets.bak.20261126`。
 - **Pages 变量**（预览与生产两个环境都指向 staging）：`API_ORIGIN=https://b2b-api-staging.vsmall.cc`、`EDGE_KEY`（加密）；生产环境另加 `R2_ENDPOINT`、`R2_BUCKET=voyageseek-site`、`SNAPSHOT_PREFIX=staging/` 与 R2 令牌（加密）。
   写法：本机 `wrangler login` 后用它的 OAuth 令牌调 Pages API，值从本机 `b2b-site.staging.secrets` 与 vs 读入，不经过对话。上线前改回生产桶与生产后端（第 4 节、`b2b-site.md`）。
 - **本机网络（T-Mobile 家庭宽带）会拦新建域名**：对 `b2b-api-staging.vsmall.cc` 直接 curl 会被转到运营商的安全警告页（http 302、https 握手失败），vs 同样。验证改走 Pages 站点（Function 在 Cloudflare 边缘回源，不经本地网络），或换网络。
@@ -60,7 +60,7 @@
 
 ## 4. Turnstile
 
-**现状（2026-12-24，b2b-#50）**：staging 用正式 widget `voyageseek-b2b`（VoyageSeek LLC 账号，managed；域名 voyageseekllc.com、b2b.voyageseek.pages.dev、www-staging.vsmall.cc），密钥在 vs 的 `staging.secrets`，随 12-25 的每日部署生效。回退：复制 `staging.secrets.bak.20261224-turnstile` 回去再部署。`b2b_flows.py`、`xs_mail_probe.py` 缺省发测试令牌，对 staging 跑时要人机验证的步骤会失败；要跑先临时换回测试 key。
+**现状（2026-12-26，b2b-#51）**：staging 用 Cloudflare 公开**测试** key。正式 widget `voyageseek-b2b`（VoyageSeek LLC 账号，managed；域名 voyageseekllc.com、b2b.voyageseek.pages.dev、www-staging.vsmall.cc）12-25 上线后在用户浏览器报 300030，当天换回；正式密钥在 vs 的 `~/.config/yuanyuan/staging.secrets.bak.20261225-turnstile-live`。换正式：先在真实浏览器确认正式 site key 能拿到令牌，再只改 `staging.secrets` 的 `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY` 两行（不要整份覆盖）并重新部署，真人提交一次询盘，最后同步摩天轮备份。用正式 key 时 `b2b_flows.py`、`xs_mail_probe.py` 的测试令牌会失败。
 
 站点与后端用同一对 Cloudflare Turnstile 密钥（站点 Key 给页面，Secret 给后端）。没配或 `TURNSTILE_ENABLED=false`：风控要求人机时后端按“稍后再试”拒绝，匿名上传与登录链接也受影响，所以接通 staging 联调时要么开 Turnstile，要么用 Cloudflare 提供的测试 Key。生产预检要求 `TURNSTILE_ENABLED=true`（`b2b-site.md` 的“B2B 部署档”）。
 
