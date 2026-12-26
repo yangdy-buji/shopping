@@ -9,7 +9,10 @@ import { rememberDeliveryZip } from "@/lib/delivery-zip";
 import { hiddenOn, MobileTabBar } from "./mobile-tab-bar";
 
 let pathname = "/";
-vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => pathname,
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 type Route = { method?: string; path: string; status?: number; body?: unknown };
 let routes: Route[] = [];

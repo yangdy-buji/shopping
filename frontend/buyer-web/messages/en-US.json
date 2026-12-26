@@ -629,7 +629,14 @@
     "socialIdentities": {
       "youCanStillSignIn": "You can still sign in with a code sent to your email after removing these.",
       "signIn": "{value} sign-in",
-      "remove": "Remove"
+      "remove": "Remove",
+      "alipay": "Alipay",
+      "link": "Link",
+      "youCanStillUsePhone": "You can still sign in with your mobile number after removing this.",
+      "alipayLinked": "Alipay is linked. You can use it to sign in next time.",
+      "alipayCancelled": "Linking was cancelled.",
+      "alipayConflict": "This Alipay is already linked to another account, or your account is linked to a different Alipay. Remove that link first.",
+      "alipayFailed": "We could not link Alipay. Please try again."
     },
     "unsubscribe": {
       "loading": "Loading…",
@@ -701,6 +708,15 @@
       "deviceSignedOut": "That device has been signed out.",
       "wechat": "Continue with WeChat",
       "wechatFailed": "We could not sign you in with WeChat. Please try again or use your mobile number.",
+      "alipay": "Continue with Alipay",
+      "alipayFailed": "We could not sign you in with Alipay. Please try again or use your mobile number.",
+      "alipayCancelled": "Alipay sign-in was cancelled. You can try again or use your mobile number.",
+      "alipayBindTitle": "Add your mobile number",
+      "alipayBindWhy": "This is your first time signing in with Alipay. Verify your mobile number to finish. If you already have an account with this number, we link Alipay to it.",
+      "alipayBindPasswordWhy": "Enter your mobile number and password. We link Alipay to your account, with no text message needed.",
+      "alipayBindSubmit": "Finish and sign in",
+      "alipayBindUsePassword": "I have an account and password",
+      "alipayBindUseSms": "Use a text message code",
       "or": "or",
       "challengeRequired": "Please complete the security check below, then try again.",
       "agreement": "I have read and agree to the <terms>Terms of Use</terms> and <privacy>Privacy Policy</privacy>, and confirm I am at least 14 years old.",

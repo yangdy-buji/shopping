@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 177 个路径、193 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 181 个路径、197 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -10,7 +10,7 @@
 
 - [站点设置](#站点设置)（3）
 - [登录与会话](#登录与会话)（28）
-- [登录与会话（手机号、微信）](#登录与会话手机号微信)（6）
+- [登录与会话（手机号、微信）](#登录与会话手机号微信)（10）
 - [账户资料](#账户资料)（4）
 - [收货地址](#收货地址)（5）
 - [行政区划](#行政区划)（1）
@@ -83,6 +83,7 @@ string[]
 
 ```ts
 {
+  alipayLogin?: boolean
   announcement?: {
     link?: string
     text?: string
@@ -148,8 +149,8 @@ string[]
 | POST | `/auth/sessions/revoke` | “不是我”：凭邮件中的一次性令牌登出该设备 |
 | DELETE | `/auth/sessions/{sessionId}` | 远程登出某个设备 |
 | POST | `/auth/social/bind` | 同邮箱账号：输入发到该邮箱的验证码后绑定并登录 |
-| GET | `/auth/social/identities` | 已绑定的 Google、Apple 登录 |
-| DELETE | `/auth/social/identities/{provider}` | 解绑 Google 或 Apple 登录（邮箱验证码仍可登录；发安全提醒邮件） |
+| GET | `/auth/social/identities` | 已绑定的第三方登录（Google、Apple、支付宝） |
+| DELETE | `/auth/social/identities/{provider}` | 解绑 Google、Apple 或支付宝登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件） |
 | POST | `/auth/step-up/start` | 开始二次验证（查看凭证）：向账号邮箱发验证码 |
 | POST | `/auth/step-up/verify` | 校验验证码，返回 10 分钟有效的验证令牌 |
 | GET | `/auth/{provider}/authorize` | 跳转到身份提供方授权页 |
@@ -555,7 +556,7 @@ string[]
 
 ### GET /auth/social/identities
 
-已绑定的 Google、Apple 登录
+已绑定的第三方登录（Google、Apple、支付宝）
 
 响应：
 
@@ -568,7 +569,7 @@ string[]
 
 ### DELETE /auth/social/identities/{provider}
 
-解绑 Google 或 Apple 登录（邮箱验证码仍可登录；发安全提醒邮件）
+解绑 Google、Apple 或支付宝登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -653,12 +654,71 @@ string[]
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
+| GET | `/auth/alipay/authorize` | 跳转到支付宝授权页登录（电脑浏览器与支付宝 App 内置浏览器） |
+| POST | `/auth/alipay/bind-phone` | 支付宝首次登录绑定手机号（手机号已有账号则合并）并登录：短信验证码，或已有账号的登录密码 |
+| GET | `/auth/alipay/callback` | 支付宝授权回调 |
+| GET | `/auth/alipay/link` | 已登录的买家绑定支付宝：跳转到支付宝授权页（15 分钟内没登录过先去重新登录） |
 | GET | `/auth/wechat/authorize` | 公众号 H5：跳转到微信网页授权页（只在微信内置浏览器里有效） |
 | POST | `/auth/wechat/bind-phone` | 微信首次登录绑定手机号（手机号已有账号则合并）并登录 |
 | GET | `/auth/wechat/callback` | 公众号 H5：微信网页授权回调 |
 | POST | `/auth/wechat/login` | 小程序 / App 微信登录：用 code 换身份；已有账号即登录，否则返回 PHONE_REQUIRED 与绑定令牌 |
 | GET | `/auth/wechat/payer` | 公众号 H5：付款前静默授权取付款人 openid（只在微信内置浏览器里有效） |
 | GET | `/auth/wechat/payer-callback` | 公众号 H5：付款人静默授权回调（openid 记在会话里，跳回付款页） |
+
+### GET /auth/alipay/authorize
+
+跳转到支付宝授权页登录（电脑浏览器与支付宝 App 内置浏览器）
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `next` | 查询 | string | 否 |  |
+
+响应：无内容。
+
+### POST /auth/alipay/bind-phone
+
+支付宝首次登录绑定手机号（手机号已有账号则合并）并登录：短信验证码，或已有账号的登录密码
+
+请求体：
+
+```ts
+{
+  agreementAccepted?: boolean
+  challengeId?: string
+  challengeToken?: string
+  code?: string
+  password?: string
+  phone: string
+}
+```
+
+响应：
+
+```ts
+{
+  displayName?: string
+  newlyRegistered?: boolean
+  sessionToken?: string
+  userId?: string
+}
+```
+
+### GET /auth/alipay/callback
+
+支付宝授权回调
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `auth_code` | 查询 | string | 否 |  |
+| `state` | 查询 | string | 否 |  |
+
+响应：无内容。
+
+### GET /auth/alipay/link
+
+已登录的买家绑定支付宝：跳转到支付宝授权页（15 分钟内没登录过先去重新登录）
+
+响应：无内容。
 
 ### GET /auth/wechat/authorize
 

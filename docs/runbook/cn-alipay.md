@@ -2,6 +2,8 @@
 
 接入包 `payment-alipay` 随镜像发布，只有 profile `cn` 登记（`shop.channel.payment.providers` 含 alipay，`vsshop.2c` 绑定连接 `alipay-main`）。网页下单后整页跳到支付宝收银台（电脑网站支付），付款后回到结果页；小程序与 App 不出支付宝。手机浏览器改用手机网站支付的入口随 C4-2。
 
+支付宝登录共用本应用与密钥，见 `docs/runbook/cn-alipay-login.md`（cn-#122）。
+
 ## 需要的资料（用户待办）
 - 支付宝开放平台网页 / 移动应用的 AppID，签约「电脑网站支付」「手机网站支付」，应用已上线。
 - 接口加签方式选**公钥模式**、RSA2：应用私钥（自己生成，PKCS#8）与支付宝公钥（开放平台上传应用公钥后取得）。本包不支持公钥证书模式。

@@ -16,7 +16,7 @@
 | App | `WECHAT_APP_APP_ID` | `WECHAT_APP_APP_SECRET` |
 
 - 密钥走凭据管家（`secret:`），不写进仓库与 compose 文件。某端没配时该端的接口返回“登录方式未开放”。
-- 登录方式：中国站 `shop.auth.login-methods=password,phone-otp,wechat`（`application-cn.yml`）；buyer-web 登录页只在微信内置浏览器里、且公众号（H5）的 AppID 与密钥都已配置时显示微信按钮（cn-#121），配好后自动出现（站点设置有 60 秒缓存）。
+- 登录方式：中国站 `shop.auth.login-methods=password,phone-otp,wechat,alipay`（`application-cn.yml`）；buyer-web 登录页只在微信内置浏览器里、且公众号（H5）的 AppID 与密钥都已配置时显示微信按钮（cn-#121），配好后自动出现（站点设置有 60 秒缓存）。
 - 请求头会话：`shop.auth.header-session.enabled`（中国站 `true`，美国站 `false`）。
 - 最低版本：`CLIENT_MIN_VERSION_MINIPROGRAM` / `CLIENT_MIN_VERSION_APP`（如 `1.2.0`）；留空不检查。配了之后，低于下限或不带 `X-App-Version` 的小程序 / App 请求返回 426 `COMMON_CLIENT_UPGRADE_REQUIRED`，客户端提示升级。
 

@@ -179,13 +179,22 @@ shop:
   # 电子发票（C3-4c，cn-#39）：买家对子单申请开票，子单完成后经 channel-tax 的发票服务商（诺诺）开具；缺省跟随 shop.site.tax-inclusive
   invoice:
     enabled: true
-  # 买家登录方式（cn-#12、cn-#27、cn-#28）：中国站手机号验证码与微信登录；站点设置接口下发同一列表，未开放的方式接口拒绝
-  # 微信 AppID 与密钥见 application.yml 的 shop.wechat（环境变量 WECHAT_*）
+  # 支付宝登录（cn-#122）：与支付宝支付同一个应用、同一对密钥。应用后台填好“授权回调地址”（<买家站>/api/buyer/v1/auth/alipay/callback）后
+  # 才设 ALIPAY_LOGIN_ENABLED=true，没开时登录页不显示；授权页随网关取正式或沙箱（docs/runbook/cn-alipay-login.md）
+  alipay-login:
+    enabled: ${ALIPAY_LOGIN_ENABLED:false}
+    app-id: ${ALIPAY_APP_ID:}
+    gateway-url: ${ALIPAY_GATEWAY_URL:https://openapi.alipay.com/gateway.do}
+    authorize-url: ${ALIPAY_AUTHORIZE_URL:}
+    app-private-key-ref: ${ALIPAY_APP_PRIVATE_KEY_REF:secret:${shop.env}/alipay/app-private-key}
+    alipay-public-key-ref: ${ALIPAY_PUBLIC_KEY_REF:secret:${shop.env}/alipay/public-key}
   legal:
-    privacy-version: ${PRIVACY_VERSION:cn-2026-12-23.2}
+    privacy-version: ${PRIVACY_VERSION:cn-2026-12-26}
+  # 买家登录方式（cn-#12、cn-#27、cn-#28）：中国站手机号、微信与支付宝登录；站点设置接口下发同一列表，未开放的方式接口拒绝
+  # 微信 AppID 与密钥见 application.yml 的 shop.wechat（环境变量 WECHAT_*）
   auth:
     # password：手机号 + 密码登录；打开后注册与登录分开，登录短信只发给已注册的手机号（cn-#97）
-    login-methods: password,phone-otp,wechat
+    login-methods: password,phone-otp,wechat,alipay
     # 注册须勾选“已阅读并同意《用户协议》《隐私政策》，并确认已年满十四周岁”（cn-#63）：手机号、微信、小程序新建账号都校验，同意证据带渠道
     signup-agreement-required: true
     # 小程序 / App 用请求头会话（X-Session-Token + X-Client-Type）
@@ -229,7 +238,7 @@ shop:
       "[site.business-license.legal-representative]": ${SITE_LEGAL_REPRESENTATIVE:${SHOP_SECRET_SITE_LEGAL_REPRESENTATIVE:}}
       "[site.business-license.registered-capital]": ${SITE_BUSINESS_LICENSE_REGISTERED_CAPITAL:}
       # 中国站条款与隐私政策版本（cn-#63）：注册与下单记录的版本号，不沿用美国站页面日期；中文政策正文改动时与 shop.legal.privacy-version 一起改
-      "[site.legal.terms-version]": "cn-2026-12-23.2"
+      "[site.legal.terms-version]": "cn-2026-12-26"
       # 弃购提醒（cn-#65）：隐私政策承诺目前不做个性化推荐或定向推送，中国站每次部署写关（后台改开会被下次部署覆盖）
       "[notification.abandoned-cart.enabled]": "false"
       # 买家站字标（C5-2b，cn-#51）：中国站品牌名待用户定，先用站点域名

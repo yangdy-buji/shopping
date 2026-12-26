@@ -443,6 +443,12 @@ class CnSiteIntegrationTest {
         r.add(c + "settings.seller-id", () -> "2088000000000099");
         r.add(c + "credentials.appPrivateKey", () -> "env:test.alipay.appkey");
         r.add(c + "credentials.alipayPublicKey", () -> "env:test.alipay.publickey");
+        // 登录（cn-#122）：与支付同一个应用、同一对密钥
+        r.add("shop.alipay-login.enabled", () -> "true");
+        r.add("shop.alipay-login.app-id", () -> ALIPAY_APP_ID);
+        r.add("shop.alipay-login.gateway-url", ALIPAY::gateway);
+        r.add("shop.alipay-login.app-private-key-ref", () -> "env:test.alipay.appkey");
+        r.add("shop.alipay-login.alipay-public-key-ref", () -> "env:test.alipay.publickey");
         // 开放平台给的是不带 PEM 头的单行 Base64
         r.add(
                 "test.alipay.appkey",
@@ -650,7 +656,8 @@ class CnSiteIntegrationTest {
                 // 营业执照公示（cn-#62）：site-init 写入的统一社会信用代码
                 .contains("\"businessLicenseCreditCode\":\"91330106MA2KXXXX0B\"")
                 .contains("\"businessLicenseLegalRepresentative\":\"张三\"")
-                .contains("\"loginMethods\":[\"password\",\"phone-otp\",\"wechat\"]")
+                .contains("\"loginMethods\":[\"password\",\"phone-otp\",\"wechat\",\"alipay\"]")
+                .contains("\"alipayLogin\":true")
                 // 没配公众号：微信内置浏览器的登录页不显示“微信登录”（cn-#121）
                 .contains("\"wechatBrowserLogin\":false")
                 // 人民币没有卡类下限（cn-#29）
@@ -789,9 +796,7 @@ class CnSiteIntegrationTest {
                         .query((rs, i) -> rs.getString(1) + "|" + rs.getString(2) + "|" + rs.getString(3))
                         .list())
                 .containsExactly(
-                        "MINIMUM_AGE|cn-2026-12-23.2|web",
-                        "PRIVACY_POLICY|cn-2026-12-23.2|web",
-                        "TERMS|cn-2026-12-23.2|web");
+                        "MINIMUM_AGE|cn-2026-12-26|web", "PRIVACY_POLICY|cn-2026-12-26|web", "TERMS|cn-2026-12-26|web");
         assertThat(jdbc.sql("SELECT channel FROM otp_challenge WHERE id = :id")
                         .param("id", Long.parseLong(challengeId))
                         .query(String.class)
@@ -1003,6 +1008,108 @@ class CnSiteIntegrationTest {
         assertThat(post(other, phoneCookies, login, credentials(number, "q6v4n9c3"))
                         .statusCode())
                 .isEqualTo(200);
+    }
+
+    /**
+     * 支付宝登录（cn-#122）：首次登录绑定手机号注册，第二次直接登录、不发短信；已有账号在账户页绑定后也能用支付宝登录；
+     * 支付宝属于别的账号时拒绝，解绑后不能再登录。
+     */
+    @Test
+    void alipaySignsInAfterLinkingAPhoneOnceAndCanBeLinkedFromTheAccount() throws Exception {
+        CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient http = browser(cookies);
+        String number = "13800138031";
+        String bindPhone = "/api/buyer/v1/auth/alipay/bind-phone";
+
+        // 没有绑定令牌不能绑
+        assertThat(post(http, cookies, bindPhone, credentials(number, "x7k9m2p4"))
+                        .body())
+                .contains("AUTH_SOCIAL_BIND_EXPIRED");
+
+        assertThat(alipayReturns(http, "/api/buyer/v1/auth/alipay/authorize?next=/cart", "AC-1"))
+                .isEqualTo("/login?alipay=bind&next=%2Fcart");
+        assertThat(getPath(http, "/api/buyer/v1/auth/session").statusCode()).isEqualTo(401);
+
+        SMS.clear();
+        String challengeId = field(
+                post(http, cookies, "/api/buyer/v1/auth/otp/send", "{\"phone\":\"" + number + "\",\"wechatBind\":true}")
+                        .body(),
+                "challengeId");
+        String proof = "{\"phone\":\"" + number + "\",\"challengeId\":\"" + challengeId + "\",\"code\":\""
+                + lastSmsCode() + "\"";
+        assertThat(post(http, cookies, bindPhone, proof + "}").body()).contains("AUTH_SIGNUP_AGREEMENT_REQUIRED");
+        HttpResponse<String> bound = post(http, cookies, bindPhone, proof + ",\"agreementAccepted\":true}");
+        assertThat(bound.statusCode()).as(bound.body()).isEqualTo(200);
+        assertThat(bound.body()).contains("\"newlyRegistered\":true");
+        String userId = field(bound.body(), "userId");
+        assertThat(jdbc.sql("SELECT register_source FROM `user` WHERE id = :id")
+                        .param("id", Long.parseLong(userId))
+                        .query(String.class)
+                        .single())
+                .isEqualTo("ALIPAY");
+
+        // 换一个浏览器再用同一个支付宝：直接登录，不发短信
+        SMS.clear();
+        HttpClient second = browser(new CookieManager(null, CookiePolicy.ACCEPT_ALL));
+        assertThat(alipayReturns(second, "/api/buyer/v1/auth/alipay/authorize?next=/orders", "AC-1"))
+                .isEqualTo("/orders");
+        assertThat(getPath(second, "/api/buyer/v1/auth/session").body()).contains(userId);
+        assertThat(SMS).isEmpty();
+
+        // 已登录的账号再绑同一个支付宝幂等；绑另一个支付宝被拒
+        String link = "/api/buyer/v1/auth/alipay/link";
+        assertThat(alipayReturns(second, link, "AC-1")).isEqualTo("/account?alipay=linked");
+        assertThat(alipayReturns(second, link, "AC-2")).isEqualTo("/account?alipay=conflict");
+        assertThat(getPath(second, "/api/buyer/v1/auth/social/identities").body())
+                .contains("ALIPAY")
+                .doesNotContain("openid-");
+
+        // 解绑后同一个支付宝又要绑手机号；绑定只对发起授权的浏览器有效
+        assertThat(delete(http, cookies, "/api/buyer/v1/auth/social/identities/ALIPAY")
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(alipayReturns(second, link, "AC-1")).isEqualTo("/account?alipay=linked");
+        String location = getPath(second, "/api/buyer/v1/auth/alipay/authorize")
+                .headers()
+                .firstValue("Location")
+                .orElseThrow();
+        assertThat(getPath(http, alipayCallback(location, "AC-1"))
+                        .headers()
+                        .firstValue("Location")
+                        .orElseThrow())
+                .endsWith("/login?alipay=error");
+    }
+
+    /** 从站内地址跳支付宝授权页，再带授权码回来；返回站点最后跳去的地址。 */
+    private String alipayReturns(HttpClient http, String start, String authCode) throws Exception {
+        HttpResponse<String> out = getPath(http, start);
+        assertThat(out.statusCode()).as(out.body()).isEqualTo(302);
+        String location = out.headers().firstValue("Location").orElseThrow();
+        assertThat(location).contains("app_id=" + ALIPAY_APP_ID).contains("scope=auth_user");
+        HttpResponse<String> back = getPath(http, alipayCallback(location, authCode));
+        assertThat(back.statusCode()).as(back.body()).isEqualTo(302);
+        return back.headers().firstValue("Location").orElseThrow().replaceFirst("^https?://[^/]+", "");
+    }
+
+    private static String alipayCallback(String authorizeUrl, String authCode) {
+        Matcher m = Pattern.compile("[?&]state=([^&]+)").matcher(authorizeUrl);
+        assertThat(m.find()).isTrue();
+        return "/api/buyer/v1/auth/alipay/callback?auth_code=" + authCode + "&app_id=" + ALIPAY_APP_ID
+                + "&scope=auth_user&state=" + m.group(1);
+    }
+
+    private HttpResponse<String> delete(HttpClient http, CookieManager cookies, String path) throws Exception {
+        String xsrf = cookies.getCookieStore().getCookies().stream()
+                .filter(c -> c.getName().equals("XSRF-TOKEN"))
+                .map(java.net.HttpCookie::getValue)
+                .findFirst()
+                .orElseThrow();
+        return http.send(
+                HttpRequest.newBuilder(uri(path))
+                        .header("X-XSRF-TOKEN", xsrf)
+                        .DELETE()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpClient browser(CookieManager cookies) throws Exception {

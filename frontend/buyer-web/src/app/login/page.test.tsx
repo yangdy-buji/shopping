@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "./page";
 
-const state = vi.hoisted(() => ({ ua: "", wechatBrowserLogin: false }));
+const state = vi.hoisted(() => ({ ua: "", wechatBrowserLogin: false, alipayLogin: false }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
@@ -17,6 +17,7 @@ vi.mock("@/lib/site", async (orig) => {
       ...m.DEFAULT_SITE_SETTINGS,
       loginMethods: ["password", "phone-otp", "wechat"],
       wechatBrowserLogin: state.wechatBrowserLogin,
+      alipayLogin: state.alipayLogin,
     }),
   };
 });
@@ -51,5 +52,35 @@ describe("登录页的微信登录按钮（cn-#121）", () => {
   it("普通浏览器：公众号配置了也不显示", async () => {
     await open("Mozilla/5.0 Chrome/142", true);
     expect(wechatButton()).toBeNull();
+  });
+});
+
+describe("登录页的支付宝入口（cn-#122）", () => {
+  const DESKTOP = "Mozilla/5.0 (Windows NT 10.0) Chrome/142";
+  const alipayButton = () => screen.queryByRole("button", { name: /alipay/i });
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {}))));
+  afterEach(() => {
+    cleanup();
+    state.alipayLogin = false;
+    vi.unstubAllGlobals();
+  });
+
+  it("没配齐或手机普通浏览器不显示，电脑浏览器显示", async () => {
+    await open(DESKTOP, false);
+    expect(alipayButton()).toBeNull();
+    cleanup();
+    state.alipayLogin = true;
+    await open("Mozilla/5.0 (iPhone) Mobile Safari", false);
+    expect(alipayButton()).toBeNull();
+    cleanup();
+    await open(DESKTOP, false);
+    expect(alipayButton()).not.toBeNull();
+  });
+
+  it("首次登录回来（alipay=bind）显示绑定手机号页", async () => {
+    state.alipayLogin = true;
+    state.ua = DESKTOP;
+    render(await LoginPage({ searchParams: Promise.resolve({ alipay: "bind" }) }));
+    expect(screen.getByRole("heading", { name: "Add your mobile number" })).toBeTruthy();
   });
 });

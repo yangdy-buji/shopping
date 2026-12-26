@@ -1294,6 +1294,107 @@
         ]
       }
     },
+    "/api/buyer/v1/auth/alipay/authorize": {
+      "get": {
+        "operationId": "alipayAuthorize",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "next",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "跳转到支付宝授权页登录（电脑浏览器与支付宝 App 内置浏览器）",
+        "tags": [
+          "买家认证"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/alipay/bind-phone": {
+      "post": {
+        "operationId": "alipayBindPhone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlipayBindPhoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerSessionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "支付宝首次登录绑定手机号（手机号已有账号则合并）并登录：短信验证码，或已有账号的登录密码",
+        "tags": [
+          "买家认证"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/alipay/callback": {
+      "get": {
+        "operationId": "alipayCallback",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "auth_code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "支付宝授权回调",
+        "tags": [
+          "买家认证"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/alipay/link": {
+      "get": {
+        "operationId": "linkAlipay",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "已登录的买家绑定支付宝：跳转到支付宝授权页（15 分钟内没登录过先去重新登录）",
+        "tags": [
+          "买家认证"
+        ]
+      }
+    },
     "/api/buyer/v1/auth/email-change/confirm-current": {
       "post": {
         "operationId": "confirmCurrent",
@@ -1866,7 +1967,7 @@
             "description": "OK"
           }
         },
-        "summary": "已绑定的 Google、Apple 登录",
+        "summary": "已绑定的第三方登录（Google、Apple、支付宝）",
         "tags": [
           "buyer-auth"
         ]
@@ -1890,7 +1991,7 @@
             "description": "OK"
           }
         },
-        "summary": "解绑 Google 或 Apple 登录（邮箱验证码仍可登录；发安全提醒邮件）",
+        "summary": "解绑 Google、Apple 或支付宝登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件）",
         "tags": [
           "buyer-auth"
         ]
@@ -7553,6 +7654,33 @@
           }
         }
       },
+      "AlipayBindPhoneRequest": {
+        "type": "object",
+        "properties": {
+          "agreementAccepted": {
+            "type": "boolean"
+          },
+          "challengeId": {
+            "type": "string"
+          },
+          "challengeToken": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "phone"
+        ]
+      },
       "Announcement": {
         "type": "object",
         "properties": {
@@ -12635,6 +12763,9 @@
       "SiteSettingsResponse": {
         "type": "object",
         "properties": {
+          "alipayLogin": {
+            "type": "boolean"
+          },
           "announcement": {
             "$ref": "#/components/schemas/Announcement"
           },

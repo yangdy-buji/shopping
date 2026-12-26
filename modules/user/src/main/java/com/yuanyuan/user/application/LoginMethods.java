@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 /**
  * 本站点开放的买家登录方式（站点参数 {@code shop.auth.login-methods}，中国站 cn-#12、cn-#27）：站点设置接口下发给页面的列表与接口执行用同一份判定，
  * 页面不显示的方式接口也拒绝（{@link UserError#AUTH_LOGIN_METHOD_DISABLED}）。缺省 {@code email-otp,google,apple}（美国站不变），
- * 中国站 {@code password,phone-otp,wechat}（微信登录 cn-#28，密码登录 cn-#97）。写了不认识的方式启动失败。
+ * 中国站 {@code password,phone-otp,wechat,alipay}（微信登录 cn-#28，密码登录 cn-#97，支付宝登录 cn-#122）。写了不认识的方式启动失败。
  */
 @Component
 class LoginMethods {
@@ -25,8 +25,10 @@ class LoginMethods {
     static final String GOOGLE = "google";
     static final String APPLE = "apple";
     static final String WECHAT = "wechat";
+    /** 支付宝网页授权登录（cn-#122）。 */
+    static final String ALIPAY = "alipay";
 
-    private static final Set<String> KNOWN = Set.of(EMAIL_OTP, PHONE_OTP, PASSWORD, GOOGLE, APPLE, WECHAT);
+    private static final Set<String> KNOWN = Set.of(EMAIL_OTP, PHONE_OTP, PASSWORD, GOOGLE, APPLE, WECHAT, ALIPAY);
 
     private final List<String> enabled;
     private final boolean signUpAgreementRequired;

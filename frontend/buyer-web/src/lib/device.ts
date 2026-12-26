@@ -22,6 +22,15 @@ export function inWechatBrowser(n: Nav | undefined = nav()): boolean {
   return /MicroMessenger/i.test(n?.userAgent ?? "");
 }
 
+/**
+ * 这个浏览器里能否走支付宝网页授权登录（cn-#122）：电脑浏览器，或支付宝 App 内置浏览器。手机普通浏览器只能唤起支付宝 App 授权，
+ * 授权结果落在 App 里而不是原来的浏览器；微信里打不开支付宝。
+ */
+export function canUseAlipayLogin(n: Nav | undefined = nav()): boolean {
+  if (inWechatBrowser(n)) return false;
+  return /AlipayClient/i.test(n?.userAgent ?? "") || !isMobileBrowser(n);
+}
+
 /** 下单与支付请求带的发起端：手机浏览器 h5，其余 web。 */
 export function clientTypeHeader(
   n: Nav | undefined = nav(),

@@ -19,8 +19,8 @@ const CARD_TITLE = "text-lg font-bold";
 const LINKS = "mt-2 flex flex-col";
 const LINK = "inline-flex min-h-9 items-center font-medium text-brand-600 hover:text-brand-700 hover:underline";
 
-/** 账号概览：资料（显示名）、地址、券、客服、消息、改邮箱 / 隐私选择 / 注销入口、登录设备列表与远程登出、登出全部设备。 */
-export function AccountOverview() {
+/** 账号概览：资料（显示名）、地址、券、客服、消息、改邮箱 / 隐私选择 / 注销入口、登录设备列表与远程登出、登出全部设备。alipay：可以绑定支付宝登录（cn-#122）。 */
+export function AccountOverview({ alipay = false }: { alipay?: boolean }) {
   const t = useTranslations("account.accountOverview");
   const locale = useLocale();
   const chinaSite = useSiteCountry() === "CN";
@@ -116,7 +116,7 @@ export function AccountOverview() {
         </section>
         <section aria-labelledby="sec-h" className={`${CARD} space-y-3`}>
           <h2 id="sec-h" className={CARD_TITLE}>{t("signInAndPrivacy")}</h2>
-          <SocialIdentities />
+          <SocialIdentities alipay={alipay} />
           <ul className={LINKS}>
             {chinaSite && <li><Link href="/account/password" className={LINK}>{t("signInPassword")}</Link></li>}
             {/* 中国站用手机号 / 微信登录，没有邮箱可改；通知走短信与站内信（cn-trial 复测 #26） */}

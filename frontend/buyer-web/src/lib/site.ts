@@ -33,6 +33,8 @@ export interface SiteSettings {
   loginMethods: LoginMethod[];
   /** 微信内置浏览器里能否用微信登录（公众号已配置，cn-#121）：为 false 时登录页不显示“微信登录”。 */
   wechatBrowserLogin: boolean;
+  /** 能否用支付宝登录（应用已配齐且开关已打开，cn-#122）：为 false 时登录页与账户页不显示。 */
+  alipayLogin: boolean;
   /** 全站顶部公告（CMS“顶部公告”当前生效的一条，变更 iteration-5 #1044）；没有或取不到设置时为 undefined，不显示公告条。 */
   announcement?: SiteAnnouncement;
 }
@@ -52,9 +54,9 @@ export function parseAnnouncement(a: { text?: string | null; link?: string | nul
   return safe ? { text: t, link: l } : { text: t };
 }
 
-export type LoginMethod = "email-otp" | "phone-otp" | "password" | "google" | "apple" | "wechat";
+export type LoginMethod = "email-otp" | "phone-otp" | "password" | "google" | "apple" | "wechat" | "alipay";
 
-const LOGIN_METHODS: readonly LoginMethod[] = ["email-otp", "phone-otp", "password", "google", "apple", "wechat"];
+const LOGIN_METHODS: readonly LoginMethod[] = ["email-otp", "phone-otp", "password", "google", "apple", "wechat", "alipay"];
 
 export const DEFAULT_LOGIN_METHODS: LoginMethod[] = ["email-otp", "google", "apple"];
 
@@ -165,6 +167,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   footer: {},
   loginMethods: DEFAULT_LOGIN_METHODS,
   wechatBrowserLogin: false,
+  alipayLogin: false,
 };
 
 const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
@@ -236,6 +239,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
       },
       loginMethods: parseLoginMethods(s?.loginMethods),
       wechatBrowserLogin: s?.wechatBrowserLogin === true,
+      alipayLogin: s?.alipayLogin === true,
       announcement: parseAnnouncement(s?.announcement),
     };
   } catch {

@@ -522,6 +522,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/auth/alipay/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 跳转到支付宝授权页登录（电脑浏览器与支付宝 App 内置浏览器） */
+        get: operations["alipayAuthorize"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/alipay/bind-phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 支付宝首次登录绑定手机号（手机号已有账号则合并）并登录：短信验证码，或已有账号的登录密码 */
+        post: operations["alipayBindPhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/alipay/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 支付宝授权回调 */
+        get: operations["alipayCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/alipay/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 已登录的买家绑定支付宝：跳转到支付宝授权页（15 分钟内没登录过先去重新登录） */
+        get: operations["linkAlipay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/auth/email-change/confirm-current": {
         parameters: {
             query?: never;
@@ -870,7 +938,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 已绑定的 Google、Apple 登录 */
+        /** 已绑定的第三方登录（Google、Apple、支付宝） */
         get: operations["listSocialIdentities"];
         put?: never;
         post?: never;
@@ -890,7 +958,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** 解绑 Google 或 Apple 登录（邮箱验证码仍可登录；发安全提醒邮件） */
+        /** 解绑 Google、Apple 或支付宝登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件） */
         delete: operations["unbindSocialIdentity"];
         options?: never;
         head?: never;
@@ -3376,6 +3444,14 @@ export interface components {
         AidResponse: {
             anonId?: string;
         };
+        AlipayBindPhoneRequest: {
+            agreementAccepted?: boolean;
+            challengeId?: string;
+            challengeToken?: string;
+            code?: string;
+            password?: string;
+            phone: string;
+        };
         Announcement: {
             link?: string;
             text?: string;
@@ -5146,6 +5222,7 @@ export interface components {
             url?: string;
         };
         SiteSettingsResponse: {
+            alipayLogin?: boolean;
             announcement?: components["schemas"]["Announcement"];
             brandName?: string;
             brandWordmark?: string;
@@ -6357,6 +6434,89 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["TouchpointResponse"];
                 };
+            };
+        };
+    };
+    alipayAuthorize: {
+        parameters: {
+            query?: {
+                next?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    alipayBindPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlipayBindPhoneRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    alipayCallback: {
+        parameters: {
+            query?: {
+                auth_code?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    linkAlipay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

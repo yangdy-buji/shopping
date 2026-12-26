@@ -27,7 +27,7 @@ public interface AuthApi {
     BuyerLoginResult verifyPhoneOtp(VerifyPhoneOtpCommand cmd);
 
     /**
-     * 本站点开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、password、google、apple、wechat），站点设置接口原样下发；
+     * 本站点开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、password、google、apple、wechat、alipay），站点设置接口原样下发；
      * 接口执行用同一份判定。
      */
     default List<String> loginMethods() {
@@ -49,7 +49,7 @@ public interface AuthApi {
     /**
      * 解绑：邮箱验证码恒可登录，所以解绑后不会失去登录方式；只删这一条，发安全提醒邮件。没有绑定时幂等返回。
      *
-     * @param provider GOOGLE / APPLE
+     * @param provider GOOGLE / APPLE / ALIPAY
      */
     void unbindSocial(long userId, String provider);
 

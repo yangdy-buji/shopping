@@ -26,7 +26,7 @@ export const accountApi = {
     request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { phone, challengeToken } }),
   verifyPhoneOtp: (body: { challengeId: string; phone: string; code: string; challengeToken?: string; agreementAccepted?: boolean }) =>
     request<BuyerSession>("/api/buyer/v1/auth/otp/verify", { method: "POST", body }),
-  // 微信首次登录绑定手机号的验证码：注册与登录分开后，只有带 wechatBind 才给未注册的手机号发码（cn-#97）
+  // 微信、支付宝首次登录绑定手机号的验证码：注册与登录分开后，只有带 wechatBind 才给未注册的手机号发码（cn-#97）
   sendWechatBindOtp: (phone: string, challengeToken?: string) =>
     request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { phone, challengeToken, wechatBind: true } }),
   // 手机号注册、密码登录与找回密码（中国站 cn-#97）
@@ -46,6 +46,9 @@ export const accountApi = {
   // 微信登录首次绑定手机号（中国站 cn-#28）：H5 的绑定令牌在服务端会话里，不用传
   wechatBindPhone: (body: { phone: string; challengeId: string; code: string; challengeToken?: string; agreementAccepted?: boolean }) =>
     request<BuyerSession>("/api/buyer/v1/auth/wechat/bind-phone", { method: "POST", body }),
+  // 支付宝首次登录绑定手机号（中国站 cn-#122）：短信验证码，或已有账号的登录密码；绑定令牌在服务端会话里
+  alipayBindPhone: (body: S["AlipayBindPhoneRequest"]) =>
+    request<BuyerSession>("/api/buyer/v1/auth/alipay/bind-phone", { method: "POST", body }),
   verifyOtp: (body: { challengeId: string; email: string; code: string; marketingEmailOptIn: boolean; challengeToken?: string }) =>
     request<BuyerSession>("/api/buyer/v1/auth/otp/verify", { method: "POST", body }),
   confirmSocialBind: (challengeId: string, code: string) =>
