@@ -98,7 +98,7 @@ class SfFlowTest {
                 .containsEntry("timestamp", String.valueOf(NOW.toEpochMilli()));
         assertThat(f.get("msgDigest"))
                 .isEqualTo(SfCodec.sign(f.get("msgData"), f.get("timestamp"), "check+word", false));
-        JsonNode m = SfShippingProvider.JSON.readTree(f.get("msgData"));
+        JsonNode m = SfClient.JSON.readTree(f.get("msgData"));
         assertThat(m.path("consignedTime").asString()).isEqualTo("2026-12-24 18:00:00");
         assertThat(m.path("businessType").asString()).isEqualTo("2");
         assertThat(m.path("searchPrice").asString()).isEqualTo("0");
@@ -145,15 +145,14 @@ class SfFlowTest {
         ShippingCost c = cost().orElseThrow();
         assertThat(c.total()).isEqualTo(Money.of("18.50", CNY));
         assertThat(c.chargedWeightOz()).isEqualByComparingTo("52.91");
-        JsonNode m = SfShippingProvider.JSON.readTree(
-                form(server.requests().getFirst()).get("msgData"));
+        JsonNode m = SfClient.JSON.readTree(form(server.requests().getFirst()).get("msgData"));
         assertThat(m.path("trackingType").asString()).isEqualTo("2");
         assertThat(m.path("trackingNum").asString()).isEqualTo("SF1000000000001");
 
         // 优惠写成负数也是减；到付与代收货款不算我们的运费
         assertThat(
                         SfShippingProvider.total(
-                                SfShippingProvider.JSON.readTree(
+                                SfClient.JSON.readTree(
                                         "[{\"type\":\"1\",\"value\":15},{\"type\":\"126\",\"value\":-3},{\"type\":\"5\",\"value\":100},"
                                                 + "{\"type\":\"14\",\"value\":\"0.5\"},{\"type\":\"7\",\"value\":9,\"paymentTypeCode\":\"2\"}]")))
                 .isEqualByComparingTo("12.50");

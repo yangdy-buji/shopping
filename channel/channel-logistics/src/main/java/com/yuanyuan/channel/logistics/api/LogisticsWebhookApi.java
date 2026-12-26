@@ -10,6 +10,9 @@ import java.util.Map;
  */
 public interface LogisticsWebhookApi {
 
+    /** 推送地址最后一段的密钥转交时用的头名（cn-#126，供应商推送没有签名时用）；请求自己带的同名头由 web-hook 丢弃。 */
+    String PATH_TOKEN_HEADER = com.yuanyuan.spi.logistics.WebhookRequest.PATH_TOKEN;
+
     /**
      * @param provider easypost（本地模拟服务按同一签名方式自签）
      * @param headers 原始请求头（名称小写）

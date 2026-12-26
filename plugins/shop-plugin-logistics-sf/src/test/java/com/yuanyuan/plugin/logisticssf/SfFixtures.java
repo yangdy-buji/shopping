@@ -19,10 +19,36 @@ final class SfFixtures {
                     + "\"paymentTypeCode\":\"1\",\"settlementTypeCode\":\"2\"},{\"type\":\"3\",\"value\":6.0},"
                     + "{\"type\":\"102\",\"name\":\"优惠\",\"value\":2.5}]}}";
 
+    static final String WAYBILL = "SF1000000000001";
+
+    /** 路由：已揽收、派送中（只有操作码）、已签收，故意倒序。 */
+    static final String ROUTES =
+            "{\"success\":true,\"errorCode\":\"S0000\",\"msgData\":{\"routeResps\":[{\"mailNo\":\"" + WAYBILL
+                    + "\",\"routes\":["
+                    + "{\"acceptTime\":\"2026-12-26 10:00:00\",\"acceptAddress\":\"杭州市\",\"remark\":\"已签收\",\"opCode\":\"80\",\"firstStatusCode\":\"4\"},"
+                    + "{\"acceptTime\":\"2026-12-26 08:00:00\",\"acceptAddress\":\"杭州市\",\"remark\":\"派送中\",\"opCode\":\"204\"},"
+                    + "{\"acceptTime\":\"2026-12-24 18:30:00\",\"acceptAddress\":\"深圳市\",\"remark\":\"已收取快件\",\"opCode\":\"54\",\"firstStatusCode\":\"1\"}]}]}}";
+
+    static final String CANCELLED =
+            "{\"success\":true,\"errorCode\":\"S0000\",\"msgData\":{\"orderId\":\"x\",\"resStatus\":2}}";
+
+    static String order(int filterResult, String remark) {
+        return "{\"success\":true,\"errorCode\":\"S0000\",\"msgData\":{\"orderId\":\"x\",\"filterResult\":"
+                + filterResult
+                + ",\"remark\":" + (remark == null ? "null" : "\"" + remark + "\"")
+                + ",\"waybillNoInfoList\":[{\"waybillType\":1,\"waybillNo\":\"" + WAYBILL + "\"}]}}";
+    }
+
+    static byte[] push(String waybill, String order) {
+        return ("{\"Body\":{\"WaybillRoute\":[{\"mailno\":\"" + waybill + "\",\"orderid\":\"" + order
+                        + "\",\"opCode\":\"80\",\"remark\":\"推送里的内容不采用\",\"id\":\"1\"}]}}")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     private SfFixtures() {}
 
     static Response ok(String data) {
-        return Response.json(SfShippingProvider.JSON.writeValueAsString(
+        return Response.json(SfClient.JSON.writeValueAsString(
                 Map.of("apiResultCode", "A1000", "apiErrorMsg", "", "apiResponseID", "tck", "apiResultData", data)));
     }
 

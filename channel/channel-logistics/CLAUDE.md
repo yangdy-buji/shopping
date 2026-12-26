@@ -83,3 +83,4 @@
 - `siteProvider()` 读运行参数 `logistics.current-provider`，空或没启用时用 `defaultProvider()`（启用列表第一个）；不看健康状态，不自动换另一家
 - `purchaseProvider(幂等键)`：同一键在别家已买到或结果未知（CREATED、失败码不是 LABEL_REJECTED / NOT_PURCHASED）时仍走那家；先有未知结果、后来“没发出”或被拒的也不释放
 - `providerOptions()`：能选 = `ready()`（接入包 health）且有 LABEL、RETURN_LABEL、VOID、TRACKING；测试 `ProviderSwitchTest`
+- 顺丰推送：`LogisticsWebhookApi.PATH_TOKEN_HEADER` 带地址末段的密钥，由接入包核对并回查；密钥不写收件箱、不记日志

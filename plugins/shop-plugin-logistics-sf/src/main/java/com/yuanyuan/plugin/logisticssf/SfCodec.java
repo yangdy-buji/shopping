@@ -1,6 +1,7 @@
 package com.yuanyuan.plugin.logisticssf;
 
 import com.yuanyuan.spi.logistics.DeliveryTimeRequest;
+import com.yuanyuan.spi.logistics.TrackStatus;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URLEncoder;
@@ -14,6 +15,8 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,6 +38,9 @@ final class SfCodec {
     private static final BigDecimal KG_PER_OUNCE = new BigDecimal("0.028349523125");
 
     private static final BigDecimal MIN_KG = new BigDecimal("0.01");
+
+    /** 操作码 → 标准状态（官方操作码页，只在应答没有一级状态码时用）；没列的按在途。 */
+    private static final Map<String, TrackStatus> OP_CODES = opCodes();
 
     private SfCodec() {}
 
@@ -112,5 +118,57 @@ final class SfCodec {
     static String code(String raw) {
         String c = raw == null ? "" : raw.replaceAll("[^A-Za-z0-9_-]", "");
         return c.length() > 20 ? c.substring(0, 20) : c;
+    }
+
+    /**
+     * 客户订单号（最长 43 位：与运单号合成的引用要放进平台 64 位的列；同一顾客编码下唯一）：平台幂等键的可读部分加摘要。摘要覆盖收寄件信息：重试时不变，改过地址后换新号，
+     * 顺丰对用过的订单号只会返回第一次的结果。
+     */
+    static String orderId(String idempotencyKey, String contacts) {
+        String s = idempotencyKey.replaceAll("[^A-Za-z0-9_-]", "-");
+        return (s.length() > 30 ? s.substring(0, 30) : s) + "-" + digest(idempotencyKey + "|" + contacts);
+    }
+
+    static String digest(String s) {
+        try {
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)))
+                    .substring(0, 12);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    /** 一级状态码优先；没有时按操作码。认不出的记在途。 */
+    static TrackStatus status(String firstStatusCode, String opCode) {
+        return switch (firstStatusCode) {
+            case "1" -> TrackStatus.PICKED_UP;
+            case "3", "11" -> TrackStatus.OUT_FOR_DELIVERY;
+            case "4" -> TrackStatus.DELIVERED;
+            case "5", "6" -> TrackStatus.EXCEPTION;
+            case "7" -> TrackStatus.PRE_TRANSIT;
+            case "8" -> TrackStatus.RETURN_TO_SENDER;
+            case "2", "9", "10", "13" -> TrackStatus.IN_TRANSIT;
+            default -> OP_CODES.getOrDefault(opCode, TrackStatus.IN_TRANSIT);
+        };
+    }
+
+    private static Map<String, TrackStatus> opCodes() {
+        Map<String, TrackStatus> m = new HashMap<>();
+        put(m, TrackStatus.PRE_TRANSIT, "127", "138", "202", "647", "651", "655");
+        put(m, TrackStatus.PICKED_UP, "43", "46", "50", "51", "54", "129", "135", "141", "188", "607", "950");
+        put(m, TrackStatus.OUT_FOR_DELIVERY, "34", "122", "123", "151", "152", "153", "154", "204", "211", "229");
+        put(m, TrackStatus.OUT_FOR_DELIVERY, "411", "412", "630", "634", "933", "5005");
+        put(m, TrackStatus.OUT_FOR_DELIVERY, "125", "126", "218", "632", "642", "657", "681", "6421");
+        put(m, TrackStatus.DELIVERED, "80", "658", "701", "935", "980", "6422", "8000");
+        put(m, TrackStatus.RETURN_TO_SENDER, "631", "659", "707");
+        put(m, TrackStatus.EXCEPTION, "128", "131", "207", "660");
+        return Map.copyOf(m);
+    }
+
+    private static void put(Map<String, TrackStatus> m, TrackStatus s, String... codes) {
+        for (String c : codes) {
+            m.put(c, s);
+        }
     }
 }

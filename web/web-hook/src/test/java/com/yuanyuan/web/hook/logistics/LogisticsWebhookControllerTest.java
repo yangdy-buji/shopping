@@ -53,4 +53,29 @@ class LogisticsWebhookControllerTest {
 
         assertThat(r.getBody()).isEqualTo(new LogisticsWebhookController.Ack(true, "PUBLISHED"));
     }
+
+    @Test
+    void thePathKeyIsPassedOnAndAHeaderOfTheSameNameIsNot() {
+        when(api.receive(eq("sf"), eq("sf-open"), any(), any()))
+                .thenReturn(new LogisticsWebhookApi.WebhookAck("sf", "E1", "PUBLISHED"));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("X-Webhook-Path-Token", "forged");
+
+        String last = "k".repeat(24);
+        io.opentelemetry.api.trace.Span span =
+                org.mockito.Mockito.mock(io.opentelemetry.api.trace.Span.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        try (var scope = span.makeCurrent()) {
+            controller.receive("sf", "sf-open", last, null, request);
+        }
+        org.mockito.Mockito.verify(span).setAttribute("url.path", "/webhooks/logistics/sf/sf-open/***");
+        controller.receive("sf", "sf-open", (byte[]) null, request);
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<java.util.Map<String, String>> headers =
+                org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
+        org.mockito.Mockito.verify(api, org.mockito.Mockito.times(2))
+                .receive(eq("sf"), eq("sf-open"), headers.capture(), any());
+        assertThat(headers.getAllValues().get(0)).containsEntry(LogisticsWebhookApi.PATH_TOKEN_HEADER, last);
+        assertThat(headers.getAllValues().get(1)).doesNotContainKey(LogisticsWebhookApi.PATH_TOKEN_HEADER);
+    }
 }

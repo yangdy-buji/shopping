@@ -130,6 +130,8 @@ server {
     add_header Strict-Transport-Security $shop_hsts always;
     add_header X-Content-Type-Options $shop_nosniff always;
 
+    # 地址最后一段是推送密钥（顺丰推送没有签名，cn-#126）：不记访问日志；错误日志会带完整请求行，只留 crit
+    location ~ ^/webhooks/logistics/[^/]+/[^/]+/. { access_log off; error_log /var/log/nginx/error.log crit; proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /webhooks/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /          { return 404; }
 }

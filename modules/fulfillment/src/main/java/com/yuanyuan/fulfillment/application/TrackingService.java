@@ -175,6 +175,11 @@ class TrackingService {
         List<Point> sorted =
                 points.stream().sorted(Comparator.comparing(Point::eventTime)).toList();
         for (Point pt : sorted) {
+            if (PackageStatus.VOIDED.name().equals(p.status)
+                    && TrackStatus.EXCEPTION.name().equals(pt.stdStatus())) {
+                // 我们自己取消的单，承运商回“已取消 / 已作废”（顺丰），不是物流异常；作废后仍被揽收的照常处理
+                continue;
+            }
             if (!insert(provider, carrierCode, trackingNo, pt)) {
                 continue;
             }

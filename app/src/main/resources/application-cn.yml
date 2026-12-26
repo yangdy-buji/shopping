@@ -151,12 +151,23 @@ shop:
           partnerId: ${SF_PARTNER_ID_REF:secret:${shop.env}/sf/partner-id}
           checkWord: ${SF_CHECK_WORD_REF:secret:${shop.env}/sf/check-word}
           monthlyCard: ${SF_MONTHLY_CARD_REF:secret:${shop.env}/sf/monthly-card}
+          # 推送地址 /webhooks/logistics/sf/sf-open/<这个密钥>：至少 24 位随机字母数字，没配时拒收推送，靠定时查询
+          pushToken: ${SF_PUSH_TOKEN_REF:secret:${shop.env}/sf/push-token}
         settings:
           base-url: ${SF_BASE_URL:}
           # 数字签名方式，与顺丰控制台里应用的设置一致：simple 简易 MD5、standard 标准 MD5
           sign-type: ${SF_SIGN_TYPE:simple}
           # 查时效的产品：1 特快、2 标快（缺省）
           business-type: ${SF_BUSINESS_TYPE:2}
+          # 打单的快件产品，空为同 business-type；退货件可另配
+          express-type: ${SF_EXPRESS_TYPE:}
+          return-express-type: ${SF_RETURN_EXPRESS_TYPE:}
+          # 面单模板编码去掉末尾“_顾客编码”的部分，按顺丰控制台里已有的模板填；缺省 76×130 毫米
+          label-template: ${SF_LABEL_TEMPLATE:fm_76130_standard}
+          goods-name: ${SF_GOODS_NAME:商品}
+          # 打单、取消、面单、轨迹、运费的超时；上面两个只管买家页面在等的查时效
+          api-connect-timeout-ms: ${SF_API_CONNECT_TIMEOUT_MS:3000}
+          api-timeout-ms: ${SF_API_TIMEOUT_MS:10000}
           connect-timeout-ms: ${SF_CONNECT_TIMEOUT_MS:500}
           read-timeout-ms: ${SF_READ_TIMEOUT_MS:1500}
       alipay-main:

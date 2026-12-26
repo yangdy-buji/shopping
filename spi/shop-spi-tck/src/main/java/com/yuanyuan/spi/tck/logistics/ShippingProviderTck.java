@@ -154,6 +154,16 @@ public abstract class ShippingProviderTck extends PackageTck {
         return true;
     }
 
+    /** 供应商有预付余额（会因余额不足拒单）；月结的供应商（顺丰）返回假，不查这一种拒单。 */
+    protected boolean hasPrepaidBalance() {
+        return true;
+    }
+
+    /** 推送没有签名、解析时要向供应商回查（顺丰）：合法推送允许发请求，被拒的推送仍不许。 */
+    protected boolean confirmsPushesByQuery() {
+        return false;
+    }
+
     // ---------------------------------------------------------------- 包测试实现
 
     /** 指向录制服务器的连接参数（base-url、超时等）；{@code timeout} 为包内单次请求的读超时。 */
@@ -248,7 +258,9 @@ public abstract class ShippingProviderTck extends PackageTck {
         if (!declares(ShippingCapability.LABEL)) {
             return;
         }
-        assertThat(rejection(Scenario.INSUFFICIENT_BALANCE)).isEqualTo(ShippingReasons.INSUFFICIENT_BALANCE);
+        if (hasPrepaidBalance()) {
+            assertThat(rejection(Scenario.INSUFFICIENT_BALANCE)).isEqualTo(ShippingReasons.INSUFFICIENT_BALANCE);
+        }
         assertThat(rejection(Scenario.ADDRESS_INVALID)).isEqualTo(ShippingReasons.ADDRESS_INVALID);
         assertThat(rejection(Scenario.CARRIER_REJECTED)).isEqualTo(ShippingReasons.CARRIER_REJECTED);
     }
@@ -410,6 +422,9 @@ public abstract class ShippingProviderTck extends PackageTck {
                 .as("parseAll (contract 1.1)")
                 .isNotEmpty()
                 .allSatisfy(n -> assertThat(n.providerEventId()).isNotBlank());
+        if (confirmsPushesByQuery()) {
+            scenario(Scenario.OK);
+        }
         SpiException wrong = catchThrowableOfType(
                 SpiException.class, () -> provider().webhooks().parse(ctx(), webhook(false)));
         assertThat(wrong).isNotNull();
