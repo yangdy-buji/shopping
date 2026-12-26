@@ -57,7 +57,7 @@ final class SfFixtures {
                 + "\"apiResponseID\":\"tck\",\"apiResultData\":\"\"}");
     }
 
-    /** 官方失败示例：字段名是 errorMessage、错误码带前导空格。 */
+    /** 官方失败示例：字段名是 errorMessage、错误码带前导空格（沙箱实际返回的是 errorMsg、没有空格，两种都要能解析）。 */
     static String error(String code) {
         return "{\"success\":false,\"errorCode\":\" " + code + "\",\"errorMessage\":\"tck\"}";
     }

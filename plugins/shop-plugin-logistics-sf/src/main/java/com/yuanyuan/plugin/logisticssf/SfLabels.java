@@ -63,6 +63,7 @@ final class SfLabels implements LabelPort {
             "8256", "不支持这种付款方式",
             "20052", "月结卡号不匹配");
 
+    /** 20004 是必填项为空；其余必填项由接入包固定填写，只有收寄件人的电话、地址等可能为空。 */
     private static final Map<String, String> ADDRESS_ERRORS = Map.of(
             "1010", "寄件地址不完整",
             "1011", "寄件联系人不完整",
@@ -70,7 +71,8 @@ final class SfLabels implements LabelPort {
             "1014", "收件地址不完整",
             "1015", "收件联系人不完整",
             "1016", "收件电话不完整",
-            "8196", "电话号码异常");
+            "8196", "电话号码异常",
+            "20004", "收寄件人信息缺少必填项");
 
     private static final Map<String, String> CARRIER_ERRORS = Map.of(
             "1023", "托寄物信息不完整",
@@ -140,6 +142,11 @@ final class SfLabels implements LabelPort {
                             .put("language", "zh-CN"),
                     SfClient.timeout(ctx));
             error = SfClient.businessError(r);
+            if (error != null && ALREADY_CANCELLED.contains(error)) {
+                // 这个订单号在顺丰已取消（如在控制台取消）：没有有效运单，订单号也不能再用，重试没有意义
+                return new ShipmentOutcome.Rejected(
+                        ShippingReasons.CARRIER_REJECTED, error + " 这一单在顺丰已取消，不能用原订单号重下，请手工录运单号发货");
+            }
             if (error != null) {
                 // 说重复又查不到：不能当成没下单
                 throw SpiException.unknownOutcome(
