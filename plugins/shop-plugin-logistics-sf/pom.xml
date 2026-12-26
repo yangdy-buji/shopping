@@ -10,7 +10,7 @@
   </parent>
   <artifactId>shop-plugin-logistics-sf</artifactId>
   <name>shop-plugin-logistics-sf</name>
-  <description>顺丰开放平台接入包（cn-#126）：实现 shop-spi-logistics 1.4 的预计送达与实际运费两个端口（提供方 sf）；JDK HttpClient，Jackson 是包的私有依赖</description>
+  <description>顺丰开放平台接入包（cn-#126）：实现 shop-spi-logistics 1.4 的打单、作废、面单、轨迹与推送、预计送达、实际运费（提供方 sf）；JDK HttpClient，Jackson 是包的私有依赖</description>
 
   <properties>
     <plugin.code>logistics-sf</plugin.code>
@@ -60,7 +60,7 @@
           <spiRequires>
             <spiRequire>shop-spi-logistics:[1.4,2.0)</spiRequire>
           </spiRequires>
-          <!-- 不是关键能力：包加载失败时预计送达回退仓到省份天数、实际运费以后再查，应用照常启动 -->
+          <!-- 不是关键能力：包加载失败时应用照常启动；当前提供方是顺丰时打单失败进重试与待办，可切回快递鸟 -->
           <critical>false</critical>
           <!-- 以本模块 dependency:tree 为准（Jackson 3 带 jackson-core 与 2.x 的 jackson-annotations） -->
           <privateArtifacts>

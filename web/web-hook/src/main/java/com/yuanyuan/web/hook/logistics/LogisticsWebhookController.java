@@ -2,10 +2,12 @@ package com.yuanyuan.web.hook.logistics;
 
 import com.yuanyuan.channel.logistics.api.LogisticsWebhookApi;
 import com.yuanyuan.web.hook.WebhookRequests;
+import io.opentelemetry.api.trace.Span;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,8 +39,8 @@ class LogisticsWebhookController {
     @PostMapping(path = "/webhooks/logistics/{provider}")
     ResponseEntity<?> receive(
             @PathVariable String provider, @RequestBody(required = false) byte[] body, HttpServletRequest request) {
-        LogisticsWebhookApi.WebhookAck ack = webhooks.receive(
-                provider.toLowerCase(Locale.ROOT), WebhookRequests.headers(request), WebhookRequests.body(body));
+        LogisticsWebhookApi.WebhookAck ack =
+                webhooks.receive(provider.toLowerCase(Locale.ROOT), headers(request), WebhookRequests.body(body));
         return reply(ack);
     }
 
@@ -50,8 +52,33 @@ class LogisticsWebhookController {
             @RequestBody(required = false) byte[] body,
             HttpServletRequest request) {
         LogisticsWebhookApi.WebhookAck ack =
-                webhooks.receive(code, connectionId, WebhookRequests.headers(request), WebhookRequests.body(body));
+                webhooks.receive(code, connectionId, headers(request), WebhookRequests.body(body));
         return reply(ack);
+    }
+
+    /** 顺丰路由推送没有签名：地址最后一段是不可猜的密钥，转交接入包核对（cn-#126）；网关对这条路径不记访问日志，链路里的路径也去掉密钥。 */
+    @Operation(summary = "物流供应商事件回调（推送没有签名的供应商：地址带密钥，顺丰，cn-#126）")
+    @PostMapping(
+            path =
+                    "/webhooks/logistics/{code:[a-z0-9-]{1,32}}/{connectionId:[A-Za-z0-9._-]{1,64}}/{token:[A-Za-z0-9_-]{24,128}}")
+    ResponseEntity<?> receive(
+            @PathVariable String code,
+            @PathVariable String connectionId,
+            @PathVariable String token,
+            @RequestBody(required = false) byte[] body,
+            HttpServletRequest request) {
+        // OpenTelemetry agent 把完整路径写进当前 span 的 url.path，这里覆盖掉
+        Span.current().setAttribute("url.path", "/webhooks/logistics/" + code + "/" + connectionId + "/***");
+        Map<String, String> headers = headers(request);
+        headers.put(LogisticsWebhookApi.PATH_TOKEN_HEADER, token);
+        return reply(webhooks.receive(code, connectionId, headers, WebhookRequests.body(body)));
+    }
+
+    /** 密钥只认地址里的，请求自己带的同名头丢弃。 */
+    private static Map<String, String> headers(HttpServletRequest request) {
+        Map<String, String> headers = WebhookRequests.headers(request);
+        headers.remove(LogisticsWebhookApi.PATH_TOKEN_HEADER);
+        return headers;
     }
 
     /** 供应商要求特定应答正文时原样回（快递鸟 JSON，cn-#33；重复与忽略也回），否则回平台的 JSON 回执。 */

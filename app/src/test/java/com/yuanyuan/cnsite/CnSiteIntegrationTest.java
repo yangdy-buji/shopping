@@ -232,27 +232,45 @@ class CnSiteIntegrationTest {
         }
     }
 
+    static final String SF_WAYBILL = "SF9000000000001";
+    static final String SF_PUSH_KEY = "it-sf-push-key-0123456789";
     static final java.util.Queue<String> SF_CALLS = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
-    /** 顺丰开放平台桩（cn-#126）：只答预计送达。 */
+    /** 顺丰开放平台桩（cn-#126）：预计送达、下单、取消、面单、路由，按 serviceCode 应答。 */
     static final HttpServer SF = sfStub();
 
     static HttpServer sfStub() {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/sf", ex -> {
-                SF_CALLS.add(URLDecoder.decode(
-                        new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8),
-                        StandardCharsets.UTF_8));
-                String data =
-                        "{\"success\":true,\"errorCode\":\"S0000\",\"msgData\":{\"deliverTmDto\":[{\"businessType\":\"2\","
-                                + "\"deliverTime\":\"2026-12-25 12:00:00,2026-12-25 12:00:00\",\"fee\":null}]}}";
+                String call = URLDecoder.decode(
+                        new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+                SF_CALLS.add(call);
+                String msg;
+                if (call.contains("EXP_RECE_CREATE_ORDER")) {
+                    msg = "{\"filterResult\":2,\"waybillNoInfoList\":[{\"waybillType\":1,\"waybillNo\":\"" + SF_WAYBILL
+                            + "\"}]}";
+                } else if (call.contains("EXP_RECE_UPDATE_ORDER")) {
+                    msg = "{\"resStatus\":2}";
+                } else if (call.contains("EXP_RECE_SEARCH_ROUTES")) {
+                    msg = "{\"routeResps\":[{\"mailNo\":\"" + SF_WAYBILL
+                            + "\",\"routes\":[{\"acceptTime\":\"2026-12-24 18:30:00\",\"acceptAddress\":\"上海市\","
+                            + "\"remark\":\"已收取快件\",\"opCode\":\"54\",\"firstStatusCode\":\"1\"}]}]}";
+                } else {
+                    msg = "{\"deliverTmDto\":[{\"businessType\":\"2\","
+                            + "\"deliverTime\":\"2026-12-25 12:00:00,2026-12-25 12:00:00\",\"fee\":null}]}";
+                }
+                String data = call.contains("COM_RECE_CLOUD_PRINT_WAYBILLS")
+                        ? "{\"success\":true,\"obj\":{\"files\":[{\"url\":\"http://127.0.0.1:"
+                                + ex.getLocalAddress().getPort() + "/sf-label.pdf\",\"token\":\"it\"}]}}"
+                        : "{\"success\":true,\"errorCode\":\"S0000\",\"msgData\":" + msg + "}";
                 reply(
                         ex,
                         "application/json",
                         "{\"apiResultCode\":\"A1000\",\"apiErrorMsg\":\"\",\"apiResponseID\":\"it\",\"apiResultData\":\""
                                 + data.replace("\"", "\\\"") + "\"}");
             });
+            server.createContext("/sf-label.pdf", ex -> reply(ex, "application/pdf", labelPdf()));
             server.start();
             return server;
         } catch (java.io.IOException e) {
@@ -506,6 +524,8 @@ class CnSiteIntegrationTest {
             r.add(sf + "credentials." + c1, () -> "env:test.sf." + c1);
             r.add("test.sf." + c1, () -> "it-sf-" + c1);
         }
+        r.add(sf + "credentials.pushToken", () -> "env:test.sf.pushToken");
+        r.add("test.sf.pushToken", () -> SF_PUSH_KEY);
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -2235,7 +2255,7 @@ class CnSiteIntegrationTest {
         // 切换当前提供方（cn-#126）：两家都列出；参数页改不了这个键；切到顺丰后立即用它的日期，部署缺省不变，切回后恢复
         assertThat(sellerFulfillment.listLogisticsProviders())
                 .extracting(p -> p.code() + ":" + p.current() + ":" + p.reason())
-                .containsExactly("kdniao:true:null", "sf:false:MISSING_CAPABILITY");
+                .containsExactly("kdniao:true:null", "sf:false:null");
         String providerKey = com.yuanyuan.config.api.ConfigAdminApi.LOGISTICS_PROVIDER;
         assertThatThrownBy(() -> configAdmin.updateConfig(
                         new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand(providerKey, "sf", 0, 1L)))
@@ -2255,6 +2275,65 @@ class CnSiteIntegrationTest {
                             "330106"));
             assertThat(switched.carrierCode()).isEqualTo("sf".equals(code) ? "SF" : null);
         }
+
+        // 顺丰下单、取面单、取消（cn-#126）：同一幂等键只下一次单
+        var party = (java.util.function.Function<
+                        String, com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.PostalAddress>)
+                name -> new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.PostalAddress(
+                        name,
+                        null,
+                        "测试路 1 号",
+                        null,
+                        "上海市",
+                        "上海市",
+                        "200000",
+                        "CN",
+                        "13800000000",
+                        null,
+                        true,
+                        "黄浦区",
+                        "310101");
+        var order = new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.CreateShipmentCommand(
+                "DLSFIT1#1",
+                new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.ShipmentDraft(
+                        party.apply("发货组"),
+                        party.apply("测试收件人"),
+                        new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.Parcel(
+                                new java.math.BigDecimal("16"), null, null, null, null),
+                        com.yuanyuan.channel.logistics.api.ShipmentDirection.OUTBOUND,
+                        List.of(),
+                        new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.ShipmentOptions(
+                                false, null, null, false, null, false)),
+                null,
+                "PDF",
+                "DLSFIT1");
+        SF_CALLS.clear();
+        var bought = logistics.createShipment("sf", order);
+        assertThat(logistics.createShipment("sf", order).trackingNo()).isEqualTo(SF_WAYBILL);
+        assertThat(bought.trackingNo()).isEqualTo(SF_WAYBILL);
+        assertThat(SF_CALLS).singleElement().asString().contains("EXP_RECE_CREATE_ORDER");
+        assertThat(logistics.fetchLabel("sf", bought.labelUrl())).startsWith("%PDF".getBytes(StandardCharsets.UTF_8));
+        assertThat(logistics.voidShipment("sf", bought.providerShipmentId()).status())
+                .isEqualTo(com.yuanyuan.channel.logistics.api.VoidStatus.REFUNDED);
+        // 推送：地址里的密钥不对或缺失 → 400，也不会去回查；对的 → 回查后按顺丰的格式应答，重复推送只处理一次
+        String pushed = "{\"Body\":{\"WaybillRoute\":[{\"mailno\":\"" + SF_WAYBILL + "\",\"orderid\":\""
+                + bought.providerShipmentId().split(":")[0] + "\",\"opCode\":\"54\"}]}}";
+        SF_CALLS.clear();
+        for (String path : List.of("", "/wrong-key-wrong-key-wrong-key")) {
+            assertThat(sfPush(path, pushed).statusCode()).as(path).isEqualTo(400);
+        }
+        assertThat(SF_CALLS).isEmpty();
+        for (int i = 0; i < 2; i++) {
+            HttpResponse<String> ok = sfPush("/" + SF_PUSH_KEY, pushed);
+            assertThat(ok.statusCode()).isEqualTo(200);
+            assertThat(ok.body()).contains("\"return_code\":\"0000\"");
+        }
+        assertThat(SF_CALLS).allSatisfy(c -> assertThat(c).contains("EXP_RECE_SEARCH_ROUTES"));
+        assertThat(jdbc.sql(
+                                "SELECT COUNT(*) FROM logistics_webhook_inbox WHERE provider = 'sf' AND status = 'PUBLISHED'")
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1);
 
         // 试算接口游客可用；商品不存在时给中文原因，参数写错 400；支付方式接口不需要登录
         HttpClient guest = HttpClient.newHttpClient();
@@ -2736,6 +2815,16 @@ class CnSiteIntegrationTest {
                         .POST(HttpRequest.BodyPublishers.ofString(form))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> sfPush(String key, String json) throws Exception {
+        return HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(uri("/webhooks/logistics/sf/sf-open" + key))
+                                .header("Content-Type", "application/json; charset=utf-8")
+                                .POST(HttpRequest.BodyPublishers.ofString(json))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> alipayPost(HttpClient http, String form) throws Exception {

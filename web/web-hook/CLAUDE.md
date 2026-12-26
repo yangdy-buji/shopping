@@ -44,3 +44,6 @@ Webhook /webhooks/…。详见设计分页：API 与鉴权规范 §10；专题 0
 
 ## 中国站 C3-3a（变更 cn-#33）
 - `LogisticsWebhookController`：`WebhookAck.responseBody` 不为空时按 `responseContentType` 原样回 200（快递鸟 JSON 应答，重复与忽略也回），否则照旧 JSON 回执
+
+## 顺丰路由推送（变更 cn-#126）
+- `LogisticsWebhookController` 加 `/webhooks/logistics/{code}/{connectionId}/{token}`：推送没有签名，地址末段的密钥放进 `LogisticsWebhookApi.PATH_TOKEN_HEADER` 转交接入包核对；请求自带的同名头丢弃。密钥不进网关日志与链路（span 的 `url.path` 覆盖为 `***`），不要在这条路径上记完整 URL
