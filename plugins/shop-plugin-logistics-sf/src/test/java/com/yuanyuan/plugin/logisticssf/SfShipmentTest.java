@@ -154,6 +154,12 @@ class SfShipmentTest {
         server.respondWith(r -> SfFixtures.ok(SfFixtures.error(r.body().contains(SfLabels.SEARCH) ? "8018" : "8016")));
         assertThat(catchThrowableOfType(SpiException.class, () -> buy(BUYER)).kind())
                 .isEqualTo(SpiException.Kind.UNKNOWN_OUTCOME);
+
+        // 沙箱实测：订单号取消过，下单报 8016、查单报 8037；没有有效运单，重试也不会成功
+        server.respondWith(r -> SfFixtures.ok(SfFixtures.error(r.body().contains(SfLabels.SEARCH) ? "8037" : "8016")));
+        ShipmentOutcome.Rejected cancelled = (ShipmentOutcome.Rejected) buy(BUYER);
+        assertThat(cancelled.reason()).isEqualTo(ShippingReasons.CARRIER_REJECTED);
+        assertThat(cancelled.toString()).contains("8037").doesNotContain("tck");
     }
 
     @Test
@@ -174,6 +180,9 @@ class SfShipmentTest {
     @Test
     void orderErrorsAreSortedIntoRejectedAccountAndUnknown() {
         server.respondWith(r -> SfFixtures.ok(SfFixtures.error("8196")));
+        assertThat(((ShipmentOutcome.Rejected) buy(BUYER)).reason()).isEqualTo(ShippingReasons.ADDRESS_INVALID);
+        // 沙箱实测：缺电话或详细地址报 20004，没有下单
+        server.respondWith(r -> SfFixtures.ok(SfFixtures.error("20004")));
         assertThat(((ShipmentOutcome.Rejected) buy(BUYER)).reason()).isEqualTo(ShippingReasons.ADDRESS_INVALID);
         server.respondWith(r -> SfFixtures.ok(SfFixtures.error("8119")));
         SpiException account = catchThrowableOfType(SpiException.class, () -> buy(BUYER));
