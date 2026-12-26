@@ -4,7 +4,6 @@ import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
-import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.trade.SubmitAborted;
 import com.yuanyuan.pricing.core.PriceSnapshot;
 import com.yuanyuan.pricing.core.PriceWarning;
@@ -17,7 +16,6 @@ import com.yuanyuan.trade.application.order.OrderLines;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.CheckoutSnapshot;
 import com.yuanyuan.trade.domain.PriceWarnings;
-import com.yuanyuan.trade.domain.TradeKeys;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeSqlMapper;
 import com.yuanyuan.user.api.InviteOnlyApi;
@@ -75,7 +73,7 @@ public class CheckoutApplicationService {
     private final OrderLines orders;
     private final TradeSqlMapper sql;
     private final RiskApi risk;
-    private final IdGenerator ids;
+    private final OrderNumbers orderNumbers;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
     private final Clock clock;
@@ -93,7 +91,7 @@ public class CheckoutApplicationService {
             OrderLines orders,
             TradeSqlMapper sql,
             RiskApi risk,
-            IdGenerator ids,
+            OrderNumbers orderNumbers,
             ApplicationEventPublisher events,
             TransactionTemplate tx,
             Clock clock,
@@ -110,7 +108,7 @@ public class CheckoutApplicationService {
         this.orders = orders;
         this.sql = sql;
         this.risk = risk;
-        this.ids = ids;
+        this.orderNumbers = orderNumbers;
         this.events = events;
         this.tx = tx;
         this.clock = clock;
@@ -152,8 +150,8 @@ public class CheckoutApplicationService {
         if (!store.markProcessing(cmd.submitToken())) {
             throw new BizException(TradeError.TRADE_SUBMIT_IN_PROGRESS);
         }
-        // 父单号在重算前生成：废单记录与 SubmitAborted 也需要它；订单号嵌入 user_id 基因（为二期按用户分库预留）
-        String parentOrderNo = TradeKeys.parentOrderNo(ids.nextId(), s.userId());
+        // 父单号在重算前生成：废单记录与 SubmitAborted 也需要它；在事务外占号
+        String parentOrderNo = orderNumbers.nextParentOrderNo();
         OrderPlacementService.Attempt attempt = new OrderPlacementService.Attempt();
         OrderPlacementService.Placed placed;
         boolean captchaVerified;

@@ -525,6 +525,15 @@ class TradeFlowIntegrationTest {
         paidParent = r.get("parentOrderNo").asString();
         assertThat(r.get("orderNos")).hasSize(1);
         assertThat(r.get("payAmount").get("amount").asString()).isEqualTo(pay);
+        // 短单号（iteration-5 #1058）：字母 + 业务日 yyMMdd + 6 位随机数字，两个号都已占用
+        String paidOrder = r.get("orderNos").get(0).asString();
+        assertThat(paidParent).matches("P\\d{12}");
+        assertThat(paidOrder).matches("S\\d{12}");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM order_no_claim WHERE order_no IN (?, ?)")
+                        .params(paidParent, paidOrder)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2);
 
         // 落单：库存预占、限购计数（全站规则只限单笔，不计数）、父单待付款（PaySucceeded 尚未到达）
         assertThat(jdbc.sql("SELECT locked FROM stock WHERE offer_id = ?")

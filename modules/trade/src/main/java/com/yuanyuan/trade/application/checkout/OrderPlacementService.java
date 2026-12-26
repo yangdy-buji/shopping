@@ -39,7 +39,6 @@ import com.yuanyuan.trade.application.order.OrderLines;
 import com.yuanyuan.trade.domain.BizCodes;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.OrderSnapshots;
-import com.yuanyuan.trade.domain.TradeKeys;
 import com.yuanyuan.trade.domain.TradePriceContext;
 import com.yuanyuan.trade.infrastructure.AmountDetailMapper;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
@@ -109,6 +108,7 @@ public class OrderPlacementService {
     private final TradeSqlMapper sql;
     private final OrderLines lines;
     private final IdGenerator ids;
+    private final OrderNumbers orderNumbers;
     private final SysConfig config;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -130,6 +130,7 @@ public class OrderPlacementService {
             TradeSqlMapper sql,
             OrderLines lines,
             IdGenerator ids,
+            OrderNumbers orderNumbers,
             SysConfig config,
             ApplicationEventPublisher events,
             Clock clock,
@@ -152,6 +153,7 @@ public class OrderPlacementService {
         this.sql = sql;
         this.lines = lines;
         this.ids = ids;
+        this.orderNumbers = orderNumbers;
         this.config = config;
         this.events = events;
         this.clock = clock;
@@ -231,7 +233,7 @@ public class OrderPlacementService {
         LocalDateTime nowDb = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
         long userId = s.userId();
         // 先预生成子单号与订单行 id：库存按订单行返回分配、营销 lineKey、限购记录都要引用它们（06-交易“提交订单”第 3–4 步）
-        Keys keys = keys(ctx, userId);
+        Keys keys = keys(ctx);
         String addressHash = receiver == null ? null : receiver.normalizedHash();
         String deviceHash = s.deviceId() == null || s.deviceId().isBlank() ? null : Hashes.sha256Hex(s.deviceId());
         // 与预占结果无关的读放在预占之前（变更 iteration-5 #841）：库存预占对库存行 SELECT … FOR UPDATE，锁持有到本事务提交；
@@ -572,12 +574,12 @@ public class OrderPlacementService {
                 it.itemAmount == null ? null : Money.of(it.itemAmount, SiteContext.currency()));
     }
 
-    /** 子单号按分组顺序生成（号内嵌 user_id 基因），订单行 id 按计价行生成；赠品行的 parentItemId 用主行的预生成 id。 */
-    private Keys keys(TradePriceContext ctx, long userId) {
+    /** 子单号按分组逐个占号，订单行 id 按计价行生成；赠品行的 parentItemId 用主行的预生成 id。 */
+    private Keys keys(TradePriceContext ctx) {
         Map<String, String> orderNoByGroup = new LinkedHashMap<>();
         Map<String, String> groupByLine = new HashMap<>();
         for (SplitGroup g : ctx.groups()) {
-            orderNoByGroup.put(g.groupKey(), TradeKeys.orderNo(ids.nextId(), userId));
+            orderNoByGroup.put(g.groupKey(), orderNumbers.nextOrderNo());
             g.lineKeys().forEach(k -> groupByLine.put(k, g.groupKey()));
         }
         Map<String, Long> itemIds = new LinkedHashMap<>();
