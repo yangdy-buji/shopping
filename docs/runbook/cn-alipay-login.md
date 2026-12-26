@@ -29,11 +29,11 @@
 - 登录要用与支付不同的应用时，用 `SHOP_ALIPAYLOGIN_APPID`、`SHOP_ALIPAYLOGIN_GATEWAYURL`、`SHOP_ALIPAYLOGIN_APPPRIVATEKEYREF`、`SHOP_ALIPAYLOGIN_ALIPAYPUBLICKEYREF` 单独覆盖。中国站测试站就是这样：付款走沙箱，登录用正式应用“共帆优选”（用户 2026-12-26 同意；沙箱应用不在企业账号下），密钥在 m6 的 secrets 文件 `SHOP_SECRET_STAGING_ALIPAY_LOGIN_APP_PRIVATE_KEY`、`SHOP_SECRET_STAGING_ALIPAY_LOGIN_PUBLIC_KEY`，没填时不显示支付宝。
 - 站点设置有 60 秒缓存，开关生效后稍等再看登录页。
 
-## 联调核对（还没做）
-1. 电脑上点“支付宝登录”，授权后回到绑定手机号页面，用短信或密码绑定，登录成功。
-2. 退出再登录，不再要手机号。
-3. 用已有账号在“我的”页面绑定、解绑。
-4. 在支付宝 App 里打开网站登录。
+## 联调核对（测试站，正式应用）
+1. 电脑上点“支付宝登录”，授权后回到绑定手机号页面，用短信或密码绑定，登录成功。（2026-12-26 通过）
+2. 退出再登录，不再要手机号。（待核对）
+3. 用已有账号在“我的”页面绑定、解绑。（待核对）
+4. 在支付宝 App 里打开网站登录。（待核对）
 
 ## 排错
 - 日志 `alipay login exchange failed` 只记错误码：授权码无效或过期重新登录即可；签名类错误核对应用私钥与支付宝公钥是不是同一应用。

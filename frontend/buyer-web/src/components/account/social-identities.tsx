@@ -2,6 +2,7 @@
 
 import { errorMessage } from "@yuanyuan/api-client";
 import { useEffect, useState } from "react";
+import { BrandIcon } from "@/components/trade/brand-icons";
 import { Button } from "@/components/ui/button";
 import { accountApi, type SocialIdentity } from "@/lib/account";
 import { useSearchParams } from "next/navigation";
@@ -67,12 +68,14 @@ export function SocialIdentities({ alipay = false }: { alipay?: boolean }) {
       <ul className="space-y-1">
         {items.map((i) => (
           <li key={i.provider} className="flex items-center gap-3">
+            {i.provider === "ALIPAY" && <BrandIcon method="ALIPAY" size={28} />}
             <span>{t("signIn", { value: i.provider === "ALIPAY" ? t("alipay") : LABEL[i.provider ?? ""] ?? i.provider })}</span>
             <Button disabled={busy === i.provider} onClick={() => void unbind(i.provider ?? "")}>{t("remove")}</Button>
           </li>
         ))}
         {canLinkAlipay && (
           <li className="flex items-center gap-3">
+            <BrandIcon method="ALIPAY" size={28} />
             <span>{t("signIn", { value: t("alipay") })}</span>
             <Button asChild><a href="/api/buyer/v1/auth/alipay/link">{t("link")}</a></Button>
           </li>
