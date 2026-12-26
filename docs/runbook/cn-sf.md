@@ -21,8 +21,8 @@
 - 其他实例一般立即生效，最迟 30 秒。
 
 ## 第一次切到顺丰
-1. 按“配置”填好 secrets，`SF_ENVIRONMENT=LIVE`。后台顺丰变成可选，就说明凭证读到了（只检查有没有填，不检查对不对）。
-2. 在顺丰控制台把这些接口从“测试中”申请上线，并核对都已生效（2026-12-26：前五个已关联、测试中；`RoutePushService` 等部署后再关联）：下单 `EXP_RECE_CREATE_ORDER`、取消 `EXP_RECE_UPDATE_ORDER`、查单 `EXP_RECE_SEARCH_ORDER_RESP`、面单 `COM_RECE_CLOUD_PRINT_WAYBILLS`、路由查询 `EXP_RECE_SEARCH_ROUTES`、路由推送 `RoutePushService`。
+1. 按“配置”填好 secrets，`SF_ENVIRONMENT=LIVE`（测试站已写在 `deploy/env/cn-staging.site.env`，环境名是 `STAGING`），重新部署。后台顺丰变成可选，就说明凭证读到了（只检查有没有填，不检查对不对）。
+2. 在顺丰控制台核对这些接口都是“已上线”（2026-12-26 前五个已上线；`RoutePushService` 等部署后再关联）。以后新建应用时：沙箱成功调用三次以上才出现“上线”，下单接口要先上线面单接口：下单 `EXP_RECE_CREATE_ORDER`、取消 `EXP_RECE_UPDATE_ORDER`、查单 `EXP_RECE_SEARCH_ORDER_RESP`、面单 `COM_RECE_CLOUD_PRINT_WAYBILLS`、路由查询 `EXP_RECE_SEARCH_ROUTES`、路由推送 `RoutePushService`。
 3. 面单模板缺省 `fm_150_standard`，100×150 毫米，与快递鸟现在的尺寸一致，控制台里已勾选。要用 76×130 毫米的纸，把 `SF_LABEL_TEMPLATE` 改成 `fm_76130_standard`（填控制台里的编码，去掉末尾的“_顾客编码”）。
 4. 填推送地址（见下）。
 5. 切换后先打一单：看面单尺寸和内容、扫一次条码，再作废，到顺丰控制台确认已取消。没问题再放开。
