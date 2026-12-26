@@ -17,5 +17,9 @@ public enum ShippingCapability {
     /** 地址校验与标准化（地址校验端口）。 */
     ADDRESS,
     /** 交接单 / 预约揽收（交接端口）。 */
-    HANDOVER
+    HANDOVER,
+    /** 预计送达（预计送达端口，契约 1.4，cn-#126）。 */
+    DELIVERY_TIME,
+    /** 按运单号查实际运费（实际运费端口，契约 1.4，cn-#126）。 */
+    SHIPPING_COST
 }

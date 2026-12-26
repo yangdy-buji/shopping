@@ -340,6 +340,9 @@ public class CheckoutPageAssembler {
                 Map<String, Object> est = new LinkedHashMap<>();
                 est.put("earliest", String.valueOf(g.deliveryEstimate().earliest()));
                 est.put("latest", String.valueOf(g.deliveryEstimate().latest()));
+                if (g.deliveryEstimate().carrierCode() != null) {
+                    est.put("carrierCode", g.deliveryEstimate().carrierCode());
+                }
                 sd.put("estimate", est);
             }
             return component(

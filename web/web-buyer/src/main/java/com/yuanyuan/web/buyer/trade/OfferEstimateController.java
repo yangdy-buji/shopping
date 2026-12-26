@@ -143,6 +143,7 @@ class OfferEstimateController {
     /**
      * @param freight 标准配送的基础运费（未扣包邮活动）；不可配送或无需配送时为空
      * @param reason 不可配送原因（按请求 Locale）
+     * @param carrierCode 预计送达来自承运商时为它的编码（SF = 顺丰速运）；为空时按平台时效估算，不要显示承运商名称
      */
     record ShippingEstimateResponse(
             boolean shippable,
@@ -152,11 +153,12 @@ class OfferEstimateController {
             LocalDate latest,
             boolean beforeCutoff,
             String reasonCode,
-            String reason) {}
+            String reason,
+            String carrierCode) {}
 
     @Operation(
             operationId = "offerShippingEstimate",
-            summary = "中国站按收货省份试算运费与预计送达（items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准）")
+            summary = "中国站按收货省或市试算运费与预计送达（regionCode 省级或市级；items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准）")
     @GetMapping("/shipping-estimate")
     ResponseEntity<ShippingEstimateResponse> shipping(
             @RequestParam String regionCode, @RequestParam List<String> items) {
@@ -186,7 +188,8 @@ class OfferEstimateController {
                         v.latest(),
                         v.beforeCutoff(),
                         v.reasonCode(),
-                        reason));
+                        reason,
+                        v.carrierCode()));
     }
 
     private static PriceCalcApi.ShippingPreviewLine previewLine(String item) {

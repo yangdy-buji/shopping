@@ -484,8 +484,16 @@ public interface CheckoutApi {
         }
     }
 
-    /** 来自履约 estimateDelivery。 */
-    record DeliveryEstimateView(LocalDate earliest, LocalDate latest, boolean beforeCutoff) {}
+    /**
+     * 来自履约 estimateDelivery。
+     *
+     * @param carrierCode 日期来自承运商时为它的标准码（SF，cn-#126）；按平台时效表估算时为空
+     */
+    record DeliveryEstimateView(LocalDate earliest, LocalDate latest, boolean beforeCutoff, String carrierCode) {
+        public DeliveryEstimateView(LocalDate earliest, LocalDate latest, boolean beforeCutoff) {
+            this(earliest, latest, beforeCutoff, null);
+        }
+    }
 
     record CouponOptionView(
             long couponId, String name, Money discount, boolean selected, boolean usable, String unusableReason) {}

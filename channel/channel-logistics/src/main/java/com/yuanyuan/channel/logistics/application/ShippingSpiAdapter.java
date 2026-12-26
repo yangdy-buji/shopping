@@ -2,10 +2,13 @@ package com.yuanyuan.channel.logistics.application;
 
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.CreateShipmentCommand;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.CreateShipmentResult;
+import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.DeliveryTimeQuery;
+import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.DeliveryTimeView;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.HandoverResult;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.PostalAddress;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.RateQuote;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.ShipmentDraft;
+import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.ShippingCostView;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.TrackingEvent;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.VoidResult;
 import com.yuanyuan.channel.logistics.api.LogisticsCapability;
@@ -24,6 +27,7 @@ import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.ProviderDescriptor;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.logistics.CreateShipmentRequest;
+import com.yuanyuan.spi.logistics.DeliveryTimeRequest;
 import com.yuanyuan.spi.logistics.HandoverPort;
 import com.yuanyuan.spi.logistics.LabelPort;
 import com.yuanyuan.spi.logistics.Parcel;
@@ -229,6 +233,31 @@ public final class ShippingSpiAdapter implements LogisticsProvider, PurchaseLook
         com.yuanyuan.spi.logistics.HandoverResult r =
                 call(site(), (p, ctx) -> handover(p).createHandover(ctx, providerShipmentIds));
         return new HandoverResult(r.providerHandoverId(), r.documentUrl());
+    }
+
+    @Override
+    public Optional<DeliveryTimeView> estimateDeliveryTime(DeliveryTimeQuery q) {
+        DeliveryTimeRequest request = new DeliveryTimeRequest(
+                new DeliveryTimeRequest.Place(q.fromProvince(), q.fromCity()),
+                new DeliveryTimeRequest.Place(q.toProvince(), q.toCity()),
+                q.pickupAt(),
+                q.weightOz());
+        return call(
+                        site(),
+                        (p, ctx) -> p.deliveryTimes()
+                                .orElseThrow(() -> SpiException.unsupported("deliveryTimes"))
+                                .estimate(ctx, request))
+                .map(t -> new DeliveryTimeView(t.carrierCode(), t.earliest(), t.latest()));
+    }
+
+    @Override
+    public Optional<ShippingCostView> queryShippingCost(String carrierCode, String trackingNo) {
+        return call(
+                        site(),
+                        (p, ctx) -> p.costs()
+                                .orElseThrow(() -> SpiException.unsupported("costs"))
+                                .query(ctx, carrierCode, trackingNo))
+                .map(c -> new ShippingCostView(c.carrierCode(), c.trackingNo(), c.total(), c.chargedWeightOz()));
     }
 
     // ---------------------------------------------------------------- 调用与翻译

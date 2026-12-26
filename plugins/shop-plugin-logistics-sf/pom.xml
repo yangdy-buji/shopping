@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-plugins-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>shop-plugin-logistics-sf</artifactId>
+  <name>shop-plugin-logistics-sf</name>
+  <description>顺丰开放平台接入包（cn-#126）：实现 shop-spi-logistics 1.4 的预计送达与实际运费两个端口（提供方 sf）；JDK HttpClient，Jackson 是包的私有依赖</description>
+
+  <properties>
+    <plugin.code>logistics-sf</plugin.code>
+  </properties>
+
+  <dependencies>
+    <!-- 契约与框架由平台提供：一律 provided，不进 lib/ -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-logistics</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>bmf</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 私有依赖：列进下方 privateArtifacts 才进 lib/ -->
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <!-- 接入包公共库（#843）：普通依赖、列进 privateArtifacts，随包私有打进 lib/ -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-kit</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.yuanyuan</groupId>
+        <artifactId>bmf-repackage-maven-plugin</artifactId>
+        <configuration>
+          <pluginType>connector</pluginType>
+          <spiRequires>
+            <spiRequire>shop-spi-logistics:[1.4,2.0)</spiRequire>
+          </spiRequires>
+          <!-- 不是关键能力：包加载失败时预计送达回退仓到省份天数、实际运费以后再查，应用照常启动 -->
+          <critical>false</critical>
+          <!-- 以本模块 dependency:tree 为准（Jackson 3 带 jackson-core 与 2.x 的 jackson-annotations） -->
+          <privateArtifacts>
+            <privateArtifact>com.yuanyuan:shop-plugin-kit</privateArtifact>
+            <privateArtifact>tools.jackson.core:jackson-databind</privateArtifact>
+            <privateArtifact>tools.jackson.core:jackson-core</privateArtifact>
+            <privateArtifact>com.fasterxml.jackson.core:jackson-annotations</privateArtifact>
+          </privateArtifacts>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

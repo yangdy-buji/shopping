@@ -9,5 +9,9 @@ public enum LogisticsCapability {
     TRACKING_PUSH,
     RATE,
     ADDRESS,
-    HANDOVER
+    HANDOVER,
+    /** 预计送达（预计送达端口，契约 1.4，cn-#126）。 */
+    DELIVERY_TIME,
+    /** 按运单号查实际运费（实际运费端口，契约 1.4，cn-#126）。 */
+    SHIPPING_COST
 }

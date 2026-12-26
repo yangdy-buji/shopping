@@ -232,3 +232,8 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
 - 测试单建发货单即 `risk_hold = 1`（`FulfillCreator`），付款后补标的由 `application/TestOrderHoldListener` 补上；放行走改地址复核的同一入口
+
+## 当前物流提供方给的预计送达（变更 cn-#126，迁移 V202612229930 只加运行参数）
+- `application/CarrierDeliveryTimes`：只问当前提供方（`siteProvider()`），它没有 DELIVERY_TIME 能力就按时效表，不去问别的提供方；只用于中国站、收货地到市、`EstimateWarehouse.carrierEstimate`（平台自营仓 + 平台配送，由交易判定）。结果与失败都缓存在 Redis，任何异常返回空、由 `FulfillmentService.estimateDelivery` 回退。`estimateDelivery` 不开事务（可能有外部请求）
+- `DeliveryEstimate.carrierCode`：全部仓都来自承运商时才有值
+- 测试 `application/CarrierDeliveryTimesTest`

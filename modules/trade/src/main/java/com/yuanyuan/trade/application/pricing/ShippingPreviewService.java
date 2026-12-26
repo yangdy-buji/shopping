@@ -118,7 +118,8 @@ class ShippingPreviewService {
                 null,
                 null,
                 List.of(),
-                null);
+                null,
+                est == null ? null : est.carrierCode());
     }
 
     /** 一个卖家的选仓预演：每件商品的发货仓（商家配送按 offer 备货天数覆盖仓的备货天数）加入 warehouses；有不可配送的返回 false。 */
@@ -147,7 +148,13 @@ class ShippingPreviewService {
                     ? o.handlingDays()
                     : w.handlingDays();
             warehouses.add(new FulfillmentApi.EstimateWarehouse(
-                    w.id(), w.postalCode(), w.timezone(), w.cutoffTime(), handling));
+                    w.id(),
+                    w.postalCode(),
+                    w.timezone(),
+                    w.cutoffTime(),
+                    handling,
+                    SplitStep.carrierEstimate(SplitStep.deliveryBy(o), w),
+                    SplitStep.weight(o.weightLb(), items.get(i).quantity())));
         }
         return true;
     }

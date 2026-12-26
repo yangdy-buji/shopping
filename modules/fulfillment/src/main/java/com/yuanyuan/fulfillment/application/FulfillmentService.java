@@ -66,6 +66,7 @@ class FulfillmentService implements FulfillmentApi {
     private final LabelService labels;
     private final VirtualRefunds virtual;
     private final SysConfig config;
+    private final CarrierDeliveryTimes carrierTimes;
 
     FulfillmentService(
             FreightTemplates templates,
@@ -78,7 +79,8 @@ class FulfillmentService implements FulfillmentApi {
             ReturnService returns,
             LabelService labels,
             VirtualRefunds virtual,
-            SysConfig config) {
+            SysConfig config,
+            CarrierDeliveryTimes carrierTimes) {
         this.templates = templates;
         this.transit = transit;
         this.zones = zones;
@@ -90,6 +92,7 @@ class FulfillmentService implements FulfillmentApi {
         this.labels = labels;
         this.virtual = virtual;
         this.config = config;
+        this.carrierTimes = carrierTimes;
     }
 
     // ---------------- 迭代 3：实物履约（切片 1） ----------------
@@ -273,8 +276,8 @@ class FulfillmentService implements FulfillmentApi {
         return l.weightLb() == null ? null : l.weightLb().multiply(OZ_PER_LB);
     }
 
+    /** 不开事务：中国站可能向承运商发一次请求（{@link CarrierDeliveryTimes}），期间不占数据库连接。 */
     @Override
-    @Transactional(readOnly = true)
     public DeliveryEstimate estimateDelivery(EstimateDeliveryQuery query) {
         if (query == null || query.warehouses() == null || query.warehouses().isEmpty()) {
             throw new BizException(
@@ -288,11 +291,23 @@ class FulfillmentService implements FulfillmentApi {
         boolean china = SiteContext.chinaSite();
         Set<LocalDate> holidays = new HashSet<>(
                 transit.holidays(china ? CN_HOLIDAYS : US_HOLIDAYS, base.minusDays(2), base.plusDays(90)));
+        CarrierDeliveryTimes.Lookup carrier =
+                china ? carrierTimes.lookup(query.shipToRegionCode()) : CarrierDeliveryTimes.NONE;
+        String carrierCode = null;
+        boolean allFromCarrier = true;
         DeliveryCalendar.Estimate worst = null;
         boolean allBeforeCutoff = true;
         for (EstimateWarehouse w : query.warehouses()) {
             if (china) {
                 DeliveryCalendar.Estimate e = chinaEstimate(w, query.shipToRegionCode(), orderTime, holidays);
+                CarrierDeliveryTimes.Window t = carrier.find(w, e.shipBy()).orElse(null);
+                if (t == null) {
+                    allFromCarrier = false;
+                } else {
+                    // 发货日与截单仍按平台口径，只把在途换成承运商给的日期
+                    carrierCode = t.carrierCode();
+                    e = new DeliveryCalendar.Estimate(e.shipBy(), t.earliest(), t.latest(), e.beforeCutoff());
+                }
                 allBeforeCutoff &= e.beforeCutoff();
                 worst = worst == null ? e : later(worst, e);
                 continue;
@@ -309,7 +324,8 @@ class FulfillmentService implements FulfillmentApi {
             allBeforeCutoff &= e.beforeCutoff();
             worst = worst == null ? e : later(worst, e);
         }
-        return new DeliveryEstimate(worst.shipBy(), worst.earliest(), worst.latest(), allBeforeCutoff);
+        return new DeliveryEstimate(
+                worst.shipBy(), worst.earliest(), worst.latest(), allBeforeCutoff, allFromCarrier ? carrierCode : null);
     }
 
     /** 中国站（cn-#99）：仓到省份的时效天数为最快，再放宽一天为最慢；该省没配时用缺省区间。快递周末照常派送，在途按自然日算。 */

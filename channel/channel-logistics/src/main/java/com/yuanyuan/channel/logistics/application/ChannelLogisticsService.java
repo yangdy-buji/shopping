@@ -19,6 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,6 +48,9 @@ class ChannelLogisticsService implements ChannelLogisticsApi {
     private final Clock clock;
 
     private final String defaultProvider;
+
+    /** 提供方声明的能力：不随运行变化，按提供方缓存（不每次都走一次接入包调用）。 */
+    private final Map<String, Set<LogisticsCapability>> capabilities = new ConcurrentHashMap<>();
 
     ChannelLogisticsService(
             List<LogisticsProvider> providers,
@@ -89,18 +94,36 @@ class ChannelLogisticsService implements ChannelLogisticsApi {
         return defaultProvider;
     }
 
-    /** 提供方是否声明 RATE：声明不随运行变化，按提供方缓存（不每次打单都走一次接入包调用）。 */
-    private final Map<String, Boolean> rates = new java.util.concurrent.ConcurrentHashMap<>();
+    private boolean declares(String provider, LogisticsCapability capability) {
+        LogisticsProvider p = provider(provider);
+        Set<LogisticsCapability> cached = capabilities.get(p.code());
+        if (cached == null) {
+            cached = p.capabilities().capabilities();
+            capabilities.put(p.code(), cached);
+        }
+        return cached.contains(capability);
+    }
 
     @Override
     public boolean quotes(String provider) {
-        LogisticsProvider p = provider(provider);
-        Boolean cached = rates.get(p.code());
-        if (cached == null) {
-            cached = p.capabilities().capabilities().contains(LogisticsCapability.RATE);
-            rates.put(p.code(), cached);
-        }
-        return cached;
+        return declares(provider, LogisticsCapability.RATE);
+    }
+
+    @Override
+    public boolean estimatesDeliveryTime(String provider) {
+        return declares(provider, LogisticsCapability.DELIVERY_TIME);
+    }
+
+    @Override
+    public Optional<DeliveryTimeView> estimateDeliveryTime(String provider, DeliveryTimeQuery query) {
+        return estimatesDeliveryTime(provider) ? provider(provider).estimateDeliveryTime(query) : Optional.empty();
+    }
+
+    @Override
+    public Optional<ShippingCostView> queryShippingCost(String provider, String carrierCode, String trackingNo) {
+        return declares(provider, LogisticsCapability.SHIPPING_COST)
+                ? provider(provider).queryShippingCost(carrierCode, trackingNo)
+                : Optional.empty();
     }
 
     @Override

@@ -462,6 +462,14 @@
     </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-logistics-sf</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
       <artifactId>shop-plugin-invoice-nuonuo</artifactId>
       <version>${project.version}</version>
       <type>zip</type>
@@ -587,7 +595,7 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-payment-wechatpay,shop-plugin-payment-alipay,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-messaging-aliyun-sms,shop-plugin-messaging-resend,shop-plugin-messaging-ses,shop-plugin-logistics-easypost,shop-plugin-logistics-kdniao,shop-plugin-invoice-nuonuo,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-test-plugin-supply-memory,shop-plugin-supply-manual,shop-plugin-trend-youtube,shop-test-plugin-trend-memory,shop-plugin-supply-cj,shop-plugin-publish-ayrshare,shop-plugin-publish-zernio</excludeArtifactIds>
+              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-payment-wechatpay,shop-plugin-payment-alipay,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-messaging-aliyun-sms,shop-plugin-messaging-resend,shop-plugin-messaging-ses,shop-plugin-logistics-easypost,shop-plugin-logistics-kdniao,shop-plugin-logistics-sf,shop-plugin-invoice-nuonuo,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-test-plugin-supply-memory,shop-plugin-supply-manual,shop-plugin-trend-youtube,shop-test-plugin-trend-memory,shop-plugin-supply-cj,shop-plugin-publish-ayrshare,shop-plugin-publish-zernio</excludeArtifactIds>
               <outputDirectory>${project.build.directory}/test-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>
@@ -601,7 +609,7 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-payment-wechatpay,shop-plugin-payment-alipay,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-messaging-aliyun-sms,shop-plugin-messaging-resend,shop-plugin-messaging-ses,shop-plugin-logistics-easypost,shop-plugin-logistics-kdniao,shop-plugin-invoice-nuonuo,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-scene-oversize,shop-scene-gift,shop-scene-lithium,shop-test-plugin-supply-memory,shop-plugin-supply-manual,shop-plugin-trend-youtube,shop-test-plugin-trend-memory,shop-plugin-supply-cj,shop-plugin-publish-ayrshare,shop-plugin-publish-zernio</includeArtifactIds>
+              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-payment-wechatpay,shop-plugin-payment-alipay,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-messaging-aliyun-sms,shop-plugin-messaging-resend,shop-plugin-messaging-ses,shop-plugin-logistics-easypost,shop-plugin-logistics-kdniao,shop-plugin-logistics-sf,shop-plugin-invoice-nuonuo,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-scene-oversize,shop-scene-gift,shop-scene-lithium,shop-test-plugin-supply-memory,shop-plugin-supply-manual,shop-plugin-trend-youtube,shop-test-plugin-trend-memory,shop-plugin-supply-cj,shop-plugin-publish-ayrshare,shop-plugin-publish-zernio</includeArtifactIds>
               <outputDirectory>${project.build.directory}/payment-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>

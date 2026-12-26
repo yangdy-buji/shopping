@@ -122,8 +122,23 @@ public interface FulfillmentApi {
         }
     }
 
+    /**
+     * @param carrierEstimate 由平台自营仓发货、可以用承运商给的预计送达（cn-#126，只在中国站生效）；旧构造器为 false，按仓到省份时效
+     * @param weightLb 本次从该仓发出的重量（磅），只用于向承运商查时效，可空
+     */
     record EstimateWarehouse(
-            long warehouseId, String originZip, String timezone, LocalTime cutoffTime, int handlingDays) {}
+            long warehouseId,
+            String originZip,
+            String timezone,
+            LocalTime cutoffTime,
+            int handlingDays,
+            boolean carrierEstimate,
+            BigDecimal weightLb) {
+        public EstimateWarehouse(
+                long warehouseId, String originZip, String timezone, LocalTime cutoffTime, int handlingDays) {
+            this(warehouseId, originZip, timezone, cutoffTime, handlingDays, false, null);
+        }
+    }
 
     /**
      * @param shipToRegionCode 中国站收货地址的行政区划代码（至少前两位），按“仓到省份时效”估算（cn-#99）；美国站为空、按邮编分区估算
@@ -141,8 +156,17 @@ public interface FulfillmentApi {
         }
     }
 
-    /** 日期按收货地业务日；beforeCutoff 表示今天还赶得上截单。 */
-    record DeliveryEstimate(LocalDate shipBy, LocalDate earliest, LocalDate latest, boolean beforeCutoff) {}
+    /**
+     * 日期按收货地业务日；beforeCutoff 表示今天还赶得上截单。
+     *
+     * @param carrierCode 日期全部来自承运商时为它的标准码（SF，cn-#126），页面据此显示承运商名称；按平台时效表估算时为空
+     */
+    record DeliveryEstimate(
+            LocalDate shipBy, LocalDate earliest, LocalDate latest, boolean beforeCutoff, String carrierCode) {
+        public DeliveryEstimate(LocalDate shipBy, LocalDate earliest, LocalDate latest, boolean beforeCutoff) {
+            this(shipBy, earliest, latest, beforeCutoff, null);
+        }
+    }
 
     // ---------------- 迭代 3 追加 ----------------
 

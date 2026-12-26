@@ -57,8 +57,12 @@ public final class TradePricingFacts {
     /** 本次实际采用的税务结果（新算或复用），随计价快照保存，供 SUBMIT 摘要一致时复用 calculationId、不再调外部税务引擎。 */
     public TaxResult taxResultForReuse;
 
-    /** @param shipBy 承诺发货日（发货仓业务日，履约 estimateDelivery；迭代 3 起写入 promised_ship_by） */
-    public record Estimate(LocalDate earliest, LocalDate latest, boolean beforeCutoff, LocalDate shipBy) {}
+    /**
+     * @param shipBy 承诺发货日（发货仓业务日，履约 estimateDelivery；迭代 3 起写入 promised_ship_by）
+     * @param carrierCode 日期来自承运商时为它的标准码（SF，cn-#126），按平台时效表估算时为空
+     */
+    public record Estimate(
+            LocalDate earliest, LocalDate latest, boolean beforeCutoff, LocalDate shipBy, String carrierCode) {}
 
     /**
      * 营销优惠码校验结论的转述（提示文案 I18N 第二阶段 · 交易，iteration-4 #292）：message 为英文兜底，messageKey + args 由结算页按 Locale 解析；

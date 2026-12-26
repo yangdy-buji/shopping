@@ -8,6 +8,7 @@ import { AddressForm, useEmptyAddress } from "@/components/account/address-form"
 import { formatAddressWithName, isChinaAddress } from "@/lib/address";
 import { accountApi, type AddressResponse } from "@/lib/account";
 import { rememberDeliveryZip } from "@/lib/delivery-zip";
+import { dayRange, isSfEstimate } from "@/lib/delivery-range";
 import { rememberShipRegion } from "@/lib/ship-region";
 import {
   children,
@@ -242,7 +243,7 @@ export function isUndeliverable(page: PageView): boolean {
 
 export function ShippingChoice({ component, apply, priced = true }: { component: PageComponent; apply: (a: Action[]) => Promise<unknown>; priced?: boolean }) {
   const t = useTranslations("trade.checkoutView");
-  const d = data<{ options?: string[]; method?: string; freight?: MoneyData; estimate?: { earliest: string; latest: string } }>(component);
+  const d = data<{ options?: string[]; method?: string; freight?: MoneyData; estimate?: { earliest: string; latest: string; carrierCode?: string } }>(component);
   const action = findAction(component, "SET_SHIPPING");
   const locale = useLocale();
   return (
@@ -269,7 +270,7 @@ export function ShippingChoice({ component, apply, priced = true }: { component:
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-semibold">{o === "EXPEDITED" ? t("expedited") : t("standard")}</span>
                 {selected && priced && d.estimate && (
-                  <span className="block text-ink-muted">{t("arrives", { earliest: shortDate(d.estimate.earliest, locale), latest: shortDate(d.estimate.latest, locale) })}</span>
+                  <span className="block text-ink-muted">{isSfEstimate(d.estimate.carrierCode) ? t("sfArrives", { date: dayRange(d.estimate.earliest, d.estimate.latest, locale) }) : t("arrives", { earliest: shortDate(d.estimate.earliest, locale), latest: shortDate(d.estimate.latest, locale) })}</span>
                 )}
               </span>
               {selected && priced && <span className="shrink-0 font-bold"><MoneyText value={d.freight} /></span>}

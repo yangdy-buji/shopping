@@ -1594,6 +1594,7 @@
       "expedited": "Expedited",
       "standard": "Standard",
       "arrives": "Arrives {earliest} – {latest}",
+      "sfArrives": "SF Express, estimated {date}",
       "promoCode": "Promo code",
       "apply": "Apply",
       "thisOrderIsAGift": "This order is a gift (prices are hidden on the packing slip)",
@@ -1929,6 +1930,10 @@
       "shipping": "Estimated shipping",
       "free": "Free",
       "arrival": "Estimated delivery",
+      "city": "City",
+      "anyCity": "Any city",
+      "sfExpress": "SF Express",
+      "carrierArrival": "Estimated {date}",
       "payWith": "Pay with",
       "wechatPay": "WeChat Pay",
       "alipay": "Alipay"

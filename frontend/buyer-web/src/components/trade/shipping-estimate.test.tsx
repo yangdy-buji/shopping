@@ -101,7 +101,40 @@ describe("中国站运费与预计送达（cn-#99）", () => {
     await waitFor(() => expect(screen.queryByTestId("shipping-estimate")).toBeNull());
   });
 
-  it("已登录且没选过省份：用默认收货地址所在省", async () => {
+  it("可选到市：按市级代码试算；选回不指定城市用省级；直辖市不显示市（cn-#126）", async () => {
+    routes.push(
+      { path: "/api/buyer/v1/geo/regions", body: [...PROVINCES.body, { code: "310000", name: "上海市", level: 1 }] },
+      { path: "/api/buyer/v1/geo/regions?parent=330000", body: [{ code: "330100", name: "杭州市", level: 2 }] },
+      { path: "/api/buyer/v1/geo/regions?parent=310000", body: [{ code: "310101", name: "黄浦区", level: 3 }] },
+    );
+    render(<ShippingEstimateBox items={ITEMS} />);
+    await pick("330000");
+    const city = await screen.findByLabelText("City");
+    fireEvent.change(city, { target: { value: "330100" } });
+    await waitFor(() => expect(calls.some((c) => c.path.includes("regionCode=330100"))).toBe(true));
+    expect((screen.getByLabelText("Deliver to") as HTMLSelectElement).value).toBe("330000");
+    fireEvent.change(city, { target: { value: "" } });
+    expect(readShipRegion()).toBe("330000");
+    fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "310000" } });
+    expect(readShipRegion()).toBe("310000");
+    expect(screen.queryByLabelText("City")).toBeNull();
+    expect(calls.some((c) => c.path.includes("parent=310000"))).toBe(false);
+  });
+
+  it("日期来自顺丰才显示顺丰速运，按时效表估算的不显示（cn-#126）", async () => {
+    rememberShipRegion("330100");
+    routes.push({ path: ESTIMATE, body: { ...DELIVERABLE, latest: "2026-12-25", carrierCode: "SF" } });
+    const { unmount } = render(<ShippingEstimateBox items={ITEMS} />);
+    expect((await screen.findByTestId("estimated-arrival")).textContent).toBe("Estimated Dec 25");
+    expect(screen.getByText("SF Express")).toBeTruthy();
+    unmount();
+    routes.push({ path: ESTIMATE, body: DELIVERABLE });
+    render(<ShippingEstimateBox items={ITEMS} />);
+    expect((await screen.findByTestId("estimated-arrival")).textContent).toBe("Fri, Dec 25 – Sat, Dec 26");
+    expect(screen.queryByText("SF Express")).toBeNull();
+  });
+
+  it("已登录且没选过省份：用默认收货地址所在市", async () => {
     routes.push(
       { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
       {
@@ -114,14 +147,19 @@ describe("中国站运费与预计送达（cn-#99）", () => {
     );
     render(<ShippingEstimateBox items={ITEMS} />);
     expect(await screen.findByTestId("estimated-freight")).toBeTruthy();
-    expect(readShipRegion()).toBe("440000");
+    expect(readShipRegion()).toBe("440300");
   });
 
   it("记住省份：忽略格式不对的代码", () => {
     rememberShipRegion("330106");
     rememberShipRegion("94105");
     rememberShipRegion(undefined);
-    expect(readShipRegion()).toBe("330000");
+    expect(readShipRegion()).toBe("330100");
+    // 直辖市没有市一级；省直辖县级市自己就是市一级
+    rememberShipRegion("310101");
+    expect(readShipRegion()).toBe("310000");
+    rememberShipRegion("429004");
+    expect(readShipRegion()).toBe("429004");
   });
 
   it("购物车：中国站按勾选商品试算并列出支付方式，美国站不变", async () => {

@@ -29,7 +29,8 @@ TRADE_MODULES = ("trade", "payment", "fulfillment", "aftersale", "inventory", "p
 CHANNELS = ("channel-payment", "channel-logistics", "channel-tax")
 PLUGIN_PREFIXES = ("shop-plugin-payment-", "shop-plugin-logistics-", "shop-plugin-tax-")
 # 中国站专属接入包：不在美国零售站基线范围内（README 第 2 节）
-CN_ONLY_PLUGINS = ("shop-plugin-payment-wechatpay", "shop-plugin-payment-alipay", "shop-plugin-logistics-kdniao")
+CN_ONLY_PLUGINS = ("shop-plugin-payment-wechatpay", "shop-plugin-payment-alipay", "shop-plugin-logistics-kdniao",
+                    "shop-plugin-logistics-sf")
 BUYER_PAGES = ("checkout", "pay", "orders", "returns", "cart", "account/addresses", "account/payment-methods")
 
 RULES = [

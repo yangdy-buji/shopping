@@ -15,5 +15,8 @@ public final class ShippingTimeouts {
     /** 轨迹订阅与查询、下载面单。 */
     public static final long QUERY_MS = 15_000;
 
+    /** 预计送达（买家在等；契约 1.4）：短于其他查询，超时平台回退自己的时效表。 */
+    public static final long DELIVERY_TIME_MS = 2_500;
+
     private ShippingTimeouts() {}
 }

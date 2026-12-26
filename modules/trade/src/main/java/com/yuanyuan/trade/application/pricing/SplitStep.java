@@ -176,6 +176,15 @@ public class SplitStep implements PriceStep {
     }
 
     /** 预计送达按“分组发货仓 + 收货邮编（中国站为收货省份） + 所选配送方式”估算；无仓（不可配送）或无地址时不估算。 */
+    /** 可以用承运商给的预计送达（cn-#126）：平台配送，且由平台自营仓发出；三方仓、商家自有仓与供应商代发按仓到省份时效。 */
+    static boolean carrierEstimate(DeliveryBy by, StockApi.WarehouseBrief w) {
+        return DeliveryBy.orPlatform(by) == DeliveryBy.PLATFORM && "SELF_OPERATED".equals(w.type());
+    }
+
+    static java.math.BigDecimal weight(java.math.BigDecimal weightLb, com.yuanyuan.common.Quantity quantity) {
+        return weightLb == null || quantity == null ? null : weightLb.multiply(quantity.value());
+    }
+
     static void estimate(FulfillmentApi fulfillment, PriceContext ctx, TradePricingFacts facts, SplitGroup g) {
         String zip = ctx.shipTo() == null ? null : ctx.shipTo().zip();
         String region = regionCode(ctx);
@@ -191,7 +200,19 @@ public class SplitStep implements PriceStep {
         }
         FulfillmentApi.DeliveryEstimate est = fulfillment.estimateDelivery(new FulfillmentApi.EstimateDeliveryQuery(
                 List.of(new FulfillmentApi.EstimateWarehouse(
-                        w.id(), w.postalCode(), w.timezone(), w.cutoffTime(), w.handlingDays())),
+                        w.id(),
+                        w.postalCode(),
+                        w.timezone(),
+                        w.cutoffTime(),
+                        w.handlingDays(),
+                        carrierEstimate(g.deliveryBy(), w),
+                        g.lineKeys().stream()
+                                .map(ctx::line)
+                                .flatMap(java.util.Optional::stream)
+                                .map(l -> weight(l.weightLb(), l.quantity()))
+                                .filter(java.util.Objects::nonNull)
+                                .reduce(java.math.BigDecimal::add)
+                                .orElse(null))),
                 zip,
                 g.shippingMethod(),
                 ctx.at(),
@@ -199,7 +220,8 @@ public class SplitStep implements PriceStep {
         if (est != null) {
             facts.estimates.put(
                     g.groupKey(),
-                    new TradePricingFacts.Estimate(est.earliest(), est.latest(), est.beforeCutoff(), est.shipBy()));
+                    new TradePricingFacts.Estimate(
+                            est.earliest(), est.latest(), est.beforeCutoff(), est.shipBy(), est.carrierCode()));
         }
     }
 

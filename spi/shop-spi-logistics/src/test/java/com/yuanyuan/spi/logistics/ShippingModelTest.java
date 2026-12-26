@@ -46,7 +46,16 @@ class ShippingModelTest {
         assertThat(ShippingCapability.values())
                 .extracting(Enum::name)
                 .containsExactly(
-                        "LABEL", "RETURN_LABEL", "VOID", "TRACKING", "TRACKING_PUSH", "RATE", "ADDRESS", "HANDOVER");
+                        "LABEL",
+                        "RETURN_LABEL",
+                        "VOID",
+                        "TRACKING",
+                        "TRACKING_PUSH",
+                        "RATE",
+                        "ADDRESS",
+                        "HANDOVER",
+                        "DELIVERY_TIME",
+                        "SHIPPING_COST");
         assertThat(TrackStatus.values()).hasSize(7);
         assertThat(VoidStatus.values())
                 .extracting(Enum::name)

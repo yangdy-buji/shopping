@@ -91,8 +91,19 @@ public class EasyPostShippingProvider implements ShippingProvider {
 
     private static final Logger log = LoggerFactory.getLogger(EasyPostShippingProvider.class);
 
-    static final Set<String> CAPABILITIES =
-            Stream.of(ShippingCapability.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
+    /** 逐项列出：契约以后加新能力时不会被误当成 EasyPost 也有（cn-#126）。 */
+    static final Set<String> CAPABILITIES = Stream.of(
+                    ShippingCapability.LABEL,
+                    ShippingCapability.RETURN_LABEL,
+                    ShippingCapability.VOID,
+                    ShippingCapability.TRACKING,
+                    ShippingCapability.TRACKING_PUSH,
+                    ShippingCapability.RATE,
+                    ShippingCapability.ADDRESS,
+                    ShippingCapability.HANDOVER)
+            .map(Enum::name)
+            .collect(Collectors.toUnmodifiableSet());
+
     static final Set<String> CARRIERS = Set.of("USPS", "UPS");
     static final String DEFAULT_BASE_URL = "https://api.easypost.com";
 

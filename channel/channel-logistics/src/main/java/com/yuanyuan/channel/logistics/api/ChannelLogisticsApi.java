@@ -4,6 +4,7 @@ import com.yuanyuan.common.Money;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 物流渠道出站接口（专题“系统交互”§2 ChannelLogisticsApi）：只被 fulfillment 调用（ArchUnit：channel-logistics 只被 fulfillment、user 与 web-hook 依赖）。
@@ -56,6 +57,52 @@ public interface ChannelLogisticsApi {
             String provider, String carrierCode, String trackingNo, String phoneLast4) {
         return queryTracking(provider, carrierCode, trackingNo);
     }
+
+    /** 提供方能否查预计送达（声明 DELIVERY_TIME，cn-#126）：快递鸟、EasyPost 不能，顺丰能；不能的由履约按自己的时效表估算。未启用的提供方按不支持拒绝。 */
+    default boolean estimatesDeliveryTime(String provider) {
+        return false;
+    }
+
+    /**
+     * 预计送达（cn-#126）；提供方没有这项能力或没有结果时为空。买家在等页面：短超时、经熔断，调用方要自己缓存并准备回退。
+     *
+     * @throws com.yuanyuan.common.BizException CHANNEL_LOGISTICS_UNAVAILABLE（超时 / 熔断 / 应答无法识别）
+     */
+    default Optional<DeliveryTimeView> estimateDeliveryTime(String provider, DeliveryTimeQuery query) {
+        return Optional.empty();
+    }
+
+    /**
+     * 按运单号查承运商已出账的实际运费（cn-#126）；提供方没有这项能力、还没有计费时为空。{@code provider} 是打这张面单的提供方。后台任务用。
+     *
+     * @throws com.yuanyuan.common.BizException CHANNEL_LOGISTICS_UNAVAILABLE
+     */
+    default Optional<ShippingCostView> queryShippingCost(String provider, String carrierCode, String trackingNo) {
+        return Optional.empty();
+    }
+
+    /**
+     * 只到城市，不带详细地址。省市为行政区划标准名称，直辖市两项都是“北京市”这样的名称。
+     *
+     * @param pickupAt 预计揽收时间
+     * @param weightOz 重量（盎司），可空
+     */
+    record DeliveryTimeQuery(
+            String fromProvince,
+            String fromCity,
+            String toProvince,
+            String toCity,
+            Instant pickupAt,
+            BigDecimal weightOz) {}
+
+    /** @param carrierCode 平台标准承运商码（SF） */
+    record DeliveryTimeView(String carrierCode, Instant earliest, Instant latest) {}
+
+    /**
+     * @param total 寄件方承担的合计
+     * @param chargedWeightOz 计费重量（盎司），可空
+     */
+    record ShippingCostView(String carrierCode, String trackingNo, Money total, BigDecimal chargedWeightOz) {}
 
     /** 每日交接单（USPS ScanForm / UPS 揽收预约）。 */
     HandoverResult createHandover(String provider, List<String> providerShipmentIds);

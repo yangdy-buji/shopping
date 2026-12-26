@@ -39,6 +39,7 @@
     <module>shop-plugin-messaging-ses</module>
     <module>shop-plugin-logistics-easypost</module>
     <module>shop-plugin-logistics-kdniao</module>
+    <module>shop-plugin-logistics-sf</module>
     <module>shop-plugin-support-stub</module>
     <module>shop-plugin-ai-claude</module>
     <module>shop-plugin-supply-manual</module>

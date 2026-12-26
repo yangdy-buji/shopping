@@ -13,9 +13,9 @@ import java.util.Set;
  * {@code health} 只看本连接的凭证是否齐全，不访问外部系统。
  *
  * <p>熔断写在方法上（{@code @SpiOperation}）：只有比价与购买面单经过默认熔断（熔断名 = 提供方 code），地址校验单独一个分组 {@code address}
- * （熔断名 {@code <code>-address}）；查已购、下载面单、作废、轨迹、交接、webhook 不经熔断（查已购是防重复买面单的唯一出路）。
+ * （熔断名 {@code <code>-address}），预计送达单独一个分组 {@code eta}（{@code <code>-eta}）；查已购、下载面单、作废、轨迹、交接、实际运费、webhook 不经熔断（查已购是防重复买面单的唯一出路）。
  */
-@SpiContract(capability = "logistics", version = "1.3")
+@SpiContract(capability = "logistics", version = "1.4")
 public interface ShippingProvider extends CapabilityProvider {
 
     /** 可用的承运商（标准承运商码，如 USPS、UPS）；不访问外部系统。 */
@@ -35,6 +35,16 @@ public interface ShippingProvider extends CapabilityProvider {
 
     /** 地址校验（{@link ShippingCapability#ADDRESS}）。 */
     Optional<AddressVerificationPort> addresses();
+
+    /** 预计送达（{@link ShippingCapability#DELIVERY_TIME}，契约 1.4，cn-#126）；缺省不提供。 */
+    default Optional<DeliveryTimePort> deliveryTimes() {
+        return Optional.empty();
+    }
+
+    /** 实际运费（{@link ShippingCapability#SHIPPING_COST}，契约 1.4，cn-#126）；缺省不提供。 */
+    default Optional<ShippingCostPort> costs() {
+        return Optional.empty();
+    }
 
     /** 入站 webhook：验签与标准化（必备；推送轨迹的供应商另声明 {@link ShippingCapability#TRACKING_PUSH}）。 */
     WebhookPort webhooks();
