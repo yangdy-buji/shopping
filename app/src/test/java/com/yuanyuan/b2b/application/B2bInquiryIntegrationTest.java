@@ -22,14 +22,17 @@ import com.yuanyuan.b2b.api.InquirySource;
 import com.yuanyuan.b2b.api.InquiryType;
 import com.yuanyuan.b2b.api.OpportunityStatus.BuyerStatus;
 import com.yuanyuan.b2b.api.SubmitInquiryCommand;
+import com.yuanyuan.b2b.domain.B2bIdentity;
 import com.yuanyuan.b2b.infrastructure.AttachmentRepository;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.ErrorCode;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.storage.ObjectStorage;
+import com.yuanyuan.events.b2b.OpportunityMovedToSales;
 import com.yuanyuan.user.api.AdminAccountApi;
 import com.yuanyuan.user.api.AdminAccountApi.CreateAccountCommand;
 import java.net.URI;
@@ -205,6 +208,9 @@ class B2bInquiryIntegrationTest {
 
     @Autowired
     PlatformTransactionManager txManager;
+
+    @Autowired
+    org.springframework.context.ApplicationEventPublisher events;
 
     final JsonMapper json = JsonMapper.builder().build();
     final HttpClient http = HttpClient.newHttpClient();
@@ -788,13 +794,69 @@ class B2bInquiryIntegrationTest {
         long contactId = contactIdOf(all.getFirst().inquiryNo());
         // 7 条新商机 + 7 次升队列 = 14，前 10 封发出，其余 4 次落在最后两条商机上、每条只记一笔
         await().atMost(WAIT).untilAsserted(() -> {
-            assertThat(mails(lead.email())).hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY);
+            assertThat(mailsAbout(lead.email(), all)).hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY);
             assertThat(count(
                             "SELECT COUNT(*) FROM b2b_opportunity_event e JOIN b2b_opportunity o ON o.id = e.opportunity_id"
                                     + " WHERE o.contact_id = " + contactId
                                     + " AND e.type = 'EMAIL' AND e.ref_id = o.id"))
                     .isEqualTo(2);
         });
+    }
+
+    /** 第 10 封是升队列的信、下一条商机在同一毫秒建成：排在它后面的不算进它的次数（原来放宽 1 毫秒，会少发一封）。 */
+    @Test
+    void anOpportunityCreatedRightAfterTheTenthMailDoesNotTakeItsPlace() throws Exception {
+        Staff lead = staff(LEAD_ROLE);
+        String email = email("acme-" + uid() + ".com");
+        List<InquiryReceipt> all = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            long chat = System.nanoTime();
+            all.add(inquiries.submit(otherChat(email, chat)));
+            inquiries.submit(form(email, b -> b.chatSessionId = chat));
+        }
+        await().atMost(WAIT)
+                .untilAsserted(() -> assertThat(mailsAbout(lead.email(), all))
+                        .hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY));
+        InquiryReceipt tenth = all.getLast();
+        InquiryReceipt next = inquiries.submit(otherChat(email, System.nanoTime()));
+        Map<String, Object> moved = row(
+                "SELECT e.created_at FROM b2b_opportunity_event e JOIN b2b_opportunity o ON o.id = e.opportunity_id"
+                        + " WHERE o.opportunity_no = ? AND e.type = 'QUEUE'",
+                tenth.opportunityNo());
+        java.time.LocalDateTime at = (java.time.LocalDateTime) moved.get("created_at");
+        jdbc.sql("UPDATE b2b_opportunity SET created_at = ? WHERE opportunity_no = ?")
+                .params(at, next.opportunityNo())
+                .update();
+
+        // 补投第 10 封对应的事件：信不会重发，但不能被记成超限
+        OpportunityMovedToSales event = new OpportunityMovedToSales(
+                DomainEvent.newEventId(),
+                tenth.opportunityNo(),
+                at.toInstant(java.time.ZoneOffset.UTC),
+                "WHOLESALE",
+                null,
+                B2bIdentity.CODE);
+        new TransactionTemplate(txManager).executeWithoutResult(s -> events.publishEvent(event));
+        await().atMost(WAIT)
+                .untilAsserted(() -> assertThat(count("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE SERIALIZED_EVENT"
+                                + " LIKE '%" + event.eventId() + "%' AND COMPLETION_DATE IS NULL"))
+                        .isZero());
+        assertThat(count(
+                        "SELECT COUNT(*) FROM b2b_opportunity_event e JOIN b2b_opportunity o ON o.id = e.opportunity_id"
+                                + " WHERE o.opportunity_no = '" + tenth.opportunityNo() + "' AND e.type = 'EMAIL'"
+                                + " AND e.ref_id = o.id"))
+                .isZero();
+    }
+
+    private SubmitInquiryCommand otherChat(String email, long chat) {
+        return new Draft(email)
+                .with(d -> {
+                    d.source = InquirySource.CHAT;
+                    d.message = null;
+                    d.type = InquiryType.OTHER;
+                    d.chatSessionId = chat;
+                })
+                .command();
     }
 
     /** 后台手工建的不算本人登录提交，哪怕带了联系人 id。 */
@@ -828,7 +890,7 @@ class B2bInquiryIntegrationTest {
                                 .isEqualTo(7 + 2));
         await().atMost(WAIT).untilAsserted(() -> {
             assertThat(mails(email)).hasSize(ContactTokens.CONFIRMS_PER_DAY);
-            assertThat(mails(sales.email())).hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY);
+            assertThat(mailsAbout(sales.email(), all)).hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY);
         });
         assertThat(jdbcCount("b2b_contact_token", "contact_id = " + contactId))
                 .isEqualTo(ContactTokens.CONFIRMS_PER_DAY);
@@ -1496,6 +1558,14 @@ class B2bInquiryIntegrationTest {
                             return null;
                         },
                         java.util.Objects::nonNull);
+    }
+
+    /** 只数这几条商机的内部信：收件人在发信时才取，前面用例积压的信也会发给新安排的主管。 */
+    List<JsonNode> mailsAbout(String address, List<InquiryReceipt> receipts) throws Exception {
+        return mails(address).stream()
+                .filter(m -> receipts.stream()
+                        .anyMatch(r -> m.get("Subject").asString().contains(r.opportunityNo())))
+                .toList();
     }
 
     List<JsonNode> mails(String address) throws Exception {

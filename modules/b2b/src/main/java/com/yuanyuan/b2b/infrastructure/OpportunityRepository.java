@@ -122,17 +122,31 @@ public class OpportunityRepository {
                 .update();
     }
 
-    /** 该联系人在这段时间（含两端）该发的内部信数：新商机与升队列各算一封。 */
-    public long mailsOfContact(long contactId, LocalDateTime from, LocalDateTime to) {
-        long created = jdbc.sql(
-                        "SELECT COUNT(*) FROM b2b_opportunity WHERE contact_id = ? AND created_at BETWEEN ? AND ?")
-                .params(contactId, from, to)
+    /** 内部信的先后：按库里的毫秒时间，同一毫秒再按 id（新商机取商机行、升队列取时间线那一行）。 */
+    public record MailPoint(LocalDateTime at, long id) {}
+
+    /** 商机升队列那一刻；合并后时间线改挂到保留的商机，按原商机找。每条商机最多升一次。 */
+    public Optional<MailPoint> movedToSalesAt(OpportunityRow o) {
+        return jdbc.sql("SELECT created_at AS at, id FROM b2b_opportunity_event"
+                        + " WHERE opportunity_id IN (?, ?) AND type = 'QUEUE'"
+                        + " AND COALESCE(origin_opportunity_id, opportunity_id) = ? ORDER BY created_at, id LIMIT 1")
+                .params(o.id(), o.mergedInto() == null ? o.id() : o.mergedInto(), o.id())
+                .query(MailPoint.class)
+                .optional();
+    }
+
+    /** 该联系人从 from 到 upTo（含它自己，不含排在它后面的）该发的内部信数：新商机与升队列各算一封。 */
+    public long mailsOfContact(long contactId, LocalDateTime from, MailPoint upTo) {
+        long created = jdbc.sql("SELECT COUNT(*) FROM b2b_opportunity WHERE contact_id = ? AND created_at >= ?"
+                        + " AND (created_at < ? OR (created_at = ? AND id <= ?))")
+                .params(contactId, from, upTo.at(), upTo.at(), upTo.id())
                 .query(Long.class)
                 .single();
         long moved = jdbc.sql(
                         "SELECT COUNT(*) FROM b2b_opportunity_event e JOIN b2b_opportunity o ON o.id = e.opportunity_id"
-                                + " WHERE o.contact_id = ? AND e.type = 'QUEUE' AND e.created_at BETWEEN ? AND ?")
-                .params(contactId, from, to)
+                                + " WHERE o.contact_id = ? AND e.type = 'QUEUE' AND e.created_at >= ?"
+                                + " AND (e.created_at < ? OR (e.created_at = ? AND e.id <= ?))")
+                .params(contactId, from, upTo.at(), upTo.at(), upTo.id())
                 .query(Long.class)
                 .single();
         return created + moved;
