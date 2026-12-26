@@ -7,7 +7,8 @@
         set $minio minio:9000;
         set $shop_media_deny 1;
         if ($request_method ~ "^(GET|HEAD|OPTIONS)$") { set $shop_media_deny 0; }
-        if ($args ~ "(^|&)X-Amz-Signature=") { set $shop_media_deny 0; }
+        set $shop_media_expires 1d;
+        if ($args ~ "(^|&)X-Amz-Signature=") { set $shop_media_deny 0; set $shop_media_expires off; }
         if ($shop_media_deny) { return 403; }
         include /etc/nginx/conf.d/edge-clean.inc;
         proxy_pass http://$minio;
@@ -17,6 +18,9 @@
         proxy_http_version 1.1;
         proxy_request_buffering off;
         proxy_buffering off;
+        # 商品图缓存 1 天，与域名方式的 static 主机一致（cn-#127）。用 expires 而不是 add_header：不会挤掉 server 级的安全响应头，
+        # 也只作用于 2xx / 3xx，不缓存 403、404；同一 location 里的签名直传（PUT）与签名读取不需要缓存
+        expires $shop_media_expires;
     }
     location /${GATEWAY_S3_BUCKET}/ {
         client_max_body_size 20m;
