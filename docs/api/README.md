@@ -129,6 +129,7 @@
 | 各页签数量 | `GET /orders/counts` → `{ waitPay, waitShip, shipped, completed, aftersale, toReview }`；`toReview` 是还没评价的商品行数（与 `GET /reviews/pending` 同一来源，已评价可追评的不算） |
 | 列表卡片物流 | 已发货（`SHIPPED`）的卡片带 `logistics { packageCount, carrierName, trackingNo, latestStatus, latestText, latestAt }`：最新一条轨迹取全部包裹里最晚的，还没有轨迹时 `latest*` 为空；其他状态为 null。详细轨迹用 `GET /orders/{orderNo}/tracking` |
 | 详情 | `GET /orders/{orderNo}`：状态 `WAIT_PAY / WAIT_SHIP / SHIPPED / COMPLETED / CLOSED`，`statusText` 可直接显示，`actions[]` 是可执行操作 |
+| 从微信订单打开（小程序） | 微信“小程序购物订单”跳回时只带商户订单号（`TXN` 开头的支付流水号，不是订单号）：`GET /orders/by-payment/{txnNo}` → `{ parentOrderNo, orderNos }`。`orderNos` 只有一个时直接开详情，多个时开列表或让买家选。要登录；查不到、不是本人的或已删除返回 404 `TRADE_ORDER_NOT_FOUND`，退回订单列表 |
 | 取消 | `POST /orders/{orderNo}/cancel`，`{ reason }` |
 | 确认收货（中国站） | `POST /orders/{orderNo}/confirm-receipt`，前端先二次确认 |
 | 再次购买 | `POST /orders/{orderNo}/rebuy` |

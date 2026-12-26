@@ -2191,6 +2191,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/by-payment/{txnNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按支付流水号取本人的订单（cn-#124）：微信“小程序购物订单”打开小程序时只带商户订单号，用它换成父单号与子单号再打开详情；查不到、不属于本人或已全部删除 TRADE_ORDER_NOT_FOUND */
+        get: operations["byPayment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/counts": {
         parameters: {
             query?: never;
@@ -4564,6 +4581,10 @@ export interface components {
             statusText?: string;
             subText?: string;
             timeline?: components["schemas"]["TimelineResponse"][];
+        };
+        OrderOfPaymentResponse: {
+            orderNos?: string[];
+            parentOrderNo?: string;
         };
         OrderPageResponse: {
             items?: components["schemas"]["OrderCardResponse"][];
@@ -8838,6 +8859,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OrderPageResponse"];
+                };
+            };
+        };
+    };
+    byPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txnNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderOfPaymentResponse"];
                 };
             };
         };

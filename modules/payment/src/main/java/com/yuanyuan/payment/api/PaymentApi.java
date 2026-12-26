@@ -5,6 +5,7 @@ import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.common.paytoken.RiskTicket;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 收银台与退款（支付“服务接口（Java）”PaymentApi）。下单即支付由交易 CheckoutApplicationService 在落单事务提交后依次调用：
@@ -41,6 +42,14 @@ public interface PaymentApi {
      */
     default PayOrderView syncByParentOrder(String parentOrderNo) {
         return queryByParentOrder(parentOrderNo);
+    }
+
+    /**
+     * 按支付尝试流水号取父单号（微信支付的商户订单号就是它，微信“小程序购物订单”跳回小程序时只带这个号，cn-#124）；不存在为空。
+     * 不校验归属，调用方须再按本人取订单。
+     */
+    default Optional<String> parentOrderNoOfTxn(String txnNo) {
+        return Optional.empty();
     }
 
     /**

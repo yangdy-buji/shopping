@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 183 个路径、199 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 184 个路径、200 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -20,7 +20,7 @@
 - [购物车](#购物车)（6）
 - [结算与提交订单](#结算与提交订单)（6）
 - [支付方式](#支付方式)（4）
-- [订单](#订单)（14）
+- [订单](#订单)（15）
 - [物流](#物流)（5）
 - [承运商](#承运商)（1）
 - [发票](#发票)（3）
@@ -2365,6 +2365,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/orders` | 订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片） |
+| GET | `/orders/by-payment/{txnNo}` | 按支付流水号取本人的订单（cn-#124）：微信“小程序购物订单”打开小程序时只带商户订单号，用它换成父单号与子单号再打开详情；查不到、不属于本人或已全部删除 TRADE_ORDER_NOT_FOUND |
 | GET | `/orders/counts` | 各页签的订单数量（子单数，判定与订单列表页签相同；个人中心角标与小程序订单页签，cn-#56） |
 | POST | `/orders/parents/{parentOrderNo}/address-change` | 付款后改收货地址（Idempotency-Key 幂等；版本冲突 TRADE_ADDRESS_VERSION_CONFLICT；差额退款结果异步） |
 | GET | `/orders/parents/{parentOrderNo}/address-change/preview` | 付款后改收货地址试算（父单维度：是否可改、按子单运费与税差额、应退差额、新的预计送达） |
@@ -2457,6 +2458,23 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   page?: number
   size?: number
   total?: number
+}
+```
+
+### GET /orders/by-payment/{txnNo}
+
+按支付流水号取本人的订单（cn-#124）：微信“小程序购物订单”打开小程序时只带商户订单号，用它换成父单号与子单号再打开详情；查不到、不属于本人或已全部删除 TRADE_ORDER_NOT_FOUND
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `txnNo` | 路径 | string | 是 |  |
+
+响应：
+
+```ts
+{
+  orderNos?: string[]
+  parentOrderNo?: string
 }
 ```
 

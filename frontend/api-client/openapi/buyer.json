@@ -4762,6 +4762,37 @@
         ]
       }
     },
+    "/api/buyer/v1/orders/by-payment/{txnNo}": {
+      "get": {
+        "operationId": "byPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txnNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOfPaymentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "按支付流水号取本人的订单（cn-#124）：微信“小程序购物订单”打开小程序时只带商户订单号，用它换成父单号与子单号再打开详情；查不到、不属于本人或已全部删除 TRADE_ORDER_NOT_FOUND",
+        "tags": [
+          "buyer-order"
+        ]
+      }
+    },
     "/api/buyer/v1/orders/counts": {
       "get": {
         "operationId": "counts",
@@ -10796,6 +10827,20 @@
             "items": {
               "$ref": "#/components/schemas/TimelineResponse"
             }
+          }
+        }
+      },
+      "OrderOfPaymentResponse": {
+        "type": "object",
+        "properties": {
+          "orderNos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parentOrderNo": {
+            "type": "string"
           }
         }
       },

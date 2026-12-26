@@ -1310,6 +1310,9 @@ class CnSiteIntegrationTest {
 
         // 小程序付款：登记即上传一次
         String txn1 = paid.apply("PCNSHIP1");
+        // 微信订单跳回小程序只带商户订单号（= 支付流水号）：能换回父单（cn-#124）
+        assertThat(payment.parentOrderNoOfTxn(txn1)).contains("PCNSHIP1");
+        assertThat(payment.parentOrderNoOfTxn("TXN-NONE")).isEmpty();
         int before = WECHATPAY.uploads().size();
         assertThat(shippingUploads.requestShippingUpload(
                         new com.yuanyuan.payment.api.PaymentShippingApi.ShippingUploadRequest(
