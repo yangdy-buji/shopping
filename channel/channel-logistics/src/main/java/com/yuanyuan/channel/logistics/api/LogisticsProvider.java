@@ -3,6 +3,7 @@ package com.yuanyuan.channel.logistics.api;
 import com.yuanyuan.common.Money;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -77,6 +78,17 @@ public interface LogisticsProvider {
      * @param ackContentType 应答正文的内容类型，为空按 text/plain
      */
     record WebhookBatch(List<TrackingNotification> notifications, String ackBody, String ackContentType) {}
+
+    /** 预计送达（契约 1.4，cn-#126）；缺省不提供。 */
+    default Optional<ChannelLogisticsApi.DeliveryTimeView> estimateDeliveryTime(
+            ChannelLogisticsApi.DeliveryTimeQuery query) {
+        return Optional.empty();
+    }
+
+    /** 实际运费（契约 1.4，cn-#126）；缺省不提供。 */
+    default Optional<ChannelLogisticsApi.ShippingCostView> queryShippingCost(String carrierCode, String trackingNo) {
+        return Optional.empty();
+    }
 
     record LogisticsCapabilities(Set<LogisticsCapability> capabilities, Set<String> carrierCodes) {}
 

@@ -1594,6 +1594,7 @@
       "expedited": "加急",
       "standard": "标准",
       "arrives": "预计 {earliest} – {latest} 送达",
+      "sfArrives": "顺丰速运，预计 {date}送达",
       "promoCode": "优惠码",
       "apply": "使用",
       "thisOrderIsAGift": "这是一份礼物（装箱单上不显示价格）",
@@ -1929,6 +1930,10 @@
       "shipping": "预估运费",
       "free": "包邮",
       "arrival": "预计送达",
+      "city": "城市",
+      "anyCity": "不指定城市",
+      "sfExpress": "顺丰速运",
+      "carrierArrival": "预计 {date}送达",
       "payWith": "支持的支付方式",
       "wechatPay": "微信支付",
       "alipay": "支付宝"

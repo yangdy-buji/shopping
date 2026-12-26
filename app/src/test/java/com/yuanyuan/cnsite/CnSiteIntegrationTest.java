@@ -232,6 +232,34 @@ class CnSiteIntegrationTest {
         }
     }
 
+    static final java.util.Queue<String> SF_CALLS = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /** 顺丰开放平台桩（cn-#126）：只答预计送达。 */
+    static final HttpServer SF = sfStub();
+
+    static HttpServer sfStub() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/sf", ex -> {
+                SF_CALLS.add(URLDecoder.decode(
+                        new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8),
+                        StandardCharsets.UTF_8));
+                String data =
+                        "{\"success\":true,\"errorCode\":\"S0000\",\"msgData\":{\"deliverTmDto\":[{\"businessType\":\"2\","
+                                + "\"deliverTime\":\"2026-12-25 12:00:00,2026-12-25 12:00:00\",\"fee\":null}]}}";
+                reply(
+                        ex,
+                        "application/json",
+                        "{\"apiResultCode\":\"A1000\",\"apiErrorMsg\":\"\",\"apiResponseID\":\"it\",\"apiResultData\":\""
+                                + data.replace("\"", "\\\"") + "\"}");
+            });
+            server.start();
+            return server;
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** 一页空白 PDF（1157 返回的面单文件）。 */
     static byte[] labelPdf() throws java.io.IOException {
         try (var doc = new org.apache.pdfbox.pdmodel.PDDocument()) {
@@ -470,6 +498,14 @@ class CnSiteIntegrationTest {
         r.add(c + "settings.month-code", () -> "7550000000");
         r.add(c + "credentials.apiKey", () -> "env:test.kdniao.key");
         r.add("test.kdniao.key", () -> KDNIAO_KEY);
+        String sf = "shop.biz.connections.sf-open.";
+        r.add(
+                sf + "settings.base-url",
+                () -> "http://127.0.0.1:" + SF.getAddress().getPort() + "/sf");
+        for (String c1 : List.of("partnerId", "checkWord", "monthlyCard")) {
+            r.add(sf + "credentials." + c1, () -> "env:test.sf." + c1);
+            r.add("test.sf." + c1, () -> "it-sf-" + c1);
+        }
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -2165,6 +2201,37 @@ class CnSiteIntegrationTest {
         assertThat(eta.apply("330106").latest()).isEqualTo(java.time.LocalDate.of(2026, 12, 26));
         assertThat(eta.apply("440000").earliest()).isEqualTo(java.time.LocalDate.of(2026, 12, 26));
         assertThat(eta.apply("440000").latest()).isEqualTo(java.time.LocalDate.of(2026, 12, 29));
+
+        // 当前物流提供方是快递鸟：它不能查预计送达，仍按时效表，也不会去问已启用的顺丰（cn-#126）
+        var current =
+                fulfillment.estimateDelivery(new com.yuanyuan.fulfillment.api.FulfillmentApi.EstimateDeliveryQuery(
+                        List.of(new com.yuanyuan.fulfillment.api.FulfillmentApi.EstimateWarehouse(
+                                1L, "310000", "Asia/Shanghai", java.time.LocalTime.of(16, 0), 1, true, null)),
+                        null,
+                        "STANDARD",
+                        java.time.Instant.parse("2026-12-23T02:00:00Z"),
+                        "330106"));
+        assertThat(logistics.siteProvider()).isEqualTo("kdniao");
+        assertThat(logistics.estimatesDeliveryTime("kdniao")).isFalse();
+        assertThat(current.carrierCode()).isNull();
+        assertThat(current.latest()).isEqualTo(java.time.LocalDate.of(2026, 12, 26));
+        assertThat(SF_CALLS).isEmpty();
+        // 顺丰的连接与接入包可用（切换后用）
+        assertThat(logistics.estimatesDeliveryTime("sf")).isTrue();
+        var sf = logistics
+                .estimateDeliveryTime(
+                        "sf",
+                        new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.DeliveryTimeQuery(
+                                "浙江省",
+                                "杭州市",
+                                "上海市",
+                                "上海市",
+                                java.time.Instant.parse("2026-12-24T10:00:00Z"),
+                                new java.math.BigDecimal("35.27")))
+                .orElseThrow();
+        assertThat(sf.carrierCode()).isEqualTo("SF");
+        assertThat(sf.latest()).isEqualTo(java.time.Instant.parse("2026-12-25T04:00:00Z"));
+        assertThat(SF_CALLS).singleElement().asString().contains("EXP_RECE_QUERY_DELIVERTM");
 
         // 试算接口游客可用；商品不存在时给中文原因，参数写错 400；支付方式接口不需要登录
         HttpClient guest = HttpClient.newHttpClient();

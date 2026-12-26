@@ -2096,7 +2096,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 中国站按收货省份试算运费与预计送达（items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准） */
+        /** 中国站按收货省或市试算运费与预计送达（regionCode 省级或市级；items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准） */
         get: operations["offerShippingEstimate"];
         put?: never;
         post?: never;
@@ -5256,6 +5256,7 @@ export interface components {
         };
         ShippingEstimateResponse: {
             beforeCutoff?: boolean;
+            carrierCode?: string;
             deliverable?: boolean;
             /** Format: date */
             earliest?: string;

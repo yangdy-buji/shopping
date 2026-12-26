@@ -4544,7 +4544,7 @@
             "description": "OK"
           }
         },
-        "summary": "中国站按收货省份试算运费与预计送达（items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准）",
+        "summary": "中国站按收货省或市试算运费与预计送达（regionCode 省级或市级；items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准）",
         "tags": [
           "buyer-product"
         ]
@@ -12817,6 +12817,9 @@
         "properties": {
           "beforeCutoff": {
             "type": "boolean"
+          },
+          "carrierCode": {
+            "type": "string"
           },
           "deliverable": {
             "type": "boolean"

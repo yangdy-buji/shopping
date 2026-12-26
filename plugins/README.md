@@ -29,6 +29,7 @@
 | [shop-plugin-invoice-nuonuo](shop-plugin-invoice-nuonuo/README.md) | `invoice-nuonuo` / `nuonuo` | 电子发票 | 中国站 | 否 | `shop.invoice.enabled`（profile `cn` 已开） |
 | [shop-plugin-logistics-easypost](shop-plugin-logistics-easypost/README.md) | `logistics-easypost` / `easypost` | 物流面单、轨迹、地址校验 | 美国站 | 否 | 地址校验 `ADDRESS_VERIFIER=easypost` |
 | [shop-plugin-logistics-kdniao](shop-plugin-logistics-kdniao/README.md) | `logistics-kdniao` / `kdniao` | 物流面单、轨迹 | 中国站 | 否 | 无 |
+| [shop-plugin-logistics-sf](shop-plugin-logistics-sf/README.md) | `logistics-sf` / `sf` | 物流预计送达、实际运费（下单与轨迹待补） | 中国站 | 否 | 当前物流提供方是 `sf` 时 |
 | [shop-plugin-messaging-smtp](shop-plugin-messaging-smtp/README.md) | `messaging-smtp` / `smtp` | 邮件 | 全部（含 B2B） | 否 | 无（邮件路由缺省就是它） |
 | [shop-plugin-messaging-aliyun-sms](shop-plugin-messaging-aliyun-sms/README.md) | `messaging-aliyun-sms` / `aliyun-sms` | 短信 | 中国站 | 否 | 短信路由 `SMS_PROVIDER`（profile `cn` 缺省 `aliyun-sms`） |
 | [shop-plugin-support-stub](shop-plugin-support-stub/README.md) | `support-stub` / `stub` | 外部客服工具（通用桩） | 美国站 | 否 | 无 |

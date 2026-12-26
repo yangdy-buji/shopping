@@ -163,6 +163,7 @@
 
 ## 中国站 C3-3a（变更 cn-#33）
 - `application-cn.yml`：`shop.channel.logistics.providers: kdniao`；`vsshop.2c` 物流绑定 `kdniao` 连接 `kdniao-sf`（`KDNIAO_*` 环境变量与 secrets，见 `docs/runbook/cn-kdniao.md`）；`app/pom.xml` 三处登记 `shop-plugin-logistics-kdniao`（与 `scripts/ci/change_scope.py` 一致）
+- 顺丰（cn-#126）：`shop.channel.logistics.providers: kdniao,sf`，第一个是当前提供方；`vsshop.2c` 加连接 `sf-open`（`SF_*` 与 secrets，见 `docs/runbook/cn-sf.md`）；`app/pom.xml` 三处登记 `shop-plugin-logistics-sf`
 - C3-4b（cn-#38）：`application-cn.yml` 的 `vsshop.2c` 绑定 `invoice: [nuonuo]`，连接 `nuonuo-main`（`NUONUO_*` 环境变量与 secrets，见 `docs/runbook/cn-tax-invoice.md`）；`app/pom.xml` 三处登记 `shop-plugin-invoice-nuonuo`（与 `scripts/ci/change_scope.py` 一致）；ArchitectureRules 加「电子发票契约只经 channel-tax 调用」；中国站整链 `nuonuoIssuesAnInvoiceOnceAndQueriesIt`（进程内诺诺桩验签）。
 
 - 事件死信与分批清理（变更 iteration-5 #822）：`app/job/EventPublicationGiveUpTest`（放弃批次与每轮上限、0 = 不放弃、清理按批循环与时间预算）、`app/job/EventDeadLetterIntegrationTest`（MySQL + Redis：到上限的登记移入死信、没到上限与正在投递的不动、重投回登记表且次数为 0、重复重投不重复插入、再次放弃更新同一行、已完成登记与已重投痕迹按批清理）；`app/job/EventPublicationBackoffTest` 构造参数随之更新

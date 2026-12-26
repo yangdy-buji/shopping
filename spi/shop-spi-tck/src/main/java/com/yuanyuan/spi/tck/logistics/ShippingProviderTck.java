@@ -11,6 +11,8 @@ import com.yuanyuan.spi.HealthStatus;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.logistics.AddressCheck;
 import com.yuanyuan.spi.logistics.CreateShipmentRequest;
+import com.yuanyuan.spi.logistics.DeliveryTime;
+import com.yuanyuan.spi.logistics.DeliveryTimeRequest;
 import com.yuanyuan.spi.logistics.LabelPort;
 import com.yuanyuan.spi.logistics.Parcel;
 import com.yuanyuan.spi.logistics.RateQuote;
@@ -19,6 +21,7 @@ import com.yuanyuan.spi.logistics.ShipmentDraft;
 import com.yuanyuan.spi.logistics.ShipmentOptions;
 import com.yuanyuan.spi.logistics.ShipmentOutcome;
 import com.yuanyuan.spi.logistics.ShippingCapability;
+import com.yuanyuan.spi.logistics.ShippingCost;
 import com.yuanyuan.spi.logistics.ShippingParty;
 import com.yuanyuan.spi.logistics.ShippingProvider;
 import com.yuanyuan.spi.logistics.ShippingReasons;
@@ -31,9 +34,11 @@ import com.yuanyuan.spi.tck.tax.TaxStubServer.Request;
 import com.yuanyuan.spi.tck.tax.TaxStubServer.Response;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Currency;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,11 +51,12 @@ import org.junit.jupiter.api.TestInstance;
  *
  * <ul>
  *   <li>能力与端口一致（{@link #SPEC}，基类检查）：声明 LABEL / RETURN_LABEL / VOID 必须有面单端口，RATE 比价端口，TRACKING 轨迹端口，
- *       HANDOVER 交接端口，ADDRESS 地址校验端口；TRACKING_PUSH 不对应端口（webhook 端口必备）
+ *       HANDOVER 交接端口，ADDRESS 地址校验端口，DELIVERY_TIME 预计送达端口，SHIPPING_COST 实际运费端口；TRACKING_PUSH 不对应端口（webhook 端口必备）
  *   <li>购买面单：402 → 被拒（INSUFFICIENT_BALANCE）、地址类 422 → 被拒（ADDRESS_INVALID）、其他 422 → 被拒（CARRIER_REJECTED），都是结果不抛异常；
  *       超时与 5xx → {@code UNKNOWN_OUTCOME}
  *   <li>查已购：没买到（404）返回空，渠道故障抛异常（绝不能当成「没买到」，否则平台会再买一张）
  *   <li>地址校验：400、404、422 → {@code INVALID_REQUEST}（不计入熔断）；401 → AUTH_FAILED、429 → RATE_LIMITED、5xx → RETRYABLE（计入）
+ *   <li>预计送达与实际运费（契约 1.4）：正常场景有结果且合理，5xx、超时、401、429 抛分类正确的异常，不返回“没有结果”
  *   <li>webhook 错签名与未配置密钥 → {@code INVALID_REQUEST}（WEBHOOK_SIGNATURE_INVALID）
  *   <li>凭证不齐时 health 为 DOWN，齐全时 UP，且 health 不访问外部系统
  * </ul>
@@ -70,6 +76,8 @@ public abstract class ShippingProviderTck extends PackageTck {
             .port("tracking", ShippingProvider::tracking, names(ShippingCapability.TRACKING))
             .port("handover", ShippingProvider::handover, names(ShippingCapability.HANDOVER))
             .port("addresses", ShippingProvider::addresses, names(ShippingCapability.ADDRESS))
+            .port("deliveryTimes", ShippingProvider::deliveryTimes, names(ShippingCapability.DELIVERY_TIME))
+            .port("costs", ShippingProvider::costs, names(ShippingCapability.SHIPPING_COST))
             .capability(names(ShippingCapability.TRACKING_PUSH))
             .build();
 
@@ -108,6 +116,12 @@ public abstract class ShippingProviderTck extends PackageTck {
     public static final ShippingParty TO = new ShippingParty(
             "Jane Doe", null, new Address("1 Main St", null, "Austin", "TX", "78701", "US"), "5125550100", null, true);
 
+    /** 预计送达用例的揽收时间（2026-12-24 18:00 北京时间）；OK 场景应答的送达时间须晚于它。 */
+    public static final Instant PICKUP_AT = Instant.parse("2026-12-24T10:00:00Z");
+
+    /** 实际运费用例查的运单号。 */
+    public static final String COST_TRACKING_NO = "SF1000000000001";
+
     private TaxStubServer server;
 
     // ---------------------------------------------------------------- 可选钩子（中国站 C3-3a，cn-#33；缺省保持原检查）
@@ -133,6 +147,11 @@ public abstract class ShippingProviderTck extends PackageTck {
      */
     protected boolean purchasesAreIdempotent() {
         return false;
+    }
+
+    /** 供应商会推送事件；为假（契约 1.4，如只查时效与运费的顺丰）时改查「任何推送都按验签失败拒绝」，{@link #webhook} 可返回任意请求。 */
+    protected boolean receivesWebhooks() {
+        return true;
     }
 
     // ---------------------------------------------------------------- 包测试实现
@@ -313,7 +332,78 @@ public abstract class ShippingProviderTck extends PackageTck {
     }
 
     @Test
+    public void deliveryTimeIsAnEstimateOrAnError() {
+        if (!declares(ShippingCapability.DELIVERY_TIME)) {
+            return;
+        }
+        DeliveryTimeRequest q = new DeliveryTimeRequest(
+                new DeliveryTimeRequest.Place(
+                        sender().address().state(), sender().address().city()),
+                new DeliveryTimeRequest.Place(
+                        recipient().address().state(), recipient().address().city()),
+                PICKUP_AT,
+                new BigDecimal("12"));
+        DeliveryTime t =
+                provider().deliveryTimes().orElseThrow().estimate(ctx(), q).orElseThrow();
+        assertThat(provider().carriers()).contains(t.carrierCode());
+        assertThat(t.earliest()).isAfter(PICKUP_AT);
+        assertThat(t.latest()).isAfterOrEqualTo(t.earliest());
+        assertOutages(ctx -> provider().deliveryTimes().orElseThrow().estimate(ctx, q));
+    }
+
+    @Test
+    public void shippingCostIsAnAmountOrAnError() {
+        if (!declares(ShippingCapability.SHIPPING_COST)) {
+            return;
+        }
+        String carrier = provider().carriers().iterator().next();
+        ShippingCost c = provider()
+                .costs()
+                .orElseThrow()
+                .query(ctx(), carrier, COST_TRACKING_NO)
+                .orElseThrow();
+        assertThat(c.carrierCode()).isEqualTo(carrier);
+        assertThat(c.trackingNo()).isEqualTo(COST_TRACKING_NO);
+        assertThat(c.total().currency()).isEqualTo(postageCurrency());
+        assertThat(c.total().amount()).isPositive();
+        scenario(Scenario.NOT_FOUND);
+        assertThat(provider().costs().orElseThrow().query(ctx(), carrier, COST_TRACKING_NO))
+                .as("not billed yet")
+                .isEmpty();
+        assertOutages(ctx -> provider().costs().orElseThrow().query(ctx, carrier, COST_TRACKING_NO));
+    }
+
+    /** 渠道故障要抛出来，不能看起来像「没有结果」。 */
+    private void assertOutages(Consumer<CallContext> call) {
+        Map<Scenario, SpiException.Kind> expected = Map.of(
+                Scenario.AUTH_FAILED, SpiException.Kind.AUTH_FAILED,
+                Scenario.RATE_LIMITED, SpiException.Kind.RATE_LIMITED,
+                Scenario.SERVER_ERROR, SpiException.Kind.RETRYABLE);
+        expected.forEach((s, kind) -> {
+            scenario(s);
+            SpiException e = catchThrowableOfType(SpiException.class, () -> call.accept(ctx()));
+            assertThat(e).as(s.name()).isNotNull();
+            assertThat(e.kind()).as(s.name()).isEqualTo(kind);
+        });
+        server().clear();
+        server().respondWith(r -> respond(r, Scenario.OK).delayed(Duration.ofMillis(1200)));
+        assertThat(catchThrowableOfType(
+                        SpiException.class, () -> call.accept(ctx(credentials(), Duration.ofMillis(300)))))
+                .as("timeout")
+                .isNotNull();
+    }
+
+    @Test
     public void webhookWithWrongSignatureOrNoSecretIsRejected() {
+        if (!receivesWebhooks()) {
+            SpiException any = catchThrowableOfType(
+                    SpiException.class, () -> provider().webhooks().parseAll(ctx(), webhook(true)));
+            assertThat(any).isNotNull();
+            assertThat(any.kind()).isEqualTo(SpiException.Kind.INVALID_REQUEST);
+            assertThat(any.reasonCode()).contains(ShippingReasons.WEBHOOK_SIGNATURE_INVALID);
+            assertThat(server().requests()).isEmpty();
+            return;
+        }
         assertThat(provider().webhooks().parse(ctx(), webhook(true)).providerEventId())
                 .isNotBlank();
         assertThat(provider().webhooks().parseAll(ctx(), webhook(true)).notifications())

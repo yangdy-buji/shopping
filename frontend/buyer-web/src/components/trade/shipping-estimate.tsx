@@ -4,15 +4,15 @@ import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { accountApi } from "@/lib/account";
 import { geoApi, type GeoRegion } from "@/lib/address";
-import { range } from "@/lib/delivery-range";
+import { dayRange, isSfEstimate, range } from "@/lib/delivery-range";
 import { useSession } from "@/lib/session";
-import { readShipRegion, rememberShipRegion, subscribeShipRegion } from "@/lib/ship-region";
+import { isMunicipality, provinceOf, readShipRegion, rememberShipRegion, subscribeShipRegion } from "@/lib/ship-region";
 import type { StoreFreeShipping } from "@/lib/site";
 import { tradeApi, type MoneyData, type ShippingEstimate, type ShippingEstimateItem } from "@/lib/trade";
 import { BrandIcon, isBrandMethod, type BrandMethod } from "./brand-icons";
 import { MoneyText } from "./parts";
 
-/** 配送省份：本浏览器记住的优先；没有时已登录买家取默认收货地址所在省。 */
+/** 配送省市：本浏览器记住的优先；没有时已登录买家取默认收货地址所在市。 */
 function useShipRegion(): string {
   const region = useSyncExternalStore(subscribeShipRegion, readShipRegion, () => "");
   const session = useSession();
@@ -29,7 +29,7 @@ function useShipRegion(): string {
 
 type Result = { key: string; estimate: ShippingEstimate | null };
 
-/** 按省份试算；换省份、换数量后丢弃过期的响应。estimate 为 undefined 表示还在查询，null 表示查询失败。 */
+/** 按省或市试算；换地区、换数量后丢弃过期的响应。estimate 为 undefined 表示还在查询，null 表示查询失败。 */
 function useEstimate(region: string, items: ShippingEstimateItem[]): ShippingEstimate | null | undefined {
   const key = region && items.length > 0 ? `${region}|${items.map((i) => `${i.offerId}:${i.quantity}`).join(",")}` : "";
   const [result, setResult] = useState<Result | null>(null);
@@ -49,6 +49,25 @@ function useEstimate(region: string, items: ShippingEstimateItem[]): ShippingEst
   return result?.key === key ? result.estimate : undefined;
 }
 
+const isArray = (list: unknown): list is GeoRegion[] => Array.isArray(list);
+
+/** 所选省下的市；直辖市没有市一级，返回空。换省后丢弃过期的响应。 */
+function useCities(province: string): GeoRegion[] {
+  const [result, setResult] = useState<{ province: string; cities: GeoRegion[] } | null>(null);
+  useEffect(() => {
+    if (!province || isMunicipality(province)) return;
+    let alive = true;
+    geoApi.regions(province).then(
+      (list) => alive && setResult({ province, cities: isArray(list) ? list : [] }),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [province]);
+  return result?.province === province ? result.cities : [];
+}
+
 /** 小计是否达到全店包邮门槛（只是预估，是否包邮以结算计价为准）。 */
 export function reachesFreeShipping(fs: StoreFreeShipping | null | undefined, subtotal: MoneyData | undefined): boolean {
   if (!fs || !subtotal || subtotal.currency !== fs.threshold.currency) return false;
@@ -57,6 +76,7 @@ export function reachesFreeShipping(fs: StoreFreeShipping | null | undefined, su
 
 /**
  * 中国站运费与预计送达（变更 cn-#99）：选省份后显示运费（达到包邮门槛显示“包邮”）与预计送达日期，与结算页同一口径。
+ * 市可以不选；选到市时，日期可能来自当前物流商（顺丰），此时显示“顺丰速运”（cn-#126）。
  * 商品页传一件商品，购物车传已勾选的商品。
  */
 export function ShippingEstimateBox({
@@ -73,11 +93,13 @@ export function ShippingEstimateBox({
   const id = useId();
   const region = useShipRegion();
   const [provinces, setProvinces] = useState<GeoRegion[]>([]);
+  const province = provinceOf(region);
+  const cities = useCities(province);
   const estimate = useEstimate(region, items);
   useEffect(() => {
     let alive = true;
     geoApi.regions().then(
-      (list) => alive && setProvinces(Array.isArray(list) ? list : []),
+      (list) => alive && setProvinces(isArray(list) ? list : []),
       () => undefined,
     );
     return () => {
@@ -85,18 +107,29 @@ export function ShippingEstimateBox({
     };
   }, []);
   if (items.length === 0 || estimate?.shippable === false) return null;
-  const known = provinces.some((p) => p.code === region);
+  const known = provinces.some((p) => p.code === province);
   return (
     <div className="space-y-2 text-sm" data-testid="shipping-estimate">
       <div className="flex items-center justify-between gap-3">
         <label htmlFor={id}>{t("deliverTo")}</label>
-        <select id={id} className="vs-field max-w-44" value={known ? region : ""} onChange={(e) => rememberShipRegion(e.target.value)}>
+        <select id={id} className="vs-field max-w-44" value={known ? province : ""} onChange={(e) => rememberShipRegion(e.target.value)}>
           <option value="" disabled>{t("chooseProvince")}</option>
           {provinces.map((p) => (
             <option key={p.code} value={p.code}>{p.name}</option>
           ))}
         </select>
       </div>
+      {known && cities.length > 0 && (
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor={`${id}-city`}>{t("city")}</label>
+          <select id={`${id}-city`} className="vs-field max-w-44" value={cities.some((c) => c.code === region) ? region : ""} onChange={(e) => rememberShipRegion(e.target.value || province)}>
+            <option value="">{t("anyCity")}</option>
+            {cities.map((c) => (
+              <option key={c.code} value={c.code}>{c.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
       {!region ? (
         <p className="text-ink-muted">{t("chooseToSee")}</p>
       ) : estimate === undefined ? (
@@ -115,8 +148,12 @@ export function ShippingEstimateBox({
           </div>
           {estimate.earliest && estimate.latest && (
             <div className="flex justify-between gap-3">
-              <dt>{t("arrival")}</dt>
-              <dd className="text-right font-semibold" data-testid="estimated-arrival">{range(estimate.earliest, estimate.latest, locale)}</dd>
+              <dt>{t(isSfEstimate(estimate.carrierCode) ? "sfExpress" : "arrival")}</dt>
+              <dd className="text-right font-semibold" data-testid="estimated-arrival">
+                {isSfEstimate(estimate.carrierCode)
+                  ? t("carrierArrival", { date: dayRange(estimate.earliest, estimate.latest, locale) })
+                  : range(estimate.earliest, estimate.latest, locale)}
+              </dd>
             </div>
           )}
         </dl>

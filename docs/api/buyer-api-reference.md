@@ -1425,7 +1425,7 @@ string
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/offers/shipping-estimate` | 中国站按收货省份试算运费与预计送达（items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准） |
+| GET | `/offers/shipping-estimate` | 中国站按收货省或市试算运费与预计送达（regionCode 省级或市级；items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准） |
 | GET | `/offers/{offerId}/delivery-estimate` | 详情页按邮编预计送达（选仓预演 + 履约时效，不锁库存）；不可配送时 deliverable = false 并给原因 |
 | GET | `/offers/{offerId}/price-estimate` | 详情页预估到手价（DISPLAY 计价；游客 60 秒缓存；以结算页为准）；无有效价时 204 |
 | GET | `/offers/{offerId}/subtotal-estimate` | 购买区小计（CART 计价：商品金额与优惠后小计，不含运费与税；以结算页为准） |
@@ -1434,7 +1434,7 @@ string
 
 ### GET /offers/shipping-estimate
 
-中国站按收货省份试算运费与预计送达（items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准）
+中国站按收货省或市试算运费与预计送达（regionCode 省级或市级；items 为 offerId:数量，可重复，最多 50 项；不锁库存，以结算页为准）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -1446,6 +1446,7 @@ string
 ```ts
 {
   beforeCutoff?: boolean
+  carrierCode?: string
   deliverable?: boolean
   earliest?: string（日期）
   freight?: { [key: string]: any }

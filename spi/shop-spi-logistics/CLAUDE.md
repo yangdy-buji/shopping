@@ -26,6 +26,11 @@
 ## 契约 1.1（中国站 C3-3a，变更 cn-#33）
 - `@SpiContract` 版本 1.1；`WebhookPort.parseAll(ctx, request)` 缺省返回 `ParsedWebhook.of(parse(...))`，平台调用它；`ParsedWebhook(notifications, ackBody, ackContentType)`：一次请求多条通知（快递鸟一次最多 10 单）与供应商要求的应答正文
 
+## 契约 1.4（中国站顺丰时效与实际运费，变更 cn-#126）
+- `@SpiContract` 版本 1.4；`ShippingProvider` 加两个缺省为空的可选端口：`deliveryTimes()`（`DeliveryTimePort.estimate`，能力 `DELIVERY_TIME`，熔断分组 `eta`、超时 2.5 秒）与 `costs()`（`ShippingCostPort.query`，能力 `SHIPPING_COST`，不经熔断）。只要 1.3 的包（EasyPost、快递鸟）不用改。
+- 预计送达只到城市（`DeliveryTimeRequest.Place`），不带地址与个人信息；没有结果返回空，平台回退自己的时效表。实际运费没出清单返回空，平台以后再查。
+- TCK 加可选钩子 `receivesWebhooks()`：不收推送的包（顺丰）返回假，改查任何推送都按验签失败拒绝。
+
 ## 契约 1.3（变更 cn-#119）
 - `@SpiContract` 版本 1.3；`ShipmentOptions` 末尾加 `courierPickup`（下单时通知快递员上门取件），保留 5 个参数的构造器；不支持的包忽略。
 

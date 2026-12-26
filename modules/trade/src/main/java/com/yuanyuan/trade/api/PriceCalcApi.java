@@ -28,7 +28,7 @@ public interface PriceCalcApi {
      * 中国站详情页与购物车的运费与预计送达试算（cn-#99）：按收货省份选仓预演（不锁库存）、按运费模板算标准配送的基础运费、估算送达日期，
      * 与结算页同一口径（同一卖家的多件商品合并计一次运费）。运费未扣包邮活动。只读、无副作用。
      *
-     * @param regionCode 收货地 6 位行政区划代码，省级即可
+     * @param regionCode 收货地 6 位行政区划代码，省级即可；到市级时平台自营仓发货的商品可以用承运商给的预计送达（cn-#126）
      */
     ShippingPreviewView shippingPreview(List<ShippingPreviewLine> lines, String regionCode);
 
@@ -38,6 +38,7 @@ public interface PriceCalcApi {
      * @param shippable false 表示没有实物商品，无需配送，其余字段为空
      * @param freight 标准配送的基础运费；不可配送时为空
      * @param reasonCode 不可配送原因码（同 {@link DeliveryPreviewView}）
+     * @param carrierCode 送达日期来自承运商时为它的标准码（SF，cn-#126）；按平台时效表估算时为空
      */
     record ShippingPreviewView(
             boolean shippable,
@@ -49,9 +50,35 @@ public interface PriceCalcApi {
             String reasonCode,
             String reasonKey,
             List<String> reasonArgs,
-            String reason) {
+            String reason,
+            String carrierCode) {
         public ShippingPreviewView {
             reasonArgs = reasonArgs == null ? List.of() : List.copyOf(reasonArgs);
+        }
+
+        public ShippingPreviewView(
+                boolean shippable,
+                boolean deliverable,
+                Money freight,
+                java.time.LocalDate earliest,
+                java.time.LocalDate latest,
+                boolean beforeCutoff,
+                String reasonCode,
+                String reasonKey,
+                List<String> reasonArgs,
+                String reason) {
+            this(
+                    shippable,
+                    deliverable,
+                    freight,
+                    earliest,
+                    latest,
+                    beforeCutoff,
+                    reasonCode,
+                    reasonKey,
+                    reasonArgs,
+                    reason,
+                    null);
         }
     }
 

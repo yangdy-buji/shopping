@@ -185,7 +185,9 @@ final class CheckoutViews {
                 options,
                 g.shippingMethod(),
                 gr == null ? zero : gr.freight(),
-                est == null ? null : new DeliveryEstimateView(est.earliest(), est.latest(), est.beforeCutoff()),
+                est == null
+                        ? null
+                        : new DeliveryEstimateView(est.earliest(), est.latest(), est.beforeCutoff(), est.carrierCode()),
                 lines,
                 hintsFor(g.sellerId(), facts, hintedSellers),
                 w == null ? null : w.state());
