@@ -18,6 +18,7 @@ import com.yuanyuan.trade.domain.TradePriceContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
@@ -38,8 +39,11 @@ public class OfferCheckStep implements PriceStep {
 
     private final OfferInternalApi offers;
 
-    OfferCheckStep(OfferInternalApi offers) {
+    private final OfferAudience audience;
+
+    OfferCheckStep(OfferInternalApi offers, OfferAudience audience) {
         this.offers = offers;
+        this.audience = audience;
     }
 
     @Override
@@ -57,6 +61,9 @@ public class OfferCheckStep implements PriceStep {
                 .toList();
         fetch(missing).forEach(v -> t.facts().offers.put(v.offerId(), v));
         ReceiverSnapshot receiver = t.input().receiver();
+        // 限定受众的商品（测试商品等）对没有会员标的用户按不可售处理，提交时重新读会员标
+        Set<Long> denied = audience.denied(
+                ctx.buyerId(), t.facts().offers.values().stream().toList());
         for (PriceLine l : ctx.lines()) {
             OfferSnapshotView o = t.facts().offers.get(l.offerId());
             if (o == null) {
@@ -69,7 +76,7 @@ public class OfferCheckStep implements PriceStep {
             if (l.itemType() != ItemType.GOODS) {
                 continue;
             }
-            String code = verdict(o, receiver);
+            String code = denied.contains(o.offerId()) ? PriceWarnings.OFFER_UNAVAILABLE : verdict(o, receiver);
             if (code != null) {
                 ctx.warn(PriceWarnings.variant(code, l.lineKey(), variantOf(code, receiver)));
             }

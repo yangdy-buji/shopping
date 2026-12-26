@@ -52,19 +52,25 @@ public class DashboardQueries {
 
     /** [from, to) 内创建的买家支付单数与已支付数（支付成功率 = 已支付 / 创建）。 */
     public long[] payOrderCounts(Instant from, Instant to) {
-        return payOrderCounts(from, to, null);
+        return payOrderCounts(from, to, null, false);
     }
 
     /**
      * @param bizCode 为空不筛选；否则只计该业务身份及其子身份的支付单（pay_order.biz_code 是父单级身份，平台 SPI A4；
      *     筛选口径同经营汇总，平台 SPI A7，platform-spi #64）
+     * @param includeTest 是否含测试单（父单标签 plat.test）
      */
-    public long[] payOrderCounts(Instant from, Instant to, String bizCode) {
+    public long[] payOrderCounts(Instant from, Instant to, String bizCode, boolean includeTest) {
         LocalDateTime f = LocalDateTime.ofInstant(from, ZoneOffset.UTC);
         LocalDateTime t = LocalDateTime.ofInstant(to, ZoneOffset.UTC);
         String base = """
                 SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN status = 'PAID' THEN 1 ELSE 0 END), 0) AS paid
                 FROM pay_order WHERE payer_type = 'BUYER' AND created_at >= ? AND created_at < ?""";
+        if (!includeTest) {
+            base += """
+                     AND NOT EXISTS (SELECT 1 FROM parent_order p WHERE p.parent_order_no = pay_order.parent_order_no
+                                      AND JSON_CONTAINS_PATH(p.tags, 'one', '$."plat.test"'))""";
+        }
         var spec = bizCode == null
                 ? jdbc.sql(base).params(f, t)
                 : jdbc.sql(base + " AND (biz_code = ? OR biz_code LIKE CONCAT('%.', ?))")

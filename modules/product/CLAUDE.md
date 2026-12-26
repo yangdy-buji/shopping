@@ -231,3 +231,6 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 搜索回查 `OfferInternalService.IndexBatch`：款、品牌名、属性（`ProductLibraryService.indexAttrs` / `ProductAttributeViews.indexAttrs`）批量取，类目、路径、前台类目每个类目一次；单个回查同一路径
 - 品牌 + 型号匹配一律 `ProductLibraryService.productsByModel`（id 游标每批 500 扫完，不再只看无序前 500 行），发品转换与提交匹配共用
 - 测试 `application/catalog/IndexBatchLookupTest`
+
+## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
+- `ProductBuyerApi.getFamilyDetail(…, viewerTags)`、`hiddenProducts`：限定受众的商品对没有会员标的人等同不存在；`DailySalesListener` 不计测试单并处理 `OrderMarkedTest`；`ReviewEligibilityListener` 不给测试商品评价资格

@@ -35,7 +35,7 @@ public interface CartApi {
      * 商详页规格选择器：每个产品（变体）是否至少有一个可加购的 offer。判定与 {@link #add} 完全相同（快照状态、gift_only、预售、能力位、
      * 有效价、可售量），只返回布尔，不暴露库存数量（变更 iteration-5 #738，UAT E26）。只读，不需要购物车主人。
      */
-    Map<Long, Boolean> sellableProducts(List<Long> productIds);
+    Map<Long, Boolean> sellableProducts(List<Long> productIds, Long userId);
 
     /** 顶部购物车角标：件数（各行数量合计，含失效行），不是行数。 */
     int count(CartOwner owner);

@@ -22,6 +22,7 @@ public class ExtDefinitionRow {
     public Integer sellerVisible;
     public String propagate;
     public String capabilities;
+    public String audienceTag;
     public Integer requiredOnPurchase;
     public Integer maxLength;
     public String status;

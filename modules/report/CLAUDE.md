@@ -108,3 +108,7 @@
 ## 全局 review 中优先级（变更 iteration-5 #858）
 - `CrossModuleQueries.orderTotals` / `refundsPaid` / `taxRefunds` / `recalcs` 在 SQL 内按业务日派生表聚合（每天几行，不再逐单回传）；`OrderTotals.orders`、`RecalcLine.count` 为聚合条数（旧构造器缺省 1），时间字段为业务日起点
 - 测试 `domain/FinanceReportsTest#dayAggregatedRowsCountOrdersAndPendingRecalcs`；app `ReportReadOnlyIntegrationTest#reportRangeQueriesCanUseTheirIndexes`（新 SQL 的 EXPLAIN）
+
+## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
+- 汇总表 report_daily_seller_category、report_daily_buyer 主键加 `test_order`，测试单分桶累计；`OpsDashboardApi.metrics(…, includeTest)`，其余重载不含测试单
+- 测试 `application/DailyAggregateServiceTest`

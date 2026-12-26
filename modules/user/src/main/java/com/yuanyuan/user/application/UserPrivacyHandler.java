@@ -127,6 +127,7 @@ class UserPrivacyHandler {
         n += count("SELECT COUNT(*) FROM user_address WHERE user_id = :id", uid);
         n += count("SELECT COUNT(*) FROM user_identity WHERE user_id = :id", uid);
         n += count("SELECT COUNT(*) FROM user_wechat_openid WHERE user_id = :id", uid);
+        n += count("SELECT COUNT(*) FROM user_tag WHERE user_id = :id", uid);
         n += count("SELECT COUNT(*) FROM auth_session WHERE account_type = 'BUYER' AND account_id = :id", uid);
         n += count(
                 "SELECT COUNT(*) FROM consent_record WHERE subject_type = 'USER' AND subject_id = CAST(:id AS CHAR)",
@@ -162,6 +163,9 @@ class UserPrivacyHandler {
                 .param("id", uid)
                 .update();
         rows += jdbc.sql("DELETE FROM user_wechat_openid WHERE user_id = :id")
+                .param("id", uid)
+                .update();
+        rows += jdbc.sql("DELETE FROM user_tag WHERE user_id = :id")
                 .param("id", uid)
                 .update();
         rows += jdbc.sql("DELETE FROM user_address WHERE user_id = :id")

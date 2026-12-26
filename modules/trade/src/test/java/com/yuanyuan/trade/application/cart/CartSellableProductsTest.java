@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.cart;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -63,14 +64,14 @@ class CartSellableProductsTest {
         when(offers.listOnShelfOffersByProduct(3L)).thenReturn(List.of(noPrice));
         when(offers.listOnShelfOffersByProduct(4L)).thenReturn(List.of());
         EffectivePriceView price = mock(EffectivePriceView.class);
-        when(catalog.load(anyCollection()))
+        when(catalog.load(anyCollection(), any()))
                 .thenReturn(new CartCatalog.Facts(
                         Instant.parse("2026-11-12T00:00:00Z"),
                         Map.of(11L, inStock, 21L, soldOut, 22L, gift, 31L, noPrice),
                         Map.of(11L, price, 21L, price, 22L, price),
                         Map.of(11L, new BigDecimal("3"), 21L, BigDecimal.ZERO, 22L, new BigDecimal("9"))));
 
-        Map<Long, Boolean> out = cart.sellableProducts(List.of(1L, 2L, 3L, 4L, 1L));
+        Map<Long, Boolean> out = cart.sellableProducts(List.of(1L, 2L, 3L, 4L, 1L), null);
 
         // 1 有货；2 只剩缺货 offer（赠品 offer 不算）；3 无有效价；4 无在售 offer
         assertThat(out)
@@ -80,7 +81,7 @@ class CartSellableProductsTest {
     @Test
     void noOffersSkipsCatalogLoad() {
         when(offers.listOnShelfOffersByProduct(5L)).thenReturn(List.of());
-        assertThat(cart.sellableProducts(List.of(5L))).containsExactly(Map.entry(5L, false));
-        verify(catalog, never()).load(anyCollection());
+        assertThat(cart.sellableProducts(List.of(5L), null)).containsExactly(Map.entry(5L, false));
+        verify(catalog, never()).load(anyCollection(), any());
     }
 }

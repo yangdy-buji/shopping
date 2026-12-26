@@ -61,3 +61,6 @@
 
 ## 全局 review 中优先级（变更 iteration-5 #860）
 - `DailyChannelStatsService.fillMargins`：回看期内按 (shipped_at, order_no) 游标扫完（`AnalyticsReportRepository.ordersAwaitingMargin(from, to, after, limit)`），每张子单一个事务、失败只记日志；测试 `DailyChannelStatsServiceTest#marginFillScansPastAFullBatchAndIsolatesFailures`
+
+## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
+- `FunnelEventListener`、`OrderAttributionService` 跳过测试单；`OrderMarkedTest` 时删除归因、丢弃未转发的事件

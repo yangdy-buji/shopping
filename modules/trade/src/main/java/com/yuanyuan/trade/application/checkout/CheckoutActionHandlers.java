@@ -109,9 +109,11 @@ final class CheckoutActionHandlers {
     @Component
     static class ChangeSku implements CheckoutActionHandler<CheckoutAction.ChangeSku> {
         private final OfferInternalApi offers;
+        private final com.yuanyuan.trade.application.pricing.OfferAudience audience;
 
-        ChangeSku(OfferInternalApi offers) {
+        ChangeSku(OfferInternalApi offers, com.yuanyuan.trade.application.pricing.OfferAudience audience) {
             this.offers = offers;
+            this.audience = audience;
         }
 
         public Class<CheckoutAction.ChangeSku> actionType() {
@@ -136,7 +138,8 @@ final class CheckoutActionHandlers {
                 throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "sameItemOption"));
             }
             // 与计价同一判定（不传地址，配送限制在重算时再给警告）：下架、gift_only、预售规格不能换入
-            if (OfferCheckStep.verdict(to, null) != null) {
+            if (OfferCheckStep.verdict(to, null) != null
+                    || !audience.denied(ctx.userId(), List.of(to)).isEmpty()) {
                 throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "optionUnavailable"));
             }
             List<LineInput> lines = in.mutableLines();

@@ -4,6 +4,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.config.api.ExtAudience;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.domain.OrderSnapshots;
@@ -63,6 +64,9 @@ final class FulfillCommands {
                 .toList();
         Map<String, String> ext = new LinkedHashMap<>(TradeJson.readStringMap(p.extAttrs));
         ext.putAll(TradeJson.readStringMap(o.extAttrs));
+        if (ExtAudience.isTest(TradeJson.readStringMap(p.tags))) {
+            ext.put(ExtAudience.TEST, ""); // 履约据此先暂停发货，等运营放行（变更 iteration-5 #1056）
+        }
         return new FulfillmentApi.FulfillCommand(
                 o.orderNo,
                 o.parentOrderNo,

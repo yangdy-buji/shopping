@@ -826,6 +826,7 @@ class PromotionIntegrationTest {
                 true,
                 true,
                 1,
+                false,
                 "self.vsmall.2c")));
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             assertThat(lifecycle.get(buyer).stage()).isEqualTo(CustomerStage.ACTIVE);

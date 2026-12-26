@@ -6,6 +6,7 @@ import {
   trackLanding,
   type AnonCookieAction,
 } from "@/lib/attribution";
+import { SESSION_COOKIE } from "@/lib/api";
 import { decideCategoryRoute, isCategoryPath } from "@/lib/category-route";
 import { fetchProductRoute } from "@/lib/product";
 import { decideProductRoute, isProductPath } from "@/lib/product-route";
@@ -178,9 +179,11 @@ async function categoryProxy(request: NextRequest): Promise<NextResponse> {
   return withSecurityHeaders(request, decision.type === "notFound" ? { rewrite: "/category-not-found", status: 404 } : undefined);
 }
 
-/** 商品详情：先问后端路由判定（不带浏览器 Cookie），再放行、301、410 或 404。 */
+/** 商品详情：先问后端路由判定（只带买家会话 Cookie，用来判断测试商品能不能看），再放行、301、410 或 404。 */
 async function productProxy(request: NextRequest): Promise<NextResponse> {
-  const decision = await decideProductRoute(request.nextUrl.pathname, request.nextUrl.searchParams, fetchProductRoute);
+  const decision = await decideProductRoute(request.nextUrl.pathname, request.nextUrl.searchParams, (id, v) =>
+    fetchProductRoute(id, v, request.cookies.get(SESSION_COOKIE)?.value),
+  );
   switch (decision.type) {
     case "redirect":
       return applyHeaders(NextResponse.redirect(new URL(decision.location, request.url), 301), request.nextUrl.pathname);
@@ -188,8 +191,11 @@ async function productProxy(request: NextRequest): Promise<NextResponse> {
       return withSecurityHeaders(request, { rewrite: "/product-unavailable", status: 410 });
     case "notFound":
       return withSecurityHeaders(request, { rewrite: "/product-not-found", status: 404 });
-    default:
-      return withSecurityHeaders(request, undefined);
+    default: {
+      const response = withSecurityHeaders(request, undefined);
+      if (decision.noStore) response.headers.set("Cache-Control", "private, no-store");
+      return response;
+    }
   }
 }
 

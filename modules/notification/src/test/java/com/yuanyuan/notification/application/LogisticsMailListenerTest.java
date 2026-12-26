@@ -83,6 +83,7 @@ class LogisticsMailListenerTest {
                 trigger,
                 onScan,
                 null,
+                false,
                 "self.vsmall.2c");
     }
 

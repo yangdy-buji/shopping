@@ -65,7 +65,7 @@ export const TAB_LABELS: Record<string, string> = {
   TO_SHIP: t("商家配送 · 待发货"),
   OVERDUE: t("已迟发"),
   SHIPPED_NO_PICKUP: t("发货无揽收"),
-  RISK_HOLD: t("改地址待复核"),
+  RISK_HOLD: t("待复核（改地址 / 测试单）"),
   DISPUTE_HOLD: t("拒付暂停"),
   RESHIP: t("补发单"),
 };
@@ -80,7 +80,7 @@ export const FAIL_REASON_LABELS: Record<string, string> = {
   PROVIDER_ERROR: t("物流渠道异常"),
   RESTRICTED: t("配送限制"),
   AFTERSALE_HOLD: t("售后暂停"),
-  RISK_HOLD: t("改地址待复核"),
+  RISK_HOLD: t("待复核（改地址 / 测试单）"),
   DISPUTE_HOLD: t("拒付暂停"),
 };
 

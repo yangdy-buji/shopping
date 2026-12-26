@@ -158,12 +158,13 @@ describe("交易后台", () => {
       { path: "/api/admin/v1/orders/S1/logs", body: logs },
       { path: "/api/admin/v1/orders/S1", body: detail },
     );
-    renderPage(<OrdersPage />, "/orders?status=WAIT_SHIP&product=purifier&from=2026-12-01&to=2026-12-02&page=2&detail=S1");
+    renderPage(<OrdersPage />, "/orders?status=WAIT_SHIP&product=purifier&tag=plat.test&from=2026-12-01&to=2026-12-02&page=2&detail=S1");
     await waitFor(() => {
       const body = calls.filter((c) => c.path === "/api/admin/v1/orders/search").at(-1)?.body as Record<string, unknown>;
       expect(body).toMatchObject({
         statuses: ["WAIT_SHIP"],
         product: "purifier",
+        tag: "plat.test",
         // 业务日（洛杉矶，冬令时 UTC-8）：12-01 0 点到 12-03 0 点（不含）
         createdFrom: "2026-12-01T08:00:00.000Z",
         createdTo: "2026-12-03T08:00:00.000Z",

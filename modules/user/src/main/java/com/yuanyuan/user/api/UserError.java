@@ -118,6 +118,8 @@ public enum UserError implements ErrorCode {
     USER_STAFF_SUBJECT_CONFLICT(
             ErrorCategory.CONFLICT,
             "This email is already linked to another staff account. Please contact an administrator."),
+    /** 会员标：定义不可用、不适用于会员、过期时间无效或超过上限（变更 iteration-5 #1056）。 */
+    USER_TAG_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This tag can't be applied to this customer."),
     /** Passport 不可用（网络、超时、非 2xx）：依赖实时 Passport 数据的后台接口返回 503。 */
     USER_PASSPORT_UNAVAILABLE(
             ErrorCategory.UNAVAILABLE, "Passport is unavailable right now. Please try again in a moment.");

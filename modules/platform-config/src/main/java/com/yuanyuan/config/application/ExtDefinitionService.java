@@ -1,11 +1,13 @@
 package com.yuanyuan.config.application;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.config.api.ConfigError;
+import com.yuanyuan.config.api.ExtAudience;
 import com.yuanyuan.config.api.ExtDefinitionAdminApi;
 import com.yuanyuan.config.api.ExtDefinitionQueryApi;
 import com.yuanyuan.config.api.ExtDefinitionView;
@@ -84,6 +86,7 @@ class ExtDefinitionService implements ExtDefinitionAdminApi, ExtDefinitionQueryA
     @Transactional
     public String define(DefineCommand cmd) {
         ExtDefinitionRules.validate(cmd);
+        requireAudience(cmd);
         ExtDefinitionRow r = defs.selectById(cmd.code());
         LocalDateTime now = now();
         if (r == null) {
@@ -116,6 +119,7 @@ class ExtDefinitionService implements ExtDefinitionAdminApi, ExtDefinitionQueryA
                             .set("seller_visible", r.sellerVisible)
                             .set("propagate", r.propagate)
                             .set("capabilities", r.capabilities)
+                            .set("audience_tag", r.audienceTag)
                             .set("required_on_purchase", r.requiredOnPurchase)
                             .set("max_length", r.maxLength)
                             // 改草稿的人视为创建人：否则甲创建、乙填能力后甲启用，就绕过了双人复核
@@ -135,7 +139,8 @@ class ExtDefinitionService implements ExtDefinitionAdminApi, ExtDefinitionQueryA
     public void activate(String code, int expectedVersion, long operatorId) {
         ExtDefinitionRow r = require(code);
         requireStatus(r, DRAFT);
-        if (Capability.denyMask(readOr(r.capabilities, CAPS, null)) != 0 && Objects.equals(r.createdBy, operatorId)) {
+        boolean restricts = r.audienceTag != null || Capability.denyMask(readOr(r.capabilities, CAPS, null)) != 0;
+        if (restricts && Objects.equals(r.createdBy, operatorId)) {
             throw new BizException(ConfigError.CONFIG_EXT_SAME_REVIEWER);
         }
         move(r, expectedVersion, w -> w.set("status", ACTIVE).set("effective_from", now()));
@@ -147,6 +152,8 @@ class ExtDefinitionService implements ExtDefinitionAdminApi, ExtDefinitionQueryA
     public void deprecate(String code, int expectedVersion, long operatorId) {
         ExtDefinitionRow r = require(code);
         requireStatus(r, ACTIVE);
+        requireNotBuiltIn(code);
+        requireNotAudience(code);
         move(r, expectedVersion, w -> w.set("status", DEPRECATED));
         changed(code, expectedVersion + 1, DEPRECATED);
     }
@@ -236,6 +243,50 @@ class ExtDefinitionService implements ExtDefinitionAdminApi, ExtDefinitionQueryA
         }
     }
 
+    /** 受众引用的必须是已登记、可打在会员上的标签；引用自己（如 plat.test）时自己也要适用于会员。 */
+    private void requireAudience(DefineCommand cmd) {
+        if (!ExtDefinitionRules.hasAudience(cmd)) {
+            return;
+        }
+        String audience = cmd.audienceTag();
+        boolean ok;
+        if (audience.equals(cmd.code())) {
+            ok = cmd.targets().contains(ExtDefinitionView.USER);
+        } else {
+            ExtDefinitionRow a = defs.selectById(audience);
+            ok = a != null
+                    && ACTIVE.equals(a.status)
+                    && "TAG".equals(a.kind)
+                    && view(a).appliesTo(ExtDefinitionView.USER);
+        }
+        if (!ok) {
+            throw new BizException(
+                    ConfigError.CONFIG_EXT_INVALID, MessageText.variant(ConfigError.CONFIG_EXT_INVALID, "audience"));
+        }
+    }
+
+    /** plat.test 由代码直接使用（下单打标、统计排除），不能废弃或退役。 */
+    private static void requireNotBuiltIn(String code) {
+        if (ExtAudience.TEST.equals(code)) {
+            throw new BizException(
+                    ConfigError.CONFIG_EXT_ILLEGAL_STATE,
+                    MessageText.variant(ConfigError.CONFIG_EXT_ILLEGAL_STATE, "builtIn"));
+        }
+    }
+
+    /** 还有商品标签以它为受众时不能废弃：废弃后不能再给会员打标，商品就没人能买了。 */
+    private void requireNotAudience(String code) {
+        Long used = defs.selectCount(new QueryWrapper<ExtDefinitionRow>()
+                .eq("audience_tag", code)
+                .ne("code", code)
+                .in("status", ACTIVE, DEPRECATED));
+        if (used != null && used > 0) {
+            throw new BizException(
+                    ConfigError.CONFIG_EXT_ILLEGAL_STATE,
+                    MessageText.variant(ConfigError.CONFIG_EXT_ILLEGAL_STATE, "audienceInUse"));
+        }
+    }
+
     private void requirePending(ExtDefinitionRow r) {
         if (r.pendingCapabilities == null) {
             throw new BizException(
@@ -284,6 +335,7 @@ class ExtDefinitionService implements ExtDefinitionAdminApi, ExtDefinitionQueryA
                 : JSON.writeValueAsString(c.capabilities());
         r.requiredOnPurchase = c.requiredOnPurchase() ? 1 : 0;
         r.maxLength = c.maxLength();
+        r.audienceTag = ExtDefinitionRules.hasAudience(c) ? c.audienceTag() : null;
     }
 
     static ExtDefinitionView view(ExtDefinitionRow r) {
@@ -307,7 +359,8 @@ class ExtDefinitionService implements ExtDefinitionAdminApi, ExtDefinitionQueryA
                 readOr(r.pendingCapabilities, CAPS, null),
                 r.pendingBy,
                 r.createdBy == null ? 0 : r.createdBy,
-                r.updatedAt == null ? null : r.updatedAt.toInstant(ZoneOffset.UTC));
+                r.updatedAt == null ? null : r.updatedAt.toInstant(ZoneOffset.UTC),
+                r.audienceTag);
     }
 
     private static <T> T readOr(String json, TypeReference<T> type, T fallback) {

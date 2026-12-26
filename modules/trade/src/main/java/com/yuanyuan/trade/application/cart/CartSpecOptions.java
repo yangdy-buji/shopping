@@ -66,7 +66,7 @@ class CartSpecOptions {
                 }
             }
         }
-        CartCatalog.Facts facts = catalog.load(offerIds);
+        CartCatalog.Facts facts = catalog.load(offerIds, owner.userId());
         List<SpecOptionView> options = new ArrayList<>();
         for (Long offerId : offerIds) {
             PriceQueryApi.EffectivePriceView p = facts.prices().get(offerId);

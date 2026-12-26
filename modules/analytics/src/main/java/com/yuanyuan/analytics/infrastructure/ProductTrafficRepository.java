@@ -90,6 +90,12 @@ public class ProductTrafficRepository {
         }
     }
 
+    public void deleteOrder(String orderNo) {
+        jdbc.sql("DELETE FROM ana_order_offer WHERE order_no = ?")
+                .param(orderNo)
+                .update();
+    }
+
     /** 每个商品：子单数、非直接来源的权重和与收入（LAST_NON_DIRECT）。 */
     public List<ProductRow> ordersByProduct(LocalDateTime from, LocalDateTime to, int limit) {
         return jdbc.sql("""

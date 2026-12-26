@@ -26,7 +26,12 @@ public interface OpsDashboardApi {
      *     支付成功率按支付单的业务身份筛选，支付单是父单级（各子单身份的公共祖先），混合父单只计入公共祖先及其祖先节点。
      *     本版本上线前的汇总没有业务身份，只在不筛选时计入
      */
-    DashboardMetrics metrics(LocalDate today, Long sellerId, String bizCode);
+    default DashboardMetrics metrics(LocalDate today, Long sellerId, String bizCode) {
+        return metrics(today, sellerId, bizCode, false);
+    }
+
+    /** @param includeTest 是否含测试单（plat.test，变更 iteration-5 #1056）；其余重载都不含 */
+    DashboardMetrics metrics(LocalDate today, Long sellerId, String bizCode, boolean includeTest);
 
     /**
      * @param today 今日

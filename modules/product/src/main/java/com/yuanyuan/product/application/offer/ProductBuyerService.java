@@ -2,6 +2,9 @@ package com.yuanyuan.product.application.offer;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.config.api.ExtAudience;
+import com.yuanyuan.config.api.ExtDefinitionQueryApi;
+import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.product.api.Compliance;
 import com.yuanyuan.product.api.NetContent;
 import com.yuanyuan.product.api.OfferStatus;
@@ -26,8 +29,11 @@ import com.yuanyuan.product.infrastructure.offer.OfferMapper;
 import com.yuanyuan.product.infrastructure.offer.OfferRow;
 import com.yuanyuan.spi.ext.ExtFacts;
 import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,6 +62,7 @@ class ProductBuyerService implements ProductBuyerApi {
     private final OfferInternalService internal;
     private final ProductSupport support;
     private final ExtensionExecutor extensions;
+    private final ExtDefinitionQueryApi definitions;
 
     ProductBuyerService(
             ProductMapper products,
@@ -66,7 +73,9 @@ class ProductBuyerService implements ProductBuyerApi {
             FrontendCategoryService frontendCategories,
             OfferInternalService internal,
             ProductSupport support,
-            ExtensionExecutor extensions) {
+            ExtensionExecutor extensions,
+            ExtDefinitionQueryApi definitions) {
+        this.definitions = definitions;
         this.extensions = extensions;
         this.products = products;
         this.families = families;
@@ -99,11 +108,11 @@ class ProductBuyerService implements ProductBuyerApi {
         ProductRow p = library.product(productId);
         ProductFamilyRow f = library.family(p.familyId);
         List<ProductRow> siblings = library.siblings(f.id);
-        return detail(p, f, siblings, productsOnSale(ids(siblings)));
+        return detail(p, f, siblings, productsOnSale(ids(siblings)), null);
     }
 
     @Override
-    public FamilyDetailView getFamilyDetail(long familyId, Long productId) {
+    public FamilyDetailView getFamilyDetail(long familyId, Long productId, Set<String> viewerTags) {
         ProductFamilyRow f = library.family(familyId);
         List<ProductRow> all = library.siblings(f.id);
         List<ProductRow> visible = all.stream()
@@ -111,6 +120,14 @@ class ProductBuyerService implements ProductBuyerApi {
                 .toList();
         if (visible.isEmpty() || b2bOnly(all)) {
             throw new BizException(ProductError.PRODUCT_FAMILY_NOT_FOUND);
+        }
+        Map<Long, List<Set<String>>> goodsTags = goodsTags(visible);
+        Set<Long> hidden = hidden(goodsTags, viewerTags);
+        if (!hidden.isEmpty()) {
+            visible = visible.stream().filter(s -> !hidden.contains(s.id)).toList();
+            if (visible.isEmpty()) {
+                throw new BizException(ProductError.PRODUCT_FAMILY_NOT_FOUND);
+            }
         }
         Set<Long> onSale = productsOnSale(ids(visible));
         ProductRow requested = productId == null
@@ -120,7 +137,57 @@ class ProductBuyerService implements ProductBuyerApi {
                         .findFirst()
                         .orElse(null);
         ProductRow chosen = requested != null ? requested : defaultVariant(visible, onSale);
-        return new FamilyDetailView(detail(chosen, f, visible, onSale), requested != null);
+        boolean test =
+                goodsTags.getOrDefault(chosen.id, List.of()).stream().anyMatch(t -> t.contains(ExtAudience.TEST));
+        return new FamilyDetailView(detail(chosen, f, visible, onSale, viewerTags), requested != null, test);
+    }
+
+    @Override
+    public Set<Long> hiddenProducts(Collection<Long> productIds, Set<String> viewerTags) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Set.of();
+        }
+        return hidden(goodsTags(products.selectByIds(Set.copyOf(productIds))), viewerTags);
+    }
+
+    /** 每个产品各可售 offer 的生效标签（offer 标 ∪ 产品标）；没有在售 offer 的只有产品标一组。 */
+    private Map<Long, List<Set<String>>> goodsTags(Collection<ProductRow> rows) {
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<String>> offerTags = new HashMap<>();
+        for (OfferRow o : offers.selectList(new QueryWrapper<OfferRow>()
+                .select("id", "product_id", "tags")
+                .in("product_id", rows.stream().map(r -> r.id).toList())
+                .eq("status", OfferStatus.ON_SHELF.name())
+                .eq("gift_only", false))) {
+            offerTags.computeIfAbsent(o.productId, k -> new ArrayList<>()).add(o.tags);
+        }
+        Map<Long, List<Set<String>>> out = new HashMap<>();
+        for (ProductRow r : rows) {
+            Set<String> own = tagCodes(r.tags);
+            List<Set<String>> sets = new ArrayList<>();
+            for (String json : offerTags.getOrDefault(r.id, List.of())) {
+                Set<String> merged = new HashSet<>(own);
+                merged.addAll(tagCodes(json));
+                sets.add(merged);
+            }
+            out.put(r.id, sets.isEmpty() ? List.of(own) : sets);
+        }
+        return out;
+    }
+
+    /** 所有可售 offer 都不对当前用户开放的产品。 */
+    private Set<Long> hidden(Map<Long, List<Set<String>>> goodsTags, Set<String> viewerTags) {
+        Map<String, ExtDefinitionView> defs = definitions.all();
+        return goodsTags.entrySet().stream()
+                .filter(e -> e.getValue().stream().noneMatch(t -> ExtAudience.allowed(defs, t, viewerTags)))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+    }
+
+    private Set<String> tagCodes(String json) {
+        return json == null ? Set.of() : support.read(json, TAGS).keySet();
     }
 
     /** 只给 B2B 贸易站用的款：有变体打了 plat.b2b，且款下没有任何 offer（不论状态）。建了 offer 就按零售规则展示（b2b-#4）。 */
@@ -156,10 +223,16 @@ class ProductBuyerService implements ProductBuyerApi {
      * 组装买家商品详情：在售的 offer 摘要（排除只作赠品的，带虚拟商品的购买前条款、退货与保修、可加服务、隐藏价格与禁止加购标记）、
      * 品牌名、图片与属性、销售属性维度、同款式下可选的变体（排除封禁与草稿，标出是否在售）、合规信息、详情与卖点、包装清单、
      * 净含量与规范链接。
+     *
+     * @param viewerTags 按受众过滤 offer；为空（内部读取）时不过滤
      */
-    private ProductDetailView detail(ProductRow p, ProductFamilyRow f, List<ProductRow> siblings, Set<Long> onSale) {
+    private ProductDetailView detail(
+            ProductRow p, ProductFamilyRow f, List<ProductRow> siblings, Set<Long> onSale, Set<String> viewerTags) {
         List<OfferBrief> briefs = internal.snapshots(internal.onShelf(p.id)).stream()
                 .filter(s -> !s.giftOnly())
+                .filter(s -> viewerTags == null
+                        || s.tags() == null
+                        || ExtAudience.allowed(definitions.all(), s.tags().keySet(), viewerTags))
                 .map(s -> new OfferBrief(
                         s.offerId(),
                         s.sellerId(),

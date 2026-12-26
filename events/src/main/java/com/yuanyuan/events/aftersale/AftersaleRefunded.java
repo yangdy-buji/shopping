@@ -21,6 +21,7 @@ import java.util.List;
  * @param systemTrigger SYSTEM 发起时的来源（BUYER_CANCEL_IN_COOLING 发 ORDER_CANCELED），否则为空
  * @param refundOnScan 首扫即退（承运商首扫就退款，货还没到仓）
  * @param reasonCode 售后原因码（aftersale_reason.code）；供应链据此判定供应商责任、生成索赔草稿（平台 SPI S6，platform-spi #3xx）。发布登记里的旧事件为空
+ * @param testOrder 测试单（订单标 plat.test，变更 iteration-5 #1056）：经营看板、销量、归因与广告回传排除；资金、账本、税与履约照常处理。旧事件没有该字段，按 false
  */
 public record AftersaleRefunded(
         String eventId,
@@ -47,10 +48,12 @@ public record AftersaleRefunded(
         String systemTrigger,
         boolean refundOnScan,
         String reasonCode,
+        Boolean testOrder,
         String bizCode)
         implements DomainEvent, BizCoded {
     /** 业务身份缺失（A5 之前登记的旧格式事件反序列化得到 null）归一为空串，不抛异常（平台 SPI 计划“风险与应对”）。 */
     public AftersaleRefunded {
         bizCode = bizCode == null ? "" : bizCode;
+        testOrder = Boolean.TRUE.equals(testOrder);
     }
 }

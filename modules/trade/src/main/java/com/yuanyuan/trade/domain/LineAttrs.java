@@ -3,6 +3,7 @@ package com.yuanyuan.trade.domain;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.config.api.BizIdentityApi;
+import com.yuanyuan.config.api.ExtAudience;
 import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.product.api.ExtAttrOption;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
@@ -109,7 +110,9 @@ public final class LineAttrs {
         }
         o.tags().forEach((code, value) -> {
             ExtDefinitionView d = defs.get(code);
-            if (d != null && d.effective() && "TAG".equals(d.kind()) && d.propagatesTo(ORDER_ITEM)) {
+            // 测试标不看定义：下游靠它排除统计，定义读不到时也要带上
+            if (ExtAudience.TEST.equals(code)
+                    || (d != null && d.effective() && "TAG".equals(d.kind()) && d.propagatesTo(ORDER_ITEM))) {
                 out.put(code, String.valueOf(value));
             }
         });

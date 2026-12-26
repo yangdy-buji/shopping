@@ -4,6 +4,10 @@ import { pageFixture } from "@/lib/product.fixture";
 import UnavailablePage, { generateMetadata as unavailableMetadata } from "../product-unavailable/page";
 import ProductPageRoute, { generateMetadata } from "./[slug]/page";
 
+const session = vi.hoisted(() => ({ value: undefined as string | undefined }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: (n: string) => (n === "SHOP_SID" && session.value ? { value: session.value } : undefined) }),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
 function backend(status: number, body: unknown) {
@@ -29,6 +33,16 @@ describe("商品详情页 /p/[slug]", () => {
     render(await ProductPageRoute(props("coolio-breeze-9007199254740993", "9007199254740995")));
     expect(screen.getByRole("heading", { level: 1, name: "Coolio Breeze Fan Black Large" })).toBeTruthy();
     expect(String(f.mock.calls[0][0])).toContain("/product-families/9007199254740993?v=9007199254740995");
+  });
+
+  it("登录买家只转发会话 Cookie；测试商品有标记、不收录（变更 iteration-5 #1056）", async () => {
+    session.value = "abc-123";
+    const f = backend(200, pageFixture({ testProduct: true }));
+    render(await ProductPageRoute(props("coolio-breeze-9007199254740993")));
+    session.value = undefined;
+    expect(new Headers(f.mock.calls[0][1].headers).get("Cookie")).toBe("SHOP_SID=abc-123");
+    expect(screen.getByText(/Test product\. Only test accounts/)).toBeTruthy();
+    expect((await generateMetadata(props("coolio-breeze-9007199254740993"))).robots).toEqual({ index: false, follow: false });
   });
 
   it("多个 v 参数按未指定处理", async () => {

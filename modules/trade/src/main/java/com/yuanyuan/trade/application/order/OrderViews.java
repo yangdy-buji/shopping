@@ -421,7 +421,8 @@ public class OrderViews {
                 instant(o.paidAt),
                 null,
                 o.bizCode,
-                itemSummary);
+                itemSummary,
+                List.copyOf(TradeJson.readStringMap(o.tags).keySet()));
     }
 
     static Instant instant(LocalDateTime t) {

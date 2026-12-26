@@ -1312,6 +1312,7 @@ class DropshipFulfillmentIntegrationTest {
                 null,
                 false,
                 reason,
+                false,
                 DROPSHIP);
     }
 

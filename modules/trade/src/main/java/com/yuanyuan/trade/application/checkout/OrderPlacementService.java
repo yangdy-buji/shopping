@@ -10,6 +10,7 @@ import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.model.ServiceType;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.BizIdentityApi;
+import com.yuanyuan.config.api.ExtAudience;
 import com.yuanyuan.config.api.ShipNodeType;
 import com.yuanyuan.events.trade.OrderCreated;
 import com.yuanyuan.events.trade.OrderLineBrief;
@@ -29,6 +30,7 @@ import com.yuanyuan.promotion.api.QuoteMode;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderAttributionQueryApi;
 import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.OrderTagApi;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.limit.PurchaseLimitService;
@@ -43,6 +45,8 @@ import com.yuanyuan.trade.infrastructure.AmountDetailMapper;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
 import com.yuanyuan.trade.infrastructure.OrderItemMapper;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
+import com.yuanyuan.trade.infrastructure.OrderTagMapper;
+import com.yuanyuan.trade.infrastructure.OrderTagRow;
 import com.yuanyuan.trade.infrastructure.ParentOrderMapper;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeJson;
@@ -90,6 +94,9 @@ public class OrderPlacementService {
     private static final java.util.regex.Pattern ANON_ID = java.util.regex.Pattern.compile("^[A-Za-z0-9-]{16,40}$");
 
     private final PurchaseLimitService limits;
+    private static final String TEST_TAGS = TradeJson.write(Map.of(ExtAudience.TEST, ""));
+
+    private final OrderTagMapper orderTags;
     private final UnpaidQuota unpaid;
     private final PromotionCalcApi promotion;
     private final StockApi stock;
@@ -127,7 +134,9 @@ public class OrderPlacementService {
             ApplicationEventPublisher events,
             Clock clock,
             com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
-            BizIdentityApi bizIdentities) {
+            BizIdentityApi bizIdentities,
+            OrderTagMapper orderTags) {
+        this.orderTags = orderTags;
         this.extDefinitions = extDefinitions;
         this.bizIdentities = bizIdentities;
         this.limits = limits;
@@ -242,7 +251,16 @@ public class OrderPlacementService {
         attempt.resources.add("SERVICE_SLOT");
         Map<String, String> appointmentByLine = renewSlots(s, parentOrderNo, payDeadline);
         ParentOrderRow p = insertParent(
-                s, r, parentOrderNo, submitToken, addressHash, deviceHash, payDeadline, termsVersion, nowDb);
+                s,
+                r,
+                parentOrderNo,
+                submitToken,
+                addressHash,
+                deviceHash,
+                payDeadline,
+                termsVersion,
+                TestGoods.any(ctx),
+                nowDb);
 
         Written written = writeOrders(
                 s,
@@ -320,12 +338,19 @@ public class OrderPlacementService {
             String deviceHash,
             Instant payDeadline,
             String termsVersion,
+            boolean testOrder,
             LocalDateTime nowDb) {
         ParentOrderRow p = OrderRows.parent(
                 ids.nextId(), s, r, parentOrderNo, submitToken, addressHash, deviceHash, payDeadline, nowDb);
         // 下单即接受当时有效的条款：服务端按当前版本记录（隐私与合规“下单时记录所接受的条款版本”，review 跟进 D #204）
         p.termsVersion = termsVersion;
+        if (testOrder) {
+            p.tags = TEST_TAGS;
+        }
         parents.insert(p);
+        if (testOrder) {
+            tagTest(OrderTagApi.PARENT_ORDER, parentOrderNo, nowDb);
+        }
         return p;
     }
 
@@ -354,6 +379,7 @@ public class OrderPlacementService {
                 payDeadline,
                 s.input().orderAttrs(),
                 written.orderExtAttrs(),
+                p.tags != null,
                 BizCodes.commonAncestor(written.bizCodes())));
     }
 
@@ -422,7 +448,14 @@ public class OrderPlacementService {
             bizCodes.add(o.bizCode);
             boolean hasGroupAttrs = o.extAttrs != null;
             attachAnonId(o, anonId);
+            boolean testOrder = TestGoods.any(ctx);
+            if (testOrder) {
+                o.tags = TEST_TAGS;
+            }
             orders.insert(o);
+            if (testOrder) {
+                tagTest(OrderTagApi.ORDER, orderNo, nowDb);
+            }
             if (hasGroupAttrs) {
                 orderExtAttrs.put(orderNo, s.input().groupAttrs().get(g.groupKey()));
             }
@@ -439,6 +472,22 @@ public class OrderPlacementService {
                     s, ctx, g, orderNo, keys, lineResults, droppedGiftKeys, appointmentByLine, brands, extDefs, nowDb));
         }
         return new Written(briefs, orderExtAttrs, bizCodes);
+    }
+
+    /** 测试单的订单标与订单写在同一事务，付款、履约、统计读到订单时一定带着（变更 iteration-5 #1056）。 */
+    private void tagTest(String entityType, String entityNo, LocalDateTime nowDb) {
+        OrderTagRow t = new OrderTagRow();
+        t.id = ids.nextId();
+        t.entityType = entityType;
+        t.entityNo = entityNo;
+        t.tagCode = ExtAudience.TEST;
+        t.value = "";
+        t.source = "SYSTEM";
+        t.sourceRef = "placement";
+        t.createdBy = 0L;
+        t.createdAt = nowDb;
+        t.updatedAt = nowDb;
+        orderTags.upsert(t);
     }
 
     /** 解析子单的业务身份：按卖家、履约类型与该子单实际预占仓的发货节点类型。 */

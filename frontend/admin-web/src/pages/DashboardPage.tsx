@@ -1,5 +1,5 @@
 import { errorMessage, request } from "@yuanyuan/api-client";
-import { Alert, Badge, Card, Col, Empty, Row, Select, Skeleton, Space, Statistic, Table, Typography } from "antd";
+import { Alert, Badge, Card, Col, Empty, Row, Select, Skeleton, Space, Statistic, Switch, Table, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import i18n, { t as tr } from "../i18n";
@@ -63,8 +63,13 @@ export function DashboardPage() {
   const [error, setError] = useState<unknown>(null);
   // 经营指标按业务身份筛选（平台 SPI A7，platform-spi #64）：选中节点含其子身份，为空不筛选
   const [bizCode, setBizCode] = useState<string | undefined>(undefined);
+  // 测试单（plat.test）缺省不计入，变更 iteration-5 #1056
+  const [includeTest, setIncludeTest] = useState(false);
   const load = useCallback(() => {
-    const query = bizCode ? `?bizCode=${encodeURIComponent(bizCode)}` : "";
+    const params = new URLSearchParams();
+    if (bizCode) params.set("bizCode", bizCode);
+    if (includeTest) params.set("includeTest", "true");
+    const query = params.size ? `?${params}` : "";
     request<DashboardView>(`/api/admin/v1/dashboard${query}`).then(
       (d) => {
         setData(d);
@@ -72,7 +77,7 @@ export function DashboardPage() {
       },
       (e) => setError(e),
     );
-  }, [bizCode]);
+  }, [bizCode, includeTest]);
   useEffect(() => {
     load();
     const timer = window.setInterval(load, 60_000);
@@ -91,7 +96,11 @@ export function DashboardPage() {
           <Typography.Title level={5} style={{ margin: 0 }}>
             {tr("经营指标")}
           </Typography.Title>
-          <BizFilter options={data.bizIdentities ?? []} value={bizCode} onChange={setBizCode} />
+          <Space>
+            <Switch size="small" aria-label={tr("包含测试单")} checked={includeTest} onChange={setIncludeTest} />
+            <Typography.Text type="secondary">{tr("包含测试单")}</Typography.Text>
+            <BizFilter options={data.bizIdentities ?? []} value={bizCode} onChange={setBizCode} />
+          </Space>
         </Space>
       ) : null}
       {data?.metrics ? <Metrics metrics={data.metrics} /> : null}

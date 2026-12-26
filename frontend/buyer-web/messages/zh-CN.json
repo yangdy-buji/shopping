@@ -1188,6 +1188,7 @@
       "priceIncludesTax": "价格已含税。"
     },
     "productDetail": {
+      "testProduct": "测试商品：只有测试账号能看到和购买，订单会标为测试单。",
       "thisProductHasBeenDiscontinued": "本商品已停产。",
       "reportAnIssueWithThis": "举报商品问题",
       "aboutThisItem": "商品亮点",

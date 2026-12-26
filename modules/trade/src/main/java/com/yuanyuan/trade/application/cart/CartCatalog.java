@@ -8,6 +8,7 @@ import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.product.api.PriceQueryApi;
 import com.yuanyuan.product.api.PriceQueryApi.EffectivePriceView;
 import com.yuanyuan.trade.application.limit.PurchaseLimitService;
+import com.yuanyuan.trade.application.pricing.OfferAudience;
 import com.yuanyuan.trade.application.pricing.OfferCheckStep;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import java.math.BigDecimal;
@@ -19,6 +20,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,13 +38,16 @@ public class CartCatalog {
     private final StockQueryApi stock;
     private final PurchaseLimitService limits;
     private final Clock clock;
+    private final OfferAudience audience;
 
     CartCatalog(
             OfferInternalApi offers,
             PriceQueryApi prices,
             StockQueryApi stock,
             PurchaseLimitService limits,
-            Clock clock) {
+            Clock clock,
+            OfferAudience audience) {
+        this.audience = audience;
         this.offers = offers;
         this.prices = prices;
         this.stock = stock;
@@ -50,12 +55,25 @@ public class CartCatalog {
         this.clock = clock;
     }
 
-    /** 一批 offer 的事实。 */
+    /**
+     * 一批 offer 的事实。
+     *
+     * @param denied 限定受众而当前用户不能买的 offer（{@link OfferAudience}），按不可售处理
+     */
     public record Facts(
             Instant at,
             Map<Long, OfferSnapshotView> offers,
             Map<Long, EffectivePriceView> prices,
-            Map<Long, BigDecimal> sellable) {
+            Map<Long, BigDecimal> sellable,
+            Set<Long> denied) {
+
+        Facts(
+                Instant at,
+                Map<Long, OfferSnapshotView> offers,
+                Map<Long, EffectivePriceView> prices,
+                Map<Long, BigDecimal> sellable) {
+            this(at, offers, prices, sellable, Set.of());
+        }
 
         /**
          * 失效原因码（PriceWarnings 码）；有效为空。优先级：快照不存在 → 商品状态 / gift_only / 预售 → 无有效价 → 实物缺货。
@@ -63,7 +81,7 @@ public class CartCatalog {
          */
         public String invalidReason(long offerId) {
             OfferSnapshotView o = offers.get(offerId);
-            if (o == null) {
+            if (o == null || denied.contains(offerId)) {
                 return PriceWarnings.OFFER_UNAVAILABLE;
             }
             String v = OfferCheckStep.verdict(o, null);
@@ -94,8 +112,8 @@ public class CartCatalog {
         }
     }
 
-    /** 批量读取一批 offer 的快照、单件有效价与可售量（每批 200 个，对齐商品 / 价格接口上限）；计价时刻取当前时钟。 */
-    public Facts load(Collection<Long> offerIds) {
+    /** 批量读取一批 offer 的快照、单件有效价与可售量（每批 200 个，对齐商品 / 价格接口上限）；计价时刻取当前时钟。userId 未登录为空。 */
+    public Facts load(Collection<Long> offerIds, Long userId) {
         Instant at = clock.instant();
         List<Long> ids = offerIds.stream().distinct().toList();
         Map<Long, OfferSnapshotView> snaps = new HashMap<>();
@@ -118,7 +136,7 @@ public class CartCatalog {
                 }
             }
         }
-        return new Facts(at, snaps, eff, sellable);
+        return new Facts(at, snaps, eff, sellable, audience.denied(userId, snaps.values()));
     }
 
     /**

@@ -241,6 +241,14 @@ public class AnalyticsRepository {
                 .update();
     }
 
+    /** 删掉一个子单的归因与快照（测试单）。 */
+    public void deleteOrder(String orderNo) {
+        jdbc.sql("DELETE FROM ana_order_attribution WHERE order_no = ?")
+                .param(orderNo)
+                .update();
+        jdbc.sql("DELETE FROM ana_order_anon WHERE order_no = ?").param(orderNo).update();
+    }
+
     /** 归因快照补父单号与是否账号首单（K3：新客数）。 */
     public void markOrderMeta(String orderNo, String parentOrderNo, boolean firstOrder) {
         jdbc.sql("UPDATE ana_order_anon SET parent_order_no = ?, first_order = ? WHERE order_no = ?")

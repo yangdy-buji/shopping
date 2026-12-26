@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { serverFetchPublic } from "./api";
+import { serverFetchPublic, viewerCookie } from "./api";
 
 describe("serverFetchPublic", () => {
   afterEach(() => {
@@ -29,5 +29,13 @@ describe("serverFetchPublic", () => {
     await serverFetchPublic("/b", { headers: { "Accept-Language": "fr" } });
     const langs = fetchMock.mock.calls.map(([, init]) => new Headers(init.headers).get("Accept-Language"));
     expect(langs).toEqual(["es-US", "fr"]);
+  });
+});
+
+describe("viewerCookie", () => {
+  it("只带会话这一个 Cookie；没有会话或值不合法时不带", () => {
+    expect(viewerCookie("abc-123")).toEqual({ Cookie: "SHOP_SID=abc-123" });
+    expect(viewerCookie(undefined)).toEqual({});
+    expect(viewerCookie("a; SHOP_CART=x")).toEqual({});
   });
 });

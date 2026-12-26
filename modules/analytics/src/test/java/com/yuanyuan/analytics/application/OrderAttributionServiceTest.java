@@ -79,6 +79,7 @@ class OrderAttributionServiceTest {
                 true,
                 true,
                 1,
+                false,
                 "self.vsmall.2c");
     }
 

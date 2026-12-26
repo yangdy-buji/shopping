@@ -69,6 +69,8 @@ class ProductFacts {
         for (ProductCardView c : products.batchGetCards(productIds)) {
             cards.put(c.productId(), c);
         }
+        // 限定受众的商品（如测试商品）不能出现在公开帖子里，按不存在处理
+        cards.keySet().removeAll(products.hiddenProducts(productIds, Set.of()));
         Map<Long, List<OfferSnapshotView>> byProduct = new LinkedHashMap<>();
         List<Long> offerIds = new ArrayList<>();
         for (Long pid : productIds) {

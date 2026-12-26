@@ -67,8 +67,12 @@ class BusinessEventMetrics {
         this.registry = registry;
     }
 
+    /** 测试单不计入业务指标（变更 iteration-5 #1056）。 */
     @EventListener
     void on(OrderCreated e) {
+        if (e.testOrder()) {
+            return;
+        }
         afterCommit(() -> {
             registry.counter("shop_orders_created", "biz", biz(e.bizCode())).increment();
             if (e.payAmount() != null) {

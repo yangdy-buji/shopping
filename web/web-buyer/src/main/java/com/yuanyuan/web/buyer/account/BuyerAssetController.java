@@ -120,7 +120,7 @@ class BuyerAssetController {
             HttpServletRequest http) {
         PageResult<FavoriteView> r = assets.listFavorites(buyer(http), pageOf(page, size));
         Map<String, BuyerAssetCard> byId =
-                cardMap(r.items().stream().map(FavoriteView::productId).toList());
+                cardMap(r.items().stream().map(FavoriteView::productId).toList(), buyer(http));
         List<FavoriteItem> items = new ArrayList<>();
         for (FavoriteView f : r.items()) {
             BuyerAssetCard c = byId.get(String.valueOf(f.productId()));
@@ -134,7 +134,7 @@ class BuyerAssetController {
     @Operation(operationId = "addFavorite", summary = "收藏（重复收藏无害；最多 1000 件）")
     @PutMapping("/favorites/{productId}")
     void addFavorite(@PathVariable long productId, HttpServletRequest http) {
-        requireVisible(productId);
+        requireVisible(productId, buyer(http));
         assets.addFavorite(buyer(http), productId);
     }
 
@@ -151,7 +151,7 @@ class BuyerAssetController {
     ResponseEntity<RecentViewList> recentViews(@RequestParam(defaultValue = "24") int limit, HttpServletRequest http) {
         List<ViewedProduct> views = assets.recentViews(buyer(http), Math.clamp(limit, 1, MAX_PAGE_SIZE));
         Map<String, BuyerAssetCard> byId =
-                cardMap(views.stream().map(ViewedProduct::productId).toList());
+                cardMap(views.stream().map(ViewedProduct::productId).toList(), buyer(http));
         List<RecentViewItem> items = new ArrayList<>();
         for (ViewedProduct v : views) {
             BuyerAssetCard c = byId.get(String.valueOf(v.productId()));
@@ -196,7 +196,7 @@ class BuyerAssetController {
             HttpServletRequest http) {
         PageResult<StockAlertView> r = assets.listStockAlerts(buyer(http), pageOf(page, size));
         Map<String, BuyerAssetCard> byId =
-                cardMap(r.items().stream().map(StockAlertView::productId).toList());
+                cardMap(r.items().stream().map(StockAlertView::productId).toList(), buyer(http));
         List<StockAlertItem> items = r.items().stream()
                 .map(a -> new StockAlertItem(
                         String.valueOf(a.offerId()),
@@ -218,7 +218,7 @@ class BuyerAssetController {
         }
         long productId = id(req.productId());
         long offerId = id(req.offerId());
-        requireWatchable(productId, offerId);
+        requireWatchable(productId, offerId, buyer(http));
         assets.subscribeStockAlert(new BuyerAssetApi.SubscribeStockAlertCommand(
                 buyer(http), offerId, productId, http.getRemoteAddr(), http.getHeader("User-Agent")));
     }
@@ -230,10 +230,10 @@ class BuyerAssetController {
     }
 
     /** 能收藏的前提：商品存在且未封禁（已下架、停产的仍可收藏，列表标灰）。 */
-    private void requireVisible(long productId) {
+    private void requireVisible(long productId, long userId) {
         boolean visible = products.batchGetCards(List.of(productId)).stream()
                 .anyMatch(c -> c.status() == ProductStatus.ACTIVE || c.status() == ProductStatus.RETIRED);
-        if (!visible) {
+        if (!visible || cards.hidden(productId, userId)) {
             throw new BizException(ProductError.PRODUCT_NOT_FOUND);
         }
     }
@@ -242,20 +242,20 @@ class BuyerAssetController {
      * 只有实物、在售、当前无货才能订阅：到货信号是库存 StockChanged，虚拟商品没有（凭证池补货不发），停产的不会再到货；
      * 已经有货的等不到下一次“无货 → 有货”。
      */
-    private void requireWatchable(long productId, long offerId) {
+    private void requireWatchable(long productId, long offerId, long userId) {
         ProductBuyerApi.ProductDetailView d = products.getProductDetail(productId);
         boolean physicalOnSale = d.status() == ProductStatus.ACTIVE
                 && d.offers().stream()
                         .anyMatch(o -> o.offerId() == offerId && o.fulfillmentType() == FulfillmentType.PHYSICAL);
         boolean inStock =
                 stocks.batchGetStock(List.of(offerId)).stream().anyMatch(StockQueryApi.OfferStockView::inStock);
-        if (!physicalOnSale || inStock) {
+        if (!physicalOnSale || inStock || cards.hidden(productId, userId)) {
             throw new BizException(UserError.USER_STOCK_ALERT_NOT_AVAILABLE);
         }
     }
 
-    private Map<String, BuyerAssetCard> cardMap(List<Long> productIds) {
-        return cards.cards(productIds).stream()
+    private Map<String, BuyerAssetCard> cardMap(List<Long> productIds, long userId) {
+        return cards.cards(productIds, userId).stream()
                 .collect(Collectors.toMap(BuyerAssetCard::productId, Function.identity(), (a, b) -> a));
     }
 

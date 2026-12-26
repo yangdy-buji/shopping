@@ -140,10 +140,11 @@ export function ProductDetail({
         </>
       )}
     <article className="space-y-12 md:space-y-14">
-      {offer?.offerId && <TrackEvent event="view_item" params={itemParams(offer.offerId, offer.price?.unitPrice)} />}
+      {/* 测试商品不计入浏览统计（变更 iteration-5 #1056） */}
+      {!page.testProduct && offer?.offerId && <TrackEvent event="view_item" params={itemParams(offer.offerId, offer.price?.unitPrice)} />}
       {/* PostHog 浏览事件（平台 SPI K2）：只用内部 id、价格、是否有货、履约方式，不带标题 */}
-      {page.productId && <TrackBrowse event="product_viewed" props={browseProps(page.productId, offer)} />}
-      {page.productId && offer && offer.inStock === false && (
+      {!page.testProduct && page.productId && <TrackBrowse event="product_viewed" props={browseProps(page.productId, offer)} />}
+      {!page.testProduct && page.productId && offer && offer.inStock === false && (
         <TrackBrowse event="out_of_stock_viewed" props={{ product_id: page.productId }} />
       )}
       {page.productId && <RecentViewTracker productId={page.productId} />}
@@ -164,6 +165,9 @@ export function ProductDetail({
               <h1 className="font-display text-[26px] font-extrabold leading-tight tracking-[-0.6px] md:text-[32px]">{title}</h1>
               <RatingBadge summary={ratingSummary} />
             </div>
+            {page.testProduct && (
+              <p role="note" className="rounded-[var(--radius-control)] border border-warning-700 p-3 text-sm text-warning-700">{t("testProduct")}</p>
+            )}
             {page.status === "RETIRED" && (
               <p role="note" className="rounded-[var(--radius-control)] border border-warning-700 p-3 text-sm text-warning-700">{t("thisProductHasBeenDiscontinued")}</p>
             )}

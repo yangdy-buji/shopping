@@ -9,6 +9,7 @@ import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.model.ServiceType;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.BizIdentityApi;
+import com.yuanyuan.config.api.ExtAudience;
 import com.yuanyuan.fulfillment.api.DelayConsent;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillCommand;
@@ -280,7 +281,8 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
         FulfillmentStore.ReceiverColumns.of(cmd.shipTo()).applyTo(d);
         d.addressVersion = cmd.addressVersion() <= 0 ? 1 : cmd.addressVersion();
         d.addressChanged = false;
-        d.riskHold = false;
+        // 测试单先不采购、不打单，等运营在“待复核”里放行（与改地址复核同一开关，变更 iteration-5 #1056）
+        d.riskHold = ExtAudience.isTest(cmd.orderExtAttrs());
         d.autoLabelAt = deliveryBy == DeliveryBy.SELLER || !Boolean.TRUE.equals(setting.autoLabelEnabled)
                 ? null
                 : s.ldt(autoLabelAt(setting, paidAt, first.warehouse()));

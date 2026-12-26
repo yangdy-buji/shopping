@@ -20,6 +20,7 @@ import com.yuanyuan.product.api.ProductStatus;
 import com.yuanyuan.product.api.VariantOption;
 import com.yuanyuan.search.api.SearchApi;
 import com.yuanyuan.trade.api.CartApi;
+import com.yuanyuan.user.api.UserTagApi;
 import com.yuanyuan.web.buyer.product.ProductPageView.Attr;
 import com.yuanyuan.web.buyer.product.ProductPageView.Dimension;
 import com.yuanyuan.web.buyer.product.ProductPageView.Media;
@@ -59,6 +60,7 @@ class ProductPageAssembler {
     private final Clock clock;
     private final FulfillmentApi fulfillment;
     private final CartApi cart;
+    private final UserTagApi userTags;
 
     static final int SIMILAR_LIMIT = 4;
 
@@ -70,7 +72,9 @@ class ProductPageAssembler {
             SearchApi search,
             Clock clock,
             FulfillmentApi fulfillment,
-            CartApi cart) {
+            CartApi cart,
+            UserTagApi userTags) {
+        this.userTags = userTags;
         this.fulfillment = fulfillment;
         this.cart = cart;
         this.products = products;
@@ -81,9 +85,9 @@ class ProductPageAssembler {
         this.clock = clock;
     }
 
-    /** 路由判定：只读商品，不取价格与库存。 */
-    Route route(long familyId, Long productId) {
-        FamilyDetailView fd = products.getFamilyDetail(familyId, productId);
+    /** 路由判定：只读商品，不取价格与库存。userId 未登录为空（限定受众的商品按款不存在处理）。 */
+    Route route(long familyId, Long productId, Long userId) {
+        FamilyDetailView fd = products.getFamilyDetail(familyId, productId, userTags.activeCodes(userId));
         ProductDetailView d = fd.detail();
         return new Route(
                 String.valueOf(d.familyId()),
@@ -92,21 +96,25 @@ class ProductPageAssembler {
                 d.status().name(),
                 fd.requestedMatched(),
                 d.canonicalUrl(),
-                d.url());
+                d.url(),
+                fd.testProduct());
     }
 
     /** 详情；BLOCKED 抛 PRODUCT_GONE（410），款不存在抛 PRODUCT_FAMILY_NOT_FOUND（404）。 */
-    ProductPageView page(long familyId, Long productId) {
-        ProductDetailView d = products.getFamilyDetail(familyId, productId).detail();
+    ProductPageView page(long familyId, Long productId, Long userId) {
+        FamilyDetailView fd = products.getFamilyDetail(familyId, productId, userTags.activeCodes(userId));
+        ProductDetailView d = fd.detail();
         if (d.status() == ProductStatus.BLOCKED) {
             throw new BizException(ProductError.PRODUCT_GONE);
         }
         List<Offer> offers = offers(d.offers());
         // 规格选择器的可售标记：只问在售的兄弟变体，判定与加购相同（#738）
-        Map<Long, Boolean> sellable = cart.sellableProducts(d.siblings().stream()
-                .filter(VariantOption::onSale)
-                .map(VariantOption::productId)
-                .toList());
+        Map<Long, Boolean> sellable = cart.sellableProducts(
+                d.siblings().stream()
+                        .filter(VariantOption::onSale)
+                        .map(VariantOption::productId)
+                        .toList(),
+                userId);
         return new ProductPageView(
                 String.valueOf(d.productId()),
                 String.valueOf(d.familyId()),
@@ -148,7 +156,8 @@ class ProductPageAssembler {
                 d.status() == ProductStatus.RETIRED ? similar(d.categoryId(), d.familyId()) : List.of(),
                 search.categoryTrail(d.categoryId()).stream()
                         .map(c -> new ProductPageView.CategoryCrumb(String.valueOf(c.id()), c.name(), c.slug()))
-                        .toList());
+                        .toList(),
+                fd.testProduct());
     }
 
     /** 停产页同类推荐：同一后台类目下有货的其他款（商品领域页“URL 与 SEO”）。 */

@@ -255,6 +255,7 @@ class OpsMetricsTest {
                 NOW,
                 Map.of(),
                 Map.of(),
+                false,
                 "self.vsmall.2c"));
         m.on(new OrderClosed("e0", "P0", NOW, "P0", 1L, 1L, "PAY_TIMEOUT", false, List.of(), "self.vsmall.2c"));
         m.on(new PaySucceeded(

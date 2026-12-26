@@ -6,6 +6,7 @@ import { buyerAdminApi, type BuyerItem } from "../../api";
 import { t as tr } from "../../i18n";
 import { useStaffSession } from "../../session";
 import { formatSiteTime } from "../../siteTime";
+import { BuyerTagsCard } from "./BuyerTagsCard";
 
 const STATUS: Record<string, { label: string; color: string }> = {
   NORMAL: { label: tr("正常"), color: "green" },
@@ -118,6 +119,7 @@ export function BuyerDrawer({ userId, onClose }: { userId: string; onClose: () =
   const qc = useQueryClient();
   const staff = useStaffSession();
   const perms = new Set(staff.data?.permissions ?? []);
+  const canTag = perms.has("*") || perms.has("ext:tag");
   const canBan = perms.has("*") || perms.has("user:ban");
   const [mode, setMode] = useState<"ban" | "unban">();
   const [reason, setReason] = useState("");
@@ -181,6 +183,7 @@ export function BuyerDrawer({ userId, onClose }: { userId: string; onClose: () =
             <Descriptions.Item label={tr("注册时间")}>{time(b.createdAt)}</Descriptions.Item>
             <Descriptions.Item label={tr("最近登录")}>{time(b.lastLoginAt)}</Descriptions.Item>
           </Descriptions>
+          {canTag && <BuyerTagsCard userId={userId} />}
           <Typography.Title level={5}>{tr("操作记录")}</Typography.Title>
           <List
             size="small"

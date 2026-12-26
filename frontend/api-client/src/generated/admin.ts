@@ -10437,7 +10437,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 某实体的标签（PRODUCT / OFFER / PARENT_ORDER / ORDER / ORDER_ITEM） */
+        /** 某实体的标签（PRODUCT / OFFER / USER / PARENT_ORDER / ORDER / ORDER_ITEM） */
         get: operations["listEntityTags"];
         put?: never;
         /** 打标（后写覆盖前写） */
@@ -10472,7 +10472,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 按标签查商品实例 */
+        /** 按标签查实例（entityType = USER 查会员，其余查商品） */
         get: operations["searchEntityTags"];
         put?: never;
         post?: never;
@@ -13313,6 +13313,7 @@ export interface components {
             tableName?: string;
         };
         DefineTagRequest: {
+            audienceTag?: string;
             buyerVisible?: boolean;
             capabilities?: {
                 [key: string]: boolean;
@@ -15012,6 +15013,7 @@ export interface components {
             parentOrderNo?: string;
             payAmount?: components["schemas"]["OrderMoney"];
             status?: string;
+            tags?: string[];
         };
         OrderSearchRequest: {
             buyerEmail?: string;
@@ -15027,6 +15029,7 @@ export interface components {
             /** Format: int32 */
             size?: number;
             statuses?: string[];
+            tag?: string;
             userId?: string;
         };
         OwnPolicy: {
@@ -18836,6 +18839,7 @@ export interface components {
             workOrderNo?: string;
         };
         TagDefinitionItem: {
+            audienceTag?: string;
             buyerVisible?: boolean;
             capabilities?: {
                 [key: string]: boolean;
@@ -24810,6 +24814,8 @@ export interface operations {
             query?: {
                 /** @description 业务身份编码（如 self.vsmall.2c），为空不筛选；选中节点含其子身份 */
                 bizCode?: string;
+                /** @description 经营指标是否包含测试单（plat.test），缺省不含 */
+                includeTest?: boolean;
             };
             header?: never;
             path?: never;
@@ -28551,6 +28557,7 @@ export interface operations {
                 createdFrom?: string;
                 createdTo?: string;
                 product?: string;
+                tag?: string;
             };
             header?: never;
             path?: never;

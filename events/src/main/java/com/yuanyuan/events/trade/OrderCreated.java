@@ -15,6 +15,7 @@ import java.util.Map;
  * @param parentExtAttrs 父单参数快照（一期为空）
  * @param orderExtAttrs orderNo → 子单参数快照（一期为空）
  * @param bizCode 父单内各子单业务身份的最近公共祖先（各子单相同时即为该身份；子单的身份见 OrderPaid 等子单级事件，平台 SPI 计划 A3，变更 platform-spi #11）
+ * @param testOrder 测试单（订单标 plat.test，变更 iteration-5 #1056）：经营看板、销量、归因与广告回传排除；资金、账本、税与履约照常处理。旧事件没有该字段，按 false
  */
 public record OrderCreated(
         String eventId,
@@ -30,12 +31,14 @@ public record OrderCreated(
         Instant payDeadline,
         Map<String, String> parentExtAttrs,
         Map<String, Map<String, String>> orderExtAttrs,
+        Boolean testOrder,
         String bizCode)
         implements DomainEvent, BizCoded {
 
     /** 旧格式（A3 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常（平台 SPI 计划“风险与应对”）。 */
     public OrderCreated {
         bizCode = bizCode == null ? "" : bizCode;
+        testOrder = Boolean.TRUE.equals(testOrder);
     }
 
     /**

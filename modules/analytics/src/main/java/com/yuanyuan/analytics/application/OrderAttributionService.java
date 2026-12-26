@@ -13,6 +13,7 @@ import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.events.trade.OrderMarkedTest;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.trade.api.OrderAttributionQueryApi;
 import java.time.Clock;
@@ -75,13 +76,25 @@ class OrderAttributionService implements AttributionQueryApi {
 
     @ApplicationModuleListener
     void on(OrderPaid e) {
-        if (!flags.isOn(FLAG)) {
+        if (e.testOrder() || !flags.isOn(FLAG)) {
             return;
         }
         if (!guard.firstTime(e.eventId(), LISTENER)) {
             return;
         }
         attribute(e);
+    }
+
+    /** 付款后才标为测试单：删掉这个子单的归因与商品行快照，渠道与选品报表都从这些表汇总（变更 iteration-5 #1056）。 */
+    @ApplicationModuleListener
+    void on(OrderMarkedTest e) {
+        if (!guard.firstTime(e.eventId(), LISTENER + ".markedTest")) {
+            return;
+        }
+        repo.deleteOrder(e.bizNo());
+        if (offers != null) {
+            offers.deleteOrder(e.bizNo());
+        }
     }
 
     void attribute(OrderPaid e) {

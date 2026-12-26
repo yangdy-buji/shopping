@@ -7,7 +7,9 @@ import com.yuanyuan.events.fulfillment.OrderShipped;
 import com.yuanyuan.events.payment.PayFailed;
 import com.yuanyuan.events.trade.CartItemAdded;
 import com.yuanyuan.events.trade.OrderCreated;
+import com.yuanyuan.events.trade.OrderMarkedTest;
 import com.yuanyuan.events.trade.OrderPaid;
+import com.yuanyuan.trade.api.OrderTagApi;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -26,20 +28,27 @@ import org.springframework.stereotype.Component;
  *   <li>PayFailed → payment_failed：error_code 为失败原因枚举名
  *   <li>OrderShipped（allShipped）/ OrderDelivered → order_shipped / order_delivered：hours_since_paid 在转发前按 order_paid 的时间算
  * </ul>
+ *
+ * <p>测试商品的加购与测试单的全部事件不转发（变更 iteration-5 #1056）。
  */
 @Component
 class FunnelEventListener {
 
     private final ServerEventService events;
     private final FunnelTiming timing;
+    private final OrderTagApi orderTags;
 
-    FunnelEventListener(ServerEventService events, FunnelTiming timing) {
+    FunnelEventListener(ServerEventService events, FunnelTiming timing, OrderTagApi orderTags) {
+        this.orderTags = orderTags;
         this.events = events;
         this.timing = timing;
     }
 
     @ApplicationModuleListener
     void on(CartItemAdded e) {
+        if (e.testProduct()) {
+            return;
+        }
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("offer_id", e.offerId());
         p.put("product_id", e.productId());
@@ -53,6 +62,9 @@ class FunnelEventListener {
 
     @ApplicationModuleListener
     void on(OrderCreated e) {
+        if (e.testOrder()) {
+            return;
+        }
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("amount", amount(e.payAmount()));
         BigDecimal discount = BigDecimal.ZERO;
@@ -69,6 +81,9 @@ class FunnelEventListener {
 
     @ApplicationModuleListener
     void on(OrderPaid e) {
+        if (e.testOrder()) {
+            return;
+        }
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("order_no", e.bizNo());
         p.put("pay_amount", amount(e.payAmount()));
@@ -77,7 +92,7 @@ class FunnelEventListener {
 
     @ApplicationModuleListener
     void on(PayFailed e) {
-        if (e.userId() <= 0) {
+        if (e.userId() <= 0 || orderTags.isTestOrder(e.parentOrderNo())) {
             return;
         }
         Map<String, Object> p = new LinkedHashMap<>();
@@ -88,7 +103,7 @@ class FunnelEventListener {
 
     @ApplicationModuleListener
     void on(OrderShipped e) {
-        if (!e.allShipped()) {
+        if (!e.allShipped() || orderTags.isTestOrder(e.orderNo())) {
             return;
         }
         Map<String, Object> p = new LinkedHashMap<>();
@@ -99,10 +114,20 @@ class FunnelEventListener {
 
     @ApplicationModuleListener
     void on(OrderDelivered e) {
+        if (orderTags.isTestOrder(e.orderNo())) {
+            return;
+        }
         Map<String, Object> p = new LinkedHashMap<>();
         timing.hoursSincePaid(e.orderNo(), e.deliveredAt() == null ? e.occurredAt() : e.deliveredAt())
                 .ifPresent(h -> p.put("hours_since_paid", h));
         events.enqueue(FunnelEvents.ORDER_DELIVERED, e.eventId(), null, e.buyerId(), e.orderNo(), p, e.occurredAt());
+    }
+
+    /** 付款后才标为测试单：还没转发的漏斗事件不再发；已经发出去的收不回。 */
+    @ApplicationModuleListener
+    void on(OrderMarkedTest e) {
+        events.dropPending(e.bizNo(), "test order");
+        events.dropPending(e.parentOrderNo(), "test order");
     }
 
     private static BigDecimal amount(Money m) {

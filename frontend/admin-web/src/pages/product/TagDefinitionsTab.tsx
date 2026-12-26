@@ -85,6 +85,7 @@ export function DefinitionsTab({ creating, setCreating }: { creating: boolean; s
             render: (_, r) => (
               <Space direction="vertical" size={0}>
                 <span>{capsText(r.capabilities)}</span>
+                {r.audienceTag && <Tag color="purple">{tr("仅限会员标 {{code}}", { code: r.audienceTag })}</Tag>}
                 {r.pendingCapabilities && <Tag color="gold">{tr("待复核：")}{capsText(r.pendingCapabilities)}</Tag>}
               </Space>
             ),
@@ -106,8 +107,8 @@ export function DefinitionsTab({ creating, setCreating }: { creating: boolean; s
                     <Button
                       size="small"
                       type="link"
-                      disabled={Object.keys(r.capabilities ?? {}).length > 0 && r.createdBy === me}
-                      title={tr("带能力影响的定义须由另一人启用")}
+                      disabled={(Object.keys(r.capabilities ?? {}).length > 0 || !!r.audienceTag) && r.createdBy === me}
+                      title={tr("带能力影响或受众限制的定义须由另一人启用")}
                       onClick={() => step(r, "/activate")}
                     >
                       {tr("启用")}</Button>
@@ -241,6 +242,19 @@ export function DefinitionsTab({ creating, setCreating }: { creating: boolean; s
               aria-label={tr("能力影响")}
               mode="multiple"
               options={Object.entries(CAPABILITY).map(([value, label]) => ({ value, label }))}
+            />
+          </Form.Item>
+          <Form.Item
+            name="audienceTag"
+            label={tr("受众（启用须另一人）")}
+            extra={tr("选了以后，带这个标签的商品只有带所选会员标的用户能看、能买，也不会出现在搜索和列表里。")}
+          >
+            <Select
+              aria-label={tr("受众")}
+              allowClear
+              options={(list.data ?? [])
+                .filter((d) => d.status === "ACTIVE" && (d.targets ?? []).includes("USER"))
+                .map((d) => ({ value: d.code!, label: d.code! }))}
             />
           </Form.Item>
           <Space>

@@ -26,6 +26,10 @@ export const ORDER_STATUS: Record<string, { label: string; color: string }> = {
   CLOSED: { label: tr("已关闭"), color: "default" },
 };
 
+/** 测试标（ExtAudience.TEST）：打在商品、会员与订单上是同一个编码。 */
+const TEST_TAG = "plat.test";
+const ORDER_TAG_FILTER = [{ value: TEST_TAG, label: tr("只看测试单") }];
+
 const money = (m?: { amount?: string; currency?: string }) => moneyText(m);
 
 /** 时间线节点：接口给的是买家端英文标签（OrderViews），后台按中文显示（后台验收 2026-12-18）。 */
@@ -75,6 +79,7 @@ const URL_DEFAULTS = {
   parentOrderNo: undefined,
   userId: undefined,
   product: undefined,
+  tag: undefined,
   status: undefined,
   from: undefined,
   to: undefined,
@@ -101,11 +106,12 @@ export function OrdersPage() {
       userId: q.userId,
       status: q.status,
       product: q.product,
+      tag: q.tag,
       buyerEmail,
       createdFrom: isDay(q.from) ? businessDayStart(q.from, zone).toISOString() : undefined,
       createdTo: isDay(q.to) ? businessDayStart(dayjs(q.to).add(1, "day").format("YYYY-MM-DD"), zone).toISOString() : undefined,
     }),
-    [q.orderNo, q.parentOrderNo, q.userId, q.status, q.product, q.from, q.to, buyerEmail, zone],
+    [q.orderNo, q.parentOrderNo, q.userId, q.status, q.product, q.tag, q.from, q.to, buyerEmail, zone],
   );
   const orders = useQuery({ queryKey: ["admin-orders", filter, page], queryFn: () => tradeAdminApi.orders(filter, page) });
   // 按邮箱查询时导出用解析出的买家 id（邮箱不进 URL）；邮箱查无此人时不导出
@@ -121,6 +127,7 @@ export function OrdersPage() {
           parentOrderNo: q.parentOrderNo,
           userId: q.userId,
           product: q.product,
+          tag: q.tag,
           status: q.status,
           range: isDay(q.from) || isDay(q.to) ? [isDay(q.from) ? dayjs(q.from) : null, isDay(q.to) ? dayjs(q.to) : null] : undefined,
         }}
@@ -131,6 +138,7 @@ export function OrdersPage() {
             parentOrderNo: v.parentOrderNo?.trim() || undefined,
             userId: v.userId?.trim() || undefined,
             product: v.product?.trim() || undefined,
+            tag: v.tag || undefined,
             status: v.status || undefined,
             from: range?.[0]?.format("YYYY-MM-DD"),
             to: range?.[1]?.format("YYYY-MM-DD"),
@@ -165,6 +173,9 @@ export function OrdersPage() {
             options={Object.entries(ORDER_STATUS).map(([value, s]) => ({ value, label: s.label }))}
           />
         </Form.Item>
+        <Form.Item name="tag">
+          <Select allowClear aria-label={tr("订单标")} style={{ width: 160 }} placeholder={tr("全部订单")} options={ORDER_TAG_FILTER} />
+        </Form.Item>
         <Space>
           <Button type="primary" htmlType="submit">
             {tr("查询")}</Button>
@@ -189,7 +200,12 @@ export function OrdersPage() {
         columns={[
           { title: tr("子单号"), dataIndex: "orderNo", width: 220, ellipsis: true, render: (v: string) => <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setOpen(v)}>{v}</Button> },
           { title: tr("父单号"), dataIndex: "parentOrderNo", width: 230, ellipsis: true, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v}</span> },
-          { title: tr("状态"), dataIndex: "status", width: 90, render: (v: string) => <Tag color={ORDER_STATUS[v]?.color}>{ORDER_STATUS[v]?.label ?? v}</Tag> },
+          { title: tr("状态"), dataIndex: "status", width: 140, render: (v: string, r) => (
+            <Space size={0}>
+              <Tag color={ORDER_STATUS[v]?.color}>{ORDER_STATUS[v]?.label ?? v}</Tag>
+              {r.tags?.includes(TEST_TAG) && <Tag color="purple">{tr("测试单")}</Tag>}
+            </Space>
+          ) },
           {
             title: tr("商品"),
             dataIndex: "itemSummary",

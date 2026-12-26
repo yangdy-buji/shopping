@@ -587,7 +587,8 @@ class SupplierOfferSyncIntegrationTest {
     // ---------------------------------------------------------------- 工具：查询
 
     boolean sellable(Source s) {
-        return Boolean.TRUE.equals(cart.sellableProducts(List.of(s.productId())).get(s.productId()));
+        return Boolean.TRUE.equals(
+                cart.sellableProducts(List.of(s.productId()), null).get(s.productId()));
     }
 
     /** 游客加购（买家站同一接口）。 */
