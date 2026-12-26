@@ -387,8 +387,8 @@ class OrderController {
                     + "用它换成父单号与子单号再打开详情；查不到、不属于本人或已全部删除 TRADE_ORDER_NOT_FOUND")
     @GetMapping("/by-payment/{txnNo}")
     OrderOfPaymentResponse byPayment(@PathVariable String txnNo, HttpServletRequest http) {
-        String parent = payment.parentOrderNoOfTxn(txnNo)
-                .orElseThrow(() -> new BizException(TradeError.TRADE_ORDER_NOT_FOUND));
+        String parent =
+                payment.parentOrderNoOfTxn(txnNo).orElseThrow(() -> new BizException(TradeError.TRADE_ORDER_NOT_FOUND));
         List<String> subs = subOrderNos(Auth.buyer(http).accountId(), parent);
         if (subs.isEmpty()) {
             throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
