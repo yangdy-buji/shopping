@@ -14,8 +14,9 @@
 ## 打开前（用户待办，见 `docs/handoff.md`）
 用企业主账号登录支付宝开放平台，在应用“开发设置”里：
 1. 授权回调地址填 `https://www.vsshop.cn/api/buyer/v1/auth/alipay/callback`；沙箱应用填同一个地址。
-2. 确认有“获取会员信息”能力。
-3. 看“openid 配置管理”的状态，正式打开登录前定好。系统优先存 open_id，没有才存 user_id；有用户绑定以后再切换，老用户会被当成新的支付宝，要重新绑定。
+   取消勾选“只验证域名”，只允许这一个地址。保存时要同意蚂蚁的漏洞扫描协议，由用户本人点。
+2. 确认有“获取会员信息”能力（2026-12-26 核对：正式应用已开通）。
+3. 看“openid 配置管理”的状态，正式打开登录前定好（2026-12-26 核对：正式应用已启用 openid，不用改）。系统优先存 open_id，没有才存 user_id；有用户绑定以后再切换，老用户会被当成新的支付宝，要重新绑定。
 
 ## 配置
 | 环境变量 | 说明 |
@@ -25,6 +26,7 @@
 | `ALIPAY_AUTHORIZE_URL` | 一般留空，随网关取正式或沙箱授权页 |
 
 - 正式授权页 `https://openauth.alipay.com/oauth2/publicAppAuthorize.htm` 已对过官方文档；沙箱授权页 `https://openauth-sandbox.dl.alipaydev.com/oauth2/publicAppAuthorize.htm` **还没在官方页核对**，沙箱联调时打不开就用 `ALIPAY_AUTHORIZE_URL` 改。
+- 登录要用与支付不同的应用时，用 `SHOP_ALIPAYLOGIN_APPID`、`SHOP_ALIPAYLOGIN_GATEWAYURL`、`SHOP_ALIPAYLOGIN_APPPRIVATEKEYREF`、`SHOP_ALIPAYLOGIN_ALIPAYPUBLICKEYREF` 单独覆盖。中国站测试站就是这样：付款走沙箱，登录用正式应用“共帆优选”（用户 2026-12-26 同意；沙箱应用不在企业账号下），密钥在 m6 的 secrets 文件 `SHOP_SECRET_STAGING_ALIPAY_LOGIN_APP_PRIVATE_KEY`、`SHOP_SECRET_STAGING_ALIPAY_LOGIN_PUBLIC_KEY`，没填时不显示支付宝。
 - 站点设置有 60 秒缓存，开关生效后稍等再看登录页。
 
 ## 联调核对（还没做）
