@@ -7,7 +7,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.1.2</version>
+    <version>4.2.0</version>
     <relativePath/>
   </parent>
 
@@ -87,32 +87,32 @@
     <!-- Spring Boot 4.1.2 管理的 Tomcat 11.0.27 有 CVE-2026-118028（CRITICAL，RewriteValve 规则匹配），升到修复版 11.0.29；
          Boot 自带版本不低于 11.0.29 后删掉这一行。2026-12-21 镜像扫描 image-scan (shop-app) 拦截。 -->
     <tomcat.version>11.0.29</tomcat.version>
-    <spring-modulith.version>2.1.2</spring-modulith.version>
-    <mybatis-plus.version>3.5.18.1</mybatis-plus.version>
-    <shedlock.version>7.10.1</shedlock.version>
-    <resilience4j.version>2.3.0</resilience4j.version>
-    <springdoc.version>3.2.0</springdoc.version>
+    <spring-modulith.version>2.2.0</spring-modulith.version>
+    <mybatis-plus.version>3.5.19</mybatis-plus.version>
+    <shedlock.version>7.12.0</shedlock.version>
+    <resilience4j.version>2.4.0</resilience4j.version>
+    <springdoc.version>3.3.0</springdoc.version>
     <!-- 与 springdoc 3.2.0 传递引入的版本一致；web 模块只需注解 -->
-    <swagger-annotations.version>2.2.55</swagger-annotations.version>
+    <swagger-annotations.version>2.2.56</swagger-annotations.version>
     <archunit.version>1.5.1</archunit.version>
     <logstash-logback.version>9.0</logstash-logback.version>
-    <spotless.version>3.10.4</spotless.version>
+    <spotless.version>3.12.0</spotless.version>
     <cyclonedx.version>2.9.3</cyclonedx.version>
     <jacoco.version>0.8.16</jacoco.version>
     <bouncycastle.version>1.87</bouncycastle.version>
-    <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
+    <nimbus-jose-jwt.version>10.11.1</nimbus-jose-jwt.version>
     <!-- 对象存储（S3；本地与 dev 为 MinIO）：只用 s3 与轻量的 url-connection-client -->
-    <aws-sdk.version>2.57.4</aws-sdk.version>
+    <aws-sdk.version>2.61.0</aws-sdk.version>
     <!-- B2B 站点快照按站点契约校验（Jackson 3） -->
-    <json-schema-validator.version>3.0.6</json-schema-validator.version>
+    <json-schema-validator.version>3.0.9</json-schema-validator.version>
     <!-- 商品图文 HTML 白名单净化 -->
-    <jsoup.version>1.23.2</jsoup.version>
+    <jsoup.version>1.24.1</jsoup.version>
     <!-- 发品协议：Description（Markdown）渲染为 HTML 后再经 jsoup 白名单净化 -->
-    <commonmark.version>0.31.0</commonmark.version>
+    <commonmark.version>0.33.0</commonmark.version>
     <!-- 发品协议抓图：ImageIO 的 WebP 解码插件 -->
     <imageio-webp.version>3.15.3</imageio-webp.version>
     <!-- 支付渠道：Stripe 官方 SDK（平台 SPI 计划 M5 起只在 Stripe 接入包 plugins/shop-plugin-payment-stripe 使用（MC 删除旧实现 channel-payment-legacy 后平台 classpath 上没有它）；固定版本，发布满 2 周；开发与测试对接同期的 stripe-mock v0.206.0） -->
-    <stripe-java.version>34.0.0</stripe-java.version>
+    <stripe-java.version>34.2.0</stripe-java.version>
     <!-- 商业能力 SPI 运行时底座（平台 SPI 计划 B6、R1）：bmf 与插件管理运行时不带第三方库（platform-spi #101、#108） -->
     <bmf.version>1.2.0</bmf.version>
     <!-- B2B 发信经 xs（变更 b2b-#40）：xs 的 RPC 契约（vendor 副本在 third_party/maven-repo）与 Pandora Spring Boot Starter（只在 channel-messaging） -->
