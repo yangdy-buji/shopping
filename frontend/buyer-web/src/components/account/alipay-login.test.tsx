@@ -1,0 +1,132 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { canUseAlipayLogin } from "@/lib/device";
+import { AlipayBindForm } from "./alipay-bind-form";
+import { PhoneLoginForm } from "./phone-login-form";
+import { SocialIdentities } from "./social-identities";
+
+/** 支付宝登录（cn-#122）：按钮显示条件、首次登录绑定手机号、账户页绑定与解绑。 */
+const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn() };
+let search = new URLSearchParams();
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => search }));
+
+const AUTH = "/api/buyer/v1/auth";
+let replies: Record<string, unknown> = {};
+const calls: { key: string; body?: unknown }[] = [];
+
+beforeEach(() => {
+  search = new URLSearchParams();
+  replies = {};
+  calls.length = 0;
+  router.replace.mockReset();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const key = `${init?.method ?? "GET"} ${url}`;
+      calls.push({ key, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const found = key in replies;
+      return new Response(JSON.stringify(found ? replies[key] : { code: "COMMON_NOT_FOUND", message: "Not found" }), {
+        status: found ? 200 : 404,
+        headers: { "content-type": "application/json" },
+      });
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const body = (key: string) => calls.find((c) => c.key === key)?.body;
+
+describe("canUseAlipayLogin", () => {
+  it("电脑浏览器和支付宝里可用，手机普通浏览器和微信里不可用", () => {
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148";
+    expect(canUseAlipayLogin({ userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/142" })).toBe(true);
+    expect(canUseAlipayLogin({ userAgent: `${iphone} AlipayClient/10.6` })).toBe(true);
+    expect(canUseAlipayLogin({ userAgent: `${iphone} Safari/604.1` })).toBe(false);
+    expect(canUseAlipayLogin({ userAgent: "Mozilla/5.0 (Windows NT 10.0) MicroMessenger/7.0" })).toBe(false);
+  });
+});
+
+describe("登录页的支付宝按钮", () => {
+  it("勾选协议后才能点，带上回跳地址", () => {
+    search = new URLSearchParams("next=/cart");
+    render(<PhoneLoginForm sms wechat={false} alipay />);
+    expect((screen.getByRole("button", { name: /Alipay/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId("signup-agreement"));
+    expect(screen.getByRole("link", { name: /Alipay/ }).getAttribute("href")).toBe(`${AUTH}/alipay/authorize?next=%2Fcart`);
+  });
+
+  it("不可用时不显示；取消或失败回来有提示", () => {
+    search = new URLSearchParams("alipay=cancelled");
+    render(<PhoneLoginForm sms wechat={false} />);
+    expect(screen.queryByRole("button", { name: /Alipay/ })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/cancelled/);
+  });
+});
+
+describe("AlipayBindForm", () => {
+  it("短信验证码：勾选协议才能收码，验证后登录并回 next", async () => {
+    search = new URLSearchParams("alipay=bind&next=/cart");
+    replies = {
+      [`POST ${AUTH}/otp/send`]: { challengeId: "31", cooldownSeconds: 60 },
+      [`POST ${AUTH}/alipay/bind-phone`]: { userId: "1", displayName: "138****8001" },
+    };
+    render(<AlipayBindForm />);
+    type(/Mobile number/, "13800138001");
+    expect((screen.getByRole("button", { name: "Get a code" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId("signup-agreement"));
+    click("Get a code");
+    await screen.findByLabelText(/Verification code/);
+    expect(body(`POST ${AUTH}/otp/send`)).toMatchObject({ phone: "13800138001", wechatBind: true });
+    type(/Verification code/, "123456");
+    click("Finish and sign in");
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/cart"));
+    expect(body(`POST ${AUTH}/alipay/bind-phone`)).toEqual({ phone: "13800138001", challengeId: "31", code: "123456", agreementAccepted: true });
+  });
+
+  it("已有账号用密码验证，不发短信", async () => {
+    search = new URLSearchParams("alipay=bind");
+    replies = { [`POST ${AUTH}/alipay/bind-phone`]: { userId: "1", displayName: "138****8001" } };
+    render(<AlipayBindForm />);
+    click("I have an account and password");
+    type(/Mobile number/, "13800138001");
+    type(/^Password/, "x7k9m2p4");
+    click("Finish and sign in");
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    expect(body(`POST ${AUTH}/alipay/bind-phone`)).toEqual({ phone: "13800138001", password: "x7k9m2p4" });
+    expect(calls.some((c) => c.key.includes("/otp/send"))).toBe(false);
+  });
+});
+
+describe("账户页", () => {
+  const LIST = `GET ${AUTH}/social/identities`;
+
+  it("没绑定时给绑定入口；不可用时整块不显示", async () => {
+    replies = { [LIST]: [] };
+    const { unmount } = render(<SocialIdentities alipay />);
+    expect((await screen.findByRole("link", { name: "Link" })).getAttribute("href")).toBe(`${AUTH}/alipay/link`);
+    unmount();
+
+    const { container } = render(<SocialIdentities />);
+    await waitFor(() => expect(calls.filter((c) => c.key === LIST)).toHaveLength(2));
+    expect(container.textContent).toBe("");
+  });
+
+  it("绑定后可以解绑，再出现绑定入口", async () => {
+    search = new URLSearchParams("alipay=linked");
+    replies = { [LIST]: [{ provider: "ALIPAY" }], [`DELETE ${AUTH}/social/identities/ALIPAY`]: {} };
+    render(<SocialIdentities alipay />);
+    expect(await screen.findByText(/sign in with your mobile number after removing/)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/linked/);
+    expect(screen.queryByRole("link", { name: "Link" })).toBeNull();
+    click("Remove");
+    expect(await screen.findByRole("link", { name: "Link" })).toBeTruthy();
+    // 解绑后不再说“已绑定”
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
