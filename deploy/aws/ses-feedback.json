@@ -1,12 +1,12 @@
 {
  "AWSTemplateFormatVersion": "2010-09-09",
- "Description": "shop 美国站零售邮件的退信与投诉回调（docs/runbook/mail-provider.md 第 3 节）：SNS 主题 shop-ses-feedback（只允许本账号 SES 发布）、配置集 shop-retail（Bounce、Complaint 发到该主题）、可选的 HTTPS 订阅（正式机就绪后再打开）。发信身份 vsgoods.com 已单独建好，不在本模板里；把它的默认配置集设为 shop-retail 在 SES 控制台做。",
+ "Description": "shop US retail mail bounce and complaint feedback (docs/runbook/mail-provider.md section 3): SNS topic shop-ses-feedback (only this account's SES may publish), configuration set shop-retail (Bounce and Complaint go to the topic), optional HTTPS subscription (enable once the production host is ready). The sending identity vsgoods.com is created separately; set its default configuration set to shop-retail in the SES console.",
  "Parameters": {
   "WebhookEndpoint": {
    "Type": "String",
    "Default": "https://hooks.vsgoods.com/webhooks/messaging/ses/ses-main",
    "AllowedPattern": "^https://.+$",
-   "Description": "平台的 SES 回调地址（只接受 https）"
+   "Description": "Platform SES feedback endpoint (https only)"
   },
   "Subscribe": {
    "Type": "String",
@@ -15,7 +15,7 @@
     "false",
     "true"
    ],
-   "Description": "true = 建 HTTPS 订阅。正式机上线、回调地址能从公网访问后再改成 true（更新堆栈），否则订阅确认消息发不到、3 天后作废"
+   "Description": "true = create the HTTPS subscription. Switch to true (stack update) only after the production host is live and the endpoint is publicly reachable; otherwise the confirmation message is lost and expires after 3 days"
   }
  },
  "Conditions": {
@@ -129,13 +129,13 @@
  },
  "Outputs": {
   "TopicArn": {
-   "Description": "写进 deploy/env/prod.env 的 SES_FEEDBACK_TOPIC_ARN（不是机密）",
+   "Description": "SES_FEEDBACK_TOPIC_ARN for deploy/env/prod.env (not a secret)",
    "Value": {
     "Ref": "Topic"
    }
   },
   "ConfigurationSetName": {
-   "Description": "在 SES 控制台把发信身份 vsgoods.com 的默认配置集设为它",
+   "Description": "Set it as the default configuration set of sending identity vsgoods.com in the SES console",
    "Value": {
     "Ref": "ConfigurationSet"
    }

@@ -1,6 +1,6 @@
 {
  "AWSTemplateFormatVersion": "2010-09-09",
- "Description": "shop 美国站正式机（三步走第 ② 步彩排、第 ③ 步正式共用）：按需 t4g.xlarge arm64、gp3 100GB 加密、弹性 IP、只放 Cloudflare 80/443 与 Tailscale UDP，无 22；经 SSM Session Manager 进入。镜像经 ECR 传输（5 个私有仓库、不可变标签、保留最近 15 个；主机角色只读拉取；IAM 用户 shop-ecr-push 只能推这 5 个仓库，AccessKey 由用户本人在控制台生成）。删栈不会删根卷（DeleteOnTermination=false）。栈名建议 shop-prod-us。",
+ "Description": "shop US production host (rehearsal first, then production): on-demand t4g.xlarge arm64, encrypted gp3 100 GB, Elastic IP, ingress only Cloudflare 80/443 and Tailscale UDP 41641, no SSH; access via SSM Session Manager. Images via ECR (5 private repos, immutable tags, keep last 15; host role pull-only; IAM user shop-ecr-push can push only to these 5 repos, access key created by the owner in the console). Deleting the stack keeps the root volume (DeleteOnTermination=false). Suggested stack name: shop-prod-us.",
  "Parameters": {
   "InstanceType": {
    "Type": "String",
@@ -22,7 +22,7 @@
   "SshPublicKey": {
    "Type": "String",
    "Default": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHIB/rkGyr6c7PIHpA2nVZHCWrafAQiDa0OP4ohQB0EV admin@mac->cn-trial 2026-12-12",
-   "Description": "构建机 vs 的 SSH 公钥（只在 tailnet 内可连，公网不开 22）"
+   "Description": "SSH public key of build machine vs (reachable only inside the tailnet; port 22 is not open publicly)"
   }
  },
  "Resources": {
@@ -418,7 +418,7 @@
     ],
     "UserData": {
      "Fn::Base64": {
-      "Fn::Sub": "#!/bin/bash\nset -euxo pipefail\nexec > /var/log/shop-userdata.log 2>&1\nexport DEBIAN_FRONTEND=noninteractive\nhostnamectl set-hostname shop-prod\napt-get update\napt-get install -y ca-certificates curl git zstd jq python3 age unattended-upgrades\ncurl -fsSL https://get.docker.com | sh\nfallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile\necho '/swapfile none swap sw 0 0' >> /etc/fstab\necho 'vm.max_map_count=262144' > /etc/sysctl.d/99-shop.conf && sysctl --system\nid shop || useradd -m -s /bin/bash shop\nusermod -aG docker shop\ninstall -d -m 700 -o shop -g shop /home/shop/.ssh\necho '${SshPublicKey}' > /home/shop/.ssh/authorized_keys\nchown shop:shop /home/shop/.ssh/authorized_keys && chmod 600 /home/shop/.ssh/authorized_keys\ninstall -d -o shop -g shop /var/backups/shop-prod /etc/shop /etc/shop/tls\nsnap install aws-cli --classic\n# Tailscale 只安装不登录：由 jack 本人在 Session Manager 里执行 sudo tailscale up --auth-key=<一次性 key> --hostname=shop-prod\ncurl -fsSL https://tailscale.com/install.sh | sh\necho HOSTPREP-OK\n"
+      "Fn::Sub": "#!/bin/bash\nset -euxo pipefail\nexec > /var/log/shop-userdata.log 2>&1\nexport DEBIAN_FRONTEND=noninteractive\nhostnamectl set-hostname shop-prod\napt-get update\napt-get install -y ca-certificates curl git zstd jq python3 age unattended-upgrades\ncurl -fsSL https://get.docker.com | sh\nfallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile\necho '/swapfile none swap sw 0 0' >> /etc/fstab\necho 'vm.max_map_count=262144' > /etc/sysctl.d/99-shop.conf && sysctl --system\nid shop || useradd -m -s /bin/bash shop\nusermod -aG docker shop\ninstall -d -m 700 -o shop -g shop /home/shop/.ssh\necho '${SshPublicKey}' > /home/shop/.ssh/authorized_keys\nchown shop:shop /home/shop/.ssh/authorized_keys && chmod 600 /home/shop/.ssh/authorized_keys\ninstall -d -o shop -g shop /var/backups/shop-prod /etc/shop /etc/shop/tls\nsnap install aws-cli --classic\n# Tailscale is installed but not logged in: the owner runs sudo tailscale up --auth-key=<one-off key> --hostname=shop-prod in Session Manager\ncurl -fsSL https://tailscale.com/install.sh | sh\necho HOSTPREP-OK\n"
      }
     },
     "LaunchTemplate": {
@@ -671,7 +671,7 @@
    "Value": {
     "Fn::Sub": "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com"
    },
-   "Description": "REGISTRY：构建机 push、主机 pull 的镜像仓库地址"
+   "Description": "REGISTRY: image registry the build machine pushes to and the host pulls from"
   }
  }
 }
