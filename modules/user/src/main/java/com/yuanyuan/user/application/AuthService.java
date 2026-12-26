@@ -300,6 +300,7 @@ class AuthService implements AuthApi {
         return switch (provider == null ? "" : provider) {
             case "APPLE" -> "Apple";
             case "WECHAT" -> "WeChat";
+            case "ALIPAY" -> "Alipay";
             default -> "Google";
         };
     }

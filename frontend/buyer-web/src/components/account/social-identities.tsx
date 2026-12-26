@@ -4,24 +4,37 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { accountApi, type SocialIdentity } from "@/lib/account";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 const LABEL: Record<string, string> = { GOOGLE: "Google", APPLE: "Apple" };
+/** 支付宝授权回来的结果（/account?alipay=…，cn-#122）→ 文案。 */
+const ALIPAY_RESULTS = { linked: "alipayLinked", cancelled: "alipayCancelled", conflict: "alipayConflict", error: "alipayFailed" } as const;
 
 /**
- * 已绑定的 Google、Apple 登录与解绑（买家端 #19；变更 iteration-5 #333）：解绑后仍可用邮箱验证码登录，并发安全提醒邮件。没有绑定时不显示。
+ * 已绑定的 Google、Apple、支付宝登录与解绑（买家端 #19；变更 iteration-5 #333）：解绑后仍可用邮箱或手机号登录，有邮箱的发安全提醒邮件。
+ * alipay：支付宝登录可用（cn-#122），没绑定时显示绑定入口。没有绑定也不能绑定时不显示。
  */
-export function SocialIdentities() {
+export function SocialIdentities({ alipay = false }: { alipay?: boolean }) {
   const tg = useTranslations("common");
   const t = useTranslations("account.socialIdentities");
+  const result = useSearchParams().get("alipay") as keyof typeof ALIPAY_RESULTS | null;
+  // 从支付宝回来的提示，再做别的操作后不留着
+  const [dismissed, setDismissed] = useState(false);
+  const resultKey = !dismissed && result && Object.hasOwn(ALIPAY_RESULTS, result) ? ALIPAY_RESULTS[result] : undefined;
   const [items, setItems] = useState<SocialIdentity[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
 
   useEffect(() => {
     let alive = true;
     accountApi.socialIdentities().then(
-      (list) => alive && setItems(Array.isArray(list) ? list : []),
+      (list) => {
+        if (!alive) return;
+        setItems(Array.isArray(list) ? list : []);
+        setLoaded(true);
+      },
       () => undefined,
     );
     return () => {
@@ -29,10 +42,13 @@ export function SocialIdentities() {
     };
   }, []);
 
-  if (items.length === 0 && !error) return null;
+  const hasAlipay = items.some((i) => i.provider === "ALIPAY");
+  const canLinkAlipay = alipay && loaded && !hasAlipay;
+  if (items.length === 0 && !error && !canLinkAlipay && !resultKey) return null;
 
   async function unbind(provider: string) {
     setBusy(provider);
+    setDismissed(true);
     setError(undefined);
     try {
       await accountApi.unbindSocial(provider);
@@ -46,14 +62,21 @@ export function SocialIdentities() {
 
   return (
     <div className="space-y-2">
-      <p className="text-sm">{t("youCanStillSignIn")}</p>
+      {resultKey && <p role={result === "linked" ? "status" : "alert"} className="text-sm">{t(resultKey)}</p>}
+      {items.length > 0 && <p className="text-sm">{t(items.every((i) => i.provider === "ALIPAY") ? "youCanStillUsePhone" : "youCanStillSignIn")}</p>}
       <ul className="space-y-1">
         {items.map((i) => (
           <li key={i.provider} className="flex items-center gap-3">
-            <span>{t("signIn", { value: LABEL[i.provider ?? ""] ?? i.provider })}</span>
+            <span>{t("signIn", { value: i.provider === "ALIPAY" ? t("alipay") : LABEL[i.provider ?? ""] ?? i.provider })}</span>
             <Button disabled={busy === i.provider} onClick={() => void unbind(i.provider ?? "")}>{t("remove")}</Button>
           </li>
         ))}
+        {canLinkAlipay && (
+          <li className="flex items-center gap-3">
+            <span>{t("signIn", { value: t("alipay") })}</span>
+            <Button asChild><a href="/api/buyer/v1/auth/alipay/link">{t("link")}</a></Button>
+          </li>
+        )}
       </ul>
       {error && <p role="alert">{error}</p>}
     </div>

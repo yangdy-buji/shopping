@@ -226,3 +226,8 @@
 - `SmsQuota`：手机号每小时 / 每天、全站每天的短信条数（`user.sms.*`），`OtpService` 发短信前占用
 - 测试 `BuyerPasswordServiceTest`、`BuyerPasswordRulesTest`、`SmsQuotaTest`、`LoginSessionsNewDeviceTest`；整链 `cnsite.CnSiteIntegrationTest`
 - 人机验证（cn-#98）：`RiskGate.requireHuman` 不看风控判定、站点启用时一律要求；用在发登录 / 注册 / 找回短信（查手机号之前）与密码错满 5 次之后。令牌一次性，通过后把结果传给 `OtpService.sendSms(…, humanVerified)`，不要再拿同一令牌校验
+
+## 中国站支付宝登录（cn-#122）
+- 对外 api `AlipayAuthApi`（`AlipayAuthService`）：`login(subject)` → `LOGGED_IN` 或 `PHONE_REQUIRED` + 绑定令牌（Redis `auth:alipay-bind:<sha256>`，10 分钟）；`bindPhone` 用短信验证码或已有账号的密码；`link(userId, subject)` 给已登录买家绑定。换标识在 web-buyer，user 模块不访问支付宝
+- 标识存 `user_identity`（ALIPAY），不进日志；支付宝属于别的账号或账号已绑另一个 → `AUTH_ALIPAY_ALREADY_BOUND`（409），不替换
+- 测试 `AlipayAuthServiceTest`；整链 app `CnSiteIntegrationTest#alipaySignsInAfterLinkingAPhoneOnceAndCanBeLinkedFromTheAccount`

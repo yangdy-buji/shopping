@@ -9,6 +9,7 @@ import com.yuanyuan.search.api.HomeApi;
 import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.InviteOnlyApi;
 import com.yuanyuan.user.api.RiskApi;
+import com.yuanyuan.web.buyer.auth.AlipayLogin;
 import com.yuanyuan.web.buyer.auth.WechatPayer;
 import java.util.List;
 import java.util.Map;
@@ -21,11 +22,12 @@ class SiteSettingsControllerTest {
     private static final HomeApi home = mock(HomeApi.class);
     private static final InviteOnlyApi inviteOnly = mock(InviteOnlyApi.class);
     private static final WechatPayer wechat = mock(WechatPayer.class);
+    private static final AlipayLogin alipay = mock(AlipayLogin.class);
 
     /** 这些桩是静态的：每个用例后还原，不影响别的用例。 */
     @org.junit.jupiter.api.AfterEach
     void resetStubs() {
-        org.mockito.Mockito.reset(home, inviteOnly, wechat);
+        org.mockito.Mockito.reset(home, inviteOnly, wechat, alipay);
     }
 
     private static SiteSettingsController.SiteSettingsResponse settings(
@@ -50,6 +52,7 @@ class SiteSettingsControllerTest {
                 home,
                 inviteOnly,
                 wechat,
+                alipay,
                 cn,
                 "",
                 "",
@@ -67,6 +70,14 @@ class SiteSettingsControllerTest {
         when(wechat.officialAccountConfigured()).thenReturn(true);
         assertThat(settings(Map.of(), List.of("zh-CN")).wechatBrowserLogin()).isTrue();
         assertThat(settings(Map.of(), List.of("en-US")).wechatBrowserLogin()).isFalse();
+    }
+
+    /** 支付宝登录（cn-#122）：显示与接口执行用同一份判定。 */
+    @Test
+    void alipayLoginFollowsItsAvailability() {
+        assertThat(settings(Map.of(), List.of("zh-CN")).alipayLogin()).isFalse();
+        when(alipay.available()).thenReturn(true);
+        assertThat(settings(Map.of(), List.of("zh-CN")).alipayLogin()).isTrue();
     }
 
     /** 顶部公告（变更 iteration-5 #1044）：CMS 有生效公告时原样带出，没有时为 null（买家端不显示公告条）。 */

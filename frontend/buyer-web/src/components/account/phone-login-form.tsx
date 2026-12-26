@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
+import { BrandIcon } from "@/components/trade/brand-icons";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi } from "@/lib/account";
@@ -28,9 +29,9 @@ function promptOnce(): boolean {
 
 /**
  * 中国站登录（cn-#97）：默认手机号 + 密码，不发短信；短信验证码登录是次要入口，只发给已注册的手机号。
- * 微信内置浏览器里微信登录放最前。注册在 /login/register，忘记密码在 /login/forgot-password。
+ * 微信内置浏览器里微信登录放最前；支付宝登录（cn-#122）在表单下面。注册在 /login/register，忘记密码在 /login/forgot-password。
  */
-export function PhoneLoginForm({ sms, wechat }: { sms: boolean; wechat: boolean }) {
+export function PhoneLoginForm({ sms, wechat, alipay = false }: { sms: boolean; wechat: boolean; alipay?: boolean }) {
   const t = useTranslations("account.phoneAuth");
   const params = useSearchParams();
   const auth = usePhoneAuth();
@@ -92,6 +93,11 @@ export function PhoneLoginForm({ sms, wechat }: { sms: boolean; wechat: boolean 
     setMode(to);
   };
 
+  const alipayResult = params.get("alipay");
+  const alipayMessage =
+    alipayResult === "error" ? t("alipayFailed") : alipayResult === "cancelled" ? t("alipayCancelled") : undefined;
+  const alipayHref = `/api/buyer/v1/auth/alipay/authorize?next=${encodeURIComponent(next)}`;
+  const alipayLabel = <><BrandIcon method="ALIPAY" size={20} />{t("alipay")}</>;
   const wechatHref = `/api/buyer/v1/auth/wechat/authorize?next=${encodeURIComponent(next)}`;
   return (
     <div className="mx-auto max-w-sm space-y-6">
@@ -100,6 +106,9 @@ export function PhoneLoginForm({ sms, wechat }: { sms: boolean; wechat: boolean 
       {params.get("revoked") === "1" && <p role="status" className="vs-box p-3 text-sm">{t("deviceSignedOut")}</p>}
       {params.get("wechat") === "error" && !auth.error && (
         <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">{t("wechatFailed")}</p>
+      )}
+      {alipayMessage && !auth.error && (
+        <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">{alipayMessage}</p>
       )}
       <PhoneAuthError error={auth.error} next={next} />
 
@@ -152,6 +161,17 @@ export function PhoneLoginForm({ sms, wechat }: { sms: boolean; wechat: boolean 
         )}
         <Link href={withNext("/login/forgot-password", next)} className="underline">{t("forgot")}</Link>
       </div>
+      {alipay && (
+        <div className="space-y-3">
+          <p className="text-center text-sm text-ink-muted">{t("or")}</p>
+          {agreed ? (
+            <Button asChild variant="secondary" className="w-full"><a href={alipayHref}>{alipayLabel}</a></Button>
+          ) : (
+            <Button variant="secondary" className="w-full" disabled>{alipayLabel}</Button>
+          )}
+          {!wechat && <SignupAgreement checked={agreed} onChange={setAgreed} />}
+        </div>
+      )}
       <p className="border-t border-line pt-4 text-sm">
         {t("noAccount")} <Link href={withNext("/login/register", next)} className="font-medium text-brand-600 underline">{t("goToRegister")}</Link>
       </p>

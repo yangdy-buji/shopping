@@ -26,7 +26,7 @@ describe("账号相关路由", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     expect((await generateMetadata()).robots).toEqual({ index: false });
     expect((await loginMeta()).robots).toEqual({ index: false });
-    render(<AccountPage />);
+    render(await AccountPage());
     render(<AddressesPage />);
     expect(screen.getAllByRole("status", { name: "Loading" }).length).toBeGreaterThan(0);
     render(await LoginPage({ searchParams: Promise.resolve({}) }));

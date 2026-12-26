@@ -255,6 +255,8 @@
 
 **实现（注册登录分离，cn-#97）**：中国站 `shop.auth.login-methods` 为 `password,phone-otp,wechat`。注册 `/auth/register/otp`、`/auth/register`；密码登录 `/auth/password/login`；找回 `/auth/password/reset/otp`、`/auth/password/reset`；设置与修改 `GET`、`PUT /auth/password`。登录短信只发给已注册的手机号，不再“首次验码即注册”（微信首次绑定手机号除外，发码带 `wechatBind`）。密码 8–64 位、同时含字母和数字、拒绝常见密码与手机号；短信按手机号与全站限条数（`user.sms.*`）。只有手机号的账号，新设备登录提醒走站内信。人机验证用阿里云验证码（cn-#98，默认关闭）：开启后网页发短信前必过，同一手机号密码错满 5 次后每次再试也要过。短信重发后，同一设备先前未过期的验证码仍可用，每条各限 5 次，用掉一个其余作废（cn-#118）。
 
+**实现（支付宝登录，cn-#122）**：`shop.auth.login-methods` 加 `alipay`，与支付宝支付共用应用与密钥，开关 `shop.alipay-login.enabled` 缺省关。接口在 `/auth/alipay/`：`authorize`、`callback`、`bind-phone`（登录），`link`（已登录买家在账户页绑定，要求 15 分钟内登录过）。支付宝用户标识（open_id，没有时 user_id）存 `user_identity`（`ALIPAY`）；没绑过的先绑手机号：短信验证码，或已有账号的密码（不发短信），已有账号合并，否则注册（来源 `ALIPAY`）。一个支付宝只属于一个账号、一个账号只绑一个支付宝，不自动替换。**只支持电脑浏览器与支付宝 App 内置浏览器**：手机普通浏览器打开授权页，支付宝要求改用 App，回调会落在 App 里而不是原浏览器，所以不显示按钮，仍用密码或短信登录。
+
 ### 5.10 前端
 
 **现状**：buyer-web 用 next-intl 4，`SUPPORTED_LOCALES = ["en-US"]`（`src/i18n/config.ts`，须与后端 `shop.i18n.supported-locales` 一致），没有 `[locale]` 路由段；`src/proxy.ts` 负责安全头与支付页严格 CSP（`buildPaymentCsp`，`proxy.ts:54`）；站点设置接口 `GET /api/buyer/v1/site/settings`（`SiteSettingsController`）。

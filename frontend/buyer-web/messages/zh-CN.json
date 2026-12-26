@@ -629,7 +629,14 @@
     "socialIdentities": {
       "youCanStillSignIn": "解除绑定后，你仍可以用邮箱验证码登录。",
       "signIn": "{value} 登录",
-      "remove": "解除绑定"
+      "remove": "解除绑定",
+      "alipay": "支付宝",
+      "link": "绑定",
+      "youCanStillUsePhone": "解除绑定后，你仍可以用手机号登录。",
+      "alipayLinked": "支付宝已绑定，下次可以用支付宝登录。",
+      "alipayCancelled": "已取消绑定。",
+      "alipayConflict": "该支付宝已绑定其他账号，或你的账号已绑定其他支付宝，请先解除原来的绑定。",
+      "alipayFailed": "绑定支付宝失败，请重试。"
     },
     "unsubscribe": {
       "loading": "加载中…",
@@ -701,6 +708,15 @@
       "deviceSignedOut": "该设备已退出登录。",
       "wechat": "微信登录",
       "wechatFailed": "微信登录失败，请重试或使用手机号登录。",
+      "alipay": "支付宝登录",
+      "alipayFailed": "支付宝登录失败，请重试或使用手机号登录。",
+      "alipayCancelled": "你取消了支付宝授权。可以重试，或使用手机号登录。",
+      "alipayBindTitle": "绑定手机号",
+      "alipayBindWhy": "首次使用支付宝登录，请验证手机号。该手机号已有账号的，会把支付宝绑定到原来的账号。",
+      "alipayBindPasswordWhy": "输入手机号和登录密码，把支付宝绑定到你的账号，不用收短信。",
+      "alipayBindSubmit": "完成并登录",
+      "alipayBindUsePassword": "已有账号，用密码验证",
+      "alipayBindUseSms": "用短信验证码验证",
       "or": "或",
       "challengeRequired": "请先完成下方的安全验证，再重试。",
       "agreement": "我已阅读并同意<terms>《用户协议》</terms><privacy>《隐私政策》</privacy>，并确认已年满十四周岁。",

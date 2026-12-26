@@ -18,7 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 支付宝经典网关的进程内桩（中国站 C3-2，cn-#32）：查单、关单；应答节点按测试时生成的支付宝私钥签名（接入包按支付宝公钥验签）。
+ * 支付宝经典网关的进程内桩（中国站 C3-2，cn-#32）：查单、关单、登录换码；应答节点按测试时生成的支付宝私钥签名（接入包按支付宝公钥验签）。
  * 交易在买家「打开跳转地址」（{@link #open}）前不存在；{@link #pay} 把交易改成已支付来模拟回调丢失。只为整链测试，不校验应用签名。
  */
 final class AlipayStub {
@@ -68,6 +68,13 @@ final class AlipayStub {
     private void handle(HttpExchange ex) throws IOException {
         Map<String, String> p = form(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         String method = p.getOrDefault("method", "");
+        if (method.equals("alipay.system.oauth.token")) {
+            // 登录换码（cn-#122）：授权码 AC-x 对应用户 openid-x；成功应答没有 code 字段
+            calls.add(new Call(method, p.get("code")));
+            String node = "{\"open_id\":\"openid-" + p.get("code") + "\",\"access_token\":\"tok\",\"expires_in\":300}";
+            reply(ex, "alipay_system_oauth_token_response", node);
+            return;
+        }
         Matcher m = OUT_TRADE_NO.matcher(p.getOrDefault("biz_content", ""));
         String outTradeNo = m.find() ? m.group(1) : "";
         calls.add(new Call(method, outTradeNo));
@@ -86,7 +93,10 @@ final class AlipayStub {
         } else {
             node = "{\"code\":\"40004\",\"msg\":\"Business Failed\",\"sub_code\":\"ACQ.INVALID_PARAMETER\"}";
         }
-        String name = method.replace('.', '_') + "_response";
+        reply(ex, method.replace('.', '_') + "_response", node);
+    }
+
+    private void reply(HttpExchange ex, String name, String node) throws IOException {
         byte[] out =
                 ("{\"" + name + "\":" + node + ",\"sign\":\"" + sign(node) + "\"}").getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().add("Content-Type", "application/json;charset=utf-8");

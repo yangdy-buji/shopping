@@ -64,6 +64,12 @@ class UserAccounts {
     /** 微信登录首次绑定手机号注册的来源（中国站 cn-#28）。 */
     static final String SOURCE_WECHAT = "WECHAT";
 
+    /** 支付宝登录首次绑定手机号注册的来源（中国站 cn-#122）。 */
+    static final String SOURCE_ALIPAY = "ALIPAY";
+
+    /** user_identity.provider：支付宝用户标识（open_id 或 user_id）。 */
+    static final String PROVIDER_ALIPAY = "ALIPAY";
+
     /** user_identity.provider：微信 unionid。 */
     static final String PROVIDER_WECHAT = "WECHAT";
 

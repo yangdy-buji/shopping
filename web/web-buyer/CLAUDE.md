@@ -225,3 +225,8 @@
 
 ## 全局 review 2026-12-13（变更 iteration-5 #1001）
 - 支付结果页的子单改由 `BuyerOrderApi.subOrderNos` 按父单直接取，不再翻买家订单列表（上文 2026-11-02 的“翻页找子单”与“需 trade 追加 api”已被取代）
+
+## 中国站支付宝登录（cn-#122）
+- `auth/AlipayLoginController`（`/auth/alipay/authorize`、`/link`、`/callback`、`/bind-phone`；state 复用 `OidcStateStore`，绑定令牌放会话）、`AlipayLoginClient`（签名、换标识、按应答原文验签）、`AlipayLoginConfiguration`（`shop.alipay-login.*`，密钥用凭据引用）；`AlipayLogin.available()` 是站点设置 `alipayLogin` 与接口拒绝的同一判定
+- 前端只在电脑浏览器与支付宝 App 内置浏览器显示（buyer-web `lib/device.ts` 的 `canUseAlipayLogin`）
+- 测试 `AlipayLoginClientTest`、`AlipayLoginControllerTest`、`SiteSettingsControllerTest`

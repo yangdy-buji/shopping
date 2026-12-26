@@ -28,6 +28,11 @@ public enum UserError implements ErrorCode {
             "Please agree to the Terms of Use and Privacy Policy and confirm you are 14 or older."),
     /** 微信接口失败或授权码无效（中国站 cn-#28）。 */
     AUTH_WECHAT_FAILED(ErrorCategory.UNAVAILABLE, "We couldn't sign you in with WeChat. Please try again."),
+    /** 支付宝接口失败、授权码无效或应答验签不通过（中国站 cn-#122）。 */
+    AUTH_ALIPAY_FAILED(ErrorCategory.UNAVAILABLE, "We couldn't sign you in with Alipay. Please try again."),
+    /** 账号已绑定另一个支付宝，或该支付宝已属于别的账号（中国站 cn-#122）：不替换，先解绑。 */
+    AUTH_ALIPAY_ALREADY_BOUND(
+            ErrorCategory.CONFLICT, "This account or this Alipay account is already linked to a different one."),
     /** 邀约内测（cn-#108）：没受邀的手机号不能注册，也不发短信。 */
     AUTH_INVITE_ONLY(
             ErrorCategory.BUSINESS_RULE,

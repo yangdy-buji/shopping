@@ -112,6 +112,7 @@ describe("运行时设置", () => {
       loginMethods: ["email-otp", "google", "apple"],
       // 后端故障时不显示“微信登录”（cn-#121）
       wechatBrowserLogin: false,
+      alipayLogin: false,
     });
     expect(DEFAULT_LEGAL_IDENTITY).toEqual({ entityName: "VoyageSeek LLC", contactEmail: "support@vsgoods.com", address: undefined });
   });
