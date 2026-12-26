@@ -132,7 +132,7 @@
 | 取消 | `POST /orders/{orderNo}/cancel`，`{ reason }` |
 | 确认收货（中国站） | `POST /orders/{orderNo}/confirm-receipt`，前端先二次确认 |
 | 再次购买 | `POST /orders/{orderNo}/rebuy` |
-| 删除订单 | `POST /orders/{orderNo}/delete`，请求体可空，前端先二次确认；返回 `{ orderNo, deletedAt }`，重复删除返回同一结果。只有 `actions[]` 里 `DELETE` 且 `enabled` 的子单能删（已完成或已取消，没有处理中的售后与拒付）；删除后列表、数量、详情、物流、发票、待评价都不再返回，按订单号查询一律 404 `TRADE_ORDER_NOT_FOUND`，已有的售后单仍可查。不能恢复。合并展示的卡片要对每个可删的子单各调一次 |
+| 删除订单 | `POST /orders/{orderNo}/delete`，请求体可空，前端先二次确认；返回 `{ orderNo, deletedAt }`，重复删除返回同一结果。只有 `actions[]` 里 `DELETE` 且 `enabled` 的子单能删（已完成或已取消，没有处理中的售后与拒付）；删除后列表、数量、详情、物流、发票、待评价都不再返回，按订单号查询一律 404 `TRADE_ORDER_NOT_FOUND`，已有的售后单仍可查。不能恢复。**按父单合并展示的卡片**用 `POST /orders/parents/{parentOrderNo}/delete` 一次删掉整张卡：能删的子单都删，还不能删的保留，返回 `{ parentOrderNo, deletedOrderNos, remainingOrderNos }`，`remainingOrderNos` 为空表示整张卡已删除；一个都不能删时返回 `TRADE_ACTION_NOT_ALLOWED` |
 | 物流 | `GET /orders/{orderNo}/tracking`：逐包裹，`events[]` 是轨迹 |
 | 付款后改地址 | `GET /orders/parents/{parentOrderNo}/address-change/preview` → `POST …/address-change` |
 

@@ -3012,6 +3012,21 @@ class CnSiteIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isEqualTo(1L);
+
+        // 按父单删除整张卡：先撤回删除标记再删，结果与按子单删除一致；重复删除返回同一结果
+        jdbc.sql("UPDATE trade_order SET buyer_deleted_at = NULL WHERE order_no = :o")
+                .param("o", order)
+                .update();
+        for (int i = 0; i < 2; i++) {
+            com.yuanyuan.trade.api.BuyerOrderApi.DeletedParentOrderView v = buyerOrders.deleteByParent(user, parent);
+            assertThat(v.deletedOrderNos()).containsExactly(order);
+            assertThat(v.remainingOrderNos()).isEmpty();
+        }
+        assertThat(buyerOrders.deletedOrderNos(user, List.of(order))).containsExactly(order);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> buyerOrders.deleteByParent(user + 1, parent))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("TRADE_ORDER_NOT_FOUND"));
     }
 
     /** 活动详情（§5.11 第 4 条，C4-1b，cn-#41）：公开接口给生效活动的阶梯与中文标签（人民币符号），未生效 404。 */

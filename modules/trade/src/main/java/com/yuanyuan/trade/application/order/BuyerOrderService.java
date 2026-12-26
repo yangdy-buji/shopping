@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -320,7 +321,37 @@ class BuyerOrderService implements BuyerOrderApi {
     @Override
     @org.springframework.transaction.annotation.Transactional
     public DeletedOrderView delete(long userId, String orderNo) {
-        TradeOrderRow o = ownedIncludingDeleted(userId, orderNo);
+        return deleteOne(userId, ownedIncludingDeleted(userId, orderNo));
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public DeletedParentOrderView deleteByParent(long userId, String parentOrderNo) {
+        ParentOrderRow p = orders.parent(parentOrderNo);
+        if (p == null || p.userId == null || p.userId != userId) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+        List<String> deleted = new ArrayList<>();
+        List<String> remaining = new ArrayList<>();
+        BizException blocked = null;
+        for (TradeOrderRow o : orders.ordersOf(parentOrderNo)) {
+            try {
+                deleteOne(userId, o);
+                deleted.add(o.orderNo);
+            } catch (BizException e) {
+                remaining.add(o.orderNo);
+                blocked = blocked == null ? e : blocked;
+            }
+        }
+        if (deleted.isEmpty()) {
+            throw blocked == null ? new BizException(TradeError.TRADE_ORDER_NOT_FOUND) : blocked;
+        }
+        return new DeletedParentOrderView(parentOrderNo, deleted, remaining);
+    }
+
+    /** 删除一个本人的子单；调用方已校验归属并开启事务。 */
+    private DeletedOrderView deleteOne(long userId, TradeOrderRow o) {
+        String orderNo = o.orderNo;
         if (o.buyerDeletedAt != null) {
             return deletedView(o);
         }

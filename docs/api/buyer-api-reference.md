@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 182 个路径、198 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 183 个路径、199 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -20,7 +20,7 @@
 - [购物车](#购物车)（6）
 - [结算与提交订单](#结算与提交订单)（6）
 - [支付方式](#支付方式)（4）
-- [订单](#订单)（13）
+- [订单](#订单)（14）
 - [物流](#物流)（5）
 - [承运商](#承运商)（1）
 - [发票](#发票)（3）
@@ -2368,6 +2368,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
 | GET | `/orders/counts` | 各页签的订单数量（子单数，判定与订单列表页签相同；个人中心角标与小程序订单页签，cn-#56） |
 | POST | `/orders/parents/{parentOrderNo}/address-change` | 付款后改收货地址（Idempotency-Key 幂等；版本冲突 TRADE_ADDRESS_VERSION_CONFLICT；差额退款结果异步） |
 | GET | `/orders/parents/{parentOrderNo}/address-change/preview` | 付款后改收货地址试算（父单维度：是否可改、按子单运费与税差额、应退差额、新的预计送达） |
+| POST | `/orders/parents/{parentOrderNo}/delete` | 删除整张订单卡片（按父单）：一次删掉该父单下全部能删的子单，规则同按子单删除；还不能删的（未完成、售后或拒付处理中）保留，在 remainingOrderNos 返回。一个都不能删时 TRADE_ACTION_NOT_ALLOWED；重复删除返回成功；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057） |
 | POST | `/orders/parents/{parentOrderNo}/pay` | 重新支付待支付父单（不延长付款时限）；Idempotency-Key 复用支付尝试 |
 | GET | `/orders/parents/{parentOrderNo}/payment-result` | 支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情；sync=true 时对微信支付等待买家操作的尝试先向渠道查一次（cn-#31） |
 | POST | `/orders/parents/{parentOrderNo}/paypal-order` | 重新支付选 PayPal：按父单应付金额建 PayPal 订单，买家批准后带订单号调 /pay（methodType = PAYPAL） |
@@ -2542,6 +2543,24 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     currency?: string
   }
   remainingChanges?: number
+}
+```
+
+### POST /orders/parents/{parentOrderNo}/delete
+
+删除整张订单卡片（按父单）：一次删掉该父单下全部能删的子单，规则同按子单删除；还不能删的（未完成、售后或拒付处理中）保留，在 remainingOrderNos 返回。一个都不能删时 TRADE_ACTION_NOT_ALLOWED；重复删除返回成功；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057）
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `parentOrderNo` | 路径 | string | 是 |  |
+
+响应：
+
+```ts
+{
+  deletedOrderNos?: string[]
+  parentOrderNo?: string
+  remainingOrderNos?: string[]
 }
 ```
 

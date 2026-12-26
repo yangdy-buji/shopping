@@ -208,6 +208,21 @@ class OrderController {
         return new DeletedOrderResponse(v.orderNo(), v.deletedAt());
     }
 
+    /** @param remainingOrderNos 还不能删、仍然可见的子单；为空表示整张卡已删除 */
+    record DeletedParentOrderResponse(
+            String parentOrderNo, List<String> deletedOrderNos, List<String> remainingOrderNos) {}
+
+    @Operation(
+            summary =
+                    "删除整张订单卡片（按父单）：一次删掉该父单下全部能删的子单，规则同按子单删除；"
+                            + "还不能删的（未完成、售后或拒付处理中）保留，在 remainingOrderNos 返回。一个都不能删时 TRADE_ACTION_NOT_ALLOWED；重复删除返回成功；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057）")
+    @PostMapping("/parents/{parentOrderNo}/delete")
+    DeletedParentOrderResponse deleteParentOrder(@PathVariable String parentOrderNo, HttpServletRequest http) {
+        BuyerOrderApi.DeletedParentOrderView v =
+                orders.deleteByParent(Auth.buyer(http).accountId(), parentOrderNo);
+        return new DeletedParentOrderResponse(v.parentOrderNo(), v.deletedOrderNos(), v.remainingOrderNos());
+    }
+
     record RebuyResponse(int added, List<String> unavailableTitles) {}
 
     @Operation(summary = "再次购买：把该订单仍在售的商品按当前价加入购物车（赠品与服务不加回）；加不进的商品返回标题（iteration-4 #335）")

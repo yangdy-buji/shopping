@@ -4871,6 +4871,37 @@
         ]
       }
     },
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/delete": {
+      "post": {
+        "operationId": "deleteParentOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parentOrderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedParentOrderResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "删除整张订单卡片（按父单）：一次删掉该父单下全部能删的子单，规则同按子单删除；还不能删的（未完成、售后或拒付处理中）保留，在 remainingOrderNos 返回。一个都不能删时 TRADE_ACTION_NOT_ALLOWED；重复删除返回成功；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057）",
+        "tags": [
+          "buyer-order"
+        ]
+      }
+    },
     "/api/buyer/v1/orders/parents/{parentOrderNo}/pay": {
       "post": {
         "operationId": "pay",
@@ -9045,6 +9076,26 @@
           },
           "orderNo": {
             "type": "string"
+          }
+        }
+      },
+      "DeletedParentOrderResponse": {
+        "type": "object",
+        "properties": {
+          "deletedOrderNos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "remainingOrderNos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

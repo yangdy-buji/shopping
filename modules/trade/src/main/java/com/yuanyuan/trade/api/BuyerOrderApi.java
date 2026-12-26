@@ -74,6 +74,16 @@ public interface BuyerOrderApi {
 
     record DeletedOrderView(String orderNo, Instant deletedAt) {}
 
+    /**
+     * 按父单删除（买家端把同一父单的子单合并成一张卡，一次删掉整张卡，变更 iteration-5 #1057）：逐个子单按 {@link #delete} 的规则判定，
+     * 能删的删掉，还不能删的（未完成、售后或拒付处理中）保留并在 remainingOrderNos 返回。一个都没删掉时抛第一个子单的不可删原因。
+     * 幂等：之前已删除的子单也算在 deletedOrderNos 里。父单不存在或不属于该买家抛 TRADE_ORDER_NOT_FOUND。
+     */
+    DeletedParentOrderView deleteByParent(long userId, String parentOrderNo);
+
+    /** 子单号均按下单顺序；remainingOrderNos 为空表示整张卡已删除。 */
+    record DeletedParentOrderView(String parentOrderNo, List<String> deletedOrderNos, List<String> remainingOrderNos) {}
+
     /** 给定子单号中该买家已删除的（发票、待评价等不经交易取数的买家列表据此过滤）。 */
     default Set<String> deletedOrderNos(long userId, Collection<String> orderNos) {
         return Set.of();

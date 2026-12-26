@@ -3,6 +3,8 @@ package com.yuanyuan.trade.application.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -120,6 +122,41 @@ class BuyerOrderOwnershipTest {
         assertThatThrownBy(() -> service.delete(42L, "S1"))
                 .isInstanceOfSatisfying(
                         BizException.class, e -> assertThat(e.code()).isEqualTo("TRADE_ACTION_NOT_ALLOWED"));
+    }
+
+    /** 按父单删除：能删的删掉，还不能删的保留并返回；一个都不能删时拒绝，已全部删除时按幂等返回。 */
+    @Test
+    void deleteByParentDeletesWhatItCanAndReportsTheRest() {
+        ParentOrderRow parent = new ParentOrderRow();
+        parent.parentOrderNo = "P1";
+        parent.userId = 42L;
+        TradeOrderRow done = row("S1");
+        TradeOrderRow blocked = row("S2");
+        TradeOrderRow deleted = row("S3");
+        for (TradeOrderRow r : List.of(done, blocked, deleted)) {
+            r.userId = 42L;
+            r.status = "COMPLETED";
+            when(lines.order(r.orderNo)).thenReturn(r);
+        }
+        deleted.buyerDeletedAt = LocalDateTime.of(2026, 12, 26, 1, 0);
+        when(lines.parent("P1")).thenReturn(parent);
+        when(progress.markBuyerDeleted(eq("S1"), eq(42L), any())).thenReturn(1);
+
+        when(lines.ordersOf("P1")).thenReturn(List.of(done, blocked, deleted));
+        BuyerOrderApi.DeletedParentOrderView v = service.deleteByParent(42L, "P1");
+        assertThat(v.deletedOrderNos()).containsExactly("S1", "S3");
+        assertThat(v.remainingOrderNos()).containsExactly("S2");
+
+        when(lines.ordersOf("P1")).thenReturn(List.of(deleted));
+        assertThat(service.deleteByParent(42L, "P1").remainingOrderNos()).isEmpty();
+
+        when(lines.ordersOf("P1")).thenReturn(List.of(blocked));
+        assertThatThrownBy(() -> service.deleteByParent(42L, "P1"))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("TRADE_ACTION_NOT_ALLOWED"));
+
+        assertNotFound(() -> service.deleteByParent(7L, "P1"));
+        assertNotFound(() -> service.deleteByParent(42L, "P404"));
     }
 
     static void assertNotFound(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {

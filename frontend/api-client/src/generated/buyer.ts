@@ -2242,6 +2242,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 删除整张订单卡片（按父单）：一次删掉该父单下全部能删的子单，规则同按子单删除；还不能删的（未完成、售后或拒付处理中）保留，在 remainingOrderNos 返回。一个都不能删时 TRADE_ACTION_NOT_ALLOWED；重复删除返回成功；不属于本人 TRADE_ORDER_NOT_FOUND（iteration-5 #1057） */
+        post: operations["deleteParentOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/parents/{parentOrderNo}/pay": {
         parameters: {
             query?: never;
@@ -3937,6 +3954,11 @@ export interface components {
             /** Format: date-time */
             deletedAt?: string;
             orderNo?: string;
+        };
+        DeletedParentOrderResponse: {
+            deletedOrderNos?: string[];
+            parentOrderNo?: string;
+            remainingOrderNos?: string[];
         };
         DeliveryEstimateResponse: {
             beforeCutoff?: boolean;
@@ -8888,6 +8910,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AddressChangePreviewResponse"];
+                };
+            };
+        };
+    };
+    deleteParentOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DeletedParentOrderResponse"];
                 };
             };
         };
