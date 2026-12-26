@@ -70,6 +70,7 @@ import {
   GroupSection,
   PromoSection,
   GiftSection,
+  isUndeliverable,
 } from "./checkout-sections";
 
 interface Summary {
@@ -191,6 +192,7 @@ export function CheckoutView({ sid }: { sid: string }) {
 
   const summary = data<Summary>(page.components?.["summary"]);
   const noAddress = !!page.components?.["address"] && !data<{ shipTo?: unknown }>(page.components?.["address"]).shipTo;
+  const undeliverable = country === "CN" && isUndeliverable(page);
   const bar = data<{ submittable?: boolean; submitToken?: string; orderCount?: number; blockReason?: string; payAmount?: MoneyData }>(
     page.components?.["submitBar"],
   );
@@ -404,6 +406,8 @@ export function CheckoutView({ sid }: { sid: string }) {
           {/* 还没选收货地址时运费与税算不出来：不显示 $0.00，避免买家以为免运费免税（验收 2026-12-17） */}
           {noAddress ? (
             <PendingRow label={t("shipping")} text={t("calculatedAfterAddress")} />
+          ) : undeliverable ? (
+            <PendingRow label={t("shipping")} text={t("notDeliverable")} />
           ) : (
             <Row label={t("shipping")} value={summary.freight} />
           )}

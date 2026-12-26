@@ -1571,6 +1571,7 @@
       "stateFees": "州收费",
       "orderTotal": "订单总额",
       "calculatedAfterAddress": "填写收货地址后计算",
+      "notDeliverable": "暂不配送到此地址",
       "totalBeforeShippingAndTax": "未含运费与税的合计",
       "shipsInPackagesOnePayment": "分 {orderCount} 个包裹发货，一次付款。",
       "reviewTheNewTotalThen": "请确认新的总额后重新付款。",

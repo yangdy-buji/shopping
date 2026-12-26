@@ -22,6 +22,7 @@ import {
   type PromoHintData,
   qualifyingItemsHref,
 } from "@/lib/trade";
+import { useSiteCountry } from "@/components/site/site-params";
 import { NoteField } from "./cart-view";
 import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
@@ -139,6 +140,7 @@ export function GroupSection({
   const lines = items.filter((c) => c.type === "line");
   const shipping = items.find((c) => c.type === "shipping");
   const note = items.find((c) => c.id?.startsWith("note:"));
+  const undeliverable = useSiteCountry() === "CN" && isUndeliverable(page);
   return (
     <section className="space-y-3 vs-card p-4 md:p-6" aria-label={t("shipmentOf", { index: String(index), total: String(total) })}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -163,7 +165,7 @@ export function GroupSection({
         <CheckoutLine key={l.id} page={page} line={l} apply={apply} />
       ))}
       {/* 还没有收货地址时运费未算出，不显示 $0.00（买家自测 2026-12-18：汇总写“填地址后计算”，配送方式却显示 $0.00） */}
-      {shipping && <ShippingChoice component={shipping} apply={apply} priced={!!data<{ shipTo?: unknown }>(page.components?.["address"]).shipTo || !page.components?.["address"]} />}
+      {shipping && <ShippingChoice component={shipping} apply={apply} priced={!undeliverable && (!!data<{ shipTo?: unknown }>(page.components?.["address"]).shipTo || !page.components?.["address"])} />}
       {note && findAction(note, "SET_FIELD") && (
         <NoteField label={t("deliveryNote")} initial="" onSave={(value) => apply([toAction(findAction(note, "SET_FIELD")!, { value })])} />
       )}
@@ -231,6 +233,11 @@ export function shortDate(day: string, locale: string): string {
   if (!y || !m || !dd) return day;
   const d = new Date(Date.UTC(y, m - 1, dd));
   return d.toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** 收货地址不在配送范围：后端把运费记 0 并给阻断提示，页面不能把它显示成 0 元运费和预计送达（变更 cn-#125）。 */
+export function isUndeliverable(page: PageView): boolean {
+  return (page.messages ?? []).some((m) => m.code === "UNDELIVERABLE" && m.level === "BLOCK");
 }
 
 export function ShippingChoice({ component, apply, priced = true }: { component: PageComponent; apply: (a: Action[]) => Promise<unknown>; priced?: boolean }) {
