@@ -69,8 +69,7 @@ final class AlipayStub {
         Map<String, String> p = form(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         String method = p.getOrDefault("method", "");
         if (method.equals("alipay.system.oauth.token")) {
-            // 登录换码（cn-#122）：授权码 AC-x 对应用户 openid-x；成功应答没有 code 字段
-            calls.add(new Call(method, p.get("code")));
+            // 登录换码（cn-#122）：授权码 AC-x 对应用户 openid-x；成功应答没有 code 字段；calls 只记交易接口
             String node = "{\"open_id\":\"openid-" + p.get("code") + "\",\"access_token\":\"tok\",\"expires_in\":300}";
             reply(ex, "alipay_system_oauth_token_response", node);
             return;
