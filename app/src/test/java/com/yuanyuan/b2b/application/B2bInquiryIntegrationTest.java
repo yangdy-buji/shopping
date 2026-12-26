@@ -22,6 +22,7 @@ import com.yuanyuan.b2b.api.InquirySource;
 import com.yuanyuan.b2b.api.InquiryType;
 import com.yuanyuan.b2b.api.OpportunityStatus.BuyerStatus;
 import com.yuanyuan.b2b.api.SubmitInquiryCommand;
+import com.yuanyuan.b2b.domain.B2bIdentity;
 import com.yuanyuan.b2b.infrastructure.AttachmentRepository;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
@@ -793,7 +794,7 @@ class B2bInquiryIntegrationTest {
         long contactId = contactIdOf(all.getFirst().inquiryNo());
         // 7 条新商机 + 7 次升队列 = 14，前 10 封发出，其余 4 次落在最后两条商机上、每条只记一笔
         await().atMost(WAIT).untilAsserted(() -> {
-            assertThat(mails(lead.email())).hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY);
+            assertThat(mailsAbout(lead.email(), all)).hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY);
             assertThat(count(
                             "SELECT COUNT(*) FROM b2b_opportunity_event e JOIN b2b_opportunity o ON o.id = e.opportunity_id"
                                     + " WHERE o.contact_id = " + contactId
@@ -807,15 +808,16 @@ class B2bInquiryIntegrationTest {
     void anOpportunityCreatedRightAfterTheTenthMailDoesNotTakeItsPlace() throws Exception {
         Staff lead = staff(LEAD_ROLE);
         String email = email("acme-" + uid() + ".com");
-        InquiryReceipt tenth = null;
+        List<InquiryReceipt> all = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             long chat = System.nanoTime();
-            tenth = inquiries.submit(otherChat(email, chat));
+            all.add(inquiries.submit(otherChat(email, chat)));
             inquiries.submit(form(email, b -> b.chatSessionId = chat));
         }
         await().atMost(WAIT)
-                .untilAsserted(
-                        () -> assertThat(mails(lead.email())).hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY));
+                .untilAsserted(() -> assertThat(mailsAbout(lead.email(), all))
+                        .hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY));
+        InquiryReceipt tenth = all.getLast();
         InquiryReceipt next = inquiries.submit(otherChat(email, System.nanoTime()));
         Map<String, Object> moved = row(
                 "SELECT e.created_at FROM b2b_opportunity_event e JOIN b2b_opportunity o ON o.id = e.opportunity_id"
@@ -833,7 +835,7 @@ class B2bInquiryIntegrationTest {
                 at.toInstant(java.time.ZoneOffset.UTC),
                 "WHOLESALE",
                 null,
-                "");
+                B2bIdentity.CODE);
         new TransactionTemplate(txManager).executeWithoutResult(s -> events.publishEvent(event));
         await().atMost(WAIT)
                 .untilAsserted(() -> assertThat(count("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE SERIALIZED_EVENT"
@@ -888,7 +890,7 @@ class B2bInquiryIntegrationTest {
                                 .isEqualTo(7 + 2));
         await().atMost(WAIT).untilAsserted(() -> {
             assertThat(mails(email)).hasSize(ContactTokens.CONFIRMS_PER_DAY);
-            assertThat(mails(sales.email())).hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY);
+            assertThat(mailsAbout(sales.email(), all)).hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY);
         });
         assertThat(jdbcCount("b2b_contact_token", "contact_id = " + contactId))
                 .isEqualTo(ContactTokens.CONFIRMS_PER_DAY);
@@ -1556,6 +1558,14 @@ class B2bInquiryIntegrationTest {
                             return null;
                         },
                         java.util.Objects::nonNull);
+    }
+
+    /** 只数这几条商机的内部信：收件人在发信时才取，前面用例积压的信也会发给新安排的主管。 */
+    List<JsonNode> mailsAbout(String address, List<InquiryReceipt> receipts) throws Exception {
+        return mails(address).stream()
+                .filter(m -> receipts.stream()
+                        .anyMatch(r -> m.get("Subject").asString().contains(r.opportunityNo())))
+                .toList();
     }
 
     List<JsonNode> mails(String address) throws Exception {
