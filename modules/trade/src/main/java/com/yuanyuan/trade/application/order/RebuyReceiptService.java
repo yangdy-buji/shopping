@@ -134,7 +134,7 @@ public class RebuyReceiptService {
         if (children.isEmpty()) {
             throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
         }
-        children.sort(Comparator.comparing(c -> c.orderNo));
+        children.sort(Comparator.comparing(c -> c.id));
         List<ReceiptOrder> out = new ArrayList<>();
         PriceBreakdownView total = null;
         Money refunded = Money.zero(SiteContext.currency());

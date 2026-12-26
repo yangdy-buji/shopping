@@ -8,6 +8,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.AmountDetail;
 import com.yuanyuan.pricing.core.ItemType;
@@ -23,6 +24,7 @@ import com.yuanyuan.trade.api.OrderActionCodes;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.Viewer;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -107,7 +109,7 @@ class TradeDomainTest {
     // ---------------------------------------------------------------- 单号与行键
 
     @Test
-    void keysAreStableAndCarryUserGene() {
+    void keysAreStable() {
         assertThat(TradeKeys.serviceKey(List.of())).isEmpty();
         assertThat(TradeKeys.serviceKey(List.of(3L, 1L)))
                 .isEqualTo(TradeKeys.serviceKey(List.of(1L, 3L)))
@@ -116,8 +118,17 @@ class TradeDomainTest {
         assertThat(TradeKeys.attrKey(Map.of("b", "2", "a", "1"))).hasSize(16);
         assertThat(TradeKeys.guestLineKey(7, null, "", "")).isEqualTo("7-0--");
         assertThat(TradeKeys.buyNowLineKey(7, 2L, "s", "a")).isEqualTo("bn-7-2-s-a");
-        assertThat(TradeKeys.parentOrderNo(123, 1005)).isEqualTo("P12305");
-        assertThat(TradeKeys.orderNo(123, 42)).isEqualTo("S12342");
+    }
+
+    /** 单号 13 个字符，随机段补零；数字段 12 位，不会被个人信息掩码当成卡号或电话。 */
+    @Test
+    void orderNumbersAreShortAndSurvivePiiMasking() {
+        LocalDate day = LocalDate.of(2026, 12, 26);
+        assertThat(TradeKeys.orderNo(day, 483_915)).isEqualTo("S261226483915");
+        assertThat(TradeKeys.parentOrderNo(day, 7)).isEqualTo("P261226000007");
+        assertThat(PiiMasker.scrub("order S261226483915 paid")).isEqualTo("order S261226483915 paid");
+        assertThatThrownBy(() -> TradeKeys.orderNo(day, TradeKeys.ORDER_NO_RANDOM_BOUND))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     // ---------------------------------------------------------------- 限购规则

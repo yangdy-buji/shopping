@@ -31,7 +31,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -80,7 +79,6 @@ class ZeroPayOrderTest {
     void setUp() {
         PlatformTransactionManager tm = mock(PlatformTransactionManager.class);
         when(tm.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        AtomicLong ids = new AtomicLong(1);
         CheckoutStore store = mock(CheckoutStore.class);
         OrderLines orderLines = orders;
         TradeSqlMapper tradeSql = sql;
@@ -105,7 +103,7 @@ class ZeroPayOrderTest {
                 orderLines,
                 tradeSql,
                 risk,
-                ids::incrementAndGet,
+                mock(OrderNumbers.class),
                 e -> {},
                 template,
                 clock,
