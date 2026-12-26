@@ -1571,6 +1571,7 @@
       "stateFees": "State fees",
       "orderTotal": "Order total",
       "calculatedAfterAddress": "Calculated after you add an address",
+      "notDeliverable": "Not deliverable to this address",
       "totalBeforeShippingAndTax": "Total before shipping & tax",
       "shipsInPackagesOnePayment": "Ships in {orderCount} packages, one payment.",
       "reviewTheNewTotalThen": "Review the new total, then pay again.",

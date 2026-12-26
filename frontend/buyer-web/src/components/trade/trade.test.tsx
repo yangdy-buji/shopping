@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testT } from "@/test/i18n";
+import { SiteParamsProvider } from "@/components/site/site-params";
+import { DEFAULT_SITE_PARAMS } from "@/lib/site";
 import { AddToCart } from "@/components/product/add-to-cart";
 import { cartPage, checkoutPage, orderDetail } from "@/lib/trade.fixture";
 import { CartView, reasonText } from "./cart-view";
@@ -311,6 +313,29 @@ describe("CheckoutView", () => {
     expect((await screen.findAllByText("Calculated after you add an address")).length).toBe(2);
     expect(screen.getByText("Total before shipping & tax")).toBeTruthy();
     expect(screen.queryByText("Order total")).toBeNull();
+  });
+
+  it("中国站地址不在配送范围：不显示 0 元运费和预计送达；美国站显示不变（cn-#125）", async () => {
+    const text = "该商品无法配送到新疆维吾尔自治区。";
+    const page = checkoutPage({ messages: [{ level: "BLOCK", code: "UNDELIVERABLE", text }] }, false);
+    for (const c of Object.values(page.components ?? {})) {
+      if (c.type === "shipping") c.data = { ...c.data, freight: { amount: "0.00", currency: "USD" }, estimate: { earliest: "2026-12-30", latest: "2026-12-31" } };
+    }
+    serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: page });
+    const { unmount } = render(
+      <SiteParamsProvider value={{ ...DEFAULT_SITE_PARAMS, country: "CN" }}>
+        <CheckoutView sid="sid-1" />
+      </SiteParamsProvider>,
+    );
+    expect(await screen.findByText("Not deliverable to this address")).toBeTruthy();
+    expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Arrives/)).toBeNull();
+    unmount();
+
+    serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: page });
+    render(<CheckoutView sid="sid-1" />);
+    expect((await screen.findAllByText(/^Arrives/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Not deliverable to this address")).toBeNull();
   });
 
   it("结算页加载失败给重试：点重试后再次取会话并渲染（review 2026-12-19）", async () => {
