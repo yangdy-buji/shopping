@@ -63,7 +63,9 @@
 后端已具备：微信登录换 openid、JSAPI 下单与调起参数签名、付款通知、漏回调查单、退款、发货信息上传。
 - **生产配置**：站点文件写 `WECHAT_MP_APP_ID`（与 `WECHATPAY_APP_ID` 同一个），secrets 文件写 `WECHAT_MP_APP_SECRET`；`deploy-prod.sh --profile cn --check` 会核对。小程序凭证在 Roo 出海（voyageseek）空间，站点 `mp.weixin.qq.com`。
 - **真机小额验证（测试站临时切换）**：按 `docs/runbook/cn-alipay.md`「真实商户小额验证」的做法，在临时站点配置里除微信支付各项外，再改 `WECHAT_MP_APP_ID`、`WECHATPAY_APP_ID` 为正式小程序，去掉 `SHOP_WECHAT_APIBASE` 与 `WECHATPAY_MP_BASE_URL`，`WECHATPAY_MP_APP_SECRET_REF=secret:staging/wechatpay-live/mp-app-secret`，secrets 加 `SHOP_SECRET_STAGING_WECHATPAY_LIVE_MP_APP_SECRET`。登录与发货信息上传都跟这一处引用走，缺了部署会报错停下。
-- **2026-12-25 只读核对**：AppSecret 能换 stable_token（没有 IP 白名单限制，但只从开发机试过）；用假 openid 下单返回「无效的openid」、没有生成订单，签名与商户号正确。JSAPI 真实下单、调起付款、发货信息真实上传要等小程序真机。
+- **2026-12-25 只读核对**：AppSecret 能换 stable_token（没有 IP 白名单限制，但只从开发机试过）；用假 openid 下单返回「无效的openid」、没有生成订单，签名与商户号正确。JSAPI 真实下单、调起付款见下一条，发货信息真实上传还没验证。
+- **2026-12-26 真机验证通过**（安卓，开发者工具“预览”，小程序未发布、备案审核中）：真实微信登录、绑定手机号、0.10 元付款、到账通知验签（约 1 秒）、取消订单全额退款（约 8 秒）都走通，之后已切回模拟。
+- **必须先设订单详情路径**：没设时 `wx.requestPayment` 会被微信弹窗拦下（“由于小程序……支付功能暂时无法使用”），服务端下单仍成功、没有报错。后台页面保存不了时，用微信接口可以设（同一项配置，未发布也能设），值为 `pages/order/order-list/index?outTradeNo=${商品订单号}`；带过来的是支付流水号，用 `GET /api/buyer/v1/orders/by-payment/{txnNo}` 换订单（cn-#124）。改正式小程序的后台配置前先问用户。
 
 ## 对账
 - 开关 `payment.reconcile.wechatpay` 缺省关；在 staging 验证过账单下载后在后台打开。
