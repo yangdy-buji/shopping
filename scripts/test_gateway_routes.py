@@ -460,6 +460,17 @@ class LegacyMediaTest(unittest.TestCase):
         self.assertIn("proxy_set_header Host $http_host;", buyer)
         self.assertNotIn("location /shop-media/", block_for(conf, r"listen 8001;"))
 
+    def test_public_media_is_cacheable_but_signed_requests_are_not(self):
+        buyer = block_for(render(GATEWAY_LEGACY_MEDIA="1"), r"listen 8000;")
+        public, private = re.split(r"location /shop-media/ \{", buyer, maxsplit=1)
+        public = public[public.index("location ~ ^/shop-media/(product|assets)/") :]
+        self.assertIn("set $shop_media_expires 1d;", public)
+        self.assertRegex(public, r"X-Amz-Signature=[^\n]*set \$shop_media_expires off;")
+        self.assertIn("expires $shop_media_expires;", public)
+        # add_header 会让 server 级的安全响应头失效
+        self.assertNotRegex(public, r"(?m)^\s*add_header ")
+        self.assertNotIn("expires", private.split("location ", 1)[0])
+
 
 if __name__ == "__main__":
     unittest.main()
