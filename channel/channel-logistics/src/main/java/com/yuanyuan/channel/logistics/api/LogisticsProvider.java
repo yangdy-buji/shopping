@@ -19,6 +19,11 @@ public interface LogisticsProvider {
 
     LogisticsCapabilities capabilities();
 
+    /** 接入包已加载、连接凭证齐全（不访问外部系统）。 */
+    default boolean ready() {
+        return true;
+    }
+
     List<ChannelLogisticsApi.RateQuote> quote(ChannelLogisticsApi.ShipmentDraft draft);
 
     ChannelLogisticsApi.CreateShipmentResult createShipment(ChannelLogisticsApi.CreateShipmentCommand cmd);

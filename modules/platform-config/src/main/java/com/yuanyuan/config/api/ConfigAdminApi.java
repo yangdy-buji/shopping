@@ -14,12 +14,23 @@ import java.util.List;
  */
 public interface ConfigAdminApi {
 
+    /** 当前物流提供方（中国站 cn-#126）：在“物流与发货设置”切换，channel-logistics 读同名键。 */
+    String LOGISTICS_PROVIDER = "logistics.current-provider";
+
     List<SysConfigView> listConfigs();
 
     List<FeatureFlagView> listFlags();
 
     /** @return 变更前后的值（敏感键已掩码），供调用方写审计 */
     ConfigChange updateConfig(UpdateConfigCommand cmd);
+
+    /**
+     * 有专用页面的键的当前值（{@link #LOGISTICS_PROVIDER}）：不在参数页列出，也不能经 {@link #updateConfig} 改；别的键报 CONFIG_KEY_NOT_FOUND。
+     */
+    SysConfigView dedicatedConfig(String key);
+
+    /** 修改有专用页面的键；取值是否合法由专用页面的接口先校验，条件更新、热生效同 {@link #updateConfig}。 */
+    ConfigChange updateDedicatedConfig(UpdateConfigCommand cmd);
 
     /** 开关：enabled 与规则 JSON（整体替换；为空 = 开启后全量），规则须能解析为环境 / 白名单 / 百分比规则。 */
     ConfigChange updateFlag(UpdateFlagCommand cmd);

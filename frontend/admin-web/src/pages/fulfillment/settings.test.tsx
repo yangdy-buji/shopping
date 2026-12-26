@@ -19,6 +19,7 @@ function routes(over: Parameters<typeof serve> = []) {
     { method: "PUT", path: "/api/admin/v1/fulfillment/settings/rules", status: 204 },
     { method: "PUT", path: "/api/admin/v1/fulfillment/settings/packaging-presets", status: 204 },
     { method: "PUT", path: "/api/admin/v1/fulfillment/settings", status: 204 },
+    { path: "/api/admin/v1/fulfillment/settings/logistics-provider", body: { providers: [{ code: "easypost", current: true, selectable: true }], version: 0 } },
     { path: "/api/admin/v1/fulfillment/settings/rules", body: rules },
     { path: "/api/admin/v1/fulfillment/settings/packaging-presets", body: presets },
     { path: "/api/admin/v1/fulfillment/settings", body: setting },
@@ -82,6 +83,35 @@ describe("物流与发货设置（管理后台 #8，变更 iteration-4 #388）",
     fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ courierPickupEnabled: true, version: 3 });
+  });
+
+  it("当前物流提供方：只启用一家时不显示；能力不全的不能选；切换要确认并带 version（cn-#126）", async () => {
+    const path = "/api/admin/v1/fulfillment/settings/logistics-provider";
+    const kdniao = { code: "kdniao", current: true, selectable: true };
+    routes();
+    renderPage(<ShippingSettingsPage />);
+    await screen.findByLabelText("冷静期");
+    expect(screen.queryByText("当前物流提供方")).toBeNull();
+    cleanup();
+
+    routes([{ path, body: { providers: [kdniao, { code: "sf", current: false, selectable: false, reason: "MISSING_CAPABILITY" }], version: 4 } }]);
+    renderPage(<ShippingSettingsPage />);
+    expect(((await screen.findByLabelText(/顺丰开放平台/)) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText("（还不能打单或查轨迹）")).toBeTruthy();
+    expect((screen.getByRole("button", { name: /^切\s*换$/ }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+
+    routes([
+      { method: "PUT", path, status: 204 },
+      { path, body: { providers: [kdniao, { code: "sf", current: false, selectable: true }], version: 4 } },
+    ]);
+    renderPage(<ShippingSettingsPage />);
+    fireEvent.click(await screen.findByLabelText(/顺丰开放平台/));
+    fireEvent.click(screen.getByRole("button", { name: /^切\s*换$/ }));
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: "确认切换" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")).toMatchObject({ path, body: { code: "sf", version: 4 } });
   });
 
   it("保存冲突提示", async () => {

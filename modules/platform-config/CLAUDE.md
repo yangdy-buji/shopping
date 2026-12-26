@@ -58,3 +58,6 @@
 ## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
 - 定义加 `audienceTag`（受众）与适用实体 USER；`api/ExtAudience` 是能不能看、能不能买的唯一判定，也提供 `isTest`；预置 `plat.test` 不能废弃
 - 测试 `api/ExtAudienceTest`、`domain/ExtDefinitionRulesTest`
+
+## 有专用页面的键（变更 cn-#126）
+- `ConfigAdminApi.LOGISTICS_PROVIDER`（当前物流提供方）在 `RESERVED_KEYS`：参数页不列出、`updateConfig` 拒绝；经 `dedicatedConfig` / `updateDedicatedConfig` 读写，取值由专用页面的接口先校验

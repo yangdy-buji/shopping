@@ -208,6 +208,24 @@ public interface SellerFulfillmentApi {
         throw notYet();
     }
 
+    /** 本部署启用的物流提供方与能否设为当前提供方（cn-#126）。 */
+    default List<LogisticsProviderView> listLogisticsProviders() {
+        throw notYet();
+    }
+
+    /** 切换当前物流提供方前的校验，与 {@link #listLogisticsProviders} 同一判定；不能选抛 FUL_LOGISTICS_PROVIDER_UNAVAILABLE。 */
+    default void requireSelectableProvider(String code) {
+        throw notYet();
+    }
+
+    /**
+     * @param code 提供方，如 kdniao、sf
+     * @param current 是当前提供方
+     * @param selectable 能否设为当前提供方
+     * @param reason 不能选的原因：MISSING_CAPABILITY（还不能打单、作废或查轨迹）/ NOT_READY（接入包没加载或凭证不全）；能选为空
+     */
+    record LogisticsProviderView(String code, boolean current, boolean selectable, String reason) {}
+
     /** 仓库的发货地址（同时是退货收件地址，ship_from_address；中国站 C4-2d2，cn-#47）；未登记为 empty，打单时用仓库地址。 */
     default java.util.Optional<ShipFromDto> getShipFrom(long sellerId, long warehouseId) {
         throw notYet();

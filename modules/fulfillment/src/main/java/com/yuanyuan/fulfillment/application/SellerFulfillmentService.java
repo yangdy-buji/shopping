@@ -317,6 +317,19 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
         return queries.setting(sellerId);
     }
 
+    @Override
+    public List<LogisticsProviderView> listLogisticsProviders() {
+        return store.logisticsProviders();
+    }
+
+    @Override
+    public void requireSelectableProvider(String code) {
+        if (store.logisticsProviders().stream()
+                .noneMatch(p -> p.selectable() && p.code().equals(code))) {
+            throw new BizException(FulfillmentError.FUL_LOGISTICS_PROVIDER_UNAVAILABLE);
+        }
+    }
+
     // ---------------- 中国站 C4-2d2：发货地址 ----------------
 
     @Override

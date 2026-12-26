@@ -245,3 +245,6 @@
 ## 后台验收 2026-12-18 D3、D4（用户同意）
 - `POST /api/admin/v1/orders/search`（trade:order:read）：请求体带买家邮箱（不进 URL），经 user `BuyerAdminApi.search` 按 email_hash 精确解析成买家 id，查无此人或与 userId 冲突返回空页；`OrderPage.buyerUserId` 给前端导出 CSV 用。GET /orders 与 /orders.csv 加 `product`
 - 商品列表 `OfferItem` 末尾加 `unitPrice`（当前有效价，`PriceQueryApi.getEffectivePrices`）与 `available`（`StockQueryApi.batchGetStock` 合计），一页各一次批量查询
+
+## 当前物流提供方（变更 cn-#126）
+- `GET / PUT /api/admin/v1/fulfillment/settings/logistics-provider`（fulfillment:setting）：可选性由履约判定，写 `ConfigAdminApi.updateDedicatedConfig`，与审计 `fulfillment:logistics-provider:switch` 同一事务

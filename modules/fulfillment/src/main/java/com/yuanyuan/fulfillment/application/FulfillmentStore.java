@@ -14,6 +14,7 @@ import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi;
 import com.yuanyuan.fulfillment.api.TrackStatus;
 import com.yuanyuan.fulfillment.domain.ParcelEstimator;
 import com.yuanyuan.fulfillment.domain.ShipRules;
@@ -82,15 +83,35 @@ class FulfillmentStore {
         this.logistics = logistics;
     }
 
-    /** 本站履约用的物流提供方：打单、订阅、轨迹兜底与交接单都走它；已有包裹按自己记录的 provider。 */
+    /** 当前物流提供方：之后新打的单、新订阅的轨迹走它（后台可切换，cn-#126）；已有包裹按自己记录的提供方。 */
     String provider() {
         String p = logistics == null ? null : logistics.siteProvider();
         return p == null || p.isBlank() ? DEFAULT_PROVIDER : p;
     }
 
-    /** 包裹记录的提供方，旧数据为空时按本站提供方。 */
+    /** 本部署启用的提供方与能否设为当前提供方。 */
+    List<SellerFulfillmentApi.LogisticsProviderView> logisticsProviders() {
+        return logistics.providerOptions().stream()
+                .map(o -> new SellerFulfillmentApi.LogisticsProviderView(
+                        o.code(),
+                        o.current(),
+                        o.unavailable() == null,
+                        o.unavailable() == null ? null : o.unavailable().name()))
+                .toList();
+    }
+
+    /** 包裹记录的提供方；旧数据为空时按部署缺省的提供方，不随后台切换变化。 */
     String providerOf(String recorded) {
-        return recorded == null ? provider() : recorded;
+        if (recorded != null) {
+            return recorded;
+        }
+        String p = logistics == null ? null : logistics.defaultProvider();
+        return p == null || p.isBlank() ? DEFAULT_PROVIDER : p;
+    }
+
+    /** 查这个包裹的轨迹用哪个提供方：打单的提供方，没打单的用订阅时的提供方。 */
+    String trackingProviderOf(PackageRow p) {
+        return providerOf(p.provider != null ? p.provider : p.trackingProvider);
     }
     /**
      * 与订单无关的事件（服务方资质到期与暂停、凭证池告急）的业务身份：空串（平台 SPI A8，platform-spi #68）。

@@ -15,9 +15,44 @@ import java.util.Optional;
  */
 public interface ChannelLogisticsApi {
 
-    /** 本部署履约用的物流提供方（中国站 C3-3b，cn-#34）：{@code shop.channel.logistics.providers} 的第一个；美国站 easypost，中国站 kdniao。 */
+    /**
+     * 当前物流提供方（cn-#34、cn-#126）：新打的单、新订阅的轨迹、预计送达都用它。后台可切换（运行参数 {@code logistics.current-provider}），
+     * 没选过或选的已不在本部署启用列表时用 {@link #defaultProvider()}。提供方暂时不可用不会自动换另一家。
+     */
     default String siteProvider() {
         return "easypost";
+    }
+
+    /** 部署缺省的提供方：{@code shop.channel.logistics.providers} 的第一个，不受后台切换影响；没有记录提供方的旧包裹按它处理。 */
+    default String defaultProvider() {
+        return "easypost";
+    }
+
+    /**
+     * 用这个幂等键买面单时该走哪个提供方：同一个键在别的提供方已经买到，或上次请求结果未知（超时、进程中断），仍走那个提供方，
+     * 免得切换后重复下单；其余走 {@link #siteProvider()}。
+     */
+    default String purchaseProvider(String idempotencyKey) {
+        return siteProvider();
+    }
+
+    /** 本部署启用的提供方，供后台选择当前提供方；展示与保存校验用同一结果。 */
+    default List<ProviderOption> providerOptions() {
+        return List.of();
+    }
+
+    /**
+     * @param current 是当前提供方
+     * @param unavailable 不能选的原因，能选为空
+     */
+    record ProviderOption(String code, boolean current, ProviderUnavailable unavailable) {}
+
+    /** 不能设为当前提供方的原因。 */
+    enum ProviderUnavailable {
+        /** 还不能打单、退货打单、作废或查轨迹。 */
+        MISSING_CAPABILITY,
+        /** 接入包没加载，或连接凭证不全。 */
+        NOT_READY
     }
 
     /** 提供方能否询价（声明 RATE）；不能询价的（快递鸟）按发货规则直接购买，运费按月结账单。未启用的提供方按不支持拒绝。 */

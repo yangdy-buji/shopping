@@ -137,7 +137,7 @@ class SellerShipService {
             progress.shipPackage(p.packageNo, s.now());
             packageNos.add(p.packageNo);
             if (!"OTHER".equals(carrier)) {
-                subscribe.add(new String[] {carrier, tracking});
+                subscribe.add(new String[] {p.trackingProvider, carrier, tracking});
             }
         }
         s.deliveries.update(
@@ -175,7 +175,7 @@ class SellerShipService {
         progress.shipPackage(p.packageNo, at);
         if (!"OTHER".equals(carrier)) {
             afterCommitSubscribe(
-                    List.<String[]>of(new String[] {carrier, tracking}),
+                    List.<String[]>of(new String[] {p.trackingProvider, carrier, tracking}),
                     s.trackingPhoneLast4(d.orderNo, d.warehouseId));
         }
         return p;
@@ -184,18 +184,20 @@ class SellerShipService {
     /** 外部发货改运单号（直发：供应商替换运单号）：改包裹并重新订阅轨迹；不受商家「24 小时内限改一次」的限制。 */
     void replaceExternalTracking(PackageRow p, String carrier, String trackingNo) {
         String tracking = trackingNo.trim().toUpperCase(Locale.ROOT);
+        String provider = s.provider();
         s.packages.update(
                 null,
                 new UpdateWrapper<PackageRow>()
                         .set("carrier_code", carrier)
                         .set("tracking_no", tracking)
+                        .set("tracking_provider", provider)
                         .set("idempotency_key", p.bizNo + "#" + tracking)
                         .setSql("tracking_edit_count = tracking_edit_count + 1")
                         .set("updated_at", s.nowLdt())
                         .eq("package_no", p.packageNo));
         if (!"OTHER".equals(carrier)) {
             afterCommitSubscribe(
-                    List.<String[]>of(new String[] {carrier, tracking}),
+                    List.<String[]>of(new String[] {provider, carrier, tracking}),
                     s.trackingPhoneLast4(p.orderNo, p.warehouseId));
         }
     }
@@ -385,6 +387,7 @@ class SellerShipService {
         p.warehouseId = d.warehouseId;
         p.carrierCode = carrier;
         p.trackingNo = tracking;
+        p.trackingProvider = s.provider();
         p.carrierNameOther = "OTHER".equals(carrier) ? nameOther : null;
         p.trackingUrl = "OTHER".equals(carrier) ? url : null;
         p.trackingEditCount = 0;
@@ -417,18 +420,21 @@ class SellerShipService {
         return p;
     }
 
-    /** @param phoneLast4 手机号后四位（中国站顺丰查轨迹要，物流契约 1.2，cn-#49），美国站为空 */
+    /**
+     * @param list 每项是提供方、快递公司、运单号
+     * @param phoneLast4 手机号后四位（中国站顺丰查轨迹要，物流契约 1.2，cn-#49），美国站为空
+     */
     private void afterCommitSubscribe(List<String[]> list, String phoneLast4) {
         if (list.isEmpty()) {
             return;
         }
         Runnable r = () -> list.forEach(x -> {
             try {
-                channel.subscribeTracking(s.provider(), x[0], x[1], phoneLast4);
+                channel.subscribeTracking(x[0], x[1], x[2], phoneLast4);
             } catch (RuntimeException e) {
                 log.warn(
                         "subscribe tracking failed (poll will cover): carrier={} error={}",
-                        x[0],
+                        x[1],
                         e.getClass().getSimpleName());
             }
         });
@@ -529,18 +535,20 @@ class SellerShipService {
             if (reused(carrier, tracking, p.packageNo)) {
                 throw new BizException(FulfillmentError.FUL_TRACKING_NO_REUSED);
             }
+            String provider = s.provider();
             s.packages.update(
                     null,
                     new UpdateWrapper<PackageRow>()
                             .set("carrier_code", carrier)
                             .set("tracking_no", tracking)
+                            .set("tracking_provider", provider)
                             .setSql("tracking_edit_count = tracking_edit_count + 1")
                             .set("updated_at", s.nowLdt())
                             .eq("package_no", p.packageNo));
             log.info("seller tracking number changed: package={} operator={}", p.packageNo, cmd.operatorId());
             if (!"OTHER".equals(carrier)) {
                 afterCommitSubscribe(
-                        List.<String[]>of(new String[] {carrier, tracking}),
+                        List.<String[]>of(new String[] {provider, carrier, tracking}),
                         s.trackingPhoneLast4(p.orderNo, p.warehouseId));
             }
         });

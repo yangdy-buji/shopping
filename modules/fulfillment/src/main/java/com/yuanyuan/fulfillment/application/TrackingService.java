@@ -495,7 +495,7 @@ class TrackingService {
             try {
                 List<Point> pts = channel
                         .queryTracking(
-                                s.providerOf(p.provider),
+                                s.trackingProviderOf(p),
                                 p.carrierCode,
                                 p.trackingNo,
                                 s.trackingPhoneLast4(p.orderNo, p.warehouseId))
@@ -503,7 +503,7 @@ class TrackingService {
                         .map(TrackingService::point)
                         .toList();
                 tx.executeWithoutResult(t -> {
-                    apply(p.provider, p.carrierCode, p.trackingNo, pts);
+                    apply(s.trackingProviderOf(p), p.carrierCode, p.trackingNo, pts);
                     markPolled(p.packageNo);
                 });
                 n++;

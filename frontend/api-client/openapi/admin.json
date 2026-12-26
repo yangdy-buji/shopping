@@ -9740,6 +9740,49 @@
         ]
       }
     },
+    "/api/admin/v1/fulfillment/settings/logistics-provider": {
+      "get": {
+        "operationId": "logisticsProviders",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogisticsProviders"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "本部署启用的物流提供方与当前提供方",
+        "tags": [
+          "admin-shipping-setting"
+        ]
+      },
+      "put": {
+        "operationId": "switchLogisticsProvider",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchProvider"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "切换当前物流提供方（只影响之后新打的单；version 乐观锁）",
+        "tags": [
+          "admin-shipping-setting"
+        ]
+      }
+    },
     "/api/admin/v1/fulfillment/settings/packaging-presets": {
       "get": {
         "operationId": "presets",
@@ -38944,6 +38987,38 @@
           }
         }
       },
+      "LogisticsProviderItem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "selectable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LogisticsProviders": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogisticsProviderItem"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ManualAcceptRequest": {
         "type": "object",
         "properties": {
@@ -51304,6 +51379,18 @@
           },
           "workOrderNo": {
             "type": "string"
+          }
+        }
+      },
+      "SwitchProvider": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
