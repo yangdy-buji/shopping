@@ -107,6 +107,11 @@ public interface ChannelLogisticsApi {
         return Optional.empty();
     }
 
+    /** 提供方能否查实际运费（声明 SHIPPING_COST，cn-#126）：顺丰能，快递鸟、EasyPost 不能。未启用的提供方按不支持拒绝。 */
+    default boolean reportsShippingCost(String provider) {
+        return false;
+    }
+
     /**
      * 按运单号查承运商已出账的实际运费（cn-#126）；提供方没有这项能力、还没有计费时为空。{@code provider} 是打这张面单的提供方。后台任务用。
      *

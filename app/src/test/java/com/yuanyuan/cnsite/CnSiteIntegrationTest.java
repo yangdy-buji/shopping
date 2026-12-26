@@ -252,6 +252,10 @@ class CnSiteIntegrationTest {
                             + "\"}]}";
                 } else if (call.contains("EXP_RECE_UPDATE_ORDER")) {
                     msg = "{\"resStatus\":2}";
+                } else if (call.contains("EXP_RECE_QUERY_SFWAYBILL")) {
+                    msg = "{\"waybillInfo\":{\"waybillNo\":\"" + SF_WAYBILL
+                            + "\",\"meterageWeightQty\":1.5},\"waybillFeeList\":[{\"type\":\"1\",\"value\":18.5,"
+                            + "\"paymentTypeCode\":\"1\"}]}";
                 } else if (call.contains("EXP_RECE_SEARCH_ROUTES")) {
                     msg = "{\"routeResps\":[{\"mailNo\":\"" + SF_WAYBILL
                             + "\",\"routes\":[{\"acceptTime\":\"2026-12-24 18:30:00\",\"acceptAddress\":\"上海市\","
@@ -573,6 +577,12 @@ class CnSiteIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    org.springframework.context.ApplicationContext applicationContext;
+
+    @Autowired
+    com.yuanyuan.config.application.DbFeatureFlags featureFlags;
 
     @Autowired
     com.yuanyuan.inventory.api.WarehouseAdminApi warehouseAdmin;
@@ -2334,6 +2344,51 @@ class CnSiteIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isEqualTo(1);
+
+        // 实际运费入账（cn-#126）：开关关着不查；打开后差额进调整并记账一次；没有这项能力的快递鸟不查
+        for (String provider : List.of("sf", "kdniao")) {
+            jdbc.sql(
+                            "INSERT INTO `package` (id, package_no, direction, biz_no, order_no, biz_code, seq, seller_id, carrier_code,"
+                                    + " tracking_no, provider, postage_cost, currency, status, idempotency_key, picked_up_at, created_at,"
+                                    + " updated_at) VALUES (?, ?, 'OUTBOUND', 'DLCOST', 'POCOST-1', 'vsshop.2c', 1, 1, 'SF', ?, ?, 0, 'CNY',"
+                                    + " 'OUTBOUND', ?, UTC_TIMESTAMP(3) - INTERVAL 2 DAY, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                    .params(
+                            "sf".equals(provider) ? 990001L : 990002L,
+                            "PKCOST" + provider,
+                            "sf".equals(provider) ? SF_WAYBILL : "SFKD1",
+                            provider,
+                            "DLCOST#" + provider)
+                    .update();
+        }
+        var fulfillmentJobs = com.yuanyuan.TestJobs.create(
+                applicationContext, com.yuanyuan.fulfillment.application.FulfillmentJobs.class);
+        SF_CALLS.clear();
+        fulfillmentJobs.actualShippingCost();
+        assertThat(SF_CALLS).isEmpty();
+        jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'fulfillment.actual-shipping-cost'")
+                .update();
+        featureFlags.invalidate();
+        fulfillmentJobs.actualShippingCost();
+        fulfillmentJobs.actualShippingCost();
+        assertThat(SF_CALLS).singleElement().asString().contains("EXP_RECE_QUERY_SFWAYBILL");
+        assertThat(jdbc.sql("SELECT CONCAT(cost_adjustment, '/', actual_cost, '/', charged_weight_oz) FROM `package`"
+                                + " WHERE package_no = 'PKCOSTsf'")
+                        .query(String.class)
+                        .single())
+                .isEqualTo("18.50/18.50/52.91");
+        assertThat(jdbc.sql("SELECT cost_query_attempts FROM `package` WHERE package_no = 'PKCOSTkdniao'")
+                        .query(Integer.class)
+                        .single())
+                .isZero();
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT p.amount FROM ledger_posting p JOIN ledger_journal j ON j.journal_no = p.journal_no"
+                                                + " WHERE j.biz_no = 'PKCOSTsf' AND p.account_code = 'SELF_LOGISTICS_COST'"
+                                                + " AND p.direction = 'D'")
+                                .query(java.math.BigDecimal.class)
+                                .list())
+                        .containsExactly(new java.math.BigDecimal("18.50")));
 
         // 试算接口游客可用；商品不存在时给中文原因，参数写错 400；支付方式接口不需要登录
         HttpClient guest = HttpClient.newHttpClient();
