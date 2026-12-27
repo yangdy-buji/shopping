@@ -860,7 +860,7 @@ services:
     image: grafana/alloy:v1.21.3
     command: ["run", "/etc/alloy/config.alloy"]
     environment:
-      # 只采集本 compose 项目的容器（dev = shop，staging = shop-staging）
+      # 只采集本 compose 项目的容器（dev = shop，staging = shop-staging），含蓝绿发布的 {项目}-blue / {项目}-green
       SHOP_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-shop}
     mem_limit: ${ALLOY_MEM_LIMIT:-256m}
     restart: unless-stopped
