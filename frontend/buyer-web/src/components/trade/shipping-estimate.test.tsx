@@ -174,7 +174,7 @@ describe("中国站运费与预计送达（cn-#99）", () => {
       </SiteParamsProvider>,
     );
     expect((await screen.findByTestId("estimated-freight")).textContent).toContain("8.00");
-    expect((await screen.findByTestId("accepted-payments")).textContent).toBe("Pay withWeChat PayAlipay");
+    expect((await screen.findByTestId("accepted-payments")).textContent).toBe("Pay withAlipayWeChat Pay");
     expect(calls.find((c) => c.path.endsWith("/site/payment-methods"))?.clientType).toBe("web");
     unmount();
     calls.length = 0;

@@ -72,6 +72,12 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
+/** 缺省选支付宝（cn-#132），改选微信支付。 */
+async function pickWechat() {
+  fireEvent.click(await screen.findByRole("radio", { name: "WeChat Pay" }));
+  return screen.findByTestId("wechat-pay-note");
+}
+
 describe("微信支付工具", () => {
   it("选项、提交体与扫码链接", () => {
     expect(wechatOffered(CN_OPTIONS)).toBe(true);
@@ -119,7 +125,7 @@ describe("结算页微信支付", () => {
     ...extra,
   ];
 
-  it("没有卡时缺省微信支付 → 提交 → 二维码 → 轮询带 sync → 付款成功跳结果页", async () => {
+  it("选微信支付 → 提交 → 二维码 → 轮询带 sync → 付款成功跳结果页", async () => {
     serve(
       ...checkoutRoutes(
         { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/submit", body: { parentOrderNo: "P8", paymentStatus: "REQUIRES_ACTION", nextAction: QR } },
@@ -127,7 +133,7 @@ describe("结算页微信支付", () => {
       ),
     );
     render(<CheckoutView sid="sid-1" />);
-    expect(await screen.findByTestId("wechat-pay-note")).toBeTruthy();
+    expect(await pickWechat()).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     expect(await screen.findByTestId("wechat-qr")).toBeTruthy();
     const submit = calls.find((c) => c.path.endsWith("/submit"));
@@ -144,7 +150,7 @@ describe("结算页微信支付", () => {
       ),
     );
     render(<CheckoutView sid="sid-1" />);
-    await screen.findByTestId("wechat-pay-note");
+    await pickWechat();
     fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     fireEvent.click(await screen.findByRole("button", { name: "I’ve paid" }));
     expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P9");
@@ -165,7 +171,7 @@ describe("微信扫码：刷新可恢复与轮询上限", () => {
     );
     const before = window.history.length;
     render(<CheckoutView sid="sid-1" />);
-    await screen.findByTestId("wechat-pay-note");
+    await pickWechat();
     expect(window.location.pathname).toBe("/");
     fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     expect(await screen.findByTestId("wechat-qr")).toBeTruthy();
@@ -230,7 +236,7 @@ describe("重新支付页微信支付", () => {
       { method: "POST", path: "/api/buyer/v1/orders/parents/P5/pay", body: { parentOrderNo: "P5", paymentStatus: "REQUIRES_ACTION", nextAction: QR } },
     );
     render(<RepayView parent="P5" />);
-    await screen.findByTestId("wechat-pay-note");
+    await pickWechat();
     fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     expect(await screen.findByTestId("wechat-qr")).toBeTruthy();
     expect(calls.find((c) => c.path.endsWith("/pay"))?.body?.paymentMethod).toEqual({ methodType: "WECHAT_PAY" });
@@ -287,7 +293,7 @@ describe("微信内置浏览器公众号支付", () => {
       }),
     );
     render(<RepayView parent="P5" />);
-    await screen.findByTestId("wechat-pay-note");
+    await pickWechat();
     fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P5"));
     expect(invoke).toHaveBeenCalledWith("getBrandWCPayRequest", JSAPI_PARAMS, expect.any(Function));
@@ -310,7 +316,7 @@ describe("手机浏览器 H5 支付（cn-#87）", () => {
       { method: "POST", path: "/api/buyer/v1/orders/parents/P6/pay", body: { parentOrderNo: "P6", paymentStatus: "REQUIRES_ACTION", nextAction: { type: "REDIRECT_URL", value: H5_URL } } },
     );
     render(<RepayView parent="P6" />);
-    expect((await screen.findByTestId("wechat-pay-note")).textContent).toContain("taken to WeChat");
+    expect((await pickWechat()).textContent).toContain("taken to WeChat");
     fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     await waitFor(() => expect(go).toHaveBeenCalledWith(H5_URL));
     expect(screen.queryByTestId("wechat-qr")).toBeNull();

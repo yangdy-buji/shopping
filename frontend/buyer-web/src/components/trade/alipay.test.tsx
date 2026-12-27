@@ -74,7 +74,7 @@ describe("支付宝工具", () => {
 });
 
 describe("结算页支付宝", () => {
-  it("选支付宝 → 提交 → 整页跳到支付宝收银台", async () => {
+  it("支付宝排第一、缺省选中 → 提交 → 整页跳到支付宝收银台", async () => {
     serve(
       { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
       { path: "/api/buyer/v1/addresses", body: [] },
@@ -84,9 +84,9 @@ describe("结算页支付宝", () => {
       { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/submit", body: { parentOrderNo: "P8", paymentStatus: "REQUIRES_ACTION", nextAction: GO } },
     );
     render(<CheckoutView sid="sid-1" />);
-    await screen.findByTestId("wechat-pay-note");
-    fireEvent.click(screen.getByRole("radio", { name: "Alipay" }));
     expect(await screen.findByTestId("alipay-note")).toBeTruthy();
+    const radios = screen.getAllByRole("radio").filter((r) => (r as HTMLInputElement).name === "pay-with") as HTMLInputElement[];
+    expect(radios.map((r) => [r.value, r.checked])).toEqual([["ALIPAY", true], ["WECHAT_PAY", false]]);
     fireEvent.click(screen.getByRole("button", { name: /^Pay(?:$| )/ }));
     await waitFor(() => expect(go).toHaveBeenCalledWith(GO.value));
     expect(calls.find((c) => c.path.endsWith("/submit"))?.body?.paymentMethod).toEqual({ methodType: "ALIPAY" });
@@ -115,7 +115,7 @@ describe("只有一种支付方式", () => {
 });
 
 describe("重新支付页支付宝", () => {
-  it("选支付宝 → 提交 → 跳转", async () => {
+  it("支付宝排第一、缺省选中 → 提交 → 跳转", async () => {
     serve(
       { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
       { path: "/api/buyer/v1/payment-methods", body: [] },
@@ -124,8 +124,7 @@ describe("重新支付页支付宝", () => {
       { method: "POST", path: "/api/buyer/v1/orders/parents/P5/pay", body: { parentOrderNo: "P5", paymentStatus: "REQUIRES_ACTION", nextAction: GO } },
     );
     render(<RepayView parent="P5" />);
-    await screen.findByTestId("wechat-pay-note");
-    fireEvent.click(screen.getByRole("radio", { name: "Alipay" }));
+    expect(((await screen.findByRole("radio", { name: "Alipay" })) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(await screen.findByRole("button", { name: /^Pay(?:$| )/ }));
     await waitFor(() => expect(go).toHaveBeenCalledWith(GO.value));
     expect(calls.find((c) => c.path.endsWith("/pay"))?.body?.paymentMethod).toEqual({ methodType: "ALIPAY" });

@@ -9,7 +9,7 @@ import { useSession } from "@/lib/session";
 import { isMunicipality, provinceOf, readShipRegion, rememberShipRegion, subscribeShipRegion } from "@/lib/ship-region";
 import type { StoreFreeShipping } from "@/lib/site";
 import { tradeApi, type MoneyData, type ShippingEstimate, type ShippingEstimateItem } from "@/lib/trade";
-import { BrandIcon, isBrandMethod, type BrandMethod } from "./brand-icons";
+import { BrandIcon, type BrandMethod } from "./brand-icons";
 import { MoneyText } from "./parts";
 
 /** 配送省市：本浏览器记住的优先；没有时已登录买家取默认收货地址所在市。 */
@@ -162,6 +162,9 @@ export function ShippingEstimateBox({
   );
 }
 
+/** 与收银台同一顺序：支付宝在前（cn-#132）。 */
+const BRAND_ORDER: BrandMethod[] = ["ALIPAY", "WECHAT_PAY"];
+
 /** 购物车里列出本浏览器能用的支付方式（与收银台同一判定）；取不到时不显示。 */
 export function AcceptedPayments() {
   const t = useTranslations("trade.shippingEstimate");
@@ -169,7 +172,7 @@ export function AcceptedPayments() {
   useEffect(() => {
     let alive = true;
     tradeApi.sitePaymentMethods().then(
-      (list) => alive && setMethods((Array.isArray(list) ? list : []).filter(isBrandMethod)),
+      (list) => alive && setMethods(BRAND_ORDER.filter((m) => Array.isArray(list) && list.includes(m))),
       () => undefined,
     );
     return () => {

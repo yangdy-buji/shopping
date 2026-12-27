@@ -118,19 +118,19 @@ export function CheckoutView({ sid }: { sid: string }) {
   // 应付 $0.01–$0.49：卡不可用（银行卡最低扣款），只给 PayPal 并说明；不改金额
   const optionsLoaded = !!payAmount && loadedOptions?.amount === payAmount;
   const noCard = cardUnavailable(payAmount, optionsLoaded ? loadedOptions?.options : null);
-  // 微信支付（中国站 C3-1c）：路由给出时可选；没有卡时缺省选微信支付
+  // 微信支付（中国站 C3-1c）：路由给出时可选；没有卡也没有支付宝时缺省选微信支付
   const wechat = optionsLoaded && wechatOffered(loadedOptions?.options);
-  // 支付宝（C3-2）：路由给出时可选；没有卡也没有微信支付时缺省选支付宝
+  // 支付宝（C3-2）：路由给出时可选，排第一；没有卡时缺省选支付宝（cn-#132）
   const alipay = optionsLoaded && alipayOffered(loadedOptions?.options);
   const card = !(wechat || alipay) || cardOffered(optionsLoaded ? loadedOptions?.options : null);
-  const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? (wechat ? "WECHAT_PAY" : "ALIPAY") : payWith;
+  const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? (alipay ? "ALIPAY" : "WECHAT_PAY") : payWith;
   // 中国站没有银行卡：选项到达前不画卡表单，否则会先闪一下“未配置支付”（cn-#76）
   const waitingOptions = country === "CN" && !optionsLoaded && !noPaymentNeeded;
   const available: PayWith[] = [
     ...(card ? (["CARD"] as const) : []),
     ...(paypal ? (["PAYPAL"] as const) : []),
-    ...(wechat ? (["WECHAT_PAY"] as const) : []),
     ...(alipay ? (["ALIPAY"] as const) : []),
+    ...(wechat ? (["WECHAT_PAY"] as const) : []),
   ];
   // 微信扫码（提交后服务端返回的 code_url 与父单号）
   const [wechatQr, setWechatQr] = useState<{ codeUrl: string; parent: string } | null>(null);
