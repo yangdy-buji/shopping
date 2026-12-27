@@ -293,7 +293,8 @@ test.describe("管理后台写操作", () => {
     await page.getByLabel("新备注").fill(note);
     await page.getByRole("button", { name: button("添加") }).click();
     await expect(page.getByText(note)).toBeVisible();
-    await page.reload();
+    // 打开的订单记在地址里，刷新后抽屉仍开着、挡住列表：重新进列表页
+    await page.goto("/orders");
     await page.getByLabel("子单号").fill(orderNo);
     await page.getByRole("button", { name: button("查询") }).click();
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "导出 CSV" }).click()]);
