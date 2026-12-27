@@ -19,6 +19,7 @@ import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
+import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsDetail;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsEligibility;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsEscalate;
@@ -33,8 +34,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -62,14 +65,17 @@ class AftersaleController {
     private final AftersaleBuyerApi aftersale;
     private final ObjectProvider<ObjectStorage> storage;
     private final com.yuanyuan.trade.api.BuyerOrderApi orders;
+    private final BuyerFulfillmentApi fulfillment;
 
     AftersaleController(
             AftersaleBuyerApi aftersale,
             ObjectProvider<ObjectStorage> storage,
-            com.yuanyuan.trade.api.BuyerOrderApi orders) {
+            com.yuanyuan.trade.api.BuyerOrderApi orders,
+            BuyerFulfillmentApi fulfillment) {
         this.aftersale = aftersale;
         this.storage = storage;
         this.orders = orders;
+        this.fulfillment = fulfillment;
     }
 
     record AfsMoneyInput(String amount, String currency) {
@@ -191,7 +197,7 @@ class AftersaleController {
     AfsDetail detail(@PathVariable String aftersaleNo, HttpServletRequest http) {
         long userId = buyer(http);
         AftersaleDetailView d = aftersale.detail(userId, aftersaleNo);
-        return AfsDetail.of(d, refundTo(userId, d.summary().orderNo()));
+        return AfsDetail.of(d, refundTo(userId, d.summary().orderNo()), carrierNames(d));
     }
 
     /** 退款去向（原路退回）：订单的付款方式摘要；查不到时为空，不影响详情。 */
@@ -203,6 +209,18 @@ class AftersaleController {
         } catch (BizException e) {
             return null;
         }
+    }
+
+    /** 退货承运商编码对应的中文 / 英文名称（同买家自寄可选的快递公司字典）；没有退货物流时不查。 */
+    private Map<String, String> carrierNames(AftersaleDetailView d) {
+        if (d.returnShipment() == null || d.returnShipment().carrierCode() == null) {
+            return Map.of();
+        }
+        return fulfillment.listCarriers().stream()
+                .collect(Collectors.toMap(
+                        BuyerFulfillmentApi.CarrierView::carrierCode,
+                        BuyerFulfillmentApi.CarrierView::name,
+                        (a, b) -> a));
     }
 
     @Operation(summary = "撤销（待审核、待寄回、已拒绝时；作废未使用的退货面单）")

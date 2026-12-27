@@ -29,9 +29,14 @@ public interface BuyerOrderApi {
         return OrderCounts.EMPTY;
     }
 
-    /** 子单数；aftersale 为有售后或退款记录的子单数（与 {@link BuyerOrderTab#AFTERSALE} 相同）。 */
-    record OrderCounts(long waitPay, long waitShip, long shipped, long completed, long aftersale) {
-        public static final OrderCounts EMPTY = new OrderCounts(0, 0, 0, 0, 0);
+    /**
+     * 子单数；aftersale 为有售后或退款记录的子单数（与 {@link BuyerOrderTab#AFTERSALE} 相同，含已处理完的）。
+     *
+     * @param aftersaleInProgress 其中还在处理的（售后处理中或取消处理中），个人中心“退款/售后”角标用（cn-#130）
+     */
+    record OrderCounts(
+            long waitPay, long waitShip, long shipped, long completed, long aftersale, long aftersaleInProgress) {
+        public static final OrderCounts EMPTY = new OrderCounts(0, 0, 0, 0, 0, 0);
     }
 
     /** 子单详情，含 actions。 */
@@ -180,6 +185,10 @@ public interface BuyerOrderApi {
     /**
      * @param statusText 按买家视角的阶段文案
      * @param bizCode 子单业务身份编码（平台 SPI 计划 A3）
+     * @param subText 状态副标题（预计送达、取消处理中、已退款等），与详情 subText 同一判定，可空（cn-#130）
+     * @param cancelRequested 付款后取消已发起、子单仍待发货（取消处理中）
+     * @param parentOrderCount 同一父单的子单数：付款与未付款取消都按父单生效，大于 1 时客户端要说明会影响全部子单
+     * @param parentPayAmount 父单应付合计（付款时实际支付的金额）
      */
     record OrderCardView(
             String orderNo,
@@ -190,7 +199,11 @@ public interface BuyerOrderApi {
             Money payAmount,
             List<ActionView> actions,
             Instant createdAt,
-            String bizCode) {}
+            String bizCode,
+            String subText,
+            boolean cancelRequested,
+            int parentOrderCount,
+            Money parentPayAmount) {}
 
     /**
      * @param notPayableReason 如 CLOSED / PAID / DEADLINE_PASSED

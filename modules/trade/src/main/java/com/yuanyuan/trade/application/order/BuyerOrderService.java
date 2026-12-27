@@ -138,7 +138,11 @@ class BuyerOrderService implements BuyerOrderApi {
                             Money.of(o.payAmount, SiteContext.currency()),
                             views.actions(o, parent, Viewer.BUYER, facts),
                             o.createdAt.toInstant(ZoneOffset.UTC),
-                            o.bizCode);
+                            o.bizCode,
+                            OrderViews.subText(o, parent),
+                            OrderViews.cancelRequested(o),
+                            facts.siblings(o.parentOrderNo).size(),
+                            OrderViews.parentPayAmount(parent));
                 })
                 .toList();
         return PageResult.of(cards, total, page);
@@ -161,7 +165,14 @@ class BuyerOrderService implements BuyerOrderApi {
                 byStatus.getOrDefault(OrderStatus.WAIT_SHIP.name(), 0L),
                 byStatus.getOrDefault(OrderStatus.SHIPPED.name(), 0L),
                 byStatus.getOrDefault(OrderStatus.COMPLETED.name(), 0L),
-                aftersale);
+                aftersale,
+                orderMapper.selectCount(aftersaleInProgress(visible(userId))));
+    }
+
+    /** 还在处理的售后与取消（与 {@link OrderViews#cancelRequested} 及动作判定的“处理中”同一口径，cn-#130）。 */
+    private static QueryWrapper<TradeOrderRow> aftersaleInProgress(QueryWrapper<TradeOrderRow> q) {
+        return q.and(w -> w.eq("aftersale_status", "IN_PROGRESS")
+                .or(c -> c.isNotNull("cancel_request_no").eq("status", OrderStatus.WAIT_SHIP.name())));
     }
 
     /** 分组查询的列名大小写随驱动与别名设置不同，按不区分大小写取。 */

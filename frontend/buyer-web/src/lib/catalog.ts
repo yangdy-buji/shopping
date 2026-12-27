@@ -4,6 +4,10 @@ import { serverFetchPublic } from "./api";
 type S = BuyerComponents["schemas"];
 export type ItemCard = S["ItemCard"];
 export type MoneyDto = S["MoneyDto"];
+/** 划线价只在高于现价时展示：为空、为 0、等于或低于现价都不展示（cn-#130）。 */
+export function hasStrikePrice(strike: MoneyDto | null | undefined, price: MoneyDto | null | undefined): strike is MoneyDto {
+  return Number(strike?.amount ?? 0) > Number(price?.amount ?? 0);
+}
 export type SearchResponse = S["SearchResponse"];
 export type Facet = S["Facet"];
 export type HomeResponse = S["HomeResponse"];

@@ -3301,13 +3301,24 @@ class CnSiteIntegrationTest {
                 .isInstanceOfSatisfying(
                         com.yuanyuan.common.BizException.class,
                         e -> assertThat(e.code()).isEqualTo("TRADE_ACTION_NOT_ALLOWED"));
+        assertThat(buyerOrders.counts(user).aftersaleInProgress()).isEqualTo(1);
+        // 处理完的售后仍算在售后页签里，但不算处理中（cn-#130）
+        jdbc.sql(setAftersale).param("s", "PARTIAL_REFUNDED").param("o", order).update();
+        assertThat(buyerOrders.counts(user).aftersale()).isEqualTo(1);
+        assertThat(buyerOrders.counts(user).aftersaleInProgress()).isZero();
         jdbc.sql(setAftersale).param("s", "NONE").param("o", order).update();
         assertThat(buyerOrders
                         .list(user, com.yuanyuan.trade.api.BuyerOrderTab.COMPLETED, page)
                         .items())
                 .singleElement()
-                .satisfies(c -> assertThat(c.actions())
-                        .anyMatch(a -> a.code().equals(com.yuanyuan.trade.api.OrderActionCodes.DELETE) && a.enabled()));
+                .satisfies(c -> {
+                    assertThat(c.actions())
+                            .anyMatch(a ->
+                                    a.code().equals(com.yuanyuan.trade.api.OrderActionCodes.DELETE) && a.enabled());
+                    assertThat(c.parentOrderCount()).isEqualTo(1);
+                    assertThat(c.parentPayAmount()).isEqualTo(c.payAmount());
+                    assertThat(c.cancelRequested()).isFalse();
+                });
         assertThat(buyerOrders.deletedOrderNos(user, List.of(order))).isEmpty();
 
         Instant deletedAt = buyerOrders.delete(user, order).deletedAt();

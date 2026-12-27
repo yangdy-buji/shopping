@@ -18,6 +18,8 @@ import java.util.Map;
  * @param cancelRequested 付款后取消已发起、子单仍待发货（取消处理中；与 subText “Cancellation requested” 同一判定）
  * @param returningToSender 承运商正把包裹退回发件人（自动完成暂停原因 RETURN_TO_SENDER 未解除；变更 iteration-5 #746）
  * @param bizCode 子单业务身份编码（trade_order.biz_code，如 self.vsmall.2c；平台 SPI 计划 A3），只展示不参与判定
+ * @param parentOrderCount 同一父单的子单数：付款、未付款取消与改地址都按父单生效，大于 1 时客户端要说明会影响全部子单（cn-#130）
+ * @param parentPayAmount 父单应付合计（付款时实际支付的金额）
  */
 public record OrderDetailView(
         String orderNo,
@@ -41,7 +43,9 @@ public record OrderDetailView(
         Money refundedAmount,
         boolean cancelRequested,
         boolean returningToSender,
-        String bizCode) {
+        String bizCode,
+        int parentOrderCount,
+        Money parentPayAmount) {
 
     public record TimelineEntry(String label, Instant at) {}
 

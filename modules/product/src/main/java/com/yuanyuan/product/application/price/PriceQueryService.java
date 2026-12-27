@@ -83,23 +83,7 @@ class PriceQueryService implements PriceQueryApi {
             if (ps.isEmpty()) {
                 continue;
             }
-            EffectivePrice lowest = ps.getFirst();
-            Money max = lowest.unitPrice();
-            Money minStrike = null;
-            for (EffectivePrice p : ps) {
-                if (p.unitPrice().lessThan(lowest.unitPrice())
-                        || p.unitPrice().compareTo(lowest.unitPrice()) == 0 && p.offerId() < lowest.offerId()) {
-                    lowest = p;
-                }
-                max = max.max(p.unitPrice());
-                if (p.strikePrice() != null) {
-                    minStrike = minStrike == null ? p.strikePrice() : minStrike.min(p.strikePrice());
-                }
-            }
-            out.put(
-                    productId,
-                    new ProductPriceSummaryView(
-                            productId, lowest.unitPrice(), max, minStrike, lowest.offerId(), ps.size()));
+            out.put(productId, summarize(productId, ps));
         }
         return out;
     }
@@ -116,6 +100,21 @@ class PriceQueryService implements PriceQueryApi {
             out.put(id, EffectivePriceResolver.hasEffectivePrice(lines.getOrDefault(id, List.of()), t));
         }
         return out;
+    }
+
+    /** 按产品聚合：最低价相同时取 offerId 小的；划线价取最低价那个规格自己的，不拿别的规格的划线价配最低价（cn-#130）。 */
+    static ProductPriceSummaryView summarize(Long productId, List<EffectivePrice> prices) {
+        EffectivePrice lowest = prices.getFirst();
+        Money max = lowest.unitPrice();
+        for (EffectivePrice p : prices) {
+            if (p.unitPrice().lessThan(lowest.unitPrice())
+                    || p.unitPrice().compareTo(lowest.unitPrice()) == 0 && p.offerId() < lowest.offerId()) {
+                lowest = p;
+            }
+            max = max.max(p.unitPrice());
+        }
+        return new ProductPriceSummaryView(
+                productId, lowest.unitPrice(), max, lowest.strikePrice(), lowest.offerId(), prices.size());
     }
 
     /** 批量现算有效价；没有有效价的 offer 不在结果中。 */

@@ -19,6 +19,7 @@ export type TradeMoney = S["TradeMoney"];
 export type AddressChangePreview = S["AddressChangePreviewResponse"];
 export type AddressChangeResult = S["AddressChangeResponse"];
 export type RebuyResult = S["RebuyResponse"];
+export type DeletedParentOrder = S["DeletedParentOrderResponse"];
 export type Receipt = S["ReceiptResponse"];
 export type PriceEstimate = S["PriceEstimateResponse"];
 export type SubtotalEstimate = S["SubtotalEstimateResponse"];
@@ -156,6 +157,12 @@ export const tradeApi = {
     request<PaymentResult>(
       `${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/payment-result${sync ? "?sync=true" : ""}`,
     ),
+  /** 删除订单（iteration-5 #1057，只对买家隐藏、不能恢复）：详情页按子单。 */
+  deleteOrder: (orderNo: string) =>
+    request<void>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/delete`, { method: "POST", body: {} }),
+  /** 列表卡片按父单删除：能删的子单一次删掉，还不能删的在 remainingOrderNos 返回。 */
+  deleteParentOrder: (parentOrderNo: string) =>
+    request<DeletedParentOrder>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/delete`, { method: "POST", body: {} }),
   /** 再次购买：仍在售的商品按当前价加入购物车，返回加入数与未能加入的商品。 */
   /** 确认收货（中国站，C4-1a，cn-#40）：返回最新详情。 */
   confirmReceipt: (orderNo: string) =>
@@ -258,7 +265,9 @@ export type BuyerActionCode =
   | `VIEW_RETURN:${string}`
   | "REPORT_NOT_RECEIVED"
   /** 确认收货（中国站，C4-1a）：美国站不会下发。 */
-  | "CONFIRM_RECEIPT";
+  | "CONFIRM_RECEIPT"
+  /** 删除订单：已完成或已取消、没有处理中的售后与拒付。 */
+  | "DELETE";
 
 /** 一次付款对买家是一张订单：子单卡片按父单分组，状态取进度最靠前的子单。 */
 export function groupByParent(cards: OrderCard[]): { parentOrderNo: string; cards: OrderCard[]; status: string }[] {
