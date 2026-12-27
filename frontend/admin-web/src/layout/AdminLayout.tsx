@@ -164,6 +164,8 @@ export function AdminLayout() {
         <Menu
           mode="inline"
           theme="dark"
+          // 底部给固定的收起按钮（高 48）留位，否则滚到底最后一项被它盖住、点不到
+          style={{ paddingBottom: 48 }}
           items={items}
           selectedKeys={here.selectedKey ? [here.selectedKey] : []}
           openKeys={collapsed ? popupKeys : openKeys}
@@ -190,6 +192,7 @@ export function AdminLayout() {
           <span>
             {switchable && (
               <Segmented<MenuMode>
+                size="small"
                 aria-label={t("菜单版本")}
                 value={menuMode}
                 options={[
@@ -206,7 +209,7 @@ export function AdminLayout() {
           <Space size={12} align="center">
             {canChat && <ChatPresenceControl />}
             {canHandleCases && <PresenceControl />}
-            <span>{session.data?.displayName}</span>
+            <span className={switchable ? "admin-staff-name admin-staff-name-narrow-hidden" : "admin-staff-name"}>{session.data?.displayName}</span>
             <Button size="small" onClick={() => navigate("/account/password")}>
               {t("修改密码")}</Button>
             <Button size="small" onClick={logout}>
