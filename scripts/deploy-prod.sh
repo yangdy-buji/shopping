@@ -260,6 +260,12 @@ check_cn_channels() {
     site_default SHOP_WECHAT_APIBASE https://api.weixin.qq.com "小程序登录接口地址"
     [ -z "$(site_value WECHATPAY_MP_APP_SECRET_REF)" ] || MISSING+=("${SHOP_SITE_ENV_FILE} WECHATPAY_MP_APP_SECRET_REF：生产不改凭证引用，缺省与小程序登录同一个")
   fi
+  # 电脑网页微信扫码登录（cn-#129）：没配 WECHAT_WEB_APP_ID 时登录页不显示；配了就要有密钥
+  if [ -n "$(site_value WECHAT_WEB_APP_ID)" ]; then
+    site_need WECHAT_WEB_APP_ID "微信开放平台网站应用 AppID" '^wx[0-9a-f]{16}$'
+    secret_need SHOP_SECRET_PROD_WECHAT_WEB_APP_SECRET "微信网站应用 AppSecret" '^[0-9a-f]{32}$'
+    [ -z "$(site_value WECHAT_WEB_APP_SECRET_REF)" ] || MISSING+=("${SHOP_SITE_ENV_FILE} WECHAT_WEB_APP_SECRET_REF：生产不改凭证引用，密钥放 secrets 文件的 SHOP_SECRET_PROD_*")
+  fi
   # --- 支付宝（docs/runbook/cn-alipay.md）---
   site_need ALIPAY_ENVIRONMENT "支付宝连接环境，正式为 LIVE" '^LIVE$'
   site_default ALIPAY_GATEWAY_URL https://openapi.alipay.com/gateway.do "支付宝网关"

@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "./page";
 
-const state = vi.hoisted(() => ({ ua: "", wechatBrowserLogin: false, alipayLogin: false }));
+const state = vi.hoisted(() => ({ ua: "", wechatBrowserLogin: false, alipayLogin: false, wechatWebLogin: false }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
@@ -18,6 +18,7 @@ vi.mock("@/lib/site", async (orig) => {
       loginMethods: ["password", "phone-otp", "wechat"],
       wechatBrowserLogin: state.wechatBrowserLogin,
       alipayLogin: state.alipayLogin,
+      wechatWebLogin: state.wechatWebLogin,
     }),
   };
 });
@@ -82,5 +83,37 @@ describe("登录页的支付宝入口（cn-#122）", () => {
     state.ua = DESKTOP;
     render(await LoginPage({ searchParams: Promise.resolve({ alipay: "bind" }) }));
     expect(screen.getByRole("heading", { name: "Add your mobile number" })).toBeTruthy();
+  });
+});
+
+describe("登录页的微信扫码入口（cn-#129）", () => {
+  const DESKTOP = "Mozilla/5.0 (Windows NT 10.0) Chrome/142";
+  beforeEach(() => {
+    state.wechatWebLogin = true;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  });
+  afterEach(() => {
+    cleanup();
+    state.wechatWebLogin = false;
+    vi.unstubAllGlobals();
+  });
+
+  it("只在电脑浏览器显示；没配网站应用时不显示", async () => {
+    await open(DESKTOP, false);
+    expect(wechatButton()).not.toBeNull();
+    cleanup();
+    await open("Mozilla/5.0 (iPhone) Mobile Safari", false);
+    expect(wechatButton()).toBeNull();
+    cleanup();
+    state.wechatWebLogin = false;
+    await open(DESKTOP, false);
+    expect(wechatButton()).toBeNull();
+  });
+
+  it("首次扫码回来（wechat=bind）可以用密码绑定手机号", async () => {
+    state.ua = DESKTOP;
+    render(await LoginPage({ searchParams: Promise.resolve({ wechat: "bind" }) }));
+    expect(screen.getByRole("heading", { name: "Add your mobile number" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "I have an account and password" })).toBeTruthy();
   });
 });

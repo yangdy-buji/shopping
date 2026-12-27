@@ -13,6 +13,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.user.api.AuthApi;
+import com.yuanyuan.user.api.BuyerPasswordApi;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.api.WechatAuthApi;
 import com.yuanyuan.user.infrastructure.RedisRateLimiter;
@@ -31,6 +33,7 @@ class WechatAuthServiceTest {
 
     final UserAccounts accounts = mock(UserAccounts.class);
     final OtpService otp = mock(OtpService.class);
+    final BuyerPasswordApi passwords = mock(BuyerPasswordApi.class);
     final RiskGate risk = mock(RiskGate.class);
     final RedisRateLimiter limiter = mock(RedisRateLimiter.class, RETURNS_DEEP_STUBS);
     final LoginMethods methods = new LoginMethods(List.of("phone-otp", "wechat"));
@@ -38,7 +41,7 @@ class WechatAuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        svc = new WechatAuthService(accounts, otp, risk, limiter, methods);
+        svc = new WechatAuthService(accounts, otp, passwords, risk, limiter, methods);
         // Mockito 对 Long 返回 0，查不到账号要显式返回 null
         when(accounts.userByIdentity(anyString(), anyString())).thenReturn(null);
         when(accounts.userByOpenid(anyString(), anyString())).thenReturn(null);
@@ -124,7 +127,7 @@ class WechatAuthServiceTest {
     @Test
     void wechatLoginIsRejectedWhenTheSiteDoesNotOfferIt() {
         WechatAuthService us =
-                new WechatAuthService(accounts, otp, risk, limiter, new LoginMethods(List.of("email-otp")));
+                new WechatAuthService(accounts, otp, passwords, risk, limiter, new LoginMethods(List.of("email-otp")));
         assertThatThrownBy(() -> us.login(login(null))).isInstanceOf(BizException.class);
         verify(accounts, never()).userByOpenid(anyString(), anyString());
     }
@@ -198,7 +201,7 @@ class WechatAuthServiceTest {
     @Test
     void newAccountNeedsTheSignUpAgreementWhenTheSiteRequiresIt() {
         WechatAuthService cn = new WechatAuthService(
-                accounts, otp, risk, limiter, new LoginMethods(List.of("phone-otp", "wechat"), true));
+                accounts, otp, passwords, risk, limiter, new LoginMethods(List.of("phone-otp", "wechat"), true));
         when(limiter.redis().opsForValue().get(anyString())).thenReturn("miniprogram|wxAPP|oOPEN|uUNION");
 
         assertThatThrownBy(() -> cn.bindPhone(bindWithAgreement(null)))
@@ -227,11 +230,49 @@ class WechatAuthServiceTest {
     @Test
     void existingAccountLogsInWithoutTheAgreement() {
         WechatAuthService cn = new WechatAuthService(
-                accounts, otp, risk, limiter, new LoginMethods(List.of("phone-otp", "wechat"), true));
+                accounts, otp, passwords, risk, limiter, new LoginMethods(List.of("phone-otp", "wechat"), true));
         when(limiter.redis().opsForValue().get(anyString())).thenReturn("miniprogram|wxAPP|oOPEN|");
         when(accounts.findByPhone(PHONE)).thenReturn(user(5));
 
         assertThat(cn.bindPhone(bindWithAgreement(null)).userId()).isEqualTo(5L);
+    }
+
+    /** 网站扫码（cn-#129）：已有账号用密码确认，不发短信、不注册；密码不对时不绑定，令牌留着可再试。 */
+    @Test
+    void passwordProofLinksTheScannedWechatToTheExistingAccount() {
+        when(limiter.redis().opsForValue().get(anyString())).thenReturn("web|wxWEB|oWEB|uUNION");
+        var cmd = new WechatAuthApi.WechatBindPasswordCommand("TOKEN", PHONE, "x7k9m2p4", "1.1.1.1", null);
+        when(passwords.login(any())).thenThrow(new BizException(UserError.AUTH_PHONE_LOGIN_FAILED));
+        assertThatThrownBy(() -> svc.bindByPassword(cmd)).isInstanceOf(BizException.class);
+        verify(accounts, never()).linkOpenid(anyLong(), any(), any(), any());
+        verify(limiter.redis(), never()).delete(anyString());
+
+        org.mockito.Mockito.reset(passwords);
+        when(passwords.login(any())).thenReturn(new AuthApi.BuyerLoginResult(5L, "买家", false));
+        assertThat(svc.bindByPassword(cmd).userId()).isEqualTo(5L);
+        verify(accounts).bindIdentity(5L, UserAccounts.PROVIDER_WECHAT, "uUNION");
+        verify(accounts).linkOpenid(5L, "web", "wxWEB", "oWEB");
+        verify(otp, never()).verifySms(anyLong(), any(), any(), any());
+        verify(limiter.redis()).delete(anyString());
+    }
+
+    /** 账户页绑定（cn-#129）：记 unionid 与网站的 openid；微信属于别的账号时拒绝；没有 unionid 不绑。 */
+    @Test
+    void linkingFromTheAccountPage() {
+        when(accounts.get(7L)).thenReturn(user(7));
+        var web = new WechatAuthApi.WechatLoginCommand("web", "wxWEB", "oWEB", "uUNION", "1.1.1.1", "ua");
+        svc.link(7L, web);
+        verify(accounts).bindIdentity(7L, UserAccounts.PROVIDER_WECHAT, "uUNION");
+        verify(accounts).linkOpenid(7L, "web", "wxWEB", "oWEB");
+
+        when(accounts.userByIdentity(UserAccounts.PROVIDER_WECHAT, "uUNION")).thenReturn(8L);
+        assertThatThrownBy(() -> svc.link(7L, web))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(UserError.AUTH_WECHAT_ALREADY_BOUND.code()));
+        assertThatThrownBy(() -> svc.link(
+                        7L, new WechatAuthApi.WechatLoginCommand("web", "wxWEB", "oWEB", null, "1.1.1.1", "ua")))
+                .isInstanceOf(BizException.class);
     }
 
     @Test

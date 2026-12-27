@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 184 个路径、200 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 187 个路径、203 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -10,7 +10,7 @@
 
 - [站点设置](#站点设置)（3）
 - [登录与会话](#登录与会话)（28）
-- [登录与会话（手机号、微信）](#登录与会话手机号微信)（10）
+- [登录与会话（手机号、微信）](#登录与会话手机号微信)（13）
 - [账户资料](#账户资料)（4）
 - [收货地址](#收货地址)（5）
 - [行政区划](#行政区划)（1）
@@ -121,6 +121,7 @@ string[]
   servicePhone?: string
   taxInclusive?: boolean
   wechatBrowserLogin?: boolean
+  wechatWebLogin?: boolean
 }
 ```
 
@@ -149,8 +150,8 @@ string[]
 | POST | `/auth/sessions/revoke` | “不是我”：凭邮件中的一次性令牌登出该设备 |
 | DELETE | `/auth/sessions/{sessionId}` | 远程登出某个设备 |
 | POST | `/auth/social/bind` | 同邮箱账号：输入发到该邮箱的验证码后绑定并登录 |
-| GET | `/auth/social/identities` | 已绑定的第三方登录（Google、Apple、支付宝） |
-| DELETE | `/auth/social/identities/{provider}` | 解绑 Google、Apple 或支付宝登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件） |
+| GET | `/auth/social/identities` | 已绑定的第三方登录（Google、Apple、支付宝、微信） |
+| DELETE | `/auth/social/identities/{provider}` | 解绑 Google、Apple、支付宝或微信登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件） |
 | POST | `/auth/step-up/start` | 开始二次验证（查看凭证）：向账号邮箱发验证码 |
 | POST | `/auth/step-up/verify` | 校验验证码，返回 10 分钟有效的验证令牌 |
 | GET | `/auth/{provider}/authorize` | 跳转到身份提供方授权页 |
@@ -556,7 +557,7 @@ string[]
 
 ### GET /auth/social/identities
 
-已绑定的第三方登录（Google、Apple、支付宝）
+已绑定的第三方登录（Google、Apple、支付宝、微信）
 
 响应：
 
@@ -569,7 +570,7 @@ string[]
 
 ### DELETE /auth/social/identities/{provider}
 
-解绑 Google、Apple 或支付宝登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件）
+解绑 Google、Apple、支付宝或微信登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -659,11 +660,14 @@ string[]
 | GET | `/auth/alipay/callback` | 支付宝授权回调 |
 | GET | `/auth/alipay/link` | 已登录的买家绑定支付宝：跳转到支付宝授权页（15 分钟内没登录过先去重新登录） |
 | GET | `/auth/wechat/authorize` | 公众号 H5：跳转到微信网页授权页（只在微信内置浏览器里有效） |
-| POST | `/auth/wechat/bind-phone` | 微信首次登录绑定手机号（手机号已有账号则合并）并登录 |
+| POST | `/auth/wechat/bind-phone` | 微信首次登录绑定手机号（手机号已有账号则合并）并登录：手机号组件、短信验证码，或已有账号的登录密码 |
 | GET | `/auth/wechat/callback` | 公众号 H5：微信网页授权回调 |
 | POST | `/auth/wechat/login` | 小程序 / App 微信登录：用 code 换身份；已有账号即登录，否则返回 PHONE_REQUIRED 与绑定令牌 |
 | GET | `/auth/wechat/payer` | 公众号 H5：付款前静默授权取付款人 openid（只在微信内置浏览器里有效） |
 | GET | `/auth/wechat/payer-callback` | 公众号 H5：付款人静默授权回调（openid 记在会话里，跳回付款页） |
+| GET | `/auth/wechat/web/authorize` | 跳转到微信扫码登录页（电脑浏览器） |
+| GET | `/auth/wechat/web/callback` | 微信扫码登录回调 |
+| GET | `/auth/wechat/web/link` | 已登录的买家绑定微信：跳转到微信扫码页（15 分钟内没登录过先去重新登录） |
 
 ### GET /auth/alipay/authorize
 
@@ -732,7 +736,7 @@ string[]
 
 ### POST /auth/wechat/bind-phone
 
-微信首次登录绑定手机号（手机号已有账号则合并）并登录
+微信首次登录绑定手机号（手机号已有账号则合并）并登录：手机号组件、短信验证码，或已有账号的登录密码
 
 请求体：
 
@@ -743,6 +747,7 @@ string[]
   challengeId?: string
   challengeToken?: string
   code?: string
+  password?: string
   phone?: string
   phoneCode?: string
 }
@@ -814,6 +819,33 @@ string[]
 | --- | --- | --- | --- | --- |
 | `code` | 查询 | string | 否 |  |
 | `state` | 查询 | string | 否 |  |
+
+响应：无内容。
+
+### GET /auth/wechat/web/authorize
+
+跳转到微信扫码登录页（电脑浏览器）
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `next` | 查询 | string | 否 |  |
+
+响应：无内容。
+
+### GET /auth/wechat/web/callback
+
+微信扫码登录回调
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `code` | 查询 | string | 否 |  |
+| `state` | 查询 | string | 否 |  |
+
+响应：无内容。
+
+### GET /auth/wechat/web/link
+
+已登录的买家绑定微信：跳转到微信扫码页（15 分钟内没登录过先去重新登录）
 
 响应：无内容。
 
@@ -2403,6 +2435,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
       reason?: string
     }[]
     bizCode?: string
+    cancelRequested?: boolean
     createdAt?: string（ISO-8601 时间）
     lines?: {
       aftersaleStatus?: string
@@ -2448,13 +2481,19 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
       trackingNo?: string
     }
     orderNo?: string
+    parentOrderCount?: number
     parentOrderNo?: string
+    parentPayAmount?: {
+      amount?: string
+      currency?: string
+    }
     payAmount?: {
       amount?: string
       currency?: string
     }
     status?: string
     statusText?: string
+    subText?: string
   }[]
   page?: number
   size?: number
@@ -2488,6 +2527,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
 ```ts
 {
   aftersale?: number
+  aftersaleInProgress?: number
   completed?: number
   shipped?: number
   toReview?: number
@@ -2689,7 +2729,12 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     }[]
     orderNo?: string
     paidAt?: string（ISO-8601 时间）
+    parentOrderCount?: number
     parentOrderNo?: string
+    parentPayAmount?: {
+      amount?: string
+      currency?: string
+    }
     payDeadline?: string（ISO-8601 时间）
     paymentMethodBrief?: string
     price?: {
@@ -2754,6 +2799,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     timeline?: {
       at?: string（ISO-8601 时间）
       label?: string
+      text?: string
     }[]
   }[]
   parentOrderNo?: string
@@ -3003,7 +3049,12 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   }[]
   orderNo?: string
   paidAt?: string（ISO-8601 时间）
+  parentOrderCount?: number
   parentOrderNo?: string
+  parentPayAmount?: {
+    amount?: string
+    currency?: string
+  }
   payDeadline?: string（ISO-8601 时间）
   paymentMethodBrief?: string
   price?: {
@@ -3068,6 +3119,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   timeline?: {
     at?: string（ISO-8601 时间）
     label?: string
+    text?: string
   }[]
 }
 ```
@@ -3148,7 +3200,12 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   }[]
   orderNo?: string
   paidAt?: string（ISO-8601 时间）
+  parentOrderCount?: number
   parentOrderNo?: string
+  parentPayAmount?: {
+    amount?: string
+    currency?: string
+  }
   payDeadline?: string（ISO-8601 时间）
   paymentMethodBrief?: string
   price?: {
@@ -3213,6 +3270,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   timeline?: {
     at?: string（ISO-8601 时间）
     label?: string
+    text?: string
   }[]
 }
 ```
@@ -3974,6 +4032,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   }
   returnShipment?: {
     carrierCode?: string
+    carrierName?: string
     inspectRemark?: string
     inspectResult?: string
     labelFee?: {
@@ -4017,6 +4076,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   systemTrigger?: string
   timeline?: {
     action?: string
+    actionText?: string
     actorType?: string
     at?: string（ISO-8601 时间）
     content?: string

@@ -73,7 +73,8 @@ class CardPayCaptchaTest {
                         mock(PurchaseLimitService.class),
                         signer,
                         template,
-                        clock));
+                        clock),
+                orderLines);
         when(config.getInt(eq(CheckoutApplicationService.ZERO_PAY_DAILY_LIMIT), anyInt()))
                 .thenAnswer(a -> a.getArgument(1));
         when(payment.startPayment(any()))

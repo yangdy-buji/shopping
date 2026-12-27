@@ -3,7 +3,7 @@ import { AccountOverview } from "@/components/account/account-overview";
 import { RequireBuyer } from "@/components/account/require-buyer";
 import { headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
-import { canUseAlipayLogin } from "@/lib/device";
+import { canUseAlipayLogin, canUseWechatWebLogin } from "@/lib/device";
 import { getSiteSettings } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -12,11 +12,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AccountPage() {
-  const [{ alipayLogin }, h] = await Promise.all([getSiteSettings(), headers()]);
-  const alipay = alipayLogin && canUseAlipayLogin({ userAgent: h.get("user-agent") ?? "" });
+  const [{ alipayLogin, wechatWebLogin }, h] = await Promise.all([getSiteSettings(), headers()]);
+  const userAgent = h.get("user-agent") ?? "";
+  const alipay = alipayLogin && canUseAlipayLogin({ userAgent });
+  const wechat = wechatWebLogin && canUseWechatWebLogin({ userAgent });
   return (
     <RequireBuyer next="/account">
-      <AccountOverview alipay={alipay} />
+      <AccountOverview alipay={alipay} wechat={wechat} />
     </RequireBuyer>
   );
 }

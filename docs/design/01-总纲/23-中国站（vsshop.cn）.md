@@ -261,6 +261,8 @@
 
 **实现（支付宝登录，cn-#122）**：`shop.auth.login-methods` 加 `alipay`，与支付宝支付共用应用与密钥，开关 `shop.alipay-login.enabled` 缺省关。接口在 `/auth/alipay/`：`authorize`、`callback`、`bind-phone`（登录），`link`（已登录买家在账户页绑定，要求 15 分钟内登录过）。支付宝用户标识（open_id，没有时 user_id）存 `user_identity`（`ALIPAY`）；没绑过的先绑手机号：短信验证码，或已有账号的密码（不发短信），已有账号合并，否则注册（来源 `ALIPAY`）。一个支付宝只属于一个账号、一个账号只绑一个支付宝，不自动替换。**只支持电脑浏览器与支付宝 App 内置浏览器**：手机普通浏览器打开授权页，支付宝要求改用 App，回调会落在 App 里而不是原浏览器，所以不显示按钮，仍用密码或短信登录。
 
+**实现（电脑网页微信扫码，cn-#129）**：用微信开放平台“网站应用”，配了 AppID 与密钥才在电脑浏览器显示，配置 `shop.wechat-web-login.*`。接口 `GET /auth/wechat/web/authorize`、`/callback`（登录）与 `/link`（已登录买家绑定，要求 15 分钟内登录过）；没绑过的走 `POST /auth/wechat/bind-phone`，可用短信或已有账号的密码。账号按 unionid 匹配，与小程序共用 `user_identity`（`WECHAT`），所以网站应用与小程序要在同一个开放平台账号下；没有 unionid 按失败处理。解绑微信对各端都生效。
+
 ### 5.10 前端
 
 **现状**：buyer-web 用 next-intl 4，`SUPPORTED_LOCALES = ["en-US"]`（`src/i18n/config.ts`，须与后端 `shop.i18n.supported-locales` 一致），没有 `[locale]` 路由段；`src/proxy.ts` 负责安全头与支付页严格 CSP（`buildPaymentCsp`，`proxy.ts:54`）；站点设置接口 `GET /api/buyer/v1/site/settings`（`SiteSettingsController`）。
@@ -292,12 +294,13 @@
    **实现（C4-1b，cn-#41）**：公开接口只给当前生效的活动（其余 404 PROMO\_PROMOTION\_NOT\_FOUND），返回阶梯（按门槛升序）、包邮门槛、赠品、适用范围（品类 / 品牌 / 产品 / 标签与排除项）与“查看适用商品”路径 `/search?promotion={id}`；活动标签文案按站点：中国站“满¥99减¥10”“满¥59包邮”，美国站不变。买家站活动页随 C4-2。
 5. 包邮门槛、定价：按 B13 由运营配置，不在代码里。
 6. **小程序对接补充接口**（C5-3，cn-#56；两站共用，方案 `docs/plans/miniprogram-api-gaps.md`）：
-   - 订单各状态数量：`GET /api/buyer/v1/orders/counts` → `{ waitPay, waitShip, shipped, completed, aftersale }`（子单数，与订单列表页签同一套条件；待评价数用 `GET /reviews/pending`）。
+   - 订单各状态数量：`GET /api/buyer/v1/orders/counts` → `{ waitPay, waitShip, shipped, completed, aftersale, aftersaleInProgress }`（`aftersale` 含已处理完的，`aftersaleInProgress` 只算售后或取消处理中，cn-#130；子单数，与订单列表页签同一套条件；待评价数用 `GET /reviews/pending`）。
    - 资料手机号：`GET /api/buyer/v1/account/profile` 响应带 `phoneMasked`（中国大陆手机号 `138****1234`，其他号码只留末两位，没有为 null）；明文手机号不下发。
    - 站内信：`GET /inbox`、`GET /inbox/unread-count` 可按 `category`（`TRANSACTIONAL` / `MARKETING`）筛选，其他值 400；`GET /inbox/{id}` 取单条，不是本人的或不存在 404，不改已读状态。
    - 券详情与适用商品：`GET /coupons/{couponId}`（本人的券：列表项字段、适用范围摘要、`qualifyingItemsPath` = `/search?coupon={templateId}`）；`GET /catalog/search?coupon={templateId}` 只返回该券适用范围内的商品，响应带 `coupon { id, label }`；草稿或不存在的券模板结果为空，已暂停、已结束的模板仍给范围（已发出的券照常可用）；`promotion` 与 `coupon` 不能同传。
    - 删除订单（iteration-5 #1057）：`POST /orders/{orderNo}/delete`，整张卡片按父单 `POST /orders/parents/{parentOrderNo}/delete`，规则见 06-交易“买家删除订单”。
    - 从微信订单打开（cn-#124）：小程序后台的订单详情路径带的是支付流水号，`GET /orders/by-payment/{txnNo}` 换成本人的父单号与子单号，再打开详情；不属于本人按订单不存在。
+   - 微信订单里的商品名（cn-#128）：微信支付下单的 `description` 与发货信息的 `item_desc` 用真实商品名（标题 规格 数量，≤ 120 字，超长写“首个商品 等N种商品”），微信「小程序购物订单」原样展示。
    - 不提供：拼团、积分、删除消息、性别；头像存服务端待用户确认（一期只存小程序本机）。
 
 ### 5.12 部署与运维

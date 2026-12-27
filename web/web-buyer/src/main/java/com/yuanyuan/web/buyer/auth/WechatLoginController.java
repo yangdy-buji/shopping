@@ -116,8 +116,9 @@ class WechatLoginController {
     }
 
     /**
-     * 两种取手机号的方式二选一：{@code phoneCode}（小程序“手机号快速验证”组件，服务端向微信换号）；或 {@code phone} + {@code challengeId}
-     * + {@code code}（先用 {@code POST /auth/otp/send} 给该手机号发验证码）。H5 不传 bindToken（在会话里）。
+     * 三种确认手机号的方式选一种：{@code phoneCode}（小程序“手机号快速验证”组件，服务端向微信换号）；或 {@code phone} + {@code challengeId}
+     * + {@code code}（先用 {@code POST /auth/otp/send} 给该手机号发验证码）；已有账号也可以用 {@code phone} + {@code password}，不发短信（cn-#129）。
+     * H5 与网站扫码不传 bindToken（在会话里）。
      */
     /**
      * @param agreementAccepted 勾选了“已阅读并同意《用户协议》《隐私政策》，并确认已年满十四周岁”（中国站 cn-#63）：手机号还没有账号（将新建）时必须为
@@ -130,7 +131,8 @@ class WechatLoginController {
             String challengeId,
             String code,
             String challengeToken,
-            Boolean agreementAccepted) {
+            Boolean agreementAccepted,
+            String password) {
         @Override
         public String toString() {
             return "BindPhoneRequest[phoneCode=" + (phoneCode == null ? "null" : "***") + "]";
@@ -163,7 +165,7 @@ class WechatLoginController {
                 null);
     }
 
-    @Operation(summary = "微信首次登录绑定手机号（手机号已有账号则合并）并登录")
+    @Operation(summary = "微信首次登录绑定手机号（手机号已有账号则合并）并登录：手机号组件、短信验证码，或已有账号的登录密码")
     @PostMapping("/bind-phone")
     BuyerAuthController.BuyerSessionResponse bindPhone(
             @RequestBody BindPhoneRequest req, HttpServletRequest http, HttpServletResponse res) {
@@ -173,6 +175,27 @@ class WechatLoginController {
         if ((token == null || token.isBlank()) && session != null) {
             token = (String) session.getAttribute(BIND_ATTR);
         }
+        AuthApi.BuyerLoginResult r = req.password() == null || req.password().isBlank()
+                ? bindByPhoneProof(token, req, http)
+                : bindByPassword(token, req, http);
+        if (session != null) {
+            session.removeAttribute(BIND_ATTR);
+        }
+        String sid = login.establish(r, http, res);
+        return new BuyerAuthController.BuyerSessionResponse(
+                String.valueOf(r.userId()), r.displayName(), r.newlyRegistered(), login.sessionTokenFor(http, sid));
+    }
+
+    private AuthApi.BuyerLoginResult bindByPassword(String token, BindPhoneRequest req, HttpServletRequest http) {
+        if (req.phone() == null || req.phone().isBlank()) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        return wechatAuth.bindByPassword(new WechatAuthApi.WechatBindPasswordCommand(
+                token, req.phone(), req.password(), BuyerAuthController.clientIp(http), req.challengeToken()));
+    }
+
+    /** 小程序手机号组件或短信验证码。 */
+    private AuthApi.BuyerLoginResult bindByPhoneProof(String token, BindPhoneRequest req, HttpServletRequest http) {
         String phone;
         boolean verified;
         Long challengeId = null;
@@ -191,7 +214,7 @@ class WechatLoginController {
             challengeId = BuyerAuthController.parseId(req.challengeId());
             verified = false;
         }
-        AuthApi.BuyerLoginResult r = wechatAuth.bindPhone(new WechatAuthApi.WechatBindPhoneCommand(
+        return wechatAuth.bindPhone(new WechatAuthApi.WechatBindPhoneCommand(
                 token,
                 phone,
                 verified,
@@ -204,12 +227,6 @@ class WechatLoginController {
                 req.challengeToken(),
                 req.agreementAccepted(),
                 com.yuanyuan.common.web.ClientHeaders.clientType(http)));
-        if (session != null) {
-            session.removeAttribute(BIND_ATTR);
-        }
-        String sid = login.establish(r, http, res);
-        return new BuyerAuthController.BuyerSessionResponse(
-                String.valueOf(r.userId()), r.displayName(), r.newlyRegistered(), login.sessionTokenFor(http, sid));
     }
 
     @Operation(summary = "公众号 H5：跳转到微信网页授权页（只在微信内置浏览器里有效）")

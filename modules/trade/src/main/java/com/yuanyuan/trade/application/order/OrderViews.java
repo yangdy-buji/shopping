@@ -259,7 +259,9 @@ public class OrderViews {
                         SiteContext.currency()),
                 cancelRequested(o),
                 returningToSender(o),
-                o.bizCode);
+                o.bizCode,
+                f.siblings(o.parentOrderNo).size(),
+                parentPayAmount(p));
     }
 
     /** 付款后取消已发起、子单仍待发货（取消处理中）；与 {@link #subText} 的 “Cancellation requested” 同一判定。 */
@@ -296,6 +298,11 @@ public class OrderViews {
      */
     static boolean zeroPay(ParentOrderRow p) {
         return p != null && p.totalPayAmount != null && p.totalPayAmount.signum() == 0;
+    }
+
+    /** 父单应付合计：付款与未付款取消都按父单生效。 */
+    static Money parentPayAmount(ParentOrderRow p) {
+        return p == null || p.totalPayAmount == null ? null : Money.of(p.totalPayAmount, SiteContext.currency());
     }
 
     static String subText(TradeOrderRow o, ParentOrderRow p) {

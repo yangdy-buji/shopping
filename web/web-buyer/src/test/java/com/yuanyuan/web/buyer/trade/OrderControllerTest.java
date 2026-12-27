@@ -147,7 +147,9 @@ class OrderControllerTest {
                 Money.usd(new BigDecimal("12.50")),
                 cancelRequested,
                 returning,
-                "self.vsmall.2c");
+                "self.vsmall.2c",
+                2,
+                Money.usd(new BigDecimal("30.00")));
     }
 
     /** 订单详情（变更 iteration-5 #742 #743 #746）：已退金额、退回途中来自交易，退款中 / 取消处理中由售后判定，web 层只转述。 */
@@ -159,6 +161,9 @@ class OrderControllerTest {
         assertThat(r.refundedAmount().amount()).isEqualTo("12.50");
         assertThat(r.progress()).isEqualTo("REFUND_IN_PROGRESS");
         assertThat(r.returningToSender()).isFalse();
+        // 付款与未付款取消按父单生效：子单数与父单应付合计原样给客户端说明（cn-#130）
+        assertThat(r.parentOrderCount()).isEqualTo(2);
+        assertThat(r.parentPayAmount().amount()).isEqualTo("30.00");
 
         when(orders.detail(42L, "S2")).thenReturn(detail("S2", false, true));
         when(aftersales.orderProgress("S2")).thenReturn(Optional.empty());
@@ -210,6 +215,6 @@ class OrderControllerTest {
         // 模块接口的缺省实现（测试装配、旧实现）给全 0，不是 null
         assertThat(mock(BuyerOrderApi.class, org.mockito.Mockito.CALLS_REAL_METHODS)
                         .counts(42L))
-                .isEqualTo(new BuyerOrderApi.OrderCounts(0, 0, 0, 0, 0));
+                .isEqualTo(new BuyerOrderApi.OrderCounts(0, 0, 0, 0, 0, 0));
     }
 }

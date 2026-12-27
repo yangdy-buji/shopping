@@ -938,7 +938,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 已绑定的第三方登录（Google、Apple、支付宝） */
+        /** 已绑定的第三方登录（Google、Apple、支付宝、微信） */
         get: operations["listSocialIdentities"];
         put?: never;
         post?: never;
@@ -958,7 +958,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** 解绑 Google、Apple 或支付宝登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件） */
+        /** 解绑 Google、Apple、支付宝或微信登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件） */
         delete: operations["unbindSocialIdentity"];
         options?: never;
         head?: never;
@@ -1025,7 +1025,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 微信首次登录绑定手机号（手机号已有账号则合并）并登录 */
+        /** 微信首次登录绑定手机号（手机号已有账号则合并）并登录：手机号组件、短信验证码，或已有账号的登录密码 */
         post: operations["bindPhone"];
         delete?: never;
         options?: never;
@@ -1093,6 +1093,57 @@ export interface paths {
         };
         /** 公众号 H5：付款人静默授权回调（openid 记在会话里，跳回付款页） */
         get: operations["payerCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/wechat/web/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 跳转到微信扫码登录页（电脑浏览器） */
+        get: operations["wechatWebAuthorize"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/wechat/web/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 微信扫码登录回调 */
+        get: operations["wechatWebCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/wechat/web/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 已登录的买家绑定微信：跳转到微信扫码页（15 分钟内没登录过先去重新登录） */
+        get: operations["linkWechat"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3359,6 +3410,7 @@ export interface components {
         };
         AfsLog: {
             action?: string;
+            actionText?: string;
             actorType?: string;
             /** Format: date-time */
             at?: string;
@@ -3436,6 +3488,7 @@ export interface components {
         };
         AfsShipment: {
             carrierCode?: string;
+            carrierName?: string;
             inspectRemark?: string;
             inspectResult?: string;
             labelFee?: components["schemas"]["AfsMoney"];
@@ -3539,6 +3592,7 @@ export interface components {
             challengeId?: string;
             challengeToken?: string;
             code?: string;
+            password?: string;
             phone?: string;
             phoneCode?: string;
         };
@@ -4534,19 +4588,26 @@ export interface components {
         OrderCardResponse: {
             actions?: components["schemas"]["ActionResponse"][];
             bizCode?: string;
+            cancelRequested?: boolean;
             /** Format: date-time */
             createdAt?: string;
             lines?: components["schemas"]["LineResponse"][];
             logistics?: components["schemas"]["LogisticsSummary"];
             orderNo?: string;
+            /** Format: int32 */
+            parentOrderCount?: number;
             parentOrderNo?: string;
+            parentPayAmount?: components["schemas"]["TradeMoney"];
             payAmount?: components["schemas"]["TradeMoney"];
             status?: string;
             statusText?: string;
+            subText?: string;
         };
         OrderCountsResponse: {
             /** Format: int64 */
             aftersale?: number;
+            /** Format: int64 */
+            aftersaleInProgress?: number;
             /** Format: int64 */
             completed?: number;
             /** Format: int64 */
@@ -4568,7 +4629,10 @@ export interface components {
             orderNo?: string;
             /** Format: date-time */
             paidAt?: string;
+            /** Format: int32 */
+            parentOrderCount?: number;
             parentOrderNo?: string;
+            parentPayAmount?: components["schemas"]["TradeMoney"];
             /** Format: date-time */
             payDeadline?: string;
             paymentMethodBrief?: string;
@@ -5328,6 +5392,7 @@ export interface components {
             servicePhone?: string;
             taxInclusive?: boolean;
             wechatBrowserLogin?: boolean;
+            wechatWebLogin?: boolean;
         };
         SocialIdentityItem: {
             /** Format: date-time */
@@ -5471,6 +5536,7 @@ export interface components {
             /** Format: date-time */
             at?: string;
             label?: string;
+            text?: string;
         };
         TokenOptOutRequest: {
             token?: string;
@@ -7253,6 +7319,65 @@ export interface operations {
                 code?: string;
                 state?: string;
             };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    wechatWebAuthorize: {
+        parameters: {
+            query?: {
+                next?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    wechatWebCallback: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    linkWechat: {
+        parameters: {
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;

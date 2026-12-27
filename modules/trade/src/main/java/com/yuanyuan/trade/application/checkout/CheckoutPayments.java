@@ -14,7 +14,9 @@ import com.yuanyuan.trade.api.CheckoutApi.CheckPaymentRiskCommand;
 import com.yuanyuan.trade.api.CheckoutApi.RiskTicketView;
 import com.yuanyuan.trade.api.CheckoutApi.SubmitOrderView;
 import com.yuanyuan.trade.api.TradeError;
+import com.yuanyuan.trade.application.order.GoodsText;
 import com.yuanyuan.trade.application.order.OrderBizCodeService;
+import com.yuanyuan.trade.application.order.OrderLines;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.CheckoutSnapshot;
 import com.yuanyuan.trade.infrastructure.TradeSqlMapper;
@@ -51,6 +53,10 @@ public class CheckoutPayments {
     private final Clock clock;
     private final OrderBizCodeService bizCodes;
     private final CheckoutPaymentRisk paymentRisk;
+    private final OrderLines orderLines;
+
+    /** 卡 / PayPal 不带商品描述。 */
+    private static final String NO_GOODS_DESCRIPTION = null;
 
     CheckoutPayments(
             CheckoutStore store,
@@ -61,7 +67,8 @@ public class CheckoutPayments {
             TransactionTemplate tx,
             Clock clock,
             OrderBizCodeService bizCodes,
-            CheckoutPaymentRisk paymentRisk) {
+            CheckoutPaymentRisk paymentRisk,
+            OrderLines orderLines) {
         this.store = store;
         this.sql = sql;
         this.payment = payment;
@@ -71,6 +78,7 @@ public class CheckoutPayments {
         this.clock = clock;
         this.bizCodes = bizCodes;
         this.paymentRisk = paymentRisk;
+        this.orderLines = orderLines;
     }
 
     /** 支付编排的输入（下单即支付与重新支付共用）。 */
@@ -224,7 +232,8 @@ public class CheckoutPayments {
                 req.sessionId(),
                 bizCode,
                 req.paymentMethod().payerOpenId(),
-                req.paymentMethod().clientType()));
+                req.paymentMethod().clientType(),
+                NO_GOODS_DESCRIPTION));
     }
 
     /** 短事务回写父单的支付单号。 */
@@ -327,7 +336,8 @@ public class CheckoutPayments {
                     req.sessionId(),
                     bizCode,
                     req.paymentMethod().payerOpenId(),
-                    req.paymentMethod().clientType()));
+                    req.paymentMethod().clientType(),
+                    goodsDescription(req, method)));
             payNo = start.payNo();
             String no = payNo;
             tx.executeWithoutResult(st ->
@@ -357,6 +367,19 @@ public class CheckoutPayments {
                     "FAILED",
                     null,
                     e.code());
+        }
+    }
+
+    /** 微信支付下单用的商品描述（cn-#128）；只是展示文案，取不到时返回 null（渠道用缺省文案），不影响付款。 */
+    private String goodsDescription(PayRequest req, PaymentMethodType method) {
+        if (method != PaymentMethodType.WECHAT_PAY) {
+            return null;
+        }
+        try {
+            return GoodsText.ofOrder(orderLines.itemsOf(req.orderNos()));
+        } catch (RuntimeException e) {
+            log.warn("goods description failed: parent={}, {}", req.parentOrderNo(), e.toString());
+            return null;
         }
     }
 

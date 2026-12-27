@@ -115,7 +115,9 @@ class DisputeEvidenceAssemblerTest {
                 Money.zero(),
                 false,
                 false,
-                "self.vsmall.2c");
+                "self.vsmall.2c",
+                1,
+                null);
     }
 
     static PackageView pkg(Direction dir, String zip) {

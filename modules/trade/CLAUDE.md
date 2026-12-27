@@ -316,3 +316,6 @@
 - `BuyerOrderApi.delete`：动作 `DELETE`（COMPLETED / CLOSED，无进行中售后与拒付）→ `OrderProgressMapper.markBuyerDeleted` 条件更新 `trade_order.buyer_deleted_at`（V202612229929），日志 `BUYER_DELETE`；只隐藏不删数据，重复删除返回首次时间。`deleteByParent` 按父单逐个子单同一判定，能删的删、不能删的返回
 - 买家口径一律经 `BuyerOrderService.visible` / `owned`；客服、个人信息导出、已有售后单用 `detailIncludingDeleted` / `listIncludingDeleted`。不经交易取数的买家接口（发票、券码、评价、申请售后）在 web-buyer 用 `deletedOrderNos` / `requireNotDeleted` 过滤，新增按订单号的买家接口也要接上
 - 测试：`domain/DeleteOrderPolicyTest`、`application/order/BuyerOrderOwnershipTest`、中国站整链 `CnSiteIntegrationTest#buyerConfirmsReceiptUnlessAfterSalesHoldsIt`
+
+## 微信里的商品描述（变更 cn-#128）
+- `application/order/GoodsText`：微信支付下单 `description`（`CheckoutPayments.goodsDescription`，只对 WECHAT_PAY，失败返回 null 不影响付款）与发货信息 `item_desc`（`WechatShippingListener`）共用；标题 + 规格（标题已含的不重复）+ 数量，≤ 120 码点，超长写“等N种商品”；半角逗号与反引号会替换，否则微信对账单分列错位。测试 `GoodsTextTest`

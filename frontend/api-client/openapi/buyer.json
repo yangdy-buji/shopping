@@ -1967,7 +1967,7 @@
             "description": "OK"
           }
         },
-        "summary": "已绑定的第三方登录（Google、Apple、支付宝）",
+        "summary": "已绑定的第三方登录（Google、Apple、支付宝、微信）",
         "tags": [
           "buyer-auth"
         ]
@@ -1991,7 +1991,7 @@
             "description": "OK"
           }
         },
-        "summary": "解绑 Google、Apple 或支付宝登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件）",
+        "summary": "解绑 Google、Apple、支付宝或微信登录（邮箱或手机号仍可登录；有邮箱的发安全提醒邮件）",
         "tags": [
           "buyer-auth"
         ]
@@ -2098,7 +2098,7 @@
             "description": "OK"
           }
         },
-        "summary": "微信首次登录绑定手机号（手机号已有账号则合并）并登录",
+        "summary": "微信首次登录绑定手机号（手机号已有账号则合并）并登录：手机号组件、短信验证码，或已有账号的登录密码",
         "tags": [
           "买家认证"
         ]
@@ -2218,6 +2218,76 @@
           }
         },
         "summary": "公众号 H5：付款人静默授权回调（openid 记在会话里，跳回付款页）",
+        "tags": [
+          "买家认证"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/wechat/web/authorize": {
+      "get": {
+        "operationId": "wechatWebAuthorize",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "next",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "跳转到微信扫码登录页（电脑浏览器）",
+        "tags": [
+          "买家认证"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/wechat/web/callback": {
+      "get": {
+        "operationId": "wechatWebCallback",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "微信扫码登录回调",
+        "tags": [
+          "买家认证"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/wechat/web/link": {
+      "get": {
+        "operationId": "linkWechat",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "已登录的买家绑定微信：跳转到微信扫码页（15 分钟内没登录过先去重新登录）",
         "tags": [
           "买家认证"
         ]
@@ -7355,6 +7425,9 @@
           "action": {
             "type": "string"
           },
+          "actionText": {
+            "type": "string"
+          },
           "actorType": {
             "type": "string"
           },
@@ -7587,6 +7660,9 @@
         "type": "object",
         "properties": {
           "carrierCode": {
+            "type": "string"
+          },
+          "carrierName": {
             "type": "string"
           },
           "inspectRemark": {
@@ -7880,6 +7956,9 @@
             "type": "string"
           },
           "code": {
+            "type": "string"
+          },
+          "password": {
             "type": "string"
           },
           "phone": {
@@ -10697,6 +10776,9 @@
           "bizCode": {
             "type": "string"
           },
+          "cancelRequested": {
+            "type": "boolean"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -10713,8 +10795,15 @@
           "orderNo": {
             "type": "string"
           },
+          "parentOrderCount": {
+            "type": "integer",
+            "format": "int32"
+          },
           "parentOrderNo": {
             "type": "string"
+          },
+          "parentPayAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
           },
           "payAmount": {
             "$ref": "#/components/schemas/TradeMoney"
@@ -10724,6 +10813,9 @@
           },
           "statusText": {
             "type": "string"
+          },
+          "subText": {
+            "type": "string"
           }
         }
       },
@@ -10731,6 +10823,10 @@
         "type": "object",
         "properties": {
           "aftersale": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "aftersaleInProgress": {
             "type": "integer",
             "format": "int64"
           },
@@ -10788,8 +10884,15 @@
             "type": "string",
             "format": "date-time"
           },
+          "parentOrderCount": {
+            "type": "integer",
+            "format": "int32"
+          },
           "parentOrderNo": {
             "type": "string"
+          },
+          "parentPayAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
           },
           "payDeadline": {
             "type": "string",
@@ -13022,6 +13125,9 @@
           },
           "wechatBrowserLogin": {
             "type": "boolean"
+          },
+          "wechatWebLogin": {
+            "type": "boolean"
           }
         }
       },
@@ -13406,6 +13512,9 @@
             "format": "date-time"
           },
           "label": {
+            "type": "string"
+          },
+          "text": {
             "type": "string"
           }
         }

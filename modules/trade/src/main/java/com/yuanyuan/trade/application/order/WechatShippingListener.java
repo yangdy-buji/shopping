@@ -136,24 +136,17 @@ class WechatShippingListener {
                 || open.stream().anyMatch(o -> !VIRTUAL.contains(FulfillmentType.orPhysical(o.fulfillmentType)))) {
             return; // 有实物子单：按快递在 OrderShipped 时上传
         }
-        List<String> lines = new ArrayList<>();
+        List<GoodsText.Line> lines = new ArrayList<>();
         for (TradeOrderRow o : open) {
             FulfillmentApi.VirtualOrderState st = fulfillment.virtualState(o.orderNo);
             if (st == null || !st.issued()) {
                 return; // 还有虚拟子单没发完，等它的 FulfillmentSucceeded
             }
             for (OrderItemRow i : orders.itemsOf(o.orderNo)) {
-                String title = i.title == null ? "" : i.title.trim();
-                if (!title.isEmpty()) {
-                    lines.add(
-                            i.quantity == null
-                                    ? title
-                                    : title + "*"
-                                            + i.quantity.stripTrailingZeros().toPlainString());
-                }
+                GoodsText.add(lines, i, i.quantity, "*");
             }
         }
-        String desc = lines.isEmpty() ? null : String.join("；", lines);
+        String desc = GoodsText.join(lines);
         PaymentShippingApi.RequestOutcome r =
                 shipping.requestShippingUpload(new PaymentShippingApi.ShippingUploadRequest(
                         parentOrderNo,
@@ -227,19 +220,12 @@ class WechatShippingListener {
         }
     }
 
-    /** 商品描述：标题*数量，多行用「；」连接（接入包截到 120 字）。 */
+    /** 包裹的商品描述：标题 规格*数量，口径见 {@link GoodsText}。 */
     static String describe(FulfillmentApi.PackageView p, Map<Long, OrderItemRow> items) {
-        String s = p.items().stream()
-                .map(i -> {
-                    OrderItemRow row = items.get(i.itemId());
-                    String title = row == null || row.title == null ? "" : row.title.trim();
-                    return title.isEmpty()
-                            ? null
-                            : title + "*"
-                                    + i.quantity().value().stripTrailingZeros().toPlainString();
-                })
-                .filter(java.util.Objects::nonNull)
-                .collect(Collectors.joining("；"));
-        return s.isEmpty() ? null : s;
+        List<GoodsText.Line> lines = new ArrayList<>();
+        p.items()
+                .forEach(i ->
+                        GoodsText.add(lines, items.get(i.itemId()), i.quantity().value(), "*"));
+        return GoodsText.join(lines);
     }
 }

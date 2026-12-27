@@ -35,6 +35,8 @@ export interface SiteSettings {
   wechatBrowserLogin: boolean;
   /** 能否用支付宝登录（应用已配齐且开关已打开，cn-#122）：为 false 时登录页与账户页不显示。 */
   alipayLogin: boolean;
+  /** 电脑浏览器能否用微信扫码登录（cn-#129）：开放平台网站应用已配齐。 */
+  wechatWebLogin: boolean;
   /** 全站顶部公告（CMS“顶部公告”当前生效的一条，变更 iteration-5 #1044）；没有或取不到设置时为 undefined，不显示公告条。 */
   announcement?: SiteAnnouncement;
 }
@@ -168,6 +170,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   loginMethods: DEFAULT_LOGIN_METHODS,
   wechatBrowserLogin: false,
   alipayLogin: false,
+  wechatWebLogin: false,
 };
 
 const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
@@ -240,6 +243,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
       loginMethods: parseLoginMethods(s?.loginMethods),
       wechatBrowserLogin: s?.wechatBrowserLogin === true,
       alipayLogin: s?.alipayLogin === true,
+      wechatWebLogin: s?.wechatWebLogin === true,
       announcement: parseAnnouncement(s?.announcement),
     };
   } catch {

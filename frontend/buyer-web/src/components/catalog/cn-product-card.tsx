@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { formatMoney, type Money } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { productHref, quickAddMode, type ItemCard, type MoneyDto } from "@/lib/catalog";
+import { hasStrikePrice, productHref, quickAddMode, type ItemCard, type MoneyDto } from "@/lib/catalog";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import { CardFavoriteButton } from "./card-favorite-button";
 import { CardQuickAdd } from "./card-quick-add";
@@ -59,7 +59,7 @@ export function CnProductCard({ item, priority = false, feature = false }: { ite
             <p className="flex flex-wrap items-baseline gap-x-2">
               {(item.offerCount ?? 1) > 1 && <span className="text-ink-muted">{t("sellersFrom", { offerCount: String(item.offerCount ?? "") })}</span>}
               <span className={clsx("font-semibold text-ink", feature ? "text-lg md:text-xl" : "text-base")}>{money(price)}</span>
-              {strike && strike.amount !== price.amount && (
+              {hasStrikePrice(strike, price) && (
                 <span className="text-ink-muted">
                   <span className="sr-only">{t("listPrice")}</span>
                   <s>{money(strike)}</s>

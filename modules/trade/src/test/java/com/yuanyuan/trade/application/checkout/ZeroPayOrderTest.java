@@ -94,7 +94,8 @@ class ZeroPayOrderTest {
                 template,
                 clock,
                 bizCodes,
-                new CheckoutPaymentRisk(orderLines, tradeSql, risk, promotion, limits, signer, template, clock));
+                new CheckoutPaymentRisk(orderLines, tradeSql, risk, promotion, limits, signer, template, clock),
+                orderLines);
         results = new SubmitResultQuery(store, orderLines, tradeSql, payment, clock, service);
         submitter = new CheckoutApplicationService(
                 store,

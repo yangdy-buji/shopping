@@ -17,6 +17,7 @@ import com.yuanyuan.common.Quantity;
 import com.yuanyuan.web.buyer.site.StatusTexts;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /** 买家端售后接口的响应（id 与金额以字符串收发，金额为 {amount, currency}）。 */
 final class AftersaleResponses {
@@ -148,8 +149,10 @@ final class AftersaleResponses {
             String inspectResult,
             String inspectRemark,
             String labelIssue,
-            String trackException) {
-        static AfsShipment of(ReturnShipmentView v) {
+            String trackException,
+            String carrierName) {
+        /** @param carrierNames 承运商编码到名称；查不到名称时 carrierName 为空，客户端回落编码 */
+        static AfsShipment of(ReturnShipmentView v, Map<String, String> carrierNames) {
             return v == null
                     ? null
                     : new AfsShipment(
@@ -165,7 +168,8 @@ final class AftersaleResponses {
                             v.inspectResult() == null ? null : v.inspectResult().name(),
                             v.inspectRemark(),
                             v.labelIssue(),
-                            v.trackException());
+                            v.trackException(),
+                            v.carrierCode() == null ? null : carrierNames.get(v.carrierCode()));
         }
     }
 
@@ -175,7 +179,8 @@ final class AftersaleResponses {
             String content,
             AfsMoney proposedAmount,
             List<String> evidenceUrls,
-            Instant at) {
+            Instant at,
+            String actionText) {
         static AfsLog of(LogView l) {
             return new AfsLog(
                     l.actorType().name(),
@@ -183,7 +188,8 @@ final class AftersaleResponses {
                     l.content(),
                     AfsMoney.of(l.proposedAmount()),
                     l.evidenceUrls(),
-                    l.at());
+                    l.at(),
+                    StatusTexts.aftersaleAction(l.action().name()));
         }
     }
 
@@ -204,11 +210,11 @@ final class AftersaleResponses {
             String refundTo,
             AfsReturnAddress returnAddress) {
         static AfsDetail of(AftersaleDetailView d) {
-            return of(d, null);
+            return of(d, null, Map.of());
         }
 
         /** @param refundTo 退款原路退回的支付方式摘要（如 “PayPal”“Visa •••• 4242”，迭代 5 切片 5E），取自订单的付款方式 */
-        static AfsDetail of(AftersaleDetailView d, String refundTo) {
+        static AfsDetail of(AftersaleDetailView d, String refundTo, Map<String, String> carrierNames) {
             return new AfsDetail(
                     AfsSummary.of(d.summary()),
                     d.systemTrigger() == null ? null : d.systemTrigger().name(),
@@ -220,7 +226,7 @@ final class AftersaleResponses {
                     AfsMoney.of(d.returnLabelFee()),
                     AfsMoney.of(d.giftDeduction()),
                     d.caseNo(),
-                    AfsShipment.of(d.returnShipment()),
+                    AfsShipment.of(d.returnShipment(), carrierNames),
                     d.timeline().stream().map(AfsLog::of).toList(),
                     d.actions(),
                     refundTo,

@@ -413,6 +413,7 @@ class PaymentBizCodeIntegrationTest {
                 "sess-" + BUYER,
                 bizCode,
                 null,
+                null,
                 null);
     }
 

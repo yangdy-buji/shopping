@@ -68,6 +68,7 @@ class CheckoutPaymentService {
     static final String NO_PAYER_OPENID = null;
 
     static final String NO_CLIENT_TYPE = null;
+    static final String NO_GOODS_DESCRIPTION = null;
     /** 内部“无需支付”（零元单，变更 iteration-5 #781）：没有渠道，不调用 ChannelPaymentApi，不参与路由、对账与退款。 */
     static final String INTERNAL = "internal";
 
@@ -257,7 +258,8 @@ class CheckoutPaymentService {
                                     cmd.sessionId(),
                                     cmd.bizCode(),
                                     NO_PAYER_OPENID,
-                                    NO_CLIENT_TYPE),
+                                    NO_CLIENT_TYPE,
+                                    NO_GOODS_DESCRIPTION),
                             SavedMethodService.Setup.NONE,
                             known(all)));
             PaymentResultProcessor.Outcome out =
@@ -459,7 +461,8 @@ class CheckoutPaymentService {
                             ? com.yuanyuan.channel.payment.api.SetupFutureUsage.ON_SESSION
                             : null,
                     CaptureMode.AUTOMATIC,
-                    null,
+                    // 只给微信：Stripe 把它当账单后缀、支付宝标题限制特殊字符（cn-#128）
+                    wechat ? blankToNull(cmd.goodsDescription()) : null,
                     order.parentOrderNo,
                     Map.of("parent_order_no", order.parentOrderNo),
                     wechat ? blankToNull(cmd.payerOpenId()) : null,
