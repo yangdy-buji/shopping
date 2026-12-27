@@ -107,7 +107,7 @@ public class SplitStep implements PriceStep {
             boolean physical = g.fulfillmentType() == FulfillmentType.PHYSICAL;
             // 服务方配送的分组没有配送方式可选、不估算承运时效（日期由买家选的时段决定）
             boolean provider = g.lineKeys().stream().anyMatch(facts.providerDelivery::containsKey);
-            facts.shippingOptions.put(g.groupKey(), physical && !provider ? SplitPlanner.PHYSICAL_METHODS : List.of());
+            facts.shippingOptions.put(g.groupKey(), physical && !provider ? SplitPlanner.physicalMethods() : List.of());
             if (!provider) {
                 estimate(fulfillment, ctx, facts, g);
             }
