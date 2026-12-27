@@ -285,6 +285,55 @@ FROM admin_account GROUP BY break_glass;
 
 应为：`break_glass = 0` 的 `with_totp` 为 0；应急账号的不变。最后删除 `~/staff-import` 下的报告与映射文件。
 
+## 美国站正式环境（5-#1060，2026-12-27）
+
+用户 2026-12-27 决定正式后台在彩排阶段就切到 Passport。此时没有员工账号，**不做第 3–5 节的导入**，也不打开 Passport 的导入开关。非密钥项已在 `prod.env`。
+
+1. **登记**（Passport 全局管理员本人）：登录 https://passport.yangdy.com ，在该页面的开发者工具控制台粘贴执行。它登记应用和客户端（要求二次验证，不开一键登录）、绑定并启用权限管理，弹窗显示一次客户端密钥。
+
+   ```js
+   (async () => {
+     const csrf = await (await fetch('/api/csrf')).json();
+     const send = async (method, path, body) => {
+       const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.token }, body: JSON.stringify(body) });
+       const j = await r.json().catch(() => ({}));
+       if (!r.ok) throw new Error(`${path} ${r.status} ${j.error || ''} ${j.message || ''}`);
+       return j;
+     };
+     const app = 'shopping-us', client = 'shopping-admin-us', admin = 'https://admin.vsgoods.com';
+     const apps = await (await fetch('/api/admin/applications')).json();
+     if (!apps.some((a) => a.appKey === app)) {
+       await send('POST', '/api/admin/applications', { appKey: app, name: '美国站正式后台', schemaKey: 'empty-v1', enabled: true });
+     }
+     const created = await send('POST', '/api/admin/clients', {
+       name: client, type: 'CONFIDENTIAL_WEB', requirePkce: true, mfaPolicy: 'REQUIRED',
+       authorizationGrantTypes: ['authorization_code', 'client_credentials'],
+       scopes: ['openid', 'profile', 'email', 'permissions', 'rbac.catalog', 'rbac.read'],
+       redirectUris: [`${admin}/api/admin/v1/auth/passport/callback`],
+       postLogoutRedirectUris: [`${admin}/login`],
+       eventEndpoint: `${admin}/api/admin/v1/auth/passport/events`,
+     });
+     prompt('登记成功。复制这个密钥（只显示一次）', created.clientSecret);
+     await send('PUT', `/api/admin/clients/${client}/profile-policy`, { appKey: app, readableFields: [], legacyChunfeng: false });
+     await send('PUT', `/api/admin/apps/${app}/rbac`, { enabled: true, requireMembership: true });
+     console.log('全部完成');
+   })().catch((e) => console.error('没有完成：', e.message));
+   ```
+
+2. **存密钥**（本人，在 vs 的终端）：密钥不进仓库、不发到聊天里。
+
+   ```bash
+   ssh -t shop@shop-prod 'bash -c "read -rsp 粘贴密钥后回车: s; { echo; echo PASSPORT_CLIENT_SECRET=\$s; } >> ~/.config/yuanyuan/prod.secrets; echo; echo 已保存"'
+   ```
+
+3. **应急账号**：切换前按“应急账号”第 1 节把 `ops@vsgoods.com` 设为 `break_glass = 1`。
+4. **Cloudflare Access**：`admin.vsgoods.com` 在彩排期间由 Access 挡住，要给路径 `/api/admin/v1/auth/passport/events` 单独放行，否则账号变更推送进不来，只能靠 15 分钟对账。
+5. **切换**：在主机 `prod.secrets` 追加 `STAFF_AUTH_MODE=PASSPORT`，用含 5-#1060 的版本重新部署。web 日志出现 `passport permission catalog registered` 即权限目录已登记。
+6. **加成员**：在 Passport 控制台的“美国站正式后台”应用下把员工加为成员并给角色，再从 https://admin.vsgoods.com/login 登录。
+7. **退回**：删掉 `STAFF_AUTH_MODE` 那一行，重新部署。
+
+彩排结束清空数据库后，第 3、5 步要重做；Passport 里的应用、客户端和成员不受影响。
+
 ## 应急账号
 
 `PASSPORT` 模式下，员工统一经 Passport 登录。Passport 不可用时，最后的手段是本地应急账号（规格 §7.8）：
