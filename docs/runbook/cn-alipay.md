@@ -9,7 +9,7 @@
 - 接口加签方式选**公钥模式**、RSA2：应用私钥（自己生成，PKCS#8）与支付宝公钥（开放平台上传应用公钥后取得）。本包不支持公钥证书模式。
 - 卖家 ID（PID，2088 开头）：填了就核对通知的 seller_id。
 - 正式应用“共帆优选”（2026-12-25 上线，AppID `2021007135651927`）：凭证在 Roo 出海（voyageseek）空间 `vk_f711fab2-5cff-4bd8-a96d-73f616e869db`，含应用私钥（单行 PKCS#8）、应用公钥、支付宝公钥与卖家 ID；私钥与平台登记的应用公钥已核对配对；2026-12-25 用它在测试站做过一笔 0.10 元付款和全额退款。
-- 沙箱凭证已登记在 Roo 出海（voyageseek）空间：应用 `vk_bdb28dd0-5579-48a5-b71f-ed6e1b4c7228`、买家 `vk_885f6767-8c8b-4fb3-a374-94de3457cce2`、商家 `vk_e9b80bc8-d129-4ed5-883d-eeeccb8feddf`；中国站 staging 已接沙箱（cn-#90）。
+- 沙箱凭证已登记在 Roo 出海（voyageseek）空间：应用 `vk_bdb28dd0-5579-48a5-b71f-ed6e1b4c7228`、买家 `vk_885f6767-8c8b-4fb3-a374-94de3457cce2`、商家 `vk_e9b80bc8-d129-4ed5-883d-eeeccb8feddf`；中国站 staging 2026-12-23 至 12-27 接的是沙箱（cn-#90），之后改为正式（cn-#131）。
 - 沙箱联调记录（2026-12-23，`4c72a8616`，订单 S213572812166295142641，25.85 元）：付款通知经公网送达并验签通过，由通知更新支付单；签名错误的通知返回 400；待发货时买家取消，约 3 秒全额退款，库存恢复，支付宝侧查询一致。未测：部分退款、发货后退货退款、次日对账。
 - 付款后跳回时浏览器报 `ERR_NAME_NOT_RESOLVED`：多半是域名查询偶发超时（当天从美国网络直查阿里云权威 DNS，100 次超时 11 次），不影响到账，刷新即可。正式上线前要从国内网络测一遍 `www.vsshop.cn` 的解析。
 - 沙箱验收（设计 §5.6）：开放平台「沙箱应用」的 AppID、密钥与沙箱买家账号，网关 `https://openapi-sandbox.dl.alipaydev.com/gateway.do`。
@@ -46,6 +46,17 @@
 ## 对账
 - 开关 `payment.reconcile.alipay` 缺省关；沙箱或 staging 验证过账单下载后在后台打开。
 - 每天 UTC 03:00 对**前两日**：UTC 日 D 要用北京日 D 与 D + 1 两份交易账单（zip，GBK「业务明细」），按完成时间过滤；北京时间次日 10:30 前「账单不存在」本次失败、次日或后台手动重跑，之后仍不存在视为当日无交易。
+
+## 测试站使用正式支付宝（cn-#131）
+www.vsshop.cn（m6 的 cn-staging）的支付宝长期用正式应用，付款真扣钱、进公司账户；微信支付仍是模拟服务。
+
+- 与支付宝登录共用正式应用和密钥（m6 secrets 的 `SHOP_SECRET_STAGING_ALIPAY_LOGIN_*`）。换密钥或清理登录密钥会同时影响付款。
+- `ALIPAY_SELLER_ID` 留空：仓库公开，不写卖家 ID；通知仍核对签名与 app_id。
+- 自动打单保持关闭：付款后的订单停在“待发货”，由人处理；不发货的订单在发货前取消，会原路全额退款（手续费不退）。
+- 测试下单不要付款，确实要付时用 0.10 元的“支付测试”商品并立即取消退款。
+- 沙箱时期付过款的订单，切换后不能再查单和退款。
+- 换回沙箱（要用户同意）：`cn-staging.site.env` 改为 `ALIPAY_ENVIRONMENT=SANDBOX`、`ALIPAY_GATEWAY_URL=https://openapi-sandbox.dl.alipaydev.com/gateway.do`、`ALIPAY_APP_ID=2021000122652114`、`ALIPAY_SELLER_ID=2088721001785012`、两个 `_REF` 换成 `secret:staging/alipay-sandbox/app-private-key` 与 `secret:staging/alipay-sandbox/public-key`，再部署。切换后正式收的款不能在系统里退，先处理完。
+- 临时切正式微信支付时，以当时生效的站点文件为底改微信项；切回只还原微信项，不要动支付宝。
 
 ## 真实商户小额验证
 只在中国站 staging、每笔不超过 0.10 元、每次先在对话里确认，验完立即退款。
