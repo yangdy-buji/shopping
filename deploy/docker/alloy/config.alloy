@@ -1,15 +1,22 @@
 // 日志：采集本 compose 项目（SHOP_COMPOSE_PROJECT，默认 shop；staging 为 shop-staging）中后端容器的 stdout
 // （JSON 日志，已在应用内掩码 PII），推送到 lgtm 内的 Loki。
+// 蓝绿发布（scripts/deploy-prod.sh）时 web、buyer-web、admin-web 在颜色项目 {项目}-blue / {项目}-green 里，一并采集。
+// 用 relabel 而不是 discovery.docker 的 filter：Docker 接口对多个 label 过滤值取“且”，列不出三个项目（设计变更 iteration-5 #1062）。
 discovery.docker "containers" {
   host = "unix:///var/run/docker.sock"
-  filter {
-    name   = "label"
-    values = ["com.docker.compose.project=" + coalesce(sys.env("SHOP_COMPOSE_PROJECT"), "shop")]
+}
+
+discovery.relabel "project" {
+  targets = discovery.docker.containers.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = coalesce(sys.env("SHOP_COMPOSE_PROJECT"), "shop") + "(-blue|-green)?"
+    action        = "keep"
   }
 }
 
 discovery.relabel "containers" {
-  targets = discovery.docker.containers.targets
+  targets = discovery.relabel.project.output
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
     target_label  = "service"
@@ -119,7 +126,7 @@ otelcol.exporter.otlphttp "lgtm" {
 // （deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml；迭代 4 设计变更 #60）。
 // ---------------------------------------------------------------------------
 discovery.relabel "metrics" {
-  targets = discovery.docker.containers.targets
+  targets = discovery.relabel.project.output
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
     regex         = "web|worker"
