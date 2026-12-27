@@ -28,6 +28,8 @@
 
 密钥只放 secrets 文件，不进仓库与对话。未配齐时 health 为 DOWN，收银台按渠道不可用处理；美国站不受影响（包非关键）。
 
+订单标题（收银台与支付宝账单里的商品名）用真实商品名，特殊字符会换成空格；取不到时显示缺省文案加父单号（cn-#133）。
+
 ## 异步通知
 - 路径 `/webhooks/payment/alipay/alipay-main`，表单（application/x-www-form-urlencoded）；按支付宝公钥验签（RSA2），核对 app_id 与 seller_id。
 - 处理后回 `success`（text/plain），重复与不关心的通知也一样；验签失败回 4xx，支付宝在约 25 小时内按间隔重发。

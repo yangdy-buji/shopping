@@ -461,8 +461,8 @@ class CheckoutPaymentService {
                             ? com.yuanyuan.channel.payment.api.SetupFutureUsage.ON_SESSION
                             : null,
                     CaptureMode.AUTOMATIC,
-                    // 只给微信：Stripe 把它当账单后缀、支付宝标题限制特殊字符（cn-#128）
-                    wechat ? blankToNull(cmd.goodsDescription()) : null,
+                    // 只给微信与支付宝（cn-#128、cn-#133）：Stripe 会把它当账单后缀
+                    wechat || alipay ? blankToNull(cmd.goodsDescription()) : null,
                     order.parentOrderNo,
                     Map.of("parent_order_no", order.parentOrderNo),
                     wechat ? blankToNull(cmd.payerOpenId()) : null,

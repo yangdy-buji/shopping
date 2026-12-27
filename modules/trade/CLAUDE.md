@@ -318,4 +318,4 @@
 - 测试：`domain/DeleteOrderPolicyTest`、`application/order/BuyerOrderOwnershipTest`、中国站整链 `CnSiteIntegrationTest#buyerConfirmsReceiptUnlessAfterSalesHoldsIt`
 
 ## 微信里的商品描述（变更 cn-#128）
-- `application/order/GoodsText`：微信支付下单 `description`（`CheckoutPayments.goodsDescription`，只对 WECHAT_PAY，失败返回 null 不影响付款）与发货信息 `item_desc`（`WechatShippingListener`）共用；标题 + 规格（标题已含的不重复）+ 数量，≤ 120 码点，超长写“等N种商品”；半角逗号与反引号会替换，否则微信对账单分列错位。测试 `GoodsTextTest`
+- `application/order/GoodsText`：微信支付下单 `description`（`CheckoutPayments.goodsDescription`，只对 WECHAT_PAY 与 ALIPAY（cn-#133），失败返回 null 不影响付款）与发货信息 `item_desc`（`WechatShippingListener`）共用；标题 + 规格（标题已含的不重复）+ 数量，≤ 120 码点，超长写“等N种商品”；半角逗号与反引号会替换，否则微信对账单分列错位。测试 `GoodsTextTest`

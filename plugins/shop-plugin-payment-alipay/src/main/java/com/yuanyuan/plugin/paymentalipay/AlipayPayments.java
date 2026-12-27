@@ -30,6 +30,8 @@ final class AlipayPayments implements PaymentsPort {
         this.api = api;
     }
 
+    private static final int SUBJECT_MAX = 256;
+
     @Override
     public PaymentOutcome create(CallContext ctx, CreatePaymentRequest req) {
         String outTradeNo = AlipayMapping.outNo(req.txnNo(), "out_trade_no");
@@ -41,7 +43,7 @@ final class AlipayPayments implements PaymentsPort {
         ObjectNode biz = AlipayPaymentProvider.JSON.createObjectNode();
         biz.put("out_trade_no", outTradeNo);
         biz.put("total_amount", AlipayMapping.yuanText(req.amount()));
-        biz.put("subject", PluginText.limitCodePoints(subject(ctx, req), 256));
+        biz.put("subject", subject(ctx, req));
         biz.put("product_code", wap ? "QUICK_WAP_WAY" : "FAST_INSTANT_TRADE_PAY");
         Instant expire = ctx.clock()
                 .instant()
@@ -64,12 +66,24 @@ final class AlipayPayments implements PaymentsPort {
         return new PaymentOutcome.AwaitingMethod(outTradeNo, new FrontAction(FrontAction.Type.REDIRECT_URL, url));
     }
 
-    private String subject(CallContext ctx, CreatePaymentRequest req) {
-        if (req.statementDescriptor() != null && !req.statementDescriptor().isBlank()) {
-            return req.statementDescriptor();
+    /** 订单标题，收银台与支付宝账单展示给买家：平台给了商品描述就用它（cn-#133），没有或清理后为空时用配置文案加父单号。 */
+    private static String subject(CallContext ctx, CreatePaymentRequest req) {
+        String goods = subjectText(req.statementDescriptor());
+        if (!goods.isEmpty()) {
+            return goods;
         }
         String base = PluginSettings.nonBlank(ctx, "subject").orElse("订单支付");
-        return req.transferGroup() == null ? base : base + " " + req.transferGroup();
+        return PluginText.limitCodePoints(
+                req.transferGroup() == null ? base : base + " " + req.transferGroup(), SUBJECT_MAX);
+    }
+
+    /** 支付宝不允许标题带“/、=、&”等特殊字符，最长 256 字：半角符号（空格与 - . _ ( ) 除外）、控制字符与表情换成空格。 */
+    static String subjectText(String s) {
+        if (s == null) {
+            return "";
+        }
+        String t = s.replaceAll("[\\p{Punct}&&[^-._()]]|[\\p{Cntrl}\\p{Cf}\\p{Cs}\\x{10000}-\\x{10FFFF}]", " ");
+        return PluginText.limitCodePoints(t.replaceAll("\\s+", " ").strip(), SUBJECT_MAX);
     }
 
     private String returnUrl(CallContext ctx, String parent) {

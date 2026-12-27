@@ -370,9 +370,9 @@ public class CheckoutPayments {
         }
     }
 
-    /** 微信支付下单用的商品描述（cn-#128）；只是展示文案，取不到时返回 null（渠道用缺省文案），不影响付款。 */
+    /** 微信支付、支付宝下单用的商品描述（cn-#128、cn-#133）；只是展示文案，取不到时返回 null（渠道用缺省文案），不影响付款。 */
     private String goodsDescription(PayRequest req, PaymentMethodType method) {
-        if (method != PaymentMethodType.WECHAT_PAY) {
+        if (method != PaymentMethodType.WECHAT_PAY && method != PaymentMethodType.ALIPAY) {
             return null;
         }
         try {

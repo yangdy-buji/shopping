@@ -10,7 +10,7 @@
 
 ## 连接
 - 凭证：`appPrivateKey`（应用私钥，PKCS#8，单行 Base64 或 PEM）、`alipayPublicKey`（支付宝公钥）。
-- 参数：`app-id`、`notify-url`（必填）、`return-url`（`{parent}` 换父单号）、`seller-id`（填了就核对通知）、`gateway-url`（缺省 https://openapi.alipay.com/gateway.do）、`subject`、`time-expire-minutes`（30）、`verify-responses`（缺省 true，只有 TCK 关）、`bill-ready-hour`（10）、`connect-timeout-ms`（3000）、`read-timeout-ms`（10000）。
+- 参数：`app-id`、`notify-url`（必填）、`return-url`（`{parent}` 换父单号）、`seller-id`（填了就核对通知）、`gateway-url`（缺省 https://openapi.alipay.com/gateway.do）、`subject`（没有商品名时的缺省标题，后接父单号；有商品名时用商品名，cn-#133）、`time-expire-minutes`（30）、`verify-responses`（缺省 true，只有 TCK 关）、`bill-ready-hour`（10）、`connect-timeout-ms`（3000）、`read-timeout-ms`（10000）。
 - AppID、通知地址与两项密钥齐全 health 才 UP（不访问支付宝）。
 
 ## 行为要点
