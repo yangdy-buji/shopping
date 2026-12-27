@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -120,7 +121,11 @@ class WechatCheckoutTest {
                 results,
                 tokens,
                 redis,
-                mock(SavedMethodService.class),
+                mock(
+                        SavedMethodService.class,
+                        call -> call.getMethod().getReturnType() == SavedMethodService.Setup.class
+                                ? SavedMethodService.Setup.NONE
+                                : RETURNS_DEFAULTS.answer(call)),
                 router,
                 new PaymentAttempts(orders, txns, channels, results));
         when(router.route(eq(PaymentMethodType.WECHAT_PAY), any(), anyLong())).thenReturn("wechatpay");
@@ -250,15 +255,19 @@ class WechatCheckoutTest {
         assertThat(t.frontActionType).isEqualTo("QR_CODE");
     }
 
-    /** cn-#128：商品描述只给微信；支付宝标题限制特殊字符、Stripe 会当账单后缀，都不传。 */
+    /** cn-#128、cn-#133：商品描述给微信与支付宝；Stripe 会当账单后缀，不传。 */
     @Test
-    void goodsDescriptionGoesToWechatOnly() {
+    void goodsDescriptionGoesToWechatAndAlipayOnly() {
         service.start(described("P21", PaymentMethodType.WECHAT_PAY));
         assertThat(lastCreate(1).statementDescriptor()).isEqualTo("保温杯 ×1");
 
         when(router.route(eq(PaymentMethodType.ALIPAY), any(), anyLong())).thenReturn("alipay");
         service.start(described("P22", PaymentMethodType.ALIPAY));
-        assertThat(lastCreate(2).statementDescriptor()).isNull();
+        assertThat(lastCreate(2).statementDescriptor()).isEqualTo("保温杯 ×1");
+
+        when(router.route(eq(PaymentMethodType.CARD), any(), anyLong())).thenReturn("stripe");
+        service.start(described("P23", PaymentMethodType.CARD));
+        assertThat(lastCreate(3).statementDescriptor()).isNull();
     }
 
     private StartPaymentCommand described(String parent, PaymentMethodType method) {

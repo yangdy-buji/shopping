@@ -10,7 +10,7 @@ import java.util.List;
 import tools.jackson.core.type.TypeReference;
 
 /**
- * 给微信看的商品描述（cn-#128）：微信支付下单的 description 与发货信息的 item_desc 共用，微信「小程序购物订单」原样展示给买家。
+ * 给微信与支付宝看的商品描述（cn-#128、cn-#133）：微信支付下单的 description、发货信息的 item_desc 与支付宝的订单标题共用，微信「小程序购物订单」原样展示给买家。
  * 每行为“标题 规格 数量”，多行用「；」连接；超过 {@link #MAX} 字时只写首个商品并注明“等N种商品”。
  */
 public final class GoodsText {

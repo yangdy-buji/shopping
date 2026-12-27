@@ -126,6 +126,43 @@ class AlipayFlowTest {
         return AlipayCrypto.parseForm(q.getBytes(StandardCharsets.UTF_8));
     }
 
+    private String subjectOf(String goods) {
+        CreatePaymentRequest r = create("web", "12.30", "CNY");
+        CreatePaymentRequest req = new CreatePaymentRequest(
+                r.txnNo(),
+                "PAY1",
+                r.amount(),
+                EnumSet.of(MethodType.ALIPAY),
+                null,
+                null,
+                null,
+                null,
+                goods,
+                r.transferGroup(),
+                Map.of(),
+                null,
+                "web");
+        String url = provider.payments()
+                .orElseThrow()
+                .create(ctx(), req)
+                .frontAction()
+                .value();
+        return AlipayPaymentProvider.JSON
+                .readTree(query(url).get("biz_content"))
+                .path("subject")
+                .asString();
+    }
+
+    /** cn-#133：标题用真实商品名；支付宝不允许的特殊字符换成空格，没有商品名时用缺省文案加父单号。 */
+    @Test
+    void subjectIsTheGoodsDescriptionWithoutForbiddenCharacters() {
+        assertThat(subjectOf("保温杯 白色 ×2；雨伞 ×1")).isEqualTo("保温杯 白色 ×2；雨伞 ×1");
+        assertThat(subjectOf("A&B 茶/咖啡=<礼盒>'1' 100% 5.5-6cm(大)😀 ×1")).isEqualTo("A B 茶 咖啡 礼盒 1 100 5.5-6cm(大) ×1");
+        assertThat(subjectOf("好".repeat(300))).hasSize(256);
+        assertThat(subjectOf("&/=")).endsWith("P20261203001");
+        assertThat(subjectOf(null)).endsWith("P20261203001");
+    }
+
     @Test
     void webCreateIsALocallySignedPagePayUrl() {
         PaymentOutcome o = provider.payments()

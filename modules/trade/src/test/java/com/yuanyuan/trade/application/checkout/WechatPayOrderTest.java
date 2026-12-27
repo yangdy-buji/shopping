@@ -180,9 +180,9 @@ class WechatPayOrderTest {
     }
 
     @Test
-    void alipayDoesNotCarryIt() {
+    void alipayCarriesItToo() {
         when(orders.itemsOf(List.of("O1"))).thenReturn(List.of(item("礼盒")));
-        assertThat(sentDescription("ALIPAY")).isNull();
+        assertThat(sentDescription("ALIPAY")).isEqualTo("礼盒 ×1");
     }
 
     /** 描述只是展示文案：取不到也要能付款。 */
