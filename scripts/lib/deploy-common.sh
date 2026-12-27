@@ -375,6 +375,8 @@ derive_domains() {
   # 发件人显示名用站点品牌（美国站 prod.env MAIL_FROM_NAME="VS Goods"，2026-12-21）；未设时沿用 VoyageSeek
   export MAIL_FROM=${MAIL_FROM:-${MAIL_FROM_NAME:-VoyageSeek} <system@$base>}
   export CSP_IMG_SRC=${CSP_IMG_SRC:-$S3_PUBLIC_BASE_URL}
+  # 买家站取小图的地址前缀（cn-#135）：域名方式下 static 主机经网关提供 /img/{宽}/…
+  export IMAGE_VARIANT_BASES=${IMAGE_VARIANT_BASES:-$S3_PUBLIC_BASE_URL}
   export CSP_CONNECT_SRC=${CSP_CONNECT_SRC:-$S3_PUBLIC_ENDPOINT}
   export GATEWAY_DOMAINS=1
   if [ -n "${GATEWAY_TLS_DIR:-}" ]; then export GATEWAY_TLS=1; else export GATEWAY_TLS=0; fi

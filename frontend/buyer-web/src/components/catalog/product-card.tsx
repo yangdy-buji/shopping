@@ -8,6 +8,7 @@ import { CardFavoriteButton } from "./card-favorite-button";
 import { CardQuickAdd } from "./card-quick-add";
 import { CnProductCard } from "./cn-product-card";
 import { DEFAULT_LOCALE } from "@/i18n/config";
+import { SizedImage } from "@/components/ui/sized-image";
 
 function formatMoney(m: MoneyDto): string {
   // 按站点语言格式化（zh-CN 显示 ¥；C5-2b）
@@ -34,9 +35,8 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
       <Link href={href} className="group flex flex-col gap-2.5 text-ink">
         <div className={clsx(CARD_ASPECT, "overflow-hidden rounded-[var(--radius-card)] bg-line")}>
           {item.mainImage && (
-            // 图片来自对象存储 / CDN，域名按环境变化，暂不经 next/image 优化
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <SizedImage
+              use="card"
               src={item.mainImage}
               alt={title}
               loading={priority ? "eager" : "lazy"}

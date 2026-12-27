@@ -3,6 +3,7 @@ import { App, Button, Image, Input, Space } from "antd";
 import { useRef, useState } from "react";
 import { libraryApi } from "../../api";
 import { t } from "../../i18n";
+import { prepareUpload } from "../../prepareUpload";
 
 /**
  * 图片地址输入（Form.Item 受控组件）：可直接填 URL，或选择文件后由后端签发预签名 PUT 地址、浏览器直传对象存储（本地为 MinIO），
@@ -13,14 +14,16 @@ export function ImageInput({ value, onChange, label = t("上传") }: { value?: s
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
-  async function upload(file: File) {
+  async function upload(original: File) {
     setBusy(true);
     try {
+      const { file, warning } = await prepareUpload(original);
       const ticket = await libraryApi.upload(file);
       const res = await fetch(ticket.putUrl!, { method: "PUT", headers: { "Content-Type": ticket.contentType! }, body: file });
       if (!res.ok) throw new Error(`upload failed: ${res.status}`);
       onChange?.(ticket.publicUrl);
-      message.success(t("已上传"));
+      if (warning) message.warning(warning);
+      else message.success(t("已上传"));
     } catch (e) {
       message.error(errorMessage(e, t("上传失败")));
     } finally {

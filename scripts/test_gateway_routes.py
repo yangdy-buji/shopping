@@ -472,5 +472,47 @@ class LegacyMediaTest(unittest.TestCase):
         self.assertNotIn("expires", private.split("location ", 1)[0])
 
 
+class ImageVariantTest(unittest.TestCase):
+    """小图地址（cn-#135）：只开放固定宽度与公开前缀，失败退回原图。"""
+
+    def location(self, block, prefix=""):
+        start = block.index(f"location ~ ^{prefix}/img/(240|480|960|1600)/")
+        return block[start : block.index("location @shop_img_original", start)]
+
+    def test_static_host_and_legacy_media_port_serve_variants(self):
+        conf = render(GATEWAY_LEGACY_MEDIA="1")
+        self.location(block_for(conf, r"server_name static\.a\.test"))
+        self.location(block_for(conf, r"listen 8000;"), "/shop-media")
+        self.assertEqual(conf.count("location @shop_img_original"), 2)
+        self.assertIn("keys_zone=shop_img:", conf)
+
+    def test_legacy_port_without_media_has_no_variants(self):
+        self.assertNotIn("/img/(240", block_for(render(), r"listen 8000;"))
+
+    def test_only_public_prefixes_and_fixed_widths(self):
+        body = self.location(block_for(render(), r"server_name static\.a\.test"))
+        pattern = re.compile(re.search(r"location ~ (\S+) \{", body).group(1))
+        self.assertEqual(pattern.match("/img/480/product/2026/12/a.jpg.webp").groups(), ("480", "product/2026/12/a.jpg"))
+        for uri in ("/img/500/product/a.jpg.webp", "/img/480/aftersale/a.jpg.webp", "/img/480/product/a.jpg", "/img/480/product/a%20b.jpg.webp", "/img/480/product/a@png.webp"):
+            self.assertIsNone(pattern.match(uri), uri)
+
+    def test_widths_match_buyer_web(self):
+        source = (ROOT / "frontend/buyer-web/src/lib/image-variant.ts").read_text(encoding="utf-8")
+        widths = re.search(r"VARIANT_WIDTHS = \[([\d, ]+)\]", source).group(1).replace(", ", "|")
+        self.assertIn(f"/img/({widths})/", render())
+
+    def test_captures_are_saved_before_the_method_check(self):
+        # if 里的正则会覆盖 $1、$2：先存再判断，否则取到空的对象键
+        body = self.location(block_for(render(), r"server_name static\.a\.test"))
+        self.assertLess(body.index("set $shop_img_key $2;"), body.index("if ($request_method"))
+
+    def test_failure_falls_back_to_original_with_short_cache(self):
+        block = block_for(render(), r"server_name static\.a\.test")
+        self.assertRegex(self.location(block), r"error_page [\d ]*502[\d ]* = @shop_img_original;")
+        original = block[block.index("location @shop_img_original") :]
+        self.assertIn("expires 1m;", original)
+        self.assertNotRegex(self.location(block), r"(?m)^\s*add_header ")
+
+
 if __name__ == "__main__":
     unittest.main()

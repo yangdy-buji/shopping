@@ -16,6 +16,7 @@ import { itemParams } from "@/lib/analytics";
 import { categoryHref } from "@/lib/catalog";
 import { primaryOffer, productJsonLd, serializeJsonLd, siteUrl, variantGroups, type ProductPage } from "@/lib/product";
 import { aggregateRatingLd, type RatingSummary } from "@/lib/reviews";
+import { imageVariantBases, rewriteDetailImages } from "@/lib/image-variant";
 import { freeShippingText, type StoreFreeShipping } from "@/lib/site";
 import { ProductReviews, RatingBadge } from "@/components/review/product-reviews";
 import { useTranslations } from "next-intl";
@@ -220,7 +221,7 @@ export function ProductDetail({
           <div
             className="max-w-none space-y-3 text-[15px] leading-relaxed [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-[var(--radius-control)]"
             data-testid="detail-html"
-            dangerouslySetInnerHTML={{ __html: page.detailHtml }}
+            dangerouslySetInnerHTML={{ __html: rewriteDetailImages(page.detailHtml, imageVariantBases()) }}
           />
         </section>
       )}

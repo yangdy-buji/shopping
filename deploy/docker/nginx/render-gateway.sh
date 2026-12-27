@@ -92,7 +92,7 @@ export GW_EDGE_KEY_LINE="" GW_EDGE_IP_LINE=""
 
 render() { # render 模板文件：只替换列出的变量
   envsubst '${GW_REALIP_LINES} ${GW_OPEN_RATE} ${GW_OPEN_LIMIT} ${GW_GO_RATE} ${GW_GO_LIMIT} ${GW_BROWSE_RATE} ${GW_TRADE_RATE}
-    ${GW_BROWSE_LIMIT} ${GW_TRADE_LIMIT} ${GW_BUSY_RETRY_AFTER} ${GW_BUSY_LOCATIONS} ${GW_LEGACY_MEDIA} ${BUYER_WEB_PORT} ${ADMIN_WEB_PORT} ${GW_LISTEN} ${GW_DEFAULT_BODY} ${GW_OPS_ALLOW_LINES}
+    ${GW_BROWSE_LIMIT} ${GW_TRADE_LIMIT} ${GW_BUSY_RETRY_AFTER} ${GW_BUSY_LOCATIONS} ${GW_LEGACY_MEDIA} ${GW_IMG_PREFIX} ${GW_IMG_STATIC} ${GW_IMG_LEGACY} ${BUYER_WEB_PORT} ${ADMIN_WEB_PORT} ${GW_LISTEN} ${GW_DEFAULT_BODY} ${GW_OPS_ALLOW_LINES}
     ${GW_ALL_HOSTS} ${GATEWAY_S3_BUCKET} ${SHOP_PUBLIC_PORT_SUFFIX} ${SHOP_HOST_WWW} ${SHOP_HOST_APEX} ${SHOP_HOST_ADMIN}
     ${SHOP_HOST_OPEN} ${SHOP_HOST_HOOKS} ${SHOP_HOST_B2B_API} ${GW_EDGE_KEY_LINE} ${GW_EDGE_IP_LINE} ${SHOP_HOST_STATIC} ${SHOP_HOST_MEDIA} ${SHOP_HOST_OPS} ${SHOP_HOST_GO}' < "$T/$1"
 }
@@ -126,6 +126,10 @@ fi
 # 两个桶超限时的应答（买家站 server 与旧端口 8000 共用，作为 ${GW_BUSY_LOCATIONS} 插入）
 GW_BUSY_LOCATIONS=$(render busy-locations.inc.template)
 export GW_BUSY_LOCATIONS
+# 小图（cn-#135）：static 主机前缀为空，旧端口方式在 /{桶} 之下
+GW_IMG_STATIC=$(GW_IMG_PREFIX="" && export GW_IMG_PREFIX && render image-variants.inc.template)
+GW_IMG_LEGACY=$(GW_IMG_PREFIX="/$GATEWAY_S3_BUCKET" && export GW_IMG_PREFIX && render image-variants.inc.template)
+export GW_IMG_STATIC GW_IMG_LEGACY
 # 旧端口 8000 同时提供对象存储（只有一个对外域名的开发联调环境，cn-#80）：缺省不插入
 GW_LEGACY_MEDIA=""
 if [ "${GATEWAY_LEGACY_MEDIA:-0}" = 1 ]; then GW_LEGACY_MEDIA=$(render legacy-media.inc.template); fi

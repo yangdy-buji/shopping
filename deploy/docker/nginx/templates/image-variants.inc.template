@@ -1,0 +1,42 @@
+    # 商品图的小图（cn-#135）：{公开前缀}/img/{宽}/{product|assets}/….webp → imgproxy 读原图、按宽缩小转 WebP，结果缓存在网关磁盘 30 天。
+    # 由 render-gateway.sh 插入 static 主机（前缀为空）与旧端口 8000（前缀 /{桶}，GATEWAY_LEGACY_MEDIA=1）。
+    # 宽度只开放四档、对象键只收安全字符：请求方不能指定任意尺寸或任意来源；私有前缀（售后凭证等）到不了这里。
+    # 生成失败（imgproxy 没起、原图过大或损坏）退回原图，只缓存 1 分钟，恢复后很快换回小图。这里不写 add_header，否则 server 级安全头失效
+    location ~ ^${GW_IMG_PREFIX}/img/(240|480|960|1600)/((?:product|assets)/[A-Za-z0-9/_.-]+)\.webp$ {
+        set $shop_img_w $1;
+        set $shop_img_key $2;
+        # 放在取完 $1、$2 之后：这里的正则会覆盖它们
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        set $shop_imgproxy imgproxy:8080;
+        set $shop_img_origin minio:9000;
+        include /etc/nginx/conf.d/edge-clean.inc;
+        proxy_pass http://$shop_imgproxy/unsafe/w$shop_img_w/plain/http://minio:9000/${GATEWAY_S3_BUCKET}/$shop_img_key@webp;
+        proxy_set_header Host $shop_imgproxy;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_hide_header Set-Cookie;
+        proxy_hide_header Cache-Control;
+        proxy_hide_header Expires;
+        proxy_http_version 1.1;
+        proxy_connect_timeout 1s;
+        proxy_read_timeout 15s;
+        proxy_cache shop_img;
+        proxy_cache_key $shop_img_w/$shop_img_key;
+        proxy_cache_valid 200 30d;
+        proxy_ignore_headers Cache-Control Expires Vary;
+        proxy_cache_lock on;
+        proxy_cache_lock_timeout 15s;
+        proxy_intercept_errors on;
+        error_page 400 404 413 415 422 429 500 502 503 504 = @shop_img_original;
+        expires 30d;
+    }
+    location @shop_img_original {
+        include /etc/nginx/conf.d/edge-clean.inc;
+        proxy_pass http://$shop_img_origin/${GATEWAY_S3_BUCKET}/$shop_img_key;
+        proxy_set_header Host $shop_img_origin;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_hide_header Set-Cookie;
+        proxy_http_version 1.1;
+        expires 1m;
+    }

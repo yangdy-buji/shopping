@@ -5,6 +5,7 @@ import type { AssetCard } from "@/lib/buyer-assets";
 import { CARD_ASPECT } from "@/lib/card-image";
 import { useTranslations, useLocale } from "next-intl";
 import type { Translator } from "@/i18n/types";
+import { SizedImage } from "@/components/ui/sized-image";
 
 function price(card: AssetCard, t: Translator<"assets.assetCard">, locale: string): string | null {
   if (card.priceHidden) return t("addToCartToSeePrice");
@@ -20,9 +21,8 @@ export function AssetCardView({ card }: { card: AssetCard }) {
     <>
       <div className={clsx(CARD_ASPECT, "overflow-hidden rounded-[var(--radius-card)] bg-line")}>
         {card.mainImage && (
-          // 图片来自对象存储 / CDN，域名按环境变化，暂不经 next/image 优化
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <SizedImage
+            use="card"
             src={card.mainImage}
             alt={card.title ?? ""}
             loading="lazy"

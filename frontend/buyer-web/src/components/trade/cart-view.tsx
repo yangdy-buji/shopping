@@ -19,6 +19,7 @@ import { useTranslations } from "next-intl";
 import { useSiteParams } from "@/components/site/site-params";
 import { codeText, type Translator } from "@/i18n/types";
 import { freeShippingAmount, type StoreFreeShipping } from "@/lib/site";
+import { SizedImage } from "@/components/ui/sized-image";
 
 /** 刚删除的行（撤销时重新加购用）。 */
 interface RemovedLine {
@@ -337,10 +338,8 @@ function CartLine({
   const max = d.maxPurchasable ? Number.parseInt(d.maxPurchasable, 10) : undefined;
   // 点图片或标题回商品页（review 2026-12-19）：购物车行没有 slug，用占位 slug，由商品路由 301 到规范地址；没有商品族 id 时不加链接
   const href = d.familyId && d.productId ? productHref({ familyId: d.familyId, productId: d.productId }) : null;
-  // 商品图来自对象存储，尺寸固定，不经 next/image
   const image = d.image ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={d.image} alt="" width={96} height={96} className="h-20 w-20 shrink-0 rounded-[var(--radius-control)] bg-line object-cover md:h-24 md:w-24" />
+    <SizedImage use="thumb" src={d.image} alt="" width={96} height={96} className="h-20 w-20 shrink-0 rounded-[var(--radius-control)] bg-line object-cover md:h-24 md:w-24" />
   ) : null;
   return (
     <div className="flex items-start gap-3 border-t border-line pt-4 md:gap-4" data-testid={`line-${d.lineKey}`}>

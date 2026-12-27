@@ -16,6 +16,7 @@ import {
   type ReviewSort,
 } from "@/lib/reviews";
 import { useTranslations } from "next-intl";
+import { SizedImage } from "@/components/ui/sized-image";
 
 /** 星级（只读）：读屏读出“4.5 out of 5 stars”。 */
 export function Stars({ value, size = "text-base" }: { value: number; size?: string }) {
@@ -253,8 +254,7 @@ function ReviewBody({ r }: { r: ReviewItem }) {
       {(r.images ?? []).length > 0 && (
         <div className="flex flex-wrap gap-2">
           {r.images!.map((src) => (
-            // eslint-disable-next-line @next/next/no-img-element -- 审核后公开的用户图片，尺寸不定
-            <img key={src} src={src} alt={t("customerPhoto")} className="h-24 w-24 rounded object-cover" loading="lazy" />
+            <SizedImage use="thumb" key={src} src={src} alt={t("customerPhoto")} className="h-24 w-24 rounded object-cover" loading="lazy" />
           ))}
         </div>
       )}

@@ -8,6 +8,7 @@ import { UploadError } from "@/lib/aftersale";
 import { COMPLAINT_REASONS, COMPLAINT_TARGETS, csApi } from "@/lib/cs";
 import { tradeApi } from "@/lib/trade";
 import { useTranslations } from "next-intl";
+import { shrinkUpload } from "@/lib/shrink-upload";
 
 /**
  * 发起投诉（买家端“订单详情 → File a complaint”；客服 §3.2，迭代 5 切片 5D）：对象、原因、描述与证据（照片或视频，最多 9 个，
@@ -46,7 +47,8 @@ export function ComplaintForm({ orderNo, offerId: initialOffer }: { orderNo: str
     setError(null);
     try {
       const keys: string[] = [];
-      for (const f of Array.from(list)) {
+      for (const original of Array.from(list)) {
+        const f = await shrinkUpload(original);
         const put = await csApi.evidenceUpload(f.type, f.size);
         const res = await fetch(put.uploadUrl ?? "", { method: "PUT", body: f, headers: { "Content-Type": f.type } });
         if (!res.ok) throw new UploadError();

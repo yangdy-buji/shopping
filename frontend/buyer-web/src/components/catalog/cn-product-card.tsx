@@ -6,6 +6,7 @@ import { hasStrikePrice, productHref, quickAddMode, type ItemCard, type MoneyDto
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import { CardFavoriteButton } from "./card-favorite-button";
 import { CardQuickAdd } from "./card-quick-add";
+import { SizedImage } from "@/components/ui/sized-image";
 
 function money(m: MoneyDto): string {
   return formatMoney({ amount: m.amount ?? "0", currency: m.currency ?? "CNY" } satisfies Money, DEFAULT_LOCALE);
@@ -29,9 +30,8 @@ export function CnProductCard({ item, priority = false, feature = false }: { ite
       <Link href={href} className={clsx("flex flex-col text-ink hover:no-underline", feature && "flex-1")}>
         <div className={clsx("aspect-square overflow-hidden rounded-[var(--radius-card)] bg-tile", feature && "lg:aspect-auto lg:min-h-0 lg:flex-1 lg:basis-0")}>
           {item.mainImage && (
-            // 图片来自对象存储 / CDN，域名按环境变化，暂不经 next/image 优化
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <SizedImage
+              use={feature ? "feature" : "card"}
               src={item.mainImage}
               alt={title}
               loading={priority ? "eager" : "lazy"}

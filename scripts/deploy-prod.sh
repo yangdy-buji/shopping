@@ -935,6 +935,8 @@ fi
 echo "==> 启动依赖（MySQL、Redis、OpenSearch、MinIO；模拟服务不启动）"
 "${DC[@]}" up -d --wait mysql redis
 "${DC[@]}" up -d opensearch minio
+# 小图服务（cn-#135）：拉不到镜像或起不来不阻断部署，网关会退回原图
+"${DC[@]}" up -d imgproxy || echo "  [WARN] imgproxy 未启动：商品图暂时按原图加载" >&2
 if [ "$PROFILE" = "cn" ] && [ "$REHEARSAL" = "1" ]; then
   # 模拟服务是 Node 标准库的小镜像，主机上缺了就地构建（不进 build → ship 流程）
   echo "==> 中国站彩排：启动中国渠道模拟服务（${CN_MOCKS[*]}）"

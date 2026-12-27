@@ -3,6 +3,7 @@ import { RecentlyViewedFloor } from "@/components/assets/recent-views";
 import { categoryHref, type CategoryNode, type Floor } from "@/lib/catalog";
 import { ProductGrid } from "./product-card";
 import { useTranslations } from "next-intl";
+import { SizedImage } from "@/components/ui/sized-image";
 
 /** 后端默认“新品”楼层的 id（HomeService.DEFAULT_FLOOR_ID：首页没有任何有效楼层时追加，不落库、标题为空，变更 iteration-5 #610）。 */
 export const DEFAULT_FLOOR_ID = "0";
@@ -49,8 +50,7 @@ function BannerFloor({ floor, first }: { floor: Floor; first: boolean }) {
     <section aria-label={floor.title ?? t("featured")}>
       <ul className="grid gap-4 md:grid-cols-2 md:gap-6">
         {banners.map((b, i) => {
-          // eslint-disable-next-line @next/next/no-img-element
-          const img = <img src={b.image} alt={b.alt ?? ""} loading={first && i === 0 ? "eager" : "lazy"} className="w-full rounded-[var(--radius-panel)] object-cover" />;
+          const img = <SizedImage use="feature" src={b.image ?? ""} alt={b.alt ?? ""} loading={first && i === 0 ? "eager" : "lazy"} className="w-full rounded-[var(--radius-panel)] object-cover" />;
           return <li key={`${b.image}-${i}`}>{b.link ? <Link href={b.link}>{img}</Link> : img}</li>;
         })}
       </ul>
@@ -67,8 +67,7 @@ export function CategoryCircles({ categories }: { categories: Pick<CategoryNode,
           <Link href={categoryHref(c)} className="vs-zoom flex flex-col items-center gap-2.5 text-center text-[13px] font-semibold leading-tight md:gap-3 md:text-[15px] text-ink hover:text-brand-700">
             <span className="block aspect-square w-full max-w-[148px] overflow-hidden rounded-full bg-warm-100">
               {c.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={c.image} alt="" loading="lazy" className="h-full w-full object-cover" />
+                <SizedImage use="thumb" src={c.image} alt="" loading="lazy" className="h-full w-full object-cover" />
               ) : (
                 <span aria-hidden="true" className="flex h-full w-full items-center justify-center font-display text-3xl font-extrabold text-warning-700">
                   {(c.name ?? "").slice(0, 1)}
