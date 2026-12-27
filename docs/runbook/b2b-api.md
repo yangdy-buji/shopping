@@ -60,7 +60,7 @@
 
 ## 4. Turnstile
 
-**现状（2026-12-26，b2b-#51）**：staging 用 Cloudflare 公开**测试** key。正式 widget `voyageseek-b2b`（VoyageSeek LLC 账号，managed；域名 voyageseekllc.com、b2b.voyageseek.pages.dev、www-staging.vsmall.cc）12-25 上线后在用户浏览器报 300030，当天换回；正式密钥在 vs 的 `~/.config/yuanyuan/staging.secrets.bak.20261225-turnstile-live`。换正式：先在真实浏览器确认正式 site key 能拿到令牌，再只改 `staging.secrets` 的 `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY` 两行（不要整份覆盖）并重新部署，真人提交一次询盘，最后同步摩天轮备份。用正式 key 时 `b2b_flows.py`、`xs_mail_probe.py` 的测试令牌会失败。
+**现状（2026-12-27，b2b-#52）**：staging 用正式 widget `voyageseek-b2b`（VoyageSeek LLC 账号，managed；域名 voyageseekllc.com、b2b.voyageseek.pages.dev、www-staging.vsmall.cc），密钥在 vs 的 `~/.config/yuanyuan/staging.secrets`，真人提交已通过。回退：只把 `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY` 两行换成 `staging.secrets.bak.20261226-turnstile-test` 里的测试值（不要整份覆盖）并重新部署。页面提示末尾的 `Ref:` 是 Cloudflare 错误码；300030 表示验证框没有响应，先换无痕窗口、关 VPN 再试。`b2b_flows.py`、`xs_mail_probe.py` 缺省发测试令牌，对 staging 跑时要人机验证的步骤会失败，要跑先临时换回测试 key。
 
 站点与后端用同一对 Cloudflare Turnstile 密钥（站点 Key 给页面，Secret 给后端）。没配或 `TURNSTILE_ENABLED=false`：风控要求人机时后端按“稍后再试”拒绝，匿名上传与登录链接也受影响，所以接通 staging 联调时要么开 Turnstile，要么用 Cloudflare 提供的测试 Key。生产预检要求 `TURNSTILE_ENABLED=true`（`b2b-site.md` 的“B2B 部署档”）。
 
