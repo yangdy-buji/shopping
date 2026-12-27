@@ -115,6 +115,32 @@ class WechatPayFlowTest {
                 clientType);
     }
 
+    /** cn-#128：平台给了商品描述就原样发（微信小程序购物订单展示它），不用缺省文案。 */
+    @Test
+    void createSendsTheGoodsDescriptionFromThePlatform() {
+        stub.responder = r -> new StubWechatPay.Res(200, "{\"prepay_id\":\"wx1\"}");
+        CreatePaymentRequest req = new CreatePaymentRequest(
+                "TXN1234567891",
+                "PAY1",
+                Money.of("0.10", CNY),
+                EnumSet.of(MethodType.WECHAT_PAY),
+                null,
+                null,
+                null,
+                null,
+                "精选好物礼盒 尝鲜装 ×1",
+                "P20261203001",
+                Map.of(),
+                "o-buyer-openid",
+                "miniprogram");
+
+        provider.payments().orElseThrow().create(ctx(), req);
+
+        JsonNode body =
+                WechatPayPaymentProvider.JSON.readTree(stub.requests.getFirst().body());
+        assertThat(body.path("description").asString()).isEqualTo("精选好物礼盒 尝鲜装 ×1");
+    }
+
     @Test
     void jsapiCreateSignsTheRequestAndReturnsAVerifiablePayPackage() {
         stub.responder = r -> new StubWechatPay.Res(200, "{\"prepay_id\":\"wx201410272009395522657a690389285100\"}");

@@ -214,7 +214,8 @@ class CheckoutStartRaceTest {
                 "sess",
                 "vsshop.2c",
                 openid,
-                client);
+                client,
+                null);
     }
 
     private ChannelCreatePaymentCommand lastCreate(int times) {

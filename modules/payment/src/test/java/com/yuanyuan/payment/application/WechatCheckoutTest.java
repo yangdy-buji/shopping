@@ -222,7 +222,8 @@ class WechatCheckoutTest {
                 "sess",
                 "vsshop.2c",
                 openid,
-                client);
+                client,
+                null);
     }
 
     private ChannelCreatePaymentCommand lastCreate(int times) {
@@ -247,6 +248,32 @@ class WechatCheckoutTest {
         PayTransactionRow t = txnRows.get(v.txnNo());
         assertThat(t.method).isEqualTo("WECHAT_PAY");
         assertThat(t.frontActionType).isEqualTo("QR_CODE");
+    }
+
+    /** cn-#128：商品描述只给微信；支付宝标题限制特殊字符、Stripe 会当账单后缀，都不传。 */
+    @Test
+    void goodsDescriptionGoesToWechatOnly() {
+        service.start(described("P21", PaymentMethodType.WECHAT_PAY));
+        assertThat(lastCreate(1).statementDescriptor()).isEqualTo("保温杯 ×1");
+
+        when(router.route(eq(PaymentMethodType.ALIPAY), any(), anyLong())).thenReturn("alipay");
+        service.start(described("P22", PaymentMethodType.ALIPAY));
+        assertThat(lastCreate(2).statementDescriptor()).isNull();
+    }
+
+    private StartPaymentCommand described(String parent, PaymentMethodType method) {
+        return new StartPaymentCommand(
+                "req-" + parent,
+                token(parent),
+                method,
+                null,
+                false,
+                "1.2.3.4",
+                "sess",
+                "vsshop.2c",
+                null,
+                "web",
+                "保温杯 ×1");
     }
 
     @Test
@@ -341,6 +368,7 @@ class WechatCheckoutTest {
                 "1.2.3.4",
                 "sess",
                 "vsshop.2c",
+                null,
                 null,
                 null);
         assertThatThrownBy(() -> service.start(save))

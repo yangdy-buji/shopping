@@ -71,7 +71,8 @@ class WechatPayOrderTest {
                 template,
                 clock,
                 bizCodes,
-                new CheckoutPaymentRisk(orderLines, tradeSql, risk, promotion, limits, signer, template, clock));
+                new CheckoutPaymentRisk(orderLines, tradeSql, risk, promotion, limits, signer, template, clock),
+                orderLines);
         when(risk.challengeConfig()).thenReturn(new RiskApi.ChallengeConfig(null, null));
         when(config.getInt(eq(CheckoutApplicationService.ZERO_PAY_DAILY_LIMIT), anyInt()))
                 .thenAnswer(a -> a.getArgument(1));
@@ -139,6 +140,56 @@ class WechatPayOrderTest {
         ArgumentCaptor<RiskApi.RiskAssessRequest> assess = ArgumentCaptor.forClass(RiskApi.RiskAssessRequest.class);
         verify(risk).assess(assess.capture());
         assertThat(assess.getValue().scene()).isEqualTo(RiskApi.RiskScene.CONFIRM_PAYMENT);
+    }
+
+    private static com.yuanyuan.trade.infrastructure.OrderItemRow item(String title) {
+        var i = new com.yuanyuan.trade.infrastructure.OrderItemRow();
+        i.title = title;
+        i.itemType = "GOODS";
+        i.quantity = java.math.BigDecimal.ONE;
+        return i;
+    }
+
+    private String sentDescription(String method) {
+        riskVerdict(RiskApi.RiskVerdict.ALLOW);
+        started("QR_CODE", "weixin://x");
+        CheckoutPayments.PayRequest r = request(null, "web");
+        service.pay(new CheckoutPayments.PayRequest(
+                r.parentOrderNo(),
+                r.orderNos(),
+                r.amount(),
+                r.payDeadline(),
+                r.userId(),
+                new CheckoutApi.PaymentMethodConfirmation(method, null, null, false, null, "web"),
+                null,
+                r.requestId(),
+                r.clientIp(),
+                r.sessionId(),
+                r.deviceId()));
+        ArgumentCaptor<PaymentApi.StartPaymentCommand> c =
+                ArgumentCaptor.forClass(PaymentApi.StartPaymentCommand.class);
+        verify(payment).startPayment(c.capture());
+        return c.getValue().goodsDescription();
+    }
+
+    /** cn-#128：微信账单与小程序购物订单展示真实商品名。 */
+    @Test
+    void wechatPayCarriesTheGoodsDescription() {
+        when(orders.itemsOf(List.of("O1"))).thenReturn(List.of(item("精选好物礼盒 尝鲜装")));
+        assertThat(sentDescription("WECHAT_PAY")).isEqualTo("精选好物礼盒 尝鲜装 ×1");
+    }
+
+    @Test
+    void alipayDoesNotCarryIt() {
+        when(orders.itemsOf(List.of("O1"))).thenReturn(List.of(item("礼盒")));
+        assertThat(sentDescription("ALIPAY")).isNull();
+    }
+
+    /** 描述只是展示文案：取不到也要能付款。 */
+    @Test
+    void descriptionFailureDoesNotBlockPayment() {
+        when(orders.itemsOf(List.of("O1"))).thenThrow(new IllegalStateException("db"));
+        assertThat(sentDescription("WECHAT_PAY")).isNull();
     }
 
     @Test

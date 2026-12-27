@@ -121,6 +121,7 @@ class PaymentRefundConnectionIntegrationTest extends PaymentPluginSupport {
                 "sess-" + BUYER,
                 "self.vsmall.2c",
                 null,
+                null,
                 null));
         var preview = payments.preparePaymentMethod(new PaymentApi.PreparePaymentMethodCommand(
                 BUYER, s.payNo(), s.txnNo(), "ctoken_123", null, "203.0.113.1", "sess-" + BUYER));

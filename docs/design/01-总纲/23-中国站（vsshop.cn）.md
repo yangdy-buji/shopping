@@ -298,6 +298,7 @@
    - 券详情与适用商品：`GET /coupons/{couponId}`（本人的券：列表项字段、适用范围摘要、`qualifyingItemsPath` = `/search?coupon={templateId}`）；`GET /catalog/search?coupon={templateId}` 只返回该券适用范围内的商品，响应带 `coupon { id, label }`；草稿或不存在的券模板结果为空，已暂停、已结束的模板仍给范围（已发出的券照常可用）；`promotion` 与 `coupon` 不能同传。
    - 删除订单（iteration-5 #1057）：`POST /orders/{orderNo}/delete`，整张卡片按父单 `POST /orders/parents/{parentOrderNo}/delete`，规则见 06-交易“买家删除订单”。
    - 从微信订单打开（cn-#124）：小程序后台的订单详情路径带的是支付流水号，`GET /orders/by-payment/{txnNo}` 换成本人的父单号与子单号，再打开详情；不属于本人按订单不存在。
+   - 微信订单里的商品名（cn-#128）：微信支付下单的 `description` 与发货信息的 `item_desc` 用真实商品名（标题 规格 数量，≤ 120 字，超长写“首个商品 等N种商品”），微信「小程序购物订单」原样展示。
    - 不提供：拼团、积分、删除消息、性别；头像存服务端待用户确认（一期只存小程序本机）。
 
 ### 5.12 部署与运维
