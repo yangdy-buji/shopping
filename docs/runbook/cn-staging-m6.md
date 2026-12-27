@@ -132,6 +132,7 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
 - 买家站语言在镜像构建时固定（cn-#26）：env 文件 `SHOP_SITE_LOCALE=zh-CN` 经 compose 构建参数传给 buyer-web，镜像名带语言后缀（`shop-buyer-web-zh-cn:<提交>`），与美国站镜像互不顶替。
 - 不起可观测性（lgtm / alloy），内存留给门禁。全套约 5.5GB。
 - **m6 外网慢**：Maven 中央仓库约 80KB/s、Docker Hub 也慢，镜像构建曾两次卡在依赖下载 30 分钟。env 文件设 `MAVEN_MIRROR_URL=https://maven.aliyun.com/repository/public`（`app/Dockerfile` 的可选构建参数，写入容器内 settings.xml 并供 Maven wrapper 下载发行包；美国站不设，行为不变）。新的基础镜像（如升级 mysql / nginx 标签）先在 m6 上 `nohup docker pull <镜像> &` 拉好再部署。
+- **小图服务镜像**（cn-#135）：m6 解析不了 Docker Hub 时拉不到 `darthsim/imgproxy`，部署只告警，页面退回原图。换版本前先在 vs 上按 arm64 拉好，再传过去：`docker save darthsim/imgproxy:<版本> | ssh m6 docker load`。
 - **Alpine 软件源**：m6 访问 `cdn.alpinelinux.org` 常 TLS 失败，buyer-web / admin-web 镜像的 `apk upgrade` 构建失败；env 文件设 `ALPINE_MIRROR=https://mirrors.ustc.edu.cn/alpine`（前端 Dockerfile 的可选构建参数，不设时用镜像自带的源）。阿里云源 v3.25 `community` 缺 aarch64 索引（2026-12-05 实测 404），不用它。
 - **Ubuntu 软件源**：m6 连不上 `ports.ubuntu.com`，后端镜像运行阶段的 `apt-get update` 失败（2026-12-23，之前靠构建缓存没暴露）；env 文件设 `UBUNTU_MIRROR=http://mirrors.aliyun.com`（`app/Dockerfile` 的可选构建参数，只写协议与主机，不设时用官方源，iteration-5 #1046）。
 - **SSH 断开即部署中断**：部署全程在一条 ssh 会话里跑（Tailscale 经 DERP 中继，偶有断流）。中断后直接重跑部署脚本即可（构建有缓存、迁移幂等）；m6 长时间无响应时需人工到机器上查看。
