@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canUseAlipayLogin } from "@/lib/device";
-import { AlipayBindForm } from "./alipay-bind-form";
+import { canUseAlipayLogin, canUseWechatWebLogin } from "@/lib/device";
 import { PhoneLoginForm } from "./phone-login-form";
+import { SocialBindForm } from "./social-bind-form";
 import { SocialIdentities } from "./social-identities";
 
-/** 支付宝登录（cn-#122）：按钮显示条件、首次登录绑定手机号、账户页绑定与解绑。 */
+/** 支付宝登录（cn-#122）与微信扫码登录（cn-#129）：按钮显示条件、首次登录绑定手机号、账户页绑定与解绑。 */
 const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn() };
 let search = new URLSearchParams();
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => search }));
@@ -52,6 +52,30 @@ describe("canUseAlipayLogin", () => {
   });
 });
 
+describe("canUseWechatWebLogin", () => {
+  it("只在电脑浏览器可用", () => {
+    expect(canUseWechatWebLogin({ userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/142" })).toBe(true);
+    expect(canUseWechatWebLogin({ userAgent: "Mozilla/5.0 (Windows NT 10.0) MicroMessenger/7.0" })).toBe(false);
+    expect(canUseWechatWebLogin({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1" })).toBe(false);
+  });
+});
+
+describe("登录页的微信扫码按钮", () => {
+  it("勾选协议后去微信二维码页，带上回跳地址", () => {
+    search = new URLSearchParams("next=/cart");
+    render(<PhoneLoginForm sms wechat={false} wechatWeb />);
+    expect((screen.getByRole("button", { name: /WeChat/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId("signup-agreement"));
+    expect(screen.getByRole("link", { name: /WeChat/ }).getAttribute("href")).toBe(`${AUTH}/wechat/web/authorize?next=%2Fcart`);
+  });
+
+  it("微信与账号已绑的不一致时有提示", () => {
+    search = new URLSearchParams("wechat=conflict");
+    render(<PhoneLoginForm sms wechat={false} wechatWeb />);
+    expect(screen.getByRole("alert").textContent).toMatch(/does not match/);
+  });
+});
+
 describe("登录页的支付宝按钮", () => {
   it("勾选协议后才能点，带上回跳地址", () => {
     search = new URLSearchParams("next=/cart");
@@ -69,14 +93,14 @@ describe("登录页的支付宝按钮", () => {
   });
 });
 
-describe("AlipayBindForm", () => {
+describe("SocialBindForm", () => {
   it("短信验证码：勾选协议才能收码，验证后登录并回 next", async () => {
     search = new URLSearchParams("alipay=bind&next=/cart");
     replies = {
       [`POST ${AUTH}/otp/send`]: { challengeId: "31", cooldownSeconds: 60 },
       [`POST ${AUTH}/alipay/bind-phone`]: { userId: "1", displayName: "138****8001" },
     };
-    render(<AlipayBindForm />);
+    render(<SocialBindForm provider="alipay" />);
     type(/Mobile number/, "13800138001");
     expect((screen.getByRole("button", { name: "Get a code" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByTestId("signup-agreement"));
@@ -92,7 +116,7 @@ describe("AlipayBindForm", () => {
   it("已有账号用密码验证，不发短信", async () => {
     search = new URLSearchParams("alipay=bind");
     replies = { [`POST ${AUTH}/alipay/bind-phone`]: { userId: "1", displayName: "138****8001" } };
-    render(<AlipayBindForm />);
+    render(<SocialBindForm provider="alipay" />);
     click("I have an account and password");
     type(/Mobile number/, "13800138001");
     type(/^Password/, "x7k9m2p4");
@@ -100,6 +124,21 @@ describe("AlipayBindForm", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
     expect(body(`POST ${AUTH}/alipay/bind-phone`)).toEqual({ phone: "13800138001", password: "x7k9m2p4" });
     expect(calls.some((c) => c.key.includes("/otp/send"))).toBe(false);
+  });
+});
+
+describe("微信首次扫码登录", () => {
+  it("用密码确认时提交到微信的绑定接口", async () => {
+    search = new URLSearchParams("wechat=bind&next=/cart");
+    replies = { [`POST ${AUTH}/wechat/bind-phone`]: { userId: "1", displayName: "138****8001" } };
+    render(<SocialBindForm provider="wechat" />);
+    expect(screen.getByText(/first time signing in with WeChat/)).toBeTruthy();
+    click("I have an account and password");
+    type(/Mobile number/, "13800138001");
+    type(/^Password/, "x7k9m2p4");
+    click("Finish and sign in");
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/cart"));
+    expect(body(`POST ${AUTH}/wechat/bind-phone`)).toEqual({ phone: "13800138001", password: "x7k9m2p4" });
   });
 });
 
@@ -115,6 +154,20 @@ describe("账户页", () => {
     const { container } = render(<SocialIdentities />);
     await waitFor(() => expect(calls.filter((c) => c.key === LIST)).toHaveLength(2));
     expect(container.textContent).toBe("");
+  });
+
+  it("微信：没绑定时给绑定入口，绑定后说明解绑对小程序的影响", async () => {
+    replies = { [LIST]: [{ provider: "ALIPAY" }] };
+    const { unmount } = render(<SocialIdentities alipay wechat />);
+    expect((await screen.findByRole("link", { name: "Link" })).getAttribute("href")).toBe(`${AUTH}/wechat/web/link`);
+    unmount();
+
+    search = new URLSearchParams("wechat=linked");
+    replies = { [LIST]: [{ provider: "WECHAT" }] };
+    render(<SocialIdentities wechat />);
+    expect(await screen.findByText(/mini program/)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/WeChat is linked/);
+    expect(screen.queryByRole("link", { name: "Link" })).toBeNull();
   });
 
   it("绑定后可以解绑，再出现绑定入口", async () => {

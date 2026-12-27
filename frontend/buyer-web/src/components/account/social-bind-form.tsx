@@ -11,11 +11,18 @@ import { SignupAgreement } from "./signup-agreement";
 import { SmsCodeField } from "./sms-code-field";
 import { PhoneAuthError, usePhoneAuth, withNext } from "./use-phone-auth";
 
+/** 各渠道的绑定接口与说明；其余文案、步骤相同。 */
+const PROVIDERS = {
+  alipay: { bind: accountApi.alipayBindPhone, why: "alipayBindWhy", passwordWhy: "alipayBindPasswordWhy" },
+  wechat: { bind: accountApi.wechatBindPhone, why: "wechatBindWhy", passwordWhy: "wechatBindPasswordWhy" },
+} as const;
+
 /**
- * 支付宝首次登录绑定手机号（中国站 cn-#122，/login?alipay=bind）：短信验证码（没有账号的同时注册），或已有账号用登录密码确认、不发短信。
+ * 支付宝、微信首次登录绑定手机号（中国站 cn-#122、cn-#129，/login?alipay=bind、/login?wechat=bind）：短信验证码（没有账号的同时注册），或已有账号用登录密码确认、不发短信。
  * 绑定令牌在服务端会话里，过期后回登录页重来。
  */
-export function AlipayBindForm() {
+export function SocialBindForm({ provider }: { provider: keyof typeof PROVIDERS }) {
+  const channel = PROVIDERS[provider];
   const t = useTranslations("account.phoneAuth");
   const auth = usePhoneAuth();
   const { next, busy, challenge } = auth;
@@ -40,7 +47,7 @@ export function AlipayBindForm() {
     if (mode === "sms" && !challengeId) return sendCode();
     return auth.run(async () => {
       const proof = mode === "password" ? { password } : { challengeId, code, agreementAccepted: agreed };
-      await accountApi.alipayBindPhone({ phone: phone.trim(), ...proof, challengeToken: challenge.token });
+      await channel.bind({ phone: phone.trim(), ...proof, challengeToken: challenge.token });
       auth.signedIn();
       auth.leave();
     });
@@ -57,8 +64,8 @@ export function AlipayBindForm() {
   const ready = mode === "password" ? !!phone.trim() && !!password : challengeId ? code.length === 6 : !!phone.trim() && agreed;
   return (
     <div className="mx-auto max-w-sm space-y-6">
-      <h1 className="text-2xl font-semibold">{t("alipayBindTitle")}</h1>
-      <p role="status" className="vs-box p-3 text-sm">{t(mode === "sms" ? "alipayBindWhy" : "alipayBindPasswordWhy")}</p>
+      <h1 className="text-2xl font-semibold">{t("socialBindTitle")}</h1>
+      <p role="status" className="vs-box p-3 text-sm">{t(mode === "sms" ? channel.why : channel.passwordWhy)}</p>
       <PhoneAuthError error={auth.error} next={next} />
       <form onSubmit={submit} className="space-y-4" noValidate>
         {mode === "sms" && challengeId ? (
@@ -78,12 +85,12 @@ export function AlipayBindForm() {
         {mode === "sms" && !challengeId && <SignupAgreement checked={agreed} onChange={setAgreed} />}
         {challenge.widget}
         <Button type="submit" loading={busy} className="w-full" disabled={!ready || auth.challengePending}>
-          {mode === "sms" && !challengeId ? t("getCode") : t("alipayBindSubmit")}
+          {mode === "sms" && !challengeId ? t("getCode") : t("socialBindSubmit")}
         </Button>
       </form>
       <div className="flex justify-between text-sm">
         <button type="button" className="underline" onClick={() => switchMode(mode === "sms" ? "password" : "sms")}>
-          {mode === "sms" ? t("alipayBindUsePassword") : t("alipayBindUseSms")}
+          {mode === "sms" ? t("socialBindUsePassword") : t("socialBindUseSms")}
         </button>
         <Link href={withNext("/login", next)} className="underline">{t("backToSignIn")}</Link>
       </div>

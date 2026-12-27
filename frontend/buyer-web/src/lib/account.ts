@@ -44,7 +44,7 @@ export const accountApi = {
   setPassword: (newPassword: string, currentPassword?: string) =>
     request<void>("/api/buyer/v1/auth/password", { method: "PUT", body: { currentPassword, newPassword } }),
   // 微信登录首次绑定手机号（中国站 cn-#28）：H5 的绑定令牌在服务端会话里，不用传
-  wechatBindPhone: (body: { phone: string; challengeId: string; code: string; challengeToken?: string; agreementAccepted?: boolean }) =>
+  wechatBindPhone: (body: S["BindPhoneRequest"]) =>
     request<BuyerSession>("/api/buyer/v1/auth/wechat/bind-phone", { method: "POST", body }),
   // 支付宝首次登录绑定手机号（中国站 cn-#122）：短信验证码，或已有账号的登录密码；绑定令牌在服务端会话里
   alipayBindPhone: (body: S["AlipayBindPhoneRequest"]) =>

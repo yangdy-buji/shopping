@@ -17,8 +17,10 @@ import { PhoneAuthError, usePhoneAuth, withNext } from "./use-phone-auth";
 /** 本机已提示过设密码；只提示一次，不每次登录都打断。 */
 const PROMPTED_KEY = "vs.password-prompted";
 
-/** 支付宝按钮：白底、支付宝蓝描边、大图标；没勾选协议时仍是白底，图标保持原色。 */
-const ALIPAY_BUTTON = "w-full min-h-12! border-[#1677ff]! text-base! text-ink! hover:bg-[#1677ff]/5! disabled:border-line-strong! disabled:bg-surface! disabled:text-ink-muted!";
+/** 微信、支付宝按钮：白底、品牌色描边、大图标；没勾选协议时仍是白底，图标保持原色。 */
+const WECHAT_BUTTON = "border-[#07c160]! hover:bg-[#07c160]/5!";
+const ALIPAY_BUTTON = "border-[#1677ff]! hover:bg-[#1677ff]/5!";
+const SOCIAL_BUTTON = "w-full min-h-12! text-base! text-ink! disabled:border-line-strong! disabled:bg-surface! disabled:text-ink-muted!";
 
 function promptOnce(): boolean {
   try {
@@ -32,9 +34,9 @@ function promptOnce(): boolean {
 
 /**
  * 中国站登录（cn-#97）：默认手机号 + 密码，不发短信；短信验证码登录是次要入口，只发给已注册的手机号。
- * 微信内置浏览器里微信登录放最前；支付宝登录（cn-#122）在表单下面。注册在 /login/register，忘记密码在 /login/forgot-password。
+ * 微信内置浏览器里微信登录放最前；电脑上的微信扫码（wechatWeb，cn-#129）与支付宝登录（cn-#122）在表单下面。注册在 /login/register，忘记密码在 /login/forgot-password。
  */
-export function PhoneLoginForm({ sms, wechat, alipay = false }: { sms: boolean; wechat: boolean; alipay?: boolean }) {
+export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false }: { sms: boolean; wechat: boolean; alipay?: boolean; wechatWeb?: boolean }) {
   const t = useTranslations("account.phoneAuth");
   const params = useSearchParams();
   const auth = usePhoneAuth();
@@ -100,15 +102,21 @@ export function PhoneLoginForm({ sms, wechat, alipay = false }: { sms: boolean; 
   const alipayMessage =
     alipayResult === "error" ? t("alipayFailed") : alipayResult === "cancelled" ? t("alipayCancelled") : undefined;
   const alipayHref = `/api/buyer/v1/auth/alipay/authorize?next=${encodeURIComponent(next)}`;
-  const alipayLabel = <><BrandIcon method="ALIPAY" size={28} />{t("alipay")}</>;
+  const wechatResult = params.get("wechat");
+  const wechatMessage =
+    wechatResult === "error" ? t("wechatFailed") : wechatResult === "cancelled" ? t("wechatCancelled") : wechatResult === "conflict" ? t("wechatConflict") : undefined;
+  const social = [
+    wechatWeb && { method: "WECHAT_PAY" as const, label: t("wechat"), color: WECHAT_BUTTON, href: `/api/buyer/v1/auth/wechat/web/authorize?next=${encodeURIComponent(next)}` },
+    alipay && { method: "ALIPAY" as const, label: t("alipay"), color: ALIPAY_BUTTON, href: alipayHref },
+  ].filter((s) => s !== false);
   const wechatHref = `/api/buyer/v1/auth/wechat/authorize?next=${encodeURIComponent(next)}`;
   return (
     <div className="mx-auto max-w-sm space-y-6">
       <h1 className="text-2xl font-semibold">{t("signInTitle")}</h1>
       {reauth && <p role="status" className="vs-box p-3 text-sm">{t("reauth")}</p>}
       {params.get("revoked") === "1" && <p role="status" className="vs-box p-3 text-sm">{t("deviceSignedOut")}</p>}
-      {params.get("wechat") === "error" && !auth.error && (
-        <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">{t("wechatFailed")}</p>
+      {wechatMessage && !auth.error && (
+        <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">{wechatMessage}</p>
       )}
       {alipayMessage && !auth.error && (
         <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">{alipayMessage}</p>
@@ -164,14 +172,18 @@ export function PhoneLoginForm({ sms, wechat, alipay = false }: { sms: boolean; 
         )}
         <Link href={withNext("/login/forgot-password", next)} className="underline">{t("forgot")}</Link>
       </div>
-      {alipay && (
+      {social.length > 0 && (
         <div className="space-y-3">
           <p className="text-center text-sm text-ink-muted">{t("or")}</p>
-          {agreed ? (
-            <Button asChild variant="secondary" className={ALIPAY_BUTTON}><a href={alipayHref}>{alipayLabel}</a></Button>
-          ) : (
-            <Button variant="secondary" className={ALIPAY_BUTTON} disabled>{alipayLabel}</Button>
-          )}
+          {social.map((s) => {
+            const label = <><BrandIcon method={s.method} size={28} />{s.label}</>;
+            const className = `${SOCIAL_BUTTON} ${s.color}`;
+            return agreed ? (
+              <Button key={s.method} asChild variant="secondary" className={className}><a href={s.href}>{label}</a></Button>
+            ) : (
+              <Button key={s.method} variant="secondary" className={className} disabled>{label}</Button>
+            );
+          })}
           {!wechat && <SignupAgreement checked={agreed} onChange={setAgreed} />}
         </div>
       )}

@@ -230,3 +230,8 @@
 - `auth/AlipayLoginController`（`/auth/alipay/authorize`、`/link`、`/callback`、`/bind-phone`；state 复用 `OidcStateStore`，绑定令牌放会话）、`AlipayLoginClient`（签名、换标识、按应答原文验签）、`AlipayLoginConfiguration`（`shop.alipay-login.*`，密钥用凭据引用）；`AlipayLogin.available()` 是站点设置 `alipayLogin` 与接口拒绝的同一判定
 - 前端只在电脑浏览器与支付宝 App 内置浏览器显示（buyer-web `lib/device.ts` 的 `canUseAlipayLogin`）
 - 测试 `AlipayLoginClientTest`、`AlipayLoginControllerTest`、`SiteSettingsControllerTest`
+
+## 电脑网页微信扫码登录（cn-#129）
+- `auth/WechatWebLoginController`（`/auth/wechat/web/authorize`、`/link`、`/callback`；绑定令牌与公众号共用会话属性，绑手机号仍是 `/auth/wechat/bind-phone`，多一种 `password`）、`WechatWebLoginClient`、`WechatWebLoginConfiguration`（`shop.wechat-web-login.*`）；`WechatWebLogin.available()` 是站点设置 `wechatWebLogin` 与接口拒绝的同一判定
+- 前端只在电脑浏览器显示（`lib/device.ts` 的 `canUseWechatWebLogin`）；支付宝、微信的绑定表单共用 `social-bind-form.tsx`
+- 测试 `WechatWebLoginControllerTest`、`SiteSettingsControllerTest`、buyer-web `social-login.test.tsx`

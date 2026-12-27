@@ -11,6 +11,7 @@ import com.yuanyuan.user.api.InviteOnlyApi;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.web.buyer.auth.AlipayLogin;
 import com.yuanyuan.web.buyer.auth.WechatPayer;
+import com.yuanyuan.web.buyer.auth.WechatWebLogin;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,11 +24,12 @@ class SiteSettingsControllerTest {
     private static final InviteOnlyApi inviteOnly = mock(InviteOnlyApi.class);
     private static final WechatPayer wechat = mock(WechatPayer.class);
     private static final AlipayLogin alipay = mock(AlipayLogin.class);
+    private static final WechatWebLogin wechatWeb = mock(WechatWebLogin.class);
 
     /** 这些桩是静态的：每个用例后还原，不影响别的用例。 */
     @org.junit.jupiter.api.AfterEach
     void resetStubs() {
-        org.mockito.Mockito.reset(home, inviteOnly, wechat, alipay);
+        org.mockito.Mockito.reset(home, inviteOnly, wechat, alipay, wechatWeb);
     }
 
     private static SiteSettingsController.SiteSettingsResponse settings(
@@ -53,6 +55,7 @@ class SiteSettingsControllerTest {
                 inviteOnly,
                 wechat,
                 alipay,
+                wechatWeb,
                 cn,
                 "",
                 "",
@@ -73,6 +76,14 @@ class SiteSettingsControllerTest {
     }
 
     /** 支付宝登录（cn-#122）：显示与接口执行用同一份判定。 */
+    /** 微信扫码（cn-#129）：网站应用配齐才下发，电脑浏览器的登录页据此显示。 */
+    @Test
+    void wechatWebLoginFollowsItsAvailability() {
+        assertThat(settings(Map.of(), List.of("zh-CN")).wechatWebLogin()).isFalse();
+        when(wechatWeb.available()).thenReturn(true);
+        assertThat(settings(Map.of(), List.of("zh-CN")).wechatWebLogin()).isTrue();
+    }
+
     @Test
     void alipayLoginFollowsItsAvailability() {
         assertThat(settings(Map.of(), List.of("zh-CN")).alipayLogin()).isFalse();

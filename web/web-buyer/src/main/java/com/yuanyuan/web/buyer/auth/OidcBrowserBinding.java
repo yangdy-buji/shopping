@@ -28,6 +28,9 @@ class OidcBrowserBinding {
     /** 支付宝网页授权（登录与账户页绑定，cn-#122）。 */
     static final String ALIPAY_COOKIE = "SHOP_ALI_BIND";
 
+    /** 微信网站应用扫码（登录与账户页绑定，cn-#129）。 */
+    static final String WECHAT_WEB_COOKIE = "SHOP_WXW_BIND";
+
     /** 只发往登录接口；与授权状态同寿。 */
     static final String PATH = "/api/buyer/v1/auth";
 
