@@ -1077,5 +1077,13 @@
   "还没有会员标": "No customer tags yet",
   "到期 {{time}}": "Expires {{time}}",
   "撤掉这个会员标？": "Remove this customer tag?",
-  "选择会员标": "Select a customer tag"
+  "选择会员标": "Select a customer tag",
+  "首页": "Home",
+  "订单与售后": "Orders & after-sales",
+  "商品与库存": "Products & inventory",
+  "客户与服务": "Customers & service",
+  "营销与数据": "Marketing & data",
+  "菜单版本": "Menu version",
+  "精简版": "Compact",
+  "标准版": "Standard"
 }

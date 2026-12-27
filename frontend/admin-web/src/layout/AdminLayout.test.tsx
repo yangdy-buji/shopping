@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { browserNavigation, currentStaffAuthMode, setStaffAuthMode } from "@yuanyuan/api-client";
 import { AdminLayout, SIDER_COLLAPSED_KEY } from "./AdminLayout";
+import { MENU_MODE_KEY } from "../menuCompact";
 
 function respond(status: number, body: unknown) {
   vi.stubGlobal(
@@ -288,5 +289,47 @@ describe("AdminLayout", () => {
     renderAt("/system/accounts");
     expect(await screen.findByText("accounts page")).toBeTruthy();
     expect(screen.queryByText("无权限")).toBeNull();
+  });
+
+  describe("精简版菜单（变更 iteration-5 #1059）", () => {
+    const admin = { staffId: "1", displayName: "Ops Ann", roles: ["admin"], permissions: ["*"] };
+
+    it("缺省标准版；切到精简版后记住选择，可切回", async () => {
+      respond(200, admin);
+      renderAt("/");
+      expect(await screen.findByText("Ops Ann")).toBeTruthy();
+      expect(screen.getByText("平台与系统")).toBeTruthy();
+      fireEvent.click(screen.getByRole("radio", { name: "精简版" }));
+      expect(screen.queryByText("平台与系统")).toBeNull();
+      expect(screen.getByRole("menuitem", { name: /库存$/ })).toBeTruthy();
+      expect(localStorage.getItem(MENU_MODE_KEY)).toBe("compact");
+      cleanup();
+      renderAt("/");
+      expect(await screen.findByText("Ops Ann")).toBeTruthy();
+      expect(screen.queryByText("平台与系统")).toBeNull();
+      fireEvent.click(screen.getByRole("radio", { name: "标准版" }));
+      expect(screen.getByText("平台与系统")).toBeTruthy();
+      expect(localStorage.getItem(MENU_MODE_KEY)).toBe("standard");
+    });
+
+    it("精简版没列出的页面照常可打开，无权的仍是 403", async () => {
+      localStorage.setItem(MENU_MODE_KEY, "compact");
+      respond(200, admin);
+      renderAt("/system/accounts");
+      expect(await screen.findByText("accounts page")).toBeTruthy();
+      cleanup();
+      respond(200, { ...admin, permissions: ["trade:order:read"] });
+      renderAt("/system/accounts");
+      expect(await screen.findByText("无权限")).toBeTruthy();
+    });
+
+    it("没有可精简内容的岗位不显示切换，仍用标准版", async () => {
+      localStorage.setItem(MENU_MODE_KEY, "compact");
+      respond(200, { ...admin, permissions: ["b2b:listing"] });
+      renderAt("/");
+      expect(await screen.findByText("B2B 贸易")).toBeTruthy();
+      expect(screen.queryByRole("radio", { name: "精简版" })).toBeNull();
+      expect(localStorage.getItem(MENU_MODE_KEY)).toBe("compact");
+    });
   });
 });
