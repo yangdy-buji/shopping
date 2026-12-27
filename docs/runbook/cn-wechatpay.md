@@ -72,6 +72,17 @@
 - **2026-12-26 真机验证通过**（安卓，开发者工具“预览”，小程序未发布、备案审核中）：真实微信登录、绑定手机号、0.10 元付款、到账通知验签（约 1 秒）、取消订单全额退款（约 8 秒）都走通，之后已切回模拟。
 - **必须先设订单详情路径**：没设时 `wx.requestPayment` 会被微信弹窗拦下（“由于小程序……支付功能暂时无法使用”），服务端下单仍成功、没有报错。后台页面保存不了时，用微信接口可以设（同一项配置，未发布也能设），值为 `pages/order/order-list/index?outTradeNo=${商品订单号}`；带过来的是支付流水号，用 `GET /api/buyer/v1/orders/by-payment/{txnNo}` 换订单（cn-#124）。改正式小程序的后台配置前先问用户。
 
+## 测试站使用正式微信支付（cn-#134）
+2026-12-27 起 www.vsshop.cn（m6 的 cn-staging）的微信支付和微信登录长期用正式商户号与正式小程序，付款真扣钱。
+
+- **配置在 m6，不在仓库**：仓库公开，不写商户号，所以仓库的 `cn-staging.site.env` 里微信仍是模拟值。实际生效的是 m6 `~/.config/yuanyuan/cn-staging.site-live.env`，由 `cn-staging.local.env` 的 `SHOP_SITE_ENV_FILE` 指过去。**这一行不能删**，删了微信会退回模拟（支付宝仍是正式）。
+- **每次部署前**：比对要部署的提交与上次部署的提交，`deploy/env/cn-staging.site.env` 有改动就把同样的改动合进 `cn-staging.site-live.env`，否则不生效。
+- 密钥是 m6 secrets 的 `SHOP_SECRET_STAGING_WECHATPAY_LIVE_*`（商户私钥、APIv3 密钥、微信支付公钥、小程序 AppSecret），来自 Roo；原来的 `SHOP_SECRET_STAGING_WECHATPAY_*` 是模拟值，留着不用。
+- 支付与小程序登录的 AppID 必须相同，要换一起换。`mock-` 开头的 code 不再可用。
+- H5 支付审核通过前 `WECHATPAY_H5_ENABLED` 保持关闭，手机浏览器只列支付宝。
+- 自动打单保持关闭；测试下单不要付款。切换前用模拟微信付过款的订单（24 笔，都不是真钱）不能再查单和退款，也不要发货。
+- 换回模拟（要用户同意）：先处理完正式收的款，再让 `SHOP_SITE_ENV_FILE` 指向只含支付宝正式配置的文件（内容同仓库的 `cn-staging.site.env`），删掉 `_LIVE_` 密钥，重新部署。
+
 ## 对账
 - 开关 `payment.reconcile.wechatpay` 缺省关；在 staging 验证过账单下载后在后台打开。
 - 每天 UTC 03:00 对**前两日**（UTC 日 D 要用北京日 D 与 D + 1 两份账单，D + 1 的账单北京时间 D + 2 的 10 点后才生成）。

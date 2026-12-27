@@ -50,15 +50,15 @@
 - 每天 UTC 03:00 对**前两日**：UTC 日 D 要用北京日 D 与 D + 1 两份交易账单（zip，GBK「业务明细」），按完成时间过滤；北京时间次日 10:30 前「账单不存在」本次失败、次日或后台手动重跑，之后仍不存在视为当日无交易。
 
 ## 测试站使用正式支付宝（cn-#131）
-www.vsshop.cn（m6 的 cn-staging）的支付宝长期用正式应用，付款真扣钱、进公司账户；微信支付仍是模拟服务。
+www.vsshop.cn（m6 的 cn-staging）的支付宝长期用正式应用，付款真扣钱、进公司账户；微信支付、微信登录同日也改为正式（cn-#134，见 `docs/runbook/cn-wechatpay.md`「测试站使用正式微信支付」）。
 
 - 与支付宝登录共用正式应用和密钥（m6 secrets 的 `SHOP_SECRET_STAGING_ALIPAY_LOGIN_*`）。换密钥或清理登录密钥会同时影响付款。
 - `ALIPAY_SELLER_ID` 留空：仓库公开，不写卖家 ID；通知仍核对签名与 app_id。
 - 自动打单保持关闭：付款后的订单停在“待发货”，由人处理；不发货的订单在发货前取消，会原路全额退款（手续费不退）。
 - 测试下单不要付款，确实要付时用 0.10 元的“支付测试”商品并立即取消退款。
 - 沙箱时期付过款的订单，切换后不能再查单和退款。
-- 换回沙箱（要用户同意）：`cn-staging.site.env` 改为 `ALIPAY_ENVIRONMENT=SANDBOX`、`ALIPAY_GATEWAY_URL=https://openapi-sandbox.dl.alipaydev.com/gateway.do`、`ALIPAY_APP_ID=2021000122652114`、`ALIPAY_SELLER_ID=2088721001785012`、两个 `_REF` 换成 `secret:staging/alipay-sandbox/app-private-key` 与 `secret:staging/alipay-sandbox/public-key`，再部署。切换后正式收的款不能在系统里退，先处理完。
-- 临时切正式微信支付时，以当时生效的站点文件为底改微信项；切回只还原微信项，不要动支付宝。
+- 换回沙箱（要用户同意）：当时生效的站点文件（现在是 m6 的 `cn-staging.site-live.env`）改为 `ALIPAY_ENVIRONMENT=SANDBOX`、`ALIPAY_GATEWAY_URL=https://openapi-sandbox.dl.alipaydev.com/gateway.do`、`ALIPAY_APP_ID=2021000122652114`、`ALIPAY_SELLER_ID=2088721001785012`、两个 `_REF` 换成 `secret:staging/alipay-sandbox/app-private-key` 与 `secret:staging/alipay-sandbox/public-key`，再部署。切换后正式收的款不能在系统里退，先处理完。
+- 只换微信或只换支付宝时，在当时生效的站点文件上改，不要动另一家；不要删 `cn-staging.local.env` 的 `SHOP_SITE_ENV_FILE`。
 
 ## 真实商户小额验证
 只在中国站 staging、每笔不超过 0.10 元、每次先在对话里确认，验完立即退款。
