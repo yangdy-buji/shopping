@@ -7355,6 +7355,9 @@
           "action": {
             "type": "string"
           },
+          "actionText": {
+            "type": "string"
+          },
           "actorType": {
             "type": "string"
           },
@@ -7587,6 +7590,9 @@
         "type": "object",
         "properties": {
           "carrierCode": {
+            "type": "string"
+          },
+          "carrierName": {
             "type": "string"
           },
           "inspectRemark": {
@@ -10697,6 +10703,9 @@
           "bizCode": {
             "type": "string"
           },
+          "cancelRequested": {
+            "type": "boolean"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -10713,8 +10722,15 @@
           "orderNo": {
             "type": "string"
           },
+          "parentOrderCount": {
+            "type": "integer",
+            "format": "int32"
+          },
           "parentOrderNo": {
             "type": "string"
+          },
+          "parentPayAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
           },
           "payAmount": {
             "$ref": "#/components/schemas/TradeMoney"
@@ -10724,6 +10740,9 @@
           },
           "statusText": {
             "type": "string"
+          },
+          "subText": {
+            "type": "string"
           }
         }
       },
@@ -10731,6 +10750,10 @@
         "type": "object",
         "properties": {
           "aftersale": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "aftersaleInProgress": {
             "type": "integer",
             "format": "int64"
           },
@@ -10788,8 +10811,15 @@
             "type": "string",
             "format": "date-time"
           },
+          "parentOrderCount": {
+            "type": "integer",
+            "format": "int32"
+          },
           "parentOrderNo": {
             "type": "string"
+          },
+          "parentPayAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
           },
           "payDeadline": {
             "type": "string",
@@ -13406,6 +13436,9 @@
             "format": "date-time"
           },
           "label": {
+            "type": "string"
+          },
+          "text": {
             "type": "string"
           }
         }

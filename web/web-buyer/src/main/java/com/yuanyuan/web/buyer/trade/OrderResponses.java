@@ -11,6 +11,7 @@ import com.yuanyuan.trade.api.OrderDetailView;
 import com.yuanyuan.trade.api.PriceBreakdownView;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.SaleAttr;
+import com.yuanyuan.web.buyer.site.StatusTexts;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -139,7 +140,8 @@ final class OrderResponses {
         }
     }
 
-    record TimelineResponse(String label, Instant at) {}
+    /** @param text 展示文案，语言跟站点走（中国站中文，cn-#130）；label 是固定英文标签，客户端按它判断节点 */
+    record TimelineResponse(String label, Instant at, String text) {}
 
     record OrderCardResponse(
             String orderNo,
@@ -151,7 +153,11 @@ final class OrderResponses {
             List<ActionResponse> actions,
             Instant createdAt,
             String bizCode,
-            LogisticsSummary logistics) {
+            LogisticsSummary logistics,
+            String subText,
+            boolean cancelRequested,
+            int parentOrderCount,
+            TradeMoney parentPayAmount) {
         static OrderCardResponse of(BuyerOrderApi.OrderCardView c, Function<ActionView, String> reasons) {
             return of(c, reasons, null);
         }
@@ -168,7 +174,11 @@ final class OrderResponses {
                     c.actions().stream().map(a -> ActionResponse.of(a, reasons)).toList(),
                     c.createdAt(),
                     c.bizCode(),
-                    logistics);
+                    logistics,
+                    c.subText(),
+                    c.cancelRequested(),
+                    c.parentOrderCount(),
+                    TradeMoney.of(c.parentPayAmount()));
         }
     }
 
@@ -224,7 +234,9 @@ final class OrderResponses {
             TradeMoney refundedAmount,
             String progress,
             boolean returningToSender,
-            String bizCode) {
+            String bizCode,
+            int parentOrderCount,
+            TradeMoney parentPayAmount) {
         static OrderDetailResponse of(OrderDetailView d, Function<ActionView, String> reasons) {
             return of(d, reasons, java.util.Optional.empty(), List.of());
         }
@@ -245,7 +257,7 @@ final class OrderResponses {
                     d.statusText(),
                     d.subText(),
                     d.timeline().stream()
-                            .map(t -> new TimelineResponse(t.label(), t.at()))
+                            .map(t -> new TimelineResponse(t.label(), t.at(), StatusTexts.timeline(t.label())))
                             .toList(),
                     ReceiverResponse.of(d.receiver()),
                     d.lines().stream().map(LineResponse::of).toList(),
@@ -261,7 +273,9 @@ final class OrderResponses {
                     TradeMoney.of(d.refundedAmount()),
                     buyerProgress(d, aftersale),
                     d.returningToSender(),
-                    d.bizCode());
+                    d.bizCode(),
+                    d.parentOrderCount(),
+                    TradeMoney.of(d.parentPayAmount()));
         }
     }
 

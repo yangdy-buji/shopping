@@ -3,16 +3,17 @@
 import { serviceStatusText } from "@/lib/services";
 import { useSiteCountry, useSiteParams } from "@/components/site/site-params";
 import { InvoicePanel } from "./invoices";
-import { errorMessage } from "@yuanyuan/api-client";
+import { errorMessage, formatMoney } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { OrderVirtualSection } from "@/components/vouchers/vouchers";
 import { Button } from "@/components/ui/button";
-import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { cancelLabel, isInstantCancel } from "@/lib/aftersale";
 import {
   isZeroAmount,
+  SITE_CURRENCY,
   lineAttrText,
   tradeApi,
   type BuyerActionCode,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/trade";
 import { ShipmentTracking } from "./tracking-view";
 import { AddressChangePanel } from "./address-change";
+import { ConfirmAction } from "./confirm-action";
 import { MoneyText } from "./parts";
 import { useLocale, useTranslations } from "next-intl";
 import { formatDateTime } from "@/lib/format";
@@ -97,36 +99,15 @@ export function ConfirmReceipt({ deadline, onConfirm }: { deadline?: string; onC
  */
 export function ConfirmCancel({ label, question, onConfirm }: { label: string; question: string; onConfirm: () => Promise<void> }) {
   const tr = useTranslations("trade.ordersView");
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  if (!asking) {
-    return (
-      <Button variant="secondary" onClick={() => setAsking(true)}>
-        {label}
-      </Button>
-    );
-  }
-  const confirm = async () => {
-    setBusy(true);
-    try {
-      await onConfirm();
-    } finally {
-      setBusy(false);
-      setAsking(false);
-    }
-  };
   return (
-    <div role="group" aria-label={label} className="flex basis-full flex-col gap-2 vs-box p-3" data-testid="confirm-cancel-ask">
-      <p className="text-sm">{question}</p>
-      <div className="flex gap-2">
-        <Button variant="secondary" loading={busy} disabled={busy} onClick={confirm}>
-          {tr("cancelYes")}
-        </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
-          {tr("keepOrder")}
-        </Button>
-      </div>
-    </div>
+    <ConfirmAction
+      label={label}
+      question={question}
+      yes={tr("cancelYes")}
+      no={tr("keepOrder")}
+      testId="confirm-cancel-ask"
+      onConfirm={onConfirm}
+    />
   );
 }
 
@@ -141,6 +122,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [deleted, setDeleted] = useState(false);
   const [changingAddress, setChangingAddress] = useState(false);
   const router = useRouter();
   // 电子发票只在中国站（cn-#45）
@@ -168,6 +150,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
     void load();
   };
   if (error) return <ErrorState error={error} onRetry={retry} />;
+  if (deleted) return <EmptyState title={tr("orderDeleted")} action={{ label: tr("backToOrders"), href: "/orders" }} />;
   if (!order) return <PageSkeleton />;
 
   const action = (code: BuyerActionCode) => order.actions?.find((a) => a.code === code);
@@ -178,6 +161,10 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const rebuy = action("REBUY");
   const confirmReceipt = action("CONFIRM_RECEIPT");
   const receipt = action("DOWNLOAD_RECEIPT");
+  const remove = action("DELETE");
+  // 付款与未付款取消都按父单生效：一次下单拆成多个子单时要说明会影响全部（cn-#130）
+  const siblings = order.parentOrderCount ?? 1;
+  const parentPay = order.parentPayAmount;
   const p = order.price;
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
   // 按订单状态给出次要入口（变更 iteration-5 #1047）：没发过货就没有退货记录；没付款或发货前已取消的不给投诉（退款等问题找客服）。联系客服始终保留
@@ -200,6 +187,16 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       );
     } catch (e) {
       setNotice(errorMessage(e, tr("cancelFailed")));
+    }
+  };
+
+  /** 删除当前子单（只对买家隐藏）；不能删时提示后端给出的原因。 */
+  const doDelete = async () => {
+    try {
+      await tradeApi.deleteOrder(orderNo);
+      setDeleted(true);
+    } catch (e) {
+      setNotice(errorMessage(e, tr("deleteFailed")));
     }
   };
 
@@ -372,7 +369,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           <Button onClick={() => router.push(`/pay?parent=${encodeURIComponent(order.parentOrderNo ?? "")}`)}>{tr("payNow")}</Button>
         )}
         {cancel?.enabled && (
-          <ConfirmCancel label={tr("cancelOrder")} question={tr("cancelQuestion")} onConfirm={() => doCancel(false)} />
+          <ConfirmCancel label={tr("cancelOrder")} question={siblings > 1 ? tr("cancelAllQuestion", { count: siblings }) : tr("cancelQuestion")} onConfirm={() => doCancel(false)} />
         )}
         {cancelAfterPay?.enabled && (
           <ConfirmCancel
@@ -392,6 +389,22 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         )}
         {modifyAddress?.enabled && !changingAddress && (
           <Button variant="secondary" onClick={() => setChangingAddress(true)}>{tr("changeAddress")}</Button>
+        )}
+        {remove?.enabled && (
+          <ConfirmAction
+            variant="ghost"
+            label={tr("deleteOrder")}
+            question={tr("deleteQuestion")}
+            yes={tr("deleteYes")}
+            no={tr("deleteNo")}
+            testId="confirm-delete-ask"
+            onConfirm={doDelete}
+          />
+        )}
+        {pay?.enabled && siblings > 1 && parentPay && (
+          <p className="basis-full text-sm text-ink-muted">
+            {tr("payAllNote", { count: siblings, amount: formatMoney({ amount: parentPay.amount ?? "0", currency: parentPay.currency ?? SITE_CURRENCY }, locale) })}
+          </p>
         )}
         {cancelAfterPay && !cancelAfterPay.enabled && cancelAfterPay.reason && (
           <p className="text-sm text-ink-muted">{cancelAfterPay.reason}</p>

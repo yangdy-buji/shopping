@@ -3359,6 +3359,7 @@ export interface components {
         };
         AfsLog: {
             action?: string;
+            actionText?: string;
             actorType?: string;
             /** Format: date-time */
             at?: string;
@@ -3436,6 +3437,7 @@ export interface components {
         };
         AfsShipment: {
             carrierCode?: string;
+            carrierName?: string;
             inspectRemark?: string;
             inspectResult?: string;
             labelFee?: components["schemas"]["AfsMoney"];
@@ -4534,19 +4536,26 @@ export interface components {
         OrderCardResponse: {
             actions?: components["schemas"]["ActionResponse"][];
             bizCode?: string;
+            cancelRequested?: boolean;
             /** Format: date-time */
             createdAt?: string;
             lines?: components["schemas"]["LineResponse"][];
             logistics?: components["schemas"]["LogisticsSummary"];
             orderNo?: string;
+            /** Format: int32 */
+            parentOrderCount?: number;
             parentOrderNo?: string;
+            parentPayAmount?: components["schemas"]["TradeMoney"];
             payAmount?: components["schemas"]["TradeMoney"];
             status?: string;
             statusText?: string;
+            subText?: string;
         };
         OrderCountsResponse: {
             /** Format: int64 */
             aftersale?: number;
+            /** Format: int64 */
+            aftersaleInProgress?: number;
             /** Format: int64 */
             completed?: number;
             /** Format: int64 */
@@ -4568,7 +4577,10 @@ export interface components {
             orderNo?: string;
             /** Format: date-time */
             paidAt?: string;
+            /** Format: int32 */
+            parentOrderCount?: number;
             parentOrderNo?: string;
+            parentPayAmount?: components["schemas"]["TradeMoney"];
             /** Format: date-time */
             payDeadline?: string;
             paymentMethodBrief?: string;
@@ -5471,6 +5483,7 @@ export interface components {
             /** Format: date-time */
             at?: string;
             label?: string;
+            text?: string;
         };
         TokenOptOutRequest: {
             token?: string;

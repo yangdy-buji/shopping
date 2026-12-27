@@ -53,4 +53,73 @@ public final class StatusTexts {
             default -> null;
         };
     }
+
+    /** 订单时间线节点（OrderViews.detail 的固定英文标签）；美国站原样用标签，中国站出中文（cn-#130）。 */
+    public static String timeline(String label) {
+        return timeline(SiteContext.chinaSite(), label);
+    }
+
+    static String timeline(boolean zh, String label) {
+        if (label == null || !zh) {
+            return label;
+        }
+        return switch (label) {
+            case "Ordered" -> "下单";
+            case "Paid" -> "付款";
+            case "Shipped" -> "发货";
+            case "Delivered" -> "签收";
+            case "Completed" -> "完成";
+            case "Cancellation requested" -> "申请取消";
+            case "Canceled" -> "已取消";
+            default -> label;
+        };
+    }
+
+    /** 售后进度时间线的动作（AftersaleAction），文案与买家站 lib.aftersale.action 一致；只供内部看的动作为空（cn-#130）。 */
+    public static String aftersaleAction(String action) {
+        return aftersaleAction(SiteContext.chinaSite(), action);
+    }
+
+    static String aftersaleAction(boolean zh, String action) {
+        if (action == null) {
+            return null;
+        }
+        return switch (action) {
+            case "APPLY" -> zh ? "已提交申请" : "Request submitted";
+            case "MODIFY" -> zh ? "已修改申请" : "Request updated";
+            case "CANCEL" -> zh ? "已撤销申请" : "Request canceled";
+            case "APPROVE" -> zh ? "申请已通过" : "Request approved";
+            case "REJECT" -> zh ? "申请未通过" : "Request not approved";
+            case "NEGOTIATE" -> zh ? "卖家留言" : "Message from the seller";
+            case "SUBMIT_RETURN" -> zh ? "已填写退货运单号" : "Return tracking added";
+            case "RETURN_SCANNED" -> zh ? "退货包裹已揽收" : "Return package picked up by the carrier";
+            case "RETURN_SIGNED" -> zh ? "退货包裹已送达仓库" : "Return package arrived at the fulfillment center";
+            case "INSPECT" -> zh ? "退货商品已质检" : "Returned item inspected";
+            case "APPLY_INTERVENE" -> zh ? "已申请平台介入" : "Review requested";
+            case "ARBITRATE" -> zh ? "平台已处理" : "Decision made";
+            case "INTERCEPT_OK" -> zh ? "已拦截发货" : "Shipment stopped";
+            case "INTERCEPT_FAILED" -> zh ? "部分商品已发出" : "Some items had already shipped";
+            case "REFUND_REQUESTED" -> zh ? "已发起退款" : "Refund started";
+            case "REFUND_SUCCEEDED" -> zh ? "退款已到账" : "Refund issued";
+            case "REFUND_FAILED" -> zh ? "退款延迟，正在重试" : "Refund delayed. We're retrying";
+            case "DISPUTE_HOLD" -> zh ? "支付争议处理中，暂缓处理" : "On hold while a payment dispute is reviewed";
+            case "TIMEOUT" -> zh ? "系统自动更新" : "Updated automatically";
+            case "CLOSE" -> zh ? "申请已关闭" : "Request closed";
+            case "GIFT_DEDUCTED" -> zh ? "赠品未退回，已扣除赠品金额" : "Free gift not returned. Its value was deducted";
+            case "SERVICE_HOLD" -> zh ? "关联服务已暂停" : "Related service paused";
+            case "SERVICE_RELEASED" -> zh ? "关联服务已恢复" : "Related service resumed";
+            case "SERVICE_CANCELLED" -> zh ? "关联服务已取消" : "Related service canceled";
+            case "SERVICE_REDO" -> zh ? "上门服务已改约" : "Service visit rescheduled";
+            case "LINKED_REFUND" -> zh ? "关联服务已退款" : "Related service refunded";
+            case "RESHIP_APPROVED" -> zh ? "补发已同意" : "Replacement approved";
+            case "RESHIP_SHIPPED" -> zh ? "补发商品已发出" : "Replacement shipped";
+            case "TRANSFERRED_TO_CS" -> zh ? "已转客服处理" : "Sent to our support team";
+            case "OFFLINE_REFUND" -> zh ? "客服正在为你退款" : "Refund being issued by our support team";
+            case "RETURN_LABEL_FAILED" -> zh ? "预付退货运单生成失败" : "We couldn't create a prepaid return label";
+            case "RETURN_EXCEPTION" -> zh ? "快递反馈你的退货包裹有异常" : "The carrier reported an issue with your return package";
+            case "RETURN_OVERDUE" ->
+                zh ? "退货包裹尚未送达，客服正在核查" : "Return package hasn't arrived yet. Our support team is checking";
+            default -> null;
+        };
+    }
 }

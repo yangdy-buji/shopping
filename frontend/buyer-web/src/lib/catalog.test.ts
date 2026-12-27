@@ -5,12 +5,24 @@ import {
   categoryIdFromSlug,
   findCategoryPath,
   hasRefinements,
+  hasStrikePrice,
   MAX_PAGE,
   parseCriteria,
   productHref,
   toApiQuery,
   toQuery,
 } from "./catalog";
+
+describe("划线价", () => {
+  it("只在高于现价时展示；为空、为 0、等于或低于现价都不展示（cn-#130）", () => {
+    const cny = (amount: string) => ({ amount, currency: "CNY" });
+    expect(hasStrikePrice(cny("100.00"), cny("99.00"))).toBe(true);
+    expect(hasStrikePrice(cny("99"), cny("99.00"))).toBe(false);
+    expect(hasStrikePrice(cny("9.90"), cny("10.00"))).toBe(false);
+    expect(hasStrikePrice(cny("0.00"), cny("10.00"))).toBe(false);
+    expect(hasStrikePrice(undefined, cny("10.00"))).toBe(false);
+  });
+});
 
 describe("导购查询参数", () => {
   it("解析并清洗页面参数", () => {

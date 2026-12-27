@@ -2403,6 +2403,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
       reason?: string
     }[]
     bizCode?: string
+    cancelRequested?: boolean
     createdAt?: string（ISO-8601 时间）
     lines?: {
       aftersaleStatus?: string
@@ -2448,13 +2449,19 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
       trackingNo?: string
     }
     orderNo?: string
+    parentOrderCount?: number
     parentOrderNo?: string
+    parentPayAmount?: {
+      amount?: string
+      currency?: string
+    }
     payAmount?: {
       amount?: string
       currency?: string
     }
     status?: string
     statusText?: string
+    subText?: string
   }[]
   page?: number
   size?: number
@@ -2488,6 +2495,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
 ```ts
 {
   aftersale?: number
+  aftersaleInProgress?: number
   completed?: number
   shipped?: number
   toReview?: number
@@ -2689,7 +2697,12 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     }[]
     orderNo?: string
     paidAt?: string（ISO-8601 时间）
+    parentOrderCount?: number
     parentOrderNo?: string
+    parentPayAmount?: {
+      amount?: string
+      currency?: string
+    }
     payDeadline?: string（ISO-8601 时间）
     paymentMethodBrief?: string
     price?: {
@@ -2754,6 +2767,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     timeline?: {
       at?: string（ISO-8601 时间）
       label?: string
+      text?: string
     }[]
   }[]
   parentOrderNo?: string
@@ -3003,7 +3017,12 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   }[]
   orderNo?: string
   paidAt?: string（ISO-8601 时间）
+  parentOrderCount?: number
   parentOrderNo?: string
+  parentPayAmount?: {
+    amount?: string
+    currency?: string
+  }
   payDeadline?: string（ISO-8601 时间）
   paymentMethodBrief?: string
   price?: {
@@ -3068,6 +3087,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   timeline?: {
     at?: string（ISO-8601 时间）
     label?: string
+    text?: string
   }[]
 }
 ```
@@ -3148,7 +3168,12 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   }[]
   orderNo?: string
   paidAt?: string（ISO-8601 时间）
+  parentOrderCount?: number
   parentOrderNo?: string
+  parentPayAmount?: {
+    amount?: string
+    currency?: string
+  }
   payDeadline?: string（ISO-8601 时间）
   paymentMethodBrief?: string
   price?: {
@@ -3213,6 +3238,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   timeline?: {
     at?: string（ISO-8601 时间）
     label?: string
+    text?: string
   }[]
 }
 ```
@@ -3974,6 +4000,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   }
   returnShipment?: {
     carrierCode?: string
+    carrierName?: string
     inspectRemark?: string
     inspectResult?: string
     labelFee?: {
@@ -4017,6 +4044,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   systemTrigger?: string
   timeline?: {
     action?: string
+    actionText?: string
     actorType?: string
     at?: string（ISO-8601 时间）
     content?: string

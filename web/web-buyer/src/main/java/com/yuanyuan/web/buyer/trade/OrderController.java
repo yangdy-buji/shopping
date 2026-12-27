@@ -129,7 +129,13 @@ class OrderController {
      * 只数还没评价过的行（已评价、可追评的不算），评价模块不可用时为 0。
      */
     record OrderCountsResponse(
-            long waitPay, long waitShip, long shipped, long completed, long aftersale, long toReview) {}
+            long waitPay,
+            long waitShip,
+            long shipped,
+            long completed,
+            long aftersale,
+            long toReview,
+            long aftersaleInProgress) {}
 
     @Operation(summary = "各页签的订单数量（子单数，判定与订单列表页签相同；个人中心角标与小程序订单页签，cn-#56）")
     @GetMapping("/counts")
@@ -137,7 +143,13 @@ class OrderController {
         long userId = Auth.buyer(http).accountId();
         BuyerOrderApi.OrderCounts c = orders.counts(userId);
         return new OrderCountsResponse(
-                c.waitPay(), c.waitShip(), c.shipped(), c.completed(), c.aftersale(), toReview(userId));
+                c.waitPay(),
+                c.waitShip(),
+                c.shipped(),
+                c.completed(),
+                c.aftersale(),
+                toReview(userId),
+                c.aftersaleInProgress());
     }
 
     /** 已发货子单的物流摘要（cn-#60）；履约模块不可用或查询失败为空，不影响列表。 */

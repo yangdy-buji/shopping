@@ -729,6 +729,33 @@ describe("Orders", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("tab=SHIPPED"))).toBe(true));
   });
 
+  it("列表卡片按父单删除：只在可删时显示，成功后重新取第一页；部分保留时提示（cn-#130）", async () => {
+    const deletable = {
+      ...cards,
+      items: [
+        { ...cards.items[0], status: "COMPLETED", statusText: "Delivered", actions: [{ code: "DELETE", enabled: true }] },
+        { ...cards.items[1], subText: "Cancellation requested" },
+        cards.items[2],
+      ],
+    };
+    serve(
+      { path: "/api/buyer/v1/orders", body: deletable },
+      { method: "POST", path: "/api/buyer/v1/orders/parents/P1/delete", body: { parentOrderNo: "P1", deletedOrderNos: ["S1"], remainingOrderNos: ["S2"] } },
+    );
+    render(<OrdersView />);
+    expect((await screen.findByTestId("order-P1")).textContent).toContain("Cancellation requested");
+    expect(screen.getAllByRole("button", { name: "Delete order" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Delete order" }));
+    calls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+    expect(await screen.findByText("Some items are still in progress, so we kept them.")).toBeTruthy();
+    await screen.findByTestId("order-P1");
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "POST /api/buyer/v1/orders/parents/P1/delete",
+      "GET /api/buyer/v1/orders?tab=ALL&page=1&size=20",
+    ]);
+  });
+
   it("页签加载失败后切换页签能恢复；页签内容是 tabpanel", async () => {
     // review 修复：error 从不清空，任一页签失败后切到其他页签仍停在错误页
     serve(
@@ -971,6 +998,48 @@ describe("Orders", () => {
     expect(screen.queryByTestId("confirm-cancel-ask")).toBeNull();
     expect(screen.getByRole("button", { name: "Cancel order" })).toBeTruthy();
     expect(calls.some((c) => c.path.endsWith("/cancel"))).toBe(false);
+  });
+
+  it("合并下单未付款：取消前说明会取消全部子单，付款说明合并金额（cn-#130）", async () => {
+    serve({
+      path: "/api/buyer/v1/orders/S1",
+      body: orderDetail({
+        status: "WAIT_PAY",
+        actions: [{ code: "PAY", enabled: true }, { code: "CANCEL", enabled: true }],
+        parentOrderCount: 2,
+        parentPayAmount: { amount: "30.00", currency: "USD" },
+      }),
+    });
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
+    expect(screen.getByTestId("confirm-cancel-ask").textContent).toContain("cancels all 2 orders");
+    expect(screen.getByText(/paid at once, \$30\.00 in total/)).toBeTruthy();
+  });
+
+  it("详情页删除订单：先确认，成功后显示已删除；没有 DELETE 或不可用时不显示按钮；失败显示后端原因（cn-#130）", async () => {
+    const done = (enabled: boolean) => orderDetail({ status: "COMPLETED", statusText: "Delivered", actions: [{ code: "DELETE", enabled }] });
+    serve({ path: "/api/buyer/v1/orders/S1", body: done(true) }, { method: "POST", path: "/api/buyer/v1/orders/S1/delete", body: { orderNo: "S1" } });
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete order" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep in history" }));
+    expect(calls.some((c) => c.path.endsWith("/delete"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Delete order" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+    expect(await screen.findByText("Order deleted.")).toBeTruthy();
+    cleanup();
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: done(true) },
+      { method: "POST", path: "/api/buyer/v1/orders/S1/delete", status: 422, body: { code: "TRADE_ACTION_NOT_ALLOWED", message: "A return is in progress." } },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete order" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+    expect(await screen.findByText("A return is in progress.")).toBeTruthy();
+    cleanup();
+    serve({ path: "/api/buyer/v1/orders/S1", body: done(false) });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByRole("heading", { name: "Delivered" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete order" })).toBeNull();
   });
 
   it("付款后取消：发起取消请求并提示退款", async () => {
