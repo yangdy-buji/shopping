@@ -332,7 +332,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           </div>
         ))}
         {p && (
-        <dl className="ml-auto max-w-sm space-y-1 border-t border-line pt-3 text-sm" aria-label={tr("priceDetails")}>
+        <dl className="ml-auto max-w-sm space-y-1 text-sm" aria-label={tr("priceDetails")}>
           <div className="flex justify-between"><dt>{tr("items")}</dt><dd><MoneyText value={p.itemAmount} /></dd></div>
           {/* 优惠逐项展示（与结算页一致），否则明细加不出合计（变更 iteration-5 #697） */}
           {p.orderPromo && p.orderPromo.amount !== "0.00" && (
