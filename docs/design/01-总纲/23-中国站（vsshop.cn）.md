@@ -261,6 +261,8 @@
 
 **实现（支付宝登录，cn-#122）**：`shop.auth.login-methods` 加 `alipay`，与支付宝支付共用应用与密钥，开关 `shop.alipay-login.enabled` 缺省关。接口在 `/auth/alipay/`：`authorize`、`callback`、`bind-phone`（登录），`link`（已登录买家在账户页绑定，要求 15 分钟内登录过）。支付宝用户标识（open_id，没有时 user_id）存 `user_identity`（`ALIPAY`）；没绑过的先绑手机号：短信验证码，或已有账号的密码（不发短信），已有账号合并，否则注册（来源 `ALIPAY`）。一个支付宝只属于一个账号、一个账号只绑一个支付宝，不自动替换。**只支持电脑浏览器与支付宝 App 内置浏览器**：手机普通浏览器打开授权页，支付宝要求改用 App，回调会落在 App 里而不是原浏览器，所以不显示按钮，仍用密码或短信登录。
 
+**实现（电脑网页微信扫码，cn-#129）**：用微信开放平台“网站应用”，配了 AppID 与密钥才在电脑浏览器显示，配置 `shop.wechat-web-login.*`。接口 `GET /auth/wechat/web/authorize`、`/callback`（登录）与 `/link`（已登录买家绑定，要求 15 分钟内登录过）；没绑过的走 `POST /auth/wechat/bind-phone`，可用短信或已有账号的密码。账号按 unionid 匹配，与小程序共用 `user_identity`（`WECHAT`），所以网站应用与小程序要在同一个开放平台账号下；没有 unionid 按失败处理。解绑微信对各端都生效。
+
 ### 5.10 前端
 
 **现状**：buyer-web 用 next-intl 4，`SUPPORTED_LOCALES = ["en-US"]`（`src/i18n/config.ts`，须与后端 `shop.i18n.supported-locales` 一致），没有 `[locale]` 路由段；`src/proxy.ts` 负责安全头与支付页严格 CSP（`buildPaymentCsp`，`proxy.ts:54`）；站点设置接口 `GET /api/buyer/v1/site/settings`（`SiteSettingsController`）。

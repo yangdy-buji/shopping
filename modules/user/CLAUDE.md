@@ -235,3 +235,7 @@
 ## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
 - 表 user_tag；`api/UserTagApi`（`activeCodes` 每次读库、不缓存）、`application/UserTagService`；注销时由 `UserPrivacyHandler` 删除；`RefundRiskService` 不计测试单
 - 测试 `application/UserTagServiceTest`；app `TradeChainIntegrationTest` Order 11
+
+## 电脑网页微信扫码（cn-#129）
+- `WechatAuthApi` 加 app `web`、`bindByPassword`（已有账号的密码确认，不开事务：密码错的计次要落库）、`link(userId, cmd)`（账户页绑定，必须有 unionid）；与小程序共用绑定令牌和 `user_identity`（WECHAT）
+- 测试 `WechatAuthServiceTest`；整链 app `CnSiteIntegrationTest#wechatScanSignsInAfterLinkingAPhoneOnceAndCanBeLinkedFromTheAccount`

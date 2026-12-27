@@ -130,6 +130,16 @@ class CnSiteIntegrationTest {
                 String code = m.find() ? m.group(1) : "none";
                 reply(ex, "text/plain", "{\"openid\":\"o-" + code + "\",\"session_key\":\"sk\"}");
             });
+            // 网站应用扫码（cn-#129）：unionid 由 code 决定，openid 是网站自己的
+            server.createContext("/sns/oauth2/access_token", ex -> {
+                Matcher m = Pattern.compile("[?&]code=([^&]+)")
+                        .matcher("?" + ex.getRequestURI().getRawQuery());
+                String code = m.find() ? m.group(1) : "none";
+                reply(
+                        ex,
+                        "application/json",
+                        "{\"access_token\":\"AT\",\"openid\":\"web-" + code + "\",\"unionid\":\"union-" + code + "\"}");
+            });
             server.createContext("/cgi-bin/stable_token", ex -> {
                 WECHAT_CALLS.add("stable_token");
                 reply(ex, "application/json", "{\"access_token\":\"AT\",\"expires_in\":7200}");
@@ -409,6 +419,12 @@ class CnSiteIntegrationTest {
         r.add(
                 "shop.wechat.api-base",
                 () -> "http://127.0.0.1:" + WECHAT.getAddress().getPort());
+        r.add(
+                "shop.wechat-web-login.api-base",
+                () -> "http://127.0.0.1:" + WECHAT.getAddress().getPort());
+        r.add("shop.wechat-web-login.app-id", () -> "wxTESTWEB");
+        r.add("shop.wechat-web-login.app-secret-ref", () -> "env:test.wechatweb.secret");
+        r.add("test.wechatweb.secret", () -> "test-web-secret");
     }
 
     @DynamicPropertySource
@@ -724,6 +740,7 @@ class CnSiteIntegrationTest {
                 .contains("\"businessLicenseLegalRepresentative\":\"张三\"")
                 .contains("\"loginMethods\":[\"password\",\"phone-otp\",\"wechat\",\"alipay\"]")
                 .contains("\"alipayLogin\":true")
+                .contains("\"wechatWebLogin\":true")
                 // 没配公众号：微信内置浏览器的登录页不显示“微信登录”（cn-#121）
                 .contains("\"wechatBrowserLogin\":false")
                 // 人民币没有卡类下限（cn-#29）
@@ -1144,6 +1161,75 @@ class CnSiteIntegrationTest {
                         .firstValue("Location")
                         .orElseThrow())
                 .endsWith("/login?alipay=error");
+    }
+
+    /**
+     * 微信扫码登录（cn-#129）：首次扫码绑定手机号注册，再次扫码直接登录；用密码也能绑到已有账号；账户页可绑定、解绑；
+     * 微信与账号已绑的不一致时拒绝。
+     */
+    @Test
+    void wechatScanSignsInAfterLinkingAPhoneOnceAndCanBeLinkedFromTheAccount() throws Exception {
+        CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient http = browser(cookies);
+        String number = "13800138041";
+        String authorize = "/api/buyer/v1/auth/wechat/web/authorize";
+        String bindPhone = "/api/buyer/v1/auth/wechat/bind-phone";
+
+        assertThat(wechatReturns(http, authorize + "?next=/cart", "W1")).isEqualTo("/login?wechat=bind&next=%2Fcart");
+        // 手机号还没有账号：密码确认不注册
+        assertThat(post(http, cookies, bindPhone, credentials(number, "x7k9m2p4"))
+                        .body())
+                .contains("AUTH_PHONE_LOGIN_FAILED");
+        SMS.clear();
+        String challengeId = field(
+                post(http, cookies, "/api/buyer/v1/auth/otp/send", "{\"phone\":\"" + number + "\",\"wechatBind\":true}")
+                        .body(),
+                "challengeId");
+        HttpResponse<String> bound = post(
+                http,
+                cookies,
+                bindPhone,
+                "{\"phone\":\"" + number + "\",\"challengeId\":\"" + challengeId + "\",\"code\":\"" + lastSmsCode()
+                        + "\",\"agreementAccepted\":true}");
+        assertThat(bound.statusCode()).as(bound.body()).isEqualTo(200);
+        assertThat(bound.body()).contains("\"newlyRegistered\":true");
+        String userId = field(bound.body(), "userId");
+
+        // 换一个浏览器再扫：直接登录，不发短信
+        SMS.clear();
+        CookieManager secondCookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient second = browser(secondCookies);
+        assertThat(wechatReturns(second, authorize + "?next=/orders", "W1")).isEqualTo("/orders");
+        assertThat(getPath(second, "/api/buyer/v1/auth/session").body()).contains(userId);
+        assertThat(SMS).isEmpty();
+
+        // 账户页：再绑同一个幂等，绑另一个被拒；解绑后可以换一个
+        String link = "/api/buyer/v1/auth/wechat/web/link";
+        assertThat(wechatReturns(second, link, "W1")).isEqualTo("/account?wechat=linked");
+        assertThat(wechatReturns(second, link, "W2")).isEqualTo("/account?wechat=conflict");
+        assertThat(getPath(second, "/api/buyer/v1/auth/social/identities").body())
+                .contains("WECHAT")
+                .doesNotContain("union-");
+        assertThat(delete(second, secondCookies, "/api/buyer/v1/auth/social/identities/WECHAT")
+                        .statusCode())
+                .isEqualTo(200);
+        HttpClient third = browser(new CookieManager(null, CookiePolicy.ACCEPT_ALL));
+        assertThat(wechatReturns(third, authorize, "W1")).startsWith("/login?wechat=bind");
+        assertThat(wechatReturns(second, link, "W2")).isEqualTo("/account?wechat=linked");
+    }
+
+    /** 从站内地址跳微信二维码页，再带 code 回来；返回站点最后跳去的地址。 */
+    private String wechatReturns(HttpClient http, String start, String code) throws Exception {
+        HttpResponse<String> out = getPath(http, start);
+        assertThat(out.statusCode()).as(out.body()).isEqualTo(302);
+        String location = out.headers().firstValue("Location").orElseThrow();
+        assertThat(location).contains("/connect/qrconnect?appid=wxTESTWEB").contains("scope=snsapi_login");
+        Matcher m = Pattern.compile("[?&]state=([^&#]+)").matcher(location);
+        assertThat(m.find()).isTrue();
+        HttpResponse<String> back =
+                getPath(http, "/api/buyer/v1/auth/wechat/web/callback?code=" + code + "&state=" + m.group(1));
+        assertThat(back.statusCode()).as(back.body()).isEqualTo(302);
+        return back.headers().firstValue("Location").orElseThrow().replaceFirst("^https?://[^/]+", "");
     }
 
     /** 从站内地址跳支付宝授权页，再带授权码回来；返回站点最后跳去的地址。 */

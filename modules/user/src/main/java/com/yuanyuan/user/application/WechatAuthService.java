@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.user.api.AuthApi;
+import com.yuanyuan.user.api.BuyerPasswordApi;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.api.WechatAuthApi;
@@ -13,26 +14,34 @@ import com.yuanyuan.user.infrastructure.UserRow;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 微信登录与首次绑定手机号（中国站 cn-#13、cn-#28），见 {@link WechatAuthApi}。 */
+/** 微信登录与首次绑定手机号（中国站 cn-#13、cn-#28；网站扫码 cn-#129），见 {@link WechatAuthApi}。 */
 @Service
 class WechatAuthService implements WechatAuthApi {
 
     static final Duration BIND_TTL = Duration.ofMinutes(10);
-    private static final Set<String> APPS = Set.of("miniprogram", "h5", "app");
+    private static final Set<String> APPS = Set.of("miniprogram", "h5", "app", "web");
 
     private final UserAccounts accounts;
     private final OtpService otp;
+    private final BuyerPasswordApi passwords;
     private final RiskGate risk;
     private final RedisRateLimiter limiter;
     private final LoginMethods loginMethods;
 
     WechatAuthService(
-            UserAccounts accounts, OtpService otp, RiskGate risk, RedisRateLimiter limiter, LoginMethods loginMethods) {
+            UserAccounts accounts,
+            OtpService otp,
+            BuyerPasswordApi passwords,
+            RiskGate risk,
+            RedisRateLimiter limiter,
+            LoginMethods loginMethods) {
         this.accounts = accounts;
         this.otp = otp;
+        this.passwords = passwords;
         this.risk = risk;
         this.limiter = limiter;
         this.loginMethods = loginMethods;
@@ -41,10 +50,7 @@ class WechatAuthService implements WechatAuthApi {
     @Override
     @Transactional
     public WechatLoginResult login(WechatLoginCommand cmd) {
-        loginMethods.require(LoginMethods.WECHAT);
-        if (cmd.app() == null || !APPS.contains(cmd.app()) || blank(cmd.appId()) || blank(cmd.openid())) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
-        }
+        requireUsable(cmd);
         String unionid = blank(cmd.unionid()) ? null : cmd.unionid();
         Long userId = unionid == null ? null : accounts.userByIdentity(UserAccounts.PROVIDER_WECHAT, unionid);
         if (userId == null) {
@@ -81,16 +87,7 @@ class WechatAuthService implements WechatAuthApi {
     @Transactional
     public AuthApi.BuyerLoginResult bindPhone(WechatBindPhoneCommand cmd) {
         loginMethods.require(LoginMethods.WECHAT);
-        String stored =
-                blank(cmd.bindToken()) ? null : limiter.redis().opsForValue().get(key(cmd.bindToken()));
-        if (stored == null) {
-            throw new BizException(UserError.AUTH_SOCIAL_BIND_EXPIRED);
-        }
-        String[] p = stored.split("\\|", -1);
-        String app = p[0];
-        String appId = p[1];
-        String openid = p[2];
-        String unionid = p[3].isEmpty() ? null : p[3];
+        PendingBind pending = pending(cmd.bindToken());
         String phone = AuthService.requirePhone(cmd.phone());
         UserRow u = accounts.findByPhone(phone);
         if (u == null) {
@@ -121,7 +118,7 @@ class WechatAuthService implements WechatAuthApi {
         } else {
             accounts.ensureCanLogin(u);
         }
-        attach(u.id, app, appId, openid, unionid);
+        attach(u.id, pending.app(), pending.appId(), pending.openid(), pending.unionid());
         limiter.redis().delete(key(cmd.bindToken()));
         if (!created) {
             accounts.markLogin(u, false);
@@ -129,8 +126,60 @@ class WechatAuthService implements WechatAuthApi {
         return new AuthApi.BuyerLoginResult(u.id, UserAccounts.displayName(u), created);
     }
 
+    /** 不开事务：密码的失败计次必须落库，不能随异常回滚（同 {@link AlipayAuthService}）。 */
+    @Override
+    public AuthApi.BuyerLoginResult bindByPassword(WechatBindPasswordCommand cmd) {
+        loginMethods.require(LoginMethods.WECHAT);
+        PendingBind pending = pending(cmd.bindToken());
+        AuthApi.BuyerLoginResult r = passwords.login(
+                new BuyerPasswordApi.PasswordLoginCommand(cmd.phone(), cmd.password(), cmd.ip(), cmd.challengeToken()));
+        attach(r.userId(), pending.app(), pending.appId(), pending.openid(), pending.unionid());
+        limiter.redis().delete(key(cmd.bindToken()));
+        return r;
+    }
+
+    @Override
+    @Transactional
+    public void link(long userId, WechatLoginCommand cmd) {
+        requireUsable(cmd);
+        if (blank(cmd.unionid())) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        accounts.ensureCanLogin(accounts.get(userId));
+        attach(userId, cmd.app(), cmd.appId(), cmd.openid(), cmd.unionid());
+    }
+
+    private void requireUsable(WechatLoginCommand cmd) {
+        loginMethods.require(LoginMethods.WECHAT);
+        if (cmd.app() == null || !APPS.contains(cmd.app()) || blank(cmd.appId()) || blank(cmd.openid())) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+    }
+
+    /** 等待绑定手机号的微信身份（绑定令牌对应的 Redis 值）。 */
+    private record PendingBind(String app, String appId, String openid, String unionid) {}
+
+    private PendingBind pending(String bindToken) {
+        String stored = blank(bindToken) ? null : limiter.redis().opsForValue().get(key(bindToken));
+        if (stored == null) {
+            throw new BizException(UserError.AUTH_SOCIAL_BIND_EXPIRED);
+        }
+        String[] p = stored.split("\\|", -1);
+        return new PendingBind(p[0], p[1], p[2], p[3].isEmpty() ? null : p[3]);
+    }
+
     /** 记 unionid（有且未记时）与本端 openid；账号已有别的 unionid、或 unionid / openid 属于别的账号时拒绝，不替换。 */
     private void attach(long userId, String app, String appId, String openid, String unionid) {
+        try {
+            attachIdentity(userId, unionid);
+            accounts.linkOpenid(userId, app, appId, openid);
+        } catch (DuplicateKeyException e) {
+            // 并发绑定同一个微信：唯一键挡下的那次按已绑定处理
+            throw new BizException(UserError.AUTH_WECHAT_ALREADY_BOUND);
+        }
+    }
+
+    private void attachIdentity(long userId, String unionid) {
         if (unionid != null) {
             UserIdentityRow mine = accounts.identityOf(userId, UserAccounts.PROVIDER_WECHAT);
             if (mine == null) {
@@ -145,7 +194,6 @@ class WechatAuthService implements WechatAuthApi {
                 throw new BizException(UserError.AUTH_WECHAT_ALREADY_BOUND);
             }
         }
-        accounts.linkOpenid(userId, app, appId, openid);
     }
 
     private void signUpRisk(String phone, String ip, String challengeToken) {

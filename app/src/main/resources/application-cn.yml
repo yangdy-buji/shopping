@@ -220,6 +220,11 @@ shop:
     authorize-url: ${ALIPAY_AUTHORIZE_URL:}
     app-private-key-ref: ${ALIPAY_APP_PRIVATE_KEY_REF:secret:${shop.env}/alipay/app-private-key}
     alipay-public-key-ref: ${ALIPAY_PUBLIC_KEY_REF:secret:${shop.env}/alipay/public-key}
+  # 微信扫码登录（cn-#129）：开放平台“网站应用”，与小程序、公众号的 AppID 都不同。AppID 与 AppSecret 配齐后电脑浏览器的登录页自动显示；
+  # 应用的“授权回调域”填买家站域名（docs/runbook/cn-wechat-login.md）
+  wechat-web-login:
+    app-id: ${WECHAT_WEB_APP_ID:}
+    app-secret-ref: ${WECHAT_WEB_APP_SECRET_REF:secret:${shop.env}/wechat-web/app-secret}
   legal:
     privacy-version: ${PRIVACY_VERSION:cn-2026-12-26}
   # 买家登录方式（cn-#12、cn-#27、cn-#28）：中国站手机号、微信与支付宝登录；站点设置接口下发同一列表，未开放的方式接口拒绝
