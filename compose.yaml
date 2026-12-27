@@ -386,6 +386,24 @@ services:
       - "127.0.0.1:${MINIO_CONSOLE_PORT:-9101}:9001"
     volumes: [minio-data:/home/minio]
 
+  # 商品图的小图服务（cn-#135）：网关把 /img/{宽}/… 转来，读 MinIO 公开前缀的原图，缩小并转 WebP；结果缓存在网关，这里无状态。
+  # 只在内部网络、不映射端口；只接受四个预设（宽度）与公开前缀两个来源，没有对象存储凭证。没起来时网关退回原图，不影响下单。
+  # 单独容器并限制内存与并发：处理大图不挤占买家站与后端。原图超过 5000 万像素拒绝（退回原图）
+  imgproxy:
+    restart: unless-stopped
+    image: ${IMGPROXY_IMAGE:-darthsim/imgproxy:v4.0.9}
+    environment:
+      IMGPROXY_ONLY_PRESETS: "true"
+      IMGPROXY_PRESETS: w240=rs:fit:240:0,w480=rs:fit:480:0,w960=rs:fit:960:0,w1600=rs:fit:1600:0
+      IMGPROXY_ALLOWED_SOURCES: http://minio:9000/shop-media/product/,http://minio:9000/shop-media/assets/
+      IMGPROXY_QUALITY: "80"
+      IMGPROXY_MAX_SRC_RESOLUTION: "50"
+      IMGPROXY_MAX_SRC_FILE_SIZE: "26214400"
+      IMGPROXY_WORKERS: ${IMGPROXY_WORKERS:-2}
+      IMGPROXY_REQUESTS_QUEUE_SIZE: "100"
+    mem_limit: ${IMGPROXY_MEM_LIMIT:-512m}
+    profiles: [app]
+
   # Stripe 官方模拟服务（无状态，返回固定样例）：开发期支付适配器与 Stripe Tax 对接它（设计变更 iteration-2 决定 #1）。
   # 模拟服务都挂在 profile mocks 上（用户决定 2026-11-22，platform-spi #920）：dev 的模拟服务由部署脚本起在 vs 上（compose 项目 shop-mocks，
   # deploy/env/dev.env 的 MOCKS_HOST；docs/runbook/vs-server.md），本机经 launchd 端口转发仍用 localhost:12111–12119（本机 ./mvnw 启动后端时
@@ -713,6 +731,8 @@ services:
       SITE_URL: ${PUBLIC_BUYER_URL:-http://localhost:${BUYER_PORT:-8000}}
       # 结算与支付页严格 CSP 额外放行的图片源（商品图：本机 MinIO 端口 / 域名方式 static.{base}）
       CSP_IMG_SRC: ${CSP_IMG_SRC:-http://localhost:${MINIO_HOST_PORT:-9100}}
+      # 能取小图的图片地址前缀，空格分隔（cn-#135）：须是经网关的公开地址；为空 = 页面直接用原图（本机直连 MinIO 端口时）
+      IMAGE_VARIANT_BASES: ${IMAGE_VARIANT_BASES:-}
       # PayPal JS SDK 的 CSP 来源（迭代 5 切片 5E）：live / sandbox 时放行 PayPal；mock（缺省，paypal-mock 弹窗批准页）不放行任何来源。
       # 须与后端 PAYPAL_BASE_URL 对应（沙箱 → sandbox，生产 → live），见 docs/runbook/paypal-test-mode.md
       PAYPAL_ENVIRONMENT: ${PAYPAL_ENVIRONMENT:-mock}
@@ -792,6 +812,8 @@ services:
       - ./deploy/docker/nginx/path-guard.inc:/etc/nginx/conf.d/path-guard.inc:ro
       # 蓝绿当前颜色（gateway.conf.template）：挂目录而不是单文件，部署脚本原子替换文件后 reload 即可见
       - ${GATEWAY_COLOR_DIR:-./deploy/docker/nginx/color-none}:/etc/nginx/shop-color:ro
+      # 小图缓存（cn-#135）
+      - gateway-cache:/var/cache/nginx
     ports:
       - "${BUYER_PORT:-8000}:8000"
       - "${ADMIN_PORT:-8001}:8001"
@@ -877,6 +899,7 @@ services:
     profiles: [obs]
 
 volumes:
+  gateway-cache:
   minio-data:
   mysql-data:
   opensearch-data:

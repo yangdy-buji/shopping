@@ -84,6 +84,9 @@ services:
     mem_limit: ${MINIO_MEM_LIMIT:-512m}
     logging: *prod-logging
 
+  imgproxy:
+    logging: *prod-logging
+
   # 模拟服务在生产不启动（profile dev-mocks 从不启用）
   mailpit:
     profiles: [dev-mocks]

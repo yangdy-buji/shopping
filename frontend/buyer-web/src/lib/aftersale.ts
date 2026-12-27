@@ -1,3 +1,4 @@
+import { shrinkUpload } from "./shrink-upload";
 import { request, newIdempotencyKey, type BuyerComponents } from "@yuanyuan/api-client";
 import type { Translator } from "@/i18n/types";
 
@@ -62,7 +63,8 @@ export const aftersaleApi = {
       idempotencyKey: newIdempotencyKey(),
     }),
   /** 凭证上传：先签发预签名 PUT，再由浏览器直传对象存储，申请时提交 fileKey。 */
-  upload: async (file: File): Promise<string> => {
+  upload: async (original: File): Promise<string> => {
+    const file = await shrinkUpload(original);
     const put = await request<{ fileKey?: string; uploadUrl?: string }>(`${BUYER}/evidence-uploads`, {
       method: "POST",
       body: { contentType: file.type, contentLength: file.size },

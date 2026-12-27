@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import { liveEntries, type BioPageData } from "@/lib/bio";
+import { SizedImage } from "@/components/ui/sized-image";
 
 /** link-in-bio 条目列表（大按钮，手机优先）：每条是追踪短链，整行可点。 */
 export function BioLinks({ page }: { page: BioPageData | null }) {
@@ -25,7 +26,7 @@ export function BioLinks({ page }: { page: BioPageData | null }) {
                 href={e.url}
                 rel="noopener"
               >
-                {e.imageUrl && <img src={e.imageUrl} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded object-cover" />}
+                {e.imageUrl && <SizedImage use="thumb" src={e.imageUrl} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded object-cover" />}
                 <span className="flex-1">{e.title}</span>
               </a>
             </li>

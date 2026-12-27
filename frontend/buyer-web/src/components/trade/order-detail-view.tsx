@@ -28,6 +28,7 @@ import { formatDateTime } from "@/lib/format";
 import { codeText } from "@/i18n/types";
 import { formatReceiver } from "@/lib/address";
 import { paymentBriefText } from "@/lib/payment-methods";
+import { SizedImage } from "@/components/ui/sized-image";
 
 /** 时间线标签是服务端固定的英文（OrderViews.detail），按它找文案 key：“Cancellation requested” → CancellationRequested。 */
 /** 时间线时刻：与订单列表同样写月份缩写，不带秒（买家自测 2026-12-18：原为 12/18/2026, 9:52:38 AM）。 */
@@ -285,8 +286,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           <div key={l.itemId} className="flex items-start justify-between gap-3 border-b border-line pb-3 text-sm last:border-b-0 last:pb-0">
             {/* 商品缩略图（买家自测 2026-12-18：订单详情只有文字，与列表、收据不一致） */}
             {l.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={l.image} alt="" className="h-16 w-16 shrink-0 rounded-[var(--radius-control)] object-cover" />
+              <SizedImage use="thumb" src={l.image} alt="" className="h-16 w-16 shrink-0 rounded-[var(--radius-control)] object-cover" />
             ) : null}
             <span className="min-w-0 flex-1">
               {l.title}

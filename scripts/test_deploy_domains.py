@@ -16,6 +16,7 @@ OUTPUTS = [
     "SHOP_HOST_STATIC", "SHOP_HOST_MEDIA", "SHOP_HOST_OPS", "SHOP_HOST_GO", "SHOP_HOST_B2B_API",
     "PUBLIC_BUYER_URL", "PUBLIC_ADMIN_URL", "PUBLIC_OPEN_URL", "PUBLIC_HOOKS_URL", "PUBLIC_GO_URL",
     "S3_PUBLIC_BASE_URL", "S3_PUBLIC_ENDPOINT", "GRAFANA_ROOT_URL", "MAIL_FROM", "CSP_IMG_SRC", "CSP_CONNECT_SRC",
+    "IMAGE_VARIANT_BASES",
 ]
 
 
@@ -57,6 +58,8 @@ class DeriveDomainsTest(unittest.TestCase):
         # B2B 官网接口主机（设计 22）
         self.assertEqual(v["SHOP_HOST_B2B_API"], "b2b-api.vsmall.cc")
         self.assertEqual(v["S3_PUBLIC_BASE_URL"], "https://static.vsmall.cc")
+        # 小图地址前缀缺省跟随公开图片地址（cn-#135）
+        self.assertEqual(v["IMAGE_VARIANT_BASES"], "https://static.vsmall.cc")
         self.assertEqual(v["S3_PUBLIC_ENDPOINT"], "https://media.vsmall.cc")
         self.assertEqual(v["GRAFANA_ROOT_URL"], "https://ops.vsmall.cc")
         self.assertEqual(v["MAIL_FROM"], "VoyageSeek <system@vsmall.cc>")

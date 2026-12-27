@@ -15,6 +15,8 @@ import {
 } from "@/lib/reviews";
 import { Stars } from "./product-reviews";
 import { useTranslations } from "next-intl";
+import { SizedImage } from "@/components/ui/sized-image";
+import { shrinkUpload } from "@/lib/shrink-upload";
 
 const MAX_IMAGES = 6;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -77,8 +79,7 @@ export function MyReviews({ order }: { order?: string }) {
               <li key={p.itemId} className="space-y-3 vs-card p-4" data-testid="pending-item">
                 <div className="flex gap-4">
                   {p.image && (
-                    // eslint-disable-next-line @next/next/no-img-element -- 订单快照图片
-                    <img src={p.image} alt="" className="h-16 w-16 rounded object-cover" />
+                    <SizedImage use="thumb" src={p.image} alt="" className="h-16 w-16 rounded object-cover" />
                   )}
                   <div className="flex-1 text-sm">
                     <p className="font-medium">{p.title}</p>
@@ -142,8 +143,8 @@ export function MyReviews({ order }: { order?: string }) {
                     {r.images!.map((m) => (
                       <li key={m.key} className="text-xs text-ink-muted">
                         {m.url && (
-                          // eslint-disable-next-line @next/next/no-img-element -- 本人图片（待审核为短时签名地址）
-                          <img src={m.url} alt={t("yourPhoto")} className="h-16 w-16 rounded object-cover" />
+                          // 本人图片：待审核的是短时签名地址，自动用原图
+                          <SizedImage use="thumb" src={m.url} alt={t("yourPhoto")} className="h-16 w-16 rounded object-cover" />
                         )}
                         {m.status === "PENDING" ? t("beingChecked") : m.status === "REJECTED" ? t("notPublished2") : ""}
                       </li>
@@ -223,16 +224,20 @@ export function ReviewForm({
     if (!files) return;
     setError(null);
     const list = Array.from(files).slice(0, MAX_IMAGES - keys.length);
-    for (const f of list) {
-      if (!IMAGE_TYPES.includes(f.type) || f.size > 10 * 1024 * 1024) {
-        setError(t("photoInvalid"));
-        return;
-      }
-    }
     setBusy(true);
     try {
+      // 先压缩再检查大小：手机高像素照片原图常超过 10 MB，压缩后就能传（cn-#135）
+      const photos: File[] = [];
+      for (const original of list) {
+        const f = IMAGE_TYPES.includes(original.type) ? await shrinkUpload(original) : original;
+        if (!IMAGE_TYPES.includes(f.type) || f.size > 10 * 1024 * 1024) {
+          setError(t("photoInvalid"));
+          return;
+        }
+        photos.push(f);
+      }
       const uploaded: string[] = [];
-      for (const f of list) uploaded.push(await reviewApi.upload(f));
+      for (const f of photos) uploaded.push(await reviewApi.upload(f));
       setKeys((k) => [...k, ...uploaded]);
     } catch (e) {
       setError(errorMessage(e, tg("genericError")));

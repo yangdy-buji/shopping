@@ -175,6 +175,7 @@ server {
     add_header Strict-Transport-Security $shop_hsts always;
     add_header X-Content-Type-Options $shop_nosniff always;
 
+${GW_IMG_STATIC}
     location /product/ {
         limit_except GET HEAD { deny all; }
         include /etc/nginx/conf.d/edge-clean.inc;

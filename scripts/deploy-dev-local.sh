@@ -227,6 +227,8 @@ if [ "$MOCKS_REMOTE" = "1" ]; then
 else
   docker compose --profile "$MOCK_PROFILE" up -d mysql redis opensearch mailpit minio "${ALL_MOCKS[@]}"
 fi
+# 小图服务（cn-#135）：拉不到镜像或起不来不阻断部署，网关会退回原图
+docker compose "${PROFILES[@]}" up -d imgproxy || echo "  [WARN] imgproxy 未启动：商品图暂时按原图加载" >&2
 docker compose "${PROFILES[@]}" run --rm migrate
 if [ "${SHOP_SITE:-us}" = cn ]; then
   # 中国站站点初始化（cn-#25）：启用 vsshop.2c、停用美国站与 B2B 身份、写站点参数；每次部署都跑（幂等），失败则中止部署

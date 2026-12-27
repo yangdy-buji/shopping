@@ -79,6 +79,8 @@ limit_req_zone $binary_remote_addr zone=shop_open:10m rate=${GW_OPEN_RATE};
 # 短链跳转（go.{base} 的短码与旧端口 8000 的 /go/；平台 SPI C1）按来源 IP 限流，速率与突发 GATEWAY_GO_RATE / GATEWAY_GO_BURST（缺省 10r/s、20），
 # 超限 429：发帖后预览爬虫与机器人集中抓取时不拖垮后端（引流页「风险与应对」）
 limit_req_zone $binary_remote_addr zone=shop_go:10m rate=${GW_GO_RATE};
+# 小图缓存（cn-#135；image-variants.inc.template）：命名卷 gateway-cache，重建网关不丢；删除卷即全部重新生成
+proxy_cache_path /var/cache/nginx/shop-img levels=1:2 keys_zone=shop_img:10m max_size=2g inactive=30d use_temp_path=off;
 # 防洪（平台 SPI C2；引流页「风险与应对」、评审页 B4）：单机阶段没有扩容手段，买家站动态请求分两个全站合计的桶，浏览流量打满时
 # 下单与支付仍有自己的额度。键是常量（不按 IP）：发帖带来的洪峰来自大量不同 IP，按 IP 限流挡不住；单个 IP 的滥用由 Cloudflare WAF
 # 按 IP 限流与机器人控制处理。旧端口与域名方式共用同一对桶（同一台后端的容量）。阈值与调整见 docs/runbook/prod-docker.md“防洪”

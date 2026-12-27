@@ -2,6 +2,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Input } from "antd";
 import { useRef, useState } from "react";
 import { t } from "../../i18n";
+import { prepareUpload } from "../../prepareUpload";
 import { b2bApi, type UploadTicket } from "./b2bApi";
 import { Thumb } from "./Thumb";
 
@@ -14,8 +15,9 @@ const TYPES = ["image/jpeg", "image/png", "image/webp"];
 export class UploadError extends Error {}
 
 /** 浏览器直传：后端签发预签名 PUT 地址，传完返回对象 key（展示图只收公开前缀下的 jpg / png / webp）。 */
-export async function uploadImage(file: File): Promise<UploadTicket> {
-  if (!TYPES.includes(file.type)) throw new UploadError(t("图片只能是 jpg、png 或 webp"));
+export async function uploadImage(original: File): Promise<UploadTicket> {
+  if (!TYPES.includes(original.type)) throw new UploadError(t("图片只能是 jpg、png 或 webp"));
+  const { file } = await prepareUpload(original);
   if (file.size > MAX_BYTES) throw new UploadError(t("图片不能超过 10 MB"));
   const ticket = await b2bApi.upload(file);
   const res = await fetch(ticket.putUrl!, { method: "PUT", headers: { "Content-Type": ticket.contentType! }, body: file }).catch(() => {

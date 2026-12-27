@@ -18,7 +18,7 @@
 | `admin.{base}` | 管理后台 | `/api/admin/*`（含客服工具侧栏 `/api/admin/v1/cs/tool-sidebar/*`）→ 后端 web；其余 → admin-web | `/api/*`（非 admin）、`/webhooks/*`、`/open/*`、`/skills/*`、`/v3/*` 404 |
 | `open.{base}` | 开放平台 | `/open/*`（发品协议；MCP 上线后同在 `/open/` 下）、`/skills/*`、`/.well-known/agent-skills.json`、`/llms.txt`、`/v3/api-docs/open` → 后端 web（前四类按 IP 限流，超限 429） | 其余 404（含 `/v3/api-docs` 汇总与 buyer / admin 分组） |
 | `hooks.{base}` | 外部回调 | `/webhooks/*`（Stripe、EasyPost、客服工具）→ 后端 web | 其余 404 |
-| `static.{base}` | 公开商品图与素材库图片 | `GET / HEAD /product/*`、`/assets/*`（G1b，platform-spi #732）→ MinIO `/{桶}/product/*`、`/{桶}/assets/*`（不转发 Cookie / Authorization，缓存 1 天） | 私有前缀（`aftersale/` 等）与其他路径 404，写方法 403 |
+| `static.{base}` | 公开商品图与素材库图片 | `GET / HEAD /product/*`、`/assets/*`（G1b，platform-spi #732）→ MinIO `/{桶}/product/*`、`/{桶}/assets/*`（不转发 Cookie / Authorization，缓存 1 天）；`/img/{240\|480\|960\|1600}/{product\|assets}/….webp` → 小图（cn-#135，第 4 节） | 私有前缀（`aftersale/` 等）与其他路径 404，写方法 403 |
 | `media.{base}` | 预签名直传与签名读取 | `/{桶}/*` 且带 SigV4 查询签名（`X-Amz-Signature`）或 CORS 预检 → MinIO，原样透传 Host 与 URI（签名包含 Host） | 无签名 403，桶外路径 404 |
 | `ops.{base}` | Grafana | → lgtm:3000（WebSocket） | 来源不在 `GATEWAY_OPS_ALLOW` 时 403；**不在公网 DNS 发布** |
 | `b2b-api.{base}` | B2B 官网接口（设计 22 §10；Cloudflare 边缘 / Tunnel 回源） | `/api/b2b/*` → 后端 web（只在本主机把 `X-Edge-Key`、`X-Edge-Client-IP` 转给后端，由 `EdgeKeyFilter` 校验；其他主机与旧端口一律清空这两个头）；`/api/b2b/v1/chat/sessions/{id}/events`（聊天事件流 SSE）关闭缓冲、读超时 900s；`/healthz` → 后端就绪探针；请求体上限 12m | 其余 404（含 `/api/buyer`、`/api/admin`、`/webhooks/*`）。后台主机 `/api/admin/v1/chat/sessions/{id}/events` 同样关闭缓冲、900s；其他主机与旧端口 8000 / 8001 的 `/api/b2b/*` 404 |
@@ -61,6 +61,7 @@
 | `PUBLIC_HOOKS_URL` | `https://hooks.{base}` | 在 Stripe / EasyPost / 客服工具侧登记回调地址（第 6 节）；另以 `SUPPLY_WEBHOOK_BASE_URL` 传给后端（`shop.supply.webhook-base-url`），供应链 `supply.webhook-health` 重新登记回调时拼 `{url}/webhooks/supply/{provider}/{connection}`，为空（端口方式）时只开工单不登记（S3，platform-spi #344） |
 | `PUBLIC_GO_URL` | `https://go.{base}` | 短链的对外地址（`{url}/{短码}`）。compose 以 `ANALYTICS_GO_BASE_URL` 传给后端（`shop.analytics.go-base-url`），后台短链列表据此显示对外链接；为空（端口方式）时显示买家站 `/go/{短码}`（K1，platform-spi #402） |
 | `S3_PUBLIC_BASE_URL` | `https://static.{base}` | 后端对象存储 `public-base-url`：商品图公开地址 = `{static}/product/…` |
+| `IMAGE_VARIANT_BASES` | 同 `S3_PUBLIC_BASE_URL` | 买家站可以取小图的图片地址前缀，空格分隔（cn-#135）；须经网关提供。端口方式缺省为空，页面用原图 |
 | `S3_PUBLIC_ENDPOINT` | `https://media.{base}` | 后端对象存储 `public-endpoint`：预签名 PUT / GET 的地址 |
 | `GRAFANA_ROOT_URL` | `https://ops.{base}` | Grafana `GF_SERVER_ROOT_URL`（告警邮件里的链接） |
 | `MAIL_FROM` | `VoyageSeek <system@{base}>` | 业务邮件发件人（staging 同样用基础域名：SES 只验证一个发信域） |
@@ -83,6 +84,10 @@
 - 旧端口方式渲染结果与改动前逐行相同（去掉注释后 `nginx -T` 对比，只多一个 WebSocket 用的 `map`）；dev / staging 的 `docker compose config` 除网关挂载方式、新增的空变量与前端 CSP 变量外无变化。
 - TLS：TLS 1.2 / 1.3、HTTP/2、会话缓存；证书目录 `GATEWAY_TLS_DIR` → `/etc/nginx/tls`（未设置时挂仓库内的空目录 `deploy/docker/nginx/tls-none`）。
 - 来源 IP：`GATEWAY_REALIP_FROM` 支持多个网段。网关直接作为 Cloudflare 源站时，客户端 IP 由 Cloudflare 追加在 X-Forwarded-For 中，必须信任 Cloudflare 网段，否则按 IP 的限流与风控（OTP 发送、风控频率）会把全部用户算成少数几个 Cloudflare 边缘地址。`prod.env` 只列 Cloudflare 公布的网段（https://www.cloudflare.com/ips/ ；部署前用 `curl -s https://www.cloudflare.com/ips-v4` 与 `/ips-v6` 核对，变更时同步更新），**不含** Docker 网桥网段 `172.16.0.0/12`：本机连接与经 IPv6 / userland proxy 转发的连接来源都是网桥地址，信任它等于允许直连源站的人伪造 X-Forwarded-For。
+- 小图（cn-#135）：`templates/image-variants.inc.template` 由 `render-gateway.sh` 插入 static 主机与旧端口 8000（`GATEWAY_LEGACY_MEDIA=1` 时，前缀 `/{桶}`），转给内网的 `imgproxy` 容器。
+  - 结果缓存在网关卷 `gateway-cache`（上限 2 GB，30 天没人访问就清），响应 `max-age=2592000`；图片对象键不复用，不需要主动清缓存。确要清时在网关容器内删 `/var/cache/nginx/shop-img/*`，经 Cloudflare 的站点再清一次 Cloudflare 缓存。
+  - `imgproxy` 没起、原图损坏或超过 5000 万像素时退回原图，只缓存 1 分钟。检查：`docker compose ps imgproxy`、`docker compose logs imgproxy`。响应的 `content-type` 是 `image/webp` 说明小图生效。
+  - 临时关掉小图：把 `IMAGE_VARIANT_BASES` 设为空格后重建 buyer-web，页面全部用原图。
 - 生产冒烟：`deploy-prod.sh` 用 `curl --connect-to` 直连本机网关的域名端口、按真实主机名走虚拟主机（不校验证书：Origin 证书只被 Cloudflare 信任）；`smoke.sh` 新增 `--open`（在开放平台检查 Agent 发现入口，并确认买家站不暴露回调与发现入口）、`--connect-to`、`--insecure`。
 
 ## 5. Cloudflare（需要用户操作）

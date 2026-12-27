@@ -10,8 +10,10 @@ import { RehearsalBanner } from "@/components/site/rehearsal-banner";
 import { SiteFooter } from "@/components/site/site-footer";
 import { HideOnCheckout } from "@/components/site/checkout-chrome";
 import { AnnouncementBar, SiteHeader } from "@/components/site/site-header";
+import { ImageVariantProvider } from "@/components/ui/sized-image";
 import { SkipLink } from "@/components/ui/skip-link";
 import { catalogApi, type CategoryNode } from "@/lib/catalog";
+import { imageVariantBases } from "@/lib/image-variant";
 import { getSiteSettings, hasClaimableCoupons } from "@/lib/site";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
@@ -67,6 +69,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <NextIntlClientProvider locale={locale} messages={pickMessages(messages as Messages, GLOBAL_NAMESPACES)}>
         {/* 站点参数放在最外层：同意横幅（ConsentProvider 内）也按站点链接（C5-2b） */}
         <SiteParamsProvider value={settings.site}>
+        <ImageVariantProvider bases={imageVariantBases()}>
         <ConsentProvider legalPages={settings.legalPages} config={settings.consent}>
           <ChallengeProvider siteKey={settings.challengeSiteKey}>
           <SkipLink />
@@ -96,6 +99,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <PosthogLoader config={settings.posthog} />
           </ChallengeProvider>
         </ConsentProvider>
+        </ImageVariantProvider>
         </SiteParamsProvider>
         </NextIntlClientProvider>
       </body>

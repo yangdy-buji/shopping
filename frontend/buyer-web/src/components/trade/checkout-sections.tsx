@@ -28,6 +28,7 @@ import { NoteField } from "./cart-view";
 import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 import { useLocale, useTranslations } from "next-intl";
+import { SizedImage } from "@/components/ui/sized-image";
 
 /** 结算页的金额行、地址、分组、配送方式、优惠与赠品分区（从 checkout-view 拆出）。 */
 export function Row({ label, value, negative = false }: { label: string; value?: MoneyData; negative?: boolean }) {
@@ -182,9 +183,7 @@ export function CheckoutLine({ page, line, apply }: { page: PageView; line: Page
   const attrs = findAction(line, "CHANGE_LINE_ATTRS");
   return (
     <div className="flex gap-3 border-t border-line pt-4 md:gap-4">
-      {/* 商品图来自对象存储，尺寸固定，不经 next/image */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {d.image && <img src={d.image} alt="" width={80} height={80} className="h-20 w-20 shrink-0 rounded-[var(--radius-control)] bg-line object-cover" />}
+      {d.image && <SizedImage use="thumb" src={d.image} alt="" width={80} height={80} className="h-20 w-20 shrink-0 rounded-[var(--radius-control)] bg-line object-cover" />}
       <div className="min-w-0 flex-1 space-y-1">
         <p className="font-medium">{d.title}</p>
         {d.saleAttrs && d.saleAttrs.length > 0 && <p className="text-sm text-ink-muted">{d.saleAttrs.join(" · ")}</p>}

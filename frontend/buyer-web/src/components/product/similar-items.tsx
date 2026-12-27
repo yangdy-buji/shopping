@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ProductPage } from "@/lib/product";
 import { useTranslations } from "next-intl";
 import { DEFAULT_LOCALE } from "@/i18n/config";
+import { SizedImage } from "@/components/ui/sized-image";
 
 type SimilarItem = NonNullable<ProductPage["similar"]>[number];
 
@@ -24,9 +25,7 @@ export function SimilarItems({ items }: { items: SimilarItem[] }) {
             <Link href={i.url ?? "#"} prefetch={false} className="flex flex-col gap-2">
               <div className={clsx(CARD_ASPECT, "overflow-hidden rounded-[var(--radius-card)] bg-line")}>
                 {i.mainImage && (
-                  // 图片来自对象存储 / CDN，暂不经 next/image 优化（设计变更 #95）
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={i.mainImage} alt={i.title ?? ""} loading="lazy" className="h-full w-full object-cover" />
+                  <SizedImage use="card" src={i.mainImage} alt={i.title ?? ""} loading="lazy" className="h-full w-full object-cover" />
                 )}
               </div>
               {i.brandName && <span className="text-xs text-ink-muted">{i.brandName}</span>}

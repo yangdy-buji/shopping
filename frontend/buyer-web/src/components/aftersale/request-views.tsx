@@ -13,6 +13,7 @@ import { useTranslations, useLocale } from "next-intl";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { codeText } from "@/i18n/types";
 import { tradeApi, type OrderDetail } from "@/lib/trade";
+import { SizedImage } from "@/components/ui/sized-image";
 
 /**
  * 申请售后（买家端 #13）：选类型、件数与原因（原因决定责任方与是否需要凭证）→ 提交前显示可退金额与面单费 → 政策内即时批准，
@@ -145,8 +146,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       <h1 className="text-2xl font-semibold">{tr("returnOrRefund")}</h1>
       {line && (
         <div className="flex items-center gap-3 vs-card p-3" data-testid="return-item">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {line.image && <img src={line.image} alt="" className="h-16 w-16 shrink-0 rounded-[var(--radius-control)] object-cover" />}
+          {line.image && <SizedImage use="thumb" src={line.image} alt="" className="h-16 w-16 shrink-0 rounded-[var(--radius-control)] object-cover" />}
           <span className="min-w-0 text-sm font-medium">{line.title}</span>
         </div>
       )}
