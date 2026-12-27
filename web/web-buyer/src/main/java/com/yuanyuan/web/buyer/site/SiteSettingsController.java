@@ -14,6 +14,7 @@ import com.yuanyuan.user.api.InviteOnlyApi;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.web.buyer.auth.AlipayLogin;
 import com.yuanyuan.web.buyer.auth.WechatPayer;
+import com.yuanyuan.web.buyer.auth.WechatWebLogin;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Duration;
@@ -94,6 +95,7 @@ class SiteSettingsController {
     private final InviteOnlyApi inviteOnly;
     private final WechatPayer wechat;
     private final AlipayLogin alipay;
+    private final WechatWebLogin wechatWeb;
     private final boolean taxInclusive;
     private final String posthogHost;
     private final String posthogKey;
@@ -109,6 +111,7 @@ class SiteSettingsController {
             InviteOnlyApi inviteOnly,
             WechatPayer wechat,
             AlipayLogin alipay,
+            WechatWebLogin wechatWeb,
             @Value("${shop.site.tax-inclusive:false}") boolean taxInclusive,
             @Value("${shop.analytics.posthog.browser-host:}") String posthogHost,
             @Value("${shop.analytics.posthog.browser-key:}") String posthogKey,
@@ -122,6 +125,7 @@ class SiteSettingsController {
         this.inviteOnly = inviteOnly;
         this.wechat = wechat;
         this.alipay = alipay;
+        this.wechatWeb = wechatWeb;
         this.taxInclusive = taxInclusive;
         this.siteLocale = supportedLocales == null || supportedLocales.isEmpty()
                 ? "en-US"
@@ -174,8 +178,9 @@ class SiteSettingsController {
      * @param businessLicenseLegalRepresentative 营业执照登载的法定代表人（同上）；未配置为 null
      * @param businessLicenseRegisteredCapital 营业执照登载的注册资本（同上，照原文）；未配置为 null
      * @param wechatBrowserLogin 微信内置浏览器里能否用微信登录（cn-#121）：站点开放 wechat 且公众号（服务号）AppID 与密钥已配置；为 false 时登录页不显示
-     * @param alipayLogin 能否用支付宝登录（cn-#122）：站点开放 alipay、开关打开且应用密钥已配齐；电脑浏览器与支付宝 App 内置浏览器显示，手机普通浏览器与微信里不显示
      *     “微信登录”。小程序登录不看它（小程序有自己的 AppID），loginMethods 不变
+     * @param alipayLogin 能否用支付宝登录（cn-#122）：站点开放 alipay、开关打开且应用密钥已配齐；电脑浏览器与支付宝 App 内置浏览器显示，手机普通浏览器与微信里不显示
+     * @param wechatWebLogin 电脑浏览器能否用微信扫码登录（cn-#129）：站点开放 wechat 且开放平台网站应用的 AppID 与密钥已配置
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -212,7 +217,8 @@ class SiteSettingsController {
             String businessLicenseLegalRepresentative,
             String businessLicenseRegisteredCapital,
             boolean wechatBrowserLogin,
-            boolean alipayLogin) {}
+            boolean alipayLogin,
+            boolean wechatWebLogin) {}
 
     /** @param text 公告文字（纯文本） @param link 可选链接（站内路径或 https），没有为 null */
     record Announcement(String text, String link) {}
@@ -269,7 +275,8 @@ class SiteSettingsController {
                 text(LICENSE_LEGAL_REPRESENTATIVE_CONFIG),
                 text(LICENSE_REGISTERED_CAPITAL_CONFIG),
                 auth.loginMethods().contains("wechat") && wechat.officialAccountConfigured(),
-                alipay.available());
+                alipay.available(),
+                wechatWeb.available());
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

@@ -19,13 +19,22 @@ public interface WechatAuthApi {
      */
     AuthApi.BuyerLoginResult bindPhone(WechatBindPhoneCommand cmd);
 
+    /** 已有账号用手机号与登录密码确认后绑定微信并登录（不发短信，限次与密码登录相同，cn-#129）；不注册新账号。 */
+    AuthApi.BuyerLoginResult bindByPassword(WechatBindPasswordCommand cmd);
+
+    /**
+     * 已登录的买家在账户页绑定微信（cn-#129）；已绑同一个幂等返回，微信属于别的账号或账号已绑别的微信时拒绝（AUTH_WECHAT_ALREADY_BOUND）。
+     * 须有 unionid（网站应用总会返回），否则各端对不上同一个微信。
+     */
+    void link(long userId, WechatLoginCommand cmd);
+
     /**
      * 该用户在某个微信端（AppID）下的 openid（C3-1c，cn-#31：微信支付 JSAPI 的付款人）；没登录过该端为空。openid 属于个人标识，不进日志。
      */
     java.util.Optional<String> openidOf(long userId, String appId);
 
     /**
-     * @param app miniprogram / h5 / app
+     * @param app miniprogram / h5 / app / web（网站应用扫码，cn-#129）
      * @param appId 该端的微信 AppID
      * @param unionid 小程序未绑定开放平台时为空
      */
@@ -42,6 +51,14 @@ public interface WechatAuthApi {
         @Override
         public String toString() {
             return "WechatLoginResult[status=" + status + "]";
+        }
+    }
+
+    record WechatBindPasswordCommand(
+            String bindToken, String phone, String password, String ip, String challengeToken) {
+        @Override
+        public String toString() {
+            return "WechatBindPasswordCommand[phone=***]";
         }
     }
 

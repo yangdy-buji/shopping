@@ -1,6 +1,6 @@
-# 中国站微信登录与小程序 / App 请求头会话（cn-#28）
+# 中国站微信登录（cn-#28、cn-#129）与小程序 / App 请求头会话
 
-设计：23 页 §5.9 第 2–4 条；变更 `docs/design-changes/cn-site.md` cn-#28。
+设计：23 页 §5.9 第 2–4 条；变更 `docs/design-changes/cn-site.md` cn-#28、cn-#129。
 
 ## 前提（用户待办）
 1. **小程序**：用中国实体注册微信小程序，并在微信开放平台绑定，否则微信不给 unionid，各端账号只能各自按 openid 识别（23 页 C1）。
@@ -14,11 +14,43 @@
 | 小程序 | `WECHAT_MP_APP_ID` | `WECHAT_MP_APP_SECRET` |
 | 公众号 H5 | `WECHAT_H5_APP_ID` | `WECHAT_H5_APP_SECRET` |
 | App | `WECHAT_APP_APP_ID` | `WECHAT_APP_APP_SECRET` |
+| 电脑网页扫码（网站应用） | `WECHAT_WEB_APP_ID` | 见下一节 |
 
 - 密钥走凭据管家（`secret:`），不写进仓库与 compose 文件。某端没配时该端的接口返回“登录方式未开放”。
 - 登录方式：中国站 `shop.auth.login-methods=password,phone-otp,wechat,alipay`（`application-cn.yml`）；buyer-web 登录页只在微信内置浏览器里、且公众号（H5）的 AppID 与密钥都已配置时显示微信按钮（cn-#121），配好后自动出现（站点设置有 60 秒缓存）。
 - 请求头会话：`shop.auth.header-session.enabled`（中国站 `true`，美国站 `false`）。
 - 最低版本：`CLIENT_MIN_VERSION_MINIPROGRAM` / `CLIENT_MIN_VERSION_APP`（如 `1.2.0`）；留空不检查。配了之后，低于下限或不带 `X-App-Version` 的小程序 / App 请求返回 426 `COMMON_CLIENT_UPGRADE_REQUIRED`，客户端提示升级。
+
+## 电脑网页扫码登录（网站应用，cn-#129）
+只在电脑浏览器显示。手机普通浏览器用密码、短信登录；微信内置浏览器走公众号授权。
+
+**开通（用户本人在 [微信开放平台](https://open.weixin.qq.com) 办，见 `docs/handoff.md`）**
+1. 开放平台账号完成开发者资质认证。
+2. “管理中心 → 网站应用”创建应用并提交审核。按官方审核要求：名称不超过 10 个汉字，不能含“测试”“微信”等字样；官网 `https://www.vsshop.cn` 要能打开，有应用介绍、用户协议、备案号和联系方式，主体与认证主体一致；另要提交盖章的《微信开放平台网站信息登记表》。
+3. 审核通过后，“授权回调域”填 `www.vsshop.cn`，只填域名，不带 `https://` 和路径。
+4. 同一个开放平台账号里“绑定小程序”，绑上小程序“共帆优选”。不绑的话，同一个人在网页和小程序的标识对不上。
+5. AppID、AppSecret 存进 Roo 出海空间，站点 `open.weixin.qq.com`，不发到聊天里。
+
+**配置**
+| 环境变量 | 放哪里 | 说明 |
+| --- | --- | --- |
+| `WECHAT_WEB_APP_ID` | 站点环境文件 | 网站应用 AppID；留空时登录页与账户页都不显示微信扫码 |
+| `SHOP_SECRET_<环境>_WECHAT_WEB_APP_SECRET` | secrets 文件（测试站 `STAGING`，正式 `PROD`） | AppSecret |
+
+换码地址单独配置（`shop.wechat-web-login.api-base`，缺省正式地址），不跟随小程序的模拟服务。改完重启后端；站点设置有 60 秒缓存。
+
+**联调核对**
+1. 电脑打开登录页，勾选协议，点“微信登录”，出现微信二维码。
+2. 新微信：扫码后回到绑定手机号，分别用短信、已有账号的密码各绑一次。
+3. 退出再扫：直接登录，不再要手机号。
+4. “我的”页面绑定、解绑；解绑后小程序也要重新验证手机号。
+5. 同一个微信在小程序登录过的，网页扫码应直接进同一个账号。
+
+**排错**
+- 微信页面提示 `redirect_uri` 参数错误：授权回调域与 `shop.buyer.base-url` 的域名不一致。
+- 日志 `wechat web login exchange failed: errcode=…`：40029 / 40163 是 code 过期或用过，重新扫码；40125 是 AppSecret 不对。
+- 日志 `returned no unionid`：网站应用没有拿到 unionid，核对应用状态与开放平台认证。
+- 微信里点“拒绝”时微信不会跳回网站，页面停在二维码页，属于微信的规则。
 
 ## 客户端约定（小程序 / App）
 - 每个买家接口请求都带 `X-Client-Type: miniprogram|app`、`X-App-Version: x.y.z`；登录后带 `X-Session-Token: <登录响应的 sessionToken>`，可带 `X-Device-Id`。
@@ -36,4 +68,4 @@
 ## 排障
 - 日志只记微信 `errcode`：40029 code 无效或已用过；40163 code 已被使用；40001 / 42001 凭据失效（会自动刷新重试一次）；-2 正文无法解析。
 - 指标 `shop_client_requests_total{client_type}` 看各端请求量；MDC 字段 `clientType`、`appVersion`。
-- `AUTH_WECHAT_ALREADY_BOUND`（409）：这个微信已绑在别的账号上，或账号已绑了另一个微信；不自动替换，需客服按账号解绑后重试。
+- `AUTH_WECHAT_ALREADY_BOUND`（409）：这个微信已绑在别的账号上，或账号已绑了另一个微信；不自动替换；网页上可在“我的”页面自己解绑（电脑浏览器），或由客服按账号解绑后重试。

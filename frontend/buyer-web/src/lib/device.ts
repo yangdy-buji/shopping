@@ -31,6 +31,11 @@ export function canUseAlipayLogin(n: Nav | undefined = nav()): boolean {
   return /AlipayClient/i.test(n?.userAgent ?? "") || !isMobileBrowser(n);
 }
 
+/** 微信扫码登录（cn-#129）只在电脑浏览器里显示：手机上没法扫自己屏幕上的码；微信内置浏览器走公众号授权。 */
+export function canUseWechatWebLogin(n: Nav | undefined = nav()): boolean {
+  return !inWechatBrowser(n) && !isMobileBrowser(n);
+}
+
 /** 下单与支付请求带的发起端：手机浏览器 h5，其余 web。 */
 export function clientTypeHeader(
   n: Nav | undefined = nav(),

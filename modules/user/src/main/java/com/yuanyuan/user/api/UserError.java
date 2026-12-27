@@ -21,7 +21,9 @@ public enum UserError implements ErrorCode {
     /** 本站点没有开放这种登录方式（站点参数 shop.auth.login-methods，中国站 cn-#27）。 */
     AUTH_LOGIN_METHOD_DISABLED(ErrorCategory.FORBIDDEN, "This sign-in method isn't available here."),
     /** 手机号所在账号已绑定另一个微信，或该微信已属于别的账号（中国站 cn-#28）：不替换，提示换号或联系客服。 */
-    AUTH_WECHAT_ALREADY_BOUND(ErrorCategory.CONFLICT, "This account is already linked to a different WeChat account."),
+    AUTH_WECHAT_ALREADY_BOUND(
+            ErrorCategory.CONFLICT,
+            "This WeChat account is linked to another account, or this account is already linked to a different WeChat account."),
     /** 新注册没有勾选“同意用户协议与隐私政策、确认已年满十四周岁”（中国站 cn-#63）：不建账号、验证码不消耗。 */
     AUTH_SIGNUP_AGREEMENT_REQUIRED(
             ErrorCategory.INVALID_ARGUMENT,
