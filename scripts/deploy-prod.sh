@@ -965,6 +965,8 @@ if [ "$PROFILE" = "cn" ]; then
 fi
 
 echo "==> 可观测性（告警规则、联系点与看板随 lgtm 加载）"
+# 先由部署用户建好：不存在时 Docker 会以 root 建出挂载目录，备份脚本就写不进“最后成功时间”指标，shop-backup-*-stale 误报
+[ -z "${BACKUP_DIR:-}" ] || mkdir -p "$BACKUP_DIR/metrics"
 "${DC[@]}" up -d --no-build --force-recreate lgtm alloy
 
 if [ "$STRATEGY" = "bluegreen" ]; then

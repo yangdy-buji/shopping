@@ -151,6 +151,28 @@ class StructureTest(unittest.TestCase):
         self.assertTrue(any("重复" in e for e in errors))
 
 
+class ThresholdTest(unittest.TestCase):
+    COMPOSE = 'sed "s/__MAIL_DAILY_VOLUME_WARN__/$$warn/g"'
+
+    def errors(self, params, compose=COMPOSE):
+        return car.check_thresholds(f"conditions: [{{ evaluator: {{ type: gt, params: {params} }} }}]", compose)
+
+    def test_numbers_and_registered_placeholder_pass(self):
+        for params in ("[0]", "[0.2]", "[1, 5]", "[-3]", "[__MAIL_DAILY_VOLUME_WARN__]"):
+            self.assertEqual([], self.errors(params), params)
+
+    def test_env_variables_are_rejected_quoted_or_not(self):
+        for params in ("[${MAIL_DAILY_VOLUME_WARN}]", "['${MAIL_DAILY_VOLUME_WARN}']"):
+            self.assertTrue(any("${…}" in e for e in self.errors(params)), params)
+
+    def test_strings_and_unknown_placeholders_are_rejected(self):
+        self.assertTrue(any("不是数字" in e for e in self.errors("['80']")))
+        self.assertTrue(any("没有登记" in e for e in self.errors("[__OTHER__]")))
+
+    def test_placeholder_must_be_replaced_in_compose(self):
+        self.assertTrue(any("没有替换" in e for e in self.errors("[__MAIL_DAILY_VOLUME_WARN__]", compose="")))
+
+
 class MetricNamesTest(unittest.TestCase):
     def test_ignores_functions_labels_strings_and_ranges(self):
         expr = (
@@ -217,6 +239,11 @@ class RepositoryGateTest(unittest.TestCase):
 
     def test_structure(self):
         self.assertEqual(car.check_structure(self.rules, car.ROOT), [])
+
+    def test_thresholds_are_numbers(self):
+        text = car.RULES.read_text(encoding="utf-8")
+        self.assertIn("params:", text)
+        self.assertEqual(car.check_thresholds(text, car.COMPOSE.read_text(encoding="utf-8")), [])
 
     def test_every_referenced_metric_is_registered(self):
         errors = car.check_metrics(self.rules, car.registered_metrics(car.ROOT), car.dashboard_exprs(car.DASHBOARDS))
