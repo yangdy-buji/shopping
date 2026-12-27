@@ -13,6 +13,9 @@
 只用标准库：本机与 CI 的 script-tests 步骤都没有装 PyYAML。解析器只认本仓库规则文件的写法，认不出的写法（如块标量）直接报错，不静默跳过：
 提取到的 PromQL / LogQL 表达式数必须分别等于 datasourceUid: prometheus / loki 的行数。
 
+6. 规则里不用 ${…}，阈值是数字或启动时替换的占位符（PLACEHOLDERS，compose.yaml 的 lgtm 命令替换）：Grafana 不展开规则模型里的环境变量，
+   写成 params: [${X}] 会让整个文件解析失败、Grafana 反复重启（2026-12-27 正式机彩排）。
+
 用法：python3 scripts/check-alert-rules.py [--no-promtool]
 """
 from __future__ import annotations
@@ -29,7 +32,10 @@ from dataclasses import dataclass, field
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RULES = ROOT / "deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml"
 DASHBOARDS = ROOT / "deploy/docker/grafana/dashboards"
+COMPOSE = ROOT / "compose.yaml"
 PROMTOOL_IMAGE = "prom/prometheus:v2.55.1"
+# lgtm 启动命令会换成数字的占位符
+PLACEHOLDERS = {"__MAIL_DAILY_VOLUME_WARN__"}
 
 # 框架自带指标（不在本仓库代码里注册）：用到才列，逐个写全名，防止把写错的名字放过去。来源写在右边。
 FRAMEWORK_METRICS = {
@@ -156,6 +162,34 @@ def parse_rules(text: str) -> list[Rule]:
     if logs != loki_lines:
         raise ValueError(f"提取到 {logs} 条 LogQL，但有 {loki_lines} 处 datasourceUid: loki：解析器漏了写法，不能静默跳过")
     return rules
+
+
+_PARAMS = re.compile(r"\bparams:\s*(.*)$")
+_NUMBER = re.compile(r"-?\d+(\.\d+)?([eE][+-]?\d+)?")
+
+
+def check_thresholds(text: str, compose: str) -> list[str]:
+    """阈值必须是数字或已登记的占位符；规则文件不用 ${…}；用到的占位符要在 compose.yaml 里替换。"""
+    errors: list[str] = []
+    for no, line in enumerate(text.splitlines(), 1):
+        if line.strip().startswith("#"):
+            continue
+        if "${" in line:
+            errors.append(f"第 {no} 行含 ${{…}}：Grafana 不展开规则里的环境变量，改用占位符（PLACEHOLDERS）")
+        for name in sorted(set(re.findall(r"__[A-Z][A-Z0-9_]*__", line))):
+            if name not in PLACEHOLDERS:
+                errors.append(f"第 {no} 行：占位符 {name} 没有登记")
+            elif f"s/{name}/" not in compose:
+                errors.append(f"第 {no} 行：compose.yaml 的 lgtm 命令没有替换占位符 {name}")
+        m = _PARAMS.search(line)
+        if not m:
+            continue
+        values = re.match(r"\[([^\[\]]*)\]", m.group(1))
+        items = [v.strip() for v in values.group(1).split(",")] if values else [m.group(1)]
+        for v in items:
+            if v not in PLACEHOLDERS and not _NUMBER.fullmatch(v):
+                errors.append(f"第 {no} 行：阈值 {v!r} 不是数字")
+    return errors
 
 
 def slug(heading: str) -> str:
@@ -374,8 +408,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-promtool", action="store_true", help="跳过 PromQL 解析（没有 docker 时）")
     args = ap.parse_args(argv)
-    rules = parse_rules(RULES.read_text(encoding="utf-8"))
+    text = RULES.read_text(encoding="utf-8")
+    rules = parse_rules(text)
     errors = check_structure(rules, ROOT)
+    errors += check_thresholds(text, COMPOSE.read_text(encoding="utf-8"))
     errors += check_metrics(rules, registered_metrics(ROOT), dashboard_exprs(DASHBOARDS))
     if not args.no_promtool:
         errors += check_promql(rules)

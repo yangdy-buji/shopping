@@ -806,6 +806,16 @@ services:
   # 否则投递到本环境 Mailpit（不外发；外部可达待 SMTP，推荐 AWS SES SMTP）
   lgtm:
     image: grafana/otel-lgtm:0.39.0
+    # 规则文件里的 __MAIL_DAILY_VOLUME_WARN__ 换成数字后再启动：Grafana 只在联系点等处展开环境变量，规则模型（阈值）里不展开
+    command:
+      - /bin/bash
+      - -c
+      - |
+        warn=$$MAIL_DAILY_VOLUME_WARN
+        [[ $$warn =~ ^[0-9]+$$ ]] || { echo "MAIL_DAILY_VOLUME_WARN 不是整数，告警阈值按 80" >&2; warn=80; }
+        sed "s/__MAIL_DAILY_VOLUME_WARN__/$$warn/g" /otel-lgtm/shop-alert-rules.template.yaml \
+          > /otel-lgtm/grafana/conf/provisioning/alerting/shop-alert-rules.yaml || exit 1
+        exec /otel-lgtm/run-all.sh
     ports: ["127.0.0.1:${GRAFANA_PORT:-3001}:3000"]
     environment:
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-http://alert-webhook.invalid/unconfigured}
@@ -833,7 +843,7 @@ services:
       GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:${GRAFANA_PORT:-3001}}
     volumes:
       - lgtm-data:/data
-      - ./deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/shop-alert-rules.yaml:ro
+      - ./deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml:/otel-lgtm/shop-alert-rules.template.yaml:ro
       - ./deploy/docker/grafana/provisioning/alerting/shop-contact-points.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/shop-contact-points.yaml:ro
       - ./deploy/docker/grafana/provisioning/dashboards/shop.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/shop.yaml:ro
       # Loki 配置 = 镜像自带的（grafana/otel-lgtm 0.39.0 docker/loki-config.yaml）+ 保留期 15 天（compactor 删除过期日志）

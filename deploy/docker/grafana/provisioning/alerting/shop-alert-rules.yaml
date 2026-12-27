@@ -406,7 +406,8 @@ groups:
               refId: B
               type: threshold
               expression: A
-              conditions: [{ evaluator: { type: gt, params: [${MAIL_DAILY_VOLUME_WARN}] } }]
+              # 占位符由 lgtm 启动命令换成数字（compose.yaml）：Grafana 不展开规则模型里的 ${…}，写在 [ ] 里还会让整个文件解析失败、Grafana 起不来
+              conditions: [{ evaluator: { type: gt, params: [__MAIL_DAILY_VOLUME_WARN__] } }]
         noDataState: OK
         execErrState: Error
         for: 0s
