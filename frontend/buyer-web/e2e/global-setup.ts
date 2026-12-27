@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { request } from "@playwright/test";
-import { ADMIN_STATE, BACKEND, totp } from "./support/admin";
+import { ADMIN_STATE, adminContext, BACKEND, call, totp } from "./support/admin";
 import { clearPayRiskCounters } from "./support/channels";
 
 /** 本地运行时保存绑定后的 TOTP 密钥（.e2e-auth 不入库），之后的运行用它登录；也可用 E2E_ADMIN_TOTP_SECRET 指定。 */
@@ -20,7 +20,7 @@ export default async function globalSetup() {
     const reuse = await request.newContext({ baseURL: BACKEND, storageState: ADMIN_STATE });
     const alive = (await reuse.get("/api/admin/v1/session")).ok();
     await reuse.dispose();
-    if (alive) return;
+    if (alive) return ensureStorefrontCategory();
   }
   const api = await request.newContext({ baseURL: BACKEND });
   // 先取 XSRF Cookie（非 GET 请求要求双提交）
@@ -44,4 +44,17 @@ export default async function globalSetup() {
   }
   await api.storageState({ path: ADMIN_STATE });
   await api.dispose();
+  await ensureStorefrontCategory();
+}
+
+/** 全新环境（e2e-nightly）没有前台类目，买家站的类目页是空的：没有时建一个；已有数据的环境不动。 */
+async function ensureStorefrontCategory() {
+  const api = await adminContext();
+  try {
+    const path = "/api/admin/v1/catalog/frontend-categories";
+    const tree = (await call(api, "GET", path)) as unknown[];
+    if (tree.length === 0) await call(api, "POST", path, { parentId: "0", name: "E2E Home", sort: 1, enabled: true });
+  } finally {
+    await api.dispose();
+  }
 }

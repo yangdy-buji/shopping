@@ -67,8 +67,13 @@ test("header search box submits to the search page", async ({ page }) => {
 });
 
 test("category pages render and are CDN-cacheable", async ({ page, request }) => {
-  await page.goto("/c");
-  await expect(page.getByRole("heading", { level: 1, name: "All categories" })).toBeVisible();
+  test.setTimeout(150_000);
+  // 类目树在买家站缓存 60 秒：全新环境里类目由 global-setup 刚建，等缓存过期后才出现
+  await expect(async () => {
+    await page.goto("/c");
+    await expect(page.getByRole("heading", { level: 1, name: "All categories" })).toBeVisible();
+    await expect(page.locator('main a[href^="/c/"]').first()).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 120_000, intervals: [2_000, 5_000] });
   // 取页面上的第一个类目（桩是 /c/kitchen-1；对真实后端时类目 slug 随数据而变，写死会拿到 404，#766）
   const href = await page.locator('main a[href^="/c/"]').first().getAttribute("href");
   expect(href).toBeTruthy();
