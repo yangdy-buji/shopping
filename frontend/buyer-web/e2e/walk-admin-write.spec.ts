@@ -62,6 +62,8 @@ test.describe("管理后台写操作", () => {
     await page.getByRole("combobox", { name: label, exact: true }).click();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: option }).first().click();
   }
+  /** 气泡确认框（Popconfirm）的确定。 */
+  const popOk = (page: Page) => page.locator(".ant-popover:visible .ant-popconfirm-buttons .ant-btn-primary").click();
   const confirmOk = (page: Page) => page.locator(".ant-modal-confirm-btns .ant-btn-primary").click();
   const button = (text: string) => new RegExp(`^${text.split("").join("\\s?")}$`);
 
@@ -197,7 +199,7 @@ test.describe("管理后台写操作", () => {
   test("价格：页面改标准售价后立即生效", async ({ page }) => {
     const s = await shop();
     await page.goto("/prices");
-    await page.getByLabel("offerId").fill(s.offerId);
+    await page.getByLabel("商品 ID", { exact: true }).fill(s.offerId);
     await page.getByRole("button", { name: button("查询") }).click();
     await page.getByLabel("标准售价").last().fill("189.00");
     await page.getByLabel("原因").fill("e2e write walk");
@@ -220,7 +222,10 @@ test.describe("管理后台写操作", () => {
     await modal.getByLabel("名称").fill(name);
     await modal.getByLabel("门槛1").fill("9000.00");
     await modal.getByLabel("优惠1").fill("1.00");
+    // 按标签圈品收在折叠的“高级”里；可多选输入框，回车确认一个标签
+    await modal.getByText("高级：按标签圈品").click();
     await modal.getByLabel("圈品标签").fill("plat.e2e_none");
+    await modal.getByLabel("圈品标签").press("Enter");
     await modal.getByLabel("开始时间").fill(new Date(Date.now() - 60_000).toISOString().slice(0, 16));
     await modal.getByLabel("预算").fill("100.00");
     await modal.getByRole("button", { name: /确\s?定|OK/ }).click();
@@ -284,6 +289,7 @@ test.describe("管理后台写操作", () => {
     await page.getByRole("button", { name: button("查询") }).click();
     await page.getByRole("button", { name: orderNo }).click();
     const note = `check with warehouse ${randomUUID().slice(0, 6)}`;
+    await page.getByRole("tab", { name: "内部备注" }).click();
     await page.getByLabel("新备注").fill(note);
     await page.getByRole("button", { name: button("添加") }).click();
     await expect(page.getByText(note)).toBeVisible();
@@ -626,7 +632,7 @@ test.describe("管理后台写操作", () => {
       const remaining = await page.getByRole("button", { name: "标记结果" }).count();
       await page.getByRole("button", { name: "标记结果" }).first().click();
       await pick(page, "结果", "已完成");
-      await page.getByRole("dialog").getByLabel("说明").fill("Name corrected");
+      await page.getByRole("dialog").getByLabel(/内部备注/).fill("Name corrected");
       await page.getByRole("dialog").getByRole("button", { name: /确\s?定/ }).click();
       await expect(page.getByRole("button", { name: "标记结果" })).toHaveCount(remaining - 1);
     }
@@ -654,7 +660,7 @@ test.describe("管理后台写操作", () => {
       await page.getByRole("tab", { name: "运行参数" }).click();
       await page.getByPlaceholder("按键名或说明搜索").fill(key);
       await page.getByRole("row").filter({ hasText: key }).getByRole("button").first().click();
-      await page.getByRole("dialog").getByRole("textbox").first().fill(String(Number(before.value) + 1));
+      await page.getByRole("dialog").getByRole("spinbutton").fill(String(Number(before.value) + 1));
       await page.getByRole("dialog").getByRole("button", { name: /保\s?存/ }).click();
       await confirmOk(page);
       await toast(page, "已修改");
@@ -748,6 +754,7 @@ test.describe("管理后台写操作", () => {
     test.setTimeout(120_000);
     const job = "promotion.coupon-expiry";
     await page.goto("/system/jobs");
+    await page.getByLabel("按任务名搜索").fill(job); // 列表分页，先按名字筛出来
     await page.getByRole("button", { name: `手动执行 ${job}` }).click();
     await page.getByRole("dialog").getByLabel("原因").fill("e2e write walk");
     await page.getByRole("dialog").getByRole("button", { name: "确认执行" }).click();
@@ -773,8 +780,8 @@ test.describe("管理后台写操作", () => {
     const drawer = page.locator(".ant-drawer:visible, .ant-modal:visible").last();
     await drawer.getByLabel("编码").fill(code);
     await pick(page, "类别", /TAG|标签/);
-    await pick(page, "值类型", /BOOL|布尔/);
-    await pick(page, "适用实体", /^OFFER$/);
+    await pick(page, "值类型", /^是否$/);
+    await pick(page, "适用实体", /^商品$/);
     await drawer.getByLabel("编码").click();
     await drawer.getByRole("button", { name: /保\s?存|创\s?建/ }).click();
     const row = page.getByRole("row").filter({ hasText: code });
@@ -782,7 +789,7 @@ test.describe("管理后台写操作", () => {
     await expect.poll(async () => (await call(api, "GET", "/api/admin/v1/tags/definitions")).find((d: { code: string }) => d.code === code).status).toBe("ACTIVE");
 
     await page.getByRole("tab", { name: "打标", exact: true }).click();
-    await pick(page, "实体类型", "OFFER");
+    await pick(page, "实体类型", /^商品$/);
     await page.getByLabel("实体 ID").fill(s.offerId);
     await page.getByRole("button", { name: button("查询") }).click();
     const tagSelect = page.getByRole("combobox", { name: "标签", exact: true });
@@ -794,14 +801,16 @@ test.describe("管理后台写操作", () => {
 
     await page.getByRole("tab", { name: "定义" }).click();
     await page.getByRole("row").filter({ hasText: code }).getByRole("button", { name: button("废弃") }).click();
+    await popOk(page);
     await expect.poll(async () => (await call(api, "GET", "/api/admin/v1/tags/definitions")).find((d: { code: string }) => d.code === code).status).toBe("DEPRECATED");
     await page.reload();
     await page.getByRole("row").filter({ hasText: code }).getByRole("button", { name: button("退役") }).click();
+    await popOk(page);
     await expect(page.locator(".ant-message")).toContainText(/.+/);
     expect((await call(api, "GET", "/api/admin/v1/tags/definitions")).find((d: { code: string }) => d.code === code).status).toBe("DEPRECATED");
 
     await page.getByRole("tab", { name: "打标", exact: true }).click();
-    await pick(page, "实体类型", "OFFER");
+    await pick(page, "实体类型", /^商品$/);
     await page.getByLabel("实体 ID").fill(s.offerId);
     await page.getByRole("button", { name: button("查询") }).click();
     await page.getByRole("row").filter({ hasText: code }).getByRole("button").first().click();
@@ -809,6 +818,7 @@ test.describe("管理后台写操作", () => {
     await page.getByRole("tab", { name: "定义" }).click();
     await page.reload();
     await page.getByRole("row").filter({ hasText: code }).getByRole("button", { name: button("退役") }).click();
+    await popOk(page);
     await expect.poll(async () => (await call(api, "GET", "/api/admin/v1/tags/definitions")).find((d: { code: string }) => d.code === code).status).toBe("RETIRED");
   });
 
@@ -825,6 +835,7 @@ test.describe("管理后台写操作", () => {
       await expect(draftRow).toBeVisible();
       await draftRow.getByRole("button", { name: button("编辑") }).click();
       const content = { ...published.content, rules: [...published.content.rules, { code: `ops.${word}`, kind: "PROHIBITED", matchType: "WORD", pattern: word }] };
+      await page.getByRole("switch", { name: "高级：编辑 JSON" }).click();
       await page.getByLabel("规则内容").fill(JSON.stringify(content));
       await page.getByLabel("备注").fill(`e2e ${word}`);
       await page.getByRole("button", { name: /保\s?存/ }).click();
@@ -866,7 +877,10 @@ test.describe("管理后台写操作", () => {
       await toast(page, "已保存");
       await expect.poll(async () => (await call(api, "GET", base)).queues.find((x: { code: string }) => x.code === q.code).assignMode).not.toBe(q.assignMode);
 
-      await page.getByRole("row").filter({ hasText: p.queueCode }).filter({ hasText: p.priority }).getByRole("button", { name: button("修改") }).click();
+      // 时限在第二个页签，队列显示名称；policies[0] 是该队列与优先级的第一行（之后的行是其他渠道）
+      const policyQueue = before.queues.find((x: { code: string }) => x.code === p.queueCode)?.name ?? p.queueCode;
+      await page.getByRole("tab", { name: "处理时限" }).click();
+      await page.getByRole("row").filter({ hasText: policyQueue }).filter({ hasText: p.priority }).first().getByRole("button", { name: button("修改") }).click();
       const editor = page.locator(".ant-modal:visible, .ant-drawer:visible").last();
       await editor.getByLabel("首次响应分钟").fill(String(p.firstResponseMinutes + 1));
       await editor.getByRole("button", { name: /保\s?存/ }).click();

@@ -31,6 +31,10 @@ jobs:
       # GitHub runner 7GB 内存，单套环境足够；OpenSearch 用 compose 默认堆
       WEB_MEM_LIMIT: 1536m
       WORKER_MEM_LIMIT: 1280m
+      # paypal-mock 的固定占位值（同 deploy/env/dev.env，不是密钥）；为空时收银台不展示 PayPal
+      PAYPAL_CLIENT_ID: mock_paypal_client_dev
+      PAYPAL_CLIENT_SECRET: mock_paypal_placeholder
+      PAYPAL_WEBHOOK_ID: WH-MOCK-DEV
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -111,7 +115,12 @@ jobs:
 
       - name: 收集容器日志
         if: failure()
-        run: docker compose --profile app --profile mocks logs --no-color --tail=2000 > compose-logs.txt 2>&1 || true
+        run: docker compose --profile app --profile mocks logs --no-color > compose-logs.txt 2>&1 || true
+
+      # 不下载附件也能看到偶发 500 的原因；数据全是本次运行造的
+      - name: 后端错误日志
+        if: always()
+        run: docker compose --profile app logs --no-color web worker 2>&1 | grep -E '\bERROR\b' | cut -c1-4000 | tail -40 || true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
