@@ -667,6 +667,11 @@ class CnSiteIntegrationTest {
     int port;
 
     @Test
+    void checkoutOffersStandardShippingOnly() {
+        assertThat(com.yuanyuan.trade.domain.SplitPlanner.physicalMethods()).containsExactly("STANDARD");
+    }
+
+    @Test
     void cnSiteInitializesChecksHostsCutsDaysAndSavesChineseAddresses() throws Exception {
         // 站点参数（§5.1、§5.2、§5.3、§5.5）
         assertThat(SiteIdentity.code()).isEqualTo("vsshop.2c");

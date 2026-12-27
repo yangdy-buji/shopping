@@ -96,6 +96,12 @@ class TradeDomainTest {
     }
 
     @Test
+    void chinaSiteOffersStandardShippingOnly() {
+        assertThat(SplitPlanner.physicalMethods(true)).containsExactly("STANDARD");
+        assertThat(SplitPlanner.physicalMethods(false)).containsExactly("STANDARD", "EXPEDITED");
+    }
+
+    @Test
     void splitRejectsTooManyGroups() {
         assertThatThrownBy(() -> SplitPlanner.split(
                         List.of(

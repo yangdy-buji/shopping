@@ -39,7 +39,7 @@ public final class TradePricingFacts {
 
     /** 选仓预演返回的低库存信号：为真时下单付款时限缩为 trade.pay-timeout-low-stock（默认 5 分钟），并作为风控输入（专题 14 §4）。 */
     public boolean lowStock;
-    /** groupKey → 该分组可选配送方式（实物分组恒为 STANDARD / EXPEDITED，虚拟分组为空；一期未按运费模板或承运限制过滤）。 */
+    /** groupKey → 该分组可选配送方式（实物分组为 STANDARD / EXPEDITED、中国站只有 STANDARD，虚拟分组为空；一期未按运费模板或承运限制过滤）。 */
     public final Map<String, List<String>> shippingOptions = new LinkedHashMap<>();
     /** groupKey → 预计送达（履约 estimateDelivery）。 */
     public final Map<String, Estimate> estimates = new LinkedHashMap<>();

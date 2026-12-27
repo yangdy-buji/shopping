@@ -3,6 +3,7 @@ package com.yuanyuan.trade.domain;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.SplitGroup;
 import java.util.ArrayList;
@@ -34,6 +35,15 @@ public final class SplitPlanner {
     public static final List<String> PHYSICAL_METHODS = List.of(STANDARD, EXPEDITED);
 
     private SplitPlanner() {}
+
+    /** 当前站点实物分组可选的配送方式：中国站只有标准配送（cn-#136），其他站点标准与加急。 */
+    public static List<String> physicalMethods() {
+        return physicalMethods(SiteContext.chinaSite());
+    }
+
+    static List<String> physicalMethods(boolean chinaSite) {
+        return chinaSite ? List.of(STANDARD) : PHYSICAL_METHODS;
+    }
 
     /**
      * @param warehouseId 实物行的发货仓（预演或实际分配；不可配送为空）
@@ -118,7 +128,7 @@ public final class SplitPlanner {
      * 把计价行分组为子单。
      *
      * @param lines 全部计价行（GOODS / GIFT / SERVICE），顺序决定分组顺序（LinkedHashMap 保序，影响运费尾差落点与子单展示顺序）
-     * @param shippingByGroup 买家按分组选择的配送方式（groupKey → STANDARD / EXPEDITED）；缺失或非法取 STANDARD，虚拟分组为空
+     * @param shippingByGroup 买家按分组选择的配送方式（groupKey → STANDARD / EXPEDITED）；缺失、非法或本站点不提供时取 STANDARD，虚拟分组为空
      * @param maxGroups 分组上限（sys_config {@code trade.split.max-groups}），超过抛 {@link SplitInvariantException}
      * @return 分组列表；每个分组以其第一条行（representative）的卖家、履约类型、仓与配送方作为分组属性
      * @throws SplitInvariantException 超过分组上限或违反不变式（属于程序缺陷，调用方拒绝下单）
@@ -166,7 +176,7 @@ public final class SplitPlanner {
             // 配送方式按分组选择而不是按商品（06-交易“拆单”配送方式）；只有实物分组有配送方式
             if (r.physical()) {
                 String chosen = shippingByGroup == null ? null : shippingByGroup.get(e.getKey());
-                method = chosen != null && PHYSICAL_METHODS.contains(chosen) ? chosen : STANDARD;
+                method = chosen != null && physicalMethods().contains(chosen) ? chosen : STANDARD;
             }
             groups.add(new SplitGroup(
                     e.getKey(),
