@@ -36,7 +36,7 @@ public final class SplitPlanner {
 
     private SplitPlanner() {}
 
-    /** 当前站点实物分组可选的配送方式：中国站只有标准配送（cn-#137），其他站点标准与加急。 */
+    /** 当前站点实物分组可选的配送方式：中国站只有标准配送（cn-#136），其他站点标准与加急。 */
     public static List<String> physicalMethods() {
         return physicalMethods(SiteContext.chinaSite());
     }
