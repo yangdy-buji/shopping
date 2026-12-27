@@ -3,3 +3,13 @@ html,
 body {
   margin: 0;
 }
+
+/* 顶栏员工名不折行；有菜单版本切换时，手机宽度放不下，让位给切换与退出 */
+.admin-staff-name {
+  white-space: nowrap;
+}
+@media (max-width: 575px) {
+  .admin-staff-name-narrow-hidden {
+    display: none;
+  }
+}

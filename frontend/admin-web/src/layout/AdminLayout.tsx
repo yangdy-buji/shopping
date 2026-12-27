@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Alert, Layout, Menu, Result, Space, Spin } from "antd";
+import { Alert, Layout, Menu, Result, Segmented, Space, Spin } from "antd";
 import { Button } from "../ui/async";
 import type { MenuProps } from "antd";
 import { ApiError, browserNavigation, canRedirectToPassportSignIn, redirectToPassportSignIn, setStaffAuthMode } from "@yuanyuan/api-client";
 import { useEffect, useMemo, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { MENU, filterMenu, hasPermission, menuLocation, requiredPermission, withPassportPermissions, type MenuNode } from "../menu";
+import { canCompact, compactMenu, readMenuMode, saveMenuMode, type MenuMode } from "../menuCompact";
 import { adminApi } from "../api";
 import { chatApi, PRESENCE_KEY, type ChatPresence } from "../pages/chat/chatApi";
 import { ChatPresenceControl } from "../pages/chat/ChatPresenceControl";
@@ -65,7 +66,14 @@ export function AdminLayout() {
   const breakGlass = !!session.data?.breakGlass;
   // 应急会话的权限来自本地角色（system:account 等），两项按本地权限码；其他 PASSPORT 会话按 Passport 权限码（页面都是只读视图）
   const menu = useMemo(() => (passport && consoleUrl && !breakGlass ? withPassportPermissions(MENU) : MENU), [passport, consoleUrl, breakGlass]);
-  const visibleMenu = useMemo(() => filterMenu(menu, new Set(session.data?.permissions ?? [])), [menu, session.data?.permissions]);
+  // 精简版只换侧栏显示哪些项（变更 iteration-5 #1059）；下面的进页鉴权仍用完整的 menu
+  const [menuMode, setMenuMode] = useState<MenuMode>(readMenuMode);
+  const standardMenu = useMemo(() => filterMenu(menu, new Set(session.data?.permissions ?? [])), [menu, session.data?.permissions]);
+  const switchable = useMemo(() => canCompact(standardMenu), [standardMenu]);
+  const visibleMenu = useMemo(
+    () => (switchable && menuMode === "compact" ? compactMenu(standardMenu) : standardMenu),
+    [switchable, menuMode, standardMenu],
+  );
   const items = useMemo(() => toItems(visibleMenu, collapsed), [visibleMenu, collapsed]);
   const here = useMemo(() => menuLocation(location.pathname, visibleMenu), [location.pathname, visibleMenu]);
   // 子菜单展开受控：进入页面（含详情页、书签直达）时展开其所在子菜单，用户手动展开 / 收起的保留
@@ -156,6 +164,8 @@ export function AdminLayout() {
         <Menu
           mode="inline"
           theme="dark"
+          // 底部给固定的收起按钮（高 48）留位，否则滚到底最后一项被它盖住、点不到
+          style={{ paddingBottom: 48 }}
           items={items}
           selectedKeys={here.selectedKey ? [here.selectedKey] : []}
           openKeys={collapsed ? popupKeys : openKeys}
@@ -175,14 +185,31 @@ export function AdminLayout() {
             paddingInline: 24,
             display: "flex",
             alignItems: "center",
-            justifyContent: "flex-end",
+            justifyContent: "space-between",
             borderBottom: "1px solid #EEF0F3",
           }}
         >
+          <span>
+            {switchable && (
+              <Segmented<MenuMode>
+                size="small"
+                aria-label={t("菜单版本")}
+                value={menuMode}
+                options={[
+                  { value: "compact", label: t("精简版") },
+                  { value: "standard", label: t("标准版") },
+                ]}
+                onChange={(next) => {
+                  setMenuMode(next);
+                  saveMenuMode(next);
+                }}
+              />
+            )}
+          </span>
           <Space size={12} align="center">
             {canChat && <ChatPresenceControl />}
             {canHandleCases && <PresenceControl />}
-            <span>{session.data?.displayName}</span>
+            <span className={switchable ? "admin-staff-name admin-staff-name-narrow-hidden" : "admin-staff-name"}>{session.data?.displayName}</span>
             <Button size="small" onClick={() => navigate("/account/password")}>
               {t("修改密码")}</Button>
             <Button size="small" onClick={logout}>
