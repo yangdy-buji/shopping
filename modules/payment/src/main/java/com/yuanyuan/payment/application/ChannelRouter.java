@@ -40,14 +40,14 @@ class ChannelRouter {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final Duration CACHE_TTL = Duration.ofSeconds(30);
 
-    /** 收银台展示顺序。 */
+    /** 收银台展示顺序（中国站支付宝排在微信支付前）。 */
     static final List<PaymentMethodType> CHECKOUT_METHODS = List.of(
             PaymentMethodType.CARD,
             PaymentMethodType.APPLE_PAY,
             PaymentMethodType.GOOGLE_PAY,
             PaymentMethodType.PAYPAL,
-            PaymentMethodType.WECHAT_PAY,
-            PaymentMethodType.ALIPAY);
+            PaymentMethodType.ALIPAY,
+            PaymentMethodType.WECHAT_PAY);
 
     static final List<RouteRule> DEFAULTS = List.of(
             new RouteRule(
