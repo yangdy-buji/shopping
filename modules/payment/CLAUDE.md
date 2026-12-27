@@ -186,3 +186,6 @@
 
 ## 渠道事件到期删除（变更 iteration-5 #842）
 - `ChannelEventRetentionJob`（worker，`payment.channel-event-retention`）：`ChannelEventMapper.deleteSettledBefore` 删 DONE / IGNORED 且收到满 `payment.channel-event.retention-days`（缺省 30，不低于 7）天的行；`deleteExhaustedFailedBefore` 删重试用尽（`ChannelEventProcessor.MAX_RETRY`）且满 `payment.channel-event.failed-retention-days`（缺省 90）天的 FAILED；AMOUNT_MISMATCH 不删
+
+## 商品描述（变更 cn-#128）
+- `StartPaymentCommand.goodsDescription`（末尾）→ 渠道命令的 `statementDescriptor`，**只对 wechatpay 传**：Stripe 会当账单后缀、支付宝标题限制特殊字符。测试 `WechatCheckoutTest#goodsDescriptionGoesToWechatOnly`

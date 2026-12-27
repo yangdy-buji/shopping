@@ -153,6 +153,7 @@ public interface PaymentApi {
      * @param method CARD / APPLE_PAY / GOOGLE_PAY（Payment Element 收集）；PAYPAL（迭代 5，confirmationRef 为已批准的 PayPal 订单号）
      * @param savedMethodId 使用已保存的卡时填，一期为空
      * @param bizCode 父单业务身份（各子单身份的最近公共祖先，平台 SPI A4，platform-spi #16）；建支付单时写入，之后不变；null 归一为空串
+     * @param goodsDescription 商品描述（cn-#128），只用于微信支付下单（微信账单与「小程序购物订单」展示给买家）；为空用渠道的缺省文案
      */
     record StartPaymentCommand(
             String requestId,
@@ -164,7 +165,8 @@ public interface PaymentApi {
             String sessionId,
             String bizCode,
             String payerOpenId,
-            String clientType) {
+            String clientType,
+            String goodsDescription) {
         public StartPaymentCommand {
             bizCode = bizCode == null ? "" : bizCode;
         }

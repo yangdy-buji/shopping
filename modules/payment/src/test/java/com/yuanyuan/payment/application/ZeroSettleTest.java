@@ -244,6 +244,7 @@ class ZeroSettleTest {
                 "sess",
                 "self.vsmall.2c",
                 null,
+                null,
                 null);
 
         assertThatThrownBy(() -> service.start(start))
@@ -260,7 +261,7 @@ class ZeroSettleTest {
         for (PaymentMethodType m :
                 List.of(PaymentMethodType.CARD, PaymentMethodType.APPLE_PAY, PaymentMethodType.GOOGLE_PAY)) {
             StartPaymentCommand start = new StartPaymentCommand(
-                    "req", token("P6", "0.49"), m, null, false, "1.2.3.4", "sess", "self.vsmall.2c", null, null);
+                    "req", token("P6", "0.49"), m, null, false, "1.2.3.4", "sess", "self.vsmall.2c", null, null, null);
             assertThatThrownBy(() -> service.start(start))
                     .isInstanceOf(BizException.class)
                     .extracting(e -> ((BizException) e).code())
@@ -268,7 +269,7 @@ class ZeroSettleTest {
         }
         // 方法为空按卡处理
         StartPaymentCommand none = new StartPaymentCommand(
-                "req", token("P6", "0.01"), null, null, false, "1.2.3.4", "sess", "self.vsmall.2c", null, null);
+                "req", token("P6", "0.01"), null, null, false, "1.2.3.4", "sess", "self.vsmall.2c", null, null, null);
         assertThatThrownBy(() -> service.start(none))
                 .extracting(e -> ((BizException) e).code())
                 .isEqualTo(PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM.code());
@@ -289,6 +290,7 @@ class ZeroSettleTest {
                 "1.2.3.4",
                 "sess",
                 "self.vsmall.2c",
+                null,
                 null,
                 null);
         // 守卫不拦 PayPal：走到路由（这里路由报渠道不可用）
@@ -311,6 +313,7 @@ class ZeroSettleTest {
                 "1.2.3.4",
                 "sess",
                 "self.vsmall.2c",
+                null,
                 null,
                 null);
         assertThatThrownBy(() -> service.start(start))

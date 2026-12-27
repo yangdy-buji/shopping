@@ -1554,6 +1554,7 @@ class PaymentFlowIntegrationTest {
                     "sess-" + BUYER,
                     "self.vsmall.2c",
                     null,
+                    null,
                     null));
             String customer = jdbc.sql("SELECT channel_customer_id FROM pay_customer WHERE user_id = ?")
                     .param(BUYER)
@@ -1576,6 +1577,7 @@ class PaymentFlowIntegrationTest {
                     "sess-" + BUYER,
                     "self.vsmall.2c",
                     null,
+                    null,
                     null));
             assertThat(plain.txnNo()).isNotEqualTo(first.txnNo());
             PaymentStartView save = payments.startPayment(new PaymentApi.StartPaymentCommand(
@@ -1587,6 +1589,7 @@ class PaymentFlowIntegrationTest {
                     "203.0.113.1",
                     "sess-" + BUYER,
                     "self.vsmall.2c",
+                    null,
                     null,
                     null));
             String pi = channelPaymentId(save.txnNo());
@@ -1652,6 +1655,7 @@ class PaymentFlowIntegrationTest {
                     "sess-" + BUYER,
                     "self.vsmall.2c",
                     null,
+                    null,
                     null));
             assertThat(s2.savedMethods())
                     .extracting(PaymentApi.SavedMethodView::id)
@@ -1687,6 +1691,7 @@ class PaymentFlowIntegrationTest {
                             "sess-x",
                             "self.vsmall.2c",
                             null,
+                            null,
                             null)))
                     .isInstanceOf(BizException.class)
                     .extracting(e -> ((BizException) e).code())
@@ -1706,6 +1711,7 @@ class PaymentFlowIntegrationTest {
                             "203.0.113.1",
                             "sess-" + BUYER,
                             "self.vsmall.2c",
+                            null,
                             null,
                             null)))
                     .isInstanceOf(BizException.class)
@@ -1970,6 +1976,7 @@ class PaymentFlowIntegrationTest {
                 "203.0.113.1",
                 "sess-" + BUYER,
                 "self.vsmall.2c",
+                null,
                 null,
                 null);
     }
