@@ -1351,7 +1351,8 @@ class CnSiteIntegrationTest {
                         "sess",
                         "vsshop.2c",
                         openid,
-                        openid == null ? "web" : "miniprogram");
+                        openid == null ? "web" : "miniprogram",
+                        null);
         java.util.function.Function<String, String> paid = parent -> {
             var txn = payment.startPayment(start.apply(parent, parent.endsWith("N") ? null : "oSHIP9"));
             WECHATPAY.pay(txn.txnNo());
@@ -1474,7 +1475,8 @@ class CnSiteIntegrationTest {
                         "sess",
                         "vsshop.2c",
                         payer[0],
-                        payer[1]);
+                        payer[1],
+                        null);
 
         // 网页：Native 二维码；金额按分、只请求一次建单
         var web = payment.startPayment(start.apply("PCNWX1", new String[] {null, "web"}));
@@ -1596,7 +1598,8 @@ class CnSiteIntegrationTest {
                         "sess",
                         "vsshop.2c",
                         null,
-                        client);
+                        client,
+                        null);
 
         var first = payment.startPayment(start.apply("PCNAL1", "web"));
         assertThat(first.provider()).isEqualTo("alipay");
