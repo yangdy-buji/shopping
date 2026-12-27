@@ -197,6 +197,6 @@ class ChannelRouterTest {
         assertThat(ChannelRouter.defaults("USD")).isEqualTo(ChannelRouter.DEFAULTS);
         assertThat(ChannelRouter.defaults("CNY")).isEmpty();
         assertThat(ChannelRouter.CHECKOUT_METHODS)
-                .containsSubsequence(PaymentMethodType.PAYPAL, PaymentMethodType.WECHAT_PAY, PaymentMethodType.ALIPAY);
+                .containsSubsequence(PaymentMethodType.PAYPAL, PaymentMethodType.ALIPAY, PaymentMethodType.WECHAT_PAY);
     }
 }

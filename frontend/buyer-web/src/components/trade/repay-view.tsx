@@ -74,17 +74,17 @@ export function RepayView({ parent }: { parent: string }) {
   const [loadedOptions, setLoadedOptions] = useState<{ amount: string; options: PaymentOption[] | null } | null>(null);
   const optionsLoaded = !!amount && loadedOptions?.amount === amount;
   const noCard = cardUnavailable(amount, optionsLoaded ? loadedOptions?.options : null);
-  // 微信支付（中国站 C3-1c）：路由给出时可选；没有卡时缺省选微信支付
+  // 微信支付（中国站 C3-1c）：路由给出时可选；没有卡也没有支付宝时缺省选微信支付
   const wechat = optionsLoaded && wechatOffered(loadedOptions?.options);
-  // 支付宝（C3-2）：路由给出时可选；没有卡也没有微信支付时缺省选支付宝
+  // 支付宝（C3-2）：路由给出时可选，排在微信支付前；没有卡时缺省选支付宝
   const alipay = optionsLoaded && alipayOffered(loadedOptions?.options);
   const card = !(wechat || alipay) || cardOffered(optionsLoaded ? loadedOptions?.options : null);
-  const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? (wechat ? "WECHAT_PAY" : "ALIPAY") : payWith;
+  const method: PayWith = noCard ? "PAYPAL" : !card && payWith === "CARD" ? (alipay ? "ALIPAY" : "WECHAT_PAY") : payWith;
   const available: PayWith[] = [
     ...(card ? (["CARD"] as const) : []),
     ...(paypal ? (["PAYPAL"] as const) : []),
-    ...(wechat ? (["WECHAT_PAY"] as const) : []),
     ...(alipay ? (["ALIPAY"] as const) : []),
+    ...(wechat ? (["WECHAT_PAY"] as const) : []),
   ];
   const [wechatQr, setWechatQr] = useState<string | null>(null);
 

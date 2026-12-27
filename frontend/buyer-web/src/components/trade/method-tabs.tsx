@@ -25,8 +25,8 @@ export function MethodTabs({
     // PayPal 是品牌名（不翻译）
     // eslint-disable-next-line i18next/no-literal-string
     { value: "PAYPAL", label: "PayPal" },
-    { value: "WECHAT_PAY", label: t("wechatPay") },
     { value: "ALIPAY", label: t("alipay") },
+    { value: "WECHAT_PAY", label: t("wechatPay") },
   ];
   const options = all.filter((o) => available.includes(o.value));
   if (options.some((o) => isBrandMethod(o.value))) {

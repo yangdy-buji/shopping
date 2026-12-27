@@ -36,11 +36,8 @@ const serve = (...r: Route[]) => {
   routes = r;
 };
 
-/** 中国站收银台选项：只有微信支付（与支付宝），没有卡。 */
-const CN_OPTIONS: PaymentOption[] = [
-  { method: "WECHAT_PAY", provider: "wechatpay", clientConfig: {} },
-  { method: "ALIPAY", provider: "alipay", clientConfig: {} },
-];
+/** 中国站收银台选项：只有微信支付，没有卡（两种都有时缺省支付宝，见 alipay.test.tsx）。 */
+const CN_OPTIONS: PaymentOption[] = [{ method: "WECHAT_PAY", provider: "wechatpay", clientConfig: {} }];
 const QR = { type: "QR_CODE", value: "weixin://wxpay/bizpayurl?pr=TXN1" };
 
 beforeEach(() => {
@@ -119,7 +116,7 @@ describe("结算页微信支付", () => {
     ...extra,
   ];
 
-  it("没有卡时缺省微信支付 → 提交 → 二维码 → 轮询带 sync → 付款成功跳结果页", async () => {
+  it("只有微信支付时缺省选中 → 提交 → 二维码 → 轮询带 sync → 付款成功跳结果页", async () => {
     serve(
       ...checkoutRoutes(
         { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/submit", body: { parentOrderNo: "P8", paymentStatus: "REQUIRES_ACTION", nextAction: QR } },
